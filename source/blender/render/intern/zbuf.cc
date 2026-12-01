@@ -30,15 +30,15 @@ namespace blender {
 
 /* ****************** Spans ******************************* */
 
-void zbuf_alloc_span(ZSpan *zspan, int rectx, int recty)
+void zbuf_alloc_span(ZSpan &zspan, int rectx, int recty)
 {
-  memset(zspan, 0, sizeof(ZSpan));
+  memset(&zspan, 0, sizeof(ZSpan));
 
-  zspan->rectx = rectx;
-  zspan->recty = recty;
+  zspan.rectx = rectx;
+  zspan.recty = recty;
 
-  zspan->span1 = MEM_new_array_uninitialized<float>(recty, "zspan");
-  zspan->span2 = MEM_new_array_uninitialized<float>(recty, "zspan");
+  zspan.span1 = MEM_new_array_uninitialized<float>(recty, "zspan");
+  zspan.span2 = MEM_new_array_uninitialized<float>(recty, "zspan");
 }
 
 void zbuf_free_span(ZSpan *zspan)
@@ -50,14 +50,14 @@ void zbuf_free_span(ZSpan *zspan)
 }
 
 /* reset range for clipping */
-static void zbuf_init_span(ZSpan *zspan)
+static void zbuf_init_span(ZSpan &zspan)
 {
-  zspan->miny1 = zspan->miny2 = zspan->recty + 1;
-  zspan->maxy1 = zspan->maxy2 = -1;
-  zspan->minp1 = zspan->maxp1 = zspan->minp2 = zspan->maxp2 = nullptr;
+  zspan.miny1 = zspan.miny2 = zspan.recty + 1;
+  zspan.maxy1 = zspan.maxy2 = -1;
+  zspan.minp1 = zspan.maxp1 = zspan.minp2 = zspan.maxp2 = nullptr;
 }
 
-static void zbuf_add_to_span(ZSpan *zspan, const float v1[2], const float v2[2])
+static void zbuf_add_to_span(ZSpan &zspan, const float v1[2], const float v2[2])
 {
   const float *minv, *maxv;
   float *span;
@@ -76,13 +76,13 @@ static void zbuf_add_to_span(ZSpan *zspan, const float v1[2], const float v2[2])
   my0 = ceil(minv[1]);
   my2 = floor(maxv[1]);
 
-  if (my2 < 0 || my0 >= zspan->recty) {
+  if (my2 < 0 || my0 >= zspan.recty) {
     return;
   }
 
   /* clip top */
-  if (my2 >= zspan->recty) {
-    my2 = zspan->recty - 1;
+  if (my2 >= zspan.recty) {
+    my2 = zspan.recty - 1;
   }
   /* clip bottom */
   my0 = std::max(my0, 0);
@@ -103,39 +103,39 @@ static void zbuf_add_to_span(ZSpan *zspan, const float v1[2], const float v2[2])
   }
 
   /* empty span */
-  if (zspan->maxp1 == nullptr) {
-    span = zspan->span1;
+  if (zspan.maxp1 == nullptr) {
+    span = zspan.span1;
   }
   else { /* does it complete left span? */
-    if (maxv == zspan->minp1 || minv == zspan->maxp1) {
-      span = zspan->span1;
+    if (maxv == zspan.minp1 || minv == zspan.maxp1) {
+      span = zspan.span1;
     }
     else {
-      span = zspan->span2;
+      span = zspan.span2;
     }
   }
 
-  if (span == zspan->span1) {
+  if (span == zspan.span1) {
     //      printf("left span my0 %d my2 %d\n", my0, my2);
-    if (zspan->minp1 == nullptr || zspan->minp1[1] > minv[1]) {
-      zspan->minp1 = minv;
+    if (zspan.minp1 == nullptr || zspan.minp1[1] > minv[1]) {
+      zspan.minp1 = minv;
     }
-    if (zspan->maxp1 == nullptr || zspan->maxp1[1] < maxv[1]) {
-      zspan->maxp1 = maxv;
+    if (zspan.maxp1 == nullptr || zspan.maxp1[1] < maxv[1]) {
+      zspan.maxp1 = maxv;
     }
-    zspan->miny1 = std::min(my0, zspan->miny1);
-    zspan->maxy1 = std::max(my2, zspan->maxy1);
+    zspan.miny1 = std::min(my0, zspan.miny1);
+    zspan.maxy1 = std::max(my2, zspan.maxy1);
   }
   else {
     //      printf("right span my0 %d my2 %d\n", my0, my2);
-    if (zspan->minp2 == nullptr || zspan->minp2[1] > minv[1]) {
-      zspan->minp2 = minv;
+    if (zspan.minp2 == nullptr || zspan.minp2[1] > minv[1]) {
+      zspan.minp2 = minv;
     }
-    if (zspan->maxp2 == nullptr || zspan->maxp2[1] < maxv[1]) {
-      zspan->maxp2 = maxv;
+    if (zspan.maxp2 == nullptr || zspan.maxp2[1] < maxv[1]) {
+      zspan.maxp2 = maxv;
     }
-    zspan->miny2 = std::min(my0, zspan->miny2);
-    zspan->maxy2 = std::max(my2, zspan->maxy2);
+    zspan.miny2 = std::min(my0, zspan.miny2);
+    zspan.maxy2 = std::max(my2, zspan.maxy2);
   }
 
   for (y = my2; y >= my0; y--, xs0 += dx0) {
@@ -157,7 +157,7 @@ constexpr float ZSPAN_Y_EPSILON = 0.002f;
 constexpr float ZSPAN_X_OFFSET = 0.5f + ZSPAN_X_EPSILON;
 constexpr float ZSPAN_Y_OFFSET = 0.5f + ZSPAN_Y_EPSILON;
 
-void zspan_rasterize_triangle(ZSpan *zspan,
+void zspan_rasterize_triangle(ZSpan &zspan,
                               void *handle,
                               const float *v1_in,
                               const float *v2_in,
@@ -167,7 +167,7 @@ void zspan_rasterize_triangle(ZSpan *zspan,
   float x0, y0, x1, y1, x2, y2, z0, z1, z2;
   float u, v, uxd, uyd, vxd, vyd, uy0, vy0, xx1;
   const float *span1, *span2;
-  int i, j, x, y, sn1, sn2, rectx = zspan->rectx, my0, my2;
+  int i, j, x, y, sn1, sn2, rectx = zspan.rectx, my0, my2;
 
   /* init */
   zbuf_init_span(zspan);
@@ -182,12 +182,12 @@ void zspan_rasterize_triangle(ZSpan *zspan,
   zbuf_add_to_span(zspan, v3, v1);
 
   /* clipped */
-  if (zspan->minp2 == nullptr || zspan->maxp2 == nullptr) {
+  if (zspan.minp2 == nullptr || zspan.maxp2 == nullptr) {
     return;
   }
 
-  my0 = max_ii(zspan->miny1, zspan->miny2);
-  my2 = min_ii(zspan->maxy1, zspan->maxy2);
+  my0 = max_ii(zspan.miny1, zspan.miny2);
+  my2 = min_ii(zspan.maxy1, zspan.maxy2);
 
   //  printf("my %d %d\n", my0, my2);
   if (my2 < my0) {
@@ -228,8 +228,8 @@ void zspan_rasterize_triangle(ZSpan *zspan,
   vy0 = double(my2) * vyd + double(xx1);
 
   /* correct span */
-  span1 = zspan->span1 + my2;
-  span2 = zspan->span2 + my2;
+  span1 = zspan.span1 + my2;
+  span2 = zspan.span2 + my2;
 
   for (i = 0, y = my2; y >= my0; i++, y--, span1--, span2--) {
 
@@ -251,7 +251,7 @@ void zspan_rasterize_triangle(ZSpan *zspan,
   }
 }
 
-static void zspan_rasterize_conservative_line(ZSpan *zspan,
+static void zspan_rasterize_conservative_line(const ZSpan &zspan,
                                               void *handle,
                                               const float *v1_in,
                                               const float *v2_in,
@@ -270,8 +270,8 @@ static void zspan_rasterize_conservative_line(ZSpan *zspan,
 
   /* Clip and cull the line. */
   y0 = std::max(y0, 0);
-  if (y1 >= zspan->recty) {
-    y1 = zspan->recty - 1;
+  if (y1 >= zspan.recty) {
+    y1 = zspan.recty - 1;
   }
 
   if (y0 > y1) {
@@ -307,8 +307,8 @@ static void zspan_rasterize_conservative_line(ZSpan *zspan,
 
     /* Clip and cull scan-line. */
     x0 = std::max(x0, 0);
-    if (x1 >= zspan->rectx) {
-      x1 = zspan->rectx - 1;
+    if (x1 >= zspan.rectx) {
+      x1 = zspan.rectx - 1;
     }
 
     if (x0 > x1) {
@@ -327,7 +327,7 @@ static void zspan_rasterize_conservative_line(ZSpan *zspan,
   }
 }
 
-void zspan_rasterize_conservative_wireframe(ZSpan *zspan,
+void zspan_rasterize_conservative_wireframe(const ZSpan &zspan,
                                             void *handle,
                                             const float *v1,
                                             const float *v2,

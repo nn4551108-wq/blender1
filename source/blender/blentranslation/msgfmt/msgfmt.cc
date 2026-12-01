@@ -121,7 +121,7 @@ struct Offset {
 };
 
 /* Return the generated binary output. */
-static char *generate(Map<std::string, std::string> &messages, size_t *r_output_size)
+static char *generate(Map<std::string, std::string> &messages, size_t &r_output_size)
 {
   using MapItem = Map<std::string, std::string>::MutableItem;
   struct Item {
@@ -169,8 +169,8 @@ static char *generate(Map<std::string, std::string> &messages, size_t *r_output_
   const uint32_t valstart = keystart + tot_keys_len;
 
   /* Final buffer representing the binary MO file. */
-  *r_output_size = valstart + tot_vals_len;
-  char *output = MEM_new_array_zeroed<char>(*r_output_size, __func__);
+  r_output_size = valstart + tot_vals_len;
+  char *output = MEM_new_array_zeroed<char>(r_output_size, __func__);
   char *h = output;
   char *ik = output + idx_keystart;
   char *iv = output + idx_valstart;
@@ -374,7 +374,7 @@ static int make(const char *input_file_name, const char *output_file_name)
 
   /* Compute output */
   size_t output_size;
-  char *output = generate(messages, &output_size);
+  const char *output = generate(messages, output_size);
 
   FILE *fp = BLI_fopen(output_file_name, "wb");
   fwrite(output, 1, output_size, fp);

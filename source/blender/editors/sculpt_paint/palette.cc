@@ -46,30 +46,30 @@ struct PaletteColorHSV {
 
 static int palettecolor_compare_hsv(const void *a1, const void *a2)
 {
-  const PaletteColorHSV *ps1 = static_cast<const PaletteColorHSV *>(a1);
-  const PaletteColorHSV *ps2 = static_cast<const PaletteColorHSV *>(a2);
+  const PaletteColorHSV &ps1 = *static_cast<const PaletteColorHSV *>(a1);
+  const PaletteColorHSV &ps2 = *static_cast<const PaletteColorHSV *>(a2);
 
   /* Hue */
-  if (ps1->h > ps2->h) {
+  if (ps1.h > ps2.h) {
     return 1;
   }
-  if (ps1->h < ps2->h) {
+  if (ps1.h < ps2.h) {
     return -1;
   }
 
   /* Saturation. */
-  if (ps1->s > ps2->s) {
+  if (ps1.s > ps2.s) {
     return 1;
   }
-  if (ps1->s < ps2->s) {
+  if (ps1.s < ps2.s) {
     return -1;
   }
 
   /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
+  if (1.0f - ps1.v > 1.0f - ps2.v) {
     return 1;
   }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
+  if (1.0f - ps1.v < 1.0f - ps2.v) {
     return -1;
   }
 
@@ -83,30 +83,30 @@ static void palette_sort_hsv(PaletteColorHSV *color_array, const int totcol)
 
 static int palettecolor_compare_svh(const void *a1, const void *a2)
 {
-  const PaletteColorHSV *ps1 = static_cast<const PaletteColorHSV *>(a1);
-  const PaletteColorHSV *ps2 = static_cast<const PaletteColorHSV *>(a2);
+  const PaletteColorHSV &ps1 = *static_cast<const PaletteColorHSV *>(a1);
+  const PaletteColorHSV &ps2 = *static_cast<const PaletteColorHSV *>(a2);
 
   /* Saturation. */
-  if (ps1->s > ps2->s) {
+  if (ps1.s > ps2.s) {
     return 1;
   }
-  if (ps1->s < ps2->s) {
+  if (ps1.s < ps2.s) {
     return -1;
   }
 
   /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
+  if (1.0f - ps1.v > 1.0f - ps2.v) {
     return 1;
   }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
+  if (1.0f - ps1.v < 1.0f - ps2.v) {
     return -1;
   }
 
   /* Hue */
-  if (ps1->h > ps2->h) {
+  if (ps1.h > ps2.h) {
     return 1;
   }
-  if (ps1->h < ps2->h) {
+  if (ps1.h < ps2.h) {
     return -1;
   }
 
@@ -120,30 +120,30 @@ static void palette_sort_svh(PaletteColorHSV *color_array, const int totcol)
 
 static int palettecolor_compare_vhs(const void *a1, const void *a2)
 {
-  const PaletteColorHSV *ps1 = static_cast<const PaletteColorHSV *>(a1);
-  const PaletteColorHSV *ps2 = static_cast<const PaletteColorHSV *>(a2);
+  const PaletteColorHSV &ps1 = *static_cast<const PaletteColorHSV *>(a1);
+  const PaletteColorHSV &ps2 = *static_cast<const PaletteColorHSV *>(a2);
 
   /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
+  if (1.0f - ps1.v > 1.0f - ps2.v) {
     return 1;
   }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
+  if (1.0f - ps1.v < 1.0f - ps2.v) {
     return -1;
   }
 
   /* Hue */
-  if (ps1->h > ps2->h) {
+  if (ps1.h > ps2.h) {
     return 1;
   }
-  if (ps1->h < ps2->h) {
+  if (ps1.h < ps2.h) {
     return -1;
   }
 
   /* Saturation. */
-  if (ps1->s > ps2->s) {
+  if (ps1.s > ps2.s) {
     return 1;
   }
-  if (ps1->s < ps2->s) {
+  if (ps1.s < ps2.s) {
     return -1;
   }
 
@@ -157,11 +157,11 @@ static void palette_sort_vhs(PaletteColorHSV *color_array, const int totcol)
 
 static int palettecolor_compare_luminance(const void *a1, const void *a2)
 {
-  const PaletteColorHSV *ps1 = static_cast<const PaletteColorHSV *>(a1);
-  const PaletteColorHSV *ps2 = static_cast<const PaletteColorHSV *>(a2);
+  const PaletteColorHSV &ps1 = *static_cast<const PaletteColorHSV *>(a1);
+  const PaletteColorHSV &ps2 = *static_cast<const PaletteColorHSV *>(a2);
 
-  float lumi1 = (ps1->rgb[0] + ps1->rgb[1] + ps1->rgb[2]) / 3.0f;
-  float lumi2 = (ps2->rgb[0] + ps2->rgb[1] + ps2->rgb[2]) / 3.0f;
+  float lumi1 = (ps1.rgb[0] + ps1.rgb[1] + ps1.rgb[2]) / 3.0f;
+  float lumi2 = (ps2.rgb[0] + ps2.rgb[1] + ps2.rgb[2]) / 3.0f;
 
   if (lumi1 > lumi2) {
     return -1;
@@ -190,7 +190,7 @@ static bool palette_from_hash(Main *bmain, const Set<uint> &color_table, const c
   int64_t index = 0;
   for (uint col : color_table) {
     PaletteColorHSV pal_col;
-    cpack_to_rgb(col, &pal_col.rgb[0], &pal_col.rgb[1], &pal_col.rgb[2]);
+    cpack_to_rgb(col, pal_col.rgb[0], pal_col.rgb[1], pal_col.rgb[2]);
     rgb_to_hsv(pal_col.rgb[0], pal_col.rgb[1], pal_col.rgb[2], &pal_col.h, &pal_col.s, &pal_col.v);
     pal_col.value = 0;
     color_array[index++] = pal_col;
@@ -205,7 +205,7 @@ static bool palette_from_hash(Main *bmain, const Set<uint> &color_table, const c
     return false;
   }
   for (const PaletteColorHSV &col_src : color_array) {
-    PaletteColor *col_dst = BKE_palette_color_add(palette);
+    PaletteColor *col_dst = &BKE_palette_color_add(*palette);
     if (col_dst) {
       IMB_colormanagement_srgb_to_scene_linear_v3(col_dst->color, col_src.rgb);
     }
@@ -242,7 +242,7 @@ void PALETTE_OT_new(wmOperatorType *ot)
 
 static bool palette_poll(bContext *C)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
+  const Paint *paint = BKE_paint_get_active_from_context(C);
 
   if (paint && paint->palette != nullptr && ID_IS_EDITABLE(paint->palette) &&
       !ID_IS_OVERRIDE_LIBRARY(paint->palette))
@@ -255,15 +255,15 @@ static bool palette_poll(bContext *C)
 
 static wmOperatorStatus palette_color_add_exec(bContext *C, wmOperator * /*op*/)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
+  Paint &paint = *BKE_paint_get_active_from_context(C);
   PaintMode mode = BKE_paintmode_get_active_from_context(C);
-  Palette *palette = paint->palette;
+  Palette &palette = *paint.palette;
   PaletteColor *color;
 
-  color = BKE_palette_color_add(palette);
-  palette->active_color = palette->colors.count() - 1;
+  color = &BKE_palette_color_add(palette);
+  palette.active_color = palette.colors.count() - 1;
 
-  const Brush *brush = BKE_paint_brush_for_read(paint);
+  const Brush *brush = BKE_paint_brush_for_read(&paint);
   if (brush) {
     if (ELEM(mode,
              PaintMode::Texture3D,
@@ -273,7 +273,7 @@ static wmOperatorStatus palette_color_add_exec(bContext *C, wmOperator * /*op*/)
              PaintMode::GPencil,
              PaintMode::VertexGPencil))
     {
-      copy_v3_v3(color->color, BKE_brush_color_get(paint, brush));
+      copy_v3_v3(color->color, BKE_brush_color_get(&paint, brush));
       color->value = 0.0;
     }
     else if (mode == PaintMode::Weight) {
@@ -301,10 +301,10 @@ void PALETTE_OT_color_add(wmOperatorType *ot)
 
 static wmOperatorStatus palette_color_delete_exec(bContext *C, wmOperator * /*op*/)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Palette &palette = *paint.palette;
   PaletteColor *color = static_cast<PaletteColor *>(
-      BLI_findlink(&palette->colors, palette->active_color));
+      BLI_findlink(&palette.colors, palette.active_color));
 
   if (color) {
     BKE_palette_color_remove(palette, color);
@@ -330,11 +330,11 @@ void PALETTE_OT_color_delete(wmOperatorType *ot)
 /* --- Extract Palette from Image. */
 static bool palette_extract_img_poll(bContext *C)
 {
-  SpaceLink *sl = CTX_wm_space_data(C);
+  const SpaceLink *sl = CTX_wm_space_data(*C);
   if ((sl != nullptr) && (sl->spacetype == SPACE_IMAGE)) {
-    SpaceImage *sima = CTX_wm_space_image(C);
-    Image *image = sima->image;
-    ImageUser iuser = sima->iuser;
+    SpaceImage &sima = *CTX_wm_space_image(*C);
+    Image *image = sima.image;
+    ImageUser iuser = sima.iuser;
     return BKE_image_has_ibuf(image, &iuser);
   }
 
@@ -348,9 +348,9 @@ static wmOperatorStatus palette_extract_img_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   bool done = false;
 
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Image *image = sima->image;
-  ImageUser iuser = sima->iuser;
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  Image *image = sima.image;
+  ImageUser iuser = sima.iuser;
   void *lock;
   ImBuf *ibuf = BKE_image_acquire_ibuf(image, &iuser, &lock);
 
@@ -359,7 +359,7 @@ static wmOperatorStatus palette_extract_img_exec(bContext *C, wmOperator *op)
     Set<uint> color_table;
     const int range = int(pow(10.0f, threshold));
     Span<uchar4> byte_buffer = Span(reinterpret_cast<const uchar4 *>(ibuf->byte_data()),
-                                    IMB_get_pixel_count(ibuf));
+                                    IMB_get_pixel_count(*ibuf));
     for (uchar4 pix : byte_buffer) {
       float color[3];
       rgb_uchar_to_float(color, pix);
@@ -411,8 +411,8 @@ static wmOperatorStatus palette_sort_exec(bContext *C, wmOperator *op)
 {
   const int type = RNA_enum_get(op->ptr, "type");
 
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Palette *palette = paint.palette;
 
   if (palette == nullptr) {
     return OPERATOR_CANCELLED;
@@ -427,7 +427,7 @@ static wmOperatorStatus palette_sort_exec(bContext *C, wmOperator *op)
     color_array = MEM_new_array<PaletteColorHSV>(totcol, __func__);
     /* Put all colors in an array. */
     int t = 0;
-    for (PaletteColor &color : palette->colors) {
+    for (const PaletteColor &color : palette->colors) {
       float h, s, v;
       rgb_to_hsv(color.color[0], color.color[1], color.color[2], &h, &s, &v);
       col_elm = &color_array[t];
@@ -454,13 +454,13 @@ static wmOperatorStatus palette_sort_exec(bContext *C, wmOperator *op)
 
     /* Clear old color swatches. */
     for (PaletteColor &color : palette->colors.items_mutable()) {
-      BKE_palette_color_remove(palette, &color);
+      BKE_palette_color_remove(*palette, &color);
     }
 
     /* Recreate swatches sorted. */
     for (int i = 0; i < totcol; i++) {
       col_elm = &color_array[i];
-      PaletteColor *palcol = BKE_palette_color_add(palette);
+      PaletteColor *palcol = &BKE_palette_color_add(*palette);
       if (palcol) {
         copy_v3_v3(palcol->color, col_elm->rgb);
       }
@@ -472,7 +472,7 @@ static wmOperatorStatus palette_sort_exec(bContext *C, wmOperator *op)
     MEM_SAFE_DELETE(color_array);
   }
 
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -505,10 +505,10 @@ void PALETTE_OT_sort(wmOperatorType *ot)
 /* Move colors in palette. */
 static wmOperatorStatus palette_color_move_exec(bContext *C, wmOperator *op)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Palette &palette = *paint.palette;
   PaletteColor *palcolor = static_cast<PaletteColor *>(
-      BLI_findlink(&palette->colors, palette->active_color));
+      BLI_findlink(&palette.colors, palette.active_color));
 
   if (palcolor == nullptr) {
     return OPERATOR_CANCELLED;
@@ -517,9 +517,9 @@ static wmOperatorStatus palette_color_move_exec(bContext *C, wmOperator *op)
   const int direction = RNA_enum_get(op->ptr, "type");
 
   BLI_assert(ELEM(direction, -1, 0, 1)); /* we use value below */
-  if (BLI_listbase_link_move(&palette->colors, palcolor, direction)) {
-    palette->active_color += direction;
-    WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
+  if (BLI_listbase_link_move(&palette.colors, palcolor, direction)) {
+    palette.active_color += direction;
+    WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -552,8 +552,8 @@ void PALETTE_OT_color_move(wmOperatorType *ot)
 static wmOperatorStatus palette_join_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Palette *palette = paint.palette;
   Palette *palette_join = nullptr;
   bool done = false;
 
@@ -572,8 +572,8 @@ static wmOperatorStatus palette_join_exec(bContext *C, wmOperator *op)
   const int totcol = palette_join->colors.count();
 
   if (totcol > 0) {
-    for (PaletteColor &color : palette_join->colors) {
-      PaletteColor *palcol = BKE_palette_color_add(palette);
+    for (const PaletteColor &color : palette_join->colors) {
+      PaletteColor *palcol = &BKE_palette_color_add(*palette);
       if (palcol) {
         copy_v3_v3(palcol->color, color.color);
         palcol->value = color.value;
@@ -585,11 +585,11 @@ static wmOperatorStatus palette_join_exec(bContext *C, wmOperator *op)
   if (done) {
     /* Clear old color swatches. */
     for (PaletteColor &color : palette_join->colors.items_mutable()) {
-      BKE_palette_color_remove(palette_join, &color);
+      BKE_palette_color_remove(*palette_join, &color);
     }
 
     /* Notifier. */
-    WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;

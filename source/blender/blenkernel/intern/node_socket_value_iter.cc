@@ -26,7 +26,7 @@ class RecursiveVisitor {
  public:
   RecursiveVisitor(const VisitParams &visitors) : params_(visitors) {}
 
-  bool check_SocketValueVariant(const SocketValueVariant &value)
+  bool check_SocketValueVariant(const SocketValueVariant &value) const
   {
     if (value.is_single()) {
       const GPointer value_ptr = value.get();
@@ -51,7 +51,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_SocketValueVariant(SocketValueVariant &value)
+  void edit_SocketValueVariant(SocketValueVariant &value) const
   {
     if (value.is_single()) {
       GMutablePointer value_ptr = value.get();
@@ -74,7 +74,7 @@ class RecursiveVisitor {
     }
   }
 
-  bool check_GPointer(const GPointer value_ptr)
+  bool check_GPointer(const GPointer value_ptr) const
   {
     const CPPType &type = *value_ptr.type();
     if (type.is<GeometrySet>()) {
@@ -99,7 +99,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_GPointer(GMutablePointer value)
+  void edit_GPointer(GMutablePointer value) const
   {
     const CPPType &type = *value.type();
     if (type.is<GeometrySet>()) {
@@ -120,7 +120,7 @@ class RecursiveVisitor {
     }
   }
 
-  bool check_GeometrySet(const GeometrySet &geometry_set)
+  bool check_GeometrySet(const GeometrySet &geometry_set) const
   {
     for (const GeometryComponent::Type type : {GeometryComponent::Type::Mesh,
                                                GeometryComponent::Type::PointCloud,
@@ -146,7 +146,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_GeometrySet(GeometrySet &geometry_set)
+  void edit_GeometrySet(GeometrySet &geometry_set) const
   {
     if (geometry_set.has_bundle()) {
       if (this->check_Bundle(*geometry_set.bundle())) {
@@ -175,7 +175,7 @@ class RecursiveVisitor {
     }
   }
 
-  bool check_GeometryComponent(const GeometryComponent &component)
+  bool check_GeometryComponent(const GeometryComponent &component) const
   {
     if (const std::optional<bke::AttributeAccessor> attributes = component.attributes()) {
       if (this->check_AttributeAccessor(*attributes)) {
@@ -207,7 +207,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_GeometryComponent(GeometryComponent &component)
+  void edit_GeometryComponent(GeometryComponent &component) const
   {
     if (std::optional<bke::MutableAttributeAccessor> attributes = component.attributes_for_write())
     {
@@ -225,14 +225,14 @@ class RecursiveVisitor {
       GreasePencilComponent &grease_pencil_component = static_cast<GreasePencilComponent &>(
           component);
       if (GreasePencil *grease_pencil = grease_pencil_component.get_for_write()) {
-        for (greasepencil::Layer *layer : grease_pencil->layers_for_write()) {
+        for (const greasepencil::Layer *layer : grease_pencil->layers_for_write()) {
           this->edit_Layer(*grease_pencil, *layer);
         }
       }
     }
   }
 
-  bool check_AttributeAccessor(const bke::AttributeAccessor &accessor)
+  bool check_AttributeAccessor(const bke::AttributeAccessor &accessor) const
   {
     if (params_.check_AttributeAccessor) {
       if (params_.check_AttributeAccessor(accessor)) {
@@ -242,14 +242,14 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_AttributeAccessor(bke::MutableAttributeAccessor &accessor)
+  void edit_AttributeAccessor(bke::MutableAttributeAccessor &accessor) const
   {
     if (params_.edit_AttributeAccessor) {
       params_.edit_AttributeAccessor(accessor);
     }
   }
 
-  bool check_Layer(const GreasePencil &grease_pencil, const greasepencil::Layer &layer)
+  bool check_Layer(const GreasePencil &grease_pencil, const greasepencil::Layer &layer) const
   {
     if (const greasepencil::Drawing *drawing = grease_pencil.get_eval_drawing(layer)) {
       const CurvesGeometry &curves = drawing->strokes();
@@ -260,16 +260,16 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_Layer(GreasePencil &grease_pencil, greasepencil::Layer &layer)
+  void edit_Layer(GreasePencil &grease_pencil, const greasepencil::Layer &layer) const
   {
     if (greasepencil::Drawing *drawing = grease_pencil.get_eval_drawing(layer)) {
-      CurvesGeometry &curves = drawing->strokes_for_write();
+      const CurvesGeometry &curves = drawing->strokes_for_write();
       MutableAttributeAccessor attributes = curves.attributes_for_write();
       this->edit_AttributeAccessor(attributes);
     }
   }
 
-  bool check_InstanceReference(const bke::InstanceReference &reference)
+  bool check_InstanceReference(const bke::InstanceReference &reference) const
   {
     if (reference.type() == bke::InstanceReference::Type::GeometrySet) {
       if (this->check_GeometrySet(reference.geometry_set())) {
@@ -287,14 +287,14 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_InstanceReference(bke::InstanceReference &reference)
+  void edit_InstanceReference(bke::InstanceReference &reference) const
   {
     if (reference.type() == bke::InstanceReference::Type::GeometrySet) {
       this->edit_GeometrySet(reference.geometry_set());
     }
   }
 
-  bool check_Bundle(const nodes::Bundle &bundle)
+  bool check_Bundle(const nodes::Bundle &bundle) const
   {
     for (const auto &item : bundle.items()) {
       if (const auto *socket_value = std::get_if<nodes::BundleItemSocketValue>(&item.value.value))
@@ -307,7 +307,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_Bundle(nodes::Bundle &bundle)
+  void edit_Bundle(nodes::Bundle &bundle) const
   {
     for (auto &&item : bundle.items()) {
       if (auto *socket_value = std::get_if<nodes::BundleItemSocketValue>(&item.value.value)) {
@@ -316,7 +316,7 @@ class RecursiveVisitor {
     }
   }
 
-  bool check_Closure(const nodes::Closure &closure)
+  bool check_Closure(const nodes::Closure &closure) const
   {
     for (const SocketValueVariant *value : closure.captured_values()) {
       if (this->check_SocketValueVariant(*value)) {
@@ -331,7 +331,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  bool check_GField(const fn::GField &field)
+  bool check_GField(const fn::GField &field) const
   {
     if (params_.check_GField) {
       if (params_.check_GField(field)) {
@@ -341,14 +341,14 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_GField(fn::GField &field)
+  void edit_GField(fn::GField &field) const
   {
     if (params_.edit_GField) {
       params_.edit_GField(field);
     }
   }
 
-  bool check_GList(const nodes::GList &list)
+  bool check_GList(const nodes::GList &list) const
   {
     const CPPType &type = list.cpp_type();
     if (type.is<SocketValueVariant>()) {
@@ -396,7 +396,7 @@ class RecursiveVisitor {
     return false;
   }
 
-  void edit_GList(nodes::GList &list)
+  void edit_GList(nodes::GList &list) const
   {
     const CPPType &type = list.cpp_type();
     if (type.is<SocketValueVariant>()) {

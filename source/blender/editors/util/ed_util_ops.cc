@@ -106,23 +106,23 @@ static bool lib_id_preview_editing_poll_ex(const ID *id, const char **r_disabled
 static bool lib_id_preview_editing_poll(bContext *C)
 {
   const PointerRNA idptr = CTX_data_pointer_get(C, "id");
-  BLI_assert(!idptr || RNA_struct_is_ID(idptr.type));
+  BLI_assert(!idptr || RNA_struct_is_ID(*idptr.type));
 
   const ID *id = static_cast<ID *>(idptr.data);
   const char *disabled_hint = nullptr;
   if (!lib_id_preview_editing_poll_ex(id, &disabled_hint)) {
-    CTX_wm_operator_poll_msg_set(C, disabled_hint);
+    CTX_wm_operator_poll_msg_set(*C, disabled_hint);
     return false;
   }
 
   return true;
 }
 
-static ID *lib_id_load_custom_preview_id_get(bContext *C, const wmOperator *op)
+static ID *lib_id_load_custom_preview_id_get(const bContext *C, const wmOperator &op)
 {
   /* #invoke() gets the ID from context and saves it in the custom data. */
-  if (op->customdata) {
-    return static_cast<ID *>(op->customdata);
+  if (op.customdata) {
+    return static_cast<ID *>(op.customdata);
   }
 
   PointerRNA idptr = CTX_data_pointer_get(C, "id");
@@ -140,7 +140,7 @@ static wmOperatorStatus lib_id_load_custom_preview_exec(bContext *C, wmOperator 
     return OPERATOR_CANCELLED;
   }
 
-  ID *id = lib_id_load_custom_preview_id_get(C, op);
+  const ID *id = lib_id_load_custom_preview_id_get(C, *op);
   if (!id) {
     BKE_report(
         op->reports, RPT_ERROR, "Failed to set preview: no ID in context (incorrect context?)");
@@ -149,7 +149,7 @@ static wmOperatorStatus lib_id_load_custom_preview_exec(bContext *C, wmOperator 
 
   BKE_previewimg_id_custom_set(id, filepath);
 
-  WM_event_add_notifier(C, NC_ASSET | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ASSET | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -164,8 +164,8 @@ static wmOperatorStatus lib_id_load_custom_preview_invoke(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent *event)
 {
-  op->customdata = lib_id_load_custom_preview_id_get(C, op);
-  return WM_operator_filesel(C, op, event);
+  op->customdata = lib_id_load_custom_preview_id_get(C, *op);
+  return WM_operator_filesel(C, *op, event);
 }
 
 static void ED_OT_lib_id_load_custom_preview(wmOperatorType *ot)
@@ -182,7 +182,7 @@ static void ED_OT_lib_id_load_custom_preview(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -195,7 +195,7 @@ static void ED_OT_lib_id_load_custom_preview(wmOperatorType *ot)
  * Helper for batch editing previews. Gets selected or active IDs from context and calls \a
  * foreach_id for each ID that supports previews.
  */
-static void lib_id_batch_edit_previews(bContext *C, FunctionRef<void(ID *)> foreach_id)
+static void lib_id_batch_edit_previews(const bContext *C, FunctionRef<void(ID *)> foreach_id)
 {
   Vector<PointerRNA> id_pointers = ED_operator_get_ids_from_context_as_vec(C);
   for (PointerRNA &idptr : id_pointers) {
@@ -222,7 +222,7 @@ static bool lib_id_batch_editing_preview_poll(
 {
   Vector<PointerRNA> id_pointers = ED_operator_get_ids_from_context_as_vec(C);
   if (id_pointers.is_empty()) {
-    CTX_wm_operator_poll_msg_set(C, "No data-block selected or active");
+    CTX_wm_operator_poll_msg_set(*C, "No data-block selected or active");
     return false;
   }
 
@@ -247,10 +247,10 @@ static bool lib_id_batch_editing_preview_poll(
   /* Will only hold the first disabled hint set. That often gives some more specific information,
    * so it's more useful than a generic message. */
   if (disabled_hint) {
-    CTX_wm_operator_poll_msg_set(C, disabled_hint);
+    CTX_wm_operator_poll_msg_set(*C, disabled_hint);
   }
   else {
-    CTX_wm_operator_poll_msg_set(C, "None of the selected data-blocks supports previews");
+    CTX_wm_operator_poll_msg_set(*C, "None of the selected data-blocks supports previews");
   }
   return false;
 }
@@ -270,7 +270,7 @@ static wmOperatorStatus lib_id_generate_preview_exec(bContext *C, wmOperator * /
 {
   using namespace blender::ed;
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   lib_id_batch_edit_previews(C, [&](ID *id) {
     if (ED_preview_id_render_is_supported(id, nullptr)) {
@@ -284,7 +284,7 @@ static wmOperatorStatus lib_id_generate_preview_exec(bContext *C, wmOperator * /
     }
   });
 
-  WM_event_add_notifier(C, NC_ASSET | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ASSET | NA_EDITED, nullptr);
   asset::list::storage_tag_main_data_dirty();
 
   return OPERATOR_FINISHED;
@@ -318,13 +318,13 @@ static bool lib_id_generate_preview_from_object_poll(bContext *C)
 
   /* ... but we also need to check this for the active object (since this is what is being
    * rendered). */
-  Object *object_to_render = CTX_data_active_object(C);
+  const Object *object_to_render = CTX_data_active_object(C);
   if (object_to_render == nullptr) {
     return false;
   }
   const char *disabled_hint = nullptr;
   if (!ED_preview_id_render_is_supported(&object_to_render->id, &disabled_hint)) {
-    CTX_wm_operator_poll_msg_set(C, disabled_hint);
+    CTX_wm_operator_poll_msg_set(*C, disabled_hint);
     return false;
   }
 
@@ -335,7 +335,7 @@ static wmOperatorStatus lib_id_generate_preview_from_object_exec(bContext *C, wm
 {
   using namespace blender::ed;
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   Object *object_to_render = CTX_data_active_object(C);
 
@@ -347,7 +347,7 @@ static wmOperatorStatus lib_id_generate_preview_from_object_exec(bContext *C, wm
         C, nullptr, &object_to_render->id, ICON_SIZE_PREVIEW, true, preview_image);
   });
 
-  WM_event_add_notifier(C, NC_ASSET | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ASSET | NA_EDITED, nullptr);
   asset::list::storage_tag_main_data_dirty();
 
   return OPERATOR_FINISHED;
@@ -374,14 +374,14 @@ static bool lib_id_remove_preview_poll(bContext *C)
   }
 
   bool has_any_removable = false;
-  lib_id_batch_edit_previews(C, [&](ID *id) {
+  lib_id_batch_edit_previews(C, [&](const ID *id) {
     if (BKE_previewimg_id_get(id)) {
       has_any_removable = true;
     }
   });
 
   if (!has_any_removable) {
-    CTX_wm_operator_poll_msg_set(C, "No preview available to remove");
+    CTX_wm_operator_poll_msg_set(*C, "No preview available to remove");
     return false;
   }
 
@@ -390,9 +390,9 @@ static bool lib_id_remove_preview_poll(bContext *C)
 
 static wmOperatorStatus lib_id_remove_preview_exec(bContext *C, wmOperator * /*op*/)
 {
-  lib_id_batch_edit_previews(C, [&](ID *id) { BKE_previewimg_id_free(id); });
+  lib_id_batch_edit_previews(C, [&](const ID *id) { BKE_previewimg_id_free(id); });
 
-  WM_event_add_notifier(C, NC_ASSET | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ASSET | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -423,13 +423,13 @@ static wmOperatorStatus lib_id_fake_user_toggle_exec(bContext *C, wmOperator *op
   PropertyPointerRNA pprop;
   PointerRNA idptr = {};
 
-  ui::context_active_but_prop_get_templateID(C, &pprop.ptr, &pprop.prop);
+  ui::context_active_but_prop_get_templateID(*C, pprop.ptr, &pprop.prop);
 
   if (pprop.prop) {
     idptr = RNA_property_pointer_get(&pprop.ptr, pprop.prop);
   }
 
-  if ((pprop.prop == nullptr) || !idptr || !RNA_struct_is_ID(idptr.type)) {
+  if ((pprop.prop == nullptr) || !idptr || !RNA_struct_is_ID(*idptr.type)) {
     BKE_report(
         op->reports, RPT_ERROR, "Incorrect context for running data-block fake user toggling");
     return OPERATOR_CANCELLED;
@@ -473,13 +473,13 @@ static wmOperatorStatus lib_id_unlink_exec(bContext *C, wmOperator *op)
   PropertyPointerRNA pprop;
   PointerRNA idptr;
 
-  ui::context_active_but_prop_get_templateID(C, &pprop.ptr, &pprop.prop);
+  ui::context_active_but_prop_get_templateID(*C, pprop.ptr, &pprop.prop);
 
   if (pprop.prop) {
     idptr = RNA_property_pointer_get(&pprop.ptr, pprop.prop);
   }
 
-  if ((pprop.prop == nullptr) || !idptr || !RNA_struct_is_ID(idptr.type)) {
+  if ((pprop.prop == nullptr) || !idptr || !RNA_struct_is_ID(*idptr.type)) {
     BKE_report(
         op->reports, RPT_ERROR, "Incorrect context for running data-block fake user toggling");
     return OPERATOR_CANCELLED;
@@ -529,8 +529,8 @@ static wmOperatorStatus lib_id_override_editable_toggle_exec(bContext *C, wmOper
     /* Reset override, which makes it non-editable (i.e. a system define override). */
     BKE_lib_override_library_id_reset(bmain, id, true);
 
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
-    WM_event_add_notifier(C, NC_WINDOW, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+    WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   }
 
   WM_main_add_notifier(NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
@@ -561,7 +561,7 @@ static void ED_OT_lib_id_override_editable_toggle(wmOperatorType *ot)
 
 static wmOperatorStatus ed_flush_edits_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   ED_editors_flush_edits(bmain);
   return OPERATOR_FINISHED;
 }

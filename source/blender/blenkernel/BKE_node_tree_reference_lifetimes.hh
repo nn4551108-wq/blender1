@@ -79,7 +79,7 @@ struct ReferenceSetInfo {
         ELEM(type, ReferenceSetType::GroupInputReferenceSet, ReferenceSetType::GroupOutputData));
   }
 
-  ReferenceSetInfo(ReferenceSetType type, const bNodeSocket *socket) : type(type), socket(socket)
+  ReferenceSetInfo(ReferenceSetType type, const bNodeSocket &socket) : type(type), socket(&socket)
   {
     BLI_assert(ELEM(type,
                     ReferenceSetType::LocalReferenceSet,

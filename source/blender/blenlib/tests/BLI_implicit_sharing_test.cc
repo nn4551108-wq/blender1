@@ -94,26 +94,26 @@ TEST(implicit_sharing, CopyOnWriteAccess)
 TEST(implicit_sharing, WeakUser)
 {
   SharedDataContainer a;
-  const ImplicitSharingInfo *sharing_info = a.sharing_info();
-  EXPECT_FALSE(sharing_info->is_expired());
-  EXPECT_TRUE(sharing_info->is_mutable());
-  sharing_info->add_weak_user();
-  EXPECT_FALSE(sharing_info->is_expired());
-  EXPECT_TRUE(sharing_info->is_mutable());
+  const ImplicitSharingInfo &sharing_info = *a.sharing_info();
+  EXPECT_FALSE(sharing_info.is_expired());
+  EXPECT_TRUE(sharing_info.is_mutable());
+  sharing_info.add_weak_user();
+  EXPECT_FALSE(sharing_info.is_expired());
+  EXPECT_TRUE(sharing_info.is_mutable());
   a = {};
-  EXPECT_TRUE(sharing_info->is_expired());
-  sharing_info->remove_weak_user_and_delete_if_last();
+  EXPECT_TRUE(sharing_info.is_expired());
+  sharing_info.remove_weak_user_and_delete_if_last();
 }
 
 TEST(implicit_sharing, Version)
 {
   SharedDataContainer a;
-  const ImplicitSharingInfo *sharing_info = a.sharing_info();
-  const int old_version = sharing_info->version();
+  const ImplicitSharingInfo &sharing_info = *a.sharing_info();
+  const int old_version = sharing_info.version();
   a.get_for_read();
-  EXPECT_EQ(old_version, sharing_info->version());
+  EXPECT_EQ(old_version, sharing_info.version());
   a.get_for_write();
-  EXPECT_LT(old_version, sharing_info->version());
+  EXPECT_LT(old_version, sharing_info.version());
 }
 
 }  // namespace blender::tests

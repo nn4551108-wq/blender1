@@ -41,10 +41,10 @@ struct RangeTask {
   void *userdata_chunk;
 
   /* Root constructor. */
-  RangeTask(TaskParallelRangeFunc func, void *userdata, const TaskParallelSettings *settings)
-      : func(func), userdata(userdata), settings(settings)
+  RangeTask(TaskParallelRangeFunc func, void *userdata, const TaskParallelSettings &settings)
+      : func(func), userdata(userdata), settings(&settings)
   {
-    init_chunk(settings->userdata_chunk);
+    init_chunk(settings.userdata_chunk);
   }
 
   /* Copy constructor. */
@@ -69,7 +69,7 @@ struct RangeTask {
     MEM_SAFE_DELETE_VOID(userdata_chunk);
   }
 
-  void init_chunk(void *from_chunk)
+  void init_chunk(const void *from_chunk)
   {
     if (from_chunk) {
       userdata_chunk = MEM_new_uninitialized(settings->userdata_chunk_size, "RangeTask");
@@ -85,7 +85,7 @@ struct RangeTask {
     TaskParallelTLS tls;
     tls.userdata_chunk = userdata_chunk;
     for (int i = r.begin(); i != r.end(); ++i) {
-      func(userdata, i, &tls);
+      func(userdata, i, tls);
     }
   }
 
@@ -101,21 +101,21 @@ void BLI_task_parallel_range(const int start,
                              const int stop,
                              void *userdata,
                              TaskParallelRangeFunc func,
-                             const TaskParallelSettings *settings)
+                             const TaskParallelSettings &settings)
 {
 #ifdef WITH_TBB
   /* Multithreading. */
-  if (settings->use_threading && BLI_task_scheduler_num_threads() > 1) {
+  if (settings.use_threading && BLI_task_scheduler_num_threads() > 1) {
     RangeTask task(func, userdata, settings);
-    const size_t grainsize = std::max(settings->min_iter_per_thread, 1);
+    const size_t grainsize = std::max(settings.min_iter_per_thread, 1);
     const tbb::blocked_range<int> range(start, stop, grainsize);
 
     lazy_threading::send_hint();
 
-    if (settings->func_reduce) {
+    if (settings.func_reduce) {
       parallel_reduce(range, task);
-      if (settings->userdata_chunk) {
-        memcpy(settings->userdata_chunk, task.userdata_chunk, settings->userdata_chunk_size);
+      if (settings.userdata_chunk) {
+        memcpy(settings.userdata_chunk, task.userdata_chunk, settings.userdata_chunk_size);
       }
     }
     else {
@@ -128,12 +128,12 @@ void BLI_task_parallel_range(const int start,
   /* Single threaded. Nothing to reduce as everything is accumulated into the
    * main userdata chunk directly. */
   TaskParallelTLS tls;
-  tls.userdata_chunk = settings->userdata_chunk;
+  tls.userdata_chunk = settings.userdata_chunk;
   for (int i = start; i < stop; i++) {
-    func(userdata, i, &tls);
+    func(userdata, i, tls);
   }
-  if (settings->func_free != nullptr && settings->userdata_chunk != nullptr) {
-    settings->func_free(userdata, settings->userdata_chunk);
+  if (settings.func_free != nullptr && settings.userdata_chunk != nullptr) {
+    settings.func_free(userdata, settings.userdata_chunk);
   }
 }
 

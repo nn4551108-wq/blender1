@@ -108,25 +108,25 @@ class Prepass {
 
   void particle_sync(Manager &manager, const ObjectRef &ob_ref)
   {
-    Object *ob = ob_ref.object;
+    Object &ob = *ob_ref.object;
 
     ResourceHandleRange handle = {};
 
-    for (ParticleSystem &psys : ob->particlesystem) {
-      if (!DRW_object_is_visible_psys_in_active_context(ob, &psys)) {
+    for (ParticleSystem &psys : ob.particlesystem) {
+      if (!DRW_object_is_visible_psys_in_active_context(&ob, &psys)) {
         continue;
       }
 
-      const ParticleSettings *part = psys.part;
-      const int draw_as = (part->draw_as == PART_DRAW_REND) ? part->ren_as : part->draw_as;
-      if (draw_as == PART_DRAW_PATH && part->draw_as == PART_DRAW_REND) {
+      const ParticleSettings &part = *psys.part;
+      const int draw_as = (part.draw_as == PART_DRAW_REND) ? part.ren_as : part.draw_as;
+      if (draw_as == PART_DRAW_PATH && part.draw_as == PART_DRAW_REND) {
         /* Case where the render engine should have rendered it, but we need to draw it for
          * selection purpose. */
         if (!handle.is_valid()) {
           handle = manager.resource_handle_for_psys(ob_ref, ob_ref.particles_matrix());
         }
 
-        Batch *geom = DRW_cache_particles_get_hair(ob, &psys, nullptr);
+        Batch *geom = DRW_cache_particles_get_hair(ob, psys, nullptr);
         mesh_ps_->draw(geom, handle);
         break;
       }
@@ -137,7 +137,7 @@ class Prepass {
   {
     ResourceHandleRange handle = manager.unique_handle_for_sculpt(ob_ref);
 
-    for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, SCULPT_BATCH_DEFAULT)) {
+    for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, SCULPT_BATCH_DEFAULT)) {
       mesh_ps_->draw(batch.batch, handle);
     }
   }
@@ -153,7 +153,7 @@ class Prepass {
 
     particle_sync(manager, ob_ref);
 
-    const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob_ref.object, draw_ctx.rv3d);
+    const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(*ob_ref.object, draw_ctx.rv3d);
 
     if (use_sculpt_pbvh) {
       sculpt_sync(manager, ob_ref);
@@ -168,11 +168,11 @@ class Prepass {
     PassMain::Sub *pass = nullptr;
     switch (ob_ref.object->type) {
       case OB_MESH:
-        geom_single = DRW_cache_mesh_surface_get(ob_ref.object);
+        geom_single = DRW_cache_mesh_surface_get(*ob_ref.object);
         pass = mesh_ps_;
         break;
       case OB_POINTCLOUD:
-        pass = pointcloud_is_gsplat(ob_ref.object) ? gsplat_ps_ : pointcloud_ps_;
+        pass = pointcloud_is_gsplat(*ob_ref.object) ? gsplat_ps_ : pointcloud_ps_;
         geom_single = pointcloud_sub_pass_setup(*pass, ob_ref, res_handle);
         break;
       case OB_CURVES: {
@@ -225,7 +225,7 @@ class Instance : public DrawEngine {
     draw_ctx = DRW_context_get();
     const bool engine_provides_depth =
         draw_ctx->v3d != nullptr &&
-        (ED_view3d_engine_type(draw_ctx->scene, draw_ctx->v3d->shading.type)->flag &
+        (ED_view3d_engine_type(*draw_ctx->scene, draw_ctx->v3d->shading.type)->flag &
          RE_WRITE_VIEWPORT_DEPTH);
     do_prepass = !engine_provides_depth &&
                  DRW_render_check_grease_pencil(draw_ctx->depsgraph, draw_ctx->v3d);
@@ -249,12 +249,12 @@ class Instance : public DrawEngine {
 
   void draw_scene_do_v3d(draw::Manager &manager, draw::View &view)
   {
-    RegionView3D *rv3d = draw_ctx->rv3d;
-    ARegion *region = draw_ctx->region;
-    RenderEngineType *engine_type = ED_view3d_engine_type(draw_ctx->scene,
-                                                          draw_ctx->v3d->shading.type);
+    RegionView3D &rv3d = *draw_ctx->rv3d;
+    const ARegion *region = draw_ctx->region;
+    RenderEngineType &engine_type = *ED_view3d_engine_type(*draw_ctx->scene,
+                                                           draw_ctx->v3d->shading.type);
 
-    if (engine_type->flag & RE_WRITE_VIEWPORT_DEPTH) {
+    if (engine_type.flag & RE_WRITE_VIEWPORT_DEPTH) {
       draw::command::StateSet::set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH |
                                    DRW_STATE_DEPTH_LESS_EQUAL);
     }
@@ -270,31 +270,31 @@ class Instance : public DrawEngine {
 
     /* Create render engine. */
     RenderEngine *render_engine = nullptr;
-    if (!rv3d->runtime->view_render) {
-      if (!(engine_type->view_update && engine_type->view_draw)) {
+    if (!rv3d.runtime->view_render) {
+      if (!(engine_type.view_update && engine_type.view_draw)) {
         return;
       }
 
-      rv3d->runtime->view_render = RE_NewViewRender(engine_type);
-      render_engine = RE_view_engine_get(rv3d->runtime->view_render);
+      rv3d.runtime->view_render = &RE_NewViewRender(&engine_type);
+      render_engine = RE_view_engine_get(*rv3d.runtime->view_render);
 
-      if (ScrArea *area = CTX_wm_area(draw_ctx->evil_C)) {
+      if (ScrArea *area = CTX_wm_area(*draw_ctx->evil_C)) {
         ED_area_tag_redraw_regiontype(area, RGN_TYPE_HEADER);
       }
 
-      engine_type->view_update(render_engine, draw_ctx->evil_C, draw_ctx->depsgraph);
+      engine_type.view_update(*render_engine, draw_ctx->evil_C, draw_ctx->depsgraph);
     }
     else {
-      render_engine = RE_view_engine_get(rv3d->runtime->view_render);
+      render_engine = RE_view_engine_get(*rv3d.runtime->view_render);
     }
 
     /* Rendered draw. */
     GPU_matrix_push_projection();
     GPU_matrix_push();
-    ED_region_pixelspace(region);
+    ED_region_pixelspace(*region);
 
     /* Render result draw. */
-    engine_type->view_draw(render_engine, draw_ctx->evil_C, draw_ctx->depsgraph);
+    engine_type.view_draw(*render_engine, draw_ctx->evil_C, draw_ctx->depsgraph);
 
     GPU_matrix_pop();
     GPU_matrix_pop_projection();
@@ -317,11 +317,10 @@ class Instance : public DrawEngine {
    *
    * The engine draws result in the pixel space, and is applying render offset. For image editor we
    * need to switch from normalized space to pixel space, and "un-apply" offset. */
-  void external_image_space_matrix_set(const RenderEngine *engine)
+  void external_image_space_matrix_set(const RenderEngine &engine) const
   {
-    BLI_assert(engine != nullptr);
 
-    SpaceImage *space_image = reinterpret_cast<SpaceImage *>(draw_ctx->space_data);
+    SpaceImage &space_image = *reinterpret_cast<SpaceImage *>(draw_ctx->space_data);
 
     /* Apply current view as transformation matrix.
      * This will configure drawing for normalized space with current zoom and pan applied. */
@@ -344,30 +343,28 @@ class Instance : public DrawEngine {
 
     /* Un-apply render offset. */
     {
-      Render *render = engine->re;
+      const Render &render = *engine.re;
       rctf view_rect;
       rcti render_rect;
-      RE_GetViewPlane(render, &view_rect, &render_rect);
+      RE_GetViewPlane(render, view_rect, render_rect);
 
       GPU_matrix_translate_2f(-render_rect.xmin, -render_rect.ymin);
     }
   }
 
-  void draw_scene_do_image()
+  void draw_scene_do_image() const
   {
     /* Get scene from the render job, to show progress for scenes render as part
      * of compositor or sequencer. */
-    Scene *scene = ED_render_job_get_current_scene(draw_ctx->evil_C);
+    const Scene *scene = ED_render_job_get_current_scene(*draw_ctx->evil_C);
     if (scene == nullptr) {
       scene = draw_ctx->scene;
     }
 
-    Render *re = RE_GetSceneRender(scene);
-    RenderEngine *engine = RE_engine_get(re);
+    Render &re = *RE_GetSceneRender(*scene);
+    RenderEngine &engine = *RE_engine_get(re);
 
     /* Is tested before enabling the drawing engine. */
-    BLI_assert(re != nullptr);
-    BLI_assert(engine != nullptr);
 
     draw::command::StateSet::set(DRW_STATE_WRITE_COLOR);
 
@@ -375,14 +372,14 @@ class Instance : public DrawEngine {
      * already applied. */
     GPU_apply_state();
 
-    const DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
+    const DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
 
     /* Clear the depth buffer to the value used by the background overlay so that the overlay is
      * not happening outside of the drawn image.
      *
      * NOTE: The external engine only draws color. The depth is taken care of using the depth pass
      * which initialized the depth to the values expected by the background overlay. */
-    GPU_framebuffer_clear_depth(dfbl->default_fb, 1.0f);
+    GPU_framebuffer_clear_depth(*dfbl.default_fb, 1.0f);
 
     GPU_matrix_push_projection();
     GPU_matrix_push();
@@ -391,11 +388,10 @@ class Instance : public DrawEngine {
 
     GPU_debug_group_begin("External Engine");
 
-    const RenderEngineType *engine_type = engine->type;
-    BLI_assert(engine_type != nullptr);
-    BLI_assert(engine_type->draw != nullptr);
+    const RenderEngineType &engine_type = *engine.type;
+    BLI_assert(engine_type.draw != nullptr);
 
-    engine_type->draw(engine, draw_ctx->evil_C, draw_ctx->depsgraph);
+    engine_type.draw(engine, draw_ctx->evil_C, draw_ctx->depsgraph);
 
     GPU_debug_group_end();
 
@@ -430,7 +426,7 @@ class Instance : public DrawEngine {
     /* TODO(fclem): Remove global access. */
     View &view = View::default_get();
 
-    const DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
+    const DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
 
     /* Will be nullptr during OpenGL render.
      * OpenGL render is used for quick preview (thumbnails or sequencer preview)
@@ -438,8 +434,8 @@ class Instance : public DrawEngine {
     if (draw_ctx->evil_C) {
       /* This is to keep compatibility with external engine. */
       /* TODO(fclem): remove it eventually. */
-      GPU_framebuffer_bind(dfbl->default_fb);
-      GPU_framebuffer_clear_color(dfbl->default_fb, {0.0, 0.0, 0.0, 0.0});
+      GPU_framebuffer_bind(*dfbl.default_fb);
+      GPU_framebuffer_clear_color(*dfbl.default_fb, {0.0, 0.0, 0.0, 0.0});
 
       DRW_submission_start();
       draw_scene_do(manager, view);
@@ -448,9 +444,9 @@ class Instance : public DrawEngine {
   }
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 }  // namespace draw::external
@@ -486,26 +482,27 @@ RenderEngineType DRW_engine_viewport_external_type = {
     },
 };
 
-bool DRW_engine_external_acquire_for_image_editor(const DRWContext *draw_ctx)
+bool DRW_engine_external_acquire_for_image_editor(const DRWContext &draw_ctx)
 {
   /* Get scene from the render job, to show progress for scenes render as part
    * of compositor or sequencer. */
-  Scene *scene = ED_render_job_get_current_scene(draw_ctx->evil_C);
+  const Scene *scene = ED_render_job_get_current_scene(*draw_ctx.evil_C);
   if (scene == nullptr) {
-    scene = draw_ctx->scene;
+    scene = draw_ctx.scene;
   }
 
-  const SpaceLink *space_data = draw_ctx->space_data;
+  const SpaceLink *space_data = draw_ctx.space_data;
   if (space_data == nullptr) {
     return false;
   }
 
-  const eSpace_Type space_type = eSpace_Type(draw_ctx->space_data->spacetype);
+  const eSpace_Type space_type = eSpace_Type(draw_ctx.space_data->spacetype);
   if (space_type != SPACE_IMAGE) {
     return false;
   }
 
-  SpaceImage *space_image = reinterpret_cast<SpaceImage *>(const_cast<SpaceLink *>(space_data));
+  const SpaceImage &space_image = *reinterpret_cast<SpaceImage *>(
+      const_cast<SpaceLink *>(space_data));
   const Image *image = ED_space_image(space_image);
   if (image == nullptr || image->type != IMA_TYPE_R_RESULT) {
     return false;
@@ -516,26 +513,26 @@ bool DRW_engine_external_acquire_for_image_editor(const DRWContext *draw_ctx)
   }
 
   /* Render is allocated on main thread, so it is safe to access it from here. */
-  Render *re = RE_GetSceneRender(scene);
+  Render *re = RE_GetSceneRender(*scene);
 
   if (re == nullptr) {
     return false;
   }
 
-  return RE_engine_draw_acquire(re);
+  return RE_engine_draw_acquire(*re);
 }
 
-void DRW_engine_external_free(RegionView3D *rv3d)
+void DRW_engine_external_free(RegionView3D &rv3d)
 {
-  if (rv3d->runtime->view_render) {
+  if (rv3d.runtime->view_render) {
     /* Free engine with DRW context enabled, as this may clean up per-context
      * resources like VAOs. */
     bool swap_context = !DRW_gpu_context_is_enabled();
     if (swap_context) {
       DRW_gpu_context_enable_ex(true);
     }
-    RE_FreeViewRender(rv3d->runtime->view_render);
-    rv3d->runtime->view_render = nullptr;
+    RE_FreeViewRender(rv3d.runtime->view_render);
+    rv3d.runtime->view_render = nullptr;
     if (swap_context) {
       DRW_gpu_context_disable_ex(true);
     }

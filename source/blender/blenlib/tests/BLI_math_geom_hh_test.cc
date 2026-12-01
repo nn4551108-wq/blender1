@@ -439,7 +439,7 @@ TEST(math_geom_hh, MapToSphere)
   /* +Z should give v = 0 (north pole) - check C vs. new API agree. */
   const float3 up(0, 0, 1);
   float c_u, c_v;
-  blender::map_to_sphere(&c_u, &c_v, up.x, up.y, up.z);
+  blender::map_to_sphere(&c_u, c_v, up.x, up.y, up.z);
 
   const float2 uv = map_to_sphere(up);
   EXPECT_NEAR(c_u, uv.x, 1e-6f);

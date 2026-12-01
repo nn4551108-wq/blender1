@@ -134,9 +134,9 @@ SDNA::~SDNA()
   }
 }
 
-int DNA_struct_size(const SDNA *sdna, int struct_index)
+int DNA_struct_size(const SDNA &sdna, int struct_index)
 {
-  return sdna->types_size[sdna->structs[struct_index]->type_index];
+  return sdna.types_size[sdna.structs[struct_index]->type_index];
 }
 
 /**
@@ -148,19 +148,19 @@ static bool ispointer(const StringRef name)
   return (name[0] == '*' || (name[0] == '(' && name[1] == '*'));
 }
 
-int DNA_struct_member_size(const SDNA *sdna, short type, short member_index)
+int DNA_struct_member_size(const SDNA &sdna, short type, short member_index)
 {
-  const StringRef cp = sdna->members[member_index];
+  const StringRef cp = sdna.members[member_index];
   int len = 0;
 
   /* is it a pointer or function pointer? */
   if (ispointer(cp)) {
     /* has the name an extra length? (array) */
-    len = sdna->pointer_size * sdna->members_array_num[member_index];
+    len = sdna.pointer_size * sdna.members_array_num[member_index];
   }
-  else if (sdna->types_size[type]) {
+  else if (sdna.types_size[type]) {
     /* has the name an extra length? (array) */
-    len = int(sdna->types_size[type]) * sdna->members_array_num[member_index];
+    len = int(sdna.types_size[type]) * sdna.members_array_num[member_index];
   }
 
   return len;
@@ -194,18 +194,18 @@ static int dna_struct_find_index_ex_impl(
 #endif
     /* Regular args. */
     const StringRef str,
-    uint *struct_index_last)
+    uint &struct_index_last)
 {
-  if (*struct_index_last < structs.size()) {
-    const SDNA_Struct *struct_info = structs[*struct_index_last];
+  if (struct_index_last < structs.size()) {
+    const SDNA_Struct *struct_info = structs[struct_index_last];
     if (types[struct_info->type_index] == str) {
-      return *struct_index_last;
+      return struct_index_last;
     }
   }
 
 #ifdef WITH_DNA_GHASH
   if (const std::optional<int> struct_index = structs_map.lookup_try(str)) {
-    *struct_index_last = *struct_index;
+    struct_index_last = *struct_index;
     return *struct_index;
   }
 #else
@@ -213,7 +213,7 @@ static int dna_struct_find_index_ex_impl(
     for (int struct_index = 0; struct_index < types_num; struct_index++) {
       const SDNA_Struct *struct_info = structs[struct_index];
       if (types[struct_info->type] == str) {
-        *struct_index_last = struct_index;
+        struct_index_last = struct_index;
         return struct_index;
       }
     }
@@ -222,53 +222,53 @@ static int dna_struct_find_index_ex_impl(
   return -1;
 }
 
-int DNA_struct_find_index_without_alias_ex(const SDNA *sdna,
+int DNA_struct_find_index_without_alias_ex(const SDNA &sdna,
                                            const StringRef str,
-                                           uint *struct_index_last)
+                                           uint &struct_index_last)
 {
   return dna_struct_find_index_ex_impl(
       /* Expand SDNA. */
-      sdna->types,
-      sdna->types_num,
-      sdna->structs,
+      sdna.types,
+      sdna.types_num,
+      sdna.structs,
 #ifdef WITH_DNA_GHASH
-      sdna->types_to_structs_map,
+      sdna.types_to_structs_map,
 #endif
       /* Regular args. */
       str,
       struct_index_last);
 }
 
-int DNA_struct_find_index_with_alias_ex(const SDNA *sdna,
+int DNA_struct_find_index_with_alias_ex(const SDNA &sdna,
                                         const StringRef str,
-                                        uint *struct_index_last)
+                                        uint &struct_index_last)
 {
   return dna_struct_find_index_ex_impl(
       /* Expand SDNA. */
-      sdna->alias.types,
-      sdna->types_num,
-      sdna->structs,
+      sdna.alias.types,
+      sdna.types_num,
+      sdna.structs,
 #ifdef WITH_DNA_GHASH
-      sdna->alias.types_to_structs_map,
+      sdna.alias.types_to_structs_map,
 #endif
       /* Regular args. */
       str,
       struct_index_last);
 }
 
-int DNA_struct_find_index_without_alias(const SDNA *sdna, const StringRef str)
+int DNA_struct_find_index_without_alias(const SDNA &sdna, const StringRef str)
 {
   uint index_last_dummy = UINT_MAX;
-  return DNA_struct_find_index_without_alias_ex(sdna, str, &index_last_dummy);
+  return DNA_struct_find_index_without_alias_ex(sdna, str, index_last_dummy);
 }
 
-int DNA_struct_find_with_alias(const SDNA *sdna, const StringRef str)
+int DNA_struct_find_with_alias(const SDNA &sdna, const StringRef str)
 {
   uint index_last_dummy = UINT_MAX;
-  return DNA_struct_find_index_with_alias_ex(sdna, str, &index_last_dummy);
+  return DNA_struct_find_index_with_alias_ex(sdna, str, index_last_dummy);
 }
 
-bool DNA_struct_exists_with_alias(const SDNA *sdna, const StringRef str)
+bool DNA_struct_exists_with_alias(const SDNA &sdna, const StringRef str)
 {
   return DNA_struct_find_with_alias(sdna, str) != -1;
 }
@@ -351,24 +351,24 @@ static const StringRef sdna_data_pointer_read_string(const char *&data,
  * \param voided_members_size: Size of members changed to `void` on load, which are still
  * included in the declared struct size.
  */
-static bool sdna_struct_size_check(const SDNA *sdna,
-                                   const SDNA_Struct *struct_info,
+static bool sdna_struct_size_check(const SDNA &sdna,
+                                   const SDNA_Struct &struct_info,
                                    const int64_t voided_members_size,
                                    const char **r_error_message)
 {
   int64_t members_size = voided_members_size;
-  for (const SDNA_StructMember &member : Span(struct_info->members, struct_info->members_num)) {
-    const StringRef member_name = sdna->members[member.member_index];
-    const int64_t array_num = sdna->members_array_num[member.member_index];
-    const int64_t member_size = ispointer(member_name) ? sdna->pointer_size :
-                                                         sdna->types_size[member.type_index];
+  for (const SDNA_StructMember &member : Span(struct_info.members, struct_info.members_num)) {
+    const StringRef member_name = sdna.members[member.member_index];
+    const int64_t array_num = sdna.members_array_num[member.member_index];
+    const int64_t member_size = ispointer(member_name) ? sdna.pointer_size :
+                                                         sdna.types_size[member.type_index];
     if (member_size < 0) [[unlikely]] {
       *r_error_message = "Invalid struct member size in SDNA file";
       return false;
     }
     members_size += member_size * array_num;
   }
-  if (members_size != sdna->types_size[struct_info->type_index]) [[unlikely]] {
+  if (members_size != sdna.types_size[struct_info.type_index]) [[unlikely]] {
     *r_error_message = "Invalid struct size in SDNA file";
     return false;
   }
@@ -378,26 +378,26 @@ static bool sdna_struct_size_check(const SDNA *sdna,
 /**
  * In sdna->data the data, now we convert that to something understandable
  */
-static bool init_structDNA(SDNA *sdna, const char **r_error_message)
+static bool init_structDNA(SDNA &sdna, const char **r_error_message)
 {
   /* The various pointers iterating over the SDNA::data buffer in this function should never reach
    * this address. */
-  const void *const data_pointer_end = sdna->data + sdna->data_size;
+  const void *const data_pointer_end = sdna.data + sdna.data_size;
 
   int member_index_gravity_fix = -1;
   const SDNA_Struct *gravity_fix_struct = nullptr;
 
-  const int *int_buf = reinterpret_cast<int *>(const_cast<char *>(sdna->data));
+  const int *int_buf = reinterpret_cast<int *>(const_cast<char *>(sdna.data));
   const int *int_data;
   const short *short_buf;
   const short *short_data;
   const char *char_buf;
 
   /* Clear pointers in case of error. */
-  sdna->types_size = nullptr;
+  sdna.types_size = nullptr;
 
   /* Lazy initialize. */
-  sdna->alias = {};
+  sdna.alias = {};
 
   /* Struct DNA ('SDNA') */
   if (!(int_data = sdna_data_pointer_read(int_buf, 1, data_pointer_end, r_error_message))) {
@@ -419,29 +419,29 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
     {
       return false;
     }
-    sdna->members_num = *int_data;
-    sdna->members.resize(sdna->members_num, nullptr);
+    sdna.members_num = *int_data;
+    sdna.members.resize(sdna.members_num, nullptr);
   }
-  if (sdna->members.is_empty()) {
+  if (sdna.members.is_empty()) {
     *r_error_message = "NAME error in SDNA file";
     return false;
   }
 
   char_buf = reinterpret_cast<const char *>(int_buf);
-  for (int member_index = 0; member_index < sdna->members_num; member_index++) {
+  for (int member_index = 0; member_index < sdna.members_num; member_index++) {
     const StringRef orig_member_name = sdna_data_pointer_read_string(
         char_buf, data_pointer_end, r_error_message);
     if (orig_member_name.is_empty()) {
       return false;
     }
-    sdna->members[member_index] = orig_member_name;
+    sdna.members[member_index] = orig_member_name;
 
     /* "float gravity [3]" was parsed wrong giving both "gravity" and
      * "[3]"  members. we rename "[3]", and later set the type of
      * "gravity" to "void" so the offsets work out correct. See #20330. */
     if (orig_member_name == "[3]") {
-      if (member_index && sdna->members[member_index - 1] == "Cvi") {
-        sdna->members[member_index] = "gravity[3]";
+      if (member_index && sdna.members[member_index - 1] == "Cvi") {
+        sdna.members[member_index] = "gravity[3]";
         member_index_gravity_fix = member_index;
       }
     }
@@ -460,23 +460,23 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
     {
       return false;
     }
-    sdna->types_num = *int_data;
-    sdna->types = Array<StringRef>(sdna->types_num, nullptr);
+    sdna.types_num = *int_data;
+    sdna.types = Array<StringRef>(sdna.types_num, nullptr);
   }
-  if (sdna->types.is_empty()) {
+  if (sdna.types.is_empty()) {
     *r_error_message = "TYPE error in SDNA file";
     return false;
   }
 
   char_buf = reinterpret_cast<const char *>(int_buf);
-  for (int type_index = 0; type_index < sdna->types_num; type_index++) {
+  for (int type_index = 0; type_index < sdna.types_num; type_index++) {
     const StringRef orig_type_name = sdna_data_pointer_read_string(
         char_buf, data_pointer_end, r_error_message);
     if (orig_type_name.is_empty()) {
       return false;
     }
     /* WARNING! See: DNA_struct_rename_legacy_hack_static_from_alias docs. */
-    sdna->types[type_index] = DNA_struct_rename_legacy_hack_static_from_alias(orig_type_name);
+    sdna.types[type_index] = DNA_struct_rename_legacy_hack_static_from_alias(orig_type_name);
   }
   char_buf = pad_up_4(char_buf);
 
@@ -489,18 +489,18 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
   if (*int_data == MAKE_ID('T', 'L', 'E', 'N')) {
     /* NOTE: this is endianness-sensitive. */
     if (!(short_data = sdna_data_pointer_read(
-              short_buf, sdna->types_num, data_pointer_end, r_error_message)))
+              short_buf, sdna.types_num, data_pointer_end, r_error_message)))
     {
       return false;
     }
-    sdna->types_size = const_cast<short *>(short_data);
+    sdna.types_size = const_cast<short *>(short_data);
   }
-  if (!sdna->types_size) {
+  if (!sdna.types_size) {
     *r_error_message = "TLEN error in SDNA file";
     return false;
   }
   /* prevent BUS error */
-  if (sdna->types_num & 1) {
+  if (sdna.types_num & 1) {
     if (!sdna_data_pointer_read(short_buf, 1, data_pointer_end, r_error_message)) {
       return false;
     }
@@ -519,52 +519,52 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
       return false;
     }
     const int structs_num = *int_data;
-    sdna->structs = Array<SDNA_Struct *, 0>(structs_num, nullptr);
+    sdna.structs = Array<SDNA_Struct *, 0>(structs_num, nullptr);
   }
-  if (sdna->structs.is_empty()) {
+  if (sdna.structs.is_empty()) {
     *r_error_message = "STRC error in SDNA file";
     return false;
   }
 
   /* Safety check, to ensure that there is no multiple usages of a same struct index. */
   Set<const short> struct_type_indices;
-  struct_type_indices.reserve(sdna->structs.size());
+  struct_type_indices.reserve(sdna.structs.size());
   short_buf = reinterpret_cast<const short *>(int_buf);
-  for (const int64_t struct_index : sdna->structs.index_range()) {
+  for (const int64_t struct_index : sdna.structs.index_range()) {
     /* First read the always-valid part of SDNA_struct (its first two short members). */
     /* NOTE: this is endianness-sensitive. */
     if (!(short_data = sdna_data_pointer_read(short_buf, 2, data_pointer_end, r_error_message))) {
       return false;
     }
-    SDNA_Struct *struct_info = reinterpret_cast<SDNA_Struct *>(const_cast<short *>(short_data));
+    SDNA_Struct &struct_info = *reinterpret_cast<SDNA_Struct *>(const_cast<short *>(short_data));
 
     /* Now validate the size of the SDNA_StructMember array and consume it in the buffer too. */
     BLI_STATIC_ASSERT_ALIGN(SDNA_StructMember, sizeof(short))
     constexpr int64_t struct_member_short_size = (sizeof(SDNA_StructMember) / sizeof(short));
-    const int64_t struct_members_size = struct_member_short_size * struct_info->members_num;
+    const int64_t struct_members_size = struct_member_short_size * struct_info.members_num;
     if (!sdna_data_validate_array_size(
             struct_members_size, short_buf, data_pointer_end, r_error_message) ||
         !sdna_data_pointer_read(short_buf, struct_members_size, data_pointer_end, r_error_message))
     {
       return false;
     }
-    sdna->structs[struct_index] = const_cast<SDNA_Struct *>(struct_info);
+    sdna.structs[struct_index] = const_cast<SDNA_Struct *>(&struct_info);
 
-    if (struct_info->type_index < 0 || struct_info->type_index >= sdna->types_num) {
+    if (struct_info.type_index < 0 || struct_info.type_index >= sdna.types_num) {
       *r_error_message = "Invalid struct type index in SDNA file";
       return false;
     }
-    if (!struct_type_indices.add(struct_info->type_index)) {
+    if (!struct_type_indices.add(struct_info.type_index)) {
       *r_error_message = "Invalid duplicate struct type index in SDNA file";
       return false;
     }
-    for (int64_t struct_member_index : IndexRange(struct_info->members_num)) {
-      const SDNA_StructMember &struct_member = struct_info->members[struct_member_index];
-      if (struct_member.type_index < 0 || struct_member.type_index >= sdna->types_num) {
+    for (int64_t struct_member_index : IndexRange(struct_info.members_num)) {
+      const SDNA_StructMember &struct_member = struct_info.members[struct_member_index];
+      if (struct_member.type_index < 0 || struct_member.type_index >= sdna.types_num) {
         *r_error_message = "Invalid struct member's type index in SDNA file";
         return false;
       }
-      if (struct_member.member_index < 0 || struct_member.member_index >= sdna->members_num) {
+      if (struct_member.member_index < 0 || struct_member.member_index >= sdna.members_num) {
         *r_error_message = "Invalid struct member's member index in SDNA file";
         return false;
       }
@@ -581,20 +581,20 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
       constexpr int float_type_index = 7;
       constexpr int void_type_index = 9;
       constexpr int gravity_member_index = 4;
-      if (sdna->types[struct_info->type_index] == "ClothSimSettings") {
-        if (struct_info->members_num < gravity_member_index + 2 ||
-            struct_info->members[gravity_member_index].type_index != float_type_index ||
-            sdna->members[struct_info->members[gravity_member_index].member_index] != "gravity" ||
-            sdna->members[struct_info->members[gravity_member_index + 1].member_index] !=
+      if (sdna.types[struct_info.type_index] == "ClothSimSettings") {
+        if (struct_info.members_num < gravity_member_index + 2 ||
+            struct_info.members[gravity_member_index].type_index != float_type_index ||
+            sdna.members[struct_info.members[gravity_member_index].member_index] != "gravity" ||
+            sdna.members[struct_info.members[gravity_member_index + 1].member_index] !=
                 "gravity[3]" ||
-            float_type_index >= sdna->types_num || sdna->types[float_type_index] != "float" ||
-            void_type_index >= sdna->types_num || sdna->types[void_type_index] != "void")
+            float_type_index >= sdna.types_num || sdna.types[float_type_index] != "float" ||
+            void_type_index >= sdna.types_num || sdna.types[void_type_index] != "void")
         {
           *r_error_message = "Invalid data in SDNA file";
           return false;
         }
-        struct_info->members[gravity_member_index].type_index = void_type_index;
-        gravity_fix_struct = struct_info;
+        struct_info.members[gravity_member_index].type_index = void_type_index;
+        gravity_fix_struct = &struct_info;
       }
     }
   }
@@ -610,11 +610,11 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
 #ifdef WITH_DNA_GHASH
   {
     /* create a hash lookup to speed up */
-    sdna->types_to_structs_map.clear();
-    sdna->types_to_structs_map.reserve(sdna->structs.size());
-    for (const int64_t struct_index : sdna->structs.index_range()) {
-      SDNA_Struct *struct_info = sdna->structs[struct_index];
-      sdna->types_to_structs_map.add_new(sdna->types[struct_info->type_index], int(struct_index));
+    sdna.types_to_structs_map.clear();
+    sdna.types_to_structs_map.reserve(sdna.structs.size());
+    for (const int64_t struct_index : sdna.structs.index_range()) {
+      const SDNA_Struct &struct_info = *sdna.structs[struct_index];
+      sdna.types_to_structs_map.add_new(sdna.types[struct_info.type_index], int(struct_index));
     }
   }
 #endif
@@ -634,48 +634,48 @@ static bool init_structDNA(SDNA *sdna, const char **r_error_message)
       return false;
     }
 
-    const SDNA_Struct *struct_info = sdna->structs[struct_index];
-    sdna->pointer_size = sdna->types_size[struct_info->type_index] / 2;
+    const SDNA_Struct &struct_info = *sdna.structs[struct_index];
+    sdna.pointer_size = sdna.types_size[struct_info.type_index] / 2;
 
     /* Should never fail, double-check that #ListBase struct is still what is should be
      * (a couple of pointers and nothing else). */
-    if (struct_info->members_num != 2 || !ELEM(sdna->pointer_size, 4, 8)) [[unlikely]] {
+    if (struct_info.members_num != 2 || !ELEM(sdna.pointer_size, 4, 8)) [[unlikely]] {
       *r_error_message = "ListBase struct error: invalid computed pointer-size.";
       return false;
     }
   }
 
   /* Cache name size. */
-  sdna->members_array_num.resize(sdna->members_num);
-  for (int member_index = 0; member_index < sdna->members_num; member_index++) {
-    const int array_num = DNA_member_array_num(sdna->members[member_index]);
+  sdna.members_array_num.resize(sdna.members_num);
+  for (int member_index = 0; member_index < sdna.members_num; member_index++) {
+    const int array_num = DNA_member_array_num(sdna.members[member_index]);
     if (array_num < 0 || array_num > SHRT_MAX) [[unlikely]] {
       *r_error_message = "Invalid struct member array size in SDNA file";
       return false;
     }
-    sdna->members_array_num[member_index] = short(array_num);
+    sdna.members_array_num[member_index] = short(array_num);
   }
 
   /* Reject internally inconsistent DNA before it reaches struct reconstruction. */
-  for (const SDNA_Struct *struct_info : sdna->structs) {
+  for (const SDNA_Struct *struct_info : sdna.structs) {
     /* The old makesdna counted the wrongly parsed "gravity" float in the struct size. */
     const int64_t voided_members_size = (struct_info == gravity_fix_struct) ? sizeof(float) : 0;
-    if (!sdna_struct_size_check(sdna, struct_info, voided_members_size, r_error_message)) {
+    if (!sdna_struct_size_check(sdna, *struct_info, voided_members_size, r_error_message)) {
       return false;
     }
   }
 
-  sdna->types_alignment = Array<int>(sdna->types_num, int(__STDCPP_DEFAULT_NEW_ALIGNMENT__));
+  sdna.types_alignment = Array<int>(sdna.types_num, int(__STDCPP_DEFAULT_NEW_ALIGNMENT__));
   {
     /* TODO: This should be generalized at some point. We should be able to specify `overaligned`
      * types directly in the DNA struct definitions. */
     uint dummy_index = 0;
     const int mat4x4f_struct_index = DNA_struct_find_index_without_alias_ex(
-        sdna, "mat4x4f", &dummy_index);
+        sdna, "mat4x4f", dummy_index);
     if (mat4x4f_struct_index > 0) {
-      const SDNA_Struct *struct_info = sdna->structs[mat4x4f_struct_index];
-      const int mat4x4f_type_index = struct_info->type_index;
-      sdna->types_alignment[mat4x4f_type_index] = alignof(float4x4);
+      const SDNA_Struct &struct_info = *sdna.structs[mat4x4f_struct_index];
+      const int mat4x4f_type_index = struct_info.type_index;
+      sdna.types_alignment[mat4x4f_type_index] = alignof(float4x4);
     }
   }
 
@@ -702,9 +702,9 @@ std::unique_ptr<SDNA> DNA_sdna_from_data(const void *data,
   }
   sdna->data_alloc = data_alloc;
 
-  if (init_structDNA(sdna.get(), &error_message)) {
+  if (init_structDNA(*sdna.get(), &error_message)) {
     if (do_alias) {
-      DNA_sdna_alias_data_ensure_structs_map(sdna.get());
+      DNA_sdna_alias_data_ensure_structs_map(*sdna.get());
     }
     return sdna;
   }
@@ -737,7 +737,7 @@ static void expand_sdna_structs_to_write(const SDNA &sdna,
   /* These structs are always expected to exist. They are parsed to determine e.g. the pointer size
    * or offsets into ID. */
   for (const StringRefNull required_name : {"ListBase", "ID", "Library"}) {
-    const int struct_index = DNA_struct_find_index_without_alias(&sdna, required_name);
+    const int struct_index = DNA_struct_find_index_without_alias(sdna, required_name);
     BLI_assert(struct_index > 0);
     sdna_structs_to_write[struct_index] = true;
   }
@@ -761,7 +761,7 @@ static void expand_sdna_structs_to_write(const SDNA &sdna,
         sdna_type_names_to_write[member.type_index] = true;
         continue;
       }
-      const int substruct_i = DNA_struct_find_index_without_alias(&sdna,
+      const int substruct_i = DNA_struct_find_index_without_alias(sdna,
                                                                   sdna.types[member.type_index]);
       /* The member may not be a struct but a primitive type such as int or float. */
       if (substruct_i == -1) {
@@ -927,7 +927,7 @@ void DNA_sdna_print(const SDNA &sdna, std::ostream &stream)
  * This function changes compare_flags[old_struct_index] from SDNA_CMP_UNKNOWN to something else.
  * It might call itself recursively.
  */
-static void set_compare_flags_for_struct(const SDNA *oldsdna,
+static void set_compare_flags_for_struct(const SDNA &oldsdna,
                                          const SDNA *newsdna,
                                          char *compare_flags,
                                          const int old_struct_index)
@@ -937,43 +937,43 @@ static void set_compare_flags_for_struct(const SDNA *oldsdna,
     return;
   }
 
-  SDNA_Struct *old_struct = oldsdna->structs[old_struct_index];
-  const StringRef struct_name = oldsdna->types[old_struct->type_index];
+  const SDNA_Struct &old_struct = *oldsdna.structs[old_struct_index];
+  const StringRef struct_name = oldsdna.types[old_struct.type_index];
 
-  const int new_struct_index = DNA_struct_find_index_without_alias(newsdna, struct_name);
+  const int new_struct_index = DNA_struct_find_index_without_alias(*newsdna, struct_name);
   if (new_struct_index == -1) {
     /* Didn't find a matching new struct, so it has been removed. */
     compare_flags[old_struct_index] = SDNA_CMP_REMOVED;
     return;
   }
 
-  SDNA_Struct *new_struct = newsdna->structs[new_struct_index];
-  if (old_struct->members_num != new_struct->members_num) {
+  const SDNA_Struct &new_struct = *newsdna->structs[new_struct_index];
+  if (old_struct.members_num != new_struct.members_num) {
     /* Structs with a different amount of members are not equal. */
     compare_flags[old_struct_index] = SDNA_CMP_NOT_EQUAL;
     return;
   }
-  if (oldsdna->types_size[old_struct->type_index] != newsdna->types_size[new_struct->type_index]) {
+  if (oldsdna.types_size[old_struct.type_index] != newsdna->types_size[new_struct.type_index]) {
     /* Structs that don't have the same size are not equal. */
     compare_flags[old_struct_index] = SDNA_CMP_NOT_EQUAL;
     return;
   }
 
   /* Compare each member individually. */
-  for (int member_index = 0; member_index < old_struct->members_num; member_index++) {
-    const SDNA_StructMember *old_member = &old_struct->members[member_index];
-    const SDNA_StructMember *new_member = &new_struct->members[member_index];
+  for (int member_index = 0; member_index < old_struct.members_num; member_index++) {
+    const SDNA_StructMember &old_member = old_struct.members[member_index];
+    const SDNA_StructMember &new_member = new_struct.members[member_index];
 
-    const StringRef old_type_name = oldsdna->types[old_member->type_index];
-    const StringRef new_type_name = newsdna->types[new_member->type_index];
+    const StringRef old_type_name = oldsdna.types[old_member.type_index];
+    const StringRef new_type_name = newsdna->types[new_member.type_index];
     if (old_type_name != new_type_name) {
       /* If two members have a different type in the same place, the structs are not equal. */
       compare_flags[old_struct_index] = SDNA_CMP_NOT_EQUAL;
       return;
     }
 
-    const StringRef old_member_name = oldsdna->members[old_member->member_index];
-    const StringRef new_member_name = newsdna->members[new_member->member_index];
+    const StringRef old_member_name = oldsdna.members[old_member.member_index];
+    const StringRef new_member_name = newsdna->members[new_member.member_index];
     if (old_member_name != new_member_name) {
       /* If two members have a different name in the same place, the structs are not equal. */
       compare_flags[old_struct_index] = SDNA_CMP_NOT_EQUAL;
@@ -981,7 +981,7 @@ static void set_compare_flags_for_struct(const SDNA *oldsdna,
     }
 
     if (ispointer(old_member_name)) {
-      if (oldsdna->pointer_size != newsdna->pointer_size) {
+      if (oldsdna.pointer_size != newsdna->pointer_size) {
         /* When the struct contains a pointer, and the pointer sizes differ, the structs are not
          * equal. */
         compare_flags[old_struct_index] = SDNA_CMP_NOT_EQUAL;
@@ -1005,19 +1005,18 @@ static void set_compare_flags_for_struct(const SDNA *oldsdna,
   compare_flags[old_struct_index] = SDNA_CMP_EQUAL;
 }
 
-const char *DNA_struct_get_compareflags(const SDNA *oldsdna, const SDNA *newsdna)
+const char *DNA_struct_get_compareflags(const SDNA &oldsdna, const SDNA *newsdna)
 {
-  if (oldsdna->structs.is_empty()) {
+  if (oldsdna.structs.is_empty()) {
     printf("error: file without SDNA\n");
     return nullptr;
   }
 
-  char *compare_flags = MEM_new_array_uninitialized<char>(oldsdna->structs.size(),
-                                                          "compare flags");
-  memset(compare_flags, SDNA_CMP_UNKNOWN, oldsdna->structs.size());
+  char *compare_flags = MEM_new_array_uninitialized<char>(oldsdna.structs.size(), "compare flags");
+  memset(compare_flags, SDNA_CMP_UNKNOWN, oldsdna.structs.size());
 
   /* Set correct flag for every struct. */
-  for (const int old_struct_index : oldsdna->structs.index_range()) {
+  for (const int old_struct_index : oldsdna.structs.index_range()) {
     set_compare_flags_for_struct(oldsdna, newsdna, compare_flags, old_struct_index);
     BLI_assert(compare_flags[old_struct_index] != SDNA_CMP_UNKNOWN);
   }
@@ -1050,10 +1049,10 @@ const char *DNA_struct_get_compareflags(const SDNA *oldsdna, const SDNA *newsdna
 
 /* This code can be enabled to see which structs have changed. */
 #if 0
-  for (int a = 0; a < oldsdna->structs_len; a++) {
+  for (int a = 0; a < oldsdna.structs_len; a++) {
     if (compare_flags[a] == SDNA_CMP_NOT_EQUAL) {
-      SDNA_Struct *struct_info = oldsdna->structs[a];
-      printf("changed: %s\n", oldsdna->types[struct_info->type]);
+      SDNA_Struct *struct_info = oldsdna.structs[a];
+      printf("changed: %s\n", oldsdna.types[struct_info->type]);
     }
   }
 #endif
@@ -1260,13 +1259,13 @@ static bool elem_exists_impl(
     /* Regular args. */
     const StringRef type,
     const StringRef name,
-    const SDNA_Struct *old)
+    const SDNA_Struct &old)
 {
   /* in old is the old struct */
-  for (int a = 0; a < old->members_num; a++) {
-    const SDNA_StructMember *member = &old->members[a];
-    const StringRef otype = types[member->type_index];
-    const StringRef oname = names[member->member_index];
+  for (int a = 0; a < old.members_num; a++) {
+    const SDNA_StructMember &member = old.members[a];
+    const StringRef otype = types[member.type_index];
+    const StringRef oname = names[member.member_index];
 
     if (elem_streq(name, oname)) { /* name equal */
       return type == otype;        /* type equal */
@@ -1278,58 +1277,58 @@ static bool elem_exists_impl(
 /**
  * \param sdna: Old SDNA.
  */
-static bool elem_exists_without_alias(const SDNA *sdna,
+static bool elem_exists_without_alias(const SDNA &sdna,
                                       const StringRef type,
                                       const StringRef name,
-                                      const SDNA_Struct *old)
+                                      const SDNA_Struct &old)
 {
   return elem_exists_impl(
       /* Expand SDNA. */
-      sdna->types,
-      sdna->members,
+      sdna.types,
+      sdna.members,
       /* Regular args. */
       type,
       name,
       old);
 }
 
-static bool elem_exists_with_alias(const SDNA *sdna,
+static bool elem_exists_with_alias(const SDNA &sdna,
                                    const StringRef type,
                                    const StringRef name,
-                                   const SDNA_Struct *old)
+                                   const SDNA_Struct &old)
 {
   return elem_exists_impl(
       /* Expand SDNA. */
-      sdna->alias.types,
-      sdna->alias.members,
+      sdna.alias.types,
+      sdna.alias.members,
       /* Regular args. */
       type,
       name,
       old);
 }
 
-static int elem_offset_impl(const SDNA *sdna,
+static int elem_offset_impl(const SDNA &sdna,
                             const Span<StringRef> types,
                             const Span<StringRef> names,
                             const StringRef type,
                             const StringRef name,
-                            const SDNA_Struct *old)
+                            const SDNA_Struct &old)
 {
   /* Without array-part, so names can differ: return old `namenr` and type. */
 
   /* in old is the old struct */
   int offset = 0;
-  for (int a = 0; a < old->members_num; a++) {
-    const SDNA_StructMember *member = &old->members[a];
-    const StringRef otype = types[member->type_index];
-    const StringRef oname = names[member->member_index];
+  for (int a = 0; a < old.members_num; a++) {
+    const SDNA_StructMember &member = old.members[a];
+    const StringRef otype = types[member.type_index];
+    const StringRef oname = names[member.member_index];
     if (elem_streq(name, oname)) { /* name equal */
       if (type == otype) {         /* type equal */
         return offset;
       }
       break; /* Fail below. */
     }
-    offset += DNA_struct_member_size(sdna, member->type_index, member->member_index);
+    offset += DNA_struct_member_size(sdna, member.type_index, member.member_index);
   }
   return -1;
 }
@@ -1349,23 +1348,23 @@ static int elem_offset_impl(const SDNA *sdna,
  * \note We could have a version of this function that
  * returns the #SDNA_StructMember currently it's not needed.
  */
-static int elem_offset_without_alias(const SDNA *sdna,
+static int elem_offset_without_alias(const SDNA &sdna,
                                      const StringRef type,
                                      const StringRef name,
-                                     const SDNA_Struct *old)
+                                     const SDNA_Struct &old)
 {
-  return elem_offset_impl(sdna, sdna->types, sdna->members, type, name, old);
+  return elem_offset_impl(sdna, sdna.types, sdna.members, type, name, old);
 }
 
 /**
  * A version of #elem_exists_without_alias that uses aliases.
  */
-static int elem_offset_with_alias(const SDNA *sdna,
+static int elem_offset_with_alias(const SDNA &sdna,
                                   const StringRef type,
                                   const StringRef name,
-                                  const SDNA_Struct *old)
+                                  const SDNA_Struct &old)
 {
-  return elem_offset_impl(sdna, sdna->alias.types, sdna->alias.members, type, name, old);
+  return elem_offset_impl(sdna, sdna.alias.types, sdna.alias.members, type, name, old);
 }
 
 /* Each struct member belongs to one of the categories below. */
@@ -1375,28 +1374,28 @@ enum eStructMemberCategory {
   STRUCT_MEMBER_CATEGORY_POINTER,
 };
 
-static eStructMemberCategory get_struct_member_category(const SDNA *sdna,
-                                                        const SDNA_StructMember *member)
+static eStructMemberCategory get_struct_member_category(const SDNA &sdna,
+                                                        const SDNA_StructMember &member)
 {
-  const StringRef member_name = sdna->members[member->member_index];
+  const StringRef member_name = sdna.members[member.member_index];
   if (ispointer(member_name)) {
     return STRUCT_MEMBER_CATEGORY_POINTER;
   }
-  const StringRef member_type_name = sdna->types[member->type_index];
+  const StringRef member_type_name = sdna.types[member.type_index];
   if (DNA_struct_exists_without_alias(sdna, member_type_name)) {
     return STRUCT_MEMBER_CATEGORY_STRUCT;
   }
   return STRUCT_MEMBER_CATEGORY_PRIMITIVE;
 }
 
-static int get_member_size_in_bytes(const SDNA *sdna, const SDNA_StructMember *member)
+static int get_member_size_in_bytes(const SDNA &sdna, const SDNA_StructMember &member)
 {
-  const StringRef name = sdna->members[member->member_index];
-  const int array_length = sdna->members_array_num[member->member_index];
+  const StringRef name = sdna.members[member.member_index];
+  const int array_length = sdna.members_array_num[member.member_index];
   if (ispointer(name)) {
-    return sdna->pointer_size * array_length;
+    return sdna.pointer_size * array_length;
   }
-  const int type_size = sdna->types_size[member->type_index];
+  const int type_size = sdna.types_size[member.type_index];
   return type_size * array_length;
 }
 
@@ -1448,7 +1447,7 @@ struct DNA_ReconstructInfo {
   ReconstructStep **steps;
 };
 
-static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
+static void reconstruct_structs(const DNA_ReconstructInfo &reconstruct_info,
                                 const int blocks,
                                 const int old_struct_index,
                                 const int new_struct_index,
@@ -1464,49 +1463,49 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
  * \param old_block: Memory buffer containing the old struct.
  * \param new_block: Where to put converted struct contents.
  */
-static void reconstruct_struct(const DNA_ReconstructInfo *reconstruct_info,
+static void reconstruct_struct(const DNA_ReconstructInfo &reconstruct_info,
                                const int new_struct_index,
                                const char *old_block,
                                char *new_block)
 {
-  const ReconstructStep *steps = reconstruct_info->steps[new_struct_index];
-  const int step_count = reconstruct_info->step_counts[new_struct_index];
+  const ReconstructStep *steps = reconstruct_info.steps[new_struct_index];
+  const int step_count = reconstruct_info.step_counts[new_struct_index];
 
   /* Execute all preprocessed steps. */
   for (int a = 0; a < step_count; a++) {
-    const ReconstructStep *step = &steps[a];
-    switch (step->type) {
+    const ReconstructStep &step = steps[a];
+    switch (step.type) {
       case RECONSTRUCT_STEP_MEMCPY:
-        memcpy(new_block + step->data.memcpy.new_offset,
-               old_block + step->data.memcpy.old_offset,
-               step->data.memcpy.size);
+        memcpy(new_block + step.data.memcpy.new_offset,
+               old_block + step.data.memcpy.old_offset,
+               step.data.memcpy.size);
         break;
       case RECONSTRUCT_STEP_CAST_PRIMITIVE:
-        cast_primitive_type(step->data.cast_primitive.old_type,
-                            step->data.cast_primitive.new_type,
-                            step->data.cast_primitive.array_len,
-                            old_block + step->data.cast_primitive.old_offset,
-                            new_block + step->data.cast_primitive.new_offset);
+        cast_primitive_type(step.data.cast_primitive.old_type,
+                            step.data.cast_primitive.new_type,
+                            step.data.cast_primitive.array_len,
+                            old_block + step.data.cast_primitive.old_offset,
+                            new_block + step.data.cast_primitive.new_offset);
         break;
       case RECONSTRUCT_STEP_CAST_POINTER_TO_32:
         cast_pointer_64_to_32(
-            step->data.cast_pointer.array_len,
-            reinterpret_cast<const uint64_t *>(old_block + step->data.cast_pointer.old_offset),
-            reinterpret_cast<uint32_t *>(new_block + step->data.cast_pointer.new_offset));
+            step.data.cast_pointer.array_len,
+            reinterpret_cast<const uint64_t *>(old_block + step.data.cast_pointer.old_offset),
+            reinterpret_cast<uint32_t *>(new_block + step.data.cast_pointer.new_offset));
         break;
       case RECONSTRUCT_STEP_CAST_POINTER_TO_64:
         cast_pointer_32_to_64(
-            step->data.cast_pointer.array_len,
-            reinterpret_cast<const uint32_t *>(old_block + step->data.cast_pointer.old_offset),
-            reinterpret_cast<uint64_t *>(new_block + step->data.cast_pointer.new_offset));
+            step.data.cast_pointer.array_len,
+            reinterpret_cast<const uint32_t *>(old_block + step.data.cast_pointer.old_offset),
+            reinterpret_cast<uint64_t *>(new_block + step.data.cast_pointer.new_offset));
         break;
       case RECONSTRUCT_STEP_SUBSTRUCT:
         reconstruct_structs(reconstruct_info,
-                            step->data.substruct.array_len,
-                            step->data.substruct.old_struct_index,
-                            step->data.substruct.new_struct_index,
-                            old_block + step->data.substruct.old_offset,
-                            new_block + step->data.substruct.new_offset);
+                            step.data.substruct.array_len,
+                            step.data.substruct.old_struct_index,
+                            step.data.substruct.new_struct_index,
+                            old_block + step.data.substruct.old_offset,
+                            new_block + step.data.substruct.new_offset);
         break;
       case RECONSTRUCT_STEP_INIT_ZERO:
         /* Do nothing, because the memory block are zeroed (from #MEM_new_zeroed).
@@ -1519,18 +1518,18 @@ static void reconstruct_struct(const DNA_ReconstructInfo *reconstruct_info,
 }
 
 /** Reconstructs an array of structs. */
-static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
+static void reconstruct_structs(const DNA_ReconstructInfo &reconstruct_info,
                                 const int blocks,
                                 const int old_struct_index,
                                 const int new_struct_index,
                                 const char *old_blocks,
                                 char *new_blocks)
 {
-  const SDNA_Struct *old_struct = reconstruct_info->oldsdna->structs[old_struct_index];
-  const SDNA_Struct *new_struct = reconstruct_info->newsdna->structs[new_struct_index];
+  const SDNA_Struct &old_struct = *reconstruct_info.oldsdna->structs[old_struct_index];
+  const SDNA_Struct &new_struct = *reconstruct_info.newsdna->structs[new_struct_index];
 
-  const int old_block_size = reconstruct_info->oldsdna->types_size[old_struct->type_index];
-  const int new_block_size = reconstruct_info->newsdna->types_size[new_struct->type_index];
+  const int old_block_size = reconstruct_info.oldsdna->types_size[old_struct.type_index];
+  const int new_block_size = reconstruct_info.newsdna->types_size[new_struct.type_index];
 
   for (int a = 0; a < blocks; a++) {
     const char *old_block = old_blocks + a * old_block_size;
@@ -1539,26 +1538,26 @@ static void reconstruct_structs(const DNA_ReconstructInfo *reconstruct_info,
   }
 }
 
-void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
+void *DNA_struct_reconstruct(const DNA_ReconstructInfo &reconstruct_info,
                              int old_struct_index,
                              int blocks,
                              const void *old_blocks,
                              const char *alloc_name,
                              int64_t *r_alloc_size)
 {
-  const SDNA *oldsdna = reconstruct_info->oldsdna;
-  const SDNA *newsdna = reconstruct_info->newsdna;
+  const SDNA &oldsdna = *reconstruct_info.oldsdna;
+  const SDNA &newsdna = *reconstruct_info.newsdna;
 
-  const SDNA_Struct *old_struct = oldsdna->structs[old_struct_index];
-  const StringRef type_name = oldsdna->types[old_struct->type_index];
+  const SDNA_Struct &old_struct = *oldsdna.structs[old_struct_index];
+  const StringRef type_name = oldsdna.types[old_struct.type_index];
   const int new_struct_index = DNA_struct_find_index_without_alias(newsdna, type_name);
 
   if (new_struct_index == -1) {
     return nullptr;
   }
 
-  const SDNA_Struct *new_struct = newsdna->structs[new_struct_index];
-  const int new_block_size = newsdna->types_size[new_struct->type_index];
+  const SDNA_Struct &new_struct = *newsdna.structs[new_struct_index];
+  const int new_block_size = newsdna.types_size[new_struct.type_index];
 
   const int alignment = DNA_struct_alignment(newsdna, new_struct_index);
   char *new_blocks = static_cast<char *>(
@@ -1577,78 +1576,78 @@ void *DNA_struct_reconstruct(const DNA_ReconstructInfo *reconstruct_info,
 
 /** Finds a member in the given struct with the given name. */
 static const SDNA_StructMember *find_member_with_matching_name(const SDNA *sdna,
-                                                               const SDNA_Struct *struct_info,
+                                                               const SDNA_Struct &struct_info,
                                                                const StringRef name,
-                                                               int *r_offset)
+                                                               int &r_offset)
 {
   int offset = 0;
-  for (int a = 0; a < struct_info->members_num; a++) {
-    const SDNA_StructMember *member = &struct_info->members[a];
-    const StringRef member_name = sdna->members[member->member_index];
+  for (int a = 0; a < struct_info.members_num; a++) {
+    const SDNA_StructMember &member = struct_info.members[a];
+    const StringRef member_name = sdna->members[member.member_index];
     if (elem_streq(name, member_name)) {
-      *r_offset = offset;
-      return member;
+      r_offset = offset;
+      return &member;
     }
-    offset += get_member_size_in_bytes(sdna, member);
+    offset += get_member_size_in_bytes(*sdna, member);
   }
   return nullptr;
 }
 
 /** Initializes a single reconstruct step for a member in the new struct. */
 static void init_reconstruct_step_for_member(const SDNA *oldsdna,
-                                             const SDNA *newsdna,
+                                             const SDNA &newsdna,
                                              const char *compare_flags,
-                                             const SDNA_Struct *old_struct,
-                                             const SDNA_StructMember *new_member,
+                                             const SDNA_Struct &old_struct,
+                                             const SDNA_StructMember &new_member,
                                              const int new_member_offset,
-                                             ReconstructStep *r_step)
+                                             ReconstructStep &r_step)
 {
 
   /* Find the matching old member. */
   int old_member_offset;
-  const StringRef new_name = newsdna->members[new_member->member_index];
+  const StringRef new_name = newsdna.members[new_member.member_index];
   const SDNA_StructMember *old_member = find_member_with_matching_name(
-      oldsdna, old_struct, new_name, &old_member_offset);
+      oldsdna, old_struct, new_name, old_member_offset);
 
   if (old_member == nullptr) {
     /* No matching member has been found in the old struct. */
-    r_step->type = RECONSTRUCT_STEP_INIT_ZERO;
+    r_step.type = RECONSTRUCT_STEP_INIT_ZERO;
     return;
   }
 
   /* Determine the member category of the old an new members. */
   const eStructMemberCategory new_category = get_struct_member_category(newsdna, new_member);
-  const eStructMemberCategory old_category = get_struct_member_category(oldsdna, old_member);
+  const eStructMemberCategory old_category = get_struct_member_category(*oldsdna, *old_member);
 
   if (new_category != old_category) {
     /* Can only reconstruct the new member based on the old member, when the belong to the same
      * category. */
-    r_step->type = RECONSTRUCT_STEP_INIT_ZERO;
+    r_step.type = RECONSTRUCT_STEP_INIT_ZERO;
     return;
   }
 
-  const int new_array_length = newsdna->members_array_num[new_member->member_index];
+  const int new_array_length = newsdna.members_array_num[new_member.member_index];
   const int old_array_length = oldsdna->members_array_num[old_member->member_index];
   const int shared_array_length = std::min(new_array_length, old_array_length);
 
-  const StringRef new_type_name = newsdna->types[new_member->type_index];
+  const StringRef new_type_name = newsdna.types[new_member.type_index];
   const StringRef old_type_name = oldsdna->types[old_member->type_index];
 
   switch (new_category) {
     case STRUCT_MEMBER_CATEGORY_STRUCT: {
       if (new_type_name == old_type_name) {
-        const int old_struct_index = DNA_struct_find_index_without_alias(oldsdna, old_type_name);
+        const int old_struct_index = DNA_struct_find_index_without_alias(*oldsdna, old_type_name);
         BLI_assert(old_struct_index != -1);
         enum eSDNA_StructCompare compare_flag = eSDNA_StructCompare(
             compare_flags[old_struct_index]);
         BLI_assert(compare_flag != SDNA_CMP_REMOVED);
         if (compare_flag == SDNA_CMP_EQUAL) {
           /* The old and new members are identical, just do a #memcpy. */
-          r_step->type = RECONSTRUCT_STEP_MEMCPY;
-          r_step->data.memcpy.new_offset = new_member_offset;
-          r_step->data.memcpy.old_offset = old_member_offset;
-          r_step->data.memcpy.size = newsdna->types_size[new_member->type_index] *
-                                     shared_array_length;
+          r_step.type = RECONSTRUCT_STEP_MEMCPY;
+          r_step.data.memcpy.new_offset = new_member_offset;
+          r_step.data.memcpy.old_offset = old_member_offset;
+          r_step.data.memcpy.size = newsdna.types_size[new_member.type_index] *
+                                    shared_array_length;
         }
         else {
           const int new_struct_index = DNA_struct_find_index_without_alias(newsdna, new_type_name);
@@ -1657,65 +1656,64 @@ static void init_reconstruct_step_for_member(const SDNA *oldsdna,
           /* The old and new members are different, use recursion to reconstruct the
            * nested struct. */
           BLI_assert(compare_flag == SDNA_CMP_NOT_EQUAL);
-          r_step->type = RECONSTRUCT_STEP_SUBSTRUCT;
-          r_step->data.substruct.new_offset = new_member_offset;
-          r_step->data.substruct.old_offset = old_member_offset;
-          r_step->data.substruct.array_len = shared_array_length;
-          r_step->data.substruct.new_struct_index = new_struct_index;
-          r_step->data.substruct.old_struct_index = old_struct_index;
+          r_step.type = RECONSTRUCT_STEP_SUBSTRUCT;
+          r_step.data.substruct.new_offset = new_member_offset;
+          r_step.data.substruct.old_offset = old_member_offset;
+          r_step.data.substruct.array_len = shared_array_length;
+          r_step.data.substruct.new_struct_index = new_struct_index;
+          r_step.data.substruct.old_struct_index = old_struct_index;
         }
       }
       else {
         /* Cannot match structs that have different names. */
-        r_step->type = RECONSTRUCT_STEP_INIT_ZERO;
+        r_step.type = RECONSTRUCT_STEP_INIT_ZERO;
       }
       break;
     }
     case STRUCT_MEMBER_CATEGORY_PRIMITIVE: {
       if (new_type_name == old_type_name) {
         /* Primitives with the same name cannot be different, so just do a #memcpy. */
-        r_step->type = RECONSTRUCT_STEP_MEMCPY;
-        r_step->data.memcpy.new_offset = new_member_offset;
-        r_step->data.memcpy.old_offset = old_member_offset;
-        r_step->data.memcpy.size = newsdna->types_size[new_member->type_index] *
-                                   shared_array_length;
+        r_step.type = RECONSTRUCT_STEP_MEMCPY;
+        r_step.data.memcpy.new_offset = new_member_offset;
+        r_step.data.memcpy.old_offset = old_member_offset;
+        r_step.data.memcpy.size = newsdna.types_size[new_member.type_index] * shared_array_length;
       }
       else {
         /* The old and new primitive types are different, cast from the old to new type. */
-        r_step->type = RECONSTRUCT_STEP_CAST_PRIMITIVE;
-        r_step->data.cast_primitive.array_len = shared_array_length;
-        r_step->data.cast_primitive.new_offset = new_member_offset;
-        r_step->data.cast_primitive.old_offset = old_member_offset;
-        r_step->data.cast_primitive.new_type = eSDNA_Type(new_member->type_index);
-        r_step->data.cast_primitive.old_type = eSDNA_Type(old_member->type_index);
+        r_step.type = RECONSTRUCT_STEP_CAST_PRIMITIVE;
+        r_step.data.cast_primitive.array_len = shared_array_length;
+        r_step.data.cast_primitive.new_offset = new_member_offset;
+        r_step.data.cast_primitive.old_offset = old_member_offset;
+        r_step.data.cast_primitive.new_type = eSDNA_Type(new_member.type_index);
+        r_step.data.cast_primitive.old_type = eSDNA_Type(old_member->type_index);
       }
       break;
     }
     case STRUCT_MEMBER_CATEGORY_POINTER: {
-      if (newsdna->pointer_size == oldsdna->pointer_size) {
+      if (newsdna.pointer_size == oldsdna->pointer_size) {
         /* The pointer size is the same, so just do a #memcpy. */
-        r_step->type = RECONSTRUCT_STEP_MEMCPY;
-        r_step->data.memcpy.new_offset = new_member_offset;
-        r_step->data.memcpy.old_offset = old_member_offset;
-        r_step->data.memcpy.size = newsdna->pointer_size * shared_array_length;
+        r_step.type = RECONSTRUCT_STEP_MEMCPY;
+        r_step.data.memcpy.new_offset = new_member_offset;
+        r_step.data.memcpy.old_offset = old_member_offset;
+        r_step.data.memcpy.size = newsdna.pointer_size * shared_array_length;
       }
-      else if (newsdna->pointer_size == 8 && oldsdna->pointer_size == 4) {
+      else if (newsdna.pointer_size == 8 && oldsdna->pointer_size == 4) {
         /* Need to convert from 32 bit to 64 bit pointers. */
-        r_step->type = RECONSTRUCT_STEP_CAST_POINTER_TO_64;
-        r_step->data.cast_pointer.new_offset = new_member_offset;
-        r_step->data.cast_pointer.old_offset = old_member_offset;
-        r_step->data.cast_pointer.array_len = shared_array_length;
+        r_step.type = RECONSTRUCT_STEP_CAST_POINTER_TO_64;
+        r_step.data.cast_pointer.new_offset = new_member_offset;
+        r_step.data.cast_pointer.old_offset = old_member_offset;
+        r_step.data.cast_pointer.array_len = shared_array_length;
       }
-      else if (newsdna->pointer_size == 4 && oldsdna->pointer_size == 8) {
+      else if (newsdna.pointer_size == 4 && oldsdna->pointer_size == 8) {
         /* Need to convert from 64 bit to 32 bit pointers. */
-        r_step->type = RECONSTRUCT_STEP_CAST_POINTER_TO_32;
-        r_step->data.cast_pointer.new_offset = new_member_offset;
-        r_step->data.cast_pointer.old_offset = old_member_offset;
-        r_step->data.cast_pointer.array_len = shared_array_length;
+        r_step.type = RECONSTRUCT_STEP_CAST_POINTER_TO_32;
+        r_step.data.cast_pointer.new_offset = new_member_offset;
+        r_step.data.cast_pointer.old_offset = old_member_offset;
+        r_step.data.cast_pointer.array_len = shared_array_length;
       }
       else {
         BLI_assert_msg(0, "invalid pointer size");
-        r_step->type = RECONSTRUCT_STEP_INIT_ZERO;
+        r_step.type = RECONSTRUCT_STEP_INIT_ZERO;
       }
       break;
     }
@@ -1723,61 +1721,61 @@ static void init_reconstruct_step_for_member(const SDNA *oldsdna,
 }
 
 /** Useful function when debugging the reconstruct steps. */
-[[maybe_unused]] static void print_reconstruct_step(const ReconstructStep *step,
+[[maybe_unused]] static void print_reconstruct_step(const ReconstructStep &step,
                                                     const SDNA *oldsdna,
-                                                    const SDNA *newsdna)
+                                                    const SDNA &newsdna)
 {
-  switch (step->type) {
+  switch (step.type) {
     case RECONSTRUCT_STEP_INIT_ZERO: {
       printf("initialize zero");
       break;
     }
     case RECONSTRUCT_STEP_MEMCPY: {
       printf("memcpy, size: %d, old offset: %d, new offset: %d",
-             step->data.memcpy.size,
-             step->data.memcpy.old_offset,
-             step->data.memcpy.new_offset);
+             step.data.memcpy.size,
+             step.data.memcpy.old_offset,
+             step.data.memcpy.new_offset);
       break;
     }
     case RECONSTRUCT_STEP_CAST_PRIMITIVE: {
       printf(
           "cast element, old type: %d ('%s'), new type: %d ('%s'), old offset: %d, new offset: "
           "%d, length: %d",
-          int(step->data.cast_primitive.old_type),
-          std::string(oldsdna->types[step->data.cast_primitive.old_type]).c_str(),
-          int(step->data.cast_primitive.new_type),
-          std::string(newsdna->types[step->data.cast_primitive.new_type]).c_str(),
-          step->data.cast_primitive.old_offset,
-          step->data.cast_primitive.new_offset,
-          step->data.cast_primitive.array_len);
+          int(step.data.cast_primitive.old_type),
+          std::string(oldsdna->types[step.data.cast_primitive.old_type]).c_str(),
+          int(step.data.cast_primitive.new_type),
+          std::string(newsdna.types[step.data.cast_primitive.new_type]).c_str(),
+          step.data.cast_primitive.old_offset,
+          step.data.cast_primitive.new_offset,
+          step.data.cast_primitive.array_len);
       break;
     }
     case RECONSTRUCT_STEP_CAST_POINTER_TO_32: {
       printf("pointer to 32, old offset: %d, new offset: %d, length: %d",
-             step->data.cast_pointer.old_offset,
-             step->data.cast_pointer.new_offset,
-             step->data.cast_pointer.array_len);
+             step.data.cast_pointer.old_offset,
+             step.data.cast_pointer.new_offset,
+             step.data.cast_pointer.array_len);
       break;
     }
     case RECONSTRUCT_STEP_CAST_POINTER_TO_64: {
       printf("pointer to 64, old offset: %d, new offset: %d, length: %d",
-             step->data.cast_pointer.old_offset,
-             step->data.cast_pointer.new_offset,
-             step->data.cast_pointer.array_len);
+             step.data.cast_pointer.old_offset,
+             step.data.cast_pointer.new_offset,
+             step.data.cast_pointer.array_len);
       break;
     }
     case RECONSTRUCT_STEP_SUBSTRUCT: {
       printf(
           "substruct, old offset: %d, new offset: %d, new struct: %d ('%s', size per struct: %d), "
           "length: %d",
-          step->data.substruct.old_offset,
-          step->data.substruct.new_offset,
-          step->data.substruct.new_struct_index,
+          step.data.substruct.old_offset,
+          step.data.substruct.new_offset,
+          step.data.substruct.new_struct_index,
           std::string(
-              newsdna->types[newsdna->structs[step->data.substruct.new_struct_index]->type_index])
+              newsdna.types[newsdna.structs[step.data.substruct.new_struct_index]->type_index])
               .c_str(),
-          newsdna->types_size[newsdna->structs[step->data.substruct.new_struct_index]->type_index],
-          step->data.substruct.array_len);
+          newsdna.types_size[newsdna.structs[step.data.substruct.new_struct_index]->type_index],
+          step.data.substruct.array_len);
       break;
     }
   }
@@ -1788,24 +1786,23 @@ static void init_reconstruct_step_for_member(const SDNA *oldsdna,
  * reconstruct step for every member.
  */
 static ReconstructStep *create_reconstruct_steps_for_struct(const SDNA *oldsdna,
-                                                            const SDNA *newsdna,
+                                                            const SDNA &newsdna,
                                                             const char *compare_flags,
                                                             const SDNA_Struct *old_struct,
-                                                            const SDNA_Struct *new_struct)
+                                                            const SDNA_Struct &new_struct)
 {
-  ReconstructStep *steps = MEM_new_array_zeroed<ReconstructStep>(new_struct->members_num,
-                                                                 __func__);
+  ReconstructStep *steps = MEM_new_array_zeroed<ReconstructStep>(new_struct.members_num, __func__);
 
   int new_member_offset = 0;
-  for (int new_member_index = 0; new_member_index < new_struct->members_num; new_member_index++) {
-    const SDNA_StructMember *new_member = &new_struct->members[new_member_index];
+  for (int new_member_index = 0; new_member_index < new_struct.members_num; new_member_index++) {
+    const SDNA_StructMember &new_member = new_struct.members[new_member_index];
     init_reconstruct_step_for_member(oldsdna,
                                      newsdna,
                                      compare_flags,
-                                     old_struct,
+                                     *old_struct,
                                      new_member,
                                      new_member_offset,
-                                     &steps[new_member_index]);
+                                     steps[new_member_index]);
     new_member_offset += get_member_size_in_bytes(newsdna, new_member);
   }
 
@@ -1817,28 +1814,28 @@ static int compress_reconstruct_steps(ReconstructStep *steps, const int old_step
 {
   int new_step_count = 0;
   for (int a = 0; a < old_step_count; a++) {
-    ReconstructStep *step = &steps[a];
-    switch (step->type) {
+    const ReconstructStep &step = steps[a];
+    switch (step.type) {
       case RECONSTRUCT_STEP_INIT_ZERO:
         /* These steps are simply removed. */
         break;
       case RECONSTRUCT_STEP_MEMCPY:
         if (new_step_count > 0) {
           /* Try to merge this memcpy step with the previous one. */
-          ReconstructStep *prev_step = &steps[new_step_count - 1];
-          if (prev_step->type == RECONSTRUCT_STEP_MEMCPY) {
+          ReconstructStep &prev_step = steps[new_step_count - 1];
+          if (prev_step.type == RECONSTRUCT_STEP_MEMCPY) {
             /* Check if there are no bytes between the blocks to copy. */
-            if (prev_step->data.memcpy.old_offset + prev_step->data.memcpy.size ==
-                    step->data.memcpy.old_offset &&
-                prev_step->data.memcpy.new_offset + prev_step->data.memcpy.size ==
-                    step->data.memcpy.new_offset)
+            if (prev_step.data.memcpy.old_offset + prev_step.data.memcpy.size ==
+                    step.data.memcpy.old_offset &&
+                prev_step.data.memcpy.new_offset + prev_step.data.memcpy.size ==
+                    step.data.memcpy.new_offset)
             {
-              prev_step->data.memcpy.size += step->data.memcpy.size;
+              prev_step.data.memcpy.size += step.data.memcpy.size;
               break;
             }
           }
         }
-        steps[new_step_count] = *step;
+        steps[new_step_count] = step;
         new_step_count++;
         break;
       case RECONSTRUCT_STEP_CAST_PRIMITIVE:
@@ -1847,7 +1844,7 @@ static int compress_reconstruct_steps(ReconstructStep *steps, const int old_step
       case RECONSTRUCT_STEP_SUBSTRUCT:
         /* These steps are not changed at all for now. It should be possible to merge consecutive
          * steps of the same type, but it is not really worth it. */
-        steps[new_step_count] = *step;
+        steps[new_step_count] = step;
         new_step_count++;
         break;
     }
@@ -1855,27 +1852,27 @@ static int compress_reconstruct_steps(ReconstructStep *steps, const int old_step
   return new_step_count;
 }
 
-DNA_ReconstructInfo *DNA_reconstruct_info_create(const SDNA *oldsdna,
-                                                 const SDNA *newsdna,
+DNA_ReconstructInfo &DNA_reconstruct_info_create(const SDNA *oldsdna,
+                                                 const SDNA &newsdna,
                                                  const char *compare_flags)
 {
-  DNA_ReconstructInfo *reconstruct_info = MEM_new_zeroed<DNA_ReconstructInfo>(__func__);
-  reconstruct_info->oldsdna = oldsdna;
-  reconstruct_info->newsdna = newsdna;
-  reconstruct_info->compare_flags = compare_flags;
-  reconstruct_info->step_counts = MEM_new_array_uninitialized<int>(size_t(newsdna->structs.size()),
-                                                                   __func__);
-  reconstruct_info->steps = MEM_new_array_uninitialized<ReconstructStep *>(
-      size_t(newsdna->structs.size()), __func__);
+  DNA_ReconstructInfo &reconstruct_info = *MEM_new_zeroed<DNA_ReconstructInfo>(__func__);
+  reconstruct_info.oldsdna = oldsdna;
+  reconstruct_info.newsdna = &newsdna;
+  reconstruct_info.compare_flags = compare_flags;
+  reconstruct_info.step_counts = MEM_new_array_uninitialized<int>(size_t(newsdna.structs.size()),
+                                                                  __func__);
+  reconstruct_info.steps = MEM_new_array_uninitialized<ReconstructStep *>(
+      size_t(newsdna.structs.size()), __func__);
 
   /* Generate reconstruct steps for all structs. */
-  for (const int new_struct_index : newsdna->structs.index_range()) {
-    const SDNA_Struct *new_struct = newsdna->structs[new_struct_index];
-    const StringRef new_struct_name = newsdna->types[new_struct->type_index];
-    const int old_struct_index = DNA_struct_find_index_without_alias(oldsdna, new_struct_name);
+  for (const int new_struct_index : newsdna.structs.index_range()) {
+    const SDNA_Struct &new_struct = *newsdna.structs[new_struct_index];
+    const StringRef new_struct_name = newsdna.types[new_struct.type_index];
+    const int old_struct_index = DNA_struct_find_index_without_alias(*oldsdna, new_struct_name);
     if (old_struct_index < 0) {
-      reconstruct_info->steps[new_struct_index] = nullptr;
-      reconstruct_info->step_counts[new_struct_index] = 0;
+      reconstruct_info.steps[new_struct_index] = nullptr;
+      reconstruct_info.step_counts[new_struct_index] = 0;
       continue;
     }
     const SDNA_Struct *old_struct = oldsdna->structs[old_struct_index];
@@ -1883,17 +1880,17 @@ DNA_ReconstructInfo *DNA_reconstruct_info_create(const SDNA *oldsdna,
         oldsdna, newsdna, compare_flags, old_struct, new_struct);
 
     /* Comment the line below to skip the compression for debugging purposes. */
-    const int steps_len = compress_reconstruct_steps(steps, new_struct->members_num);
+    const int steps_len = compress_reconstruct_steps(steps, new_struct.members_num);
 
-    reconstruct_info->steps[new_struct_index] = steps;
-    reconstruct_info->step_counts[new_struct_index] = steps_len;
+    reconstruct_info.steps[new_struct_index] = steps;
+    reconstruct_info.step_counts[new_struct_index] = steps_len;
 
 /* This is useful when debugging the reconstruct steps. */
 #if 0
     printf("%s: \n", new_struct_name);
     for (int a = 0; a < steps_len; a++) {
       printf("  ");
-      print_reconstruct_step(&steps[a], oldsdna, newsdna);
+      print_reconstruct_step(steps[a], oldsdna, newsdna);
       printf("\n");
     }
 #endif
@@ -1902,46 +1899,46 @@ DNA_ReconstructInfo *DNA_reconstruct_info_create(const SDNA *oldsdna,
   return reconstruct_info;
 }
 
-void DNA_reconstruct_info_free(DNA_ReconstructInfo *reconstruct_info)
+void DNA_reconstruct_info_free(const DNA_ReconstructInfo &reconstruct_info)
 {
-  for (const int new_struct_index : reconstruct_info->newsdna->structs.index_range()) {
-    if (reconstruct_info->steps[new_struct_index] != nullptr) {
-      MEM_delete(reconstruct_info->steps[new_struct_index]);
+  for (const int new_struct_index : reconstruct_info.newsdna->structs.index_range()) {
+    if (reconstruct_info.steps[new_struct_index] != nullptr) {
+      MEM_delete(reconstruct_info.steps[new_struct_index]);
     }
   }
-  MEM_delete(reconstruct_info->steps);
-  MEM_delete(reconstruct_info->step_counts);
-  MEM_delete(reconstruct_info);
+  MEM_delete(reconstruct_info.steps);
+  MEM_delete(reconstruct_info.step_counts);
+  MEM_delete(&reconstruct_info);
 }
 
-int DNA_struct_member_offset_by_name_without_alias(const SDNA *sdna,
+int DNA_struct_member_offset_by_name_without_alias(const SDNA &sdna,
                                                    const StringRef stype,
                                                    const StringRef vartype,
                                                    const StringRef name)
 {
   const int struct_index = DNA_struct_find_index_without_alias(sdna, stype);
   BLI_assert(struct_index != -1);
-  const SDNA_Struct *const struct_info = sdna->structs[struct_index];
+  const SDNA_Struct &struct_info = *sdna.structs[struct_index];
   return elem_offset_without_alias(sdna, vartype, name, struct_info);
 }
 
-int DNA_struct_member_offset_by_name_with_alias(const SDNA *sdna,
+int DNA_struct_member_offset_by_name_with_alias(const SDNA &sdna,
                                                 const StringRef stype,
                                                 const StringRef vartype,
                                                 const StringRef name)
 {
   const int struct_index = DNA_struct_find_with_alias(sdna, stype);
   BLI_assert(struct_index != -1);
-  const SDNA_Struct *const struct_info = sdna->structs[struct_index];
+  const SDNA_Struct &struct_info = *sdna.structs[struct_index];
   return elem_offset_with_alias(sdna, vartype, name, struct_info);
 }
 
-bool DNA_struct_exists_without_alias(const SDNA *sdna, const StringRef stype)
+bool DNA_struct_exists_without_alias(const SDNA &sdna, const StringRef stype)
 {
   return DNA_struct_find_index_without_alias(sdna, stype) != -1;
 }
 
-bool DNA_struct_member_exists_without_alias(const SDNA *sdna,
+bool DNA_struct_member_exists_without_alias(const SDNA &sdna,
                                             const StringRef stype,
                                             const StringRef vartype,
                                             const StringRef name)
@@ -1949,7 +1946,7 @@ bool DNA_struct_member_exists_without_alias(const SDNA *sdna,
   const int struct_index = DNA_struct_find_index_without_alias(sdna, stype);
 
   if (struct_index != -1) {
-    const SDNA_Struct *const struct_info = sdna->structs[struct_index];
+    const SDNA_Struct &struct_info = *sdna.structs[struct_index];
     const bool found = elem_exists_without_alias(sdna, vartype, name, struct_info);
 
     if (found) {
@@ -1959,7 +1956,7 @@ bool DNA_struct_member_exists_without_alias(const SDNA *sdna,
   return false;
 }
 
-bool DNA_struct_member_exists_with_alias(const SDNA *sdna,
+bool DNA_struct_member_exists_with_alias(const SDNA &sdna,
                                          const StringRef stype,
                                          const StringRef vartype,
                                          const StringRef name)
@@ -1967,7 +1964,7 @@ bool DNA_struct_member_exists_with_alias(const SDNA *sdna,
   const int SDNAnr = DNA_struct_find_with_alias(sdna, stype);
 
   if (SDNAnr != -1) {
-    const SDNA_Struct *const spo = sdna->structs[SDNAnr];
+    const SDNA_Struct &spo = *sdna.structs[SDNAnr];
     const bool found = elem_exists_with_alias(sdna, vartype, name, spo);
 
     if (found) {
@@ -2006,36 +2003,36 @@ int DNA_elem_type_size(const eSDNA_Type elem_nr)
   return 8;
 }
 
-int DNA_struct_alignment(const SDNA *sdna, const int struct_index)
+int DNA_struct_alignment(const SDNA &sdna, const int struct_index)
 {
-  return sdna->types_alignment[struct_index];
+  return sdna.types_alignment[struct_index];
 }
 
-StringRef DNA_struct_identifier(SDNA *sdna, const int struct_index)
+StringRef DNA_struct_identifier(SDNA &sdna, const int struct_index)
 {
   DNA_sdna_alias_data_ensure(sdna);
-  const SDNA_Struct *struct_info = sdna->structs[struct_index];
-  return sdna->alias.types[struct_info->type_index];
+  const SDNA_Struct &struct_info = *sdna.structs[struct_index];
+  return sdna.alias.types[struct_info.type_index];
 }
 
 /* -------------------------------------------------------------------- */
 /** \name Version Patch DNA
  * \{ */
 
-static bool DNA_sdna_patch_struct(SDNA *sdna,
+static bool DNA_sdna_patch_struct(SDNA &sdna,
                                   const int struct_index,
                                   const StringRef new_type_name)
 {
-  BLI_assert(DNA_struct_find_index_without_alias(DNA_sdna_current_get(), new_type_name) != -1);
-  const SDNA_Struct *struct_info = sdna->structs[struct_index];
+  BLI_assert(DNA_struct_find_index_without_alias(*DNA_sdna_current_get(), new_type_name) != -1);
+  const SDNA_Struct &struct_info = *sdna.structs[struct_index];
 #ifdef WITH_DNA_GHASH
-  sdna->types_to_structs_map.remove(sdna->types[struct_info->type_index]);
-  sdna->types_to_structs_map.add(new_type_name, struct_index);
+  sdna.types_to_structs_map.remove(sdna.types[struct_info.type_index]);
+  sdna.types_to_structs_map.add(new_type_name, struct_index);
 #endif
-  sdna->types[struct_info->type_index] = new_type_name;
+  sdna.types[struct_info.type_index] = new_type_name;
   return true;
 }
-bool DNA_sdna_patch_struct_by_name(SDNA *sdna,
+bool DNA_sdna_patch_struct_by_name(SDNA &sdna,
                                    const StringRef old_type_name,
                                    const StringRef new_type_name)
 {
@@ -2047,45 +2044,45 @@ bool DNA_sdna_patch_struct_by_name(SDNA *sdna,
 }
 
 /* Make public if called often with same struct (avoid duplicate lookups). */
-static bool DNA_sdna_patch_struct_member(SDNA *sdna,
+static bool DNA_sdna_patch_struct_member(SDNA &sdna,
                                          const int struct_index,
                                          const StringRef old_member_name,
                                          const StringRef new_member_name)
 {
   /* These names aren't handled here (it's not used).
    * Ensure they are never used or we get out of sync arrays. */
-  BLI_assert(sdna->alias.members.is_empty());
+  BLI_assert(sdna.alias.members.is_empty());
   BLI_assert(!new_member_name.is_empty());
-  SDNA_Struct *struct_info = sdna->structs[struct_index];
-  for (int struct_member_index = struct_info->members_num; struct_member_index > 0;
+  SDNA_Struct &struct_info = *sdna.structs[struct_index];
+  for (int struct_member_index = struct_info.members_num; struct_member_index > 0;
        struct_member_index--)
   {
-    SDNA_StructMember *member_info = &struct_info->members[struct_member_index];
-    const StringRef old_member_name_full = sdna->members[member_info->member_index];
+    SDNA_StructMember &member_info = struct_info.members[struct_member_index];
+    const StringRef old_member_name_full = sdna.members[member_info.member_index];
     /* Start & end offsets in #old_member_full. */
     uint old_member_name_full_offset_start;
     if (DNA_member_id_match(
-            old_member_name, old_member_name_full, &old_member_name_full_offset_start))
+            old_member_name, old_member_name_full, old_member_name_full_offset_start))
     {
       const StringRef new_member_name_full = DNA_member_id_rename(
-          sdna->mem_arena,
+          sdna.mem_arena,
           old_member_name,
           new_member_name,
           old_member_name_full,
           old_member_name_full_offset_start);
 
-      const short old_member_index = member_info->member_index;
-      const int old_member_array_num = sdna->members_array_num[old_member_index];
-      member_info->member_index = sdna->members_num++;
-      sdna->members.append(new_member_name_full);
-      sdna->members_array_num.append(old_member_array_num);
+      const short old_member_index = member_info.member_index;
+      const int old_member_array_num = sdna.members_array_num[old_member_index];
+      member_info.member_index = sdna.members_num++;
+      sdna.members.append(new_member_name_full);
+      sdna.members_array_num.append(old_member_array_num);
 
       return true;
     }
   }
   return false;
 }
-bool DNA_sdna_patch_struct_member_by_name(SDNA *sdna,
+bool DNA_sdna_patch_struct_member_by_name(SDNA &sdna,
                                           const StringRef type_name,
                                           const StringRef old_member_name,
                                           const StringRef new_member_name)
@@ -2111,47 +2108,46 @@ bool DNA_sdna_patch_struct_member_by_name(SDNA *sdna,
  *
  * The resulting SDNA is never written to disk.
  */
-static void sdna_expand_names(SDNA *sdna)
+static void sdna_expand_names(SDNA &sdna)
 {
   int names_expand_len = 0;
-  for (const int struct_index : sdna->structs.index_range()) {
-    const SDNA_Struct *struct_old = sdna->structs[struct_index];
-    names_expand_len += struct_old->members_num;
+  for (const int struct_index : sdna.structs.index_range()) {
+    const SDNA_Struct &struct_old = *sdna.structs[struct_index];
+    names_expand_len += struct_old.members_num;
   }
   Vector<StringRef> names_expand(names_expand_len);
   Vector<short> names_array_len_expand(names_expand_len);
 
   int names_expand_index = 0;
-  for (const int struct_index : sdna->structs.index_range()) {
+  for (const int struct_index : sdna.structs.index_range()) {
     /* We can't edit this memory 'sdna->structs' points to (read-only `datatoc` file). */
-    const SDNA_Struct *struct_old = sdna->structs[struct_index];
+    const SDNA_Struct &struct_old = *sdna.structs[struct_index];
 
-    const int array_size = sizeof(short) * 2 + sizeof(SDNA_StructMember) * struct_old->members_num;
+    const int array_size = sizeof(short) * 2 + sizeof(SDNA_StructMember) * struct_old.members_num;
     SDNA_Struct *struct_new = static_cast<SDNA_Struct *>(
-        sdna->mem_arena.allocate(array_size, alignof(SDNA_Struct)));
-    memcpy(struct_new, struct_old, array_size);
-    sdna->structs[struct_index] = struct_new;
+        sdna.mem_arena.allocate(array_size, alignof(SDNA_Struct)));
+    memcpy(struct_new, &struct_old, array_size);
+    sdna.structs[struct_index] = struct_new;
 
-    for (int i = 0; i < struct_old->members_num; i++) {
-      const SDNA_StructMember *member_old = &struct_old->members[i];
-      SDNA_StructMember *member_new = &struct_new->members[i];
+    for (int i = 0; i < struct_old.members_num; i++) {
+      const SDNA_StructMember &member_old = struct_old.members[i];
+      SDNA_StructMember &member_new = struct_new->members[i];
 
-      names_expand[names_expand_index] = sdna->members[member_old->member_index];
-      names_array_len_expand[names_expand_index] =
-          sdna->members_array_num[member_old->member_index];
+      names_expand[names_expand_index] = sdna.members[member_old.member_index];
+      names_array_len_expand[names_expand_index] = sdna.members_array_num[member_old.member_index];
 
       BLI_assert(names_expand_index < SHRT_MAX);
-      member_new->member_index = names_expand_index;
+      member_new.member_index = names_expand_index;
       names_expand_index++;
     }
   }
-  sdna->members = std::move(names_expand);
-  sdna->members_array_num = std::move(names_array_len_expand);
+  sdna.members = std::move(names_expand);
+  sdna.members_array_num = std::move(names_array_len_expand);
 
-  sdna->members_num = names_expand_len;
+  sdna.members_num = names_expand_len;
 }
 
-static StringRef dna_sdna_alias_from_static_elem_full(SDNA *sdna,
+static StringRef dna_sdna_alias_from_static_elem_full(SDNA &sdna,
                                                       const DnaRenameMaps &rename_maps,
                                                       const StringRef struct_name_static,
                                                       const StringRef elem_static_full)
@@ -2159,7 +2155,7 @@ static StringRef dna_sdna_alias_from_static_elem_full(SDNA *sdna,
   const StringRef elem_static = DNA_member_id_string_ref(elem_static_full);
   const StringRef *elem_alias = rename_maps.members.lookup_ptr({struct_name_static, elem_static});
   if (elem_alias) {
-    return DNA_member_id_rename(sdna->mem_arena,
+    return DNA_member_id_rename(sdna.mem_arena,
                                 elem_static,
                                 *elem_alias,
                                 elem_static_full,
@@ -2168,9 +2164,9 @@ static StringRef dna_sdna_alias_from_static_elem_full(SDNA *sdna,
   return nullptr;
 }
 
-void DNA_sdna_alias_data_ensure(SDNA *sdna)
+void DNA_sdna_alias_data_ensure(SDNA &sdna)
 {
-  if (!sdna->alias.members.is_empty() && !sdna->alias.types.is_empty()) {
+  if (!sdna.alias.members.is_empty() && !sdna.alias.types.is_empty()) {
     return;
   }
 
@@ -2179,63 +2175,63 @@ void DNA_sdna_alias_data_ensure(SDNA *sdna)
 
   const DnaRenameMaps rename_maps = DNA_rename_maps_static_to_alias();
 
-  if (sdna->alias.types.is_empty()) {
-    sdna->alias.types = Array<StringRef>(sdna->types_num);
-    for (int type_index = 0; type_index < sdna->types_num; type_index++) {
-      StringRef type_name_static = sdna->types[type_index];
+  if (sdna.alias.types.is_empty()) {
+    sdna.alias.types = Array<StringRef>(sdna.types_num);
+    for (int type_index = 0; type_index < sdna.types_num; type_index++) {
+      StringRef type_name_static = sdna.types[type_index];
 
       if (use_legacy_hack) {
         type_name_static = DNA_struct_rename_legacy_hack_alias_from_static(type_name_static);
       }
 
-      sdna->alias.types[type_index] = rename_maps.types.lookup_default_as(type_name_static,
-                                                                          type_name_static);
+      sdna.alias.types[type_index] = rename_maps.types.lookup_default_as(type_name_static,
+                                                                         type_name_static);
     }
   }
 
-  if (sdna->alias.members.is_empty()) {
+  if (sdna.alias.members.is_empty()) {
     sdna_expand_names(sdna);
-    sdna->alias.members.resize(sdna->members_num);
-    for (const int struct_index : sdna->structs.index_range()) {
-      const SDNA_Struct *struct_info = sdna->structs[struct_index];
-      StringRef struct_name_static = sdna->types[struct_info->type_index];
+    sdna.alias.members.resize(sdna.members_num);
+    for (const int struct_index : sdna.structs.index_range()) {
+      const SDNA_Struct &struct_info = *sdna.structs[struct_index];
+      StringRef struct_name_static = sdna.types[struct_info.type_index];
 
       if (use_legacy_hack) {
         struct_name_static = DNA_struct_rename_legacy_hack_alias_from_static(struct_name_static);
       }
 
-      for (int a = 0; a < struct_info->members_num; a++) {
-        const SDNA_StructMember *member = &struct_info->members[a];
+      for (int a = 0; a < struct_info.members_num; a++) {
+        const SDNA_StructMember &member = struct_info.members[a];
         const StringRef member_alias_full = dna_sdna_alias_from_static_elem_full(
-            sdna, rename_maps, struct_name_static, sdna->members[member->member_index]);
+            sdna, rename_maps, struct_name_static, sdna.members[member.member_index]);
         if (member_alias_full != nullptr) {
-          sdna->alias.members[member->member_index] = member_alias_full;
+          sdna.alias.members[member.member_index] = member_alias_full;
         }
         else {
-          sdna->alias.members[member->member_index] = sdna->members[member->member_index];
+          sdna.alias.members[member.member_index] = sdna.members[member.member_index];
         }
       }
     }
   }
 }
 
-void DNA_sdna_alias_data_ensure_structs_map(SDNA *sdna)
+void DNA_sdna_alias_data_ensure_structs_map(SDNA &sdna)
 {
-  if (!sdna->alias.types_to_structs_map.is_empty()) {
+  if (!sdna.alias.types_to_structs_map.is_empty()) {
     return;
   }
 
   DNA_sdna_alias_data_ensure(sdna);
 #ifdef WITH_DNA_GHASH
   /* create a ghash lookup to speed up */
-  sdna->alias.types_to_structs_map.clear();
-  sdna->alias.types_to_structs_map.reserve(sdna->structs.size());
-  for (const int struct_index : sdna->structs.index_range()) {
-    const SDNA_Struct *struct_info = sdna->structs[struct_index];
-    sdna->alias.types_to_structs_map.add(sdna->alias.types[struct_info->type_index], struct_index);
+  sdna.alias.types_to_structs_map.clear();
+  sdna.alias.types_to_structs_map.reserve(sdna.structs.size());
+  for (const int struct_index : sdna.structs.index_range()) {
+    const SDNA_Struct &struct_info = *sdna.structs[struct_index];
+    sdna.alias.types_to_structs_map.add(sdna.alias.types[struct_info.type_index], struct_index);
   }
 #else
-  UNUSED_VARS(sdna);
+  UNUSED_VARS(&sdna);
 #endif
 }
 
@@ -2250,8 +2246,7 @@ PointersInDNA::PointersInDNA(const SDNA &sdna) : sdna_(sdna)
 
     struct_info.size_in_bytes = 0;
     for (const int member_i : IndexRange(sdna_struct.members_num)) {
-      struct_info.size_in_bytes += get_member_size_in_bytes(&sdna_,
-                                                            &sdna_struct.members[member_i]);
+      struct_info.size_in_bytes += get_member_size_in_bytes(sdna_, sdna_struct.members[member_i]);
     }
 
     this->gather_pointer_members_recursive(sdna_struct, 0, structs_[struct_i]);
@@ -2266,7 +2261,7 @@ void PointersInDNA::gather_pointer_members_recursive(const SDNA_Struct &sdna_str
   for (const int member_i : IndexRange(sdna_struct.members_num)) {
     const SDNA_StructMember &member = sdna_struct.members[member_i];
     const StringRef member_type_name = sdna_.types[member.type_index];
-    const eStructMemberCategory member_category = get_struct_member_category(&sdna_, &member);
+    const eStructMemberCategory member_category = get_struct_member_category(sdna_, member);
     const int array_elem_num = sdna_.members_array_num[member.member_index];
 
     if (member_category == STRUCT_MEMBER_CATEGORY_POINTER) {
@@ -2277,7 +2272,7 @@ void PointersInDNA::gather_pointer_members_recursive(const SDNA_Struct &sdna_str
       }
     }
     else if (member_category == STRUCT_MEMBER_CATEGORY_STRUCT) {
-      const int substruct_i = DNA_struct_find_index_without_alias(&sdna_, member_type_name);
+      const int substruct_i = DNA_struct_find_index_without_alias(sdna_, member_type_name);
       const SDNA_Struct &sub_sdna_struct = *sdna_.structs[substruct_i];
       int substruct_size = sdna_.types_size[member.type_index];
       for (int elem_i = 0; elem_i < array_elem_num; elem_i++) {
@@ -2285,7 +2280,7 @@ void PointersInDNA::gather_pointer_members_recursive(const SDNA_Struct &sdna_str
             sub_sdna_struct, offset + elem_i * substruct_size, r_struct_info);
       }
     }
-    offset += get_member_size_in_bytes(&sdna_, &member);
+    offset += get_member_size_in_bytes(sdna_, member);
   }
 }
 
@@ -2376,7 +2371,7 @@ static void print_single_struct_recursive(const SDNA &sdna,
     const SDNA_StructMember &member = sdna_struct.members[member_i];
     const StringRef member_type_name = sdna.types[member.type_index];
     const StringRef member_name = sdna.members[member.member_index];
-    const eStructMemberCategory member_category = get_struct_member_category(&sdna, &member);
+    const eStructMemberCategory member_category = get_struct_member_category(sdna, member);
     const int member_array_len = sdna.members_array_num[member.member_index];
 
     fmt::format_to(dst, "{:{}}{} {}:", "", indent, member_type_name, member_name);
@@ -2400,7 +2395,7 @@ static void print_single_struct_recursive(const SDNA &sdna,
       switch (member_category) {
         case STRUCT_MEMBER_CATEGORY_STRUCT: {
           fmt::format_to(dst, "\n");
-          const int substruct_i = DNA_struct_find_index_without_alias(&sdna, member_type_name);
+          const int substruct_i = DNA_struct_find_index_without_alias(sdna, member_type_name);
           const SDNA_Struct &sub_sdna_struct = *sdna.structs[substruct_i];
           print_struct_array_recursive(
               sdna, sub_sdna_struct, data, member_array_len, indent + 2, dst);
@@ -2476,7 +2471,7 @@ static void print_single_struct_recursive(const SDNA &sdna,
         }
       }
     }
-    const int member_size = get_member_size_in_bytes(&sdna, &member);
+    const int member_size = get_member_size_in_bytes(sdna, member);
     data = POINTER_OFFSET(data, member_size);
   }
 }

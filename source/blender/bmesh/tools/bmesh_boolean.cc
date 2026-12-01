@@ -52,34 +52,33 @@ static float3 clean_float3(const float3 &co)
  * mesh, with face "orig" fields that connect the triangles back to
  * the faces in the returned (polygonal) mesh.
  */
-static IMesh mesh_from_bm(BMesh *bm,
+static IMesh mesh_from_bm(BMesh &bm,
                           const Span<std::array<BMLoop *, 3>> looptris,
-                          IMesh *r_triangulated,
-                          IMeshArena *arena)
+                          IMesh &r_triangulated,
+                          IMeshArena &arena)
 {
-  BLI_assert(r_triangulated != nullptr);
   BM_mesh_elem_index_ensure(bm, BM_VERT | BM_EDGE | BM_FACE);
   BM_mesh_elem_table_ensure(bm, BM_VERT | BM_EDGE | BM_FACE);
   /* Account for triangulation and intersects. */
-  const int estimate_num_outv = 3 * bm->totvert;
-  const int estimate_num_outf = 4 * bm->totface;
-  arena->reserve(estimate_num_outv, estimate_num_outf);
-  Array<const Vert *> vert(bm->totvert);
-  for (int v = 0; v < bm->totvert; ++v) {
-    const BMVert *bmv = BM_vert_at_index(bm, v);
-    const float3 co = clean_float3(bmv->co);
-    vert[v] = arena->add_or_find_vert(mpq3(co[0], co[1], co[2]), v);
+  const int estimate_num_outv = 3 * bm.totvert;
+  const int estimate_num_outf = 4 * bm.totface;
+  arena.reserve(estimate_num_outv, estimate_num_outf);
+  Array<const Vert *> vert(bm.totvert);
+  for (int v = 0; v < bm.totvert; ++v) {
+    const BMVert &bmv = *BM_vert_at_index(bm, v);
+    const float3 co = clean_float3(bmv.co);
+    vert[v] = arena.add_or_find_vert(mpq3(co[0], co[1], co[2]), v);
   }
-  Array<Face *> face(bm->totface);
+  Array<Face *> face(bm.totface);
   constexpr int estimated_max_facelen = 100;
   Vector<const Vert *, estimated_max_facelen> face_vert;
   Vector<int, estimated_max_facelen> face_edge_orig;
-  for (int f = 0; f < bm->totface; ++f) {
-    BMFace *bmf = BM_face_at_index(bm, f);
-    int flen = bmf->len;
+  for (int f = 0; f < bm.totface; ++f) {
+    const BMFace &bmf = *BM_face_at_index(bm, f);
+    int flen = bmf.len;
     face_vert.clear();
     face_edge_orig.clear();
-    BMLoop *l = bmf->l_first;
+    const BMLoop *l = bmf.l_first;
     for (int i = 0; i < flen; ++i) {
       const Vert *v = vert[BM_elem_index_get(l->v)];
       face_vert.append(v);
@@ -87,7 +86,7 @@ static IMesh mesh_from_bm(BMesh *bm,
       face_edge_orig.append(e_index);
       l = l->next;
     }
-    face[f] = arena->add_face(face_vert, f, face_edge_orig);
+    face[f] = arena.add_face(face_vert, f, face_edge_orig);
   }
   /* Now do the triangulation mesh.
    * The loop_tris have accurate v and f members for the triangles,
@@ -97,14 +96,14 @@ static IMesh mesh_from_bm(BMesh *bm,
   face_vert.resize(3);
   face_edge_orig.resize(3);
   for (const int i : looptris.index_range()) {
-    BMFace *bmf = looptris[i][0]->f;
+    const BMFace *bmf = looptris[i][0]->f;
     int f = BM_elem_index_get(bmf);
     for (int j = 0; j < 3; ++j) {
-      BMLoop *l = looptris[i][j];
-      int v_index = BM_elem_index_get(l->v);
+      const BMLoop &l = *looptris[i][j];
+      int v_index = BM_elem_index_get(l.v);
       int e_index;
-      if (l->next->v == looptris[i][(j + 1) % 3]->v) {
-        e_index = BM_elem_index_get(l->e);
+      if (l.next->v == looptris[i][(j + 1) % 3]->v) {
+        e_index = BM_elem_index_get(l.e);
       }
       else {
         e_index = NO_INDEX;
@@ -112,9 +111,9 @@ static IMesh mesh_from_bm(BMesh *bm,
       face_vert[j] = vert[v_index];
       face_edge_orig[j] = e_index;
     }
-    tri_face[i] = arena->add_face(face_vert, f, face_edge_orig);
+    tri_face[i] = arena.add_face(face_vert, f, face_edge_orig);
   }
-  r_triangulated->set_faces(tri_face);
+  r_triangulated.set_faces(tri_face);
   return IMesh(face);
 }
 
@@ -129,7 +128,8 @@ static bool bmvert_attached_to_wire(const BMVert *bmv)
 static bool bmvert_attached_to_hidden_face(BMVert *bmv)
 {
   BMIter iter;
-  for (BMFace *bmf = static_cast<BMFace *>(BM_iter_new(&iter, nullptr, BM_FACES_OF_VERT, bmv));
+  for (const BMFace *bmf =
+           static_cast<BMFace *>(BM_iter_new(&iter, nullptr, BM_FACES_OF_VERT, bmv));
        bmf;
        bmf = static_cast<BMFace *>(BM_iter_step(&iter)))
   {
@@ -150,7 +150,7 @@ constexpr uint KEEP_FLAG = (1 << 6);
  * Also, the #BM_ELEM_TAG header flag is set for those #BMEdge's that come from intersections
  * resulting from the intersection needed by the Boolean operation.
  */
-static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden)
+static bool apply_mesh_output_to_bmesh(BMesh &bm, IMesh &m_out, bool keep_hidden)
 {
   bool any_change = false;
 
@@ -158,7 +158,7 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
 
   /* Initially mark all existing verts as "don't keep", except hidden verts
    * (if keep_hidden is true), and verts attached to wire edges. */
-  for (int v = 0; v < bm->totvert; ++v) {
+  for (int v = 0; v < bm.totvert; ++v) {
     BMVert *bmv = BM_vert_at_index(bm, v);
     if ((keep_hidden &&
          (BM_elem_flag_test(bmv, BM_ELEM_HIDDEN) || bmvert_attached_to_hidden_face(bmv))) ||
@@ -177,10 +177,10 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
    * creating a new #BMVert. */
   Array<BMVert *> new_bmvs(m_out.vert_size());
   for (int v : m_out.vert_index_range()) {
-    const Vert *vertp = m_out.vert(v);
-    int orig = vertp->orig;
+    const Vert &vertp = *m_out.vert(v);
+    int orig = vertp.orig;
     if (orig != NO_INDEX) {
-      BLI_assert(orig >= 0 && orig < bm->totvert);
+      BLI_assert(orig >= 0 && orig < bm.totvert);
       BMVert *bmv = BM_vert_at_index(bm, orig);
       new_bmvs[v] = bmv;
       BM_elem_flag_enable(bmv, KEEP_FLAG);
@@ -197,7 +197,7 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
       for (int i = 0; i < 3; ++i) {
         co[i] = float(d_co[i]);
       }
-      BMVert *bmv = BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
+      BMVert *bmv = &BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
       new_bmvs[v] = bmv;
       BM_elem_flag_enable(bmv, KEEP_FLAG);
       any_change = true;
@@ -206,9 +206,9 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
 
   /* Initially mark all existing faces as "don't keep", except hidden faces (if keep_hidden).
    * Also, save current #BMFace pointers as creating faces will disturb the table. */
-  Array<BMFace *> old_bmfs(bm->totface);
+  Array<BMFace *> old_bmfs(bm.totface);
   BM_mesh_elem_index_ensure(bm, BM_FACE);
-  for (int f = 0; f < bm->totface; ++f) {
+  for (int f = 0; f < bm.totface; ++f) {
     BMFace *bmf = BM_face_at_index(bm, f);
     old_bmfs[f] = bmf;
     if (keep_hidden && BM_elem_flag_test(bmf, BM_ELEM_HIDDEN)) {
@@ -220,8 +220,8 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
   }
 
   /* Save the original #BMEdge's so we can use them as examples. */
-  Array<BMEdge *> old_edges(bm->totedge);
-  std::copy_n(bm->etable, bm->totedge, old_edges.begin());
+  Array<BMEdge *> old_edges(bm.totedge);
+  std::copy_n(bm.etable, bm.totedge, old_edges.begin());
 
   /* Reuse or make new #BMFace's, as the faces are identical to old ones or not.
    * If reusing, mark them as "keep". First find the maximum face length
@@ -248,7 +248,7 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
     }
     else {
       int orig = face.orig;
-      BMFace *orig_face;
+      const BMFace *orig_face;
       /* There should always be an orig face, but just being extra careful here. */
       if (orig != NO_INDEX) {
         orig_face = old_bmfs[orig];
@@ -258,17 +258,17 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
       }
       /* Make or find #BMEdge's. */
       for (int i = 0; i < flen; ++i) {
-        BMVert *bmv1 = face_bmverts[i];
+        BMVert &bmv1 = *face_bmverts[i];
         BMVert *bmv2 = face_bmverts[(i + 1) % flen];
-        BMEdge *bme = BM_edge_exists(bmv1, bmv2);
+        BMEdge *bme = BM_edge_exists(&bmv1, bmv2);
         if (bme == nullptr) {
-          BMEdge *orig_edge = nullptr;
+          const BMEdge *orig_edge = nullptr;
           if (face.edge_orig[i] != NO_INDEX) {
             orig_edge = old_edges[face.edge_orig[i]];
           }
-          bme = BM_edge_create(bm, bmv1, bmv2, orig_edge, BM_CREATE_NOP);
+          bme = BM_edge_create(&bm, bmv1, bmv2, orig_edge, BM_CREATE_NOP);
           if (orig_edge != nullptr) {
-            BM_elem_select_copy(bm, bme, orig_edge);
+            BM_elem_select_copy(&bm, bme, orig_edge);
           }
         }
         face_bmedges[i] = bme;
@@ -280,17 +280,17 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
         }
       }
       BMFace *bmf = BM_face_create(
-          bm, face_bmverts.data(), face_bmedges.data(), flen, orig_face, BM_CREATE_NOP);
+          &bm, face_bmverts.data(), face_bmedges.data(), flen, orig_face, BM_CREATE_NOP);
       if (orig_face != nullptr) {
-        BM_elem_select_copy(bm, bmf, orig_face);
+        BM_elem_select_copy(&bm, bmf, orig_face);
       }
       BM_elem_flag_enable(bmf, KEEP_FLAG);
       /* Now do interpolation of loop data (e.g., UVs) using the example face. */
       if (orig_face != nullptr) {
         BMIter liter;
-        BMLoop *l = static_cast<BMLoop *>(BM_iter_new(&liter, bm, BM_LOOPS_OF_FACE, bmf));
+        BMLoop *l = static_cast<BMLoop *>(BM_iter_new(&liter, &bm, BM_LOOPS_OF_FACE, bmf));
         while (l != nullptr) {
-          BM_loop_interp_from_face(bm, l, orig_face, false, true);
+          BM_loop_interp_from_face(bm, *l, orig_face, false, true);
           l = static_cast<BMLoop *>(BM_iter_step(&liter));
         }
       }
@@ -302,10 +302,10 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
   /* #BM_ITER_MESH_MUTABLE macro needs type casts for C++, so expand here.
    * TODO(howard): make some nice C++ iterators for #BMesh. */
   BMIter iter;
-  BMFace *bmf = static_cast<BMFace *>(BM_iter_new(&iter, bm, BM_FACES_OF_MESH, nullptr));
+  BMFace *bmf = static_cast<BMFace *>(BM_iter_new(&iter, &bm, BM_FACES_OF_MESH, nullptr));
   while (bmf != nullptr) {
 #  ifndef NDEBUG
-    iter.count = BM_iter_mesh_count(BM_FACES_OF_MESH, bm);
+    iter.count = BM_iter_mesh_count(BM_FACES_OF_MESH, &bm);
 #  endif
     BMFace *bmf_next = static_cast<BMFace *>(BM_iter_step(&iter));
     if (BM_elem_flag_test(bmf, KEEP_FLAG)) {
@@ -314,23 +314,23 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
     else {
       BM_face_kill_loose(bm, bmf);
 #  if 0
-      BM_face_kill(bm, bmf);
+      BM_face_kill(bm, *bmf);
 #  endif
       any_change = true;
     }
     bmf = bmf_next;
   }
-  BMVert *bmv = static_cast<BMVert *>(BM_iter_new(&iter, bm, BM_VERTS_OF_MESH, nullptr));
+  BMVert *bmv = static_cast<BMVert *>(BM_iter_new(&iter, &bm, BM_VERTS_OF_MESH, nullptr));
   while (bmv != nullptr) {
 #  ifndef NDEBUG
-    iter.count = BM_iter_mesh_count(BM_VERTS_OF_MESH, bm);
+    iter.count = BM_iter_mesh_count(BM_VERTS_OF_MESH, &bm);
 #  endif
     BMVert *bmv_next = static_cast<BMVert *>(BM_iter_step(&iter));
     if (BM_elem_flag_test(bmv, KEEP_FLAG)) {
       BM_elem_flag_disable(bmv, KEEP_FLAG);
     }
     else {
-      BM_vert_kill(bm, bmv);
+      BM_vert_kill(bm, *bmv);
       any_change = true;
     }
     bmv = bmv_next;
@@ -339,10 +339,10 @@ static bool apply_mesh_output_to_bmesh(BMesh *bm, IMesh &m_out, bool keep_hidden
   return any_change;
 }
 
-static bool bmesh_boolean(BMesh *bm,
+static bool bmesh_boolean(BMesh &bm,
                           const Span<std::array<BMLoop *, 3>> looptris,
-                          int (*test_fn)(BMFace *f, void *user_data),
-                          void *user_data,
+                          int (*test_fn)(const BMFace *f, const void *user_data),
+                          const void *user_data,
                           int nshapes,
                           const bool use_self,
                           const bool use_separate_all,
@@ -355,7 +355,7 @@ static bool bmesh_boolean(BMesh *bm,
 #  ifdef PERF_DEBUG
   double start_time = BLI_time_now_seconds();
 #  endif
-  IMesh m_in = mesh_from_bm(bm, looptris, &m_triangulated, &arena);
+  IMesh m_in = mesh_from_bm(bm, looptris, m_triangulated, arena);
 #  ifdef PERF_DEBUG
   double mesh_time = BLI_time_now_seconds();
   std::cout << "bmesh_boolean, imesh_from_bm done, time = " << mesh_time - start_time << "\n";
@@ -364,8 +364,8 @@ static bool bmesh_boolean(BMesh *bm,
   if (use_self && boolean_mode == BoolOpType::None) {
     /* Unary knife operation. Want every face where test_fn doesn't return -1. */
     BLI_assert(nshapes == 1);
-    shape_fn = [bm, test_fn, user_data](int f) {
-      BMFace *bmf = BM_face_at_index(bm, f);
+    shape_fn = [&bm, test_fn, user_data](int f) {
+      const BMFace *bmf = BM_face_at_index(bm, f);
       if (test_fn(bmf, user_data) != -1) {
         return 0;
       }
@@ -373,8 +373,8 @@ static bool bmesh_boolean(BMesh *bm,
     };
   }
   else {
-    shape_fn = [bm, test_fn, user_data](int f) {
-      BMFace *bmf = BM_face_at_index(bm, f);
+    shape_fn = [&bm, test_fn, user_data](int f) {
+      const BMFace *bmf = BM_face_at_index(bm, f);
       int test_val = test_fn(bmf, user_data);
       if (test_val >= 0) {
         return test_val;
@@ -383,7 +383,7 @@ static bool bmesh_boolean(BMesh *bm,
     };
   }
   IMesh m_out = boolean_mesh(
-      m_in, boolean_mode, nshapes, shape_fn, use_self, hole_tolerant, &m_triangulated, &arena);
+      m_in, boolean_mode, nshapes, shape_fn, use_self, hole_tolerant, &m_triangulated, arena);
 #  ifdef PERF_DEBUG
   double boolean_time = BLI_time_now_seconds();
   std::cout << "boolean done, time = " << boolean_time - mesh_time << "\n";
@@ -422,10 +422,10 @@ static bool bmesh_boolean(BMesh *bm,
  * n-ary operands, so maybe in the future we can expose that functionality to users.)
  */
 #ifdef WITH_GMP
-bool BM_mesh_boolean(BMesh *bm,
+bool BM_mesh_boolean(BMesh &bm,
                      const Span<std::array<BMLoop *, 3>> looptris,
-                     int (*test_fn)(BMFace *f, void *user_data),
-                     void *user_data,
+                     int (*test_fn)(const BMFace *f, const void *user_data),
+                     const void *user_data,
                      const int nshapes,
                      const bool use_self,
                      const bool keep_hidden,
@@ -444,10 +444,10 @@ bool BM_mesh_boolean(BMesh *bm,
                                       static_cast<meshintersect::BoolOpType>(boolean_mode));
 }
 
-bool BM_mesh_boolean_knife(BMesh *bm,
+bool BM_mesh_boolean_knife(BMesh &bm,
                            const Span<std::array<BMLoop *, 3>> looptris,
-                           int (*test_fn)(BMFace *f, void *user_data),
-                           void *user_data,
+                           int (*test_fn)(const BMFace *f, const void *user_data),
+                           const void *user_data,
                            const int nshapes,
                            const bool use_self,
                            const bool use_separate_all,
@@ -466,10 +466,10 @@ bool BM_mesh_boolean_knife(BMesh *bm,
                                       meshintersect::BoolOpType::None);
 }
 #else
-bool BM_mesh_boolean(BMesh * /*bm*/,
+bool BM_mesh_boolean(BMesh & /*bm*/,
                      Span<std::array<BMLoop *, 3>> looptris,
                      int (*test_fn)(BMFace *, void *),
-                     void * /*user_data*/,
+                     const void * /*user_data*/,
                      const int /*nshapes*/,
                      const bool /*use_self*/,
                      const bool /*keep_hidden*/,
@@ -480,10 +480,10 @@ bool BM_mesh_boolean(BMesh * /*bm*/,
   return false;
 }
 
-bool BM_mesh_boolean_knife(BMesh * /*bm*/,
+bool BM_mesh_boolean_knife(BMesh & /*bm*/,
                            Span<std::array<BMLoop *, 3>> looptris,
                            int (*test_fn)(BMFace *, void *),
-                           void * /*user_data*/,
+                           const void * /*user_data*/,
                            const int /*nshapes*/,
                            const bool /*use_self*/,
                            const bool /*use_separate_all*/,

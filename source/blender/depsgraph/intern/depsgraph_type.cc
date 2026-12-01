@@ -31,12 +31,12 @@ void DEG_register_node_types()
 
 void DEG_free_node_types() {}
 
-deg::DEGCustomDataMeshMasks::DEGCustomDataMeshMasks(const CustomData_MeshMasks *other)
-    : vert_mask(other->vmask),
-      edge_mask(other->emask),
-      face_mask(other->fmask),
-      loop_mask(other->lmask),
-      poly_mask(other->pmask)
+deg::DEGCustomDataMeshMasks::DEGCustomDataMeshMasks(const CustomData_MeshMasks &other)
+    : vert_mask(other.vmask),
+      edge_mask(other.emask),
+      face_mask(other.fmask),
+      loop_mask(other.lmask),
+      poly_mask(other.pmask)
 {
 }
 

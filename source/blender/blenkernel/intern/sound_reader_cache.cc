@@ -96,7 +96,7 @@ SoundReaderCache::SoundReaderCache(std::shared_ptr<aud::ISound> sound)
 {
 }
 
-SoundReaderLease SoundReaderCache::acquire()
+SoundReaderLease SoundReaderCache::acquire() const
 {
   std::shared_ptr<SoundReaderCacheState> state = this->state_;
   std::shared_ptr<aud::IReader> reader;

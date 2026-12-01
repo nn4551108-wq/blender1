@@ -87,17 +87,17 @@ bool IK_QJacobianSolver::Setup(IK_QSegment *root, std::list<IK_QTask *> &tasks)
   std::list<IK_QTask *>::iterator task;
 
   for (task = tasks.begin(); task != tasks.end(); task++) {
-    IK_QTask *qtask = *task;
+    IK_QTask &qtask = **task;
 
-    if (qtask->Primary()) {
-      qtask->SetId(primary_size);
-      primary_size += qtask->Size();
-      primary_weight += qtask->Weight();
+    if (qtask.Primary()) {
+      qtask.SetId(primary_size);
+      primary_size += qtask.Size();
+      primary_weight += qtask.Weight();
     }
     else {
-      qtask->SetId(secondary_size);
-      secondary_size += qtask->Size();
-      secondary_weight += qtask->Weight();
+      qtask.SetId(secondary_size);
+      secondary_size += qtask.Size();
+      secondary_weight += qtask.Weight();
       secondary++;
     }
   }
@@ -119,13 +119,13 @@ bool IK_QJacobianSolver::Setup(IK_QSegment *root, std::list<IK_QTask *> &tasks)
   }
 
   for (task = tasks.begin(); task != tasks.end(); task++) {
-    IK_QTask *qtask = *task;
+    IK_QTask &qtask = **task;
 
-    if (qtask->Primary()) {
-      qtask->SetWeight(qtask->Weight() * primary_rescale);
+    if (qtask.Primary()) {
+      qtask.SetWeight(qtask.Weight() * primary_rescale);
     }
     else {
-      qtask->SetWeight(qtask->Weight() * secondary_rescale);
+      qtask.SetWeight(qtask.Weight() * secondary_rescale);
     }
   }
 
@@ -147,18 +147,21 @@ bool IK_QJacobianSolver::Setup(IK_QSegment *root, std::list<IK_QTask *> &tasks)
   return true;
 }
 
-void IK_QJacobianSolver::SetPoleVectorConstraint(
-    IK_QSegment *tip, Vector3d &goal, Vector3d &polegoal, float poleangle, bool getangle)
+void IK_QJacobianSolver::SetPoleVectorConstraint(IK_QSegment &tip,
+                                                 const Vector3d &goal,
+                                                 const Vector3d &polegoal,
+                                                 float poleangle,
+                                                 bool getangle)
 {
   m_poleconstraint = true;
-  m_poletip = tip;
+  m_poletip = &tip;
   m_goal = goal;
   m_polegoal = polegoal;
   m_poleangle = (getangle) ? 0.0f : poleangle;
   m_getpoleangle = getangle;
 }
 
-void IK_QJacobianSolver::ConstrainPoleVector(IK_QSegment *root, std::list<IK_QTask *> &tasks)
+void IK_QJacobianSolver::ConstrainPoleVector(IK_QSegment &root, std::list<IK_QTask *> &tasks)
 {
   // this function will be called before and after solving. calling it before
   // solving gives predictable solutions by rotating towards the solution,
@@ -184,11 +187,11 @@ void IK_QJacobianSolver::ConstrainPoleVector(IK_QSegment *root, std::list<IK_QTa
   }
 
   // get positions and rotations
-  root->UpdateTransform(m_rootmatrix);
+  root.UpdateTransform(m_rootmatrix);
 
-  const Vector3d rootpos = root->GlobalStart();
+  const Vector3d rootpos = root.GlobalStart();
   const Vector3d endpos = m_poletip->GlobalEnd();
-  const Matrix3d &rootbasis = root->GlobalTransform().linear();
+  const Matrix3d &rootbasis = root.GlobalTransform().linear();
 
   // construct "lookat" matrices (like gluLookAt), based on a direction and
   // an up vector, with the direction going from the root to the end effector
@@ -292,7 +295,7 @@ bool IK_QJacobianSolver::UpdateAngles(double &norm)
   return locked;
 }
 
-bool IK_QJacobianSolver::Solve(IK_QSegment *root,
+bool IK_QJacobianSolver::Solve(IK_QSegment &root,
                                std::list<IK_QTask *> tasks,
                                const double /*tolerance*/,
                                const int max_iterations)
@@ -305,12 +308,12 @@ bool IK_QJacobianSolver::Solve(IK_QSegment *root,
 
   ConstrainPoleVector(root, tasks);
 
-  root->UpdateTransform(m_rootmatrix);
+  root.UpdateTransform(m_rootmatrix);
 
   // iterate
   for (int iterations = 0; iterations < max_iterations; iterations++) {
     // update transform
-    root->UpdateTransform(m_rootmatrix);
+    root.UpdateTransform(m_rootmatrix);
 
     std::list<IK_QTask *>::iterator task;
 
@@ -360,7 +363,7 @@ bool IK_QJacobianSolver::Solve(IK_QSegment *root,
   }
 
   if (m_poleconstraint) {
-    root->PrependBasis(m_rootmatrix.linear());
+    root.PrependBasis(m_rootmatrix.linear());
   }
 
   Scale(1.0f / scale, tasks);

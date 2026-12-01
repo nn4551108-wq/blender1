@@ -37,20 +37,20 @@
 namespace blender {
 
 static void texture_get_from_context(const bContext *C,
-                                     bke::bNodeTreeType * /*treetype*/,
+                                     bke::bNodeTreeType & /*treetype*/,
                                      bNodeTree **r_ntree,
                                      ID **r_id,
                                      ID **r_from)
 {
-  const Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const Main &bmain = *CTX_data_main(C);
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(&view_layer);
   Tex *tx = nullptr;
 
-  if (snode->texfrom == SNODE_TEX_BRUSH) {
+  if (snode.texfrom == SNODE_TEX_BRUSH) {
     Brush *brush = nullptr;
 
     if (ob && (ob->mode & OB_MODE_SCULPT)) {
@@ -62,14 +62,14 @@ static void texture_get_from_context(const bContext *C,
 
     if (brush) {
       *r_from = reinterpret_cast<ID *>(brush);
-      tx = give_current_brush_texture(brush);
+      tx = give_current_brush_texture(*brush);
       if (tx) {
         *r_id = &tx->id;
         *r_ntree = tx->nodetree;
       }
     }
   }
-  else if (snode->texfrom == SNODE_TEX_LINESTYLE) {
+  else if (snode.texfrom == SNODE_TEX_LINESTYLE) {
     FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(view_layer);
     if (linestyle) {
       *r_from = id_cast<ID *>(linestyle);
@@ -100,71 +100,71 @@ static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
  * it works here, but disabled for consistency
  */
 #if 1
-static void localize(bNodeTree *localtree, bNodeTree * /*ntree*/)
+static void localize(bNodeTree &localtree, const bNodeTree & /*ntree*/)
 {
   bNode *node, *node_next;
 
   /* replace muted nodes and reroute nodes by internal links */
-  for (node = localtree->nodes.first(); node; node = node_next) {
+  for (node = localtree.nodes.first(); node; node = node_next) {
     node_next = node->next;
 
     if (node->is_muted() || node->is_reroute()) {
-      bke::node_internal_relink(*localtree, *node);
-      bke::node_tree_free_local_node(*localtree, *node);
+      bke::node_internal_relink(localtree, *node);
+      bke::node_tree_free_local_node(localtree, *node);
     }
   }
 }
 #else
-static void localize(bNodeTree * /*localtree*/, bNodeTree * /*ntree*/) {}
+static void localize(bNodeTree & /*localtree*/, const bNodeTree & /*ntree*/) {}
 #endif
 
 static void update(bNodeTree *ntree)
 {
-  ntree_update_reroute_nodes(ntree);
+  ntree_update_reroute_nodes(*ntree);
 }
 
 static bool texture_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
-                                                const bke::bNodeSocketType *socket_type)
+                                                const bke::bNodeSocketType &socket_type)
 {
-  return bke::node_is_static_socket_type(*socket_type) &&
-         ELEM(socket_type->type, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA);
+  return bke::node_is_static_socket_type(socket_type) &&
+         ELEM(socket_type.type, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA);
 }
 
 bke::bNodeTreeType *ntreeType_Texture;
 
 void register_node_tree_type_tex()
 {
-  bke::bNodeTreeType *tt = ntreeType_Texture = MEM_new<bke::bNodeTreeType>(__func__);
+  bke::bNodeTreeType &tt = *(ntreeType_Texture = MEM_new<bke::bNodeTreeType>(__func__));
 
-  tt->type = NTREE_TEXTURE;
-  tt->idname = "TextureNodeTree"_ustr;
-  tt->group_idname = "TextureNodeGroup"_ustr;
-  tt->ui_name = N_("Texture Node Editor");
-  tt->ui_icon = ICON_NODE_TEXTURE; /* Defined in `drawnode.cc`. */
-  tt->ui_description = N_("Edit textures using nodes");
+  tt.type = NTREE_TEXTURE;
+  tt.idname = "TextureNodeTree"_ustr;
+  tt.group_idname = "TextureNodeGroup"_ustr;
+  tt.ui_name = N_("Texture Node Editor");
+  tt.ui_icon = ICON_NODE_TEXTURE; /* Defined in `drawnode.cc`. */
+  tt.ui_description = N_("Edit textures using nodes");
   /* Don't define this yet since we don't know which exact catalog name to use yet. Otherwise this
    * has to be kept for compatibility. */
   // tt->asset_catalog_path_prefix = "Textures";
 
-  tt->foreach_nodeclass = foreach_nodeclass;
-  tt->update = update;
-  tt->localize = localize;
-  tt->get_from_context = texture_get_from_context;
-  tt->valid_socket_type = texture_node_tree_socket_type_valid;
+  tt.foreach_nodeclass = foreach_nodeclass;
+  tt.update = update;
+  tt.localize = localize;
+  tt.get_from_context = texture_get_from_context;
+  tt.valid_socket_type = texture_node_tree_socket_type_valid;
 
-  tt->rna_ext.srna = RNA_TextureNodeTree;
+  tt.rna_ext.srna = RNA_TextureNodeTree;
 
-  bke::node_tree_type_add(*tt);
+  bke::node_tree_type_add(tt);
 }
 
 /**** Material/Texture trees ****/
 
-bNodeThreadStack *ntreeGetThreadStack(bNodeTreeExec *exec, int thread)
+bNodeThreadStack *ntreeGetThreadStack(bNodeTreeExec &exec, int thread)
 {
-  ListBaseT<bNodeThreadStack> *lb = &exec->threadstack[thread];
+  ListBaseT<bNodeThreadStack> &lb = exec.threadstack[thread];
   bNodeThreadStack *nts;
 
-  for (nts = lb->first(); nts; nts = nts->next) {
+  for (nts = lb.first(); nts; nts = nts->next) {
     if (!nts->used) {
       nts->used = true;
       break;
@@ -173,20 +173,20 @@ bNodeThreadStack *ntreeGetThreadStack(bNodeTreeExec *exec, int thread)
 
   if (!nts) {
     nts = MEM_new_zeroed<bNodeThreadStack>("bNodeThreadStack");
-    nts->stack = MEM_dupalloc(exec->stack);
+    nts->stack = MEM_dupalloc(exec.stack);
     nts->used = true;
-    BLI_addtail(lb, nts);
+    BLI_addtail(&lb, nts);
   }
 
   return nts;
 }
 
-void ntreeReleaseThreadStack(bNodeThreadStack *nts)
+void ntreeReleaseThreadStack(bNodeThreadStack &nts)
 {
-  nts->used = false;
+  nts.used = false;
 }
 
-bool ntreeExecThreadNodes(bNodeTreeExec *exec, bNodeThreadStack *nts, void *callerdata, int thread)
+bool ntreeExecThreadNodes(bNodeTreeExec &exec, bNodeThreadStack *nts, void *callerdata, int thread)
 {
   bNodeStack *nsin[MAX_SOCKET] = {nullptr};  /* arbitrary... watch this */
   bNodeStack *nsout[MAX_SOCKET] = {nullptr}; /* arbitrary... watch this */
@@ -196,7 +196,7 @@ bool ntreeExecThreadNodes(bNodeTreeExec *exec, bNodeThreadStack *nts, void *call
 
   /* nodes are presorted, so exec is in order of list */
 
-  for (n = 0, nodeexec = exec->nodeexec; n < exec->totnodes; n++, nodeexec++) {
+  for (n = 0, nodeexec = exec.nodeexec; n < exec.totnodes; n++, nodeexec++) {
     node = nodeexec->node;
     if (node->runtime->need_exec) {
       node_get_stack(node, nts->stack, nsin, nsout);
@@ -214,8 +214,8 @@ bool ntreeExecThreadNodes(bNodeTreeExec *exec, bNodeThreadStack *nts, void *call
   return true;
 }
 
-bNodeTreeExec *ntreeTexBeginExecTree_internal(bNodeExecContext *context,
-                                              bNodeTree *ntree,
+bNodeTreeExec *ntreeTexBeginExecTree_internal(const bNodeExecContext &context,
+                                              bNodeTree &ntree,
                                               bNodeInstanceKey parent_key)
 {
   bNodeTreeExec *exec;
@@ -234,7 +234,7 @@ bNodeTreeExec *ntreeTexBeginExecTree_internal(bNodeExecContext *context,
   return exec;
 }
 
-bNodeTreeExec *ntreeTexBeginExecTree(bNodeTree *ntree)
+bNodeTreeExec *ntreeTexBeginExecTree(bNodeTree &ntree)
 {
   bNodeExecContext context;
   bNodeTreeExec *exec;
@@ -242,29 +242,29 @@ bNodeTreeExec *ntreeTexBeginExecTree(bNodeTree *ntree)
   /* XXX hack: prevent exec data from being generated twice.
    * this should be handled by the renderer!
    */
-  if (ntree->runtime->execdata) {
-    return ntree->runtime->execdata;
+  if (ntree.runtime->execdata) {
+    return ntree.runtime->execdata;
   }
 
-  exec = ntreeTexBeginExecTree_internal(&context, ntree, bke::NODE_INSTANCE_KEY_BASE);
+  exec = ntreeTexBeginExecTree_internal(context, ntree, bke::NODE_INSTANCE_KEY_BASE);
 
   /* XXX this should not be necessary, but is still used for compositor/shading/texture nodes,
    * which only store the ntree pointer. Should be fixed at some point!
    */
-  ntree->runtime->execdata = exec;
+  ntree.runtime->execdata = exec;
 
   return exec;
 }
 
 /* free texture delegates */
-static void tex_free_delegates(bNodeTreeExec *exec)
+static void tex_free_delegates(bNodeTreeExec &exec)
 {
   bNodeStack *ns;
   int th, a;
 
   for (th = 0; th < BLENDER_MAX_THREADS; th++) {
-    for (bNodeThreadStack &nts : exec->threadstack[th]) {
-      for (ns = nts.stack, a = 0; a < exec->stacksize; a++, ns++) {
+    for (bNodeThreadStack &nts : exec.threadstack[th]) {
+      for (ns = nts.stack, a = 0; a < exec.stacksize; a++, ns++) {
         if (ns->data && !ns->is_copy) {
           MEM_delete(static_cast<TexDelegate *>(ns->data));
         }
@@ -273,24 +273,24 @@ static void tex_free_delegates(bNodeTreeExec *exec)
   }
 }
 
-void ntreeTexEndExecTree_internal(bNodeTreeExec *exec)
+void ntreeTexEndExecTree_internal(bNodeTreeExec &exec)
 {
   int a;
 
-  if (exec->threadstack) {
+  if (exec.threadstack) {
     tex_free_delegates(exec);
 
     for (a = 0; a < BLENDER_MAX_THREADS; a++) {
-      for (bNodeThreadStack &nts : exec->threadstack[a]) {
+      for (const bNodeThreadStack &nts : exec.threadstack[a]) {
         if (nts.stack) {
           MEM_delete(nts.stack);
         }
       }
-      BLI_freelistN(&exec->threadstack[a]);
+      BLI_freelistN(&exec.threadstack[a]);
     }
 
-    MEM_delete(exec->threadstack);
-    exec->threadstack = nullptr;
+    MEM_delete(exec.threadstack);
+    exec.threadstack = nullptr;
   }
 
   ntree_exec_end(exec);
@@ -300,32 +300,32 @@ void ntreeTexEndExecTree(bNodeTreeExec *exec)
 {
   if (exec) {
     /* exec may get freed, so assign ntree */
-    bNodeTree *ntree = exec->nodetree;
-    ntreeTexEndExecTree_internal(exec);
+    bNodeTree &ntree = *exec->nodetree;
+    ntreeTexEndExecTree_internal(*exec);
 
     /* XXX: clear node-tree back-pointer to exec data,
      * same problem as noted in #ntreeBeginExecTree. */
-    ntree->runtime->execdata = nullptr;
+    ntree.runtime->execdata = nullptr;
   }
 }
 
-int ntreeTexExecTree(bNodeTree *ntree,
-                     TexResult *target,
+int ntreeTexExecTree(bNodeTree &ntree,
+                     TexResult &target,
                      const float co[3],
                      const short thread,
-                     const Tex * /*tex*/,
+                     const Tex & /*tex*/,
                      short which_output,
                      int cfra,
                      int preview,
-                     MTex *mtex)
+                     const MTex *mtex)
 {
   TexCallData data;
   int retval = TEX_INT;
   bNodeThreadStack *nts = nullptr;
-  bNodeTreeExec *exec = ntree->runtime->execdata;
+  bNodeTreeExec *exec = ntree.runtime->execdata;
 
   data.co = co;
-  data.target = target;
+  data.target = &target;
   data.do_preview = preview;
   data.do_manage = true;
   data.thread = thread;
@@ -336,17 +336,17 @@ int ntreeTexExecTree(bNodeTree *ntree,
   /* ensure execdata is only initialized once */
   if (!exec) {
     BLI_thread_lock(LOCK_NODES);
-    if (!ntree->runtime->execdata) {
+    if (!ntree.runtime->execdata) {
       ntreeTexBeginExecTree(ntree);
     }
     BLI_thread_unlock(LOCK_NODES);
 
-    exec = ntree->runtime->execdata;
+    exec = ntree.runtime->execdata;
   }
 
-  nts = ntreeGetThreadStack(exec, thread);
-  ntreeExecThreadNodes(exec, nts, &data, thread);
-  ntreeReleaseThreadStack(nts);
+  nts = ntreeGetThreadStack(*exec, thread);
+  ntreeExecThreadNodes(*exec, nts, &data, thread);
+  ntreeReleaseThreadStack(*nts);
 
   retval |= TEX_RGB;
 

@@ -101,7 +101,7 @@ int libmv_trackRegion(const libmv_TrackRegionOptions* options,
                       int image2_height,
                       const double* x1,
                       const double* y1,
-                      libmv_TrackRegionResult* /*result*/,
+                      const libmv_TrackRegionResult* /*result*/,
                       double* x2,
                       double* y2) {
   double xx1[5], yy1[5];
@@ -122,7 +122,7 @@ int libmv_trackRegion(const libmv_TrackRegionOptions* options,
   libmv_configureTrackRegionOptions(*options, &track_region_options);
   if (options->image1_mask) {
     libmv_floatBufferToFloatImage(
-        options->image1_mask, image1_width, image1_height, 1, &image1_mask);
+        options->image1_mask, image1_width, image1_height, 1, image1_mask);
 
     track_region_options.image1_mask = &image1_mask;
   }
@@ -130,9 +130,9 @@ int libmv_trackRegion(const libmv_TrackRegionOptions* options,
   // Convert from raw float buffers to libmv's FloatImage.
   FloatImage old_patch, new_patch;
   libmv_floatBufferToFloatImage(
-      image1, image1_width, image1_height, 1, &old_patch);
+      image1, image1_width, image1_height, 1, old_patch);
   libmv_floatBufferToFloatImage(
-      image2, image2_width, image2_height, 1, &new_patch);
+      image2, image2_width, image2_height, 1, new_patch);
 
   TrackRegionResult track_region_result;
   TrackRegion(old_patch,

@@ -28,7 +28,7 @@ void StrokeLayer::ScaleThickness(float iFactor)
   }
 }
 
-void StrokeLayer::Render(const StrokeRenderer *iRenderer)
+void StrokeLayer::Render(const StrokeRenderer &iRenderer)
 {
   for (StrokeLayer::stroke_container::iterator s = _strokes.begin(), send = _strokes.end();
        s != send;
@@ -44,7 +44,7 @@ void StrokeLayer::RenderBasic(const StrokeRenderer *iRenderer)
        s != send;
        ++s)
   {
-    (*s)->RenderBasic(iRenderer);
+    (*s)->RenderBasic(*iRenderer);
   }
 }
 

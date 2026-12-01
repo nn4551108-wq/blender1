@@ -262,7 +262,7 @@ struct DistRayAABB_Precalc dist_squared_ray_to_aabb_v3_precalc(const float ray_o
 /**
  * Returns the distance from a ray to a bound-box.
  */
-float dist_squared_ray_to_aabb_v3(const struct DistRayAABB_Precalc *data,
+float dist_squared_ray_to_aabb_v3(const struct DistRayAABB_Precalc &data,
                                   const float bb_min[3],
                                   const float bb_max[3],
                                   float r_point[3],
@@ -288,14 +288,14 @@ struct DistProjectedAABBPrecalc {
  * \param projmat: Projection Matrix (usually perspective
  * matrix multiplied by object matrix).
  */
-void dist_squared_to_projected_aabb_precalc(struct DistProjectedAABBPrecalc *precalc,
+void dist_squared_to_projected_aabb_precalc(struct DistProjectedAABBPrecalc &precalc,
                                             const float projmat[4][4],
                                             const float winsize[2],
                                             const float mval[2]);
 /**
  * Returns the distance from a 2D coordinate to a bound-box (projected).
  */
-float dist_squared_to_projected_aabb(struct DistProjectedAABBPrecalc *data,
+float dist_squared_to_projected_aabb(const struct DistProjectedAABBPrecalc &data,
                                      const float bbmin[3],
                                      const float bbmax[3],
                                      bool r_axis_closest[3]);
@@ -342,8 +342,8 @@ float closest_to_line_segment_v2(float r_close[2],
  */
 float closest_seg_seg_v2(float r_closest_a[2],
                          float r_closest_b[2],
-                         float *r_lambda_a,
-                         float *r_lambda_b,
+                         float &r_lambda_a,
+                         float &r_lambda_b,
                          const float a1[2],
                          const float a2[2],
                          const float b1[2],
@@ -600,12 +600,12 @@ bool isect_ray_plane_v3_factor(const float ray_origin[3],
                                const float ray_direction[3],
                                const float plane_co[3],
                                const float plane_no[3],
-                               float *r_lambda);
+                               float &r_lambda);
 
 bool isect_ray_plane_v3(const float ray_origin[3],
                         const float ray_direction[3],
                         const float plane[4],
-                        float *r_lambda,
+                        float &r_lambda,
                         bool clip);
 
 /**
@@ -694,7 +694,7 @@ bool isect_line_segment_tri_v3(const float p1[3],
                                const float v0[3],
                                const float v1[3],
                                const float v2[3],
-                               float *r_lambda,
+                               float &r_lambda,
                                float r_uv[2]);
 /**
  * Test if the line defined by p1 and p2 intersects the triangle v0..v2
@@ -706,7 +706,7 @@ bool isect_line_tri_v3(const float p1[3],
                        const float v0[3],
                        const float v1[3],
                        const float v2[3],
-                       float *r_lambda,
+                       float &r_lambda,
                        float r_uv[2]);
 
 /**
@@ -717,7 +717,7 @@ bool isect_line_segment_tri_epsilon_v3(const float p1[3],
                                        const float v0[3],
                                        const float v1[3],
                                        const float v2[3],
-                                       float *r_lambda,
+                                       float &r_lambda,
                                        float r_uv[2],
                                        float epsilon);
 bool isect_axial_line_segment_tri_v3(int axis,
@@ -752,7 +752,7 @@ bool isect_ray_tri_epsilon_v3(const float ray_origin[3],
                               const float v0[3],
                               const float v1[3],
                               const float v2[3],
-                              float *r_lambda,
+                              float &r_lambda,
                               float r_uv[2],
                               float epsilon);
 /**
@@ -769,7 +769,7 @@ bool isect_tri_tri_v3_ex(const float tri_a[3][3],
                          const float tri_b[3][3],
                          float r_i1[3],
                          float r_i2[3],
-                         int *r_tri_a_edge_isect_count);
+                         int &r_tri_a_edge_isect_count);
 bool isect_tri_tri_v3(const float t_a0[3],
                       const float t_a1[3],
                       const float t_a2[3],
@@ -797,10 +797,10 @@ struct IsectRayPrecalc {
   float sx, sy, sz;
 };
 
-void isect_ray_tri_watertight_v3_precalc(struct IsectRayPrecalc *isect_precalc,
+void isect_ray_tri_watertight_v3_precalc(struct IsectRayPrecalc &isect_precalc,
                                          const float ray_direction[3]);
 bool isect_ray_tri_watertight_v3(const float ray_origin[3],
-                                 const struct IsectRayPrecalc *isect_precalc,
+                                 const struct IsectRayPrecalc &isect_precalc,
                                  const float v0[3],
                                  const float v1[3],
                                  const float v2[3],
@@ -828,7 +828,7 @@ bool isect_ray_line_v3(const float ray_origin[3],
                        const float ray_direction[3],
                        const float v0[3],
                        const float v1[3],
-                       float *r_lambda);
+                       float &r_lambda);
 
 /* Point in polygon. */
 
@@ -889,10 +889,10 @@ struct IsectRayAABB_Precalc {
   int sign[3];
 };
 
-void isect_ray_aabb_v3_precalc(struct IsectRayAABB_Precalc *data,
+void isect_ray_aabb_v3_precalc(struct IsectRayAABB_Precalc &data,
                                const float ray_origin[3],
                                const float ray_direction[3]);
-bool isect_ray_aabb_v3(const struct IsectRayAABB_Precalc *data,
+bool isect_ray_aabb_v3(const struct IsectRayAABB_Precalc &data,
                        const float bb_min[3],
                        const float bb_max[3],
                        float *r_tmin);
@@ -934,7 +934,7 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
                                   const float v0[3],
                                   const float v1[3],
                                   const float v2[3],
-                                  float *r_lambda,
+                                  float &r_lambda,
                                   float ipoint[3]);
 
 bool clip_segment_v3_plane(
@@ -946,7 +946,7 @@ bool clip_segment_v3_plane_n(const float p1[3],
                              float r_p1[3],
                              float r_p2[3]);
 
-bool point_in_slice_seg(float p[3], float l1[3], float l2[3]);
+bool point_in_slice_seg(const float p[3], const float l1[3], const float l2[3]);
 
 /** \} */
 
@@ -1198,8 +1198,8 @@ void box_minmax_bounds_m4(float min[3], float max[3], float boundbox[2][3], floa
 /** \name Mapping
  * \{ */
 
-bool map_to_tube(float *r_u, float *r_v, float x, float y, float z);
-bool map_to_sphere(float *r_u, float *r_v, float x, float y, float z);
+bool map_to_tube(float &r_u, float &r_v, float x, float y, float z);
+bool map_to_sphere(float *r_u, float &r_v, float x, float y, float z);
 void map_to_plane_v2_v3v3(float r_co[2], const float co[3], const float no[3]);
 void map_to_plane_axis_angle_v2_v3v3fl(float r_co[2],
                                        const float co[3],
@@ -1312,7 +1312,7 @@ void axis_dominant_v3_to_m3(float r_mat[3][3], const float normal[3]);
 /**
  * Get the 2 dominant axis values, 0==X, 1==Y, 2==Z.
  */
-MINLINE void axis_dominant_v3(int *r_axis_a, int *r_axis_b, const float axis[3]);
+MINLINE void axis_dominant_v3(int &r_axis_a, int &r_axis_b, const float axis[3]);
 /**
  * Same as #axis_dominant_v3 but return the max value.
  */

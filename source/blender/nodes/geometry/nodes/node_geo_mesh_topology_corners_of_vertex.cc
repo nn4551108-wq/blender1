@@ -55,7 +55,7 @@ class CornersOfVertInput final : public bke::MeshFieldInput {
     const GroupedSpan<int> vert_to_corner_map = mesh.vert_to_corner_map();
 
     const bke::MeshFieldContext context{mesh, domain};
-    fn::FieldEvaluator evaluator{context, &mask};
+    fn::FieldEvaluator evaluator{context, mask};
     evaluator.add(vert_index_);
     evaluator.add(sort_index_);
     evaluator.evaluate();
@@ -191,7 +191,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeCornersOfVertex"_ustr, GEO_NODE_MESH_TOPOLOGY_CORNERS_OF_VERTEX);
+      ntype, "GeometryNodeCornersOfVertex"_ustr, GEO_NODE_MESH_TOPOLOGY_CORNERS_OF_VERTEX);
   ntype.ui_name = "Corners of Vertex";
   ntype.ui_description = "Retrieve face corners connected to vertices";
   ntype.enum_name_legacy = "CORNERS_OF_VERTEX";

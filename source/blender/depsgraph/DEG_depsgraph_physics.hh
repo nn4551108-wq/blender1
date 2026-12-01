@@ -42,17 +42,17 @@ ListBaseT<CollisionRelation> *DEG_get_collision_relations(const Depsgraph *depsg
                                                           unsigned int modifier_type);
 
 /* Build collision/effector relations for depsgraph. */
-using DEG_CollobjFilterFunction = bool (*)(Object *obj, ModifierData *md);
+using DEG_CollobjFilterFunction = bool (*)(const Object *obj, ModifierData *md);
 
 void DEG_add_collision_relations(DepsNodeHandle *handle,
-                                 Object *object,
+                                 const Object *object,
                                  Collection *collection,
                                  unsigned int modifier_type,
                                  DEG_CollobjFilterFunction filter_function,
                                  const char *name);
 void DEG_add_forcefield_relations(DepsNodeHandle *handle,
-                                  Object *object,
-                                  EffectorWeights *eff,
+                                  const Object *object,
+                                  EffectorWeights &eff,
                                   bool add_absorption,
                                   int skip_forcefield,
                                   const char *name);

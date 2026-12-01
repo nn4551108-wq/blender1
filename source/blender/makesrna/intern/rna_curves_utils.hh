@@ -26,7 +26,7 @@ bool rna_CurvesGeometry_add_curves(bke::CurvesGeometry &curves,
                                    int sizes_num);
 
 bool rna_CurvesGeometry_remove_curves(bke::CurvesGeometry &curves,
-                                      ReportList *reports,
+                                      ReportList &reports,
                                       const int *indices_ptr,
                                       int indices_num);
 
@@ -43,7 +43,7 @@ bool rna_CurvesGeometry_reorder_curves(bke::CurvesGeometry &curves,
                                        int reorder_indices_num);
 
 bool rna_CurvesGeometry_set_types(bke::CurvesGeometry &curves,
-                                  ReportList *reports,
+                                  ReportList &reports,
                                   int type,
                                   const int *indices_ptr,
                                   int indices_num);

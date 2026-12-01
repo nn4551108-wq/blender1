@@ -23,10 +23,10 @@ ShaderNode::ShaderNode(const bNode &node) : node_(node)
   this->populate_outputs();
 }
 
-void ShaderNode::compile(GPUMaterial *material)
+void ShaderNode::compile(GPUMaterial &material)
 {
   node_.typeinfo->gpu_fn(
-      material, const_cast<bNode *>(&node_), nullptr, inputs_.data(), outputs_.data());
+      material, *const_cast<bNode *>(&node_), nullptr, inputs_.data(), outputs_.data());
 }
 
 GPUNodeStack &ShaderNode::get_input(const StringRef identifier)
@@ -88,7 +88,7 @@ static GPUType gpu_type_from_socket(const bNodeSocket &socket)
     case SOCK_CLOSURE:
     case SOCK_DYNAMIC:
       /* Single only types do not support GPU code path. */
-      BLI_assert(Result::is_single_value_only_type(get_node_socket_result_type(&socket)));
+      BLI_assert(Result::is_single_value_only_type(get_node_socket_result_type(socket)));
       BLI_assert_unreachable();
       return GPU_NONE;
     default:

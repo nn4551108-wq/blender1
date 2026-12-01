@@ -97,13 +97,13 @@ struct FbxElementMapping {
     return offset_mtx;
   }
 
-  ufbx_matrix calc_local_bind_matrix(const ufbx_node *bone_node,
+  ufbx_matrix calc_local_bind_matrix(const ufbx_node &bone_node,
                                      const ufbx_matrix &world_to_arm) const
   {
-    ufbx_matrix res = this->get_node_bind_matrix(bone_node);
+    ufbx_matrix res = this->get_node_bind_matrix(&bone_node);
     ufbx_matrix parent_inv_mtx;
-    if (bone_node->parent != nullptr && !bone_node->parent->is_root) {
-      ufbx_matrix parent_mtx = this->get_node_bind_matrix(bone_node->parent);
+    if (bone_node.parent != nullptr && !bone_node.parent->is_root) {
+      ufbx_matrix parent_mtx = this->get_node_bind_matrix(bone_node.parent);
       parent_inv_mtx = ufbx_matrix_invert(&parent_mtx);
     }
     else {
@@ -115,8 +115,8 @@ struct FbxElementMapping {
 };
 
 void matrix_to_m44(const ufbx_matrix &src, float dst[4][4]);
-void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj);
-void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapping &mapping);
+void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object &obj);
+void node_matrix_to_obj(const ufbx_node *node, Object &obj, const FbxElementMapping &mapping);
 void read_custom_properties(const ufbx_props &props, ID &id, bool enums_as_strings);
 void read_custom_properties(const ufbx_props &props, bPoseChannel &pchan, bool enums_as_strings);
 

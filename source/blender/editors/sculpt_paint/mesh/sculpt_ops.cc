@@ -90,7 +90,7 @@ static wmOperatorStatus set_persistent_base_exec(bContext *C, wmOperator * /*op*
   Object &ob = *CTX_data_active_object(C);
   SculptSession *ss = ob.runtime->sculpt_session;
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -100,11 +100,11 @@ static wmOperatorStatus set_persistent_base_exec(bContext *C, wmOperator * /*op*
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   switch (bke::object::pbvh_get(ob)->type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
       attributes.remove(".sculpt_persistent_co");
       attributes.remove(".sculpt_persistent_no");
@@ -172,7 +172,7 @@ static wmOperatorStatus optimize_exec(bContext *C, wmOperator * /*op*/)
   BKE_sculptsession_free_pbvh(ob);
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -230,7 +230,7 @@ static wmOperatorStatus symmetrize_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -244,9 +244,9 @@ static wmOperatorStatus symmetrize_exec(bContext *C, wmOperator *op)
        * as deleted, then after symmetrize operation all BMesh elements
        * are logged as added (as opposed to attempting to store just the
        * parts that symmetrize modifies). */
-      undo::push_begin(scene, ob, op);
+      undo::push_begin(scene, ob, *op);
       undo::push_node(depsgraph, ob, nullptr, undo::Type::Geometry);
-      BM_log_before_all_removed(ss.bm, ss.bm_log);
+      BM_log_before_all_removed(*ss.bm, ss.bm_log);
 
       BM_mesh_toolflags_set(ss.bm, true);
 
@@ -265,17 +265,17 @@ static wmOperatorStatus symmetrize_exec(bContext *C, wmOperator *op)
       BM_mesh_toolflags_set(ss.bm, false);
 
       /* Finish undo. */
-      BM_log_all_added(ss.bm, ss.bm_log);
+      BM_log_all_added(*ss.bm, *ss.bm_log);
       undo::push_end(ob);
 
       break;
     }
     case bke::pbvh::Type::Mesh: {
       /* Mesh Symmetrize. */
-      undo::geometry_begin(scene, ob, op);
-      Mesh *mesh = id_cast<Mesh *>(ob.data);
+      undo::geometry_begin(scene, ob, *op);
+      Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
-      BKE_mesh_mirror_apply_mirror_on_axis(bmain, mesh, sd.symmetrize_direction, dist);
+      BKE_mesh_mirror_apply_mirror_on_axis(bmain, &mesh, sd.symmetrize_direction, dist);
 
       undo::geometry_end(ob);
       BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
@@ -288,7 +288,7 @@ static wmOperatorStatus symmetrize_exec(bContext *C, wmOperator *op)
 
   BKE_sculptsession_free_pbvh(ob);
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -302,15 +302,15 @@ static void SCULPT_OT_symmetrize(wmOperatorType *ot)
   ot->exec = symmetrize_exec;
   ot->poll = no_multires_poll;
 
-  PropertyRNA *prop = RNA_def_float(ot->srna,
-                                    "merge_tolerance",
-                                    0.0005f,
-                                    0.0f,
-                                    std::numeric_limits<float>::max(),
-                                    "Merge Distance",
-                                    "Distance within which symmetrical vertices are merged",
-                                    0.0f,
-                                    1.0f);
+  PropertyRNA &prop = *RNA_def_float(ot->srna,
+                                     "merge_tolerance",
+                                     0.0005f,
+                                     0.0f,
+                                     std::numeric_limits<float>::max(),
+                                     "Merge Distance",
+                                     "Distance within which symmetrical vertices are merged",
+                                     0.0f,
+                                     1.0f);
 
   RNA_def_property_ui_range(prop, 0.0, std::numeric_limits<float>::max(), 0.001, 5);
 }
@@ -328,11 +328,11 @@ void object_sculpt_mode_enter(Main &bmain,
                               const bool force_dyntopo,
                               ReportList *reports)
 {
-  Mesh *mesh = BKE_mesh_from_object(&ob);
+  Mesh &mesh = *BKE_mesh_from_object(&ob);
 
   /* Re-triangulating the mesh for position changes in sculpt mode isn't worth the performance
    * impact, so delay triangulation updates until the user exits sculpt mode. */
-  mesh->runtime->corner_tris_cache.freeze();
+  mesh.runtime->corner_tris_cache.freeze();
 
   if (!(fabsf(ob.scale[0] - ob.scale[1]) < 1e-4f && fabsf(ob.scale[1] - ob.scale[2]) < 1e-4f)) {
     BKE_report(
@@ -344,7 +344,7 @@ void object_sculpt_mode_enter(Main &bmain,
 
   ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_SCULPT);
 
-  if (mesh->attributes().contains(".sculpt_face_set")) {
+  if (mesh.attributes().contains(".sculpt_face_set")) {
     /* Here we can detect geometry that was just added to Sculpt Mode as it has the
      * face_set_none assigned, so we can create a new face set for it. */
     /* In sculpt mode all geometry that is assigned to face_set_none is considered as not
@@ -356,16 +356,16 @@ void object_sculpt_mode_enter(Main &bmain,
      * objects, like moving the transform pivot position to the new area or masking existing
      * geometry. */
     const int new_face_set = face_set::find_next_available_id(ob);
-    face_set::initialize_none_to_id(id_cast<Mesh *>(ob.data), new_face_set);
+    face_set::initialize_none_to_id(*id_cast<Mesh *>(ob.data), new_face_set);
   }
 
   /* Check dynamic-topology flag; re-enter dynamic-topology mode when changing modes,
    * As long as no data was added that is not supported. */
-  if (mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
-    MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, &ob);
+  if (mesh.flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
+    const MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, ob);
 
     const char *message_unsupported = nullptr;
-    if (mesh->corners_num != mesh->faces_num * 3) {
+    if (mesh.corners_num != mesh.faces_num * 3) {
       message_unsupported = RPT_("non-triangle face");
     }
     else if (mmd != nullptr) {
@@ -391,8 +391,8 @@ void object_sculpt_mode_enter(Main &bmain,
 
     if ((message_unsupported == nullptr) || force_dyntopo) {
       /* Needed because we may be entering this mode before the undo system loads. */
-      wmWindowManager *wm = bmain.wm.first();
-      const bool has_undo = wm->runtime->undo_stack != nullptr;
+      const wmWindowManager &wm = *bmain.wm.first();
+      const bool has_undo = wm.runtime->undo_stack != nullptr;
       /* Undo push is needed to prevent memory leak. */
       if (has_undo) {
         undo::push_begin_ex(scene, ob, "Dynamic topology enable");
@@ -406,7 +406,7 @@ void object_sculpt_mode_enter(Main &bmain,
     else {
       BKE_reportf(
           reports, RPT_WARNING, "Dynamic Topology found: %s, disabled", message_unsupported);
-      mesh->flag &= ~ME_SCULPT_DYNAMIC_TOPOLOGY;
+      mesh.flag &= ~ME_SCULPT_DYNAMIC_TOPOLOGY;
     }
   }
 
@@ -414,7 +414,7 @@ void object_sculpt_mode_enter(Main &bmain,
   DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
 }
 
-void object_sculpt_mode_enter(bContext *C, Depsgraph &depsgraph, ReportList *reports)
+void object_sculpt_mode_enter(const bContext *C, Depsgraph &depsgraph, ReportList *reports)
 {
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
@@ -426,27 +426,27 @@ void object_sculpt_mode_enter(bContext *C, Depsgraph &depsgraph, ReportList *rep
 
 void object_sculpt_mode_exit(Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &ob)
 {
-  Mesh *mesh = BKE_mesh_from_object(&ob);
+  Mesh &mesh = *BKE_mesh_from_object(&ob);
 
-  mesh->runtime->corner_tris_cache.unfreeze();
+  mesh.runtime->corner_tris_cache.unfreeze();
 
   multires_flush_sculpt_updates(&ob);
 
-  if (mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
+  if (mesh.flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
     /* Dynamic topology must be disabled before exiting sculpt
      * mode to ensure the undo stack stays in a consistent
      * state. */
     dyntopo::disable_with_undo(bmain, depsgraph, scene, ob);
 
     /* Store so we know to re-enable when entering sculpt mode. */
-    mesh->flag |= ME_SCULPT_DYNAMIC_TOPOLOGY;
+    mesh.flag |= ME_SCULPT_DYNAMIC_TOPOLOGY;
   }
 
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_SCULPT);
 }
 
-void object_sculpt_mode_exit(bContext *C, Depsgraph &depsgraph)
+void object_sculpt_mode_exit(const bContext *C, Depsgraph &depsgraph)
 {
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
@@ -458,7 +458,7 @@ void object_sculpt_mode_exit(bContext *C, Depsgraph &depsgraph)
 
 static wmOperatorStatus sculpt_mode_toggle_exec(bContext *C, wmOperator *op)
 {
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
   Main &bmain = *CTX_data_main(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_on_load(C);
   Scene &scene = *CTX_data_scene(C);
@@ -469,7 +469,7 @@ static wmOperatorStatus sculpt_mode_toggle_exec(bContext *C, wmOperator *op)
   const bool is_mode_set = (ob.mode & mode_flag) != 0;
 
   if (!is_mode_set) {
-    if (!object::mode_compat_set(C, &ob, eObjectMode(mode_flag), op->reports)) {
+    if (!object::mode_compat_set(C, ob, eObjectMode(mode_flag), op->reports)) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -484,25 +484,25 @@ static wmOperatorStatus sculpt_mode_toggle_exec(bContext *C, wmOperator *op)
     object_sculpt_mode_enter(bmain, *depsgraph, scene, ob, false, op->reports);
 
     if (ob.mode & mode_flag) {
-      Mesh *mesh = id_cast<Mesh *>(ob.data);
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
       /* Dyntopo adds its own undo step. */
-      if ((mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) == 0) {
+      if ((mesh.flag & ME_SCULPT_DYNAMIC_TOPOLOGY) == 0) {
         /* Without this the memfile undo step is used,
          * while it works it causes lag when undoing the first undo step, see #71564. */
-        wmWindowManager *wm = CTX_wm_manager(C);
-        if (wm->op_undo_depth <= 1) {
-          undo::push_enter_sculpt_mode(scene, ob, op);
+        const wmWindowManager &wm = *CTX_wm_manager(*C);
+        if (wm.op_undo_depth <= 1) {
+          undo::push_enter_sculpt_mode(scene, ob, *op);
           undo::push_end(ob);
         }
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_MODE, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_MODE, &scene);
 
-  WM_msg_publish_rna_prop(mbus, &ob.id, &ob, Object, mode);
+  WM_msg_publish_rna_prop(*mbus, &ob.id, &ob, Object, mode);
 
-  WM_toolsystem_update_from_context_view3d(C);
+  WM_toolsystem_update_from_context_view3d(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -649,12 +649,14 @@ static void mask_by_color_full_mesh(const Depsgraph &depsgraph,
       });
 }
 
-static wmOperatorStatus mask_by_color(bContext *C, wmOperator *op, const float2 region_location)
+static wmOperatorStatus mask_by_color(const bContext &C,
+                                      wmOperator *op,
+                                      const float2 region_location)
 {
-  const Scene &scene = *CTX_data_scene(C);
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Object &ob = *CTX_data_active_object(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const Scene &scene = *CTX_data_scene(&C);
+  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  Object &ob = *CTX_data_active_object(&C);
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   View3D *v3d = CTX_wm_view3d(C);
 
   {
@@ -663,19 +665,19 @@ static wmOperatorStatus mask_by_color(bContext *C, wmOperator *op, const float2 
     }
   }
 
-  const Base *base = CTX_data_active_base(C);
+  const Base *base = CTX_data_active_base(&C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  ed::sculpt_paint::mask_overlay_check(*C, *op);
+  ed::sculpt_paint::mask_overlay_check(C, *op);
 
   /* Color data is not available in multi-resolution or dynamic topology. */
   if (!color_supported_check(scene, ob, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   /* Tools that are not brushes do not have the brush gizmo to update the vertex as the mouse move,
    * so it needs to be updated here. */
@@ -685,8 +687,8 @@ static wmOperatorStatus mask_by_color(bContext *C, wmOperator *op, const float2 
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
-  BKE_sculpt_color_layer_create_if_needed(&ob);
+  undo::push_begin(scene, ob, *op);
+  BKE_sculpt_color_layer_create_if_needed(ob);
 
   const float threshold = RNA_float_get(op->ptr, "threshold");
   const bool invert = RNA_boolean_get(op->ptr, "invert");
@@ -712,13 +714,13 @@ static wmOperatorStatus mask_by_color_exec(bContext *C, wmOperator *op)
 {
   int2 mval;
   RNA_int_get_array(op->ptr, "location", mval);
-  return mask_by_color(C, op, float2(mval[0], mval[1]));
+  return mask_by_color(*C, op, float2(mval[0], mval[1]));
 }
 
 static wmOperatorStatus mask_by_color_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   RNA_int_set_array(op->ptr, "location", event->mval);
-  return mask_by_color(C, op, float2(event->mval[0], event->mval[1]));
+  return mask_by_color(*C, op, float2(event->mval[0], event->mval[1]));
 }
 
 static void SCULPT_OT_mask_by_color(wmOperatorType *ot)
@@ -911,15 +913,15 @@ static void apply_mask_grids(const Depsgraph &depsgraph,
 }
 
 static void apply_mask_bmesh(const Depsgraph &depsgraph,
-                             Object &object,
+                             const Object &object,
                              const auto_mask::Cache &automasking,
                              const ApplyMaskMode mode,
                              const float factor,
-                             bke::pbvh::BMeshNode &node,
+                             const bke::pbvh::BMeshNode &node,
                              LocalData &tls)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.factors.resize(verts.size());
   const MutableSpan<float> factors = tls.factors;
@@ -954,7 +956,7 @@ static void apply_mask_from_settings(const Depsgraph &depsgraph,
   threading::EnumerableThreadSpecific<LocalData> all_tls;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
       bke::SpanAttributeWriter mask = attributes.ensure_for_write_span<float>(
           ".sculpt_mask", bke::AttrDomain::Point);
@@ -987,7 +989,7 @@ static void apply_mask_from_settings(const Depsgraph &depsgraph,
     }
     case bke::pbvh::Type::BMesh: {
       const int mask_offset = CustomData_get_offset_named(
-          &object.runtime->sculpt_session->bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+          object.runtime->sculpt_session->bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
@@ -1010,18 +1012,18 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   const Paint &paint = sd.paint;
   const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(CTX_data_scene(C), &ob);
-  BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), &ob, mmd);
+  const MultiresModifierData *mmd = BKE_sculpt_multires_active(CTX_data_scene(C), ob);
+  BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), ob, mmd);
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
   vert_random_access_ensure(ob);
 
   const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
@@ -1121,7 +1123,7 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
   undo::push_nodes(*depsgraph, ob, node_mask, undo::Type::Mask);
 
   automasking->calc_cavity_factor(*depsgraph, ob, node_mask);
@@ -1130,8 +1132,8 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
   undo::push_end(ob);
 
   pbvh.tag_masks_changed(node_mask);
-  flush_update_done(C, ob, UpdateType::Mask);
-  tag_update_overlays(C);
+  flush_update_done(*C, ob, UpdateType::Mask);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1139,8 +1141,8 @@ static wmOperatorStatus mask_from_cavity_exec(bContext *C, wmOperator *op)
 static void mask_from_cavity_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  Scene *scene = CTX_data_scene(C);
-  Sculpt *sd = scene->toolsettings ? scene->toolsettings->sculpt : nullptr;
+  Scene &scene = *CTX_data_scene(C);
+  Sculpt *sd = scene.toolsettings ? scene.toolsettings->sculpt : nullptr;
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -1160,8 +1162,8 @@ static void mask_from_cavity_ui(bContext *C, wmOperator *op)
       layout.prop(op->ptr, "use_curve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
       if (sd && RNA_boolean_get(op->ptr, "use_curve")) {
-        PointerRNA sculpt_ptr = RNA_pointer_create_discrete(&scene->id, RNA_Sculpt, sd);
-        template_curve_mapping(&layout,
+        PointerRNA sculpt_ptr = RNA_pointer_create_discrete(&scene.id, RNA_Sculpt, sd);
+        template_curve_mapping(layout,
                                &sculpt_ptr,
                                "automasking_cavity_curve_op",
                                ui::CurveMappingLabels::XYZ,
@@ -1234,18 +1236,18 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   const Scene &scene = *CTX_data_scene(C);
   const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(CTX_data_scene(C), &ob);
-  BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), &ob, mmd);
+  const MultiresModifierData *mmd = BKE_sculpt_multires_active(CTX_data_scene(C), ob);
+  BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), ob, mmd);
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
   vert_random_access_ensure(ob);
 
   const ApplyMaskMode mode = RNA_enum_get<ApplyMaskMode>(op->ptr, "mix_mode");
@@ -1323,7 +1325,7 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
   undo::push_nodes(*depsgraph, ob, node_mask, undo::Type::Mask);
 
   apply_mask_from_settings(*depsgraph, ob, pbvh, node_mask, *automasking, mode, factor);
@@ -1331,8 +1333,8 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
   undo::push_end(ob);
 
   pbvh.tag_masks_changed(node_mask);
-  flush_update_done(C, ob, UpdateType::Mask);
-  tag_update_overlays(C);
+  flush_update_done(*C, ob, UpdateType::Mask);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1340,8 +1342,8 @@ static wmOperatorStatus mask_from_boundary_exec(bContext *C, wmOperator *op)
 static void mask_from_boundary_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  Scene *scene = CTX_data_scene(C);
-  Sculpt *sd = scene->toolsettings ? scene->toolsettings->sculpt : nullptr;
+  const Scene &scene = *CTX_data_scene(C);
+  const Sculpt *sd = scene.toolsettings ? scene.toolsettings->sculpt : nullptr;
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -1456,7 +1458,7 @@ void operatortypes_sculpt()
   WM_operatortype_append(SCULPT_OT_paint_mask_slice);
 }
 
-void keymap_sculpt(wmKeyConfig *keyconf)
+void keymap_sculpt(wmKeyConfig &keyconf)
 {
   filter::modal_keymap(keyconf);
 }

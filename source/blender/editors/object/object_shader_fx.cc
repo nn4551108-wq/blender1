@@ -51,14 +51,18 @@ namespace blender::ed::object {
 /** \name Public API
  * \{ */
 
-ShaderFxData *shaderfx_add(
-    ReportList *reports, Main *bmain, Scene * /*scene*/, Object *ob, const char *name, int type)
+ShaderFxData *shaderfx_add(ReportList *reports,
+                           Main *bmain,
+                           const Scene * /*scene*/,
+                           Object &ob,
+                           const char *name,
+                           int type)
 {
   ShaderFxData *new_fx = nullptr;
   const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(type));
 
-  if (!ELEM(ob->type, OB_GREASE_PENCIL)) {
-    BKE_reportf(reports, RPT_WARNING, "Effect cannot be added to object '%s'", ob->id.name + 2);
+  if (!ELEM(ob.type, OB_GREASE_PENCIL)) {
+    BKE_reportf(reports, RPT_WARNING, "Effect cannot be added to object '%s'", ob.id.name + 2);
     return nullptr;
   }
 
@@ -70,22 +74,22 @@ ShaderFxData *shaderfx_add(
   }
 
   /* get new effect data to add */
-  new_fx = BKE_shaderfx_new(ShaderFxType(type));
+  new_fx = &BKE_shaderfx_new(ShaderFxType(type));
 
-  BLI_addtail(&ob->shader_fx, new_fx);
+  BLI_addtail(&ob.shader_fx, new_fx);
 
   if (name) {
     STRNCPY_UTF8(new_fx->name, name);
   }
 
   /* make sure effect data has unique name */
-  BKE_shaderfx_unique_name(&ob->shader_fx, new_fx);
+  BKE_shaderfx_unique_name(&ob.shader_fx, new_fx);
 
-  BLI_assert(ob->type == OB_GREASE_PENCIL);
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob->data);
-  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
+  BLI_assert(ob.type == OB_GREASE_PENCIL);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
+  DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 
   return new_fx;
@@ -93,11 +97,11 @@ ShaderFxData *shaderfx_add(
 
 /* Return true if the object has a effect of type 'type' other than
  * the shaderfx pointed to be 'exclude', otherwise returns false. */
-static bool UNUSED_FUNCTION(object_has_shaderfx)(const Object *ob,
+static bool UNUSED_FUNCTION(object_has_shaderfx)(const Object &ob,
                                                  const ShaderFxData *exclude,
                                                  ShaderFxType type)
 {
-  for (ShaderFxData &fx : ob->shader_fx) {
+  for (const ShaderFxData &fx : ob.shader_fx) {
     if ((&fx != exclude) && (fx.type == type)) {
       return true;
     }
@@ -107,47 +111,47 @@ static bool UNUSED_FUNCTION(object_has_shaderfx)(const Object *ob,
 }
 
 static bool object_shaderfx_remove(Main *bmain,
-                                   Object *ob,
+                                   Object &ob,
                                    ShaderFxData *fx,
-                                   bool * /*r_sort_depsgraph*/)
+                                   const bool & /*r_sort_depsgraph*/)
 {
   /* It seems on rapid delete it is possible to
    * get called twice on same effect, so make
    * sure it is in list. */
-  if (BLI_findindex(&ob->shader_fx, fx) == -1) {
+  if (BLI_findindex(&ob.shader_fx, fx) == -1) {
     return false;
   }
 
   DEG_relations_tag_update(bmain);
 
-  BLI_remlink(&ob->shader_fx, fx);
-  BKE_shaderfx_free(fx);
+  BLI_remlink(&ob.shader_fx, fx);
+  BKE_shaderfx_free(*fx);
   BKE_object_free_derived_caches(ob);
 
   return true;
 }
 
-bool shaderfx_remove(ReportList *reports, Main *bmain, Object *ob, ShaderFxData *fx)
+bool shaderfx_remove(ReportList *reports, Main *bmain, Object &ob, ShaderFxData *fx)
 {
   bool sort_depsgraph = false;
   bool ok;
 
-  ok = object_shaderfx_remove(bmain, ob, fx, &sort_depsgraph);
+  ok = object_shaderfx_remove(bmain, ob, fx, sort_depsgraph);
 
   if (!ok) {
-    BKE_reportf(reports, RPT_ERROR, "Effect '%s' not in object '%s'", fx->name, ob->id.name);
+    BKE_reportf(reports, RPT_ERROR, "Effect '%s' not in object '%s'", fx->name, ob.id.name);
     return false;
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 
   return true;
 }
 
-void shaderfx_clear(Main *bmain, Object *ob)
+void shaderfx_clear(Main *bmain, Object &ob)
 {
-  ShaderFxData *fx = ob->shader_fx.first();
+  ShaderFxData *fx = ob.shader_fx.first();
   bool sort_depsgraph = false;
 
   if (!fx) {
@@ -159,50 +163,50 @@ void shaderfx_clear(Main *bmain, Object *ob)
 
     next_fx = fx->next;
 
-    object_shaderfx_remove(bmain, ob, fx, &sort_depsgraph);
+    object_shaderfx_remove(bmain, ob, fx, sort_depsgraph);
 
     fx = next_fx;
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 }
 
-int shaderfx_move_up(ReportList * /*reports*/, Object *ob, ShaderFxData *fx)
+int shaderfx_move_up(const ReportList * /*reports*/, Object &ob, ShaderFxData &fx)
 {
-  if (fx->prev) {
-    BLI_remlink(&ob->shader_fx, fx);
-    BLI_insertlinkbefore(&ob->shader_fx, fx->prev, fx);
+  if (fx.prev) {
+    BLI_remlink(&ob.shader_fx, &fx);
+    BLI_insertlinkbefore(&ob.shader_fx, fx.prev, &fx);
   }
 
   return 1;
 }
 
-int shaderfx_move_down(ReportList * /*reports*/, Object *ob, ShaderFxData *fx)
+int shaderfx_move_down(const ReportList * /*reports*/, Object &ob, ShaderFxData &fx)
 {
-  if (fx->next) {
-    BLI_remlink(&ob->shader_fx, fx);
-    BLI_insertlinkafter(&ob->shader_fx, fx->next, fx);
+  if (fx.next) {
+    BLI_remlink(&ob.shader_fx, &fx);
+    BLI_insertlinkafter(&ob.shader_fx, fx.next, &fx);
   }
 
   return 1;
 }
 
-bool shaderfx_move_to_index(ReportList *reports, Object *ob, ShaderFxData *fx, const int index)
+bool shaderfx_move_to_index(ReportList *reports, Object &ob, ShaderFxData *fx, const int index)
 {
   BLI_assert(fx != nullptr);
   BLI_assert(index >= 0);
-  if (index >= ob->shader_fx.count()) {
+  if (index >= ob.shader_fx.count()) {
     BKE_report(reports, RPT_WARNING, "Cannot move effect beyond the end of the stack");
     return false;
   }
 
-  int fx_index = BLI_findindex(&ob->shader_fx, fx);
+  int fx_index = BLI_findindex(&ob.shader_fx, fx);
   BLI_assert(fx_index != -1);
   if (fx_index < index) {
     /* Move shaderfx down in list. */
     for (; fx_index < index; fx_index++) {
-      if (!shaderfx_move_down(reports, ob, fx)) {
+      if (!shaderfx_move_down(reports, ob, *fx)) {
         break;
       }
     }
@@ -210,36 +214,36 @@ bool shaderfx_move_to_index(ReportList *reports, Object *ob, ShaderFxData *fx, c
   else {
     /* Move shaderfx up in list. */
     for (; fx_index > index; fx_index--) {
-      if (!shaderfx_move_up(reports, ob, fx)) {
+      if (!shaderfx_move_up(reports, ob, *fx)) {
         break;
       }
     }
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, &ob);
 
   return true;
 }
 
-void shaderfx_link(Object *dst, Object *src)
+void shaderfx_link(Object &dst, const Object &src)
 {
-  dst->shader_fx.free_no_destruct();
-  BKE_shaderfx_copy(&dst->shader_fx, &src->shader_fx);
+  dst.shader_fx.free_no_destruct();
+  BKE_shaderfx_copy(dst.shader_fx, src.shader_fx);
 
-  DEG_id_tag_update(&dst->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, dst);
+  DEG_id_tag_update(&dst.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, &dst);
 }
 
-void shaderfx_copy(Object *dst, ShaderFxData *fx)
+void shaderfx_copy(Object &dst, const ShaderFxData &fx)
 {
-  ShaderFxData *nfx = BKE_shaderfx_new(fx->type);
-  STRNCPY_UTF8(nfx->name, fx->name);
+  ShaderFxData &nfx = BKE_shaderfx_new(fx.type);
+  STRNCPY_UTF8(nfx.name, fx.name);
   BKE_shaderfx_copydata(fx, nfx);
-  BLI_addtail(&dst->shader_fx, nfx);
+  BLI_addtail(&dst.shader_fx, &nfx);
 
-  DEG_id_tag_update(&dst->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, dst);
+  DEG_id_tag_update(&dst.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, &dst);
 }
 
 /** \} */
@@ -249,13 +253,13 @@ void shaderfx_copy(Object *dst, ShaderFxData *fx)
  * \{ */
 
 static bool edit_shaderfx_poll_generic(bContext *C,
-                                       StructRNA *rna_type,
+                                       const StructRNA *rna_type,
                                        int obtype_flag,
                                        const bool is_liboverride_allowed)
 {
   PointerRNA ptr = CTX_data_pointer_get_type(C, "shaderfx", rna_type);
-  Object *ob = (ptr.owner_id) ? id_cast<Object *>(ptr.owner_id) : context_active_object(C);
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ptr.data); /* May be nullptr. */
+  const Object *ob = (ptr.owner_id) ? id_cast<Object *>(ptr.owner_id) : context_active_object(C);
+  const ShaderFxData *fx = static_cast<ShaderFxData *>(ptr.data); /* May be nullptr. */
 
   if (!ED_operator_object_active_editable_ex(C, ob)) {
     return false;
@@ -264,21 +268,21 @@ static bool edit_shaderfx_poll_generic(bContext *C,
   /* NOTE: Temporary 'forbid all' for overrides, until we implement support to add shaderfx to
    * overrides. */
   if (ID_IS_OVERRIDE_LIBRARY(ob)) {
-    CTX_wm_operator_poll_msg_set(C, "Cannot edit shaderfxs in a library override");
+    CTX_wm_operator_poll_msg_set(*C, "Cannot edit shaderfxs in a library override");
     return false;
   }
 
   if (obtype_flag != 0 && ((1 << ob->type) & obtype_flag) == 0) {
-    CTX_wm_operator_poll_msg_set(C, "Object type is not supported");
+    CTX_wm_operator_poll_msg_set(*C, "Object type is not supported");
     return false;
   }
   if (ptr.owner_id != nullptr && !BKE_id_is_editable(CTX_data_main(C), ptr.owner_id)) {
-    CTX_wm_operator_poll_msg_set(C, "Cannot edit library or override data");
+    CTX_wm_operator_poll_msg_set(*C, "Cannot edit library or override data");
     return false;
   }
   if (!is_liboverride_allowed && BKE_shaderfx_is_nonlocal_in_liboverride(ob, fx)) {
     CTX_wm_operator_poll_msg_set(
-        C, "Cannot edit shaderfxs coming from linked data in a library override");
+        *C, "Cannot edit shaderfxs coming from linked data in a library override");
     return false;
   }
 
@@ -299,15 +303,15 @@ static bool edit_shaderfx_poll(bContext *C)
 static wmOperatorStatus shaderfx_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *ob = context_active_object(C);
+  const Scene *scene = CTX_data_scene(C);
+  Object &ob = *context_active_object(C);
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!shaderfx_add(op->reports, bmain, scene, ob, nullptr, type)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_SHADERFX, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_SHADERFX, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -317,7 +321,7 @@ static const EnumPropertyItem *shaderfx_add_itemf(bContext *C,
                                                   PropertyRNA * /*prop*/,
                                                   bool *r_free)
 {
-  Object *ob = (C) ? context_active_object(C) : nullptr;
+  const Object *ob = (C) ? context_active_object(C) : nullptr;
   EnumPropertyItem *item = nullptr;
   const EnumPropertyItem *fx_item, *group_item = nullptr;
   const ShaderFxTypeInfo *mti;
@@ -344,14 +348,14 @@ static const EnumPropertyItem *shaderfx_add_itemf(bContext *C,
     }
 
     if (group_item) {
-      RNA_enum_item_add(&item, &totitem, group_item);
+      RNA_enum_item_add(&item, totitem, *group_item);
       group_item = nullptr;
     }
 
-    RNA_enum_item_add(&item, &totitem, fx_item);
+    RNA_enum_item_add(&item, totitem, *fx_item);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -378,7 +382,7 @@ void OBJECT_OT_shaderfx_add(wmOperatorType *ot)
   RNA_def_enum_funcs(ot->prop, shaderfx_add_itemf);
 
   /* Abused, for "Light"... */
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ID);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_ID);
 }
 
 /** \} */
@@ -387,17 +391,17 @@ void OBJECT_OT_shaderfx_add(wmOperatorType *ot)
 /** \name Generic Functions for Operators Using Names and Data Context
  * \{ */
 
-static void edit_shaderfx_properties(wmOperatorType *ot)
+static void edit_shaderfx_properties(wmOperatorType &ot)
 {
   PropertyRNA *prop = RNA_def_string(
-      ot->srna, "shaderfx", nullptr, MAX_NAME, "Shader", "Name of the shaderfx to edit");
+      ot.srna, "shaderfx", nullptr, MAX_NAME, "Shader", "Name of the shaderfx to edit");
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
-static void edit_shaderfx_report_property(wmOperatorType *ot)
+static void edit_shaderfx_report_property(wmOperatorType &ot)
 {
   PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "report", false, "Report", "Create a notification after the operation");
+      ot.srna, "report", false, "Report", "Create a notification after the operation");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
@@ -407,19 +411,19 @@ static void edit_shaderfx_report_property(wmOperatorType *ot)
  * \param r_retval: This should be used if #event is used in order to return
  * #OPERATOR_PASS_THROUGH to check other operators with the same key set.
  */
-static bool edit_shaderfx_invoke_properties(bContext *C,
-                                            wmOperator *op,
+static bool edit_shaderfx_invoke_properties(const bContext *C,
+                                            wmOperator &op,
                                             const wmEvent *event,
                                             wmOperatorStatus *r_retval)
 {
-  if (RNA_struct_property_is_set(op->ptr, "shaderfx")) {
+  if (RNA_struct_property_is_set(op.ptr, "shaderfx")) {
     return true;
   }
 
   PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "shaderfx", RNA_ShaderFx);
   if (ctx_ptr) {
-    ShaderFxData *fx = static_cast<ShaderFxData *>(ctx_ptr.data);
-    RNA_string_set(op->ptr, "shaderfx", fx->name);
+    const ShaderFxData &fx = *static_cast<ShaderFxData *>(ctx_ptr.data);
+    RNA_string_set(op.ptr, "shaderfx", fx.name);
     return true;
   }
 
@@ -431,7 +435,7 @@ static bool edit_shaderfx_invoke_properties(bContext *C,
   }
 
   /* Check the custom data of panels under the mouse for an effect. */
-  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
+  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(*C, event);
 
   if (panel_ptr == nullptr || !*panel_ptr) {
     /* The operators using this function can typically be called from UIs that aren't related to
@@ -449,16 +453,16 @@ static bool edit_shaderfx_invoke_properties(bContext *C,
     return false;
   }
 
-  ShaderFxData *fx = static_cast<ShaderFxData *>(panel_ptr->data);
-  RNA_string_set(op->ptr, "shaderfx", fx->name);
+  const ShaderFxData &fx = *static_cast<ShaderFxData *>(panel_ptr->data);
+  RNA_string_set(op.ptr, "shaderfx", fx.name);
   return true;
 }
 
-static ShaderFxData *edit_shaderfx_property_get(wmOperator *op, Object *ob, int type)
+static ShaderFxData *edit_shaderfx_property_get(wmOperator &op, const Object &ob, int type)
 {
   char shaderfx_name[MAX_NAME];
   ShaderFxData *fx;
-  RNA_string_get(op->ptr, "shaderfx", shaderfx_name);
+  RNA_string_get(op.ptr, "shaderfx", shaderfx_name);
 
   fx = BKE_shaderfx_findby_name(ob, shaderfx_name);
 
@@ -478,8 +482,8 @@ static ShaderFxData *edit_shaderfx_property_get(wmOperator *op, Object *ob, int 
 static wmOperatorStatus shaderfx_remove_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Object *ob = context_active_object(C);
-  ShaderFxData *fx = edit_shaderfx_property_get(op, ob, 0);
+  Object &ob = *context_active_object(C);
+  ShaderFxData *fx = edit_shaderfx_property_get(*op, ob, 0);
   if (!fx) {
     return OPERATOR_CANCELLED;
   }
@@ -496,7 +500,7 @@ static wmOperatorStatus shaderfx_remove_exec(bContext *C, wmOperator *op)
     BKE_reportf(op->reports, RPT_INFO, "Removed effect: %s", name);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_SHADERFX, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_SHADERFX, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -504,7 +508,7 @@ static wmOperatorStatus shaderfx_remove_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus shaderfx_remove_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (edit_shaderfx_invoke_properties(C, op, event, &retval)) {
+  if (edit_shaderfx_invoke_properties(C, *op, event, &retval)) {
     return shaderfx_remove_exec(C, op);
   }
   return retval;
@@ -522,8 +526,8 @@ void OBJECT_OT_shaderfx_remove(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
-  edit_shaderfx_properties(ot);
-  edit_shaderfx_report_property(ot);
+  edit_shaderfx_properties(*ot);
+  edit_shaderfx_report_property(*ot);
 }
 
 /** \} */
@@ -534,15 +538,15 @@ void OBJECT_OT_shaderfx_remove(wmOperatorType *ot)
 
 static wmOperatorStatus shaderfx_move_up_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_active_object(C);
-  ShaderFxData *fx = edit_shaderfx_property_get(op, ob, 0);
+  Object &ob = *context_active_object(C);
+  ShaderFxData *fx = edit_shaderfx_property_get(*op, ob, 0);
 
-  if (!fx || !shaderfx_move_up(op->reports, ob, fx)) {
+  if (!fx || !shaderfx_move_up(op->reports, ob, *fx)) {
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_SHADERFX, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_SHADERFX, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -550,7 +554,7 @@ static wmOperatorStatus shaderfx_move_up_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus shaderfx_move_up_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (edit_shaderfx_invoke_properties(C, op, event, &retval)) {
+  if (edit_shaderfx_invoke_properties(C, *op, event, &retval)) {
     return shaderfx_move_up_exec(C, op);
   }
   return retval;
@@ -568,7 +572,7 @@ void OBJECT_OT_shaderfx_move_up(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
-  edit_shaderfx_properties(ot);
+  edit_shaderfx_properties(*ot);
 }
 
 /** \} */
@@ -579,15 +583,15 @@ void OBJECT_OT_shaderfx_move_up(wmOperatorType *ot)
 
 static wmOperatorStatus shaderfx_move_down_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_active_object(C);
-  ShaderFxData *fx = edit_shaderfx_property_get(op, ob, 0);
+  Object &ob = *context_active_object(C);
+  ShaderFxData *fx = edit_shaderfx_property_get(*op, ob, 0);
 
-  if (!fx || !shaderfx_move_down(op->reports, ob, fx)) {
+  if (!fx || !shaderfx_move_down(op->reports, ob, *fx)) {
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_SHADERFX, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_SHADERFX, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -597,7 +601,7 @@ static wmOperatorStatus shaderfx_move_down_invoke(bContext *C,
                                                   const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (edit_shaderfx_invoke_properties(C, op, event, &retval)) {
+  if (edit_shaderfx_invoke_properties(C, *op, event, &retval)) {
     return shaderfx_move_down_exec(C, op);
   }
   return retval;
@@ -615,7 +619,7 @@ void OBJECT_OT_shaderfx_move_down(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
-  edit_shaderfx_properties(ot);
+  edit_shaderfx_properties(*ot);
 }
 
 /** \} */
@@ -626,8 +630,8 @@ void OBJECT_OT_shaderfx_move_down(wmOperatorType *ot)
 
 static wmOperatorStatus shaderfx_move_to_index_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_active_object(C);
-  ShaderFxData *fx = edit_shaderfx_property_get(op, ob, 0);
+  Object &ob = *context_active_object(C);
+  ShaderFxData *fx = edit_shaderfx_property_get(*op, ob, 0);
   int index = RNA_int_get(op->ptr, "index");
 
   if (!fx || !shaderfx_move_to_index(op->reports, ob, fx, index)) {
@@ -642,7 +646,7 @@ static wmOperatorStatus shaderfx_move_to_index_invoke(bContext *C,
                                                       const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (edit_shaderfx_invoke_properties(C, op, event, &retval)) {
+  if (edit_shaderfx_invoke_properties(C, *op, event, &retval)) {
     return shaderfx_move_to_index_exec(C, op);
   }
   return retval;
@@ -662,7 +666,7 @@ void OBJECT_OT_shaderfx_move_to_index(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
-  edit_shaderfx_properties(ot);
+  edit_shaderfx_properties(*ot);
   RNA_def_int(
       ot->srna, "index", 0, 0, INT_MAX, "Index", "The index to move the effect to", 0, INT_MAX);
 }
@@ -675,25 +679,25 @@ void OBJECT_OT_shaderfx_move_to_index(wmOperatorType *ot)
 
 static wmOperatorStatus shaderfx_copy_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_active_object(C);
-  ShaderFxData *fx = edit_shaderfx_property_get(op, ob, 0);
+  Object &ob = *context_active_object(C);
+  ShaderFxData *fx = edit_shaderfx_property_get(*op, ob, 0);
   if (!fx) {
     return OPERATOR_CANCELLED;
   }
-  ShaderFxData *nfx = BKE_shaderfx_new(fx->type);
+  ShaderFxData *nfx = &BKE_shaderfx_new(fx->type);
   if (!nfx) {
     return OPERATOR_CANCELLED;
   }
 
   STRNCPY_UTF8(nfx->name, fx->name);
   /* Make sure effect data has unique name. */
-  BKE_shaderfx_unique_name(&ob->shader_fx, nfx);
+  BKE_shaderfx_unique_name(&ob.shader_fx, nfx);
 
-  BKE_shaderfx_copydata(fx, nfx);
-  BLI_insertlinkafter(&ob->shader_fx, fx, nfx);
+  BKE_shaderfx_copydata(*fx, *nfx);
+  BLI_insertlinkafter(&ob.shader_fx, fx, nfx);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_SHADERFX, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -701,7 +705,7 @@ static wmOperatorStatus shaderfx_copy_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus shaderfx_copy_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (edit_shaderfx_invoke_properties(C, op, event, &retval)) {
+  if (edit_shaderfx_invoke_properties(C, *op, event, &retval)) {
     return shaderfx_copy_exec(C, op);
   }
   return retval;
@@ -719,7 +723,7 @@ void OBJECT_OT_shaderfx_copy(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
-  edit_shaderfx_properties(ot);
+  edit_shaderfx_properties(*ot);
 }
 
 /** \} */

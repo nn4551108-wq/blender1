@@ -192,7 +192,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
   void copy_buffer(VkBuffer src_buffer,
                    VkBuffer dst_buffer,
                    uint32_t region_count,
-                   const VkBufferCopy *p_regions) override
+                   const VkBufferCopy &p_regions) override
   {
     EXPECT_TRUE(is_recording_);
     std::stringstream ss;
@@ -200,7 +200,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
     ss << "src_buffer=" << to_string(src_buffer);
     ss << ", dst_buffer=" << to_string(dst_buffer);
     ss << std::endl;
-    for (const VkBufferCopy &region : Span<const VkBufferCopy>(p_regions, region_count)) {
+    for (const VkBufferCopy &region : Span<const VkBufferCopy>(&p_regions, region_count)) {
       ss << " - region(" << to_string(region, 1) << ")" << std::endl;
     }
     ss << ")";
@@ -234,7 +234,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
                   VkImage dst_image,
                   VkImageLayout dst_image_layout,
                   uint32_t region_count,
-                  const VkImageBlit *p_regions,
+                  const VkImageBlit &p_regions,
                   VkFilter filter) override
   {
     EXPECT_TRUE(is_recording_);
@@ -246,7 +246,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
     ss << ", dst_image_layout=" << to_string(dst_image_layout);
     ss << ", filter=" << to_string(filter);
     ss << std::endl;
-    for (const VkImageBlit &region : Span<const VkImageBlit>(p_regions, region_count)) {
+    for (const VkImageBlit &region : Span<const VkImageBlit>(&p_regions, region_count)) {
       ss << " - region(" << to_string(region, 1) << ")" << std::endl;
     }
     ss << ")";
@@ -257,7 +257,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
                             VkImage dst_image,
                             VkImageLayout dst_image_layout,
                             uint32_t region_count,
-                            const VkBufferImageCopy *p_regions) override
+                            const VkBufferImageCopy &p_regions) override
   {
     EXPECT_TRUE(is_recording_);
     std::stringstream ss;
@@ -266,7 +266,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
     ss << ", dst_image=" << to_string(dst_image);
     ss << ", src_image_layout=" << to_string(dst_image_layout);
     ss << std::endl;
-    for (const VkBufferImageCopy &region : Span<const VkBufferImageCopy>(p_regions, region_count))
+    for (const VkBufferImageCopy &region : Span<const VkBufferImageCopy>(&p_regions, region_count))
     {
       ss << " - region(" << to_string(region, 1) << ")" << std::endl;
     }
@@ -278,7 +278,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
                             VkImageLayout src_image_layout,
                             VkBuffer dst_buffer,
                             uint32_t region_count,
-                            const VkBufferImageCopy *p_regions) override
+                            const VkBufferImageCopy &p_regions) override
   {
     EXPECT_TRUE(is_recording_);
     std::stringstream ss;
@@ -287,7 +287,7 @@ class CommandBufferLog : public VKCommandBufferInterface {
     ss << ", src_image_layout=" << to_string(src_image_layout);
     ss << ", dst_buffer=" << to_string(dst_buffer);
     ss << std::endl;
-    for (const VkBufferImageCopy &region : Span<const VkBufferImageCopy>(p_regions, region_count))
+    for (const VkBufferImageCopy &region : Span<const VkBufferImageCopy>(&p_regions, region_count))
     {
       ss << " - region(" << to_string(region, 1) << ")" << std::endl;
     }
@@ -403,12 +403,12 @@ class CommandBufferLog : public VKCommandBufferInterface {
     GTEST_FAIL() << __func__ << " not implemented!";
   }
 
-  void begin_rendering(const VkRenderingInfo *p_rendering_info) override
+  void begin_rendering(const VkRenderingInfo &p_rendering_info) override
   {
     EXPECT_TRUE(is_recording_);
     std::stringstream ss;
     ss << "begin_rendering(";
-    ss << "p_rendering_info=" << to_string(*p_rendering_info);
+    ss << "p_rendering_info=" << to_string(p_rendering_info);
     ss << ")";
     log_.append(ss.str());
   }
@@ -500,12 +500,12 @@ class CommandBufferLog : public VKCommandBufferInterface {
     log_.append(ss.str());
   }
 
-  void begin_debug_utils_label(const VkDebugUtilsLabelEXT * /*vk_debug_utils_label*/) override {}
+  void begin_debug_utils_label(const VkDebugUtilsLabelEXT & /*vk_debug_utils_label*/) override {}
   void end_debug_utils_label() override {}
 
   /* VK_KHR_ray_tracing */
   void build_acceleration_structure(
-      const VkAccelerationStructureBuildGeometryInfoKHR * /*p_infos*/,
+      const VkAccelerationStructureBuildGeometryInfoKHR & /*p_infos*/,
       const VkAccelerationStructureBuildRangeInfoKHR * /*p_build_range_infos*/) override
   {
   }

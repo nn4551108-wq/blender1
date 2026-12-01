@@ -45,7 +45,7 @@ using cbKeyingSet_Iterator = void (*)(KeyingSetInfo *ksi, bContext *C, KeyingSet
 using cbKeyingSet_Generate = void (*)(KeyingSetInfo *ksi,
                                       bContext *C,
                                       KeyingSet *ks,
-                                      PointerRNA *ptr);
+                                      const PointerRNA &ptr);
 
 /** Callback info for 'Procedural' KeyingSets to use. */
 struct KeyingSetInfo {
@@ -109,7 +109,9 @@ enum class ModifyKeyReturn {
  *
  * \note Passing sources as pointer because it can be a nullptr.
  */
-ModifyKeyReturn validate_keyingset(bContext *C, Vector<PointerRNA> *sources, KeyingSet *keyingset);
+ModifyKeyReturn validate_keyingset(bContext *C,
+                                   const Vector<PointerRNA> *sources,
+                                   KeyingSet *keyingset);
 
 /**
  * Use the specified #KeyingSet and context info (if required)
@@ -122,7 +124,7 @@ ModifyKeyReturn validate_keyingset(bContext *C, Vector<PointerRNA> *sources, Key
  * an #ModifyKeyReturn error (always a negative number).
  */
 int apply_keyingset(bContext *C,
-                    Vector<PointerRNA> *sources,
+                    const Vector<PointerRNA> *sources,
                     KeyingSet *keyingset,
                     ModifyKeyMode mode,
                     float cfra);
@@ -148,7 +150,7 @@ KeyingSetInfo *keyingset_info_find_name(const char name[]);
 /**
  * Check if the ID appears in the paths specified by the #KeyingSet.
  */
-bool keyingset_find_id(KeyingSet *keyingset, ID *id);
+bool keyingset_find_id(const KeyingSet *keyingset, const ID *id);
 
 /**
  * Get Keying Set to use for Auto-Key-Framing some transforms.
@@ -170,12 +172,12 @@ KeyingSet *scene_get_active_keyingset(const Scene *scene);
  * Add the given KeyingSetInfo to the list of type infos,
  * and create an appropriate builtin set too.
  */
-void keyingset_info_register(KeyingSetInfo *keyingset_info);
+void keyingset_info_register(KeyingSetInfo &keyingset_info);
 /**
  * Remove the given #KeyingSetInfo from the list of type infos,
  * and also remove the builtin set if appropriate.
  */
-void keyingset_info_unregister(Main *bmain, KeyingSetInfo *keyingset_info);
+void keyingset_info_unregister(Main *bmain, KeyingSetInfo &keyingset_info);
 
 void keyingset_infos_exit();
 

@@ -67,7 +67,7 @@ struct VChar {
 /**
  * Default metrics to use when the font wont load.
  */
-void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics *metrics);
+void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics &metrics);
 
 /**
  * Construct a new #VFontData structure from free-type font data in `pf`.
@@ -75,10 +75,10 @@ void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics *metrics);
  * \param pf: The font data.
  * \retval A new #VFontData structure, or NULL if unable to load.
  */
-VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf);
-VFontData *BKE_vfontdata_copy(const VFontData *vfont_src, int flag);
+VFontData *BKE_vfontdata_from_freetypefont(const PackedFile &pf);
+VFontData *BKE_vfontdata_copy(const VFontData &vfont_src, int flag);
 
 VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, unsigned int character);
-VChar *BKE_vfontdata_char_copy(const VChar *vchar_src);
+VChar &BKE_vfontdata_char_copy(const VChar &vchar_src);
 
 }  // namespace blender

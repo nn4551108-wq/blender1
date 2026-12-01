@@ -53,7 +53,7 @@ void GPU_face_culling(GPUFaceCullTest culling)
 
 GPUFaceCullTest GPU_face_culling_get()
 {
-  GPUState &state = Context::get()->state_manager->state;
+  const GPUState &state = Context::get()->state_manager->state;
   return GPUFaceCullTest(state.culling_test);
 }
 
@@ -94,8 +94,8 @@ void GPU_write_mask(GPUWriteMask mask)
 
 void GPU_color_mask(bool r, bool g, bool b, bool a)
 {
-  StateManager *stack = Context::get()->state_manager;
-  auto &state = stack->state;
+  StateManager &stack = *Context::get()->state_manager;
+  auto &state = stack.state;
   uint32_t write_mask = state.write_mask;
   SET_FLAG_FROM_TEST(write_mask, r, uint32_t(GPU_WRITE_RED));
   SET_FLAG_FROM_TEST(write_mask, g, uint32_t(GPU_WRITE_GREEN));
@@ -106,8 +106,8 @@ void GPU_color_mask(bool r, bool g, bool b, bool a)
 
 void GPU_depth_mask(bool depth)
 {
-  StateManager *stack = Context::get()->state_manager;
-  auto &state = stack->state;
+  StateManager &stack = *Context::get()->state_manager;
+  auto &state = stack.state;
   uint32_t write_mask = state.write_mask;
   SET_FLAG_FROM_TEST(write_mask, depth, uint32_t(GPU_WRITE_DEPTH));
   state.write_mask = write_mask;
@@ -126,8 +126,8 @@ void GPU_state_set(GPUWriteMask write_mask,
                    GPUStencilOp stencil_op,
                    GPUProvokingVertex provoking_vert)
 {
-  StateManager *stack = Context::get()->state_manager;
-  auto &state = stack->state;
+  StateManager &stack = *Context::get()->state_manager;
+  auto &state = stack.state;
   state.write_mask = uint32_t(write_mask);
   state.blend = uint32_t(blend);
   state.culling_test = uint32_t(culling_test);
@@ -156,16 +156,16 @@ void GPU_line_width(float width)
 
 void GPU_point_size(float size)
 {
-  StateManager *stack = Context::get()->state_manager;
-  auto &state = stack->mutable_state;
+  StateManager &stack = *Context::get()->state_manager;
+  auto &state = stack.mutable_state;
   /* Keep the sign of point_size since it represents the enable state. */
   state.point_size = size * ((state.point_size > 0.0) ? 1.0f : -1.0f);
 }
 
 void GPU_program_point_size(bool enable)
 {
-  StateManager *stack = Context::get()->state_manager;
-  auto &state = stack->mutable_state;
+  StateManager &stack = *Context::get()->state_manager;
+  auto &state = stack.mutable_state;
   /* Set point size sign negative to disable. */
   state.point_size = fabsf(state.point_size) * (enable ? 1 : -1);
 }
@@ -210,13 +210,13 @@ void GPU_stencil_compare_mask_set(uint compare_mask)
 
 GPUBlend GPU_blend_get()
 {
-  GPUState &state = Context::get()->state_manager->state;
+  const GPUState &state = Context::get()->state_manager->state;
   return GPUBlend(state.blend);
 }
 
 GPUWriteMask GPU_write_mask_get()
 {
-  GPUState &state = Context::get()->state_manager->state;
+  const GPUState &state = Context::get()->state_manager->state;
   return GPUWriteMask(state.write_mask);
 }
 
@@ -228,13 +228,13 @@ uint GPU_stencil_mask_get()
 
 GPUDepthTest GPU_depth_test_get()
 {
-  GPUState &state = Context::get()->state_manager->state;
+  const GPUState &state = Context::get()->state_manager->state;
   return GPUDepthTest(state.depth_test);
 }
 
 GPUStencilTest GPU_stencil_test_get()
 {
-  GPUState &state = Context::get()->state_manager->state;
+  const GPUState &state = Context::get()->state_manager->state;
   return GPUStencilTest(state.stencil_test);
 }
 

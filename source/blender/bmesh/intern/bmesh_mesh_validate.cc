@@ -60,10 +60,10 @@ template<> struct DefaultHash<Set<Vector<int>>> {
   }
 };
 
-bool BM_mesh_is_valid(BMesh *bm)
+bool BM_mesh_is_valid(BMesh &bm)
 {
   Map<OrderedEdge, BMEdge *> edge_hash;
-  edge_hash.reserve(bm->totedge);
+  edge_hash.reserve(bm.totedge);
   int errtot;
 
   BMIter iter;
@@ -78,10 +78,10 @@ bool BM_mesh_is_valid(BMesh *bm)
   ERRMSG("This is a debugging function and not intended for general use, running slow test!");
 
   /* force recalc, even if tagged as valid, since this mesh is suspect! */
-  bm->elem_index_dirty |= BM_ALL;
+  bm.elem_index_dirty |= BM_ALL;
   BM_mesh_elem_index_ensure(bm, BM_ALL);
 
-  BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (v, &iter, &bm, BM_VERTS_OF_MESH, i) {
     if (BM_elem_flag_test(v, BM_ELEM_SELECT | BM_ELEM_HIDDEN) == (BM_ELEM_SELECT | BM_ELEM_HIDDEN))
     {
       ERRMSG("vert %d: is hidden and selected", i);
@@ -95,7 +95,7 @@ bool BM_mesh_is_valid(BMesh *bm)
   }
 
   /* check edges */
-  BM_ITER_MESH_INDEX (e, &iter, bm, BM_EDGES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (e, &iter, &bm, BM_EDGES_OF_MESH, i) {
     if (e->v1 == e->v2) {
       ERRMSG("edge %d: duplicate index: %d", i, BM_elem_index_get(e->v1));
     }
@@ -110,7 +110,7 @@ bool BM_mesh_is_valid(BMesh *bm)
   }
 
   /* edge radial structure */
-  BM_ITER_MESH_INDEX (e, &iter, bm, BM_EDGES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (e, &iter, &bm, BM_EDGES_OF_MESH, i) {
     if (BM_elem_flag_test(e, BM_ELEM_SELECT | BM_ELEM_HIDDEN) == (BM_ELEM_SELECT | BM_ELEM_HIDDEN))
     {
       ERRMSG("edge %d: is hidden and selected", i);
@@ -144,7 +144,7 @@ bool BM_mesh_is_valid(BMesh *bm)
 
   /* face structure */
   Map<Vector<int>, int> face_map;
-  BM_ITER_MESH_INDEX (f, &iter, bm, BM_FACES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (f, &iter, &bm, BM_FACES_OF_MESH, i) {
     BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
     BMLoop *l_iter;
 

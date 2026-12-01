@@ -118,7 +118,8 @@ class AssetLibraryService {
    * Get an asset library of type #ASSET_LIBRARY_CUSTOM from an asset library definition in the
    * Preferences.
    */
-  AssetLibrary *get_asset_library_on_disk_custom_preferences(bUserAssetLibrary *custom_library);
+  AssetLibrary *get_asset_library_on_disk_custom_preferences(
+      const bUserAssetLibrary &custom_library);
   /**
    * Get a builtin (not user defined) asset library. I.e. a library that is **not** of type
    * #ASSET_LIBRARY_CUSTOM.
@@ -140,20 +141,20 @@ class AssetLibraryService {
    * Return the start position of the last blend-file extension in given path,
    * or #std::string::npos if not found. Works with both kind of path separators.
    */
-  int64_t rfind_blendfile_extension(StringRef path);
+  int64_t rfind_blendfile_extension(StringRef path) const;
   /**
    * Return a normalized version of #AssetWeakReference.relative_asset_identifier.
    * Special care is required here because slashes or backslashes should not be converted in the ID
    * name itself.
    */
   std::string normalize_asset_weak_reference_relative_asset_identifier(
-      const AssetWeakReference &asset_reference);
+      const AssetWeakReference &asset_reference) const;
   /**
    * Get a valid library path from the weak reference. Empty if e.g. the reference is to a local
    * asset.
    */
   std::string resolve_asset_weak_reference_to_library_path(
-      const AssetWeakReference &asset_reference);
+      const AssetWeakReference &asset_reference) const;
   /**
    * Attempt to build a full path to an asset based on the currently available (not necessary
    * loaded) asset libraries. The path is not guaranteed to exist. The returned path will be
@@ -161,7 +162,8 @@ class AssetLibraryService {
    *
    * \note Only works for asset libraries on disk (others can't be resolved).
    */
-  std::string resolve_asset_weak_reference_to_full_path(const AssetWeakReference &asset_reference);
+  std::string resolve_asset_weak_reference_to_full_path(
+      const AssetWeakReference &asset_reference) const;
   /**
    * Struct to hold results from path explosion functions
    * (#resolve_asset_weak_reference_to_exploded_path()).
@@ -191,7 +193,7 @@ class AssetLibraryService {
    * path), `group` (i.e. ID type) and `name` (i.e. ID name) parts.
    */
   std::optional<ExplodedPath> resolve_asset_weak_reference_to_exploded_path(
-      const AssetWeakReference &asset_reference);
+      const AssetWeakReference &asset_reference) const;
 
   /** Returns whether there are any known asset libraries with unsaved catalog edits. */
   bool has_any_unsaved_catalogs() const;
@@ -204,7 +206,8 @@ class AssetLibraryService {
   /** Allocate a new instance of the service and assign it to `instance_`. */
   static void allocate_service_instance();
 
-  OnDiskAssetLibrary *lookup_on_disk_library(eAssetLibraryType type, StringRefNull root_path);
+  OnDiskAssetLibrary *lookup_on_disk_library(eAssetLibraryType type,
+                                             StringRefNull root_path) const;
 
   AssetLibrary *find_loaded_on_disk_asset_library_from_name(StringRef name) const;
 
@@ -221,7 +224,7 @@ class AssetLibraryService {
                                           StringRef name,
                                           StringRefNull root_path,
                                           bool load_catalogs = true,
-                                          bUserAssetLibrary *preferences_library = nullptr);
+                                          const bUserAssetLibrary *preferences_library = nullptr);
   /**
    * Ensure the AssetLibraryService instance is destroyed before a new blend file is loaded.
    * This makes memory management simple, and ensures a fresh start for every blend file.

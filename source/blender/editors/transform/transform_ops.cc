@@ -166,17 +166,17 @@ namespace ed::transform {
 
 static wmOperatorStatus select_orientation_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   int orientation = RNA_enum_get(op->ptr, "orientation");
 
-  BKE_scene_orientation_slot_set_index(&scene->orientation_slots[SCE_ORIENT_DEFAULT], orientation);
+  BKE_scene_orientation_slot_set_index(scene.orientation_slots[SCE_ORIENT_DEFAULT], orientation);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
-  WM_msg_publish_rna_prop(mbus, &scene->id, scene, TransformOrientationSlot, type);
+  wmMsgBus &mbus = *CTX_wm_message_bus(*C);
+  WM_msg_publish_rna_prop(mbus, &scene.id, &scene, TransformOrientationSlot, type);
 
   return OPERATOR_FINISHED;
 }
@@ -185,10 +185,10 @@ static wmOperatorStatus select_orientation_invoke(bContext *C,
                                                   wmOperator * /*op*/,
                                                   const wmEvent * /*event*/)
 {
-  ui::PopupMenu *pup = ui::popup_menu_begin(C, IFACE_("Orientation"), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(C, IFACE_("Orientation"), ICON_NONE);
   ui::Layout &layout = *ui::popup_menu_layout(pup);
   layout.op_enum("TRANSFORM_OT_select_orientation", "orientation");
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -215,14 +215,13 @@ static void TRANSFORM_OT_select_orientation(wmOperatorType *ot)
 
 static wmOperatorStatus delete_orientation_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  BIF_removeTransformOrientationIndex(C,
-                                      scene->orientation_slots[SCE_ORIENT_DEFAULT].index_custom);
+  Scene &scene = *CTX_data_scene(C);
+  BIF_removeTransformOrientationIndex(C, scene.orientation_slots[SCE_ORIENT_DEFAULT].index_custom);
 
-  WM_event_add_notifier(C, NC_SCENE | NA_EDITED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | NA_EDITED, &scene);
 
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
-  WM_msg_publish_rna_prop(mbus, &scene->id, scene, Scene, transform_orientation_slots);
+  wmMsgBus &mbus = *CTX_wm_message_bus(*C);
+  WM_msg_publish_rna_prop(mbus, &scene.id, &scene, Scene, transform_orientation_slots);
 
   return OPERATOR_FINISHED;
 }
@@ -240,9 +239,9 @@ static bool delete_orientation_poll(bContext *C)
     return false;
   }
 
-  Scene *scene = CTX_data_scene(C);
-  return ((scene->orientation_slots[SCE_ORIENT_DEFAULT].type >= V3D_ORIENT_CUSTOM) &&
-          (scene->orientation_slots[SCE_ORIENT_DEFAULT].index_custom != -1));
+  const Scene &scene = *CTX_data_scene(C);
+  return ((scene.orientation_slots[SCE_ORIENT_DEFAULT].type >= V3D_ORIENT_CUSTOM) &&
+          (scene.orientation_slots[SCE_ORIENT_DEFAULT].index_custom != -1));
 }
 
 static void TRANSFORM_OT_delete_orientation(wmOperatorType *ot)
@@ -265,7 +264,7 @@ static wmOperatorStatus create_orientation_exec(bContext *C, wmOperator *op)
   const bool use = RNA_boolean_get(op->ptr, "use");
   const bool overwrite = RNA_boolean_get(op->ptr, "overwrite");
   const bool use_view = RNA_boolean_get(op->ptr, "use_view");
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   Scene *scene = CTX_data_scene(C);
 
   RNA_string_get(op->ptr, "name", name);
@@ -283,12 +282,12 @@ static wmOperatorStatus create_orientation_exec(bContext *C, wmOperator *op)
   }
 
   if (use) {
-    wmMsgBus *mbus = CTX_wm_message_bus(C);
+    wmMsgBus &mbus = *CTX_wm_message_bus(*C);
     WM_msg_publish_rna_prop(mbus, &scene->id, scene, Scene, transform_orientation_slots);
-    WM_event_add_notifier(C, NC_SCENE | NA_EDITED, scene);
+    WM_event_add_notifier(*C, NC_SCENE | NA_EDITED, scene);
   }
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -314,7 +313,7 @@ static void TRANSFORM_OT_create_orientation(wmOperatorType *ot)
       "Use View",
       "Use the current view instead of the active object to create the new orientation");
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
   RNA_def_boolean(
       ot->srna, "use", false, "Use After Creation", "Select orientation after its creation");
@@ -331,27 +330,27 @@ static void TRANSFORM_OT_create_orientation(wmOperatorType *ot)
  * Do this for all meshes in multi-object edit-mode so their select-mode is in sync
  * for following operators
  */
-static void transformops_loopsel_hack(bContext *C, wmOperator *op)
+static void transformops_loopsel_hack(const bContext *C, wmOperator &op)
 {
-  if (op->type->idname == OP_EDGE_SLIDE) {
-    if (op->opm && op->opm->opm && op->opm->opm->prev) {
-      wmOperator *op_prev = op->opm->opm->prev;
+  if (op.type->idname == OP_EDGE_SLIDE) {
+    if (op.opm && op.opm->opm && op.opm->opm->prev) {
+      wmOperator &op_prev = *op.opm->opm->prev;
       Scene *scene = CTX_data_scene(C);
       bool mesh_select_mode[3];
-      PropertyRNA *prop = RNA_struct_find_property(op_prev->ptr, "mesh_select_mode_init");
+      PropertyRNA *prop = RNA_struct_find_property(op_prev.ptr, "mesh_select_mode_init");
 
-      if (prop && RNA_property_is_set(op_prev->ptr, prop)) {
-        ToolSettings *ts = scene->toolsettings;
+      if (prop && RNA_property_is_set(op_prev.ptr, prop)) {
+        ToolSettings &ts = *scene->toolsettings;
         short selectmode_orig;
 
-        RNA_property_boolean_get_array(op_prev->ptr, prop, mesh_select_mode);
+        RNA_property_boolean_get_array(*op_prev.ptr, prop, mesh_select_mode);
         selectmode_orig = ((mesh_select_mode[0] ? SCE_SELECT_VERTEX : 0) |
                            (mesh_select_mode[1] ? SCE_SELECT_EDGE : 0) |
                            (mesh_select_mode[2] ? SCE_SELECT_FACE : 0));
 
         /* Still switch if we were originally in face select mode. */
-        if ((ts->selectmode != selectmode_orig) && (selectmode_orig != SCE_SELECT_FACE)) {
-          ts->selectmode = selectmode_orig;
+        if ((ts.selectmode != selectmode_orig) && (selectmode_orig != SCE_SELECT_FACE)) {
+          ts.selectmode = selectmode_orig;
           EDBM_selectmode_set_multi(C, selectmode_orig);
         }
       }
@@ -363,22 +362,22 @@ static void transformops_loopsel_hack(bContext *C, wmOperator *op)
 #  error "loopslide hack removed!"
 #endif /* USE_LOOPSLIDE_HACK */
 
-static void transformops_exit(bContext *C, wmOperator *op)
+static void transformops_exit(const bContext *C, wmOperator &op)
 {
 #ifdef USE_LOOPSLIDE_HACK
   transformops_loopsel_hack(C, op);
 #endif
 
-  TransInfo *t = static_cast<TransInfo *>(op->customdata);
+  TransInfo &t = *static_cast<TransInfo *>(op.customdata);
   saveTransform(C, t, op);
-  MEM_delete(t);
-  op->customdata = nullptr;
+  MEM_delete(&t);
+  op.customdata = nullptr;
   G.moving = 0;
 }
 
 static int transformops_mode(wmOperator *op)
 {
-  for (TransformModeItem *tmode = transform_modes; tmode->idname; tmode++) {
+  for (const TransformModeItem *tmode = transform_modes; tmode->idname; tmode++) {
     if (op->type->idname == tmode->idname) {
       return tmode->mode;
     }
@@ -387,24 +386,24 @@ static int transformops_mode(wmOperator *op)
   return RNA_enum_get(op->ptr, "mode");
 }
 
-static int transformops_data(bContext *C, wmOperator *op, const wmEvent *event)
+static int transformops_data(bContext *C, wmOperator &op, const wmEvent *event)
 {
   int retval = 1;
-  if (op->customdata == nullptr) {
-    TransInfo *t = MEM_new_zeroed<TransInfo>("TransInfo data2");
+  if (op.customdata == nullptr) {
+    TransInfo &t = *MEM_new_zeroed<TransInfo>("TransInfo data2");
 
-    t->undo_name = op->type->name;
+    t.undo_name = op.type->name;
 
-    int mode = transformops_mode(op);
-    retval = initTransform(C, t, op, event, mode);
+    int mode = transformops_mode(&op);
+    retval = initTransform(*C, &t, op, event, mode);
 
     /* Store data. */
     if (retval) {
       G.moving = special_transform_moving(t);
-      op->customdata = t;
+      op.customdata = &t;
     }
     else {
-      MEM_delete(t);
+      MEM_delete(&t);
     }
   }
 
@@ -415,8 +414,8 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
 {
   wmOperatorStatus exit_code = OPERATOR_PASS_THROUGH;
 
-  TransInfo *t = static_cast<TransInfo *>(op->customdata);
-  const eTfmMode mode_prev = t->mode;
+  TransInfo &t = *static_cast<TransInfo *>(op->customdata);
+  const eTfmMode mode_prev = t.mode;
 
 #if defined(WITH_INPUT_NDOF) && 0
   /* Stable 2D mouse coords map to different 3D coords while the 3D mouse is active
@@ -429,28 +428,28 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
 #endif
 
   /* XXX insert keys are called here, and require context. */
-  t->context = C;
+  t.context = C;
 
   exit_code = transformEvent(t, op, event);
-  t->context = nullptr;
+  t.context = nullptr;
 
   /* Allow navigation while transforming. */
-  if (t->vod && (exit_code & OPERATOR_PASS_THROUGH)) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(t->region->regiondata);
-    const bool is_navigating = (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) != 0;
-    if (ED_view3d_navigation_do(C, t->vod, event, t->center_global)) {
+  if (t.vod && (exit_code & OPERATOR_PASS_THROUGH)) {
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(t.region->regiondata);
+    const bool is_navigating = (rv3d.runtime->tags & bke::RV3D_TAG_NAVIGATING) != 0;
+    if (ED_view3d_navigation_do(C, t.vod, event, t.center_global)) {
       if (!is_navigating) {
         /* Navigation has started. */
 
-        if (t->modifiers & MOD_PRECISION) {
+        if (t.modifiers & MOD_PRECISION) {
           /* WORKAROUND: Remove precision modification, it may have be unintentionally enabled. */
-          t->modifiers &= ~MOD_PRECISION;
-          t->mouse.precision = false;
+          t.modifiers &= ~MOD_PRECISION;
+          t.mouse.precision = false;
           transform_input_virtual_mval_reset(t);
         }
       }
 
-      if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
+      if (rv3d.runtime->tags & bke::RV3D_TAG_NAVIGATING) {
         /* Navigation is running. */
 
         /* Do not update transform while navigating. This can be distracting. */
@@ -464,30 +463,30 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
         transformViewUpdate(t);
 
         /* Mouse input is outdated. */
-        t->mval = float2(event->mval);
-        applyMouseInput(t, &t->mouse, t->mval, t->values);
-        t->redraw |= TREDRAW_HARD;
+        t.mval = float2(event->mval);
+        applyMouseInput(t, t.mouse, t.mval, t.values);
+        t.redraw |= TREDRAW_HARD;
       }
     }
   }
 
   transformApply(C, t);
 
-  exit_code |= transformEnd(C, t);
+  exit_code |= transformEnd(C, &t);
 
   if ((exit_code & OPERATOR_RUNNING_MODAL) == 0) {
-    transformops_exit(C, op);
+    transformops_exit(C, *op);
     exit_code &= ~OPERATOR_PASS_THROUGH; /* Preventively remove pass-through. */
   }
   else {
-    if (mode_prev != t->mode) {
+    if (mode_prev != t.mode) {
       /* WARNING: this is not normal to switch operator types
        * normally it would not be supported but transform happens
        * to share callbacks between different operators. */
       wmOperatorType *ot_new = nullptr;
-      TransformModeItem *item = transform_modes;
+      const TransformModeItem *item = transform_modes;
       while (item->idname) {
-        if (item->mode == t->mode) {
+        if (item->mode == t.mode) {
           ot_new = WM_operatortype_find(item->idname, false);
           break;
         }
@@ -496,8 +495,8 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
 
       BLI_assert(ot_new != nullptr);
       if (ot_new) {
-        WM_operator_type_set(op, ot_new);
-        t->keymap = WM_keymap_active(CTX_wm_manager(C), op->type->modalkeymap);
+        WM_operator_type_set(*op, *ot_new);
+        t.keymap = WM_keymap_active(CTX_wm_manager(*C), op->type->modalkeymap);
       }
       /* End suspicious code. */
     }
@@ -508,18 +507,18 @@ static wmOperatorStatus transform_modal(bContext *C, wmOperator *op, const wmEve
 
 static void transform_cancel(bContext *C, wmOperator *op)
 {
-  TransInfo *t = static_cast<TransInfo *>(op->customdata);
+  TransInfo &t = *static_cast<TransInfo *>(op->customdata);
 
-  t->state = TRANS_CANCEL;
-  transformEnd(C, t);
-  transformops_exit(C, op);
+  t.state = TRANS_CANCEL;
+  transformEnd(C, &t);
+  transformops_exit(C, *op);
 }
 
 static wmOperatorStatus transform_exec(bContext *C, wmOperator *op)
 {
   TransInfo *t;
 
-  if (!transformops_data(C, op, nullptr)) {
+  if (!transformops_data(C, *op, nullptr)) {
     G.moving = 0;
     return OPERATOR_CANCELLED;
   }
@@ -528,20 +527,20 @@ static wmOperatorStatus transform_exec(bContext *C, wmOperator *op)
 
   t->options |= CTX_AUTOCONFIRM;
 
-  transformApply(C, t);
+  transformApply(C, *t);
 
   transformEnd(C, t);
 
-  transformops_exit(C, op);
+  transformops_exit(C, *op);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus transform_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  if (!transformops_data(C, op, event)) {
+  if (!transformops_data(C, *op, event)) {
     G.moving = 0;
     return OPERATOR_CANCELLED;
   }
@@ -555,26 +554,26 @@ static wmOperatorStatus transform_invoke(bContext *C, wmOperator *op, const wmEv
   WM_event_add_modal_handler(C, op);
 
   /* Use when modal input has some transformation to begin with. */
-  TransInfo *t = static_cast<TransInfo *>(op->customdata);
-  if ((t->flag & T_NO_CURSOR_WRAP) == 0) {
+  TransInfo &t = *static_cast<TransInfo *>(op->customdata);
+  if ((t.flag & T_NO_CURSOR_WRAP) == 0) {
     op->flag |= OP_IS_MODAL_GRAB_CURSOR; /* XXX maybe we want this with the gizmo only? */
   }
-  if (!is_zero_v4(t->values_modal_offset)) [[unlikely]] {
+  if (!is_zero_v4(t.values_modal_offset)) [[unlikely]] {
     transformApply(C, t);
   }
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static bool transform_poll_property(const bContext *C, wmOperator *op, const PropertyRNA *prop)
+static bool transform_poll_property(const bContext *C, wmOperator *op, const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   /* Orientation/Constraints. */
   if (STRPREFIX(prop_id, "constraint")) {
     /* Hide orientation axis if no constraints are set, since it won't be used. */
-    PropertyRNA *prop_con = RNA_struct_find_property(op->ptr, "orient_type");
-    if (!ELEM(prop_con, nullptr, prop)) {
+    const PropertyRNA *prop_con = RNA_struct_find_property(op->ptr, "orient_type");
+    if (!ELEM(prop_con, nullptr, &prop)) {
 
       /* Special case: show constraint axis if we don't have values,
        * needed for mirror operator. */
@@ -597,14 +596,14 @@ static bool transform_poll_property(const bContext *C, wmOperator *op, const Pro
 
   /* Proportional Editing. */
   if (STRPREFIX(prop_id, "proportional") || STRPREFIX(prop_id, "use_proportional")) {
-    ScrArea *area = CTX_wm_area(C);
-    if (area->spacetype == SPACE_NLA) {
+    const ScrArea &area = *CTX_wm_area(*C);
+    if (area.spacetype == SPACE_NLA) {
       /* Hide properties that are not supported in some spaces. */
       return false;
     }
 
     PropertyRNA *prop_pet = RNA_struct_find_property(op->ptr, "use_proportional_edit");
-    if ((prop_pet != prop) && (RNA_property_boolean_get(op->ptr, prop_pet) == false)) {
+    if ((prop_pet != &prop) && (RNA_property_boolean_get(op->ptr, prop_pet) == false)) {
       /* If "use_proportional_edit" is false, hide:
        * - "proportional_edit_falloff",
        * - "proportional_size",
@@ -630,57 +629,57 @@ static bool transform_poll_property(const bContext *C, wmOperator *op, const Pro
 
   /* #P_CORRECT_UV. */
   if (STREQ(prop_id, "correct_uv")) {
-    ScrArea *area = CTX_wm_area(C);
-    return area->spacetype == SPACE_VIEW3D;
+    const ScrArea &area = *CTX_wm_area(*C);
+    return area.spacetype == SPACE_VIEW3D;
   }
 
   return true;
 }
 
-void properties_register(wmOperatorType *ot, int flags)
+void properties_register(wmOperatorType &ot, int flags)
 {
   PropertyRNA *prop;
 
   if (flags & P_ORIENT_AXIS) {
-    prop = RNA_def_property(ot->srna, "orient_axis", PROP_ENUM, PROP_NONE);
+    prop = RNA_def_property(ot.srna, "orient_axis", PROP_ENUM, PROP_NONE);
     RNA_def_property_ui_text(prop, "Axis", "");
-    RNA_def_property_enum_default(prop, 2);
-    RNA_def_property_enum_items(prop, rna_enum_axis_xyz_items);
+    RNA_def_property_enum_default(*prop, 2);
+    RNA_def_property_enum_items(*prop, rna_enum_axis_xyz_items);
     RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   }
   if (flags & P_ORIENT_AXIS_ORTHO) {
-    prop = RNA_def_property(ot->srna, "orient_axis_ortho", PROP_ENUM, PROP_NONE);
+    prop = RNA_def_property(ot.srna, "orient_axis_ortho", PROP_ENUM, PROP_NONE);
     RNA_def_property_ui_text(prop, "Axis Ortho", "");
-    RNA_def_property_enum_default(prop, 0);
-    RNA_def_property_enum_items(prop, rna_enum_axis_xyz_items);
+    RNA_def_property_enum_default(*prop, 0);
+    RNA_def_property_enum_items(*prop, rna_enum_axis_xyz_items);
     RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   }
 
   if (flags & P_ORIENT_MATRIX) {
-    prop = RNA_def_property(ot->srna, "orient_type", PROP_ENUM, PROP_NONE);
+    prop = RNA_def_property(ot.srna, "orient_type", PROP_ENUM, PROP_NONE);
     RNA_def_property_ui_text(prop, "Orientation", "Transformation orientation");
     RNA_def_enum_funcs(prop, rna_TransformOrientation_itemf);
 
     /* Set by 'orient_type' or gizmo which acts on non-standard orientation. */
     prop = RNA_def_float_matrix(
-        ot->srna, "orient_matrix", 3, 3, nullptr, 0.0f, 0.0f, "Matrix", "", 0.0f, 0.0f);
+        ot.srna, "orient_matrix", 3, 3, nullptr, 0.0f, 0.0f, "Matrix", "", 0.0f, 0.0f);
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
     /* Only use 'orient_matrix' when 'orient_matrix_type == orient_type',
      * this allows us to reuse the orientation set by a gizmo for eg, without disabling the ability
      * to switch over to other orientations. */
-    prop = RNA_def_property(ot->srna, "orient_matrix_type", PROP_ENUM, PROP_NONE);
+    prop = RNA_def_property(ot.srna, "orient_matrix_type", PROP_ENUM, PROP_NONE);
     RNA_def_property_ui_text(prop, "Matrix Orientation", "");
     RNA_def_enum_funcs(prop, rna_TransformOrientation_itemf);
     RNA_def_property_flag(prop, PROP_HIDDEN);
   }
 
   if (flags & P_CONSTRAINT) {
-    RNA_def_boolean_vector(ot->srna, "constraint_axis", 3, nullptr, "Constraint Axis", "");
+    RNA_def_boolean_vector(ot.srna, "constraint_axis", 3, nullptr, "Constraint Axis", "");
   }
 
   if (flags & P_MIRROR) {
-    prop = RNA_def_boolean(ot->srna, "mirror", false, "Mirror Editing", "");
+    prop = RNA_def_boolean(ot.srna, "mirror", false, "Mirror Editing", "");
     if ((flags & P_MIRROR_DUMMY) == P_MIRROR_DUMMY) {
       /* Only used so macros can disable this option. */
       RNA_def_property_flag(prop, PROP_HIDDEN);
@@ -688,16 +687,16 @@ void properties_register(wmOperatorType *ot, int flags)
   }
 
   if (flags & P_PROPORTIONAL) {
-    RNA_def_boolean(ot->srna, "use_proportional_edit", false, "Proportional Editing", "");
-    prop = RNA_def_enum(ot->srna,
+    RNA_def_boolean(ot.srna, "use_proportional_edit", false, "Proportional Editing", "");
+    prop = RNA_def_enum(ot.srna,
                         "proportional_edit_falloff",
                         rna_enum_proportional_falloff_items,
                         0,
                         "Proportional Falloff",
                         "Falloff type for proportional editing mode");
     /* Abusing id_curve :/ */
-    RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_CURVE_LEGACY);
-    RNA_def_float(ot->srna,
+    RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_CURVE_LEGACY);
+    RNA_def_float(ot.srna,
                   "proportional_size",
                   1,
                   T_PROP_SIZE_MIN,
@@ -707,16 +706,16 @@ void properties_register(wmOperatorType *ot, int flags)
                   0.001f,
                   100.0f);
 
-    RNA_def_boolean(ot->srna, "use_proportional_connected", false, "Connected", "");
-    RNA_def_boolean(ot->srna, "use_proportional_projected", false, "Projected (2D)", "");
+    RNA_def_boolean(ot.srna, "use_proportional_connected", false, "Connected", "");
+    RNA_def_boolean(ot.srna, "use_proportional_projected", false, "Projected (2D)", "");
   }
 
   if (flags & P_SNAP) {
-    prop = RNA_def_boolean(ot->srna, "snap", false, "Use Snapping Options", "");
+    prop = RNA_def_boolean(ot.srna, "snap", false, "Use Snapping Options", "");
     RNA_def_property_flag(prop, PROP_HIDDEN);
 
     if ((flags & P_GEO_SNAP) == P_GEO_SNAP) {
-      prop = RNA_def_enum_flag(ot->srna,
+      prop = RNA_def_enum_flag(ot.srna,
                                "snap_elements",
                                rna_enum_snap_element_items,
                                SCE_SNAP_TO_INCREMENT,
@@ -724,12 +723,12 @@ void properties_register(wmOperatorType *ot, int flags)
                                "");
       RNA_def_property_flag(prop, PROP_HIDDEN);
 
-      RNA_def_boolean(ot->srna, "use_snap_project", false, "Project Individual Elements", "");
+      RNA_def_boolean(ot.srna, "use_snap_project", false, "Project Individual Elements", "");
 
       /* TODO(@gfxcoder): Rename `snap_target` to `snap_base` to avoid previous ambiguity of
        * "target" (now, "base" or "source" is geometry to be moved and "target" is geometry to
        * which moved geometry is snapped). */
-      prop = RNA_def_enum(ot->srna,
+      prop = RNA_def_enum(ot.srna,
                           "snap_target",
                           rna_enum_snap_source_items,
                           0,
@@ -738,24 +737,24 @@ void properties_register(wmOperatorType *ot, int flags)
       RNA_def_property_flag(prop, PROP_HIDDEN);
 
       /* Target selection. */
-      prop = RNA_def_boolean(ot->srna, "use_snap_self", true, "Target: Include Active", "");
+      prop = RNA_def_boolean(ot.srna, "use_snap_self", true, "Target: Include Active", "");
       RNA_def_property_flag(prop, PROP_HIDDEN);
-      prop = RNA_def_boolean(ot->srna, "use_snap_edit", true, "Target: Include Edit", "");
+      prop = RNA_def_boolean(ot.srna, "use_snap_edit", true, "Target: Include Edit", "");
       RNA_def_property_flag(prop, PROP_HIDDEN);
-      prop = RNA_def_boolean(ot->srna, "use_snap_nonedit", true, "Target: Include Non-Edited", "");
+      prop = RNA_def_boolean(ot.srna, "use_snap_nonedit", true, "Target: Include Non-Edited", "");
       RNA_def_property_flag(prop, PROP_HIDDEN);
       prop = RNA_def_boolean(
-          ot->srna, "use_snap_selectable", false, "Target: Exclude Non-Selectable", "");
+          ot.srna, "use_snap_selectable", false, "Target: Exclude Non-Selectable", "");
       RNA_def_property_flag(prop, PROP_HIDDEN);
 
       prop = RNA_def_float_vector(
-          ot->srna, "snap_point", 3, nullptr, -FLT_MAX, FLT_MAX, "Point", "", -FLT_MAX, FLT_MAX);
+          ot.srna, "snap_point", 3, nullptr, -FLT_MAX, FLT_MAX, "Point", "", -FLT_MAX, FLT_MAX);
       RNA_def_property_flag(prop, PROP_HIDDEN);
 
       if ((flags & P_ALIGN_SNAP) == P_ALIGN_SNAP) {
-        prop = RNA_def_boolean(ot->srna, "snap_align", false, "Align with Point Normal", "");
+        prop = RNA_def_boolean(ot.srna, "snap_align", false, "Align with Point Normal", "");
         RNA_def_property_flag(prop, PROP_HIDDEN);
-        prop = RNA_def_float_vector(ot->srna,
+        prop = RNA_def_float_vector(ot.srna,
                                     "snap_normal",
                                     3,
                                     nullptr,
@@ -771,7 +770,7 @@ void properties_register(wmOperatorType *ot, int flags)
   }
 
   if (flags & P_GPENCIL_EDIT) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "gpencil_strokes",
                            false,
                            "Edit Grease Pencil",
@@ -780,18 +779,18 @@ void properties_register(wmOperatorType *ot, int flags)
   }
 
   if (flags & P_CURSOR_EDIT) {
-    prop = RNA_def_boolean(ot->srna, "cursor_transform", false, "Transform Cursor", "");
+    prop = RNA_def_boolean(ot.srna, "cursor_transform", false, "Transform Cursor", "");
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   }
 
   if ((flags & P_OPTIONS) && !(flags & P_NO_TEXSPACE)) {
     prop = RNA_def_boolean(
-        ot->srna, "texture_space", false, "Edit Texture Space", "Edit object data texture space");
+        ot.srna, "texture_space", false, "Edit Texture Space", "Edit object data texture space");
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
     prop = RNA_def_boolean(
-        ot->srna, "remove_on_cancel", false, "Remove on Cancel", "Remove elements on cancel");
+        ot.srna, "remove_on_cancel", false, "Remove on Cancel", "Remove elements on cancel");
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "use_duplicated_keyframes",
                            false,
                            "Duplicated Keyframes",
@@ -801,12 +800,12 @@ void properties_register(wmOperatorType *ot, int flags)
 
   if (flags & P_CORRECT_UV) {
     RNA_def_boolean(
-        ot->srna, "correct_uv", true, "Correct UVs", "Correct UV coordinates when transforming");
+        ot.srna, "correct_uv", true, "Correct UVs", "Correct UV coordinates when transforming");
   }
 
   if (flags & P_CENTER) {
     /* For gizmos that define their own center. */
-    prop = RNA_def_property(ot->srna, "center_override", PROP_FLOAT, PROP_XYZ);
+    prop = RNA_def_property(ot.srna, "center_override", PROP_FLOAT, PROP_XYZ);
     RNA_def_property_array(prop, 3);
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
     RNA_def_property_ui_text(prop, "Center Override", "Force using this center value (when set)");
@@ -814,12 +813,12 @@ void properties_register(wmOperatorType *ot, int flags)
 
   if (flags & P_VIEW2D_EDGE_PAN) {
     prop = RNA_def_boolean(
-        ot->srna, "view2d_edge_pan", false, "Edge Pan", "Enable edge panning in 2D view");
+        ot.srna, "view2d_edge_pan", false, "Edge Pan", "Enable edge panning in 2D view");
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   }
 
   if ((flags & P_NO_DEFAULTS) == 0) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "release_confirm",
                            false,
                            "Confirm on Release",
@@ -827,12 +826,12 @@ void properties_register(wmOperatorType *ot, int flags)
     RNA_def_property_flag(prop, PROP_HIDDEN);
 
     prop = RNA_def_boolean(
-        ot->srna, "use_accurate", false, "Accurate", "Use accurate transformation");
+        ot.srna, "use_accurate", false, "Accurate", "Use accurate transformation");
     RNA_def_property_flag(prop, PROP_HIDDEN);
   }
 
   if (flags & P_POST_TRANSFORM) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "use_automerge_and_split",
                            false,
                            "Auto Merge & Split",
@@ -841,7 +840,7 @@ void properties_register(wmOperatorType *ot, int flags)
   }
 
   if (flags & P_TRANSLATE_ORIGIN) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "translate_origin",
                            false,
                            "Translate Origin",
@@ -869,9 +868,9 @@ static void TRANSFORM_OT_translate(wmOperatorType *ot)
   RNA_def_float_translation(
       ot->srna, "value", 3, nullptr, -FLT_MAX, FLT_MAX, "Move", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_MATRIX | P_CONSTRAINT | P_PROPORTIONAL | P_MIRROR | P_ALIGN_SNAP |
                           P_OPTIONS | P_GPENCIL_EDIT | P_CURSOR_EDIT | P_VIEW2D_EDGE_PAN |
                           P_POST_TRANSFORM | P_TRANSLATE_ORIGIN);
@@ -909,9 +908,9 @@ static void TRANSFORM_OT_resize(wmOperatorType *ot)
                               FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_MATRIX | P_CONSTRAINT | P_PROPORTIONAL | P_MIRROR | P_GEO_SNAP |
                           P_OPTIONS | P_GPENCIL_EDIT | P_CENTER);
 }
@@ -935,9 +934,9 @@ static void TRANSFORM_OT_skin_resize(wmOperatorType *ot)
   RNA_def_float_vector(
       ot->srna, "value", 3, VecOne, -FLT_MAX, FLT_MAX, "Scale", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_MATRIX | P_CONSTRAINT | P_PROPORTIONAL | P_MIRROR | P_GEO_SNAP |
                           P_OPTIONS | P_NO_TEXSPACE);
 }
@@ -962,9 +961,9 @@ static void TRANSFORM_OT_trackball(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "value", 2, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
 }
 
 static void TRANSFORM_OT_rotate(wmOperatorType *ot)
@@ -986,9 +985,9 @@ static void TRANSFORM_OT_rotate(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "value", 0, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -M_PI * 2, M_PI * 2);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_AXIS | P_ORIENT_MATRIX | P_CONSTRAINT | P_PROPORTIONAL | P_MIRROR |
                           P_GEO_SNAP | P_GPENCIL_EDIT | P_CENTER);
 }
@@ -1000,8 +999,8 @@ static bool tilt_poll(bContext *C)
     return false;
   }
   if (obedit->type == OB_CURVES_LEGACY) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    return (cu->flag & CU_3D) && (nullptr != cu->editnurb);
+    const Curve &cu = *id_cast<Curve *>(obedit->data);
+    return (cu.flag & CU_3D) && (nullptr != cu.editnurb);
   }
   if (obedit->type == OB_CURVES) {
     return true;
@@ -1031,9 +1030,9 @@ static void TRANSFORM_OT_tilt(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "value", 0, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -M_PI * 2, M_PI * 2);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP);
 }
 
 static void TRANSFORM_OT_bend(wmOperatorType *ot)
@@ -1056,9 +1055,9 @@ static void TRANSFORM_OT_bend(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "value", 1, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -M_PI * 2, M_PI * 2);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
 }
 
 static bool transform_shear_poll(bContext *C)
@@ -1067,7 +1066,7 @@ static bool transform_shear_poll(bContext *C)
     return false;
   }
 
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   return area && !ELEM(area->spacetype, SPACE_ACTION);
 }
 
@@ -1090,9 +1089,9 @@ static void TRANSFORM_OT_shear(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "angle", 0, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -M_PI * 2, M_PI * 2);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_AXIS | P_ORIENT_AXIS_ORTHO | P_ORIENT_MATRIX | P_PROPORTIONAL |
                           P_MIRROR | P_SNAP | P_GPENCIL_EDIT);
 }
@@ -1115,9 +1114,9 @@ static void TRANSFORM_OT_push_pull(wmOperatorType *ot)
 
   RNA_def_float(ot->srna, "value", 0, -FLT_MAX, FLT_MAX, "Distance", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_CENTER);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_CENTER);
 }
 
 static void TRANSFORM_OT_shrink_fatten(wmOperatorType *ot)
@@ -1144,9 +1143,9 @@ static void TRANSFORM_OT_shrink_fatten(wmOperatorType *ot)
                   "Offset Even",
                   "Scale the offset to give more even thickness");
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP);
 }
 
 static void TRANSFORM_OT_tosphere(wmOperatorType *ot)
@@ -1167,9 +1166,9 @@ static void TRANSFORM_OT_tosphere(wmOperatorType *ot)
 
   RNA_def_float_factor(ot->srna, "value", 0, 0, 1, "Factor", "", 0, 1);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
+  properties_register(*ot, P_PROPORTIONAL | P_MIRROR | P_SNAP | P_GPENCIL_EDIT | P_CENTER);
 }
 
 static void TRANSFORM_OT_mirror(wmOperatorType *ot)
@@ -1188,7 +1187,7 @@ static void TRANSFORM_OT_mirror(wmOperatorType *ot)
   ot->poll = ED_operator_active_screen_and_scene;
   ot->poll_property = transform_poll_property;
 
-  properties_register(ot, P_ORIENT_MATRIX | P_CONSTRAINT | P_GPENCIL_EDIT | P_CENTER);
+  properties_register(*ot, P_ORIENT_MATRIX | P_CONSTRAINT | P_GPENCIL_EDIT | P_CENTER);
 }
 
 static void TRANSFORM_OT_bbone_resize(wmOperatorType *ot)
@@ -1210,9 +1209,9 @@ static void TRANSFORM_OT_bbone_resize(wmOperatorType *ot)
   RNA_def_float_translation(
       ot->srna, "value", 3, VecOne, -FLT_MAX, FLT_MAX, "Display Size", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_ORIENT_MATRIX | P_CONSTRAINT | P_MIRROR);
+  properties_register(*ot, P_ORIENT_MATRIX | P_CONSTRAINT | P_MIRROR);
 }
 
 static void TRANSFORM_OT_edge_slide(wmOperatorType *ot)
@@ -1243,7 +1242,7 @@ static void TRANSFORM_OT_edge_slide(wmOperatorType *ot)
                   "Even",
                   "Make the edge loop match the shape of the adjacent edge loop");
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
   RNA_def_boolean(ot->srna,
                   "flipped",
@@ -1252,7 +1251,7 @@ static void TRANSFORM_OT_edge_slide(wmOperatorType *ot)
                   "When Even mode is active, flips between the two adjacent edge loops");
   RNA_def_boolean(ot->srna, "use_clamp", true, "Clamp", "Clamp within the edge extents");
 
-  properties_register(ot, P_MIRROR | P_GEO_SNAP | P_CORRECT_UV);
+  properties_register(*ot, P_MIRROR | P_GEO_SNAP | P_CORRECT_UV);
 }
 
 static void TRANSFORM_OT_vert_slide(wmOperatorType *ot)
@@ -1279,7 +1278,7 @@ static void TRANSFORM_OT_vert_slide(wmOperatorType *ot)
                   "Even",
                   "Make the edge loop match the shape of the adjacent edge loop");
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
   RNA_def_boolean(ot->srna,
                   "flipped",
@@ -1300,7 +1299,7 @@ static void TRANSFORM_OT_vert_slide(wmOperatorType *ot)
                               FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
-  properties_register(ot, P_MIRROR | P_GEO_SNAP | P_CORRECT_UV);
+  properties_register(*ot, P_MIRROR | P_GEO_SNAP | P_CORRECT_UV);
 }
 
 static void TRANSFORM_OT_edge_crease(wmOperatorType *ot)
@@ -1321,9 +1320,9 @@ static void TRANSFORM_OT_edge_crease(wmOperatorType *ot)
 
   RNA_def_float_factor(ot->srna, "value", 0, -1.0f, 1.0f, "Factor", "", -1.0f, 1.0f);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_SNAP);
+  properties_register(*ot, P_SNAP);
 }
 
 static void TRANSFORM_OT_vert_crease(wmOperatorType *ot)
@@ -1344,9 +1343,9 @@ static void TRANSFORM_OT_vert_crease(wmOperatorType *ot)
 
   RNA_def_float_factor(ot->srna, "value", 0, -1.0f, 1.0f, "Factor", "", -1.0f, 1.0f);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_SNAP);
+  properties_register(*ot, P_SNAP);
 }
 
 static void TRANSFORM_OT_edge_bevelweight(wmOperatorType *ot)
@@ -1366,16 +1365,16 @@ static void TRANSFORM_OT_edge_bevelweight(wmOperatorType *ot)
 
   RNA_def_float_factor(ot->srna, "value", 0, -1.0f, 1.0f, "Factor", "", -1.0f, 1.0f);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_SNAP);
+  properties_register(*ot, P_SNAP);
 }
 
 static bool seq_slide_poll_property(const bContext * /*C*/,
                                     wmOperator *op,
-                                    const PropertyRNA *prop)
+                                    const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   if (STR_ELEM(prop_id, "all_channels", "markers", "insert")) {
     return RNA_enum_get(op->ptr, "overlap_mode") == SEQ_OVERLAP_RIPPLE;
   }
@@ -1403,7 +1402,7 @@ static void TRANSFORM_OT_seq_slide(wmOperatorType *ot)
 
   prop = RNA_def_float_vector(
       ot->srna, "value", 2, nullptr, -FLT_MAX, FLT_MAX, "Offset", "", -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, 0);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 100, 0);
 
   prop = RNA_def_boolean(ot->srna,
                          "use_restore_handle_selection",
@@ -1421,11 +1420,11 @@ static void TRANSFORM_OT_seq_slide(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   vse::operator_properties_ripple(
-      ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_INSERT);
+      *ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_INSERT);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot, P_OPTIONS | P_SNAP | P_VIEW2D_EDGE_PAN);
+  properties_register(*ot, P_OPTIONS | P_SNAP | P_VIEW2D_EDGE_PAN);
 }
 
 static void TRANSFORM_OT_rotate_normal(wmOperatorType *ot)
@@ -1447,7 +1446,7 @@ static void TRANSFORM_OT_rotate_normal(wmOperatorType *ot)
   RNA_def_float_rotation(
       ot->srna, "value", 0, nullptr, -FLT_MAX, FLT_MAX, "Angle", "", -M_PI * 2, M_PI * 2);
 
-  properties_register(ot, P_ORIENT_AXIS | P_ORIENT_MATRIX | P_CONSTRAINT | P_MIRROR);
+  properties_register(*ot, P_ORIENT_AXIS | P_ORIENT_MATRIX | P_CONSTRAINT | P_MIRROR);
 }
 
 static void TRANSFORM_OT_transform(wmOperatorType *ot)
@@ -1475,9 +1474,9 @@ static void TRANSFORM_OT_transform(wmOperatorType *ot)
   RNA_def_float_vector(
       ot->srna, "value", 4, nullptr, -FLT_MAX, FLT_MAX, "Values", "", -FLT_MAX, FLT_MAX);
 
-  WM_operatortype_props_advanced_begin(ot);
+  WM_operatortype_props_advanced_begin(*ot);
 
-  properties_register(ot,
+  properties_register(*ot,
                       P_ORIENT_AXIS | P_ORIENT_MATRIX | P_CONSTRAINT | P_PROPORTIONAL | P_MIRROR |
                           P_ALIGN_SNAP | P_GPENCIL_EDIT | P_CENTER | P_POST_TRANSFORM | P_OPTIONS);
 }
@@ -1486,15 +1485,15 @@ static wmOperatorStatus transform_from_gizmo_invoke(bContext *C,
                                                     wmOperator * /*op*/,
                                                     const wmEvent *event)
 {
-  bToolRef *tref = WM_toolsystem_ref_from_context(C);
+  bToolRef *tref = WM_toolsystem_ref_from_context(*C);
   if (tref) {
-    ARegion *region = CTX_wm_region(C);
-    wmGizmoMap *gzmap = region->runtime->gizmo_map;
+    ARegion &region = *CTX_wm_region(*C);
+    wmGizmoMap *gzmap = region.runtime->gizmo_map;
     wmGizmoGroup *gzgroup = gzmap ? WM_gizmomap_group_find(gzmap, "VIEW3D_GGT_xform_gizmo") :
                                     nullptr;
     if (gzgroup != nullptr) {
       PointerRNA gzg_ptr;
-      WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgroup->type, &gzg_ptr);
+      WM_toolsystem_ref_properties_ensure_from_gizmo_group(*tref, gzgroup->type, gzg_ptr);
       const int drag_action = RNA_enum_get(&gzg_ptr, "drag_action");
       const char *op_id = nullptr;
       switch (drag_action) {
@@ -1511,11 +1510,11 @@ static wmOperatorStatus transform_from_gizmo_invoke(bContext *C,
           break;
       }
       if (op_id) {
-        wmOperatorType *ot = WM_operatortype_find(op_id, true);
+        wmOperatorType &ot = *WM_operatortype_find(op_id, true);
         PointerRNA op_ptr = WM_operator_properties_create_ptr(ot);
         RNA_boolean_set(&op_ptr, "release_confirm", true);
-        WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &op_ptr, event);
-        WM_operator_properties_free(&op_ptr);
+        WM_operator_name_call_ptr(*C, ot, wm::OpCallContext::InvokeDefault, &op_ptr, event);
+        WM_operator_properties_free(op_ptr);
         return OPERATOR_FINISHED;
       }
     }
@@ -1554,11 +1553,11 @@ void transform_operatortypes()
   WM_operatortype_append(TRANSFORM_OT_from_gizmo);
 }
 
-void keymap_transform(wmKeyConfig *keyconf)
+void keymap_transform(wmKeyConfig &keyconf)
 {
-  wmKeyMap *modalmap = transform_modal_keymap(keyconf);
+  wmKeyMap *modalmap = &transform_modal_keymap(keyconf);
 
-  TransformModeItem *tmode;
+  const TransformModeItem *tmode;
 
   for (tmode = transform_modes; tmode->idname; tmode++) {
     WM_modalkeymap_assign(modalmap, tmode->idname);

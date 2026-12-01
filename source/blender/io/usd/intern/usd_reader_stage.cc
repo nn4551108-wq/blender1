@@ -94,7 +94,7 @@ static Collection *create_collection(Main *bmain, Collection *parent, const char
     return nullptr;
   }
 
-  return BKE_collection_add(bmain, parent, name);
+  return &BKE_collection_add(*bmain, parent, name);
 }
 
 /**
@@ -113,7 +113,7 @@ static void set_instance_collection(USDInstanceReader *instance_reader,
 
   Collection *collection = proto_collection_map.lookup_default(proto_path, nullptr);
   if (collection != nullptr) {
-    instance_reader->set_instance_collection(collection);
+    instance_reader->set_instance_collection(*collection);
   }
   else {
     CLOG_WARN(&LOG,
@@ -234,7 +234,7 @@ ReportList *USDStageReader::reports() const
   return params_.worker_status ? params_.worker_status->reports : nullptr;
 }
 
-USDPrimReader *USDStageReader::create_reader_if_allowed(const pxr::UsdPrim &prim)
+USDPrimReader *USDStageReader::create_reader_if_allowed(const pxr::UsdPrim &prim) const
 {
   if (params_.support_scene_instancing && prim.IsInstance()) {
     return new USDInstanceReader(prim, params_, settings_);
@@ -287,7 +287,7 @@ USDPrimReader *USDStageReader::create_reader_if_allowed(const pxr::UsdPrim &prim
   return nullptr;
 }
 
-USDPrimReader *USDStageReader::create_reader_for_cache(const pxr::UsdPrim &prim)
+USDPrimReader *USDStageReader::create_reader_for_cache(const pxr::UsdPrim &prim) const
 {
   if (params_.support_scene_instancing && prim.IsInstance()) {
     return new USDInstanceReader(prim, params_, settings_);
@@ -604,12 +604,12 @@ void USDStageReader::process_armature_modifiers() const
       continue;
     }
     /* Check if the mesh object has an armature modifier. */
-    ModifierData *md = BKE_modifiers_findby_type(reader->object(), eModifierType_Armature);
+    ModifierData *md = BKE_modifiers_findby_type(*reader->object(), eModifierType_Armature);
     if (!md) {
       continue;
     }
 
-    ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+    ArmatureModifierData &amd = *reinterpret_cast<ArmatureModifierData *>(md);
 
     /* Assign the armature based on the bound USD skeleton path of the skinned mesh. */
     pxr::SdfPath skel_path = mesh_reader->get_skeleton_path();
@@ -622,7 +622,7 @@ void USDStageReader::process_armature_modifiers() const
                   skel_path.GetAsString().c_str());
       continue;
     }
-    amd->object = object;
+    amd.object = object;
 
     /* Per the UsdSkel spec, a skinned mesh's own and ancestor xformOps below the SkelRoot do not
      * position the skinned result: the geometry is placed by the bound Skeleton's world transform,
@@ -648,7 +648,7 @@ void USDStageReader::process_armature_modifiers() const
   }
 }
 
-void USDStageReader::import_all_materials(Main *bmain)
+void USDStageReader::import_all_materials(Main &bmain) const
 {
   BLI_assert(valid());
 
@@ -657,7 +657,7 @@ void USDStageReader::import_all_materials(Main *bmain)
     build_material_map(bmain, settings_.mat_name_to_mat);
   }
 
-  USDMaterialReader mtl_reader(params_, *bmain);
+  USDMaterialReader mtl_reader(params_, bmain);
   for (const pxr::SdfPath &mtl_path : material_paths_) {
     pxr::UsdPrim prim = stage_->GetPrimAtPath(mtl_path);
 
@@ -698,7 +698,7 @@ void USDStageReader::import_all_materials(Main *bmain)
   }
 }
 
-void USDStageReader::fake_users_for_unused_materials()
+void USDStageReader::fake_users_for_unused_materials() const
 {
   /* Iterate over the imported materials and set a fake user for any unused
    * materials. */
@@ -866,14 +866,15 @@ void USDStageReader::create_proto_collections(Main *bmain, Collection *parent_co
    */
 
   for (USDPrimReader *reader : readers_) {
-    USDPointInstancerReader *instancer_reader = dynamic_cast<USDPointInstancerReader *>(reader);
+    const USDPointInstancerReader *instancer_reader = dynamic_cast<USDPointInstancerReader *>(
+        reader);
     if (!instancer_reader) {
       continue;
     }
 
     pxr::SdfPathVector proto_paths = instancer_reader->proto_paths();
     const pxr::SdfPath &instancer_path = reader->prim().GetPath();
-    Collection *instancer_protos_coll = create_collection(
+    Collection &instancer_protos_coll = *create_collection(
         bmain, all_protos_collection, instancer_path.GetName().c_str());
 
     /* Determine the max number of digits we will need for the possibly zero-padded
@@ -889,7 +890,7 @@ void USDStageReader::create_proto_collections(Main *bmain, Collection *parent_co
       std::string coll_name = fmt::format("proto_{0:0{1}}", proto_index, max_index_digits);
 
       /* Create the collection and populate it with the prototype objects. */
-      Collection *proto_coll = create_collection(bmain, instancer_protos_coll, coll_name.c_str());
+      Collection *proto_coll = create_collection(bmain, &instancer_protos_coll, coll_name.c_str());
       Vector<USDPrimReader *> proto_readers = instancer_proto_readers_.lookup_default(proto_path,
                                                                                       {});
       for (const USDPrimReader *proto : proto_readers) {
@@ -902,7 +903,7 @@ void USDStageReader::create_proto_collections(Main *bmain, Collection *parent_co
       ++proto_index;
     }
 
-    instancer_reader->set_collection(bmain, *instancer_protos_coll);
+    instancer_reader->set_collection(bmain, instancer_protos_coll);
   }
 }
 

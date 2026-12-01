@@ -60,10 +60,10 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
     if (BMO_iter_as_array(op->slots_in, "geom", BM_VERT, reinterpret_cast<void **>(verts), 2) == 2)
     {
       /* create edge */
-      e = BM_edge_create(bm, verts[0], verts[1], nullptr, BM_CREATE_NO_DOUBLE);
+      e = BM_edge_create(bm, *verts[0], verts[1], nullptr, BM_CREATE_NO_DOUBLE);
       BMO_edge_flag_enable(bm, e, ELE_OUT);
       tote += 1;
-      BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, ELE_OUT);
+      BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, ELE_OUT);
     }
     return;
   }
@@ -128,10 +128,10 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
     if (ok == true && v_free && v_a && v_b) {
       BMEdge *e;
 
-      e = BM_edge_create(bm, v_free, v_a, nullptr, BM_CREATE_NO_DOUBLE);
+      e = BM_edge_create(bm, *v_free, v_a, nullptr, BM_CREATE_NO_DOUBLE);
       BMO_edge_flag_enable(bm, e, ELE_NEW);
 
-      e = BM_edge_create(bm, v_free, v_b, nullptr, BM_CREATE_NO_DOUBLE);
+      e = BM_edge_create(bm, *v_free, v_b, nullptr, BM_CREATE_NO_DOUBLE);
       BMO_edge_flag_enable(bm, e, ELE_NEW);
       tote += 2;
     }
@@ -145,9 +145,9 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
 
     BMOperator op_sub;
     BMO_op_initf(bm, &op_sub, op->flag, "edgenet_prepare edges=%fe", ELE_NEW);
-    BMO_op_exec(bm, &op_sub);
+    BMO_op_exec(*bm, op_sub);
     BMO_slot_buffer_flag_enable(bm, op_sub.slots_out, "edges.out", BM_EDGE, ELE_NEW);
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_finish(bm, op_sub);
 
     BMO_op_initf(bm,
                  &op_sub,
@@ -158,16 +158,16 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
                  use_smooth,
                  10000);
 
-    BMO_op_exec(bm, &op_sub);
+    BMO_op_exec(*bm, op_sub);
 
     /* return if edge net create did something */
     if (BMO_slot_buffer_len(op_sub.slots_out, "faces.out")) {
       BMO_slot_copy(&op_sub, slots_out, "faces.out", op, slots_out, "faces.out");
-      BMO_op_finish(bm, &op_sub);
+      BMO_op_finish(bm, op_sub);
       return;
     }
 
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_finish(bm, op_sub);
   }
 
   /* -------------------------------------------------------------------- */
@@ -177,16 +177,16 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
      * won't go on to create a face, treating them as random */
     BMOperator op_sub;
     BMO_op_initf(bm, &op_sub, op->flag, "dissolve_faces faces=%ff", ELE_NEW);
-    BMO_op_exec(bm, &op_sub);
+    BMO_op_exec(*bm, op_sub);
 
     /* if we dissolved anything, then return */
     if (BMO_slot_buffer_len(op_sub.slots_out, "region.out")) {
       BMO_slot_copy(&op_sub, slots_out, "region.out", op, slots_out, "faces.out");
-      BMO_op_finish(bm, &op_sub);
+      BMO_op_finish(bm, op_sub);
       return;
     }
 
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_finish(bm, op_sub);
   }
 
   /* -------------------------------------------------------------------- */
@@ -197,16 +197,16 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
      * users fill in empty spaces, however its possible to have an edge selection around
      * existing geometry that makes 'edgenet_fill' fail. */
     BMO_op_initf(bm, &op_sub, op->flag, "edgeloop_fill edges=%fe", ELE_NEW);
-    BMO_op_exec(bm, &op_sub);
+    BMO_op_exec(*bm, op_sub);
 
     /* return if edge loop fill did something */
     if (BMO_slot_buffer_len(op_sub.slots_out, "faces.out")) {
       BMO_slot_copy(&op_sub, slots_out, "faces.out", op, slots_out, "faces.out");
-      BMO_op_finish(bm, &op_sub);
+      BMO_op_finish(bm, op_sub);
       return;
     }
 
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_finish(bm, op_sub);
   }
 
   /* -------------------------------------------------------------------- */
@@ -248,14 +248,14 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
         if (ese.htype == BM_VERT) {
           BMVert *v = reinterpret_cast<BMVert *>(ese.ele);
           if (v_prev) {
-            BMEdge *e = BM_edge_create(bm, v, v_prev, nullptr, BM_CREATE_NO_DOUBLE);
+            BMEdge *e = BM_edge_create(bm, *v, v_prev, nullptr, BM_CREATE_NO_DOUBLE);
             BMO_edge_flag_enable(bm, e, ELE_OUT);
           }
           v_prev = v;
         }
       }
     }
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, ELE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, ELE_OUT);
     /* done creating edges */
 
     return;
@@ -288,8 +288,8 @@ void bmo_contextual_create_exec(BMesh *bm, BMOperator *op)
       if (use_smooth) {
         BM_elem_flag_enable(f, BM_ELEM_SMOOTH);
       }
-      BM_face_copy_shared(bm, f, nullptr, nullptr);
-      BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, ELE_OUT);
+      BM_face_copy_shared(*bm, f, nullptr, nullptr);
+      BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, ELE_OUT);
     }
 
     MEM_delete(vert_arr);

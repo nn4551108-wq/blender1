@@ -31,7 +31,7 @@ bool TreeElementStrip::expand_poll(const SpaceOutliner & /*space_outliner*/) con
   return !strip_.is_effect();
 }
 
-void TreeElementStrip::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementStrip::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   /*
    * This work like the strip.
@@ -100,7 +100,7 @@ std::optional<BIFIconID> TreeElementStrip::get_icon() const
 /* -------------------------------------------------------------------- */
 /* Strip */
 
-TreeElementStripData::TreeElementStripData(TreeElement &legacy_te, StripData &strip)
+TreeElementStripData::TreeElementStripData(TreeElement &legacy_te, const StripData &strip)
     : AbstractTreeElement(legacy_te)
 {
   BLI_assert(legacy_te.store_elem->type == TSE_STRIP_DATA);

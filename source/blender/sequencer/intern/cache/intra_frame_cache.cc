@@ -23,7 +23,7 @@ struct StripImageMap {
   Map<const Strip *, SeqResult> map_;
   SeqResult get(const Strip *strip) const;
   void put(const Strip *strip, const SeqResult &result);
-  void invalidate(const Strip *strip);
+  void invalidate(const Strip &strip);
   void clear();
 };
 
@@ -72,17 +72,17 @@ void intra_frame_cache_invalidate(Scene *scene, const Strip *strip)
   }
   IntraFrameCache *cache = query_intra_frame_cache(scene);
   if (cache != nullptr) {
-    cache->preprocessed.invalidate(strip);
-    cache->composite.invalidate(strip);
+    cache->preprocessed.invalidate(*strip);
+    cache->composite.invalidate(*strip);
   }
 }
 
-void StripImageMap::invalidate(const Strip *strip)
+void StripImageMap::invalidate(const Strip &strip)
 {
   /* Invalidate this strip, and all strips that are above it. */
   for (auto it = this->map_.items().begin(); it != this->map_.items().end(); it++) {
     const Strip *key = (*it).key;
-    if (key == strip || key->channel >= strip->channel) {
+    if (key == &strip || key->channel >= strip.channel) {
       IMB_freeImBuf((*it).value.image);
       this->map_.remove(it);
     }
@@ -93,7 +93,7 @@ SeqResult StripImageMap::get(const Strip *strip) const
 {
   SeqResult result = this->map_.lookup_default(strip, {});
   if (result.is_valid()) {
-    IMB_refImBuf(result.image);
+    IMB_refImBuf(*result.image);
   }
   return result;
 }
@@ -109,7 +109,7 @@ void StripImageMap::put(const Strip *strip, const SeqResult &result)
     IMB_freeImBuf(existing.image);
   }
   this->map_.add_overwrite(strip, result);
-  IMB_refImBuf(result.image);
+  IMB_refImBuf(*result.image);
 }
 
 void StripImageMap::clear()
@@ -122,7 +122,7 @@ void StripImageMap::clear()
 
 SeqResult intra_frame_cache_get_preprocessed(Scene *scene, const Strip *strip)
 {
-  IntraFrameCache *cache = query_intra_frame_cache(scene);
+  const IntraFrameCache *cache = query_intra_frame_cache(scene);
   if (strip == nullptr || cache == nullptr) {
     return {};
   }
@@ -131,7 +131,7 @@ SeqResult intra_frame_cache_get_preprocessed(Scene *scene, const Strip *strip)
 
 SeqResult intra_frame_cache_get_composite(Scene *scene, const Strip *strip)
 {
-  IntraFrameCache *cache = query_intra_frame_cache(scene);
+  const IntraFrameCache *cache = query_intra_frame_cache(scene);
   if (strip == nullptr || cache == nullptr) {
     return {};
   }
@@ -162,11 +162,11 @@ void intra_frame_cache_put_composite(Scene *scene, const Strip *strip, const Seq
   cache->composite.put(strip, result);
 }
 
-void intra_frame_cache_destroy(Scene *scene)
+void intra_frame_cache_destroy(Scene &scene)
 {
-  IntraFrameCache *cache = query_intra_frame_cache(scene);
+  const IntraFrameCache *cache = query_intra_frame_cache(&scene);
   if (cache != nullptr) {
-    MEM_SAFE_DELETE(scene->ed->runtime->intra_frame_cache);
+    MEM_SAFE_DELETE(scene.ed->runtime->intra_frame_cache);
   }
 }
 

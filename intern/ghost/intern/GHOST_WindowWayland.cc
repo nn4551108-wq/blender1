@@ -70,7 +70,7 @@
 #  define USE_CURSOR_IMMEDIATE_DISPATCH
 #endif
 
-static const xdg_activation_token_v1_listener *xdg_activation_listener_get();
+static const xdg_activation_token_v1_listener &xdg_activation_listener_get();
 
 static constexpr size_t base_dpi = 96;
 
@@ -147,10 +147,10 @@ static void gwl_xdg_decor_window_destroy(GWL_XDG_Decor_Window *decor)
 /** \name Rounding Utilities
  * \{ */
 
-static void gwl_round_int_by(int *value_p, const int round_value)
+static void gwl_round_int_by(int &value_p, const int round_value)
 {
   GHOST_ASSERT(round_value > 0, "Invalid rounding value!");
-  *value_p = (*value_p / round_value) * round_value;
+  value_p = (value_p / round_value) * round_value;
 }
 
 static void gwl_round_int2_by(int value_p[2], const int round_value)
@@ -217,14 +217,14 @@ static uint divide_ceil_uint(const uint x, const uint d)
 
 int gwl_window_scale_buffer_size_to(const GWL_WindowScaleParams &scale_params,
                                     const int logical_size,
-                                    int *r_buffer_scale)
+                                    int &r_buffer_scale)
 {
   /* The buffer scale must be an integer, so use ceiling-division to round up.
    * This is a no-op for integer scales but ensures fractional scales
    * (e.g. 1.5x) produce a buffer whose logical size matches what the compositor requested. */
   const int buffer_scale = divide_ceil_uint(gwl_window_scale_int_to(scale_params, logical_size),
                                             logical_size);
-  *r_buffer_scale = buffer_scale;
+  r_buffer_scale = buffer_scale;
   return logical_size * buffer_scale;
 }
 
@@ -234,9 +234,9 @@ int gwl_window_scale_buffer_size_to(const GWL_WindowScaleParams &scale_params,
 /** \name Internal #GWL_WindowCursorCustomShape
  * \{ */
 
-static void gwl_window_cursor_custom_free(GHOST_CursorGenerator *cg)
+static void gwl_window_cursor_custom_free(GHOST_CursorGenerator &cg)
 {
-  cg->free_fn(cg);
+  cg.free_fn(&cg);
 }
 
 static void gwl_window_cursor_custom_clear(GHOST_CursorGenerator **cg)
@@ -244,21 +244,21 @@ static void gwl_window_cursor_custom_clear(GHOST_CursorGenerator **cg)
   if (*cg == nullptr) {
     return;
   }
-  gwl_window_cursor_custom_free(*cg);
+  gwl_window_cursor_custom_free(**cg);
   *cg = nullptr;
 }
 
 [[nodiscard]] static GHOST_TSuccess gwl_window_cursor_custom_load(const GHOST_CursorGenerator &cg,
-                                                                  GHOST_SystemWayland *system)
+                                                                  GHOST_SystemWayland &system)
 {
-  return system->cursor_shape_custom_set(cg);
+  return system.cursor_shape_custom_set(cg);
 }
 
 [[nodiscard]] static GHOST_TSuccess gwl_window_cursor_shape_refresh(
-    GHOST_TStandardCursor shape, const GHOST_CursorGenerator *cg, GHOST_SystemWayland *system)
+    GHOST_TStandardCursor shape, const GHOST_CursorGenerator *cg, GHOST_SystemWayland &system)
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  GHOST_ASSERT(system->main_thread_id == std::this_thread::get_id(), "Only from main thread!");
+  GHOST_ASSERT(system.main_thread_id == std::this_thread::get_id(), "Only from main thread!");
 #endif
 
   if (shape == GHOST_kStandardCursorCustom) {
@@ -267,11 +267,11 @@ static void gwl_window_cursor_custom_clear(GHOST_CursorGenerator **cg)
       return ok;
     }
     shape = GHOST_kStandardCursorDefault;
-    system->cursor_shape_set(shape);
+    system.cursor_shape_set(shape);
     return GHOST_kFailure;
   }
 
-  return system->cursor_shape_set(shape);
+  return system.cursor_shape_set(shape);
 }
 
 /** \} */
@@ -447,41 +447,41 @@ struct GWL_Window {
 #endif /* USE_EVENT_BACKGROUND_THREAD */
 };
 
-static void gwl_window_resize_for_backend(GWL_Window *win, const int32_t size[2])
+static void gwl_window_resize_for_backend(GWL_Window &win, const int32_t size[2])
 {
 #ifdef WITH_OPENGL_BACKEND
-  if (win->ghost_context_type == GHOST_kDrawingContextTypeOpenGL) {
+  if (win.ghost_context_type == GHOST_kDrawingContextTypeOpenGL) {
     /* Null on window initialization. */
-    if (win->backend.egl_window) {
-      wl_egl_window_resize(win->backend.egl_window, UNPACK2(size), 0, 0);
+    if (win.backend.egl_window) {
+      wl_egl_window_resize(win.backend.egl_window, UNPACK2(size), 0, 0);
     }
   }
 #endif
 #ifdef WITH_VULKAN_BACKEND
-  if (win->ghost_context_type == GHOST_kDrawingContextTypeVulkan) {
+  if (win.ghost_context_type == GHOST_kDrawingContextTypeVulkan) {
     /* FIXME: unlike EGL, the underlying surface is not resized
      * which is needed in situations where the buffer scale changes
      * (moving the window to an output with a different scale for e.g.).
      * Failing to do so can exit with a protocol error, see: #148243. */
-    win->backend.vulkan_window_info->size[0] = size[0];
-    win->backend.vulkan_window_info->size[1] = size[1];
+    win.backend.vulkan_window_info->size[0] = size[0];
+    win.backend.vulkan_window_info->size[1] = size[1];
   }
 #endif
 }
 
-static void gwl_window_title_set(GWL_Window *win, const char *title)
+static void gwl_window_title_set(GWL_Window &win, const char *title)
 {
-  GWL_XDG_Decor_Window &decor = *win->xdg_decor;
+  GWL_XDG_Decor_Window &decor = *win.xdg_decor;
   xdg_toplevel_set_title(decor.toplevel, title);
-  win->title = title;
+  win.title = title;
 }
 
-static GHOST_TWindowState gwl_window_state_get(const GWL_Window *win)
+static GHOST_TWindowState gwl_window_state_get(const GWL_Window &win)
 {
-  if (win->frame.is_fullscreen) {
+  if (win.frame.is_fullscreen) {
     return GHOST_kWindowStateFullScreen;
   }
-  if (win->frame.is_maximized) {
+  if (win.frame.is_maximized) {
     return GHOST_kWindowStateMaximized;
   }
   return GHOST_kWindowStateNormal;
@@ -529,10 +529,10 @@ static bool gwl_window_state_set_for_xdg(xdg_toplevel *toplevel,
   return true;
 }
 
-static bool gwl_window_state_set(GWL_Window *win, const GHOST_TWindowState state)
+static bool gwl_window_state_set(GWL_Window &win, const GHOST_TWindowState state)
 {
   const GHOST_TWindowState state_current = gwl_window_state_get(win);
-  return gwl_window_state_set_for_xdg(win->xdg_decor->toplevel, state, state_current);
+  return gwl_window_state_set_for_xdg(win.xdg_decor->toplevel, state, state_current);
 }
 
 /** \} */
@@ -587,88 +587,88 @@ static int gwl_window_fractional_from_viewport_round(const GWL_WindowFrame &fram
  * surface-local coordinates (#wl_subsurface_set_position, #wp_viewport_set_destination,
  * #xdg_surface_set_window_geometry in particular).
  */
-static int32_t gwl_window_physical_to_surface_local(const GWL_Window *win, const int32_t value)
+static int32_t gwl_window_physical_to_surface_local(const GWL_Window &win, const int32_t value)
 {
-  if (win->frame.fractional_scale) {
-    return gwl_window_fractional_from_viewport_round(win->frame, value);
+  if (win.frame.fractional_scale) {
+    return gwl_window_fractional_from_viewport_round(win.frame, value);
   }
-  return value / win->frame.buffer_scale;
+  return value / win.frame.buffer_scale;
 }
 #endif /* WITH_GHOST_CSD */
 
-static bool gwl_window_viewport_set(GWL_Window *win,
+static bool gwl_window_viewport_set(GWL_Window &win,
                                     bool *r_surface_needs_commit,
                                     bool *r_surface_needs_buffer_scale)
 {
-  if (win->wp.viewport != nullptr) {
+  if (win.wp.viewport != nullptr) {
     return false;
   }
-  wp_viewporter *viewporter = win->ghost_system->wp_viewporter_get();
+  wp_viewporter *viewporter = win.ghost_system->wp_viewporter_get();
   if (viewporter == nullptr) {
     return false;
   }
-  win->wp.viewport = wp_viewporter_get_viewport(viewporter, win->wl.surface);
-  if (win->wp.viewport == nullptr) {
+  win.wp.viewport = wp_viewporter_get_viewport(viewporter, win.wl.surface);
+  if (win.wp.viewport == nullptr) {
     return false;
   }
 
   /* Set the buffer scale to 1 since a viewport will be used. */
-  if (win->frame.buffer_scale != 1) {
-    win->frame.buffer_scale = 1;
+  if (win.frame.buffer_scale != 1) {
+    win.frame.buffer_scale = 1;
 
     if (r_surface_needs_buffer_scale) {
       *r_surface_needs_buffer_scale = true;
     }
     else {
-      wl_surface_set_buffer_scale(win->wl.surface, win->frame.buffer_scale);
+      wl_surface_set_buffer_scale(win.wl.surface, win.frame.buffer_scale);
     }
 
     if (r_surface_needs_commit) {
       *r_surface_needs_commit = true;
     }
     else {
-      wl_surface_commit(win->wl.surface);
+      wl_surface_commit(win.wl.surface);
     }
   }
 
   return true;
 }
 
-static bool gwl_window_viewport_unset(GWL_Window *win,
+static bool gwl_window_viewport_unset(GWL_Window &win,
                                       bool *r_surface_needs_commit,
                                       bool *r_surface_needs_buffer_scale)
 {
-  if (win->wp.viewport == nullptr) {
+  if (win.wp.viewport == nullptr) {
     return false;
   }
 
-  wp_viewport_destroy(win->wp.viewport);
-  win->wp.viewport = nullptr;
+  wp_viewport_destroy(win.wp.viewport);
+  win.wp.viewport = nullptr;
 
-  GHOST_ASSERT(win->frame.buffer_scale == 1, "Unexpected scale!");
-  if (win->frame_pending.buffer_scale != win->frame.buffer_scale) {
-    win->frame.buffer_scale = win->frame_pending.buffer_scale;
+  GHOST_ASSERT(win.frame.buffer_scale == 1, "Unexpected scale!");
+  if (win.frame_pending.buffer_scale != win.frame.buffer_scale) {
+    win.frame.buffer_scale = win.frame_pending.buffer_scale;
 
     if (r_surface_needs_buffer_scale) {
       *r_surface_needs_buffer_scale = true;
     }
     else {
-      wl_surface_set_buffer_scale(win->wl.surface, win->frame.buffer_scale);
+      wl_surface_set_buffer_scale(win.wl.surface, win.frame.buffer_scale);
     }
 
     if (r_surface_needs_commit) {
       *r_surface_needs_commit = true;
     }
     else {
-      wl_surface_commit(win->wl.surface);
+      wl_surface_commit(win.wl.surface);
     }
   }
   return true;
 }
 
-static bool gwl_window_viewport_size_update(GWL_Window *win)
+static bool gwl_window_viewport_size_update(GWL_Window &win)
 {
-  if (win->wp.viewport == nullptr) {
+  if (win.wp.viewport == nullptr) {
     return false;
   }
 
@@ -676,9 +676,9 @@ static bool gwl_window_viewport_size_update(GWL_Window *win)
    * and documented to use the entire buffer, further this can crash with NVIDIA, see: #117531. */
 
   wp_viewport_set_destination(
-      win->wp.viewport,
-      gwl_window_fractional_from_viewport_round(win->frame, win->frame.size[0]),
-      gwl_window_fractional_from_viewport_round(win->frame, win->frame.size[1]));
+      win.wp.viewport,
+      gwl_window_fractional_from_viewport_round(win.frame, win.frame.size[0]),
+      gwl_window_fractional_from_viewport_round(win.frame, win.frame.size[1]));
   return true;
 }
 
@@ -694,48 +694,48 @@ static bool gwl_window_viewport_size_update(GWL_Window *win)
  *
  * \note The request may be ignored and may not work on all compositors.
  */
-static void gwl_window_activate(GWL_Window *win)
+static void gwl_window_activate(GWL_Window &win)
 {
-  GHOST_SystemWayland *system = win->ghost_system;
-  xdg_activation_v1 *activation_manager = system->xdg_activation_manager_get();
+  GHOST_SystemWayland &system = *win.ghost_system;
+  xdg_activation_v1 *activation_manager = system.xdg_activation_manager_get();
   if (activation_manager == nullptr) [[unlikely]] {
     return;
   }
 
-  if (win->xdg.activation_token) {
+  if (win.xdg.activation_token) {
     /* We're about to overwrite this with a new request. */
-    xdg_activation_token_v1_destroy(win->xdg.activation_token);
+    xdg_activation_token_v1_destroy(win.xdg.activation_token);
   }
-  win->xdg.activation_token = xdg_activation_v1_get_activation_token(activation_manager);
+  win.xdg.activation_token = xdg_activation_v1_get_activation_token(activation_manager);
 
   xdg_activation_token_v1_add_listener(
-      win->xdg.activation_token, xdg_activation_listener_get(), win);
+      win.xdg.activation_token, &xdg_activation_listener_get(), &win);
 
-  xdg_activation_token_v1_set_app_id(win->xdg.activation_token,
+  xdg_activation_token_v1_set_app_id(win.xdg.activation_token,
                                      GHOST_SystemWayland::xdg_app_id_get());
 
   /* The serial of the input device requesting activation. */
   {
     uint32_t serial = 0;
-    wl_seat *seat = system->wl_seat_active_get_with_input_serial(serial);
+    wl_seat *seat = system.wl_seat_active_get_with_input_serial(serial);
     if (seat) {
-      xdg_activation_token_v1_set_serial(win->xdg.activation_token, serial, seat);
+      xdg_activation_token_v1_set_serial(win.xdg.activation_token, serial, seat);
     }
   }
 
   /* The surface of the window requesting activation. */
   {
-    GHOST_WindowWayland *ghost_window_active = static_cast<GHOST_WindowWayland *>(
-        system->getWindowManager()->getActiveWindow());
+    const GHOST_WindowWayland *ghost_window_active = static_cast<GHOST_WindowWayland *>(
+        system.getWindowManager()->getActiveWindow());
     if (ghost_window_active) {
       wl_surface *surface = ghost_window_active->wl_surface_get();
       if (surface) {
-        xdg_activation_token_v1_set_surface(win->xdg.activation_token, surface);
+        xdg_activation_token_v1_set_surface(win.xdg.activation_token, surface);
       }
     }
   }
 
-  xdg_activation_token_v1_commit(win->xdg.activation_token);
+  xdg_activation_token_v1_commit(win.xdg.activation_token);
 }
 
 /** \} */
@@ -745,41 +745,41 @@ static void gwl_window_activate(GWL_Window *win)
  * \{ */
 
 static void gwl_window_frame_pending_fractional_scale_set_notest(
-    GWL_Window *win, bool *r_surface_needs_commit, bool *r_surface_needs_buffer_scale)
+    GWL_Window &win, bool *r_surface_needs_commit, bool *r_surface_needs_buffer_scale)
 {
-  if (win->frame_pending.fractional_scale) {
-    win->frame.fractional_scale = win->frame_pending.fractional_scale;
+  if (win.frame_pending.fractional_scale) {
+    win.frame.fractional_scale = win.frame_pending.fractional_scale;
     gwl_window_viewport_set(win, r_surface_needs_commit, r_surface_needs_buffer_scale);
     gwl_window_viewport_size_update(win);
   }
   else {
-    if (win->wp.viewport) {
+    if (win.wp.viewport) {
       gwl_window_viewport_unset(win, r_surface_needs_commit, r_surface_needs_buffer_scale);
     }
     else {
-      win->frame.buffer_scale = win->frame_pending.buffer_scale;
+      win.frame.buffer_scale = win.frame_pending.buffer_scale;
       if (r_surface_needs_buffer_scale) {
         *r_surface_needs_buffer_scale = true;
       }
       else {
-        wl_surface_set_buffer_scale(win->wl.surface, win->frame.buffer_scale);
+        wl_surface_set_buffer_scale(win.wl.surface, win.frame.buffer_scale);
       }
       if (r_surface_needs_commit) {
         *r_surface_needs_commit = true;
       }
       else {
-        wl_surface_commit(win->wl.surface);
+        wl_surface_commit(win.wl.surface);
       }
     }
   }
 }
 
-static void gwl_window_frame_pending_fractional_scale_set(GWL_Window *win,
+static void gwl_window_frame_pending_fractional_scale_set(GWL_Window &win,
                                                           bool *r_surface_needs_commit,
                                                           bool *r_surface_needs_buffer_scale)
 {
-  if (win->frame_pending.fractional_scale == win->frame.fractional_scale &&
-      win->frame_pending.buffer_scale == win->frame.buffer_scale)
+  if (win.frame_pending.fractional_scale == win.frame.fractional_scale &&
+      win.frame_pending.buffer_scale == win.frame.buffer_scale)
   {
     return;
   }
@@ -787,20 +787,20 @@ static void gwl_window_frame_pending_fractional_scale_set(GWL_Window *win,
       win, r_surface_needs_commit, r_surface_needs_buffer_scale);
 }
 
-static void gwl_window_frame_pending_size_set(GWL_Window *win,
+static void gwl_window_frame_pending_size_set(GWL_Window &win,
                                               bool *r_surface_needs_commit,
                                               bool *r_surface_needs_resize_for_backend,
                                               bool *r_surface_needs_buffer_scale)
 {
-  if (win->frame_pending.size[0] == 0 || win->frame_pending.size[1] == 0) {
+  if (win.frame_pending.size[0] == 0 || win.frame_pending.size[1] == 0) {
     return;
   }
 
-  win->frame.size[0] = win->frame_pending.size[0];
-  win->frame.size[1] = win->frame_pending.size[1];
+  win.frame.size[0] = win.frame_pending.size[0];
+  win.frame.size[1] = win.frame_pending.size[1];
 
-  if (win->frame_pending.fractional_scale != win->frame.fractional_scale ||
-      win->frame_pending.buffer_scale != win->frame.buffer_scale)
+  if (win.frame_pending.fractional_scale != win.frame.fractional_scale ||
+      win.frame_pending.buffer_scale != win.frame.buffer_scale)
   {
     gwl_window_frame_pending_fractional_scale_set(
         win, r_surface_needs_commit, r_surface_needs_buffer_scale);
@@ -813,26 +813,26 @@ static void gwl_window_frame_pending_size_set(GWL_Window *win,
     *r_surface_needs_resize_for_backend = true;
   }
   else {
-    gwl_window_resize_for_backend(win, win->frame.size);
+    gwl_window_resize_for_backend(win, win.frame.size);
   }
 
-  win->ghost_window->notify_size();
+  win.ghost_window->notify_size();
 
-  win->frame_pending.size[0] = 0;
-  win->frame_pending.size[1] = 0;
+  win.frame_pending.size[0] = 0;
+  win.frame_pending.size[1] = 0;
 }
 
-static void gwl_window_frame_update_from_pending(GWL_Window *win);
+static void gwl_window_frame_update_from_pending(GWL_Window &win);
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
 
-static void gwl_window_pending_actions_tag(GWL_Window *win, enum eGWL_PendingWindowActions type)
+static void gwl_window_pending_actions_tag(GWL_Window &win, enum eGWL_PendingWindowActions type)
 {
-  win->pending_actions[int(type)].store(true);
-  win->ghost_system->has_pending_actions_for_window.store(true);
+  win.pending_actions[int(type)].store(true);
+  win.ghost_system->has_pending_actions_for_window.store(true);
 }
 
-static void gwl_window_pending_actions_handle(GWL_Window *win)
+static void gwl_window_pending_actions_handle(GWL_Window &win)
 {
   /* Ensure pending actions always use the state when the function starts
    * because one actions may trigger other pending actions an in that case
@@ -841,7 +841,7 @@ static void gwl_window_pending_actions_handle(GWL_Window *win)
    * commit immediately instead of the next time pending actions are handled. */
   bool actions[PENDING_NUM];
   for (size_t i = 0; i < ARRAY_SIZE(actions); i++) {
-    actions[i] = win->pending_actions[i].exchange(false);
+    actions[i] = win.pending_actions[i].exchange(false);
   }
 
   if (actions[PENDING_WINDOW_FRAME_CONFIGURE]) {
@@ -854,15 +854,15 @@ static void gwl_window_pending_actions_handle(GWL_Window *win)
     actions[PENDING_OUTPUT_SCALE_UPDATE] = false;
   }
   if (actions[PENDING_OUTPUT_SCALE_UPDATE]) {
-    win->ghost_window->outputs_changed_update_scale();
+    win.ghost_window->outputs_changed_update_scale();
   }
   if (actions[PENDING_WINDOW_SURFACE_COMMIT]) {
-    wl_surface_commit(win->wl.surface);
+    wl_surface_commit(win.wl.surface);
   }
   if (actions[PENDING_WINDOW_CURSOR_SHAPE_REFRESH]) {
     /* Best-effort refresh: failure is acceptable when pending (e.g. cursor theme unavailable). */
     (void)gwl_window_cursor_shape_refresh(
-        win->ghost_window->getCursorShape(), win->cursor_generator, win->ghost_system);
+        win.ghost_window->getCursorShape(), win.cursor_generator, *win.ghost_system);
   }
 }
 
@@ -870,32 +870,32 @@ static void gwl_window_pending_actions_handle(GWL_Window *win)
 
 #ifdef WITH_GHOST_CSD
 /** Recalculate the decoration elements from the windows size, state & button layout. */
-static void gwl_window_csd_elems_update(GWL_Window *win)
+static void gwl_window_csd_elems_update(GWL_Window &win)
 {
-  GWL_WindowCSD *xdg_csd = win->xdg_csd;
-  GHOST_SystemWayland *system = win->ghost_system;
-  const GHOST_CSD_Params &params = system->getWindowCSD();
-  const GHOST_CSD_Layout &button_layout = system->getWindowCSD_Layout();
+  GWL_WindowCSD &xdg_csd = *win.xdg_csd;
+  const GHOST_SystemWayland &system = *win.ghost_system;
+  const GHOST_CSD_Params &params = system.getWindowCSD();
+  const GHOST_CSD_Layout &button_layout = system.getWindowCSD_Layout();
 
   const int32_t fractional_scale[2] = {
       GHOST_CSD_DPI_FRACTIONAL_BASE,
-      win->ghost_window->getDPIHint(),
+      win.ghost_window->getDPIHint(),
   };
-  xdg_csd->csd_elems_num = params.layout_callback(win->frame.size,
-                                                  fractional_scale,
-                                                  gwl_window_state_get(win),
-                                                  &button_layout,
-                                                  xdg_csd->csd_elems);
+  xdg_csd.csd_elems_num = params.layout_callback(win.frame.size,
+                                                 fractional_scale,
+                                                 gwl_window_state_get(win),
+                                                 button_layout,
+                                                 xdg_csd.csd_elems);
 }
 
 /**
  * Set the layout used to draw & hit-test this windows decorations,
  * the base layout with any buttons the compositor doesn't support removed.
  */
-static void gwl_window_csd_layout_apply(GWL_Window *win)
+static void gwl_window_csd_layout_apply(GWL_Window &win)
 {
-  const uint32_t type_mask = win->wm_capabilities_mask;
-  const GHOST_CSD_Layout &layout_base = win->ghost_system->preferences_csd_button_layout_get();
+  const uint32_t type_mask = win.wm_capabilities_mask;
+  const GHOST_CSD_Layout &layout_base = win.ghost_system->preferences_csd_button_layout_get();
   GHOST_CSD_Layout layout = {};
 
   int dst = 0;
@@ -906,7 +906,7 @@ static void gwl_window_csd_layout_apply(GWL_Window *win)
     }
   }
   layout.buttons_num = dst;
-  win->ghost_system->setWindowCSD_Layout(layout);
+  win.ghost_system->setWindowCSD_Layout(layout);
 }
 
 /**
@@ -917,16 +917,16 @@ static void gwl_window_csd_layout_apply(GWL_Window *win)
  * Must run every time #GWL_Window.frame is updated
  * (see #gwl_window_frame_update_from_pending_no_lock).
  */
-static void gwl_window_csd_geometry_update(GWL_Window *win)
+static void gwl_window_csd_geometry_update(GWL_Window &win)
 {
-  if (win->xdg_decor == nullptr) {
+  if (win.xdg_decor == nullptr) {
     return;
   }
-  xdg_surface_set_window_geometry(win->xdg_decor->surface,
+  xdg_surface_set_window_geometry(win.xdg_decor->surface,
                                   0,
                                   0,
-                                  gwl_window_physical_to_surface_local(win, win->frame.size[0]),
-                                  gwl_window_physical_to_surface_local(win, win->frame.size[1]));
+                                  gwl_window_physical_to_surface_local(win, win.frame.size[0]),
+                                  gwl_window_physical_to_surface_local(win, win.frame.size[1]));
 }
 
 /**
@@ -935,10 +935,10 @@ static void gwl_window_csd_geometry_update(GWL_Window *win)
  * Must run every time #GWL_Window.frame is updated: on size, DPI or maximized/full-screen
  * changes (see #gwl_window_frame_update_from_pending_no_lock).
  */
-static void gwl_window_csd_margin_update(GWL_Window *win)
+static void gwl_window_csd_margin_update(GWL_Window &win)
 {
-  GWL_WindowCSD *xdg_csd = win->xdg_csd;
-  GHOST_SystemWayland *system = win->ghost_system;
+  GWL_WindowCSD *xdg_csd = win.xdg_csd;
+  GHOST_SystemWayland *system = win.ghost_system;
 
   /* Zero hides the margin: no border exists for full-screen & maximized windows,
    * a zero size means it's disabled (also accounting for rounding at extreme scales). */
@@ -946,7 +946,7 @@ static void gwl_window_csd_margin_update(GWL_Window *win)
   const GHOST_TWindowState state = gwl_window_state_get(win);
   if (!ELEM(state, GHOST_kWindowStateFullScreen, GHOST_kWindowStateMaximized)) {
     const GHOST_CSD_Params &params = system->getWindowCSD();
-    const int32_t margin_physical = (params.resize_margin_size * win->ghost_window->getDPIHint()) /
+    const int32_t margin_physical = (params.resize_margin_size * win.ghost_window->getDPIHint()) /
                                     GHOST_CSD_DPI_FRACTIONAL_BASE;
     margin_local = gwl_window_physical_to_surface_local(win, margin_physical);
   }
@@ -977,23 +977,23 @@ static void gwl_window_csd_margin_update(GWL_Window *win)
 
     xdg_csd->margin_surface = wl_compositor_create_surface(system->wl_compositor_get());
     ghost_wl_surface_tag_csd_margin(xdg_csd->margin_surface);
-    wl_surface_set_user_data(xdg_csd->margin_surface, win->ghost_window);
+    wl_surface_set_user_data(xdg_csd->margin_surface, win.ghost_window);
 
     xdg_csd->margin_subsurface = wl_subcompositor_get_subsurface(
-        subcompositor, xdg_csd->margin_surface, win->wl.surface);
+        subcompositor, xdg_csd->margin_surface, win.wl.surface);
     /* De-synchronize so the margin's state (buffer & viewport) applies on its own
      * commit, it's not tied to the main surface's frame timing. The position is the
      * exception, #wl_subsurface_set_position only applies on the parents commit,
      * in practice the parent commits on every size & state change. */
     wl_subsurface_set_desync(xdg_csd->margin_subsurface);
-    wl_subsurface_place_below(xdg_csd->margin_subsurface, win->wl.surface);
+    wl_subsurface_place_below(xdg_csd->margin_subsurface, win.wl.surface);
 
     xdg_csd->margin_viewport = wp_viewporter_get_viewport(viewporter, xdg_csd->margin_surface);
   }
 
   const int32_t window_size_local[2] = {
-      gwl_window_physical_to_surface_local(win, win->frame.size[0]),
-      gwl_window_physical_to_surface_local(win, win->frame.size[1]),
+      gwl_window_physical_to_surface_local(win, win.frame.size[0]),
+      gwl_window_physical_to_surface_local(win, win.frame.size[1]),
   };
 
   xdg_csd->margin_size_local = margin_local;
@@ -1015,13 +1015,13 @@ static void gwl_window_csd_margin_update(GWL_Window *win)
  * the compositor has to blend the whole window, marking everything but the corners opaque can
  * avoid that cost.
  */
-static void gwl_window_csd_opaque_region_update(GWL_Window *win)
+static void gwl_window_csd_opaque_region_update(GWL_Window &win)
 {
-  GHOST_SystemWayland *system = win->ghost_system;
+  GHOST_SystemWayland *system = win.ghost_system;
 
   const int32_t size_local[2] = {
-      gwl_window_physical_to_surface_local(win, win->frame.size[0]),
-      gwl_window_physical_to_surface_local(win, win->frame.size[1]),
+      gwl_window_physical_to_surface_local(win, win.frame.size[0]),
+      gwl_window_physical_to_surface_local(win, win.frame.size[1]),
   };
   if (size_local[0] <= 0 || size_local[1] <= 0) [[unlikely]] {
     return;
@@ -1029,11 +1029,11 @@ static void gwl_window_csd_opaque_region_update(GWL_Window *win)
 
   int32_t radius_local = 0;
   const GHOST_TWindowState state = gwl_window_state_get(win);
-  if (win->ghost_window->hasAlpha() &&
+  if (win.ghost_window->hasAlpha() &&
       !ELEM(state, GHOST_kWindowStateFullScreen, GHOST_kWindowStateMaximized))
   {
     const GHOST_CSD_Params &params = system->getWindowCSD();
-    const int32_t radius_physical = (params.corner_radius * win->ghost_window->getDPIHint()) /
+    const int32_t radius_physical = (params.corner_radius * win.ghost_window->getDPIHint()) /
                                     GHOST_CSD_DPI_FRACTIONAL_BASE;
     radius_local = gwl_window_physical_to_surface_local(win, radius_physical);
   }
@@ -1049,7 +1049,7 @@ static void gwl_window_csd_opaque_region_update(GWL_Window *win)
     /* Cut out the corners that are actually rounded. A corner squares off when either of the
      * edges meeting there is tiled, this must match #WM_window_csd_draw_corner_mask.
      * Coordinates are Y-down (the top of the window is zero). */
-    const GHOST_TWindowTiledFlag tiled = win->ghost_window->getTiledEdges();
+    const GHOST_TWindowTiledFlag tiled = win.ghost_window->getTiledEdges();
     const struct {
       int32_t xy[2];
       int edges;
@@ -1079,7 +1079,7 @@ static void gwl_window_csd_opaque_region_update(GWL_Window *win)
     }
   }
 
-  wl_surface_set_opaque_region(win->wl.surface, region);
+  wl_surface_set_opaque_region(win.wl.surface, region);
   /* The compositor copies the region, it doesn't take ownership. */
   wl_region_destroy(region);
 }
@@ -1089,30 +1089,30 @@ static void gwl_window_csd_opaque_region_update(GWL_Window *win)
  * Update the window's #GWL_WindowFrame.
  * The caller must handle locking & run from the main thread.
  */
-static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
+static void gwl_window_frame_update_from_pending_no_lock(GWL_Window &win)
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  GHOST_ASSERT(win->ghost_system->main_thread_id == std::this_thread::get_id(),
+  GHOST_ASSERT(win.ghost_system->main_thread_id == std::this_thread::get_id(),
                "Only from main thread!");
 
 #endif
 
 #ifdef WITH_GHOST_CSD
-  const bool state_changed = ((win->frame_pending.is_fullscreen != win->frame.is_fullscreen) ||
-                              (win->frame_pending.is_maximized != win->frame.is_maximized) ||
-                              (win->frame_pending.tiled_edges != win->frame.tiled_edges));
+  const bool state_changed = ((win.frame_pending.is_fullscreen != win.frame.is_fullscreen) ||
+                              (win.frame_pending.is_maximized != win.frame.is_maximized) ||
+                              (win.frame_pending.tiled_edges != win.frame.tiled_edges));
 #endif
 
-  const bool dpi_changed = win->frame_pending.fractional_scale != win->frame.fractional_scale;
+  const bool dpi_changed = win.frame_pending.fractional_scale != win.frame.fractional_scale;
   const bool scale_changed = dpi_changed ||
-                             (win->frame_pending.buffer_scale != win->frame.buffer_scale);
+                             (win.frame_pending.buffer_scale != win.frame.buffer_scale);
   bool surface_needs_commit = false;
   bool surface_needs_resize_for_backend = false;
   bool surface_needs_buffer_scale = false;
 
-  if (win->frame_pending.size[0] != 0 && win->frame_pending.size[1] != 0) {
-    if ((win->frame.size[0] != win->frame_pending.size[0]) ||
-        (win->frame.size[1] != win->frame_pending.size[1]))
+  if (win.frame_pending.size[0] != 0 && win.frame_pending.size[1] != 0) {
+    if ((win.frame.size[0] != win.frame_pending.size[0]) ||
+        (win.frame.size[1] != win.frame_pending.size[1]))
     {
       gwl_window_frame_pending_size_set(win,
                                         &surface_needs_commit,
@@ -1121,27 +1121,27 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
     }
   }
 
-  if (win->frame_pending.fractional_scale || win->frame.fractional_scale) {
+  if (win.frame_pending.fractional_scale || win.frame.fractional_scale) {
     gwl_window_frame_pending_fractional_scale_set(
         win, &surface_needs_commit, &surface_needs_buffer_scale);
   }
   else {
-    if (win->frame_pending.buffer_scale != win->frame.buffer_scale) {
-      win->frame.buffer_scale = win->frame_pending.buffer_scale;
+    if (win.frame_pending.buffer_scale != win.frame.buffer_scale) {
+      win.frame.buffer_scale = win.frame_pending.buffer_scale;
       surface_needs_buffer_scale = true;
     }
   }
 
   if (surface_needs_resize_for_backend) {
-    gwl_window_resize_for_backend(win, win->frame.size);
+    gwl_window_resize_for_backend(win, win.frame.size);
   }
 
   if (surface_needs_buffer_scale) {
-    wl_surface_set_buffer_scale(win->wl.surface, win->frame.buffer_scale);
+    wl_surface_set_buffer_scale(win.wl.surface, win.frame.buffer_scale);
   }
 
-  if (win->xdg_decor) {
-    GWL_XDG_Decor_Window &decor = *win->xdg_decor;
+  if (win.xdg_decor) {
+    GWL_XDG_Decor_Window &decor = *win.xdg_decor;
     if (decor.pending.ack_configure) {
       xdg_surface_ack_configure(decor.surface, decor.pending.ack_configure_serial);
       /* The XDG spec states a commit event is required after ACK configure. */
@@ -1159,46 +1159,45 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
     /* Postponing the commit avoids flickering when moving between monitors of different scale. */
     gwl_window_pending_actions_tag(win, PENDING_WINDOW_SURFACE_COMMIT);
 #else
-    wl_surface_commit(win->wl.surface);
+    wl_surface_commit(win.wl.surface);
 #endif
   }
 
   if (dpi_changed) {
-    GHOST_SystemWayland *system = win->ghost_system;
-    system->pushEvent(std::make_unique<GHOST_Event>(
-        system->getMilliSeconds(), GHOST_kEventWindowDPIHintChanged, win->ghost_window));
+    GHOST_SystemWayland &system = *win.ghost_system;
+    system.pushEvent(std::make_unique<GHOST_Event>(
+        system.getMilliSeconds(), GHOST_kEventWindowDPIHintChanged, win.ghost_window));
   }
 
-  if (win->frame.is_active != win->frame_pending.is_active) {
-    if (win->frame_pending.is_active) {
-      win->ghost_window->activate();
+  if (win.frame.is_active != win.frame_pending.is_active) {
+    if (win.frame_pending.is_active) {
+      win.ghost_window->activate();
     }
     else {
-      win->ghost_window->deactivate();
+      win.ghost_window->deactivate();
     }
   }
   else if (false) {
     /* Disabled, this can happen during debugging
      * when the window changed while the process has been paused. */
-    GHOST_ASSERT(
-        win->frame.is_active ==
-            (win->ghost_system->getWindowManager()->getActiveWindow() == win->ghost_window),
-        "GHOST internal active state does not match WAYLAND!");
+    GHOST_ASSERT(win.frame.is_active ==
+                     (win.ghost_system->getWindowManager()->getActiveWindow() == win.ghost_window),
+                 "GHOST internal active state does not match WAYLAND!");
   }
 
-  win->frame_pending.size[0] = win->frame.size[0];
-  win->frame_pending.size[1] = win->frame.size[1];
+  win.frame_pending.size[0] = win.frame.size[0];
+  win.frame_pending.size[1] = win.frame.size[1];
 
-  win->frame = win->frame_pending;
+  win.frame = win.frame_pending;
 
   /* Update the toplevel icon at the new scale (after the frame is fully synced). */
-  if (scale_changed && win->xdg_decor) {
-    win->ghost_system->xdg_toplevel_icon_update(win->ghost_window, win->xdg_decor->toplevel);
+  if (scale_changed && win.xdg_decor) {
+    win.ghost_system->xdg_toplevel_icon_update(win.ghost_window, win.xdg_decor->toplevel);
   }
 
   /* Signal not to apply the scale unless it's configured. */
-  win->frame_pending.size[0] = 0;
-  win->frame_pending.size[1] = 0;
+  win.frame_pending.size[0] = 0;
+  win.frame_pending.size[1] = 0;
 
   /* Run last to account for the updated window.
    * Note that we could attempt to minimize when this runs however as `layout_callback`
@@ -1212,7 +1211,7 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
    *
    * But not needed on activate/deactivate. */
 #ifdef WITH_GHOST_CSD
-  if (GWL_WindowCSD *xdg_csd = win->xdg_csd) {
+  if (GWL_WindowCSD *xdg_csd = win.xdg_csd) {
     const GHOST_TWindowState state = gwl_window_state_get(win);
     if (state == GHOST_kWindowStateFullScreen) {
       xdg_csd->csd_elems_num = 0;
@@ -1229,14 +1228,14 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
          * double click on the title-bar again. This would fail to un-maximize.
          * Given the issue is quite obscure and not actually part of a "reasonable" use case.
          * I'm going to accept the limitation. */
-        win->ghost_window->csd_elem_active_type_set(GHOST_kCSDTypeBody);
+        win.ghost_window->csd_elem_active_type_set(GHOST_kCSDTypeBody);
       }
     }
 
     /* Must run on all state changes so the "Decor" redraw event is always sent,
      * otherwise `wmWindow::windowstate` is left out of sync with GHOST, see: #153799. */
     if (state_changed) {
-      win->ghost_window->notify_decor_redraw();
+      win.ghost_window->notify_decor_redraw();
     }
 
     gwl_window_csd_geometry_update(win);
@@ -1246,10 +1245,10 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
 #endif /* WITH_GHOST_CSD */
 }
 
-[[maybe_unused]] static void gwl_window_frame_update_from_pending(GWL_Window *win)
+[[maybe_unused]] static void gwl_window_frame_update_from_pending(GWL_Window &win)
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  std::lock_guard lock_frame_guard{win->frame_pending_mutex};
+  std::lock_guard lock_frame_guard{win.frame_pending_mutex};
 #endif
   gwl_window_frame_update_from_pending_no_lock(win);
 }
@@ -1263,21 +1262,21 @@ static void gwl_window_frame_update_from_pending_no_lock(GWL_Window *win)
 /**
  * Return -1 if `output_a` has a scale smaller than `output_b`, 0 when there equal, otherwise 1.
  */
-static int output_scale_cmp(const GWL_Output *output_a, const GWL_Output *output_b)
+static int output_scale_cmp(const GWL_Output &output_a, const GWL_Output &output_b)
 {
-  if (output_a->scale < output_b->scale) {
+  if (output_a.scale < output_b.scale) {
     return -1;
   }
-  if (output_a->scale > output_b->scale) {
+  if (output_a.scale > output_b.scale) {
     return 1;
   }
-  if (output_a->has_scale_fractional || output_b->has_scale_fractional) {
-    const int scale_fractional_a = output_a->has_scale_fractional ?
-                                       output_a->scale_fractional :
-                                       (output_a->scale * FRACTIONAL_DENOMINATOR);
-    const int scale_fractional_b = output_b->has_scale_fractional ?
-                                       output_b->scale_fractional :
-                                       (output_b->scale * FRACTIONAL_DENOMINATOR);
+  if (output_a.has_scale_fractional || output_b.has_scale_fractional) {
+    const int scale_fractional_a = output_a.has_scale_fractional ?
+                                       output_a.scale_fractional :
+                                       (output_a.scale * FRACTIONAL_DENOMINATOR);
+    const int scale_fractional_b = output_b.has_scale_fractional ?
+                                       output_b.scale_fractional :
+                                       (output_b.scale * FRACTIONAL_DENOMINATOR);
     if (scale_fractional_a < scale_fractional_b) {
       return -1;
     }
@@ -1294,7 +1293,7 @@ static int outputs_max_scale_or_default(const std::span<GWL_Output *const> outpu
 {
   const GWL_Output *output_max = nullptr;
   for (const GWL_Output *reg_output : outputs) {
-    if (!output_max || (output_scale_cmp(output_max, reg_output) == -1)) {
+    if (!output_max || (output_scale_cmp(*output_max, *reg_output) == -1)) {
       output_max = reg_output;
     }
   }
@@ -1322,7 +1321,7 @@ static int outputs_uniform_scale_or_default(const std::span<GWL_Output *const> o
     if (!output_uniform) {
       output_uniform = reg_output;
     }
-    else if (output_scale_cmp(output_uniform, reg_output) != 0) {
+    else if (output_scale_cmp(*output_uniform, *reg_output) != 0) {
       /* Non-uniform. */
       output_uniform = nullptr;
       break;
@@ -1361,10 +1360,10 @@ static void xdg_toplevel_handle_configure(void *data,
   /* TODO: log `states`, not urgent. */
   CLOG_DEBUG(LOG, "configure (size=[%d, %d])", width, height);
 
-  GWL_Window *win = static_cast<GWL_Window *>(data);
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  std::lock_guard lock_frame_guard{win->frame_pending_mutex};
+  std::lock_guard lock_frame_guard{win.frame_pending_mutex};
 #endif
 
   const int32_t size[2] = {width, height};
@@ -1373,27 +1372,27 @@ static void xdg_toplevel_handle_configure(void *data,
       /* Values may be zero, in this case the client should choose. */
       continue;
     }
-    win->frame_pending.size[i] = win->frame.fractional_scale ?
-                                     gwl_window_fractional_to_viewport_round(win->frame, size[i]) :
-                                     (size[i] * win->frame.buffer_scale);
+    win.frame_pending.size[i] = win.frame.fractional_scale ?
+                                    gwl_window_fractional_to_viewport_round(win.frame, size[i]) :
+                                    (size[i] * win.frame.buffer_scale);
   }
 
-  win->frame_pending.is_maximized = false;
-  win->frame_pending.is_fullscreen = false;
-  win->frame_pending.is_active = false;
+  win.frame_pending.is_maximized = false;
+  win.frame_pending.is_fullscreen = false;
+  win.frame_pending.is_active = false;
 
   int tiled_edges = GHOST_kWindowTiledNone;
   enum xdg_toplevel_state *state;
   WL_ARRAY_FOR_EACH (state, states) {
     switch (*state) {
       case XDG_TOPLEVEL_STATE_MAXIMIZED:
-        win->frame_pending.is_maximized = true;
+        win.frame_pending.is_maximized = true;
         break;
       case XDG_TOPLEVEL_STATE_FULLSCREEN:
-        win->frame_pending.is_fullscreen = true;
+        win.frame_pending.is_fullscreen = true;
         break;
       case XDG_TOPLEVEL_STATE_ACTIVATED:
-        win->frame_pending.is_active = true;
+        win.frame_pending.is_active = true;
         break;
       /* Only sent by compositors supporting `xdg_shell` version 2 or newer. */
       case XDG_TOPLEVEL_STATE_TILED_LEFT:
@@ -1412,16 +1411,16 @@ static void xdg_toplevel_handle_configure(void *data,
         break;
     }
   }
-  win->frame_pending.tiled_edges = GHOST_TWindowTiledFlag(tiled_edges);
+  win.frame_pending.tiled_edges = GHOST_TWindowTiledFlag(tiled_edges);
 }
 
 static void xdg_toplevel_handle_close(void *data, xdg_toplevel * /*xdg_toplevel*/)
 {
   CLOG_DEBUG(LOG, "close");
 
-  GWL_Window *win = static_cast<GWL_Window *>(data);
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
 
-  win->ghost_window->close();
+  win.ghost_window->close();
 }
 
 static void xdg_toplevel_handle_configure_bounds(void *data,
@@ -1433,8 +1432,8 @@ static void xdg_toplevel_handle_configure_bounds(void *data,
   CLOG_DEBUG(LOG, "configure_bounds (size=[%d, %d])", width, height);
 
   /* No need to lock as this only runs on window creation. */
-  GWL_Window *win = static_cast<GWL_Window *>(data);
-  GWL_XDG_Decor_Window &decor = *win->xdg_decor;
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
+  GWL_XDG_Decor_Window &decor = *win.xdg_decor;
   if (decor.initial_configure_seen == false) {
     decor.initial_bounds[0] = width;
     decor.initial_bounds[1] = height;
@@ -1465,9 +1464,9 @@ static void xdg_toplevel_handle_wm_capabilities(void *data,
     }
   }
 
-  GWL_Window *win = static_cast<GWL_Window *>(data);
-  win->wm_capabilities_mask = type_mask;
-  if (win->xdg_csd) {
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
+  win.wm_capabilities_mask = type_mask;
+  if (win.xdg_csd) {
     gwl_window_csd_layout_apply(win);
   }
 
@@ -1503,25 +1502,25 @@ static void xdg_activation_handle_done(void *data,
                                        xdg_activation_token_v1 *xdg_activation_token_v1,
                                        const char *token)
 {
-  GWL_Window *win = static_cast<GWL_Window *>(data);
-  if (xdg_activation_token_v1 != win->xdg.activation_token) {
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
+  if (xdg_activation_token_v1 != win.xdg.activation_token) {
     return;
   }
 
-  GHOST_SystemWayland *system = win->ghost_system;
-  xdg_activation_v1 *activation_manager = system->xdg_activation_manager_get();
-  xdg_activation_v1_activate(activation_manager, token, win->wl.surface);
-  xdg_activation_token_v1_destroy(win->xdg.activation_token);
-  win->xdg.activation_token = nullptr;
+  GHOST_SystemWayland &system = *win.ghost_system;
+  xdg_activation_v1 *activation_manager = system.xdg_activation_manager_get();
+  xdg_activation_v1_activate(activation_manager, token, win.wl.surface);
+  xdg_activation_token_v1_destroy(win.xdg.activation_token);
+  win.xdg.activation_token = nullptr;
 }
 
 static const xdg_activation_token_v1_listener xdg_activation_listener = {
     /*done*/ xdg_activation_handle_done,
 };
 
-static const xdg_activation_token_v1_listener *xdg_activation_listener_get()
+static const xdg_activation_token_v1_listener &xdg_activation_listener_get()
 {
-  return &xdg_activation_listener;
+  return xdg_activation_listener;
 }
 
 /** \} */
@@ -1545,11 +1544,11 @@ static void wp_fractional_scale_handle_preferred_scale(
              "preferred_scale (preferred_scale=%.6f)",
              double(preferred_scale) / FRACTIONAL_DENOMINATOR);
 
-  GWL_Window *win = static_cast<GWL_Window *>(data);
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
 
-  if (win->frame_pending.fractional_scale_preferred != int(preferred_scale)) {
-    win->frame_pending.fractional_scale_preferred = preferred_scale;
-    win->ghost_window->outputs_changed_update_scale_tag();
+  if (win.frame_pending.fractional_scale_preferred != int(preferred_scale)) {
+    win.frame_pending.fractional_scale_preferred = preferred_scale;
+    win.ghost_window->outputs_changed_update_scale_tag();
   }
 }
 
@@ -1587,9 +1586,9 @@ static void image_description_handle_ready(void *data,
                                            uint32_t identity)
 {
   CLOG_INFO(LOG, "ready (identity=%u)", identity);
-  GWL_ImageDescriptionWait *wait = static_cast<GWL_ImageDescriptionWait *>(data);
-  wait->done = true;
-  wait->ready = true;
+  GWL_ImageDescriptionWait &wait = *static_cast<GWL_ImageDescriptionWait *>(data);
+  wait.done = true;
+  wait.ready = true;
 }
 
 #ifdef WP_IMAGE_DESCRIPTION_V1_READY2_SINCE_VERSION
@@ -1629,9 +1628,9 @@ static void xdg_toplevel_decoration_handle_configure(
 {
   CLOG_DEBUG(LOG, "configure (mode=%u)", mode);
 
-  GWL_Window *win = static_cast<GWL_Window *>(data);
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
 
-  win->xdg_decor->mode = (zxdg_toplevel_decoration_v1_mode)mode;
+  win.xdg_decor->mode = (zxdg_toplevel_decoration_v1_mode)mode;
 }
 
 static const zxdg_toplevel_decoration_v1_listener xdg_toplevel_decoration_v1_listener = {
@@ -1653,9 +1652,9 @@ static void xdg_surface_handle_configure(void *data,
                                          xdg_surface *xdg_surface,
                                          const uint32_t serial)
 {
-  GWL_Window *win = static_cast<GWL_Window *>(data);
+  GWL_Window &win = *static_cast<GWL_Window *>(data);
 
-  if (win->xdg_decor->surface != xdg_surface) {
+  if (win.xdg_decor->surface != xdg_surface) {
     CLOG_DEBUG(LOG, "configure (skipped)");
     return;
   }
@@ -1664,12 +1663,12 @@ static void xdg_surface_handle_configure(void *data,
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_frame_guard{static_cast<GWL_Window *>(data)->frame_pending_mutex};
 #endif
-  win->xdg_decor->pending.ack_configure = true;
-  win->xdg_decor->pending.ack_configure_serial = serial;
+  win.xdg_decor->pending.ack_configure = true;
+  win.xdg_decor->pending.ack_configure_serial = serial;
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  const GHOST_SystemWayland *system = win->ghost_system;
-  const bool is_main_thread = system->main_thread_id == std::this_thread::get_id();
+  const GHOST_SystemWayland &system = *win.ghost_system;
+  const bool is_main_thread = system.main_thread_id == std::this_thread::get_id();
   if (!is_main_thread) {
     /* NOTE(@ideasman42): this only gets one redraw,
      * I could not find a case where this causes problems. */
@@ -1706,9 +1705,9 @@ static void surface_handle_enter(void *data, wl_surface * /*wl_surface*/, wl_out
   CLOG_DEBUG(LOG, "enter");
 
   GWL_Output *reg_output = ghost_wl_output_user_data(wl_output);
-  GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(data);
-  if (win->outputs_enter(reg_output)) {
-    win->outputs_changed_update_scale_tag();
+  GHOST_WindowWayland &win = *static_cast<GHOST_WindowWayland *>(data);
+  if (win.outputs_enter(reg_output)) {
+    win.outputs_changed_update_scale_tag();
   }
 }
 
@@ -1721,9 +1720,9 @@ static void surface_handle_leave(void *data, wl_surface * /*wl_surface*/, wl_out
   CLOG_DEBUG(LOG, "leave");
 
   GWL_Output *reg_output = ghost_wl_output_user_data(wl_output);
-  GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(data);
-  if (win->outputs_leave(reg_output)) {
-    win->outputs_changed_update_scale_tag();
+  GHOST_WindowWayland &win = *static_cast<GHOST_WindowWayland *>(data);
+  if (win.outputs_leave(reg_output)) {
+    win.outputs_changed_update_scale_tag();
   }
 }
 
@@ -1767,7 +1766,7 @@ static const wl_surface_listener wl_surface_listener = {
  * WAYLAND specific implementation of the #GHOST_Window interface.
  * \{ */
 
-GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
+GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland &system,
                                          const char *title,
                                          const int32_t /*left*/,
                                          const int32_t /*top*/,
@@ -1781,19 +1780,19 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
                                          const bool exclusive,
                                          const GHOST_GPUDevice &preferred_device)
     : GHOST_Window(width, height, state, context_params, exclusive),
-      system_(system),
+      system_(&system),
       window_(new GWL_Window),
       preferred_device_(preferred_device)
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  std::lock_guard lock_server_guard{*system->server_mutex};
+  std::lock_guard lock_server_guard{*system.server_mutex};
 #endif
 
   window_->ghost_window = this;
-  window_->ghost_system = system;
+  window_->ghost_system = &system;
   window_->ghost_context_type = type;
 
-  wl_display *display = system->wl_display_get();
+  wl_display *display = system.wl_display_get();
 
   /* NOTE(@ideasman42): The scale set here to avoid flickering on startup.
    * When all monitors use the same scale (which is quite common) there aren't any problems.
@@ -1828,7 +1827,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
   wl_surface_add_listener(window_->wl.surface, &wl_surface_listener, window_);
 
   wp_fractional_scale_manager_v1 *fractional_scale_manager =
-      system->wp_fractional_scale_manager_get();
+      system.wp_fractional_scale_manager_get();
   if (fractional_scale_manager) {
     window_->wp.fractional_scale_handle = wp_fractional_scale_manager_v1_get_fractional_scale(
         fractional_scale_manager, window_->wl.surface);
@@ -1864,14 +1863,14 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     }
   }
 
-  gwl_window_title_set(window_, title);
+  gwl_window_title_set(*window_, title);
 
   wl_surface_set_user_data(window_->wl.surface, this);
 
   /* Commit & dispatch until the initial configure has been seen.
    * Failure exits with an error, simply prevent an eternal loop. */
   const auto wayland_dispatch_until_configure_seen_or_error_fn = [&]() {
-    GWL_XDG_Decor_Window &decor = *window_->xdg_decor;
+    const GWL_XDG_Decor_Window &decor = *window_->xdg_decor;
     while (!decor.initial_configure_seen && !ghost_wl_display_report_error_if_set(display)) {
       wl_display_flush(display);
       wl_display_dispatch(display);
@@ -1917,7 +1916,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
   if (window_->xdg_decor && system_->use_window_frame_csd_get()) {
     window_->xdg_csd = new GWL_WindowCSD;
     /* Apply capabilities received while dispatching the initial configure. */
-    gwl_window_csd_layout_apply(window_);
+    gwl_window_csd_layout_apply(*window_);
     /* Rounded corners require the compositor to blend the surface. */
     want_context_params_.use_alpha = system_->getWindowCSD().corner_radius > 0;
   }
@@ -1964,7 +1963,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     /* Always commit and set the scale. */
     bool surface_needs_commit_dummy = false, surface_needs_buffer_scale_dummy = false;
     gwl_window_frame_pending_fractional_scale_set_notest(
-        window_, &surface_needs_commit_dummy, &surface_needs_buffer_scale_dummy);
+        *window_, &surface_needs_commit_dummy, &surface_needs_buffer_scale_dummy);
   }
   else if (early_buffer_scale != 0) {
     /* Non-fractional scale is known. */
@@ -2055,7 +2054,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
      * This window is considered invalid and will be removed. */
   }
   else {
-    gwl_window_state_set(window_, state);
+    gwl_window_state_set(*window_, state);
   }
 
   /* Color management */
@@ -2064,13 +2063,13 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
   if (type == GHOST_kDrawingContextTypeVulkan &&
       GHOST_ContextVK::supportsWaylandColorManagement() == GHOST_kSuccess)
   {
-    color_manager = system->wp_color_manager_get();
+    color_manager = system.wp_color_manager_get();
   }
 #endif
   if (color_manager) {
     wp_image_description_v1 *image_description = nullptr;
 
-    if (system->supports_color_manager_extended_srgb_linear()) {
+    if (system.supports_color_manager_extended_srgb_linear()) {
       wp_image_description_creator_params_v1 *image_creator_params =
           wp_color_manager_v1_create_parametric_creator(color_manager);
       wp_image_description_creator_params_v1_set_tf_named(
@@ -2083,7 +2082,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
       hdr_info_.wide_gamut_enabled = true;
       hdr_info_.sdr_white_level = 1.0f;
     }
-    else if (system->supports_color_manager_feature_windows_scrgb()) {
+    else if (system.supports_color_manager_feature_windows_scrgb()) {
       /* Create an image description compatible with MS-Windows specific definition of scRGB.
        *
        * NOTE: This code-path is being used by NVIDIA 595 and higher.
@@ -2111,8 +2110,8 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     if (image_description) {
       /* Wait for ready/failed on a dedicated queue to avoid re-entering other listeners.
        * Using a not-yet-ready description could cause a fatal protocol error. */
-      wl_display *display = system->wl_display_get();
-      wl_event_queue *event_queue = system->wp_color_manager_queue_get();
+      wl_display *display = system.wl_display_get();
+      wl_event_queue *event_queue = system.wp_color_manager_queue_get();
       wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(image_description), event_queue);
 
       GWL_ImageDescriptionWait wait = {false, false};
@@ -2145,7 +2144,7 @@ GHOST_WindowWayland::GHOST_WindowWayland(GHOST_SystemWayland *system,
     /* Whether the corners can be cut away is only known once the context exists, the first window
      * frame should reflect that. Without this the compositor would keep treating the corners as
      * opaque, showing them as solid blocks. */
-    gwl_window_csd_opaque_region_update(window_);
+    gwl_window_csd_opaque_region_update(*window_);
   }
 #endif
 
@@ -2248,7 +2247,7 @@ GHOST_WindowWayland::~GHOST_WindowWayland()
   wl_display_flush(system_->wl_display_get());
 
   if (window_->cursor_generator) {
-    gwl_window_cursor_custom_free(window_->cursor_generator);
+    gwl_window_cursor_custom_free(*window_->cursor_generator);
   }
 
   delete window_;
@@ -2349,7 +2348,7 @@ bool GHOST_WindowWayland::getCursorGrabUseSoftwareDisplay()
 }
 
 GHOST_TSuccess GHOST_WindowWayland::setWindowCustomCursorGenerator(
-    GHOST_CursorGenerator *cursor_generator)
+    GHOST_CursorGenerator &cursor_generator)
 {
   /* Before this, all logic is just setting up the cursor. */
 #ifdef USE_EVENT_BACKGROUND_THREAD
@@ -2357,9 +2356,9 @@ GHOST_TSuccess GHOST_WindowWayland::setWindowCustomCursorGenerator(
 #endif
   cursor_shape_ = GHOST_kStandardCursorCustom;
   if (window_->cursor_generator) {
-    gwl_window_cursor_custom_free(window_->cursor_generator);
+    gwl_window_cursor_custom_free(*window_->cursor_generator);
   }
-  window_->cursor_generator = cursor_generator;
+  window_->cursor_generator = &cursor_generator;
 
   GHOST_TSuccess success = cursor_shape_refresh();
 
@@ -2392,7 +2391,7 @@ GHOST_TSuccess GHOST_WindowWayland::setWindowCustomCursorShape(const uint8_t *bi
   return GHOST_kFailure;
 }
 
-GHOST_TSuccess GHOST_WindowWayland::getCursorBitmap(GHOST_CursorBitmapRef *bitmap)
+GHOST_TSuccess GHOST_WindowWayland::getCursorBitmap(GHOST_CursorBitmapRef &bitmap)
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_server_guard{*system_->server_mutex};
@@ -2410,7 +2409,7 @@ void GHOST_WindowWayland::setTitle(const char *title)
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_server_guard{*system_->server_mutex};
 #endif
-  gwl_window_title_set(window_, title);
+  gwl_window_title_set(*window_, title);
 }
 
 std::string GHOST_WindowWayland::getTitle() const
@@ -2453,7 +2452,7 @@ GHOST_TSuccess GHOST_WindowWayland::setClientSize(const uint32_t width, const ui
   frame_pending.size[1] = height;
   gwl_round_int2_by(frame_pending.size, frame_pending.buffer_scale);
 
-  gwl_window_frame_pending_size_set(window_, nullptr, nullptr, nullptr);
+  gwl_window_frame_pending_size_set(*window_, nullptr, nullptr, nullptr);
 
   return GHOST_kSuccess;
 }
@@ -2520,7 +2519,7 @@ GHOST_TSuccess GHOST_WindowWayland::setState(GHOST_TWindowState state)
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_server_guard{*system_->server_mutex};
 #endif
-  return gwl_window_state_set(window_, state) ? GHOST_kSuccess : GHOST_kFailure;
+  return gwl_window_state_set(*window_, state) ? GHOST_kSuccess : GHOST_kFailure;
 }
 
 GHOST_TWindowState GHOST_WindowWayland::getState() const
@@ -2528,7 +2527,7 @@ GHOST_TWindowState GHOST_WindowWayland::getState() const
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_server_guard{*system_->server_mutex};
 #endif
-  return gwl_window_state_get(window_);
+  return gwl_window_state_get(*window_);
 }
 
 GHOST_TSuccess GHOST_WindowWayland::invalidate()
@@ -2543,7 +2542,7 @@ GHOST_TSuccess GHOST_WindowWayland::setOrder(GHOST_TWindowOrder order)
    * do that as the compositor will likely raise the window as well.
    * Although it's not ideal that raising does something but lowering a window is ignored. */
   if (order == GHOST_kWindowOrderTop) {
-    gwl_window_activate(window_);
+    gwl_window_activate(*window_);
   }
 
   return GHOST_kSuccess;
@@ -2620,12 +2619,12 @@ void GHOST_WindowWayland::beginIME(
     const int32_t x, const int32_t y, const int32_t w, const int32_t h, const bool completed)
 {
   /* WAYLAND anchors the rectangle at its top-left. */
-  system_->ime_begin(this, x, y - h, w, h, completed);
+  system_->ime_begin(*this, x, y - h, w, h, completed);
 }
 
 void GHOST_WindowWayland::endIME()
 {
-  system_->ime_end(this);
+  system_->ime_end(*this);
 }
 
 #endif
@@ -2661,11 +2660,11 @@ const GWL_WindowScaleParams &GHOST_WindowWayland::scale_params_get() const
 {
   /* NOTE(@ideasman42): This could be kept initialized,
    * since it's such a small struct it's not so important. */
-  GWL_WindowScaleParams *scale_params = &window_->scale_params;
-  scale_params->is_fractional = (window_->frame.fractional_scale != 0);
-  scale_params->scale = scale_params->is_fractional ? window_->frame.fractional_scale :
-                                                      window_->frame.buffer_scale;
-  return *scale_params;
+  GWL_WindowScaleParams &scale_params = window_->scale_params;
+  scale_params.is_fractional = (window_->frame.fractional_scale != 0);
+  scale_params.scale = scale_params.is_fractional ? window_->frame.fractional_scale :
+                                                    window_->frame.buffer_scale;
+  return scale_params;
 }
 
 wl_fixed_t GHOST_WindowWayland::wl_fixed_from_window(wl_fixed_t value) const
@@ -2775,11 +2774,11 @@ GHOST_TSuccess GHOST_WindowWayland::cursor_shape_refresh()
 {
 #ifdef USE_EVENT_BACKGROUND_THREAD
   if (system_->main_thread_id != std::this_thread::get_id()) {
-    gwl_window_pending_actions_tag(window_, PENDING_WINDOW_CURSOR_SHAPE_REFRESH);
+    gwl_window_pending_actions_tag(*window_, PENDING_WINDOW_CURSOR_SHAPE_REFRESH);
     return GHOST_kSuccess;
   }
 #endif
-  return gwl_window_cursor_shape_refresh(cursor_shape_, window_->cursor_generator, system_);
+  return gwl_window_cursor_shape_refresh(cursor_shape_, window_->cursor_generator, *system_);
 }
 
 void GHOST_WindowWayland::outputs_changed_update_scale_tag()
@@ -2788,7 +2787,7 @@ void GHOST_WindowWayland::outputs_changed_update_scale_tag()
 
   /* NOTE: if deferring causes problems, it could be isolated to the first scale initialization
    * See: #GWL_WindowFrame::is_scale_init. */
-  gwl_window_pending_actions_tag(window_, PENDING_OUTPUT_SCALE_UPDATE_DEFERRED);
+  gwl_window_pending_actions_tag(*window_, PENDING_OUTPUT_SCALE_UPDATE_DEFERRED);
 #else
   outputs_changed_update_scale();
 #endif
@@ -2804,7 +2803,7 @@ bool GHOST_WindowWayland::outputs_changed_update_scale()
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
   if (system_->main_thread_id != std::this_thread::get_id()) {
-    gwl_window_pending_actions_tag(window_, PENDING_OUTPUT_SCALE_UPDATE);
+    gwl_window_pending_actions_tag(*window_, PENDING_OUTPUT_SCALE_UPDATE);
     return false;
   }
 #endif
@@ -2907,14 +2906,14 @@ bool GHOST_WindowWayland::outputs_changed_update_scale()
         window_->frame_pending.size[i] = (value * scale_next) / scale_prev;
       }
       if (window_->frame_pending.buffer_scale > 1) {
-        gwl_round_int_by(&window_->frame_pending.size[i], window_->frame_pending.buffer_scale);
+        gwl_round_int_by(window_->frame_pending.size[i], window_->frame_pending.buffer_scale);
       }
     }
     do_frame_update = true;
   }
 
   if (do_frame_update) {
-    gwl_window_frame_update_from_pending_no_lock(window_);
+    gwl_window_frame_update_from_pending_no_lock(*window_);
     changed = true;
   }
 
@@ -2942,8 +2941,8 @@ void GHOST_WindowWayland::pending_actions_handle()
 {
   /* Caller must lock `server_mutex`, while individual actions could lock,
    * it's simpler to lock once when handling all window actions. */
-  GWL_Window *win = window_;
-  GHOST_ASSERT(win->ghost_system->main_thread_id == std::this_thread::get_id(),
+  GWL_Window &win = *window_;
+  GHOST_ASSERT(win.ghost_system->main_thread_id == std::this_thread::get_id(),
                "Run from main thread!");
 
   gwl_window_pending_actions_handle(win);
@@ -2961,11 +2960,11 @@ xdg_toplevel *GHOST_WindowWayland::xdg_toplevel_get()
   return nullptr;
 }
 
-GHOST_TWindowState GHOST_WindowWayland::xdg_toplevel_state_get()
+GHOST_TWindowState GHOST_WindowWayland::xdg_toplevel_state_get() const
 {
   /* This mainly exists for the moment for CSD buttons.
    * #getState can't be used as it causes a deadlock. */
-  return gwl_window_state_get(window_);
+  return gwl_window_state_get(*window_);
 }
 
 GHOST_TCSD_Type GHOST_WindowWayland::csd_elem_active_type_get() const
@@ -2978,10 +2977,10 @@ void GHOST_WindowWayland::csd_elem_active_type_set(GHOST_TCSD_Type type)
   GHOST_ASSERT(this->system_->use_window_frame_csd_get(), "caller must ensure");
   window_->xdg_csd->active_type = type;
 }
-const GHOST_CSD_Elem *GHOST_WindowWayland::csd_layout(int *r_num)
+const GHOST_CSD_Elem *GHOST_WindowWayland::csd_layout(int &r_num) const
 {
   GHOST_ASSERT(this->system_->use_window_frame_csd_get(), "caller must ensure");
-  *r_num = window_->xdg_csd->csd_elems_num;
+  r_num = window_->xdg_csd->csd_elems_num;
   return window_->xdg_csd->csd_elems;
 }
 
@@ -2990,9 +2989,9 @@ void GHOST_WindowWayland::csd_layout_refresh()
   if (!window_->xdg_csd) {
     return;
   }
-  gwl_window_csd_layout_apply(window_);
-  if (gwl_window_state_get(window_) != GHOST_kWindowStateFullScreen) {
-    gwl_window_csd_elems_update(window_);
+  gwl_window_csd_layout_apply(*window_);
+  if (gwl_window_state_get(*window_) != GHOST_kWindowStateFullScreen) {
+    gwl_window_csd_elems_update(*window_);
   }
   this->notify_decor_redraw();
 }
@@ -3007,10 +3006,10 @@ void GHOST_WindowWayland::csd_margin_geometry_get(int32_t &r_margin_size,
                                                   int32_t r_window_size[2]) const
 {
   GHOST_ASSERT(this->system_->use_window_frame_csd_get(), "caller must ensure");
-  const GWL_WindowCSD *xdg_csd = window_->xdg_csd;
-  r_margin_size = xdg_csd->margin_size_local;
-  r_window_size[0] = xdg_csd->margin_window_size_local[0];
-  r_window_size[1] = xdg_csd->margin_window_size_local[1];
+  const GWL_WindowCSD &xdg_csd = *window_->xdg_csd;
+  r_margin_size = xdg_csd.margin_size_local;
+  r_window_size[0] = xdg_csd.margin_window_size_local[0];
+  r_window_size[1] = xdg_csd.margin_window_size_local[1];
 }
 
 #endif /* WITH_GHOST_CSD */

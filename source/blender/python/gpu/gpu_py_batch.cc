@@ -35,9 +35,9 @@ namespace blender {
 /** \name Utility Functions
  * \{ */
 
-static bool pygpu_batch_is_program_or_error(BPyGPUBatch *self)
+static bool pygpu_batch_is_program_or_error(const BPyGPUBatch &self)
 {
-  if (!self->batch->shader) {
+  if (!self.batch->shader) {
     PyErr_SetString(PyExc_RuntimeError, "batch does not have any program assigned to it");
     return false;
   }
@@ -103,9 +103,9 @@ static PyObject *pygpu_batch__tp_new(PyTypeObject * /*type*/, PyObject *args, Py
     return nullptr;
   }
 
-  gpu::Batch *batch = GPU_batch_create(GPUPrimType(prim_type.value_found),
-                                       py_vertbuf->buf,
-                                       py_indexbuf ? py_indexbuf->elem : nullptr);
+  gpu::Batch *batch = &GPU_batch_create(GPUPrimType(prim_type.value_found),
+                                        py_vertbuf->buf,
+                                        py_indexbuf ? py_indexbuf->elem : nullptr);
 
   BPyGPUBatch *ret = reinterpret_cast<BPyGPUBatch *>(BPyGPUBatch_CreatePyObject(batch));
 
@@ -147,12 +147,13 @@ static PyObject *pygpu_batch_vertbuf_add(BPyGPUBatch *self, BPyGPUVertBuf *py_bu
     return nullptr;
   }
 
-  if (GPU_vertbuf_get_vertex_len(self->batch->verts[0]) != GPU_vertbuf_get_vertex_len(py_buf->buf))
+  if (GPU_vertbuf_get_vertex_len(*self->batch->verts[0]) !=
+      GPU_vertbuf_get_vertex_len(*py_buf->buf))
   {
     PyErr_Format(PyExc_TypeError,
                  "Expected %d length, got %d",
-                 GPU_vertbuf_get_vertex_len(self->batch->verts[0]),
-                 GPU_vertbuf_get_vertex_len(py_buf->buf));
+                 GPU_vertbuf_get_vertex_len(*self->batch->verts[0]),
+                 GPU_vertbuf_get_vertex_len(*py_buf->buf));
     return nullptr;
   }
 
@@ -168,7 +169,7 @@ static PyObject *pygpu_batch_vertbuf_add(BPyGPUBatch *self, BPyGPUVertBuf *py_bu
   PyList_Append(self->references, reinterpret_cast<PyObject *>(py_buf));
 #endif
 
-  GPU_batch_vertbuf_add(self->batch, py_buf->buf, false);
+  GPU_batch_vertbuf_add(*self->batch, py_buf->buf, false);
   Py_RETURN_NONE;
 }
 
@@ -176,15 +177,15 @@ static PyObject *pygpu_batch_vertbuf_add(BPyGPUBatch *self, BPyGPUVertBuf *py_bu
  * Hold a reference to `py_shader` in the batch `references` list,
  * replacing any previously referenced shader.
  */
-static void pygpu_batch_shader_set_reference_only(BPyGPUBatch *self, BPyGPUShader *py_shader)
+static void pygpu_batch_shader_set_reference_only(BPyGPUBatch &self, BPyGPUShader *py_shader)
 {
 #ifdef USE_GPU_PY_REFERENCES
   /* Remove existing user (if any), hold new user. */
-  int i = PyList_GET_SIZE(self->references);
+  int i = PyList_GET_SIZE(self.references);
   while (--i != -1) {
-    PyObject *py_shader_test = PyList_GET_ITEM(self->references, i);
+    PyObject *py_shader_test = PyList_GET_ITEM(self.references, i);
     if (BPyGPUShader_Check(py_shader_test)) {
-      PyList_SET_ITEM(self->references, i, reinterpret_cast<PyObject *>(py_shader));
+      PyList_SET_ITEM(self.references, i, reinterpret_cast<PyObject *>(py_shader));
       Py_INCREF(py_shader);
       Py_DECREF(py_shader_test);
       /* Only ever reference one shader. */
@@ -193,25 +194,25 @@ static void pygpu_batch_shader_set_reference_only(BPyGPUBatch *self, BPyGPUShade
   }
   if (i == -1) {
     /* No references set in the loop, so add it here. */
-    PyList_Append(self->references, reinterpret_cast<PyObject *>(py_shader));
+    PyList_Append(self.references, reinterpret_cast<PyObject *>(py_shader));
   }
 #else
-  UNUSED_VARS(self, py_shader);
+  UNUSED_VARS(&self, py_shader);
 #endif
 }
 
 /**
  * A safe version of #GPU_batch_set_shader that holds a reference to keep the shader alive.
  */
-static void pygpu_batch_shader_set(BPyGPUBatch *self, BPyGPUShader *py_shader)
+static void pygpu_batch_shader_set(BPyGPUBatch &self, BPyGPUShader &py_shader)
 {
   /* Assign & bind even when unchanged as scripts may rely on the bind side-effect. */
-  const bool shader_changed = self->batch->shader != py_shader->shader;
+  const bool shader_changed = self.batch->shader != py_shader.shader;
 
-  GPU_batch_set_shader(self->batch, py_shader->shader);
+  GPU_batch_set_shader(self.batch, py_shader.shader);
 
   if (shader_changed) {
-    pygpu_batch_shader_set_reference_only(self, py_shader);
+    pygpu_batch_shader_set_reference_only(self, &py_shader);
   }
 }
 
@@ -246,7 +247,7 @@ static PyObject *pygpu_batch_program_set(BPyGPUBatch *self, BPyGPUShader *py_sha
     return nullptr;
   }
 
-  pygpu_batch_shader_set(self, py_shader);
+  pygpu_batch_shader_set(*self, *py_shader);
 
   Py_RETURN_NONE;
 }
@@ -255,23 +256,23 @@ static PyObject *pygpu_batch_program_set(BPyGPUBatch *self, BPyGPUShader *py_sha
  * Verify if the Shader is compatible with the batch and can be used for rendering.
  * Derived from `polyline_draw_workaround` in `gpu_immediate.cc`.
  */
-static const char *pygpu_shader_check_compatibility(gpu::Batch *batch)
+static const char *pygpu_shader_check_compatibility(const gpu::Batch &batch)
 {
-  if (!batch->shader) {
+  if (!batch.shader) {
     return nullptr;
   }
 
   /* Currently only POLYLINE shaders are checked. */
-  if (!bpygpu_shader_is_polyline(batch->shader)) {
+  if (!bpygpu_shader_is_polyline(batch.shader)) {
     return nullptr;
   }
 
   /* Check batch compatibility with shader. */
-  for (auto *vert : Span(batch->verts, ARRAY_SIZE(batch->verts))) {
+  for (const auto *vert : Span(batch.verts, ARRAY_SIZE(batch.verts))) {
     if (!vert) {
       continue;
     }
-    GPUVertFormat &format = vert->format;
+    const GPUVertFormat &format = vert->format;
     if ((format.stride % 4) != 0) {
       return "For POLYLINE shaders, only 4-byte aligned formats are supported";
     }
@@ -279,22 +280,22 @@ static const char *pygpu_shader_check_compatibility(gpu::Batch *batch)
     int pos_attr_id = -1;
     int col_attr_id = -1;
     for (uint a_idx = 0; a_idx < format.attr_len; a_idx++) {
-      const GPUVertAttr *a = &format.attrs[a_idx];
-      if ((a->offset % 4) != 0) {
+      const GPUVertAttr &a = format.attrs[a_idx];
+      if ((a.offset % 4) != 0) {
         return "For POLYLINE shaders, only 4-byte aligned attributes are supported";
       }
-      const StringRefNull name = GPU_vertformat_attr_name_get(&format, a, 0);
+      const StringRefNull name = GPU_vertformat_attr_name_get(format, a, 0);
       if (pos_attr_id == -1 && name == "pos") {
-        if (!ELEM(a->type.comp_type(), GPU_COMP_F32)) {
+        if (!ELEM(a.type.comp_type(), GPU_COMP_F32)) {
           return "For POLYLINE shaders, the 'pos' attribute needs to be 'F32'";
         }
-        if (!ELEM(a->type.fetch_mode(), GPU_FETCH_FLOAT)) {
+        if (!ELEM(a.type.fetch_mode(), GPU_FETCH_FLOAT)) {
           return "For POLYLINE shaders, the 'pos' attribute must use the 'FLOAT' fetch type";
         }
         pos_attr_id = a_idx;
       }
       else if (col_attr_id == -1 && name == "color") {
-        if (!ELEM(a->type.comp_type(), GPU_COMP_F32, GPU_COMP_U8)) {
+        if (!ELEM(a.type.comp_type(), GPU_COMP_F32, GPU_COMP_U8)) {
           return "For POLYLINE shaders, the 'color' attribute needs to be 'F32' or 'U8'";
         }
         col_attr_id = a_idx;
@@ -348,12 +349,12 @@ static PyObject *pygpu_batch_draw(BPyGPUBatch *self, PyObject *args, PyObject *k
       deprecation_warning_issued = true;
     }
 
-    if (!pygpu_batch_is_program_or_error(self)) {
+    if (!pygpu_batch_is_program_or_error(*self)) {
       return nullptr;
     }
   }
   else {
-    pygpu_batch_shader_set(self, py_shader);
+    pygpu_batch_shader_set(*self, *py_shader);
   }
 
   /* Emit a warning when trying to draw wide lines as it is too late to automatically switch to a
@@ -361,7 +362,7 @@ static PyObject *pygpu_batch_draw(BPyGPUBatch *self, PyObject *args, PyObject *k
   if (py_shader && py_shader->is_builtin &&
       ELEM(self->batch->prim_type, GPU_PRIM_LINES, GPU_PRIM_LINE_STRIP, GPU_PRIM_LINE_LOOP))
   {
-    gpu::Shader *shader = py_shader->shader;
+    const gpu::Shader *shader = py_shader->shader;
     const float line_width = GPU_line_width_get();
     const bool use_linesmooth = GPU_line_smooth_get();
     if (line_width > 1.0f || use_linesmooth) {
@@ -392,7 +393,7 @@ static PyObject *pygpu_batch_draw(BPyGPUBatch *self, PyObject *args, PyObject *k
   /* Emit a warning when trying to draw points with a regular shader as it is too late to
    * automatically switch to a point shader. */
   if (py_shader && py_shader->is_builtin && self->batch->prim_type == GPU_PRIM_POINTS) {
-    gpu::Shader *shader = py_shader->shader;
+    const gpu::Shader *shader = py_shader->shader;
     if (shader == GPU_shader_get_builtin_shader(GPU_SHADER_3D_FLAT_COLOR)) {
       PyErr_WarnEx(PyExc_DeprecationWarning,
                    "Calling GPUBatch.draw to draw points with "
@@ -416,12 +417,12 @@ static PyObject *pygpu_batch_draw(BPyGPUBatch *self, PyObject *args, PyObject *k
     }
   }
 
-  if (const char *error = pygpu_shader_check_compatibility(self->batch)) {
+  if (const char *error = pygpu_shader_check_compatibility(*self->batch)) {
     PyErr_SetString(PyExc_RuntimeError, error);
     return nullptr;
   }
 
-  GPU_batch_draw(self->batch);
+  GPU_batch_draw(*self->batch);
   Py_RETURN_NONE;
 }
 
@@ -464,8 +465,8 @@ static PyObject *pygpu_batch_draw_instanced(BPyGPUBatch *self, PyObject *args, P
     return nullptr;
   }
 
-  pygpu_batch_shader_set(self, py_program);
-  GPU_batch_draw_instance_range(self->batch, instance_start, instance_count);
+  pygpu_batch_shader_set(*self, *py_program);
+  GPU_batch_draw_instance_range(*self->batch, instance_start, instance_count);
   Py_RETURN_NONE;
 }
 
@@ -508,14 +509,14 @@ static PyObject *pygpu_batch_draw_range(BPyGPUBatch *self, PyObject *args, PyObj
     return nullptr;
   }
 
-  pygpu_batch_shader_set(self, py_program);
-  GPU_batch_draw_range(self->batch, elem_start, elem_count);
+  pygpu_batch_shader_set(*self, *py_program);
+  GPU_batch_draw_range(*self->batch, elem_start, elem_count);
   Py_RETURN_NONE;
 }
 
 static PyObject *pygpu_batch_program_use_begin(BPyGPUBatch *self)
 {
-  if (!pygpu_batch_is_program_or_error(self)) {
+  if (!pygpu_batch_is_program_or_error(*self)) {
     return nullptr;
   }
   GPU_shader_bind(self->batch->shader);
@@ -524,7 +525,7 @@ static PyObject *pygpu_batch_program_use_begin(BPyGPUBatch *self)
 
 static PyObject *pygpu_batch_program_use_end(BPyGPUBatch *self)
 {
-  if (!pygpu_batch_is_program_or_error(self)) {
+  if (!pygpu_batch_is_program_or_error(*self)) {
     return nullptr;
   }
   GPU_shader_unbind();

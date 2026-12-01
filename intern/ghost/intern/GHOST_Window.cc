@@ -61,7 +61,7 @@ void *GHOST_Window::getOSWindow() const
   return nullptr;
 }
 
-GHOST_TWindowDecorationStyleFlags GHOST_Window::getWindowDecorationStyleFlags()
+GHOST_TWindowDecorationStyleFlags GHOST_Window::getWindowDecorationStyleFlags() const
 {
   return window_decoration_style_flags_;
 }
@@ -139,7 +139,8 @@ uint GHOST_Window::getDefaultFramebuffer()
 }
 
 #ifdef WITH_VULKAN_BACKEND
-GHOST_TSuccess GHOST_Window::getVulkanSwapChainFormat(GHOST_VulkanSwapChainData *r_swap_chain_data)
+GHOST_TSuccess GHOST_Window::getVulkanSwapChainFormat(
+    GHOST_VulkanSwapChainData &r_swap_chain_data) const
 {
   return context_->getVulkanSwapChainFormat(r_swap_chain_data);
 }
@@ -171,8 +172,8 @@ GHOST_TSuccess GHOST_Window::setCursorVisibility(bool visible)
 
 GHOST_TSuccess GHOST_Window::setCursorGrab(GHOST_TGrabCursorMode mode,
                                            GHOST_TAxisFlag wrap_axis,
-                                           GHOST_Rect *bounds,
-                                           int32_t mouse_ungrab_xy[2])
+                                           const GHOST_Rect *bounds,
+                                           const int32_t mouse_ungrab_xy[2])
 {
   if (cursor_grab_ == mode) {
     return GHOST_kSuccess;
@@ -260,7 +261,7 @@ GHOST_TSuccess GHOST_Window::setCustomCursorShape(const uint8_t *bitmap,
   return GHOST_kFailure;
 }
 
-GHOST_TSuccess GHOST_Window::setCustomCursorGenerator(GHOST_CursorGenerator *cursor_generator)
+GHOST_TSuccess GHOST_Window::setCustomCursorGenerator(GHOST_CursorGenerator &cursor_generator)
 {
   if (setWindowCustomCursorGenerator(cursor_generator)) {
     cursor_shape_ = GHOST_kStandardCursorCustom;
@@ -269,7 +270,7 @@ GHOST_TSuccess GHOST_Window::setCustomCursorGenerator(GHOST_CursorGenerator *cur
   return GHOST_kFailure;
 }
 
-GHOST_TSuccess GHOST_Window::getCursorBitmap(GHOST_CursorBitmapRef * /*bitmap*/)
+GHOST_TSuccess GHOST_Window::getCursorBitmap(GHOST_CursorBitmapRef & /*bitmap*/)
 {
   /* Sub-classes may override. */
   return GHOST_kFailure;
@@ -292,7 +293,7 @@ GHOST_TSuccess GHOST_Window::setModifiedState(bool is_unsaved_changes)
   return GHOST_kSuccess;
 }
 
-bool GHOST_Window::getModifiedState()
+bool GHOST_Window::getModifiedState() const
 {
   return is_unsaved_changes_;
 }

@@ -25,7 +25,7 @@ struct SculptBatch {
   Batch *batch;
   int material_slot;
   int debug_index;
-  float3 debug_color();
+  float3 debug_color() const;
 };
 
 enum SculptBatchFeature {
@@ -39,10 +39,10 @@ enum SculptBatchFeature {
 ENUM_OPERATORS(SculptBatchFeature);
 
 /** Used by engines that don't use GPUMaterials, like the Workbench and Overlay engines. */
-Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature features);
+Vector<SculptBatch> sculpt_batches_get(const Object &ob, SculptBatchFeature features);
 
 /** Used by EEVEE. */
-Vector<SculptBatch> sculpt_batches_per_material_get(const Object *ob,
+Vector<SculptBatch> sculpt_batches_per_material_get(const Object &ob,
                                                     Span<const GPUMaterial *> materials);
 
 }  // namespace draw

@@ -95,15 +95,19 @@ struct LineartIsecData {
   int thread_count;
 };
 
-static void lineart_bounding_area_link_edge(LineartData *ld,
-                                            LineartBoundingArea *root_ba,
+static void lineart_bounding_area_link_edge(const LineartData &ld,
+                                            LineartBoundingArea &root_ba,
                                             LineartEdge *e);
 
-static bool lineart_get_edge_bounding_areas(
-    LineartData *ld, LineartEdge *e, int *rowbegin, int *rowend, int *colbegin, int *colend);
+static bool lineart_get_edge_bounding_areas(const LineartData &ld,
+                                            const LineartEdge &e,
+                                            int &rowbegin,
+                                            int &rowend,
+                                            int &colbegin,
+                                            int &colend);
 
-static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *tri,
-                                                        const LineartEdge *e,
+static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle &tri,
+                                                        const LineartEdge &e,
                                                         const double *override_camera_loc,
                                                         const bool override_cam_is_persp,
                                                         const bool allow_overlapping_edges,
@@ -111,51 +115,51 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
                                                         const double camera_dir[3],
                                                         const float cam_shift_x,
                                                         const float cam_shift_y,
-                                                        double *from,
-                                                        double *to);
+                                                        double &from,
+                                                        double &to);
 
-static void lineart_bounding_area_link_triangle(LineartData *ld,
-                                                LineartBoundingArea *root_ba,
-                                                LineartTriangle *tri,
-                                                double l_r_u_b[4],
+static void lineart_bounding_area_link_triangle(LineartData &ld,
+                                                LineartBoundingArea &root_ba,
+                                                LineartTriangle &tri,
+                                                const double l_r_u_b[4],
                                                 int recursive,
                                                 int recursive_level,
                                                 bool do_intersection,
                                                 LineartIsecThread *th);
 
-static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recursive);
+static void lineart_free_bounding_area_memory(LineartBoundingArea &ba, bool recursive);
 
-static void lineart_free_bounding_area_memories(LineartData *ld);
+static void lineart_free_bounding_area_memories(LineartData &ld);
 
-static void lineart_discard_segment(LineartData *ld, LineartEdgeSegment *es)
+static void lineart_discard_segment(LineartData &ld, LineartEdgeSegment *es)
 {
-  BLI_spin_lock(&ld->lock_cuts);
+  BLI_spin_lock(&ld.lock_cuts);
 
   memset(es, 0, sizeof(LineartEdgeSegment));
 
   /* Storing the node for potentially reuse the memory for new segment data.
    * Line Art data is not freed after all calculations are done. */
-  BLI_addtail(&ld->wasted_cuts, es);
+  BLI_addtail(&ld.wasted_cuts, es);
 
-  BLI_spin_unlock(&ld->lock_cuts);
+  BLI_spin_unlock(&ld.lock_cuts);
 }
 
-static LineartEdgeSegment *lineart_give_segment(LineartData *ld)
+static LineartEdgeSegment *lineart_give_segment(LineartData &ld)
 {
-  BLI_spin_lock(&ld->lock_cuts);
+  BLI_spin_lock(&ld.lock_cuts);
 
   /* See if there is any already allocated memory we can reuse. */
-  if (ld->wasted_cuts.first_) {
-    LineartEdgeSegment *es = static_cast<LineartEdgeSegment *>(BLI_pophead(&ld->wasted_cuts));
-    BLI_spin_unlock(&ld->lock_cuts);
+  if (ld.wasted_cuts.first_) {
+    LineartEdgeSegment *es = static_cast<LineartEdgeSegment *>(BLI_pophead(&ld.wasted_cuts));
+    BLI_spin_unlock(&ld.lock_cuts);
     memset(es, 0, sizeof(LineartEdgeSegment));
     return es;
   }
-  BLI_spin_unlock(&ld->lock_cuts);
+  BLI_spin_unlock(&ld.lock_cuts);
 
   /* Otherwise allocate some new memory. */
   return static_cast<LineartEdgeSegment *>(
-      lineart_mem_acquire_thread(ld->edge_data_pool, sizeof(LineartEdgeSegment)));
+      lineart_mem_acquire_thread(*ld.edge_data_pool, sizeof(LineartEdgeSegment)));
 }
 
 void lineart_edge_cut(LineartData *ld,
@@ -207,7 +211,7 @@ void lineart_edge_cut(LineartData *ld,
     i_seg = seg.next;
     if (i_seg->ratio > start + 1e-09 && start > seg.ratio) {
       cut_start_before = i_seg;
-      new_seg1 = lineart_give_segment(ld);
+      new_seg1 = lineart_give_segment(*ld);
       break;
     }
   }
@@ -233,14 +237,14 @@ void lineart_edge_cut(LineartData *ld,
     /* When an actual cut is needed in the line. */
     if (seg->ratio > end) {
       cut_end_before = seg;
-      new_seg2 = lineart_give_segment(ld);
+      new_seg2 = lineart_give_segment(*ld);
       break;
     }
   }
 
   /* When we still can't find any existing cut in the line, we allocate new ones. */
   if (new_seg1 == nullptr) {
-    new_seg1 = lineart_give_segment(ld);
+    new_seg1 = lineart_give_segment(*ld);
   }
   if (new_seg2 == nullptr) {
     if (untouched) {
@@ -248,7 +252,7 @@ void lineart_edge_cut(LineartData *ld,
       cut_end_before = new_seg2;
     }
     else {
-      new_seg2 = lineart_give_segment(ld);
+      new_seg2 = lineart_give_segment(*ld);
     }
   }
 
@@ -341,7 +345,7 @@ void lineart_edge_cut(LineartData *ld,
       BLI_remlink(&e->segments, &seg);
       /* This puts the node back to the render buffer, if more cut happens, these unused nodes get
        * picked first. */
-      lineart_discard_segment(ld, &seg);
+      lineart_discard_segment(*ld, &seg);
       continue;
     }
 
@@ -355,107 +359,108 @@ void lineart_edge_cut(LineartData *ld,
 /**
  * To see if given line is connected to an adjacent intersection line.
  */
-BLI_INLINE bool lineart_occlusion_is_adjacent_intersection(LineartEdge *e, LineartTriangle *tri)
+BLI_INLINE bool lineart_occlusion_is_adjacent_intersection(const LineartEdge &e,
+                                                           const LineartTriangle &tri)
 {
-  return (((e->target_reference & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference) ||
-          (((e->target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference));
+  return (((e.target_reference & LRT_LIGHT_CONTOUR_TARGET) == tri.target_reference) ||
+          (((e.target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri.target_reference));
 }
 
-static void lineart_bounding_area_triangle_reallocate(LineartBoundingArea *ba)
+static void lineart_bounding_area_triangle_reallocate(LineartBoundingArea &ba)
 {
-  LineartTriangle **new_array = MEM_new_array_zeroed<LineartTriangle *>(ba->max_triangle_count * 2,
+  LineartTriangle **new_array = MEM_new_array_zeroed<LineartTriangle *>(ba.max_triangle_count * 2,
                                                                         __func__);
-  std::copy_n(ba->linked_triangles, ba->max_triangle_count, new_array);
-  ba->max_triangle_count *= 2;
-  MEM_delete(ba->linked_triangles);
-  ba->linked_triangles = new_array;
+  std::copy_n(ba.linked_triangles, ba.max_triangle_count, new_array);
+  ba.max_triangle_count *= 2;
+  MEM_delete(ba.linked_triangles);
+  ba.linked_triangles = new_array;
 }
 
-static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge *e)
+static void lineart_bounding_area_line_add(LineartBoundingArea &ba, LineartEdge *e)
 {
   /* In case of too many lines concentrating in one point, do not add anymore, these lines will
    * be either shorter than a single pixel, or will still be added into the list of other less
    * dense areas. */
-  if (ba->line_count >= 65535) {
+  if (ba.line_count >= 65535) {
     return;
   }
-  if (ba->line_count >= ba->max_line_count) {
-    LineartEdge **new_array = MEM_new_array_uninitialized<LineartEdge *>(ba->max_line_count * 2,
+  if (ba.line_count >= ba.max_line_count) {
+    LineartEdge **new_array = MEM_new_array_uninitialized<LineartEdge *>(ba.max_line_count * 2,
                                                                          __func__);
-    memcpy(new_array, ba->linked_lines, sizeof(LineartEdge *) * ba->max_line_count);
-    ba->max_line_count *= 2;
-    MEM_delete(ba->linked_lines);
-    ba->linked_lines = new_array;
+    memcpy(new_array, ba.linked_lines, sizeof(LineartEdge *) * ba.max_line_count);
+    ba.max_line_count *= 2;
+    MEM_delete(ba.linked_lines);
+    ba.linked_lines = new_array;
   }
-  ba->linked_lines[ba->line_count] = e;
-  ba->line_count++;
+  ba.linked_lines[ba.line_count] = e;
+  ba.line_count++;
 }
 
-static void lineart_occlusion_single_line(LineartData *ld, LineartEdge *e, int thread_id)
+static void lineart_occlusion_single_line(LineartData &ld, LineartEdge &e, int thread_id)
 {
   LineartTriangleThread *tri;
   double l, r;
-  LRT_EDGE_BA_MARCHING_BEGIN(e->v1->fbcoord, e->v2->fbcoord)
+  LRT_EDGE_BA_MARCHING_BEGIN(e.v1->fbcoord, e.v2->fbcoord)
   {
     for (int i = 0; i < nba->triangle_count; i++) {
       tri = reinterpret_cast<LineartTriangleThread *>(nba->linked_triangles[i]);
       /* If we are already testing the line in this thread, then don't do it. */
-      if (tri->testing_e[thread_id] == e || (tri->base.flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
+      if (tri->testing_e[thread_id] == &e || (tri->base.flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
           /* Ignore this triangle if an intersection line directly comes from it, */
           lineart_occlusion_is_adjacent_intersection(e,
-                                                     reinterpret_cast<LineartTriangle *>(tri)) ||
+                                                     *reinterpret_cast<LineartTriangle *>(tri)) ||
           /* Or if this triangle isn't effectively occluding anything nor it's providing a
            * material flag. */
           ((!tri->base.mat_occlusion) && (!tri->base.material_mask_bits)))
       {
         continue;
       }
-      tri->testing_e[thread_id] = e;
+      tri->testing_e[thread_id] = &e;
       if (lineart_triangle_edge_image_space_occlusion(
-              reinterpret_cast<const LineartTriangle *>(tri),
+              *reinterpret_cast<const LineartTriangle *>(tri),
               e,
-              ld->conf.camera_pos,
-              ld->conf.cam_is_persp,
-              ld->conf.allow_overlapping_edges,
-              ld->conf.view_projection,
-              ld->conf.view_vector,
-              ld->conf.shift_x,
-              ld->conf.shift_y,
-              &l,
-              &r))
+              ld.conf.camera_pos,
+              ld.conf.cam_is_persp,
+              ld.conf.allow_overlapping_edges,
+              ld.conf.view_projection,
+              ld.conf.view_vector,
+              ld.conf.shift_x,
+              ld.conf.shift_y,
+              l,
+              r))
       {
-        lineart_edge_cut(ld, e, l, r, tri->base.material_mask_bits, tri->base.mat_occlusion, 0);
-        if (e->min_occ > ld->conf.max_occlusion_level) {
+        lineart_edge_cut(&ld, &e, l, r, tri->base.material_mask_bits, tri->base.mat_occlusion, 0);
+        if (e.min_occ > ld.conf.max_occlusion_level) {
           /* No need to calculate any longer on this line because no level more than set value is
            * going to show up in the rendered result. */
           return;
         }
       }
     }
-    LRT_EDGE_BA_MARCHING_NEXT(e->v1->fbcoord, e->v2->fbcoord)
+    LRT_EDGE_BA_MARCHING_NEXT(e.v1->fbcoord, e.v2->fbcoord)
   }
   LRT_EDGE_BA_MARCHING_END
 }
 
-static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskInfo *rti)
+static int lineart_occlusion_make_task_info(LineartData &ld, LineartRenderTaskInfo &rti)
 {
   int res = 0;
   int starting_index;
 
-  BLI_spin_lock(&ld->lock_task);
+  BLI_spin_lock(&ld.lock_task);
 
-  starting_index = ld->scheduled_count;
-  ld->scheduled_count += LRT_THREAD_EDGE_COUNT;
+  starting_index = ld.scheduled_count;
+  ld.scheduled_count += LRT_THREAD_EDGE_COUNT;
 
-  BLI_spin_unlock(&ld->lock_task);
+  BLI_spin_unlock(&ld.lock_task);
 
-  if (starting_index >= ld->pending_edges.next) {
+  if (starting_index >= ld.pending_edges.next) {
     res = 0;
   }
   else {
-    rti->pending_edges.array = &ld->pending_edges.array[starting_index];
-    int remaining = ld->pending_edges.next - starting_index;
-    rti->pending_edges.max = std::min(remaining, LRT_THREAD_EDGE_COUNT);
+    rti.pending_edges.array = &ld.pending_edges.array[starting_index];
+    int remaining = ld.pending_edges.next - starting_index;
+    rti.pending_edges.max = std::min(remaining, LRT_THREAD_EDGE_COUNT);
     res = 1;
   }
 
@@ -464,33 +469,33 @@ static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskIn
 
 static void lineart_occlusion_worker(TaskPool *__restrict /*pool*/, LineartRenderTaskInfo *rti)
 {
-  LineartData *ld = rti->ld;
+  LineartData &ld = *rti->ld;
   LineartEdge *eip;
 
-  while (lineart_occlusion_make_task_info(ld, rti)) {
+  while (lineart_occlusion_make_task_info(ld, *rti)) {
     for (int i = 0; i < rti->pending_edges.max; i++) {
       eip = rti->pending_edges.array[i];
-      lineart_occlusion_single_line(ld, eip, rti->thread_id);
+      lineart_occlusion_single_line(ld, *eip, rti->thread_id);
     }
   }
 }
 
-void lineart_main_occlusion_begin(LineartData *ld)
+void lineart_main_occlusion_begin(LineartData &ld)
 {
-  int thread_count = ld->thread_count;
+  int thread_count = ld.thread_count;
   LineartRenderTaskInfo *rti = MEM_new_array_zeroed<LineartRenderTaskInfo>(thread_count, __func__);
   int i;
 
-  TaskPool *tp = BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
+  TaskPool &tp = *BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
 
   for (i = 0; i < thread_count; i++) {
     rti[i].thread_id = i;
-    rti[i].ld = ld;
+    rti[i].ld = &ld;
     BLI_task_pool_push(
         tp, reinterpret_cast<TaskRunFunction>(lineart_occlusion_worker), &rti[i], false, nullptr);
   }
   BLI_task_pool_work_and_wait(tp);
-  BLI_task_pool_free(tp);
+  BLI_task_pool_free(&tp);
 
   MEM_delete(rti);
 }
@@ -533,7 +538,7 @@ static bool lineart_point_inside_triangle(const double v[2],
   return true;
 }
 
-static int lineart_point_on_line_segment(double v[2], double v0[2], double v1[2])
+static int lineart_point_on_line_segment(const double v[2], const double v0[2], const double v1[2])
 {
   /* `c1 != c2` by default. */
   double c1 = 1, c2 = 0;
@@ -585,10 +590,10 @@ enum LineartPointTri {
  * Same algorithm as lineart_point_inside_triangle(), but returns differently:
  * 0-outside 1-on the edge 2-inside.
  */
-static LineartPointTri lineart_point_triangle_relation(double v[2],
-                                                       double v0[2],
-                                                       double v1[2],
-                                                       double v2[2])
+static LineartPointTri lineart_point_triangle_relation(const double v[2],
+                                                       const double v0[2],
+                                                       const double v1[2],
+                                                       const double v2[2])
 {
   double cl, c;
   double r;
@@ -631,7 +636,10 @@ static LineartPointTri lineart_point_triangle_relation(double v[2],
  * Similar with #lineart_point_inside_triangle, but in 3d.
  * Returns false when not co-planar.
  */
-static bool lineart_point_inside_triangle3d(double v[3], double v0[3], double v1[3], double v2[3])
+static bool lineart_point_inside_triangle3d(const double v[3],
+                                            const double v0[3],
+                                            const double v1[3],
+                                            const double v2[3])
 {
   double l[3], r[3];
   double N1[3], N2[3];
@@ -672,80 +680,79 @@ static bool lineart_point_inside_triangle3d(double v[3], double v0[3], double v1
  * The following `lineart_memory_get_XXX_space` functions are for allocating new memory for some
  * modified geometries in the culling stage.
  */
-static LineartElementLinkNode *lineart_memory_get_triangle_space(LineartData *ld)
+static LineartElementLinkNode *lineart_memory_get_triangle_space(LineartData &ld)
 {
   /* We don't need to allocate a whole bunch of triangles because the amount of clipped triangles
    * are relatively small. */
   LineartTriangle *render_triangles = static_cast<LineartTriangle *>(
-      lineart_mem_acquire(&ld->render_data_pool, 64 * ld->sizeof_triangle));
+      lineart_mem_acquire(&ld.render_data_pool, 64 * ld.sizeof_triangle));
 
-  LineartElementLinkNode *eln = static_cast<LineartElementLinkNode *>(
-      lineart_list_append_pointer_pool_sized(&ld->geom.triangle_buffer_pointers,
-                                             &ld->render_data_pool,
+  LineartElementLinkNode &eln = *static_cast<LineartElementLinkNode *>(
+      lineart_list_append_pointer_pool_sized(&ld.geom.triangle_buffer_pointers,
+                                             &ld.render_data_pool,
                                              render_triangles,
                                              sizeof(LineartElementLinkNode)));
-  eln->element_count = 64;
-  eln->flags |= LRT_ELEMENT_IS_ADDITIONAL;
+  eln.element_count = 64;
+  eln.flags |= LRT_ELEMENT_IS_ADDITIONAL;
 
-  return eln;
+  return &eln;
 }
 
-static LineartElementLinkNode *lineart_memory_get_vert_space(LineartData *ld)
+static LineartElementLinkNode *lineart_memory_get_vert_space(LineartData &ld)
 {
   LineartVert *render_vertices = static_cast<LineartVert *>(
-      lineart_mem_acquire(&ld->render_data_pool, sizeof(LineartVert) * 64));
+      lineart_mem_acquire(&ld.render_data_pool, sizeof(LineartVert) * 64));
 
-  LineartElementLinkNode *eln = static_cast<LineartElementLinkNode *>(
-      lineart_list_append_pointer_pool_sized(&ld->geom.vertex_buffer_pointers,
-                                             &ld->render_data_pool,
+  LineartElementLinkNode &eln = *static_cast<LineartElementLinkNode *>(
+      lineart_list_append_pointer_pool_sized(&ld.geom.vertex_buffer_pointers,
+                                             &ld.render_data_pool,
                                              render_vertices,
                                              sizeof(LineartElementLinkNode)));
-  eln->element_count = 64;
-  eln->flags |= LRT_ELEMENT_IS_ADDITIONAL;
+  eln.element_count = 64;
+  eln.flags |= LRT_ELEMENT_IS_ADDITIONAL;
 
-  return eln;
+  return &eln;
 }
 
-static LineartElementLinkNode *lineart_memory_get_edge_space(LineartData *ld)
+static LineartElementLinkNode *lineart_memory_get_edge_space(LineartData &ld)
 {
   LineartEdge *render_edges = static_cast<LineartEdge *>(
-      lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartEdge) * 64));
+      lineart_mem_acquire(ld.edge_data_pool, sizeof(LineartEdge) * 64));
 
-  LineartElementLinkNode *eln = static_cast<LineartElementLinkNode *>(
-      lineart_list_append_pointer_pool_sized(&ld->geom.line_buffer_pointers,
-                                             ld->edge_data_pool,
+  LineartElementLinkNode &eln = *static_cast<LineartElementLinkNode *>(
+      lineart_list_append_pointer_pool_sized(&ld.geom.line_buffer_pointers,
+                                             ld.edge_data_pool,
                                              render_edges,
                                              sizeof(LineartElementLinkNode)));
-  eln->element_count = 64;
-  eln->crease_threshold = ld->conf.crease_threshold;
-  eln->flags |= LRT_ELEMENT_IS_ADDITIONAL;
+  eln.element_count = 64;
+  eln.crease_threshold = ld.conf.crease_threshold;
+  eln.flags |= LRT_ELEMENT_IS_ADDITIONAL;
 
-  return eln;
+  return &eln;
 }
 
-static void lineart_triangle_post(LineartTriangle *tri, LineartTriangle *orig)
+static void lineart_triangle_post(LineartTriangle &tri, const LineartTriangle &orig)
 {
   /* Just re-assign normal and set cull flag. */
-  copy_v3_v3_db(tri->gn, orig->gn);
-  tri->flags = LRT_CULL_GENERATED;
-  tri->intersection_mask = orig->intersection_mask;
-  tri->material_mask_bits = orig->material_mask_bits;
-  tri->mat_occlusion = orig->mat_occlusion;
-  tri->intersection_priority = orig->intersection_priority;
-  tri->target_reference = orig->target_reference;
+  copy_v3_v3_db(tri.gn, orig.gn);
+  tri.flags = LRT_CULL_GENERATED;
+  tri.intersection_mask = orig.intersection_mask;
+  tri.material_mask_bits = orig.material_mask_bits;
+  tri.mat_occlusion = orig.mat_occlusion;
+  tri.intersection_priority = orig.intersection_priority;
+  tri.target_reference = orig.target_reference;
 }
 
-static void lineart_triangle_set_cull_flag(LineartTriangle *tri, uchar flag)
+static void lineart_triangle_set_cull_flag(LineartTriangle &tri, uchar flag)
 {
-  uchar intersection_only = (tri->flags & LRT_TRIANGLE_INTERSECTION_ONLY);
-  tri->flags = flag;
-  tri->flags |= intersection_only;
+  uchar intersection_only = (tri.flags & LRT_TRIANGLE_INTERSECTION_ONLY);
+  tri.flags = flag;
+  tri.flags |= intersection_only;
 }
 
-static bool lineart_edge_match(LineartTriangle *tri, LineartEdge *e, int v1, int v2)
+static bool lineart_edge_match(const LineartTriangle &tri, const LineartEdge &e, int v1, int v2)
 {
-  return ((tri->v[v1] == e->v1 && tri->v[v2] == e->v2) ||
-          (tri->v[v2] == e->v1 && tri->v[v1] == e->v2));
+  return ((tri.v[v1] == e.v1 && tri.v[v2] == e.v2) || (tri.v[v2] == e.v1 && tri.v[v1] == e.v2));
 }
 
 static void lineart_discard_duplicated_edges(LineartEdge *old_e)
@@ -766,23 +773,23 @@ static void lineart_triangle_cull_single(LineartData *ld,
                                          int in0,
                                          int in1,
                                          int in2,
-                                         double cam_pos[3],
-                                         double view_dir[3],
+                                         const double cam_pos[3],
+                                         const double view_dir[3],
                                          bool allow_boundaries,
                                          double m_view_projection[4][4],
                                          Object *ob,
-                                         int *r_v_count,
-                                         int *r_e_count,
-                                         int *r_t_count,
-                                         LineartElementLinkNode *v_eln,
+                                         int &r_v_count,
+                                         int &r_e_count,
+                                         int &r_t_count,
+                                         LineartElementLinkNode &v_eln,
                                          LineartElementLinkNode *e_eln,
-                                         LineartElementLinkNode *t_eln)
+                                         LineartElementLinkNode &t_eln)
 {
   double span_v1[3], span_v2[3], dot_v1, dot_v2;
   double a;
-  int v_count = *r_v_count;
-  int e_count = *r_e_count;
-  int t_count = *r_t_count;
+  int v_count = r_v_count;
+  int e_count = r_e_count;
+  int t_count = r_t_count;
   uint16_t new_flag = 0;
 
   LineartEdge *new_e, *e, *old_e;
@@ -797,11 +804,11 @@ static void lineart_triangle_cull_single(LineartData *ld,
   LineartTriangleAdjacent *tri_adj = reinterpret_cast<LineartTriangleAdjacent *>(
       tri->intersecting_verts);
 
-  LineartVert *vt = &(static_cast<LineartVert *>(v_eln->pointer))[v_count];
+  LineartVert *vt = &(static_cast<LineartVert *>(v_eln.pointer))[v_count];
   LineartTriangle *tri1 = static_cast<LineartTriangle *>(static_cast<void *>(
-      (static_cast<uchar *>(t_eln->pointer)) + size_t(ld->sizeof_triangle) * t_count));
+      (static_cast<uchar *>(t_eln.pointer)) + size_t(ld->sizeof_triangle) * t_count));
   LineartTriangle *tri2 = static_cast<LineartTriangle *>(static_cast<void *>(
-      (static_cast<uchar *>(t_eln->pointer)) + size_t(ld->sizeof_triangle) * (t_count + 1)));
+      (static_cast<uchar *>(t_eln.pointer)) + size_t(ld->sizeof_triangle) * (t_count + 1)));
 
   new_e = &(static_cast<LineartEdge *>(e_eln->pointer))[e_count];
   /* Init `edge` to the last `edge` entry. */
@@ -860,13 +867,13 @@ static void lineart_triangle_cull_single(LineartData *ld,
     case 3:
       /* Triangle completely behind near plane, throw it away
        * also remove render lines form being computed. */
-      lineart_triangle_set_cull_flag(tri, LRT_CULL_DISCARD);
+      lineart_triangle_set_cull_flag(*tri, LRT_CULL_DISCARD);
       REMOVE_TRIANGLE_EDGE
       return;
     case 2:
       /* Two points behind near plane, cut those and
        * generate 2 new points, 3 lines and 1 triangle. */
-      lineart_triangle_set_cull_flag(tri, LRT_CULL_USED);
+      lineart_triangle_set_cull_flag(*tri, LRT_CULL_USED);
 
       /**
        * (!in0) means "when point 0 is visible".
@@ -938,7 +945,7 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri1->v[1] = &vt[1];
         tri1->v[2] = &vt[0];
 
-        lineart_triangle_post(tri1, tri);
+        lineart_triangle_post(*tri1, *tri);
 
         v_count += 2;
         t_count += 1;
@@ -979,7 +986,7 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri1->v[1] = &vt[1];
         tri1->v[2] = tri->v[2];
 
-        lineart_triangle_post(tri1, tri);
+        lineart_triangle_post(*tri1, *tri);
 
         v_count += 2;
         t_count += 1;
@@ -1020,7 +1027,7 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri1->v[1] = tri->v[1];
         tri1->v[2] = &vt[1];
 
-        lineart_triangle_post(tri1, tri);
+        lineart_triangle_post(*tri1, *tri);
 
         v_count += 2;
         t_count += 1;
@@ -1029,7 +1036,7 @@ static void lineart_triangle_cull_single(LineartData *ld,
     case 1:
       /* One point behind near plane, cut those and
        * generate 2 new points, 4 lines and 2 triangles. */
-      lineart_triangle_set_cull_flag(tri, LRT_CULL_USED);
+      lineart_triangle_set_cull_flag(*tri, LRT_CULL_USED);
 
       /**
        * (in0) means "when point 0 is invisible".
@@ -1104,8 +1111,8 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri2->v[1] = tri->v[1];
         tri2->v[2] = tri->v[2];
 
-        lineart_triangle_post(tri1, tri);
-        lineart_triangle_post(tri2, tri);
+        lineart_triangle_post(*tri1, *tri);
+        lineart_triangle_post(*tri2, *tri);
 
         v_count += 2;
         t_count += 2;
@@ -1153,8 +1160,8 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri2->v[1] = tri->v[2];
         tri2->v[2] = tri->v[0];
 
-        lineart_triangle_post(tri1, tri);
-        lineart_triangle_post(tri2, tri);
+        lineart_triangle_post(*tri1, *tri);
+        lineart_triangle_post(*tri2, *tri);
 
         v_count += 2;
         t_count += 2;
@@ -1202,17 +1209,17 @@ static void lineart_triangle_cull_single(LineartData *ld,
         tri2->v[1] = tri->v[0];
         tri2->v[2] = tri->v[1];
 
-        lineart_triangle_post(tri1, tri);
-        lineart_triangle_post(tri2, tri);
+        lineart_triangle_post(*tri1, *tri);
+        lineart_triangle_post(*tri2, *tri);
 
         v_count += 2;
         t_count += 2;
       }
       break;
   }
-  *r_v_count = v_count;
-  *r_e_count = e_count;
-  *r_t_count = t_count;
+  r_v_count = v_count;
+  r_e_count = e_count;
+  r_t_count = t_count;
 
 #undef INCREASE_EDGE
 #undef SELECT_EDGE
@@ -1220,22 +1227,22 @@ static void lineart_triangle_cull_single(LineartData *ld,
 #undef REMOVE_TRIANGLE_EDGE
 }
 
-void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
+void lineart_main_cull_triangles(LineartData &ld, bool clip_far)
 {
   LineartTriangle *tri;
   LineartElementLinkNode *v_eln, *t_eln, *e_eln;
-  double (*m_view_projection)[4] = ld->conf.view_projection;
+  double (*m_view_projection)[4] = ld.conf.view_projection;
   int i;
   int v_count = 0, t_count = 0, e_count = 0;
   Object *ob;
-  bool allow_boundaries = ld->conf.allow_boundaries;
+  bool allow_boundaries = ld.conf.allow_boundaries;
   double cam_pos[3];
-  double clip_start = ld->conf.near_clip, clip_end = ld->conf.far_clip;
+  double clip_start = ld.conf.near_clip, clip_end = ld.conf.far_clip;
   double view_dir[3], clip_advance[3];
 
-  copy_v3_v3_db(view_dir, ld->conf.view_vector);
-  copy_v3_v3_db(clip_advance, ld->conf.view_vector);
-  copy_v3_v3_db(cam_pos, ld->conf.camera_pos);
+  copy_v3_v3_db(view_dir, ld.conf.view_vector);
+  copy_v3_v3_db(clip_advance, ld.conf.view_vector);
+  copy_v3_v3_db(cam_pos, ld.conf.camera_pos);
 
   if (clip_far) {
     /* Move starting point to end plane. */
@@ -1304,14 +1311,14 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
   int use_w = 3;
   int in0 = 0, in1 = 0, in2 = 0;
 
-  if (!ld->conf.cam_is_persp) {
+  if (!ld.conf.cam_is_persp) {
     clip_start = -1;
     clip_end = 1;
     use_w = 2;
   }
 
   /* Then go through all the other triangles. */
-  for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
+  for (LineartElementLinkNode &eln : ld.geom.triangle_buffer_pointers) {
     if (eln.flags & LRT_ELEMENT_IS_ADDITIONAL) {
       continue;
     }
@@ -1319,7 +1326,7 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
     for (i = 0; i < eln.element_count; i++) {
       /* Select the triangle in the array. */
       tri = static_cast<LineartTriangle *>(static_cast<void *>(
-          (static_cast<uchar *>(eln.pointer)) + size_t(ld->sizeof_triangle) * i));
+          (static_cast<uchar *>(eln.pointer)) + size_t(ld.sizeof_triangle) * i));
 
       if (tri->flags & LRT_CULL_DISCARD) {
         continue;
@@ -1327,7 +1334,7 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
 
       LRT_CULL_DECIDE_INSIDE
       LRT_CULL_ENSURE_MEMORY
-      lineart_triangle_cull_single(ld,
+      lineart_triangle_cull_single(&ld,
                                    tri,
                                    in0,
                                    in1,
@@ -1337,12 +1344,12 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
                                    allow_boundaries,
                                    m_view_projection,
                                    ob,
-                                   &v_count,
-                                   &e_count,
-                                   &t_count,
-                                   v_eln,
+                                   v_count,
+                                   e_count,
+                                   t_count,
+                                   *v_eln,
                                    e_eln,
-                                   t_eln);
+                                   *t_eln);
     }
     t_eln->element_count = t_count;
     v_eln->element_count = v_count;
@@ -1352,14 +1359,14 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
 #undef LRT_CULL_DECIDE_INSIDE
 }
 
-void lineart_main_free_adjacent_data(LineartData *ld)
+void lineart_main_free_adjacent_data(LineartData &ld)
 {
   while (
-      LinkData *link = static_cast<LinkData *>(BLI_pophead(&ld->geom.triangle_adjacent_pointers)))
+      LinkData *link = static_cast<LinkData *>(BLI_pophead(&ld.geom.triangle_adjacent_pointers)))
   {
     MEM_delete(static_cast<LineartTriangleAdjacent *>(link->data));
   }
-  for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
+  for (LineartElementLinkNode &eln : ld.geom.triangle_buffer_pointers) {
     LineartTriangle *tri = static_cast<LineartTriangle *>(eln.pointer);
     int i;
     for (i = 0; i < eln.element_count; i++) {
@@ -1367,17 +1374,17 @@ void lineart_main_free_adjacent_data(LineartData *ld)
        * lineart_geometry_object_load() for detailed. */
       tri->intersecting_verts = nullptr;
       tri = reinterpret_cast<LineartTriangle *>((reinterpret_cast<uchar *>(tri)) +
-                                                ld->sizeof_triangle);
+                                                ld.sizeof_triangle);
     }
   }
 }
 
-void lineart_main_perspective_division(LineartData *ld)
+void lineart_main_perspective_division(LineartData &ld)
 {
-  for (LineartElementLinkNode &eln : ld->geom.vertex_buffer_pointers) {
+  for (LineartElementLinkNode &eln : ld.geom.vertex_buffer_pointers) {
     LineartVert *vt = static_cast<LineartVert *>(eln.pointer);
     for (int i = 0; i < eln.element_count; i++) {
-      if (ld->conf.cam_is_persp) {
+      if (ld.conf.cam_is_persp) {
         /* Do not divide Z, we use Z to back transform cut points in later chaining process. */
         vt[i].fbcoord[0] /= vt[i].fbcoord[3];
         vt[i].fbcoord[1] /= vt[i].fbcoord[3];
@@ -1388,13 +1395,13 @@ void lineart_main_perspective_division(LineartData *ld)
         // `vt[i].fbcoord[2] = -2 * vt[i].fbcoord[2] / (far - near) - (far + near) / (far - near);
       }
       /* Shifting is always needed. */
-      vt[i].fbcoord[0] -= ld->conf.shift_x * 2;
-      vt[i].fbcoord[1] -= ld->conf.shift_y * 2;
+      vt[i].fbcoord[0] -= ld.conf.shift_x * 2;
+      vt[i].fbcoord[1] -= ld.conf.shift_y * 2;
     }
   }
 }
 
-void lineart_main_discard_out_of_frame_edges(LineartData *ld)
+void lineart_main_discard_out_of_frame_edges(LineartData &ld)
 {
   LineartEdge *e;
   const float bounds[4][2] = {{-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}};
@@ -1402,7 +1409,7 @@ void lineart_main_discard_out_of_frame_edges(LineartData *ld)
 #define LRT_VERT_OUT_OF_BOUND(v) \
   (v->fbcoord[0] < -1 || v->fbcoord[0] > 1 || v->fbcoord[1] < -1 || v->fbcoord[1] > 1)
 
-  for (LineartElementLinkNode &eln : ld->geom.line_buffer_pointers) {
+  for (LineartElementLinkNode &eln : ld.geom.line_buffer_pointers) {
     e = static_cast<LineartEdge *>(eln.pointer);
     for (int i = 0; i < eln.element_count; i++) {
       if (!e[i].v1 || !e[i].v2) {
@@ -1440,15 +1447,15 @@ struct VertData {
 
 static void lineart_mvert_transform_task(void *__restrict userdata,
                                          const int i,
-                                         const TaskParallelTLS *__restrict /*tls*/)
+                                         const TaskParallelTLS & /*tls*/)
 {
-  VertData *vert_task_data = static_cast<VertData *>(userdata);
+  VertData &vert_task_data = *static_cast<VertData *>(userdata);
   double co[4];
-  LineartVert *v = &vert_task_data->v_arr[i];
-  copy_v3db_v3fl(co, vert_task_data->positions[i]);
-  mul_v3_m4v3_db(v->gloc, vert_task_data->model_view, co);
-  mul_v4_m4v3_db(v->fbcoord, vert_task_data->model_view_proj, co);
-  v->index = i;
+  LineartVert &v = vert_task_data.v_arr[i];
+  copy_v3db_v3fl(co, vert_task_data.positions[i]);
+  mul_v3_m4v3_db(v.gloc, vert_task_data.model_view, co);
+  mul_v4_m4v3_db(v.fbcoord, vert_task_data.model_view_proj, co);
+  v.index = i;
 }
 
 static const int LRT_MESH_EDGE_TYPES[] = {
@@ -1478,12 +1485,12 @@ static int lineart_edge_type_duplication_count(int eflag)
  * Because we have a variable size for #LineartTriangle, we need an access helper.
  * See #LineartTriangleThread for more info.
  */
-static LineartTriangle *lineart_triangle_from_index(LineartData *ld,
+static LineartTriangle *lineart_triangle_from_index(const LineartData &ld,
                                                     LineartTriangle *rt_array,
                                                     int index)
 {
   int8_t *b = reinterpret_cast<int8_t *>(rt_array);
-  b += (size_t(index) * ld->sizeof_triangle);
+  b += (size_t(index) * ld.sizeof_triangle);
   return reinterpret_cast<LineartTriangle *>(b);
 }
 
@@ -1518,22 +1525,22 @@ static void feat_data_sum_reduce(const void *__restrict /*userdata*/,
                                  void *__restrict chunk_join,
                                  void *__restrict chunk)
 {
-  EdgeFeatReduceData *feat_chunk_join = static_cast<EdgeFeatReduceData *>(chunk_join);
-  EdgeFeatReduceData *feat_chunk = static_cast<EdgeFeatReduceData *>(chunk);
-  feat_chunk_join->feat_edges += feat_chunk->feat_edges;
+  EdgeFeatReduceData &feat_chunk_join = *static_cast<EdgeFeatReduceData *>(chunk_join);
+  const EdgeFeatReduceData &feat_chunk = *static_cast<EdgeFeatReduceData *>(chunk);
+  feat_chunk_join.feat_edges += feat_chunk.feat_edges;
 }
 
 static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
                                                       const int i,
-                                                      const TaskParallelTLS *__restrict tls)
+                                                      const TaskParallelTLS &tls)
 {
-  EdgeFeatData *e_feat_data = static_cast<EdgeFeatData *>(userdata);
-  EdgeFeatReduceData *reduce_data = static_cast<EdgeFeatReduceData *>(tls->userdata_chunk);
-  Object *ob_eval = e_feat_data->ob_eval;
-  LineartEdgeNeighbor *edge_nabr = e_feat_data->edge_nabr;
-  const Span<int3> corner_tris = e_feat_data->corner_tris;
-  const Span<int> tri_faces = e_feat_data->tri_faces;
-  const Span<int> material_indices = e_feat_data->material_indices;
+  EdgeFeatData &e_feat_data = *static_cast<EdgeFeatData *>(userdata);
+  EdgeFeatReduceData *reduce_data = static_cast<EdgeFeatReduceData *>(tls.userdata_chunk);
+  const Object *ob_eval = e_feat_data.ob_eval;
+  LineartEdgeNeighbor *edge_nabr = e_feat_data.edge_nabr;
+  const Span<int3> corner_tris = e_feat_data.corner_tris;
+  const Span<int> tri_faces = e_feat_data.tri_faces;
+  const Span<int> material_indices = e_feat_data.material_indices;
 
   uint16_t edge_flag_result = 0;
 
@@ -1544,19 +1551,19 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
   }
 
   bool face_mark_filtered = false;
-  bool enable_face_mark = (e_feat_data->use_freestyle_face &&
-                           e_feat_data->ld->conf.filter_face_mark);
+  bool enable_face_mark = (e_feat_data.use_freestyle_face &&
+                           e_feat_data.ld->conf.filter_face_mark);
   bool only_contour = false;
   if (enable_face_mark) {
     bool ff1 = false;
     bool ff2 = false;
-    if (const VArray<bool> &freestyle_face = e_feat_data->freestyle_face) {
+    if (const VArray<bool> &freestyle_face = e_feat_data.freestyle_face) {
       if (freestyle_face[tri_faces[i / 3]]) {
         ff1 = true;
       }
     }
-    if (edge_nabr[i].e > -1 && e_feat_data->freestyle_face) {
-      ff2 = e_feat_data->freestyle_face[tri_faces[edge_nabr[i].e / 3]];
+    if (edge_nabr[i].e > -1 && e_feat_data.freestyle_face) {
+      ff2 = e_feat_data.freestyle_face[tri_faces[edge_nabr[i].e / 3]];
     }
     else {
       /* Handle mesh boundary cases: We want mesh boundaries to respect
@@ -1564,8 +1571,8 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
        * path is simper when it's assuming both ff1 and ff2 not nullptr. */
       ff2 = ff1;
     }
-    if (e_feat_data->ld->conf.filter_face_mark_boundaries ^
-        e_feat_data->ld->conf.filter_face_mark_invert)
+    if (e_feat_data.ld->conf.filter_face_mark_boundaries ^
+        e_feat_data.ld->conf.filter_face_mark_invert)
     {
       if (ff1 || ff2) {
         face_mark_filtered = true;
@@ -1576,12 +1583,12 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
         face_mark_filtered = true;
       }
     }
-    if (e_feat_data->ld->conf.filter_face_mark_invert) {
+    if (e_feat_data.ld->conf.filter_face_mark_invert) {
       face_mark_filtered = !face_mark_filtered;
     }
     if (!face_mark_filtered) {
       edge_nabr[i].flags = MOD_LINEART_EDGE_FLAG_INHIBIT;
-      if (e_feat_data->ld->conf.filter_face_mark_keep_contour) {
+      if (e_feat_data.ld->conf.filter_face_mark_keep_contour) {
         only_contour = true;
       }
     }
@@ -1599,16 +1606,16 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
   }
 
   LineartTriangle *tri1, *tri2;
-  LineartVert *vert;
-  LineartData *ld = e_feat_data->ld;
+  const LineartVert *vert;
+  LineartData &ld = *e_feat_data.ld;
 
   int f1 = i / 3, f2 = edge_nabr[i].e / 3;
 
   /* The mesh should already be triangulated now, so we can assume each face is a triangle. */
-  tri1 = lineart_triangle_from_index(ld, e_feat_data->tri_array, f1);
-  tri2 = lineart_triangle_from_index(ld, e_feat_data->tri_array, f2);
+  tri1 = lineart_triangle_from_index(ld, e_feat_data.tri_array, f1);
+  tri2 = lineart_triangle_from_index(ld, e_feat_data.tri_array, f2);
 
-  vert = &e_feat_data->v_array[edge_nabr[i].v1];
+  vert = &e_feat_data.v_array[edge_nabr[i].v1];
 
   double view_vector_persp[3];
   double *view_vector = view_vector_persp;
@@ -1616,12 +1623,12 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
   double result;
   bool material_back_face = ((tri1->flags | tri2->flags) & LRT_TRIANGLE_MAT_BACK_FACE_CULLING);
 
-  if (ld->conf.use_contour || ld->conf.use_back_face_culling || material_back_face) {
-    if (ld->conf.cam_is_persp) {
-      sub_v3_v3v3_db(view_vector, ld->conf.camera_pos, vert->gloc);
+  if (ld.conf.use_contour || ld.conf.use_back_face_culling || material_back_face) {
+    if (ld.conf.cam_is_persp) {
+      sub_v3_v3v3_db(view_vector, ld.conf.camera_pos, vert->gloc);
     }
     else {
-      view_vector = ld->conf.view_vector;
+      view_vector = ld.conf.view_vector;
     }
 
     dot_v1 = dot_v3v3_db(view_vector, tri1->gn);
@@ -1631,7 +1638,7 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
       edge_flag_result |= MOD_LINEART_EDGE_FLAG_CONTOUR;
     }
 
-    if (ld->conf.use_back_face_culling) {
+    if (ld.conf.use_back_face_culling) {
       if (dot_v1 < 0) {
         tri1->flags |= LRT_CULL_DISCARD;
       }
@@ -1649,13 +1656,13 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
     }
   }
 
-  if (ld->conf.use_contour_secondary) {
+  if (ld.conf.use_contour_secondary) {
     view_vector = view_vector_persp;
-    if (ld->conf.cam_is_persp_secondary) {
-      sub_v3_v3v3_db(view_vector, vert->gloc, ld->conf.camera_pos_secondary);
+    if (ld.conf.cam_is_persp_secondary) {
+      sub_v3_v3v3_db(view_vector, vert->gloc, ld.conf.camera_pos_secondary);
     }
     else {
-      view_vector = ld->conf.view_vector_secondary;
+      view_vector = ld.conf.view_vector_secondary;
     }
 
     dot_v1 = dot_v3v3_db(view_vector, tri1->gn);
@@ -1667,14 +1674,14 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
   }
 
   if (!only_contour) {
-    if (ld->conf.use_crease) {
+    if (ld.conf.use_crease) {
       bool do_crease = true;
-      if (!ld->conf.force_crease && !e_feat_data->use_auto_smooth &&
-          (!e_feat_data->sharp_faces[tri_faces[f1]]) && (!e_feat_data->sharp_faces[tri_faces[f2]]))
+      if (!ld.conf.force_crease && !e_feat_data.use_auto_smooth &&
+          (!e_feat_data.sharp_faces[tri_faces[f1]]) && (!e_feat_data.sharp_faces[tri_faces[f2]]))
       {
         do_crease = false;
       }
-      if (do_crease && (dot_v3v3_db(tri1->gn, tri2->gn) < e_feat_data->crease_threshold)) {
+      if (do_crease && (dot_v3v3_db(tri1->gn, tri2->gn) < e_feat_data.crease_threshold)) {
         edge_flag_result |= MOD_LINEART_EDGE_FLAG_CREASE;
       }
     }
@@ -1683,17 +1690,17 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
     int mat2 = material_indices.is_empty() ? 0 : material_indices[tri_faces[f2]];
 
     if (mat1 != mat2) {
-      Material *m1 = BKE_object_material_get_eval(ob_eval, mat1 + 1);
-      Material *m2 = BKE_object_material_get_eval(ob_eval, mat2 + 1);
+      const Material *m1 = BKE_object_material_get_eval(*ob_eval, mat1 + 1);
+      const Material *m2 = BKE_object_material_get_eval(*ob_eval, mat2 + 1);
       if (m1 && m2 &&
           ((m1->lineart.mat_occlusion == 0 && m2->lineart.mat_occlusion != 0) ||
            (m2->lineart.mat_occlusion == 0 && m1->lineart.mat_occlusion != 0)))
       {
-        if (ld->conf.use_contour) {
+        if (ld.conf.use_contour) {
           edge_flag_result |= MOD_LINEART_EDGE_FLAG_CONTOUR;
         }
       }
-      if (ld->conf.use_material) {
+      if (ld.conf.use_material) {
         edge_flag_result |= MOD_LINEART_EDGE_FLAG_MATERIAL;
       }
     }
@@ -1704,20 +1711,18 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
     }
   }
 
-  const int3 real_edges = corner_tri_get_real_edges(e_feat_data->edges,
-                                                    e_feat_data->corner_verts,
-                                                    e_feat_data->corner_edges,
-                                                    corner_tris[i / 3]);
+  const int3 real_edges = corner_tri_get_real_edges(
+      e_feat_data.edges, e_feat_data.corner_verts, e_feat_data.corner_edges, corner_tris[i / 3]);
 
   if (real_edges[i % 3] >= 0) {
-    if (ld->conf.use_crease && ld->conf.sharp_as_crease &&
-        e_feat_data->sharp_edges[real_edges[i % 3]])
+    if (ld.conf.use_crease && ld.conf.sharp_as_crease &&
+        e_feat_data.sharp_edges[real_edges[i % 3]])
     {
       edge_flag_result |= MOD_LINEART_EDGE_FLAG_CREASE;
     }
 
-    if (ld->conf.use_edge_marks && e_feat_data->use_freestyle_edge) {
-      if (e_feat_data->freestyle_edge[real_edges[i % 3]]) {
+    if (ld.conf.use_edge_marks && e_feat_data.use_freestyle_edge) {
+      if (e_feat_data.freestyle_edge[real_edges[i % 3]]) {
         edge_flag_result |= MOD_LINEART_EDGE_FLAG_EDGE_MARK;
       }
     }
@@ -1729,7 +1734,7 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
     /* Only allocate for feature edge (instead of all edges) to save memory.
      * If allow duplicated edges, one edge gets added multiple times if it has multiple types.
      */
-    reduce_data->feat_edges += e_feat_data->ld->conf.allow_duplicated_types ?
+    reduce_data->feat_edges += e_feat_data.ld->conf.allow_duplicated_types ?
                                    lineart_edge_type_duplication_count(edge_flag_result) :
                                    1;
   }
@@ -1759,52 +1764,52 @@ void lineart_add_edge_to_array(LineartPendingEdges *pe, LineartEdge *e)
   pe->array[pe->next] = e;
   pe->next++;
 }
-static void lineart_add_edge_to_array_thread(LineartObjectInfo *obi, LineartEdge *e)
+static void lineart_add_edge_to_array_thread(LineartObjectInfo &obi, LineartEdge *e)
 {
-  lineart_add_edge_to_array(&obi->pending_edges, e);
+  lineart_add_edge_to_array(&obi.pending_edges, e);
 }
 
-void lineart_finalize_object_edge_array_reserve(LineartPendingEdges *pe, int count)
+void lineart_finalize_object_edge_array_reserve(LineartPendingEdges &pe, int count)
 {
   /* NOTE: For simplicity, this function doesn't actually do anything
    * if you already have data in #pe. */
 
-  if (pe->max || pe->array || count == 0) {
+  if (pe.max || pe.array || count == 0) {
     return;
   }
 
-  pe->max = count;
+  pe.max = count;
   LineartEdge **new_array = MEM_new_array_uninitialized<LineartEdge *>(
-      size_t(pe->max), "LineartPendingEdges array final");
-  pe->array = new_array;
+      size_t(pe.max), "LineartPendingEdges array final");
+  pe.array = new_array;
 }
 
-static void lineart_finalize_object_edge_array(LineartPendingEdges *pe, LineartObjectInfo *obi)
+static void lineart_finalize_object_edge_array(LineartPendingEdges &pe,
+                                               const LineartObjectInfo &obi)
 {
   /* In case of line art "occlusion only" or contour not enabled, it's possible for an object to
    * not produce any feature lines. */
-  if (!obi->pending_edges.array) {
+  if (!obi.pending_edges.array) {
     return;
   }
-  memcpy(&pe->array[pe->next],
-         obi->pending_edges.array,
-         sizeof(LineartEdge *) * obi->pending_edges.next);
-  MEM_delete(obi->pending_edges.array);
-  pe->next += obi->pending_edges.next;
+  memcpy(
+      &pe.array[pe.next], obi.pending_edges.array, sizeof(LineartEdge *) * obi.pending_edges.next);
+  MEM_delete(obi.pending_edges.array);
+  pe.next += obi.pending_edges.next;
 }
 
-static void lineart_triangle_adjacent_assign(LineartTriangle *tri,
-                                             LineartTriangleAdjacent *tri_adj,
-                                             LineartEdge *e)
+static void lineart_triangle_adjacent_assign(const LineartTriangle &tri,
+                                             LineartTriangleAdjacent &tri_adj,
+                                             LineartEdge &e)
 {
   if (lineart_edge_match(tri, e, 0, 1)) {
-    tri_adj->e[0] = e;
+    tri_adj.e[0] = &e;
   }
   else if (lineart_edge_match(tri, e, 1, 2)) {
-    tri_adj->e[1] = e;
+    tri_adj.e[1] = &e;
   }
   else if (lineart_edge_match(tri, e, 2, 0)) {
-    tri_adj->e[2] = e;
+    tri_adj.e[2] = &e;
   }
 }
 
@@ -1825,21 +1830,21 @@ struct TriData {
 
 static void lineart_load_tri_task(void *__restrict userdata,
                                   const int i,
-                                  const TaskParallelTLS *__restrict /*tls*/)
+                                  const TaskParallelTLS & /*tls*/)
 {
-  TriData *tri_task_data = static_cast<TriData *>(userdata);
-  LineartObjectInfo *ob_info = tri_task_data->ob_info;
-  const Span<float3> positions = tri_task_data->positions;
-  const Span<int> corner_verts = tri_task_data->corner_verts;
-  const int3 &corner_tri = tri_task_data->corner_tris[i];
-  const int face_i = tri_task_data->tri_faces[i];
-  const Span<int> material_indices = tri_task_data->material_indices;
+  TriData &tri_task_data = *static_cast<TriData *>(userdata);
+  LineartObjectInfo &ob_info = *tri_task_data.ob_info;
+  const Span<float3> positions = tri_task_data.positions;
+  const Span<int> corner_verts = tri_task_data.corner_verts;
+  const int3 &corner_tri = tri_task_data.corner_tris[i];
+  const int face_i = tri_task_data.tri_faces[i];
+  const Span<int> material_indices = tri_task_data.material_indices;
 
-  LineartVert *vert_arr = tri_task_data->vert_arr;
-  LineartTriangle *tri = tri_task_data->tri_arr;
+  LineartVert *vert_arr = tri_task_data.vert_arr;
+  LineartTriangle *tri = tri_task_data.tri_arr;
 
   tri = reinterpret_cast<LineartTriangle *>((reinterpret_cast<size_t>(tri)) +
-                                            size_t(tri_task_data->lineart_triangle_size) * i);
+                                            size_t(tri_task_data.lineart_triangle_size) * i);
 
   int v1 = corner_verts[corner_tri[0]];
   int v2 = corner_verts[corner_tri[1]];
@@ -1850,8 +1855,8 @@ static void lineart_load_tri_task(void *__restrict userdata,
   tri->v[2] = &vert_arr[v3];
 
   /* Material mask bits and occlusion effectiveness assignment. */
-  Material *mat = BKE_object_material_get(
-      ob_info->original_ob_eval, material_indices.is_empty() ? 1 : material_indices[face_i] + 1);
+  const Material *mat = BKE_object_material_get(
+      ob_info.original_ob_eval, material_indices.is_empty() ? 1 : material_indices[face_i] + 1);
   tri->material_mask_bits |= ((mat && (mat->lineart.flags & LRT_MATERIAL_MASK_ENABLED)) ?
                                   mat->lineart.material_mask_bits :
                                   0);
@@ -1859,35 +1864,35 @@ static void lineart_load_tri_task(void *__restrict userdata,
   tri->intersection_priority = ((mat && (mat->lineart.flags &
                                          LRT_MATERIAL_CUSTOM_INTERSECTION_PRIORITY)) ?
                                     mat->lineart.intersection_priority :
-                                    ob_info->intersection_priority);
+                                    ob_info.intersection_priority);
   tri->flags |= (mat && (mat->blend_flag & MA_BL_CULL_BACKFACE)) ?
                     LRT_TRIANGLE_MAT_BACK_FACE_CULLING :
                     0;
 
-  tri->intersection_mask = ob_info->override_intersection_mask;
+  tri->intersection_mask = ob_info.override_intersection_mask;
 
-  tri->target_reference = (ob_info->obindex | (i & LRT_OBINDEX_LOWER));
+  tri->target_reference = (ob_info.obindex | (i & LRT_OBINDEX_LOWER));
 
   double gn[3];
   float no[3];
   normal_tri_v3(no, positions[v1], positions[v2], positions[v3]);
   copy_v3db_v3fl(gn, no);
-  mul_v3_mat3_m4v3_db(tri->gn, ob_info->normal, gn);
+  mul_v3_mat3_m4v3_db(tri->gn, ob_info.normal, gn);
   normalize_v3_db(tri->gn);
 
-  if (ob_info->usage == OBJECT_LRT_INTERSECTION_ONLY) {
+  if (ob_info.usage == OBJECT_LRT_INTERSECTION_ONLY) {
     tri->flags |= LRT_TRIANGLE_INTERSECTION_ONLY;
   }
-  else if (ob_info->usage == OBJECT_LRT_FORCE_INTERSECTION) {
+  else if (ob_info.usage == OBJECT_LRT_FORCE_INTERSECTION) {
     tri->flags |= LRT_TRIANGLE_FORCE_INTERSECTION;
   }
-  else if (ELEM(ob_info->usage, OBJECT_LRT_NO_INTERSECTION, OBJECT_LRT_OCCLUSION_ONLY)) {
+  else if (ELEM(ob_info.usage, OBJECT_LRT_NO_INTERSECTION, OBJECT_LRT_OCCLUSION_ONLY)) {
     tri->flags |= LRT_TRIANGLE_NO_INTERSECTION;
   }
 
-  if (!tri_task_data->face_marks.is_empty()) {
-    const bool has_mark = tri_task_data->face_marks[face_i];
-    const bool filtered = tri_task_data->invert_face_marks ? has_mark : (!has_mark);
+  if (!tri_task_data.face_marks.is_empty()) {
+    const bool has_mark = tri_task_data.face_marks[face_i];
+    const bool filtered = tri_task_data.invert_face_marks ? has_mark : (!has_mark);
     if (filtered) {
       tri->flags |= LRT_TRIANGLE_NO_INTERSECTION;
     }
@@ -1895,7 +1900,7 @@ static void lineart_load_tri_task(void *__restrict userdata,
 
   /* Re-use this field to refer to adjacent info, will be cleared after culling stage. */
   tri->intersecting_verts = static_cast<LinkNode *>(
-      static_cast<void *>(&tri_task_data->tri_adj[i]));
+      static_cast<void *>(&tri_task_data.tri_adj[i]));
 }
 struct EdgeNeighborData {
   LineartEdgeNeighbor *edge_nabr;
@@ -1907,25 +1912,25 @@ struct EdgeNeighborData {
 
 static void lineart_edge_neighbor_init_task(void *__restrict userdata,
                                             const int i,
-                                            const TaskParallelTLS *__restrict /*tls*/)
+                                            const TaskParallelTLS & /*tls*/)
 {
-  EdgeNeighborData *en_data = static_cast<EdgeNeighborData *>(userdata);
-  LineartAdjacentEdge *adj_e = &en_data->adj_e[i];
-  const int3 &tri = en_data->corner_tris[i / 3];
-  LineartEdgeNeighbor *edge_nabr = &en_data->edge_nabr[i];
-  const Span<int> corner_verts = en_data->corner_verts;
+  EdgeNeighborData &en_data = *static_cast<EdgeNeighborData *>(userdata);
+  LineartAdjacentEdge &adj_e = en_data.adj_e[i];
+  const int3 &tri = en_data.corner_tris[i / 3];
+  LineartEdgeNeighbor &edge_nabr = en_data.edge_nabr[i];
+  const Span<int> corner_verts = en_data.corner_verts;
 
-  adj_e->e = i;
-  adj_e->v1 = corner_verts[tri[i % 3]];
-  adj_e->v2 = corner_verts[tri[(i + 1) % 3]];
-  if (adj_e->v1 > adj_e->v2) {
-    std::swap(adj_e->v1, adj_e->v2);
+  adj_e.e = i;
+  adj_e.v1 = corner_verts[tri[i % 3]];
+  adj_e.v2 = corner_verts[tri[(i + 1) % 3]];
+  if (adj_e.v1 > adj_e.v2) {
+    std::swap(adj_e.v1, adj_e.v2);
   }
-  edge_nabr->e = -1;
+  edge_nabr.e = -1;
 
-  edge_nabr->v1 = adj_e->v1;
-  edge_nabr->v2 = adj_e->v2;
-  edge_nabr->flags = 0;
+  edge_nabr.v1 = adj_e.v1;
+  edge_nabr.v2 = adj_e.v2;
+  edge_nabr.flags = 0;
 }
 
 static void lineart_sort_adjacent_items(LineartAdjacentEdge *ai, int length)
@@ -1946,7 +1951,7 @@ static void lineart_sort_adjacent_items(LineartAdjacentEdge *ai, int length)
   });
 }
 
-static LineartEdgeNeighbor *lineart_build_edge_neighbor(Mesh *mesh, int total_edges)
+static LineartEdgeNeighbor *lineart_build_edge_neighbor(const Mesh &mesh, int total_edges)
 {
   /* Because the mesh is triangulated, so `mesh->edges_num` should be reliable? */
   LineartAdjacentEdge *adj_e = MEM_new_array_uninitialized<LineartAdjacentEdge>(
@@ -1955,18 +1960,18 @@ static LineartEdgeNeighbor *lineart_build_edge_neighbor(Mesh *mesh, int total_ed
       size_t(total_edges), "LineartEdgeNeighbor arr");
 
   TaskParallelSettings en_settings;
-  BLI_parallel_range_settings_defaults(&en_settings);
+  BLI_parallel_range_settings_defaults(en_settings);
   /* Set the minimum amount of edges a thread has to process. */
   en_settings.min_iter_per_thread = 50000;
 
   EdgeNeighborData en_data;
   en_data.adj_e = adj_e;
   en_data.edge_nabr = edge_nabr;
-  en_data.corner_verts = mesh->corner_verts();
-  en_data.corner_tris = mesh->corner_tris();
-  en_data.tri_faces = mesh->corner_tri_faces();
+  en_data.corner_verts = mesh.corner_verts();
+  en_data.corner_tris = mesh.corner_tris();
+  en_data.tri_faces = mesh.corner_tri_faces();
 
-  BLI_task_parallel_range(0, total_edges, &en_data, lineart_edge_neighbor_init_task, &en_settings);
+  BLI_task_parallel_range(0, total_edges, &en_data, lineart_edge_neighbor_init_task, en_settings);
 
   lineart_sort_adjacent_items(adj_e, total_edges);
 
@@ -1986,26 +1991,26 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
                                          LineartData *la_data,
                                          ListBaseT<LineartElementLinkNode> *shadow_elns)
 {
-  Mesh *mesh = ob_info->original_me;
-  if (!mesh->edges_num) {
+  Mesh &mesh = *ob_info->original_me;
+  if (!mesh.edges_num) {
     return;
   }
 
   /* Triangulate. */
-  const Span<int3> corner_tris = mesh->corner_tris();
-  const AttributeAccessor attributes = mesh->attributes();
+  const Span<int3> corner_tris = mesh.corner_tris();
+  const AttributeAccessor attributes = mesh.attributes();
   const VArraySpan material_indices = *attributes.lookup<int>("material_index", AttrDomain::Face);
   const VArraySpan face_marks = *attributes.lookup<bool>("freestyle_face", AttrDomain::Face);
 
   /* If we allow duplicated edges, one edge should get added multiple times if is has been
    * classified as more than one edge type. This is so we can create multiple different line type
    * chains containing the same edge. */
-  LineartVert *la_v_arr = static_cast<LineartVert *>(lineart_mem_acquire_thread(
-      &la_data->render_data_pool, sizeof(LineartVert) * mesh->verts_num));
+  LineartVert *la_v_arr = static_cast<LineartVert *>(
+      lineart_mem_acquire_thread(la_data->render_data_pool, sizeof(LineartVert) * mesh.verts_num));
   LineartTriangle *la_tri_arr = static_cast<LineartTriangle *>(lineart_mem_acquire_thread(
-      &la_data->render_data_pool, corner_tris.size() * la_data->sizeof_triangle));
+      la_data->render_data_pool, corner_tris.size() * la_data->sizeof_triangle));
 
-  Object *orig_ob = ob_info->original_ob;
+  Object &orig_ob = *ob_info->original_ob;
 
   BLI_spin_lock(&la_data->lock_task);
   LineartElementLinkNode *elem_link_node = static_cast<LineartElementLinkNode *>(
@@ -2016,14 +2021,14 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   BLI_spin_unlock(&la_data->lock_task);
 
   elem_link_node->obindex = ob_info->obindex;
-  elem_link_node->element_count = mesh->verts_num;
-  elem_link_node->object_ref = orig_ob;
+  elem_link_node->element_count = mesh.verts_num;
+  elem_link_node->object_ref = &orig_ob;
   ob_info->v_eln = elem_link_node;
 
   bool use_auto_smooth = false;
   float crease_angle = 0;
-  if (orig_ob->lineart.flags & OBJECT_LRT_OWN_CREASE) {
-    crease_angle = cosf(M_PI - orig_ob->lineart.crease_threshold);
+  if (orig_ob.lineart.flags & OBJECT_LRT_OWN_CREASE) {
+    crease_angle = cosf(M_PI - orig_ob.lineart.crease_threshold);
   }
   else {
     crease_angle = la_data->conf.crease_threshold;
@@ -2031,7 +2036,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
 
   /* FIXME(Yiming): Hack for getting clean 3D text, the seam that extruded text object creates
    * erroneous detection on creases. Future configuration should allow options. */
-  if (orig_ob->type == OB_FONT) {
+  if (orig_ob.type == OB_FONT) {
     elem_link_node->flags |= LRT_ELEMENT_BORDER_ONLY;
   }
 
@@ -2046,7 +2051,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   int usage = ob_info->usage;
 
   elem_link_node->element_count = corner_tris.size();
-  elem_link_node->object_ref = orig_ob;
+  elem_link_node->object_ref = &orig_ob;
   elem_link_node->flags = eLineArtElementNodeFlag(
       elem_link_node->flags |
       ((usage == OBJECT_LRT_NO_INTERSECTION) ? LRT_ELEMENT_NO_INTERSECTION : 0));
@@ -2057,37 +2062,37 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   /* Link is minimal so we use pool anyway. */
   BLI_spin_lock(&la_data->lock_task);
   lineart_list_append_pointer_pool_thread(
-      &la_data->geom.triangle_adjacent_pointers, &la_data->render_data_pool, tri_adj);
+      &la_data->geom.triangle_adjacent_pointers, la_data->render_data_pool, tri_adj);
   BLI_spin_unlock(&la_data->lock_task);
 
   /* Convert all vertices to lineart verts. */
   TaskParallelSettings vert_settings;
-  BLI_parallel_range_settings_defaults(&vert_settings);
+  BLI_parallel_range_settings_defaults(vert_settings);
   /* Set the minimum amount of verts a thread has to process. */
   vert_settings.min_iter_per_thread = 4000;
 
   VertData vert_data;
-  vert_data.positions = mesh->vert_positions();
+  vert_data.positions = mesh.vert_positions();
   vert_data.v_arr = la_v_arr;
   vert_data.model_view = ob_info->model_view;
   vert_data.model_view_proj = ob_info->model_view_proj;
 
   BLI_task_parallel_range(
-      0, mesh->verts_num, &vert_data, lineart_mvert_transform_task, &vert_settings);
+      0, mesh.verts_num, &vert_data, lineart_mvert_transform_task, vert_settings);
 
   /* Convert all mesh triangles into lineart triangles.
    * Also create an edge map to get connectivity between edges and triangles. */
   TaskParallelSettings tri_settings;
-  BLI_parallel_range_settings_defaults(&tri_settings);
+  BLI_parallel_range_settings_defaults(tri_settings);
   /* Set the minimum amount of triangles a thread has to process. */
   tri_settings.min_iter_per_thread = 4000;
 
   TriData tri_data;
   tri_data.ob_info = ob_info;
-  tri_data.positions = mesh->vert_positions();
+  tri_data.positions = mesh.vert_positions();
   tri_data.corner_tris = corner_tris;
-  tri_data.tri_faces = mesh->corner_tri_faces();
-  tri_data.corner_verts = mesh->corner_verts();
+  tri_data.tri_faces = mesh.corner_tri_faces();
+  tri_data.corner_verts = mesh.corner_verts();
   tri_data.material_indices = material_indices;
   tri_data.vert_arr = la_v_arr;
   tri_data.tri_arr = la_tri_arr;
@@ -2100,7 +2105,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
 
   uint32_t total_edges = corner_tris.size() * 3;
 
-  BLI_task_parallel_range(0, corner_tris.size(), &tri_data, lineart_load_tri_task, &tri_settings);
+  BLI_task_parallel_range(0, corner_tris.size(), &tri_data, lineart_load_tri_task, tri_settings);
 
   /* Check for contour lines in the mesh.
    * IE check if the triangle edges lies in area where the triangles go from front facing to back
@@ -2108,7 +2113,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
    */
   EdgeFeatReduceData edge_reduce = {0};
   TaskParallelSettings edge_feat_settings;
-  BLI_parallel_range_settings_defaults(&edge_feat_settings);
+  BLI_parallel_range_settings_defaults(edge_feat_settings);
   /* Set the minimum amount of edges a thread has to process. */
   edge_feat_settings.min_iter_per_thread = 4000;
   edge_feat_settings.userdata_chunk = &edge_reduce;
@@ -2122,14 +2127,14 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
 
   EdgeFeatData edge_feat_data = {nullptr};
   edge_feat_data.ld = la_data;
-  edge_feat_data.mesh = mesh;
+  edge_feat_data.mesh = &mesh;
   edge_feat_data.ob_eval = ob_info->original_ob_eval;
   edge_feat_data.material_indices = material_indices;
-  edge_feat_data.edges = mesh->edges();
-  edge_feat_data.corner_verts = mesh->corner_verts();
-  edge_feat_data.corner_edges = mesh->corner_edges();
+  edge_feat_data.edges = mesh.edges();
+  edge_feat_data.corner_verts = mesh.corner_verts();
+  edge_feat_data.corner_edges = mesh.corner_edges();
   edge_feat_data.corner_tris = corner_tris;
-  edge_feat_data.tri_faces = mesh->corner_tri_faces();
+  edge_feat_data.tri_faces = mesh.corner_tri_faces();
   edge_feat_data.sharp_edges = sharp_edges;
   edge_feat_data.sharp_faces = sharp_faces;
   edge_feat_data.edge_nabr = lineart_build_edge_neighbor(mesh, total_edges);
@@ -2146,14 +2151,14 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
                           total_edges,
                           &edge_feat_data,
                           lineart_identify_corner_tri_feature_edges,
-                          &edge_feat_settings);
+                          edge_feat_settings);
 
   LooseEdgeData loose_data = {0};
 
   if (la_data->conf.use_loose) {
     /* Only identifying floating edges at this point because other edges has been taken care of
      * inside #lineart_identify_corner_tri_feature_edges function. */
-    const IndexMask &loose_edges = mesh->loose_edges();
+    const IndexMask &loose_edges = mesh.loose_edges();
     loose_data.loose_array = MEM_new_array_uninitialized<int>(loose_edges.size(), __func__);
     loose_data.loose_count = loose_edges.size();
     loose_edges.to_indices(MutableSpan(loose_data.loose_array, loose_data.loose_count));
@@ -2162,9 +2167,9 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   int allocate_la_e = edge_reduce.feat_edges + loose_data.loose_count;
 
   LineartEdge *la_edge_arr = static_cast<LineartEdge *>(
-      lineart_mem_acquire_thread(la_data->edge_data_pool, sizeof(LineartEdge) * allocate_la_e));
+      lineart_mem_acquire_thread(*la_data->edge_data_pool, sizeof(LineartEdge) * allocate_la_e));
   LineartEdgeSegment *la_seg_arr = static_cast<LineartEdgeSegment *>(lineart_mem_acquire_thread(
-      la_data->edge_data_pool, sizeof(LineartEdgeSegment) * allocate_la_e));
+      *la_data->edge_data_pool, sizeof(LineartEdgeSegment) * allocate_la_e));
   BLI_spin_lock(&la_data->lock_task);
   elem_link_node = static_cast<LineartElementLinkNode *>(
       lineart_list_append_pointer_pool_sized_thread(&la_data->geom.line_buffer_pointers,
@@ -2173,12 +2178,12 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
                                                     sizeof(LineartElementLinkNode)));
   BLI_spin_unlock(&la_data->lock_task);
   elem_link_node->element_count = allocate_la_e;
-  elem_link_node->object_ref = orig_ob;
+  elem_link_node->object_ref = &orig_ob;
   elem_link_node->obindex = ob_info->obindex;
 
   LineartElementLinkNode *shadow_eln = nullptr;
   if (shadow_elns) {
-    shadow_eln = lineart_find_matching_eln(shadow_elns, ob_info->obindex);
+    shadow_eln = lineart_find_matching_eln(*shadow_elns, ob_info->obindex);
   }
 
   /* Start of the edge/seg arr */
@@ -2188,14 +2193,14 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   la_seg = la_seg_arr;
 
   for (int i = 0; i < total_edges; i++) {
-    LineartEdgeNeighbor *edge_nabr = &edge_feat_data.edge_nabr[i];
+    const LineartEdgeNeighbor &edge_nabr = edge_feat_data.edge_nabr[i];
 
-    if (i < edge_nabr->e) {
+    if (i < edge_nabr.e) {
       continue;
     }
 
     /* Not a feature line, so we skip. */
-    if (edge_nabr->flags == 0) {
+    if (edge_nabr.flags == 0) {
       continue;
     }
 
@@ -2204,26 +2209,26 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
     /* See eLineartEdgeFlag for details. */
     for (int flag_bit = 0; flag_bit < LRT_MESH_EDGE_TYPES_COUNT; flag_bit++) {
       int use_type = LRT_MESH_EDGE_TYPES[flag_bit];
-      if (!(use_type & edge_nabr->flags)) {
+      if (!(use_type & edge_nabr.flags)) {
         continue;
       }
 
-      la_edge->v1 = &la_v_arr[edge_nabr->v1];
-      la_edge->v2 = &la_v_arr[edge_nabr->v2];
+      la_edge->v1 = &la_v_arr[edge_nabr.v1];
+      la_edge->v2 = &la_v_arr[edge_nabr.v2];
       int findex = i / 3;
-      la_edge->t1 = lineart_triangle_from_index(la_data, la_tri_arr, findex);
+      la_edge->t1 = lineart_triangle_from_index(*la_data, la_tri_arr, findex);
       if (!edge_added) {
-        lineart_triangle_adjacent_assign(la_edge->t1, &tri_adj[findex], la_edge);
+        lineart_triangle_adjacent_assign(*la_edge->t1, tri_adj[findex], *la_edge);
       }
-      if (edge_nabr->e != -1) {
-        findex = edge_nabr->e / 3;
-        la_edge->t2 = lineart_triangle_from_index(la_data, la_tri_arr, findex);
+      if (edge_nabr.e != -1) {
+        findex = edge_nabr.e / 3;
+        la_edge->t2 = lineart_triangle_from_index(*la_data, la_tri_arr, findex);
         if (!edge_added) {
-          lineart_triangle_adjacent_assign(la_edge->t2, &tri_adj[findex], la_edge);
+          lineart_triangle_adjacent_assign(*la_edge->t2, tri_adj[findex], *la_edge);
         }
       }
       la_edge->flags = use_type;
-      la_edge->object_ref = orig_ob;
+      la_edge->object_ref = &orig_ob;
       la_edge->edge_identifier = LRT_EDGE_IDENTIFIER(ob_info, la_edge);
       BLI_addtail(&la_edge->segments, la_seg);
 
@@ -2231,9 +2236,10 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
         /* TODO(Yiming): It's gonna be faster to do this operation after second stage occlusion if
          * we only need visible segments to have shadow info, however that way we lose information
          * on "shadow behind transparency window" type of region. */
-        LineartEdge *shadow_e = lineart_find_matching_edge(shadow_eln, la_edge->edge_identifier);
+        const LineartEdge *shadow_e = lineart_find_matching_edge(*shadow_eln,
+                                                                 la_edge->edge_identifier);
         if (shadow_e) {
-          lineart_register_shadow_cuts(la_data, la_edge, shadow_e);
+          lineart_register_shadow_cuts(la_data, la_edge, *shadow_e);
         }
       }
 
@@ -2243,7 +2249,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
                OBJECT_LRT_NO_INTERSECTION,
                OBJECT_LRT_FORCE_INTERSECTION))
       {
-        lineart_add_edge_to_array_thread(ob_info, la_edge);
+        lineart_add_edge_to_array_thread(*ob_info, la_edge);
       }
 
       if (edge_added) {
@@ -2262,13 +2268,13 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   }
 
   if (loose_data.loose_array) {
-    const Span<int2> edges = mesh->edges();
+    const Span<int2> edges = mesh.edges();
     for (int i = 0; i < loose_data.loose_count; i++) {
       const int2 &edge = edges[loose_data.loose_array[i]];
       la_edge->v1 = &la_v_arr[edge[0]];
       la_edge->v2 = &la_v_arr[edge[1]];
       la_edge->flags = MOD_LINEART_EDGE_FLAG_LOOSE;
-      la_edge->object_ref = orig_ob;
+      la_edge->object_ref = &orig_ob;
       la_edge->edge_identifier = LRT_EDGE_IDENTIFIER(ob_info, la_edge);
       BLI_addtail(&la_edge->segments, la_seg);
       if (ELEM(usage,
@@ -2277,11 +2283,12 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
                OBJECT_LRT_NO_INTERSECTION,
                OBJECT_LRT_FORCE_INTERSECTION))
       {
-        lineart_add_edge_to_array_thread(ob_info, la_edge);
+        lineart_add_edge_to_array_thread(*ob_info, la_edge);
         if (shadow_eln) {
-          LineartEdge *shadow_e = lineart_find_matching_edge(shadow_eln, la_edge->edge_identifier);
+          const LineartEdge *shadow_e = lineart_find_matching_edge(*shadow_eln,
+                                                                   la_edge->edge_identifier);
           if (shadow_e) {
-            lineart_register_shadow_cuts(la_data, la_edge, shadow_e);
+            lineart_register_shadow_cuts(la_data, la_edge, *shadow_e);
           }
         }
       }
@@ -2294,7 +2301,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   MEM_delete(edge_feat_data.edge_nabr);
 
   if (ob_info->free_use_mesh) {
-    BKE_id_free(nullptr, mesh);
+    BKE_id_free(nullptr, &mesh);
   }
 }
 
@@ -2306,10 +2313,10 @@ static void lineart_object_load_worker(TaskPool *__restrict /*pool*/,
   }
 }
 
-static uchar lineart_intersection_mask_check(Collection *c, Object *ob)
+static uchar lineart_intersection_mask_check(Collection &c, Object &ob)
 {
-  for (CollectionChild &cc : c->children) {
-    uchar result = lineart_intersection_mask_check(cc.collection, ob);
+  for (CollectionChild &cc : c.children) {
+    uchar result = lineart_intersection_mask_check(*cc.collection, ob);
     if (result) {
       return result;
     }
@@ -2317,19 +2324,19 @@ static uchar lineart_intersection_mask_check(Collection *c, Object *ob)
 
   /* We already did "depth-priority search" above, so if no child collection is overriding the
    * value, we use the parent's value. */
-  if (BKE_collection_has_object_recursive_instanced(c, id_cast<Object *>(ob->id.orig_id))) {
-    if (c->lineart_flags & COLLECTION_LRT_USE_INTERSECTION_MASK) {
-      return c->lineart_intersection_mask;
+  if (BKE_collection_has_object_recursive_instanced(&c, id_cast<Object *>(ob.id.orig_id))) {
+    if (c.lineart_flags & COLLECTION_LRT_USE_INTERSECTION_MASK) {
+      return c.lineart_intersection_mask;
     }
   }
 
   return 0;
 }
 
-static uchar lineart_intersection_priority_check(Collection *c, Object *ob)
+static uchar lineart_intersection_priority_check(Collection *c, Object &ob)
 {
-  if (ob->lineart.flags & OBJECT_LRT_OWN_INTERSECTION_PRIORITY) {
-    return ob->lineart.intersection_priority;
+  if (ob.lineart.flags & OBJECT_LRT_OWN_INTERSECTION_PRIORITY) {
+    return ob.lineart.intersection_priority;
   }
 
   for (CollectionChild &cc : c->children) {
@@ -2341,7 +2348,7 @@ static uchar lineart_intersection_priority_check(Collection *c, Object *ob)
 
   /* We already did "depth-priority search" above, so if no child collection is overriding the
    * value, we use the parent's value. */
-  if (BKE_collection_has_object_recursive_instanced(c, id_cast<Object *>(ob->id.orig_id))) {
+  if (BKE_collection_has_object_recursive_instanced(c, id_cast<Object *>(ob.id.orig_id))) {
     if (c->lineart_flags & COLLECTION_LRT_USE_INTERSECTION_PRIORITY) {
       return c->lineart_intersection_priority;
     }
@@ -2353,27 +2360,27 @@ static uchar lineart_intersection_priority_check(Collection *c, Object *ob)
  * See if this object in such collection is used for generating line art,
  * Disabling a collection for line art will doable all objects inside.
  */
-static int lineart_usage_check(Collection *c, Object *ob, bool is_render)
+static int lineart_usage_check(Collection *c, Object &ob, bool is_render)
 {
 
   if (!c) {
     return OBJECT_LRT_INHERIT;
   }
 
-  int object_has_special_usage = (ob->lineart.usage != OBJECT_LRT_INHERIT);
+  int object_has_special_usage = (ob.lineart.usage != OBJECT_LRT_INHERIT);
 
   if (object_has_special_usage) {
-    return ob->lineart.usage;
+    return ob.lineart.usage;
   }
 
   if (c->gobject.first_) {
-    if (BKE_collection_has_object(c, id_cast<Object *>(ob->id.orig_id))) {
+    if (BKE_collection_has_object(c, id_cast<Object *>(ob.id.orig_id))) {
       if ((is_render && (c->flag & COLLECTION_HIDE_RENDER)) ||
           ((!is_render) && (c->flag & COLLECTION_HIDE_VIEWPORT)))
       {
         return OBJECT_LRT_EXCLUDE;
       }
-      if (ob->lineart.usage == OBJECT_LRT_INHERIT) {
+      if (ob.lineart.usage == OBJECT_LRT_INHERIT) {
         switch (c->lineart_usage) {
           case COLLECTION_LRT_OCCLUSION_ONLY:
             return OBJECT_LRT_OCCLUSION_ONLY;
@@ -2390,7 +2397,7 @@ static int lineart_usage_check(Collection *c, Object *ob, bool is_render)
         }
         return OBJECT_LRT_INHERIT;
       }
-      return ob->lineart.usage;
+      return ob.lineart.usage;
     }
   }
 
@@ -2405,7 +2412,7 @@ static int lineart_usage_check(Collection *c, Object *ob, bool is_render)
 }
 
 static void lineart_geometry_load_assign_thread(LineartObjectLoadTaskInfo *olti_list,
-                                                LineartObjectInfo *obi,
+                                                LineartObjectInfo &obi,
                                                 int thread_count,
                                                 int this_face_count)
 {
@@ -2419,14 +2426,14 @@ static void lineart_geometry_load_assign_thread(LineartObjectLoadTaskInfo *olti_
   }
 
   use_olti->total_faces += this_face_count;
-  obi->next = use_olti->pending;
-  use_olti->pending = obi;
+  obi.next = use_olti->pending;
+  use_olti->pending = &obi;
 }
 
 static bool lineart_geometry_check_visible(double model_view_proj[4][4],
                                            double shift_x,
                                            double shift_y,
-                                           Mesh *use_mesh)
+                                           const Mesh *use_mesh)
 {
   if (!use_mesh) {
     return false;
@@ -2466,39 +2473,39 @@ static bool lineart_geometry_check_visible(double model_view_proj[4][4],
   return true;
 }
 
-static void lineart_object_load_single_instance(LineartData *ld,
+static void lineart_object_load_single_instance(LineartData &ld,
                                                 Depsgraph *depsgraph,
-                                                Scene *scene,
-                                                Object *ob,
-                                                Object *ref_ob,
+                                                Scene &scene,
+                                                Object &ob,
+                                                Object &ref_ob,
                                                 const float use_mat[4][4],
                                                 bool is_render,
                                                 LineartObjectLoadTaskInfo *olti,
                                                 int thread_count,
                                                 int obindex)
 {
-  LineartObjectInfo *obi = static_cast<LineartObjectInfo *>(
-      lineart_mem_acquire(&ld->render_data_pool, sizeof(LineartObjectInfo)));
-  obi->usage = lineart_usage_check(scene->master_collection, ob, is_render);
-  obi->override_intersection_mask = lineart_intersection_mask_check(scene->master_collection, ob);
-  obi->intersection_priority = lineart_intersection_priority_check(scene->master_collection, ob);
+  LineartObjectInfo &obi = *static_cast<LineartObjectInfo *>(
+      lineart_mem_acquire(&ld.render_data_pool, sizeof(LineartObjectInfo)));
+  obi.usage = lineart_usage_check(scene.master_collection, ob, is_render);
+  obi.override_intersection_mask = lineart_intersection_mask_check(*scene.master_collection, ob);
+  obi.intersection_priority = lineart_intersection_priority_check(scene.master_collection, ob);
   Mesh *use_mesh;
 
-  if (obi->usage == OBJECT_LRT_EXCLUDE) {
+  if (obi.usage == OBJECT_LRT_EXCLUDE) {
     return;
   }
 
-  obi->obindex = obindex << LRT_OBINDEX_SHIFT;
+  obi.obindex = obindex << LRT_OBINDEX_SHIFT;
 
   /* Prepare the matrix used for transforming this specific object (instance). This has to be
    * done before mesh bound-box check because the function needs that. */
-  mul_m4db_m4db_m4fl(obi->model_view_proj, ld->conf.view_projection, use_mat);
-  mul_m4db_m4db_m4fl(obi->model_view, ld->conf.view, use_mat);
+  mul_m4db_m4db_m4fl(obi.model_view_proj, ld.conf.view_projection, use_mat);
+  mul_m4db_m4db_m4fl(obi.model_view, ld.conf.view, use_mat);
 
-  if (!ELEM(ob->type, OB_MESH, OB_MBALL, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_CURVES)) {
+  if (!ELEM(ob.type, OB_MESH, OB_MBALL, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_CURVES)) {
     return;
   }
-  if (ob->type == OB_MESH) {
+  if (ob.type == OB_MESH) {
     use_mesh = BKE_object_get_evaluated_mesh(ob);
     if ((!use_mesh) || use_mesh->runtime->edit_mesh) {
       /* If the object is being edited, then the mesh is not evaluated fully into the final
@@ -2517,31 +2524,31 @@ static void lineart_object_load_single_instance(LineartData *ld,
   }
 
   if (!lineart_geometry_check_visible(
-          obi->model_view_proj, ld->conf.shift_x, ld->conf.shift_y, use_mesh))
+          obi.model_view_proj, ld.conf.shift_x, ld.conf.shift_y, use_mesh))
   {
     return;
   }
 
-  if (ob->type != OB_MESH) {
-    obi->free_use_mesh = true;
+  if (ob.type != OB_MESH) {
+    obi.free_use_mesh = true;
   }
 
   /* Make normal matrix. */
   float imat[4][4];
   invert_m4_m4(imat, use_mat);
   transpose_m4(imat);
-  copy_m4d_m4(obi->normal, imat);
+  copy_m4d_m4(obi.normal, imat);
 
-  obi->original_me = use_mesh;
-  obi->original_ob = (ref_ob->id.orig_id ? id_cast<Object *>(ref_ob->id.orig_id) : ref_ob);
-  obi->original_ob_eval = DEG_get_evaluated(depsgraph, obi->original_ob);
+  obi.original_me = use_mesh;
+  obi.original_ob = (ref_ob.id.orig_id ? id_cast<Object *>(ref_ob.id.orig_id) : &ref_ob);
+  obi.original_ob_eval = DEG_get_evaluated(depsgraph, obi.original_ob);
   lineart_geometry_load_assign_thread(olti, obi, thread_count, use_mesh->faces_num);
 }
 
 void lineart_main_load_geometries(Depsgraph *depsgraph,
                                   Scene *scene,
                                   Object *camera /* Still use camera arg for convenience. */,
-                                  LineartData *ld,
+                                  LineartData &ld,
                                   bool allow_duplicates,
                                   bool do_shadow_casting,
                                   ListBaseT<LineartElementLinkNode> *shadow_elns,
@@ -2551,22 +2558,22 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
   float inv[4][4];
 
   if (!do_shadow_casting) {
-    Camera *cam = id_cast<Camera *>(camera->data);
-    float sensor = BKE_camera_sensor_size(cam->sensor_fit, cam->sensor_x, cam->sensor_y);
-    int fit = BKE_camera_sensor_fit(cam->sensor_fit, ld->w, ld->h);
-    double asp = (double(ld->w) / double(ld->h));
-    if (ELEM(cam->type, CAM_PERSP, CAM_PANO, CAM_CUSTOM)) {
+    const Camera &cam = *id_cast<Camera *>(camera->data);
+    float sensor = BKE_camera_sensor_size(cam.sensor_fit, cam.sensor_x, cam.sensor_y);
+    int fit = BKE_camera_sensor_fit(cam.sensor_fit, ld.w, ld.h);
+    double asp = (double(ld.w) / double(ld.h));
+    if (ELEM(cam.type, CAM_PERSP, CAM_PANO, CAM_CUSTOM)) {
       if (fit == CAMERA_SENSOR_FIT_VERT && asp > 1) {
         sensor *= asp;
       }
       if (fit == CAMERA_SENSOR_FIT_HOR && asp < 1) {
         sensor /= asp;
       }
-      const double fov = focallength_to_fov(cam->lens / (1 + ld->conf.overscan), sensor);
-      lineart_matrix_perspective_44d(proj, fov, asp, cam->clip_start, cam->clip_end);
+      const double fov = focallength_to_fov(cam.lens / (1 + ld.conf.overscan), sensor);
+      lineart_matrix_perspective_44d(proj, fov, asp, cam.clip_start, cam.clip_end);
     }
-    else if (cam->type == CAM_ORTHO) {
-      double horizontal = cam->ortho_scale / 2;
+    else if (cam.type == CAM_ORTHO) {
+      double horizontal = cam.ortho_scale / 2;
       double vertical = horizontal;
       if (fit == CAMERA_SENSOR_FIT_VERT) {
         horizontal *= asp;
@@ -2575,37 +2582,37 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
         vertical /= asp;
       }
       lineart_matrix_ortho_44d(
-          proj, -horizontal, horizontal, -vertical, vertical, cam->clip_start, cam->clip_end);
+          proj, -horizontal, horizontal, -vertical, vertical, cam.clip_start, cam.clip_end);
     }
     else {
       BLI_assert(!"Unsupported camera type in lineart_main_load_geometries");
       unit_m4_db(proj);
     }
 
-    invert_m4_m4(inv, ld->conf.cam_obmat);
+    invert_m4_m4(inv, ld.conf.cam_obmat);
     mul_m4db_m4db_m4fl(result, proj, inv);
     copy_m4_m4_db(proj, result);
-    copy_m4_m4_db(ld->conf.view_projection, proj);
+    copy_m4_m4_db(ld.conf.view_projection, proj);
 
     unit_m4_db(view);
-    copy_m4_m4_db(ld->conf.view, view);
+    copy_m4_m4_db(ld.conf.view, view);
   }
 
-  ld->geom.triangle_buffer_pointers.clear_no_delete();
-  ld->geom.vertex_buffer_pointers.clear_no_delete();
+  ld.geom.triangle_buffer_pointers.clear_no_delete();
+  ld.geom.vertex_buffer_pointers.clear_no_delete();
 
   double t_start;
   if (G.debug_value == 4000) {
     t_start = BLI_time_now_seconds();
   }
 
-  int thread_count = ld->thread_count;
+  int thread_count = ld.thread_count;
   int bound_box_discard_count = 0;
   int obindex = 0;
 
   /* This memory is in render buffer memory pool. So we don't need to free those after loading. */
-  LineartObjectLoadTaskInfo *olti = static_cast<LineartObjectLoadTaskInfo *>(lineart_mem_acquire(
-      &ld->render_data_pool, sizeof(LineartObjectLoadTaskInfo) * thread_count));
+  LineartObjectLoadTaskInfo *olti = static_cast<LineartObjectLoadTaskInfo *>(
+      lineart_mem_acquire(&ld.render_data_pool, sizeof(LineartObjectLoadTaskInfo) * thread_count));
 
   eEvaluationMode eval_mode = DEG_get_mode(depsgraph);
   bool is_render = eval_mode == DAG_EVAL_RENDER;
@@ -2639,12 +2646,12 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
       continue;
     }
 
-    if (BKE_object_visibility(eval_ob, eval_mode) & OB_VISIBLE_SELF) {
+    if (BKE_object_visibility(*eval_ob, eval_mode) & OB_VISIBLE_SELF) {
       lineart_object_load_single_instance(ld,
                                           depsgraph,
-                                          scene,
-                                          eval_ob,
-                                          eval_ob,
+                                          *scene,
+                                          *eval_ob,
+                                          *eval_ob,
                                           eval_ob->object_to_world().ptr(),
                                           is_render,
                                           olti,
@@ -2654,13 +2661,13 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
   }
   DEG_OBJECT_ITER_END;
 
-  TaskPool *tp = BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
+  TaskPool &tp = *BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
 
   if (G.debug_value == 4000) {
     printf("thread count: %d\n", thread_count);
   }
   for (int i = 0; i < thread_count; i++) {
-    olti[i].ld = ld;
+    olti[i].ld = &ld;
     olti[i].shadow_elns = shadow_elns;
     olti[i].thread_id = i;
     BLI_task_pool_push(tp,
@@ -2670,7 +2677,7 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
                        nullptr);
   }
   BLI_task_pool_work_and_wait(tp);
-  BLI_task_pool_free(tp);
+  BLI_task_pool_free(&tp);
 
   /* The step below is to serialize vertex index in the whole scene, so
    * lineart_triangle_share_edge() can work properly from the lack of triangle adjacent info. */
@@ -2678,14 +2685,14 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
 
   int edge_count = 0;
   for (int i = 0; i < thread_count; i++) {
-    for (LineartObjectInfo *obi = olti[i].pending; obi; obi = obi->next) {
+    for (const LineartObjectInfo *obi = olti[i].pending; obi; obi = obi->next) {
       if (!obi->v_eln) {
         continue;
       }
       edge_count += obi->pending_edges.next;
     }
   }
-  lineart_finalize_object_edge_array_reserve(&ld->pending_edges, edge_count);
+  lineart_finalize_object_edge_array_reserve(ld.pending_edges, edge_count);
 
   for (int i = 0; i < thread_count; i++) {
     for (LineartObjectInfo *obi = olti[i].pending; obi; obi = obi->next) {
@@ -2704,7 +2711,7 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
        * same numeric index to come close together. */
       obi->global_i_offset = global_i;
       global_i += v_count;
-      lineart_finalize_object_edge_array(&ld->pending_edges, obi);
+      lineart_finalize_object_edge_array(ld.pending_edges, *obi);
     }
   }
 
@@ -2719,45 +2726,45 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
  * Returns the two other verts of the triangle given a vertex. Returns false if the given vertex
  * doesn't belong to this triangle.
  */
-static bool lineart_triangle_get_other_verts(const LineartTriangle *tri,
+static bool lineart_triangle_get_other_verts(const LineartTriangle &tri,
                                              const LineartVert *vt,
                                              LineartVert **l,
                                              LineartVert **r)
 {
-  if (tri->v[0] == vt) {
-    *l = tri->v[1];
-    *r = tri->v[2];
+  if (tri.v[0] == vt) {
+    *l = tri.v[1];
+    *r = tri.v[2];
     return true;
   }
-  if (tri->v[1] == vt) {
-    *l = tri->v[2];
-    *r = tri->v[0];
+  if (tri.v[1] == vt) {
+    *l = tri.v[2];
+    *r = tri.v[0];
     return true;
   }
-  if (tri->v[2] == vt) {
-    *l = tri->v[0];
-    *r = tri->v[1];
+  if (tri.v[2] == vt) {
+    *l = tri.v[0];
+    *r = tri.v[1];
     return true;
   }
   return false;
 }
 
 bool lineart_edge_from_triangle(const LineartTriangle *tri,
-                                const LineartEdge *e,
+                                const LineartEdge &e,
                                 bool allow_overlapping_edges)
 {
-  const LineartEdge *use_e = e;
-  if (e->flags & (MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR | MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW)) {
-    if (((e->target_reference & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference) ||
-        (((e->target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference))
+  const LineartEdge &use_e = e;
+  if (e.flags & (MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR | MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW)) {
+    if (((e.target_reference & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference) ||
+        (((e.target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference))
     {
       return true;
     }
   }
   else {
     /* Normally we just determine from identifiers of adjacent triangles. */
-    if ((use_e->t1 && use_e->t1->target_reference == tri->target_reference) ||
-        (use_e->t2 && use_e->t2->target_reference == tri->target_reference))
+    if ((use_e.t1 && use_e.t1->target_reference == tri->target_reference) ||
+        (use_e.t2 && use_e.t2->target_reference == tri->target_reference))
     {
       return true;
     }
@@ -2773,10 +2780,10 @@ bool lineart_edge_from_triangle(const LineartTriangle *tri,
    (LRT_DOUBLE_CLOSE_ENOUGH(tri->v[i]->gloc[0], pt->gloc[0]) && \
     LRT_DOUBLE_CLOSE_ENOUGH(tri->v[i]->gloc[1], pt->gloc[1]) && \
     LRT_DOUBLE_CLOSE_ENOUGH(tri->v[i]->gloc[2], pt->gloc[2])))
-    if ((LRT_TRI_SAME_POINT(tri, 0, e->v1) || LRT_TRI_SAME_POINT(tri, 1, e->v1) ||
-         LRT_TRI_SAME_POINT(tri, 2, e->v1)) &&
-        (LRT_TRI_SAME_POINT(tri, 0, e->v2) || LRT_TRI_SAME_POINT(tri, 1, e->v2) ||
-         LRT_TRI_SAME_POINT(tri, 2, e->v2)))
+    if ((LRT_TRI_SAME_POINT(tri, 0, e.v1) || LRT_TRI_SAME_POINT(tri, 1, e.v1) ||
+         LRT_TRI_SAME_POINT(tri, 2, e.v1)) &&
+        (LRT_TRI_SAME_POINT(tri, 0, e.v2) || LRT_TRI_SAME_POINT(tri, 1, e.v2) ||
+         LRT_TRI_SAME_POINT(tri, 2, e.v2)))
     {
       return true;
     }
@@ -2837,8 +2844,8 @@ bool lineart_edge_from_triangle(const LineartTriangle *tri,
  * While current "edge aligned" fix isn't ideal, it does solve most of the precision issue
  * especially in orthographic camera mode.
  */
-static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *tri,
-                                                        const LineartEdge *e,
+static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle &tri,
+                                                        const LineartEdge &e,
                                                         const double *override_camera_loc,
                                                         const bool override_cam_is_persp,
                                                         const bool allow_overlapping_edges,
@@ -2846,8 +2853,8 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
                                                         const double camera_dir[3],
                                                         const float cam_shift_x,
                                                         const float cam_shift_y,
-                                                        double *from,
-                                                        double *to)
+                                                        double &from,
+                                                        double &to)
 {
   double cross_ratios[3] = {0};
   int cross_order[3];
@@ -2867,8 +2874,8 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
   double gloc[4], trans[4];
   double cut = -1;
 
-  double *LFBC = e->v1->fbcoord, *RFBC = e->v2->fbcoord, *FBC0 = tri->v[0]->fbcoord,
-         *FBC1 = tri->v[1]->fbcoord, *FBC2 = tri->v[2]->fbcoord;
+  double *LFBC = e.v1->fbcoord, *RFBC = e.v2->fbcoord, *FBC0 = tri.v[0]->fbcoord,
+         *FBC1 = tri.v[1]->fbcoord, *FBC2 = tri.v[2]->fbcoord;
 
   /* Overlapping not possible, return early. */
   if ((std::max({FBC0[0], FBC1[0], FBC2[0]}) < std::min(LFBC[0], RFBC[0])) ||
@@ -2881,39 +2888,39 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
   }
 
   /* If the line is one of the edge in the triangle, then it's not occluded. */
-  if (lineart_edge_from_triangle(tri, e, allow_overlapping_edges)) {
+  if (lineart_edge_from_triangle(&tri, e, allow_overlapping_edges)) {
     return false;
   }
 
   /* Check if the line visually crosses one of the edge in the triangle. */
-  isec_e1 = lineart_intersect_seg_seg(LFBC, RFBC, FBC0, FBC1, &cross_ratios[0], &para_e1);
-  isec_e2 = lineart_intersect_seg_seg(LFBC, RFBC, FBC1, FBC2, &cross_ratios[1], &para_e2);
-  isec_e3 = lineart_intersect_seg_seg(LFBC, RFBC, FBC2, FBC0, &cross_ratios[2], &para_e3);
+  isec_e1 = lineart_intersect_seg_seg(LFBC, RFBC, FBC0, FBC1, cross_ratios[0], para_e1);
+  isec_e2 = lineart_intersect_seg_seg(LFBC, RFBC, FBC1, FBC2, cross_ratios[1], para_e2);
+  isec_e3 = lineart_intersect_seg_seg(LFBC, RFBC, FBC2, FBC0, cross_ratios[2], para_e3);
 
   /* Sort the intersection distance. */
   INTERSECT_SORT_MIN_TO_MAX_3(cross_ratios[0], cross_ratios[1], cross_ratios[2], cross_order);
 
-  sub_v3_v3v3_db(dir_v1, e->v1->gloc, tri->v[0]->gloc);
-  sub_v3_v3v3_db(dir_v2, e->v2->gloc, tri->v[0]->gloc);
+  sub_v3_v3v3_db(dir_v1, e.v1->gloc, tri.v[0]->gloc);
+  sub_v3_v3v3_db(dir_v2, e.v2->gloc, tri.v[0]->gloc);
 
   copy_v3_v3_db(dir_cam, camera_dir);
   copy_v3_v3_db(view_vector, override_camera_loc);
   if (override_cam_is_persp) {
-    sub_v3_v3v3_db(dir_cam, view_vector, tri->v[0]->gloc);
+    sub_v3_v3v3_db(dir_cam, view_vector, tri.v[0]->gloc);
   }
 
-  dot_v1 = dot_v3v3_db(dir_v1, tri->gn);
-  dot_v2 = dot_v3v3_db(dir_v2, tri->gn);
-  dot_f = dot_v3v3_db(dir_cam, tri->gn);
+  dot_v1 = dot_v3v3_db(dir_v1, tri.gn);
+  dot_v2 = dot_v3v3_db(dir_v2, tri.gn);
+  dot_f = dot_v3v3_db(dir_cam, tri.gn);
 
-  if ((e->flags & MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW) &&
-      (e->target_reference == tri->target_reference))
+  if ((e.flags & MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW) &&
+      (e.target_reference == tri.target_reference))
   {
-    if (((dot_f > 0) && (e->flags & MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT)) ||
-        ((dot_f < 0) && !(e->flags & MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT)))
+    if (((dot_f > 0) && (e.flags & MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT)) ||
+        ((dot_f < 0) && !(e.flags & MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT)))
     {
-      *from = 0.0f;
-      *to = 1.0f;
+      from = 0.0f;
+      to = 1.0f;
       return true;
     }
 
@@ -2966,18 +2973,17 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
 
   /* Transform the cut from geometry space to image space. */
   if (override_cam_is_persp) {
-    interp_v3_v3v3_db(gloc, e->v1->gloc, e->v2->gloc, cut);
+    interp_v3_v3v3_db(gloc, e.v1->gloc, e.v2->gloc, cut);
     mul_v4_m4v3_db(trans, m_view_projection, gloc);
     mul_v3db_db(trans, (1 / trans[3]));
     trans[0] -= cam_shift_x * 2;
     trans[1] -= cam_shift_y * 2;
     /* To accommodate `k=0` and `k=inf` (vertical) lines. here the cut is in image space. */
-    if (fabs(e->v1->fbcoord[0] - e->v2->fbcoord[0]) > fabs(e->v1->fbcoord[1] - e->v2->fbcoord[1]))
-    {
-      cut = ratiod(e->v1->fbcoord[0], e->v2->fbcoord[0], trans[0]);
+    if (fabs(e.v1->fbcoord[0] - e.v2->fbcoord[0]) > fabs(e.v1->fbcoord[1] - e.v2->fbcoord[1])) {
+      cut = ratiod(e.v1->fbcoord[0], e.v2->fbcoord[0], trans[0]);
     }
     else {
-      cut = ratiod(e->v1->fbcoord[1], e->v2->fbcoord[1], trans[1]);
+      cut = ratiod(e.v1->fbcoord[1], e.v2->fbcoord[1], trans[1]);
     }
   }
 
@@ -3095,25 +3101,25 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
 
   /* Determine the start and end point of image space cut on a line. */
   if (dot_1f <= 0 && dot_2f <= 0 && (dot_v1 || dot_v2)) {
-    *from = std::max(0.0, cross_ratios[cross_v1]);
-    *to = std::min(1.0, cross_ratios[cross_v2]);
-    if (*from >= *to) {
+    from = std::max(0.0, cross_ratios[cross_v1]);
+    to = std::min(1.0, cross_ratios[cross_v2]);
+    if (from >= to) {
       return false;
     }
     return true;
   }
   if (dot_1f >= 0 && dot_2f <= 0 && (dot_v1 || dot_v2)) {
-    *from = std::max(cut, cross_ratios[cross_v1]);
-    *to = std::min(1.0, cross_ratios[cross_v2]);
-    if (*from >= *to) {
+    from = std::max(cut, cross_ratios[cross_v1]);
+    to = std::min(1.0, cross_ratios[cross_v2]);
+    if (from >= to) {
       return false;
     }
     return true;
   }
   if (dot_1f <= 0 && dot_2f >= 0 && (dot_v1 || dot_v2)) {
-    *from = std::max(0.0, cross_ratios[cross_v1]);
-    *to = std::min(cut, cross_ratios[cross_v2]);
-    if (*from >= *to) {
+    from = std::max(0.0, cross_ratios[cross_v1]);
+    to = std::min(cut, cross_ratios[cross_v2]);
+    if (from >= to) {
       return false;
     }
     return true;
@@ -3133,46 +3139,46 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
  * At this stage of the computation we don't have triangle adjacent info anymore,
  * so we can only compare the global vert index.
  */
-static bool lineart_triangle_share_edge(const LineartTriangle *l, const LineartTriangle *r)
+static bool lineart_triangle_share_edge(const LineartTriangle &l, const LineartTriangle &r)
 {
-  if (l->v[0]->index == r->v[0]->index) {
-    if (l->v[1]->index == r->v[1]->index || l->v[1]->index == r->v[2]->index ||
-        l->v[2]->index == r->v[2]->index || l->v[2]->index == r->v[1]->index)
+  if (l.v[0]->index == r.v[0]->index) {
+    if (l.v[1]->index == r.v[1]->index || l.v[1]->index == r.v[2]->index ||
+        l.v[2]->index == r.v[2]->index || l.v[2]->index == r.v[1]->index)
     {
       return true;
     }
   }
-  if (l->v[0]->index == r->v[1]->index) {
-    if (l->v[1]->index == r->v[0]->index || l->v[1]->index == r->v[2]->index ||
-        l->v[2]->index == r->v[2]->index || l->v[2]->index == r->v[0]->index)
+  if (l.v[0]->index == r.v[1]->index) {
+    if (l.v[1]->index == r.v[0]->index || l.v[1]->index == r.v[2]->index ||
+        l.v[2]->index == r.v[2]->index || l.v[2]->index == r.v[0]->index)
     {
       return true;
     }
   }
-  if (l->v[0]->index == r->v[2]->index) {
-    if (l->v[1]->index == r->v[1]->index || l->v[1]->index == r->v[0]->index ||
-        l->v[2]->index == r->v[0]->index || l->v[2]->index == r->v[1]->index)
+  if (l.v[0]->index == r.v[2]->index) {
+    if (l.v[1]->index == r.v[1]->index || l.v[1]->index == r.v[0]->index ||
+        l.v[2]->index == r.v[0]->index || l.v[2]->index == r.v[1]->index)
     {
       return true;
     }
   }
-  if (l->v[1]->index == r->v[0]->index) {
-    if (l->v[2]->index == r->v[1]->index || l->v[2]->index == r->v[2]->index ||
-        l->v[0]->index == r->v[2]->index || l->v[0]->index == r->v[1]->index)
+  if (l.v[1]->index == r.v[0]->index) {
+    if (l.v[2]->index == r.v[1]->index || l.v[2]->index == r.v[2]->index ||
+        l.v[0]->index == r.v[2]->index || l.v[0]->index == r.v[1]->index)
     {
       return true;
     }
   }
-  if (l->v[1]->index == r->v[1]->index) {
-    if (l->v[2]->index == r->v[0]->index || l->v[2]->index == r->v[2]->index ||
-        l->v[0]->index == r->v[2]->index || l->v[0]->index == r->v[0]->index)
+  if (l.v[1]->index == r.v[1]->index) {
+    if (l.v[2]->index == r.v[0]->index || l.v[2]->index == r.v[2]->index ||
+        l.v[0]->index == r.v[2]->index || l.v[0]->index == r.v[0]->index)
     {
       return true;
     }
   }
-  if (l->v[1]->index == r->v[2]->index) {
-    if (l->v[2]->index == r->v[1]->index || l->v[2]->index == r->v[0]->index ||
-        l->v[0]->index == r->v[0]->index || l->v[0]->index == r->v[1]->index)
+  if (l.v[1]->index == r.v[2]->index) {
+    if (l.v[2]->index == r.v[1]->index || l.v[2]->index == r.v[0]->index ||
+        l.v[0]->index == r.v[0]->index || l.v[0]->index == r.v[1]->index)
     {
       return true;
     }
@@ -3182,41 +3188,44 @@ static bool lineart_triangle_share_edge(const LineartTriangle *l, const LineartT
   return false;
 }
 
-static LineartVert *lineart_triangle_share_point(const LineartTriangle *l,
-                                                 const LineartTriangle *r)
+static LineartVert *lineart_triangle_share_point(const LineartTriangle &l,
+                                                 const LineartTriangle &r)
 {
-  if (l->v[0] == r->v[0]) {
-    return r->v[0];
+  if (l.v[0] == r.v[0]) {
+    return r.v[0];
   }
-  if (l->v[0] == r->v[1]) {
-    return r->v[1];
+  if (l.v[0] == r.v[1]) {
+    return r.v[1];
   }
-  if (l->v[0] == r->v[2]) {
-    return r->v[2];
+  if (l.v[0] == r.v[2]) {
+    return r.v[2];
   }
-  if (l->v[1] == r->v[0]) {
-    return r->v[0];
+  if (l.v[1] == r.v[0]) {
+    return r.v[0];
   }
-  if (l->v[1] == r->v[1]) {
-    return r->v[1];
+  if (l.v[1] == r.v[1]) {
+    return r.v[1];
   }
-  if (l->v[1] == r->v[2]) {
-    return r->v[2];
+  if (l.v[1] == r.v[2]) {
+    return r.v[2];
   }
-  if (l->v[2] == r->v[0]) {
-    return r->v[0];
+  if (l.v[2] == r.v[0]) {
+    return r.v[0];
   }
-  if (l->v[2] == r->v[1]) {
-    return r->v[1];
+  if (l.v[2] == r.v[1]) {
+    return r.v[1];
   }
-  if (l->v[2] == r->v[2]) {
-    return r->v[2];
+  if (l.v[2] == r.v[2]) {
+    return r.v[2];
   }
   return nullptr;
 }
 
-static bool lineart_triangle_2v_intersection_math(
-    LineartVert *v1, LineartVert *v2, LineartTriangle *tri, const double *last, double *rv)
+static bool lineart_triangle_2v_intersection_math(const LineartVert &v1,
+                                                  const LineartVert &v2,
+                                                  const LineartTriangle &tri,
+                                                  const double *last,
+                                                  double *rv)
 {
   /* Direction vectors for the edge verts. We will check if the verts are on the same side of the
    * triangle or not. */
@@ -3224,11 +3233,11 @@ static bool lineart_triangle_2v_intersection_math(
   double dot_v1, dot_v2;
   double gloc[3];
 
-  sub_v3_v3v3_db(dir_v1, v1->gloc, tri->v[0]->gloc);
-  sub_v3_v3v3_db(dir_v2, v2->gloc, tri->v[0]->gloc);
+  sub_v3_v3v3_db(dir_v1, v1.gloc, tri.v[0]->gloc);
+  sub_v3_v3v3_db(dir_v2, v2.gloc, tri.v[0]->gloc);
 
-  dot_v1 = dot_v3v3_db(dir_v1, tri->gn);
-  dot_v2 = dot_v3v3_db(dir_v2, tri->gn);
+  dot_v1 = dot_v3v3_db(dir_v1, tri.gn);
+  dot_v2 = dot_v3v3_db(dir_v2, tri.gn);
 
   if (dot_v1 * dot_v2 > 0 || (!dot_v1 && !dot_v2)) {
     return false;
@@ -3237,7 +3246,7 @@ static bool lineart_triangle_2v_intersection_math(
   dot_v1 = fabs(dot_v1);
   dot_v2 = fabs(dot_v2);
 
-  interp_v3_v3v3_db(gloc, v1->gloc, v2->gloc, dot_v1 / (dot_v1 + dot_v2));
+  interp_v3_v3v3_db(gloc, v1.gloc, v2.gloc, dot_v1 / (dot_v1 + dot_v2));
 
   /* Due to precision issue, we might end up with the same point as the one we already detected. */
   if (last && LRT_DOUBLE_CLOSE_ENOUGH(last[0], gloc[0]) &&
@@ -3246,7 +3255,7 @@ static bool lineart_triangle_2v_intersection_math(
     return false;
   }
 
-  if (!lineart_point_inside_triangle3d(gloc, tri->v[0]->gloc, tri->v[1]->gloc, tri->v[2]->gloc)) {
+  if (!lineart_point_inside_triangle3d(gloc, tri.v[0]->gloc, tri.v[1]->gloc, tri.v[2]->gloc)) {
     return false;
   }
 
@@ -3255,15 +3264,15 @@ static bool lineart_triangle_2v_intersection_math(
   return true;
 }
 
-static bool lineart_triangle_intersect_math(LineartTriangle *tri,
-                                            LineartTriangle *t2,
+static bool lineart_triangle_intersect_math(const LineartTriangle &tri,
+                                            const LineartTriangle &t2,
                                             double *v1,
                                             double *v2)
 {
   double *next = v1, *last = nullptr;
   LineartVert *sv1, *sv2;
 
-  LineartVert *share = lineart_triangle_share_point(t2, tri);
+  const LineartVert *share = lineart_triangle_share_point(t2, tri);
 
   if (share) {
     /* If triangles have sharing points like `abc` and `acd`, then we only need to detect `bc`
@@ -3273,9 +3282,9 @@ static bool lineart_triangle_intersect_math(LineartTriangle *tri,
 
     copy_v3_v3_db(v1, share->gloc);
 
-    if (!lineart_triangle_2v_intersection_math(sv1, sv2, t2, nullptr, v2)) {
+    if (!lineart_triangle_2v_intersection_math(*sv1, *sv2, t2, nullptr, v2)) {
       lineart_triangle_get_other_verts(t2, share, &sv1, &sv2);
-      if (lineart_triangle_2v_intersection_math(sv1, sv2, tri, nullptr, v2)) {
+      if (lineart_triangle_2v_intersection_math(*sv1, *sv2, tri, nullptr, v2)) {
         return true;
       }
     }
@@ -3283,19 +3292,19 @@ static bool lineart_triangle_intersect_math(LineartTriangle *tri,
   else {
     /* If not sharing any points, then we need to try all the possibilities. */
 
-    if (lineart_triangle_2v_intersection_math(tri->v[0], tri->v[1], t2, nullptr, v1)) {
+    if (lineart_triangle_2v_intersection_math(*tri.v[0], *tri.v[1], t2, nullptr, v1)) {
       next = v2;
       last = v1;
     }
 
-    if (lineart_triangle_2v_intersection_math(tri->v[1], tri->v[2], t2, last, next)) {
+    if (lineart_triangle_2v_intersection_math(*tri.v[1], *tri.v[2], t2, last, next)) {
       if (last) {
         return true;
       }
       next = v2;
       last = v1;
     }
-    if (lineart_triangle_2v_intersection_math(tri->v[2], tri->v[0], t2, last, next)) {
+    if (lineart_triangle_2v_intersection_math(*tri.v[2], *tri.v[0], t2, last, next)) {
       if (last) {
         return true;
       }
@@ -3303,21 +3312,21 @@ static bool lineart_triangle_intersect_math(LineartTriangle *tri,
       last = v1;
     }
 
-    if (lineart_triangle_2v_intersection_math(t2->v[0], t2->v[1], tri, last, next)) {
+    if (lineart_triangle_2v_intersection_math(*t2.v[0], *t2.v[1], tri, last, next)) {
       if (last) {
         return true;
       }
       next = v2;
       last = v1;
     }
-    if (lineart_triangle_2v_intersection_math(t2->v[1], t2->v[2], tri, last, next)) {
+    if (lineart_triangle_2v_intersection_math(*t2.v[1], *t2.v[2], tri, last, next)) {
       if (last) {
         return true;
       }
       next = v2;
       last = v1;
     }
-    if (lineart_triangle_2v_intersection_math(t2->v[2], t2->v[0], tri, last, next)) {
+    if (lineart_triangle_2v_intersection_math(*t2.v[2], *t2.v[0], tri, last, next)) {
       if (last) {
         return true;
       }
@@ -3328,70 +3337,70 @@ static bool lineart_triangle_intersect_math(LineartTriangle *tri,
   return false;
 }
 
-static void lineart_add_isec_thread(LineartIsecThread *th,
+static void lineart_add_isec_thread(LineartIsecThread &th,
                                     const double *v1,
                                     const double *v2,
-                                    LineartTriangle *tri1,
-                                    LineartTriangle *tri2)
+                                    LineartTriangle &tri1,
+                                    LineartTriangle &tri2)
 {
-  if (th->current == th->max) {
+  if (th.current == th.max) {
 
     LineartIsecSingle *new_array = MEM_new_array_uninitialized<LineartIsecSingle>(
-        size_t(th->max) * 2, "LineartIsecSingle");
-    memcpy(new_array, th->array, sizeof(LineartIsecSingle) * th->max);
-    th->max *= 2;
-    MEM_delete(th->array);
-    th->array = new_array;
+        size_t(th.max) * 2, "LineartIsecSingle");
+    memcpy(new_array, th.array, sizeof(LineartIsecSingle) * th.max);
+    th.max *= 2;
+    MEM_delete(th.array);
+    th.array = new_array;
   }
-  LineartIsecSingle *isec_single = &th->array[th->current];
-  copy_v3_v3_db(isec_single->v1, v1);
-  copy_v3_v3_db(isec_single->v2, v2);
-  isec_single->tri1 = tri1;
-  isec_single->tri2 = tri2;
-  if (tri1->target_reference > tri2->target_reference) {
-    std::swap(isec_single->tri1, isec_single->tri2);
+  LineartIsecSingle &isec_single = th.array[th.current];
+  copy_v3_v3_db(isec_single.v1, v1);
+  copy_v3_v3_db(isec_single.v2, v2);
+  isec_single.tri1 = &tri1;
+  isec_single.tri2 = &tri2;
+  if (tri1.target_reference > tri2.target_reference) {
+    std::swap(isec_single.tri1, isec_single.tri2);
   }
-  th->current++;
+  th.current++;
 }
 
 #define LRT_ISECT_TRIANGLE_PER_THREAD 4096
 
-static bool lineart_schedule_new_triangle_task(LineartIsecThread *th)
+static bool lineart_schedule_new_triangle_task(LineartIsecThread &th)
 {
-  LineartData *ld = th->ld;
+  LineartData &ld = *th.ld;
   int remaining = LRT_ISECT_TRIANGLE_PER_THREAD;
 
-  BLI_spin_lock(&ld->lock_task);
-  LineartElementLinkNode *eln = ld->isect_scheduled_up_to;
+  BLI_spin_lock(&ld.lock_task);
+  LineartElementLinkNode *eln = ld.isect_scheduled_up_to;
 
   if (!eln) {
-    BLI_spin_unlock(&ld->lock_task);
+    BLI_spin_unlock(&ld.lock_task);
     return false;
   }
 
-  th->pending_from = eln;
-  th->index_from = ld->isect_scheduled_up_to_index;
+  th.pending_from = eln;
+  th.index_from = ld.isect_scheduled_up_to_index;
 
   while (remaining > 0 && eln) {
-    int remaining_this_eln = eln->element_count - ld->isect_scheduled_up_to_index;
+    int remaining_this_eln = eln->element_count - ld.isect_scheduled_up_to_index;
     int added_count = std::min(remaining, remaining_this_eln);
     remaining -= added_count;
     if (remaining || added_count == remaining_this_eln) {
       eln = eln->next;
-      ld->isect_scheduled_up_to = eln;
-      ld->isect_scheduled_up_to_index = 0;
+      ld.isect_scheduled_up_to = eln;
+      ld.isect_scheduled_up_to_index = 0;
     }
     else {
-      ld->isect_scheduled_up_to_index += added_count;
+      ld.isect_scheduled_up_to_index += added_count;
     }
   }
 
-  th->pending_to = eln ? eln :
+  th.pending_to = eln ? eln :
 
-                         ld->geom.triangle_buffer_pointers.last();
-  th->index_to = ld->isect_scheduled_up_to_index;
+                        ld.geom.triangle_buffer_pointers.last();
+  th.index_to = ld.isect_scheduled_up_to_index;
 
-  BLI_spin_unlock(&ld->lock_task);
+  BLI_spin_unlock(&ld.lock_task);
 
   return true;
 }
@@ -3401,37 +3410,37 @@ static bool lineart_schedule_new_triangle_task(LineartIsecThread *th)
  * 2) Per-thread intersection result array. Does not store actual #LineartEdge, these results will
  * be finalized by #lineart_create_edges_from_isec_data
  */
-static void lineart_init_isec_thread(LineartIsecData *d, LineartData *ld, int thread_count)
+static void lineart_init_isec_thread(LineartIsecData &d, LineartData &ld, int thread_count)
 {
-  d->threads = MEM_new_array_zeroed<LineartIsecThread>(thread_count, "LineartIsecThread arr");
-  d->ld = ld;
-  d->thread_count = thread_count;
+  d.threads = MEM_new_array_zeroed<LineartIsecThread>(thread_count, "LineartIsecThread arr");
+  d.ld = &ld;
+  d.thread_count = thread_count;
 
-  ld->isect_scheduled_up_to = static_cast<LineartElementLinkNode *>(
-      ld->geom.triangle_buffer_pointers.first_);
-  ld->isect_scheduled_up_to_index = 0;
+  ld.isect_scheduled_up_to = static_cast<LineartElementLinkNode *>(
+      ld.geom.triangle_buffer_pointers.first_);
+  ld.isect_scheduled_up_to_index = 0;
 
   for (int i = 0; i < thread_count; i++) {
-    LineartIsecThread *it = &d->threads[i];
-    it->array = MEM_new_array_uninitialized<LineartIsecSingle>(100, "LineartIsecSingle arr");
-    it->max = 100;
-    it->current = 0;
-    it->thread_id = i;
-    it->ld = ld;
+    LineartIsecThread &it = d.threads[i];
+    it.array = MEM_new_array_uninitialized<LineartIsecSingle>(100, "LineartIsecSingle arr");
+    it.max = 100;
+    it.current = 0;
+    it.thread_id = i;
+    it.ld = &ld;
   }
 }
 
-static void lineart_destroy_isec_thread(LineartIsecData *d)
+static void lineart_destroy_isec_thread(const LineartIsecData &d)
 {
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *it = &d->threads[i];
-    MEM_delete(it->array);
+  for (int i = 0; i < d.thread_count; i++) {
+    const LineartIsecThread &it = d.threads[i];
+    MEM_delete(it.array);
   }
-  MEM_delete(d->threads);
+  MEM_delete(d.threads);
 }
 
-static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
-                                                        LineartBoundingArea *ba,
+static void lineart_triangle_intersect_in_bounding_area(LineartTriangle &tri,
+                                                        LineartBoundingArea &ba,
                                                         LineartIsecThread *th,
                                                         int up_to)
 {
@@ -3441,25 +3450,25 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
     return;
   }
 
-  double *G0 = tri->v[0]->gloc, *G1 = tri->v[1]->gloc, *G2 = tri->v[2]->gloc;
+  double *G0 = tri.v[0]->gloc, *G1 = tri.v[1]->gloc, *G2 = tri.v[2]->gloc;
 
   /* If this _is_ the smallest subdivision bounding area, then do the intersections there. */
   for (int i = 0; i < up_to; i++) {
     /* Testing_triangle->testing[0] is used to store pairing triangle reference.
      * See definition of LineartTriangleThread for more info. */
-    LineartTriangle *testing_triangle = ba->linked_triangles[i];
+    LineartTriangle *testing_triangle = ba.linked_triangles[i];
     LineartTriangleThread *tt = reinterpret_cast<LineartTriangleThread *>(testing_triangle);
 
-    if (testing_triangle == tri ||
-        tt->testing_e[th->thread_id] == reinterpret_cast<LineartEdge *>(tri))
+    if (testing_triangle == &tri ||
+        tt->testing_e[th->thread_id] == reinterpret_cast<LineartEdge *>(&tri))
     {
       continue;
     }
-    tt->testing_e[th->thread_id] = reinterpret_cast<LineartEdge *>(tri);
+    tt->testing_e[th->thread_id] = reinterpret_cast<LineartEdge *>(&tri);
 
-    if (!((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_FORCE_INTERSECTION)) {
-      if (((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_NO_INTERSECTION) ||
-          (testing_triangle->flags & tri->flags & LRT_TRIANGLE_INTERSECTION_ONLY))
+    if (!((testing_triangle->flags | tri.flags) & LRT_TRIANGLE_FORCE_INTERSECTION)) {
+      if (((testing_triangle->flags | tri.flags) & LRT_TRIANGLE_NO_INTERSECTION) ||
+          (testing_triangle->flags & tri.flags & LRT_TRIANGLE_INTERSECTION_ONLY))
       {
         continue;
       }
@@ -3475,7 +3484,7 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
         (std::max({G0[0], G1[0], G2[0]}) < std::min({RG0[0], RG1[0], RG2[0]})) ||
         (std::min({G0[1], G1[1], G2[1]}) > std::max({RG0[1], RG1[1], RG2[1]})) ||
         (std::max({G0[1], G1[1], G2[1]}) < std::min({RG0[1], RG1[1], RG2[1]})) ||
-        lineart_triangle_share_edge(tri, testing_triangle))
+        lineart_triangle_share_edge(tri, *testing_triangle))
     {
       continue;
     }
@@ -3483,48 +3492,48 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
     /* If we do need to compute intersection, then finally do it. */
 
     double iv1[3], iv2[3];
-    if (lineart_triangle_intersect_math(tri, testing_triangle, iv1, iv2)) {
-      lineart_add_isec_thread(th, iv1, iv2, tri, testing_triangle);
+    if (lineart_triangle_intersect_math(tri, *testing_triangle, iv1, iv2)) {
+      lineart_add_isec_thread(*th, iv1, iv2, tri, *testing_triangle);
     }
   }
 }
 
-void lineart_main_get_view_vector(LineartData *ld)
+void lineart_main_get_view_vector(LineartData &ld)
 {
   float direction[3] = {0, 0, 1};
   float trans[3];
   float inv[4][4];
   float obmat_no_scale[4][4];
 
-  copy_m4_m4(obmat_no_scale, ld->conf.cam_obmat);
+  copy_m4_m4(obmat_no_scale, ld.conf.cam_obmat);
   normalize_v3(obmat_no_scale[0]);
   normalize_v3(obmat_no_scale[1]);
   normalize_v3(obmat_no_scale[2]);
   invert_m4_m4(inv, obmat_no_scale);
   transpose_m4(inv);
   mul_v3_mat3_m4v3(trans, inv, direction);
-  copy_m4_m4(ld->conf.cam_obmat, obmat_no_scale);
-  copy_v3db_v3fl(ld->conf.view_vector, trans);
+  copy_m4_m4(ld.conf.cam_obmat, obmat_no_scale);
+  copy_v3db_v3fl(ld.conf.view_vector, trans);
 
-  if (ld->conf.light_reference_available) {
-    copy_m4_m4(obmat_no_scale, ld->conf.cam_obmat_secondary);
+  if (ld.conf.light_reference_available) {
+    copy_m4_m4(obmat_no_scale, ld.conf.cam_obmat_secondary);
     normalize_v3(obmat_no_scale[0]);
     normalize_v3(obmat_no_scale[1]);
     normalize_v3(obmat_no_scale[2]);
     invert_m4_m4(inv, obmat_no_scale);
     transpose_m4(inv);
     mul_v3_mat3_m4v3(trans, inv, direction);
-    copy_m4_m4(ld->conf.cam_obmat_secondary, obmat_no_scale);
-    copy_v3db_v3fl(ld->conf.view_vector_secondary, trans);
+    copy_m4_m4(ld.conf.cam_obmat_secondary, obmat_no_scale);
+    copy_v3db_v3fl(ld.conf.view_vector_secondary, trans);
   }
 }
 
-static void lineart_end_bounding_area_recursive(LineartBoundingArea *ba)
+static void lineart_end_bounding_area_recursive(LineartBoundingArea &ba)
 {
-  BLI_spin_end(&ba->lock);
-  if (ba->child) {
+  BLI_spin_end(&ba.lock);
+  if (ba.child) {
     for (int i = 0; i < 4; i++) {
-      lineart_end_bounding_area_recursive(&ba->child[i]);
+      lineart_end_bounding_area_recursive(ba.child[i]);
     }
   }
 }
@@ -3547,11 +3556,11 @@ void lineart_destroy_render_data_keep_init(LineartData *ld)
   }
 
   for (int i = 0; i < ld->qtree.initial_tile_count; i++) {
-    lineart_end_bounding_area_recursive(&ld->qtree.initials[i]);
+    lineart_end_bounding_area_recursive(ld->qtree.initials[i]);
   }
-  lineart_free_bounding_area_memories(ld);
+  lineart_free_bounding_area_memories(*ld);
 
-  lineart_mem_destroy(&ld->render_data_pool);
+  lineart_mem_destroy(ld->render_data_pool);
 }
 
 static void lineart_destroy_render_data(LineartData *ld)
@@ -3566,18 +3575,18 @@ static void lineart_destroy_render_data(LineartData *ld)
 
   lineart_destroy_render_data_keep_init(ld);
 
-  lineart_mem_destroy(&ld->render_data_pool);
+  lineart_mem_destroy(ld->render_data_pool);
 }
 
-void MOD_lineart_destroy_render_data_v3(GreasePencilLineartModifierData *lmd)
+void MOD_lineart_destroy_render_data_v3(GreasePencilLineartModifierData &lmd)
 {
-  LineartData *ld = lmd->la_data_ptr;
+  LineartData *ld = lmd.la_data_ptr;
 
   lineart_destroy_render_data(ld);
 
   if (ld) {
     MEM_delete(ld);
-    lmd->la_data_ptr = nullptr;
+    lmd.la_data_ptr = nullptr;
   }
 
   if (G.debug_value == 4000) {
@@ -3596,29 +3605,29 @@ void MOD_lineart_clear_cache(LineartCache **lc)
   if (!(*lc)) {
     return;
   }
-  lineart_mem_destroy(&((*lc)->chain_data_pool));
+  lineart_mem_destroy(((*lc)->chain_data_pool));
   MEM_delete(*lc);
   (*lc) = nullptr;
 }
 
-static LineartData *lineart_create_render_buffer_v3(Scene *scene,
-                                                    GreasePencilLineartModifierData *lmd,
+static LineartData *lineart_create_render_buffer_v3(const Scene *scene,
+                                                    GreasePencilLineartModifierData &lmd,
                                                     Object *camera,
-                                                    Object *active_camera,
+                                                    const Object *active_camera,
                                                     LineartCache *lc)
 {
   LineartData *ld = MEM_new_zeroed<LineartData>("Line Art render buffer");
-  lmd->cache = lc;
-  lmd->la_data_ptr = ld;
-  lc->all_enabled_edge_types = lmd->edge_types_override;
+  lmd.cache = lc;
+  lmd.la_data_ptr = ld;
+  lc->all_enabled_edge_types = lmd.edge_types_override;
 
   if (!scene || !camera || !lc) {
     return nullptr;
   }
-  const Camera *c = id_cast<Camera *>(camera->data);
+  const Camera &c = *id_cast<Camera *>(camera->data);
   double clipping_offset = 0;
 
-  if (lmd->calculation_flags & MOD_LINEART_ALLOW_CLIPPING_BOUNDARIES) {
+  if (lmd.calculation_flags & MOD_LINEART_ALLOW_CLIPPING_BOUNDARIES) {
     /* This way the clipped lines are "stably visible" by prevents depth buffer artifacts. */
     clipping_offset = 0.0001;
   }
@@ -3634,9 +3643,9 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
   normalize_v3(ld->conf.cam_obmat[1]);
   normalize_v3(ld->conf.cam_obmat[2]);
 
-  ld->conf.cam_is_persp = (c->type == CAM_PERSP);
-  ld->conf.near_clip = c->clip_start + clipping_offset;
-  ld->conf.far_clip = c->clip_end - clipping_offset;
+  ld->conf.cam_is_persp = (c.type == CAM_PERSP);
+  ld->conf.near_clip = c.clip_start + clipping_offset;
+  ld->conf.far_clip = c.clip_end - clipping_offset;
   ld->w = scene->r.xsch;
   ld->h = scene->r.ysch;
 
@@ -3648,66 +3657,64 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
   }
 
   double asp = double(ld->w) / double(ld->h);
-  int fit = BKE_camera_sensor_fit(c->sensor_fit, ld->w, ld->h);
-  ld->conf.shift_x = fit == CAMERA_SENSOR_FIT_HOR ? c->shiftx : c->shiftx / asp;
-  ld->conf.shift_y = fit == CAMERA_SENSOR_FIT_VERT ? c->shifty : c->shifty * asp;
+  int fit = BKE_camera_sensor_fit(c.sensor_fit, ld->w, ld->h);
+  ld->conf.shift_x = fit == CAMERA_SENSOR_FIT_HOR ? c.shiftx : c.shiftx / asp;
+  ld->conf.shift_y = fit == CAMERA_SENSOR_FIT_VERT ? c.shifty : c.shifty * asp;
 
-  ld->conf.overscan = lmd->overscan;
+  ld->conf.overscan = lmd.overscan;
 
   ld->conf.shift_x /= (1 + ld->conf.overscan);
   ld->conf.shift_y /= (1 + ld->conf.overscan);
 
-  if (lmd->light_contour_object) {
-    Object *light_obj = lmd->light_contour_object;
-    copy_v3db_v3fl(ld->conf.camera_pos_secondary, light_obj->object_to_world().location());
-    copy_m4_m4(ld->conf.cam_obmat_secondary, light_obj->object_to_world().ptr());
+  if (lmd.light_contour_object) {
+    Object &light_obj = *lmd.light_contour_object;
+    copy_v3db_v3fl(ld->conf.camera_pos_secondary, light_obj.object_to_world().location());
+    copy_m4_m4(ld->conf.cam_obmat_secondary, light_obj.object_to_world().ptr());
     /* Make sure none of the scaling factor makes in, line art expects no scaling on cameras and
      * lights. */
     normalize_v3(ld->conf.cam_obmat_secondary[0]);
     normalize_v3(ld->conf.cam_obmat_secondary[1]);
     normalize_v3(ld->conf.cam_obmat_secondary[2]);
     ld->conf.light_reference_available = true;
-    if (light_obj->type == OB_LAMP) {
-      ld->conf.cam_is_persp_secondary = (id_cast<Light *>(light_obj->data))->type != LA_SUN;
+    if (light_obj.type == OB_LAMP) {
+      ld->conf.cam_is_persp_secondary = (id_cast<Light *>(light_obj.data))->type != LA_SUN;
     }
   }
 
-  ld->conf.crease_threshold = cos(M_PI - lmd->crease_threshold);
-  ld->conf.chaining_image_threshold = lmd->chaining_image_threshold;
-  ld->conf.angle_splitting_threshold = lmd->angle_splitting_threshold;
-  ld->conf.chain_smooth_tolerance = lmd->chain_smooth_tolerance;
+  ld->conf.crease_threshold = cos(M_PI - lmd.crease_threshold);
+  ld->conf.chaining_image_threshold = lmd.chaining_image_threshold;
+  ld->conf.angle_splitting_threshold = lmd.angle_splitting_threshold;
+  ld->conf.chain_smooth_tolerance = lmd.chain_smooth_tolerance;
 
-  ld->conf.fuzzy_intersections = (lmd->calculation_flags & MOD_LINEART_INTERSECTION_AS_CONTOUR) !=
+  ld->conf.fuzzy_intersections = (lmd.calculation_flags & MOD_LINEART_INTERSECTION_AS_CONTOUR) !=
                                  0;
-  ld->conf.fuzzy_everything = (lmd->calculation_flags & MOD_LINEART_EVERYTHING_AS_CONTOUR) != 0;
-  ld->conf.allow_boundaries = (lmd->calculation_flags & MOD_LINEART_ALLOW_CLIPPING_BOUNDARIES) !=
-                              0;
-  ld->conf.use_loose_as_contour = (lmd->calculation_flags & MOD_LINEART_LOOSE_AS_CONTOUR) != 0;
-  ld->conf.use_loose_edge_chain = (lmd->calculation_flags & MOD_LINEART_CHAIN_LOOSE_EDGES) != 0;
-  ld->conf.use_geometry_space_chain = (lmd->calculation_flags &
-                                       MOD_LINEART_CHAIN_GEOMETRY_SPACE) != 0;
-  ld->conf.use_image_boundary_trimming = (lmd->calculation_flags &
+  ld->conf.fuzzy_everything = (lmd.calculation_flags & MOD_LINEART_EVERYTHING_AS_CONTOUR) != 0;
+  ld->conf.allow_boundaries = (lmd.calculation_flags & MOD_LINEART_ALLOW_CLIPPING_BOUNDARIES) != 0;
+  ld->conf.use_loose_as_contour = (lmd.calculation_flags & MOD_LINEART_LOOSE_AS_CONTOUR) != 0;
+  ld->conf.use_loose_edge_chain = (lmd.calculation_flags & MOD_LINEART_CHAIN_LOOSE_EDGES) != 0;
+  ld->conf.use_geometry_space_chain = (lmd.calculation_flags & MOD_LINEART_CHAIN_GEOMETRY_SPACE) !=
+                                      0;
+  ld->conf.use_image_boundary_trimming = (lmd.calculation_flags &
                                           MOD_LINEART_USE_IMAGE_BOUNDARY_TRIMMING) != 0;
 
   /* See lineart_edge_from_triangle() for how this option may impact performance. */
-  ld->conf.allow_overlapping_edges = (lmd->calculation_flags &
+  ld->conf.allow_overlapping_edges = (lmd.calculation_flags &
                                       MOD_LINEART_ALLOW_OVERLAPPING_EDGES) != 0;
 
-  ld->conf.allow_duplicated_types = (lmd->calculation_flags &
+  ld->conf.allow_duplicated_types = (lmd.calculation_flags &
                                      MOD_LINEART_ALLOW_OVERLAP_EDGE_TYPES) != 0;
 
-  ld->conf.force_crease = (lmd->calculation_flags & MOD_LINEART_USE_CREASE_ON_SMOOTH_SURFACES) !=
-                          0;
-  ld->conf.sharp_as_crease = (lmd->calculation_flags & MOD_LINEART_USE_CREASE_ON_SHARP_EDGES) != 0;
+  ld->conf.force_crease = (lmd.calculation_flags & MOD_LINEART_USE_CREASE_ON_SMOOTH_SURFACES) != 0;
+  ld->conf.sharp_as_crease = (lmd.calculation_flags & MOD_LINEART_USE_CREASE_ON_SHARP_EDGES) != 0;
 
-  ld->conf.chain_preserve_details = (lmd->calculation_flags &
-                                     MOD_LINEART_CHAIN_PRESERVE_DETAILS) != 0;
+  ld->conf.chain_preserve_details = (lmd.calculation_flags & MOD_LINEART_CHAIN_PRESERVE_DETAILS) !=
+                                    0;
 
   /* This is used to limit calculation to a certain level to save time, lines who have higher
    * occlusion levels will get ignored. */
-  ld->conf.max_occlusion_level = lmd->level_end_override;
+  ld->conf.max_occlusion_level = lmd.level_end_override;
 
-  int16_t edge_types = lmd->edge_types_override;
+  int16_t edge_types = lmd.edge_types_override;
 
   /* lmd->edge_types_override contains all used flags in the modifier stack. */
   ld->conf.use_contour = (edge_types & MOD_LINEART_EDGE_FLAG_CONTOUR) != 0;
@@ -3717,24 +3724,24 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
   ld->conf.use_intersections = (edge_types & MOD_LINEART_EDGE_FLAG_INTERSECTION) != 0;
   ld->conf.use_loose = (edge_types & MOD_LINEART_EDGE_FLAG_LOOSE) != 0;
   ld->conf.use_light_contour = ((edge_types & MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) != 0 &&
-                                (lmd->light_contour_object != nullptr));
+                                (lmd.light_contour_object != nullptr));
   ld->conf.use_shadow = ((edge_types & MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW) != 0 &&
-                         (lmd->light_contour_object != nullptr));
+                         (lmd.light_contour_object != nullptr));
 
-  ld->conf.shadow_selection = lmd->shadow_selection_override;
-  ld->conf.shadow_enclose_shapes = lmd->shadow_selection_override ==
+  ld->conf.shadow_selection = lmd.shadow_selection_override;
+  ld->conf.shadow_enclose_shapes = lmd.shadow_selection_override ==
                                    LINEART_SHADOW_FILTER_ILLUMINATED_ENCLOSED_SHAPES;
-  ld->conf.shadow_use_silhouette = lmd->shadow_use_silhouette_override != 0;
+  ld->conf.shadow_use_silhouette = lmd.shadow_use_silhouette_override != 0;
 
-  ld->conf.use_back_face_culling = (lmd->calculation_flags & MOD_LINEART_USE_BACK_FACE_CULLING) !=
+  ld->conf.use_back_face_culling = (lmd.calculation_flags & MOD_LINEART_USE_BACK_FACE_CULLING) !=
                                    0;
 
-  ld->conf.filter_face_mark_invert = (lmd->calculation_flags &
+  ld->conf.filter_face_mark_invert = (lmd.calculation_flags &
                                       MOD_LINEART_FILTER_FACE_MARK_INVERT) != 0;
-  ld->conf.filter_face_mark = (lmd->calculation_flags & MOD_LINEART_FILTER_FACE_MARK) != 0;
-  ld->conf.filter_face_mark_boundaries = (lmd->calculation_flags &
+  ld->conf.filter_face_mark = (lmd.calculation_flags & MOD_LINEART_FILTER_FACE_MARK) != 0;
+  ld->conf.filter_face_mark_boundaries = (lmd.calculation_flags &
                                           MOD_LINEART_FILTER_FACE_MARK_BOUNDARIES) != 0;
-  ld->conf.filter_face_mark_keep_contour = (lmd->calculation_flags &
+  ld->conf.filter_face_mark_keep_contour = (lmd.calculation_flags &
                                             MOD_LINEART_FILTER_FACE_MARK_KEEP_CONTOUR) != 0;
 
   ld->chain_data_pool = &lc->chain_data_pool;
@@ -3751,12 +3758,12 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
   return ld;
 }
 
-static int lineart_triangle_size_get(LineartData *ld)
+static int lineart_triangle_size_get(const LineartData &ld)
 {
-  return sizeof(LineartTriangle) + (sizeof(LineartEdge *) * (ld->thread_count));
+  return sizeof(LineartTriangle) + (sizeof(LineartEdge *) * (ld.thread_count));
 }
 
-void lineart_main_bounding_area_make_initial(LineartData *ld)
+void lineart_main_bounding_area_make_initial(LineartData &ld)
 {
   /* Initial tile split is defined as 4 (subdivided as 4*4), increasing the value allows the
    * algorithm to build the acceleration structure for bigger scenes a little faster but not as
@@ -3767,11 +3774,11 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
   LineartBoundingArea *ba;
 
   /* Always make sure the shortest side has at least LRT_BA_ROWS tiles. */
-  if (ld->w > ld->h) {
-    sp_w = sp_h * ld->w / ld->h;
+  if (ld.w > ld.h) {
+    sp_w = sp_h * ld.w / ld.h;
   }
   else {
-    sp_h = sp_w * ld->h / ld->w;
+    sp_h = sp_w * ld.h / ld.w;
   }
 
   /* Because NDC (Normalized Device Coordinates) range is (-1,1),
@@ -3779,22 +3786,22 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
   double span_w = 1.0 / sp_w * 2.0;
   double span_h = 1.0 / sp_h * 2.0;
 
-  ld->qtree.count_x = sp_w;
-  ld->qtree.count_y = sp_h;
-  ld->qtree.tile_width = span_w;
-  ld->qtree.tile_height = span_h;
+  ld.qtree.count_x = sp_w;
+  ld.qtree.count_y = sp_h;
+  ld.qtree.tile_width = span_w;
+  ld.qtree.tile_height = span_h;
 
-  ld->qtree.initial_tile_count = sp_w * sp_h;
-  ld->qtree.initials = static_cast<LineartBoundingArea *>(lineart_mem_acquire(
-      &ld->render_data_pool, sizeof(LineartBoundingArea) * ld->qtree.initial_tile_count));
-  for (int i = 0; i < ld->qtree.initial_tile_count; i++) {
-    BLI_spin_init(&ld->qtree.initials[i].lock);
+  ld.qtree.initial_tile_count = sp_w * sp_h;
+  ld.qtree.initials = static_cast<LineartBoundingArea *>(lineart_mem_acquire(
+      &ld.render_data_pool, sizeof(LineartBoundingArea) * ld.qtree.initial_tile_count));
+  for (int i = 0; i < ld.qtree.initial_tile_count; i++) {
+    BLI_spin_init(&ld.qtree.initials[i].lock);
   }
 
   /* Initialize tiles. */
   for (row = 0; row < sp_h; row++) {
     for (col = 0; col < sp_w; col++) {
-      ba = &ld->qtree.initials[row * ld->qtree.count_x + col];
+      ba = &ld.qtree.initials[row * ld.qtree.count_x + col];
 
       /* Set the four direction limits. */
       ba->l = span_w * col - 1.0;
@@ -3821,11 +3828,11 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
 /**
  * Re-link adjacent tiles after one gets subdivided.
  */
-static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingArea *root)
+static void lineart_bounding_areas_connect_new(LineartData &ld, LineartBoundingArea &root)
 {
-  LineartBoundingArea *ba = root->child, *tba;
+  LineartBoundingArea *ba = root.child, *tba;
   LinkData *lip2, *next_lip;
-  LineartStaticMemPool *mph = &ld->render_data_pool;
+  LineartStaticMemPool *mph = &ld.render_data_pool;
 
   /* Inter-connection with newly created 4 child bounding areas. */
   lineart_list_append_pointer_pool(&ba[1].rp, mph, &ba[0]);
@@ -3839,7 +3846,7 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
 
   /* Connect 4 child bounding areas to other areas that are
    * adjacent to their original parents. */
-  for (LinkData &lip : root->lp) {
+  for (LinkData &lip : root.lp) {
 
     /* For example, we are dealing with parent's left side
      * "tba" represents each adjacent neighbor of the parent. */
@@ -3857,7 +3864,7 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       lineart_list_append_pointer_pool(&tba->rp, mph, &ba[2]);
     }
   }
-  for (LinkData &lip : root->rp) {
+  for (LinkData &lip : root.rp) {
     tba = static_cast<LineartBoundingArea *>(lip.data);
     if (ba[0].u > tba->b && ba[0].b < tba->u) {
       lineart_list_append_pointer_pool(&ba[0].rp, mph, tba);
@@ -3868,7 +3875,7 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       lineart_list_append_pointer_pool(&tba->lp, mph, &ba[3]);
     }
   }
-  for (LinkData &lip : root->up) {
+  for (LinkData &lip : root.up) {
     tba = static_cast<LineartBoundingArea *>(lip.data);
     if (ba[0].r > tba->l && ba[0].l < tba->r) {
       lineart_list_append_pointer_pool(&ba[0].up, mph, tba);
@@ -3879,7 +3886,7 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       lineart_list_append_pointer_pool(&tba->bp, mph, &ba[1]);
     }
   }
-  for (LinkData &lip : root->bp) {
+  for (LinkData &lip : root.bp) {
     tba = static_cast<LineartBoundingArea *>(lip.data);
     if (ba[2].r > tba->l && ba[2].l < tba->r) {
       lineart_list_append_pointer_pool(&ba[2].bp, mph, tba);
@@ -3893,14 +3900,14 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
 
   /* Then remove the parent bounding areas from
    * their original adjacent areas. */
-  for (LinkData &lip : root->lp) {
+  for (LinkData &lip : root.lp) {
     for (lip2 = static_cast<LinkData *>((static_cast<LineartBoundingArea *>(lip.data))->rp.first_);
          lip2;
          lip2 = next_lip)
     {
       next_lip = lip2->next;
       tba = static_cast<LineartBoundingArea *>(lip2->data);
-      if (tba == root) {
+      if (tba == &root) {
         lineart_list_remove_pointer_item_no_free(
             &(static_cast<LineartBoundingArea *>(lip.data))->rp, lip2);
         if (ba[1].u > tba->b && ba[1].b < tba->u) {
@@ -3912,14 +3919,14 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       }
     }
   }
-  for (LinkData &lip : root->rp) {
+  for (LinkData &lip : root.rp) {
     for (lip2 = static_cast<LinkData *>((static_cast<LineartBoundingArea *>(lip.data))->lp.first_);
          lip2;
          lip2 = next_lip)
     {
       next_lip = lip2->next;
       tba = static_cast<LineartBoundingArea *>(lip2->data);
-      if (tba == root) {
+      if (tba == &root) {
         lineart_list_remove_pointer_item_no_free(
             &(static_cast<LineartBoundingArea *>(lip.data))->lp, lip2);
         if (ba[0].u > tba->b && ba[0].b < tba->u) {
@@ -3931,14 +3938,14 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       }
     }
   }
-  for (LinkData &lip : root->up) {
+  for (LinkData &lip : root.up) {
     for (lip2 = static_cast<LinkData *>((static_cast<LineartBoundingArea *>(lip.data))->bp.first_);
          lip2;
          lip2 = next_lip)
     {
       next_lip = lip2->next;
       tba = static_cast<LineartBoundingArea *>(lip2->data);
-      if (tba == root) {
+      if (tba == &root) {
         lineart_list_remove_pointer_item_no_free(
             &(static_cast<LineartBoundingArea *>(lip.data))->bp, lip2);
         if (ba[0].r > tba->l && ba[0].l < tba->r) {
@@ -3950,14 +3957,14 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
       }
     }
   }
-  for (LinkData &lip : root->bp) {
+  for (LinkData &lip : root.bp) {
     for (lip2 = static_cast<LinkData *>((static_cast<LineartBoundingArea *>(lip.data))->up.first_);
          lip2;
          lip2 = next_lip)
     {
       next_lip = lip2->next;
       tba = static_cast<LineartBoundingArea *>(lip2->data);
-      if (tba == root) {
+      if (tba == &root) {
         lineart_list_remove_pointer_item_no_free(
             &(static_cast<LineartBoundingArea *>(lip.data))->up, lip2);
         if (ba[2].r > tba->l && ba[2].l < tba->r) {
@@ -3971,51 +3978,51 @@ static void lineart_bounding_areas_connect_new(LineartData *ld, LineartBoundingA
   }
 
   /* Finally clear parent's adjacent list. */
-  root->lp.clear_no_delete();
-  root->rp.clear_no_delete();
-  root->up.clear_no_delete();
-  root->bp.clear_no_delete();
+  root.lp.clear_no_delete();
+  root.rp.clear_no_delete();
+  root.up.clear_no_delete();
+  root.bp.clear_no_delete();
 }
 
-static void lineart_bounding_areas_connect_recursive(LineartData *ld, LineartBoundingArea *root)
+static void lineart_bounding_areas_connect_recursive(LineartData &ld, LineartBoundingArea &root)
 {
-  if (root->child) {
+  if (root.child) {
     lineart_bounding_areas_connect_new(ld, root);
     for (int i = 0; i < 4; i++) {
-      lineart_bounding_areas_connect_recursive(ld, &root->child[i]);
+      lineart_bounding_areas_connect_recursive(ld, root.child[i]);
     }
   }
 }
 
-void lineart_main_bounding_areas_connect_post(LineartData *ld)
+void lineart_main_bounding_areas_connect_post(LineartData &ld)
 {
-  int total_tile_initial = ld->qtree.count_x * ld->qtree.count_y;
-  int tiles_per_row = ld->qtree.count_x;
+  int total_tile_initial = ld.qtree.count_x * ld.qtree.count_y;
+  int tiles_per_row = ld.qtree.count_x;
 
-  for (int row = 0; row < ld->qtree.count_y; row++) {
-    for (int col = 0; col < ld->qtree.count_x; col++) {
-      LineartBoundingArea *ba = &ld->qtree.initials[row * tiles_per_row + col];
+  for (int row = 0; row < ld.qtree.count_y; row++) {
+    for (int col = 0; col < ld.qtree.count_x; col++) {
+      LineartBoundingArea &ba = ld.qtree.initials[row * tiles_per_row + col];
       /* Link adjacent ones. */
       if (row) {
         lineart_list_append_pointer_pool(
-            &ba->up, &ld->render_data_pool, &ld->qtree.initials[(row - 1) * tiles_per_row + col]);
+            &ba.up, &ld.render_data_pool, &ld.qtree.initials[(row - 1) * tiles_per_row + col]);
       }
       if (col) {
         lineart_list_append_pointer_pool(
-            &ba->lp, &ld->render_data_pool, &ld->qtree.initials[row * tiles_per_row + col - 1]);
+            &ba.lp, &ld.render_data_pool, &ld.qtree.initials[row * tiles_per_row + col - 1]);
       }
-      if (row != ld->qtree.count_y - 1) {
+      if (row != ld.qtree.count_y - 1) {
         lineart_list_append_pointer_pool(
-            &ba->bp, &ld->render_data_pool, &ld->qtree.initials[(row + 1) * tiles_per_row + col]);
+            &ba.bp, &ld.render_data_pool, &ld.qtree.initials[(row + 1) * tiles_per_row + col]);
       }
-      if (col != ld->qtree.count_x - 1) {
+      if (col != ld.qtree.count_x - 1) {
         lineart_list_append_pointer_pool(
-            &ba->rp, &ld->render_data_pool, &ld->qtree.initials[row * tiles_per_row + col + 1]);
+            &ba.rp, &ld.render_data_pool, &ld.qtree.initials[row * tiles_per_row + col + 1]);
       }
     }
   }
   for (int i = 0; i < total_tile_initial; i++) {
-    lineart_bounding_areas_connect_recursive(ld, &ld->qtree.initials[i]);
+    lineart_bounding_areas_connect_recursive(ld, ld.qtree.initials[i]);
   }
 }
 
@@ -4023,37 +4030,37 @@ void lineart_main_bounding_areas_connect_post(LineartData *ld)
  * Subdivide a tile after one tile contains too many triangles, then re-link triangles into all the
  * child tiles.
  */
-static void lineart_bounding_area_split(LineartData *ld,
-                                        LineartBoundingArea *root,
+static void lineart_bounding_area_split(LineartData &ld,
+                                        LineartBoundingArea &root,
                                         int recursive_level)
 {
   LineartBoundingArea *ba = static_cast<LineartBoundingArea *>(
-      lineart_mem_acquire_thread(&ld->render_data_pool, sizeof(LineartBoundingArea) * 4));
-  ba[0].l = root->cx;
-  ba[0].r = root->r;
-  ba[0].u = root->u;
-  ba[0].b = root->cy;
+      lineart_mem_acquire_thread(ld.render_data_pool, sizeof(LineartBoundingArea) * 4));
+  ba[0].l = root.cx;
+  ba[0].r = root.r;
+  ba[0].u = root.u;
+  ba[0].b = root.cy;
   ba[0].cx = (ba[0].l + ba[0].r) / 2;
   ba[0].cy = (ba[0].u + ba[0].b) / 2;
 
-  ba[1].l = root->l;
-  ba[1].r = root->cx;
-  ba[1].u = root->u;
-  ba[1].b = root->cy;
+  ba[1].l = root.l;
+  ba[1].r = root.cx;
+  ba[1].u = root.u;
+  ba[1].b = root.cy;
   ba[1].cx = (ba[1].l + ba[1].r) / 2;
   ba[1].cy = (ba[1].u + ba[1].b) / 2;
 
-  ba[2].l = root->l;
-  ba[2].r = root->cx;
-  ba[2].u = root->cy;
-  ba[2].b = root->b;
+  ba[2].l = root.l;
+  ba[2].r = root.cx;
+  ba[2].u = root.cy;
+  ba[2].b = root.b;
   ba[2].cx = (ba[2].l + ba[2].r) / 2;
   ba[2].cy = (ba[2].u + ba[2].b) / 2;
 
-  ba[3].l = root->cx;
-  ba[3].r = root->r;
-  ba[3].u = root->cy;
-  ba[3].b = root->b;
+  ba[3].l = root.cx;
+  ba[3].r = root.r;
+  ba[3].u = root.cy;
+  ba[3].b = root.b;
   ba[3].cx = (ba[3].l + ba[3].r) / 2;
   ba[3].cy = (ba[3].u + ba[3].b) / 2;
 
@@ -4068,53 +4075,53 @@ static void lineart_bounding_area_split(LineartData *ld,
     BLI_spin_init(&ba[i].lock);
   }
 
-  for (uint32_t i = 0; i < root->triangle_count; i++) {
-    LineartTriangle *tri = root->linked_triangles[i];
+  for (uint32_t i = 0; i < root.triangle_count; i++) {
+    LineartTriangle &tri = *root.linked_triangles[i];
 
     double b[4];
-    b[0] = std::min({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-    b[1] = std::max({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-    b[2] = std::max({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-    b[3] = std::min({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
+    b[0] = std::min({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+    b[1] = std::max({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+    b[2] = std::max({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
+    b[3] = std::min({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
 
     /* Re-link triangles into child tiles, not doing intersection lines during this because this
      * batch of triangles are all tested with each other for intersections. */
     if (LRT_BOUND_AREA_CROSSES(b, &ba[0].l)) {
       lineart_bounding_area_link_triangle(
-          ld, &ba[0], tri, b, 0, recursive_level + 1, false, nullptr);
+          ld, ba[0], tri, b, 0, recursive_level + 1, false, nullptr);
     }
     if (LRT_BOUND_AREA_CROSSES(b, &ba[1].l)) {
       lineart_bounding_area_link_triangle(
-          ld, &ba[1], tri, b, 0, recursive_level + 1, false, nullptr);
+          ld, ba[1], tri, b, 0, recursive_level + 1, false, nullptr);
     }
     if (LRT_BOUND_AREA_CROSSES(b, &ba[2].l)) {
       lineart_bounding_area_link_triangle(
-          ld, &ba[2], tri, b, 0, recursive_level + 1, false, nullptr);
+          ld, ba[2], tri, b, 0, recursive_level + 1, false, nullptr);
     }
     if (LRT_BOUND_AREA_CROSSES(b, &ba[3].l)) {
       lineart_bounding_area_link_triangle(
-          ld, &ba[3], tri, b, 0, recursive_level + 1, false, nullptr);
+          ld, ba[3], tri, b, 0, recursive_level + 1, false, nullptr);
     }
   }
 
   /* At this point the child tiles are fully initialized and it's safe for new triangles to be
    * inserted, so assign root->child for #lineart_bounding_area_link_triangle to use. */
-  root->child = ba;
+  root.child = ba;
 }
 
-static bool lineart_bounding_area_edge_intersect(LineartData * /*fb*/,
+static bool lineart_bounding_area_edge_intersect(const LineartData & /*fb*/,
                                                  const double l[2],
                                                  const double r[2],
-                                                 LineartBoundingArea *ba)
+                                                 const LineartBoundingArea &ba)
 {
   double dx, dy;
   double converted[4];
   double c1, c;
 
-  if (((converted[0] = ba->l) > std::max(l[0], r[0])) ||
-      ((converted[1] = ba->r) < std::min(l[0], r[0])) ||
-      ((converted[2] = ba->b) > std::max(l[1], r[1])) ||
-      ((converted[3] = ba->u) < std::min(l[1], r[1])))
+  if (((converted[0] = ba.l) > std::max(l[0], r[0])) ||
+      ((converted[1] = ba.r) < std::min(l[0], r[0])) ||
+      ((converted[2] = ba.b) > std::max(l[1], r[1])) ||
+      ((converted[3] = ba.u) < std::min(l[1], r[1])))
   {
     return false;
   }
@@ -4146,28 +4153,28 @@ static bool lineart_bounding_area_edge_intersect(LineartData * /*fb*/,
   return false;
 }
 
-static bool lineart_bounding_area_triangle_intersect(LineartData *fb,
-                                                     LineartTriangle *tri,
-                                                     LineartBoundingArea *ba,
-                                                     bool *r_triangle_vert_inside)
+static bool lineart_bounding_area_triangle_intersect(const LineartData &fb,
+                                                     LineartTriangle &tri,
+                                                     const LineartBoundingArea &ba,
+                                                     bool &r_triangle_vert_inside)
 {
   double p1[2], p2[2], p3[2], p4[2];
-  double *FBC1 = tri->v[0]->fbcoord, *FBC2 = tri->v[1]->fbcoord, *FBC3 = tri->v[2]->fbcoord;
+  double *FBC1 = tri.v[0]->fbcoord, *FBC2 = tri.v[1]->fbcoord, *FBC3 = tri.v[2]->fbcoord;
 
-  p3[0] = p1[0] = ba->l;
-  p2[1] = p1[1] = ba->b;
-  p2[0] = p4[0] = ba->r;
-  p3[1] = p4[1] = ba->u;
+  p3[0] = p1[0] = ba.l;
+  p2[1] = p1[1] = ba.b;
+  p2[0] = p4[0] = ba.r;
+  p3[1] = p4[1] = ba.u;
 
   if ((FBC1[0] >= p1[0] && FBC1[0] <= p2[0] && FBC1[1] >= p1[1] && FBC1[1] <= p3[1]) ||
       (FBC2[0] >= p1[0] && FBC2[0] <= p2[0] && FBC2[1] >= p1[1] && FBC2[1] <= p3[1]) ||
       (FBC3[0] >= p1[0] && FBC3[0] <= p2[0] && FBC3[1] >= p1[1] && FBC3[1] <= p3[1]))
   {
-    *r_triangle_vert_inside = true;
+    r_triangle_vert_inside = true;
     return true;
   }
 
-  *r_triangle_vert_inside = false;
+  r_triangle_vert_inside = false;
 
   if (lineart_point_inside_triangle(p1, FBC1, FBC2, FBC3) ||
       lineart_point_inside_triangle(p2, FBC1, FBC2, FBC3) ||
@@ -4199,38 +4206,38 @@ static bool lineart_bounding_area_triangle_intersect(LineartData *fb,
  * re-linking triangles into the child tiles, intersections are inhibited so we don't get
  * duplicated intersection lines.
  */
-static void lineart_bounding_area_link_triangle(LineartData *ld,
-                                                LineartBoundingArea *root_ba,
-                                                LineartTriangle *tri,
-                                                double l_r_u_b[4],
+static void lineart_bounding_area_link_triangle(LineartData &ld,
+                                                LineartBoundingArea &root_ba,
+                                                LineartTriangle &tri,
+                                                const double l_r_u_b[4],
                                                 int recursive,
                                                 int recursive_level,
                                                 bool do_intersection,
                                                 LineartIsecThread *th)
 {
   bool triangle_vert_inside;
-  if (!lineart_bounding_area_triangle_intersect(ld, tri, root_ba, &triangle_vert_inside)) {
+  if (!lineart_bounding_area_triangle_intersect(ld, tri, root_ba, triangle_vert_inside)) {
     return;
   }
 
-  LineartBoundingArea *old_ba = root_ba;
+  LineartBoundingArea &old_ba = root_ba;
 
-  if (old_ba->child) {
+  if (old_ba.child) {
     /* If old_ba->child is not nullptr, then tile splitting is fully finished, safe to directly
      * insert into child tiles. */
-    double *B1 = l_r_u_b;
+    const double *B1 = l_r_u_b;
     double b[4];
     if (!l_r_u_b) {
-      b[0] = std::min({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-      b[1] = std::max({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-      b[2] = std::max({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-      b[3] = std::min({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
+      b[0] = std::min({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+      b[1] = std::max({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+      b[2] = std::max({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
+      b[3] = std::min({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
       B1 = b;
     }
     for (int iba = 0; iba < 4; iba++) {
-      if (LRT_BOUND_AREA_CROSSES(B1, &old_ba->child[iba].l)) {
+      if (LRT_BOUND_AREA_CROSSES(B1, &old_ba.child[iba].l)) {
         lineart_bounding_area_link_triangle(
-            ld, &old_ba->child[iba], tri, B1, recursive, recursive_level + 1, do_intersection, th);
+            ld, old_ba.child[iba], tri, B1, recursive, recursive_level + 1, do_intersection, th);
       }
     }
     return;
@@ -4239,41 +4246,41 @@ static void lineart_bounding_area_link_triangle(LineartData *ld,
   /* When splitting tiles, triangles are relinked into new tiles by a single thread, #th is nullptr
    * in that situation. */
   if (th) {
-    BLI_spin_lock(&old_ba->lock);
+    BLI_spin_lock(&old_ba.lock);
   }
 
   /* If there are still space left in this tile for insertion. */
-  if (old_ba->triangle_count < old_ba->max_triangle_count) {
-    const uint32_t old_tri_count = old_ba->triangle_count;
+  if (old_ba.triangle_count < old_ba.max_triangle_count) {
+    const uint32_t old_tri_count = old_ba.triangle_count;
 
-    old_ba->linked_triangles[old_tri_count] = tri;
+    old_ba.linked_triangles[old_tri_count] = &tri;
 
     if (triangle_vert_inside) {
-      old_ba->insider_triangle_count++;
+      old_ba.insider_triangle_count++;
     }
-    old_ba->triangle_count++;
+    old_ba.triangle_count++;
 
     /* Do intersections in place. */
-    if (do_intersection && ld->conf.use_intersections) {
+    if (do_intersection && ld.conf.use_intersections) {
       lineart_triangle_intersect_in_bounding_area(tri, old_ba, th, old_tri_count);
     }
 
     if (th) {
-      BLI_spin_unlock(&old_ba->lock);
+      BLI_spin_unlock(&old_ba.lock);
     }
   }
   else { /* We need to wait for either splitting or array extension to be done. */
 
-    if (recursive_level < ld->qtree.recursive_level &&
-        old_ba->insider_triangle_count >= LRT_TILE_SPLITTING_TRIANGLE_LIMIT)
+    if (recursive_level < ld.qtree.recursive_level &&
+        old_ba.insider_triangle_count >= LRT_TILE_SPLITTING_TRIANGLE_LIMIT)
     {
-      if (!old_ba->child) {
+      if (!old_ba.child) {
         /* old_ba->child==nullptr, means we are the thread that's doing the splitting. */
         lineart_bounding_area_split(ld, old_ba, recursive_level);
       } /* Otherwise other thread has completed the splitting process. */
     }
     else {
-      if (old_ba->triangle_count == old_ba->max_triangle_count) {
+      if (old_ba.triangle_count == old_ba.max_triangle_count) {
         /* Means we are the thread that's doing the extension. */
         lineart_bounding_area_triangle_reallocate(old_ba);
       } /* Otherwise other thread has completed the extending the array. */
@@ -4281,7 +4288,7 @@ static void lineart_bounding_area_link_triangle(LineartData *ld,
 
     /* Unlock before going into recursive call. */
     if (th) {
-      BLI_spin_unlock(&old_ba->lock);
+      BLI_spin_unlock(&old_ba.lock);
     }
 
     /* Of course we still have our own triangle needs to be added. */
@@ -4290,82 +4297,79 @@ static void lineart_bounding_area_link_triangle(LineartData *ld,
   }
 }
 
-static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recursive)
+static void lineart_free_bounding_area_memory(LineartBoundingArea &ba, bool recursive)
 {
-  BLI_spin_end(&ba->lock);
-  if (ba->linked_lines) {
-    MEM_delete(ba->linked_lines);
+  BLI_spin_end(&ba.lock);
+  if (ba.linked_lines) {
+    MEM_delete(ba.linked_lines);
   }
-  if (ba->linked_triangles) {
-    MEM_delete(ba->linked_triangles);
+  if (ba.linked_triangles) {
+    MEM_delete(ba.linked_triangles);
   }
-  if (recursive && ba->child) {
+  if (recursive && ba.child) {
     for (int i = 0; i < 4; i++) {
-      lineart_free_bounding_area_memory(&ba->child[i], recursive);
+      lineart_free_bounding_area_memory(ba.child[i], recursive);
     }
   }
 }
-static void lineart_free_bounding_area_memories(LineartData *ld)
+static void lineart_free_bounding_area_memories(LineartData &ld)
 {
-  for (int i = 0; i < ld->qtree.count_y; i++) {
-    for (int j = 0; j < ld->qtree.count_x; j++) {
-      lineart_free_bounding_area_memory(&ld->qtree.initials[i * ld->qtree.count_x + j], true);
+  for (int i = 0; i < ld.qtree.count_y; i++) {
+    for (int j = 0; j < ld.qtree.count_x; j++) {
+      lineart_free_bounding_area_memory(ld.qtree.initials[i * ld.qtree.count_x + j], true);
     }
   }
 }
 
-static void lineart_bounding_area_link_edge(LineartData *ld,
-                                            LineartBoundingArea *root_ba,
+static void lineart_bounding_area_link_edge(const LineartData &ld,
+                                            LineartBoundingArea &root_ba,
                                             LineartEdge *e)
 {
-  if (root_ba->child == nullptr) {
+  if (root_ba.child == nullptr) {
     lineart_bounding_area_line_add(root_ba, e);
   }
   else {
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[0]))
+    if (lineart_bounding_area_edge_intersect(ld, e->v1->fbcoord, e->v2->fbcoord, root_ba.child[0]))
     {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[0], e);
+      lineart_bounding_area_link_edge(ld, root_ba.child[0], e);
     }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[1]))
+    if (lineart_bounding_area_edge_intersect(ld, e->v1->fbcoord, e->v2->fbcoord, root_ba.child[1]))
     {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[1], e);
+      lineart_bounding_area_link_edge(ld, root_ba.child[1], e);
     }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[2]))
+    if (lineart_bounding_area_edge_intersect(ld, e->v1->fbcoord, e->v2->fbcoord, root_ba.child[2]))
     {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[2], e);
+      lineart_bounding_area_link_edge(ld, root_ba.child[2], e);
     }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[3]))
+    if (lineart_bounding_area_edge_intersect(ld, e->v1->fbcoord, e->v2->fbcoord, root_ba.child[3]))
     {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[3], e);
+      lineart_bounding_area_link_edge(ld, root_ba.child[3], e);
     }
   }
 }
 
-static void lineart_clear_linked_edges_recursive(LineartData *ld, LineartBoundingArea *root_ba)
+static void lineart_clear_linked_edges_recursive(const LineartData *ld,
+                                                 LineartBoundingArea &root_ba)
 {
-  if (root_ba->child) {
+  if (root_ba.child) {
     for (int i = 0; i < 4; i++) {
-      lineart_clear_linked_edges_recursive(ld, &root_ba->child[i]);
+      lineart_clear_linked_edges_recursive(ld, root_ba.child[i]);
     }
   }
-  if (root_ba->linked_lines) {
-    MEM_delete(root_ba->linked_lines);
+  if (root_ba.linked_lines) {
+    MEM_delete(root_ba.linked_lines);
   }
-  root_ba->line_count = 0;
-  root_ba->max_line_count = 128;
-  root_ba->linked_lines = MEM_new_array_zeroed<LineartEdge *>(root_ba->max_line_count,
-                                                              "cleared lineart edges");
+  root_ba.line_count = 0;
+  root_ba.max_line_count = 128;
+  root_ba.linked_lines = MEM_new_array_zeroed<LineartEdge *>(root_ba.max_line_count,
+                                                             "cleared lineart edges");
 }
-void lineart_main_clear_linked_edges(LineartData *ld)
+void lineart_main_clear_linked_edges(LineartData &ld)
 {
-  LineartBoundingArea *ba = ld->qtree.initials;
-  for (int i = 0; i < ld->qtree.count_y; i++) {
-    for (int j = 0; j < ld->qtree.count_x; j++) {
-      lineart_clear_linked_edges_recursive(ld, &ba[i * ld->qtree.count_x + j]);
+  LineartBoundingArea *ba = ld.qtree.initials;
+  for (int i = 0; i < ld.qtree.count_y; i++) {
+    for (int j = 0; j < ld.qtree.count_x; j++) {
+      lineart_clear_linked_edges_recursive(&ld, ba[i * ld.qtree.count_x + j]);
     }
   }
 }
@@ -4375,11 +4379,11 @@ void lineart_main_link_lines(LineartData *ld)
   LRT_ITER_ALL_LINES_BEGIN
   {
     int r1, r2, c1, c2, row, col;
-    if (lineart_get_edge_bounding_areas(ld, e, &r1, &r2, &c1, &c2)) {
+    if (lineart_get_edge_bounding_areas(*ld, *e, r1, r2, c1, c2)) {
       for (row = r1; row != r2 + 1; row++) {
         for (col = c1; col != c2 + 1; col++) {
           lineart_bounding_area_link_edge(
-              ld, &ld->qtree.initials[row * ld->qtree.count_x + col], e);
+              *ld, ld->qtree.initials[row * ld->qtree.count_x + col], e);
         }
       }
     }
@@ -4387,31 +4391,31 @@ void lineart_main_link_lines(LineartData *ld)
   LRT_ITER_ALL_LINES_END
 }
 
-static void lineart_main_remove_unused_lines_recursive(LineartBoundingArea *ba,
+static void lineart_main_remove_unused_lines_recursive(LineartBoundingArea &ba,
                                                        uint8_t max_occlusion)
 {
-  if (ba->child) {
+  if (ba.child) {
     for (int i = 0; i < 4; i++) {
-      lineart_main_remove_unused_lines_recursive(&ba->child[i], max_occlusion);
+      lineart_main_remove_unused_lines_recursive(ba.child[i], max_occlusion);
     }
     return;
   }
 
-  if (!ba->line_count) {
+  if (!ba.line_count) {
     return;
   }
 
   int usable_count = 0;
-  for (int i = 0; i < ba->line_count; i++) {
-    LineartEdge *e = ba->linked_lines[i];
-    if (e->min_occ > max_occlusion) {
+  for (int i = 0; i < ba.line_count; i++) {
+    const LineartEdge &e = *ba.linked_lines[i];
+    if (e.min_occ > max_occlusion) {
       continue;
     }
     usable_count++;
   }
 
   if (!usable_count) {
-    ba->line_count = 0;
+    ba.line_count = 0;
     return;
   }
 
@@ -4419,114 +4423,122 @@ static void lineart_main_remove_unused_lines_recursive(LineartBoundingArea *ba,
                                                                 "cleaned lineart edge array");
 
   int new_i = 0;
-  for (int i = 0; i < ba->line_count; i++) {
-    LineartEdge *e = ba->linked_lines[i];
-    if (e->min_occ > max_occlusion) {
+  for (int i = 0; i < ba.line_count; i++) {
+    LineartEdge &e = *ba.linked_lines[i];
+    if (e.min_occ > max_occlusion) {
       continue;
     }
-    new_array[new_i] = e;
+    new_array[new_i] = &e;
     new_i++;
   }
 
-  MEM_delete(ba->linked_lines);
-  ba->linked_lines = new_array;
-  ba->max_line_count = ba->line_count = usable_count;
+  MEM_delete(ba.linked_lines);
+  ba.linked_lines = new_array;
+  ba.max_line_count = ba.line_count = usable_count;
 }
 
-static void lineart_main_remove_unused_lines_from_tiles(LineartData *ld)
+static void lineart_main_remove_unused_lines_from_tiles(LineartData &ld)
 {
-  for (int row = 0; row < ld->qtree.count_y; row++) {
-    for (int col = 0; col < ld->qtree.count_x; col++) {
-      lineart_main_remove_unused_lines_recursive(
-          &ld->qtree.initials[row * ld->qtree.count_x + col], ld->conf.max_occlusion_level);
+  for (int row = 0; row < ld.qtree.count_y; row++) {
+    for (int col = 0; col < ld.qtree.count_x; col++) {
+      lineart_main_remove_unused_lines_recursive(ld.qtree.initials[row * ld.qtree.count_x + col],
+                                                 ld.conf.max_occlusion_level);
     }
   }
 }
 
-static bool lineart_get_triangle_bounding_areas(
-    LineartData *ld, LineartTriangle *tri, int *rowbegin, int *rowend, int *colbegin, int *colend)
+static bool lineart_get_triangle_bounding_areas(const LineartData &ld,
+                                                LineartTriangle &tri,
+                                                int &rowbegin,
+                                                int &rowend,
+                                                int &colbegin,
+                                                int &colend)
 {
-  double sp_w = ld->qtree.tile_width, sp_h = ld->qtree.tile_height;
+  double sp_w = ld.qtree.tile_width, sp_h = ld.qtree.tile_height;
   double b[4];
 
-  if (!tri->v[0] || !tri->v[1] || !tri->v[2]) {
+  if (!tri.v[0] || !tri.v[1] || !tri.v[2]) {
     return false;
   }
 
-  b[0] = std::min({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-  b[1] = std::max({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-  b[2] = std::min({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-  b[3] = std::max({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
+  b[0] = std::min({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+  b[1] = std::max({tri.v[0]->fbcoord[0], tri.v[1]->fbcoord[0], tri.v[2]->fbcoord[0]});
+  b[2] = std::min({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
+  b[3] = std::max({tri.v[0]->fbcoord[1], tri.v[1]->fbcoord[1], tri.v[2]->fbcoord[1]});
 
   if (b[0] > 1 || b[1] < -1 || b[2] > 1 || b[3] < -1) {
     return false;
   }
 
-  (*colbegin) = int((b[0] + 1.0) / sp_w);
-  (*colend) = int((b[1] + 1.0) / sp_w);
-  (*rowend) = ld->qtree.count_y - int((b[2] + 1.0) / sp_h) - 1;
-  (*rowbegin) = ld->qtree.count_y - int((b[3] + 1.0) / sp_h) - 1;
+  (colbegin) = int((b[0] + 1.0) / sp_w);
+  (colend) = int((b[1] + 1.0) / sp_w);
+  (rowend) = ld.qtree.count_y - int((b[2] + 1.0) / sp_h) - 1;
+  (rowbegin) = ld.qtree.count_y - int((b[3] + 1.0) / sp_h) - 1;
 
-  if ((*colend) >= ld->qtree.count_x) {
-    (*colend) = ld->qtree.count_x - 1;
+  if ((colend) >= ld.qtree.count_x) {
+    (colend) = ld.qtree.count_x - 1;
   }
-  if ((*rowend) >= ld->qtree.count_y) {
-    (*rowend) = ld->qtree.count_y - 1;
+  if ((rowend) >= ld.qtree.count_y) {
+    (rowend) = ld.qtree.count_y - 1;
   }
-  *colbegin = std::max(*colbegin, 0);
-  *rowbegin = std::max(*rowbegin, 0);
+  colbegin = std::max(colbegin, 0);
+  rowbegin = std::max(rowbegin, 0);
 
   return true;
 }
 
-static bool lineart_get_edge_bounding_areas(
-    LineartData *ld, LineartEdge *e, int *rowbegin, int *rowend, int *colbegin, int *colend)
+static bool lineart_get_edge_bounding_areas(const LineartData &ld,
+                                            const LineartEdge &e,
+                                            int &rowbegin,
+                                            int &rowend,
+                                            int &colbegin,
+                                            int &colend)
 {
-  double sp_w = ld->qtree.tile_width, sp_h = ld->qtree.tile_height;
+  double sp_w = ld.qtree.tile_width, sp_h = ld.qtree.tile_height;
   double b[4];
 
-  if (!e->v1 || !e->v2) {
+  if (!e.v1 || !e.v2) {
     return false;
   }
 
-  if (e->v1->fbcoord[0] != e->v1->fbcoord[0] || e->v2->fbcoord[0] != e->v2->fbcoord[0]) {
+  if (e.v1->fbcoord[0] != e.v1->fbcoord[0] || e.v2->fbcoord[0] != e.v2->fbcoord[0]) {
     return false;
   }
 
-  b[0] = std::min(e->v1->fbcoord[0], e->v2->fbcoord[0]);
-  b[1] = std::max(e->v1->fbcoord[0], e->v2->fbcoord[0]);
-  b[2] = std::min(e->v1->fbcoord[1], e->v2->fbcoord[1]);
-  b[3] = std::max(e->v1->fbcoord[1], e->v2->fbcoord[1]);
+  b[0] = std::min(e.v1->fbcoord[0], e.v2->fbcoord[0]);
+  b[1] = std::max(e.v1->fbcoord[0], e.v2->fbcoord[0]);
+  b[2] = std::min(e.v1->fbcoord[1], e.v2->fbcoord[1]);
+  b[3] = std::max(e.v1->fbcoord[1], e.v2->fbcoord[1]);
 
   if (b[0] > 1 || b[1] < -1 || b[2] > 1 || b[3] < -1) {
     return false;
   }
 
-  (*colbegin) = int((b[0] + 1.0) / sp_w);
-  (*colend) = int((b[1] + 1.0) / sp_w);
-  (*rowend) = ld->qtree.count_y - int((b[2] + 1.0) / sp_h) - 1;
-  (*rowbegin) = ld->qtree.count_y - int((b[3] + 1.0) / sp_h) - 1;
+  (colbegin) = int((b[0] + 1.0) / sp_w);
+  (colend) = int((b[1] + 1.0) / sp_w);
+  (rowend) = ld.qtree.count_y - int((b[2] + 1.0) / sp_h) - 1;
+  (rowbegin) = ld.qtree.count_y - int((b[3] + 1.0) / sp_h) - 1;
 
   /* It's possible that the line stretches too much out to the side, resulting negative value. */
-  if ((*rowend) < (*rowbegin)) {
-    (*rowend) = ld->qtree.count_y - 1;
+  if ((rowend) < (rowbegin)) {
+    (rowend) = ld.qtree.count_y - 1;
   }
 
-  if ((*colend) < (*colbegin)) {
-    (*colend) = ld->qtree.count_x - 1;
+  if ((colend) < (colbegin)) {
+    (colend) = ld.qtree.count_x - 1;
   }
 
-  CLAMP((*colbegin), 0, ld->qtree.count_x - 1);
-  CLAMP((*rowbegin), 0, ld->qtree.count_y - 1);
-  CLAMP((*colend), 0, ld->qtree.count_x - 1);
-  CLAMP((*rowend), 0, ld->qtree.count_y - 1);
+  CLAMP((colbegin), 0, ld.qtree.count_x - 1);
+  CLAMP((rowbegin), 0, ld.qtree.count_y - 1);
+  CLAMP((colend), 0, ld.qtree.count_x - 1);
+  CLAMP((rowend), 0, ld.qtree.count_y - 1);
 
   return true;
 }
 
-LineartBoundingArea *MOD_lineart_get_parent_bounding_area(LineartData *ld, double x, double y)
+LineartBoundingArea *MOD_lineart_get_parent_bounding_area(LineartData &ld, double x, double y)
 {
-  double sp_w = ld->qtree.tile_width, sp_h = ld->qtree.tile_height;
+  double sp_w = ld.qtree.tile_width, sp_h = ld.qtree.tile_height;
   int col, row;
 
   if (x > 1 || x < -1 || y > 1 || y < -1) {
@@ -4534,36 +4546,36 @@ LineartBoundingArea *MOD_lineart_get_parent_bounding_area(LineartData *ld, doubl
   }
 
   col = int((x + 1.0) / sp_w);
-  row = ld->qtree.count_y - int((y + 1.0) / sp_h) - 1;
+  row = ld.qtree.count_y - int((y + 1.0) / sp_h) - 1;
 
-  if (col >= ld->qtree.count_x) {
-    col = ld->qtree.count_x - 1;
+  if (col >= ld.qtree.count_x) {
+    col = ld.qtree.count_x - 1;
   }
-  if (row >= ld->qtree.count_y) {
-    row = ld->qtree.count_y - 1;
+  if (row >= ld.qtree.count_y) {
+    row = ld.qtree.count_y - 1;
   }
   col = std::max(col, 0);
   row = std::max(row, 0);
 
-  return &ld->qtree.initials[row * ld->qtree.count_x + col];
+  return &ld.qtree.initials[row * ld.qtree.count_x + col];
 }
 
-static LineartBoundingArea *lineart_get_bounding_area(LineartData *ld, double x, double y)
+static LineartBoundingArea &lineart_get_bounding_area(LineartData &ld, double x, double y)
 {
   LineartBoundingArea *iba;
-  double sp_w = ld->qtree.tile_width, sp_h = ld->qtree.tile_height;
+  double sp_w = ld.qtree.tile_width, sp_h = ld.qtree.tile_height;
   int c = int((x + 1.0) / sp_w);
-  int r = ld->qtree.count_y - int((y + 1.0) / sp_h) - 1;
+  int r = ld.qtree.count_y - int((y + 1.0) / sp_h) - 1;
   r = std::max(r, 0);
   c = std::max(c, 0);
-  if (r >= ld->qtree.count_y) {
-    r = ld->qtree.count_y - 1;
+  if (r >= ld.qtree.count_y) {
+    r = ld.qtree.count_y - 1;
   }
-  if (c >= ld->qtree.count_x) {
-    c = ld->qtree.count_x - 1;
+  if (c >= ld.qtree.count_x) {
+    c = ld.qtree.count_x - 1;
   }
 
-  iba = &ld->qtree.initials[r * ld->qtree.count_x + c];
+  iba = &ld.qtree.initials[r * ld.qtree.count_x + c];
   while (iba->child) {
     if (x > iba->cx) {
       if (y > iba->cy) {
@@ -4582,14 +4594,14 @@ static LineartBoundingArea *lineart_get_bounding_area(LineartData *ld, double x,
       }
     }
   }
-  return iba;
+  return *iba;
 }
 
-LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData *ld, double x, double y)
+LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData &ld, double x, double y)
 {
-  LineartBoundingArea *ba;
+  const LineartBoundingArea *ba;
   if ((ba = MOD_lineart_get_parent_bounding_area(ld, x, y)) != nullptr) {
-    return lineart_get_bounding_area(ld, x, y);
+    return &lineart_get_bounding_area(ld, x, y);
   }
   return nullptr;
 }
@@ -4598,7 +4610,7 @@ static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartI
 {
   LineartData *ld = th->ld;
   // int _dir_control = 0; /* UNUSED */
-  while (lineart_schedule_new_triangle_task(th)) {
+  while (lineart_schedule_new_triangle_task(*th)) {
     for (LineartElementLinkNode *eln = th->pending_from; eln != th->pending_to->next;
          eln = eln->next)
     {
@@ -4614,13 +4626,13 @@ static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartI
               static_cast<void *>((reinterpret_cast<uchar *>(tri)) + ld->sizeof_triangle));
           continue;
         }
-        if (lineart_get_triangle_bounding_areas(ld, tri, &y1, &y2, &x1, &x2)) {
+        if (lineart_get_triangle_bounding_areas(*ld, *tri, y1, y2, x1, x2)) {
           // _dir_control++;
           for (co = x1; co <= x2; co++) {
             for (r = y1; r <= y2; r++) {
-              lineart_bounding_area_link_triangle(ld,
-                                                  &ld->qtree.initials[r * ld->qtree.count_x + co],
-                                                  tri,
+              lineart_bounding_area_link_triangle(*ld,
+                                                  ld->qtree.initials[r * ld->qtree.count_x + co],
+                                                  *tri,
                                                   nullptr,
                                                   1,
                                                   0,
@@ -4636,22 +4648,22 @@ static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartI
   }
 }
 
-static void lineart_create_edges_from_isec_data(LineartIsecData *d)
+static void lineart_create_edges_from_isec_data(LineartIsecData &d)
 {
-  LineartData *ld = d->ld;
-  double ZMax = ld->conf.far_clip;
-  double ZMin = ld->conf.near_clip;
+  LineartData &ld = *d.ld;
+  double ZMax = ld.conf.far_clip;
+  double ZMin = ld.conf.near_clip;
   int total_lines = 0;
 
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *th = &d->threads[i];
+  for (int i = 0; i < d.thread_count; i++) {
+    const LineartIsecThread &th = d.threads[i];
     if (G.debug_value == 4000) {
-      printf("Thread %d isec generated %d lines.\n", i, th->current);
+      printf("Thread %d isec generated %d lines.\n", i, th.current);
     }
-    if (!th->current) {
+    if (!th.current) {
       continue;
     }
-    total_lines += th->current;
+    total_lines += th.current;
   }
 
   if (!total_lines) {
@@ -4661,66 +4673,65 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   /* We don't care about removing duplicated vert in this method, chaining can handle that,
    * and it saves us from using locks and look up tables. */
   LineartVert *v = static_cast<LineartVert *>(
-      lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartVert) * total_lines * 2));
+      lineart_mem_acquire(ld.edge_data_pool, sizeof(LineartVert) * total_lines * 2));
   LineartEdge *e = static_cast<LineartEdge *>(
-      lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartEdge) * total_lines));
+      lineart_mem_acquire(ld.edge_data_pool, sizeof(LineartEdge) * total_lines));
   LineartEdgeSegment *es = static_cast<LineartEdgeSegment *>(
-      lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartEdgeSegment) * total_lines));
+      lineart_mem_acquire(ld.edge_data_pool, sizeof(LineartEdgeSegment) * total_lines));
 
-  LineartElementLinkNode *eln = static_cast<LineartElementLinkNode *>(
-      lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartElementLinkNode)));
-  eln->element_count = total_lines;
-  eln->pointer = e;
-  eln->flags |= LRT_ELEMENT_INTERSECTION_DATA;
-  BLI_addhead(&ld->geom.line_buffer_pointers, eln);
+  LineartElementLinkNode &eln = *static_cast<LineartElementLinkNode *>(
+      lineart_mem_acquire(ld.edge_data_pool, sizeof(LineartElementLinkNode)));
+  eln.element_count = total_lines;
+  eln.pointer = e;
+  eln.flags |= LRT_ELEMENT_INTERSECTION_DATA;
+  BLI_addhead(&ld.geom.line_buffer_pointers, &eln);
 
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *th = &d->threads[i];
-    if (!th->current) {
+  for (int i = 0; i < d.thread_count; i++) {
+    LineartIsecThread &th = d.threads[i];
+    if (!th.current) {
       continue;
     }
 
-    for (int j = 0; j < th->current; j++) {
-      LineartIsecSingle *is = &th->array[j];
-      LineartVert *v1 = v;
-      LineartVert *v2 = v + 1;
-      copy_v3_v3_db(v1->gloc, is->v1);
-      copy_v3_v3_db(v2->gloc, is->v2);
+    for (int j = 0; j < th.current; j++) {
+      LineartIsecSingle &is = th.array[j];
+      LineartVert &v1 = *v;
+      LineartVert &v2 = v[1];
+      copy_v3_v3_db(v1.gloc, is.v1);
+      copy_v3_v3_db(v2.gloc, is.v2);
       /* The intersection line has been generated only in geometry space, so we need to transform
        * them as well. */
-      mul_v4_m4v3_db(v1->fbcoord, ld->conf.view_projection, v1->gloc);
-      mul_v4_m4v3_db(v2->fbcoord, ld->conf.view_projection, v2->gloc);
-      mul_v3db_db(v1->fbcoord, (1 / v1->fbcoord[3]));
-      mul_v3db_db(v2->fbcoord, (1 / v2->fbcoord[3]));
+      mul_v4_m4v3_db(v1.fbcoord, ld.conf.view_projection, v1.gloc);
+      mul_v4_m4v3_db(v2.fbcoord, ld.conf.view_projection, v2.gloc);
+      mul_v3db_db(v1.fbcoord, (1 / v1.fbcoord[3]));
+      mul_v3db_db(v2.fbcoord, (1 / v2.fbcoord[3]));
 
-      v1->fbcoord[0] -= ld->conf.shift_x * 2;
-      v1->fbcoord[1] -= ld->conf.shift_y * 2;
-      v2->fbcoord[0] -= ld->conf.shift_x * 2;
-      v2->fbcoord[1] -= ld->conf.shift_y * 2;
+      v1.fbcoord[0] -= ld.conf.shift_x * 2;
+      v1.fbcoord[1] -= ld.conf.shift_y * 2;
+      v2.fbcoord[0] -= ld.conf.shift_x * 2;
+      v2.fbcoord[1] -= ld.conf.shift_y * 2;
 
       /* This z transformation is not the same as the rest of the part, because the data don't go
        * through normal perspective division calls in the pipeline, but this way the 3D result and
        * occlusion on the generated line is correct, and we don't really use 2D for viewport stroke
        * generation anyway. */
-      v1->fbcoord[2] = ZMin * ZMax / (ZMax - fabs(v1->fbcoord[2]) * (ZMax - ZMin));
-      v2->fbcoord[2] = ZMin * ZMax / (ZMax - fabs(v2->fbcoord[2]) * (ZMax - ZMin));
-      e->v1 = v1;
-      e->v2 = v2;
-      e->t1 = is->tri1;
-      e->t2 = is->tri2;
+      v1.fbcoord[2] = ZMin * ZMax / (ZMax - fabs(v1.fbcoord[2]) * (ZMax - ZMin));
+      v2.fbcoord[2] = ZMin * ZMax / (ZMax - fabs(v2.fbcoord[2]) * (ZMax - ZMin));
+      e->v1 = &v1;
+      e->v2 = &v2;
+      e->t1 = is.tri1;
+      e->t2 = is.tri2;
       /* This is so we can also match intersection edges from shadow to later viewing stage. */
       e->edge_identifier = (uint64_t(e->t1->target_reference) << 32) | e->t2->target_reference;
       e->flags = MOD_LINEART_EDGE_FLAG_INTERSECTION;
-      e->intersection_mask = (is->tri1->intersection_mask | is->tri2->intersection_mask);
+      e->intersection_mask = (is.tri1->intersection_mask | is.tri2->intersection_mask);
       BLI_addtail(&e->segments, es);
 
       int obi1 = (e->t1->target_reference & LRT_OBINDEX_HIGHER);
       int obi2 = (e->t2->target_reference & LRT_OBINDEX_HIGHER);
-      LineartElementLinkNode *eln1 = lineart_find_matching_eln(&ld->geom.line_buffer_pointers,
-                                                               obi1);
+      LineartElementLinkNode *eln1 = lineart_find_matching_eln(ld.geom.line_buffer_pointers, obi1);
       LineartElementLinkNode *eln2 = obi1 == obi2 ? eln1 :
                                                     lineart_find_matching_eln(
-                                                        &ld->geom.line_buffer_pointers, obi2);
+                                                        ld.geom.line_buffer_pointers, obi2);
       Object *ob1 = eln1 ? static_cast<Object *>(eln1->object_ref) : nullptr;
       Object *ob2 = eln2 ? static_cast<Object *>(eln2->object_ref) : nullptr;
       if (e->t1->intersection_priority >= e->t2->intersection_priority) {
@@ -4732,7 +4743,7 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
         e->object_ref = ob2;
       }
 
-      lineart_add_edge_to_array(&ld->pending_edges, e);
+      lineart_add_edge_to_array(&ld.pending_edges, e);
 
       v += 2;
       e++;
@@ -4741,7 +4752,7 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   }
 }
 
-void lineart_main_add_triangles(LineartData *ld)
+void lineart_main_add_triangles(LineartData &ld)
 {
   double t_start;
   if (G.debug_value == 4000) {
@@ -4751,10 +4762,10 @@ void lineart_main_add_triangles(LineartData *ld)
   /* Initialize per-thread data for thread task scheduling information and storing intersection
    * results. */
   LineartIsecData d = {nullptr};
-  lineart_init_isec_thread(&d, ld, ld->thread_count);
+  lineart_init_isec_thread(d, ld, ld.thread_count);
 
-  TaskPool *tp = BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
-  for (int i = 0; i < ld->thread_count; i++) {
+  TaskPool &tp = *BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
+  for (int i = 0; i < ld.thread_count; i++) {
     BLI_task_pool_push(tp,
                        reinterpret_cast<TaskRunFunction>(lineart_add_triangles_worker),
                        &d.threads[i],
@@ -4762,13 +4773,13 @@ void lineart_main_add_triangles(LineartData *ld)
                        nullptr);
   }
   BLI_task_pool_work_and_wait(tp);
-  BLI_task_pool_free(tp);
+  BLI_task_pool_free(&tp);
 
-  if (ld->conf.use_intersections) {
-    lineart_create_edges_from_isec_data(&d);
+  if (ld.conf.use_intersections) {
+    lineart_create_edges_from_isec_data(d);
   }
 
-  lineart_destroy_isec_thread(&d);
+  lineart_destroy_isec_thread(d);
 
   if (G.debug_value == 4000) {
     double t_elapsed = BLI_time_now_seconds() - t_start;
@@ -4776,9 +4787,9 @@ void lineart_main_add_triangles(LineartData *ld)
   }
 }
 
-LineartBoundingArea *lineart_edge_first_bounding_area(LineartData *ld,
+LineartBoundingArea *lineart_edge_first_bounding_area(LineartData &ld,
                                                       double *fbcoord1,
-                                                      double *fbcoord2)
+                                                      const double *fbcoord2)
 {
   double data[2] = {fbcoord1[0], fbcoord1[1]};
   double LU[2] = {-1, 1}, RU[2] = {1, 1}, LB[2] = {-1, -1}, RB[2] = {1, -1};
@@ -4786,29 +4797,29 @@ LineartBoundingArea *lineart_edge_first_bounding_area(LineartData *ld,
   bool p_unused;
 
   if (data[0] > -1 && data[0] < 1 && data[1] > -1 && data[1] < 1) {
-    return lineart_get_bounding_area(ld, data[0], data[1]);
+    return &lineart_get_bounding_area(ld, data[0], data[1]);
   }
 
-  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LU, RU, &sr, &p_unused) && sr < r && sr > 0) {
+  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LU, RU, sr, p_unused) && sr < r && sr > 0) {
     r = sr;
   }
-  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LB, RB, &sr, &p_unused) && sr < r && sr > 0) {
+  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LB, RB, sr, p_unused) && sr < r && sr > 0) {
     r = sr;
   }
-  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LB, LU, &sr, &p_unused) && sr < r && sr > 0) {
+  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, LB, LU, sr, p_unused) && sr < r && sr > 0) {
     r = sr;
   }
-  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, RB, RU, &sr, &p_unused) && sr < r && sr > 0) {
+  if (lineart_intersect_seg_seg(fbcoord1, fbcoord2, RB, RU, sr, p_unused) && sr < r && sr > 0) {
     r = sr;
   }
   interp_v2_v2v2_db(data, fbcoord1, fbcoord2, r);
 
-  return lineart_get_bounding_area(ld, data[0], data[1]);
+  return &lineart_get_bounding_area(ld, data[0], data[1]);
 }
 
 LineartBoundingArea *lineart_bounding_area_next(LineartBoundingArea *self,
-                                                double *fbcoord1,
-                                                double *fbcoord2,
+                                                const double *fbcoord1,
+                                                const double *fbcoord2,
                                                 double x,
                                                 double y,
                                                 double k,
@@ -5050,13 +5061,13 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
     }
   }
   else {
-    Render *render = RE_GetSceneRender(scene);
+    Render *render = RE_GetSceneRender(*scene);
     if (render && render->camera_override) {
       lineart_camera = DEG_get_evaluated(depsgraph, render->camera_override);
       use_render_camera_override = true;
     }
     if (!lineart_camera) {
-      BKE_scene_camera_switch_update(scene);
+      BKE_scene_camera_switch_update(*scene);
       if (!scene->camera) {
         return false;
       }
@@ -5074,15 +5085,12 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
     *cached_result = lc;
   }
 
-  ld = lineart_create_render_buffer_v3(scene,
-                                       &lmd,
-                                       lineart_camera,
-                                       use_render_camera_override ? lineart_camera : scene->camera,
-                                       lc);
+  ld = lineart_create_render_buffer_v3(
+      scene, lmd, lineart_camera, use_render_camera_override ? lineart_camera : scene->camera, lc);
 
   /* Triangle thread testing data size varies depending on the thread count.
    * See definition of LineartTriangleThread for details. */
-  ld->sizeof_triangle = lineart_triangle_size_get(ld);
+  ld->sizeof_triangle = lineart_triangle_size_get(*ld);
 
   LineartData *shadow_rb = nullptr;
   LineartElementLinkNode *shadow_veln, *shadow_eeln;
@@ -5090,8 +5098,8 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
                                                                                nullptr;
   bool shadow_generated = lineart_main_try_generate_shadow_v3(depsgraph,
                                                               scene,
-                                                              ld,
-                                                              &lmd,
+                                                              *ld,
+                                                              lmd,
                                                               &lc->shadow_data_pool,
                                                               &shadow_veln,
                                                               &shadow_eeln,
@@ -5099,7 +5107,7 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
                                                               &shadow_rb);
 
   /* Get view vector before loading geometries, because we detect feature lines there. */
-  lineart_main_get_view_vector(ld);
+  lineart_main_get_view_vector(*ld);
 
   LineartModifierRuntime *runtime = reinterpret_cast<LineartModifierRuntime *>(lmd.runtime);
   Set<const Object *> *included_objects = runtime ? &runtime->object_dependencies : nullptr;
@@ -5107,14 +5115,14 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
   lineart_main_load_geometries(depsgraph,
                                scene,
                                lineart_camera,
-                               ld,
+                               *ld,
                                lmd.calculation_flags & MOD_LINEART_ALLOW_DUPLI_OBJECTS,
                                false,
                                shadow_elns,
                                included_objects);
 
   if (shadow_generated) {
-    lineart_main_transform_and_add_shadow(ld, shadow_veln, shadow_eeln);
+    lineart_main_transform_and_add_shadow(*ld, *shadow_veln, *shadow_eeln);
   }
 
   if (!ld->geom.vertex_buffer_pointers.first_) {
@@ -5123,34 +5131,34 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
   }
 
   /* Initialize the bounding box acceleration structure, it's a lot like BVH in 3D. */
-  lineart_main_bounding_area_make_initial(ld);
+  lineart_main_bounding_area_make_initial(*ld);
 
   /* We need to get cut into triangles that are crossing near/far plans, only this way can we get
    * correct coordinates of those clipped lines. Done in two steps,
    * setting clip_far==false for near plane. */
-  lineart_main_cull_triangles(ld, false);
+  lineart_main_cull_triangles(*ld, false);
   /* `clip_far == true` for far plane. */
-  lineart_main_cull_triangles(ld, true);
+  lineart_main_cull_triangles(*ld, true);
 
   /* At this point triangle adjacent info pointers is no longer needed, free them. */
-  lineart_main_free_adjacent_data(ld);
+  lineart_main_free_adjacent_data(*ld);
 
   /* Do the perspective division after clipping is done. */
-  lineart_main_perspective_division(ld);
+  lineart_main_perspective_division(*ld);
 
-  lineart_main_discard_out_of_frame_edges(ld);
+  lineart_main_discard_out_of_frame_edges(*ld);
 
   /* Triangle intersections are done here during sequential adding of them. Only after this,
    * triangles and lines are all linked with acceleration structure, and the 2D occlusion stage
    * can do its job. */
-  lineart_main_add_triangles(ld);
+  lineart_main_add_triangles(*ld);
 
   /* Add shadow cuts to intersection lines as well. */
   lineart_register_intersection_shadow_cuts(ld, shadow_elns);
 
   /* Re-link bounding areas because they have been subdivided by worker threads and we need
    * adjacent info. */
-  lineart_main_bounding_areas_connect_post(ld);
+  lineart_main_bounding_areas_connect_post(*ld);
 
   /* Link lines to acceleration structure, this can only be done after perspective division, if
    * we do it after triangles being added, the acceleration structure has already been
@@ -5164,11 +5172,11 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
   if (!intersections_only) {
 
     /* Occlusion is work-and-wait. This call will not return before work is completed. */
-    lineart_main_occlusion_begin(ld);
+    lineart_main_occlusion_begin(*ld);
 
     lineart_main_make_enclosed_shapes(ld, shadow_rb);
 
-    lineart_main_remove_unused_lines_from_tiles(ld);
+    lineart_main_remove_unused_lines_from_tiles(*ld);
 
     /* Chaining is all single threaded. See `lineart_chain.cc`.
      * In this particular call, only lines that are geometrically connected (share the _exact_
@@ -5177,34 +5185,34 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
 
     /* We are unable to take care of occlusion if we only connect end points, so here we do a
      * spit, where the splitting point could be any cut in e->segments. */
-    MOD_lineart_chain_split_for_fixed_occlusion(ld);
+    MOD_lineart_chain_split_for_fixed_occlusion(*ld);
 
     /* Then we connect chains based on the _proximity_ of their end points in image space, here's
      * the place threshold value gets involved. */
-    MOD_lineart_chain_connect(ld);
+    MOD_lineart_chain_connect(*ld);
 
     if (ld->conf.chain_smooth_tolerance > FLT_EPSILON) {
       /* Keeping UI range of 0-1 for ease of read while scaling down the actual value for best
        * effective range in image-space (Coordinate only goes from -1 to 1). This value is
        * somewhat arbitrary, but works best for the moment. */
-      MOD_lineart_smooth_chains(ld, ld->conf.chain_smooth_tolerance / 50);
+      MOD_lineart_smooth_chains(*ld, ld->conf.chain_smooth_tolerance / 50);
     }
 
     if (ld->conf.use_image_boundary_trimming) {
-      MOD_lineart_chain_clip_at_border(ld);
+      MOD_lineart_chain_clip_at_border(*ld);
     }
 
     if (ld->conf.angle_splitting_threshold > FLT_EPSILON) {
-      MOD_lineart_chain_split_angle(ld, ld->conf.angle_splitting_threshold);
+      MOD_lineart_chain_split_angle(*ld, ld->conf.angle_splitting_threshold);
     }
 
     if (enable_stroke_depth_offset && lmd.stroke_depth_offset > FLT_EPSILON) {
       MOD_lineart_chain_offset_towards_camera(
-          ld, lmd.stroke_depth_offset, lmd.flags & LINEART_GPENCIL_OFFSET_TOWARDS_CUSTOM_CAMERA);
+          *ld, lmd.stroke_depth_offset, lmd.flags & LINEART_GPENCIL_OFFSET_TOWARDS_CUSTOM_CAMERA);
     }
 
     if (ld->conf.shadow_use_silhouette) {
-      MOD_lineart_chain_find_silhouette_backdrop_objects(ld);
+      MOD_lineart_chain_find_silhouette_backdrop_objects(*ld);
     }
 
     /* Finally transfer the result list into cache. */
@@ -5213,10 +5221,10 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
     /* At last, we need to clear flags so we don't confuse GPencil generation calls. */
     MOD_lineart_chain_clear_picked_flag(lc);
 
-    MOD_lineart_finalize_chains(ld);
+    MOD_lineart_finalize_chains(*ld);
   }
 
-  lineart_mem_destroy(&lc->shadow_data_pool);
+  lineart_mem_destroy(lc->shadow_data_pool);
 
   if (ld->conf.shadow_enclose_shapes && shadow_rb) {
     lineart_destroy_render_data_keep_init(shadow_rb);
@@ -5224,7 +5232,7 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
   }
 
   if (G.debug_value == 4000) {
-    lineart_count_and_print_render_buffer_memory(ld);
+    lineart_count_and_print_render_buffer_memory(*ld);
 
     double t_elapsed = BLI_time_now_seconds() - t_start;
     printf("Line art total time: %lf\n", t_elapsed);
@@ -5240,7 +5248,7 @@ struct LineartChainWriteInfo {
 
 void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
                                      const float4x4 &inverse_mat,
-                                     Depsgraph *depsgraph,
+                                     const Depsgraph *depsgraph,
                                      bke::greasepencil::Drawing &drawing,
                                      const int8_t source_type,
                                      Object *source_object,
@@ -5273,7 +5281,7 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
     return;
   }
 
-  Object *orig_ob = nullptr;
+  const Object *orig_ob = nullptr;
   Collection *orig_col = nullptr;
 
   if (source_type == LINEART_SOURCE_OBJECT) {
@@ -5412,7 +5420,7 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
     /* Preserved: If we ever do asynchronous generation, this picked flag should be set here. */
     // ec->picked = 1;
 
-    const int count = MOD_lineart_chain_count(&ec);
+    const int count = MOD_lineart_chain_count(ec);
     if (count < 2) {
       continue;
     }
@@ -5430,8 +5438,8 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
   bke::CurvesGeometry new_curves(total_point_count, stroke_count);
   new_curves.fill_curve_types(CURVE_TYPE_POLY);
 
-  BKE_defgroup_copy_list(&new_curves.vertex_group_names,
-                         &drawing.strokes_for_write().vertex_group_names);
+  BKE_defgroup_copy_list(new_curves.vertex_group_names,
+                         drawing.strokes_for_write().vertex_group_names);
 
   MutableAttributeAccessor attributes = new_curves.attributes_for_write();
   MutableSpan<float3> point_positions = new_curves.positions_for_write();
@@ -5475,21 +5483,21 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
     Vector<int> src_to_dst_defgroup;
 
     Span<MDeformVert> src_dvert;
-    Mesh *src_mesh = nullptr;
+    const Mesh *src_mesh = nullptr;
     MutableSpan<MDeformVert> dv = new_curves.deform_verts_for_write();
     int target_defgroup = find_target_defgroup(vgname);
     if (source_vgname) {
-      Object *eval_ob = DEG_get_evaluated(depsgraph, cwi.chain->object_ref);
+      const Object *eval_ob = DEG_get_evaluated(depsgraph, cwi.chain->object_ref);
       if (eval_ob && eval_ob->type == OB_MESH) {
-        src_mesh = BKE_object_get_evaluated_mesh(eval_ob);
+        src_mesh = BKE_object_get_evaluated_mesh(*eval_ob);
         src_dvert = src_mesh->deform_verts();
       }
     }
 
     if ((!skip_weight_transfer) && (!src_dvert.is_empty())) {
-      const ListBaseT<bDeformGroup> *deflist = &src_mesh->vertex_group_names;
+      const ListBaseT<bDeformGroup> &deflist = src_mesh->vertex_group_names;
 
-      for (const auto [group_index, defgroup] : (deflist)->enumerate()) {
+      for (const auto [group_index, defgroup] : (deflist).enumerate()) {
         if (StringRef(defgroup.name).startswith(source_vgname)) {
           const int target_group_index = weight_transfer_match_output ?
                                              find_target_defgroup(defgroup.name) :
@@ -5579,8 +5587,8 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
     fill_ids.finish();
   }
 
-  Curves *original_curves = bke::curves_new_nomain(drawing.strokes());
-  Curves *created_curves = bke::curves_new_nomain(std::move(new_curves));
+  Curves *original_curves = &bke::curves_new_nomain(drawing.strokes());
+  Curves *created_curves = &bke::curves_new_nomain(std::move(new_curves));
   std::array<bke::GeometrySet, 2> geometry_sets{bke::GeometrySet::from_curves(original_curves),
                                                 bke::GeometrySet::from_curves(created_curves)};
   bke::GeometrySet joined = geometry::join_geometries(geometry_sets, {});

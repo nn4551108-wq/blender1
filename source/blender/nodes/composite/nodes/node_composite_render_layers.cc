@@ -48,10 +48,10 @@ static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  Scene *scene = CTX_data_scene(C);
-  bNode *node = node_ptr->data_as<bNode>();
-  node->id = &scene->id;
-  id_us_plus(node->id);
+  Scene &scene = *CTX_data_scene(C);
+  bNode &node = *node_ptr->data_as<bNode>();
+  node.id = &scene.id;
+  id_us_plus(node.id);
 }
 
 /* Default declaration for contextless static declarations, when no scene is assigned, or when the
@@ -64,15 +64,15 @@ static void declare_default(NodeDeclarationBuilder &b)
 
 /* Declares an already existing output. */
 static BaseSocketDeclarationBuilder &declare_existing_output(NodeDeclarationBuilder &b,
-                                                             const bNodeSocket *output)
+                                                             const bNodeSocket &output)
 {
-  if (output->type == SOCK_VECTOR) {
-    const int dimensions = output->default_value_typed<bNodeSocketValueVector>()->dimensions;
-    return b.add_output<decl::Vector>(output->identifier_ustr())
+  if (output.type == SOCK_VECTOR) {
+    const int dimensions = output.default_value_typed<bNodeSocketValueVector>()->dimensions;
+    return b.add_output<decl::Vector>(output.identifier_ustr())
         .dimensions(dimensions)
         .structure_type(StructureType::Dynamic);
   }
-  return b.add_output(output->type, output->identifier_ustr())
+  return b.add_output(output.type, output.identifier_ustr())
       .structure_type(StructureType::Dynamic);
 }
 
@@ -82,16 +82,16 @@ static BaseSocketDeclarationBuilder &declare_existing_output(NodeDeclarationBuil
  * going links. */
 static void declare_existing(NodeDeclarationBuilder &b)
 {
-  const bNode *node = b.node_or_null();
-  for (const bNodeSocket &output : node->outputs) {
-    declare_existing_output(b, &output);
+  const bNode &node = *b.node_or_null();
+  for (const bNodeSocket &output : node.outputs) {
+    declare_existing_output(b, output);
   }
 }
 
 /* Declares an output that matches the type of the given pass. */
 static void declare_pass_callback(void *user_data,
-                                  Scene * /*scene*/,
-                                  ViewLayer * /*view_layer*/,
+                                  const Scene * /*scene*/,
+                                  const ViewLayer * /*view_layer*/,
                                   const char *pass_name,
                                   int channels_count,
                                   const char * /*channel_id*/,
@@ -118,17 +118,17 @@ static void declare_pass_callback(void *user_data,
 }
 
 static void declare_extra_passes(NodeDeclarationBuilder &b,
-                                 const Scene *scene,
-                                 const ViewLayer *view_layer)
+                                 const Scene &scene,
+                                 const ViewLayer &view_layer)
 {
-  if ((scene->r.mode & R_EDGE_FRS) &&
-      (view_layer->freestyle_config.flags & FREESTYLE_AS_RENDER_PASS))
+  if ((scene.r.mode & R_EDGE_FRS) &&
+      (view_layer.freestyle_config.flags & FREESTYLE_AS_RENDER_PASS))
   {
     b.add_output<decl::Color>(RE_PASSNAME_FREESTYLE ""_ustr)
         .structure_type(StructureType::Dynamic);
   }
 
-  if (view_layer->grease_pencil_flags & GREASE_PENCIL_AS_SEPARATE_PASS) {
+  if (view_layer.grease_pencil_flags & GREASE_PENCIL_AS_SEPARATE_PASS) {
     b.add_output<decl::Color>(RE_PASSNAME_GREASE_PENCIL ""_ustr)
         .structure_type(StructureType::Dynamic);
   }
@@ -144,17 +144,17 @@ static void declare_old_linked_outputs(NodeDeclarationBuilder &b)
   for (const SocketDeclaration *output_declaration : b.declaration().sockets(SOCK_OUT)) {
     added_outputs_identifiers.add_new(output_declaration->identifier);
   }
-  const bNodeTree *node_tree = b.tree_or_null();
-  const bNode *node = b.node_or_null();
-  node_tree->ensure_topology_cache();
-  for (const bNodeSocket *output : node->output_sockets()) {
+  const bNodeTree &node_tree = *b.tree_or_null();
+  const bNode &node = *b.node_or_null();
+  node_tree.ensure_topology_cache();
+  for (const bNodeSocket *output : node.output_sockets()) {
     if (added_outputs_identifiers.contains(output->identifier_ustr())) {
       continue;
     }
     if (!output->is_directly_linked()) {
       continue;
     }
-    declare_existing_output(b, output).available(false);
+    declare_existing_output(b, *output).available(false);
   }
 }
 
@@ -185,8 +185,8 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
 
-  RenderEngineType *engine_type = RE_engines_find(scene->r.engine);
-  if (!engine_type->update_render_passes) {
+  RenderEngineType &engine_type = *RE_engines_find(scene->r.engine);
+  if (!engine_type.update_render_passes) {
     declare_default(b);
     return;
   }
@@ -198,19 +198,19 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
 
-  RenderEngine *engine = RE_engine_create(engine_type);
-  RE_engine_update_render_passes(engine, scene, view_layer, declare_pass_callback, &b);
+  RenderEngine &engine = RE_engine_create(&engine_type);
+  RE_engine_update_render_passes(&engine, scene, view_layer, declare_pass_callback, &b);
   RE_engine_free(engine);
 
-  declare_extra_passes(b, scene, view_layer);
+  declare_extra_passes(b, *scene, *view_layer);
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *context, PointerRNA *node_pointer)
 {
-  template_id(&layout, context, node_pointer, "scene", nullptr, nullptr, nullptr);
+  template_id(layout, context, node_pointer, "scene", nullptr, nullptr, nullptr);
 
-  const bNode *node = node_pointer->data_as<bNode>();
-  if (!node->id) {
+  const bNode &node = *node_pointer->data_as<bNode>();
+  if (!node.id) {
     return;
   }
 
@@ -241,8 +241,8 @@ static void node_draw_buttons(ui::Layout &layout, bContext *context, PointerRNA 
 
 static void node_extra_info(NodeExtraInfoParams &parameters)
 {
-  SpaceNode *space_node = CTX_wm_space_node(&parameters.C);
-  if (space_node->node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
+  const SpaceNode &space_node = *CTX_wm_space_node(parameters.C);
+  if (space_node.node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The Render Layers node is only supported for scene compositing");
@@ -251,8 +251,8 @@ static void node_extra_info(NodeExtraInfoParams &parameters)
   }
 
   /* EEVEE supports passes. */
-  const Scene *scene = CTX_data_scene(&parameters.C);
-  if (StringRef(scene->r.engine) == RE_engine_id_BLENDER_EEVEE) {
+  const Scene &scene = *CTX_data_scene(&parameters.C);
+  if (StringRef(scene.r.engine) == RE_engine_id_BLENDER_EEVEE) {
     return;
   }
 
@@ -295,7 +295,7 @@ class RenderLayerOperation : public NodeOperation {
     const int view_layer = this->get_viewer_layer_index();
 
     for (const bNodeSocket *output : this->node().output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
@@ -319,12 +319,12 @@ class RenderLayerOperation : public NodeOperation {
     }
   }
 
-  int get_viewer_layer_index()
+  int get_viewer_layer_index() const
   {
     return this->node().custom1;
   }
 
-  const Scene *get_scene()
+  const Scene *get_scene() const
   {
     return reinterpret_cast<const Scene *>(this->node().id);
   }
@@ -332,7 +332,7 @@ class RenderLayerOperation : public NodeOperation {
   bool uses_asynchronous_execution() const override
   {
     const bNodeSocket *alpha_output = this->node().output_by_identifier("Alpha"_ustr);
-    if (!alpha_output || !is_socket_available(alpha_output)) {
+    if (!alpha_output || !is_socket_available(*alpha_output)) {
       return false;
     }
     const Result &result = this->get_result(alpha_output->identifier);
@@ -349,7 +349,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRLayers"_ustr, CMP_NODE_R_LAYERS);
+  cmp_node_type_base(ntype, "CompositorNodeRLayers"_ustr, CMP_NODE_R_LAYERS);
   ntype.ui_name = "Render Layers";
   ntype.ui_description = "Input render passes from a scene render";
   ntype.enum_name_legacy = "R_LAYERS";

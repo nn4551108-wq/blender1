@@ -27,11 +27,11 @@ class TreeElementEditBone final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_EBONE;
 
-  TreeElementEditBone(TreeElement &legacy_te, ID &armature_id, EditBone &ebone);
+  TreeElementEditBone(TreeElement &legacy_te, const ID &armature_id, EditBone &ebone);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(ID &armature_id, EditBone & /*ebone*/)
+  static ID *owner_id(ID &armature_id, const EditBone & /*ebone*/)
   {
     return &armature_id;
   }

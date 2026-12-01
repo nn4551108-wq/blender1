@@ -85,20 +85,21 @@ inline DRWContext &drw_get()
 
 namespace draw {
 
-void drw_batch_cache_validate(Object *ob);
-void drw_batch_cache_generate_requested(Object *ob, TaskGraph &task_graph);
+void drw_batch_cache_validate(const Object &ob);
+void drw_batch_cache_generate_requested(Object &ob, const TaskGraph &task_graph);
 
 /**
  * \warning Only evaluated mesh data is handled by this delayed generation.
  */
 void drw_batch_cache_generate_requested_delayed(Object *ob);
-void drw_batch_cache_generate_requested_evaluated_mesh_or_curve(Object *ob, TaskGraph &task_graph);
+void drw_batch_cache_generate_requested_evaluated_mesh_or_curve(Object &ob,
+                                                                const TaskGraph &task_graph);
 
 void DRW_mesh_get_attributes(const Object &object,
                              const Mesh &mesh,
                              Span<const GPUMaterial *> materials,
-                             VectorSet<std::string> *r_attrs,
-                             DRW_MeshCDMask *r_cd_needed);
+                             VectorSet<std::string> &r_attrs,
+                             DRW_MeshCDMask &r_cd_needed);
 
 }  // namespace draw
 

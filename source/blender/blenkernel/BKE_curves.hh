@@ -445,21 +445,21 @@ class CurvesGeometry : public blender::CurvesGeometry {
   void resize(int points_num, int curves_num);
 
   /** Call after deforming the position attribute. */
-  void tag_positions_changed();
+  void tag_positions_changed() const;
   /**
    * Call after any operation that changes the topology
    * (number of points, evaluated points, or the total count).
    */
   void tag_topology_changed();
   /** Call after changing the "tilt" or "up" attributes. */
-  void tag_normals_changed();
+  void tag_normals_changed() const;
   /**
    * Call when making manual changes to the "radius" attribute. The attribute API will also call
    * this in #finish() calls.
    */
-  void tag_radii_changed();
+  void tag_radii_changed() const;
   /** Call after changing the "material_index" attribute. */
-  void tag_material_index_changed();
+  void tag_material_index_changed() const;
 
   void translate(const float3 &translation);
   void transform(const float4x4 &matrix);
@@ -486,10 +486,10 @@ class CurvesGeometry : public blender::CurvesGeometry {
   /**
    * Remove any attributes that are unused based on the types in the curves.
    */
-  void remove_attributes_based_on_types();
+  void remove_attributes_based_on_types() const;
 
   AttributeAccessor attributes() const;
-  MutableAttributeAccessor attributes_for_write();
+  MutableAttributeAccessor attributes_for_write() const;
 
   /* --------------------------------------------------------------------
    * Attributes.
@@ -514,14 +514,14 @@ class CurvesGeometry : public blender::CurvesGeometry {
     Vector<CustomDataLayer, 16> &point_layers;
     Vector<CustomDataLayer, 16> &curve_layers;
     AttributeStorage::BlendWriteData attribute_data;
-    explicit BlendWriteData(BlendWriter *writer, ResourceScope &scope);
+    explicit BlendWriteData(BlendWriter &writer, ResourceScope &scope);
   };
   /**
    * This function needs to be called before `blend_write` and before the `CurvesGeometry` struct
    * is written because it can mutate the `CustomData` and `AttributeStorage` structs.
    */
   void blend_write_prepare(BlendWriteData &write_data, bool use_5_0_compatibility);
-  void blend_write(BlendWriter &writer, ID &id, const BlendWriteData &write_data);
+  void blend_write(BlendWriter &writer, const ID &id, const BlendWriteData &write_data);
 };
 
 static_assert(sizeof(bke::CurvesGeometry) == sizeof(CurvesGeometry));
@@ -964,13 +964,13 @@ void interpolate_to_evaluated(const BasisCache &basis_cache,
 
 }  // namespace curves
 
-Curves *curves_new_nomain(int points_num, int curves_num);
-Curves *curves_new_nomain(CurvesGeometry curves);
+Curves &curves_new_nomain(int points_num, int curves_num);
+Curves &curves_new_nomain(CurvesGeometry curves);
 
 /**
  * Create a new curves data-block containing a single curve with the given length and type.
  */
-Curves *curves_new_nomain_single(int points_num, CurveType type);
+Curves &curves_new_nomain_single(int points_num, CurveType type);
 
 /**
  * Copy data from #src to #dst, except the geometry data in #CurvesGeometry. Typically used to

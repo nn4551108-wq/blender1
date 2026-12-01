@@ -70,7 +70,7 @@ static OffsetIndices<int> build_bmesh_face_offsets(const BMesh &bm, Array<int> &
   r_offset_data.reinitialize(bm.totface + 1);
   threading::parallel_for(IndexRange(bm.totface), 4096, [&](const IndexRange range) {
     for (const int face : range) {
-      r_offset_data[face] = BM_face_at_index(&const_cast<BMesh &>(bm), face)->len;
+      r_offset_data[face] = BM_face_at_index(const_cast<BMesh &>(bm), face)->len;
     }
   });
   return offset_indices::accumulate_counts_to_offsets(r_offset_data);
@@ -85,13 +85,13 @@ static gpu::IndexBufPtr extract_edituv_tris_bmesh(const MeshRenderData &mr,
   IndexMaskMemory memory;
   const IndexMask selection = IndexMask::from_predicate(
       IndexRange(bm.totface), memory, [&](const int face) {
-        return !skip_bm_face(*BM_face_at_index(&const_cast<BMesh &>(bm), face), sync_selection);
+        return !skip_bm_face(*BM_face_at_index(const_cast<BMesh &>(bm), face), sync_selection);
       });
 
   if (selection.size() == bm.totface) {
     GPUIndexBufBuilder builder;
-    GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, looptris.size(), mr.corners_num);
-    MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+    GPU_indexbuf_init(builder, GPU_PRIM_TRIS, looptris.size(), mr.corners_num);
+    MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
     threading::parallel_for(looptris.index_range(), 4096, [&](const IndexRange range) {
       for (const int i : range) {
         data[i] = uint3(BM_elem_index_get(looptris[i][0]),
@@ -99,7 +99,7 @@ static gpu::IndexBufPtr extract_edituv_tris_bmesh(const MeshRenderData &mr,
                         BM_elem_index_get(looptris[i][2]));
       }
     });
-    return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
+    return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, mr.corners_num, false));
   }
 
   Array<int> face_offset_data;
@@ -112,8 +112,8 @@ static gpu::IndexBufPtr extract_edituv_tris_bmesh(const MeshRenderData &mr,
   const int tris_num = poly_to_tri_count(selected_faces.size(), selected_faces.total_size());
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
-  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+  GPU_indexbuf_init(builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
 
   selection.foreach_index(
       [&](const int face, const int mask) {
@@ -127,7 +127,7 @@ static gpu::IndexBufPtr extract_edituv_tris_bmesh(const MeshRenderData &mr,
       },
       exec_mode::grain_size(4096));
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, mr.corners_num, false));
 }
 
 static gpu::IndexBufPtr build_tris_from_face_selection(const MeshRenderData &mr,
@@ -137,12 +137,12 @@ static gpu::IndexBufPtr build_tris_from_face_selection(const MeshRenderData &mr,
   const Span<int3> corner_tris = mr.mesh->corner_tris();
 
   if (selection.size() == faces.size()) {
-    return gpu::IndexBufPtr(GPU_indexbuf_build_from_memory(GPU_PRIM_TRIS,
-                                                           corner_tris.cast<uint32_t>().data(),
-                                                           corner_tris.size(),
-                                                           0,
-                                                           mr.corners_num,
-                                                           false));
+    return gpu::IndexBufPtr(&GPU_indexbuf_build_from_memory(GPU_PRIM_TRIS,
+                                                            corner_tris.cast<uint32_t>().data(),
+                                                            corner_tris.size(),
+                                                            0,
+                                                            mr.corners_num,
+                                                            false));
   }
 
   Array<int> selected_face_offset_data(selection.size() + 1);
@@ -152,8 +152,8 @@ static gpu::IndexBufPtr build_tris_from_face_selection(const MeshRenderData &mr,
   const int tris_num = poly_to_tri_count(selected_faces.size(), selected_faces.total_size());
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
-  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+  GPU_indexbuf_init(builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
 
   selection.foreach_index(
       [&](const int face, const int mask) {
@@ -166,7 +166,7 @@ static gpu::IndexBufPtr build_tris_from_face_selection(const MeshRenderData &mr,
       },
       exec_mode::grain_size(4096));
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, mr.corners_num, false));
 }
 
 static gpu::IndexBufPtr extract_edituv_tris_mapped_bmesh(const MeshRenderData &mr,
@@ -214,8 +214,8 @@ static gpu::IndexBufPtr build_tris_from_subdiv_quad_selection(const DRWSubdivCac
   const int tris_num = selection.size() * 2;
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, subdiv_cache.num_subdiv_loops);
-  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+  GPU_indexbuf_init(builder, GPU_PRIM_TRIS, tris_num, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
 
   selection.foreach_index(
       [&](const int subdiv_quad_index, const int mask) {
@@ -226,7 +226,7 @@ static gpu::IndexBufPtr build_tris_from_subdiv_quad_selection(const DRWSubdivCac
       exec_mode::grain_size(4096));
 
   return gpu::IndexBufPtr(
-      GPU_indexbuf_build_ex(&builder, 0, subdiv_cache.num_subdiv_loops, false));
+      &GPU_indexbuf_build_ex(builder, 0, subdiv_cache.num_subdiv_loops, false));
 }
 
 static gpu::IndexBufPtr extract_edituv_tris_subdiv_bmesh(const MeshRenderData &mr,
@@ -242,7 +242,7 @@ static gpu::IndexBufPtr extract_edituv_tris_subdiv_bmesh(const MeshRenderData &m
       IndexRange(subdiv_cache.num_subdiv_quads), memory, [&](const int subdiv_quad_index) {
         const uint corner_start = subdiv_quad_index * 4;
         const int coarse_face = subdiv_loop_face_index[corner_start];
-        const BMFace &bm_face = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+        const BMFace &bm_face = *BM_face_at_index(const_cast<BMesh &>(bm), coarse_face);
         return !skip_bm_face(bm_face, sync_selection);
       });
 
@@ -279,8 +279,8 @@ static gpu::IndexBufPtr extract_edituv_lines_bmesh(const MeshRenderData &mr,
                                                    const bool sync_selection)
 {
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
   int line_index = 0;
 
   const BMFace *face;
@@ -304,7 +304,7 @@ static gpu::IndexBufPtr extract_edituv_lines_bmesh(const MeshRenderData &mr,
   builder.index_max = mr.corners_num;
   builder.uses_restart_indices = false;
   gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
-  GPU_indexbuf_build_in_place(&builder, result.get());
+  GPU_indexbuf_build_in_place(builder, *result.get());
   return result;
 }
 
@@ -318,8 +318,8 @@ static gpu::IndexBufPtr build_lines_from_face_selection(const MeshRenderData &mr
                                         Span<int>();
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
   int line_index = 0;
 
   selection.foreach_index([&](const int face_index) {
@@ -341,7 +341,7 @@ static gpu::IndexBufPtr build_lines_from_face_selection(const MeshRenderData &mr
   builder.index_max = mr.corners_num;
   builder.uses_restart_indices = false;
   gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
-  GPU_indexbuf_build_in_place(&builder, result.get());
+  GPU_indexbuf_build_in_place(builder, *result.get());
   return result;
 }
 
@@ -407,13 +407,13 @@ static gpu::IndexBufPtr extract_edituv_lines_subdiv_bmesh(const MeshRenderData &
 
   GPUIndexBufBuilder builder;
   GPU_indexbuf_init(
-      &builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+      builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
   int line_index = 0;
 
   for (const int subdiv_quad : IndexRange(subdiv_cache.num_subdiv_quads)) {
     const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
-    const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+    const BMFace &face_orig = *BM_face_at_index(const_cast<BMesh &>(bm), coarse_face);
     if (skip_bm_face(face_orig, sync_selection)) {
       continue;
     }
@@ -428,7 +428,7 @@ static gpu::IndexBufPtr extract_edituv_lines_subdiv_bmesh(const MeshRenderData &
   }
 
   return gpu::IndexBufPtr(
-      GPU_indexbuf_build_ex(&builder, 0, subdiv_cache.num_subdiv_loops, false));
+      &GPU_indexbuf_build_ex(builder, 0, subdiv_cache.num_subdiv_loops, false));
 }
 
 static gpu::IndexBufPtr build_lines_from_subdiv_quad_selection(const DRWSubdivCache &subdiv_cache,
@@ -436,8 +436,8 @@ static gpu::IndexBufPtr build_lines_from_subdiv_quad_selection(const DRWSubdivCa
 {
   GPUIndexBufBuilder builder;
   GPU_indexbuf_init(
-      &builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+      builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
   int line_index = 0;
 
   /* NOTE: #subdiv_loop_edge_index already has the #CD_ORIGINDEX layer baked in. */
@@ -461,7 +461,7 @@ static gpu::IndexBufPtr build_lines_from_subdiv_quad_selection(const DRWSubdivCa
   builder.index_max = subdiv_cache.num_subdiv_loops;
   builder.uses_restart_indices = false;
   gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
-  GPU_indexbuf_build_in_place(&builder, result.get());
+  GPU_indexbuf_build_in_place(builder, *result.get());
   return result;
 }
 
@@ -477,7 +477,7 @@ static gpu::IndexBufPtr extract_edituv_lines_subdiv_mapped_bmesh(
         const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
         const int orig_coarse_face = mr.orig_index_face ? mr.orig_index_face[coarse_face] :
                                                           coarse_face;
-        const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), orig_coarse_face);
+        const BMFace &face_orig = *BM_face_at_index(const_cast<BMesh &>(bm), orig_coarse_face);
         return !skip_bm_face(face_orig, sync_selection);
       });
   return build_lines_from_subdiv_quad_selection(subdiv_cache, selection);
@@ -551,7 +551,7 @@ static void extract_edituv_points_bmesh(const MeshRenderData &mr,
     }
     const BMLoop *loop = BM_FACE_FIRST_LOOP(face);
     for ([[maybe_unused]] const int i : IndexRange(face->len)) {
-      GPU_indexbuf_add_point_vert(&builder, BM_elem_index_get(loop));
+      GPU_indexbuf_add_point_vert(builder, BM_elem_index_get(loop));
       loop = loop->next;
     }
   }
@@ -572,7 +572,7 @@ static void add_points_from_face_selection(const MeshRenderData &mr,
       if (!orig_index_vert.is_empty() && orig_index_vert[vert] == ORIGINDEX_NONE) {
         continue;
       }
-      GPU_indexbuf_add_point_vert(&builder, corner);
+      GPU_indexbuf_add_point_vert(builder, corner);
     }
   });
 }
@@ -591,14 +591,14 @@ gpu::IndexBufPtr extract_edituv_points(const MeshRenderData &mr)
   const bool sync_selection = (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0;
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, mr.corners_num, mr.corners_num);
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, mr.corners_num, mr.corners_num);
   if (mr.extract_type == MeshExtractType::BMesh) {
     extract_edituv_points_bmesh(mr, sync_selection, builder);
   }
   else {
     extract_edituv_points_mapped_bmesh(mr, sync_selection, builder);
   }
-  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build(builder));
 }
 
 static void extract_edituv_points_subdiv_bmesh(const MeshRenderData &mr,
@@ -613,7 +613,7 @@ static void extract_edituv_points_subdiv_bmesh(const MeshRenderData &mr,
 
   for (const int subdiv_quad : IndexRange(subdiv_cache.num_subdiv_quads)) {
     const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
-    const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+    const BMFace &face_orig = *BM_face_at_index(const_cast<BMesh &>(bm), coarse_face);
     if (skip_bm_face(face_orig, sync_selection)) {
       continue;
     }
@@ -622,7 +622,7 @@ static void extract_edituv_points_subdiv_bmesh(const MeshRenderData &mr,
       if (coarse_vert == -1) {
         continue;
       }
-      GPU_indexbuf_add_point_vert(&builder, subdiv_corner);
+      GPU_indexbuf_add_point_vert(builder, subdiv_corner);
     }
   }
 }
@@ -638,7 +638,7 @@ static void add_points_from_subdiv_quad_selection(const DRWSubdivCache &subdiv_c
       if (coarse_vert == -1) {
         continue;
       }
-      GPU_indexbuf_add_point_vert(&builder, subdiv_corner);
+      GPU_indexbuf_add_point_vert(builder, subdiv_corner);
     }
   });
 }
@@ -661,14 +661,14 @@ gpu::IndexBufPtr extract_edituv_points_subdiv(const MeshRenderData &mr,
 
   GPUIndexBufBuilder builder;
   GPU_indexbuf_init(
-      &builder, GPU_PRIM_POINTS, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+      builder, GPU_PRIM_POINTS, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
   if (mr.extract_type == MeshExtractType::BMesh) {
     extract_edituv_points_subdiv_bmesh(mr, subdiv_cache, sync_selection, builder);
   }
   else {
     extract_edituv_points_subdiv_mapped_bmesh(mr, subdiv_cache, sync_selection, builder);
   }
-  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build(builder));
 }
 
 /** \} */
@@ -684,13 +684,13 @@ static gpu::IndexBufPtr extract_edituv_face_dots_bmesh(const MeshRenderData &mr,
   IndexMaskMemory memory;
   const IndexMask visible = IndexMask::from_predicate(
       IndexMask(bm.totface), memory, [&](const int i) {
-        return !skip_bm_face(*BM_face_at_index(&const_cast<BMesh &>(bm), i), sync_selection);
+        return !skip_bm_face(*BM_face_at_index(const_cast<BMesh &>(bm), i), sync_selection);
       });
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible.size(), bm.totface);
-  visible.to_indices(GPU_indexbuf_get_data(&builder).cast<int>());
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, bm.totface, false));
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, visible.size(), bm.totface);
+  visible.to_indices(GPU_indexbuf_get_data(builder).cast<int>());
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, bm.totface, false));
 }
 
 static gpu::IndexBufPtr build_face_dots_from_face_selection(const MeshRenderData &mr,
@@ -711,9 +711,9 @@ static gpu::IndexBufPtr build_face_dots_from_face_selection(const MeshRenderData
   }
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible.size(), faces.size());
-  visible.to_indices(GPU_indexbuf_get_data(&builder).cast<int>());
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, faces.size(), false));
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, visible.size(), faces.size());
+  visible.to_indices(GPU_indexbuf_get_data(builder).cast<int>());
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, faces.size(), false));
 }
 
 static gpu::IndexBufPtr extract_edituv_face_dots_mapped_bmesh(const MeshRenderData &mr,

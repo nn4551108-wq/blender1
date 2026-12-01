@@ -85,7 +85,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
  public:
   DepsgraphRelationBuilder(Main *bmain, Depsgraph *graph, DepsgraphBuilderCache *cache);
 
-  void begin_build();
+  void begin_build() const;
 
   template<typename KeyFrom, typename KeyTo>
   Relation *add_relation(const KeyFrom &key_from,
@@ -102,12 +102,12 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   template<typename KeyType>
     requires(!std::is_same_v<KeyType, TimeSourceKey>)
   Relation *add_node_handle_relation(const KeyType &key_from,
-                                     const DepsNodeHandle *handle,
+                                     const DepsNodeHandle &handle,
                                      const char *description,
                                      int flags = 0);
 
   Relation *add_node_handle_relation(const TimeSourceKey &key_from,
-                                     const DepsNodeHandle *handle,
+                                     const DepsNodeHandle &handle,
                                      const char *description,
                                      int flags = 0);
 
@@ -120,10 +120,11 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   /* Adds relation from proper transformation operation to the modifier.
    * Takes care of checking for possible physics solvers modifying position
    * of this object. */
-  void add_depends_on_transform_relation(const DepsNodeHandle *handle, const char *description);
+  void add_depends_on_transform_relation(const DepsNodeHandle &handle, const char *description);
 
-  void add_customdata_mask(Object *object, const DEGCustomDataMeshMasks &customdata_masks);
-  void add_special_eval_flag(ID *id, uint32_t flag);
+  void add_customdata_mask(const Object *object,
+                           const DEGCustomDataMeshMasks &customdata_masks) const;
+  void add_special_eval_flag(const ID *id, uint32_t flag) const;
 
   virtual void build_id(ID *id);
 
@@ -132,78 +133,79 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
 
   virtual void build_idproperties(IDProperty *id_property);
 
-  virtual void build_scene_camera(Scene *scene);
-  virtual void build_scene_render(Scene *scene, ViewLayer *view_layer);
+  virtual void build_scene_camera(Scene &scene);
+  virtual void build_scene_render(Scene &scene, ViewLayer *view_layer);
   virtual void build_scene_parameters(Scene *scene);
   virtual void build_scene_compositor(Scene *scene);
 
   /* Excluded layer collections are not built themselves, but their children are, attached to
    * `parent_hierarchy_key`: the nearest non-excluded ancestor (or the scene). */
-  virtual void build_layer_collections(LayerCollection *layer_collection,
+  virtual void build_layer_collections(LayerCollection &layer_collection,
                                        const ComponentKey &parent_hierarchy_key);
-  virtual void build_view_layer_collections(ViewLayer *view_layer);
+  virtual void build_view_layer_collections(ViewLayer &view_layer);
 
-  virtual void build_view_layer(Scene *scene,
-                                ViewLayer *view_layer,
+  virtual void build_view_layer(Scene &scene,
+                                ViewLayer &view_layer,
                                 eDepsNode_LinkedState_Type linked_state);
-  virtual void build_collection(LayerCollection *from_layer_collection, Collection *collection);
+  virtual void build_collection(const LayerCollection *from_layer_collection,
+                                Collection *collection);
   virtual void build_object(Object *object);
-  virtual void build_object_from_view_layer_base(Object *object);
-  virtual void build_object_layer_component_relations(Object *object);
-  virtual void build_object_modifiers(Object *object);
-  virtual void build_object_data(Object *object);
-  virtual void build_object_data_camera(Object *object);
-  virtual void build_object_data_geometry(Object *object);
+  virtual void build_object_from_view_layer_base(Object &object);
+  virtual void build_object_layer_component_relations(const Object &object);
+  virtual void build_object_modifiers(Object &object);
+  virtual void build_object_data(Object &object);
+  virtual void build_object_data_camera(Object &object);
+  virtual void build_object_data_geometry(Object &object);
   virtual void build_object_data_geometry_datablock(ID *obdata);
-  virtual void build_object_data_empty(Object *object);
-  virtual void build_object_data_light(Object *object);
-  virtual void build_object_data_lightprobe(Object *object);
-  virtual void build_object_data_speaker(Object *object);
-  virtual void build_object_parent(Object *object);
-  virtual void build_object_pointcache(Object *object);
-  virtual void build_object_instance_collection(Object *object);
+  virtual void build_object_data_empty(const Object &object);
+  virtual void build_object_data_light(Object &object);
+  virtual void build_object_data_lightprobe(Object &object);
+  virtual void build_object_data_speaker(Object &object);
+  virtual void build_object_parent(Object &object);
+  virtual void build_object_pointcache(Object &object);
+  virtual void build_object_instance_collection(Object &object);
 
-  virtual void build_object_shading(Object *object);
+  virtual void build_object_shading(const Object &object);
 
-  virtual void build_object_light_linking(Object *emitter);
-  virtual void build_light_linking_collection(Object *emitter, Collection *collection);
+  virtual void build_object_light_linking(Object &emitter);
+  virtual void build_light_linking_collection(const Object &emitter, Collection *collection);
 
-  virtual void build_constraints(ID *id,
+  virtual void build_constraints(const ID &id,
                                  NodeType component_type,
                                  const char *component_subdata,
-                                 ListBaseT<bConstraint> *constraints,
-                                 RootPChanMap *root_map);
-  virtual void build_animdata(ID *id);
+                                 ListBaseT<bConstraint> &constraints,
+                                 const RootPChanMap *root_map);
+  virtual void build_animdata(ID &id);
   virtual void build_animdata_curves(ID *id);
-  virtual void build_animdata_fcurve_target(ID *id,
+  virtual void build_animdata_fcurve_target(const ID *id,
                                             PointerRNA id_ptr,
-                                            ComponentKey &adt_key,
+                                            const ComponentKey &adt_key,
                                             OperationNode *operation_from,
-                                            FCurve *fcu);
+                                            const FCurve &fcu);
   virtual void build_animdata_action_targets(ID *id,
                                              int32_t slot_handle,
-                                             ComponentKey &adt_key,
+                                             const ComponentKey &adt_key,
                                              OperationNode *operation_from,
-                                             bAction *action);
+                                             bAction &action);
   virtual void build_animdata_nlastrip_targets(ID *id,
-                                               ComponentKey &adt_key,
+                                               const ComponentKey &adt_key,
                                                OperationNode *operation_from,
-                                               ListBaseT<NlaStrip> *strips);
-  virtual void build_animdata_drivers(ID *id);
+                                               ListBaseT<NlaStrip> &strips);
+  virtual void build_animdata_drivers(ID &id);
   virtual void build_animdata_force(ID *id);
-  virtual void build_animation_images(ID *id);
+  virtual void build_animation_images(ID &id);
   virtual void build_action(bAction *action);
-  virtual void build_driver(ID *id, FCurve *fcurve);
-  virtual void build_driver_data(ID *id, FCurve *fcurve);
-  virtual void build_driver_variables(ID *id, FCurve *fcurve);
+  virtual void build_driver(ID &id, FCurve &fcurve);
+  virtual void build_driver_data(ID &id, const FCurve &fcurve);
+  virtual void build_driver_variables(ID &id, FCurve &fcurve);
 
   virtual void build_driver_scene_camera_variable(const OperationKey &driver_key,
                                                   const RNAPathKey &self_key,
-                                                  Scene *scene,
+                                                  Scene &scene,
                                                   const char *rna_path);
   virtual void build_driver_rna_path_variable(const OperationKey &driver_key,
                                               const RNAPathKey &self_key,
-                                              ID *target_id,
+                                              const ID &target_id,
                                               const PointerRNA &target_prop,
                                               const char *rna_path);
 
@@ -220,39 +222,39 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_driver_id_property(const PointerRNA &target_prop,
                                         const char *rna_path_from_target_prop);
 
-  virtual void build_parameters(ID *id);
-  virtual void build_dimensions(Object *object);
+  virtual void build_parameters(const ID *id);
+  virtual void build_dimensions(const Object &object);
   virtual void build_world(World *world);
-  virtual void build_rigidbody(Scene *scene);
-  virtual void build_particle_systems(Object *object);
+  virtual void build_rigidbody(Scene &scene);
+  virtual void build_particle_systems(Object &object);
   virtual void build_particle_settings(ParticleSettings *part);
-  virtual void build_particle_system_visualization_object(Object *object,
-                                                          ParticleSystem *psys,
-                                                          Object *draw_object);
-  virtual void build_ik_pose(Object *object,
-                             bPoseChannel *pchan,
-                             bConstraint *con,
-                             RootPChanMap *root_map);
-  virtual void build_splineik_pose(Object *object,
-                                   bPoseChannel *pchan,
-                                   bConstraint *con,
-                                   RootPChanMap *root_map);
-  virtual void build_inter_ik_chains(Object *object,
+  virtual void build_particle_system_visualization_object(const Object &object,
+                                                          const ParticleSystem &psys,
+                                                          const Object &draw_object);
+  virtual void build_ik_pose(Object &object,
+                             bPoseChannel &pchan,
+                             bConstraint &con,
+                             RootPChanMap &root_map);
+  virtual void build_splineik_pose(const Object &object,
+                                   bPoseChannel &pchan,
+                                   bConstraint &con,
+                                   RootPChanMap &root_map);
+  virtual void build_inter_ik_chains(const Object &object,
                                      const OperationKey &solver_key,
-                                     const bPoseChannel *rootchan,
-                                     const RootPChanMap *root_map);
-  virtual void build_rig(Object *object);
+                                     const bPoseChannel &rootchan,
+                                     const RootPChanMap &root_map);
+  virtual void build_rig(Object &object);
   virtual void build_shapekeys(Key *key);
   virtual void build_armature(bArmature *armature);
-  virtual void build_armature_bones(ListBaseT<Bone> *bones);
+  virtual void build_armature_bones(ListBaseT<Bone> &bones);
   virtual void build_armature_bone_collections(Span<BoneCollection *> collections);
   virtual void build_camera(Camera *camera);
   virtual void build_light(Light *lamp);
   virtual void build_nodetree(bNodeTree *ntree);
-  virtual void build_nodetree_socket(bNodeSocket *socket);
-  virtual void build_material(Material *ma, ID *owner = nullptr);
-  virtual void build_materials(ID *owner, Material **materials, int num_materials);
-  virtual void build_freestyle_lineset(FreestyleLineSet *fls);
+  virtual void build_nodetree_socket(bNodeSocket &socket);
+  virtual void build_material(Material *ma, const ID *owner = nullptr);
+  virtual void build_materials(const ID *owner, Material **materials, int num_materials);
+  virtual void build_freestyle_lineset(FreestyleLineSet &fls);
   virtual void build_freestyle_linestyle(FreestyleLineStyle *linestyle);
   virtual void build_texture(Tex *tex);
   virtual void build_image(Image *image);
@@ -263,29 +265,29 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
   virtual void build_speaker(Speaker *speaker);
   virtual void build_sound(bSound *sound);
   virtual void build_scene_sequencer(Scene *scene);
-  virtual void build_scene_audio(Scene *scene);
-  virtual void build_scene_speakers(Scene *scene, ViewLayer *view_layer);
+  virtual void build_scene_audio(const Scene &scene);
+  virtual void build_scene_speakers(const Scene *scene, ViewLayer *view_layer);
   virtual void build_vfont(VFont *vfont);
 
-  virtual void build_nested_datablock(ID *owner, ID *id, bool flush_cow_changes);
-  virtual void build_nested_nodetree(ID *owner, bNodeTree *ntree);
-  virtual void build_nested_shapekey(ID *owner, Key *key);
+  virtual void build_nested_datablock(const ID *owner, const ID *id, bool flush_cow_changes);
+  virtual void build_nested_nodetree(const ID *owner, const bNodeTree *ntree);
+  virtual void build_nested_shapekey(const ID *owner, const Key *key);
 
   void add_particle_collision_relations(const OperationKey &key,
-                                        Object *object,
+                                        const Object *object,
                                         Collection *collection,
                                         const char *name);
   void add_particle_forcefield_relations(const OperationKey &key,
-                                         Object *object,
-                                         ParticleSystem *psys,
-                                         EffectorWeights *eff,
+                                         const Object &object,
+                                         const ParticleSystem *psys,
+                                         EffectorWeights &eff,
                                          bool add_absorption,
                                          const char *name);
 
   virtual void build_copy_on_write_relations();
-  virtual void build_copy_on_write_relations(IDNode *id_node);
+  virtual void build_copy_on_write_relations(IDNode &id_node);
   virtual void build_driver_relations();
-  virtual void build_driver_relations(IDNode *id_node);
+  virtual void build_driver_relations(IDNode &id_node);
   virtual void build_scene_audio_cache_invalidation_relations();
 
   template<typename KeyType> OperationNode *find_operation_node(const KeyType &key);
@@ -312,7 +314,7 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
 
   /* Add relation which ensures visibility of `id_from` when `id_to` is visible.
    * For the more detailed explanation see comment for `NodeType::VISIBILITY`. */
-  void add_visibility_relation(ID *id_from, ID *id_to);
+  void add_visibility_relation(const ID *id_from, const ID *id_to);
 
   Relation *add_operation_relation(OperationNode *node_from,
                                    OperationNode *node_to,
@@ -347,7 +349,10 @@ class DepsgraphRelationBuilder : public DepsgraphBuilder {
                             struct ID **idpoin,
                             LibraryForeachIDCallbackFlag cb_flag);
 
-  static void constraint_walk(bConstraint *con, ID **idpoin, bool is_reference, void *user_data);
+  static void constraint_walk(const bConstraint &con,
+                              ID **idpoin,
+                              bool is_reference,
+                              void *user_data);
 
   /* State which demotes currently built entities. */
   Scene *scene_;

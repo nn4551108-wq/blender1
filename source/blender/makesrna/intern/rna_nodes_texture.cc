@@ -26,7 +26,7 @@ static void def_texture(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Texture");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Texture", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update_relations");
 
@@ -43,7 +43,7 @@ static void def_tex_combsep_color(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_node_combsep_color_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_combsep_color_items);
   RNA_def_property_ui_text(prop, "Mode", "Mode of color processing");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 }
@@ -68,7 +68,7 @@ static void def_tex_image(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Image");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Image", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
   RNA_def_property_pointer_funcs(
@@ -88,22 +88,22 @@ static void def_tex_bricks(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "custom3");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_ui_text(
       prop, "Offset Amount", "Determines the brick offset of the various rows");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "offset_frequency", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "custom1");
-  RNA_def_property_range(prop, 2, 99);
+  RNA_def_property_range(*prop, 2, 99);
   RNA_def_property_ui_text(prop, "Offset Frequency", "Offset every N rows");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "squash", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "custom4");
-  RNA_def_property_range(prop, 0.0f, 99.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 99.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(
       prop,
       "Squash Amount",
@@ -113,7 +113,7 @@ static void def_tex_bricks(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "squash_frequency", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "custom2");
-  RNA_def_property_range(prop, 2, 99);
+  RNA_def_property_range(*prop, 2, 99);
   RNA_def_property_ui_text(prop, "Squash Frequency", "Squash every N rows");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }

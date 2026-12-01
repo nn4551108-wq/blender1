@@ -46,8 +46,8 @@ void InvertPolynomialDistortionModel(const double focal_length_x,
                                      const double p2,
                                      const double image_x,
                                      const double image_y,
-                                     double* normalized_x,
-                                     double* normalized_y);
+                                     double& normalized_x,
+                                     double& normalized_y);
 
 // Apply camera intrinsics to the normalized point to get image coordinates.
 // This applies the radial lens distortion to a point which is in normalized
@@ -96,8 +96,8 @@ void InvertDivisionDistortionModel(const double focal_length_x,
                                    const double k2,
                                    const double image_x,
                                    const double image_y,
-                                   double* normalized_x,
-                                   double* normalized_y);
+                                   double& normalized_x,
+                                   double& normalized_y);
 
 // Apply camera intrinsics to the normalized point to get image coordinates.
 // This applies the radial lens distortion to a point which is in normalized
@@ -147,8 +147,8 @@ void InvertNukeDistortionModel(const T& focal_length_x,
                                const T& p2,
                                const T& image_x,
                                const T& image_y,
-                               T* normalized_x,
-                               T* normalized_y) {
+                               T& normalized_x,
+                               T& normalized_y) {
   // According to the documentation for the anamorphic model:
   //
   //   xu = xd / (1 + k0 * rd^2 + k1 * rd^4 + k2 * yd^2)
@@ -169,8 +169,8 @@ void InvertNukeDistortionModel(const T& focal_length_x,
   const double max_half_image_size = max_image_size * 0.5;
 
   if (max_half_image_size == 0.0) {
-    *normalized_x = image_x * max_half_image_size / focal_length_x;
-    *normalized_y = image_y * max_half_image_size / focal_length_y;
+    normalized_x = image_x * max_half_image_size / focal_length_x;
+    normalized_y = image_y * max_half_image_size / focal_length_y;
     return;
   }
 
@@ -184,8 +184,8 @@ void InvertNukeDistortionModel(const T& focal_length_x,
   T xu = xd / (T(1) + k1 * rd2 + k2 * rd4 + p1 * yd2);
   T yu = yd / (T(1) + k1 * rd2 + k2 * rd4 + p2 * xd2);
 
-  *normalized_x = xu * max_half_image_size / focal_length_x;
-  *normalized_y = yu * max_half_image_size / focal_length_y;
+  normalized_x = xu * max_half_image_size / focal_length_x;
+  normalized_y = yu * max_half_image_size / focal_length_y;
 }
 
 // Apply camera intrinsics to the normalized point to get image coordinates.
@@ -206,8 +206,8 @@ void ApplyNukeDistortionModel(const double focal_length_x,
                               const double p2,
                               const double normalized_x,
                               const double normalized_y,
-                              double* image_x,
-                              double* image_y);
+                              double& image_x,
+                              double& image_y);
 
 // Invert camera intrinsics on the image point to get normalized coordinates.
 // This inverts the radial lens distortion to a point which is in image pixel
@@ -224,8 +224,8 @@ void InvertBrownDistortionModel(const double focal_length_x,
                                 const double p2,
                                 const double image_x,
                                 const double image_y,
-                                double* normalized_x,
-                                double* normalized_y);
+                                double& normalized_x,
+                                double& normalized_y);
 
 template <typename T>
 inline void ApplyBrownDistortionModel(const T& focal_length_x,

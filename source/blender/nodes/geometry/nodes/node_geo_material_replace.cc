@@ -31,7 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 }
 
 static void replace_materials(MutableSpan<Material *> materials,
-                              Material *src_material,
+                              const Material *src_material,
                               Material *dst_material)
 {
   for (const int i : materials.index_range()) {
@@ -43,7 +43,7 @@ static void replace_materials(MutableSpan<Material *> materials,
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Material *old_material = params.extract_input<Material *>("Old"_ustr);
+  const Material *old_material = params.extract_input<Material *>("Old"_ustr);
   Material *new_material = params.extract_input<Material *>("New"_ustr);
 
   GeometrySet geometry_set = params.extract_input<GeometrySet>("Geometry"_ustr);
@@ -75,7 +75,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeReplaceMaterial"_ustr, GEO_NODE_REPLACE_MATERIAL);
+  geo_node_type_base(ntype, "GeometryNodeReplaceMaterial"_ustr, GEO_NODE_REPLACE_MATERIAL);
   ntype.ui_name = "Replace Material";
   ntype.ui_description = "Swap one material with another";
   ntype.enum_name_legacy = "REPLACE_MATERIAL";

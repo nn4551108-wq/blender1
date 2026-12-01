@@ -27,24 +27,24 @@ namespace blender {
 /** \name Generic Tool System Region Callbacks
  * \{ */
 
-void ED_region_generic_tools_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+void ED_region_generic_tools_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus &mbus = *params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
   msg_sub_value_region_tag_redraw.user_data = region;
   msg_sub_value_region_tag_redraw.notify = ED_region_do_msg_notify_tag_redraw;
-  WM_msg_subscribe_rna_anon_prop(mbus, WorkSpace, tools, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, WorkSpace, tools, msg_sub_value_region_tag_redraw);
 }
 
 int ED_region_generic_tools_region_snap_size(const ARegion *region, int size, int axis)
 {
   if (axis == 0) {
     /* Using Y axis avoids slight feedback loop when adjusting X. */
-    const float aspect = BLI_rctf_size_y(&region->v2d.cur) /
-                         (BLI_rcti_size_y(&region->v2d.mask) + 1);
+    const float aspect = BLI_rctf_size_y(region->v2d.cur) /
+                         (BLI_rcti_size_y(region->v2d.mask) + 1);
     const float column = UI_TOOLBAR_COLUMN / aspect;
     const float margin = UI_TOOLBAR_MARGIN / aspect;
     const float snap_units[] = {
@@ -73,13 +73,13 @@ int ED_region_generic_tools_region_snap_size(const ARegion *region, int size, in
 int ED_region_generic_panel_region_snap_size(const ARegion *region, int size, int axis)
 {
   if (axis == 0) {
-    if (!ui::panel_category_tabs_is_visible(region)) {
+    if (!ui::panel_category_tabs_is_visible(*region)) {
       return size;
     }
 
     /* Using Y axis avoids slight feedback loop when adjusting X. */
-    const float aspect = BLI_rctf_size_y(&region->v2d.cur) /
-                         (BLI_rcti_size_y(&region->v2d.mask) + 1);
+    const float aspect = BLI_rctf_size_y(region->v2d.cur) /
+                         (BLI_rcti_size_y(region->v2d.mask) + 1);
     return int(UI_PANEL_CATEGORY_MIN_WIDTH / aspect);
   }
   return size;

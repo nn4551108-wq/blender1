@@ -56,50 +56,50 @@ struct InterpFace {
 };
 
 /* basically a clone of #BM_vert_interp_from_face */
-static void bm_interp_face_store(InterpFace *iface, BMesh *bm, BMFace *f, MemArena *interp_arena)
+static void bm_interp_face_store(InterpFace &iface, BMesh &bm, BMFace *f, MemArena *interp_arena)
 {
   BMLoop *l_iter, *l_first;
-  void **blocks_l = iface->blocks_l = static_cast<void **>(
-      BLI_memarena_alloc(interp_arena, sizeof(*iface->blocks_l) * f->len));
-  void **blocks_v = iface->blocks_v = static_cast<void **>(
-      BLI_memarena_alloc(interp_arena, sizeof(*iface->blocks_v) * f->len));
-  float (*cos_2d)[2] = iface->cos_2d = static_cast<float (*)[2]>(
-      BLI_memarena_alloc(interp_arena, sizeof(*iface->cos_2d) * f->len));
-  void *axis_mat = iface->axis_mat;
+  void **blocks_l = iface.blocks_l = static_cast<void **>(
+      BLI_memarena_alloc(interp_arena, sizeof(*iface.blocks_l) * f->len));
+  void **blocks_v = iface.blocks_v = static_cast<void **>(
+      BLI_memarena_alloc(interp_arena, sizeof(*iface.blocks_v) * f->len));
+  float (*cos_2d)[2] = iface.cos_2d = static_cast<float (*)[2]>(
+      BLI_memarena_alloc(interp_arena, sizeof(*iface.cos_2d) * f->len));
+  void *axis_mat = iface.axis_mat;
   int i;
 
   BLI_assert(BM_face_is_normal_valid(f));
 
   axis_dominant_v3_to_m3(static_cast<float (*)[3]>(axis_mat), f->no);
 
-  iface->f = f;
+  iface.f = f;
 
   i = 0;
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
     mul_v2_m3v3(cos_2d[i], static_cast<const float (*)[3]>(axis_mat), l_iter->v->co);
     blocks_l[i] = nullptr;
-    CustomData_bmesh_copy_block(bm->ldata, l_iter->head.data, &blocks_l[i]);
+    CustomData_bmesh_copy_block(bm.ldata, l_iter->head.data, &blocks_l[i]);
     /* if we were not modifying the loops later we would do... */
     // blocks[i] = l_iter->head.data;
 
     blocks_v[i] = nullptr;
-    CustomData_bmesh_copy_block(bm->vdata, l_iter->v->head.data, &blocks_v[i]);
+    CustomData_bmesh_copy_block(bm.vdata, l_iter->v->head.data, &blocks_v[i]);
 
     /* use later for index lookups */
     BM_elem_index_set(l_iter, i); /* set_dirty */
   } while ((void)i++, (l_iter = l_iter->next) != l_first);
-  bm->elem_index_dirty |= BM_LOOP;
+  bm.elem_index_dirty |= BM_LOOP;
 }
-static void bm_interp_face_free(InterpFace *iface, BMesh *bm)
+static void bm_interp_face_free(InterpFace &iface, BMesh &bm)
 {
-  void **blocks_l = iface->blocks_l;
-  void **blocks_v = iface->blocks_v;
+  void **blocks_l = iface.blocks_l;
+  void **blocks_v = iface.blocks_v;
   int i;
 
-  for (i = 0; i < iface->f->len; i++) {
-    CustomData_bmesh_free_block(&bm->ldata, &blocks_l[i]);
-    CustomData_bmesh_free_block(&bm->vdata, &blocks_v[i]);
+  for (i = 0; i < iface.f->len; i++) {
+    CustomData_bmesh_free_block(bm.ldata, &blocks_l[i]);
+    CustomData_bmesh_free_block(bm.vdata, &blocks_v[i]);
   }
 }
 
@@ -108,7 +108,7 @@ static void bm_interp_face_free(InterpFace *iface, BMesh *bm)
  * This function merges loop customdata (UVs)
  * where interpolating the values across the face causes values to diverge.
  */
-static void bm_loop_customdata_merge(BMesh *bm,
+static void bm_loop_customdata_merge(const BMesh &bm,
                                      BMEdge *e_connect,
                                      BMLoop *l_a_outer,
                                      BMLoop *l_b_outer,
@@ -178,10 +178,10 @@ static void bm_loop_customdata_merge(BMesh *bm,
     return;
   }
 
-  for (layer_n = 0; layer_n < bm->ldata.totlayer; layer_n++) {
-    const int type = bm->ldata.layers[layer_n].type;
-    const int offset = bm->ldata.layers[layer_n].offset;
-    if (!CustomData_layer_has_math(&bm->ldata, layer_n)) {
+  for (layer_n = 0; layer_n < bm.ldata.totlayer; layer_n++) {
+    const int type = bm.ldata.layers[layer_n].type;
+    const int offset = bm.ldata.layers[layer_n].offset;
+    if (!CustomData_layer_has_math(bm.ldata, layer_n)) {
       continue;
     }
 
@@ -263,7 +263,7 @@ static void bm_loop_customdata_merge(BMesh *bm,
  * Each face has a smaller face created inside it (simple logic).
  * \{ */
 
-static void bmo_face_inset_individual(BMesh *bm,
+static void bmo_face_inset_individual(BMesh &bm,
                                       BMFace *f,
                                       MemArena *interp_arena,
                                       const float thickness,
@@ -292,9 +292,9 @@ static void bmo_face_inset_individual(BMesh *bm,
   i = 0;
   do {
     BMVert *v_other = l_iter->v;
-    BMVert *v_sep = BM_face_loop_separate(bm, l_iter);
+    const BMVert *v_sep = BM_face_loop_separate(&bm, l_iter);
     if (v_sep == v_other) {
-      v_other = BM_vert_create(bm, l_iter->v->co, l_iter->v, BM_CREATE_NOP);
+      v_other = &BM_vert_create(bm, l_iter->v->co, l_iter->v, BM_CREATE_NOP);
     }
     verts[i] = v_other;
 
@@ -307,31 +307,32 @@ static void bmo_face_inset_individual(BMesh *bm,
   i = 0;
   do {
     BMFace *f_new_outer;
-    BMVert *v_other = verts[i];
+    BMVert &v_other = *verts[i];
     BMVert *v_other_next = verts[(i + 1) % f->len];
 
-    BMEdge *e_other = BM_edge_create(bm, v_other, v_other_next, l_iter->e, BM_CREATE_NO_DOUBLE);
+    const BMEdge *e_other = BM_edge_create(
+        &bm, v_other, v_other_next, l_iter->e, BM_CREATE_NO_DOUBLE);
     (void)e_other;
 
     f_new_outer = BM_face_create_quad_tri(
-        bm, v_other, v_other_next, l_iter->next->v, l_iter->v, f, BM_CREATE_NOP);
-    BMO_face_flag_enable(bm, f_new_outer, ELE_NEW);
+        &bm, &v_other, v_other_next, l_iter->next->v, l_iter->v, f, BM_CREATE_NOP);
+    BMO_face_flag_enable(&bm, f_new_outer, ELE_NEW);
 
     /* copy loop data */
     l_other = l_iter->radial_next;
-    BM_elem_attrs_copy(bm, l_iter->next, l_other->prev);
-    BM_elem_attrs_copy(bm, l_iter, l_other->next->next);
+    BM_elem_attrs_copy(bm, *l_iter->next, l_other->prev);
+    BM_elem_attrs_copy(bm, *l_iter, l_other->next->next);
 
     if (use_interpolate == false) {
-      BM_elem_attrs_copy(bm, l_iter->next, l_other);
-      BM_elem_attrs_copy(bm, l_iter, l_other->next);
+      BM_elem_attrs_copy(bm, *l_iter->next, l_other);
+      BM_elem_attrs_copy(bm, *l_iter, l_other->next);
     }
   } while ((void)i++, ((l_iter = l_iter->next) != l_first));
 
   /* hold interpolation values */
   if (use_interpolate) {
     iface = static_cast<InterpFace *>(BLI_memarena_alloc(interp_arena, sizeof(*iface)));
-    bm_interp_face_store(iface, bm, f, interp_arena);
+    bm_interp_face_store(*iface, bm, f, interp_arena);
   }
 
   /* Calculate translation vector for new */
@@ -389,7 +390,7 @@ static void bmo_face_inset_individual(BMesh *bm,
   if (use_interpolate) {
     BM_face_interp_from_face_ex(bm,
                                 iface->f,
-                                iface->f,
+                                *iface->f,
                                 true,
                                 (const void **)iface->blocks_l,
                                 (const void **)iface->blocks_v,
@@ -402,11 +403,11 @@ static void bmo_face_inset_individual(BMesh *bm,
       /* copy loop data */
       l_other = l_iter->radial_next;
 
-      BM_elem_attrs_copy(bm, l_iter->next, l_other);
-      BM_elem_attrs_copy(bm, l_iter, l_other->next);
+      BM_elem_attrs_copy(bm, *l_iter->next, l_other);
+      BM_elem_attrs_copy(bm, *l_iter, l_other->next);
     } while ((l_iter = l_iter->next) != l_first);
 
-    bm_interp_face_free(iface, bm);
+    bm_interp_face_free(*iface, bm);
   }
 }
 
@@ -439,7 +440,7 @@ void bmo_inset_individual_exec(BMesh *bm, BMOperator *op)
   }
 
   BMO_ITER (f, &oiter, op->slots_in, "faces", BM_FACE) {
-    bmo_face_inset_individual(bm,
+    bmo_face_inset_individual(*bm,
                               f,
                               interp_arena,
                               thickness,
@@ -454,7 +455,7 @@ void bmo_inset_individual_exec(BMesh *bm, BMOperator *op)
   }
 
   /* we could flag new edges/verts too, is it useful? */
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
 
   if (use_interpolate) {
     BLI_memarena_free(interp_arena);
@@ -513,7 +514,7 @@ static BMLoop *bm_edge_is_mixed_face_tag(BMLoop *l)
   return nullptr;
 }
 
-static float bm_edge_info_average_length(BMVert *v, SplitEdgeInfo *edge_info)
+static float bm_edge_info_average_length(BMVert *v, const SplitEdgeInfo *edge_info)
 {
   BMIter iter;
   BMEdge *e;
@@ -549,9 +550,9 @@ static float bm_edge_info_average_length(BMVert *v, SplitEdgeInfo *edge_info)
  * - "use_relative_offset" is enabled.
  * - There are interior vertices which aren't used by an edge being inset.
  */
-static float bm_edge_info_average_length_fallback(BMVert *v_lookup,
-                                                  SplitEdgeInfo *edge_info,
-                                                  BMesh *bm,
+static float bm_edge_info_average_length_fallback(const BMVert *v_lookup,
+                                                  const SplitEdgeInfo *edge_info,
+                                                  BMesh &bm,
                                                   void **vert_lengths_p)
 {
   struct VertLengths {
@@ -576,11 +577,11 @@ static float bm_edge_info_average_length_fallback(BMVert *v_lookup,
 
   /* Only run this once, if needed. */
   if (vert_lengths == nullptr) [[unlikely]] {
-    BMVert **vert_stack = MEM_new_array_uninitialized<BMVert *>(bm->totvert, __func__);
+    BMVert **vert_stack = MEM_new_array_uninitialized<BMVert *>(bm.totvert, __func__);
     STACK_DECLARE(vert_stack);
-    STACK_INIT(vert_stack, bm->totvert);
+    STACK_INIT(vert_stack, bm.totvert);
 
-    vert_lengths = MEM_new_array_zeroed<VertLengths>(bm->totvert, __func__);
+    vert_lengths = MEM_new_array_zeroed<VertLengths>(bm.totvert, __func__);
 
     /* Needed for 'vert_lengths' lookup from connected vertices. */
     BM_mesh_elem_index_ensure(bm, BM_VERT);
@@ -588,7 +589,7 @@ static float bm_edge_info_average_length_fallback(BMVert *v_lookup,
     {
       BMIter iter;
       BMEdge *e;
-      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
         if (BM_elem_index_get(e) != -1) {
           for (int i = 0; i < 2; i++) {
             BMVert *v = *((&e->v1) + i);
@@ -652,10 +653,10 @@ static float bm_edge_info_average_length_fallback(BMVert *v_lookup,
 
 static float bm_edge_info_average_length_with_fallback(
     BMVert *v,
-    SplitEdgeInfo *edge_info,
+    const SplitEdgeInfo *edge_info,
 
     /* Needed for 'bm_edge_info_average_length_fallback' */
-    BMesh *bm,
+    BMesh &bm,
     void **vert_lengths_p)
 {
 
@@ -689,7 +690,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
   const float thickness = BMO_slot_float_get(op->slots_in, "thickness");
   const float depth = BMO_slot_float_get(op->slots_in, "depth");
 #ifdef USE_LOOP_CUSTOMDATA_MERGE
-  const bool has_math_ldata = (use_interpolate && CustomData_has_math(&bm->ldata));
+  const bool has_math_ldata = (use_interpolate && CustomData_has_math(bm->ldata));
 #endif
 
   int edge_info_len = 0;
@@ -783,7 +784,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
 
     /* run the separate arg */
     if (!BM_edge_is_boundary(es->e_old)) {
-      bmesh_kernel_edge_separate(bm, es->e_old, es->l, false);
+      bmesh_kernel_edge_separate(bm, es->e_old, *es->l, false);
     }
 
     /* calc edge-split info */
@@ -793,7 +794,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
     if (es->e_new == es->e_old) { /* happens on boundary edges */
       /* Take care here, we're creating this double edge which _must_
        * have its verts replaced later on. */
-      es->e_old = BM_edge_create(bm, es->e_new->v1, es->e_new->v2, es->e_new, BM_CREATE_NOP);
+      es->e_old = BM_edge_create(bm, *es->e_new->v1, es->e_new->v2, es->e_new, BM_CREATE_NOP);
     }
 
     /* store index back to original in 'edge_info' */
@@ -817,10 +818,10 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
         BM_ITER_ELEM (f, &fiter, v, BM_FACES_OF_VERT) {
           const int j = BM_elem_index_get(f);
           if (iface_array[j] == nullptr) {
-            InterpFace *iface = static_cast<InterpFace *>(
-                BLI_memarena_alloc(interp_arena, sizeof(*iface)));
-            bm_interp_face_store(iface, bm, f, interp_arena);
-            iface_array[j] = iface;
+            InterpFace &iface = *static_cast<InterpFace *>(
+                BLI_memarena_alloc(interp_arena, sizeof(iface)));
+            bm_interp_face_store(iface, *bm, f, interp_arena);
+            iface_array[j] = &iface;
           }
         }
       }
@@ -836,10 +837,10 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
 
     mid_v3_v3v3(tvec, es->e_new->v1->co, es->e_new->v2->co);
 
-    v1 = BM_vert_create(bm, tvec, nullptr, BM_CREATE_NOP);
-    v2 = BM_vert_create(bm, tvec, nullptr, BM_CREATE_NOP);
+    v1 = BM_vert_create(*bm, tvec, nullptr, BM_CREATE_NOP);
+    v2 = BM_vert_create(*bm, tvec, nullptr, BM_CREATE_NOP);
     madd_v3_v3fl(v2->co, es->no, 0.1f);
-    BM_edge_create(bm, v1, v2, nullptr, 0);
+    BM_edge_create(bm, *v1, v2, nullptr, 0);
   }
 #endif
 
@@ -864,7 +865,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
         /* disable touching twice, this _will_ happen if the flags not disabled */
         BM_elem_flag_disable(v, BM_ELEM_TAG);
 
-        bmesh_kernel_vert_separate(bm, v, &vout, &vout_len, false);
+        bmesh_kernel_vert_separate(bm, *v, &vout, &vout_len, false);
         v = nullptr; /* don't use again */
 
         /* in some cases the edge doesn't split off */
@@ -915,11 +916,11 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
                * fans out faces it should work ok.
                */
 
-              SplitEdgeInfo *e_info_a = &edge_info[vecpair[0]];
-              SplitEdgeInfo *e_info_b = &edge_info[vecpair[1]];
+              SplitEdgeInfo &e_info_a = edge_info[vecpair[0]];
+              SplitEdgeInfo &e_info_b = edge_info[vecpair[1]];
 
-              BMFace *f_a = e_info_a->l->f;
-              BMFace *f_b = e_info_b->l->f;
+              BMFace *f_a = e_info_a.l->f;
+              BMFace *f_b = e_info_b.l->f;
 
               /* set to true when we're not in-between (e_info_a->no, e_info_b->no) exactly
                * in this case use a check the angle of the tvec when calculating shell thickness */
@@ -927,17 +928,17 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
 
               /* we use this as either the normal OR to find the right direction for the
                * cross product between both face normals */
-              add_v3_v3v3(tvec, e_info_a->no, e_info_b->no);
+              add_v3_v3v3(tvec, e_info_a.no, e_info_b.no);
 
               if (use_edge_rail == false) {
                 /* pass */
               }
               else if (f_a != f_b) {
                 /* these lookups are very quick */
-                BMLoop *l_other_a = BM_loop_other_vert_loop(e_info_a->l, v_split);
-                BMLoop *l_other_b = BM_loop_other_vert_loop(e_info_b->l, v_split);
+                const BMLoop &l_other_a = *BM_loop_other_vert_loop(e_info_a.l, v_split);
+                const BMLoop &l_other_b = *BM_loop_other_vert_loop(e_info_b.l, v_split);
 
-                if (l_other_a->v == l_other_b->v) {
+                if (l_other_a.v == l_other_b.v) {
                   /* both edges faces are adjacent, but we don't need to know the shared edge
                    * having both verts is enough. */
                   float3 co_other;
@@ -945,10 +946,10 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
                   /* note that we can't use 'l_other_a->v' directly since it
                    * may be inset and give a feedback loop. */
                   if (use_vert_coords_orig) {
-                    co_other = vert_coords.lookup_default(l_other_a->v, l_other_a->v->co);
+                    co_other = vert_coords.lookup_default(l_other_a.v, l_other_a.v->co);
                   }
                   else {
-                    co_other = l_other_a->v->co;
+                    co_other = l_other_a.v->co;
                   }
 
                   sub_v3_v3v3(tvec, co_other, v_split->co);
@@ -978,17 +979,17 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
               /* scale by edge angle */
               if (use_even_offset) {
                 if (is_mid) {
-                  mul_v3_fl(tvec, shell_v3v3_mid_normalized_to_dist(e_info_a->no, e_info_b->no));
+                  mul_v3_fl(tvec, shell_v3v3_mid_normalized_to_dist(e_info_a.no, e_info_b.no));
                 }
                 else {
                   /* use the largest angle */
                   mul_v3_fl(
                       tvec,
                       shell_v3v3_normalized_to_dist(tvec,
-                                                    len_squared_v3v3(tvec, e_info_a->no) >
-                                                            len_squared_v3v3(tvec, e_info_b->no) ?
-                                                        e_info_a->no :
-                                                        e_info_b->no));
+                                                    len_squared_v3v3(tvec, e_info_a.no) >
+                                                            len_squared_v3v3(tvec, e_info_b.no) ?
+                                                        e_info_a.no :
+                                                        e_info_b.no));
                 }
               }
 
@@ -1029,7 +1030,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
                  */
 
                 BMEdge *e_other;
-                BMVert *v_other;
+                const BMVert *v_other;
                 /* loop will always be either next of prev */
                 BMLoop *l = v_split->e->l;
                 if (l->prev->v == v_split) {
@@ -1121,15 +1122,15 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
   if (use_interpolate) {
     for (i = 0; i < iface_array_len; i++) {
       if (iface_array[i]) {
-        InterpFace *iface = iface_array[i];
-        BM_face_interp_from_face_ex(bm,
-                                    iface->f,
-                                    iface->f,
+        InterpFace &iface = *iface_array[i];
+        BM_face_interp_from_face_ex(*bm,
+                                    iface.f,
+                                    *iface.f,
                                     true,
-                                    (const void **)iface->blocks_l,
-                                    (const void **)iface->blocks_v,
-                                    iface->cos_2d,
-                                    iface->axis_mat);
+                                    (const void **)iface.blocks_l,
+                                    (const void **)iface.blocks_v,
+                                    iface.cos_2d,
+                                    iface.axis_mat);
       }
     }
   }
@@ -1187,7 +1188,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
     if (false) {
       /* Don't use this because face boundaries have no adjacent loops and won't be filled in.
        * instead copy from the opposite side with the code below */
-      BM_face_copy_shared(bm, f, nullptr, nullptr);
+      BM_face_copy_shared(*bm, f, nullptr, nullptr);
     }
     else {
       /* 2 inner loops on the edge between the new face and the original */
@@ -1202,8 +1203,8 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
       /* we know this side has a radial_next because of the order of created verts in the quad */
       l_a_other = BM_edge_other_loop(l_a->e, l_a);
       l_b_other = BM_edge_other_loop(l_a->e, l_b);
-      BM_elem_attrs_copy(bm, l_a_other, l_a);
-      BM_elem_attrs_copy(bm, l_b_other, l_b);
+      BM_elem_attrs_copy(*bm, *l_a_other, l_a);
+      BM_elem_attrs_copy(*bm, *l_b_other, l_b);
 
       BLI_assert(l_a->f != l_a_other->f);
       BLI_assert(l_b->f != l_b_other->f);
@@ -1235,13 +1236,13 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
 
       /* swap a<->b intentionally */
       if (use_interpolate) {
-        InterpFace *iface = iface_array[BM_elem_index_get(es->l->f)];
+        InterpFace &iface = *iface_array[BM_elem_index_get(es->l->f)];
         const int i_a = BM_elem_index_get(l_a_other);
         const int i_b = BM_elem_index_get(l_b_other);
-        CustomData_bmesh_free_block_data(&bm->ldata, l_b->head.data);
-        CustomData_bmesh_free_block_data(&bm->ldata, l_a->head.data);
-        CustomData_bmesh_copy_block(bm->ldata, iface->blocks_l[i_a], &l_b->head.data);
-        CustomData_bmesh_copy_block(bm->ldata, iface->blocks_l[i_b], &l_a->head.data);
+        CustomData_bmesh_free_block_data(bm->ldata, l_b->head.data);
+        CustomData_bmesh_free_block_data(bm->ldata, l_a->head.data);
+        CustomData_bmesh_copy_block(bm->ldata, iface.blocks_l[i_a], &l_b->head.data);
+        CustomData_bmesh_copy_block(bm->ldata, iface.blocks_l[i_b], &l_a->head.data);
 
 #ifdef USE_LOOP_CUSTOMDATA_MERGE
         if (has_math_ldata) {
@@ -1250,7 +1251,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
           /* connecting edge 'a' */
           e_connect = l_a->prev->e;
           if (BM_edge_is_manifold(e_connect)) {
-            bm_loop_customdata_merge(bm,
+            bm_loop_customdata_merge(*bm,
                                      e_connect,
                                      l_a,
                                      BM_edge_other_loop(e_connect, l_a),
@@ -1262,7 +1263,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
           e_connect = l_b->e;
           if (BM_edge_is_manifold(e_connect)) {
             /* swap arg order to maintain winding */
-            bm_loop_customdata_merge(bm,
+            bm_loop_customdata_merge(*bm,
                                      e_connect,
                                      l_b,
                                      BM_edge_other_loop(e_connect, l_b),
@@ -1273,8 +1274,8 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
 #endif /* USE_LOOP_CUSTOMDATA_MERGE */
       }
       else {
-        BM_elem_attrs_copy(bm, l_a_other, l_b);
-        BM_elem_attrs_copy(bm, l_b_other, l_a);
+        BM_elem_attrs_copy(*bm, *l_a_other, l_b);
+        BM_elem_attrs_copy(*bm, *l_b_other, l_a);
       }
     }
   }
@@ -1282,7 +1283,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
   if (use_interpolate) {
     for (i = 0; i < iface_array_len; i++) {
       if (iface_array[i]) {
-        bm_interp_face_free(iface_array[i], bm);
+        bm_interp_face_free(*iface_array[i], *bm);
       }
     }
 
@@ -1291,7 +1292,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
   }
 
   /* we could flag new edges/verts too, is it useful? */
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
 
   /* cheap feature to add depth to the inset */
   if (depth != 0.0f) {
@@ -1349,7 +1350,7 @@ void bmo_inset_region_exec(BMesh *bm, BMOperator *op)
                      v,
                      edge_info,
                      /* Variables needed for filling interior values for vertex lengths. */
-                     bm,
+                     *bm,
                      &vert_lengths_p) :
                  1.0f) *
             (use_even_boundary ? BM_vert_calc_shell_factor(v) : 1.0f);

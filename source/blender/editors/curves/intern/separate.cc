@@ -32,12 +32,12 @@ namespace blender::ed::curves {
 
 static wmOperatorStatus separate_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   VectorSet<Curves *> src_curves;
   for (Base *base_src : bases) {
@@ -87,7 +87,7 @@ static wmOperatorStatus separate_exec(bContext *C, wmOperator * /*op*/)
   Array<Curves *> dst_curves(src_curves.size(), nullptr);
   for (const int i : dst_curves.index_range()) {
     if (std::optional<bke::CurvesGeometry> &dst = dst_geometry[i]) {
-      dst_curves[i] = BKE_curves_add(bmain, BKE_id_name(src_curves[i]->id));
+      dst_curves[i] = BKE_curves_add(&bmain, BKE_id_name(src_curves[i]->id));
       dst_curves[i]->geometry.wrap() = std::move(*dst);
       bke::curves_copy_parameters(*src_curves[i], *dst_curves[i]);
     }
@@ -108,19 +108,19 @@ static wmOperatorStatus separate_exec(bContext *C, wmOperator * /*op*/)
     Curves *src = id_cast<Curves *>(base_src->object->data);
     Curves *dst = dst_curves[src_curves.index_of(src)];
 
-    Base *base_dst = object::add_duplicate(
-        bmain, scene, view_layer, base_src, eDupli_ID_Flags(U.dupflag) & USER_DUP_ACT);
-    Object *object_dst = base_dst->object;
-    object_dst->mode = OB_MODE_OBJECT;
-    object_dst->data = id_cast<ID *>(dst);
+    Base &base_dst = *object::add_duplicate(
+        &bmain, scene, view_layer, *base_src, eDupli_ID_Flags(U.dupflag) & USER_DUP_ACT);
+    Object &object_dst = *base_dst.object;
+    object_dst.mode = OB_MODE_OBJECT;
+    object_dst.data = id_cast<ID *>(dst);
 
     DEG_id_tag_update(&src->id, ID_RECALC_GEOMETRY);
     DEG_id_tag_update(&dst->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, base_src->object);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, object_dst);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, base_src->object);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &object_dst);
   }
 
-  DEG_relations_tag_update(bmain);
+  DEG_relations_tag_update(&bmain);
   return OPERATOR_FINISHED;
 }
 

@@ -190,7 +190,7 @@ BLI_INLINE void hair_grid_interpolate(const HairGridVert *grid,
   }
 }
 
-void SIM_hair_volume_vertex_grid_forces(HairGrid *grid,
+void SIM_hair_volume_vertex_grid_forces(const HairGrid &grid,
                                         const float x[3],
                                         const float v[3],
                                         float smoothfac,
@@ -202,10 +202,10 @@ void SIM_hair_volume_vertex_grid_forces(HairGrid *grid,
 {
   float gdensity, gvelocity[3], ggrad[3], gvelgrad[3][3], gradlen;
 
-  hair_grid_interpolate(grid->verts,
-                        grid->res,
-                        grid->gmin,
-                        grid->inv_cellsize,
+  hair_grid_interpolate(grid.verts,
+                        grid.res,
+                        grid.gmin,
+                        grid.inv_cellsize,
                         x,
                         &gdensity,
                         gvelocity,
@@ -229,7 +229,7 @@ void SIM_hair_volume_vertex_grid_forces(HairGrid *grid,
   mul_m3_fl(dfdv, smoothfac);
 }
 
-void SIM_hair_volume_grid_interpolate(HairGrid *grid,
+void SIM_hair_volume_grid_interpolate(const HairGrid &grid,
                                       const float x[3],
                                       float *density,
                                       float velocity[3],
@@ -237,10 +237,10 @@ void SIM_hair_volume_grid_interpolate(HairGrid *grid,
                                       float density_gradient[3],
                                       float velocity_gradient[3][3])
 {
-  hair_grid_interpolate(grid->verts,
-                        grid->res,
-                        grid->gmin,
-                        grid->inv_cellsize,
+  hair_grid_interpolate(grid.verts,
+                        grid.res,
+                        grid.gmin,
+                        grid.inv_cellsize,
                         x,
                         density,
                         velocity,
@@ -250,15 +250,15 @@ void SIM_hair_volume_grid_interpolate(HairGrid *grid,
 }
 
 void SIM_hair_volume_grid_velocity(
-    HairGrid *grid, const float x[3], const float v[3], float fluid_factor, float r_v[3])
+    const HairGrid &grid, const float x[3], const float v[3], float fluid_factor, float r_v[3])
 {
   float gdensity, gvelocity[3], gvel_smooth[3], ggrad[3], gvelgrad[3][3];
   float v_pic[3], v_flip[3];
 
-  hair_grid_interpolate(grid->verts,
-                        grid->res,
-                        grid->gmin,
-                        grid->inv_cellsize,
+  hair_grid_interpolate(grid.verts,
+                        grid.res,
+                        grid.gmin,
+                        grid.inv_cellsize,
                         x,
                         &gdensity,
                         gvelocity,
@@ -276,15 +276,15 @@ void SIM_hair_volume_grid_velocity(
   interp_v3_v3v3(r_v, v_pic, v_flip, fluid_factor);
 }
 
-void SIM_hair_volume_grid_clear(HairGrid *grid)
+void SIM_hair_volume_grid_clear(HairGrid &grid)
 {
-  const int size = hair_grid_size(grid->res);
+  const int size = hair_grid_size(grid.res);
   int i;
   for (i = 0; i < size; i++) {
-    zero_v3(grid->verts[i].velocity);
-    zero_v3(grid->verts[i].velocity_smooth);
-    grid->verts[i].density = 0.0f;
-    grid->verts[i].samples = 0;
+    zero_v3(grid.verts[i].velocity);
+    zero_v3(grid.verts[i].velocity_smooth);
+    grid.verts[i].density = 0.0f;
+    grid.verts[i].samples = 0;
   }
 }
 
@@ -347,18 +347,18 @@ BLI_INLINE void grid_to_world(HairGrid *grid, float vecw[3], const float vec[3])
   add_v3_v3(vecw, grid->gmin);
 }
 
-void SIM_hair_volume_add_vertex(HairGrid *grid, const float x[3], const float v[3])
+void SIM_hair_volume_add_vertex(HairGrid &grid, const float x[3], const float v[3])
 {
-  const int res[3] = {grid->res[0], grid->res[1], grid->res[2]};
+  const int res[3] = {grid.res[0], grid.res[1], grid.res[2]};
   float weights[8];
   int di, dj, dk;
   int offset;
 
-  if (!hair_grid_point_valid(x, grid->gmin, grid->gmax)) {
+  if (!hair_grid_point_valid(x, grid.gmin, grid.gmax)) {
     return;
   }
 
-  offset = hair_grid_weights(res, grid->gmin, grid->inv_cellsize, x, weights);
+  offset = hair_grid_weights(res, grid.gmin, grid.inv_cellsize, x, weights);
 
   for (di = 0; di < 2; di++) {
     for (dj = 0; dj < 2; dj++) {
@@ -366,8 +366,8 @@ void SIM_hair_volume_add_vertex(HairGrid *grid, const float x[3], const float v[
         int voffset = offset + di + (dj + dk * res[1]) * res[0];
         int iw = di + dj * 2 + dk * 4;
 
-        grid->verts[voffset].density += weights[iw];
-        madd_v3_v3fl(grid->verts[voffset].velocity, v, weights[iw]);
+        grid.verts[voffset].density += weights[iw];
+        madd_v3_v3fl(grid.verts[voffset].velocity, v, weights[iw]);
       }
     }
   }
@@ -670,14 +670,14 @@ void SIM_hair_volume_add_segment(HairGrid *grid,
 }
 #endif
 
-void SIM_hair_volume_normalize_vertex_grid(HairGrid *grid)
+void SIM_hair_volume_normalize_vertex_grid(HairGrid &grid)
 {
-  int i, size = hair_grid_size(grid->res);
+  int i, size = hair_grid_size(grid.res);
   /* divide velocity with density */
   for (i = 0; i < size; i++) {
-    float density = grid->verts[i].density;
+    float density = grid.verts[i].density;
     if (density > 0.0f) {
-      mul_v3_fl(grid->verts[i].velocity, 1.0f / density);
+      mul_v3_fl(grid.verts[i].velocity, 1.0f / density);
     }
   }
 }
@@ -700,29 +700,29 @@ BLI_INLINE float hair_volume_density_divergence(float density,
   return 0.0f;
 }
 
-bool SIM_hair_volume_solve_divergence(HairGrid *grid,
+bool SIM_hair_volume_solve_divergence(HairGrid &grid,
                                       float /*dt*/,
                                       float target_density,
                                       float target_strength)
 {
-  const float flowfac = grid->cellsize;
-  const float inv_flowfac = 1.0f / grid->cellsize;
+  const float flowfac = grid.cellsize;
+  const float inv_flowfac = 1.0f / grid.cellsize;
 
   // const int num_cells = hair_grid_size(grid->res);
-  const int res[3] = {grid->res[0], grid->res[1], grid->res[2]};
-  const int resA[3] = {grid->res[0] + 2, grid->res[1] + 2, grid->res[2] + 2};
+  const int res[3] = {grid.res[0], grid.res[1], grid.res[2]};
+  const int resA[3] = {grid.res[0] + 2, grid.res[1] + 2, grid.res[2] + 2};
 
   const int stride0 = 1;
-  const int stride1 = grid->res[0];
-  const int stride2 = grid->res[1] * grid->res[0];
+  const int stride1 = grid.res[0];
+  const int stride2 = grid.res[1] * grid.res[0];
   const int strideA0 = 1;
-  const int strideA1 = grid->res[0] + 2;
-  const int strideA2 = (grid->res[1] + 2) * (grid->res[0] + 2);
+  const int strideA1 = grid.res[0] + 2;
+  const int strideA2 = (grid.res[1] + 2) * (grid.res[0] + 2);
 
   const int num_cells = res[0] * res[1] * res[2];
   const int num_cellsA = (res[0] + 2) * (res[1] + 2) * (res[2] + 2);
 
-  HairGridVert *vert_start = grid->verts - (stride0 + stride1 + stride2);
+  HairGridVert *vert_start = grid.verts - (stride0 + stride1 + stride2);
   HairGridVert *vert;
   int i, j, k;
 
@@ -804,7 +804,7 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
           loc[0] = float(i - 1);
           loc[1] = float(j - 1);
           loc[2] = float(k - 1);
-          grid_to_world(grid, wloc, loc);
+          grid_to_world(&grid, wloc, loc);
 
           if (divergence > 0.0f) {
             fac = std::clamp(divergence * target_strength, 0.0, 1.0);
@@ -816,7 +816,7 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
           }
           if (fac > 0.05f) {
             BKE_sim_debug_data_add_circle(
-                grid->debug_data, wloc, 0.01f, col[0], col[1], col[2], "grid", 5522, i, j, k);
+                grid.debug_data, wloc, 0.01f, col[0], col[1], col[2], "grid", 5522, i, j, k);
           }
         }
 #endif
@@ -946,7 +946,7 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
       int axis = 0;
       float offset = 0.0f;
 
-      int slice = (offset - grid->gmin[axis]) / grid->cellsize;
+      int slice = (offset - grid.gmin[axis]) / grid.cellsize;
 
       for (k = 0; k < resA[2]; k++) {
         for (j = 0; j < resA[1]; j++) {
@@ -970,20 +970,20 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
             loc[0] = float(i - 1);
             loc[1] = float(j - 1);
             loc[2] = float(k - 1);
-            grid_to_world(grid, wloc, loc);
+            grid_to_world(&grid, wloc, loc);
 
             float pressure = p[u];
             if (pressure > 0.0f) {
-              fac = std::clamp(pressure * grid->debug1, 0.0, 1.0);
+              fac = std::clamp(pressure * grid.debug1, 0.0, 1.0);
               interp_v3_v3v3(col, col0, colp, fac);
             }
             else {
-              fac = std::clamp(-pressure * grid->debug1, 0.0, 1.0);
+              fac = std::clamp(-pressure * grid.debug1, 0.0, 1.0);
               interp_v3_v3v3(col, col0, coln, fac);
             }
             if (fac > 0.05f) {
               BKE_sim_debug_data_add_circle(
-                  grid->debug_data, wloc, 0.01f, col[0], col[1], col[2], "grid", 5533, i, j, k);
+                  grid.debug_data, wloc, 0.01f, col[0], col[1], col[2], "grid", 5533, i, j, k);
             }
 
             if (!is_margin) {
@@ -991,12 +991,12 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
               sub_v3_v3v3(dvel, vert->velocity_smooth, vert->velocity);
 #  if 0
               BKE_sim_debug_data_add_vector(
-                  grid->debug_data, wloc, dvel, 1, 1, 1, "grid", 5566, i, j, k);
+                  grid.debug_data, wloc, dvel, 1, 1, 1, "grid", 5566, i, j, k);
 #  endif
             }
 
             if (!is_margin) {
-              float d = std::clamp(vert->density * grid->debug2, 0.0f, 1.0f);
+              float d = std::clamp(vert->density * grid.debug2, 0.0f, 1.0f);
               float col0[3] = {0.3, 0.3, 0.3};
               float colp[3] = {0.0, 0.0, 1.0};
               float col[3];
@@ -1005,7 +1005,7 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
 #  if 0
               if (d > 0.05f) {
                 BKE_sim_debug_data_add_dot(
-                    grid->debug_data, wloc, col[0], col[1], col[2], "grid", 5544, i, j, k);
+                    grid.debug_data, wloc, col[0], col[1], col[2], "grid", 5544, i, j, k);
               }
 #  endif
             }
@@ -1019,7 +1019,7 @@ bool SIM_hair_volume_solve_divergence(HairGrid *grid,
   }
 
   /* Clear result in case of error */
-  for (i = 0, vert = grid->verts; i < num_cells; i++, vert++) {
+  for (i = 0, vert = grid.verts; i < num_cells; i++, vert++) {
     zero_v3(vert->velocity_smooth);
   }
 
@@ -1156,7 +1156,7 @@ HairGrid *SIM_hair_volume_create_vertex_grid(float cellsize,
   return grid;
 }
 
-void SIM_hair_volume_free_vertex_grid(HairGrid *grid)
+void SIM_hair_volume_free_vertex_grid(const HairGrid *grid)
 {
   if (grid) {
     if (grid->verts) {
@@ -1167,19 +1167,19 @@ void SIM_hair_volume_free_vertex_grid(HairGrid *grid)
 }
 
 void SIM_hair_volume_grid_geometry(
-    HairGrid *grid, float *cellsize, int res[3], float gmin[3], float gmax[3])
+    const HairGrid &grid, float *cellsize, int res[3], float gmin[3], float gmax[3])
 {
   if (cellsize) {
-    *cellsize = grid->cellsize;
+    *cellsize = grid.cellsize;
   }
   if (res) {
-    copy_v3_v3_int(res, grid->res);
+    copy_v3_v3_int(res, grid.res);
   }
   if (gmin) {
-    copy_v3_v3(gmin, grid->gmin);
+    copy_v3_v3(gmin, grid.gmin);
   }
   if (gmax) {
-    copy_v3_v3(gmax, grid->gmax);
+    copy_v3_v3(gmax, grid.gmax);
   }
 }
 

@@ -33,8 +33,8 @@ struct wmWindowManager;
 
 /* `image_draw.cc` */
 
-float ED_space_image_zoom_level(const View2D *v2d, int grid_dimension);
-void ED_space_image_grid_steps(SpaceImage *sima,
+float ED_space_image_zoom_level(const View2D &v2d, int grid_dimension);
+void ED_space_image_grid_steps(SpaceImage &sima,
                                float grid_steps_x[SI_GRID_STEPS_LEN],
                                float grid_steps_y[SI_GRID_STEPS_LEN],
                                int grid_dimension);
@@ -49,25 +49,25 @@ float ED_space_image_increment_snap_value(int grid_dimensions,
 
 /* `image_edit.cc`, exported for transform. */
 
-Image *ED_space_image(const SpaceImage *sima);
-void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automatic);
-void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer);
-void ED_space_image_auto_set(const bContext *C, SpaceImage *sima);
-Mask *ED_space_image_get_mask(const SpaceImage *sima);
-void ED_space_image_set_mask(bContext *C, SpaceImage *sima, Mask *mask);
+Image *ED_space_image(const SpaceImage &sima);
+void ED_space_image_set(Main *bmain, SpaceImage &sima, Image *ima, bool automatic);
+void ED_space_image_sync(Main &bmain, Image *image, bool ignore_render_viewer);
+void ED_space_image_auto_set(const bContext *C, SpaceImage &sima);
+Mask *ED_space_image_get_mask(const SpaceImage &sima);
+void ED_space_image_set_mask(const bContext *C, SpaceImage &sima, Mask *mask);
 
 /**
  * Returns mouse position in image space.
  */
 bool ED_space_image_get_position(SpaceImage *sima,
-                                 ARegion *region,
+                                 const ARegion &region,
                                  const int mval[2],
                                  float r_fpos[2]);
 /**
  * Returns color in linear space, matching #ED_space_node_color_sample().
  */
 bool ED_space_image_color_sample(
-    SpaceImage *sima, ARegion *region, const int mval[2], float r_col[3], bool *r_is_data);
+    SpaceImage &sima, const ARegion *region, const int mval[2], float r_col[3], bool *r_is_data);
 /* Acquires the image buffer of the given tile of the image in the given space. See the info on the
  * BKE_image_acquire_ibuf function for information on the lock. Also see the image_acquire_ibuf
  * function for the ensure_host_buffer argument. */
@@ -78,22 +78,22 @@ ImBuf *ED_space_image_acquire_buffer(SpaceImage *sima,
 /**
  * Get the #SpaceImage flag that is valid for the given ibuf.
  */
-int ED_space_image_get_display_channel_mask(ImBuf *ibuf);
+int ED_space_image_get_display_channel_mask(const ImBuf *ibuf);
 void ED_space_image_release_buffer(SpaceImage *sima, ImBuf *ibuf, void *lock);
 bool ED_space_image_has_buffer(SpaceImage *sima);
 
-void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height);
-void ED_space_image_get_size_fl(SpaceImage *sima, float r_size[2]);
-void ED_space_image_get_aspect(SpaceImage *sima, float *r_aspx, float *r_aspy);
-void ED_space_image_get_zoom(SpaceImage *sima,
-                             const ARegion *region,
-                             float *r_zoomx,
-                             float *r_zoomy);
-void ED_space_image_get_uv_aspect(SpaceImage *sima, float *r_aspx, float *r_aspy);
+void ED_space_image_get_size(SpaceImage &sima, int *r_width, int *r_height);
+void ED_space_image_get_size_fl(SpaceImage &sima, float r_size[2]);
+void ED_space_image_get_aspect(const SpaceImage &sima, float *r_aspx, float *r_aspy);
+void ED_space_image_get_zoom(SpaceImage &sima,
+                             const ARegion &region,
+                             float &r_zoomx,
+                             float &r_zoomy);
+void ED_space_image_get_uv_aspect(SpaceImage &sima, float &r_aspx, float &r_aspy);
 
 void ED_space_image_scopes_update(const bContext *C,
-                                  SpaceImage *sima,
-                                  ImBuf *ibuf,
+                                  SpaceImage &sima,
+                                  const ImBuf *ibuf,
                                   bool use_view_settings);
 
 /**
@@ -102,35 +102,35 @@ void ED_space_image_scopes_update(const bContext *C,
  * purpose is to make sure the paint cursor is shown if paint mode is enabled in the image editor.
  * The paint poll will ensure that the cursor is hidden when not in paint mode.
  */
-void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene);
+void ED_space_image_paint_update(Main *bmain, const wmWindowManager &wm, Scene &scene);
 
 void ED_image_get_uv_aspect(Image *ima, ImageUser *iuser, float *r_aspx, float *r_aspy);
 /** Takes `event->mval`. */
-void ED_image_mouse_pos(SpaceImage *sima, const ARegion *region, const int mval[2], float co[2]);
-void ED_image_view_center_to_point(SpaceImage *sima, float x, float y);
+void ED_image_mouse_pos(SpaceImage &sima, const ARegion &region, const int mval[2], float co[2]);
+void ED_image_view_center_to_point(SpaceImage &sima, float x, float y);
 void ED_image_point_pos(
-    SpaceImage *sima, const ARegion *region, float x, float y, float *r_x, float *r_y);
-void ED_image_point_pos__reverse(SpaceImage *sima,
-                                 const ARegion *region,
+    SpaceImage &sima, const ARegion &region, float x, float y, float &r_x, float &r_y);
+void ED_image_point_pos__reverse(SpaceImage &sima,
+                                 const ARegion &region,
                                  const float co[2],
                                  float r_co[2]);
 /**
  * This is more a user-level functionality, for going to `next/prev` used slot,
  * Stepping onto the last unused slot too.
  */
-bool ED_image_slot_cycle(Image *image, int direction);
+bool ED_image_slot_cycle(Image &image, int direction);
 
-bool ED_space_image_show_render(const SpaceImage *sima);
-bool ED_space_image_show_paint(const SpaceImage *sima);
-bool ED_space_image_show_mask(const SpaceImage *sima);
-bool ED_space_image_show_uvedit(const SpaceImage *sima, Object *obedit);
+bool ED_space_image_show_render(const SpaceImage &sima);
+bool ED_space_image_show_paint(const SpaceImage &sima);
+bool ED_space_image_show_mask(const SpaceImage &sima);
+bool ED_space_image_show_uvedit(const SpaceImage *sima, const Object *obedit);
 
-bool ED_space_image_paint_curve(const bContext *C);
+bool ED_space_image_paint_curve(const bContext &C);
 
 /**
  * Matches clip function.
  */
-bool ED_space_image_check_show_maskedit(SpaceImage *sima, Object *obedit);
+bool ED_space_image_check_show_maskedit(const SpaceImage *sima, const Object *obedit);
 
 /**
  * Returns true when the following conditions are met:
@@ -140,7 +140,7 @@ bool ED_space_image_check_show_maskedit(SpaceImage *sima, Object *obedit);
  *
  * It is not required to have mask opened for editing.
  */
-bool ED_space_image_maskedit_poll(bContext *C);
+bool ED_space_image_maskedit_poll(const bContext &C);
 
 /**
  * Returns true when the following conditions are met:
@@ -151,7 +151,7 @@ bool ED_space_image_maskedit_poll(bContext *C);
  *
  * It is not required to have mask opened for editing.
  */
-bool ED_space_image_maskedit_visible_splines_poll(bContext *C);
+bool ED_space_image_maskedit_visible_splines_poll(const bContext &C);
 
 /**
  * Returns true when the following conditions are met:
@@ -160,7 +160,7 @@ bool ED_space_image_maskedit_visible_splines_poll(bContext *C);
  * - It is set to Mask mode.
  * - The space has mask opened.
  */
-bool ED_space_image_maskedit_mask_poll(bContext *C);
+bool ED_space_image_maskedit_mask_poll(const bContext &C);
 
 /**
  * Returns true when the following conditions are met:
@@ -170,7 +170,7 @@ bool ED_space_image_maskedit_mask_poll(bContext *C);
  * - The space has mask opened.
  * - Mask has visible and editable splines.
  */
-bool ED_space_image_maskedit_mask_visible_splines_poll(bContext *C);
+bool ED_space_image_maskedit_mask_visible_splines_poll(const bContext &C);
 
 bool ED_space_image_cursor_poll(bContext *C);
 bool ED_space_image_region_cursor_poll(bContext *C);
@@ -178,8 +178,8 @@ bool ED_space_image_region_cursor_poll(bContext *C);
 /**
  * Used by node view too.
  */
-void ED_image_draw_info(Scene *scene,
-                        ARegion *region,
+void ED_image_draw_info(const Scene *scene,
+                        ARegion &region,
                         bool color_manage,
                         bool use_default_view,
                         int channels,
@@ -189,15 +189,15 @@ void ED_image_draw_info(Scene *scene,
                         const float fp[4],
                         const float linearcol[4]);
 
-bool ED_space_image_show_cache(const SpaceImage *sima);
+bool ED_space_image_show_cache(const SpaceImage &sima);
 bool ED_space_image_show_cache_and_mval_over(const SpaceImage *sima,
-                                             ARegion *region,
+                                             ARegion &region,
                                              const int mval[2]);
 
-bool ED_image_should_save_modified(const Main *bmain);
-int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports);
+bool ED_image_should_save_modified(const Main &bmain);
+int ED_image_save_all_modified_info(const Main &bmain, ReportList *reports);
 bool ED_image_save_all_modified(const bContext *C, ReportList *reports);
-void ED_image_internal_autosave_flush(const Main *bmain);
+void ED_image_internal_autosave_flush(const Main &bmain);
 
 /* `image_sequence.cc` */
 
@@ -241,11 +241,11 @@ struct ImageFrame {
  */
 ListBaseT<ImageFrameRange> ED_image_filesel_detect_sequences(StringRefNull blendfile_path,
                                                              StringRefNull root_path,
-                                                             wmOperator *op,
+                                                             wmOperator &op,
                                                              bool detect_udim);
 
 bool ED_image_tools_paint_poll(bContext *C);
 
-std::array<const char *, 4> ED_image_buttons_contexts(const bContext *C);
+std::array<const char *, 4> ED_image_buttons_contexts(const bContext &C);
 
 }  // namespace blender

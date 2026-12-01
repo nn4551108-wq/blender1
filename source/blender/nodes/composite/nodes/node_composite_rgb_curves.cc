@@ -46,7 +46,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 using namespace blender::compositor;
@@ -56,33 +56,33 @@ static CurveMapping *get_curve_mapping(const bNode &node)
   return static_cast<CurveMapping *>(node.storage);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  CurveMapping *curve_mapping = get_curve_mapping(*node);
+  CurveMapping &curve_mapping = *get_curve_mapping(node);
 
-  BKE_curvemapping_init(curve_mapping);
-  BKE_curvemapping_premultiply(curve_mapping, true);
+  BKE_curvemapping_init(&curve_mapping);
+  BKE_curvemapping_premultiply(&curve_mapping, true);
   float *band_values;
   int band_size;
-  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, &band_size);
+  BKE_curvemapping_table_RGBA(&curve_mapping, &band_values, band_size);
   float band_layer;
-  GPUNodeLink *band_texture = GPU_color_band(material, band_size, band_values, &band_layer);
+  GPUNodeLink *band_texture = &GPU_color_band(material, band_size, band_values, band_layer);
 
   float start_slopes[CM_TOT];
   float end_slopes[CM_TOT];
-  BKE_curvemapping_compute_slopes(curve_mapping, start_slopes, end_slopes);
+  BKE_curvemapping_compute_slopes(&curve_mapping, start_slopes, end_slopes);
   float range_minimums[CM_TOT];
-  BKE_curvemapping_get_range_minimums(curve_mapping, range_minimums);
+  BKE_curvemapping_get_range_minimums(&curve_mapping, range_minimums);
   float range_dividers[CM_TOT];
-  BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
+  BKE_curvemapping_compute_range_dividers(&curve_mapping, range_dividers);
 
-  if (curve_mapping->tone == CURVE_TONE_FILMLIKE) {
+  if (curve_mapping.tone == CURVE_TONE_FILMLIKE) {
     return GPU_stack_link(material,
-                          node,
+                          &node,
                           "curves_film_like_compositor",
                           inputs,
                           outputs,
@@ -98,10 +98,10 @@ static int node_gpu_material(GPUMaterial *material,
   const float max = 1.0f;
   GPU_link(material,
            "clamp_value",
-           GPU_node_get_input_link(*node, inputs, "Fac"),
+           GPU_node_get_input_link(node, inputs, "Fac"),
            GPU_constant(&min),
            GPU_constant(&max),
-           &GPU_node_get_input(*node, inputs, "Fac").link);
+           &GPU_node_get_input(node, inputs, "Fac").link);
 
   /* If the RGB curves do nothing, use a function that skips RGB computations. */
   if (BKE_curvemapping_is_map_identity(curve_mapping, 0) &&
@@ -109,7 +109,7 @@ static int node_gpu_material(GPUMaterial *material,
       BKE_curvemapping_is_map_identity(curve_mapping, 2))
   {
     return GPU_stack_link(material,
-                          node,
+                          &node,
                           "curves_combined_only_compositor",
                           inputs,
                           outputs,
@@ -122,7 +122,7 @@ static int node_gpu_material(GPUMaterial *material,
   }
 
   return GPU_stack_link(material,
-                        node,
+                        &node,
                         "curves_combined_rgb_compositor",
                         inputs,
                         outputs,
@@ -134,7 +134,7 @@ static int node_gpu_material(GPUMaterial *material,
                         GPU_uniform(end_slopes));
 }
 
-static float4 curves_rgba(const CurveMapping *curve_mapping,
+static float4 curves_rgba(const CurveMapping &curve_mapping,
                           const float4 &color,
                           const float factor,
                           const float4 &black,
@@ -165,7 +165,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
                                                       const Color &black,
                                                       const Color &white) -> Color {
           return Color(
-              curves_rgba(curve_mapping, float4(color), factor, float4(black), float4(white)));
+              curves_rgba(*curve_mapping, float4(color), factor, float4(black), float4(white)));
         },
         mf::build::exec_presets::SomeSpanOrSingle<0>());
   });
@@ -175,7 +175,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeCurveRGB"_ustr, CMP_NODE_CURVE_RGB);
+  cmp_node_type_base(ntype, "CompositorNodeCurveRGB"_ustr, CMP_NODE_CURVE_RGB);
   ntype.ui_name = "RGB Curves";
   ntype.ui_description = "Perform level adjustments on each color channel of an image";
   ntype.enum_name_legacy = "CURVE_RGB";

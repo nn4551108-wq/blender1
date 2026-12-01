@@ -123,9 +123,9 @@ struct CurvesModule {
                                                 bool has_cyclic);
 
  private:
-  gpu::VertBuf *drw_curves_ensure_dummy_vbo();
+  gpu::VertBuf *drw_curves_ensure_dummy_vbo() const;
 
-  void dispatch(int curve_count, PassSimple::Sub &pass);
+  void dispatch(int curve_count, PassSimple::Sub &pass) const;
 };
 
 }  // namespace draw
@@ -146,7 +146,7 @@ struct ParticleSystem;
 
 namespace draw {
 
-void drw_particle_update_ptcache(Object *object_eval, ParticleSystem *psys);
+void drw_particle_update_ptcache(Object &object_eval, ParticleSystem &psys);
 ParticleDrawSource drw_particle_get_hair_source(Object *object,
                                                 ParticleSystem *psys,
                                                 ModifierData *md,

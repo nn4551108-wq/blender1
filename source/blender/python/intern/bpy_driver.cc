@@ -174,7 +174,7 @@ static void bpy_pydriver_namespace_update_frame(const float evaltime)
   }
 }
 
-static void bpy_pydriver_namespace_update_self(PathResolvedRNA *anim_rna)
+static void bpy_pydriver_namespace_update_self(PathResolvedRNA &anim_rna)
 {
   if ((g_pydriver_state_prev.self == nullptr) ||
       (pyrna_driver_is_equal_anim_rna(anim_rna, g_pydriver_state_prev.self) == false))
@@ -199,7 +199,7 @@ static void bpy_pydriver_namespace_clear_self()
 static PyObject *bpy_pydriver_depsgraph_as_pyobject(Depsgraph *depsgraph)
 {
   PointerRNA depsgraph_ptr = RNA_pointer_create_discrete(nullptr, RNA_Depsgraph, depsgraph);
-  return pyrna_struct_CreatePyObject(&depsgraph_ptr);
+  return pyrna_struct_CreatePyObject(depsgraph_ptr);
 }
 
 /**
@@ -272,22 +272,22 @@ void BPY_driver_reset()
  *
  * \param anim_rna: Used to show the target when printing the error to give additional context.
  */
-static void pydriver_error(ChannelDriver *driver, const PathResolvedRNA *anim_rna)
+static void pydriver_error(ChannelDriver &driver, const PathResolvedRNA &anim_rna)
 {
-  driver->flag |= DRIVER_FLAG_INVALID; /* Python expression failed. */
+  driver.flag |= DRIVER_FLAG_INVALID; /* Python expression failed. */
 
   const char *null_str = "<null>";
-  const ID *id = anim_rna->ptr.owner_id;
+  const ID *id = anim_rna.ptr.owner_id;
   fprintf(stderr,
           "\n"
           "Error in PyDriver: expression failed: %s\n"
           "For target: (type=%s, name=\"%s\", property=%s, property_index=%d)\n"
           "\n",
-          driver->expression,
+          driver.expression,
           id ? BKE_idtype_idcode_to_name(GS(id->name)) : null_str,
           id ? id->name + 2 : null_str,
-          anim_rna->prop ? RNA_property_identifier(anim_rna->prop) : null_str,
-          anim_rna->prop_index);
+          anim_rna.prop ? RNA_property_identifier(anim_rna.prop) : null_str,
+          anim_rna.prop_index);
 
   // BPy_errors_to_report(nullptr); /* TODO: reports. */
   PyErr_Print();
@@ -318,10 +318,10 @@ bool BPY_driver_secure_bytecode_test(PyObject *expr_code,
 #endif
 }
 
-float BPY_driver_exec(PathResolvedRNA *anim_rna,
+float BPY_driver_exec(PathResolvedRNA &anim_rna,
                       ChannelDriver *driver,
-                      ChannelDriver *driver_orig,
-                      const AnimationEvalContext *anim_eval_context)
+                      ChannelDriver &driver_orig,
+                      const AnimationEvalContext &anim_eval_context)
 {
   /* (old) NOTE: PyGILState_Ensure() isn't always called because python can call
    * the bake operator which intern starts a thread which calls scene update
@@ -353,7 +353,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
   int i;
 
   /* Get the python expression to be evaluated. */
-  expr = driver_orig->expression;
+  expr = driver_orig.expression;
   if (expr[0] == '\0') {
     return 0.0f;
   }
@@ -366,7 +366,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 
       printf("skipping driver '%s', automatic scripts are disabled\n", expr);
     }
-    driver_orig->flag |= DRIVER_FLAG_PYTHON_BLOCKED;
+    driver_orig.flag |= DRIVER_FLAG_PYTHON_BLOCKED;
     return 0.0f;
   }
 #else
@@ -394,59 +394,59 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
   }
 
   /* Update global name-space. */
-  bpy_pydriver_namespace_update_frame(anim_eval_context->eval_time);
+  bpy_pydriver_namespace_update_frame(anim_eval_context.eval_time);
 
-  if (driver_orig->flag & DRIVER_FLAG_USE_SELF) {
+  if (driver_orig.flag & DRIVER_FLAG_USE_SELF) {
     bpy_pydriver_namespace_update_self(anim_rna);
   }
   else {
     bpy_pydriver_namespace_clear_self();
   }
 
-  bpy_pydriver_namespace_update_depsgraph(anim_eval_context->depsgraph);
+  bpy_pydriver_namespace_update_depsgraph(anim_eval_context.depsgraph);
 
-  if (driver_orig->expr_comp == nullptr) {
-    driver_orig->flag |= DRIVER_FLAG_RECOMPILE;
+  if (driver_orig.expr_comp == nullptr) {
+    driver_orig.flag |= DRIVER_FLAG_RECOMPILE;
   }
 
   /* Compile the expression first if it hasn't been compiled or needs to be rebuilt. */
-  if (driver_orig->flag & DRIVER_FLAG_RECOMPILE) {
-    Py_XDECREF(driver_orig->expr_comp);
-    driver_orig->expr_comp = PyTuple_New(2);
+  if (driver_orig.flag & DRIVER_FLAG_RECOMPILE) {
+    Py_XDECREF(driver_orig.expr_comp);
+    driver_orig.expr_comp = PyTuple_New(2);
 
     expr_code = Py_CompileString(expr, "<bpy driver>", Py_eval_input);
-    PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 0, expr_code);
+    PyTuple_SET_ITEM(((PyObject *)driver_orig.expr_comp), 0, expr_code);
 
-    driver_orig->flag &= ~DRIVER_FLAG_RECOMPILE;
+    driver_orig.flag &= ~DRIVER_FLAG_RECOMPILE;
 
     /* Maybe this can be removed but for now best keep until were sure. */
-    driver_orig->flag |= DRIVER_FLAG_RENAMEVAR;
-    driver_orig->flag &= ~DRIVER_FLAG_PYTHON_BLOCKED;
+    driver_orig.flag |= DRIVER_FLAG_RENAMEVAR;
+    driver_orig.flag &= ~DRIVER_FLAG_PYTHON_BLOCKED;
 
 #ifdef USE_BYTECODE_SECURE
     is_recompile = true;
 #endif
   }
   else {
-    expr_code = PyTuple_GET_ITEM(((PyObject *)driver_orig->expr_comp), 0);
+    expr_code = PyTuple_GET_ITEM(((PyObject *)driver_orig.expr_comp), 0);
   }
 
-  if (driver_orig->flag & DRIVER_FLAG_RENAMEVAR) {
+  if (driver_orig.flag & DRIVER_FLAG_RENAMEVAR) {
     /* May not be set. */
-    PyObject *expr_vars_prev = PyTuple_GET_ITEM(((PyObject *)driver_orig->expr_comp), 1);
+    PyObject *expr_vars_prev = PyTuple_GET_ITEM(((PyObject *)driver_orig.expr_comp), 1);
 
-    expr_vars = PyTuple_New(driver_orig->variables.count());
-    PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 1, expr_vars);
+    expr_vars = PyTuple_New(driver_orig.variables.count());
+    PyTuple_SET_ITEM(((PyObject *)driver_orig.expr_comp), 1, expr_vars);
     Py_XDECREF(expr_vars_prev);
 
-    for (dvar = driver_orig->variables.first(), i = 0; dvar; dvar = dvar->next) {
+    for (dvar = driver_orig.variables.first(), i = 0; dvar; dvar = dvar->next) {
       PyTuple_SET_ITEM(expr_vars, i++, PyUnicode_FromString(dvar->name));
     }
 
-    driver_orig->flag &= ~DRIVER_FLAG_RENAMEVAR;
+    driver_orig.flag &= ~DRIVER_FLAG_RENAMEVAR;
   }
   else {
-    expr_vars = PyTuple_GET_ITEM(((PyObject *)driver_orig->expr_comp), 1);
+    expr_vars = PyTuple_GET_ITEM(((PyObject *)driver_orig.expr_comp), 1);
   }
 
   /* Add target values to a dict that will be used as `__locals__` dict. */
@@ -458,7 +458,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 #ifdef USE_RNA_AS_PYOBJECT
     if (dvar->type == DVAR_TYPE_SINGLE_PROP) {
       driver_arg = pyrna_driver_get_variable_value(
-          anim_eval_context, driver, dvar, &dvar->targets[0]);
+          anim_eval_context, driver, *dvar, dvar->targets[0]);
 
       if (driver_arg == nullptr) {
         driver_arg = PyFloat_FromDouble(0.0);
@@ -525,10 +525,10 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
           SNPRINTF_UTF8(G.autoexec_fail, "Driver '%s'", expr);
         }
 
-        PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 0, nullptr);
+        PyTuple_SET_ITEM(((PyObject *)driver_orig.expr_comp), 0, nullptr);
         Py_DECREF(expr_code);
         expr_code = nullptr;
-        driver_orig->flag |= DRIVER_FLAG_PYTHON_BLOCKED;
+        driver_orig.flag |= DRIVER_FLAG_PYTHON_BLOCKED;
       }
     }
   }
@@ -550,11 +550,11 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 
   /* Process the result. */
   if (retval == nullptr) {
-    pydriver_error(driver, anim_rna);
+    pydriver_error(*driver, anim_rna);
   }
   else {
     if ((result = PyFloat_AsDouble(retval)) == -1.0 && PyErr_Occurred()) [[unlikely]] {
-      pydriver_error(driver, anim_rna);
+      pydriver_error(*driver, anim_rna);
       result = 0.0;
     }
     else {

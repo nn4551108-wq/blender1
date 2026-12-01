@@ -131,7 +131,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       }
     }
     if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       const bke::CurvesFieldContext field_context{curves, AttrDomain::Curve};
       MutableAttributeAccessor attributes = curves.attributes_for_write();
       assign_material_to_id_geometry(&curves_id->id,
@@ -149,7 +149,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         if (drawing == nullptr) {
           continue;
         }
-        bke::CurvesGeometry &curves = drawing->strokes_for_write();
+        const bke::CurvesGeometry &curves = drawing->strokes_for_write();
         if (curves.is_empty()) {
           continue;
         }
@@ -190,7 +190,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetMaterial"_ustr, GEO_NODE_SET_MATERIAL);
+  geo_node_type_base(ntype, "GeometryNodeSetMaterial"_ustr, GEO_NODE_SET_MATERIAL);
   ntype.ui_name = "Set Material";
   ntype.ui_description = "Assign a material to geometry elements";
   ntype.enum_name_legacy = "SET_MATERIAL";

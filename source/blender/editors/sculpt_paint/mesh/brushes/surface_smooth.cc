@@ -70,7 +70,7 @@ BLI_NOINLINE static void do_surface_smooth_brush_mesh(const Depsgraph &depsgraph
   const float beta = brush.surface_smooth_current_vertex;
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -339,7 +339,7 @@ BLI_NOINLINE static void do_surface_smooth_brush_bmesh(
   node_mask.foreach_index(
       [&](const int i, const int pos) {
         LocalData &tls = all_tls.local();
-        const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+        const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
         const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
         const MutableSpan<float> factors = all_factors.as_mutable_span().slice(node_offsets[pos]);
@@ -371,7 +371,7 @@ BLI_NOINLINE static void do_surface_smooth_brush_bmesh(
     node_mask.foreach_index(
         [&](const int i, const int pos) {
           LocalData &tls = all_tls.local();
-          const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+          const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
           const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
           Array<float3> orig_positions(verts.size());
           Array<float3> orig_normals(verts.size());
@@ -400,7 +400,7 @@ BLI_NOINLINE static void do_surface_smooth_brush_bmesh(
     node_mask.foreach_index(
         [&](const int i, const int pos) {
           LocalData &tls = all_tls.local();
-          const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+          const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
           const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
           const Span<float> factors = all_factors.as_span().slice(node_offsets[pos]);
 

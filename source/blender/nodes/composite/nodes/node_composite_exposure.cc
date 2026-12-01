@@ -31,13 +31,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_exposure", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_exposure", inputs, outputs);
 }
 
 static float4 adjust_exposure(const float4 &color, const float exposure)
@@ -62,7 +62,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeExposure"_ustr, CMP_NODE_EXPOSURE);
+  cmp_node_type_base(ntype, "CompositorNodeExposure"_ustr, CMP_NODE_EXPOSURE);
   ntype.ui_name = "Exposure";
   ntype.ui_description = "Adjust brightness using a camera exposure parameter";
   ntype.enum_name_legacy = "EXPOSURE";

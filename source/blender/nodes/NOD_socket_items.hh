@@ -306,7 +306,7 @@ template<typename Accessor>
 [[nodiscard]] inline bool try_add_item_via_extend_socket(
     bNodeTree &ntree,
     bNode &extend_node,
-    bNodeSocket &extend_socket,
+    const bNodeSocket &extend_socket,
     bNode &storage_node,
     bNodeLink &link,
     typename Accessor::ItemT **r_new_item = nullptr)
@@ -377,7 +377,7 @@ template<typename Accessor>
         extend_node, SOCK_OUT, UString(item_identifier.c_str()));
     link.fromsock = new_socket;
   }
-  BKE_ntree_update_tag_node_property(&ntree, &storage_node);
+  BKE_ntree_update_tag_node_property(ntree, storage_node);
   return true;
 }
 
@@ -394,7 +394,7 @@ template<typename Accessor>
     const std::optional<StringRef> socket_identifier = std::nullopt,
     typename Accessor::ItemT **r_new_item = nullptr)
 {
-  bNodeSocket *possible_extend_socket = nullptr;
+  const bNodeSocket *possible_extend_socket = nullptr;
   if (link.fromnode == &extend_node) {
     possible_extend_socket = link.fromsock;
   }

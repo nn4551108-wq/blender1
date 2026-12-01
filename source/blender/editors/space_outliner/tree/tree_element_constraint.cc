@@ -21,7 +21,8 @@
 
 namespace blender::ed::outliner {
 
-TreeElementConstraintBase::TreeElementConstraintBase(TreeElement &legacy_te, Object & /*object*/)
+TreeElementConstraintBase::TreeElementConstraintBase(TreeElement &legacy_te,
+                                                     const Object & /*object*/)
     : AbstractTreeElement(legacy_te) /* , object_(object) */
 {
   BLI_assert(legacy_te.store_elem->type == TSE_CONSTRAINT_BASE);
@@ -34,7 +35,7 @@ ID *TreeElementConstraintBase::owner_id(Object &object)
 }
 
 TreeElementConstraint::TreeElementConstraint(TreeElement &legacy_te,
-                                             Object & /*object*/,
+                                             const Object & /*object*/,
                                              bConstraint &con)
     : AbstractTreeElement(legacy_te), /* object_(object), */ con_(con)
 {
@@ -43,7 +44,7 @@ TreeElementConstraint::TreeElementConstraint(TreeElement &legacy_te,
   legacy_te.directdata = &con_;
 }
 
-ID *TreeElementConstraint::owner_id(Object &object, bConstraint & /*con*/)
+ID *TreeElementConstraint::owner_id(Object &object, const bConstraint & /*con*/)
 {
   return &object.id;
 }
@@ -51,8 +52,8 @@ ID *TreeElementConstraint::owner_id(Object &object, bConstraint & /*con*/)
 std::optional<BIFIconID> TreeElementConstraint::get_icon() const
 {
   bConstraint *con = static_cast<bConstraint *>(legacy_te_.directdata);
-  Object *ob = reinterpret_cast<Object *>(legacy_te_.store_elem->id);
-  const PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Constraint, con);
+  Object &ob = *reinterpret_cast<Object *>(legacy_te_.store_elem->id);
+  const PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Constraint, con);
   return RNA_struct_ui_icon(ptr.type);
 }
 }  // namespace blender::ed::outliner

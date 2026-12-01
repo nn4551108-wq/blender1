@@ -330,42 +330,42 @@ InterpolateOpData *InterpolateOpData::from_operator(const bContext &C, const wmO
 
   const Layer &active_layer = *grease_pencil.get_active_layer();
 
-  InterpolateOpData *data = MEM_new<InterpolateOpData>(__func__);
+  InterpolateOpData &data = *MEM_new<InterpolateOpData>(__func__);
 
   if (RNA_struct_find_property(op.ptr, "shift") != nullptr) {
-    data->shift = RNA_float_get(op.ptr, "shift");
+    data.shift = RNA_float_get(op.ptr, "shift");
   }
-  data->exclude_breakdowns = RNA_boolean_get(op.ptr, "exclude_breakdowns");
-  data->flipmode = RNA_enum_get<InterpolateFlipMode>(op.ptr, "flip");
-  data->smooth_factor = RNA_float_get(op.ptr, "smooth_factor");
-  data->smooth_steps = RNA_int_get(op.ptr, "smooth_steps");
-  data->active_layer_index = *grease_pencil.get_layer_index(active_layer);
+  data.exclude_breakdowns = RNA_boolean_get(op.ptr, "exclude_breakdowns");
+  data.flipmode = RNA_enum_get<InterpolateFlipMode>(op.ptr, "flip");
+  data.smooth_factor = RNA_float_get(op.ptr, "smooth_factor");
+  data.smooth_steps = RNA_int_get(op.ptr, "smooth_steps");
+  data.active_layer_index = *grease_pencil.get_layer_index(active_layer);
   const bool use_selection = RNA_boolean_get(op.ptr, "use_selection");
 
   const auto layer_mode = RNA_enum_get<InterpolateLayerMode>(op.ptr, "layers");
   switch (layer_mode) {
     case InterpolateLayerMode::Active:
-      data->layer_mask = IndexRange::from_single(data->active_layer_index);
+      data.layer_mask = IndexRange::from_single(data.active_layer_index);
       break;
     case InterpolateLayerMode::All:
-      data->layer_mask = IndexMask::from_predicate(
+      data.layer_mask = IndexMask::from_predicate(
           grease_pencil.layers().index_range(),
-          data->layer_mask_memory,
+          data.layer_mask_memory,
           [&](const int layer_index) { return grease_pencil.layer(layer_index).is_editable(); });
       break;
   }
 
   bool found_mapping = false;
-  data->layer_data.reinitialize(grease_pencil.layers().size());
-  data->layer_mask.foreach_index([&](const int layer_index) {
+  data.layer_data.reinitialize(grease_pencil.layers().size());
+  data.layer_mask.foreach_index([&](const int layer_index) {
     const Layer &layer = grease_pencil.layer(layer_index);
-    InterpolateOpData::LayerData &layer_data = data->layer_data[layer_index];
+    InterpolateOpData::LayerData &layer_data = data.layer_data[layer_index];
 
     /* Pair from/to curves by index. */
     const bool has_curve_mapping = find_curve_mapping_from_index(grease_pencil,
                                                                  layer,
                                                                  current_frame,
-                                                                 data->exclude_breakdowns,
+                                                                 data.exclude_breakdowns,
                                                                  use_selection,
                                                                  layer_data.curve_pairs);
     found_mapping = found_mapping || has_curve_mapping;
@@ -373,18 +373,18 @@ InterpolateOpData *InterpolateOpData::from_operator(const bContext &C, const wmO
 
   /* No mapping between frames was found. */
   if (!found_mapping) {
-    MEM_delete(data);
+    MEM_delete(&data);
     return nullptr;
   }
 
   const std::optional<FramesMapKeyIntervalT> active_layer_interval = find_frames_interval(
-      active_layer, current_frame, data->exclude_breakdowns);
-  data->init_factor = active_layer_interval ?
-                          float(current_frame - active_layer_interval->first) /
-                              (active_layer_interval->second - active_layer_interval->first + 1) :
-                          0.5f;
+      active_layer, current_frame, data.exclude_breakdowns);
+  data.init_factor = active_layer_interval ?
+                         float(current_frame - active_layer_interval->first) /
+                             (active_layer_interval->second - active_layer_interval->first + 1) :
+                         0.5f;
 
-  return data;
+  return &data;
 }
 
 /* Find ranges of sorted pairs with the same from/to frame intervals. */
@@ -574,7 +574,7 @@ static bke::CurvesGeometry interpolate_between_curves(const GreasePencil &grease
 
   /* Copy vertex group names since we still have other parts of the code depends on vertex group
    * names to be available. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &grease_pencil.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, grease_pencil.vertex_group_names);
 
   /* Sorted map arrays that can be passed to the interpolation function directly.
    * These index maps have the same order as the sorted indices, so slices of indices can be used
@@ -686,15 +686,15 @@ static bke::CurvesGeometry interpolate_between_curves(const GreasePencil &grease
 static void grease_pencil_interpolate_status_indicators(bContext &C,
                                                         const InterpolateOpData &opdata)
 {
-  Scene &scene = *CTX_data_scene(&C);
-  ScrArea &area = *CTX_wm_area(&C);
+  const Scene &scene = *CTX_data_scene(&C);
+  ScrArea &area = *CTX_wm_area(C);
 
   const StringRef msg = IFACE_("GPencil Interpolation: ");
 
   std::string status;
-  if (hasNumInput(&opdata.numeric_input)) {
+  if (hasNumInput(opdata.numeric_input)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&const_cast<NumInput &>(opdata.numeric_input), str_ofs, scene.unit);
+    outputNumInput(const_cast<NumInput &>(opdata.numeric_input), str_ofs, scene.unit);
     status = msg + std::string(str_ofs);
   }
   else {
@@ -707,9 +707,8 @@ static void grease_pencil_interpolate_status_indicators(bContext &C,
 }
 
 /* Utility function to get a drawing at the exact frame number. */
-static bke::greasepencil::Drawing *get_drawing_at_exact_frame(GreasePencil &grease_pencil,
-                                                              bke::greasepencil::Layer &layer,
-                                                              const int frame_number)
+static bke::greasepencil::Drawing *get_drawing_at_exact_frame(
+    GreasePencil &grease_pencil, const bke::greasepencil::Layer &layer, const int frame_number)
 {
   using bke::greasepencil::Drawing;
 
@@ -750,7 +749,7 @@ static void grease_pencil_interpolate_update(bContext &C, const wmOperator &op)
   const auto flip_mode = RNA_enum_get<InterpolateFlipMode>(op.ptr, "flip");
 
   opdata.layer_mask.foreach_index([&](const int layer_index) {
-    Layer &layer = grease_pencil.layer(layer_index);
+    const Layer &layer = grease_pencil.layer(layer_index);
     const InterpolateOpData::LayerData &layer_data = opdata.layer_data[layer_index];
 
     /* Drawings must be created on operator invoke. */
@@ -785,11 +784,11 @@ static void grease_pencil_interpolate_update(bContext &C, const wmOperator &op)
   grease_pencil_interpolate_status_indicators(C, opdata);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
 }
 
 /* Restore timeline changes when canceled. */
-static void grease_pencil_interpolate_restore(bContext &C, wmOperator &op)
+static void grease_pencil_interpolate_restore(const bContext &C, wmOperator &op)
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
@@ -815,14 +814,14 @@ static void grease_pencil_interpolate_restore(bContext &C, wmOperator &op)
         drawing->strokes_for_write() = *layer_data.orig_curves;
         drawing->tag_topology_changed();
         DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-        WM_event_add_notifier(&C, NC_GPENCIL | NA_EDITED, nullptr);
+        WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
       }
     }
     else {
       /* Frame was empty, remove the added drawing. */
       grease_pencil.remove_frames(layer, {current_frame});
       DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(&C, NC_GPENCIL | NA_EDITED, nullptr);
+      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
     }
   });
 }
@@ -856,7 +855,7 @@ static bool grease_pencil_interpolate_init(const bContext &C, wmOperator &op)
 /* Exit and free memory. */
 static void grease_pencil_interpolate_exit(bContext &C, wmOperator &op)
 {
-  ScrArea &area = *CTX_wm_area(&C);
+  ScrArea &area = *CTX_wm_area(C);
 
   if (op.customdata == nullptr) {
     return;
@@ -874,12 +873,12 @@ static bool grease_pencil_interpolate_poll(bContext *C)
   if (!ed::greasepencil::active_grease_pencil_poll(C)) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  const ToolSettings *ts = CTX_data_tool_settings(C);
   if (!ts || !ts->gp_paint) {
     return false;
   }
   /* Only 3D view */
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (area && area->spacetype != SPACE_VIEW3D) {
     return false;
   }
@@ -892,20 +891,20 @@ static wmOperatorStatus grease_pencil_interpolate_invoke(bContext *C,
                                                          wmOperator *op,
                                                          const wmEvent * /*event*/)
 {
-  wmWindow &win = *CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(*C);
 
   if (!grease_pencil_interpolate_init(*C, *op)) {
     grease_pencil_interpolate_exit(*C, *op);
     return OPERATOR_CANCELLED;
   }
-  InterpolateOpData &opdata = *static_cast<InterpolateOpData *>(op->customdata);
+  const InterpolateOpData &opdata = *static_cast<InterpolateOpData *>(op->customdata);
 
   /* Set cursor to indicate modal operator. */
   WM_cursor_modal_set(&win, WM_CURSOR_EW_SCROLL);
 
   grease_pencil_interpolate_status_indicators(*C, opdata);
 
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   WM_event_add_modal_handler(C, op);
 
@@ -924,11 +923,11 @@ static wmOperatorStatus grease_pencil_interpolate_modal(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent *event)
 {
-  wmWindow &win = *CTX_wm_window(C);
-  const ARegion &region = *CTX_wm_region(C);
-  ScrArea &area = *CTX_wm_area(C);
+  wmWindow &win = *CTX_wm_window(*C);
+  const ARegion &region = *CTX_wm_region(*C);
+  ScrArea &area = *CTX_wm_area(*C);
   InterpolateOpData &opdata = *static_cast<InterpolateOpData *>(op->customdata);
-  const bool has_numinput = hasNumInput(&opdata.numeric_input);
+  const bool has_numinput = hasNumInput(opdata.numeric_input);
 
   switch (event->type) {
     case EVT_MODAL_MAP: {
@@ -980,9 +979,9 @@ static wmOperatorStatus grease_pencil_interpolate_modal(bContext *C,
       }
       break;
     default: {
-      if ((event->val == KM_PRESS) && handleNumInput(C, &opdata.numeric_input, event)) {
+      if ((event->val == KM_PRESS) && handleNumInput(C, opdata.numeric_input, *event)) {
         float value = (opdata.init_factor + opdata.shift) * 100.0f;
-        applyNumInput(&opdata.numeric_input, &value);
+        applyNumInput(opdata.numeric_input, &value);
         opdata.shift = std::clamp(value * 0.01f, interpolate_factor_min, interpolate_factor_max) -
                        opdata.init_factor;
 
@@ -1098,7 +1097,7 @@ static float grease_pencil_interpolate_sequence_easing_calc(const eBezTriple_Eas
       return time;
 
     case InterpolationType::CurveMap:
-      return BKE_curvemapping_evaluateF(&custom_ipo, 0, time);
+      return BKE_curvemapping_evaluateF(custom_ipo, 0, time);
 
     case InterpolationType::Back:
       switch (easing) {
@@ -1273,7 +1272,7 @@ static wmOperatorStatus grease_pencil_interpolate_sequence_exec(bContext *C, wmO
 
   GP_Interpolate_Settings &ipo_settings = ts.gp_interpolate;
   if (ipo_settings.custom_ipo == nullptr) {
-    ipo_settings.custom_ipo = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+    ipo_settings.custom_ipo = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
   }
   BKE_curvemapping_init(ipo_settings.custom_ipo);
 
@@ -1327,7 +1326,7 @@ static wmOperatorStatus grease_pencil_interpolate_sequence_exec(bContext *C, wmO
 
   /* Notifiers */
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
   MEM_delete(static_cast<InterpolateOpData *>(op->customdata));
   op->customdata = nullptr;
@@ -1372,11 +1371,11 @@ static void grease_pencil_interpolate_sequence_ui(bContext *C, wmOperator *op)
 
   if (type == InterpolationType::CurveMap) {
     /* Get an RNA pointer to ToolSettings to give to the custom curve. */
-    Scene *scene = CTX_data_scene(C);
-    ToolSettings *ts = scene->toolsettings;
+    Scene &scene = *CTX_data_scene(C);
+    ToolSettings &ts = *scene.toolsettings;
     PointerRNA gpsettings_ptr = RNA_pointer_create_discrete(
-        &scene->id, RNA_GPencilInterpolateSettings, &ts->gp_interpolate);
-    template_curve_mapping(&layout,
+        &scene.id, RNA_GPencilInterpolateSettings, &ts.gp_interpolate);
+    template_curve_mapping(layout,
                            &gpsettings_ptr,
                            "interpolation_curve",
                            ui::CurveMappingLabels::None,
@@ -1477,7 +1476,7 @@ static void GREASE_PENCIL_OT_interpolate_sequence(wmOperatorType *ot)
                       0,
                       "Type",
                       "Interpolation method to use the next time 'Interpolate Sequence' is run");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_GPENCIL);
 
   prop = RNA_def_enum(
       ot->srna,
@@ -1487,7 +1486,7 @@ static void GREASE_PENCIL_OT_interpolate_sequence(wmOperatorType *ot)
       "Easing",
       "Which ends of the segment between the preceding and following Grease Pencil frames "
       "easing interpolation is applied to");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_GPENCIL);
 
   prop = RNA_def_float(ot->srna,
                        "back",
@@ -1498,7 +1497,7 @@ static void GREASE_PENCIL_OT_interpolate_sequence(wmOperatorType *ot)
                        "Amount of overshoot for 'back' easing",
                        0.0f,
                        FLT_MAX);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_GPENCIL);
 
   RNA_def_float(ot->srna,
                 "amplitude",
@@ -1538,7 +1537,7 @@ void ED_operatortypes_grease_pencil_interpolate()
   WM_operatortype_append(GREASE_PENCIL_OT_interpolate_sequence);
 }
 
-void ED_interpolatetool_modal_keymap(wmKeyConfig *keyconf)
+void ED_interpolatetool_modal_keymap(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::sculpt_paint::greasepencil;
   static const EnumPropertyItem modal_items[] = {
@@ -1556,7 +1555,7 @@ void ED_interpolatetool_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Interpolate Tool Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Interpolate Tool Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_interpolate");
 }

@@ -31,7 +31,7 @@ namespace blender::ed::transform {
 /** \name Snap Object Data
  * \{ */
 
-static const Mesh *get_mesh_ref(const Object *ob_eval)
+static const Mesh *get_mesh_ref(const Object &ob_eval)
 {
   if (const Mesh *me = BKE_object_get_editmesh_eval_final(ob_eval)) {
     return me;
@@ -41,7 +41,7 @@ static const Mesh *get_mesh_ref(const Object *ob_eval)
     return me;
   }
 
-  return id_cast<const Mesh *>(ob_eval->data);
+  return id_cast<const Mesh *>(ob_eval.data);
 }
 
 struct SnapTargetElems {
@@ -215,10 +215,10 @@ struct SnapCache_EditMesh : public SnapObjectContext::SnapCache {
   bke::MeshRuntime *runtime_ref;
   bke::MeshWrapperCacheData *edit_data_ref;
 
-  bool has_mesh_updated(const Mesh *mesh)
+  bool has_mesh_updated(const Mesh &mesh) const
   {
-    if (mesh != this->mesh_ref || mesh->runtime != this->runtime_ref ||
-        mesh->runtime->bmesh_wrapper_data.get() != this->edit_data_ref)
+    if (&mesh != this->mesh_ref || mesh.runtime != this->runtime_ref ||
+        mesh.runtime->bmesh_wrapper_data.get() != this->edit_data_ref)
     {
       return true;
     }
@@ -243,22 +243,22 @@ struct SnapCache_EditMesh : public SnapObjectContext::SnapCache {
   MEM_CXX_CLASS_ALLOC_FUNCS("SnapCache_EditMesh")
 };
 
-static Mesh *create_mesh(const Object *ob_eval)
+static Mesh &create_mesh(const Object *ob_eval)
 {
-  Mesh *mesh = BKE_id_new_nomain<Mesh>(nullptr);
+  Mesh &mesh = *BKE_id_new_nomain<Mesh>(nullptr);
   Object *ob_orig = const_cast<Object *>(DEG_get_original(ob_eval));
-  BMesh *bm = BKE_editmesh_bmesh_ensure(ob_orig);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(ob_orig);
   /* The hide and selection status is all that's needed to find the elements that can be snapped
    * to, see #SnapTargetTreesEditMesh. */
-  BM_mesh_bm_to_me_only_select_and_hide(*bm, *mesh);
+  BM_mesh_bm_to_me_only_select_and_hide(bm, mesh);
   return mesh;
 }
 
-static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext *sctx,
-                                                         const Object *ob_eval,
+static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext &sctx,
+                                                         const Object &ob_eval,
                                                          bool create)
 {
-  BLI_assert((ob_eval->mode & OB_MODE_EDIT) || sctx->runtime.params.ignore_editmode_filtering);
+  BLI_assert((ob_eval.mode & OB_MODE_EDIT) || sctx.runtime.params.ignore_editmode_filtering);
   SnapCache_EditMesh *em_cache = nullptr;
 
   bool init = false;
@@ -268,13 +268,13 @@ static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext *sctx
                              nullptr :
                              get_mesh_ref(ob_eval);
 
-  if (std::unique_ptr<SnapObjectContext::SnapCache> *em_cache_p = sctx->editmesh_caches.lookup_ptr(
-          ob_eval->runtime->data_orig))
+  if (const std::unique_ptr<SnapObjectContext::SnapCache> *em_cache_p =
+          sctx.editmesh_caches.lookup_ptr(ob_eval.runtime->data_orig))
   {
     em_cache = static_cast<SnapCache_EditMesh *>(em_cache_p->get());
 
     /* Check if the geometry has changed. */
-    if (mesh_ref && em_cache->has_mesh_updated(mesh_ref)) {
+    if (mesh_ref && em_cache->has_mesh_updated(*mesh_ref)) {
       em_cache->clear();
       init = true;
     }
@@ -282,12 +282,12 @@ static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext *sctx
   else if (create) {
     std::unique_ptr<SnapCache_EditMesh> em_cache_ptr = std::make_unique<SnapCache_EditMesh>();
     em_cache = em_cache_ptr.get();
-    sctx->editmesh_caches.add_new(ob_eval->runtime->data_orig, std::move(em_cache_ptr));
+    sctx.editmesh_caches.add_new(ob_eval.runtime->data_orig, std::move(em_cache_ptr));
     init = true;
   }
 
   if (init) {
-    em_cache->mesh = create_mesh(ob_eval);
+    em_cache->mesh = &create_mesh(&ob_eval);
     if (mesh_ref) {
       em_cache->mesh_ref = mesh_ref;
       em_cache->runtime_ref = mesh_ref->runtime;
@@ -296,7 +296,7 @@ static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext *sctx
   }
 
   if (em_cache && em_cache->mesh) {
-    em_cache->trees.set_source(*em_cache->mesh, sctx->editmesh_target);
+    em_cache->trees.set_source(*em_cache->mesh, sctx.editmesh_target);
   }
 
   return em_cache;
@@ -308,55 +308,55 @@ static SnapCache_EditMesh *snap_object_data_editmesh_get(SnapObjectContext *sctx
 /** \name Snap Object Data
  * \{ */
 
-static eSnapMode editmesh_snap_mode_supported(BMesh *bm)
+static eSnapMode editmesh_snap_mode_supported(const BMesh &bm)
 {
   eSnapMode snap_mode_supported = SCE_SNAP_TO_NONE;
-  if (bm->totface) {
+  if (bm.totface) {
     snap_mode_supported |= SCE_SNAP_TO_FACE | SCE_SNAP_TO_FACE_MIDPOINT |
                            SCE_SNAP_INDIVIDUAL_NEAREST | SNAP_TO_EDGE_ELEMENTS | SCE_SNAP_TO_POINT;
   }
-  else if (bm->totedge) {
+  else if (bm.totedge) {
     snap_mode_supported |= SNAP_TO_EDGE_ELEMENTS | SCE_SNAP_TO_POINT;
   }
-  else if (bm->totvert) {
+  else if (bm.totvert) {
     snap_mode_supported |= SCE_SNAP_TO_POINT;
   }
   return snap_mode_supported;
 }
 
-static SnapCache_EditMesh *editmesh_snapdata_init(SnapObjectContext *sctx,
+static SnapCache_EditMesh *editmesh_snapdata_init(SnapObjectContext &sctx,
                                                   const Object *ob_eval,
                                                   eSnapMode snap_to_flag)
 {
   /* See code-comment on #SnapCache_EditMesh for why this is needed.  */
-  if (!sctx->runtime.params.ignore_editmode_filtering) {
+  if (!sctx.runtime.params.ignore_editmode_filtering) {
     if ((ob_eval->mode & OB_MODE_EDIT) == 0) {
       return nullptr;
     }
   }
 
-  Object *ob_orig = const_cast<Object *>(DEG_get_original(ob_eval));
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob_orig);
+  Object &ob_orig = *const_cast<Object *>(DEG_get_original(ob_eval));
+  const BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob_orig);
   if (bm == nullptr) {
     return nullptr;
   }
 
-  SnapCache_EditMesh *em_cache = snap_object_data_editmesh_get(sctx, ob_eval, false);
+  SnapCache_EditMesh *em_cache = snap_object_data_editmesh_get(sctx, *ob_eval, false);
   if (em_cache != nullptr) {
     return em_cache;
   }
 
-  eSnapMode snap_mode_used = snap_to_flag & editmesh_snap_mode_supported(bm);
+  eSnapMode snap_mode_used = snap_to_flag & editmesh_snap_mode_supported(*bm);
   if (snap_mode_used == SCE_SNAP_TO_NONE) {
     return nullptr;
   }
 
-  return snap_object_data_editmesh_get(sctx, ob_eval, true);
+  return snap_object_data_editmesh_get(sctx, *ob_eval, true);
 }
 
 /** \} */
 
-eSnapMode snap_object_editmesh(SnapObjectContext *sctx,
+eSnapMode snap_object_editmesh(SnapObjectContext &sctx,
                                const Object *ob_eval,
                                const ID * /*id*/,
                                const float4x4 &obmat,
@@ -366,7 +366,7 @@ eSnapMode snap_object_editmesh(SnapObjectContext *sctx,
   SnapCache_EditMesh *em_cache = editmesh_snapdata_init(sctx, ob_eval, snap_to_flag);
   if (em_cache && em_cache->mesh) {
     return snap_object_mesh(
-        sctx, ob_eval, &em_cache->mesh->id, obmat, snap_to_flag, em_cache->trees, true);
+        sctx, ob_eval, em_cache->mesh->id, obmat, snap_to_flag, em_cache->trees, true);
   }
   return SCE_SNAP_TO_NONE;
 }

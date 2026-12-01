@@ -99,15 +99,15 @@ BLI_INLINE ULData *UL(BMLoop *l)
 /** \name UV Utilities
  * \{ */
 
-static BMLoop *bm_loop_find_other_radial_loop_with_visible_face(BMLoop *l_src,
+static BMLoop *bm_loop_find_other_radial_loop_with_visible_face(BMLoop &l_src,
                                                                 const int cd_loop_uv_offset)
 {
   BMLoop *l_other = nullptr;
-  BMLoop *l_iter = l_src->radial_next;
-  if (l_iter != l_src) {
+  BMLoop *l_iter = l_src.radial_next;
+  if (l_iter != &l_src) {
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_TAG) && UL(l_iter)->is_select_edge &&
-          BM_loop_uv_share_edge_check(l_src, l_iter, cd_loop_uv_offset))
+          BM_loop_uv_share_edge_check(&l_src, l_iter, cd_loop_uv_offset))
       {
         /* Check UVs are contiguous. */
         if (l_other == nullptr) {
@@ -119,22 +119,22 @@ static BMLoop *bm_loop_find_other_radial_loop_with_visible_face(BMLoop *l_src,
           break;
         }
       }
-    } while ((l_iter = l_iter->radial_next) != l_src);
+    } while ((l_iter = l_iter->radial_next) != &l_src);
   }
   return l_other;
 }
 
-static BMLoop *bm_loop_find_other_fan_loop_with_visible_face(BMLoop *l_src,
+static BMLoop *bm_loop_find_other_fan_loop_with_visible_face(BMLoop &l_src,
                                                              BMVert *v_src,
                                                              const int cd_loop_uv_offset)
 {
-  BLI_assert(BM_vert_in_edge(l_src->e, v_src));
+  BLI_assert(BM_vert_in_edge(l_src.e, v_src));
   BMLoop *l_other = nullptr;
-  BMLoop *l_iter = l_src->radial_next;
-  if (l_iter != l_src) {
+  BMLoop *l_iter = l_src.radial_next;
+  if (l_iter != &l_src) {
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_TAG) &&
-          BM_loop_uv_share_edge_check(l_src, l_iter, cd_loop_uv_offset))
+          BM_loop_uv_share_edge_check(&l_src, l_iter, cd_loop_uv_offset))
       {
         /* Check UVs are contiguous. */
         if (l_other == nullptr) {
@@ -146,7 +146,7 @@ static BMLoop *bm_loop_find_other_fan_loop_with_visible_face(BMLoop *l_src,
           break;
         }
       }
-    } while ((l_iter = l_iter->radial_next) != l_src);
+    } while ((l_iter = l_iter->radial_next) != &l_src);
   }
   if (l_other != nullptr) {
     if (l_other->v == v_src) {
@@ -168,15 +168,15 @@ static BMLoop *bm_loop_find_other_fan_loop_with_visible_face(BMLoop *l_src,
 /**
  * A version of #BM_vert_step_fan_loop that checks UVs.
  */
-static BMLoop *bm_vert_step_fan_loop_uv(BMLoop *l, BMEdge **e_step, const int cd_loop_uv_offset)
+static BMLoop *bm_vert_step_fan_loop_uv(BMLoop &l, BMEdge **e_step, const int cd_loop_uv_offset)
 {
-  BMEdge *e_prev = *e_step;
+  const BMEdge *e_prev = *e_step;
   BMLoop *l_next;
-  if (l->e == e_prev) {
-    l_next = l->prev;
+  if (l.e == e_prev) {
+    l_next = l.prev;
   }
-  else if (l->prev->e == e_prev) {
-    l_next = l;
+  else if (l.prev->e == e_prev) {
+    l_next = &l;
   }
   else {
     BLI_assert_unreachable();
@@ -185,7 +185,7 @@ static BMLoop *bm_vert_step_fan_loop_uv(BMLoop *l, BMEdge **e_step, const int cd
 
   *e_step = l_next->e;
 
-  return bm_loop_find_other_fan_loop_with_visible_face(l_next, l->v, cd_loop_uv_offset);
+  return bm_loop_find_other_fan_loop_with_visible_face(*l_next, l.v, cd_loop_uv_offset);
 }
 
 static void bm_loop_uv_select_single_vert_validate(BMLoop *l_init, const int cd_loop_uv_offset)
@@ -225,9 +225,9 @@ static void bm_loop_calc_uv_angle_from_dir(BMLoop *l,
                                            const float dir[2],
                                            const float aspect_y,
                                            const int cd_loop_uv_offset,
-                                           float *r_corner_angle,
-                                           float *r_edge_angle,
-                                           int *r_edge_index)
+                                           float &r_corner_angle,
+                                           float &r_edge_angle,
+                                           int &r_edge_index)
 {
   /* Calculate 3 directions, return the shortest angle. */
   float2 dir_test[3];
@@ -262,16 +262,16 @@ static void bm_loop_calc_uv_angle_from_dir(BMLoop *l,
   };
 
   /* Set the corner values. */
-  *r_corner_angle = angles[1];
+  r_corner_angle = angles[1];
 
   /* Set the edge values. */
   if (angles[0] < angles[2]) {
-    *r_edge_angle = angles[0];
-    *r_edge_index = -1;
+    r_edge_angle = angles[0];
+    r_edge_index = -1;
   }
   else {
-    *r_edge_angle = angles[2];
-    *r_edge_index = 1;
+    r_edge_angle = angles[2];
+    r_edge_index = 1;
   }
 }
 
@@ -300,14 +300,14 @@ struct UVRipSingle {
  *
  * \note This matches the behavior of edit-mesh rip tool.
  */
-static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
+static UVRipSingle &uv_rip_single_from_loop(BMLoop *l_init_orig,
                                             const float co[2],
                                             const float aspect_y,
                                             const int cd_loop_uv_offset)
 {
-  UVRipSingle *rip = MEM_new_zeroed<UVRipSingle>(__func__);
+  UVRipSingle &rip = *MEM_new_zeroed<UVRipSingle>(__func__);
   const float *co_center = BM_ELEM_CD_GET_FLOAT_P(l_init_orig, cd_loop_uv_offset);
-  rip->loops = MEM_new<Set<BMLoop *>>(__func__);
+  rip.loops = MEM_new<Set<BMLoop *>>(__func__);
 
   /* Track the closest loop, start walking from this so in the event we have multiple
    * disconnected fans, we can rip away loops connected to this one. */
@@ -337,7 +337,7 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
           /* Clear at the same time. */
           UL(l)->is_select_vert_single = true;
           UL(l)->side = 0;
-          rip->loops->add(l);
+          rip.loops->add(l);
 
           /* Update `l_init_close` */
           float corner_angle_test;
@@ -347,9 +347,9 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
                                          dir_co,
                                          aspect_y,
                                          cd_loop_uv_offset,
-                                         &corner_angle_test,
-                                         &edge_angle_test,
-                                         &edge_index_test);
+                                         corner_angle_test,
+                                         edge_angle_test,
+                                         edge_index_test);
           if ((corner_angle_best == FLT_MAX) || (corner_angle_test < corner_angle_best)) {
             corner_angle_best = corner_angle_test;
             l_init = l;
@@ -374,7 +374,7 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
   for (int i = 0; i < 2; i += 1) {
     BMEdge *e_prev = i ? l_init->e : l_init->prev->e;
     BMLoop *l_iter = l_init;
-    while (((l_iter = bm_vert_step_fan_loop_uv(l_iter, &e_prev, cd_loop_uv_offset)) != l_init) &&
+    while (((l_iter = bm_vert_step_fan_loop_uv(*l_iter, &e_prev, cd_loop_uv_offset)) != l_init) &&
            (l_iter != nullptr) && (UL(l_iter)->side == 0))
     {
       uv_fan_count_contiguous += 1;
@@ -393,7 +393,7 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
     /* Simply rip off the current fan, all tagging is done. */
   }
   else {
-    for (BMLoop *l : *rip->loops) {
+    for (BMLoop *l : *rip.loops) {
       UL(l)->side = 0;
     }
 
@@ -407,10 +407,10 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
       BMLoop *l_radial_iter = l_radial_init;
       do {
         if (BM_loop_uv_share_edge_check(l_radial_init, l_radial_iter, cd_loop_uv_offset)) {
-          BMLoop *l = (l_radial_iter->v == l_init->v) ? l_radial_iter : l_radial_iter->next;
-          BLI_assert(l->v == l_init->v);
+          BMLoop &l = *((l_radial_iter->v == l_init->v) ? l_radial_iter : l_radial_iter->next);
+          BLI_assert(l.v == l_init->v);
           /* Keep. */
-          UL(l)->side = 1;
+          UL(&l)->side = 1;
         }
       } while ((l_radial_iter = l_radial_iter->radial_next) != l_radial_init);
     }
@@ -419,10 +419,10 @@ static UVRipSingle *uv_rip_single_from_loop(BMLoop *l_init_orig,
   return rip;
 }
 
-static void uv_rip_single_free(UVRipSingle *rip)
+static void uv_rip_single_free(const UVRipSingle &rip)
 {
-  MEM_delete(rip->loops);
-  MEM_delete(rip);
+  MEM_delete(rip.loops);
+  MEM_delete(&rip);
 }
 
 /** \} */
@@ -436,22 +436,22 @@ struct UVRipPairs {
   Set<BMLoop *> *loops;
 };
 
-static void uv_rip_pairs_add(UVRipPairs *rip, BMLoop *l)
+static void uv_rip_pairs_add(UVRipPairs &rip, BMLoop *l)
 {
-  ULData *ul = UL(l);
-  BLI_assert(!rip->loops->contains(l));
-  BLI_assert(ul->in_rip_pairs == false);
-  ul->in_rip_pairs = true;
-  rip->loops->add(l);
+  ULData &ul = *UL(l);
+  BLI_assert(!rip.loops->contains(l));
+  BLI_assert(ul.in_rip_pairs == false);
+  ul.in_rip_pairs = true;
+  rip.loops->add(l);
 }
 
-static void uv_rip_pairs_remove(UVRipPairs *rip, BMLoop *l)
+static void uv_rip_pairs_remove(UVRipPairs &rip, BMLoop *l)
 {
-  ULData *ul = UL(l);
-  BLI_assert(rip->loops->contains(l));
-  BLI_assert(ul->in_rip_pairs == true);
-  ul->in_rip_pairs = false;
-  rip->loops->remove(l);
+  ULData &ul = *UL(l);
+  BLI_assert(rip.loops->contains(l));
+  BLI_assert(ul.in_rip_pairs == true);
+  ul.in_rip_pairs = false;
+  rip.loops->remove(l);
 }
 
 /**
@@ -552,12 +552,12 @@ static bool uv_rip_pairs_loop_change_sides_test(BMLoop *l_switch,
  *
  * \note We could have more than two sides, however in practice this almost never happens.
  */
-static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
+static UVRipPairs &uv_rip_pairs_from_loop(BMLoop &l_init,
                                           const float aspect_y,
                                           const int cd_loop_uv_offset)
 {
-  UVRipPairs *rip = MEM_new_zeroed<UVRipPairs>(__func__);
-  rip->loops = MEM_new<Set<BMLoop *>>(__func__);
+  UVRipPairs &rip = *MEM_new_zeroed<UVRipPairs>(__func__);
+  rip.loops = MEM_new<Set<BMLoop *>>(__func__);
 
   /* We can rely on this stack being small, as we're walking down two sides of an edge loop,
    * so the stack won't be much larger than the total number of fans at any one vertex. */
@@ -583,8 +583,8 @@ static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
   }
 
   /* Initialize the stack. */
-  BLI_SMALLSTACK_PUSH(stack, l_init);
-  UL(l_init)->in_stack = true;
+  BLI_SMALLSTACK_PUSH(stack, &l_init);
+  UL(&l_init)->in_stack = true;
 
   BMLoop *l_step;
   while ((l_step = static_cast<BMLoop *>(BLI_SMALLSTACK_POP(stack)))) {
@@ -597,7 +597,7 @@ static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
 
     /* Add to the other side if it exists. */
     if (UL(l_step)->is_select_edge) {
-      BMLoop *l_other = bm_loop_find_other_radial_loop_with_visible_face(l_step,
+      BMLoop *l_other = bm_loop_find_other_radial_loop_with_visible_face(*l_step,
                                                                          cd_loop_uv_offset);
       if (l_other != nullptr) {
         if (!UL(l_other)->in_rip_pairs && !UL(l_other)->in_stack) {
@@ -634,10 +634,10 @@ static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
 
     /* Walk over the fan of loops, starting from `l_step` in both directions. */
     for (int i = 0; i < 2; i++) {
-      BMLoop *l_radial_first = i ? l_step : l_step->prev;
-      if (l_radial_first != l_radial_first->radial_next) {
-        BMEdge *e_radial = l_radial_first->e;
-        BMLoop *l_radial_iter = l_radial_first->radial_next;
+      BMLoop &l_radial_first = *(i ? l_step : l_step->prev);
+      if (&l_radial_first != l_radial_first.radial_next) {
+        const BMEdge *e_radial = l_radial_first.e;
+        BMLoop *l_radial_iter = l_radial_first.radial_next;
         do {
           /* Not a boundary and visible. */
           if (!UL(l_radial_iter)->is_select_edge &&
@@ -664,7 +664,7 @@ static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
               }
             }
           }
-        } while ((l_radial_iter = l_radial_iter->radial_next) != l_radial_first);
+        } while ((l_radial_iter = l_radial_iter->radial_next) != &l_radial_first);
       }
     }
   }
@@ -674,16 +674,16 @@ static UVRipPairs *uv_rip_pairs_from_loop(BMLoop *l_init,
   return rip;
 }
 
-static void uv_rip_pairs_free(UVRipPairs *rip)
+static void uv_rip_pairs_free(const UVRipPairs &rip)
 {
-  MEM_delete(rip->loops);
-  MEM_delete(rip);
+  MEM_delete(rip.loops);
+  MEM_delete(&rip);
 }
 
 /**
  * This is an approximation, it's easily good enough for our purpose.
  */
-static bool uv_rip_pairs_calc_center_and_direction(UVRipPairs *rip,
+static bool uv_rip_pairs_calc_center_and_direction(const UVRipPairs &rip,
                                                    const int cd_loop_uv_offset,
                                                    float r_center[2],
                                                    float r_dir_side[2][2])
@@ -695,7 +695,7 @@ static bool uv_rip_pairs_calc_center_and_direction(UVRipPairs *rip,
   for (int i = 0; i < 2; i++) {
     zero_v2(r_dir_side[i]);
   }
-  for (BMLoop *l : *rip->loops) {
+  for (BMLoop *l : *rip.loops) {
     int side = UL(l)->side;
     const float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
     add_v2_v2(r_center, luv);
@@ -713,7 +713,7 @@ static bool uv_rip_pairs_calc_center_and_direction(UVRipPairs *rip,
     }
     side_total[side] += 1;
   }
-  center_total += rip->loops->size();
+  center_total += rip.loops->size();
 
   for (int i = 0; i < 2; i++) {
     normalize_v2(r_dir_side[i]);
@@ -733,16 +733,19 @@ static bool uv_rip_pairs_calc_center_and_direction(UVRipPairs *rip,
 /**
  * \return true when a change was made.
  */
-static bool uv_rip_object(
-    Scene *scene, Object *obedit, const float co[2], const float aspect_y, ReportList *reports)
+static bool uv_rip_object(const Scene &scene,
+                          Object *obedit,
+                          const float co[2],
+                          const float aspect_y,
+                          ReportList *reports)
 {
-  const ToolSettings *ts = scene->toolsettings;
+  const ToolSettings &ts = *scene.toolsettings;
 
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
 
-  if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
-    uvedit_select_prepare_sync_select(scene, bm);
-    BLI_assert(bm->uv_select_sync_valid);
+  if (ts.uv_flag & UV_FLAG_SELECT_SYNC) {
+    uvedit_select_prepare_sync_select(scene, &bm);
+    BLI_assert(bm.uv_select_sync_valid);
   }
   else {
     uvedit_select_prepare_custom_data(scene, bm);
@@ -759,25 +762,25 @@ static bool uv_rip_object(
   bool changed = false;
 
   /* Store per-face visibility in #BM_ELEM_TAG; every loop below must check it first */
-  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
     BM_elem_flag_set(efa, BM_ELEM_TAG, uvedit_face_visible_test(scene, efa));
     BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-      ULData *ul = UL(l);
-      *ul = ul_clear;
+      ULData &ul = *UL(l);
+      ul = ul_clear;
     }
   }
-  bm->elem_index_dirty |= BM_LOOP;
+  bm.elem_index_dirty |= BM_LOOP;
 
   bool is_select_all_any = false;
-  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_TAG)) {
       bool is_all = true;
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        if (uvedit_loop_vert_select_get(ts, bm, l)) {
-          if (uvedit_loop_edge_select_get(ts, bm, l)) {
+        if (uvedit_loop_vert_select_get(ts, &bm, l)) {
+          if (uvedit_loop_edge_select_get(ts, &bm, l)) {
             UL(l)->is_select_edge = true;
           }
-          else if (!uvedit_loop_edge_select_get(ts, bm, l->prev)) {
+          else if (!uvedit_loop_edge_select_get(ts, &bm, l->prev)) {
             /* #bm_loop_uv_select_single_vert_validate validates below. */
             UL(l)->is_select_vert_single = true;
             is_all = false;
@@ -801,7 +804,7 @@ static bool uv_rip_object(
   }
 
   /* Remove #ULData.is_select_vert_single when connected to selected edges. */
-  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_TAG)) {
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
         if (UL(l)->is_select_vert_single) {
@@ -818,18 +821,18 @@ static bool uv_rip_object(
    * We could also extract an edge loop from the boundary
    * however in practice it's not that useful, see #78751. */
   if (is_select_all_any) {
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       if (!BM_elem_flag_test(efa, BM_ELEM_TAG)) {
         continue;
       }
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
         if (!UL(l)->is_select_all) {
-          if (uvedit_loop_vert_select_get(ts, bm, l)) {
-            uvedit_loop_vert_select_set(ts, bm, l, false);
+          if (uvedit_loop_vert_select_get(ts, &bm, l)) {
+            uvedit_loop_vert_select_set(ts, &bm, l, false);
             changed = true;
           }
-          if (uvedit_loop_edge_select_get(ts, bm, l)) {
-            uvedit_loop_edge_select_set(ts, bm, l, false);
+          if (uvedit_loop_edge_select_get(ts, &bm, l)) {
+            uvedit_loop_edge_select_set(ts, &bm, l, false);
             changed = true;
           }
         }
@@ -841,13 +844,13 @@ static bool uv_rip_object(
   bool vert_selected = false;
   bool edge_selected = false;
   /* Extract loop pairs or single loops. */
-  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_TAG)) {
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
         if (UL(l)->is_select_edge) {
           edge_selected = true;
           if (!UL(l)->in_rip_pairs) {
-            UVRipPairs *rip = uv_rip_pairs_from_loop(l, aspect_y, offsets.uv);
+            const UVRipPairs &rip = uv_rip_pairs_from_loop(*l, aspect_y, offsets.uv);
             float center[2];
             float dir_cursor[2];
             float dir_side[2][2];
@@ -860,31 +863,31 @@ static bool uv_rip_object(
               side_from_cursor = (dot_v2v2(dir_side[0], dir_cursor) -
                                   dot_v2v2(dir_side[1], dir_cursor)) < 0.0f;
             }
-            for (BMLoop *l_iter : *rip->loops) {
-              ULData *ul = UL(l_iter);
-              if (ul->side == side_from_cursor) {
-                uvedit_uv_select_disable(scene, bm, l_iter);
+            for (BMLoop *l_iter : *rip.loops) {
+              ULData &ul = *UL(l_iter);
+              if (ul.side == side_from_cursor) {
+                uvedit_uv_select_disable(scene, &bm, l_iter);
                 changed = true;
               }
               /* Ensure we don't operate on these again. */
-              *ul = ul_clear;
+              ul = ul_clear;
             }
             uv_rip_pairs_free(rip);
           }
         }
         else if (UL(l)->is_select_vert_single) {
           vert_selected = true;
-          UVRipSingle *rip = uv_rip_single_from_loop(l, co, aspect_y, offsets.uv);
+          const UVRipSingle &rip = uv_rip_single_from_loop(l, co, aspect_y, offsets.uv);
           /* We only ever use one side. */
           const int side_from_cursor = 0;
-          for (BMLoop *l_iter : *rip->loops) {
-            ULData *ul = UL(l_iter);
-            if (ul->side == side_from_cursor) {
-              uvedit_uv_select_disable(scene, bm, l_iter);
+          for (BMLoop *l_iter : *rip.loops) {
+            ULData &ul = *UL(l_iter);
+            if (ul.side == side_from_cursor) {
+              uvedit_uv_select_disable(scene, &bm, l_iter);
               changed = true;
             }
             /* Ensure we don't operate on these again. */
-            *ul = ul_clear;
+            ul = ul_clear;
           }
           uv_rip_single_free(rip);
         }
@@ -902,7 +905,7 @@ static bool uv_rip_object(
   }
 
   if (changed) {
-    if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
+    if (ts.uv_flag & UV_FLAG_SELECT_SYNC) {
       BM_mesh_uvselect_flush_from_loop_verts(bm);
     }
     else {
@@ -920,13 +923,13 @@ static bool uv_rip_object(
 
 static wmOperatorStatus uv_rip_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  const ToolSettings *ts = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(C);
+  const ToolSettings &ts = *scene.toolsettings;
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
-  if (ts->uv_sticky == UV_STICKY_VERT) {
+  if (ts.uv_sticky == UV_STICKY_VERT) {
     /* "Rip" is logically incompatible with sync-select.
      * Report an error instead of "poll" so this is reported when the tool is used,
      * with #131642 implemented, this can be made to work. */
@@ -934,7 +937,7 @@ static wmOperatorStatus uv_rip_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
+  if (ts.uv_flag & UV_FLAG_SELECT_SYNC) {
     /* Important because in sync selection we *must* be able to de-select individual loops. */
     if (ED_uvedit_sync_uvselect_ignore(ts)) {
       BKE_report(op->reports,
@@ -952,26 +955,26 @@ static wmOperatorStatus uv_rip_exec(bContext *C, wmOperator *op)
   float aspx, aspy;
   {
     /* Note that we only want to run this on the active object as this defines the UV image. */
-    Object *obedit = CTX_data_edit_object(C);
+    Object &obedit = *CTX_data_edit_object(C);
     ED_uvedit_get_aspect(obedit, &aspx, &aspy);
   }
   const float aspect_y = aspx / aspy;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      *bmain, scene, view_layer, nullptr);
+      *bmain, &scene, view_layer, nullptr);
 
-  if (ts->uv_flag & UV_FLAG_SELECT_SYNC) {
+  if (ts.uv_flag & UV_FLAG_SELECT_SYNC) {
     /* While this is almost always true, any mis-match (from multiple scenes for example).
      * Will not work properly. */
-    EDBM_selectmode_set_multi_ex(scene, objects, ts->selectmode);
+    EDBM_selectmode_set_multi_ex(scene, objects, ts.selectmode);
   }
 
   for (Object *obedit : objects) {
     if (uv_rip_object(scene, obedit, co, aspect_y, op->reports)) {
       changed_multi = true;
-      uvedit_live_unwrap_update(sima, scene, obedit);
+      uvedit_live_unwrap_update(sima, &scene, obedit);
       DEG_id_tag_update(obedit->data, 0);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit->data);
     }
   }
 
@@ -986,10 +989,10 @@ static wmOperatorStatus uv_rip_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus uv_rip_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   float co[2];
 
-  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+  ui::view2d_region_to_view(&region.v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
   RNA_float_set_array(op->ptr, "location", co);
 
   return uv_rip_exec(C, op);
@@ -1009,7 +1012,7 @@ void UV_OT_rip(wmOperatorType *ot)
   ot->poll = ED_operator_uvedit;
 
   /* translation data */
-  ed::transform::properties_register(ot, P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_MIRROR_DUMMY);
 
   /* properties */
   RNA_def_float_vector(

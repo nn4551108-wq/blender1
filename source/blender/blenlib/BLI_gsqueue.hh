@@ -14,19 +14,19 @@ namespace blender {
 
 struct GSQueue;
 
-GSQueue *BLI_gsqueue_new(size_t elem_size);
+GSQueue &BLI_gsqueue_new(size_t elem_size);
 /**
  * Returns true if the queue is empty, false otherwise.
  */
-bool BLI_gsqueue_is_empty(const GSQueue *queue);
-size_t BLI_gsqueue_len(const GSQueue *queue);
+bool BLI_gsqueue_is_empty(const GSQueue &queue);
+size_t BLI_gsqueue_len(const GSQueue &queue);
 /**
  * Retrieves and removes the first element from the queue.
  * The value is copies to \a r_item, which must be at least \a elem_size bytes.
  *
  * Does not reduce amount of allocated memory.
  */
-void BLI_gsqueue_pop(GSQueue *queue, void *r_item);
+void BLI_gsqueue_pop(GSQueue &queue, void *r_item);
 /**
  * Copies the source value onto the end of the queue
  *
@@ -35,10 +35,10 @@ void BLI_gsqueue_pop(GSQueue *queue, void *r_item);
  *
  * \param item: source data to be copied to the queue.
  */
-void BLI_gsqueue_push(GSQueue *queue, const void *item);
+void BLI_gsqueue_push(GSQueue &queue, const void *item);
 /**
  * Free the queue's data and the queue itself.
  */
-void BLI_gsqueue_free(GSQueue *queue);
+void BLI_gsqueue_free(const GSQueue &queue);
 
 }  // namespace blender

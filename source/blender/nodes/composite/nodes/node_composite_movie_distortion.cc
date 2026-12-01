@@ -44,15 +44,15 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = node_ptr->data_as<bNode>();
-  Scene *scene = CTX_data_scene(C);
-  node->id = id_cast<ID *>(scene->clip);
-  id_us_plus(node->id);
+  bNode &node = *node_ptr->data_as<bNode>();
+  Scene &scene = *CTX_data_scene(C);
+  node.id = id_cast<ID *>(scene.clip);
+  id_us_plus(node.id);
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  template_id(&layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
+  template_id(layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
 }
 
 using namespace blender::compositor;
@@ -91,7 +91,7 @@ class MovieDistortionOperation : public NodeOperation {
     GPU_shader_bind(shader);
 
     Result &input_image = get_input("Image");
-    GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    GPU_texture_extend_mode(*input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
     GPU_texture_filter_mode(input_image, true);
     input_image.bind_as_texture(shader, "input_tx");
 
@@ -111,7 +111,7 @@ class MovieDistortionOperation : public NodeOperation {
 
   void execute_cpu(const Result &distortion_grid)
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     Result &output = get_result("Image");
     output.allocate_texture(distortion_grid.domain());
@@ -122,12 +122,12 @@ class MovieDistortionOperation : public NodeOperation {
     });
   }
 
-  DistortionType get_distortion_type()
+  DistortionType get_distortion_type() const
   {
     return DistortionType(this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
 
-  MovieClip *get_movie_clip()
+  MovieClip *get_movie_clip() const
   {
     return reinterpret_cast<MovieClip *>(node().id);
   }
@@ -142,7 +142,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeMovieDistortion"_ustr, CMP_NODE_MOVIEDISTORTION);
+  cmp_node_type_base(ntype, "CompositorNodeMovieDistortion"_ustr, CMP_NODE_MOVIEDISTORTION);
   ntype.ui_name = "Movie Distortion";
   ntype.ui_description =
       "Remove lens distortion from footage, using motion tracking camera lens settings";

@@ -202,7 +202,7 @@ static int SVertex_mathutils_check(blender::BaseMathObject *bmo)
 
 static int SVertex_mathutils_get(blender::BaseMathObject *bmo, int subtype)
 {
-  BPy_SVertex *self = (BPy_SVertex *)bmo->cb_user;
+  const BPy_SVertex *self = (BPy_SVertex *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_POINT3D:
       bmo->data[0] = self->sv->getX();
@@ -242,7 +242,7 @@ static int SVertex_mathutils_set(blender::BaseMathObject *bmo, int subtype)
 
 static int SVertex_mathutils_get_index(blender::BaseMathObject *bmo, int subtype, int index)
 {
-  BPy_SVertex *self = (BPy_SVertex *)bmo->cb_user;
+  const BPy_SVertex *self = (BPy_SVertex *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_POINT3D:
       switch (index) {

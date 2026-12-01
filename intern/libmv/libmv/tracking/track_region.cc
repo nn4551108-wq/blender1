@@ -49,7 +49,7 @@ struct JetOps {
   static bool IsScalar() { return true; }
   static T GetScalar(const T& t) { return t; }
   static void SetScalar(const T& scalar, T* t) { *t = scalar; }
-  static void ScaleDerivative(double scale_by, T* value) {
+  static void ScaleDerivative(double scale_by, const T* value) {
     // For double, there is no derivative to scale.
     (void)scale_by;  // Ignored.
     (void)value;     // Ignored.
@@ -322,7 +322,7 @@ class PixelDifferenceCostFunctor {
 
     T dst_mean = T(1.0);
     if (options_.use_normalized_intensities) {
-      ComputeNormalizingCoefficient(warp_parameters, &dst_mean);
+      ComputeNormalizingCoefficient(warp_parameters, dst_mean);
     }
 
     int cursor = 0;
@@ -422,8 +422,8 @@ class PixelDifferenceCostFunctor {
   // For normalized matching, the average and
   template <typename T>
   void ComputeNormalizingCoefficient(const T* warp_parameters,
-                                     T* dst_mean) const {
-    *dst_mean = T(0.0);
+                                     T& dst_mean) const {
+    dst_mean = T(0.0);
     double num_samples = 0.0;
     for (int r = 0; r < num_samples_y_; ++r) {
       for (int c = 0; c < num_samples_x_; ++c) {
@@ -461,12 +461,12 @@ class PixelDifferenceCostFunctor {
           dst_sample *= T(mask_value);
         }
 
-        *dst_mean += dst_sample;
+        dst_mean += dst_sample;
         num_samples += mask_value;
       }
     }
-    *dst_mean /= T(num_samples);
-    LG << "Normalization for dst:" << *dst_mean;
+    dst_mean /= T(num_samples);
+    LG << "Normalization for dst:" << dst_mean;
   }
 
   // TODO(keir): Consider also computing the cost here.
@@ -653,7 +653,7 @@ Mat3 ComputeCanonicalHomography(const double* x1,
   // clang-format om
 
   Mat3 H;
-  if (!Homography2DFromCorrespondencesLinear(canonical, xy1, &H, 1e-12)) {
+  if (!Homography2DFromCorrespondencesLinear(canonical, xy1, H, 1e-12)) {
     LG << "Couldn't construct homography.";
   }
   return H;
@@ -996,7 +996,7 @@ struct HomographyWarp {
     // clang-format on
 
     Mat3 H;
-    if (!Homography2DFromCorrespondencesLinear(quad1, quad2, &H, 1e-12)) {
+    if (!Homography2DFromCorrespondencesLinear(quad1, quad2, H, 1e-12)) {
       LG << "Couldn't construct homography.";
     }
 
@@ -1039,8 +1039,8 @@ void PickSampling(const double* x1,
                   const double* y1,
                   const double* x2,
                   const double* y2,
-                  int* num_samples_x,
-                  int* num_samples_y) {
+                  int& num_samples_x,
+                  int& num_samples_y) {
   (void)x2;  // Ignored.
   (void)y2;  // Ignored.
 
@@ -1060,12 +1060,12 @@ void PickSampling(const double* x1,
   double y_dimensions[4] = {
       (a3 - a0).norm(), (a1 - a2).norm(), (b3 - b0).norm(), (b1 - b2).norm()};
   const double kScaleFactor = 1.0;
-  *num_samples_x = static_cast<int>(
+  num_samples_x = static_cast<int>(
       kScaleFactor * *std::max_element(x_dimensions, x_dimensions + 4));
-  *num_samples_y = static_cast<int>(
+  num_samples_y = static_cast<int>(
       kScaleFactor * *std::max_element(y_dimensions, y_dimensions + 4));
-  LG << "Automatic num_samples_x: " << *num_samples_x
-     << ", num_samples_y: " << *num_samples_y;
+  LG << "Automatic num_samples_x: " << num_samples_x
+     << ", num_samples_y: " << num_samples_y;
 }
 
 bool SearchAreaTooBigForDescent(const FloatImage& image2,
@@ -1123,10 +1123,10 @@ void CreateBrutePattern(const double* x1,
                         const double* y2,
                         const FloatImage& image1,
                         const FloatImage* image1_mask,
-                        FloatArray* pattern,
-                        FloatArray* mask,
-                        int* origin_x,
-                        int* origin_y) {
+                        FloatArray& pattern,
+                        FloatArray& mask,
+                        int& origin_x,
+                        int& origin_y) {
   // Get integer bounding box of quad2 in image2.
   int min_x = static_cast<int>(floor(*std::min_element(x2, x2 + 4)));
   int min_y = static_cast<int>(floor(*std::min_element(y2, y2 + 4)));
@@ -1136,8 +1136,8 @@ void CreateBrutePattern(const double* x1,
   int w = max_x - min_x;
   int h = max_y - min_y;
 
-  pattern->resize(h, w);
-  mask->resize(h, w);
+  pattern.resize(h, w);
+  mask.resize(h, w);
 
   Warp inverse_warp(x2, y2, x1, y1);
 
@@ -1156,19 +1156,19 @@ void CreateBrutePattern(const double* x1,
           inverse_warp.parameters, dst_x, dst_y, &src_x, &src_y);
 
       if (PointInQuad(x1, y1, src_x, src_y)) {
-        (*pattern)(i, j) = SampleLinear(image1, src_y, src_x);
-        (*mask)(i, j) = 1.0;
+        (pattern)(i, j) = SampleLinear(image1, src_y, src_x);
+        (mask)(i, j) = 1.0;
         if (image1_mask) {
-          (*mask)(i, j) = SampleLinear(*image1_mask, src_y, src_x);
+          (mask)(i, j) = SampleLinear(*image1_mask, src_y, src_x);
         }
       } else {
-        (*pattern)(i, j) = 0.0;
-        (*mask)(i, j) = 0.0;
+        (pattern)(i, j) = 0.0;
+        (mask)(i, j) = 0.0;
       }
     }
   }
-  *origin_x = min_x;
-  *origin_y = min_y;
+  origin_x = min_x;
+  origin_y = min_y;
 }
 
 // Compute a translation-only estimate of the warp, using brute force search. A
@@ -1204,16 +1204,8 @@ bool BruteTranslationOnlyInitialize(const FloatImage& image1,
   FloatArray pattern;
   FloatArray mask;
   int origin_x = -1, origin_y = -1;
-  CreateBrutePattern<Warp>(x1,
-                           y1,
-                           x2,
-                           y2,
-                           image1,
-                           image1_mask,
-                           &pattern,
-                           &mask,
-                           &origin_x,
-                           &origin_y);
+  CreateBrutePattern<Warp>(
+      x1, y1, x2, y2, image1, image1_mask, pattern, mask, origin_x, origin_y);
 
   // For normalization, premultiply the pattern by the inverse pattern mean.
   double mask_sum = 1.0;
@@ -1292,8 +1284,8 @@ bool BruteTranslationOnlyInitialize(const FloatImage& image1,
   return true;
 }
 
-void CopyQuad(double* src_x,
-              double* src_y,
+void CopyQuad(const double* src_x,
+              const double* src_y,
               double* dst_x,
               double* dst_y,
               int num_extra_points) {
@@ -1384,9 +1376,9 @@ void TemplatedTrackRegion(const FloatImage& image1,
   Array3Df image_and_gradient1;
   Array3Df image_and_gradient2;
   BlurredImageAndDerivativesChannels(
-      image1, options.sigma, &image_and_gradient1);
+      image1, options.sigma, image_and_gradient1);
   BlurredImageAndDerivativesChannels(
-      image2, options.sigma, &image_and_gradient2);
+      image2, options.sigma, image_and_gradient2);
 
   // Possibly do a brute-force translation-only initialization.
   if (SearchAreaTooBigForDescent(image2, x2, y2) &&
@@ -1423,7 +1415,7 @@ void TemplatedTrackRegion(const FloatImage& image1,
   // Decide how many samples to use in the x and y dimensions.
   int num_samples_x;
   int num_samples_y;
-  PickSampling(x1, y1, x2, y2, &num_samples_x, &num_samples_y);
+  PickSampling(x1, y1, x2, y2, num_samples_x, num_samples_y);
 
   // Compute the warp from rectangular coordinates.
   Mat3 canonical_homography =
@@ -1566,10 +1558,10 @@ bool SamplePlanarPatch(const FloatImage& image,
                        const double* ys,
                        int num_samples_x,
                        int num_samples_y,
-                       FloatImage* mask,
-                       FloatImage* patch,
-                       double* warped_position_x,
-                       double* warped_position_y) {
+                       const FloatImage* mask,
+                       FloatImage& patch,
+                       double& warped_position_x,
+                       double& warped_position_y) {
   // Bail early if the points are outside the image.
   if (!AllInBounds(image, xs, ys)) {
     LG << "Can't sample patch: out of bounds.";
@@ -1577,7 +1569,7 @@ bool SamplePlanarPatch(const FloatImage& image,
   }
 
   // Make the patch have the appropriate size, and match the depth of image.
-  patch->Resize(num_samples_y, num_samples_x, image.Depth());
+  patch.Resize(num_samples_y, num_samples_x, image.Depth());
 
   // Compute the warp from rectangular coordinates.
   Mat3 canonical_homography =
@@ -1590,13 +1582,13 @@ bool SamplePlanarPatch(const FloatImage& image,
       Vec3 image_position = canonical_homography * Vec3(c, r, 1);
       image_position /= image_position(2);
       SampleLinear(
-          image, image_position(1), image_position(0), &(*patch)(r, c, 0));
+          image, image_position(1), image_position(0), &(patch)(r, c, 0));
       if (mask) {
         float mask_value =
             SampleLinear(*mask, image_position(1), image_position(0), 0);
 
         for (int d = 0; d < image.Depth(); d++) {
-          (*patch)(r, c, d) *= mask_value;
+          (patch)(r, c, d) *= mask_value;
         }
       }
     }
@@ -1605,8 +1597,8 @@ bool SamplePlanarPatch(const FloatImage& image,
   Vec3 warped_position = canonical_homography.inverse() * Vec3(xs[4], ys[4], 1);
   warped_position /= warped_position(2);
 
-  *warped_position_x = warped_position(0);
-  *warped_position_y = warped_position(1);
+  warped_position_x = warped_position(0);
+  warped_position_y = warped_position(1);
 
   return true;
 }

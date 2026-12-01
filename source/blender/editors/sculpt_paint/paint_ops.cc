@@ -63,7 +63,7 @@ static wmOperatorStatus brush_scale_size_exec(bContext *C, wmOperator *op)
   if (brush) {
     /* Pixel diameter. */
     {
-      const int old_size = BKE_brush_size_get(paint, brush);
+      const int old_size = BKE_brush_size_get(*paint, brush);
       int size = int(scalar * old_size);
 
       if (abs(old_size - size) < U.pixelsize) {
@@ -75,16 +75,16 @@ static wmOperatorStatus brush_scale_size_exec(bContext *C, wmOperator *op)
         }
       }
 
-      BKE_brush_size_set(paint, brush, size);
+      BKE_brush_size_set(*paint, brush, size);
     }
 
     /* Unprojected diameter. */
     {
-      float unprojected_size = scalar * BKE_brush_unprojected_size_get(paint, brush);
+      float unprojected_size = scalar * BKE_brush_unprojected_size_get(*paint, brush);
 
       unprojected_size = std::max(unprojected_size, 0.001f);
 
-      BKE_brush_unprojected_size_set(paint, brush, unprojected_size);
+      BKE_brush_unprojected_size_set(*paint, *brush, unprojected_size);
     }
 
     WM_main_add_notifier(NC_BRUSH | NA_EDITED, brush);
@@ -147,36 +147,36 @@ struct StencilControlData {
   short launch_event = 0;
 };
 
-static void stencil_set_target(StencilControlData *scd)
+static void stencil_set_target(StencilControlData &scd)
 {
-  Brush *br = scd->br;
+  Brush *br = scd.br;
   float mdiff[2];
-  if (scd->mask) {
-    copy_v2_v2(scd->init_sdim, br->mask_stencil_dimension);
-    copy_v2_v2(scd->init_spos, br->mask_stencil_pos);
-    scd->init_rot = br->mask_mtex.rot;
+  if (scd.mask) {
+    copy_v2_v2(scd.init_sdim, br->mask_stencil_dimension);
+    copy_v2_v2(scd.init_spos, br->mask_stencil_pos);
+    scd.init_rot = br->mask_mtex.rot;
 
-    scd->dim_target = br->mask_stencil_dimension;
-    scd->rot_target = &br->mask_mtex.rot;
-    scd->pos_target = br->mask_stencil_pos;
+    scd.dim_target = br->mask_stencil_dimension;
+    scd.rot_target = &br->mask_mtex.rot;
+    scd.pos_target = br->mask_stencil_pos;
 
-    sub_v2_v2v2(mdiff, scd->init_mouse, br->mask_stencil_pos);
+    sub_v2_v2v2(mdiff, scd.init_mouse, br->mask_stencil_pos);
   }
   else {
-    copy_v2_v2(scd->init_sdim, br->stencil_dimension);
-    copy_v2_v2(scd->init_spos, br->stencil_pos);
-    scd->init_rot = br->mtex.rot;
+    copy_v2_v2(scd.init_sdim, br->stencil_dimension);
+    copy_v2_v2(scd.init_spos, br->stencil_pos);
+    scd.init_rot = br->mtex.rot;
 
-    scd->dim_target = br->stencil_dimension;
-    scd->rot_target = &br->mtex.rot;
-    scd->pos_target = br->stencil_pos;
+    scd.dim_target = br->stencil_dimension;
+    scd.rot_target = &br->mtex.rot;
+    scd.pos_target = br->stencil_pos;
 
-    sub_v2_v2v2(mdiff, scd->init_mouse, br->stencil_pos);
+    sub_v2_v2v2(mdiff, scd.init_mouse, br->stencil_pos);
   }
 
-  scd->lenorig = len_v2(mdiff);
+  scd.lenorig = len_v2(mdiff);
 
-  scd->init_angle = atan2f(mdiff[1], mdiff[0]);
+  scd.init_angle = atan2f(mdiff[1], mdiff[0]);
 }
 
 static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -184,7 +184,7 @@ static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, cons
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *br = BKE_paint_brush(paint);
   const float mvalf[2] = {float(event->mval[0]), float(event->mval[1])};
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   StencilControlData *scd;
   int mask = RNA_enum_get(op->ptr, "texmode");
 
@@ -205,7 +205,7 @@ static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, cons
 
   copy_v2_v2(scd->init_mouse, mvalf);
 
-  stencil_set_target(scd);
+  stencil_set_target(*scd);
 
   scd->mode = RNA_enum_get<StencilControlMode>(op->ptr, "mode");
   scd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
@@ -218,70 +218,70 @@ static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, cons
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void stencil_restore(StencilControlData *scd)
+static void stencil_restore(StencilControlData &scd)
 {
-  copy_v2_v2(scd->dim_target, scd->init_sdim);
-  copy_v2_v2(scd->pos_target, scd->init_spos);
-  *scd->rot_target = scd->init_rot;
+  copy_v2_v2(scd.dim_target, scd.init_sdim);
+  copy_v2_v2(scd.pos_target, scd.init_spos);
+  *scd.rot_target = scd.init_rot;
 }
 
 static void stencil_control_cancel(bContext * /*C*/, wmOperator *op)
 {
-  StencilControlData *scd = static_cast<StencilControlData *>(op->customdata);
+  StencilControlData &scd = *static_cast<StencilControlData *>(op->customdata);
   stencil_restore(scd);
-  MEM_delete(scd);
+  MEM_delete(&scd);
 }
 
-static void stencil_control_calculate(StencilControlData *scd, const int mval[2])
+static void stencil_control_calculate(StencilControlData &scd, const int mval[2])
 {
 #define PIXEL_MARGIN 5
 
   float mdiff[2];
   const float mvalf[2] = {float(mval[0]), float(mval[1])};
-  switch (scd->mode) {
+  switch (scd.mode) {
     case STENCIL_TRANSLATE:
-      sub_v2_v2v2(mdiff, mvalf, scd->init_mouse);
-      add_v2_v2v2(scd->pos_target, scd->init_spos, mdiff);
-      CLAMP(scd->pos_target[0],
-            -scd->dim_target[0] + PIXEL_MARGIN,
-            scd->area_size[0] + scd->dim_target[0] - PIXEL_MARGIN);
+      sub_v2_v2v2(mdiff, mvalf, scd.init_mouse);
+      add_v2_v2v2(scd.pos_target, scd.init_spos, mdiff);
+      CLAMP(scd.pos_target[0],
+            -scd.dim_target[0] + PIXEL_MARGIN,
+            scd.area_size[0] + scd.dim_target[0] - PIXEL_MARGIN);
 
-      CLAMP(scd->pos_target[1],
-            -scd->dim_target[1] + PIXEL_MARGIN,
-            scd->area_size[1] + scd->dim_target[1] - PIXEL_MARGIN);
-      BKE_brush_tag_unsaved_changes(scd->br);
+      CLAMP(scd.pos_target[1],
+            -scd.dim_target[1] + PIXEL_MARGIN,
+            scd.area_size[1] + scd.dim_target[1] - PIXEL_MARGIN);
+      BKE_brush_tag_unsaved_changes(scd.br);
 
       break;
     case STENCIL_SCALE: {
       float len, factor;
-      sub_v2_v2v2(mdiff, mvalf, scd->pos_target);
+      sub_v2_v2v2(mdiff, mvalf, scd.pos_target);
       len = len_v2(mdiff);
-      factor = len / scd->lenorig;
-      copy_v2_v2(mdiff, scd->init_sdim);
-      if (scd->constrain_mode != STENCIL_CONSTRAINT_Y) {
-        mdiff[0] = factor * scd->init_sdim[0];
+      factor = len / scd.lenorig;
+      copy_v2_v2(mdiff, scd.init_sdim);
+      if (scd.constrain_mode != STENCIL_CONSTRAINT_Y) {
+        mdiff[0] = factor * scd.init_sdim[0];
       }
-      if (scd->constrain_mode != STENCIL_CONSTRAINT_X) {
-        mdiff[1] = factor * scd->init_sdim[1];
+      if (scd.constrain_mode != STENCIL_CONSTRAINT_X) {
+        mdiff[1] = factor * scd.init_sdim[1];
       }
       clamp_v2(mdiff, 5.0f, 10000.0f);
-      copy_v2_v2(scd->dim_target, mdiff);
-      BKE_brush_tag_unsaved_changes(scd->br);
+      copy_v2_v2(scd.dim_target, mdiff);
+      BKE_brush_tag_unsaved_changes(scd.br);
       break;
     }
     case STENCIL_ROTATE: {
       float angle;
-      sub_v2_v2v2(mdiff, mvalf, scd->pos_target);
+      sub_v2_v2v2(mdiff, mvalf, scd.pos_target);
       angle = atan2f(mdiff[1], mdiff[0]);
-      angle = scd->init_rot + angle - scd->init_angle;
+      angle = scd.init_rot + angle - scd.init_angle;
       if (angle < 0.0f) {
         angle += float(2 * M_PI);
       }
       if (angle > float(2 * M_PI)) {
         angle -= float(2 * M_PI);
       }
-      *scd->rot_target = angle;
-      BKE_brush_tag_unsaved_changes(scd->br);
+      *scd.rot_target = angle;
+      BKE_brush_tag_unsaved_changes(scd.br);
       break;
     }
   }
@@ -290,11 +290,11 @@ static void stencil_control_calculate(StencilControlData *scd, const int mval[2]
 
 static wmOperatorStatus stencil_control_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  StencilControlData *scd = static_cast<StencilControlData *>(op->customdata);
+  StencilControlData &scd = *static_cast<StencilControlData *>(op->customdata);
 
-  if (event->type == scd->launch_event && event->val == KM_RELEASE) {
-    MEM_delete(scd);
-    WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  if (event->type == scd.launch_event && event->val == KM_RELEASE) {
+    MEM_delete(&scd);
+    WM_event_add_notifier(*C, NC_WINDOW, nullptr);
     return OPERATOR_FINISHED;
   }
 
@@ -305,18 +305,18 @@ static wmOperatorStatus stencil_control_modal(bContext *C, wmOperator *op, const
     case EVT_ESCKEY:
       if (event->val == KM_PRESS) {
         stencil_control_cancel(C, op);
-        WM_event_add_notifier(C, NC_WINDOW, nullptr);
+        WM_event_add_notifier(*C, NC_WINDOW, nullptr);
         return OPERATOR_CANCELLED;
       }
       break;
     case EVT_XKEY:
       if (event->val == KM_PRESS) {
 
-        if (scd->constrain_mode == STENCIL_CONSTRAINT_X) {
-          scd->constrain_mode = STENCIL_CONSTRAINT_NONE;
+        if (scd.constrain_mode == STENCIL_CONSTRAINT_X) {
+          scd.constrain_mode = STENCIL_CONSTRAINT_NONE;
         }
         else {
-          scd->constrain_mode = STENCIL_CONSTRAINT_X;
+          scd.constrain_mode = STENCIL_CONSTRAINT_X;
         }
 
         stencil_control_calculate(scd, event->mval);
@@ -324,11 +324,11 @@ static wmOperatorStatus stencil_control_modal(bContext *C, wmOperator *op, const
       break;
     case EVT_YKEY:
       if (event->val == KM_PRESS) {
-        if (scd->constrain_mode == STENCIL_CONSTRAINT_Y) {
-          scd->constrain_mode = STENCIL_CONSTRAINT_NONE;
+        if (scd.constrain_mode == STENCIL_CONSTRAINT_Y) {
+          scd.constrain_mode = STENCIL_CONSTRAINT_NONE;
         }
         else {
-          scd->constrain_mode = STENCIL_CONSTRAINT_Y;
+          scd.constrain_mode = STENCIL_CONSTRAINT_Y;
         }
 
         stencil_control_calculate(scd, event->mval);
@@ -338,7 +338,7 @@ static wmOperatorStatus stencil_control_modal(bContext *C, wmOperator *op, const
       break;
   }
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -348,7 +348,7 @@ static bool stencil_control_poll(bContext *C)
   PaintMode mode = BKE_paintmode_get_active_from_context(C);
 
   Paint *paint;
-  Brush *br;
+  const Brush *br;
 
   if (!ed::sculpt_paint::paint_supports_texture(mode)) {
     return false;
@@ -447,7 +447,7 @@ static wmOperatorStatus stencil_fit_image_aspect_exec(bContext *C, wmOperator *o
     BKE_brush_tag_unsaved_changes(br);
   }
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -503,7 +503,7 @@ static wmOperatorStatus stencil_reset_transform_exec(bContext *C, wmOperator *op
   }
 
   BKE_brush_tag_unsaved_changes(br);
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -538,8 +538,8 @@ void ED_operatormacros_paint()
                                     "Add new curve point and slide it",
                                     OPTYPE_UNDO);
   ot->description = "Add new curve point and slide it";
-  WM_operatortype_macro_define(ot, "PAINTCURVE_OT_add_point");
-  otmacro = WM_operatortype_macro_define(ot, "PAINTCURVE_OT_slide");
+  WM_operatortype_macro_define(*ot, "PAINTCURVE_OT_add_point");
+  otmacro = &WM_operatortype_macro_define(*ot, "PAINTCURVE_OT_slide");
   RNA_boolean_set(otmacro->ptr, "align", true);
   RNA_boolean_set(otmacro->ptr, "select", false);
 }
@@ -655,7 +655,7 @@ void ED_operatortypes_paint()
   WM_operatortype_append(mask::PAINT_OT_mask_polyline_gesture);
 }
 
-static wmKeyMap *paint_stroke_modal_keymap(wmKeyConfig *keyconf)
+static wmKeyMap *paint_stroke_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {PAINT_STROKE_MODAL_CANCEL, "CANCEL", 0, "Cancel", "Cancel and undo a stroke in progress"},
@@ -667,13 +667,13 @@ static wmKeyMap *paint_stroke_modal_keymap(wmKeyConfig *keyconf)
 
   /* This function is called for each space-type, only needs to add map once. */
   if (!keymap) {
-    keymap = WM_modalkeymap_ensure(keyconf, name, modal_items);
+    keymap = &WM_modalkeymap_ensure(keyconf, name, modal_items);
   }
 
   return keymap;
 }
 
-void ED_keymap_paint(wmKeyConfig *keyconf)
+void ED_keymap_paint(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::sculpt_paint;
   wmKeyMap *keymap;

@@ -48,40 +48,40 @@ static void init_data(ModifierData *md)
   auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
 
   INIT_DEFAULT_STRUCT_AFTER(tmd, modifier);
-  modifier::greasepencil::init_influence_data(&tmd->influence, false);
+  modifier::greasepencil::init_influence_data(tmd->influence, false);
 
-  GreasePencilTimeModifierSegment *segment = MEM_new<GreasePencilTimeModifierSegment>(__func__);
-  STRNCPY_UTF8(segment->name, DATA_("Segment"));
-  tmd->segments_array = segment;
+  GreasePencilTimeModifierSegment &segment = *MEM_new<GreasePencilTimeModifierSegment>(__func__);
+  STRNCPY_UTF8(segment.name, DATA_("Segment"));
+  tmd->segments_array = &segment;
   tmd->segments_num = 1;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *tmd = reinterpret_cast<const GreasePencilTimeModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilTimeModifierData *>(target);
+  const auto &tmd = *reinterpret_cast<const GreasePencilTimeModifierData *>(md);
+  auto &tmmd = reinterpret_cast<GreasePencilTimeModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
+  modifier::greasepencil::free_influence_data(tmmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&tmd->influence, &tmmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(tmd.influence, tmmd.influence, flag);
 
-  tmmd->segments_array = static_cast<GreasePencilTimeModifierSegment *>(
-      MEM_dupalloc(tmd->segments_array));
+  tmmd.segments_array = static_cast<GreasePencilTimeModifierSegment *>(
+      MEM_dupalloc(tmd.segments_array));
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&tmd->influence);
+  auto &tmd = *reinterpret_cast<GreasePencilTimeModifierData *>(md);
+  modifier::greasepencil::free_influence_data(tmd.influence);
 
-  MEM_SAFE_DELETE(tmd->segments_array);
+  MEM_SAFE_DELETE(tmd.segments_array);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&tmd->influence, ob, walk, user_data);
+  auto &tmd = reinterpret_cast<GreasePencilTimeModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(tmd.influence, ob, walk, user_data);
 }
 
 struct FrameRange {
@@ -479,20 +479,20 @@ static void fill_scene_timeline(const GreasePencilTimeModifierData &tmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
 
-  auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
-  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
+  const auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
+  const Scene &scene = *DEG_get_evaluated_scene(ctx->depsgraph);
   /* Just include the current frame for now. The method can be applied to arbitrary ranges. */
-  const FrameRange dst_keyframe_range = {scene->r.cfra, scene->r.cfra};
+  const FrameRange dst_keyframe_range = {scene.r.cfra, scene.r.cfra};
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  const GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
 
   IndexMaskMemory mask_memory;
   const IndexMask layer_mask = modifier::greasepencil::get_filtered_layer_mask(
@@ -505,7 +505,7 @@ static void modify_geometry_set(ModifierData *md,
     const Map<int, GreasePencilFrame> &src_frames = layer.frames();
 
     Map<int, GreasePencilFrame> new_frames;
-    fill_scene_timeline(*tmd, *scene, src_frames, sorted_keys, dst_keyframe_range, new_frames);
+    fill_scene_timeline(*tmd, scene, src_frames, sorted_keys, dst_keyframe_range, new_frames);
     layer.frames_for_write() = std::move(new_frames);
     layer.tag_frames_map_keys_changed();
   });
@@ -516,9 +516,9 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  auto *tmd = static_cast<GreasePencilTimeModifierData *>(ptr->data);
-  const auto mode = RNA_enum_get<GreasePencilTimeModifierMode>(ptr, "mode");
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  auto *tmd = static_cast<GreasePencilTimeModifierData *>(ptr.data);
+  const auto mode = RNA_enum_get<GreasePencilTimeModifierMode>(&ptr, "mode");
   const bool use_fixed_offset = (mode == MOD_GREASE_PENCIL_TIME_MODE_FIX);
   const bool use_custom_range = !ELEM(
       mode, MOD_GREASE_PENCIL_TIME_MODE_FIX, MOD_GREASE_PENCIL_TIME_MODE_CHAIN);
@@ -526,20 +526,20 @@ static void panel_draw(const bContext *C, Panel *panel)
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   col = &layout.column(false);
 
   const char *text = use_fixed_offset ? IFACE_("Frame") : IFACE_("Frame Offset");
-  col->prop(ptr, "offset", UI_ITEM_NONE, text, ICON_NONE);
+  col->prop(&ptr, "offset", UI_ITEM_NONE, text, ICON_NONE);
 
   row = &col->row(false);
   row->active_set(!use_fixed_offset);
-  row->prop(ptr, "frame_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
+  row->prop(&ptr, "frame_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
 
   row = &layout.row(false);
   row->active_set(!use_fixed_offset);
-  row->prop(ptr, "use_keep_loop", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_keep_loop", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (mode == MOD_GREASE_PENCIL_TIME_MODE_CHAIN) {
     row = &layout.row(false);
@@ -549,9 +549,9 @@ static void panel_draw(const bContext *C, Panel *panel)
                         const_cast<bContext *>(C),
                         "MOD_UL_grease_pencil_time_modifier_segments",
                         "",
-                        ptr,
+                        &ptr,
                         "segments",
-                        ptr,
+                        &ptr,
                         "segment_active_index",
                         nullptr,
                         3,
@@ -574,7 +574,7 @@ static void panel_draw(const bContext *C, Panel *panel)
 
     if (tmd->segments().index_range().contains(tmd->segment_active_index)) {
       PointerRNA segment_ptr = RNA_pointer_create_discrete(
-          ptr->owner_id,
+          ptr.owner_id,
           RNA_GreasePencilTimeModifierSegment,
           &tmd->segments()[tmd->segment_active_index]);
 
@@ -587,23 +587,24 @@ static void panel_draw(const bContext *C, Panel *panel)
     }
   }
 
-  ui::PanelLayout custom_range_panel_layout = layout.panel_prop(C, ptr, "open_custom_range_panel");
+  ui::PanelLayout custom_range_panel_layout = layout.panel_prop(
+      C, &ptr, "open_custom_range_panel");
   if (ui::Layout *header = custom_range_panel_layout.header) {
     header->use_property_split_set(false);
     header->active_set(use_custom_range);
-    header->prop(ptr, "use_custom_frame_range", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    header->prop(&ptr, "use_custom_frame_range", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   if (ui::Layout *body = custom_range_panel_layout.body) {
     body->use_property_split_set(true);
-    body->active_set(use_custom_range && RNA_boolean_get(ptr, "use_custom_frame_range"));
+    body->active_set(use_custom_range && RNA_boolean_get(&ptr, "use_custom_frame_range"));
 
     col = &body->column(true);
-    col->prop(ptr, "frame_start", UI_ITEM_NONE, IFACE_("Frame Start"), ICON_NONE);
-    col->prop(ptr, "frame_end", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
+    col->prop(&ptr, "frame_start", UI_ITEM_NONE, IFACE_("Frame Start"), ICON_NONE);
+    col->prop(&ptr, "frame_end", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
   }
@@ -626,33 +627,33 @@ static void segment_list_item_draw(uiList * /*ui_list*/,
   row.prop(itemptr, "name", ui::ITEM_R_NO_BG, "", ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilTime, panel_draw);
 
-  uiListType *list_type = MEM_new_zeroed<uiListType>("Grease Pencil Time modifier segments");
-  STRNCPY_UTF8(list_type->idname, "MOD_UL_grease_pencil_time_modifier_segments");
-  list_type->draw_item = segment_list_item_draw;
-  WM_uilisttype_add(list_type);
+  uiListType &list_type = *MEM_new_zeroed<uiListType>("Grease Pencil Time modifier segments");
+  STRNCPY_UTF8(list_type.idname, "MOD_UL_grease_pencil_time_modifier_segments");
+  list_type.draw_item = segment_list_item_draw;
+  WM_uilisttype_add(&list_type);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *tmd = reinterpret_cast<const GreasePencilTimeModifierData *>(md);
+  const auto &tmd = reinterpret_cast<const GreasePencilTimeModifierData &>(md);
 
-  writer->write_struct(tmd);
-  modifier::greasepencil::write_influence_data(writer, &tmd->influence);
+  writer.write_struct(&tmd);
+  modifier::greasepencil::write_influence_data(writer, tmd.influence);
 
-  writer->write_struct_array(tmd->segments_num, tmd->segments_array);
+  writer.write_struct_array(tmd.segments_num, tmd.segments_array);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
+  auto &tmd = reinterpret_cast<GreasePencilTimeModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &tmd->influence);
+  modifier::greasepencil::read_influence_data(reader, tmd.influence);
 
-  BLO_read_array_and_validate_size(reader, &tmd->segments_array, &tmd->segments_num);
+  BLO_read_array_and_validate_size(&reader, &tmd.segments_array, &tmd.segments_num);
 }
 
 ModifierTypeInfo modifierType_GreasePencilTime = {

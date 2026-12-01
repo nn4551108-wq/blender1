@@ -64,13 +64,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Image"_ustr);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_alpha_over", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_alpha_over", inputs, outputs);
 }
 
 /* If straight_alpha is true, then the foreground is in straight alpha form and would need to be
@@ -179,7 +179,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeAlphaOver"_ustr, CMP_NODE_ALPHAOVER);
+  cmp_node_type_base(ntype, "CompositorNodeAlphaOver"_ustr, CMP_NODE_ALPHAOVER);
   ntype.ui_name = "Alpha Over";
   ntype.ui_description = "Overlay a foreground image onto a background image";
   ntype.enum_name_legacy = "ALPHAOVER";

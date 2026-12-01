@@ -123,7 +123,7 @@ void EuclideanResectionAnsarDaniilidis(const Mat2X& x_camera,
 bool EuclideanResectionEPnP(const Mat2X& x_camera,
                             const Mat3X& X_world,
                             Mat3* R,
-                            Vec3* t);
+                            Vec3& t);
 
 /**
  * Computes the extrinsic parameters, R and t for a calibrated camera from 4 or
@@ -140,8 +140,8 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
  */
 bool EuclideanResectionPPnP(const Mat2X& x_camera,
                             const Mat3X& X_world,
-                            Mat3* R,
-                            Vec3* t);
+                            Mat3& R,
+                            Vec3& t);
 
 }  // namespace euclidean_resection
 }  // namespace libmv

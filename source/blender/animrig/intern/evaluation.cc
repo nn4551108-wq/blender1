@@ -43,10 +43,10 @@ void blend_layer_results(EvaluationResult &final_result,
  * an evaluated copy) and update that too.
  */
 void apply_evaluation_result(const EvaluationResult &evaluation_result,
-                             PointerRNA &animated_id_ptr,
+                             const PointerRNA &animated_id_ptr,
                              bool flush_to_original);
 
-EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
+EvaluationResult evaluate_action(const PointerRNA &animated_id_ptr,
                                  Action &action,
                                  const slot_handle_t slot_handle,
                                  const AnimationEvalContext &anim_eval_context,
@@ -82,7 +82,7 @@ EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
   return result;
 }
 
-void evaluate_and_apply_action(PointerRNA &animated_id_ptr,
+void evaluate_and_apply_action(const PointerRNA &animated_id_ptr,
                                Action &action,
                                const slot_handle_t slot_handle,
                                const AnimationEvalContext &anim_eval_context,
@@ -99,16 +99,16 @@ void evaluate_and_apply_action(PointerRNA &animated_id_ptr,
 }
 
 /* Copy of the same-named function in anim_sys.cc, with the check on action groups removed. */
-static bool is_fcurve_evaluatable(const FCurve *fcu)
+static bool is_fcurve_evaluatable(const FCurve &fcu)
 {
-  if (fcu->rna_path().is_empty()) {
+  if (fcu.rna_path().is_empty()) {
     return false;
   }
 
   /* Not checking for FCURVE_DISABLED here, because those FCurves may still be evaluatable for
    * other users of the same slot. See #135666. This is safe to do since this function isn't called
    * for drivers. */
-  if (fcu->flag & FCURVE_MUTED) {
+  if (fcu.flag & FCURVE_MUTED) {
     return false;
   }
   if (BKE_fcurve_is_empty(fcu)) {
@@ -119,9 +119,9 @@ static bool is_fcurve_evaluatable(const FCurve *fcu)
 
 /* Copy of the same-named function in anim_sys.cc, but with the special handling for NLA strips
  * removed. */
-static void animsys_construct_orig_pointer_rna(const PointerRNA *ptr, PointerRNA *ptr_orig)
+static void animsys_construct_orig_pointer_rna(const PointerRNA &ptr, PointerRNA &ptr_orig)
 {
-  *ptr_orig = *ptr;
+  ptr_orig = ptr;
   /* Original note from anim_sys.cc:
    * -----------
    * NOTE: nlastrip_evaluate_controls() creates PointerRNA with ID of nullptr. Technically, this is
@@ -130,24 +130,24 @@ static void animsys_construct_orig_pointer_rna(const PointerRNA *ptr, PointerRNA
    * We do special trickery here as well, to quickly go from evaluated to original NlaStrip.
    * -----------
    * And this is all not ported to the new layered animation system. */
-  BLI_assert_msg(ptr->owner_id, "NLA support was not ported to the layered animation system");
-  ptr_orig->owner_id = ptr_orig->owner_id->orig_id;
-  ptr_orig->data = ptr_orig->owner_id;
+  BLI_assert_msg(ptr.owner_id, "NLA support was not ported to the layered animation system");
+  ptr_orig.owner_id = ptr_orig.owner_id->orig_id;
+  ptr_orig.data = ptr_orig.owner_id;
 }
 
 /* Copy of the same-named function in anim_sys.cc. */
-static void animsys_write_orig_anim_rna(PointerRNA *ptr,
+static void animsys_write_orig_anim_rna(const PointerRNA &ptr,
                                         const ParsedRNAPathRef rna_path,
                                         const int array_index,
                                         const float value)
 {
   PointerRNA ptr_orig;
-  animsys_construct_orig_pointer_rna(ptr, &ptr_orig);
+  animsys_construct_orig_pointer_rna(ptr, ptr_orig);
 
   PathResolvedRNA orig_anim_rna;
   /* TODO(sergey): Should be possible to cache resolved path in dependency graph somehow. */
-  if (BKE_animsys_rna_path_resolve(&ptr_orig, rna_path, array_index, &orig_anim_rna)) {
-    BKE_animsys_write_to_rna_path(&orig_anim_rna, value);
+  if (BKE_animsys_rna_path_resolve(ptr_orig, rna_path, array_index, orig_anim_rna)) {
+    BKE_animsys_write_to_rna_path(orig_anim_rna, value);
   }
 }
 
@@ -170,7 +170,7 @@ static Span<FCurve *> fcurves_to_evaluate(const Span<FCurve *> fcurves,
   return r_filtered_fcurves;
 }
 
-static EvaluationResult evaluate_keyframe_data(PointerRNA &animated_id_ptr,
+static EvaluationResult evaluate_keyframe_data(const PointerRNA &animated_id_ptr,
                                                StripKeyframeData &strip_data,
                                                const slot_handle_t slot_handle,
                                                const AnimationEvalContext &offset_eval_context,
@@ -194,14 +194,14 @@ static EvaluationResult evaluate_keyframe_data(PointerRNA &animated_id_ptr,
 
   /* RNA path resolution may access data for writing and is not safe to parallelize here. */
   for (const int i : fcurves.index_range()) {
-    FCurve *fcu = fcurves[i];
+    const FCurve &fcu = *fcurves[i];
     if (!is_fcurve_evaluatable(fcu)) {
       continue;
     }
 
     PathResolvedRNA &anim_rna = resolved_rna[i];
     if (!BKE_animsys_rna_path_resolve(
-            &animated_id_ptr, fcu->rna_path_parsed(), fcu->array_index, &anim_rna))
+            animated_id_ptr, fcu.rna_path_parsed(), fcu.array_index, anim_rna))
     {
       continue;
     }
@@ -239,7 +239,7 @@ static EvaluationResult evaluate_keyframe_data(PointerRNA &animated_id_ptr,
 }
 
 void apply_evaluation_result(const EvaluationResult &evaluation_result,
-                             PointerRNA &animated_id_ptr,
+                             const PointerRNA &animated_id_ptr,
                              const bool flush_to_original)
 {
   for (const auto &channel_result : evaluation_result.items()) {
@@ -248,18 +248,18 @@ void apply_evaluation_result(const EvaluationResult &evaluation_result,
     const float animated_value = anim_prop.value;
     PathResolvedRNA anim_rna = anim_prop.prop_rna;
 
-    BKE_animsys_write_to_rna_path(&anim_rna, animated_value);
+    BKE_animsys_write_to_rna_path(anim_rna, animated_value);
 
     if (flush_to_original) {
       /* Convert the StringRef to a `const char *`, as the rest of the RNA path handling code in
        * BKE still uses `char *` instead of `StringRef`. */
       animsys_write_orig_anim_rna(
-          &animated_id_ptr, prop_ident.rna_path, prop_ident.array_index, animated_value);
+          animated_id_ptr, prop_ident.rna_path, prop_ident.array_index, animated_value);
     }
   }
 }
 
-static EvaluationResult evaluate_strip(PointerRNA &animated_id_ptr,
+static EvaluationResult evaluate_strip(const PointerRNA &animated_id_ptr,
                                        Action &owning_action,
                                        Strip &strip,
                                        const slot_handle_t slot_handle,
@@ -328,7 +328,7 @@ void blend_layer_results(EvaluationResult &final_result,
 
 namespace internal {
 
-EvaluationResult evaluate_layer(PointerRNA &animated_id_ptr,
+EvaluationResult evaluate_layer(const PointerRNA &animated_id_ptr,
                                 Action &owning_action,
                                 Layer &layer,
                                 const slot_handle_t slot_handle,

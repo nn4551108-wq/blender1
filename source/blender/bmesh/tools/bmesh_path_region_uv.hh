@@ -18,7 +18,7 @@ LinkNode *BM_mesh_calc_path_uv_region_vert(BMesh *bm,
                                            BMElem *ele_src,
                                            BMElem *ele_dst,
                                            int cd_loop_uv_offset,
-                                           bool (*filter_fn)(BMLoop *, void *user_data),
+                                           bool (*filter_fn)(const BMLoop &, void *user_data),
                                            void *user_data) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3);
 
@@ -26,7 +26,7 @@ LinkNode *BM_mesh_calc_path_uv_region_edge(BMesh *bm,
                                            BMElem *ele_src,
                                            BMElem *ele_dst,
                                            int cd_loop_uv_offset,
-                                           bool (*filter_fn)(BMLoop *, void *user_data),
+                                           bool (*filter_fn)(const BMLoop &, void *user_data),
                                            void *user_data) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3);
 

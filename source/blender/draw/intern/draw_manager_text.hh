@@ -18,13 +18,13 @@ struct Object;
 struct UnitSettings;
 struct View3D;
 
-DRWTextStore *DRW_text_cache_create();
-void DRW_text_cache_destroy(DRWTextStore *dt);
+DRWTextStore &DRW_text_cache_create();
+void DRW_text_cache_destroy(const DRWTextStore *dt);
 
 /* `draw_manager.cc` */
 DRWTextStore *DRW_text_cache_ensure();
 
-void DRW_text_cache_add(DRWTextStore *dt,
+void DRW_text_cache_add(DRWTextStore &dt,
                         const float co[3],
                         const char *str,
                         int str_len,
@@ -39,7 +39,7 @@ void DRW_text_cache_draw(DRWTextStore *dt, const ARegion *region, const View3D *
 
 void DRW_text_edit_mesh_measure_stats(const ARegion *region,
                                       const View3D *v3d,
-                                      const Object *ob,
+                                      const Object &ob,
                                       const UnitSettings &unit,
                                       DRWTextStore *dt = DRW_text_cache_ensure());
 

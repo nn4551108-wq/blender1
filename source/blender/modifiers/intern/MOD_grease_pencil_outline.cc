@@ -55,49 +55,49 @@ static void init_data(ModifierData *md)
 {
   auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(omd, modifier);
-  modifier::greasepencil::init_influence_data(&omd->influence, false);
+  modifier::greasepencil::init_influence_data(omd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOutlineModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilOutlineModifierData *>(target);
+  const auto &omd = *reinterpret_cast<const GreasePencilOutlineModifierData *>(md);
+  auto &tmmd = reinterpret_cast<GreasePencilOutlineModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
+  modifier::greasepencil::free_influence_data(tmmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&omd->influence, &tmmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(omd.influence, tmmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&omd->influence);
+  auto &omd = *reinterpret_cast<GreasePencilOutlineModifierData *>(md);
+  modifier::greasepencil::free_influence_data(omd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&omd->influence, ob, walk, user_data);
-  walk(user_data, ob, reinterpret_cast<ID **>(&omd->outline_material), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&omd->object), IDWALK_CB_NOP);
+  auto &omd = reinterpret_cast<GreasePencilOutlineModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(omd.influence, ob, walk, user_data);
+  walk(user_data, ob, reinterpret_cast<ID **>(&omd.outline_material), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&omd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
-  if (ctx->scene->camera) {
+  const auto &omd = reinterpret_cast<GreasePencilOutlineModifierData &>(md);
+  if (ctx.scene->camera) {
     DEG_add_object_relation(
-        ctx->node, ctx->scene->camera, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
+        ctx.node, *ctx.scene->camera, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
     DEG_add_object_relation(
-        ctx->node, ctx->scene->camera, DEG_OB_COMP_PARAMETERS, "Grease Pencil Outline Modifier");
+        ctx.node, *ctx.scene->camera, DEG_OB_COMP_PARAMETERS, "Grease Pencil Outline Modifier");
   }
-  if (omd->object != nullptr) {
+  if (omd.object != nullptr) {
     DEG_add_object_relation(
-        ctx->node, omd->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
+        ctx.node, *omd.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
   }
   DEG_add_object_relation(
-      ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
+      ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Outline Modifier");
 }
 
 /**
@@ -196,7 +196,7 @@ static void modify_drawing(const GreasePencilOutlineModifierData &omd,
   const float outline_offset = (omd.flag & MOD_GREASE_PENCIL_OUTLINE_KEEP_SHAPE) != 0 ? -radius :
                                                                                         0.0f;
   const int mat_nr = (omd.outline_material ?
-                          BKE_object_material_index_get(ctx.object, omd.outline_material) :
+                          BKE_object_material_index_get(*ctx.object, omd.outline_material) :
                           -1);
 
   bke::CurvesGeometry curves = ed::greasepencil::create_curves_outline(
@@ -230,7 +230,7 @@ static void modify_drawing(const GreasePencilOutlineModifierData &omd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
@@ -238,16 +238,16 @@ static void modify_geometry_set(ModifierData *md,
 
   const auto &omd = *reinterpret_cast<const GreasePencilOutlineModifierData *>(md);
 
-  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
-  if (!scene->camera) {
+  const Scene &scene = *DEG_get_evaluated_scene(ctx->depsgraph);
+  if (!scene.camera) {
     return;
   }
-  const float4x4 viewinv = scene->camera->world_to_object();
+  const float4x4 viewinv = scene.camera->world_to_object();
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -268,24 +268,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_keep_shape", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "subdivision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "sample_length", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "outline_material", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_keep_shape", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "subdivision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "sample_length", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "outline_material", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  Scene *scene = CTX_data_scene(C);
-  if (scene->camera == nullptr) {
+  const Scene &scene = *CTX_data_scene(C);
+  if (scene.camera == nullptr) {
     layout.label(RPT_("Outline requires an active camera"), ICON_STATUS_ERROR);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -294,24 +294,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilOutline, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOutlineModifierData *>(md);
+  const auto &omd = reinterpret_cast<const GreasePencilOutlineModifierData &>(md);
 
-  writer->write_struct(omd);
-  modifier::greasepencil::write_influence_data(writer, &omd->influence);
+  writer.write_struct(&omd);
+  modifier::greasepencil::write_influence_data(writer, omd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
+  auto &omd = reinterpret_cast<GreasePencilOutlineModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &omd->influence);
+  modifier::greasepencil::read_influence_data(reader, omd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilOutline = {

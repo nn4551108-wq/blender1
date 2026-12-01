@@ -97,7 +97,7 @@ const FEdge *ViewMap::getClosestFEdge(real x, real y) const
 {
   // find the closest of this candidates:
   real minDist = DBL_MAX;
-  FEdge *winner = nullptr;
+  const FEdge *winner = nullptr;
   for (fedges_container::const_iterator fe = _FEdges.begin(), feend = _FEdges.end(); fe != feend;
        fe++)
   {
@@ -117,7 +117,7 @@ const ViewEdge *ViewMap::getClosestViewEdge(real x, real y) const
 {
   // find the closest of this candidates:
   real minDist = DBL_MAX;
-  FEdge *winner = nullptr;
+  const FEdge *winner = nullptr;
   for (fedges_container::const_iterator fe = _FEdges.begin(), feend = _FEdges.end(); fe != feend;
        fe++)
   {
@@ -136,26 +136,26 @@ const ViewEdge *ViewMap::getClosestViewEdge(real x, real y) const
   return winner->viewedge();
 }
 
-TVertex *ViewMap::CreateTVertex(const Vec3r &iA3D,
+TVertex &ViewMap::CreateTVertex(const Vec3r &iA3D,
                                 const Vec3r &iA2D,
-                                FEdge *iFEdgeA,
+                                FEdge &iFEdgeA,
                                 const Vec3r &iB3D,
                                 const Vec3r &iB2D,
-                                FEdge *iFEdgeB,
+                                FEdge &iFEdgeB,
                                 const Id &id)
 {
-  ViewShape *vshapeA = iFEdgeA->viewedge()->viewShape();
-  SShape *shapeA = iFEdgeA->shape();
-  ViewShape *vshapeB = iFEdgeB->viewedge()->viewShape();
-  SShape *shapeB = iFEdgeB->shape();
+  ViewShape &vshapeA = *iFEdgeA.viewedge()->viewShape();
+  SShape &shapeA = *iFEdgeA.shape();
+  ViewShape &vshapeB = *iFEdgeB.viewedge()->viewShape();
+  SShape &shapeB = *iFEdgeB.shape();
 
-  SVertex *Ia = shapeA->CreateSVertex(iA3D, iA2D, iFEdgeA->vertexA()->getId());
-  SVertex *Ib = shapeB->CreateSVertex(iB3D, iB2D, iFEdgeB->vertexA()->getId());
+  SVertex &Ia = shapeA.CreateSVertex(iA3D, iA2D, iFEdgeA.vertexA()->getId());
+  SVertex &Ib = shapeB.CreateSVertex(iB3D, iB2D, iFEdgeB.vertexA()->getId());
 
   // depending on which of these 2 svertices is the nearest from the viewpoint, we're going to
   // build the TVertex by giving them in an order or another (the first one must be the nearest)
-  real dista = Ia->point2D()[2];
-  real distb = Ib->point2D()[2];
+  real dista = Ia.point2D()[2];
+  real distb = Ib.point2D()[2];
 
   TVertex *tvertex;
   if (dista < distb) {
@@ -169,25 +169,25 @@ TVertex *ViewMap::CreateTVertex(const Vec3r &iA3D,
 
   // add these vertices to the view map
   AddViewVertex(tvertex);
-  AddSVertex(Ia);
-  AddSVertex(Ib);
+  AddSVertex(&Ia);
+  AddSVertex(&Ib);
 
   // and this T Vertex to the view shapes:
-  vshapeA->AddVertex(tvertex);
-  vshapeB->AddVertex(tvertex);
+  vshapeA.AddVertex(tvertex);
+  vshapeB.AddVertex(tvertex);
 
-  return tvertex;
+  return *tvertex;
 }
 
-ViewVertex *ViewMap::InsertViewVertex(SVertex *iVertex, vector<ViewEdge *> &newViewEdges)
+ViewVertex *ViewMap::InsertViewVertex(SVertex &iVertex, vector<ViewEdge *> &newViewEdges)
 {
-  NonTVertex *vva = dynamic_cast<NonTVertex *>(iVertex->viewvertex());
+  NonTVertex *vva = dynamic_cast<NonTVertex *>(iVertex.viewvertex());
   if (vva) {
     return vva;
   }
   // because it is not already a ViewVertex, this SVertex must have only 2 FEdges. The incoming one
   // still belongs to ioEdge, the outgoing one now belongs to newVEdge
-  const vector<FEdge *> &fedges = iVertex->fedges();
+  const vector<FEdge *> &fedges = iVertex.fedges();
   if (fedges.size() != 2) {
     cerr << "ViewMap warning: Can't split the ViewEdge" << endl;
     return nullptr;
@@ -196,51 +196,51 @@ ViewVertex *ViewMap::InsertViewVertex(SVertex *iVertex, vector<ViewEdge *> &newV
   for (vector<FEdge *>::const_iterator fe = fedges.begin(), feend = fedges.end(); fe != feend;
        ++fe)
   {
-    if ((*fe)->vertexB() == iVertex) {
+    if ((*fe)->vertexB() == &iVertex) {
       fend = (*fe);
     }
-    if ((*fe)->vertexA() == iVertex) {
+    if ((*fe)->vertexA() == &iVertex) {
       fbegin = (*fe);
     }
     if ((fbegin != nullptr) && (fend != nullptr)) {
       break;
     }
   }
-  ViewEdge *ioEdge = fbegin->viewedge();
-  ViewShape *vshape = ioEdge->viewShape();
-  vva = new NonTVertex(iVertex);
+  ViewEdge &ioEdge = *fbegin->viewedge();
+  ViewShape &vshape = *ioEdge.viewShape();
+  vva = new NonTVertex(&iVertex);
   // if the ViewEdge is a closed loop, we don't create a new VEdge
-  if (ioEdge->A() == nullptr) {
+  if (ioEdge.A() == nullptr) {
     // closed loop
-    ioEdge->setA(vva);
-    ioEdge->setB(vva);
+    ioEdge.setA(vva);
+    ioEdge.setB(vva);
     // update sshape
-    vshape->sshape()->RemoveEdgeFromChain(ioEdge->fedgeA());
-    vshape->sshape()->RemoveEdgeFromChain(ioEdge->fedgeB());
+    vshape.sshape()->RemoveEdgeFromChain(ioEdge.fedgeA());
+    vshape.sshape()->RemoveEdgeFromChain(ioEdge.fedgeB());
 
-    ioEdge->setFEdgeA(fbegin);
-    ioEdge->setFEdgeB(fend);
+    ioEdge.setFEdgeA(fbegin);
+    ioEdge.setFEdgeB(fend);
 
     // Update FEdges
     fend->setNextEdge(nullptr);
     fbegin->setPreviousEdge(nullptr);
 
     // update new View Vertex:
-    vva->AddOutgoingViewEdge(ioEdge);
-    vva->AddIncomingViewEdge(ioEdge);
+    vva->AddOutgoingViewEdge(&ioEdge);
+    vva->AddIncomingViewEdge(&ioEdge);
 
-    vshape->sshape()->AddChain(ioEdge->fedgeA());
-    vshape->sshape()->AddChain(ioEdge->fedgeB());
+    vshape.sshape()->AddChain(ioEdge.fedgeA());
+    vshape.sshape()->AddChain(ioEdge.fedgeB());
   }
   else {
     // Create new ViewEdge
-    ViewEdge *newVEdge = new ViewEdge(vva, ioEdge->B(), fbegin, ioEdge->fedgeB(), vshape);
-    newVEdge->setId(Id(ioEdge->getId().getFirst(), ioEdge->getId().getSecond() + 1));
-    newVEdge->setNature(ioEdge->getNature());
+    ViewEdge *newVEdge = new ViewEdge(vva, ioEdge.B(), fbegin, ioEdge.fedgeB(), &vshape);
+    newVEdge->setId(Id(ioEdge.getId().getFirst(), ioEdge.getId().getSecond() + 1));
+    newVEdge->setNature(ioEdge.getNature());
     // newVEdge->UpdateFEdges(); // done in the ViewEdge constructor
     // Update old ViewEdge
-    ioEdge->setB(vva);
-    ioEdge->setFEdgeB(fend);
+    ioEdge.setB(vva);
+    ioEdge.setFEdgeB(fend);
 
     // Update FEdges
     fend->setNextEdge(nullptr);
@@ -248,24 +248,24 @@ ViewVertex *ViewMap::InsertViewVertex(SVertex *iVertex, vector<ViewEdge *> &newV
 
     // update new View Vertex:
     vva->AddOutgoingViewEdge(newVEdge);
-    vva->AddIncomingViewEdge(ioEdge);
+    vva->AddIncomingViewEdge(&ioEdge);
 
     NonTVertex *vvb = dynamic_cast<NonTVertex *>(newVEdge->B());
     if (vvb) {
-      vvb->Replace(ioEdge, newVEdge);
+      vvb->Replace(&ioEdge, newVEdge);
     }
 
     // update ViewShape
     // vshape->AddEdge(newVEdge);
     // update SShape
-    vshape->sshape()->AddChain(fbegin);
+    vshape.sshape()->AddChain(fbegin);
     // update ViewMap
     //_VEdges.push_back(newVEdge);
     newViewEdges.push_back(newVEdge);
   }
 
   // update ViewShape
-  vshape->AddVertex(vva);
+  vshape.AddVertex(vva);
 
   // update ViewMap
   _VVertices.push_back(vva);
@@ -295,14 +295,14 @@ FEdge *ViewMap::Connect(FEdge *ioEdge, SVertex *ioVertex, vector<ViewEdge *> &oN
 // is dve1 before dve2 ? (does it have a smaller angle ?)
 static bool ViewEdgeComp(ViewVertex::directedViewEdge &dve1, ViewVertex::directedViewEdge &dve2)
 {
-  FEdge *fe1;
+  const FEdge *fe1;
   if (dve1.second) {
     fe1 = dve1.first->fedgeB();
   }
   else {
     fe1 = dve1.first->fedgeA();
   }
-  FEdge *fe2;
+  const FEdge *fe2;
   if (dve2.second) {
     fe2 = dve2.first->fedgeB();
   }
@@ -407,7 +407,7 @@ void TVertex::setBackEdgeB(ViewEdge *iBackEdgeB, bool incoming)
   }
 }
 
-void TVertex::Replace(ViewEdge *iOld, ViewEdge *iNew)
+void TVertex::Replace(const ViewEdge *iOld, ViewEdge *iNew)
 {
   // theoretically, we only replace edges for which this
   // view vertex is the B vertex
@@ -530,7 +530,7 @@ ViewVertexInternal::orientedViewEdgeIterator TVertex::edgesEnd()
       _sortedEdges.begin(), _sortedEdges.end(), _sortedEdges.end());
 }
 
-ViewVertexInternal::orientedViewEdgeIterator TVertex::edgesIterator(ViewEdge *iEdge)
+ViewVertexInternal::orientedViewEdgeIterator TVertex::edgesIterator(const ViewEdge *iEdge)
 {
   for (edge_pointers_container::iterator it = _sortedEdges.begin(), itend = _sortedEdges.end();
        it != itend;
@@ -644,7 +644,7 @@ ViewVertexInternal::orientedViewEdgeIterator NonTVertex::edgesEnd()
       _ViewEdges.begin(), _ViewEdges.end(), _ViewEdges.end());
 }
 
-ViewVertexInternal::orientedViewEdgeIterator NonTVertex::edgesIterator(ViewEdge *iEdge)
+ViewVertexInternal::orientedViewEdgeIterator NonTVertex::edgesIterator(const ViewEdge *iEdge)
 {
   for (edges_container::iterator it = _ViewEdges.begin(), itend = _ViewEdges.end(); it != itend;
        it++)
@@ -802,11 +802,11 @@ ViewShape::~ViewShape()
   }
 }
 
-void ViewShape::RemoveEdge(ViewEdge *iViewEdge)
+void ViewShape::RemoveEdge(ViewEdge &iViewEdge)
 {
-  FEdge *fedge = iViewEdge->fedgeA();
+  const FEdge *fedge = iViewEdge.fedgeA();
   for (vector<ViewEdge *>::iterator ve = _Edges.begin(), veend = _Edges.end(); ve != veend; ve++) {
-    if (iViewEdge == (*ve)) {
+    if (&iViewEdge == (*ve)) {
       _Edges.erase(ve);
       _SShape->RemoveEdge(fedge);
       break;
@@ -814,7 +814,7 @@ void ViewShape::RemoveEdge(ViewEdge *iViewEdge)
   }
 }
 
-void ViewShape::RemoveVertex(ViewVertex *iViewVertex)
+void ViewShape::RemoveVertex(const ViewVertex *iViewVertex)
 {
   for (vector<ViewVertex *>::iterator vv = _Vertices.begin(), vvend = _Vertices.end(); vv != vvend;
        vv++)

@@ -65,58 +65,58 @@ struct IDNameLib_Map {
   BLI_mempool *type_maps_keys_pool;
 };
 
-static IDNameLib_TypeMap *main_idmap_from_idcode(IDNameLib_Map *id_map, short id_type)
+static IDNameLib_TypeMap *main_idmap_from_idcode(IDNameLib_Map &id_map, short id_type)
 {
-  if (id_map->idmap_types & MAIN_IDMAP_TYPE_NAME) {
+  if (id_map.idmap_types & MAIN_IDMAP_TYPE_NAME) {
     for (int i = 0; i < INDEX_ID_MAX; i++) {
-      if (id_map->type_maps[i].id_type == id_type) {
-        return &id_map->type_maps[i];
+      if (id_map.type_maps[i].id_type == id_type) {
+        return &id_map.type_maps[i];
       }
     }
   }
   return nullptr;
 }
 
-IDNameLib_Map *BKE_main_idmap_create(Main *bmain,
+IDNameLib_Map &BKE_main_idmap_create(Main *bmain,
                                      const bool create_valid_ids_set,
                                      Main *old_bmain,
                                      const int idmap_types)
 {
-  IDNameLib_Map *id_map = MEM_new_uninitialized<IDNameLib_Map>(__func__);
-  id_map->bmain = bmain;
-  id_map->idmap_types = idmap_types;
+  IDNameLib_Map &id_map = *MEM_new_uninitialized<IDNameLib_Map>(__func__);
+  id_map.bmain = bmain;
+  id_map.idmap_types = idmap_types;
 
   int index = 0;
   while (index < INDEX_ID_MAX) {
-    IDNameLib_TypeMap *type_map = &id_map->type_maps[index];
-    type_map->map = nullptr;
-    type_map->id_type = BKE_idtype_idcode_iter_step(&index);
-    BLI_assert(type_map->id_type != 0);
+    IDNameLib_TypeMap &type_map = id_map.type_maps[index];
+    type_map.map = nullptr;
+    type_map.id_type = BKE_idtype_idcode_iter_step(index);
+    BLI_assert(type_map.id_type != 0);
   }
   BLI_assert(index == INDEX_ID_MAX);
-  id_map->type_maps_keys_pool = nullptr;
+  id_map.type_maps_keys_pool = nullptr;
 
   if (idmap_types & MAIN_IDMAP_TYPE_UID) {
     ID *id;
-    id_map->uid_map = MEM_new<Map<uint32_t, ID *>>(__func__);
+    id_map.uid_map = MEM_new<Map<uint32_t, ID *>>(__func__);
     FOREACH_MAIN_ID_BEGIN (bmain, id) {
       BLI_assert(id->session_uid != MAIN_ID_SESSION_UID_UNSET);
-      id_map->uid_map->add_new(id->session_uid, id);
+      id_map.uid_map->add_new(id->session_uid, id);
     }
     FOREACH_MAIN_ID_END;
   }
   else {
-    id_map->uid_map = nullptr;
+    id_map.uid_map = nullptr;
   }
 
   if (create_valid_ids_set) {
-    id_map->valid_id_pointers = BKE_main_set_create(bmain, nullptr);
+    id_map.valid_id_pointers = BKE_main_set_create(bmain, nullptr);
     if (old_bmain != nullptr) {
-      id_map->valid_id_pointers = BKE_main_set_create(old_bmain, id_map->valid_id_pointers);
+      id_map.valid_id_pointers = BKE_main_set_create(old_bmain, id_map.valid_id_pointers);
     }
   }
   else {
-    id_map->valid_id_pointers = nullptr;
+    id_map.valid_id_pointers = nullptr;
   }
 
   return id_map;
@@ -126,17 +126,17 @@ void BKE_main_idmap_insert_id(IDNameLib_Map *id_map, ID *id)
 {
   if (id_map->idmap_types & MAIN_IDMAP_TYPE_NAME) {
     const short id_type = GS(id->name);
-    IDNameLib_TypeMap *type_map = main_idmap_from_idcode(id_map, id_type);
+    IDNameLib_TypeMap *type_map = main_idmap_from_idcode(*id_map, id_type);
 
     /* No need to do anything if map has not been lazily created yet. */
     if (LIKELY(type_map != nullptr) && type_map->map != nullptr) {
       BLI_assert(id_map->type_maps_keys_pool != nullptr);
 
-      IDNameLib_Key *key = static_cast<IDNameLib_Key *>(
+      IDNameLib_Key &key = *static_cast<IDNameLib_Key *>(
           BLI_mempool_alloc(id_map->type_maps_keys_pool));
-      key->name = id->name + 2;
-      key->lib = id->lib;
-      BLI_ghash_insert(type_map->map, key, id);
+      key.name = id->name + 2;
+      key.lib = id->lib;
+      BLI_ghash_insert(*type_map->map, &key, id);
     }
   }
 
@@ -151,7 +151,7 @@ void BKE_main_idmap_remove_id(IDNameLib_Map *id_map, const ID *id)
 {
   if (id_map->idmap_types & MAIN_IDMAP_TYPE_NAME) {
     const short id_type = GS(id->name);
-    IDNameLib_TypeMap *type_map = main_idmap_from_idcode(id_map, id_type);
+    IDNameLib_TypeMap *type_map = main_idmap_from_idcode(*id_map, id_type);
 
     /* No need to do anything if map has not been lazily created yet. */
     if (LIKELY(type_map != nullptr) && type_map->map != nullptr) {
@@ -160,7 +160,7 @@ void BKE_main_idmap_remove_id(IDNameLib_Map *id_map, const ID *id)
       /* NOTE: We cannot free the key from the MemPool here, would need new API from GHash to also
        * retrieve key pointer. Not a big deal for now */
       IDNameLib_Key key{id->name + 2, id->lib};
-      BLI_ghash_remove(type_map->map, &key, nullptr, nullptr);
+      BLI_ghash_remove(*type_map->map, &key, nullptr, nullptr);
     }
   }
 
@@ -178,19 +178,19 @@ Main *BKE_main_idmap_main_get(IDNameLib_Map *id_map)
 
 static uint idkey_hash(const void *ptr)
 {
-  const IDNameLib_Key *idkey = static_cast<const IDNameLib_Key *>(ptr);
-  uint key = BLI_ghashutil_strhash(idkey->name);
-  if (idkey->lib) {
-    key ^= BLI_ghashutil_ptrhash(idkey->lib);
+  const IDNameLib_Key &idkey = *static_cast<const IDNameLib_Key *>(ptr);
+  uint key = BLI_ghashutil_strhash(idkey.name);
+  if (idkey.lib) {
+    key ^= BLI_ghashutil_ptrhash(idkey.lib);
   }
   return key;
 }
 
 static bool idkey_cmp(const void *a, const void *b)
 {
-  const IDNameLib_Key *idkey_a = static_cast<const IDNameLib_Key *>(a);
-  const IDNameLib_Key *idkey_b = static_cast<const IDNameLib_Key *>(b);
-  return !STREQ(idkey_a->name, idkey_b->name) || (idkey_a->lib != idkey_b->lib);
+  const IDNameLib_Key &idkey_a = *static_cast<const IDNameLib_Key *>(a);
+  const IDNameLib_Key &idkey_b = *static_cast<const IDNameLib_Key *>(b);
+  return !STREQ(idkey_a.name, idkey_b.name) || (idkey_a.lib != idkey_b.lib);
 }
 
 ID *BKE_main_idmap_lookup_name(IDNameLib_Map *id_map,
@@ -198,7 +198,7 @@ ID *BKE_main_idmap_lookup_name(IDNameLib_Map *id_map,
                                const char *name,
                                const Library *lib)
 {
-  IDNameLib_TypeMap *type_map = main_idmap_from_idcode(id_map, id_type);
+  IDNameLib_TypeMap *type_map = main_idmap_from_idcode(*id_map, id_type);
 
   if (type_map == nullptr) [[unlikely]] {
     return nullptr;
@@ -211,19 +211,19 @@ ID *BKE_main_idmap_lookup_name(IDNameLib_Map *id_map,
           sizeof(IDNameLib_Key), 1024, 1024, BLI_MEMPOOL_NOP);
     }
 
-    GHash *map = type_map->map = BLI_ghash_new(idkey_hash, idkey_cmp, __func__);
-    ListBaseT<ID> *lb = which_libbase(id_map->bmain, id_type);
-    for (ID *id = lb->first(); id; id = static_cast<ID *>(id->next)) {
-      IDNameLib_Key *key = static_cast<IDNameLib_Key *>(
+    GHash *map = type_map->map = &BLI_ghash_new(idkey_hash, idkey_cmp, __func__);
+    ListBaseT<ID> &lb = *which_libbase(id_map->bmain, id_type);
+    for (ID *id = lb.first(); id; id = static_cast<ID *>(id->next)) {
+      IDNameLib_Key &key = *static_cast<IDNameLib_Key *>(
           BLI_mempool_alloc(id_map->type_maps_keys_pool));
-      key->name = id->name + 2;
-      key->lib = id->lib;
-      BLI_ghash_insert(map, key, id);
+      key.name = id->name + 2;
+      key.lib = id->lib;
+      BLI_ghash_insert(*map, &key, id);
     }
   }
 
   const IDNameLib_Key key_lookup = {name, lib};
-  return static_cast<ID *>(BLI_ghash_lookup(type_map->map, &key_lookup));
+  return static_cast<ID *>(BLI_ghash_lookup(*type_map->map, &key_lookup));
 }
 
 ID *BKE_main_idmap_lookup_id(IDNameLib_Map *id_map, const ID *id)
@@ -240,7 +240,7 @@ ID *BKE_main_idmap_lookup_id(IDNameLib_Map *id_map, const ID *id)
   return nullptr;
 }
 
-ID *BKE_main_idmap_lookup_uid(IDNameLib_Map *id_map, const uint session_uid)
+ID *BKE_main_idmap_lookup_uid(const IDNameLib_Map *id_map, const uint session_uid)
 {
   if (id_map->idmap_types & MAIN_IDMAP_TYPE_UID) {
     return id_map->uid_map->lookup_default(session_uid, nullptr);
@@ -253,7 +253,7 @@ void BKE_main_idmap_clear(IDNameLib_Map &id_map)
   if (id_map.idmap_types & MAIN_IDMAP_TYPE_NAME) {
     for (IDNameLib_TypeMap &type_map : id_map.type_maps) {
       if (type_map.map) {
-        BLI_ghash_clear(type_map.map, nullptr, nullptr);
+        BLI_ghash_clear(*type_map.map, nullptr, nullptr);
       }
     }
   }
@@ -271,7 +271,7 @@ void BKE_main_idmap_destroy(IDNameLib_Map *id_map)
   if (id_map->idmap_types & MAIN_IDMAP_TYPE_NAME) {
     for (IDNameLib_TypeMap &type_map : id_map->type_maps) {
       if (type_map.map) {
-        BLI_ghash_free(type_map.map, nullptr, nullptr);
+        BLI_ghash_free(*type_map.map, nullptr, nullptr);
         type_map.map = nullptr;
       }
     }

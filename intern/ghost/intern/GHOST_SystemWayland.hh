@@ -104,7 +104,7 @@ int gwl_window_scale_int_from(const GWL_WindowScaleParams &scale_params, int val
  */
 int gwl_window_scale_buffer_size_to(const GWL_WindowScaleParams &scale_params,
                                     int logical_size,
-                                    int *r_buffer_scale);
+                                    int &r_buffer_scale);
 
 #define FRACTIONAL_DENOMINATOR 120
 
@@ -281,13 +281,13 @@ class GHOST_SystemWayland : public GHOST_System {
 
   GHOST_TSuccess cursor_shape_set(GHOST_TStandardCursor shape);
 
-  GHOST_TSuccess cursor_shape_check(GHOST_TStandardCursor cursor_shape);
+  GHOST_TSuccess cursor_shape_check(GHOST_TStandardCursor cursor_shape) const;
 
   GHOST_TSuccess cursor_shape_custom_set(const GHOST_CursorGenerator &cg);
 
-  GHOST_TSuccess cursor_bitmap_get(GHOST_CursorBitmapRef *bitmap);
+  GHOST_TSuccess cursor_bitmap_get(GHOST_CursorBitmapRef &bitmap) const;
 
-  GHOST_TSuccess cursor_visibility_set(bool visible);
+  GHOST_TSuccess cursor_visibility_set(bool visible) const;
 
   bool cursor_grab_use_software_display_get(const GHOST_TGrabCursorMode mode);
 
@@ -325,13 +325,13 @@ class GHOST_SystemWayland : public GHOST_System {
 
   struct wl_shm *wl_shm_get() const;
 
-  void ime_begin(const GHOST_WindowWayland *win,
+  void ime_begin(const GHOST_WindowWayland &win,
                  int32_t x,
                  int32_t y,
                  int32_t w,
                  int32_t h,
                  bool completed) const;
-  void ime_end(const GHOST_WindowWayland *win) const;
+  void ime_end(const GHOST_WindowWayland &win) const;
 
   bool use_window_frame_get() const;
   bool use_window_frame_csd_get() const;
@@ -361,7 +361,7 @@ class GHOST_SystemWayland : public GHOST_System {
   /** Set this seat to be active. */
   void seat_active_set(const struct GWL_Seat *seat);
 
-  struct wl_seat *wl_seat_active_get_with_input_serial(uint32_t &serial);
+  struct wl_seat *wl_seat_active_get_with_input_serial(uint32_t &serial) const;
 
   /**
    * Clear all references to this output.
@@ -372,16 +372,16 @@ class GHOST_SystemWayland : public GHOST_System {
    *
    * \return true when any references were removed.
    */
-  bool output_unref(struct wl_output *wl_output);
+  bool output_unref(struct wl_output *wl_output) const;
 
-  void output_scale_update(GWL_Output *output);
+  void output_scale_update(const GWL_Output *output) const;
 
   /**
    * Clear all references to this surface to prevent accessing nullptr pointers.
    *
    * \return true when any references were removed.
    */
-  bool window_surface_unref(const wl_surface *wl_surface);
+  bool window_surface_unref(const wl_surface *wl_surface) const;
 
   bool window_cursor_grab_set(const GHOST_TGrabCursorMode mode,
                               const GHOST_TGrabCursorMode mode_current,

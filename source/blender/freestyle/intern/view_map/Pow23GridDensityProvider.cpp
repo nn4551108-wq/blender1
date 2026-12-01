@@ -85,20 +85,20 @@ Pow23GridDensityProviderFactory::Pow23GridDensityProviderFactory(uint numFaces)
 }
 
 AutoPtr<GridDensityProvider> Pow23GridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const real proscenium[4])
+    OccluderSource &source, const real proscenium[4]) const
 {
   return AutoPtr<GridDensityProvider>(new Pow23GridDensityProvider(source, proscenium, numFaces));
 }
 
 AutoPtr<GridDensityProvider> Pow23GridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform)
+    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform) const
 {
   return AutoPtr<GridDensityProvider>(
       new Pow23GridDensityProvider(source, bbox, transform, numFaces));
 }
 
 AutoPtr<GridDensityProvider> Pow23GridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source)
+    OccluderSource &source) const
 {
   return AutoPtr<GridDensityProvider>(new Pow23GridDensityProvider(source, numFaces));
 }

@@ -23,24 +23,27 @@ struct BVHTree;
 
 typedef bool (*BMBVHTree_FaceFilter)(struct BMFace *f, void *userdata);
 
-BMBVHTree *BKE_bmbvh_new_from_editmesh(
-    struct EditMesh *em, struct BMesh *bm, int flag, const float3 *cos_cage, bool cos_cage_free);
-BMBVHTree *BKE_bmbvh_new_ex(struct BMesh *bm,
+BMBVHTree &BKE_bmbvh_new_from_editmesh(const struct EditMesh &em,
+                                       struct BMesh *bm,
+                                       int flag,
+                                       const float3 *cos_cage,
+                                       bool cos_cage_free);
+BMBVHTree &BKE_bmbvh_new_ex(struct BMesh *bm,
                             Span<std::array<BMLoop *, 3>> looptris,
                             int flag,
                             const float3 *cos_cage,
                             bool cos_cage_free,
                             bool (*test_fn)(struct BMFace *, void *user_data),
                             void *user_data);
-BMBVHTree *BKE_bmbvh_new(struct BMesh *bm,
+BMBVHTree &BKE_bmbvh_new(struct BMesh *bm,
                          Span<std::array<BMLoop *, 3>> looptris,
                          int flag,
                          const float3 *cos_cage,
                          bool cos_cage_free);
-void BKE_bmbvh_free(BMBVHTree *tree);
-struct BVHTree *BKE_bmbvh_tree_get(BMBVHTree *tree);
+void BKE_bmbvh_free(BMBVHTree &tree);
+struct BVHTree *BKE_bmbvh_tree_get(BMBVHTree &tree);
 
-struct BMFace *BKE_bmbvh_ray_cast(const BMBVHTree *tree,
+struct BMFace *BKE_bmbvh_ray_cast(const BMBVHTree &tree,
                                   const float co[3],
                                   const float dir[3],
                                   float radius,
@@ -48,7 +51,7 @@ struct BMFace *BKE_bmbvh_ray_cast(const BMBVHTree *tree,
                                   float r_hitout[3],
                                   float r_cagehit[3]);
 
-struct BMFace *BKE_bmbvh_ray_cast_filter(const BMBVHTree *tree,
+struct BMFace *BKE_bmbvh_ray_cast_filter(const BMBVHTree &tree,
                                          const float co[3],
                                          const float dir[3],
                                          float radius,
@@ -61,24 +64,24 @@ struct BMFace *BKE_bmbvh_ray_cast_filter(const BMBVHTree *tree,
 /**
  * Find a vert closest to co in a sphere of radius dist_max.
  */
-struct BMVert *BKE_bmbvh_find_vert_closest(const BMBVHTree *tree,
+struct BMVert *BKE_bmbvh_find_vert_closest(const BMBVHTree &tree,
                                            const float co[3],
                                            float dist_max);
-struct BMFace *BKE_bmbvh_find_face_closest(const BMBVHTree *tree,
+struct BMFace *BKE_bmbvh_find_face_closest(const BMBVHTree &tree,
                                            const float co[3],
                                            float dist_max);
 
 /**
  * Overlap indices reference the looptris.
  */
-struct BVHTreeOverlap *BKE_bmbvh_overlap(const BMBVHTree *bmtree_a,
-                                         const BMBVHTree *bmtree_b,
+struct BVHTreeOverlap *BKE_bmbvh_overlap(const BMBVHTree &bmtree_a,
+                                         const BMBVHTree &bmtree_b,
                                          unsigned int *r_overlap_tot);
 
 /**
  * Overlap indices reference the looptris.
  */
-struct BVHTreeOverlap *BKE_bmbvh_overlap_self(const BMBVHTree *bmtree,
+struct BVHTreeOverlap *BKE_bmbvh_overlap_self(const BMBVHTree &bmtree,
                                               unsigned int *r_overlap_tot);
 
 /** #BKE_bmbvh_new flag parameter. */

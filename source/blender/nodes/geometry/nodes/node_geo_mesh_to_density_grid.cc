@@ -64,7 +64,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshToDensityGrid"_ustr, GEO_NODE_MESH_TO_DENSITY_GRID);
+  geo_node_type_base(ntype, "GeometryNodeMeshToDensityGrid"_ustr, GEO_NODE_MESH_TO_DENSITY_GRID);
   ntype.ui_name = "Mesh to Density Grid";
   ntype.ui_description = "Create a filled volume grid from a mesh";
   ntype.enum_name_legacy = "MESH_TO_DENSITY_GRID";

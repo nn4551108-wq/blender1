@@ -54,18 +54,18 @@ void SIM_mass_spring_set_motion_state(struct Implicit_Data *data,
                                       const float v[3]);
 void SIM_mass_spring_set_position(struct Implicit_Data *data, int index, const float x[3]);
 void SIM_mass_spring_set_velocity(struct Implicit_Data *data, int index, const float v[3]);
-void SIM_mass_spring_get_motion_state(struct Implicit_Data *data,
+void SIM_mass_spring_get_motion_state(const struct Implicit_Data *data,
                                       int index,
                                       float x[3],
                                       float v[3]);
-void SIM_mass_spring_get_position(struct Implicit_Data *data, int index, float x[3]);
-void SIM_mass_spring_get_velocity(struct Implicit_Data *data, int index, float v[3]);
+void SIM_mass_spring_get_position(const struct Implicit_Data *data, int index, float x[3]);
+void SIM_mass_spring_get_velocity(const struct Implicit_Data &data, int index, float v[3]);
 
 /* Access to modified motion state during solver step. */
 
-void SIM_mass_spring_get_new_position(struct Implicit_Data *data, int index, float x[3]);
-void SIM_mass_spring_set_new_position(struct Implicit_Data *data, int index, const float x[3]);
-void SIM_mass_spring_get_new_velocity(struct Implicit_Data *data, int index, float v[3]);
+void SIM_mass_spring_get_new_position(const struct Implicit_Data &data, int index, float x[3]);
+void SIM_mass_spring_set_new_position(struct Implicit_Data &data, int index, const float x[3]);
+void SIM_mass_spring_get_new_velocity(const struct Implicit_Data *data, int index, float v[3]);
 void SIM_mass_spring_set_new_velocity(struct Implicit_Data *data, int index, const float v[3]);
 
 void SIM_mass_spring_clear_constraints(struct Implicit_Data *data);
@@ -126,7 +126,7 @@ void SIM_mass_spring_force_face_wind(
  * Arbitrary per-unit-area vector force field acting on a face..
  */
 void SIM_mass_spring_force_face_extern(
-    struct Implicit_Data *data, int v1, int v2, int v3, const float (*forcevec)[3]);
+    struct Implicit_Data &data, int v1, int v2, int v3, const float (*forcevec)[3]);
 /**
  * Wind force, acting on an edge.
  */
@@ -139,7 +139,7 @@ void SIM_mass_spring_force_edge_wind(struct Implicit_Data *data,
 /**
  * Wind force, acting on a vertex.
  */
-void SIM_mass_spring_force_vertex_wind(struct Implicit_Data *data,
+void SIM_mass_spring_force_vertex_wind(struct Implicit_Data &data,
                                        int v,
                                        float radius,
                                        const float (*winvec)[3]);
@@ -160,11 +160,11 @@ bool SIM_mass_spring_force_spring_linear(struct Implicit_Data *data,
 /**
  * Angular spring force between two polygons.
  */
-bool SIM_mass_spring_force_spring_angular(struct Implicit_Data *data,
+bool SIM_mass_spring_force_spring_angular(struct Implicit_Data &data,
                                           int i,
                                           int j,
-                                          int *i_a,
-                                          int *i_b,
+                                          const int *i_a,
+                                          const int *i_b,
                                           int len_a,
                                           int len_b,
                                           float restang,
@@ -178,7 +178,7 @@ bool SIM_mass_spring_force_spring_bending(
 /**
  * Angular bending force based on local target vectors.
  */
-bool SIM_mass_spring_force_spring_bending_hair(struct Implicit_Data *data,
+bool SIM_mass_spring_force_spring_bending_hair(struct Implicit_Data &data,
                                                int i,
                                                int j,
                                                int k,
@@ -195,10 +195,10 @@ bool SIM_mass_spring_force_spring_goal(struct Implicit_Data *data,
                                        float stiffness,
                                        float damping);
 
-float SIM_tri_tetra_volume_signed_6x(struct Implicit_Data *data, int v1, int v2, int v3);
-float SIM_tri_area(struct Implicit_Data *data, int v1, int v2, int v3);
+float SIM_tri_tetra_volume_signed_6x(const struct Implicit_Data &data, int v1, int v2, int v3);
+float SIM_tri_area(const struct Implicit_Data &data, int v1, int v2, int v3);
 
-void SIM_mass_spring_force_pressure(struct Implicit_Data *data,
+void SIM_mass_spring_force_pressure(struct Implicit_Data &data,
                                     int v1,
                                     int v2,
                                     int v3,
@@ -215,12 +215,12 @@ struct HairGrid;
 struct HairGrid *SIM_hair_volume_create_vertex_grid(float cellsize,
                                                     const float gmin[3],
                                                     const float gmax[3]);
-void SIM_hair_volume_free_vertex_grid(struct HairGrid *grid);
+void SIM_hair_volume_free_vertex_grid(const struct HairGrid *grid);
 void SIM_hair_volume_grid_geometry(
-    struct HairGrid *grid, float *cellsize, int res[3], float gmin[3], float gmax[3]);
+    const struct HairGrid &grid, float *cellsize, int res[3], float gmin[3], float gmax[3]);
 
-void SIM_hair_volume_grid_clear(struct HairGrid *grid);
-void SIM_hair_volume_add_vertex(struct HairGrid *grid, const float x[3], const float v[3]);
+void SIM_hair_volume_grid_clear(struct HairGrid &grid);
+void SIM_hair_volume_add_vertex(struct HairGrid &grid, const float x[3], const float v[3]);
 void SIM_hair_volume_add_segment(struct HairGrid *grid,
                                  const float x1[3],
                                  const float v1[3],
@@ -234,9 +234,9 @@ void SIM_hair_volume_add_segment(struct HairGrid *grid,
                                  const float dir2[3],
                                  const float dir3[3]);
 
-void SIM_hair_volume_normalize_vertex_grid(struct HairGrid *grid);
+void SIM_hair_volume_normalize_vertex_grid(struct HairGrid &grid);
 
-bool SIM_hair_volume_solve_divergence(struct HairGrid *grid,
+bool SIM_hair_volume_solve_divergence(struct HairGrid &grid,
                                       float dt,
                                       float target_density,
                                       float target_strength);
@@ -244,7 +244,7 @@ bool SIM_hair_volume_solve_divergence(struct HairGrid *grid,
 void SIM_hair_volume_vertex_grid_filter_box(struct HairVertexGrid *grid, int kernel_size);
 #endif
 
-void SIM_hair_volume_grid_interpolate(struct HairGrid *grid,
+void SIM_hair_volume_grid_interpolate(const struct HairGrid &grid,
                                       const float x[3],
                                       float *density,
                                       float velocity[3],
@@ -257,8 +257,11 @@ void SIM_hair_volume_grid_interpolate(struct HairGrid *grid,
  * fluid_factor controls blending between PIC (Particle-in-Cell)
  *     and FLIP (Fluid-Implicit-Particle) methods (0 = only PIC, 1 = only FLIP)
  */
-void SIM_hair_volume_grid_velocity(
-    struct HairGrid *grid, const float x[3], const float v[3], float fluid_factor, float r_v[3]);
+void SIM_hair_volume_grid_velocity(const struct HairGrid &grid,
+                                   const float x[3],
+                                   const float v[3],
+                                   float fluid_factor,
+                                   float r_v[3]);
 /**
  * WARNING: expressing grid effects on velocity as a force is not very stable,
  * due to discontinuities in interpolated values!
@@ -266,7 +269,7 @@ void SIM_hair_volume_grid_velocity(
  * "Detail Preserving Continuum Simulation of Straight Hair"
  * (McAdams, Selle 2009)
  */
-void SIM_hair_volume_vertex_grid_forces(struct HairGrid *grid,
+void SIM_hair_volume_vertex_grid_forces(const struct HairGrid &grid,
                                         const float x[3],
                                         const float v[3],
                                         float smoothfac,

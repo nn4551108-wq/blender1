@@ -41,12 +41,12 @@ struct wmOperatorType;
 
 /* clip_buttons.cc */
 
-void ED_clip_buttons_register(ARegionType *art);
+void ED_clip_buttons_register(ARegionType &art);
 
 /* clip_dopesheet_draw.cc */
 
-void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene);
-void clip_draw_dopesheet_channels(const bContext *C, ARegion *region);
+void clip_draw_dopesheet_main(const SpaceClip &sc, ARegion &region, const Scene &scene);
+void clip_draw_dopesheet_channels(const bContext &C, ARegion &region);
 
 /* clip_dopesheet_ops.cc */
 
@@ -55,24 +55,24 @@ void CLIP_OT_dopesheet_view_all(wmOperatorType *ot);
 
 /* clip_draw.cc */
 
-void clip_draw_main(const bContext *C, SpaceClip *sc, ARegion *region);
+void clip_draw_main(const bContext *C, SpaceClip &sc, const ARegion &region);
 
 /* draw grease pencil */
 
-void clip_draw_grease_pencil(bContext *C, int onlyv2d);
-void clip_draw_cache_and_notes(const bContext *C, SpaceClip *sc, ARegion *region);
+void clip_draw_grease_pencil(const bContext &C, int onlyv2d);
+void clip_draw_cache_and_notes(const bContext *C, const SpaceClip &sc, ARegion *region);
 
 /* clip_editor.cc */
 
-void clip_start_prefetch_job(const bContext *C);
+void clip_start_prefetch_job(const bContext &C);
 
 /* clip_graph_draw.cc */
 
-void clip_draw_graph(SpaceClip *sc, ARegion *region, Scene *scene);
+void clip_draw_graph(SpaceClip &sc, const ARegion &region, const Scene &scene);
 
 /* clip_graph_ops.cc */
 
-void ED_clip_graph_center_current_frame(Scene *scene, ARegion *region);
+void ED_clip_graph_center_current_frame(const Scene &scene, ARegion &region);
 
 void CLIP_OT_graph_select(wmOperatorType *ot);
 void CLIP_OT_graph_select_box(wmOperatorType *ot);
@@ -120,30 +120,30 @@ enum eClipCurveValueSource {
 };
 
 using ClipTrackValueCallback = void (*)(void *userdata,
-                                        MovieTrackingTrack *track,
-                                        MovieTrackingMarker *marker,
+                                        MovieTrackingTrack &track,
+                                        MovieTrackingMarker &marker,
                                         eClipCurveValueSource value_source,
                                         int scene_framenr,
                                         float val);
 
 using ClipTrackValueSegmentStartCallback = void (*)(void *userdata,
-                                                    MovieTrackingTrack *track,
+                                                    const MovieTrackingTrack &track,
                                                     eClipCurveValueSource value_source,
                                                     bool is_point);
 
 using ClipTrackValueSegmentEndCallback = void (*)(void *userdata,
                                                   eClipCurveValueSource value_source);
 
-bool clip_graph_value_visible(SpaceClip *sc, eClipCurveValueSource value_source);
+bool clip_graph_value_visible(const SpaceClip *sc, eClipCurveValueSource value_source);
 
-void clip_graph_tracking_values_iterate_track(SpaceClip *sc,
-                                              MovieTrackingTrack *track,
+void clip_graph_tracking_values_iterate_track(const SpaceClip &sc,
+                                              MovieTrackingTrack &track,
                                               void *userdata,
                                               ClipTrackValueCallback func,
                                               ClipTrackValueSegmentStartCallback segment_start,
                                               ClipTrackValueSegmentEndCallback segment_end);
 
-void clip_graph_tracking_values_iterate(SpaceClip *sc,
+void clip_graph_tracking_values_iterate(const SpaceClip &sc,
                                         bool selected_only,
                                         bool include_hidden,
                                         void *userdata,
@@ -151,41 +151,44 @@ void clip_graph_tracking_values_iterate(SpaceClip *sc,
                                         ClipTrackValueSegmentStartCallback segment_start,
                                         ClipTrackValueSegmentEndCallback segment_end);
 
-void clip_graph_tracking_iterate(SpaceClip *sc,
+void clip_graph_tracking_iterate(const SpaceClip &sc,
                                  bool selected_only,
                                  bool include_hidden,
                                  void *userdata,
-                                 void (*func)(void *userdata, MovieTrackingMarker *marker));
+                                 void (*func)(void *userdata, MovieTrackingMarker &marker));
 
-void clip_delete_track(bContext *C, MovieClip *clip, MovieTrackingTrack *track);
-void clip_delete_marker(bContext *C,
-                        MovieClip *clip,
-                        MovieTrackingTrack *track,
-                        MovieTrackingMarker *marker);
+void clip_delete_track(const bContext &C, MovieClip &clip, MovieTrackingTrack &track);
+void clip_delete_marker(const bContext *C,
+                        MovieClip &clip,
+                        MovieTrackingTrack &track,
+                        const MovieTrackingMarker &marker);
 
-void clip_delete_plane_track(bContext *C, MovieClip *clip, MovieTrackingPlaneTrack *plane_track);
+void clip_delete_plane_track(const bContext *C,
+                             MovieClip &clip,
+                             MovieTrackingPlaneTrack &plane_track);
 
 /**
  * Calculate space clip offset to be centered at the given point.
  */
 void clip_view_offset_for_center_to_point(
-    SpaceClip *sc, float x, float y, float *r_offset_x, float *r_offset_y);
-void clip_view_center_to_point(SpaceClip *sc, float x, float y);
+    const SpaceClip &sc, float x, float y, float &r_offset_x, float &r_offset_y);
+void clip_view_center_to_point(SpaceClip &sc, float x, float y);
 
 bool clip_view_calculate_view_selection(
-    const bContext *C, bool fit, float *r_offset_x, float *r_offset_y, float *r_zoom);
+    const bContext &C, bool fit, float &r_offset_x, float &r_offset_y, float &r_zoom);
 
 /**
  * Returns truth if lock-to-selection is enabled and possible.
  * Locking to selection is not possible if there is no selection.
  */
-bool clip_view_has_locked_selection(const bContext *C);
+bool clip_view_has_locked_selection(const bContext &C);
 
 /* tracking_ops.cc */
 
 /* Find track which can be slid in a proximity of the given event.
  * Uses the same distance tolerance rule as the "Slide Marker" operator. */
-MovieTrackingTrack *tracking_find_slidable_track_in_proximity(bContext *C, const float co[2]);
+MovieTrackingTrack *tracking_find_slidable_track_in_proximity(const bContext &C,
+                                                              const float co[2]);
 
 void CLIP_OT_add_marker(wmOperatorType *ot);
 void CLIP_OT_add_marker_at_click(wmOperatorType *ot);
@@ -263,12 +266,12 @@ void CLIP_OT_select_grouped(wmOperatorType *ot);
 /* Check whether the marker can is visible within the given context.
  * The track must be visible, and no restrictions from the clip editor are to be in effect on the
  * disabled marker visibility (unless the track is active). */
-BLI_INLINE bool ED_space_clip_marker_is_visible(const SpaceClip *space_clip,
-                                                const MovieTrackingObject *tracking_object,
-                                                const MovieTrackingTrack *track,
+BLI_INLINE bool ED_space_clip_marker_is_visible(const SpaceClip &space_clip,
+                                                const MovieTrackingObject &tracking_object,
+                                                const MovieTrackingTrack &track,
                                                 const MovieTrackingMarker *marker)
 {
-  if (track->flag & TRACK_HIDDEN) {
+  if (track.flag & TRACK_HIDDEN) {
     return false;
   }
 
@@ -276,11 +279,11 @@ BLI_INLINE bool ED_space_clip_marker_is_visible(const SpaceClip *space_clip,
     return true;
   }
 
-  if ((space_clip->flag & SC_HIDE_DISABLED) == 0) {
+  if ((space_clip.flag & SC_HIDE_DISABLED) == 0) {
     return true;
   }
 
-  return track == tracking_object->active_track;
+  return &track == tracking_object.active_track;
 }
 
 /** \} */

@@ -32,10 +32,10 @@ struct ShaderParameters {
   float2 far_near;
   bool use_premul_alpha = false;
 
-  void update(AbstractSpaceAccessor *space,
-              const Scene *scene,
-              blender::Image *image,
-              ImBuf *image_buffer)
+  void update(const AbstractSpaceAccessor &space,
+              const Scene &scene,
+              const blender::Image *image,
+              const ImBuf *image_buffer)
   {
     flags = IMAGE_DRAW_FLAG_DEFAULT;
     shuffle = float4(1.0f);
@@ -43,11 +43,11 @@ struct ShaderParameters {
 
     use_premul_alpha = BKE_image_has_gpu_texture_premultiplied_alpha(image, image_buffer);
 
-    if (scene->camera && scene->camera->type == OB_CAMERA) {
-      const Camera &camera = DRW_object_get_data_for_drawing<const Camera>(*scene->camera);
+    if (scene.camera && scene.camera->type == OB_CAMERA) {
+      const Camera &camera = DRW_object_get_data_for_drawing<const Camera>(*scene.camera);
       far_near = float2(camera.clip_end, camera.clip_start);
     }
-    space->get_shader_parameters(*this, image_buffer);
+    space.get_shader_parameters(*this, image_buffer);
   }
 };
 

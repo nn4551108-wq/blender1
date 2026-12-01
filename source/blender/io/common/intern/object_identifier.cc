@@ -37,10 +37,10 @@ ObjectIdentifier ObjectIdentifier::for_hierarchy_context(const HierarchyContext 
   return for_real_object(context->object);
 }
 
-ObjectIdentifier ObjectIdentifier::for_duplicated_object(const DupliObject *dupli_object,
+ObjectIdentifier ObjectIdentifier::for_duplicated_object(const DupliObject &dupli_object,
                                                          Object *duplicated_by)
 {
-  return ObjectIdentifier(dupli_object->ob, duplicated_by, PersistentID(dupli_object));
+  return ObjectIdentifier(dupli_object.ob, duplicated_by, PersistentID(&dupli_object));
 }
 
 ObjectIdentifier ObjectIdentifier::for_graph_root()

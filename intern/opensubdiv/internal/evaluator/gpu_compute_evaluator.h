@@ -28,20 +28,20 @@ namespace blender::opensubdiv {
 class GPUStencilTableSSBO {
  public:
   static GPUStencilTableSSBO *Create(OpenSubdiv::Far::StencilTable const *stencilTable,
-                                     void *deviceContext = nullptr)
+                                     const void *deviceContext = nullptr)
   {
     (void)deviceContext;  // unused
-    return new GPUStencilTableSSBO(stencilTable);
+    return new GPUStencilTableSSBO(*stencilTable);
   }
-  static GPUStencilTableSSBO *Create(OpenSubdiv::Far::LimitStencilTable const *limitStencilTable,
-                                     void *deviceContext = nullptr)
+  static GPUStencilTableSSBO &Create(OpenSubdiv::Far::LimitStencilTable const &limitStencilTable,
+                                     const void *deviceContext = nullptr)
   {
     (void)deviceContext;  // unused
-    return new GPUStencilTableSSBO(limitStencilTable);
+    return *new GPUStencilTableSSBO(limitStencilTable);
   }
 
-  explicit GPUStencilTableSSBO(OpenSubdiv::Far::StencilTable const *stencilTable);
-  explicit GPUStencilTableSSBO(OpenSubdiv::Far::LimitStencilTable const *limitStencilTable);
+  explicit GPUStencilTableSSBO(OpenSubdiv::Far::StencilTable const &stencilTable);
+  explicit GPUStencilTableSSBO(OpenSubdiv::Far::LimitStencilTable const &limitStencilTable);
   ~GPUStencilTableSSBO();
 
   // interfaces needed for GLSLComputeKernel
@@ -115,7 +115,7 @@ class GPUComputeEvaluator {
                                      OpenSubdiv::Osd::BufferDescriptor const & /*duuDesc*/,
                                      OpenSubdiv::Osd::BufferDescriptor const & /*duvDesc*/,
                                      OpenSubdiv::Osd::BufferDescriptor const & /*dvvDesc*/,
-                                     void *deviceContext = nullptr)
+                                     const void *deviceContext = nullptr)
   {
     return Create(srcDesc, dstDesc, duDesc, dvDesc, deviceContext);
   }
@@ -124,7 +124,7 @@ class GPUComputeEvaluator {
                                      OpenSubdiv::Osd::BufferDescriptor const &dstDesc,
                                      OpenSubdiv::Osd::BufferDescriptor const &duDesc,
                                      OpenSubdiv::Osd::BufferDescriptor const &dvDesc,
-                                     void * /*deviceContext*/ = nullptr)
+                                     const void * /*deviceContext*/ = nullptr)
   {
     GPUComputeEvaluator *instance = new GPUComputeEvaluator();
     if (instance->Compile(srcDesc, dstDesc, duDesc, dvDesc)) {
@@ -180,7 +180,7 @@ class GPUComputeEvaluator {
                            OpenSubdiv::Osd::BufferDescriptor const &dstDesc,
                            STENCIL_TABLE const *stencilTable,
                            GPUComputeEvaluator *instance,
-                           void *deviceContext = nullptr)
+                           const void *deviceContext = nullptr)
   {
 
     if (instance) {
@@ -251,7 +251,7 @@ class GPUComputeEvaluator {
                            OpenSubdiv::Osd::BufferDescriptor const &dvDesc,
                            STENCIL_TABLE const *stencilTable,
                            GPUComputeEvaluator *instance,
-                           void *deviceContext = nullptr)
+                           const void *deviceContext = nullptr)
   {
 
     if (instance) {
@@ -487,7 +487,7 @@ class GPUComputeEvaluator {
                           PATCHCOORD_BUFFER *patchCoords,
                           PATCH_TABLE *patchTable,
                           GPUComputeEvaluator *instance,
-                          void *deviceContext = nullptr)
+                          const void *deviceContext = nullptr)
   {
 
     if (instance) {
@@ -569,7 +569,7 @@ class GPUComputeEvaluator {
                           PATCHCOORD_BUFFER *patchCoords,
                           PATCH_TABLE *patchTable,
                           GPUComputeEvaluator *instance,
-                          void *deviceContext = nullptr)
+                          const void *deviceContext = nullptr)
   {
     if (instance) {
       return instance->EvalPatches(srcBuffer,
@@ -782,7 +782,7 @@ class GPUComputeEvaluator {
                                  PATCHCOORD_BUFFER *patchCoords,
                                  PATCH_TABLE *patchTable,
                                  GPUComputeEvaluator *instance,
-                                 void *deviceContext = nullptr)
+                                 const void *deviceContext = nullptr)
   {
     if (instance) {
       return instance->EvalPatchesVarying(
@@ -916,7 +916,7 @@ class GPUComputeEvaluator {
                                  PATCHCOORD_BUFFER *patchCoords,
                                  PATCH_TABLE *patchTable,
                                  GPUComputeEvaluator *instance,
-                                 void *deviceContext = nullptr)
+                                 const void *deviceContext = nullptr)
   {
     if (instance) {
       return instance->EvalPatchesVarying(srcBuffer,
@@ -1068,7 +1068,7 @@ class GPUComputeEvaluator {
                                      PATCH_TABLE *patchTable,
                                      int fvarChannel,
                                      GPUComputeEvaluator *instance,
-                                     void *deviceContext = nullptr)
+                                     const void *deviceContext = nullptr)
   {
     if (instance) {
       return instance->EvalPatchesFaceVarying(srcBuffer,
@@ -1220,7 +1220,7 @@ class GPUComputeEvaluator {
                                      PATCH_TABLE *patchTable,
                                      int fvarChannel,
                                      GPUComputeEvaluator *instance,
-                                     void *deviceContext = nullptr)
+                                     const void *deviceContext = nullptr)
   {
     if (instance) {
       return instance->EvalPatchesFaceVarying(srcBuffer,
@@ -1345,7 +1345,7 @@ class GPUComputeEvaluator {
       OpenSubdiv::Osd::BufferDescriptor const &dvDesc = OpenSubdiv::Osd::BufferDescriptor());
 
   /// Wait the dispatched kernel finishes.
-  static void Synchronize(void *deviceContext);
+  static void Synchronize(const void *deviceContext);
 
  private:
   struct _StencilKernel {

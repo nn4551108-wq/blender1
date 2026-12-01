@@ -71,7 +71,7 @@ static const EnumPropertyItem *collection_object_active_itemf(bContext *C,
 
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  Object *ob;
+  const Object *ob;
   EnumPropertyItem *item = nullptr, item_tmp = {0};
   int totitem = 0;
 
@@ -91,22 +91,22 @@ static const EnumPropertyItem *collection_object_active_itemf(bContext *C,
     if (count >= 2) {
       item_tmp.identifier = item_tmp.name = "All Collections";
       item_tmp.value = INT_MAX; /* this will give nullptr on lookup */
-      RNA_enum_item_add(&item, &totitem, &item_tmp);
-      RNA_enum_item_add_separator(&item, &totitem);
+      RNA_enum_item_add(&item, totitem, item_tmp);
+      RNA_enum_item_add_separator(&item, totitem);
     }
 
     /* add collections */
     collection = nullptr;
     while ((collection = BKE_collection_object_find(bmain, scene, collection, ob))) {
       item_tmp.identifier = item_tmp.name = collection->id.name + 2;
-      item_tmp.icon = ui::icon_color_from_collection(collection);
+      item_tmp.icon = ui::icon_color_from_collection(*collection);
       item_tmp.value = i;
-      RNA_enum_item_add(&item, &totitem, &item_tmp);
+      RNA_enum_item_add(&item, totitem, item_tmp);
       i++;
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -115,7 +115,7 @@ static const EnumPropertyItem *collection_object_active_itemf(bContext *C,
 /* get the collection back from the enum index, quite awkward and UI specific */
 static Collection *collection_object_active_find_index(Main *bmain,
                                                        Scene *scene,
-                                                       Object *ob,
+                                                       const Object *ob,
                                                        const int collection_object_index)
 {
   Collection *collection = nullptr;
@@ -132,11 +132,11 @@ static Collection *collection_object_active_find_index(Main *bmain,
 
 static wmOperatorStatus objects_add_active_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_object(C);
+  const Object *ob = context_object(C);
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   int single_collection_index = RNA_enum_get(op->ptr, "collection");
-  Collection *single_collection = collection_object_active_find_index(
+  const Collection *single_collection = collection_object_active_find_index(
       bmain, scene, ob, single_collection_index);
   bool is_cycle = false;
   bool changed_multi = false;
@@ -160,7 +160,7 @@ static wmOperatorStatus objects_add_active_exec(bContext *C, wmOperator *op)
         continue;
       }
 
-      if (!BKE_collection_object_cyclic_check(bmain, base->object, collection)) {
+      if (!BKE_collection_object_cyclic_check(*bmain, *base->object, collection)) {
         BKE_collection_object_add(bmain, collection, base->object);
         changed = true;
       }
@@ -186,7 +186,7 @@ static wmOperatorStatus objects_add_active_exec(bContext *C, wmOperator *op)
   }
 
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_GROUP | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GROUP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -229,9 +229,9 @@ static wmOperatorStatus objects_remove_active_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(view_layer);
   int single_collection_index = RNA_enum_get(op->ptr, "collection");
-  Collection *single_collection = collection_object_active_find_index(
+  const Collection *single_collection = collection_object_active_find_index(
       bmain, scene, ob, single_collection_index);
   bool changed_multi = false;
 
@@ -268,7 +268,7 @@ static wmOperatorStatus objects_remove_active_exec(bContext *C, wmOperator *op)
   }
 
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_GROUP | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GROUP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -313,7 +313,7 @@ static wmOperatorStatus collection_objects_remove_all_exec(bContext *C, wmOperat
   CTX_DATA_END;
 
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_GROUP | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GROUP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -335,11 +335,11 @@ void COLLECTION_OT_objects_remove_all(wmOperatorType *ot)
 
 static wmOperatorStatus collection_objects_remove_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_object(C);
+  const Object *ob = context_object(C);
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   int single_collection_index = RNA_enum_get(op->ptr, "collection");
-  Collection *single_collection = collection_object_active_find_index(
+  const Collection *single_collection = collection_object_active_find_index(
       bmain, scene, ob, single_collection_index);
   bool changed_multi = false;
 
@@ -375,7 +375,7 @@ static wmOperatorStatus collection_objects_remove_exec(bContext *C, wmOperator *
   }
 
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_GROUP | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GROUP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -411,27 +411,27 @@ void COLLECTION_OT_objects_remove(wmOperatorType *ot)
 
 static wmOperatorStatus collection_create_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   char name[MAX_ID_NAME - 2]; /* id name */
   bool changed = false;
 
   RNA_string_get(op->ptr, "name", name);
 
-  Collection *collection = BKE_collection_add(bmain, nullptr, name);
-  id_fake_user_set(&collection->id);
+  Collection &collection = BKE_collection_add(bmain, nullptr, name);
+  id_fake_user_set(&collection.id);
 
   CTX_DATA_BEGIN (C, Base *, base, selected_bases) {
-    BKE_collection_object_add(bmain, collection, base->object);
+    BKE_collection_object_add(&bmain, &collection, base->object);
     changed = true;
   }
   CTX_DATA_END;
 
   if (changed) {
-    DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
+    DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
   }
 
-  DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_GROUP | NA_EDITED, nullptr);
+  DEG_relations_tag_update(&bmain);
+  WM_event_add_notifier(*C, NC_GROUP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -463,7 +463,7 @@ static bool collection_importer_add_collection_validate(const Collection *collec
   if (!BKE_collection_is_content_editable(collection, &reason)) {
     return false;
   }
-  if (!BKE_collection_is_empty(collection)) {
+  if (!BKE_collection_is_empty(*collection)) {
     reason = N_("Collection needs to be empty");
     return false;
   }
@@ -475,7 +475,7 @@ static bool collection_importer_add_poll(bContext *C)
   const Collection *collection = CTX_data_collection(C);
   std::string reason;
   if (!collection_importer_add_collection_validate(collection, reason)) {
-    CTX_wm_operator_poll_msg_set(C, reason);
+    CTX_wm_operator_poll_msg_set(*C, reason);
     return false;
   }
   return true;
@@ -508,16 +508,16 @@ static bool collection_importer_import_poll(bContext *C)
                                                                             "filepath") :
                                                     std::nullopt;
   if (!filepath.has_value() || filepath->is_empty()) {
-    CTX_wm_operator_poll_msg_set(C, "Filepath needs to be set first");
+    CTX_wm_operator_poll_msg_set(*C, "Filepath needs to be set first");
     return false;
   }
 
   return true;
 }
 
-static void collection_importer_add_tag_update(bContext *C, Collection &collection)
+static void collection_importer_add_tag_update(const bContext &C, Collection &collection)
 {
-  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
+  BKE_view_layer_need_resync_tag(*CTX_data_view_layer(&C));
   DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
 
   WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
@@ -525,22 +525,22 @@ static void collection_importer_add_tag_update(bContext *C, Collection &collecti
 }
 
 static Collection *collection_importer_add_ensure(bContext *C,
-                                                  wmOperator *op,
+                                                  wmOperator &op,
                                                   const bool do_undo_push,
                                                   bke::FileHandlerType **r_fh)
 {
-  const std::string name = RNA_string_get(op->ptr, "name");
+  const std::string name = RNA_string_get(op.ptr, "name");
   bke::FileHandlerType *fh = bke::file_handler_find(name);
   if (r_fh) {
     *r_fh = fh;
   }
   if (!fh) {
-    BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", name.c_str());
+    BKE_reportf(op.reports, RPT_ERROR, "File handler '%s' not found", name.c_str());
     return nullptr;
   }
 
   if (!fh->collection_import_enabled) {
-    BKE_reportf(op->reports,
+    BKE_reportf(op.reports,
                 RPT_ERROR,
                 "File handler '%s' does not support collection import",
                 name.c_str());
@@ -557,7 +557,7 @@ static Collection *collection_importer_add_ensure(bContext *C,
     if (StringRef(collection->importer->fh_idname) == fh->idname) {
       return collection;
     }
-    BKE_report(op->reports, RPT_ERROR, "The active collection already has another importer");
+    BKE_report(op.reports, RPT_ERROR, "The active collection already has another importer");
     return nullptr;
   }
   /* 'collection_importer_add_exec' called after invoking the file-browser might get different
@@ -566,32 +566,32 @@ static Collection *collection_importer_add_ensure(bContext *C,
    * the collection needs to be re-validated here - after the check for an existing compatible
    * importer data has been performed. */
   if (!collection_importer_add_collection_validate(collection, reason)) {
-    BKE_report(op->reports, RPT_ERROR, reason.c_str());
+    BKE_report(op.reports, RPT_ERROR, reason.c_str());
     return nullptr;
   }
 
   if (!WM_operatortype_find(fh->import_operator, true)) {
     BKE_reportf(
-        op->reports, RPT_ERROR, "File handler operator '%s' not found", fh->import_operator);
+        op.reports, RPT_ERROR, "File handler operator '%s' not found", fh->import_operator);
     return nullptr;
   }
 
-  if (!BKE_collection_importer_add(collection, fh->idname)) {
-    BKE_reportf(op->reports,
+  if (!BKE_collection_importer_add(*collection, fh->idname)) {
+    BKE_reportf(op.reports,
                 RPT_ERROR,
                 "Could not add an importer to the active collection '%s'",
                 BKE_id_name(collection->id));
     return nullptr;
   }
 
-  collection_importer_add_tag_update(C, *collection);
+  collection_importer_add_tag_update(*C, *collection);
   /* Since the importer is added even if the operator is 'cancelled' (through file-browser
    * cancellation), undo must be handled manually here.
    *
    * This does imply that selecting a file and validating the file-browser operation will create
    * another undo push - not sure how to avoid that currently. */
   if (do_undo_push) {
-    ED_undo_push(C, op->type->name);
+    ED_undo_push(*C, op.type->name);
   }
 
   return collection;
@@ -599,7 +599,7 @@ static Collection *collection_importer_add_ensure(bContext *C,
 
 static wmOperatorStatus collection_importer_add_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = collection_importer_add_ensure(C, op, false, nullptr);
+  Collection *collection = collection_importer_add_ensure(C, *op, false, nullptr);
   if (!collection) {
     return OPERATOR_CANCELLED;
   }
@@ -617,7 +617,7 @@ static wmOperatorStatus collection_importer_add_exec(bContext *C, wmOperator *op
     IDP_ReplaceInGroup(import_properties, filepath_property);
   }
 
-  collection_importer_add_tag_update(C, *collection);
+  collection_importer_add_tag_update(*C, *collection);
 
   return OPERATOR_FINISHED;
 }
@@ -635,7 +635,7 @@ static wmOperatorStatus collection_importer_add_invoke(bContext *C,
   }
 
   bke::FileHandlerType *fh = nullptr;
-  Collection *collection = collection_importer_add_ensure(C, op, true, &fh);
+  Collection *collection = collection_importer_add_ensure(C, *op, true, &fh);
   if (!collection) {
     return OPERATOR_CANCELLED;
   }
@@ -651,7 +651,7 @@ static wmOperatorStatus collection_importer_add_invoke(bContext *C,
   /* This will call again `collection_importer_add_exec` when user validate their choice, which
    * will copy the value of the 'filepath' property of this operator, into the collection_importer
    * 'filepath' property. */
-  return WM_operator_filesel(C, op, event);
+  return WM_operator_filesel(C, *op, event);
 }
 
 static void COLLECTION_OT_importer_add(wmOperatorType *ot)
@@ -676,7 +676,7 @@ static void COLLECTION_OT_importer_add(wmOperatorType *ot)
 
   prop = RNA_def_string(
       ot->srna, "filepath", nullptr, FILE_MAX, "Filepath", "Filepath for the collection import");
-  RNA_def_property_subtype(prop, PROP_FILEPATH);
+  RNA_def_property_subtype(*prop, PROP_FILEPATH);
   RNA_def_property_flag(prop, PROP_HIDDEN);
   prop = RNA_def_string(ot->srna,
                         "filter_glob",
@@ -694,30 +694,30 @@ static void COLLECTION_OT_importer_add(wmOperatorType *ot)
 
 /* Removes all imported IDs from a collection including the external archive library and its parent
  * library (when empty). */
-static void collection_importer_clear_ids(Main *bmain, Library *external_archive_lib)
+static void collection_importer_clear_ids(Main &bmain, Library &external_archive_lib)
 {
-  Library *external_library = external_archive_lib->archive_parent_library;
+  Library &external_library = *external_archive_lib.archive_parent_library;
 
   Set<ID *> ids_to_delete;
-  for (ID &id_iter : MainAllIDsIterator(*bmain)) {
-    if (id_iter.lib == external_archive_lib) {
+  for (ID &id_iter : MainAllIDsIterator(bmain)) {
+    if (id_iter.lib == &external_archive_lib) {
       ids_to_delete.add(&id_iter);
     }
   }
 
-  ids_to_delete.add(&external_archive_lib->id);
+  ids_to_delete.add(&external_archive_lib.id);
   BKE_id_multi_delete(bmain, ids_to_delete);
 
   /* Remove the parent archive library if that is now empty. */
-  if (external_library->runtime->archived_libraries.is_empty()) {
-    BKE_id_delete(bmain, &external_library->id);
+  if (external_library.runtime->archived_libraries.is_empty()) {
+    BKE_id_delete(&bmain, &external_library.id);
   }
 }
 
 static wmOperatorStatus collection_importer_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Collection *collection = CTX_data_collection(C);
-  CollectionImport *data = collection->importer;
+  Collection &collection = *CTX_data_collection(C);
+  CollectionImport *data = collection.importer;
 
   if (!data) {
     return OPERATOR_CANCELLED;
@@ -726,20 +726,20 @@ static wmOperatorStatus collection_importer_remove_exec(bContext *C, wmOperator 
   /* Clear all imported data, including the chain of libraries, if an import has occurred. */
   Library *external_archive_lib = data->runtime->archive_library;
   if (external_archive_lib) {
-    Main *bmain = CTX_data_main(C);
-    collection_importer_clear_ids(bmain, external_archive_lib);
+    Main &bmain = *CTX_data_main(C);
+    collection_importer_clear_ids(bmain, *external_archive_lib);
   }
 
-  BKE_collection_importer_free_data(data);
+  BKE_collection_importer_free_data(*data);
   MEM_delete(data);
 
-  collection->importer = nullptr;
+  collection.importer = nullptr;
 
-  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
-  DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
+  BKE_view_layer_need_resync_tag(*CTX_data_view_layer(C));
+  DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -761,14 +761,14 @@ static void COLLECTION_OT_importer_remove(wmOperatorType *ot)
 
 static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = CTX_data_collection(C);
-  CollectionImport *data = collection->importer;
+  Collection &collection = *CTX_data_collection(C);
+  CollectionImport *data = collection.importer;
 
   if (!data) {
     return OPERATOR_CANCELLED;
   }
 
-  bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
+  const bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
   if (!fh) {
     BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", data->fh_idname);
     return OPERATOR_CANCELLED;
@@ -790,14 +790,14 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
   }
 
   /* Execute operator with our stored properties. */
-  IDProperty *op_props = IDP_CopyProperty(data->import_properties);
+  IDProperty *op_props = &IDP_CopyProperty(data->import_properties);
   PointerRNA properties = RNA_pointer_create_discrete(nullptr, ot->srna, op_props);
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   /* Ensure we have a valid filepath set. Create one if the user has not specified anything yet. */
   char filepath_abs[FILE_MAX];
   RNA_string_get(&properties, "filepath", filepath_abs);
-  BLI_path_abs(filepath_abs, BKE_main_blendfile_path(bmain));
+  BLI_path_abs(filepath_abs, BKE_main_blendfile_path(&bmain));
 
   if (!filepath_abs[0]) {
     BKE_report(op->reports, RPT_ERROR, "No filepath set");
@@ -823,20 +823,20 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
     BKE_reportf(op->reports,
                 RPT_WARNING,
                 "Collection '%s' has already been imported from '%s'",
-                collection->id.name + 2,
+                collection.id.name + 2,
                 filepath_abs);
     IDP_FreeProperty(op_props);
     return OPERATOR_CANCELLED;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
 
-  Main *temp_main = BKE_main_new();
-  bContext *temp_C = CTX_create();
+  Main *temp_main = &BKE_main_new();
+  bContext &temp_C = CTX_create();
 
   CTX_data_main_set(temp_C, temp_main);
-  CTX_wm_manager_set(temp_C, wm);
-  CTX_wm_window_set(temp_C, CTX_wm_window(C));
+  CTX_wm_manager_set(temp_C, &wm);
+  CTX_wm_window_set(temp_C, CTX_wm_window(*C));
   CTX_data_scene_set(temp_C, nullptr);
   CTX_data_ui_context_access_deny(temp_C, true);
 
@@ -848,14 +848,14 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
 
   /* Manually increment the operator undo depth to ensure that the import operator itself does not
    * push an undo step. */
-  wm->op_undo_depth++;
+  wm.op_undo_depth++;
 
   /* Use own report-list, which is then moved back into this operator's reports once import
    * operation into the temp Main is done. */
   ReportList reports;
   BKE_reports_init(&reports, RPT_STORE | RPT_OP_HOLD | RPT_PRINT_HANDLED_BY_OWNER);
   wmOperatorStatus op_result = WM_operator_type_call_ptr_with_reports(
-      temp_C, ot, wm::OpCallContext::ExecDefault, &properties, &reports, nullptr);
+      temp_C, *ot, wm::OpCallContext::ExecDefault, &properties, &reports, nullptr);
   /* In case of modal operator, WM would take ownership of the given report-list. This should never
    * happen here, and is not supported at all for now. In case this would be needed, we'd need some
    * heap-allocated report-list instead, similar to what `bpy_op_fn_call_impl` is doing. */
@@ -863,7 +863,7 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
   BKE_reports_move_to_reports(op->reports, &reports);
   BKE_reports_free(&reports);
 
-  wm->op_undo_depth--;
+  wm.op_undo_depth--;
 
   /* Only complete the collection import if there's at least one real object that was imported. */
   if (temp_main->objects.is_empty()) {
@@ -875,7 +875,7 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
     /* Create an external parent library to encapsulate the external archive library if one is
      * not already present. */
     Library *external_lib = nullptr;
-    for (Library &lib : bmain->libraries) {
+    for (Library &lib : bmain.libraries) {
       if ((lib.flag & LIBRARY_FLAG_IS_EXTERNAL) && STREQ(lib.runtime->filepath_abs, filepath_abs))
       {
         external_lib = &lib;
@@ -884,48 +884,48 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
     }
 
     if (!external_lib) {
-      external_lib = BKE_id_new<Library>(bmain, BLI_path_basename(filepath_abs));
+      external_lib = BKE_id_new<Library>(&bmain, BLI_path_basename(filepath_abs));
       external_lib->flag |= LIBRARY_FLAG_IS_EXTERNAL;
       id_us_ensure_real(&external_lib->id);
-      BKE_library_filepath_set(bmain, external_lib, filepath_abs);
+      BKE_library_filepath_set(&bmain, *external_lib, filepath_abs);
 
       /* Immediately make the filepath relative for UI display and other queries. */
       if (U.flag & USER_RELPATHS) {
-        BLI_path_rel(external_lib->filepath, BKE_main_blendfile_path(bmain));
+        BLI_path_rel(external_lib->filepath, BKE_main_blendfile_path(&bmain));
       }
     }
 
     /* Create the external archive library to serve as the namespace for all IDs imported from the
      * external file. The library is marked as both an archive (it will never be written out as a
      * separate .blend) and external (it originates outside Blender). */
-    Library *external_archive_lib = bke::library::create_external_archive_library(*bmain,
+    Library &external_archive_lib = bke::library::create_external_archive_library(bmain,
                                                                                   *external_lib);
 
     /* Tag everything so we can make local only the new datablocks. */
     BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, true);
 
     MainMergeReport r;
-    BKE_main_merge_as_archive_library(*bmain, temp_main, *external_archive_lib, r);
+    BKE_main_merge_as_archive_library(bmain, temp_main, external_archive_lib, r);
 
     /* Temporarily remove the importer to allow collection edits. */
-    collection->importer = nullptr;
+    collection.importer = nullptr;
 
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    Scene *scene = CTX_data_scene(C);
+    ViewLayer &view_layer = *CTX_data_view_layer(C);
+    Scene &scene = *CTX_data_scene(C);
 
     BKE_blendfile_link_append_instantiate_loose_from_bmain(
-        bmain, scene, view_layer, collection, op->reports);
+        bmain, &scene, view_layer, collection, op->reports);
 
     BKE_main_id_tag_all(bmain, ID_TAG_PRE_EXISTING, false);
 
-    data->runtime->archive_library = external_archive_lib;
-    collection->importer = data;
+    data->runtime->archive_library = &external_archive_lib;
+    collection.importer = data;
 
-    DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
-    DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
-    DEG_relations_tag_update(bmain);
+    DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
+    DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
+    DEG_relations_tag_update(&bmain);
 
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
 
     BKE_reportf(op->reports, RPT_INFO, "Imported '%s'", filepath_abs);
   }
@@ -964,8 +964,8 @@ static void COLLECTION_OT_importer_import(wmOperatorType *ot)
 
 static wmOperatorStatus collection_importer_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Collection *collection = CTX_data_collection(C);
-  CollectionImport *data = collection->importer;
+  const Collection &collection = *CTX_data_collection(C);
+  CollectionImport *data = collection.importer;
   if (!data) {
     return OPERATOR_CANCELLED;
   }
@@ -978,12 +978,12 @@ static wmOperatorStatus collection_importer_clear_exec(bContext *C, wmOperator *
   }
 
   /* Clear all imported data, including the chain of libraries. */
-  Main *bmain = CTX_data_main(C);
-  collection_importer_clear_ids(bmain, external_archive_lib);
+  Main &bmain = *CTX_data_main(C);
+  collection_importer_clear_ids(bmain, *external_archive_lib);
 
   data->runtime->archive_library = nullptr;
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1006,8 +1006,8 @@ static void COLLECTION_OT_importer_clear(wmOperatorType *ot)
 static wmOperatorStatus collection_importer_make_local_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  Collection *collection = CTX_data_collection(C);
-  CollectionImport *data = collection->importer;
+  Collection &collection = *CTX_data_collection(C);
+  CollectionImport *data = collection.importer;
   if (!data) {
     return OPERATOR_CANCELLED;
   }
@@ -1015,25 +1015,25 @@ static wmOperatorStatus collection_importer_make_local_exec(bContext *C, wmOpera
   Library *external_archive_lib = data->runtime->archive_library;
   if (external_archive_lib) {
     /* Make local every ID associated with the external archive library */
-    BKE_library_make_local(bmain, external_archive_lib, nullptr, false, false, false);
+    BKE_library_make_local(*bmain, external_archive_lib, nullptr, false, false, false);
 
     /* Remove external archive library and the main external library too if it's now empty. */
-    Library *external_library = external_archive_lib->archive_parent_library;
+    Library &external_library = *external_archive_lib->archive_parent_library;
     BKE_id_delete(bmain, &external_archive_lib->id);
-    if (external_library->runtime->archived_libraries.is_empty()) {
-      BKE_id_delete(bmain, &external_library->id);
+    if (external_library.runtime->archived_libraries.is_empty()) {
+      BKE_id_delete(bmain, &external_library.id);
     }
   }
 
-  BKE_collection_importer_free_data(data);
+  BKE_collection_importer_free_data(*data);
   MEM_delete(data);
 
-  collection->importer = nullptr;
+  collection.importer = nullptr;
 
-  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
-  DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  BKE_view_layer_need_resync_tag(*CTX_data_view_layer(C));
+  DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1081,7 +1081,7 @@ static wmOperatorStatus collection_exporter_add_exec(bContext *C, wmOperator *op
   char name[MAX_ID_NAME - 2]; /* id name */
   RNA_string_get(op->ptr, "name", name);
 
-  bke::FileHandlerType *fh = bke::file_handler_find(name);
+  const bke::FileHandlerType *fh = bke::file_handler_find(name);
   if (!fh) {
     BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", name);
     return OPERATOR_CANCELLED;
@@ -1093,13 +1093,13 @@ static wmOperatorStatus collection_exporter_add_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  BKE_collection_exporter_add(collection, fh->idname, fh->label);
+  BKE_collection_exporter_add(*collection, fh->idname, fh->label);
 
-  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
+  BKE_view_layer_need_resync_tag(*CTX_data_view_layer(C));
   DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1123,8 +1123,8 @@ static void COLLECTION_OT_exporter_add(wmOperatorType *ot)
 
 static wmOperatorStatus collection_exporter_remove_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = CTX_data_collection(C);
-  ListBaseT<CollectionExport> *exporters = &collection->exporters;
+  Collection &collection = *CTX_data_collection(C);
+  const ListBaseT<CollectionExport> *exporters = &collection.exporters;
 
   int index = RNA_int_get(op->ptr, "index");
   CollectionExport *data = static_cast<CollectionExport *>(BLI_findlink(exporters, index));
@@ -1132,13 +1132,13 @@ static wmOperatorStatus collection_exporter_remove_exec(bContext *C, wmOperator 
     return OPERATOR_CANCELLED;
   }
 
-  BKE_collection_exporter_remove(collection, data);
+  BKE_collection_exporter_remove(collection, *data);
 
-  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
-  DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
+  BKE_view_layer_need_resync_tag(*CTX_data_view_layer(C));
+  DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1162,18 +1162,18 @@ static void COLLECTION_OT_exporter_remove(wmOperatorType *ot)
 
 static wmOperatorStatus collection_exporter_move_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = CTX_data_collection(C);
+  Collection &collection = *CTX_data_collection(C);
   const int dir = RNA_enum_get(op->ptr, "direction");
-  const int from = collection->active_exporter_index;
+  const int from = collection.active_exporter_index;
 
   /* Move Up/down to index. */
   const int to = from + dir;
 
-  if (!BKE_collection_exporter_move(collection, from, to)) {
+  if (!BKE_collection_exporter_move(&collection, from, to)) {
     return OPERATOR_CANCELLED;
   }
 
-  collection->active_exporter_index = to;
+  collection.active_exporter_index = to;
   return OPERATOR_FINISHED;
 }
 
@@ -1207,13 +1207,13 @@ static void COLLECTION_OT_exporter_move(wmOperatorType *ot)
 
 static wmOperatorStatus collection_exporter_export(bContext *C,
                                                    wmOperator *op,
-                                                   CollectionExport *data,
-                                                   Collection *collection,
+                                                   const CollectionExport &data,
+                                                   const Collection &collection,
                                                    const bool report_success)
 {
-  bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
+  const bke::FileHandlerType *fh = bke::file_handler_find(data.fh_idname);
   if (!fh) {
-    BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", data->fh_idname);
+    BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", data.fh_idname);
     return OPERATOR_CANCELLED;
   }
 
@@ -1226,9 +1226,9 @@ static wmOperatorStatus collection_exporter_export(bContext *C,
 
   /* Execute operator with our stored properties. */
   /* TODO: Cascade settings down from parent collections(?) */
-  IDProperty *op_props = IDP_CopyProperty(data->export_properties);
+  IDProperty *op_props = &IDP_CopyProperty(data.export_properties);
   PointerRNA properties = RNA_pointer_create_discrete(nullptr, ot->srna, op_props);
-  const char *collection_name = collection->id.name + 2;
+  const char *collection_name = collection.id.name + 2;
 
   /* Ensure we have a valid filepath set. Create one if the user has not specified anything yet. */
   char filepath[FILE_MAX];
@@ -1258,7 +1258,7 @@ static wmOperatorStatus collection_exporter_export(bContext *C,
   RNA_string_set(&properties, "filepath", filepath);
   RNA_string_set(&properties, "collection", collection_name);
   wmOperatorStatus op_result = WM_operator_name_call_ptr(
-      C, ot, wm::OpCallContext::ExecDefault, &properties, nullptr);
+      *C, *ot, wm::OpCallContext::ExecDefault, &properties, nullptr);
 
   /* Free the "last used" properties that were just set from the collection export and restore the
    * original "last used" properties. */
@@ -1278,16 +1278,16 @@ static wmOperatorStatus collection_exporter_export(bContext *C,
 
 static wmOperatorStatus collection_exporter_export_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = CTX_data_collection(C);
-  ListBaseT<CollectionExport> *exporters = &collection->exporters;
+  const Collection &collection = *CTX_data_collection(C);
+  const ListBaseT<CollectionExport> *exporters = &collection.exporters;
 
   int index = RNA_int_get(op->ptr, "index");
-  CollectionExport *data = static_cast<CollectionExport *>(BLI_findlink(exporters, index));
+  const CollectionExport *data = static_cast<CollectionExport *>(BLI_findlink(exporters, index));
   if (!data) {
     return OPERATOR_CANCELLED;
   }
 
-  return collection_exporter_export(C, op, data, collection, true);
+  return collection_exporter_export(C, op, *data, collection, true);
 }
 
 static void COLLECTION_OT_exporter_export(wmOperatorType *ot)
@@ -1314,14 +1314,14 @@ struct CollectionExportStats {
 
 static wmOperatorStatus collection_export(bContext *C,
                                           wmOperator *op,
-                                          Collection *collection,
+                                          const Collection &collection,
                                           CollectionExportStats &stats)
 {
-  ListBaseT<CollectionExport> *exporters = &collection->exporters;
+  const ListBaseT<CollectionExport> &exporters = collection.exporters;
   int files_num = 0;
 
-  for (CollectionExport &data : *exporters) {
-    if (collection_exporter_export(C, op, &data, collection, false) != OPERATOR_FINISHED) {
+  for (const CollectionExport &data : exporters) {
+    if (collection_exporter_export(C, op, data, collection, false) != OPERATOR_FINISHED) {
       /* Do not continue calling exporters if we encounter one that fails. */
       return OPERATOR_CANCELLED;
     }
@@ -1337,7 +1337,7 @@ static wmOperatorStatus collection_export(bContext *C,
 
 static wmOperatorStatus collection_io_export_all_exec(bContext *C, wmOperator *op)
 {
-  Collection *collection = CTX_data_collection(C);
+  const Collection &collection = *CTX_data_collection(C);
   CollectionExportStats stats;
   wmOperatorStatus result = collection_export(C, op, collection, stats);
 
@@ -1348,7 +1348,7 @@ static wmOperatorStatus collection_io_export_all_exec(bContext *C, wmOperator *o
                 RPT_INFO,
                 "Exported %d files from collection '%s'",
                 stats.successful_exports_num,
-                collection->id.name + 2);
+                collection.id.name + 2);
   }
 
   return result;
@@ -1371,24 +1371,24 @@ static void COLLECTION_OT_export_all(wmOperatorType *ot)
 
 static wmOperatorStatus collection_export_recursive(bContext *C,
                                                     wmOperator *op,
-                                                    LayerCollection *layer_collection,
+                                                    const LayerCollection &layer_collection,
                                                     CollectionExportStats &stats)
 {
   /* Skip collections which have been Excluded in the View Layer. */
-  if (layer_collection->flag & LAYER_COLLECTION_EXCLUDE) {
+  if (layer_collection.flag & LAYER_COLLECTION_EXCLUDE) {
     return OPERATOR_FINISHED;
   }
 
-  if (!collection_exporter_common_check(layer_collection->collection)) {
+  if (!collection_exporter_common_check(layer_collection.collection)) {
     return OPERATOR_FINISHED;
   }
 
-  if (collection_export(C, op, layer_collection->collection, stats) != OPERATOR_FINISHED) {
+  if (collection_export(C, op, *layer_collection.collection, stats) != OPERATOR_FINISHED) {
     return OPERATOR_CANCELLED;
   }
 
-  for (LayerCollection &child : layer_collection->layer_collections) {
-    if (collection_export_recursive(C, op, &child, stats) != OPERATOR_FINISHED) {
+  for (const LayerCollection &child : layer_collection.layer_collections) {
+    if (collection_export_recursive(C, op, child, stats) != OPERATOR_FINISHED) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -1398,11 +1398,11 @@ static wmOperatorStatus collection_export_recursive(bContext *C,
 
 static wmOperatorStatus wm_collection_export_all_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const ViewLayer &view_layer = *CTX_data_view_layer(C);
 
   CollectionExportStats stats;
-  for (LayerCollection &layer_collection : view_layer->layer_collections) {
-    if (collection_export_recursive(C, op, &layer_collection, stats) != OPERATOR_FINISHED) {
+  for (const LayerCollection &layer_collection : view_layer.layer_collections) {
+    if (collection_export_recursive(C, op, layer_collection, stats) != OPERATOR_FINISHED) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -1508,22 +1508,22 @@ void collection_importer_register()
 
 void collection_importer_macros_register()
 {
-  wmOperatorType *ot = WM_operatortype_append_macro("COLLECTION_OT_importer_reload",
-                                                    "Reload Importer",
-                                                    "Clear and reload the importer data",
-                                                    OPTYPE_REGISTER | OPTYPE_UNDO);
+  wmOperatorType &ot = *WM_operatortype_append_macro("COLLECTION_OT_importer_reload",
+                                                     "Reload Importer",
+                                                     "Clear and reload the importer data",
+                                                     OPTYPE_REGISTER | OPTYPE_UNDO);
   WM_operatortype_macro_define(ot, "COLLECTION_OT_importer_clear");
   WM_operatortype_macro_define(ot, "COLLECTION_OT_importer_import");
 }
 
 void collection_exporter_register()
 {
-  MenuType *mt = MEM_new_zeroed<MenuType>(__func__);
-  STRNCPY_UTF8(mt->idname, "COLLECTION_MT_exporter_add");
-  STRNCPY_UTF8(mt->label, N_("Add Exporter"));
-  mt->draw = collection_exporter_menu_draw;
+  MenuType &mt = *MEM_new_zeroed<MenuType>(__func__);
+  STRNCPY_UTF8(mt.idname, "COLLECTION_MT_exporter_add");
+  STRNCPY_UTF8(mt.label, N_("Add Exporter"));
+  mt.draw = collection_exporter_menu_draw;
 
-  WM_menutype_add(mt);
+  WM_menutype_add(&mt);
   WM_operatortype_append(COLLECTION_OT_exporter_add);
   WM_operatortype_append(COLLECTION_OT_exporter_remove);
   WM_operatortype_append(COLLECTION_OT_exporter_move);
@@ -1543,14 +1543,14 @@ static wmOperatorStatus collection_add_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  Collection *collection = BKE_collection_add(bmain, nullptr, "Collection");
-  id_fake_user_set(&collection->id);
-  BKE_collection_object_add(bmain, collection, ob);
+  Collection &collection = BKE_collection_add(*bmain, nullptr, "Collection");
+  id_fake_user_set(&collection.id);
+  BKE_collection_object_add(bmain, &collection, ob);
 
-  DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&collection.id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(bmain);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1572,10 +1572,10 @@ void OBJECT_OT_collection_add(wmOperatorType *ot)
 
 static wmOperatorStatus collection_link_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Object *ob = context_object(C);
   Collection *collection = static_cast<Collection *>(
-      BLI_findlink(&bmain->collections, RNA_enum_get(op->ptr, "collection")));
+      BLI_findlink(&bmain.collections, RNA_enum_get(op->ptr, "collection")));
 
   if (ELEM(nullptr, ob, collection)) {
     return OPERATOR_CANCELLED;
@@ -1601,19 +1601,19 @@ static wmOperatorStatus collection_link_exec(bContext *C, wmOperator *op)
    * It is also bad idea to add object to collection which is in collection which
    * contains our current object.
    */
-  if (BKE_collection_object_cyclic_check(bmain, ob, collection)) {
+  if (BKE_collection_object_cyclic_check(bmain, *ob, collection)) {
     BKE_report(op->reports,
                RPT_ERROR,
                "Could not add the collection because of dependency cycle detected");
     return OPERATOR_CANCELLED;
   }
 
-  BKE_collection_object_add(bmain, collection, ob);
+  BKE_collection_object_add(&bmain, collection, ob);
 
   DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
-  DEG_relations_tag_update(bmain);
+  DEG_relations_tag_update(&bmain);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1665,7 +1665,7 @@ static wmOperatorStatus collection_remove_exec(bContext *C, wmOperator *op)
   DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(bmain);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1711,7 +1711,7 @@ static wmOperatorStatus collection_unlink_exec(bContext *C, wmOperator *op)
 
   DEG_relations_tag_update(bmain);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }

@@ -40,12 +40,12 @@ namespace KDL {
         TreeFkSolverPos_recursive(const Tree& tree);
         ~TreeFkSolverPos_recursive();
 
-		virtual int JntToCart(const JntArray& q_in, Frame& p_out, const std::string& segmentName, const std::string& baseName);
+		virtual int JntToCart(const JntArray& q_in, Frame& p_out, const std::string& segmentName, const std::string& baseName) const;
 
     private:
         const Tree tree;
         
-        Frame recursiveFk(const JntArray& q_in, SegmentMap::value_type const* it, SegmentMap::value_type const* baseit);
+        Frame recursiveFk(const JntArray& q_in, SegmentMap::value_type const& it, SegmentMap::value_type const* baseit) const;
     };
 
 }

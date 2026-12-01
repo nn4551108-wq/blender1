@@ -177,8 +177,8 @@ void Camera::init()
   CameraData &data = data_;
 
   if (camera_eval && camera_eval->type == OB_CAMERA) {
-    const blender::Camera *cam = reinterpret_cast<const blender::Camera *>(camera_eval->data);
-    switch (cam->type) {
+    const blender::Camera &cam = *reinterpret_cast<const blender::Camera *>(camera_eval->data);
+    switch (cam.type) {
       default:
       case CAM_PERSP:
         data.type = CAMERA_PERSP;
@@ -187,7 +187,7 @@ void Camera::init()
         data.type = CAMERA_ORTHO;
         break;
       case CAM_PANO: {
-        switch (cam->panorama_type) {
+        switch (cam.panorama_type) {
           default:
           case CAM_PANORAMA_EQUIRECTANGULAR:
             data.type = CAMERA_PANO_EQUIRECT;
@@ -245,7 +245,7 @@ void Camera::sync()
   int film_overscan = this->is_panoramic() ? 0 : Film::overscan_pixels_get(overscan_, film_extent);
 
   rcti film_rect;
-  BLI_rcti_init(&film_rect,
+  BLI_rcti_init(film_rect,
                 film_offset.x,
                 film_offset.x + film_extent.x,
                 film_offset.y,
@@ -265,7 +265,7 @@ void Camera::sync()
 
   if (inst_.is_baking()) {
     /* Any view so that shadows and light culling works during irradiance bake. */
-    draw::View &view = inst_.volume_probes.bake.view_z_;
+    const draw::View &view = inst_.volume_probes.bake.view_z_;
     data.viewmat = view.viewmat();
     data.viewinv = view.viewinv();
     data.winmat = view.winmat();
@@ -298,19 +298,19 @@ void Camera::sync()
     }
   }
   else if (inst_.render) {
-    const Render *re = inst_.render->re;
+    const Render &re = *inst_.render->re;
 
-    RE_GetCameraWindow(inst_.render->re, camera_eval, data.winmat.ptr());
+    RE_GetCameraWindow(*inst_.render->re, *camera_eval, data.winmat.ptr());
 
     RE_GetCameraModelMatrix(re, camera_eval, data.viewinv.ptr());
     data.viewmat = math::invert(data.viewinv);
 
-    rctf viewplane = re->viewplane;
-    BKE_camera_params_crop_viewplane(&viewplane, UNPACK2(display_extent), &film_rect);
+    rctf viewplane = re.viewplane;
+    BKE_camera_params_crop_viewplane(viewplane, UNPACK2(display_extent), film_rect);
 
     RE_GetWindowMatrixWithOverscan(this->is_orthographic(),
-                                   re->clip_start,
-                                   re->clip_end,
+                                   re.clip_start,
+                                   re.clip_end,
                                    viewplane,
                                    overscan_,
                                    data.winmat.ptr());
@@ -332,18 +332,18 @@ void Camera::sync()
 
   is_camera_object_ = false;
   if (camera_eval && camera_eval->type == OB_CAMERA) {
-    const blender::Camera *cam = reinterpret_cast<const blender::Camera *>(camera_eval->data);
-    data.clip_near = cam->clip_start;
-    data.clip_far = cam->clip_end;
+    const blender::Camera &cam = *reinterpret_cast<const blender::Camera *>(camera_eval->data);
+    data.clip_near = cam.clip_start;
+    data.clip_far = cam.clip_end;
     if (this->is_panoramic()) {
       /* Panoramic projection doesn't use winmat so offset the shared uv_bias instead. */
-      data.uv_bias += float2(cam->shiftx, cam->shifty);
+      data.uv_bias += float2(cam.shiftx, cam.shifty);
     }
     if (data.type == CAMERA_PANO_EQUIRECT) {
-      data.equirect_bias.x = -cam->longitude_min + M_PI_2;
-      data.equirect_bias.y = -cam->latitude_min + M_PI_2;
-      data.equirect_scale.x = cam->longitude_min - cam->longitude_max;
-      data.equirect_scale.y = cam->latitude_min - cam->latitude_max;
+      data.equirect_bias.x = -cam.longitude_min + M_PI_2;
+      data.equirect_bias.y = -cam.latitude_min + M_PI_2;
+      data.equirect_scale.x = cam.longitude_min - cam.longitude_max;
+      data.equirect_scale.y = cam.latitude_min - cam.latitude_max;
       /* Combine with uv_scale/bias to avoid doing extra computation. */
       data.equirect_bias += data.uv_bias * data.equirect_scale;
       data.equirect_scale *= data.uv_scale;
@@ -354,25 +354,24 @@ void Camera::sync()
       data.equirect_scale = float2(0.0f);
       data.equirect_scale_inv = float2(0.0f);
     }
-    data.fisheye_fov = cam->fisheye_fov;
-    data.fisheye_lens = cam->fisheye_lens;
-    data.fisheye_polynomial_bias = cam->fisheye_polynomial_k0;
-    data.fisheye_polynomial_coefficients = float4(cam->fisheye_polynomial_k1,
-                                                  cam->fisheye_polynomial_k2,
-                                                  cam->fisheye_polynomial_k3,
-                                                  cam->fisheye_polynomial_k4);
+    data.fisheye_fov = cam.fisheye_fov;
+    data.fisheye_lens = cam.fisheye_lens;
+    data.fisheye_polynomial_bias = cam.fisheye_polynomial_k0;
+    data.fisheye_polynomial_coefficients = float4(cam.fisheye_polynomial_k1,
+                                                  cam.fisheye_polynomial_k2,
+                                                  cam.fisheye_polynomial_k3,
+                                                  cam.fisheye_polynomial_k4);
     data.central_cylindrical_range = float4(
-        -cam->central_cylindrical_range_u_min,
-        -cam->central_cylindrical_range_u_max,
-        cam->central_cylindrical_range_v_min / cam->central_cylindrical_radius,
-        cam->central_cylindrical_range_v_max / cam->central_cylindrical_radius);
+        -cam.central_cylindrical_range_u_min,
+        -cam.central_cylindrical_range_u_max,
+        cam.central_cylindrical_range_v_min / cam.central_cylindrical_radius,
+        cam.central_cylindrical_range_v_max / cam.central_cylindrical_radius);
     int render_width, render_height;
-    BKE_render_resolution(&inst_.scene->r, false, &render_width, &render_height);
+    BKE_render_resolution(inst_.scene->r, false, render_width, render_height);
     const float fit_xratio = float(render_width) * inst_.scene->r.xasp;
     const float fit_yratio = float(render_height) * inst_.scene->r.yasp;
-    const int sensor_fit = BKE_camera_sensor_fit(cam->sensor_fit, fit_xratio, fit_yratio);
-    const float sensor_size = BKE_camera_sensor_size(
-        cam->sensor_fit, cam->sensor_x, cam->sensor_y);
+    const int sensor_fit = BKE_camera_sensor_fit(cam.sensor_fit, fit_xratio, fit_yratio);
+    const float sensor_size = BKE_camera_sensor_size(cam.sensor_fit, cam.sensor_x, cam.sensor_y);
     if (sensor_fit == CAMERA_SENSOR_FIT_HOR) {
       data.fisheye_sensor.x = sensor_size;
       data.fisheye_sensor.y = sensor_size * fit_yratio / fit_xratio;
@@ -465,7 +464,9 @@ void Camera::update_bounds()
   data_.screen_diagonal_length = math::distance(p0, p1);
 }
 
-float4x4 Camera::projection_crop_matrix(int2 film_offset, int2 film_extent, int2 display_extent)
+float4x4 Camera::projection_crop_matrix(int2 film_offset,
+                                        int2 film_extent,
+                                        int2 display_extent) const
 {
   float2 uv_min = float2(film_offset) / float2(display_extent);
   float2 uv_max = float2(film_offset + film_extent) / float2(display_extent);
@@ -488,7 +489,7 @@ float4x4 Camera::projection_crop_matrix(int2 film_offset, int2 film_extent, int2
   return crop_matrix;
 }
 
-float4x4 Camera::projection_overscan_matrix(int2 film_extent, int2 film_overscan)
+float4x4 Camera::projection_overscan_matrix(int2 film_extent, int2 film_overscan) const
 {
   float2 overscan_scale = float2(film_extent) / float2(film_extent + film_overscan * 2);
 

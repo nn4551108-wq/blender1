@@ -80,11 +80,11 @@ float face_area_calc(const Span<float3> vert_positions, const Span<int> face_ver
 
 }  // namespace bke::mesh
 
-float BKE_mesh_calc_area(const Mesh *mesh)
+float BKE_mesh_calc_area(const Mesh &mesh)
 {
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   float total_area = 0.0f;
   for (const int i : faces.index_range()) {
@@ -232,26 +232,26 @@ void face_angles_calc(const Span<float3> vert_positions,
 /** \name Mesh Center Calculation
  * \{ */
 
-bool BKE_mesh_center_median(const Mesh *mesh, float r_cent[3])
+bool BKE_mesh_center_median(const Mesh &mesh, float r_cent[3])
 {
-  float3 center = array_utils::compute_sum<float3>(mesh->vert_positions());
+  float3 center = array_utils::compute_sum<float3>(mesh.vert_positions());
 
   /* otherwise we get NAN for 0 verts */
-  if (mesh->verts_num) {
-    mul_v3_fl(center, 1.0 / float(mesh->verts_num));
+  if (mesh.verts_num) {
+    mul_v3_fl(center, 1.0 / float(mesh.verts_num));
   }
 
   copy_v3_v3(r_cent, center);
 
-  return (mesh->verts_num != 0);
+  return (mesh.verts_num != 0);
 }
 
-bool BKE_mesh_center_median_from_faces(const Mesh *mesh, float r_cent[3])
+bool BKE_mesh_center_median_from_faces(const Mesh &mesh, float r_cent[3])
 {
   int tot = 0;
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
   zero_v3(r_cent);
   for (const int i : faces.index_range()) {
     for (const int vert : corner_verts.slice(faces[i])) {
@@ -260,20 +260,20 @@ bool BKE_mesh_center_median_from_faces(const Mesh *mesh, float r_cent[3])
     tot += faces[i].size();
   }
   /* otherwise we get NAN for 0 verts */
-  if (mesh->faces_num) {
+  if (mesh.faces_num) {
     mul_v3_fl(r_cent, 1.0f / float(tot));
   }
-  return (mesh->faces_num != 0);
+  return (mesh.faces_num != 0);
 }
 
-bool BKE_mesh_center_of_surface(const Mesh *mesh, float r_cent[3])
+bool BKE_mesh_center_of_surface(const Mesh &mesh, float r_cent[3])
 {
   float face_area;
   float total_area = 0.0f;
   float face_cent[3];
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   zero_v3(r_cent);
 
@@ -286,7 +286,7 @@ bool BKE_mesh_center_of_surface(const Mesh *mesh, float r_cent[3])
     total_area += face_area;
   }
   /* otherwise we get NAN for 0 faces */
-  if (mesh->faces_num) {
+  if (mesh.faces_num) {
     mul_v3_fl(r_cent, 1.0f / total_area);
   }
 
@@ -295,17 +295,17 @@ bool BKE_mesh_center_of_surface(const Mesh *mesh, float r_cent[3])
     return BKE_mesh_center_median(mesh, r_cent);
   }
 
-  return (mesh->faces_num != 0);
+  return (mesh.faces_num != 0);
 }
 
-bool BKE_mesh_center_of_volume(const Mesh *mesh, float r_cent[3])
+bool BKE_mesh_center_of_volume(const Mesh &mesh, float r_cent[3])
 {
   float face_volume;
   float total_volume = 0.0f;
   float face_cent[3];
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   /* Use an initial center to avoid numeric instability of geometry far away from the center. */
   float init_cent[3];
@@ -336,7 +336,7 @@ bool BKE_mesh_center_of_volume(const Mesh *mesh, float r_cent[3])
     return init_cent_result;
   }
   add_v3_v3(r_cent, init_cent);
-  return (mesh->faces_num != 0);
+  return (mesh.faces_num != 0);
 }
 
 /** \} */
@@ -454,14 +454,14 @@ void BKE_mesh_calc_volume(const float (*vert_positions)[3],
 /** \name Mesh Displacement Data Flip
  * \{ */
 
-void BKE_mesh_mdisp_flip(MDisps *md, const bool use_loop_mdisp_flip)
+void BKE_mesh_mdisp_flip(MDisps &md, const bool use_loop_mdisp_flip)
 {
-  if (!md->totdisp || !md->disps) [[unlikely]] {
+  if (!md.totdisp || !md.disps) [[unlikely]] {
     return;
   }
 
-  const int sides = int(sqrt(md->totdisp));
-  float (*co)[3] = md->disps;
+  const int sides = int(sqrt(md.totdisp));
+  float (*co)[3] = md.disps;
 
   for (int x = 0; x < sides; x++) {
     float *co_a, *co_b;
@@ -523,7 +523,7 @@ void mesh_face_hide_from_vert(const OffsetIndices<int> faces,
   });
 }
 
-void mesh_hide_vert_flush(Mesh &mesh)
+void mesh_hide_vert_flush(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
@@ -548,7 +548,7 @@ void mesh_hide_vert_flush(Mesh &mesh)
   hide_poly.finish();
 }
 
-void mesh_hide_face_flush(Mesh &mesh)
+void mesh_hide_face_flush(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
@@ -612,7 +612,7 @@ void mesh_hide_face_flush(Mesh &mesh)
 /** \name Selection Interpolation
  * \{ */
 
-void mesh_select_face_flush(Mesh &mesh)
+void mesh_select_face_flush(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArray<bool> select_poly = *attributes.lookup_or_default<bool>(
@@ -638,7 +638,7 @@ void mesh_select_face_flush(Mesh &mesh)
   select_edge.finish();
 }
 
-void mesh_select_vert_flush(Mesh &mesh)
+void mesh_select_vert_flush(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArray<bool> select_vert = *attributes.lookup_or_default<bool>(
@@ -674,7 +674,7 @@ void mesh_select_vert_flush(Mesh &mesh)
   select_poly.finish();
 }
 
-void mesh_select_edge_flush(Mesh &mesh)
+void mesh_select_edge_flush(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArray<bool> select_edge = *attributes.lookup_or_default<bool>(

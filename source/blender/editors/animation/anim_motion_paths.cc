@@ -66,13 +66,13 @@ void tag_for_recalc(bMotionPath &motion_path)
 
 }  // namespace ed::motionpath
 
-Depsgraph *animviz_depsgraph_build(Main *bmain,
+Depsgraph &animviz_depsgraph_build(Main *bmain,
                                    Scene *scene,
                                    ViewLayer *view_layer,
                                    const Span<MPathTarget> targets)
 {
   /* Allocate dependency graph. */
-  Depsgraph *depsgraph = DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_VIEWPORT);
+  Depsgraph &depsgraph = DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_VIEWPORT);
 
   /* Make a flat array of IDs for the DEG API. */
   Array<ID *> ids(targets.size());
@@ -82,40 +82,40 @@ Depsgraph *animviz_depsgraph_build(Main *bmain,
   }
 
   /* Build graph from all requested IDs. */
-  DEG_graph_build_from_ids(depsgraph, ids);
+  DEG_graph_build_from_ids(&depsgraph, ids);
 
   return depsgraph;
 }
 
-void animviz_build_motionpath_targets(Object *ob, Vector<MPathTarget> &r_targets)
+void animviz_build_motionpath_targets(Object &ob, Vector<MPathTarget> &r_targets)
 {
   /* TODO: it would be nice in future to be able to update objects dependent on these bones too? */
 
   /* Object itself first. */
-  if ((ob->avs.recalc & ANIMVIZ_RECALC_PATHS) && (ob->mpath)) {
+  if ((ob.avs.recalc & ANIMVIZ_RECALC_PATHS) && (ob.mpath)) {
     /* New target for object. */
     MPathTarget mpt;
-    mpt.mpath = ob->mpath;
-    mpt.ob = ob;
+    mpt.mpath = ob.mpath;
+    mpt.ob = &ob;
 
     r_targets.append(mpt);
   }
 
   /* Bones. */
-  if ((ob->pose) && (ob->pose->avs.recalc & ANIMVIZ_RECALC_PATHS)) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
+  if ((ob.pose) && (ob.pose->avs.recalc & ANIMVIZ_RECALC_PATHS)) {
+    const bArmature *arm = id_cast<bArmature *>(ob.data);
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
       if (!pchan.mpath) {
         continue;
       }
-      Bone *bone = pchan.bone_get(*ob);
-      if (!bone || !ANIM_bone_in_visible_collection(arm, bone)) {
+      const Bone *bone = pchan.bone_get(ob);
+      if (!bone || !ANIM_bone_in_visible_collection(arm, *bone)) {
         continue;
       }
       /* New target for bone. */
       MPathTarget mpt;
       mpt.mpath = pchan.mpath;
-      mpt.ob = ob;
+      mpt.ob = &ob;
       mpt.pchan = &pchan;
       r_targets.append(mpt);
     }
@@ -125,17 +125,17 @@ void animviz_build_motionpath_targets(Object *ob, Vector<MPathTarget> &r_targets
 /* ........ */
 
 /* Converts the given point into NDC space. */
-static float3 transform_mpath_point_to_camera(Depsgraph &depsgraph,
+static float3 transform_mpath_point_to_camera(const Depsgraph &depsgraph,
                                               Object &camera,
                                               const float3 point)
 {
-  Object *cam_eval = DEG_get_evaluated(&depsgraph, &camera);
+  const Object &cam_eval = *DEG_get_evaluated(&depsgraph, &camera);
   /* Aka projection matrix. */
   float4x4 window_matrix;
-  Scene *scene = DEG_get_input_scene(&depsgraph);
-  BKE_camera_multiview_window_matrix(&scene->r, cam_eval, nullptr, window_matrix.ptr());
+  const Scene &scene = *DEG_get_input_scene(&depsgraph);
+  BKE_camera_multiview_window_matrix(scene.r, cam_eval, nullptr, window_matrix.ptr());
   /* World to Object is the view matrix. */
-  float4x4 perspective_matrix = window_matrix * cam_eval->world_to_object();
+  float4x4 perspective_matrix = window_matrix * cam_eval.world_to_object();
   const float4 co_clip_space = perspective_matrix * float4(point.x, point.y, point.z, 1.0);
   /* Storing the verts in NDC space which contains lens effects like sensor offset. See
    * `overlay_motion_path.hh/motion_path_sync`. Negative w values are behind the camera, thus
@@ -150,11 +150,11 @@ static float3 transform_mpath_point_to_camera(Depsgraph &depsgraph,
  * \returns the point for the motion path of the given evaluated depsgraph.
  */
 static float3 get_evaluated_point_for_target(const MPathTarget &mpt,
-                                             Depsgraph &depsgraph,
+                                             const Depsgraph &depsgraph,
                                              Object *camera)
 {
-  bMotionPath *mpath = mpt.mpath;
-  Object *ob_eval = DEG_get_evaluated(&depsgraph, mpt.ob);
+  const bMotionPath *mpath = mpt.mpath;
+  const Object *ob_eval = DEG_get_evaluated(&depsgraph, mpt.ob);
 
   if (!ob_eval) {
     /* The given Object should be in the depsgraph. */
@@ -164,7 +164,7 @@ static float3 get_evaluated_point_for_target(const MPathTarget &mpt,
 
   /* Lookup evaluated pose channel, here because the depsgraph
    * evaluation can change them so they are not cached in mpt. */
-  bPoseChannel *pchan_eval = nullptr;
+  const bPoseChannel *pchan_eval = nullptr;
   if (mpt.pchan) {
     pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, mpt.pchan->name);
   }
@@ -199,22 +199,22 @@ static float3 get_evaluated_point_for_target(const MPathTarget &mpt,
 /* Perform baking for the targets on the current frame. Returns true if data was modified. */
 static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
                                          const int cframe,
-                                         Depsgraph *depsgraph,
+                                         const Depsgraph &depsgraph,
                                          Object *camera)
 {
   /* For each target, check if it can be baked on the current frame. */
-  bMotionPath *mpath = mpt.mpath;
+  bMotionPath &mpath = *mpt.mpath;
 
   /* Current frame must be within the range the cache works for.
    * - is inclusive of the first frame, but not the last otherwise we get buffer overruns.
    */
-  if ((cframe < mpath->start_frame) || (cframe >= mpath->end_frame)) {
+  if ((cframe < mpath.start_frame) || (cframe >= mpath.end_frame)) {
     return false;
   }
 
   /* Get the relevant cache vert to write to. */
-  bMotionPathVert &mpv = mpath->points[cframe - mpath->start_frame];
-  float3 calculated_point = get_evaluated_point_for_target(mpt, *depsgraph, camera);
+  bMotionPathVert &mpv = mpath.points[cframe - mpath.start_frame];
+  float3 calculated_point = get_evaluated_point_for_target(mpt, depsgraph, camera);
   float3 previous_point;
   copy_v3_v3(previous_point, mpv.co);
   copy_v3_v3(mpv.co, calculated_point);
@@ -240,41 +240,41 @@ static bool motionpaths_calc_bake_target(const MPathTarget &mpt,
 }
 
 /* Get pointer to animviz settings for the given target. */
-static bAnimVizSettings *animviz_target_settings_get(const MPathTarget &mpt)
+static bAnimVizSettings &animviz_target_settings_get(const MPathTarget &mpt)
 {
   if (mpt.pchan != nullptr) {
-    return &mpt.ob->pose->avs;
+    return mpt.ob->pose->avs;
   }
-  return &mpt.ob->avs;
+  return mpt.ob->avs;
 }
 
-void animviz_motionpath_compute_range(Object *ob, Scene *scene)
+void animviz_motionpath_compute_range(Object &ob, const Scene *scene)
 {
-  bAnimVizSettings *avs = ob->mode == OB_MODE_POSE ? &ob->pose->avs : &ob->avs;
+  bAnimVizSettings &avs = *(ob.mode == OB_MODE_POSE ? &ob.pose->avs : &ob.avs);
 
-  if (avs->path_range == MOTIONPATH_RANGE_MANUAL) {
+  if (avs.path_range == MOTIONPATH_RANGE_MANUAL) {
     /* Don't touch manually-determined ranges. */
     return;
   }
 
-  const bool has_action = ob->adt && ob->adt->action;
-  if (avs->path_range == MOTIONPATH_RANGE_SCENE || !has_action ||
-      !animrig::legacy::assigned_action_has_keyframes(ob->adt))
+  const bool has_action = ob.adt && ob.adt->action;
+  if (avs.path_range == MOTIONPATH_RANGE_SCENE || !has_action ||
+      !animrig::legacy::assigned_action_has_keyframes(ob.adt))
   {
     /* Default to the scene (preview) range if there is no animation data to
      * find selected keys in. */
-    avs->path_sf = scene->playback_start();
-    avs->path_ef = scene->playback_end();
+    avs.path_sf = scene->playback_start();
+    avs.path_ef = scene->playback_end();
     return;
   }
 
-  AnimKeylist *keylist = ED_keylist_create();
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob->adt)) {
-    fcurve_to_keylist(ob->adt, fcu, keylist, 0, {-FLT_MAX, FLT_MAX}, true);
+  AnimKeylist &keylist = ED_keylist_create();
+  for (FCurve *fcu : animrig::fcurves_for_assigned_action(ob.adt)) {
+    fcurve_to_keylist(ob.adt, fcu, &keylist, 0, {-FLT_MAX, FLT_MAX}, true);
   }
 
   Bounds<float> frame_range;
-  switch (avs->path_range) {
+  switch (avs.path_range) {
     case MOTIONPATH_RANGE_KEYS_SELECTED:
       if (ED_keylist_selected_keys_frame_range(keylist, &frame_range)) {
         break;
@@ -288,16 +288,16 @@ void animviz_motionpath_compute_range(Object *ob, Scene *scene)
       BLI_assert_msg(false, "This should not happen, function should have exited earlier.");
   };
 
-  avs->path_sf = frame_range.min;
-  avs->path_ef = frame_range.max;
+  avs.path_sf = frame_range.min;
+  avs.path_ef = frame_range.max;
 
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
 static void build_keylist_for_target(MPathTarget &target, AnimKeylist &keylist)
 {
   /* For object level motion paths this is a nullptr in which case the filtering is ignored. */
-  bPoseChannel *pose_bone = target.pchan;
+  const bPoseChannel *pose_bone = target.pchan;
   for (FCurve *fcu : animrig::fcurves_for_assigned_action(target.ob->adt)) {
     if (pose_bone &&
         !animrig::fcurve_matches_collection_path(*fcu, "pose.bones[", pose_bone->name))
@@ -320,7 +320,7 @@ static bool any_range_contains(const Span<Bounds<int>> ranges, const int frame)
   return false;
 }
 
-static bMotionPath *get_evaluated_motion_path(Depsgraph &depsgraph, const MPathTarget &mpt)
+static bMotionPath *get_evaluated_motion_path(const Depsgraph &depsgraph, const MPathTarget &mpt)
 {
   Object *ob_eval = DEG_get_evaluated(&depsgraph, mpt.ob);
 
@@ -340,7 +340,7 @@ static bMotionPath *get_evaluated_motion_path(Depsgraph &depsgraph, const MPathT
   return ob_eval->mpath;
 }
 
-void animviz_update_motionpath_preview(Depsgraph &depsgraph, Span<MPathTarget> targets)
+void animviz_update_motionpath_preview(const Depsgraph &depsgraph, Span<MPathTarget> targets)
 {
   for (const MPathTarget &mpt : targets) {
     /* Since this is just a temporary visualization we always want the world space here. */
@@ -364,13 +364,13 @@ void animviz_clear_motionpath_preview(Span<MPathTarget> targets)
   }
 }
 
-void animviz_calc_motionpaths(Depsgraph *depsgraph,
+void animviz_calc_motionpaths(Depsgraph &depsgraph,
                               Scene *scene,
                               MutableSpan<MPathTarget> targets,
                               const int modified_frame)
 {
   using namespace blender::animrig;
-  BLI_assert_msg(!DEG_is_active(depsgraph),
+  BLI_assert_msg(!DEG_is_active(&depsgraph),
                  "Motion path calculation should always happen with a minimal depsgraph.");
 
   if (targets.is_empty()) {
@@ -381,15 +381,15 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
     AnimData *adt = BKE_animdata_from_id(&mpt.ob->id);
 
     /* Build list of all keyframes in active action for object or pchan. */
-    mpt.keylist = ED_keylist_create();
+    mpt.keylist = &ED_keylist_create();
 
     if (adt && adt->action) {
       /* Get pointer to animviz settings for each target. */
-      bAnimVizSettings *avs = animviz_target_settings_get(mpt);
+      const bAnimVizSettings &avs = animviz_target_settings_get(mpt);
 
       /* For bones it is likely that all FCurves belong to a group named after the bone. Only
        * checking FCurves of a given group can improve performance when building the keylist. */
-      if ((mpt.pchan) && (avs->path_viewflag & MOTIONPATH_VIEW_KFACT) == 0) {
+      if ((mpt.pchan) && (avs.path_viewflag & MOTIONPATH_VIEW_KFACT) == 0) {
         Action &action = adt->action->wrap();
         bActionGroup *agrp = nullptr;
         Channelbag *cbag = channelbag_for_action_slot(action, adt->slot_handle);
@@ -403,7 +403,7 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
         build_keylist_for_target(mpt, *mpt.keylist);
       }
     }
-    ED_keylist_prepare_for_direct_access(mpt.keylist);
+    ED_keylist_prepare_for_direct_access(*mpt.keylist);
   }
 
   Vector<Bounds<int>> evaluated_ranges;
@@ -413,7 +413,7 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
    * `MOTIONPATH_VERT_EVALUATED` flag. In practice this will almost always be the case and this
    * loop will trigger the `continue` immediately below. That is because we evaluate all targets
    * for every frame visited (so we only evaluate the depsgraph once per frame). */
-  for (MPathTarget &mpt : targets) {
+  for (const MPathTarget &mpt : targets) {
     const int start_frame = clamp_i(modified_frame, mpt.mpath->start_frame, mpt.mpath->end_frame);
     /* We can safely skip the target if the start frame of it's range was already
      * visited. That is because if we had visited it, and it would need recalculation,
@@ -437,7 +437,7 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
 
     while (!finished_left || !finished_right) {
       /* Update relevant data for new frame. */
-      DEG_evaluate_on_framechange(depsgraph, frame);
+      DEG_evaluate_on_framechange(&depsgraph, frame);
 
       /* Perform baking for targets. */
       bool any_modified = false;
@@ -486,21 +486,21 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
 
   /* Clear recalc flags from targets. */
   for (MPathTarget &mpt : targets) {
-    bMotionPath *mpath = mpt.mpath;
+    bMotionPath &mpath = *mpt.mpath;
 
     /* Get pointer to animviz settings for each target. */
-    bAnimVizSettings *avs = animviz_target_settings_get(mpt);
+    bAnimVizSettings &avs = animviz_target_settings_get(mpt);
 
     /* Clear the flag requesting recalculation of targets. */
-    avs->recalc &= ~ANIMVIZ_RECALC_PATHS;
+    avs.recalc &= ~ANIMVIZ_RECALC_PATHS;
 
     /* Clean temp data. */
     ED_keylist_free(mpt.keylist);
 
     /* Free previous batches to force update. */
-    GPU_VERTBUF_DISCARD_SAFE(mpath->points_vbo);
-    GPU_BATCH_DISCARD_SAFE(mpath->batch_line);
-    GPU_BATCH_DISCARD_SAFE(mpath->batch_points);
+    GPU_VERTBUF_DISCARD_SAFE(mpath.points_vbo);
+    GPU_BATCH_DISCARD_SAFE(mpath.batch_line);
+    GPU_BATCH_DISCARD_SAFE(mpath.batch_points);
   }
 }
 

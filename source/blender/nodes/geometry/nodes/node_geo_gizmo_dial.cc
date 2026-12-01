@@ -30,8 +30,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryDialGizmo *storage = MEM_new<NodeGeometryDialGizmo>(__func__);
-  node->storage = storage;
+  NodeGeometryDialGizmo &storage = *MEM_new<NodeGeometryDialGizmo>(__func__);
+  node->storage = &storage;
 }
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -52,7 +52,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGizmoDial"_ustr, GEO_NODE_GIZMO_DIAL);
+  geo_node_type_base(ntype, "GeometryNodeGizmoDial"_ustr, GEO_NODE_GIZMO_DIAL);
   ntype.ui_name = "Dial Gizmo";
   ntype.ui_description = "Show a dial gizmo in the viewport for a value";
   ntype.enum_name_legacy = "GIZMO_DIAL";

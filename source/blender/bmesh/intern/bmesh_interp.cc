@@ -35,20 +35,20 @@
 namespace blender {
 
 /* edge and vertex share, currently there's no need to have different logic */
-static void bm_data_interp_from_elem(CustomData *data_layer,
-                                     const BMElem *ele_src_1,
+static void bm_data_interp_from_elem(CustomData &data_layer,
+                                     const BMElem &ele_src_1,
                                      const BMElem *ele_src_2,
                                      BMElem *ele_dst,
                                      const float fac)
 {
-  if (ele_src_1->head.data && ele_src_2->head.data) {
+  if (ele_src_1.head.data && ele_src_2->head.data) {
     /* first see if we can avoid interpolation */
     if (fac <= 0.0f) {
-      if (ele_src_1 == ele_dst) {
+      if (&ele_src_1 == ele_dst) {
         /* do nothing */
       }
       else {
-        CustomData_bmesh_copy_block(*data_layer, ele_src_1->head.data, &ele_dst->head.data);
+        CustomData_bmesh_copy_block(data_layer, ele_src_1.head.data, &ele_dst->head.data);
       }
     }
     else if (fac >= 1.0f) {
@@ -56,14 +56,14 @@ static void bm_data_interp_from_elem(CustomData *data_layer,
         /* do nothing */
       }
       else {
-        CustomData_bmesh_copy_block(*data_layer, ele_src_2->head.data, &ele_dst->head.data);
+        CustomData_bmesh_copy_block(data_layer, ele_src_2->head.data, &ele_dst->head.data);
       }
     }
     else {
       const void *src[2];
       float w[2];
 
-      src[0] = ele_src_1->head.data;
+      src[0] = ele_src_1.head.data;
       src[1] = ele_src_2->head.data;
       w[0] = 1.0f - fac;
       w[1] = fac;
@@ -73,20 +73,20 @@ static void bm_data_interp_from_elem(CustomData *data_layer,
 }
 
 void BM_data_interp_from_verts(
-    BMesh *bm, const BMVert *v_src_1, const BMVert *v_src_2, BMVert *v_dst, const float fac)
+    BMesh &bm, const BMVert *v_src_1, const BMVert *v_src_2, BMVert *v_dst, const float fac)
 {
-  bm_data_interp_from_elem(&bm->vdata,
-                           reinterpret_cast<const BMElem *>(v_src_1),
+  bm_data_interp_from_elem(bm.vdata,
+                           *reinterpret_cast<const BMElem *>(v_src_1),
                            reinterpret_cast<const BMElem *>(v_src_2),
                            reinterpret_cast<BMElem *>(v_dst),
                            fac);
 }
 
 void BM_data_interp_from_edges(
-    BMesh *bm, const BMEdge *e_src_1, const BMEdge *e_src_2, BMEdge *e_dst, const float fac)
+    BMesh &bm, const BMEdge *e_src_1, const BMEdge *e_src_2, BMEdge *e_dst, const float fac)
 {
-  bm_data_interp_from_elem(&bm->edata,
-                           reinterpret_cast<const BMElem *>(e_src_1),
+  bm_data_interp_from_elem(bm.edata,
+                           *reinterpret_cast<const BMElem *>(e_src_1),
                            reinterpret_cast<const BMElem *>(e_src_2),
                            reinterpret_cast<BMElem *>(e_dst),
                            fac);
@@ -98,30 +98,30 @@ void BM_data_interp_from_edges(
  * Sets all the customdata (e.g. vert, loop) associated with a vert
  * to the average of the face regions surrounding it.
  */
-static void UNUSED_FUNCTION(BM_Data_Vert_Average)(BMesh * /*bm*/, BMFace * /*f*/)
+static void UNUSED_FUNCTION(BM_Data_Vert_Average)(const BMesh * /*bm*/, const BMFace * /*f*/)
 {
   // BMIter iter;
 }
 
-void BM_data_interp_face_vert_edge(BMesh *bm,
+void BM_data_interp_face_vert_edge(const BMesh &bm,
                                    const BMVert *v_src_1,
-                                   const BMVert * /*v_src_2*/,
-                                   BMVert *v,
-                                   BMEdge *e,
+                                   const BMVert & /*v_src_2*/,
+                                   const BMVert *v,
+                                   BMEdge &e,
                                    const float fac)
 {
   float w[2];
   BMLoop *l_v1 = nullptr, *l_v = nullptr, *l_v2 = nullptr;
   BMLoop *l_iter = nullptr;
 
-  if (!e->l) {
+  if (!e.l) {
     return;
   }
 
   w[1] = 1.0f - fac;
   w[0] = fac;
 
-  l_iter = e->l;
+  l_iter = e.l;
   do {
     if (l_iter->v == v_src_1) {
       l_v1 = l_iter;
@@ -142,13 +142,13 @@ void BM_data_interp_face_vert_edge(BMesh *bm,
     src[0] = l_v1->head.data;
     src[1] = l_v2->head.data;
 
-    CustomData_bmesh_interp(&bm->ldata, src, w, 2, l_v->head.data);
-  } while ((l_iter = l_iter->radial_next) != e->l);
+    CustomData_bmesh_interp(bm.ldata, src, w, 2, l_v->head.data);
+  } while ((l_iter = l_iter->radial_next) != e.l);
 }
 
-void BM_face_interp_from_face_ex(BMesh *bm,
+void BM_face_interp_from_face_ex(const BMesh &bm,
                                  BMFace *f_dst,
-                                 const BMFace *f_src,
+                                 const BMFace &f_src,
                                  const bool do_vertex,
                                  const void **blocks_l,
                                  const void **blocks_v,
@@ -158,25 +158,28 @@ void BM_face_interp_from_face_ex(BMesh *bm,
   BMLoop *l_iter;
   BMLoop *l_first;
 
-  Array<float, BM_DEFAULT_NGON_STACK_SIZE> w(f_src->len);
+  Array<float, BM_DEFAULT_NGON_STACK_SIZE> w(f_src.len);
   float co[2];
 
   /* interpolate */
   l_iter = l_first = BM_FACE_FIRST_LOOP(f_dst);
   do {
     mul_v2_m3v3(co, axis_mat, l_iter->v->co);
-    interp_weights_poly_v2(w.data(), cos_2d, f_src->len, co);
-    CustomData_bmesh_interp(&bm->ldata, blocks_l, w.data(), f_src->len, l_iter->head.data);
+    interp_weights_poly_v2(w.data(), cos_2d, f_src.len, co);
+    CustomData_bmesh_interp(bm.ldata, blocks_l, w.data(), f_src.len, l_iter->head.data);
     if (do_vertex) {
-      CustomData_bmesh_interp(&bm->vdata, blocks_v, w.data(), f_src->len, l_iter->v->head.data);
+      CustomData_bmesh_interp(bm.vdata, blocks_v, w.data(), f_src.len, l_iter->v->head.data);
     }
   } while ((l_iter = l_iter->next) != l_first);
 }
 
-void BM_face_interp_from_face(BMesh *bm, BMFace *f_dst, const BMFace *f_src, const bool do_vertex)
+void BM_face_interp_from_face(const BMesh &bm,
+                              BMFace *f_dst,
+                              const BMFace *f_src,
+                              const bool do_vertex)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
 
   Array<const void *, BM_DEFAULT_NGON_STACK_SIZE> blocks_l_buf(f_src->len);
   Array<const void *, BM_DEFAULT_NGON_STACK_SIZE> blocks_v_buf(do_vertex ? f_src->len : 0);
@@ -201,7 +204,7 @@ void BM_face_interp_from_face(BMesh *bm, BMFace *f_dst, const BMFace *f_src, con
     }
   } while ((void)i++, (l_iter = l_iter->next) != l_first);
 
-  BM_face_interp_from_face_ex(bm, f_dst, f_src, do_vertex, blocks_l, blocks_v, cos_2d, axis_mat);
+  BM_face_interp_from_face_ex(bm, f_dst, *f_src, do_vertex, blocks_l, blocks_v, cos_2d, axis_mat);
 }
 
 /**
@@ -218,7 +221,7 @@ void BM_face_interp_from_face(BMesh *bm, BMFace *f_dst, const BMFace *f_src, con
  *          y
  * </pre>
  */
-static int compute_mdisp_quad(const BMLoop *l,
+static int compute_mdisp_quad(const BMLoop &l,
                               const float l_f_center[3],
                               float v1[3],
                               float v2[3],
@@ -233,17 +236,17 @@ static int compute_mdisp_quad(const BMLoop *l,
   {
     float cent[3];
     /* computer center */
-    BM_face_calc_center_median(l->f, cent);
+    BM_face_calc_center_median(l.f, cent);
     BLI_assert(equals_v3v3(cent, l_f_center));
   }
 #endif
 
-  mid_v3_v3v3(p, l->prev->v->co, l->v->co);
-  mid_v3_v3v3(n, l->next->v->co, l->v->co);
+  mid_v3_v3v3(p, l.prev->v->co, l.v->co);
+  mid_v3_v3v3(n, l.next->v->co, l.v->co);
 
   copy_v3_v3(v1, l_f_center);
   copy_v3_v3(v2, p);
-  copy_v3_v3(v3, l->v->co);
+  copy_v3_v3(v3, l.v->co);
   copy_v3_v3(v4, n);
 
   sub_v3_v3v3(e1, v2, v1);
@@ -296,7 +299,7 @@ static bool quad_co(const float v1[3],
 
 static void mdisp_axis_from_quad(const float v1[3],
                                  const float v2[3],
-                                 float /*v3*/[3],
+                                 const float /*v3*/[3],
                                  const float v4[3],
                                  float r_axis_x[3],
                                  float r_axis_y[3])
@@ -314,8 +317,8 @@ static void mdisp_axis_from_quad(const float v1[3],
  * \param p: The point being projected.
  * \param r_axis_x, r_axis_y: The location in loop's #CD_MDISPS grid of point `p`.
  */
-static bool mdisp_in_mdispquad(BMLoop *l_src,
-                               BMLoop *l_dst,
+static bool mdisp_in_mdispquad(BMLoop &l_src,
+                               BMLoop &l_dst,
                                const float l_dst_f_center[3],
                                const float p[3],
                                int res,
@@ -326,11 +329,11 @@ static bool mdisp_in_mdispquad(BMLoop *l_src,
   float v1[3], v2[3], c[3], v3[3], v4[3], e1[3], e2[3];
   float eps = FLT_EPSILON * 4000;
 
-  if (is_zero_v3(l_src->v->no)) {
-    BM_vert_normal_update_all(l_src->v);
+  if (is_zero_v3(l_src.v->no)) {
+    BM_vert_normal_update_all(l_src.v);
   }
-  if (is_zero_v3(l_dst->v->no)) {
-    BM_vert_normal_update_all(l_dst->v);
+  if (is_zero_v3(l_dst.v->no)) {
+    BM_vert_normal_update_all(l_dst.v);
   }
 
   compute_mdisp_quad(l_dst, l_dst_f_center, v1, v2, v3, v4, e1, e2);
@@ -351,7 +354,7 @@ static bool mdisp_in_mdispquad(BMLoop *l_src,
   add_v3_v3(v3, c);
   add_v3_v3(v4, c);
 
-  if (!quad_co(v1, v2, v3, v4, p, l_src->v->no, r_uv)) {
+  if (!quad_co(v1, v2, v3, v4, p, l_src.v->no, r_uv)) {
     return false;
   }
 
@@ -430,27 +433,27 @@ struct BMLoopInterpMultiresData {
 
 static void loop_interp_multires_cb(void *__restrict userdata,
                                     const int ix,
-                                    const TaskParallelTLS *__restrict /*tls*/)
+                                    const TaskParallelTLS & /*tls*/)
 {
-  BMLoopInterpMultiresData *data = static_cast<BMLoopInterpMultiresData *>(userdata);
+  BMLoopInterpMultiresData &data = *static_cast<BMLoopInterpMultiresData *>(userdata);
 
-  BMLoop *l_first = data->l_src_first;
-  BMLoop *l_dst = data->l_dst;
-  const int cd_loop_mdisp_offset = data->cd_loop_mdisp_offset;
+  BMLoop *l_first = data.l_src_first;
+  BMLoop *l_dst = data.l_dst;
+  const int cd_loop_mdisp_offset = data.cd_loop_mdisp_offset;
 
-  MDisps *md_dst = data->md_dst;
-  const float *f_src_center = data->f_src_center;
+  MDisps *md_dst = data.md_dst;
+  const float *f_src_center = data.f_src_center;
 
-  float *axis_x = data->axis_x;
-  float *axis_y = data->axis_y;
+  const float *axis_x = data.axis_x;
+  const float *axis_y = data.axis_y;
 
-  float *v1 = data->v1;
-  float *v4 = data->v4;
-  float *e1 = data->e1;
-  float *e2 = data->e2;
+  const float *v1 = data.v1;
+  const float *v4 = data.v4;
+  const float *e1 = data.e1;
+  const float *e2 = data.e2;
 
-  const int res = data->res;
-  const float d = data->d;
+  const int res = data.res;
+  const float d = data.d;
 
   float x = d * ix, y;
   int iy;
@@ -469,7 +472,7 @@ static void loop_interp_multires_cb(void *__restrict userdata,
 
       md_src = static_cast<MDisps *>(BM_ELEM_CD_GET_VOID_P(l_iter, cd_loop_mdisp_offset));
 
-      if (mdisp_in_mdispquad(l_dst, l_iter, f_src_center, co, res, src_axis_x, src_axis_y, uv)) {
+      if (mdisp_in_mdispquad(*l_dst, *l_iter, f_src_center, co, res, src_axis_x, src_axis_y, uv)) {
         old_mdisps_bilinear(md_dst->disps[iy * res + ix], md_src->disps, res, uv[0], uv[1]);
         bm_loop_flip_disp(src_axis_x, src_axis_y, axis_x, axis_y, md_dst->disps[iy * res + ix]);
 
@@ -479,7 +482,7 @@ static void loop_interp_multires_cb(void *__restrict userdata,
   }
 }
 
-void BM_loop_interp_multires_ex(BMesh * /*bm*/,
+void BM_loop_interp_multires_ex(const BMesh * /*bm*/,
                                 BMLoop *l_dst,
                                 const BMFace *f_src,
                                 const float f_dst_center[3],
@@ -496,14 +499,14 @@ void BM_loop_interp_multires_ex(BMesh * /*bm*/,
   }
 
   md_dst = static_cast<MDisps *>(BM_ELEM_CD_GET_VOID_P(l_dst, cd_loop_mdisp_offset));
-  compute_mdisp_quad(l_dst, f_dst_center, v1, v2, v3, v4, e1, e2);
+  compute_mdisp_quad(*l_dst, f_dst_center, v1, v2, v3, v4, e1, e2);
 
   /* if no disps data allocate a new grid, the size of the first grid in f_src. */
   if (!md_dst->totdisp) {
-    const MDisps *md_src = static_cast<const MDisps *>(
+    const MDisps &md_src = *static_cast<const MDisps *>(
         BM_ELEM_CD_GET_VOID_P(BM_FACE_FIRST_LOOP(f_src), cd_loop_mdisp_offset));
 
-    md_dst->totdisp = md_src->totdisp;
+    md_dst->totdisp = md_src.totdisp;
     if (md_dst->totdisp) {
       md_dst->disps = MEM_new_array_zeroed<float[3]>(md_dst->totdisp, __func__);
     }
@@ -531,27 +534,28 @@ void BM_loop_interp_multires_ex(BMesh * /*bm*/,
   data.d = 1.0f / float(res - 1);
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = (res > 5);
-  BLI_task_parallel_range(0, res, &data, loop_interp_multires_cb, &settings);
+  BLI_task_parallel_range(0, res, &data, loop_interp_multires_cb, settings);
 }
 
-void BM_loop_interp_multires(BMesh *bm, BMLoop *l_dst, const BMFace *f_src)
+void BM_loop_interp_multires(const BMesh &bm, BMLoop &l_dst, const BMFace *f_src)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
 
   if (cd_loop_mdisp_offset != -1) {
     float f_dst_center[3];
     float f_src_center[3];
 
-    BM_face_calc_center_median(l_dst->f, f_dst_center);
+    BM_face_calc_center_median(l_dst.f, f_dst_center);
     BM_face_calc_center_median(f_src, f_src_center);
 
-    BM_loop_interp_multires_ex(bm, l_dst, f_src, f_dst_center, f_src_center, cd_loop_mdisp_offset);
+    BM_loop_interp_multires_ex(
+        &bm, &l_dst, f_src, f_dst_center, f_src_center, cd_loop_mdisp_offset);
   }
 }
 
-void BM_face_interp_multires_ex(BMesh *bm,
+void BM_face_interp_multires_ex(const BMesh *bm,
                                 BMFace *f_dst,
                                 const BMFace *f_src,
                                 const float f_dst_center[3],
@@ -566,9 +570,9 @@ void BM_face_interp_multires_ex(BMesh *bm,
   } while ((l_iter = l_iter->next) != l_first);
 }
 
-void BM_face_interp_multires(BMesh *bm, BMFace *f_dst, const BMFace *f_src)
+void BM_face_interp_multires(const BMesh &bm, BMFace *f_dst, const BMFace *f_src)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
 
   if (cd_loop_mdisp_offset != -1) {
     float f_dst_center[3];
@@ -577,13 +581,14 @@ void BM_face_interp_multires(BMesh *bm, BMFace *f_dst, const BMFace *f_src)
     BM_face_calc_center_median(f_dst, f_dst_center);
     BM_face_calc_center_median(f_src, f_src_center);
 
-    BM_face_interp_multires_ex(bm, f_dst, f_src, f_dst_center, f_src_center, cd_loop_mdisp_offset);
+    BM_face_interp_multires_ex(
+        &bm, f_dst, f_src, f_dst_center, f_src_center, cd_loop_mdisp_offset);
   }
 }
 
-void BM_face_multires_bounds_smooth(BMesh *bm, BMFace *f)
+void BM_face_multires_bounds_smooth(const BMesh &bm, BMFace *f)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
   BMLoop *l;
   BMIter liter;
 
@@ -592,7 +597,8 @@ void BM_face_multires_bounds_smooth(BMesh *bm, BMFace *f)
   }
 
   BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
-    MDisps *mdp = static_cast<MDisps *>(BM_ELEM_CD_GET_VOID_P(l->prev, cd_loop_mdisp_offset));
+    const MDisps &mdp = *static_cast<MDisps *>(
+        BM_ELEM_CD_GET_VOID_P(l->prev, cd_loop_mdisp_offset));
     MDisps *mdl = static_cast<MDisps *>(BM_ELEM_CD_GET_VOID_P(l, cd_loop_mdisp_offset));
     MDisps *mdn = static_cast<MDisps *>(BM_ELEM_CD_GET_VOID_P(l->next, cd_loop_mdisp_offset));
     float co1[3];
@@ -614,7 +620,7 @@ void BM_face_multires_bounds_smooth(BMesh *bm, BMFace *f)
      * </pre>
      */
 
-    sides = int(sqrt(mdp->totdisp));
+    sides = int(sqrt(mdp.totdisp));
     for (y = 0; y < sides; y++) {
       mid_v3_v3v3(co1, mdn->disps[y * sides], mdl->disps[y]);
 
@@ -690,11 +696,14 @@ void BM_face_multires_bounds_smooth(BMesh *bm, BMFace *f)
   }
 }
 
-void BM_loop_interp_from_face(
-    BMesh *bm, BMLoop *l_dst, const BMFace *f_src, const bool do_vertex, const bool do_multires)
+void BM_loop_interp_from_face(const BMesh &bm,
+                              BMLoop &l_dst,
+                              const BMFace *f_src,
+                              const bool do_vertex,
+                              const bool do_multires)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
   Array<const void *, BM_DEFAULT_NGON_STACK_SIZE> vblocks_buf(do_vertex ? f_src->len : 0);
   Array<const void *, BM_DEFAULT_NGON_STACK_SIZE> blocks_buf(f_src->len);
   Array<float2, BM_DEFAULT_NGON_STACK_SIZE> cos_2d_buf(f_src->len);
@@ -732,13 +741,13 @@ void BM_loop_interp_from_face(
     }
   } while ((void)i++, (l_iter = l_iter->next) != l_first);
 
-  mul_v2_m3v3(co, axis_mat, l_dst->v->co);
+  mul_v2_m3v3(co, axis_mat, l_dst.v->co);
 
   /* interpolate */
   interp_weights_poly_v2(w.data(), cos_2d, f_src->len, co);
-  CustomData_bmesh_interp(&bm->ldata, blocks, w.data(), f_src->len, l_dst->head.data);
+  CustomData_bmesh_interp(bm.ldata, blocks, w.data(), f_src->len, l_dst.head.data);
   if (do_vertex) {
-    CustomData_bmesh_interp(&bm->vdata, vblocks, w.data(), f_src->len, l_dst->v->head.data);
+    CustomData_bmesh_interp(bm.vdata, vblocks, w.data(), f_src->len, l_dst.v->head.data);
   }
 
   if (do_multires) {
@@ -746,10 +755,10 @@ void BM_loop_interp_from_face(
   }
 }
 
-void BM_vert_interp_from_face(BMesh *bm, BMVert *v_dst, const BMFace *f_src)
+void BM_vert_interp_from_face(const BMesh &bm, BMVert &v_dst, const BMFace *f_src)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
   Array<const void *, BM_DEFAULT_NGON_STACK_SIZE> blocks_buf(f_src->len);
   Array<float2, BM_DEFAULT_NGON_STACK_SIZE> cos_2d_buf(f_src->len);
   Array<float, BM_DEFAULT_NGON_STACK_SIZE> w(f_src->len);
@@ -769,68 +778,68 @@ void BM_vert_interp_from_face(BMesh *bm, BMVert *v_dst, const BMFace *f_src)
     blocks[i] = l_iter->v->head.data;
   } while ((void)i++, (l_iter = l_iter->next) != l_first);
 
-  mul_v2_m3v3(co, axis_mat, v_dst->co);
+  mul_v2_m3v3(co, axis_mat, v_dst.co);
 
   /* interpolate */
   interp_weights_poly_v2(w.data(), cos_2d, f_src->len, co);
-  CustomData_bmesh_interp(&bm->vdata, blocks, w.data(), f_src->len, v_dst->head.data);
+  CustomData_bmesh_interp(bm.vdata, blocks, w.data(), f_src->len, v_dst.head.data);
 }
 
-static void update_data_blocks(BMesh *bm, CustomData *olddata, CustomData *data)
+static void update_data_blocks(BMesh &bm, CustomData &olddata, CustomData &data)
 {
-  const BMCustomDataCopyMap cd_map = CustomData_bmesh_copy_map_calc(*olddata, *data);
+  const BMCustomDataCopyMap cd_map = CustomData_bmesh_copy_map_calc(olddata, data);
 
   BMIter iter;
-  BLI_mempool *oldpool = olddata->pool;
+  BLI_mempool *oldpool = olddata.pool;
   void *block;
 
-  if (data == &bm->vdata) {
+  if (&data == &bm.vdata) {
     BMVert *eve;
 
-    CustomData_bmesh_init_pool(data, bm->totvert, BM_VERT);
+    CustomData_bmesh_init_pool(data, bm.totvert, BM_VERT);
 
-    BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
       block = nullptr;
-      CustomData_bmesh_copy_block(*data, cd_map, eve->head.data, &block);
+      CustomData_bmesh_copy_block(data, cd_map, eve->head.data, &block);
       CustomData_bmesh_free_block(olddata, &eve->head.data);
       eve->head.data = block;
     }
   }
-  else if (data == &bm->edata) {
+  else if (&data == &bm.edata) {
     BMEdge *eed;
 
-    CustomData_bmesh_init_pool(data, bm->totedge, BM_EDGE);
+    CustomData_bmesh_init_pool(data, bm.totedge, BM_EDGE);
 
-    BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (eed, &iter, &bm, BM_EDGES_OF_MESH) {
       block = nullptr;
-      CustomData_bmesh_copy_block(*data, cd_map, eed->head.data, &block);
+      CustomData_bmesh_copy_block(data, cd_map, eed->head.data, &block);
       CustomData_bmesh_free_block(olddata, &eed->head.data);
       eed->head.data = block;
     }
   }
-  else if (data == &bm->ldata) {
+  else if (&data == &bm.ldata) {
     BMIter liter;
     BMFace *efa;
     BMLoop *l;
 
-    CustomData_bmesh_init_pool(data, bm->totloop, BM_LOOP);
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    CustomData_bmesh_init_pool(data, bm.totloop, BM_LOOP);
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
         block = nullptr;
-        CustomData_bmesh_copy_block(*data, cd_map, l->head.data, &block);
+        CustomData_bmesh_copy_block(data, cd_map, l->head.data, &block);
         CustomData_bmesh_free_block(olddata, &l->head.data);
         l->head.data = block;
       }
     }
   }
-  else if (data == &bm->pdata) {
+  else if (&data == &bm.pdata) {
     BMFace *efa;
 
-    CustomData_bmesh_init_pool(data, bm->totface, BM_FACE);
+    CustomData_bmesh_init_pool(data, bm.totface, BM_FACE);
 
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       block = nullptr;
-      CustomData_bmesh_copy_block(*data, cd_map, efa->head.data, &block);
+      CustomData_bmesh_copy_block(data, cd_map, efa->head.data, &block);
       CustomData_bmesh_free_block(olddata, &efa->head.data);
       efa->head.data = block;
     }
@@ -842,111 +851,111 @@ static void update_data_blocks(BMesh *bm, CustomData *olddata, CustomData *data)
 
   if (oldpool) {
     /* this should never happen but can when dissolve fails - #28960. */
-    BLI_assert(data->pool != oldpool);
+    BLI_assert(data.pool != oldpool);
 
     BLI_mempool_destroy(oldpool);
   }
 }
 
-void BM_data_layer_add(BMesh *bm, CustomData *data, int type)
+void BM_data_layer_add(BMesh &bm, CustomData &data, int type)
 {
-  CustomData olddata = *data;
+  CustomData olddata = data;
   olddata.layers = (olddata.layers) ? MEM_dupalloc(olddata.layers) : nullptr;
   /* The pool is now owned by `olddata` and must not be shared. */
-  data->pool = nullptr;
+  data.pool = nullptr;
 
   CustomData_add_layer(data, eCustomDataType(type), CD_SET_DEFAULT, 0);
 
-  update_data_blocks(bm, &olddata, data);
+  update_data_blocks(bm, olddata, data);
   if (olddata.layers) {
     MEM_delete(olddata.layers);
   }
 }
 
-void BM_data_layer_add_named(BMesh *bm, CustomData *data, int type, const StringRef name)
+void BM_data_layer_add_named(BMesh &bm, CustomData &data, int type, const StringRef name)
 {
-  CustomData olddata = *data;
+  CustomData olddata = data;
   olddata.layers = (olddata.layers) ? MEM_dupalloc(olddata.layers) : nullptr;
   /* The pool is now owned by `olddata` and must not be shared. */
-  data->pool = nullptr;
+  data.pool = nullptr;
 
   CustomData_add_layer_named(data, eCustomDataType(type), CD_SET_DEFAULT, 0, name);
 
-  update_data_blocks(bm, &olddata, data);
+  update_data_blocks(bm, olddata, data);
   if (olddata.layers) {
     MEM_delete(olddata.layers);
   }
 }
 
-void BM_data_layer_ensure_named(BMesh *bm, CustomData *data, int type, const StringRef name)
+void BM_data_layer_ensure_named(BMesh *bm, CustomData &data, int type, const StringRef name)
 {
   if (CustomData_get_named_layer_index(data, eCustomDataType(type), name) == -1) {
-    BM_data_layer_add_named(bm, data, type, name);
+    BM_data_layer_add_named(*bm, data, type, name);
   }
 }
 
-void BM_uv_map_attr_pin_ensure_for_all_layers(BMesh *bm)
+void BM_uv_map_attr_pin_ensure_for_all_layers(BMesh &bm)
 {
-  const int nr_uv_layers = CustomData_number_of_layers(&bm->ldata, CD_PROP_FLOAT2);
+  const int nr_uv_layers = CustomData_number_of_layers(bm.ldata, CD_PROP_FLOAT2);
   for (int l = 0; l < nr_uv_layers; l++) {
     /* NOTE: you can't re-use the return-value of #CustomData_get_layer_name()
      * because adding layers can invalidate that. */
     char name[MAX_CUSTOMDATA_LAYER_NAME];
     BM_data_layer_ensure_named(
-        bm,
-        &bm->ldata,
+        &bm,
+        bm.ldata,
         CD_PROP_BOOL,
-        BKE_uv_map_pin_name_get(CustomData_get_layer_name(&bm->ldata, CD_PROP_FLOAT2, l), name));
+        BKE_uv_map_pin_name_get(CustomData_get_layer_name(bm.ldata, CD_PROP_FLOAT2, l), name));
   }
 }
 
-void BM_uv_map_attr_pin_ensure_named(BMesh *bm, const StringRef uv_map_name)
+void BM_uv_map_attr_pin_ensure_named(BMesh &bm, const StringRef uv_map_name)
 {
   char name[MAX_CUSTOMDATA_LAYER_NAME];
   BM_data_layer_ensure_named(
-      bm, &bm->ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(uv_map_name, name));
+      &bm, bm.ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(uv_map_name, name));
 }
 
-bool BM_uv_map_attr_pin_exists(const BMesh *bm, const StringRef uv_map_name)
+bool BM_uv_map_attr_pin_exists(const BMesh &bm, const StringRef uv_map_name)
 {
   char name[MAX_CUSTOMDATA_LAYER_NAME];
   return (CustomData_get_named_layer_index(
-              &bm->ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(uv_map_name, name)) != -1);
+              bm.ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(uv_map_name, name)) != -1);
 }
 
-void BM_data_layer_free(BMesh *bm, CustomData *data, int type)
+void BM_data_layer_free(BMesh &bm, CustomData &data, int type)
 {
-  CustomData olddata = *data;
+  CustomData olddata = data;
   olddata.layers = (olddata.layers) ? MEM_dupalloc(olddata.layers) : nullptr;
   /* The pool is now owned by `olddata` and must not be shared. */
-  data->pool = nullptr;
+  data.pool = nullptr;
 
   const bool had_layer = CustomData_free_layer_active(data, eCustomDataType(type));
   /* Assert because its expensive to reallocate - better not do if layer isn't present. */
   BLI_assert(had_layer != false);
   UNUSED_VARS_NDEBUG(had_layer);
 
-  update_data_blocks(bm, &olddata, data);
+  update_data_blocks(bm, olddata, data);
   if (olddata.layers) {
     MEM_delete(olddata.layers);
   }
 }
 
-bool BM_data_layer_free_named(BMesh *bm, CustomData *data, StringRef name)
+bool BM_data_layer_free_named(BMesh *bm, CustomData &data, StringRef name)
 {
-  CustomData olddata = *data;
+  CustomData olddata = data;
   olddata.layers = (olddata.layers) ? MEM_dupalloc(olddata.layers) : nullptr;
   /* The pool is now owned by `olddata` and must not be shared. */
-  data->pool = nullptr;
+  data.pool = nullptr;
 
   const bool had_layer = CustomData_free_layer_named(data, name);
 
   if (had_layer) {
-    update_data_blocks(bm, &olddata, data);
+    update_data_blocks(*bm, olddata, data);
   }
   else {
     /* Move pool ownership back to BMesh CustomData, no block reallocation. */
-    data->pool = olddata.pool;
+    data.pool = olddata.pool;
   }
 
   if (olddata.layers) {
@@ -956,12 +965,12 @@ bool BM_data_layer_free_named(BMesh *bm, CustomData *data, StringRef name)
   return had_layer;
 }
 
-void BM_data_layer_free_n(BMesh *bm, CustomData *data, int type, int n)
+void BM_data_layer_free_n(BMesh &bm, CustomData &data, int type, int n)
 {
-  CustomData olddata = *data;
+  CustomData olddata = data;
   olddata.layers = (olddata.layers) ? MEM_dupalloc(olddata.layers) : nullptr;
   /* The pool is now owned by `olddata` and must not be shared. */
-  data->pool = nullptr;
+  data.pool = nullptr;
 
   const bool had_layer = CustomData_free_layer(
       data, eCustomDataType(type), CustomData_get_layer_index_n(data, eCustomDataType(type), n));
@@ -969,49 +978,53 @@ void BM_data_layer_free_n(BMesh *bm, CustomData *data, int type, int n)
   BLI_assert(had_layer != false);
   UNUSED_VARS_NDEBUG(had_layer);
 
-  update_data_blocks(bm, &olddata, data);
+  update_data_blocks(bm, olddata, data);
   if (olddata.layers) {
     MEM_delete(olddata.layers);
   }
 }
 
-void BM_data_layer_copy(BMesh *bm, CustomData *data, int type, int src_n, int dst_n)
+void BM_data_layer_copy(BMesh &bm, const CustomData *data, int type, int src_n, int dst_n)
 {
   BMIter iter;
 
-  if (&bm->vdata == data) {
+  if (&bm.vdata == data) {
     BMVert *eve;
 
-    BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
-      void *ptr = CustomData_bmesh_get_n(data, eve->head.data, eCustomDataType(type), src_n);
-      CustomData_bmesh_set_n(data, eve->head.data, eCustomDataType(type), dst_n, ptr);
+    BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
+      const void *ptr = CustomData_bmesh_get_n(
+          *data, eve->head.data, eCustomDataType(type), src_n);
+      CustomData_bmesh_set_n(*data, eve->head.data, eCustomDataType(type), dst_n, ptr);
     }
   }
-  else if (&bm->edata == data) {
+  else if (&bm.edata == data) {
     BMEdge *eed;
 
-    BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
-      void *ptr = CustomData_bmesh_get_n(data, eed->head.data, eCustomDataType(type), src_n);
-      CustomData_bmesh_set_n(data, eed->head.data, eCustomDataType(type), dst_n, ptr);
+    BM_ITER_MESH (eed, &iter, &bm, BM_EDGES_OF_MESH) {
+      const void *ptr = CustomData_bmesh_get_n(
+          *data, eed->head.data, eCustomDataType(type), src_n);
+      CustomData_bmesh_set_n(*data, eed->head.data, eCustomDataType(type), dst_n, ptr);
     }
   }
-  else if (&bm->pdata == data) {
+  else if (&bm.pdata == data) {
     BMFace *efa;
 
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
-      void *ptr = CustomData_bmesh_get_n(data, efa->head.data, eCustomDataType(type), src_n);
-      CustomData_bmesh_set_n(data, efa->head.data, eCustomDataType(type), dst_n, ptr);
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
+      const void *ptr = CustomData_bmesh_get_n(
+          *data, efa->head.data, eCustomDataType(type), src_n);
+      CustomData_bmesh_set_n(*data, efa->head.data, eCustomDataType(type), dst_n, ptr);
     }
   }
-  else if (&bm->ldata == data) {
+  else if (&bm.ldata == data) {
     BMIter liter;
     BMFace *efa;
     BMLoop *l;
 
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        void *ptr = CustomData_bmesh_get_n(data, l->head.data, eCustomDataType(type), src_n);
-        CustomData_bmesh_set_n(data, l->head.data, eCustomDataType(type), dst_n, ptr);
+        const void *ptr = CustomData_bmesh_get_n(
+            *data, l->head.data, eCustomDataType(type), src_n);
+        CustomData_bmesh_set_n(*data, l->head.data, eCustomDataType(type), dst_n, ptr);
       }
     }
   }
@@ -1021,14 +1034,14 @@ void BM_data_layer_copy(BMesh *bm, CustomData *data, int type, int src_n, int ds
   }
 }
 
-float BM_elem_float_data_get(CustomData *cd, void *element, int type)
+float BM_elem_float_data_get(const CustomData &cd, void *element, int type)
 {
   const float *f = static_cast<const float *>(
       CustomData_bmesh_get(cd, (static_cast<BMHeader *>(element))->data, eCustomDataType(type)));
   return f ? *f : 0.0f;
 }
 
-void BM_elem_float_data_set(CustomData *cd, void *element, int type, const float val)
+void BM_elem_float_data_set(const CustomData &cd, void *element, int type, const float val)
 {
   float *f = static_cast<float *>(
       CustomData_bmesh_get(cd, (static_cast<BMHeader *>(element))->data, eCustomDataType(type)));
@@ -1132,17 +1145,17 @@ struct LoopGroupCD {
   int data_len;
 };
 
-static void bm_loop_walk_add(LoopWalkCtx *lwc, BMLoop *l)
+static void bm_loop_walk_add(LoopWalkCtx &lwc, BMLoop *l)
 {
   const int i = BM_elem_index_get(l);
-  const float w = lwc->loop_weights[i];
+  const float w = lwc.loop_weights[i];
   BM_elem_flag_disable(l, BM_ELEM_INTERNAL_TAG);
-  lwc->data_array[lwc->data_len] = BM_ELEM_CD_GET_VOID_P(l, lwc->cd_layer_offset);
-  lwc->data_index_array[lwc->data_len] = i;
-  lwc->weight_array[lwc->data_len] = w;
-  lwc->weight_accum += w;
+  lwc.data_array[lwc.data_len] = BM_ELEM_CD_GET_VOID_P(l, lwc.cd_layer_offset);
+  lwc.data_index_array[lwc.data_len] = i;
+  lwc.weight_array[lwc.data_len] = w;
+  lwc.weight_accum += w;
 
-  lwc->data_len += 1;
+  lwc.data_len += 1;
 }
 
 /**
@@ -1150,17 +1163,17 @@ static void bm_loop_walk_add(LoopWalkCtx *lwc, BMLoop *l)
  *
  * \note called for fan matching so we're pretty much safe not to break the stack
  */
-static void bm_loop_walk_data(LoopWalkCtx *lwc, BMLoop *l_walk)
+static void bm_loop_walk_data(LoopWalkCtx &lwc, BMLoop *l_walk)
 {
   int i;
 
   BLI_assert(
       /* Include pointer equality to prevent assert if any of the values include NAN,
        * making it seem like there is a bug when there isn't. */
-      (lwc->data_ref == BM_ELEM_CD_GET_VOID_P(l_walk, lwc->cd_layer_offset)) ||
-      CustomData_data_equals(eCustomDataType(lwc->type),
-                             lwc->data_ref,
-                             BM_ELEM_CD_GET_VOID_P(l_walk, lwc->cd_layer_offset)));
+      (lwc.data_ref == BM_ELEM_CD_GET_VOID_P(l_walk, lwc.cd_layer_offset)) ||
+      CustomData_data_equals(eCustomDataType(lwc.type),
+                             lwc.data_ref,
+                             BM_ELEM_CD_GET_VOID_P(l_walk, lwc.cd_layer_offset)));
   BLI_assert(BM_elem_flag_test(l_walk, BM_ELEM_INTERNAL_TAG));
 
   bm_loop_walk_add(lwc, l_walk);
@@ -1174,9 +1187,9 @@ static void bm_loop_walk_data(LoopWalkCtx *lwc, BMLoop *l_walk)
       }
       BLI_assert(l_other->v == l_walk->v);
       if (BM_elem_flag_test(l_other, BM_ELEM_INTERNAL_TAG)) {
-        if (CustomData_data_equals(eCustomDataType(lwc->type),
-                                   lwc->data_ref,
-                                   BM_ELEM_CD_GET_VOID_P(l_other, lwc->cd_layer_offset)))
+        if (CustomData_data_equals(eCustomDataType(lwc.type),
+                                   lwc.data_ref,
+                                   BM_ELEM_CD_GET_VOID_P(l_other, lwc.cd_layer_offset)))
         {
           bm_loop_walk_data(lwc, l_other);
         }
@@ -1186,7 +1199,7 @@ static void bm_loop_walk_data(LoopWalkCtx *lwc, BMLoop *l_walk)
 }
 
 LinkNode *BM_vert_loop_groups_data_layer_create(
-    BMesh *bm, BMVert *v, const int layer_n, const float *loop_weights, MemArena *arena)
+    BMesh &bm, BMVert *v, const int layer_n, const float *loop_weights, MemArena *arena)
 {
   LoopWalkCtx lwc;
   LinkNode *groups = nullptr;
@@ -1194,8 +1207,8 @@ LinkNode *BM_vert_loop_groups_data_layer_create(
   BMIter liter;
   int loop_num;
 
-  lwc.type = bm->ldata.layers[layer_n].type;
-  lwc.cd_layer_offset = bm->ldata.layers[layer_n].offset;
+  lwc.type = bm.ldata.layers[layer_n].type;
+  lwc.cd_layer_offset = bm.ldata.layers[layer_n].offset;
   lwc.loop_weights = loop_weights;
   lwc.arena = arena;
 
@@ -1206,7 +1219,7 @@ LinkNode *BM_vert_loop_groups_data_layer_create(
     BM_elem_index_set(l, loop_num); /* set_dirty! */
     loop_num++;
   }
-  bm->elem_index_dirty |= BM_LOOP;
+  bm.elem_index_dirty |= BM_LOOP;
 
   lwc.data_len = 0;
   lwc.data_array = static_cast<void **>(BLI_memarena_alloc(lwc.arena, sizeof(void *) * loop_num));
@@ -1215,29 +1228,29 @@ LinkNode *BM_vert_loop_groups_data_layer_create(
 
   BM_ITER_ELEM (l, &liter, v, BM_LOOPS_OF_VERT) {
     if (BM_elem_flag_test(l, BM_ELEM_INTERNAL_TAG)) {
-      LoopGroupCD *lf = static_cast<LoopGroupCD *>(BLI_memarena_alloc(lwc.arena, sizeof(*lf)));
+      LoopGroupCD &lf = *static_cast<LoopGroupCD *>(BLI_memarena_alloc(lwc.arena, sizeof(lf)));
       int len_prev = lwc.data_len;
 
       lwc.data_ref = BM_ELEM_CD_GET_VOID_P(l, lwc.cd_layer_offset);
 
       /* assign len-last */
-      lf->data = &lwc.data_array[lwc.data_len];
-      lf->data_index = &lwc.data_index_array[lwc.data_len];
-      lf->data_weights = &lwc.weight_array[lwc.data_len];
+      lf.data = &lwc.data_array[lwc.data_len];
+      lf.data_index = &lwc.data_index_array[lwc.data_len];
+      lf.data_weights = &lwc.weight_array[lwc.data_len];
       lwc.weight_accum = 0.0f;
 
       /* new group */
-      bm_loop_walk_data(&lwc, l);
-      lf->data_len = lwc.data_len - len_prev;
+      bm_loop_walk_data(lwc, l);
+      lf.data_len = lwc.data_len - len_prev;
 
       if (lwc.weight_accum != 0.0f) [[likely]] {
-        mul_vn_fl(lf->data_weights, lf->data_len, 1.0f / lwc.weight_accum);
+        mul_vn_fl(lf.data_weights, lf.data_len, 1.0f / lwc.weight_accum);
       }
       else {
-        std::fill_n(lf->data_weights, lf->data_len, 1.0f / float(lf->data_len));
+        std::fill_n(lf.data_weights, lf.data_len, 1.0f / float(lf.data_len));
       }
 
-      BLI_linklist_prepend_arena(&groups, lf, lwc.arena);
+      BLI_linklist_prepend_arena(&groups, &lf, lwc.arena);
     }
   }
 
@@ -1246,64 +1259,64 @@ LinkNode *BM_vert_loop_groups_data_layer_create(
   return groups;
 }
 
-static void bm_vert_loop_groups_data_layer_merge__single(BMesh *bm,
+static void bm_vert_loop_groups_data_layer_merge__single(const BMesh &bm,
                                                          void *lf_p,
                                                          int layer_n,
                                                          void *data_tmp)
 {
-  LoopGroupCD *lf = static_cast<LoopGroupCD *>(lf_p);
-  const int type = bm->ldata.layers[layer_n].type;
+  LoopGroupCD &lf = *static_cast<LoopGroupCD *>(lf_p);
+  const int type = bm.ldata.layers[layer_n].type;
   int i;
   const float *data_weights;
 
-  data_weights = lf->data_weights;
+  data_weights = lf.data_weights;
 
   CustomData_bmesh_interp_n(
-      &bm->ldata, (const void **)lf->data, data_weights, lf->data_len, data_tmp, layer_n);
+      bm.ldata, (const void **)lf.data, data_weights, lf.data_len, data_tmp, layer_n);
 
-  for (i = 0; i < lf->data_len; i++) {
-    CustomData_copy_elements(eCustomDataType(type), data_tmp, lf->data[i], 1);
+  for (i = 0; i < lf.data_len; i++) {
+    CustomData_copy_elements(eCustomDataType(type), data_tmp, lf.data[i], 1);
   }
 }
 
 static void bm_vert_loop_groups_data_layer_merge_weights__single(
-    BMesh *bm, void *lf_p, const int layer_n, void *data_tmp, const float *loop_weights)
+    const BMesh &bm, void *lf_p, const int layer_n, void *data_tmp, const float *loop_weights)
 {
-  LoopGroupCD *lf = static_cast<LoopGroupCD *>(lf_p);
-  const int type = bm->ldata.layers[layer_n].type;
+  LoopGroupCD &lf = *static_cast<LoopGroupCD *>(lf_p);
+  const int type = bm.ldata.layers[layer_n].type;
   int i;
   const float *data_weights;
 
   /* re-weight */
-  Array<float, BM_DEFAULT_TOPOLOGY_STACK_SIZE> temp_weights_buf(lf->data_len);
+  Array<float, BM_DEFAULT_TOPOLOGY_STACK_SIZE> temp_weights_buf(lf.data_len);
   float *temp_weights = temp_weights_buf.data();
   float weight_accum = 0.0f;
 
-  for (i = 0; i < lf->data_len; i++) {
-    float w = loop_weights[lf->data_index[i]] * lf->data_weights[i];
+  for (i = 0; i < lf.data_len; i++) {
+    float w = loop_weights[lf.data_index[i]] * lf.data_weights[i];
     temp_weights[i] = w;
     weight_accum += w;
   }
 
   if (weight_accum != 0.0f) [[likely]] {
-    mul_vn_fl(temp_weights, lf->data_len, 1.0f / weight_accum);
+    mul_vn_fl(temp_weights, lf.data_len, 1.0f / weight_accum);
     data_weights = temp_weights;
   }
   else {
-    data_weights = lf->data_weights;
+    data_weights = lf.data_weights;
   }
 
   CustomData_bmesh_interp_n(
-      &bm->ldata, (const void **)lf->data, data_weights, lf->data_len, data_tmp, layer_n);
+      bm.ldata, (const void **)lf.data, data_weights, lf.data_len, data_tmp, layer_n);
 
-  for (i = 0; i < lf->data_len; i++) {
-    CustomData_copy_elements(eCustomDataType(type), data_tmp, lf->data[i], 1);
+  for (i = 0; i < lf.data_len; i++) {
+    CustomData_copy_elements(eCustomDataType(type), data_tmp, lf.data[i], 1);
   }
 }
 
-void BM_vert_loop_groups_data_layer_merge(BMesh *bm, LinkNode *groups, const int layer_n)
+void BM_vert_loop_groups_data_layer_merge(const BMesh &bm, LinkNode *groups, const int layer_n)
 {
-  const int type = bm->ldata.layers[layer_n].type;
+  const int type = bm.ldata.layers[layer_n].type;
   const int size = CustomData_sizeof(eCustomDataType(type));
   void *data_tmp = alloca(size);
 
@@ -1312,12 +1325,12 @@ void BM_vert_loop_groups_data_layer_merge(BMesh *bm, LinkNode *groups, const int
   } while ((groups = groups->next));
 }
 
-void BM_vert_loop_groups_data_layer_merge_weights(BMesh *bm,
+void BM_vert_loop_groups_data_layer_merge_weights(const BMesh &bm,
                                                   LinkNode *groups,
                                                   const int layer_n,
                                                   const float *loop_weights)
 {
-  const int type = bm->ldata.layers[layer_n].type;
+  const int type = bm.ldata.layers[layer_n].type;
   const int size = CustomData_sizeof(eCustomDataType(type));
   void *data_tmp = alloca(size);
 

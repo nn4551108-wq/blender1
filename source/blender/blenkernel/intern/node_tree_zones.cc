@@ -156,9 +156,9 @@ static bool update_zone_per_node(const Span<const bNode *> all_nodes,
   for (const int node_i : all_nodes.index_range()) {
     const bNode &node = *all_nodes[node_i];
     const BoundedBitSpan depend_on_input_flags = depend_on_input_flag_array[node_i];
-    bNodeTreeZone *parent_zone = nullptr;
+    const bNodeTreeZone *parent_zone = nullptr;
     bits::foreach_1_index(depend_on_input_flags, [&](const int parent_zone_i) {
-      bNodeTreeZone *zone = all_zones[parent_zone_i];
+      const bNodeTreeZone *zone = all_zones[parent_zone_i];
       if (ELEM(&node, zone->input_node(), zone->output_node())) {
         return;
       }
@@ -166,7 +166,7 @@ static bool update_zone_per_node(const Span<const bNode *> all_nodes,
         parent_zone = zone;
         return;
       }
-      for (bNodeTreeZone *iter_zone = zone->parent_zone; iter_zone;
+      for (const bNodeTreeZone *iter_zone = zone->parent_zone; iter_zone;
            iter_zone = iter_zone->parent_zone)
       {
         if (iter_zone == parent_zone) {
@@ -175,7 +175,7 @@ static bool update_zone_per_node(const Span<const bNode *> all_nodes,
           return;
         }
       }
-      for (bNodeTreeZone *iter_zone = parent_zone->parent_zone; iter_zone;
+      for (const bNodeTreeZone *iter_zone = parent_zone->parent_zone; iter_zone;
            iter_zone = iter_zone->parent_zone)
       {
         if (iter_zone == zone) {
@@ -200,7 +200,7 @@ static bool update_zone_per_node(const Span<const bNode *> all_nodes,
   return found_node_in_multiple_zones;
 }
 
-static void update_zone_border_links(const bNodeTree &tree, bNodeTreeZones &tree_zones)
+static void update_zone_border_links(const bNodeTree &tree, const bNodeTreeZones &tree_zones)
 {
   tree.ensure_topology_cache();
   for (const bNodeLink *link : tree.all_links()) {
@@ -321,9 +321,9 @@ static std::unique_ptr<bNodeTreeZones> discover_tree_zones(const bNodeTree &tree
   }
 
   Set<const bNodeTreeZone *> found_zones;
-  for (bNodeTreeZone *main_zone : tree_zones->zones) {
+  for (const bNodeTreeZone *main_zone : tree_zones->zones) {
     found_zones.clear();
-    for (bNodeTreeZone *zone = main_zone; zone; zone = zone->parent_zone) {
+    for (const bNodeTreeZone *zone = main_zone; zone; zone = zone->parent_zone) {
       if (!found_zones.add(zone)) {
         /* Found cyclic parent relationships between zones. */
         return {};
@@ -368,16 +368,16 @@ static std::unique_ptr<bNodeTreeZones> discover_tree_zones(const bNodeTree &tree
   }
 
   for (const int node_i : all_nodes.index_range()) {
-    const bNode *node = all_nodes[node_i];
-    const int zone_i = tree_zones->zone_by_node_id.lookup_default(node->identifier, -1);
+    const bNode &node = *all_nodes[node_i];
+    const int zone_i = tree_zones->zone_by_node_id.lookup_default(node.identifier, -1);
     if (zone_i == -1) {
       continue;
     }
     bNodeTreeZone &zone = *tree_zones->zones[zone_i];
-    if (ELEM(node->identifier, zone.input_node_id, zone.output_node_id)) {
+    if (ELEM(node.identifier, zone.input_node_id, zone.output_node_id)) {
       continue;
     }
-    zone.child_node_ids.append(node->identifier);
+    zone.child_node_ids.append(node.identifier);
   }
 
   update_zone_border_links(tree, *tree_zones);
@@ -400,12 +400,12 @@ const bNodeTreeZones *get_tree_zones(const bNodeTree &tree)
 
 bool bNodeTreeZone::contains_node_recursively(const bNode &node) const
 {
-  const bNodeTreeZones *zones = this->owner;
-  const int zone_i = zones->zone_by_node_id.lookup_default(node.identifier, -1);
+  const bNodeTreeZones &zones = *this->owner;
+  const int zone_i = zones.zone_by_node_id.lookup_default(node.identifier, -1);
   if (zone_i == -1) {
     return false;
   }
-  for (const bNodeTreeZone *zone = zones->zones[zone_i]; zone; zone = zone->parent_zone) {
+  for (const bNodeTreeZone *zone = zones.zones[zone_i]; zone; zone = zone->parent_zone) {
     if (zone == this) {
       return true;
     }

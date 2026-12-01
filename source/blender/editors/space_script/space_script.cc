@@ -46,14 +46,14 @@ static SpaceLink *script_create(const ScrArea * /*area*/, const Scene * /*scene*
   sscript->spacetype = SPACE_SCRIPT;
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sscript->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sscript->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -66,23 +66,23 @@ static SpaceLink *script_create(const ScrArea * /*area*/, const Scene * /*scene*
 /* Doesn't free the space-link itself. */
 static void script_free(SpaceLink *sl)
 {
-  SpaceScript *sscript = reinterpret_cast<SpaceScript *>(sl);
+  SpaceScript &sscript = *reinterpret_cast<SpaceScript *>(sl);
 
 #ifdef WITH_PYTHON
   /* Free buttons references. */
-  if (sscript->but_refs) {
-    sscript->but_refs = nullptr;
+  if (sscript.but_refs) {
+    sscript.but_refs = nullptr;
   }
 #endif
-  sscript->script = nullptr;
+  sscript.script = nullptr;
 }
 
 /* spacetype; init callback */
-static void script_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void script_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *script_duplicate(SpaceLink *sl)
+static SpaceLink *script_duplicate(SpaceLink &sl)
 {
-  SpaceScript *sscriptn = MEM_dupalloc(reinterpret_cast<SpaceScript *>(sl));
+  SpaceScript *sscriptn = MEM_dupalloc(reinterpret_cast<SpaceScript *>(&sl));
 
   /* clear or remove stuff from old */
 
@@ -90,22 +90,22 @@ static SpaceLink *script_duplicate(SpaceLink *sl)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void script_main_region_init(wmWindowManager *wm, ARegion *region)
+static void script_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_STANDARD, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_STANDARD, region.winx, region.winy);
 
   /* own keymap */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Script", SPACE_SCRIPT, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Script", SPACE_SCRIPT, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 static void script_main_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceScript *sscript = reinterpret_cast<SpaceScript *>(CTX_wm_space_data(C));
-  View2D *v2d = &region->v2d;
+  SpaceScript &sscript = *reinterpret_cast<SpaceScript *>(CTX_wm_space_data(*C));
+  const View2D &v2d = region->v2d;
 
   /* clear and setup matrix */
   ui::theme::frame_buffer_clear(TH_BACK);
@@ -116,7 +116,7 @@ static void script_main_region_draw(const bContext *C, ARegion *region)
   // BPY_script_exec(C, "/root/blender-svn/blender25/test.py", nullptr);
 
 #ifdef WITH_PYTHON
-  if (sscript->script) {
+  if (sscript.script) {
     // BPY_run_script_space_draw(C, sscript);
   }
 #else
@@ -124,13 +124,13 @@ static void script_main_region_draw(const bContext *C, ARegion *region)
 #endif
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   /* scrollers? */
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void script_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void script_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -140,7 +140,7 @@ static void script_header_region_draw(const bContext *C, ARegion *region)
   ED_region_header(C, region);
 }
 
-static void script_main_region_listener(const wmRegionListenerParams * /*params*/)
+static void script_main_region_listener(const wmRegionListenerParams & /*params*/)
 {
 /* XXX: Todo, need the ScriptSpace accessible to get the python script to run. */
 #if 0
@@ -148,30 +148,30 @@ static void script_main_region_listener(const wmRegionListenerParams * /*params*
 #endif
 }
 
-static void script_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void script_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceScript *scpt = reinterpret_cast<SpaceScript *>(space_link);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, scpt->script, IDWALK_CB_DIRECT_WEAK_LINK);
+  SpaceScript &scpt = reinterpret_cast<SpaceScript &>(space_link);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, scpt.script, IDWALK_CB_DIRECT_WEAK_LINK);
 }
 
-static void script_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
-                                                  ID * /*parent_id*/,
-                                                  SpaceLink *sl)
+static void script_space_blend_read_after_liblink(const BlendLibReader * /*reader*/,
+                                                  const ID * /*parent_id*/,
+                                                  SpaceLink &sl)
 {
-  SpaceScript *scpt = reinterpret_cast<SpaceScript *>(sl);
+  SpaceScript &scpt = reinterpret_cast<SpaceScript &>(sl);
 
   /* 2.45 set to null, better re-run the script. */
   // scpt->script = nullptr;
-  if (scpt->script) {
-    SCRIPT_SET_NULL(scpt->script);
+  if (scpt.script) {
+    SCRIPT_SET_NULL(scpt.script);
   }
 }
 
-static void script_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void script_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  SpaceScript *scr = reinterpret_cast<SpaceScript *>(sl);
-  scr->but_refs = nullptr;
-  screen_writer.writer->write_struct_cast<SpaceScript>(sl);
+  SpaceScript &scr = reinterpret_cast<SpaceScript &>(sl);
+  scr.but_refs = nullptr;
+  screen_writer.writer->write_struct_cast<SpaceScript>(&sl);
 }
 
 void ED_spacetype_script()

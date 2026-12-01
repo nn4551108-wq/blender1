@@ -680,7 +680,7 @@ int BLI_strncasecmp(const char *s1, const char *s2, size_t len)
 }
 
 /* compare number on the left size of the string */
-static int left_number_strcmp(const char *s1, const char *s2, int *tiebreaker)
+static int left_number_strcmp(const char *s1, const char *s2, int &tiebreaker)
 {
   const char *p1 = s1, *p2 = s2;
   int numdigit, numzero1, numzero2;
@@ -717,12 +717,12 @@ static int left_number_strcmp(const char *s1, const char *s2, int *tiebreaker)
   }
 
   /* use number of leading zeros as tie breaker if still equal */
-  if (*tiebreaker == 0) {
+  if (tiebreaker == 0) {
     if (numzero1 > numzero2) {
-      *tiebreaker = 1;
+      tiebreaker = 1;
     }
     else if (numzero1 < numzero2) {
-      *tiebreaker = -1;
+      tiebreaker = -1;
     }
   }
 
@@ -741,7 +741,7 @@ int BLI_strcasecmp_natural(const char *s1, const char *s2)
 
   while (true) {
     if (isdigit(s1[d1]) && isdigit(s2[d2])) {
-      int numcompare = left_number_strcmp(s1 + d1, s2 + d2, &tiebreaker);
+      int numcompare = left_number_strcmp(s1 + d1, s2 + d2, tiebreaker);
 
       if (numcompare != 0) {
         return numcompare;
@@ -1144,9 +1144,9 @@ bool BLI_string_elem_split_by_delim(const char *haystack, const char delim, cons
 /** \name String Formatting (Numeric)
  * \{ */
 
-static size_t BLI_str_format_int_grouped_ex(char *src, char *dst, int num_len)
+static size_t BLI_str_format_int_grouped_ex(const char *src, char *dst, int num_len)
 {
-  char *p_src = src;
+  const char *p_src = src;
   char *p_dst = dst;
 
   const char separator = ',';
@@ -1400,7 +1400,7 @@ void BLI_str_format_integer_unit(char dst[BLI_STR_FORMAT_INT32_INTEGER_UNIT_SIZE
  * \{ */
 
 #ifdef WITH_STRSIZE_DEBUG
-void BLI_string_debug_size_after_nil(char *str, size_t str_maxncpy)
+void BLI_string_debug_size_after_nil(const char *str, size_t str_maxncpy)
 {
   /* Step over the nil, into the character afterwards. */
   size_t str_tail = BLI_strnlen(str, str_maxncpy) + 2;

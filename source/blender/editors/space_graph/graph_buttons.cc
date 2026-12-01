@@ -61,7 +61,7 @@ namespace blender {
 /** \name Internal Utilities
  * \{ */
 
-static bool graph_panel_context(const bContext *C, bAnimListElem **ale, FCurve **fcu)
+static bool graph_panel_context(const bContext &C, bAnimListElem **ale, FCurve **fcu)
 {
   bAnimContext ac;
   bAnimListElem *elem = nullptr;
@@ -76,7 +76,7 @@ static bool graph_panel_context(const bContext *C, bAnimListElem **ale, FCurve *
   }
 
   /* try to find 'active' F-Curve */
-  elem = get_active_fcurve_channel(&ac);
+  elem = get_active_fcurve_channel(ac);
   if (elem == nullptr) {
     return false;
   }
@@ -94,7 +94,7 @@ static bool graph_panel_context(const bContext *C, bAnimListElem **ale, FCurve *
   return true;
 }
 
-FCurve *ANIM_graph_context_fcurve(const bContext *C)
+FCurve *ANIM_graph_context_fcurve(const bContext &C)
 {
   FCurve *fcu;
   if (!graph_panel_context(C, nullptr, &fcu)) {
@@ -106,7 +106,7 @@ FCurve *ANIM_graph_context_fcurve(const bContext *C)
 
 static bool graph_panel_poll(const bContext *C, PanelType * /*pt*/)
 {
-  return graph_panel_context(C, nullptr, nullptr);
+  return graph_panel_context(*C, nullptr, nullptr);
 }
 
 /** \} */
@@ -117,11 +117,11 @@ static bool graph_panel_poll(const bContext *C, PanelType * /*pt*/)
 
 static void graph_panel_cursor_header(const bContext *C, Panel *panel)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  SpaceGraph *sipo = CTX_wm_space_graph(C);
+  bScreen &screen = *CTX_wm_screen(*C);
+  SpaceGraph *sipo = CTX_wm_space_graph(*C);
 
   /* get RNA pointers for use when creating the UI elements */
-  PointerRNA spaceptr = RNA_pointer_create_discrete(&screen->id, RNA_SpaceGraphEditor, sipo);
+  PointerRNA spaceptr = RNA_pointer_create_discrete(&screen.id, RNA_SpaceGraphEditor, sipo);
 
   /* 2D-Cursor */
   ui::Layout &col = panel->layout->column(false);
@@ -130,14 +130,14 @@ static void graph_panel_cursor_header(const bContext *C, Panel *panel)
 
 static void graph_panel_cursor(const bContext *C, Panel *panel)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  SpaceGraph *sipo = CTX_wm_space_graph(C);
-  Scene *scene = CTX_data_scene(C);
+  bScreen &screen = *CTX_wm_screen(*C);
+  SpaceGraph &sipo = *CTX_wm_space_graph(*C);
+  Scene &scene = *CTX_data_scene(C);
   ui::Layout &layout = *panel->layout;
 
   /* get RNA pointers for use when creating the UI elements */
-  PointerRNA sceneptr = RNA_id_pointer_create(&scene->id);
-  PointerRNA spaceptr = RNA_pointer_create_discrete(&screen->id, RNA_SpaceGraphEditor, sipo);
+  PointerRNA sceneptr = RNA_id_pointer_create(&scene.id);
+  PointerRNA spaceptr = RNA_pointer_create_discrete(&screen.id, RNA_SpaceGraphEditor, &sipo);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -147,7 +147,7 @@ static void graph_panel_cursor(const bContext *C, Panel *panel)
   col.active_set(RNA_boolean_get(&spaceptr, "show_cursor"));
 
   ui::Layout &pos_sub = col.column(true);
-  if (sipo->mode == SIPO_MODE_DRIVERS) {
+  if (sipo.mode == SIPO_MODE_DRIVERS) {
     pos_sub.prop(&spaceptr, "cursor_position_x", UI_ITEM_NONE, IFACE_("Cursor X"), ICON_NONE);
   }
   else {
@@ -175,7 +175,7 @@ static void graph_panel_properties(const bContext *C, Panel *panel)
   char name[256];
   int icon = 0;
 
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
@@ -248,7 +248,7 @@ static void graph_panel_properties(const bContext *C, Panel *panel)
  * \{ */
 
 /* get 'active' keyframe for panel editing */
-static bool get_active_fcurve_keyframe_edit(const FCurve *fcu,
+static bool get_active_fcurve_keyframe_edit(const FCurve &fcu,
                                             BezTriple **r_bezt,
                                             BezTriple **r_prevbezt)
 {
@@ -261,12 +261,12 @@ static bool get_active_fcurve_keyframe_edit(const FCurve *fcu,
   }
 
   /* The active keyframe should be selected. */
-  BLI_assert(BEZT_ISSEL_ANY(&fcu->bezt[active_keyframe_index]));
+  BLI_assert(BEZT_ISSEL_ANY(&fcu.bezt[active_keyframe_index]));
 
-  *r_bezt = &fcu->bezt[active_keyframe_index];
+  *r_bezt = &fcu.bezt[active_keyframe_index];
   /* Previous is either one before the active, or the point itself if it's the first. */
   const int prev_index = max_ii(active_keyframe_index - 1, 0);
-  *r_prevbezt = &fcu->bezt[prev_index];
+  *r_prevbezt = &fcu.bezt[prev_index];
 
   return true;
 }
@@ -274,28 +274,28 @@ static bool get_active_fcurve_keyframe_edit(const FCurve *fcu,
 /* update callback for active keyframe properties - base updates stuff */
 static void graphedit_activekey_update_cb(bContext * /*C*/, void *fcu_ptr, void * /*bezt_ptr*/)
 {
-  FCurve *fcu = static_cast<FCurve *>(fcu_ptr);
+  FCurve &fcu = *static_cast<FCurve *>(fcu_ptr);
 
   /* make sure F-Curve and its handles are still valid after this editing */
-  sort_time_fcurve(*fcu);
-  BKE_fcurve_handles_recalc(*fcu);
+  sort_time_fcurve(fcu);
+  BKE_fcurve_handles_recalc(fcu);
 }
 
 /* update callback for active keyframe properties - handle-editing wrapper */
 static void graphedit_activekey_handles_cb(bContext *C, void *fcu_ptr, void *bezt_ptr)
 {
-  BezTriple *bezt = static_cast<BezTriple *>(bezt_ptr);
+  BezTriple &bezt = *static_cast<BezTriple *>(bezt_ptr);
 
   /* since editing the handles, make sure they're set to types which are receptive to editing
    * see transform_conversions.c :: createTransGraphEditData(), last step in second loop
    */
-  if (ELEM(bezt->h1, HD_AUTO, HD_AUTO_ANIM) && ELEM(bezt->h2, HD_AUTO, HD_AUTO_ANIM)) {
+  if (ELEM(bezt.h1, HD_AUTO, HD_AUTO_ANIM) && ELEM(bezt.h2, HD_AUTO, HD_AUTO_ANIM)) {
     /* by changing to aligned handles, these can now be moved... */
-    bezt->h1 = HD_ALIGN;
-    bezt->h2 = HD_ALIGN;
+    bezt.h1 = HD_ALIGN;
+    bezt.h2 = HD_ALIGN;
   }
   else {
-    BKE_nurb_bezt_handle_test(bezt, SELECT, NURB_HANDLE_TEST_EACH, false);
+    BKE_nurb_bezt_handle_test(&bezt, SELECT, NURB_HANDLE_TEST_EACH, false);
   }
 
   /* now call standard updates */
@@ -322,42 +322,42 @@ static void graphedit_activekey_handle_right_cb(bContext *C, void *fcu_ptr, void
  */
 static void graphedit_activekey_left_handle_coord_cb(bContext *C, void *fcu_ptr, void *bezt_ptr)
 {
-  BezTriple *bezt = static_cast<BezTriple *>(bezt_ptr);
+  BezTriple &bezt = *static_cast<BezTriple *>(bezt_ptr);
 
-  const eBezTriple_Flag f1 = bezt->f1;
-  const eBezTriple_Flag f3 = bezt->f3;
+  const eBezTriple_Flag f1 = bezt.f1;
+  const eBezTriple_Flag f3 = bezt.f3;
 
-  bezt->f1 |= BEZT_FLAG_SELECT;
-  bezt->f3 &= ~BEZT_FLAG_SELECT;
+  bezt.f1 |= BEZT_FLAG_SELECT;
+  bezt.f3 &= ~BEZT_FLAG_SELECT;
 
   /* perform normal updates NOW */
   graphedit_activekey_handles_cb(C, fcu_ptr, bezt_ptr);
 
   /* restore selection state so that no one notices this hack */
-  bezt->f1 = f1;
-  bezt->f3 = f3;
+  bezt.f1 = f1;
+  bezt.f3 = f3;
 }
 
 static void graphedit_activekey_right_handle_coord_cb(bContext *C, void *fcu_ptr, void *bezt_ptr)
 {
-  BezTriple *bezt = static_cast<BezTriple *>(bezt_ptr);
+  BezTriple &bezt = *static_cast<BezTriple *>(bezt_ptr);
 
   /* original state of handle selection - to be restored after performing the recalculation */
-  const eBezTriple_Flag f1 = bezt->f1;
-  const eBezTriple_Flag f3 = bezt->f3;
+  const eBezTriple_Flag f1 = bezt.f1;
+  const eBezTriple_Flag f3 = bezt.f3;
 
   /* temporarily make it so that only the right handle is selected, so that updates go correctly
    * (i.e. it now acts as if we've just transforming the vert when it is selected by itself)
    */
-  bezt->f1 &= ~BEZT_FLAG_SELECT;
-  bezt->f3 |= BEZT_FLAG_SELECT;
+  bezt.f1 &= ~BEZT_FLAG_SELECT;
+  bezt.f3 |= BEZT_FLAG_SELECT;
 
   /* perform normal updates NOW */
   graphedit_activekey_handles_cb(C, fcu_ptr, bezt_ptr);
 
   /* restore selection state so that no one notices this hack */
-  bezt->f1 = f1;
-  bezt->f3 = f3;
+  bezt.f1 = f1;
+  bezt.f3 = f3;
 }
 
 static void graph_panel_key_properties(const bContext *C, Panel *panel)
@@ -367,11 +367,11 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
   BezTriple *bezt, *prevbezt;
 
   ui::Layout &layout = *panel->layout;
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   /* Just a width big enough so buttons use entire layout width (will be clamped by it then). */
-  const int but_max_width = region->winx;
+  const int but_max_width = region.winx;
 
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
@@ -380,7 +380,7 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
   layout.use_property_decorate_set(false);
 
   /* only show this info if there are keyframes to edit */
-  if (get_active_fcurve_keyframe_edit(fcu, &bezt, &prevbezt)) {
+  if (get_active_fcurve_keyframe_edit(*fcu, &bezt, &prevbezt)) {
     PointerRNA fcu_prop_ptr;
     PropertyRNA *fcu_prop = nullptr;
     ui::Button *but;
@@ -391,9 +391,9 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
 
     /* get property that F-Curve affects, for some unit-conversion magic */
     PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
-    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &fcu_prop_ptr, &fcu_prop)) {
+    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), fcu_prop_ptr, &fcu_prop)) {
       /* determine the unit for this property */
-      unit = RNA_SUBTYPE_UNIT(RNA_property_subtype(fcu_prop));
+      unit = RNA_SUBTYPE_UNIT(RNA_property_subtype(*fcu_prop));
     }
 
     /* interpolation */
@@ -436,92 +436,92 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
     /* keyframe itself */
     {
       ui::Layout &col = layout.column(true);
-      uiItemL_respect_property_split(&col, IFACE_("Key Frame"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "co_ui",
-                      0,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_update_cb, fcu, bezt);
+      uiItemL_respect_property_split(col, IFACE_("Key Frame"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "co_ui",
+                       0,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_update_cb, fcu, bezt);
 
-      uiItemL_respect_property_split(&col, IFACE_("Value"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "co_ui",
-                      1,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_update_cb, fcu, bezt);
-      button_unit_type_set(but, unit);
+      uiItemL_respect_property_split(col, IFACE_("Value"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "co_ui",
+                       1,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_update_cb, fcu, bezt);
+      button_unit_type_set(*but, unit);
     }
 
     /* previous handle - only if previous was Bezier interpolation */
     if ((prevbezt) && (prevbezt->ipo == BEZT_IPO_BEZ)) {
 
       ui::Layout &col = layout.column(true);
-      uiItemL_respect_property_split(&col, IFACE_("Left Handle Type"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Menu,
-                      std::nullopt,
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_left_type",
-                      0,
-                      0,
-                      0,
-                      TIP_("Type of left handle"));
-      button_func_set(but, graphedit_activekey_handle_left_cb, fcu, bezt);
+      uiItemL_respect_property_split(col, IFACE_("Left Handle Type"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Menu,
+                       std::nullopt,
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_left_type",
+                       0,
+                       0,
+                       0,
+                       TIP_("Type of left handle"));
+      button_func_set(*but, graphedit_activekey_handle_left_cb, fcu, bezt);
 
-      uiItemL_respect_property_split(&col, IFACE_("Frame"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_left",
-                      0,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_left_handle_coord_cb, fcu, bezt);
+      uiItemL_respect_property_split(col, IFACE_("Frame"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_left",
+                       0,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_left_handle_coord_cb, fcu, bezt);
 
-      uiItemL_respect_property_split(&col, IFACE_("Value"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_left",
-                      1,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_left_handle_coord_cb, fcu, bezt);
-      button_unit_type_set(but, unit);
+      uiItemL_respect_property_split(col, IFACE_("Value"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_left",
+                       1,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_left_handle_coord_cb, fcu, bezt);
+      button_unit_type_set(*but, unit);
     }
 
     /* next handle - only if current is Bezier interpolation */
@@ -529,54 +529,54 @@ static void graph_panel_key_properties(const bContext *C, Panel *panel)
       /* NOTE: special update callbacks are needed on the coords here due to #39911 */
 
       ui::Layout &col = layout.column(true);
-      uiItemL_respect_property_split(&col, IFACE_("Right Handle Type"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Menu,
-                      std::nullopt,
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_right_type",
-                      0,
-                      0,
-                      0,
-                      TIP_("Type of right handle"));
-      button_func_set(but, graphedit_activekey_handle_right_cb, fcu, bezt);
+      uiItemL_respect_property_split(col, IFACE_("Right Handle Type"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Menu,
+                       std::nullopt,
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_right_type",
+                       0,
+                       0,
+                       0,
+                       TIP_("Type of right handle"));
+      button_func_set(*but, graphedit_activekey_handle_right_cb, fcu, bezt);
 
-      uiItemL_respect_property_split(&col, IFACE_("Frame"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_right",
-                      0,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_right_handle_coord_cb, fcu, bezt);
+      uiItemL_respect_property_split(col, IFACE_("Frame"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_right",
+                       0,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_right_handle_coord_cb, fcu, bezt);
 
-      uiItemL_respect_property_split(&col, IFACE_("Value"), ICON_NONE);
-      but = uiDefButR(block,
-                      ui::ButtonType::Num,
-                      "",
-                      0,
-                      0,
-                      but_max_width,
-                      UI_UNIT_Y,
-                      &bezt_ptr,
-                      "handle_right",
-                      1,
-                      0,
-                      0,
-                      std::nullopt);
-      button_func_set(but, graphedit_activekey_right_handle_coord_cb, fcu, bezt);
-      button_unit_type_set(but, unit);
+      uiItemL_respect_property_split(col, IFACE_("Value"), ICON_NONE);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Num,
+                       "",
+                       0,
+                       0,
+                       but_max_width,
+                       UI_UNIT_Y,
+                       &bezt_ptr,
+                       "handle_right",
+                       1,
+                       0,
+                       0,
+                       std::nullopt);
+      button_func_set(*but, graphedit_activekey_right_handle_coord_cb, fcu, bezt);
+      button_unit_type_set(*but, unit);
     }
   }
   else {
@@ -608,10 +608,10 @@ static void do_graph_region_driver_buttons(bContext *C, void * /*id_p*/, int /*e
 {
   /* default for now */
   WM_event_add_notifier(
-      C, NC_SCENE | ND_FRAME, CTX_data_scene(C)); /* XXX could use better notifier */
+      *C, NC_SCENE | ND_FRAME, CTX_data_scene(C)); /* XXX could use better notifier */
 }
 
-static void do_graph_dependency_change_cb(bContext *C, ID *id)
+static void do_graph_dependency_change_cb(const bContext *C, ID *id)
 {
   Main *bmain = CTX_data_main(C);
   AnimData *adt = BKE_animdata_from_id(id);
@@ -630,7 +630,7 @@ static void do_graph_dependency_change_cb(bContext *C, ID *id)
 }
 
 /* callback to add a target variable to the active driver */
-static void driver_add_var_cb(bContext *C, ChannelDriver *driver)
+static void driver_add_var_cb(bContext &C, ChannelDriver *driver)
 {
   /* add a new variable */
   driver_add_new_variable(driver);
@@ -638,7 +638,7 @@ static void driver_add_var_cb(bContext *C, ChannelDriver *driver)
 }
 
 /* callback to remove target variable from active driver */
-static void driver_delete_var_cb(bContext *C, ChannelDriver *driver, DriverVar *dvar)
+static void driver_delete_var_cb(bContext &C, ChannelDriver &driver, DriverVar *dvar)
 {
   /* remove the active variable */
   driver_free_variable_ex(driver, dvar);
@@ -646,34 +646,34 @@ static void driver_delete_var_cb(bContext *C, ChannelDriver *driver, DriverVar *
 }
 
 /* callback to report why a driver variable is invalid */
-static void driver_dvar_invalid_name_query_cb(bContext *C, DriverVar *dvar)
+static void driver_dvar_invalid_name_query_cb(bContext &C, const DriverVar &dvar)
 {
-  ui::PopupMenu *pup = ui::popup_menu_begin(
-      C, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Invalid Variable Name"), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(
+      &C, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Invalid Variable Name"), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
-  if (dvar->flag & DVAR_FLAG_INVALID_EMPTY) {
+  if (dvar.flag & DVAR_FLAG_INVALID_EMPTY) {
     layout.label(RPT_("It cannot be left blank"), ICON_STATUS_ERROR);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_START_NUM) {
+  if (dvar.flag & DVAR_FLAG_INVALID_START_NUM) {
     layout.label(RPT_("It cannot start with a number"), ICON_STATUS_ERROR);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_START_CHAR) {
+  if (dvar.flag & DVAR_FLAG_INVALID_START_CHAR) {
     layout.label(RPT_("It cannot start with a special character,"
                       " including '$', '@', '!', '~', '+', '-', '_', '.', or ' '"),
                  ICON_NONE);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_HAS_SPACE) {
+  if (dvar.flag & DVAR_FLAG_INVALID_HAS_SPACE) {
     layout.label(RPT_("It cannot contain spaces (e.g. 'a space')"), ICON_STATUS_ERROR);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_HAS_DOT) {
+  if (dvar.flag & DVAR_FLAG_INVALID_HAS_DOT) {
     layout.label(RPT_("It cannot contain dots (e.g. 'a.dot')"), ICON_STATUS_ERROR);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_HAS_SPECIAL) {
+  if (dvar.flag & DVAR_FLAG_INVALID_HAS_SPECIAL) {
     layout.label(RPT_("It cannot contain special (non-alphabetical/numeric) characters"),
                  ICON_STATUS_ERROR);
   }
-  if (dvar->flag & DVAR_FLAG_INVALID_PY_KEYWORD) {
+  if (dvar.flag & DVAR_FLAG_INVALID_PY_KEYWORD) {
     layout.label(RPT_("It cannot be a reserved keyword in Python"), ICON_STATUS_ERROR);
   }
 
@@ -681,32 +681,32 @@ static void driver_dvar_invalid_name_query_cb(bContext *C, DriverVar *dvar)
 }
 
 /* callback to reset the driver's flags */
-static void driver_update_flags_cb(FCurve *fcu)
+static void driver_update_flags_cb(FCurve &fcu)
 {
-  ChannelDriver *driver = fcu->driver;
+  ChannelDriver &driver = *fcu.driver;
 
   /* clear invalid flags */
-  fcu->flag &= ~FCURVE_DISABLED;
-  driver->flag &= ~DRIVER_FLAG_INVALID;
+  fcu.flag &= ~FCURVE_DISABLED;
+  driver.flag &= ~DRIVER_FLAG_INVALID;
 }
 
 /* drivers panel poll */
 static bool graph_panel_drivers_poll(const bContext *C, PanelType * /*pt*/)
 {
-  SpaceGraph *sipo = CTX_wm_space_graph(C);
+  const SpaceGraph &sipo = *CTX_wm_space_graph(*C);
 
-  if (sipo->mode != SIPO_MODE_DRIVERS) {
+  if (sipo.mode != SIPO_MODE_DRIVERS) {
     return false;
   }
 
-  return graph_panel_context(C, nullptr, nullptr);
+  return graph_panel_context(*C, nullptr, nullptr);
 }
 
 static void graph_panel_driverVar_fallback(ui::Layout &layout,
-                                           const DriverTarget *dtar,
+                                           const DriverTarget &dtar,
                                            PointerRNA *dtar_ptr)
 {
-  if (dtar->options & DTAR_OPTION_USE_FALLBACK) {
+  if (dtar.options & DTAR_OPTION_USE_FALLBACK) {
     ui::Layout &row = layout.row(true);
     row.prop(dtar_ptr, "use_fallback_value", UI_ITEM_NONE, "", ICON_NONE);
     row.prop(dtar_ptr, "fallback_value", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -717,26 +717,26 @@ static void graph_panel_driverVar_fallback(ui::Layout &layout,
 }
 
 /* settings for 'single property' driver variable type */
-static void graph_panel_driverVar__singleProp(ui::Layout &layout, ID *id, DriverVar *dvar)
+static void graph_panel_driverVar__singleProp(ui::Layout &layout, ID *id, DriverVar &dvar)
 {
-  DriverTarget *dtar = &dvar->targets[0];
+  DriverTarget &dtar = dvar.targets[0];
 
   /* initialize RNA pointer to the target */
-  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, dtar);
+  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, &dtar);
 
   /* Target ID */
   ui::Layout &row = layout.row(false);
-  row.red_alert_set((dtar->flag & DTAR_FLAG_INVALID) && !dtar->id);
+  row.red_alert_set((dtar.flag & DTAR_FLAG_INVALID) && !dtar.id);
   template_any_id(&row, &dtar_ptr, "id", "id_type", IFACE_("Prop:"));
 
   /* Target Property */
-  if (dtar->id) {
+  if (dtar.id) {
     /* get pointer for resolving the property selected */
-    PointerRNA root_ptr = RNA_id_pointer_create(dtar->id);
+    PointerRNA root_ptr = RNA_id_pointer_create(dtar.id);
 
     /* rna path */
     ui::Layout &col = layout.column(true);
-    col.red_alert_set(dtar->flag & (DTAR_FLAG_INVALID | DTAR_FLAG_FALLBACK_USED));
+    col.red_alert_set(dtar.flag & (DTAR_FLAG_INVALID | DTAR_FLAG_FALLBACK_USED));
     template_path_builder(&col,
                           &dtar_ptr,
                           "data_path",
@@ -750,21 +750,21 @@ static void graph_panel_driverVar__singleProp(ui::Layout &layout, ID *id, Driver
 
 /* settings for 'rotation difference' driver variable type */
 /* FIXME: 1) Must be same armature for both dtars, 2) Alignment issues... */
-static void graph_panel_driverVar__rotDiff(ui::Layout &layout, ID *id, DriverVar *dvar)
+static void graph_panel_driverVar__rotDiff(ui::Layout &layout, ID *id, DriverVar &dvar)
 {
   for (int i : IndexRange(2)) {
-    DriverTarget *dtar = &dvar->targets[i];
+    DriverTarget &dtar = dvar.targets[i];
     /* Initialize RNA pointer to the target */
-    PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, dtar);
+    PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, &dtar);
 
     ui::Layout &col = layout.column(true);
-    col.red_alert_set(dtar->flag & DTAR_FLAG_INVALID); /* XXX: per field... */
+    col.red_alert_set(dtar.flag & DTAR_FLAG_INVALID); /* XXX: per field... */
     StringRef name = i == 1 ? IFACE_("Object 1") : IFACE_("Object 2");
     col.prop(&ptr, "id", UI_ITEM_NONE, name, ICON_NONE);
 
-    Object *ob = id_cast<Object *>(dtar->id);
-    if (dtar->id && GS(dtar->id->name) == ID_OB && ob->pose) {
-      PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar->id, RNA_Pose, ob->pose);
+    Object *ob = id_cast<Object *>(dtar.id);
+    if (dtar.id && GS(dtar.id->name) == ID_OB && ob->pose) {
+      PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar.id, RNA_Pose, ob->pose);
       col.prop_search(&ptr, "bone_target", &tar_ptr, "bones", "", ICON_BONE_DATA);
     }
   }
@@ -772,23 +772,23 @@ static void graph_panel_driverVar__rotDiff(ui::Layout &layout, ID *id, DriverVar
 
 /* settings for 'location difference' driver variable type */
 
-static void graph_panel_driverVar__locDiff(ui::Layout &layout, ID *id, DriverVar *dvar)
+static void graph_panel_driverVar__locDiff(ui::Layout &layout, ID *id, DriverVar &dvar)
 {
 
   for (int i : IndexRange(2)) {
-    DriverTarget *dtar = &dvar->targets[i];
+    DriverTarget &dtar = dvar.targets[i];
     /* Initialize RNA pointer to the target */
-    PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, dtar);
+    PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, &dtar);
 
     ui::Layout &col = layout.column(true);
-    col.red_alert_set(dtar->flag & DTAR_FLAG_INVALID); /* XXX: per field... */
+    col.red_alert_set(dtar.flag & DTAR_FLAG_INVALID); /* XXX: per field... */
     StringRef name = i == 1 ? IFACE_("Object 1") : IFACE_("Object 2");
     col.prop(&ptr, "id", UI_ITEM_NONE, name, ICON_NONE);
 
-    Object *ob = id_cast<Object *>(dtar->id);
+    Object *ob = id_cast<Object *>(dtar.id);
 
-    if (dtar->id && GS(dtar->id->name) == ID_OB && ob->pose) {
-      PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar->id, RNA_Pose, ob->pose);
+    if (dtar.id && GS(dtar.id->name) == ID_OB && ob->pose) {
+      PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar.id, RNA_Pose, ob->pose);
       col.prop_search(&ptr, "bone_target", &tar_ptr, "bones", IFACE_("Bone"), ICON_BONE_DATA);
     }
 
@@ -800,28 +800,28 @@ static void graph_panel_driverVar__locDiff(ui::Layout &layout, ID *id, DriverVar
 }
 
 /* settings for 'transform channel' driver variable type */
-static void graph_panel_driverVar__transChan(ui::Layout &layout, ID *id, DriverVar *dvar)
+static void graph_panel_driverVar__transChan(ui::Layout &layout, ID *id, DriverVar &dvar)
 {
-  DriverTarget *dtar = &dvar->targets[0];
-  Object *ob = id_cast<Object *>(dtar->id);
+  DriverTarget &dtar = dvar.targets[0];
+  Object *ob = id_cast<Object *>(dtar.id);
 
   /* initialize RNA pointer to the target */
-  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, dtar);
+  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, &dtar);
 
   /* properties */
   ui::Layout &col = layout.column(true);
-  col.red_alert_set(dtar->flag & DTAR_FLAG_INVALID); /* XXX: per field... */
+  col.red_alert_set(dtar.flag & DTAR_FLAG_INVALID); /* XXX: per field... */
   col.prop(&dtar_ptr, "id", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
 
-  if (dtar->id && GS(dtar->id->name) == ID_OB && ob->pose) {
-    PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar->id, RNA_Pose, ob->pose);
+  if (dtar.id && GS(dtar.id->name) == ID_OB && ob->pose) {
+    PointerRNA tar_ptr = RNA_pointer_create_discrete(dtar.id, RNA_Pose, ob->pose);
     col.prop_search(&dtar_ptr, "bone_target", &tar_ptr, "bones", IFACE_("Bone"), ICON_BONE_DATA);
   }
 
   ui::Layout &sub = layout.column(true);
   sub.prop(&dtar_ptr, "transform_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  if (ELEM(dtar->transChan,
+  if (ELEM(dtar.transChan,
            DTAR_TRANSCHAN_ROTX,
            DTAR_TRANSCHAN_ROTY,
            DTAR_TRANSCHAN_ROTZ,
@@ -834,12 +834,12 @@ static void graph_panel_driverVar__transChan(ui::Layout &layout, ID *id, DriverV
 }
 
 /* Settings for 'Context Property' driver variable type. */
-static void graph_panel_driverVar__contextProp(ui::Layout &layout, ID *id, DriverVar *dvar)
+static void graph_panel_driverVar__contextProp(ui::Layout &layout, ID *id, DriverVar &dvar)
 {
-  DriverTarget *dtar = &dvar->targets[0];
+  DriverTarget &dtar = dvar.targets[0];
 
   /* Initialize RNA pointer to the target. */
-  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, dtar);
+  PointerRNA dtar_ptr = RNA_pointer_create_discrete(id, RNA_DriverTarget, &dtar);
 
   /* Target Property. */
   {
@@ -850,7 +850,7 @@ static void graph_panel_driverVar__contextProp(ui::Layout &layout, ID *id, Drive
   /* Target Path */
   {
     ui::Layout &col = layout.column(true);
-    col.red_alert_set(dtar->flag & (DTAR_FLAG_INVALID | DTAR_FLAG_FALLBACK_USED));
+    col.red_alert_set(dtar.flag & (DTAR_FLAG_INVALID | DTAR_FLAG_FALLBACK_USED));
     template_path_builder(&col,
                           &dtar_ptr,
                           "data_path",
@@ -893,7 +893,7 @@ static void graph_panel_drivers_header(const bContext *C, Panel *panel)
 {
   bAnimListElem *ale;
   FCurve *fcu;
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
@@ -901,18 +901,18 @@ static void graph_panel_drivers_header(const bContext *C, Panel *panel)
   MEM_delete(ale);
 }
 
-static void graph_draw_driven_property_panel(ui::Layout &layout, ID *id, FCurve *fcu)
+static void graph_draw_driven_property_panel(ui::Layout &layout, ID &id, FCurve *fcu)
 {
   char name[256];
   int icon = 0;
 
   /* get user-friendly 'name' for F-Curve */
-  const std::optional<int> optional_icon = getname_anim_fcurve(name, id, fcu);
+  const std::optional<int> optional_icon = getname_anim_fcurve(name, &id, fcu);
   if (optional_icon) {
     icon = *optional_icon;
   }
   else {
-    icon = RNA_struct_ui_icon(ID_code_to_RNA_type(GS(id->name)));
+    icon = RNA_struct_ui_icon(ID_code_to_RNA_type(GS(id.name)));
   }
 
   /* panel layout... */
@@ -922,7 +922,7 @@ static void graph_draw_driven_property_panel(ui::Layout &layout, ID *id, FCurve 
   /* -> user friendly 'name' for datablock that owns F-Curve */
   /* XXX: Actually, we may need the datablock icons only...
    * (e.g. right now will show bone for bone props). */
-  row.label(id->name + 2, icon);
+  row.label(id.name + 2, icon);
 
   /* -> user friendly 'name' for F-Curve/driver target */
   row.label("", ICON_RIGHTARROW);
@@ -932,11 +932,11 @@ static void graph_draw_driven_property_panel(ui::Layout &layout, ID *id, FCurve 
 /* UI properties panel layout for driver settings - shared for Drivers Editor and for */
 static void graph_draw_driver_settings_panel(ui::Layout &layout,
                                              ID *id,
-                                             FCurve *fcu,
+                                             FCurve &fcu,
                                              const bool is_popover)
 {
-  ChannelDriver *driver = fcu->driver;
-  ui::Block *block = layout.block();
+  ChannelDriver &driver = *fcu.driver;
+  ui::Block &block = *layout.block();
 
   ui::Button *but;
 
@@ -944,7 +944,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
   block_func_handle_set(block, do_graph_region_driver_buttons, id);
 
   /* driver-level settings - type, expressions, and errors */
-  PointerRNA driver_ptr = RNA_pointer_create_discrete(id, RNA_Driver, driver);
+  PointerRNA driver_ptr = RNA_pointer_create_discrete(id, RNA_Driver, &driver);
 
   {
     ui::Layout &col = layout.column(true);
@@ -955,7 +955,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     /* value of driver */
     ui::Layout &row = col.row(true);
     row.label(IFACE_("Driver Value:"), ICON_NONE);
-    SNPRINTF_UTF8(valBuf, "%.3f", driver->curval);
+    SNPRINTF_UTF8(valBuf, "%.3f", driver.curval);
     row.label(valBuf, ICON_NONE);
   }
 
@@ -964,9 +964,9 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
 
   /* show expression box if doing scripted drivers,
    * and/or error messages when invalid drivers exist */
-  if (driver->type == DRIVER_TYPE_PYTHON) {
-    bool bpy_data_expr_error = (strstr(driver->expression, "bpy.data.") != nullptr);
-    bool bpy_ctx_expr_error = (strstr(driver->expression, "bpy.context.") != nullptr);
+  if (driver.type == DRIVER_TYPE_PYTHON) {
+    bool bpy_data_expr_error = (strstr(driver.expression, "bpy.data.") != nullptr);
+    bool bpy_ctx_expr_error = (strstr(driver.expression, "bpy.context.") != nullptr);
 
     /* expression */
     /* TODO: "Show syntax hints" button */
@@ -979,12 +979,12 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     /* errors? */
     ui::Layout &error_col = layout.column(true);
 
-    if (driver->flag & DRIVER_FLAG_PYTHON_BLOCKED) {
+    if (driver.flag & DRIVER_FLAG_PYTHON_BLOCKED) {
       /* TODO: Add button to enable? */
       error_col.label(RPT_("Python restricted for security"), ICON_STATUS_ERROR);
       error_col.label(RPT_("Slow Python expression"), ICON_STATUS_INFO);
     }
-    else if (driver->flag & DRIVER_FLAG_INVALID) {
+    else if (driver.flag & DRIVER_FLAG_INVALID) {
       error_col.label(RPT_("ERROR: Invalid Python expression"), ICON_STATUS_ERROR);
     }
     else if (!BKE_driver_has_simple_expression(driver)) {
@@ -1010,7 +1010,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     /* errors? */
     ui::Layout &col = layout.column(true);
 
-    if (driver->flag & DRIVER_FLAG_INVALID) {
+    if (driver.flag & DRIVER_FLAG_INVALID) {
       col.label(RPT_("ERROR: Invalid target channel(s)"), ICON_STATUS_ERROR);
     }
 
@@ -1020,10 +1020,10 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
      *       primarily when users mistakenly try to use drivers for procedural
      *       property animation
      */
-    if (driver->variables.is_empty()) {
+    if (driver.variables.is_empty()) {
       col.label(RPT_("ERROR: Driver is useless without any inputs"), ICON_STATUS_ERROR);
 
-      if (!fcu->modifiers.is_empty()) {
+      if (!fcu.modifiers.is_empty()) {
         col.label(RPT_("TIP: Use F-Curves for procedural animation instead"), ICON_STATUS_INFO);
         col.label(RPT_("F-Modifiers can generate curves for those too"), ICON_STATUS_INFO);
       }
@@ -1039,7 +1039,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     /* Add driver variable - add blank. */
     ui::Layout &sub = row.row(true);
     but = uiDefIconTextBut(
-        block,
+        &block,
         ui::ButtonType::But,
         ICON_ADD,
         IFACE_("Add Input Variable"),
@@ -1049,8 +1049,8 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
         UI_UNIT_Y,
         nullptr,
         TIP_("Add a Driver Variable to keep track of an input used by the driver"));
-    button_func_set(but, [id, driver](bContext &C) {
-      driver_add_var_cb(&C, driver);
+    button_func_set(*but, [id, &driver](bContext &C) {
+      driver_add_var_cb(C, &driver);
       do_graph_dependency_change_cb(&C, id);
     });
 
@@ -1070,7 +1070,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
   }
 
   /* loop over targets, drawing them */
-  for (DriverVar &dvar : driver->variables) {
+  for (DriverVar &dvar : driver.variables) {
 
     /* sub-layout column for this variable's settings */
     ui::Layout &col = layout.column(true);
@@ -1106,35 +1106,35 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     block_emboss_set(block, ui::EmbossType::None);
 
     if (dvar.flag & DVAR_FLAG_INVALID_NAME) {
-      but = uiDefIconBut(block,
-                         ui::ButtonType::But,
-                         ICON_STATUS_ERROR,
-                         290,
-                         0,
-                         UI_UNIT_X,
-                         UI_UNIT_Y,
-                         nullptr,
-                         0.0,
-                         0.0,
-                         TIP_("Invalid variable name, click here for details"));
+      but = &uiDefIconBut(&block,
+                          ui::ButtonType::But,
+                          ICON_STATUS_ERROR,
+                          290,
+                          0,
+                          UI_UNIT_X,
+                          UI_UNIT_Y,
+                          nullptr,
+                          0.0,
+                          0.0,
+                          TIP_("Invalid variable name, click here for details"));
       button_func_set(
-          but, [dvar = &dvar](bContext &C) { driver_dvar_invalid_name_query_cb(&C, dvar); });
+          *but, [dvar = &dvar](bContext &C) { driver_dvar_invalid_name_query_cb(C, *dvar); });
     }
 
     /* 1.3) remove button */
-    but = uiDefIconBut(block,
-                       ui::ButtonType::But,
-                       ICON_X,
-                       290,
-                       0,
-                       UI_UNIT_X,
-                       UI_UNIT_Y,
-                       nullptr,
-                       0.0,
-                       0.0,
-                       TIP_("Delete target variable"));
-    button_func_set(but, [id, driver, dvar = &dvar](bContext &C) {
-      driver_delete_var_cb(&C, driver, dvar);
+    but = &uiDefIconBut(&block,
+                        ui::ButtonType::But,
+                        ICON_X,
+                        290,
+                        0,
+                        UI_UNIT_X,
+                        UI_UNIT_Y,
+                        nullptr,
+                        0.0,
+                        0.0,
+                        TIP_("Delete target variable"));
+    button_func_set(*but, [id, &driver, dvar = &dvar](bContext &C) {
+      driver_delete_var_cb(C, driver, dvar);
       do_graph_dependency_change_cb(&C, id);
     });
     block_emboss_set(block, ui::EmbossType::Emboss);
@@ -1144,19 +1144,19 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
     /* controls to draw depends on the type of variable */
     switch (dvar.type) {
       case DVAR_TYPE_SINGLE_PROP: /* single property */
-        graph_panel_driverVar__singleProp(box, id, &dvar);
+        graph_panel_driverVar__singleProp(box, id, dvar);
         break;
       case DVAR_TYPE_ROT_DIFF: /* rotational difference */
-        graph_panel_driverVar__rotDiff(box, id, &dvar);
+        graph_panel_driverVar__rotDiff(box, id, dvar);
         break;
       case DVAR_TYPE_LOC_DIFF: /* location difference */
-        graph_panel_driverVar__locDiff(box, id, &dvar);
+        graph_panel_driverVar__locDiff(box, id, dvar);
         break;
       case DVAR_TYPE_TRANSFORM_CHAN: /* transform channel */
-        graph_panel_driverVar__transChan(box, id, &dvar);
+        graph_panel_driverVar__transChan(box, id, dvar);
         break;
       case DVAR_TYPE_CONTEXT_PROP: /* context property */
-        graph_panel_driverVar__contextProp(box, id, &dvar);
+        graph_panel_driverVar__contextProp(box, id, dvar);
         break;
       case MAX_DVAR_TYPES:
         break;
@@ -1197,7 +1197,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
   /* XXX: This should become redundant. But sometimes the flushing fails,
    * so keep this around for a while longer as a "last resort" */
   layout.row(true);
-  but = uiDefIconTextBut(block,
+  but = uiDefIconTextBut(&block,
                          ui::ButtonType::But,
                          ICON_FILE_REFRESH,
                          IFACE_("Update Dependencies"),
@@ -1208,7 +1208,7 @@ static void graph_draw_driver_settings_panel(ui::Layout &layout,
                          nullptr,
                          TIP_("Force updates of dependencies - Only use this if drivers are not "
                               "updating correctly"));
-  button_func_set(but, [id, fcu](bContext &C) {
+  button_func_set(*but, [id, &fcu](const bContext &C) {
     driver_update_flags_cb(fcu);
     do_graph_dependency_change_cb(&C, id);
   });
@@ -1223,11 +1223,11 @@ static void graph_panel_driven_property(const bContext *C, Panel *panel)
   bAnimListElem *ale;
   FCurve *fcu;
 
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
-  graph_draw_driven_property_panel(*panel->layout, ale->id, fcu);
+  graph_draw_driven_property_panel(*panel->layout, *ale->id, fcu);
 
   MEM_delete(ale);
 }
@@ -1240,11 +1240,11 @@ static void graph_panel_drivers(const bContext *C, Panel *panel)
   FCurve *fcu;
 
   /* Get settings from context */
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
-  graph_draw_driver_settings_panel(*panel->layout, ale->id, fcu, false);
+  graph_draw_driver_settings_panel(*panel->layout, ale->id, *fcu, false);
 
   /* cleanup */
   MEM_delete(ale);
@@ -1267,29 +1267,29 @@ static void graph_panel_drivers_popover(const bContext *C, Panel *panel)
   PointerRNA ptr = {};
   PropertyRNA *prop = nullptr;
   int index = -1;
-  ui::Button *but = nullptr;
+  const ui::Button *but = nullptr;
 
   /* Get active property to show driver properties for */
-  but = ui::region_active_but_prop_get(CTX_wm_region(C), &ptr, &prop, &index);
+  but = ui::region_active_but_prop_get(CTX_wm_region(*C), ptr, &prop, index);
   if (but) {
     FCurve *fcu;
     bool driven, special;
 
     fcu = BKE_fcurve_find_by_rna_context_ui(
-        const_cast<bContext *>(C), &ptr, prop, index, nullptr, nullptr, &driven, &special);
+        const_cast<bContext *>(C), ptr, prop, index, nullptr, nullptr, &driven, &special);
 
     /* Hack: Force all buttons in this panel to be able to know the driver button
      * this panel is getting spawned from, so that things like the "Open Drivers Editor"
      * button will work.
      */
-    layout.context_set_from_but(but);
+    layout.context_set_from_but(*but);
 
     /* Populate Panel - With a combination of the contents of the Driven and Driver panels */
     if (fcu && fcu->driver) {
-      ID *id = ptr.owner_id;
+      ID &id = *ptr.owner_id;
 
-      PointerRNA ptr_fcurve = RNA_pointer_create_discrete(id, RNA_FCurve, fcu);
-      layout.context_ptr_set("active_editable_fcurve", &ptr_fcurve);
+      PointerRNA ptr_fcurve = RNA_pointer_create_discrete(&id, RNA_FCurve, fcu);
+      layout.context_ptr_set("active_editable_fcurve", ptr_fcurve);
 
       /* Driven Property Settings */
       layout.label(IFACE_("Driven Property:"), ICON_NONE);
@@ -1300,8 +1300,8 @@ static void graph_panel_drivers_popover(const bContext *C, Panel *panel)
       layout.separator();
 
       /* Drivers Settings */
-      graph_draw_driven_property_enabled_btn(*panel->layout, id, fcu, IFACE_("Driver:"));
-      graph_draw_driver_settings_panel(*panel->layout, id, fcu, true);
+      graph_draw_driven_property_enabled_btn(*panel->layout, &id, fcu, IFACE_("Driver:"));
+      graph_draw_driver_settings_panel(*panel->layout, &id, *fcu, true);
     }
   }
 
@@ -1322,8 +1322,8 @@ static void graph_panel_drivers_popover(const bContext *C, Panel *panel)
 
 static void graph_fmodifier_panel_id(void *fcm_link, char *r_name)
 {
-  FModifier *fcm = static_cast<FModifier *>(fcm_link);
-  eFModifier_Types type = eFModifier_Types(fcm->type);
+  const FModifier &fcm = *static_cast<FModifier *>(fcm_link);
+  eFModifier_Types type = eFModifier_Types(fcm.type);
   const FModifierTypeInfo *fmi = get_fmodifier_typeinfo(type);
 
   if (!fmi) {
@@ -1341,7 +1341,7 @@ static void graph_panel_modifiers(const bContext *C, Panel *panel)
   bAnimListElem *ale;
   FCurve *fcu;
 
-  if (!graph_panel_context(C, &ale, &fcu)) {
+  if (!graph_panel_context(*C, &ale, &fcu)) {
     return;
   }
 
@@ -1360,7 +1360,7 @@ static void graph_panel_modifiers(const bContext *C, Panel *panel)
     sub.op("GRAPH_OT_fmodifier_paste", "", ICON_PASTEDOWN);
   }
 
-  ANIM_fmodifier_panels(C, ale->fcurve_owner_id, &fcu->modifiers, graph_fmodifier_panel_id);
+  ANIM_fmodifier_panels(*C, ale->fcurve_owner_id, fcu->modifiers, graph_fmodifier_panel_id);
 
   MEM_delete(ale);
 }
@@ -1371,7 +1371,7 @@ static void graph_panel_modifiers(const bContext *C, Panel *panel)
 /** \name Registration
  * \{ */
 
-void graph_buttons_register(ARegionType *art)
+void graph_buttons_register(ARegionType &art)
 {
   PanelType *pt;
 
@@ -1382,7 +1382,7 @@ void graph_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = graph_panel_properties;
   pt->poll = graph_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype graph panel properties");
   STRNCPY_UTF8(pt->idname, "GRAPH_PT_key_properties");
@@ -1391,7 +1391,7 @@ void graph_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = graph_panel_key_properties;
   pt->poll = graph_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype graph panel drivers driven");
   STRNCPY_UTF8(pt->idname, "GRAPH_PT_driven_property");
@@ -1400,7 +1400,7 @@ void graph_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = graph_panel_driven_property;
   pt->poll = graph_panel_drivers_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype graph panel drivers");
   STRNCPY_UTF8(pt->idname, "GRAPH_PT_drivers");
@@ -1410,7 +1410,7 @@ void graph_buttons_register(ARegionType *art)
   pt->draw = graph_panel_drivers;
   pt->draw_header = graph_panel_drivers_header;
   pt->poll = graph_panel_drivers_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype graph panel drivers popover");
   STRNCPY_UTF8(pt->idname, "GRAPH_PT_drivers_popover");
@@ -1419,7 +1419,7 @@ void graph_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = graph_panel_drivers_popover;
   pt->poll = graph_panel_drivers_popover_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
   /* This panel isn't used in this region.
    * Add explicitly to global list (so popovers work). */
   WM_paneltype_add(pt);
@@ -1432,7 +1432,7 @@ void graph_buttons_register(ARegionType *art)
   pt->flag = PANEL_TYPE_NO_HEADER;
   pt->draw = graph_panel_modifiers;
   pt->poll = graph_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   ANIM_modifier_panels_register_graph_and_NLA(art, GRAPH_FMODIFIER_PANEL_PREFIX, graph_panel_poll);
   ANIM_modifier_panels_register_graph_only(art, GRAPH_FMODIFIER_PANEL_PREFIX, graph_panel_poll);
@@ -1444,7 +1444,7 @@ void graph_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = graph_panel_cursor;
   pt->draw_header = graph_panel_cursor_header;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 }
 
 /** \} */

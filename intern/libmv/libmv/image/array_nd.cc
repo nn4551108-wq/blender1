@@ -25,9 +25,9 @@
 namespace libmv {
 
 void FloatArrayToScaledByteArray(const Array3Df& float_array,
-                                 Array3Du* byte_array,
+                                 Array3Du& byte_array,
                                  bool automatic_range_detection) {
-  byte_array->ResizeLike(float_array);
+  byte_array.ResizeLike(float_array);
   float minval = HUGE_VAL;
   float maxval = -HUGE_VAL;
   if (automatic_range_detection) {
@@ -47,37 +47,37 @@ void FloatArrayToScaledByteArray(const Array3Df& float_array,
     for (int j = 0; j < float_array.Width(); ++j) {
       for (int k = 0; k < float_array.Depth(); ++k) {
         float unscaled = (float_array(i, j, k) - minval) / (maxval - minval);
-        (*byte_array)(i, j, k) = (unsigned char)(255 * unscaled);
+        (byte_array)(i, j, k) = (unsigned char)(255 * unscaled);
       }
     }
   }
 }
 
 void ByteArrayToScaledFloatArray(const Array3Du& byte_array,
-                                 Array3Df* float_array) {
-  float_array->ResizeLike(byte_array);
+                                 Array3Df& float_array) {
+  float_array.ResizeLike(byte_array);
   for (int i = 0; i < byte_array.Height(); ++i) {
     for (int j = 0; j < byte_array.Width(); ++j) {
       for (int k = 0; k < byte_array.Depth(); ++k) {
-        (*float_array)(i, j, k) = float(byte_array(i, j, k)) / 255.0f;
+        (float_array)(i, j, k) = float(byte_array(i, j, k)) / 255.0f;
       }
     }
   }
 }
 
 void SplitChannels(const Array3Df& input,
-                   Array3Df* channel0,
-                   Array3Df* channel1,
-                   Array3Df* channel2) {
+                   Array3Df& channel0,
+                   Array3Df& channel1,
+                   Array3Df& channel2) {
   assert(input.Depth() >= 3);
-  channel0->Resize(input.Height(), input.Width());
-  channel1->Resize(input.Height(), input.Width());
-  channel2->Resize(input.Height(), input.Width());
+  channel0.Resize(input.Height(), input.Width());
+  channel1.Resize(input.Height(), input.Width());
+  channel2.Resize(input.Height(), input.Width());
   for (int row = 0; row < input.Height(); ++row) {
     for (int column = 0; column < input.Width(); ++column) {
-      (*channel0)(row, column) = input(row, column, 0);
-      (*channel1)(row, column) = input(row, column, 1);
-      (*channel2)(row, column) = input(row, column, 2);
+      (channel0)(row, column) = input(row, column, 0);
+      (channel1)(row, column) = input(row, column, 1);
+      (channel2)(row, column) = input(row, column, 2);
     }
   }
 }

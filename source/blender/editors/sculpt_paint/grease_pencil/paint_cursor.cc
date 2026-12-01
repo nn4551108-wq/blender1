@@ -26,7 +26,7 @@
 #include "grease_pencil_intern.hh"
 
 namespace blender::ed::sculpt_paint {
-static int project_brush_radius_grease_pencil(ViewContext *vc,
+static int project_brush_radius_grease_pencil(const ViewContext &vc,
                                               const float radius,
                                               const float3 world_location,
                                               const float4x4 &to_world)
@@ -34,20 +34,20 @@ static int project_brush_radius_grease_pencil(ViewContext *vc,
   const float2 xy_delta = float2(1.0f, 0.0f);
 
   bool z_flip;
-  const float zfac = ED_view3d_calc_zfac_ex(vc->rv3d, world_location, &z_flip);
+  const float zfac = ED_view3d_calc_zfac_ex(*vc.rv3d, world_location, &z_flip);
   if (z_flip) {
     /* Location is behind camera. Return 0 to make the cursor disappear. */
     return 0;
   }
   float3 delta;
-  ED_view3d_win_to_delta(vc->region, xy_delta, zfac, delta);
+  ED_view3d_win_to_delta(vc.region, xy_delta, zfac, delta);
 
   const float scale = math::length(
       math::transform_direction(to_world, float3(std::numbers::inv_sqrt3)));
   return math::safe_divide(scale * radius, math::length(delta));
 }
 
-static void grease_pencil_eraser_draw(PaintCursorOverlayContext &pcontext)
+static void grease_pencil_eraser_draw(const PaintCursorOverlayContext &pcontext)
 {
   float radius = float(pcontext.pixel_radius);
 
@@ -77,17 +77,17 @@ static void grease_pencil_eraser_draw(PaintCursorOverlayContext &pcontext)
 void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
 {
   if (pcontext.region &&
-      !BLI_rcti_isect_pt(&pcontext.region->winrct, pcontext.mval.x, pcontext.mval.y))
+      !BLI_rcti_isect_pt(pcontext.region->winrct, pcontext.mval.x, pcontext.mval.y))
   {
     return;
   }
 
-  Object *object = pcontext.object;
-  if (object->type != OB_GREASE_PENCIL) {
+  Object &object = *pcontext.object;
+  if (object.type != OB_GREASE_PENCIL) {
     return;
   }
 
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(object->data);
+  const GreasePencil *grease_pencil = id_cast<GreasePencil *>(object.data);
   Paint *paint = pcontext.paint;
   Brush *brush = pcontext.brush;
   if ((brush == nullptr) || (brush->gpencil_settings == nullptr)) {
@@ -113,7 +113,7 @@ void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
         pcontext.pixel_radius = std::max(int(grease_pencil->runtime->temp_eraser_radius), 1);
       }
       else {
-        pcontext.pixel_radius = std::max(int(BKE_brush_radius_get(paint, brush)), 1);
+        pcontext.pixel_radius = std::max(int(BKE_brush_radius_get(*paint, brush)), 1);
       }
       grease_pencil_eraser_draw(pcontext);
       return;
@@ -127,14 +127,14 @@ void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
     }
 
     if (brush->gpencil_brush_type == GPAINT_BRUSH_TYPE_TINT) {
-      pcontext.pixel_radius = std::max(int(BKE_brush_radius_get(paint, brush)), 1);
+      pcontext.pixel_radius = std::max(int(BKE_brush_radius_get(*paint, brush)), 1);
     }
 
     if (brush->gpencil_brush_type == GPAINT_BRUSH_TYPE_DRAW) {
       if ((brush->flag & BRUSH_LOCK_SIZE) != 0) {
         const bke::greasepencil::Layer *layer = grease_pencil->get_active_layer();
         const ed::greasepencil::DrawingPlacement placement(
-            *pcontext.scene, *pcontext.region, *pcontext.vc.v3d, *object, layer);
+            *pcontext.scene, *pcontext.region, *pcontext.vc.v3d, object, layer);
         const float2 coordinate = float2(pcontext.mval.x - pcontext.region->winrct.xmin,
                                          pcontext.mval.y - pcontext.region->winrct.ymin);
         bool clipped = false;
@@ -142,24 +142,24 @@ void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
         if (!clipped) {
           const float3 world_location = math::transform_point(placement.to_world_space(), pos);
           pcontext.pixel_radius = project_brush_radius_grease_pencil(
-              &pcontext.vc,
-              BKE_brush_unprojected_radius_get(paint, brush),
+              pcontext.vc,
+              BKE_brush_unprojected_radius_get(*paint, brush),
               world_location,
               placement.to_world_space());
         }
         else {
           pcontext.pixel_radius = 0;
         }
-        BKE_brush_size_set(paint, brush, std::max(pcontext.pixel_radius * 2, 1));
+        BKE_brush_size_set(*paint, brush, std::max(pcontext.pixel_radius * 2, 1));
       }
       else {
-        pcontext.pixel_radius = BKE_brush_radius_get(paint, brush);
+        pcontext.pixel_radius = BKE_brush_radius_get(*paint, brush);
       }
     }
 
     /* Get current drawing material. */
-    if (Material *ma = BKE_grease_pencil_object_material_from_brush_get(object, brush)) {
-      MaterialGPencilStyle *gp_style = ma->gp_style;
+    if (const Material *ma = BKE_grease_pencil_object_material_from_brush_get(object, brush)) {
+      const MaterialGPencilStyle *gp_style = ma->gp_style;
 
       /* Follow user settings for the size of the draw cursor:
        * - Fixed size, or
@@ -170,7 +170,7 @@ void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
       {
 
         const bool use_vertex_color = ed::sculpt_paint::greasepencil::brush_using_vertex_color(
-            pcontext.scene->toolsettings->gp_paint, brush);
+            pcontext.scene->toolsettings->gp_paint, *brush);
         const bool use_vertex_color_stroke = use_vertex_color;
         if (use_vertex_color_stroke) {
           color = BKE_brush_color_get(paint, brush);
@@ -187,7 +187,7 @@ void grease_pencil_cursor_draw(PaintCursorOverlayContext &pcontext)
     }
   }
   else if (pcontext.mode == PaintMode::VertexGPencil) {
-    pcontext.pixel_radius = BKE_brush_radius_get(paint, brush);
+    pcontext.pixel_radius = BKE_brush_radius_get(*paint, brush);
     color = BKE_brush_color_get(paint, brush);
     IMB_colormanagement_scene_linear_to_srgb_v3(color, color);
   }

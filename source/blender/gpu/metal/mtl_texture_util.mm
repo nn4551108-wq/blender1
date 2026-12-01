@@ -488,18 +488,18 @@ void gpu::MTLTexture::update_sub_depth_2d(
                                                         GPU_TEXTURE_USAGE_ATTACHMENT,
                                                     nullptr);
   GPU_texture_filter_mode(r32_tex_tmp, false);
-  GPU_texture_extend_mode(r32_tex_tmp, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*r32_tex_tmp, GPU_SAMPLER_EXTEND_MODE_EXTEND);
   gpu::MTLTexture *mtl_tex = static_cast<gpu::MTLTexture *>(r32_tex_tmp);
   mtl_tex->update_sub(mip, offset, extent, type, data, 0);
 
   gpu::FrameBuffer *restore_fb = GPU_framebuffer_active_get();
   gpu::FrameBuffer *depth_fb_temp = GPU_framebuffer_create("depth_intermediate_copy_fb");
-  GPU_framebuffer_texture_attach(depth_fb_temp, this, 0, mip);
-  GPU_framebuffer_bind(depth_fb_temp);
+  GPU_framebuffer_texture_attach(*depth_fb_temp, this, 0, mip);
+  GPU_framebuffer_bind(*depth_fb_temp);
   if (extent[0] == w_ && extent[1] == h_) {
     /* Skip load if the whole texture is being updated. */
-    GPU_framebuffer_clear_depth(depth_fb_temp, 0.0);
-    GPU_framebuffer_clear_stencil(depth_fb_temp, 0);
+    GPU_framebuffer_clear_depth(*depth_fb_temp, 0.0);
+    GPU_framebuffer_clear_stencil(*depth_fb_temp, 0);
   }
 
   gpu::Shader *depth_2d_update_sh = depth_2d_update_sh_get(specialization);
@@ -526,7 +526,7 @@ void gpu::MTLTexture::update_sub_depth_2d(
   GPU_depth_mask(true);
   GPU_depth_test(GPU_DEPTH_ALWAYS);
 
-  GPU_batch_draw(quad);
+  GPU_batch_draw(*quad);
 
   GPU_depth_mask(depth_write_prev);
   GPU_stencil_write_mask_set(stencil_mask_prev);
@@ -534,7 +534,7 @@ void gpu::MTLTexture::update_sub_depth_2d(
   GPU_depth_test(depth_test_prev);
 
   if (restore_fb != nullptr) {
-    GPU_framebuffer_bind(restore_fb);
+    GPU_framebuffer_bind(*restore_fb);
   }
   else {
     GPU_framebuffer_restore();

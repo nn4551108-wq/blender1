@@ -33,9 +33,9 @@ static inline const char *get_name(eGeometryType type)
   }
 }
 
-static inline eGeometryType geometry_type_from_object(Object *ob)
+static inline eGeometryType geometry_type_from_object(const Object &ob)
 {
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_CURVES:
       return eGeometryType::CURVES;
     case OB_POINTCLOUD:

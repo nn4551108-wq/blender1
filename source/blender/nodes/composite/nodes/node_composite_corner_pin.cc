@@ -87,8 +87,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeCornerPinData *data = MEM_new<NodeCornerPinData>(__func__);
-  node->storage = data;
+  NodeCornerPinData &data = *MEM_new<NodeCornerPinData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -140,7 +140,7 @@ class CornerPinOperation : public NodeOperation {
     }
   }
 
-  void compute_plane(const float3x3 &homography_matrix, Result *plane_mask)
+  void compute_plane(const float3x3 &homography_matrix, const Result *plane_mask)
   {
     if (this->context().use_gpu()) {
       this->compute_plane_gpu(homography_matrix, plane_mask);
@@ -150,10 +150,10 @@ class CornerPinOperation : public NodeOperation {
     }
   }
 
-  void compute_plane_gpu(const float3x3 &homography_matrix, Result *plane_mask)
+  void compute_plane_gpu(const float3x3 &homography_matrix, const Result *plane_mask)
   {
-    gpu::Shader *shader = this->context().get_shader(this->get_shader_name());
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *this->context().get_shader(this->get_shader_name());
+    GPU_shader_bind(&shader);
 
     GPU_shader_uniform_mat3_as_mat4(shader, "homography_matrix", homography_matrix.ptr());
 
@@ -170,19 +170,19 @@ class CornerPinOperation : public NodeOperation {
     const bool use_anisotropic = interpolation == Interpolation::Anisotropic;
     GPU_texture_filter_mode(input_image, use_bilinear);
     GPU_texture_anisotropic_filter(input_image, use_anisotropic);
-    GPU_texture_extend_mode_x(input_image, map_extension_mode_to_extend_mode(extension_mode_x));
-    GPU_texture_extend_mode_y(input_image, map_extension_mode_to_extend_mode(extension_mode_y));
-    input_image.bind_as_texture(shader, "input_tx");
+    GPU_texture_extend_mode_x(*input_image, map_extension_mode_to_extend_mode(extension_mode_x));
+    GPU_texture_extend_mode_y(*input_image, map_extension_mode_to_extend_mode(extension_mode_y));
+    input_image.bind_as_texture(&shader, "input_tx");
     if (plane_mask) {
-      plane_mask->bind_as_texture(shader, "mask_tx");
+      plane_mask->bind_as_texture(&shader, "mask_tx");
     }
 
     const Domain domain = compute_domain();
     Result &output_image = get_result("Image");
     output_image.allocate_texture(domain);
-    output_image.bind_as_image(shader, "output_img");
+    output_image.bind_as_image(&shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, domain.data_size);
+    compute_dispatch_threads_at_least(&shader, domain.data_size);
 
     input_image.unbind_as_texture();
     if (plane_mask) {
@@ -193,9 +193,9 @@ class CornerPinOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  void compute_plane_cpu(const float3x3 &homography_matrix, Result *plane_mask)
+  void compute_plane_cpu(const float3x3 &homography_matrix, const Result *plane_mask)
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image");
@@ -259,19 +259,19 @@ class CornerPinOperation : public NodeOperation {
     const bool is_x_clipped = this->get_extension_mode_x() == Extension::Clip;
     const bool is_y_clipped = this->get_extension_mode_y() == Extension::Clip;
 
-    gpu::Shader *shader = context().get_shader("compositor_plane_deform_mask");
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *context().get_shader("compositor_plane_deform_mask");
+    GPU_shader_bind(&shader);
 
     GPU_shader_uniform_mat3_as_mat4(shader, "homography_matrix", homography_matrix.ptr());
-    GPU_shader_uniform_1b(shader, "is_x_clipped", is_x_clipped);
-    GPU_shader_uniform_1b(shader, "is_y_clipped", is_y_clipped);
+    GPU_shader_uniform_1b(&shader, "is_x_clipped", is_x_clipped);
+    GPU_shader_uniform_1b(&shader, "is_y_clipped", is_y_clipped);
 
     const Domain domain = compute_domain();
     Result plane_mask = context().create_result(ResultType::Float);
     plane_mask.allocate_texture(domain);
-    plane_mask.bind_as_image(shader, "mask_img");
+    plane_mask.bind_as_image(&shader, "mask_img");
 
-    compute_dispatch_threads_at_least(shader, domain.data_size);
+    compute_dispatch_threads_at_least(&shader, domain.data_size);
 
     plane_mask.unbind_as_image();
     GPU_shader_unbind();
@@ -313,7 +313,7 @@ class CornerPinOperation : public NodeOperation {
     return plane_mask;
   }
 
-  float3x3 compute_homography_matrix()
+  float3x3 compute_homography_matrix() const
   {
     float2 lower_left = get_input("Lower Left").get_single_value_default<float2>();
     float2 lower_right = get_input("Lower Right").get_single_value_default<float2>();
@@ -338,7 +338,7 @@ class CornerPinOperation : public NodeOperation {
     return homography_matrix;
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = static_cast<CMPNodeInterpolation>(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -356,7 +356,7 @@ class CornerPinOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     if (this->get_interpolation() == Interpolation::Anisotropic) {
       return Extension::Clip;
@@ -376,7 +376,7 @@ class CornerPinOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     if (this->get_interpolation() == Interpolation::Anisotropic) {
       return Extension::Clip;
@@ -396,7 +396,7 @@ class CornerPinOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  const char *get_shader_name()
+  const char *get_shader_name() const
   {
     if (this->should_compute_mask()) {
       switch (this->get_interpolation()) {
@@ -424,9 +424,9 @@ class CornerPinOperation : public NodeOperation {
     return "compositor_plane_deform_anisotropic_masked";
   }
 
-  bool should_compute_mask()
+  bool should_compute_mask() const
   {
-    Result &output_mask = this->get_result("Plane");
+    const Result &output_mask = this->get_result("Plane");
     const bool is_clipped_x = this->get_extension_mode_x() == Extension::Clip;
     const bool is_clipped_y = this->get_extension_mode_y() == Extension::Clip;
     const bool output_needed = output_mask.should_compute();
@@ -454,7 +454,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeCornerPin"_ustr, CMP_NODE_CORNERPIN);
+  cmp_node_type_base(ntype, "CompositorNodeCornerPin"_ustr, CMP_NODE_CORNERPIN);
   ntype.ui_name = "Corner Pin";
   ntype.ui_description = "Plane warp transformation using explicit corner values";
   ntype.enum_name_legacy = "CORNERPIN";

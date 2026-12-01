@@ -184,11 +184,11 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   [[nodiscard]] Block *block() const;
 
-  void context_copy(const bContextStore *context);
+  void context_copy(const bContextStore &context);
 
   [[nodiscard]] const PointerRNA *context_ptr_get(const StringRef name,
                                                   const StructRNA *type) const;
-  void context_ptr_set(StringRef name, const PointerRNA *ptr);
+  void context_ptr_set(StringRef name, const PointerRNA &ptr);
 
   [[nodiscard]] std::optional<StringRefNull> context_string_get(const StringRef name) const;
   void context_string_set(StringRef name, StringRef value);
@@ -197,7 +197,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
   void context_int_set(StringRef name, int64_t value);
 
   /** Only for convenience. */
-  void context_set_from_but(const Button *but);
+  void context_set_from_but(const Button &but);
 
   [[nodiscard]] bContextStore *context_store() const;
 
@@ -318,9 +318,9 @@ struct Layout : public Item, NonCopyable, NonMovable {
       bool row_major, int columns_len, bool even_columns, bool even_rows, bool align);
 
   /** Add a new list box sub-layout. */
-  Layout &list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actprop);
+  Layout &list_box(uiList &ui_list, const PointerRNA &actptr, PropertyRNA *actprop);
   /** For lists storing their active item in the region, see #uiActiveItemState. */
-  Layout &list_box(uiList *ui_list, int *active_index);
+  Layout &list_box(uiList &ui_list, int *active_index);
 
   /**
    * Add a pie menu layout, buttons are arranged around a center.
@@ -449,7 +449,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * Adds a menu item, which is a button that when active will display a menu.
    * If menu fails to poll with `WM_menutype_poll` it will not be added into the layout.
    */
-  void menu(MenuType *mt, std::optional<StringRef> name, int icon);
+  void menu(MenuType &mt, std::optional<StringRef> name, int icon);
   /**
    * Adds a menu item, which is a button that when active will display a menu.
    * If menu fails to poll with `WM_menutype_poll` it will not be added into the layout.
@@ -547,7 +547,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    */
   void op_enum_items(wmOperatorType *ot,
                      const PointerRNA &ptr,
-                     PropertyRNA *prop,
+                     PropertyRNA &prop,
                      IDProperty *properties,
                      wm::OpCallContext context,
                      eUI_Item_Flag flag,
@@ -561,7 +561,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * displayed, might be null if operator does not exist.
    */
   PointerRNA op_menu_enum(const bContext *C,
-                          wmOperatorType *ot,
+                          wmOperatorType &ot,
                           StringRefNull propname,
                           std::optional<StringRefNull> name,
                           int icon);
@@ -600,8 +600,8 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * \param index: When \a prop is a array property, indicates what entry to expose through the
    * layout, #RNA_NO_INDEX (-1) means all.
    */
-  void prop(PointerRNA *ptr,
-            PropertyRNA *prop,
+  void prop(PointerRNA &ptr,
+            PropertyRNA &prop,
             int index,
             int value,
             eUI_Item_Flag flag,
@@ -615,27 +615,27 @@ struct Layout : public Item, NonCopyable, NonMovable {
             std::optional<StringRef> name,
             int icon);
 
-  void popover(const bContext *C, PanelType *pt, std::optional<StringRef> name_opt, int icon);
+  void popover(const bContext &C, PanelType &pt, std::optional<StringRef> name_opt, int icon);
   void popover(const bContext *C,
                StringRef panel_type,
                std::optional<StringRef> name_opt,
                int icon,
                PopupAttachDirection direction = PopupAttachDirection::Vertical);
   void popover_group(
-      bContext *C, int space_id, int region_id, const char *context, const char *category);
+      const bContext *C, int space_id, int region_id, const char *context, const char *category);
 
   /**
    * Add a enum property value item. This button acts like a radio button that are used to chose
    * a single enum value from a set of the enum property value items.
    */
   void prop_enum(
-      PointerRNA *ptr, PropertyRNA *prop, int value, std::optional<StringRefNull> name, int icon);
+      PointerRNA *ptr, PropertyRNA &prop, int value, std::optional<StringRefNull> name, int icon);
   /**
    * Add a enum property value item. This button acts like a radio button that are used to chose
    * a single enum value from a set of the enum property value items.
    */
   void prop_enum(PointerRNA *ptr,
-                 PropertyRNA *prop,
+                 PropertyRNA &prop,
                  const char *value,
                  std::optional<StringRefNull> name,
                  int icon);
@@ -650,15 +650,15 @@ struct Layout : public Item, NonCopyable, NonMovable {
                  int icon);
 
   /** Add a enum property item, and exposes its value throw a radio button menu. */
-  void prop_menu_enum(PointerRNA *ptr,
-                      PropertyRNA *prop,
+  void prop_menu_enum(const PointerRNA &ptr,
+                      const PropertyRNA &prop,
                       std::optional<StringRefNull> name,
                       int icon);
 
   /** Expands enum property value items as tabs buttons. */
-  void prop_tabs_enum(bContext *C,
+  void prop_tabs_enum(const bContext *C,
                       PointerRNA *ptr,
-                      PropertyRNA *prop,
+                      PropertyRNA &prop,
                       PointerRNA *ptr_highlight,
                       PropertyRNA *prop_highlight,
                       bool icon_only,
@@ -699,8 +699,8 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * Adds a string property item as textbox, this will let multi-line text editing, textbox state
    * will stored in the current context region.
    */
-  void textbox(const bContext *C,
-               PointerRNA *ptr,
+  void textbox(const bContext &C,
+               PointerRNA &ptr,
                StringRefNull propname,
                std::optional<StringRefNull> name_opt = std::nullopt,
                std::optional<StringRefNull> placeholder = std::nullopt,
@@ -719,7 +719,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * Adds a RNA property item, and sets a custom popover to expose its value.
    */
   void prop_with_popover(PointerRNA *ptr,
-                         PropertyRNA *prop,
+                         PropertyRNA &prop,
                          int index,
                          int value,
                          eUI_Item_Flag flag,
@@ -740,7 +740,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * Adds a RNA property item, and sets a custom menu to expose its value.
    */
   void prop_with_menu(PointerRNA *ptr,
-                      PropertyRNA *prop,
+                      PropertyRNA &prop,
                       int index,
                       int value,
                       eUI_Item_Flag flag,
@@ -749,7 +749,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
                       const char *menu_type);
 
   /** Simple button executing \a func on click. */
-  Button *button(StringRef name,
+  Button &button(StringRef name,
                  int icon,
                  std::function<void(bContext &)> func,
                  std::optional<StringRef> tooltip = std::nullopt);
@@ -921,7 +921,7 @@ enum class ButProgressType : int8_t {
   Ring = 1,
 };
 
-Layout &block_layout(Block *block,
+Layout &block_layout(Block &block,
                      LayoutDirection direction,
                      LayoutType type,
                      int x,
@@ -929,17 +929,17 @@ Layout &block_layout(Block *block,
                      int size,
                      int em,
                      int padding,
-                     const uiStyle *style);
-int2 block_layout_resolve(Block *block);
+                     const uiStyle &style);
+int2 block_layout_resolve(Block &block);
 
-void block_layout_set_current(Block *block, Layout *layout);
-bool block_layout_needs_resolving(const Block *block);
+void block_layout_set_current(Block &block, Layout *layout);
+bool block_layout_needs_resolving(const Block &block);
 /**
  * Used for property search when the layout process needs to be cancelled in order to avoid
  * computing the locations for buttons, but the layout items created while adding the buttons
  * must still be freed.
  */
-void block_layout_free(Block *block);
+void block_layout_free(Block &block);
 
 enum eUI_Item_Flag : uint32_t {
   /** Align text input to the right. */
@@ -1007,28 +1007,31 @@ bool block_apply_search_filter(Block *block, const char *search_filter);
  * be passed as-is to all buttons.
  * \param free_arg: An optional callback for freeing arg (can be set to e.g. MEM_delete)
  */
-void uiLayoutSetTooltipFunc(
-    Layout *layout, ButtonToolTipFunc func, void *arg, CopyArgFunc copy_arg, FreeArgFunc free_arg);
+void uiLayoutSetTooltipFunc(const Layout &layout,
+                            ButtonToolTipFunc func,
+                            void *arg,
+                            CopyArgFunc copy_arg,
+                            FreeArgFunc free_arg);
 
 /**
  * Same as above but should be used when building a fully custom tooltip instead of just
  * generating a description.
  */
-void uiLayoutSetTooltipCustomFunc(Layout *layout,
+void uiLayoutSetTooltipCustomFunc(const Layout &layout,
                                   ButtonToolTipCustomFunc func,
                                   void *arg,
                                   CopyArgFunc copy_arg,
                                   FreeArgFunc free_arg);
 
-void menutype_draw(bContext *C, MenuType *mt, Layout *layout);
+void menutype_draw(bContext &C, MenuType &mt, Layout &layout);
 
 /**
  * Used for popup panels only.
  */
-void UI_paneltype_draw(bContext *C, PanelType *pt, Layout *layout);
+void UI_paneltype_draw(bContext *C, PanelType &pt, Layout &layout);
 
 int uiLayoutListItemPaddingWidth();
-void uiLayoutListItemAddPadding(Layout *layout);
+void uiLayoutListItemAddPadding(Layout &layout);
 
 /* Layout create functions. */
 
@@ -1051,9 +1054,9 @@ struct PropertySplitWrapper {
  * The returned #uiPropertySplitWrapper.decorator_column may be null when decorators are disabled
  * (#uiLayoutGetPropDecorate() returns false).
  */
-PropertySplitWrapper uiItemPropertySplitWrapperCreate(Layout *parent_layout);
+PropertySplitWrapper uiItemPropertySplitWrapperCreate(Layout &parent_layout);
 
-Button *uiItemL_ex(Layout *layout, StringRef name, int icon, bool highlight, bool redalert);
+Button &uiItemL_ex(Layout &layout, StringRef name, int icon, bool highlight, bool redalert);
 /**
  * Helper to add a label using a property split layout if needed. After calling this the
  * active layout will be the one to place the labeled items in. An additional layout may be
@@ -1061,11 +1064,11 @@ Button *uiItemL_ex(Layout *layout, StringRef name, int icon, bool highlight, boo
  *
  * \return the layout to place decorators in, if #UI_ITEM_PROP_SEP is enabled. Otherwise null.
  */
-Layout *uiItemL_respect_property_split(Layout *layout, StringRef text, int icon);
+Layout *uiItemL_respect_property_split(Layout &layout, StringRef text, int icon);
 /**
  * Label icon for dragging.
  */
-void uiItemLDrag(Layout *layout, PointerRNA *ptr, StringRef name, int icon);
+void uiItemLDrag(Layout &layout, PointerRNA *ptr, StringRef name, int icon);
 
 /* Only for testing, inspecting layouts. */
 /**
@@ -1077,12 +1080,12 @@ std::string layout_introspect(Layout *layout);
  * Helpers to add a big icon and create a split layout for alert popups.
  * Returns the layout to place further items into the alert box.
  */
-Layout *uiItemsAlertBox(Block *block,
-                        const uiStyle *style,
+Layout &uiItemsAlertBox(Block &block,
+                        const uiStyle &style,
                         const int dialog_width,
                         const AlertIcon icon,
                         const int icon_size);
-Layout *uiItemsAlertBox(Block *block, const int size, const AlertIcon icon);
+Layout &uiItemsAlertBox(Block &block, const int size, const AlertIcon icon);
 
 }  // namespace ui
 }  // namespace blender

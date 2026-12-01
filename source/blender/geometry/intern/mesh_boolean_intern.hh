@@ -48,7 +48,7 @@ struct MeshOffsets : NonCopyable, NonMovable {
  */
 void interpolate_corner_attributes(bke::MutableAttributeAccessor output_attrs,
                                    bke::AttributeAccessor input_attrs,
-                                   Mesh *output_mesh,
+                                   const Mesh &output_mesh,
                                    const Mesh *input_mesh,
                                    Span<int> out_to_in_corner_map,
                                    Span<int> out_to_in_face_map);

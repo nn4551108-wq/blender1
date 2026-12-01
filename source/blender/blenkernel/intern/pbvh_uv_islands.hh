@@ -104,7 +104,7 @@ struct UVEdge {
   Vector<int, 2> uv_primitive_indices;
   bool is_border = false;
 
-  int get_other_uv_vert(const UVIsland &island, int vert);
+  int get_other_uv_vert(const UVIsland &island, int vert) const;
   bool has_same_verts(const UVIsland &island, const int2 &edge) const;
 
  private:
@@ -172,7 +172,7 @@ struct UVBorderCorner {
   UVBorderEdge *second;
   float angle;
 
-  explicit UVBorderCorner(UVBorderEdge *first, UVBorderEdge *second, float angle);
+  explicit UVBorderCorner(UVBorderEdge *first, UVBorderEdge &second, float angle);
 
   /**
    * Calculate a uv coordinate between the edges of the corner.
@@ -180,7 +180,7 @@ struct UVBorderCorner {
    * 'min_uv_distance' is the minimum distance between the corner and the
    * resulting uv coordinate. The distance is in uv space.
    */
-  float2 uv(const UVIsland &island, float factor, float min_uv_distance);
+  float2 uv(const UVIsland &island, float factor, float min_uv_distance) const;
 
   /**
    * Does this corner exist as 2 connected edges of the mesh.

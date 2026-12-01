@@ -34,7 +34,7 @@ static VertBufPtr build_vertices()
   /* Build a cube (vertex + index buffer). */
   static const GPUVertFormat pos_format = GPU_vertformat_from_attribute(
       "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-  VertBufPtr vertex_buf(GPU_vertbuf_create_with_format(pos_format));
+  VertBufPtr vertex_buf(&GPU_vertbuf_create_with_format(pos_format));
   GPU_vertbuf_data_alloc(*vertex_buf, 8);
   MutableSpan<float3> vertex_buf_data = vertex_buf->data<float3>();
   vertex_buf_data[0] = float3(-1.0, -1.0, -1.0);
@@ -45,7 +45,7 @@ static VertBufPtr build_vertices()
   vertex_buf_data[5] = float3(1.0, -1.0, 1.0);
   vertex_buf_data[6] = float3(-1.0, 1.0, 1.0);
   vertex_buf_data[7] = float3(1.0, 1.0, 1.0);
-  GPU_vertbuf_use(vertex_buf.get());
+  GPU_vertbuf_use(*vertex_buf.get());
   return vertex_buf;
 }
 
@@ -59,7 +59,7 @@ static IndexBufPtr build_indices()
   uint32_t *indices = MEM_new_array<uint32_t>(indices_src.size(), __func__);
   memcpy(indices, indices_src.data(), indices_src.size() * sizeof(uint32_t));
   index_buf->init(indices_src.size(), indices, 0, 7, GPU_PRIM_TRIS, false);
-  GPU_indexbuf_use(index_buf.get());
+  GPU_indexbuf_use(*index_buf.get());
   return index_buf;
 }
 
@@ -84,17 +84,17 @@ static void hit_test(TopLevelAS &tlas, Span<Ray> rays, uint intersection_mask = 
     expected[index] = ray.expected_hit;
   }
 
-  gpu::StorageBuf *ray_pos_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
-  gpu::StorageBuf *ray_dir_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
-  gpu::StorageBuf *hit_buf = GPU_storagebuf_create(ray_count * sizeof(uint32_t));
+  gpu::StorageBuf &ray_pos_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &ray_dir_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &hit_buf = *GPU_storagebuf_create(ray_count * sizeof(uint32_t));
   GPU_storagebuf_update(ray_pos_buf, ray_pos.data());
   GPU_storagebuf_update(ray_dir_buf, ray_dir.data());
   GPU_storagebuf_clear_to_zero(hit_buf);
 
   gpu::Shader *shader = GPU_shader_create_from_info_name("gpu_ray_query_test");
   EXPECT_NE(shader, nullptr);
-  int intersection_mask_in = GPU_shader_get_constant(shader, "intersection_mask_in");
-  shader::SpecializationConstants constants = GPU_shader_get_default_constant_state(shader);
+  int intersection_mask_in = GPU_shader_get_constant(*shader, "intersection_mask_in");
+  shader::SpecializationConstants constants = GPU_shader_get_default_constant_state(*shader);
   constants.set_value(intersection_mask_in, intersection_mask);
   GPU_shader_bind(shader, &constants);
   GPU_storagebuf_bind(ray_pos_buf, 0);
@@ -107,9 +107,9 @@ static void hit_test(TopLevelAS &tlas, Span<Ray> rays, uint intersection_mask = 
 
   GPU_storagebuf_read(hit_buf, result.data());
 
-  GPU_storagebuf_free(ray_pos_buf);
-  GPU_storagebuf_free(ray_dir_buf);
-  GPU_storagebuf_free(hit_buf);
+  GPU_storagebuf_free(&ray_pos_buf);
+  GPU_storagebuf_free(&ray_dir_buf);
+  GPU_storagebuf_free(&hit_buf);
   GPU_shader_free(shader);
 
   EXPECT_EQ_SPAN(expected.as_span(), result.as_span());
@@ -406,8 +406,8 @@ static void test_ray_tracing_fragment()
     expected[index] = rays[index].expected_hit;
   }
 
-  gpu::StorageBuf *ray_pos_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
-  gpu::StorageBuf *ray_dir_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &ray_pos_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &ray_dir_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
   GPU_storagebuf_update(ray_pos_buf, ray_pos.data());
   GPU_storagebuf_update(ray_dir_buf, ray_dir.data());
 
@@ -419,9 +419,9 @@ static void test_ray_tracing_fragment()
   gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer,
                                 {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(hit_tex)});
-  GPU_framebuffer_bind(framebuffer);
+  GPU_framebuffer_bind(*framebuffer);
   /* Sentinel so a column whose fragment never ran can't masquerade as a valid miss (0). */
-  GPU_framebuffer_clear_color(framebuffer, double4(-1.0));
+  GPU_framebuffer_clear_color(*framebuffer, double4(-1.0));
 
   gpu::Shader *shader = GPU_shader_create_from_info_name("gpu_ray_query_raster_test");
   EXPECT_NE(shader, nullptr);
@@ -430,20 +430,20 @@ static void test_ray_tracing_fragment()
   GPU_storagebuf_bind(ray_dir_buf, 1);
   tlas->bind(0);
 
-  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
-  GPU_batch_set_shader(batch, shader);
+  Batch &batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
+  GPU_batch_set_shader(&batch, shader);
   GPU_batch_draw(batch);
-  GPU_batch_discard(batch);
+  GPU_batch_discard(&batch);
 
   GPU_finish();
 
-  int32_t *result = static_cast<int32_t *>(GPU_texture_read(hit_tex, GPU_DATA_INT, 0));
+  const int32_t *result = static_cast<int32_t *>(GPU_texture_read(hit_tex, GPU_DATA_INT, 0));
   EXPECT_EQ_SPAN(expected.as_span(), Span<int32_t>(result, ray_count));
   MEM_delete(result);
 
   GPU_shader_unbind();
-  GPU_storagebuf_free(ray_pos_buf);
-  GPU_storagebuf_free(ray_dir_buf);
+  GPU_storagebuf_free(&ray_pos_buf);
+  GPU_storagebuf_free(&ray_dir_buf);
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(hit_tex);
   GPU_shader_free(shader);
@@ -485,9 +485,9 @@ static void test_ray_tracing_instance_custom_index()
     ray_dir[index] = float4(rays[index].dir, 0.0f);
   }
 
-  gpu::StorageBuf *ray_pos_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
-  gpu::StorageBuf *ray_dir_buf = GPU_storagebuf_create(ray_count * sizeof(float4));
-  gpu::StorageBuf *custom_index_buf = GPU_storagebuf_create(ray_count * sizeof(uint32_t));
+  gpu::StorageBuf &ray_pos_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &ray_dir_buf = *GPU_storagebuf_create(ray_count * sizeof(float4));
+  gpu::StorageBuf &custom_index_buf = *GPU_storagebuf_create(ray_count * sizeof(uint32_t));
   GPU_storagebuf_update(ray_pos_buf, ray_pos.data());
   GPU_storagebuf_update(ray_dir_buf, ray_dir.data());
 
@@ -509,9 +509,9 @@ static void test_ray_tracing_instance_custom_index()
   Array<uint32_t> result(ray_count, 0xFFFFFFFFu);
   GPU_storagebuf_read(custom_index_buf, result.data());
 
-  GPU_storagebuf_free(ray_pos_buf);
-  GPU_storagebuf_free(ray_dir_buf);
-  GPU_storagebuf_free(custom_index_buf);
+  GPU_storagebuf_free(&ray_pos_buf);
+  GPU_storagebuf_free(&ray_dir_buf);
+  GPU_storagebuf_free(&custom_index_buf);
   GPU_shader_free(shader);
 
   /* Each hit returns the instance userID, hardcoded to 0. */

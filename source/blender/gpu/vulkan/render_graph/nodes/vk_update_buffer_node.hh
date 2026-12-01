@@ -35,7 +35,9 @@ class VKUpdateBufferNode : public VKNodeInfo<VKNodeType::UPDATE_BUFFER,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  static void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  static void set_node_data(Node &node,
+                            const Storage & /* storage */,
+                            const CreateInfo &create_info)
   {
     node.update_buffer = create_info;
   }
@@ -45,7 +47,7 @@ class VKUpdateBufferNode : public VKNodeInfo<VKNodeType::UPDATE_BUFFER,
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     ResourceWithStamp dst_resource = resources.get_buffer_and_increase_stamp(
         create_info.dst_buffer);
@@ -58,12 +60,12 @@ class VKUpdateBufferNode : public VKNodeInfo<VKNodeType::UPDATE_BUFFER,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.update_buffer(data.dst_buffer, data.dst_offset, data.data_size, data.data);
   }
 
-  void free_data(Data &data)
+  void free_data(Data &data) const
   {
     MEM_delete_void(data.data);
     data.data = nullptr;

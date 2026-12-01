@@ -73,7 +73,7 @@ enum {
  *
  * TODO: what arguments are needed here? What's the building-graph entry point?
  */
-Depsgraph *DEG_graph_new(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluationMode mode);
+Depsgraph &DEG_graph_new(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluationMode mode);
 
 /**
  * Replace the "owner" pointers (currently Main/Scene/ViewLayer) of this depsgraph.
@@ -218,8 +218,8 @@ struct DEGEditorUpdateContext {
   ViewLayer *view_layer;
 };
 
-using DEG_EditorUpdateIDCb = void (*)(const DEGEditorUpdateContext *update_ctx, ID *id);
-using DEG_EditorUpdateSceneCb = void (*)(const DEGEditorUpdateContext *update_ctx, bool updated);
+using DEG_EditorUpdateIDCb = void (*)(const DEGEditorUpdateContext &update_ctx, ID *id);
+using DEG_EditorUpdateSceneCb = void (*)(const DEGEditorUpdateContext &update_ctx, bool updated);
 
 /** Set callbacks which are being called when depsgraph changes. */
 void DEG_editors_set_update_cb(DEG_EditorUpdateIDCb id_func, DEG_EditorUpdateSceneCb scene_func);
@@ -254,14 +254,14 @@ void DEG_disable_visibility_optimization(Depsgraph *depsgraph);
 /** \name Evaluation Debug
  * \{ */
 
-void DEG_debug_print_begin(Depsgraph *depsgraph);
+void DEG_debug_print_begin(const Depsgraph *depsgraph);
 
-void DEG_debug_print_eval(Depsgraph *depsgraph,
+void DEG_debug_print_eval(const Depsgraph *depsgraph,
                           const char *function_name,
                           const char *object_name,
                           const void *object_address);
 
-void DEG_debug_print_eval_subdata(Depsgraph *depsgraph,
+void DEG_debug_print_eval_subdata(const Depsgraph *depsgraph,
                                   const char *function_name,
                                   const char *object_name,
                                   const void *object_address,
@@ -269,7 +269,7 @@ void DEG_debug_print_eval_subdata(Depsgraph *depsgraph,
                                   const char *subdata_name,
                                   const void *subdata_address);
 
-void DEG_debug_print_eval_subdata_index(Depsgraph *depsgraph,
+void DEG_debug_print_eval_subdata_index(const Depsgraph *depsgraph,
                                         const char *function_name,
                                         const char *object_name,
                                         const void *object_address,
@@ -278,7 +278,7 @@ void DEG_debug_print_eval_subdata_index(Depsgraph *depsgraph,
                                         const void *subdata_address,
                                         int subdata_index);
 
-void DEG_debug_print_eval_parent_typed(Depsgraph *depsgraph,
+void DEG_debug_print_eval_parent_typed(const Depsgraph *depsgraph,
                                        const char *function_name,
                                        const char *object_name,
                                        const void *object_address,
@@ -286,7 +286,7 @@ void DEG_debug_print_eval_parent_typed(Depsgraph *depsgraph,
                                        const char *parent_name,
                                        const void *parent_address);
 
-void DEG_debug_print_eval_time(Depsgraph *depsgraph,
+void DEG_debug_print_eval_time(const Depsgraph *depsgraph,
                                const char *function_name,
                                const char *object_name,
                                const void *object_address,

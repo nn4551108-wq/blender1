@@ -18,7 +18,7 @@ namespace slim {
 
 using namespace Eigen;
 
-static void apply_transformation(SLIMData &slim_data, Matrix2d &transformation_matrix)
+static void apply_transformation(SLIMData &slim_data, const Matrix2d &transformation_matrix)
 {
   BLI_assert(slim_data.valid);
 

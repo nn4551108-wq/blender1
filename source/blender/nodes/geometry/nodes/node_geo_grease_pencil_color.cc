@@ -29,7 +29,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilColor"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilColor"_ustr);
   ntype.ui_name = "Grease Pencil Color";
   ntype.ui_description = "Retrieve the color of Grease Pencil points and fills";
   ntype.nclass = NODE_CLASS_INPUT;

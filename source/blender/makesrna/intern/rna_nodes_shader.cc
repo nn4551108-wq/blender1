@@ -222,11 +222,11 @@ using nodes::RaycastSampleAttributeItemsAccessor;
 
 static void rna_Node_tex_image_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode *node = ptr->data_as<bNode>();
+  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  bNode &node = *ptr->data_as<bNode>();
 
   BKE_ntree_update_tag_node_property(ntree, node);
-  BKE_main_ensure_invariants(*bmain, ntree->id);
+  BKE_main_ensure_invariants(*bmain, ntree.id);
   DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_IMAGE, nullptr);
 }
@@ -254,111 +254,111 @@ static const EnumPropertyItem *rna_ShaderNodeMix_data_type_itemf(bContext * /*C*
 
 static void rna_ShaderNodeTexIES_mode_set(PointerRNA *ptr, int value)
 {
-  bNode *node = ptr->data_as<bNode>();
-  NodeShaderTexIES *nss = static_cast<NodeShaderTexIES *>(node->storage);
+  bNode &node = *ptr->data_as<bNode>();
+  NodeShaderTexIES &nss = *static_cast<NodeShaderTexIES *>(node.storage);
 
-  if (nss->mode != value) {
-    nss->mode = value;
-    nss->filepath[0] = '\0';
+  if (nss.mode != value) {
+    nss.mode = value;
+    nss.filepath[0] = '\0';
 
     /* replace text datablock by filepath */
-    if (node->id) {
-      Text *text = reinterpret_cast<Text *>(node->id);
+    if (node.id) {
+      const Text *text = reinterpret_cast<Text *>(node.id);
 
       if (value == NODE_IES_EXTERNAL && text->filepath) {
-        STRNCPY(nss->filepath, text->filepath);
-        BLI_path_abs(nss->filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
-        BLI_path_rel(nss->filepath, ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id));
+        STRNCPY(nss.filepath, text->filepath);
+        BLI_path_abs(nss.filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
+        BLI_path_rel(nss.filepath, ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id));
       }
 
-      id_us_min(node->id);
-      node->id = nullptr;
+      id_us_min(node.id);
+      node.id = nullptr;
     }
   }
 }
 
 static void rna_ShaderNodeScript_mode_set(PointerRNA *ptr, int value)
 {
-  bNode *node = ptr->data_as<bNode>();
-  NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
+  bNode &node = *ptr->data_as<bNode>();
+  NodeShaderScript &nss = *static_cast<NodeShaderScript *>(node.storage);
 
-  if (nss->mode != value) {
-    nss->mode = value;
-    nss->filepath[0] = '\0';
-    nss->flag &= ~NODE_SCRIPT_AUTO_UPDATE;
+  if (nss.mode != value) {
+    nss.mode = value;
+    nss.filepath[0] = '\0';
+    nss.flag &= ~NODE_SCRIPT_AUTO_UPDATE;
 
     /* replace text data-block by filepath */
-    if (node->id) {
-      Text *text = reinterpret_cast<Text *>(node->id);
+    if (node.id) {
+      const Text *text = reinterpret_cast<Text *>(node.id);
 
       if (value == NODE_SCRIPT_EXTERNAL && text->filepath) {
-        STRNCPY(nss->filepath, text->filepath);
-        BLI_path_abs(nss->filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
-        BLI_path_rel(nss->filepath, ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id));
+        STRNCPY(nss.filepath, text->filepath);
+        BLI_path_abs(nss.filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
+        BLI_path_rel(nss.filepath, ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id));
       }
 
-      id_us_min(node->id);
-      node->id = nullptr;
+      id_us_min(node.id);
+      node.id = nullptr;
     }
 
     /* remove any bytecode */
-    if (nss->bytecode) {
-      MEM_delete(nss->bytecode);
-      nss->bytecode = nullptr;
+    if (nss.bytecode) {
+      MEM_delete(nss.bytecode);
+      nss.bytecode = nullptr;
     }
 
-    nss->bytecode_hash[0] = '\0';
+    nss.bytecode_hash[0] = '\0';
   }
 }
 
 static void rna_ShaderNodeScript_bytecode_get(PointerRNA *ptr, char *value)
 {
-  bNode *node = ptr->data_as<bNode>();
-  NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
+  bNode &node = *ptr->data_as<bNode>();
+  const NodeShaderScript &nss = *static_cast<NodeShaderScript *>(node.storage);
 
-  strcpy(value, (nss->bytecode) ? nss->bytecode : "");
+  strcpy(value, (nss.bytecode) ? nss.bytecode : "");
 }
 
 static int rna_ShaderNodeScript_bytecode_length(PointerRNA *ptr)
 {
-  bNode *node = ptr->data_as<bNode>();
-  NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
+  bNode &node = *ptr->data_as<bNode>();
+  const NodeShaderScript &nss = *static_cast<NodeShaderScript *>(node.storage);
 
-  return (nss->bytecode) ? strlen(nss->bytecode) : 0;
+  return (nss.bytecode) ? strlen(nss.bytecode) : 0;
 }
 
 static void rna_ShaderNodeScript_bytecode_set(PointerRNA *ptr, const char *value)
 {
-  bNode *node = ptr->data_as<bNode>();
-  NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
+  bNode &node = *ptr->data_as<bNode>();
+  NodeShaderScript &nss = *static_cast<NodeShaderScript *>(node.storage);
 
-  if (nss->bytecode) {
-    MEM_delete(nss->bytecode);
+  if (nss.bytecode) {
+    MEM_delete(nss.bytecode);
   }
 
   if (value && value[0]) {
-    nss->bytecode = BLI_strdup(value);
+    nss.bytecode = BLI_strdup(value);
   }
   else {
-    nss->bytecode = nullptr;
+    nss.bytecode = nullptr;
   }
 }
 
 static void rna_ShaderNodeScript_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode *node = ptr->data_as<bNode>();
+  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  bNode &node = *ptr->data_as<bNode>();
   RenderEngineType *engine_type = (scene != nullptr) ? RE_engines_find(scene->r.engine) : nullptr;
 
   if (engine_type && engine_type->update_script_node) {
     /* auto update node */
-    RenderEngine *engine = RE_engine_create(engine_type);
-    engine_type->update_script_node(engine, ntree, node);
+    RenderEngine &engine = RE_engine_create(engine_type);
+    engine_type->update_script_node(engine, &ntree, &node);
     RE_engine_free(engine);
   }
 
   BKE_ntree_update_tag_node_property(ntree, node);
-  BKE_main_ensure_invariants(*bmain, ntree->id);
+  BKE_main_ensure_invariants(*bmain, ntree.id);
 }
 
 static void rna_ShaderNode_is_active_output_set(PointerRNA *ptr, bool value)
@@ -399,8 +399,8 @@ static const EnumPropertyItem *rna_NodeShaderAttribute_type_itemf(bContext *C,
     return rna_enum_shader_attribute_type_items;
   }
 
-  Scene *scene = CTX_data_scene(C);
-  SpaceNode *space_node = CTX_wm_space_node(C);
+  const Scene *scene = CTX_data_scene(C);
+  const SpaceNode *space_node = CTX_wm_space_node(*C);
 
   if (scene == nullptr || space_node == nullptr) {
     return rna_enum_shader_attribute_type_items;
@@ -409,7 +409,7 @@ static const EnumPropertyItem *rna_NodeShaderAttribute_type_itemf(bContext *C,
   *r_free = true;
 
   bool supports_light_attributes = !STREQ(CTX_data_scene(C)->r.engine, RE_engine_id_CYCLES) &&
-                                   CTX_wm_space_node(C)->shaderfrom == SNODE_SHADER_OBJECT;
+                                   CTX_wm_space_node(*C)->shaderfrom == SNODE_SHADER_OBJECT;
   return itemf_function_check(
       rna_enum_shader_attribute_type_items, [&](const EnumPropertyItem *item) {
         return supports_light_attributes || item->value != SHD_ATTRIBUTE_LIGHT;
@@ -425,8 +425,8 @@ static const EnumPropertyItem *rna_NodeShaderVectTransform_space_itemf(bContext 
     return rna_enum_shader_vect_transform_space_items;
   }
 
-  Scene *scene = CTX_data_scene(C);
-  SpaceNode *space_node = CTX_wm_space_node(C);
+  const Scene *scene = CTX_data_scene(C);
+  const SpaceNode *space_node = CTX_wm_space_node(*C);
 
   if (scene == nullptr || space_node == nullptr) {
     return rna_enum_shader_vect_transform_space_items;
@@ -435,7 +435,7 @@ static const EnumPropertyItem *rna_NodeShaderVectTransform_space_itemf(bContext 
   *r_free = true;
 
   bool supports_light_transform = !STREQ(CTX_data_scene(C)->r.engine, RE_engine_id_CYCLES) &&
-                                  CTX_wm_space_node(C)->shaderfrom == SNODE_SHADER_OBJECT;
+                                  CTX_wm_space_node(*C)->shaderfrom == SNODE_SHADER_OBJECT;
   return itemf_function_check(
       rna_enum_shader_vect_transform_space_items, [&](const EnumPropertyItem *item) {
         return supports_light_transform || item->value != SHD_VECT_TRANSFORM_SPACE_LIGHT;
@@ -667,7 +667,7 @@ static void def_clamp(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "clamp_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_node_clamp_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_clamp_items);
   RNA_def_property_ui_text(prop, "Clamp Type", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
@@ -691,18 +691,18 @@ static void def_map_range(BlenderRNA * /*brna*/, StructRNA *srna)
   prop = RNA_def_property(srna, "clamp", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "clamp", 1);
   RNA_def_property_ui_text(prop, "Clamp", "Clamp the result to the target range [To Min, To Max]");
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "interpolation_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "interpolation_type");
-  RNA_def_property_enum_items(prop, rna_enum_node_map_range_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_map_range_items);
   RNA_def_property_ui_text(prop, "Interpolation Type", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "data_type");
-  RNA_def_property_enum_items(prop, rna_enum_data_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_data_type_items);
   RNA_def_property_ui_text(prop, "Data Type", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
@@ -721,26 +721,26 @@ static void def_sh_mix(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_ShaderNodeMix_data_type_itemf");
-  RNA_def_property_enum_items(prop, rna_enum_mix_data_type_items);
-  RNA_def_property_enum_default(prop, SOCK_FLOAT);
+  RNA_def_property_enum_items(*prop, rna_enum_mix_data_type_items);
+  RNA_def_property_enum_default(*prop, SOCK_FLOAT);
   RNA_def_property_ui_text(prop, "Data Type", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 
   prop = RNA_def_property(srna, "factor_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_mix_mode_items);
-  RNA_def_property_enum_default(prop, NODE_MIX_MODE_UNIFORM);
+  RNA_def_property_enum_items(*prop, rna_enum_mix_mode_items);
+  RNA_def_property_enum_default(*prop, NODE_MIX_MODE_UNIFORM);
   RNA_def_property_ui_text(prop, "Factor Mode", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 
   prop = RNA_def_property(srna, "blend_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "blend_type");
-  RNA_def_property_enum_items(prop, rna_enum_ramp_blend_items);
+  RNA_def_property_enum_items(*prop, rna_enum_ramp_blend_items);
   RNA_def_property_ui_text(prop, "Blending Mode", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "clamp_factor", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "clamp_factor", 1);
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_ui_text(prop, "Clamp Factor", "Clamp the factor to [0,1] range");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
@@ -756,9 +756,9 @@ static void def_vector_math(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "operation", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_node_vec_math_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_vec_math_items);
   RNA_def_property_ui_text(prop, "Operation", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_NODETREE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_NODETREE);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 }
@@ -798,7 +798,7 @@ static void def_sh_output(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "target", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, prop_shader_output_target_items);
+  RNA_def_property_enum_items(*prop, prop_shader_output_target_items);
   RNA_def_property_ui_text(
       prop, "Target", "Which renderer and viewport shading types to use the shaders for");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -816,7 +816,7 @@ static void def_sh_mapping(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "vector_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_mapping_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_mapping_type_items);
   RNA_def_property_ui_text(prop, "Type", "Type of vector that the mapping transforms");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
@@ -827,7 +827,7 @@ static void def_sh_vector_rotate(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "rotation_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_vector_rotate_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_vector_rotate_type_items);
   RNA_def_property_ui_text(prop, "Type", "Type of angle input");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 
@@ -846,7 +846,7 @@ static void def_sh_attribute(BlenderRNA * /*brna*/, StructRNA *srna)
   prop = RNA_def_property(srna, "attribute_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_NodeShaderAttribute_type_itemf");
-  RNA_def_property_enum_items(prop, rna_enum_shader_attribute_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_shader_attribute_type_items);
   RNA_def_property_ui_text(prop, "Attribute Type", "General type of the attribute");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update_relations");
 
@@ -856,7 +856,7 @@ static void def_sh_attribute(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update_relations");
 }
 
-static void def_sh_tex(BlenderRNA * /*brna*/, StructRNA *srna)
+static void def_sh_tex(const BlenderRNA * /*brna*/, StructRNA *srna)
 {
   PropertyRNA *prop;
 
@@ -896,8 +896,8 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "sky_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "sky_model");
-  RNA_def_property_enum_items(prop, prop_sky_type);
-  RNA_def_property_enum_default(prop, SHD_SKY_MULTIPLE_SCATTERING);
+  RNA_def_property_enum_items(*prop, prop_sky_type);
+  RNA_def_property_enum_default(*prop, SHD_SKY_MULTIPLE_SCATTERING);
   RNA_def_property_ui_text(prop, "Sky Type", "Which sky model should be used");
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
@@ -905,36 +905,36 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
   prop = RNA_def_property(srna, "sun_disc", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_ui_text(prop, "Sun Disc", "Include the sun itself in the output");
   RNA_def_property_boolean_sdna(prop, nullptr, "sun_disc", 1);
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "sun_size", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_ui_text(prop, "Sun Size", "Size of sun disc");
-  RNA_def_property_range(prop, 0.0f, M_PI_2);
-  RNA_def_property_float_default(prop, DEG2RADF(0.545));
+  RNA_def_property_range(*prop, 0.0f, M_PI_2);
+  RNA_def_property_float_default(*prop, DEG2RADF(0.545));
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "sun_intensity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_ui_text(prop, "Sun Intensity", "Strength of Sun");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "sun_elevation", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_ui_text(prop, "Sun Elevation", "Sun angle from horizon");
-  RNA_def_property_float_default(prop, DEG2RADF(15.0f));
+  RNA_def_property_float_default(*prop, DEG2RADF(15.0f));
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "sun_rotation", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_ui_text(prop, "Sun Rotation", "Rotation of sun around zenith");
-  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_float_default(*prop, 0.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "altitude", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_ui_text(prop, "Altitude", "Height from sea level");
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 100000.0f, 10, 1);
-  RNA_def_property_float_default(prop, 100.0f);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 100000.0f, 10, 1);
+  RNA_def_property_float_default(*prop, 100.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "air_density", PROP_FLOAT, PROP_NONE);
@@ -942,8 +942,8 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
                            "Air",
                            "Density of air molecules.\n"
                            "0 means no air, 1 means urban city air");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "aerosol_density", PROP_FLOAT, PROP_NONE);
@@ -951,8 +951,8 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
                            "Aerosols",
                            "Density of dust, pollution and water droplets.\n"
                            "0 means no aerosols, 1 means urban city aerosols");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "ozone_density", PROP_FLOAT, PROP_NONE);
@@ -960,8 +960,8 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
                            "Ozone",
                            "Density of ozone layer.\n"
                            "0 means no ozone, 1 means urban city ozone");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   /* Legacy parameters. */
@@ -971,15 +971,15 @@ static void def_sh_tex_sky(BlenderRNA *brna, StructRNA *srna)
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "turbidity", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 1.0f, 10.0f);
-  RNA_def_property_float_default(prop, 2.2f);
-  RNA_def_property_ui_range(prop, 1.0f, 10.0f, 10, 3);
+  RNA_def_property_range(*prop, 1.0f, 10.0f);
+  RNA_def_property_float_default(*prop, 2.2f);
+  RNA_def_property_ui_range(*prop, 1.0f, 10.0f, 10, 3);
   RNA_def_property_ui_text(prop, "Turbidity", "Atmospheric turbidity");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "ground_albedo", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.3f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.3f);
   RNA_def_property_ui_text(
       prop, "Ground Albedo", "Ground color that is subtly reflected in the sky");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -1015,7 +1015,7 @@ static void def_sh_tex_environment(BlenderRNA *brna, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Image");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Image", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_tex_image_update");
   RNA_def_property_pointer_funcs(
@@ -1025,12 +1025,12 @@ static void def_sh_tex_environment(BlenderRNA *brna, StructRNA *srna)
   def_sh_tex(brna, srna);
 
   prop = RNA_def_property(srna, "projection", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_projection_items);
+  RNA_def_property_enum_items(*prop, prop_projection_items);
   RNA_def_property_ui_text(prop, "Projection", "Projection of the input image");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "interpolation", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, sh_tex_prop_interpolation_items);
+  RNA_def_property_enum_items(*prop, sh_tex_prop_interpolation_items);
   RNA_def_property_ui_text(prop, "Interpolation", "Texture interpolation");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1062,7 +1062,7 @@ static void def_sh_tex_gabor(BlenderRNA *brna, StructRNA *srna)
   PropertyRNA *prop;
   prop = RNA_def_property(srna, "gabor_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, prop_gabor_types);
+  RNA_def_property_enum_items(*prop, prop_gabor_types);
   RNA_def_property_ui_text(prop, "Type", "The type of Gabor noise to evaluate");
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 }
@@ -1100,7 +1100,7 @@ static void def_sh_tex_image(BlenderRNA *brna, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Image");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Image", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_tex_image_update");
   RNA_def_property_pointer_funcs(
@@ -1110,14 +1110,14 @@ static void def_sh_tex_image(BlenderRNA *brna, StructRNA *srna)
   def_sh_tex(brna, srna);
 
   prop = RNA_def_property(srna, "projection", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_projection_items);
+  RNA_def_property_enum_items(*prop, prop_projection_items);
   RNA_def_property_ui_text(
       prop, "Projection", "Method to project 2D image on object with a 3D texture vector");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_IMAGE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_IMAGE);
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "interpolation", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, sh_tex_prop_interpolation_items);
+  RNA_def_property_enum_items(*prop, sh_tex_prop_interpolation_items);
   RNA_def_property_ui_text(prop, "Interpolation", "Texture interpolation");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1127,10 +1127,10 @@ static void def_sh_tex_image(BlenderRNA *brna, StructRNA *srna)
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "extension", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_image_extension);
+  RNA_def_property_enum_items(*prop, prop_image_extension);
   RNA_def_property_ui_text(
       prop, "Extension", "How the image is extrapolated past its original bounds");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_IMAGE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_IMAGE);
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "image_user", PROP_POINTER, PROP_NONE);
@@ -1170,7 +1170,7 @@ static void def_sh_tex_gradient(BlenderRNA *brna, StructRNA *srna)
   def_sh_tex(brna, srna);
 
   prop = RNA_def_property(srna, "gradient_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_gradient_type);
+  RNA_def_property_enum_items(*prop, prop_gradient_type);
   RNA_def_property_ui_text(prop, "Gradient Type", "Style of the color blending");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 }
@@ -1210,21 +1210,21 @@ static void def_sh_tex_noise(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "noise_dimensions", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "dimensions");
-  RNA_def_property_enum_items(prop, rna_enum_node_tex_dimensions_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_tex_dimensions_items);
   RNA_def_property_ui_text(prop, "Dimensions", "Number of dimensions to output noise for");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXTURE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXTURE);
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "noise_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, prop_noise_type);
-  RNA_def_property_enum_default(prop, SHD_NOISE_FBM);
+  RNA_def_property_enum_items(*prop, prop_noise_type);
+  RNA_def_property_enum_default(*prop, SHD_NOISE_FBM);
   RNA_def_property_ui_text(prop, "Type", "Type of the Noise texture");
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "normalize", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "normalize", 0);
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_ui_text(prop, "Normalize", "Normalize outputs to 0.0 to 1.0 range");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1244,8 +1244,8 @@ static void def_sh_tex_brick(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "offset_frequency", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "offset_freq");
-  RNA_def_property_int_default(prop, 2);
-  RNA_def_property_range(prop, 1, 99);
+  RNA_def_property_int_default(*prop, 2);
+  RNA_def_property_range(*prop, 1, 99);
   RNA_def_property_ui_text(
       prop,
       "Offset Frequency",
@@ -1254,24 +1254,24 @@ static void def_sh_tex_brick(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "squash_frequency", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "squash_freq");
-  RNA_def_property_int_default(prop, 2);
-  RNA_def_property_range(prop, 1, 99);
+  RNA_def_property_int_default(*prop, 2);
+  RNA_def_property_range(*prop, 1, 99);
   RNA_def_property_ui_text(
       prop, "Squash Frequency", "How often rows consist of \"squished\" bricks");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "offset");
-  RNA_def_property_float_default(prop, 0.5f);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Offset Amount", "Determines the brick offset of the various rows");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "squash", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "squash");
-  RNA_def_property_float_default(prop, 1.0f);
-  RNA_def_property_range(prop, 0.0f, 99.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 99.0f);
   RNA_def_property_ui_text(
       prop,
       "Squash Amount",
@@ -1288,8 +1288,8 @@ static void def_sh_tex_magic(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "turbulence_depth", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "depth");
-  RNA_def_property_int_default(prop, 2);
-  RNA_def_property_range(prop, 0, 10);
+  RNA_def_property_int_default(*prop, 2);
+  RNA_def_property_range(*prop, 0, 10);
   RNA_def_property_ui_text(prop, "Depth", "Level of detail in the added turbulent noise");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 }
@@ -1338,21 +1338,21 @@ static void def_sh_tex_voronoi(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "voronoi_dimensions", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "dimensions");
-  RNA_def_property_enum_items(prop, rna_enum_node_tex_dimensions_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_tex_dimensions_items);
   RNA_def_property_ui_text(prop, "Dimensions", "Number of dimensions to output noise for");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXTURE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXTURE);
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "distance", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "distance");
-  RNA_def_property_enum_items(prop, prop_distance_items);
+  RNA_def_property_enum_items(*prop, prop_distance_items);
   RNA_def_property_ui_text(
       prop, "Distance Metric", "The distance metric used to compute the texture");
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "feature", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "feature");
-  RNA_def_property_enum_items(prop, prop_feature_items);
+  RNA_def_property_enum_items(*prop, prop_feature_items);
   RNA_def_property_ui_text(
       prop, "Feature Output", "The Voronoi feature that the node will compute");
   RNA_def_property_update(prop, 0, "rna_ShaderNode_socket_update");
@@ -1405,25 +1405,25 @@ static void def_sh_tex_wave(BlenderRNA *brna, StructRNA *srna)
 
   prop = RNA_def_property(srna, "wave_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "wave_type");
-  RNA_def_property_enum_items(prop, prop_wave_type_items);
+  RNA_def_property_enum_items(*prop, prop_wave_type_items);
   RNA_def_property_ui_text(prop, "Wave Type", "");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "bands_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "bands_direction");
-  RNA_def_property_enum_items(prop, prop_wave_bands_direction_items);
+  RNA_def_property_enum_items(*prop, prop_wave_bands_direction_items);
   RNA_def_property_ui_text(prop, "Bands Direction", "");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "rings_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "rings_direction");
-  RNA_def_property_enum_items(prop, prop_wave_rings_direction_items);
+  RNA_def_property_enum_items(*prop, prop_wave_rings_direction_items);
   RNA_def_property_ui_text(prop, "Rings Direction", "");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "wave_profile", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "wave_profile");
-  RNA_def_property_enum_items(prop, prop_wave_profile_items);
+  RNA_def_property_enum_items(*prop, prop_wave_profile_items);
   RNA_def_property_ui_text(prop, "Wave Profile", "");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 }
@@ -1434,9 +1434,9 @@ static void def_sh_tex_white_noise(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "noise_dimensions", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_node_tex_dimensions_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_tex_dimensions_items);
   RNA_def_property_ui_text(prop, "Dimensions", "Number of dimensions to output noise for");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXTURE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXTURE);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
 
@@ -1448,7 +1448,7 @@ static void def_sh_tex_coord(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Object");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Object", "Use coordinates from this object (for object texture coordinates output)");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update_relations");
@@ -1479,19 +1479,19 @@ static void def_sh_vect_transform(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "vector_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, prop_vect_type_items);
+  RNA_def_property_enum_items(*prop, prop_vect_type_items);
   RNA_def_property_ui_text(prop, "Type", "");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "convert_from", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_shader_vect_transform_space_items);
+  RNA_def_property_enum_items(*prop, rna_enum_shader_vect_transform_space_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_NodeShaderVectTransform_space_itemf");
   RNA_def_property_ui_text(prop, "Convert From", "Space to convert from");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "convert_to", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_shader_vect_transform_space_items);
-  RNA_def_property_enum_default(prop, SHD_VECT_TRANSFORM_SPACE_OBJECT);
+  RNA_def_property_enum_items(*prop, rna_enum_shader_vect_transform_space_items);
+  RNA_def_property_enum_default(*prop, SHD_VECT_TRANSFORM_SPACE_OBJECT);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_NodeShaderVectTransform_space_itemf");
   RNA_def_property_ui_text(prop, "Convert To", "Space to convert to");
   RNA_def_property_update(prop, 0, "rna_Node_update");
@@ -1504,7 +1504,7 @@ static void def_sh_tex_wireframe(BlenderRNA * /*brna*/, StructRNA *srna)
   prop = RNA_def_property(srna, "use_pixel_size", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "custom1", 1);
   RNA_def_property_ui_text(prop, "Pixel Size", "Use screen pixel size instead of world units");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UNIT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UNIT);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
 
@@ -1514,15 +1514,15 @@ static void def_metallic(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_metallic_distribution_items);
-  RNA_def_property_enum_default(prop, SHD_GLOSSY_MULTI_GGX);
+  RNA_def_property_enum_items(*prop, node_metallic_distribution_items);
+  RNA_def_property_enum_default(*prop, SHD_GLOSSY_MULTI_GGX);
   RNA_def_property_ui_text(prop, "Distribution", "Light scattering distribution on rough surface");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "fresnel_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom2");
-  RNA_def_property_enum_items(prop, node_metallic_fresnel_type_items);
-  RNA_def_property_enum_default(prop, SHD_CONDUCTOR_F82);
+  RNA_def_property_enum_items(*prop, node_metallic_fresnel_type_items);
+  RNA_def_property_enum_default(*prop, SHD_CONDUCTOR_F82);
   RNA_def_property_ui_text(prop, "Fresnel Type", "Fresnel method used to tint the metal");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1533,8 +1533,8 @@ static void def_glossy(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_glossy_items);
-  RNA_def_property_enum_default(prop, SHD_GLOSSY_MULTI_GGX);
+  RNA_def_property_enum_items(*prop, node_glossy_items);
+  RNA_def_property_enum_default(*prop, SHD_GLOSSY_MULTI_GGX);
   RNA_def_property_ui_text(prop, "Distribution", "Light scattering distribution on rough surface");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1545,8 +1545,8 @@ static void def_glass(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_glass_items);
-  RNA_def_property_enum_default(prop, SHD_GLOSSY_MULTI_GGX);
+  RNA_def_property_enum_items(*prop, node_glass_items);
+  RNA_def_property_enum_default(*prop, SHD_GLOSSY_MULTI_GGX);
   RNA_def_property_ui_text(prop, "Distribution", "Light scattering distribution on rough surface");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1557,8 +1557,8 @@ static void def_sheen(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_sheen_items);
-  RNA_def_property_enum_default(prop, SHD_SHEEN_MICROFIBER);
+  RNA_def_property_enum_items(*prop, node_sheen_items);
+  RNA_def_property_enum_default(*prop, SHD_SHEEN_MICROFIBER);
   RNA_def_property_ui_text(prop, "Distribution", "Sheen shading model");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1569,15 +1569,15 @@ static void def_principled(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_principled_distribution_items);
-  RNA_def_property_enum_default(prop, SHD_GLOSSY_MULTI_GGX);
+  RNA_def_property_enum_items(*prop, node_principled_distribution_items);
+  RNA_def_property_enum_default(*prop, SHD_GLOSSY_MULTI_GGX);
   RNA_def_property_ui_text(prop, "Distribution", "Light scattering distribution on rough surface");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 
   prop = RNA_def_property(srna, "subsurface_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom2");
-  RNA_def_property_enum_items(prop, node_subsurface_method_items);
-  RNA_def_property_enum_default(prop, SHD_SUBSURFACE_RANDOM_WALK);
+  RNA_def_property_enum_items(*prop, node_subsurface_method_items);
+  RNA_def_property_enum_default(*prop, SHD_SUBSURFACE_RANDOM_WALK);
   RNA_def_property_ui_text(
       prop, "Subsurface Method", "Method for rendering subsurface scattering");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
@@ -1589,7 +1589,7 @@ static void def_light_evaluation(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_light_evaluation_mode_items);
+  RNA_def_property_enum_items(*prop, node_light_evaluation_mode_items);
   RNA_def_property_ui_text(prop, "Mode", "Defines parametrization of the light evaluation");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
@@ -1600,7 +1600,7 @@ static void def_refraction(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_refraction_items);
+  RNA_def_property_enum_items(*prop, node_refraction_items);
   RNA_def_property_ui_text(prop, "Distribution", "Light scattering distribution on rough surface");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1611,7 +1611,7 @@ static void def_scatter(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "phase", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_scatter_phase_items);
+  RNA_def_property_enum_items(*prop, node_scatter_phase_items);
   RNA_def_property_ui_text(prop, "Phase", "Phase function for the scattered light");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1622,7 +1622,7 @@ static void def_volume_coefficients(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "phase", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_scatter_phase_items);
+  RNA_def_property_enum_items(*prop, node_scatter_phase_items);
   RNA_def_property_ui_text(prop, "Phase", "Phase function for the scattered light");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1633,7 +1633,7 @@ static void def_toon(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "component", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_toon_items);
+  RNA_def_property_enum_items(*prop, node_toon_items);
   RNA_def_property_ui_text(prop, "Component", "Toon BSDF component to use");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1655,7 +1655,7 @@ static void def_hair(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "component", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_hair_items);
+  RNA_def_property_enum_items(*prop, node_hair_items);
   RNA_def_property_ui_text(prop, "Component", "Hair BSDF component to use");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
@@ -1670,8 +1670,8 @@ static void def_hair_principled(BlenderRNA * /*brna*/, StructRNA *srna)
   prop = RNA_def_property(srna, "model", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "model");
   RNA_def_property_ui_text(prop, "Scattering model", "Select from Chiang or Huang model");
-  RNA_def_property_enum_items(prop, node_principled_hair_model_items);
-  RNA_def_property_enum_default(prop, SHD_PRINCIPLED_HAIR_CHIANG);
+  RNA_def_property_enum_items(*prop, node_principled_hair_model_items);
+  RNA_def_property_enum_default(*prop, SHD_PRINCIPLED_HAIR_CHIANG);
   /* Upon editing, update both the node data AND the UI representation */
   /* (This effectively shows/hides the relevant sockets) */
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
@@ -1680,8 +1680,8 @@ static void def_hair_principled(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_enum_sdna(prop, nullptr, "parametrization");
   RNA_def_property_ui_text(
       prop, "Color Parametrization", "Select the shader's color parametrization");
-  RNA_def_property_enum_items(prop, node_principled_hair_parametrization_items);
-  RNA_def_property_enum_default(prop, SHD_PRINCIPLED_HAIR_REFLECTANCE);
+  RNA_def_property_enum_items(*prop, node_principled_hair_parametrization_items);
+  RNA_def_property_enum_default(*prop, SHD_PRINCIPLED_HAIR_REFLECTANCE);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
 
@@ -1766,7 +1766,7 @@ static void def_sh_normal_map(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_struct_sdna_from(srna, "NodeShaderNormalMap", "storage");
 
   prop = RNA_def_property(srna, "space", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_space_items);
+  RNA_def_property_enum_items(*prop, prop_space_items);
   RNA_def_property_ui_text(prop, "Space", "Space of the input normal");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1775,7 +1775,7 @@ static void def_sh_normal_map(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
   prop = RNA_def_property(srna, "convention", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_convention_items);
+  RNA_def_property_enum_items(*prop, prop_convention_items);
   RNA_def_property_ui_text(prop, "Mode", "OpenGL or DirectX");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
@@ -1796,7 +1796,7 @@ static void def_sh_normal_map(BlenderRNA * /*brna*/, StructRNA *srna)
   };
 
   prop = RNA_def_property(srna, "base", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_base_items);
+  RNA_def_property_enum_items(*prop, prop_base_items);
   RNA_def_property_ui_text(
       prop,
       "Base",
@@ -1826,27 +1826,27 @@ static void def_sh_radial_tiling(BlenderRNA * /*brna*/, StructRNA *srna)
 
 static void rna_def_sh_raycast_sample_attribute_item(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "NodeRaycastSampleAttributeItem", nullptr);
+  StructRNA &srna = *RNA_def_struct(brna, "NodeRaycastSampleAttributeItem", nullptr);
   RNA_def_struct_ui_text(srna, "Raycast Sample Attribute Item", "");
-  RNA_def_struct_sdna(srna, "NodeRaycastSampleAttributeItem");
+  RNA_def_struct_sdna(&srna, "NodeRaycastSampleAttributeItem");
 
-  rna_def_node_item_array_socket_item_common(srna, "RaycastSampleAttributeItemsAccessor", false);
-  PropertyRNA *prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
+  rna_def_node_item_array_socket_item_common(&srna, "RaycastSampleAttributeItemsAccessor", false);
+  PropertyRNA &prop = *RNA_def_property(&srna, "data_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, rna_enum_attribute_type_items);
   RNA_def_property_enum_funcs(
-      prop, nullptr, nullptr, "rna_NodeRaycastSampleAttributeItem_data_type_itemf");
-  RNA_def_property_ui_text(prop, "Data Type", "");
-  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_update(prop,
+      &prop, nullptr, nullptr, "rna_NodeRaycastSampleAttributeItem_data_type_itemf");
+  RNA_def_property_ui_text(&prop, "Data Type", "");
+  RNA_def_property_clear_flag(&prop, PROP_ANIMATABLE);
+  RNA_def_property_update(&prop,
                           NC_NODE | NA_EDITED,
                           "rna_Node_ItemArray_item_update<RaycastSampleAttributeItemsAccessor>");
 }
 
 static void rna_def_sh_raycast_sample_attribute_items(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "NodeRaycastSampleAttributeItems", nullptr);
+  StructRNA &srna = *RNA_def_struct(brna, "NodeRaycastSampleAttributeItems", nullptr);
   RNA_def_struct_ui_text(srna, "Items", "Collection of capture attribute items");
-  RNA_def_struct_sdna(srna, "bNode");
+  RNA_def_struct_sdna(&srna, "bNode");
 
   rna_def_node_item_array_new_with_socket_and_name(
       srna, "NodeRaycastSampleAttributeItem", "RaycastSampleAttributeItemsAccessor");
@@ -1913,7 +1913,7 @@ static void def_sh_displacement(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "space", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, prop_space_items);
+  RNA_def_property_enum_items(*prop, prop_space_items);
   RNA_def_property_ui_text(prop, "Space", "Space of the input height");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1937,7 +1937,7 @@ static void def_sh_vector_displacement(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "space", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, prop_space_items);
+  RNA_def_property_enum_items(*prop, prop_space_items);
   RNA_def_property_ui_text(prop, "Space", "Space of the input height");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1964,13 +1964,13 @@ static void def_sh_tangent(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_struct_sdna_from(srna, "NodeShaderTangent", "storage");
 
   prop = RNA_def_property(srna, "direction_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_direction_type_items);
+  RNA_def_property_enum_items(*prop, prop_direction_type_items);
   RNA_def_property_ui_text(prop, "Direction", "Method to use for the tangent");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
   prop = RNA_def_property(srna, "axis", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_axis_items);
-  RNA_def_property_enum_default(prop, SHD_TANGENT_AXIS_Z);
+  RNA_def_property_enum_items(*prop, prop_axis_items);
+  RNA_def_property_enum_default(*prop, SHD_TANGENT_AXIS_Z);
   RNA_def_property_ui_text(prop, "Axis", "Axis for radial tangents");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -1987,9 +1987,9 @@ static void def_sh_bevel(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "samples", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "custom1");
-  RNA_def_property_range(prop, 2, 128);
-  RNA_def_property_ui_range(prop, 2, 16, 1, 1);
-  RNA_def_property_int_default(prop, 4);
+  RNA_def_property_range(*prop, 2, 128);
+  RNA_def_property_ui_range(*prop, 2, 16, 1, 1);
+  RNA_def_property_int_default(*prop, 4);
   RNA_def_property_ui_text(prop, "Samples", "Number of rays to trace per shader evaluation");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 }
@@ -2000,8 +2000,8 @@ static void def_sh_ambient_occlusion(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "samples", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "custom1");
-  RNA_def_property_range(prop, 1, 128);
-  RNA_def_property_int_default(prop, 16);
+  RNA_def_property_range(*prop, 1, 128);
+  RNA_def_property_int_default(*prop, 16);
   RNA_def_property_ui_text(prop, "Samples", "Number of rays to trace per shader evaluation");
   RNA_def_property_update(prop, 0, "rna_Node_update");
 
@@ -2023,8 +2023,8 @@ static void def_sh_subsurface(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "falloff", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, node_subsurface_method_items);
-  RNA_def_property_enum_default(prop, SHD_SUBSURFACE_RANDOM_WALK);
+  RNA_def_property_enum_items(*prop, node_subsurface_method_items);
+  RNA_def_property_enum_default(*prop, SHD_SUBSURFACE_RANDOM_WALK);
   RNA_def_property_ui_text(prop, "Method", "Method for rendering subsurface scattering");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNode_socket_update");
 }
@@ -2037,7 +2037,7 @@ static void def_sh_tex_ies(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Text");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "IES Text", "Internal IES file");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
@@ -2050,7 +2050,7 @@ static void def_sh_tex_ies(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_ShaderNodeTexIES_mode_set", nullptr);
-  RNA_def_property_enum_items(prop, node_ies_mode_items);
+  RNA_def_property_enum_items(*prop, node_ies_mode_items);
   RNA_def_property_ui_text(
       prop, "Source", "Whether the IES file is loaded from disk or from a text data-block");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -2079,7 +2079,7 @@ static void def_sh_combsep_color(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_struct_sdna_from(srna, "NodeCombSepColor", "storage");
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_node_combsep_color_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_combsep_color_items);
   RNA_def_property_ui_text(prop, "Mode", "Mode of color processing");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 }
@@ -2092,7 +2092,7 @@ static void def_sh_script(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_property_pointer_sdna(prop, nullptr, "id");
   RNA_def_property_struct_type(prop, "Text");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Script", "Internal shader script to define the shader");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_ShaderNodeScript_update");
 
@@ -2105,7 +2105,7 @@ static void def_sh_script(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_ShaderNodeScript_mode_set", nullptr);
-  RNA_def_property_enum_items(prop, node_script_mode_items);
+  RNA_def_property_enum_items(*prop, node_script_mode_items);
   RNA_def_property_ui_text(prop, "Script Source", "");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 
@@ -2135,30 +2135,30 @@ static void def_sh_script(BlenderRNA * /*brna*/, StructRNA *srna)
   /* API functions */
 
 #  if 0 /* XXX TODO: use general node API for this. */
-  func = RNA_def_function(srna, "find_socket", "rna_ShaderNodeScript_find_socket");
-  RNA_def_function_ui_description(func, "Find a socket by name");
+  func = RNA_def_function(*srna, "find_socket", "rna_ShaderNodeScript_find_socket");
+  RNA_def_function_ui_description(*func, "Find a socket by name");
   parm = RNA_def_string(func, "name", nullptr, 0, "Socket name", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, 0, PARM_REQUIRED);
   /*parm =*/RNA_def_boolean(func, "is_output", false, "Output", "Whether the socket is an output");
   parm = RNA_def_pointer(func, "result", "NodeSocket", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "add_socket", "rna_ShaderNodeScript_add_socket");
-  RNA_def_function_ui_description(func, "Add a socket");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  func = RNA_def_function(*srna, "add_socket", "rna_ShaderNodeScript_add_socket");
+  RNA_def_function_ui_description(*func, "Add a socket");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_string(func, "name", nullptr, 0, "Name", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, 0, PARM_REQUIRED);
   parm = RNA_def_enum(func, "type", rna_enum_node_socket_type_items, SOCK_FLOAT, "Type", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, 0, PARM_REQUIRED);
   /*parm =*/RNA_def_boolean(func, "is_output", false, "Output", "Whether the socket is an output");
   parm = RNA_def_pointer(func, "result", "NodeSocket", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove_socket", "rna_ShaderNodeScript_remove_socket");
-  RNA_def_function_ui_description(func, "Remove a socket");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  func = RNA_def_function(*srna, "remove_socket", "rna_ShaderNodeScript_remove_socket");
+  RNA_def_function_ui_description(*func, "Remove a socket");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_pointer(func, "sock", "NodeSocket", "Socket", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 #  endif
 }
 

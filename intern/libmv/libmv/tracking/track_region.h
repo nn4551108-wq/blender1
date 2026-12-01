@@ -134,7 +134,7 @@ struct TrackRegionResult {
   };
   Termination termination;
 
-  bool is_usable() {
+  bool is_usable() const {
     return termination == CONVERGENCE || termination == NO_CONVERGENCE;
   }
 
@@ -169,10 +169,10 @@ bool SamplePlanarPatch(const FloatImage& image,
                        const double* ys,
                        int num_samples_x,
                        int num_samples_y,
-                       FloatImage* mask,
-                       FloatImage* patch,
-                       double* warped_position_x,
-                       double* warped_position_y);
+                       const FloatImage* mask,
+                       FloatImage& patch,
+                       double& warped_position_x,
+                       double& warped_position_y);
 
 }  // namespace libmv
 

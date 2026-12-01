@@ -52,19 +52,19 @@ namespace blender {
 
 /******************** create new mask *********************/
 
-Mask *ED_mask_new(bContext *C, const char *name)
+Mask &ED_mask_new(const bContext &C, const char *name)
 {
   ScrArea *area = CTX_wm_area(C);
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   Mask *mask;
 
-  mask = BKE_mask_new(bmain, name);
+  mask = &BKE_mask_new(bmain, name);
 
   if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-        ED_space_clip_set_mask(C, sc, mask);
+        SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+        ED_space_clip_set_mask(&C, sc, mask);
         break;
       }
       case SPACE_SEQ: {
@@ -72,31 +72,31 @@ Mask *ED_mask_new(bContext *C, const char *name)
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_space_image_set_mask(C, sima, mask);
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_space_image_set_mask(&C, sima, mask);
         break;
       }
     }
   }
 
-  return mask;
+  return *mask;
 }
 
-MaskLayer *ED_mask_layer_ensure(bContext *C, bool *r_added_mask)
+MaskLayer *ED_mask_layer_ensure(const bContext &C, bool &r_added_mask)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask *mask = CTX_data_edit_mask(&C);
   MaskLayer *mask_layer;
 
   if (mask == nullptr) {
     /* If there's no active mask, create one. */
-    mask = ED_mask_new(C, nullptr);
-    *r_added_mask = true;
+    mask = &ED_mask_new(C, nullptr);
+    r_added_mask = true;
   }
 
-  mask_layer = BKE_mask_layer_active(mask);
+  mask_layer = BKE_mask_layer_active(*mask);
   if (mask_layer == nullptr) {
     /* If there's no active mask layer, create one. */
-    mask_layer = BKE_mask_layer_new(mask, "");
+    mask_layer = &BKE_mask_layer_new(*mask, "");
   }
 
   return mask_layer;
@@ -112,12 +112,12 @@ static wmOperatorStatus mask_new_exec(bContext *C, wmOperator *op)
 
   PointerRNA ptr;
   PropertyRNA *prop;
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   Mask *mask;
 
   if (prop) {
-    mask = BKE_mask_new(bmain, name);
+    mask = &BKE_mask_new(bmain, name);
 
     /* When creating new ID blocks, use is already 1, but RNA
      * pointer use also increases user, so this compensates it. */
@@ -132,10 +132,10 @@ static wmOperatorStatus mask_new_exec(bContext *C, wmOperator *op)
     RNA_property_update(C, &ptr, prop);
   }
   else {
-    mask = ED_mask_new(C, name);
+    mask = &ED_mask_new(*C, name);
   }
 
-  WM_event_add_notifier(C, NC_MASK | NA_ADDED, mask);
+  WM_event_add_notifier(*C, NC_MASK | NA_ADDED, mask);
 
   return OPERATOR_FINISHED;
 }
@@ -143,7 +143,7 @@ static wmOperatorStatus mask_new_exec(bContext *C, wmOperator *op)
 static bool mask_new_poll(bContext *C)
 {
   PropertyPointerRNA pprop;
-  ui::context_active_but_prop_get_templateID(C, &pprop.ptr, &pprop.prop);
+  ui::context_active_but_prop_get_templateID(*C, pprop.ptr, &pprop.prop);
 
   /* Allow if invoked from a template_ID button. */
   if (pprop.prop != nullptr) {
@@ -175,16 +175,16 @@ void MASK_OT_new(wmOperatorType *ot)
 
 static wmOperatorStatus mask_layer_new_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   char name[MAX_ID_NAME - 2];
 
   RNA_string_get(op->ptr, "name", name);
 
   BKE_mask_layer_new(mask, name);
-  mask->masklay_act = mask->masklay_tot - 1;
+  mask.masklay_act = mask.masklay_tot - 1;
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-  DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
+  DEG_id_tag_update(&mask.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
@@ -211,14 +211,14 @@ void MASK_OT_layer_new(wmOperatorType *ot)
 
 static wmOperatorStatus mask_layer_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   MaskLayer *mask_layer = BKE_mask_layer_active(mask);
 
   if (mask_layer) {
-    BKE_mask_layer_remove(mask, mask_layer);
+    BKE_mask_layer_remove(mask, *mask_layer);
 
-    WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-    DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
+    WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
+    DEG_id_tag_update(&mask.id, ID_RECALC_SYNC_TO_EVAL);
   }
 
   return OPERATOR_FINISHED;
@@ -288,15 +288,15 @@ struct SlidePointData {
   float weight, weight_scalar;
 };
 
-static void mask_point_undistort_pos(SpaceClip *sc, float r_co[2], const float co[2])
+static void mask_point_undistort_pos(SpaceClip &sc, float r_co[2], const float co[2])
 {
-  BKE_mask_coord_to_movieclip(sc->clip, &sc->user, r_co, co);
+  BKE_mask_coord_to_movieclip(*sc.clip, &sc.user, r_co, co);
   ED_clip_point_undistorted_pos(sc, r_co, r_co);
-  BKE_mask_coord_from_movieclip(sc->clip, &sc->user, r_co, r_co);
+  BKE_mask_coord_from_movieclip(*sc.clip, &sc.user, r_co, r_co);
 }
 
-static bool spline_under_mouse_get(const bContext *C,
-                                   Mask *mask_orig,
+static bool spline_under_mouse_get(const bContext &C,
+                                   Mask &mask_orig,
                                    const float co[2],
                                    MaskLayer **r_mask_layer,
                                    MaskSpline **r_mask_spline)
@@ -311,11 +311,11 @@ static bool spline_under_mouse_get(const bContext *C,
   *r_mask_layer = nullptr;
   *r_mask_spline = nullptr;
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
   int width, height;
-  ED_mask_get_size(area, &width, &height);
+  ED_mask_get_size(area, width, height);
   float pixel_co[2];
   pixel_co[0] = co[0] * width;
   pixel_co[1] = co[1] * height;
@@ -324,8 +324,8 @@ static bool spline_under_mouse_get(const bContext *C,
                 (sc->user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) != 0;
   }
 
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -340,19 +340,19 @@ static bool spline_under_mouse_get(const bContext *C,
       if ((spline_orig->flag & SELECT) == 0) {
         continue;
       }
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline_eval);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(*spline_eval);
       float min[2], max[2], center[2];
       INIT_MINMAX2(min, max);
       for (int i = 0; i < spline_orig->tot_point; i++) {
-        MaskSplinePoint *point_deform = &points_array[i];
-        BezTriple *bezt = &point_deform->bezt;
+        const MaskSplinePoint &point_deform = points_array[i];
+        const BezTriple &bezt = point_deform.bezt;
 
         float vert[2];
 
-        copy_v2_v2(vert, bezt->vec[1]);
+        copy_v2_v2(vert, bezt.vec[1]);
 
         if (undistort) {
-          mask_point_undistort_pos(sc, vert, vert);
+          mask_point_undistort_pos(*sc, vert, vert);
         }
 
         minmax_v2v2_v2(min, max, vert);
@@ -399,12 +399,12 @@ static bool spline_under_mouse_get(const bContext *C,
   return false;
 }
 
-static bool slide_point_check_initial_feather(MaskSpline *spline)
+static bool slide_point_check_initial_feather(const MaskSpline &spline)
 {
-  for (int i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &spline->points[i];
+  for (int i = 0; i < spline.tot_point; i++) {
+    const MaskSplinePoint &point = spline.points[i];
 
-    if (point->bezt.weight != 0.0f) {
+    if (point.bezt.weight != 0.0f) {
       return false;
     }
   }
@@ -412,8 +412,8 @@ static bool slide_point_check_initial_feather(MaskSpline *spline)
   return true;
 }
 
-static void select_sliding_point(Mask *mask,
-                                 MaskLayer *mask_layer,
+static void select_sliding_point(Mask &mask,
+                                 MaskLayer &mask_layer,
                                  MaskSpline *spline,
                                  MaskSplinePoint *point,
                                  eMaskWhichHandle which_handle)
@@ -422,7 +422,7 @@ static void select_sliding_point(Mask *mask,
 
   switch (which_handle) {
     case MASK_WHICH_HANDLE_NONE:
-      BKE_mask_point_select_set(point, true);
+      BKE_mask_point_select_set(*point, true);
       break;
     case MASK_WHICH_HANDLE_LEFT:
       point->bezt.f1 |= BEZT_FLAG_SELECT;
@@ -438,57 +438,59 @@ static void select_sliding_point(Mask *mask,
       BLI_assert_msg(0, "Unexpected situation in select_sliding_point()");
   }
 
-  mask_layer->act_spline = spline;
-  mask_layer->act_point = point;
+  mask_layer.act_spline = spline;
+  mask_layer.act_point = point;
   ED_mask_select_flush_all(mask);
 }
 
-static void check_sliding_handle_type(MaskSplinePoint *point, eMaskWhichHandle which_handle)
+static void check_sliding_handle_type(MaskSplinePoint &point, eMaskWhichHandle which_handle)
 {
-  BezTriple *bezt = &point->bezt;
+  BezTriple &bezt = point.bezt;
 
   if (which_handle == MASK_WHICH_HANDLE_LEFT) {
-    if (bezt->h1 == HD_VECT) {
-      bezt->h1 = HD_FREE;
+    if (bezt.h1 == HD_VECT) {
+      bezt.h1 = HD_FREE;
     }
-    else if (bezt->h1 == HD_AUTO) {
-      bezt->h1 = HD_ALIGN_DOUBLESIDE;
-      bezt->h2 = HD_ALIGN_DOUBLESIDE;
+    else if (bezt.h1 == HD_AUTO) {
+      bezt.h1 = HD_ALIGN_DOUBLESIDE;
+      bezt.h2 = HD_ALIGN_DOUBLESIDE;
     }
   }
   else if (which_handle == MASK_WHICH_HANDLE_RIGHT) {
-    if (bezt->h2 == HD_VECT) {
-      bezt->h2 = HD_FREE;
+    if (bezt.h2 == HD_VECT) {
+      bezt.h2 = HD_FREE;
     }
-    else if (bezt->h2 == HD_AUTO) {
-      bezt->h1 = HD_ALIGN_DOUBLESIDE;
-      bezt->h2 = HD_ALIGN_DOUBLESIDE;
+    else if (bezt.h2 == HD_AUTO) {
+      bezt.h1 = HD_ALIGN_DOUBLESIDE;
+      bezt.h2 = HD_ALIGN_DOUBLESIDE;
     }
   }
 }
 
-static SlidePointData *slide_point_customdata(bContext *C, wmOperator *op, const wmEvent *event)
+static SlidePointData *slide_point_customdata(const bContext &C,
+                                              wmOperator &op,
+                                              const wmEvent &event)
 {
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
 
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(&C);
   SlidePointData *customdata = nullptr;
   MaskLayer *mask_layer, *cv_mask_layer, *feather_mask_layer;
   MaskSpline *spline, *cv_spline, *feather_spline;
   MaskSplinePoint *point, *cv_point, *feather_point;
   MaskSplinePointUW *uw = nullptr;
   int width, height, action = SLIDE_ACTION_NONE;
-  const bool slide_feather = RNA_boolean_get(op->ptr, "slide_feather");
+  const bool slide_feather = RNA_boolean_get(op.ptr, "slide_feather");
   float co[2], cv_score, feather_score;
   const float threshold = 19;
   eMaskWhichHandle which_handle;
 
   MaskViewLockState lock_state;
-  ED_mask_view_lock_state_store(C, &lock_state);
+  ED_mask_view_lock_state_store(C, lock_state);
 
-  ED_mask_mouse_pos(area, region, event->mval, co);
-  ED_mask_get_size(area, &width, &height);
+  ED_mask_mouse_pos(area, region, event.mval, co);
+  ED_mask_get_size(area, width, height);
 
   cv_point = ED_mask_point_find_nearest(
       C, mask, co, threshold, &cv_mask_layer, &cv_spline, &which_handle, &cv_score);
@@ -534,8 +536,8 @@ static SlidePointData *slide_point_customdata(bContext *C, wmOperator *op, const
 
   if (action != SLIDE_ACTION_NONE) {
     customdata = MEM_new_zeroed<SlidePointData>("mask slide point data");
-    customdata->event_invoke_type = event->type;
-    customdata->mask = mask;
+    customdata->event_invoke_type = event.type;
+    customdata->mask = &mask;
     customdata->mask_layer = mask_layer;
     customdata->spline = spline;
     customdata->point = point;
@@ -544,57 +546,57 @@ static SlidePointData *slide_point_customdata(bContext *C, wmOperator *op, const
     customdata->action = action;
     customdata->uw = uw;
 
-    customdata->is_sliding_new_point = RNA_boolean_get(op->ptr, "is_new_point");
+    customdata->is_sliding_new_point = RNA_boolean_get(op.ptr, "is_new_point");
 
     if (customdata->action != SLIDE_ACTION_SPLINE) {
       customdata->old_h1 = point->bezt.h1;
       customdata->old_h2 = point->bezt.h2;
-      select_sliding_point(mask, mask_layer, spline, point, which_handle);
-      check_sliding_handle_type(point, which_handle);
+      select_sliding_point(mask, *mask_layer, spline, point, which_handle);
+      check_sliding_handle_type(*point, which_handle);
     }
 
     if (uw) {
       float co_uw[2];
-      float weight_scalar = BKE_mask_point_weight_scalar(spline, point, uw->u);
+      float weight_scalar = BKE_mask_point_weight_scalar(*spline, *point, uw->u);
 
       customdata->weight = uw->w;
       customdata->weight_scalar = weight_scalar;
-      BKE_mask_point_segment_co(spline, point, uw->u, co_uw);
-      BKE_mask_point_normal(spline, point, uw->u, customdata->no);
+      BKE_mask_point_segment_co(*spline, *point, uw->u, co_uw);
+      BKE_mask_point_normal(*spline, point, uw->u, customdata->no);
 
       madd_v2_v2v2fl(customdata->prev_feather_coord, co_uw, customdata->no, uw->w * weight_scalar);
     }
     else if (customdata->action != SLIDE_ACTION_SPLINE) {
-      BezTriple *bezt = &point->bezt;
+      const BezTriple &bezt = point->bezt;
 
-      customdata->weight = bezt->weight;
+      customdata->weight = bezt.weight;
       customdata->weight_scalar = 1.0f;
-      BKE_mask_point_normal(spline, point, 0.0f, customdata->no);
+      BKE_mask_point_normal(*spline, point, 0.0f, customdata->no);
 
-      madd_v2_v2v2fl(customdata->prev_feather_coord, bezt->vec[1], customdata->no, bezt->weight);
+      madd_v2_v2v2fl(customdata->prev_feather_coord, bezt.vec[1], customdata->no, bezt.weight);
     }
 
     if (customdata->action == SLIDE_ACTION_FEATHER) {
-      customdata->is_initial_feather = slide_point_check_initial_feather(spline);
+      customdata->is_initial_feather = slide_point_check_initial_feather(*spline);
     }
 
     if (customdata->action != SLIDE_ACTION_SPLINE) {
       copy_m3_m3(customdata->vec, point->bezt.vec);
       if (which_handle != MASK_WHICH_HANDLE_NONE) {
-        BKE_mask_point_handle(point, which_handle, customdata->orig_handle_coord);
+        BKE_mask_point_handle(*point, which_handle, customdata->orig_handle_coord);
         copy_v2_v2(customdata->prev_handle_coord, customdata->orig_handle_coord);
       }
     }
     customdata->which_handle = which_handle;
 
     {
-      WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-      DEG_id_tag_update(&mask->id, 0);
+      WM_event_add_notifier(C, NC_MASK | NA_EDITED, &mask);
+      DEG_id_tag_update(&mask.id, 0);
 
-      ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+      ED_mask_view_lock_state_restore_no_jump(C, lock_state);
     }
 
-    ED_mask_mouse_pos(area, region, event->mval, customdata->prev_mouse_coord);
+    ED_mask_mouse_pos(area, region, event.mval, customdata->prev_mouse_coord);
 
     const int zero_mouse[2] = {0, 0};
     ED_mask_mouse_pos(area, region, zero_mouse, customdata->prev_zero_coord);
@@ -612,7 +614,7 @@ static wmOperatorStatus slide_point_invoke(bContext *C, wmOperator *op, const wm
     return OPERATOR_PASS_THROUGH;
   }
 
-  slidedata = slide_point_customdata(C, op, event);
+  slidedata = slide_point_customdata(*C, *op, *event);
 
   if (slidedata) {
     op->customdata = slidedata;
@@ -622,7 +624,7 @@ static wmOperatorStatus slide_point_invoke(bContext *C, wmOperator *op, const wm
     slidedata->mask_layer->act_spline = slidedata->spline;
     slidedata->mask_layer->act_point = slidedata->point;
 
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, mask);
 
     return OPERATOR_RUNNING_MODAL;
   }
@@ -630,68 +632,68 @@ static wmOperatorStatus slide_point_invoke(bContext *C, wmOperator *op, const wm
   return OPERATOR_PASS_THROUGH;
 }
 
-static void slide_point_delta_all_feather(SlidePointData *data, float delta)
+static void slide_point_delta_all_feather(SlidePointData &data, float delta)
 {
-  for (int i = 0; i < data->spline->tot_point; i++) {
-    MaskSplinePoint *point = &data->spline->points[i];
-    MaskSplinePoint *orig_point = &data->orig_spline->points[i];
+  for (int i = 0; i < data.spline->tot_point; i++) {
+    MaskSplinePoint &point = data.spline->points[i];
+    const MaskSplinePoint &orig_point = data.orig_spline->points[i];
 
-    point->bezt.weight = orig_point->bezt.weight + delta;
-    point->bezt.weight = std::max(point->bezt.weight, 0.0f);
+    point.bezt.weight = orig_point.bezt.weight + delta;
+    point.bezt.weight = std::max(point.bezt.weight, 0.0f);
   }
 }
 
-static void slide_point_restore_spline(SlidePointData *data)
+static void slide_point_restore_spline(SlidePointData &data)
 {
-  for (int i = 0; i < data->spline->tot_point; i++) {
-    MaskSplinePoint *point = &data->spline->points[i];
-    MaskSplinePoint *orig_point = &data->orig_spline->points[i];
+  for (int i = 0; i < data.spline->tot_point; i++) {
+    MaskSplinePoint &point = data.spline->points[i];
+    const MaskSplinePoint &orig_point = data.orig_spline->points[i];
 
-    point->bezt = orig_point->bezt;
+    point.bezt = orig_point.bezt;
 
-    for (int j = 0; j < point->tot_uw; j++) {
-      point->uw[j] = orig_point->uw[j];
+    for (int j = 0; j < point.tot_uw; j++) {
+      point.uw[j] = orig_point.uw[j];
     }
   }
 }
 
-static void cancel_slide_point(SlidePointData *data)
+static void cancel_slide_point(SlidePointData &data)
 {
   /* cancel sliding */
 
-  if (data->orig_spline) {
+  if (data.orig_spline) {
     slide_point_restore_spline(data);
   }
   else {
-    if (data->action == SLIDE_ACTION_FEATHER) {
-      if (data->uw) {
-        data->uw->w = data->weight;
+    if (data.action == SLIDE_ACTION_FEATHER) {
+      if (data.uw) {
+        data.uw->w = data.weight;
       }
       else {
-        data->point->bezt.weight = data->weight;
+        data.point->bezt.weight = data.weight;
       }
     }
-    else if (data->action != SLIDE_ACTION_SPLINE) {
-      copy_m3_m3(data->point->bezt.vec, data->vec);
-      data->point->bezt.h1 = data->old_h1;
-      data->point->bezt.h2 = data->old_h2;
+    else if (data.action != SLIDE_ACTION_SPLINE) {
+      copy_m3_m3(data.point->bezt.vec, data.vec);
+      data.point->bezt.h1 = data.old_h1;
+      data.point->bezt.h2 = data.old_h2;
     }
   }
 }
 
-static void free_slide_point_data(SlidePointData *data)
+static void free_slide_point_data(const SlidePointData &data)
 {
-  if (data->orig_spline) {
-    BKE_mask_spline_free(data->orig_spline);
+  if (data.orig_spline) {
+    BKE_mask_spline_free(*data.orig_spline);
   }
 
-  MEM_delete(data);
+  MEM_delete(&data);
 }
 
 static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SlidePointData *data = static_cast<SlidePointData *>(op->customdata);
-  BezTriple *bezt = &data->point->bezt;
+  SlidePointData &data = *static_cast<SlidePointData *>(op->customdata);
+  BezTriple &bezt = data.point->bezt;
   float co[2];
 
   switch (event->type) {
@@ -700,27 +702,27 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
     case EVT_LEFTSHIFTKEY:
     case EVT_RIGHTSHIFTKEY:
       if (ELEM(event->type, EVT_LEFTALTKEY, EVT_RIGHTALTKEY)) {
-        if (data->action == SLIDE_ACTION_FEATHER) {
-          data->is_overall_feather = (event->val == KM_PRESS);
+        if (data.action == SLIDE_ACTION_FEATHER) {
+          data.is_overall_feather = (event->val == KM_PRESS);
         }
         else {
-          data->is_curvature_only = (event->val == KM_PRESS);
+          data.is_curvature_only = (event->val == KM_PRESS);
         }
       }
 
       if (ELEM(event->type, EVT_LEFTSHIFTKEY, EVT_RIGHTSHIFTKEY)) {
-        data->is_accurate = (event->val == KM_PRESS);
+        data.is_accurate = (event->val == KM_PRESS);
       }
 
       ATTR_FALLTHROUGH; /* update CV position */
     case MOUSEMOVE: {
-      ScrArea *area = CTX_wm_area(C);
-      ARegion *region = CTX_wm_region(C);
+      ScrArea *area = CTX_wm_area(*C);
+      const ARegion *region = CTX_wm_region(*C);
       float2 delta;
 
       ED_mask_mouse_pos(area, region, event->mval, co);
-      sub_v2_v2v2(delta, co, data->prev_mouse_coord);
-      copy_v2_v2(data->prev_mouse_coord, co);
+      sub_v2_v2v2(delta, co, data.prev_mouse_coord);
+      copy_v2_v2(data.prev_mouse_coord, co);
 
       /* Compensate for possibly moved view offset since the last event.
        * The idea is to see how mapping of a fixed and known position did change. */
@@ -730,75 +732,75 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
         ED_mask_mouse_pos(area, region, zero_mouse, zero_coord);
 
         float zero_delta[2];
-        sub_v2_v2v2(zero_delta, zero_coord, data->prev_zero_coord);
+        sub_v2_v2v2(zero_delta, zero_coord, data.prev_zero_coord);
         sub_v2_v2(delta, zero_delta);
 
-        copy_v2_v2(data->prev_zero_coord, zero_coord);
+        copy_v2_v2(data.prev_zero_coord, zero_coord);
       }
 
-      if (data->is_accurate) {
+      if (data.is_accurate) {
         mul_v2_fl(delta, 0.2f);
       }
 
-      if (data->action == SLIDE_ACTION_HANDLE) {
+      if (data.action == SLIDE_ACTION_HANDLE) {
         float new_handle[2];
 
-        if (data->is_sliding_new_point && data->which_handle == MASK_WHICH_HANDLE_STICK) {
-          if (ELEM(data->point,
-                   &data->spline->points[0],
-                   &data->spline->points[data->spline->tot_point - 1]))
+        if (data.is_sliding_new_point && data.which_handle == MASK_WHICH_HANDLE_STICK) {
+          if (ELEM(data.point,
+                   &data.spline->points[0],
+                   &data.spline->points[data.spline->tot_point - 1]))
           {
             std::swap(delta[0], delta[1]);
             delta[1] *= -1;
 
             /* flip last point */
-            if (data->point != &data->spline->points[0]) {
+            if (data.point != &data.spline->points[0]) {
               delta *= -1.0f;
             }
           }
         }
 
-        add_v2_v2v2(new_handle, data->prev_handle_coord, delta);
+        add_v2_v2v2(new_handle, data.prev_handle_coord, delta);
 
-        BKE_mask_point_set_handle(data->point,
-                                  data->which_handle,
+        BKE_mask_point_set_handle(*data.point,
+                                  data.which_handle,
                                   new_handle,
-                                  data->is_curvature_only,
-                                  data->orig_handle_coord,
-                                  data->vec);
-        BKE_mask_point_handle(data->point, data->which_handle, data->prev_handle_coord);
+                                  data.is_curvature_only,
+                                  data.orig_handle_coord,
+                                  data.vec);
+        BKE_mask_point_handle(*data.point, data.which_handle, data.prev_handle_coord);
 
-        if (data->is_sliding_new_point) {
-          if (ELEM(data->which_handle, MASK_WHICH_HANDLE_LEFT, MASK_WHICH_HANDLE_RIGHT)) {
+        if (data.is_sliding_new_point) {
+          if (ELEM(data.which_handle, MASK_WHICH_HANDLE_LEFT, MASK_WHICH_HANDLE_RIGHT)) {
             float vec[2];
-            short self_handle = (data->which_handle == MASK_WHICH_HANDLE_LEFT) ? 0 : 2;
-            short other_handle = (data->which_handle == MASK_WHICH_HANDLE_LEFT) ? 2 : 0;
+            short self_handle = (data.which_handle == MASK_WHICH_HANDLE_LEFT) ? 0 : 2;
+            short other_handle = (data.which_handle == MASK_WHICH_HANDLE_LEFT) ? 2 : 0;
 
-            sub_v2_v2v2(vec, bezt->vec[1], bezt->vec[self_handle]);
-            add_v2_v2v2(bezt->vec[other_handle], bezt->vec[1], vec);
+            sub_v2_v2v2(vec, bezt.vec[1], bezt.vec[self_handle]);
+            add_v2_v2v2(bezt.vec[other_handle], bezt.vec[1], vec);
           }
         }
       }
-      else if (data->action == SLIDE_ACTION_POINT) {
-        add_v2_v2(bezt->vec[0], delta);
-        add_v2_v2(bezt->vec[1], delta);
-        add_v2_v2(bezt->vec[2], delta);
+      else if (data.action == SLIDE_ACTION_POINT) {
+        add_v2_v2(bezt.vec[0], delta);
+        add_v2_v2(bezt.vec[1], delta);
+        add_v2_v2(bezt.vec[2], delta);
       }
-      else if (data->action == SLIDE_ACTION_FEATHER) {
+      else if (data.action == SLIDE_ACTION_FEATHER) {
         float vec[2], no[2], p[2], c[2], w, offco[2];
         float *weight = nullptr;
         float weight_scalar = 1.0f;
-        bool is_overall_feather = data->is_overall_feather || data->is_initial_feather;
+        bool is_overall_feather = data.is_overall_feather || data.is_initial_feather;
 
-        add_v2_v2v2(offco, data->prev_feather_coord, delta);
+        add_v2_v2v2(offco, data.prev_feather_coord, delta);
 
-        if (data->uw) {
+        if (data.uw) {
           /* project on both sides and find the closest one,
            * prevents flickering when projecting onto both sides can happen */
           const float u_pos = BKE_mask_spline_project_co(
-              data->spline, data->point, data->uw->u, offco, MASK_PROJ_NEG);
+              data.spline, data.point, data.uw->u, offco, MASK_PROJ_NEG);
           const float u_neg = BKE_mask_spline_project_co(
-              data->spline, data->point, data->uw->u, offco, MASK_PROJ_POS);
+              data.spline, data.point, data.uw->u, offco, MASK_PROJ_POS);
           float dist_pos = FLT_MAX;
           float dist_neg = FLT_MAX;
           float co_pos[2];
@@ -806,36 +808,36 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
           float u;
 
           if (u_pos > 0.0f && u_pos < 1.0f) {
-            BKE_mask_point_segment_co(data->spline, data->point, u_pos, co_pos);
+            BKE_mask_point_segment_co(*data.spline, *data.point, u_pos, co_pos);
             dist_pos = len_squared_v2v2(offco, co_pos);
           }
 
           if (u_neg > 0.0f && u_neg < 1.0f) {
-            BKE_mask_point_segment_co(data->spline, data->point, u_neg, co_neg);
+            BKE_mask_point_segment_co(*data.spline, *data.point, u_neg, co_neg);
             dist_neg = len_squared_v2v2(offco, co_neg);
           }
 
           u = dist_pos < dist_neg ? u_pos : u_neg;
 
           if (u > 0.0f && u < 1.0f) {
-            data->uw->u = u;
+            data.uw->u = u;
 
-            data->uw = BKE_mask_point_sort_uw(data->point, data->uw);
-            weight = &data->uw->w;
-            weight_scalar = BKE_mask_point_weight_scalar(data->spline, data->point, u);
+            data.uw = BKE_mask_point_sort_uw(*data.point, data.uw);
+            weight = &data.uw->w;
+            weight_scalar = BKE_mask_point_weight_scalar(*data.spline, *data.point, u);
             if (weight_scalar != 0.0f) {
               weight_scalar = 1.0f / weight_scalar;
             }
 
-            BKE_mask_point_normal(data->spline, data->point, data->uw->u, no);
-            BKE_mask_point_segment_co(data->spline, data->point, data->uw->u, p);
+            BKE_mask_point_normal(*data.spline, data.point, data.uw->u, no);
+            BKE_mask_point_segment_co(*data.spline, *data.point, data.uw->u, p);
           }
         }
         else {
-          weight = &bezt->weight;
+          weight = &bezt.weight;
           /* weight_scalar = 1.0f; keep as is */
-          copy_v2_v2(no, data->no);
-          copy_v2_v2(p, bezt->vec[1]);
+          copy_v2_v2(no, data.no);
+          copy_v2_v2(p, bezt.vec[1]);
         }
 
         if (weight) {
@@ -851,18 +853,18 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
               w = -w;
             }
 
-            w_delta = w - data->weight * data->weight_scalar;
+            w_delta = w - data.weight * data.weight_scalar;
 
-            if (data->orig_spline == nullptr) {
+            if (data.orig_spline == nullptr) {
               /* restore weight for currently sliding point, so orig_spline would be created
                * with original weights used
                */
-              *weight = data->weight;
+              *weight = data.weight;
 
-              data->orig_spline = BKE_mask_spline_copy(data->spline);
+              data.orig_spline = &BKE_mask_spline_copy(*data.spline);
             }
 
-            if (data->is_initial_feather) {
+            if (data.is_initial_feather) {
               *weight = w * weight_scalar;
             }
 
@@ -873,12 +875,12 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
               w = 0.0f;
             }
 
-            if (data->orig_spline) {
+            if (data.orig_spline) {
               /* restore possible overall feather changes */
               slide_point_restore_spline(data);
 
-              BKE_mask_spline_free(data->orig_spline);
-              data->orig_spline = nullptr;
+              BKE_mask_spline_free(*data.orig_spline);
+              data.orig_spline = nullptr;
             }
 
             if (weight_scalar != 0.0f) {
@@ -886,56 +888,56 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
             }
           }
 
-          copy_v2_v2(data->prev_feather_coord, offco);
+          copy_v2_v2(data.prev_feather_coord, offco);
         }
       }
-      else if (data->action == SLIDE_ACTION_SPLINE) {
-        if (data->orig_spline == nullptr) {
-          data->orig_spline = BKE_mask_spline_copy(data->spline);
+      else if (data.action == SLIDE_ACTION_SPLINE) {
+        if (data.orig_spline == nullptr) {
+          data.orig_spline = &BKE_mask_spline_copy(*data.spline);
         }
 
-        for (int i = 0; i < data->spline->tot_point; i++) {
-          MaskSplinePoint *point = &data->spline->points[i];
-          add_v2_v2(point->bezt.vec[0], delta);
-          add_v2_v2(point->bezt.vec[1], delta);
-          add_v2_v2(point->bezt.vec[2], delta);
+        for (int i = 0; i < data.spline->tot_point; i++) {
+          MaskSplinePoint &point = data.spline->points[i];
+          add_v2_v2(point.bezt.vec[0], delta);
+          add_v2_v2(point.bezt.vec[1], delta);
+          add_v2_v2(point.bezt.vec[2], delta);
         }
       }
 
-      WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-      DEG_id_tag_update(&data->mask->id, 0);
+      WM_event_add_notifier(*C, NC_MASK | NA_EDITED, data.mask);
+      DEG_id_tag_update(&data.mask->id, 0);
 
       break;
     }
 
     case LEFTMOUSE:
     case RIGHTMOUSE:
-      if (event->type == data->event_invoke_type && event->val == KM_RELEASE) {
-        Scene *scene = CTX_data_scene(C);
+      if (event->type == data.event_invoke_type && event->val == KM_RELEASE) {
+        const Scene *scene = CTX_data_scene(C);
 
         /* Don't key sliding feather UW's. */
-        if ((data->action == SLIDE_ACTION_FEATHER && data->uw) == false) {
+        if ((data.action == SLIDE_ACTION_FEATHER && data.uw) == false) {
           if (animrig::is_autokey_on(scene)) {
-            ED_mask_layer_shape_auto_key(C, data->mask_layer, scene->r.cfra);
+            ED_mask_layer_shape_auto_key(C, *data.mask_layer, scene->r.cfra);
           }
         }
 
-        if (data->is_sliding_new_point) {
-          if (len_squared_v2v2(bezt->vec[0], bezt->vec[1]) < FLT_EPSILON) {
-            bezt->h1 = HD_VECT;
+        if (data.is_sliding_new_point) {
+          if (len_squared_v2v2(bezt.vec[0], bezt.vec[1]) < FLT_EPSILON) {
+            bezt.h1 = HD_VECT;
           }
-          if (len_squared_v2v2(bezt->vec[2], bezt->vec[1]) < FLT_EPSILON) {
-            bezt->h2 = HD_VECT;
+          if (len_squared_v2v2(bezt.vec[2], bezt.vec[1]) < FLT_EPSILON) {
+            bezt.h2 = HD_VECT;
           }
         }
 
-        WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-        DEG_id_tag_update(&data->mask->id, 0);
+        WM_event_add_notifier(*C, NC_MASK | NA_EDITED, data.mask);
+        DEG_id_tag_update(&data.mask->id, 0);
 
         free_slide_point_data(data); /* keep this last! */
         return OPERATOR_FINISHED;
       }
-      else if (event->type != data->event_invoke_type && event->val == KM_PRESS) {
+      else if (event->type != data.event_invoke_type && event->val == KM_PRESS) {
         /* pass to ESCKEY */
         ATTR_FALLTHROUGH;
       }
@@ -946,8 +948,8 @@ static wmOperatorStatus slide_point_modal(bContext *C, wmOperator *op, const wmE
     case EVT_ESCKEY:
       cancel_slide_point(data);
 
-      WM_event_add_notifier(C, NC_MASK | NA_EDITED, data->mask);
-      DEG_id_tag_update(&data->mask->id, 0);
+      WM_event_add_notifier(*C, NC_MASK | NA_EDITED, data.mask);
+      DEG_id_tag_update(&data.mask->id, 0);
 
       free_slide_point_data(data); /* keep this last! */
       return OPERATOR_CANCELLED;
@@ -1008,24 +1010,24 @@ struct SlideSplineCurvatureData {
   float P0[2], P1[2], P2[2], P3[3];
 };
 
-static void cancel_slide_spline_curvature(SlideSplineCurvatureData *slide_data)
+static void cancel_slide_spline_curvature(SlideSplineCurvatureData &slide_data)
 {
-  *slide_data->adjust_bezt = slide_data->bezt_backup;
-  *slide_data->other_bezt = slide_data->other_bezt_backup;
+  *slide_data.adjust_bezt = slide_data.bezt_backup;
+  *slide_data.other_bezt = slide_data.other_bezt_backup;
 }
 
-static void free_slide_spline_curvature_data(SlideSplineCurvatureData *slide_data)
+static void free_slide_spline_curvature_data(const SlideSplineCurvatureData *slide_data)
 {
   MEM_delete(slide_data);
 }
 
-static bool slide_spline_curvature_check(bContext *C, const wmEvent *event)
+static bool slide_spline_curvature_check(const bContext &C, const wmEvent &event)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(&C);
   float co[2];
   const float threshold = 19.0f;
 
-  ED_mask_mouse_pos(CTX_wm_area(C), CTX_wm_region(C), event->mval, co);
+  ED_mask_mouse_pos(CTX_wm_area(C), CTX_wm_region(C), event.mval, co);
 
   if (ED_mask_point_find_nearest(C, mask, co, threshold, nullptr, nullptr, nullptr, nullptr)) {
     return false;
@@ -1040,12 +1042,12 @@ static bool slide_spline_curvature_check(bContext *C, const wmEvent *event)
   return true;
 }
 
-static SlideSplineCurvatureData *slide_spline_curvature_customdata(bContext *C,
-                                                                   const wmEvent *event)
+static SlideSplineCurvatureData *slide_spline_curvature_customdata(const bContext &C,
+                                                                   const wmEvent &event)
 {
   const float threshold = 19.0f;
 
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(&C);
   SlideSplineCurvatureData *slide_data;
   MaskLayer *mask_layer;
   MaskSpline *spline;
@@ -1054,9 +1056,9 @@ static SlideSplineCurvatureData *slide_spline_curvature_customdata(bContext *C,
   BezTriple *next_bezt;
 
   MaskViewLockState lock_state;
-  ED_mask_view_lock_state_store(C, &lock_state);
+  ED_mask_view_lock_state_store(C, lock_state);
 
-  ED_mask_mouse_pos(CTX_wm_area(C), CTX_wm_region(C), event->mval, co);
+  ED_mask_mouse_pos(CTX_wm_area(C), CTX_wm_region(C), event.mval, co);
 
   if (!ED_mask_find_nearest_diff_point(C,
                                        mask,
@@ -1075,21 +1077,21 @@ static SlideSplineCurvatureData *slide_spline_curvature_customdata(bContext *C,
     return nullptr;
   }
 
-  next_bezt = BKE_mask_spline_point_next_bezt(spline, spline->points, point);
+  next_bezt = BKE_mask_spline_point_next_bezt(*spline, spline->points, point);
   if (next_bezt == nullptr) {
     return nullptr;
   }
 
   slide_data = MEM_new<SlideSplineCurvatureData>("slide curvature slide");
-  slide_data->event_invoke_type = event->type;
-  slide_data->mask = mask;
+  slide_data->event_invoke_type = event.type;
+  slide_data->mask = &mask;
   slide_data->mask_layer = mask_layer;
   slide_data->spline = spline;
   slide_data->point = point;
   slide_data->u = u;
 
   copy_v2_v2(slide_data->prev_mouse_coord, co);
-  BKE_mask_point_segment_co(spline, point, u, slide_data->prev_spline_coord);
+  BKE_mask_point_segment_co(*spline, *point, u, slide_data->prev_spline_coord);
 
   copy_v2_v2(slide_data->P0, point->bezt.vec[1]);
   copy_v2_v2(slide_data->P1, point->bezt.vec[2]);
@@ -1138,8 +1140,8 @@ static SlideSplineCurvatureData *slide_spline_curvature_customdata(bContext *C,
   mask_layer->act_point = point;
   ED_mask_select_flush_all(mask);
 
-  DEG_id_tag_update(&mask->id, 0);
-  ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+  DEG_id_tag_update(&mask.id, 0);
+  ED_mask_view_lock_state_restore_no_jump(C, lock_state);
 
   return slide_data;
 }
@@ -1156,15 +1158,15 @@ static wmOperatorStatus slide_spline_curvature_invoke(bContext *C,
   }
 
   /* Be sure we don't conflict with point slide here. */
-  if (!slide_spline_curvature_check(C, event)) {
+  if (!slide_spline_curvature_check(*C, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  slide_data = slide_spline_curvature_customdata(C, event);
+  slide_data = slide_spline_curvature_customdata(*C, *event);
   if (slide_data != nullptr) {
     op->customdata = slide_data;
     WM_event_add_modal_handler(C, op);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, mask);
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -1207,10 +1209,10 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent *event)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   const float margin = 0.2f;
-  SlideSplineCurvatureData *slide_data = static_cast<SlideSplineCurvatureData *>(op->customdata);
-  float u = slide_data->u;
+  SlideSplineCurvatureData &slide_data = *static_cast<SlideSplineCurvatureData *>(op->customdata);
+  float u = slide_data.u;
 
   switch (event->type) {
     case EVT_LEFTSHIFTKEY:
@@ -1218,30 +1220,30 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
     case EVT_LEFTCTRLKEY:
     case EVT_RIGHTCTRLKEY:
       if (ELEM(event->type, EVT_LEFTSHIFTKEY, EVT_RIGHTSHIFTKEY)) {
-        slide_data->accurate = (event->val == KM_PRESS);
+        slide_data.accurate = (event->val == KM_PRESS);
       }
 
       if (ELEM(event->type, EVT_LEFTCTRLKEY, EVT_RIGHTCTRLKEY)) {
         if (event->val == KM_PRESS) {
-          slide_data->adjust_bezt->h1 = slide_data->adjust_bezt->h2 = HD_FREE;
+          slide_data.adjust_bezt->h1 = slide_data.adjust_bezt->h2 = HD_FREE;
           if ((u > margin && u < 0.5f) || (u >= 0.5f && u < 1.0f - margin)) {
-            slide_data->other_bezt->h1 = slide_data->other_bezt->h2 = HD_FREE;
+            slide_data.other_bezt->h1 = slide_data.other_bezt->h2 = HD_FREE;
           }
         }
         else if (event->val == KM_RELEASE) {
-          slide_data->adjust_bezt->h1 = slide_data->bezt_backup.h1;
-          slide_data->adjust_bezt->h2 = slide_data->bezt_backup.h2;
-          slide_data->other_bezt->h1 = slide_data->other_bezt_backup.h1;
-          slide_data->other_bezt->h2 = slide_data->other_bezt_backup.h2;
+          slide_data.adjust_bezt->h1 = slide_data.bezt_backup.h1;
+          slide_data.adjust_bezt->h2 = slide_data.bezt_backup.h2;
+          slide_data.other_bezt->h1 = slide_data.other_bezt_backup.h1;
+          slide_data.other_bezt->h2 = slide_data.other_bezt_backup.h2;
         }
 
         if (u < 0.5f) {
-          copy_v2_v2(slide_data->adjust_bezt->vec[0], slide_data->bezt_backup.vec[0]);
-          copy_v2_v2(slide_data->other_bezt->vec[2], slide_data->other_bezt_backup.vec[2]);
+          copy_v2_v2(slide_data.adjust_bezt->vec[0], slide_data.bezt_backup.vec[0]);
+          copy_v2_v2(slide_data.other_bezt->vec[2], slide_data.other_bezt_backup.vec[2]);
         }
         else {
-          copy_v2_v2(slide_data->adjust_bezt->vec[2], slide_data->bezt_backup.vec[2]);
-          copy_v2_v2(slide_data->other_bezt->vec[0], slide_data->other_bezt_backup.vec[0]);
+          copy_v2_v2(slide_data.adjust_bezt->vec[2], slide_data.bezt_backup.vec[2]);
+          copy_v2_v2(slide_data.other_bezt->vec[0], slide_data.other_bezt_backup.vec[0]);
         }
       }
 
@@ -1250,14 +1252,14 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
       float B[2], mouse_coord[2], delta[2];
 
       /* Get coordinate spline is expected to go through. */
-      ED_mask_mouse_pos(CTX_wm_area(C), CTX_wm_region(C), event->mval, mouse_coord);
-      sub_v2_v2v2(delta, mouse_coord, slide_data->prev_mouse_coord);
-      if (slide_data->accurate) {
+      ED_mask_mouse_pos(CTX_wm_area(*C), CTX_wm_region(*C), event->mval, mouse_coord);
+      sub_v2_v2v2(delta, mouse_coord, slide_data.prev_mouse_coord);
+      if (slide_data.accurate) {
         mul_v2_fl(delta, 0.2f);
       }
-      add_v2_v2v2(B, slide_data->prev_spline_coord, delta);
-      copy_v2_v2(slide_data->prev_spline_coord, B);
-      copy_v2_v2(slide_data->prev_mouse_coord, mouse_coord);
+      add_v2_v2v2(B, slide_data.prev_spline_coord, delta);
+      copy_v2_v2(slide_data.prev_spline_coord, B);
+      copy_v2_v2(slide_data.prev_mouse_coord, mouse_coord);
 
       if (u < 0.5f) {
         float oldP2[2];
@@ -1268,26 +1270,26 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
           float x = (u - margin) * 0.5f / (0.5f - margin);
           float weight = (3 * x * x - 2 * x * x * x);
 
-          slide_spline_solve_P2(u, B, slide_data->P0, slide_data->P1, slide_data->P3, solution);
+          slide_spline_solve_P2(u, B, slide_data.P0, slide_data.P1, slide_data.P3, solution);
 
-          copy_v2_v2(oldP2, slide_data->P2);
-          interp_v2_v2v2(slide_data->P2, slide_data->P2, solution, weight);
-          copy_v2_v2(slide_data->other_bezt->vec[0], slide_data->P2);
+          copy_v2_v2(oldP2, slide_data.P2);
+          interp_v2_v2v2(slide_data.P2, slide_data.P2, solution, weight);
+          copy_v2_v2(slide_data.other_bezt->vec[0], slide_data.P2);
           need_restore_P2 = true;
 
           /* Tweak handle type in order to be able to apply the delta. */
           if (weight > 0.0f) {
-            if (slide_data->other_bezt->h1 <= HD_VECT) {
-              slide_data->other_bezt->h1 = HD_FREE;
+            if (slide_data.other_bezt->h1 <= HD_VECT) {
+              slide_data.other_bezt->h1 = HD_FREE;
             }
           }
         }
 
         slide_spline_solve_P1(
-            u, B, slide_data->P0, slide_data->P2, slide_data->P3, slide_data->adjust_bezt->vec[2]);
+            u, B, slide_data.P0, slide_data.P2, slide_data.P3, slide_data.adjust_bezt->vec[2]);
 
         if (need_restore_P2) {
-          copy_v2_v2(slide_data->P2, oldP2);
+          copy_v2_v2(slide_data.P2, oldP2);
         }
       }
       else {
@@ -1299,47 +1301,47 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
           float x = ((1.0f - u) - margin) * 0.5f / (0.5f - margin);
           float weight = 3 * x * x - 2 * x * x * x;
 
-          slide_spline_solve_P1(u, B, slide_data->P0, slide_data->P2, slide_data->P3, solution);
+          slide_spline_solve_P1(u, B, slide_data.P0, slide_data.P2, slide_data.P3, solution);
 
-          copy_v2_v2(oldP1, slide_data->P1);
-          interp_v2_v2v2(slide_data->P1, slide_data->P1, solution, weight);
-          copy_v2_v2(slide_data->other_bezt->vec[2], slide_data->P1);
+          copy_v2_v2(oldP1, slide_data.P1);
+          interp_v2_v2v2(slide_data.P1, slide_data.P1, solution, weight);
+          copy_v2_v2(slide_data.other_bezt->vec[2], slide_data.P1);
           need_restore_P1 = true;
 
           /* Tweak handle type in order to be able to apply the delta. */
           if (weight > 0.0f) {
-            if (slide_data->other_bezt->h2 <= HD_VECT) {
-              slide_data->other_bezt->h2 = HD_FREE;
+            if (slide_data.other_bezt->h2 <= HD_VECT) {
+              slide_data.other_bezt->h2 = HD_FREE;
             }
           }
         }
 
         slide_spline_solve_P2(
-            u, B, slide_data->P0, slide_data->P1, slide_data->P3, slide_data->adjust_bezt->vec[0]);
+            u, B, slide_data.P0, slide_data.P1, slide_data.P3, slide_data.adjust_bezt->vec[0]);
 
         if (need_restore_P1) {
-          copy_v2_v2(slide_data->P1, oldP1);
+          copy_v2_v2(slide_data.P1, oldP1);
         }
       }
 
-      WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-      DEG_id_tag_update(&slide_data->mask->id, 0);
+      WM_event_add_notifier(*C, NC_MASK | NA_EDITED, slide_data.mask);
+      DEG_id_tag_update(&slide_data.mask->id, 0);
 
       break;
     }
 
     case LEFTMOUSE:
     case RIGHTMOUSE:
-      if (event->type == slide_data->event_invoke_type && event->val == KM_RELEASE) {
+      if (event->type == slide_data.event_invoke_type && event->val == KM_RELEASE) {
         /* Don't key sliding feather UW's. */
         if (animrig::is_autokey_on(scene)) {
-          ED_mask_layer_shape_auto_key(C, slide_data->mask_layer, scene->r.cfra);
+          ED_mask_layer_shape_auto_key(C, *slide_data.mask_layer, scene->r.cfra);
         }
 
-        WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-        DEG_id_tag_update(&slide_data->mask->id, 0);
+        WM_event_add_notifier(*C, NC_MASK | NA_EDITED, slide_data.mask);
+        DEG_id_tag_update(&slide_data.mask->id, 0);
 
-        free_slide_spline_curvature_data(slide_data); /* keep this last! */
+        free_slide_spline_curvature_data(&slide_data); /* keep this last! */
         return OPERATOR_FINISHED;
       }
 
@@ -1348,10 +1350,10 @@ static wmOperatorStatus slide_spline_curvature_modal(bContext *C,
     case EVT_ESCKEY:
       cancel_slide_spline_curvature(slide_data);
 
-      WM_event_add_notifier(C, NC_MASK | NA_EDITED, slide_data->mask);
-      DEG_id_tag_update(&slide_data->mask->id, 0);
+      WM_event_add_notifier(*C, NC_MASK | NA_EDITED, slide_data.mask);
+      DEG_id_tag_update(&slide_data.mask->id, 0);
 
-      free_slide_spline_curvature_data(slide_data); /* keep this last! */
+      free_slide_spline_curvature_data(&slide_data); /* keep this last! */
       return OPERATOR_CANCELLED;
     default: {
       break;
@@ -1381,22 +1383,22 @@ void MASK_OT_slide_spline_curvature(wmOperatorType *ot)
 
 static wmOperatorStatus cyclic_toggle_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
-      if (ED_mask_spline_select_check(&spline)) {
+      if (ED_mask_spline_select_check(spline)) {
         spline.flag ^= MASK_SPLINE_CYCLIC;
       }
     }
   }
 
-  DEG_id_tag_update(&mask->id, 0);
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+  DEG_id_tag_update(&mask.id, 0);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
   return OPERATOR_FINISHED;
 }
@@ -1418,24 +1420,24 @@ void MASK_OT_cyclic_toggle(wmOperatorType *ot)
 
 /******************** delete *********************/
 
-static void delete_feather_points(MaskSplinePoint *point)
+static void delete_feather_points(MaskSplinePoint &point)
 {
   int count = 0;
 
-  if (!point->tot_uw) {
+  if (!point.tot_uw) {
     return;
   }
 
-  for (int i = 0; i < point->tot_uw; i++) {
-    if ((point->uw[i].flag & SELECT) == 0) {
+  for (int i = 0; i < point.tot_uw; i++) {
+    if ((point.uw[i].flag & SELECT) == 0) {
       count++;
     }
   }
 
   if (count == 0) {
-    MEM_delete(point->uw);
-    point->uw = nullptr;
-    point->tot_uw = 0;
+    MEM_delete(point.uw);
+    point.uw = nullptr;
+    point.tot_uw = 0;
   }
   else {
     MaskSplinePointUW *new_uw;
@@ -1443,25 +1445,25 @@ static void delete_feather_points(MaskSplinePoint *point)
 
     new_uw = MEM_new_array<MaskSplinePointUW>(count, "new mask uw points");
 
-    for (int i = 0; i < point->tot_uw; i++) {
-      if ((point->uw[i].flag & SELECT) == 0) {
-        new_uw[j++] = point->uw[i];
+    for (int i = 0; i < point.tot_uw; i++) {
+      if ((point.uw[i].flag & SELECT) == 0) {
+        new_uw[j++] = point.uw[i];
       }
     }
 
-    MEM_delete(point->uw);
+    MEM_delete(point.uw);
 
-    point->uw = new_uw;
-    point->tot_uw = count;
+    point.uw = new_uw;
+    point.tot_uw = count;
   }
 }
 
 static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   bool changed = false;
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     MaskSpline *spline;
     int mask_layer_shape_ofs = 0;
 
@@ -1478,7 +1480,7 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
 
       /* count unselected points */
       for (int i = 0; i < spline->tot_point; i++) {
-        MaskSplinePoint *point = &spline->points[i];
+        const MaskSplinePoint &point = spline->points[i];
 
         if (!BKE_mask_point_selected(point)) {
           count++;
@@ -1499,9 +1501,9 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
 
         /* delete the whole spline */
         BLI_remlink(&mask_layer.splines, spline);
-        BKE_mask_spline_free(spline);
+        BKE_mask_spline_free(*spline);
 
-        BKE_mask_layer_shape_changed_remove(&mask_layer, mask_layer_shape_ofs, tot_point_orig);
+        BKE_mask_layer_shape_changed_remove(mask_layer, mask_layer_shape_ofs, tot_point_orig);
       }
       else {
         MaskSplinePoint *new_points;
@@ -1509,27 +1511,27 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
         new_points = MEM_new_array<MaskSplinePoint>(count, "deleteMaskPoints");
 
         for (int i = 0, j = 0; i < tot_point_orig; i++) {
-          MaskSplinePoint *point = &spline->points[i];
+          MaskSplinePoint &point = spline->points[i];
 
           if (!BKE_mask_point_selected(point)) {
-            if (point == mask_layer.act_point) {
+            if (&point == mask_layer.act_point) {
               mask_layer.act_point = &new_points[j];
             }
 
             delete_feather_points(point);
 
-            new_points[j] = *point;
+            new_points[j] = point;
             j++;
           }
           else {
-            if (point == mask_layer.act_point) {
+            if (&point == mask_layer.act_point) {
               mask_layer.act_point = nullptr;
             }
 
             BKE_mask_point_free(point);
             spline->tot_point--;
 
-            BKE_mask_layer_shape_changed_remove(&mask_layer, mask_layer_shape_ofs + j, 1);
+            BKE_mask_layer_shape_changed_remove(mask_layer, mask_layer_shape_ofs + j, 1);
           }
         }
 
@@ -1548,7 +1550,7 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
     /* Not essential but confuses users when there are keys with no data!
      * Assume if they delete all data from the layer they also don't care about keys. */
     if (mask_layer.splines.is_empty()) {
-      BKE_mask_layer_free_shapes(&mask_layer);
+      BKE_mask_layer_free_shapes(mask_layer);
     }
   }
 
@@ -1556,9 +1558,9 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
   return OPERATOR_FINISHED;
 }
@@ -1566,7 +1568,7 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
 static wmOperatorStatus delete_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Delete selected control points and splines?"),
                                   nullptr,
@@ -1591,19 +1593,19 @@ void MASK_OT_delete(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 /* *** switch direction *** */
 static wmOperatorStatus mask_switch_direction_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  Mask *mask = CTX_data_edit_mask(C);
+  const Scene *scene = CTX_data_scene(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
   bool changed = false;
 
   /* do actual selection */
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     bool changed_layer = false;
 
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
@@ -1611,8 +1613,8 @@ static wmOperatorStatus mask_switch_direction_exec(bContext *C, wmOperator * /*o
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
-      if (ED_mask_spline_select_check(&spline)) {
-        BKE_mask_spline_direction_switch(&mask_layer, &spline);
+      if (ED_mask_spline_select_check(spline)) {
+        BKE_mask_spline_direction_switch(mask_layer, spline);
         changed = true;
         changed_layer = true;
       }
@@ -1620,16 +1622,16 @@ static wmOperatorStatus mask_switch_direction_exec(bContext *C, wmOperator * /*o
 
     if (changed_layer) {
       if (animrig::is_autokey_on(scene)) {
-        ED_mask_layer_shape_auto_key(C, &mask_layer, scene->r.cfra);
+        ED_mask_layer_shape_auto_key(C, mask_layer, scene->r.cfra);
       }
     }
   }
 
   if (changed) {
-    DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
-    WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
+    WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
     return OPERATOR_FINISHED;
   }
@@ -1655,13 +1657,13 @@ void MASK_OT_switch_direction(wmOperatorType *ot)
 /* *** recalc normals *** */
 static wmOperatorStatus mask_normals_make_consistent_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  Mask *mask = CTX_data_edit_mask(C);
+  const Scene *scene = CTX_data_scene(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
   bool changed = false;
 
   /* do actual selection */
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     bool changed_layer = false;
 
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
@@ -1670,10 +1672,10 @@ static wmOperatorStatus mask_normals_make_consistent_exec(bContext *C, wmOperato
 
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
         if (BKE_mask_point_selected(point)) {
-          BKE_mask_calc_handle_point_auto(&spline, point, false);
+          BKE_mask_calc_handle_point_auto(spline, point, false);
           changed = true;
           changed_layer = true;
         }
@@ -1682,16 +1684,16 @@ static wmOperatorStatus mask_normals_make_consistent_exec(bContext *C, wmOperato
 
     if (changed_layer) {
       if (animrig::is_autokey_on(scene)) {
-        ED_mask_layer_shape_auto_key(C, &mask_layer, scene->r.cfra);
+        ED_mask_layer_shape_auto_key(C, mask_layer, scene->r.cfra);
       }
     }
   }
 
   if (changed) {
-    DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
-    WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
+    WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
     return OPERATOR_FINISHED;
   }
@@ -1718,40 +1720,40 @@ void MASK_OT_normals_make_consistent(wmOperatorType *ot)
 
 static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   eBezTriple_Handle handle_type = RNA_enum_get<eBezTriple_Handle>(op->ptr, "type");
 
   bool changed = false;
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
         if (BKE_mask_point_selected(point)) {
-          BezTriple *bezt = &point->bezt;
+          BezTriple &bezt = point.bezt;
 
-          if (bezt->f2 & SELECT) {
-            bezt->h1 = handle_type;
-            bezt->h2 = handle_type;
+          if (bezt.f2 & SELECT) {
+            bezt.h1 = handle_type;
+            bezt.h2 = handle_type;
           }
           else {
-            if (bezt->f1 & SELECT) {
-              bezt->h1 = handle_type;
+            if (bezt.f1 & SELECT) {
+              bezt.h1 = handle_type;
             }
-            if (bezt->f3 & SELECT) {
-              bezt->h2 = handle_type;
+            if (bezt.f3 & SELECT) {
+              bezt.h2 = handle_type;
             }
           }
 
           if (handle_type == HD_ALIGN) {
             float vec[3];
-            sub_v3_v3v3(vec, bezt->vec[0], bezt->vec[1]);
-            add_v3_v3v3(bezt->vec[2], bezt->vec[1], vec);
+            sub_v3_v3v3(vec, bezt.vec[0], bezt.vec[1]);
+            add_v3_v3v3(bezt.vec[2], bezt.vec[1], vec);
           }
 
           changed = true;
@@ -1761,8 +1763,8 @@ static wmOperatorStatus set_handle_type_exec(bContext *C, wmOperator *op)
   }
 
   if (changed) {
-    WM_event_add_notifier(C, NC_MASK | ND_DATA, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    WM_event_add_notifier(*C, NC_MASK | ND_DATA, &mask);
+    DEG_id_tag_update(&mask.id, 0);
 
     return OPERATOR_FINISHED;
   }
@@ -1800,22 +1802,22 @@ void MASK_OT_handle_type_set(wmOperatorType *ot)
 /* ********* clear/set restrict view *********/
 static wmOperatorStatus mask_hide_view_clear_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   bool changed = false;
   const bool select = RNA_boolean_get(op->ptr, "select");
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
 
     if (mask_layer.visibility_flag & MASK_HIDE_VIEW) {
-      ED_mask_layer_select_set(&mask_layer, select);
+      ED_mask_layer_select_set(mask_layer, select);
       mask_layer.visibility_flag &= ~MASK_HIDE_VIEW;
       changed = true;
     }
   }
 
   if (changed) {
-    WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    WM_event_add_notifier(*C, NC_MASK | ND_DRAW, &mask);
+    DEG_id_tag_update(&mask.id, 0);
 
     return OPERATOR_FINISHED;
   }
@@ -1842,19 +1844,19 @@ void MASK_OT_hide_view_clear(wmOperatorType *ot)
 
 static wmOperatorStatus mask_hide_view_set_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   const bool unselected = RNA_boolean_get(op->ptr, "unselected");
   bool changed = false;
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
 
     if (mask_layer.visibility_flag & MASK_HIDE_SELECT) {
       continue;
     }
 
     if (!unselected) {
-      if (ED_mask_layer_select_check(&mask_layer)) {
-        ED_mask_layer_select_set(&mask_layer, false);
+      if (ED_mask_layer_select_check(mask_layer)) {
+        ED_mask_layer_select_set(mask_layer, false);
 
         mask_layer.visibility_flag |= MASK_HIDE_VIEW;
         changed = true;
@@ -1864,7 +1866,7 @@ static wmOperatorStatus mask_hide_view_set_exec(bContext *C, wmOperator *op)
       }
     }
     else {
-      if (!ED_mask_layer_select_check(&mask_layer)) {
+      if (!ED_mask_layer_select_check(mask_layer)) {
         mask_layer.visibility_flag |= MASK_HIDE_VIEW;
         changed = true;
         if (&mask_layer == BKE_mask_layer_active(mask)) {
@@ -1875,8 +1877,8 @@ static wmOperatorStatus mask_hide_view_set_exec(bContext *C, wmOperator *op)
   }
 
   if (changed) {
-    WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    WM_event_add_notifier(*C, NC_MASK | ND_DRAW, &mask);
+    DEG_id_tag_update(&mask.id, 0);
 
     return OPERATOR_FINISHED;
   }
@@ -1903,21 +1905,21 @@ void MASK_OT_hide_view_set(wmOperatorType *ot)
 
 static wmOperatorStatus mask_feather_weight_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   bool changed = false;
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_SELECT | MASK_HIDE_VIEW)) {
       continue;
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
         if (BKE_mask_point_selected(point)) {
-          BezTriple *bezt = &point->bezt;
-          bezt->weight = 0.0f;
+          BezTriple &bezt = point.bezt;
+          bezt.weight = 0.0f;
           changed = true;
         }
       }
@@ -1925,10 +1927,10 @@ static wmOperatorStatus mask_feather_weight_clear_exec(bContext *C, wmOperator *
   }
 
   if (changed) {
-    DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-    WM_event_add_notifier(C, NC_MASK | ND_DRAW, mask);
-    DEG_id_tag_update(&mask->id, 0);
+    WM_event_add_notifier(*C, NC_MASK | ND_DRAW, &mask);
+    DEG_id_tag_update(&mask.id, 0);
 
     return OPERATOR_FINISHED;
   }
@@ -1955,9 +1957,9 @@ void MASK_OT_feather_weight_clear(wmOperatorType *ot)
 static bool mask_layer_move_poll(bContext *C)
 {
   if (ED_maskedit_mask_poll(C)) {
-    Mask *mask = CTX_data_edit_mask(C);
+    const Mask &mask = *CTX_data_edit_mask(C);
 
-    return mask->masklay_tot > 0;
+    return mask.masklay_tot > 0;
   }
 
   return false;
@@ -1965,9 +1967,9 @@ static bool mask_layer_move_poll(bContext *C)
 
 static wmOperatorStatus mask_layer_move_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   MaskLayer *mask_layer = static_cast<MaskLayer *>(
-      BLI_findlink(&mask->masklayers, mask->masklay_act));
+      BLI_findlink(&mask.masklayers, mask.masklay_act));
   MaskLayer *mask_layer_other;
   int direction = RNA_enum_get(op->ptr, "direction");
 
@@ -1982,9 +1984,9 @@ static wmOperatorStatus mask_layer_move_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
 
-    BLI_remlink(&mask->masklayers, mask_layer);
-    BLI_insertlinkbefore(&mask->masklayers, mask_layer_other, mask_layer);
-    mask->masklay_act--;
+    BLI_remlink(&mask.masklayers, mask_layer);
+    BLI_insertlinkbefore(&mask.masklayers, mask_layer_other, mask_layer);
+    mask.masklay_act--;
   }
   else if (direction == 1) {
     mask_layer_other = mask_layer->next;
@@ -1993,13 +1995,13 @@ static wmOperatorStatus mask_layer_move_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
 
-    BLI_remlink(&mask->masklayers, mask_layer);
-    BLI_insertlinkafter(&mask->masklayers, mask_layer_other, mask_layer);
-    mask->masklay_act++;
+    BLI_remlink(&mask.masklayers, mask_layer);
+    BLI_insertlinkafter(&mask.masklayers, mask_layer_other, mask_layer);
+    mask.masklay_act++;
   }
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-  DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
+  DEG_id_tag_update(&mask.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
@@ -2038,9 +2040,9 @@ void MASK_OT_layer_move(wmOperatorType *ot)
 static bool mask_move_to_layer_poll(bContext *C)
 {
   if (ED_maskedit_mask_poll(C)) {
-    Mask *mask = CTX_data_edit_mask(C);
+    const Mask &mask = *CTX_data_edit_mask(C);
 
-    return mask->masklay_tot > 0;
+    return mask.masklay_tot > 0;
   }
 
   return false;
@@ -2048,18 +2050,18 @@ static bool mask_move_to_layer_poll(bContext *C)
 
 static wmOperatorStatus mask_move_to_layer_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
   MaskLayer *target_mask_layer = nullptr;
   const std::string target_layer_name = RNA_string_get(op->ptr, "target_layer_name");
   if (RNA_boolean_get(op->ptr, "add_new_layer")) {
-    target_mask_layer = BKE_mask_layer_new(mask, target_layer_name.c_str());
+    target_mask_layer = &BKE_mask_layer_new(mask, target_layer_name.c_str());
   }
   else {
     target_mask_layer = BKE_mask_layer_by_name(mask, target_layer_name.c_str());
   }
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (&mask_layer == target_mask_layer) {
       continue;
     }
@@ -2069,28 +2071,28 @@ static wmOperatorStatus mask_move_to_layer_exec(bContext *C, wmOperator *op)
     }
 
     for (MaskSpline &spline : mask_layer.splines.items_mutable()) {
-      if (ED_mask_spline_select_check(&spline)) {
-        BKE_mask_spline_move_to_layer(&spline, &mask_layer, target_mask_layer);
+      if (ED_mask_spline_select_check(spline)) {
+        BKE_mask_spline_move_to_layer(&spline, mask_layer, target_mask_layer);
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
-  DEG_id_tag_update(&mask->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
+  DEG_id_tag_update(&mask.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
 
-static VectorSet<StringRef> get_layer_names(Mask *mask)
+static VectorSet<StringRef> get_layer_names(const Mask &mask)
 {
   VectorSet<StringRef> names;
-  for (const MaskLayer &mask_layer : mask->masklayers) {
+  for (const MaskLayer &mask_layer : mask.masklayers) {
     names.add(mask_layer.name);
   }
   return names;
 }
 
-static std::string unique_layer_name(Mask *mask, const StringRef name)
+static std::string unique_layer_name(const Mask &mask, const StringRef name)
 {
   BLI_assert(!name.is_empty());
   const VectorSet<StringRef> names = get_layer_names(mask);
@@ -2104,20 +2106,20 @@ static wmOperatorStatus mask_move_to_layer_invoke(bContext *C,
 {
   const bool add_new_layer = RNA_boolean_get(op->ptr, "add_new_layer");
   if (add_new_layer) {
-    Mask *mask = CTX_data_edit_mask(C);
+    const Mask &mask = *CTX_data_edit_mask(C);
     std::string unique_name_string = unique_layer_name(mask, DATA_("MaskLayer"));
     const char *unique_name = unique_name_string.c_str();
     RNA_string_set(op->ptr, "target_layer_name", unique_name);
 
     return WM_operator_props_popup_confirm_ex(
-        C, op, event, IFACE_("Move to New Layer"), IFACE_("Create"));
+        C, *op, event, IFACE_("Move to New Layer"), IFACE_("Create"));
   }
 
   /* Show the move menu if this operator is invoked from operator search without any property
    * pre-set. */
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "target_layer_name");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    WM_menu_name_call(C, "MASK_MT_move_to_layer", wm::OpCallContext::InvokeDefault);
+    WM_menu_name_call(*C, "MASK_MT_move_to_layer", wm::OpCallContext::InvokeDefault);
     return OPERATOR_FINISHED;
   }
 
@@ -2154,9 +2156,9 @@ void MASK_OT_move_to_layer(wmOperatorType *ot)
 
 static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     for (MaskSpline &spline : mask_layer.splines.items_reversed()) {
       const bool act_point_in_spline = mask_layer.act_point && ARRAY_HAS_ITEM(mask_layer.act_point,
                                                                               spline.points,
@@ -2168,8 +2170,8 @@ static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
       while (i < spline.tot_point) {
         int start = i, end = -1;
         /* Find next selected segment. */
-        while (BKE_mask_point_selected(point)) {
-          BKE_mask_point_select_set(point, false);
+        while (BKE_mask_point_selected(*point)) {
+          BKE_mask_point_select_set(*point, false);
           end = i;
           if (i >= spline.tot_point - 1) {
             break;
@@ -2180,75 +2182,74 @@ static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
         if (end >= start) {
           int tot_point;
           int tot_point_shape_start = 0;
-          MaskSpline *new_spline = BKE_mask_spline_add(&mask_layer);
+          MaskSpline &new_spline = BKE_mask_spline_add(mask_layer);
           MaskSplinePoint *new_point;
           int b;
 
           /* BKE_mask_spline_add might allocate the points,
            * need to free them in this case. */
-          if (new_spline->points) {
-            MEM_delete(new_spline->points);
+          if (new_spline.points) {
+            MEM_delete(new_spline.points);
           }
 
           /* Copy options from old spline. */
-          new_spline->flag = spline.flag;
-          new_spline->offset_mode = spline.offset_mode;
-          new_spline->weight_interp = spline.weight_interp;
-          new_spline->parent = spline.parent;
+          new_spline.flag = spline.flag;
+          new_spline.offset_mode = spline.offset_mode;
+          new_spline.weight_interp = spline.weight_interp;
+          new_spline.parent = spline.parent;
 
           /* Allocate new points and copy them from old spline. */
-          new_spline->tot_point = end - start + 1;
-          new_spline->points = MEM_new_array<MaskSplinePoint>(new_spline->tot_point,
-                                                              "duplicated mask points");
+          new_spline.tot_point = end - start + 1;
+          new_spline.points = MEM_new_array<MaskSplinePoint>(new_spline.tot_point,
+                                                             "duplicated mask points");
 
-          memcpy(new_spline->points,
+          memcpy(new_spline.points,
                  spline.points + start,
-                 new_spline->tot_point * sizeof(MaskSplinePoint));
+                 new_spline.tot_point * sizeof(MaskSplinePoint));
 
-          tot_point = new_spline->tot_point;
+          tot_point = new_spline.tot_point;
 
           /* Update the active. */
           if (mask_layer.act_point) {
             ptrdiff_t act_index = mask_layer.act_point - &spline.points[start];
-            if (size_t(act_index) < new_spline->tot_point) {
-              mask_layer.act_point = &new_spline->points[act_index];
+            if (size_t(act_index) < new_spline.tot_point) {
+              mask_layer.act_point = &new_spline.points[act_index];
             }
           }
           if (mask_layer.act_spline) {
             if (mask_layer.act_spline == &spline) {
-              mask_layer.act_spline = new_spline;
+              mask_layer.act_spline = &new_spline;
             }
           }
 
           /* animation requires points added one by one */
           if (mask_layer.splines_shapes.first_) {
-            new_spline->tot_point = 0;
-            tot_point_shape_start = BKE_mask_layer_shape_spline_to_index(&mask_layer, new_spline);
+            new_spline.tot_point = 0;
+            tot_point_shape_start = BKE_mask_layer_shape_spline_to_index(mask_layer, &new_spline);
           }
 
           /* Select points and duplicate their UWs (if needed). */
-          for (b = 0, new_point = new_spline->points; b < tot_point; b++, new_point++) {
+          for (b = 0, new_point = new_spline.points; b < tot_point; b++, new_point++) {
             if (new_point->uw) {
               new_point->uw = MEM_dupalloc(new_point->uw);
             }
-            BKE_mask_point_select_set(new_point, true);
+            BKE_mask_point_select_set(*new_point, true);
 
             if (mask_layer.splines_shapes.first_) {
-              new_spline->tot_point++;
-              BKE_mask_layer_shape_changed_add(
-                  &mask_layer, tot_point_shape_start + b, true, false);
+              new_spline.tot_point++;
+              BKE_mask_layer_shape_changed_add(mask_layer, tot_point_shape_start + b, true, false);
             }
           }
 
           /* Clear cyclic flag if we didn't copy the whole spline. */
-          if (new_spline->flag & MASK_SPLINE_CYCLIC) {
+          if (new_spline.flag & MASK_SPLINE_CYCLIC) {
             if (start != 0 || end != spline.tot_point - 1) {
-              new_spline->flag &= ~MASK_SPLINE_CYCLIC;
+              new_spline.flag &= ~MASK_SPLINE_CYCLIC;
             }
           }
 
           /* Flush selection to splines. */
-          new_spline->flag |= MASK_SPLINE_SELECT;
+          new_spline.flag |= MASK_SPLINE_SELECT;
           spline.flag &= ~MASK_SPLINE_SELECT;
         }
         i++;
@@ -2263,9 +2264,9 @@ static wmOperatorStatus mask_duplicate_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
   return OPERATOR_FINISHED;
 }
@@ -2289,14 +2290,14 @@ void MASK_OT_duplicate(wmOperatorType *ot)
 
 static wmOperatorStatus copy_splines_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
-  MaskLayer *mask_layer = BKE_mask_layer_active(mask);
+  const Mask &mask = *CTX_data_edit_mask(C);
+  const MaskLayer *mask_layer = BKE_mask_layer_active(mask);
 
   if (mask_layer == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  BKE_mask_clipboard_copy_from_layer(mask_layer);
+  BKE_mask_clipboard_copy_from_layer(*mask_layer);
 
   return OPERATOR_FINISHED;
 }
@@ -2329,18 +2330,18 @@ static bool paste_splines_poll(bContext *C)
 
 static wmOperatorStatus paste_splines_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   MaskLayer *mask_layer = BKE_mask_layer_active(mask);
 
   if (mask_layer == nullptr) {
-    mask_layer = BKE_mask_layer_new(mask, "");
+    mask_layer = &BKE_mask_layer_new(mask, "");
   }
 
   BKE_mask_clipboard_paste_to_layer(CTX_data_main(C), mask_layer);
 
-  DEG_id_tag_update(&mask->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mask.id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_MASK | NA_EDITED, mask);
+  WM_event_add_notifier(*C, NC_MASK | NA_EDITED, &mask);
 
   return OPERATOR_FINISHED;
 }

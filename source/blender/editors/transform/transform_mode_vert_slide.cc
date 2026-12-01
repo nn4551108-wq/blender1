@@ -51,9 +51,9 @@ struct VertSlideData {
   float2 win_half;
 
  public:
-  void update_proj_mat(TransInfo *t, const TransDataContainer *tc)
+  void update_proj_mat(TransInfo &t, const TransDataContainer *tc)
   {
-    ARegion *region = t->region;
+    ARegion *region = t.region;
 
     if (region == nullptr) [[unlikely]] {
       this->win_half = {1.0f, 1.0f};
@@ -63,9 +63,9 @@ struct VertSlideData {
 
     this->win_half = {region->winx / 2.0f, region->winy / 2.0f};
 
-    if (t->spacetype == SPACE_VIEW3D) {
-      RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-      this->proj_mat = ED_view3d_ob_project_mat_get(rv3d, tc->obedit);
+    if (t.spacetype == SPACE_VIEW3D) {
+      const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
+      this->proj_mat = ED_view3d_ob_project_mat_get(rv3d, *tc->obedit);
 
       for (int i = 0; i < 4; i++) {
         this->proj_mat[i][0] *= this->win_half[0];
@@ -73,14 +73,14 @@ struct VertSlideData {
       }
     }
     else {
-      const View2D *v2d = static_cast<View2D *>(t->view);
+      const View2D *v2d = static_cast<View2D *>(t.view);
       ui::view2d_view_to_region_m4(v2d, this->proj_mat.ptr());
       this->proj_mat.location()[0] -= this->win_half[0];
       this->proj_mat.location()[1] -= this->win_half[1];
     }
   }
 
-  float2 project(const float3 &co)
+  float2 project(const float3 &co) const
   {
     return math::project_point(this->proj_mat, co).xy() + this->win_half;
   }
@@ -89,10 +89,10 @@ struct VertSlideData {
    * Run while moving the mouse to slide along the edge matching the mouse direction.
    * Update which edges are active for vertex slide using a world-space direction.
    */
-  void update_active_edges(TransInfo *t, const TransDataContainer *tc, const float3 &dir)
+  void update_active_edges(const TransInfo &t, const TransDataContainer &tc, const float3 &dir)
   {
-    const bool is_uv = (t->data_type == &TransConvertType_MeshUV);
-    const float4x4 &obmat = tc->obedit->object_to_world();
+    const bool is_uv = (t.data_type == &TransConvertType_MeshUV);
+    const float4x4 &obmat = tc.obedit->object_to_world();
 
     for (TransDataVertSlideVert &sv : this->sv) {
       if (sv.co_link_orig_3d.size() <= 1) {
@@ -135,13 +135,13 @@ struct VertSlideData {
   /**
    * Run once when initializing vert slide to find the reference edge.
    */
-  void update_active_vert(TransInfo * /*t*/, const float2 &mval_fl)
+  void update_active_vert(const TransInfo & /*t*/, const float2 &mval_fl)
   {
     /* Set the vertex to use as a reference for the mouse direction `curr_sv_index`. */
     float dist_min_sq = FLT_MAX;
 
     for (int i : this->sv.index_range()) {
-      TransDataVertSlideVert &sv = this->sv[i];
+      const TransDataVertSlideVert &sv = this->sv[i];
       const float2 co_2d = this->project(sv.co_orig_3d());
       const float dist_sq = len_squared_v2v2(mval_fl, co_2d);
       if (dist_sq < dist_min_sq) {
@@ -162,68 +162,68 @@ struct VertSlideParams {
   std::optional<float3> dir_3d;
 };
 
-static void vert_slide_update_input(TransInfo *t)
+static void vert_slide_update_input(TransInfo &t)
 {
-  VertSlideParams *slp = static_cast<VertSlideParams *>(t->custom.mode.data);
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
-  TransDataVertSlideVert *sv = &sld->sv[sld->curr_sv_index];
+  const VertSlideParams &slp = *static_cast<VertSlideParams *>(t.custom.mode.data);
+  TransDataContainer &tc = *transform_mode_container_first_ok(&t);
+  const VertSlideData &sld = *static_cast<VertSlideData *>(tc.custom.mode.data);
+  const TransDataVertSlideVert &sv = sld.sv[sld.curr_sv_index];
 
-  const float3 co_orig_3d = sv->co_orig_3d();
-  const float3 co_dest_3d = sv->co_dest_3d();
+  const float3 co_orig_3d = sv.co_orig_3d();
+  const float3 co_dest_3d = sv.co_dest_3d();
 
   int mval_ofs[2], mval_start[2], mval_end[2];
 
-  const float2 co_orig_2d = sld->project(co_orig_3d);
-  const float2 co_curr_2d = sld->project(co_dest_3d);
+  const float2 co_orig_2d = sld.project(co_orig_3d);
+  const float2 co_curr_2d = sld.project(co_dest_3d);
 
-  ARRAY_SET_ITEMS(mval_ofs, t->mouse.imval[0] - co_orig_2d[0], t->mouse.imval[1] - co_orig_2d[1]);
+  ARRAY_SET_ITEMS(mval_ofs, t.mouse.imval[0] - co_orig_2d[0], t.mouse.imval[1] - co_orig_2d[1]);
   ARRAY_SET_ITEMS(mval_start, co_orig_2d[0] + mval_ofs[0], co_orig_2d[1] + mval_ofs[1]);
   ARRAY_SET_ITEMS(mval_end, co_curr_2d[0] + mval_ofs[0], co_curr_2d[1] + mval_ofs[1]);
 
-  if (slp->flipped && slp->use_even) {
-    setCustomPoints(t, &t->mouse, mval_start, mval_end);
+  if (slp.flipped && slp.use_even) {
+    setCustomPoints(t, t.mouse, mval_start, mval_end);
   }
   else {
-    setCustomPoints(t, &t->mouse, mval_end, mval_start);
+    setCustomPoints(t, t.mouse, mval_end, mval_start);
   }
 }
 
-static void calcVertSlideCustomPoints(TransInfo *t)
+static void calcVertSlideCustomPoints(TransInfo &t)
 {
   vert_slide_update_input(t);
 
   /* #setCustomPoints isn't normally changing as the mouse moves,
    * in this case apply mouse input immediately so we don't refresh
    * with the value from the previous points. */
-  applyMouseInput(t, &t->mouse, t->mval, t->values);
+  applyMouseInput(t, t.mouse, t.mval, t.values);
 }
 
-static VertSlideData *createVertSlideVerts(TransInfo *t, TransDataContainer *tc)
+static VertSlideData *createVertSlideVerts(TransInfo &t, TransDataContainer *tc)
 {
-  VertSlideData *sld = MEM_new<VertSlideData>(__func__);
-  if (t->data_type == &TransConvertType_MeshUV) {
-    sld->sv = transform_mesh_uv_vert_slide_data_create(t, tc, sld->targets_buffer);
+  VertSlideData &sld = *MEM_new<VertSlideData>(__func__);
+  if (t.data_type == &TransConvertType_MeshUV) {
+    sld.sv = transform_mesh_uv_vert_slide_data_create(t, *tc, sld.targets_buffer);
   }
   else {
-    sld->sv = transform_mesh_vert_slide_data_create(tc, sld->targets_buffer);
+    sld.sv = transform_mesh_vert_slide_data_create(*tc, sld.targets_buffer);
   }
 
-  if (sld->sv.is_empty()) {
-    MEM_delete(sld);
+  if (sld.sv.is_empty()) {
+    MEM_delete(&sld);
     return nullptr;
   }
 
-  sld->curr_sv_index = 0;
-  sld->update_proj_mat(t, tc);
-  return sld;
+  sld.curr_sv_index = 0;
+  sld.update_proj_mat(t, tc);
+  return &sld;
 }
 
 static void freeVertSlideVerts(TransInfo * /*t*/,
                                TransDataContainer * /*tc*/,
                                TransCustomData *custom_data)
 {
-  VertSlideData *sld = static_cast<VertSlideData *>(custom_data->data);
+  const VertSlideData *sld = static_cast<VertSlideData *>(custom_data->data);
 
   if (!sld) {
     return;
@@ -260,7 +260,7 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
         if (event->val == KM_PRESS) {
           slp->use_even = !slp->use_even;
           if (slp->flipped) {
-            calcVertSlideCustomPoints(t);
+            calcVertSlideCustomPoints(*t);
           }
           slp->update_status_bar = true;
           return TREDRAW_HARD;
@@ -269,7 +269,7 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
       case EVT_FKEY:
         if (event->val == KM_PRESS) {
           slp->flipped = !slp->flipped;
-          calcVertSlideCustomPoints(t);
+          calcVertSlideCustomPoints(*t);
           slp->update_status_bar = true;
           return TREDRAW_HARD;
         }
@@ -278,7 +278,7 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
         /* Use like a modifier key. */
         if (event->val == KM_PRESS) {
           t->flag ^= T_ALT_TRANSFORM;
-          calcVertSlideCustomPoints(t);
+          calcVertSlideCustomPoints(*t);
           slp->update_status_bar = true;
           return TREDRAW_HARD;
         }
@@ -288,13 +288,13 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
         const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
         if (is_clamp) {
           const float2 delta = float2(event->mval) - t->mouse.imval;
-          if (const std::optional<float3> dir3_opt = mouse_delta_to_world_dir(t, delta)) {
+          if (const std::optional<float3> dir3_opt = mouse_delta_to_world_dir(*t, delta)) {
             const float3 &dir_unit = *dir3_opt;
             /* Update the slide direction for every selected object. */
             FOREACH_TRANS_DATA_CONTAINER (t, tc) {
               VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
               if (sld) {
-                sld->update_active_edges(t, tc, dir_unit);
+                sld->update_active_edges(*t, *tc, dir_unit);
               }
             }
             if (slp->op) {
@@ -305,7 +305,7 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
             slp->dir_3d = dir_unit;
           }
         }
-        calcVertSlideCustomPoints(t);
+        calcVertSlideCustomPoints(*t);
         break;
       }
       default:
@@ -317,18 +317,18 @@ static eRedrawFlag handleEventVertSlide(TransInfo *t, const wmEvent *event)
 
 static void drawVertSlide(TransInfo *t)
 {
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
+  TransDataContainer &tc = *transform_mode_container_first_ok(t);
+  const VertSlideData *sld = static_cast<VertSlideData *>(tc.custom.mode.data);
   if (sld) {
-    const VertSlideParams *slp = static_cast<const VertSlideParams *>(t->custom.mode.data);
+    const VertSlideParams &slp = *static_cast<const VertSlideParams *>(t->custom.mode.data);
     const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
 
     /* Non-Prop mode. */
     {
-      TransDataVertSlideVert *curr_sv = &sld->sv[sld->curr_sv_index];
+      const TransDataVertSlideVert &curr_sv = sld->sv[sld->curr_sv_index];
 
-      const float3 co_orig_3d_act = curr_sv->co_orig_3d();
-      const float3 co_dest_3d_act = curr_sv->co_dest_3d();
+      const float3 co_orig_3d_act = curr_sv.co_orig_3d();
+      const float3 co_dest_3d_act = curr_sv.co_dest_3d();
 
       const float ctrl_size = ui::theme::get_value_f(TH_FACEDOT_SIZE) + 1.5f;
       const float line_size = ui::theme::get_value_f(TH_OUTLINE_WIDTH) + 0.5f;
@@ -340,7 +340,7 @@ static void drawVertSlide(TransInfo *t)
 
       GPU_matrix_push();
       if (t->spacetype == SPACE_VIEW3D) {
-        GPU_matrix_mul(tc->obedit->object_to_world().ptr());
+        GPU_matrix_mul(tc.obedit->object_to_world().ptr());
       }
       else {
         GPU_matrix_scale_2f(1 / t->aspect[0], 1 / t->aspect[1]);
@@ -356,13 +356,13 @@ static void drawVertSlide(TransInfo *t)
 
       immBegin(GPU_PRIM_LINES, sld->sv.size() * 2);
       if (is_clamp) {
-        for (TransDataVertSlideVert &sv : sld->sv) {
+        for (const TransDataVertSlideVert &sv : sld->sv) {
           immVertex3fv(shdr_pos, sv.co_orig_3d());
           immVertex3fv(shdr_pos, sv.co_dest_3d());
         }
       }
       else {
-        for (TransDataVertSlideVert &sv : sld->sv) {
+        for (const TransDataVertSlideVert &sv : sld->sv) {
           const float3 co_orig_3d = sv.co_orig_3d();
           const float3 co_dest_3d = sv.co_dest_3d();
           float a[3], b[3];
@@ -386,7 +386,7 @@ static void drawVertSlide(TransInfo *t)
       immUniformThemeColorShadeAlpha(TH_VERTEX_ACTIVE, 80, alpha_shade);
 
       immBegin(GPU_PRIM_POINTS, 1);
-      immVertex3fv(shdr_pos, (slp->flipped && slp->use_even) ? co_dest_3d_act : co_orig_3d_act);
+      immVertex3fv(shdr_pos, (slp.flipped && slp.use_even) ? co_dest_3d_act : co_orig_3d_act);
       immEnd();
 
       immUnbindProgram();
@@ -399,7 +399,7 @@ static void drawVertSlide(TransInfo *t)
         GPU_matrix_push_projection();
         GPU_matrix_push();
         GPU_matrix_identity_set();
-        wmOrtho2_region_pixelspace(t->region);
+        wmOrtho2_region_pixelspace(*t->region);
 
         float3 co_orig_3d_cpy = co_orig_3d_act;
         if (t->spacetype != SPACE_VIEW3D) {
@@ -471,11 +471,11 @@ static void vert_slide_apply_elem(const TransDataVertSlideVert &sv,
 
 static void doVertSlide(TransInfo *t, float perc)
 {
-  VertSlideParams *slp = static_cast<VertSlideParams *>(t->custom.mode.data);
+  VertSlideParams &slp = *static_cast<VertSlideParams *>(t->custom.mode.data);
 
-  slp->perc = perc;
+  slp.perc = perc;
 
-  const bool use_even = slp->use_even;
+  const bool use_even = slp.use_even;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
@@ -485,38 +485,38 @@ static void doVertSlide(TransInfo *t, float perc)
 
     float tperc = perc;
     if (use_even) {
-      TransDataVertSlideVert *sv_curr = &sld->sv[sld->curr_sv_index];
-      const float edge_len_curr = len_v3v3(sv_curr->co_orig_3d(), sv_curr->co_dest_3d());
+      const TransDataVertSlideVert &sv_curr = sld->sv[sld->curr_sv_index];
+      const float edge_len_curr = len_v3v3(sv_curr.co_orig_3d(), sv_curr.co_dest_3d());
       tperc *= edge_len_curr;
     }
 
     for (TransDataVertSlideVert &sv : sld->sv) {
-      vert_slide_apply_elem(sv, tperc, use_even, slp->flipped, sv.td->loc);
+      vert_slide_apply_elem(sv, tperc, use_even, slp.flipped, sv.td->loc);
     }
   }
 }
 
-static void vert_slide_snap_apply(TransInfo *t, float *value)
+static void vert_slide_snap_apply(TransInfo &t, float *value)
 {
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
-  TransDataVertSlideVert *sv = &sld->sv[sld->curr_sv_index];
-  float3 co_orig_3d = sv->co_orig_3d();
-  float3 co_curr_3d = sv->co_dest_3d();
+  TransDataContainer &tc = *transform_mode_container_first_ok(&t);
+  const VertSlideData &sld = *static_cast<VertSlideData *>(tc.custom.mode.data);
+  const TransDataVertSlideVert &sv = sld.sv[sld.curr_sv_index];
+  float3 co_orig_3d = sv.co_orig_3d();
+  float3 co_curr_3d = sv.co_dest_3d();
 
   float snap_point[3], dvec[3];
-  if (tc->use_local_mat) {
-    mul_m4_v3(tc->mat, co_orig_3d);
-    mul_m4_v3(tc->mat, co_curr_3d);
+  if (tc.use_local_mat) {
+    mul_m4_v3(tc.mat, co_orig_3d);
+    mul_m4_v3(tc.mat, co_curr_3d);
   }
 
   getSnapPoint(t, dvec);
-  sub_v3_v3(dvec, t->tsnap.snap_source);
-  if (t->tsnap.target_type & (SCE_SNAP_TO_EDGE | SCE_SNAP_TO_FACE)) {
+  sub_v3_v3(dvec, t.tsnap.snap_source);
+  if (t.tsnap.target_type & (SCE_SNAP_TO_EDGE | SCE_SNAP_TO_FACE)) {
     float co_dir[3];
     sub_v3_v3v3(co_dir, co_curr_3d, co_orig_3d);
     normalize_v3(co_dir);
-    if (t->tsnap.target_type & SCE_SNAP_TO_EDGE) {
+    if (t.tsnap.target_type & SCE_SNAP_TO_EDGE) {
       transform_constraint_snap_axis_to_edge(t, co_dir, dvec);
     }
     else {
@@ -534,13 +534,13 @@ static void applyVertSlide(TransInfo *t)
   size_t ofs = 0;
   float final;
   const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
-  const bool is_constrained = !(is_clamp == false || hasNumInput(&t->num));
+  const bool is_constrained = !(is_clamp == false || hasNumInput(t->num));
 
   final = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_mixed_apply(t, &final);
-  if (!validSnap(t)) {
-    transform_snap_increment(t, &final);
+  transform_snap_mixed_apply(*t, &final);
+  if (!validSnap(*t)) {
+    transform_snap_increment(*t, &final);
   }
 
   /* Only do this so out of range values are not displayed. */
@@ -548,15 +548,15 @@ static void applyVertSlide(TransInfo *t)
     CLAMP(final, 0.0f, 1.0f);
   }
 
-  applyNumInput(&t->num, &final);
+  applyNumInput(t->num, &final);
 
   t->values_final[0] = final;
 
   /* Header string. */
   ofs += STRNCPY_UTF8_RLEN(MutableCStr(str).drop_front(ofs), IFACE_("Vertex Slide: "));
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
     ofs += STRNCPY_UTF8_RLEN(MutableCStr(str).drop_front(ofs), &c[0]);
   }
   else {
@@ -567,7 +567,7 @@ static void applyVertSlide(TransInfo *t)
   /* Do stuff here. */
   doVertSlide(t, final);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -579,20 +579,20 @@ static void vert_slide_status(TransInfo *t)
   }
   const wmKeyMap &keymap = *t->keymap;
 
-  VertSlideParams *slp = static_cast<VertSlideParams *>(t->custom.mode.data);
-  if (!slp->update_status_bar) {
+  VertSlideParams &slp = *static_cast<VertSlideParams *>(t->custom.mode.data);
+  if (!slp.update_status_bar) {
     return;
   }
-  slp->update_status_bar = false;
+  slp.update_status_bar = false;
 
-  const bool flipped = slp->flipped;
-  const bool use_even = slp->use_even;
+  const bool flipped = slp.flipped;
+  const bool use_even = slp.use_even;
   const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
   const bool is_precision = t->modifiers & MOD_PRECISION;
   const bool is_snap = t->modifiers & MOD_SNAP;
   const bool is_snap_invert = t->modifiers & MOD_SNAP_INVERT;
 
-  WorkspaceStatus status(t->context);
+  WorkspaceStatus status(*t->context);
   status.modal_keymap(IFACE_("Confirm"), keymap, TFM_MODAL_CONFIRM);
   status.modal_keymap(IFACE_("Cancel"), keymap, TFM_MODAL_CANCEL);
   status.modal_keymap(IFACE_("Snap"), keymap, TFM_MODAL_SNAP_TOGGLE, is_snap);
@@ -609,29 +609,29 @@ static void vert_slide_status(TransInfo *t)
   }
 }
 
-static void vert_slide_transform_matrix_fn(TransInfo *t, float mat_xform[4][4])
+static void vert_slide_transform_matrix_fn(TransInfo &t, float mat_xform[4][4])
 {
   float delta[3];
 
-  VertSlideParams *slp = static_cast<VertSlideParams *>(t->custom.mode.data);
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
-  TransDataVertSlideVert &sv_active = sld->sv[sld->curr_sv_index];
+  const VertSlideParams &slp = *static_cast<VertSlideParams *>(t.custom.mode.data);
+  TransDataContainer &tc = *transform_mode_container_first_ok(&t);
+  const VertSlideData &sld = *static_cast<VertSlideData *>(tc.custom.mode.data);
+  const TransDataVertSlideVert &sv_active = sld.sv[sld.curr_sv_index];
   float3 orig_co = sv_active.co_orig_3d();
   const float3 &loc_dst_act = sv_active.co_dest_3d();
 
-  float tperc = t->values_final[0];
-  if (slp->use_even) {
+  float tperc = t.values_final[0];
+  if (slp.use_even) {
     const float edge_len_curr = len_v3v3(orig_co, loc_dst_act);
     tperc *= edge_len_curr;
   }
 
   float3 final_co;
-  vert_slide_apply_elem(sv_active, tperc, slp->use_even, slp->flipped, final_co);
+  vert_slide_apply_elem(sv_active, tperc, slp.use_even, slp.flipped, final_co);
 
-  if (tc->use_local_mat) {
-    mul_m4_v3(tc->mat, orig_co);
-    mul_m4_v3(tc->mat, final_co);
+  if (tc.use_local_mat) {
+    mul_m4_v3(tc.mat, orig_co);
+    mul_m4_v3(tc.mat, final_co);
   }
 
   sub_v3_v3v3(delta, final_co, orig_co);
@@ -650,12 +650,12 @@ static void initVertSlide_ex(
   t->mode = TFM_VERT_SLIDE;
 
   {
-    VertSlideParams *slp = MEM_new<VertSlideParams>(__func__);
-    slp->use_even = use_even;
-    slp->flipped = flipped;
-    slp->perc = 0.0f;
-    slp->op = op;
-    slp->update_status_bar = true;
+    VertSlideParams &slp = *MEM_new<VertSlideParams>(__func__);
+    slp.use_even = use_even;
+    slp.flipped = flipped;
+    slp.perc = 0.0f;
+    slp.op = op;
+    slp.update_status_bar = true;
 
     if (!use_clamp) {
       t->flag |= T_ALT_TRANSFORM;
@@ -665,12 +665,12 @@ static void initVertSlide_ex(
       PropertyRNA *prop = RNA_struct_find_property(op->ptr, "direction");
       if (prop && RNA_property_is_set(op->ptr, prop)) {
         float3 d;
-        RNA_property_float_get_array(op->ptr, prop, d);
-        slp->dir_3d = math::normalize(d);
+        RNA_property_float_get_array(*op->ptr, prop, d);
+        slp.dir_3d = math::normalize(d);
       }
     }
 
-    t->custom.mode.data = slp;
+    t->custom.mode.data = &slp;
     t->custom.mode.use_free = false;
     t->custom.mode.free_cb = freeVertSlideParams;
   }
@@ -682,7 +682,7 @@ static void initVertSlide_ex(
       return *dir;
     }
     const float2 delta = float2(t->mval) - t->mouse.imval;
-    if (std::optional<float3> dir = mouse_delta_to_world_dir(t, delta); dir) {
+    if (std::optional<float3> dir = mouse_delta_to_world_dir(*t, delta); dir) {
       return *dir;
     }
     /* Fallback direction so the operator initializes before any mouse movement. */
@@ -690,10 +690,10 @@ static void initVertSlide_ex(
   }();
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    VertSlideData *sld = createVertSlideVerts(t, tc);
+    VertSlideData *sld = createVertSlideVerts(*t, tc);
     if (sld) {
-      sld->update_active_vert(t, t->mval);
-      sld->update_active_edges(t, tc, init_dir);
+      sld->update_active_vert(*t, t->mval);
+      sld->update_active_edges(*t, *tc, init_dir);
 
       tc->custom.mode.data = sld;
       tc->custom.mode.free_cb = freeVertSlideVerts;
@@ -707,8 +707,8 @@ static void initVertSlide_ex(
   }
 
   /* Set custom point first if you want value to be initialized by init. */
-  calcVertSlideCustomPoints(t);
-  initMouseInputMode(t, &t->mouse, INPUT_CUSTOM_RATIO);
+  calcVertSlideCustomPoints(*t);
+  initMouseInputMode(*t, t->mouse, INPUT_CUSTOM_RATIO);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
@@ -748,11 +748,11 @@ void transform_mode_vert_slide_reproject_input(TransInfo *t)
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     VertSlideData *sld = static_cast<VertSlideData *>(tc->custom.mode.data);
     if (sld) {
-      sld->update_proj_mat(t, tc);
+      sld->update_proj_mat(*t, tc);
     }
   }
 
-  vert_slide_update_input(t);
+  vert_slide_update_input(*t);
 }
 
 /** \} */

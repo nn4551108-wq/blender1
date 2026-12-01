@@ -60,14 +60,14 @@ struct SubsurfRuntimeData {
   int stats_totloop;
 };
 
-bke::subdiv::Settings BKE_subsurf_modifier_settings_init(const SubsurfModifierData *smd,
+bke::subdiv::Settings BKE_subsurf_modifier_settings_init(const SubsurfModifierData &smd,
                                                          bool use_render_params);
 
-bool BKE_subsurf_modifier_runtime_init(SubsurfModifierData *smd, bool use_render_params);
+bool BKE_subsurf_modifier_runtime_init(SubsurfModifierData &smd, bool use_render_params);
 
-bool BKE_subsurf_modifier_use_custom_loop_normals(const SubsurfModifierData *smd,
+bool BKE_subsurf_modifier_use_custom_loop_normals(const SubsurfModifierData &smd,
                                                   const Mesh *mesh);
-bool BKE_subsurf_modifier_has_split_normals(const SubsurfModifierData *smd, const Mesh *mesh);
+bool BKE_subsurf_modifier_has_split_normals(const SubsurfModifierData &smd, const Mesh *mesh);
 
 /**
  * Return true if GPU subdivision evaluation is disabled by force due to incompatible mesh or
@@ -81,15 +81,15 @@ bool BKE_subsurf_modifier_force_disable_gpu_evaluation_for_mesh(const SubsurfMod
  * the modifier is in the right place in the modifier stack, only if the settings and
  * GPU are compatible.
  */
-bool BKE_subsurf_modifier_can_do_gpu_subdiv(const SubsurfModifierData *smd, const Mesh *mesh);
+bool BKE_subsurf_modifier_can_do_gpu_subdiv(const SubsurfModifierData &smd, const Mesh *mesh);
 
-inline bool BKE_subsurf_modifier_has_gpu_subdiv(const Mesh *mesh)
+inline bool BKE_subsurf_modifier_has_gpu_subdiv(const Mesh &mesh)
 {
-  SubsurfRuntimeData *runtime_data = mesh->runtime->subsurf_runtime_data;
+  const SubsurfRuntimeData *runtime_data = mesh.runtime->subsurf_runtime_data;
   return runtime_data && runtime_data->has_gpu_subdiv;
 }
 
-extern void (*BKE_subsurf_modifier_free_gpu_cache_cb)(bke::subdiv::Subdiv *subdiv);
+extern void (*BKE_subsurf_modifier_free_gpu_cache_cb)(bke::subdiv::Subdiv &subdiv);
 
 /**
  * Main goal of this function is to give usable subdivision surface descriptor

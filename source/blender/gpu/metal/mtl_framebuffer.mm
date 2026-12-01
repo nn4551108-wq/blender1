@@ -651,7 +651,7 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
           }
 
           /* Check stencil component -- if supplied texture format supports stencil. */
-          TextureFormat format = GPU_texture_format(attach.tex);
+          TextureFormat format = GPU_texture_format(*attach.tex);
           bool use_stencil = (type == GPU_FB_DEPTH_STENCIL_ATTACHMENT) &&
                              (format == TextureFormat::SFLOAT_32_DEPTH_UINT_8);
           if (use_stencil) {
@@ -737,9 +737,9 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
     /* Ensure size is correctly assigned. */
     GPUAttachment &attach = attachments_[first_attachment];
     int size[3];
-    GPU_texture_get_mipmap_size(attach.tex, attach.mip, size);
+    GPU_texture_get_mipmap_size(*attach.tex, attach.mip, size);
     this->size_set(size[0], size[1]);
-    srgb_ = (GPU_texture_format(attach.tex) == TextureFormat::SRGBA_8_8_8_8);
+    srgb_ = (GPU_texture_format(*attach.tex) == TextureFormat::SRGBA_8_8_8_8);
   }
 
   /* We have now updated our internal structures. */

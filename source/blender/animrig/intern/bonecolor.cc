@@ -39,8 +39,8 @@ const ThemeWireColor *BoneColor::effective_color() const
     return &this->custom;
   }
 
-  const bTheme *btheme = ui::theme::theme_get();
-  return &btheme->tarm[(color_index - 1)];
+  const bTheme &btheme = *ui::theme::theme_get();
+  return &btheme.tarm[(color_index - 1)];
 }
 
 bool BoneColor::operator==(const BoneColor &other) const

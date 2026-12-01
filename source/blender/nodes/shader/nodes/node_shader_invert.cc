@@ -26,13 +26,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Color"_ustr);
 }
 
-static int gpu_shader_invert(GPUMaterial *mat,
-                             bNode *node,
+static int gpu_shader_invert(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "invert", in, out);
+  return GPU_stack_link(mat, &node, "invert", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -53,7 +53,7 @@ void register_node_type_sh_invert()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeInvert"_ustr, SH_NODE_INVERT);
+  sh_node_type_base(ntype, "ShaderNodeInvert"_ustr, SH_NODE_INVERT);
   ntype.ui_name = "Invert Color";
   ntype.ui_description = "Invert a color, producing a negative";
   ntype.enum_name_legacy = "INVERT";

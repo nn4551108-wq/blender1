@@ -215,7 +215,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSDFGridBoolean"_ustr, GEO_NODE_SDF_GRID_BOOLEAN);
+  geo_node_type_base(ntype, "GeometryNodeSDFGridBoolean"_ustr, GEO_NODE_SDF_GRID_BOOLEAN);
   ntype.ui_name = "SDF Grid Boolean";
   ntype.ui_description = "Cut, subtract, or join multiple SDF volume grid inputs";
   ntype.enum_name_legacy = "SDF_GRID_BOOLEAN";

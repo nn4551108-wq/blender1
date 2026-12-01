@@ -83,15 +83,15 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryAttributeCapture *data = MEM_new<NodeGeometryAttributeCapture>(__func__);
-  data->domain = int8_t(AttrDomain::Point);
-  node->storage = data;
+  NodeGeometryAttributeCapture &data = *MEM_new<NodeGeometryAttributeCapture>(__func__);
+  data.domain = int8_t(AttrDomain::Point);
+  node->storage = &data;
 }
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode &node = *static_cast<bNode *>(ptr->data);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *static_cast<bNode *>(ptr->data);
 
   layout.prop(ptr, "domain", UI_ITEM_NONE, "", ICON_NONE);
 
@@ -99,7 +99,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
           C, "capture_attribute_items", false, IFACE_("Capture Items")))
   {
     socket_items::ui::draw_items_list_with_operators<CaptureAttributeItemsAccessor>(
-        C, panel, tree, node);
+        C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<CaptureAttributeItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -232,18 +232,18 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
       params.ntree, params.node, params.node, params.link);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<CaptureAttributeItemsAccessor>(*node);
-  MEM_delete(reinterpret_cast<NodeGeometryAttributeCapture *>(node->storage));
+  socket_items::destruct_array<CaptureAttributeItemsAccessor>(node);
+  MEM_delete(reinterpret_cast<NodeGeometryAttributeCapture *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeGeometryAttributeCapture &src_storage = node_storage(*src_node);
-  NodeGeometryAttributeCapture *dst_storage = MEM_new<NodeGeometryAttributeCapture>(
+  NodeGeometryAttributeCapture &dst_storage = *MEM_new<NodeGeometryAttributeCapture>(
       __func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<CaptureAttributeItemsAccessor>(*src_node, *dst_node);
 }
@@ -283,10 +283,10 @@ static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<CaptureAttributeItemsAccessor>(&writer, node);
+  socket_items::blend_write<CaptureAttributeItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<CaptureAttributeItemsAccessor>(&reader, node);
 }
@@ -294,7 +294,7 @@ static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCaptureAttribute"_ustr, GEO_NODE_CAPTURE_ATTRIBUTE);
+  geo_node_type_base(ntype, "GeometryNodeCaptureAttribute"_ustr, GEO_NODE_CAPTURE_ATTRIBUTE);
   ntype.ui_name = "Capture Attribute";
   ntype.ui_description =
       "Store the result of a field on a geometry and output the data as a node socket. Allows "

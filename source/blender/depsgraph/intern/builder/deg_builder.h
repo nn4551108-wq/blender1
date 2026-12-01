@@ -28,14 +28,14 @@ class DepsgraphBuilder {
  public:
   virtual ~DepsgraphBuilder() = default;
 
-  virtual bool need_pull_base_into_graph(const Base *base);
+  virtual bool need_pull_base_into_graph(const Base &base);
 
   virtual bool is_object_visibility_animated(const Object *object);
-  virtual bool is_modifier_visibility_animated(const Object *object, const ModifierData *modifier);
+  virtual bool is_modifier_visibility_animated(const Object &object, const ModifierData *modifier);
 
-  virtual bool check_pchan_has_bbone(const Object *object, const bPoseChannel *pchan);
-  virtual bool check_pchan_has_bbone_segments(const Object *object, const bPoseChannel *pchan);
-  virtual bool check_pchan_has_bbone_segments(const Object *object, const char *bone_name);
+  virtual bool check_pchan_has_bbone(const Object &object, const bPoseChannel *pchan);
+  virtual bool check_pchan_has_bbone_segments(const Object &object, const bPoseChannel *pchan);
+  virtual bool check_pchan_has_bbone_segments(const Object &object, const char *bone_name);
 
   /**
    * If `target_prop` + `rna_path` uses indirection via the `scene.camera` pointer, returns
@@ -55,9 +55,9 @@ class DepsgraphBuilder {
   DepsgraphBuilderCache *cache_;
 };
 
-bool deg_check_id_in_depsgraph(const Depsgraph *graph, ID *id_orig);
-bool deg_check_base_in_depsgraph(const Depsgraph *graph, Base *base);
-void deg_graph_build_finalize(Main *bmain, Depsgraph *graph);
+bool deg_check_id_in_depsgraph(const Depsgraph &graph, const ID *id_orig);
+bool deg_check_base_in_depsgraph(const Depsgraph &graph, const Base &base);
+void deg_graph_build_finalize(Main *bmain, Depsgraph &graph);
 
 }  // namespace deg
 }  // namespace blender

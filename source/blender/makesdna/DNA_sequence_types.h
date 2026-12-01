@@ -491,13 +491,13 @@ struct Strip {
 
   /** Timeline frame where the content starts. Setting it will also move strip handles. */
   float content_start() const;
-  void content_start_set(const Scene *scene, int timeline_frame);
+  void content_start_set(const Scene &scene, int timeline_frame);
 
   /** Timeline frame where the underlying content ends. */
-  float content_end(const Scene *scene) const;
+  float content_end(const Scene &scene) const;
 
   /** Timeline frames spanned by the content after frame rate adjustment and retiming. */
-  int content_duration(const Scene *scene) const;
+  int content_duration(const Scene &scene) const;
 
   /**
    * Number of frames in the source before any frame rate adjustment or retiming.
@@ -514,8 +514,8 @@ struct Strip {
   /** Timeline frames of the handles. Setting them does not move the content. */
   int left_handle() const;
   int right_handle(const Scene *scene) const;
-  void left_handle_set(const Scene *scene, int timeline_frame);
-  void right_handle_set(const Scene *scene, int timeline_frame);
+  void left_handle_set(const Scene &scene, int timeline_frame);
+  void right_handle_set(const Scene &scene, int timeline_frame);
 
   /**
    * Set both left and right handles of a strip at once.
@@ -542,7 +542,7 @@ struct Strip {
   float source_playback_rate_factor(float scene_fps) const;
 
   /** Frame rate of the source media, or 0 if unsupported or it can't be loaded. */
-  float source_fps(Scene *scene);
+  float source_fps(const Scene *scene);
 
   /**
    * Sound offset rounded to whole frames, or 0 for non-sound strips.

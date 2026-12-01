@@ -49,9 +49,9 @@
 
 namespace blender {
 
-static Array<int, 0> *facepa_array(ExplodeModifierData *emd)
+static Array<int, 0> *facepa_array(ExplodeModifierData &emd)
 {
-  return static_cast<Array<int, 0> *>(emd->facepa);
+  return static_cast<Array<int, 0> *>(emd.facepa);
 }
 
 static void init_data(ModifierData *md)
@@ -61,63 +61,63 @@ static void init_data(ModifierData *md)
 }
 static void free_data(ModifierData *md)
 {
-  ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(md);
+  ExplodeModifierData &emd = *reinterpret_cast<ExplodeModifierData *>(md);
 
-  if (emd->facepa) {
+  if (emd.facepa) {
     MEM_delete(facepa_array(emd));
-    emd->facepa = nullptr;
+    emd.facepa = nullptr;
   }
 }
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
 #if 0
   const ExplodeModifierData *emd = (const ExplodeModifierData *)md;
 #endif
-  ExplodeModifierData *temd = reinterpret_cast<ExplodeModifierData *>(target);
+  ExplodeModifierData &temd = reinterpret_cast<ExplodeModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
-  temd->facepa = nullptr;
+  temd.facepa = nullptr;
 }
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(md);
+  const ExplodeModifierData &emd = *reinterpret_cast<ExplodeModifierData *>(md);
 
-  if (emd->vgroup) {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (emd.vgroup) {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
-static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *psmd, Mesh *mesh)
+static void createFacepa(ExplodeModifierData &emd, ParticleSystemModifierData &psmd, Mesh &mesh)
 {
-  ParticleSystem *psys = psmd->psys;
+  const ParticleSystem &psys = *psmd.psys;
   MFace *fa = nullptr, *mface = nullptr;
-  ParticleData *pa;
+  const ParticleData *pa;
   RNG *rng;
   float center[3];
   int *facepa = nullptr, *vertpa = nullptr, totvert = 0, totface = 0, totpart = 0;
   int i, p, v1, v2, v3, v4 = 0;
-  const bool invert_vgroup = (emd->flag & eExplodeFlag_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (emd.flag & eExplodeFlag_INVERT_VGROUP) != 0;
 
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
   mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-  totvert = mesh->verts_num;
-  totface = mesh->totface_legacy;
-  totpart = psmd->psys->totpart;
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
+  totvert = mesh.verts_num;
+  totface = mesh.totface_legacy;
+  totpart = psmd.psys->totpart;
 
-  rng = BLI_rng_new_srandom(psys->seed);
+  rng = &BLI_rng_new_srandom(psys.seed);
 
-  if (emd->facepa) {
+  if (emd.facepa) {
     MEM_delete(facepa_array(emd));
   }
-  auto *facepa_array = MEM_new<Array<int, 0>>(__func__, totface, 0);
-  emd->facepa = facepa_array;
-  facepa = facepa_array->data();
+  auto &facepa_array = *MEM_new<Array<int, 0>>(__func__, totface, 0);
+  emd.facepa = &facepa_array;
+  facepa = facepa_array.data();
 
   vertpa = MEM_new_array_zeroed<int>(totvert, __func__);
 
@@ -130,13 +130,13 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
   }
 
   /* set protected verts */
-  if (emd->vgroup) {
-    const MDeformVert *dvert = mesh->deform_verts().data();
+  if (emd.vgroup) {
+    const MDeformVert *dvert = mesh.deform_verts().data();
     if (dvert) {
-      const int defgrp_index = emd->vgroup - 1;
+      const int defgrp_index = emd.vgroup - 1;
       for (i = 0; i < totvert; i++, dvert++) {
         float val = BLI_rng_get_float(rng);
-        val = (1.0f - emd->protect) * val + emd->protect * 0.5f;
+        val = (1.0f - emd.protect) * val + emd.protect * 0.5f;
         const float weight = invert_vgroup ? 1.0f - BKE_defvert_find_weight(dvert, defgrp_index) :
                                              BKE_defvert_find_weight(dvert, defgrp_index);
         if (val < weight) {
@@ -148,9 +148,9 @@ static void createFacepa(ExplodeModifierData *emd, ParticleSystemModifierData *p
 
   /* make tree of emitter locations */
   Array<float3> emitter_positions(totpart);
-  for (p = 0, pa = psys->particles; p < totpart; p++, pa++) {
-    psys_particle_on_emitter(psmd,
-                             psys->part->from,
+  for (p = 0, pa = psys.particles; p < totpart; p++, pa++) {
+    psys_particle_on_emitter(&psmd,
+                             psys.part->from,
                              pa->num,
                              pa->num_dmcache,
                              pa->fuv,
@@ -218,13 +218,13 @@ static const short add_faces[24] = {
     0, 0, 0, 2, 0, 1, 2, 2, 0, 2, 1, 2, 2, 2, 2, 3, 0, 0, 0, 1, 0, 1, 1, 2,
 };
 
-static MFace *get_dface(Mesh *mesh, Mesh *split, int cur, int i, MFace *mf)
+static MFace &get_dface(const Mesh &mesh, Mesh &split, int cur, int i, const MFace &mf)
 {
   MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&split->fdata_legacy, CD_MFACE, split->totface_legacy));
-  MFace *df = &mfaces[cur];
-  CustomData_copy_data(&mesh->fdata_legacy, &split->fdata_legacy, i, cur, 1);
-  *df = *mf;
+      CustomData_get_layer_for_write(split.fdata_legacy, CD_MFACE, split.totface_legacy));
+  MFace &df = mfaces[cur];
+  CustomData_copy_data(mesh.fdata_legacy, split.fdata_legacy, i, cur, 1);
+  df = mf;
   return df;
 }
 
@@ -244,9 +244,9 @@ static MFace *get_dface(Mesh *mesh, Mesh *split, int cur, int i, MFace *mf)
 #define GET_ES(v1, v2) edgecut_get(eh, v1, v2)
 #define INT_UV(uvf, c0, c1) mid_v2_v2v2(uvf, mf->uv[c0], mf->uv[c1])
 
-static void remap_faces_3_6_9_12(Mesh *mesh,
-                                 Mesh *split,
-                                 MFace *mf,
+static void remap_faces_3_6_9_12(const Mesh &mesh,
+                                 Mesh &split,
+                                 const MFace &mf,
                                  int *facepa,
                                  const int *vertpa,
                                  int i,
@@ -257,46 +257,46 @@ static void remap_faces_3_6_9_12(Mesh *mesh,
                                  int v3,
                                  int v4)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
-  MFace *df3 = get_dface(mesh, split, cur + 2, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df3 = get_dface(mesh, split, cur + 2, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = GET_ES(v1, v2);
-  df1->v3 = GET_ES(v2, v3);
-  df1->v4 = v3;
-  df1->flag |= ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = GET_ES(v1, v2);
+  df1.v3 = GET_ES(v2, v3);
+  df1.v4 = v3;
+  df1.flag |= ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v2];
-  df2->v1 = GET_ES(v1, v2);
-  df2->v2 = v2;
-  df2->v3 = GET_ES(v2, v3);
-  df2->v4 = 0;
-  df2->flag &= ~ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v2);
+  df2.v2 = v2;
+  df2.v3 = GET_ES(v2, v3);
+  df2.v4 = 0;
+  df2.flag &= ~ME_FACE_SEL;
 
   facepa[cur + 2] = vertpa[v1];
-  df3->v1 = v1;
-  df3->v2 = v3;
-  df3->v3 = v4;
-  df3->v4 = 0;
-  df3->flag &= ~ME_FACE_SEL;
+  df3.v1 = v1;
+  df3.v2 = v3;
+  df3.v3 = v4;
+  df3.v4 = 0;
+  df3.flag &= ~ME_FACE_SEL;
 }
 
 static void remap_uvs_3_6_9_12(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
 {
   MTFace *mf, *df1, *df2, *df3;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     df3 = df1 + 2;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -314,9 +314,9 @@ static void remap_uvs_3_6_9_12(
   }
 }
 
-static void remap_faces_5_10(Mesh *mesh,
-                             Mesh *split,
-                             MFace *mf,
+static void remap_faces_5_10(const Mesh &mesh,
+                             Mesh &split,
+                             const MFace &mf,
                              int *facepa,
                              const int *vertpa,
                              int i,
@@ -327,37 +327,37 @@ static void remap_faces_5_10(Mesh *mesh,
                              int v3,
                              int v4)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = v2;
-  df1->v3 = GET_ES(v2, v3);
-  df1->v4 = GET_ES(v1, v4);
-  df1->flag |= ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = v2;
+  df1.v3 = GET_ES(v2, v3);
+  df1.v4 = GET_ES(v1, v4);
+  df1.flag |= ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v3];
-  df2->v1 = GET_ES(v1, v4);
-  df2->v2 = GET_ES(v2, v3);
-  df2->v3 = v3;
-  df2->v4 = v4;
-  df2->flag |= ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v4);
+  df2.v2 = GET_ES(v2, v3);
+  df2.v3 = v3;
+  df2.v4 = v4;
+  df2.flag |= ME_FACE_SEL;
 }
 
 static void remap_uvs_5_10(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
 {
   MTFace *mf, *df1, *df2;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -372,9 +372,9 @@ static void remap_uvs_5_10(
   }
 }
 
-static void remap_faces_15(Mesh *mesh,
-                           Mesh *split,
-                           MFace *mf,
+static void remap_faces_15(const Mesh &mesh,
+                           Mesh &split,
+                           const MFace &mf,
                            int *facepa,
                            const int *vertpa,
                            int i,
@@ -385,55 +385,55 @@ static void remap_faces_15(Mesh *mesh,
                            int v3,
                            int v4)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
-  MFace *df3 = get_dface(mesh, split, cur + 2, i, mf);
-  MFace *df4 = get_dface(mesh, split, cur + 3, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df3 = get_dface(mesh, split, cur + 2, i, mf);
+  MFace &df4 = get_dface(mesh, split, cur + 3, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = GET_ES(v1, v2);
-  df1->v3 = GET_ES(v1, v3);
-  df1->v4 = GET_ES(v1, v4);
-  df1->flag |= ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = GET_ES(v1, v2);
+  df1.v3 = GET_ES(v1, v3);
+  df1.v4 = GET_ES(v1, v4);
+  df1.flag |= ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v2];
-  df2->v1 = GET_ES(v1, v2);
-  df2->v2 = v2;
-  df2->v3 = GET_ES(v2, v3);
-  df2->v4 = GET_ES(v1, v3);
-  df2->flag |= ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v2);
+  df2.v2 = v2;
+  df2.v3 = GET_ES(v2, v3);
+  df2.v4 = GET_ES(v1, v3);
+  df2.flag |= ME_FACE_SEL;
 
   facepa[cur + 2] = vertpa[v3];
-  df3->v1 = GET_ES(v1, v3);
-  df3->v2 = GET_ES(v2, v3);
-  df3->v3 = v3;
-  df3->v4 = GET_ES(v3, v4);
-  df3->flag |= ME_FACE_SEL;
+  df3.v1 = GET_ES(v1, v3);
+  df3.v2 = GET_ES(v2, v3);
+  df3.v3 = v3;
+  df3.v4 = GET_ES(v3, v4);
+  df3.flag |= ME_FACE_SEL;
 
   facepa[cur + 3] = vertpa[v4];
-  df4->v1 = GET_ES(v1, v4);
-  df4->v2 = GET_ES(v1, v3);
-  df4->v3 = GET_ES(v3, v4);
-  df4->v4 = v4;
-  df4->flag |= ME_FACE_SEL;
+  df4.v1 = GET_ES(v1, v4);
+  df4.v2 = GET_ES(v1, v3);
+  df4.v3 = GET_ES(v3, v4);
+  df4.v4 = v4;
+  df4.flag |= ME_FACE_SEL;
 }
 
 static void remap_uvs_15(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
 {
   MTFace *mf, *df1, *df2, *df3, *df4;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     df3 = df1 + 2;
     df4 = df1 + 3;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -458,9 +458,9 @@ static void remap_uvs_15(
   }
 }
 
-static void remap_faces_7_11_13_14(Mesh *mesh,
-                                   Mesh *split,
-                                   MFace *mf,
+static void remap_faces_7_11_13_14(const Mesh &mesh,
+                                   Mesh &split,
+                                   const MFace &mf,
                                    int *facepa,
                                    const int *vertpa,
                                    int i,
@@ -471,46 +471,46 @@ static void remap_faces_7_11_13_14(Mesh *mesh,
                                    int v3,
                                    int v4)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
-  MFace *df3 = get_dface(mesh, split, cur + 2, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df3 = get_dface(mesh, split, cur + 2, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = GET_ES(v1, v2);
-  df1->v3 = GET_ES(v2, v3);
-  df1->v4 = GET_ES(v1, v4);
-  df1->flag |= ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = GET_ES(v1, v2);
+  df1.v3 = GET_ES(v2, v3);
+  df1.v4 = GET_ES(v1, v4);
+  df1.flag |= ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v2];
-  df2->v1 = GET_ES(v1, v2);
-  df2->v2 = v2;
-  df2->v3 = GET_ES(v2, v3);
-  df2->v4 = 0;
-  df2->flag &= ~ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v2);
+  df2.v2 = v2;
+  df2.v3 = GET_ES(v2, v3);
+  df2.v4 = 0;
+  df2.flag &= ~ME_FACE_SEL;
 
   facepa[cur + 2] = vertpa[v4];
-  df3->v1 = GET_ES(v1, v4);
-  df3->v2 = GET_ES(v2, v3);
-  df3->v3 = v3;
-  df3->v4 = v4;
-  df3->flag |= ME_FACE_SEL;
+  df3.v1 = GET_ES(v1, v4);
+  df3.v2 = GET_ES(v2, v3);
+  df3.v3 = v3;
+  df3.v4 = v4;
+  df3.flag |= ME_FACE_SEL;
 }
 
 static void remap_uvs_7_11_13_14(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2, int c3)
 {
   MTFace *mf, *df1, *df2, *df3;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     df3 = df1 + 2;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -529,9 +529,9 @@ static void remap_uvs_7_11_13_14(
   }
 }
 
-static void remap_faces_19_21_22(Mesh *mesh,
-                                 Mesh *split,
-                                 MFace *mf,
+static void remap_faces_19_21_22(const Mesh &mesh,
+                                 Mesh &split,
+                                 const MFace &mf,
                                  int *facepa,
                                  const int *vertpa,
                                  int i,
@@ -541,37 +541,37 @@ static void remap_faces_19_21_22(Mesh *mesh,
                                  int v2,
                                  int v3)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = GET_ES(v1, v2);
-  df1->v3 = GET_ES(v1, v3);
-  df1->v4 = 0;
-  df1->flag &= ~ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = GET_ES(v1, v2);
+  df1.v3 = GET_ES(v1, v3);
+  df1.v4 = 0;
+  df1.flag &= ~ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v2];
-  df2->v1 = GET_ES(v1, v2);
-  df2->v2 = v2;
-  df2->v3 = v3;
-  df2->v4 = GET_ES(v1, v3);
-  df2->flag |= ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v2);
+  df2.v2 = v2;
+  df2.v3 = v3;
+  df2.v4 = GET_ES(v1, v3);
+  df2.flag |= ME_FACE_SEL;
 }
 
 static void remap_uvs_19_21_22(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2)
 {
   MTFace *mf, *df1, *df2;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -585,9 +585,9 @@ static void remap_uvs_19_21_22(
   }
 }
 
-static void remap_faces_23(Mesh *mesh,
-                           Mesh *split,
-                           MFace *mf,
+static void remap_faces_23(const Mesh &mesh,
+                           Mesh &split,
+                           const MFace &mf,
                            int *facepa,
                            const int *vertpa,
                            int i,
@@ -597,45 +597,45 @@ static void remap_faces_23(Mesh *mesh,
                            int v2,
                            int v3)
 {
-  MFace *df1 = get_dface(mesh, split, cur, i, mf);
-  MFace *df2 = get_dface(mesh, split, cur + 1, i, mf);
-  MFace *df3 = get_dface(mesh, split, cur + 2, i, mf);
+  MFace &df1 = get_dface(mesh, split, cur, i, mf);
+  MFace &df2 = get_dface(mesh, split, cur + 1, i, mf);
+  MFace &df3 = get_dface(mesh, split, cur + 2, i, mf);
 
   facepa[cur] = vertpa[v1];
-  df1->v1 = v1;
-  df1->v2 = GET_ES(v1, v2);
-  df1->v3 = GET_ES(v2, v3);
-  df1->v4 = GET_ES(v1, v3);
-  df1->flag |= ME_FACE_SEL;
+  df1.v1 = v1;
+  df1.v2 = GET_ES(v1, v2);
+  df1.v3 = GET_ES(v2, v3);
+  df1.v4 = GET_ES(v1, v3);
+  df1.flag |= ME_FACE_SEL;
 
   facepa[cur + 1] = vertpa[v2];
-  df2->v1 = GET_ES(v1, v2);
-  df2->v2 = v2;
-  df2->v3 = GET_ES(v2, v3);
-  df2->v4 = 0;
-  df2->flag &= ~ME_FACE_SEL;
+  df2.v1 = GET_ES(v1, v2);
+  df2.v2 = v2;
+  df2.v3 = GET_ES(v2, v3);
+  df2.v4 = 0;
+  df2.flag &= ~ME_FACE_SEL;
 
   facepa[cur + 2] = vertpa[v3];
-  df3->v1 = GET_ES(v1, v3);
-  df3->v2 = GET_ES(v2, v3);
-  df3->v3 = v3;
-  df3->v4 = 0;
-  df3->flag &= ~ME_FACE_SEL;
+  df3.v1 = GET_ES(v1, v3);
+  df3.v2 = GET_ES(v2, v3);
+  df3.v3 = v3;
+  df3.v4 = 0;
+  df3.flag &= ~ME_FACE_SEL;
 }
 
 static void remap_uvs_23(
-    Mesh *mesh, Mesh *split, int layers_num, int i, int cur, int c0, int c1, int c2)
+    Mesh &mesh, Mesh &split, int layers_num, int i, int cur, int c0, int c1, int c2)
 {
   MTFace *mf, *df1, *df2;
   int l;
 
   for (l = 0; l < layers_num; l++) {
-    mf = static_cast<MTFace *>(CustomData_get_layer_n_for_write(
-        &split->fdata_legacy, CD_MTFACE, l, split->totface_legacy));
+    mf = static_cast<MTFace *>(
+        CustomData_get_layer_n_for_write(split.fdata_legacy, CD_MTFACE, l, split.totface_legacy));
     df1 = mf + cur;
     df2 = df1 + 1;
     mf = static_cast<MTFace *>(
-        CustomData_get_layer_n_for_write(&mesh->fdata_legacy, CD_MTFACE, l, mesh->totface_legacy));
+        CustomData_get_layer_n_for_write(mesh.fdata_legacy, CD_MTFACE, l, mesh.totface_legacy));
     mf += i;
 
     copy_v2_v2(df1->uv[0], mf->uv[c0]);
@@ -653,15 +653,15 @@ static void remap_uvs_23(
   }
 }
 
-static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
+static Mesh &cutEdges(ExplodeModifierData &emd, Mesh &mesh)
 {
   Mesh *split_m;
   MFace *mf = nullptr, *df1 = nullptr;
   MFace *mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
   float *dupve;
-  int totvert = mesh->verts_num;
-  int totface = mesh->totface_legacy;
+  int totvert = mesh.verts_num;
+  int totface = mesh.totface_legacy;
 
   int *facesplit = MEM_new_array_zeroed<int>(totface, __func__);
   int *vertpa = MEM_new_array_zeroed<int>(totvert, __func__);
@@ -735,15 +735,15 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
     totfsplit += add_faces[*fs];
   }
 
-  split_m = BKE_mesh_new_nomain_from_template_ex(
+  split_m = &BKE_mesh_new_nomain_from_template_ex(
       mesh, totesplit, 0, totface + totfsplit, 0, 0, CD_MASK_EVERYTHING);
 
-  layers_num = CustomData_number_of_layers(&split_m->fdata_legacy, CD_MTFACE);
+  layers_num = CustomData_number_of_layers(split_m->fdata_legacy, CD_MTFACE);
 
   MutableSpan<float3> split_m_positions = split_m->vert_positions_for_write();
 
   /* copy new faces & verts (is it really this painful with custom data??) */
-  bke::LegacyMeshInterpolator vert_interp(*mesh, *split_m, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator vert_interp(mesh, *split_m, bke::AttrDomain::Point);
   for (i = 0; i < totvert; i++) {
     vert_interp.copy(i, i, 1);
   }
@@ -754,11 +754,11 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
    * later interpreted as triangles, for this to work right I think we probably
    * have to stop using tessface. */
 
-  auto *facepa_array = MEM_new<Array<int, 0>>(
+  auto &facepa_array = *MEM_new<Array<int, 0>>(
       __func__, size_t(totface) + (size_t(totfsplit) * 2), 0);
-  facepa = facepa_array->data();
+  facepa = facepa_array.data();
   // memcpy(facepa, emd->facepa, totface*sizeof(int));
-  emd->facepa = facepa_array;
+  emd.facepa = &facepa_array;
 
   /* create new verts */
   for (const auto [edge, esplit] : edgehash.items()) {
@@ -817,24 +817,25 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
       case 9:
       case 12:
         remap_faces_3_6_9_12(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
         if (layers_num) {
-          remap_uvs_3_6_9_12(mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
+          remap_uvs_3_6_9_12(
+              mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
         }
         break;
       case 5:
       case 10:
         remap_faces_5_10(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
         if (layers_num) {
-          remap_uvs_5_10(mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
+          remap_uvs_5_10(mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
         }
         break;
       case 15:
         remap_faces_15(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
         if (layers_num) {
-          remap_uvs_15(mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
+          remap_uvs_15(mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
         }
         break;
       case 7:
@@ -842,31 +843,31 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
       case 13:
       case 14:
         remap_faces_7_11_13_14(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2], v[3]);
         if (layers_num) {
           remap_uvs_7_11_13_14(
-              mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
+              mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2], uv[3]);
         }
         break;
       case 19:
       case 21:
       case 22:
         remap_faces_19_21_22(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2]);
         if (layers_num) {
-          remap_uvs_19_21_22(mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2]);
+          remap_uvs_19_21_22(mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2]);
         }
         break;
       case 23:
         remap_faces_23(
-            mesh, split_m, mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2]);
+            mesh, *split_m, *mf, facepa, vertpa, i, edgehash, curdupface, v[0], v[1], v[2]);
         if (layers_num) {
-          remap_uvs_23(mesh, split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2]);
+          remap_uvs_23(mesh, *split_m, layers_num, i, curdupface, uv[0], uv[1], uv[2]);
         }
         break;
       case 0:
       case 16:
-        df1 = get_dface(mesh, split_m, curdupface, i, mf);
+        df1 = &get_dface(mesh, *split_m, curdupface, i, *mf);
         facepa[curdupface] = vertpa[mf->v1];
 
         if (df1->v4) {
@@ -882,32 +883,32 @@ static Mesh *cutEdges(ExplodeModifierData *emd, Mesh *mesh)
   }
 
   MFace *split_mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&split_m->fdata_legacy, CD_MFACE, split_m->totface_legacy));
+      CustomData_get_layer_for_write(split_m->fdata_legacy, CD_MFACE, split_m->totface_legacy));
   for (i = 0; i < curdupface; i++) {
     mf = &split_mface[i];
     BKE_mesh_mface_index_validate(
-        mf, &split_m->fdata_legacy, i, ((mf->flag & ME_FACE_SEL) ? 4 : 3));
+        *mf, &split_m->fdata_legacy, i, ((mf->flag & ME_FACE_SEL) ? 4 : 3));
   }
 
   MEM_delete(facesplit);
   MEM_delete(vertpa);
 
-  BKE_mesh_calc_edges_tessface(split_m);
-  BKE_mesh_convert_mfaces_to_mpolys(split_m);
+  BKE_mesh_calc_edges_tessface(*split_m);
+  BKE_mesh_convert_mfaces_to_mpolys(*split_m);
 
-  return split_m;
+  return *split_m;
 }
-static Mesh *explodeMesh(ExplodeModifierData *emd,
-                         ParticleSystemModifierData *psmd,
-                         const ModifierEvalContext *ctx,
-                         Scene *scene,
+static Mesh &explodeMesh(ExplodeModifierData &emd,
+                         ParticleSystemModifierData &psmd,
+                         const ModifierEvalContext &ctx,
+                         Scene &scene,
                          Mesh *to_explode)
 {
   Mesh *explode, *mesh = to_explode;
   MFace *mf = nullptr, *mface;
   // ParticleSettings *part=psmd->psys->part; /* UNUSED */
   ParticleSimulationData sim = {nullptr};
-  ParticleData *pa = nullptr, *pars = psmd->psys->particles;
+  ParticleData *pa = nullptr, *pars = psmd.psys->particles;
   ParticleKey state, birth;
   float *vertco = nullptr, imat[4][4];
   float rot[4];
@@ -921,14 +922,14 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
   totface = mesh->totface_legacy;
   totvert = mesh->verts_num;
   mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-  totpart = psmd->psys->totpart;
+      CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+  totpart = psmd.psys->totpart;
 
-  sim.depsgraph = ctx->depsgraph;
-  sim.scene = scene;
-  sim.ob = ctx->object;
-  sim.psys = psmd->psys;
-  sim.psmd = psmd;
+  sim.depsgraph = ctx.depsgraph;
+  sim.scene = &scene;
+  sim.ob = ctx.object;
+  sim.psys = psmd.psys;
+  sim.psmd = &psmd;
 
   // timestep = psys_get_timestep(&sim);
 
@@ -941,9 +942,9 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
     if (facepa[i] != totpart) {
       pa = pars + facepa[i];
 
-      if ((pa->alive == PARS_UNBORN && (emd->flag & eExplodeFlag_Unborn) == 0) ||
-          (pa->alive == PARS_ALIVE && (emd->flag & eExplodeFlag_Alive) == 0) ||
-          (pa->alive == PARS_DEAD && (emd->flag & eExplodeFlag_Dead) == 0))
+      if ((pa->alive == PARS_UNBORN && (emd.flag & eExplodeFlag_Unborn) == 0) ||
+          (pa->alive == PARS_ALIVE && (emd.flag & eExplodeFlag_Alive) == 0) ||
+          (pa->alive == PARS_DEAD && (emd.flag & eExplodeFlag_Dead) == 0))
       {
         delface++;
         continue;
@@ -973,16 +974,16 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
   }
 
   /* the final duplicated vertices */
-  explode = BKE_mesh_new_nomain_from_template_ex(
-      mesh, totdup, 0, totface - delface, 0, 0, CD_MASK_EVERYTHING);
+  explode = &BKE_mesh_new_nomain_from_template_ex(
+      *mesh, totdup, 0, totface - delface, 0, 0, CD_MASK_EVERYTHING);
 
   MTFace *mtface = static_cast<MTFace *>(CustomData_get_layer_named_for_write(
-      &explode->fdata_legacy, CD_MTFACE, emd->uvname, explode->totface_legacy));
+      explode->fdata_legacy, CD_MTFACE, emd.uvname, explode->totface_legacy));
 
   /* getting back to object space */
-  invert_m4_m4(imat, ctx->object->object_to_world().ptr());
+  invert_m4_m4(imat, ctx.object->object_to_world().ptr());
 
-  psys_sim_data_init(&sim);
+  psys_sim_data_init(sim);
 
   const Span<float3> positions = mesh->vert_positions();
   MutableSpan<float3> explode_positions = explode->vert_positions_for_write();
@@ -1004,13 +1005,13 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
       /* get particle */
       pa = pars + ed_v2;
 
-      psys_get_birth_coords(&sim, pa, &birth, 0, 0);
+      psys_get_birth_coords(sim, pa, birth, 0, 0);
 
       state.time = ctime;
-      psys_get_particle_state(&sim, ed_v2, &state, true);
+      psys_get_particle_state(sim, ed_v2, state, true);
 
       vertco = explode_positions[v];
-      mul_m4_v3(ctx->object->object_to_world().ptr(), vertco);
+      mul_m4_v3(ctx.object->object_to_world().ptr(), vertco);
 
       sub_v3_v3(vertco, birth.co);
 
@@ -1018,7 +1019,7 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
       sub_qt_qtqt(rot, state.rot, birth.rot);
       mul_qt_v3(rot, vertco);
 
-      if (emd->flag & eExplodeFlag_PaSize) {
+      if (emd.flag & eExplodeFlag_PaSize) {
         mul_v3_fl(vertco, pa->size);
       }
 
@@ -1033,7 +1034,7 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
 
   /* Map new vertices to faces. */
   MFace *explode_mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&explode->fdata_legacy, CD_MFACE, explode->totface_legacy));
+      CustomData_get_layer_for_write(explode->fdata_legacy, CD_MFACE, explode->totface_legacy));
   for (i = 0, u = 0; i < totface; i++) {
     MFace source;
     int orig_v4;
@@ -1041,13 +1042,13 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
     if (facepa[i] != totpart) {
       pa = pars + facepa[i];
 
-      if (pa->alive == PARS_UNBORN && (emd->flag & eExplodeFlag_Unborn) == 0) {
+      if (pa->alive == PARS_UNBORN && (emd.flag & eExplodeFlag_Unborn) == 0) {
         continue;
       }
-      if (pa->alive == PARS_ALIVE && (emd->flag & eExplodeFlag_Alive) == 0) {
+      if (pa->alive == PARS_ALIVE && (emd.flag & eExplodeFlag_Alive) == 0) {
         continue;
       }
-      if (pa->alive == PARS_DEAD && (emd->flag & eExplodeFlag_Dead) == 0) {
+      if (pa->alive == PARS_DEAD && (emd.flag & eExplodeFlag_Dead) == 0) {
         continue;
       }
     }
@@ -1075,7 +1076,7 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
       source.v4 = edgecut_get(vertpahash, source.v4, mindex);
     }
 
-    CustomData_copy_data(&mesh->fdata_legacy, &explode->fdata_legacy, i, u, 1);
+    CustomData_copy_data(mesh->fdata_legacy, explode->fdata_legacy, i, u, 1);
 
     *mf = source;
 
@@ -1085,31 +1086,31 @@ static Mesh *explodeMesh(ExplodeModifierData *emd,
       /* Clamp to this range to avoid flipping to the other side of the coordinates. */
       CLAMP(age, 0.001f, 0.999f);
 
-      MTFace *mtf = mtface + u;
+      MTFace &mtf = mtface[u];
 
-      mtf->uv[0][0] = mtf->uv[1][0] = mtf->uv[2][0] = mtf->uv[3][0] = age;
-      mtf->uv[0][1] = mtf->uv[1][1] = mtf->uv[2][1] = mtf->uv[3][1] = 0.5f;
+      mtf.uv[0][0] = mtf.uv[1][0] = mtf.uv[2][0] = mtf.uv[3][0] = age;
+      mtf.uv[0][1] = mtf.uv[1][1] = mtf.uv[2][1] = mtf.uv[3][1] = 0.5f;
     }
 
-    BKE_mesh_mface_index_validate(mf, &explode->fdata_legacy, u, (orig_v4 ? 4 : 3));
+    BKE_mesh_mface_index_validate(*mf, &explode->fdata_legacy, u, (orig_v4 ? 4 : 3));
     u++;
   }
 
   /* finalization */
-  BKE_mesh_calc_edges_tessface(explode);
-  BKE_mesh_convert_mfaces_to_mpolys(explode);
+  BKE_mesh_calc_edges_tessface(*explode);
+  BKE_mesh_convert_mfaces_to_mpolys(*explode);
 
-  psys_sim_data_free(&sim);
+  psys_sim_data_free(sim);
 
-  return explode;
+  return *explode;
 }
 
-static ParticleSystemModifierData *findPrecedingParticlesystem(Object *ob, ModifierData *emd)
+static ParticleSystemModifierData *findPrecedingParticlesystem(Object &ob, const ModifierData *emd)
 {
   ModifierData *md;
   ParticleSystemModifierData *psmd = nullptr;
 
-  for (md = ob->modifiers.first(); emd != md; md = md->next) {
+  for (md = ob.modifiers.first(); emd != md; md = md->next) {
     if (md->type == eModifierType_ParticleSystem) {
       psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
     }
@@ -1119,10 +1120,10 @@ static ParticleSystemModifierData *findPrecedingParticlesystem(Object *ob, Modif
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(md);
-  ParticleSystemModifierData *psmd = findPrecedingParticlesystem(ctx->object, md);
+  ParticleSystemModifierData *psmd = findPrecedingParticlesystem(*ctx->object, md);
 
   if (psmd) {
-    ParticleSystem *psys = psmd->psys;
+    const ParticleSystem *psys = psmd->psys;
 
     if (psys == nullptr || psys->totpart == 0) {
       return mesh;
@@ -1134,11 +1135,11 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       return mesh;
     }
 
-    BKE_mesh_tessface_ensure(mesh); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYGONS */
+    BKE_mesh_tessface_ensure(*mesh); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYGONS */
 
     /* 1. find faces to be exploded if needed */
     if (emd->facepa == nullptr || psmd->flag & eParticleSystemFlag_Pars ||
-        emd->flag & eExplodeFlag_CalcFaces || facepa_array(emd)->size() != mesh->totface_legacy)
+        emd->flag & eExplodeFlag_CalcFaces || facepa_array(*emd)->size() != mesh->totface_legacy)
     {
       if (psmd->flag & eParticleSystemFlag_Pars) {
         psmd->flag &= ~eParticleSystemFlag_Pars;
@@ -1146,22 +1147,22 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       if (emd->flag & eExplodeFlag_CalcFaces) {
         emd->flag &= ~eExplodeFlag_CalcFaces;
       }
-      createFacepa(emd, psmd, mesh);
+      createFacepa(*emd, *psmd, *mesh);
     }
     /* 2. create new mesh */
     Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
     if (emd->flag & eExplodeFlag_EdgeCut) {
       void *facepa = emd->facepa;
-      Mesh *split_m = cutEdges(emd, mesh);
-      Mesh *explode = explodeMesh(emd, psmd, ctx, scene, split_m);
+      Mesh *split_m = &cutEdges(*emd, *mesh);
+      Mesh *explode = &explodeMesh(*emd, *psmd, *ctx, *scene, split_m);
 
-      MEM_delete(facepa_array(emd));
+      MEM_delete(facepa_array(*emd));
       emd->facepa = facepa;
       BKE_id_free(nullptr, split_m);
       return explode;
     }
 
-    return explodeMesh(emd, psmd, ctx, scene, mesh);
+    return &explodeMesh(*emd, *psmd, *ctx, *scene, mesh);
   }
   return mesh;
 }
@@ -1172,47 +1173,48 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
-  bool has_vertex_group = RNA_string_length(ptr, "vertex_group") != 0;
+  bool has_vertex_group = RNA_string_length(&ptr, "vertex_group") != 0;
 
   layout.use_property_split_set(true);
 
-  layout.prop_search(ptr, "particle_uv", &obj_data_ptr, "uv_layers", std::nullopt, ICON_GROUP_UVS);
+  layout.prop_search(
+      &ptr, "particle_uv", &obj_data_ptr, "uv_layers", std::nullopt, ICON_GROUP_UVS);
 
   ui::Layout *row = &layout.row(true, IFACE_("Show"));
-  row->prop(ptr, "show_alive", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "show_dead", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "show_unborn", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_alive", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_dead", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_unborn", toggles_flag, std::nullopt, ICON_NONE);
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(false);
-  col.prop(ptr, "use_edge_cut", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_edge_cut", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   row = &layout.row(false);
   row->active_set(has_vertex_group);
-  row->prop(ptr, "protect", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "protect", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.op("OBJECT_OT_explode_refresh", IFACE_("Refresh"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Explode, panel_draw);
 }
 
-static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
+static void blend_read(BlendDataReader & /*reader*/, ModifierData &md)
 {
-  ExplodeModifierData *psmd = reinterpret_cast<ExplodeModifierData *>(md);
+  ExplodeModifierData &psmd = reinterpret_cast<ExplodeModifierData &>(md);
 
-  psmd->facepa = nullptr;
+  psmd.facepa = nullptr;
 }
 
 ModifierTypeInfo modifierType_Explode = {

@@ -15,7 +15,7 @@
 
 namespace blender::ed::outliner {
 
-TreeElementLinkedObject::TreeElementLinkedObject(TreeElement &legacy_te, ID &id)
+TreeElementLinkedObject::TreeElementLinkedObject(TreeElement &legacy_te, const ID &id)
     : AbstractTreeElement(legacy_te)
 {
   BLI_assert(legacy_te.store_elem->type == TSE_LINKED_OB);

@@ -16,7 +16,7 @@
 
 namespace blender {
 
-void RNA_api_material(StructRNA * /*srna*/)
+void RNA_api_material(const StructRNA * /*srna*/)
 {
   // FunctionRNA *func;
   // PropertyRNA *parm;

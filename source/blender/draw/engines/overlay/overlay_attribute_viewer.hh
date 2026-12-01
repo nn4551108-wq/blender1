@@ -102,7 +102,7 @@ class AttributeViewer : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(ps_, view);
   }
 
@@ -124,12 +124,12 @@ class AttributeViewer : Overlay {
       case OB_MESH: {
         ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
         {
-          Batch *batch = DRW_cache_mesh_surface_get(&object);
+          Batch *batch = DRW_cache_mesh_surface_get(object);
           auto &sub = *instance_sub_;
           sub.push_constant("ucolor", float4(color));
           sub.draw(batch, res_handle);
         }
-        if (Batch *batch = DRW_cache_mesh_loose_edges_get(&object)) {
+        if (Batch *batch = DRW_cache_mesh_loose_edges_get(object)) {
           auto &sub = *instance_sub_;
           sub.push_constant("ucolor", float4(color));
           sub.draw(batch, res_handle);
@@ -145,7 +145,7 @@ class AttributeViewer : Overlay {
         break;
       }
       case OB_CURVES_LEGACY: {
-        Batch *batch = DRW_cache_curve_edge_wire_get(&object);
+        Batch *batch = DRW_cache_curve_edge_wire_get(object);
         auto &sub = *instance_sub_;
         sub.push_constant("ucolor", float4(color));
         ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
@@ -173,12 +173,12 @@ class AttributeViewer : Overlay {
     Object &object = *ob_ref.object;
     switch (object.type) {
       case OB_MESH: {
-        Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(object);
+        const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(object);
         if (const std::optional<bke::AttributeMetaData> meta_data =
                 mesh.attributes().lookup_meta_data(".viewer"))
         {
           if (attribute_type_supports_viewer_overlay(meta_data->data_type)) {
-            Batch *batch = DRW_cache_mesh_surface_viewer_attribute_get(&object);
+            Batch *batch = DRW_cache_mesh_surface_viewer_attribute_get(object);
             auto &sub = *mesh_sub_;
             sub.push_constant("opacity", opacity);
             sub.draw(batch, manager.unique_handle(ob_ref));
@@ -192,7 +192,7 @@ class AttributeViewer : Overlay {
                 pointcloud.attributes().lookup_meta_data(".viewer"))
         {
           if (attribute_type_supports_viewer_overlay(meta_data->data_type)) {
-            gpu::VertBuf **vertbuf = DRW_pointcloud_evaluated_attribute(&pointcloud, ".viewer");
+            gpu::VertBuf **vertbuf = DRW_pointcloud_evaluated_attribute(pointcloud, ".viewer");
 
             /* Avoid trying to bind an empty `vertbuf` which causes assert / undefined behavior. */
             if (pointcloud.totpoint > 0 && vertbuf != nullptr) {
@@ -209,14 +209,14 @@ class AttributeViewer : Overlay {
         break;
       }
       case OB_CURVES_LEGACY: {
-        Curve &curve = DRW_object_get_data_for_drawing<Curve>(object);
+        const Curve &curve = DRW_object_get_data_for_drawing<Curve>(object);
         if (curve.curve_eval) {
           const bke::CurvesGeometry &curves = curve.curve_eval->geometry.wrap();
           if (const std::optional<bke::AttributeMetaData> meta_data =
                   curves.attributes().lookup_meta_data(".viewer"))
           {
             if (attribute_type_supports_viewer_overlay(meta_data->data_type)) {
-              Batch *batch = DRW_cache_curve_edge_wire_viewer_attribute_get(&object);
+              Batch *batch = DRW_cache_curve_edge_wire_viewer_attribute_get(object);
               auto &sub = *curve_sub_;
               sub.push_constant("opacity", opacity);
               ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
@@ -236,7 +236,7 @@ class AttributeViewer : Overlay {
             bool is_point_domain;
             bool is_valid;
             gpu::VertBufPtr &texture = DRW_curves_texture_for_evaluated_attribute(
-                &curves_id, ".viewer", is_point_domain, is_valid);
+                curves_id, ".viewer", is_point_domain, is_valid);
             if (is_valid) {
               auto &sub = *curves_sub_;
               const char *error = nullptr;

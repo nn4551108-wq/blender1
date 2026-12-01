@@ -40,7 +40,9 @@ struct ImFileType {
                  ImBufFlags flags,
                  ImFileColorSpace &r_colorspace);
   /** Load an image from a file. */
-  ImBuf *(*load_filepath)(const char *filepath, ImBufFlags flags, ImFileColorSpace &r_colorspace);
+  ImBuf *(*load_filepath)(const char *filepath,
+                          ImBufFlags flags,
+                          const ImFileColorSpace &r_colorspace);
   /**
    * Load/Create a thumbnail image from a filepath. `max_thumb_size` is maximum size of either
    * dimension, so can return less on either or both. Should, if possible and performant, return
@@ -50,12 +52,12 @@ struct ImFileType {
                                     ImBufFlags flags,
                                     size_t max_thumb_size,
                                     ImFileColorSpace &r_colorspace,
-                                    size_t *r_width,
-                                    size_t *r_height);
+                                    size_t &r_width,
+                                    size_t &r_height);
   /** Save to a file. */
-  bool (*save)(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
+  bool (*save)(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
   /** Save to a memory buffer. */
-  Vector<uint8_t> (*save_buffer)(ImBuf *ibuf, ImBufFlags flags);
+  Vector<uint8_t> (*save_buffer)(const ImBuf &ibuf, ImBufFlags flags);
 
   int flag;
 
@@ -90,7 +92,7 @@ extern const ImFileType IMB_FILE_TYPES[];
 extern const ImFileType *IMB_FILE_TYPES_LAST;
 
 const ImFileType *IMB_file_type_from_ftype(eImbFileType ftype);
-const ImFileType *IMB_file_type_from_ibuf(const ImBuf *ibuf);
+const ImFileType *IMB_file_type_from_ibuf(const ImBuf &ibuf);
 
 void imb_filetypes_init();
 void imb_filetypes_exit();
@@ -110,8 +112,8 @@ ImBuf *imb_load_png(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_save_png(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_png(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_png(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_png(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -126,8 +128,8 @@ ImBuf *imb_load_tga(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_save_tga(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_tga(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_tga(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_tga(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -145,8 +147,8 @@ ImBuf *imb_loadiris(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_saveiris(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_iris(ImBuf *ibuf, ImBufFlags flags);
+bool imb_saveiris(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_iris(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -161,7 +163,7 @@ ImBuf *imb_load_jp2(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_save_jp2(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
+bool imb_save_jp2(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
 
 /** \} */
 
@@ -172,7 +174,7 @@ bool imb_save_jp2(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
 extern const char *imb_file_extensions_jpeg[];
 
 bool imb_is_a_jpeg(const unsigned char *mem, size_t size);
-bool imb_savejpeg(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
+bool imb_savejpeg(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
 ImBuf *imb_load_jpeg(const unsigned char *buffer,
                      size_t size,
                      ImBufFlags flags,
@@ -181,8 +183,8 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
                           ImBufFlags flags,
                           size_t max_thumb_size,
                           ImFileColorSpace &r_colorspace,
-                          size_t *r_width,
-                          size_t *r_height);
+                          size_t &r_width,
+                          size_t &r_height);
 
 /** \} */
 
@@ -197,8 +199,8 @@ ImBuf *imb_load_bmp(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_save_bmp(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_bmp(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_bmp(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_bmp(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -209,7 +211,7 @@ Vector<uint8_t> imb_save_buffer_bmp(ImBuf *ibuf, ImBufFlags flags);
 extern const char *imb_file_extensions_cineon[];
 
 bool imb_is_a_cineon(const unsigned char *mem, size_t size);
-bool imb_save_cineon(ImBuf *buf, const char *filepath, ImBufFlags flags);
+bool imb_save_cineon(ImBuf &buf, const char *filepath, ImBufFlags flags);
 ImBuf *imb_load_cineon(const unsigned char *mem,
                        size_t size,
                        ImBufFlags flags,
@@ -224,8 +226,8 @@ ImBuf *imb_load_cineon(const unsigned char *mem,
 extern const char *imb_file_extensions_dpx[];
 
 bool imb_is_a_dpx(const unsigned char *mem, size_t size);
-bool imb_save_dpx(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_dpx(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_dpx(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_dpx(const ImBuf &ibuf, ImBufFlags flags);
 ImBuf *imb_load_dpx(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
@@ -244,8 +246,8 @@ ImBuf *imb_load_hdr(const unsigned char *mem,
                     size_t size,
                     ImBufFlags flags,
                     ImFileColorSpace &r_colorspace);
-bool imb_save_hdr(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_hdr(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_hdr(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_hdr(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -283,8 +285,8 @@ ImBuf *imb_load_tiff(const unsigned char *mem,
  *
  * \return 1 if the function is successful, 0 on failure.
  */
-bool imb_save_tiff(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_tiff(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_tiff(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_tiff(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -303,10 +305,10 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
                                         const ImBufFlags flags,
                                         const size_t max_thumb_size,
                                         ImFileColorSpace &r_colorspace,
-                                        size_t *r_width,
-                                        size_t *r_height);
-bool imb_savewebp(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_webp(ImBuf *ibuf, ImBufFlags flags);
+                                        size_t &r_width,
+                                        size_t &r_height);
+bool imb_savewebp(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_webp(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -358,8 +360,8 @@ ImBuf *imb_load_avif(const unsigned char *mem,
                      size_t size,
                      ImBufFlags flags,
                      ImFileColorSpace &r_colorspace);
-bool imb_save_avif(ImBuf *ibuf, const char *filepath, ImBufFlags flags);
-Vector<uint8_t> imb_save_buffer_avif(ImBuf *ibuf, ImBufFlags flags);
+bool imb_save_avif(ImBuf &ibuf, const char *filepath, ImBufFlags flags);
+Vector<uint8_t> imb_save_buffer_avif(const ImBuf &ibuf, ImBufFlags flags);
 
 /** \} */
 
@@ -371,8 +373,8 @@ ImBuf *imb_load_filepath_thumbnail_svg(const char *filepath,
                                        const ImBufFlags flags,
                                        const size_t max_thumb_size,
                                        ImFileColorSpace &r_colorspace,
-                                       size_t *r_width,
-                                       size_t *r_height);
+                                       size_t &r_width,
+                                       size_t &r_height);
 
 /** \} */
 

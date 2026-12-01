@@ -297,7 +297,7 @@ IndexMask curves_mask_to_shapes(const IndexMask &curve_mask,
   return IndexMask::from_indices(selected_shapes.as_span(), memory);
 }
 
-void separate_fill_ids(CurvesGeometry &curves, const IndexMask &strokes_to_keep)
+void separate_fill_ids(const CurvesGeometry &curves, const IndexMask &strokes_to_keep)
 {
   IndexMaskMemory memory;
   const IndexMask strokes_to_change = strokes_to_keep.complement(curves.curves_range(), memory);

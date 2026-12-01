@@ -23,10 +23,10 @@
 
 namespace blender {
 
-static int node_exec_socket_use_stack(bNodeSocket *sock)
+static int node_exec_socket_use_stack(const bNodeSocket &sock)
 {
   /* NOTE: INT and BOOL supported as FLOAT. Only for EEVEE. */
-  return ELEM(sock->type,
+  return ELEM(sock.type,
               SOCK_INT,
               SOCK_BOOLEAN,
               SOCK_FLOAT,
@@ -36,7 +36,7 @@ static int node_exec_socket_use_stack(bNodeSocket *sock)
               SOCK_ROTATION);
 }
 
-bNodeStack *node_get_socket_stack(bNodeStack *stack, bNodeSocket *sock)
+bNodeStack *node_get_socket_stack(bNodeStack *stack, const bNodeSocket *sock)
 {
   if (stack && sock && sock->stack_index >= 0) {
     return stack + sock->stack_index;
@@ -44,106 +44,109 @@ bNodeStack *node_get_socket_stack(bNodeStack *stack, bNodeSocket *sock)
   return nullptr;
 }
 
-void node_get_stack(bNode *node, bNodeStack *stack, bNodeStack **in, bNodeStack **out)
+void node_get_stack(const bNode *node, bNodeStack *stack, bNodeStack **in, bNodeStack **out)
 {
   /* build pointer stack */
   if (in) {
-    for (bNodeSocket &sock : node->inputs) {
+    for (const bNodeSocket &sock : node->inputs) {
       *(in++) = node_get_socket_stack(stack, &sock);
     }
   }
 
   if (out) {
-    for (bNodeSocket &sock : node->outputs) {
+    for (const bNodeSocket &sock : node->outputs) {
       *(out++) = node_get_socket_stack(stack, &sock);
     }
   }
 }
 
-static void node_init_input_index(bNodeSocket *sock, int *index)
+static void node_init_input_index(bNodeSocket &sock, int &index)
 {
   /* Only consider existing link when the `from` socket is valid! */
-  if (sock->link && !(sock->link->flag & NODE_LINK_MUTED) && sock->link->fromsock &&
-      sock->link->fromsock->stack_index >= 0)
+  if (sock.link && !(sock.link->flag & NODE_LINK_MUTED) && sock.link->fromsock &&
+      sock.link->fromsock->stack_index >= 0)
   {
-    sock->stack_index = sock->link->fromsock->stack_index;
+    sock.stack_index = sock.link->fromsock->stack_index;
   }
   else {
     if (node_exec_socket_use_stack(sock)) {
-      sock->stack_index = (*index)++;
+      sock.stack_index = (index)++;
     }
     else {
-      sock->stack_index = -1;
+      sock.stack_index = -1;
     }
   }
 }
 
-static void node_init_output_index_muted(bNodeSocket *sock, int *index)
+static void node_init_output_index_muted(bNodeSocket &sock, int &index)
 {
   /* Copy the stack index from the internally connected input to skip the node. */
-  if (const bNodeSocket *internal_input = sock->runtime->internal_link_input) {
-    sock->stack_index = internal_input->stack_index;
+  if (const bNodeSocket *internal_input = sock.runtime->internal_link_input) {
+    sock.stack_index = internal_input->stack_index;
     return;
   }
   /* If not internally connected, assign a new stack index anyway to avoid bad stack access. */
   if (node_exec_socket_use_stack(sock)) {
-    sock->stack_index = (*index)++;
+    sock.stack_index = (index)++;
   }
   else {
-    sock->stack_index = -1;
+    sock.stack_index = -1;
   }
 }
 
-static void node_init_output_index(bNodeSocket *sock, int *index)
+static void node_init_output_index(bNodeSocket &sock, int &index)
 {
   if (node_exec_socket_use_stack(sock)) {
-    sock->stack_index = (*index)++;
+    sock.stack_index = (index)++;
   }
   else {
-    sock->stack_index = -1;
+    sock.stack_index = -1;
   }
 }
 
 /* basic preparation of socket stacks */
-static bNodeStack *setup_stack(bNodeStack *stack, bNodeTree *ntree, bNode *node, bNodeSocket *sock)
+static bNodeStack *setup_stack(bNodeStack *stack,
+                               bNodeTree *ntree,
+                               const bNode *node,
+                               bNodeSocket &sock)
 {
-  bNodeStack *ns = node_get_socket_stack(stack, sock);
+  bNodeStack *ns = node_get_socket_stack(stack, &sock);
   if (!ns) {
     return nullptr;
   }
 
   /* don't mess with remote socket stacks, these are initialized by other nodes! */
-  if (sock->link && !(sock->link->flag & NODE_LINK_MUTED)) {
+  if (sock.link && !(sock.link->flag & NODE_LINK_MUTED)) {
     return ns;
   }
   /* Outputs of muted nodes forward the internally linked input's stack value. */
-  if (node->is_muted() && sock->runtime->internal_link_input != nullptr) {
+  if (node->is_muted() && sock.runtime->internal_link_input != nullptr) {
     return ns;
   }
-  if (sock->is_output() && node->is_reroute()) {
+  if (sock.is_output() && node->is_reroute()) {
     return ns;
   }
 
-  ns->sockettype = sock->type;
+  ns->sockettype = sock.type;
 
-  switch (sock->type) {
+  switch (sock.type) {
     case SOCK_INT:
-      ns->vec[0] = node_socket_get_int(ntree, node, sock);
+      ns->vec[0] = node_socket_get_int(ntree, node, &sock);
       break;
     case SOCK_BOOLEAN:
-      ns->vec[0] = node_socket_get_bool(ntree, node, sock);
+      ns->vec[0] = node_socket_get_bool(ntree, node, &sock);
       break;
     case SOCK_FLOAT:
-      ns->vec[0] = node_socket_get_float(ntree, node, sock);
+      ns->vec[0] = node_socket_get_float(ntree, node, &sock);
       break;
     case SOCK_VECTOR:
-      node_socket_get_vector(ntree, node, sock, ns->vec);
+      node_socket_get_vector(ntree, node, &sock, ns->vec);
       break;
     case SOCK_RGBA:
-      node_socket_get_color(ntree, node, sock, ns->vec);
+      node_socket_get_color(ntree, node, &sock, ns->vec);
       break;
     case SOCK_ROTATION:
-      node_socket_get_rotation(ntree, node, sock, ns->vec);
+      node_socket_get_rotation(ntree, node, &sock, ns->vec);
       break;
     default:
       break;
@@ -163,9 +166,9 @@ static Vector<bNode *> get_node_code_gen_order(bNodeTree &ntree)
   /* Insertion sort to make sure that all nodes in a zone are packed together right before the zone
    * output. */
   for (int old_i = nodes.size() - 1; old_i >= 0; old_i--) {
-    bNode *node = nodes[old_i];
-    const bke::bNodeTreeZone *zone = zones->get_zone_by_node(node->identifier);
-    if (zone && zone->output_node_id == node->identifier) {
+    const bNode &node = *nodes[old_i];
+    const bke::bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
+    if (zone && zone->output_node_id == node.identifier) {
       /* The output of a zone should not be moved, except for nested zones,
        * which still have to be packed together with the rest of the parent zone. */
       zone = zone->parent_zone;
@@ -175,8 +178,8 @@ static Vector<bNode *> get_node_code_gen_order(bNodeTree &ntree)
       continue;
     }
     for (int new_i = old_i + 1; new_i < nodes.size(); new_i++) {
-      bNode *next_node = nodes[new_i];
-      const bke::bNodeTreeZone *zone_to_check = zones->get_zone_by_node(next_node->identifier);
+      const bNode &next_node = *nodes[new_i];
+      const bke::bNodeTreeZone *zone_to_check = zones->get_zone_by_node(next_node.identifier);
       if (zone_to_check &&
           (zone == zone_to_check || zone->contains_zone_recursively(*zone_to_check)))
       {
@@ -189,8 +192,8 @@ static Vector<bNode *> get_node_code_gen_order(bNodeTree &ntree)
   return nodes;
 }
 
-bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
-                                bNodeTree *ntree,
+bNodeTreeExec *ntree_exec_begin(const bNodeExecContext &context,
+                                bNodeTree &ntree,
                                 bNodeInstanceKey parent_key)
 {
   bNodeTreeExec *exec;
@@ -205,15 +208,15 @@ bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
   /* Using global main here is likely totally wrong, not sure what to do about that one though...
    * We cannot even check ntree is in global main,
    * since most of the time it won't be (thanks to ntree design)!!! */
-  BKE_ntree_update_after_single_tree_change(*G.main, *ntree);
+  BKE_ntree_update_after_single_tree_change(*G.main, ntree);
 
-  ntree->ensure_topology_cache();
-  Vector<bNode *> nodelist = get_node_code_gen_order(*ntree);
+  ntree.ensure_topology_cache();
+  Vector<bNode *> nodelist = get_node_code_gen_order(ntree);
 
   /* XXX could let callbacks do this for specialized data */
   exec = MEM_new_zeroed<bNodeTreeExec>("node tree execution data");
   /* Back-pointer to node tree. */
-  exec->nodetree = ntree;
+  exec->nodetree = &ntree;
 
   /* set stack indices */
   index = 0;
@@ -222,17 +225,17 @@ bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
 
     /* init node socket stack indexes */
     for (bNodeSocket &sock : node->inputs) {
-      node_init_input_index(&sock, &index);
+      node_init_input_index(sock, index);
     }
 
     if (node->is_muted() || node->is_reroute()) {
       for (bNodeSocket &sock : node->outputs) {
-        node_init_output_index_muted(&sock, &index);
+        node_init_output_index_muted(sock, index);
       }
     }
     else {
       for (bNodeSocket &sock : node->outputs) {
-        node_init_output_index(&sock, &index);
+        node_init_output_index(sock, index);
       }
     }
   }
@@ -262,7 +265,7 @@ bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
         node->runtime->need_exec = 0;
       }
 
-      ns = setup_stack(exec->stack, ntree, node, &sock);
+      ns = setup_stack(exec->stack, &ntree, node, sock);
       if (ns) {
         ns->hasoutput = 1;
       }
@@ -270,38 +273,38 @@ bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
 
     /* tag all outputs */
     for (bNodeSocket &sock : node->outputs) {
-      /* ns = */ setup_stack(exec->stack, ntree, node, &sock);
+      /* ns = */ setup_stack(exec->stack, &ntree, node, sock);
     }
 
     nodekey = bke::node_instance_key(parent_key, ntree, node);
     if (node->typeinfo->init_exec_fn) {
-      nodeexec->data.data = node->typeinfo->init_exec_fn(context, node, nodekey);
+      nodeexec->data.data = node->typeinfo->init_exec_fn(context, *node, nodekey);
     }
   }
 
   return exec;
 }
 
-void ntree_exec_end(bNodeTreeExec *exec)
+void ntree_exec_end(bNodeTreeExec &exec)
 {
   bNodeExec *nodeexec;
   int n;
 
-  if (exec->stack) {
-    MEM_delete(exec->stack);
+  if (exec.stack) {
+    MEM_delete(exec.stack);
   }
 
-  for (n = 0, nodeexec = exec->nodeexec; n < exec->totnodes; n++, nodeexec++) {
+  for (n = 0, nodeexec = exec.nodeexec; n < exec.totnodes; n++, nodeexec++) {
     if (nodeexec->free_exec_fn) {
       nodeexec->free_exec_fn(nodeexec->data.data);
     }
   }
 
-  if (exec->nodeexec) {
-    MEM_delete(exec->nodeexec);
+  if (exec.nodeexec) {
+    MEM_delete(exec.nodeexec);
   }
 
-  MEM_delete(exec);
+  MEM_delete(&exec);
 }
 
 }  // namespace blender

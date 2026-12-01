@@ -146,27 +146,27 @@ const float node_locy_top = 300.0f;
 const float node_locy_step = 300.0f;
 
 /* Add a node of the given type at the given location. */
-static bNode *add_node(bNodeTree *ntree, int type, float x, float y)
+static bNode &add_node(bNodeTree &ntree, int type, float x, float y)
 {
-  bNode *node = bke::node_add_static_node(nullptr, *ntree, type);
-  node->location[0] = x;
-  node->location[1] = y;
+  bNode &node = *bke::node_add_static_node(nullptr, ntree, type);
+  node.location[0] = x;
+  node.location[1] = y;
   return node;
 }
 
-static void link_sockets(bNodeTree *ntree,
-                         bNode *from_node,
+static void link_sockets(bNodeTree &ntree,
+                         bNode &from_node,
                          const char *from_node_id,
-                         bNode *to_node,
+                         bNode &to_node,
                          const char *to_node_id)
 {
-  bNodeSocket *from_sock{bke::node_find_socket(*from_node, SOCK_OUT, UString(from_node_id))};
-  bNodeSocket *to_sock{bke::node_find_socket(*to_node, SOCK_IN, UString(to_node_id))};
+  bNodeSocket *from_sock{bke::node_find_socket(from_node, SOCK_OUT, UString(from_node_id))};
+  bNodeSocket *to_sock{bke::node_find_socket(to_node, SOCK_IN, UString(to_node_id))};
   BLI_assert(from_sock && to_sock);
-  bke::node_add_link(*ntree, *from_node, *from_sock, *to_node, *to_sock);
+  bke::node_add_link(ntree, from_node, *from_sock, to_node, *to_sock);
 }
 
-static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const MTLMaterial &mtl_mat)
+static void set_bsdf_socket_values(bNode *bsdf, Material &mat, const MTLMaterial &mtl_mat)
 {
   const int illum = mtl_mat.illum_mode;
   bool do_highlight = false;
@@ -287,9 +287,9 @@ static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const MTLMaterial
   if (base_color.x >= 0 && base_color.y >= 0 && base_color.z >= 0) {
     set_property_of_socket(SOCK_RGBA, "Base Color", {base_color, 3}, bsdf);
     /* Viewport shading uses legacy r,g,b base color. */
-    mat->r = base_color.x;
-    mat->g = base_color.y;
-    mat->b = base_color.z;
+    mat.r = base_color.x;
+    mat.g = base_color.y;
+    mat.b = base_color.z;
   }
 
   if (mtl_mat.tex_map_of_type(MTLTexMapType::Emission).is_valid()) {
@@ -314,9 +314,9 @@ static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const MTLMaterial
 
   set_property_of_socket(SOCK_FLOAT, "Specular IOR Level", {specular}, bsdf);
   set_property_of_socket(SOCK_FLOAT, "Roughness", {roughness}, bsdf);
-  mat->roughness = roughness;
+  mat.roughness = roughness;
   set_property_of_socket(SOCK_FLOAT, "Metallic", {metallic}, bsdf);
-  mat->metallic = metallic;
+  mat.metallic = metallic;
   /* Some files have `Ni 0`, ignore those values. */
   if (ior > 0.0f) {
     set_property_of_socket(SOCK_FLOAT, "IOR", {ior}, bsdf);
@@ -325,8 +325,8 @@ static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const MTLMaterial
     set_property_of_socket(SOCK_FLOAT, "Alpha", {alpha}, bsdf);
   }
   if (do_tranparency || (alpha >= 0.0f && alpha < 1.0f)) {
-    mat->blend_method = MA_BM_BLEND;
-    mat->blend_flag |= MA_BL_HIDE_BACKFACE;
+    mat.blend_method = MA_BM_BLEND;
+    mat.blend_flag |= MA_BL_HIDE_BACKFACE;
   }
 
   if (mtl_mat.sheen >= 0) {
@@ -356,9 +356,9 @@ static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const MTLMaterial
 }
 
 static void add_image_textures(Main *bmain,
-                               bNodeTree *ntree,
-                               bNode *bsdf,
-                               Material *mat,
+                               bNodeTree &ntree,
+                               bNode &bsdf,
+                               Material &mat,
                                const MTLMaterial &mtl_mat,
                                bool relative_paths)
 {
@@ -375,7 +375,7 @@ static void add_image_textures(Main *bmain,
       continue;
     }
 
-    bNode *image_node = add_node(ntree, SH_NODE_TEX_IMAGE, node_locx_image, node_locy);
+    bNode *image_node = &add_node(ntree, SH_NODE_TEX_IMAGE, node_locx_image, node_locy);
     BLI_assert(image_node);
     image_node->id = &image->id;
     static_cast<NodeTexImage *>(image_node->storage)->projection = value.projection_type;
@@ -383,33 +383,33 @@ static void add_image_textures(Main *bmain,
     /* Add normal map node if needed. */
     bNode *normal_map = nullptr;
     if (key == int(MTLTexMapType::Normal)) {
-      normal_map = add_node(ntree, SH_NODE_NORMAL_MAP, node_locx_normalmap, node_locy);
+      normal_map = &add_node(ntree, SH_NODE_NORMAL_MAP, node_locx_normalmap, node_locy);
       const float bump = std::max(0.0f, mtl_mat.normal_strength);
       set_property_of_socket(SOCK_FLOAT, "Strength", {bump}, normal_map);
     }
 
     /* Add UV mapping & coordinate nodes only if needed. */
     if (value.translation != float3(0, 0, 0) || value.scale != float3(1, 1, 1)) {
-      bNode *texcoord = add_node(ntree, SH_NODE_TEX_COORD, node_locx_texcoord, node_locy);
-      bNode *mapping = add_node(ntree, SH_NODE_MAPPING, node_locx_mapping, node_locy);
-      set_property_of_socket(SOCK_VECTOR, "Location", {value.translation, 3}, mapping);
-      set_property_of_socket(SOCK_VECTOR, "Scale", {value.scale, 3}, mapping);
+      bNode &texcoord = add_node(ntree, SH_NODE_TEX_COORD, node_locx_texcoord, node_locy);
+      bNode &mapping = add_node(ntree, SH_NODE_MAPPING, node_locx_mapping, node_locy);
+      set_property_of_socket(SOCK_VECTOR, "Location", {value.translation, 3}, &mapping);
+      set_property_of_socket(SOCK_VECTOR, "Scale", {value.scale, 3}, &mapping);
 
       link_sockets(ntree, texcoord, "UV", mapping, "Vector");
-      link_sockets(ntree, mapping, "Vector", image_node, "Vector");
+      link_sockets(ntree, mapping, "Vector", *image_node, "Vector");
     }
 
     if (normal_map) {
-      link_sockets(ntree, image_node, "Color", normal_map, "Color");
-      link_sockets(ntree, normal_map, "Normal", bsdf, "Normal");
+      link_sockets(ntree, *image_node, "Color", *normal_map, "Color");
+      link_sockets(ntree, *normal_map, "Normal", bsdf, "Normal");
     }
     else if (key == int(MTLTexMapType::Alpha)) {
-      link_sockets(ntree, image_node, "Alpha", bsdf, tex_map_type_to_socket_id[key]);
-      mat->blend_method = MA_BM_BLEND;
-      mat->blend_flag |= MA_BL_HIDE_BACKFACE;
+      link_sockets(ntree, *image_node, "Alpha", bsdf, tex_map_type_to_socket_id[key]);
+      mat.blend_method = MA_BM_BLEND;
+      mat.blend_flag |= MA_BL_HIDE_BACKFACE;
     }
     else {
-      link_sockets(ntree, image_node, "Color", bsdf, tex_map_type_to_socket_id[key]);
+      link_sockets(ntree, *image_node, "Color", bsdf, tex_map_type_to_socket_id[key]);
     }
 
     /* Next layout row: goes downwards on the screen. */
@@ -417,21 +417,21 @@ static void add_image_textures(Main *bmain,
   }
 }
 
-bNodeTree *create_mtl_node_tree(Main *bmain,
+bNodeTree &create_mtl_node_tree(Main *bmain,
                                 const MTLMaterial &mtl_mat,
-                                Material *mat,
+                                Material &mat,
                                 bool relative_paths)
 {
-  bNodeTree *ntree = mat->nodetree;
-  BLI_assert(mat->nodetree);
+  bNodeTree &ntree = *mat.nodetree;
+  BLI_assert(mat.nodetree);
 
-  bNode *bsdf = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, node_locx_bsdf, node_locy_top);
-  bNode *output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, node_locx_output, node_locy_top);
+  bNode &bsdf = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, node_locx_bsdf, node_locy_top);
+  bNode &output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, node_locx_output, node_locy_top);
 
-  set_bsdf_socket_values(bsdf, mat, mtl_mat);
+  set_bsdf_socket_values(&bsdf, mat, mtl_mat);
   add_image_textures(bmain, ntree, bsdf, mat, mtl_mat, relative_paths);
   link_sockets(ntree, bsdf, "BSDF", output, "Surface");
-  bke::node_set_active(*ntree, *output);
+  bke::node_set_active(ntree, output);
 
   return ntree;
 }

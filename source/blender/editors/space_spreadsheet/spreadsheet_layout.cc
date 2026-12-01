@@ -98,21 +98,21 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
   {
     const ColumnValues &values = *spreadsheet_layout_.columns[column_index].values;
     const StringRefNull name = values.name();
-    ui::Button *but = uiDefIconTextBut(params.block,
-                                       ui::ButtonType::Label,
-                                       ICON_NONE,
-                                       name,
-                                       params.xmin,
-                                       params.ymin,
-                                       params.width,
-                                       params.height,
-                                       nullptr,
-                                       std::nullopt);
+    ui::Button &but = *uiDefIconTextBut(params.block,
+                                        ui::ButtonType::Label,
+                                        ICON_NONE,
+                                        name,
+                                        params.xmin,
+                                        params.ymin,
+                                        params.width,
+                                        params.height,
+                                        nullptr,
+                                        std::nullopt);
     std::string description = values.description().is_empty() ?
                                   std::string(name) :
                                   fmt::format("{}\n{}", name, values.description());
     button_func_tooltip_set(
-        but,
+        &but,
         [](bContext * /*C*/, void *arg, StringRef /*tip*/) {
           return *static_cast<std::string *>(arg);
         },
@@ -126,16 +126,16 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
   {
     const int real_index = spreadsheet_layout_.row_indices[row_index];
     std::string index_str = std::to_string(real_index);
-    ui::Button *but = uiDefIconTextBut(params.block,
-                                       ui::ButtonType::Label,
-                                       ICON_NONE,
-                                       index_str,
-                                       params.xmin,
-                                       params.ymin,
-                                       params.width,
-                                       params.height,
-                                       nullptr,
-                                       std::nullopt);
+    ui::Button &but = *uiDefIconTextBut(params.block,
+                                        ui::ButtonType::Label,
+                                        ICON_NONE,
+                                        index_str,
+                                        params.xmin,
+                                        params.ymin,
+                                        params.width,
+                                        params.height,
+                                        nullptr,
+                                        std::nullopt);
     /* Right-align indices. */
     button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
     button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
@@ -173,16 +173,16 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
     if (type.is<int8_t>()) {
       const int8_t value = *value_ptr.get<int8_t>();
       const std::string value_str = std::to_string(value);
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         ICON_NONE,
-                                         value_str,
-                                         params.xmin,
-                                         params.ymin,
-                                         params.width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          ICON_NONE,
+                                          value_str,
+                                          params.xmin,
+                                          params.ymin,
+                                          params.width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
       /* Right-align Integers. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -208,18 +208,18 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       std::stringstream ss;
       ss << std::fixed << std::setprecision(3) << value;
       const std::string value_str = ss.str();
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         ICON_NONE,
-                                         value_str,
-                                         params.xmin,
-                                         params.ymin,
-                                         params.width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          ICON_NONE,
+                                          value_str,
+                                          params.xmin,
+                                          params.ymin,
+                                          params.width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
       button_func_tooltip_set(
-          but,
+          &but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
@@ -232,16 +232,16 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
     if (type.is<bool>()) {
       const bool value = *value_ptr.get<bool>();
       const int icon = value ? ICON_CHECKBOX_HLT : ICON_CHECKBOX_DEHLT;
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         icon,
-                                         "",
-                                         params.xmin,
-                                         params.ymin,
-                                         params.width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          icon,
+                                          "",
+                                          params.xmin,
+                                          params.ymin,
+                                          params.width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
       button_drawflag_disable(but, ui::BUT_ICON_LEFT);
       return;
     }
@@ -309,12 +309,12 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       return;
     }
     if (type.is<MStringProperty>()) {
-      MStringProperty *prop = MEM_new_zeroed<MStringProperty>(__func__);
-      *prop = *value_ptr.get<MStringProperty>();
+      MStringProperty &prop = *MEM_new_zeroed<MStringProperty>(__func__);
+      prop = *value_ptr.get<MStringProperty>();
       ui::Button *but = uiDefIconTextBut(params.block,
                                          ui::ButtonType::Label,
                                          ICON_NONE,
-                                         StringRef(prop->s, prop->s_len),
+                                         StringRef(prop.s, prop.s_len),
                                          params.xmin + CELL_PADDING_X,
                                          params.ymin,
                                          params.width - 2.0f * CELL_PADDING_X,
@@ -328,7 +328,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
             const MStringProperty &prop = *static_cast<MStringProperty *>(argN);
             return std::string(StringRef(prop.s, prop.s_len));
           },
-          prop);
+          &prop);
       return;
     }
     if (type.is<nodes::BundleItemValue>()) {
@@ -401,19 +401,19 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       const float value = values[i];
       ss << " " << std::fixed << std::setprecision(3) << value;
       const std::string value_str = ss.str();
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         ICON_NONE,
-                                         value_str,
-                                         params.xmin + i * segment_width,
-                                         params.ymin,
-                                         segment_width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          ICON_NONE,
+                                          value_str,
+                                          params.xmin + i * segment_width,
+                                          params.ymin,
+                                          segment_width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
 
       button_func_tooltip_set(
-          but,
+          &but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
@@ -443,20 +443,20 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
         break;
       }
     }
-    ui::Button *but = uiDefIconTextBut(params.block,
-                                       ui::ButtonType::Label,
-                                       ICON_NONE,
-                                       value_str,
-                                       params.xmin,
-                                       params.ymin,
-                                       params.width,
-                                       params.height,
-                                       nullptr,
-                                       std::nullopt);
+    ui::Button &but = *uiDefIconTextBut(params.block,
+                                        ui::ButtonType::Label,
+                                        ICON_NONE,
+                                        value_str,
+                                        params.xmin,
+                                        params.ymin,
+                                        params.width,
+                                        params.height,
+                                        nullptr,
+                                        std::nullopt);
     switch (display_hint) {
       case ColumnValueDisplayHint::Bytes: {
         button_func_tooltip_set(
-            but,
+            &but,
             [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
               char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
               BLI_str_format_int64_grouped(dst, *static_cast<int64_t *>(argN));
@@ -467,7 +467,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       }
       default: {
         button_func_tooltip_set(
-            but,
+            &but,
             [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
               return fmt::format("{}", *static_cast<int64_t *>(argN));
             },
@@ -489,18 +489,18 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       const int value = values[i];
       ss << " " << value;
       const std::string value_str = ss.str();
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         ICON_NONE,
-                                         value_str,
-                                         params.xmin + i * segment_width,
-                                         params.ymin,
-                                         segment_width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          ICON_NONE,
+                                          value_str,
+                                          params.xmin + i * segment_width,
+                                          params.ymin,
+                                          segment_width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
       button_func_tooltip_set(
-          but,
+          &but,
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{}", *(static_cast<int *>(argN)));
           },
@@ -521,16 +521,16 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       const float value = values[i];
       ss << " " << std::fixed << std::setprecision(3) << value;
       const std::string value_str = ss.str();
-      ui::Button *but = uiDefIconTextBut(params.block,
-                                         ui::ButtonType::Label,
-                                         ICON_NONE,
-                                         value_str,
-                                         params.xmin + i * segment_width,
-                                         params.ymin,
-                                         segment_width,
-                                         params.height,
-                                         nullptr,
-                                         std::nullopt);
+      ui::Button &but = *uiDefIconTextBut(params.block,
+                                          ui::ButtonType::Label,
+                                          ICON_NONE,
+                                          value_str,
+                                          params.xmin + i * segment_width,
+                                          params.ymin,
+                                          segment_width,
+                                          params.height,
+                                          nullptr,
+                                          std::nullopt);
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -555,11 +555,11 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
 
   void draw_float4x4(const CellDrawParams &params, const float4x4 &value) const
   {
-    ui::Button *but = this->draw_undrawable(params);
+    ui::Button &but = this->draw_undrawable(params);
     /* Center alignment. */
     button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
     button_func_tooltip_custom_set(
-        but,
+        &but,
         [](bContext & /*C*/, ui::TooltipData &tip, ui::Button * /*but*/, void *argN) {
           const float4x4 matrix = *static_cast<const float4x4 *>(argN);
           tooltip_text_field_add(
@@ -599,18 +599,18 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
                      std::nullopt);
   }
 
-  ui::Button *draw_undrawable(const CellDrawParams &params) const
+  ui::Button &draw_undrawable(const CellDrawParams &params) const
   {
-    ui::Button *but = uiDefIconTextBut(params.block,
-                                       ui::ButtonType::Label,
-                                       ICON_NONE,
-                                       "...",
-                                       params.xmin,
-                                       params.ymin,
-                                       params.width,
-                                       params.height,
-                                       nullptr,
-                                       std::nullopt);
+    ui::Button &but = *uiDefIconTextBut(params.block,
+                                        ui::ButtonType::Label,
+                                        ICON_NONE,
+                                        "...",
+                                        params.xmin,
+                                        params.ymin,
+                                        params.width,
+                                        params.height,
+                                        nullptr,
+                                        std::nullopt);
     /* Center alignment. */
     button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
     return but;

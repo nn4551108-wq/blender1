@@ -39,8 +39,8 @@ static void ComputeTrackingEquation(const Array3Df& image_and_gradient1,
                                     double y2,
                                     int half_width,
                                     double lambda,
-                                    Mat2f* U,
-                                    Vec2f* e) {
+                                    Mat2f& U,
+                                    Vec2f& e) {
   Mat2f A, B, C, D;
   A = B = C = D = Mat2f::Zero();
 
@@ -79,8 +79,8 @@ static void ComputeTrackingEquation(const Array3Df& image_and_gradient1,
   Mat2f Di = B.transpose().inverse();
 
   // Equation 14 from the paper.
-  *U = A * Di * C + lambda * Di * C - 0.5 * B;
-  *e = (A + lambda * Mat2f::Identity()) * Di * (V - W) + 0.5 * (S - R);
+  U = A * Di * C + lambda * Di * C - 0.5 * B;
+  e = (A + lambda * Mat2f::Identity()) * Di * (V - W) + 0.5 * (S - R);
 }
 
 static bool RegionIsInBounds(const FloatImage& image1,
@@ -109,8 +109,8 @@ bool TrkltRegionTracker::Track(const FloatImage& image1,
                                const FloatImage& image2,
                                double x1,
                                double y1,
-                               double* x2,
-                               double* y2) const {
+                               double& x2,
+                               double& y2) const {
   if (!RegionIsInBounds(image1, x1, y1, half_window_size)) {
     LG << "Fell out of image1's window with x1=" << x1 << ", y1=" << y1
        << ", hw=" << half_window_size << ".";
@@ -119,15 +119,15 @@ bool TrkltRegionTracker::Track(const FloatImage& image1,
 
   Array3Df image_and_gradient1;
   Array3Df image_and_gradient2;
-  BlurredImageAndDerivativesChannels(image1, sigma, &image_and_gradient1);
-  BlurredImageAndDerivativesChannels(image2, sigma, &image_and_gradient2);
+  BlurredImageAndDerivativesChannels(image1, sigma, image_and_gradient1);
+  BlurredImageAndDerivativesChannels(image2, sigma, image_and_gradient2);
 
   int i;
   Vec2f d = Vec2f::Zero();
   for (i = 0; i < max_iterations; ++i) {
     // Check that the entire image patch is within the bounds of the images.
-    if (!RegionIsInBounds(image2, *x2, *y2, half_window_size)) {
-      LG << "Fell out of image2's window with x2=" << *x2 << ", y2=" << *y2
+    if (!RegionIsInBounds(image2, x2, y2, half_window_size)) {
+      LG << "Fell out of image2's window with x2=" << x2 << ", y2=" << y2
          << ", hw=" << half_window_size << ".";
       return false;
     }
@@ -139,19 +139,19 @@ bool TrkltRegionTracker::Track(const FloatImage& image1,
                             image_and_gradient2,
                             x1,
                             y1,
-                            *x2,
-                            *y2,
+                            x2,
+                            y2,
                             half_window_size,
                             lambda,
-                            &U,
-                            &e);
+                            U,
+                            e);
 
     // Solve the linear system for the best update to x2 and y2.
     d = U.lu().solve(e);
 
     // Update the position with the solved displacement.
-    *x2 += d[0];
-    *y2 += d[1];
+    x2 += d[0];
+    y2 += d[1];
 
     // Check for the quality of the solution, but not until having already
     // updated the position with our best estimate. The reason to do the update
@@ -164,7 +164,7 @@ bool TrkltRegionTracker::Track(const FloatImage& image1,
       LG << "Determinant " << determinant << " is too small; failing tracking.";
       return false;
     }
-    LG << "x=" << *x2 << ", y=" << *y2 << ", dx=" << d[0] << ", dy=" << d[1]
+    LG << "x=" << x2 << ", y=" << y2 << ", dx=" << d[0] << ", dy=" << d[1]
        << ", det=" << determinant;
 
     // If the update is small, then we probably found the target.

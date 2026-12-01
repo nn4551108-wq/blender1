@@ -82,7 +82,7 @@ class Instance : public DrawEngine {
   }
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine *Engine::create_instance() const
 {
   return new Instance();
 }

@@ -47,36 +47,36 @@ ImBuf *imb_load_png(const uchar *mem,
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_png(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_png(const ImBuf &ibuf, ImBufFlags flags)
 {
-  const bool is_16bit = (ibuf->foptions.flag & PNG_16BIT);
-  const int file_channels = ibuf->color_mode_channels_get();
+  const bool is_16bit = (ibuf.foptions.flag & PNG_16BIT);
+  const int file_channels = ibuf.color_mode_channels_get();
   const TypeDesc data_format = is_16bit ? TypeDesc::UINT16 : TypeDesc::UINT8;
 
   WriteContext ctx = imb_create_write_context("png", ibuf, flags, is_16bit);
   ImageSpec file_spec = imb_create_write_spec(ctx, file_channels, data_format);
 
   /* Skip if the float buffer was managed already. */
-  if (is_16bit && (ibuf->float_buffer.colorspace || ibuf->colorspace_is_data())) {
+  if (is_16bit && (ibuf.float_buffer.colorspace || ibuf.colorspace_is_data())) {
     file_spec.attribute("oiio:UnassociatedAlpha", 0);
   }
   else {
     file_spec.attribute("oiio:UnassociatedAlpha", 1);
   }
 
-  int compression = int(float(ibuf->foptions.compress) / 11.1111f);
+  int compression = int(float(ibuf.foptions.compress) / 11.1111f);
   compression = compression < 0 ? 0 : (compression > 9 ? 9 : compression);
   file_spec.attribute("png:compressionLevel", compression);
   return {ctx, file_spec};
 }
 
-bool imb_save_png(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_png(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_png(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_png(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_png(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_png(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

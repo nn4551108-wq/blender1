@@ -140,25 +140,25 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  auto *storage = MEM_new<NodeEvaluateClosure>(__func__);
-  node->storage = storage;
+  auto &storage = *MEM_new<NodeEvaluateClosure>(__func__);
+  node->storage = &storage;
 }
 
 static void node_copy_storage(bNodeTree * /*tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeEvaluateClosure &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeEvaluateClosure>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeEvaluateClosure>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<EvaluateClosureInputItemsAccessor>(*src_node, *dst_node);
   socket_items::copy_array<EvaluateClosureOutputItemsAccessor>(*src_node, *dst_node);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<EvaluateClosureInputItemsAccessor>(*node);
-  socket_items::destruct_array<EvaluateClosureOutputItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeEvaluateClosure *>(node->storage));
+  socket_items::destruct_array<EvaluateClosureInputItemsAccessor>(node);
+  socket_items::destruct_array<EvaluateClosureOutputItemsAccessor>(node);
+  MEM_delete(static_cast<NodeEvaluateClosure *>(node.storage));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -168,7 +168,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
   {
     const NodeEvaluateClosure &storage = node_storage(params.node);
     if (storage.input_items.items_num == 0 && storage.output_items.items_num == 0) {
-      SpaceNode *snode = CTX_wm_space_node(params.C);
+      SpaceNode *snode = CTX_wm_space_node(*params.C);
       if (snode && snode->edittree == &params.ntree) {
         sync_sockets_evaluate_closure(*snode, params.node, nullptr, params.link.fromsock);
       }
@@ -185,8 +185,8 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode &node = *static_cast<bNode *>(ptr->data);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *static_cast<bNode *>(ptr->data);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -196,7 +196,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 
   if (ui::Layout *panel = layout.panel(C, "input_items", false, IFACE_("Input Items"))) {
     socket_items::ui::draw_items_list_with_operators<EvaluateClosureInputItemsAccessor>(
-        C, panel, tree, node);
+        C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<EvaluateClosureInputItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -207,7 +207,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
   }
   if (ui::Layout *panel = layout.panel(C, "output_items", false, IFACE_("Output Items"))) {
     socket_items::ui::draw_items_list_with_operators<EvaluateClosureOutputItemsAccessor>(
-        C, panel, tree, node);
+        C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<EvaluateClosureOutputItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -243,7 +243,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
       bNode &node = params.add_node("NodeEvaluateClosure"_ustr);
       params.connect_available_socket(node, "Closure"_ustr);
 
-      SpaceNode &snode = *CTX_wm_space_node(&params.C);
+      SpaceNode &snode = *CTX_wm_space_node(params.C);
       sync_sockets_evaluate_closure(snode, node, nullptr);
     });
   }
@@ -273,11 +273,11 @@ static void node_operators()
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<EvaluateClosureInputItemsAccessor>(&writer, node);
-  socket_items::blend_write<EvaluateClosureOutputItemsAccessor>(&writer, node);
+  socket_items::blend_write<EvaluateClosureInputItemsAccessor>(writer, node);
+  socket_items::blend_write<EvaluateClosureOutputItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<EvaluateClosureInputItemsAccessor>(&reader, node);
   socket_items::blend_read_data<EvaluateClosureOutputItemsAccessor>(&reader, node);
@@ -331,7 +331,7 @@ class EvaluateClosureOperation : public NodeOperation {
   void write_default_outputs()
   {
     for (const bNodeSocket *output : this->node().output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
@@ -346,7 +346,7 @@ class EvaluateClosureOperation : public NodeOperation {
         continue;
       }
 
-      Result &input = this->get_input(matching_input->identifier);
+      const Result &input = this->get_input(matching_input->identifier);
       if (input.type() != result.type()) {
         continue;
       }
@@ -362,10 +362,10 @@ class EvaluateClosureOperation : public NodeOperation {
    * exists in the evaluate node and is needed. If no corresponding output exists, the zone output
    * will not be used. */
   void set_reference_counts(ZoneTreeOperation &zone_tree_operation,
-                            const compositor::ClosurePtr &closure)
+                            const compositor::ClosurePtr &closure) const
   {
     for (const bNodeSocket *zone_output : closure->zone.output_node()->input_sockets()) {
-      if (!is_socket_available(zone_output)) {
+      if (!is_socket_available(*zone_output)) {
         continue;
       }
 
@@ -377,7 +377,7 @@ class EvaluateClosureOperation : public NodeOperation {
         continue;
       }
 
-      Result &evaluate_node_result = this->get_result(evaluate_node_output->identifier);
+      const Result &evaluate_node_result = this->get_result(evaluate_node_output->identifier);
       zone_result.set_reference_count(evaluate_node_result.should_compute() ? 1 : 0);
     }
   }
@@ -386,18 +386,18 @@ class EvaluateClosureOperation : public NodeOperation {
    * evaluate node. If no input corresponding input with the same name in the evaluate node is
    * found, a default value is mapped. The mapped inputs are returned. */
   Vector<std::unique_ptr<Result>> map_inputs(ZoneTreeOperation &zone_tree_operation,
-                                             const compositor::ClosurePtr &closure)
+                                             const compositor::ClosurePtr &closure) const
   {
     Vector<std::unique_ptr<Result>> temporary_inputs;
     for (const bNodeSocket *zone_input : closure->zone.input_node()->output_sockets()) {
-      if (!is_socket_available(zone_input)) {
+      if (!is_socket_available(*zone_input)) {
         continue;
       }
 
       const bNodeSocket *evaluate_node_input = bke::node_find_enabled_input_socket(
           const_cast<bNode &>(this->node()), zone_input->name);
       if (!evaluate_node_input) {
-        const ResultType zone_input_type = get_node_socket_result_type(zone_input);
+        const ResultType zone_input_type = get_node_socket_result_type(*zone_input);
         std::unique_ptr<Result> temporary_input = std::make_unique<Result>(
             this->context().create_result(zone_input_type));
         temporary_input->allocate_invalid();
@@ -421,15 +421,15 @@ class EvaluateClosureOperation : public NodeOperation {
   /* Map each captured value from the closure to its corresponding input of the zone tree
    * operation. The mapped captured inputs are returned. */
   Vector<std::unique_ptr<Result>> map_captured_values(ZoneTreeOperation &zone_tree_operation,
-                                                      const compositor::ClosurePtr &closure)
+                                                      const compositor::ClosurePtr &closure) const
   {
     Vector<std::unique_ptr<Result>> temporary_inputs;
     for (const auto &item : closure->captured_values.items()) {
       const std::string &identifier = item.key;
-      const Result *value = item.value;
+      const Result &value = *item.value;
       std::unique_ptr<Result> temporary_input = std::make_unique<Result>(
-          this->context().create_result(value->type(), value->precision()));
-      temporary_input->share_data(*value);
+          this->context().create_result(value.type(), value.precision()));
+      temporary_input->share_data(value);
       temporary_inputs.append(std::move(temporary_input));
       zone_tree_operation.map_input_to_result(identifier, temporary_inputs.last().get());
     }
@@ -441,7 +441,7 @@ class EvaluateClosureOperation : public NodeOperation {
   void write_outputs(ZoneTreeOperation &zone_tree_operation, const compositor::ClosurePtr &closure)
   {
     for (const bNodeSocket *zone_output : closure->zone.output_node()->input_sockets()) {
-      if (!is_socket_available(zone_output)) {
+      if (!is_socket_available(*zone_output)) {
         continue;
       }
 
@@ -501,10 +501,10 @@ class EvaluateClosureOperation : public NodeOperation {
 
   /* Adds an error for each input/output in the evaluate node that does not match a corresponding
    * one in the provided closure. */
-  void add_missing_inputs_outputs_warnings(const compositor::ClosurePtr &closure)
+  void add_missing_inputs_outputs_warnings(const compositor::ClosurePtr &closure) const
   {
     for (const bNodeSocket *output : this->node().output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
@@ -518,7 +518,7 @@ class EvaluateClosureOperation : public NodeOperation {
           fmt::format(fmt::runtime(TIP_("Closure does not have output: \"{}\"")), output->name));
     }
     for (const bNodeSocket *input : this->node().input_sockets()) {
-      if (!is_socket_available(input)) {
+      if (!is_socket_available(*input)) {
         continue;
       }
 
@@ -552,7 +552,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "NodeEvaluateClosure"_ustr, NODE_EVALUATE_CLOSURE);
+  common_node_type_base(ntype, "NodeEvaluateClosure"_ustr, NODE_EVALUATE_CLOSURE);
   ntype.ui_name = "Evaluate Closure";
   ntype.ui_description = "Execute a given closure";
   ntype.nclass = NODE_CLASS_CONVERTER;

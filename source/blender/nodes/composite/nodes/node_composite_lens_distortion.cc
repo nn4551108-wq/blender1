@@ -91,8 +91,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeLensDist *data = MEM_new<NodeLensDist>(__func__);
-  node->storage = data;
+  NodeLensDist &data = *MEM_new<NodeLensDist>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -337,7 +337,7 @@ class LensDistortionOperation : public NodeOperation {
 
     const Result &input_image = get_input("Image");
     GPU_texture_filter_mode(input_image, true);
-    GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    GPU_texture_extend_mode(*input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
     input_image.bind_as_texture(shader, "input_tx");
 
     const Domain domain = compute_domain();
@@ -401,7 +401,7 @@ class LensDistortionOperation : public NodeOperation {
 
     const Result &input_image = get_input("Image");
     GPU_texture_filter_mode(input_image, true);
-    GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    GPU_texture_extend_mode(*input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
     input_image.bind_as_texture(shader, "input_tx");
 
     const Domain domain = compute_domain();
@@ -422,7 +422,7 @@ class LensDistortionOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  const char *get_radial_distortion_shader()
+  const char *get_radial_distortion_shader() const
   {
     if (get_use_jitter()) {
       return "compositor_radial_lens_distortion_jitter";
@@ -448,13 +448,13 @@ class LensDistortionOperation : public NodeOperation {
     });
   }
 
-  float get_distortion()
+  float get_distortion() const
   {
     const Result &input = get_input("Distortion");
     return clamp_f(input.get_single_value_default<float>(), MINIMUM_DISTORTION, 1.0f);
   }
 
-  float get_dispersion()
+  float get_dispersion() const
   {
     const Result &input = get_input("Dispersion");
     return clamp_f(input.get_single_value_default<float>(), 0.0f, 1.0f);
@@ -463,7 +463,7 @@ class LensDistortionOperation : public NodeOperation {
   /* Get the distortion amount for each channel. The green channel has a distortion amount that
    * matches that specified in the node inputs, while the red and blue channels have higher and
    * lower distortion amounts respectively based on the dispersion value. */
-  float3 compute_chromatic_distortion()
+  float3 compute_chromatic_distortion() const
   {
     const float green_distortion = get_distortion();
     const float dispersion = get_dispersion() / RADIAL_DISPERSION_SCALE;
@@ -477,7 +477,7 @@ class LensDistortionOperation : public NodeOperation {
    * is false, then the scaling factor will be such that the furthest pixels horizontally and
    * vertically are at the boundary of the image. Otherwise, if get_is_fit is true, the scaling
    * factor will be such that the furthest pixels diagonally are at the corner of the image. */
-  float compute_scale()
+  float compute_scale() const
   {
     const float3 distortion = compute_chromatic_distortion() / DISTORTION_SCALE;
     const float maximum_distortion = std::max({distortion[0], distortion[1], distortion[2]});
@@ -488,24 +488,24 @@ class LensDistortionOperation : public NodeOperation {
     return 1.0f / (1.0f + maximum_distortion);
   }
 
-  CMPNodeLensDistortionType get_type()
+  CMPNodeLensDistortionType get_type() const
   {
     return CMPNodeLensDistortionType(
         this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
 
-  bool get_use_jitter()
+  bool get_use_jitter() const
   {
     return this->get_input("Jitter").get_single_value_default<bool>();
   }
 
-  bool get_is_fit()
+  bool get_is_fit() const
   {
     return this->get_input("Fit").get_single_value_default<bool>();
   }
 
   /* Returns true if the operation does nothing and the input can be passed through. */
-  bool is_identity()
+  bool is_identity() const
   {
     /* The input is a single value and the operation does nothing. */
     if (this->get_input("Image").is_single_value()) {
@@ -538,7 +538,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeLensdist"_ustr, CMP_NODE_LENSDIST);
+  cmp_node_type_base(ntype, "CompositorNodeLensdist"_ustr, CMP_NODE_LENSDIST);
   ntype.ui_name = "Lens Distortion";
   ntype.ui_description = "Simulate distortion and dispersion from camera lenses";
   ntype.enum_name_legacy = "LENSDIST";

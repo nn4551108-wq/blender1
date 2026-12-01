@@ -52,8 +52,8 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryHierarchies::build_tree(
 
     /* Add dummy child if there's nothing to display. */
     if (current_file_te->subtree.is_empty()) {
-      TreeElement *dummy_te = add_element<TreeElementIDBase>({.parent = current_file_te});
-      dummy_te->name = IFACE_("No Library Overrides");
+      TreeElement &dummy_te = *add_element<TreeElementIDBase>({.parent = current_file_te});
+      dummy_te.name = IFACE_("No Library Overrides");
     }
   }
 
@@ -61,8 +61,8 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryHierarchies::build_tree(
   for (Library *lib = source_data.bmain->libraries.first(); lib;
        lib = static_cast<Library *>(lib->id.next))
   {
-    TreeElement *tenlib = add_id_element({.lb = &tree}, reinterpret_cast<ID *>(lib));
-    build_hierarchy_for_lib_or_main(source_data.bmain, *tenlib, lib);
+    TreeElement &tenlib = *add_id_element({.lb = &tree}, reinterpret_cast<ID *>(lib));
+    build_hierarchy_for_lib_or_main(source_data.bmain, tenlib, lib);
   }
 
   /* Remove top level library elements again that don't contain any overrides. */
@@ -72,7 +72,7 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryHierarchies::build_tree(
     }
 
     if (top_level_te.subtree.is_empty()) {
-      outliner_free_tree_element(&top_level_te, &tree);
+      outliner_free_tree_element(top_level_te, &tree);
     }
   }
 
@@ -159,13 +159,13 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryHierarchies::build_hierarchy_fo
       return new_te;
     });
 
-    TreeElement *new_id_te = add_id_element({.parent = new_base_te, .expand = false}, iter_id);
+    TreeElement &new_id_te = *add_id_element({.parent = new_base_te, .expand = false}, iter_id);
 
-    builder.build_hierarchy_for_ID(*iter_id, *new_id_te);
+    builder.build_hierarchy_for_ID(*iter_id, new_id_te);
   }
   FOREACH_MAIN_ID_END;
 
-  BKE_main_relations_free(bmain);
+  BKE_main_relations_free(*bmain);
 
   return tree;
 }
@@ -273,11 +273,11 @@ static void foreach_natural_hierarchy_child(const MainIDRelations &id_relations,
                                             const ID &parent_id,
                                             FunctionRef<ForeachChildReturn(ID &)> fn)
 {
-  const MainIDRelationsEntry *relations_of_id = id_relations.relations_from_pointers->lookup(
+  const MainIDRelationsEntry &relations_of_id = *id_relations.relations_from_pointers->lookup(
       &parent_id);
 
   /* Iterate over all IDs used by the parent ID (e.g. the child-collections of a collection). */
-  for (MainIDRelationsEntryItem *to_id_entry = relations_of_id->to_ids; to_id_entry;
+  for (MainIDRelationsEntryItem *to_id_entry = relations_of_id.to_ids; to_id_entry;
        to_id_entry = to_id_entry->next)
   {
     /* An ID pointed to (used) by the ID to recurse into. */
@@ -307,7 +307,7 @@ static void foreach_natural_hierarchy_child(const MainIDRelations &id_relations,
 
   /* If the ID is an object, find and iterate over any child objects. */
   if (GS(parent_id.name) == ID_OB) {
-    for (MainIDRelationsEntryItem *from_id_entry = relations_of_id->from_ids; from_id_entry;
+    for (MainIDRelationsEntryItem *from_id_entry = relations_of_id.from_ids; from_id_entry;
          from_id_entry = from_id_entry->next)
     {
       ID &potential_child_id = *from_id_entry->id_pointer.from;

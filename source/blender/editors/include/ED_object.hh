@@ -75,7 +75,7 @@ void collection_hide_menu_draw(const bContext *C, ui::Layout &layout);
  *   the callers \a filter_fn needs to check of they are editable
  *   (assuming they need to be modified).
  */
-Vector<Object *> objects_in_mode_or_selected(bContext *C,
+Vector<Object *> objects_in_mode_or_selected(const bContext &C,
                                              bool (*filter_fn)(const Object *ob, void *user_data),
                                              void *filter_user_data);
 
@@ -85,7 +85,7 @@ Vector<Object *> objects_in_mode_or_selected(bContext *C,
  * \param index: A zero based index. This will be clamped to the valid range.
  * \return true if the material index changed.
  */
-bool material_active_index_set(Object *ob, int index);
+bool material_active_index_set(Object &ob, int index);
 
 /* `object_shapekey.cc` */
 
@@ -94,14 +94,14 @@ bool material_active_index_set(Object *ob, int index);
  * and produces an error message if so (unless \a reports is null).
  * \return true if the shape key was locked.
  */
-bool shape_key_report_if_locked(const Object *obedit, ReportList *reports);
+bool shape_key_report_if_locked(const Object &obedit, ReportList *reports);
 
 /**
  * Checks if the active shape key of the object is locked, and produces an error message
  * if so (unless \a reports is null).
  * \return true if the shape key was locked.
  */
-bool shape_key_report_if_active_locked(Object *ob, ReportList *reports);
+bool shape_key_report_if_active_locked(Object &ob, ReportList *reports);
 
 /**
  * Checks if any of the shape keys of the object are locked, and produces an error message if so
@@ -118,26 +118,26 @@ bool shape_key_report_if_any_locked(Object *ob, ReportList *reports);
  */
 bool shape_key_is_selected(const Object &object, const KeyBlock &kb, int keyblock_index);
 
-void shape_key_mirror(Object *ob, KeyBlock *kb, bool use_topology, int &totmirr, int &totfail);
+void shape_key_mirror(Object &ob, KeyBlock &kb, bool use_topology, int &totmirr, int &totfail);
 
 /* `object_utils.cc` */
 
-bool calc_active_center_for_editmode(Object *obedit, bool select_only, float r_center[3]);
+bool calc_active_center_for_editmode(Object &obedit, bool select_only, float r_center[3]);
 bool calc_active_center_for_posemode(Object *ob, bool select_only, float r_center[3]);
-bool calc_active_center(Object *ob, bool select_only, float r_center[3]);
+bool calc_active_center(Object &ob, bool select_only, float r_center[3]);
 
 /* Object Data Container helper API. */
 struct XFormObjectData_Container;
-XFormObjectData_Container *data_xform_container_create();
-void data_xform_container_destroy(XFormObjectData_Container *xds);
+XFormObjectData_Container &data_xform_container_create();
+void data_xform_container_destroy(const XFormObjectData_Container *xds);
 /**
  * This may be called multiple times with the same data.
  * Each time, the original transformations are re-applied, instead of accumulating the changes.
  */
-void data_xform_container_update_all(XFormObjectData_Container *xds,
+void data_xform_container_update_all(XFormObjectData_Container &xds,
                                      Main *bmain,
                                      Depsgraph *depsgraph);
-void data_xform_container_item_ensure(XFormObjectData_Container *xds, Object *ob);
+void data_xform_container_item_ensure(XFormObjectData_Container &xds, Object &ob);
 
 /** Object Skip-Child Container helper API. */
 enum {
@@ -159,18 +159,18 @@ enum {
   XFORM_OB_SKIP_CHILD_PARENT_APPLY = 2,
 };
 struct XFormObjectSkipChild_Container;
-XFormObjectSkipChild_Container *xform_skip_child_container_create();
+XFormObjectSkipChild_Container &xform_skip_child_container_create();
 void xform_skip_child_container_item_ensure_from_array(XFormObjectSkipChild_Container *xcs,
                                                        const Main &bmain,
                                                        const Scene *scene,
                                                        ViewLayer *view_layer,
                                                        Object **objects,
                                                        uint objects_len);
-void object_xform_skip_child_container_destroy(XFormObjectSkipChild_Container *xcs);
-void object_xform_skip_child_container_update_all(XFormObjectSkipChild_Container *xcs,
+void object_xform_skip_child_container_destroy(const XFormObjectSkipChild_Container *xcs);
+void object_xform_skip_child_container_update_all(XFormObjectSkipChild_Container &xcs,
                                                   Main *bmain,
                                                   Depsgraph *depsgraph);
-void object_xform_skip_child_container_item_ensure(XFormObjectSkipChild_Container *xcs,
+void object_xform_skip_child_container_item_ensure(XFormObjectSkipChild_Container &xcs,
                                                    Object *ob,
                                                    Object *ob_parent_recurse,
                                                    int mode);
@@ -181,7 +181,7 @@ void object_xform_array_m4(Object **objects, uint objects_len, const float matri
 
 void operatortypes_object();
 void operatormacros_object();
-void keymap_object(wmKeyConfig *keyconf);
+void keymap_object(wmKeyConfig &keyconf);
 
 /* `object_relations.cc` */
 
@@ -232,7 +232,7 @@ bool parent_set(ReportList *reports,
                 bool xmirror,
                 bool keep_transform,
                 const int vert_par[3]);
-void parent_clear(Main *bmain, Object *ob, int type);
+void parent_clear(Main *bmain, Object &ob, int type);
 
 /**
  * Simple API for object selection, rather than just using the flag
@@ -246,12 +246,12 @@ void base_select(Base *base, eObjectSelect_Mode mode);
 /**
  * Change active base, it includes the notifier
  */
-void base_activate(bContext *C, Base *base);
-void base_activate_with_mode_exit_if_needed(bContext *C, Base *base);
+void base_activate(const bContext *C, Base *base);
+void base_activate_with_mode_exit_if_needed(const bContext *C, Base *base);
 /**
  * Call when the active base has changed.
  */
-void base_active_refresh(Main *bmain, Scene *scene, ViewLayer *view_layer);
+void base_active_refresh(Main &bmain, Scene &scene, ViewLayer *view_layer);
 /**
  * Remove base from a specific scene.
  * \note now unlinks constraints as well.
@@ -261,15 +261,15 @@ void base_free_and_unlink(Main *bmain, Scene *scene, Object *ob);
  * Remove base from a specific scene.
  * `ob` must not be indirectly used.
  */
-void base_free_and_unlink_no_indirect_check(Main *bmain, Scene *scene, Object *ob);
+void base_free_and_unlink_no_indirect_check(Main &bmain, Scene &scene, Object &ob);
 bool base_deselect_all_ex(const Main &bmain,
                           const Scene *scene,
                           ViewLayer *view_layer,
-                          View3D *v3d,
+                          const View3D *v3d,
                           int action,
                           bool *r_any_visible);
 bool base_deselect_all(
-    const Main &bmain, const Scene *scene, ViewLayer *view_layer, View3D *v3d, int action);
+    const Main &bmain, const Scene *scene, ViewLayer *view_layer, const View3D *v3d, int action);
 
 /**
  * Single object duplicate, if `dupflag == 0`, fully linked, else it uses the flags given.
@@ -279,11 +279,13 @@ bool base_deselect_all(
  * this is not done automatic since we may duplicate many objects in a batch.
  */
 Base *add_duplicate(
-    Main *bmain, Scene *scene, ViewLayer *view_layer, Base *base, eDupli_ID_Flags dupflag);
+    Main *bmain, Scene *scene, ViewLayer *view_layer, Base &base, eDupli_ID_Flags dupflag);
 
-void parent_set(Object *ob, Object *parent, eObject_Partype type, const char *substr);
-std::string drop_named_material_tooltip(bContext *C, StringRef name, const int mval[2]);
-std::string drop_geometry_nodes_tooltip(bContext *C, PointerRNA *properties, const int mval[2]);
+void parent_set(Object &ob, Object *parent, eObject_Partype type, const char *substr);
+std::string drop_named_material_tooltip(const bContext &C, StringRef name, const int mval[2]);
+std::string drop_geometry_nodes_tooltip(const bContext &C,
+                                        PointerRNA *properties,
+                                        const int mval[2]);
 
 /** Bit-flags for enter/exit edit-mode. */
 enum {
@@ -295,7 +297,7 @@ enum {
  * - If #EM_FREEDATA isn't in the flag, use #editmode_load directly.
  */
 bool editmode_exit_ex(Main *bmain, Scene *scene, Object *obedit, int flag);
-bool editmode_exit(bContext *C, int flag);
+bool editmode_exit(const bContext *C, int flag);
 
 /**
  * Support freeing edit-mode data without flushing it back to the object.
@@ -304,23 +306,23 @@ bool editmode_exit(bContext *C, int flag);
  */
 bool editmode_free_ex(Main *bmain, Object *obedit);
 
-bool editmode_exit_multi_ex(Main *bmain, Scene *scene, ViewLayer *view_layer, int flag);
-bool editmode_exit_multi(bContext *C, int flag);
+bool editmode_exit_multi_ex(Main &bmain, Scene *scene, ViewLayer *view_layer, int flag);
+bool editmode_exit_multi(const bContext *C, int flag);
 
 bool editmode_enter_ex(Main *bmain, Scene *scene, Object *ob, int flag);
-bool editmode_enter(bContext *C, int flag);
+bool editmode_enter(const bContext *C, int flag);
 bool editmode_load(Main *bmain, Object *obedit);
 
-void location_from_view(bContext *C, float loc[3]);
+void location_from_view(const bContext *C, float loc[3]);
 void rotation_from_quat(float rot[3], const float quat[4], char align_axis);
-void rotation_from_view(bContext *C, float rot[3], char align_axis);
-void init_transform_on_add(Object *object, const float loc[3], const float rot[3]);
+void rotation_from_view(const bContext &C, float rot[3], char align_axis);
+void init_transform_on_add(Object &object, const float loc[3], const float rot[3]);
 /**
  * Uses context to figure out transform for primitive.
  * Returns standard diameter.
  */
-float new_primitive_matrix(bContext *C,
-                           Object *obedit,
+float new_primitive_matrix(const bContext &C,
+                           const Object &obedit,
                            const float loc[3],
                            const float rot[3],
                            const float scale[3],
@@ -331,13 +333,13 @@ float new_primitive_matrix(bContext *C,
  */
 #define OBJECT_ADD_SIZE_MAXF 1.0e12f
 
-void add_unit_props_size(wmOperatorType *ot, float default_value = 2.0f);
-void add_unit_props_radius_ex(wmOperatorType *ot, float default_value);
-void add_unit_props_radius(wmOperatorType *ot);
-void add_generic_props(wmOperatorType *ot, bool do_editmode);
-void add_mesh_props(wmOperatorType *ot);
-void add_generic_get_opts(bContext *C,
-                          wmOperator *op,
+void add_unit_props_size(wmOperatorType &ot, float default_value = 2.0f);
+void add_unit_props_radius_ex(wmOperatorType &ot, float default_value);
+void add_unit_props_radius(wmOperatorType &ot);
+void add_generic_props(wmOperatorType &ot, bool do_editmode);
+void add_mesh_props(wmOperatorType &ot);
+void add_generic_get_opts(const bContext *C,
+                          wmOperator &op,
                           char view_align_axis,
                           float r_loc[3],
                           float r_rot[3],
@@ -352,7 +354,7 @@ void add_generic_get_opts(bContext *C,
  *
  * \note Do not call undo push in this function (users of this function have to).
  */
-Object *add_type_with_obdata(bContext *C,
+Object &add_type_with_obdata(const bContext &C,
                              int type,
                              const char *name,
                              const float loc[3],
@@ -360,7 +362,7 @@ Object *add_type_with_obdata(bContext *C,
                              bool enter_editmode,
                              ushort local_view_bits,
                              ID *obdata);
-Object *add_type(bContext *C,
+Object *add_type(const bContext *C,
                  int type,
                  const char *name,
                  const float loc[3],
@@ -371,22 +373,22 @@ Object *add_type(bContext *C,
 /**
  * Not an especially efficient function, only added so the single user button can be functional.
  */
-void object_single_user_make(Main *bmain, Scene *scene, Object *ob);
+void object_single_user_make(Main &bmain, Scene &scene, Object &ob);
 
-void single_obdata_user_make(Main *bmain, Scene *scene, Object *ob);
+void single_obdata_user_make(Main *bmain, Scene *scene, Object &ob);
 
 /* object motion paths */
 
 /**
  * Clear motion paths for all objects.
  */
-void motion_paths_clear(bContext *C, bool only_selected);
+void motion_paths_clear(const bContext *C, bool only_selected);
 
 /**
  * Recalculate the motion paths on the given objects. This includes bones when recalculating
  * armature objects.
  */
-void motion_paths_recalc(bContext *C, Scene *scene, const Span<Object *> objects);
+void motion_paths_recalc(bContext *C, Scene &scene, const Span<Object *> objects);
 
 /* constraints */
 /**
@@ -404,42 +406,42 @@ ListBaseT<bConstraint> *pose_constraint_list(const bContext *C);
  * and/or also get the pose-channel this is from (if applicable).
  */
 ListBaseT<bConstraint> *constraint_list_from_constraint(Object *ob,
-                                                        bConstraint *con,
+                                                        const bConstraint *con,
                                                         bPoseChannel **r_pchan);
 /**
  * Single constraint.
  */
 bConstraint *constraint_active_get(Object *ob);
 
-void object_test_constraints(Main *bmain, Object *ob);
+void object_test_constraints(const Main *bmain, Object &ob);
 
-void constraint_active_set(Object *ob, bConstraint *con);
-void constraint_update(Main *bmain, Object *ob);
-void constraint_dependency_update(Main *bmain, Object *ob);
+void constraint_active_set(Object *ob, const bConstraint *con);
+void constraint_update(const Main *bmain, Object &ob);
+void constraint_dependency_update(Main *bmain, Object &ob);
 
-void constraint_tag_update(Main *bmain, Object *ob, bConstraint *con);
-void constraint_dependency_tag_update(Main *bmain, Object *ob, bConstraint *con);
+void constraint_tag_update(const Main *bmain, Object &ob, bConstraint *con);
+void constraint_dependency_tag_update(Main *bmain, Object &ob, bConstraint *con);
 
 bool constraint_move_to_index(Object *ob, bConstraint *con, int index);
 void constraint_link(Main *bmain,
                      Object *ob_dst,
-                     ListBaseT<bConstraint> *dst,
-                     ListBaseT<bConstraint> *src);
-void constraint_copy_for_object(Main *bmain, Object *ob_dst, bConstraint *con);
-void constraint_copy_for_pose(Main *bmain, Object *ob_dst, bPoseChannel *pchan, bConstraint *con);
+                     ListBaseT<bConstraint> &dst,
+                     const ListBaseT<bConstraint> &src);
+void constraint_copy_for_object(Main *bmain, Object &ob_dst, bConstraint *con);
+void constraint_copy_for_pose(Main *bmain, Object &ob_dst, bPoseChannel *pchan, bConstraint *con);
 
 /**
  * Remove all constraints on the object.
  * This works both for object constraints and bone constraints.
  */
-void constraint_remove_all(Main *bmain, Object *ob, ListBaseT<bConstraint> *constraints);
+void constraint_remove_all(Main *bmain, Object &ob, ListBaseT<bConstraint> &constraints);
 /**
  * Remove specified constraints.
  * This works both for object constraints and bone constraints.
  */
 void constraint_remove(Main *bmain,
                        Object *ob,
-                       ListBaseT<bConstraint> *constraints,
+                       ListBaseT<bConstraint> &constraints,
                        ReportList *reports,
                        Span<int> indices);
 
@@ -459,14 +461,17 @@ bool mode_compat_test(const Object *ob, eObjectMode mode);
  * This is so each mode toggle operator exec function can call this function to ensure the current
  * mode runtime data is cleaned up prior to entering a new mode.
  */
-bool mode_compat_set(bContext *C, Object *ob, eObjectMode mode, ReportList *reports);
-bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *reports);
+bool mode_compat_set(bContext *C, const Object &ob, eObjectMode mode, ReportList *reports);
+bool mode_set_ex(bContext &C, eObjectMode mode, bool use_undo, ReportList *reports);
 bool mode_set(bContext *C, eObjectMode mode);
 
-void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob);
+void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object &ob);
 bool mode_generic_has_data(Depsgraph *depsgraph, const Object *ob);
 
-void posemode_set_for_weight_paint(bContext *C, Main *bmain, Object *ob, bool is_mode_set);
+void posemode_set_for_weight_paint(const bContext *C,
+                                   Main *bmain,
+                                   const Object &ob,
+                                   bool is_mode_set);
 
 /**
  * Return the index of an object in a mode (typically edit/pose mode).
@@ -513,11 +518,12 @@ enum {
  * \param scene: is only used to set current frame in some cases, and may be NULL.
  */
 ModifierData *modifier_add(
-    ReportList *reports, Main *bmain, Scene *scene, Object *ob, const char *name, int type);
-bool modifier_remove(ReportList *reports, Main *bmain, Scene *scene, Object *ob, ModifierData *md);
-void modifiers_clear(Main *bmain, Scene *scene, Object *ob);
-bool modifier_move_down(ReportList *reports, eReportType error_type, Object *ob, ModifierData *md);
-bool modifier_move_up(ReportList *reports, eReportType error_type, Object *ob, ModifierData *md);
+    ReportList *reports, Main *bmain, const Scene *scene, Object *ob, const char *name, int type);
+bool modifier_remove(
+    ReportList *reports, Main *bmain, const Scene *scene, Object &ob, ModifierData *md);
+void modifiers_clear(Main *bmain, const Scene *scene, Object &ob);
+bool modifier_move_down(ReportList *reports, eReportType error_type, Object &ob, ModifierData &md);
+bool modifier_move_up(ReportList *reports, eReportType error_type, Object &ob, ModifierData &md);
 bool modifier_move_to_index(ReportList *reports,
                             eReportType error_type,
                             Object *ob,
@@ -525,28 +531,29 @@ bool modifier_move_to_index(ReportList *reports,
                             int index,
                             bool allow_partial);
 
-bool convert_psys_to_mesh(ReportList *reports,
+bool convert_psys_to_mesh(const ReportList *reports,
                           Main *bmain,
-                          Depsgraph *depsgraph,
+                          const Depsgraph *depsgraph,
                           Scene *scene,
                           ViewLayer *view_layer,
                           Object *ob,
-                          ModifierData *md);
+                          ModifierData &md);
 bool modifier_apply(Main *bmain,
                     ReportList *reports,
                     Depsgraph *depsgraph,
                     Scene *scene,
-                    Object *ob,
+                    Object &ob,
                     ModifierData *md,
                     int mode,
                     bool keep_modifier,
                     bool do_all_keyframes);
-bool modifier_copy(ReportList *reports, Main *bmain, Scene *scene, Object *ob, ModifierData *md);
-void modifier_link(bContext *C, Object *ob_dst, Object *ob_src);
+bool modifier_copy(
+    const ReportList *reports, Main *bmain, const Scene *scene, Object &ob, ModifierData &md);
+void modifier_link(const bContext &C, Object &ob_dst, const Object *ob_src);
 ModifierData *modifier_copy_to_object(Main *bmain,
                                       const Scene *scene,
                                       const Object *ob_src,
-                                      const ModifierData *md,
+                                      const ModifierData &md,
                                       Object *ob_dst,
                                       ReportList *reports);
 /**
@@ -559,7 +566,7 @@ ModifierData *modifier_copy_to_object(Main *bmain,
  * function value will be true. Otherwise the function returns false.
  */
 bool iter_other(Main *bmain,
-                Object *orig_ob,
+                Object &orig_ob,
                 bool include_orig,
                 bool (*callback)(Object *ob, void *callback_data),
                 void *callback_data);
@@ -573,26 +580,29 @@ bool multires_update_totlevels(Object *ob, void *totlevel_v);
 /* `object_shader_fx.cc` */
 
 ShaderFxData *shaderfx_add(
-    ReportList *reports, Main *bmain, Scene *scene, Object *ob, const char *name, int type);
-bool shaderfx_remove(ReportList *reports, Main *bmain, Object *ob, ShaderFxData *fx);
-void shaderfx_clear(Main *bmain, Object *ob);
-int shaderfx_move_down(ReportList *reports, Object *ob, ShaderFxData *fx);
-int shaderfx_move_up(ReportList *reports, Object *ob, ShaderFxData *fx);
-bool shaderfx_move_to_index(ReportList *reports, Object *ob, ShaderFxData *fx, int index);
-void shaderfx_link(Object *dst, Object *src);
-void shaderfx_copy(Object *dst, ShaderFxData *fx);
+    ReportList *reports, Main *bmain, const Scene *scene, Object &ob, const char *name, int type);
+bool shaderfx_remove(ReportList *reports, Main *bmain, Object &ob, ShaderFxData *fx);
+void shaderfx_clear(Main *bmain, Object &ob);
+int shaderfx_move_down(const ReportList *reports, Object &ob, ShaderFxData &fx);
+int shaderfx_move_up(const ReportList *reports, Object &ob, ShaderFxData &fx);
+bool shaderfx_move_to_index(ReportList *reports, Object &ob, ShaderFxData *fx, int index);
+void shaderfx_link(Object &dst, const Object &src);
+void shaderfx_copy(Object &dst, const ShaderFxData &fx);
 
 /* `object_select.cc` */
 
-void select_linked_by_id(bContext *C, ID *id);
+void select_linked_by_id(const bContext *C, ID *id);
 
-void check_force_modifiers(Main *bmain, Scene *scene, Object *object);
+void check_force_modifiers(Main *bmain, const Scene *scene, Object &object);
 
 /**
  * If id is not already an Object, try to find an object that uses it as data.
  * Prefers active, then selected, then visible/selectable.
  */
-Base *find_first_by_data_id(const Main &bmain, const Scene *scene, ViewLayer *view_layer, ID *id);
+Base *find_first_by_data_id(const Main &bmain,
+                            const Scene *scene,
+                            ViewLayer *view_layer,
+                            const ID &id);
 
 /**
  * Select and make the target object active in the view layer.
@@ -600,7 +610,7 @@ Base *find_first_by_data_id(const Main &bmain, const Scene *scene, ViewLayer *vi
  *
  * \returns false if not found in current view layer
  */
-bool jump_to_object(bContext *C, Object *ob, bool reveal_hidden);
+bool jump_to_object(const bContext &C, const Object *ob, bool reveal_hidden);
 /**
  * Select and make the target object and bone active.
  * Switches to Pose mode if in Object mode so the selection is visible.
@@ -608,7 +618,7 @@ bool jump_to_object(bContext *C, Object *ob, bool reveal_hidden);
  *
  * \returns false if object not in layer, bone not found, or other error
  */
-bool jump_to_bone(bContext *C, Object *ob, const char *bone_name, bool reveal_hidden);
+bool jump_to_bone(bContext &C, Object *ob, const char *bone_name, bool reveal_hidden);
 
 /* `object_data_transform.cc` */
 

@@ -65,7 +65,7 @@ class PlanarProbeModule {
   PlanarProbeModule(Instance &instance) : inst_(instance) {}
 
   void init();
-  void end_sync();
+  void end_sync() const;
 
   void set_view(const draw::View &main_view, int2 main_view_extent);
 

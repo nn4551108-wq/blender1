@@ -19,13 +19,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Rotation>("Rotation"_ustr);
 };
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "euler_to_rotation", in, out);
+  return GPU_stack_link(mat, &node, "euler_to_rotation", in, out);
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -65,7 +65,7 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeEulerToRotation"_ustr, FN_NODE_EULER_TO_ROTATION);
+  fn_cmp_node_type_base(ntype, "FunctionNodeEulerToRotation"_ustr, FN_NODE_EULER_TO_ROTATION);
   ntype.ui_name = "Euler to Rotation";
   ntype.ui_description = "Build a rotation from separate angles around each axis";
   ntype.enum_name_legacy = "EULER_TO_ROTATION";

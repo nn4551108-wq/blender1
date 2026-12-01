@@ -64,29 +64,29 @@ void tex_node_type_base(bke::bNodeType *ntype,
                         UString idname,
                         std::optional<int16_t> legacy_type = std::nullopt);
 
-void tex_input_rgba(float *out, bNodeStack *in, TexParams *params, short thread);
-void tex_input_vec(float *out, bNodeStack *in, TexParams *params, short thread);
-float tex_input_value(bNodeStack *in, TexParams *params, short thread);
+void tex_input_rgba(float *out, bNodeStack &in, TexParams *params, short thread);
+void tex_input_vec(float *out, bNodeStack &in, TexParams *params, short thread);
+float tex_input_value(bNodeStack &in, TexParams *params, short thread);
 
 void tex_output(bNode *node,
-                bNodeExecData *execdata,
+                const bNodeExecData *execdata,
                 bNodeStack **in,
                 bNodeStack *out,
                 TexFn texfn,
                 TexCallData *data);
 
-void params_from_cdata(TexParams *out, TexCallData *in);
+void params_from_cdata(TexParams &out, const TexCallData &in);
 
-bNodeThreadStack *ntreeGetThreadStack(bNodeTreeExec *exec, int thread);
-void ntreeReleaseThreadStack(bNodeThreadStack *nts);
-bool ntreeExecThreadNodes(bNodeTreeExec *exec,
+bNodeThreadStack *ntreeGetThreadStack(bNodeTreeExec &exec, int thread);
+void ntreeReleaseThreadStack(bNodeThreadStack &nts);
+bool ntreeExecThreadNodes(bNodeTreeExec &exec,
                           bNodeThreadStack *nts,
                           void *callerdata,
                           int thread);
 
-bNodeTreeExec *ntreeTexBeginExecTree_internal(bNodeExecContext *context,
-                                              bNodeTree *ntree,
+bNodeTreeExec *ntreeTexBeginExecTree_internal(const bNodeExecContext &context,
+                                              bNodeTree &ntree,
                                               bNodeInstanceKey parent_key);
-void ntreeTexEndExecTree_internal(bNodeTreeExec *exec);
+void ntreeTexEndExecTree_internal(bNodeTreeExec &exec);
 
 }  // namespace blender

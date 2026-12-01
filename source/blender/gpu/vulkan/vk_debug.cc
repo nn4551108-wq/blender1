@@ -84,7 +84,7 @@ void VKContext::process_frame_timings()
     return;
   }
 
-  for (ScopeTimings &query : queries) {
+  for (const ScopeTimings &query : queries) {
     ProfileReport::get().add_group_cpu(query.name,
                                        query.cpu_start.time_since_epoch().count(),
                                        query.cpu_end.time_since_epoch().count());
@@ -124,7 +124,7 @@ void VKBackend::debug_capture_end()
 #endif
 }
 
-void *VKContext::debug_capture_scope_create(const char *name)
+void *VKContext::debug_capture_scope_create(const char *name) const
 {
   return (void *)name;
 }
@@ -187,26 +187,26 @@ void object_label(VkObjectType vk_object_type, uint64_t object_handle, const cha
 
 namespace gpu::debug {
 
-void VKDebuggingTools::print_labels(const VkDebugUtilsMessengerCallbackDataEXT *callback_data)
+void VKDebuggingTools::print_labels(
+    const VkDebugUtilsMessengerCallbackDataEXT &callback_data) const
 {
   std::stringstream ss;
-  for (uint32_t object = 0; object < callback_data->objectCount; ++object) {
-    ss << " - ObjectType[" << to_string(callback_data->pObjects[object].objectType) << "],";
-    ss << "Handle[0x" << std::hex << uintptr_t(callback_data->pObjects[object].objectHandle)
-       << "]";
-    if (callback_data->pObjects[object].pObjectName) {
-      ss << ",Name[" << callback_data->pObjects[object].pObjectName << "]";
+  for (uint32_t object = 0; object < callback_data.objectCount; ++object) {
+    ss << " - ObjectType[" << to_string(callback_data.pObjects[object].objectType) << "],";
+    ss << "Handle[0x" << std::hex << uintptr_t(callback_data.pObjects[object].objectHandle) << "]";
+    if (callback_data.pObjects[object].pObjectName) {
+      ss << ",Name[" << callback_data.pObjects[object].pObjectName << "]";
     }
     ss << std::endl;
   }
-  for (uint32_t label = 0; label < callback_data->cmdBufLabelCount; ++label) {
-    if (callback_data->pCmdBufLabels[label].pLabelName) {
-      ss << " - CommandBuffer : " << callback_data->pCmdBufLabels[label].pLabelName << std::endl;
+  for (uint32_t label = 0; label < callback_data.cmdBufLabelCount; ++label) {
+    if (callback_data.pCmdBufLabels[label].pLabelName) {
+      ss << " - CommandBuffer : " << callback_data.pCmdBufLabels[label].pLabelName << std::endl;
     }
   }
-  for (uint32_t label = 0; label < callback_data->queueLabelCount; ++label) {
-    if (callback_data->pQueueLabels[label].pLabelName) {
-      ss << " - Queue : " << callback_data->pQueueLabels[label].pLabelName << std::endl;
+  for (uint32_t label = 0; label < callback_data.queueLabelCount; ++label) {
+    if (callback_data.pQueueLabels[label].pLabelName) {
+      ss << " - Queue : " << callback_data.pQueueLabels[label].pLabelName << std::endl;
     }
   }
   ss << std::endl;
@@ -244,8 +244,8 @@ messenger_callback(VkDebugUtilsMessageSeverityFlagBitsEXT message_severity,
                             callback_data->queueLabelCount) > 0;
     const bool log_active = CLOG_CHECK(&LOG, level);
     if (do_labels && log_active) {
-      VKDebuggingTools &debugging_tools = *reinterpret_cast<VKDebuggingTools *>(user_data);
-      debugging_tools.print_labels(callback_data);
+      const VKDebuggingTools &debugging_tools = *reinterpret_cast<VKDebuggingTools *>(user_data);
+      debugging_tools.print_labels(*callback_data);
     }
   }
   else if (G.debug & G_DEBUG_GPU) {

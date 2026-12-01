@@ -399,7 +399,7 @@ struct Mesh {
   MutableSpan<int> corner_edges_for_write();
 
   bke::AttributeAccessor attributes() const;
-  bke::MutableAttributeAccessor attributes_for_write();
+  bke::MutableAttributeAccessor attributes_for_write() const;
 
   /**
    * The names of all UV map attributes, in the order of the internal storage.

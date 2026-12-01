@@ -42,7 +42,7 @@ Vector<FCurve *> fcurves_all(bAction *action);
  * A null `adt` or a lack of assigned action are both handled, and are
  * considered to mean no key frames (and thus will return false).
  */
-bool assigned_action_has_keyframes(AnimData *adt);
+bool assigned_action_has_keyframes(const AnimData *adt);
 
 /**
  * Return all Channel Groups in the Action.

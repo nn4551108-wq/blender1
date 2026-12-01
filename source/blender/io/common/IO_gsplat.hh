@@ -33,10 +33,10 @@ class GsplatMutableAttributeAccessor {
   GsplatMutableAttributeAccessor(PointCloud &point_cloud, int sh_degrees);
 
   MutableSpan<float3> positions_for_write();
-  MutableSpan<float4> radiance_base_for_write();
-  MutableSpan<float3> scales_for_write();
-  MutableSpan<math::Quaternion> rotations_for_write();
-  Span<MutableSpan<float3>> sh_for_write();
+  MutableSpan<float4> radiance_base_for_write() const;
+  MutableSpan<float3> scales_for_write() const;
+  MutableSpan<math::Quaternion> rotations_for_write() const;
+  Span<MutableSpan<float3>> sh_for_write() const;
 
   void finish();
 };

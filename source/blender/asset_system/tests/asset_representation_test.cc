@@ -31,16 +31,16 @@ namespace blender::asset_system::tests {
  */
 class AssetRepresentationTest : public AssetLibraryTestBase {
  public:
-  AssetLibrary *get_builtin_library_from_type(eAssetLibraryType type)
+  AssetLibrary *get_builtin_library_from_type(eAssetLibraryType type) const
   {
-    AssetLibraryService *service = AssetLibraryService::get();
+    AssetLibraryService &service = *AssetLibraryService::get();
 
     AssetLibraryReference ref{};
     ref.type = type;
-    return service->get_asset_library(nullptr, ref);
+    return service.get_asset_library(nullptr, ref);
   }
 
-  AssetRepresentation &add_dummy_asset(AssetLibrary &library, StringRef relative_path)
+  AssetRepresentation &add_dummy_asset(AssetLibrary &library, StringRef relative_path) const
   {
     std::unique_ptr<AssetMetaData> dummy_metadata = std::make_unique<AssetMetaData>();
     return *library
@@ -49,10 +49,10 @@ class AssetRepresentationTest : public AssetLibraryTestBase {
                 .lock();
   }
 
-  AssetRepresentation &add_dummy_id_asset(AssetLibrary &library, ID &id)
+  AssetRepresentation &add_dummy_id_asset(AssetLibrary &library, ID &id) const
   {
     /* Ensure ID is marked as asset (no-op if already marked). */
-    ed::asset::mark_id(&id);
+    ed::asset::mark_id(id);
 
     return *library.add_local_id_asset(id).lock();
   }
@@ -60,28 +60,28 @@ class AssetRepresentationTest : public AssetLibraryTestBase {
 
 TEST_F(AssetRepresentationTest, library_relative_identifier__id_name_change)
 {
-  Main *bmain = BKE_main_new();
-  Object *object = BKE_id_new<Object>(bmain, "Before rename");
+  Main &bmain = BKE_main_new();
+  Object &object = *BKE_id_new<Object>(&bmain, "Before rename");
 
-  AssetLibrary *library = get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
+  AssetLibrary &library = *get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
 
-  AssetRepresentation &asset = add_dummy_id_asset(*library, object->id);
+  AssetRepresentation &asset = add_dummy_id_asset(library, object.id);
 
   EXPECT_EQ(asset.library_relative_identifier(), "Object" SEP_STR "Before rename");
 
-  BKE_id_rename(*bmain, object->id, "Renamed!");
+  BKE_id_rename(bmain, object.id, "Renamed!");
   EXPECT_EQ(asset.library_relative_identifier(), "Object" SEP_STR "Renamed!");
 
-  BKE_id_rename(*bmain, object->id, "Name/With\\Slashes/");
+  BKE_id_rename(bmain, object.id, "Name/With\\Slashes/");
   EXPECT_EQ(asset.library_relative_identifier(), "Object" SEP_STR "Name/With\\Slashes/");
 
-  BKE_main_free(bmain);
+  BKE_main_free(&bmain);
 }
 
 TEST_F(AssetRepresentationTest, weak_reference__current_file)
 {
-  AssetLibrary *library = get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+  AssetLibrary &library = *get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
   {
     AssetWeakReference weak_ref = asset.make_weak_reference();
@@ -93,10 +93,10 @@ TEST_F(AssetRepresentationTest, weak_reference__current_file)
 
 TEST_F(AssetRepresentationTest, weak_reference__custom_library)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                          asset_library_root_);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+  AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                    asset_library_root_);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
   {
     AssetWeakReference weak_ref = asset.make_weak_reference();
@@ -109,12 +109,12 @@ TEST_F(AssetRepresentationTest, weak_reference__custom_library)
 /* Test if new weak references the ID name changes. */
 TEST_F(AssetRepresentationTest, weak_reference__id_name_change)
 {
-  Main *bmain = BKE_main_new();
-  Object *object = BKE_id_new<Object>(bmain, "Before rename");
+  Main &bmain = BKE_main_new();
+  Object &object = *BKE_id_new<Object>(&bmain, "Before rename");
 
-  AssetLibrary *library = get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
+  AssetLibrary &library = *get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
 
-  AssetRepresentation &asset = add_dummy_id_asset(*library, object->id);
+  const AssetRepresentation &asset = add_dummy_id_asset(library, object.id);
 
   {
     AssetWeakReference weak_ref = asset.make_weak_reference();
@@ -123,7 +123,7 @@ TEST_F(AssetRepresentationTest, weak_reference__id_name_change)
     EXPECT_STREQ(weak_ref.relative_asset_identifier, "Object" SEP_STR "Before rename");
   }
 
-  BKE_id_rename(*bmain, object->id, "Renamed!");
+  BKE_id_rename(bmain, object.id, "Renamed!");
   {
     AssetWeakReference weak_ref = asset.make_weak_reference();
     EXPECT_EQ(weak_ref.asset_library_type, ASSET_LIBRARY_LOCAL);
@@ -131,7 +131,7 @@ TEST_F(AssetRepresentationTest, weak_reference__id_name_change)
     EXPECT_STREQ(weak_ref.relative_asset_identifier, "Object" SEP_STR "Renamed!");
   }
 
-  BKE_id_rename(*bmain, object->id, "Name/With\\Slashes/");
+  BKE_id_rename(bmain, object.id, "Name/With\\Slashes/");
   {
     AssetWeakReference weak_ref = asset.make_weak_reference();
     EXPECT_EQ(weak_ref.asset_library_type, ASSET_LIBRARY_LOCAL);
@@ -139,7 +139,7 @@ TEST_F(AssetRepresentationTest, weak_reference__id_name_change)
     EXPECT_STREQ(weak_ref.relative_asset_identifier, "Object" SEP_STR "Name/With\\Slashes/");
   }
 
-  BKE_main_free(bmain);
+  BKE_main_free(&bmain);
 }
 
 TEST_F(AssetRepresentationTest, weak_reference__compare)
@@ -193,10 +193,10 @@ TEST_F(AssetRepresentationTest, weak_reference__compare)
   }
 
   {
-    AssetLibraryService *service = AssetLibraryService::get();
-    AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                            asset_library_root_);
-    AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+    AssetLibraryService &service = *AssetLibraryService::get();
+    AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                      asset_library_root_);
+    const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
     AssetWeakReference weak_ref = asset.make_weak_reference();
     AssetWeakReference other;
@@ -217,10 +217,10 @@ TEST_F(AssetRepresentationTest, weak_reference__compare)
 
   /* Same but comparing windows and unix style paths. */
   {
-    AssetLibraryService *service = AssetLibraryService::get();
-    AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                            asset_library_root_);
-    AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+    AssetLibraryService &service = *AssetLibraryService::get();
+    AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                      asset_library_root_);
+    const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
     AssetWeakReference weak_ref = asset.make_weak_reference();
     AssetWeakReference other;
@@ -242,29 +242,29 @@ TEST_F(AssetRepresentationTest, weak_reference__compare)
 
 TEST_F(AssetRepresentationTest, weak_reference__resolve_to_full_path__current_file)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *library = get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
-  std::string resolved_path = service->resolve_asset_weak_reference_to_full_path(weak_ref);
+  std::string resolved_path = service.resolve_asset_weak_reference_to_full_path(weak_ref);
   EXPECT_EQ(resolved_path, "");
 }
 
 /* #AssetLibraryService::resolve_asset_weak_reference_to_full_path(). */
 TEST_F(AssetRepresentationTest, weak_reference__resolve_to_full_path__custom_library)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                          asset_library_root_);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+  AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                    asset_library_root_);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
   std::string expected_path = utils::resolve_path(asset_library_root_ + "/" + "path/") +
                               "to/an/asset";
-  std::string resolved_path = service->resolve_asset_weak_reference_to_full_path(weak_ref);
+  std::string resolved_path = service.resolve_asset_weak_reference_to_full_path(weak_ref);
 
   EXPECT_EQ(BLI_path_cmp(resolved_path.c_str(), expected_path.c_str()), 0);
 }
@@ -272,16 +272,16 @@ TEST_F(AssetRepresentationTest, weak_reference__resolve_to_full_path__custom_lib
 TEST_F(AssetRepresentationTest,
        weak_reference__resolve_to_full_path__custom_library__windows_pathsep)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                          asset_library_root_);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path\\to\\an\\asset");
+  AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                    asset_library_root_);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path\\to\\an\\asset");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
   std::string expected_path = utils::resolve_path(asset_library_root_ + "\\" + "path\\") +
                               "to\\an\\asset";
-  std::string resolved_path = service->resolve_asset_weak_reference_to_full_path(weak_ref);
+  std::string resolved_path = service.resolve_asset_weak_reference_to_full_path(weak_ref);
 
   EXPECT_EQ(BLI_path_cmp(resolved_path.c_str(), expected_path.c_str()), 0);
 }
@@ -289,15 +289,15 @@ TEST_F(AssetRepresentationTest,
 /* #AssetLibraryService::resolve_asset_weak_reference_to_exploded_path(). */
 TEST_F(AssetRepresentationTest, weak_reference__resolve_to_exploded_path__current_file)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *library = get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
-  AssetRepresentation &asset = add_dummy_asset(*library, "path/to/an/asset");
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *get_builtin_library_from_type(ASSET_LIBRARY_LOCAL);
+  const AssetRepresentation &asset = add_dummy_asset(library, "path/to/an/asset");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
   std::string expected_full_path = utils::resolve_path("path/to/an/asset", 5);
   std::optional<AssetLibraryService::ExplodedPath> resolved_path =
-      service->resolve_asset_weak_reference_to_exploded_path(weak_ref);
+      service.resolve_asset_weak_reference_to_exploded_path(weak_ref);
 
   EXPECT_EQ(*resolved_path->full_path, expected_full_path);
   EXPECT_EQ(resolved_path->dir_component, "");
@@ -309,10 +309,10 @@ TEST_F(AssetRepresentationTest, weak_reference__resolve_to_exploded_path__curren
 /* #AssetLibraryService::resolve_asset_weak_reference_to_exploded_path(). */
 TEST_F(AssetRepresentationTest, weak_reference__resolve_to_exploded_path__custom_library)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                          asset_library_root_);
-  AssetRepresentation &asset = add_dummy_asset(*library, "some.blend/Material/asset/name");
+  AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                    asset_library_root_);
+  const AssetRepresentation &asset = add_dummy_asset(library, "some.blend/Material/asset/name");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
@@ -320,7 +320,7 @@ TEST_F(AssetRepresentationTest, weak_reference__resolve_to_exploded_path__custom
                                                        "/some.blend/Material/") +
                                    "asset/name";
   std::optional<AssetLibraryService::ExplodedPath> resolved_path =
-      service->resolve_asset_weak_reference_to_exploded_path(weak_ref);
+      service.resolve_asset_weak_reference_to_exploded_path(weak_ref);
 
   EXPECT_EQ(BLI_path_cmp(resolved_path->full_path->c_str(), expected_full_path.c_str()), 0);
   EXPECT_EQ(BLI_path_cmp_normalized(std::string(resolved_path->dir_component).c_str(),
@@ -335,10 +335,10 @@ TEST_F(AssetRepresentationTest, weak_reference__resolve_to_exploded_path__custom
 TEST_F(AssetRepresentationTest,
        weak_reference__resolve_to_exploded_path__custom_library__windows_pathsep)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  AssetLibrary *const library = service->get_asset_library_on_disk_custom("My custom lib",
-                                                                          asset_library_root_);
-  AssetRepresentation &asset = add_dummy_asset(*library, "some.blend\\Material\\asset/name");
+  AssetLibraryService &service = *AssetLibraryService::get();
+  AssetLibrary &library = *service.get_asset_library_on_disk_custom("My custom lib",
+                                                                    asset_library_root_);
+  const AssetRepresentation &asset = add_dummy_asset(library, "some.blend\\Material\\asset/name");
 
   AssetWeakReference weak_ref = asset.make_weak_reference();
 
@@ -346,7 +346,7 @@ TEST_F(AssetRepresentationTest,
                                                        "\\some.blend\\Material\\") +
                                    "asset/name";
   std::optional<AssetLibraryService::ExplodedPath> resolved_path =
-      service->resolve_asset_weak_reference_to_exploded_path(weak_ref);
+      service.resolve_asset_weak_reference_to_exploded_path(weak_ref);
 
   EXPECT_EQ(BLI_path_cmp(resolved_path->full_path->c_str(), expected_full_path.c_str()), 0);
   EXPECT_EQ(BLI_path_cmp_normalized(std::string(resolved_path->dir_component).c_str(),

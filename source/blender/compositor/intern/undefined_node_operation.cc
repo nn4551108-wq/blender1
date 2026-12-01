@@ -30,9 +30,9 @@ class UndefinedNodeOperation : public NodeOperation {
   }
 };
 
-NodeOperation *get_undefined_node_operation(Context &context, const bNode &node)
+NodeOperation &get_undefined_node_operation(Context &context, const bNode &node)
 {
-  return new UndefinedNodeOperation(context, node);
+  return *new UndefinedNodeOperation(context, node);
 }
 
 }  // namespace blender::compositor

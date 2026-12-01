@@ -20,13 +20,13 @@
 
 namespace blender::seq {
 
-static StripEarlyOut early_out_multicam(const Strip * /*strip*/, float /*fac*/)
+static StripEarlyOut early_out_multicam(const Strip & /*strip*/, float /*fac*/)
 {
   return StripEarlyOut::NoInput;
 }
 
-static SeqResult do_multicam(const RenderData *context,
-                             SeqRenderState *state,
+static SeqResult do_multicam(const RenderData &context,
+                             SeqRenderState &state,
                              Strip *strip,
                              float timeline_frame,
                              float /*fac*/,
@@ -38,20 +38,20 @@ static SeqResult do_multicam(const RenderData *context,
     return {};
   }
 
-  Editing *ed = context->scene->ed;
-  if (!ed || state->strips_in_progress.contains(strip)) {
+  Editing *ed = context.scene->ed;
+  if (!ed || state.strips_in_progress.contains(strip)) {
     return {};
   }
-  ListBaseT<Strip> *seqbasep = get_seqbase_by_strip(context->scene, strip);
-  ListBaseT<SeqTimelineChannel> *channels = get_channels_by_strip(ed, strip);
+  ListBaseT<Strip> *seqbasep = get_seqbase_by_strip(context.scene, strip);
+  ListBaseT<SeqTimelineChannel> *channels = &get_channels_by_strip(*ed, strip);
   if (!seqbasep) {
     return {};
   }
 
-  state->strips_in_progress.add(strip);
+  state.strips_in_progress.add(strip);
   SeqResult out = seq_render_give_ibuf_seqbase(
-      context, state, timeline_frame, strip->multicam_source, channels, seqbasep);
-  state->strips_in_progress.remove(strip);
+      &context, &state, timeline_frame, strip->multicam_source, channels, seqbasep);
+  state.strips_in_progress.remove(strip);
 
   out.is_opaque_before_transform = out.image && !out.image->can_contain_alpha();
 

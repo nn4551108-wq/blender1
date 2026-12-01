@@ -60,20 +60,20 @@ inline void remove_index(
  */
 template<typename T>
 inline void remove_if(T **items,
-                      int *items_num,
+                      int &items_num,
                       FunctionRef<bool(const T &)> predicate,
                       void (*destruct_item)(T *))
 {
   static_assert(std::is_trivially_copyable_v<T>);
   /* This sorts the items-to-remove to the back. */
   const int remaining = std::stable_partition(*items,
-                                              *items + *items_num,
+                                              *items + items_num,
                                               [&](const T &value) { return !predicate(value); }) -
                         *items;
-  for (const int i : IndexRange::from_begin_end(remaining, *items_num)) {
+  for (const int i : IndexRange::from_begin_end(remaining, items_num)) {
     destruct_item(&(*items)[i]);
   }
-  *items_num = remaining;
+  items_num = remaining;
 }
 
 /**

@@ -47,7 +47,7 @@ StringRef DNA_member_id_string_ref(StringRef member_full);
  *
  * \return true if it does, with the start offset of the match in \a r_member_full_offset.
  */
-bool DNA_member_id_match(StringRef member_id, StringRef member_full, uint *r_member_full_offset);
+bool DNA_member_id_match(StringRef member_id, StringRef member_full, uint &r_member_full_offset);
 /**
  * Rename a struct member to a different name.
  *

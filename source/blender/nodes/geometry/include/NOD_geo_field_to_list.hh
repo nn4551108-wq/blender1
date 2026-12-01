@@ -75,9 +75,9 @@ struct FieldToListItemsAccessor : public socket_items::SocketItemsAccessorDefaul
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<GeometryNodeFieldToList *>(node.storage);
+    auto &storage = *static_cast<GeometryNodeFieldToList *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<FieldToListItemsAccessor>(node, item, name);
   }
 

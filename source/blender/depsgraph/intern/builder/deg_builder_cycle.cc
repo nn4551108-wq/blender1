@@ -59,52 +59,52 @@ struct CyclesSolverState {
   int num_cycles = 0;
 };
 
-inline void set_node_visited_state(Node *node, eCyclicCheckVisitedState state)
+inline void set_node_visited_state(Node &node, eCyclicCheckVisitedState state)
 {
-  node->custom_flags = (node->custom_flags & ~0x3) | int(state);
+  node.custom_flags = (node.custom_flags & ~0x3) | int(state);
 }
 
-inline eCyclicCheckVisitedState get_node_visited_state(Node *node)
+inline eCyclicCheckVisitedState get_node_visited_state(const Node &node)
 {
-  return eCyclicCheckVisitedState(node->custom_flags & 0x3);
+  return eCyclicCheckVisitedState(node.custom_flags & 0x3);
 }
 
-inline void set_node_num_visited_children(Node *node, int num_children)
+inline void set_node_num_visited_children(Node &node, int num_children)
 {
-  node->custom_flags = (node->custom_flags & 0x3) | (num_children << 2);
+  node.custom_flags = (node.custom_flags & 0x3) | (num_children << 2);
 }
 
-inline int get_node_num_visited_children(Node *node)
+inline int get_node_num_visited_children(const Node &node)
 {
-  return node->custom_flags >> 2;
+  return node.custom_flags >> 2;
 }
 
-void schedule_node_to_stack(CyclesSolverState *state, OperationNode *node)
+void schedule_node_to_stack(CyclesSolverState &state, OperationNode &node)
 {
   StackEntry entry;
-  entry.node = node;
+  entry.node = &node;
   entry.from = nullptr;
   entry.via_relation = nullptr;
-  state->traversal_stack.push(entry);
+  state.traversal_stack.push(entry);
   set_node_visited_state(node, NODE_IN_STACK);
 }
 
 /* Schedule leaf nodes (node without input links) for traversal. */
-void schedule_leaf_nodes(CyclesSolverState *state)
+void schedule_leaf_nodes(CyclesSolverState &state)
 {
-  for (OperationNode *node : state->graph->operations) {
+  for (OperationNode *node : state.graph->operations) {
     bool has_inlinks = false;
-    for (Relation *rel : node->inlinks) {
+    for (const Relation *rel : node->inlinks) {
       if (rel->from->type == NodeType::OPERATION) {
         has_inlinks = true;
       }
     }
     node->custom_flags = 0;
     if (has_inlinks == false) {
-      schedule_node_to_stack(state, node);
+      schedule_node_to_stack(state, *node);
     }
     else {
-      set_node_visited_state(node, NODE_NOT_VISITED);
+      set_node_visited_state(*node, NODE_NOT_VISITED);
     }
   }
 }
@@ -112,79 +112,79 @@ void schedule_leaf_nodes(CyclesSolverState *state)
 /* Schedule node which was not checked yet for being belong to
  * any of dependency cycle.
  */
-bool schedule_non_checked_node(CyclesSolverState *state)
+bool schedule_non_checked_node(CyclesSolverState &state)
 {
-  for (OperationNode *node : state->graph->operations) {
-    if (get_node_visited_state(node) == NODE_NOT_VISITED) {
-      schedule_node_to_stack(state, node);
+  for (OperationNode *node : state.graph->operations) {
+    if (get_node_visited_state(*node) == NODE_NOT_VISITED) {
+      schedule_node_to_stack(state, *node);
       return true;
     }
   }
   return false;
 }
 
-bool check_relation_can_murder(Relation *relation)
+bool check_relation_can_murder(const Relation &relation)
 {
-  if (relation->flag & RELATION_FLAG_GODMODE) {
+  if (relation.flag & RELATION_FLAG_GODMODE) {
     return false;
   }
   return true;
 }
 
-Relation *select_relation_to_murder(Relation *relation, StackEntry *cycle_start_entry)
+Relation *select_relation_to_murder(Relation &relation, StackEntry *cycle_start_entry)
 {
   /* More or less Russian roulette solver, which will make sure only
    * specially marked relations are kept alive.
    *
    * TODO(sergey): There might be better strategies here. */
   if (check_relation_can_murder(relation)) {
-    return relation;
+    return &relation;
   }
   StackEntry *current = cycle_start_entry;
-  OperationNode *to_node = static_cast<OperationNode *>(relation->to);
+  const OperationNode *to_node = static_cast<OperationNode *>(relation.to);
   while (current->node != to_node) {
-    if (check_relation_can_murder(current->via_relation)) {
+    if (check_relation_can_murder(*current->via_relation)) {
       return current->via_relation;
     }
     current = current->from;
   }
-  return relation;
+  return &relation;
 }
 
 /* Solve cycles with all nodes which are scheduled for traversal. */
-void solve_cycles(CyclesSolverState *state)
+void solve_cycles(CyclesSolverState &state)
 {
-  Stack<StackEntry> &traversal_stack = state->traversal_stack;
+  Stack<StackEntry> &traversal_stack = state.traversal_stack;
   while (!traversal_stack.is_empty()) {
-    StackEntry *entry = &traversal_stack.peek();
-    OperationNode *node = entry->node;
+    StackEntry &entry = traversal_stack.peek();
+    OperationNode &node = *entry.node;
     bool all_child_traversed = true;
     const int num_visited = get_node_num_visited_children(node);
-    for (int i = num_visited; i < node->outlinks.size(); i++) {
-      Relation *rel = node->outlinks[i];
-      if (rel->to->type == NodeType::OPERATION) {
-        OperationNode *to = static_cast<OperationNode *>(rel->to);
+    for (int i = num_visited; i < node.outlinks.size(); i++) {
+      Relation &rel = *node.outlinks[i];
+      if (rel.to->type == NodeType::OPERATION) {
+        OperationNode &to = *static_cast<OperationNode *>(rel.to);
         eCyclicCheckVisitedState to_state = get_node_visited_state(to);
         if (to_state == NODE_IN_STACK) {
-          std::string cycle_str = "  " + to->full_identifier() + " depends on\n  " +
-                                  node->full_identifier() + " via '" + rel->name + "'\n";
-          StackEntry *current = entry;
-          while (current->node != to) {
+          std::string cycle_str = "  " + to.full_identifier() + " depends on\n  " +
+                                  node.full_identifier() + " via '" + rel.name + "'\n";
+          StackEntry *current = &entry;
+          while (current->node != &to) {
             BLI_assert(current != nullptr);
             cycle_str += "  " + current->from->node->full_identifier() + " via '" +
                          current->via_relation->name + "'\n";
             current = current->from;
           }
           CLOG_WARN(&LOG, "Dependency cycle detected:\n%s", cycle_str.c_str());
-          Relation *sacrificial_relation = select_relation_to_murder(rel, entry);
-          sacrificial_relation->flag |= RELATION_FLAG_CYCLIC;
-          ++state->num_cycles;
+          Relation &sacrificial_relation = *select_relation_to_murder(rel, &entry);
+          sacrificial_relation.flag |= RELATION_FLAG_CYCLIC;
+          ++state.num_cycles;
         }
         else if (to_state == NODE_NOT_VISITED) {
           StackEntry new_entry;
-          new_entry.node = to;
-          new_entry.from = entry;
-          new_entry.via_relation = rel;
+          new_entry.node = &to;
+          new_entry.from = &entry;
+          new_entry.via_relation = &rel;
           traversal_stack.push(new_entry);
           set_node_visited_state(node, NODE_IN_STACK);
           all_child_traversed = false;
@@ -206,14 +206,14 @@ void deg_graph_detect_cycles(Depsgraph *graph)
 {
   CyclesSolverState state(graph);
   /* First we solve cycles which are reachable from leaf nodes. */
-  schedule_leaf_nodes(&state);
-  solve_cycles(&state);
+  schedule_leaf_nodes(state);
+  solve_cycles(state);
   /* We are not done yet. It is possible to have closed loop cycle,
    * for example A -> B -> C -> A. These nodes were not scheduled
    * yet (since they all have inlinks), and were not traversed since
    * nobody else points to them. */
-  while (schedule_non_checked_node(&state)) {
-    solve_cycles(&state);
+  while (schedule_non_checked_node(state)) {
+    solve_cycles(state);
   }
 }
 

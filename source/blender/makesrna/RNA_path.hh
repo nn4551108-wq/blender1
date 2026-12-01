@@ -232,7 +232,7 @@ bool operator==(const RNAPath &left, const RNAPath &right);
 
 [[nodiscard]] char *RNA_path_append(const char *path,
                                     const PointerRNA *ptr,
-                                    PropertyRNA *prop,
+                                    PropertyRNA &prop,
                                     int intkey,
                                     const char *strkey) ATTR_MALLOC;
 #if 0 /* UNUSED. */
@@ -264,11 +264,11 @@ const char *RNA_path_array_index_token_find(const char *rna_path, const Property
  * \note Assumes all pointers provided are valid
  * \return True if path can be resolved to a valid "pointer + property" OR "pointer only"
  */
-bool RNA_path_resolve(const PointerRNA *ptr,
+bool RNA_path_resolve(const PointerRNA &ptr,
                       const char *path,
                       PointerRNA *r_ptr,
                       PropertyRNA **r_prop);
-bool RNA_path_resolve(const PointerRNA *ptr,
+bool RNA_path_resolve(const PointerRNA &ptr,
                       ParsedRNAPathRef path,
                       PointerRNA *r_ptr,
                       PropertyRNA **r_prop);
@@ -280,9 +280,9 @@ bool RNA_path_resolve(const PointerRNA *ptr,
  * \note Assumes all pointers provided are valid.
  * \return True if path can be resolved to a valid "pointer + property" OR "pointer only"
  */
-bool RNA_path_resolve_full(const PointerRNA *ptr,
+bool RNA_path_resolve_full(const PointerRNA &ptr,
                            const char *path,
-                           PointerRNA *r_ptr,
+                           PointerRNA &r_ptr,
                            PropertyRNA **r_prop,
                            int *r_index);
 /**
@@ -291,7 +291,7 @@ bool RNA_path_resolve_full(const PointerRNA *ptr,
  * \note While it's correct to ignore the value of #PointerRNA.data
  * most callers need to know if the resulting pointer was found and not null.
  */
-bool RNA_path_resolve_full_maybe_null(const PointerRNA *ptr,
+bool RNA_path_resolve_full_maybe_null(const PointerRNA &ptr,
                                       const char *path,
                                       PointerRNA *r_ptr,
                                       PropertyRNA **r_prop,
@@ -309,11 +309,11 @@ bool RNA_path_resolve_full_maybe_null(const PointerRNA *ptr,
  */
 bool RNA_path_resolve_property(const PointerRNA *ptr,
                                const char *path,
-                               PointerRNA *r_ptr,
+                               PointerRNA &r_ptr,
                                PropertyRNA **r_prop);
 bool RNA_path_resolve_property(const PointerRNA *ptr,
                                ParsedRNAPathRef path,
-                               PointerRNA *r_ptr,
+                               PointerRNA &r_ptr,
                                PropertyRNA **r_prop);
 
 /**
@@ -324,9 +324,9 @@ bool RNA_path_resolve_property(const PointerRNA *ptr,
  * \note Assumes all pointers provided are valid
  * \return True only if both a valid pointer and property are found after resolving the path
  */
-bool RNA_path_resolve_property_full(const PointerRNA *ptr,
+bool RNA_path_resolve_property_full(const PointerRNA &ptr,
                                     const char *path,
-                                    PointerRNA *r_ptr,
+                                    PointerRNA &r_ptr,
                                     PropertyRNA **r_prop,
                                     int *r_index);
 
@@ -345,9 +345,9 @@ bool RNA_path_resolve_property_full(const PointerRNA *ptr,
  * You must check for its validity before use!
  * \return True only if both a valid pointer and property are found after resolving the path
  */
-bool RNA_path_resolve_property_and_item_pointer(const PointerRNA *ptr,
+bool RNA_path_resolve_property_and_item_pointer(const PointerRNA &ptr,
                                                 const char *path,
-                                                PointerRNA *r_ptr,
+                                                PointerRNA &r_ptr,
                                                 PropertyRNA **r_prop,
                                                 PointerRNA *r_item_ptr);
 
@@ -385,7 +385,7 @@ struct PropertyElemRNA {
  * \return True if there was no error while resolving the path
  * \note Assumes all pointers provided are valid
  */
-bool RNA_path_resolve_elements(PointerRNA *ptr,
+bool RNA_path_resolve_elements(const PointerRNA &ptr,
                                const char *path,
                                Vector<PropertyElemRNA> *r_elements);
 
@@ -399,7 +399,7 @@ bool RNA_path_resolve_elements(PointerRNA *ptr,
  * \param needle: Custom property object to find.
  * \return Relative path or NULL.
  */
-std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA *ptr,
+std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA &ptr,
                                                               const IDProperty *needle);
 
 /**
@@ -411,14 +411,14 @@ std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA *ptr,
  */
 ID *RNA_find_real_ID_and_path(ID *id, const char **r_path);
 
-std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA *ptr);
+std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA &ptr);
 
-std::optional<std::string> RNA_path_from_real_ID_to_struct(const PointerRNA *ptr, ID **r_real);
+std::optional<std::string> RNA_path_from_real_ID_to_struct(const PointerRNA &ptr, ID **r_real);
 
-std::optional<std::string> RNA_path_from_ID_to_property(const PointerRNA *ptr, PropertyRNA *prop);
+std::optional<std::string> RNA_path_from_ID_to_property(const PointerRNA &ptr, PropertyRNA *prop);
 
 std::string RNA_path_from_ptr_to_property_index(const PointerRNA *ptr,
-                                                PropertyRNA *prop,
+                                                PropertyRNA &prop,
                                                 int index_dim,
                                                 int index);
 /**
@@ -426,19 +426,19 @@ std::string RNA_path_from_ptr_to_property_index(const PointerRNA *ptr,
  * \param index: The *flattened* index to use when \a index_dim > 0,
  * this is expanded when used with multi-dimensional arrays.
  */
-std::optional<std::string> RNA_path_from_ID_to_property_index(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_from_ID_to_property_index(const PointerRNA &ptr,
                                                               PropertyRNA *prop,
                                                               int index_dim,
                                                               int index);
 
 std::optional<std::string> RNA_path_from_real_ID_to_property_index(
-    const PointerRNA *ptr, PropertyRNA *prop, int index_dim, int index, ID **r_real_id);
+    const PointerRNA &ptr, PropertyRNA *prop, int index_dim, int index, ID **r_real_id);
 
 /**
  * \return the path to given ptr/prop from the closest ancestor of given type,
  * if any (else return NULL).
  */
-std::optional<std::string> RNA_path_resolve_from_type_to_property(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_resolve_from_type_to_property(const PointerRNA &ptr,
                                                                   PropertyRNA *prop,
                                                                   const StructRNA *type);
 
@@ -451,30 +451,30 @@ std::string RNA_path_full_ID_py(ID *id);
  * Get the ID.struct as a python representation, eg:
  *   bpy.data.foo["bar"].some_struct
  */
-std::optional<std::string> RNA_path_full_struct_py(const PointerRNA *ptr);
+std::optional<std::string> RNA_path_full_struct_py(const PointerRNA &ptr);
 /**
  * Get the ID.struct.property as a python representation, eg:
  *   bpy.data.foo["bar"].some_struct.some_prop[10]
  */
-std::optional<std::string> RNA_path_full_property_py_ex(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_full_property_py_ex(const PointerRNA &ptr,
                                                         PropertyRNA *prop,
                                                         int index,
                                                         bool use_fallback);
-std::optional<std::string> RNA_path_full_property_py(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_full_property_py(const PointerRNA &ptr,
                                                      PropertyRNA *prop,
                                                      int index);
 /**
  * Get the struct.property as a python representation, eg:
  *   some_struct.some_prop[10]
  */
-std::optional<std::string> RNA_path_struct_property_py(PointerRNA *ptr,
+std::optional<std::string> RNA_path_struct_property_py(PointerRNA &ptr,
                                                        PropertyRNA *prop,
                                                        int index);
 /**
  * Get the struct.property as a python representation, eg:
  *   some_prop[10]
  */
-std::string RNA_path_property_py(const PointerRNA *ptr, PropertyRNA *prop, int index);
+std::string RNA_path_property_py(const PointerRNA *ptr, PropertyRNA &prop, int index);
 /**
  * Escapes the given string and formats it to be within square brackets and quotation marks.
  * For example `Bone "test"` -> `["Bone \"test\""]`.

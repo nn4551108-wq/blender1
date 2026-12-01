@@ -134,7 +134,7 @@ void rna_Node_ItemArray_remove(ID *id,
       ref.items, ref.items_num, ref.active_index, remove_index, Accessor::destruct_item);
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_ntree_update_tag_node_property(*ntree, *node);
   BKE_main_ensure_invariants(*bmain, ntree->id);
   WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
 }
@@ -145,7 +145,7 @@ template<typename Accessor> void rna_Node_ItemArray_clear(ID *id, bNode *node, M
   dna::array::clear(ref.items, ref.items_num, ref.active_index, Accessor::destruct_item);
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_ntree_update_tag_node_property(*ntree, *node);
   BKE_main_ensure_invariants(*bmain, ntree->id);
   WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
 }
@@ -162,7 +162,7 @@ void rna_Node_ItemArray_move(
   dna::array::move_index(*ref.items, items_num, from_index, to_index);
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_ntree_update_tag_node_property(*ntree, *node);
   BKE_main_ensure_invariants(*bmain, ntree->id);
   WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
 }
@@ -201,7 +201,7 @@ void rna_Node_ItemArray_item_update(Main *bmain, Scene * /*scene*/, PointerRNA *
   bNode *node = nodes::socket_items::find_node_by_item<Accessor>(ntree, item);
   BLI_assert(node != nullptr);
 
-  BKE_ntree_update_tag_node_property(&ntree, node);
+  BKE_ntree_update_tag_node_property(ntree, *node);
   BKE_main_ensure_invariants(*bmain, ntree.id);
 }
 
@@ -253,7 +253,7 @@ typename Accessor::ItemT *rna_Node_ItemArray_new_with_socket_and_name(
   ItemT *new_item = nodes::socket_items::add_item_with_socket_type_and_name<Accessor>(
       *ntree, *node, eNodeSocketDatatype(socket_type), name);
 
-  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_ntree_update_tag_node_property(*ntree, *node);
   BKE_main_ensure_invariants(*bmain, ntree->id);
   WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
 
@@ -288,12 +288,12 @@ void def_mix_rgb(BlenderRNA *brna, StructRNA *srna);
 void def_rgb_curve(BlenderRNA *brna, StructRNA *srna);
 void def_time(BlenderRNA *brna, StructRNA *srna);
 void def_colorramp(BlenderRNA *brna, StructRNA *srna);
-void def_common_zone_input(BlenderRNA *, StructRNA *srna);
+void def_common_zone_input(const BlenderRNA *, StructRNA &srna);
 extern const EnumPropertyItem prop_image_extension[];
-void rna_def_node_item_array_common_functions(StructRNA *srna,
+void rna_def_node_item_array_common_functions(StructRNA &srna,
                                               const char *item_name,
                                               const char *accessor_name);
-void rna_def_node_item_array_new_with_socket_and_name(StructRNA *srna,
+void rna_def_node_item_array_new_with_socket_and_name(StructRNA &srna,
                                                       const char *item_name,
                                                       const char *accessor_name);
 void rna_def_node_item_array_socket_item_common(StructRNA *srna,

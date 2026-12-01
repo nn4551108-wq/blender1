@@ -28,9 +28,9 @@
 
 namespace blender::deg {
 
-DriverDescriptor::DriverDescriptor(PointerRNA *id_ptr, FCurve *fcu)
-    : id_ptr_(id_ptr),
-      fcu_(fcu),
+DriverDescriptor::DriverDescriptor(PointerRNA &id_ptr, FCurve &fcu)
+    : id_ptr_(&id_ptr),
+      fcu_(&fcu),
       driver_relations_needed_(false),
       pointer_rna_(),
       property_rna_(nullptr),
@@ -53,7 +53,7 @@ bool DriverDescriptor::determine_relations_needed()
     return false;
   }
 
-  if (RNA_property_array_check(property_rna_)) {
+  if (RNA_property_array_check(*property_rna_)) {
     /* Drivers on array elements always need relations. */
     is_array_ = true;
     return true;
@@ -61,7 +61,7 @@ bool DriverDescriptor::determine_relations_needed()
 
   /* Drivers on Booleans and Enums (when used as bit-flags) can write to the same memory location,
    * so they need relations between each other. */
-  return ELEM(RNA_property_type(property_rna_), PROP_BOOLEAN, PROP_ENUM);
+  return ELEM(RNA_property_type(*property_rna_), PROP_BOOLEAN, PROP_ENUM);
 }
 
 bool DriverDescriptor::driver_relations_needed() const
@@ -108,7 +108,7 @@ void DriverDescriptor::split_rna_path()
 bool DriverDescriptor::resolve_rna()
 {
   return RNA_path_resolve_property(
-      id_ptr_, fcu_->rna_path().c_str(), &pointer_rna_, &property_rna_);
+      id_ptr_, fcu_->rna_path().c_str(), pointer_rna_, &property_rna_);
 }
 
 static bool is_reachable(const Node *const from, const Node *const to)
@@ -132,7 +132,7 @@ static bool is_reachable(const Node *const from, const Node *const to)
     }
 
     /* Queue all incoming relations that we haven't seen before. */
-    for (Relation *relation : visit->inlinks) {
+    for (const Relation *relation : visit->inlinks) {
       const Node *prev_node = relation->from;
       if (seen.add(prev_node)) {
         queue.push_back(prev_node);
@@ -147,11 +147,11 @@ static bool is_reachable(const Node *const from, const Node *const to)
 void DepsgraphRelationBuilder::build_driver_relations()
 {
   for (IDNode *id_node : graph_->id_nodes) {
-    build_driver_relations(id_node);
+    build_driver_relations(*id_node);
   }
 }
 
-void DepsgraphRelationBuilder::build_driver_relations(IDNode *id_node)
+void DepsgraphRelationBuilder::build_driver_relations(IDNode &id_node)
 {
   /* Add relations between drivers that write to the same datablock.
    *
@@ -163,7 +163,7 @@ void DepsgraphRelationBuilder::build_driver_relations(IDNode *id_node)
    *   value will write the entire int containing the bit, in a non-thread-safe
    *   way.
    */
-  ID *id_orig = id_node->id_orig;
+  ID *id_orig = id_node.id_orig;
   AnimData *adt = BKE_animdata_from_id(id_orig);
   if (adt == nullptr) {
     return;
@@ -179,7 +179,7 @@ void DepsgraphRelationBuilder::build_driver_relations(IDNode *id_node)
       continue;
     }
 
-    DriverDescriptor driver_desc(&id_ptr, &fcu);
+    DriverDescriptor driver_desc(id_ptr, fcu);
     if (!driver_desc.driver_relations_needed()) {
       continue;
     }

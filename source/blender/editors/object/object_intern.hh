@@ -43,7 +43,7 @@ void OBJECT_OT_visual_transform_apply(wmOperatorType *ot);
 void OBJECT_OT_transform_apply(wmOperatorType *ot);
 void OBJECT_OT_parent_inverse_apply(wmOperatorType *ot);
 void OBJECT_OT_transform_axis_target(wmOperatorType *ot);
-void object_transform_axis_target_modal_keymap(wmKeyConfig *keyconf);
+void object_transform_axis_target_modal_keymap(wmKeyConfig &keyconf);
 void OBJECT_OT_origin_set(wmOperatorType *ot);
 
 /* `object_relations.cc` */
@@ -196,14 +196,14 @@ void OBJECT_OT_camera_custom_update(wmOperatorType *ot);
 /* `object_modifier.cc` */
 
 bool edit_modifier_poll_generic(bContext *C,
-                                StructRNA *rna_type,
+                                const StructRNA *rna_type,
                                 int obtype_flag,
                                 bool is_editmode_allowed,
                                 bool is_liboverride_allowed);
-void edit_modifier_properties(wmOperatorType *ot);
-bool edit_modifier_invoke_properties(bContext *C, wmOperator *op);
+void edit_modifier_properties(wmOperatorType &ot);
+bool edit_modifier_invoke_properties(const bContext *C, wmOperator &op);
 
-ModifierData *edit_modifier_property_get(wmOperator *op, Object *ob, int type);
+ModifierData *edit_modifier_property_get(wmOperator &op, const Object &ob, int type);
 
 void OBJECT_OT_modifier_add(wmOperatorType *ot);
 void OBJECT_OT_modifier_remove(wmOperatorType *ot);
@@ -386,7 +386,7 @@ void collection_importer_macros_register();
 void collection_exporter_register();
 
 Vector<PointerRNA> modifier_get_edit_objects(const bContext &C, const wmOperator &op);
-void modifier_register_use_selected_objects_prop(wmOperatorType *ot);
+void modifier_register_use_selected_objects_prop(wmOperatorType &ot);
 
 /* object_visual_geometry_to_objects.cc */
 void OBJECT_OT_visual_geometry_to_objects(wmOperatorType *ot);

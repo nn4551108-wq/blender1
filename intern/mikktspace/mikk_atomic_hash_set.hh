@@ -127,20 +127,20 @@ class AtomicHashSet {
   ~AtomicHashSet() = default;
 
   /* Sequential specialization. */
-  bool tryUpdateCell(KeyT *cell, KeyT &existingKey, KeyT newKey)
+  bool tryUpdateCell(KeyT &cell, KeyT &existingKey, KeyT newKey) const
   {
-    if (*cell == existingKey) {
-      *cell = newKey;
+    if (cell == existingKey) {
+      cell = newKey;
       return true;
     }
-    existingKey = *cell;
+    existingKey = cell;
     return false;
   }
 
   /* Atomic specialization. */
-  bool tryUpdateCell(std::atomic<KeyT> *cell, KeyT &existingKey, KeyT newKey)
+  bool tryUpdateCell(std::atomic<KeyT> &cell, KeyT &existingKey, KeyT newKey) const
   {
-    return cell->compare_exchange_strong(existingKey, newKey, std::memory_order_acq_rel);
+    return cell.compare_exchange_strong(existingKey, newKey, std::memory_order_acq_rel);
   }
 
   std::pair<KeyT, bool> emplace(KeyT key)
@@ -148,7 +148,7 @@ class AtomicHashSet {
     size_t idx = keyToAnchorIdx(key);
     size_t numProbes = 0;
     for (;;) {
-      cell_type *cell = &cells_[idx];
+      cell_type &cell = cells_[idx];
       KeyT existingKey = kEmptyKey_;
       /* Try to replace empty cell with our key. */
       if (tryUpdateCell(cell, existingKey, key)) {

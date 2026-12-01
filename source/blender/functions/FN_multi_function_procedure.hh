@@ -89,7 +89,7 @@ class Variable : NonCopyable, NonMovable {
 
  public:
   DataType data_type() const;
-  Span<Instruction *> users();
+  Span<Instruction *> users() const;
 
   StringRefNull name() const;
   void set_name(std::string name);
@@ -278,7 +278,7 @@ class Procedure : NonCopyable, NonMovable {
 
   bool validate() const;
 
-  void prepare_for_execution();
+  void prepare_for_execution() const;
 
  private:
   bool validate_all_instruction_pointers_set() const;
@@ -350,7 +350,7 @@ inline DataType Variable::data_type() const
   return data_type_;
 }
 
-inline Span<Instruction *> Variable::users()
+inline Span<Instruction *> Variable::users() const
 {
   return users_;
 }

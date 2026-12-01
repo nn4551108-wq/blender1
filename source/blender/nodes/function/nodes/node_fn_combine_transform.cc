@@ -35,7 +35,7 @@ class CombineTransformFunction : public mf::MultiFunction {
       builder.single_output<float4x4>("Transform");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -110,19 +110,19 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
   params.set_input("Scale"_ustr, scale);
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "combine_transform", in, out);
+  return GPU_stack_link(mat, &node, "combine_transform", in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeCombineTransform"_ustr, FN_NODE_COMBINE_TRANSFORM);
+  fn_cmp_node_type_base(ntype, "FunctionNodeCombineTransform"_ustr, FN_NODE_COMBINE_TRANSFORM);
   ntype.ui_name = "Combine Transform";
   ntype.ui_description =
       "Combine a translation vector, a rotation, and a scale vector into a transformation matrix";

@@ -19,14 +19,14 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Int>("LightIndex"_ustr);
 }
 
-static int node_shader_fn(GPUMaterial *mat,
-                          bNode *node,
+static int node_shader_fn(GPUMaterial &mat,
+                          bNode &node,
                           bNodeExecData * /*execdata*/,
                           GPUNodeStack *in,
                           GPUNodeStack *out)
 {
-  int zone_id = *reinterpret_cast<int *>(&node->custom3);
-  return GPU_stack_link_zone(mat, node, "LIGHT_ITER_BEGIN", in, out, zone_id, false, 0, 1);
+  int zone_id = *reinterpret_cast<int *>(&node.custom3);
+  return GPU_stack_link_zone(mat, &node, "LIGHT_ITER_BEGIN", in, out, zone_id, false, 0, 1);
 }
 
 }  // namespace light_iter_input_node
@@ -35,20 +35,20 @@ namespace light_iter_output_node {
 
 static void node_declare(NodeDeclarationBuilder & /*b*/) {}
 
-static int node_shader_fn(GPUMaterial *mat,
-                          bNode *node,
+static int node_shader_fn(GPUMaterial &mat,
+                          bNode &node,
                           bNodeExecData * /*execdata*/,
                           GPUNodeStack *in,
                           GPUNodeStack *out)
 {
-  int zone_id = node->identifier;
-  return GPU_stack_link_zone(mat, node, "LIGHT_ITER_END", in, out, zone_id, true, 0, 0);
+  int zone_id = node.identifier;
+  return GPU_stack_link_zone(mat, &node, "LIGHT_ITER_END", in, out, zone_id, true, 0, 0);
 }
 
 }  // namespace light_iter_output_node
 
 namespace {
-bool add_ui_poll(const bContext * /*C*/)
+bool add_ui_poll(const bContext & /*C*/)
 {
   /* This node is for internal use only. */
   return false;
@@ -64,7 +64,7 @@ void register_node_type_sh_light_iter_internal_input()
   static bke::bNodeType ntype;
 
   sh_node_type_base(
-      &ntype, "ShaderNodeLightIterInternalInput"_ustr, SH_NODE_LIGHT_ITER_INTERNAL_INPUT);
+      ntype, "ShaderNodeLightIterInternalInput"_ustr, SH_NODE_LIGHT_ITER_INTERNAL_INPUT);
   ntype.ui_name = "Light Iter Internal Input";
   ntype.ui_description = "Light Iter Internal Input";
   ntype.enum_name_legacy = "LIGHT_ITER_INTERNAL_INPUT";
@@ -84,7 +84,7 @@ void register_node_type_sh_light_iter_internal_output()
   static bke::bNodeType ntype;
 
   sh_node_type_base(
-      &ntype, "ShaderNodeLightIterInternalOutput"_ustr, SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT);
+      ntype, "ShaderNodeLightIterInternalOutput"_ustr, SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT);
   ntype.ui_name = "Light Iter Internal Output";
   ntype.ui_description = "Light Iter Internal Output";
   ntype.enum_name_legacy = "LIGHT_ITER_INTERNAL_OUTPUT";

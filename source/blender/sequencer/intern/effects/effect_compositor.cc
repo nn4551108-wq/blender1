@@ -82,7 +82,7 @@ class CompositorEffectContext : public CompositorContext {
     return compositor::Domain(int2(this->output_->x, this->output_->y));
   }
 
-  void write_viewer(compositor::Result &viewer_result) override
+  void write_viewer(const compositor::Result &viewer_result) override
   {
     write_viewer_impl(viewer_result, *this->output_);
   }
@@ -111,40 +111,40 @@ class CompositorEffectContext : public CompositorContext {
       const bke::bNodeSocketType &typeinfo = input_socket->socket_typeinfo();
       const eNodeSocketDatatype socket_type = typeinfo.type;
       const bool valid_socket_type = node_group.typeinfo->valid_socket_type(node_group.typeinfo,
-                                                                            &typeinfo);
+                                                                            typeinfo);
       /* Fallback to ResultType::Float for invalid inputs. */
       const ResultType result_type = valid_socket_type ?
                                          compositor::get_node_interface_socket_result_type(
                                              *input_socket) :
                                          ResultType::Float;
-      Result *input_result = new Result(this->create_result(result_type, ResultPrecision::Full));
+      Result &input_result = *new Result(this->create_result(result_type, ResultPrecision::Full));
       if (socket_type == SOCK_FLOAT && float_counter == 0) {
         /* First float input is the effect fader factor. */
-        input_result->allocate_single_value();
-        input_result->set_single_value(this->factor_);
+        input_result.allocate_single_value();
+        input_result.set_single_value(this->factor_);
         float_counter++;
       }
       else if (socket_type == SOCK_RGBA && color_counter == 0 && this->input_1_) {
         /* First color input is the first image. */
-        create_result_from_input(*input_result, *this->input_1_);
+        create_result_from_input(input_result, *this->input_1_);
         color_counter++;
       }
       else if (socket_type == SOCK_RGBA && color_counter == 1 && this->input_2_) {
         /* Second color input is the second image. */
-        create_result_from_input(*input_result, *this->input_2_);
+        create_result_from_input(input_result, *this->input_2_);
         color_counter++;
       }
       else if (valid_socket_type && inputs_ptr) {
         /* Remaining inputs read their value from the exposed RNA property. */
-        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, *input_result);
+        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, input_result);
       }
       else {
         /* Unsupported sockets. */
-        input_result->allocate_invalid();
+        input_result.allocate_invalid();
       }
 
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
-      inputs.append(std::unique_ptr<Result>(input_result));
+      node_group_operation.map_input_to_result(input_socket->identifier, &input_result);
+      inputs.append(std::unique_ptr<Result>(&input_result));
     }
 
     node_group_operation.evaluate();
@@ -152,8 +152,8 @@ class CompositorEffectContext : public CompositorContext {
   }
 };
 
-static SeqResult do_compositor_effect(const RenderData *context,
-                                      SeqRenderState * /*state*/,
+static SeqResult do_compositor_effect(const RenderData &context,
+                                      SeqRenderState & /*state*/,
                                       Strip *strip,
                                       float /*timeline_frame*/,
                                       float fac,
@@ -161,26 +161,26 @@ static SeqResult do_compositor_effect(const RenderData *context,
                                       const SeqResult &src2)
 {
   PRF_scope_with_name("SeqFxCompositor", ProfileCategory::Draw);
-  const int x = context->rectx;
-  const int y = context->recty;
+  const int x = context.rectx;
+  const int y = context.recty;
   SeqResult out;
   out.image = IMB_allocImBuf(
       x, y, ImBufFlags::FloatData | ImBufFlags::UninitializedPixels | ImBufFlags::PoolPixels);
   IMB_colormanagement_assign_float_colorspace(
-      out.image, IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
+      *out.image, IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
 
   CompositorEffectVars *data = static_cast<CompositorEffectVars *>(strip->effectdata);
   if (!data || !data->node_group) {
-    IMB_rectfill(out.image, float4(0, 0, 0, 1));
+    IMB_rectfill(*out.image, float4(0, 0, 0, 1));
     out.image->color_mode = ImColorMode::RGB;
     out.is_opaque_before_transform = true;
   }
   else {
-    CompositorCache &com_cache = context->scene->ed->runtime->ensure_compositor_cache();
+    CompositorCache &com_cache = context.scene->ed->runtime->ensure_compositor_cache();
     bke::ComputeContextCache compute_context_cache;
     CompositorEffectContext com_context(com_cache.get_cache_manager(),
                                         compute_context_cache,
-                                        *context,
+                                        context,
                                         data->node_group,
                                         src1.image,
                                         src2.image,
@@ -190,54 +190,54 @@ static SeqResult do_compositor_effect(const RenderData *context,
 
     GpuContextState gpu_state = GpuContextState::Unsupported;
     if (com_context.use_gpu()) {
-      gpu_state = render_begin_gpu(*context);
+      gpu_state = render_begin_gpu(context);
       com_context.set_gpu_supported(gpu_state != GpuContextState::Unsupported);
     }
     com_cache.recreate_if_needed(
-        com_context.use_gpu(), com_context.get_precision(), context->gpu_context);
+        com_context.use_gpu(), com_context.get_precision(), context.gpu_context);
     com_context.evaluate();
     com_context.cache_manager().reset();
-    render_end_gpu(*context, gpu_state);
+    render_end_gpu(context, gpu_state);
     out.translation += com_context.get_result_translation();
     out.is_opaque_before_transform = !out.image->can_contain_alpha();
   }
   return out;
 }
 
-static void init_compositor_effect(Strip *strip)
+static void init_compositor_effect(Strip &strip)
 {
-  CompositorEffectVars *data = MEM_new<CompositorEffectVars>(__func__);
-  strip->effectdata = data;
+  CompositorEffectVars &data = *MEM_new<CompositorEffectVars>(__func__);
+  strip.effectdata = &data;
 }
 
-static void free_compositor_effect(Strip *strip, const bool do_id_user)
+static void free_compositor_effect(Strip &strip, const bool do_id_user)
 {
-  if (strip->effectdata) {
-    CompositorEffectVars *data = static_cast<CompositorEffectVars *>(strip->effectdata);
-    if (data->system_properties != nullptr) {
-      IDP_FreeProperty_ex(data->system_properties, do_id_user);
+  if (strip.effectdata) {
+    CompositorEffectVars &data = *static_cast<CompositorEffectVars *>(strip.effectdata);
+    if (data.system_properties != nullptr) {
+      IDP_FreeProperty_ex(data.system_properties, do_id_user);
     }
-    MEM_delete(data);
-    strip->effectdata = nullptr;
+    MEM_delete(&data);
+    strip.effectdata = nullptr;
   }
 }
 
-static void copy_compositor_effect(Strip *dst, const Strip *src, const int flag)
+static void copy_compositor_effect(Strip &dst, const Strip &src, const int flag)
 {
-  CompositorEffectVars *dst_data = MEM_new<CompositorEffectVars>(__func__);
-  const auto *src_data = static_cast<const CompositorEffectVars *>(src->effectdata);
-  *dst_data = *src_data;
-  dst_data->system_properties = nullptr;
-  if (src_data->system_properties != nullptr) {
-    dst_data->system_properties = IDP_CopyProperty_ex(src_data->system_properties, flag);
+  CompositorEffectVars &dst_data = *MEM_new<CompositorEffectVars>(__func__);
+  const auto &src_data = *static_cast<const CompositorEffectVars *>(src.effectdata);
+  dst_data = src_data;
+  dst_data.system_properties = nullptr;
+  if (src_data.system_properties != nullptr) {
+    dst_data.system_properties = &IDP_CopyProperty_ex(src_data.system_properties, flag);
   }
-  dst->effectdata = dst_data;
+  dst.effectdata = &dst_data;
 }
 
-static StripEarlyOut early_out_compositor(const Strip *strip, float /*fac*/)
+static StripEarlyOut early_out_compositor(const Strip &strip, float /*fac*/)
 {
   /* No inputs: compositor generates the result. */
-  if (strip->input1 == nullptr) {
+  if (strip.input1 == nullptr) {
     return StripEarlyOut::NoInput;
   }
 
@@ -250,21 +250,21 @@ void compositor_effect_nodes_update_interface(Main &bmain, Scene &sequencer_scen
   if (strip.type != STRIP_TYPE_COMPOSITOR || strip.effectdata == nullptr) {
     return;
   }
-  CompositorEffectVars *comp = static_cast<CompositorEffectVars *>(strip.effectdata);
-  if (!comp->system_properties) {
-    comp->system_properties =
+  CompositorEffectVars &comp = *static_cast<CompositorEffectVars *>(strip.effectdata);
+  if (!comp.system_properties) {
+    comp.system_properties =
         bke::idprop::create_group("SequencerCompositorEffectProperties").release();
   }
 
   /* In case the node group is missing, do not update the properties to avoid the values reverting
    * to their default value if the node group later becomes available. */
-  if (!comp->node_group || ID_MISSING(comp->node_group)) {
+  if (!comp.node_group || ID_MISSING(comp.node_group)) {
     return;
   }
 
   PointerRNA properties_ptr = RNA_pointer_create_discrete(
-      &sequencer_scene.id, RNA_SequencerCompositorEffectProperties, comp);
-  RNA_ensure_and_sync_system_properties(bmain, properties_ptr, *comp->system_properties);
+      &sequencer_scene.id, RNA_SequencerCompositorEffectProperties, &comp);
+  RNA_ensure_and_sync_system_properties(bmain, properties_ptr, *comp.system_properties);
 
   DEG_id_tag_update(&sequencer_scene.id, ID_RECALC_SEQUENCER_STRIPS);
 }
@@ -279,11 +279,11 @@ void compositor_effect_nodes_input_usages(const Scene &sequencer_scene,
   if (strip.type != STRIP_TYPE_COMPOSITOR || strip.effectdata == nullptr) {
     return;
   }
-  CompositorEffectVars *comp = static_cast<CompositorEffectVars *>(strip.effectdata);
-  if (comp->node_group == nullptr || ID_MISSING(comp->node_group)) {
+  CompositorEffectVars &comp = *static_cast<CompositorEffectVars *>(strip.effectdata);
+  if (comp.node_group == nullptr || ID_MISSING(comp.node_group)) {
     return;
   }
-  bNodeTree &tree = *comp->node_group;
+  bNodeTree &tree = *comp.node_group;
   tree.ensure_interface_cache();
   const int inputs_num = tree.interface_inputs().size();
   if (inputs_num == 0) {

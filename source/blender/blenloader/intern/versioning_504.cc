@@ -35,7 +35,7 @@ namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
 
-void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
+void do_versions_after_linking_504(const FileData * /*fd*/, const Main & /*bmain*/)
 {
   /**
    * Always bump subversion in BKE_blender_version.h when adding versioning
@@ -56,7 +56,7 @@ static void version_float_socket_value_precision(bNodeSocketValueFloat &value)
 
 static void version_float_socket_precision(Main &bmain)
 {
-  FOREACH_NODETREE_BEGIN (&bmain, ntree, id) {
+  FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
     for (bNode &node : ntree->nodes) {
       for (bNodeSocket &socket : node.inputs) {
         if (socket.type == SOCK_FLOAT && socket.default_value) {
@@ -88,7 +88,7 @@ static void version_float_socket_precision(Main &bmain)
   FOREACH_NODETREE_END;
 }
 
-void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
+void blo_do_versions_504(const FileData * /*fd*/, const Library * /*lib*/, Main *bmain)
 {
   /* Disable "Set Background Value" input to keep old behavior of Deactivate Voxels node. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 1)) {
@@ -162,12 +162,12 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 8)) {
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
-        for (SpaceLink &sl : area.spacedata) {
+        for (const SpaceLink &sl : area.spacedata) {
           if (sl.spacetype != SPACE_SEQ) {
             continue;
           }
-          ListBaseT<ARegion> *regionbase = (area.spacedata.first() == &sl) ? &area.regionbase :
-                                                                             &sl.regionbase;
+          const ListBaseT<ARegion> &regionbase = *(
+              (area.spacedata.first() == &sl) ? &area.regionbase : &sl.regionbase);
           if (ARegion *timeline_region = BKE_region_find_in_listbase_by_type(regionbase,
                                                                              RGN_TYPE_WINDOW))
           {
@@ -181,7 +181,7 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 9)) {
     for (Brush &brush : bmain->brushes) {
       if ((brush.ob_mode & OB_MODE_TEXTURE_PAINT) != 0) {
-        BKE_brush_init_mesh_automasking_settings(&brush);
+        BKE_brush_init_mesh_automasking_settings(brush);
       }
     }
     for (Scene &scene : bmain->scenes) {

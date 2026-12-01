@@ -56,14 +56,14 @@ static bool track_markers_testbreak()
   return G.is_break;
 }
 
-static int track_count_markers(SpaceClip *sc, MovieClip *clip, const int framenr)
+static int track_count_markers(const SpaceClip *sc, const MovieClip &clip, const int framenr)
 {
   int tot = 0;
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     bool selected = (sc != nullptr) ? TRACK_VIEW_SELECTED(sc, &track) : TRACK_SELECTED(&track);
     if (selected && (track.flag & TRACK_LOCKED) == 0) {
-      MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+      const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
       if (!marker || (marker->flag & MARKER_DISABLED) == 0) {
         tot++;
       }
@@ -72,21 +72,21 @@ static int track_count_markers(SpaceClip *sc, MovieClip *clip, const int framenr
   return tot;
 }
 
-static void track_init_markers(SpaceClip *sc,
-                               MovieClip *clip,
+static void track_init_markers(const SpaceClip *sc,
+                               const MovieClip &clip,
                                const int framenr,
-                               int *r_frames_limit)
+                               int &r_frames_limit)
 {
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   int frames_limit = 0;
   if (sc != nullptr) {
-    clip_tracking_clear_invisible_track_selection(sc, clip);
+    clip_tracking_clear_invisible_track_selection(*sc, clip);
   }
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     bool selected = (sc != nullptr) ? TRACK_VIEW_SELECTED(sc, &track) : TRACK_SELECTED(&track);
     if (selected) {
       if ((track.flag & TRACK_HIDDEN) == 0 && (track.flag & TRACK_LOCKED) == 0) {
-        BKE_tracking_marker_ensure(&track, framenr);
+        BKE_tracking_marker_ensure(track, framenr);
         if (track.frames_limit) {
           if (frames_limit == 0) {
             frames_limit = track.frames_limit;
@@ -98,7 +98,7 @@ static void track_init_markers(SpaceClip *sc,
       }
     }
   }
-  *r_frames_limit = frames_limit;
+  r_frames_limit = frames_limit;
 }
 
 static bool track_markers_check_direction(int backwards, int curfra, int efra)
@@ -117,68 +117,71 @@ static bool track_markers_check_direction(int backwards, int curfra, int efra)
   return true;
 }
 
-static bool track_markers_initjob(bContext *C, TrackMarkersJob *tmj, bool backwards, bool sequence)
+static bool track_markers_initjob(const bContext &C,
+                                  TrackMarkersJob &tmj,
+                                  bool backwards,
+                                  bool sequence)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  Scene *scene = CTX_data_scene(C);
-  MovieTrackingSettings *settings = &clip->tracking.settings;
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  Scene *scene = CTX_data_scene(&C);
+  const MovieTrackingSettings &settings = clip.tracking.settings;
   int frames_limit;
   int framenr = ED_space_clip_get_clip_frame_number(sc);
 
-  track_init_markers(sc, clip, framenr, &frames_limit);
+  track_init_markers(&sc, clip, framenr, frames_limit);
 
-  tmj->sfra = framenr;
-  tmj->clip = clip;
-  tmj->backwards = backwards;
+  tmj.sfra = framenr;
+  tmj.clip = &clip;
+  tmj.backwards = backwards;
 
   if (sequence) {
     if (backwards) {
-      tmj->efra = scene->r.sfra;
+      tmj.efra = scene->r.sfra;
     }
     else {
-      tmj->efra = scene->r.efra;
+      tmj.efra = scene->r.efra;
     }
-    tmj->efra = BKE_movieclip_remap_scene_to_clip_frame(clip, tmj->efra);
+    tmj.efra = BKE_movieclip_remap_scene_to_clip_frame(clip, tmj.efra);
   }
   else {
     if (backwards) {
-      tmj->efra = tmj->sfra - 1;
+      tmj.efra = tmj.sfra - 1;
     }
     else {
-      tmj->efra = tmj->sfra + 1;
+      tmj.efra = tmj.sfra + 1;
     }
   }
 
   /* Limit frames to be tracked by user setting. */
   if (frames_limit) {
     if (backwards) {
-      tmj->efra = std::max(tmj->efra, tmj->sfra - frames_limit);
+      tmj.efra = std::max(tmj.efra, tmj.sfra - frames_limit);
     }
     else {
-      tmj->efra = std::min(tmj->efra, tmj->sfra + frames_limit);
+      tmj.efra = std::min(tmj.efra, tmj.sfra + frames_limit);
     }
   }
 
-  if (settings->speed != TRACKING_SPEED_FASTEST) {
-    tmj->delay = 1.0f / scene->r.frs_sec * 1000.0f;
+  if (settings.speed != TRACKING_SPEED_FASTEST) {
+    tmj.delay = 1.0f / scene->r.frs_sec * 1000.0f;
 
-    if (settings->speed == TRACKING_SPEED_HALF) {
-      tmj->delay *= 2;
+    if (settings.speed == TRACKING_SPEED_HALF) {
+      tmj.delay *= 2;
     }
-    else if (settings->speed == TRACKING_SPEED_QUARTER) {
-      tmj->delay *= 4;
+    else if (settings.speed == TRACKING_SPEED_QUARTER) {
+      tmj.delay *= 4;
     }
-    else if (settings->speed == TRACKING_SPEED_DOUBLE) {
-      tmj->delay /= 2;
+    else if (settings.speed == TRACKING_SPEED_DOUBLE) {
+      tmj.delay /= 2;
     }
   }
 
-  tmj->context = BKE_autotrack_context_new(clip, &sc->user, backwards);
+  tmj.context = &BKE_autotrack_context_new(clip, sc.user, backwards);
 
-  clip->tracking_context = tmj->context;
+  clip.tracking_context = tmj.context;
 
-  tmj->lastfra = tmj->sfra;
+  tmj.lastfra = tmj.sfra;
 
   /* XXX: silly to store this, but this data is needed to update scene and
    *      movie-clip numbers when tracking is finished. This introduces
@@ -188,30 +191,30 @@ static bool track_markers_initjob(bContext *C, TrackMarkersJob *tmj, bool backwa
    *      Anyway, this way isn't more unstable as animation rendering
    *      animation which uses the same approach (except storing screen).
    */
-  tmj->scene = scene;
-  tmj->main = CTX_data_main(C);
-  tmj->screen = CTX_wm_screen(C);
+  tmj.scene = scene;
+  tmj.main = CTX_data_main(&C);
+  tmj.screen = CTX_wm_screen(C);
 
-  tmj->wm = CTX_wm_manager(C);
+  tmj.wm = CTX_wm_manager(C);
 
-  if (!track_markers_check_direction(backwards, tmj->sfra, tmj->efra)) {
+  if (!track_markers_check_direction(backwards, tmj.sfra, tmj.efra)) {
     return false;
   }
 
-  WM_locked_interface_set(tmj->wm, true);
+  WM_locked_interface_set(*tmj.wm, true);
 
   return true;
 }
 
-static void track_markers_startjob(void *tmv, wmJobWorkerStatus *worker_status)
+static void track_markers_startjob(void *tmv, wmJobWorkerStatus &worker_status)
 {
-  TrackMarkersJob *tmj = static_cast<TrackMarkersJob *>(tmv);
-  int framenr = tmj->sfra;
+  TrackMarkersJob &tmj = *static_cast<TrackMarkersJob *>(tmv);
+  int framenr = tmj.sfra;
 
-  BKE_autotrack_context_start(tmj->context);
+  BKE_autotrack_context_start(*tmj.context);
 
-  while (framenr != tmj->efra) {
-    if (tmj->delay > 0) {
+  while (framenr != tmj.efra) {
+    if (tmj.delay > 0) {
       /* Tracking should happen with fixed fps. Calculate time
        * using current timer value before tracking frame and after.
        *
@@ -221,32 +224,32 @@ static void track_markers_startjob(void *tmv, wmJobWorkerStatus *worker_status)
 
       double start_time = BLI_time_now_seconds(), exec_time;
 
-      if (!BKE_autotrack_context_step(tmj->context)) {
+      if (!BKE_autotrack_context_step(*tmj.context)) {
         break;
       }
 
       exec_time = BLI_time_now_seconds() - start_time;
-      if (tmj->delay > float(exec_time)) {
-        BLI_time_sleep_ms(tmj->delay - float(exec_time));
+      if (tmj.delay > float(exec_time)) {
+        BLI_time_sleep_ms(tmj.delay - float(exec_time));
       }
     }
-    else if (!BKE_autotrack_context_step(tmj->context)) {
+    else if (!BKE_autotrack_context_step(*tmj.context)) {
       break;
     }
 
-    worker_status->do_update = true;
-    worker_status->progress = float(framenr - tmj->sfra) / (tmj->efra - tmj->sfra);
+    worker_status.do_update = true;
+    worker_status.progress = float(framenr - tmj.sfra) / (tmj.efra - tmj.sfra);
 
-    if (tmj->backwards) {
+    if (tmj.backwards) {
       framenr--;
     }
     else {
       framenr++;
     }
 
-    tmj->lastfra = framenr;
+    tmj.lastfra = framenr;
 
-    if (worker_status->stop || track_markers_testbreak()) {
+    if (worker_status.stop || track_markers_testbreak()) {
       break;
     }
   }
@@ -254,49 +257,50 @@ static void track_markers_startjob(void *tmv, wmJobWorkerStatus *worker_status)
 
 static void track_markers_updatejob(void *tmv)
 {
-  TrackMarkersJob *tmj = static_cast<TrackMarkersJob *>(tmv);
-  BKE_autotrack_context_sync(tmj->context);
+  TrackMarkersJob &tmj = *static_cast<TrackMarkersJob *>(tmv);
+  BKE_autotrack_context_sync(*tmj.context);
 }
 
 static void track_markers_endjob(void *tmv)
 {
-  TrackMarkersJob *tmj = static_cast<TrackMarkersJob *>(tmv);
-  wmWindowManager *wm = tmj->main->wm.first();
+  TrackMarkersJob &tmj = *static_cast<TrackMarkersJob *>(tmv);
+  const wmWindowManager *wm = tmj.main->wm.first();
 
-  tmj->clip->tracking_context = nullptr;
-  tmj->scene->r.cfra = BKE_movieclip_remap_clip_to_scene_frame(tmj->clip, tmj->lastfra);
+  tmj.clip->tracking_context = nullptr;
+  tmj.scene->r.cfra = BKE_movieclip_remap_clip_to_scene_frame(*tmj.clip, tmj.lastfra);
   if (wm != nullptr) {
     /* XXX */
     // ED_update_for_newframe(tmj->main, tmj->scene);
   }
 
-  BKE_autotrack_context_sync(tmj->context);
-  BKE_autotrack_context_finish(tmj->context);
+  BKE_autotrack_context_sync(*tmj.context);
+  BKE_autotrack_context_finish(*tmj.context);
 
-  DEG_id_tag_update(&tmj->clip->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_main_add_notifier(NC_SCENE | ND_FRAME, tmj->scene);
+  DEG_id_tag_update(&tmj.clip->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_main_add_notifier(NC_SCENE | ND_FRAME, tmj.scene);
 }
 
 static void track_markers_freejob(void *tmv)
 {
-  TrackMarkersJob *tmj = static_cast<TrackMarkersJob *>(tmv);
-  tmj->clip->tracking_context = nullptr;
-  WM_locked_interface_set(tmj->wm, false);
-  BKE_autotrack_context_free(tmj->context);
-  MEM_delete(tmj);
+  TrackMarkersJob &tmj = *static_cast<TrackMarkersJob *>(tmv);
+  tmj.clip->tracking_context = nullptr;
+  WM_locked_interface_set(*tmj.wm, false);
+  BKE_autotrack_context_free(*tmj.context);
+  MEM_delete(&tmj);
 }
 
-static wmOperatorStatus track_markers(bContext *C, wmOperator *op, bool use_job)
+static wmOperatorStatus track_markers(const bContext &C, wmOperator &op, bool use_job)
 {
   TrackMarkersJob *tmj;
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
   wmJob *wm_job;
-  bool backwards = RNA_boolean_get(op->ptr, "backwards");
-  bool sequence = RNA_boolean_get(op->ptr, "sequence");
+  bool backwards = RNA_boolean_get(op.ptr, "backwards");
+  bool sequence = RNA_boolean_get(op.ptr, "sequence");
   int framenr = ED_space_clip_get_clip_frame_number(sc);
 
-  if (WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_TRACK_MARKERS)) {
+  if (WM_jobs_has_running(*CTX_wm_manager(C), CTX_data_scene(&C), WM_JOB_TYPE_CLIP_TRACK_MARKERS))
+  {
     /* Only one tracking is allowed at a time. */
     return OPERATOR_CANCELLED;
   }
@@ -305,53 +309,53 @@ static wmOperatorStatus track_markers(bContext *C, wmOperator *op, bool use_job)
     return OPERATOR_CANCELLED;
   }
 
-  if (track_count_markers(sc, clip, framenr) == 0) {
+  if (track_count_markers(&sc, *clip, framenr) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   tmj = MEM_new_zeroed<TrackMarkersJob>("TrackMarkersJob data");
-  if (!track_markers_initjob(C, tmj, backwards, sequence)) {
+  if (!track_markers_initjob(C, *tmj, backwards, sequence)) {
     track_markers_freejob(tmj);
     return OPERATOR_CANCELLED;
   }
 
   /* Setup job. */
   if (use_job && sequence) {
-    wm_job = WM_jobs_get(CTX_wm_manager(C),
-                         CTX_wm_window(C),
-                         CTX_data_scene(C),
-                         "Tracking markers...",
-                         WM_JOB_PROGRESS,
-                         WM_JOB_TYPE_CLIP_TRACK_MARKERS);
-    WM_jobs_customdata_set(wm_job, tmj, track_markers_freejob);
+    wm_job = &WM_jobs_get(CTX_wm_manager(C),
+                          CTX_wm_window(C),
+                          CTX_data_scene(&C),
+                          "Tracking markers...",
+                          WM_JOB_PROGRESS,
+                          WM_JOB_TYPE_CLIP_TRACK_MARKERS);
+    WM_jobs_customdata_set(*wm_job, tmj, track_markers_freejob);
 
     /* If there's delay set in tracking job, tracking should happen
      * with fixed FPS. To deal with editor refresh we have to synchronize
      * tracks from job and tracks in clip. Do this in timer callback
      * to prevent threading conflicts. */
     if (tmj->delay > 0) {
-      WM_jobs_timer(wm_job, tmj->delay / 1000.0f, NC_MOVIECLIP | NA_EVALUATED, 0);
+      WM_jobs_timer(*wm_job, tmj->delay / 1000.0f, NC_MOVIECLIP | NA_EVALUATED, 0);
     }
     else {
-      WM_jobs_timer(wm_job, 0.2, NC_MOVIECLIP | NA_EVALUATED, 0);
+      WM_jobs_timer(*wm_job, 0.2, NC_MOVIECLIP | NA_EVALUATED, 0);
     }
 
     WM_jobs_callbacks(
-        wm_job, track_markers_startjob, nullptr, track_markers_updatejob, track_markers_endjob);
+        *wm_job, track_markers_startjob, nullptr, track_markers_updatejob, track_markers_endjob);
 
     G.is_break = false;
 
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(C), *wm_job);
     WM_cursor_wait(false);
 
     /* Add modal handler for ESC. */
-    WM_event_add_modal_handler(C, op);
+    WM_event_add_modal_handler(&C, &op);
 
     return OPERATOR_RUNNING_MODAL;
   }
 
   wmJobWorkerStatus worker_status = {};
-  track_markers_startjob(tmj, &worker_status);
+  track_markers_startjob(tmj, worker_status);
   track_markers_endjob(tmj);
   track_markers_freejob(tmj);
   return OPERATOR_FINISHED;
@@ -359,20 +363,21 @@ static wmOperatorStatus track_markers(bContext *C, wmOperator *op, bool use_job)
 
 static wmOperatorStatus track_markers_exec(bContext *C, wmOperator *op)
 {
-  return track_markers(C, op, false);
+  return track_markers(*C, *op, false);
 }
 
 static wmOperatorStatus track_markers_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
 {
-  return track_markers(C, op, true);
+  return track_markers(*C, *op, true);
 }
 
 static wmOperatorStatus track_markers_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* No running tracking, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_TRACK_MARKERS)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_TRACK_MARKERS))
+  {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -389,7 +394,7 @@ static wmOperatorStatus track_markers_modal(bContext *C, wmOperator * /*op*/, co
 }
 
 static std::string track_markers_get_description(bContext * /*C*/,
-                                                 wmOperatorType * /*ot*/,
+                                                 wmOperatorType & /*ot*/,
                                                  PointerRNA *ptr)
 {
   const bool backwards = RNA_boolean_get(ptr, "backwards");
@@ -443,21 +448,21 @@ void CLIP_OT_track_markers(wmOperatorType *ot)
 
 static wmOperatorStatus refine_marker_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   const bool backwards = RNA_boolean_get(op->ptr, "backwards");
-  const int framenr = ED_space_clip_get_clip_frame_number(sc);
+  const int framenr = ED_space_clip_get_clip_frame_number(*sc);
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track)) {
-      MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
-      BKE_tracking_refine_marker(clip, &track, marker, backwards);
+      MovieTrackingMarker &marker = *BKE_tracking_marker_get(track, framenr);
+      BKE_tracking_refine_marker(clip, track, marker, backwards);
     }
   }
 
-  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
 
   return OPERATOR_FINISHED;
 }

@@ -103,8 +103,8 @@ static PyObject *orientedViewEdgeIterator_iternext(BPy_orientedViewEdgeIterator 
       }
     }
   }
-  ViewVertex::directedViewEdge *dve = self->ove_it->operator->();
-  return BPy_directedViewEdge_from_directedViewEdge(*dve);
+  ViewVertex::directedViewEdge &dve = *self->ove_it->operator->();
+  return BPy_directedViewEdge_from_directedViewEdge(dve);
 }
 
 /*----------------------orientedViewEdgeIterator get/setters ----------------------------*/

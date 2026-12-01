@@ -112,7 +112,7 @@ static pxr::HdContainerDataSourceHandle build_material_network_data_source(
       .Build();
 }
 
-EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Material *material)
+EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Material &material)
 {
   /* Create temporary in memory stage to avoid collisions with other materials. */
   pxr::UsdStageRefPtr stage = pxr::UsdStage::CreateInMemory();
@@ -143,7 +143,7 @@ EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Materia
   pxr::UsdShadeMaterial usd_material;
 #ifdef WITH_MATERIALX
   if (ctx.use_materialx) {
-    const std::string material_name = pxr::TfMakeValidIdentifier(material->id.name);
+    const std::string material_name = pxr::TfMakeValidIdentifier(material.id.name);
     nodes::materialx::ExportParams materialx_export_params{
         material_name, cache_or_get_image_file, "st", "UVMap"};
     MaterialX::DocumentPtr doc = nodes::materialx::export_to_materialx(
@@ -157,7 +157,7 @@ EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Materia
       }
     }
     if (!usd_material) {
-      CLOG_WARN(LOG_HYDRA_SCENE_INDEX, "MaterialX export failed for '%s'", material->id.name + 2);
+      CLOG_WARN(LOG_HYDRA_SCENE_INDEX, "MaterialX export failed for '%s'", material.id.name + 2);
     }
     else {
       /* Fall back to UsdPreviewSurface if MaterialX did not have a valid surface,
@@ -178,7 +178,7 @@ EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Materia
   EmittedMaterial entry;
   entry.path = path;
   /* Double side is a geometry level parameter in USD. */
-  entry.double_sided = (material->blend_flag & MA_BL_CULL_BACKFACE) == 0;
+  entry.double_sided = (material.blend_flag & MA_BL_CULL_BACKFACE) == 0;
 
   if (!usd_material) {
     return entry;

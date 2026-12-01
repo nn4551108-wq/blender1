@@ -35,7 +35,7 @@ DistortionGridKey::DistortionGridKey(const MovieTrackingCamera &camera,
 
 uint64_t DistortionGridKey::hash() const
 {
-  return get_default_hash(BKE_tracking_camera_distortion_hash(&camera),
+  return get_default_hash(BKE_tracking_camera_distortion_hash(camera),
                           domain.data_size,
                           domain.display_size,
                           domain.data_offset,
@@ -45,7 +45,7 @@ uint64_t DistortionGridKey::hash() const
 
 bool operator==(const DistortionGridKey &a, const DistortionGridKey &b)
 {
-  return BKE_tracking_camera_distortion_equal(&a.camera, &b.camera) &&
+  return BKE_tracking_camera_distortion_equal(a.camera, b.camera) &&
          a.domain.data_size == b.domain.data_size &&
          a.domain.display_size == b.domain.display_size &&
          a.domain.data_offset == b.domain.data_offset && a.type == b.type &&
@@ -83,7 +83,7 @@ static Value parallel_reduce(const int range,
 /* Given the domain of an image, compute its domain after distortion by the given distortion
  * parameters. The data window of the domain will likely grow or shrink depending on the
  * distortion, while the display window will stay the same. */
-static Domain compute_output_domain(MovieDistortion *distortion,
+static Domain compute_output_domain(const MovieDistortion &distortion,
                                     const int2 &calibration_size,
                                     const DistortionType &type,
                                     const Domain &domain)
@@ -174,14 +174,14 @@ static Domain compute_output_domain(MovieDistortion *distortion,
 }
 
 DistortionGrid::DistortionGrid(Context &context,
-                               MovieClip *movie_clip,
+                               const MovieClip &movie_clip,
                                Domain domain,
                                DistortionType type,
                                int2 calibration_size)
     : result(context.create_result(ResultType::Float2, ResultPrecision::Full))
 {
-  MovieDistortion *distortion = BKE_tracking_distortion_new(
-      &movie_clip->tracking, calibration_size.x, calibration_size.y);
+  MovieDistortion &distortion = *BKE_tracking_distortion_new(
+      movie_clip.tracking, calibration_size.x, calibration_size.y);
 
   const Domain output_domain = compute_output_domain(distortion, calibration_size, type, domain);
   Result distortion_grid_cpu = context.create_result(ResultType::Float2, ResultPrecision::Full);
@@ -254,10 +254,10 @@ void DistortionGridContainer::reset()
   }
 }
 
-static int2 get_movie_clip_size(MovieClip *movie_clip, int frame_number)
+static int2 get_movie_clip_size(MovieClip &movie_clip, int frame_number)
 {
   MovieClipUser user = {};
-  BKE_movieclip_user_set_frame(&user, frame_number);
+  BKE_movieclip_user_set_frame(user, frame_number);
 
   int2 size;
   BKE_movieclip_get_size(movie_clip, &user, &size.x, &size.y);
@@ -268,12 +268,12 @@ static int2 get_movie_clip_size(MovieClip *movie_clip, int frame_number)
 Result &DistortionGridContainer::get(
     Context &context, MovieClip *movie_clip, Domain domain, DistortionType type, int frame_number)
 {
-  const int2 calibration_size = get_movie_clip_size(movie_clip, frame_number);
+  const int2 calibration_size = get_movie_clip_size(*movie_clip, frame_number);
 
   const DistortionGridKey key(movie_clip->tracking.camera, domain, type, calibration_size);
 
   auto &distortion_grid = *map_.lookup_or_add_cb(key, [&]() {
-    return std::make_unique<DistortionGrid>(context, movie_clip, domain, type, calibration_size);
+    return std::make_unique<DistortionGrid>(context, *movie_clip, domain, type, calibration_size);
   });
 
   distortion_grid.needed = true;

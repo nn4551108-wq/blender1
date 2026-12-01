@@ -69,10 +69,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveToPoints *data = MEM_new<NodeGeometryCurveToPoints>(__func__);
+  NodeGeometryCurveToPoints &data = *MEM_new<NodeGeometryCurveToPoints>(__func__);
 
-  data->mode = GEO_NODE_CURVE_RESAMPLE_COUNT;
-  node->storage = data;
+  data.mode = GEO_NODE_CURVE_RESAMPLE_COUNT;
+  node->storage = &data;
 }
 
 static void fill_rotation_attribute(const Span<float3> tangents,
@@ -114,7 +114,7 @@ static void copy_curve_domain_attributes(const AttributeAccessor curve_attribute
   });
 }
 
-static PointCloud *curves_to_points(
+static PointCloud &curves_to_points(
     const bke::CurvesGeometry &curves,
     const AttributeFilter &attribute_filter,
     const geometry::ResampleCurvesOutputAttributeIDs &resample_attributes,
@@ -122,9 +122,9 @@ static PointCloud *curves_to_points(
 {
   const AttributeAccessor curve_attributes = curves.attributes();
 
-  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+  PointCloud &pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
                                                              curves.points_num());
-  MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
+  MutableAttributeAccessor point_attributes = pointcloud.attributes_for_write();
 
   const bke::AttributeFilterFromFunc filter = [&](const StringRef name) {
     if (ELEM(name, resample_attributes.tangent_id, resample_attributes.normal_id, rotation_id)) {
@@ -143,7 +143,7 @@ static PointCloud *curves_to_points(
                        bke::AttrDomain::Point,
                        bke::AttrDomain::Point,
                        filter,
-                       pointcloud->attributes_for_write());
+                       pointcloud.attributes_for_write());
 
   copy_curve_domain_attributes(curve_attributes, filter, point_attributes);
 
@@ -231,7 +231,7 @@ static void node_geo_exec(GeoNodeExecParams params)
               fn::Field<bool>(true),
               count,
               resample_attributes);
-          PointCloud *pointcloud = curves_to_points(
+          PointCloud *pointcloud = &curves_to_points(
               dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           geometry.replace_pointcloud(pointcloud);
         }
@@ -249,7 +249,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                 fn::Field<bool>(true),
                 count,
                 resample_attributes);
-            pointcloud_by_layer[layer_index] = curves_to_points(
+            pointcloud_by_layer[layer_index] = &curves_to_points(
                 dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           }
           layer_pointclouds_to_instances(pointcloud_by_layer, attribute_filter, geometry);
@@ -270,7 +270,7 @@ static void node_geo_exec(GeoNodeExecParams params)
               fn::Field<bool>(true),
               length,
               resample_attributes);
-          PointCloud *pointcloud = curves_to_points(
+          PointCloud *pointcloud = &curves_to_points(
               dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           geometry.replace_pointcloud(pointcloud);
         }
@@ -288,7 +288,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                 fn::Field<bool>(true),
                 length,
                 resample_attributes);
-            pointcloud_by_layer[layer_index] = curves_to_points(
+            pointcloud_by_layer[layer_index] = &curves_to_points(
                 dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           }
           layer_pointclouds_to_instances(pointcloud_by_layer, attribute_filter, geometry);
@@ -307,7 +307,7 @@ static void node_geo_exec(GeoNodeExecParams params)
               bke::CurvesFieldContext(*src_curves_id, AttrDomain::Curve),
               fn::Field<bool>(true),
               resample_attributes);
-          PointCloud *pointcloud = curves_to_points(
+          PointCloud *pointcloud = &curves_to_points(
               dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           geometry.replace_pointcloud(pointcloud);
           geometry.replace_curves(nullptr);
@@ -325,7 +325,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                 bke::GreasePencilLayerFieldContext(*grease_pencil, AttrDomain::Curve, layer_index),
                 fn::Field<bool>(true),
                 resample_attributes);
-            pointcloud_by_layer[layer_index] = curves_to_points(
+            pointcloud_by_layer[layer_index] = &curves_to_points(
                 dst_curves, attribute_filter, resample_attributes, rotation_anonymous_id);
           }
           layer_pointclouds_to_instances(pointcloud_by_layer, attribute_filter, geometry);
@@ -376,7 +376,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeCurveToPoints"_ustr, GEO_NODE_CURVE_TO_POINTS);
+  geo_node_type_base(ntype, "GeometryNodeCurveToPoints"_ustr, GEO_NODE_CURVE_TO_POINTS);
   ntype.ui_name = "Curve to Points";
   ntype.ui_description = "Generate a point cloud by sampling positions along curves";
   ntype.enum_name_legacy = "CURVE_TO_POINTS";

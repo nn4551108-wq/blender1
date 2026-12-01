@@ -15,7 +15,7 @@ namespace blender {
 extern bke::bNodeTreeType *ntreeType_Geometry;
 
 void register_node_tree_type_geo();
-void register_node_type_geo_custom_group(bke::bNodeType *ntype);
+void register_node_type_geo_custom_group(bke::bNodeType &ntype);
 
 /**
  * Returns true if the socket is a Named Layer Selection field.

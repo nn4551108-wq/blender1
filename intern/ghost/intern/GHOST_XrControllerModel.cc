@@ -580,7 +580,7 @@ void GHOST_XrControllerModel::updateComponents(XrSession session)
   }
 }
 
-void GHOST_XrControllerModel::getData(GHOST_XrControllerModelData &r_data)
+void GHOST_XrControllerModel::getData(GHOST_XrControllerModelData &r_data) const
 {
   if (data_loaded_) {
     r_data.count_vertices = uint32_t(vertices_.size());

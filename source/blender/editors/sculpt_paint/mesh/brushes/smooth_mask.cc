@@ -65,12 +65,12 @@ static void apply_masks_faces(const Depsgraph &depsgraph,
                               const Span<bool> hide_vert,
                               const bke::pbvh::MeshNode &node,
                               const float strength,
-                              Object &object,
+                              const Object &object,
                               LocalData &tls,
                               const Span<float> mask_averages,
                               MutableSpan<float> mask)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -116,7 +116,7 @@ static void do_smooth_brush_mesh(const Depsgraph &depsgraph,
 {
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -233,17 +233,17 @@ static void calc_grids(const Depsgraph &depsgraph,
 }
 
 static void calc_bmesh(const Depsgraph &depsgraph,
-                       Object &object,
+                       const Object &object,
                        const int mask_offset,
                        const Brush &brush,
                        const float strength,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
@@ -293,7 +293,7 @@ void do_smooth_mask_brush(const Depsgraph &depsgraph,
                           float brush_strength)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
   boundary::ensure_boundary_info(object);
@@ -321,7 +321,7 @@ void do_smooth_mask_brush(const Depsgraph &depsgraph,
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       vert_random_access_ensure(object);
       const int mask_offset = CustomData_get_offset_named(
-          &ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+          ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
       for (const float strength : iteration_strengths(brush_strength)) {
         MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
         node_mask.foreach_index(

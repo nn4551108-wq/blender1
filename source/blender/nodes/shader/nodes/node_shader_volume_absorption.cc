@@ -25,8 +25,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("Volume"_ustr).translation_context(BLT_I18NCONTEXT_ID_ID);
 }
 
-static int node_shader_gpu_volume_absorption(GPUMaterial *mat,
-                                             bNode *node,
+static int node_shader_gpu_volume_absorption(GPUMaterial &mat,
+                                             bNode &node,
                                              bNodeExecData * /*execdata*/,
                                              GPUNodeStack *in,
                                              GPUNodeStack *out)
@@ -35,7 +35,7 @@ static int node_shader_gpu_volume_absorption(GPUMaterial *mat,
     GPU_material_flag_set(mat, GPU_MATFLAG_VOLUME_ABSORPTION);
   }
   return GPU_stack_link(
-      mat, node, "node_volume_absorption", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_volume_absorption", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 #undef SOCK_COLOR_ID
@@ -50,7 +50,7 @@ void register_node_type_sh_volume_absorption()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVolumeAbsorption"_ustr, SH_NODE_VOLUME_ABSORPTION);
+  sh_node_type_base(ntype, "ShaderNodeVolumeAbsorption"_ustr, SH_NODE_VOLUME_ABSORPTION);
   ntype.ui_name = "Volume Absorption";
   ntype.ui_description = "Absorb light as it passes through the volume";
   ntype.enum_name_legacy = "VOLUME_ABSORPTION";

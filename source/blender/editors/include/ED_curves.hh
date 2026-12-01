@@ -41,11 +41,11 @@ namespace ed::curves {
 
 void operatortypes_curves();
 void operatormacros_curves();
-void undosys_type_register(UndoType *ut);
-void keymap_curves(wmKeyConfig *keyconf);
+void undosys_type_register(UndoType &ut);
+void keymap_curves(wmKeyConfig &keyconf);
 
 void ED_operatortypes_curves_pen();
-void ED_curves_pentool_modal_keymap(wmKeyConfig *keyconf);
+void ED_curves_pentool_modal_keymap(wmKeyConfig &keyconf);
 
 namespace pen_tool {
 
@@ -118,15 +118,16 @@ class PenToolOperation {
   virtual void tag_curve_changed(int curves_index) const = 0;
   virtual bke::CurvesGeometry &get_curves(int curves_index) const = 0;
   virtual IndexRange curves_range() const = 0;
-  virtual void single_point_attributes(bke::CurvesGeometry &curves, int curves_index) const = 0;
+  virtual void single_point_attributes(const bke::CurvesGeometry &curves,
+                                       int curves_index) const = 0;
   /**
    * Will return true if a new curve can be created, and report any errors.
    */
-  virtual bool can_create_new_curve(wmOperator *op) const = 0;
-  virtual void update_view(bContext *C) const = 0;
-  virtual std::optional<wmOperatorStatus> initialize(bContext *C,
-                                                     wmOperator *op,
-                                                     const wmEvent *event) = 0;
+  virtual bool can_create_new_curve(wmOperator &op) const = 0;
+  virtual void update_view(const bContext *C) const = 0;
+  virtual std::optional<wmOperatorStatus> initialize(const bContext &C,
+                                                     wmOperator &op,
+                                                     const wmEvent &event) = 0;
 
   float2 layer_to_screen(const float4x4 &layer_to_object, const float3 &point) const;
 
@@ -134,12 +135,12 @@ class PenToolOperation {
                          const float2 &screen_co,
                          const float3 &depth_point_layer) const;
 
-  wmOperatorStatus invoke(bContext *C, wmOperator *op, const wmEvent *event);
-  wmOperatorStatus modal(bContext *C, wmOperator *op, const wmEvent *event);
+  wmOperatorStatus invoke(const bContext &C, wmOperator &op, const wmEvent &event);
+  wmOperatorStatus modal(const bContext *C, const wmOperator *op, const wmEvent &event);
 };
 
-void pen_tool_common_props(wmOperatorType *ot);
-wmKeyMap *ensure_keymap(wmKeyConfig *keyconf);
+void pen_tool_common_props(wmOperatorType &ot);
+wmKeyMap *ensure_keymap(wmKeyConfig &keyconf);
 
 }  // namespace pen_tool
 
@@ -148,7 +149,7 @@ wmKeyMap *ensure_keymap(wmKeyConfig *keyconf);
  * points. The normals depend on the normal mode for each curve and the "tilt" attribute and may be
  * calculated for the evaluated points and sampled back to the control points.
  */
-float (*point_normals_array_create(const Curves *curves_id))[3];
+float (*point_normals_array_create(const Curves &curves_id))[3];
 
 /**
  * Get selection attribute names need for given curve and domain.
@@ -219,7 +220,7 @@ void foreach_selectable_curve_range(const bke::CurvesGeometry &curves,
 bool object_has_editable_curves(const Main &bmain, const Object &object);
 bke::CurvesGeometry primitive_random_sphere(int curves_size, int points_per_curve);
 VectorSet<Curves *> get_unique_editable_curves(const bContext &C);
-void ensure_surface_deformation_node_exists(bContext &C, Object &curves_ob);
+void ensure_surface_deformation_node_exists(const bContext &C, Object &curves_ob);
 
 /**
  * Allocate an array of #TransVert for cursor/selection snapping (See
@@ -227,14 +228,14 @@ void ensure_surface_deformation_node_exists(bContext &C, Object &curves_ob);
  * \note The #TransVert elements in \a tvs are expected to write to the positions of \a curves.
  */
 void transverts_from_curves_positions_create(bke::CurvesGeometry &curves,
-                                             TransVertStore *tvs,
+                                             TransVertStore &tvs,
                                              const bool skip_handles);
 
 /**
  * Update original curve positions with transform changes.
  */
 void transverts_update_curves(bke::CurvesGeometry &curves,
-                              const TransVertStore *tvs,
+                              const TransVertStore &tvs,
                               bool skip_handles);
 
 /* -------------------------------------------------------------------- */
@@ -355,13 +356,13 @@ IndexMask retrieve_all_selected_points(const bke::CurvesGeometry &curves,
 /**
  * If the selection_id attribute doesn't exist, create it with the requested type (bool or float).
  */
-bke::GSpanAttributeWriter ensure_selection_attribute(bke::CurvesGeometry &curves,
+bke::GSpanAttributeWriter ensure_selection_attribute(const bke::CurvesGeometry &curves,
                                                      bke::AttrDomain selection_domain,
                                                      bke::AttrType create_type,
                                                      StringRef attribute_name = ".selection");
 
 void foreach_selection_attribute_writer(
-    bke::CurvesGeometry &curves,
+    const bke::CurvesGeometry &curves,
     bke::AttrDomain selection_domain,
     FunctionRef<void(bke::GSpanAttributeWriter &selection)> fn);
 
@@ -376,8 +377,8 @@ void apply_selection_operation_at_index(GMutableSpan selection, int index, eSele
  * \param action: One of #SEL_TOGGLE, #SEL_SELECT, #SEL_DESELECT, or #SEL_INVERT.
  * See `ED_select_utils.hh`.
  */
-void select_all(bke::CurvesGeometry &curves, bke::AttrDomain selection_domain, int action);
-void select_all(bke::CurvesGeometry &curves,
+void select_all(const bke::CurvesGeometry &curves, bke::AttrDomain selection_domain, int action);
+void select_all(const bke::CurvesGeometry &curves,
                 const IndexMask &mask,
                 bke::AttrDomain selection_domain,
                 int action);
@@ -387,8 +388,8 @@ void select_all(bke::CurvesGeometry &curves,
  *
  * \param curves_mask: (optional) The curves that should be affected.
  */
-void select_linked(bke::CurvesGeometry &curves, const bool unselect = false);
-void select_linked(bke::CurvesGeometry &curves,
+void select_linked(const bke::CurvesGeometry &curves, const bool unselect = false);
+void select_linked(const bke::CurvesGeometry &curves,
                    const IndexMask &curves_mask,
                    const bool unselect = false);
 
@@ -397,8 +398,8 @@ void select_linked(bke::CurvesGeometry &curves,
  *
  * \param curves_mask: (optional) The curves that should be affected.
  */
-void select_alternate(bke::CurvesGeometry &curves, const bool deselect_ends);
-void select_alternate(bke::CurvesGeometry &curves,
+void select_alternate(const bke::CurvesGeometry &curves, const bool deselect_ends);
+void select_alternate(const bke::CurvesGeometry &curves,
                       const IndexMask &curves_mask,
                       const bool deselect_ends);
 
@@ -407,8 +408,10 @@ void select_alternate(bke::CurvesGeometry &curves,
  *
  * \param curves_mask: (optional) The curves that should be affected.
  */
-void select_adjacent(bke::CurvesGeometry &curves, bool deselect);
-void select_adjacent(bke::CurvesGeometry &curves, const IndexMask &curves_mask, bool deselect);
+void select_adjacent(const bke::CurvesGeometry &curves, bool deselect);
+void select_adjacent(const bke::CurvesGeometry &curves,
+                     const IndexMask &curves_mask,
+                     bool deselect);
 
 /**
  * Helper struct for `closest_elem_find_screen_space`.
@@ -437,7 +440,7 @@ std::optional<FindClosestData> closest_elem_find_screen_space(const ViewContext 
  * Select points or curves in a (screen-space) rectangle.
  */
 bool select_box(const ViewContext &vc,
-                bke::CurvesGeometry &curves,
+                const bke::CurvesGeometry &curves,
                 const bke::crazyspace::GeometryDeformation &deformation,
                 const float4x4 &projection,
                 const IndexMask &selection_mask,
@@ -450,7 +453,7 @@ bool select_box(const ViewContext &vc,
  * Select points or curves in a (screen-space) poly shape.
  */
 bool select_lasso(const ViewContext &vc,
-                  bke::CurvesGeometry &curves,
+                  const bke::CurvesGeometry &curves,
                   const bke::crazyspace::GeometryDeformation &deformation,
                   const float4x4 &projection,
                   const IndexMask &selection_mask,
@@ -463,7 +466,7 @@ bool select_lasso(const ViewContext &vc,
  * Select points or curves in a (screen-space) circle.
  */
 bool select_circle(const ViewContext &vc,
-                   bke::CurvesGeometry &curves,
+                   const bke::CurvesGeometry &curves,
                    const bke::crazyspace::GeometryDeformation &deformation,
                    const float4x4 &projection,
                    const IndexMask &selection_mask,
@@ -574,7 +577,7 @@ void resize_curves(bke::CurvesGeometry &curves,
  */
 void reorder_curves(bke::CurvesGeometry &curves, Span<int> old_by_new_indices_map);
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op);
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op);
 
 enum class SetHandleType : uint8_t {
   Free = 0,

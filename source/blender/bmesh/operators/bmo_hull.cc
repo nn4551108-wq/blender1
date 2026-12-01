@@ -50,22 +50,22 @@ struct HullTriangle {
 /*************************** Hull Triangles ***************************/
 
 static void hull_add_triangle(
-    BMesh *bm, BLI_mempool *hull_triangles, BMVert *v1, BMVert *v2, BMVert *v3)
+    BMesh *bm, BLI_mempool *hull_triangles, BMVert &v1, BMVert &v2, BMVert &v3)
 {
   HullTriangle *t;
   int i;
 
   t = static_cast<HullTriangle *>(BLI_mempool_calloc(hull_triangles));
-  t->v[0] = v1;
-  t->v[1] = v2;
-  t->v[2] = v3;
+  t->v[0] = &v1;
+  t->v[1] = &v2;
+  t->v[2] = &v3;
 
   /* Mark triangles vertices as not interior */
   for (i = 0; i < 3; i++) {
     BMO_vert_flag_disable(bm, t->v[i], HULL_FLAG_INTERIOR_ELE);
   }
 
-  normal_tri_v3(t->no, v1->co, v2->co, v3->co);
+  normal_tri_v3(t->no, v1.co, v2.co, v3.co);
 }
 
 static BMFace *hull_find_example_face(BMesh *bm, BMEdge *e)
@@ -84,7 +84,7 @@ static BMFace *hull_find_example_face(BMesh *bm, BMEdge *e)
   return nullptr;
 }
 
-static void hull_output_triangles(BMesh *bm, BLI_mempool *hull_triangles)
+static void hull_output_triangles(BMesh &bm, BLI_mempool *hull_triangles)
 {
   BLI_mempool_iter iter;
   BLI_mempool_iternew(hull_triangles, &iter);
@@ -95,9 +95,9 @@ static void hull_output_triangles(BMesh *bm, BLI_mempool *hull_triangles)
 
     if (!t->skip) {
       BMEdge *edges[3] = {
-          BM_edge_create(bm, t->v[0], t->v[1], nullptr, BM_CREATE_NO_DOUBLE),
-          BM_edge_create(bm, t->v[1], t->v[2], nullptr, BM_CREATE_NO_DOUBLE),
-          BM_edge_create(bm, t->v[2], t->v[0], nullptr, BM_CREATE_NO_DOUBLE),
+          BM_edge_create(&bm, *t->v[0], t->v[1], nullptr, BM_CREATE_NO_DOUBLE),
+          BM_edge_create(&bm, *t->v[1], t->v[2], nullptr, BM_CREATE_NO_DOUBLE),
+          BM_edge_create(&bm, *t->v[2], t->v[0], nullptr, BM_CREATE_NO_DOUBLE),
       };
       BMFace *f, *example = nullptr;
 
@@ -107,29 +107,29 @@ static void hull_output_triangles(BMesh *bm, BLI_mempool *hull_triangles)
          * disabled, but an output face in the hull is the
          * same as a face in the existing mesh, it should not
          * be marked as unused or interior. */
-        BMO_face_flag_enable(bm, f, HULL_FLAG_OUTPUT_GEOM);
-        BMO_face_flag_disable(bm, f, HULL_FLAG_HOLE);
-        BMO_face_flag_disable(bm, f, HULL_FLAG_INTERIOR_ELE);
+        BMO_face_flag_enable(&bm, f, HULL_FLAG_OUTPUT_GEOM);
+        BMO_face_flag_disable(&bm, f, HULL_FLAG_HOLE);
+        BMO_face_flag_disable(&bm, f, HULL_FLAG_INTERIOR_ELE);
       }
       else {
         /* Look for an adjacent face that existed before the hull */
         for (i = 0; i < 3; i++) {
           if (!example) {
-            example = hull_find_example_face(bm, edges[i]);
+            example = hull_find_example_face(&bm, edges[i]);
           }
         }
 
         /* Create new hull face */
-        f = BM_face_create_verts(bm, t->v, 3, example, BM_CREATE_NO_DOUBLE, true);
+        f = BM_face_create_verts(&bm, t->v, 3, example, BM_CREATE_NO_DOUBLE, true);
         BM_face_copy_shared(bm, f, nullptr, nullptr);
       }
       /* Mark face for 'geom.out' slot and select */
-      BMO_face_flag_enable(bm, f, HULL_FLAG_OUTPUT_GEOM);
-      BM_face_select_set(bm, f, true);
+      BMO_face_flag_enable(&bm, f, HULL_FLAG_OUTPUT_GEOM);
+      BM_face_select_set(&bm, f, true);
 
       /* Mark edges for 'geom.out' slot */
       for (i = 0; i < 3; i++) {
-        BMO_edge_flag_enable(bm, edges[i], HULL_FLAG_OUTPUT_GEOM);
+        BMO_edge_flag_enable(&bm, edges[i], HULL_FLAG_OUTPUT_GEOM);
       }
     }
     else {
@@ -137,17 +137,17 @@ static void hull_output_triangles(BMesh *bm, BLI_mempool *hull_triangles)
       for (i = 0; i < 3; i++) {
         const int next = (i == 2 ? 0 : i + 1);
         BMEdge *e = BM_edge_exists(t->v[i], t->v[next]);
-        if (e && BMO_edge_flag_test(bm, e, HULL_FLAG_INPUT) &&
-            !BMO_edge_flag_test(bm, e, HULL_FLAG_HOLE))
+        if (e && BMO_edge_flag_test(&bm, e, HULL_FLAG_INPUT) &&
+            !BMO_edge_flag_test(&bm, e, HULL_FLAG_HOLE))
         {
-          BMO_edge_flag_enable(bm, e, HULL_FLAG_OUTPUT_GEOM);
+          BMO_edge_flag_enable(&bm, e, HULL_FLAG_OUTPUT_GEOM);
         }
       }
     }
 
     /* Mark verts for 'geom.out' slot */
     for (i = 0; i < 3; i++) {
-      BMO_vert_flag_enable(bm, t->v[i], HULL_FLAG_OUTPUT_GEOM);
+      BMO_vert_flag_enable(&bm, t->v[i], HULL_FLAG_OUTPUT_GEOM);
     }
   }
 }
@@ -159,9 +159,9 @@ struct HullFinalEdges {
   BLI_mempool *base_pool, *link_pool;
 };
 
-static LinkData *final_edges_find_link(ListBaseT<LinkData> *adj, BMVert *v)
+static LinkData *final_edges_find_link(ListBaseT<LinkData> &adj, const BMVert *v)
 {
-  for (LinkData &link : *adj) {
+  for (LinkData &link : adj) {
     if (link.data == v) {
       return &link;
     }
@@ -170,7 +170,7 @@ static LinkData *final_edges_find_link(ListBaseT<LinkData> *adj, BMVert *v)
   return nullptr;
 }
 
-static int hull_final_edges_lookup(HullFinalEdges *final_edges, BMVert *v1, BMVert *v2)
+static int hull_final_edges_lookup(const HullFinalEdges &final_edges, BMVert *v1, BMVert *v2)
 {
   ListBaseT<LinkData> *adj;
 
@@ -179,12 +179,12 @@ static int hull_final_edges_lookup(HullFinalEdges *final_edges, BMVert *v1, BMVe
     std::swap(v1, v2);
   }
 
-  adj = final_edges->edges->lookup_default(v1, nullptr);
+  adj = final_edges.edges->lookup_default(v1, nullptr);
   if (!adj) {
     return false;
   }
 
-  return !!final_edges_find_link(adj, v2);
+  return !!final_edges_find_link(*adj, v2);
 }
 
 /* Used for checking whether a pre-existing edge lies on the hull */
@@ -215,14 +215,14 @@ static HullFinalEdges *hull_final_edges(BLI_mempool *hull_triangles)
         std::swap(v1, v2);
       }
 
-      ListBaseT<LinkData> *adj = final_edges->edges->lookup_or_add_cb(v1, [&]() {
+      ListBaseT<LinkData> &adj = *final_edges->edges->lookup_or_add_cb(v1, [&]() {
         return static_cast<ListBaseT<LinkData> *>(BLI_mempool_calloc(final_edges->base_pool));
       });
 
       if (!final_edges_find_link(adj, v2)) {
         link = static_cast<LinkData *>(BLI_mempool_calloc(final_edges->link_pool));
         link->data = v2;
-        BLI_addtail(adj, link);
+        BLI_addtail(&adj, link);
       }
     }
   }
@@ -230,19 +230,19 @@ static HullFinalEdges *hull_final_edges(BLI_mempool *hull_triangles)
   return final_edges;
 }
 
-static void hull_final_edges_free(HullFinalEdges *final_edges)
+static void hull_final_edges_free(HullFinalEdges &final_edges)
 {
-  MEM_delete(final_edges->edges);
-  BLI_mempool_destroy(final_edges->base_pool);
-  BLI_mempool_destroy(final_edges->link_pool);
-  MEM_delete(final_edges);
+  MEM_delete(final_edges.edges);
+  BLI_mempool_destroy(final_edges.base_pool);
+  BLI_mempool_destroy(final_edges.link_pool);
+  MEM_delete(&final_edges);
 }
 
 /**************************** Final Output ****************************/
 
 static void hull_remove_overlapping(BMesh *bm,
                                     BLI_mempool *hull_triangles,
-                                    HullFinalEdges *final_edges)
+                                    const HullFinalEdges *final_edges)
 {
   BLI_mempool_iter iter;
   BLI_mempool_iternew(hull_triangles, &iter);
@@ -260,7 +260,7 @@ static void hull_remove_overlapping(BMesh *bm,
        * otherwise can't reuse it */
       f_on_hull = true;
       BM_ITER_ELEM (e, &bm_iter2, f, BM_EDGES_OF_FACE) {
-        if (!hull_final_edges_lookup(final_edges, e->v1, e->v2)) {
+        if (!hull_final_edges_lookup(*final_edges, e->v1, e->v2)) {
           f_on_hull = false;
           break;
         }
@@ -277,27 +277,29 @@ static void hull_remove_overlapping(BMesh *bm,
   }
 }
 
-static void hull_mark_interior_elements(BMesh *bm, BMOperator *op, HullFinalEdges *final_edges)
+static void hull_mark_interior_elements(BMesh *bm,
+                                        BMOperator &op,
+                                        const HullFinalEdges *final_edges)
 {
   BMEdge *e;
   BMFace *f;
   BMOIter oiter;
 
   /* Check for interior edges too */
-  BMO_ITER (e, &oiter, op->slots_in, "input", BM_EDGE) {
-    if (!hull_final_edges_lookup(final_edges, e->v1, e->v2)) {
+  BMO_ITER (e, &oiter, op.slots_in, "input", BM_EDGE) {
+    if (!hull_final_edges_lookup(*final_edges, e->v1, e->v2)) {
       BMO_edge_flag_enable(bm, e, HULL_FLAG_INTERIOR_ELE);
     }
   }
 
   /* Mark all input faces as interior, some may be unmarked in
    * hull_remove_overlapping() */
-  BMO_ITER (f, &oiter, op->slots_in, "input", BM_FACE) {
+  BMO_ITER (f, &oiter, op.slots_in, "input", BM_FACE) {
     BMO_face_flag_enable(bm, f, HULL_FLAG_INTERIOR_ELE);
   }
 }
 
-static void hull_tag_unused(BMesh *bm, BMOperator *op)
+static void hull_tag_unused(BMesh *bm, BMOperator &op)
 {
   BMIter iter;
   BMOIter oiter;
@@ -309,7 +311,7 @@ static void hull_tag_unused(BMesh *bm, BMOperator *op)
    * interior (i.e. were already part of the input, but not part of
    * the hull), but that aren't also used by elements outside the
    * input set */
-  BMO_ITER (v, &oiter, op->slots_in, "input", BM_VERT) {
+  BMO_ITER (v, &oiter, op.slots_in, "input", BM_VERT) {
     if (BMO_vert_flag_test(bm, v, HULL_FLAG_INTERIOR_ELE)) {
       bool del = true;
 
@@ -333,7 +335,7 @@ static void hull_tag_unused(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_ITER (e, &oiter, op->slots_in, "input", BM_EDGE) {
+  BMO_ITER (e, &oiter, op.slots_in, "input", BM_EDGE) {
     if (BMO_edge_flag_test(bm, e, HULL_FLAG_INTERIOR_ELE)) {
       bool del = true;
 
@@ -350,14 +352,14 @@ static void hull_tag_unused(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_ITER (f, &oiter, op->slots_in, "input", BM_FACE) {
+  BMO_ITER (f, &oiter, op.slots_in, "input", BM_FACE) {
     if (BMO_face_flag_test(bm, f, HULL_FLAG_INTERIOR_ELE)) {
       BMO_face_flag_enable(bm, f, HULL_FLAG_DEL);
     }
   }
 }
 
-static void hull_tag_holes(BMesh *bm, BMOperator *op)
+static void hull_tag_holes(BMesh *bm, BMOperator &op)
 {
   BMIter iter;
   BMOIter oiter;
@@ -366,7 +368,7 @@ static void hull_tag_holes(BMesh *bm, BMOperator *op)
 
   /* Unmark any hole faces if they are isolated or part of a
    * border */
-  BMO_ITER (f, &oiter, op->slots_in, "input", BM_FACE) {
+  BMO_ITER (f, &oiter, op.slots_in, "input", BM_FACE) {
     if (BMO_face_flag_test(bm, f, HULL_FLAG_HOLE)) {
       BM_ITER_ELEM (e, &iter, f, BM_EDGES_OF_FACE) {
         if (BM_edge_is_boundary(e)) {
@@ -379,7 +381,7 @@ static void hull_tag_holes(BMesh *bm, BMOperator *op)
 
   /* Mark edges too if all adjacent faces are holes and the edge is
    * not already isolated */
-  BMO_ITER (e, &oiter, op->slots_in, "input", BM_EDGE) {
+  BMO_ITER (e, &oiter, op.slots_in, "input", BM_EDGE) {
     bool hole = true;
     bool any_faces = false;
 
@@ -397,27 +399,27 @@ static void hull_tag_holes(BMesh *bm, BMOperator *op)
   }
 }
 
-static int hull_input_vert_count(BMOperator *op)
+static int hull_input_vert_count(BMOperator &op)
 {
   BMOIter oiter;
   BMVert *v;
   int count = 0;
 
-  BMO_ITER (v, &oiter, op->slots_in, "input", BM_VERT) {
+  BMO_ITER (v, &oiter, op.slots_in, "input", BM_VERT) {
     count++;
   }
 
   return count;
 }
 
-static BMVert **hull_input_verts_copy(BMOperator *op, const int num_input_verts)
+static BMVert **hull_input_verts_copy(BMOperator &op, const int num_input_verts)
 {
   BMOIter oiter;
   BMVert *v;
   BMVert **input_verts = MEM_new_array_zeroed<BMVert *>(num_input_verts, AT);
   int i = 0;
 
-  BMO_ITER (v, &oiter, op->slots_in, "input", BM_VERT) {
+  BMO_ITER (v, &oiter, op.slots_in, "input", BM_VERT) {
     input_verts[i++] = v;
   }
 
@@ -460,7 +462,7 @@ static BMVert **hull_verts_from_bullet(plConvexHull hull,
   return hull_verts;
 }
 
-static void hull_from_bullet(BMesh *bm, BMOperator *op, BLI_mempool *hull_triangles)
+static void hull_from_bullet(BMesh *bm, BMOperator &op, BLI_mempool *hull_triangles)
 {
   BMVert **input_verts;
   float (*coords)[3];
@@ -499,7 +501,7 @@ static void hull_from_bullet(BMesh *bm, BMOperator *op, BLI_mempool *hull_triang
         fv[1] = hull_verts[fvi[j - 1]];
         fv[2] = hull_verts[fvi[j]];
 
-        hull_add_triangle(bm, hull_triangles, fv[0], fv[1], fv[2]);
+        hull_add_triangle(bm, hull_triangles, *fv[0], *fv[1], *fv[2]);
       }
     }
   }
@@ -512,13 +514,13 @@ static void hull_from_bullet(BMesh *bm, BMOperator *op, BLI_mempool *hull_triang
 }
 
 /* Check that there are at least three vertices in the input */
-static bool hull_num_input_verts_is_ok(BMOperator *op)
+static bool hull_num_input_verts_is_ok(BMOperator &op)
 {
   BMOIter oiter;
   BMVert *v;
   int partial_num_verts = 0;
 
-  BMO_ITER (v, &oiter, op->slots_in, "input", BM_VERT) {
+  BMO_ITER (v, &oiter, op.slots_in, "input", BM_VERT) {
     partial_num_verts++;
     if (partial_num_verts >= 3) {
       break;
@@ -536,7 +538,7 @@ void bmo_convex_hull_exec(BMesh *bm, BMOperator *op)
   BMOIter oiter;
 
   /* Verify that at least three verts in the input */
-  if (!hull_num_input_verts_is_ok(op)) {
+  if (!hull_num_input_verts_is_ok(*op)) {
     BMO_error_raise(bm, op, BMO_ERROR_CANCEL, "Requires at least three vertices");
     return;
   }
@@ -558,47 +560,47 @@ void bmo_convex_hull_exec(BMesh *bm, BMOperator *op)
 
   hull_triangles = BLI_mempool_create(sizeof(HullTriangle), 0, 128, BLI_MEMPOOL_ALLOW_ITER);
 
-  hull_from_bullet(bm, op, hull_triangles);
+  hull_from_bullet(bm, *op, hull_triangles);
 
   final_edges = hull_final_edges(hull_triangles);
 
-  hull_mark_interior_elements(bm, op, final_edges);
+  hull_mark_interior_elements(bm, *op, final_edges);
 
   /* Remove hull triangles covered by an existing face */
   if (BMO_slot_bool_get(op->slots_in, "use_existing_faces")) {
     hull_remove_overlapping(bm, hull_triangles, final_edges);
 
-    hull_tag_holes(bm, op);
+    hull_tag_holes(bm, *op);
   }
 
   /* Done with edges */
-  hull_final_edges_free(final_edges);
+  hull_final_edges_free(*final_edges);
 
   /* Convert hull triangles to BMesh faces */
-  hull_output_triangles(bm, hull_triangles);
+  hull_output_triangles(*bm, hull_triangles);
   BLI_mempool_destroy(hull_triangles);
 
-  hull_tag_unused(bm, op);
+  hull_tag_unused(bm, *op);
 
   /* Output slot of input elements that ended up inside the hull
    * rather than part of it */
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_interior.out", BM_ALL_NOLOOP, HULL_FLAG_INTERIOR_ELE);
+      bm, *op, op->slots_out, "geom_interior.out", BM_ALL_NOLOOP, HULL_FLAG_INTERIOR_ELE);
 
   /* Output slot of input elements that ended up inside the hull and
    * are unused by other geometry. */
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_unused.out", BM_ALL_NOLOOP, HULL_FLAG_DEL);
+      bm, *op, op->slots_out, "geom_unused.out", BM_ALL_NOLOOP, HULL_FLAG_DEL);
 
   /* Output slot of faces and edges that were in the input and on
    * the hull (useful for cases like bridging where you want to
    * delete some input geometry) */
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_holes.out", BM_ALL_NOLOOP, HULL_FLAG_HOLE);
+      bm, *op, op->slots_out, "geom_holes.out", BM_ALL_NOLOOP, HULL_FLAG_HOLE);
 
   /* Output slot of all hull vertices, faces, and edges */
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, HULL_FLAG_OUTPUT_GEOM);
+      bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, HULL_FLAG_OUTPUT_GEOM);
 }
 
 }  // namespace blender

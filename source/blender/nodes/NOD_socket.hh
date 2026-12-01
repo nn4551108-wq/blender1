@@ -15,12 +15,12 @@ namespace blender {
 struct bNode;
 struct bNodeTree;
 
-bNodeSocket *node_add_socket_from_template(bNodeTree *ntree,
-                                           bNode *node,
-                                           bke::bNodeSocketTemplate *stemp,
+bNodeSocket &node_add_socket_from_template(bNodeTree &ntree,
+                                           bNode &node,
+                                           const bke::bNodeSocketTemplate &stemp,
                                            eNodeSocketInOut in_out);
 
-void node_verify_sockets(Main *bmain, bNodeTree *ntree, bNode *node, bool do_id_user);
+void node_verify_sockets(Main *bmain, bNodeTree &ntree, bNode &node, bool do_id_user);
 
 void register_standard_node_socket_types();
 

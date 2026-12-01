@@ -27,6 +27,6 @@ void add_custom_attribute(bke::MutableAttributeAccessor &attributes,
  * \param header: The information in the PLY header.
  * \return The #PlyData data-structure that can be used for conversion to a Mesh.
  */
-std::unique_ptr<PlyData> import_ply_data(PlyReadBuffer &file, PlyHeader &header);
+std::unique_ptr<PlyData> import_ply_data(PlyReadBuffer &file, const PlyHeader &header);
 
 }  // namespace blender::io::ply

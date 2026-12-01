@@ -27,7 +27,7 @@ class VKDebuggingTools {
   void deinit(VkInstance vk_instance);
   void init_messenger(VkInstance vk_instance);
   void destroy_messenger(VkInstance vk_instance);
-  void print_labels(const VkDebugUtilsMessengerCallbackDataEXT *callback_data);
+  void print_labels(const VkDebugUtilsMessengerCallbackDataEXT &callback_data) const;
 
  private:
   VkDebugUtilsMessengerEXT vk_debug_utils_messenger = VK_NULL_HANDLE;

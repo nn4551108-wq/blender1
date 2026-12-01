@@ -48,9 +48,9 @@ static void create_test_curves(bke::CurvesGeometry &curves, Span<int> offsets)
  * to the realized curves geometry. #142163 */
 TEST_F(RealizeInstancesTest, InstanceAttributeToBuiltinCurvesAttribute)
 {
-  Curves *curves_id = BKE_id_new_nomain<Curves>("TestCurves");
-  create_test_curves(curves_id->geometry.wrap(), {0, 3});
-  bke::GeometrySet curves_geometry = GeometrySet::from_curves(curves_id);
+  Curves &curves_id = *BKE_id_new_nomain<Curves>("TestCurves");
+  create_test_curves(curves_id.geometry.wrap(), {0, 3});
+  bke::GeometrySet curves_geometry = GeometrySet::from_curves(&curves_id);
 
   auto instances = std::make_unique<Instances>(2);
   const int handle = instances->add_reference(bke::InstanceReference{curves_geometry});

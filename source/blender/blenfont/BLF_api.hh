@@ -112,7 +112,7 @@ void BLF_addref_id(int fontid);
 /**
  * Get the metrics needed for the initial sizing of text objects.
  */
-bool BLF_get_vfont_metrics(int fontid, float *ascend_ratio, float *em_ratio, float *scale);
+bool BLF_get_vfont_metrics(int fontid, float &ascend_ratio, float &em_ratio, float &scale);
 
 #define BLF_VFONT_METRICS_SCALE_DEFAULT float(1.0 / 1000.0)
 #define BLF_VFONT_METRICS_EM_RATIO_DEFAULT 1.0f
@@ -127,8 +127,8 @@ bool BLF_character_to_curves(int fontid,
                              ListBaseT<Nurb> *nurbsbase,
                              const float scale,
                              bool use_fallback,
-                             float *r_advance,
-                             rctf *r_bounds);
+                             float &r_advance,
+                             rctf &r_bounds);
 
 /**
  * Check if font supports a particular glyph.
@@ -204,14 +204,14 @@ void BLF_draw_svg_icon(uint icon_id,
 
 Array<uchar> BLF_svg_icon_bitmap(uint icon_id,
                                  float size,
-                                 int *r_width,
-                                 int *r_height,
+                                 int &r_width,
+                                 int &r_height,
                                  bool multicolor = false,
                                  FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
 using BLF_GlyphBoundsFn = bool (*)(const char *str,
                                    size_t str_step_ofs,
-                                   const rcti *bounds,
+                                   const rcti &bounds,
                                    void *user_dataconst);
 
 /**
@@ -397,12 +397,12 @@ BLFBufferState *BLF_buffer_state_push(int fontid);
 /**
  * Pop the state (restoring the state when #BLF_buffer_state_push was called).
  */
-void BLF_buffer_state_pop(BLFBufferState *buffer_state);
+void BLF_buffer_state_pop(BLFBufferState &buffer_state);
 /**
  * Free the state, only use in the rare case pop is not called
  * (if the font itself is unloaded after pushing for example).
  */
-void BLF_buffer_state_free(BLFBufferState *buffer_state);
+void BLF_buffer_state_free(const BLFBufferState *buffer_state);
 
 /**
  * Set the color to be used for text. The red channel of the color is used in case of a grayscale

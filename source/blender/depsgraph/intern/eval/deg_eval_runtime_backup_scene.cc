@@ -16,7 +16,7 @@
 
 namespace blender::deg {
 
-SceneBackup::SceneBackup(const Depsgraph *depsgraph) : sequencer_backup(depsgraph)
+SceneBackup::SceneBackup(const Depsgraph &depsgraph) : sequencer_backup(depsgraph)
 {
   reset();
 }
@@ -27,26 +27,26 @@ void SceneBackup::reset()
   rigidbody_last_time = -1;
 }
 
-void SceneBackup::init_from_scene(Scene *scene)
+void SceneBackup::init_from_scene(Scene &scene)
 {
   BKE_sound_lock();
 
-  if (scene->rigidbody_world != nullptr) {
-    rigidbody_last_time = scene->rigidbody_world->ltime;
+  if (scene.rigidbody_world != nullptr) {
+    rigidbody_last_time = scene.rigidbody_world->ltime;
   }
 
-  audio_runtime = std::move(scene->runtime->audio);
-  scene->runtime->audio = {};
+  audio_runtime = std::move(scene.runtime->audio);
+  scene.runtime->audio = {};
 
   sequencer_backup.init_from_scene(scene);
 }
 
-void SceneBackup::restore_to_scene(Scene *scene)
+void SceneBackup::restore_to_scene(Scene &scene)
 {
-  scene->runtime->audio = std::move(audio_runtime);
+  scene.runtime->audio = std::move(audio_runtime);
 
-  if (scene->rigidbody_world != nullptr) {
-    scene->rigidbody_world->ltime = rigidbody_last_time;
+  if (scene.rigidbody_world != nullptr) {
+    scene.rigidbody_world->ltime = rigidbody_last_time;
   }
 
   sequencer_backup.restore_to_scene(scene);

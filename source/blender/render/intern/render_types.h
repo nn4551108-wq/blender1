@@ -60,7 +60,8 @@ struct BaseRender {
    *
    * If false is returned then rendering is aborted,
    */
-  virtual bool prepare_viewlayer(struct ViewLayer *view_layer, struct Depsgraph *depsgraph) = 0;
+  virtual bool prepare_viewlayer(const struct ViewLayer *view_layer,
+                                 struct Depsgraph *depsgraph) = 0;
 
   /* Result of rendering */
   RenderResult *result = nullptr;
@@ -93,7 +94,7 @@ struct ViewRender : public BaseRender {
   void compositor_execute(render::CompositorInputData /*input_data*/) override {}
   void compositor_free() override {}
 
-  bool prepare_viewlayer(struct ViewLayer * /*view_layer*/,
+  bool prepare_viewlayer(const struct ViewLayer * /*view_layer*/,
                          struct Depsgraph * /*depsgraph*/) override
   {
     return true;
@@ -113,7 +114,7 @@ struct Render : public BaseRender {
   void compositor_execute(render::CompositorInputData input_data) override;
   void compositor_free() override;
 
-  bool prepare_viewlayer(struct ViewLayer *view_layer, struct Depsgraph *depsgraph) override;
+  bool prepare_viewlayer(const struct ViewLayer *view_layer, struct Depsgraph *depsgraph) override;
 
   /* Owner pointer that uniquely identifiers the owner of this scene. */
   const void *owner = nullptr;
@@ -169,7 +170,7 @@ struct Render : public BaseRender {
 
   /* Callbacks for the corresponding base class method implementation. */
   bool (*prepare_viewlayer_cb)(void *handle,
-                               struct ViewLayer *vl,
+                               const struct ViewLayer *vl,
                                struct Depsgraph *depsgraph) = nullptr;
   void *prepare_vl_handle = nullptr;
 
@@ -196,7 +197,7 @@ struct RenderDisplay {
   void display_update(RenderResult *render_result);
   void current_scene_update(struct Scene *scene);
 
-  void stats_draw(RenderStats *render_stats);
+  void stats_draw(const RenderStats &render_stats);
   void progress(float progress);
 
   void draw_lock();
@@ -210,7 +211,7 @@ struct RenderDisplay {
   void (*current_scene_update_cb)(void *handle, struct Scene *scene) = nullptr;
   void *suh = nullptr;
 
-  void (*stats_draw_cb)(void *handle, RenderStats *ri) = nullptr;
+  void (*stats_draw_cb)(void *handle, const RenderStats &ri) = nullptr;
   void *sdh = nullptr;
   void (*progress_cb)(void *handle, float i) = nullptr;
   void *prh = nullptr;

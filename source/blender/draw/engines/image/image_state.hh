@@ -85,7 +85,7 @@ struct State {
 
   void update_image_usage(const ImageUser *image_user)
   {
-    ImageUsage usage(image, image_user, flags.do_tile_drawing);
+    ImageUsage usage(*image, image_user, flags.do_tile_drawing);
     if (last_usage != usage) {
       last_usage = usage;
       reset_need_full_update(true);

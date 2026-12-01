@@ -22,14 +22,14 @@ CacheEntry::~CacheEntry()
 	   free(m_channelArray);
 }
 
-CacheItem *CacheChannel::_findBlock(CacheBuffer *buffer, unsigned short timeOffset, unsigned int *retBlock)
+CacheItem &CacheChannel::_findBlock(CacheBuffer *buffer, unsigned short timeOffset, unsigned int &retBlock) const
 {
 	// the timestamp is necessarily in this buffer
 	unsigned int lowBlock, highBlock, midBlock;
 	if (timeOffset <= buffer->lookup[0].m_timeOffset) {
 		// special case: the item is in the first block, search from start
-		*retBlock = 0;
-		return &buffer->m_firstItem;
+		retBlock = 0;
+		return buffer->m_firstItem;
 	}
 	// general case, the item is in the middle of the buffer
 	// before doing a dichotomic search, we will assume that timestamp
@@ -66,8 +66,8 @@ CacheItem *CacheChannel::_findBlock(CacheBuffer *buffer, unsigned short timeOffs
 		}
 	}
 	assert (lowBlock != highBlock);
-	*retBlock = highBlock;
-	return CACHE_BLOCK_ITEM_ADDR(this,buffer,lowBlock);
+	retBlock = highBlock;
+	return *CACHE_BLOCK_ITEM_ADDR(this,buffer,lowBlock);
 }
 
 void CacheChannel::clear()
@@ -85,7 +85,7 @@ void CacheChannel::clear()
 	}
 }
 
-CacheBuffer* CacheChannel::allocBuffer()
+CacheBuffer* CacheChannel::allocBuffer() const
 {
 	CacheBuffer* buffer;
 	if (!m_busy)
@@ -119,7 +119,7 @@ CacheItem* CacheChannel::findItemOrLater(unsigned int timestamp, CacheBuffer **r
 			// the timestamp is necessarily in this buffer
 			unsigned short timeOffset = (unsigned short)(timestamp-buffer->m_firstTimestamp);
 			unsigned int highBlock;
-			item = _findBlock(buffer, timeOffset, &highBlock);
+			item = &_findBlock(buffer, timeOffset, highBlock);
 			// now we do a linear search until we find a timestamp that is equal or higher
 			// we should normally always find an item but let's put a limit just in case
 			limit = CACHE_BLOCK_ITEM_ADDR(this,buffer,highBlock);
@@ -160,7 +160,7 @@ CacheItem* CacheChannel::findItemEarlier(unsigned int timestamp, CacheBuffer **r
 			// the timestamp is necessarily in this buffer
 			unsigned short timeOffset = (unsigned short)(timestamp-buffer->m_firstTimestamp);
 			unsigned int highBlock;
-			item = _findBlock(buffer, timeOffset, &highBlock);
+			item = &_findBlock(buffer, timeOffset, highBlock);
 			// now we do a linear search until we find a timestamp that is equal or higher
 			// we should normally always find an item but let's put a limit just in case
 			limit = CACHE_BLOCK_ITEM_ADDR(this,buffer,highBlock);
@@ -403,7 +403,7 @@ void Cache::clearCacheFrom(const void *device, CacheTS timestamp)
 	}
 }
 
-void *Cache::addCacheItem(const void *device, int id, unsigned int timestamp, void *data, unsigned int length)
+void *Cache::addCacheItem(const void *device, int id, unsigned int timestamp, const void *data, unsigned int length)
 {
 	CacheMap::iterator it = m_cache.find(device);
 	CacheEntry *entry;
@@ -543,7 +543,7 @@ void *Cache::addCacheItem(const void *device, int id, unsigned int timestamp, vo
 	return itemData;
 }
 
-const void *Cache::getPreviousCacheItem(const void *device, int id, unsigned int *timestamp)
+const void *Cache::getPreviousCacheItem(const void *device, int id, unsigned int &timestamp)
 {
 	CacheMap::iterator it;
 	CacheEntry *entry;
@@ -564,9 +564,9 @@ const void *Cache::getPreviousCacheItem(const void *device, int id, unsigned int
 	if (id < 0 || id >= (int) entry->m_count || !entry->m_channelArray[id].m_busy)
 		return NULL;
 	channel = &entry->m_channelArray[id];
-	if ((item = channel->findItemEarlier(*timestamp,&buffer)) == NULL)
+	if ((item = channel->findItemEarlier(timestamp,&buffer)) == NULL)
 		return NULL;
-	*timestamp = (buffer) ? buffer->m_firstTimestamp+item->m_timeOffset : 0;
+	timestamp = (buffer) ? buffer->m_firstTimestamp+item->m_timeOffset : 0;
 	return CACHE_ITEM_DATA_POINTER(item);
 }
 
@@ -576,7 +576,7 @@ const CacheItem *Cache::getCurrentCacheItemInternal(const void *device, int id, 
 	CacheEntry *entry;
 	CacheChannel *channel;
 	CacheBuffer *buffer;
-	CacheItem *item;
+	const CacheItem *item;
 
 	if (it == m_cache.end()) {
 		// device does not exist
@@ -599,7 +599,7 @@ const void *Cache::getCurrentCacheItem(const void *device, int channel, unsigned
 	return (item) ? CACHE_ITEM_DATA_POINTER(item) : NULL;
 }
 
-double *Cache::addCacheVectorIfDifferent(const void *device, int channel, CacheTS timestamp, double *newdata, unsigned int length, double threshold)
+double *Cache::addCacheVectorIfDifferent(const void *device, int channel, CacheTS timestamp, const double *newdata, unsigned int length, double threshold)
 {
 	const CacheItem *item = getCurrentCacheItemInternal(device, channel, timestamp);
 	unsigned int sizeW = CACHE_ITEM_SIZEW(item,length*sizeof(double));
@@ -609,7 +609,7 @@ double *Cache::addCacheVectorIfDifferent(const void *device, int channel, CacheT
 	if (!length)
 		return olddata;
 	double *ref = olddata;
-	double *v = newdata;
+	const double *v = newdata;
 	unsigned int i;
 	for (i=length; i>0; --i) {
 		if (fabs(*v-*ref) > threshold)

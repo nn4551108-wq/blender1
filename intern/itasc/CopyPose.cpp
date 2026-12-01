@@ -114,14 +114,14 @@ CopyPose::~CopyPose()
 {
 }
 
-bool CopyPose::initialise(Frame& init_pose)
+bool CopyPose::initialise(const Frame& init_pose)
 {
     m_externalPose = m_internalPose = init_pose;
 	updateJacobian();
     return true;
 }
 
-void CopyPose::modelUpdate(Frame& _external_pose,const Timestamp& timestamp)
+void CopyPose::modelUpdate(const Frame& _external_pose,const Timestamp& timestamp)
 {
 	m_internalPose = m_externalPose = _external_pose;
 	updateJacobian();
@@ -139,16 +139,16 @@ void CopyPose::initCache(Cache *_cache)
     }
 }
 
-double* CopyPose::pushValues(double* item, ControlState* _state, unsigned int mask)
+double& CopyPose::pushValues(double* item, const ControlState& _state, unsigned int mask) const
 {
-	ControlState::ControlValue* _yval;
+	const ControlState::ControlValue* _yval;
 	int i;
 
-	*item++ = _state->alpha;
-	*item++ = _state->K;
-	*item++ = _state->tolerance;
+	*item++ = _state.alpha;
+	*item++ = _state.K;
+	*item++ = _state.tolerance;
 
-	for (i=0, _yval=_state->output; i<_state->ny; mask<<=1) {
+	for (i=0, _yval=_state.output; i<_state.ny; mask<<=1) {
 		if (m_outputControl & mask) {
 			if (m_outputDynamic & mask) {
 				*item++ = _yval->yd;
@@ -158,7 +158,7 @@ double* CopyPose::pushValues(double* item, ControlState* _state, unsigned int ma
 			i++;
 		}
 	}
-	return item;
+	return *item;
 }
 
 void CopyPose::pushPose(CacheTS timestamp)
@@ -168,9 +168,9 @@ void CopyPose::pushPose(CacheTS timestamp)
 			double buf[maxPoseCacheSize];
 			double *item = buf;
 			if (m_outputDynamic & CTL_POSITION)
-				item = pushValues(item, &m_pos, CTL_POSITIONX);
+				item = &pushValues(item, m_pos, CTL_POSITIONX);
 			if (m_outputDynamic & CTL_ROTATION)
-				item = pushValues(item, &m_rot, CTL_ROTATIONX);
+				item = &pushValues(item, m_rot, CTL_ROTATIONX);
 			m_cache->addCacheVectorIfDifferent(this, m_poseCCh, timestamp, buf, m_poseCacheSize, KDL::epsilon);
 		} else
 			m_cache->addCacheVectorIfDifferent(this, m_poseCCh, timestamp, NULL, 0, KDL::epsilon);
@@ -178,19 +178,19 @@ void CopyPose::pushPose(CacheTS timestamp)
     }
 }
 
-double* CopyPose::restoreValues(double* item, ConstraintValues* _values, ControlState* _state, unsigned int mask)
+double* CopyPose::restoreValues(double* item, ConstraintValues& _values, ControlState& _state, unsigned int mask)
 {
 	ConstraintSingleValue* _data;
 	ControlState::ControlValue* _yval;
 	int i, j;
 
-	_values->alpha = _state->alpha = *item++;
-	_values->feedback = _state->K = *item++;
-	_values->tolerance = _state->tolerance = *item++;
+	_values.alpha = _state.alpha = *item++;
+	_values.feedback = _state.K = *item++;
+	_values.tolerance = _state.tolerance = *item++;
 
-	for (i=_state->firsty, j=i+_state->ny, _yval=_state->output, _data=_values->values; i<j; mask<<=1) {
+	for (i=_state.firsty, j=i+_state.ny, _yval=_state.output, _data=_values.values; i<j; mask<<=1) {
 		if (m_outputControl & mask) {
-			m_Wy(i) = _state->alpha/*/(_state->tolerance*_state->K)*/;
+			m_Wy(i) = _state.alpha/*/(_state->tolerance*_state->K)*/;
 			if (m_outputDynamic & mask) {
 				_data->yd = _yval->yd = *item++;
 				_data->yddot = _yval->yddot = *item++;
@@ -207,20 +207,20 @@ bool CopyPose::popPose(CacheTS timestamp)
 {
 	bool found = false;
     if (m_poseCCh >= 0) {
-        double *item = (double*)m_cache->getPreviousCacheItem(this, m_poseCCh, &timestamp);
+        double *item = (double*)m_cache->getPreviousCacheItem(this, m_poseCCh, timestamp);
 		if (item) {
 			found = true;
 			if (timestamp != m_poseCTs) {
 				int i=0;
 				if (m_outputControl & CTL_POSITION) {
 					if (m_outputDynamic & CTL_POSITION) {
-						item = restoreValues(item, &m_values[i], &m_pos, CTL_POSITIONX);
+						item = restoreValues(item, m_values[i], m_pos, CTL_POSITIONX);
 					}
 					i++;
 				}
 				if (m_outputControl & CTL_ROTATION) {
 					if (m_outputDynamic & CTL_ROTATION) {
-						item = restoreValues(item, &m_values[i], &m_rot, CTL_ROTATIONX);
+						item = restoreValues(item, m_values[i], m_rot, CTL_ROTATIONX);
 					}
 					i++;
 				}
@@ -232,12 +232,12 @@ bool CopyPose::popPose(CacheTS timestamp)
     return found;
 }
 
-void CopyPose::interpolateOutput(ControlState* _state, unsigned int mask, const Timestamp& timestamp)
+void CopyPose::interpolateOutput(ControlState& _state, unsigned int mask, const Timestamp& timestamp) const
 {
 	ControlState::ControlValue* _yval;
 	int i;
 
-	for (i=0, _yval=_state->output; i<_state->ny; mask <<= 1) {
+	for (i=0, _yval=_state.output; i<_state.ny; mask <<= 1) {
 		if (m_outputControl & mask) {
 			if (m_outputDynamic & mask) {
 				if (timestamp.substep && timestamp.interpolate) {
@@ -264,9 +264,9 @@ void CopyPose::updateKinematics(const Timestamp& timestamp)
 {
 	if (timestamp.interpolate) {
 		if (m_outputDynamic & CTL_POSITION)
-			interpolateOutput(&m_pos, CTL_POSITIONX, timestamp);
+			interpolateOutput(m_pos, CTL_POSITIONX, timestamp);
 		if (m_outputDynamic & CTL_ROTATION)
-			interpolateOutput(&m_rot, CTL_ROTATIONX, timestamp);
+			interpolateOutput(m_rot, CTL_ROTATIONX, timestamp);
 	}
 	pushCache(timestamp);
 }
@@ -283,7 +283,7 @@ void CopyPose::updateJacobian()
 	//m_Jf(1,5) = -m_internalPose.p.x();
 }
 
-void CopyPose::updateState(ConstraintValues* _values, ControlState* _state, unsigned int mask, double timestep)
+void CopyPose::updateState(ConstraintValues& _values, ControlState& _state, unsigned int mask, double timestep)
 {
 	unsigned int id = (mask == CTL_ROTATIONX) ? ID_ROTATIONX : ID_POSITIONX;
 	ControlState::ControlValue* _yval;
@@ -291,24 +291,24 @@ void CopyPose::updateState(ConstraintValues* _values, ControlState* _state, unsi
 	int i, j, k;
     int action = 0;
 
-    if ((_values->action & ACT_ALPHA) && _values->alpha >= 0.0) {
-        _state->alpha = _values->alpha;
+    if ((_values.action & ACT_ALPHA) && _values.alpha >= 0.0) {
+        _state.alpha = _values.alpha;
         action |= ACT_ALPHA;
     }
-    if ((_values->action & ACT_TOLERANCE) && _values->tolerance > KDL::epsilon) {
-        _state->tolerance = _values->tolerance;
+    if ((_values.action & ACT_TOLERANCE) && _values.tolerance > KDL::epsilon) {
+        _state.tolerance = _values.tolerance;
         action |= ACT_TOLERANCE;
     }
-    if ((_values->action & ACT_FEEDBACK) && _values->feedback > KDL::epsilon) {
-        _state->K = _values->feedback;
+    if ((_values.action & ACT_FEEDBACK) && _values.feedback > KDL::epsilon) {
+        _state.K = _values.feedback;
         action |= ACT_FEEDBACK;
     }
-	for (i=_state->firsty, j=_state->firsty+_state->ny, _yval=_state->output; i<j; mask <<= 1, id++) {
+	for (i=_state.firsty, j=_state.firsty+_state.ny, _yval=_state.output; i<j; mask <<= 1, id++) {
 		if (m_outputControl & mask) {
 			if (action)
-				m_Wy(i) = _state->alpha/*/(_state->tolerance*_state->K)*/;
+				m_Wy(i) = _state.alpha/*/(_state->tolerance*_state->K)*/;
 			// check if this controlled output is provided
-			for (k=0, _data=_values->values; k<_values->number; k++, _data++) {
+			for (k=0, _data=_values.values; k<_values.number; k++, _data++) {
 				if (_data->id == id) {
 					switch (_data->action & (ACT_VALUE|ACT_VELOCITY)) {
 					case 0:
@@ -360,10 +360,10 @@ bool CopyPose::setControlParameters(struct ConstraintValues* _values, unsigned i
 {
 	while (_nvalues > 0) {
 		if (_values->id >= ID_POSITION && _values->id <= ID_POSITIONZ && (m_outputControl & CTL_POSITION)) {
-			updateState(_values, &m_pos, CTL_POSITIONX, timestep);
+			updateState(*_values, m_pos, CTL_POSITIONX, timestep);
 		} 
 		if (_values->id >= ID_ROTATION && _values->id <= ID_ROTATIONZ && (m_outputControl & CTL_ROTATION)) {
-			updateState(_values, &m_rot, CTL_ROTATIONX, timestep);
+			updateState(*_values, m_rot, CTL_ROTATIONX, timestep);
 		}
 		_values++;
 		_nvalues--;
@@ -371,15 +371,15 @@ bool CopyPose::setControlParameters(struct ConstraintValues* _values, unsigned i
     return true;
 }
 
-void CopyPose::updateValues(Vector& vel, ConstraintValues* _values, ControlState* _state, unsigned int mask)
+void CopyPose::updateValues(Vector& vel, ConstraintValues& _values, const ControlState& _state, unsigned int mask) const
 {
 	ConstraintSingleValue* _data;
-	ControlState::ControlValue* _yval;
+	const ControlState::ControlValue* _yval;
 	int i, j;
 
-	_values->action = 0;
+	_values.action = 0;
 
-	for (i=_state->firsty, j=0, _yval=_state->output, _data=_values->values; j<3; j++, mask<<=1) {
+	for (i=_state.firsty, j=0, _yval=_state.output, _data=_values.values; j<3; j++, mask<<=1) {
 		if (m_outputControl & mask) {
 			*(double*)&_data->y = vel(j);
 			*(double*)&_data->ydot = m_ydot(i);
@@ -393,15 +393,15 @@ void CopyPose::updateValues(Vector& vel, ConstraintValues* _values, ControlState
 	}
 }
 
-void CopyPose::updateOutput(Vector& vel, ControlState* _state, unsigned int mask)
+void CopyPose::updateOutput(Vector& vel, const ControlState& _state, unsigned int mask)
 {
-	ControlState::ControlValue* _yval;
+	const ControlState::ControlValue* _yval;
 	int i, j;
 	double coef=1.0;
 	if (mask & CTL_POSITION) {
 		// put a limit on position error
 		double len=0.0;
-		for (j=0, _yval=_state->output; j<3; j++) {
+		for (j=0, _yval=_state.output; j<3; j++) {
 			if (m_outputControl & (mask<<j)) {
 				len += KDL::sqr(_yval->yd-vel(j));
 				_yval++;
@@ -411,9 +411,9 @@ void CopyPose::updateOutput(Vector& vel, ControlState* _state, unsigned int mask
 		if (len > m_maxerror)
 			coef = m_maxerror/len;
 	}
-	for (i=_state->firsty, j=0, _yval=_state->output; j<3; j++) {
+	for (i=_state.firsty, j=0, _yval=_state.output; j<3; j++) {
 		if (m_outputControl & (mask<<j)) {
-			m_ydot(i)=_yval->yddot+_state->K*coef*(_yval->yd-vel(j));
+			m_ydot(i)=_yval->yddot+_state.K*coef*(_yval->yd-vel(j));
 			_yval++;
 			i++;
 		}
@@ -434,20 +434,20 @@ void CopyPose::updateControlOutput(const Timestamp& timestamp)
 		// initialize first callback the application to get the current values
 		int i=0;
 		if (m_outputControl & CTL_POSITION) {
-			updateValues(y.vel, &m_values[i++], &m_pos, CTL_POSITIONX);
+			updateValues(y.vel, m_values[i++], m_pos, CTL_POSITIONX);
 		}
 		if (m_outputControl & CTL_ROTATION) {
-			updateValues(y.rot, &m_values[i++], &m_rot, CTL_ROTATIONX);
+			updateValues(y.rot, m_values[i++], m_rot, CTL_ROTATIONX);
 		}
 		if ((*m_constraintCallback)(timestamp, m_values, m_nvalues, m_constraintParam)) {
 			setControlParameters(m_values, m_nvalues, (found && timestamp.interpolate)?timestamp.realTimestep:0.0);
 		}
 	}
 	if (m_outputControl & CTL_POSITION) {
-		updateOutput(y.vel, &m_pos, CTL_POSITIONX);
+		updateOutput(y.vel, m_pos, CTL_POSITIONX);
 	}
 	if (m_outputControl & CTL_ROTATION) {
-		updateOutput(y.rot, &m_rot, CTL_ROTATIONX);
+		updateOutput(y.rot, m_rot, CTL_ROTATIONX);
 	}
 }
 
@@ -456,10 +456,10 @@ const ConstraintValues* CopyPose::getControlParameters(unsigned int* _nvalues)
 	Twist y = diff(m_internalPose,F_identity);
 	int i=0;
 	if (m_outputControl & CTL_POSITION) {
-		updateValues(y.vel, &m_values[i++], &m_pos, CTL_POSITIONX);
+		updateValues(y.vel, m_values[i++], m_pos, CTL_POSITIONX);
 	}
 	if (m_outputControl & CTL_ROTATION) {
-		updateValues(y.rot, &m_values[i++], &m_rot, CTL_ROTATIONX);
+		updateValues(y.rot, m_values[i++], m_rot, CTL_ROTATIONX);
 	}
 	if (_nvalues)
 		*_nvalues=m_nvalues; 

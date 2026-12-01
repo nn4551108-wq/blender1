@@ -49,7 +49,7 @@ class CopyDriversToSelected : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
 
     cube = BKE_object_add_only_object(bmain, OB_EMPTY, "OBCube");
     suzanne = BKE_object_add_only_object(bmain, OB_EMPTY, "OBSuzanne");
@@ -62,18 +62,18 @@ class CopyDriversToSelected : public bke::BlenderGTestBase {
     suzanne_quaternion_prop = RNA_struct_find_property(&suzanne_ptr, "rotation_quaternion");
     suzanne_rotation_mode_prop = RNA_struct_find_property(&suzanne_ptr, "rotation_mode");
 
-    AnimData *adt_cube = BKE_animdata_ensure_id(&cube->id);
-    AnimData *adt_suzanne = BKE_animdata_ensure_id(&suzanne->id);
+    const AnimData &adt_cube = *BKE_animdata_ensure_id(&cube->id);
+    const AnimData &adt_suzanne = *BKE_animdata_ensure_id(&suzanne->id);
 
     ReportList tmp_report_list;
 
     /* Set up cube drivers. */
     ANIM_add_driver(&tmp_report_list, &cube->id, "rotation_quaternion", 0, 0, DRIVER_TYPE_PYTHON);
     ANIM_add_driver(&tmp_report_list, &cube->id, "rotation_quaternion", 1, 0, DRIVER_TYPE_PYTHON);
-    FCurve *cube_quat_0_driver = static_cast<FCurve *>(BLI_findlink(&adt_cube->drivers, 0));
-    FCurve *cube_quat_1_driver = static_cast<FCurve *>(BLI_findlink(&adt_cube->drivers, 1));
-    STRNCPY_UTF8(cube_quat_0_driver->driver->expression, "0.0");
-    STRNCPY_UTF8(cube_quat_1_driver->driver->expression, "1.0");
+    FCurve &cube_quat_0_driver = *static_cast<FCurve *>(BLI_findlink(&adt_cube.drivers, 0));
+    FCurve &cube_quat_1_driver = *static_cast<FCurve *>(BLI_findlink(&adt_cube.drivers, 1));
+    STRNCPY_UTF8(cube_quat_0_driver.driver->expression, "0.0");
+    STRNCPY_UTF8(cube_quat_1_driver.driver->expression, "1.0");
 
     /* Set up suzanne drivers. */
     ANIM_add_driver(
@@ -83,15 +83,15 @@ class CopyDriversToSelected : public bke::BlenderGTestBase {
     ANIM_add_driver(
         &tmp_report_list, &suzanne->id, "rotation_quaternion", 3, 0, DRIVER_TYPE_PYTHON);
     ANIM_add_driver(&tmp_report_list, &suzanne->id, "rotation_mode", 0, 0, DRIVER_TYPE_PYTHON);
-    FCurve *suzanne_quat_0_driver = static_cast<FCurve *>(BLI_findlink(&adt_suzanne->drivers, 0));
-    FCurve *suzanne_quat_2_driver = static_cast<FCurve *>(BLI_findlink(&adt_suzanne->drivers, 1));
-    FCurve *suzanne_quat_3_driver = static_cast<FCurve *>(BLI_findlink(&adt_suzanne->drivers, 2));
-    FCurve *suzanne_rotation_mode_driver = static_cast<FCurve *>(
-        BLI_findlink(&adt_suzanne->drivers, 3));
-    STRNCPY_UTF8(suzanne_quat_0_driver->driver->expression, "0.5");
-    STRNCPY_UTF8(suzanne_quat_2_driver->driver->expression, "2.5");
-    STRNCPY_UTF8(suzanne_quat_3_driver->driver->expression, "3.5");
-    STRNCPY_UTF8(suzanne_rotation_mode_driver->driver->expression, "4");
+    FCurve &suzanne_quat_0_driver = *static_cast<FCurve *>(BLI_findlink(&adt_suzanne.drivers, 0));
+    FCurve &suzanne_quat_2_driver = *static_cast<FCurve *>(BLI_findlink(&adt_suzanne.drivers, 1));
+    FCurve &suzanne_quat_3_driver = *static_cast<FCurve *>(BLI_findlink(&adt_suzanne.drivers, 2));
+    FCurve &suzanne_rotation_mode_driver = *static_cast<FCurve *>(
+        BLI_findlink(&adt_suzanne.drivers, 3));
+    STRNCPY_UTF8(suzanne_quat_0_driver.driver->expression, "0.5");
+    STRNCPY_UTF8(suzanne_quat_2_driver.driver->expression, "2.5");
+    STRNCPY_UTF8(suzanne_quat_3_driver.driver->expression, "3.5");
+    STRNCPY_UTF8(suzanne_rotation_mode_driver.driver->expression, "4");
 
     /* Add animation to cube's fourth quaternion element. */
     PointerRNA cube_ptr = RNA_pointer_create_discrete(&cube->id, RNA_Object, &cube->id);
@@ -241,7 +241,7 @@ TEST_F(CopyDriversToSelected, paste_property_drivers)
         &suzanne_ptr, suzanne_quaternion_prop, true, -1, &is_array_prop);
 
     internal::paste_property_drivers(
-        suzanne_location_drivers.as_span(), is_array_prop, &cube_ptr, cube_quaternion_prop);
+        suzanne_location_drivers.as_span(), is_array_prop, cube_ptr, cube_quaternion_prop);
 
     Vector<FCurve *> cube_location_drivers = internal::get_property_drivers(
         &cube_ptr, cube_quaternion_prop, true, -1, &is_array_prop);
@@ -263,7 +263,7 @@ TEST_F(CopyDriversToSelected, paste_property_drivers)
         &suzanne_ptr, suzanne_rotation_mode_prop, false, 0, &is_array_prop);
 
     internal::paste_property_drivers(
-        suzanne_rotation_mode_driver.as_span(), is_array_prop, &cube_ptr, cube_rotation_mode_prop);
+        suzanne_rotation_mode_driver.as_span(), is_array_prop, cube_ptr, cube_rotation_mode_prop);
 
     Vector<FCurve *> cube_rotation_mode_drivers = internal::get_property_drivers(
         &cube_ptr, cube_rotation_mode_prop, false, 0, &is_array_prop);

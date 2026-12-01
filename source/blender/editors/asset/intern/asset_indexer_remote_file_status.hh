@@ -50,7 +50,7 @@ class FileStatusChecker {
 
  private:
   asset_system::RemoteAssetFileStatus remember(RemoteListingFileEntry &file_to_check,
-                                               asset_system::RemoteAssetFileStatus status);
+                                               asset_system::RemoteAssetFileStatus status) const;
 };
 
 }  // namespace blender::ed::asset::index

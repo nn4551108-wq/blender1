@@ -113,27 +113,25 @@ Texture *GLTexturePool::acquire_texture_impl(int3 extent,
       texture_name_str = fmt::format("TexFromPool_{}", pool_.size());
     }
 
-    Texture *texture = GPUBackend::get()->texture_alloc(texture_name_str.c_str());
-    texture->usage_set(usage | GPU_TEXTURE_USAGE_FORMAT_VIEW);
+    Texture &texture = *GPUBackend::get()->texture_alloc(texture_name_str.c_str());
+    texture.usage_set(usage | GPU_TEXTURE_USAGE_FORMAT_VIEW);
     bool texture_result = false;
     UNUSED_VARS_NDEBUG(texture_result);
     switch (type) {
       case GPU_TEXTURE_1D:
       case GPU_TEXTURE_1D_ARRAY:
-        texture_result = texture->init_1D(extent.x, extent.y, mip_len, compatible_format);
+        texture_result = texture.init_1D(extent.x, extent.y, mip_len, compatible_format);
         break;
       case GPU_TEXTURE_2D:
       case GPU_TEXTURE_2D_ARRAY:
-        texture_result = texture->init_2D(
-            extent.x, extent.y, extent.z, mip_len, compatible_format);
+        texture_result = texture.init_2D(extent.x, extent.y, extent.z, mip_len, compatible_format);
         break;
       case GPU_TEXTURE_3D:
-        texture_result = texture->init_3D(
-            extent.x, extent.y, extent.z, mip_len, compatible_format);
+        texture_result = texture.init_3D(extent.x, extent.y, extent.z, mip_len, compatible_format);
         break;
       case GPU_TEXTURE_CUBE:
       case GPU_TEXTURE_CUBE_ARRAY:
-        texture_result = texture->init_cubemap(extent.x, extent.y, mip_len, compatible_format);
+        texture_result = texture.init_cubemap(extent.x, extent.y, mip_len, compatible_format);
         break;
       default:
         BLI_assert_unreachable();
@@ -141,7 +139,7 @@ Texture *GLTexturePool::acquire_texture_impl(int3 extent,
     }
     BLI_assert(texture_result);
 
-    texture_handle.texture = unwrap(texture);
+    texture_handle.texture = unwrap(&texture);
   }
 
   /* On acquire, issue barriers; backing texture or view may still be in flight somewhere. */
@@ -165,7 +163,7 @@ Texture *GLTexturePool::acquire_texture_impl(int3 extent,
 
   /* Assemble texture view and add to handle. Note, glTextureView with identical formats is
    * allowed, even if the formats are not listed for aliasing in the Internal Formats table. */
-  Texture *view = GPUBackend::get()->texture_alloc(view_name_str.c_str());
+  Texture &view = *GPUBackend::get()->texture_alloc(view_name_str.c_str());
   bool view_result = false;
   UNUSED_VARS_NDEBUG(view_result);
   switch (type) {
@@ -173,16 +171,16 @@ Texture *GLTexturePool::acquire_texture_impl(int3 extent,
     case GPU_TEXTURE_2D:
     case GPU_TEXTURE_3D:
     case GPU_TEXTURE_CUBE:
-      view_result = view->init_view(
+      view_result = view.init_view(
           texture_handle.texture, format, type, 0, mip_len, 0, 1, false, false);
       break;
     case GPU_TEXTURE_1D_ARRAY:
-      view_result = view->init_view(
+      view_result = view.init_view(
           texture_handle.texture, format, type, 0, mip_len, 0, extent.y, false, false);
       break;
     case GPU_TEXTURE_2D_ARRAY:
     case GPU_TEXTURE_CUBE_ARRAY:
-      view_result = view->init_view(
+      view_result = view.init_view(
           texture_handle.texture, format, type, 0, mip_len, 0, extent.z, false, false);
       break;
     default:
@@ -194,13 +192,12 @@ Texture *GLTexturePool::acquire_texture_impl(int3 extent,
   /* On integer textures, disable filtering by default, as this is not guaranteed to be
    * consistently supported across backends. */
   if (GPU_texture_has_integer_format(view)) {
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, false);
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, false);
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK,
-                                                     false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK, false);
   }
 
-  texture_handle.view = unwrap(view);
+  texture_handle.view = unwrap(&view);
 
   if (G.debug & G_DEBUG_GPU) {
     current_usage_data_.usage_count++;

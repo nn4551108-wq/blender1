@@ -34,7 +34,7 @@ namespace blender {
 
 /* ******************** region info ***************** */
 
-void DRW_draw_region_info(const bContext *C, ARegion *region)
+void DRW_draw_region_info(const bContext &C, ARegion &region)
 {
   GPU_debug_group_begin("RegionInfo");
   view3d_draw_region_info(C, region);
@@ -43,17 +43,17 @@ void DRW_draw_region_info(const bContext *C, ARegion *region)
 
 /* **************************** 3D Gizmo ******************************** */
 
-void DRW_draw_gizmo_3d(const bContext *C, ARegion *region)
+void DRW_draw_gizmo_3d(const bContext *C, ARegion &region)
 {
   /* draw depth culled gizmos - gizmos need to be updated *after* view matrix was set up */
   /* TODO: depth culling gizmos is not yet supported, just drawing _3D here, should
    * later become _IN_SCENE (and draw _3D separate) */
-  WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_3D);
+  WM_gizmomap_draw(region.runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_3D);
 }
 
-void DRW_draw_gizmo_2d(const bContext *C, ARegion *region)
+void DRW_draw_gizmo_2d(const bContext *C, ARegion &region)
 {
-  WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D);
+  WM_gizmomap_draw(region.runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D);
   GPU_depth_mask(true);
 }
 

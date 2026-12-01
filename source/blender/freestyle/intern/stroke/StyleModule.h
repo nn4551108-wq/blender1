@@ -59,22 +59,22 @@ class StyleModule {
       return nullptr;
     }
 
-    Operators::StrokesContainer *strokes_set = Operators::getStrokesSet();
-    if (strokes_set->empty()) {
+    Operators::StrokesContainer &strokes_set = Operators::getStrokesSet();
+    if (strokes_set.empty()) {
       cerr << "Error: strokes set empty" << endl;
       Operators::reset();
       return nullptr;
     }
 
-    StrokeLayer *sl = new StrokeLayer;
-    for (Operators::StrokesContainer::iterator it = strokes_set->begin(); it != strokes_set->end();
+    StrokeLayer &sl = *new StrokeLayer;
+    for (Operators::StrokesContainer::iterator it = strokes_set.begin(); it != strokes_set.end();
          ++it)
     {
-      sl->AddStroke(*it);
+      sl.AddStroke(*it);
     }
 
     Operators::reset();
-    return sl;
+    return &sl;
   }
 
  protected:

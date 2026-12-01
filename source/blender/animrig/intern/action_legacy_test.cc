@@ -24,7 +24,7 @@ class ActionLegacyTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -37,12 +37,14 @@ class ActionLegacyTest : public bke::BlenderGTestBase {
     return BKE_id_new<bAction>(bmain, "ACAction");
   }
 
-  FCurve *fcurve_add_legacy(bAction *action, const StringRefNull rna_path, const int array_index)
+  FCurve &fcurve_add_legacy(bAction &action,
+                            const StringRefNull rna_path,
+                            const int array_index) const
   {
-    FCurve *fcurve = BKE_fcurve_create();
-    fcurve->rna_path_set(rna_path);
-    fcurve->array_index = array_index;
-    BLI_addtail(&action->curves, fcurve);
+    FCurve &fcurve = BKE_fcurve_create();
+    fcurve.rna_path_set(rna_path);
+    fcurve.array_index = array_index;
+    BLI_addtail(&action.curves, &fcurve);
     return fcurve;
   }
 };
@@ -60,11 +62,11 @@ TEST_F(ActionLegacyTest, fcurves_all)
     EXPECT_TRUE(fcurves.is_empty());
   }
   Action &action = create_empty_action()->wrap();
-  Slot &slot1 = action.slot_add();
-  Slot &slot2 = action.slot_add();
+  const Slot &slot1 = action.slot_add();
+  const Slot &slot2 = action.slot_add();
 
   action.layer_keystrip_ensure();
-  StripKeyframeData &key_data = action.layer(0)->strip(0)->data<StripKeyframeData>(action);
+  StripKeyframeData &key_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
 
   FCurve &fcurve1 = key_data.channelbag_for_slot_ensure(slot1).fcurve_ensure(bmain,
                                                                              {"location", 1});
@@ -77,19 +79,19 @@ TEST_F(ActionLegacyTest, fcurves_all)
 TEST_F(ActionLegacyTest, action_fcurves_remove)
 {
   { /* Empty Action. */
-    bAction *action = create_empty_action();
-    EXPECT_FALSE(legacy::action_fcurves_remove(*action, Slot::unassigned, "rotation"));
+    bAction &action = *create_empty_action();
+    EXPECT_FALSE(legacy::action_fcurves_remove(action, Slot::unassigned, "rotation"));
   }
   /* Create an Action with two slots, to check that the 2nd slot is not affected
    * by removal from the 1st. */
   Action &action = create_empty_action()->wrap();
   Slot &slot_1 = action.slot_add();
-  Slot &slot_2 = action.slot_add();
+  const Slot &slot_2 = action.slot_add();
 
   action.layer_keystrip_ensure();
-  StripKeyframeData *strip_data = action.strip_keyframe_data()[0];
-  Channelbag &bag_1 = strip_data->channelbag_for_slot_ensure(slot_1);
-  Channelbag &bag_2 = strip_data->channelbag_for_slot_ensure(slot_2);
+  StripKeyframeData &strip_data = *action.strip_keyframe_data()[0];
+  Channelbag &bag_1 = strip_data.channelbag_for_slot_ensure(slot_1);
+  Channelbag &bag_2 = strip_data.channelbag_for_slot_ensure(slot_2);
 
   /* Add some F-Curves to each channelbag. */
   FCurve &fcurve_loc_x = bag_1.fcurve_ensure(nullptr, {"location", 0});

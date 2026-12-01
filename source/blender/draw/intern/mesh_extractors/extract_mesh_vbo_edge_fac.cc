@@ -59,30 +59,30 @@ static void extract_edge_factor_mesh(const MeshRenderData &mr, MutableSpan<float
         continue;
       }
 
-      MEdgeDataPrev *medata = &edge_data[edge];
+      MEdgeDataPrev &medata = edge_data[edge];
 
       const int8_t face_count = edge_face_count[edge];
       vbo_data[corner] = 0;
       if (face_count < 4) {
         if (face_count == 0) {
           /* Prepare to calculate the factor. */
-          medata->corner_a = corner;
-          medata->data = face;
+          medata.corner_a = corner;
+          medata.data = face;
         }
         else if (face_count == 1) {
           /* Calculate the factor for both corners. */
-          const int other_face = medata->data;
+          const int other_face = medata.data;
           const float factor = edge_factor_calc(face_normals[other_face], face_normals[face]);
-          vbo_data[medata->corner_a] = factor;
+          vbo_data[medata.corner_a] = factor;
           vbo_data[corner] = factor;
 
           /* If the count still changes, use this `data` member to inform the corner. */
-          medata->data = corner;
+          medata.data = corner;
         }
         else {
           /* Non-manifold edge. Always visible. */
-          const int corner_a = medata->corner_a;
-          const int corner_b = medata->data;
+          const int corner_a = medata.corner_a;
+          const int corner_b = medata.data;
           vbo_data[corner_a] = 0;
           vbo_data[corner_b] = 0;
         }
@@ -98,7 +98,7 @@ static void extract_edge_factor_bmesh(const MeshRenderData &mr, MutableSpan<floa
   BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&bm, face_index);
+      const BMFace &face = *BM_face_at_index(bm, face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       for ([[maybe_unused]] const int i : IndexRange(face.len)) {
         const int index = BM_elem_index_get(loop);
@@ -120,7 +120,7 @@ gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr)
 {
   static const GPUVertFormat format = GPU_vertformat_from_attribute("wd",
                                                                     gpu::VertAttrType::SFLOAT_32);
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.corners_num + mr.loose_indices_num);
   MutableSpan vbo_data = vbo->data<float>();
   if (mr.extract_type == MeshExtractType::Mesh) {
@@ -133,20 +133,20 @@ gpu::VertBufPtr extract_edge_factor(const MeshRenderData &mr)
   return vbo;
 }
 
-static gpu::VertBuf *build_poly_other_map_vbo(const DRWSubdivCache &subdiv_cache)
+static gpu::VertBuf &build_poly_other_map_vbo(const DRWSubdivCache &subdiv_cache)
 {
-  gpu::VertBuf *vbo = GPU_vertbuf_calloc();
+  gpu::VertBuf &vbo = GPU_vertbuf_calloc();
 
   static const GPUVertFormat format = GPU_vertformat_from_attribute("poly_other",
                                                                     gpu::VertAttrType::SINT_32);
 
-  GPU_vertbuf_init_with_format(*vbo, format);
-  GPU_vertbuf_data_alloc(*vbo, subdiv_cache.num_subdiv_loops);
-  MutableSpan vbo_data = vbo->data<int>();
+  GPU_vertbuf_init_with_format(vbo, format);
+  GPU_vertbuf_data_alloc(vbo, subdiv_cache.num_subdiv_loops);
+  MutableSpan vbo_data = vbo.data<int>();
 
   Array<MEdgeDataPrev> edge_data(subdiv_cache.num_subdiv_edges);
   Array<int> tmp_edge_corner_count(subdiv_cache.num_subdiv_edges, 0);
-  int *subdiv_loop_subdiv_edge_index = subdiv_cache.subdiv_loop_subdiv_edge_index;
+  const int *subdiv_loop_subdiv_edge_index = subdiv_cache.subdiv_loop_subdiv_edge_index;
 
   for (int corner : IndexRange(subdiv_cache.num_subdiv_loops)) {
     const int edge = subdiv_loop_subdiv_edge_index[corner];
@@ -180,17 +180,17 @@ gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,
                                            const MeshRenderData &mr,
                                            gpu::VertBuf &pos_nor)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(
       GPU_vertformat_from_attribute("wd", gpu::VertAttrType::SFLOAT_32),
       subdiv_cache.num_subdiv_loops + subdiv_loose_edges_num(mr, subdiv_cache) * 2));
 
   if (mr.faces_num > 0) {
-    gpu::VertBuf *poly_other_map = build_poly_other_map_vbo(subdiv_cache);
+    gpu::VertBuf &poly_other_map = build_poly_other_map_vbo(subdiv_cache);
 
     draw_subdiv_build_edge_fac_buffer(
-        subdiv_cache, &pos_nor, subdiv_cache.edges_draw_flag, poly_other_map, vbo.get());
+        subdiv_cache, pos_nor, *subdiv_cache.edges_draw_flag, poly_other_map, *vbo.get());
 
-    GPU_vertbuf_discard(poly_other_map);
+    GPU_vertbuf_discard(&poly_other_map);
   }
 
   const int loose_edges_num = subdiv_loose_edges_num(mr, subdiv_cache);
@@ -199,12 +199,12 @@ gpu::VertBufPtr extract_edge_factor_subdiv(const DRWSubdivCache &subdiv_cache,
   }
 
   /* Make sure buffer is active for sending loose data. */
-  GPU_vertbuf_use(vbo.get());
+  GPU_vertbuf_use(*vbo.get());
 
   const int offset = subdiv_cache.num_subdiv_loops;
   const float values[2] = {1.0f, 1.0f};
   for (const int i : IndexRange(loose_edges_num)) {
-    GPU_vertbuf_update_sub(vbo.get(), (offset + i * 2) * sizeof(float), sizeof(values), values);
+    GPU_vertbuf_update_sub(*vbo.get(), (offset + i * 2) * sizeof(float), sizeof(values), values);
   }
   return vbo;
 }

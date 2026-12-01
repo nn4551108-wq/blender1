@@ -31,106 +31,106 @@ namespace path_templates = bke::path_templates;
 
 /* Init/Copy/Free */
 
-void BKE_image_format_init(ImageFormatData *imf)
+void BKE_image_format_init(ImageFormatData &imf)
 {
-  *imf = ImageFormatData();
+  imf = ImageFormatData();
 
-  BKE_color_managed_display_settings_init(&imf->display_settings);
+  BKE_color_managed_display_settings_init(imf.display_settings);
 
-  BKE_color_managed_view_settings_init(&imf->view_settings, &imf->display_settings, "AgX");
+  BKE_color_managed_view_settings_init(imf.view_settings, imf.display_settings, "AgX");
 
-  BKE_color_managed_colorspace_settings_init(&imf->linear_colorspace_settings);
+  BKE_color_managed_colorspace_settings_init(imf.linear_colorspace_settings);
 }
 
-void BKE_image_format_copy(ImageFormatData *imf_dst, const ImageFormatData *imf_src)
+void BKE_image_format_copy(ImageFormatData &imf_dst, const ImageFormatData &imf_src)
 {
-  memcpy(imf_dst, imf_src, sizeof(*imf_dst));
-  BKE_color_managed_display_settings_copy(&imf_dst->display_settings, &imf_src->display_settings);
-  BKE_color_managed_view_settings_copy(&imf_dst->view_settings, &imf_src->view_settings);
-  BKE_color_managed_colorspace_settings_copy(&imf_dst->linear_colorspace_settings,
-                                             &imf_src->linear_colorspace_settings);
+  memcpy(&imf_dst, &imf_src, sizeof(imf_dst));
+  BKE_color_managed_display_settings_copy(imf_dst.display_settings, imf_src.display_settings);
+  BKE_color_managed_view_settings_copy(imf_dst.view_settings, imf_src.view_settings);
+  BKE_color_managed_colorspace_settings_copy(imf_dst.linear_colorspace_settings,
+                                             imf_src.linear_colorspace_settings);
 }
 
-void BKE_image_format_free(ImageFormatData *imf)
+void BKE_image_format_free(ImageFormatData &imf)
 {
-  BKE_color_managed_view_settings_free(&imf->view_settings);
+  BKE_color_managed_view_settings_free(imf.view_settings);
 }
 
-void BKE_image_format_update_color_space_for_type(ImageFormatData *format)
+void BKE_image_format_update_color_space_for_type(ImageFormatData &format)
 {
   /* If the color space is set to a data space, this is probably the user's intention, so leave it
    * as is. */
-  if (IMB_colormanagement_space_name_is_data(format->linear_colorspace_settings.name)) {
+  if (IMB_colormanagement_space_name_is_data(format.linear_colorspace_settings.name)) {
     return;
   }
 
-  const bool image_requires_linear = BKE_imtype_requires_linear_float(format->imtype);
+  const bool image_requires_linear = BKE_imtype_requires_linear_float(format.imtype);
   /* TODO: This is wrong, there are more linear colorspaces than scene linear. */
   const bool is_linear = IMB_colormanagement_space_name_is_scene_linear(
-      format->linear_colorspace_settings.name);
+      format.linear_colorspace_settings.name);
 
   /* The color space is either not set or is linear but the image requires non-linear or vice
    * versa. So set to the default for the image type. */
-  if (format->linear_colorspace_settings.name[0] == '\0' || image_requires_linear != is_linear) {
+  if (format.linear_colorspace_settings.name[0] == '\0' || image_requires_linear != is_linear) {
     const int role = image_requires_linear ? COLOR_ROLE_SCENE_LINEAR : COLOR_ROLE_DEFAULT_BYTE;
     const char *default_color_space = IMB_colormanagement_role_colorspace_name_get(role);
-    IMB_colormanagement_colorspace_settings_set(&format->linear_colorspace_settings,
+    IMB_colormanagement_colorspace_settings_set(format.linear_colorspace_settings,
                                                 default_color_space);
   }
 }
 
-void BKE_image_format_blend_read_data(BlendDataReader *reader, ImageFormatData *imf)
+void BKE_image_format_blend_read_data(BlendDataReader &reader, ImageFormatData &imf)
 {
-  BKE_color_managed_view_settings_blend_read_data(reader, &imf->view_settings);
+  BKE_color_managed_view_settings_blend_read_data(reader, imf.view_settings);
 }
 
-void BKE_image_format_blend_write(BlendWriter *writer, ImageFormatData *imf)
+void BKE_image_format_blend_write(BlendWriter &writer, const ImageFormatData &imf)
 {
-  BKE_color_managed_view_settings_blend_write(writer, &imf->view_settings);
+  BKE_color_managed_view_settings_blend_write(writer, imf.view_settings);
 }
 
-void BKE_image_format_media_type_set(ImageFormatData *format,
+void BKE_image_format_media_type_set(ImageFormatData &format,
                                      ID *owner_id,
                                      const MediaType media_type)
 {
-  format->media_type = media_type;
+  format.media_type = media_type;
 
   switch (media_type) {
     case MEDIA_TYPE_IMAGE:
-      if (!BKE_imtype_is_image(format->imtype)) {
+      if (!BKE_imtype_is_image(format.imtype)) {
         BKE_image_format_set(format, owner_id, R_IMF_IMTYPE_PNG);
       }
       break;
     case MEDIA_TYPE_MULTI_LAYER_IMAGE:
-      if (!BKE_imtype_is_multi_layer_image(format->imtype)) {
+      if (!BKE_imtype_is_multi_layer_image(format.imtype)) {
         BKE_image_format_set(format, owner_id, R_IMF_IMTYPE_MULTILAYER);
       }
       break;
     case MEDIA_TYPE_VIDEO:
-      if (!BKE_imtype_is_movie(format->imtype)) {
+      if (!BKE_imtype_is_movie(format.imtype)) {
         BKE_image_format_set(format, owner_id, R_IMF_IMTYPE_FFMPEG);
       }
       break;
   }
 }
 
-void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype)
+void BKE_image_format_set(ImageFormatData &imf, ID *owner_id, const char imtype)
 {
-  imf->imtype = imtype;
+  imf.imtype = imtype;
 
   /* Update media type in case it doesn't match the new imtype. Note that normally, one would use
    * the BKE_image_format_media_type_set function to set the media type, but that function itself
    * calls this function to update the imtype, and while this wouldn't case recursion since the
    * imtype is already conforming, it is better to err on the side of caution and set the media
    * type manually. */
-  if (BKE_imtype_is_image(imf->imtype)) {
-    imf->media_type = MEDIA_TYPE_IMAGE;
+  if (BKE_imtype_is_image(imf.imtype)) {
+    imf.media_type = MEDIA_TYPE_IMAGE;
   }
-  else if (BKE_imtype_is_multi_layer_image(imf->imtype)) {
-    imf->media_type = MEDIA_TYPE_MULTI_LAYER_IMAGE;
+  else if (BKE_imtype_is_multi_layer_image(imf.imtype)) {
+    imf.media_type = MEDIA_TYPE_MULTI_LAYER_IMAGE;
   }
-  else if (BKE_imtype_is_movie(imf->imtype)) {
-    imf->media_type = MEDIA_TYPE_VIDEO;
+  else if (BKE_imtype_is_movie(imf.imtype)) {
+    imf.media_type = MEDIA_TYPE_VIDEO;
   }
   else {
     BLI_assert_unreachable();
@@ -138,40 +138,40 @@ void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype)
 
   const bool is_render = (owner_id && GS(owner_id->name) == ID_SCE);
   /* see note below on why this is */
-  const char chan_flag = BKE_imtype_valid_channels(imf->imtype) |
+  const char chan_flag = BKE_imtype_valid_channels(imf.imtype) |
                          (is_render ? IMA_CHAN_FLAG_BW : 0);
 
   /* ensure depth and color settings match */
-  if ((imf->color_mode == ImColorMode::BW) && !(chan_flag & IMA_CHAN_FLAG_BW)) {
-    imf->color_mode = ImColorMode::RGBA;
+  if ((imf.color_mode == ImColorMode::BW) && !(chan_flag & IMA_CHAN_FLAG_BW)) {
+    imf.color_mode = ImColorMode::RGBA;
   }
-  if ((imf->color_mode == ImColorMode::RGBA) && !(chan_flag & IMA_CHAN_FLAG_RGBA)) {
-    imf->color_mode = ImColorMode::RGB;
+  if ((imf.color_mode == ImColorMode::RGBA) && !(chan_flag & IMA_CHAN_FLAG_RGBA)) {
+    imf.color_mode = ImColorMode::RGB;
   }
 
   /* ensure usable depth */
   {
-    const eImageFormatDepth depth_ok = BKE_imtype_valid_depths(imf->imtype);
-    if ((imf->depth & depth_ok) == 0) {
-      imf->depth = BKE_imtype_first_valid_depth(depth_ok);
+    const eImageFormatDepth depth_ok = BKE_imtype_valid_depths(imf.imtype);
+    if ((imf.depth & depth_ok) == 0) {
+      imf.depth = BKE_imtype_first_valid_depth(depth_ok);
     }
   }
 
   if (owner_id && GS(owner_id->name) == ID_SCE) {
-    Scene *scene = reinterpret_cast<Scene *>(owner_id);
-    RenderData *rd = &scene->r;
+    Scene &scene = *reinterpret_cast<Scene *>(owner_id);
+    RenderData &rd = scene.r;
     MOV_validate_output_settings(rd, imf);
   }
 
   /* Verify `imf->views_format`. */
-  if (imf->imtype == R_IMF_IMTYPE_MULTILAYER) {
-    if (imf->views_format == R_IMF_VIEWS_STEREO_3D) {
-      imf->views_format = R_IMF_VIEWS_MULTIVIEW;
+  if (imf.imtype == R_IMF_IMTYPE_MULTILAYER) {
+    if (imf.views_format == R_IMF_VIEWS_STEREO_3D) {
+      imf.views_format = R_IMF_VIEWS_MULTIVIEW;
     }
   }
-  else if (imf->imtype != R_IMF_IMTYPE_OPENEXR) {
-    if (imf->views_format == R_IMF_VIEWS_MULTIVIEW) {
-      imf->views_format = R_IMF_VIEWS_INDIVIDUAL;
+  else if (imf.imtype != R_IMF_IMTYPE_OPENEXR) {
+    if (imf.views_format == R_IMF_VIEWS_MULTIVIEW) {
+      imf.views_format = R_IMF_VIEWS_INDIVIDUAL;
     }
   }
 
@@ -180,15 +180,15 @@ void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype)
 
 /* File Types */
 
-eImbFileType BKE_imtype_to_ftype(const char imtype, ImbFormatOptions *r_options)
+eImbFileType BKE_imtype_to_ftype(const char imtype, ImbFormatOptions &r_options)
 {
-  *r_options = ImbFormatOptions();
+  r_options = ImbFormatOptions();
 
   if (imtype == R_IMF_IMTYPE_TARGA) {
     return IMB_FTYPE_TGA;
   }
   if (imtype == R_IMF_IMTYPE_RAWTGA) {
-    r_options->flag = RAWTGA;
+    r_options.flag = RAWTGA;
     return IMB_FTYPE_TGA;
   }
   if (imtype == R_IMF_IMTYPE_IRIS) {
@@ -222,7 +222,7 @@ eImbFileType BKE_imtype_to_ftype(const char imtype, ImbFormatOptions *r_options)
 #endif
 #ifdef WITH_IMAGE_OPENJPEG
   if (imtype == R_IMF_IMTYPE_JP2) {
-    r_options->flag |= JP2_JP2;
+    r_options.flag |= JP2_JP2;
     return IMB_FTYPE_JP2;
   }
 #endif
@@ -232,7 +232,7 @@ eImbFileType BKE_imtype_to_ftype(const char imtype, ImbFormatOptions *r_options)
   }
 #endif
   if (imtype == R_IMF_IMTYPE_AVIF) {
-    r_options->quality = 90;
+    r_options.quality = 90;
     return IMB_FTYPE_AVIF;
   }
 
@@ -425,8 +425,8 @@ eImageFormatDepth BKE_imtype_valid_depths_with_video(char imtype, const ID *owne
   if (imtype == R_IMF_IMTYPE_FFMPEG) {
     const bool is_render_out = (owner_id && GS(owner_id->name) == ID_SCE);
     if (is_render_out) {
-      const Scene *scene = id_cast<const Scene *>(owner_id);
-      depths |= MOV_codec_valid_bit_depths(scene->r.ffcodecdata.codec_id_get());
+      const Scene &scene = *id_cast<const Scene *>(owner_id);
+      depths |= MOV_codec_valid_bit_depths(scene.r.ffcodecdata.codec_id_get());
     }
   }
   return depths;
@@ -603,10 +603,10 @@ static int image_path_ext_from_imformat_impl(const char imtype,
   return ext_num;
 }
 
-int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
+int BKE_image_path_ext_from_imformat(const ImageFormatData &im_format,
                                      const char *r_ext[BKE_IMAGE_PATH_EXT_MAX])
 {
-  return image_path_ext_from_imformat_impl(im_format->imtype, im_format, r_ext);
+  return image_path_ext_from_imformat_impl(im_format.imtype, &im_format, r_ext);
 }
 
 int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX])
@@ -633,9 +633,9 @@ static bool do_ensure_image_extension(MutableCStr filepath,
   return false;
 }
 
-int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath, const ImageFormatData *im_format)
+int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath, const ImageFormatData &im_format)
 {
-  return do_ensure_image_extension(filepath, im_format->imtype, im_format);
+  return do_ensure_image_extension(filepath, im_format.imtype, &im_format);
 }
 
 int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, const char imtype)
@@ -698,7 +698,7 @@ Vector<path_templates::Error> BKE_image_path_from_imformat(
     const char *relbase,
     const path_templates::VariableMap *template_variables,
     int frame,
-    const ImageFormatData *im_format,
+    const ImageFormatData &im_format,
     const bool use_ext,
     const bool use_frames,
     const char *suffix)
@@ -708,8 +708,8 @@ Vector<path_templates::Error> BKE_image_path_from_imformat(
                           relbase,
                           template_variables,
                           frame,
-                          im_format->imtype,
-                          im_format,
+                          im_format.imtype,
+                          &im_format,
                           use_ext,
                           use_frames,
                           suffix);
@@ -740,139 +740,139 @@ Vector<path_templates::Error> BKE_image_path_from_imtype(
 
 /* ImBuf Conversion */
 
-void BKE_image_format_to_imbuf(ImBuf *ibuf, const ImageFormatData *imf)
+void BKE_image_format_to_imbuf(ImBuf &ibuf, const ImageFormatData &imf)
 {
   /* Write to ImBuf in preparation for file writing. */
-  char imtype = imf->imtype;
-  char compress = imf->compress;
-  char quality = imf->quality;
+  char imtype = imf.imtype;
+  char compress = imf.compress;
+  char quality = imf.quality;
 
   /* initialize all from image format */
-  ibuf->foptions.flag = 0;
+  ibuf.foptions.flag = 0;
 
   if (imtype == R_IMF_IMTYPE_IRIS) {
-    ibuf->ftype = IMB_FTYPE_IRIS;
+    ibuf.ftype = IMB_FTYPE_IRIS;
   }
   else if (imtype == R_IMF_IMTYPE_RADHDR) {
-    ibuf->ftype = IMB_FTYPE_RADHDR;
+    ibuf.ftype = IMB_FTYPE_RADHDR;
   }
   else if (ELEM(imtype, R_IMF_IMTYPE_PNG, R_IMF_IMTYPE_FFMPEG)) {
-    ibuf->ftype = IMB_FTYPE_PNG;
+    ibuf.ftype = IMB_FTYPE_PNG;
 
     if (imtype == R_IMF_IMTYPE_PNG) {
-      if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-        ibuf->foptions.flag |= PNG_16BIT;
+      if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+        ibuf.foptions.flag |= PNG_16BIT;
       }
 
-      ibuf->foptions.compress = compress;
+      ibuf.foptions.compress = compress;
     }
   }
   else if (imtype == R_IMF_IMTYPE_DDS) {
-    ibuf->ftype = IMB_FTYPE_DDS;
+    ibuf.ftype = IMB_FTYPE_DDS;
   }
   else if (imtype == R_IMF_IMTYPE_BMP) {
-    ibuf->ftype = IMB_FTYPE_BMP;
+    ibuf.ftype = IMB_FTYPE_BMP;
   }
   else if (imtype == R_IMF_IMTYPE_TIFF) {
-    ibuf->ftype = IMB_FTYPE_TIF;
+    ibuf.ftype = IMB_FTYPE_TIF;
 
-    if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-      ibuf->foptions.flag |= TIF_16BIT;
+    if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+      ibuf.foptions.flag |= TIF_16BIT;
     }
-    if (imf->tiff_codec == R_IMF_TIFF_CODEC_NONE) {
-      ibuf->foptions.flag |= TIF_COMPRESS_NONE;
+    if (imf.tiff_codec == R_IMF_TIFF_CODEC_NONE) {
+      ibuf.foptions.flag |= TIF_COMPRESS_NONE;
     }
-    else if (imf->tiff_codec == R_IMF_TIFF_CODEC_DEFLATE) {
-      ibuf->foptions.flag |= TIF_COMPRESS_DEFLATE;
+    else if (imf.tiff_codec == R_IMF_TIFF_CODEC_DEFLATE) {
+      ibuf.foptions.flag |= TIF_COMPRESS_DEFLATE;
     }
-    else if (imf->tiff_codec == R_IMF_TIFF_CODEC_LZW) {
-      ibuf->foptions.flag |= TIF_COMPRESS_LZW;
+    else if (imf.tiff_codec == R_IMF_TIFF_CODEC_LZW) {
+      ibuf.foptions.flag |= TIF_COMPRESS_LZW;
     }
-    else if (imf->tiff_codec == R_IMF_TIFF_CODEC_PACKBITS) {
-      ibuf->foptions.flag |= TIF_COMPRESS_PACKBITS;
+    else if (imf.tiff_codec == R_IMF_TIFF_CODEC_PACKBITS) {
+      ibuf.foptions.flag |= TIF_COMPRESS_PACKBITS;
     }
   }
   else if (ELEM(imtype, R_IMF_IMTYPE_OPENEXR, R_IMF_IMTYPE_MULTILAYER)) {
-    ibuf->ftype = IMB_FTYPE_OPENEXR;
-    if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-      ibuf->foptions.flag |= OPENEXR_HALF;
+    ibuf.ftype = IMB_FTYPE_OPENEXR;
+    if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+      ibuf.foptions.flag |= OPENEXR_HALF;
     }
-    ibuf->foptions.flag |= (imf->exr_codec & OPENEXR_CODEC_MASK);
-    ibuf->foptions.quality = quality;
-    if (imf->exr_flag & R_IMF_EXR_FLAG_MULTIPART) {
-      ibuf->foptions.flag |= OPENEXR_MULTIPART;
+    ibuf.foptions.flag |= (imf.exr_codec & OPENEXR_CODEC_MASK);
+    ibuf.foptions.quality = quality;
+    if (imf.exr_flag & R_IMF_EXR_FLAG_MULTIPART) {
+      ibuf.foptions.flag |= OPENEXR_MULTIPART;
     }
   }
 #ifdef WITH_IMAGE_CINEON
   else if (imtype == R_IMF_IMTYPE_CINEON) {
-    ibuf->ftype = IMB_FTYPE_CINEON;
-    if (imf->cineon_flag & R_IMF_CINEON_FLAG_LOG) {
-      ibuf->foptions.flag |= CINEON_LOG;
+    ibuf.ftype = IMB_FTYPE_CINEON;
+    if (imf.cineon_flag & R_IMF_CINEON_FLAG_LOG) {
+      ibuf.foptions.flag |= CINEON_LOG;
     }
-    if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-      ibuf->foptions.flag |= CINEON_16BIT;
+    if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+      ibuf.foptions.flag |= CINEON_16BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_12) {
-      ibuf->foptions.flag |= CINEON_12BIT;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_12) {
+      ibuf.foptions.flag |= CINEON_12BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_10) {
-      ibuf->foptions.flag |= CINEON_10BIT;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_10) {
+      ibuf.foptions.flag |= CINEON_10BIT;
     }
   }
   else if (imtype == R_IMF_IMTYPE_DPX) {
-    ibuf->ftype = IMB_FTYPE_DPX;
-    if (imf->cineon_flag & R_IMF_CINEON_FLAG_LOG) {
-      ibuf->foptions.flag |= CINEON_LOG;
+    ibuf.ftype = IMB_FTYPE_DPX;
+    if (imf.cineon_flag & R_IMF_CINEON_FLAG_LOG) {
+      ibuf.foptions.flag |= CINEON_LOG;
     }
-    if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-      ibuf->foptions.flag |= CINEON_16BIT;
+    if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+      ibuf.foptions.flag |= CINEON_16BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_12) {
-      ibuf->foptions.flag |= CINEON_12BIT;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_12) {
+      ibuf.foptions.flag |= CINEON_12BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_10) {
-      ibuf->foptions.flag |= CINEON_10BIT;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_10) {
+      ibuf.foptions.flag |= CINEON_10BIT;
     }
   }
 #endif
   else if (imtype == R_IMF_IMTYPE_TARGA) {
-    ibuf->ftype = IMB_FTYPE_TGA;
+    ibuf.ftype = IMB_FTYPE_TGA;
   }
   else if (imtype == R_IMF_IMTYPE_RAWTGA) {
-    ibuf->ftype = IMB_FTYPE_TGA;
-    ibuf->foptions.flag = RAWTGA;
+    ibuf.ftype = IMB_FTYPE_TGA;
+    ibuf.foptions.flag = RAWTGA;
   }
 #ifdef WITH_IMAGE_OPENJPEG
   else if (imtype == R_IMF_IMTYPE_JP2) {
     if (quality < 10) {
       quality = 90;
     }
-    ibuf->ftype = IMB_FTYPE_JP2;
-    ibuf->foptions.quality = quality;
+    ibuf.ftype = IMB_FTYPE_JP2;
+    ibuf.foptions.quality = quality;
 
-    if (imf->depth == R_IMF_CHAN_DEPTH_16) {
-      ibuf->foptions.flag |= JP2_16BIT;
+    if (imf.depth == R_IMF_CHAN_DEPTH_16) {
+      ibuf.foptions.flag |= JP2_16BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_12) {
-      ibuf->foptions.flag |= JP2_12BIT;
-    }
-
-    if (imf->jp2_flag & R_IMF_JP2_FLAG_YCC) {
-      ibuf->foptions.flag |= JP2_YCC;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_12) {
+      ibuf.foptions.flag |= JP2_12BIT;
     }
 
-    if (imf->jp2_flag & R_IMF_JP2_FLAG_CINE_PRESET) {
-      ibuf->foptions.flag |= JP2_CINE;
-      if (imf->jp2_flag & R_IMF_JP2_FLAG_CINE_48) {
-        ibuf->foptions.flag |= JP2_CINE_48FPS;
+    if (imf.jp2_flag & R_IMF_JP2_FLAG_YCC) {
+      ibuf.foptions.flag |= JP2_YCC;
+    }
+
+    if (imf.jp2_flag & R_IMF_JP2_FLAG_CINE_PRESET) {
+      ibuf.foptions.flag |= JP2_CINE;
+      if (imf.jp2_flag & R_IMF_JP2_FLAG_CINE_48) {
+        ibuf.foptions.flag |= JP2_CINE_48FPS;
       }
     }
 
-    if (imf->jp2_codec == R_IMF_JP2_CODEC_JP2) {
-      ibuf->foptions.flag |= JP2_JP2;
+    if (imf.jp2_codec == R_IMF_JP2_CODEC_JP2) {
+      ibuf.foptions.flag |= JP2_JP2;
     }
-    else if (imf->jp2_codec == R_IMF_JP2_CODEC_J2K) {
-      ibuf->foptions.flag |= JP2_J2K;
+    else if (imf.jp2_codec == R_IMF_JP2_CODEC_J2K) {
+      ibuf.foptions.flag |= JP2_J2K;
     }
     else {
       BLI_assert_msg(0, "Unsupported jp2 codec was specified in im_format->jp2_codec");
@@ -881,19 +881,19 @@ void BKE_image_format_to_imbuf(ImBuf *ibuf, const ImageFormatData *imf)
 #endif
 #ifdef WITH_IMAGE_WEBP
   else if (imtype == R_IMF_IMTYPE_WEBP) {
-    ibuf->ftype = IMB_FTYPE_WEBP;
-    ibuf->foptions.quality = quality;
+    ibuf.ftype = IMB_FTYPE_WEBP;
+    ibuf.foptions.quality = quality;
   }
 #endif
   else if (imtype == R_IMF_IMTYPE_AVIF) {
-    ibuf->ftype = IMB_FTYPE_AVIF;
-    ibuf->foptions.quality = quality;
+    ibuf.ftype = IMB_FTYPE_AVIF;
+    ibuf.foptions.quality = quality;
 
-    if (imf->depth == R_IMF_CHAN_DEPTH_10) {
-      ibuf->foptions.flag |= AVIF_10BIT;
+    if (imf.depth == R_IMF_CHAN_DEPTH_10) {
+      ibuf.foptions.flag |= AVIF_10BIT;
     }
-    else if (imf->depth == R_IMF_CHAN_DEPTH_12) {
-      ibuf->foptions.flag |= AVIF_12BIT;
+    else if (imf.depth == R_IMF_CHAN_DEPTH_12) {
+      ibuf.foptions.flag |= AVIF_12BIT;
     }
   }
   else {
@@ -901,16 +901,16 @@ void BKE_image_format_to_imbuf(ImBuf *ibuf, const ImageFormatData *imf)
     if (quality < 10) {
       quality = 90;
     }
-    ibuf->ftype = IMB_FTYPE_JPG;
-    ibuf->foptions.quality = quality;
+    ibuf.ftype = IMB_FTYPE_JPG;
+    ibuf.foptions.quality = quality;
   }
 }
 
-static eImageFormatDepth imtype_best_depth(const ImBuf *ibuf, const char imtype)
+static eImageFormatDepth imtype_best_depth(const ImBuf &ibuf, const char imtype)
 {
   const eImageFormatDepth depth_ok = BKE_imtype_valid_depths(imtype);
 
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     if (depth_ok & R_IMF_CHAN_DEPTH_32) {
       return R_IMF_CHAN_DEPTH_32;
     }
@@ -938,66 +938,66 @@ static eImageFormatDepth imtype_best_depth(const ImBuf *ibuf, const char imtype)
   return R_IMF_CHAN_DEPTH_8; /* fallback, should not get here */
 }
 
-void BKE_image_format_from_imbuf(ImageFormatData *im_format, const ImBuf *imbuf)
+void BKE_image_format_from_imbuf(ImageFormatData &im_format, const ImBuf &imbuf)
 {
   /* Read from ImBuf after file read. */
-  eImbFileType ftype = imbuf->ftype;
-  int custom_flags = imbuf->foptions.flag;
-  char quality = imbuf->foptions.quality;
-  char compress = imbuf->foptions.compress;
+  eImbFileType ftype = imbuf.ftype;
+  int custom_flags = imbuf.foptions.flag;
+  char quality = imbuf.foptions.quality;
+  char compress = imbuf.foptions.compress;
   bool is_depth_set = false;
 
   BKE_image_format_init(im_format);
-  im_format->media_type = MEDIA_TYPE_IMAGE;
+  im_format.media_type = MEDIA_TYPE_IMAGE;
 
   /* file type */
   if (ftype == IMB_FTYPE_IRIS) {
-    im_format->imtype = R_IMF_IMTYPE_IRIS;
+    im_format.imtype = R_IMF_IMTYPE_IRIS;
   }
   else if (ftype == IMB_FTYPE_RADHDR) {
-    im_format->imtype = R_IMF_IMTYPE_RADHDR;
+    im_format.imtype = R_IMF_IMTYPE_RADHDR;
   }
   else if (ftype == IMB_FTYPE_PNG) {
-    im_format->imtype = R_IMF_IMTYPE_PNG;
+    im_format.imtype = R_IMF_IMTYPE_PNG;
 
     if (custom_flags & PNG_16BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_16;
+      im_format.depth = R_IMF_CHAN_DEPTH_16;
       is_depth_set = true;
     }
 
-    im_format->compress = compress;
+    im_format.compress = compress;
   }
   else if (ftype == IMB_FTYPE_DDS) {
-    im_format->imtype = R_IMF_IMTYPE_DDS;
+    im_format.imtype = R_IMF_IMTYPE_DDS;
   }
   else if (ftype == IMB_FTYPE_BMP) {
-    im_format->imtype = R_IMF_IMTYPE_BMP;
+    im_format.imtype = R_IMF_IMTYPE_BMP;
   }
   else if (ftype == IMB_FTYPE_TIF) {
-    im_format->imtype = R_IMF_IMTYPE_TIFF;
+    im_format.imtype = R_IMF_IMTYPE_TIFF;
     if (custom_flags & TIF_16BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_16;
+      im_format.depth = R_IMF_CHAN_DEPTH_16;
       is_depth_set = true;
     }
     if (custom_flags & TIF_COMPRESS_NONE) {
-      im_format->tiff_codec = R_IMF_TIFF_CODEC_NONE;
+      im_format.tiff_codec = R_IMF_TIFF_CODEC_NONE;
     }
     if (custom_flags & TIF_COMPRESS_DEFLATE) {
-      im_format->tiff_codec = R_IMF_TIFF_CODEC_DEFLATE;
+      im_format.tiff_codec = R_IMF_TIFF_CODEC_DEFLATE;
     }
     if (custom_flags & TIF_COMPRESS_LZW) {
-      im_format->tiff_codec = R_IMF_TIFF_CODEC_LZW;
+      im_format.tiff_codec = R_IMF_TIFF_CODEC_LZW;
     }
     if (custom_flags & TIF_COMPRESS_PACKBITS) {
-      im_format->tiff_codec = R_IMF_TIFF_CODEC_PACKBITS;
+      im_format.tiff_codec = R_IMF_TIFF_CODEC_PACKBITS;
     }
   }
 
   else if (ftype == IMB_FTYPE_OPENEXR) {
-    im_format->imtype = R_IMF_IMTYPE_OPENEXR;
+    im_format.imtype = R_IMF_IMTYPE_OPENEXR;
     char exr_codec = custom_flags & OPENEXR_CODEC_MASK;
     if (custom_flags & OPENEXR_HALF) {
-      im_format->depth = R_IMF_CHAN_DEPTH_16;
+      im_format.depth = R_IMF_CHAN_DEPTH_16;
       is_depth_set = true;
     }
     else if (ELEM(exr_codec, R_IMF_EXR_CODEC_B44, R_IMF_EXR_CODEC_B44A)) {
@@ -1005,59 +1005,59 @@ void BKE_image_format_from_imbuf(ImageFormatData *im_format, const ImBuf *imbuf)
       exr_codec = R_IMF_EXR_CODEC_ZIP;
     }
     if (exr_codec < R_IMF_EXR_CODEC_MAX) {
-      im_format->exr_codec = exr_codec;
+      im_format.exr_codec = exr_codec;
     }
     if (custom_flags & OPENEXR_MULTIPART) {
-      im_format->exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
+      im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
     }
   }
 
 #ifdef WITH_IMAGE_CINEON
   else if (ftype == IMB_FTYPE_CINEON) {
-    im_format->imtype = R_IMF_IMTYPE_CINEON;
+    im_format.imtype = R_IMF_IMTYPE_CINEON;
   }
   else if (ftype == IMB_FTYPE_DPX) {
-    im_format->imtype = R_IMF_IMTYPE_DPX;
+    im_format.imtype = R_IMF_IMTYPE_DPX;
   }
 #endif
   else if (ftype == IMB_FTYPE_TGA) {
     if (custom_flags & RAWTGA) {
-      im_format->imtype = R_IMF_IMTYPE_RAWTGA;
+      im_format.imtype = R_IMF_IMTYPE_RAWTGA;
     }
     else {
-      im_format->imtype = R_IMF_IMTYPE_TARGA;
+      im_format.imtype = R_IMF_IMTYPE_TARGA;
     }
   }
 #ifdef WITH_IMAGE_OPENJPEG
   else if (ftype == IMB_FTYPE_JP2) {
-    im_format->imtype = R_IMF_IMTYPE_JP2;
-    im_format->quality = quality;
+    im_format.imtype = R_IMF_IMTYPE_JP2;
+    im_format.quality = quality;
 
     if (custom_flags & JP2_16BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_16;
+      im_format.depth = R_IMF_CHAN_DEPTH_16;
       is_depth_set = true;
     }
     else if (custom_flags & JP2_12BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_12;
+      im_format.depth = R_IMF_CHAN_DEPTH_12;
       is_depth_set = true;
     }
 
     if (custom_flags & JP2_YCC) {
-      im_format->jp2_flag |= R_IMF_JP2_FLAG_YCC;
+      im_format.jp2_flag |= R_IMF_JP2_FLAG_YCC;
     }
 
     if (custom_flags & JP2_CINE) {
-      im_format->jp2_flag |= R_IMF_JP2_FLAG_CINE_PRESET;
+      im_format.jp2_flag |= R_IMF_JP2_FLAG_CINE_PRESET;
       if (custom_flags & JP2_CINE_48FPS) {
-        im_format->jp2_flag |= R_IMF_JP2_FLAG_CINE_48;
+        im_format.jp2_flag |= R_IMF_JP2_FLAG_CINE_48;
       }
     }
 
     if (custom_flags & JP2_JP2) {
-      im_format->jp2_codec = R_IMF_JP2_CODEC_JP2;
+      im_format.jp2_codec = R_IMF_JP2_CODEC_JP2;
     }
     else if (custom_flags & JP2_J2K) {
-      im_format->jp2_codec = R_IMF_JP2_CODEC_J2K;
+      im_format.jp2_codec = R_IMF_JP2_CODEC_J2K;
     }
     else {
       BLI_assert_msg(0, "Unsupported jp2 codec was specified in file type");
@@ -1066,103 +1066,102 @@ void BKE_image_format_from_imbuf(ImageFormatData *im_format, const ImBuf *imbuf)
 #endif
 #ifdef WITH_IMAGE_WEBP
   else if (ftype == IMB_FTYPE_WEBP) {
-    im_format->imtype = R_IMF_IMTYPE_WEBP;
-    im_format->quality = quality;
+    im_format.imtype = R_IMF_IMTYPE_WEBP;
+    im_format.quality = quality;
   }
 #endif
 
   else if (ftype == IMB_FTYPE_AVIF) {
-    im_format->imtype = R_IMF_IMTYPE_AVIF;
-    im_format->quality = quality;
+    im_format.imtype = R_IMF_IMTYPE_AVIF;
+    im_format.quality = quality;
 
     if (custom_flags & AVIF_10BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_10;
+      im_format.depth = R_IMF_CHAN_DEPTH_10;
       is_depth_set = true;
     }
     else if (custom_flags & AVIF_12BIT) {
-      im_format->depth = R_IMF_CHAN_DEPTH_12;
+      im_format.depth = R_IMF_CHAN_DEPTH_12;
       is_depth_set = true;
     }
   }
   else {
-    im_format->imtype = R_IMF_IMTYPE_JPEG90;
-    im_format->quality = quality;
+    im_format.imtype = R_IMF_IMTYPE_JPEG90;
+    im_format.quality = quality;
   }
 
   /* Default depth, accounting for float buffer and format support */
   if (!is_depth_set) {
-    im_format->depth = imtype_best_depth(imbuf, im_format->imtype);
+    im_format.depth = imtype_best_depth(imbuf, im_format.imtype);
   }
 
-  im_format->color_mode = imbuf->color_mode;
+  im_format.color_mode = imbuf.color_mode;
 }
 
-bool BKE_image_format_is_byte(const ImageFormatData *imf)
+bool BKE_image_format_is_byte(const ImageFormatData &imf)
 {
-  return (imf->depth == R_IMF_CHAN_DEPTH_8) && (BKE_imtype_valid_depths(imf->imtype) & imf->depth);
+  return (imf.depth == R_IMF_CHAN_DEPTH_8) && (BKE_imtype_valid_depths(imf.imtype) & imf.depth);
 }
 
 /* Color Management */
 
-void BKE_image_format_color_management_copy(ImageFormatData *imf, const ImageFormatData *imf_src)
+void BKE_image_format_color_management_copy(ImageFormatData &imf, const ImageFormatData &imf_src)
 {
-  BKE_color_managed_view_settings_free(&imf->view_settings);
+  BKE_color_managed_view_settings_free(imf.view_settings);
 
-  BKE_color_managed_display_settings_copy(&imf->display_settings, &imf_src->display_settings);
-  BKE_color_managed_view_settings_copy(&imf->view_settings, &imf_src->view_settings);
-  BKE_color_managed_colorspace_settings_copy(&imf->linear_colorspace_settings,
-                                             &imf_src->linear_colorspace_settings);
+  BKE_color_managed_display_settings_copy(imf.display_settings, imf_src.display_settings);
+  BKE_color_managed_view_settings_copy(imf.view_settings, imf_src.view_settings);
+  BKE_color_managed_colorspace_settings_copy(imf.linear_colorspace_settings,
+                                             imf_src.linear_colorspace_settings);
 }
 
-void BKE_image_format_color_management_copy_from_scene(ImageFormatData *imf, const Scene *scene)
+void BKE_image_format_color_management_copy_from_scene(ImageFormatData &imf, const Scene &scene)
 {
-  BKE_color_managed_view_settings_free(&imf->view_settings);
+  BKE_color_managed_view_settings_free(imf.view_settings);
 
-  BKE_color_managed_display_settings_copy(&imf->display_settings, &scene->display_settings);
-  BKE_color_managed_view_settings_copy(&imf->view_settings, &scene->view_settings);
+  BKE_color_managed_display_settings_copy(imf.display_settings, scene.display_settings);
+  BKE_color_managed_view_settings_copy(imf.view_settings, scene.view_settings);
   IMB_colormanagement_colorspace_settings_set(
-      &imf->linear_colorspace_settings,
+      imf.linear_colorspace_settings,
       IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
 }
 
 /* Output */
 
-void BKE_image_format_init_for_write(ImageFormatData *imf,
+void BKE_image_format_init_for_write(ImageFormatData &imf,
                                      const Scene *scene_src,
                                      const ImageFormatData *imf_src,
                                      const bool allow_video)
 {
-  *imf = (imf_src) ? *imf_src : scene_src->r.im_format;
+  imf = (imf_src) ? *imf_src : scene_src->r.im_format;
 
   /* For image saving we can not have use media type video. */
   if (!allow_video) {
-    if (scene_src && imf->media_type == MEDIA_TYPE_VIDEO) {
+    if (scene_src && imf.media_type == MEDIA_TYPE_VIDEO) {
       BKE_image_format_media_type_set(imf, const_cast<ID *>(&scene_src->id), MEDIA_TYPE_IMAGE);
     }
   }
 
   if (imf_src && imf_src->color_management == R_IMF_COLOR_MANAGEMENT_OVERRIDE) {
     /* Use settings specific to one node, image save operation, etc. */
-    BKE_color_managed_display_settings_copy(&imf->display_settings, &imf_src->display_settings);
-    BKE_color_managed_view_settings_copy(&imf->view_settings, &imf_src->view_settings);
-    BKE_color_managed_colorspace_settings_copy(&imf->linear_colorspace_settings,
-                                               &imf_src->linear_colorspace_settings);
+    BKE_color_managed_display_settings_copy(imf.display_settings, imf_src->display_settings);
+    BKE_color_managed_view_settings_copy(imf.view_settings, imf_src->view_settings);
+    BKE_color_managed_colorspace_settings_copy(imf.linear_colorspace_settings,
+                                               imf_src->linear_colorspace_settings);
   }
   else if (scene_src->r.im_format.color_management == R_IMF_COLOR_MANAGEMENT_OVERRIDE) {
     /* Use scene settings specific to render output. */
-    BKE_color_managed_display_settings_copy(&imf->display_settings,
-                                            &scene_src->r.im_format.display_settings);
-    BKE_color_managed_view_settings_copy(&imf->view_settings,
-                                         &scene_src->r.im_format.view_settings);
-    BKE_color_managed_colorspace_settings_copy(&imf->linear_colorspace_settings,
-                                               &scene_src->r.im_format.linear_colorspace_settings);
+    BKE_color_managed_display_settings_copy(imf.display_settings,
+                                            scene_src->r.im_format.display_settings);
+    BKE_color_managed_view_settings_copy(imf.view_settings, scene_src->r.im_format.view_settings);
+    BKE_color_managed_colorspace_settings_copy(imf.linear_colorspace_settings,
+                                               scene_src->r.im_format.linear_colorspace_settings);
   }
   else {
     /* Use general scene settings also used for display. */
-    BKE_color_managed_display_settings_copy(&imf->display_settings, &scene_src->display_settings);
-    BKE_color_managed_view_settings_copy(&imf->view_settings, &scene_src->view_settings);
+    BKE_color_managed_display_settings_copy(imf.display_settings, scene_src->display_settings);
+    BKE_color_managed_view_settings_copy(imf.view_settings, scene_src->view_settings);
     IMB_colormanagement_colorspace_settings_set(
-        &imf->linear_colorspace_settings,
+        imf.linear_colorspace_settings,
         IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
   }
 }

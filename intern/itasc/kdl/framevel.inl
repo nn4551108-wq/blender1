@@ -385,7 +385,7 @@ void TwistVel::ReverseSign()
     rot.ReverseSign();
 }
 
-TwistVel TwistVel::RefPoint(const VectorVel& v_base_AB)
+TwistVel TwistVel::RefPoint(const VectorVel& v_base_AB) const
      // Changes the reference point of the TwistVel.
      // The VectorVel v_base_AB is expressed in the same base as the TwistVel
      // The VectorVel v_base_AB is a VectorVel from the old point to

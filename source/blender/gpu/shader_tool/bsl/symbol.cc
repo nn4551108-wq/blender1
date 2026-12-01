@@ -205,7 +205,7 @@ struct SymbolParser : NodeErrorHandler {
 
     assert(scope.parent != nullptr);
     /* Search for types in the parent namespace, where the instantiation resides. */
-    SymbolScope &inst_scope = *scope.parent;
+    const SymbolScope &inst_scope = *scope.parent;
 
     for (TemplateArg arg : decl.arguments().children_range()) {
       assert(arg.is_valid());
@@ -252,7 +252,7 @@ struct SymbolParser : NodeErrorHandler {
     }
   }
 
-  const SymbolClass &parse_id_type(SymbolScope &scope,
+  const SymbolClass &parse_id_type(const SymbolScope &scope,
                                    IdType type,
                                    const ast::Declarator auto_decl = {})
   {
@@ -291,7 +291,7 @@ struct SymbolParser : NodeErrorHandler {
 
       Declarator decl = arg.declarator();
       SymbolVariable &var = table.var_arena.alloc(scope, type, decl, table);
-      if (scope.variable_emplace(&var)) {
+      if (scope.variable_emplace(var)) {
         error(var.loc.tok, Diag::Redefinition, var.identifier);
       }
       /* Register argument type for argument resolution. */
@@ -313,18 +313,18 @@ struct SymbolParser : NodeErrorHandler {
       /* Add `this_` to the var declarations. */
       auto &fns = scope.parent->functions;
       if (auto it = fns.find(scope.identifier); it != fns.end()) {
-        SymbolFunction *fn = it->second.second;
-        if (fn->fn_type == SymbolFunction::MEMBER) {
+        const SymbolFunction &fn = *it->second.second;
+        if (fn.fn_type == SymbolFunction::MEMBER) {
           SymbolVariable &var = table.var_arena.alloc(
-              scope, *fn->parent_class(), arg_list.front(), "this");
+              scope, *fn.parent_class(), arg_list.front(), "this");
           var.is_ptr = true;
           var.is_this = true;
-          scope.variable_emplace(&var);
+          scope.variable_emplace(var);
           /* Mangle the emitted token to avoid conflict with MSL. */
           var.identifier = "this_";
           /* Some syntax might have already been lowered and need access to "this_". Add alias. */
           /* TODO(fclem): Do not preprocess this. */
-          scope.variable_emplace(&var);
+          scope.variable_emplace(var);
         }
       }
     }
@@ -448,7 +448,7 @@ struct SymbolParser : NodeErrorHandler {
       const SymbolClass &type = parse_id_type(scope, var.type());
       for (Declarator decl : var.children_of_type<Declarator>()) {
         SymbolVariable &sym = table.var_arena.alloc(scope, type, decl, table);
-        if (scope.variable_emplace(&sym)) {
+        if (scope.variable_emplace(sym)) {
           NOTE(scope.variables.find(sym.identifier)->second.first.tok,
                Diag::NotePreviousDefinition,
                sym.identifier);
@@ -458,7 +458,7 @@ struct SymbolParser : NodeErrorHandler {
     }
   }
 
-  void parse_preprocessor(SymbolScope & /*scope*/, Preprocessor directive)
+  void parse_preprocessor(const SymbolScope & /*scope*/, Preprocessor directive)
   {
     /* Keep track of all defines with value to make sure to not hit an undefined symbol error. */
     Token type = directive.front().next();
@@ -521,7 +521,7 @@ struct SymbolParser : NodeErrorHandler {
         }
         SymbolVariable &var = table.var_arena.alloc(root, *type, name, string(name.str()));
         var.is_macro = true;
-        root.variable_emplace(&var);
+        root.variable_emplace(var);
       }
       /* TODO: Make a warning/error if this just defines a constant in global space without #if
        * directives. */
@@ -601,7 +601,7 @@ struct SymbolParser : NodeErrorHandler {
       sym.value = enum_last_val + ConstexprValue(1u);
     }
 
-    if (scope.variable_emplace(&sym)) {
+    if (scope.variable_emplace(sym)) {
       NOTE(scope.variables.find(sym.identifier)->second.first.tok,
            Diag::NotePreviousDefinition,
            sym.identifier);
@@ -611,7 +611,7 @@ struct SymbolParser : NodeErrorHandler {
     enum_last_val = sym.value;
     /* Alias to the parent namespace for non-anonymous, non-class enum. */
     if (!cls.is_enum_class()) {
-      if (scope.parent->variable_emplace(&sym)) {
+      if (scope.parent->variable_emplace(sym)) {
         NOTE(scope.variables.find(sym.identifier)->second.first.tok,
              Diag::NotePreviousDefinition,
              sym.identifier);
@@ -1023,7 +1023,7 @@ struct SymbolParser : NodeErrorHandler {
 
   /* Mark the virtual functions overridden by the member function `fn` in the bases of `cls`.
    * Requires the arguments of `fn` to be parsed. */
-  void link_virtual_overrides(SymbolFunction &fn, const SymbolClass &cls)
+  void link_virtual_overrides(SymbolFunction &fn, const SymbolClass &cls) const
   {
     for (auto [_, base_cls] : cls.base_classes) {
       if (auto it = base_cls->functions.find(fn.original); it != base_cls->functions.end()) {
@@ -1196,7 +1196,7 @@ struct SymbolParser : NodeErrorHandler {
         if (fn.template_data->is_adl_possible() && !fn_inst->is_entry_point()) {
           check_overload_validity(id, *fn_inst, scope);
         }
-        fn.add_overload(fn_inst);
+        fn.add_overload(*fn_inst);
       }
     }
     else {
@@ -1265,7 +1265,7 @@ struct SymbolParser : NodeErrorHandler {
         if (fn.template_data->is_adl_possible() && !spec->is_entry_point()) {
           check_overload_validity(id, *spec, scope);
         }
-        fn.add_overload(spec);
+        fn.add_overload(*spec);
       }
     }
     else {
@@ -1294,7 +1294,7 @@ struct SymbolParser : NodeErrorHandler {
     SymbolVariable &sym = table.var_arena.alloc(
         scope, *table.void_cls, decl.front(), string(decl.identifier().str()));
     sym.is_static = true;
-    if (scope.variable_emplace(&sym)) {
+    if (scope.variable_emplace(sym)) {
       NOTE(scope.variables.find(sym.identifier)->second.first.tok,
            Diag::NotePreviousDefinition,
            sym.identifier);
@@ -1324,14 +1324,14 @@ struct SymbolParser : NodeErrorHandler {
 
     /* Create temp variable to write to. */
     SymbolVariable &tmp = table.var_arena.alloc(scope, cls, decl.front(), decl.tmp_id());
-    if (scope.variable_emplace(&tmp)) {
+    if (scope.variable_emplace(tmp)) {
       NOTE(scope.variables.find(tmp.identifier)->second.first.tok,
            Diag::NotePreviousDefinition,
            tmp.identifier);
       error(decl, Diag::Redefinition, tmp.identifier);
     }
 
-    for (SymbolVariable *var_ptr : cls.non_static_variables_in_declaration_order()) {
+    for (const SymbolVariable *var_ptr : cls.non_static_variables_in_declaration_order()) {
       if (!id.is_valid()) {
         error(decl, Diag::StructuredBindingNotEnoughNames);
         return;
@@ -1341,7 +1341,7 @@ struct SymbolParser : NodeErrorHandler {
       SymbolVariable &sym = table.var_arena.alloc(var);
       sym.identifier = id.str();
       sym.parent = &scope;
-      if (scope.variable_emplace(&sym)) {
+      if (scope.variable_emplace(sym)) {
         NOTE(scope.variables.find(sym.identifier)->second.first.tok,
              Diag::NotePreviousDefinition,
              sym.identifier);
@@ -1465,12 +1465,12 @@ struct SymbolParser : NodeErrorHandler {
       if (!sym.is_static) {
         sym.default_value = decl.initial_value().expr();
       }
-      if (scope.variable_emplace(&sym)) {
+      if (scope.variable_emplace(sym)) {
         /* Check if redefinition is simply hiding a base class member. */
         SymbolVariable *other = scope.variables.find(sym.identifier)->second.second;
         if (scope.as_class() && scope.as_class() != other->parent_class()) {
           /* Hide base class member. */
-          scope.variable_override(&sym);
+          scope.variable_override(sym);
         }
         else {
           NOTE(scope.variables.find(sym.identifier)->second.first.tok,
@@ -1615,7 +1615,7 @@ struct SymbolParser : NodeErrorHandler {
 
         /* Alias to the first, non-anonymous parent. */
         if (cls->is_anonymous) {
-          if (named_parent->variable_emplace(&sym)) {
+          if (named_parent->variable_emplace(sym)) {
             error(sym.loc.tok, Diag::Redefinition, sym.identifier);
           }
         }

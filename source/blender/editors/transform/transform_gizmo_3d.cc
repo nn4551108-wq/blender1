@@ -76,7 +76,7 @@ namespace blender::ed::transform {
 static wmGizmoGroupType *g_GGT_xform_gizmo = nullptr;
 static wmGizmoGroupType *g_GGT_xform_gizmo_context = nullptr;
 
-static void gizmogroup_refresh_from_matrix(wmGizmoGroup *gzgroup,
+static void gizmogroup_refresh_from_matrix(wmGizmoGroup &gzgroup,
                                            const float twmat[4][4],
                                            const float scale[3],
                                            const bool ignore_hidden);
@@ -250,7 +250,7 @@ static uint gizmo_orientation_axis(const int axis_idx, bool *r_is_plane)
   return 3;
 }
 
-static bool gizmo_is_axis_visible(const RegionView3D *rv3d,
+static bool gizmo_is_axis_visible(const RegionView3D &rv3d,
                                   const int twtype,
                                   const float idot[3],
                                   const int axis_type,
@@ -280,50 +280,50 @@ static bool gizmo_is_axis_visible(const RegionView3D *rv3d,
 
   switch (axis_idx) {
     case MAN_AXIS_TRANS_X:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_X);
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_X);
     case MAN_AXIS_TRANS_Y:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_Y);
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_Y);
     case MAN_AXIS_TRANS_Z:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_Z);
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_Z);
     case MAN_AXIS_TRANS_C:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_C);
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_C);
     case MAN_AXIS_ROT_X:
-      return (rv3d->runtime->twdrawflag & MAN_ROT_X);
+      return (rv3d.runtime->twdrawflag & MAN_ROT_X);
     case MAN_AXIS_ROT_Y:
-      return (rv3d->runtime->twdrawflag & MAN_ROT_Y);
+      return (rv3d.runtime->twdrawflag & MAN_ROT_Y);
     case MAN_AXIS_ROT_Z:
-      return (rv3d->runtime->twdrawflag & MAN_ROT_Z);
+      return (rv3d.runtime->twdrawflag & MAN_ROT_Z);
     case MAN_AXIS_ROT_C:
     case MAN_AXIS_ROT_T:
-      return (rv3d->runtime->twdrawflag & MAN_ROT_C);
+      return (rv3d.runtime->twdrawflag & MAN_ROT_C);
     case MAN_AXIS_SCALE_X:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_X);
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_X);
     case MAN_AXIS_SCALE_Y:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_Y);
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_Y);
     case MAN_AXIS_SCALE_Z:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_Z);
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_Z);
     case MAN_AXIS_SCALE_C:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_C &&
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_C &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_TRANSLATE) == 0);
     case MAN_AXIS_TRANS_XY:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_X && rv3d->runtime->twdrawflag & MAN_TRANS_Y &&
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_X && rv3d.runtime->twdrawflag & MAN_TRANS_Y &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
     case MAN_AXIS_TRANS_YZ:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_Y && rv3d->runtime->twdrawflag & MAN_TRANS_Z &&
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_Y && rv3d.runtime->twdrawflag & MAN_TRANS_Z &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
     case MAN_AXIS_TRANS_ZX:
-      return (rv3d->runtime->twdrawflag & MAN_TRANS_Z && rv3d->runtime->twdrawflag & MAN_TRANS_X &&
+      return (rv3d.runtime->twdrawflag & MAN_TRANS_Z && rv3d.runtime->twdrawflag & MAN_TRANS_X &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
     case MAN_AXIS_SCALE_XY:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_X && rv3d->runtime->twdrawflag & MAN_SCALE_Y &&
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_X && rv3d.runtime->twdrawflag & MAN_SCALE_Y &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_TRANSLATE) == 0 &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
     case MAN_AXIS_SCALE_YZ:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_Y && rv3d->runtime->twdrawflag & MAN_SCALE_Z &&
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_Y && rv3d.runtime->twdrawflag & MAN_SCALE_Z &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_TRANSLATE) == 0 &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
     case MAN_AXIS_SCALE_ZX:
-      return (rv3d->runtime->twdrawflag & MAN_SCALE_Z && rv3d->runtime->twdrawflag & MAN_SCALE_X &&
+      return (rv3d.runtime->twdrawflag & MAN_SCALE_Z && rv3d.runtime->twdrawflag & MAN_SCALE_X &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_TRANSLATE) == 0 &&
               (twtype & V3D_GIZMO_SHOW_OBJECT_ROTATE) == 0);
   }
@@ -445,68 +445,68 @@ static void gizmo_get_axis_constraint(const int axis_idx, bool r_axis[3])
 /** \name Transform Bounds Calculation
  * \{ */
 
-static void reset_tw_center(TransformBounds *tbounds)
+static void reset_tw_center(TransformBounds &tbounds)
 {
-  INIT_MINMAX(tbounds->min, tbounds->max);
-  zero_v3(tbounds->center);
+  INIT_MINMAX(tbounds.min, tbounds.max);
+  zero_v3(tbounds.center);
 
   for (int i = 0; i < 3; i++) {
-    tbounds->axis_min[i] = +FLT_MAX;
-    tbounds->axis_max[i] = -FLT_MAX;
+    tbounds.axis_min[i] = +FLT_MAX;
+    tbounds.axis_max[i] = -FLT_MAX;
   }
 }
 
 /**
  * Transform widget center calc helper for below.
  */
-static void calc_tw_center(TransformBounds *tbounds, const float co[3])
+static void calc_tw_center(TransformBounds &tbounds, const float co[3])
 {
-  minmax_v3v3_v3(tbounds->min, tbounds->max, co);
-  add_v3_v3(tbounds->center, co);
+  minmax_v3v3_v3(tbounds.min, tbounds.max, co);
+  add_v3_v3(tbounds.center, co);
 
   for (int i = 0; i < 3; i++) {
-    const float d = dot_v3v3(tbounds->axis[i], co);
-    tbounds->axis_min[i] = min_ff(d, tbounds->axis_min[i]);
-    tbounds->axis_max[i] = max_ff(d, tbounds->axis_max[i]);
+    const float d = dot_v3v3(tbounds.axis[i], co);
+    tbounds.axis_min[i] = min_ff(d, tbounds.axis_min[i]);
+    tbounds.axis_max[i] = max_ff(d, tbounds.axis_max[i]);
   }
 }
 
-static void protectflag_to_drawflags(short protectflag, short *drawflags)
+static void protectflag_to_drawflags(short protectflag, short &drawflags)
 {
   if (protectflag & OB_LOCK_LOCX) {
-    *drawflags &= ~MAN_TRANS_X;
+    drawflags &= ~MAN_TRANS_X;
   }
   if (protectflag & OB_LOCK_LOCY) {
-    *drawflags &= ~MAN_TRANS_Y;
+    drawflags &= ~MAN_TRANS_Y;
   }
   if (protectflag & OB_LOCK_LOCZ) {
-    *drawflags &= ~MAN_TRANS_Z;
+    drawflags &= ~MAN_TRANS_Z;
   }
 
   if (protectflag & OB_LOCK_ROTX) {
-    *drawflags &= ~MAN_ROT_X;
+    drawflags &= ~MAN_ROT_X;
   }
   if (protectflag & OB_LOCK_ROTY) {
-    *drawflags &= ~MAN_ROT_Y;
+    drawflags &= ~MAN_ROT_Y;
   }
   if (protectflag & OB_LOCK_ROTZ) {
-    *drawflags &= ~MAN_ROT_Z;
+    drawflags &= ~MAN_ROT_Z;
   }
 
   if (protectflag & OB_LOCK_SCALEX) {
-    *drawflags &= ~MAN_SCALE_X;
+    drawflags &= ~MAN_SCALE_X;
   }
   if (protectflag & OB_LOCK_SCALEY) {
-    *drawflags &= ~MAN_SCALE_Y;
+    drawflags &= ~MAN_SCALE_Y;
   }
   if (protectflag & OB_LOCK_SCALEZ) {
-    *drawflags &= ~MAN_SCALE_Z;
+    drawflags &= ~MAN_SCALE_Z;
   }
 }
 
 /* Similar to #transform_object_deform_pose_armature_get but does not check visibility. */
 static Object *gizmo_3d_transform_space_object_get(const Main &bmain,
-                                                   Scene *scene,
+                                                   const Scene *scene,
                                                    ViewLayer *view_layer)
 {
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
@@ -535,7 +535,7 @@ static Object *gizmo_3d_transform_space_object_get(const Main &bmain,
  * \param r_mat: Returns the space matrix of the coordinates.
  * \param r_drawflags: Drawing flags for gizmos. Usually stored in #RegionView3D::drawflags.
  */
-static int gizmo_3d_foreach_selected(const bContext *C,
+static int gizmo_3d_foreach_selected(const bContext &C,
                                      const short orient_index,
                                      const bool use_curve_handles,
                                      const bool use_only_center,
@@ -553,14 +553,14 @@ static int gizmo_3d_foreach_selected(const bContext *C,
         user_fn(co);
       };
 
-  ScrArea *area = CTX_wm_area(C);
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  ScrArea &area = *CTX_wm_area(C);
+  const Main *bmain = CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
   /* TODO(sergey): This function is used from operator's modal() and from gizmo's refresh().
    * Is it fine to possibly evaluate dependency graph here? */
-  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
+  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  const View3D *v3d = area.spacedata.first_as<View3D>();
   int a, totsel = 0;
 
   Object *ob = gizmo_3d_transform_space_object_get(*bmain, scene, view_layer);
@@ -583,8 +583,8 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     ob = obedit;
     if (obedit->type == OB_MESH) {
       FOREACH_EDIT_OBJECT_BEGIN (ob_iter, use_mat_local) {
-        BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
-        if (bm->totvertsel == 0) {
+        BMesh &bm = *BKE_editmesh_bmesh_ensure(ob_iter);
+        if (bm.totvertsel == 0) {
           continue;
         }
 
@@ -597,7 +597,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
               mat_local, obedit->world_to_object().ptr(), ob_iter->object_to_world().ptr());
         }
 
-        BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+        BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
           if (!BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
             if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
               run_coord_with_matrix(eve->co, use_mat_local, mat_local);
@@ -610,15 +610,15 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     } /* End editmesh. */
     else if (obedit->type == OB_ARMATURE) {
       FOREACH_EDIT_OBJECT_BEGIN (ob_iter, use_mat_local) {
-        bArmature *arm = id_cast<bArmature *>(ob_iter->data);
+        const bArmature &arm = *id_cast<bArmature *>(ob_iter->data);
 
         float mat_local[4][4];
         if (use_mat_local) {
           mul_m4_m4m4(
               mat_local, obedit->world_to_object().ptr(), ob_iter->object_to_world().ptr());
         }
-        for (EditBone &ebo : *arm->edbo) {
-          if (animrig::bone_is_visible(arm, &ebo)) {
+        for (const EditBone &ebo : *arm.edbo) {
+          if (animrig::bone_is_visible(&arm, &ebo)) {
             if (ebo.flag & BONE_TIPSEL) {
               run_coord_with_matrix(ebo.tail, use_mat_local, mat_local);
               totsel++;
@@ -626,7 +626,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
             if ((ebo.flag & BONE_ROOTSEL) &&
                 /* Don't include same point multiple times. */
                 ((ebo.flag & BONE_CONNECTED) && (ebo.parent != nullptr) &&
-                 (ebo.parent->flag & BONE_TIPSEL) && animrig::bone_is_visible(arm, ebo.parent)) ==
+                 (ebo.parent->flag & BONE_TIPSEL) && animrig::bone_is_visible(&arm, ebo.parent)) ==
                     0)
             {
               run_coord_with_matrix(ebo.head, use_mat_local, mat_local);
@@ -636,7 +636,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
                 if (ebo.flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL)) {
                   if (ebo.flag & BONE_EDITMODE_LOCKED) {
                     protectflag_to_drawflags(OB_LOCK_LOC | OB_LOCK_ROT | OB_LOCK_SCALE,
-                                             r_drawflags);
+                                             *r_drawflags);
                   }
                 }
               }
@@ -648,10 +648,10 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     }
     else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
       FOREACH_EDIT_OBJECT_BEGIN (ob_iter, use_mat_local) {
-        Curve *cu = id_cast<Curve *>(ob_iter->data);
-        BezTriple *bezt;
-        BPoint *bp;
-        ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+        Curve &cu = *id_cast<Curve *>(ob_iter->data);
+        const BezTriple *bezt;
+        const BPoint *bp;
+        ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
 
         float mat_local[4][4];
         if (use_mat_local) {
@@ -659,7 +659,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
               mat_local, obedit->world_to_object().ptr(), ob_iter->object_to_world().ptr());
         }
 
-        Nurb *nu = nurbs->first();
+        const Nurb *nu = nurbs.first();
         while (nu) {
           if (nu->type == CU_BEZIER) {
             bezt = nu->bezt;
@@ -712,7 +712,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     }
     else if (obedit->type == OB_MBALL) {
       FOREACH_EDIT_OBJECT_BEGIN (ob_iter, use_mat_local) {
-        MetaBall *mb = id_cast<MetaBall *>(ob_iter->data);
+        const MetaBall &mb = *id_cast<MetaBall *>(ob_iter->data);
 
         float mat_local[4][4];
         if (use_mat_local) {
@@ -720,7 +720,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
               mat_local, obedit->world_to_object().ptr(), ob_iter->object_to_world().ptr());
         }
 
-        for (MetaElem &ml : *mb->editelems) {
+        for (const MetaElem &ml : *mb.editelems) {
           if (ml.flag & SELECT) {
             run_coord_with_matrix(&ml.x, use_mat_local, mat_local);
             totsel++;
@@ -731,9 +731,9 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     }
     else if (obedit->type == OB_LATTICE) {
       FOREACH_EDIT_OBJECT_BEGIN (ob_iter, use_mat_local) {
-        Lattice *lt = (id_cast<Lattice *>(ob_iter->data))->editlatt->latt;
-        BPoint *bp = lt->def;
-        a = lt->pntsu * lt->pntsv * lt->pntsw;
+        const Lattice &lt = *(id_cast<Lattice *>(ob_iter->data))->editlatt->latt;
+        const BPoint *bp = lt.def;
+        a = lt.pntsu * lt.pntsv * lt.pntsw;
 
         float mat_local[4][4];
         if (use_mat_local) {
@@ -866,30 +866,30 @@ static int gizmo_3d_foreach_selected(const bContext *C,
   else if (ob && (ob->mode & OB_MODE_POSE)) {
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
 
-    const Main *bmain = CTX_data_main(C);
-    Vector<Object *> objects = BKE_object_pose_array_get(*bmain, scene, view_layer, v3d);
+    const Main &bmain = *CTX_data_main(&C);
+    Vector<Object *> objects = BKE_object_pose_array_get(bmain, scene, view_layer, v3d);
 
     for (Object *ob_iter : objects) {
       const bool use_mat_local = (ob_iter != ob);
       /* Mislead counting bones... bah. We don't know the gizmo mode, could be mixed. */
       const int mode = TFM_ROTATION;
 
-      transform_convert_pose_transflags_update(ob_iter, mode, V3D_AROUND_CENTER_BOUNDS);
+      transform_convert_pose_transflags_update(*ob_iter, mode, V3D_AROUND_CENTER_BOUNDS);
 
       float mat_local[4][4];
       if (use_mat_local) {
         mul_m4_m4m4(mat_local, ob->world_to_object().ptr(), ob_iter->object_to_world().ptr());
       }
 
-      bArmature *arm = id_cast<bArmature *>(ob_iter->data);
+      const bArmature *arm = id_cast<bArmature *>(ob_iter->data);
       /* Use channels to get stats. */
-      for (bPoseChannel &pchan : ob_iter->pose->chanbase) {
+      for (const bPoseChannel &pchan : ob_iter->pose->chanbase) {
         if (!(pchan.runtime.flag & POSE_RUNTIME_TRANSFORM)) {
           continue;
         }
 
         float pchan_pivot[3];
-        BKE_pose_channel_transform_location(arm, &pchan, pchan_pivot);
+        BKE_pose_channel_transform_location(*arm, pchan, pchan_pivot);
         run_coord_with_matrix(pchan_pivot, use_mat_local, mat_local);
         totsel++;
 
@@ -897,7 +897,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
           /* Protect-flags apply to local space in pose mode, so only let them influence axis
            * visibility if we show the global orientation, otherwise it's confusing. */
           if (ELEM(orient_index, V3D_ORIENT_LOCAL, V3D_ORIENT_GIMBAL)) {
-            protectflag_to_drawflags(pchan.protectflag, r_drawflags);
+            protectflag_to_drawflags(pchan.protectflag, *r_drawflags);
           }
         }
       }
@@ -959,9 +959,9 @@ static int gizmo_3d_foreach_selected(const bContext *C,
   }
 
   else if (ob && ob->mode & OB_MODE_PARTICLE_EDIT) {
-    PTCacheEdit *edit = PE_get_current(depsgraph, scene, ob);
-    PTCacheEditPoint *point;
-    PTCacheEditKey *ek;
+    const PTCacheEdit *edit = PE_get_current(depsgraph, *scene, ob);
+    const PTCacheEditPoint *point;
+    const PTCacheEditKey *ek;
     int k;
 
     if (edit) {
@@ -981,10 +981,10 @@ static int gizmo_3d_foreach_selected(const bContext *C,
     }
   }
   else {
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(&C);
 
     /* We need the one selected object, if its not active. */
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
     {
       Base *base = BKE_view_layer_active_base_get(view_layer);
       ob = base ? base->object : nullptr;
@@ -1004,7 +1004,7 @@ static int gizmo_3d_foreach_selected(const bContext *C,
       /* Get the boundbox out of the evaluated object. */
       std::optional<std::array<float3, 8>> bb;
       if (use_only_center == false) {
-        if (std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(base.object)) {
+        if (std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(*base.object)) {
           bb.emplace(bounds::corners(*bounds));
         }
       }
@@ -1025,10 +1025,10 @@ static int gizmo_3d_foreach_selected(const bContext *C,
           /* Ignore scale/rotate lock flag while global orientation is active.
            * Otherwise when object is rotated, global and local axes are misaligned, implying wrong
            * axis as hidden/locked, see: !133286. */
-          protectflag_to_drawflags(base.object->protectflag & OB_LOCK_LOC, r_drawflags);
+          protectflag_to_drawflags(base.object->protectflag & OB_LOCK_LOC, *r_drawflags);
         }
         else if (ELEM(orient_index, V3D_ORIENT_LOCAL, V3D_ORIENT_GIMBAL)) {
-          protectflag_to_drawflags(base.object->protectflag, r_drawflags);
+          protectflag_to_drawflags(base.object->protectflag, *r_drawflags);
         }
       }
     }
@@ -1041,57 +1041,57 @@ static int gizmo_3d_foreach_selected(const bContext *C,
   return totsel;
 }
 
-int calc_gizmo_stats(const bContext *C,
-                     const TransformCalcParams *params,
-                     TransformBounds *tbounds,
+int calc_gizmo_stats(const bContext &C,
+                     const TransformCalcParams &params,
+                     TransformBounds &tbounds,
                      RegionView3D *rv3d)
 {
-  const Main *bmain = CTX_data_main(C);
-  ScrArea *area = CTX_wm_area(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
+  const Main &bmain = *CTX_data_main(&C);
+  ScrArea &area = *CTX_wm_area(C);
+  Scene &scene = *CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  const View3D *v3d = area.spacedata.first_as<View3D>();
   int totsel = 0;
 
-  const int pivot_point = scene->toolsettings->transform_pivot_point;
-  const short orient_index = params->orientation_index ?
-                                 (params->orientation_index - 1) :
+  const int pivot_point = scene.toolsettings->transform_pivot_point;
+  const short orient_index = params.orientation_index ?
+                                 (params.orientation_index - 1) :
                                  BKE_scene_orientation_get_index(scene, SCE_ORIENT_DEFAULT);
 
-  Object *ob = gizmo_3d_transform_space_object_get(*bmain, scene, view_layer);
+  Object *ob = gizmo_3d_transform_space_object_get(bmain, &scene, view_layer);
   Object *obedit = OBEDIT_FROM_OBACT(ob);
 
-  tbounds->use_matrix_space = false;
-  unit_m3(tbounds->axis);
+  tbounds.use_matrix_space = false;
+  unit_m3(tbounds.axis);
 
   /* Global, local or normal orientation?
    * if we could check 'totsel' now, this should be skipped with no selection. */
   if (ob) {
     float mat[3][3];
     calc_orientation_from_type_ex(
-        *bmain, scene, view_layer, v3d, rv3d, ob, obedit, orient_index, pivot_point, mat);
-    copy_m3_m3(tbounds->axis, mat);
+        bmain, &scene, view_layer, v3d, rv3d, ob, obedit, orient_index, pivot_point, mat);
+    copy_m3_m3(tbounds.axis, mat);
   }
 
   reset_tw_center(tbounds);
 
   if (rv3d) {
     /* Transform widget centroid/center. */
-    copy_m4_m3(rv3d->runtime->twmat, tbounds->axis);
+    copy_m4_m3(rv3d->runtime->twmat, tbounds.axis);
     rv3d->runtime->twdrawflag = short(0xFFFF);
   }
 
-  if (params->use_local_axis && (ob && ob->mode & (OB_MODE_EDIT | OB_MODE_POSE))) {
+  if (params.use_local_axis && (ob && ob->mode & (OB_MODE_EDIT | OB_MODE_POSE))) {
     const float4x4 &ob_mat = ob->object_to_world();
     float diff_mat[3][3];
     copy_m3_m4(diff_mat, ob_mat.ptr());
     normalize_m3(diff_mat);
     invert_m3(diff_mat);
-    mul_m3_m3_pre(tbounds->axis, diff_mat);
-    normalize_m3(tbounds->axis);
+    mul_m3_m3_pre(tbounds.axis, diff_mat);
+    normalize_m3(tbounds.axis);
 
-    tbounds->use_matrix_space = true;
-    copy_m4_m4(tbounds->matrix_space, ob_mat.ptr());
+    tbounds.use_matrix_space = true;
+    copy_m4_m4(tbounds.matrix_space, ob_mat.ptr());
   }
 
   const auto gizmo_3d_tbounds_calc_fn = [&](const float3 &co) { calc_tw_center(tbounds, co); };
@@ -1099,22 +1099,22 @@ int calc_gizmo_stats(const bContext *C,
   totsel = gizmo_3d_foreach_selected(C,
                                      orient_index,
                                      (pivot_point != V3D_AROUND_LOCAL_ORIGINS),
-                                     params->use_only_center,
+                                     params.use_only_center,
                                      gizmo_3d_tbounds_calc_fn,
                                      nullptr,
                                      rv3d ? &rv3d->runtime->twdrawflag : nullptr);
 
   if (totsel) {
-    mul_v3_fl(tbounds->center, 1.0f / float(totsel)); /* Centroid! */
+    mul_v3_fl(tbounds.center, 1.0f / float(totsel)); /* Centroid! */
 
     if (obedit || (ob && (ob->mode & (OB_MODE_POSE | OB_MODE_SCULPT)))) {
       const float4x4 &ob_mat = ob->object_to_world();
       if (ob->mode & OB_MODE_POSE) {
         invert_m4_m4(ob->runtime->world_to_object.ptr(), ob_mat.ptr());
       }
-      mul_m4_v3(ob_mat.ptr(), tbounds->center);
-      mul_m4_v3(ob_mat.ptr(), tbounds->min);
-      mul_m4_v3(ob_mat.ptr(), tbounds->max);
+      mul_m4_v3(ob_mat.ptr(), tbounds.center);
+      mul_m4_v3(ob_mat.ptr(), tbounds.min);
+      mul_m4_v3(ob_mat.ptr(), tbounds.max);
     }
   }
 
@@ -1126,9 +1126,9 @@ int calc_gizmo_stats(const bContext *C,
       zero_v3(rv3d->runtime->tw_axis_max);
     }
     else {
-      copy_m3_m3(rv3d->runtime->tw_axis_matrix, tbounds->axis);
-      copy_v3_v3(rv3d->runtime->tw_axis_min, tbounds->axis_min);
-      copy_v3_v3(rv3d->runtime->tw_axis_max, tbounds->axis_max);
+      copy_m3_m3(rv3d->runtime->tw_axis_matrix, tbounds.axis);
+      copy_v3_v3(rv3d->runtime->tw_axis_min, tbounds.axis_min);
+      copy_v3_v3(rv3d->runtime->tw_axis_max, tbounds.axis_max);
     }
   }
 
@@ -1141,12 +1141,12 @@ int calc_gizmo_stats(const bContext *C,
 /** \name Gizmo Placement
  * \{ */
 
-static void gizmo_get_idot(const RegionView3D *rv3d, float r_idot[3])
+static void gizmo_get_idot(const RegionView3D &rv3d, float r_idot[3])
 {
   float view_vec[3], axis_vec[3];
-  ED_view3d_global_to_vector(rv3d, rv3d->runtime->twmat[3], view_vec);
+  ED_view3d_global_to_vector(rv3d, rv3d.runtime->twmat[3], view_vec);
   for (int i = 0; i < 3; i++) {
-    normalize_v3_v3(axis_vec, rv3d->runtime->twmat[i]);
+    normalize_v3_v3(axis_vec, rv3d.runtime->twmat[i]);
     r_idot[i] = 1.0f - fabsf(dot_v3v3(view_vec, axis_vec));
   }
 }
@@ -1162,17 +1162,17 @@ static bool gizmo_3d_calc_pos(const bContext *C,
       copy_v3_v3(r_pivot_pos, scene->cursor.location);
       return true;
     case V3D_AROUND_ACTIVE: {
-      const Main *bmain = CTX_data_main(C);
+      const Main &bmain = *CTX_data_main(C);
       ViewLayer *view_layer = CTX_data_view_layer(C);
-      BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+      BKE_view_layer_synced_ensure(bmain, scene, view_layer);
       Object *ob = BKE_view_layer_active_object_get(view_layer);
       if (ob != nullptr) {
         if ((ob->mode & OB_MODE_SCULPT) && ob->runtime->sculpt_session) {
-          SculptSession *ss = ob->runtime->sculpt_session;
-          copy_v3_v3(r_pivot_pos, ss->pivot_pos);
+          SculptSession &ss = *ob->runtime->sculpt_session;
+          copy_v3_v3(r_pivot_pos, ss.pivot_pos);
           return true;
         }
-        if (object::calc_active_center(ob, false, r_pivot_pos)) {
+        if (object::calc_active_center(*ob, false, r_pivot_pos)) {
           return true;
         }
       }
@@ -1183,7 +1183,7 @@ static bool gizmo_3d_calc_pos(const bContext *C,
       if (tbounds == nullptr) {
         TransformCalcParams calc_params{};
         calc_params.use_only_center = true;
-        if (calc_gizmo_stats(C, &calc_params, &tbounds_stack, nullptr)) {
+        if (calc_gizmo_stats(*C, calc_params, tbounds_stack, nullptr)) {
           tbounds = &tbounds_stack;
         }
       }
@@ -1204,7 +1204,7 @@ static bool gizmo_3d_calc_pos(const bContext *C,
       const auto gizmo_3d_calc_center_fn = [&](const float3 &co) { add_v3_v3(co_sum, co); };
       const float (*r_mat)[4] = nullptr;
       int totsel;
-      totsel = gizmo_3d_foreach_selected(C,
+      totsel = gizmo_3d_foreach_selected(*C,
                                          0,
                                          (pivot_type != V3D_AROUND_LOCAL_ORIGINS),
                                          true,
@@ -1224,11 +1224,11 @@ static bool gizmo_3d_calc_pos(const bContext *C,
   return false;
 }
 
-void gizmo_prepare_mat(const bContext *C, RegionView3D *rv3d, const TransformBounds *tbounds)
+void gizmo_prepare_mat(const bContext *C, RegionView3D &rv3d, const TransformBounds *tbounds)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   gizmo_3d_calc_pos(
-      C, scene, tbounds, scene->toolsettings->transform_pivot_point, rv3d->runtime->twmat[3]);
+      C, &scene, tbounds, scene.toolsettings->transform_pivot_point, rv3d.runtime->twmat[3]);
 }
 
 /**
@@ -1273,24 +1273,24 @@ static void gizmo_line_range(const int twtype, const short axis_type, float *r_s
 /** \name Message Bus Subscription
  * \{ */
 
-void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
-                                   wmMsgBus *mbus,
-                                   Scene *scene,
-                                   bScreen *screen,
-                                   ScrArea *area,
+void gizmo_xform_message_subscribe(wmGizmoGroup &gzgroup,
+                                   wmMsgBus &mbus,
+                                   Scene &scene,
+                                   bScreen &screen,
+                                   ScrArea &area,
                                    ARegion *region,
-                                   void (*type_fn)(wmGizmoGroupType *))
+                                   void (*type_fn)(wmGizmoGroupType &))
 {
   /* Subscribe to view properties. */
   wmMsgSubscribeValue msg_sub_value_gz_tag_refresh{};
   msg_sub_value_gz_tag_refresh.owner = region;
-  msg_sub_value_gz_tag_refresh.user_data = gzgroup->parent_gzmap;
+  msg_sub_value_gz_tag_refresh.user_data = gzgroup.parent_gzmap;
   msg_sub_value_gz_tag_refresh.notify = WM_gizmo_do_msg_notify_tag_refresh;
 
   int orient_flag = 0;
   if (type_fn == VIEW3D_GGT_xform_gizmo) {
-    GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-    orient_flag = ggd->twtype_init;
+    const GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup.customdata);
+    orient_flag = ggd.twtype_init;
   }
   else if (type_fn == VIEW3D_GGT_xform_cage) {
     orient_flag = V3D_GIZMO_SHOW_OBJECT_SCALE;
@@ -1299,28 +1299,27 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
   else if (type_fn == VIEW3D_GGT_xform_shear) {
     orient_flag = V3D_GIZMO_SHOW_OBJECT_ROTATE;
   }
-  TransformOrientationSlot *orient_slot = BKE_scene_orientation_slot_get_from_flag(scene,
+  TransformOrientationSlot &orient_slot = BKE_scene_orientation_slot_get_from_flag(scene,
                                                                                    orient_flag);
   PointerRNA orient_ref_ptr = RNA_pointer_create_discrete(
-      &scene->id, RNA_TransformOrientationSlot, orient_slot);
-  const ToolSettings *ts = scene->toolsettings;
+      &scene.id, RNA_TransformOrientationSlot, &orient_slot);
+  const ToolSettings &ts = *scene.toolsettings;
 
-  PointerRNA scene_ptr = RNA_id_pointer_create(&scene->id);
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene.id);
   {
     const PropertyRNA *props[] = {
         &rna_Scene_transform_orientation_slots,
     };
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
-      WM_msg_subscribe_rna(mbus, &scene_ptr, props[i], &msg_sub_value_gz_tag_refresh, __func__);
+      WM_msg_subscribe_rna(mbus, scene_ptr, props[i], msg_sub_value_gz_tag_refresh, __func__);
     }
   }
 
-  if ((ts->transform_pivot_point == V3D_AROUND_CURSOR) || (orient_slot->type == V3D_ORIENT_CURSOR))
-  {
+  if ((ts.transform_pivot_point == V3D_AROUND_CURSOR) || (orient_slot.type == V3D_ORIENT_CURSOR)) {
     /* We could be more specific here, for now subscribe to any cursor change. */
     PointerRNA cursor_ptr = RNA_pointer_create_discrete(
-        &scene->id, RNA_View3DCursor, &scene->cursor);
-    WM_msg_subscribe_rna(mbus, &cursor_ptr, nullptr, &msg_sub_value_gz_tag_refresh, __func__);
+        &scene.id, RNA_View3DCursor, &scene.cursor);
+    WM_msg_subscribe_rna(mbus, cursor_ptr, nullptr, msg_sub_value_gz_tag_refresh, __func__);
   }
 
   {
@@ -1331,13 +1330,13 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
       if (props[i]) {
         WM_msg_subscribe_rna(
-            mbus, &orient_ref_ptr, props[i], &msg_sub_value_gz_tag_refresh, __func__);
+            mbus, orient_ref_ptr, props[i], msg_sub_value_gz_tag_refresh, __func__);
       }
     }
   }
 
   PointerRNA toolsettings_ptr = RNA_pointer_create_discrete(
-      &scene->id, RNA_ToolSettings, scene->toolsettings);
+      &scene.id, RNA_ToolSettings, scene.toolsettings);
 
   if (ELEM(type_fn, VIEW3D_GGT_xform_gizmo, VIEW3D_GGT_xform_shear)) {
     const PropertyRNA *props[] = {
@@ -1345,7 +1344,7 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
     };
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
       WM_msg_subscribe_rna(
-          mbus, &toolsettings_ptr, props[i], &msg_sub_value_gz_tag_refresh, __func__);
+          mbus, toolsettings_ptr, props[i], msg_sub_value_gz_tag_refresh, __func__);
     }
   }
 
@@ -1355,23 +1354,23 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
     };
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
       WM_msg_subscribe_rna(
-          mbus, &toolsettings_ptr, props[i], &msg_sub_value_gz_tag_refresh, __func__);
+          mbus, toolsettings_ptr, props[i], msg_sub_value_gz_tag_refresh, __func__);
     }
   }
 
   PointerRNA view3d_ptr = RNA_pointer_create_discrete(
-      &screen->id, RNA_SpaceView3D, area->spacedata.first_);
+      &screen.id, RNA_SpaceView3D, area.spacedata.first_);
 
   if (type_fn == VIEW3D_GGT_xform_gizmo) {
-    GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-    if (ggd->use_twtype_refresh) {
+    const GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup.customdata);
+    if (ggd.use_twtype_refresh) {
       const PropertyRNA *props[] = {
           &rna_SpaceView3D_show_gizmo_object_translate,
           &rna_SpaceView3D_show_gizmo_object_rotate,
           &rna_SpaceView3D_show_gizmo_object_scale,
       };
       for (int i = 0; i < ARRAY_SIZE(props); i++) {
-        WM_msg_subscribe_rna(mbus, &view3d_ptr, props[i], &msg_sub_value_gz_tag_refresh, __func__);
+        WM_msg_subscribe_rna(mbus, view3d_ptr, props[i], msg_sub_value_gz_tag_refresh, __func__);
       }
     }
   }
@@ -1385,8 +1384,8 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
     BLI_assert(0);
   }
 
-  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, &msg_sub_value_gz_tag_refresh);
-  WM_msg_subscribe_rna_anon_prop(mbus, EditBone, lock, &msg_sub_value_gz_tag_refresh);
+  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, msg_sub_value_gz_tag_refresh);
+  WM_msg_subscribe_rna_anon_prop(mbus, EditBone, lock, msg_sub_value_gz_tag_refresh);
 }
 
 /** \} */
@@ -1395,7 +1394,7 @@ void gizmo_xform_message_subscribe(wmGizmoGroup *gzgroup,
 /** \name Transform Gizmo
  * \{ */
 
-static void gizmo_3d_dial_matrixbasis_calc(const ARegion *region,
+static void gizmo_3d_dial_matrixbasis_calc(const ARegion &region,
                                            const float axis[3],
                                            const float center_global[3],
                                            const float mval_init[2],
@@ -1426,14 +1425,14 @@ static void gizmo_3d_dial_matrixbasis_calc(const ARegion *region,
 
 static void rotation_get_fn(const wmGizmo * /*gz*/, wmGizmoProperty *gz_prop, void *value)
 {
-  const GizmoGroup *ggd = static_cast<const GizmoGroup *>(gz_prop->custom_func.user_data);
-  *static_cast<float *>(value) = ggd->rotation;
+  const GizmoGroup &ggd = *static_cast<const GizmoGroup *>(gz_prop->custom_func.user_data);
+  *static_cast<float *>(value) = ggd.rotation;
 }
 
 static void rotation_set_fn(const wmGizmo * /*gz*/, wmGizmoProperty *gz_prop, const void *value)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz_prop->custom_func.user_data);
-  ggd->rotation = *static_cast<const float *>(value);
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz_prop->custom_func.user_data);
+  ggd.rotation = *static_cast<const float *>(value);
 }
 
 static void gizmo_3d_setup_default_matrix(wmGizmo *axis, const int axis_idx)
@@ -1526,7 +1525,7 @@ static void gizmo_3d_setup_draw_default(wmGizmo *axis, const int axis_idx)
     case MAN_AXIS_TRANS_C:
       RNA_enum_set(axis->ptr, "draw_style", ED_GIZMO_PRIMITIVE_STYLE_CIRCLE);
       RNA_boolean_set(axis->ptr, "draw_inner", false);
-      WM_gizmo_set_scale(axis, 0.2f);
+      WM_gizmo_set_scale(*axis, 0.2f);
 
       /* Prevent axis gizmos overlapping the center point, see: #63744. */
       axis->select_bias = 2.0f;
@@ -1537,7 +1536,7 @@ static void gizmo_3d_setup_draw_default(wmGizmo *axis, const int axis_idx)
 
       /* Use 6 since this is '1.2' if the main scale is 0.2. */
       RNA_float_set(axis->ptr, "arc_inner_factor", 6.0f);
-      WM_gizmo_set_scale(axis, 0.2f);
+      WM_gizmo_set_scale(*axis, 0.2f);
 
       /* Prevent axis gizmos overlapping the center point, see: #63744. */
       axis->select_bias = -2.0f;
@@ -1553,7 +1552,7 @@ static void gizmo_3d_setup_draw_default(wmGizmo *axis, const int axis_idx)
     case MAN_AXIS_ROT_C:
       RNA_enum_set(axis->ptr, "draw_options", ED_GIZMO_DIAL_DRAW_FLAG_NOP);
       WM_gizmo_set_flag(axis, WM_GIZMO_DRAW_VALUE, true);
-      WM_gizmo_set_scale(axis, 1.2f);
+      WM_gizmo_set_scale(*axis, 1.2f);
       break;
     case MAN_AXIS_ROT_T:
       RNA_enum_set(axis->ptr, "draw_options", ED_GIZMO_DIAL_DRAW_FLAG_FILL);
@@ -1568,7 +1567,7 @@ static void gizmo_3d_setup_draw_default(wmGizmo *axis, const int axis_idx)
     case MAN_AXIS_TRANS_Z:
     case MAN_AXIS_SCALE_X:
     case MAN_AXIS_SCALE_Y:
-      WM_gizmo_set_line_width(axis, GIZMO_AXIS_LINE_WIDTH);
+      WM_gizmo_set_line_width(*axis, GIZMO_AXIS_LINE_WIDTH);
       break;
     case MAN_AXIS_TRANS_XY:
     case MAN_AXIS_TRANS_YZ:
@@ -1576,16 +1575,16 @@ static void gizmo_3d_setup_draw_default(wmGizmo *axis, const int axis_idx)
     case MAN_AXIS_SCALE_XY:
     case MAN_AXIS_SCALE_YZ:
     case MAN_AXIS_SCALE_ZX:
-      WM_gizmo_set_line_width(axis, 1.0f);
+      WM_gizmo_set_line_width(*axis, 1.0f);
       break;
     case MAN_AXIS_ROT_X:
     case MAN_AXIS_ROT_Y:
     case MAN_AXIS_ROT_Z:
       /* Increased line width for better display. */
-      WM_gizmo_set_line_width(axis, GIZMO_AXIS_LINE_WIDTH + 1.0f);
+      WM_gizmo_set_line_width(*axis, GIZMO_AXIS_LINE_WIDTH + 1.0f);
       break;
     default:
-      WM_gizmo_set_line_width(axis, GIZMO_AXIS_LINE_WIDTH);
+      WM_gizmo_set_line_width(*axis, GIZMO_AXIS_LINE_WIDTH);
       break;
   }
 
@@ -1664,7 +1663,7 @@ static void gizmo_3d_setup_draw_modal(wmGizmo *axis, const int axis_idx, const i
       RNA_enum_set(axis->ptr,
                    "draw_options",
                    ED_GIZMO_ARROW_DRAW_FLAG_STEM | ED_GIZMO_ARROW_DRAW_FLAG_ORIGIN);
-      WM_gizmo_set_matrix_offset_location(axis, start_co);
+      WM_gizmo_set_matrix_offset_location(*axis, start_co);
       WM_gizmo_set_flag(axis, WM_GIZMO_DRAW_OFFSET_SCALE, false);
       break;
     }
@@ -1695,13 +1694,13 @@ static void gizmo_3d_setup_draw_modal(wmGizmo *axis, const int axis_idx, const i
   }
 }
 
-static GizmoGroup *gizmogroup_init(wmGizmoGroup *gzgroup)
+static GizmoGroup &gizmogroup_init(wmGizmoGroup &gzgroup)
 {
   GizmoGroup *ggd = MEM_new_zeroed<GizmoGroup>(__func__);
 
-  const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
-  const wmGizmoType *gzt_dial = WM_gizmotype_find("GIZMO_GT_dial_3d", true);
-  const wmGizmoType *gzt_prim = WM_gizmotype_find("GIZMO_GT_primitive_3d", true);
+  const wmGizmoType &gzt_arrow = *WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
+  const wmGizmoType &gzt_dial = *WM_gizmotype_find("GIZMO_GT_dial_3d", true);
+  const wmGizmoType &gzt_prim = *WM_gizmotype_find("GIZMO_GT_primitive_3d", true);
 
   wmGizmoPropertyFnParams params{};
   params.value_get_fn = rotation_get_fn;
@@ -1760,7 +1759,7 @@ static GizmoGroup *gizmogroup_init(wmGizmoGroup *gzgroup)
   }
   MAN_ITER_AXES_END;
 
-  return ggd;
+  return *ggd;
 }
 
 /**
@@ -1776,8 +1775,8 @@ static wmOperatorStatus gizmo_modal(bContext *C,
     return OPERATOR_RUNNING_MODAL;
   }
 
-  ARegion *region = CTX_wm_region(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  ARegion &region = *CTX_wm_region(*C);
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   wmGizmoGroup *gzgroup = widget->parent_gzgroup;
 
   /* Recalculating the orientation has two problems.
@@ -1793,26 +1792,26 @@ static wmOperatorStatus gizmo_modal(bContext *C,
 
     TransformCalcParams calc_params{};
     calc_params.use_only_center = true;
-    if (calc_gizmo_stats(C, &calc_params, &tbounds, rv3d)) {
-      gizmo_prepare_mat(C, rv3d, &tbounds);
+    if (calc_gizmo_stats(*C, calc_params, tbounds, rv3d)) {
+      gizmo_prepare_mat(C, *rv3d, &tbounds);
       for (wmGizmo &gz : gzgroup->gizmos) {
-        WM_gizmo_set_matrix_location(&gz, rv3d->runtime->twmat[3]);
+        WM_gizmo_set_matrix_location(gz, rv3d->runtime->twmat[3]);
       }
     }
   }
   else {
-    wmWindow *win = CTX_wm_window(C);
+    wmWindow *win = CTX_wm_window(*C);
     wmOperator *op = nullptr;
     for (const wmGizmoOpElem &gzop : widget->op_data) {
-      op = WM_operator_find_modal_by_type(win, gzop.type);
+      op = WM_operator_find_modal_by_type(*win, gzop.type);
       if (op != nullptr) {
         break;
       }
     }
 
     if (op != nullptr) {
-      GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-      const int axis_idx = BLI_array_findindex(ggd->gizmos, ARRAY_SIZE(ggd->gizmos), &widget);
+      GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup->customdata);
+      const int axis_idx = BLI_array_findindex(ggd.gizmos, ARRAY_SIZE(ggd.gizmos), &widget);
       const short axis_type = gizmo_get_axis_type(axis_idx);
 
       float twmat[4][4];
@@ -1823,27 +1822,27 @@ static wmOperatorStatus gizmo_modal(bContext *C,
 
       if (axis_type == MAN_AXES_SCALE) {
         scale = scale_buf;
-        transform_final_value_get(static_cast<const TransInfo *>(op->customdata), scale, 3);
+        transform_final_value_get(*static_cast<const TransInfo *>(op->customdata), scale, 3);
         update = true;
       }
       else if (axis_type == MAN_AXES_ROTATE) {
         transform_final_value_get(
-            static_cast<const TransInfo *>(op->customdata), &ggd->rotation, 1);
-        if (widget != ggd->gizmos[MAN_AXIS_ROT_C]) {
-          ggd->rotation *= -1;
+            *static_cast<const TransInfo *>(op->customdata), &ggd.rotation, 1);
+        if (widget != ggd.gizmos[MAN_AXIS_ROT_C]) {
+          ggd.rotation *= -1;
         }
         RNA_float_set(
             widget->ptr,
             "incremental_angle",
-            transform_snap_increment_get(static_cast<const TransInfo *>(op->customdata)));
+            transform_snap_increment_get(*static_cast<const TransInfo *>(op->customdata)));
       }
-      else if (transform_apply_matrix(static_cast<TransInfo *>(op->customdata), twmat)) {
+      else if (transform_apply_matrix(*static_cast<TransInfo *>(op->customdata), twmat)) {
         update = true;
       }
 
       if (update) {
-        gizmogroup_refresh_from_matrix(gzgroup, twmat, scale, true);
-        ED_region_tag_redraw_editor_overlays(region);
+        gizmogroup_refresh_from_matrix(*gzgroup, twmat, scale, true);
+        ED_region_tag_redraw_editor_overlays(&region);
       }
     }
   }
@@ -1851,12 +1850,12 @@ static wmOperatorStatus gizmo_modal(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmogroup_init_properties_from_twtype(wmGizmoGroup *gzgroup)
+static void gizmogroup_init_properties_from_twtype(wmGizmoGroup &gzgroup)
 {
   struct {
     wmOperatorType *translate, *rotate, *trackball, *resize;
   } ot_store = {nullptr};
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
+  const GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup.customdata);
 
   MAN_ITER_AXES_BEGIN (axis, axis_idx) {
     const short axis_type = gizmo_get_axis_type(axis_idx);
@@ -1866,7 +1865,7 @@ static void gizmogroup_init_properties_from_twtype(wmGizmoGroup *gzgroup)
     gizmo_get_axis_constraint(axis_idx, constraint_axis);
 
     /* Custom handler! */
-    WM_gizmo_set_fn_custom_modal(axis, gizmo_modal);
+    WM_gizmo_set_fn_custom_modal(*axis, gizmo_modal);
 
     gizmo_3d_setup_draw_from_twtype(axis, axis_idx, ggd->twtype);
 
@@ -1875,7 +1874,7 @@ static void gizmogroup_init_properties_from_twtype(wmGizmoGroup *gzgroup)
         if (ot_store.translate == nullptr) {
           ot_store.translate = WM_operatortype_find("TRANSFORM_OT_translate", true);
         }
-        ptr = WM_gizmo_operator_set(axis, 0, ot_store.translate, nullptr);
+        ptr = &WM_gizmo_operator_set(*axis, 0, *ot_store.translate, nullptr);
         break;
       case MAN_AXES_ROTATE: {
         wmOperatorType *ot_rotate;
@@ -1891,14 +1890,14 @@ static void gizmogroup_init_properties_from_twtype(wmGizmoGroup *gzgroup)
           }
           ot_rotate = ot_store.rotate;
         }
-        ptr = WM_gizmo_operator_set(axis, 0, ot_rotate, nullptr);
+        ptr = &WM_gizmo_operator_set(*axis, 0, *ot_rotate, nullptr);
         break;
       }
       case MAN_AXES_SCALE: {
         if (ot_store.resize == nullptr) {
           ot_store.resize = WM_operatortype_find("TRANSFORM_OT_resize", true);
         }
-        ptr = WM_gizmo_operator_set(axis, 0, ot_store.resize, nullptr);
+        ptr = &WM_gizmo_operator_set(*axis, 0, *ot_store.resize, nullptr);
         break;
       }
     }
@@ -1917,39 +1916,39 @@ static void gizmogroup_init_properties_from_twtype(wmGizmoGroup *gzgroup)
   MAN_ITER_AXES_END;
 }
 
-static void WIDGETGROUP_gizmo_setup(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_gizmo_setup(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  GizmoGroup *ggd = gizmogroup_init(gzgroup);
+  GizmoGroup &ggd = gizmogroup_init(gzgroup);
 
-  gzgroup->customdata = ggd;
+  gzgroup.customdata = &ggd;
 
   {
-    ScrArea *area = CTX_wm_area(C);
-    const bToolRef *tref = area->runtime.tool;
+    const ScrArea &area = *CTX_wm_area(*C);
+    const bToolRef *tref = area.runtime.tool;
 
-    ggd->twtype = 0;
+    ggd.twtype = 0;
     if (tref && STREQ(tref->idname, "builtin.move")) {
-      ggd->twtype |= V3D_GIZMO_SHOW_OBJECT_TRANSLATE;
+      ggd.twtype |= V3D_GIZMO_SHOW_OBJECT_TRANSLATE;
     }
     else if (tref && STREQ(tref->idname, "builtin.rotate")) {
-      ggd->twtype |= V3D_GIZMO_SHOW_OBJECT_ROTATE;
+      ggd.twtype |= V3D_GIZMO_SHOW_OBJECT_ROTATE;
     }
     else if (tref && STREQ(tref->idname, "builtin.scale")) {
-      ggd->twtype |= V3D_GIZMO_SHOW_OBJECT_SCALE;
+      ggd.twtype |= V3D_GIZMO_SHOW_OBJECT_SCALE;
     }
     else if (tref && STREQ(tref->idname, "builtin.transform")) {
-      ggd->twtype = V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
-                    V3D_GIZMO_SHOW_OBJECT_SCALE;
+      ggd.twtype = V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
+                   V3D_GIZMO_SHOW_OBJECT_SCALE;
     }
     else {
       /* This is also correct logic for 'builtin.transform', no special check needed. */
       /* Setup all gizmos, they can be toggled via #ToolSettings::gizmo_flag. */
-      ggd->twtype = V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
-                    V3D_GIZMO_SHOW_OBJECT_SCALE;
-      ggd->use_twtype_refresh = true;
+      ggd.twtype = V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
+                   V3D_GIZMO_SHOW_OBJECT_SCALE;
+      ggd.use_twtype_refresh = true;
     }
-    BLI_assert(ggd->twtype != 0);
-    ggd->twtype_init = ggd->twtype;
+    BLI_assert(ggd.twtype != 0);
+    ggd.twtype_init = ggd.twtype;
   }
 
   /* *** set properties for axes *** */
@@ -2002,9 +2001,9 @@ static void gizmo_refresh_from_matrix(wmGizmo *axis,
       copy_m4_m4(axis->matrix_basis, twmat);
       break;
     case MAN_AXIS_SCALE_C:
-      WM_gizmo_set_matrix_location(axis, twmat[3]);
+      WM_gizmo_set_matrix_location(*axis, twmat[3]);
       if (scale) {
-        WM_gizmo_set_scale(axis, 0.2f * scale[0]);
+        WM_gizmo_set_scale(*axis, 0.2f * scale[0]);
       }
       break;
     case MAN_AXIS_ROT_X:
@@ -2016,17 +2015,17 @@ static void gizmo_refresh_from_matrix(wmGizmo *axis,
     case MAN_AXIS_ROT_C:
     case MAN_AXIS_ROT_T:
     default:
-      WM_gizmo_set_matrix_location(axis, twmat[3]);
+      WM_gizmo_set_matrix_location(*axis, twmat[3]);
       break;
   }
 }
 
-static void gizmogroup_refresh_from_matrix(wmGizmoGroup *gzgroup,
+static void gizmogroup_refresh_from_matrix(wmGizmoGroup &gzgroup,
                                            const float twmat[4][4],
                                            const float scale[3],
                                            const bool ignore_hidden)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
+  const GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup.customdata);
 
   MAN_ITER_AXES_BEGIN (axis, axis_idx) {
     if (ignore_hidden && axis->flag & WM_GIZMO_HIDDEN) {
@@ -2037,57 +2036,57 @@ static void gizmogroup_refresh_from_matrix(wmGizmoGroup *gzgroup,
   MAN_ITER_AXES_END;
 }
 
-static void WIDGETGROUP_gizmo_refresh(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_gizmo_refresh(const bContext *C, wmGizmoGroup &gzgroup)
 {
   if (WM_gizmo_group_is_modal(gzgroup)) {
     return;
   }
 
-  ARegion *region = CTX_wm_region(C);
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-  Scene *scene = CTX_data_scene(C);
-  ScrArea *area = CTX_wm_area(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  ARegion &region = *CTX_wm_region(*C);
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup.customdata);
+  Scene &scene = *CTX_data_scene(C);
+  ScrArea &area = *CTX_wm_area(*C);
+  const View3D *v3d = area.spacedata.first_as<View3D>();
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   TransformBounds tbounds;
 
-  if (ggd->use_twtype_refresh) {
-    ggd->twtype = v3d->gizmo_show_object & ggd->twtype_init;
-    if (ggd->twtype != ggd->twtype_prev) {
-      ggd->twtype_prev = ggd->twtype;
+  if (ggd.use_twtype_refresh) {
+    ggd.twtype = v3d->gizmo_show_object & ggd.twtype_init;
+    if (ggd.twtype != ggd.twtype_prev) {
+      ggd.twtype_prev = ggd.twtype;
       gizmogroup_init_properties_from_twtype(gzgroup);
     }
   }
 
-  const int orient_index = BKE_scene_orientation_get_index_from_flag(scene, ggd->twtype_init);
+  const int orient_index = BKE_scene_orientation_get_index_from_flag(scene, ggd.twtype_init);
 
   /* Skip, we don't draw anything anyway. */
   TransformCalcParams calc_params{};
   calc_params.use_only_center = true;
   calc_params.orientation_index = orient_index + 1;
-  if ((ggd->all_hidden = (calc_gizmo_stats(C, &calc_params, &tbounds, rv3d) == 0))) {
+  if ((ggd.all_hidden = (calc_gizmo_stats(*C, calc_params, tbounds, rv3d) == 0))) {
     return;
   }
 
   gizmo_3d_calc_pos(
-      C, scene, &tbounds, scene->toolsettings->transform_pivot_point, rv3d->runtime->twmat[3]);
+      C, &scene, &tbounds, scene.toolsettings->transform_pivot_point, rv3d->runtime->twmat[3]);
 
   gizmogroup_refresh_from_matrix(gzgroup, rv3d->runtime->twmat, nullptr, false);
 }
 
-static void WIDGETGROUP_gizmo_message_subscribe(const bContext *C,
-                                                wmGizmoGroup *gzgroup,
+static void WIDGETGROUP_gizmo_message_subscribe(const bContext &C,
+                                                wmGizmoGroup &gzgroup,
                                                 wmMsgBus *mbus)
 {
-  Scene *scene = CTX_data_scene(C);
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
+  Scene &scene = *CTX_data_scene(&C);
+  bScreen &screen = *CTX_wm_screen(C);
+  ScrArea &area = *CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
   gizmo_xform_message_subscribe(
-      gzgroup, mbus, scene, screen, area, region, VIEW3D_GGT_xform_gizmo);
+      gzgroup, *mbus, scene, screen, area, region, VIEW3D_GGT_xform_gizmo);
 }
 
-static void gizmogroup_hide_all(GizmoGroup *ggd)
+static void gizmogroup_hide_all(const GizmoGroup *ggd)
 {
   MAN_ITER_AXES_BEGIN (axis, axis_idx) {
     WM_gizmo_set_flag(axis, WM_GIZMO_HIDDEN, true);
@@ -2095,15 +2094,15 @@ static void gizmogroup_hide_all(GizmoGroup *ggd)
   MAN_ITER_AXES_END;
 }
 
-static void WIDGETGROUP_gizmo_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_gizmo_draw_prepare(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
+  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup.customdata);
   // ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   // View3D *v3d =static_cast< View3D *> (area->spacedata.first);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   float viewinv_m3[3][3];
-  copy_m3_m4(viewinv_m3, rv3d->viewinv);
+  copy_m3_m4(viewinv_m3, rv3d.viewinv);
   float idot[3];
 
   /* Re-calculate hidden unless modal. */
@@ -2111,7 +2110,7 @@ static void WIDGETGROUP_gizmo_draw_prepare(const bContext *C, wmGizmoGroup *gzgr
 
   /* When looking through a selected camera, the gizmo can be at the
    * exact same position as the view, skip so we don't break selection. */
-  if (ggd->all_hidden || fabsf(ED_view3d_pixel_size(rv3d, rv3d->runtime->twmat[3])) < 5e-7f) {
+  if (ggd->all_hidden || fabsf(ED_view3d_pixel_size(rv3d, rv3d.runtime->twmat[3])) < 5e-7f) {
     if (!is_modal) {
       gizmogroup_hide_all(ggd);
     }
@@ -2143,58 +2142,58 @@ static void WIDGETGROUP_gizmo_draw_prepare(const bContext *C, wmGizmoGroup *gzgr
         case MAN_AXIS_ROT_C:
         case MAN_AXIS_SCALE_C:
         case MAN_AXIS_ROT_T:
-          WM_gizmo_set_matrix_rotation_from_z_axis(axis, rv3d->viewinv[2]);
+          WM_gizmo_set_matrix_rotation_from_z_axis(*axis, rv3d.viewinv[2]);
           break;
       }
     }
 
     float color[4], color_hi[4];
     gizmo_get_axis_color(axis_idx, idot, color, color_hi);
-    WM_gizmo_set_color(axis, color);
-    WM_gizmo_set_color_highlight(axis, color_hi);
+    WM_gizmo_set_color(*axis, color);
+    WM_gizmo_set_color_highlight(*axis, color_hi);
   }
   MAN_ITER_AXES_END;
 
   /* Refresh handled above when using view orientation. */
   if (!equals_m3m3(viewinv_m3, ggd->prev.viewinv_m3)) {
     {
-      Scene *scene = CTX_data_scene(C);
-      const TransformOrientationSlot *orient_slot = BKE_scene_orientation_slot_get_from_flag(
+      Scene &scene = *CTX_data_scene(C);
+      const TransformOrientationSlot &orient_slot = BKE_scene_orientation_slot_get_from_flag(
           scene, ggd->twtype_init);
-      switch (orient_slot->type) {
+      switch (orient_slot.type) {
         case V3D_ORIENT_VIEW: {
           WIDGETGROUP_gizmo_refresh(C, gzgroup);
           break;
         }
       }
     }
-    copy_m3_m4(ggd->prev.viewinv_m3, rv3d->viewinv);
+    copy_m3_m4(ggd->prev.viewinv_m3, rv3d.viewinv);
   }
 }
 
-static void gizmo_3d_draw_invoke(wmGizmoGroup *gzgroup,
-                                 const ARegion *region,
+static void gizmo_3d_draw_invoke(wmGizmoGroup &gzgroup,
+                                 const ARegion &region,
                                  const int axis_idx_active,
                                  const float mval[2])
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup.customdata);
+  const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region.regiondata);
 
-  wmGizmo *axis_active = ggd->gizmos[axis_idx_active];
+  wmGizmo *axis_active = ggd.gizmos[axis_idx_active];
 
   const short axis_active_type = gizmo_get_axis_type(axis_idx_active);
 
   /* Display only the active gizmo. */
-  gizmogroup_hide_all(ggd);
+  gizmogroup_hide_all(&ggd);
   WM_gizmo_set_flag(axis_active, WM_GIZMO_HIDDEN, false);
   gizmo_refresh_from_matrix(
-      axis_active, axis_idx_active, ggd->twtype, rv3d->runtime->twmat, nullptr);
+      axis_active, axis_idx_active, ggd.twtype, rv3d.runtime->twmat, nullptr);
 
   if (ELEM(axis_idx_active, MAN_AXIS_TRANS_C, MAN_AXIS_SCALE_C, MAN_AXIS_ROT_C, MAN_AXIS_ROT_T)) {
-    WM_gizmo_set_matrix_rotation_from_z_axis(axis_active, rv3d->viewinv[2]);
+    WM_gizmo_set_matrix_rotation_from_z_axis(*axis_active, rv3d.viewinv[2]);
   }
 
-  gizmo_3d_setup_draw_modal(axis_active, axis_idx_active, ggd->twtype);
+  gizmo_3d_setup_draw_modal(axis_active, axis_idx_active, ggd.twtype);
 
   if (axis_active_type == MAN_AXES_TRANSLATE) {
     /* Arrows are used for visual reference, so keep all visible. */
@@ -2202,12 +2201,12 @@ static void gizmo_3d_draw_invoke(wmGizmoGroup *gzgroup,
       if (axis_idx == axis_idx_active) {
         continue;
       }
-      wmGizmo *axis = ggd->gizmos[axis_idx];
-      WM_gizmo_set_flag(axis, WM_GIZMO_HIDDEN, false);
-      gizmo_refresh_from_matrix(axis, axis_idx, ggd->twtype, rv3d->runtime->twmat, nullptr);
-      gizmo_3d_setup_draw_default(axis, axis_idx);
-      gizmo_3d_setup_draw_from_twtype(axis, axis_idx, ggd->twtype);
-      RNA_enum_set(axis->ptr, "draw_options", ED_GIZMO_ARROW_DRAW_FLAG_STEM);
+      wmGizmo &axis = *ggd.gizmos[axis_idx];
+      WM_gizmo_set_flag(&axis, WM_GIZMO_HIDDEN, false);
+      gizmo_refresh_from_matrix(&axis, axis_idx, ggd.twtype, rv3d.runtime->twmat, nullptr);
+      gizmo_3d_setup_draw_default(&axis, axis_idx);
+      gizmo_3d_setup_draw_from_twtype(&axis, axis_idx, ggd.twtype);
+      RNA_enum_set(axis.ptr, "draw_options", ED_GIZMO_ARROW_DRAW_FLAG_STEM);
     }
   }
   else if (axis_active_type == MAN_AXES_ROTATE && axis_idx_active != MAN_AXIS_ROT_T) {
@@ -2228,22 +2227,22 @@ static void WIDGETGROUP_gizmo_invoke_prepare(const bContext *C,
                                              wmGizmo *gz,
                                              const wmEvent *event)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-  const int axis_idx = BLI_array_findindex(ggd->gizmos, ARRAY_SIZE(ggd->gizmos), &gz);
+  const GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup->customdata);
+  const int axis_idx = BLI_array_findindex(ggd.gizmos, ARRAY_SIZE(ggd.gizmos), &gz);
 
   const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
-  gizmo_3d_draw_invoke(gzgroup, CTX_wm_region(C), axis_idx, mval);
+  gizmo_3d_draw_invoke(*gzgroup, *CTX_wm_region(*C), axis_idx, mval);
 
   /* Support gizmo specific orientation. */
-  if (gz != ggd->gizmos[MAN_AXIS_ROT_T]) {
-    Scene *scene = CTX_data_scene(C);
-    wmGizmoOpElem *gzop = WM_gizmo_operator_get(gz, 0);
-    PointerRNA *ptr = &gzop->ptr;
+  if (gz != ggd.gizmos[MAN_AXIS_ROT_T]) {
+    Scene &scene = *CTX_data_scene(C);
+    wmGizmoOpElem &gzop = *WM_gizmo_operator_get(gz, 0);
+    PointerRNA *ptr = &gzop.ptr;
     PropertyRNA *prop_orient_type = RNA_struct_find_property(ptr, "orient_type");
-    const TransformOrientationSlot *orient_slot = BKE_scene_orientation_slot_get_from_flag(
-        scene, ggd->twtype_init);
-    if ((gz == ggd->gizmos[MAN_AXIS_ROT_C]) ||
-        (orient_slot == &scene->orientation_slots[SCE_ORIENT_DEFAULT]))
+    const TransformOrientationSlot &orient_slot = BKE_scene_orientation_slot_get_from_flag(
+        scene, ggd.twtype_init);
+    if ((gz == ggd.gizmos[MAN_AXIS_ROT_C]) ||
+        (&orient_slot == &scene.orientation_slots[SCE_ORIENT_DEFAULT]))
     {
       /* #MAN_AXIS_ROT_C always uses the #V3D_ORIENT_VIEW orientation,
        * optionally we could set this orientation instead of unset the property. */
@@ -2277,8 +2276,8 @@ static void WIDGETGROUP_gizmo_invoke_prepare(const bContext *C,
     BLI_assert(axis_idx != -1);
     const short axis_type = gizmo_get_axis_type(axis_idx);
     if (axis_type != MAN_AXES_ROTATE) {
-      wmGizmoOpElem *gzop = WM_gizmo_operator_get(gz, 0);
-      PointerRNA *ptr = &gzop->ptr;
+      wmGizmoOpElem &gzop = *WM_gizmo_operator_get(gz, 0);
+      PointerRNA *ptr = &gzop.ptr;
       PropertyRNA *prop_constraint_axis = RNA_struct_find_property(ptr, "constraint_axis");
       if (prop_constraint_axis) {
         bool constraint[3] = {false};
@@ -2294,9 +2293,9 @@ static void WIDGETGROUP_gizmo_invoke_prepare(const bContext *C,
   }
 }
 
-static bool WIDGETGROUP_gizmo_poll_generic(View3D *v3d)
+static bool WIDGETGROUP_gizmo_poll_generic(const View3D &v3d)
 {
-  if (v3d->gizmo_flag & V3D_GIZMO_HIDE) {
+  if (v3d.gizmo_flag & V3D_GIZMO_HIDE) {
     return false;
   }
   if (G.moving & (G_TRANSFORM_OBJ | G_TRANSFORM_EDIT)) {
@@ -2305,20 +2304,20 @@ static bool WIDGETGROUP_gizmo_poll_generic(View3D *v3d)
   return true;
 }
 
-static bool WIDGETGROUP_gizmo_poll_context(const bContext *C, wmGizmoGroupType * /*gzgt*/)
+static bool WIDGETGROUP_gizmo_poll_context(const bContext *C, wmGizmoGroupType & /*gzgt*/)
 {
-  ScrArea *area = CTX_wm_area(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
+  ScrArea &area = *CTX_wm_area(*C);
+  const View3D &v3d = *area.spacedata.first_as<View3D>();
   if (!WIDGETGROUP_gizmo_poll_generic(v3d)) {
     return false;
   }
 
-  const bToolRef *tref = area->runtime.tool;
-  if (v3d->gizmo_flag & V3D_GIZMO_HIDE_CONTEXT) {
+  const bToolRef *tref = area.runtime.tool;
+  if (v3d.gizmo_flag & V3D_GIZMO_HIDE_CONTEXT) {
     return false;
   }
-  if ((v3d->gizmo_show_object & (V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
-                                 V3D_GIZMO_SHOW_OBJECT_SCALE)) == 0)
+  if ((v3d.gizmo_show_object & (V3D_GIZMO_SHOW_OBJECT_TRANSLATE | V3D_GIZMO_SHOW_OBJECT_ROTATE |
+                                V3D_GIZMO_SHOW_OBJECT_SCALE)) == 0)
   {
     return false;
   }
@@ -2330,19 +2329,19 @@ static bool WIDGETGROUP_gizmo_poll_context(const bContext *C, wmGizmoGroupType *
   return true;
 }
 
-static bool WIDGETGROUP_gizmo_poll_tool(const bContext *C, wmGizmoGroupType *gzgt)
+static bool WIDGETGROUP_gizmo_poll_tool(const bContext *C, wmGizmoGroupType &gzgt)
 {
   if (!ED_gizmo_poll_or_unlink_delayed_from_tool(C, gzgt)) {
     return false;
   }
 
-  ScrArea *area = CTX_wm_area(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
+  ScrArea &area = *CTX_wm_area(*C);
+  const View3D &v3d = *area.spacedata.first_as<View3D>();
   if (!WIDGETGROUP_gizmo_poll_generic(v3d)) {
     return false;
   }
 
-  if (v3d->gizmo_flag & V3D_GIZMO_HIDE_TOOL) {
+  if (v3d.gizmo_flag & V3D_GIZMO_HIDE_TOOL) {
     return false;
   }
 
@@ -2352,24 +2351,24 @@ static bool WIDGETGROUP_gizmo_poll_tool(const bContext *C, wmGizmoGroupType *gzg
 /* Expose as multiple gizmos so tools use one, persistent context another.
  * Needed because they use different options which isn't so simple to dynamically update. */
 
-void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType *gzgt)
+void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "3D View: Transform Gizmo";
-  gzgt->idname = "VIEW3D_GGT_xform_gizmo";
+  gzgt.name = "3D View: Transform Gizmo";
+  gzgt.idname = "VIEW3D_GGT_xform_gizmo";
 
-  gzgt->flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-               WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK;
+  gzgt.flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+              WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK;
 
-  gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_VIEW3D;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
-  gzgt->poll = WIDGETGROUP_gizmo_poll_tool;
-  gzgt->setup = WIDGETGROUP_gizmo_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->refresh = WIDGETGROUP_gizmo_refresh;
-  gzgt->message_subscribe = WIDGETGROUP_gizmo_message_subscribe;
-  gzgt->draw_prepare = WIDGETGROUP_gizmo_draw_prepare;
-  gzgt->invoke_prepare = WIDGETGROUP_gizmo_invoke_prepare;
+  gzgt.poll = WIDGETGROUP_gizmo_poll_tool;
+  gzgt.setup = WIDGETGROUP_gizmo_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.refresh = WIDGETGROUP_gizmo_refresh;
+  gzgt.message_subscribe = WIDGETGROUP_gizmo_message_subscribe;
+  gzgt.draw_prepare = WIDGETGROUP_gizmo_draw_prepare;
+  gzgt.invoke_prepare = WIDGETGROUP_gizmo_invoke_prepare;
 
   static const EnumPropertyItem rna_enum_gizmo_items[] = {
       {V3D_GIZMO_SHOW_OBJECT_TRANSLATE, "TRANSLATE", 0, "Move", ""},
@@ -2378,33 +2377,33 @@ void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType *gzgt)
       {0, "NONE", 0, "None", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
-  RNA_def_enum(gzgt->srna,
+  RNA_def_enum(gzgt.srna,
                "drag_action",
                rna_enum_gizmo_items,
                V3D_GIZMO_SHOW_OBJECT_TRANSLATE,
                "Drag Action",
                "");
 
-  g_GGT_xform_gizmo = gzgt;
+  g_GGT_xform_gizmo = &gzgt;
 }
 
-void VIEW3D_GGT_xform_gizmo_context(wmGizmoGroupType *gzgt)
+void VIEW3D_GGT_xform_gizmo_context(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "3D View: Transform Gizmo Context";
-  gzgt->idname = "VIEW3D_GGT_xform_gizmo_context";
+  gzgt.name = "3D View: Transform Gizmo Context";
+  gzgt.idname = "VIEW3D_GGT_xform_gizmo_context";
 
-  gzgt->flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_PERSISTENT |
-               WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP | WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK;
+  gzgt.flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_PERSISTENT |
+              WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP | WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK;
 
-  gzgt->poll = WIDGETGROUP_gizmo_poll_context;
-  gzgt->setup = WIDGETGROUP_gizmo_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->refresh = WIDGETGROUP_gizmo_refresh;
-  gzgt->message_subscribe = WIDGETGROUP_gizmo_message_subscribe;
-  gzgt->draw_prepare = WIDGETGROUP_gizmo_draw_prepare;
-  gzgt->invoke_prepare = WIDGETGROUP_gizmo_invoke_prepare;
+  gzgt.poll = WIDGETGROUP_gizmo_poll_context;
+  gzgt.setup = WIDGETGROUP_gizmo_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.refresh = WIDGETGROUP_gizmo_refresh;
+  gzgt.message_subscribe = WIDGETGROUP_gizmo_message_subscribe;
+  gzgt.draw_prepare = WIDGETGROUP_gizmo_draw_prepare;
+  gzgt.invoke_prepare = WIDGETGROUP_gizmo_invoke_prepare;
 
-  g_GGT_xform_gizmo_context = gzgt;
+  g_GGT_xform_gizmo_context = &gzgt;
 }
 
 /** \} */
@@ -2413,25 +2412,25 @@ void VIEW3D_GGT_xform_gizmo_context(wmGizmoGroupType *gzgt)
 /** \name Gizmo Model from Constraint & Mode
  * \{ */
 
-static wmGizmoGroup *gizmogroup_xform_find(TransInfo *t)
+static wmGizmoGroup *gizmogroup_xform_find(const TransInfo &t)
 {
-  wmGizmoMap *gizmo_map = t->region->runtime->gizmo_map;
+  const wmGizmoMap *gizmo_map = t.region->runtime->gizmo_map;
   if (gizmo_map == nullptr) {
     BLI_assert_msg(false, "#T_NO_GIZMO should already be set to return early before.");
     return nullptr;
   }
 
-  wmGizmo *gizmo_modal_current = WM_gizmomap_get_modal(gizmo_map);
+  wmGizmo *gizmo_modal_current = WM_gizmomap_get_modal(*gizmo_map);
   if (gizmo_modal_current) {
-    wmGizmoGroup *gzgroup = gizmo_modal_current->parent_gzgroup;
+    wmGizmoGroup &gzgroup = *gizmo_modal_current->parent_gzgroup;
     /* Check #wmGizmoGroup::customdata to make sure the GizmoGroup has been initialized. */
-    if (gzgroup->customdata && ELEM(gzgroup->type, g_GGT_xform_gizmo, g_GGT_xform_gizmo_context)) {
-      return gzgroup;
+    if (gzgroup.customdata && ELEM(gzgroup.type, g_GGT_xform_gizmo, g_GGT_xform_gizmo_context)) {
+      return &gzgroup;
     }
   }
   else {
     /* See #WM_gizmomap_group_find_ptr. */
-    for (wmGizmoGroup &gzgroup : *WM_gizmomap_group_list(gizmo_map)) {
+    for (wmGizmoGroup &gzgroup : WM_gizmomap_group_list(*gizmo_map)) {
       if (ELEM(gzgroup.type, g_GGT_xform_gizmo, g_GGT_xform_gizmo_context)) {
         /* Choose the one that has been initialized. */
         if (gzgroup.customdata) {
@@ -2444,22 +2443,22 @@ static wmGizmoGroup *gizmogroup_xform_find(TransInfo *t)
   return nullptr;
 }
 
-void transform_gizmo_3d_model_from_constraint_and_mode_init(TransInfo *t)
+void transform_gizmo_3d_model_from_constraint_and_mode_init(TransInfo &t)
 {
-  wmGizmo *gizmo_modal_current = t->region && t->region->runtime->gizmo_map ?
-                                     WM_gizmomap_get_modal(t->region->runtime->gizmo_map) :
-                                     nullptr;
+  const wmGizmo *gizmo_modal_current = t.region && t.region->runtime->gizmo_map ?
+                                           WM_gizmomap_get_modal(*t.region->runtime->gizmo_map) :
+                                           nullptr;
   if (!gizmo_modal_current || !ELEM(gizmo_modal_current->parent_gzgroup->type,
                                     g_GGT_xform_gizmo,
                                     g_GGT_xform_gizmo_context))
   {
-    t->flag |= T_NO_GIZMO;
+    t.flag |= T_NO_GIZMO;
   }
 }
 
-void transform_gizmo_3d_model_from_constraint_and_mode_set(TransInfo *t)
+void transform_gizmo_3d_model_from_constraint_and_mode_set(TransInfo &t)
 {
-  if (t->flag & T_NO_GIZMO) {
+  if (t.flag & T_NO_GIZMO) {
     return;
   }
 
@@ -2469,10 +2468,10 @@ void transform_gizmo_3d_model_from_constraint_and_mode_set(TransInfo *t)
   }
 
   int axis_idx = -1;
-  if (t->mode == TFM_TRACKBALL) {
+  if (t.mode == TFM_TRACKBALL) {
     /* Pass. Do not display gizmo. */
   }
-  else if (ELEM(t->mode, TFM_TRANSLATION, TFM_ROTATION, TFM_RESIZE)) {
+  else if (ELEM(t.mode, TFM_TRANSLATION, TFM_ROTATION, TFM_RESIZE)) {
     const int axis_map[3][7] = {
         {MAN_AXIS_TRANS_X,
          MAN_AXIS_TRANS_Y,
@@ -2504,58 +2503,58 @@ void transform_gizmo_3d_model_from_constraint_and_mode_set(TransInfo *t)
          (CON_AXIS0 == (1 << 1)) && (CON_AXIS1 == (1 << 2)) && (CON_AXIS2 == (1 << 3))),
         "");
 
-    const int trans_mode = t->mode - TFM_TRANSLATION;
+    const int trans_mode = t.mode - TFM_TRANSLATION;
     int con_mode = ((CON_AXIS0 | CON_AXIS1 | CON_AXIS2) >> 1) - 1;
-    if (t->con.mode & CON_APPLY) {
-      con_mode = ((t->con.mode & (CON_AXIS0 | CON_AXIS1 | CON_AXIS2)) >> 1) - 1;
+    if (t.con.mode & CON_APPLY) {
+      con_mode = ((t.con.mode & (CON_AXIS0 | CON_AXIS1 | CON_AXIS2)) >> 1) - 1;
     }
 
     axis_idx = axis_map[trans_mode][con_mode];
   }
 
-  wmGizmo *gizmo_modal_current = WM_gizmomap_get_modal(t->region->runtime->gizmo_map);
+  wmGizmo *gizmo_modal_current = WM_gizmomap_get_modal(*t.region->runtime->gizmo_map);
   if (axis_idx != -1) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(t->region->regiondata);
-    float (*mat_cmp)[3] = t->orient[t->orient_curr != O_DEFAULT ? t->orient_curr : O_SCENE].matrix;
+    RegionView3D &rv3d = *static_cast<RegionView3D *>(t.region->regiondata);
+    float (*mat_cmp)[3] = t.orient[t.orient_curr != O_DEFAULT ? t.orient_curr : O_SCENE].matrix;
 
-    bool update_orientation = !(equals_v3v3(rv3d->runtime->twmat[0], mat_cmp[0]) &&
-                                equals_v3v3(rv3d->runtime->twmat[1], mat_cmp[1]) &&
-                                equals_v3v3(rv3d->runtime->twmat[2], mat_cmp[2]));
+    bool update_orientation = !(equals_v3v3(rv3d.runtime->twmat[0], mat_cmp[0]) &&
+                                equals_v3v3(rv3d.runtime->twmat[1], mat_cmp[1]) &&
+                                equals_v3v3(rv3d.runtime->twmat[2], mat_cmp[2]));
 
-    GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup_xform->customdata);
-    wmGizmo *gizmo_expected = ggd->gizmos[axis_idx];
+    GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup_xform->customdata);
+    wmGizmo *gizmo_expected = ggd.gizmos[axis_idx];
     if (update_orientation || gizmo_modal_current != gizmo_expected) {
       if (update_orientation) {
-        copy_m4_m3(rv3d->runtime->twmat, mat_cmp);
-        copy_v3_v3(rv3d->runtime->twmat[3], t->center_global);
+        copy_m4_m3(rv3d.runtime->twmat, mat_cmp);
+        copy_v3_v3(rv3d.runtime->twmat[3], t.center_global);
       }
 
       wmEvent event = {nullptr};
 
       /* Set the initial mouse value. Used for rotation gizmos. */
-      copy_v2_v2_int(event.mval, int2(t->mouse.imval));
+      copy_v2_v2_int(event.mval, int2(t.mouse.imval));
 
       /* We need to update the position of the gizmo before invoking otherwise
        * #wmGizmo::scale_final could be calculated wrong. */
       gizmo_refresh_from_matrix(
-          gizmo_expected, axis_idx, ggd->twtype, rv3d->runtime->twmat, nullptr);
+          gizmo_expected, axis_idx, ggd.twtype, rv3d.runtime->twmat, nullptr);
 
       BLI_assert_msg(!gizmo_modal_current || gizmo_modal_current->highlight_part == 0,
                      "Avoid changing the highlight part");
       gizmo_expected->highlight_part = 0;
       WM_gizmo_modal_set_while_modal(
-          t->region->runtime->gizmo_map, t->context, gizmo_expected, &event);
-      WM_gizmo_highlight_set(t->region->runtime->gizmo_map, gizmo_expected);
+          *t.region->runtime->gizmo_map, t.context, gizmo_expected, &event);
+      WM_gizmo_highlight_set(*t.region->runtime->gizmo_map, gizmo_expected);
     }
   }
   else if (gizmo_modal_current) {
-    WM_gizmo_modal_set_while_modal(t->region->runtime->gizmo_map, t->context, nullptr, nullptr);
+    WM_gizmo_modal_set_while_modal(*t.region->runtime->gizmo_map, t.context, nullptr, nullptr);
   }
 }
 
-void transform_gizmo_3d_model_from_constraint_and_mode_restore(TransInfo *t)
+void transform_gizmo_3d_model_from_constraint_and_mode_restore(const TransInfo &t)
 {
-  if (t->flag & T_NO_GIZMO) {
+  if (t.flag & T_NO_GIZMO) {
     return;
   }
 
@@ -2564,7 +2563,7 @@ void transform_gizmo_3d_model_from_constraint_and_mode_restore(TransInfo *t)
     return;
   }
 
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup_xform->customdata);
+  const GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup_xform->customdata);
 
   /* #wmGizmoGroup::draw_prepare will handle the rest. */
   MAN_ITER_AXES_BEGIN (axis, axis_idx) {
@@ -2582,7 +2581,7 @@ void transform_gizmo_3d_model_from_constraint_and_mode_restore(TransInfo *t)
 
 bool calc_pivot_pos(const bContext *C, const short pivot_type, float r_pivot_pos[3])
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   return gizmo_3d_calc_pos(C, scene, nullptr, pivot_type, r_pivot_pos);
 }
 

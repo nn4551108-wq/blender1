@@ -68,29 +68,29 @@ static const float fill_filter_default_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 static float3 fill_color_resolve_from_paint(const bContext *C, const bool use_secondary_color)
 {
-  const ToolSettings *ts = CTX_data_tool_settings(C);
-  const Sculpt *sd = ts->sculpt;
-  const Paint *paint = &sd->paint;
-  const Brush *brush = BKE_paint_brush_for_read(paint);
+  const ToolSettings &ts = *CTX_data_tool_settings(C);
+  const Sculpt &sd = *ts.sculpt;
+  const Paint &paint = sd.paint;
+  const Brush *brush = BKE_paint_brush_for_read(&paint);
 
   /* Use brush colors if a brush tool is active, otherwise use unified paint colors. */
   if (WM_toolsystem_active_tool_is_brush(C) && brush) {
-    const float3 color = use_secondary_color ? BKE_brush_secondary_color_get(paint, brush) :
-                                               BKE_brush_color_get(paint, brush);
+    const float3 color = use_secondary_color ? BKE_brush_secondary_color_get(&paint, brush) :
+                                               BKE_brush_color_get(&paint, brush);
     return color;
   }
 
   /* Use unified paint colors when filter tool is active. */
-  const float3 color = use_secondary_color ? paint->unified_paint_settings.secondary_color :
-                                             paint->unified_paint_settings.color;
+  const float3 color = use_secondary_color ? paint.unified_paint_settings.secondary_color :
+                                             paint.unified_paint_settings.color;
   return color;
 }
 
-static float3 fill_color_resolve(const bContext *C, wmOperator *op, const bool use_secondary_color)
+static float3 fill_color_resolve(const bContext *C, wmOperator &op, const bool use_secondary_color)
 {
-  if (RNA_struct_property_is_set(op->ptr, "fill_color")) {
+  if (RNA_struct_property_is_set(op.ptr, "fill_color")) {
     float3 fill_color;
-    RNA_float_get_array(op->ptr, "fill_color", fill_color);
+    RNA_float_get_array(op.ptr, "fill_color", fill_color);
     return fill_color;
   }
 
@@ -98,11 +98,11 @@ static float3 fill_color_resolve(const bContext *C, wmOperator *op, const bool u
 }
 
 /* Stores the used color as the fill color to ensure the redo panel works as expected. */
-static void fill_color_store_current(const bContext *C, wmOperator *op)
+static void fill_color_store_current(const bContext *C, wmOperator &op)
 {
-  const bool use_secondary_color = RNA_boolean_get(op->ptr, "use_secondary_color");
+  const bool use_secondary_color = RNA_boolean_get(op.ptr, "use_secondary_color");
   const float3 fill_color = fill_color_resolve_from_paint(C, use_secondary_color);
-  RNA_float_set_array(op->ptr, "fill_color", fill_color);
+  RNA_float_set_array(op.ptr, "fill_color", fill_color);
 }
 
 static EnumPropertyItem prop_color_filter_types[] = {
@@ -148,7 +148,7 @@ static void color_filter_task(const Depsgraph &depsgraph,
                               const float3 &filter_fill_color,
                               const bke::pbvh::MeshNode &node,
                               LocalData &tls,
-                              bke::GSpanAttributeWriter &color_attribute)
+                              const bke::GSpanAttributeWriter &color_attribute)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
 
@@ -410,20 +410,20 @@ static void sculpt_color_presmooth_init(const Mesh &mesh, Object &object)
   }
 }
 
-static void sculpt_color_filter_apply(bContext *C, wmOperator *op, Object &ob)
+static void sculpt_color_filter_apply(const bContext &C, wmOperator &op, Object &ob)
 {
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  const FilterType mode = RNA_enum_get<FilterType>(op->ptr, "type");
-  float filter_strength = RNA_float_get(op->ptr, "strength");
-  const bool use_secondary_color = RNA_boolean_get(op->ptr, "use_secondary_color");
-  const float3 fill_color = fill_color_resolve(C, op, use_secondary_color);
+  const FilterType mode = RNA_enum_get<FilterType>(op.ptr, "type");
+  float filter_strength = RNA_float_get(op.ptr, "strength");
+  const bool use_secondary_color = RNA_boolean_get(op.ptr, "use_secondary_color");
+  const float3 fill_color = fill_color_resolve(&C, op, use_secondary_color);
 
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   if (filter_strength < 0.0 && ss.filter_cache->pre_smoothed_color.is_empty()) {
     sculpt_color_presmooth_init(mesh, ob);
   }
@@ -464,14 +464,14 @@ static void sculpt_color_filter_apply(bContext *C, wmOperator *op, Object &ob)
   flush_update_step(C, UpdateType::Color);
 }
 
-static void sculpt_color_filter_end(bContext *C, wmOperator *op, Object &ob)
+static void sculpt_color_filter_end(const bContext &C, wmOperator &op, Object &ob)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
 
-  if (RNA_enum_get<FilterType>(op->ptr, "type") == FilterType::Fill &&
-      !RNA_struct_property_is_set(op->ptr, "fill_color"))
+  if (RNA_enum_get<FilterType>(op.ptr, "type") == FilterType::Fill &&
+      !RNA_struct_property_is_set(op.ptr, "fill_color"))
   {
-    fill_color_store_current(C, op);
+    fill_color_store_current(&C, op);
   }
 
   undo::push_end(ob);
@@ -493,10 +493,10 @@ static wmOperatorStatus sculpt_color_filter_modal(bContext *C,
         !ss.filter_cache->has_dragged)
     {
       RNA_float_set(op->ptr, "strength", ss.filter_cache->start_filter_strength);
-      sculpt_color_filter_apply(C, op, ob);
+      sculpt_color_filter_apply(*C, *op, ob);
     }
 
-    sculpt_color_filter_end(C, op, ob);
+    sculpt_color_filter_end(*C, *op, ob);
     return OPERATOR_FINISHED;
   }
 
@@ -509,7 +509,7 @@ static wmOperatorStatus sculpt_color_filter_modal(bContext *C,
   RNA_int_get_array(op->ptr, "start_mouse", &start_mouse[0]);
   const int2 mouse_2d(event->mval[0], event->mval[1]);
 
-  const int drag_threshold = WM_event_drag_threshold(event);
+  const int drag_threshold = WM_event_drag_threshold(*event);
   ss.filter_cache->has_dragged |= math::distance_manhattan(start_mouse, mouse_2d) > drag_threshold;
 
   if (!ss.filter_cache->has_dragged) {
@@ -521,19 +521,19 @@ static wmOperatorStatus sculpt_color_filter_modal(bContext *C,
 
   RNA_float_set(op->ptr, "strength", filter_strength);
 
-  sculpt_color_filter_apply(C, op, ob);
+  sculpt_color_filter_apply(*C, *op, ob);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int sculpt_color_filter_init(bContext *C, wmOperator *op)
+static int sculpt_color_filter_init(bContext &C, wmOperator *op)
 {
-  const Scene &scene = *CTX_data_scene(C);
-  Object &ob = *CTX_data_active_object(C);
-  Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(&C);
+  Object &ob = *CTX_data_active_object(&C);
+  Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  const View3D *v3d = CTX_wm_view3d(C);
 
-  const Base *base = CTX_data_active_base(C);
+  const Base *base = CTX_data_active_base(&C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
@@ -557,17 +557,17 @@ static int sculpt_color_filter_init(bContext *C, wmOperator *op)
   }
 
   /* Ensure that we have a PBVH to be able to push changes on only visible nodes. */
-  bke::object::pbvh_ensure(*CTX_data_ensure_evaluated_depsgraph(C), ob);
+  bke::object::pbvh_ensure(*CTX_data_ensure_evaluated_depsgraph(&C), ob);
 
-  undo::push_begin(scene, ob, op);
-  BKE_sculpt_color_layer_create_if_needed(&ob);
+  undo::push_begin(scene, ob, *op);
+  BKE_sculpt_color_layer_create_if_needed(ob);
 
   /* CTX_data_ensure_evaluated_depsgraph should be used at the end to include the potential
    * creation of color layer data. */
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, true);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, true);
 
-  filter::cache_init(C,
+  filter::cache_init(&C,
                      ob,
                      sd,
                      undo::Type::Color,
@@ -575,8 +575,8 @@ static int sculpt_color_filter_init(bContext *C, wmOperator *op)
                      RNA_float_get(op->ptr, "area_normal_radius"),
                      RNA_float_get(op->ptr, "strength"));
   const SculptSession &ss = *ob.runtime->sculpt_session;
-  filter::Cache *filter_cache = ss.filter_cache;
-  filter_cache->active_face_set = face_set_none_id;
+  filter::Cache &filter_cache = *ss.filter_cache;
+  filter_cache.active_face_set = face_set_none_id;
   if (auto_mask::is_enabled(sd.paint, ob, nullptr)) {
     auto_mask::filter_cache_ensure(*depsgraph, sd.paint, ob);
   }
@@ -588,12 +588,12 @@ static wmOperatorStatus sculpt_color_filter_exec(bContext *C, wmOperator *op)
 {
   Object &ob = *CTX_data_active_object(C);
 
-  if (sculpt_color_filter_init(C, op) == OPERATOR_CANCELLED) {
+  if (sculpt_color_filter_init(*C, op) == OPERATOR_CANCELLED) {
     return OPERATOR_CANCELLED;
   }
 
-  sculpt_color_filter_apply(C, op, ob);
-  sculpt_color_filter_end(C, op, ob);
+  sculpt_color_filter_apply(*C, *op, ob);
+  sculpt_color_filter_end(*C, *op, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -603,7 +603,7 @@ static wmOperatorStatus sculpt_color_filter_invoke(bContext *C,
                                                    const wmEvent *event)
 {
   Object &ob = *CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  View3D *v3d = CTX_wm_view3d(*C);
   if (v3d && v3d->shading.type == OB_SOLID) {
     v3d->shading.color_type = V3D_SHADING_VERTEX_COLOR;
   }
@@ -615,13 +615,13 @@ static wmOperatorStatus sculpt_color_filter_invoke(bContext *C,
     RNA_float_set(op->ptr, "strength", 1.0f);
   }
 
-  if (sculpt_color_filter_init(C, op) == OPERATOR_CANCELLED) {
+  if (sculpt_color_filter_init(*C, op) == OPERATOR_CANCELLED) {
     return OPERATOR_CANCELLED;
   }
 
   if (RNA_boolean_get(op->ptr, "use_immediate")) {
-    sculpt_color_filter_apply(C, op, ob);
-    sculpt_color_filter_end(C, op, ob);
+    sculpt_color_filter_apply(*C, *op, ob);
+    sculpt_color_filter_end(*C, *op, ob);
     return OPERATOR_FINISHED;
   }
 
@@ -631,7 +631,7 @@ static wmOperatorStatus sculpt_color_filter_invoke(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-static std::string sculpt_color_filter_get_name(wmOperatorType * /*ot*/, PointerRNA *ptr)
+static std::string sculpt_color_filter_get_name(const wmOperatorType & /*ot*/, PointerRNA *ptr)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, "type");
   const int value = RNA_property_enum_get(ptr, prop);
@@ -670,7 +670,7 @@ void SCULPT_OT_color_filter(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* rna */
-  filter::register_operator_props(ot);
+  filter::register_operator_props(*ot);
 
   RNA_def_enum(
       ot->srna, "type", prop_color_filter_types, int(FilterType::Fill), "Filter Type", "");
@@ -685,8 +685,8 @@ void SCULPT_OT_color_filter(wmOperatorType *ot)
                                           "",
                                           0.0f,
                                           1.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_property_subtype(prop, PROP_COLOR);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MESH);
+  RNA_def_property_subtype(*prop, PROP_COLOR);
 
   prop = RNA_def_boolean(ot->srna,
                          "use_immediate",

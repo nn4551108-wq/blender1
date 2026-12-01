@@ -37,16 +37,16 @@ static CLG_LogRef LOG = {"image.gpu"};
 
 /* gpu ibuf utils */
 
-static bool imb_is_grayscale_texture_format_compatible(const ImBuf *ibuf)
+static bool imb_is_grayscale_texture_format_compatible(const ImBuf &ibuf)
 {
-  if (ibuf->color_mode != ImColorMode::BW) {
+  if (ibuf.color_mode != ImColorMode::BW) {
     return false;
   }
 
-  if (ibuf->byte_data() && !ibuf->float_data()) {
+  if (ibuf.byte_data() && !ibuf.float_data()) {
 
-    if (IMB_colormanagement_space_is_scene_linear_srgb(ibuf->byte_buffer.colorspace) ||
-        IMB_colormanagement_space_is_scene_linear(ibuf->byte_buffer.colorspace))
+    if (IMB_colormanagement_space_is_scene_linear_srgb(ibuf.byte_buffer.colorspace) ||
+        IMB_colormanagement_space_is_scene_linear(ibuf.byte_buffer.colorspace))
     {
       /* Grey-scale byte buffers with these color transforms utilize float buffers under the hood
        * and can therefore be optimized. */
@@ -59,78 +59,77 @@ static bool imb_is_grayscale_texture_format_compatible(const ImBuf *ibuf)
 
   /* Only #IMBuf's with color-space that do not modify the chrominance of the texture data relative
    * to the scene color space can be uploaded as single channel textures. */
-  if (IMB_colormanagement_space_is_data(ibuf->float_buffer.colorspace) ||
-      IMB_colormanagement_space_is_scene_linear_srgb(ibuf->float_buffer.colorspace) ||
-      IMB_colormanagement_space_is_scene_linear(ibuf->float_buffer.colorspace))
+  if (IMB_colormanagement_space_is_data(ibuf.float_buffer.colorspace) ||
+      IMB_colormanagement_space_is_scene_linear_srgb(ibuf.float_buffer.colorspace) ||
+      IMB_colormanagement_space_is_scene_linear(ibuf.float_buffer.colorspace))
   {
     return true;
   }
   return false;
 }
 
-static void imb_gpu_get_format(const ImBuf *ibuf,
+static void imb_gpu_get_format(const ImBuf &ibuf,
                                bool high_bitdepth,
                                bool use_grayscale,
-                               gpu::TextureFormat *r_texture_format)
+                               gpu::TextureFormat &r_texture_format)
 {
-  const bool float_rect = (ibuf->float_data() != nullptr);
+  const bool float_rect = (ibuf.float_data() != nullptr);
   const bool is_grayscale = use_grayscale && imb_is_grayscale_texture_format_compatible(ibuf);
 
   if (float_rect) {
     /* Float. */
-    const bool use_high_bitdepth = (!(ibuf->foptions.flag & OPENEXR_HALF) && high_bitdepth);
-    *r_texture_format = is_grayscale ?
-                            (use_high_bitdepth ? gpu::TextureFormat::SFLOAT_32 :
-                                                 gpu::TextureFormat::SFLOAT_16) :
-                            (use_high_bitdepth ? gpu::TextureFormat::SFLOAT_32_32_32_32 :
-                                                 gpu::TextureFormat::SFLOAT_16_16_16_16);
+    const bool use_high_bitdepth = (!(ibuf.foptions.flag & OPENEXR_HALF) && high_bitdepth);
+    r_texture_format = is_grayscale ? (use_high_bitdepth ? gpu::TextureFormat::SFLOAT_32 :
+                                                           gpu::TextureFormat::SFLOAT_16) :
+                                      (use_high_bitdepth ? gpu::TextureFormat::SFLOAT_32_32_32_32 :
+                                                           gpu::TextureFormat::SFLOAT_16_16_16_16);
   }
   else {
-    if (IMB_colormanagement_space_is_data(ibuf->byte_buffer.colorspace) ||
-        IMB_colormanagement_space_is_scene_linear(ibuf->byte_buffer.colorspace))
+    if (IMB_colormanagement_space_is_data(ibuf.byte_buffer.colorspace) ||
+        IMB_colormanagement_space_is_scene_linear(ibuf.byte_buffer.colorspace))
     {
       /* Non-color data or scene linear, just store buffer as is. */
-      *r_texture_format = (is_grayscale) ? gpu::TextureFormat::UNORM_8 :
-                                           gpu::TextureFormat::UNORM_8_8_8_8;
+      r_texture_format = (is_grayscale) ? gpu::TextureFormat::UNORM_8 :
+                                          gpu::TextureFormat::UNORM_8_8_8_8;
     }
-    else if (IMB_colormanagement_space_is_scene_linear_srgb(ibuf->byte_buffer.colorspace)) {
+    else if (IMB_colormanagement_space_is_scene_linear_srgb(ibuf.byte_buffer.colorspace)) {
       /* scene linear + sRGB, store as byte texture that the GPU can decode directly. */
-      *r_texture_format = (is_grayscale) ? gpu::TextureFormat::SFLOAT_16 :
-                                           gpu::TextureFormat::SRGBA_8_8_8_8;
+      r_texture_format = (is_grayscale) ? gpu::TextureFormat::SFLOAT_16 :
+                                          gpu::TextureFormat::SRGBA_8_8_8_8;
     }
     else {
       /* Other colorspace, store as half float texture to avoid precision loss. */
-      *r_texture_format = (is_grayscale) ? gpu::TextureFormat::SFLOAT_16 :
-                                           gpu::TextureFormat::SFLOAT_16_16_16_16;
+      r_texture_format = (is_grayscale) ? gpu::TextureFormat::SFLOAT_16 :
+                                          gpu::TextureFormat::SFLOAT_16_16_16_16;
     }
   }
 }
 
-static const char *imb_gpu_get_swizzle(const ImBuf *ibuf)
+static const char *imb_gpu_get_swizzle(const ImBuf &ibuf)
 {
   return imb_is_grayscale_texture_format_compatible(ibuf) ? "rrra" : "rgba";
 }
 
 /* Return false if no suitable format was found. */
-bool IMB_gpu_get_compressed_format(const ImBuf *ibuf, gpu::TextureFormat *r_texture_format)
+bool IMB_gpu_get_compressed_format(const ImBuf &ibuf, gpu::TextureFormat &r_texture_format)
 {
-  if (ibuf->ftype != IMB_FTYPE_DDS) {
+  if (ibuf.ftype != IMB_FTYPE_DDS) {
     return false;
   }
 
   /* Compressed DDS files can really only express sRGB or data/linear. */
-  const bool use_srgb = (!IMB_colormanagement_space_is_data(ibuf->byte_buffer.colorspace) &&
-                         !IMB_colormanagement_space_is_scene_linear(ibuf->byte_buffer.colorspace));
-  if (ibuf->foptions.flag & DDS_COMPRESSED_DXT1) {
-    *r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT1 : gpu::TextureFormat::SNORM_DXT1;
+  const bool use_srgb = (!IMB_colormanagement_space_is_data(ibuf.byte_buffer.colorspace) &&
+                         !IMB_colormanagement_space_is_scene_linear(ibuf.byte_buffer.colorspace));
+  if (ibuf.foptions.flag & DDS_COMPRESSED_DXT1) {
+    r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT1 : gpu::TextureFormat::SNORM_DXT1;
     return true;
   }
-  if (ibuf->foptions.flag & DDS_COMPRESSED_DXT3) {
-    *r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT3 : gpu::TextureFormat::SNORM_DXT3;
+  if (ibuf.foptions.flag & DDS_COMPRESSED_DXT3) {
+    r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT3 : gpu::TextureFormat::SNORM_DXT3;
     return true;
   }
-  if (ibuf->foptions.flag & DDS_COMPRESSED_DXT5) {
-    *r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT5 : gpu::TextureFormat::SNORM_DXT5;
+  if (ibuf.foptions.flag & DDS_COMPRESSED_DXT5) {
+    r_texture_format = use_srgb ? gpu::TextureFormat::SRGB_DXT5 : gpu::TextureFormat::SNORM_DXT5;
     return true;
   }
   return false;
@@ -151,29 +150,29 @@ static void imb_gpu_extract_first_channel(
 /* Determine image buffer conversion needed before GPU upload. */
 enum class GPUTextureConversion { None, Byte, Float };
 
-static GPUTextureConversion imb_gpu_texture_conversion(const ImBuf *ibuf,
+static GPUTextureConversion imb_gpu_texture_conversion(const ImBuf &ibuf,
                                                        const bool is_grayscale,
                                                        const bool store_premultiplied)
 {
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     /* Float images are already in scene linear color space or contain non-color data with
      * premultiplied alpha by convention, so no color space conversion is needed. But we need to
      * convert to RGBA and unpremultiply alpha if needed. */
-    return (ibuf->channels != 4 || !store_premultiplied) ? GPUTextureConversion::Float :
-                                                           GPUTextureConversion::None;
+    return (ibuf.channels != 4 || !store_premultiplied) ? GPUTextureConversion::Float :
+                                                          GPUTextureConversion::None;
   }
 
   /* Byte images are in original color space from the file with straight alpha, so we need to
    * convert to scene linear color space and premultiply alpha if needed. An exception is images
    * in sRGB color space, see the relevant case below for more information.  */
-  const ColorSpace *colorspace = ibuf->byte_buffer.colorspace;
+  const ColorSpace *colorspace = ibuf.byte_buffer.colorspace;
   if (IMB_colormanagement_space_is_data(colorspace)) {
     /* Non-color data, used as is. */
     return GPUTextureConversion::None;
   }
   if (IMB_colormanagement_space_is_scene_linear(colorspace)) {
     /* Color space is already linear, we just need to premultiply the alpha if needed. */
-    const bool premultiply = !is_grayscale && store_premultiplied && IMB_alpha_affects_rgb(ibuf);
+    const bool premultiply = !is_grayscale && store_premultiplied && IMB_alpha_affects_rgb(&ibuf);
     return premultiply ? GPUTextureConversion::Byte : GPUTextureConversion::None;
   }
   if (IMB_colormanagement_space_is_scene_linear_srgb(colorspace)) {
@@ -190,7 +189,7 @@ static GPUTextureConversion imb_gpu_texture_conversion(const ImBuf *ibuf,
     if (is_grayscale) {
       return GPUTextureConversion::Float;
     }
-    const bool premultiply = store_premultiplied && IMB_alpha_affects_rgb(ibuf);
+    const bool premultiply = store_premultiplied && IMB_alpha_affects_rgb(&ibuf);
     return premultiply ? GPUTextureConversion::Byte : GPUTextureConversion::None;
   }
   /* Other color-space, convert to linear color space and premultiply alpha if needed.
@@ -222,7 +221,7 @@ struct GPUTextureUpload : NonCopyable, NonMovable {
   }
 };
 
-static void get_gpu_texture_data(ImBuf *source_buffer,
+static void get_gpu_texture_data(const ImBuf &source_buffer,
                                  const int2 src_offset,
                                  const int2 src_size,
                                  const std::optional<int2> scaled_size,
@@ -275,18 +274,18 @@ static void get_gpu_texture_data(ImBuf *source_buffer,
   }
   else {
     /* No conversion needed, point directly into the source buffer. */
-    channels = source_buffer->float_data() ? source_buffer->channels : 4;
+    channels = source_buffer.float_data() ? source_buffer.channels : 4;
     const int64_t offset = int64_t(channels) *
-                           (int64_t(src_offset.y) * source_buffer->x + src_offset.x);
-    if (source_buffer->float_data()) {
-      r_upload.data = source_buffer->float_data() + offset;
+                           (int64_t(src_offset.y) * source_buffer.x + src_offset.x);
+    if (source_buffer.float_data()) {
+      r_upload.data = source_buffer.float_data() + offset;
       r_upload.format = GPU_DATA_FLOAT;
     }
     else {
-      r_upload.data = source_buffer->byte_data() + offset;
+      r_upload.data = source_buffer.byte_data() + offset;
       r_upload.format = GPU_DATA_UBYTE;
     }
-    r_upload.stride = source_buffer->x;
+    r_upload.stride = source_buffer.x;
   }
 
   int2 size = src_size;
@@ -377,30 +376,30 @@ static void get_gpu_texture_data(ImBuf *source_buffer,
   r_upload.size = size;
 }
 
-static void imb_gpu_texture_default_init(gpu::Texture *tex, const ImBuf *ibuf)
+static void imb_gpu_texture_default_init(gpu::Texture &tex, const ImBuf &ibuf)
 {
   GPU_texture_swizzle_set(tex, imb_gpu_get_swizzle(ibuf));
-  GPU_texture_anisotropic_filter(tex, true);
+  GPU_texture_anisotropic_filter(&tex, true);
 }
 
-static void imb_gpu_texture_default_init_mipmap(gpu::Texture *tex)
+static void imb_gpu_texture_default_init_mipmap(gpu::Texture &tex)
 {
   GPU_texture_extend_mode(tex, GPU_SAMPLER_EXTEND_MODE_REPEAT);
-  GPU_texture_mipmap_mode(tex, true, true);
+  GPU_texture_mipmap_mode(&tex, true, true);
 }
 
-static void imb_gpu_texture_default_init_array(gpu::Texture *tex)
+static void imb_gpu_texture_default_init_array(gpu::Texture &tex)
 {
   const char *swizzle = (GPU_texture_component_len(GPU_texture_format(tex)) == 1) ? "rrra" :
                                                                                     "rgba";
   GPU_texture_swizzle_set(tex, swizzle);
-  GPU_texture_anisotropic_filter(tex, true);
+  GPU_texture_anisotropic_filter(&tex, true);
   GPU_texture_extend_mode(tex, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
-  GPU_texture_mipmap_mode(tex, true, true);
+  GPU_texture_mipmap_mode(&tex, true, true);
 }
 
 gpu::Texture *IMB_touch_gpu_texture(const char *name,
-                                    ImBuf *ibuf,
+                                    const ImBuf &ibuf,
                                     int w,
                                     int h,
                                     int layers,
@@ -408,7 +407,7 @@ gpu::Texture *IMB_touch_gpu_texture(const char *name,
                                     bool use_grayscale)
 {
   gpu::TextureFormat tex_format;
-  imb_gpu_get_format(ibuf, use_high_bitdepth, use_grayscale, &tex_format);
+  imb_gpu_get_format(ibuf, use_high_bitdepth, use_grayscale, tex_format);
 
   const eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ |
                                  GPU_texture_mipmap_usage(tex_format);
@@ -416,17 +415,17 @@ gpu::Texture *IMB_touch_gpu_texture(const char *name,
   gpu::Texture *tex;
   if (layers > 0) {
     tex = GPU_texture_create_2d_array(name, w, h, layers, 9999, tex_format, usage, nullptr);
-    imb_gpu_texture_default_init_array(tex);
+    imb_gpu_texture_default_init_array(*tex);
   }
   else {
     tex = GPU_texture_create_2d(name, w, h, 9999, tex_format, usage, nullptr);
-    imb_gpu_texture_default_init(tex, ibuf);
+    imb_gpu_texture_default_init(*tex, ibuf);
   }
   return tex;
 }
 
 void IMB_update_gpu_texture_sub(gpu::Texture *tex,
-                                ImBuf *ibuf,
+                                const ImBuf &ibuf,
                                 int x,
                                 int y,
                                 int z,
@@ -435,13 +434,13 @@ void IMB_update_gpu_texture_sub(gpu::Texture *tex,
                                 bool use_grayscale,
                                 bool use_premult)
 {
-  const std::optional<int2> scaled_size = (ibuf->x != w || ibuf->y != h) ?
+  const std::optional<int2> scaled_size = (ibuf.x != w || ibuf.y != h) ?
                                               std::optional<int2>(int2(w, h)) :
                                               std::nullopt;
   const bool is_grayscale = use_grayscale && imb_is_grayscale_texture_format_compatible(ibuf);
   GPUTextureUpload upload;
   get_gpu_texture_data(
-      ibuf, int2(0), int2(ibuf->x, ibuf->y), scaled_size, use_premult, is_grayscale, upload);
+      ibuf, int2(0), int2(ibuf.x, ibuf.y), scaled_size, use_premult, is_grayscale, upload);
 
   if (upload.data) {
     GPU_texture_update_sub(
@@ -450,61 +449,61 @@ void IMB_update_gpu_texture_sub(gpu::Texture *tex,
 }
 
 gpu::Texture *IMB_create_gpu_texture(const char *name,
-                                     ImBuf *ibuf,
+                                     ImBuf &ibuf,
                                      const GPUTextureCreateFlags flags)
 {
-  ibuf->gpu.lastused = BLI_time_now_seconds_i();
+  ibuf.gpu.lastused = BLI_time_now_seconds_i();
 
   const bool use_mipmap = flag_is_set(flags, GPUTextureCreateFlags::EnableMipmaps);
 
   gpu::Texture *tex = nullptr;
-  int size[2] = {ibuf->x, ibuf->y};
+  int size[2] = {ibuf.x, ibuf.y};
   if (flag_is_set(flags, GPUTextureCreateFlags::LimitSize)) {
-    size[0] = GPU_texture_size_with_limit(ibuf->x);
-    size[1] = GPU_texture_size_with_limit(ibuf->y);
+    size[0] = GPU_texture_size_with_limit(ibuf.x);
+    size[1] = GPU_texture_size_with_limit(ibuf.y);
   }
-  bool do_rescale = (ibuf->x != size[0]) || (ibuf->y != size[1]);
+  bool do_rescale = (ibuf.x != size[0]) || (ibuf.y != size[1]);
 
   /* Correct the smaller size to maintain the original aspect ratio of the image. */
-  if (do_rescale && ibuf->x != ibuf->y) {
-    if (ibuf->x > ibuf->y) {
-      size[1] = math::max(1, int(ibuf->y * (float(size[0]) / ibuf->x)));
+  if (do_rescale && ibuf.x != ibuf.y) {
+    if (ibuf.x > ibuf.y) {
+      size[1] = math::max(1, int(ibuf.y * (float(size[0]) / ibuf.x)));
     }
     else {
-      size[0] = math::max(1, int(ibuf->x * (float(size[1]) / ibuf->y)));
+      size[0] = math::max(1, int(ibuf.x * (float(size[1]) / ibuf.y)));
     }
   }
 
   /* Compressed textures can't be written to, so upload uncompressed when modified. */
-  if (ibuf->ftype == IMB_FTYPE_DDS && (ibuf->userflags & IB_BITMAPDIRTY) == 0) {
+  if (ibuf.ftype == IMB_FTYPE_DDS && (ibuf.userflags & IB_BITMAPDIRTY) == 0) {
     gpu::TextureFormat compressed_format;
-    if (!IMB_gpu_get_compressed_format(ibuf, &compressed_format)) {
+    if (!IMB_gpu_get_compressed_format(ibuf, compressed_format)) {
       CLOG_WARN(&LOG,
                 "DDS image '%s' is not in a supported GPU compression format",
-                ibuf->filepath.c_str());
+                ibuf.filepath.c_str());
     }
     else if (do_rescale) {
       CLOG_WARN(
-          &LOG, "DDS image '%s' can't use compressed due to size limit", ibuf->filepath.c_str());
+          &LOG, "DDS image '%s' can't use compressed due to size limit", ibuf.filepath.c_str());
     }
-    else if (!is_power_of_2_i(ibuf->x) || !is_power_of_2_i(ibuf->y)) {
+    else if (!is_power_of_2_i(ibuf.x) || !is_power_of_2_i(ibuf.y)) {
       /* We require POT DXT/S3TC texture sizes not because something in there
        * intrinsically needs it, but because we flip them upside down at
        * load time, and that (when mipmaps are involved) is only possible
        * with POT height. */
       CLOG_WARN(&LOG,
                 "DDS image '%s' can't use compressed due to non power of two size",
-                ibuf->filepath.c_str());
+                ibuf.filepath.c_str());
     }
     else {
 
       int mip_count = 0;
-      uint8_t *compressed_data = imb_load_dds_compressed_data(
-          ibuf->filepath.c_str(), ibuf->x, ibuf->y, mip_count);
+      const uint8_t *compressed_data = imb_load_dds_compressed_data(
+          ibuf.filepath.c_str(), ibuf.x, ibuf.y, mip_count);
       if (compressed_data != nullptr) {
         tex = GPU_texture_create_compressed_2d(name,
-                                               ibuf->x,
-                                               ibuf->y,
+                                               ibuf.x,
+                                               ibuf.y,
                                                use_mipmap ? mip_count : 1,
                                                compressed_format,
                                                GPU_TEXTURE_USAGE_GENERAL,
@@ -513,21 +512,20 @@ gpu::Texture *IMB_create_gpu_texture(const char *name,
         if (tex != nullptr) {
           return tex;
         }
-        CLOG_WARN(&LOG,
-                  "DDS image '%s' failed to create compressed GPU texture",
-                  ibuf->filepath.c_str());
+        CLOG_WARN(
+            &LOG, "DDS image '%s' failed to create compressed GPU texture", ibuf.filepath.c_str());
       }
       else {
-        CLOG_WARN(&LOG, "DDS image '%s' failed to load data from file", ibuf->filepath.c_str());
+        CLOG_WARN(&LOG, "DDS image '%s' failed to load data from file", ibuf.filepath.c_str());
       }
     }
     /* Fallback to uncompressed texture. */
-    CLOG_WARN(&LOG, "DDS image '%s' falling back to uncompressed", ibuf->filepath.c_str());
+    CLOG_WARN(&LOG, "DDS image '%s' falling back to uncompressed", ibuf.filepath.c_str());
   }
 
   gpu::TextureFormat tex_format;
   imb_gpu_get_format(
-      ibuf, flag_is_set(flags, GPUTextureCreateFlags::HighBitDepth), true, &tex_format);
+      ibuf, flag_is_set(flags, GPUTextureCreateFlags::HighBitDepth), true, tex_format);
 
   /* Create Texture. Specify read usage to allow both shader and host reads, the latter is needed
    * by the GPU compositor. Mipmaps need additional usage flags. */
@@ -551,23 +549,23 @@ gpu::Texture *IMB_create_gpu_texture(const char *name,
   GPUTextureUpload upload;
   get_gpu_texture_data(ibuf,
                        int2(0),
-                       int2(ibuf->x, ibuf->y),
+                       int2(ibuf.x, ibuf.y),
                        scaled_size,
                        flag_is_set(flags, GPUTextureCreateFlags::Premultiplied),
                        is_grayscale,
                        upload);
 
   if (upload.data) {
-    GPU_texture_update(tex, upload.format, upload.data);
+    GPU_texture_update(*tex, upload.format, upload.data);
   }
 
-  imb_gpu_texture_default_init(tex, ibuf);
+  imb_gpu_texture_default_init(*tex, ibuf);
 
   return tex;
 }
 
 /* Number of modified chunks to track for mipmap. */
-static int2 imb_gpu_mipmap_modified_chunks_size(gpu::Texture *tex)
+static int2 imb_gpu_mipmap_modified_chunks_size(const gpu::Texture &tex)
 {
   return int2(divide_ceil_u(GPU_texture_width(tex), GPU_TEXTURE_MIPMAP_UPDATE_CHUNK_SIZE),
               divide_ceil_u(GPU_texture_height(tex), GPU_TEXTURE_MIPMAP_UPDATE_CHUNK_SIZE));
@@ -579,7 +577,7 @@ static void imb_gpu_mipmap_modified_chunks_mark(MutableBitSpan modified_chunks,
                                                 const rcti &bounds)
 {
   constexpr int chunk_size = GPU_TEXTURE_MIPMAP_UPDATE_CHUNK_SIZE;
-  if (BLI_rcti_is_empty(&bounds)) {
+  if (BLI_rcti_is_empty(bounds)) {
     return;
   }
   const int tx_begin = std::max(bounds.xmin, 0) / chunk_size;
@@ -619,8 +617,8 @@ static int2 imb_gpu_texture_update_offset_size(int2 &offset,
   return scaled_size;
 }
 
-static void imb_gpu_texture_update_region(gpu::Texture *tex,
-                                          ImBuf *ibuf,
+static void imb_gpu_texture_update_region(gpu::Texture &tex,
+                                          const ImBuf &ibuf,
                                           const bool store_premultiplied,
                                           int x,
                                           int y,
@@ -634,13 +632,13 @@ static void imb_gpu_texture_update_region(gpu::Texture *tex,
   /* The texture may be smaller than the image when its size was limited. */
   const int limit_w = (layer >= 0) ? tile_size.x : GPU_texture_width(tex);
   const int limit_h = (layer >= 0) ? tile_size.y : GPU_texture_height(tex);
-  const bool scaled = (ibuf->x != limit_w) || (ibuf->y != limit_h);
+  const bool scaled = (ibuf.x != limit_w) || (ibuf.y != limit_h);
 
   if (scaled) {
     /* Extra padding to account for bleed from neighboring pixels. */
     const int padding = 4;
-    const int xmax = min_ii(x + w + padding, ibuf->x);
-    const int ymax = min_ii(y + h + padding, ibuf->y);
+    const int xmax = min_ii(x + w + padding, ibuf.x);
+    const int ymax = min_ii(y + h + padding, ibuf.y);
     x = max_ii(x - padding, 0);
     y = max_ii(y - padding, 0);
     w = xmax - x;
@@ -653,7 +651,7 @@ static void imb_gpu_texture_update_region(gpu::Texture *tex,
   std::optional<int2> scaled_size;
   if (scaled) {
     scaled_size = imb_gpu_texture_update_offset_size(
-        offset, int2(w, h), int2(limit_w, limit_h), int2(ibuf->x, ibuf->y));
+        offset, int2(w, h), int2(limit_w, limit_h), int2(ibuf.x, ibuf.y));
   }
 
   if (layer >= 0) {
@@ -664,10 +662,10 @@ static void imb_gpu_texture_update_region(gpu::Texture *tex,
   get_gpu_texture_data(
       ibuf, int2(x, y), int2(w, h), scaled_size, store_premultiplied, use_grayscale, upload);
 
-  BLI_rcti_init_minmax(&r_bounds);
+  BLI_rcti_init_minmax(r_bounds);
 
   if (upload.data) {
-    GPU_texture_update_sub(tex,
+    GPU_texture_update_sub(&tex,
                            upload.format,
                            upload.data,
                            offset.x,
@@ -679,12 +677,12 @@ static void imb_gpu_texture_update_region(gpu::Texture *tex,
                            upload.stride);
 
     BLI_rcti_init(
-        &r_bounds, offset.x, offset.x + upload.size.x, offset.y, offset.y + upload.size.y);
+        r_bounds, offset.x, offset.x + upload.size.x, offset.y, offset.y + upload.size.y);
   }
 }
 
-void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
-                                          ImBuf *ibuf,
+void IMB_gpu_texture_apply_partial_update(gpu::Texture &tex,
+                                          const ImBuf &ibuf,
                                           const bool store_premultiplied,
                                           const imbuf::partial_update::Changes &changes,
                                           const int layer,
@@ -696,10 +694,10 @@ void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
 
   /* For scaled images and UDIM atlases, we need to recompute the chunks rather than
    * getting them directly from the changes. */
-  const bool compute_chunks = (GPU_texture_width(tex) != ibuf->x) ||
-                              (GPU_texture_height(tex) != ibuf->y) ||
+  const bool compute_chunks = (GPU_texture_width(tex) != ibuf.x) ||
+                              (GPU_texture_height(tex) != ibuf.y) ||
                               (layer >= 0 &&
-                               (tile_offset != int2(0, 0) || tile_size != int2(ibuf->x, ibuf->y)));
+                               (tile_offset != int2(0, 0) || tile_size != int2(ibuf.x, ibuf.y)));
   BitVector<> modified_chunks;
   int2 modified_chunks_size;
   if (compute_chunks) {
@@ -709,10 +707,10 @@ void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
 
   /* Update modified regions and gather modified chunks for mipmap update. */
   rcti buffer_rect;
-  BLI_rcti_init(&buffer_rect, 0, ibuf->x, 0, ibuf->y);
+  BLI_rcti_init(buffer_rect, 0, ibuf.x, 0, ibuf.y);
   for (const rcti &region : changes.modified_regions()) {
     rcti clipped;
-    if (!BLI_rcti_isect(&buffer_rect, &region, &clipped)) {
+    if (!BLI_rcti_isect(&buffer_rect, region, &clipped)) {
       continue;
     }
     rcti bounds;
@@ -722,7 +720,7 @@ void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
                                   clipped.xmin,
                                   clipped.ymin,
                                   BLI_rcti_size_x(&clipped),
-                                  BLI_rcti_size_y(&clipped),
+                                  BLI_rcti_size_y(clipped),
                                   layer,
                                   tile_offset,
                                   tile_size,
@@ -733,44 +731,44 @@ void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
   }
 
   /* Partial mipmap update. */
-  GPU_texture_update_mipmap_chain_partial(tex,
+  GPU_texture_update_mipmap_chain_partial(&tex,
                                           math::max(layer, 0),
                                           compute_chunks ? BitSpan(modified_chunks) :
                                                            BitSpan(changes.modified_chunks));
-  GPU_texture_unbind(tex);
+  GPU_texture_unbind(&tex);
 }
 
-static void imb_gpu_texture_apply_partial_updates(ImBuf *ibuf, const bool use_premult)
+static void imb_gpu_texture_apply_partial_updates(ImBuf &ibuf, const bool use_premult)
 {
-  if (ibuf->byte_data() == nullptr && ibuf->float_data() == nullptr) {
+  if (ibuf.byte_data() == nullptr && ibuf.float_data() == nullptr) {
     return;
   }
 
   using imbuf::partial_update::Changes;
   IMB_partial_update_flush(ibuf);
   const imbuf::ChangesetID new_changeset_id = IMB_partial_update_changeset_id_current();
-  const Changes changes = IMB_partial_update_collect(ibuf, ibuf->gpu.partial_update_changeset_id);
+  const Changes changes = IMB_partial_update_collect(ibuf, ibuf.gpu.partial_update_changeset_id);
   switch (changes.kind) {
     case Changes::Kind::Full:
     case Changes::Kind::Resized:
-      GPU_texture_free(ibuf->gpu.texture);
-      ibuf->gpu.texture = nullptr;
-      ibuf->gpu.flag &= ~IMB_GPU_LOAD_FAILED;
+      GPU_texture_free(ibuf.gpu.texture);
+      ibuf.gpu.texture = nullptr;
+      ibuf.gpu.flag &= ~IMB_GPU_LOAD_FAILED;
       break;
     case Changes::Kind::Partial:
       /* A compressed texture can't be updated in place, need to recreate. */
-      if (GPU_texture_has_compressed_format(ibuf->gpu.texture)) {
-        GPU_texture_free(ibuf->gpu.texture);
-        ibuf->gpu.texture = nullptr;
-        ibuf->gpu.flag &= ~IMB_GPU_LOAD_FAILED;
+      if (GPU_texture_has_compressed_format(*ibuf.gpu.texture)) {
+        GPU_texture_free(ibuf.gpu.texture);
+        ibuf.gpu.texture = nullptr;
+        ibuf.gpu.flag &= ~IMB_GPU_LOAD_FAILED;
         break;
       }
       IMB_gpu_texture_apply_partial_update(
-          ibuf->gpu.texture, ibuf, use_premult, changes, -1, int2(0), int2(0));
-      ibuf->gpu.partial_update_changeset_id = new_changeset_id;
+          *ibuf.gpu.texture, ibuf, use_premult, changes, -1, int2(0), int2(0));
+      ibuf.gpu.partial_update_changeset_id = new_changeset_id;
       break;
     case Changes::Kind::None:
-      ibuf->gpu.partial_update_changeset_id = new_changeset_id;
+      ibuf.gpu.partial_update_changeset_id = new_changeset_id;
       break;
   }
 }
@@ -789,10 +787,10 @@ gpu::Texture *IMB_acquire_gpu_texture(const char *name,
   std::scoped_lock lock(ibuf->gpu.mutex);
   if (ibuf->gpu.texture != nullptr) {
     imb_gpu_texture_apply_partial_updates(
-        ibuf, flag_is_set(texture_create_flags, GPUTextureCreateFlags::Premultiplied));
+        *ibuf, flag_is_set(texture_create_flags, GPUTextureCreateFlags::Premultiplied));
     if (ibuf->gpu.texture != nullptr) {
       ibuf->gpu.lastused = BLI_time_now_seconds_i();
-      GPU_texture_ref(ibuf->gpu.texture);
+      GPU_texture_ref(*ibuf->gpu.texture);
       return ibuf->gpu.texture;
     }
   }
@@ -802,10 +800,10 @@ gpu::Texture *IMB_acquire_gpu_texture(const char *name,
 
   /* Ensure update tracking before reading pixels, so changes by other threads
    * while the creating the texture are preserved. */
-  IMB_partial_update_flush(ibuf);
+  IMB_partial_update_flush(*ibuf);
   const imbuf::ChangesetID changeset_id = IMB_partial_update_changeset_id_next();
 
-  gpu::Texture *tex = IMB_create_gpu_texture(name, ibuf, texture_create_flags);
+  gpu::Texture *tex = IMB_create_gpu_texture(name, *ibuf, texture_create_flags);
   if (tex == nullptr) {
     ibuf->gpu.flag |= IMB_GPU_LOAD_FAILED;
     ibuf->gpu.lastused = BLI_time_now_seconds_i();
@@ -814,21 +812,21 @@ gpu::Texture *IMB_acquire_gpu_texture(const char *name,
   ibuf->gpu.flag &= ~IMB_GPU_LOAD_FAILED;
 
   GPU_texture_update_mipmap_chain(tex);
-  imb_gpu_texture_default_init_mipmap(tex);
+  imb_gpu_texture_default_init_mipmap(*tex);
 
   ibuf->gpu.partial_update_changeset_id = changeset_id;
   ibuf->gpu.texture = tex;
   ibuf->gpu.lastused = BLI_time_now_seconds_i();
-  GPU_texture_ref(tex);
+  GPU_texture_ref(*tex);
   return tex;
 }
 
-gpu::TextureFormat IMB_gpu_get_texture_format(const ImBuf *ibuf,
+gpu::TextureFormat IMB_gpu_get_texture_format(const ImBuf &ibuf,
                                               bool high_bitdepth,
                                               bool use_grayscale)
 {
   gpu::TextureFormat gpu_texture_format;
-  imb_gpu_get_format(ibuf, high_bitdepth, use_grayscale, &gpu_texture_format);
+  imb_gpu_get_format(ibuf, high_bitdepth, use_grayscale, gpu_texture_format);
   return gpu_texture_format;
 }
 
@@ -863,18 +861,18 @@ void IMB_assign_gpu_texture(ImBuf *ibuf, gpu::Texture *texture)
   ibuf->gpu.texture = texture;
 }
 
-void IMB_gpu_clamp_half_float(ImBuf *image_buffer)
+void IMB_gpu_clamp_half_float(ImBuf &image_buffer)
 {
   const float half_min = -65504;
   const float half_max = 65504;
-  if (!image_buffer->float_data()) {
+  if (!image_buffer.float_data()) {
     return;
   }
 
-  float *rect_float = image_buffer->float_data_for_write();
+  float *rect_float = image_buffer.float_data_for_write();
 
-  int rect_float_len = image_buffer->x * image_buffer->y *
-                       (image_buffer->channels == 0 ? 4 : image_buffer->channels);
+  int rect_float_len = image_buffer.x * image_buffer.y *
+                       (image_buffer.channels == 0 ? 4 : image_buffer.channels);
 
   for (int i = 0; i < rect_float_len; i++) {
     rect_float[i] = clamp_f(rect_float[i], half_min, half_max);

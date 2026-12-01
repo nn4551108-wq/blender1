@@ -68,12 +68,12 @@ class GreasePencil : Overlay {
 
     offset_data_ = state.offset_data_get();
 
-    const View3D *v3d = state.v3d;
-    const ToolSettings *ts = state.scene->toolsettings;
+    const View3D &v3d = *state.v3d;
+    const ToolSettings &ts = *state.scene->toolsettings;
 
-    show_material_name_ = (v3d->gp_flag & V3D_GP_SHOW_MATERIAL_NAME) && state.show_text;
-    const bool show_lines = (v3d->gp_flag & V3D_GP_SHOW_EDIT_LINES);
-    const bool show_direction = (v3d->gp_flag & V3D_GP_SHOW_STROKE_DIRECTION);
+    show_material_name_ = (v3d.gp_flag & V3D_GP_SHOW_MATERIAL_NAME) && state.show_text;
+    const bool show_lines = (v3d.gp_flag & V3D_GP_SHOW_EDIT_LINES);
+    const bool show_direction = (v3d.gp_flag & V3D_GP_SHOW_STROKE_DIRECTION);
 
     show_handles_ = show_points_ = show_lines_ = show_weight_ = false;
 
@@ -91,14 +91,14 @@ class GreasePencil : Overlay {
         break;
       case OB_MODE_VERTEX_GREASE_PENCIL:
         /* Vertex paint mode. */
-        show_points_ = ts->gpencil_selectmode_vertex &
+        show_points_ = ts.gpencil_selectmode_vertex &
                        (GP_VERTEX_MASK_SELECTMODE_POINT | GP_VERTEX_MASK_SELECTMODE_SEGMENT);
-        show_lines_ = show_lines && ts->gpencil_selectmode_vertex;
+        show_lines_ = show_lines && ts.gpencil_selectmode_vertex;
         break;
       case OB_MODE_EDIT:
         /* Edit mode. */
         show_points_ = ELEM(
-            ts->gpencil_selectmode_edit, GP_SELECTMODE_POINT, GP_SELECTMODE_SEGMENT);
+            ts.gpencil_selectmode_edit, GP_SELECTMODE_POINT, GP_SELECTMODE_SEGMENT);
         show_lines_ = show_lines;
         show_handles_ = show_points_;
         break;
@@ -110,9 +110,9 @@ class GreasePencil : Overlay {
         break;
       case OB_MODE_SCULPT_GREASE_PENCIL:
         /* Sculpt mode. */
-        show_points_ = ts->gpencil_selectmode_sculpt &
+        show_points_ = ts.gpencil_selectmode_sculpt &
                        (GP_SCULPT_MASK_SELECTMODE_POINT | GP_SCULPT_MASK_SELECTMODE_SEGMENT);
-        show_lines_ = show_lines && ts->gpencil_selectmode_sculpt;
+        show_lines_ = show_lines && ts.gpencil_selectmode_sculpt;
         break;
       default:
         /* Not a Grease Pencil mode. */
@@ -166,12 +166,12 @@ class GreasePencil : Overlay {
       }
     }
 
-    const bool is_depth_projection_mode = ts->gpencil_v3d_align &
+    const bool is_depth_projection_mode = ts.gpencil_v3d_align &
                                           (GP_PROJECT_DEPTH_VIEW | GP_PROJECT_DEPTH_STROKE);
-    show_grid_ = (v3d->gp_flag & V3D_GP_SHOW_GRID) && !is_depth_projection_mode;
+    show_grid_ = (v3d.gp_flag & V3D_GP_SHOW_GRID) && !is_depth_projection_mode;
 
     {
-      const bool grid_xray = (v3d->gp_flag & V3D_GP_SHOW_GRID_XRAY);
+      const bool grid_xray = (v3d.gp_flag & V3D_GP_SHOW_GRID_XRAY);
       DRWState depth_write_state = (grid_xray) ? DRW_STATE_DEPTH_ALWAYS :
                                                  DRW_STATE_DEPTH_LESS_EQUAL;
       auto &pass = grid_ps_;
@@ -201,21 +201,21 @@ class GreasePencil : Overlay {
     Object *ob = ob_ref.object;
 
     if (show_lines_) {
-      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_lines_get(state.scene, ob) :
-                                   DRW_cache_grease_pencil_edit_lines_get(state.scene, ob);
+      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_lines_get(*state.scene, *ob) :
+                                   DRW_cache_grease_pencil_edit_lines_get(*state.scene, *ob);
       if (geom) {
         edit_lines_->draw(geom, manager.unique_handle(ob_ref));
       }
     }
     if (show_handles_) {
-      Batch *geom = DRW_cache_grease_pencil_edit_handles_get(state.scene, ob);
+      Batch *geom = DRW_cache_grease_pencil_edit_handles_get(*state.scene, *ob);
       if (geom) {
         edit_handles_->draw_expand(geom, GPU_PRIM_TRIS, 8, 1, manager.unique_handle(ob_ref));
       }
     }
     if (show_points_) {
-      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_points_get(state.scene, ob) :
-                                   DRW_cache_grease_pencil_edit_points_get(state.scene, ob);
+      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_points_get(*state.scene, *ob) :
+                                   DRW_cache_grease_pencil_edit_points_get(*state.scene, *ob);
       if (geom) {
         edit_points_->draw(geom, manager.unique_handle(ob_ref));
       }
@@ -266,7 +266,7 @@ class GreasePencil : Overlay {
       const float3 grid_scale = float3(float2(state.v3d->overlay.gpencil_grid_scale), 0.0f);
       const float4x4 transform_mat = math::from_loc_scale<float4x4>(grid_offset, grid_scale);
 
-      const float4x4 grid_mat = grid_matrix_get(*ob_ref.object, state.scene) * transform_mat;
+      const float4x4 grid_mat = grid_matrix_get(*ob_ref.object, *state.scene) * transform_mat;
 
       grid_ps_.push_constant("axis_x", grid_mat.x_axis());
       grid_ps_.push_constant("axis_y", grid_mat.y_axis());
@@ -277,7 +277,7 @@ class GreasePencil : Overlay {
   }
 
   static void compute_depth_planes(Manager &manager,
-                                   View &view,
+                                   const View &view,
                                    Resources &res,
                                    const State & /*state*/)
   {
@@ -295,7 +295,7 @@ class GreasePencil : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(grid_ps_, view);
   }
 
@@ -307,20 +307,20 @@ class GreasePencil : Overlay {
 
     view_edit_cage_.sync(view.viewmat(), offset_data_.winmat_polygon_offset(view.winmat(), 0.5f));
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_grease_pencil_ps_, view_edit_cage_);
   }
 
   static void draw_grease_pencil(Resources &res,
                                  PassMain::Sub &pass,
-                                 const Scene *scene,
-                                 Object *ob,
+                                 const Scene &scene,
+                                 Object &ob,
                                  ResourceHandleRange res_handle,
                                  select::ID select_id = select::SelectMap::select_invalid_id())
   {
     using namespace blender::ed::greasepencil;
-    blender::GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<blender::GreasePencil>(
-        *ob);
+    const blender::GreasePencil &grease_pencil =
+        DRW_object_get_data_for_drawing<blender::GreasePencil>(ob);
 
     const bool is_stroke_order_3d = (grease_pencil.flag & GREASE_PENCIL_STROKE_ORDER_3D) != 0;
 
@@ -339,7 +339,7 @@ class GreasePencil : Overlay {
     }
 
     int t_offset = 0;
-    const Vector<DrawingInfo> drawings = retrieve_visible_drawings(*scene, grease_pencil, true);
+    const Vector<DrawingInfo> drawings = retrieve_visible_drawings(scene, grease_pencil, true);
     for (const DrawingInfo info : drawings) {
 
       gpu::VertBuf *position_tx = draw::DRW_cache_grease_pencil_position_buffer_get(scene, ob);
@@ -365,7 +365,7 @@ class GreasePencil : Overlay {
 
       IndexMaskMemory memory;
       const IndexMask visible_strokes = ed::greasepencil::retrieve_visible_strokes(
-          *ob, info.drawing, memory);
+          ob, info.drawing, memory);
       const std::optional<GroupedSpan<int>> fills = info.drawing.fills();
 
       const bool hide_onion = info.onion_id != 0;
@@ -402,7 +402,8 @@ class GreasePencil : Overlay {
         const bool active_filled = is_filled && (first_curves[curve_i] == curve_i);
 
         const int material_index = stroke_materials[curve_i];
-        MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(ob, material_index + 1);
+        const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(&ob,
+                                                                             material_index + 1);
 
         const bool hide_material = (gp_style->flag & GP_MATERIAL_HIDE) != 0;
 
@@ -482,22 +483,22 @@ class GreasePencil : Overlay {
     return float4(plane_direction, -dot(plane_direction, bbox_center));
   }
 
-  float4x4 grid_matrix_get(const Object &object, const Scene *scene)
+  float4x4 grid_matrix_get(const Object &object, const Scene &scene) const
   {
-    const ToolSettings *ts = scene->toolsettings;
+    const ToolSettings &ts = *scene.toolsettings;
 
     const blender::GreasePencil &grease_pencil =
         DRW_object_get_data_for_drawing<blender::GreasePencil>(object);
     const bke::greasepencil::Layer *active_layer = grease_pencil.get_active_layer();
 
     float4x4 mat = object.object_to_world();
-    if (active_layer && ts->gp_sculpt.lock_axis != GP_LOCKAXIS_CURSOR) {
+    if (active_layer && ts.gp_sculpt.lock_axis != GP_LOCKAXIS_CURSOR) {
       mat = active_layer->to_world_space(object);
     }
-    const View3DCursor *cursor = &scene->cursor;
+    const View3DCursor &cursor = scene.cursor;
 
     /* Set the grid in the selected axis */
-    switch (ts->gp_sculpt.lock_axis) {
+    switch (ts.gp_sculpt.lock_axis) {
       case GP_LOCKAXIS_X:
         std::swap(mat[0], mat[2]);
         break;
@@ -508,7 +509,7 @@ class GreasePencil : Overlay {
         /* Default. */
         break;
       case GP_LOCKAXIS_CURSOR: {
-        mat = float4x4(cursor->matrix<float3x3>());
+        mat = float4x4(cursor.matrix<float3x3>());
         break;
       }
       case GP_LOCKAXIS_VIEW:
@@ -520,8 +521,8 @@ class GreasePencil : Overlay {
 
     mat *= 2.0f;
 
-    if (ts->gpencil_v3d_align & GP_PROJECT_CURSOR) {
-      mat.location() = cursor->location;
+    if (ts.gpencil_v3d_align & GP_PROJECT_CURSOR) {
+      mat.location() = cursor.location;
     }
     else if (active_layer) {
       mat.location() = active_layer->to_world_space(object).location();
@@ -532,15 +533,15 @@ class GreasePencil : Overlay {
     return mat;
   }
 
-  void draw_material_names(const ObjectRef &ob_ref, const State &state, Resources &res)
+  void draw_material_names(const ObjectRef &ob_ref, const State &state, const Resources &res) const
   {
-    Object &object = *ob_ref.object;
+    const Object &object = *ob_ref.object;
 
     uchar4 color;
     ui::theme::get_color_4ubv(res.object_wire_theme_id(ob_ref, state), color);
 
-    blender::GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<blender::GreasePencil>(
-        object);
+    const blender::GreasePencil &grease_pencil =
+        DRW_object_get_data_for_drawing<blender::GreasePencil>(object);
 
     Vector<ed::greasepencil::DrawingInfo> drawings = ed::greasepencil::retrieve_visible_drawings(
         *state.scene, grease_pencil, false);
@@ -579,8 +580,8 @@ class GreasePencil : Overlay {
         }
         const int point_i = points_by_curve[stroke_i].first();
         const float3 fpt = math::transform_point(object.object_to_world(), positions[point_i]);
-        if (Material *ma = BKE_object_material_get_eval(&object, materials[stroke_i] + 1)) {
-          DRW_text_cache_add(state.dt,
+        if (const Material *ma = BKE_object_material_get_eval(object, materials[stroke_i] + 1)) {
+          DRW_text_cache_add(*state.dt,
                              fpt,
                              ma->id.name + 2,
                              strlen(ma->id.name + 2),

@@ -30,7 +30,7 @@ namespace blender {
 
 static wmMsgTypeInfo wm_msg_types[WM_MSG_TYPE_NUM] = {{{nullptr}}};
 
-using wmMsgTypeInitFn = void (*)(wmMsgTypeInfo *);
+using wmMsgTypeInitFn = void (*)(wmMsgTypeInfo &);
 
 static wmMsgTypeInitFn wm_msg_init_fn[WM_MSG_TYPE_NUM] = {
     WM_msgtypeinfo_init_rna,
@@ -41,7 +41,7 @@ static wmMsgTypeInitFn wm_msg_init_fn[WM_MSG_TYPE_NUM] = {
 void WM_msgbus_types_init()
 {
   for (uint i = 0; i < WM_MSG_TYPE_NUM; i++) {
-    wm_msg_init_fn[i](&wm_msg_types[i]);
+    wm_msg_init_fn[i](wm_msg_types[i]);
   }
 }
 
@@ -50,9 +50,9 @@ wmMsgBus *WM_msgbus_create()
   wmMsgBus *mbus = MEM_new_zeroed<wmMsgBus>(__func__);
   const uint gset_reserve = 512;
   for (uint i = 0; i < WM_MSG_TYPE_NUM; i++) {
-    wmMsgTypeInfo *info = &wm_msg_types[i];
-    mbus->messages_gset[i] = BLI_gset_new_ex(
-        info->gset.hash_fn, info->gset.cmp_fn, __func__, gset_reserve);
+    wmMsgTypeInfo &info = wm_msg_types[i];
+    mbus->messages_gset[i] = &BLI_gset_new_ex(
+        info.gset.hash_fn, info.gset.cmp_fn, __func__, gset_reserve);
   }
   return mbus;
 }
@@ -60,16 +60,16 @@ wmMsgBus *WM_msgbus_create()
 void WM_msgbus_destroy(wmMsgBus *mbus)
 {
   for (uint i = 0; i < WM_MSG_TYPE_NUM; i++) {
-    wmMsgTypeInfo *info = &wm_msg_types[i];
-    BLI_gset_free(mbus->messages_gset[i], info->gset.key_free_fn);
+    wmMsgTypeInfo &info = wm_msg_types[i];
+    BLI_gset_free(mbus->messages_gset[i], info.gset.key_free_fn);
   }
   MEM_delete(mbus);
 }
 
-void WM_msgbus_clear_by_owner(wmMsgBus *mbus, void *owner)
+void WM_msgbus_clear_by_owner(wmMsgBus &mbus, const void *owner)
 {
   wmMsgSubscribeKey *msg_key, *msg_key_next;
-  for (msg_key = mbus->messages.first(); msg_key; msg_key = msg_key_next) {
+  for (msg_key = mbus.messages.first(); msg_key; msg_key = msg_key_next) {
     msg_key_next = msg_key->next;
 
     wmMsgSubscribeValueLink *msg_lnk_next;
@@ -79,10 +79,10 @@ void WM_msgbus_clear_by_owner(wmMsgBus *mbus, void *owner)
       msg_lnk_next = msg_lnk->next;
       if (msg_lnk->params.owner == owner) {
         if (msg_lnk->params.tag) {
-          mbus->messages_tag_count -= 1;
+          mbus.messages_tag_count -= 1;
         }
         if (msg_lnk->params.free_data) {
-          msg_lnk->params.free_data(msg_key, &msg_lnk->params);
+          msg_lnk->params.free_data(msg_key, msg_lnk->params);
         }
         BLI_remlink(&msg_key->values, msg_lnk);
         MEM_delete(msg_lnk);
@@ -90,30 +90,30 @@ void WM_msgbus_clear_by_owner(wmMsgBus *mbus, void *owner)
     }
 
     if (msg_key->values.is_empty()) {
-      const wmMsg *msg = wm_msg_subscribe_value_msg_cast(msg_key);
-      wmMsgTypeInfo *info = &wm_msg_types[msg->type];
-      BLI_remlink(&mbus->messages, msg_key);
-      bool ok = BLI_gset_remove(mbus->messages_gset[msg->type], msg_key, info->gset.key_free_fn);
+      const wmMsg &msg = wm_msg_subscribe_value_msg_cast(msg_key);
+      wmMsgTypeInfo &info = wm_msg_types[msg.type];
+      BLI_remlink(&mbus.messages, msg_key);
+      bool ok = BLI_gset_remove(mbus.messages_gset[msg.type], msg_key, info.gset.key_free_fn);
       BLI_assert(ok);
       UNUSED_VARS_NDEBUG(ok);
     }
   }
 }
 
-void WM_msg_dump(wmMsgBus *mbus, const char *info_str)
+void WM_msg_dump(const wmMsgBus &mbus, const char *info_str)
 {
   printf(">>>> %s\n", info_str);
-  for (wmMsgSubscribeKey &key : mbus->messages) {
-    const wmMsg *msg = wm_msg_subscribe_value_msg_cast(&key);
-    const wmMsgTypeInfo *info = &wm_msg_types[msg->type];
-    info->repr(stdout, &key);
+  for (const wmMsgSubscribeKey &key : mbus.messages) {
+    const wmMsg &msg = wm_msg_subscribe_value_msg_cast(&key);
+    const wmMsgTypeInfo &info = wm_msg_types[msg.type];
+    info.repr(stdout, key);
   }
   printf("<<<< %s\n", info_str);
 }
 
-void WM_msgbus_handle(wmMsgBus *mbus, bContext *C)
+void WM_msgbus_handle(wmMsgBus &mbus, bContext *C)
 {
-  if (mbus->messages_tag_count == 0) {
+  if (mbus.messages_tag_count == 0) {
     // printf("msgbus: skipping\n");
     return;
   }
@@ -123,41 +123,41 @@ void WM_msgbus_handle(wmMsgBus *mbus, bContext *C)
   }
 
   // uint a = 0, b = 0;
-  for (wmMsgSubscribeKey &key : mbus->messages) {
+  for (wmMsgSubscribeKey &key : mbus.messages) {
     for (wmMsgSubscribeValueLink &msg_lnk : key.values) {
       if (msg_lnk.params.tag) {
         msg_lnk.params.notify(C, &key, &msg_lnk.params);
         msg_lnk.params.tag = false;
-        mbus->messages_tag_count -= 1;
+        mbus.messages_tag_count -= 1;
       }
       // b++;
     }
     // a++;
   }
-  BLI_assert(mbus->messages_tag_count == 0);
-  mbus->messages_tag_count = 0;
+  BLI_assert(mbus.messages_tag_count == 0);
+  mbus.messages_tag_count = 0;
   // printf("msgbus: keys=%u values=%u\n", a, b);
 }
 
-wmMsgSubscribeKey *WM_msg_subscribe_with_key(wmMsgBus *mbus,
+wmMsgSubscribeKey *WM_msg_subscribe_with_key(wmMsgBus &mbus,
                                              const wmMsgSubscribeKey *msg_key_test,
                                              const wmMsgSubscribeValue *msg_val_params)
 {
-  const uint type = wm_msg_subscribe_value_msg_cast(msg_key_test)->type;
-  const wmMsgTypeInfo *info = &wm_msg_types[type];
+  const uint type = wm_msg_subscribe_value_msg_cast(msg_key_test).type;
+  const wmMsgTypeInfo &info = wm_msg_types[type];
   wmMsgSubscribeKey *key;
 
-  BLI_assert(wm_msg_subscribe_value_msg_cast(msg_key_test)->id != nullptr);
+  BLI_assert(wm_msg_subscribe_value_msg_cast(msg_key_test).id != nullptr);
 
   void **r_key;
-  if (!BLI_gset_ensure_p_ex(mbus->messages_gset[type], msg_key_test, &r_key)) {
-    *r_key = info->gset.key_duplicate_fn(msg_key_test);
+  if (!BLI_gset_ensure_p_ex(mbus.messages_gset[type], msg_key_test, &r_key)) {
+    *r_key = info.gset.key_duplicate_fn(msg_key_test);
     key = static_cast<wmMsgSubscribeKey *>(*r_key);
-    BLI_addtail(&mbus->messages, key);
+    BLI_addtail(&mbus.messages, key);
   }
   else {
     key = static_cast<wmMsgSubscribeKey *>(*r_key);
-    for (wmMsgSubscribeValueLink &msg_lnk : key->values) {
+    for (const wmMsgSubscribeValueLink &msg_lnk : key->values) {
       if ((msg_lnk.params.notify == msg_val_params->notify) &&
           (msg_lnk.params.owner == msg_val_params->owner) &&
           (msg_lnk.params.user_data == msg_val_params->user_data))
@@ -167,38 +167,38 @@ wmMsgSubscribeKey *WM_msg_subscribe_with_key(wmMsgBus *mbus,
     }
   }
 
-  wmMsgSubscribeValueLink *msg_lnk = MEM_new_uninitialized<wmMsgSubscribeValueLink>(__func__);
-  msg_lnk->params = *msg_val_params;
-  BLI_addtail(&key->values, msg_lnk);
+  wmMsgSubscribeValueLink &msg_lnk = *MEM_new_uninitialized<wmMsgSubscribeValueLink>(__func__);
+  msg_lnk.params = *msg_val_params;
+  BLI_addtail(&key->values, &msg_lnk);
   return key;
 }
 
-void WM_msg_publish_with_key(wmMsgBus *mbus, wmMsgSubscribeKey *msg_key)
+void WM_msg_publish_with_key(wmMsgBus &mbus, wmMsgSubscribeKey &msg_key)
 {
   CLOG_DEBUG(WM_LOG_MSGBUS_SUB,
              "tagging subscribers: (ptr=%p, len=%d)",
-             msg_key,
-             msg_key->values.count());
+             &msg_key,
+             msg_key.values.count());
 
-  for (wmMsgSubscribeValueLink &msg_lnk : msg_key->values) {
+  for (wmMsgSubscribeValueLink &msg_lnk : msg_key.values) {
     if (false) { /* Make an option? */
-      msg_lnk.params.notify(nullptr, msg_key, &msg_lnk.params);
+      msg_lnk.params.notify(nullptr, &msg_key, &msg_lnk.params);
     }
     else {
       if (msg_lnk.params.tag == false) {
         msg_lnk.params.tag = true;
-        mbus->messages_tag_count += 1;
+        mbus.messages_tag_count += 1;
       }
     }
   }
 }
 
-void WM_msg_id_update(wmMsgBus *mbus, ID *id_src, ID *id_dst)
+void WM_msg_id_update(wmMsgBus *mbus, const ID *id_src, ID &id_dst)
 {
   for (uint i = 0; i < WM_MSG_TYPE_NUM; i++) {
-    wmMsgTypeInfo *info = &wm_msg_types[i];
-    if (info->update_by_id != nullptr) {
-      info->update_by_id(mbus, id_src, id_dst);
+    wmMsgTypeInfo &info = wm_msg_types[i];
+    if (info.update_by_id != nullptr) {
+      info.update_by_id(*mbus, id_src, id_dst);
     }
   }
 }
@@ -206,9 +206,9 @@ void WM_msg_id_update(wmMsgBus *mbus, ID *id_src, ID *id_dst)
 void WM_msg_id_remove(wmMsgBus *mbus, const ID *id)
 {
   for (uint i = 0; i < WM_MSG_TYPE_NUM; i++) {
-    wmMsgTypeInfo *info = &wm_msg_types[i];
-    if (info->remove_by_id != nullptr) {
-      info->remove_by_id(mbus, id);
+    wmMsgTypeInfo &info = wm_msg_types[i];
+    if (info.remove_by_id != nullptr) {
+      info.remove_by_id(*mbus, id);
     }
   }
 }
@@ -221,13 +221,13 @@ void WM_msg_id_remove(wmMsgBus *mbus, const ID *id)
  * \note While we could have a separate type for ID's, use RNA since there is enough overlap.
  * \{ */
 
-void wm_msg_subscribe_value_free(wmMsgSubscribeKey *msg_key, wmMsgSubscribeValueLink *msg_lnk)
+void wm_msg_subscribe_value_free(wmMsgSubscribeKey &msg_key, wmMsgSubscribeValueLink &msg_lnk)
 {
-  if (msg_lnk->params.free_data) {
-    msg_lnk->params.free_data(msg_key, &msg_lnk->params);
+  if (msg_lnk.params.free_data) {
+    msg_lnk.params.free_data(&msg_key, msg_lnk.params);
   }
-  BLI_remlink(&msg_key->values, msg_lnk);
-  MEM_delete(msg_lnk);
+  BLI_remlink(&msg_key.values, &msg_lnk);
+  MEM_delete(&msg_lnk);
 }
 
 /** \} */

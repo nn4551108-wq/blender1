@@ -19,15 +19,15 @@ namespace blender {
 /**
  * Check if all other loops are tagged.
  */
-static bool bm_loop_is_all_radial_tag(BMLoop *l)
+static bool bm_loop_is_all_radial_tag(const BMLoop &l)
 {
-  BMLoop *l_iter;
-  l_iter = l->radial_next;
+  const BMLoop *l_iter;
+  l_iter = l.radial_next;
   do {
     if (BM_elem_flag_test(l_iter->f, BM_ELEM_TAG) == 0) {
       return false;
     }
-  } while ((l_iter = l_iter->radial_next) != l);
+  } while ((l_iter = l_iter->radial_next) != &l);
 
   return true;
 }
@@ -35,21 +35,21 @@ static bool bm_loop_is_all_radial_tag(BMLoop *l)
 /**
  * Callback to run on source-loops for #BM_face_copy_shared
  */
-static bool bm_loop_is_face_untag(const BMLoop *l, void * /*user_data*/)
+static bool bm_loop_is_face_untag(const BMLoop &l, void * /*user_data*/)
 {
-  return (BM_elem_flag_test(l->f, BM_ELEM_TAG) == 0);
+  return (BM_elem_flag_test(l.f, BM_ELEM_TAG) == 0);
 }
 
 /**
  * Copy all attributes from adjacent untagged faces.
  */
-static void bm_face_copy_shared_all(BMesh *bm,
-                                    BMLoop *l,
+static void bm_face_copy_shared_all(BMesh &bm,
+                                    BMLoop &l,
                                     const bool use_normals,
                                     const bool use_data)
 {
-  BMLoop *l_other = l->radial_next;
-  BMFace *f = l->f, *f_other;
+  BMLoop *l_other = l.radial_next;
+  BMFace *f = l.f, *f_other;
   while (BM_elem_flag_test(l_other->f, BM_ELEM_TAG)) {
     l_other = l_other->radial_next;
   }
@@ -57,7 +57,7 @@ static void bm_face_copy_shared_all(BMesh *bm,
 
   if (use_data) {
     /* copy face-attrs */
-    BM_elem_attrs_copy(bm, f_other, f);
+    BM_elem_attrs_copy(bm, *f_other, f);
 
     /* copy loop-attrs */
     BM_face_copy_shared(bm, f, bm_loop_is_face_untag, nullptr);
@@ -65,8 +65,8 @@ static void bm_face_copy_shared_all(BMesh *bm,
 
   if (use_normals) {
     /* copy winding (flipping) */
-    if (l->v == l_other->v) {
-      BM_face_normal_flip(bm, f);
+    if (l.v == l_other->v) {
+      BM_face_normal_flip(&bm, f);
     }
   }
 }
@@ -74,7 +74,7 @@ static void bm_face_copy_shared_all(BMesh *bm,
 /**
  * Flood fill attributes.
  */
-static uint bmesh_face_attribute_fill(BMesh *bm, const bool use_normals, const bool use_data)
+static uint bmesh_face_attribute_fill(BMesh &bm, const bool use_normals, const bool use_data)
 {
   BLI_LINKSTACK_DECLARE(loop_queue_prev, BMLoop *);
   BLI_LINKSTACK_DECLARE(loop_queue_next, BMLoop *);
@@ -88,12 +88,12 @@ static uint bmesh_face_attribute_fill(BMesh *bm, const bool use_normals, const b
   BLI_LINKSTACK_INIT(loop_queue_prev);
   BLI_LINKSTACK_INIT(loop_queue_next);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_TAG)) {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
-        if (bm_loop_is_all_radial_tag(l_iter) == false) {
+        if (bm_loop_is_all_radial_tag(*l_iter) == false) {
           BLI_LINKSTACK_PUSH(loop_queue_prev, l_iter);
         }
       } while ((l_iter = l_iter->next) != l_first);
@@ -121,7 +121,7 @@ static uint bmesh_face_attribute_fill(BMesh *bm, const bool use_normals, const b
         } while ((l_iter = l_iter->next) != l);
 
         /* do last because of face flipping */
-        bm_face_copy_shared_all(bm, l, use_normals, use_data);
+        bm_face_copy_shared_all(bm, *l, use_normals, use_data);
         face_tot += 1;
       }
     }
@@ -148,7 +148,7 @@ void bmo_face_attribute_fill_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_hflag_enable(bm, op->slots_in, "faces", BM_FACE, BM_ELEM_TAG, false);
 
   /* now we can copy adjacent data */
-  face_tot = bmesh_face_attribute_fill(bm, use_normals, use_data);
+  face_tot = bmesh_face_attribute_fill(*bm, use_normals, use_data);
 
   if (face_tot != BMO_slot_buffer_len(op->slots_in, "faces")) {
     /* any remaining tags will be skipped */

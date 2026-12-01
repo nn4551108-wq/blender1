@@ -83,105 +83,105 @@ static void curve_copy_data(Main *bmain,
                             const ID *id_src,
                             const int flag)
 {
-  Curve *curve_dst = id_cast<Curve *>(id_dst);
-  const Curve *curve_src = id_cast<const Curve *>(id_src);
+  Curve &curve_dst = *id_cast<Curve *>(id_dst);
+  const Curve &curve_src = *id_cast<const Curve *>(id_src);
 
-  curve_dst->nurb.clear_no_delete();
-  BKE_nurbList_duplicate(&(curve_dst->nurb), &(curve_src->nurb));
+  curve_dst.nurb.clear_no_delete();
+  BKE_nurbList_duplicate(&(curve_dst.nurb), (curve_src.nurb));
 
-  curve_dst->mat = MEM_dupalloc(curve_src->mat);
+  curve_dst.mat = MEM_dupalloc(curve_src.mat);
 
-  curve_dst->str = MEM_dupalloc(curve_src->str);
-  curve_dst->strinfo = MEM_dupalloc(curve_src->strinfo);
-  curve_dst->tb = MEM_dupalloc(curve_src->tb);
-  curve_dst->batch_cache = nullptr;
+  curve_dst.str = MEM_dupalloc(curve_src.str);
+  curve_dst.strinfo = MEM_dupalloc(curve_src.strinfo);
+  curve_dst.tb = MEM_dupalloc(curve_src.tb);
+  curve_dst.batch_cache = nullptr;
 
-  curve_dst->bevel_profile = BKE_curveprofile_copy(curve_src->bevel_profile);
+  curve_dst.bevel_profile = BKE_curveprofile_copy(curve_src.bevel_profile);
 
-  if (curve_src->key && (flag & LIB_ID_COPY_SHAPEKEY)) {
+  if (curve_src.key && (flag & LIB_ID_COPY_SHAPEKEY)) {
     BKE_id_copy_in_lib(bmain,
                        owner_library,
-                       &curve_src->key->id,
-                       &curve_dst->id,
-                       reinterpret_cast<ID **>(&curve_dst->key),
+                       &curve_src.key->id,
+                       &curve_dst.id,
+                       reinterpret_cast<ID **>(&curve_dst.key),
                        flag);
     /* It has one user, but its owner reference (added in #id_copy_libmanagement_cb)
      * is the real owner, remove the reference here, see: #159691. */
     if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-      id_us_min(&curve_dst->key->id);
+      id_us_min(&curve_dst.key->id);
     }
   }
 
-  curve_dst->editnurb = nullptr;
-  curve_dst->editfont = nullptr;
+  curve_dst.editnurb = nullptr;
+  curve_dst.editfont = nullptr;
 }
 
 static void curve_free_data(ID *id)
 {
-  Curve *curve = id_cast<Curve *>(id);
+  Curve &curve = *id_cast<Curve *>(id);
 
   BKE_curve_batch_cache_free(curve);
 
-  BKE_nurbList_free(&curve->nurb);
+  BKE_nurbList_free(&curve.nurb);
 
-  if (!curve->edit_data_from_original) {
+  if (!curve.edit_data_from_original) {
     BKE_curve_editfont_free(curve);
 
     BKE_curve_editNurb_free(curve);
   }
 
-  BKE_curveprofile_free(curve->bevel_profile);
+  BKE_curveprofile_free(curve.bevel_profile);
 
-  MEM_SAFE_DELETE(curve->mat);
-  MEM_SAFE_DELETE(curve->str);
-  MEM_SAFE_DELETE(curve->strinfo);
-  MEM_SAFE_DELETE(curve->tb);
+  MEM_SAFE_DELETE(curve.mat);
+  MEM_SAFE_DELETE(curve.str);
+  MEM_SAFE_DELETE(curve.strinfo);
+  MEM_SAFE_DELETE(curve.tb);
 }
 
 static void curve_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Curve *curve = reinterpret_cast<Curve *>(id);
+  Curve &curve = *reinterpret_cast<Curve *>(id);
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->bevobj, IDWALK_CB_NOP);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->taperobj, IDWALK_CB_NOP);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->textoncurve, IDWALK_CB_NOP);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->key, IDWALK_CB_USER);
-  for (int i = 0; i < curve->totcol; i++) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->mat[i], IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.bevobj, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.taperobj, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.textoncurve, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.key, IDWALK_CB_USER);
+  for (int i = 0; i < curve.totcol; i++) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.mat[i], IDWALK_CB_USER);
   }
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->vfont, IDWALK_CB_USER);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->vfontb, IDWALK_CB_USER);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->vfonti, IDWALK_CB_USER);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->vfontbi, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.vfont, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.vfontb, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.vfonti, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve.vfontbi, IDWALK_CB_USER);
 }
 
 static void curve_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Curve *cu = id_cast<Curve *>(id);
+  Curve &cu = *id_cast<Curve *>(id);
 
   /* Clean up, important in undo case to reduce false detection of changed datablocks. */
-  cu->editnurb = nullptr;
-  cu->editfont = nullptr;
-  cu->batch_cache = nullptr;
+  cu.editnurb = nullptr;
+  cu.editfont = nullptr;
+  cu.batch_cache = nullptr;
 
   /* write LibData */
-  writer->write_id_struct(id_address, cu);
-  BKE_id_blend_write(writer, &cu->id);
+  writer->write_id_struct(id_address, &cu);
+  BKE_id_blend_write(*writer, cu.id);
 
   /* direct data */
-  writer->write_pointer_array(cu->totcol, cu->mat);
+  writer->write_pointer_array(cu.totcol, cu.mat);
 
-  if (cu->ob_type == OB_FONT) {
-    writer->write_string(cu->str);
-    writer->write_struct_array(cu->len_char32 + 1, cu->strinfo);
-    writer->write_struct_array(cu->totbox, cu->tb);
+  if (cu.ob_type == OB_FONT) {
+    writer->write_string(cu.str);
+    writer->write_struct_array(cu.len_char32 + 1, cu.strinfo);
+    writer->write_struct_array(cu.totbox, cu.tb);
   }
   else {
     /* is also the order of reading */
-    for (Nurb &nu : cu->nurb) {
+    for (const Nurb &nu : cu.nurb) {
       writer->write_struct(&nu);
     }
-    for (Nurb &nu : cu->nurb) {
+    for (const Nurb &nu : cu.nurb) {
       if (nu.type == CU_BEZIER) {
         writer->write_struct_array(nu.pntsu, nu.bezt);
       }
@@ -197,74 +197,74 @@ static void curve_blend_write(BlendWriter *writer, ID *id, const void *id_addres
     }
   }
 
-  if (cu->bevel_profile != nullptr) {
-    BKE_curveprofile_blend_write(writer, cu->bevel_profile);
+  if (cu.bevel_profile != nullptr) {
+    BKE_curveprofile_blend_write(*writer, *cu.bevel_profile);
   }
 }
 
 static void curve_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Curve *cu = id_cast<Curve *>(id);
+  Curve &cu = *id_cast<Curve *>(id);
 
-  BLO_read_string(reader, &cu->str);
+  BLO_read_string(reader, &cu.str);
 
   /* Old files don't have `cu->len_char32` set. */
-  if ((cu->len_char32 == 0) && (cu->str != nullptr) && (cu->str[0] != '\0')) {
+  if ((cu.len_char32 == 0) && (cu.str != nullptr) && (cu.str[0] != '\0')) {
     size_t len_bytes;
-    size_t len_char32 = BLI_strlen_utf8_ex(cu->str, &len_bytes);
-    cu->len_char32 = len_char32;
+    size_t len_char32 = BLI_strlen_utf8_ex(cu.str, &len_bytes);
+    cu.len_char32 = len_char32;
   }
   /* Protect against integer overflow vulnerability. */
-  CLAMP(cu->len_char32, 0, INT_MAX - 4);
+  CLAMP(cu.len_char32, 0, INT_MAX - 4);
 
-  BLO_read_pointer_array_and_validate_size(reader, &cu->mat, &cu->totcol);
+  BLO_read_pointer_array_and_validate_size(reader, &cu.mat, &cu.totcol);
 
-  if (!BLO_read_array(reader, &cu->strinfo, cu->len_char32 + 1)) {
-    cu->len_char32 = 0;
+  if (!BLO_read_array(reader, &cu.strinfo, cu.len_char32 + 1)) {
+    cu.len_char32 = 0;
   }
-  BLO_read_array_and_validate_size(reader, &cu->tb, &cu->totbox);
+  BLO_read_array_and_validate_size(reader, &cu.tb, &cu.totbox);
 
   /* WARNING: for old files `cu->ob_type` won't be initialized,
    * versioning detects fonts based on `cu->vfont` (which won't have run yet)
    * so do the same here. */
-  const bool is_font = cu->ob_type ? (cu->ob_type == OB_FONT) : (cu->vfont != nullptr);
+  const bool is_font = cu.ob_type ? (cu.ob_type == OB_FONT) : (cu.vfont != nullptr);
 
   if (is_font == false) {
-    BLO_read_struct_list(reader, Nurb, &(cu->nurb));
+    BLO_read_struct_list(reader, Nurb, (cu.nurb));
   }
   else {
-    cu->nurb.first_ = cu->nurb.last_ = nullptr;
+    cu.nurb.first_ = cu.nurb.last_ = nullptr;
 
-    if (cu->str == nullptr) [[unlikely]] {
-      cu->len_char32 = 0;
-      cu->str = MEM_new_array_zeroed<char>(cu->len_char32 + 1, "str new");
+    if (cu.str == nullptr) [[unlikely]] {
+      cu.len_char32 = 0;
+      cu.str = MEM_new_array_zeroed<char>(cu.len_char32 + 1, "str new");
     }
-    if (cu->strinfo == nullptr) [[unlikely]] {
-      cu->strinfo = MEM_new_array<CharInfo>(cu->len_char32 + 1, "strinfo new");
+    if (cu.strinfo == nullptr) [[unlikely]] {
+      cu.strinfo = MEM_new_array<CharInfo>(cu.len_char32 + 1, "strinfo new");
     }
 
     TextBox *tb = MEM_new_array<TextBox>(MAXTEXTBOX, "TextBoxread");
-    if (cu->tb) {
-      memcpy(tb, cu->tb, cu->totbox * sizeof(TextBox));
-      MEM_delete(cu->tb);
-      cu->tb = tb;
+    if (cu.tb) {
+      memcpy(tb, cu.tb, cu.totbox * sizeof(TextBox));
+      MEM_delete(cu.tb);
+      cu.tb = tb;
     }
     else {
-      cu->totbox = 1;
-      cu->actbox = 1;
-      cu->tb = tb;
-      cu->tb[0].w = cu->linewidth;
+      cu.totbox = 1;
+      cu.actbox = 1;
+      cu.tb = tb;
+      cu.tb[0].w = cu.linewidth;
     }
-    if (cu->wordspace == 0.0f) {
-      cu->wordspace = 1.0f;
+    if (cu.wordspace == 0.0f) {
+      cu.wordspace = 1.0f;
     }
   }
 
-  cu->editnurb = nullptr;
-  cu->editfont = nullptr;
-  cu->batch_cache = nullptr;
+  cu.editnurb = nullptr;
+  cu.editfont = nullptr;
+  cu.batch_cache = nullptr;
 
-  for (Nurb &nu : cu->nurb) {
+  for (Nurb &nu : cu.nurb) {
     /* Only read the arrays that were written, so we don't get errors due
      * to mismatched size. Checking nu.type to find the right arrays to read
      * here is tricky as it is affected by versioning. */
@@ -289,11 +289,11 @@ static void curve_blend_read_data(BlendDataReader *reader, ID *id)
       nu.charidx = 0;
     }
   }
-  cu->texspace_flag &= ~CU_TEXSPACE_FLAG_AUTO_EVALUATED;
+  cu.texspace_flag &= ~CU_TEXSPACE_FLAG_AUTO_EVALUATED;
 
-  BLO_read_struct(reader, CurveProfile, &cu->bevel_profile);
-  if (cu->bevel_profile != nullptr) {
-    BKE_curveprofile_blend_read(reader, cu->bevel_profile);
+  BLO_read_struct(*reader, CurveProfile, &cu.bevel_profile);
+  if (cu.bevel_profile != nullptr) {
+    BKE_curveprofile_blend_read(reader, *cu.bevel_profile);
   }
 }
 
@@ -330,37 +330,36 @@ IDTypeInfo IDType_ID_CU_LEGACY = {
     .lib_override_apply_post = nullptr,
 };
 
-void BKE_curve_editfont_free(Curve *cu)
+void BKE_curve_editfont_free(Curve &cu)
 {
-  if (cu->editfont) {
-    EditFont *ef = cu->editfont;
+  if (cu.editfont) {
+    const EditFont &ef = *cu.editfont;
 
-    if (ef->textbuf) {
-      MEM_delete(ef->textbuf);
+    if (ef.textbuf) {
+      MEM_delete(ef.textbuf);
     }
-    if (ef->textbufinfo) {
-      MEM_delete(ef->textbufinfo);
+    if (ef.textbufinfo) {
+      MEM_delete(ef.textbufinfo);
     }
-    if (ef->selboxes) {
-      MEM_delete(ef->selboxes);
+    if (ef.selboxes) {
+      MEM_delete(ef.selboxes);
     }
 
-    MEM_delete(ef);
-    cu->editfont = nullptr;
+    MEM_delete(&ef);
+    cu.editfont = nullptr;
   }
 }
 
-static void curve_editNurb_keyIndex_cv_free_cb(CVKeyIndex *index)
+static void curve_editNurb_keyIndex_cv_free_cb(CVKeyIndex &index)
 {
-  MEM_delete_void(index->orig_cv);
-  MEM_delete(index);
+  MEM_delete_void(index.orig_cv);
+  MEM_delete(&index);
 }
 
-void BKE_curve_editNurb_keyIndex_delCV(CVKeyIndexMap *keyindex, const void *cv)
+void BKE_curve_editNurb_keyIndex_delCV(CVKeyIndexMap &keyindex, const void *cv)
 {
-  BLI_assert(keyindex != nullptr);
-  if (CVKeyIndex *index = keyindex->pop_default(cv, nullptr)) {
-    curve_editNurb_keyIndex_cv_free_cb(index);
+  if (CVKeyIndex *index = keyindex.pop_default(cv, nullptr)) {
+    curve_editNurb_keyIndex_cv_free_cb(*index);
   }
 }
 
@@ -370,61 +369,61 @@ void BKE_curve_editNurb_keyIndex_free(CVKeyIndexMap **keyindex)
     return;
   }
   for (CVKeyIndex *index : (*keyindex)->values()) {
-    curve_editNurb_keyIndex_cv_free_cb(index);
+    curve_editNurb_keyIndex_cv_free_cb(*index);
   }
   MEM_delete(*keyindex);
   *keyindex = nullptr;
 }
 
-void BKE_curve_editNurb_free(Curve *cu)
+void BKE_curve_editNurb_free(Curve &cu)
 {
-  if (cu->editnurb) {
-    BKE_nurbList_free(&cu->editnurb->nurbs);
-    BKE_curve_editNurb_keyIndex_free(&cu->editnurb->keyindex);
-    MEM_delete(cu->editnurb);
-    cu->editnurb = nullptr;
+  if (cu.editnurb) {
+    BKE_nurbList_free(&cu.editnurb->nurbs);
+    BKE_curve_editNurb_keyIndex_free(&cu.editnurb->keyindex);
+    MEM_delete(cu.editnurb);
+    cu.editnurb = nullptr;
   }
 }
 
-void BKE_curve_init(Curve *cu, const ObjectType curve_type)
+void BKE_curve_init(Curve &cu, const ObjectType curve_type)
 {
-  curve_init_data(&cu->id);
+  curve_init_data(&cu.id);
 
-  cu->ob_type = curve_type;
+  cu.ob_type = curve_type;
 
-  if (cu->ob_type == OB_FONT) {
-    cu->flag |= CU_FRONT | CU_BACK;
-    cu->fill_solver = CU_FILL_SOLVER_CDT;
-    cu->fill_rule = CU_FILL_RULE_NONZERO;
-    cu->vfont = cu->vfontb = cu->vfonti = cu->vfontbi = BKE_vfont_builtin_ensure();
-    cu->vfont->id.us += 4;
+  if (cu.ob_type == OB_FONT) {
+    cu.flag |= CU_FRONT | CU_BACK;
+    cu.fill_solver = CU_FILL_SOLVER_CDT;
+    cu.fill_rule = CU_FILL_RULE_NONZERO;
+    cu.vfont = cu.vfontb = cu.vfonti = cu.vfontbi = &BKE_vfont_builtin_ensure();
+    cu.vfont->id.us += 4;
 
     const char *str = DATA_("Text");
     size_t len_bytes;
     size_t len_char32 = BLI_strlen_utf8_ex(str, &len_bytes);
 
-    cu->str = MEM_new_array_uninitialized<char>(len_bytes + 1, "str");
-    memcpy(cu->str, str, len_bytes + 1);
-    BLI_assert(cu->str[len_bytes] == '\0');
+    cu.str = MEM_new_array_uninitialized<char>(len_bytes + 1, "str");
+    memcpy(cu.str, str, len_bytes + 1);
+    BLI_assert(cu.str[len_bytes] == '\0');
 
-    cu->len = len_bytes;
-    cu->len_char32 = cu->pos = len_char32;
+    cu.len = len_bytes;
+    cu.len_char32 = cu.pos = len_char32;
 
-    cu->strinfo = MEM_new_array<CharInfo>(len_char32 + 1, "strinfo new");
+    cu.strinfo = MEM_new_array<CharInfo>(len_char32 + 1, "strinfo new");
 
-    cu->totbox = cu->actbox = 1;
-    cu->tb = MEM_new_array<TextBox>(MAXTEXTBOX, "textbox");
-    cu->tb[0].w = cu->tb[0].h = 0.0;
+    cu.totbox = cu.actbox = 1;
+    cu.tb = MEM_new_array<TextBox>(MAXTEXTBOX, "textbox");
+    cu.tb[0].w = cu.tb[0].h = 0.0;
   }
-  else if (cu->ob_type == OB_SURF) {
-    cu->flag |= CU_3D;
-    cu->resolu = 4;
-    cu->resolv = 4;
+  else if (cu.ob_type == OB_SURF) {
+    cu.flag |= CU_3D;
+    cu.resolu = 4;
+    cu.resolv = 4;
   }
-  cu->bevel_profile = nullptr;
+  cu.bevel_profile = nullptr;
   /* Initialize the offset to 1.0, to compensate for it being set to -1.0
    * in the property getter. */
-  cu->offset = 1.0f;
+  cu.offset = 1.0f;
 }
 
 Curve *BKE_curve_add(Main *bmain, const char *name, ObjectType type)
@@ -434,24 +433,24 @@ Curve *BKE_curve_add(Main *bmain, const char *name, ObjectType type)
   /* We cannot use #BKE_id_new here as we need some custom initialization code. */
   cu = static_cast<Curve *>(BKE_libblock_alloc(bmain, ID_CU_LEGACY, name, 0));
 
-  BKE_curve_init(cu, type);
+  BKE_curve_init(*cu, type);
 
   return cu;
 }
 
-ListBaseT<Nurb> *BKE_curve_editNurbs_get(Curve *cu)
+ListBaseT<Nurb> *BKE_curve_editNurbs_get(Curve &cu)
 {
-  if (cu->editnurb) {
-    return &cu->editnurb->nurbs;
+  if (cu.editnurb) {
+    return &cu.editnurb->nurbs;
   }
 
   return nullptr;
 }
 
-const ListBaseT<Nurb> *BKE_curve_editNurbs_get_for_read(const Curve *cu)
+const ListBaseT<Nurb> *BKE_curve_editNurbs_get_for_read(const Curve &cu)
 {
-  if (cu->editnurb) {
-    return &cu->editnurb->nurbs;
+  if (cu.editnurb) {
+    return &cu.editnurb->nurbs;
   }
 
   return nullptr;
@@ -459,12 +458,12 @@ const ListBaseT<Nurb> *BKE_curve_editNurbs_get_for_read(const Curve *cu)
 
 void BKE_curve_dimension_update(Curve *cu)
 {
-  ListBaseT<Nurb> *nurbs = BKE_curve_nurbs_get(cu);
+  ListBaseT<Nurb> &nurbs = *BKE_curve_nurbs_get(*cu);
   bool is_2d = CU_IS_2D(cu);
 
-  for (Nurb &nu : *nurbs) {
+  for (Nurb &nu : nurbs) {
     if (is_2d) {
-      BKE_nurb_project_2d(&nu);
+      BKE_nurb_project_2d(nu);
     }
 
     /* since the handles are moved they need to be auto-located again */
@@ -474,13 +473,13 @@ void BKE_curve_dimension_update(Curve *cu)
   }
 }
 
-void BKE_curve_type_test(Object *ob, const bool dimension_update)
+void BKE_curve_type_test(Object &ob, const bool dimension_update)
 {
-  Curve *cu = id_cast<Curve *>(ob->data);
-  ob->type = cu->ob_type;
+  Curve *cu = id_cast<Curve *>(ob.data);
+  ob.type = cu->ob_type;
 
   if (dimension_update) {
-    if (ob->type == OB_CURVES_LEGACY) {
+    if (ob.type == OB_CURVES_LEGACY) {
       if (CU_IS_2D(cu)) {
         BKE_curve_dimension_update(cu);
       }
@@ -488,9 +487,9 @@ void BKE_curve_type_test(Object *ob, const bool dimension_update)
   }
 }
 
-void BKE_curve_texspace_calc(Curve *cu)
+void BKE_curve_texspace_calc(Curve &cu)
 {
-  if (cu->texspace_flag & CU_TEXSPACE_FLAG_AUTO) {
+  if (cu.texspace_flag & CU_TEXSPACE_FLAG_AUTO) {
     std::optional<Bounds<float3>> bounds = BKE_curve_minmax(cu, true);
     if (!bounds) {
       bounds = Bounds<float3>{float3(-FLT_MAX), -float3(FLT_MAX)};
@@ -515,27 +514,27 @@ void BKE_curve_texspace_calc(Curve *cu)
       }
     }
 
-    copy_v3_v3(cu->texspace_location, texspace_location);
-    copy_v3_v3(cu->texspace_size, texspace_size);
+    copy_v3_v3(cu.texspace_location, texspace_location);
+    copy_v3_v3(cu.texspace_size, texspace_size);
 
-    cu->texspace_flag |= CU_TEXSPACE_FLAG_AUTO_EVALUATED;
+    cu.texspace_flag |= CU_TEXSPACE_FLAG_AUTO_EVALUATED;
   }
 }
 
-void BKE_curve_texspace_ensure(Curve *cu)
+void BKE_curve_texspace_ensure(Curve &cu)
 {
-  if ((cu->texspace_flag & CU_TEXSPACE_FLAG_AUTO) &&
-      (cu->texspace_flag & CU_TEXSPACE_FLAG_AUTO_EVALUATED) == 0)
+  if ((cu.texspace_flag & CU_TEXSPACE_FLAG_AUTO) &&
+      (cu.texspace_flag & CU_TEXSPACE_FLAG_AUTO_EVALUATED) == 0)
   {
     BKE_curve_texspace_calc(cu);
   }
 }
 
-bool BKE_nurbList_index_get_co(ListBaseT<Nurb> *nurb, const int index, float r_co[3])
+bool BKE_nurbList_index_get_co(const ListBaseT<Nurb> &nurb, const int index, float r_co[3])
 {
   int tot = 0;
 
-  for (Nurb &nu : *nurb) {
+  for (const Nurb &nu : nurb) {
     int tot_nu;
     if (nu.type == CU_BEZIER) {
       tot_nu = nu.pntsu;
@@ -557,11 +556,11 @@ bool BKE_nurbList_index_get_co(ListBaseT<Nurb> *nurb, const int index, float r_c
   return false;
 }
 
-int BKE_nurbList_verts_count(const ListBaseT<Nurb> *nurb)
+int BKE_nurbList_verts_count(const ListBaseT<Nurb> &nurb)
 {
   int tot = 0;
 
-  for (const Nurb &nu : *nurb) {
+  for (const Nurb &nu : nurb) {
     if (nu.bezt) {
       tot += 3 * nu.pntsu;
     }
@@ -573,11 +572,11 @@ int BKE_nurbList_verts_count(const ListBaseT<Nurb> *nurb)
   return tot;
 }
 
-int BKE_nurbList_verts_count_without_handles(const ListBaseT<Nurb> *nurb)
+int BKE_nurbList_verts_count_without_handles(const ListBaseT<Nurb> &nurb)
 {
   int tot = 0;
 
-  for (Nurb &nu : *nurb) {
+  for (const Nurb &nu : nurb) {
     if (nu.bezt) {
       tot += nu.pntsu;
     }
@@ -669,51 +668,51 @@ Nurb *BKE_nurb_duplicate(const Nurb *nu)
   return newnu;
 }
 
-Nurb *BKE_nurb_copy(Nurb *src, int pntsu, int pntsv)
+Nurb &BKE_nurb_copy(const Nurb &src, int pntsu, int pntsv)
 {
-  Nurb *newnu = MEM_new<Nurb>("copyNurb");
-  *newnu = dna::shallow_copy(*src);
+  Nurb &newnu = *MEM_new<Nurb>("copyNurb");
+  newnu = dna::shallow_copy(src);
 
   if (pntsu == 1) {
     std::swap(pntsu, pntsv);
   }
-  newnu->pntsu = pntsu;
-  newnu->pntsv = pntsv;
+  newnu.pntsu = pntsu;
+  newnu.pntsv = pntsv;
 
   /* caller can manually handle these arrays */
-  newnu->knotsu = nullptr;
-  newnu->knotsv = nullptr;
+  newnu.knotsu = nullptr;
+  newnu.knotsv = nullptr;
 
-  if (src->bezt) {
-    newnu->bezt = MEM_new_array_uninitialized<BezTriple>(size_t(pntsu) * size_t(pntsv),
-                                                         "copyNurb2");
+  if (src.bezt) {
+    newnu.bezt = MEM_new_array_uninitialized<BezTriple>(size_t(pntsu) * size_t(pntsv),
+                                                        "copyNurb2");
   }
   else {
-    newnu->bp = MEM_new_array_uninitialized<BPoint>(size_t(pntsu) * size_t(pntsv), "copyNurb3");
+    newnu.bp = MEM_new_array_uninitialized<BPoint>(size_t(pntsu) * size_t(pntsv), "copyNurb3");
   }
 
   return newnu;
 }
 
-void BKE_nurbList_duplicate(ListBaseT<Nurb> *lb1, const ListBaseT<Nurb> *lb2)
+void BKE_nurbList_duplicate(ListBaseT<Nurb> *lb1, const ListBaseT<Nurb> &lb2)
 {
   BKE_nurbList_free(lb1);
 
-  for (const Nurb &nu : *lb2) {
+  for (const Nurb &nu : lb2) {
     Nurb *nurb_new = BKE_nurb_duplicate(&nu);
     BLI_addtail(lb1, nurb_new);
   }
 }
 
-void BKE_nurb_project_2d(Nurb *nu)
+void BKE_nurb_project_2d(Nurb &nu)
 {
   BezTriple *bezt;
   BPoint *bp;
   int a;
 
-  if (nu->type == CU_BEZIER) {
-    a = nu->pntsu;
-    bezt = nu->bezt;
+  if (nu.type == CU_BEZIER) {
+    a = nu.pntsu;
+    bezt = nu.bezt;
     while (a--) {
       bezt->vec[0][2] = 0.0;
       bezt->vec[1][2] = 0.0;
@@ -722,8 +721,8 @@ void BKE_nurb_project_2d(Nurb *nu)
     }
   }
   else {
-    a = nu->pntsu * nu->pntsv;
-    bp = nu->bp;
+    a = nu.pntsu * nu.pntsv;
+    bp = nu.bp;
     while (a--) {
       bp->vec[2] = 0.0;
       bp++;
@@ -731,16 +730,16 @@ void BKE_nurb_project_2d(Nurb *nu)
   }
 }
 
-static void calc_nurb_minmax(const Nurb *nu, bool use_radius, float min[3], float max[3])
+static void calc_nurb_minmax(const Nurb &nu, bool use_radius, float min[3], float max[3])
 {
-  BezTriple *bezt;
-  BPoint *bp;
+  const BezTriple *bezt;
+  const BPoint *bp;
   int a;
   float point[3];
 
-  if (nu->type == CU_BEZIER) {
-    a = nu->pntsu;
-    bezt = nu->bezt;
+  if (nu.type == CU_BEZIER) {
+    a = nu.pntsu;
+    bezt = nu.bezt;
     while (a--) {
       if (use_radius) {
         float radius_vector[3];
@@ -761,10 +760,10 @@ static void calc_nurb_minmax(const Nurb *nu, bool use_radius, float min[3], floa
     }
   }
   else {
-    a = nu->pntsu * nu->pntsv;
-    bp = nu->bp;
+    a = nu.pntsu * nu.pntsv;
+    bp = nu.bp;
     while (a--) {
-      if (nu->pntsv == 1 && use_radius) {
+      if (nu.pntsv == 1 && use_radius) {
         float radius_vector[3];
         radius_vector[0] = radius_vector[1] = radius_vector[2] = bp->radius;
 
@@ -783,22 +782,22 @@ static void calc_nurb_minmax(const Nurb *nu, bool use_radius, float min[3], floa
   }
 }
 
-float BKE_nurb_calc_length(const Nurb *nu, int resolution)
+float BKE_nurb_calc_length(const Nurb &nu, int resolution)
 {
   BezTriple *bezt, *prevbezt;
   BPoint *bp, *prevbp;
   int a, b;
   float length = 0.0f;
-  int resolu = resolution ? resolution : nu->resolu;
-  int pntsu = nu->pntsu;
+  int resolu = resolution ? resolution : nu.resolu;
+  int pntsu = nu.pntsu;
   float *points, *pntsit, *prevpntsit;
 
-  if (nu->type == CU_POLY) {
-    a = nu->pntsu - 1;
-    bp = nu->bp;
-    if (nu->flagu & CU_NURB_CYCLIC) {
+  if (nu.type == CU_POLY) {
+    a = nu.pntsu - 1;
+    bp = nu.bp;
+    if (nu.flagu & CU_NURB_CYCLIC) {
       a++;
-      prevbp = nu->bp + (nu->pntsu - 1);
+      prevbp = nu.bp + (nu.pntsu - 1);
     }
     else {
       prevbp = bp;
@@ -811,13 +810,13 @@ float BKE_nurb_calc_length(const Nurb *nu, int resolution)
       bp++;
     }
   }
-  else if (nu->type == CU_BEZIER) {
+  else if (nu.type == CU_BEZIER) {
     points = MEM_new_array_uninitialized<float>(3 * (size_t(resolu) + 1), "getLength_bezier");
-    a = nu->pntsu - 1;
-    bezt = nu->bezt;
-    if (nu->flagu & CU_NURB_CYCLIC) {
+    a = nu.pntsu - 1;
+    bezt = nu.bezt;
+    if (nu.flagu & CU_NURB_CYCLIC) {
       a++;
-      prevbezt = nu->bezt + (nu->pntsu - 1);
+      prevbezt = nu.bezt + (nu.pntsu - 1);
     }
     else {
       prevbezt = bezt;
@@ -853,14 +852,14 @@ float BKE_nurb_calc_length(const Nurb *nu, int resolution)
 
     MEM_delete(points);
   }
-  else if (nu->type == CU_NURBS) {
-    if (nu->pntsv == 1) {
+  else if (nu.type == CU_NURBS) {
+    if (nu.pntsv == 1) {
       /* important to zero for BKE_nurb_makeCurve. */
       points = MEM_new_array_zeroed<float>(3 * size_t(pntsu) * size_t(resolu), "getLength_nurbs");
 
-      BKE_nurb_makeCurve(nu, points, nullptr, nullptr, nullptr, resolu, sizeof(float[3]));
+      BKE_nurb_makeCurve(&nu, points, nullptr, nullptr, nullptr, resolu, sizeof(float[3]));
 
-      if (nu->flagu & CU_NURB_CYCLIC) {
+      if (nu.flagu & CU_NURB_CYCLIC) {
         b = pntsu * resolu + 1;
         prevpntsit = points + 3 * (pntsu * resolu - 1);
         pntsit = points;
@@ -884,54 +883,54 @@ float BKE_nurb_calc_length(const Nurb *nu, int resolution)
   return length;
 }
 
-void BKE_nurb_points_add(Nurb *nu, int number)
+void BKE_nurb_points_add(Nurb &nu, int number)
 {
-  BPoint *points = MEM_new_array_uninitialized<BPoint>(nu->pntsu + number, __func__);
-  std::copy_n(nu->bp, nu->pntsu, points);
-  std::fill_n(points + nu->pntsu, number, BPoint{});
-  MEM_delete(nu->bp);
-  nu->bp = points;
+  BPoint *points = MEM_new_array_uninitialized<BPoint>(nu.pntsu + number, __func__);
+  std::copy_n(nu.bp, nu.pntsu, points);
+  std::fill_n(points + nu.pntsu, number, BPoint{});
+  MEM_delete(nu.bp);
+  nu.bp = points;
 
   BPoint *bp;
   int i;
-  for (i = 0, bp = &nu->bp[nu->pntsu]; i < number; i++, bp++) {
+  for (i = 0, bp = &nu.bp[nu.pntsu]; i < number; i++, bp++) {
     bp->radius = 1.0f;
   }
 
-  nu->pntsu += number;
+  nu.pntsu += number;
 }
 
-void BKE_nurb_bezierPoints_add(Nurb *nu, int number)
+void BKE_nurb_bezierPoints_add(Nurb &nu, int number)
 {
   BezTriple *bezt;
   int i;
 
-  BezTriple *points = MEM_new_array_uninitialized<BezTriple>(nu->pntsu + number, __func__);
-  std::copy_n(nu->bezt, nu->pntsu, points);
-  std::fill_n(points + nu->pntsu, number, BezTriple{});
-  MEM_delete(nu->bezt);
-  nu->bezt = points;
+  BezTriple *points = MEM_new_array_uninitialized<BezTriple>(nu.pntsu + number, __func__);
+  std::copy_n(nu.bezt, nu.pntsu, points);
+  std::fill_n(points + nu.pntsu, number, BezTriple{});
+  MEM_delete(nu.bezt);
+  nu.bezt = points;
 
-  for (i = 0, bezt = &nu->bezt[nu->pntsu]; i < number; i++, bezt++) {
+  for (i = 0, bezt = &nu.bezt[nu.pntsu]; i < number; i++, bezt++) {
     bezt->radius = 1.0f;
   }
 
-  nu->pntsu += number;
+  nu.pntsu += number;
 }
 
-int BKE_nurb_index_from_uv(Nurb *nu, int u, int v)
+int BKE_nurb_index_from_uv(const Nurb &nu, int u, int v)
 {
-  const int totu = nu->pntsu;
-  const int totv = nu->pntsv;
+  const int totu = nu.pntsu;
+  const int totv = nu.pntsv;
 
-  if (nu->flagu & CU_NURB_CYCLIC) {
+  if (nu.flagu & CU_NURB_CYCLIC) {
     u = mod_i(u, totu);
   }
   else if (u < 0 || u >= totu) {
     return -1;
   }
 
-  if (nu->flagv & CU_NURB_CYCLIC) {
+  if (nu.flagv & CU_NURB_CYCLIC) {
     v = mod_i(v, totv);
   }
   else if (v < 0 || v >= totv) {
@@ -941,24 +940,24 @@ int BKE_nurb_index_from_uv(Nurb *nu, int u, int v)
   return (v * totu) + u;
 }
 
-void BKE_nurb_index_to_uv(Nurb *nu, int index, int *r_u, int *r_v)
+void BKE_nurb_index_to_uv(Nurb &nu, int index, int &r_u, int &r_v)
 {
-  const int totu = nu->pntsu;
-  const int totv = nu->pntsv;
-  BLI_assert(index >= 0 && index < (nu->pntsu * nu->pntsv));
-  *r_u = (index % totu);
-  *r_v = (index / totu) % totv;
+  const int totu = nu.pntsu;
+  const int totv = nu.pntsv;
+  BLI_assert(index >= 0 && index < (nu.pntsu * nu.pntsv));
+  r_u = (index % totu);
+  r_v = (index / totu) % totv;
 }
 
-BezTriple *BKE_nurb_bezt_get_next(Nurb *nu, BezTriple *bezt)
+BezTriple *BKE_nurb_bezt_get_next(Nurb &nu, BezTriple *bezt)
 {
   BezTriple *bezt_next;
 
-  BLI_assert(ARRAY_HAS_ITEM(bezt, nu->bezt, nu->pntsu));
+  BLI_assert(ARRAY_HAS_ITEM(bezt, nu.bezt, nu.pntsu));
 
-  if (bezt == &nu->bezt[nu->pntsu - 1]) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
-      bezt_next = nu->bezt;
+  if (bezt == &nu.bezt[nu.pntsu - 1]) {
+    if (nu.flagu & CU_NURB_CYCLIC) {
+      bezt_next = nu.bezt;
     }
     else {
       bezt_next = nullptr;
@@ -971,15 +970,15 @@ BezTriple *BKE_nurb_bezt_get_next(Nurb *nu, BezTriple *bezt)
   return bezt_next;
 }
 
-BPoint *BKE_nurb_bpoint_get_next(Nurb *nu, BPoint *bp)
+BPoint *BKE_nurb_bpoint_get_next(Nurb &nu, BPoint *bp)
 {
   BPoint *bp_next;
 
-  BLI_assert(ARRAY_HAS_ITEM(bp, nu->bp, nu->pntsu));
+  BLI_assert(ARRAY_HAS_ITEM(bp, nu.bp, nu.pntsu));
 
-  if (bp == &nu->bp[nu->pntsu - 1]) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
-      bp_next = nu->bp;
+  if (bp == &nu.bp[nu.pntsu - 1]) {
+    if (nu.flagu & CU_NURB_CYCLIC) {
+      bp_next = nu.bp;
     }
     else {
       bp_next = nullptr;
@@ -992,16 +991,16 @@ BPoint *BKE_nurb_bpoint_get_next(Nurb *nu, BPoint *bp)
   return bp_next;
 }
 
-BezTriple *BKE_nurb_bezt_get_prev(Nurb *nu, BezTriple *bezt)
+BezTriple *BKE_nurb_bezt_get_prev(Nurb &nu, BezTriple *bezt)
 {
   BezTriple *bezt_prev;
 
-  BLI_assert(ARRAY_HAS_ITEM(bezt, nu->bezt, nu->pntsu));
-  BLI_assert(nu->pntsv <= 1);
+  BLI_assert(ARRAY_HAS_ITEM(bezt, nu.bezt, nu.pntsu));
+  BLI_assert(nu.pntsv <= 1);
 
-  if (bezt == nu->bezt) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
-      bezt_prev = &nu->bezt[nu->pntsu - 1];
+  if (bezt == nu.bezt) {
+    if (nu.flagu & CU_NURB_CYCLIC) {
+      bezt_prev = &nu.bezt[nu.pntsu - 1];
     }
     else {
       bezt_prev = nullptr;
@@ -1014,16 +1013,16 @@ BezTriple *BKE_nurb_bezt_get_prev(Nurb *nu, BezTriple *bezt)
   return bezt_prev;
 }
 
-BPoint *BKE_nurb_bpoint_get_prev(Nurb *nu, BPoint *bp)
+BPoint *BKE_nurb_bpoint_get_prev(Nurb &nu, BPoint *bp)
 {
   BPoint *bp_prev;
 
-  BLI_assert(ARRAY_HAS_ITEM(bp, nu->bp, nu->pntsu));
-  BLI_assert(nu->pntsv == 1);
+  BLI_assert(ARRAY_HAS_ITEM(bp, nu.bp, nu.pntsu));
+  BLI_assert(nu.pntsv == 1);
 
-  if (bp == nu->bp) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
-      bp_prev = &nu->bp[nu->pntsu - 1];
+  if (bp == nu.bp) {
+    if (nu.flagu & CU_NURB_CYCLIC) {
+      bp_prev = &nu.bp[nu.pntsu - 1];
     }
     else {
       bp_prev = nullptr;
@@ -1036,13 +1035,13 @@ BPoint *BKE_nurb_bpoint_get_prev(Nurb *nu, BPoint *bp)
   return bp_prev;
 }
 
-void BKE_nurb_bezt_calc_normal(Nurb * /*nu*/, BezTriple *bezt, float r_normal[3])
+void BKE_nurb_bezt_calc_normal(const Nurb * /*nu*/, const BezTriple &bezt, float r_normal[3])
 {
   /* calculate the axis matrix from the spline */
   float dir_prev[3], dir_next[3];
 
-  sub_v3_v3v3(dir_prev, bezt->vec[0], bezt->vec[1]);
-  sub_v3_v3v3(dir_next, bezt->vec[1], bezt->vec[2]);
+  sub_v3_v3v3(dir_prev, bezt.vec[0], bezt.vec[1]);
+  sub_v3_v3v3(dir_next, bezt.vec[1], bezt.vec[2]);
 
   normalize_v3(dir_prev);
   normalize_v3(dir_next);
@@ -1051,27 +1050,27 @@ void BKE_nurb_bezt_calc_normal(Nurb * /*nu*/, BezTriple *bezt, float r_normal[3]
   normalize_v3(r_normal);
 }
 
-void BKE_nurb_bezt_calc_plane(Nurb *nu, BezTriple *bezt, float r_plane[3])
+void BKE_nurb_bezt_calc_plane(Nurb *nu, BezTriple &bezt, float r_plane[3])
 {
   float dir_prev[3], dir_next[3];
 
-  sub_v3_v3v3(dir_prev, bezt->vec[0], bezt->vec[1]);
-  sub_v3_v3v3(dir_next, bezt->vec[1], bezt->vec[2]);
+  sub_v3_v3v3(dir_prev, bezt.vec[0], bezt.vec[1]);
+  sub_v3_v3v3(dir_next, bezt.vec[1], bezt.vec[2]);
 
   normalize_v3(dir_prev);
   normalize_v3(dir_next);
 
   cross_v3_v3v3(r_plane, dir_prev, dir_next);
   if (normalize_v3(r_plane) < FLT_EPSILON) {
-    BezTriple *bezt_prev = BKE_nurb_bezt_get_prev(nu, bezt);
-    BezTriple *bezt_next = BKE_nurb_bezt_get_next(nu, bezt);
+    const BezTriple *bezt_prev = BKE_nurb_bezt_get_prev(*nu, &bezt);
+    const BezTriple *bezt_next = BKE_nurb_bezt_get_next(*nu, &bezt);
 
     if (bezt_prev) {
-      sub_v3_v3v3(dir_prev, bezt_prev->vec[1], bezt->vec[1]);
+      sub_v3_v3v3(dir_prev, bezt_prev->vec[1], bezt.vec[1]);
       normalize_v3(dir_prev);
     }
     if (bezt_next) {
-      sub_v3_v3v3(dir_next, bezt->vec[1], bezt_next->vec[1]);
+      sub_v3_v3v3(dir_next, bezt.vec[1], bezt_next->vec[1]);
       normalize_v3(dir_next);
     }
     cross_v3_v3v3(r_plane, dir_prev, dir_next);
@@ -1088,10 +1087,10 @@ void BKE_nurb_bezt_calc_plane(Nurb *nu, BezTriple *bezt, float r_plane[3])
   normalize_v3(r_plane);
 }
 
-void BKE_nurb_bpoint_calc_normal(Nurb *nu, BPoint *bp, float r_normal[3])
+void BKE_nurb_bpoint_calc_normal(Nurb &nu, BPoint *bp, float r_normal[3])
 {
-  BPoint *bp_prev = BKE_nurb_bpoint_get_prev(nu, bp);
-  BPoint *bp_next = BKE_nurb_bpoint_get_next(nu, bp);
+  const BPoint *bp_prev = BKE_nurb_bpoint_get_prev(nu, bp);
+  const BPoint *bp_next = BKE_nurb_bpoint_get_next(nu, bp);
 
   zero_v3(r_normal);
 
@@ -1111,10 +1110,10 @@ void BKE_nurb_bpoint_calc_normal(Nurb *nu, BPoint *bp, float r_normal[3])
   normalize_v3(r_normal);
 }
 
-void BKE_nurb_bpoint_calc_plane(Nurb *nu, BPoint *bp, float r_plane[3])
+void BKE_nurb_bpoint_calc_plane(Nurb &nu, BPoint *bp, float r_plane[3])
 {
-  BPoint *bp_prev = BKE_nurb_bpoint_get_prev(nu, bp);
-  BPoint *bp_next = BKE_nurb_bpoint_get_next(nu, bp);
+  const BPoint *bp_prev = BKE_nurb_bpoint_get_prev(nu, bp);
+  const BPoint *bp_next = BKE_nurb_bpoint_get_next(nu, bp);
 
   float dir_prev[3] = {0.0f}, dir_next[3] = {0.0f};
 
@@ -1188,7 +1187,7 @@ static void makeknots(Nurb *nu, short uv)
       if (nu->knotsu) {
         MEM_delete(nu->knotsu);
       }
-      if (BKE_nurb_check_valid_u(nu)) {
+      if (BKE_nurb_check_valid_u(*nu)) {
         nu->knotsu = MEM_new_array_zeroed<float>(size_t(KNOTSU(nu)) + 1, "makeknots");
         calcknots(nu->knotsu, nu->pntsu, nu->orderu, nu->flagu);
         nu->flagu &= ~CU_NURB_CUSTOM;
@@ -1201,7 +1200,7 @@ static void makeknots(Nurb *nu, short uv)
       if (nu->knotsv) {
         MEM_delete(nu->knotsv);
       }
-      if (BKE_nurb_check_valid_v(nu)) {
+      if (BKE_nurb_check_valid_v(*nu)) {
         nu->knotsv = MEM_new_array_zeroed<float>(size_t(KNOTSV(nu)) + 1, "makeknots");
         calcknots(nu->knotsv, nu->pntsv, nu->orderv, nu->flagv);
         nu->flagv &= ~CU_NURB_CUSTOM;
@@ -1229,7 +1228,7 @@ void BKE_nurb_knot_calc_v(Nurb *nu)
 }
 
 static void basisNurb(
-    float t, short order, int pnts, const float *knots, float *basis, int *start, int *end)
+    float t, short order, int pnts, const float *knots, float *basis, int &start, int &end)
 {
   float d, e;
   int i, i1 = 0, i2 = 0, j, orderpluspnts, opp2, o2;
@@ -1291,14 +1290,14 @@ static void basisNurb(
     }
   }
 
-  *start = 1000;
-  *end = 0;
+  start = 1000;
+  end = 0;
 
   for (i = i1; i <= i2; i++) {
     if (basis[i] > 0.0f) {
-      *end = i;
-      if (*start == 1000) {
-        *start = i;
+      end = i;
+      if (start == 1000) {
+        start = i;
       }
     }
   }
@@ -1306,7 +1305,7 @@ static void basisNurb(
 
 void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int resolu, int resolv)
 {
-  BPoint *bp;
+  const BPoint *bp;
   float *basisu, *basis, *basisv, *sum, *fp, *in;
   float u, v, ustart, uend, ustep, vstart, vend, vstep, sumdiv;
   int i, j, iofs, jofs, cycl, len, curu, curv;
@@ -1385,7 +1384,7 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   basis = basisv;
   curv = totv;
   while (curv--) {
-    basisNurb(v, nu->orderv, nu->pntsv + cycl, nu->knotsv, basis, jstart + curv, jend + curv);
+    basisNurb(v, nu->orderv, nu->pntsv + cycl, nu->knotsv, basis, jstart[curv], jend[curv]);
     basis += KNOTSV(nu);
     v += vstep;
   }
@@ -1400,7 +1399,7 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   u = ustart;
   curu = totu;
   while (curu--) {
-    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
+    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, istart, iend);
 
     basis = basisv;
     curv = totv;
@@ -1506,7 +1505,7 @@ void BKE_nurb_makeCurve(const Nurb *nu,
                         int stride)
 {
   const float eps = 1e-6f;
-  BPoint *bp;
+  const BPoint *bp;
   float u, ustart, uend, ustep, sumdiv;
   float *basisu, *sum, *fp;
   float *coord_fp = coord_array, *tilt_fp = tilt_array, *radius_fp = radius_array,
@@ -1558,7 +1557,7 @@ void BKE_nurb_makeCurve(const Nurb *nu,
 
   u = ustart;
   while (resolu--) {
-    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
+    basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, istart, iend);
 
     /* calc sum */
     sumdiv = 0.0;
@@ -1661,12 +1660,12 @@ void BKE_curve_calc_coords_axis(const BezTriple *bezt_array,
   const uint bezt_array_last = bezt_array_len - 1;
 
   for (uint i = 0; i < bezt_array_last; i++) {
-    const BezTriple *bezt_curr = &bezt_array[i];
-    const BezTriple *bezt_next = &bezt_array[i + 1];
-    BKE_curve_forward_diff_bezier(bezt_curr->vec[1][axis],
-                                  bezt_curr->vec[2][axis],
-                                  bezt_next->vec[0][axis],
-                                  bezt_next->vec[1][axis],
+    const BezTriple &bezt_curr = bezt_array[i];
+    const BezTriple &bezt_next = bezt_array[i + 1];
+    BKE_curve_forward_diff_bezier(bezt_curr.vec[1][axis],
+                                  bezt_curr.vec[2][axis],
+                                  bezt_next.vec[0][axis],
+                                  bezt_next.vec[1][axis],
                                   r_points_offset,
                                   int(resolu),
                                   stride);
@@ -1674,12 +1673,12 @@ void BKE_curve_calc_coords_axis(const BezTriple *bezt_array,
   }
 
   if (is_cyclic) {
-    const BezTriple *bezt_curr = &bezt_array[bezt_array_last];
-    const BezTriple *bezt_next = &bezt_array[0];
-    BKE_curve_forward_diff_bezier(bezt_curr->vec[1][axis],
-                                  bezt_curr->vec[2][axis],
-                                  bezt_next->vec[0][axis],
-                                  bezt_next->vec[1][axis],
+    const BezTriple &bezt_curr = bezt_array[bezt_array_last];
+    const BezTriple &bezt_next = bezt_array[0];
+    BKE_curve_forward_diff_bezier(bezt_curr.vec[1][axis],
+                                  bezt_curr.vec[2][axis],
+                                  bezt_next.vec[0][axis],
+                                  bezt_next.vec[1][axis],
                                   r_points_offset,
                                   int(resolu),
                                   stride);
@@ -1690,9 +1689,9 @@ void BKE_curve_calc_coords_axis(const BezTriple *bezt_array,
     }
   }
   else {
-    float *r_points_last = static_cast<float *> POINTER_OFFSET(r_points,
-                                                               bezt_array_last * resolu_stride);
-    *r_points_last = bezt_array[bezt_array_last].vec[1][axis];
+    float &r_points_last = *static_cast<float *> POINTER_OFFSET(r_points,
+                                                                bezt_array_last * resolu_stride);
+    r_points_last = bezt_array[bezt_array_last].vec[1][axis];
     r_points_offset = static_cast<float *> POINTER_OFFSET(r_points_offset, stride);
   }
 
@@ -1782,8 +1781,8 @@ static int cu_isectLL(const float v1[3],
                       const float v4[3],
                       short cox,
                       short coy,
-                      float *lambda,
-                      float *mu,
+                      float &lambda,
+                      float &mu,
                       float vec[3])
 {
   /* return:
@@ -1799,22 +1798,22 @@ static int cu_isectLL(const float v1[3],
     return -1;
   }
 
-  *lambda = (v1[coy] - v3[coy]) * (v3[cox] - v4[cox]) - (v1[cox] - v3[cox]) * (v3[coy] - v4[coy]);
-  *lambda = -(*lambda / deler);
+  lambda = (v1[coy] - v3[coy]) * (v3[cox] - v4[cox]) - (v1[cox] - v3[cox]) * (v3[coy] - v4[coy]);
+  lambda = -(lambda / deler);
 
   deler = v3[coy] - v4[coy];
   if (deler == 0) {
     deler = v3[cox] - v4[cox];
-    *mu = -(*lambda * (v2[cox] - v1[cox]) + v1[cox] - v3[cox]) / deler;
+    mu = -(lambda * (v2[cox] - v1[cox]) + v1[cox] - v3[cox]) / deler;
   }
   else {
-    *mu = -(*lambda * (v2[coy] - v1[coy]) + v1[coy] - v3[coy]) / deler;
+    mu = -(lambda * (v2[coy] - v1[coy]) + v1[coy] - v3[coy]) / deler;
   }
-  vec[cox] = *lambda * (v2[cox] - v1[cox]) + v1[cox];
-  vec[coy] = *lambda * (v2[coy] - v1[coy]) + v1[coy];
+  vec[cox] = lambda * (v2[cox] - v1[cox]) + v1[cox];
+  vec[coy] = lambda * (v2[coy] - v1[coy]) + v1[coy];
 
-  if (*lambda >= 0.0f && *lambda <= 1.0f && *mu >= 0.0f && *mu <= 1.0f) {
-    if (*lambda == 0.0f || *lambda == 1.0f || *mu == 0.0f || *mu == 1.0f) {
+  if (lambda >= 0.0f && lambda <= 1.0f && mu >= 0.0f && mu <= 1.0f) {
+    if (lambda == 0.0f || lambda == 1.0f || mu == 0.0f || mu == 1.0f) {
       return 1;
     }
     return 2;
@@ -1822,7 +1821,7 @@ static int cu_isectLL(const float v1[3],
   return 0;
 }
 
-static bool bevelinside(const BevList *bl1, const BevList *bl2)
+static bool bevelinside(const BevList &bl1, const BevList &bl2)
 {
   /* is bl2 INSIDE bl1 ? with left-right method and "lambda's" */
   /* returns '1' if correct hole. */
@@ -1832,7 +1831,7 @@ static bool bevelinside(const BevList *bl1, const BevList *bl2)
 
   /* take first vertex of possible hole */
 
-  bevp = bl2->bevpoints;
+  bevp = bl2.bevpoints;
   hvec1[0] = bevp->vec[0];
   hvec1[1] = bevp->vec[1];
   hvec1[2] = 0.0;
@@ -1842,8 +1841,8 @@ static bool bevelinside(const BevList *bl1, const BevList *bl2)
   /* test it with all edges of potential surrounding poly */
   /* count number of transitions left-right. */
 
-  bevp = bl1->bevpoints;
-  nr = bl1->nr;
+  bevp = bl1.bevpoints;
+  nr = bl1.nr;
   prevbevp = bevp + (nr - 1);
 
   while (nr--) {
@@ -1856,7 +1855,7 @@ static bool bevelinside(const BevList *bl1, const BevList *bl2)
     if (min != max) {
       if (min <= hvec1[1] && max >= hvec1[1]) {
         /* there's a transition, calc intersection point */
-        mode = cu_isectLL(prevbevp->vec, bevp->vec, hvec1, hvec2, 0, 1, &lab, &mu, vec);
+        mode = cu_isectLL(prevbevp->vec, bevp->vec, hvec1, hvec2, 0, 1, lab, mu, vec);
         /* if lab==0.0 or lab==1.0 then the edge intersects exactly a transition
          * only allow for one situation: we choose lab= 1.0
          */
@@ -1900,7 +1899,7 @@ static int vergxcobev(const void *a1, const void *a2)
 /* this function cannot be replaced with atan2, but why? */
 
 static void calc_bevel_sin_cos(
-    float x1, float y1, float x2, float y2, float *r_sina, float *r_cosa)
+    float x1, float y1, float x2, float y2, float &r_sina, float &r_cosa)
 {
   float t01, t02, x3, y3;
 
@@ -1943,13 +1942,13 @@ static void calc_bevel_sin_cos(
     y3 /= t01;
   }
 
-  *r_sina = -y3 / t02;
-  *r_cosa = x3 / t02;
+  r_sina = -y3 / t02;
+  r_cosa = x3 / t02;
 }
 
 static void tilt_bezpart(const BezTriple *prevbezt,
                          const BezTriple *bezt,
-                         const Nurb *nu,
+                         const Nurb &nu,
                          float *tilt_array,
                          float *radius_array,
                          float *weight_array,
@@ -1964,11 +1963,11 @@ static void tilt_bezpart(const BezTriple *prevbezt,
     return;
   }
 
-  last = nu->bezt + (nu->pntsu - 1);
+  last = nu.bezt + (nu.pntsu - 1);
 
   /* returns a point */
-  if (prevbezt == nu->bezt) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
+  if (prevbezt == nu.bezt) {
+    if (nu.flagu & CU_NURB_CYCLIC) {
       pprev = last;
     }
     else {
@@ -1981,8 +1980,8 @@ static void tilt_bezpart(const BezTriple *prevbezt,
 
   /* next point */
   if (bezt == last) {
-    if (nu->flagu & CU_NURB_CYCLIC) {
-      next = nu->bezt;
+    if (nu.flagu & CU_NURB_CYCLIC) {
+      next = nu.bezt;
     }
     else {
       next = bezt;
@@ -1997,13 +1996,13 @@ static void tilt_bezpart(const BezTriple *prevbezt,
 
   for (a = 0; a < resolu; a++, fac += dfac) {
     if (tilt_array) {
-      if (nu->tilt_interp == KEY_CU_EASE) {
+      if (nu.tilt_interp == KEY_CU_EASE) {
         /* May as well support for tilt also 2.47 ease interp. */
         *tilt_array = prevbezt->tilt +
                       (bezt->tilt - prevbezt->tilt) * (3.0f * fac * fac - 2.0f * fac * fac * fac);
       }
       else {
-        key_curve_position_weights(fac, t, KeyInterpolationType(nu->tilt_interp));
+        key_curve_position_weights(fac, t, KeyInterpolationType(nu.tilt_interp));
         *tilt_array = t[0] * pprev->tilt + t[1] * prevbezt->tilt + t[2] * bezt->tilt +
                       t[3] * next->tilt;
       }
@@ -2012,7 +2011,7 @@ static void tilt_bezpart(const BezTriple *prevbezt,
     }
 
     if (radius_array) {
-      if (nu->radius_interp == KEY_CU_EASE) {
+      if (nu.radius_interp == KEY_CU_EASE) {
         /* Support 2.47 ease interp
          * NOTE: this only takes the 2 points into account,
          * giving much more localized results to changes in radius, sometimes you want that. */
@@ -2022,8 +2021,8 @@ static void tilt_bezpart(const BezTriple *prevbezt,
       else {
 
         /* reuse interpolation from tilt if we can */
-        if (tilt_array == nullptr || nu->tilt_interp != nu->radius_interp) {
-          key_curve_position_weights(fac, t, KeyInterpolationType(nu->radius_interp));
+        if (tilt_array == nullptr || nu.tilt_interp != nu.radius_interp) {
+          key_curve_position_weights(fac, t, KeyInterpolationType(nu.radius_interp));
         }
         *radius_array = t[0] * pprev->radius + t[1] * prevbezt->radius + t[2] * bezt->radius +
                         t[3] * next->radius;
@@ -2046,17 +2045,17 @@ static void tilt_bezpart(const BezTriple *prevbezt,
  * fill in the #BevPoint.quat and #BevPoint.dir values. */
 
 /** Utility for `make_bevel_list_3D_*` functions. */
-static void bevel_list_calc_bisect(BevList *bl)
+static void bevel_list_calc_bisect(BevList &bl)
 {
   BevPoint *bevp2, *bevp1, *bevp0;
   int nr;
-  const bool is_cyclic = bl->poly != -1;
+  const bool is_cyclic = bl.poly != -1;
 
   if (is_cyclic) {
-    bevp2 = bl->bevpoints;
-    bevp1 = bevp2 + (bl->nr - 1);
+    bevp2 = bl.bevpoints;
+    bevp1 = bevp2 + (bl.nr - 1);
     bevp0 = bevp1 - 1;
-    nr = bl->nr;
+    nr = bl.nr;
   }
   else {
     /* If spline is not cyclic, direction of first and
@@ -2067,11 +2066,11 @@ static void bevel_list_calc_bisect(BevList *bl)
      * of direction for this guys.
      */
 
-    bevp0 = bl->bevpoints;
+    bevp0 = bl.bevpoints;
     bevp1 = bevp0 + 1;
     bevp2 = bevp1 + 1;
 
-    nr = bl->nr - 2;
+    nr = bl.nr - 2;
   }
 
   while (nr--) {
@@ -2089,8 +2088,8 @@ static void bevel_list_calc_bisect(BevList *bl)
    * Only do this as a fallback since we typically want the end-point directions
    * to be exactly aligned with the handles at the end-point, see #83117. */
   if (is_cyclic == false) {
-    bevp0 = &bl->bevpoints[0];
-    bevp1 = &bl->bevpoints[1];
+    bevp0 = &bl.bevpoints[0];
+    bevp1 = &bl.bevpoints[1];
     if (is_zero_v3(bevp0->dir)) [[unlikely]] {
       sub_v3_v3v3(bevp0->dir, bevp1->vec, bevp0->vec);
       if (normalize_v3(bevp0->dir) == 0.0f) {
@@ -2098,8 +2097,8 @@ static void bevel_list_calc_bisect(BevList *bl)
       }
     }
 
-    bevp0 = &bl->bevpoints[bl->nr - 2];
-    bevp1 = &bl->bevpoints[bl->nr - 1];
+    bevp0 = &bl.bevpoints[bl.nr - 2];
+    bevp1 = &bl.bevpoints[bl.nr - 1];
     if (is_zero_v3(bevp1->dir)) [[unlikely]] {
       sub_v3_v3v3(bevp1->dir, bevp1->vec, bevp0->vec);
       if (normalize_v3(bevp1->dir) == 0.0f) {
@@ -2108,16 +2107,16 @@ static void bevel_list_calc_bisect(BevList *bl)
     }
   }
 }
-static void bevel_list_flip_tangents(BevList *bl)
+static void bevel_list_flip_tangents(BevList &bl)
 {
   BevPoint *bevp2, *bevp1, *bevp0;
   int nr;
 
-  bevp2 = bl->bevpoints;
-  bevp1 = bevp2 + (bl->nr - 1);
+  bevp2 = bl.bevpoints;
+  bevp1 = bevp2 + (bl.nr - 1);
   bevp0 = bevp1 - 1;
 
-  nr = bl->nr;
+  nr = bl.nr;
   while (nr--) {
     if (angle_normalized_v3v3(bevp0->tan, bevp1->tan) > DEG2RADF(90.0f)) {
       negate_v3(bevp1->tan);
@@ -2129,16 +2128,16 @@ static void bevel_list_flip_tangents(BevList *bl)
   }
 }
 /* apply user tilt */
-static void bevel_list_apply_tilt(BevList *bl)
+static void bevel_list_apply_tilt(BevList &bl)
 {
   BevPoint *bevp2, *bevp1;
   int nr;
   float q[4];
 
-  bevp2 = bl->bevpoints;
-  bevp1 = bevp2 + (bl->nr - 1);
+  bevp2 = bl.bevpoints;
+  bevp1 = bevp2 + (bl.nr - 1);
 
-  nr = bl->nr;
+  nr = bl.nr;
   while (nr--) {
     axis_angle_to_quat(q, bevp1->dir, bevp1->tilt);
     mul_qt_qtqt(bevp1->quat, q, bevp1->quat);
@@ -2152,7 +2151,7 @@ static void bevel_list_apply_tilt(BevList *bl)
  * Smooth quaternions, this function should be optimized,
  * it can get slow with many iterations.
  */
-static void bevel_list_smooth(BevList *bl, int smooth_iter)
+static void bevel_list_smooth(BevList &bl, int smooth_iter)
 {
   BevPoint *bevp2, *bevp1, *bevp0;
   int nr;
@@ -2162,13 +2161,13 @@ static void bevel_list_smooth(BevList *bl, int smooth_iter)
   int a;
 
   for (a = 0; a < smooth_iter; a++) {
-    bevp2 = bl->bevpoints;
-    bevp1 = bevp2 + (bl->nr - 1);
+    bevp2 = bl.bevpoints;
+    bevp1 = bevp2 + (bl.nr - 1);
     bevp0 = bevp1 - 1;
 
-    nr = bl->nr;
+    nr = bl.nr;
 
-    if (bl->poly == -1) { /* check its not cyclic */
+    if (bl.poly == -1) { /* check its not cyclic */
       /* Skip the first point. */
       // bevp0 = bevp1;
       bevp1 = bevp2;
@@ -2206,10 +2205,10 @@ static void bevel_list_smooth(BevList *bl, int smooth_iter)
   }
 }
 
-static void make_bevel_list_3D_zup(BevList *bl)
+static void make_bevel_list_3D_zup(BevList &bl)
 {
-  BevPoint *bevp = bl->bevpoints;
-  int nr = bl->nr;
+  BevPoint *bevp = bl.bevpoints;
+  int nr = bl.nr;
 
   bevel_list_calc_bisect(bl);
 
@@ -2219,28 +2218,28 @@ static void make_bevel_list_3D_zup(BevList *bl)
   }
 }
 
-static void minimum_twist_between_two_points(BevPoint *bevp_curr, const BevPoint *bevp_prev)
+static void minimum_twist_between_two_points(BevPoint &bevp_curr, const BevPoint &bevp_prev)
 {
-  float angle = angle_normalized_v3v3(bevp_prev->dir, bevp_curr->dir);
+  float angle = angle_normalized_v3v3(bevp_prev.dir, bevp_curr.dir);
 
   if (angle > 0.0f) { /* otherwise we can keep as is */
     float q[4];
     float cross_tmp[3];
-    cross_v3_v3v3(cross_tmp, bevp_prev->dir, bevp_curr->dir);
+    cross_v3_v3v3(cross_tmp, bevp_prev.dir, bevp_curr.dir);
     axis_angle_to_quat(q, cross_tmp, angle);
-    mul_qt_qtqt(bevp_curr->quat, q, bevp_prev->quat);
+    mul_qt_qtqt(bevp_curr.quat, q, bevp_prev.quat);
   }
   else {
-    copy_qt_qt(bevp_curr->quat, bevp_prev->quat);
+    copy_qt_qt(bevp_curr.quat, bevp_prev.quat);
   }
 }
 
-static void make_bevel_list_3D_minimum_twist(BevList *bl)
+static void make_bevel_list_3D_minimum_twist(BevList &bl)
 {
   BevPoint *bevp2, *bevp1, *bevp0; /* Standard for all make_bevel_list_3D_* functions. */
   int nr;
   float q[4];
-  const bool is_cyclic = bl->poly != -1;
+  const bool is_cyclic = bl.poly != -1;
   /* NOTE(@ideasman42): For non-cyclic curves only initialize the first direction
    * (via `vec_to_quat`), necessary for symmetry, see #71137.
    * Otherwise initialize the first and second points before propagating rotation forward.
@@ -2252,15 +2251,15 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
    * between points), there is often a bigger difference in the first and second directions
    * than you'd otherwise expect. So using only the first direction breaks compatibility
    * enough it's best to leave it as-is. */
-  const int nr_init = bl->nr - (is_cyclic ? 1 : 2);
+  const int nr_init = bl.nr - (is_cyclic ? 1 : 2);
 
   bevel_list_calc_bisect(bl);
 
-  bevp2 = bl->bevpoints;
-  bevp1 = bevp2 + (bl->nr - 1);
+  bevp2 = bl.bevpoints;
+  bevp1 = bevp2 + (bl.nr - 1);
   bevp0 = bevp1 - 1;
 
-  nr = bl->nr;
+  nr = bl.nr;
   while (nr--) {
 
     if (nr >= nr_init) {
@@ -2268,7 +2267,7 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
       vec_to_quat(bevp1->quat, bevp1->dir, 5, 1);
     }
     else {
-      minimum_twist_between_two_points(bevp1, bevp0);
+      minimum_twist_between_two_points(*bevp1, *bevp0);
     }
 
     bevp0 = bevp1;
@@ -2276,7 +2275,7 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
     bevp2++;
   }
 
-  if (bl->poly != -1) { /* check for cyclic */
+  if (bl.poly != -1) { /* check for cyclic */
 
     /* Need to correct for the start/end points not matching
      * do this by calculating the tilt angle difference, then apply
@@ -2291,11 +2290,11 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
      */
     float vec_1[3] = {0, 1, 0}, vec_2[3] = {0, 1, 0}, angle, ang_fac, cross_tmp[3];
 
-    BevPoint *bevp_first;
-    BevPoint *bevp_last;
+    const BevPoint *bevp_first;
+    const BevPoint *bevp_last;
 
-    bevp_first = bl->bevpoints;
-    bevp_first += bl->nr - 1;
+    bevp_first = bl.bevpoints;
+    bevp_first += bl.nr - 1;
     bevp_last = bevp_first;
     bevp_last--;
 
@@ -2323,13 +2322,13 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
       angle = -angle;
     }
 
-    bevp2 = bl->bevpoints;
-    bevp1 = bevp2 + (bl->nr - 1);
+    bevp2 = bl.bevpoints;
+    bevp1 = bevp2 + (bl.nr - 1);
     bevp0 = bevp1 - 1;
 
-    nr = bl->nr;
+    nr = bl.nr;
     while (nr--) {
-      ang_fac = angle * (1.0f - (float(nr) / bl->nr)); /* also works */
+      ang_fac = angle * (1.0f - (float(nr) / bl.nr)); /* also works */
 
       axis_angle_to_quat(q, bevp1->dir, ang_fac);
       mul_qt_qtqt(bevp1->quat, q, bevp1->quat);
@@ -2345,18 +2344,18 @@ static void make_bevel_list_3D_minimum_twist(BevList *bl)
      * using its own direction, which might not correspond
      * the twist of neighbor point.
      */
-    bevp1 = bl->bevpoints;
+    bevp1 = bl.bevpoints;
     bevp0 = bevp1 + 1;
-    minimum_twist_between_two_points(bevp1, bevp0);
+    minimum_twist_between_two_points(*bevp1, *bevp0);
 
-    bevp2 = bl->bevpoints;
-    bevp1 = bevp2 + (bl->nr - 1);
+    bevp2 = bl.bevpoints;
+    bevp1 = bevp2 + (bl.nr - 1);
     bevp0 = bevp1 - 1;
-    minimum_twist_between_two_points(bevp1, bevp0);
+    minimum_twist_between_two_points(*bevp1, *bevp0);
   }
 }
 
-static void make_bevel_list_3D_tangent(BevList *bl)
+static void make_bevel_list_3D_tangent(BevList &bl)
 {
   BevPoint *bevp2, *bevp1, *bevp0; /* Standard for all make_bevel_list_3D_* functions. */
   int nr;
@@ -2367,11 +2366,11 @@ static void make_bevel_list_3D_tangent(BevList *bl)
   bevel_list_flip_tangents(bl);
 
   /* correct the tangents */
-  bevp2 = bl->bevpoints;
-  bevp1 = bevp2 + (bl->nr - 1);
+  bevp2 = bl.bevpoints;
+  bevp1 = bevp2 + (bl.nr - 1);
   bevp0 = bevp1 - 1;
 
-  nr = bl->nr;
+  nr = bl.nr;
   while (nr--) {
     float cross_tmp[3];
     cross_v3_v3v3(cross_tmp, bevp1->tan, bevp1->dir);
@@ -2384,13 +2383,13 @@ static void make_bevel_list_3D_tangent(BevList *bl)
   }
 
   /* now for the real twist calc */
-  bevp2 = bl->bevpoints;
-  bevp1 = bevp2 + (bl->nr - 1);
+  bevp2 = bl.bevpoints;
+  bevp1 = bevp2 + (bl.nr - 1);
   bevp0 = bevp1 - 1;
 
   copy_v3_v3(bevp0_tan, bevp0->tan);
 
-  nr = bl->nr;
+  nr = bl.nr;
   while (nr--) {
     /* make perpendicular, modify tan in place, is ok */
     float cross_tmp[3];
@@ -2406,7 +2405,7 @@ static void make_bevel_list_3D_tangent(BevList *bl)
   }
 }
 
-static void make_bevel_list_3D(BevList *bl, int smooth_iter, int twist_mode)
+static void make_bevel_list_3D(BevList &bl, int smooth_iter, int twist_mode)
 {
   switch (twist_mode) {
     case CU_TWIST_TANGENT:
@@ -2428,23 +2427,23 @@ static void make_bevel_list_3D(BevList *bl, int smooth_iter, int twist_mode)
 }
 
 /* only for 2 points */
-static void make_bevel_list_segment_3D(BevList *bl)
+static void make_bevel_list_segment_3D(BevList &bl)
 {
   float q[4];
 
-  BevPoint *bevp2 = bl->bevpoints;
-  BevPoint *bevp1 = bevp2 + 1;
+  BevPoint *bevp2 = bl.bevpoints;
+  BevPoint &bevp1 = bevp2[1];
 
   /* simple quat/dir */
-  sub_v3_v3v3(bevp1->dir, bevp1->vec, bevp2->vec);
-  normalize_v3(bevp1->dir);
+  sub_v3_v3v3(bevp1.dir, bevp1.vec, bevp2->vec);
+  normalize_v3(bevp1.dir);
 
-  vec_to_quat(bevp1->quat, bevp1->dir, 5, 1);
-  axis_angle_to_quat(q, bevp1->dir, bevp1->tilt);
-  mul_qt_qtqt(bevp1->quat, q, bevp1->quat);
-  normalize_qt(bevp1->quat);
+  vec_to_quat(bevp1.quat, bevp1.dir, 5, 1);
+  axis_angle_to_quat(q, bevp1.dir, bevp1.tilt);
+  mul_qt_qtqt(bevp1.quat, q, bevp1.quat);
+  normalize_qt(bevp1.quat);
 
-  copy_v3_v3(bevp2->dir, bevp1->dir);
+  copy_v3_v3(bevp2->dir, bevp1.dir);
   vec_to_quat(bevp2->quat, bevp2->dir, 5, 1);
   axis_angle_to_quat(q, bevp2->dir, bevp2->tilt);
   mul_qt_qtqt(bevp2->quat, q, bevp2->quat);
@@ -2452,23 +2451,23 @@ static void make_bevel_list_segment_3D(BevList *bl)
 }
 
 /* only for 2 points */
-static void make_bevel_list_segment_2D(BevList *bl)
+static void make_bevel_list_segment_2D(BevList &bl)
 {
-  BevPoint *bevp2 = bl->bevpoints;
-  BevPoint *bevp1 = bevp2 + 1;
+  BevPoint *bevp2 = bl.bevpoints;
+  BevPoint &bevp1 = bevp2[1];
 
-  const float x1 = bevp1->vec[0] - bevp2->vec[0];
-  const float y1 = bevp1->vec[1] - bevp2->vec[1];
+  const float x1 = bevp1.vec[0] - bevp2->vec[0];
+  const float y1 = bevp1.vec[1] - bevp2->vec[1];
 
-  calc_bevel_sin_cos(x1, y1, -x1, -y1, &(bevp1->sina), &(bevp1->cosa));
-  bevp2->sina = bevp1->sina;
-  bevp2->cosa = bevp1->cosa;
+  calc_bevel_sin_cos(x1, y1, -x1, -y1, (bevp1.sina), (bevp1.cosa));
+  bevp2->sina = bevp1.sina;
+  bevp2->cosa = bevp1.cosa;
 
   /* fill in dir & quat */
   make_bevel_list_segment_3D(bl);
 }
 
-static void make_bevel_list_2D(BevList *bl)
+static void make_bevel_list_2D(BevList &bl)
 {
   /* NOTE(@ideasman42): `bevp->dir` and `bevp->quat` are not needed for beveling but are
    * used when making a path from a 2D curve, therefore they need to be set. */
@@ -2476,18 +2475,18 @@ static void make_bevel_list_2D(BevList *bl)
   BevPoint *bevp0, *bevp1, *bevp2;
   int nr;
 
-  if (bl->poly != -1) {
-    bevp2 = bl->bevpoints;
-    bevp1 = bevp2 + (bl->nr - 1);
+  if (bl.poly != -1) {
+    bevp2 = bl.bevpoints;
+    bevp1 = bevp2 + (bl.nr - 1);
     bevp0 = bevp1 - 1;
-    nr = bl->nr;
+    nr = bl.nr;
   }
   else {
-    bevp0 = bl->bevpoints;
+    bevp0 = bl.bevpoints;
     bevp1 = bevp0 + 1;
     bevp2 = bevp1 + 1;
 
-    nr = bl->nr - 2;
+    nr = bl.nr - 2;
   }
 
   while (nr--) {
@@ -2496,7 +2495,7 @@ static void make_bevel_list_2D(BevList *bl)
     const float y1 = bevp1->vec[1] - bevp0->vec[1];
     const float y2 = bevp1->vec[1] - bevp2->vec[1];
 
-    calc_bevel_sin_cos(x1, y1, x2, y2, &(bevp1->sina), &(bevp1->cosa));
+    calc_bevel_sin_cos(x1, y1, x2, y2, (bevp1->sina), (bevp1->cosa));
 
     /* from: make_bevel_list_3D_zup, could call but avoid a second loop.
      * no need for tricky tilt calculation as with 3D curves */
@@ -2510,20 +2509,20 @@ static void make_bevel_list_2D(BevList *bl)
   }
 
   /* correct non-cyclic cases */
-  if (bl->poly == -1) {
+  if (bl.poly == -1) {
     BevPoint *bevp;
     float angle;
 
     /* first */
-    bevp = bl->bevpoints;
+    bevp = bl.bevpoints;
     angle = atan2f(bevp->dir[0], bevp->dir[1]) - float(M_PI_2);
     bevp->sina = sinf(angle);
     bevp->cosa = cosf(angle);
     vec_to_quat(bevp->quat, bevp->dir, 5, 1);
 
     /* last */
-    bevp = bl->bevpoints;
-    bevp += (bl->nr - 1);
+    bevp = bl.bevpoints;
+    bevp += (bl.nr - 1);
     angle = atan2f(bevp->dir[0], bevp->dir[1]) - float(M_PI_2);
     bevp->sina = sinf(angle);
     bevp->cosa = cosf(angle);
@@ -2531,14 +2530,14 @@ static void make_bevel_list_2D(BevList *bl)
   }
 }
 
-static void bevlist_firstlast_direction_calc_from_bpoint(const Nurb *nu, BevList *bl)
+static void bevlist_firstlast_direction_calc_from_bpoint(const Nurb &nu, BevList &bl)
 {
-  if (nu->pntsu > 1) {
-    BPoint *first_bp = nu->bp, *last_bp = nu->bp + (nu->pntsu - 1);
+  if (nu.pntsu > 1) {
+    BPoint *first_bp = nu.bp, *last_bp = nu.bp + (nu.pntsu - 1);
     BevPoint *first_bevp, *last_bevp;
 
-    first_bevp = bl->bevpoints;
-    last_bevp = first_bevp + (bl->nr - 1);
+    first_bevp = bl.bevpoints;
+    last_bevp = first_bevp + (bl.nr - 1);
 
     sub_v3_v3v3(first_bevp->dir, (first_bp + 1)->vec, first_bp->vec);
     normalize_v3(first_bevp->dir);
@@ -2548,9 +2547,9 @@ static void bevlist_firstlast_direction_calc_from_bpoint(const Nurb *nu, BevList
   }
 }
 
-void BKE_curve_bevelList_free(ListBaseT<BevList> *bev)
+void BKE_curve_bevelList_free(ListBaseT<BevList> &bev)
 {
-  for (BevList &bl : bev->items_mutable()) {
+  for (const BevList &bl : bev.items_mutable()) {
     if (bl.seglen != nullptr) {
       MEM_delete(bl.seglen);
     }
@@ -2563,10 +2562,10 @@ void BKE_curve_bevelList_free(ListBaseT<BevList> *bev)
     MEM_delete(&bl);
   }
 
-  bev->clear_no_delete();
+  bev.clear_no_delete();
 }
 
-void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bool for_render)
+void BKE_curve_bevelList_make(Object &ob, const ListBaseT<Nurb> &nurbs, const bool for_render)
 {
   /* - Convert all curves to polys, with indication of resolution and flags for double-vertices.
    * - Possibly; do a smart vertex removal (in case #Nurb).
@@ -2575,9 +2574,9 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
    */
 
   /* This function needs an object, because of `tflag` and `upflag`. */
-  Curve *cu = id_cast<Curve *>(ob->data);
+  Curve *cu = id_cast<Curve *>(ob.data);
   BezTriple *bezt, *prevbezt;
-  BPoint *bp;
+  const BPoint *bp;
   BevList *blnew;
   BevPoint *bevp2, *bevp1 = nullptr, *bevp0;
   const float threshold = 0.00001f;
@@ -2595,7 +2594,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
                                cu->bevfac1_mapping, CU_BEVFAC_MAP_SEGMENT, CU_BEVFAC_MAP_SPLINE) ||
                            ELEM(cu->bevfac2_mapping, CU_BEVFAC_MAP_SEGMENT, CU_BEVFAC_MAP_SPLINE);
 
-  bev = &ob->runtime->curve_cache->bev;
+  bev = &ob.runtime->curve_cache->bev;
 
 #if 0
   /* do we need to calculate the radius for each point? */
@@ -2605,24 +2604,24 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
 
   /* STEP 1: MAKE POLYS */
 
-  BKE_curve_bevelList_free(&ob->runtime->curve_cache->bev);
-  if (cu->editnurb && ob->type != OB_FONT) {
+  BKE_curve_bevelList_free(ob.runtime->curve_cache->bev);
+  if (cu->editnurb && ob.type != OB_FONT) {
     is_editmode = true;
   }
 
-  for (const Nurb &nu : *nurbs) {
+  for (const Nurb &nu : nurbs) {
     if (nu.hide && is_editmode) {
       continue;
     }
 
     /* check we are a single point? also check we are not a surface and that the orderu is sane,
      * enforced in the UI but can go wrong possibly */
-    if (!BKE_nurb_check_valid_u(&nu)) {
-      BevList *bl = MEM_new<BevList>("makeBevelList1");
-      bl->bevpoints = MEM_new_array_zeroed<BevPoint>(1, "makeBevelPoints1");
-      BLI_addtail(bev, bl);
-      bl->nr = 0;
-      bl->charidx = nu.charidx;
+    if (!BKE_nurb_check_valid_u(nu)) {
+      BevList &bl = *MEM_new<BevList>("makeBevelList1");
+      bl.bevpoints = MEM_new_array_zeroed<BevPoint>(1, "makeBevelPoints1");
+      BLI_addtail(bev, &bl);
+      bl.nr = 0;
+      bl.charidx = nu.charidx;
       continue;
     }
 
@@ -2648,23 +2647,23 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
 
     if (nu.type == CU_POLY) {
       len = nu.pntsu;
-      BevList *bl = MEM_new<BevList>(__func__);
-      bl->bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
+      BevList &bl = *MEM_new<BevList>(__func__);
+      bl.bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
       if (need_seglen && (nu.flagu & CU_NURB_CYCLIC) == 0) {
-        bl->seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
-        bl->segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
+        bl.seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
+        bl.segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
       }
-      BLI_addtail(bev, bl);
+      BLI_addtail(bev, &bl);
 
-      bl->poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
-      bl->nr = len;
-      bl->dupe_nr = 0;
-      bl->charidx = nu.charidx;
-      bevp = bl->bevpoints;
+      bl.poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
+      bl.nr = len;
+      bl.dupe_nr = 0;
+      bl.charidx = nu.charidx;
+      bevp = bl.bevpoints;
       bevp->offset = 0;
       bp = nu.bp;
-      seglen = bl->seglen;
-      segbevcount = bl->segbevcount;
+      seglen = bl.seglen;
+      segbevcount = bl.segbevcount;
 
       while (len--) {
         copy_v3_v3(bevp->vec, bp->vec);
@@ -2691,27 +2690,27 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
       }
 
       if ((nu.flagu & CU_NURB_CYCLIC) == 0) {
-        bevlist_firstlast_direction_calc_from_bpoint(&nu, bl);
+        bevlist_firstlast_direction_calc_from_bpoint(nu, bl);
       }
     }
     else if (nu.type == CU_BEZIER) {
       /* in case last point is not cyclic */
       len = segcount * resolu + 1;
 
-      BevList *bl = MEM_new<BevList>(__func__);
-      bl->bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
+      BevList &bl = *MEM_new<BevList>(__func__);
+      bl.bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
       if (need_seglen && (nu.flagu & CU_NURB_CYCLIC) == 0) {
-        bl->seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
-        bl->segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
+        bl.seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
+        bl.segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
       }
-      BLI_addtail(bev, bl);
+      BLI_addtail(bev, &bl);
 
-      bl->poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
-      bl->charidx = nu.charidx;
+      bl.poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
+      bl.charidx = nu.charidx;
 
-      bevp = bl->bevpoints;
-      seglen = bl->seglen;
-      segbevcount = bl->segbevcount;
+      bevp = bl.bevpoints;
+      seglen = bl.seglen;
+      segbevcount = bl.segbevcount;
 
       bevp->offset = 0;
       if (seglen != nullptr) {
@@ -2744,8 +2743,8 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
           bevp->weight = prevbezt->weight;
           bevp->dupe_tag = false;
           bevp++;
-          bl->nr++;
-          bl->dupe_nr = 1;
+          bl.nr++;
+          bl.dupe_nr = 1;
           if (seglen != nullptr) {
             *seglen = len_v3v3(prevbezt->vec[1], bezt->vec[1]);
             bevp->offset = *seglen;
@@ -2775,7 +2774,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
           /* If both arrays are `nullptr` do nothing. */
           tilt_bezpart(prevbezt,
                        bezt,
-                       &nu,
+                       nu,
                        do_tilt ? &bevp->tilt : nullptr,
                        do_radius ? &bevp->radius : nullptr,
                        do_weight ? &bevp->weight : nullptr,
@@ -2812,7 +2811,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
           else {
             bevp += resolu;
           }
-          bl->nr += resolu;
+          bl.nr += resolu;
         }
         prevbezt = bezt;
         bezt++;
@@ -2827,28 +2826,28 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
         sub_v3_v3v3(bevp->dir, prevbezt->vec[1], prevbezt->vec[0]);
         normalize_v3(bevp->dir);
 
-        bl->nr++;
+        bl.nr++;
       }
     }
     else if (nu.type == CU_NURBS) {
       if (nu.pntsv == 1) {
         len = (resolu * segcount);
 
-        BevList *bl = MEM_new<BevList>(__func__);
-        bl->bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
+        BevList &bl = *MEM_new<BevList>(__func__);
+        bl.bevpoints = MEM_new_array_zeroed<BevPoint>(len, __func__);
         if (need_seglen && (nu.flagu & CU_NURB_CYCLIC) == 0) {
-          bl->seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
-          bl->segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
+          bl.seglen = MEM_new_array_uninitialized<float>(size_t(segcount), __func__);
+          bl.segbevcount = MEM_new_array_uninitialized<int>(size_t(segcount), __func__);
         }
-        BLI_addtail(bev, bl);
-        bl->nr = len;
-        bl->dupe_nr = 0;
-        bl->poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
-        bl->charidx = nu.charidx;
+        BLI_addtail(bev, &bl);
+        bl.nr = len;
+        bl.dupe_nr = 0;
+        bl.poly = (nu.flagu & CU_NURB_CYCLIC) ? 0 : -1;
+        bl.charidx = nu.charidx;
 
-        bevp = bl->bevpoints;
-        seglen = bl->seglen;
-        segbevcount = bl->segbevcount;
+        bevp = bl.bevpoints;
+        seglen = bl.seglen;
+        segbevcount = bl.segbevcount;
 
         BKE_nurb_makeCurve(&nu,
                            &bevp->vec[0],
@@ -2884,7 +2883,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
         }
 
         if ((nu.flagu & CU_NURB_CYCLIC) == 0) {
-          bevlist_firstlast_direction_calc_from_bpoint(&nu, bl);
+          bevlist_firstlast_direction_calc_from_bpoint(nu, bl);
         }
       }
     }
@@ -3030,7 +3029,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
       sd1 = sortdata + (a - 1);
       for (b = a - 1; b >= 0; b--, sd1--) {    /* all polys to the left */
         if (sd1->bl->charidx == bl->charidx) { /* for text, only check matching char */
-          if (bevelinside(sd1->bl, bl)) {
+          if (bevelinside(*sd1->bl, *bl)) {
             bl->hole = 1 - sd1->bl->hole;
             break;
           }
@@ -3045,10 +3044,10 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
         BLI_assert(sd->bl->reversed == false);
         if (sd->bl->hole == sd->dir) {
           sd->bl->reversed = true;
-          BevList *bl = sd->bl;
-          bevp1 = bl->bevpoints;
-          bevp2 = bevp1 + (bl->nr - 1);
-          nr = bl->nr / 2;
+          BevList &bl = *sd->bl;
+          bevp1 = bl.bevpoints;
+          bevp2 = bevp1 + (bl.nr - 1);
+          nr = bl.nr / 2;
           while (nr--) {
             std::swap(*bevp1, *bevp2);
             bevp1++;
@@ -3065,14 +3064,14 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
     /* 2D Curves */
     for (BevList &bl : *bev) {
       if (bl.nr < 2) {
-        BevPoint *bevp = bl.bevpoints;
-        unit_qt(bevp->quat);
+        BevPoint &bevp = *bl.bevpoints;
+        unit_qt(bevp.quat);
       }
       else if (bl.nr == 2) { /* 2 points, treat separately. */
-        make_bevel_list_segment_2D(&bl);
+        make_bevel_list_segment_2D(bl);
       }
       else {
-        make_bevel_list_2D(&bl);
+        make_bevel_list_2D(bl);
       }
     }
   }
@@ -3080,14 +3079,14 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
     /* 3D Curves */
     for (BevList &bl : *bev) {
       if (bl.nr < 2) {
-        BevPoint *bevp = bl.bevpoints;
-        unit_qt(bevp->quat);
+        BevPoint &bevp = *bl.bevpoints;
+        unit_qt(bevp.quat);
       }
       else if (bl.nr == 2) { /* 2 points, treat separately. */
-        make_bevel_list_segment_3D(&bl);
+        make_bevel_list_segment_3D(bl);
       }
       else {
-        make_bevel_list_3D(&bl, int(resolu * cu->twist_smooth), cu->twist_mode);
+        make_bevel_list_3D(bl, int(resolu * cu->twist_smooth), cu->twist_mode);
       }
     }
   }
@@ -3095,7 +3094,7 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
 
 /* ****************** HANDLES ************** */
 
-static void calchandleNurb_intern(BezTriple *bezt,
+static void calchandleNurb_intern(BezTriple &bezt,
                                   const BezTriple *prev,
                                   const BezTriple *next,
                                   eBezTriple_Flag handle_sel_flag,
@@ -3115,9 +3114,9 @@ static void calchandleNurb_intern(BezTriple *bezt,
   const float eps = 1e-5;
 
   /* assume normal handle until we check */
-  bezt->auto_handle_type = HD_AUTOTYPE_NORMAL;
+  bezt.auto_handle_type = HD_AUTOTYPE_NORMAL;
 
-  if (bezt->h1 == 0 && bezt->h2 == 0) {
+  if (bezt.h1 == 0 && bezt.h2 == 0) {
     return;
   }
 
@@ -3126,7 +3125,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
     return;
   }
 
-  p2 = bezt->vec[1];
+  p2 = bezt.vec[1];
 
   if (prev == nullptr) {
     p3 = next->vec[1];
@@ -3168,7 +3167,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
     len_b = 1.0f;
   }
 
-  if (ELEM(bezt->h1, HD_AUTO, HD_AUTO_ANIM) || ELEM(bezt->h2, HD_AUTO, HD_AUTO_ANIM)) { /* auto */
+  if (ELEM(bezt.h1, HD_AUTO, HD_AUTO_ANIM) || ELEM(bezt.h2, HD_AUTO, HD_AUTO_ANIM)) { /* auto */
     float tvec[3];
     tvec[0] = dvec_b[0] / len_b + dvec_a[0] / len_a;
     tvec[1] = dvec_b[1] / len_b + dvec_a[1] / len_a;
@@ -3198,54 +3197,54 @@ static void calchandleNurb_intern(BezTriple *bezt,
         len_b = std::min(len_b, 5.0f * len_a);
       }
 
-      if (ELEM(bezt->h1, HD_AUTO, HD_AUTO_ANIM)) {
+      if (ELEM(bezt.h1, HD_AUTO, HD_AUTO_ANIM)) {
         len_a /= len;
         madd_v3_v3v3fl(p2_h1, p2, tvec, -len_a);
 
-        if ((bezt->h1 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
-          float ydiff1 = prev->vec[1][1] - bezt->vec[1][1];
-          float ydiff2 = next->vec[1][1] - bezt->vec[1][1];
+        if ((bezt.h1 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
+          float ydiff1 = prev->vec[1][1] - bezt.vec[1][1];
+          float ydiff2 = next->vec[1][1] - bezt.vec[1][1];
           if ((ydiff1 <= 0.0f && ydiff2 <= 0.0f) || (ydiff1 >= 0.0f && ydiff2 >= 0.0f)) {
-            bezt->vec[0][1] = bezt->vec[1][1];
-            bezt->auto_handle_type = HD_AUTOTYPE_LOCKED_FINAL;
+            bezt.vec[0][1] = bezt.vec[1][1];
+            bezt.auto_handle_type = HD_AUTOTYPE_LOCKED_FINAL;
           }
           else { /* handles should not be beyond y coord of two others */
             if (ydiff1 <= 0.0f) {
-              if (prev->vec[1][1] > bezt->vec[0][1]) {
-                bezt->vec[0][1] = prev->vec[1][1];
+              if (prev->vec[1][1] > bezt.vec[0][1]) {
+                bezt.vec[0][1] = prev->vec[1][1];
                 leftviolate = true;
               }
             }
             else {
-              if (prev->vec[1][1] < bezt->vec[0][1]) {
-                bezt->vec[0][1] = prev->vec[1][1];
+              if (prev->vec[1][1] < bezt.vec[0][1]) {
+                bezt.vec[0][1] = prev->vec[1][1];
                 leftviolate = true;
               }
             }
           }
         }
       }
-      if (ELEM(bezt->h2, HD_AUTO, HD_AUTO_ANIM)) {
+      if (ELEM(bezt.h2, HD_AUTO, HD_AUTO_ANIM)) {
         len_b /= len;
         madd_v3_v3v3fl(p2_h2, p2, tvec, len_b);
 
-        if ((bezt->h2 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
-          float ydiff1 = prev->vec[1][1] - bezt->vec[1][1];
-          float ydiff2 = next->vec[1][1] - bezt->vec[1][1];
+        if ((bezt.h2 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
+          float ydiff1 = prev->vec[1][1] - bezt.vec[1][1];
+          float ydiff2 = next->vec[1][1] - bezt.vec[1][1];
           if ((ydiff1 <= 0.0f && ydiff2 <= 0.0f) || (ydiff1 >= 0.0f && ydiff2 >= 0.0f)) {
-            bezt->vec[2][1] = bezt->vec[1][1];
-            bezt->auto_handle_type = HD_AUTOTYPE_LOCKED_FINAL;
+            bezt.vec[2][1] = bezt.vec[1][1];
+            bezt.auto_handle_type = HD_AUTOTYPE_LOCKED_FINAL;
           }
           else { /* handles should not be beyond y coord of two others */
             if (ydiff1 <= 0.0f) {
-              if (next->vec[1][1] < bezt->vec[2][1]) {
-                bezt->vec[2][1] = next->vec[1][1];
+              if (next->vec[1][1] < bezt.vec[2][1]) {
+                bezt.vec[2][1] = next->vec[1][1];
                 rightviolate = true;
               }
             }
             else {
-              if (next->vec[1][1] > bezt->vec[2][1]) {
-                bezt->vec[2][1] = next->vec[1][1];
+              if (next->vec[1][1] > bezt.vec[2][1]) {
+                bezt.vec[2][1] = next->vec[1][1];
                 rightviolate = true;
               }
             }
@@ -3268,18 +3267,18 @@ static void calchandleNurb_intern(BezTriple *bezt,
     }
   }
 
-  if (bezt->h1 == HD_VECT) { /* vector */
+  if (bezt.h1 == HD_VECT) { /* vector */
     madd_v3_v3v3fl(p2_h1, p2, dvec_a, -1.0f / 3.0f);
   }
-  if (bezt->h2 == HD_VECT) {
+  if (bezt.h2 == HD_VECT) {
     madd_v3_v3v3fl(p2_h2, p2, dvec_b, 1.0f / 3.0f);
   }
 
   if (skip_align ||
       /* When one handle is free, aligning makes no sense, see: #35952 */
-      ELEM(HD_FREE, bezt->h1, bezt->h2) ||
+      ELEM(HD_FREE, bezt.h1, bezt.h2) ||
       /* Also when no handles are aligned, skip this step. */
-      (!ELEM(HD_ALIGN, bezt->h1, bezt->h2) && !ELEM(HD_ALIGN_DOUBLESIDE, bezt->h1, bezt->h2)))
+      (!ELEM(HD_ALIGN, bezt.h1, bezt.h2) && !ELEM(HD_ALIGN_DOUBLESIDE, bezt.h1, bezt.h2)))
   {
     /* Handles need to be updated during animation and applying stuff like hooks,
      * but in such situations it's quite difficult to distinguish in which order
@@ -3299,8 +3298,8 @@ static void calchandleNurb_intern(BezTriple *bezt,
 
   const float len_ratio = len_a / len_b;
 
-  if (bezt->f1 & handle_sel_flag) {                      /* order of calculation */
-    if (ELEM(bezt->h2, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) { /* aligned */
+  if (bezt.f1 & handle_sel_flag) {                      /* order of calculation */
+    if (ELEM(bezt.h2, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) { /* aligned */
       if (len_a > eps) {
         len = 1.0f / len_ratio;
         p2_h2[0] = p2[0] + len * (p2[0] - p2_h1[0]);
@@ -3308,7 +3307,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
         p2_h2[2] = p2[2] + len * (p2[2] - p2_h1[2]);
       }
     }
-    if (ELEM(bezt->h1, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
+    if (ELEM(bezt.h1, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
       if (len_b > eps) {
         len = len_ratio;
         p2_h1[0] = p2[0] + len * (p2[0] - p2_h2[0]);
@@ -3318,7 +3317,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
     }
   }
   else {
-    if (ELEM(bezt->h1, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
+    if (ELEM(bezt.h1, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
       if (len_b > eps) {
         len = len_ratio;
         p2_h1[0] = p2[0] + len * (p2[0] - p2_h2[0]);
@@ -3326,7 +3325,7 @@ static void calchandleNurb_intern(BezTriple *bezt,
         p2_h1[2] = p2[2] + len * (p2[2] - p2_h2[2]);
       }
     }
-    if (ELEM(bezt->h2, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) { /* aligned */
+    if (ELEM(bezt.h2, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) { /* aligned */
       if (len_a > eps) {
         len = 1.0f / len_ratio;
         p2_h2[0] = p2[0] + len * (p2[0] - p2_h1[0]);
@@ -3340,21 +3339,21 @@ static void calchandleNurb_intern(BezTriple *bezt,
 #undef p2_h2
 }
 
-static void calchandlesNurb_intern(Nurb *nu, eBezTriple_Flag handle_sel_flag, bool skip_align)
+static void calchandlesNurb_intern(Nurb &nu, eBezTriple_Flag handle_sel_flag, bool skip_align)
 {
   BezTriple *bezt, *prev, *next;
   int a;
 
-  if (nu->type != CU_BEZIER) {
+  if (nu.type != CU_BEZIER) {
     return;
   }
-  if (nu->pntsu < 2) {
+  if (nu.pntsu < 2) {
     return;
   }
 
-  a = nu->pntsu;
-  bezt = nu->bezt;
-  if (nu->flagu & CU_NURB_CYCLIC) {
+  a = nu.pntsu;
+  bezt = nu.bezt;
+  if (nu.flagu & CU_NURB_CYCLIC) {
     prev = bezt + (a - 1);
   }
   else {
@@ -3363,11 +3362,11 @@ static void calchandlesNurb_intern(Nurb *nu, eBezTriple_Flag handle_sel_flag, bo
   next = bezt + 1;
 
   while (a--) {
-    calchandleNurb_intern(bezt, prev, next, handle_sel_flag, false, skip_align, 0);
+    calchandleNurb_intern(*bezt, prev, next, handle_sel_flag, false, skip_align, 0);
     prev = bezt;
     if (a == 1) {
-      if (nu->flagu & CU_NURB_CYCLIC) {
-        next = nu->bezt;
+      if (nu.flagu & CU_NURB_CYCLIC) {
+        next = nu.bezt;
       }
       else {
         next = nullptr;
@@ -3684,7 +3683,7 @@ static void bezier_clamp(
 }
 
 /* write changes to a bezier handle */
-static void bezier_output_handle_inner(BezTriple *bezt,
+static void bezier_output_handle_inner(BezTriple &bezt,
                                        bool right,
                                        const float newval[3],
                                        bool endpoint)
@@ -3692,46 +3691,46 @@ static void bezier_output_handle_inner(BezTriple *bezt,
   float tmp[3];
 
   int idx = right ? 2 : 0;
-  char hr = right ? bezt->h2 : bezt->h1;
-  char hm = right ? bezt->h1 : bezt->h2;
+  char hr = right ? bezt.h2 : bezt.h1;
+  char hm = right ? bezt.h1 : bezt.h2;
 
   /* only assign Auto/Vector handles */
   if (!ELEM(hr, HD_AUTO, HD_AUTO_ANIM, HD_VECT)) {
     return;
   }
 
-  copy_v3_v3(bezt->vec[idx], newval);
+  copy_v3_v3(bezt.vec[idx], newval);
 
   /* fix up the Align handle if any */
   if (ELEM(hm, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
-    float hlen = len_v3v3(bezt->vec[1], bezt->vec[2 - idx]);
-    float h2len = len_v3v3(bezt->vec[1], bezt->vec[idx]);
+    float hlen = len_v3v3(bezt.vec[1], bezt.vec[2 - idx]);
+    float h2len = len_v3v3(bezt.vec[1], bezt.vec[idx]);
 
-    sub_v3_v3v3(tmp, bezt->vec[1], bezt->vec[idx]);
-    madd_v3_v3v3fl(bezt->vec[2 - idx], bezt->vec[1], tmp, hlen / h2len);
+    sub_v3_v3v3(tmp, bezt.vec[1], bezt.vec[idx]);
+    madd_v3_v3v3fl(bezt.vec[2 - idx], bezt.vec[1], tmp, hlen / h2len);
   }
   /* at end points of the curve, mirror handle to the other side */
   else if (endpoint && ELEM(hm, HD_AUTO, HD_AUTO_ANIM, HD_VECT)) {
-    sub_v3_v3v3(tmp, bezt->vec[1], bezt->vec[idx]);
-    add_v3_v3v3(bezt->vec[2 - idx], bezt->vec[1], tmp);
+    sub_v3_v3v3(tmp, bezt.vec[1], bezt.vec[idx]);
+    add_v3_v3v3(bezt.vec[2 - idx], bezt.vec[1], tmp);
   }
 }
 
-static void bezier_output_handle(BezTriple *bezt, bool right, float dy, bool endpoint)
+static void bezier_output_handle(BezTriple &bezt, bool right, float dy, bool endpoint)
 {
   float tmp[3];
 
-  copy_v3_v3(tmp, bezt->vec[right ? 2 : 0]);
+  copy_v3_v3(tmp, bezt.vec[right ? 2 : 0]);
 
-  tmp[1] = bezt->vec[1][1] + dy;
+  tmp[1] = bezt.vec[1][1] + dy;
 
   bezier_output_handle_inner(bezt, right, tmp, endpoint);
 }
 
-static bool bezier_check_solve_end_handle(BezTriple *bezt, char htype, bool end)
+static bool bezier_check_solve_end_handle(const BezTriple &bezt, char htype, bool end)
 {
   return (htype == HD_VECT) || (end && ELEM(htype, HD_AUTO, HD_AUTO_ANIM) &&
-                                bezt->auto_handle_type == HD_AUTOTYPE_NORMAL);
+                                bezt.auto_handle_type == HD_AUTOTYPE_NORMAL);
 }
 
 static float bezier_calc_handle_adj(float hsize[2], float dx)
@@ -3763,13 +3762,11 @@ static void bezier_handle_calc_smooth_fcurve(
 
   bool full_cycle = (start == 0 && count == total && cycle);
 
-  BezTriple *bezt_first = &bezt[start];
-  BezTriple *bezt_last =
-      &bezt[(start + count > total) ? start + count - total : start + count - 1];
+  BezTriple &bezt_first = bezt[start];
+  BezTriple &bezt_last = bezt[(start + count > total) ? start + count - total : start + count - 1];
 
-  bool solve_first = bezier_check_solve_end_handle(bezt_first, bezt_first->h2, start == 0);
-  bool solve_last = bezier_check_solve_end_handle(
-      bezt_last, bezt_last->h1, start + count == total);
+  bool solve_first = bezier_check_solve_end_handle(bezt_first, bezt_first.h2, start == 0);
+  bool solve_last = bezier_check_solve_end_handle(bezt_last, bezt_last.h1, start + count == total);
 
   if (count == 2 && !full_cycle && solve_first == solve_last) {
     return;
@@ -3814,7 +3811,7 @@ static void bezier_handle_calc_smooth_fcurve(
 
   /* compute handle clamp ranges */
 
-  bool clamped_prev = false, clamped_cur = ELEM(HD_AUTO_ANIM, bezt_first->h1, bezt_first->h2);
+  bool clamped_prev = false, clamped_cur = ELEM(HD_AUTO_ANIM, bezt_first.h1, bezt_first.h2);
 
   for (int i = 0; i < count; i++) {
     hmax[i] = FLT_MAX;
@@ -3854,7 +3851,7 @@ static void bezier_handle_calc_smooth_fcurve(
 
     /* boundary condition: fixed handles or zero curvature */
     if (!solve_first) {
-      sub_v2_v2v2(tmp, bezt_first->vec[2], bezt_first->vec[1]);
+      sub_v2_v2v2(tmp, bezt_first.vec[2], bezt_first.vec[1]);
       first_handle_adj = bezier_calc_handle_adj(tmp, dx[1]);
 
       bezier_lock_unknown(a, b, c, d, 0, tmp[1]);
@@ -3864,7 +3861,7 @@ static void bezier_handle_calc_smooth_fcurve(
     }
 
     if (!solve_last) {
-      sub_v2_v2v2(tmp, bezt_last->vec[1], bezt_last->vec[0]);
+      sub_v2_v2v2(tmp, bezt_last.vec[1], bezt_last.vec[0]);
       last_handle_adj = bezier_calc_handle_adj(tmp, dx[count - 1]);
 
       bezier_lock_unknown(a, b, c, d, count - 1, tmp[1]);
@@ -3902,13 +3899,13 @@ static void bezier_handle_calc_smooth_fcurve(
     for (int i = 1, j = start + 1; i < count - 1; i++, j++) {
       bool end = (j == total - 1);
 
-      bezier_output_handle(&bezt[j], false, -h[i] / l[i], end);
+      bezier_output_handle(bezt[j], false, -h[i] / l[i], end);
 
       if (end) {
         j = 0;
       }
 
-      bezier_output_handle(&bezt[j], true, h[i], end);
+      bezier_output_handle(bezt[j], true, h[i], end);
     }
 
     if (solve_first) {
@@ -3925,7 +3922,7 @@ static void bezier_handle_calc_smooth_fcurve(
   free_arrays(tmp_buffer);
 }
 
-static bool is_free_auto_point(BezTriple *bezt)
+static bool is_free_auto_point(const BezTriple *bezt)
 {
   return BEZT_IS_AUTOH(bezt) && bezt->auto_handle_type == HD_AUTOTYPE_NORMAL;
 }
@@ -3979,15 +3976,18 @@ void BKE_nurb_handle_smooth_fcurve(BezTriple *bezt, int total, bool cyclic)
   }
 }
 
-void BKE_nurb_handle_calc(
-    BezTriple *bezt, BezTriple *prev, BezTriple *next, const bool is_fcurve, const char smoothing)
+void BKE_nurb_handle_calc(BezTriple &bezt,
+                          const BezTriple *prev,
+                          const BezTriple *next,
+                          const bool is_fcurve,
+                          const char smoothing)
 {
   calchandleNurb_intern(bezt, prev, next, BEZT_FLAG_SELECT, is_fcurve, false, smoothing);
 }
 
-void BKE_nurb_handle_calc_ex(BezTriple *bezt,
-                             BezTriple *prev,
-                             BezTriple *next,
+void BKE_nurb_handle_calc_ex(BezTriple &bezt,
+                             const BezTriple *prev,
+                             const BezTriple *next,
                              const eBezTriple_Flag__Alias handle_sel_flag,
                              const bool is_fcurve,
                              const char smoothing)
@@ -3998,19 +3998,19 @@ void BKE_nurb_handle_calc_ex(BezTriple *bezt,
 
 void BKE_nurb_handles_calc(Nurb *nu) /* first, if needed, set handle flags */
 {
-  calchandlesNurb_intern(nu, BEZT_FLAG_SELECT, false);
+  calchandlesNurb_intern(*nu, BEZT_FLAG_SELECT, false);
 }
 
 /**
  * Workaround #BKE_nurb_handles_calc logic
  * that makes unselected align to the selected handle.
  */
-static void nurbList_handles_swap_select(Nurb *nu)
+static void nurbList_handles_swap_select(Nurb &nu)
 {
   BezTriple *bezt;
   int i;
 
-  for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+  for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
     if ((bezt->f1 & SELECT) != (bezt->f3 & SELECT)) {
       bezt->f1 ^= BEZT_FLAG_SELECT;
       bezt->f3 ^= BEZT_FLAG_SELECT;
@@ -4019,25 +4019,25 @@ static void nurbList_handles_swap_select(Nurb *nu)
 }
 
 /* internal use only (weak) */
-static void nurb_handles_calc__align_selected(Nurb *nu)
+static void nurb_handles_calc__align_selected(Nurb &nu)
 {
   nurbList_handles_swap_select(nu);
-  BKE_nurb_handles_calc(nu);
+  BKE_nurb_handles_calc(&nu);
   nurbList_handles_swap_select(nu);
 }
 
-void BKE_nurb_handle_calc_simple(Nurb *nu, BezTriple *bezt)
+void BKE_nurb_handle_calc_simple(Nurb &nu, BezTriple *bezt)
 {
-  if (nu->pntsu > 1) {
-    BezTriple *prev = BKE_nurb_bezt_get_prev(nu, bezt);
-    BezTriple *next = BKE_nurb_bezt_get_next(nu, bezt);
-    BKE_nurb_handle_calc(bezt, prev, next, false, 0);
+  if (nu.pntsu > 1) {
+    const BezTriple *prev = BKE_nurb_bezt_get_prev(nu, bezt);
+    const BezTriple *next = BKE_nurb_bezt_get_next(nu, bezt);
+    BKE_nurb_handle_calc(*bezt, prev, next, false, 0);
   }
 }
 
-void BKE_nurb_handle_calc_simple_auto(Nurb *nu, BezTriple *bezt)
+void BKE_nurb_handle_calc_simple_auto(Nurb &nu, BezTriple *bezt)
 {
-  if (nu->pntsu > 1) {
+  if (nu.pntsu > 1) {
     const eBezTriple_Handle h1_back = bezt->h1, h2_back = bezt->h2;
 
     bezt->h1 = bezt->h2 = HD_AUTO;
@@ -4123,25 +4123,25 @@ void BKE_nurb_bezt_handle_test(BezTriple *bezt,
 #undef SEL_F2
 #undef SEL_F3
 
-void BKE_nurb_handles_test(Nurb *nu,
+void BKE_nurb_handles_test(Nurb &nu,
                            const eNurbHandleTest_Mode handle_mode,
                            const bool use_around_local)
 {
   BezTriple *bezt;
   int a;
 
-  if (nu->type != CU_BEZIER) {
+  if (nu.type != CU_BEZIER) {
     return;
   }
 
-  bezt = nu->bezt;
-  a = nu->pntsu;
+  bezt = nu.bezt;
+  a = nu.pntsu;
   while (a--) {
     BKE_nurb_bezt_handle_test(bezt, SELECT, handle_mode, use_around_local);
     bezt++;
   }
 
-  BKE_nurb_handles_calc(nu);
+  BKE_nurb_handles_calc(&nu);
 }
 
 void BKE_nurb_handles_autocalc(Nurb *nu, eBezTriple_Flag flag)
@@ -4156,7 +4156,7 @@ void BKE_nurb_handles_autocalc(Nurb *nu, eBezTriple_Flag flag)
 
   BezTriple *bezt2 = nu->bezt;
   BezTriple *bezt1 = bezt2 + (nu->pntsu - 1);
-  BezTriple *bezt0 = bezt1 - 1;
+  const BezTriple *bezt0 = bezt1 - 1;
   int i = nu->pntsu;
 
   while (i--) {
@@ -4225,9 +4225,9 @@ void BKE_nurb_handles_autocalc(Nurb *nu, eBezTriple_Flag flag)
   BKE_nurb_handles_calc(nu);
 }
 
-void BKE_nurbList_handles_autocalc(ListBaseT<Nurb> *editnurb, eBezTriple_Flag flag)
+void BKE_nurbList_handles_autocalc(ListBaseT<Nurb> &editnurb, eBezTriple_Flag flag)
 {
-  for (Nurb &nu : *editnurb) {
+  for (Nurb &nu : editnurb) {
     BKE_nurb_handles_autocalc(&nu, flag);
   }
 }
@@ -4266,7 +4266,7 @@ void BKE_nurbList_handles_set(ListBaseT<Nurb> *editnurb,
         }
 
         /* like BKE_nurb_handles_calc but moves selected */
-        nurb_handles_calc__align_selected(&nu);
+        nurb_handles_calc__align_selected(nu);
       }
     }
   }
@@ -4317,20 +4317,20 @@ void BKE_nurbList_handles_set(ListBaseT<Nurb> *editnurb,
         }
 
         /* like BKE_nurb_handles_calc but moves selected */
-        nurb_handles_calc__align_selected(&nu);
+        nurb_handles_calc__align_selected(nu);
       }
     }
   }
 }
 
-void BKE_nurbList_handles_recalculate(ListBaseT<Nurb> *editnurb,
+void BKE_nurbList_handles_recalculate(ListBaseT<Nurb> &editnurb,
                                       const bool calc_length,
                                       const eBezTriple_Flag flag)
 {
   BezTriple *bezt;
   int a;
 
-  for (Nurb &nu : *editnurb) {
+  for (Nurb &nu : editnurb) {
     if (nu.type != CU_BEZIER) {
       continue;
     }
@@ -4349,7 +4349,7 @@ void BKE_nurbList_handles_recalculate(ListBaseT<Nurb> *editnurb,
         copy_v3_v3(co1_back, bezt->vec[0]);
         copy_v3_v3(co2_back, bezt->vec[2]);
 
-        BKE_nurb_handle_calc_simple_auto(&nu, bezt);
+        BKE_nurb_handle_calc_simple_auto(nu, bezt);
 
         if (h1_select) {
           if (!calc_length) {
@@ -4380,13 +4380,13 @@ void BKE_nurbList_handles_recalculate(ListBaseT<Nurb> *editnurb,
   }
 }
 
-void BKE_nurbList_flag_set(ListBaseT<Nurb> *editnurb, eBezTriple_Flag flag, bool set)
+void BKE_nurbList_flag_set(ListBaseT<Nurb> &editnurb, eBezTriple_Flag flag, bool set)
 {
   BezTriple *bezt;
   BPoint *bp;
   int a;
 
-  for (Nurb &nu : *editnurb) {
+  for (Nurb &nu : editnurb) {
     if (nu.type == CU_BEZIER) {
       a = nu.pntsu;
       bezt = nu.bezt;
@@ -4415,32 +4415,32 @@ void BKE_nurbList_flag_set(ListBaseT<Nurb> *editnurb, eBezTriple_Flag flag, bool
   }
 }
 
-bool BKE_nurbList_flag_set_from_flag(ListBaseT<Nurb> *editnurb,
+bool BKE_nurbList_flag_set_from_flag(ListBaseT<Nurb> &editnurb,
                                      eBezTriple_Flag from_flag,
                                      eBezTriple_Flag flag)
 {
   bool changed = false;
 
-  for (Nurb &nu : *editnurb) {
+  for (Nurb &nu : editnurb) {
     if (nu.type == CU_BEZIER) {
       for (int i = 0; i < nu.pntsu; i++) {
-        BezTriple *bezt = &nu.bezt[i];
-        eBezTriple_Flag old_f1 = bezt->f1, old_f2 = bezt->f2, old_f3 = bezt->f3;
+        BezTriple &bezt = nu.bezt[i];
+        eBezTriple_Flag old_f1 = bezt.f1, old_f2 = bezt.f2, old_f3 = bezt.f3;
 
-        SET_FLAG_FROM_TEST(bezt->f1, bezt->f1 & from_flag, flag);
-        SET_FLAG_FROM_TEST(bezt->f2, bezt->f2 & from_flag, flag);
-        SET_FLAG_FROM_TEST(bezt->f3, bezt->f3 & from_flag, flag);
+        SET_FLAG_FROM_TEST(bezt.f1, bezt.f1 & from_flag, flag);
+        SET_FLAG_FROM_TEST(bezt.f2, bezt.f2 & from_flag, flag);
+        SET_FLAG_FROM_TEST(bezt.f3, bezt.f3 & from_flag, flag);
 
-        changed |= (old_f1 != bezt->f1) || (old_f2 != bezt->f2) || (old_f3 != bezt->f3);
+        changed |= (old_f1 != bezt.f1) || (old_f2 != bezt.f2) || (old_f3 != bezt.f3);
       }
     }
     else {
       for (int i = 0; i < nu.pntsu * nu.pntsv; i++) {
-        BPoint *bp = &nu.bp[i];
-        uint8_t old_f1 = bp->f1;
+        BPoint &bp = nu.bp[i];
+        uint8_t old_f1 = bp.f1;
 
-        SET_FLAG_FROM_TEST(bp->f1, bp->f1 & from_flag, flag);
-        changed |= (old_f1 != bp->f1);
+        SET_FLAG_FROM_TEST(bp.f1, bp.f1 & from_flag, flag);
+        changed |= (old_f1 != bp.f1);
       }
     }
   }
@@ -4571,10 +4571,10 @@ void BKE_nurb_direction_switch(Nurb *nu)
   }
 }
 
-void BKE_curve_nurbs_vert_coords_get(const ListBaseT<Nurb> *lb, MutableSpan<float3> vert_coords)
+void BKE_curve_nurbs_vert_coords_get(const ListBaseT<Nurb> &lb, MutableSpan<float3> vert_coords)
 {
   int index = 0;
-  for (const Nurb &nu : *lb) {
+  for (const Nurb &nu : lb) {
     if (nu.type == CU_BEZIER) {
       const BezTriple *bezt = nu.bezt;
       for (int i = 0; i < nu.pntsu; i++, bezt++) {
@@ -4596,20 +4596,20 @@ void BKE_curve_nurbs_vert_coords_get(const ListBaseT<Nurb> *lb, MutableSpan<floa
   }
 }
 
-Array<float3> BKE_curve_nurbs_vert_coords_alloc(const ListBaseT<Nurb> *lb)
+Array<float3> BKE_curve_nurbs_vert_coords_alloc(const ListBaseT<Nurb> &lb)
 {
   Array<float3> vert_coords(BKE_nurbList_verts_count(lb));
   BKE_curve_nurbs_vert_coords_get(lb, vert_coords);
   return vert_coords;
 }
 
-void BKE_curve_nurbs_vert_coords_apply_with_mat4(ListBaseT<Nurb> *lb,
+void BKE_curve_nurbs_vert_coords_apply_with_mat4(ListBaseT<Nurb> &lb,
                                                  const Span<float3> vert_coords,
                                                  const float4x4 &transform,
                                                  const bool constrain_2d)
 {
   int index = 0;
-  for (Nurb &nu : *lb) {
+  for (Nurb &nu : lb) {
     if (nu.type == CU_BEZIER) {
       BezTriple *bezt = nu.bezt;
 
@@ -4632,19 +4632,19 @@ void BKE_curve_nurbs_vert_coords_apply_with_mat4(ListBaseT<Nurb> *lb,
     }
 
     if (constrain_2d) {
-      BKE_nurb_project_2d(&nu);
+      BKE_nurb_project_2d(nu);
     }
 
-    calchandlesNurb_intern(&nu, BEZT_FLAG_SELECT, true);
+    calchandlesNurb_intern(nu, BEZT_FLAG_SELECT, true);
   }
 }
 
-void BKE_curve_nurbs_vert_coords_apply(ListBaseT<Nurb> *lb,
+void BKE_curve_nurbs_vert_coords_apply(ListBaseT<Nurb> &lb,
                                        const Span<float3> vert_coords,
                                        const bool constrain_2d)
 {
   int index = 0;
-  for (Nurb &nu : *lb) {
+  for (Nurb &nu : lb) {
     if (nu.type == CU_BEZIER) {
       BezTriple *bezt = nu.bezt;
 
@@ -4667,19 +4667,19 @@ void BKE_curve_nurbs_vert_coords_apply(ListBaseT<Nurb> *lb,
     }
 
     if (constrain_2d) {
-      BKE_nurb_project_2d(&nu);
+      BKE_nurb_project_2d(nu);
     }
 
-    calchandlesNurb_intern(&nu, BEZT_FLAG_SELECT, true);
+    calchandlesNurb_intern(nu, BEZT_FLAG_SELECT, true);
   }
 }
 
-Array<float3> BKE_curve_nurbs_key_vert_coords_alloc(const ListBaseT<Nurb> *lb, const float *key)
+Array<float3> BKE_curve_nurbs_key_vert_coords_alloc(const ListBaseT<Nurb> &lb, const float *key)
 {
   Array<float3> vert_coords(BKE_nurbList_verts_count(lb));
 
   int index = 0;
-  for (const Nurb &nu : *lb) {
+  for (const Nurb &nu : lb) {
     if (nu.type == CU_BEZIER) {
 
       for (int i = 0; i < nu.pntsu; i++) {
@@ -4703,9 +4703,9 @@ Array<float3> BKE_curve_nurbs_key_vert_coords_alloc(const ListBaseT<Nurb> *lb, c
   return vert_coords;
 }
 
-void BKE_curve_nurbs_key_vert_tilts_apply(ListBaseT<Nurb> *lb, const float *key)
+void BKE_curve_nurbs_key_vert_tilts_apply(ListBaseT<Nurb> &lb, const float *key)
 {
-  for (Nurb &nu : *lb) {
+  for (Nurb &nu : lb) {
     if (nu.type == CU_BEZIER) {
       BezTriple *bezt = nu.bezt;
 
@@ -4732,7 +4732,7 @@ static NURBSValidationStatus nurb_check_valid(const int pnts,
                                               const short flag,
                                               const short type,
                                               const bool is_surf,
-                                              int *r_points_needed)
+                                              int &r_points_needed)
 {
   if (pnts <= 1) {
     return NURBSValidationStatus::AtLeastTwoPointsRequired;
@@ -4751,7 +4751,7 @@ static NURBSValidationStatus nurb_check_valid(const int pnts,
         points_needed = order + 1 - pnts;
       }
       if (points_needed) {
-        *r_points_needed = points_needed;
+        r_points_needed = points_needed;
         return is_surf ? NURBSValidationStatus::MoreRowsForBezierRequired :
                          NURBSValidationStatus::MorePointsForBezierRequired;
       }
@@ -4769,8 +4769,7 @@ bool BKE_nurb_valid_message(const int pnts,
                             MutableCStr message_dst)
 {
   int points_needed;
-  NURBSValidationStatus status = nurb_check_valid(
-      pnts, order, flag, type, is_surf, &points_needed);
+  NURBSValidationStatus status = nurb_check_valid(pnts, order, flag, type, is_surf, points_needed);
 
   switch (status) {
     case NURBSValidationStatus::Valid:
@@ -4801,55 +4800,53 @@ bool BKE_nurb_valid_message(const int pnts,
   return true;
 }
 
-bool BKE_nurb_check_valid_u(const Nurb *nu)
+bool BKE_nurb_check_valid_u(const Nurb &nu)
 {
   int points_needed;
   return NURBSValidationStatus::Valid ==
-         nurb_check_valid(
-             nu->pntsu, nu->orderu, nu->flagu, nu->type, nu->pntsv > 1, &points_needed);
+         nurb_check_valid(nu.pntsu, nu.orderu, nu.flagu, nu.type, nu.pntsv > 1, points_needed);
 }
 
-bool BKE_nurb_check_valid_v(const Nurb *nu)
+bool BKE_nurb_check_valid_v(const Nurb &nu)
 {
   int points_needed;
   return NURBSValidationStatus::Valid ==
-         nurb_check_valid(
-             nu->pntsv, nu->orderv, nu->flagv, nu->type, nu->pntsv > 1, &points_needed);
+         nurb_check_valid(nu.pntsv, nu.orderv, nu.flagv, nu.type, nu.pntsv > 1, points_needed);
 }
 
-bool BKE_nurb_check_valid_uv(const Nurb *nu)
+bool BKE_nurb_check_valid_uv(const Nurb &nu)
 {
   if (!BKE_nurb_check_valid_u(nu)) {
     return false;
   }
-  if ((nu->pntsv > 1) && !BKE_nurb_check_valid_v(nu)) {
+  if ((nu.pntsv > 1) && !BKE_nurb_check_valid_v(nu)) {
     return false;
   }
 
   return true;
 }
 
-bool BKE_nurb_order_clamp_u(Nurb *nu)
+bool BKE_nurb_order_clamp_u(Nurb &nu)
 {
   bool changed = false;
-  if (nu->pntsu < nu->orderu) {
-    nu->orderu = max_ii(2, nu->pntsu);
+  if (nu.pntsu < nu.orderu) {
+    nu.orderu = max_ii(2, nu.pntsu);
     changed = true;
   }
   return changed;
 }
 
-bool BKE_nurb_order_clamp_v(Nurb *nu)
+bool BKE_nurb_order_clamp_v(Nurb &nu)
 {
   bool changed = false;
-  if (nu->pntsv < nu->orderv) {
-    nu->orderv = max_ii(2, nu->pntsv);
+  if (nu.pntsv < nu.orderv) {
+    nu.orderv = max_ii(2, nu.pntsv);
     changed = true;
   }
   return changed;
 }
 
-bool BKE_nurb_type_convert(Nurb *nu,
+bool BKE_nurb_type_convert(Nurb &nu,
                            const eNurbType type,
                            const bool use_handles,
                            const char **r_err_msg)
@@ -4858,13 +4855,13 @@ bool BKE_nurb_type_convert(Nurb *nu,
   BPoint *bp;
   int a, c, nr;
 
-  if (nu->type == CU_POLY) {
+  if (nu.type == CU_POLY) {
     if (type == CU_BEZIER) { /* To Bezier with vector-handles. */
-      nr = nu->pntsu;
+      nr = nu.pntsu;
       bezt = MEM_new_array_zeroed<BezTriple>(nr, "setsplinetype2");
-      nu->bezt = bezt;
+      nu.bezt = bezt;
       a = nr;
-      bp = nu->bp;
+      bp = nu.bp;
       while (a--) {
         copy_v3_v3(bezt->vec[1], bp->vec);
         bezt->f1 = bezt->f2 = bezt->f3 = eBezTriple_Flag(bp->f1);
@@ -4874,33 +4871,33 @@ bool BKE_nurb_type_convert(Nurb *nu,
         bp++;
         bezt++;
       }
-      MEM_delete(nu->bp);
-      nu->bp = nullptr;
-      nu->pntsu = nr;
-      nu->pntsv = 0;
-      nu->type = CU_BEZIER;
-      BKE_nurb_handles_calc(nu);
+      MEM_delete(nu.bp);
+      nu.bp = nullptr;
+      nu.pntsu = nr;
+      nu.pntsv = 0;
+      nu.type = CU_BEZIER;
+      BKE_nurb_handles_calc(&nu);
     }
     else if (type == CU_NURBS) {
-      nu->type = CU_NURBS;
-      nu->orderu = 4;
-      nu->flagu &= CU_NURB_CYCLIC; /* disable all flags except for cyclic */
-      BKE_nurb_knot_calc_u(nu);
-      a = nu->pntsu * nu->pntsv;
-      bp = nu->bp;
+      nu.type = CU_NURBS;
+      nu.orderu = 4;
+      nu.flagu &= CU_NURB_CYCLIC; /* disable all flags except for cyclic */
+      BKE_nurb_knot_calc_u(&nu);
+      a = nu.pntsu * nu.pntsv;
+      bp = nu.bp;
       while (a--) {
         bp->vec[3] = 1.0;
         bp++;
       }
     }
   }
-  else if (nu->type == CU_BEZIER) { /* Bezier */
+  else if (nu.type == CU_BEZIER) { /* Bezier */
     if (ELEM(type, CU_POLY, CU_NURBS)) {
-      nr = use_handles ? (3 * nu->pntsu) : nu->pntsu;
-      nu->bp = MEM_new_array_zeroed<BPoint>(nr, "setsplinetype");
-      a = nu->pntsu;
-      bezt = nu->bezt;
-      bp = nu->bp;
+      nr = use_handles ? (3 * nu.pntsu) : nu.pntsu;
+      nu.bp = MEM_new_array_zeroed<BPoint>(nr, "setsplinetype");
+      a = nu.pntsu;
+      bezt = nu.bezt;
+      bp = nu.bp;
       while (a--) {
         if ((type == CU_POLY && bezt->h1 == HD_VECT && bezt->h2 == HD_VECT) ||
             (use_handles == false))
@@ -4929,32 +4926,32 @@ bool BKE_nurb_type_convert(Nurb *nu,
         }
         bezt++;
       }
-      MEM_delete(nu->bezt);
-      nu->bezt = nullptr;
-      nu->pntsu = nr;
-      nu->pntsv = 1;
-      nu->orderu = 4;
-      nu->orderv = 1;
-      nu->type = type;
+      MEM_delete(nu.bezt);
+      nu.bezt = nullptr;
+      nu.pntsu = nr;
+      nu.pntsv = 1;
+      nu.orderu = 4;
+      nu.orderv = 1;
+      nu.type = type;
 
       if (type == CU_NURBS) {
-        nu->flagu &= CU_NURB_CYCLIC; /* disable all flags except for cyclic */
-        nu->flagu |= CU_NURB_BEZIER;
-        BKE_nurb_knot_calc_u(nu);
+        nu.flagu &= CU_NURB_CYCLIC; /* disable all flags except for cyclic */
+        nu.flagu |= CU_NURB_BEZIER;
+        BKE_nurb_knot_calc_u(&nu);
       }
     }
   }
-  else if (nu->type == CU_NURBS) {
+  else if (nu.type == CU_NURBS) {
     if (type == CU_POLY) {
-      nu->type = CU_POLY;
-      if (nu->knotsu) {
-        MEM_delete(nu->knotsu); /* python created nurbs have a knotsu of zero */
+      nu.type = CU_POLY;
+      if (nu.knotsu) {
+        MEM_delete(nu.knotsu); /* python created nurbs have a knotsu of zero */
       }
-      nu->knotsu = nullptr;
-      MEM_SAFE_DELETE(nu->knotsv);
+      nu.knotsu = nullptr;
+      MEM_SAFE_DELETE(nu.knotsv);
     }
     else if (type == CU_BEZIER) { /* to Bezier */
-      nr = nu->pntsu / 3;
+      nr = nu.pntsu / 3;
 
       if (nr < 2) {
         if (r_err_msg != nullptr) {
@@ -4964,9 +4961,9 @@ bool BKE_nurb_type_convert(Nurb *nu,
       }
 
       bezt = MEM_new_array_zeroed<BezTriple>(nr, "setsplinetype2");
-      nu->bezt = bezt;
+      nu.bezt = bezt;
       a = nr;
-      bp = nu->bp;
+      bp = nu.bp;
       while (a--) {
         copy_v3_v3(bezt->vec[0], bp->vec);
         bezt->f1 = eBezTriple_Flag(bp->f1);
@@ -4981,34 +4978,34 @@ bool BKE_nurb_type_convert(Nurb *nu,
         bp++;
         bezt++;
       }
-      MEM_delete(nu->bp);
-      nu->bp = nullptr;
-      MEM_delete(nu->knotsu);
-      nu->knotsu = nullptr;
-      nu->pntsu = nr;
-      nu->type = CU_BEZIER;
+      MEM_delete(nu.bp);
+      nu.bp = nullptr;
+      MEM_delete(nu.knotsu);
+      nu.knotsu = nullptr;
+      nu.pntsu = nr;
+      nu.type = CU_BEZIER;
     }
   }
 
   return true;
 }
 
-ListBaseT<Nurb> *BKE_curve_nurbs_get(Curve *cu)
+ListBaseT<Nurb> *BKE_curve_nurbs_get(Curve &cu)
 {
-  if (cu->editnurb) {
+  if (cu.editnurb) {
     return BKE_curve_editNurbs_get(cu);
   }
 
-  return &cu->nurb;
+  return &cu.nurb;
 }
 
-const ListBaseT<Nurb> *BKE_curve_nurbs_get_for_read(const Curve *cu)
+const ListBaseT<Nurb> *BKE_curve_nurbs_get_for_read(const Curve &cu)
 {
-  if (cu->editnurb) {
+  if (cu.editnurb) {
     return BKE_curve_editNurbs_get_for_read(cu);
   }
 
-  return &cu->nurb;
+  return &cu.nurb;
 }
 
 void BKE_curve_nurb_active_set(Curve *cu, const Nurb *nu)
@@ -5018,18 +5015,18 @@ void BKE_curve_nurb_active_set(Curve *cu, const Nurb *nu)
   }
   else {
     BLI_assert(!nu->hide);
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+    const ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(*cu);
     cu->actnu = BLI_findindex(nurbs, nu);
   }
 }
 
-Nurb *BKE_curve_nurb_active_get(Curve *cu)
+Nurb *BKE_curve_nurb_active_get(Curve &cu)
 {
-  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-  return static_cast<Nurb *>(BLI_findlink(nurbs, cu->actnu));
+  const ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+  return static_cast<Nurb *>(BLI_findlink(nurbs, cu.actnu));
 }
 
-void *BKE_curve_vert_active_get(Curve *cu)
+void *BKE_curve_vert_active_get(Curve &cu)
 {
   Nurb *nu = nullptr;
   void *vert = nullptr;
@@ -5038,51 +5035,51 @@ void *BKE_curve_vert_active_get(Curve *cu)
   return vert;
 }
 
-int BKE_curve_nurb_vert_index_get(const Nurb *nu, const void *vert)
+int BKE_curve_nurb_vert_index_get(const Nurb &nu, const void *vert)
 {
-  if (nu->type == CU_BEZIER) {
-    BLI_assert(ARRAY_HAS_ITEM((BezTriple *)vert, nu->bezt, nu->pntsu));
-    return static_cast<BezTriple *>(const_cast<void *>(vert)) - nu->bezt;
+  if (nu.type == CU_BEZIER) {
+    BLI_assert(ARRAY_HAS_ITEM((BezTriple *)vert, nu.bezt, nu.pntsu));
+    return static_cast<BezTriple *>(const_cast<void *>(vert)) - nu.bezt;
   }
 
-  BLI_assert(ARRAY_HAS_ITEM((BPoint *)vert, nu->bp, nu->pntsu * nu->pntsv));
-  return static_cast<BPoint *>(const_cast<void *>(vert)) - nu->bp;
+  BLI_assert(ARRAY_HAS_ITEM((BPoint *)vert, nu.bp, nu.pntsu * nu.pntsv));
+  return static_cast<BPoint *>(const_cast<void *>(vert)) - nu.bp;
 }
 
-void BKE_curve_nurb_vert_active_set(Curve *cu, const Nurb *nu, const void *vert)
+void BKE_curve_nurb_vert_active_set(Curve &cu, const Nurb *nu, const void *vert)
 {
   if (nu) {
-    BKE_curve_nurb_active_set(cu, nu);
+    BKE_curve_nurb_active_set(&cu, nu);
 
     if (vert) {
-      cu->actvert = BKE_curve_nurb_vert_index_get(nu, vert);
+      cu.actvert = BKE_curve_nurb_vert_index_get(*nu, vert);
     }
     else {
-      cu->actvert = CU_ACT_NONE;
+      cu.actvert = CU_ACT_NONE;
     }
   }
   else {
-    cu->actnu = cu->actvert = CU_ACT_NONE;
+    cu.actnu = cu.actvert = CU_ACT_NONE;
   }
 }
 
-bool BKE_curve_nurb_vert_active_get(Curve *cu, Nurb **r_nu, void **r_vert)
+bool BKE_curve_nurb_vert_active_get(Curve &cu, Nurb **r_nu, void **r_vert)
 {
   Nurb *nu = nullptr;
   void *vert = nullptr;
 
-  if (cu->actvert != CU_ACT_NONE) {
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-    nu = static_cast<Nurb *>(BLI_findlink(nurbs, cu->actnu));
+  if (cu.actvert != CU_ACT_NONE) {
+    const ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+    nu = static_cast<Nurb *>(BLI_findlink(nurbs, cu.actnu));
 
     if (nu) {
       if (nu->type == CU_BEZIER) {
-        BLI_assert(nu->pntsu > cu->actvert);
-        vert = &nu->bezt[cu->actvert];
+        BLI_assert(nu->pntsu > cu.actvert);
+        vert = &nu->bezt[cu.actvert];
       }
       else {
-        BLI_assert((nu->pntsu * nu->pntsv) > cu->actvert);
-        vert = &nu->bp[cu->actvert];
+        BLI_assert((nu->pntsu * nu->pntsv) > cu.actvert);
+        vert = &nu->bp[cu.actvert];
       }
     }
   }
@@ -5093,49 +5090,49 @@ bool BKE_curve_nurb_vert_active_get(Curve *cu, Nurb **r_nu, void **r_vert)
   return (*r_vert != nullptr);
 }
 
-void BKE_curve_nurb_vert_active_validate(Curve *cu)
+void BKE_curve_nurb_vert_active_validate(Curve &cu)
 {
   Nurb *nu;
   void *vert;
 
   if (BKE_curve_nurb_vert_active_get(cu, &nu, &vert)) {
     if (nu->type == CU_BEZIER) {
-      BezTriple *bezt = static_cast<BezTriple *>(vert);
+      const BezTriple *bezt = static_cast<BezTriple *>(vert);
       if (BEZT_ISSEL_ANY(bezt) == 0) {
-        cu->actvert = CU_ACT_NONE;
+        cu.actvert = CU_ACT_NONE;
       }
     }
     else {
-      BPoint *bp = static_cast<BPoint *>(vert);
-      if ((bp->f1 & SELECT) == 0) {
-        cu->actvert = CU_ACT_NONE;
+      const BPoint &bp = *static_cast<BPoint *>(vert);
+      if ((bp.f1 & SELECT) == 0) {
+        cu.actvert = CU_ACT_NONE;
       }
     }
 
     if (nu->hide) {
-      cu->actnu = CU_ACT_NONE;
+      cu.actnu = CU_ACT_NONE;
     }
   }
 }
 
-static std::optional<Bounds<float3>> calc_nurblist_bounds(const ListBaseT<Nurb> *nurbs,
+static std::optional<Bounds<float3>> calc_nurblist_bounds(const ListBaseT<Nurb> &nurbs,
                                                           const bool use_radius)
 {
-  if (nurbs->is_empty()) {
+  if (nurbs.is_empty()) {
     return std::nullopt;
   }
   float3 min(std::numeric_limits<float>::max());
   float3 max(std::numeric_limits<float>::lowest());
-  for (const Nurb &nu : *nurbs) {
-    calc_nurb_minmax(&nu, use_radius, min, max);
+  for (const Nurb &nu : nurbs) {
+    calc_nurb_minmax(nu, use_radius, min, max);
   }
   return Bounds<float3>{min, max};
 }
 
-std::optional<Bounds<float3>> BKE_curve_minmax(const Curve *cu, bool use_radius)
+std::optional<Bounds<float3>> BKE_curve_minmax(const Curve &cu, bool use_radius)
 {
-  const ListBaseT<Nurb> *nurb_lb = BKE_curve_nurbs_get_for_read(cu);
-  const bool is_font = nurb_lb->is_empty() && (cu->len != 0);
+  const ListBaseT<Nurb> &nurb_lb = *BKE_curve_nurbs_get_for_read(cu);
+  const bool is_font = nurb_lb.is_empty() && (cu.len != 0);
   /* For font curves we generate temp list of splines.
    *
    * This is likely to be fine, this function is not supposed to be called
@@ -5144,26 +5141,26 @@ std::optional<Bounds<float3>> BKE_curve_minmax(const Curve *cu, bool use_radius)
   if (is_font) {
     ListBaseT<Nurb> temp_nurb_lb{};
     BKE_vfont_to_curve_ex(
-        nullptr, *cu, FO_EDIT, &temp_nurb_lb, nullptr, nullptr, nullptr, nullptr, nullptr);
+        nullptr, cu, FO_EDIT, &temp_nurb_lb, nullptr, nullptr, nullptr, nullptr, nullptr);
     BLI_SCOPED_DEFER([&]() { BKE_nurbList_free(&temp_nurb_lb); });
-    return calc_nurblist_bounds(&temp_nurb_lb, false);
+    return calc_nurblist_bounds(temp_nurb_lb, false);
   }
 
   return calc_nurblist_bounds(nurb_lb, use_radius);
 }
 
-bool BKE_curve_center_median(Curve *cu, float cent[3])
+bool BKE_curve_center_median(Curve &cu, float cent[3])
 {
-  ListBaseT<Nurb> *nurb_lb = BKE_curve_nurbs_get(cu);
+  const ListBaseT<Nurb> &nurb_lb = *BKE_curve_nurbs_get(cu);
   int total = 0;
 
   zero_v3(cent);
 
-  for (Nurb &nu : *nurb_lb) {
+  for (const Nurb &nu : nurb_lb) {
     int i;
 
     if (nu.type == CU_BEZIER) {
-      BezTriple *bezt;
+      const BezTriple *bezt;
       i = nu.pntsu;
       total += i * 3;
       for (bezt = nu.bezt; i--; bezt++) {
@@ -5173,7 +5170,7 @@ bool BKE_curve_center_median(Curve *cu, float cent[3])
       }
     }
     else {
-      BPoint *bp;
+      const BPoint *bp;
       i = nu.pntsu * nu.pntsv;
       total += i;
       for (bp = nu.bp; i--; bp++) {
@@ -5189,7 +5186,7 @@ bool BKE_curve_center_median(Curve *cu, float cent[3])
   return (total != 0);
 }
 
-void BKE_curve_transform_ex(Curve *cu,
+void BKE_curve_transform_ex(Curve &cu,
                             const float mat[4][4],
                             const bool do_keys,
                             const bool do_props,
@@ -5201,7 +5198,7 @@ void BKE_curve_transform_ex(Curve *cu,
 
   const bool is_uniform_scaled = is_uniform_scaled_m4(mat);
 
-  for (Nurb &nu : cu->nurb) {
+  for (Nurb &nu : cu.nurb) {
     if (nu.type == CU_BEZIER) {
       i = nu.pntsu;
       for (bezt = nu.bezt; i--; bezt++) {
@@ -5230,12 +5227,12 @@ void BKE_curve_transform_ex(Curve *cu,
     }
   }
 
-  if (do_keys && cu->key) {
-    for (KeyBlock &kb : cu->key->block) {
+  if (do_keys && cu.key) {
+    for (KeyBlock &kb : cu.key->block) {
       float *fp = static_cast<float *>(kb.data);
       int n = kb.totelem;
 
-      for (Nurb &nu : cu->nurb) {
+      for (const Nurb &nu : cu.nurb) {
         if (nu.type == CU_BEZIER) {
           for (i = nu.pntsu; i && (n -= KEYELEM_ELEM_LEN_BEZTRIPLE) >= 0; i--) {
             mul_m4_v3(mat, &fp[0]);
@@ -5261,17 +5258,17 @@ void BKE_curve_transform_ex(Curve *cu,
   }
 }
 
-void BKE_curve_transform(Curve *cu, const float mat[4][4], const bool do_keys, const bool do_props)
+void BKE_curve_transform(Curve &cu, const float mat[4][4], const bool do_keys, const bool do_props)
 {
   float unit_scale = mat4_to_scale(mat);
   BKE_curve_transform_ex(cu, mat, do_keys, do_props, unit_scale);
 }
 
-void BKE_curve_translate(Curve *cu, const float offset[3], const bool do_keys)
+void BKE_curve_translate(Curve &cu, const float offset[3], const bool do_keys)
 {
-  ListBaseT<Nurb> *nurb_lb = BKE_curve_nurbs_get(cu);
+  ListBaseT<Nurb> &nurb_lb = *BKE_curve_nurbs_get(cu);
 
-  for (Nurb &nu : *nurb_lb) {
+  for (Nurb &nu : nurb_lb) {
     if (nu.type == CU_BEZIER) {
       int i = nu.pntsu;
       for (BezTriple *bezt = nu.bezt; i--; bezt++) {
@@ -5288,12 +5285,12 @@ void BKE_curve_translate(Curve *cu, const float offset[3], const bool do_keys)
     }
   }
 
-  if (do_keys && cu->key) {
-    for (KeyBlock &kb : cu->key->block) {
+  if (do_keys && cu.key) {
+    for (KeyBlock &kb : cu.key->block) {
       float *fp = static_cast<float *>(kb.data);
       int n = kb.totelem;
 
-      for (Nurb &nu : cu->nurb) {
+      for (const Nurb &nu : cu.nurb) {
         if (nu.type == CU_BEZIER) {
           for (int i = nu.pntsu; i && (n -= KEYELEM_ELEM_LEN_BEZTRIPLE) >= 0; i--) {
             add_v3_v3(&fp[0], offset);
@@ -5313,18 +5310,18 @@ void BKE_curve_translate(Curve *cu, const float offset[3], const bool do_keys)
   }
 }
 
-void BKE_curve_material_index_remove(Curve *cu, int index)
+void BKE_curve_material_index_remove(Curve &cu, int index)
 {
-  if (cu->ob_type == OB_FONT) {
-    CharInfo *info = cu->strinfo;
-    for (int i = cu->len_char32 - 1; i >= 0; i--, info++) {
+  if (cu.ob_type == OB_FONT) {
+    CharInfo *info = cu.strinfo;
+    for (int i = cu.len_char32 - 1; i >= 0; i--, info++) {
       if (info->mat_nr && info->mat_nr >= index) {
         info->mat_nr--;
       }
     }
   }
   else {
-    for (Nurb &nu : cu->nurb) {
+    for (Nurb &nu : cu.nurb) {
       if (nu.mat_nr && nu.mat_nr >= index) {
         nu.mat_nr--;
       }
@@ -5332,18 +5329,18 @@ void BKE_curve_material_index_remove(Curve *cu, int index)
   }
 }
 
-bool BKE_curve_material_index_used(const Curve *cu, int index)
+bool BKE_curve_material_index_used(const Curve &cu, int index)
 {
-  if (cu->ob_type == OB_FONT) {
-    const CharInfo *info = cu->strinfo;
-    for (int i = cu->len_char32 - 1; i >= 0; i--, info++) {
+  if (cu.ob_type == OB_FONT) {
+    const CharInfo *info = cu.strinfo;
+    for (int i = cu.len_char32 - 1; i >= 0; i--, info++) {
       if (info->mat_nr == index) {
         return true;
       }
     }
   }
   else {
-    for (const Nurb &nu : cu->nurb) {
+    for (const Nurb &nu : cu.nurb) {
       if (nu.mat_nr == index) {
         return true;
       }
@@ -5353,16 +5350,16 @@ bool BKE_curve_material_index_used(const Curve *cu, int index)
   return false;
 }
 
-void BKE_curve_material_index_clear(Curve *cu)
+void BKE_curve_material_index_clear(Curve &cu)
 {
-  if (cu->ob_type == OB_FONT) {
-    CharInfo *info = cu->strinfo;
-    for (int i = cu->len_char32 - 1; i >= 0; i--, info++) {
+  if (cu.ob_type == OB_FONT) {
+    CharInfo *info = cu.strinfo;
+    for (int i = cu.len_char32 - 1; i >= 0; i--, info++) {
       info->mat_nr = 0;
     }
   }
   else {
-    for (Nurb &nu : cu->nurb) {
+    for (Nurb &nu : cu.nurb) {
       nu.mat_nr = 0;
     }
   }
@@ -5400,7 +5397,7 @@ bool BKE_curve_material_index_validate(Curve *cu)
   return false;
 }
 
-void BKE_curve_material_remap(Curve *cu, const uint *remap, uint remap_len)
+void BKE_curve_material_remap(Curve &cu, const uint *remap, uint remap_len)
 {
   const short remap_len_short = short(remap_len);
 
@@ -5411,18 +5408,18 @@ void BKE_curve_material_remap(Curve *cu, const uint *remap, uint remap_len)
   } \
   ((void)0)
 
-  if (cu->ob_type == OB_FONT) {
+  if (cu.ob_type == OB_FONT) {
     CharInfo *strinfo;
     int charinfo_len, i;
 
-    if (cu->editfont) {
-      EditFont *ef = cu->editfont;
-      strinfo = ef->textbufinfo;
-      charinfo_len = ef->len;
+    if (cu.editfont) {
+      EditFont &ef = *cu.editfont;
+      strinfo = ef.textbufinfo;
+      charinfo_len = ef.len;
     }
     else {
-      strinfo = cu->strinfo;
-      charinfo_len = cu->len_char32;
+      strinfo = cu.strinfo;
+      charinfo_len = cu.len_char32;
     }
 
     for (i = 0; i <= charinfo_len; i++) {
@@ -5456,13 +5453,13 @@ void BKE_curve_smooth_flag_set(Curve *cu, const bool use_smooth)
   }
 }
 
-void BKE_curve_rect_from_textbox(const Curve *cu, const TextBox *tb, rctf *r_rect)
+void BKE_curve_rect_from_textbox(const Curve &cu, const TextBox &tb, rctf &r_rect)
 {
-  r_rect->xmin = cu->xof + tb->x;
-  r_rect->ymax = cu->yof + tb->y + cu->fsize;
+  r_rect.xmin = cu.xof + tb.x;
+  r_rect.ymax = cu.yof + tb.y + cu.fsize;
 
-  r_rect->xmax = r_rect->xmin + tb->w;
-  r_rect->ymin = r_rect->ymax - tb->h;
+  r_rect.xmax = r_rect.xmin + tb.w;
+  r_rect.ymin = r_rect.ymax - tb.h;
 }
 
 void BKE_curve_correct_bezpart(const float v1[2], float v2[2], float v3[2], const float v4[2])
@@ -5518,34 +5515,34 @@ std::optional<int> Curve::material_index_max() const
 
 /* **** Depsgraph evaluation **** */
 
-void BKE_curve_eval_geometry(Depsgraph *depsgraph, Curve *curve)
+void BKE_curve_eval_geometry(const Depsgraph *depsgraph, Curve &curve)
 {
-  DEG_debug_print_eval(depsgraph, __func__, curve->id.name, curve);
+  DEG_debug_print_eval(depsgraph, __func__, curve.id.name, &curve);
   BKE_curve_texspace_calc(curve);
   if (DEG_is_active(depsgraph)) {
-    Curve *curve_orig = DEG_get_original(curve);
-    if (curve->texspace_flag & CU_TEXSPACE_FLAG_AUTO_EVALUATED) {
+    Curve *curve_orig = DEG_get_original(&curve);
+    if (curve.texspace_flag & CU_TEXSPACE_FLAG_AUTO_EVALUATED) {
       curve_orig->texspace_flag |= CU_TEXSPACE_FLAG_AUTO_EVALUATED;
-      copy_v3_v3(curve_orig->texspace_location, curve->texspace_location);
-      copy_v3_v3(curve_orig->texspace_size, curve->texspace_size);
+      copy_v3_v3(curve_orig->texspace_location, curve.texspace_location);
+      copy_v3_v3(curve_orig->texspace_size, curve.texspace_size);
     }
   }
 }
 
 /* Draw Engine */
 
-void (*BKE_curve_batch_cache_dirty_tag_cb)(Curve *cu, int mode) = nullptr;
-void (*BKE_curve_batch_cache_free_cb)(Curve *cu) = nullptr;
+void (*BKE_curve_batch_cache_dirty_tag_cb)(Curve &cu, int mode) = nullptr;
+void (*BKE_curve_batch_cache_free_cb)(Curve &cu) = nullptr;
 
-void BKE_curve_batch_cache_dirty_tag(Curve *cu, int mode)
+void BKE_curve_batch_cache_dirty_tag(Curve &cu, int mode)
 {
-  if (cu->batch_cache) {
+  if (cu.batch_cache) {
     BKE_curve_batch_cache_dirty_tag_cb(cu, mode);
   }
 }
-void BKE_curve_batch_cache_free(Curve *cu)
+void BKE_curve_batch_cache_free(Curve &cu)
 {
-  if (cu->batch_cache) {
+  if (cu.batch_cache) {
     BKE_curve_batch_cache_free_cb(cu);
   }
 }

@@ -43,10 +43,10 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(pmd, modifier);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const DynamicPaintModifierData *pmd = reinterpret_cast<const DynamicPaintModifierData *>(md);
-  DynamicPaintModifierData *tpmd = reinterpret_cast<DynamicPaintModifierData *>(target);
+  const DynamicPaintModifierData &pmd = *reinterpret_cast<const DynamicPaintModifierData *>(md);
+  DynamicPaintModifierData &tpmd = reinterpret_cast<DynamicPaintModifierData &>(target);
 
   dynamicPaint_Modifier_copy(pmd, tpmd, flag);
 }
@@ -66,28 +66,28 @@ static void free_data(ModifierData *md)
   dynamicPaint_Modifier_free(pmd);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
+  DynamicPaintModifierData &pmd = *reinterpret_cast<DynamicPaintModifierData *>(md);
 
-  if (pmd->canvas) {
-    DynamicPaintSurface *surface = pmd->canvas->surfaces.first();
+  if (pmd.canvas) {
+    const DynamicPaintSurface *surface = pmd.canvas->surfaces.first();
     for (; surface; surface = surface->next) {
       /* UVs: #CD_PROP_FLOAT2. */
       if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ ||
           surface->init_color_type == MOD_DPAINT_INITIAL_TEXTURE)
       {
-        r_cddata_masks->lmask |= CD_MASK_PROP_FLOAT2;
+        r_cddata_masks.lmask |= CD_MASK_PROP_FLOAT2;
       }
       /* Vertex Colors: #CD_PROP_BYTE_COLOR. */
       if (surface->type == MOD_DPAINT_SURFACE_T_PAINT ||
           surface->init_color_type == MOD_DPAINT_INITIAL_VERTEXCOLOR)
       {
-        r_cddata_masks->lmask |= CD_MASK_PROP_BYTE_COLOR;
+        r_cddata_masks.lmask |= CD_MASK_PROP_BYTE_COLOR;
       }
       /* Vertex Weights: #CD_MDEFORMVERT. */
       if (surface->type == MOD_DPAINT_SURFACE_T_WEIGHT) {
-        r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+        r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
       }
     }
   }
@@ -100,32 +100,32 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* Don't apply dynamic paint on ORCO mesh stack. */
   if (!(ctx->flag & MOD_APPLY_ORCO)) {
     Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
-    return dynamicPaint_Modifier_do(pmd, ctx->depsgraph, scene, ctx->object, mesh);
+    return dynamicPaint_Modifier_do(*pmd, ctx->depsgraph, scene, ctx->object, *mesh);
   }
   return mesh;
 }
 
-static bool is_brush_cb(Object * /*ob*/, ModifierData *md)
+static bool is_brush_cb(const Object * /*ob*/, ModifierData *md)
 {
-  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
-  return (pmd->brush != nullptr && pmd->type == MOD_DYNAMICPAINT_TYPE_BRUSH);
+  const DynamicPaintModifierData &pmd = *reinterpret_cast<DynamicPaintModifierData *>(md);
+  return (pmd.brush != nullptr && pmd.type == MOD_DYNAMICPAINT_TYPE_BRUSH);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
+  DynamicPaintModifierData &pmd = reinterpret_cast<DynamicPaintModifierData &>(md);
   /* Add relation from canvases to all brush objects. */
-  if (pmd->canvas != nullptr && pmd->type == MOD_DYNAMICPAINT_TYPE_CANVAS) {
-    for (DynamicPaintSurface &surface : pmd->canvas->surfaces) {
+  if (pmd.canvas != nullptr && pmd.type == MOD_DYNAMICPAINT_TYPE_CANVAS) {
+    for (DynamicPaintSurface &surface : pmd.canvas->surfaces) {
       if (surface.effect & MOD_DPAINT_EFFECT_DO_DRIP) {
         DEG_add_forcefield_relations(
-            ctx->node, ctx->object, surface.effector_weights, true, 0, "Dynamic Paint Field");
+            ctx.node, ctx.object, *surface.effector_weights, true, 0, "Dynamic Paint Field");
       }
 
       /* Actual code uses custom loop over group/scene
        * without layer checks in dynamicPaint_doStep. */
-      DEG_add_collision_relations(ctx->node,
-                                  ctx->object,
+      DEG_add_collision_relations(ctx.node,
+                                  ctx.object,
                                   surface.brush_group,
                                   eModifierType_DynamicPaint,
                                   is_brush_cb,
@@ -134,17 +134,17 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
   }
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
+  DynamicPaintModifierData &pmd = reinterpret_cast<DynamicPaintModifierData &>(md);
 
-  if (pmd->canvas) {
-    DynamicPaintSurface *surface = pmd->canvas->surfaces.first();
+  if (pmd.canvas) {
+    DynamicPaintSurface *surface = pmd.canvas->surfaces.first();
 
     for (; surface; surface = surface->next) {
       walk(user_data, ob, reinterpret_cast<ID **>(&surface->brush_group), IDWALK_CB_NOP);
@@ -159,8 +159,8 @@ static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void 
   }
 }
 
-static void foreach_tex_link(ModifierData * /*md*/,
-                             Object * /*ob*/,
+static void foreach_tex_link(ModifierData & /*md*/,
+                             Object & /*ob*/,
                              TexWalkFunc /*walk*/,
                              void * /*user_data*/)
 {
@@ -171,14 +171,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.label(RPT_("Settings are inside the Physics tab"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_DynamicPaint, panel_draw);
 }

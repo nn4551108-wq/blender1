@@ -16,11 +16,11 @@
 
 namespace blender::compositor {
 
-static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(LinearAllocator<> *allocator,
+static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(LinearAllocator<> &allocator,
                                                                       const Result &result)
 {
   const Domain &domain = result.domain();
-  return allocator->construct<nodes::eval_log::ImageInfoLog>(
+  return allocator.construct<nodes::eval_log::ImageInfoLog>(
       domain.data_size,
       domain.display_size,
       domain.data_offset,
@@ -33,7 +33,7 @@ static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(LinearAllo
 }
 
 static destruct_ptr<nodes::eval_log::BundleValueLog> get_bundle_info_log(
-    Context &context, LinearAllocator<> *allocator, const Result &result)
+    Context &context, LinearAllocator<> &allocator, const Result &result)
 {
   Vector<nodes::eval_log::BundleValueLog::Item> items;
   for (const auto &item : result.get_single_value<nodes::BundlePtr>()->items()) {
@@ -41,7 +41,7 @@ static destruct_ptr<nodes::eval_log::BundleValueLog> get_bundle_info_log(
     BLI_SCOPED_DEFER([&]() { bundle_result.release(); });
     items.append({item.key.ustr(), {Result::type_name(bundle_result.type())}});
   }
-  return allocator->construct<nodes::eval_log::BundleValueLog>(std::move(items));
+  return allocator.construct<nodes::eval_log::BundleValueLog>(std::move(items));
 }
 
 static destruct_ptr<nodes::eval_log::ClosureValueLog> get_closure_info_log(
@@ -56,13 +56,13 @@ static destruct_ptr<nodes::eval_log::ClosureValueLog> get_closure_info_log(
   }
 
   for (const bNodeSocket *input : closure->zone.input_node()->output_sockets()) {
-    if (is_socket_available(input)) {
+    if (is_socket_available(*input)) {
       inputs.append({input->name, input->typeinfo});
     }
   }
 
   for (const bNodeSocket *output : closure->zone.output_node()->input_sockets()) {
-    if (is_socket_available(output)) {
+    if (is_socket_available(*output)) {
       outputs.append({output->name, output->typeinfo});
     }
   }
@@ -93,7 +93,7 @@ void log_result(Context &context,
     socket_values.append(*logger.allocator,
                          {socket.owner_node().identifier,
                           socket.index(),
-                          get_image_info_log(logger.allocator, result)});
+                          get_image_info_log(*logger.allocator, result)});
     return;
   }
 
@@ -109,7 +109,7 @@ void log_result(Context &context,
     socket_values.append(*logger.allocator,
                          {socket.owner_node().identifier,
                           socket.index(),
-                          get_bundle_info_log(context, logger.allocator, result)});
+                          get_bundle_info_log(context, *logger.allocator, result)});
     return;
   }
 

@@ -188,7 +188,7 @@ static const char *parse_vertex_index(const char *p, const char *end, size_t n_e
 static void geom_add_polyline(Geometry *geom,
                               const char *p,
                               const char *end,
-                              GlobalVertices &r_global_vertices)
+                              const GlobalVertices &r_global_vertices)
 {
   int last_vertex_index;
   p = drop_whitespace(p, end);
@@ -219,7 +219,7 @@ static void geom_add_polyline(Geometry *geom,
   }
 }
 
-static void geom_add_polygon(Geometry *geom,
+static void geom_add_polygon(Geometry &geom,
                              const char *p,
                              const char *end,
                              const GlobalVertices &global_vertices,
@@ -232,10 +232,10 @@ static void geom_add_polygon(Geometry *geom,
   curr_face.material_index = material_index;
   if (group_index >= 0) {
     curr_face.vertex_group_index = group_index;
-    geom->has_vertex_groups_ = true;
+    geom.has_vertex_groups_ = true;
   }
 
-  const int orig_corners_size = geom->face_corners_.size();
+  const int orig_corners_size = geom.face_corners_.size();
   curr_face.start_index_ = orig_corners_size;
 
   bool face_valid = true;
@@ -276,7 +276,7 @@ static void geom_add_polygon(Geometry *geom,
       face_valid = false;
     }
     else {
-      geom->track_vertex_index(corner.vert_index);
+      geom.track_vertex_index(corner.vert_index);
     }
     /* Ignore UV index, if the geometry does not have any UVs (#103212). */
     if (got_uv && !global_vertices.uv_vertices.is_empty()) {
@@ -306,7 +306,7 @@ static void geom_add_polygon(Geometry *geom,
         face_valid = false;
       }
     }
-    geom->face_corners_.append(corner);
+    geom.face_corners_.append(corner);
     curr_face.corner_count_++;
 
     /* Some files contain extra stuff per face (e.g. 4 indices); skip any remainder (#103441). */
@@ -316,13 +316,13 @@ static void geom_add_polygon(Geometry *geom,
   }
 
   if (face_valid) {
-    geom->face_elements_.append(curr_face);
-    geom->total_corner_ += curr_face.corner_count_;
+    geom.face_elements_.append(curr_face);
+    geom.total_corner_ += curr_face.corner_count_;
   }
   else {
     /* Remove just-added corners for the invalid face. */
-    geom->face_corners_.resize(orig_corners_size);
-    geom->has_invalid_faces_ = true;
+    geom.face_corners_.resize(orig_corners_size);
+    geom.has_invalid_faces_ = true;
   }
 }
 
@@ -342,18 +342,18 @@ static Geometry *geom_set_curve_type(Geometry *geom,
   return geom;
 }
 
-static void geom_set_curve_degree(Geometry *geom, const char *p, const char *end)
+static void geom_set_curve_degree(Geometry &geom, const char *p, const char *end)
 {
-  parse_int(p, end, 3, geom->nurbs_element_.degree);
+  parse_int(p, end, 3, geom.nurbs_element_.degree);
 }
 
-static void geom_add_curve_vertex_indices(Geometry *geom,
+static void geom_add_curve_vertex_indices(Geometry &geom,
                                           const char *p,
                                           const char *end,
                                           const GlobalVertices &global_vertices)
 {
   /* Parse curve parameter range. */
-  p = parse_floats(p, end, 0, geom->nurbs_element_.range, 2);
+  p = parse_floats(p, end, 0, geom.nurbs_element_.range, 2);
   /* Parse indices. */
   while (p < end) {
     int index;
@@ -366,7 +366,7 @@ static void geom_add_curve_vertex_indices(Geometry *geom,
     if (!validate::index_in_range(index, global_vertices.vertices.size())) {
       index = 0;
     }
-    geom->nurbs_element_.curv_indices.append(index);
+    geom.nurbs_element_.curv_indices.append(index);
   }
 }
 
@@ -606,7 +606,7 @@ void OBJParser::parse_string_buffer(StringRef &buffer_str,
         state_material_index = 0;
       }
 
-      geom_add_polygon(curr_geom,
+      geom_add_polygon(*curr_geom,
                        p,
                        end,
                        r_global_vertices,
@@ -679,10 +679,10 @@ void OBJParser::parse_string_buffer(StringRef &buffer_str,
       curr_geom = geom_set_curve_type(curr_geom, p, end, state_group_name, r_all_geometries);
     }
     else if (parse_keyword(p, end, "deg")) {
-      geom_set_curve_degree(curr_geom, p, end);
+      geom_set_curve_degree(*curr_geom, p, end);
     }
     else if (parse_keyword(p, end, "curv")) {
-      geom_add_curve_vertex_indices(curr_geom, p, end, r_global_vertices);
+      geom_add_curve_vertex_indices(*curr_geom, p, end, r_global_vertices);
     }
     else if (parse_keyword(p, end, "parm")) {
       geom_add_curve_parameters(curr_geom, p, end);
@@ -710,8 +710,8 @@ void OBJParser::parse(Vector<std::unique_ptr<Geometry>> &r_all_geometries,
 
   Geometry *curr_geom = create_geometry(nullptr, GEOM_MESH, ob_name, r_all_geometries);
 
-  const char *file_data = static_cast<const char *>(BLI_mmap_get_pointer(mmap_file_));
-  size_t file_size = BLI_mmap_get_length(mmap_file_);
+  const char *file_data = static_cast<const char *>(BLI_mmap_get_pointer(*mmap_file_));
+  size_t file_size = BLI_mmap_get_length(*mmap_file_);
   StringRef buffer_str{file_data, int64_t(file_size)};
   OBJParser::parse_string_buffer(buffer_str, r_all_geometries, r_global_vertices, curr_geom);
 
@@ -890,10 +890,10 @@ MTLParser::MTLParser(StringRefNull mtl_library, StringRefNull obj_filepath)
   BLI_path_split_dir_part(mtl_file_path_, MutableCStr(mtl_dir_path_, FILE_MAXDIR));
 }
 
-void MTLParser::parse_and_store(Map<string, std::unique_ptr<MTLMaterial>> &r_materials)
+void MTLParser::parse_and_store(Map<string, std::unique_ptr<MTLMaterial>> &r_materials) const
 {
   size_t buffer_len;
-  char *buffer = BLI_file_read_text_as_mem(mtl_file_path_, 0, &buffer_len);
+  const char *buffer = BLI_file_read_text_as_mem(mtl_file_path_, 0, &buffer_len);
   if (buffer == nullptr) {
     CLOG_ERROR(&LOG, "OBJ import: cannot read from MTL file: '%s'", mtl_file_path_);
     return;

@@ -31,7 +31,7 @@ PointCloud *import_point_cloud(const PLYImportParams &import_params);
 bke::GeometrySet import_geometry_set(const PLYImportParams &import_params);
 
 /* Main import function used from within Blender. */
-void importer_main(bContext *C, const PLYImportParams &import_params);
+void importer_main(const bContext *C, const PLYImportParams &import_params);
 
 /* Used from tests, where full bContext does not exist. */
 void importer_main(Main *bmain,

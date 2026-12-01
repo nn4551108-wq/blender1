@@ -150,7 +150,7 @@ bool _bli_array_iter_span(const void *arr,
                           bool (*test_fn)(const void *arr_item, void *user_data),
                           void *user_data,
                           uint span_step[2],
-                          uint *r_span_len)
+                          uint &r_span_len)
 {
   if (arr_len == 0) {
     return false;
@@ -237,7 +237,7 @@ bool _bli_array_iter_span(const void *arr,
 
       span_step[0] = i_curr;
       span_step[1] = i_step_prev;
-      *r_span_len = span_len;
+      r_span_len = span_len;
 
       return true;
     }

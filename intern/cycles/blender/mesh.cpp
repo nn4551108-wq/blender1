@@ -193,7 +193,7 @@ static void attr_create_generic(const Scene &scene,
   AttributeSet &attributes = (subdivision) ? mesh.subd_attributes : mesh.attributes;
   static const ustring u_velocity("velocity");
   const ustring default_color_name{
-      std::string_view(BKE_id_attributes_default_color_name(&b_mesh.id).value_or(""))};
+      std::string_view(BKE_id_attributes_default_color_name(b_mesh.id).value_or(""))};
 
   b_attributes.foreach_attribute([&](const blender::bke::AttributeIter &iter) {
     const ustring name{std::string_view(iter.name)};
@@ -769,7 +769,7 @@ static void create_mesh(const Scene &scene,
                                     (mesh.need_attribute(scene, ATTR_STD_UV_TANGENT));
   if (mesh.need_attribute(scene, ATTR_STD_GENERATED) || need_default_tangent) {
     const float (*orco)[3] = static_cast<const float (*)[3]>(
-        CustomData_get_layer(&b_mesh.vert_data, blender::CD_ORCO));
+        CustomData_get_layer(b_mesh.vert_data, blender::CD_ORCO));
     Attribute &attr = *attributes.add(ATTR_STD_GENERATED);
 
     float3 loc;
@@ -779,7 +779,7 @@ static void create_mesh(const Scene &scene,
     float texspace_location[3];
     float texspace_size[3];
     BKE_mesh_texspace_get(
-        const_cast<blender::Mesh *>(b_mesh.texcomesh ? b_mesh.texcomesh : &b_mesh),
+        *const_cast<blender::Mesh *>(b_mesh.texcomesh ? b_mesh.texcomesh : &b_mesh),
         texspace_location,
         texspace_size);
 
@@ -1105,7 +1105,7 @@ void BlenderSync::sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh)
   mesh.tag_update(scene, rebuild);
 }
 
-void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int motion_step)
+void BlenderSync::sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, const int motion_step) const
 {
   /* Skip if no vertices were exported. */
   const size_t numverts = mesh.num_verts();

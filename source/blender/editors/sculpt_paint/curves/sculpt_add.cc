@@ -128,7 +128,7 @@ struct AddOperationExecutor {
     if (surface_ob_eval_ == nullptr) {
       return;
     }
-    surface_eval_ = BKE_object_get_evaluated_mesh(surface_ob_eval_);
+    surface_eval_ = BKE_object_get_evaluated_mesh(*surface_ob_eval_);
     if (surface_eval_->faces_num == 0) {
       report_empty_evaluated_surface(stroke_extension.reports);
       return;
@@ -259,7 +259,7 @@ struct AddOperationExecutor {
   {
     float3 ray_start_wo, ray_end_wo;
     ED_view3d_win_to_segment_clipped(
-        ctx_.depsgraph, ctx_.region, ctx_.v3d, brush_pos_re_, ray_start_wo, ray_end_wo, true);
+        ctx_.depsgraph, *ctx_.region, ctx_.v3d, brush_pos_re_, ray_start_wo, ray_end_wo, true);
     const float3 ray_start_cu = math::transform_point(transforms_.world_to_curves, ray_start_wo);
     const float3 ray_end_cu = math::transform_point(transforms_.world_to_curves, ray_end_wo);
 
@@ -276,7 +276,7 @@ struct AddOperationExecutor {
 
   void sample_in_center(Vector<float2> &r_sampled_uvs,
                         const float3 &ray_start_su,
-                        const float3 &ray_end_su)
+                        const float3 &ray_end_su) const
   {
     const float3 ray_direction_su = ray_end_su - ray_start_su;
     const bke::bvh::Ray ray(ray_start_su, ray_direction_su);
@@ -298,7 +298,8 @@ struct AddOperationExecutor {
   /**
    * Sample points by shooting rays within the brush radius in the 3D view.
    */
-  void sample_projected_with_symmetry(RandomNumberGenerator &rng, Vector<float2> &r_sampled_uvs)
+  void sample_projected_with_symmetry(RandomNumberGenerator &rng,
+                                      Vector<float2> &r_sampled_uvs) const
   {
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_orig_->symmetry));
@@ -309,7 +310,7 @@ struct AddOperationExecutor {
 
   void sample_projected(RandomNumberGenerator &rng,
                         Vector<float2> &r_sampled_uvs,
-                        const float4x4 &brush_transform)
+                        const float4x4 &brush_transform) const
   {
     const int old_amount = r_sampled_uvs.size();
     const int max_iterations = 100;
@@ -332,7 +333,7 @@ struct AddOperationExecutor {
           [&](const float2 &pos_re, float3 &r_start_su, float3 &r_end_su) {
             float3 start_wo, end_wo;
             ED_view3d_win_to_segment_clipped(
-                ctx_.depsgraph, ctx_.region, ctx_.v3d, pos_re, start_wo, end_wo, true);
+                ctx_.depsgraph, *ctx_.region, ctx_.v3d, pos_re, start_wo, end_wo, true);
             const float3 start_cu = math::transform_point(transforms_.world_to_curves, start_wo);
             const float3 start_cu_tx = math::transform_point(brush_transform, start_cu);
             const float3 end_cu = math::transform_point(transforms_.world_to_curves, end_wo);
@@ -374,7 +375,7 @@ struct AddOperationExecutor {
 
     float3 view_ray_start_wo, view_ray_end_wo;
     ED_view3d_win_to_segment_clipped(ctx_.depsgraph,
-                                     ctx_.region,
+                                     *ctx_.region,
                                      ctx_.v3d,
                                      brush_pos_re_,
                                      view_ray_start_wo,
@@ -406,7 +407,7 @@ struct AddOperationExecutor {
                         Vector<float2> &r_sampled_uvs,
                         const float3 &brush_pos_su,
                         const float brush_radius_su,
-                        const float3 &view_direction_su)
+                        const float3 &view_direction_su) const
   {
     const float brush_radius_sq_su = pow2f(brush_radius_su);
 

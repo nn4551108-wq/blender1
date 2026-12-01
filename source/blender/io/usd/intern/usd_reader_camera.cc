@@ -74,7 +74,7 @@ bool read_attribute_values(const pxr::UsdAttribute &attr,
   return data.initial_value.has_value() || !data.samples.is_empty();
 }
 
-void read_aperture_data(Camera *camera,
+void read_aperture_data(Camera &camera,
                         const pxr::UsdAttribute &usd_horiz_aperture,
                         const pxr::UsdAttribute &usd_vert_aperture,
                         const pxr::UsdAttribute &usd_horiz_offset,
@@ -117,11 +117,11 @@ void read_aperture_data(Camera *camera,
       shift_x = (shift_x * tenth_unit_to_millimeters) / sensor_size;
       shift_y = (shift_y * tenth_unit_to_millimeters) / sensor_size;
 
-      set_fcurve_sample(curves[0], i, float(time), sensor_x);
-      set_fcurve_sample(curves[1], i, float(time), sensor_y);
-      set_fcurve_sample(curves[2], i, float(time), sensor_fit);
-      set_fcurve_sample(curves[3], i, float(time), shift_x);
-      set_fcurve_sample(curves[4], i, float(time), shift_y);
+      set_fcurve_sample(*curves[0], i, float(time), sensor_x);
+      set_fcurve_sample(*curves[1], i, float(time), sensor_y);
+      set_fcurve_sample(*curves[2], i, float(time), sensor_fit);
+      set_fcurve_sample(*curves[3], i, float(time), shift_x);
+      set_fcurve_sample(*curves[4], i, float(time), shift_y);
     }
   }
   else if (usd_horiz_offset.ValueMightBeTimeVarying() || usd_vert_offset.ValueMightBeTimeVarying())
@@ -132,12 +132,12 @@ void read_aperture_data(Camera *camera,
     usd_horiz_aperture.Get(&horiz_aperture, initial_time);
     usd_vert_aperture.Get(&vert_aperture, initial_time);
 
-    camera->sensor_x = horiz_aperture * tenth_unit_to_millimeters;
-    camera->sensor_y = vert_aperture * tenth_unit_to_millimeters;
-    camera->sensor_fit = camera->sensor_x >= camera->sensor_y ? CAMERA_SENSOR_FIT_HOR :
-                                                                CAMERA_SENSOR_FIT_VERT;
-    const float sensor_size = camera->sensor_x >= camera->sensor_y ? camera->sensor_x :
-                                                                     camera->sensor_y;
+    camera.sensor_x = horiz_aperture * tenth_unit_to_millimeters;
+    camera.sensor_y = vert_aperture * tenth_unit_to_millimeters;
+    camera.sensor_fit = camera.sensor_x >= camera.sensor_y ? CAMERA_SENSOR_FIT_HOR :
+                                                             CAMERA_SENSOR_FIT_VERT;
+    const float sensor_size = camera.sensor_x >= camera.sensor_y ? camera.sensor_x :
+                                                                   camera.sensor_y;
 
     std::vector<double> times;
     if (usd_horiz_offset.GetTimeSamples(&times)) {
@@ -148,7 +148,7 @@ void read_aperture_data(Camera *camera,
         usd_horiz_offset.Get(&shift, time);
 
         shift = (shift * tenth_unit_to_millimeters) / sensor_size;
-        set_fcurve_sample(fcu, i, float(time), shift);
+        set_fcurve_sample(*fcu, i, float(time), shift);
       }
     }
 
@@ -160,7 +160,7 @@ void read_aperture_data(Camera *camera,
         usd_vert_offset.Get(&shift, time);
 
         shift = (shift * tenth_unit_to_millimeters) / sensor_size;
-        set_fcurve_sample(fcu, i, float(time), shift);
+        set_fcurve_sample(*fcu, i, float(time), shift);
       }
     }
   }
@@ -173,14 +173,14 @@ void read_aperture_data(Camera *camera,
     usd_horiz_offset.Get(&shift_x, initial_time);
     usd_vert_offset.Get(&shift_y, initial_time);
 
-    camera->sensor_x = horiz_aperture * tenth_unit_to_millimeters;
-    camera->sensor_y = vert_aperture * tenth_unit_to_millimeters;
-    camera->sensor_fit = camera->sensor_x >= camera->sensor_y ? CAMERA_SENSOR_FIT_HOR :
-                                                                CAMERA_SENSOR_FIT_VERT;
-    const float sensor_size = camera->sensor_x >= camera->sensor_y ? camera->sensor_x :
-                                                                     camera->sensor_y;
-    camera->shiftx = (shift_x * tenth_unit_to_millimeters) / sensor_size;
-    camera->shifty = (shift_y * tenth_unit_to_millimeters) / sensor_size;
+    camera.sensor_x = horiz_aperture * tenth_unit_to_millimeters;
+    camera.sensor_y = vert_aperture * tenth_unit_to_millimeters;
+    camera.sensor_fit = camera.sensor_x >= camera.sensor_y ? CAMERA_SENSOR_FIT_HOR :
+                                                             CAMERA_SENSOR_FIT_VERT;
+    const float sensor_size = camera.sensor_x >= camera.sensor_y ? camera.sensor_x :
+                                                                   camera.sensor_y;
+    camera.shiftx = (shift_x * tenth_unit_to_millimeters) / sensor_size;
+    camera.shifty = (shift_y * tenth_unit_to_millimeters) / sensor_size;
   }
 }
 
@@ -215,16 +215,16 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
                                usd_horiz_offset.ValueMightBeTimeVarying() ||
                                usd_vert_offset.ValueMightBeTimeVarying();
 
-  Camera *camera = id_cast<Camera *>(object_->data);
+  Camera &camera = *id_cast<Camera *>(object_->data);
 
   bAction *action = nullptr;
   if (is_time_varying) {
-    action = animrig::id_action_ensure(bmain, &camera->id);
+    action = animrig::id_action_ensure(bmain, &camera.id);
   }
 
   animrig::Channelbag empty{};
   animrig::Channelbag &channelbag = is_time_varying ?
-                                        animrig::action_channelbag_ensure(*action, camera->id) :
+                                        animrig::action_channelbag_ensure(*action, camera.id) :
                                         empty;
 
   /*
@@ -242,26 +242,26 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 
   AttributeData<float> data;
   if (read_attribute_values(usd_focal_length, time, data)) {
-    camera->lens = scale_default(data.initial_value, tenth_unit_to_millimeters, camera->lens);
+    camera.lens = scale_default(data.initial_value, tenth_unit_to_millimeters, camera.lens);
 
     if (!data.samples.is_empty()) {
       FCurve *fcu = create_fcurve(channelbag, {"lens", 0}, data.samples.size());
       for (int64_t i = 0; i < data.samples.size(); i++) {
         const SampleData<float> &sample = data.samples[i];
-        set_fcurve_sample(fcu, i, sample.frame, sample.value * tenth_unit_to_millimeters);
+        set_fcurve_sample(*fcu, i, sample.frame, sample.value * tenth_unit_to_millimeters);
       }
     }
   }
 
   if (read_attribute_values(usd_focus_dist, time, data)) {
-    camera->dof.focus_distance = scale_default(
-        data.initial_value, this->settings_->scene_scale, camera->dof.focus_distance);
+    camera.dof.focus_distance = scale_default(
+        data.initial_value, this->settings_->scene_scale, camera.dof.focus_distance);
 
     if (!data.samples.is_empty()) {
       FCurve *fcu = create_fcurve(channelbag, {"dof.focus_distance", 0}, data.samples.size());
       for (int64_t i = 0; i < data.samples.size(); i++) {
         const SampleData<float> &sample = data.samples[i];
-        set_fcurve_sample(fcu, i, sample.frame, sample.value * this->settings_->scene_scale);
+        set_fcurve_sample(*fcu, i, sample.frame, sample.value * this->settings_->scene_scale);
       }
     }
   }
@@ -270,9 +270,9 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
    * https://openusd.org/release/api/class_usd_geom_camera.html#a335e1647b730a575e3c0565e91eb8d49
    */
   if (read_attribute_values(usd_fstop, time, data)) {
-    camera->dof.aperture_fstop = scale_default(data.initial_value, 1, camera->dof.aperture_fstop);
-    camera->dof.flag |= data.initial_value.value_or(0.0f) != 0.0f ? CAM_DOF_ENABLED :
-                                                                    eCamera_DOF_Flag{};
+    camera.dof.aperture_fstop = scale_default(data.initial_value, 1, camera.dof.aperture_fstop);
+    camera.dof.flag |= data.initial_value.value_or(0.0f) != 0.0f ? CAM_DOF_ENABLED :
+                                                                   eCamera_DOF_Flag{};
 
     if (!data.samples.is_empty()) {
       FCurve *curve1 = create_fcurve(channelbag, {"dof.aperture_fstop", 0}, data.samples.size());
@@ -280,8 +280,8 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
       for (int64_t i = 0; i < data.samples.size(); i++) {
         const SampleData<float> &sample = data.samples[i];
         const bool use_dof = sample.value != 0.0f;
-        set_fcurve_sample(curve1, i, sample.frame, sample.value);
-        set_fcurve_sample(curve2, i, sample.frame, use_dof);
+        set_fcurve_sample(*curve1, i, sample.frame, sample.value);
+        set_fcurve_sample(*curve2, i, sample.frame, use_dof);
       }
     }
   }
@@ -296,9 +296,9 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 
     pxr::GfVec2f clip_range = clip_data.initial_value.has_value() ?
                                   clamp_clip(clip_data.initial_value.value()) :
-                                  pxr::GfVec2f(camera->clip_start, camera->clip_end);
-    camera->clip_start = clip_range[0];
-    camera->clip_end = clip_range[1];
+                                  pxr::GfVec2f(camera.clip_start, camera.clip_end);
+    camera.clip_start = clip_range[0];
+    camera.clip_end = clip_range[1];
 
     if (!clip_data.samples.is_empty()) {
       std::array<FCurve *, 2> curves = {
@@ -308,8 +308,8 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
       for (int64_t i = 0; i < clip_data.samples.size(); i++) {
         const SampleData<pxr::GfVec2f> &sample = clip_data.samples[i];
         clip_range = clamp_clip(sample.value);
-        set_fcurve_sample(curves[0], i, sample.frame, clip_range[0]);
-        set_fcurve_sample(curves[1], i, sample.frame, clip_range[1]);
+        set_fcurve_sample(*curves[0], i, sample.frame, clip_range[0]);
+        set_fcurve_sample(*curves[1], i, sample.frame, clip_range[1]);
       }
     }
   }
@@ -328,12 +328,12 @@ void USDCameraReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
    * between USD and Blender. */
   pxr::TfToken projection;
   cam_prim_.GetProjectionAttr().Get(&projection, time);
-  camera->type = (projection.GetString() == "perspective") ? CAM_PERSP : CAM_ORTHO;
-  if (camera->type == CAM_ORTHO) {
+  camera.type = (projection.GetString() == "perspective") ? CAM_PERSP : CAM_ORTHO;
+  if (camera.type == CAM_ORTHO) {
     float horiz_aperture, vert_aperture;
     usd_horiz_aperture.Get(&horiz_aperture, time);
     usd_vert_aperture.Get(&vert_aperture, time);
-    camera->ortho_scale = max_ff(vert_aperture, horiz_aperture);
+    camera.ortho_scale = max_ff(vert_aperture, horiz_aperture);
   }
 
   /* Recalculate any animation curve handles. */

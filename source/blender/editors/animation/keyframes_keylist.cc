@@ -106,9 +106,9 @@ struct AnimKeylist {
   MEM_CXX_CLASS_ALLOC_FUNCS("editors:AnimKeylist")
 };
 
-AnimKeylist *ED_keylist_create()
+AnimKeylist &ED_keylist_create()
 {
-  AnimKeylist *keylist = new AnimKeylist();
+  AnimKeylist &keylist = *new AnimKeylist();
   return keylist;
 }
 
@@ -118,41 +118,41 @@ void ED_keylist_free(AnimKeylist *keylist)
   delete keylist;
 }
 
-static void keylist_convert_key_columns_to_array(AnimKeylist *keylist)
+static void keylist_convert_key_columns_to_array(AnimKeylist &keylist)
 {
-  for (auto [index, key] : keylist->key_columns.enumerate()) {
-    keylist->runtime.key_columns[index] = key;
+  for (auto [index, key] : keylist.key_columns.enumerate()) {
+    keylist.runtime.key_columns[index] = key;
   }
 }
 
-static void keylist_runtime_update_key_column_next_prev(AnimKeylist *keylist)
+static void keylist_runtime_update_key_column_next_prev(AnimKeylist &keylist)
 {
-  for (size_t index = 0; index < keylist->column_len; index++) {
+  for (size_t index = 0; index < keylist.column_len; index++) {
     const bool is_first = (index == 0);
-    keylist->runtime.key_columns[index].prev = is_first ? nullptr :
-                                                          &keylist->runtime.key_columns[index - 1];
-    const bool is_last = (index == keylist->column_len - 1);
-    keylist->runtime.key_columns[index].next = is_last ? nullptr :
-                                                         &keylist->runtime.key_columns[index + 1];
+    keylist.runtime.key_columns[index].prev = is_first ? nullptr :
+                                                         &keylist.runtime.key_columns[index - 1];
+    const bool is_last = (index == keylist.column_len - 1);
+    keylist.runtime.key_columns[index].next = is_last ? nullptr :
+                                                        &keylist.runtime.key_columns[index + 1];
   }
 }
 
-static void keylist_runtime_init_listbase(AnimKeylist *keylist)
+static void keylist_runtime_init_listbase(AnimKeylist &keylist)
 {
   if (ED_keylist_is_empty(keylist)) {
-    keylist->runtime.list_wrapper.clear_no_delete();
+    keylist.runtime.list_wrapper.clear_no_delete();
     return;
   }
 
-  keylist->runtime.list_wrapper.first_ = keylist->runtime.key_columns.data();
-  keylist->runtime.list_wrapper.last_ = &keylist->runtime.key_columns[keylist->column_len - 1];
+  keylist.runtime.list_wrapper.first_ = keylist.runtime.key_columns.data();
+  keylist.runtime.list_wrapper.last_ = &keylist.runtime.key_columns[keylist.column_len - 1];
 }
 
-static void keylist_runtime_init(AnimKeylist *keylist)
+static void keylist_runtime_init(AnimKeylist &keylist)
 {
-  BLI_assert(!keylist->is_runtime_initialized);
+  BLI_assert(!keylist.is_runtime_initialized);
 
-  keylist->runtime.key_columns = Array<ActKeyColumn>(keylist->column_len);
+  keylist.runtime.key_columns = Array<ActKeyColumn>(keylist.column_len);
 
   /* Convert linked list to array to support fast searching. */
   keylist_convert_key_columns_to_array(keylist);
@@ -160,28 +160,28 @@ static void keylist_runtime_init(AnimKeylist *keylist)
   keylist_runtime_update_key_column_next_prev(keylist);
   keylist_runtime_init_listbase(keylist);
 
-  keylist->is_runtime_initialized = true;
+  keylist.is_runtime_initialized = true;
 }
 
-static void keylist_reset_last_accessed(AnimKeylist *keylist)
+static void keylist_reset_last_accessed(AnimKeylist &keylist)
 {
-  BLI_assert(!keylist->is_runtime_initialized);
-  keylist->last_accessed_column.reset();
+  BLI_assert(!keylist.is_runtime_initialized);
+  keylist.last_accessed_column.reset();
 }
 
-void ED_keylist_prepare_for_direct_access(AnimKeylist *keylist)
+void ED_keylist_prepare_for_direct_access(AnimKeylist &keylist)
 {
-  if (keylist->is_runtime_initialized) {
+  if (keylist.is_runtime_initialized) {
     return;
   }
   keylist_runtime_init(keylist);
 }
 
-static const ActKeyColumn *keylist_find_lower_bound(const AnimKeylist *keylist, const float cfra)
+static const ActKeyColumn *keylist_find_lower_bound(const AnimKeylist &keylist, const float cfra)
 {
   BLI_assert(!ED_keylist_is_empty(keylist));
-  const ActKeyColumn *begin = std::begin(keylist->runtime.key_columns);
-  const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
+  const ActKeyColumn *begin = std::begin(keylist.runtime.key_columns);
+  const ActKeyColumn *end = std::end(keylist.runtime.key_columns);
   ActKeyColumn value;
   value.cfra = cfra;
 
@@ -192,11 +192,11 @@ static const ActKeyColumn *keylist_find_lower_bound(const AnimKeylist *keylist, 
   return found_column;
 }
 
-static const ActKeyColumn *keylist_find_upper_bound(const AnimKeylist *keylist, const float cfra)
+static const ActKeyColumn *keylist_find_upper_bound(const AnimKeylist &keylist, const float cfra)
 {
   BLI_assert(!ED_keylist_is_empty(keylist));
-  const ActKeyColumn *begin = std::begin(keylist->runtime.key_columns);
-  const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
+  const ActKeyColumn *begin = std::begin(keylist.runtime.key_columns);
+  const ActKeyColumn *end = std::end(keylist.runtime.key_columns);
   ActKeyColumn value;
   value.cfra = cfra;
 
@@ -212,11 +212,11 @@ const ActKeyColumn *ED_keylist_find_exact(const AnimKeylist *keylist, const floa
   BLI_assert_msg(keylist->is_runtime_initialized,
                  "ED_keylist_prepare_for_direct_access needs to be called before searching.");
 
-  if (ED_keylist_is_empty(keylist)) {
+  if (ED_keylist_is_empty(*keylist)) {
     return nullptr;
   }
 
-  const ActKeyColumn *found_column = keylist_find_lower_bound(keylist, cfra);
+  const ActKeyColumn *found_column = keylist_find_lower_bound(*keylist, cfra);
 
   const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
   if (found_column == end) {
@@ -233,11 +233,11 @@ const ActKeyColumn *ED_keylist_find_next(const AnimKeylist *keylist, const float
   BLI_assert_msg(keylist->is_runtime_initialized,
                  "ED_keylist_prepare_for_direct_access needs to be called before searching.");
 
-  if (ED_keylist_is_empty(keylist)) {
+  if (ED_keylist_is_empty(*keylist)) {
     return nullptr;
   }
 
-  const ActKeyColumn *found_column = keylist_find_upper_bound(keylist, cfra);
+  const ActKeyColumn *found_column = keylist_find_upper_bound(*keylist, cfra);
 
   const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
   if (found_column == end) {
@@ -251,12 +251,12 @@ const ActKeyColumn *ED_keylist_find_prev(const AnimKeylist *keylist, const float
   BLI_assert_msg(keylist->is_runtime_initialized,
                  "ED_keylist_prepare_for_direct_access needs to be called before searching.");
 
-  if (ED_keylist_is_empty(keylist)) {
+  if (ED_keylist_is_empty(*keylist)) {
     return nullptr;
   }
 
   const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
-  const ActKeyColumn *found_column = keylist_find_lower_bound(keylist, cfra);
+  const ActKeyColumn *found_column = keylist_find_lower_bound(*keylist, cfra);
 
   if (found_column == end) {
     /* Nothing found, return the last item. */
@@ -267,22 +267,22 @@ const ActKeyColumn *ED_keylist_find_prev(const AnimKeylist *keylist, const float
   return prev_column;
 }
 
-const ActKeyColumn *ED_keylist_find_closest(const AnimKeylist *keylist, const float cfra)
+const ActKeyColumn *ED_keylist_find_closest(const AnimKeylist &keylist, const float cfra)
 {
-  BLI_assert_msg(keylist->is_runtime_initialized,
+  BLI_assert_msg(keylist.is_runtime_initialized,
                  "ED_keylist_prepare_for_direct_access needs to be called before searching.");
   if (ED_keylist_is_empty(keylist)) {
     return nullptr;
   }
   /* Need to check against #BEZT_BINARYSEARCH_THRESH because #ED_keylist_find_prev does so as well.
    * Not doing that here could cause that function to return a nullptr. */
-  if (cfra - keylist->runtime.key_columns.first().cfra < BEZT_BINARYSEARCH_THRESH) {
-    return &keylist->runtime.key_columns.first();
+  if (cfra - keylist.runtime.key_columns.first().cfra < BEZT_BINARYSEARCH_THRESH) {
+    return &keylist.runtime.key_columns.first();
   }
-  if (cfra - keylist->runtime.key_columns.last().cfra > BEZT_BINARYSEARCH_THRESH) {
-    keylist->runtime.key_columns.last();
+  if (cfra - keylist.runtime.key_columns.last().cfra > BEZT_BINARYSEARCH_THRESH) {
+    keylist.runtime.key_columns.last();
   }
-  const ActKeyColumn *prev = ED_keylist_find_prev(keylist, cfra);
+  const ActKeyColumn *prev = ED_keylist_find_prev(&keylist, cfra);
   BLI_assert_msg(prev != nullptr,
                  "This should exist since we checked for cfra bounds just before");
   /* This could be a nullptr though. */
@@ -302,10 +302,10 @@ const ActKeyColumn *ED_keylist_find_closest(const AnimKeylist *keylist, const fl
   return next;
 }
 
-const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist *keylist,
+const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist &keylist,
                                                 const Bounds<float> frame_range)
 {
-  BLI_assert_msg(keylist->is_runtime_initialized,
+  BLI_assert_msg(keylist.is_runtime_initialized,
                  "ED_keylist_prepare_for_direct_access needs to be called before searching.");
 
   if (ED_keylist_is_empty(keylist)) {
@@ -313,7 +313,7 @@ const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist *keylist,
   }
 
   const ActKeyColumn *column = keylist_find_lower_bound(keylist, frame_range.min);
-  const ActKeyColumn *end = std::end(keylist->runtime.key_columns);
+  const ActKeyColumn *end = std::end(keylist.runtime.key_columns);
   if (column == end) {
     return nullptr;
   }
@@ -323,47 +323,47 @@ const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist *keylist,
   return column;
 }
 
-const ActKeyColumn *ED_keylist_array(const AnimKeylist *keylist)
+const ActKeyColumn *ED_keylist_array(const AnimKeylist &keylist)
 {
   BLI_assert_msg(
-      keylist->is_runtime_initialized,
+      keylist.is_runtime_initialized,
       "ED_keylist_prepare_for_direct_access needs to be called before accessing array.");
-  return keylist->runtime.key_columns.data();
+  return keylist.runtime.key_columns.data();
 }
 
-int64_t ED_keylist_array_len(const AnimKeylist *keylist)
+int64_t ED_keylist_array_len(const AnimKeylist &keylist)
 {
-  return keylist->column_len;
+  return keylist.column_len;
 }
 
-bool ED_keylist_is_empty(const AnimKeylist *keylist)
+bool ED_keylist_is_empty(const AnimKeylist &keylist)
 {
-  return keylist->column_len == 0;
+  return keylist.column_len == 0;
 }
 
-const ListBaseT<ActKeyColumn> *ED_keylist_listbase(const AnimKeylist *keylist)
+const ListBaseT<ActKeyColumn> &ED_keylist_listbase(const AnimKeylist &keylist)
 {
-  if (keylist->is_runtime_initialized) {
-    return &keylist->runtime.list_wrapper;
+  if (keylist.is_runtime_initialized) {
+    return keylist.runtime.list_wrapper;
   }
-  return &keylist->key_columns;
+  return keylist.key_columns;
 }
 
-static void keylist_first_last(const AnimKeylist *keylist,
+static void keylist_first_last(const AnimKeylist &keylist,
                                const ActKeyColumn **first_column,
                                const ActKeyColumn **last_column)
 {
-  if (keylist->is_runtime_initialized) {
-    *first_column = keylist->runtime.key_columns.data();
-    *last_column = &keylist->runtime.key_columns[keylist->column_len - 1];
+  if (keylist.is_runtime_initialized) {
+    *first_column = keylist.runtime.key_columns.data();
+    *last_column = &keylist.runtime.key_columns[keylist.column_len - 1];
   }
   else {
-    *first_column = keylist->key_columns.first();
-    *last_column = keylist->key_columns.last();
+    *first_column = keylist.key_columns.first();
+    *last_column = keylist.key_columns.last();
   }
 }
 
-bool ED_keylist_all_keys_frame_range(const AnimKeylist *keylist, Bounds<float> *r_frame_range)
+bool ED_keylist_all_keys_frame_range(const AnimKeylist &keylist, Bounds<float> *r_frame_range)
 {
   BLI_assert(r_frame_range);
 
@@ -380,7 +380,7 @@ bool ED_keylist_all_keys_frame_range(const AnimKeylist *keylist, Bounds<float> *
   return true;
 }
 
-bool ED_keylist_selected_keys_frame_range(const AnimKeylist *keylist, Bounds<float> *r_frame_range)
+bool ED_keylist_selected_keys_frame_range(const AnimKeylist &keylist, Bounds<float> *r_frame_range)
 {
   BLI_assert(r_frame_range);
 
@@ -416,18 +416,18 @@ struct BezTripleChain {
 };
 
 /* Categorize the interpolation & handle type of the keyframe. */
-static eKeyframeHandleDrawOpts bezt_handle_type(const BezTriple *bezt)
+static eKeyframeHandleDrawOpts bezt_handle_type(const BezTriple &bezt)
 {
-  if (bezt->h1 == HD_AUTO_ANIM && bezt->h2 == HD_AUTO_ANIM) {
+  if (bezt.h1 == HD_AUTO_ANIM && bezt.h2 == HD_AUTO_ANIM) {
     return KEYFRAME_HANDLE_AUTO_CLAMP;
   }
-  if (ELEM(bezt->h1, HD_AUTO_ANIM, HD_AUTO) && ELEM(bezt->h2, HD_AUTO_ANIM, HD_AUTO)) {
+  if (ELEM(bezt.h1, HD_AUTO_ANIM, HD_AUTO) && ELEM(bezt.h2, HD_AUTO_ANIM, HD_AUTO)) {
     return KEYFRAME_HANDLE_AUTO;
   }
-  if (bezt->h1 == HD_VECT && bezt->h2 == HD_VECT) {
+  if (bezt.h1 == HD_VECT && bezt.h2 == HD_VECT) {
     return KEYFRAME_HANDLE_VECTOR;
   }
-  if (ELEM(HD_FREE, bezt->h1, bezt->h2)) {
+  if (ELEM(HD_FREE, bezt.h1, bezt.h2)) {
     return KEYFRAME_HANDLE_FREE;
   }
   return KEYFRAME_HANDLE_ALIGNED;
@@ -436,21 +436,21 @@ static eKeyframeHandleDrawOpts bezt_handle_type(const BezTriple *bezt)
 /* Determine if the keyframe is an extreme by comparing with neighbors.
  * Ends of fixed-value sections and of the whole curve are also marked.
  */
-static eKeyframeExtremeDrawOpts bezt_extreme_type(const BezTripleChain *chain)
+static eKeyframeExtremeDrawOpts bezt_extreme_type(const BezTripleChain &chain)
 {
-  if (chain->prev == nullptr && chain->next == nullptr) {
+  if (chain.prev == nullptr && chain.next == nullptr) {
     return KEYFRAME_EXTREME_NONE;
   }
 
   /* Keyframe values for the current one and neighbors. */
-  const float cur_y = chain->cur->vec[1][1];
+  const float cur_y = chain.cur->vec[1][1];
   float prev_y = cur_y, next_y = cur_y;
 
-  if (chain->prev && !IS_EQF(cur_y, chain->prev->vec[1][1])) {
-    prev_y = chain->prev->vec[1][1];
+  if (chain.prev && !IS_EQF(cur_y, chain.prev->vec[1][1])) {
+    prev_y = chain.prev->vec[1][1];
   }
-  if (chain->next && !IS_EQF(cur_y, chain->next->vec[1][1])) {
-    next_y = chain->next->vec[1][1];
+  if (chain.next && !IS_EQF(cur_y, chain.next->vec[1][1])) {
+    next_y = chain.next->vec[1][1];
   }
 
   /* Static hold. */
@@ -464,10 +464,10 @@ static eKeyframeExtremeDrawOpts bezt_extreme_type(const BezTripleChain *chain)
   }
 
   /* Bezier handle values for the overshoot check. */
-  const bool l_bezier = chain->prev && chain->prev->ipo == BEZT_IPO_BEZ;
-  const bool r_bezier = chain->next && chain->cur->ipo == BEZT_IPO_BEZ;
-  const float handle_l = l_bezier ? chain->cur->vec[0][1] : cur_y;
-  const float handle_r = r_bezier ? chain->cur->vec[2][1] : cur_y;
+  const bool l_bezier = chain.prev && chain.prev->ipo == BEZT_IPO_BEZ;
+  const bool r_bezier = chain.next && chain.cur->ipo == BEZT_IPO_BEZ;
+  const float handle_l = l_bezier ? chain.cur->vec[0][1] : cur_y;
+  const float handle_r = r_bezier ? chain.cur->vec[2][1] : cur_y;
 
   /* Detect extremes. One of the neighbors is allowed to be equal to current. */
   if (prev_y < cur_y || next_y < cur_y) {
@@ -490,28 +490,28 @@ static eKeyframeExtremeDrawOpts bezt_extreme_type(const BezTripleChain *chain)
 /* New node callback used for building ActKeyColumns from BezTripleChain */
 static ActKeyColumn *nalloc_ak_bezt(void *data)
 {
-  ActKeyColumn *ak = MEM_new_zeroed<ActKeyColumn>("ActKeyColumn");
-  const BezTripleChain *chain = static_cast<const BezTripleChain *>(data);
-  const BezTriple *bezt = chain->cur;
+  ActKeyColumn &ak = *MEM_new_zeroed<ActKeyColumn>("ActKeyColumn");
+  const BezTripleChain &chain = *static_cast<const BezTripleChain *>(data);
+  const BezTriple *bezt = chain.cur;
 
   /* store settings based on state of BezTriple */
-  ak->cfra = bezt->vec[1][0];
-  ak->sel = BEZT_ISSEL_ANY(bezt) ? SELECT : 0;
-  ak->key_type = BEZKEYTYPE(bezt);
-  ak->handle_type = bezt_handle_type(bezt);
-  ak->extreme_type = bezt_extreme_type(chain);
+  ak.cfra = bezt->vec[1][0];
+  ak.sel = BEZT_ISSEL_ANY(bezt) ? SELECT : 0;
+  ak.key_type = BEZKEYTYPE(bezt);
+  ak.handle_type = bezt_handle_type(*bezt);
+  ak.extreme_type = bezt_extreme_type(chain);
 
   /* count keyframes in this column */
-  ak->totkey = 1;
+  ak.totkey = 1;
 
-  return ak;
+  return &ak;
 }
 
 /* Node updater callback used for building ActKeyColumns from BezTripleChain */
 static void nupdate_ak_bezt(ActKeyColumn *ak, void *data)
 {
-  const BezTripleChain *chain = static_cast<const BezTripleChain *>(data);
-  const BezTriple *bezt = chain->cur;
+  const BezTripleChain &chain = *static_cast<const BezTripleChain *>(data);
+  const BezTriple *bezt = chain.cur;
 
   /* set selection status and 'touched' status */
   if (BEZT_ISSEL_ANY(bezt)) {
@@ -527,7 +527,7 @@ static void nupdate_ak_bezt(ActKeyColumn *ak, void *data)
   }
 
   /* For interpolation type, select the highest value (enum is sorted). */
-  ak->handle_type = std::max(eKeyframeHandleDrawOpts(ak->handle_type), bezt_handle_type(bezt));
+  ak->handle_type = std::max(eKeyframeHandleDrawOpts(ak->handle_type), bezt_handle_type(*bezt));
 
   /* For extremes, detect when combining different states. */
   const char new_extreme = bezt_extreme_type(chain);
@@ -547,28 +547,28 @@ static void nupdate_ak_bezt(ActKeyColumn *ak, void *data)
 /* New node callback used for building ActKeyColumns from GPencil frames */
 static ActKeyColumn *nalloc_ak_cel(void *data)
 {
-  ActKeyColumn *ak = MEM_new_zeroed<ActKeyColumn>("ActKeyColumnCel");
-  GreasePencilCel &cel = *static_cast<GreasePencilCel *>(data);
+  ActKeyColumn &ak = *MEM_new_zeroed<ActKeyColumn>("ActKeyColumnCel");
+  const GreasePencilCel &cel = *static_cast<GreasePencilCel *>(data);
 
   /* Store settings based on state of BezTriple */
-  ak->cfra = cel.frame_number;
-  ak->sel = (cel.frame.flag & SELECT) != 0;
-  ak->key_type = eBezTriple_KeyframeType(cel.frame.type);
+  ak.cfra = cel.frame_number;
+  ak.sel = (cel.frame.flag & SELECT) != 0;
+  ak.key_type = eBezTriple_KeyframeType(cel.frame.type);
 
   /* Count keyframes in this column */
-  ak->totkey = 1;
+  ak.totkey = 1;
   /* Set as visible block. */
-  ak->totblock = 1;
-  ak->block.sel = ak->sel;
-  ak->block.flag |= ACTKEYBLOCK_FLAG_GPENCIL;
+  ak.totblock = 1;
+  ak.block.sel = ak.sel;
+  ak.block.flag |= ACTKEYBLOCK_FLAG_GPENCIL;
 
-  return ak;
+  return &ak;
 }
 
 /* Node updater callback used for building ActKeyColumns from GPencil frames */
 static void nupdate_ak_cel(ActKeyColumn *ak, void *data)
 {
-  GreasePencilCel &cel = *static_cast<GreasePencilCel *>(data);
+  const GreasePencilCel &cel = *static_cast<GreasePencilCel *>(data);
 
   /* Update selection status. */
   if (cel.frame.flag & GP_FRAME_SELECTED) {
@@ -588,31 +588,31 @@ static void nupdate_ak_cel(ActKeyColumn *ak, void *data)
 /* New node callback used for building ActKeyColumns from GPencil frames. */
 static ActKeyColumn *nalloc_ak_gpframe(void *data)
 {
-  ActKeyColumn *ak = MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
-  const bGPDframe *gpf = static_cast<bGPDframe *>(data);
+  ActKeyColumn &ak = *MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
+  const bGPDframe &gpf = *static_cast<bGPDframe *>(data);
 
   /* store settings based on state of BezTriple */
-  ak->cfra = gpf->framenum;
-  ak->sel = (gpf->flag & GP_FRAME_SELECT) ? SELECT : 0;
-  ak->key_type = eBezTriple_KeyframeType(gpf->key_type);
+  ak.cfra = gpf.framenum;
+  ak.sel = (gpf.flag & GP_FRAME_SELECT) ? SELECT : 0;
+  ak.key_type = eBezTriple_KeyframeType(gpf.key_type);
 
   /* Count keyframes in this column. */
-  ak->totkey = 1;
+  ak.totkey = 1;
   /* Set as visible block. */
-  ak->totblock = 1;
-  ak->block.sel = ak->sel;
-  ak->block.flag |= ACTKEYBLOCK_FLAG_GPENCIL;
+  ak.totblock = 1;
+  ak.block.sel = ak.sel;
+  ak.block.flag |= ACTKEYBLOCK_FLAG_GPENCIL;
 
-  return ak;
+  return &ak;
 }
 
 /* Node updater callback used for building ActKeyColumns from GPencil frames. */
 static void nupdate_ak_gpframe(ActKeyColumn *ak, void *data)
 {
-  bGPDframe *gpf = static_cast<bGPDframe *>(data);
+  const bGPDframe &gpf = *static_cast<bGPDframe *>(data);
 
   /* Set selection status and 'touched' status. */
-  if (gpf->flag & GP_FRAME_SELECT) {
+  if (gpf.flag & GP_FRAME_SELECT) {
     ak->sel = SELECT;
   }
 
@@ -620,7 +620,7 @@ static void nupdate_ak_gpframe(ActKeyColumn *ak, void *data)
 
   /* For keyframe type, 'proper' keyframes have priority over breakdowns
    * (and other types for now). */
-  if (gpf->key_type == BEZT_KEYTYPE_KEYFRAME) {
+  if (gpf.key_type == BEZT_KEYTYPE_KEYFRAME) {
     ak->key_type = BEZT_KEYTYPE_KEYFRAME;
   }
 }
@@ -637,32 +637,32 @@ struct SeqAllocateData {
 /* New node callback used for building ActKeyColumns from Sequencer keys. */
 static ActKeyColumn *nalloc_ak_seqframe(void *data)
 {
-  ActKeyColumn *ak = MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
-  const SeqAllocateData *allocate_data = static_cast<SeqAllocateData *>(data);
-  const SeqRetimingKey *timing_key = allocate_data->key;
+  ActKeyColumn &ak = *MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
+  const SeqAllocateData &allocate_data = *static_cast<SeqAllocateData *>(data);
+  const SeqRetimingKey &timing_key = *allocate_data.key;
 
   /* store settings based on state of BezTriple */
-  ak->cfra = allocate_data->timeline_frame;
-  ak->sel = (timing_key->flag & SEQ_KEY_SELECTED) ? SELECT : 0;
-  ak->key_type = eBezTriple_KeyframeType::BEZT_KEYTYPE_KEYFRAME;
+  ak.cfra = allocate_data.timeline_frame;
+  ak.sel = (timing_key.flag & SEQ_KEY_SELECTED) ? SELECT : 0;
+  ak.key_type = eBezTriple_KeyframeType::BEZT_KEYTYPE_KEYFRAME;
 
   /* Count keyframes in this column. */
-  ak->totkey = 1;
+  ak.totkey = 1;
   /* Set as visible block. */
-  ak->totblock = 1;
-  ak->block.sel = ak->sel;
-  ak->block.flag = 0;
+  ak.totblock = 1;
+  ak.block.sel = ak.sel;
+  ak.block.flag = 0;
 
-  return ak;
+  return &ak;
 }
 
 /* Node updater callback used for building ActKeyColumns from Sequencer keys. */
 static void nupdate_ak_seqframe(ActKeyColumn *ak, void *data)
 {
-  SeqAllocateData *allocate_data = static_cast<SeqAllocateData *>(data);
+  const SeqAllocateData &allocate_data = *static_cast<SeqAllocateData *>(data);
 
   /* Set selection status and 'touched' status. */
-  if (allocate_data->key->flag & SEQ_KEY_SELECTED) {
+  if (allocate_data.key->flag & SEQ_KEY_SELECTED) {
     ak->sel = SELECT;
   }
 
@@ -674,26 +674,26 @@ static void nupdate_ak_seqframe(ActKeyColumn *ak, void *data)
 /* New node callback used for building ActKeyColumns from GPencil frames */
 static ActKeyColumn *nalloc_ak_masklayshape(void *data)
 {
-  ActKeyColumn *ak = MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
-  const MaskLayerShape *masklay_shape = static_cast<const MaskLayerShape *>(data);
+  ActKeyColumn &ak = *MEM_new_zeroed<ActKeyColumn>("ActKeyColumnGPF");
+  const MaskLayerShape &masklay_shape = *static_cast<const MaskLayerShape *>(data);
 
   /* Store settings based on state of BezTriple. */
-  ak->cfra = masklay_shape->frame;
-  ak->sel = (masklay_shape->flag & MASK_SHAPE_SELECT) ? SELECT : 0;
+  ak.cfra = masklay_shape.frame;
+  ak.sel = (masklay_shape.flag & MASK_SHAPE_SELECT) ? SELECT : 0;
 
   /* Count keyframes in this column. */
-  ak->totkey = 1;
+  ak.totkey = 1;
 
-  return ak;
+  return &ak;
 }
 
 /* Node updater callback used for building ActKeyColumns from GPencil frames */
 static void nupdate_ak_masklayshape(ActKeyColumn *ak, void *data)
 {
-  MaskLayerShape *masklay_shape = static_cast<MaskLayerShape *>(data);
+  const MaskLayerShape &masklay_shape = *static_cast<MaskLayerShape *>(data);
 
   /* Set selection status and 'touched' status. */
-  if (masklay_shape->flag & MASK_SHAPE_SELECT) {
+  if (masklay_shape.flag & MASK_SHAPE_SELECT) {
     ak->sel = SELECT;
   }
 
@@ -706,22 +706,22 @@ using KeylistUpdateColumnFunction = std::function<void(ActKeyColumn *, void *)>;
 
 /* `keylist_find_neighbor_front_to_back` is called before the runtime can be initialized so we
  * cannot use bin searching. */
-static ActKeyColumn *keylist_find_neighbor_front_to_back(ActKeyColumn *cursor, float cfra)
+static ActKeyColumn &keylist_find_neighbor_front_to_back(ActKeyColumn *cursor, float cfra)
 {
   while (cursor->next && cursor->next->cfra <= cfra) {
     cursor = cursor->next;
   }
-  return cursor;
+  return *cursor;
 }
 
 /* `keylist_find_neighbor_back_to_front` is called before the runtime can be initialized so we
  * cannot use bin searching. */
-static ActKeyColumn *keylist_find_neighbor_back_to_front(ActKeyColumn *cursor, float cfra)
+static ActKeyColumn &keylist_find_neighbor_back_to_front(ActKeyColumn *cursor, float cfra)
 {
   while (cursor->prev && cursor->prev->cfra >= cfra) {
     cursor = cursor->prev;
   }
-  return cursor;
+  return *cursor;
 }
 
 /*
@@ -732,61 +732,61 @@ static ActKeyColumn *keylist_find_neighbor_back_to_front(ActKeyColumn *cursor, f
  * Typically columns are sorted by frame number so keeping track of the last_accessed_column
  * reduces searching.
  */
-static ActKeyColumn *keylist_find_exact_or_neighbor_column(AnimKeylist *keylist, float cfra)
+static ActKeyColumn *keylist_find_exact_or_neighbor_column(AnimKeylist &keylist, float cfra)
 {
-  BLI_assert(!keylist->is_runtime_initialized);
+  BLI_assert(!keylist.is_runtime_initialized);
   if (ED_keylist_is_empty(keylist)) {
     return nullptr;
   }
 
-  ActKeyColumn *cursor = keylist->last_accessed_column.value_or(keylist->key_columns.first());
+  ActKeyColumn *cursor = keylist.last_accessed_column.value_or(keylist.key_columns.first());
   if (!is_cfra_eq(cursor->cfra, cfra)) {
     const bool walking_direction_front_to_back = cursor->cfra <= cfra;
     if (walking_direction_front_to_back) {
-      cursor = keylist_find_neighbor_front_to_back(cursor, cfra);
+      cursor = &keylist_find_neighbor_front_to_back(cursor, cfra);
     }
     else {
-      cursor = keylist_find_neighbor_back_to_front(cursor, cfra);
+      cursor = &keylist_find_neighbor_back_to_front(cursor, cfra);
     }
   }
 
-  keylist->last_accessed_column = cursor;
+  keylist.last_accessed_column = cursor;
   return cursor;
 }
 
-static void keylist_add_or_update_column(AnimKeylist *keylist,
+static void keylist_add_or_update_column(AnimKeylist &keylist,
                                          float cfra,
                                          KeylistCreateColumnFunction create_func,
                                          KeylistUpdateColumnFunction update_func,
                                          void *userdata)
 {
   BLI_assert_msg(
-      !keylist->is_runtime_initialized,
+      !keylist.is_runtime_initialized,
       "Modifying AnimKeylist isn't allowed after runtime is initialized "
       "keylist->key_columns/columns_len will get out of sync with runtime.key_columns.");
   if (ED_keylist_is_empty(keylist)) {
     ActKeyColumn *key_column = create_func(userdata);
-    BLI_addhead(&keylist->key_columns, key_column);
-    keylist->column_len += 1;
-    keylist->last_accessed_column = key_column;
+    BLI_addhead(&keylist.key_columns, key_column);
+    keylist.column_len += 1;
+    keylist.last_accessed_column = key_column;
     return;
   }
 
-  ActKeyColumn *nearest = keylist_find_exact_or_neighbor_column(keylist, cfra);
-  if (is_cfra_eq(nearest->cfra, cfra)) {
-    update_func(nearest, userdata);
+  ActKeyColumn &nearest = *keylist_find_exact_or_neighbor_column(keylist, cfra);
+  if (is_cfra_eq(nearest.cfra, cfra)) {
+    update_func(&nearest, userdata);
   }
-  else if (is_cfra_lt(nearest->cfra, cfra)) {
+  else if (is_cfra_lt(nearest.cfra, cfra)) {
     ActKeyColumn *key_column = create_func(userdata);
-    BLI_insertlinkafter(&keylist->key_columns, nearest, key_column);
-    keylist->column_len += 1;
-    keylist->last_accessed_column = key_column;
+    BLI_insertlinkafter(&keylist.key_columns, &nearest, key_column);
+    keylist.column_len += 1;
+    keylist.last_accessed_column = key_column;
   }
   else {
     ActKeyColumn *key_column = create_func(userdata);
-    BLI_insertlinkbefore(&keylist->key_columns, nearest, key_column);
-    keylist->column_len += 1;
-    keylist->last_accessed_column = key_column;
+    BLI_insertlinkbefore(&keylist.key_columns, &nearest, key_column);
+    keylist.column_len += 1;
+    keylist.last_accessed_column = key_column;
   }
 }
 
@@ -798,7 +798,7 @@ static void add_bezt_to_keycolumns_list(AnimKeylist *keylist, BezTripleChain *be
   }
 
   float cfra = bezt->cur->vec[1][0];
-  keylist_add_or_update_column(keylist, cfra, nalloc_ak_bezt, nupdate_ak_bezt, bezt);
+  keylist_add_or_update_column(*keylist, cfra, nalloc_ak_bezt, nupdate_ak_bezt, bezt);
 }
 
 /* Add the given GPencil Frame to the given 'list' of Keyframes */
@@ -809,7 +809,7 @@ static void add_gpframe_to_keycolumns_list(AnimKeylist *keylist, bGPDframe *gpf)
   }
 
   float cfra = gpf->framenum;
-  keylist_add_or_update_column(keylist, cfra, nalloc_ak_gpframe, nupdate_ak_gpframe, gpf);
+  keylist_add_or_update_column(*keylist, cfra, nalloc_ak_gpframe, nupdate_ak_gpframe, gpf);
 }
 
 /* Add the given MaskLayerShape Frame to the given 'list' of Keyframes */
@@ -821,18 +821,18 @@ static void add_masklay_to_keycolumns_list(AnimKeylist *keylist, MaskLayerShape 
 
   float cfra = masklay_shape->frame;
   keylist_add_or_update_column(
-      keylist, cfra, nalloc_ak_masklayshape, nupdate_ak_masklayshape, masklay_shape);
+      *keylist, cfra, nalloc_ak_masklayshape, nupdate_ak_masklayshape, masklay_shape);
 }
 
 /* ActKeyBlocks (Long Keyframes) ------------------------------------------ */
 
 static const ActKeyBlockInfo dummy_keyblock = {0};
 
-static void compute_keyblock_data(ActKeyBlockInfo *info,
+static void compute_keyblock_data(ActKeyBlockInfo &info,
                                   const BezTriple *prev,
                                   const BezTriple *beztn)
 {
-  memset(info, 0, sizeof(ActKeyBlockInfo));
+  memset(&info, 0, sizeof(ActKeyBlockInfo));
 
   if (BEZKEYTYPE(beztn) == BEZT_KEYTYPE_MOVEHOLD) {
     /* Animator tagged a "moving hold"
@@ -841,7 +841,7 @@ static void compute_keyblock_data(ActKeyBlockInfo *info,
      *     want to be creating any phantom holds...
      */
     if (BEZKEYTYPE(prev) == BEZT_KEYTYPE_MOVEHOLD) {
-      info->flag |= ACTKEYBLOCK_FLAG_MOVING_HOLD | ACTKEYBLOCK_FLAG_ANY_HOLD;
+      info.flag |= ACTKEYBLOCK_FLAG_MOVING_HOLD | ACTKEYBLOCK_FLAG_ANY_HOLD;
     }
   }
 
@@ -863,7 +863,7 @@ static void compute_keyblock_data(ActKeyBlockInfo *info,
     }
 
     if (hold) {
-      info->flag |= ACTKEYBLOCK_FLAG_STATIC_HOLD | ACTKEYBLOCK_FLAG_ANY_HOLD;
+      info.flag |= ACTKEYBLOCK_FLAG_STATIC_HOLD | ACTKEYBLOCK_FLAG_ANY_HOLD;
     }
   }
 
@@ -872,49 +872,51 @@ static void compute_keyblock_data(ActKeyBlockInfo *info,
     case BEZT_IPO_BEZ:
       break;
     case BEZT_IPO_LIN:
-      info->flag |= ACTKEYBLOCK_FLAG_IPO_LINEAR;
+      info.flag |= ACTKEYBLOCK_FLAG_IPO_LINEAR;
       break;
     case BEZT_IPO_CONST:
-      info->flag |= ACTKEYBLOCK_FLAG_IPO_CONSTANT;
+      info.flag |= ACTKEYBLOCK_FLAG_IPO_CONSTANT;
       break;
     default:
       /* For automatic bezier interpolations, such as easings (cubic, circular, etc), and dynamic
        * (back, bounce, elastic). */
-      info->flag |= ACTKEYBLOCK_FLAG_IPO_OTHER;
+      info.flag |= ACTKEYBLOCK_FLAG_IPO_OTHER;
       break;
   }
 
-  info->sel = BEZT_ISSEL_ANY(prev) || BEZT_ISSEL_ANY(beztn);
+  info.sel = BEZT_ISSEL_ANY(prev) || BEZT_ISSEL_ANY(beztn);
 }
 
-static void add_keyblock_info(ActKeyColumn *col, const ActKeyBlockInfo *block)
+static void add_keyblock_info(ActKeyColumn &col, const ActKeyBlockInfo &block)
 {
   /* New curve and block. */
-  if (col->totcurve <= 1 && col->totblock == 0) {
-    memcpy(&col->block, block, sizeof(ActKeyBlockInfo));
+  if (col.totcurve <= 1 && col.totblock == 0) {
+    memcpy(&col.block, &block, sizeof(ActKeyBlockInfo));
   }
   /* Existing curve. */
   else {
-    col->block.conflict |= (col->block.flag ^ block->flag);
-    col->block.flag |= block->flag;
-    col->block.sel |= block->sel;
+    col.block.conflict |= (col.block.flag ^ block.flag);
+    col.block.flag |= block.flag;
+    col.block.sel |= block.sel;
   }
 
-  if (block->flag) {
-    col->totblock++;
+  if (block.flag) {
+    col.totblock++;
   }
 }
 
-static void add_bezt_to_keyblocks_list(AnimKeylist *keylist, BezTriple *bezt, const int bezt_len)
+static void add_bezt_to_keyblocks_list(AnimKeylist &keylist,
+                                       const BezTriple *bezt,
+                                       const int bezt_len)
 {
-  ActKeyColumn *col = keylist->key_columns.first();
+  ActKeyColumn *col = keylist.key_columns.first();
 
   if (bezt && bezt_len >= 2) {
     ActKeyBlockInfo block;
 
     /* Find the first key column while inserting dummy blocks. */
     for (; col != nullptr && is_cfra_lt(col->cfra, bezt[0].vec[1][0]); col = col->next) {
-      add_keyblock_info(col, &dummy_keyblock);
+      add_keyblock_info(*col, dummy_keyblock);
     }
 
     BLI_assert(col != nullptr);
@@ -933,7 +935,7 @@ static void add_bezt_to_keyblocks_list(AnimKeylist *keylist, BezTriple *bezt, co
           col = newcol;
           /* The previous keyblock is garbage too. */
           if (col->prev != nullptr) {
-            add_keyblock_info(col->prev, &dummy_keyblock);
+            add_keyblock_info(*col->prev, dummy_keyblock);
           }
         }
 
@@ -946,10 +948,10 @@ static void add_bezt_to_keyblocks_list(AnimKeylist *keylist, BezTriple *bezt, co
        * transformation is confirmed. */
       // BLI_assert(is_cfra_eq(col->cfra, bezt[0].vec[1][0]));
 
-      compute_keyblock_data(&block, bezt, bezt + 1);
+      compute_keyblock_data(block, bezt, bezt + 1);
 
       for (; col != nullptr && is_cfra_lt(col->cfra, bezt[1].vec[1][0]); col = col->next) {
-        add_keyblock_info(col, &block);
+        add_keyblock_info(*col, block);
       }
 
       BLI_assert(col != nullptr);
@@ -958,7 +960,7 @@ static void add_bezt_to_keyblocks_list(AnimKeylist *keylist, BezTriple *bezt, co
 
   /* Insert dummy blocks at the end. */
   for (; col != nullptr; col = col->next) {
-    add_keyblock_info(col, &dummy_keyblock);
+    add_keyblock_info(*col, dummy_keyblock);
   }
 }
 
@@ -967,19 +969,19 @@ static void add_bezt_to_keyblocks_list(AnimKeylist *keylist, BezTriple *bezt, co
  * This must be called even by animation sources that don't generate
  * keyblocks to keep the data structure consistent after adding columns.
  */
-static void update_keyblocks(AnimKeylist *keylist, BezTriple *bezt, const int bezt_len)
+static void update_keyblocks(AnimKeylist &keylist, const BezTriple *bezt, const int bezt_len)
 {
   /* Find the curve count. */
   int max_curve = 0;
 
-  for (ActKeyColumn &col : keylist->key_columns) {
+  for (const ActKeyColumn &col : keylist.key_columns) {
     max_curve = std::max(max_curve, int(col.totcurve));
   }
 
   /* Propagate blocks to inserted keys. */
-  ActKeyColumn *prev_ready = nullptr;
+  const ActKeyColumn *prev_ready = nullptr;
 
-  for (ActKeyColumn &col : keylist->key_columns) {
+  for (ActKeyColumn &col : keylist.key_columns) {
     /* Pre-existing column. */
     if (col.totcurve > 0) {
       prev_ready = &col;
@@ -1004,14 +1006,14 @@ bool actkeyblock_is_valid(const ActKeyColumn *ac)
   return ac != nullptr && ac->next != nullptr && ac->totblock > 0;
 }
 
-int actkeyblock_get_valid_hold(const ActKeyColumn *ac)
+int actkeyblock_get_valid_hold(const ActKeyColumn &ac)
 {
-  if (!actkeyblock_is_valid(ac)) {
+  if (!actkeyblock_is_valid(&ac)) {
     return 0;
   }
 
   const int hold_mask = (ACTKEYBLOCK_FLAG_ANY_HOLD | ACTKEYBLOCK_FLAG_STATIC_HOLD);
-  return (ac->block.flag & ~ac->block.conflict) & hold_mask;
+  return (ac.block.flag & ~ac.block.conflict) & hold_mask;
 }
 
 /* *************************** Keyframe List Conversions *************************** */
@@ -1029,7 +1031,7 @@ void summary_to_keylist(bAnimContext *ac,
 
   /* Get F-Curves to take keyframes from. */
   const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE;
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, ac->datatype);
+  ANIM_animdata_filter(*ac, &anim_data, filter, ac->data, ac->datatype);
 
   /* Loop through each F-Curve, grabbing the keyframes. */
   for (const bAnimListElem &ale : anim_data) {
@@ -1045,7 +1047,7 @@ void summary_to_keylist(bAnimContext *ac,
                           keylist,
                           saction_flag,
                           range,
-                          ANIM_nla_mapping_allowed(&ale));
+                          ANIM_nla_mapping_allowed(ale));
         break;
       case ALE_MASKLAY:
         mask_to_keylist(ac->ads, static_cast<MaskLayer *>(ale.data), keylist);
@@ -1055,14 +1057,14 @@ void summary_to_keylist(bAnimContext *ac,
         break;
       case ALE_GREASE_PENCIL_CEL:
         grease_pencil_cels_to_keylist(
-            ale.adt, static_cast<const GreasePencilLayer *>(ale.data), keylist, saction_flag);
+            ale.adt, *static_cast<const GreasePencilLayer *>(ale.data), keylist, saction_flag);
         break;
       default:
         break;
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 void action_slot_summary_to_keylist(bAnimContext *ac,
@@ -1111,10 +1113,10 @@ void action_slot_summary_to_keylist(bAnimContext *ac,
                       keylist,
                       saction_flag,
                       range,
-                      ANIM_nla_mapping_allowed(&ale));
+                      ANIM_nla_mapping_allowed(ale));
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 void scene_to_keylist(
@@ -1144,7 +1146,7 @@ void scene_to_keylist(
   /* Get F-Curves to take keyframes from. */
   const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
 
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
 
   /* Loop through each F-Curve, grabbing the keyframes. */
   for (const bAnimListElem &ale : anim_data) {
@@ -1153,10 +1155,10 @@ void scene_to_keylist(
                       keylist,
                       saction_flag,
                       range,
-                      ANIM_nla_mapping_allowed(&ale));
+                      ANIM_nla_mapping_allowed(ale));
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 void ob_to_keylist(
@@ -1188,7 +1190,7 @@ void ob_to_keylist(
 
   /* Get F-Curves to take keyframes from. */
   const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
 
   /* Loop through each F-Curve, grabbing the keyframes. */
   for (const bAnimListElem &ale : anim_data) {
@@ -1197,10 +1199,10 @@ void ob_to_keylist(
                       keylist,
                       saction_flag,
                       range,
-                      ANIM_nla_mapping_allowed(&ale));
+                      ANIM_nla_mapping_allowed(ale));
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 void cachefile_to_keylist(bDopeSheet *ads,
@@ -1229,7 +1231,7 @@ void cachefile_to_keylist(bDopeSheet *ads,
   /* Get F-Curves to take keyframes from. */
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
 
   /* Loop through each F-Curve, grabbing the keyframes. */
   for (const bAnimListElem &ale : anim_data) {
@@ -1238,28 +1240,28 @@ void cachefile_to_keylist(bDopeSheet *ads,
                       keylist,
                       saction_flag,
                       {-FLT_MAX, FLT_MAX},
-                      ANIM_nla_mapping_allowed(&ale));
+                      ANIM_nla_mapping_allowed(ale));
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static inline void set_up_beztriple_chain(BezTripleChain &chain,
-                                          const FCurve *fcu,
+                                          const FCurve &fcu,
                                           const int key_index,
                                           const bool do_extremes,
                                           const bool is_cyclic)
 {
-  chain.cur = &fcu->bezt[key_index];
+  chain.cur = &fcu.bezt[key_index];
 
   /* Neighbor columns, accounting for being cyclic. */
   if (do_extremes) {
-    chain.prev = (key_index > 0) ? &fcu->bezt[key_index - 1] :
-                 is_cyclic       ? &fcu->bezt[fcu->totvert - 2] :
+    chain.prev = (key_index > 0) ? &fcu.bezt[key_index - 1] :
+                 is_cyclic       ? &fcu.bezt[fcu.totvert - 2] :
                                    nullptr;
-    chain.next = (key_index + 1 < fcu->totvert) ? &fcu->bezt[key_index + 1] :
-                 is_cyclic                      ? &fcu->bezt[1] :
-                                                  nullptr;
+    chain.next = (key_index + 1 < fcu.totvert) ? &fcu.bezt[key_index + 1] :
+                 is_cyclic                     ? &fcu.bezt[1] :
+                                                 nullptr;
   }
 }
 
@@ -1280,7 +1282,7 @@ void fcurve_to_keylist(AnimData *adt,
   if (!fcu || fcu->totvert == 0 || !fcu->bezt) {
     return;
   }
-  keylist_reset_last_accessed(keylist);
+  keylist_reset_last_accessed(*keylist);
 
   if (use_nla_remapping) {
     ANIM_nla_mapping_apply_fcurve(adt, fcu, false, false);
@@ -1317,20 +1319,20 @@ void fcurve_to_keylist(AnimData *adt,
       continue;
     }
     math::min_max(v, index_bounds.min, index_bounds.max);
-    set_up_beztriple_chain(chain, fcu, v, do_extremes, is_cyclic);
+    set_up_beztriple_chain(chain, *fcu, v, do_extremes, is_cyclic);
 
     add_bezt_to_keycolumns_list(keylist, &chain);
   }
 
   if (left_outside_key_index >= 0) {
-    set_up_beztriple_chain(chain, fcu, left_outside_key_index, do_extremes, is_cyclic);
+    set_up_beztriple_chain(chain, *fcu, left_outside_key_index, do_extremes, is_cyclic);
     add_bezt_to_keycolumns_list(keylist, &chain);
     /* Checking min and max because the FCurve might not be sorted. */
     index_bounds.min = math::min(index_bounds.min, left_outside_key_index);
     index_bounds.max = math::max(index_bounds.max, left_outside_key_index);
   }
   if (right_outside_key_index >= 0) {
-    set_up_beztriple_chain(chain, fcu, right_outside_key_index, do_extremes, is_cyclic);
+    set_up_beztriple_chain(chain, *fcu, right_outside_key_index, do_extremes, is_cyclic);
     add_bezt_to_keycolumns_list(keylist, &chain);
     index_bounds.min = math::min(index_bounds.min, right_outside_key_index);
     index_bounds.max = math::max(index_bounds.max, right_outside_key_index);
@@ -1339,7 +1341,7 @@ void fcurve_to_keylist(AnimData *adt,
    * is a valid configuration in this case though. */
   if (index_bounds.min <= index_bounds.max) {
     update_keyblocks(
-        keylist, &fcu->bezt[index_bounds.min], (index_bounds.max + 1) - index_bounds.min);
+        *keylist, &fcu->bezt[index_bounds.min], (index_bounds.max + 1) - index_bounds.min);
   }
 
   if (use_nla_remapping) {
@@ -1382,7 +1384,10 @@ void action_to_keylist(
   }
 }
 
-void gpencil_to_keylist(bDopeSheet *ads, bGPdata *gpd, AnimKeylist *keylist, const bool active)
+void gpencil_to_keylist(const bDopeSheet *ads,
+                        bGPdata *gpd,
+                        AnimKeylist *keylist,
+                        const bool active)
 {
   if (!gpd || !keylist) {
     return;
@@ -1399,7 +1404,7 @@ void gpencil_to_keylist(bDopeSheet *ads, bGPdata *gpd, AnimKeylist *keylist, con
   }
 }
 
-void grease_pencil_data_block_to_keylist(AnimData *adt,
+void grease_pencil_data_block_to_keylist(const AnimData *adt,
                                          const GreasePencil *grease_pencil,
                                          AnimKeylist *keylist,
                                          const int saction_flag,
@@ -1410,22 +1415,22 @@ void grease_pencil_data_block_to_keylist(AnimData *adt,
   }
 
   if (active_layer_only && grease_pencil->has_active_layer()) {
-    grease_pencil_cels_to_keylist(adt, grease_pencil->get_active_layer(), keylist, saction_flag);
+    grease_pencil_cels_to_keylist(adt, *grease_pencil->get_active_layer(), keylist, saction_flag);
     return;
   }
 
   for (const bke::greasepencil::Layer *layer : grease_pencil->layers()) {
-    grease_pencil_cels_to_keylist(adt, layer, keylist, saction_flag);
+    grease_pencil_cels_to_keylist(adt, *layer, keylist, saction_flag);
   }
 }
 
-void grease_pencil_cels_to_keylist(AnimData * /*adt*/,
-                                   const GreasePencilLayer *gpl,
+void grease_pencil_cels_to_keylist(const AnimData * /*adt*/,
+                                   const GreasePencilLayer &gpl,
                                    AnimKeylist *keylist,
                                    int /*saction_flag*/)
 {
   using namespace blender::bke::greasepencil;
-  const Layer &layer = gpl->wrap();
+  const Layer &layer = gpl.wrap();
   for (auto item : layer.frames().items()) {
     GreasePencilCel cel{};
     cel.frame_number = item.key;
@@ -1433,11 +1438,11 @@ void grease_pencil_cels_to_keylist(AnimData * /*adt*/,
 
     float cfra = float(item.key);
     keylist_add_or_update_column(
-        keylist, cfra, nalloc_ak_cel, nupdate_ak_cel, static_cast<void *>(&cel));
+        *keylist, cfra, nalloc_ak_cel, nupdate_ak_cel, static_cast<void *>(&cel));
   }
 }
 
-void grease_pencil_layer_group_to_keylist(AnimData *adt,
+void grease_pencil_layer_group_to_keylist(const AnimData *adt,
                                           const GreasePencilLayerTreeGroup *layer_group,
                                           AnimKeylist *keylist,
                                           const int saction_flag)
@@ -1452,53 +1457,53 @@ void grease_pencil_layer_group_to_keylist(AnimData *adt,
       grease_pencil_layer_group_to_keylist(adt, &node.as_group(), keylist, saction_flag);
     }
     else if (node.is_layer()) {
-      grease_pencil_cels_to_keylist(adt, &node.as_layer(), keylist, saction_flag);
+      grease_pencil_cels_to_keylist(adt, node.as_layer(), keylist, saction_flag);
     }
   }
 }
 
-void gpl_to_keylist(bDopeSheet * /*ads*/, bGPDlayer *gpl, AnimKeylist *keylist)
+void gpl_to_keylist(const bDopeSheet * /*ads*/, bGPDlayer *gpl, AnimKeylist *keylist)
 {
   if (!gpl || !keylist) {
     return;
   }
 
-  keylist_reset_last_accessed(keylist);
+  keylist_reset_last_accessed(*keylist);
   /* Although the frames should already be in an ordered list,
    * they are not suitable for displaying yet. */
   for (bGPDframe &gpf : gpl->frames) {
     add_gpframe_to_keycolumns_list(keylist, &gpf);
   }
 
-  update_keyblocks(keylist, nullptr, 0);
+  update_keyblocks(*keylist, nullptr, 0);
 }
 
-void mask_to_keylist(bDopeSheet * /*ads*/, MaskLayer *masklay, AnimKeylist *keylist)
+void mask_to_keylist(const bDopeSheet * /*ads*/, MaskLayer *masklay, AnimKeylist *keylist)
 {
   if (!masklay || !keylist) {
     return;
   }
-  keylist_reset_last_accessed(keylist);
+  keylist_reset_last_accessed(*keylist);
   for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
     add_masklay_to_keycolumns_list(keylist, &masklay_shape);
   }
 
-  update_keyblocks(keylist, nullptr, 0);
+  update_keyblocks(*keylist, nullptr, 0);
 }
 
-void sequencer_strip_to_keylist(const Strip &strip, AnimKeylist &keylist, Scene &scene)
+void sequencer_strip_to_keylist(const Strip &strip, AnimKeylist &keylist, const Scene &scene)
 {
-  if (!seq::retiming_has_keys(&strip)) {
+  if (!seq::retiming_has_keys(strip)) {
     return;
   }
-  keylist_reset_last_accessed(&keylist);
-  for (const SeqRetimingKey &retime_key : seq::retiming_keys_get(&strip)) {
-    const float cfra = seq::retiming_key_frame_get(&scene, &strip, &retime_key);
+  keylist_reset_last_accessed(keylist);
+  for (const SeqRetimingKey &retime_key : seq::retiming_keys_get(strip)) {
+    const float cfra = seq::retiming_key_frame_get(scene, strip, retime_key);
     SeqAllocateData allocate_data = {&retime_key, cfra};
     keylist_add_or_update_column(
-        &keylist, cfra, nalloc_ak_seqframe, nupdate_ak_seqframe, &allocate_data);
+        keylist, cfra, nalloc_ak_seqframe, nupdate_ak_seqframe, &allocate_data);
   }
-  update_keyblocks(&keylist, nullptr, 0);
+  update_keyblocks(keylist, nullptr, 0);
 }
 
 }  // namespace blender

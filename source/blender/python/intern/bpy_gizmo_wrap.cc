@@ -37,7 +37,7 @@ namespace blender {
 /** \name Gizmo
  * \{ */
 
-static bool bpy_gizmotype_target_property_def(wmGizmoType *gzt, PyObject *item)
+static bool bpy_gizmotype_target_property_def(wmGizmoType &gzt, PyObject *item)
 {
   /* NOTE: names based on `rna_rna.cc`. */
   PyObject *empty_tuple = PyTuple_New(0);
@@ -92,17 +92,17 @@ fail:
   return false;
 }
 
-static void gizmo_properties_init(wmGizmoType *gzt)
+static void gizmo_properties_init(wmGizmoType &gzt)
 {
-  PyTypeObject *py_class = static_cast<PyTypeObject *>(gzt->rna_ext.data);
-  RNA_struct_blender_type_set(gzt->rna_ext.srna, gzt);
+  PyTypeObject &py_class = *static_cast<PyTypeObject *>(gzt.rna_ext.data);
+  RNA_struct_blender_type_set(*gzt.rna_ext.srna, &gzt);
 
   /* only call this so pyrna_deferred_register_class gives a useful error
    * WM_operatortype_append_ptr will call RNA_def_struct_identifier
    * later */
-  RNA_def_struct_identifier_no_struct_map(gzt->srna, gzt->idname);
+  RNA_def_struct_identifier_no_struct_map(*gzt.srna, gzt.idname);
 
-  if (pyrna_deferred_register_class(gzt->srna, py_class) != 0) {
+  if (pyrna_deferred_register_class(*gzt.srna, &py_class) != 0) {
     PyErr_Print(); /* failed to register operator props */
   }
 
@@ -111,7 +111,7 @@ static void gizmo_properties_init(wmGizmoType *gzt)
     /* NOTE(@ideasman42): Picky developers will notice that `bl_targets`
      * won't work with inheritance get direct from the dict to avoid
      * raising a load of attribute errors (yes this isn't ideal). */
-    PyObject *py_class_dict = py_class->tp_dict;
+    PyObject *py_class_dict = py_class.tp_dict;
     PyObject *bl_target_properties = PyDict_GetItem(py_class_dict,
                                                     bpy_intern_str_bl_target_properties);
 
@@ -141,23 +141,23 @@ static void gizmo_properties_init(wmGizmoType *gzt)
   }
 }
 
-void BPY_RNA_gizmo_wrapper(wmGizmoType *gzt, void *userdata)
+void BPY_RNA_gizmo_wrapper(wmGizmoType &gzt, void *userdata)
 {
   /* take care not to overwrite anything set in
    * #WM_gizmomaptype_group_link_ptr before `opfunc()` is called. */
-  StructRNA *srna = gzt->srna;
-  *gzt = *(static_cast<wmGizmoType *>(userdata));
-  gzt->srna = srna; /* restore */
+  StructRNA *srna = gzt.srna;
+  gzt = *(static_cast<wmGizmoType *>(userdata));
+  gzt.srna = srna; /* restore */
 
 /* don't do translations here yet */
 #if 0
   /* Use i18n context from rna_ext.srna if possible (py gizmo-groups). */
   if (gt->rna_ext.srna) {
-    RNA_def_struct_translation_context(gt->srna, RNA_struct_translation_context(gt->rna_ext.srna));
+    RNA_def_struct_translation_context(*gt->srna, RNA_struct_translation_context(*gt->rna_ext.srna));
   }
 #endif
 
-  gzt->struct_size = sizeof(wmGizmo);
+  gzt.struct_size = sizeof(wmGizmo);
 
   gizmo_properties_init(gzt);
 }
@@ -168,35 +168,35 @@ void BPY_RNA_gizmo_wrapper(wmGizmoType *gzt, void *userdata)
 /** \name Gizmo Group
  * \{ */
 
-static void gizmogroup_properties_init(wmGizmoGroupType *gzgt)
+static void gizmogroup_properties_init(wmGizmoGroupType &gzgt)
 {
-  PyTypeObject *py_class = static_cast<PyTypeObject *>(gzgt->rna_ext.data);
-  RNA_struct_blender_type_set(gzgt->rna_ext.srna, gzgt);
+  PyTypeObject *py_class = static_cast<PyTypeObject *>(gzgt.rna_ext.data);
+  RNA_struct_blender_type_set(*gzgt.rna_ext.srna, &gzgt);
 
   /* only call this so pyrna_deferred_register_class gives a useful error
    * WM_operatortype_append_ptr will call RNA_def_struct_identifier
    * later */
-  RNA_def_struct_identifier_no_struct_map(gzgt->srna, gzgt->idname);
+  RNA_def_struct_identifier_no_struct_map(*gzgt.srna, gzgt.idname);
 
-  if (pyrna_deferred_register_class(gzgt->srna, py_class) != 0) {
+  if (pyrna_deferred_register_class(*gzgt.srna, py_class) != 0) {
     PyErr_Print(); /* failed to register operator props */
   }
 }
 
-void BPY_RNA_gizmogroup_wrapper(wmGizmoGroupType *gzgt, void *userdata)
+void BPY_RNA_gizmogroup_wrapper(wmGizmoGroupType &gzgt, void *userdata)
 {
   /* take care not to overwrite anything set in
    * WM_gizmomaptype_group_link_ptr before opfunc() is called */
-  StructRNA *srna = gzgt->srna;
-  *gzgt = *(static_cast<wmGizmoGroupType *>(userdata));
-  gzgt->srna = srna; /* restore */
+  StructRNA *srna = gzgt.srna;
+  gzgt = *(static_cast<wmGizmoGroupType *>(userdata));
+  gzgt.srna = srna; /* restore */
 
 /* don't do translations here yet */
 #if 0
   /* Use i18n context from rna_ext.srna if possible (py gizmo-groups). */
-  if (gzgt->rna_ext.srna) {
-    RNA_def_struct_translation_context(gzgt->srna,
-                                       RNA_struct_translation_context(gzgt->rna_ext.srna));
+  if (gzgt.rna_ext.srna) {
+    RNA_def_struct_translation_context(*gzgt.srna,
+                                       RNA_struct_translation_context(*gzgt.rna_ext.srna));
   }
 #endif
 

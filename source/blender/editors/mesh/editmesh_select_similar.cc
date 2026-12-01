@@ -123,28 +123,28 @@ enum {
  * In other words, if we need to keep iterating over the objects or we can
  * just go ahead and select all the objects.
  */
-static bool face_data_value_set(BMFace *face, const int hflag, int *r_value)
+static bool face_data_value_set(const BMFace *face, const int hflag, int &r_value)
 {
   if (BM_elem_flag_test(face, hflag)) {
-    *r_value |= SIMFACE_DATA_TRUE;
+    r_value |= SIMFACE_DATA_TRUE;
   }
   else {
-    *r_value |= SIMFACE_DATA_FALSE;
+    r_value |= SIMFACE_DATA_FALSE;
   }
 
-  return *r_value != SIMFACE_DATA_ALL;
+  return r_value != SIMFACE_DATA_ALL;
 }
 
 /**
  * World space normalized plane from a face.
  */
-static void face_to_plane(const Object *ob, BMFace *face, float r_plane[4])
+static void face_to_plane(const Object &ob, BMFace *face, float r_plane[4])
 {
   float normal[3], co[3];
   copy_v3_v3(normal, face->no);
-  mul_transposed_mat3_m4_v3(ob->world_to_object().ptr(), normal);
+  mul_transposed_mat3_m4_v3(ob.world_to_object().ptr(), normal);
   normalize_v3(normal);
-  mul_v3_m4v3(co, ob->object_to_world().ptr(), BM_FACE_FIRST_LOOP(face)->v->co);
+  mul_v3_m4v3(co, ob.object_to_world().ptr(), BM_FACE_FIRST_LOOP(face)->v->co);
   plane_from_point_normal_v3(r_plane, co, normal);
 }
 
@@ -152,24 +152,24 @@ static void face_to_plane(const Object *ob, BMFace *face, float r_plane[4])
  *  -SIMFACE_AREA
  *  -SIMFACE_PERIMETER
  */
-static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus similar_face_select_exec(const bContext &C, wmOperator &op)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  const int type = RNA_enum_get(op->ptr, "type");
-  const float thresh = RNA_float_get(op->ptr, "threshold");
+  const int type = RNA_enum_get(op.ptr, "type");
+  const float thresh = RNA_float_get(op.ptr, "threshold");
   const float thresh_radians = thresh * float(M_PI);
-  const int compare = RNA_enum_get(op->ptr, "compare");
+  const int compare = RNA_enum_get(op.ptr, "compare");
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(C));
 
   bool any_face_selected = false;
   for (Object *ob : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
-    if (bm->totfacesel == 0) {
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
+    if (bm.totfacesel == 0) {
       continue;
     }
     any_face_selected = true;
@@ -177,7 +177,7 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
   }
 
   if (!any_face_selected) {
-    BKE_report(op->reports, RPT_ERROR, "No face selected");
+    BKE_report(op.reports, RPT_ERROR, "No face selected");
     return OPERATOR_CANCELLED;
   }
 
@@ -198,11 +198,11 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
 
   int tree_index = 0;
   for (Object *ob : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
     Material ***material_array = nullptr;
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
 
-    if (bm->totfacesel == 0) {
+    if (bm.totfacesel == 0) {
       continue;
     }
 
@@ -215,12 +215,11 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
         if (ob->totcol == 0) {
           continue;
         }
-        material_array = BKE_object_material_array_p(ob);
+        material_array = BKE_object_material_array_p(*ob);
         break;
       }
       case SIMFACE_FREESTYLE: {
-        custom_data_offset = CustomData_get_offset_named(
-            &bm->pdata, CD_PROP_BOOL, "freestyle_face");
+        custom_data_offset = CustomData_get_offset_named(bm.pdata, CD_PROP_BOOL, "freestyle_face");
         if (custom_data_offset == -1) {
           face_data_value |= SIMFACE_DATA_FALSE;
           continue;
@@ -232,14 +231,14 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
     BMFace *face; /* Mesh face. */
     BMIter iter;  /* Selected faces iterator. */
 
-    BM_ITER_MESH (face, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (face, &iter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(face, BM_ELEM_SELECT)) {
         switch (type) {
           case SIMFACE_SIDES:
             sides_set.add(face->len);
             break;
           case SIMFACE_MATERIAL: {
-            Material *material = (*material_array)[face->mat_nr];
+            const Material *material = (*material_array)[face->mat_nr];
             if (material != nullptr) {
               materials_set.add(material);
             }
@@ -265,12 +264,12 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           }
           case SIMFACE_COPLANAR: {
             float plane[4];
-            face_to_plane(ob, face, plane);
+            face_to_plane(*ob, face, plane);
             points_4d.add(plane, tree_index++);
             break;
           }
           case SIMFACE_SMOOTH: {
-            if (!face_data_value_set(face, BM_ELEM_SMOOTH, &face_data_value)) {
+            if (!face_data_value_set(face, BM_ELEM_SMOOTH, face_data_value)) {
               goto face_select_all;
             }
             break;
@@ -317,7 +316,7 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
   }
 
   for (Object *ob : objects) {
-    EditMesh *em = BKE_editmesh_from_object(ob);
+    const EditMesh *em = BKE_editmesh_from_object(*ob);
     BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
     Material ***material_array = nullptr;
@@ -331,12 +330,12 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
         if (ob->totcol == 0) {
           continue;
         }
-        material_array = BKE_object_material_array_p(ob);
+        material_array = BKE_object_material_array_p(*ob);
         break;
       }
       case SIMFACE_FREESTYLE: {
         custom_data_offset = CustomData_get_offset_named(
-            &bm->pdata, CD_PROP_BOOL, "freestyle_face");
+            bm->pdata, CD_PROP_BOOL, "freestyle_face");
         if ((face_data_value == SIMFACE_DATA_TRUE) && (custom_data_offset == -1)) {
           continue;
         }
@@ -407,7 +406,7 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
           }
           case SIMFACE_COPLANAR: {
             float plane[4];
-            face_to_plane(ob, face, plane);
+            face_to_plane(*ob, face, plane);
 
             float distance_sq;
             const int nearest = tree_4d->find_nearest(
@@ -455,14 +454,14 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      EDBM_selectmode_flush(bm, em->selectmode);
-      EDBM_uvselect_clear(bm);
+      EDBM_selectmode_flush(*bm, em->selectmode);
+      EDBM_uvselect_clear(*bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = false;
-      EDBM_update(id_cast<Mesh *>(ob->data), &params);
+      EDBM_update(*id_cast<Mesh *>(ob->data), params);
     }
   }
 
@@ -471,25 +470,25 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
     BLI_assert(ELEM(type, SIMFACE_SMOOTH, SIMFACE_FREESTYLE));
 
     for (Object *ob : objects) {
-      EditMesh *em = BKE_editmesh_from_object(ob);
-      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+      const EditMesh &em = *BKE_editmesh_from_object(*ob);
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
 
       BMFace *face; /* Mesh face. */
       BMIter iter;  /* Selected faces iterator. */
 
-      BM_ITER_MESH (face, &iter, bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (face, &iter, &bm, BM_FACES_OF_MESH) {
         if (!BM_elem_flag_test(face, BM_ELEM_SELECT)) {
-          BM_face_select_set(bm, face, true);
+          BM_face_select_set(&bm, face, true);
         }
       }
-      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_selectmode_flush(bm, em.selectmode);
       EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = false;
-      EDBM_update(id_cast<Mesh *>(ob->data), &params);
+      EDBM_update(*id_cast<Mesh *>(ob->data), params);
     }
   }
 
@@ -502,25 +501,25 @@ static wmOperatorStatus similar_face_select_exec(bContext *C, wmOperator *op)
 /** \name Select Similar Edge
  * \{ */
 
-static void edge_pos_direction_worldspace_get(Object *ob, BMEdge *edge, float *r_dir)
+static void edge_pos_direction_worldspace_get(const Object &ob, const BMEdge &edge, float *r_dir)
 {
   float v1[3], v2[3];
-  copy_v3_v3(v1, edge->v1->co);
-  copy_v3_v3(v2, edge->v2->co);
+  copy_v3_v3(v1, edge.v1->co);
+  copy_v3_v3(v2, edge.v2->co);
 
-  mul_m4_v3(ob->object_to_world().ptr(), v1);
-  mul_m4_v3(ob->object_to_world().ptr(), v2);
+  mul_m4_v3(ob.object_to_world().ptr(), v1);
+  mul_m4_v3(ob.object_to_world().ptr(), v2);
 
   sub_v3_v3v3(r_dir, v1, v2);
   normalize_v3(r_dir);
 }
 
-static float edge_length_squared_worldspace_get(Object *ob, BMEdge *edge)
+static float edge_length_squared_worldspace_get(const Object &ob, const BMEdge &edge)
 {
   float v1[3], v2[3];
 
-  mul_v3_mat3_m4v3(v1, ob->object_to_world().ptr(), edge->v1->co);
-  mul_v3_mat3_m4v3(v2, ob->object_to_world().ptr(), edge->v2->co);
+  mul_v3_mat3_m4v3(v1, ob.object_to_world().ptr(), edge.v1->co);
+  mul_v3_mat3_m4v3(v2, ob.object_to_world().ptr(), edge.v2->co);
 
   return len_squared_v3v3(v1, v2);
 }
@@ -537,39 +536,39 @@ enum {
  * In other words, if we need to keep iterating over the objects or we can
  * just go ahead and select all the objects.
  */
-static bool edge_data_value_set(BMEdge *edge, const int hflag, int *r_value)
+static bool edge_data_value_set(const BMEdge *edge, const int hflag, int &r_value)
 {
   if (BM_elem_flag_test(edge, hflag)) {
-    *r_value |= SIMEDGE_DATA_TRUE;
+    r_value |= SIMEDGE_DATA_TRUE;
   }
   else {
-    *r_value |= SIMEDGE_DATA_FALSE;
+    r_value |= SIMEDGE_DATA_FALSE;
   }
 
-  return *r_value != SIMEDGE_DATA_ALL;
+  return r_value != SIMEDGE_DATA_ALL;
 }
 
 /* TODO(dfelinto): `types` that should technically be compared in world space but are not:
  *  -SIMEDGE_FACE_ANGLE
  */
-static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus similar_edge_select_exec(const bContext &C, wmOperator &op)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  const int type = RNA_enum_get(op->ptr, "type");
-  const float thresh = RNA_float_get(op->ptr, "threshold");
+  const int type = RNA_enum_get(op.ptr, "type");
+  const float thresh = RNA_float_get(op.ptr, "threshold");
   const float thresh_radians = thresh * float(M_PI) + FLT_EPSILON;
-  const int compare = RNA_enum_get(op->ptr, "compare");
+  const int compare = RNA_enum_get(op.ptr, "compare");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(C));
 
   bool any_edge_selected = false;
   for (Object *ob : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
-    if (bm->totedgesel == 0) {
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
+    if (bm.totedgesel == 0) {
       continue;
     }
     any_edge_selected = true;
@@ -577,7 +576,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
   }
 
   if (!any_edge_selected) {
-    BKE_report(op->reports, RPT_ERROR, "No edge selected");
+    BKE_report(op.reports, RPT_ERROR, "No edge selected");
     return OPERATOR_CANCELLED;
   }
 
@@ -593,28 +592,28 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
 
   int tree_index = 0;
   for (Object *ob : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
-    if (bm->totedgesel == 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
+    if (bm.totedgesel == 0) {
       continue;
     }
 
     switch (type) {
       case SIMEDGE_FREESTYLE: {
-        if (!CustomData_has_layer_named(&bm->edata, CD_PROP_BOOL, "freestyle_edge")) {
+        if (!CustomData_has_layer_named(bm.edata, CD_PROP_BOOL, "freestyle_edge")) {
           edge_data_value |= SIMEDGE_DATA_FALSE;
           continue;
         }
         break;
       }
       case SIMEDGE_CREASE: {
-        if (!CustomData_has_layer_named(&bm->edata, CD_PROP_FLOAT, "crease_edge")) {
+        if (!CustomData_has_layer_named(bm.edata, CD_PROP_FLOAT, "crease_edge")) {
           points_1d.add(0.0f, tree_index++);
           continue;
         }
         break;
       }
       case SIMEDGE_BEVEL: {
-        if (!CustomData_has_layer_named(&bm->edata, CD_PROP_FLOAT, "bevel_weight_edge")) {
+        if (!CustomData_has_layer_named(bm.edata, CD_PROP_FLOAT, "bevel_weight_edge")) {
           points_1d.add(0.0f, tree_index++);
           continue;
         }
@@ -625,16 +624,15 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     int custom_data_offset;
     switch (type) {
       case SIMEDGE_FREESTYLE: {
-        custom_data_offset = CustomData_get_offset_named(
-            &bm->edata, CD_PROP_BOOL, "freestyle_edge");
+        custom_data_offset = CustomData_get_offset_named(bm.edata, CD_PROP_BOOL, "freestyle_edge");
         break;
       }
       case SIMEDGE_CREASE:
-        custom_data_offset = CustomData_get_offset_named(&bm->edata, CD_PROP_FLOAT, "crease_edge");
+        custom_data_offset = CustomData_get_offset_named(bm.edata, CD_PROP_FLOAT, "crease_edge");
         break;
       case SIMEDGE_BEVEL:
         custom_data_offset = CustomData_get_offset_named(
-            &bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
+            bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
         break;
     }
 
@@ -645,7 +643,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     BMEdge *edge; /* Mesh edge. */
     BMIter iter;  /* Selected edges iterator. */
 
-    BM_ITER_MESH (edge, &iter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (edge, &iter, &bm, BM_EDGES_OF_MESH) {
       if (BM_elem_flag_test(edge, BM_ELEM_SELECT)) {
         switch (type) {
           case SIMEDGE_FACE:
@@ -653,7 +651,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
             break;
           case SIMEDGE_DIR: {
             float dir[3], dir_flip[3];
-            edge_pos_direction_worldspace_get(ob, edge, dir);
+            edge_pos_direction_worldspace_get(*ob, *edge, dir);
             points_3d.add(dir, tree_index++);
             /* Also store the flipped direction so it can be checked regardless of the verts order
              * of the edges. */
@@ -662,7 +660,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
             break;
           }
           case SIMEDGE_LENGTH: {
-            float length = edge_length_squared_worldspace_get(ob, edge);
+            float length = edge_length_squared_worldspace_get(*ob, *edge);
             points_1d.add(length, tree_index++);
             break;
           }
@@ -674,12 +672,12 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
             break;
           }
           case SIMEDGE_SEAM:
-            if (!edge_data_value_set(edge, BM_ELEM_SEAM, &edge_data_value)) {
+            if (!edge_data_value_set(edge, BM_ELEM_SEAM, edge_data_value)) {
               goto edge_select_all;
             }
             break;
           case SIMEDGE_SHARP:
-            if (!edge_data_value_set(edge, BM_ELEM_SMOOTH, &edge_data_value)) {
+            if (!edge_data_value_set(edge, BM_ELEM_SMOOTH, edge_data_value)) {
               goto edge_select_all;
             }
             break;
@@ -727,7 +725,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
   }
 
   for (Object *ob : objects) {
-    EditMesh *em = BKE_editmesh_from_object(ob);
+    const EditMesh *em = BKE_editmesh_from_object(*ob);
     BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
 
@@ -735,7 +733,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     switch (type) {
       case SIMEDGE_FREESTYLE: {
         has_custom_data_layer = CustomData_has_layer_named(
-            &bm->edata, CD_PROP_BOOL, "freestyle_edge");
+            bm->edata, CD_PROP_BOOL, "freestyle_edge");
         if ((edge_data_value == SIMEDGE_DATA_TRUE) && !has_custom_data_layer) {
           continue;
         }
@@ -743,7 +741,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
       }
       case SIMEDGE_CREASE: {
         has_custom_data_layer = CustomData_has_layer_named(
-            &bm->edata, CD_PROP_FLOAT, "crease_edge");
+            bm->edata, CD_PROP_FLOAT, "crease_edge");
         if (!has_custom_data_layer) {
           /* Proceed only if we have to select all the edges that have custom data value of 0.0f.
            * In this case we will just select all the edges.
@@ -757,7 +755,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
       }
       case SIMEDGE_BEVEL: {
         has_custom_data_layer = CustomData_has_layer_named(
-            &bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
+            bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
         if (!has_custom_data_layer) {
           /* Proceed only if we have to select all the edges that have custom data value of 0.0f.
            * In this case we will just select all the edges.
@@ -779,14 +777,14 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     switch (type) {
       case SIMEDGE_FREESTYLE:
         custom_data_offset = CustomData_get_offset_named(
-            &bm->edata, CD_PROP_BOOL, "freestyle_edge");
+            bm->edata, CD_PROP_BOOL, "freestyle_edge");
         break;
       case SIMEDGE_CREASE:
-        custom_data_offset = CustomData_get_offset_named(&bm->edata, CD_PROP_FLOAT, "crease_edge");
+        custom_data_offset = CustomData_get_offset_named(bm->edata, CD_PROP_FLOAT, "crease_edge");
         break;
       case SIMEDGE_BEVEL:
         custom_data_offset = CustomData_get_offset_named(
-            &bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
+            bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
         break;
     }
 
@@ -810,7 +808,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
           }
           case SIMEDGE_DIR: {
             float dir[3];
-            edge_pos_direction_worldspace_get(ob, edge, dir);
+            edge_pos_direction_worldspace_get(*ob, *edge, dir);
 
             /* We are treating the direction as coordinates, the "nearest" one will
              * also be the one closest to the intended direction. */
@@ -823,7 +821,7 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
             break;
           }
           case SIMEDGE_LENGTH: {
-            float length = edge_length_squared_worldspace_get(ob, edge);
+            float length = edge_length_squared_worldspace_get(*ob, *edge);
             if (ED_select_similar_compare_float_tree(
                     *tree_1d, length, thresh, eSimilarCmp(compare)))
             {
@@ -874,9 +872,9 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
               break;
             }
 
-            const float *value = BM_ELEM_CD_GET_FLOAT_P(edge, custom_data_offset);
+            const float &value = *BM_ELEM_CD_GET_FLOAT_P(edge, custom_data_offset);
             if (ED_select_similar_compare_float_tree(
-                    *tree_1d, *value, thresh, eSimilarCmp(compare)))
+                    *tree_1d, value, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -892,14 +890,14 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      EDBM_selectmode_flush(bm, em->selectmode);
-      EDBM_uvselect_clear(bm);
+      EDBM_selectmode_flush(*bm, em->selectmode);
+      EDBM_uvselect_clear(*bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = false;
-      EDBM_update(id_cast<Mesh *>(ob->data), &params);
+      EDBM_update(*id_cast<Mesh *>(ob->data), params);
     }
   }
 
@@ -908,25 +906,25 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
     BLI_assert(ELEM(type, SIMEDGE_SEAM, SIMEDGE_SHARP, SIMEDGE_FREESTYLE));
 
     for (Object *ob : objects) {
-      EditMesh *em = BKE_editmesh_from_object(ob);
-      BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+      const EditMesh &em = *BKE_editmesh_from_object(*ob);
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
 
       BMEdge *edge; /* Mesh edge. */
       BMIter iter;  /* Selected edges iterator. */
 
-      BM_ITER_MESH (edge, &iter, bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (edge, &iter, &bm, BM_EDGES_OF_MESH) {
         if (!BM_elem_flag_test(edge, BM_ELEM_SELECT)) {
-          BM_edge_select_set(bm, edge, true);
+          BM_edge_select_set(&bm, edge, true);
         }
       }
-      EDBM_selectmode_flush(bm, em->selectmode);
+      EDBM_selectmode_flush(bm, em.selectmode);
       EDBM_uvselect_clear(bm);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = false;
-      EDBM_update(id_cast<Mesh *>(ob->data), &params);
+      EDBM_update(*id_cast<Mesh *>(ob->data), params);
     }
   }
 
@@ -939,25 +937,25 @@ static wmOperatorStatus similar_edge_select_exec(bContext *C, wmOperator *op)
 /** \name Select Similar Vert
  * \{ */
 
-static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus similar_vert_select_exec(const bContext &C, wmOperator &op)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   /* get the type from RNA */
-  const int type = RNA_enum_get(op->ptr, "type");
-  const float thresh = RNA_float_get(op->ptr, "threshold");
+  const int type = RNA_enum_get(op.ptr, "type");
+  const float thresh = RNA_float_get(op.ptr, "threshold");
   const float thresh_radians = thresh * float(M_PI) + FLT_EPSILON;
-  const int compare = RNA_enum_get(op->ptr, "compare");
+  const int compare = RNA_enum_get(op.ptr, "compare");
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(C));
 
   bool any_vert_selected = false;
   for (Object *ob : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
-    if (bm->totvertsel == 0) {
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
+    if (bm.totvertsel == 0) {
       continue;
     }
     any_vert_selected = true;
@@ -965,7 +963,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
   }
 
   if (!any_vert_selected) {
-    BKE_report(op->reports, RPT_ERROR, "No vertex selected");
+    BKE_report(op.reports, RPT_ERROR, "No vertex selected");
     return OPERATOR_CANCELLED;
   }
 
@@ -982,7 +980,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
   int normal_tree_index = 0;
   int tree_1d_index = 0;
   for (Object *ob : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
     int cd_dvert_offset = -1;
     int cd_crease_offset = -1;
     BLI_bitmap *defbase_selected = nullptr;
@@ -990,33 +988,33 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
 
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
 
-    if (bm->totvertsel == 0) {
+    if (bm.totvertsel == 0) {
       continue;
     }
 
     if (type == SIMVERT_VGROUP) {
-      cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+      cd_dvert_offset = CustomData_get_offset(bm.vdata, CD_MDEFORMVERT);
       if (cd_dvert_offset == -1) {
         continue;
       }
-      defbase_len = BKE_object_defgroup_count(ob);
+      defbase_len = BKE_object_defgroup_count(*ob);
       if (defbase_len == 0) {
         continue;
       }
       defbase_selected = BLI_BITMAP_NEW(defbase_len, __func__);
     }
     else if (type == SIMVERT_CREASE) {
-      if (!CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert")) {
+      if (!CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT, "crease_vert")) {
         points_1d.add(0.0f, tree_1d_index++);
         continue;
       }
-      cd_crease_offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      cd_crease_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, "crease_vert");
     }
 
     BMVert *vert; /* Mesh vertex. */
     BMIter iter;  /* Selected verts iterator. */
 
-    BM_ITER_MESH (vert, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (vert, &iter, &bm, BM_VERTS_OF_MESH) {
       if (BM_elem_flag_test(vert, BM_ELEM_SELECT)) {
         switch (type) {
           case SIMVERT_FACE:
@@ -1035,11 +1033,11 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             break;
           }
           case SIMVERT_VGROUP: {
-            MDeformVert *dvert = static_cast<MDeformVert *>(
+            const MDeformVert &dvert = *static_cast<MDeformVert *>(
                 BM_ELEM_CD_GET_VOID_P(vert, cd_dvert_offset));
-            MDeformWeight *dw = dvert->dw;
+            const MDeformWeight *dw = dvert.dw;
 
-            for (int i = 0; i < dvert->totweight; i++, dw++) {
+            for (int i = 0; i < dvert.totweight; i++, dw++) {
               if (dw->weight > 0.0f) {
                 if (dw->def_nr < defbase_len) [[likely]] {
                   BLI_BITMAP_ENABLE(defbase_selected, dw->def_nr);
@@ -1061,10 +1059,10 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       /* We store the names of the vertex groups, so we can select
        * vertex groups with the same name in different objects. */
 
-      const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
+      const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(*ob);
 
       int i = 0;
-      for (bDeformGroup &dg : *defbase) {
+      for (const bDeformGroup &dg : defbase) {
         if (BLI_BITMAP_TEST(defbase_selected, i)) {
           selected_vertex_groups.add_as(dg.name);
         }
@@ -1076,7 +1074,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
 
   if (type == SIMVERT_VGROUP) {
     if (selected_vertex_groups.is_empty()) {
-      BKE_report(op->reports, RPT_INFO, "No vertex group among the selected vertices");
+      BKE_report(op.reports, RPT_INFO, "No vertex group among the selected vertices");
     }
   }
 
@@ -1099,7 +1097,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
 
   /* Run the matching operations. */
   for (Object *ob : objects) {
-    EditMesh *em = BKE_editmesh_from_object(ob);
+    const EditMesh *em = BKE_editmesh_from_object(*ob);
     BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
     bool changed = false;
     bool has_crease_layer = false;
@@ -1109,12 +1107,12 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
     int defbase_len = 0;
 
     if (type == SIMVERT_VGROUP) {
-      cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+      cd_dvert_offset = CustomData_get_offset(bm->vdata, CD_MDEFORMVERT);
       if (cd_dvert_offset == -1) {
         continue;
       }
-      const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
-      defbase_len = defbase->count();
+      const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(*ob);
+      defbase_len = defbase.count();
       if (defbase_len == 0) {
         continue;
       }
@@ -1125,7 +1123,7 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       defbase_selected = BLI_BITMAP_NEW(defbase_len, __func__);
       bool found_any = false;
       for (const StringRef name : selected_vertex_groups) {
-        int vgroup_id = BKE_defgroup_name_index(defbase, name);
+        int vgroup_id = BKE_defgroup_name_index(&defbase, name);
         if (vgroup_id != -1) {
           BLI_BITMAP_ENABLE(defbase_selected, vgroup_id);
           found_any = true;
@@ -1137,8 +1135,8 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
       }
     }
     else if (type == SIMVERT_CREASE) {
-      cd_crease_offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert");
-      has_crease_layer = CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      cd_crease_offset = CustomData_get_offset_named(bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      has_crease_layer = CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT, "crease_vert");
       if (!has_crease_layer) {
         /* Proceed only if we have to select all the vertices that have custom data value of 0.0f.
          * In this case we will just select all the vertices.
@@ -1195,11 +1193,11 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
             break;
           }
           case SIMVERT_VGROUP: {
-            MDeformVert *dvert = static_cast<MDeformVert *>(
+            const MDeformVert &dvert = *static_cast<MDeformVert *>(
                 BM_ELEM_CD_GET_VOID_P(vert, cd_dvert_offset));
-            MDeformWeight *dw = dvert->dw;
+            const MDeformWeight *dw = dvert.dw;
 
-            for (int i = 0; i < dvert->totweight; i++, dw++) {
+            for (int i = 0; i < dvert.totweight; i++, dw++) {
               if (dw->weight > 0.0f) {
                 if (dw->def_nr < defbase_len) [[likely]] {
                   if (BLI_BITMAP_TEST(defbase_selected, dw->def_nr)) {
@@ -1216,9 +1214,9 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
               select = true;
               break;
             }
-            const float *value = BM_ELEM_CD_GET_FLOAT_P(vert, cd_crease_offset);
+            const float &value = *BM_ELEM_CD_GET_FLOAT_P(vert, cd_crease_offset);
             if (ED_select_similar_compare_float_tree(
-                    *tree_1d, *value, thresh, eSimilarCmp(compare)))
+                    *tree_1d, value, thresh, eSimilarCmp(compare)))
             {
               select = true;
             }
@@ -1238,13 +1236,13 @@ static wmOperatorStatus similar_vert_select_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      EDBM_selectmode_flush(bm, em->selectmode);
-      EDBM_uvselect_clear(bm);
+      EDBM_selectmode_flush(*bm, em->selectmode);
+      EDBM_uvselect_clear(*bm);
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = false;
       params.is_destructive = false;
-      EDBM_update(id_cast<Mesh *>(ob->data), &params);
+      EDBM_update(*id_cast<Mesh *>(ob->data), params);
     }
   }
 
@@ -1272,12 +1270,12 @@ static wmOperatorStatus edbm_select_similar_exec(bContext *C, wmOperator *op)
   }
 
   if (type < 100) {
-    return similar_vert_select_exec(C, op);
+    return similar_vert_select_exec(*C, *op);
   }
   if (type < 200) {
-    return similar_edge_select_exec(C, op);
+    return similar_edge_select_exec(*C, *op);
   }
-  return similar_face_select_exec(C, op);
+  return similar_face_select_exec(*C, *op);
 }
 
 static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
@@ -1296,29 +1294,29 @@ static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
   if (obedit && obedit->type == OB_MESH) {
     EnumPropertyItem *item = nullptr;
     int a, totitem = 0;
-    EditMesh *em = BKE_editmesh_from_object(obedit);
+    const EditMesh &em = *BKE_editmesh_from_object(*obedit);
 
-    if (em->selectmode & SCE_SELECT_VERTEX) {
+    if (em.selectmode & SCE_SELECT_VERTEX) {
       for (a = SIMVERT_NORMAL; a < SIMEDGE_LENGTH; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(&item, totitem, prop_similar_types, a);
       }
     }
-    else if (em->selectmode & SCE_SELECT_EDGE) {
+    else if (em.selectmode & SCE_SELECT_EDGE) {
       for (a = SIMEDGE_LENGTH; a < SIMFACE_MATERIAL; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(&item, totitem, prop_similar_types, a);
       }
     }
-    else if (em->selectmode & SCE_SELECT_FACE) {
+    else if (em.selectmode & SCE_SELECT_FACE) {
 #ifdef WITH_FREESTYLE
       const int a_end = SIMFACE_FREESTYLE;
 #else
       const int a_end = SIMFACE_SMOOTH;
 #endif
       for (a = SIMFACE_MATERIAL; a <= a_end; a++) {
-        RNA_enum_items_add_value(&item, &totitem, prop_similar_types, a);
+        RNA_enum_items_add_value(&item, totitem, prop_similar_types, a);
       }
     }
-    RNA_enum_item_end(&item, &totitem);
+    RNA_enum_item_end(&item, totitem);
 
     *r_free = true;
 
@@ -1330,9 +1328,9 @@ static const EnumPropertyItem *select_similar_type_itemf(bContext *C,
 
 static bool edbm_select_similar_poll_property(const bContext * /*C*/,
                                               wmOperator *op,
-                                              const PropertyRNA *prop)
+                                              const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   const int type = RNA_enum_get(op->ptr, "type");
 
   /* Only show compare when it is used. */
@@ -1382,14 +1380,14 @@ void MESH_OT_select_similar(wmOperatorType *ot)
 
   /* properties */
   prop = ot->prop = RNA_def_enum(ot->srna, "type", prop_similar_types, SIMVERT_NORMAL, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MESH);
   RNA_def_enum_funcs(prop, select_similar_type_itemf);
 
   RNA_def_enum(ot->srna, "compare", prop_similar_compare_types, SIM_CMP_EQ, "Compare", "");
 
   prop = RNA_def_float(ot->srna, "threshold", 0.0f, 0.0f, 100000.0f, "Threshold", "", 0.0f, 1.0f);
   /* Very small values are needed sometimes, similar area of small faces for e.g: see #87823 */
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.01, 5);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.01, 5);
 }
 
 /** \} */

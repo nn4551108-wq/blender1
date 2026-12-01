@@ -69,7 +69,7 @@ void VKContext::sync_backbuffer()
 {
   if (ghost_window_) {
     GHOST_VulkanSwapChainData swap_chain_data = {};
-    ghost_window_->getVulkanSwapChainFormat(&swap_chain_data);
+    ghost_window_->getVulkanSwapChainFormat(swap_chain_data);
 
     const bool reset_framebuffer = swap_chain_format_.format !=
                                        swap_chain_data.surface_format.format ||
@@ -181,7 +181,7 @@ TimelineValue VKContext::flush_render_graph(RenderGraphFlushFlags flags,
   push_constants_pool.discard();
   descriptor_set_get().upload_descriptor_sets();
   TimelineValue timeline = device.render_graph_submit(
-      &render_graph_.value().get(),
+      render_graph_.value().get(),
       discard_pool,
       bool(flags & RenderGraphFlushFlags::SUBMIT),
       bool(flags & RenderGraphFlushFlags::WAIT_FOR_SUBMISSION),
@@ -216,7 +216,7 @@ void VKContext::finish()
 void VKContext::memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb)
 {
   const VKDevice &device = VKBackend::get().device;
-  device.memory_statistics_get(r_total_mem_kb, r_free_mem_kb);
+  device.memory_statistics_get(*r_total_mem_kb, *r_free_mem_kb);
 }
 
 /* -------------------------------------------------------------------- */
@@ -274,10 +274,9 @@ bool VKContext::has_active_framebuffer() const
 
 void VKContext::deactivate_framebuffer()
 {
-  VKFrameBuffer *framebuffer = active_framebuffer_get();
-  BLI_assert(framebuffer != nullptr);
-  if (framebuffer->is_rendering()) {
-    framebuffer->rendering_end(*this);
+  VKFrameBuffer &framebuffer = *active_framebuffer_get();
+  if (framebuffer.is_rendering()) {
+    framebuffer.rendering_end(*this);
   }
   active_fb = nullptr;
 }
@@ -316,7 +315,7 @@ void VKContext::update_pipeline_data(const VKFrameBuffer &framebuffer,
     GPU_shader_uniform_1f(shader, "size", -point_size);
   }
 
-  VKDevice &device = VKBackend::get().device;
+  const VKDevice &device = VKBackend::get().device;
   const VKExtensions &extensions = device.extensions_get();
 
   /* Dynamic state line width */
@@ -536,7 +535,7 @@ void VKContext::specialization_constants_set(
 }
 
 std::unique_ptr<VKStreamingBuffer> &VKContext::get_or_create_streaming_buffer(
-    VKBuffer &buffer, VkDeviceSize min_offset_alignment)
+    const VKBuffer &buffer, VkDeviceSize min_offset_alignment)
 {
   for (std::unique_ptr<VKStreamingBuffer> &streaming_buffer : streaming_buffers_) {
     if (streaming_buffer->vk_buffer_dst() == buffer.vk_handle()) {
@@ -571,12 +570,12 @@ void VKContext::openxr_release_framebuffer_image_callback(GHOST_VulkanOpenXRData
 void VKContext::openxr_acquire_framebuffer_image_handler(GHOST_VulkanOpenXRData &openxr_data)
 {
   VKFrameBuffer &framebuffer = *unwrap(active_fb);
-  VKTexture *color_attachment = unwrap(unwrap(framebuffer.color_tex(0)));
-  openxr_data.extent.width = color_attachment->width_get();
-  openxr_data.extent.height = color_attachment->height_get();
+  VKTexture &color_attachment = *unwrap(unwrap(framebuffer.color_tex(0)));
+  openxr_data.extent.width = color_attachment.width_get();
+  openxr_data.extent.height = color_attachment.height_get();
 
   /* Determine the data format for data transfer. */
-  const TextureFormat device_format = color_attachment->device_format_get();
+  const TextureFormat device_format = color_attachment.device_format_get();
   eGPUDataFormat data_format = GPU_DATA_HALF_FLOAT;
   if (ELEM(device_format, TextureFormat::UNORM_8_8_8_8)) {
     data_format = GPU_DATA_UBYTE;
@@ -585,23 +584,23 @@ void VKContext::openxr_acquire_framebuffer_image_handler(GHOST_VulkanOpenXRData 
   switch (openxr_data.data_transfer_mode) {
     case GHOST_kVulkanXRModeCPU:
       openxr_data.cpu.image_data = MEM_new_uninitialized(
-          color_attachment->read_size_get(0, data_format), __func__);
-      color_attachment->read(0, data_format, openxr_data.cpu.image_data);
+          color_attachment.read_size_get(0, data_format), __func__);
+      color_attachment.read(0, data_format, openxr_data.cpu.image_data);
       break;
 
     case GHOST_kVulkanXRModeFD: {
       flush_render_graph(RenderGraphFlushFlags::SUBMIT |
                          RenderGraphFlushFlags::WAIT_FOR_COMPLETION |
                          RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
-      if (openxr_data.gpu.vk_image_blender != color_attachment->vk_image_handle()) {
-        VKMemoryExport exported_memory = color_attachment->export_memory(
+      if (openxr_data.gpu.vk_image_blender != color_attachment.vk_image_handle()) {
+        VKMemoryExport exported_memory = color_attachment.export_memory(
             VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT);
         openxr_data.gpu.image_handle = exported_memory.handle;
         openxr_data.gpu.new_handle = true;
-        openxr_data.gpu.image_format = to_vk_format(color_attachment->device_format_get());
+        openxr_data.gpu.image_format = to_vk_format(color_attachment.device_format_get());
         openxr_data.gpu.memory_size = exported_memory.memory_size;
         openxr_data.gpu.memory_offset = exported_memory.memory_offset;
-        openxr_data.gpu.vk_image_blender = color_attachment->vk_image_handle();
+        openxr_data.gpu.vk_image_blender = color_attachment.vk_image_handle();
       }
       break;
     }
@@ -610,15 +609,15 @@ void VKContext::openxr_acquire_framebuffer_image_handler(GHOST_VulkanOpenXRData 
       flush_render_graph(RenderGraphFlushFlags::SUBMIT |
                          RenderGraphFlushFlags::WAIT_FOR_COMPLETION |
                          RenderGraphFlushFlags::RENEW_RENDER_GRAPH);
-      if (openxr_data.gpu.vk_image_blender != color_attachment->vk_image_handle()) {
-        VKMemoryExport exported_memory = color_attachment->export_memory(
+      if (openxr_data.gpu.vk_image_blender != color_attachment.vk_image_handle()) {
+        VKMemoryExport exported_memory = color_attachment.export_memory(
             VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT);
         openxr_data.gpu.image_handle = exported_memory.handle;
         openxr_data.gpu.new_handle = true;
-        openxr_data.gpu.image_format = to_vk_format(color_attachment->device_format_get());
+        openxr_data.gpu.image_format = to_vk_format(color_attachment.device_format_get());
         openxr_data.gpu.memory_size = exported_memory.memory_size;
         openxr_data.gpu.memory_offset = exported_memory.memory_offset;
-        openxr_data.gpu.vk_image_blender = color_attachment->vk_image_handle();
+        openxr_data.gpu.vk_image_blender = color_attachment.vk_image_handle();
       }
       break;
     }

@@ -39,8 +39,8 @@ struct IDNode;
  * Makes sure given evaluated data-block is brought back to state of the original
  * data-block.
  */
-ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_node);
-ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, struct ID *id_orig);
+ID *deg_update_eval_copy_datablock(const Depsgraph &depsgraph, const IDNode &id_node);
+ID *deg_update_eval_copy_datablock(const Depsgraph &depsgraph, const struct ID *id_orig);
 
 /** Helper function which frees memory used by copy-on-written data-block. */
 void deg_free_eval_copy_datablock(struct ID *id_cow);
@@ -49,7 +49,7 @@ void deg_free_eval_copy_datablock(struct ID *id_cow);
  * Callback function for depsgraph operation node which ensures evaluated
  * data-block is ready for use by further evaluation routines.
  */
-void deg_create_eval_copy(blender::Depsgraph *depsgraph, const struct IDNode *id_node);
+void deg_create_eval_copy(const blender::Depsgraph *depsgraph, const struct IDNode &id_node);
 
 /**
  * Check that given ID is properly expanded and does not have any shallow
@@ -58,14 +58,14 @@ void deg_create_eval_copy(blender::Depsgraph *depsgraph, const struct IDNode *id
 bool deg_validate_eval_copy_datablock(ID *id_cow);
 
 /** Tag given ID block as being copy-on-eval. */
-void deg_tag_eval_copy_id(Depsgraph &depsgraph, struct ID *id_cow, const struct ID *id_orig);
+void deg_tag_eval_copy_id(Depsgraph &depsgraph, struct ID &id_cow, const struct ID *id_orig);
 
 /**
  * Check whether ID data-block is expanded.
  *
  * TODO(sergey): Make it an inline function or a macro.
  */
-bool deg_eval_copy_is_expanded(const struct ID *id_cow);
+bool deg_eval_copy_is_expanded(const struct ID &id_cow);
 
 /**
  * Check whether an evaluated data-block copy is needed for given ID.
@@ -75,7 +75,7 @@ bool deg_eval_copy_is_expanded(const struct ID *id_cow);
  *
  * This includes images.
  */
-bool deg_eval_copy_is_needed(const ID *id_orig);
+bool deg_eval_copy_is_needed(const ID &id_orig);
 bool deg_eval_copy_is_needed(const ID_Type id_type);
 
 }  // namespace deg

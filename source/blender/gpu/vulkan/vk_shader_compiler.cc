@@ -125,7 +125,7 @@ static bool read_spirv_from_disk(VKShaderModule &shader_module, StringRef hash_e
   return true;
 }
 
-static void write_spirv_to_disk(VKShaderModule &shader_module)
+static void write_spirv_to_disk(const VKShaderModule &shader_module)
 {
   if (G.debug & G_DEBUG_GPU_SHADER_DEBUG_INFO) {
     /* Debug information is not part of the cached SPIR-V, so don't use the cache in this case. */
@@ -287,8 +287,8 @@ static void spirv_inject_op_string(const Span<uint32_t> &spirv_in,
   spirv_out.extend(spirv_in.drop_front(pos_inject));
 
   /* Raise the result ID bound in the output binary by one due to adding OpString. */
-  SpirvHeader *header_out = reinterpret_cast<SpirvHeader *>(spirv_out.data());
-  header_out->bound = header_in->bound + 1u;
+  SpirvHeader &header_out = *reinterpret_cast<SpirvHeader *>(spirv_out.data());
+  header_out.bound = header_in->bound + 1u;
 }
 
 #ifdef WITH_GPU_BACKEND_TESTS
@@ -326,8 +326,8 @@ static std::string patch_line_directives(std::string source)
   return source;
 }
 
-static bool compile_ex(shaderc::Compiler &compiler,
-                       VKShader &shader,
+static bool compile_ex(const shaderc::Compiler &compiler,
+                       const VKShader &shader,
                        shaderc_shader_kind stage,
                        VKShaderModule &shader_module)
 {
@@ -459,7 +459,7 @@ static bool compile_ex(shaderc::Compiler &compiler,
   return compilation_succeeded;
 }
 
-bool VKShaderCompiler::compile_module(VKShader &shader,
+bool VKShaderCompiler::compile_module(const VKShader &shader,
                                       shaderc_shader_kind stage,
                                       VKShaderModule &shader_module)
 {

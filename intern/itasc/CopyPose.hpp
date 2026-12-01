@@ -20,10 +20,10 @@ protected:
     virtual void updateKinematics(const Timestamp& timestamp);
     virtual void pushCache(const Timestamp& timestamp);
     virtual void updateJacobian();
-    virtual bool initialise(Frame& init_pose);
+    virtual bool initialise(const Frame& init_pose);
     virtual void initCache(Cache *_cache);
     virtual void updateControlOutput(const Timestamp& timestamp);
-	virtual void modelUpdate(Frame& _external_pose,const Timestamp& timestamp);
+	virtual void modelUpdate(const Frame& _external_pose,const Timestamp& timestamp);
 	virtual double getMaxTimestep(double& timestep);
 
 public:
@@ -86,14 +86,14 @@ private:
 
     void pushPose(CacheTS timestamp);
     bool popPose(CacheTS timestamp);
-	int nBitsOn(unsigned int v)
+	int nBitsOn(unsigned int v) const
 		{ int n=0; while(v) { if (v&1) n++; v>>=1; } return n; }
-	double* restoreValues(double* item, ConstraintValues* _values, ControlState* _state, unsigned int mask);
-	double* pushValues(double* item, ControlState* _state, unsigned int mask);
-	void updateState(ConstraintValues* _values, ControlState* _state, unsigned int mask, double timestep);
-	void updateValues(Vector& vel, ConstraintValues* _values, ControlState* _state, unsigned int mask);
-	void updateOutput(Vector& vel, ControlState* _state, unsigned int mask);
-	void interpolateOutput(ControlState* _state, unsigned int mask, const Timestamp& timestamp);
+	double* restoreValues(double* item, ConstraintValues& _values, ControlState& _state, unsigned int mask);
+	double& pushValues(double* item, const ControlState& _state, unsigned int mask) const;
+	void updateState(ConstraintValues& _values, ControlState& _state, unsigned int mask, double timestep);
+	void updateValues(Vector& vel, ConstraintValues& _values, const ControlState& _state, unsigned int mask) const;
+	void updateOutput(Vector& vel, const ControlState& _state, unsigned int mask);
+	void interpolateOutput(ControlState& _state, unsigned int mask, const Timestamp& timestamp) const;
 
 };
 }

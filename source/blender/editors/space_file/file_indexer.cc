@@ -20,14 +20,14 @@ namespace ed::file::indexer {
 
 static eFileIndexerResult read_index(const char * /*file_name*/,
                                      FileIndexerEntries * /*entries*/,
-                                     int * /*r_read_entries_len*/,
+                                     int & /*r_read_entries_len*/,
                                      void * /*user_data*/)
 {
   return FILE_INDEXER_NEEDS_UPDATE;
 }
 
 static void update_index(const char * /*file_name*/,
-                         FileIndexerEntries * /*entries*/,
+                         const FileIndexerEntries & /*entries*/,
                          void * /*user_data*/)
 {
 }
@@ -40,41 +40,41 @@ constexpr FileIndexerType default_indexer()
   return indexer;
 }
 
-static FileIndexerEntry *file_indexer_entry_create_from_datablock_info(
-    BLODataBlockInfo *datablock_info, const int idcode)
+static FileIndexerEntry &file_indexer_entry_create_from_datablock_info(
+    BLODataBlockInfo &datablock_info, const int idcode)
 {
-  FileIndexerEntry *entry = MEM_new<FileIndexerEntry>(__func__);
-  entry->idcode = idcode;
+  FileIndexerEntry &entry = *MEM_new<FileIndexerEntry>(__func__);
+  entry.idcode = idcode;
   /* Shallow copy data-block info and mark original as having its asset data ownership stolen. */
-  entry->datablock_info = *datablock_info;
-  datablock_info->free_asset_data = false;
+  entry.datablock_info = datablock_info;
+  datablock_info.free_asset_data = false;
   return entry;
 }
 
 }  // namespace ed::file::indexer
 
 void ED_file_indexer_entries_extend_from_datablock_infos(
-    FileIndexerEntries *indexer_entries,
+    FileIndexerEntries &indexer_entries,
     LinkNode * /*BLODataBlockInfo*/ datablock_infos,
     const int idcode)
 {
   for (LinkNode *ln = datablock_infos; ln; ln = ln->next) {
-    BLODataBlockInfo *datablock_info = static_cast<BLODataBlockInfo *>(ln->link);
+    BLODataBlockInfo &datablock_info = *static_cast<BLODataBlockInfo *>(ln->link);
     FileIndexerEntry *file_indexer_entry =
-        ed::file::indexer::file_indexer_entry_create_from_datablock_info(datablock_info, idcode);
-    BLI_linklist_prepend(&indexer_entries->entries, file_indexer_entry);
+        &ed::file::indexer::file_indexer_entry_create_from_datablock_info(datablock_info, idcode);
+    BLI_linklist_prepend(&indexer_entries.entries, file_indexer_entry);
   }
 }
 
-void ED_file_indexer_entries_clear(FileIndexerEntries *indexer_entries)
+void ED_file_indexer_entries_clear(FileIndexerEntries &indexer_entries)
 {
-  BLI_linklist_free(indexer_entries->entries, [](void *indexer_entry_ptr) {
+  BLI_linklist_free(indexer_entries.entries, [](void *indexer_entry_ptr) {
     FileIndexerEntry *indexer_entry = static_cast<FileIndexerEntry *>(indexer_entry_ptr);
-    BLO_datablock_info_free(&indexer_entry->datablock_info);
+    BLO_datablock_info_free(indexer_entry->datablock_info);
     MEM_delete(indexer_entry);
   });
 
-  indexer_entries->entries = nullptr;
+  indexer_entries.entries = nullptr;
 }
 
 const FileIndexerType file_indexer_noop = ed::file::indexer::default_indexer();

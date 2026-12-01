@@ -40,7 +40,7 @@ namespace blender {
 
 static void init_keys(uint keys[TESTCASE_SIZE], const int seed)
 {
-  RNG *rng = BLI_rng_new(seed);
+  RNG *rng = &BLI_rng_new(seed);
   uint *k;
   int i;
 
@@ -64,7 +64,7 @@ static void init_keys(uint keys[TESTCASE_SIZE], const int seed)
  * 'data'. */
 TEST(ghash, InsertLookup)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
   uint keys[TESTCASE_SIZE], *k;
   int i;
 
@@ -77,7 +77,7 @@ TEST(ghash, InsertLookup)
   EXPECT_EQ(BLI_ghash_len(ghash), TESTCASE_SIZE);
 
   for (i = TESTCASE_SIZE, k = keys; i--; k++) {
-    void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(*k));
+    const void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(*k));
     EXPECT_EQ(POINTER_AS_UINT(v), *k);
   }
 
@@ -88,7 +88,7 @@ TEST(ghash, InsertLookup)
  * ghash that has not been shrunk. */
 TEST(ghash, InsertRemove)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
   uint keys[TESTCASE_SIZE], *k;
   int i, bkt_size;
 
@@ -102,7 +102,7 @@ TEST(ghash, InsertRemove)
   bkt_size = BLI_ghash_buckets_len(ghash);
 
   for (i = TESTCASE_SIZE, k = keys; i--; k++) {
-    void *v = BLI_ghash_popkey(ghash, POINTER_FROM_UINT(*k), nullptr);
+    const void *v = BLI_ghash_popkey(ghash, POINTER_FROM_UINT(*k), nullptr);
     EXPECT_EQ(POINTER_AS_UINT(v), *k);
   }
 
@@ -115,7 +115,7 @@ TEST(ghash, InsertRemove)
 /* Same as `InsertRemove`, but this time we allow ghash to shrink. */
 TEST(ghash, InsertRemoveShrink)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
   uint keys[TESTCASE_SIZE], *k;
   int i, bkt_size;
 
@@ -130,7 +130,7 @@ TEST(ghash, InsertRemoveShrink)
   bkt_size = BLI_ghash_buckets_len(ghash);
 
   for (i = TESTCASE_SIZE, k = keys; i--; k++) {
-    void *v = BLI_ghash_popkey(ghash, POINTER_FROM_UINT(*k), nullptr);
+    const void *v = BLI_ghash_popkey(ghash, POINTER_FROM_UINT(*k), nullptr);
     EXPECT_EQ(POINTER_AS_UINT(v), *k);
   }
 
@@ -143,7 +143,7 @@ TEST(ghash, InsertRemoveShrink)
 /* Check copy. */
 TEST(ghash, Copy)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
   GHash *ghash_copy;
   uint keys[TESTCASE_SIZE], *k;
   int i;
@@ -156,24 +156,24 @@ TEST(ghash, Copy)
 
   EXPECT_EQ(BLI_ghash_len(ghash), TESTCASE_SIZE);
 
-  ghash_copy = BLI_ghash_copy(ghash, nullptr, nullptr);
+  ghash_copy = &BLI_ghash_copy(ghash, nullptr, nullptr);
 
-  EXPECT_EQ(BLI_ghash_len(ghash_copy), TESTCASE_SIZE);
-  EXPECT_EQ(BLI_ghash_buckets_len(ghash_copy), BLI_ghash_buckets_len(ghash));
+  EXPECT_EQ(BLI_ghash_len(*ghash_copy), TESTCASE_SIZE);
+  EXPECT_EQ(BLI_ghash_buckets_len(*ghash_copy), BLI_ghash_buckets_len(ghash));
 
   for (i = TESTCASE_SIZE, k = keys; i--; k++) {
-    void *v = BLI_ghash_lookup(ghash_copy, POINTER_FROM_UINT(*k));
+    const void *v = BLI_ghash_lookup(*ghash_copy, POINTER_FROM_UINT(*k));
     EXPECT_EQ(POINTER_AS_UINT(v), *k);
   }
 
   BLI_ghash_free(ghash, nullptr, nullptr);
-  BLI_ghash_free(ghash_copy, nullptr, nullptr);
+  BLI_ghash_free(*ghash_copy, nullptr, nullptr);
 }
 
 /* Check pop. */
 TEST(ghash, Pop)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
   uint keys[TESTCASE_SIZE], *k;
   int i;
 
@@ -190,7 +190,7 @@ TEST(ghash, Pop)
 
   for (i = TESTCASE_SIZE / 2; i--;) {
     void *k, *v;
-    bool success = BLI_ghash_pop(ghash, &pop_state, &k, &v);
+    bool success = BLI_ghash_pop(&ghash, &pop_state, &k, &v);
     EXPECT_EQ(k, v);
     EXPECT_TRUE(success);
 
@@ -203,7 +203,7 @@ TEST(ghash, Pop)
 
   {
     void *k, *v;
-    while (BLI_ghash_pop(ghash, &pop_state, &k, &v)) {
+    while (BLI_ghash_pop(&ghash, &pop_state, &k, &v)) {
       EXPECT_EQ(k, v);
     }
   }

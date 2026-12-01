@@ -58,7 +58,7 @@ namespace blender {
 
 static CLG_LogRef LOG = {"geom.mesh.convert"};
 
-static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispList> *dispbase)
+static Mesh &mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispList> &dispbase)
 {
   using namespace blender::bke;
   int a, b, ofs;
@@ -73,7 +73,7 @@ static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispLi
   int totedge = 0;
   int faces_num = 0;
   int totloop = 0;
-  for (const DispList &dl : *dispbase) {
+  for (const DispList &dl : dispbase) {
     if (dl.type == DL_SEGM) {
       totvert += dl.parts * dl.nr;
       totedge += dl.parts * (dl.nr - 1);
@@ -107,13 +107,13 @@ static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispLi
     return BKE_mesh_new_nomain(0, 0, 0, 0);
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(totvert, totedge, faces_num, totloop);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+  Mesh &mesh = BKE_mesh_new_nomain(totvert, totedge, faces_num, totloop);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
 
-  MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
   SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_only_span<int>(
       "material_index", AttrDomain::Face);
   SpanAttributeWriter<bool> sharp_faces = attributes.ensure_for_write_span<bool>("sharp_face",
@@ -121,15 +121,15 @@ static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispLi
   const StringRef uv_name = DATA_("UVMap");
   SpanAttributeWriter<float2> uv_attribute = attributes.ensure_for_write_span<float2>(
       uv_name, AttrDomain::Corner);
-  mesh->uv_maps_active_set(uv_name);
-  mesh->uv_maps_default_set(uv_name);
+  mesh.uv_maps_active_set(uv_name);
+  mesh.uv_maps_default_set(uv_name);
   MutableSpan<float2> uv_map = uv_attribute.span;
 
   int dst_vert = 0;
   int dst_edge = 0;
   int dst_poly = 0;
   int dst_loop = 0;
-  for (const DispList &dl : *dispbase) {
+  for (const DispList &dl : dispbase) {
     const bool is_smooth = (dl.rt & CU_SMOOTH) != 0;
 
     if (dl.type == DL_SEGM) {
@@ -296,7 +296,7 @@ static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispLi
   }
 
   if (faces_num) {
-    mesh_calc_edges(*mesh, true, false);
+    mesh_calc_edges(mesh, true, false);
   }
 
   material_indices.finish();
@@ -313,36 +313,36 @@ static Mesh *mesh_nurbs_displist_to_mesh(const Curve *cu, const ListBaseT<DispLi
  * differently for curve and mesh, since curves use control points and handles to calculate the
  * bounding box, and mesh uses the tessellated curve.
  */
-static void mesh_copy_texture_space_from_curve_type(const Curve *cu, Mesh *mesh)
+static void mesh_copy_texture_space_from_curve_type(const Curve &cu, Mesh &mesh)
 {
-  mesh->texspace_flag = eMesh_TexSpaceFlag(cu->texspace_flag & ~CU_TEXSPACE_FLAG_AUTO);
-  copy_v3_v3(mesh->texspace_location, cu->texspace_location);
-  copy_v3_v3(mesh->texspace_size, cu->texspace_size);
+  mesh.texspace_flag = eMesh_TexSpaceFlag(cu.texspace_flag & ~CU_TEXSPACE_FLAG_AUTO);
+  copy_v3_v3(mesh.texspace_location, cu.texspace_location);
+  copy_v3_v3(mesh.texspace_size, cu.texspace_size);
   BKE_mesh_texspace_calc(mesh);
 }
 
-Mesh *BKE_mesh_new_nomain_from_curve_displist(const Object *ob,
-                                              const ListBaseT<DispList> *dispbase)
+Mesh &BKE_mesh_new_nomain_from_curve_displist(const Object &ob,
+                                              const ListBaseT<DispList> &dispbase)
 {
-  const Curve *cu = id_cast<const Curve *>(ob->data);
+  const Curve &cu = *id_cast<const Curve *>(ob.data);
 
-  Mesh *mesh = mesh_nurbs_displist_to_mesh(cu, dispbase);
+  Mesh &mesh = mesh_nurbs_displist_to_mesh(&cu, dispbase);
   mesh_copy_texture_space_from_curve_type(cu, mesh);
-  mesh->mat = MEM_dupalloc(cu->mat);
-  mesh->totcol = cu->totcol;
+  mesh.mat = MEM_dupalloc(cu.mat);
+  mesh.totcol = cu.totcol;
 
   return mesh;
 }
 
-Mesh *BKE_mesh_new_nomain_from_curve(const Object *ob)
+Mesh &BKE_mesh_new_nomain_from_curve(const Object &ob)
 {
   ListBaseT<DispList> disp = {nullptr, nullptr};
 
-  if (ob->runtime->curve_cache) {
-    disp = ob->runtime->curve_cache->disp;
+  if (ob.runtime->curve_cache) {
+    disp = ob.runtime->curve_cache->disp;
   }
 
-  return BKE_mesh_new_nomain_from_curve_displist(ob, &disp);
+  return BKE_mesh_new_nomain_from_curve_displist(ob, disp);
 }
 
 struct EdgeLink {
@@ -357,26 +357,26 @@ struct VertLink {
 
 static void prependPolyLineVert(ListBaseT<VertLink> *lb, uint index)
 {
-  VertLink *vl = MEM_new_zeroed<VertLink>("VertLink");
-  vl->index = index;
-  BLI_addhead(lb, vl);
+  VertLink &vl = *MEM_new_zeroed<VertLink>("VertLink");
+  vl.index = index;
+  BLI_addhead(lb, &vl);
 }
 
 static void appendPolyLineVert(ListBaseT<VertLink> *lb, uint index)
 {
-  VertLink *vl = MEM_new_zeroed<VertLink>("VertLink");
-  vl->index = index;
-  BLI_addtail(lb, vl);
+  VertLink &vl = *MEM_new_zeroed<VertLink>("VertLink");
+  vl.index = index;
+  BLI_addtail(lb, &vl);
 }
 
-void BKE_mesh_to_curve_nurblist(const Mesh *mesh,
+void BKE_mesh_to_curve_nurblist(const Mesh &mesh,
                                 ListBaseT<Nurb> *nurblist,
                                 const int edge_users_test)
 {
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<int2> mesh_edges = mesh->edges();
-  const OffsetIndices polys = mesh->faces();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int2> mesh_edges = mesh.edges();
+  const OffsetIndices polys = mesh.faces();
+  const Span<int> corner_edges = mesh.corner_edges();
 
   /* only to detect edge polylines */
   int *edge_users;
@@ -394,10 +394,10 @@ void BKE_mesh_to_curve_nurblist(const Mesh *mesh,
   /* create edges from all faces (so as to find edges not in any faces) */
   for (const int i : mesh_edges.index_range()) {
     if (edge_users[i] == edge_users_test) {
-      EdgeLink *edl = MEM_new_zeroed<EdgeLink>("EdgeLink");
-      edl->edge = &mesh_edges[i];
+      EdgeLink &edl = *MEM_new_zeroed<EdgeLink>("EdgeLink");
+      edl.edge = &mesh_edges[i];
 
-      BLI_addtail(&edges, edl);
+      BLI_addtail(&edges, &edl);
     }
   }
   MEM_delete(edge_users);
@@ -409,7 +409,7 @@ void BKE_mesh_to_curve_nurblist(const Mesh *mesh,
       ListBaseT<VertLink> polyline = {nullptr, nullptr}; /* store a list of VertLink's */
       bool closed = false;
       int faces_num = 0;
-      int2 &edge_current = *static_cast<int2 *>(const_cast<void *>((edges.last())->edge));
+      const int2 &edge_current = *static_cast<int2 *>(const_cast<void *>((edges.last())->edge));
       uint startVert = edge_current[0];
       uint endVert = edge_current[1];
       bool ok = true;
@@ -505,52 +505,58 @@ void BKE_mesh_to_curve_nurblist(const Mesh *mesh,
   }
 }
 
-void BKE_mesh_to_curve(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/, Object *ob)
+void BKE_mesh_to_curve(Main *bmain,
+                       const Depsgraph *depsgraph,
+                       const Scene * /*scene*/,
+                       Object &ob)
 {
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &ob);
   if (!ob_eval) {
     return;
   }
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*ob_eval);
   if (!mesh_eval) {
     return;
   }
-  BKE_mesh_wrapper_ensure_mdata(mesh_eval);
+  BKE_mesh_wrapper_ensure_mdata(*mesh_eval);
 
   ListBaseT<Nurb> nurblist = {nullptr, nullptr};
 
-  BKE_mesh_to_curve_nurblist(mesh_eval, &nurblist, 0);
-  BKE_mesh_to_curve_nurblist(mesh_eval, &nurblist, 1);
+  BKE_mesh_to_curve_nurblist(*mesh_eval, &nurblist, 0);
+  BKE_mesh_to_curve_nurblist(*mesh_eval, &nurblist, 1);
 
   if (nurblist.first()) {
-    Curve *cu = BKE_curve_add(bmain, ob->id.name + 2, OB_CURVES_LEGACY);
+    Curve *cu = BKE_curve_add(bmain, ob.id.name + 2, OB_CURVES_LEGACY);
     cu->flag |= CU_3D;
 
     cu->nurb = nurblist;
 
-    id_us_min(&(id_cast<Mesh *>(ob->data))->id);
-    ob->data = id_cast<ID *>(cu);
-    ob->type = OB_CURVES_LEGACY;
+    id_us_min(&(id_cast<Mesh *>(ob.data))->id);
+    ob.data = id_cast<ID *>(cu);
+    ob.type = OB_CURVES_LEGACY;
 
     BKE_object_free_derived_caches(ob);
   }
 }
 
-void BKE_mesh_to_pointcloud(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/, Object *ob)
+void BKE_mesh_to_pointcloud(Main *bmain,
+                            const Depsgraph *depsgraph,
+                            const Scene * /*scene*/,
+                            Object &ob)
 {
   using namespace blender::bke;
-  BLI_assert(ob->type == OB_MESH);
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+  BLI_assert(ob.type == OB_MESH);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &ob);
   if (!ob_eval) {
     return;
   }
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*ob_eval);
   if (!mesh_eval) {
     return;
   }
 
-  BKE_mesh_wrapper_ensure_mdata(mesh_eval);
-  PointCloud *pointcloud = BKE_pointcloud_add(bmain, ob->id.name + 2);
+  BKE_mesh_wrapper_ensure_mdata(*mesh_eval);
+  PointCloud *pointcloud = BKE_pointcloud_add(bmain, ob.id.name + 2);
   pointcloud->totpoint = mesh_eval->verts_num;
 
   const AttributeAccessor src_attributes = mesh_eval->attributes();
@@ -573,24 +579,27 @@ void BKE_mesh_to_pointcloud(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/
     }
   }
 
-  BKE_id_materials_copy(bmain, ob->data, id_cast<ID *>(pointcloud));
+  BKE_id_materials_copy(bmain, ob.data, id_cast<ID *>(pointcloud));
 
-  id_us_min(&(id_cast<Mesh *>(ob->data))->id);
-  ob->data = id_cast<ID *>(pointcloud);
-  ob->type = OB_POINTCLOUD;
+  id_us_min(&(id_cast<Mesh *>(ob.data))->id);
+  ob.data = id_cast<ID *>(pointcloud);
+  ob.type = OB_POINTCLOUD;
 
   BKE_object_free_derived_caches(ob);
 }
 
-void BKE_pointcloud_to_mesh(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/, Object *ob)
+void BKE_pointcloud_to_mesh(Main *bmain,
+                            const Depsgraph *depsgraph,
+                            const Scene * /*scene*/,
+                            Object &ob)
 {
   using namespace blender::bke;
-  BLI_assert(ob->type == OB_POINTCLOUD);
+  BLI_assert(ob.type == OB_POINTCLOUD);
 
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-  const GeometrySet geometry = object_get_evaluated_geometry_set(*ob_eval);
+  const Object &ob_eval = *DEG_get_evaluated(depsgraph, &ob);
+  const GeometrySet geometry = object_get_evaluated_geometry_set(ob_eval);
 
-  Mesh *mesh = BKE_mesh_add(bmain, ob->id.name + 2);
+  Mesh *mesh = BKE_mesh_add(bmain, ob.id.name + 2);
   if (const PointCloud *points = geometry.get_pointcloud()) {
     mesh->verts_num = points->totpoint;
     const AttributeAccessor src_attributes = points->attributes();
@@ -615,11 +624,11 @@ void BKE_pointcloud_to_mesh(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/
     }
   }
 
-  BKE_id_materials_copy(bmain, ob->data, id_cast<ID *>(mesh));
+  BKE_id_materials_copy(bmain, ob.data, id_cast<ID *>(mesh));
 
-  id_us_min(&(id_cast<PointCloud *>(ob->data))->id);
-  ob->data = id_cast<ID *>(mesh);
-  ob->type = OB_MESH;
+  id_us_min(&(id_cast<PointCloud *>(ob.data))->id);
+  ob.data = id_cast<ID *>(mesh);
+  ob.type = OB_MESH;
 
   bke::mesh_ensure_active_uv_map(*mesh);
 
@@ -627,25 +636,25 @@ void BKE_pointcloud_to_mesh(Main *bmain, Depsgraph *depsgraph, Scene * /*scene*/
 }
 
 /* Create a temporary object to be used for nurbs-to-mesh conversion. */
-static Object *object_for_curve_to_mesh_create(const Object *object)
+static Object &object_for_curve_to_mesh_create(const Object &object)
 {
-  const Curve *curve = id_cast<const Curve *>(object->data);
+  const Curve &curve = *id_cast<const Curve *>(object.data);
 
   /* Create a temporary object which can be evaluated and modified by generic
    * curve evaluation (hence the #LIB_ID_COPY_SET_COPIED_ON_WRITE flag). */
-  Object *temp_object = id_cast<Object *>(BKE_id_copy_ex(
-      nullptr, &object->id, nullptr, LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_SET_COPIED_ON_WRITE));
+  Object &temp_object = *id_cast<Object *>(BKE_id_copy_ex(
+      nullptr, &object.id, nullptr, LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_SET_COPIED_ON_WRITE));
 
   /* Remove all modifiers, since we don't want them to be applied. */
   BKE_object_free_modifiers(temp_object, LIB_ID_CREATE_NO_USER_REFCOUNT);
 
   /* Need to create copy of curve itself as well, since it will be changed by the curve evaluation
    * process. NOTE: Copies the data, but not the shape-keys. */
-  temp_object->data = BKE_id_copy_ex(nullptr,
-                                     static_cast<const ID *>(object->data),
-                                     nullptr,
-                                     LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_SET_COPIED_ON_WRITE);
-  Curve *temp_curve = id_cast<Curve *>(temp_object->data);
+  temp_object.data = BKE_id_copy_ex(nullptr,
+                                    static_cast<const ID *>(object.data),
+                                    nullptr,
+                                    LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_SET_COPIED_ON_WRITE);
+  Curve &temp_curve = *id_cast<Curve *>(temp_object.data);
 
   /* Make sure texture space is calculated for a copy of curve, it will be used for the final
    * result. */
@@ -653,18 +662,18 @@ static Object *object_for_curve_to_mesh_create(const Object *object)
 
   /* Temporarily set edit so we get updates from edit mode, but also because for text data-blocks
    * copying it while in edit mode gives invalid data structures. */
-  temp_curve->editfont = curve->editfont;
-  temp_curve->editnurb = curve->editnurb;
+  temp_curve.editfont = curve.editfont;
+  temp_curve.editnurb = curve.editnurb;
 
   return temp_object;
 }
 
-static void object_for_curve_to_mesh_free(Object *temp_object)
+static void object_for_curve_to_mesh_free(Object &temp_object)
 {
   /* Clear edit mode pointers that were explicitly copied to the temporary curve. */
-  ID *final_object_data = temp_object->data;
-  if (GS(final_object_data->name) == ID_CU_LEGACY) {
-    Curve &curve = *reinterpret_cast<Curve *>(final_object_data);
+  ID &final_object_data = *temp_object.data;
+  if (GS(final_object_data.name) == ID_CU_LEGACY) {
+    Curve &curve = *reinterpret_cast<Curve *>(&final_object_data);
     curve.editfont = nullptr;
     curve.editnurb = nullptr;
   }
@@ -672,12 +681,12 @@ static void object_for_curve_to_mesh_free(Object *temp_object)
   /* Only free the final object data if it is *not* stored in the #data_eval field. This is still
    * necessary because #temp_object's data could be replaced by a #Curve data-block that isn't also
    * assigned to #data_eval. */
-  const bool object_data_stored_in_data_eval = final_object_data ==
-                                               temp_object->runtime->data_eval;
+  const bool object_data_stored_in_data_eval = &final_object_data ==
+                                               temp_object.runtime->data_eval;
 
-  BKE_id_free(nullptr, temp_object);
+  BKE_id_free(nullptr, &temp_object);
   if (!object_data_stored_in_data_eval) {
-    BKE_id_free(nullptr, final_object_data);
+    BKE_id_free(nullptr, &final_object_data);
   }
 }
 
@@ -703,7 +712,7 @@ static void curve_to_mesh_eval_ensure(Object &object)
     bevel_object.runtime = &bevel_runtime;
 
     bevel_object.modifiers.clear_no_delete();
-    BKE_object_runtime_reset(&bevel_object);
+    BKE_object_runtime_reset(bevel_object);
     curve.bevobj = &bevel_object;
   }
 
@@ -716,7 +725,7 @@ static void curve_to_mesh_eval_ensure(Object &object)
     taper_object.runtime = &taper_runtime;
 
     taper_object.modifiers.clear_no_delete();
-    BKE_object_runtime_reset(&taper_object);
+    BKE_object_runtime_reset(taper_object);
     curve.taperobj = &taper_object;
   }
 
@@ -726,25 +735,25 @@ static void curve_to_mesh_eval_ensure(Object &object)
    * TODO(sergey): This is a very fragile logic, but proper solution requires re-writing quite a
    * bit of internal functions (#BKE_mesh_nomain_to_mesh) and also Mesh From Curve operator.
    * Brecht says hold off with that. */
-  BKE_displist_make_curveTypes(nullptr, nullptr, &object, true);
+  BKE_displist_make_curveTypes(nullptr, nullptr, object, true);
 
   if (bevel_object.runtime) {
-    BKE_object_runtime_free_data(&bevel_object);
+    BKE_object_runtime_free_data(bevel_object);
   }
   if (taper_object.runtime) {
-    BKE_object_runtime_free_data(&taper_object);
+    BKE_object_runtime_free_data(taper_object);
   }
 }
 
-static const Curves *get_evaluated_curves_from_object(const Object *object)
+static const Curves *get_evaluated_curves_from_object(const Object &object)
 {
-  if (bke::GeometrySet *geometry_set_eval = object->runtime->geometry_set_eval) {
+  if (const bke::GeometrySet *geometry_set_eval = object.runtime->geometry_set_eval) {
     return geometry_set_eval->get_curves();
   }
   return nullptr;
 }
 
-static Mesh *mesh_new_from_evaluated_curve_type_object(const Object *evaluated_object)
+static Mesh *mesh_new_from_evaluated_curve_type_object(const Object &evaluated_object)
 {
   if (const Mesh *mesh = BKE_object_get_evaluated_mesh(evaluated_object)) {
     return BKE_mesh_copy_for_eval(*mesh);
@@ -755,11 +764,11 @@ static Mesh *mesh_new_from_evaluated_curve_type_object(const Object *evaluated_o
   return nullptr;
 }
 
-static Mesh *mesh_new_from_curve_type_object(const Object *object)
+static Mesh *mesh_new_from_curve_type_object(const Object &object)
 {
   /* If the object is evaluated, it should either have an evaluated mesh or curve data already.
    * The mesh can be duplicated, or the curve converted to wire mesh edges. */
-  if (DEG_is_evaluated(object)) {
+  if (DEG_is_evaluated(&object)) {
     return mesh_new_from_evaluated_curve_type_object(object);
   }
 
@@ -767,17 +776,17 @@ static Mesh *mesh_new_from_curve_type_object(const Object *object)
    * different results, since in order to avoid having adverse affects to other original objects,
    * modifiers are cleared. An alternative would be to create a temporary depsgraph only for this
    * object and its dependencies. */
-  Object *temp_object = object_for_curve_to_mesh_create(object);
-  ID *temp_data = temp_object->data;
-  curve_to_mesh_eval_ensure(*temp_object);
+  Object &temp_object = object_for_curve_to_mesh_create(object);
+  ID *temp_data = temp_object.data;
+  curve_to_mesh_eval_ensure(temp_object);
 
   /* If evaluating the curve replaced object data with different data, free the original data. */
-  if (temp_data != temp_object->data) {
+  if (temp_data != temp_object.data) {
     if (GS(temp_data->name) == ID_CU_LEGACY) {
       /* Clear edit mode pointers that were explicitly copied to the temporary curve. */
-      Curve *curve = reinterpret_cast<Curve *>(temp_data);
-      curve->editfont = nullptr;
-      curve->editnurb = nullptr;
+      Curve &curve = *reinterpret_cast<Curve *>(temp_data);
+      curve.editfont = nullptr;
+      curve.editnurb = nullptr;
     }
     BKE_id_free(nullptr, temp_data);
   }
@@ -789,66 +798,68 @@ static Mesh *mesh_new_from_curve_type_object(const Object *object)
   return mesh;
 }
 
-static Mesh *mesh_new_from_mball_object(Object *object)
+static Mesh *mesh_new_from_mball_object(const Object &object)
 {
   /* NOTE: We can only create mesh for a polygonized meta ball. This figures out all original meta
    * balls and all evaluated child meta balls (since polygonization is only stored in the mother
    * ball).
    *
    * Create empty mesh so script-authors don't run into None objects. */
-  if (!DEG_is_evaluated(object)) {
-    return BKE_id_new_nomain<Mesh>((object->data)->name + 2);
+  if (!DEG_is_evaluated(&object)) {
+    return BKE_id_new_nomain<Mesh>((object.data)->name + 2);
   }
 
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object);
   if (mesh_eval == nullptr) {
-    return BKE_id_new_nomain<Mesh>((object->data)->name + 2);
+    return BKE_id_new_nomain<Mesh>((object.data)->name + 2);
   }
 
   return BKE_mesh_copy_for_eval(*mesh_eval);
 }
 
-static Mesh *mesh_new_from_mesh(Object *object, const Mesh *mesh, const bool ensure_subdivision)
+static Mesh &mesh_new_from_mesh(const Object &object,
+                                const Mesh *mesh,
+                                const bool ensure_subdivision)
 {
   /* While we could copy this into the new mesh,
    * add the data to 'mesh' so future calls to this function don't need to re-convert the data. */
   if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    BKE_mesh_wrapper_ensure_mdata(const_cast<Mesh *>(mesh));
+    BKE_mesh_wrapper_ensure_mdata(*const_cast<Mesh *>(mesh));
   }
   else if (ensure_subdivision) {
     mesh = BKE_mesh_wrapper_ensure_subdivision(const_cast<Mesh *>(mesh));
   }
 
-  Mesh *mesh_result = id_cast<Mesh *>(BKE_id_copy_ex(
+  Mesh &mesh_result = *id_cast<Mesh *>(BKE_id_copy_ex(
       nullptr, &mesh->id, nullptr, LIB_ID_CREATE_NO_MAIN | LIB_ID_CREATE_NO_USER_REFCOUNT));
   /* NOTE: Materials should already be copied. */
   /* Copy original mesh name. This is because edit meshes might not have one properly set name. */
-  STRNCPY(mesh_result->id.name, object->data->name);
+  STRNCPY(mesh_result.id.name, object.data->name);
   return mesh_result;
 }
 
 static Mesh *mesh_new_from_mesh_object_with_layers(Depsgraph *depsgraph,
-                                                   Object *object,
+                                                   Object &object,
                                                    const bool preserve_origindex,
                                                    const bool ensure_subdivision)
 {
-  if (DEG_is_original(object)) {
-    return mesh_new_from_mesh(object, id_cast<Mesh *>(object->data), ensure_subdivision);
+  if (DEG_is_original(&object)) {
+    return &mesh_new_from_mesh(object, id_cast<Mesh *>(object.data), ensure_subdivision);
   }
 
   if (depsgraph == nullptr) {
     return nullptr;
   }
 
-  Object object_for_eval = dna::shallow_copy(*object);
-  bke::ObjectRuntime runtime = *object->runtime;
+  Object object_for_eval = dna::shallow_copy(object);
+  bke::ObjectRuntime runtime = *object.runtime;
   object_for_eval.runtime = &runtime;
 
   if (object_for_eval.runtime->data_orig != nullptr) {
     object_for_eval.data = object_for_eval.runtime->data_orig;
   }
 
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
+  const Scene &scene = *DEG_get_evaluated_scene(depsgraph);
   CustomData_MeshMasks mask = CD_MASK_MESH;
   if (preserve_origindex) {
     mask.vmask |= CD_MASK_ORIGINDEX;
@@ -857,7 +868,7 @@ static Mesh *mesh_new_from_mesh_object_with_layers(Depsgraph *depsgraph,
     mask.pmask |= CD_MASK_ORIGINDEX;
   }
 
-  Mesh *result = bke::mesh_create_eval_final(depsgraph, scene, &object_for_eval, &mask);
+  Mesh *result = bke::mesh_create_eval_final(*depsgraph, scene, object_for_eval, mask);
 
   if (ensure_subdivision) {
     /* Returns a borrowed reference which is still owned by `result`.
@@ -881,7 +892,7 @@ static Mesh *mesh_new_from_mesh_object_with_layers(Depsgraph *depsgraph,
 }
 
 static Mesh *mesh_new_from_mesh_object(Depsgraph *depsgraph,
-                                       Object *object,
+                                       Object &object,
                                        const bool preserve_all_data_layers,
                                        const bool preserve_origindex,
                                        const bool use_subdivision)
@@ -889,13 +900,13 @@ static Mesh *mesh_new_from_mesh_object(Depsgraph *depsgraph,
   /* This function tries to reevaluate the object from the original data. If the original object
    * was not a mesh object, this won't work because it uses mesh object evaluation which assumes
    * the type of the original object data. */
-  if (!(object->runtime->data_orig && GS(object->runtime->data_orig->name) != ID_ME) &&
+  if (!(object.runtime->data_orig && GS(object.runtime->data_orig->name) != ID_ME) &&
       (preserve_all_data_layers || preserve_origindex))
   {
     return mesh_new_from_mesh_object_with_layers(
         depsgraph, object, preserve_origindex, use_subdivision);
   }
-  const Mesh *mesh_input = id_cast<const Mesh *>(object->data);
+  const Mesh *mesh_input = id_cast<const Mesh *>(object.data);
   /* If we are in edit mode, use evaluated mesh from edit structure, matching to what
    * viewport is using for visualization. */
   if (mesh_input->runtime->edit_mesh != nullptr) {
@@ -903,17 +914,17 @@ static Mesh *mesh_new_from_mesh_object(Depsgraph *depsgraph,
       mesh_input = editmesh_eval_final;
     }
   }
-  return mesh_new_from_mesh(object, mesh_input, use_subdivision);
+  return &mesh_new_from_mesh(object, mesh_input, use_subdivision);
 }
 
 Mesh *BKE_mesh_new_from_object(Depsgraph *depsgraph,
-                               Object *object,
+                               Object &object,
                                const bool preserve_all_data_layers,
                                const bool preserve_origindex,
                                const bool ensure_subdivision)
 {
   Mesh *new_mesh = nullptr;
-  switch (object->type) {
+  switch (object.type) {
     case OB_FONT:
     case OB_CURVES_LEGACY:
     case OB_SURF:
@@ -982,18 +993,18 @@ static int foreach_libblock_make_usercounts_callback(LibraryIDLinkCallbackData *
   return IDWALK_RET_NOP;
 }
 
-Mesh *BKE_mesh_new_from_object_to_bmain(Main *bmain,
+Mesh &BKE_mesh_new_from_object_to_bmain(Main *bmain,
                                         Depsgraph *depsgraph,
-                                        Object *object,
+                                        Object &object,
                                         bool preserve_all_data_layers)
 {
-  BLI_assert(ELEM(object->type, OB_FONT, OB_CURVES_LEGACY, OB_SURF, OB_MBALL, OB_MESH));
+  BLI_assert(ELEM(object.type, OB_FONT, OB_CURVES_LEGACY, OB_SURF, OB_MBALL, OB_MESH));
 
   Mesh *mesh = BKE_mesh_new_from_object(depsgraph, object, preserve_all_data_layers, false, true);
   if (mesh == nullptr) {
     /* Unable to convert the object to a mesh, return an empty one. */
-    Mesh *mesh_in_bmain = BKE_mesh_add(bmain, (object->data)->name + 2);
-    id_us_min(&mesh_in_bmain->id);
+    Mesh &mesh_in_bmain = *BKE_mesh_add(bmain, (object.data)->name + 2);
+    id_us_min(&mesh_in_bmain.id);
     return mesh_in_bmain;
   }
 
@@ -1011,35 +1022,35 @@ Mesh *BKE_mesh_new_from_object_to_bmain(Main *bmain,
   /* Add the mesh to 'bmain'. We do it in a bit longer way since there is no simple and clear way
    * of adding existing data-blocks to the 'bmain'. So we create new empty mesh (which guarantees
    * all the naming and order and flags) and move the temporary mesh in place there. */
-  Mesh *mesh_in_bmain = BKE_mesh_add(bmain, mesh->id.name + 2);
+  Mesh &mesh_in_bmain = *BKE_mesh_add(bmain, mesh->id.name + 2);
 
   /* NOTE: BKE_mesh_nomain_to_mesh() does not copy materials and instead preserves them in the
    * destination mesh. So we "steal" materials before calling it.
    *
    * TODO(sergey): We really ought to have a function which gets an ID and accepts it into #Main.
    */
-  mesh_in_bmain->mat = mesh->mat;
-  mesh_in_bmain->totcol = mesh->totcol;
+  mesh_in_bmain.mat = mesh->mat;
+  mesh_in_bmain.totcol = mesh->totcol;
   mesh->mat = nullptr;
 
-  BKE_mesh_nomain_to_mesh(mesh, mesh_in_bmain, nullptr);
+  BKE_mesh_nomain_to_mesh(*mesh, &mesh_in_bmain, nullptr);
 
   /* Anonymous attributes shouldn't exist on original data. */
-  mesh_in_bmain->attributes_for_write().remove_anonymous();
+  mesh_in_bmain.attributes_for_write().remove_anonymous();
 
   /* User-count is required because so far mesh was in a limbo, where library management does
    * not perform any user management (i.e. copy of a mesh will not increase users of materials). */
   BKE_library_foreach_ID_link(
-      nullptr, &mesh_in_bmain->id, foreach_libblock_make_usercounts_callback, nullptr, IDWALK_NOP);
+      nullptr, &mesh_in_bmain.id, foreach_libblock_make_usercounts_callback, nullptr, IDWALK_NOP);
 
   /* Make sure user count from BKE_mesh_add() is the one we expect here and bring it down to 0. */
-  BLI_assert(mesh_in_bmain->id.us == 1);
-  id_us_min(&mesh_in_bmain->id);
+  BLI_assert(mesh_in_bmain.id.us == 1);
+  id_us_min(&mesh_in_bmain.id);
 
   return mesh_in_bmain;
 }
 
-static void copy_loose_vert_hint(const Mesh &src, Mesh &dst)
+static void copy_loose_vert_hint(const Mesh &src, const Mesh &dst)
 {
   const auto &src_cache = src.runtime->loose_verts_cache;
   if (src_cache.is_cached() && src_cache.data().mask.is_empty()) {
@@ -1047,7 +1058,7 @@ static void copy_loose_vert_hint(const Mesh &src, Mesh &dst)
   }
 }
 
-static void copy_loose_edge_hint(const Mesh &src, Mesh &dst)
+static void copy_loose_edge_hint(const Mesh &src, const Mesh &dst)
 {
   const auto &src_cache = src.runtime->loose_edges_cache;
   if (src_cache.is_cached() && src_cache.data().mask.is_empty()) {
@@ -1062,13 +1073,13 @@ static void copy_overlapping_hint(const Mesh &src, Mesh &dst)
   }
 }
 
-static KeyBlock *keyblock_ensure_from_uid(Key &key, const int uid, const StringRefNull name)
+static KeyBlock &keyblock_ensure_from_uid(Key &key, const int uid, const StringRefNull name)
 {
-  if (KeyBlock *kb = BKE_keyblock_find_uid(&key, uid)) {
-    return kb;
+  if (KeyBlock *kb = BKE_keyblock_find_uid(key, uid)) {
+    return *kb;
   }
-  KeyBlock *kb = BKE_keyblock_add(&key, name.c_str());
-  kb->uid = uid;
+  KeyBlock &kb = BKE_keyblock_add(key, name.c_str());
+  kb.uid = uid;
   return kb;
 }
 
@@ -1089,17 +1100,17 @@ static void move_shapekey_layers_to_keyblocks(const Mesh &mesh,
                                               const int actshape_uid)
 {
   using namespace blender::bke;
-  for (const int i : IndexRange(CustomData_number_of_layers(&custom_data, CD_SHAPEKEY))) {
-    const int layer_index = CustomData_get_layer_index_n(&custom_data, CD_SHAPEKEY, i);
+  for (const int i : IndexRange(CustomData_number_of_layers(custom_data, CD_SHAPEKEY))) {
+    const int layer_index = CustomData_get_layer_index_n(custom_data, CD_SHAPEKEY, i);
     const CustomDataLayer &layer = custom_data.layers[layer_index];
 
-    KeyBlock *kb = keyblock_ensure_from_uid(key_dst, layer.uid, layer.name);
-    MEM_SAFE_DELETE_VOID(kb->data);
+    KeyBlock &kb = keyblock_ensure_from_uid(key_dst, layer.uid, layer.name);
+    MEM_SAFE_DELETE_VOID(kb.data);
 
-    kb->totelem = mesh.verts_num;
-    kb->data = MEM_new_array_uninitialized<float3>(size_t(kb->totelem), __func__);
-    MutableSpan<float3> kb_coords(static_cast<float3 *>(kb->data), kb->totelem);
-    if (kb->uid == actshape_uid) {
+    kb.totelem = mesh.verts_num;
+    kb.data = MEM_new_array_uninitialized<float3>(size_t(kb.totelem), __func__);
+    MutableSpan<float3> kb_coords(static_cast<float3 *>(kb.data), kb.totelem);
+    if (kb.uid == actshape_uid) {
       mesh.attributes().lookup<float3>("position").varray.materialize(kb_coords);
     }
     else {
@@ -1117,66 +1128,63 @@ static void move_shapekey_layers_to_keyblocks(const Mesh &mesh,
   }
 }
 
-void BKE_mesh_nomain_to_mesh(Mesh *mesh_src, Mesh *mesh_dst, Object *ob, bool process_shape_keys)
+void BKE_mesh_nomain_to_mesh(Mesh &mesh_src, Mesh *mesh_dst, Object *ob, bool process_shape_keys)
 {
   using namespace blender::bke;
-  BLI_assert(mesh_src->id.tag & ID_TAG_NO_MAIN);
+  BLI_assert(mesh_src.id.tag & ID_TAG_NO_MAIN);
   if (ob) {
     BLI_assert(id_cast<ID *>(mesh_dst) == ob->data);
   }
 
-  const bool verts_num_changed = mesh_dst->verts_num != mesh_src->verts_num;
+  const bool verts_num_changed = mesh_dst->verts_num != mesh_src.verts_num;
 
-  BKE_mesh_clear_geometry_and_metadata(mesh_dst);
+  BKE_mesh_clear_geometry_and_metadata(*mesh_dst);
 
-  mesh_dst->verts_num = mesh_src->verts_num;
-  mesh_dst->edges_num = mesh_src->edges_num;
-  mesh_dst->faces_num = mesh_src->faces_num;
-  mesh_dst->corners_num = mesh_src->corners_num;
+  mesh_dst->verts_num = mesh_src.verts_num;
+  mesh_dst->edges_num = mesh_src.edges_num;
+  mesh_dst->faces_num = mesh_src.faces_num;
+  mesh_dst->corners_num = mesh_src.corners_num;
 
   /* Using #CD_MASK_MESH ensures that only data that should exist in Main meshes is moved. */
   const CustomData_MeshMasks mask = CD_MASK_MESH;
-  mesh_dst->attribute_storage.wrap() = std::move(mesh_src->attribute_storage.wrap());
+  mesh_dst->attribute_storage.wrap() = std::move(mesh_src.attribute_storage.wrap());
+  CustomData_init_from(mesh_src.vert_data, mesh_dst->vert_data, mask.vmask, mesh_src.verts_num);
+  CustomData_init_from(mesh_src.edge_data, mesh_dst->edge_data, mask.emask, mesh_src.edges_num);
+  CustomData_init_from(mesh_src.face_data, mesh_dst->face_data, mask.pmask, mesh_src.faces_num);
   CustomData_init_from(
-      &mesh_src->vert_data, &mesh_dst->vert_data, mask.vmask, mesh_src->verts_num);
-  CustomData_init_from(
-      &mesh_src->edge_data, &mesh_dst->edge_data, mask.emask, mesh_src->edges_num);
-  CustomData_init_from(
-      &mesh_src->face_data, &mesh_dst->face_data, mask.pmask, mesh_src->faces_num);
-  CustomData_init_from(
-      &mesh_src->corner_data, &mesh_dst->corner_data, mask.lmask, mesh_src->corners_num);
-  std::swap(mesh_dst->face_offset_indices, mesh_src->face_offset_indices);
+      mesh_src.corner_data, mesh_dst->corner_data, mask.lmask, mesh_src.corners_num);
+  std::swap(mesh_dst->face_offset_indices, mesh_src.face_offset_indices);
   std::swap(mesh_dst->runtime->face_offsets_sharing_info,
-            mesh_src->runtime->face_offsets_sharing_info);
+            mesh_src.runtime->face_offsets_sharing_info);
 
   /* Make sure attribute names are moved. */
-  std::swap(mesh_dst->active_color_attribute, mesh_src->active_color_attribute);
-  std::swap(mesh_dst->default_color_attribute, mesh_src->default_color_attribute);
-  std::swap(mesh_dst->active_uv_map_attribute, mesh_src->active_uv_map_attribute);
-  std::swap(mesh_dst->stencil_uv_map_attribute, mesh_src->stencil_uv_map_attribute);
-  std::swap(mesh_dst->clone_uv_map_attribute, mesh_src->clone_uv_map_attribute);
-  std::swap(mesh_dst->default_uv_map_attribute, mesh_src->default_uv_map_attribute);
-  std::swap(mesh_dst->vertex_group_names, mesh_src->vertex_group_names);
-  mesh_dst->mselect = std::exchange(mesh_src->mselect, nullptr);
-  mesh_dst->totselect = std::exchange(mesh_src->totselect, 0);
+  std::swap(mesh_dst->active_color_attribute, mesh_src.active_color_attribute);
+  std::swap(mesh_dst->default_color_attribute, mesh_src.default_color_attribute);
+  std::swap(mesh_dst->active_uv_map_attribute, mesh_src.active_uv_map_attribute);
+  std::swap(mesh_dst->stencil_uv_map_attribute, mesh_src.stencil_uv_map_attribute);
+  std::swap(mesh_dst->clone_uv_map_attribute, mesh_src.clone_uv_map_attribute);
+  std::swap(mesh_dst->default_uv_map_attribute, mesh_src.default_uv_map_attribute);
+  std::swap(mesh_dst->vertex_group_names, mesh_src.vertex_group_names);
+  mesh_dst->mselect = std::exchange(mesh_src.mselect, nullptr);
+  mesh_dst->totselect = std::exchange(mesh_src.totselect, 0);
   mesh_validate_selection_history(*mesh_dst);
 
-  BKE_mesh_copy_parameters(mesh_dst, mesh_src);
-  mesh_dst->act_face = IndexRange(mesh_src->faces_num).contains(mesh_src->act_face) ?
-                           mesh_src->act_face :
+  BKE_mesh_copy_parameters(*mesh_dst, mesh_src);
+  mesh_dst->act_face = IndexRange(mesh_src.faces_num).contains(mesh_src.act_face) ?
+                           mesh_src.act_face :
                            -1;
 
   /* For original meshes, shape key data is stored in the #Key data-block, so it
    * must be moved from the storage in #CustomData layers used for evaluation. */
   if (process_shape_keys) {
     if (Key *key_dst = mesh_dst->key) {
-      if (CustomData_has_layer(&mesh_src->vert_data, CD_SHAPEKEY)) {
+      if (CustomData_has_layer(mesh_src.vert_data, CD_SHAPEKEY)) {
         /* If no object, set to -1 so we don't mess up any shapekey layers. */
         const int uid_active = ob ? find_object_active_key_uid(*key_dst, *ob) : -1;
-        move_shapekey_layers_to_keyblocks(*mesh_dst, mesh_src->vert_data, *key_dst, uid_active);
+        move_shapekey_layers_to_keyblocks(*mesh_dst, mesh_src.vert_data, *key_dst, uid_active);
       }
       else if (verts_num_changed) {
-        CLOG_WARN(&LOG, "Shape key data lost when replacing mesh '%s' in Main", mesh_src->id.name);
+        CLOG_WARN(&LOG, "Shape key data lost when replacing mesh '%s' in Main", mesh_src.id.name);
         id_us_min(&mesh_dst->key->id);
         mesh_dst->key = nullptr;
       }
@@ -1186,29 +1194,29 @@ void BKE_mesh_nomain_to_mesh(Mesh *mesh_src, Mesh *mesh_dst, Object *ob, bool pr
   /* Caches can have a large memory impact and aren't necessarily used, so don't indiscriminately
    * store all of them in the #Main data-base mesh. However, some caches are quite small and
    * copying them is "free" relative to how much work would be required if the data was needed. */
-  copy_loose_vert_hint(*mesh_src, *mesh_dst);
-  copy_loose_edge_hint(*mesh_src, *mesh_dst);
-  copy_overlapping_hint(*mesh_src, *mesh_dst);
+  copy_loose_vert_hint(mesh_src, *mesh_dst);
+  copy_loose_edge_hint(mesh_src, *mesh_dst);
+  copy_overlapping_hint(mesh_src, *mesh_dst);
 
-  BKE_id_free(nullptr, mesh_src);
+  BKE_id_free(nullptr, &mesh_src);
 }
 
-void BKE_mesh_nomain_to_meshkey(Mesh *mesh_src, Mesh *mesh_dst, KeyBlock *kb)
+void BKE_mesh_nomain_to_meshkey(Mesh &mesh_src, const Mesh &mesh_dst, KeyBlock &kb)
 {
-  BLI_assert(mesh_src->id.tag & ID_TAG_NO_MAIN);
+  BLI_assert(mesh_src.id.tag & ID_TAG_NO_MAIN);
 
-  const int totvert = mesh_src->verts_num;
+  const int totvert = mesh_src.verts_num;
 
-  if (totvert == 0 || mesh_dst->verts_num == 0 || mesh_dst->verts_num != totvert) {
+  if (totvert == 0 || mesh_dst.verts_num == 0 || mesh_dst.verts_num != totvert) {
     return;
   }
 
-  if (kb->data) {
-    MEM_delete(static_cast<float3 *>(kb->data));
+  if (kb.data) {
+    MEM_delete(static_cast<float3 *>(kb.data));
   }
-  kb->data = MEM_new_array_uninitialized<float3>(size_t(mesh_dst->verts_num), "kb->data");
-  kb->totelem = totvert;
-  MutableSpan(static_cast<float3 *>(kb->data), kb->totelem).copy_from(mesh_src->vert_positions());
+  kb.data = MEM_new_array_uninitialized<float3>(size_t(mesh_dst.verts_num), "kb->data");
+  kb.totelem = totvert;
+  MutableSpan(static_cast<float3 *>(kb.data), kb.totelem).copy_from(mesh_src.vert_positions());
 }
 
 }  // namespace blender

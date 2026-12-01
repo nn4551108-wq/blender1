@@ -50,15 +50,15 @@ static void sh_node_tex_checker_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_tex_checker(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexChecker *tex = MEM_new<NodeTexChecker>(__func__);
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
+  NodeTexChecker &tex = *MEM_new<NodeTexChecker>(__func__);
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
 
-  node->storage = tex;
+  node->storage = &tex;
 }
 
-static int node_shader_gpu_tex_checker(GPUMaterial *mat,
-                                       bNode *node,
+static int node_shader_gpu_tex_checker(GPUMaterial &mat,
+                                       bNode &node,
                                        bNodeExecData * /*execdata*/,
                                        GPUNodeStack *in,
                                        GPUNodeStack *out)
@@ -66,7 +66,7 @@ static int node_shader_gpu_tex_checker(GPUMaterial *mat,
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
-  return GPU_stack_link(mat, node, "node_tex_checker", in, out);
+  return GPU_stack_link(mat, &node, "node_tex_checker", in, out);
 }
 
 class NodeTexChecker : public mf::MultiFunction {
@@ -84,7 +84,7 @@ class NodeTexChecker : public mf::MultiFunction {
       builder.single_output<float>("Fac");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -153,7 +153,7 @@ void register_node_type_sh_tex_checker()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexChecker"_ustr, SH_NODE_TEX_CHECKER);
+  common_node_type_base(ntype, "ShaderNodeTexChecker"_ustr, SH_NODE_TEX_CHECKER);
   ntype.ui_name = "Checker Texture";
   ntype.ui_description = "Generate a checkerboard texture";
   ntype.enum_name_legacy = "TEX_CHECKER";

@@ -110,7 +110,7 @@ Array<float> property_interpolated(const Span<float> a, const Span<float> b, con
   return interpolated;
 }
 
-Vector<ed::AnimTransformable> selected_transformables_from_context(bContext &C)
+Vector<ed::AnimTransformable> selected_transformables_from_context(const bContext &C)
 {
   Vector<ed::AnimTransformable> transformables;
   Vector<PointerRNA> pointers;
@@ -182,7 +182,7 @@ Rotation Rotation::converted_to_mode(const eRotationModes mode,
 
     case ROT_MODE_AXISANGLE:
       converted.values.reinitialize(4);
-      quat_to_axis_angle(&converted.values[1], &converted.values[0], quat);
+      quat_to_axis_angle(&converted.values[1], converted.values[0], quat);
       break;
 
     default:
@@ -238,7 +238,7 @@ static void interpolate_axis_angle(const float a_angle,
                                    const float b_angle,
                                    const float3 &b_axis,
                                    const float factor,
-                                   float *r_angle,
+                                   float &r_angle,
                                    float r_axis[3])
 {
   float4 a_quat, b_quat;
@@ -267,7 +267,7 @@ Rotation rotation_interpolated(const Rotation &a, const Rotation &b, const float
                              b_aligned.values[0],
                              &b_aligned.values[1],
                              factor,
-                             &interpolated.values[0],
+                             interpolated.values[0],
                              &interpolated.values[1]);
       break;
     }
@@ -394,8 +394,8 @@ TransformFloats AnimTransformable::get_property(const PropertyType prop_type) co
       return location_.as_span();
 
     case PropertyType::ROTATION: {
-      const TransformFloatPtrs *rotation_array = get_rotation_array_from_mode(*rotation_mode_);
-      return copy_pointers_to_values(*rotation_array);
+      const TransformFloatPtrs &rotation_array = *get_rotation_array_from_mode(*rotation_mode_);
+      return copy_pointers_to_values(rotation_array);
     }
     case PropertyType::SCALE:
       return scale_.as_span();
@@ -407,7 +407,7 @@ TransformFloats AnimTransformable::get_property(const PropertyType prop_type) co
 
 void AnimTransformable::set_property(const PropertyType prop_type,
                                      const Span<float> values,
-                                     const AxisMutable axis_flag)
+                                     const AxisMutable axis_flag) const
 {
   switch (prop_type) {
     case PropertyType::LOCATION:
@@ -415,20 +415,20 @@ void AnimTransformable::set_property(const PropertyType prop_type,
       break;
 
     case PropertyType::ROTATION: {
-      const TransformFloatPtrs *rotation_array = get_rotation_array_from_mode(*rotation_mode_);
-      BLI_assert(rotation_array->size() == values.size());
-      if (rotation_array->size() > values.size()) {
+      const TransformFloatPtrs &rotation_array = *get_rotation_array_from_mode(*rotation_mode_);
+      BLI_assert(rotation_array.size() == values.size());
+      if (rotation_array.size() > values.size()) {
         /* Trying to set a rotation with different mode. Use `set_rotation` instead. */
         BLI_assert_unreachable();
         return;
       }
       /* Axis flags don't work with quaternion rotations. */
       BLI_assert((axis_flag == AXIS_MUTABLE_ALL) || (*rotation_mode_ != ROT_MODE_QUAT));
-      for (const int i : rotation_array->index_range()) {
+      for (const int i : rotation_array.index_range()) {
         if (!is_axis_mutable(i, axis_flag)) {
           continue;
         }
-        *(*rotation_array)[i] = values[i];
+        *(rotation_array)[i] = values[i];
       }
       break;
     }
@@ -441,7 +441,7 @@ void AnimTransformable::set_property(const PropertyType prop_type,
 void AnimTransformable::blend_property_to(const PropertyType prop_type,
                                           const Span<float> target,
                                           const float factor,
-                                          const AxisMutable axis_flag)
+                                          const AxisMutable axis_flag) const
 {
   switch (prop_type) {
     case PropertyType::LOCATION:
@@ -449,8 +449,8 @@ void AnimTransformable::blend_property_to(const PropertyType prop_type,
       break;
 
     case PropertyType::ROTATION: {
-      const TransformFloatPtrs *rotation_array = get_rotation_array_from_mode(*rotation_mode_);
-      if (rotation_array->size() != target.size()) {
+      const TransformFloatPtrs &rotation_array = *get_rotation_array_from_mode(*rotation_mode_);
+      if (rotation_array.size() != target.size()) {
         /* This doesn't catch all invalid cases. Differing euler rotation order or quaternion/axis
          * angle will still have the same array size but blending will create bogus data. */
         BLI_assert_msg(false, "Cannot do blending with differing rotation modes");
@@ -472,7 +472,7 @@ void AnimTransformable::blend_property_to(const PropertyType prop_type,
 void AnimTransformable::blend_property_to(const PropertyType prop_type,
                                           const float target,
                                           const float factor,
-                                          const AxisMutable axis_flag)
+                                          const AxisMutable axis_flag) const
 {
   switch (prop_type) {
     case PropertyType::LOCATION:
@@ -481,11 +481,11 @@ void AnimTransformable::blend_property_to(const PropertyType prop_type,
 
     case PropertyType::ROTATION: {
       BLI_assert(*rotation_mode_ != ROT_MODE_QUAT);
-      const TransformFloatPtrs *rotation_array = get_rotation_array_from_mode(*rotation_mode_);
+      const TransformFloatPtrs &rotation_array = *get_rotation_array_from_mode(*rotation_mode_);
       Rotation rotation;
       /* Assuming the rotation mode. See docstring of function. */
       rotation.mode = *rotation_mode_;
-      rotation.values.reinitialize(rotation_array->size());
+      rotation.values.reinitialize(rotation_array.size());
       rotation.values.fill(target);
       blend_rotation_to(rotation, factor, axis_flag);
       break;
@@ -524,13 +524,12 @@ Rotation AnimTransformable::get_rotation_for_mode(const eRotationModes mode) con
 {
   Rotation rotation;
   rotation.mode = mode;
-  const Array<float *> *rotations_array = get_rotation_array_from_mode(mode);
-  BLI_assert(rotations_array != nullptr);
-  rotation.values = copy_pointers_to_values(*rotations_array);
+  const Array<float *> &rotations_array = *get_rotation_array_from_mode(mode);
+  rotation.values = copy_pointers_to_values(rotations_array);
   return rotation;
 }
 
-void AnimTransformable::set_rotation(const Rotation &rotation)
+void AnimTransformable::set_rotation(const Rotation &rotation) const
 {
   const TransformFloatPtrs *rotations_array = get_rotation_array_from_mode(*rotation_mode_);
   BLI_assert(rotations_array != nullptr);
@@ -560,20 +559,19 @@ void AnimTransformable::set_rotation_mode(const eRotationModes mode)
 
 void AnimTransformable::blend_rotation_to(const Rotation &target,
                                           const float factor,
-                                          const AxisMutable axis_flag)
+                                          const AxisMutable axis_flag) const
 {
   /* If `target` matches the `current_mode`, the function will return `target` unmodified. */
   Rotation compatible_rotation = target.converted_to_mode(*rotation_mode_);
 
-  const TransformFloatPtrs *rotations_array = get_rotation_array_from_mode(*rotation_mode_);
-  BLI_assert(rotations_array != nullptr);
+  const TransformFloatPtrs &rotations_array = *get_rotation_array_from_mode(*rotation_mode_);
 
   TransformFloats result;
   switch (*rotation_mode_) {
     case ROT_MODE_QUAT: {
       float4 current_quat;
       for (const int i : IndexRange(4)) {
-        current_quat[i] = *((*rotations_array)[i]);
+        current_quat[i] = *((rotations_array)[i]);
       }
       normalize_qt(current_quat);
       normalize_qt(compatible_rotation.values.data());
@@ -585,14 +583,14 @@ void AnimTransformable::blend_rotation_to(const Rotation &target,
     case ROT_MODE_AXISANGLE: {
       result.reinitialize(4);
       for (const int i : IndexRange(4)) {
-        result[i] = *((*rotations_array)[i]);
+        result[i] = *((rotations_array)[i]);
       }
       interpolate_axis_angle(result[0],
                              &result[1],
                              compatible_rotation.values[0],
                              &compatible_rotation.values[1],
                              factor,
-                             &result[0],
+                             result[0],
                              &result[1]);
       break;
     }
@@ -600,16 +598,16 @@ void AnimTransformable::blend_rotation_to(const Rotation &target,
       BLI_assert(*rotation_mode_ <= ROT_MODE_ZYX);
       result.reinitialize(3);
       for (const int i : IndexRange(3)) {
-        result[i] = *((*rotations_array)[i]);
+        result[i] = *((rotations_array)[i]);
       }
       blend_linear(result, compatible_rotation.values, factor, axis_flag);
       break;
     }
   }
 
-  BLI_assert(result.size() == rotations_array->size());
+  BLI_assert(result.size() == rotations_array.size());
   for (const int i : result.index_range()) {
-    *(*rotations_array)[i] = result[i];
+    *(rotations_array)[i] = result[i];
   }
 }
 
@@ -619,17 +617,18 @@ float4x4 AnimTransformable::get_world_space(const Depsgraph &depsgraph) const
   BLI_assert(evaluated_id);
   switch (this->type_) {
     case AnimTransformable::Type::POSE_BONE: {
-      Object *ob_eval = id_cast<Object *>(evaluated_id);
-      bPoseChannel *pose_bone_eval = BKE_pose_channel_find_name(ob_eval->pose, this->name_.data());
+      const Object &ob_eval = *id_cast<Object *>(evaluated_id);
+      const bPoseChannel *pose_bone_eval = BKE_pose_channel_find_name(ob_eval.pose,
+                                                                      this->name_.data());
       if (!pose_bone_eval) {
         BLI_assert_unreachable();
         break;
       }
-      return ob_eval->object_to_world() * float4x4(pose_bone_eval->pose_mat);
+      return ob_eval.object_to_world() * float4x4(pose_bone_eval->pose_mat);
     }
     case AnimTransformable::Type::OBJECT: {
-      Object *ob_eval = id_cast<Object *>(evaluated_id);
-      return ob_eval->object_to_world();
+      const Object &ob_eval = *id_cast<Object *>(evaluated_id);
+      return ob_eval.object_to_world();
     }
   }
 
@@ -644,14 +643,14 @@ float4x4 AnimTransformable::world_to_local(const Depsgraph &depsgraph,
   BLI_assert(evaluated_id);
   switch (this->type_) {
     case AnimTransformable::Type::POSE_BONE: {
-      Object *ob_eval = id_cast<Object *>(evaluated_id);
-      bPoseChannel *pose_bone_eval = BKE_pose_channel_find_name(ob_eval->pose, this->name_.data());
+      Object &ob_eval = *id_cast<Object *>(evaluated_id);
+      bPoseChannel *pose_bone_eval = BKE_pose_channel_find_name(ob_eval.pose, this->name_.data());
       if (!pose_bone_eval) {
         BLI_assert_unreachable();
         break;
       }
-      Bone *bone = pose_bone_eval->bone_get(*ob_eval);
-      float4x4 object_local = ob_eval->world_to_object() * world_matrix;
+      const Bone *bone = pose_bone_eval->bone_get(ob_eval);
+      float4x4 object_local = ob_eval.world_to_object() * world_matrix;
       float4x4 bone_local = float4x4::identity();
       /* The function docstring tells me I (Christoph) cannot use this function the way I am using
        * it here. But it works. Either I am missing an edge case, or the description is wrong. */
@@ -660,14 +659,14 @@ float4x4 AnimTransformable::world_to_local(const Depsgraph &depsgraph,
     }
 
     case AnimTransformable::Type::OBJECT: {
-      Object *ob_eval = id_cast<Object *>(evaluated_id);
+      const Object &ob_eval = *id_cast<Object *>(evaluated_id);
       float4x4 parent_matrix = float4x4::identity();
-      if (ob_eval->parent) {
-        parent_matrix = math::invert(float4x4(ob_eval->parentinv)) *
-                        ob_eval->parent->world_to_object();
+      if (ob_eval.parent) {
+        parent_matrix = math::invert(float4x4(ob_eval.parentinv)) *
+                        ob_eval.parent->world_to_object();
       }
 
-      float4x4 delta_matrix = BKE_object_delta_matrix_get(*ob_eval);
+      float4x4 delta_matrix = BKE_object_delta_matrix_get(ob_eval);
       return math::invert(delta_matrix) * parent_matrix * world_matrix;
     }
   }

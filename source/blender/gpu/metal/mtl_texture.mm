@@ -388,7 +388,7 @@ void gpu::MTLTexture::blit(gpu::MTLTexture *dst,
   gpu::FrameBuffer *restore_fb = GPU_framebuffer_active_get();
   gpu::FrameBuffer *blit_target_fb = dst->get_blit_framebuffer(dst_slice, dst_mip);
   BLI_assert(blit_target_fb);
-  GPU_framebuffer_bind(blit_target_fb);
+  GPU_framebuffer_bind(*blit_target_fb);
 
   /* Execute graphics draw call to perform the blit. */
   Batch *quad = GPU_batch_preset_quad();
@@ -423,7 +423,7 @@ void gpu::MTLTexture::blit(gpu::MTLTexture *dst,
   GPU_blend(GPU_BLEND_NONE);
   GPU_depth_test(GPU_DEPTH_ALWAYS);
 
-  GPU_batch_draw(quad);
+  GPU_batch_draw(*quad);
 
   /* restoring old pipeline state. */
   GPU_depth_mask(depth_write_prev);
@@ -435,7 +435,7 @@ void gpu::MTLTexture::blit(gpu::MTLTexture *dst,
   GPU_depth_test(depth_test_prev);
 
   if (restore_fb != nullptr) {
-    GPU_framebuffer_bind(restore_fb);
+    GPU_framebuffer_bind(*restore_fb);
   }
   else {
     GPU_framebuffer_restore();
@@ -1423,7 +1423,7 @@ void gpu::MTLTexture::clear(const double4 data)
   FrameBuffer *fb = this->get_blit_framebuffer(-1, 0);
   fb->bind(true);
   fb->clear_attachment(this->attachment_type(0), data);
-  GPU_framebuffer_bind(prev_fb);
+  GPU_framebuffer_bind(*prev_fb);
 }
 
 static MTLTextureSwizzle swizzle_to_mtl(const char swizzle)
@@ -2013,7 +2013,7 @@ bool gpu::MTLTexture::init_internal(VertBuf *vbo)
   }
 
   /* Verify Texture and vertex buffer alignment. */
-  const GPUVertFormat *format = GPU_vertbuf_get_format(vbo);
+  const GPUVertFormat *format = GPU_vertbuf_get_format(*vbo);
   size_t bytes_per_pixel = get_mtl_format_bytesize(mtl_format);
   size_t bytes_per_row = bytes_per_pixel * w_;
 
@@ -2105,7 +2105,7 @@ bool gpu::MTLTexture::init_internal(gpu::Texture *src, bool use_stencil)
   texture_view_dirty_flags_ |= TEXTURE_VIEW_MIP_DIRTY;
 
   /* Assign usage. */
-  internal_gpu_image_usage_flags_ = GPU_texture_usage(src);
+  internal_gpu_image_usage_flags_ = GPU_texture_usage(*src);
 
   /* Assign texture as view. */
   gpu::MTLTexture *mtltex = static_cast<gpu::MTLTexture *>(src);

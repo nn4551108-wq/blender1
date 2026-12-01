@@ -69,12 +69,12 @@ class ABCAbstractWriter : public AbstractHierarchyWriter {
    * If custom properties are not supported by a specific subclass, it should return an empty
    * OCompoundProperty() and override ensure_custom_properties_exporter() to do nothing.
    */
-  virtual Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() = 0;
+  virtual Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const = 0;
 
  protected:
   virtual void do_write(HierarchyContext &context) = 0;
 
-  virtual void update_bounding_box(Object *object);
+  virtual void update_bounding_box(const Object &object);
 
   /* Return ID properties of whatever ID datablock is written by this writer. Defaults to the
    * properties of the object data. Can return nullptr if no custom properties are to be written.
@@ -98,7 +98,7 @@ class ABCAbstractWriter : public AbstractHierarchyWriter {
    * determines where custom properties are exporter to.
    */
   template<typename T>
-  Alembic::Abc::OCompoundProperty abc_schema_prop_for_custom_props(T abc_schema)
+  Alembic::Abc::OCompoundProperty abc_schema_prop_for_custom_props(T abc_schema) const
   {
     return abc_schema.getUserProperties();
   }

@@ -61,41 +61,40 @@ static void init_data(ModifierData *md)
   md->ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT | UI_SUBPANEL_DATA_EXPAND_1;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  ArrayModifierData *amd = reinterpret_cast<ArrayModifierData *>(md);
+  ArrayModifierData &amd = reinterpret_cast<ArrayModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&amd->start_cap), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&amd->end_cap), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&amd->curve_ob), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&amd->offset_ob), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd.start_cap), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd.end_cap), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd.curve_ob), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd.offset_ob), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  ArrayModifierData *amd = reinterpret_cast<ArrayModifierData *>(md);
+  const ArrayModifierData &amd = reinterpret_cast<ArrayModifierData &>(md);
   bool need_transform_dependency = false;
-  if (amd->start_cap != nullptr) {
+  if (amd.start_cap != nullptr) {
     DEG_add_object_relation(
-        ctx->node, amd->start_cap, DEG_OB_COMP_GEOMETRY, "Array Modifier Start Cap");
+        ctx.node, *amd.start_cap, DEG_OB_COMP_GEOMETRY, "Array Modifier Start Cap");
   }
-  if (amd->end_cap != nullptr) {
+  if (amd.end_cap != nullptr) {
     DEG_add_object_relation(
-        ctx->node, amd->end_cap, DEG_OB_COMP_GEOMETRY, "Array Modifier End Cap");
+        ctx.node, *amd.end_cap, DEG_OB_COMP_GEOMETRY, "Array Modifier End Cap");
   }
-  if (amd->curve_ob) {
-    DEG_add_object_relation(
-        ctx->node, amd->curve_ob, DEG_OB_COMP_GEOMETRY, "Array Modifier Curve");
-    DEG_add_special_eval_flag(ctx->node, &amd->curve_ob->id, DAG_EVAL_NEED_CURVE_PATH);
+  if (amd.curve_ob) {
+    DEG_add_object_relation(ctx.node, *amd.curve_ob, DEG_OB_COMP_GEOMETRY, "Array Modifier Curve");
+    DEG_add_special_eval_flag(ctx.node, &amd.curve_ob->id, DAG_EVAL_NEED_CURVE_PATH);
   }
-  if (amd->offset_ob != nullptr) {
+  if (amd.offset_ob != nullptr) {
     DEG_add_object_relation(
-        ctx->node, amd->offset_ob, DEG_OB_COMP_TRANSFORM, "Array Modifier Offset");
+        ctx.node, *amd.offset_ob, DEG_OB_COMP_TRANSFORM, "Array Modifier Offset");
     need_transform_dependency = true;
   }
 
   if (need_transform_dependency) {
-    DEG_add_depends_on_transform_relation(ctx->node, "Array Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Array Modifier");
   }
 }
 
@@ -113,13 +112,13 @@ struct SortVertsElem {
 
 static int svert_sum_cmp(const void *e1, const void *e2)
 {
-  const SortVertsElem *sv1 = static_cast<const SortVertsElem *>(e1);
-  const SortVertsElem *sv2 = static_cast<const SortVertsElem *>(e2);
+  const SortVertsElem &sv1 = *static_cast<const SortVertsElem *>(e1);
+  const SortVertsElem &sv2 = *static_cast<const SortVertsElem *>(e2);
 
-  if (sv1->sum_co > sv2->sum_co) {
+  if (sv1.sum_co > sv2.sum_co) {
     return 1;
   }
-  if (sv1->sum_co < sv2->sum_co) {
+  if (sv1.sum_co < sv2.sum_co) {
     return -1;
   }
 
@@ -265,8 +264,8 @@ static void dm_mvert_map_doubles(int *doubles_map,
   MEM_delete(sorted_verts_target);
 }
 
-static void mesh_merge_transform(Mesh *result,
-                                 Mesh *cap_mesh,
+static void mesh_merge_transform(Mesh &result,
+                                 const Mesh &cap_mesh,
                                  const float cap_offset[4][4],
                                  uint cap_verts_index,
                                  uint cap_edges_index,
@@ -276,25 +275,25 @@ static void mesh_merge_transform(Mesh *result,
                                  int cap_nedges,
                                  int cap_nloops,
                                  int cap_nfaces,
-                                 int *remap,
+                                 const int *remap,
                                  int remap_len,
                                  MutableSpan<float3> dst_vert_normals)
 {
   int *index_orig;
   int i;
   int2 *edge;
-  const Span<int> cap_face_offsets = cap_mesh->face_offsets();
-  MutableSpan<float3> result_positions = result->vert_positions_for_write();
-  MutableSpan<int2> result_edges = result->edges_for_write();
-  MutableSpan<int> result_face_offsets = result->face_offsets_for_write();
-  MutableSpan<int> result_corner_verts = result->corner_verts_for_write();
-  MutableSpan<int> result_corner_edges = result->corner_edges_for_write();
-  bke::MutableAttributeAccessor result_attributes = result->attributes_for_write();
+  const Span<int> cap_face_offsets = cap_mesh.face_offsets();
+  MutableSpan<float3> result_positions = result.vert_positions_for_write();
+  MutableSpan<int2> result_edges = result.edges_for_write();
+  MutableSpan<int> result_face_offsets = result.face_offsets_for_write();
+  MutableSpan<int> result_corner_verts = result.corner_verts_for_write();
+  MutableSpan<int> result_corner_edges = result.corner_edges_for_write();
+  bke::MutableAttributeAccessor result_attributes = result.attributes_for_write();
 
-  bke::LegacyMeshInterpolator vert_interp(*cap_mesh, *result, bke::AttrDomain::Point);
-  bke::LegacyMeshInterpolator edge_interp(*cap_mesh, *result, bke::AttrDomain::Edge);
-  bke::LegacyMeshInterpolator face_interp(*cap_mesh, *result, bke::AttrDomain::Face);
-  bke::LegacyMeshInterpolator corner_interp(*cap_mesh, *result, bke::AttrDomain::Corner);
+  bke::LegacyMeshInterpolator vert_interp(cap_mesh, result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator edge_interp(cap_mesh, result, bke::AttrDomain::Edge);
+  bke::LegacyMeshInterpolator face_interp(cap_mesh, result, bke::AttrDomain::Face);
+  bke::LegacyMeshInterpolator corner_interp(cap_mesh, result, bke::AttrDomain::Corner);
 
   vert_interp.copy(0, cap_verts_index, cap_nverts);
   edge_interp.copy(0, cap_edges_index, cap_nedges);
@@ -314,8 +313,8 @@ static void mesh_merge_transform(Mesh *result,
   }
 
   /* remap the vertex groups if necessary */
-  if (!result->deform_verts().is_empty()) {
-    MDeformVert *dvert = result->deform_verts_for_write().data();
+  if (!result.deform_verts().is_empty()) {
+    MDeformVert *dvert = result.deform_verts_for_write().data();
     BKE_object_defgroup_index_map_apply(&dvert[cap_verts_index], cap_nverts, remap, remap_len);
   }
 
@@ -336,7 +335,7 @@ static void mesh_merge_transform(Mesh *result,
     result_corner_edges[cap_loops_index + i] += cap_edges_index;
   }
 
-  const bke::AttributeAccessor cap_attributes = cap_mesh->attributes();
+  const bke::AttributeAccessor cap_attributes = cap_mesh.attributes();
   if (const VArray cap_material_indices = *cap_attributes.lookup<int>("material_index",
                                                                       bke::AttrDomain::Face))
   {
@@ -349,33 +348,33 @@ static void mesh_merge_transform(Mesh *result,
 
   /* Set #CD_ORIGINDEX. */
   index_orig = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->vert_data, CD_ORIGINDEX, result->verts_num));
+      CustomData_get_layer_for_write(result.vert_data, CD_ORIGINDEX, result.verts_num));
   if (index_orig) {
     std::fill_n(index_orig + cap_verts_index, cap_nverts, ORIGINDEX_NONE);
   }
 
   index_orig = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->edge_data, CD_ORIGINDEX, result->edges_num));
+      CustomData_get_layer_for_write(result.edge_data, CD_ORIGINDEX, result.edges_num));
   if (index_orig) {
     std::fill_n(index_orig + cap_edges_index, cap_nedges, ORIGINDEX_NONE);
   }
 
   index_orig = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->face_data, CD_ORIGINDEX, result->faces_num));
+      CustomData_get_layer_for_write(result.face_data, CD_ORIGINDEX, result.faces_num));
   if (index_orig) {
     std::fill_n(index_orig + cap_faces_index, cap_nfaces, ORIGINDEX_NONE);
   }
 
   index_orig = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->corner_data, CD_ORIGINDEX, result->corners_num));
+      CustomData_get_layer_for_write(result.corner_data, CD_ORIGINDEX, result.corners_num));
   if (index_orig) {
     std::fill_n(index_orig + cap_loops_index, cap_nloops, ORIGINDEX_NONE);
   }
 }
 
-static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
+static Mesh &arrayModifier_doArray(ArrayModifierData &amd,
                                    const ModifierEvalContext *ctx,
-                                   Mesh *mesh)
+                                   const Mesh &mesh)
 {
   /* NOTE(@ideasman4): the `mesh` may be empty, the following code must account for this,
    * merging start/end caps into the empty mesh. Avoid an early return here as it can cause
@@ -384,7 +383,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
 
   int2 *edge;
   int i, j, c, count;
-  float length = amd->length;
+  float length = amd.length;
   /* offset matrix */
   float offset[4][4];
   float scale[3];
@@ -394,9 +393,9 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   int *full_doubles_map = nullptr;
   int tot_doubles;
 
-  const bool use_merge = (amd->flags & MOD_ARR_MERGE) != 0;
+  const bool use_merge = (amd.flags & MOD_ARR_MERGE) != 0;
   const bool use_recalc_normals = BKE_mesh_vert_normals_are_dirty(mesh) || use_merge;
-  const bool use_offset_ob = ((amd->offset_type & MOD_ARR_OFF_OBJ) && amd->offset_ob != nullptr);
+  const bool use_offset_ob = ((amd.offset_type & MOD_ARR_OFF_OBJ) && amd.offset_ob != nullptr);
 
   int start_cap_nverts = 0, start_cap_nedges = 0, start_cap_nfaces = 0, start_cap_nloops = 0;
   int end_cap_nverts = 0, end_cap_nedges = 0, end_cap_nfaces = 0, end_cap_nloops = 0;
@@ -406,44 +405,44 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
 
   Mesh *result, *start_cap_mesh = nullptr, *end_cap_mesh = nullptr;
 
-  int *vgroup_start_cap_remap = nullptr;
+  const int *vgroup_start_cap_remap = nullptr;
   int vgroup_start_cap_remap_len = 0;
-  int *vgroup_end_cap_remap = nullptr;
+  const int *vgroup_end_cap_remap = nullptr;
   int vgroup_end_cap_remap_len = 0;
 
-  chunk_nverts = mesh->verts_num;
-  chunk_nedges = mesh->edges_num;
-  chunk_nloops = mesh->corners_num;
-  chunk_nfaces = mesh->faces_num;
+  chunk_nverts = mesh.verts_num;
+  chunk_nedges = mesh.edges_num;
+  chunk_nloops = mesh.corners_num;
+  chunk_nfaces = mesh.faces_num;
 
-  count = amd->count;
+  count = amd.count;
 
-  Object *start_cap_ob = amd->start_cap;
+  Object *start_cap_ob = amd.start_cap;
   if (start_cap_ob && start_cap_ob != ctx->object) {
     if (start_cap_ob->type == OB_MESH && ctx->object->type == OB_MESH) {
       vgroup_start_cap_remap = BKE_object_defgroup_index_map_create(
-          start_cap_ob, ctx->object, &vgroup_start_cap_remap_len);
+          *start_cap_ob, *ctx->object, vgroup_start_cap_remap_len);
     }
 
-    start_cap_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(start_cap_ob);
+    start_cap_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(*start_cap_ob);
     if (start_cap_mesh) {
-      BKE_mesh_wrapper_ensure_mdata(start_cap_mesh);
+      BKE_mesh_wrapper_ensure_mdata(*start_cap_mesh);
       start_cap_nverts = start_cap_mesh->verts_num;
       start_cap_nedges = start_cap_mesh->edges_num;
       start_cap_nloops = start_cap_mesh->corners_num;
       start_cap_nfaces = start_cap_mesh->faces_num;
     }
   }
-  Object *end_cap_ob = amd->end_cap;
+  Object *end_cap_ob = amd.end_cap;
   if (end_cap_ob && end_cap_ob != ctx->object) {
     if (end_cap_ob->type == OB_MESH && ctx->object->type == OB_MESH) {
       vgroup_end_cap_remap = BKE_object_defgroup_index_map_create(
-          end_cap_ob, ctx->object, &vgroup_end_cap_remap_len);
+          *end_cap_ob, *ctx->object, vgroup_end_cap_remap_len);
     }
 
-    end_cap_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(end_cap_ob);
+    end_cap_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(*end_cap_ob);
     if (end_cap_mesh) {
-      BKE_mesh_wrapper_ensure_mdata(end_cap_mesh);
+      BKE_mesh_wrapper_ensure_mdata(*end_cap_mesh);
       end_cap_nverts = end_cap_mesh->verts_num;
       end_cap_nedges = end_cap_mesh->edges_num;
       end_cap_nloops = end_cap_mesh->corners_num;
@@ -455,14 +454,14 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
 
   unit_m4(offset);
 
-  if (amd->offset_type & MOD_ARR_OFF_CONST) {
-    add_v3_v3(offset[3], amd->offset);
+  if (amd.offset_type & MOD_ARR_OFF_CONST) {
+    add_v3_v3(offset[3], amd.offset);
   }
 
-  if (amd->offset_type & MOD_ARR_OFF_RELATIVE) {
-    if (const std::optional<Bounds<float3>> bounds = mesh->bounds_min_max()) {
+  if (amd.offset_type & MOD_ARR_OFF_RELATIVE) {
+    if (const std::optional<Bounds<float3>> bounds = mesh.bounds_min_max()) {
       for (j = 3; j--;) {
-        offset[3][j] += amd->scale[j] * (bounds->max[j] - bounds->min[j]);
+        offset[3][j] += amd.scale[j] * (bounds->max[j] - bounds->min[j]);
       }
     }
   }
@@ -478,7 +477,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
       unit_m4(obinv);
     }
 
-    mul_m4_series(result_mat, offset, obinv, amd->offset_ob->object_to_world().ptr());
+    mul_m4_series(result_mat, offset, obinv, amd.offset_ob->object_to_world().ptr());
     copy_m4_m4(offset, result_mat);
   }
 
@@ -486,12 +485,12 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   mat4_to_size(scale, offset);
   offset_has_scale = !is_one_v3(scale);
 
-  if (amd->fit_type == MOD_ARR_FITCURVE && amd->curve_ob != nullptr) {
-    Object *curve_ob = amd->curve_ob;
-    CurveCache *curve_cache = curve_ob->runtime->curve_cache;
+  if (amd.fit_type == MOD_ARR_FITCURVE && amd.curve_ob != nullptr) {
+    const Object &curve_ob = *amd.curve_ob;
+    const CurveCache *curve_cache = curve_ob.runtime->curve_cache;
     if (curve_cache != nullptr && curve_cache->anim_path_accum_length != nullptr) {
-      float scale_fac = mat4_to_scale(curve_ob->object_to_world().ptr());
-      length = scale_fac * BKE_anim_path_get_length(curve_cache);
+      float scale_fac = mat4_to_scale(curve_ob.object_to_world().ptr());
+      length = scale_fac * BKE_anim_path_get_length(*curve_cache);
     }
   }
 
@@ -500,7 +499,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
 
   /* calculate the maximum number of copies which will fit within the
    * prescribed length */
-  if (ELEM(amd->fit_type, MOD_ARR_FITLENGTH, MOD_ARR_FITCURVE)) {
+  if (ELEM(amd.fit_type, MOD_ARR_FITLENGTH, MOD_ARR_FITCURVE)) {
     const float float_epsilon = 1e-6f;
     bool offset_is_too_small = false;
     float dist = len_v3(offset[3]);
@@ -529,7 +528,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
     if (offset_is_too_small) {
       BKE_modifier_set_error(
           ctx->object,
-          &amd->modifier,
+          amd.modifier,
           "The offset is too small, we cannot generate the amount of geometry it would require");
     }
   }
@@ -541,7 +540,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   {
     count = 1;
     BKE_modifier_set_error(ctx->object,
-                           &amd->modifier,
+                           amd.modifier,
                            "The amount of copies is too high, we cannot generate the amount of "
                            "geometry it would require");
   }
@@ -555,7 +554,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   result_nfaces = chunk_nfaces * count + start_cap_nfaces + end_cap_nfaces;
 
   /* Initialize a result dm */
-  result = BKE_mesh_new_nomain_from_template(
+  result = &BKE_mesh_new_nomain_from_template(
       mesh, result_nverts, result_nedges, result_nfaces, result_nloops);
   MutableSpan<float3> result_positions = result->vert_positions_for_write();
   MutableSpan<int2> result_edges = result->edges_for_write();
@@ -571,16 +570,16 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   }
 
   /* copy customdata to original geometry */
-  bke::LegacyMeshInterpolator vert_interp(*mesh, *result, bke::AttrDomain::Point);
-  bke::LegacyMeshInterpolator edge_interp(*mesh, *result, bke::AttrDomain::Edge);
-  bke::LegacyMeshInterpolator face_interp(*mesh, *result, bke::AttrDomain::Face);
-  bke::LegacyMeshInterpolator corner_interp(*mesh, *result, bke::AttrDomain::Corner);
+  bke::LegacyMeshInterpolator vert_interp(mesh, *result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator edge_interp(mesh, *result, bke::AttrDomain::Edge);
+  bke::LegacyMeshInterpolator face_interp(mesh, *result, bke::AttrDomain::Face);
+  bke::LegacyMeshInterpolator corner_interp(mesh, *result, bke::AttrDomain::Corner);
   vert_interp.copy(0, 0, chunk_nverts);
   edge_interp.copy(0, 0, chunk_nedges);
   face_interp.copy(0, 0, chunk_nfaces);
   corner_interp.copy(0, 0, chunk_nloops);
 
-  result_face_offsets.take_front(mesh->faces_num).copy_from(mesh->face_offsets().drop_back(1));
+  result_face_offsets.take_front(mesh.faces_num).copy_from(mesh.face_offsets().drop_back(1));
 
   /* Remember first chunk, in case of cap merge */
   first_chunk_start = 0;
@@ -590,7 +589,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
   Span<float3> src_vert_normals;
   Vector<float3> dst_vert_normals;
   if (!use_recalc_normals) {
-    src_vert_normals = mesh->vert_normals();
+    src_vert_normals = mesh.vert_normals();
     dst_vert_normals.reinitialize(result->verts_num);
     dst_vert_normals.as_mutable_span()
         .take_front(src_vert_normals.size())
@@ -663,7 +662,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
                * close enough from current vert (otherwise no mapping at all). */
               if (compare_len_v3v3(result_positions[this_chunk_index],
                                    result_positions[full_doubles_map[target]],
-                                   amd->merge_dist))
+                                   amd.merge_dist))
               {
                 target = full_doubles_map[target];
               }
@@ -682,13 +681,13 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
                              chunk_nverts,
                              c * chunk_nverts,
                              chunk_nverts,
-                             amd->merge_dist);
+                             amd.merge_dist);
       }
     }
   }
 
   /* handle UVs */
-  if (chunk_nloops > 0 && is_zero_v2(amd->uv_offset) == false) {
+  if (chunk_nloops > 0 && is_zero_v2(amd.uv_offset) == false) {
     const VectorSet<StringRefNull> uv_map_names = result->uv_map_names();
     for (i = 0; i < uv_map_names.size(); i++) {
       bke::SpanAttributeWriter uv_map_attr = result_attributes.lookup_for_write_span<float2>(
@@ -697,8 +696,8 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
       uv_map += chunk_nloops;
       for (c = 1; c < count; c++) {
         const float uv_offset[2] = {
-            amd->uv_offset[0] * float(c),
-            amd->uv_offset[1] * float(c),
+            amd.uv_offset[0] * float(c),
+            amd.uv_offset[1] * float(c),
         };
         int l_index = chunk_nloops;
         for (; l_index-- != 0; uv_map++) {
@@ -710,13 +709,13 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
     }
   }
 
-  if (!use_merge && !mesh->runtime->subsurf_optimal_display_edges.is_empty()) {
-    const BoundedBitSpan src = mesh->runtime->subsurf_optimal_display_edges;
+  if (!use_merge && !mesh.runtime->subsurf_optimal_display_edges.is_empty()) {
+    const BoundedBitSpan src = mesh.runtime->subsurf_optimal_display_edges;
 
     result->runtime->subsurf_optimal_display_edges.resize(result->edges_num);
     MutableBoundedBitSpan dst = result->runtime->subsurf_optimal_display_edges;
     for (const int i : IndexRange(count)) {
-      dst.slice({i * mesh->edges_num, mesh->edges_num}).copy_from(src);
+      dst.slice({i * mesh.edges_num, mesh.edges_num}).copy_from(src);
     }
 
     if (start_cap_mesh) {
@@ -746,7 +745,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
 
   copy_m4_m4(final_offset, current_offset);
 
-  if (use_merge && (amd->flags & MOD_ARR_MERGEFINAL) && (count > 1)) {
+  if (use_merge && (amd.flags & MOD_ARR_MERGEFINAL) && (count > 1)) {
     /* Merge first and last copies */
     dm_mvert_map_doubles(full_doubles_map,
                          result_positions,
@@ -754,7 +753,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
                          last_chunk_nverts,
                          first_chunk_start,
                          first_chunk_nverts,
-                         amd->merge_dist);
+                         amd.merge_dist);
   }
 
   /* start capping */
@@ -762,8 +761,8 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
     float start_offset[4][4];
     int start_cap_start = result_nverts - start_cap_nverts - end_cap_nverts;
     invert_m4_m4(start_offset, offset);
-    mesh_merge_transform(result,
-                         start_cap_mesh,
+    mesh_merge_transform(*result,
+                         *start_cap_mesh,
                          start_offset,
                          result_nverts - start_cap_nverts - end_cap_nverts,
                          result_nedges - start_cap_nedges - end_cap_nedges,
@@ -784,7 +783,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
                            first_chunk_nverts,
                            start_cap_start,
                            start_cap_nverts,
-                           amd->merge_dist);
+                           amd.merge_dist);
     }
   }
 
@@ -792,8 +791,8 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
     float end_offset[4][4];
     int end_cap_start = result_nverts - end_cap_nverts;
     mul_m4_m4m4(end_offset, current_offset, offset);
-    mesh_merge_transform(result,
-                         end_cap_mesh,
+    mesh_merge_transform(*result,
+                         *end_cap_mesh,
                          end_offset,
                          result_nverts - end_cap_nverts,
                          result_nedges - end_cap_nedges,
@@ -814,7 +813,7 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
                            last_chunk_nverts,
                            end_cap_start,
                            end_cap_nverts,
-                           amd->merge_dist);
+                           amd.merge_dist);
     }
   }
   /* done capping */
@@ -851,10 +850,10 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
           full_doubles_map[i] = i;
         }
       }
-      Mesh *tmp = result;
-      result = geometry::mesh_merge_verts(
-          *tmp, Span<int>{full_doubles_map, result->verts_num}, tot_doubles, false);
-      BKE_id_free(nullptr, tmp);
+      Mesh &tmp = *result;
+      result = &geometry::mesh_merge_verts(
+          tmp, Span<int>{full_doubles_map, result->verts_num}, tot_doubles, false);
+      BKE_id_free(nullptr, &tmp);
     }
     MEM_delete(full_doubles_map);
   }
@@ -866,18 +865,18 @@ static Mesh *arrayModifier_doArray(ArrayModifierData *amd,
     MEM_delete(vgroup_end_cap_remap);
   }
 
-  return result;
+  return *result;
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
-  ArrayModifierData *amd = reinterpret_cast<ArrayModifierData *>(md);
-  return arrayModifier_doArray(amd, ctx, mesh);
+  ArrayModifierData &amd = *reinterpret_cast<ArrayModifierData *>(md);
+  return &arrayModifier_doArray(amd, ctx, *mesh);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  ArrayModifierData *amd = reinterpret_cast<ArrayModifierData *>(md);
+  const ArrayModifierData &amd = *reinterpret_cast<ArrayModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the curve/mesh is missing).
@@ -885,13 +884,13 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
    * In other cases it should be impossible to have a type mismatch.
    */
 
-  if (amd->curve_ob && amd->curve_ob->type != OB_CURVES_LEGACY) {
+  if (amd.curve_ob && amd.curve_ob->type != OB_CURVES_LEGACY) {
     return true;
   }
-  if (amd->start_cap && amd->start_cap->type != OB_MESH) {
+  if (amd.start_cap && amd.start_cap->type != OB_MESH) {
     return true;
   }
-  if (amd->end_cap && amd->end_cap->type != OB_MESH) {
+  if (amd.end_cap && amd.end_cap->type != OB_MESH) {
     return true;
   }
 
@@ -903,21 +902,21 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "fit_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "fit_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  int fit_type = RNA_enum_get(ptr, "fit_type");
+  int fit_type = RNA_enum_get(&ptr, "fit_type");
   if (fit_type == MOD_ARR_FIXEDCOUNT) {
-    layout.prop(ptr, "count", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "count", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else if (fit_type == MOD_ARR_FITLENGTH) {
-    layout.prop(ptr, "fit_length", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "fit_length", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else if (fit_type == MOD_ARR_FITCURVE) {
-    layout.prop(ptr, "curve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "curve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   modifier_error_message_draw(layout, ptr);
@@ -927,7 +926,7 @@ static void relative_offset_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_relative_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -936,7 +935,7 @@ static void relative_offset_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -950,7 +949,7 @@ static void constant_offset_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_constant_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -959,7 +958,7 @@ static void constant_offset_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -976,7 +975,7 @@ static void object_offset_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_object_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -985,7 +984,7 @@ static void object_offset_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -999,7 +998,7 @@ static void symmetry_panel_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_merge_vertices", UI_ITEM_NONE, IFACE_("Merge"), ICON_NONE);
 }
@@ -1008,7 +1007,7 @@ static void symmetry_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -1023,7 +1022,7 @@ static void uv_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -1036,7 +1035,7 @@ static void caps_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -1045,9 +1044,9 @@ static void caps_panel_draw(const bContext * /*C*/, Panel *panel)
   col.prop(ptr, "end_cap", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Array, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Array, panel_draw);
   modifier_subpanel_register(region_type,
                              "relative_offset",
                              "",

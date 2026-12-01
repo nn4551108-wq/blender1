@@ -34,9 +34,9 @@ namespace blender::ed::transform {
 /** \name Transform (Rotation - Trackball)
  * \{ */
 
-static void transdata_elem_trackball(const TransInfo *t,
+static void transdata_elem_trackball(const TransInfo &t,
                                      const TransDataContainer *tc,
-                                     TransData *td,
+                                     TransData &td,
                                      TransDataExtension *td_ext,
                                      const float axis[3],
                                      const float angle,
@@ -44,25 +44,25 @@ static void transdata_elem_trackball(const TransInfo *t,
 {
   float mat_buf[3][3];
   const float (*mat)[3] = mat_final;
-  if (t->flag & T_PROP_EDIT) {
-    axis_angle_normalized_to_mat3(mat_buf, axis, td->factor * angle);
+  if (t.flag & T_PROP_EDIT) {
+    axis_angle_normalized_to_mat3(mat_buf, axis, td.factor * angle);
     mat = mat_buf;
   }
-  ElementRotation(t, tc, td, td_ext, mat, t->around);
+  ElementRotation(t, tc, &td, td_ext, mat, t.around);
 }
 
-static void applyTrackballValue_calc_axis_angle(const TransInfo *t,
+static void applyTrackballValue_calc_axis_angle(const TransInfo &t,
                                                 const float phi[2],
                                                 float r_axis[3],
-                                                float *r_angle)
+                                                float &r_angle)
 {
   float axis1[3], axis2[3];
-  normalize_v3_v3(axis1, t->persinv[0]);
-  normalize_v3_v3(axis2, t->persinv[1]);
+  normalize_v3_v3(axis1, t.persinv[0]);
+  normalize_v3_v3(axis2, t.persinv[1]);
 
   mul_v3_v3fl(r_axis, axis1, phi[0]);
   madd_v3_v3fl(r_axis, axis2, phi[1]);
-  *r_angle = normalize_v3(r_axis);
+  r_angle = normalize_v3(r_axis);
 }
 
 static void applyTrackballValue(TransInfo *t, const float axis[3], const float angle)
@@ -74,12 +74,12 @@ static void applyTrackballValue(TransInfo *t, const float axis[3], const float a
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
+        TransData &td = tc->data[i];
         TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-        if (td->flag & TD_SKIP) {
+        if (td.flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_trackball(t, tc, td, td_ext, axis, angle, mat_final);
+        transdata_elem_trackball(*t, tc, td, td_ext, axis, angle, mat_final);
       }
     });
   }
@@ -93,16 +93,16 @@ static void applyTrackball(TransInfo *t)
 
   copy_v2_v2(phi, t->values);
 
-  transform_snap_increment(t, phi);
+  transform_snap_increment(*t, phi);
 
-  applyNumInput(&t->num, phi);
+  applyNumInput(t->num, phi);
 
   copy_v2_v2(t->values_final, phi);
 
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN * 2];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
 
     ofs += BLI_snprintf_utf8_rlen(str + ofs,
                                   sizeof(str) - ofs,
@@ -126,26 +126,26 @@ static void applyTrackball(TransInfo *t)
   }
 
   float axis_final[3], angle_final;
-  applyTrackballValue_calc_axis_angle(t, phi, axis_final, &angle_final);
+  applyTrackballValue_calc_axis_angle(*t, phi, axis_final, angle_final);
   applyTrackballValue(t, axis_final, angle_final);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
 
-static void applyTrackballMatrix(TransInfo *t, float mat_xform[4][4])
+static void applyTrackballMatrix(TransInfo &t, float mat_xform[4][4])
 {
-  const float phi[2] = {UNPACK2(t->values_final)};
+  const float phi[2] = {UNPACK2(t.values_final)};
 
   float axis_final[3], angle_final;
-  applyTrackballValue_calc_axis_angle(t, phi, axis_final, &angle_final);
+  applyTrackballValue_calc_axis_angle(t, phi, axis_final, angle_final);
 
   float mat3[3][3], mat4[4][4];
   axis_angle_normalized_to_mat3(mat3, axis_final, angle_final);
 
   copy_m4_m3(mat4, mat3);
-  transform_pivot_set_m4(mat4, t->center_global);
+  transform_pivot_set_m4(mat4, t.center_global);
   mul_m4_m4m4(mat_xform, mat4, mat_xform);
 }
 
@@ -153,13 +153,13 @@ static void initTrackball(TransInfo *t, wmOperator * /*op*/)
 {
   t->mode = TFM_TRACKBALL;
 
-  if (transform_mode_affect_only_locations(t)) {
-    WorkspaceStatus status(t->context);
+  if (transform_mode_affect_only_locations(*t)) {
+    WorkspaceStatus status(*t->context);
     status.item(TIP_("Transform is set to only affect location"), ICON_STATUS_WARNING_FILLED);
-    initMouseInputMode(t, &t->mouse, INPUT_ERROR);
+    initMouseInputMode(*t, t->mouse, INPUT_ERROR);
   }
   else {
-    initMouseInputMode(t, &t->mouse, INPUT_TRACKBALL);
+    initMouseInputMode(*t, t->mouse, INPUT_TRACKBALL);
   }
 
   t->idx_max = 1;

@@ -102,7 +102,7 @@ void ShaderInterface::debug_print() const
   Span<ShaderInput> uniforms = Span<ShaderInput>(inputs_ + attr_len_ + ubo_len_, uniform_len_);
   Span<ShaderInput> ssbos = Span<ShaderInput>(inputs_ + attr_len_ + ubo_len_ + uniform_len_,
                                               ssbo_len_);
-  char *name_buf = name_buffer_;
+  const char *name_buf = name_buffer_;
   const char format[] = "      | %.8x : %4d : %s\n";
 
   if (attrs.size() > 0) {

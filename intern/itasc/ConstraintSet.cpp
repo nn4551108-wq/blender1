@@ -63,7 +63,7 @@ ConstraintSet::~ConstraintSet() {
 
 }
 
-void ConstraintSet::modelUpdate(Frame& _external_pose,const Timestamp& timestamp)
+void ConstraintSet::modelUpdate(const Frame& _external_pose,const Timestamp& timestamp)
 {
     m_chi+=m_chidot*timestamp.realTimestep;
 	m_externalPose = _external_pose;
@@ -85,7 +85,7 @@ double ConstraintSet::getMaxTimestep(double& timestep)
 	return timestep;
 }
 
-bool ConstraintSet::initialise(Frame& init_pose){
+bool ConstraintSet::initialise(const Frame& init_pose){
     m_externalPose=init_pose;
 	// get current Jf
     updateJacobian();

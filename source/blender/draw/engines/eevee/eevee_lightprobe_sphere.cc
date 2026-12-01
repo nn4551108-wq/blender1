@@ -125,7 +125,7 @@ bool SphereProbeModule::ensure_atlas()
     for (auto i : IndexRange(SPHERE_PROBE_MIPMAP_LEVELS)) {
       /* Avoid undefined pixel data. Clear all mips. */
       float4 data(0.0f);
-      GPU_texture_clear(probes_tx_.mip_view(i), GPU_DATA_FLOAT, &data);
+      GPU_texture_clear(*probes_tx_.mip_view(i), GPU_DATA_FLOAT, &data);
     }
     GPU_texture_mipmap_mode(probes_tx_, true, true);
     return true;
@@ -184,7 +184,7 @@ void SphereProbeModule::release_render_target()
   cubemap_tx_.free();
 }
 
-SphereProbeModule::UpdateInfo SphereProbeModule::update_info_from_probe(SphereProbe &probe)
+SphereProbeModule::UpdateInfo SphereProbeModule::update_info_from_probe(SphereProbe &probe) const
 {
   SphereProbeModule::UpdateInfo info = {};
   info.atlas_coord = probe.atlas_coord;
@@ -277,7 +277,7 @@ void SphereProbeModule::remap_to_octahedral_projection(const SphereProbeAtlasCoo
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH);
 }
 
-void SphereProbeModule::set_view(View & /*view*/)
+void SphereProbeModule::set_view(const View & /*view*/)
 {
   Vector<SphereProbe *> probe_active;
   for (auto &probe : instance_.light_probes.sphere_map_.values()) {
@@ -337,7 +337,7 @@ void SphereProbeModule::set_view(View & /*view*/)
   sync_display(probe_active);
 }
 
-void SphereProbeModule::sync_display(Vector<SphereProbe *> &probe_active)
+void SphereProbeModule::sync_display(const Vector<SphereProbe *> &probe_active)
 {
   do_display_draw_ = false;
   if (!instance_.draw_overlays) {

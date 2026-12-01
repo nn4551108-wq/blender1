@@ -33,17 +33,17 @@ static void dispatch_batched(gpu::Shader *shader, const int size)
 
 void mesh_compress_normals(gpu::VertBuf &src, gpu::VertBuf &dst)
 {
-  BLI_assert(GPU_vertbuf_get_vertex_len(&src) == GPU_vertbuf_get_vertex_len(&dst));
+  BLI_assert(GPU_vertbuf_get_vertex_len(src) == GPU_vertbuf_get_vertex_len(dst));
 
-  uint elem_count = GPU_vertbuf_get_vertex_len(&src);
+  uint elem_count = GPU_vertbuf_get_vertex_len(src);
   if (elem_count == 0) {
     return;
   }
   bool use_hq = (dst.format.stride == 8);
   gpu::Shader *shader = DRW_shader_mesh_compress_normals_get(use_hq);
   GPU_shader_bind(shader);
-  GPU_vertbuf_bind_as_ssbo(&src, 0);
-  GPU_vertbuf_bind_as_ssbo(&dst, 1);
+  GPU_vertbuf_bind_as_ssbo(src, 0);
+  GPU_vertbuf_bind_as_ssbo(dst, 1);
   dispatch_batched(shader, elem_count);
   GPU_memory_barrier(GPU_BARRIER_VERTEX_ATTRIB_ARRAY | GPU_BARRIER_SHADER_STORAGE);
   GPU_shader_unbind();

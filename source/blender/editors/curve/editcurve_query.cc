@@ -38,14 +38,14 @@ struct PickUserData {
 };
 
 static void curve_pick_vert__do_closest(void *user_data,
-                                        Nurb *nu,
+                                        Nurb &nu,
                                         BPoint *bp,
                                         BezTriple *bezt,
                                         int beztindex,
                                         bool handles_visible,
                                         const float screen_co[2])
 {
-  PickUserData *data = static_cast<PickUserData *>(user_data);
+  PickUserData &data = *static_cast<PickUserData *>(user_data);
 
   uint8_t flag;
   float dist_test;
@@ -67,28 +67,28 @@ static void curve_pick_vert__do_closest(void *user_data,
     }
   }
 
-  dist_test = len_manhattan_v2v2(data->mval_fl, screen_co);
-  if ((flag & SELECT) == data->select) {
+  dist_test = len_manhattan_v2v2(data.mval_fl, screen_co);
+  if ((flag & SELECT) == data.select) {
     dist_test += 5.0f;
   }
   if (bezt && beztindex == 1) {
     dist_test += 3.0f; /* middle points get a small disadvantage */
   }
 
-  if (dist_test < data->dist) {
-    data->dist = dist_test;
+  if (dist_test < data.dist) {
+    data.dist = dist_test;
 
-    data->bp = bp;
-    data->bezt = bezt;
-    data->nurb = nu;
-    data->hpoint = bezt ? beztindex : 0;
-    data->is_changed = true;
+    data.bp = bp;
+    data.bezt = bezt;
+    data.nurb = &nu;
+    data.hpoint = bezt ? beztindex : 0;
+    data.is_changed = true;
   }
 
   UNUSED_VARS_NDEBUG(handles_visible);
 }
 
-bool ED_curve_pick_vert_ex(ViewContext *vc,
+bool ED_curve_pick_vert_ex(ViewContext &vc,
                            const bool select,
                            const int dist_px,
                            Nurb **r_nurb,
@@ -102,16 +102,16 @@ bool ED_curve_pick_vert_ex(ViewContext *vc,
   data.dist = dist_px;
   data.hpoint = 0;
   data.select = select ? SELECT : 0;
-  data.mval_fl[0] = vc->mval[0];
-  data.mval_fl[1] = vc->mval[1];
+  data.mval_fl[0] = vc.mval[0];
+  data.mval_fl[1] = vc.mval[1];
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      *vc->bmain, vc->scene, vc->view_layer, vc->v3d);
+      *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
   for (Base *base : bases) {
     data.is_changed = false;
 
     ED_view3d_viewcontext_init_object(vc, base->object);
-    ED_view3d_init_mats_rv3d(vc->obedit, vc->rv3d);
+    ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
     nurbs_foreachScreenVert(vc, curve_pick_vert__do_closest, &data, V3D_PROJ_TEST_CLIP_DEFAULT);
 
     if (r_base && data.is_changed) {
@@ -130,7 +130,7 @@ bool ED_curve_pick_vert_ex(ViewContext *vc,
   return (data.bezt || data.bp);
 }
 
-bool ED_curve_pick_vert(ViewContext *vc,
+bool ED_curve_pick_vert(ViewContext &vc,
                         short sel,
                         Nurb **r_nurb,
                         BezTriple **r_bezt,
@@ -149,11 +149,11 @@ bool ED_curve_pick_vert(ViewContext *vc,
  * \{ */
 
 void ED_curve_nurb_vert_selected_find(
-    Curve *cu, View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp)
+    Curve &cu, const View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp)
 {
   /* In nu and (bezt or bp) selected are written if there's 1 sel. */
   /* If more points selected in 1 spline: return only nu, bezt and bp are 0. */
-  ListBaseT<Nurb> *editnurb = &cu->editnurb->nurbs;
+  ListBaseT<Nurb> &editnurb = cu.editnurb->nurbs;
   BezTriple *bezt1;
   BPoint *bp1;
   int a;
@@ -162,7 +162,7 @@ void ED_curve_nurb_vert_selected_find(
   *r_bezt = nullptr;
   *r_bp = nullptr;
 
-  for (Nurb &nu1 : *editnurb) {
+  for (Nurb &nu1 : editnurb) {
     if (nu1.type == CU_BEZIER) {
       bezt1 = nu1.bezt;
       a = nu1.pntsu;
@@ -214,7 +214,7 @@ void ED_curve_nurb_vert_selected_find(
   }
 }
 
-bool ED_curve_active_center(Curve *cu, float center[3])
+bool ED_curve_active_center(Curve &cu, float center[3])
 {
   Nurb *nu = nullptr;
   void *vert = nullptr;
@@ -224,12 +224,12 @@ bool ED_curve_active_center(Curve *cu, float center[3])
   }
 
   if (nu->type == CU_BEZIER) {
-    BezTriple *bezt = static_cast<BezTriple *>(vert);
-    copy_v3_v3(center, bezt->vec[1]);
+    const BezTriple &bezt = *static_cast<BezTriple *>(vert);
+    copy_v3_v3(center, bezt.vec[1]);
   }
   else {
-    BPoint *bp = static_cast<BPoint *>(vert);
-    copy_v3_v3(center, bp->vec);
+    const BPoint &bp = *static_cast<BPoint *>(vert);
+    copy_v3_v3(center, bp.vec);
   }
 
   return true;

@@ -42,7 +42,7 @@ TEST(Panography, PrintSomeSharedFocalEstimationValues) {
   x2 += Mat2::Constant(0.5);
 
   vector<double> fs;
-  F_FromCorrespondance_2points(x1, x2, &fs);
+  F_FromCorrespondance_2points(x1, x2, fs);
 
   // Assert we found a valid solution.
   EXPECT_EQ(1, fs.size());
@@ -58,7 +58,7 @@ TEST(Panography, GetR_FixedCameraCenterWithIdentity) {
   // clang-format on
 
   Mat3 R;
-  GetR_FixedCameraCenter(x1, x1, 1.0, &R);
+  GetR_FixedCameraCenter(x1, x1, 1.0, R);
   R /= R(2, 2);
   EXPECT_MATRIX_NEAR(Mat3::Identity(), R, 1e-8);
   LOG(INFO) << "R \n" << R;
@@ -88,7 +88,7 @@ TEST(Panography, Homography_GetR_Test_PitchY30) {
   }
 
   Mat3 R;
-  GetR_FixedCameraCenter(x1, x2, 1.0, &R);
+  GetR_FixedCameraCenter(x1, x2, 1.0, R);
 
   // Assert that residuals are small enough
   for (int i = 0; i < n; ++i) {
@@ -125,7 +125,7 @@ TEST(MinimalPanoramic, Real_Case_Kernel) {
 
   vector<Mat3> Hs;
 
-  libmv::panography::kernel::TwoPointSolver::Solve(x1, x2, &Hs);
+  libmv::panography::kernel::TwoPointSolver::Solve(x1, x2, Hs);
 
   LOG(INFO) << "Got " << Hs.size() << " solutions.";
   for (int j = 0; j < Hs.size(); ++j) {
@@ -134,8 +134,8 @@ TEST(MinimalPanoramic, Real_Case_Kernel) {
     EXPECT_MATRIX_NEAR(H, Ground_TruthHomography, 1e-1);
 
     Mat x1h, x2h;
-    EuclideanToHomogeneous(x1, &x1h);
-    EuclideanToHomogeneous(x2, &x2h);
+    EuclideanToHomogeneous(x1, x1h);
+    EuclideanToHomogeneous(x2, x2h);
 
     // Assert that residuals are small enough
     for (int i = 0; i < n; ++i) {

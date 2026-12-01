@@ -27,9 +27,12 @@ class IK_QJacobianSolver {
   ~IK_QJacobianSolver() = default;
 
   // setup pole vector constraint
-  void SetPoleVectorConstraint(
-      IK_QSegment *tip, Vector3d &goal, Vector3d &polegoal, float poleangle, bool getangle);
-  float GetPoleAngle()
+  void SetPoleVectorConstraint(IK_QSegment &tip,
+                               const Vector3d &goal,
+                               const Vector3d &polegoal,
+                               float poleangle,
+                               bool getangle);
+  float GetPoleAngle() const
   {
     return m_poleangle;
   }
@@ -38,7 +41,7 @@ class IK_QJacobianSolver {
   bool Setup(IK_QSegment *root, std::list<IK_QTask *> &tasks);
 
   // returns true if converged, false if max number of iterations was used
-  bool Solve(IK_QSegment *root,
+  bool Solve(IK_QSegment &root,
              std::list<IK_QTask *> tasks,
              const double tolerance,
              const int max_iterations);
@@ -46,7 +49,7 @@ class IK_QJacobianSolver {
  private:
   void AddSegmentList(IK_QSegment *seg);
   bool UpdateAngles(double &norm);
-  void ConstrainPoleVector(IK_QSegment *root, std::list<IK_QTask *> &tasks);
+  void ConstrainPoleVector(IK_QSegment &root, std::list<IK_QTask *> &tasks);
 
   double ComputeScale();
   void Scale(double scale, std::list<IK_QTask *> &tasks);

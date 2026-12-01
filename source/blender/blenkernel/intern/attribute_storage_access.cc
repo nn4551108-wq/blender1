@@ -312,7 +312,7 @@ Set<StringRef> rename_attributes(AttributeStorage &storage,
     storage.remove(names_to_remove);
     if (vertex_groups && (start_attrs_num - storage.count()) != names_to_remove.size()) {
       /* Also remove vertex groups if names weren't all removed as attributes. */
-      for (bDeformGroup &defgroup : (*vertex_groups)->items_mutable()) {
+      for (const bDeformGroup &defgroup : (*vertex_groups)->items_mutable()) {
         if (names_to_remove.contains_as(defgroup.name)) {
           try_delete_vertex_group(**vertex_groups, defgroup.name, get_mutable_dverts);
         }

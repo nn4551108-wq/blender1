@@ -262,21 +262,21 @@ struct WidgetType {
   /* converted colors for state */
   uiWidgetColors wcol;
 
-  void (*state)(WidgetType *, const WidgetStateInfo *state, EmbossType emboss) ATTR_NONNULL();
-  void (*draw)(uiWidgetColors *,
-               rcti *,
-               const WidgetStateInfo *,
+  void (*state)(WidgetType &, const WidgetStateInfo &state, EmbossType emboss) ATTR_NONNULL();
+  void (*draw)(uiWidgetColors &,
+               rcti &,
+               const WidgetStateInfo &,
                int roundboxalign,
                const float zoom) ATTR_NONNULL();
   void (*custom)(Button *,
-                 uiWidgetColors *,
-                 rcti *,
-                 const WidgetStateInfo *,
+                 uiWidgetColors &,
+                 rcti &,
+                 const WidgetStateInfo &,
                  int roundboxalign,
                  const float zoom) ATTR_NONNULL();
   void (*draw_block)(
-      uiWidgetColors *, const rcti *, int block_flag, int roundboxalign, const float zoom);
-  void (*text)(const uiFontStyle *, const uiWidgetColors *, Button *, rcti *);
+      const uiWidgetColors &, const rcti &, int block_flag, int roundboxalign, const float zoom);
+  void (*text)(const uiFontStyle &, const uiWidgetColors &, Button &, rcti &);
 };
 
 /** \} */
@@ -413,7 +413,7 @@ static struct {
 static const GPUVertFormat &vflag_format()
 {
   if (g_ui_batch_cache.format.attr_len == 0) {
-    GPUVertFormat *format = &g_ui_batch_cache.format;
+    GPUVertFormat &format = g_ui_batch_cache.format;
     GPU_vertformat_attr_add(format, "vflag", gpu::VertAttrType::UINT_32);
   }
   return g_ui_batch_cache.format;
@@ -439,24 +439,24 @@ static uint32_t roundbox_vertex_data(
 gpu::Batch *batch_roundbox_widget_get()
 {
   if (g_ui_batch_cache.roundbox_widget == nullptr) {
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(vflag_format());
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(vflag_format());
 
-    GPU_vertbuf_data_alloc(*vbo, 12);
+    GPU_vertbuf_data_alloc(vbo, 12);
 
     GPUIndexBufBuilder ibuf;
-    GPU_indexbuf_init(&ibuf, GPU_PRIM_TRIS, 6, 12);
+    GPU_indexbuf_init(ibuf, GPU_PRIM_TRIS, 6, 12);
     /* Widget */
-    GPU_indexbuf_add_tri_verts(&ibuf, 0, 1, 2);
-    GPU_indexbuf_add_tri_verts(&ibuf, 2, 1, 3);
+    GPU_indexbuf_add_tri_verts(ibuf, 0, 1, 2);
+    GPU_indexbuf_add_tri_verts(ibuf, 2, 1, 3);
     /* Trias */
-    GPU_indexbuf_add_tri_verts(&ibuf, 4, 5, 6);
-    GPU_indexbuf_add_tri_verts(&ibuf, 6, 5, 7);
+    GPU_indexbuf_add_tri_verts(ibuf, 4, 5, 6);
+    GPU_indexbuf_add_tri_verts(ibuf, 6, 5, 7);
 
-    GPU_indexbuf_add_tri_verts(&ibuf, 8, 9, 10);
-    GPU_indexbuf_add_tri_verts(&ibuf, 10, 9, 11);
+    GPU_indexbuf_add_tri_verts(ibuf, 8, 9, 10);
+    GPU_indexbuf_add_tri_verts(ibuf, 10, 9, 11);
 
-    g_ui_batch_cache.roundbox_widget = GPU_batch_create_ex(
-        GPU_PRIM_TRIS, vbo, GPU_indexbuf_build(&ibuf), GPU_BATCH_OWNS_INDEX | GPU_BATCH_OWNS_VBO);
+    g_ui_batch_cache.roundbox_widget = &GPU_batch_create_ex(
+        GPU_PRIM_TRIS, &vbo, &GPU_indexbuf_build(ibuf), GPU_BATCH_OWNS_INDEX | GPU_BATCH_OWNS_VBO);
     gpu_batch_presets_register(g_ui_batch_cache.roundbox_widget);
   }
   return g_ui_batch_cache.roundbox_widget;
@@ -465,10 +465,10 @@ gpu::Batch *batch_roundbox_widget_get()
 gpu::Batch *batch_roundbox_shadow_get()
 {
   if (g_ui_batch_cache.roundbox_shadow == nullptr) {
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(vflag_format());
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(vflag_format());
     const int vcount = (WIDGET_SIZE_MAX + 1) * 2 + 2 + WIDGET_SIZE_MAX;
-    GPU_vertbuf_data_alloc(*vbo, vcount);
-    MutableSpan<uint32_t> data = vbo->data<uint32_t>();
+    GPU_vertbuf_data_alloc(vbo, vcount);
+    MutableSpan<uint32_t> data = vbo.data<uint32_t>();
     int i = 0;
 
     for (int c = 0; c < 4; c++) {
@@ -492,8 +492,8 @@ gpu::Batch *batch_roundbox_shadow_get()
       }
     }
     BLI_assert(i == vcount);
-    g_ui_batch_cache.roundbox_shadow = GPU_batch_create_ex(
-        GPU_PRIM_TRI_STRIP, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+    g_ui_batch_cache.roundbox_shadow = &GPU_batch_create_ex(
+        GPU_PRIM_TRI_STRIP, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
     gpu_batch_presets_register(g_ui_batch_cache.roundbox_shadow);
   }
   return g_ui_batch_cache.roundbox_shadow;
@@ -561,35 +561,33 @@ void draw_icon_tri(float x, float y, char dir, const float color[4], float aspec
 }
 
 /* triangle 'icon' inside rect */
-static void draw_anti_tria_rect(const rctf *rect, char dir, const float color[4])
+static void draw_anti_tria_rect(const rctf &rect, char dir, const float color[4])
 {
   if (dir == 'h') {
     const float half = 0.5f * BLI_rctf_size_y(rect);
-    draw_anti_tria(
-        rect->xmin, rect->ymin, rect->xmin, rect->ymax, rect->xmax, rect->ymin + half, color);
+    draw_anti_tria(rect.xmin, rect.ymin, rect.xmin, rect.ymax, rect.xmax, rect.ymin + half, color);
   }
   else {
     const float half = 0.5f * BLI_rctf_size_x(rect);
-    draw_anti_tria(
-        rect->xmin, rect->ymax, rect->xmax, rect->ymax, rect->xmin + half, rect->ymin, color);
+    draw_anti_tria(rect.xmin, rect.ymax, rect.xmax, rect.ymax, rect.xmin + half, rect.ymin, color);
   }
 }
 
-static void widget_init(WidgetBase *wtb)
+static void widget_init(WidgetBase &wtb)
 {
-  wtb->totvert = wtb->halfwayvert = 0;
-  wtb->tria1.tot = 0;
-  wtb->tria2.tot = 0;
-  wtb->tria1.type = ROUNDBOX_TRIA_NONE;
-  wtb->tria1.size = 0;
-  wtb->tria2.size = 0;
+  wtb.totvert = wtb.halfwayvert = 0;
+  wtb.tria1.tot = 0;
+  wtb.tria2.tot = 0;
+  wtb.tria1.type = ROUNDBOX_TRIA_NONE;
+  wtb.tria1.size = 0;
+  wtb.tria2.size = 0;
 
-  wtb->draw_inner = true;
-  wtb->draw_outline = true;
-  wtb->draw_emboss = true;
+  wtb.draw_inner = true;
+  wtb.draw_outline = true;
+  wtb.draw_emboss = true;
 
-  wtb->uniform_params.shade_dir = 1.0f;
-  wtb->uniform_params.alpha_discard = 1.0f;
+  wtb.uniform_params.shade_dir = 1.0f;
+  wtb.uniform_params.alpha_discard = 1.0f;
 }
 
 /** \} */
@@ -600,10 +598,10 @@ static void widget_init(WidgetBase *wtb)
 
 /* this call has 1 extra arg to allow mask outline */
 static void round_box__edges(
-    WidgetBase *wt, int roundboxalign, const rcti *rect, float rad, float radi)
+    WidgetBase &wt, int roundboxalign, const rcti &rect, float rad, float radi)
 {
   float vec[WIDGET_CURVE_RESOLU][2], veci[WIDGET_CURVE_RESOLU][2];
-  const float minx = rect->xmin, miny = rect->ymin, maxx = rect->xmax, maxy = rect->ymax;
+  const float minx = rect.xmin, miny = rect.ymin, maxx = rect.xmax, maxy = rect.ymax;
   const float minxi = minx + U.pixelsize; /* Bounding-box inner. */
   const float maxxi = maxx - U.pixelsize;
   const float minyi = miny + U.pixelsize;
@@ -625,7 +623,7 @@ static void round_box__edges(
                        1 :
                        2;
 
-  const int minsize = min_ii(BLI_rcti_size_x(rect) * hnum, BLI_rcti_size_y(rect) * vnum);
+  const int minsize = min_ii(BLI_rcti_size_x(&rect) * hnum, BLI_rcti_size_y(rect) * vnum);
 
   if (2.0f * rad > minsize) {
     rad = 0.5f * minsize;
@@ -635,16 +633,16 @@ static void round_box__edges(
     radi = 0.5f * minsize - U.pixelsize;
   }
 
-  wt->uniform_params.rad = rad;
-  wt->uniform_params.radi = radi;
-  wt->uniform_params.facxi = facxi;
-  wt->uniform_params.facyi = facyi;
-  wt->uniform_params.round_corners[0] = (roundboxalign & CNR_BOTTOM_LEFT) ? 1.0f : 0.0f;
-  wt->uniform_params.round_corners[1] = (roundboxalign & CNR_BOTTOM_RIGHT) ? 1.0f : 0.0f;
-  wt->uniform_params.round_corners[2] = (roundboxalign & CNR_TOP_RIGHT) ? 1.0f : 0.0f;
-  wt->uniform_params.round_corners[3] = (roundboxalign & CNR_TOP_LEFT) ? 1.0f : 0.0f;
-  BLI_rctf_rcti_copy(&wt->uniform_params.rect, rect);
-  BLI_rctf_init(&wt->uniform_params.recti, minxi, maxxi, minyi, maxyi);
+  wt.uniform_params.rad = rad;
+  wt.uniform_params.radi = radi;
+  wt.uniform_params.facxi = facxi;
+  wt.uniform_params.facyi = facyi;
+  wt.uniform_params.round_corners[0] = (roundboxalign & CNR_BOTTOM_LEFT) ? 1.0f : 0.0f;
+  wt.uniform_params.round_corners[1] = (roundboxalign & CNR_BOTTOM_RIGHT) ? 1.0f : 0.0f;
+  wt.uniform_params.round_corners[2] = (roundboxalign & CNR_TOP_RIGHT) ? 1.0f : 0.0f;
+  wt.uniform_params.round_corners[3] = (roundboxalign & CNR_TOP_LEFT) ? 1.0f : 0.0f;
+  BLI_rctf_rcti_copy(wt.uniform_params.rect, rect);
+  BLI_rctf_init(wt.uniform_params.recti, minxi, maxxi, minyi, maxyi);
 
   /* Multiply by radius. */
   for (int a = 0; a < WIDGET_CURVE_RESOLU; a++) {
@@ -657,25 +655,25 @@ static void round_box__edges(
   /* corner left-bottom */
   if (roundboxalign & CNR_BOTTOM_LEFT) {
     for (int a = 0; a < WIDGET_CURVE_RESOLU; a++, tot++) {
-      wt->inner_v[tot][0] = minxi + veci[a][1];
-      wt->inner_v[tot][1] = minyi + radi - veci[a][0];
+      wt.inner_v[tot][0] = minxi + veci[a][1];
+      wt.inner_v[tot][1] = minyi + radi - veci[a][0];
 
-      wt->outer_v[tot][0] = minx + vec[a][1];
-      wt->outer_v[tot][1] = miny + rad - vec[a][0];
+      wt.outer_v[tot][0] = minx + vec[a][1];
+      wt.outer_v[tot][1] = miny + rad - vec[a][0];
 
-      wt->inner_uv[tot][0] = facxi * (wt->inner_v[tot][0] - minxi);
-      wt->inner_uv[tot][1] = facyi * (wt->inner_v[tot][1] - minyi);
+      wt.inner_uv[tot][0] = facxi * (wt.inner_v[tot][0] - minxi);
+      wt.inner_uv[tot][1] = facyi * (wt.inner_v[tot][1] - minyi);
     }
   }
   else {
-    wt->inner_v[tot][0] = minxi;
-    wt->inner_v[tot][1] = minyi;
+    wt.inner_v[tot][0] = minxi;
+    wt.inner_v[tot][1] = minyi;
 
-    wt->outer_v[tot][0] = minx;
-    wt->outer_v[tot][1] = miny;
+    wt.outer_v[tot][0] = minx;
+    wt.outer_v[tot][1] = miny;
 
-    wt->inner_uv[tot][0] = 0.0f;
-    wt->inner_uv[tot][1] = 0.0f;
+    wt.inner_uv[tot][0] = 0.0f;
+    wt.inner_uv[tot][1] = 0.0f;
 
     tot++;
   }
@@ -683,53 +681,53 @@ static void round_box__edges(
   /* corner right-bottom */
   if (roundboxalign & CNR_BOTTOM_RIGHT) {
     for (int a = 0; a < WIDGET_CURVE_RESOLU; a++, tot++) {
-      wt->inner_v[tot][0] = maxxi - radi + veci[a][0];
-      wt->inner_v[tot][1] = minyi + veci[a][1];
+      wt.inner_v[tot][0] = maxxi - radi + veci[a][0];
+      wt.inner_v[tot][1] = minyi + veci[a][1];
 
-      wt->outer_v[tot][0] = maxx - rad + vec[a][0];
-      wt->outer_v[tot][1] = miny + vec[a][1];
+      wt.outer_v[tot][0] = maxx - rad + vec[a][0];
+      wt.outer_v[tot][1] = miny + vec[a][1];
 
-      wt->inner_uv[tot][0] = facxi * (wt->inner_v[tot][0] - minxi);
-      wt->inner_uv[tot][1] = facyi * (wt->inner_v[tot][1] - minyi);
+      wt.inner_uv[tot][0] = facxi * (wt.inner_v[tot][0] - minxi);
+      wt.inner_uv[tot][1] = facyi * (wt.inner_v[tot][1] - minyi);
     }
   }
   else {
-    wt->inner_v[tot][0] = maxxi;
-    wt->inner_v[tot][1] = minyi;
+    wt.inner_v[tot][0] = maxxi;
+    wt.inner_v[tot][1] = minyi;
 
-    wt->outer_v[tot][0] = maxx;
-    wt->outer_v[tot][1] = miny;
+    wt.outer_v[tot][0] = maxx;
+    wt.outer_v[tot][1] = miny;
 
-    wt->inner_uv[tot][0] = 1.0f;
-    wt->inner_uv[tot][1] = 0.0f;
+    wt.inner_uv[tot][0] = 1.0f;
+    wt.inner_uv[tot][1] = 0.0f;
 
     tot++;
   }
 
-  wt->halfwayvert = tot;
+  wt.halfwayvert = tot;
 
   /* corner right-top */
   if (roundboxalign & CNR_TOP_RIGHT) {
     for (int a = 0; a < WIDGET_CURVE_RESOLU; a++, tot++) {
-      wt->inner_v[tot][0] = maxxi - veci[a][1];
-      wt->inner_v[tot][1] = maxyi - radi + veci[a][0];
+      wt.inner_v[tot][0] = maxxi - veci[a][1];
+      wt.inner_v[tot][1] = maxyi - radi + veci[a][0];
 
-      wt->outer_v[tot][0] = maxx - vec[a][1];
-      wt->outer_v[tot][1] = maxy - rad + vec[a][0];
+      wt.outer_v[tot][0] = maxx - vec[a][1];
+      wt.outer_v[tot][1] = maxy - rad + vec[a][0];
 
-      wt->inner_uv[tot][0] = facxi * (wt->inner_v[tot][0] - minxi);
-      wt->inner_uv[tot][1] = facyi * (wt->inner_v[tot][1] - minyi);
+      wt.inner_uv[tot][0] = facxi * (wt.inner_v[tot][0] - minxi);
+      wt.inner_uv[tot][1] = facyi * (wt.inner_v[tot][1] - minyi);
     }
   }
   else {
-    wt->inner_v[tot][0] = maxxi;
-    wt->inner_v[tot][1] = maxyi;
+    wt.inner_v[tot][0] = maxxi;
+    wt.inner_v[tot][1] = maxyi;
 
-    wt->outer_v[tot][0] = maxx;
-    wt->outer_v[tot][1] = maxy;
+    wt.outer_v[tot][0] = maxx;
+    wt.outer_v[tot][1] = maxy;
 
-    wt->inner_uv[tot][0] = 1.0f;
-    wt->inner_uv[tot][1] = 1.0f;
+    wt.inner_uv[tot][0] = 1.0f;
+    wt.inner_uv[tot][1] = 1.0f;
 
     tot++;
   }
@@ -737,35 +735,35 @@ static void round_box__edges(
   /* corner left-top */
   if (roundboxalign & CNR_TOP_LEFT) {
     for (int a = 0; a < WIDGET_CURVE_RESOLU; a++, tot++) {
-      wt->inner_v[tot][0] = minxi + radi - veci[a][0];
-      wt->inner_v[tot][1] = maxyi - veci[a][1];
+      wt.inner_v[tot][0] = minxi + radi - veci[a][0];
+      wt.inner_v[tot][1] = maxyi - veci[a][1];
 
-      wt->outer_v[tot][0] = minx + rad - vec[a][0];
-      wt->outer_v[tot][1] = maxy - vec[a][1];
+      wt.outer_v[tot][0] = minx + rad - vec[a][0];
+      wt.outer_v[tot][1] = maxy - vec[a][1];
 
-      wt->inner_uv[tot][0] = facxi * (wt->inner_v[tot][0] - minxi);
-      wt->inner_uv[tot][1] = facyi * (wt->inner_v[tot][1] - minyi);
+      wt.inner_uv[tot][0] = facxi * (wt.inner_v[tot][0] - minxi);
+      wt.inner_uv[tot][1] = facyi * (wt.inner_v[tot][1] - minyi);
     }
   }
   else {
-    wt->inner_v[tot][0] = minxi;
-    wt->inner_v[tot][1] = maxyi;
+    wt.inner_v[tot][0] = minxi;
+    wt.inner_v[tot][1] = maxyi;
 
-    wt->outer_v[tot][0] = minx;
-    wt->outer_v[tot][1] = maxy;
+    wt.outer_v[tot][0] = minx;
+    wt.outer_v[tot][1] = maxy;
 
-    wt->inner_uv[tot][0] = 0.0f;
-    wt->inner_uv[tot][1] = 1.0f;
+    wt.inner_uv[tot][0] = 0.0f;
+    wt.inner_uv[tot][1] = 1.0f;
 
     tot++;
   }
 
   BLI_assert(tot <= WIDGET_SIZE_MAX);
 
-  wt->totvert = tot;
+  wt.totvert = tot;
 }
 
-static void round_box_edges(WidgetBase *wt, int roundboxalign, const rcti *rect, float rad)
+static void round_box_edges(WidgetBase &wt, int roundboxalign, const rcti &rect, float rad)
 {
   round_box__edges(wt, roundboxalign, rect, rad, rad - U.pixelsize);
 }
@@ -777,8 +775,8 @@ static void round_box_edges(WidgetBase *wt, int roundboxalign, const rcti *rect,
  * \{ */
 
 /* based on button rect, return scaled array of triangles */
-static void shape_preset_init_trias_ex(WidgetTrias *tria,
-                                       const rcti *rect,
+static void shape_preset_init_trias_ex(WidgetTrias &tria,
+                                       const rcti &rect,
                                        float triasize,
                                        char where,
                                        /* input data */
@@ -790,49 +788,49 @@ static void shape_preset_init_trias_ex(WidgetTrias *tria,
   float sizex, sizey;
   int i1 = 0, i2 = 1;
 
-  const float minsize = ELEM(where, 'r', 'l') ? BLI_rcti_size_y(rect) : BLI_rcti_size_x(rect);
+  const float minsize = ELEM(where, 'r', 'l') ? BLI_rcti_size_y(rect) : BLI_rcti_size_x(&rect);
 
   /* center position and size */
-  float centx = float(rect->xmin) + 0.4f * minsize;
-  float centy = float(rect->ymin) + 0.5f * minsize;
-  tria->size = sizex = sizey = -0.5f * triasize * minsize;
+  float centx = float(rect.xmin) + 0.4f * minsize;
+  float centy = float(rect.ymin) + 0.5f * minsize;
+  tria.size = sizex = sizey = -0.5f * triasize * minsize;
 
   if (where == 'r') {
-    centx = float(rect->xmax) - 0.4f * minsize;
+    centx = float(rect.xmax) - 0.4f * minsize;
     sizex = -sizex;
   }
   else if (where == 't') {
-    centx = float(rect->xmin) + 0.5f * minsize;
-    centy = float(rect->ymax) - 0.5f * minsize;
+    centx = float(rect.xmin) + 0.5f * minsize;
+    centy = float(rect.ymax) - 0.5f * minsize;
     sizey = -sizey;
     i2 = 0;
     i1 = 1;
   }
   else if (where == 'b') {
-    centx = float(rect->xmin) + 0.5f * minsize;
+    centx = float(rect.xmin) + 0.5f * minsize;
     sizex = -sizex;
     i2 = 0;
     i1 = 1;
   }
 
   for (int a = 0; a < verts_tot; a++) {
-    tria->vec[a][0] = sizex * verts[a][i1] + centx;
-    tria->vec[a][1] = sizey * verts[a][i2] + centy;
+    tria.vec[a][0] = sizex * verts[a][i1] + centx;
+    tria.vec[a][1] = sizey * verts[a][i2] + centy;
   }
 
-  tria->center[0] = centx;
-  tria->center[1] = centy;
+  tria.center[0] = centx;
+  tria.center[1] = centy;
 
-  tria->tot = tris_tot;
-  tria->index = tris;
+  tria.tot = tris_tot;
+  tria.index = tris;
 }
 
-static void shape_preset_init_number_arrows(WidgetTrias *tria,
-                                            const rcti *rect,
+static void shape_preset_init_number_arrows(WidgetTrias &tria,
+                                            const rcti &rect,
                                             float triasize,
                                             char where)
 {
-  tria->type = ROUNDBOX_TRIA_ARROWS;
+  tria.type = ROUNDBOX_TRIA_ARROWS;
   shape_preset_init_trias_ex(tria,
                              rect,
                              triasize,
@@ -843,12 +841,12 @@ static void shape_preset_init_number_arrows(WidgetTrias *tria,
                              ARRAY_SIZE(g_shape_preset_number_arrow_face));
 }
 
-static void shape_preset_init_hold_action(WidgetTrias *tria,
-                                          const rcti *rect,
+static void shape_preset_init_hold_action(WidgetTrias &tria,
+                                          const rcti &rect,
                                           float triasize,
                                           char where)
 {
-  tria->type = ROUNDBOX_TRIA_HOLD_ACTION_ARROW;
+  tria.type = ROUNDBOX_TRIA_HOLD_ACTION_ARROW;
   /* With the current changes to use batches for widget drawing, the code
    * below is doing almost nothing effectively. 'where' doesn't work either,
    * shader is currently hardcoded to work for the button triangle pointing
@@ -864,12 +862,12 @@ static void shape_preset_init_hold_action(WidgetTrias *tria,
                              ARRAY_SIZE(g_shape_preset_hold_action_face));
 }
 
-static void shape_preset_init_scroll_circle(WidgetTrias *tria,
-                                            const rcti *rect,
+static void shape_preset_init_scroll_circle(WidgetTrias &tria,
+                                            const rcti &rect,
                                             float triasize,
                                             char where)
 {
-  tria->type = ROUNDBOX_TRIA_SCROLL;
+  tria.type = ROUNDBOX_TRIA_SCROLL;
   shape_preset_init_trias_ex(tria,
                              rect,
                              triasize,
@@ -897,9 +895,9 @@ static void widget_draw_vertex_buffer(uint pos,
   immEnd();
 }
 
-static void shape_preset_trias_from_rect_menu(WidgetTrias *tria, const rcti *rect)
+static void shape_preset_trias_from_rect_menu(WidgetTrias &tria, const rcti &rect)
 {
-  const float width = BLI_rcti_size_x(rect);
+  const float width = BLI_rcti_size_x(&rect);
   const float height = BLI_rcti_size_y(rect);
   if ((width / height) < 0.5f) {
     /* Too narrow to fit. */
@@ -907,55 +905,55 @@ static void shape_preset_trias_from_rect_menu(WidgetTrias *tria, const rcti *rec
   }
   float centx, centy, size;
 
-  tria->type = ROUNDBOX_TRIA_MENU;
+  tria.type = ROUNDBOX_TRIA_MENU;
 
   /* Center position and size. */
-  tria->center[0] = centx = rect->xmin + 0.52f * BLI_rcti_size_y(rect);
-  tria->center[1] = centy = rect->ymin + 0.52f * BLI_rcti_size_y(rect);
-  tria->size = size = 0.4f * height;
+  tria.center[0] = centx = rect.xmin + 0.52f * BLI_rcti_size_y(rect);
+  tria.center[1] = centy = rect.ymin + 0.52f * BLI_rcti_size_y(rect);
+  tria.size = size = 0.4f * height;
 
   if (width > height * 1.1f) {
     /* For wider buttons align tighter to the right. */
-    tria->center[0] = centx = rect->xmax - 0.32f * height;
+    tria.center[0] = centx = rect.xmax - 0.32f * height;
   }
 
   for (int a = 0; a < 6; a++) {
-    tria->vec[a][0] = size * g_shape_preset_menu_arrow_vert[a][0] + centx;
-    tria->vec[a][1] = size * g_shape_preset_menu_arrow_vert[a][1] + centy;
+    tria.vec[a][0] = size * g_shape_preset_menu_arrow_vert[a][0] + centx;
+    tria.vec[a][1] = size * g_shape_preset_menu_arrow_vert[a][1] + centy;
   }
 
-  tria->tot = 2;
-  tria->index = g_shape_preset_menu_arrow_face;
+  tria.tot = 2;
+  tria.index = g_shape_preset_menu_arrow_face;
 }
 
-static void shape_preset_trias_from_rect_checkmark(WidgetTrias *tria, const rcti *rect)
+static void shape_preset_trias_from_rect_checkmark(WidgetTrias &tria, const rcti &rect)
 {
   float centx, centy, size;
 
-  tria->type = ROUNDBOX_TRIA_CHECK;
+  tria.type = ROUNDBOX_TRIA_CHECK;
 
   /* Center position and size. */
-  tria->center[0] = centx = rect->xmin + 0.5f * BLI_rcti_size_y(rect);
-  tria->center[1] = centy = rect->ymin + 0.5f * BLI_rcti_size_y(rect);
-  tria->size = size = 0.5f * BLI_rcti_size_y(rect);
+  tria.center[0] = centx = rect.xmin + 0.5f * BLI_rcti_size_y(rect);
+  tria.center[1] = centy = rect.ymin + 0.5f * BLI_rcti_size_y(rect);
+  tria.size = size = 0.5f * BLI_rcti_size_y(rect);
 
   for (int a = 0; a < 6; a++) {
-    tria->vec[a][0] = size * g_shape_preset_checkmark_vert[a][0] + centx;
-    tria->vec[a][1] = size * g_shape_preset_checkmark_vert[a][1] + centy;
+    tria.vec[a][0] = size * g_shape_preset_checkmark_vert[a][0] + centx;
+    tria.vec[a][1] = size * g_shape_preset_checkmark_vert[a][1] + centy;
   }
 
-  tria->tot = 4;
-  tria->index = g_shape_preset_checkmark_face;
+  tria.tot = 4;
+  tria.index = g_shape_preset_checkmark_face;
 }
 
-static void shape_preset_trias_from_rect_dash(WidgetTrias *tria, const rcti *rect)
+static void shape_preset_trias_from_rect_dash(WidgetTrias &tria, const rcti &rect)
 {
-  tria->type = ROUNDBOX_TRIA_DASH;
+  tria.type = ROUNDBOX_TRIA_DASH;
 
   /* Center position and size. */
-  tria->center[0] = rect->xmin + 0.5f * BLI_rcti_size_y(rect);
-  tria->center[1] = rect->ymin + 0.5f * BLI_rcti_size_y(rect);
-  tria->size = 0.5f * BLI_rcti_size_y(rect);
+  tria.center[0] = rect.xmin + 0.5f * BLI_rcti_size_y(rect);
+  tria.center[1] = rect.ymin + 0.5f * BLI_rcti_size_y(rect);
+  tria.size = 0.5f * BLI_rcti_size_y(rect);
 }
 
 /** \} */
@@ -979,66 +977,66 @@ static void shadecolors4(
   r_coldown[3] = color[3];
 }
 
-static void widget_verts_to_triangle_strip(WidgetBase *wtb,
+static void widget_verts_to_triangle_strip(const WidgetBase &wtb,
                                            const int totvert,
                                            float triangle_strip[WIDGET_SIZE_MAX * 2 + 2][2])
 {
   int a;
   for (a = 0; a < totvert; a++) {
-    copy_v2_v2(triangle_strip[a * 2], wtb->outer_v[a]);
-    copy_v2_v2(triangle_strip[a * 2 + 1], wtb->inner_v[a]);
+    copy_v2_v2(triangle_strip[a * 2], wtb.outer_v[a]);
+    copy_v2_v2(triangle_strip[a * 2 + 1], wtb.inner_v[a]);
   }
-  copy_v2_v2(triangle_strip[a * 2], wtb->outer_v[0]);
-  copy_v2_v2(triangle_strip[a * 2 + 1], wtb->inner_v[0]);
+  copy_v2_v2(triangle_strip[a * 2], wtb.outer_v[0]);
+  copy_v2_v2(triangle_strip[a * 2 + 1], wtb.inner_v[0]);
 }
 
-static void widgetbase_outline(WidgetBase *wtb, uint pos)
+static void widgetbase_outline(const WidgetBase &wtb, uint pos)
 {
   float triangle_strip[WIDGET_SIZE_MAX * 2 + 2][2]; /* + 2 because the last pair is wrapped */
-  widget_verts_to_triangle_strip(wtb, wtb->totvert, triangle_strip);
+  widget_verts_to_triangle_strip(wtb, wtb.totvert, triangle_strip);
 
   widget_draw_vertex_buffer(
-      pos, 0, GPU_PRIM_TRI_STRIP, triangle_strip, nullptr, wtb->totvert * 2 + 2);
+      pos, 0, GPU_PRIM_TRI_STRIP, triangle_strip, nullptr, wtb.totvert * 2 + 2);
 }
 
-static void widgetbase_set_uniform_alpha_discard(WidgetBase *wtb,
+static void widgetbase_set_uniform_alpha_discard(WidgetBase &wtb,
                                                  const bool alpha_check,
                                                  const float discard_factor)
 {
   if (alpha_check) {
-    wtb->uniform_params.alpha_discard = -discard_factor;
+    wtb.uniform_params.alpha_discard = -discard_factor;
   }
   else {
-    wtb->uniform_params.alpha_discard = discard_factor;
+    wtb.uniform_params.alpha_discard = discard_factor;
   }
 }
 
-static void widgetbase_set_uniform_alpha_check(WidgetBase *wtb, const bool alpha_check)
+static void widgetbase_set_uniform_alpha_check(WidgetBase &wtb, const bool alpha_check)
 {
-  const float discard_factor = fabs(wtb->uniform_params.alpha_discard);
+  const float discard_factor = fabs(wtb.uniform_params.alpha_discard);
   widgetbase_set_uniform_alpha_discard(wtb, alpha_check, discard_factor);
 }
 
-static void widgetbase_set_uniform_discard_factor(WidgetBase *wtb, const float discard_factor)
+static void widgetbase_set_uniform_discard_factor(WidgetBase &wtb, const float discard_factor)
 {
-  const bool alpha_check = wtb->uniform_params.alpha_discard < 0.0f;
+  const bool alpha_check = wtb.uniform_params.alpha_discard < 0.0f;
   widgetbase_set_uniform_alpha_discard(wtb, alpha_check, discard_factor);
 }
 
-static void widgetbase_set_uniform_colors_ubv(WidgetBase *wtb,
+static void widgetbase_set_uniform_colors_ubv(WidgetBase &wtb,
                                               const uchar *col1,
                                               const uchar *col2,
                                               const uchar *outline,
                                               const uchar *emboss,
                                               const uchar *tria)
 {
-  rgba_float_args_set_ch(wtb->uniform_params.color_inner1, col1[0], col1[1], col1[2], col1[3]);
-  rgba_float_args_set_ch(wtb->uniform_params.color_inner2, col2[0], col2[1], col2[2], col2[3]);
+  rgba_float_args_set_ch(wtb.uniform_params.color_inner1, col1[0], col1[1], col1[2], col1[3]);
+  rgba_float_args_set_ch(wtb.uniform_params.color_inner2, col2[0], col2[1], col2[2], col2[3]);
   rgba_float_args_set_ch(
-      wtb->uniform_params.color_outline, outline[0], outline[1], outline[2], outline[3]);
+      wtb.uniform_params.color_outline, outline[0], outline[1], outline[2], outline[3]);
   rgba_float_args_set_ch(
-      wtb->uniform_params.color_emboss, emboss[0], emboss[1], emboss[2], emboss[3]);
-  rgba_float_args_set_ch(wtb->uniform_params.color_tria, tria[0], tria[1], tria[2], tria[3]);
+      wtb.uniform_params.color_emboss, emboss[0], emboss[1], emboss[2], emboss[3]);
+  rgba_float_args_set_ch(wtb.uniform_params.color_tria, tria[0], tria[1], tria[2], tria[3]);
 }
 
 /** \} */
@@ -1075,7 +1073,7 @@ void widgetbase_draw_cache_flush()
                                 MAX_WIDGET_PARAMETERS,
                                 (const float (*)[4])g_widget_base_batch.params);
     GPU_batch_uniform_3fv(batch, "checkerColorAndSize", checker_params);
-    GPU_batch_draw(batch);
+    GPU_batch_draw(*batch);
   }
   else {
     GPU_batch_program_set_builtin(batch, GPU_SHADER_2D_WIDGET_BASE_INST);
@@ -1084,7 +1082,7 @@ void widgetbase_draw_cache_flush()
                                 MAX_WIDGET_PARAMETERS * MAX_WIDGET_BASE_BATCH,
                                 (float (*)[4])g_widget_base_batch.params);
     GPU_batch_uniform_3fv(batch, "checkerColorAndSize", checker_params);
-    GPU_batch_draw_instance_range(batch, 0, g_widget_base_batch.count);
+    GPU_batch_draw_instance_range(*batch, 0, g_widget_base_batch.count);
   }
   g_widget_base_batch.count = 0;
 }
@@ -1107,16 +1105,16 @@ void widgetbase_draw_cache_end()
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void draw_widgetbase_batch(WidgetBase *wtb)
+static void draw_widgetbase_batch(WidgetBase &wtb)
 {
-  wtb->uniform_params.tria_type = wtb->tria1.type;
-  wtb->uniform_params.tria1_size = wtb->tria1.size;
-  wtb->uniform_params.tria2_size = wtb->tria2.size;
-  copy_v2_v2(wtb->uniform_params.tria1_center, wtb->tria1.center);
-  copy_v2_v2(wtb->uniform_params.tria2_center, wtb->tria2.center);
+  wtb.uniform_params.tria_type = wtb.tria1.type;
+  wtb.uniform_params.tria1_size = wtb.tria1.size;
+  wtb.uniform_params.tria2_size = wtb.tria2.size;
+  copy_v2_v2(wtb.uniform_params.tria1_center, wtb.tria1.center);
+  copy_v2_v2(wtb.uniform_params.tria2_center, wtb.tria2.center);
 
   if (g_widget_base_batch.enabled) {
-    g_widget_base_batch.params[g_widget_base_batch.count] = wtb->uniform_params;
+    g_widget_base_batch.params[g_widget_base_batch.count] = wtb.uniform_params;
     g_widget_base_batch.count++;
 
     if (g_widget_base_batch.count == MAX_WIDGET_BASE_BATCH) {
@@ -1130,13 +1128,13 @@ static void draw_widgetbase_batch(WidgetBase *wtb)
     gpu::Batch *batch = batch_roundbox_widget_get();
     GPU_batch_program_set_builtin(batch, GPU_SHADER_2D_WIDGET_BASE);
     GPU_batch_uniform_4fv_array(
-        batch, "parameters", MAX_WIDGET_PARAMETERS, (float (*)[4]) & wtb->uniform_params);
+        batch, "parameters", MAX_WIDGET_PARAMETERS, (float (*)[4]) & wtb.uniform_params);
     GPU_batch_uniform_3fv(batch, "checkerColorAndSize", checker_params);
-    GPU_batch_draw(batch);
+    GPU_batch_draw(*batch);
   }
 }
 
-static void widgetbase_draw(WidgetBase *wtb, const uiWidgetColors *wcol)
+static void widgetbase_draw(WidgetBase &wtb, const uiWidgetColors *wcol)
 {
   uchar inner_col1[4] = {0};
   uchar inner_col2[4] = {0};
@@ -1145,7 +1143,7 @@ static void widgetbase_draw(WidgetBase *wtb, const uiWidgetColors *wcol)
   uchar tria_col[4] = {0};
 
   /* backdrop non AA */
-  if (wtb->draw_inner) {
+  if (wtb.draw_inner) {
     if (wcol->shaded == 0) {
       /* simple fill */
       inner_col1[0] = inner_col2[0] = wcol->inner[0];
@@ -1159,7 +1157,7 @@ static void widgetbase_draw(WidgetBase *wtb, const uiWidgetColors *wcol)
     }
   }
 
-  if (wtb->draw_outline) {
+  if (wtb.draw_outline) {
     outline_col[0] = wcol->outline[0];
     outline_col[1] = wcol->outline[1];
     outline_col[2] = wcol->outline[2];
@@ -1167,11 +1165,11 @@ static void widgetbase_draw(WidgetBase *wtb, const uiWidgetColors *wcol)
   }
 
   /* Draw emboss only if the outline is not fully transparent, it looks like a gap otherwise. */
-  if (wtb->draw_emboss && wcol->outline[3] != 0.0f) {
+  if (wtb.draw_emboss && wcol->outline[3] != 0.0f) {
     theme::get_color_4ubv(TH_WIDGET_EMBOSS, emboss_col);
   }
 
-  if (wtb->tria1.type != ROUNDBOX_TRIA_NONE) {
+  if (wtb.tria1.type != ROUNDBOX_TRIA_NONE) {
     tria_col[0] = wcol->item[0];
     tria_col[1] = wcol->item[1];
     tria_col[2] = wcol->item[2];
@@ -1190,23 +1188,23 @@ static void widgetbase_draw(WidgetBase *wtb, const uiWidgetColors *wcol)
 }
 
 /* widgetbase_draw variation for drawing colors, with full float color for wide gamut. */
-static void widgetbase_draw_color(WidgetBase *wtb,
-                                  const uiWidgetColors *wcol,
-                                  float color[4],
+static void widgetbase_draw_color(WidgetBase &wtb,
+                                  const uiWidgetColors &wcol,
+                                  const float color[4],
                                   bool show_alpha_checkers)
 {
   const uchar unused_col[4] = {0};
   uchar emboss_col[4] = {0};
   uchar outline_col[4] = {0};
 
-  if (wtb->draw_outline) {
-    outline_col[0] = wcol->outline[0];
-    outline_col[1] = wcol->outline[1];
-    outline_col[2] = wcol->outline[2];
-    outline_col[3] = wcol->outline[3];
+  if (wtb.draw_outline) {
+    outline_col[0] = wcol.outline[0];
+    outline_col[1] = wcol.outline[1];
+    outline_col[2] = wcol.outline[2];
+    outline_col[3] = wcol.outline[3];
 
     /* Emboss shadow if enabled, and inner and outline colors are not fully transparent. */
-    if ((wtb->draw_emboss) && (wcol->inner[3] != 0.0f || wcol->outline[3] != 0.0f)) {
+    if ((wtb.draw_emboss) && (wcol.inner[3] != 0.0f || wcol.outline[3] != 0.0f)) {
       theme::get_color_4ubv(TH_WIDGET_EMBOSS, emboss_col);
     }
   }
@@ -1215,8 +1213,8 @@ static void widgetbase_draw_color(WidgetBase *wtb,
   widgetbase_set_uniform_alpha_check(wtb, show_alpha_checkers);
   widgetbase_set_uniform_colors_ubv(
       wtb, unused_col, unused_col, outline_col, emboss_col, unused_col);
-  copy_v4_v4(wtb->uniform_params.color_inner1, color);
-  copy_v4_v4(wtb->uniform_params.color_inner2, color);
+  copy_v4_v4(wtb.uniform_params.color_inner1, color);
+  copy_v4_v4(wtb.uniform_params.color_inner2, color);
 
   GPU_blend(GPU_BLEND_ALPHA);
   draw_widgetbase_batch(wtb);
@@ -1233,16 +1231,16 @@ static void widgetbase_draw_color(WidgetBase *wtb,
 
 #define PREVIEW_PAD (0.15f * UI_UNIT_X)
 
-static float widget_alpha_factor(const WidgetStateInfo *state)
+static float widget_alpha_factor(const WidgetStateInfo &state)
 {
-  if (state->but_flag & (BUT_INACTIVE | BUT_DISABLED)) {
-    if (state->but_flag & UI_SEARCH_FILTER_NO_MATCH) {
+  if (state.but_flag & (BUT_INACTIVE | BUT_DISABLED)) {
+    if (state.but_flag & UI_SEARCH_FILTER_NO_MATCH) {
       return 0.25f;
     }
     return 0.5f;
   }
 
-  if (state->but_flag & UI_SEARCH_FILTER_NO_MATCH) {
+  if (state.but_flag & UI_SEARCH_FILTER_NO_MATCH) {
     return 0.5f;
   }
 
@@ -1252,7 +1250,7 @@ static float widget_alpha_factor(const WidgetStateInfo *state)
 static void widget_draw_icon_centered(const BIFIconID icon,
                                       const float aspect,
                                       const float alpha,
-                                      const rcti *rect,
+                                      const rcti &rect,
                                       const uchar mono_color[4])
 {
   if (icon == ICON_NONE) {
@@ -1265,11 +1263,11 @@ static void widget_draw_icon_centered(const BIFIconID icon,
     const int x = BLI_rcti_cent_x(rect) - size / 2;
     const int y = BLI_rcti_cent_y(rect) - size / 2;
 
-    const bTheme *btheme = theme::theme_get();
-    const float desaturate = 1.0 - btheme->tui.icon_saturation;
+    const bTheme &btheme = *theme::theme_get();
+    const float desaturate = 1.0 - btheme.tui.icon_saturation;
     uchar color[4] = {mono_color[0], mono_color[1], mono_color[2], mono_color[3]};
     const bool has_theme = icon_get_theme_color(int(icon), color);
-    const bool outline = btheme->tui.icon_border_intensity > 0.0f && has_theme;
+    const bool outline = btheme.tui.icon_border_intensity > 0.0f && has_theme;
 
     icon_draw_ex(
         x, y, icon, aspect * UI_INV_SCALE_FAC, alpha, desaturate, color, outline, nullptr);
@@ -1285,7 +1283,7 @@ static void widget_draw_preview_icon(BIFIconID icon,
                                      float alpha,
                                      float aspect,
                                      const bool add_padding,
-                                     const rcti *rect,
+                                     const rcti &rect,
                                      const uchar mono_color[4])
 {
   if (icon == ICON_NONE) {
@@ -1297,34 +1295,34 @@ static void widget_draw_preview_icon(BIFIconID icon,
     return;
   }
 
-  const int w = BLI_rcti_size_x(rect);
+  const int w = BLI_rcti_size_x(&rect);
   const int h = BLI_rcti_size_y(rect);
   const int size = std::min(w, h) - (add_padding ? (PREVIEW_PAD * 2) : 0);
 
   if (size > 0) {
-    const int x = rect->xmin + w / 2 - size / 2;
-    const int y = rect->ymin + h / 2 - size / 2;
+    const int x = rect.xmin + w / 2 - size / 2;
+    const int y = rect.ymin + h / 2 - size / 2;
 
     icon_draw_preview(x, y, icon, 1.0f, alpha, size);
   }
 }
 
-static int but_draw_menu_icon(const Button *but)
+static int but_draw_menu_icon(const Button &but)
 {
-  return (but->flag & BUT_ICON_SUBMENU) && (but->emboss == EmbossType::Pulldown);
+  return (but.flag & BUT_ICON_SUBMENU) && (but.emboss == EmbossType::Pulldown);
 }
 
 /* icons have been standardized... and this call draws in untransformed coordinates */
 
 static void widget_draw_icon(
-    const Button *but, BIFIconID icon, float alpha, const rcti *rect, const uchar mono_color[4])
+    const Button &but, BIFIconID icon, float alpha, const rcti &rect, const uchar mono_color[4])
 {
-  if (but->flag & BUT_ICON_PREVIEW) {
+  if (but.flag & BUT_ICON_PREVIEW) {
     GPU_blend(GPU_BLEND_ALPHA);
     widget_draw_preview_icon(icon,
                              alpha,
-                             but->block->aspect,
-                             !(but->drawflag & BUT_NO_PREVIEW_PADDING),
+                             but.block->aspect,
+                             !(but.drawflag & BUT_NO_PREVIEW_PADDING),
                              rect,
                              mono_color);
     GPU_blend(GPU_BLEND_NONE);
@@ -1332,49 +1330,46 @@ static void widget_draw_icon(
   }
 
   /* this icon doesn't need draw... */
-  if (icon == ICON_BLANK1 && (but->flag & BUT_ICON_SUBMENU) == 0) {
+  if (icon == ICON_BLANK1 && (but.flag & BUT_ICON_SUBMENU) == 0) {
     return;
   }
 
-  const float aspect = (1.0f / but->icon_scale) * but->block->aspect * UI_INV_SCALE_FAC;
+  const float aspect = (1.0f / but.icon_scale) * but.block->aspect * UI_INV_SCALE_FAC;
   const float height = ICON_DEFAULT_HEIGHT / aspect;
   bool force_outline = false;
 
   /* calculate blend color */
-  if (ELEM(but->type,
-           ButtonType::Toggle,
-           ButtonType::Row,
-           ButtonType::ToggleN,
-           ButtonType::ListRow))
+  if (ELEM(
+          but.type, ButtonType::Toggle, ButtonType::Row, ButtonType::ToggleN, ButtonType::ListRow))
   {
-    if (but->flag & UI_SELECT) {
+    if (but.flag & UI_SELECT) {
       /* pass */
     }
-    else if (but->flag & UI_HOVER) {
+    else if (but.flag & UI_HOVER) {
       /* pass */
     }
     else {
       alpha = 0.75f;
     }
   }
-  else if (but->type == ButtonType::Label) {
+  else if (but.type == ButtonType::Label) {
     /* extra feature allows more alpha blending */
-    const auto *but_label = reinterpret_cast<const ButtonLabel *>(but);
-    alpha *= but_label->alpha_factor;
-    if (but_label->draw_icon_border) {
+    const auto &but_label = reinterpret_cast<const ButtonLabel &>(but);
+    alpha *= but_label.alpha_factor;
+    if (but_label.draw_icon_border) {
       force_outline = true;
     }
   }
-  else if (ELEM(but->type, ButtonType::But, ButtonType::Decorator)) {
+  else if (ELEM(but.type, ButtonType::But, ButtonType::Decorator)) {
     WidgetStateInfo state = {0};
-    state.but_flag = but->flag;
-    state.but_drawflag = but->drawflag;
-    alpha *= widget_alpha_factor(&state);
+    state.but_flag = but.flag;
+    state.but_drawflag = but.drawflag;
+    alpha *= widget_alpha_factor(state);
   }
 
   /* Dim the icon as its space is reduced to zero. */
-  if (height > (rect->xmax - rect->xmin)) {
-    alpha *= std::max(float(rect->xmax - rect->xmin) / height, 0.0f);
+  if (height > (rect.xmax - rect.xmin)) {
+    alpha *= std::max(float(rect.xmax - rect.xmin) / height, 0.0f);
   }
 
   GPU_blend(GPU_BLEND_ALPHA);
@@ -1383,30 +1378,30 @@ static void widget_draw_icon(
     const float ofs = 1.0f / aspect;
     float xs, ys;
 
-    if (but->drawflag & BUT_ICON_LEFT) {
+    if (but.drawflag & BUT_ICON_LEFT) {
       /* special case - icon_only pie buttons */
-      if (block_is_pie_menu(but->block) &&
-          !ELEM(but->type, ButtonType::Menu, ButtonType::Popover) && but->str.empty())
+      if (block_is_pie_menu(*but.block) &&
+          !ELEM(but.type, ButtonType::Menu, ButtonType::Popover) && but.str.empty())
       {
-        xs = rect->xmin + 2.0f * ofs;
+        xs = rect.xmin + 2.0f * ofs;
       }
-      else if (but->emboss == EmbossType::None || but->type == ButtonType::Label) {
-        xs = rect->xmin + 2.0f * ofs;
+      else if (but.emboss == EmbossType::None || but.type == ButtonType::Label) {
+        xs = rect.xmin + 2.0f * ofs;
       }
       else {
-        xs = rect->xmin + 4.0f * ofs;
+        xs = rect.xmin + 4.0f * ofs;
       }
     }
     else {
-      xs = (rect->xmin + rect->xmax - height) / 2.0f;
+      xs = (rect.xmin + rect.xmax - height) / 2.0f;
     }
 
     /* Align icon to the top. */
     if (button_label_is_multiline(but)) {
-      ys = rect->ymax - height - 2.0f * ofs;
+      ys = rect.ymax - height - 2.0f * ofs;
     }
     else {
-      ys = (rect->ymin + rect->ymax - height) / 2.0f;
+      ys = (rect.ymin + rect.ymax - height) / 2.0f;
     }
 
     /* force positions to integers, for zoom levels near 1. draws icons crisp. */
@@ -1419,17 +1414,17 @@ static void widget_draw_icon(
     uchar color[4] = {mono_color[0], mono_color[1], mono_color[2], mono_color[3]};
     const bTheme *btheme = theme::theme_get();
     /* Only use theme colors if the button doesn't override the color. */
-    const bool has_theme = !but->col[3] && icon_get_theme_color(int(icon), color);
+    const bool has_theme = !but.col[3] && icon_get_theme_color(int(icon), color);
     const bool outline = force_outline || (btheme->tui.icon_border_intensity > 0.0f && has_theme);
 
     /* to indicate draggable */
-    if (button_drag_is_draggable(but) && (but->flag & UI_HOVER)) {
-      icon_draw_ex(xs, ys, icon, aspect, 1.25f, 0.0f, color, outline, &but->icon_overlay_text);
+    if (button_drag_is_draggable(but) && (but.flag & UI_HOVER)) {
+      icon_draw_ex(xs, ys, icon, aspect, 1.25f, 0.0f, color, outline, &but.icon_overlay_text);
     }
-    else if (but->flag & (UI_HOVER | UI_SELECT | UI_SELECT_DRAW)) {
-      icon_draw_ex(xs, ys, icon, aspect, alpha, 0.0f, color, outline, &but->icon_overlay_text);
+    else if (but.flag & (UI_HOVER | UI_SELECT | UI_SELECT_DRAW)) {
+      icon_draw_ex(xs, ys, icon, aspect, alpha, 0.0f, color, outline, &but.icon_overlay_text);
     }
-    else if (!((but->icon != ICON_NONE) && but_is_tool(but))) {
+    else if (!((but.icon != ICON_NONE) && but_is_tool(but))) {
       if (has_theme) {
         alpha *= 0.8f;
       }
@@ -1441,57 +1436,57 @@ static void widget_draw_icon(
                    0.0f,
                    color,
                    outline,
-                   &but->icon_overlay_text,
-                   but->drawflag & BUT_ICON_INVERT);
+                   &but.icon_overlay_text,
+                   but.drawflag & BUT_ICON_INVERT);
     }
     else {
       const float desaturate = 1.0 - btheme->tui.icon_saturation;
       icon_draw_ex(
-          xs, ys, icon, aspect, alpha, desaturate, color, outline, &but->icon_overlay_text);
+          xs, ys, icon, aspect, alpha, desaturate, color, outline, &but.icon_overlay_text);
     }
   }
 
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void widget_draw_submenu_tria(const Button *but,
-                                     const rcti *rect,
-                                     const uiWidgetColors *wcol)
+static void widget_draw_submenu_tria(const Button &but,
+                                     const rcti &rect,
+                                     const uiWidgetColors &wcol)
 {
-  const float aspect = but->block->aspect * UI_INV_SCALE_FAC;
+  const float aspect = but.block->aspect * UI_INV_SCALE_FAC;
   const int tria_height = int(ICON_DEFAULT_HEIGHT / aspect);
   const int tria_width = int(ICON_DEFAULT_WIDTH / aspect) - 2 * U.pixelsize;
-  const int xs = rect->xmax - tria_width;
-  const int ys = (rect->ymin + rect->ymax - tria_height) / 2.0f;
+  const int xs = rect.xmax - tria_width;
+  const int ys = (rect.ymin + rect.ymax - tria_height) / 2.0f;
 
   float col[4];
-  rgba_uchar_to_float(col, wcol->text);
+  rgba_uchar_to_float(col, wcol.text);
   col[3] *= 0.8f;
 
   rctf tria_rect;
-  BLI_rctf_init(&tria_rect, xs, xs + tria_width, ys, ys + tria_height);
-  BLI_rctf_scale(&tria_rect, 0.4f);
+  BLI_rctf_init(tria_rect, xs, xs + tria_width, ys, ys + tria_height);
+  BLI_rctf_scale(tria_rect, 0.4f);
 
   GPU_blend(GPU_BLEND_ALPHA);
   widgetbase_draw_cache_flush();
   GPU_blend(GPU_BLEND_NONE);
-  draw_anti_tria_rect(&tria_rect, 'h', col);
+  draw_anti_tria_rect(tria_rect, 'h', col);
 }
 
-static void text_clip_give_prev_off(Button *but, const char *str)
+static void text_clip_give_prev_off(Button &but, const char *str)
 {
-  const char *prev_utf8 = BLI_str_find_prev_char_utf8(str + but->ofs, str);
-  const int bytes = str + but->ofs - prev_utf8;
+  const char *prev_utf8 = BLI_str_find_prev_char_utf8(str + but.ofs, str);
+  const int bytes = str + but.ofs - prev_utf8;
 
-  but->ofs -= bytes;
+  but.ofs -= bytes;
 }
 
-static void text_clip_give_next_off(Button *but, const char *str, const char *str_end)
+static void text_clip_give_next_off(Button &but, const char *str, const char *str_end)
 {
-  const char *next_utf8 = BLI_str_find_next_char_utf8(str + but->ofs, str_end);
-  const int bytes = next_utf8 - (str + but->ofs);
+  const char *next_utf8 = BLI_str_find_next_char_utf8(str + but.ofs, str_end);
+  const int bytes = next_utf8 - (str + but.ofs);
 
-  but->ofs += bytes;
+  but.ofs += bytes;
 }
 
 /**
@@ -1599,7 +1594,7 @@ static size_t avoid_non_split_patterns(StringRef str,
  * This func assumes things like kerning handling have already been handled!
  * Return the length of modified (right-clipped + ellipsis) string.
  */
-static void text_clip_right_ex(const uiFontStyle *fstyle,
+static void text_clip_right_ex(const uiFontStyle &fstyle,
                                MutableCStr str,
                                const float okwidth,
                                const char *sep,
@@ -1611,7 +1606,7 @@ static void text_clip_right_ex(const uiFontStyle *fstyle,
 
   /* How many BYTES (not characters) of this UTF8 string can fit, along with appended ellipsis. */
   int l_end = BLF_width_to_strlen(
-      fstyle->uifont_id, str.data(), str.size(), okwidth - sep_strwidth, nullptr);
+      fstyle.uifont_id, str.data(), str.size(), okwidth - sep_strwidth, nullptr);
   l_end = avoid_non_split_patterns(str.data(), l_end, true);
 
   if (l_end > 0) {
@@ -1624,7 +1619,7 @@ static void text_clip_right_ex(const uiFontStyle *fstyle,
   }
   else {
     /* Otherwise fit as much as we can without adding an ellipsis. */
-    l_end = BLF_width_to_strlen(fstyle->uifont_id, str.data(), str.size(), okwidth, nullptr);
+    l_end = BLF_width_to_strlen(fstyle.uifont_id, str.data(), str.size(), okwidth, nullptr);
     str[l_end] = '\0';
     if (r_final_len) {
       *r_final_len = size_t(l_end);
@@ -1632,7 +1627,7 @@ static void text_clip_right_ex(const uiFontStyle *fstyle,
   }
 }
 
-float text_clip_middle_ex(const uiFontStyle *fstyle,
+float text_clip_middle_ex(const uiFontStyle &fstyle,
                           MutableCStr str,
                           float okwidth,
                           const float minwidth,
@@ -1645,14 +1640,14 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
   /* need to set this first */
   fontstyle_set(fstyle);
 
-  float strwidth = BLF_width(fstyle->uifont_id, str.data(), str.size());
+  float strwidth = BLF_width(fstyle.uifont_id, str.data(), str.size());
 
   /* Shorten template variables. */
   if (shorten_template_variables) {
     size_t byte_position = 0;
     while ((okwidth > 0.0f) && (strwidth > okwidth)) {
       byte_position = text_shorten_next_template_var(str.data(), byte_position);
-      strwidth = BLF_width(fstyle->uifont_id, str.data(), str.size());
+      strwidth = BLF_width(fstyle.uifont_id, str.data(), str.size());
       if (byte_position == -1) {
         break;
       }
@@ -1662,7 +1657,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
   if ((okwidth > 0.0f) && (strwidth > okwidth)) {
     const char sep[] = BLI_STR_UTF8_HORIZONTAL_ELLIPSIS;
     const int sep_len = sizeof(sep) - 1;
-    const float sep_strwidth = BLF_width(fstyle->uifont_id, sep, sep_len + 1);
+    const float sep_strwidth = BLF_width(fstyle.uifont_id, sep, sep_len + 1);
 
     char *rpart = nullptr, rpart_buf[UI_MAX_DRAW_STR];
     float rpart_width = 0.0f;
@@ -1676,7 +1671,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
         rpart = str.data() +
                 avoid_non_split_patterns(str.data(), size_t(rpart - str.data()), false);
         rpart_len = strlen(rpart);
-        rpart_width = BLF_width(fstyle->uifont_id, rpart, rpart_len);
+        rpart_width = BLF_width(fstyle.uifont_id, rpart, rpart_len);
         okwidth -= rpart_width;
         strwidth -= rpart_width;
 
@@ -1700,7 +1695,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
     }
 
     size_t l_end = BLF_width_to_strlen(
-        fstyle->uifont_id, str.data(), str.size(), parts_strwidth, nullptr);
+        fstyle.uifont_id, str.data(), str.size(), parts_strwidth, nullptr);
     l_end = avoid_non_split_patterns(str.data(), l_end, true);
     if (clip_right_if_tight &&
         (l_end < 10 || min_ff(parts_strwidth, strwidth - okwidth) < minwidth))
@@ -1714,7 +1709,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
       l_end = StringRef(str.data(), l_end).trim_right().size();
       size_t r_offset, r_len;
       r_offset = BLF_width_to_rstrlen(
-          fstyle->uifont_id, str.data(), str.size(), parts_strwidth, nullptr);
+          fstyle.uifont_id, str.data(), str.size(), parts_strwidth, nullptr);
       r_offset = avoid_non_split_patterns(str.data(), r_offset, false);
       const StringRef r_trimmed = StringRef(str.data() + r_offset).trim_left();
       r_len = r_trimmed.size();
@@ -1738,7 +1733,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
 /* Seems like this was only needed because of an error in #BLF_width_to_rstrlen(), not because of
  * integer imprecision. See PR #135239. */
 #if 0
-        while (BLF_width(fstyle->uifont_id, str.data(), str.size()) > okwidth) {
+        while (BLF_width(fstyle.uifont_id, str.data(), str.size()) > okwidth) {
           /* This will happen because a lot of string width processing is done in integer pixels,
            * which can introduce a rather high error in the end (about 2 pixels or so).
            * Only one char removal shall ever be needed in real-life situation... */
@@ -1757,7 +1752,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
       okwidth += rpart_width;
     }
 
-    strwidth = BLF_width(fstyle->uifont_id, str.data(), str.size());
+    strwidth = BLF_width(fstyle.uifont_id, str.data(), str.size());
   }
 
   /* The following assert is meant to catch code changes that break this function's result, but
@@ -1774,26 +1769,26 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
   return strwidth;
 }
 
-bool button_draw_as_link(const Button *button)
+bool button_draw_as_link(const Button &button)
 {
-  return button->type == ButtonType::But && static_cast<const ButtonPush *>(button)->draw_as_link;
+  return button.type == ButtonType::But && static_cast<const ButtonPush *>(&button)->draw_as_link;
 }
 
 /**
  * Wrapper around text_clip_middle_ex.
  */
-static void text_clip_middle(const uiFontStyle *fstyle, Button *but, const rcti *rect)
+static void text_clip_middle(const uiFontStyle &fstyle, Button *but, const rcti *rect)
 {
   /* No margin for labels! */
   const int border = (ELEM(but->type, ButtonType::Label, ButtonType::Menu, ButtonType::Popover) ||
-                      (button_draw_as_link(but) && !(but->flag & UI_HAS_ICON))) ?
+                      (button_draw_as_link(*but) && !(but->flag & UI_HAS_ICON))) ?
                          0 :
                          int(UI_TEXT_CLIP_MARGIN + 0.5f);
   const float okwidth = float(max_ii(BLI_rcti_size_x(rect) - border, 0));
   const float minwidth = UI_ICON_SIZE / but->block->aspect * 2.0f;
 
   const bool clip_right_if_tight = true;
-  const bool shorten_template_variables = but->rnaprop && (RNA_property_flag(but->rnaprop) &
+  const bool shorten_template_variables = but->rnaprop && (RNA_property_flag(*but->rnaprop) &
                                                            PROP_PATH_SUPPORTS_TEMPLATES) != 0;
 
   but->ofs = 0;
@@ -1815,14 +1810,14 @@ static void text_clip_middle(const uiFontStyle *fstyle, Button *but, const rcti 
  * Useful for strings with shortcuts
  * (like 'AVeryLongFooBarLabelForMenuEntry|Ctrl O' -> 'AVeryLong...MenuEntry|Ctrl O').
  */
-static void text_clip_middle_protect_right(const uiFontStyle *fstyle,
+static void text_clip_middle_protect_right(const uiFontStyle &fstyle,
                                            Button *but,
                                            const rcti *rect,
                                            const char rsep)
 {
   /* No margin for labels! */
   const int border = (ELEM(but->type, ButtonType::Label, ButtonType::Menu, ButtonType::Popover) ||
-                      (button_draw_as_link(but) && !(but->flag & UI_HAS_ICON))) ?
+                      (button_draw_as_link(*but) && !(but->flag & UI_HAS_ICON))) ?
                          0 :
                          int(UI_TEXT_CLIP_MARGIN + 0.5f);
   const float okwidth = float(max_ii(BLI_rcti_size_x(rect) - border, 0));
@@ -1835,7 +1830,7 @@ static void text_clip_middle_protect_right(const uiFontStyle *fstyle,
   but->drawstr = new_drawstr;
 }
 
-Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
+Vector<StringRef> text_clip_multiline_middle(const uiFontStyle &fstyle,
                                              const char *str,
                                              MutableCStr clipped_str_buf,
                                              const float max_line_width,
@@ -1844,7 +1839,7 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
   BLI_assert(max_lines > 0);
 
   const Vector<StringRef> lines = BLF_string_wrap(
-      fstyle->uifont_id, str, max_line_width, BLFWrapMode::Typographical | BLFWrapMode::HardLimit);
+      fstyle.uifont_id, str, max_line_width, BLFWrapMode::Typographical | BLFWrapMode::HardLimit);
 
   if (lines.size() <= max_lines) {
     return lines;
@@ -1892,7 +1887,7 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
     std::list<StringRef> last_lines;
     for (int i = 0; i < max_lines - (middle_index + 1) && remaining_len; i++) {
       size_t offset = BLF_width_to_rstrlen(
-          fstyle->uifont_id, remaining, remaining_len, max_line_width, nullptr);
+          fstyle.uifont_id, remaining, remaining_len, max_line_width, nullptr);
       size_t line_len = remaining_len - offset;
       last_lines.emplace_front(remaining + offset, int64_t(line_len));
       remaining_len = offset;
@@ -1909,62 +1904,61 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
 /**
  * Cut off the text, taking into account the cursor location (text display while editing).
  */
-static void text_clip_cursor(const uiFontStyle *fstyle, Button *but, const rcti *rect)
+static void text_clip_cursor(const uiFontStyle &fstyle, Button &but, const rcti *rect)
 {
   /* Rect already includes text padding, no need for extra margin. */
   const int okwidth = BLI_rcti_size_x(rect);
 
-  BLI_assert(but->editstr && but->pos >= 0);
+  BLI_assert(but.editstr && but.pos >= 0);
 
   /* need to set this first */
   fontstyle_set(fstyle);
 
   /* Shift text left until caret is visible. */
-  but->ofs = std::min(but->ofs, but->pos);
+  but.ofs = std::min(but.ofs, but.pos);
 
   /* String is small enough to not require clipping. */
-  if (BLF_width(fstyle->uifont_id, but->editstr, INT_MAX) <= okwidth) {
-    but->ofs = 0;
+  if (BLF_width(fstyle.uifont_id, but.editstr, INT_MAX) <= okwidth) {
+    but.ofs = 0;
     return;
   }
 
   /* Pixel width of visible string fragment. */
-  but->strwidth = BLF_width(fstyle->uifont_id, but->editstr + but->ofs, INT_MAX);
+  but.strwidth = BLF_width(fstyle.uifont_id, but.editstr + but.ofs, INT_MAX);
 
-  const int editstr_len = strlen(but->editstr);
+  const int editstr_len = strlen(but.editstr);
   int len = editstr_len;
 
   /* Shift text right to fill available space. */
-  while (but->strwidth < okwidth && but->ofs > 0) {
-    text_clip_give_prev_off(but, but->editstr);
-    but->strwidth = BLF_width(fstyle->uifont_id, but->editstr + but->ofs, len - but->ofs);
+  while (but.strwidth < okwidth && but.ofs > 0) {
+    text_clip_give_prev_off(but, but.editstr);
+    but.strwidth = BLF_width(fstyle.uifont_id, but.editstr + but.ofs, len - but.ofs);
   }
 
   /* Shift text left until caret is visible. */
-  if (but->strwidth > okwidth) {
-    while (but->strwidth > okwidth) {
+  if (but.strwidth > okwidth) {
+    while (but.strwidth > okwidth) {
       float caret_x;
 
       /* Cursor position relative to text start. */
-      caret_x = BLF_width(fstyle->uifont_id, but->editstr + but->ofs, (but->pos - but->ofs));
+      caret_x = BLF_width(fstyle.uifont_id, but.editstr + but.ofs, (but.pos - but.ofs));
 
       /* Caret is too far right, shift text left. */
       if (caret_x > okwidth - 20) {
-        text_clip_give_next_off(but, but->editstr, but->editstr + editstr_len);
+        text_clip_give_next_off(but, but.editstr, but.editstr + editstr_len);
       }
       else {
         /* Caret is too far left, shift text right. */
-        if (caret_x < 20 && but->ofs > 0) {
-          text_clip_give_prev_off(but, but->editstr);
+        if (caret_x < 20 && but.ofs > 0) {
+          text_clip_give_prev_off(but, but.editstr);
         }
         /* String fragment is too wide, trim end. */
-        len -= BLI_str_utf8_size_safe(
-            BLI_str_find_prev_char_utf8(but->editstr + len, but->editstr));
+        len -= BLI_str_utf8_size_safe(BLI_str_find_prev_char_utf8(but.editstr + len, but.editstr));
       }
 
-      but->strwidth = BLF_width(fstyle->uifont_id, but->editstr + but->ofs, len - but->ofs);
+      but.strwidth = BLF_width(fstyle.uifont_id, but.editstr + but.ofs, len - but.ofs);
 
-      if (but->strwidth < 10) {
+      if (but.strwidth < 10) {
         break;
       }
     }
@@ -1976,7 +1970,7 @@ static void text_clip_cursor(const uiFontStyle *fstyle, Button *but, const rcti 
  *
  * \note deals with ': ' especially for number buttons
  */
-static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const rcti *rect)
+static void text_clip_right_label(const uiFontStyle &fstyle, Button *but, const rcti *rect)
 {
   const int border = UI_TEXT_CLIP_MARGIN + 1;
   const int okwidth = max_ii(BLI_rcti_size_x(rect) - border, 0);
@@ -1991,7 +1985,7 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
 
   /* Clear stale edit scroll offset so numeric text is not scrolled. See #157999. */
   but->ofs = 0;
-  but->strwidth = BLF_width(fstyle->uifont_id, new_drawstr, drawstr_len);
+  but->strwidth = BLF_width(fstyle.uifont_id, new_drawstr, drawstr_len);
 
   /* The string already fits, so do nothing. */
   if (but->strwidth <= okwidth) {
@@ -2000,7 +1994,7 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
 
   const char sep[] = BLI_STR_UTF8_HORIZONTAL_ELLIPSIS;
   const int sep_len = sizeof(sep) - 1;
-  const float sep_strwidth = BLF_width(fstyle->uifont_id, sep, sep_len + 1);
+  const float sep_strwidth = BLF_width(fstyle.uifont_id, sep, sep_len + 1);
 
   /* Assume the string will have an ellipsis for initial tests. */
   but->strwidth += sep_strwidth;
@@ -2029,7 +2023,7 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
 
       drawstr_len -= bytes;
 
-      but->strwidth = BLF_width(fstyle->uifont_id,
+      but->strwidth = BLF_width(fstyle.uifont_id,
                                 new_drawstr + but->ofs,
                                 sizeof(new_drawstr) - but->ofs) +
                       sep_strwidth;
@@ -2040,9 +2034,9 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
 
     /* after the leading text is gone, chop off the : and following space, with ofs */
     while ((but->strwidth > okwidth) && (but->ofs < 2)) {
-      text_clip_give_next_off(but, new_drawstr, new_drawstr + drawstr_len);
+      text_clip_give_next_off(*but, new_drawstr, new_drawstr + drawstr_len);
       but->strwidth = BLF_width(
-          fstyle->uifont_id, new_drawstr + but->ofs, sizeof(new_drawstr) - but->ofs);
+          fstyle.uifont_id, new_drawstr + but->ofs, sizeof(new_drawstr) - but->ofs);
       if (but->strwidth < 10) {
         break;
       }
@@ -2053,7 +2047,7 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
   /* once the label's gone, chop off the least significant digits */
   if (but->strwidth > okwidth) {
     float strwidth;
-    drawstr_len = BLF_width_to_strlen(fstyle->uifont_id,
+    drawstr_len = BLF_width_to_strlen(fstyle.uifont_id,
                                       new_drawstr + but->ofs,
                                       drawstr_len - but->ofs,
                                       okwidth,
@@ -2069,40 +2063,40 @@ static void text_clip_right_label(const uiFontStyle *fstyle, Button *but, const 
     memmove(cpoin + sep_len, cpoin, (new_drawstr + drawstr_len + 1) - cpoin);
     memcpy(cpoin, sep, sep_len);
     but->strwidth = BLF_width(
-        fstyle->uifont_id, new_drawstr + but->ofs, sizeof(new_drawstr) - but->ofs);
+        fstyle.uifont_id, new_drawstr + but->ofs, sizeof(new_drawstr) - but->ofs);
   }
 
   but->drawstr = new_drawstr;
 }
 
 #ifdef WITH_INPUT_IME
-static void widget_draw_text_ime_underline(const uiFontStyle *fstyle,
-                                           const uiWidgetColors *wcol,
-                                           const Button *but,
-                                           const rcti *rect,
-                                           const wmIMEData *ime_data,
+static void widget_draw_text_ime_underline(const uiFontStyle &fstyle,
+                                           const uiWidgetColors &wcol,
+                                           const Button &but,
+                                           const rcti &rect,
+                                           const wmIMEData &ime_data,
                                            const char *drawstr,
                                            const int align_x_ofs)
 {
   int ofs_x, width;
-  int rect_x = BLI_rcti_size_x(rect);
-  int sel_start = ime_data->sel_start, sel_end = ime_data->sel_end;
+  int rect_x = BLI_rcti_size_x(&rect);
+  int sel_start = ime_data.sel_start, sel_end = ime_data.sel_end;
   float fcol[4];
 
   if (drawstr[0] != 0) {
-    if (but->pos >= but->ofs) {
-      ofs_x = BLF_width(fstyle->uifont_id, drawstr + but->ofs, but->pos - but->ofs);
+    if (but.pos >= but.ofs) {
+      ofs_x = BLF_width(fstyle.uifont_id, drawstr + but.ofs, but.pos - but.ofs);
     }
     else {
       ofs_x = 0;
     }
 
     width = BLF_width(
-        fstyle->uifont_id, drawstr + but->ofs, ime_data->composite.size() + but->pos - but->ofs);
+        fstyle.uifont_id, drawstr + but.ofs, ime_data.composite.size() + but.pos - but.ofs);
 
-    rgba_uchar_to_float(fcol, wcol->text);
-    draw_text_underline(rect->xmin + ofs_x + align_x_ofs,
-                        rect->ymin + 6 * U.pixelsize,
+    rgba_uchar_to_float(fcol, wcol.text);
+    draw_text_underline(rect.xmin + ofs_x + align_x_ofs,
+                        rect.ymin + 6 * U.pixelsize,
                         min_ii(width, rect_x - 2) - ofs_x,
                         1,
                         fcol);
@@ -2110,19 +2104,19 @@ static void widget_draw_text_ime_underline(const uiFontStyle *fstyle,
     /* draw the thick line */
     if (sel_start != -1 && sel_end != -1) {
       sel_end -= sel_start;
-      sel_start += but->pos;
+      sel_start += but.pos;
 
-      if (sel_start >= but->ofs) {
-        ofs_x = BLF_width(fstyle->uifont_id, drawstr + but->ofs, sel_start - but->ofs);
+      if (sel_start >= but.ofs) {
+        ofs_x = BLF_width(fstyle.uifont_id, drawstr + but.ofs, sel_start - but.ofs);
       }
       else {
         ofs_x = 0;
       }
 
-      width = BLF_width(fstyle->uifont_id, drawstr + but->ofs, sel_end + sel_start - but->ofs);
+      width = BLF_width(fstyle.uifont_id, drawstr + but.ofs, sel_end + sel_start - but.ofs);
 
-      draw_text_underline(rect->xmin + ofs_x + align_x_ofs,
-                          rect->ymin + 6 * U.pixelsize,
+      draw_text_underline(rect.xmin + ofs_x + align_x_ofs,
+                          rect.ymin + 6 * U.pixelsize,
                           min_ii(width, rect_x - 2) - ofs_x,
                           2,
                           fcol);
@@ -2131,50 +2125,50 @@ static void widget_draw_text_ime_underline(const uiFontStyle *fstyle,
 }
 #endif /* WITH_INPUT_IME */
 
-static void widget_draw_textbox(const uiFontStyle *fstyle,
-                                const uiWidgetColors *wcol,
-                                Button *but,
-                                const rcti *button_rect)
+static void widget_draw_textbox(const uiFontStyle &fstyle,
+                                const uiWidgetColors &wcol,
+                                Button &but,
+                                const rcti &button_rect)
 {
 
 #ifdef WITH_INPUT_IME
   const wmIMEData *ime_data = button_ime_data_get(but);
 #endif
-  rcti rect = *button_rect;
+  rcti rect = button_rect;
   const int text_padding = button_text_padding(but);
-  const int scrollbar_pad = round_fl_to_int(2.0f / but->block->aspect);
+  const int scrollbar_pad = round_fl_to_int(2.0f / but.block->aspect);
   const int caret_width = std::max(round_fl_to_int(2.0f * U.pixelsize), 1);
 
   rect.xmax = std::max<int>(rect.xmin, rect.xmax - text_padding - scrollbar_pad);
 
-  rect.ymax -= textbox_vertical_padding() / but->block->aspect;
-  rect.ymin += textbox_vertical_padding() / but->block->aspect;
+  rect.ymax -= textbox_vertical_padding() / but.block->aspect;
+  rect.ymin += textbox_vertical_padding() / but.block->aspect;
 
-  BLI_assert(but->type == ButtonType::TextBox);
+  BLI_assert(but.type == ButtonType::TextBox);
 
-  ButtonTextBox *textbox = static_cast<ButtonTextBox *>(but);
+  ButtonTextBox &textbox = static_cast<ButtonTextBox &>(but);
   const Vector<StringRef> lines = textbox_wrap_lines(textbox);
-  const int visible_lines = textbox->visible_lines();
+  const int visible_lines = textbox.visible_lines();
   fontstyle_set(fstyle);
 
-  const float line_height = BLI_rcti_size_y(&rect) / float(visible_lines);
+  const float line_height = BLI_rcti_size_y(rect) / float(visible_lines);
 
-  const int scroll = textbox->line_scroll();
+  const int scroll = textbox.line_scroll();
   const char *str = lines[0].begin();
 
   int line_cursor = 0;
   int line_select_start = 0;
   int line_select_end = 0;
 
-  int but_pos = but->pos;
-  int selsta = but->selsta, selend = but->selend;
+  int but_pos = but.pos;
+  int selsta = but.selsta, selend = but.selend;
 #ifdef WITH_INPUT_IME
   /* If is IME compositing, move the cursor. */
   if (ime_data && !ime_data->composite.empty() && ime_data->cursor_pos != -1) {
     but_pos += ime_data->cursor_pos;
     /* Translate selection if the IME composite string is inserted before the selection. */
     if (selsta != selend) {
-      if (but->pos == selsta) {
+      if (but.pos == selsta) {
         selsta += ime_data->composite.size();
         selend += ime_data->composite.size();
       }
@@ -2203,16 +2197,16 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
 #ifdef WITH_INPUT_IME
     if (ime_data) {
       selection_line_bounds_get(
-          but->pos, but->pos + ime_data->composite.size(), ime_line_start, ime_line_end);
+          but.pos, but.pos + ime_data->composite.size(), ime_line_start, ime_line_end);
     }
 #endif
   }
 
   FontStyleAlign align;
-  if (but->editstr || (but->drawflag & BUT_TEXT_LEFT)) {
+  if (but.editstr || (but.drawflag & BUT_TEXT_LEFT)) {
     align = UI_STYLE_TEXT_LEFT;
   }
-  else if (but->drawflag & BUT_TEXT_RIGHT) {
+  else if (but.drawflag & BUT_TEXT_RIGHT) {
     align = UI_STYLE_TEXT_RIGHT;
   }
   else {
@@ -2231,17 +2225,17 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
     scissor_textbox.xmin = rect.xmin - caret_width;
     scissor_textbox.xmax = scissor_textbox.xmin + BLI_rcti_size_x(&rect) + caret_width,
     scissor_textbox.ymin = rect.ymin;
-    scissor_textbox.ymax = scissor_textbox.ymin + BLI_rcti_size_y(&rect);
-    BLI_rcti_isect(&scissor_rect, &scissor_textbox, &scissor_textbox);
+    scissor_textbox.ymax = scissor_textbox.ymin + BLI_rcti_size_y(rect);
+    BLI_rcti_isect(&scissor_rect, scissor_textbox, &scissor_textbox);
     /* Text-box text isn't clipped, apply scissors to avoid text overflowing the scrollbar. */
     GPU_scissor(scissor_textbox.xmin,
                 scissor_textbox.ymin,
                 BLI_rcti_size_x(&scissor_textbox),
-                BLI_rcti_size_y(&scissor_textbox));
+                BLI_rcti_size_y(scissor_textbox));
   }
 
   /* Text button selection, cursor, composite underline. */
-  if (but->editstr) {
+  if (but.editstr) {
 
 #ifdef WITH_INPUT_IME
     bool ime_reposition_window = false;
@@ -2282,10 +2276,10 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
       const uint pos = GPU_vertformat_attr_add(
           immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
       immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-      immUniformColor4ubv(wcol->item);
+      immUniformColor4ubv(wcol.item);
       const StringRef line = lines[selection.line];
       const Vector<Bounds<int>> boxes = BLF_str_selection_boxes(
-          fstyle->uifont_id,
+          fstyle.uifont_id,
           line.begin(),
           line.size(),
           std::max<int>(0, selection.start - line.begin()),
@@ -2316,22 +2310,22 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
 #ifdef WITH_INPUT_IME
     /* Composite underline. */
     const Vector<LineSelection> ime_underlying_selection = lines_selection_get(
-        but->pos,
-        but->pos + (ime_data ? ime_data->composite.size() : 0),
+        but.pos,
+        but.pos + (ime_data ? ime_data->composite.size() : 0),
         ime_line_start,
         ime_line_end);
     float fcol[4];
     GPU_blend(GPU_BLEND_ALPHA);
     widgetbase_draw_cache_flush();
     GPU_blend(GPU_BLEND_NONE);
-    rgba_uchar_to_float(fcol, wcol->text);
+    rgba_uchar_to_float(fcol, wcol.text);
     for (const LineSelection &underlying : ime_underlying_selection) {
       if (!(scroll <= underlying.line && underlying.line < visible_lines + scroll)) {
         continue;
       }
       const StringRef line = lines[underlying.line];
       const Vector<Bounds<int>> boxes = BLF_str_selection_boxes(
-          fstyle->uifont_id,
+          fstyle.uifont_id,
           line.begin(),
           line.size(),
           std::max<int>(0, underlying.start - line.begin()),
@@ -2350,7 +2344,7 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
 
     /* Draw text cursor (caret). */
     if (scroll <= line_cursor && line_cursor < scroll + visible_lines) {
-      const int t = BLF_str_offset_to_cursor(fstyle->uifont_id,
+      const int t = BLF_str_offset_to_cursor(fstyle.uifont_id,
                                              lines[line_cursor].begin(),
                                              lines[line_cursor].size(),
                                              but_pos - (lines[line_cursor].begin() - str),
@@ -2398,22 +2392,22 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
   float ymax = rect.ymax;
 
   uchar col[4];
-  copy_v4_v4_uchar(col, wcol->text);
+  copy_v4_v4_uchar(col, wcol.text);
   Vector<blender::StringRef> draw_lines = lines;
-  if (textbox->wrap_cache->text.empty() && textbox->placeholder) {
+  if (textbox.wrap_cache->text.empty() && textbox.placeholder) {
     draw_lines = textbox_wrap_placeholder(textbox);
     params.use_shadow = false;
     col[3] *= UI_INPUT_HINT_ALPHA;
   }
   for (const StringRef line : draw_lines.as_span().slice_safe(scroll, visible_lines)) {
-    if (rect.xmin > button_rect->xmax - scrollbar_pad - text_padding) {
+    if (rect.xmin > button_rect.xmax - scrollbar_pad - text_padding) {
       break;
     }
     rect.ymax = ymax;
     ymax -= line_height;
     rect.ymin = ymax;
     fontstyle_draw_ex(
-        fstyle, &rect, line.begin(), line.size(), col, &params, nullptr, nullptr, nullptr);
+        fstyle, rect, line.begin(), line.size(), col, params, nullptr, nullptr, nullptr);
   }
 
   BLF_batch_draw_flush();
@@ -2422,74 +2416,74 @@ static void widget_draw_textbox(const uiFontStyle *fstyle,
   GPU_blend(GPU_BLEND_NONE);
 
   GPU_scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
-  rcti grip_rect = *button_rect;
-  grip_rect.ymax = grip_rect.ymin + std::floor(textbox_grip_height() / but->block->aspect);
+  rcti grip_rect = button_rect;
+  grip_rect.ymax = grip_rect.ymin + std::floor(textbox_grip_height() / but.block->aspect);
   grip_rect.xmin = grip_rect.xmax - text_padding - scrollbar_pad;
   /* Draw grip button if there is space enough. */
   if (BLI_rcti_isect(&grip_rect, button_rect, nullptr)) {
     widget_draw_icon_centered(
-        ICON_GRIP_CORNER_BOTTOM_RIGHT, textbox->block->aspect, 1.0f, &grip_rect, wcol->text);
+        ICON_GRIP_CORNER_BOTTOM_RIGHT, textbox.block->aspect, 1.0f, grip_rect, wcol.text);
   }
 
-  if (textbox->last_total_lines <= visible_lines) {
+  if (textbox.last_total_lines <= visible_lines) {
     return;
   }
   /* Draw scrollbar. */
-  rcti scroll_rect = *button_rect;
-  BLI_rcti_pad(&scroll_rect, -scrollbar_pad, -scrollbar_pad);
+  rcti scroll_rect = button_rect;
+  BLI_rcti_pad(scroll_rect, -scrollbar_pad, -scrollbar_pad);
   scroll_rect.xmin = scroll_rect.xmax - text_padding;
-  scroll_rect.ymin += textbox_grip_height() / but->block->aspect;
+  scroll_rect.ymin += textbox_grip_height() / but.block->aspect;
 
   rcti slider_rect = scroll_rect;
 
   const float factor = float(scroll_rect.ymax - scroll_rect.ymin) / float(lines.size());
 
-  slider_rect.ymax -= std::ceil(factor * textbox->line_scroll());
+  slider_rect.ymax -= std::ceil(factor * textbox.line_scroll());
   slider_rect.ymin = slider_rect.ymax - std::ceil(factor * visible_lines);
-  if (BLI_rcti_size_y(&slider_rect) < (10.0f / but->block->aspect)) {
-    float center = BLI_rcti_cent_y_fl(&slider_rect);
-    slider_rect.ymin = center - (5.0f / but->block->aspect);
-    slider_rect.ymax = center + (5.0f / but->block->aspect);
+  if (BLI_rcti_size_y(slider_rect) < (10.0f / but.block->aspect)) {
+    float center = BLI_rcti_cent_y_fl(slider_rect);
+    slider_rect.ymin = center - (5.0f / but.block->aspect);
+    slider_rect.ymax = center + (5.0f / but.block->aspect);
   }
   const int pad = slider_rect.ymax > scroll_rect.ymax ? -(slider_rect.ymax - scroll_rect.ymax) :
                   slider_rect.ymin < scroll_rect.ymin ? (scroll_rect.ymin - slider_rect.ymin) :
                                                         0;
-  BLI_rcti_translate(&slider_rect, 0, pad);
+  BLI_rcti_translate(slider_rect, 0, pad);
   slider_rect.ymin = std::max(slider_rect.ymin, scroll_rect.ymin);
   slider_rect.ymax = std::min(slider_rect.ymax, scroll_rect.ymax);
   uiWidgetColors wscroll = theme::theme_get()->tui.wcol_scroll;
   if (BLI_rcti_isect(&scroll_rect, button_rect, nullptr)) {
-    draw_widget_scroll(&wscroll, &scroll_rect, &slider_rect, 0);
+    draw_widget_scroll(wscroll, scroll_rect, slider_rect, 0);
   }
 }
 
-static void widget_draw_vertical_text(const uiFontStyle *fstyle,
-                                      const uiWidgetColors *wcol,
-                                      const Button *but,
-                                      const rcti *rect)
+static void widget_draw_vertical_text(const uiFontStyle &fstyle,
+                                      const uiWidgetColors &wcol,
+                                      const Button &but,
+                                      const rcti &rect)
 {
   fontstyle_set(fstyle);
-  BLF_enable(fstyle->uifont_id, BLF_ROTATION);
-  const bool down = but->text_direction == TextDirection::Down;
-  BLF_rotation(fstyle->uifont_id, !down ? M_PI_2 : -M_PI_2);
-  BLF_color4ubv(fstyle->uifont_id, wcol->text);
-  const float width = BLF_width(fstyle->uifont_id, but->drawstr.c_str(), but->drawstr.size());
-  const float height = BLF_ascender(fstyle->uifont_id) + BLF_descender(fstyle->uifont_id);
-  const int xofs = ceil(0.5f * (BLI_rcti_size_x(rect) - height)) * (down ? 1 : -1);
+  BLF_enable(fstyle.uifont_id, BLF_ROTATION);
+  const bool down = but.text_direction == TextDirection::Down;
+  BLF_rotation(fstyle.uifont_id, !down ? M_PI_2 : -M_PI_2);
+  BLF_color4ubv(fstyle.uifont_id, wcol.text);
+  const float width = BLF_width(fstyle.uifont_id, but.drawstr.c_str(), but.drawstr.size());
+  const float height = BLF_ascender(fstyle.uifont_id) + BLF_descender(fstyle.uifont_id);
+  const int xofs = ceil(0.5f * (BLI_rcti_size_x(&rect) - height)) * (down ? 1 : -1);
   const int yofs = (BLI_rcti_size_y(rect) - width) / 2 * (down ? 1 : -1);
-  BLF_position(fstyle->uifont_id,
-               (down ? rect->xmin : rect->xmax) + xofs,
-               (down ? rect->ymax : rect->ymin) - yofs,
+  BLF_position(fstyle.uifont_id,
+               (down ? rect.xmin : rect.xmax) + xofs,
+               (down ? rect.ymax : rect.ymin) - yofs,
                0.0f);
-  BLF_draw(fstyle->uifont_id, but->drawstr.c_str(), but->drawstr.size());
+  BLF_draw(fstyle.uifont_id, but.drawstr.c_str(), but.drawstr.size());
 
-  BLF_disable(fstyle->uifont_id, BLF_ROTATION);
+  BLF_disable(fstyle.uifont_id, BLF_ROTATION);
 }
 
-static void widget_draw_text(const uiFontStyle *fstyle,
-                             const uiWidgetColors *wcol,
+static void widget_draw_text(const uiFontStyle &fstyle,
+                             const uiWidgetColors &wcol,
                              Button *but,
-                             rcti *rect)
+                             rcti &rect)
 {
   int drawstr_left_len = UI_MAX_DRAW_STR;
   const char *drawstr = but->drawstr.c_str();
@@ -2519,7 +2513,7 @@ static void widget_draw_text(const uiFontStyle *fstyle,
   /* Special case: when we're entering text for multiple buttons,
    * don't draw the text for any of the multi-editing buttons */
   if (but->flag & BUT_DRAG_MULTI) [[unlikely]] {
-    Button *but_edit = button_drag_multi_edit_get(but);
+    const Button *but_edit = button_drag_multi_edit_get(*but);
     if (but_edit) {
       drawstr = but_edit->editstr;
       unit_hint = button_edit_unit_hint_get(*but_edit);
@@ -2533,7 +2527,7 @@ static void widget_draw_text(const uiFontStyle *fstyle,
       drawstr_left_len = INT_MAX;
 
 #ifdef WITH_INPUT_IME
-      ime_data = button_ime_data_get(but);
+      ime_data = button_ime_data_get(*but);
 
       if (ime_data && !ime_data->composite.empty()) {
         /* insert composite string into cursor pos */
@@ -2573,8 +2567,8 @@ static void widget_draw_text(const uiFontStyle *fstyle,
   if (but->editstr && but->pos != -1) {
     int align_x_ofs = 0;
     if (align == UI_STYLE_TEXT_RIGHT) {
-      int width = BLF_width(fstyle->uifont_id, drawstr + but->ofs, drawstr_left_len - but->ofs);
-      const int rect_width = BLI_rcti_size_x(rect);
+      int width = BLF_width(fstyle.uifont_id, drawstr + but->ofs, drawstr_left_len - but->ofs);
+      const int rect_width = BLI_rcti_size_x(&rect);
       align_x_ofs = max_ii(0, rect_width - width);
     }
     int but_pos_ofs;
@@ -2592,19 +2586,19 @@ static void widget_draw_text(const uiFontStyle *fstyle,
       uint pos = GPU_vertformat_attr_add(
           immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
       immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-      immUniformColor4ubv(wcol->item);
+      immUniformColor4ubv(wcol.item);
       const auto boxes = BLF_str_selection_boxes(
-          fstyle->uifont_id,
+          fstyle.uifont_id,
           drawstr + but->ofs,
           strlen(drawstr + but->ofs),
           (but->selsta >= but->ofs) ? but->selsta - but->ofs : 0,
           but->selend - std::max(but->ofs, but->selsta));
       for (auto bounds : boxes) {
         immRectf(pos,
-                 rect->xmin + bounds.min + align_x_ofs,
-                 rect->ymin + U.pixelsize,
-                 std::min(rect->xmin + bounds.max + align_x_ofs, rect->xmax - 2),
-                 rect->ymax - U.pixelsize);
+                 rect.xmin + bounds.min + align_x_ofs,
+                 rect.ymin + U.pixelsize,
+                 std::min(rect.xmin + bounds.max + align_x_ofs, rect.xmax - 2),
+                 rect.ymax - U.pixelsize);
       }
       immUnbindProgram();
       GPU_blend(GPU_BLEND_NONE);
@@ -2613,8 +2607,8 @@ static void widget_draw_text(const uiFontStyle *fstyle,
       /* IME candidate window uses selection position. */
       if (!ime_reposition_window && boxes.size() > 0) {
         ime_reposition_window = true;
-        ime_win_x = rect->xmin + boxes[0].min;
-        ime_win_y = rect->ymin + U.pixelsize;
+        ime_win_x = rect.xmin + boxes[0].min;
+        ime_win_y = rect.ymin + U.pixelsize;
       }
 #endif
     }
@@ -2632,7 +2626,7 @@ static void widget_draw_text(const uiFontStyle *fstyle,
     /* Draw text cursor (caret). */
     if (but->pos >= but->ofs) {
 
-      int t = BLF_str_offset_to_cursor(fstyle->uifont_id,
+      int t = BLF_str_offset_to_cursor(fstyle.uifont_id,
                                        drawstr + but->ofs,
                                        UI_MAX_DRAW_STR,
                                        but_pos_ofs - but->ofs,
@@ -2651,10 +2645,10 @@ static void widget_draw_text(const uiFontStyle *fstyle,
 
       /* draw cursor */
       immRectf(pos,
-               rect->xmin + t + align_x_ofs,
-               rect->ymin + U.pixelsize,
-               rect->xmin + t + align_x_ofs + int(2.0f * U.pixelsize),
-               rect->ymax - U.pixelsize);
+               rect.xmin + t + align_x_ofs,
+               rect.ymin + U.pixelsize,
+               rect.xmin + t + align_x_ofs + int(2.0f * U.pixelsize),
+               rect.ymax - U.pixelsize);
 
       immUnbindProgram();
 
@@ -2662,8 +2656,8 @@ static void widget_draw_text(const uiFontStyle *fstyle,
       /* IME candidate window uses cursor position. */
       if (!ime_reposition_window) {
         ime_reposition_window = true;
-        ime_win_x = rect->xmin + t + 5;
-        ime_win_y = rect->ymin + 3;
+        ime_win_x = rect.xmin + t + 5;
+        ime_win_y = rect.ymin + 3;
       }
 #endif
     }
@@ -2671,11 +2665,11 @@ static void widget_draw_text(const uiFontStyle *fstyle,
 #ifdef WITH_INPUT_IME
     /* IME cursor following. */
     if (ime_reposition_window) {
-      button_ime_reposition(but, ime_win_x, ime_win_y);
+      button_ime_reposition(*but, ime_win_x, ime_win_y);
     }
     if (ime_data && !ime_data->composite.empty()) {
       /* Composite underline. */
-      widget_draw_text_ime_underline(fstyle, wcol, but, rect, ime_data, drawstr, align_x_ofs);
+      widget_draw_text_ime_underline(fstyle, wcol, *but, rect, *ime_data, drawstr, align_x_ofs);
     }
 #endif
   }
@@ -2720,19 +2714,19 @@ static void widget_draw_text(const uiFontStyle *fstyle,
   }
 #endif
   /* Draw text underline when the link button is active. */
-  if (button_draw_as_link(but) && but->active) {
+  if (button_draw_as_link(*but) && but->active) {
     float4 color;
-    rgba_uchar_to_float(color, wcol->text);
-    int width = BLF_width(fstyle->uifont_id, drawstr, drawstr_left_len);
-    int xmin = rect->xmin;
+    rgba_uchar_to_float(color, wcol.text);
+    int width = BLF_width(fstyle.uifont_id, drawstr, drawstr_left_len);
+    int xmin = rect.xmin;
     if (align == UI_STYLE_TEXT_RIGHT) {
-      xmin = rect->xmax - width;
+      xmin = rect.xmax - width;
     }
     else if (align == UI_STYLE_TEXT_CENTER) {
-      const int rect_width = BLI_rcti_size_x(rect);
-      xmin = rect->xmin + std::round(float(rect_width - width + 1) / 2.0f);
+      const int rect_width = BLI_rcti_size_x(&rect);
+      xmin = rect.xmin + std::round(float(rect_width - width + 1) / 2.0f);
     }
-    draw_text_underline(xmin, rect->ymin + 6 * U.pixelsize, width, 1, color);
+    draw_text_underline(xmin, rect.ymin + 6 * U.pixelsize, width, 1, color);
   }
   if (!use_right_only) {
     /* for underline drawing */
@@ -2748,8 +2742,8 @@ static void widget_draw_text(const uiFontStyle *fstyle,
                         rect,
                         drawstr + but->ofs,
                         drawlen,
-                        wcol->text,
-                        &params,
+                        wcol.text,
+                        params,
                         &font_xofs,
                         &font_yofs,
                         nullptr);
@@ -2773,42 +2767,42 @@ static void widget_draw_text(const uiFontStyle *fstyle,
 
         if (ul_index != -1) {
           rcti bounds;
-          if (BLF_str_offset_to_glyph_bounds(fstyle->uifont_id, drawstr_ofs, ul_index, &bounds) &&
-              !BLI_rcti_is_empty(&bounds))
+          if (BLF_str_offset_to_glyph_bounds(fstyle.uifont_id, drawstr_ofs, ul_index, &bounds) &&
+              !BLI_rcti_is_empty(bounds))
           {
-            int ul_width = round_fl_to_int(BLF_width(fstyle->uifont_id, "_", 2));
-            int pos_x = rect->xmin + font_xofs + bounds.xmin +
+            int ul_width = round_fl_to_int(BLF_width(fstyle.uifont_id, "_", 2));
+            int pos_x = rect.xmin + font_xofs + bounds.xmin +
                         (bounds.xmax - bounds.xmin - ul_width) / 2;
-            int pos_y = rect->ymin + font_yofs + bounds.ymin - U.pixelsize;
+            int pos_y = rect.ymin + font_yofs + bounds.ymin - U.pixelsize;
             /* Use text output because direct drawing doesn't always work. See #89246. */
-            BLF_position(fstyle->uifont_id, float(pos_x), pos_y, 0.0f);
-            BLF_color4ubv(fstyle->uifont_id, wcol->text);
-            BLF_draw(fstyle->uifont_id, "_", 2);
+            BLF_position(fstyle.uifont_id, float(pos_x), pos_y, 0.0f);
+            BLF_color4ubv(fstyle.uifont_id, wcol.text);
+            BLF_draw(fstyle.uifont_id, "_", 2);
           }
         }
       }
 
       if (unit_hint && drawstr[0] != '\0') {
         rcti text_bounds;
-        BLF_boundbox(fstyle->uifont_id, drawstr + but->ofs, drawlen, &text_bounds);
+        BLF_boundbox(fstyle.uifont_id, drawstr + but->ofs, drawlen, &text_bounds);
 
         /* Draw unit hint with 33% opacity. */
         params.use_shadow = false;
         uchar col[4];
-        copy_v4_v4_uchar(col, wcol->text);
+        copy_v4_v4_uchar(col, wcol.text);
         col[3] *= UI_INPUT_HINT_ALPHA;
 
         rcti unit_hint_rect;
-        unit_hint_rect.xmin = rect->xmin + text_bounds.xmax;
-        unit_hint_rect.ymin = rect->ymin;
-        unit_hint_rect.xmax = rect->xmax;
-        unit_hint_rect.ymax = rect->ymax;
+        unit_hint_rect.xmin = rect.xmin + text_bounds.xmax;
+        unit_hint_rect.ymin = rect.ymin;
+        unit_hint_rect.xmax = rect.xmax;
+        unit_hint_rect.ymax = rect.ymax;
         fontstyle_draw_ex(fstyle,
-                          &unit_hint_rect,
+                          unit_hint_rect,
                           unit_hint->data(),
                           unit_hint->size(),
                           col,
-                          &params,
+                          params,
                           nullptr,
                           nullptr,
                           nullptr);
@@ -2818,62 +2812,62 @@ static void widget_draw_text(const uiFontStyle *fstyle,
 
   /* Show placeholder text if the input is empty. */
   if (!drawstr[0] && ELEM(but->type, ButtonType::Text, ButtonType::SearchMenu)) {
-    const char *placeholder = button_placeholder_get(but);
+    const char *placeholder = button_placeholder_get(*but);
     if (placeholder && placeholder[0]) {
       FontStyleDrawParams params{};
       params.align = align;
       params.use_shadow = false;
       uchar col[4];
-      copy_v4_v4_uchar(col, wcol->text);
+      copy_v4_v4_uchar(col, wcol.text);
       col[3] *= UI_INPUT_HINT_ALPHA;
       fontstyle_draw_ex(
-          fstyle, rect, placeholder, strlen(placeholder), col, &params, nullptr, nullptr, nullptr);
+          fstyle, rect, placeholder, strlen(placeholder), col, params, nullptr, nullptr, nullptr);
     }
   }
 
   /* part text right aligned */
   if (drawstr_right) {
     uchar col[4];
-    copy_v4_v4_uchar(col, wcol->text);
+    copy_v4_v4_uchar(col, wcol.text);
     if (use_drawstr_right_as_hint) {
       col[3] *= 0.5f;
     }
 
-    rect->xmax -= UI_TEXT_CLIP_MARGIN;
+    rect.xmax -= UI_TEXT_CLIP_MARGIN;
     FontStyleDrawParams params{};
     params.align = UI_STYLE_TEXT_RIGHT;
-    fontstyle_draw(fstyle, rect, drawstr_right, UI_MAX_DRAW_STR, col, &params);
+    fontstyle_draw(fstyle, rect, drawstr_right, UI_MAX_DRAW_STR, col, params);
   }
 }
 
-static void widget_draw_multiline_text(const uiFontStyle *fstyle,
-                                       const uiWidgetColors *wcol,
+static void widget_draw_multiline_text(const uiFontStyle &fstyle,
+                                       const uiWidgetColors &wcol,
                                        Button *but,
-                                       rcti *rect)
+                                       const rcti &rect)
 {
   /* Draw multiline text. */
-  ButtonLabel *multiline_label = static_cast<ButtonLabel *>(but);
-  const int total_lines = multiline_label->wrap_cache->wrapped_lines.size();
-  const int lines = multiline_label->max_lines > 0 ?
-                        std::min(multiline_label->max_lines, total_lines) :
+  const ButtonLabel &multiline_label = *static_cast<ButtonLabel *>(but);
+  const int total_lines = multiline_label.wrap_cache->wrapped_lines.size();
+  const int lines = multiline_label.max_lines > 0 ?
+                        std::min(multiline_label.max_lines, total_lines) :
                         total_lines;
 
-  const float line_height = ui::fontstyle_height_max(UI_FSTYLE_WIDGET) / but->block->aspect;
+  const float line_height = ui::fontstyle_height_max(*UI_FSTYLE_WIDGET) / but->block->aspect;
   const float padding = (std::max(UI_UNIT_Y / but->block->aspect - line_height, 0.0f) / 2.0f);
 
   FontStyleDrawParams params{};
-  params.align = multiline_label->text_align;
+  params.align = multiline_label.text_align;
   params.word_clip = false;
 
-  float ymax = rect->ymax - padding;
-  rcti line_rect = *rect;
+  float ymax = rect.ymax - padding;
+  rcti line_rect = rect;
   int scissors[4];
   GPU_scissor_get(scissors);
   int scissors_ymin = scissors[1];
   int scissors_ymax = scissors_ymin + scissors[3];
 
-  for (const int i : multiline_label->wrap_cache->wrapped_lines.index_range().take_front(lines)) {
-    StringRef line = multiline_label->wrap_cache->wrapped_lines[i];
+  for (const int i : multiline_label.wrap_cache->wrapped_lines.index_range().take_front(lines)) {
+    StringRef line = multiline_label.wrap_cache->wrapped_lines[i];
     line_rect.ymax = ymax;
     ymax -= line_height;
     line_rect.ymin = ymax;
@@ -2887,25 +2881,25 @@ static void widget_draw_multiline_text(const uiFontStyle *fstyle,
     }
     if (i < (lines - 1) || total_lines == lines) {
       fontstyle_draw_ex(fstyle,
-                        &line_rect,
+                        line_rect,
                         line.begin(),
                         line.size(),
-                        wcol->text,
-                        &params,
+                        wcol.text,
+                        params,
                         nullptr,
                         nullptr,
                         nullptr);
       continue;
     }
     /* Add ellipsis when not all lines are drawn.  */
-    float strwidth = BLF_width(fstyle->uifont_id, line.begin(), line.size(), nullptr);
+    float strwidth = BLF_width(fstyle.uifont_id, line.begin(), line.size(), nullptr);
 
     const int border = UI_TEXT_CLIP_MARGIN + 1;
     const int okwidth = max_ii(BLI_rcti_size_x(&line_rect) - border, 0);
     std::string str = line;
     if (strwidth > okwidth) {
       int drawstr_len = BLF_width_to_strlen(
-          fstyle->uifont_id, line.begin(), line.size(), okwidth, &strwidth);
+          fstyle.uifont_id, line.begin(), line.size(), okwidth, &strwidth);
       str = str.substr(0, drawstr_len);
     }
     /* Trim trailing white-space. */
@@ -2913,36 +2907,29 @@ static void widget_draw_multiline_text(const uiFontStyle *fstyle,
 
     StringRef ellipsis = BLI_STR_UTF8_HORIZONTAL_ELLIPSIS;
     str += ellipsis;
-    fontstyle_draw_ex(fstyle,
-                      &line_rect,
-                      str.data(),
-                      str.size(),
-                      wcol->text,
-                      &params,
-                      nullptr,
-                      nullptr,
-                      nullptr);
+    fontstyle_draw_ex(
+        fstyle, line_rect, str.data(), str.size(), wcol.text, params, nullptr, nullptr, nullptr);
     break;
   }
 }
 
-static void widget_draw_extra_icons(const uiWidgetColors *wcol,
-                                    Button *but,
-                                    rcti *rect,
+static void widget_draw_extra_icons(const uiWidgetColors &wcol,
+                                    Button &but,
+                                    rcti &rect,
                                     float alpha)
 {
   const float icon_size = ICON_SIZE_FROM_BUTRECT(rect);
 
   /* Offset of icons from the right edge. Keep in sync
    * with 'but_extra_operator_icon_mouse_over_get'. */
-  if (!but->extra_op_icons.is_empty()) {
+  if (!but.extra_op_icons.is_empty()) {
     /* Eyeballed. */
-    rect->xmax -= 0.2 * icon_size;
+    rect.xmax -= 0.2 * icon_size;
   }
 
   /* Inverse order, from right to left. */
-  for (ButtonExtraOpIcon &op_icon : but->extra_op_icons.items_reversed()) {
-    rcti temp = *rect;
+  for (const ButtonExtraOpIcon &op_icon : but.extra_op_icons.items_reversed()) {
+    rcti temp = rect;
     float alpha_this = alpha;
 
     temp.xmin = temp.xmax - icon_size;
@@ -2955,26 +2942,26 @@ static void widget_draw_extra_icons(const uiWidgetColors *wcol,
     }
 
     /* Draw the icon at the center, and restore the flags after. */
-    const int old_drawflags = but->drawflag;
+    const int old_drawflags = but.drawflag;
     button_drawflag_disable(but, BUT_ICON_LEFT);
-    widget_draw_icon(but, op_icon.icon, alpha_this, &temp, wcol->text);
-    but->drawflag = old_drawflags;
+    widget_draw_icon(but, op_icon.icon, alpha_this, temp, wcol.text);
+    but.drawflag = old_drawflags;
 
-    rect->xmax -= icon_size;
+    rect.xmax -= icon_size;
   }
 }
 
-static void widget_draw_node_link_socket(const uiWidgetColors *wcol,
-                                         const rcti *rect,
-                                         Button *but,
+static void widget_draw_node_link_socket(const uiWidgetColors &wcol,
+                                         const rcti &rect,
+                                         Button &but,
                                          float alpha)
 {
   /* Node socket pointer can be passed as custom_data, see button_node_link_set(). */
-  if (but->custom_data) {
-    const float scale = 0.9f / but->block->aspect;
+  if (but.custom_data) {
+    const float scale = 0.9f / but.block->aspect;
 
     float col[4];
-    rgba_uchar_to_float(col, but->col);
+    rgba_uchar_to_float(col, but.col);
     col[3] *= alpha;
 
     GPU_blend(GPU_BLEND_ALPHA);
@@ -2982,106 +2969,106 @@ static void widget_draw_node_link_socket(const uiWidgetColors *wcol,
     GPU_blend(GPU_BLEND_NONE);
 
     ed::space_node::node_socket_draw(
-        static_cast<bNodeSocket *>(but->custom_data), rect, col, scale);
+        *static_cast<bNodeSocket *>(but.custom_data), rect, col, scale);
   }
   else {
-    widget_draw_icon(but, ICON_LAYER_USED, alpha, rect, wcol->text);
+    widget_draw_icon(but, ICON_LAYER_USED, alpha, rect, wcol.text);
   }
 }
 
 /* draws text and icons for buttons */
-static void widget_draw_text_icon(const uiFontStyle *fstyle,
-                                  const uiWidgetColors *wcol,
-                                  Button *but,
-                                  rcti *rect)
+static void widget_draw_text_icon(const uiFontStyle &fstyle,
+                                  const uiWidgetColors &wcol,
+                                  Button &but,
+                                  rcti &rect)
 {
   const bool show_menu_icon = but_draw_menu_icon(but);
-  const float alpha = float(wcol->text[3]) / 255.0f;
+  const float alpha = float(wcol.text[3]) / 255.0f;
   std::string password_str;
-  bool no_left_padding = but->drawflag & BUT_NO_TEXT_PADDING;
+  bool no_left_padding = but.drawflag & BUT_NO_TEXT_PADDING;
   bool no_right_padding = no_left_padding;
 
   button_text_password_hide(password_str, but, false);
 
   /* check for button text label */
-  if (ELEM(but->type, ButtonType::Menu, ButtonType::Popover) && (but->flag & BUT_NODE_LINK)) {
-    rcti temp = *rect;
+  if (ELEM(but.type, ButtonType::Menu, ButtonType::Popover) && (but.flag & BUT_NODE_LINK)) {
+    rcti temp = rect;
     const int size = BLI_rcti_size_y(rect) + 1; /* Not the icon size! */
 
-    if (but->drawflag & BUT_ICON_LEFT) {
-      temp.xmax = rect->xmin + size;
-      rect->xmin = temp.xmax;
+    if (but.drawflag & BUT_ICON_LEFT) {
+      temp.xmax = rect.xmin + size;
+      rect.xmin = temp.xmax;
       /* Further padding looks off. */
       no_left_padding = true;
     }
     else {
-      temp.xmin = rect->xmax - size;
-      rect->xmax = temp.xmin;
+      temp.xmin = rect.xmax - size;
+      rect.xmax = temp.xmin;
       no_right_padding = true;
     }
 
-    widget_draw_node_link_socket(wcol, &temp, but, alpha);
+    widget_draw_node_link_socket(wcol, temp, but, alpha);
   }
 
-  const uchar *icon_color = (but->col[3] != 0) ? but->col : wcol->text;
+  const uchar *icon_color = (but.col[3] != 0) ? but.col : wcol.text;
 
   /* If there's an icon too (made with uiDefIconTextBut) then draw the icon
    * and offset the text label to accommodate it */
 
   /* Big previews with optional text label below */
-  if (but->flag & BUT_ICON_PREVIEW && block_is_menu(but->block)) {
+  if (but.flag & BUT_ICON_PREVIEW && block_is_menu(*but.block)) {
     const BIFIconID icon = button_icon(but);
     int icon_size = BLI_rcti_size_y(rect);
     int text_size = 0;
 
     /* This is a bit brittle, but avoids adding an 'BUT_HAS_LABEL' flag to but... */
-    if (icon_size > BLI_rcti_size_x(rect)) {
+    if (icon_size > BLI_rcti_size_x(&rect)) {
       /* button is not square, it has extra height for label */
       text_size = UI_UNIT_Y;
       icon_size -= text_size;
     }
 
     /* draw icon in rect above the space reserved for the label */
-    rect->ymin += text_size;
+    rect.ymin += text_size;
     GPU_blend(GPU_BLEND_ALPHA);
     widget_draw_preview_icon(icon,
                              alpha,
-                             but->block->aspect,
-                             !(but->drawflag & BUT_NO_PREVIEW_PADDING),
+                             but.block->aspect,
+                             !(but.drawflag & BUT_NO_PREVIEW_PADDING),
                              rect,
                              icon_color);
     GPU_blend(GPU_BLEND_NONE);
 
     /* offset rect to draw label in */
-    rect->ymin -= text_size;
-    rect->ymax -= icon_size;
+    rect.ymin -= text_size;
+    rect.ymax -= icon_size;
 
     /* vertically centering text */
-    rect->ymin += UI_UNIT_Y / 2;
+    rect.ymin += UI_UNIT_Y / 2;
   }
   /* Icons on the left with optional text label on the right */
-  else if (but->flag & UI_HAS_ICON || show_menu_icon) {
-    const bool is_tool = ((but->icon != ICON_NONE) & but_is_tool(but));
+  else if (but.flag & UI_HAS_ICON || show_menu_icon) {
+    const bool is_tool = ((but.icon != ICON_NONE) & but_is_tool(but));
 
     /* XXX add way to draw icons at a different size!
      * Use small icons for popup. */
 #ifdef USE_UI_TOOLBAR_HACK
-    const float aspect_orig = but->block->aspect;
-    if (is_tool && (but->block->flag & BLOCK_POPOVER)) {
-      but->block->aspect *= 2.0f;
+    const float aspect_orig = but.block->aspect;
+    if (is_tool && (but.block->flag & BLOCK_POPOVER)) {
+      but.block->aspect *= 2.0f;
     }
 #endif
 
     const BIFIconID icon = button_icon(but);
     const int icon_size_init = is_tool ? ICON_DEFAULT_HEIGHT_TOOLBAR : ICON_DEFAULT_HEIGHT;
-    const float icon_size = icon_size_init / (but->block->aspect * UI_INV_SCALE_FAC);
+    const float icon_size = icon_size_init / (but.block->aspect * UI_INV_SCALE_FAC);
     const float icon_padding = 2 * UI_SCALE_FAC;
 
 #ifdef USE_UI_TOOLBAR_HACK
     if (is_tool) {
       /* pass (even if its a menu toolbar) */
-      but->drawflag |= BUT_TEXT_LEFT;
-      but->drawflag |= BUT_ICON_LEFT;
+      but.drawflag |= BUT_TEXT_LEFT;
+      but.drawflag |= BUT_ICON_LEFT;
     }
 #endif
 
@@ -3090,35 +3077,35 @@ static void widget_draw_text_icon(const uiFontStyle *fstyle,
     if (is_tool) {
       /* pass (even if its a menu toolbar) */
     }
-    else if (block_is_pie_menu(but->block)) {
-      if (but->emboss == EmbossType::PieMenu) {
-        rect->xmin += 0.3f * U.widget_unit;
+    else if (block_is_pie_menu(*but.block)) {
+      if (but.emboss == EmbossType::PieMenu) {
+        rect.xmin += 0.3f * U.widget_unit;
       }
     }
     /* Menu items, but only if they are not icon-only (rare). */
-    else if (block_is_menu(but->block) && but->drawstr[0]) {
-      rect->xmin += 0.2f * U.widget_unit;
+    else if (block_is_menu(*but.block) && but.drawstr[0]) {
+      rect.xmin += 0.2f * U.widget_unit;
     }
 
     /* By default icon is the color of text, but can optionally override with but->col. */
     widget_draw_icon(but, icon, alpha, rect, icon_color);
 
     if (show_menu_icon) {
-      BLI_assert(but->block->content_hints & BLOCK_CONTAINS_SUBMENU_BUT);
+      BLI_assert(but.block->content_hints & BLOCK_CONTAINS_SUBMENU_BUT);
       widget_draw_submenu_tria(but, rect, wcol);
     }
 
 #ifdef USE_UI_TOOLBAR_HACK
-    but->block->aspect = aspect_orig;
+    but.block->aspect = aspect_orig;
 #endif
 
-    rect->xmin += round_fl_to_int(icon_size + icon_padding);
+    rect.xmin += round_fl_to_int(icon_size + icon_padding);
   }
 
   /* Menu contains sub-menu items with triangle icon on their right. Shortcut
    * strings should be drawn with some padding to the right then. */
-  if (block_is_menu(but->block) && (but->block->content_hints & BLOCK_CONTAINS_SUBMENU_BUT)) {
-    rect->xmax -= UI_MENU_SUBMENU_PADDING;
+  if (block_is_menu(*but.block) && (but.block->content_hints & BLOCK_CONTAINS_SUBMENU_BUT)) {
+    rect.xmax -= UI_MENU_SUBMENU_PADDING;
   }
 
   /* extra icons, e.g. 'x' icon to clear text or icon for eyedropper */
@@ -3127,25 +3114,25 @@ static void widget_draw_text_icon(const uiFontStyle *fstyle,
   /* Text padding, after icon padding. Ideally we would have the same padding
    * in both sides always (except for icons), but many button types rely on the
    * current asymmetric padding. */
-  if (but->drawflag & BUT_TEXT_RIGHT) {
+  if (but.drawflag & BUT_TEXT_RIGHT) {
     if (!no_right_padding) {
-      rect->xmax -= button_text_padding(but);
+      rect.xmax -= button_text_padding(but);
     }
     else {
-      rect->xmax -= U.pixelsize;
+      rect.xmax -= U.pixelsize;
     }
-    rect->xmin += U.pixelsize;
+    rect.xmin += U.pixelsize;
   }
   else {
     if (!no_left_padding) {
       const int text_padding = button_text_padding(but);
-      if (but->editstr || but->drawflag & BUT_TEXT_LEFT) {
-        rect->xmin += text_padding;
+      if (but.editstr || but.drawflag & BUT_TEXT_LEFT) {
+        rect.xmin += text_padding;
       }
-      else if (but->flag & BUT_DRAG_MULTI) {
+      else if (but.flag & BUT_DRAG_MULTI) {
         const bool text_is_edited = button_drag_multi_edit_get(but) != nullptr;
-        if (text_is_edited || (but->drawflag & BUT_TEXT_LEFT)) {
-          rect->xmin += text_padding;
+        if (text_is_edited || (but.drawflag & BUT_TEXT_LEFT)) {
+          rect.xmin += text_padding;
         }
       }
     }
@@ -3153,62 +3140,62 @@ static void widget_draw_text_icon(const uiFontStyle *fstyle,
       /* In case a separate text label and some other button are placed under each other,
        * and the outline of the button does not contrast with the background.
        * Add an offset (thickness of the outline) so that the text does not stick out visually. */
-      if (but->drawflag & BUT_TEXT_LEFT) {
-        rect->xmin += U.pixelsize;
+      if (but.drawflag & BUT_TEXT_LEFT) {
+        rect.xmin += U.pixelsize;
       }
     }
   }
 
   /* Text-box wraps content in lines, skip clipping text.  */
-  if (but->type == ButtonType::TextBox) {
+  if (but.type == ButtonType::TextBox) {
   }
   else if (button_label_is_markdown(but) || button_label_is_multiline(but)) {
     /* Multi-line and markdown labels manage their own wrapping. */
   }
-  else if (but->text_direction != TextDirection::Default) {
+  else if (but.text_direction != TextDirection::Default) {
     /* Do not clip vertical text.  */
   }
-  else if (but->editstr && but->pos >= 0) {
+  else if (but.editstr && but.pos >= 0) {
     /* clip but->drawstr to fit in available space */
-    text_clip_cursor(fstyle, but, rect);
+    text_clip_cursor(fstyle, but, &rect);
   }
-  else if (but->drawstr[0] == '\0') {
+  else if (but.drawstr[0] == '\0') {
     /* bypass text clipping on icon buttons */
-    but->ofs = 0;
-    but->strwidth = 0;
+    but.ofs = 0;
+    but.strwidth = 0;
   }
-  else if (ELEM(but->type, ButtonType::Num, ButtonType::NumSlider)) {
-    text_clip_right_label(fstyle, but, rect);
+  else if (ELEM(but.type, ButtonType::Num, ButtonType::NumSlider)) {
+    text_clip_right_label(fstyle, &but, &rect);
   }
-  else if (but->flag & BUT_HAS_SEP_CHAR) {
+  else if (but.flag & BUT_HAS_SEP_CHAR) {
     /* Clip middle, but protect in all case right part containing the shortcut, if any. */
-    text_clip_middle_protect_right(fstyle, but, rect, UI_SEP_CHAR);
+    text_clip_middle_protect_right(fstyle, &but, &rect, UI_SEP_CHAR);
   }
   else {
-    text_clip_middle(fstyle, but, rect);
+    text_clip_middle(fstyle, &but, &rect);
   }
 
   /* Always draw text for text-button cursor. */
-  if (ELEM(but->text_direction, TextDirection::Down, TextDirection::Up)) {
+  if (ELEM(but.text_direction, TextDirection::Down, TextDirection::Up)) {
     widget_draw_vertical_text(fstyle, wcol, but, rect);
   }
   else if (button_label_is_multiline(but)) {
-    widget_draw_multiline_text(fstyle, wcol, but, rect);
+    widget_draw_multiline_text(fstyle, wcol, &but, rect);
   }
   else if (button_label_is_markdown(but)) {
-    label_markdown_draw(static_cast<const ButtonLabel *>(but), wcol->text, rect);
+    label_markdown_draw(static_cast<const ButtonLabel &>(but), wcol.text, rect);
   }
-  else if (but->type == ButtonType::TextBox) {
+  else if (but.type == ButtonType::TextBox) {
     widget_draw_textbox(fstyle, wcol, but, rect);
   }
   else {
-    widget_draw_text(fstyle, wcol, but, rect);
+    widget_draw_text(fstyle, wcol, &but, rect);
   }
 
   button_text_password_hide(password_str, but, true);
 
   /* if a widget uses font shadow it has to be deactivated now */
-  BLF_disable(fstyle->uifont_id, BLF_SHADOW);
+  BLF_disable(fstyle.uifont_id, BLF_SHADOW);
 }
 
 #undef UI_TEXT_CLIP_MARGIN
@@ -3222,7 +3209,7 @@ static void widget_draw_text_icon(const uiFontStyle *fstyle,
  * \{ */
 
 /* Put all widget colors on reduced alpha. */
-static void widget_color_disabled(uiWidgetColors &wcol, const WidgetStateInfo *state)
+static void widget_color_disabled(uiWidgetColors &wcol, const WidgetStateInfo &state)
 {
   const float factor = widget_alpha_factor(state);
   wcol.outline[3] *= factor;
@@ -3235,27 +3222,27 @@ static void widget_color_disabled(uiWidgetColors &wcol, const WidgetStateInfo *s
 }
 
 /* Put all widget colors on reduced alpha, to avoid overriding theme colors use local storage. */
-static void widget_type_color_disabled(WidgetType *wt, const WidgetStateInfo *state)
+static void widget_type_color_disabled(WidgetType &wt, const WidgetStateInfo &state)
 {
   static uiWidgetColors wcol_theme_s;
 
-  wcol_theme_s = *wt->wcol_theme;
+  wcol_theme_s = *wt.wcol_theme;
   widget_color_disabled(wcol_theme_s, state);
 
-  wt->wcol_theme = &wcol_theme_s;
+  wt.wcol_theme = &wcol_theme_s;
 }
 
-static void widget_active_color(uiWidgetColors *wcol)
+static void widget_active_color(uiWidgetColors &wcol)
 {
-  const bool dark = (srgb_to_grayscale_byte(wcol->text) > srgb_to_grayscale_byte(wcol->inner));
-  color_mul_hsl_v3(wcol->inner, 1.0f, 1.15f, dark ? 1.2f : 1.1f);
-  color_blend_v4_v4v4(wcol->outline, wcol->outline, wcol->outline_sel, 0.5f);
-  color_mul_hsl_v3(wcol->outline_sel, 1.0f, 1.15f, 1.15f);
-  color_mul_hsl_v3(wcol->text, 1.0f, 1.15f, dark ? 1.25f : 0.8f);
+  const bool dark = (srgb_to_grayscale_byte(wcol.text) > srgb_to_grayscale_byte(wcol.inner));
+  color_mul_hsl_v3(wcol.inner, 1.0f, 1.15f, dark ? 1.2f : 1.1f);
+  color_blend_v4_v4v4(wcol.outline, wcol.outline, wcol.outline_sel, 0.5f);
+  color_mul_hsl_v3(wcol.outline_sel, 1.0f, 1.15f, 1.15f);
+  color_mul_hsl_v3(wcol.text, 1.0f, 1.15f, dark ? 1.25f : 0.8f);
 }
 
 static const uchar *widget_color_blend_from_flags(const uiWidgetStateColors *wcol_state,
-                                                  const WidgetStateInfo *state,
+                                                  const WidgetStateInfo &state,
                                                   const EmbossType emboss)
 {
   /* Explicitly require #EmbossType::NoneOrStatus for color blending with no emboss.
@@ -3264,107 +3251,107 @@ static const uchar *widget_color_blend_from_flags(const uiWidgetStateColors *wco
     return nullptr;
   }
 
-  if (state->but_drawflag & BUT_ANIMATED_CHANGED) {
+  if (state.but_drawflag & BUT_ANIMATED_CHANGED) {
     return wcol_state->inner_changed_sel;
   }
-  if (state->but_flag & BUT_ANIMATED_KEY) {
+  if (state.but_flag & BUT_ANIMATED_KEY) {
     return wcol_state->inner_key_sel;
   }
-  if (state->but_flag & BUT_ANIMATED) {
+  if (state.but_flag & BUT_ANIMATED) {
     return wcol_state->inner_anim_sel;
   }
-  if (state->but_flag & BUT_DRIVEN) {
+  if (state.but_flag & BUT_DRIVEN) {
     return wcol_state->inner_driven_sel;
   }
-  if (state->but_flag & BUT_OVERRIDDEN) {
+  if (state.but_flag & BUT_OVERRIDDEN) {
     return wcol_state->inner_overridden_sel;
   }
   return nullptr;
 }
 
 /* copy colors from theme, and set changes in it based on state */
-static void widget_state(WidgetType *wt, const WidgetStateInfo *state, EmbossType emboss)
+static void widget_state(WidgetType &wt, const WidgetStateInfo &state, EmbossType emboss)
 {
-  const uiWidgetStateColors *wcol_state = wt->wcol_state;
+  const uiWidgetStateColors *wcol_state = wt.wcol_state;
 
-  if (state->but_flag & BUT_LIST_ITEM) {
+  if (state.but_flag & BUT_LIST_ITEM) {
     /* Override default widget's colors. */
-    const bTheme *btheme = theme::theme_get();
-    wt->wcol_theme = &btheme->tui.wcol_list_item;
+    const bTheme &btheme = *theme::theme_get();
+    wt.wcol_theme = &btheme.tui.wcol_list_item;
 
-    if (state->but_flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
+    if (state.but_flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
       widget_type_color_disabled(wt, state);
     }
   }
 
-  wt->wcol = *(wt->wcol_theme);
-  if (state->draw_as_link) {
-    theme::get_color_4ubv(TH_LINK, wt->wcol.text);
-    theme::get_color_4ubv(TH_LINK, wt->wcol.text_sel);
-    if (state->but_flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
-      widget_color_disabled(wt->wcol, state);
+  wt.wcol = *(wt.wcol_theme);
+  if (state.draw_as_link) {
+    theme::get_color_4ubv(TH_LINK, wt.wcol.text);
+    theme::get_color_4ubv(TH_LINK, wt.wcol.text_sel);
+    if (state.but_flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
+      widget_color_disabled(wt.wcol, state);
     }
   }
   const uchar *color_blend = widget_color_blend_from_flags(wcol_state, state, emboss);
 
-  if (state->but_flag & UI_SELECT) {
-    copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-    copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
+  if (state.but_flag & UI_SELECT) {
+    copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+    copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
     if (color_blend != nullptr) {
-      theme::color_blend_3ubv_3ubv(wt->wcol.inner, color_blend, wcol_state->blend);
+      theme::color_blend_3ubv_3ubv(wt.wcol.inner, color_blend, wcol_state->blend);
     }
 
-    copy_v3_v3_uchar(wt->wcol.text, wt->wcol.text_sel);
+    copy_v3_v3_uchar(wt.wcol.text, wt.wcol.text_sel);
 
-    std::swap(wt->wcol.shadetop, wt->wcol.shadedown);
+    std::swap(wt.wcol.shadetop, wt.wcol.shadedown);
   }
   else {
-    if (state->but_flag & BUT_ACTIVE_DEFAULT) {
-      copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-      copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
-      copy_v4_v4_uchar(wt->wcol.text, wt->wcol.text_sel);
+    if (state.but_flag & BUT_ACTIVE_DEFAULT) {
+      copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+      copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
+      copy_v4_v4_uchar(wt.wcol.text, wt.wcol.text_sel);
     }
     if (color_blend != nullptr) {
-      theme::color_blend_3ubv_3ubv(wt->wcol.inner, color_blend, wcol_state->blend);
+      theme::color_blend_3ubv_3ubv(wt.wcol.inner, color_blend, wcol_state->blend);
     }
 
     /* Add "hover" highlight. Ideally this could apply in all cases,
      * even if UI_SELECT. But currently this causes some flickering
      * as buttons can be created and updated without respect to mouse
      * position and so can draw without UI_HOVER set.  See D6503. */
-    if (state->but_flag & UI_HOVER) {
-      widget_active_color(&wt->wcol);
+    if (state.but_flag & UI_HOVER) {
+      widget_active_color(wt.wcol);
     }
   }
 
-  if (state->but_flag & BUT_REDALERT) {
+  if (state.but_flag & BUT_REDALERT) {
     uchar red[4];
     theme::get_color_4ubv(TH_REDALERT, red);
     /* Alpha is used to blend between the original color (text, background) and alert theme. */
     const float red_alpha = float(red[3]) / 255.0f;
 
     /* In regular widgets, tint the background and outline. */
-    if (wt->draw && emboss != EmbossType::None) {
-      theme::color_blend_3ubv_3ubv(wt->wcol.outline, red, red_alpha);
-      theme::color_blend_3ubv_3ubv(wt->wcol.inner, red, red_alpha);
+    if (wt.draw && emboss != EmbossType::None) {
+      theme::color_blend_3ubv_3ubv(wt.wcol.outline, red, red_alpha);
+      theme::color_blend_3ubv_3ubv(wt.wcol.inner, red, red_alpha);
     }
     /* Text such as labels or widgets without emboss. Tint the text only. */
     else {
-      theme::color_blend_3ubv_3ubv(wt->wcol.text, red, red_alpha);
+      theme::color_blend_3ubv_3ubv(wt.wcol.text, red, red_alpha);
     }
   }
 
-  if (state->but_flag & BUT_DRAG_MULTI) {
+  if (state.but_flag & BUT_DRAG_MULTI) {
     /* the button isn't SELECT but we're editing this so draw with sel color */
-    copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-    copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
-    std::swap(wt->wcol.shadetop, wt->wcol.shadedown);
-    theme::color_blend_3ubv_3ubv(wt->wcol.text, wt->wcol.text_sel, 0.85f);
+    copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+    copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
+    std::swap(wt.wcol.shadetop, wt.wcol.shadedown);
+    theme::color_blend_3ubv_3ubv(wt.wcol.text, wt.wcol.text_sel, 0.85f);
   }
 
-  if (state->but_flag & BUT_NODE_ACTIVE) {
+  if (state.but_flag & BUT_NODE_ACTIVE) {
     const uchar blue[4] = {86, 128, 194};
-    theme::color_blend_3ubv_3ubv(wt->wcol.inner, blue, 0.3f);
+    theme::color_blend_3ubv_3ubv(wt.wcol.inner, blue, 0.3f);
   }
 }
 
@@ -3379,14 +3366,14 @@ static void widget_state(WidgetType *wt, const WidgetStateInfo *state, EmbossTyp
  * size.
  * \{ */
 
-static float widget_radius_from_zoom(const float zoom, const uiWidgetColors *wcol)
+static float widget_radius_from_zoom(const float zoom, const uiWidgetColors &wcol)
 {
-  return wcol->roundness * U.widget_unit * zoom;
+  return wcol.roundness * U.widget_unit * zoom;
 }
 
-static float widget_radius_from_rcti(const rcti *rect, const uiWidgetColors *wcol)
+static float widget_radius_from_rcti(const rcti &rect, const uiWidgetColors &wcol)
 {
-  return wcol->roundness * BLI_rcti_size_y(rect);
+  return wcol.roundness * BLI_rcti_size_y(rect);
 }
 
 /** \} */
@@ -3398,14 +3385,14 @@ static float widget_radius_from_rcti(const rcti *rect, const uiWidgetColors *wco
  * vertically-aligned stacks of buttons it should only be shown under the bottom one.
  * \{ */
 
-static bool draw_emboss(const Button *but)
+static bool draw_emboss(const Button &but)
 {
-  if (but->drawflag & BUT_ALIGN_DOWN) {
+  if (but.drawflag & BUT_ALIGN_DOWN) {
     return false;
   }
-  Button *but_next = but->block->next_but(but);
-  if (but->type == ButtonType::Tab &&
-      (BLI_rctf_size_y(&but->block->rect) > BLI_rctf_size_x(&but->block->rect)) &&
+  const Button *but_next = but.block->next_but(&but);
+  if (but.type == ButtonType::Tab &&
+      (BLI_rctf_size_y(but.block->rect) > BLI_rctf_size_x(but.block->rect)) &&
       !(but_next == nullptr || but_next->type == ButtonType::Sepr))
   {
     /* Vertical tabs, emboss at end and before separators. */
@@ -3422,9 +3409,9 @@ static bool draw_emboss(const Button *but)
  * \{ */
 
 /* sliders use special hack which sets 'item' as inner when drawing filling */
-static void widget_state_numslider(WidgetType *wt, const WidgetStateInfo *state, EmbossType emboss)
+static void widget_state_numslider(WidgetType &wt, const WidgetStateInfo &state, EmbossType emboss)
 {
-  const uiWidgetStateColors *wcol_state = wt->wcol_state;
+  const uiWidgetStateColors *wcol_state = wt.wcol_state;
 
   /* call this for option button */
   widget_state(wt, state, emboss);
@@ -3434,139 +3421,139 @@ static void widget_state_numslider(WidgetType *wt, const WidgetStateInfo *state,
     /* Set the slider 'item' so that it reflects state settings too.
      * De-saturate so the color of the slider doesn't conflict with the blend color,
      * which can make the color hard to see when the slider is set to full (see #66102). */
-    wt->wcol.item[0] = wt->wcol.item[1] = wt->wcol.item[2] = srgb_to_grayscale_byte(wt->wcol.item);
-    theme::color_blend_3ubv_3ubv(wt->wcol.item, color_blend, wcol_state->blend);
-    color_ensure_contrast_v3(wt->wcol.item, wt->wcol.inner, 30);
+    wt.wcol.item[0] = wt.wcol.item[1] = wt.wcol.item[2] = srgb_to_grayscale_byte(wt.wcol.item);
+    theme::color_blend_3ubv_3ubv(wt.wcol.item, color_blend, wcol_state->blend);
+    color_ensure_contrast_v3(wt.wcol.item, wt.wcol.inner, 30);
   }
 
-  if (state->but_flag & UI_SELECT) {
-    std::swap(wt->wcol.shadetop, wt->wcol.shadedown);
+  if (state.but_flag & UI_SELECT) {
+    std::swap(wt.wcol.shadetop, wt.wcol.shadedown);
   }
 }
 
 /* labels use theme colors for text */
-static void widget_state_option_menu(WidgetType *wt,
-                                     const WidgetStateInfo *state,
+static void widget_state_option_menu(WidgetType &wt,
+                                     const WidgetStateInfo &state,
                                      EmbossType emboss)
 {
-  const bTheme *btheme = theme::theme_get();
+  const bTheme &btheme = *theme::theme_get();
 
-  const uiWidgetColors *old_wcol = wt->wcol_theme;
-  uiWidgetColors wcol_menu_option = *wt->wcol_theme;
+  const uiWidgetColors *old_wcol = wt.wcol_theme;
+  uiWidgetColors wcol_menu_option = *wt.wcol_theme;
 
   /* Override the checkbox theme colors to use the menu-back text colors. */
-  copy_v3_v3_uchar(wcol_menu_option.text, btheme->tui.wcol_menu_back.text);
-  copy_v3_v3_uchar(wcol_menu_option.text_sel, btheme->tui.wcol_menu_back.text_sel);
-  wt->wcol_theme = &wcol_menu_option;
+  copy_v3_v3_uchar(wcol_menu_option.text, btheme.tui.wcol_menu_back.text);
+  copy_v3_v3_uchar(wcol_menu_option.text_sel, btheme.tui.wcol_menu_back.text_sel);
+  wt.wcol_theme = &wcol_menu_option;
 
   widget_state(wt, state, emboss);
 
-  wt->wcol_theme = old_wcol;
+  wt.wcol_theme = old_wcol;
 }
 
-static void widget_state_nothing(WidgetType *wt,
-                                 const WidgetStateInfo * /*state*/,
+static void widget_state_nothing(WidgetType &wt,
+                                 const WidgetStateInfo & /*state*/,
                                  EmbossType /*emboss*/)
 {
-  wt->wcol = *(wt->wcol_theme);
+  wt.wcol = *(wt.wcol_theme);
 }
 
 /* special case, button that calls pulldown */
-static void widget_state_pulldown(WidgetType *wt,
-                                  const WidgetStateInfo * /*state*/,
+static void widget_state_pulldown(WidgetType &wt,
+                                  const WidgetStateInfo & /*state*/,
                                   EmbossType /*emboss*/)
 {
-  wt->wcol = *(wt->wcol_theme);
+  wt.wcol = *(wt.wcol_theme);
 }
 
 /* special case, pie menu items */
-static void widget_state_pie_menu_item(WidgetType *wt,
-                                       const WidgetStateInfo *state,
+static void widget_state_pie_menu_item(WidgetType &wt,
+                                       const WidgetStateInfo &state,
                                        EmbossType /*emboss*/)
 {
-  wt->wcol = *(wt->wcol_theme);
+  wt.wcol = *(wt.wcol_theme);
 
-  if ((state->but_flag & BUT_DISABLED) && (state->but_flag & UI_HOVER)) {
-    theme::color_blend_3ubv_3ubv(wt->wcol.text, wt->wcol.text_sel, 0.5f);
-    theme::color_blend_3ubv_3ubv(wt->wcol.outline, wt->wcol.outline_sel, 0.5f);
+  if ((state.but_flag & BUT_DISABLED) && (state.but_flag & UI_HOVER)) {
+    theme::color_blend_3ubv_3ubv(wt.wcol.text, wt.wcol.text_sel, 0.5f);
+    theme::color_blend_3ubv_3ubv(wt.wcol.outline, wt.wcol.outline_sel, 0.5f);
     /* draw the backdrop at low alpha, helps navigating with keys
      * when disabled items are active */
-    copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.item);
-    wt->wcol.inner[3] = 64;
+    copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.item);
+    wt.wcol.inner[3] = 64;
   }
   else {
     /* regular active */
-    if (state->but_flag & (UI_SELECT | UI_HOVER)) {
-      copy_v3_v3_uchar(wt->wcol.text, wt->wcol.text_sel);
-      copy_v3_v3_uchar(wt->wcol.outline, wt->wcol.outline_sel);
+    if (state.but_flag & (UI_SELECT | UI_HOVER)) {
+      copy_v3_v3_uchar(wt.wcol.text, wt.wcol.text_sel);
+      copy_v3_v3_uchar(wt.wcol.outline, wt.wcol.outline_sel);
     }
-    else if (state->but_flag & (BUT_DISABLED | BUT_INACTIVE)) {
+    else if (state.but_flag & (BUT_DISABLED | BUT_INACTIVE)) {
       /* regular disabled */
-      theme::color_blend_3ubv_3ubv(wt->wcol.text, wt->wcol.inner, 0.5f);
+      theme::color_blend_3ubv_3ubv(wt.wcol.text, wt.wcol.inner, 0.5f);
     }
 
-    if (state->but_flag & UI_SELECT) {
-      copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-      copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
+    if (state.but_flag & UI_SELECT) {
+      copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+      copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
     }
-    else if (state->but_flag & UI_HOVER) {
-      copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.item);
-      theme::color_blend_3ubv_3ubv(wt->wcol.outline, wt->wcol.outline_sel, 0.5f);
+    else if (state.but_flag & UI_HOVER) {
+      copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.item);
+      theme::color_blend_3ubv_3ubv(wt.wcol.outline, wt.wcol.outline_sel, 0.5f);
     }
   }
 }
 
 /* special case, menu items */
-static void widget_state_menu_item(WidgetType *wt,
-                                   const WidgetStateInfo *state,
+static void widget_state_menu_item(WidgetType &wt,
+                                   const WidgetStateInfo &state,
                                    EmbossType /*emboss*/)
 {
-  wt->wcol = *(wt->wcol_theme);
+  wt.wcol = *(wt.wcol_theme);
 
-  if ((state->but_flag & BUT_DISABLED) && (state->but_flag & UI_HOVER)) {
+  if ((state.but_flag & BUT_DISABLED) && (state.but_flag & UI_HOVER)) {
     /* Hovering over disabled item. */
-    wt->wcol.text[3] = 128;
-    theme::color_blend_3ubv_3ubv(wt->wcol.inner, wt->wcol.text, 0.5f);
-    wt->wcol.inner[3] = 64;
+    wt.wcol.text[3] = 128;
+    theme::color_blend_3ubv_3ubv(wt.wcol.inner, wt.wcol.text, 0.5f);
+    wt.wcol.inner[3] = 64;
   }
-  else if (state->but_flag & BUT_DISABLED) {
+  else if (state.but_flag & BUT_DISABLED) {
     /* Regular disabled. */
-    wt->wcol.text[3] = 128;
+    wt.wcol.text[3] = 128;
   }
-  else if (state->but_flag & BUT_INACTIVE) {
+  else if (state.but_flag & BUT_INACTIVE) {
     /* Inactive. */
-    if (state->but_flag & UI_HOVER) {
-      theme::color_blend_3ubv_3ubv(wt->wcol.inner, wt->wcol.text, 0.2f);
-      copy_v3_v3_uchar(wt->wcol.text, wt->wcol.text_sel);
-      wt->wcol.inner[3] = 255;
+    if (state.but_flag & UI_HOVER) {
+      theme::color_blend_3ubv_3ubv(wt.wcol.inner, wt.wcol.text, 0.2f);
+      copy_v3_v3_uchar(wt.wcol.text, wt.wcol.text_sel);
+      wt.wcol.inner[3] = 255;
     }
-    theme::color_blend_3ubv_3ubv(wt->wcol.text, wt->wcol.inner, 0.5f);
+    theme::color_blend_3ubv_3ubv(wt.wcol.text, wt.wcol.inner, 0.5f);
   }
-  else if (state->but_flag & (BUT_ACTIVE_DEFAULT | UI_SELECT_DRAW)) {
+  else if (state.but_flag & (BUT_ACTIVE_DEFAULT | UI_SELECT_DRAW)) {
     /* Currently-selected item. */
-    copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-    copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
-    copy_v4_v4_uchar(wt->wcol.text, wt->wcol.text_sel);
+    copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+    copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
+    copy_v4_v4_uchar(wt.wcol.text, wt.wcol.text_sel);
   }
-  else if ((state->but_flag & (UI_SELECT | BUT_ICON_PREVIEW)) == (UI_SELECT | BUT_ICON_PREVIEW)) {
+  else if ((state.but_flag & (UI_SELECT | BUT_ICON_PREVIEW)) == (UI_SELECT | BUT_ICON_PREVIEW)) {
     /* Currently-selected list or menu item that is large icon preview. */
-    copy_v4_v4_uchar(wt->wcol.inner, wt->wcol.inner_sel);
-    copy_v4_v4_uchar(wt->wcol.outline, wt->wcol.outline_sel);
-    copy_v4_v4_uchar(wt->wcol.text, wt->wcol.text_sel);
+    copy_v4_v4_uchar(wt.wcol.inner, wt.wcol.inner_sel);
+    copy_v4_v4_uchar(wt.wcol.outline, wt.wcol.outline_sel);
+    copy_v4_v4_uchar(wt.wcol.text, wt.wcol.text_sel);
   }
-  else if (state->but_flag & UI_HOVER) {
+  else if (state.but_flag & UI_HOVER) {
     /* Regular hover. */
-    theme::color_blend_3ubv_3ubv(wt->wcol.inner, wt->wcol.text, 0.2f);
-    theme::color_blend_3ubv_3ubv(wt->wcol.outline, wt->wcol.outline_sel, 0.5f);
-    copy_v3_v3_uchar(wt->wcol.text, wt->wcol.text_sel);
-    wt->wcol.inner[3] = 255;
-    wt->wcol.text[3] = 255;
+    theme::color_blend_3ubv_3ubv(wt.wcol.inner, wt.wcol.text, 0.2f);
+    theme::color_blend_3ubv_3ubv(wt.wcol.outline, wt.wcol.outline_sel, 0.5f);
+    copy_v3_v3_uchar(wt.wcol.text, wt.wcol.text_sel);
+    wt.wcol.inner[3] = 255;
+    wt.wcol.text[3] = 255;
   }
   /* Subtle background for larger preview buttons, so text and icons feel connected (esp. for while
    * previews are loading still and a loading icon is displayed). */
-  else if (state->but_flag & BUT_ICON_PREVIEW) {
-    copy_v3_v3_uchar(wt->wcol.inner, wt->wcol.text);
-    wt->wcol.inner[3] = 11;
+  else if (state.but_flag & BUT_ICON_PREVIEW) {
+    copy_v3_v3_uchar(wt.wcol.inner, wt.wcol.text);
+    wt.wcol.inner[3] = 11;
   }
 }
 
@@ -3577,24 +3564,24 @@ static void widget_state_menu_item(WidgetType *wt,
  * \{ */
 
 /* outside of rect, rad to left/bottom/right */
-static void widget_softshadow(const rcti *rect, int roundboxalign, const float radin)
+static void widget_softshadow(const rcti &rect, int roundboxalign, const float radin)
 {
   const float outline = U.pixelsize;
 
   rctf shadow_rect;
-  BLI_rctf_rcti_copy(&shadow_rect, rect);
-  BLI_rctf_pad(&shadow_rect, -outline, -outline);
+  BLI_rctf_rcti_copy(shadow_rect, rect);
+  BLI_rctf_pad(shadow_rect, -outline, -outline);
 
   draw_roundbox_corner_set(roundboxalign);
 
   const float shadow_alpha = theme::theme_get()->tui.menu_shadow_fac;
   const float shadow_width = theme::get_menu_shadow_width();
 
-  draw_dropshadow(&shadow_rect, radin, shadow_width, 1.0f, shadow_alpha);
+  draw_dropshadow(shadow_rect, radin, shadow_width, 1.0f, shadow_alpha);
 }
 
-static void widget_menu_back(uiWidgetColors *wcol,
-                             const rcti *rect,
+static void widget_menu_back(const uiWidgetColors &wcol,
+                             const rcti &rect,
                              const int block_flag,
                              const int direction,
                              const float zoom)
@@ -3602,7 +3589,7 @@ static void widget_menu_back(uiWidgetColors *wcol,
   WidgetBase wtb;
   int roundboxalign = CNR_ALL;
 
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* menu is 2nd level or deeper */
   if (block_flag & BLOCK_POPUP) {
@@ -3629,9 +3616,9 @@ static void widget_menu_back(uiWidgetColors *wcol,
   const float radius = widget_radius_from_zoom(zoom, wcol);
   widget_softshadow(rect, roundboxalign, radius);
 
-  round_box_edges(&wtb, roundboxalign, rect, radius);
+  round_box_edges(wtb, roundboxalign, rect, radius);
   wtb.draw_emboss = false;
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   GPU_blend(GPU_BLEND_NONE);
 }
@@ -3676,12 +3663,12 @@ static void hsv_cursor(const float x,
 }
 
 void hsvcircle_vals_from_pos(
-    const rcti *rect, const float mx, const float my, float *r_val_rad, float *r_val_dist)
+    const rcti &rect, const float mx, const float my, float *r_val_rad, float *r_val_dist)
 {
   /* duplication of code... well, simple is better now */
   const float centx = BLI_rcti_cent_x_fl(rect);
   const float centy = BLI_rcti_cent_y_fl(rect);
-  const float radius = float(min_ii(BLI_rcti_size_x(rect), BLI_rcti_size_y(rect))) / 2.0f;
+  const float radius = float(min_ii(BLI_rcti_size_x(&rect), BLI_rcti_size_y(rect))) / 2.0f;
   const float m_delta[2] = {mx - centx, my - centy};
   const float dist_sq = len_squared_v2(m_delta);
 
@@ -3690,17 +3677,17 @@ void hsvcircle_vals_from_pos(
 }
 
 void hsvcircle_pos_from_vals(
-    const ColorPicker *cpicker, const rcti *rect, const float *hsv, float *r_xpos, float *r_ypos)
+    const ColorPicker &cpicker, const rcti &rect, const float *hsv, float &r_xpos, float &r_ypos)
 {
   /* duplication of code... well, simple is better now */
   const float centx = BLI_rcti_cent_x_fl(rect);
   const float centy = BLI_rcti_cent_y_fl(rect);
-  const float radius = float(min_ii(BLI_rcti_size_x(rect), BLI_rcti_size_y(rect))) / 2.0f;
+  const float radius = float(min_ii(BLI_rcti_size_x(&rect), BLI_rcti_size_y(rect))) / 2.0f;
 
   const float ang = 2.0f * float(M_PI) * hsv[0] + float(M_PI_2);
 
   float radius_t;
-  if (cpicker->use_color_cubic && (U.color_picker_type == USER_CP_CIRCLE_HSV)) {
+  if (cpicker.use_color_cubic && (U.color_picker_type == USER_CP_CIRCLE_HSV)) {
     radius_t = (1.0f - pow3f(1.0f - hsv[1]));
   }
   else {
@@ -3708,11 +3695,11 @@ void hsvcircle_pos_from_vals(
   }
 
   const float rad = clamp_f(radius_t, 0.0f, 1.0f) * radius;
-  *r_xpos = centx + cosf(-ang) * rad;
-  *r_ypos = centy + sinf(-ang) * rad;
+  r_xpos = centx + cosf(-ang) * rad;
+  r_ypos = centy + sinf(-ang) * rad;
 }
 
-static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rcti *rect)
+static void draw_but_HSVCIRCLE(Button &but, const uiWidgetColors &wcol, const rcti &rect)
 {
   /* TODO(merwin): reimplement as shader for pixel-perfect colors */
 
@@ -3720,23 +3707,23 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
   const float radstep = 2.0f * float(M_PI) / float(tot);
   const float centx = BLI_rcti_cent_x_fl(rect);
   const float centy = BLI_rcti_cent_y_fl(rect);
-  const float radius = float(min_ii(BLI_rcti_size_x(rect), BLI_rcti_size_y(rect))) / 2.0f;
+  const float radius = float(min_ii(BLI_rcti_size_x(&rect), BLI_rcti_size_y(rect))) / 2.0f;
 
-  ColorPicker *cpicker = static_cast<ColorPicker *>(but->custom_data);
+  const ColorPicker &cpicker = *static_cast<ColorPicker *>(but.custom_data);
   float rgb[3], hsv[3], rgb_center[3], rgb_perceptual[3];
-  const bool is_color_gamma = button_is_color_gamma(but);
+  const bool is_color_gamma = button_is_color_gamma(&but);
 
   /* Initialize for compatibility. */
-  copy_v3_v3(hsv, cpicker->hsv_perceptual);
+  copy_v3_v3(hsv, cpicker.hsv_perceptual);
 
   /* Compute current hue. */
   button_v3_get(but, rgb);
   copy_v3_v3(rgb_perceptual, rgb);
-  scene_linear_to_perceptual_space(but, rgb_perceptual);
+  scene_linear_to_perceptual_space(&but, rgb_perceptual);
   color_picker_rgb_to_hsv_compat(rgb_perceptual, hsv);
 
   if (!is_color_gamma) {
-    block_cm_to_display_space_v3(but->block, rgb);
+    block_cm_to_display_space_v3(*but.block, rgb);
   }
 
   CLAMP(hsv[2], 0.0f, 1.0f); /* for display only */
@@ -3744,7 +3731,7 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
   /* exception: if 'lock' is set
    * lock the value of the color wheel to 1.
    * Useful for color correction tools where you're only interested in hue. */
-  if (cpicker->use_color_lock) {
+  if (cpicker.use_color_lock) {
     if (U.color_picker_type == USER_CP_CIRCLE_HSV) {
       hsv[2] = 1.0f;
     }
@@ -3755,15 +3742,15 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
 
   const float hsv_center[3] = {0.0f, 0.0f, hsv[2]};
   color_picker_hsv_to_rgb(hsv_center, rgb_center);
-  perceptual_to_scene_linear_space(but, rgb_center);
+  perceptual_to_scene_linear_space(&but, rgb_center);
 
   if (!is_color_gamma) {
-    block_cm_to_display_space_v3(but->block, rgb_center);
+    block_cm_to_display_space_v3(*but.block, rgb_center);
   }
 
-  GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  const uint color = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32);
+  GPUVertFormat *format = &immVertexFormat();
+  uint pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  const uint color = GPU_vertformat_attr_add(*format, "color", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_SMOOTH_COLOR);
 
@@ -3782,10 +3769,10 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
     hsv_ang[2] = hsv[2];
 
     color_picker_hsv_to_rgb(hsv_ang, rgb_ang);
-    perceptual_to_scene_linear_space(but, rgb_ang);
+    perceptual_to_scene_linear_space(&but, rgb_ang);
 
     if (!is_color_gamma) {
-      block_cm_to_display_space_v3(but->block, rgb_ang);
+      block_cm_to_display_space_v3(*but.block, rgb_ang);
     }
 
     immAttr3fv(color, rgb_ang);
@@ -3795,15 +3782,15 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
   immUnbindProgram();
 
   /* fully rounded outline */
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_line_smooth(true);
 
-  immUniformColor3ubv(wcol->outline);
+  immUniformColor3ubv(wcol.outline);
   imm_draw_circle_wire_2d(pos, centx, centy, radius, tot);
 
   immUnbindProgram();
@@ -3812,13 +3799,13 @@ static void draw_but_HSVCIRCLE(Button *but, const uiWidgetColors *wcol, const rc
   GPU_line_smooth(false);
 
   /* cursor */
-  copy_v3_v3(hsv, cpicker->hsv_perceptual);
+  copy_v3_v3(hsv, cpicker.hsv_perceptual);
   color_picker_rgb_to_hsv_compat(rgb_perceptual, hsv);
 
   float xpos, ypos;
-  hsvcircle_pos_from_vals(cpicker, rect, hsv, &xpos, &ypos);
-  const float zoom = 1.0f / but->block->aspect;
-  hsv_cursor(xpos, ypos, zoom, rgb, hsv, but->flag & UI_SELECT);
+  hsvcircle_pos_from_vals(cpicker, rect, hsv, xpos, ypos);
+  const float zoom = 1.0f / but.block->aspect;
+  hsv_cursor(xpos, ypos, zoom, rgb, hsv, but.flag & UI_SELECT);
 }
 
 /** \} */
@@ -3834,11 +3821,11 @@ static void draw_gradient_hsv_to_rgb(
 
   if (display) {
     IMB_colormanagement_color_picking_to_scene_linear_v3(rgb, rgb);
-    IMB_colormanagement_scene_linear_to_display_v3(rgb, display);
+    IMB_colormanagement_scene_linear_to_display_v3(rgb, *display);
   }
 }
 
-void draw_gradient(const rcti *rect,
+void draw_gradient(const rcti &rect,
                    const float hsv[3],
                    const eButGradientType type,
                    const float alpha,
@@ -3902,7 +3889,7 @@ void draw_gradient(const rcti *rect,
   }
 
   /* old below */
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_SMOOTH_COLOR);
@@ -3964,9 +3951,9 @@ void draw_gradient(const rcti *rect,
     }
 
     /* rect */
-    sx1 = rect->xmin + dx * BLI_rcti_size_x(rect);
-    sx2 = rect->xmin + dx_next * BLI_rcti_size_x(rect);
-    sy = rect->ymin;
+    sx1 = rect.xmin + dx * BLI_rcti_size_x(&rect);
+    sx2 = rect.xmin + dx_next * BLI_rcti_size_x(&rect);
+    sy = rect.ymin;
     dy = float(BLI_rcti_size_y(rect)) / 3.0f;
 
     for (a = 0; a < 3; a++, sy += dy) {
@@ -3995,11 +3982,11 @@ void draw_gradient(const rcti *rect,
 }
 
 void hsvcube_pos_from_vals(
-    const ButtonHSVCube *hsv_but, const rcti *rect, const float *hsv, float *r_xp, float *r_yp)
+    const ButtonHSVCube &hsv_but, const rcti &rect, const float *hsv, float &r_xp, float &r_yp)
 {
   float x = 0.0f, y = 0.0f;
 
-  switch (hsv_but->gradient_type) {
+  switch (hsv_but.gradient_type) {
     case GRAD_SV:
       x = hsv[1];
       y = hsv[2];
@@ -4032,76 +4019,76 @@ void hsvcube_pos_from_vals(
     case GRAD_V_ALT:
       x = 0.5f;
       /* exception only for value strip - use the range set in but->min/max */
-      y = (hsv[2] - hsv_but->softmin) / (hsv_but->softmax - hsv_but->softmin);
+      y = (hsv[2] - hsv_but.softmin) / (hsv_but.softmax - hsv_but.softmin);
       break;
     case GRAD_NONE:
       BLI_assert_unreachable();
   }
 
   /* cursor */
-  *r_xp = rect->xmin + x * BLI_rcti_size_x(rect);
-  *r_yp = rect->ymin + y * BLI_rcti_size_y(rect);
+  r_xp = rect.xmin + x * BLI_rcti_size_x(&rect);
+  r_yp = rect.ymin + y * BLI_rcti_size_y(rect);
 }
 
-static void draw_but_HSVCUBE(Button *but, const rcti *rect)
+static void draw_but_HSVCUBE(Button &but, const rcti &rect)
 {
-  const ButtonHSVCube *hsv_but = static_cast<ButtonHSVCube *>(but);
+  const ButtonHSVCube &hsv_but = static_cast<ButtonHSVCube &>(but);
   float rgb[3], rgb_perceptual[3];
   float x = 0.0f, y = 0.0f;
-  const ColorManagedDisplay *display = block_cm_display_get(but->block);
-  ColorPicker *cpicker = static_cast<ColorPicker *>(but->custom_data);
-  float *hsv = cpicker->hsv_perceptual;
+  const ColorManagedDisplay *display = block_cm_display_get(*but.block);
+  const ColorPicker &cpicker = *static_cast<ColorPicker *>(but.custom_data);
+  const float *hsv = cpicker.hsv_perceptual;
   float hsv_n[3];
 
   /* Is this the larger color canvas or narrow color slider? */
-  bool is_canvas = ELEM(hsv_but->gradient_type, GRAD_SV, GRAD_HV, GRAD_HS);
+  bool is_canvas = ELEM(hsv_but.gradient_type, GRAD_SV, GRAD_HV, GRAD_HS);
 
   /* Initialize for compatibility. */
   copy_v3_v3(hsv_n, hsv);
 
   button_v3_get(but, rgb);
   copy_v3_v3(rgb_perceptual, rgb);
-  scene_linear_to_perceptual_space(but, rgb_perceptual);
+  scene_linear_to_perceptual_space(&but, rgb_perceptual);
   rgb_to_hsv_compat_v(rgb_perceptual, hsv_n);
 
-  if (!button_is_color_gamma(but)) {
-    block_cm_to_display_space_v3(but->block, rgb);
+  if (!button_is_color_gamma(&but)) {
+    block_cm_to_display_space_v3(*but.block, rgb);
   }
 
-  draw_gradient(rect, hsv_n, hsv_but->gradient_type, 1.0f, display);
+  draw_gradient(rect, hsv_n, hsv_but.gradient_type, 1.0f, display);
 
-  hsvcube_pos_from_vals(hsv_but, rect, hsv_n, &x, &y);
+  hsvcube_pos_from_vals(hsv_but, rect, hsv_n, x, y);
 
-  const float zoom = 1.0f / but->block->aspect;
+  const float zoom = 1.0f / but.block->aspect;
 
   /* outline */
   const uint pos = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformColor3ub(0, 0, 0);
-  imm_draw_box_wire_2d(pos, (rect->xmin), (rect->ymin), (rect->xmax), (rect->ymax));
+  imm_draw_box_wire_2d(pos, (rect.xmin), (rect.ymin), (rect.xmax), (rect.ymax));
   immUnbindProgram();
 
   if (is_canvas) {
     /* Round cursor in the large square area. */
     float margin = (4.0f * UI_SCALE_FAC);
-    CLAMP(x, rect->xmin + margin, rect->xmax - margin);
-    CLAMP(y, rect->ymin + margin, rect->ymax - margin);
-    hsv_cursor(x, y, zoom, rgb, hsv, but->flag & UI_SELECT);
+    CLAMP(x, rect.xmin + margin, rect.xmax - margin);
+    CLAMP(y, rect.ymin + margin, rect.ymax - margin);
+    hsv_cursor(x, y, zoom, rgb, hsv, but.flag & UI_SELECT);
   }
   else {
     /* Square indicator in the narrow area. */
     rctf rectf;
-    BLI_rctf_rcti_copy(&rectf, rect);
+    BLI_rctf_rcti_copy(rectf, rect);
     const float margin = (2.0f * UI_SCALE_FAC);
-    CLAMP(x, rect->xmin + margin, rect->xmax - margin);
-    CLAMP(y, rect->ymin + margin, rect->ymax - margin);
+    CLAMP(x, rect.xmin + margin, rect.xmax - margin);
+    CLAMP(y, rect.ymin + margin, rect.ymax - margin);
     rectf.ymax += 1;
-    const float cursor_width = std::max(BLI_rctf_size_y(&rectf) * 0.35f, 1.0f);
+    const float cursor_width = std::max(BLI_rctf_size_y(rectf) * 0.35f, 1.0f);
     rectf.xmin = x - cursor_width;
     rectf.xmax = x + cursor_width;
 
-    if (but->flag & UI_SELECT) {
+    if (but.flag & UI_SELECT) {
       /* Make the indicator larger while the mouse button is pressed. */
       rectf.xmin -= U.pixelsize;
       rectf.xmax += U.pixelsize;
@@ -4110,26 +4097,26 @@ static void draw_but_HSVCUBE(Button *but, const rcti *rect)
     }
 
     const float col[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    draw_roundbox_4fv(&rectf, false, 0, col);
+    draw_roundbox_4fv(rectf, false, 0, col);
 
     rectf.xmin += 1.0f;
     rectf.xmax -= 1.0f;
     const float inner[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     const float col2[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    draw_roundbox_4fv_ex(&rectf, col2, nullptr, 0.0f, inner, U.pixelsize, 0.0f);
+    draw_roundbox_4fv_ex(rectf, col2, nullptr, 0.0f, inner, U.pixelsize, 0.0f);
   }
 }
 
 /* vertical 'value' slider, using new widget code */
-static void draw_but_HSV_v(Button *but, const rcti *rect)
+static void draw_but_HSV_v(Button &but, const rcti &rect)
 {
-  const ButtonHSVCube *hsv_but = static_cast<ButtonHSVCube *>(but);
+  const ButtonHSVCube &hsv_but = static_cast<ButtonHSVCube &>(but);
   float rgb[3], hsv[3], v;
 
   button_v3_get(but, rgb);
-  scene_linear_to_perceptual_space(but, rgb);
+  scene_linear_to_perceptual_space(&but, rgb);
 
-  if (hsv_but->gradient_type == GRAD_L_ALT) {
+  if (hsv_but.gradient_type == GRAD_L_ALT) {
     rgb_to_hsl_v(rgb, hsv);
   }
   else {
@@ -4138,30 +4125,30 @@ static void draw_but_HSV_v(Button *but, const rcti *rect)
   v = hsv[2];
 
   /* map v from property range to [0,1] */
-  if (hsv_but->gradient_type == GRAD_V_ALT) {
-    const float min = but->softmin, max = but->softmax;
+  if (hsv_but.gradient_type == GRAD_V_ALT) {
+    const float min = but.softmin, max = but.softmax;
     v = (v - min) / (max - min);
   }
 
   rctf rectf;
-  BLI_rctf_rcti_copy(&rectf, rect);
+  BLI_rctf_rcti_copy(rectf, rect);
 
   const float inner1[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   const float inner2[4] = {0.0f, 0.0f, 0.0f, 1.0f};
   const float outline[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
-  const float outline_width = (BLI_rctf_size_x(&rectf) < 4.0f) ? 0.0f : 1.0f;
-  draw_roundbox_4fv_ex(&rectf, inner1, inner2, U.pixelsize, outline, outline_width, 0.0f);
+  const float outline_width = (BLI_rctf_size_x(rectf) < 4.0f) ? 0.0f : 1.0f;
+  draw_roundbox_4fv_ex(rectf, inner1, inner2, U.pixelsize, outline, outline_width, 0.0f);
 
   /* cursor */
-  float y = rect->ymin + v * BLI_rcti_size_y(rect);
-  CLAMP(y, float(rect->ymin) + (2.0f * UI_SCALE_FAC), float(rect->ymax) - (2.0f * UI_SCALE_FAC));
-  const float cursor_height = std::max(BLI_rctf_size_x(&rectf) * 0.35f, 1.0f);
+  float y = rect.ymin + v * BLI_rcti_size_y(rect);
+  CLAMP(y, float(rect.ymin) + (2.0f * UI_SCALE_FAC), float(rect.ymax) - (2.0f * UI_SCALE_FAC));
+  const float cursor_height = std::max(BLI_rctf_size_x(rectf) * 0.35f, 1.0f);
   rectf.ymin = y - cursor_height;
   rectf.ymax = y + cursor_height;
   float col[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
-  if (but->flag & UI_SELECT) {
+  if (but.flag & UI_SELECT) {
     /* Enlarge the indicator while the mouse button is pressed down. */
     rectf.xmin -= U.pixelsize;
     rectf.xmax += U.pixelsize;
@@ -4169,24 +4156,24 @@ static void draw_but_HSV_v(Button *but, const rcti *rect)
     rectf.ymax += U.pixelsize;
   }
 
-  draw_roundbox_4fv(&rectf, false, 0.0f, col);
+  draw_roundbox_4fv(rectf, false, 0.0f, col);
 
   rectf.ymin += 1.0f;
   rectf.ymax -= 1.0f;
   const float col2[4] = {v, v, v, 1.0f};
-  draw_roundbox_4fv_ex(&rectf, col2, nullptr, 0.0f, inner1, U.pixelsize, 0.0f);
+  draw_roundbox_4fv_ex(rectf, col2, nullptr, 0.0f, inner1, U.pixelsize, 0.0f);
 }
 
 /** Separator line. */
-static void draw_separator(const uiWidgetColors *wcol, Button *but, const rcti *rect)
+static void draw_separator(const uiWidgetColors &wcol, Button &but, const rcti &rect)
 {
-  const ButtonSeparatorLine *but_line = static_cast<ButtonSeparatorLine *>(but);
-  const bool vertical = but_line->is_vertical;
+  const ButtonSeparatorLine &but_line = static_cast<ButtonSeparatorLine &>(but);
+  const bool vertical = but_line.is_vertical;
   const int mid = vertical ? BLI_rcti_cent_x(rect) : BLI_rcti_cent_y(rect);
   const uchar col[4] = {
-      wcol->text[0],
-      wcol->text[1],
-      wcol->text[2],
+      wcol.text[0],
+      wcol.text[1],
+      wcol.text[2],
       30,
   };
 
@@ -4201,12 +4188,12 @@ static void draw_separator(const uiWidgetColors *wcol, Button *but, const rcti *
   immBegin(GPU_PRIM_LINES, 2);
 
   if (vertical) {
-    immVertex2f(pos, mid, rect->ymin);
-    immVertex2f(pos, mid, rect->ymax);
+    immVertex2f(pos, mid, rect.ymin);
+    immVertex2f(pos, mid, rect.ymax);
   }
   else {
-    immVertex2f(pos, rect->xmin, mid);
-    immVertex2f(pos, rect->xmax, mid);
+    immVertex2f(pos, rect.xmin, mid);
+    immVertex2f(pos, rect.xmax, mid);
   }
 
   immEnd();
@@ -4224,26 +4211,26 @@ static void draw_separator(const uiWidgetColors *wcol, Button *but, const rcti *
 
 #define NUM_BUT_PADDING_FACTOR 0.425f
 
-static void widget_numbut_draw(const Button *but,
-                               uiWidgetColors *wcol,
-                               rcti *rect,
+static void widget_numbut_draw(const Button &but,
+                               uiWidgetColors &wcol,
+                               rcti &rect,
                                const float zoom,
-                               const WidgetStateInfo *state,
+                               const WidgetStateInfo &state,
                                int roundboxalign,
                                bool emboss)
 {
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  const int handle_width = min_ii(BLI_rcti_size_x(rect) / 3, BLI_rcti_size_y(rect) * 0.7f);
+  const int handle_width = min_ii(BLI_rcti_size_x(&rect) / 3, BLI_rcti_size_y(rect) * 0.7f);
 
-  if (state->but_flag & UI_SELECT) {
-    std::swap(wcol->shadetop, wcol->shadedown);
+  if (state.but_flag & UI_SELECT) {
+    std::swap(wcol.shadetop, wcol.shadedown);
   }
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   if (!emboss) {
-    round_box_edges(&wtb, roundboxalign, rect, rad);
+    round_box_edges(wtb, roundboxalign, rect, rad);
   }
   else {
     wtb.draw_inner = false;
@@ -4251,8 +4238,8 @@ static void widget_numbut_draw(const Button *but,
   }
 
   /* decoration */
-  if (((state->but_flag & UI_HOVER) || (U.uiflag2 & USER_ALWAYS_SHOW_NUMBER_ARROWS)) &&
-      !state->is_text_input)
+  if (((state.but_flag & UI_HOVER) || (U.uiflag2 & USER_ALWAYS_SHOW_NUMBER_ARROWS)) &&
+      !state.is_text_input)
   {
     uiWidgetColors wcol_zone;
     WidgetBase wtb_zone;
@@ -4260,265 +4247,264 @@ static void widget_numbut_draw(const Button *but,
     int roundboxalign_zone;
 
     /* left arrow zone */
-    widget_init(&wtb_zone);
+    widget_init(wtb_zone);
     wtb_zone.draw_outline = false;
     wtb_zone.draw_emboss = false;
 
-    wcol_zone = *wcol;
-    copy_v3_v3_uchar(wcol_zone.item, wcol->text);
-    if (!(state->but_flag & UI_HOVER)) {
+    wcol_zone = wcol;
+    copy_v3_v3_uchar(wcol_zone.item, wcol.text);
+    if (!(state.but_flag & UI_HOVER)) {
       wcol_zone.item[3] = 180;
     }
-    if (state->but_drawflag & BUT_HOVER_LEFT) {
-      widget_active_color(&wcol_zone);
+    if (state.but_drawflag & BUT_HOVER_LEFT) {
+      widget_active_color(wcol_zone);
     }
 
-    rect_zone = *rect;
-    rect_zone.xmax = rect->xmin + handle_width + U.pixelsize;
+    rect_zone = rect;
+    rect_zone.xmax = rect.xmin + handle_width + U.pixelsize;
     roundboxalign_zone = roundboxalign & ~(CNR_TOP_RIGHT | CNR_BOTTOM_RIGHT);
-    round_box_edges(&wtb_zone, roundboxalign_zone, &rect_zone, rad);
+    round_box_edges(wtb_zone, roundboxalign_zone, rect_zone, rad);
 
-    shape_preset_init_number_arrows(&wtb_zone.tria1, &rect_zone, 0.6f, 'l');
-    widgetbase_draw(&wtb_zone, &wcol_zone);
+    shape_preset_init_number_arrows(wtb_zone.tria1, rect_zone, 0.6f, 'l');
+    widgetbase_draw(wtb_zone, &wcol_zone);
 
     /* right arrow zone */
-    widget_init(&wtb_zone);
+    widget_init(wtb_zone);
     wtb_zone.draw_outline = false;
     wtb_zone.draw_emboss = false;
     wtb_zone.tria1.type = ROUNDBOX_TRIA_ARROWS;
 
-    wcol_zone = *wcol;
-    copy_v3_v3_uchar(wcol_zone.item, wcol->text);
-    if (!(state->but_flag & UI_HOVER)) {
+    wcol_zone = wcol;
+    copy_v3_v3_uchar(wcol_zone.item, wcol.text);
+    if (!(state.but_flag & UI_HOVER)) {
       wcol_zone.item[3] = 180;
     }
-    if (state->but_drawflag & BUT_HOVER_RIGHT) {
-      widget_active_color(&wcol_zone);
+    if (state.but_drawflag & BUT_HOVER_RIGHT) {
+      widget_active_color(wcol_zone);
     }
 
-    rect_zone = *rect;
-    rect_zone.xmin = rect->xmax - handle_width - U.pixelsize;
+    rect_zone = rect;
+    rect_zone.xmin = rect.xmax - handle_width - U.pixelsize;
     roundboxalign_zone = roundboxalign & ~(CNR_TOP_LEFT | CNR_BOTTOM_LEFT);
-    round_box_edges(&wtb_zone, roundboxalign_zone, &rect_zone, rad);
+    round_box_edges(wtb_zone, roundboxalign_zone, rect_zone, rad);
 
-    shape_preset_init_number_arrows(&wtb_zone.tria2, &rect_zone, 0.6f, 'r');
-    widgetbase_draw(&wtb_zone, &wcol_zone);
+    shape_preset_init_number_arrows(wtb_zone.tria2, rect_zone, 0.6f, 'r');
+    widgetbase_draw(wtb_zone, &wcol_zone);
 
     /* middle highlight zone */
-    widget_init(&wtb_zone);
+    widget_init(wtb_zone);
     wtb_zone.draw_outline = false;
     wtb_zone.draw_emboss = false;
 
-    wcol_zone = *wcol;
-    copy_v3_v3_uchar(wcol_zone.item, wcol->text);
-    if ((state->but_flag & UI_HOVER) &&
-        !(state->but_drawflag & (BUT_HOVER_LEFT | BUT_HOVER_RIGHT)))
+    wcol_zone = wcol;
+    copy_v3_v3_uchar(wcol_zone.item, wcol.text);
+    if ((state.but_flag & UI_HOVER) && !(state.but_drawflag & (BUT_HOVER_LEFT | BUT_HOVER_RIGHT)))
     {
-      widget_active_color(&wcol_zone);
+      widget_active_color(wcol_zone);
     }
 
-    rect_zone = *rect;
-    rect_zone.xmin = rect->xmin + handle_width - U.pixelsize;
-    rect_zone.xmax = rect->xmax - handle_width + U.pixelsize;
-    round_box_edges(&wtb_zone, 0, &rect_zone, 0);
-    widgetbase_draw(&wtb_zone, &wcol_zone);
+    rect_zone = rect;
+    rect_zone.xmin = rect.xmin + handle_width - U.pixelsize;
+    rect_zone.xmax = rect.xmax - handle_width + U.pixelsize;
+    round_box_edges(wtb_zone, 0, rect_zone, 0);
+    widgetbase_draw(wtb_zone, &wcol_zone);
 
     /* outline */
     wtb.draw_inner = false;
     wtb.draw_emboss = draw_emboss(but);
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
   }
   else {
     /* inner and outline */
     wtb.draw_emboss = draw_emboss(but);
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
   }
 
-  if (!state->is_text_input) {
+  if (!state.is_text_input) {
     const float text_padding = NUM_BUT_PADDING_FACTOR * BLI_rcti_size_y(rect);
 
-    rect->xmin += text_padding;
-    rect->xmax -= text_padding;
+    rect.xmin += text_padding;
+    rect.xmax -= text_padding;
   }
 }
 
 static void widget_numbut(Button *but,
-                          uiWidgetColors *wcol,
-                          rcti *rect,
-                          const WidgetStateInfo *state,
+                          uiWidgetColors &wcol,
+                          rcti &rect,
+                          const WidgetStateInfo &state,
                           int roundboxalign,
                           const float zoom)
 {
-  widget_numbut_draw(but, wcol, rect, zoom, state, roundboxalign, false);
+  widget_numbut_draw(*but, wcol, rect, zoom, state, roundboxalign, false);
 }
 
-static void widget_menubut(uiWidgetColors *wcol,
-                           rcti *rect,
-                           const WidgetStateInfo *state,
+static void widget_menubut(uiWidgetColors &wcol,
+                           rcti &rect,
+                           const WidgetStateInfo &state,
                            int roundboxalign,
                            const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
   /* decoration */
-  shape_preset_trias_from_rect_menu(&wtb.tria1, rect);
+  shape_preset_trias_from_rect_menu(wtb.tria1, rect);
   /* copy size and center to 2nd tria */
   wtb.tria2 = wtb.tria1;
 
-  if (ELEM(state->emboss, EmbossType::NoneOrStatus, EmbossType::None)) {
+  if (ELEM(state.emboss, EmbossType::NoneOrStatus, EmbossType::None)) {
     wtb.draw_inner = false;
     wtb.draw_outline = false;
     wtb.draw_emboss = false;
   }
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   /* text space, arrows are about 0.6 height of button */
-  rect->xmax -= (6 * BLI_rcti_size_y(rect)) / 10;
+  rect.xmax -= (6 * BLI_rcti_size_y(rect)) / 10;
 }
 
 /**
  * Draw menu buttons still with triangles when field is not embossed
  */
-static void widget_menubut_embossn(const Button * /*but*/,
-                                   uiWidgetColors *wcol,
-                                   rcti *rect,
-                                   const WidgetStateInfo * /*state*/,
+static void widget_menubut_embossn(const Button & /*but*/,
+                                   const uiWidgetColors *wcol,
+                                   const rcti &rect,
+                                   const WidgetStateInfo & /*state*/,
                                    int /*roundboxalign*/)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
   wtb.draw_inner = false;
   wtb.draw_outline = false;
 
   /* decoration */
-  shape_preset_trias_from_rect_menu(&wtb.tria1, rect);
+  shape_preset_trias_from_rect_menu(wtb.tria1, rect);
   /* copy size and center to 2nd tria */
   wtb.tria2 = wtb.tria1;
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, wcol);
 }
 
 /**
  * Draw number buttons still with triangles when field is not embossed
  */
-static void widget_numbut_embossn(const Button *but,
-                                  uiWidgetColors *wcol,
-                                  rcti *rect,
-                                  const WidgetStateInfo *state,
+static void widget_numbut_embossn(const Button &but,
+                                  uiWidgetColors &wcol,
+                                  rcti &rect,
+                                  const WidgetStateInfo &state,
                                   int roundboxalign,
                                   const float zoom)
 {
   widget_numbut_draw(but, wcol, rect, zoom, state, roundboxalign, true);
 }
 
-void draw_widget_scroll(uiWidgetColors *wcol, const rcti *rect, const rcti *slider, int state)
+void draw_widget_scroll(uiWidgetColors &wcol, const rcti &rect, const rcti &slider, int state)
 {
   WidgetBase wtb;
 
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* determine horizontal/vertical */
-  const bool horizontal = (BLI_rcti_size_x(rect) > BLI_rcti_size_y(rect));
+  const bool horizontal = (BLI_rcti_size_x(&rect) > BLI_rcti_size_y(rect));
 
-  const float rad = (horizontal) ? wcol->roundness * BLI_rcti_size_y(rect) :
-                                   wcol->roundness * BLI_rcti_size_x(rect);
+  const float rad = (horizontal) ? wcol.roundness * BLI_rcti_size_y(rect) :
+                                   wcol.roundness * BLI_rcti_size_x(&rect);
 
   wtb.uniform_params.shade_dir = (horizontal) ? 1.0f : 0.0;
 
   /* draw back part, colors swapped and shading inverted */
   if (horizontal) {
-    std::swap(wcol->shadetop, wcol->shadedown);
+    std::swap(wcol.shadetop, wcol.shadedown);
   }
 
-  round_box_edges(&wtb, CNR_ALL, rect, rad);
-  widgetbase_draw(&wtb, wcol);
+  round_box_edges(wtb, CNR_ALL, rect, rad);
+  widgetbase_draw(wtb, &wcol);
 
   /* slider */
-  if ((BLI_rcti_size_x(slider) < 2) || (BLI_rcti_size_y(slider) < 2)) {
+  if ((BLI_rcti_size_x(&slider) < 2) || (BLI_rcti_size_y(slider) < 2)) {
     /* pass */
   }
   else {
-    std::swap(wcol->shadetop, wcol->shadedown);
+    std::swap(wcol.shadetop, wcol.shadedown);
 
-    copy_v4_v4_uchar(wcol->inner, wcol->item);
+    copy_v4_v4_uchar(wcol.inner, wcol.item);
 
-    if (wcol->shadetop > wcol->shadedown) {
-      wcol->shadetop += 20; /* XXX violates themes... */
+    if (wcol.shadetop > wcol.shadedown) {
+      wcol.shadetop += 20; /* XXX violates themes... */
     }
     else {
-      wcol->shadedown += 20;
+      wcol.shadedown += 20;
     }
 
     if (state & SCROLL_PRESSED) {
-      wcol->inner[0] = wcol->inner[0] >= 250 ? 255 : wcol->inner[0] + 5;
-      wcol->inner[1] = wcol->inner[1] >= 250 ? 255 : wcol->inner[1] + 5;
-      wcol->inner[2] = wcol->inner[2] >= 250 ? 255 : wcol->inner[2] + 5;
+      wcol.inner[0] = wcol.inner[0] >= 250 ? 255 : wcol.inner[0] + 5;
+      wcol.inner[1] = wcol.inner[1] >= 250 ? 255 : wcol.inner[1] + 5;
+      wcol.inner[2] = wcol.inner[2] >= 250 ? 255 : wcol.inner[2] + 5;
     }
 
     /* draw */
     wtb.draw_emboss = false; /* only emboss once */
 
-    round_box_edges(&wtb, CNR_ALL, slider, rad);
+    round_box_edges(wtb, CNR_ALL, slider, rad);
 
     if (state & SCROLL_ARROWS) {
-      const uchar lightness = srgb_to_grayscale_byte(wcol->item);
+      const uchar lightness = srgb_to_grayscale_byte(wcol.item);
       if (lightness > 70) {
-        wcol->item[0] = 0;
-        wcol->item[1] = 0;
-        wcol->item[2] = 0;
-        wcol->item[3] = 128;
+        wcol.item[0] = 0;
+        wcol.item[1] = 0;
+        wcol.item[2] = 0;
+        wcol.item[3] = 128;
       }
       else {
-        wcol->item[0] = 255;
-        wcol->item[1] = 255;
-        wcol->item[2] = 255;
-        wcol->item[3] = 128;
+        wcol.item[0] = 255;
+        wcol.item[1] = 255;
+        wcol.item[2] = 255;
+        wcol.item[3] = 128;
       }
 
       if (horizontal) {
-        rcti slider_inset = *slider;
+        rcti slider_inset = slider;
         slider_inset.xmin += 0.05 * U.widget_unit;
         slider_inset.xmax -= 0.05 * U.widget_unit;
-        shape_preset_init_scroll_circle(&wtb.tria1, &slider_inset, 0.6f, 'l');
-        shape_preset_init_scroll_circle(&wtb.tria2, &slider_inset, 0.6f, 'r');
+        shape_preset_init_scroll_circle(wtb.tria1, slider_inset, 0.6f, 'l');
+        shape_preset_init_scroll_circle(wtb.tria2, slider_inset, 0.6f, 'r');
       }
       else {
-        shape_preset_init_scroll_circle(&wtb.tria1, slider, 0.6f, 'b');
-        shape_preset_init_scroll_circle(&wtb.tria2, slider, 0.6f, 't');
+        shape_preset_init_scroll_circle(wtb.tria1, slider, 0.6f, 'b');
+        shape_preset_init_scroll_circle(wtb.tria2, slider, 0.6f, 't');
       }
     }
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
   }
 }
 
 static void widget_scroll(Button *but,
-                          uiWidgetColors *wcol,
-                          rcti *rect,
-                          const WidgetStateInfo *state,
+                          uiWidgetColors &wcol,
+                          rcti &rect,
+                          const WidgetStateInfo &state,
                           int /*roundboxalign*/,
                           const float /*zoom*/)
 {
-  const ButtonScrollBar *but_scroll = reinterpret_cast<const ButtonScrollBar *>(but);
-  const float height = but_scroll->visual_height;
+  const ButtonScrollBar &but_scroll = *reinterpret_cast<const ButtonScrollBar *>(but);
+  const float height = but_scroll.visual_height;
 
   /* calculate slider part */
-  const float value = float(button_value_get(but));
+  const float value = float(button_value_get(*but));
 
   const float size = max_ff((but->softmax + height - but->softmin), 2.0f);
 
   /* position */
-  rcti rect1 = *rect;
+  rcti rect1 = rect;
 
   /* determine horizontal/vertical */
-  const bool horizontal = (BLI_rcti_size_x(rect) > BLI_rcti_size_y(rect));
+  const bool horizontal = (BLI_rcti_size_x(&rect) > BLI_rcti_size_y(rect));
 
   if (horizontal) {
-    const float fac = BLI_rcti_size_x(rect) / size;
+    const float fac = BLI_rcti_size_x(&rect) / size;
     rect1.xmin = rect1.xmin + ceilf(fac * (value - but->softmin));
     rect1.xmax = rect1.xmin + ceilf(fac * (height - but->softmin));
 
@@ -4528,9 +4514,9 @@ static void widget_scroll(Button *but,
     if (BLI_rcti_size_x(&rect1) < min) {
       rect1.xmax = rect1.xmin + min;
 
-      if (rect1.xmax > rect->xmax) {
-        rect1.xmax = rect->xmax;
-        rect1.xmin = max_ii(rect1.xmax - min, rect->xmin);
+      if (rect1.xmax > rect.xmax) {
+        rect1.xmax = rect.xmax;
+        rect1.xmin = max_ii(rect1.xmax - min, rect.xmin);
       }
     }
   }
@@ -4540,35 +4526,35 @@ static void widget_scroll(Button *but,
     rect1.ymin = rect1.ymax - ceilf(fac * (height - but->softmin));
 
     /* Ensure minimum size. */
-    const float min = BLI_rcti_size_x(rect);
+    const float min = BLI_rcti_size_x(&rect);
 
-    if (BLI_rcti_size_y(&rect1) < min) {
+    if (BLI_rcti_size_y(rect1) < min) {
       rect1.ymax = rect1.ymin + min;
 
-      if (rect1.ymax > rect->ymax) {
-        rect1.ymax = rect->ymax;
-        rect1.ymin = max_ii(rect1.ymax - min, rect->ymin);
+      if (rect1.ymax > rect.ymax) {
+        rect1.ymax = rect.ymax;
+        rect1.ymin = max_ii(rect1.ymax - min, rect.ymin);
       }
     }
   }
 
-  draw_widget_scroll(wcol, rect, &rect1, (state->but_flag & UI_SELECT) ? SCROLL_PRESSED : 0);
+  draw_widget_scroll(wcol, rect, rect1, (state.but_flag & UI_SELECT) ? SCROLL_PRESSED : 0);
 }
 
-static void widget_progress_type_bar(ButtonProgress *but_progress,
-                                     uiWidgetColors *wcol,
-                                     rcti *rect,
+static void widget_progress_type_bar(const ButtonProgress &but_progress,
+                                     uiWidgetColors &wcol,
+                                     const rcti &rect,
                                      int roundboxalign,
                                      const float zoom)
 {
-  rcti rect_prog = *rect, rect_bar = *rect;
+  rcti rect_prog = rect, rect_bar = rect;
 
   WidgetBase wtb, wtb_bar;
-  widget_init(&wtb);
-  widget_init(&wtb_bar);
+  widget_init(wtb);
+  widget_init(wtb_bar);
 
   /* round corners */
-  const float factor = but_progress->progress_factor;
+  const float factor = but_progress.progress_factor;
   const float ofs = widget_radius_from_zoom(zoom, wcol);
   float w = factor * BLI_rcti_size_x(&rect_prog);
 
@@ -4577,35 +4563,35 @@ static void widget_progress_type_bar(ButtonProgress *but_progress,
 
   rect_bar.xmax = rect_bar.xmin + w;
 
-  round_box_edges(&wtb, roundboxalign, &rect_prog, ofs);
-  round_box_edges(&wtb_bar, roundboxalign, &rect_bar, ofs);
+  round_box_edges(wtb, roundboxalign, rect_prog, ofs);
+  round_box_edges(wtb_bar, roundboxalign, rect_bar, ofs);
 
   wtb.draw_outline = true;
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   /* "slider" bar color */
-  copy_v3_v3_uchar(wcol->inner, wcol->item);
-  widgetbase_draw(&wtb_bar, wcol);
+  copy_v3_v3_uchar(wcol.inner, wcol.item);
+  widgetbase_draw(wtb_bar, &wcol);
 }
 
 /**
  * Used for both ring & pie types.
  */
-static void widget_progress_type_ring(ButtonProgress *but_progress,
-                                      uiWidgetColors *wcol,
-                                      rcti *rect)
+static void widget_progress_type_ring(const ButtonProgress &but_progress,
+                                      const uiWidgetColors &wcol,
+                                      rcti &rect)
 {
   const float ring_width = 0.6; /* 0.0 would be a pie. */
-  const float outer_rad = (rect->ymax - rect->ymin) / 2.0f;
+  const float outer_rad = (rect.ymax - rect.ymin) / 2.0f;
   const float inner_rad = outer_rad * ring_width;
-  const float x = rect->xmin + outer_rad;
-  const float y = rect->ymin + outer_rad;
+  const float x = rect.xmin + outer_rad;
+  const float y = rect.ymin + outer_rad;
   const float start = 0.0f;
-  const float end = but_progress->progress_factor * 360.0f;
-  GPUVertFormat *format = immVertexFormat();
+  const float end = but_progress.progress_factor * 360.0f;
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-  immUniformColor3ubvAlpha(wcol->item, 255 / UI_PIXEL_AA_JITTER * 2);
+  immUniformColor3ubvAlpha(wcol.item, 255 / UI_PIXEL_AA_JITTER * 2);
   GPU_blend(GPU_BLEND_ALPHA);
 
   for (int i = 0; i < UI_PIXEL_AA_JITTER; i++) {
@@ -4620,20 +4606,20 @@ static void widget_progress_type_ring(ButtonProgress *but_progress,
   }
   immUnbindProgram();
 
-  if (but_progress->drawstr[0]) {
-    rect->xmin += UI_UNIT_X;
+  if (but_progress.drawstr[0]) {
+    rect.xmin += UI_UNIT_X;
   }
 }
 
 static void widget_progress_indicator(Button *but,
-                                      uiWidgetColors *wcol,
-                                      rcti *rect,
-                                      const WidgetStateInfo * /*state*/,
+                                      uiWidgetColors &wcol,
+                                      rcti &rect,
+                                      const WidgetStateInfo & /*state*/,
                                       int roundboxalign,
                                       const float zoom)
 {
-  ButtonProgress *but_progress = static_cast<ButtonProgress *>(but);
-  switch (but_progress->progress_type) {
+  const ButtonProgress &but_progress = *static_cast<ButtonProgress *>(but);
+  switch (but_progress.progress_type) {
     case ButProgressType::Bar: {
       widget_progress_type_bar(but_progress, wcol, rect, roundboxalign, zoom);
       break;
@@ -4646,9 +4632,9 @@ static void widget_progress_indicator(Button *but,
 }
 
 static void widget_nodesocket(Button *but,
-                              uiWidgetColors * /*wcol*/,
-                              rcti *rect,
-                              const WidgetStateInfo * /*state*/,
+                              uiWidgetColors & /*wcol*/,
+                              rcti &rect,
+                              const WidgetStateInfo & /*state*/,
                               int /*roundboxalign*/,
                               const float zoom)
 {
@@ -4673,7 +4659,7 @@ static void widget_nodesocket(Button *but,
   widgetbase_draw_cache_flush();
   GPU_blend(GPU_BLEND_NONE);
 
-  ed::space_node::node_draw_nodesocket(&socket_rect,
+  ed::space_node::node_draw_nodesocket(socket_rect,
                                        socket_color,
                                        outline_color,
                                        U.pixelsize,
@@ -4682,44 +4668,44 @@ static void widget_nodesocket(Button *but,
 }
 
 static void widget_numslider(Button *but,
-                             uiWidgetColors *wcol,
-                             rcti *rect,
-                             const WidgetStateInfo *state,
+                             uiWidgetColors &wcol,
+                             rcti &rect,
+                             const WidgetStateInfo &state,
                              int roundboxalign,
                              const float zoom)
 {
   WidgetBase wtb, wtb1;
-  widget_init(&wtb);
-  widget_init(&wtb1);
+  widget_init(wtb);
+  widget_init(wtb1);
 
   /* Backdrop first. */
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
   wtb.draw_outline = false;
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   /* Draw slider part only when not in text editing. */
-  if (!state->is_text_input && !(but->drawflag & BUT_INDETERMINATE)) {
+  if (!state.is_text_input && !(but->drawflag & BUT_INDETERMINATE)) {
     int roundboxalign_slider = roundboxalign;
 
     uchar outline[3];
-    copy_v3_v3_uchar(outline, wcol->outline);
-    copy_v3_v3_uchar(wcol->outline, wcol->item);
-    copy_v3_v3_uchar(wcol->inner, wcol->item);
+    copy_v3_v3_uchar(outline, wcol.outline);
+    copy_v3_v3_uchar(wcol.outline, wcol.item);
+    copy_v3_v3_uchar(wcol.inner, wcol.item);
 
-    if (!(state->but_flag & UI_SELECT)) {
-      std::swap(wcol->shadetop, wcol->shadedown);
+    if (!(state.but_flag & UI_SELECT)) {
+      std::swap(wcol.shadetop, wcol.shadedown);
     }
 
-    rcti rect1 = *rect;
+    rcti rect1 = rect;
     float factor, factor_ui;
     float factor_discard = 1.0f; /* No discard. */
-    const float value = float(button_value_get(but));
+    const float value = float(button_value_get(*but));
     const float softmin = but->softmin;
     const float softmax = but->softmax;
     const float softrange = softmax - softmin;
-    const PropertyScaleType scale_type = button_scale_type(but);
+    const PropertyScaleType scale_type = button_scale_type(*but);
 
     switch (scale_type) {
       case PROP_SCALE_LINEAR: {
@@ -4742,7 +4728,7 @@ static void widget_numslider(Button *but,
       }
     }
 
-    const float width = float(BLI_rcti_size_x(rect));
+    const float width = float(BLI_rcti_size_x(&rect));
     factor_ui = factor * width;
     /* The rectangle width needs to be at least twice the corner radius for the round corners
      * to be drawn properly. */
@@ -4764,16 +4750,16 @@ static void widget_numslider(Button *but,
       factor_discard = factor_ui / min_width;
     }
 
-    round_box_edges(&wtb1, roundboxalign_slider, &rect1, rad);
+    round_box_edges(wtb1, roundboxalign_slider, rect1, rad);
     wtb1.draw_outline = false;
     wtb1.draw_emboss = false;
-    widgetbase_set_uniform_discard_factor(&wtb1, factor_discard);
-    widgetbase_draw(&wtb1, wcol);
+    widgetbase_set_uniform_discard_factor(wtb1, factor_discard);
+    widgetbase_draw(wtb1, &wcol);
 
-    copy_v3_v3_uchar(wcol->outline, outline);
+    copy_v3_v3_uchar(wcol.outline, outline);
 
-    if (!(state->but_flag & UI_SELECT)) {
-      std::swap(wcol->shadetop, wcol->shadedown);
+    if (!(state.but_flag & UI_SELECT)) {
+      std::swap(wcol.shadetop, wcol.shadedown);
     }
   }
 
@@ -4781,14 +4767,14 @@ static void widget_numslider(Button *but,
   wtb.draw_outline = true;
   wtb.draw_inner = false;
   wtb.draw_emboss = false;
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   /* Add space at either side of the button so text aligns with number-buttons
    * (which have arrow icons). */
-  if (!state->is_text_input) {
+  if (!state.is_text_input) {
     const float text_padding = NUM_BUT_PADDING_FACTOR * BLI_rcti_size_y(rect);
-    rect->xmax -= text_padding;
-    rect->xmin += text_padding;
+    rect.xmax -= text_padding;
+    rect.xmin += text_padding;
   }
 }
 
@@ -4796,14 +4782,14 @@ static void widget_numslider(Button *but,
 #define SWATCH_KEYED_BORDER 3
 
 static void widget_swatch(Button *but,
-                          uiWidgetColors *wcol,
-                          rcti *rect,
-                          const WidgetStateInfo *state,
+                          uiWidgetColors &wcol,
+                          rcti &rect,
+                          const WidgetStateInfo &state,
                           int roundboxalign,
                           const float zoom)
 {
   BLI_assert(but->type == ButtonType::Color);
-  ButtonColor *color_but = static_cast<ButtonColor *>(but);
+  const ButtonColor &color_but = *static_cast<ButtonColor *>(but);
   float col[4];
 
   col[3] = 1.0f;
@@ -4811,41 +4797,41 @@ static void widget_swatch(Button *but,
   if (but->rnaprop) {
     BLI_assert(but->rnaindex == -1);
 
-    if (RNA_property_array_length(&but->rnapoin, but->rnaprop) >= 4) {
+    if (RNA_property_array_length(&but->rnapoin, *but->rnaprop) >= 4) {
       col[3] = RNA_property_float_get_index(&but->rnapoin, but->rnaprop, 3);
     }
   }
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
-  button_v3_get(but, col);
+  button_v3_get(*but, col);
 
   if (but->drawflag & BUT_INDETERMINATE) {
     col[0] = col[1] = col[2] = col[3] = 0.5f;
   }
 
-  if ((state->but_flag &
+  if ((state.but_flag &
        (BUT_ANIMATED | BUT_ANIMATED_KEY | BUT_DRIVEN | BUT_OVERRIDDEN | BUT_REDALERT)) ||
-      (state->but_drawflag & BUT_ANIMATED_CHANGED))
+      (state.but_drawflag & BUT_ANIMATED_CHANGED))
   {
     /* draw based on state - color for keyed etc */
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
 
     /* inset to draw swatch color */
-    rect->xmin += SWATCH_KEYED_BORDER;
-    rect->xmax -= SWATCH_KEYED_BORDER;
-    rect->ymin += SWATCH_KEYED_BORDER;
-    rect->ymax -= SWATCH_KEYED_BORDER;
+    rect.xmin += SWATCH_KEYED_BORDER;
+    rect.xmax -= SWATCH_KEYED_BORDER;
+    rect.ymin += SWATCH_KEYED_BORDER;
+    rect.ymax -= SWATCH_KEYED_BORDER;
 
-    round_box_edges(&wtb, roundboxalign, rect, rad);
+    round_box_edges(wtb, roundboxalign, rect, rad);
   }
 
   if (!button_is_color_gamma(but)) {
-    block_cm_to_display_space_v3(but->block, col);
+    block_cm_to_display_space_v3(*but->block, col);
   }
 
   const bool show_alpha_checkers = col[3] < 1.0f;
@@ -4856,12 +4842,12 @@ static void widget_swatch(Button *but,
    * here as the effects of widget_type_color_disabled() are overwritten. */
   col[3] *= widget_alpha_factor(state);
 
-  widgetbase_draw_color(&wtb, wcol, col, show_alpha_checkers);
-  if (color_but->is_palette_color &&
-      (id_cast<Palette *>(but->rnapoin.owner_id))->active_color == color_but->palette_color_index)
+  widgetbase_draw_color(wtb, wcol, col, show_alpha_checkers);
+  if (color_but.is_palette_color &&
+      (id_cast<Palette *>(but->rnapoin.owner_id))->active_color == color_but.palette_color_index)
   {
-    const float width = rect->xmax - rect->xmin;
-    const float height = rect->ymax - rect->ymin;
+    const float width = rect.xmax - rect.xmin;
+    const float height = rect.ymax - rect.ymin;
     /* find color luminance and change it slightly */
     float bw = srgb_to_grayscale(col);
 
@@ -4878,9 +4864,9 @@ static void widget_swatch(Button *but,
 
     immUniformColor3f(bw, bw, bw);
     immBegin(GPU_PRIM_TRIS, 3);
-    immVertex2f(pos, rect->xmin + 0.1f * width, rect->ymin + 0.9f * height);
-    immVertex2f(pos, rect->xmin + 0.1f * width, rect->ymin + 0.5f * height);
-    immVertex2f(pos, rect->xmin + 0.5f * width, rect->ymin + 0.9f * height);
+    immVertex2f(pos, rect.xmin + 0.1f * width, rect.ymin + 0.9f * height);
+    immVertex2f(pos, rect.xmin + 0.1f * width, rect.ymin + 0.5f * height);
+    immVertex2f(pos, rect.xmin + 0.5f * width, rect.ymin + 0.9f * height);
     immEnd();
 
     immUnbindProgram();
@@ -4888,141 +4874,141 @@ static void widget_swatch(Button *but,
 }
 
 static void widget_unitvec(Button *but,
-                           uiWidgetColors *wcol,
-                           rcti *rect,
-                           const WidgetStateInfo * /*state*/,
+                           uiWidgetColors &wcol,
+                           rcti &rect,
+                           const WidgetStateInfo & /*state*/,
                            int /*roundboxalign*/,
                            const float zoom)
 {
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  draw_but_UNITVEC(but, wcol, rect, rad);
+  draw_but_UNITVEC(*but, wcol, rect, rad);
 }
 
 static void widget_icon_has_anim(Button *but,
-                                 uiWidgetColors *wcol,
-                                 rcti *rect,
-                                 const WidgetStateInfo *state,
+                                 uiWidgetColors &wcol,
+                                 rcti &rect,
+                                 const WidgetStateInfo &state,
                                  int roundboxalign,
                                  const float zoom)
 {
-  if (state->but_flag &
+  if (state.but_flag &
           (BUT_ANIMATED | BUT_ANIMATED_KEY | BUT_DRIVEN | BUT_OVERRIDDEN | BUT_REDALERT) &&
       but->emboss != EmbossType::None)
   {
     WidgetBase wtb;
-    widget_init(&wtb);
+    widget_init(wtb);
     wtb.draw_outline = false;
 
     const float rad = widget_radius_from_zoom(zoom, wcol);
-    round_box_edges(&wtb, CNR_ALL, rect, rad);
-    widgetbase_draw(&wtb, wcol);
+    round_box_edges(wtb, CNR_ALL, rect, rad);
+    widgetbase_draw(wtb, &wcol);
   }
   else if (but->type == ButtonType::Num) {
     /* Draw number buttons still with left/right
      * triangles when field is not embossed */
-    widget_numbut_embossn(but, wcol, rect, state, roundboxalign, zoom);
+    widget_numbut_embossn(*but, wcol, rect, state, roundboxalign, zoom);
   }
   else if (but->type == ButtonType::Menu) {
     /* Draw menu buttons still with down arrow. */
-    widget_menubut_embossn(but, wcol, rect, state, roundboxalign);
+    widget_menubut_embossn(*but, &wcol, rect, state, roundboxalign);
   }
   else if (but->type == ButtonType::Text && static_cast<ButtonText *>(but)->use_label_style) {
-    if (state->but_flag & UI_HOVER && !(state->but_flag & UI_SELECT)) {
-      theme::get_color_3ubv(TH_TEXT_HI, wcol->text);
+    if (state.but_flag & UI_HOVER && !(state.but_flag & UI_SELECT)) {
+      theme::get_color_3ubv(TH_TEXT_HI, wcol.text);
     }
   }
 }
 
-static void widget_textbut(uiWidgetColors *wcol,
-                           rcti *rect,
-                           const WidgetStateInfo *state,
+static void widget_textbut(uiWidgetColors &wcol,
+                           rcti &rect,
+                           const WidgetStateInfo &state,
                            int roundboxalign,
                            const float zoom)
 {
-  if (state->but_flag & UI_SELECT) {
-    std::swap(wcol->shadetop, wcol->shadedown);
+  if (state.but_flag & UI_SELECT) {
+    std::swap(wcol.shadetop, wcol.shadedown);
   }
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
-static void widget_menuiconbut(uiWidgetColors *wcol,
-                               rcti *rect,
-                               const WidgetStateInfo * /*state*/,
+static void widget_menuiconbut(uiWidgetColors &wcol,
+                               rcti &rect,
+                               const WidgetStateInfo & /*state*/,
                                int roundboxalign,
                                const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
   /* decoration */
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
-static void widget_pulldownbut(uiWidgetColors *wcol,
-                               rcti *rect,
-                               const WidgetStateInfo *state,
+static void widget_pulldownbut(uiWidgetColors &wcol,
+                               rcti &rect,
+                               const WidgetStateInfo &state,
                                int roundboxalign,
                                const float zoom)
 {
   float back[4];
   theme::get_color_4fv(TH_BACK, back);
 
-  if ((state->but_flag & UI_HOVER) || (back[3] < 1.0f)) {
+  if ((state.but_flag & UI_HOVER) || (back[3] < 1.0f)) {
     WidgetBase wtb;
     const float rad = widget_radius_from_zoom(zoom, wcol);
 
-    if (state->but_flag & UI_HOVER) {
-      copy_v4_v4_uchar(wcol->inner, wcol->inner_sel);
-      copy_v3_v3_uchar(wcol->text, wcol->text_sel);
+    if (state.but_flag & UI_HOVER) {
+      copy_v4_v4_uchar(wcol.inner, wcol.inner_sel);
+      copy_v3_v3_uchar(wcol.text, wcol.text_sel);
     }
     else {
-      wcol->inner[3] *= 1.0f - back[3];
-      wcol->outline[3] = 0.0f;
+      wcol.inner[3] *= 1.0f - back[3];
+      wcol.outline[3] = 0.0f;
     }
 
-    widget_init(&wtb);
+    widget_init(wtb);
 
     /* half rounded */
-    round_box_edges(&wtb, roundboxalign, rect, rad);
+    round_box_edges(wtb, roundboxalign, rect, rad);
 
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
   }
 }
 
-static void widget_menu_itembut(uiWidgetColors *wcol,
-                                rcti *rect,
-                                const WidgetStateInfo * /*state*/,
+static void widget_menu_itembut(uiWidgetColors &wcol,
+                                rcti &rect,
+                                const WidgetStateInfo & /*state*/,
                                 int /*roundboxalign*/,
                                 const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* Padding on the sides. */
   const float padding = zoom * 0.125f * U.widget_unit;
-  rect->xmin += padding;
-  rect->xmax -= padding;
+  rect.xmin += padding;
+  rect.xmax -= padding;
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
 
-  round_box_edges(&wtb, CNR_ALL, rect, rad);
+  round_box_edges(wtb, CNR_ALL, rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
-static void widget_menu_itembut_unpadded(uiWidgetColors *wcol,
-                                         rcti *rect,
-                                         const WidgetStateInfo * /*state*/,
+static void widget_menu_itembut_unpadded(uiWidgetColors &wcol,
+                                         rcti &rect,
+                                         const WidgetStateInfo & /*state*/,
                                          int /*roundboxalign*/,
                                          const float zoom)
 {
@@ -5031,88 +5017,88 @@ static void widget_menu_itembut_unpadded(uiWidgetColors *wcol,
    * padding on the sides like the normal menu item. */
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* No outline. */
   wtb.draw_outline = false;
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, CNR_ALL, rect, rad);
+  round_box_edges(wtb, CNR_ALL, rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
 static void widget_menu_pie_itembut(Button *but,
-                                    uiWidgetColors *wcol,
-                                    rcti *rect,
-                                    const WidgetStateInfo * /*state*/,
+                                    uiWidgetColors &wcol,
+                                    rcti &rect,
+                                    const WidgetStateInfo & /*state*/,
                                     int /*roundboxalign*/,
                                     const float zoom)
 {
   const float fac = but->block->pie_data ? but->block->pie_data->alphafac : 1.0f;
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   wtb.draw_emboss = false;
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, CNR_ALL, rect, rad);
+  round_box_edges(wtb, CNR_ALL, rect, rad);
 
-  wcol->inner[3] *= fac;
-  wcol->inner_sel[3] *= fac;
-  wcol->item[3] *= fac;
-  wcol->text[3] *= fac;
-  wcol->text_sel[3] *= fac;
-  wcol->outline[3] *= fac;
+  wcol.inner[3] *= fac;
+  wcol.inner_sel[3] *= fac;
+  wcol.item[3] *= fac;
+  wcol.text[3] *= fac;
+  wcol.text_sel[3] *= fac;
+  wcol.outline[3] *= fac;
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
 static void widget_list_itembut(Button *but,
-                                uiWidgetColors *wcol,
-                                rcti *rect,
-                                const WidgetStateInfo *state,
+                                uiWidgetColors &wcol,
+                                rcti &rect,
+                                const WidgetStateInfo &state,
                                 int /*roundboxalign*/,
                                 const float zoom)
 {
-  rcti draw_rect = *rect;
-  bool is_selected = state->but_flag & UI_SELECT;
+  rcti draw_rect = rect;
+  bool is_selected = state.but_flag & UI_SELECT;
 
   if (but->type == ButtonType::ViewItem) {
-    ButtonViewItem *item_but = static_cast<ButtonViewItem *>(but);
-    AbstractViewItem &view_item = *item_but->view_item;
+    const ButtonViewItem &item_but = *static_cast<ButtonViewItem *>(but);
+    const AbstractViewItem &view_item = *item_but.view_item;
 
     if (!view_item.is_active() && view_item.is_selected()) {
-      copy_v4_v4_uchar(wcol->inner, wcol->inner_sel);
-      theme::color_blend_3ubv_3ubv(wcol->inner, wcol->outline, 0.5);
+      copy_v4_v4_uchar(wcol.inner, wcol.inner_sel);
+      theme::color_blend_3ubv_3ubv(wcol.inner, wcol.outline, 0.5);
       is_selected = true;
     }
-    if (item_but->draw_width > 0) {
-      BLI_rcti_resize_x(&draw_rect, zoom * item_but->draw_width);
+    if (item_but.draw_width > 0) {
+      BLI_rcti_resize_x(draw_rect, zoom * item_but.draw_width);
     }
-    if (item_but->draw_height > 0) {
-      BLI_rcti_resize_y(&draw_rect, zoom * item_but->draw_height);
+    if (item_but.draw_height > 0) {
+      BLI_rcti_resize_y(draw_rect, zoom * item_but.draw_height);
     }
   }
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, CNR_ALL, &draw_rect, rad);
+  round_box_edges(wtb, CNR_ALL, draw_rect, rad);
 
-  if (state->but_flag & UI_HOVER) {
-    theme::color_blend_3ubv_3ubv(wcol->inner, wcol->text, 0.2);
-    wcol->inner[3] = is_selected ? 255 : 20;
+  if (state.but_flag & UI_HOVER) {
+    theme::color_blend_3ubv_3ubv(wcol.inner, wcol.text, 0.2);
+    wcol.inner[3] = is_selected ? 255 : 20;
   }
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
 static void widget_preview_tile(Button *but,
-                                uiWidgetColors *wcol,
-                                rcti *rect,
-                                const WidgetStateInfo *state,
+                                uiWidgetColors &wcol,
+                                rcti &rect,
+                                const WidgetStateInfo &state,
                                 int roundboxalign,
                                 const float zoom)
 {
@@ -5120,147 +5106,147 @@ static void widget_preview_tile(Button *but,
     widget_list_itembut(but, wcol, rect, state, roundboxalign, zoom);
   }
 
-  const BIFIconID icon = button_icon(but);
-  draw_preview_item_stateless(&style_get()->widget,
+  const BIFIconID icon = button_icon(*but);
+  draw_preview_item_stateless(style_get()->widget,
                               rect,
                               but->drawstr,
                               icon,
-                              wcol->text,
+                              wcol.text,
                               UI_STYLE_TEXT_CENTER,
                               !(but->drawflag & BUT_NO_PREVIEW_PADDING));
 }
 
-static void widget_optionbut(uiWidgetColors *wcol,
-                             rcti *rect,
-                             const WidgetStateInfo *state,
+static void widget_optionbut(uiWidgetColors &wcol,
+                             rcti &rect,
+                             const WidgetStateInfo &state,
                              int /*roundboxalign*/,
                              const float /*zoom*/)
 {
   /* For a right aligned layout (signified by #BUT_TEXT_RIGHT), draw the text on the left of the
    * checkbox. */
-  const bool text_before_widget = (state->but_drawflag & BUT_TEXT_RIGHT);
-  rcti recttemp = *rect;
+  const bool text_before_widget = (state.but_drawflag & BUT_TEXT_RIGHT);
+  rcti recttemp = rect;
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* square */
   if (text_before_widget) {
-    recttemp.xmin = recttemp.xmax - BLI_rcti_size_y(&recttemp);
+    recttemp.xmin = recttemp.xmax - BLI_rcti_size_y(recttemp);
   }
   else {
-    recttemp.xmax = recttemp.xmin + BLI_rcti_size_y(&recttemp);
+    recttemp.xmax = recttemp.xmin + BLI_rcti_size_y(recttemp);
   }
 
   /* smaller */
-  const int delta = (BLI_rcti_size_y(&recttemp) - 2 * U.pixelsize) / 6;
+  const int delta = (BLI_rcti_size_y(recttemp) - 2 * U.pixelsize) / 6;
   BLI_rcti_resize(
-      &recttemp, BLI_rcti_size_x(&recttemp) - delta * 2, BLI_rcti_size_y(&recttemp) - delta * 2);
+      recttemp, BLI_rcti_size_x(&recttemp) - delta * 2, BLI_rcti_size_y(recttemp) - delta * 2);
   /* Keep one edge in place. */
-  BLI_rcti_translate(&recttemp, text_before_widget ? delta : -delta, 0);
+  BLI_rcti_translate(recttemp, text_before_widget ? delta : -delta, 0);
 
-  if (state->but_drawflag & BUT_INDETERMINATE) {
+  if (state.but_drawflag & BUT_INDETERMINATE) {
     /* The same muted background color regardless of state. */
-    color_blend_v4_v4v4(wcol->inner, wcol->inner, wcol->inner_sel, 0.75f);
+    color_blend_v4_v4v4(wcol.inner, wcol.inner, wcol.inner_sel, 0.75f);
   }
 
-  const float rad = widget_radius_from_rcti(&recttemp, wcol);
-  round_box_edges(&wtb, CNR_ALL, &recttemp, rad);
+  const float rad = widget_radius_from_rcti(recttemp, wcol);
+  round_box_edges(wtb, CNR_ALL, recttemp, rad);
 
   /* decoration */
-  if (state->but_drawflag & BUT_INDETERMINATE) {
-    shape_preset_trias_from_rect_dash(&wtb.tria1, &recttemp);
+  if (state.but_drawflag & BUT_INDETERMINATE) {
+    shape_preset_trias_from_rect_dash(wtb.tria1, recttemp);
   }
-  else if (state->but_flag & UI_SELECT) {
-    shape_preset_trias_from_rect_checkmark(&wtb.tria1, &recttemp);
+  else if (state.but_flag & UI_SELECT) {
+    shape_preset_trias_from_rect_checkmark(wtb.tria1, recttemp);
   }
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 
   /* Text space - factor is really just eyeballed. */
   const float offset = delta * 0.9;
   if (text_before_widget) {
-    rect->xmax = recttemp.xmin - offset;
+    rect.xmax = recttemp.xmin - offset;
   }
   else {
-    rect->xmin = recttemp.xmax + offset;
+    rect.xmin = recttemp.xmax + offset;
   }
 }
 
 /* labels use Editor theme colors for text */
-static void widget_state_label(WidgetType *wt, const WidgetStateInfo *state, EmbossType emboss)
+static void widget_state_label(WidgetType &wt, const WidgetStateInfo &state, EmbossType emboss)
 {
-  if (state->but_flag & BUT_LIST_ITEM) {
+  if (state.but_flag & BUT_LIST_ITEM) {
     /* Override default label theme's colors. */
-    const bTheme *btheme = theme::theme_get();
-    wt->wcol_theme = &btheme->tui.wcol_list_item;
+    const bTheme &btheme = *theme::theme_get();
+    wt.wcol_theme = &btheme.tui.wcol_list_item;
     /* call this for option button */
     widget_state(wt, state, emboss);
   }
   else {
     /* call this for option button */
     widget_state(wt, state, emboss);
-    if (state->but_flag & UI_SELECT) {
-      theme::get_color_3ubv(TH_TEXT_HI, wt->wcol.text);
+    if (state.but_flag & UI_SELECT) {
+      theme::get_color_3ubv(TH_TEXT_HI, wt.wcol.text);
     }
     else {
-      theme::get_color_3ubv(TH_TEXT, wt->wcol.text);
+      theme::get_color_3ubv(TH_TEXT, wt.wcol.text);
     }
   }
 
-  if (state->but_flag & BUT_REDALERT) {
+  if (state.but_flag & BUT_REDALERT) {
     uchar red[4];
     theme::get_color_4ubv(TH_REDALERT, red);
 
     /* Alert color's alpha is used to blend between the text and alert tint.
      * This ensures the text be always readable, lighter or darker depending on the theme. */
     float red_alpha = float(red[3]) / 255.0f;
-    theme::color_blend_3ubv_3ubv(wt->wcol.text, red, red_alpha);
+    theme::color_blend_3ubv_3ubv(wt.wcol.text, red, red_alpha);
   }
 }
 
-static void widget_radiobut(uiWidgetColors *wcol,
-                            rcti *rect,
-                            const WidgetStateInfo * /*state*/,
+static void widget_radiobut(uiWidgetColors &wcol,
+                            rcti &rect,
+                            const WidgetStateInfo & /*state*/,
                             int roundboxalign,
                             const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
 static void widget_box(Button *but,
-                       uiWidgetColors *wcol,
-                       rcti *rect,
-                       const WidgetStateInfo * /*state*/,
+                       uiWidgetColors &wcol,
+                       rcti &rect,
+                       const WidgetStateInfo & /*state*/,
                        int roundboxalign,
                        const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   uchar old_col[3];
-  copy_v3_v3_uchar(old_col, wcol->inner);
+  copy_v3_v3_uchar(old_col, wcol.inner);
 
   /* abuse but->hsv - if it's non-zero, use this color as the box's background */
   if (but != nullptr && but->col[3]) {
-    wcol->inner[0] = but->col[0];
-    wcol->inner[1] = but->col[1];
-    wcol->inner[2] = but->col[2];
-    wcol->inner[3] = but->col[3];
+    wcol.inner[0] = but->col[0];
+    wcol.inner[1] = but->col[1];
+    wcol.inner[2] = but->col[2];
+    wcol.inner[3] = but->col[3];
   }
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
-  wtb.draw_emboss = draw_emboss(but);
-  widgetbase_draw(&wtb, wcol);
+  round_box_edges(wtb, roundboxalign, rect, rad);
+  wtb.draw_emboss = draw_emboss(*but);
+  widgetbase_draw(wtb, &wcol);
 
-  copy_v3_v3_uchar(wcol->inner, old_col);
+  copy_v3_v3_uchar(wcol.inner, old_col);
 
   /* Flush the cache so that we don't draw over contents. #125035 */
   GPU_blend(GPU_BLEND_ALPHA);
@@ -5268,19 +5254,19 @@ static void widget_box(Button *but,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void widget_but(uiWidgetColors *wcol,
-                       rcti *rect,
-                       const WidgetStateInfo * /*state*/,
+static void widget_but(uiWidgetColors &wcol,
+                       rcti &rect,
+                       const WidgetStateInfo & /*state*/,
                        int roundboxalign,
                        const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, &wcol);
 }
 
 #if 0
@@ -5289,33 +5275,33 @@ static void widget_roundbut(uiWidgetColors *wcol, rcti *rect, int /*state*/ int 
   uiWidgetBase wtb;
   const float rad = wcol->roundness * U.widget_unit;
 
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* half rounded */
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, *rect, rad);
 
-  widgetbase_draw(&wtb, wcol);
+  widgetbase_draw(wtb, wcol);
 }
 #endif
 
 static void widget_roundbut_exec(Button *but,
-                                 uiWidgetColors *wcol,
-                                 rcti *rect,
-                                 const WidgetStateInfo *state,
+                                 uiWidgetColors &wcol,
+                                 rcti &rect,
+                                 const WidgetStateInfo &state,
                                  int roundboxalign,
                                  const float zoom)
 {
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
-  if (state->has_hold_action) {
+  if (state.has_hold_action) {
     /* Show that keeping pressed performs another action (typically a menu). */
-    shape_preset_init_hold_action(&wtb.tria1, rect, 0.75f, 'r');
+    shape_preset_init_hold_action(wtb.tria1, rect, 0.75f, 'r');
   }
 
   float rad = widget_radius_from_zoom(zoom, wcol);
 
-  wtb.draw_emboss = draw_emboss(but);
+  wtb.draw_emboss = draw_emboss(*but);
 
   if (const ButtonPush *push_but = dynamic_cast<ButtonPush *>(but)) {
     if (push_but->draw_as_overlay) {
@@ -5327,29 +5313,29 @@ static void widget_roundbut_exec(Button *but,
       wtb.draw_emboss = true;
       /* Use a black transparent background and a white icon color, to ensure good contrast. */
       const uchar background_col[4] = {0, 0, 0, (but->flag & UI_HOVER) ? uchar(120) : uchar(100)};
-      copy_v4_v4_uchar(wcol->inner, background_col);
-      copy_v4_v4_uchar(wcol->inner_sel, background_col);
+      copy_v4_v4_uchar(wcol.inner, background_col);
+      copy_v4_v4_uchar(wcol.inner_sel, background_col);
       const uchar foreground_col[4] = {
           255, 255, 255, (but->flag & UI_HOVER) ? uchar(255) : uchar(230)};
-      copy_v4_v4_uchar(wcol->text, foreground_col);
-      copy_v4_v4_uchar(wcol->text_sel, foreground_col);
+      copy_v4_v4_uchar(wcol.text, foreground_col);
+      copy_v4_v4_uchar(wcol.text_sel, foreground_col);
     }
   }
 
   /* half rounded */
-  round_box_edges(&wtb, roundboxalign, rect, rad);
-  widgetbase_draw(&wtb, wcol);
+  round_box_edges(wtb, roundboxalign, rect, rad);
+  widgetbase_draw(wtb, &wcol);
 }
 
 static void widget_tab(Button *but,
-                       uiWidgetColors *wcol,
-                       rcti *rect,
-                       const WidgetStateInfo *state,
+                       uiWidgetColors &wcol,
+                       rcti &rect,
+                       const WidgetStateInfo &state,
                        int roundboxalign,
                        const float zoom)
 {
   const float rad = widget_radius_from_zoom(zoom, wcol);
-  const bool is_active = (state->but_flag & UI_SELECT);
+  const bool is_active = (state.but_flag & UI_SELECT);
 
   /* Draw shaded outline - Disabled for now,
    * seems incorrect and also looks nicer without it IMHO ;). */
@@ -5360,25 +5346,25 @@ static void widget_tab(Button *but,
 #ifdef USE_TAB_SHADED_HIGHLIGHT
   /* create outline highlight colors */
   if (is_active) {
-    interp_v3_v3v3_uchar(theme_col_tab_highlight, wcol->inner_sel, wcol->outline, 0.2f);
+    interp_v3_v3v3_uchar(theme_col_tab_highlight, wcol.inner_sel, wcol.outline, 0.2f);
   }
   else {
-    interp_v3_v3v3_uchar(theme_col_tab_highlight, wcol->inner, wcol->outline, 0.12f);
+    interp_v3_v3v3_uchar(theme_col_tab_highlight, wcol.inner, wcol.outline, 0.12f);
   }
 #endif
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
   /* half rounded */
-  round_box_edges(&wtb, roundboxalign, rect, rad);
+  round_box_edges(wtb, roundboxalign, rect, rad);
 
   /* draw inner */
 #ifdef USE_TAB_SHADED_HIGHLIGHT
   wtb.draw_outline = 0;
 #endif
-  wtb.draw_emboss = draw_emboss(but);
-  widgetbase_draw(&wtb, wcol);
+  wtb.draw_emboss = draw_emboss(*but);
+  widgetbase_draw(wtb, &wcol);
 
   /* We are drawing on top of widget bases. Flush cache. */
   GPU_blend(GPU_BLEND_ALPHA);
@@ -5387,7 +5373,7 @@ static void widget_tab(Button *but,
 
 #ifdef USE_TAB_SHADED_HIGHLIGHT
   /* draw outline (3d look) */
-  draw_but_TAB_outline(rect, rad, theme_col_tab_highlight, wcol->inner);
+  draw_but_TAB_outline(rect, rad, theme_col_tab_highlight, wcol.inner);
 #endif
 
 #ifndef USE_TAB_SHADED_HIGHLIGHT
@@ -5395,21 +5381,24 @@ static void widget_tab(Button *but,
 #endif
 }
 
-static void widget_draw_extra_mask(const bContext *C, Button *but, WidgetType *wt, rcti *rect)
+static void widget_draw_extra_mask(const bContext *C,
+                                   const Button &but,
+                                   WidgetType &wt,
+                                   rcti &rect)
 {
-  const bTheme *btheme = theme::theme_get();
-  const uiWidgetColors *wcol = &btheme->tui.wcol_radio;
-  const float rad = wcol->roundness * U.widget_unit;
+  const bTheme &btheme = *theme::theme_get();
+  const uiWidgetColors &wcol = btheme.tui.wcol_radio;
+  const float rad = wcol.roundness * U.widget_unit;
 
   /* state copy! */
-  wt->wcol = *(wt->wcol_theme);
+  wt.wcol = *(wt.wcol_theme);
 
   WidgetBase wtb;
-  widget_init(&wtb);
+  widget_init(wtb);
 
-  if (but->block->drawextra) {
+  if (but.block->drawextra) {
     /* NOTE: drawextra can change rect +1 or -1, to match round errors of existing previews. */
-    but->block->drawextra(C, rect);
+    but.block->drawextra(C, &rect);
 
     const uint pos = GPU_vertformat_attr_add(
         immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -5420,27 +5409,27 @@ static void widget_draw_extra_mask(const bContext *C, Button *but, WidgetType *w
     theme::get_color_3ubv(TH_BACK, col);
     immUniformColor3ubv(col);
 
-    round_box__edges(&wtb, CNR_ALL, rect, 0.0f, rad);
-    widgetbase_outline(&wtb, pos);
+    round_box__edges(wtb, CNR_ALL, rect, 0.0f, rad);
+    widgetbase_outline(wtb, pos);
 
     immUnbindProgram();
   }
 
   /* outline */
-  round_box_edges(&wtb, CNR_ALL, rect, rad);
+  round_box_edges(wtb, CNR_ALL, rect, rad);
   wtb.draw_outline = true;
   wtb.draw_inner = false;
-  widgetbase_draw(&wtb, &wt->wcol);
+  widgetbase_draw(wtb, &wt.wcol);
 }
 
-static WidgetType *widget_type(WidgetStyle type)
+static WidgetType &widget_type(WidgetStyle type)
 {
-  const bTheme *btheme = theme::theme_get();
+  const bTheme &btheme = *theme::theme_get();
 
   /* defaults */
   static WidgetType wt;
-  wt.wcol_theme = &btheme->tui.wcol_regular;
-  wt.wcol_state = &btheme->tui.wcol_state;
+  wt.wcol_theme = &btheme.tui.wcol_regular;
+  wt.wcol_state = &btheme.tui.wcol_state;
   wt.state = widget_state;
   wt.draw = widget_but;
   wt.custom = nullptr;
@@ -5456,53 +5445,53 @@ static WidgetType *widget_type(WidgetStyle type)
       break;
 
     case WidgetStyle::Toggle:
-      wt.wcol_theme = &btheme->tui.wcol_toggle;
+      wt.wcol_theme = &btheme.tui.wcol_toggle;
       break;
 
     case WidgetStyle::Checkbox:
-      wt.wcol_theme = &btheme->tui.wcol_option;
+      wt.wcol_theme = &btheme.tui.wcol_option;
       wt.draw = widget_optionbut;
       break;
 
     case WidgetStyle::Radio:
-      wt.wcol_theme = &btheme->tui.wcol_radio;
+      wt.wcol_theme = &btheme.tui.wcol_radio;
       wt.draw = widget_radiobut;
       break;
 
     case WidgetStyle::Number:
-      wt.wcol_theme = &btheme->tui.wcol_num;
+      wt.wcol_theme = &btheme.tui.wcol_num;
       wt.custom = widget_numbut;
       break;
 
     case WidgetStyle::Slider:
-      wt.wcol_theme = &btheme->tui.wcol_numslider;
+      wt.wcol_theme = &btheme.tui.wcol_numslider;
       wt.custom = widget_numslider;
       wt.state = widget_state_numslider;
       break;
 
     case WidgetStyle::Exec:
-      wt.wcol_theme = &btheme->tui.wcol_tool;
+      wt.wcol_theme = &btheme.tui.wcol_tool;
       wt.custom = widget_roundbut_exec;
       break;
 
     case WidgetStyle::ToolbarItem:
-      wt.wcol_theme = &btheme->tui.wcol_toolbar_item;
+      wt.wcol_theme = &btheme.tui.wcol_toolbar_item;
       wt.custom = widget_roundbut_exec;
       break;
 
     case WidgetStyle::Tab:
-      wt.wcol_theme = &btheme->tui.wcol_tab;
+      wt.wcol_theme = &btheme.tui.wcol_tab;
       wt.custom = widget_tab;
       break;
 
     case WidgetStyle::Tooltip:
-      wt.wcol_theme = &btheme->tui.wcol_tooltip;
+      wt.wcol_theme = &btheme.tui.wcol_tooltip;
       wt.draw_block = widget_menu_back;
       break;
 
     /* strings */
     case WidgetStyle::Name:
-      wt.wcol_theme = &btheme->tui.wcol_text;
+      wt.wcol_theme = &btheme.tui.wcol_text;
       wt.draw = widget_textbut;
       break;
 
@@ -5517,42 +5506,42 @@ static WidgetType *widget_type(WidgetStyle type)
 
     /* start menus */
     case WidgetStyle::MenuRadio:
-      wt.wcol_theme = &btheme->tui.wcol_menu;
+      wt.wcol_theme = &btheme.tui.wcol_menu;
       wt.draw = widget_menubut;
       break;
 
     case WidgetStyle::MenuIconRadio:
     case WidgetStyle::MenuNodeLink:
-      wt.wcol_theme = &btheme->tui.wcol_menu;
+      wt.wcol_theme = &btheme.tui.wcol_menu;
       wt.draw = widget_menuiconbut;
       break;
 
     case WidgetStyle::MenuPointerLink:
-      wt.wcol_theme = &btheme->tui.wcol_menu;
+      wt.wcol_theme = &btheme.tui.wcol_menu;
       wt.draw = widget_menubut;
       break;
 
     case WidgetStyle::Pulldown:
-      wt.wcol_theme = &btheme->tui.wcol_pulldown;
+      wt.wcol_theme = &btheme.tui.wcol_pulldown;
       wt.draw = widget_pulldownbut;
       wt.state = widget_state_pulldown;
       break;
 
     /* in menus */
     case WidgetStyle::MenuItem:
-      wt.wcol_theme = &btheme->tui.wcol_menu_item;
+      wt.wcol_theme = &btheme.tui.wcol_menu_item;
       wt.draw = widget_menu_itembut;
       wt.state = widget_state_menu_item;
       break;
 
     case WidgetStyle::MenuItemUnpadded:
-      wt.wcol_theme = &btheme->tui.wcol_menu_item;
+      wt.wcol_theme = &btheme.tui.wcol_menu_item;
       wt.draw = widget_menu_itembut_unpadded;
       wt.state = widget_state_menu_item;
       break;
 
     case WidgetStyle::MenuBack:
-      wt.wcol_theme = &btheme->tui.wcol_menu_back;
+      wt.wcol_theme = &btheme.tui.wcol_menu_back;
       wt.draw_block = widget_menu_back;
       break;
 
@@ -5574,7 +5563,7 @@ static WidgetType *widget_type(WidgetStyle type)
       /* Drawing indicates state well enough. No need to change colors further. */
       wt.state = widget_state_nothing;
       wt.custom = widget_preview_tile;
-      wt.wcol_theme = &btheme->tui.wcol_list_item;
+      wt.wcol_theme = &btheme.tui.wcol_list_item;
       break;
 
     case WidgetStyle::Swatch:
@@ -5583,7 +5572,7 @@ static WidgetType *widget_type(WidgetStyle type)
 
     case WidgetStyle::Box:
       wt.custom = widget_box;
-      wt.wcol_theme = &btheme->tui.wcol_box;
+      wt.wcol_theme = &btheme.tui.wcol_box;
       break;
 
     case WidgetStyle::RGBPicker:
@@ -5594,19 +5583,19 @@ static WidgetType *widget_type(WidgetStyle type)
       break;
 
     case WidgetStyle::Scroll:
-      wt.wcol_theme = &btheme->tui.wcol_scroll;
+      wt.wcol_theme = &btheme.tui.wcol_scroll;
       wt.state = widget_state_nothing;
       wt.custom = widget_scroll;
       break;
 
     case WidgetStyle::ListItem:
     case WidgetStyle::ViewItem:
-      wt.wcol_theme = &btheme->tui.wcol_list_item;
+      wt.wcol_theme = &btheme.tui.wcol_list_item;
       wt.custom = widget_list_itembut;
       break;
 
     case WidgetStyle::Progress:
-      wt.wcol_theme = &btheme->tui.wcol_progress;
+      wt.wcol_theme = &btheme.tui.wcol_progress;
       wt.custom = widget_progress_indicator;
       break;
 
@@ -5615,31 +5604,31 @@ static WidgetType *widget_type(WidgetStyle type)
       break;
 
     case WidgetStyle::MenuItemPie:
-      wt.wcol_theme = &btheme->tui.wcol_pie_menu;
+      wt.wcol_theme = &btheme.tui.wcol_pie_menu;
       wt.custom = widget_menu_pie_itembut;
       wt.state = widget_state_pie_menu_item;
       break;
   }
 
-  return &wt;
+  return wt;
 }
 
-static int widget_roundbox_set(Button *but, rcti *rect)
+static int widget_roundbox_set(const Button &but, rcti &rect)
 {
   int roundbox = CNR_ALL;
 
   /* alignment */
-  if ((but->drawflag & BUT_ALIGN) && but->type != ButtonType::Pulldown) {
+  if ((but.drawflag & BUT_ALIGN) && but.type != ButtonType::Pulldown) {
 
     /* popup_block_position and #widget_roundbox_set has this correction too, keep in sync */
-    if (but->drawflag & (BUT_ALIGN_TOP | BUT_ALIGN_STITCH_TOP)) {
-      rect->ymax += U.pixelsize;
+    if (but.drawflag & (BUT_ALIGN_TOP | BUT_ALIGN_STITCH_TOP)) {
+      rect.ymax += U.pixelsize;
     }
-    if (but->drawflag & (BUT_ALIGN_LEFT | BUT_ALIGN_STITCH_LEFT)) {
-      rect->xmin -= U.pixelsize;
+    if (but.drawflag & (BUT_ALIGN_LEFT | BUT_ALIGN_STITCH_LEFT)) {
+      rect.xmin -= U.pixelsize;
     }
 
-    switch (but->drawflag & BUT_ALIGN) {
+    switch (but.drawflag & BUT_ALIGN) {
       case BUT_ALIGN_TOP:
         roundbox = CNR_BOTTOM_LEFT | CNR_BOTTOM_RIGHT;
         break;
@@ -5671,7 +5660,7 @@ static int widget_roundbox_set(Button *but, rcti *rect)
   }
 
   /* align with open menu */
-  if (but->active && (but->type != ButtonType::Popover) && !button_menu_draw_as_popover(but)) {
+  if (but.active && (but.type != ButtonType::Popover) && !button_menu_draw_as_popover(but)) {
     const int direction = button_menu_direction(but);
 
     /* Pull-down menus that open above or below a button can have more than one direction. */
@@ -5692,13 +5681,13 @@ static int widget_roundbox_set(Button *but, rcti *rect)
   return roundbox;
 }
 
-static WidgetType *popover_widget_type(Button *but, rcti *rect)
+static WidgetType &popover_widget_type(const Button &but, const rcti &rect)
 {
   /* We could use a flag for this, but for now just check size,
    * add up/down arrows if there is room. */
-  if ((but->str.empty() && but->icon && (BLI_rcti_size_x(rect) < BLI_rcti_size_y(rect) + 2)) ||
+  if ((but.str.empty() && but.icon && (BLI_rcti_size_x(&rect) < BLI_rcti_size_y(rect) + 2)) ||
       /* disable for brushes also */
-      (but->flag & BUT_ICON_PREVIEW))
+      (but.flag & BUT_ICON_PREVIEW))
   {
     /* No arrows. */
     return widget_type(WidgetStyle::MenuIconRadio);
@@ -5714,86 +5703,86 @@ static WidgetType *popover_widget_type(Button *but, rcti *rect)
 /** \name Public API
  * \{ */
 
-void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but, rcti *rect)
+void draw_button(const bContext *C, ARegion &region, const uiStyle &style, Button &but, rcti &rect)
 {
-  const bTheme *btheme = theme::theme_get();
-  const ThemeUI *tui = &btheme->tui;
-  const uiFontStyle *fstyle = &style->widget;
+  const bTheme &btheme = *theme::theme_get();
+  const ThemeUI &tui = btheme.tui;
+  const uiFontStyle &fstyle = style.widget;
   WidgetType *wt = nullptr;
 
   /* handle menus separately */
-  if (but->emboss == EmbossType::Pulldown) {
-    switch (but->type) {
+  if (but.emboss == EmbossType::Pulldown) {
+    switch (but.type) {
       case ButtonType::Color:
-        wt = widget_type(WidgetStyle::Swatch);
+        wt = &widget_type(WidgetStyle::Swatch);
         break;
       case ButtonType::Label:
-        widget_draw_text_icon(&style->widget, &tui->wcol_menu_back, but, rect);
+        widget_draw_text_icon(style.widget, tui.wcol_menu_back, but, rect);
         break;
       case ButtonType::Sepr:
         break;
       case ButtonType::SeprLine:
         /* Add horizontal padding between the line and menu sides. */
         BLI_rcti_pad(rect, int(-7.0f * UI_SCALE_FAC), 0);
-        draw_separator(&tui->wcol_menu_item, but, rect);
+        draw_separator(tui.wcol_menu_item, but, rect);
         break;
       default: {
-        const bool use_unpadded = (but->flag & BUT_ICON_PREVIEW) ||
-                                  ((but->flag & UI_HAS_ICON) && !but->drawstr[0]);
-        wt = widget_type(use_unpadded ? WidgetStyle::MenuItemUnpadded : WidgetStyle::MenuItem);
+        const bool use_unpadded = (but.flag & BUT_ICON_PREVIEW) ||
+                                  ((but.flag & UI_HAS_ICON) && !but.drawstr[0]);
+        wt = &widget_type(use_unpadded ? WidgetStyle::MenuItemUnpadded : WidgetStyle::MenuItem);
         break;
       }
     }
   }
-  else if (ELEM(but->emboss, EmbossType::None, EmbossType::NoneOrStatus)) {
+  else if (ELEM(but.emboss, EmbossType::None, EmbossType::NoneOrStatus)) {
     /* Use the same widget types for both no emboss types. Later on,
      * #EmbossType::NoneOrStatus will blend state colors if they apply. */
-    switch (but->type) {
+    switch (but.type) {
       case ButtonType::Label:
       case ButtonType::Text:
-        wt = widget_type(WidgetStyle::IconLabel);
-        if (!(but->flag & UI_HAS_ICON)) {
-          but->drawflag |= BUT_NO_TEXT_PADDING;
+        wt = &widget_type(WidgetStyle::IconLabel);
+        if (!(but.flag & UI_HAS_ICON)) {
+          but.drawflag |= BUT_NO_TEXT_PADDING;
         }
         break;
       case ButtonType::PreviewTile:
-        wt = widget_type(WidgetStyle::PreviewTile);
+        wt = &widget_type(WidgetStyle::PreviewTile);
         break;
       case ButtonType::Popover:
-        if (but->icon == 0) {
-          wt = popover_widget_type(but, rect);
+        if (but.icon == 0) {
+          wt = &popover_widget_type(but, rect);
         }
         else { /* Currently used for presets. */
-          wt = widget_type(WidgetStyle::Icon);
+          wt = &widget_type(WidgetStyle::Icon);
         }
         break;
       case ButtonType::NodeSocket:
-        wt = widget_type(WidgetStyle::NodeSocket);
+        wt = &widget_type(WidgetStyle::NodeSocket);
         break;
       default:
-        wt = widget_type(WidgetStyle::Icon);
+        wt = &widget_type(WidgetStyle::Icon);
         break;
     }
   }
-  else if (but->emboss == EmbossType::PieMenu) {
-    wt = widget_type(WidgetStyle::MenuItemPie);
+  else if (but.emboss == EmbossType::PieMenu) {
+    wt = &widget_type(WidgetStyle::MenuItemPie);
   }
   else {
-    BLI_assert(but->emboss == EmbossType::Emboss);
+    BLI_assert(but.emboss == EmbossType::Emboss);
 
-    switch (but->type) {
+    switch (but.type) {
       case ButtonType::Label:
-        wt = widget_type(WidgetStyle::Label);
-        if (but->drawflag & BUT_BOX_ITEM) {
-          wt->wcol_theme = &tui->wcol_box;
+        wt = &widget_type(WidgetStyle::Label);
+        if (but.drawflag & BUT_BOX_ITEM) {
+          wt->wcol_theme = &tui.wcol_box;
           wt->state = widget_state;
         }
-        else if (but->block->theme_style == BLOCK_THEME_STYLE_POPUP) {
-          wt->wcol_theme = &tui->wcol_menu_back;
+        else if (but.block->theme_style == BLOCK_THEME_STYLE_POPUP) {
+          wt->wcol_theme = &tui.wcol_menu_back;
           wt->state = widget_state;
         }
-        if (!(but->flag & UI_HAS_ICON)) {
-          but->drawflag |= BUT_NO_TEXT_PADDING;
+        if (!(but.flag & UI_HAS_ICON)) {
+          but.drawflag |= BUT_NO_TEXT_PADDING;
         }
         break;
 
@@ -5801,17 +5790,17 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
       case ButtonType::SeprSpacer:
         break;
       case ButtonType::SeprLine:
-        draw_separator(&tui->wcol_menu_item, but, rect);
+        draw_separator(tui.wcol_menu_item, but, rect);
         break;
 
       case ButtonType::But:
       case ButtonType::Decorator:
 #ifdef USE_UI_TOOLBAR_HACK
-        if ((but->icon != ICON_NONE) && but_is_tool(but)) {
-          wt = widget_type(WidgetStyle::ToolbarItem);
+        if ((but.icon != ICON_NONE) && but_is_tool(but)) {
+          wt = &widget_type(WidgetStyle::ToolbarItem);
         }
         else {
-          wt = widget_type(WidgetStyle::Exec);
+          wt = &widget_type(WidgetStyle::Exec);
         }
 #else
         wt = widget_type(WidgetStyle::Exec);
@@ -5819,66 +5808,66 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
         if (button_draw_as_link(but)) {
           wt->draw = nullptr;
           wt->custom = nullptr;
-          if (!(but->flag & UI_HAS_ICON)) {
-            but->drawflag |= BUT_NO_TEXT_PADDING;
+          if (!(but.flag & UI_HAS_ICON)) {
+            but.drawflag |= BUT_NO_TEXT_PADDING;
           }
         }
         break;
 
       case ButtonType::Num:
-        wt = widget_type(WidgetStyle::Number);
+        wt = &widget_type(WidgetStyle::Number);
         break;
 
       case ButtonType::NumSlider:
-        wt = widget_type(WidgetStyle::Slider);
+        wt = &widget_type(WidgetStyle::Slider);
         break;
 
       case ButtonType::Row:
-        wt = widget_type(WidgetStyle::Radio);
+        wt = &widget_type(WidgetStyle::Radio);
         break;
 
       case ButtonType::ListRow:
-        wt = widget_type(WidgetStyle::ListItem);
+        wt = &widget_type(WidgetStyle::ListItem);
         break;
 
       case ButtonType::TextBox:
       case ButtonType::Text:
-        wt = widget_type(WidgetStyle::Name);
+        wt = &widget_type(WidgetStyle::Name);
         break;
 
       case ButtonType::SearchMenu:
-        wt = widget_type(WidgetStyle::Name);
+        wt = &widget_type(WidgetStyle::Name);
         break;
 
       case ButtonType::Tab:
-        wt = widget_type(WidgetStyle::Tab);
+        wt = &widget_type(WidgetStyle::Tab);
         break;
 
       case ButtonType::ButToggle:
       case ButtonType::Toggle:
       case ButtonType::ToggleN:
-        wt = widget_type(WidgetStyle::Toggle);
+        wt = &widget_type(WidgetStyle::Toggle);
         break;
 
       case ButtonType::Checkbox:
       case ButtonType::CheckboxN:
-        if (!(but->flag & UI_HAS_ICON)) {
-          wt = widget_type(WidgetStyle::Checkbox);
+        if (!(but.flag & UI_HAS_ICON)) {
+          wt = &widget_type(WidgetStyle::Checkbox);
 
-          if ((but->drawflag & (BUT_TEXT_LEFT | BUT_TEXT_RIGHT)) == 0) {
-            but->drawflag |= BUT_TEXT_LEFT;
+          if ((but.drawflag & (BUT_TEXT_LEFT | BUT_TEXT_RIGHT)) == 0) {
+            but.drawflag |= BUT_TEXT_LEFT;
           }
           /* #widget_optionbut() carefully sets the text rectangle for fine tuned paddings. If the
            * text drawing were to add its own padding, DPI and zoom factor would be applied twice
            * in the final padding, so it's difficult to control it. */
-          but->drawflag |= BUT_NO_TEXT_PADDING;
+          but.drawflag |= BUT_NO_TEXT_PADDING;
         }
         else {
-          wt = widget_type(WidgetStyle::Toggle);
+          wt = &widget_type(WidgetStyle::Toggle);
         }
 
         /* option buttons have strings outside, on menus use different colors */
-        if (but->block->theme_style == BLOCK_THEME_STYLE_POPUP) {
+        if (but.block->theme_style == BLOCK_THEME_STYLE_POPUP) {
           wt->state = widget_state_option_menu;
         }
         break;
@@ -5886,35 +5875,35 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
       case ButtonType::Menu:
       case ButtonType::Block:
       case ButtonType::Popover:
-        if (but->flag & BUT_NODE_LINK) {
+        if (but.flag & BUT_NODE_LINK) {
           /* new node-link button, not active yet XXX */
-          wt = widget_type(WidgetStyle::MenuNodeLink);
+          wt = &widget_type(WidgetStyle::MenuNodeLink);
         }
         else {
           /* Popover button. */
-          wt = popover_widget_type(but, rect);
+          wt = &popover_widget_type(but, rect);
         }
         break;
 
       case ButtonType::Pulldown:
-        wt = widget_type(WidgetStyle::Pulldown);
+        wt = &widget_type(WidgetStyle::Pulldown);
         break;
 
       case ButtonType::ButMenu:
-        wt = widget_type(WidgetStyle::MenuItem);
+        wt = &widget_type(WidgetStyle::MenuItem);
         break;
 
       case ButtonType::Color:
-        wt = widget_type(WidgetStyle::Swatch);
+        wt = &widget_type(WidgetStyle::Swatch);
         break;
 
       case ButtonType::Roundbox:
       case ButtonType::ListBox:
-        wt = widget_type(WidgetStyle::Box);
+        wt = &widget_type(WidgetStyle::Box);
         break;
 
       case ButtonType::PreviewTile:
-        wt = widget_type(WidgetStyle::PreviewTile);
+        wt = &widget_type(WidgetStyle::PreviewTile);
         break;
 
       case ButtonType::Extra:
@@ -5922,9 +5911,9 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
         break;
 
       case ButtonType::HsvCube: {
-        const ButtonHSVCube *hsv_but = static_cast<ButtonHSVCube *>(but);
+        const ButtonHSVCube &hsv_but = static_cast<ButtonHSVCube &>(but);
 
-        if (ELEM(hsv_but->gradient_type, GRAD_V_ALT, GRAD_L_ALT)) {
+        if (ELEM(hsv_but.gradient_type, GRAD_V_ALT, GRAD_L_ALT)) {
           /* vertical V slider, uses new widget draw now */
           draw_but_HSV_v(but, rect);
         }
@@ -5935,72 +5924,72 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
       }
 
       case ButtonType::HsvCircle:
-        draw_but_HSVCIRCLE(but, &tui->wcol_regular, rect);
+        draw_but_HSVCIRCLE(but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::ColorBand: {
         /* Horizontal padding to make room for handles at edges. */
         const int padding = BLI_rcti_size_y(rect) / 6;
-        rect->xmin += padding;
-        rect->xmax -= padding;
-        draw_but_COLORBAND(but, &tui->wcol_regular, rect);
+        rect.xmin += padding;
+        rect.xmax -= padding;
+        draw_but_COLORBAND(but, tui.wcol_regular, rect);
         break;
       }
 
       case ButtonType::Unitvec:
-        wt = widget_type(WidgetStyle::Unitvec);
+        wt = &widget_type(WidgetStyle::Unitvec);
         break;
 
       case ButtonType::Image:
-        draw_but_IMAGE(region, but, &tui->wcol_regular, rect);
+        draw_but_IMAGE(region, but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::Histogram:
-        draw_but_HISTOGRAM(region, but, &tui->wcol_regular, rect);
+        draw_but_HISTOGRAM(region, but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::Waveform:
-        draw_but_WAVEFORM(C, region, but, &tui->wcol_regular, rect);
+        draw_but_WAVEFORM(C, region, but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::Vectorscope:
-        draw_but_VECTORSCOPE(C, region, but, &tui->wcol_regular, rect);
+        draw_but_VECTORSCOPE(C, region, but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::Curve:
-        draw_but_CURVE(region, but, &tui->wcol_curve, rect);
+        draw_but_CURVE(region, but, tui.wcol_curve, rect);
         break;
 
       case ButtonType::CurveProfile:
-        draw_but_CURVEPROFILE(region, but, &tui->wcol_curve, rect);
+        draw_but_CURVEPROFILE(region, but, tui.wcol_curve, rect);
         break;
 
       case ButtonType::Progress:
-        wt = widget_type(WidgetStyle::Progress);
+        wt = &widget_type(WidgetStyle::Progress);
         break;
 
       case ButtonType::ViewItem:
-        wt = widget_type(WidgetStyle::ViewItem);
+        wt = &widget_type(WidgetStyle::ViewItem);
         break;
 
       case ButtonType::Scroll:
-        wt = widget_type(WidgetStyle::Scroll);
+        wt = &widget_type(WidgetStyle::Scroll);
         break;
 
       case ButtonType::Grip:
-        wt = widget_type(WidgetStyle::Icon);
+        wt = &widget_type(WidgetStyle::Icon);
         break;
 
       case ButtonType::TrackPreview:
-        draw_but_TRACKPREVIEW(region, but, &tui->wcol_regular, rect);
+        draw_but_TRACKPREVIEW(region, but, tui.wcol_regular, rect);
         break;
 
       case ButtonType::NodeSocket:
-        wt = widget_type(WidgetStyle::NodeSocket);
+        wt = &widget_type(WidgetStyle::NodeSocket);
         break;
 
       default:
-        wt = widget_type(WidgetStyle::Regular);
+        wt = &widget_type(WidgetStyle::Regular);
         break;
     }
   }
@@ -6014,41 +6003,40 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
   const int roundboxalign = widget_roundbox_set(but, rect);
 
   WidgetStateInfo state = {0};
-  state.but_flag = but->flag;
-  state.but_drawflag = but->drawflag;
-  state.emboss = but->emboss;
+  state.but_flag = but.flag;
+  state.but_drawflag = but.drawflag;
+  state.emboss = but.emboss;
   state.draw_as_link = button_draw_as_link(but);
 
   /* Override selected flag for drawing. */
-  if (but->flag & UI_SELECT_DRAW) {
+  if (but.flag & UI_SELECT_DRAW) {
     state.but_flag |= UI_SELECT;
   }
 
-  if ((but->editstr) || (UNLIKELY(but->flag & BUT_DRAG_MULTI) && button_drag_multi_edit_get(but)))
-  {
+  if ((but.editstr) || (UNLIKELY(but.flag & BUT_DRAG_MULTI) && button_drag_multi_edit_get(but))) {
     state.is_text_input = true;
   }
 
-  if (but->hold_func) {
+  if (but.hold_func) {
     state.has_hold_action = true;
   }
 
   bool use_alpha_blend = false;
-  if (but->emboss != EmbossType::Pulldown) {
-    if (but->flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
+  if (but.emboss != EmbossType::Pulldown) {
+    if (but.flag & (BUT_DISABLED | BUT_INACTIVE | UI_SEARCH_FILTER_NO_MATCH)) {
       use_alpha_blend = true;
-      widget_type_color_disabled(wt, &state);
+      widget_type_color_disabled(*wt, state);
     }
   }
 
 #ifdef USE_UI_POPOVER_ONCE
-  if (but->block->flag & BLOCK_POPOVER_ONCE) {
-    if ((but->flag & UI_HOVER) && button_is_popover_once_compat(but)) {
+  if (but.block->flag & BLOCK_POPOVER_ONCE) {
+    if ((but.flag & UI_HOVER) && button_is_popover_once_compat(but)) {
       state.but_flag |= BUT_ACTIVE_DEFAULT;
     }
   }
 #endif
-  if (but->block->flag & BLOCK_NO_DRAW_OVERRIDDEN_STATE) {
+  if (but.block->flag & BLOCK_NO_DRAW_OVERRIDDEN_STATE) {
     state.but_flag &= ~BUT_OVERRIDDEN;
   }
 
@@ -6056,13 +6044,13 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
     state.but_flag &= ~UI_SELECT;
   }
 
-  const float zoom = 1.0f / but->block->aspect;
-  wt->state(wt, &state, but->emboss);
+  const float zoom = 1.0f / but.block->aspect;
+  wt->state(*wt, state, but.emboss);
   if (wt->custom) {
-    wt->custom(but, &wt->wcol, rect, &state, roundboxalign, zoom);
+    wt->custom(&but, wt->wcol, rect, state, roundboxalign, zoom);
   }
   else if (wt->draw) {
-    wt->draw(&wt->wcol, rect, &state, roundboxalign, zoom);
+    wt->draw(wt->wcol, rect, state, roundboxalign, zoom);
   }
 
   if (wt->text) {
@@ -6070,24 +6058,24 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
       GPU_blend(GPU_BLEND_ALPHA);
     }
 
-    if (but->type == ButtonType::Label && !(but->flag & UI_HAS_ICON) && but->col[3] != 0) {
+    if (but.type == ButtonType::Label && !(but.flag & UI_HAS_ICON) && but.col[3] != 0) {
       /* Optionally use button color for text color if label without icon.
        * For example, ensuring that the Splash version text is always white. */
-      copy_v4_v4_uchar(wt->wcol.text, but->col);
+      copy_v4_v4_uchar(wt->wcol.text, but.col);
     }
 
-    wt->text(fstyle, &wt->wcol, but, rect);
+    wt->text(fstyle, wt->wcol, but, rect);
     if (use_alpha_blend) {
       GPU_blend(GPU_BLEND_NONE);
     }
   }
 }
 
-static void draw_clip_tri(Block *block, const rcti *rect, WidgetType *wt)
+static void draw_clip_tri(const Block *block, const rcti &rect, const WidgetType &wt)
 {
   if (block) {
     float draw_color[4];
-    const uchar *color = wt->wcol.text;
+    const uchar *color = wt.wcol.text;
 
     draw_color[0] = float(color[0]) / 255.0f;
     draw_color[1] = float(color[1]) / 255.0f;
@@ -6096,14 +6084,14 @@ static void draw_clip_tri(Block *block, const rcti *rect, WidgetType *wt)
 
     if (block->flag & BLOCK_CLIPTOP) {
       draw_icon_tri(BLI_rcti_cent_x(rect),
-                    rect->ymax - (6 * UI_SCALE_FAC) / block->aspect,
+                    rect.ymax - (6 * UI_SCALE_FAC) / block->aspect,
                     't',
                     draw_color,
                     block->aspect);
     }
     if (block->flag & BLOCK_CLIPBOTTOM) {
       draw_icon_tri(BLI_rcti_cent_x(rect),
-                    rect->ymin + (10 * UI_SCALE_FAC) / block->aspect,
+                    rect.ymin + (10 * UI_SCALE_FAC) / block->aspect,
                     'v',
                     draw_color,
                     block->aspect);
@@ -6111,14 +6099,14 @@ static void draw_clip_tri(Block *block, const rcti *rect, WidgetType *wt)
   }
 }
 
-static void draw_dialog_alert(Block *block, const rcti *rect)
+static void draw_dialog_alert(const Block &block, const rcti &rect)
 {
-  if (block->alert_level != BlockAlertLevel::Error) {
+  if (block.alert_level != BlockAlertLevel::Error) {
     return;
   }
 
   float color[4];
-  switch (block->alert_level) {
+  switch (block.alert_level) {
     case BlockAlertLevel::Error:
       theme::get_color_4fv(TH_ERROR, color);
       break;
@@ -6132,38 +6120,38 @@ static void draw_dialog_alert(Block *block, const rcti *rect)
       theme::get_color_4fv(TH_INFO, color);
   }
 
-  const bTheme *btheme = theme::theme_get();
-  const float bg_radius = btheme->tui.wcol_menu_back.roundness * U.widget_unit;
+  const bTheme &btheme = *theme::theme_get();
+  const float bg_radius = btheme.tui.wcol_menu_back.roundness * U.widget_unit;
   const float line_width = 3.0f * UI_SCALE_FAC;
   const float radius = (bg_radius > (line_width * 2.0f)) ? 0.0f : bg_radius;
   const float padding = (bg_radius > (line_width * 2.0f)) ? bg_radius : 0.0f;
   rctf line_rect;
-  BLI_rctf_rcti_copy(&line_rect, rect);
+  BLI_rctf_rcti_copy(line_rect, rect);
   line_rect.ymin = line_rect.ymax - line_width;
-  BLI_rctf_pad(&line_rect, -padding, 0.0f);
+  BLI_rctf_pad(line_rect, -padding, 0.0f);
   draw_roundbox_corner_set(CNR_TOP_LEFT | CNR_TOP_RIGHT);
-  draw_roundbox_4fv(&line_rect, true, radius, color);
+  draw_roundbox_4fv(line_rect, true, radius, color);
 }
 
-void draw_menu_back(uiStyle * /*style*/, Block *block, const rcti *rect)
+void draw_menu_back(const uiStyle * /*style*/, const Block *block, const rcti &rect)
 {
-  WidgetType *wt = widget_type(WidgetStyle::MenuBack);
+  WidgetType &wt = widget_type(WidgetStyle::MenuBack);
 
-  wt->state(wt, &STATE_INFO_NULL, EmbossType::Undefined);
+  wt.state(wt, STATE_INFO_NULL, EmbossType::Undefined);
   if (block) {
     const float zoom = 1.0f / block->aspect;
-    wt->draw_block(&wt->wcol,
-                   rect,
-                   block->flag,
-                   block->alert_level == BlockAlertLevel::None ? block->direction :
-                                                                 char(UI_DIR_DOWN),
-                   zoom);
+    wt.draw_block(wt.wcol,
+                  rect,
+                  block->flag,
+                  block->alert_level == BlockAlertLevel::None ? block->direction :
+                                                                char(UI_DIR_DOWN),
+                  zoom);
     if (block->alert_level != BlockAlertLevel::None) {
-      draw_dialog_alert(block, rect);
+      draw_dialog_alert(*block, rect);
     }
   }
   else {
-    wt->draw_block(&wt->wcol, rect, 0, 0, 1.0f);
+    wt.draw_block(wt.wcol, rect, 0, 0, 1.0f);
   }
 
   draw_clip_tri(block, rect, wt);
@@ -6173,8 +6161,8 @@ void draw_menu_back(uiStyle * /*style*/, Block *block, const rcti *rect)
  * Similar to 'widget_menu_back', however we can't use the widget preset system
  * because we need to pass in the original location so we know where to show the arrow.
  */
-static void draw_popover_back_impl(const uiWidgetColors *wcol,
-                                   const rcti *rect,
+static void draw_popover_back_impl(const uiWidgetColors &wcol,
+                                   const rcti &rect,
                                    int direction,
                                    const float unit_size,
                                    const float mval_origin[2])
@@ -6182,8 +6170,8 @@ static void draw_popover_back_impl(const uiWidgetColors *wcol,
   /* Alas, this isn't nice. */
   const float unit_half = unit_size / 2;
   const float cent_x = mval_origin ? std::clamp(mval_origin[0],
-                                                rect->xmin + unit_size,
-                                                rect->xmax - unit_size) :
+                                                rect.xmin + unit_size,
+                                                rect.xmax - unit_size) :
                                      BLI_rcti_cent_x(rect);
 
   GPU_blend(GPU_BLEND_ALPHA);
@@ -6191,14 +6179,14 @@ static void draw_popover_back_impl(const uiWidgetColors *wcol,
   /* Extracted from 'widget_menu_back', keep separate to avoid menu changes breaking popovers */
   {
     WidgetBase wtb;
-    widget_init(&wtb);
+    widget_init(wtb);
 
     const int roundboxalign = CNR_ALL;
-    widget_softshadow(rect, roundboxalign, wcol->roundness * U.widget_unit);
+    widget_softshadow(rect, roundboxalign, wcol.roundness * U.widget_unit);
 
-    round_box_edges(&wtb, roundboxalign, rect, wcol->roundness * U.widget_unit);
+    round_box_edges(wtb, roundboxalign, rect, wcol.roundness * U.widget_unit);
     wtb.draw_emboss = false;
-    widgetbase_draw(&wtb, wcol);
+    widgetbase_draw(wtb, &wcol);
   }
 
   /* Draw popover arrow (top/bottom) */
@@ -6209,11 +6197,11 @@ static void draw_popover_back_impl(const uiWidgetColors *wcol,
 
     const bool is_down = (direction == UI_DIR_DOWN);
     const int sign = is_down ? 1 : -1;
-    float y = is_down ? rect->ymax : rect->ymin;
+    float y = is_down ? rect.ymax : rect.ymin;
 
     GPU_blend(GPU_BLEND_ALPHA);
     immBegin(GPU_PRIM_TRIS, 3);
-    immUniformColor4ubv(wcol->outline);
+    immUniformColor4ubv(wcol.outline);
     immVertex2f(pos, cent_x - unit_half, y);
     immVertex2f(pos, cent_x + unit_half, y);
     immVertex2f(pos, cent_x, y + sign * unit_half);
@@ -6231,7 +6219,7 @@ static void draw_popover_back_impl(const uiWidgetColors *wcol,
 
     GPU_blend(GPU_BLEND_ALPHA);
     immBegin(GPU_PRIM_TRIS, 3);
-    immUniformColor4ubv(wcol->inner);
+    immUniformColor4ubv(wcol.inner);
     immVertex2f(pos, cent_x - unit_half, y);
     immVertex2f(pos, cent_x + unit_half, y);
     immVertex2f(pos, cent_x, y + sign * unit_half);
@@ -6243,16 +6231,19 @@ static void draw_popover_back_impl(const uiWidgetColors *wcol,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-void draw_popover_back(ARegion *region, uiStyle * /*style*/, Block *block, const rcti *rect)
+void draw_popover_back(const ARegion &region,
+                       const uiStyle & /*style*/,
+                       const Block &block,
+                       const rcti &rect)
 {
-  WidgetType *wt = widget_type(WidgetStyle::MenuBack);
+  const WidgetType &wt = widget_type(WidgetStyle::MenuBack);
 
-  float mval_origin[2] = {float(block->bounds_offset[0]), float(block->bounds_offset[1])};
-  window_to_block_fl(region, block, &mval_origin[0], &mval_origin[1]);
+  float mval_origin[2] = {float(block.bounds_offset[0]), float(block.bounds_offset[1])};
+  window_to_block_fl(region, block, mval_origin[0], mval_origin[1]);
   draw_popover_back_impl(
-      wt->wcol_theme, rect, block->direction, U.widget_unit / block->aspect, mval_origin);
+      *wt.wcol_theme, rect, block.direction, U.widget_unit / block.aspect, mval_origin);
 
-  draw_clip_tri(block, rect, wt);
+  draw_clip_tri(&block, rect, wt);
 }
 
 static void draw_disk_shaded(float start,
@@ -6267,7 +6258,7 @@ static void draw_disk_shaded(float start,
   const float radius_ext_scale = (0.5f / radius_ext); /* 1 / (2 * radius_ext) */
 
   uint col;
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   if (shaded) {
     col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -6311,13 +6302,13 @@ static void draw_disk_shaded(float start,
   immUnbindProgram();
 }
 
-void draw_pie_center(Block *block)
+void draw_pie_center(const Block &block)
 {
-  const bTheme *btheme = theme::theme_get();
-  const float cx = block->pie_data->pie_center_spawned[0];
-  const float cy = block->pie_data->pie_center_spawned[1];
+  const bTheme &btheme = *theme::theme_get();
+  const float cx = block.pie_data->pie_center_spawned[0];
+  const float cy = block.pie_data->pie_center_spawned[1];
 
-  const float *pie_dir = block->pie_data->pie_dir;
+  const float *pie_dir = block.pie_data->pie_dir;
 
   const float pie_radius_internal = UI_SCALE_FAC * U.pie_menu_threshold;
   const float pie_radius_external = UI_SCALE_FAC * (U.pie_menu_threshold + 7.0f);
@@ -6326,19 +6317,19 @@ void draw_pie_center(Block *block)
 
   const float angle = atan2f(pie_dir[1], pie_dir[0]);
   /* Use a smaller range if there are both axis aligned & diagonal buttons. */
-  const bool has_aligned = (block->pie_data->pie_dir_mask & UI_RADIAL_MASK_ALL_AXIS_ALIGNED) != 0;
-  const bool has_diagonal = (block->pie_data->pie_dir_mask & UI_RADIAL_MASK_ALL_DIAGONAL) != 0;
+  const bool has_aligned = (block.pie_data->pie_dir_mask & UI_RADIAL_MASK_ALL_AXIS_ALIGNED) != 0;
+  const bool has_diagonal = (block.pie_data->pie_dir_mask & UI_RADIAL_MASK_ALL_DIAGONAL) != 0;
   const float range = (has_aligned && has_diagonal) ? M_PI_4 : M_PI_2;
 
   GPU_matrix_push();
   GPU_matrix_translate_2f(cx, cy);
 
   GPU_blend(GPU_BLEND_ALPHA);
-  if (btheme->tui.wcol_pie_menu.shaded) {
+  if (btheme.tui.wcol_pie_menu.shaded) {
     uchar col1[4], col2[4];
-    shadecolors4(btheme->tui.wcol_pie_menu.inner,
-                 btheme->tui.wcol_pie_menu.shadetop,
-                 btheme->tui.wcol_pie_menu.shadedown,
+    shadecolors4(btheme.tui.wcol_pie_menu.inner,
+                 btheme.tui.wcol_pie_menu.shadetop,
+                 btheme.tui.wcol_pie_menu.shadedown,
                  col1,
                  col2);
     draw_disk_shaded(
@@ -6350,17 +6341,17 @@ void draw_pie_center(Block *block)
                      pie_radius_internal,
                      pie_radius_external,
                      subd,
-                     btheme->tui.wcol_pie_menu.inner,
+                     btheme.tui.wcol_pie_menu.inner,
                      nullptr,
                      false);
   }
 
-  if (!(block->pie_data->flags & PIE_INVALID_DIR)) {
-    if (btheme->tui.wcol_pie_menu.shaded) {
+  if (!(block.pie_data->flags & PIE_INVALID_DIR)) {
+    if (btheme.tui.wcol_pie_menu.shaded) {
       uchar col1[4], col2[4];
-      shadecolors4(btheme->tui.wcol_pie_menu.inner_sel,
-                   btheme->tui.wcol_pie_menu.shadetop,
-                   btheme->tui.wcol_pie_menu.shadedown,
+      shadecolors4(btheme.tui.wcol_pie_menu.inner_sel,
+                   btheme.tui.wcol_pie_menu.shadetop,
+                   btheme.tui.wcol_pie_menu.shadedown,
                    col1,
                    col2);
       draw_disk_shaded(angle - range / 2.0f,
@@ -6378,28 +6369,28 @@ void draw_pie_center(Block *block)
                        pie_radius_internal,
                        pie_radius_external,
                        subd,
-                       btheme->tui.wcol_pie_menu.inner_sel,
+                       btheme.tui.wcol_pie_menu.inner_sel,
                        nullptr,
                        false);
     }
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-  immUniformColor4ubv(btheme->tui.wcol_pie_menu.outline);
+  immUniformColor4ubv(btheme.tui.wcol_pie_menu.outline);
 
   imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, pie_radius_internal, subd);
   imm_draw_circle_wire_2d(pos, 0.0f, 0.0f, pie_radius_external, subd);
 
   immUnbindProgram();
 
-  if (U.pie_menu_confirm > 0 && !(block->pie_data->flags & (PIE_INVALID_DIR | PIE_CLICK_STYLE))) {
+  if (U.pie_menu_confirm > 0 && !(block.pie_data->flags & (PIE_INVALID_DIR | PIE_CLICK_STYLE))) {
     const float pie_confirm_radius = UI_SCALE_FAC * (pie_radius_internal + U.pie_menu_confirm);
     const float pie_confirm_external = UI_SCALE_FAC *
                                        (pie_radius_internal + U.pie_menu_confirm + 7.0f);
 
-    const uchar col[4] = {UNPACK3(btheme->tui.wcol_pie_menu.text_sel), 64};
+    const uchar col[4] = {UNPACK3(btheme.tui.wcol_pie_menu.text_sel), 64};
     draw_disk_shaded(angle - range / 2.0f,
                      range,
                      pie_confirm_radius,
@@ -6416,8 +6407,8 @@ void draw_pie_center(Block *block)
 
 const uiWidgetColors *tooltip_get_theme()
 {
-  WidgetType *wt = widget_type(WidgetStyle::Tooltip);
-  return wt->wcol_theme;
+  const WidgetType &wt = widget_type(WidgetStyle::Tooltip);
+  return wt.wcol_theme;
 }
 
 /**
@@ -6428,23 +6419,23 @@ static void draw_widget_back_color(WidgetStyle type,
                                    const rcti *rect,
                                    const float color[4])
 {
-  WidgetType *wt = widget_type(type);
+  WidgetType &wt = widget_type(type);
 
   if (use_shadow) {
-    widget_softshadow(rect, CNR_ALL, 0.25f * U.widget_unit);
+    widget_softshadow(*rect, CNR_ALL, 0.25f * U.widget_unit);
   }
 
-  wt->state(wt, &STATE_INFO_NULL, EmbossType::Undefined);
+  wt.state(wt, STATE_INFO_NULL, EmbossType::Undefined);
   if (color) {
-    rgba_float_to_uchar(wt->wcol.inner, color);
+    rgba_float_to_uchar(wt.wcol.inner, color);
   }
 
-  if (wt->draw_block) {
-    wt->draw_block(&wt->wcol, rect, 0, CNR_ALL, 1.0f);
+  if (wt.draw_block) {
+    wt.draw_block(wt.wcol, *rect, 0, CNR_ALL, 1.0f);
   }
-  else if (wt->draw) {
+  else if (wt.draw) {
     rcti rect_copy = *rect;
-    wt->draw(&wt->wcol, &rect_copy, &STATE_INFO_NULL, CNR_ALL, 1.0f);
+    wt.draw(wt.wcol, rect_copy, STATE_INFO_NULL, CNR_ALL, 1.0f);
   }
   else {
     BLI_assert_unreachable();
@@ -6460,16 +6451,16 @@ void draw_widget_menu_back(const rcti *rect, bool use_shadow)
   draw_widget_back_color(WidgetStyle::MenuBack, use_shadow, rect, nullptr);
 }
 
-void draw_tooltip_background(const uiStyle * /*style*/, Block * /*block*/, const rcti *rect)
+void draw_tooltip_background(const uiStyle * /*style*/, const Block * /*block*/, const rcti &rect)
 {
-  WidgetType *wt = widget_type(WidgetStyle::Tooltip);
-  wt->state(wt, &STATE_INFO_NULL, EmbossType::Undefined);
+  WidgetType &wt = widget_type(WidgetStyle::Tooltip);
+  wt.state(wt, STATE_INFO_NULL, EmbossType::Undefined);
   /* wt->draw_block ends up using same function to draw the tooltip as menu_back */
-  wt->draw_block(&wt->wcol, rect, 0, 0, 1.0f);
+  wt.draw_block(wt.wcol, rect, 0, 0, 1.0f);
 }
 
-void draw_menu_item(const uiFontStyle *fstyle,
-                    rcti *rect,
+void draw_menu_item(const uiFontStyle &fstyle,
+                    rcti &rect,
                     rcti *back_rect,
                     const float zoom,
                     const bool use_unpadded,
@@ -6479,9 +6470,9 @@ void draw_menu_item(const uiFontStyle *fstyle,
                     MenuItemSeparatorType separator_type,
                     int *r_xmax)
 {
-  WidgetType *wt = widget_type(use_unpadded ? WidgetStyle::MenuItemUnpadded :
+  WidgetType &wt = widget_type(use_unpadded ? WidgetStyle::MenuItemUnpadded :
                                               WidgetStyle::MenuItem);
-  const rcti _rect = *rect;
+  const rcti _rect = rect;
   const int row_height = BLI_rcti_size_y(rect);
   int max_hint_width = INT_MAX;
   int padding = 0.25f * row_height;
@@ -6490,18 +6481,18 @@ void draw_menu_item(const uiFontStyle *fstyle,
   WidgetStateInfo state = {0};
   state.but_flag = but_flag;
 
-  wt->state(wt, &state, EmbossType::Undefined);
+  wt.state(wt, state, EmbossType::Undefined);
 
   if (back_rect) {
-    wt->draw(&wt->wcol, back_rect, &STATE_INFO_NULL, 0, zoom);
+    wt.draw(wt.wcol, *back_rect, STATE_INFO_NULL, 0, zoom);
   }
 
   fontstyle_set(fstyle);
 
   /* text location offset */
-  rect->xmin += padding;
+  rect.xmin += padding;
   if (iconid) {
-    rect->xmin += row_height; /* Use square area for icon. */
+    rect.xmin += row_height; /* Use square area for icon. */
   }
 
   /* cut string in 2 parts? */
@@ -6515,23 +6506,23 @@ void draw_menu_item(const uiFontStyle *fstyle,
 
       if (separator_type == UI_MENU_ITEM_SEPARATOR_SHORTCUT) {
         /* Shrink rect to exclude the shortcut string. */
-        rect->xmax -= BLF_width(fstyle->uifont_id, cpoin + 1, INT_MAX) + UI_ICON_SIZE;
+        rect.xmax -= BLF_width(fstyle.uifont_id, cpoin + 1, INT_MAX) + UI_ICON_SIZE;
       }
       else if (separator_type == UI_MENU_ITEM_SEPARATOR_HINT) {
         /* Determine max-width for the hint string to leave the name string un-clipped (if there's
          * enough space to display it). */
 
-        const int available_width = BLI_rcti_size_x(rect) - padding;
-        const int name_width = BLF_width(fstyle->uifont_id, name, INT_MAX);
-        const int hint_width = BLF_width(fstyle->uifont_id, cpoin + 1, INT_MAX) + padding;
+        const int available_width = BLI_rcti_size_x(&rect) - padding;
+        const int name_width = BLF_width(fstyle.uifont_id, name, INT_MAX);
+        const int hint_width = BLF_width(fstyle.uifont_id, cpoin + 1, INT_MAX) + padding;
 
         if ((name_width + hint_width) > available_width) {
           /* Clipping width for hint string. */
           max_hint_width = available_width * 0.40f;
           /* Clipping xmax for clipping of item name. */
-          rect->xmax = (hint_width < max_hint_width) ?
-                           (rect->xmax - hint_width) :
-                           (rect->xmin + (available_width - max_hint_width));
+          rect.xmax = (hint_width < max_hint_width) ?
+                          (rect.xmax - hint_width) :
+                          (rect.xmin + (available_width - max_hint_width));
         }
       }
       else {
@@ -6542,7 +6533,7 @@ void draw_menu_item(const uiFontStyle *fstyle,
 
   {
     char drawstr[UI_MAX_DRAW_STR];
-    const float okwidth = float(BLI_rcti_size_x(rect));
+    const float okwidth = float(BLI_rcti_size_x(&rect));
     const float minwidth = UI_ICON_SIZE;
 
     STRNCPY_UTF8(drawstr, name);
@@ -6555,24 +6546,23 @@ void draw_menu_item(const uiFontStyle *fstyle,
     FontStyleDrawParams params{};
     params.align = UI_STYLE_TEXT_LEFT;
     fontstyle_draw_ex(
-        fstyle, rect, drawstr, sizeof(drawstr), wt->wcol.text, &params, &xofs, &yofs, &info);
+        fstyle, rect, drawstr, sizeof(drawstr), wt.wcol.text, params, &xofs, &yofs, &info);
     if (r_xmax != nullptr) {
       *r_xmax = xofs + info.width;
     }
   }
 
   /* restore rect, was messed with */
-  *rect = _rect;
+  rect = _rect;
 
   if (iconid) {
-    const int xs = rect->xmin + 0.2f * UI_UNIT_X * zoom;
-    const int ys = rect->ymin + 0.5f * (BLI_rcti_size_y(rect) - UI_ICON_SIZE * zoom);
+    const int xs = rect.xmin + 0.2f * UI_UNIT_X * zoom;
+    const int ys = rect.ymin + 0.5f * (BLI_rcti_size_y(rect) - UI_ICON_SIZE * zoom);
 
     const float aspect = U.inv_scale_factor / zoom;
 
     GPU_blend(GPU_BLEND_ALPHA);
-    icon_draw_ex(
-        xs, ys, iconid, aspect, 1.0f, 0.0f, wt->wcol.text, false, UI_NO_ICON_OVERLAY_TEXT);
+    icon_draw_ex(xs, ys, iconid, aspect, 1.0f, 0.0f, wt.wcol.text, false, UI_NO_ICON_OVERLAY_TEXT);
     GPU_blend(GPU_BLEND_NONE);
   }
 
@@ -6584,7 +6574,7 @@ void draw_menu_item(const uiFontStyle *fstyle,
       /* Set inactive state for grayed out text. */
       hint_state.but_flag |= BUT_INACTIVE;
 
-      wt->state(wt, &hint_state, EmbossType::Undefined);
+      wt.state(wt, hint_state, EmbossType::Undefined);
 
       char hint_drawstr[UI_MAX_DRAW_STR];
       {
@@ -6596,24 +6586,24 @@ void draw_menu_item(const uiFontStyle *fstyle,
         }
       }
 
-      rect->xmax = _rect.xmax - padding;
+      rect.xmax = _rect.xmax - padding;
       FontStyleDrawParams params{};
       params.align = UI_STYLE_TEXT_RIGHT;
-      fontstyle_draw(fstyle, rect, hint_drawstr, sizeof(hint_drawstr), wt->wcol.text, &params);
+      fontstyle_draw(fstyle, rect, hint_drawstr, sizeof(hint_drawstr), wt.wcol.text, params);
       *cpoin = UI_SEP_CHAR;
     }
   }
 }
 
-void draw_preview_item_stateless(const uiFontStyle *fstyle,
-                                 rcti *rect,
+void draw_preview_item_stateless(const uiFontStyle &fstyle,
+                                 rcti &rect,
                                  const StringRef name,
                                  int iconid,
                                  const uchar text_col[4],
                                  FontStyleAlign text_align,
                                  const bool add_padding)
 {
-  rcti trect = *rect;
+  rcti trect = rect;
   const float text_size = UI_UNIT_Y;
   const bool has_text = !name.is_empty();
 
@@ -6621,7 +6611,7 @@ void draw_preview_item_stateless(const uiFontStyle *fstyle,
 
   if (has_text) {
     /* draw icon in rect above the space reserved for the label */
-    rect->ymin += text_size;
+    rect.ymin += text_size;
   }
   GPU_blend(GPU_BLEND_ALPHA);
   widget_draw_preview_icon(iconid, alpha, 1.0f, add_padding, rect, text_col);
@@ -6649,28 +6639,28 @@ void draw_preview_item_stateless(const uiFontStyle *fstyle,
 
     FontStyleDrawParams params{};
     params.align = text_align;
-    fontstyle_draw(fstyle, &trect, drawstr, sizeof(drawstr), text_col, &params);
+    fontstyle_draw(fstyle, trect, drawstr, sizeof(drawstr), text_col, params);
   }
 }
 
-void draw_preview_item(const uiFontStyle *fstyle,
-                       rcti *rect,
+void draw_preview_item(const uiFontStyle &fstyle,
+                       rcti &rect,
                        const float zoom,
                        const char *name,
                        int iconid,
                        int64_t but_flag,
                        FontStyleAlign text_align)
 {
-  WidgetType *wt = widget_type(WidgetStyle::MenuItemUnpadded);
+  WidgetType &wt = widget_type(WidgetStyle::MenuItemUnpadded);
 
   WidgetStateInfo state = {0};
   state.but_flag = but_flag;
 
   /* drawing button background */
-  wt->state(wt, &state, EmbossType::Undefined);
-  wt->draw(&wt->wcol, rect, &STATE_INFO_NULL, 0, zoom);
+  wt.state(wt, state, EmbossType::Undefined);
+  wt.draw(wt.wcol, rect, STATE_INFO_NULL, 0, zoom);
 
-  draw_preview_item_stateless(fstyle, rect, name, iconid, wt->wcol.text, text_align, true);
+  draw_preview_item_stateless(fstyle, rect, name, iconid, wt.wcol.text, text_align, true);
 }
 
 /** \} */

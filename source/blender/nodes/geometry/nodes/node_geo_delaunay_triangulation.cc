@@ -792,7 +792,7 @@ static GVArray src_attribute(const Mesh *mesh,
   return GVArray::from_garray(std::move(src));
 }
 
-static Mesh *cdts_to_mesh(const Span<TriangulationResult> results,
+static Mesh &cdts_to_mesh(const Span<TriangulationResult> results,
                           const Mesh *mesh,
                           const bke::CurvesGeometry *curves,
                           const PointCloud *pointcloud,
@@ -824,15 +824,15 @@ static Mesh *cdts_to_mesh(const Span<TriangulationResult> results,
   const OffsetIndices corner_groups = offset_indices::accumulate_counts_to_offsets(
       corner_groups_data);
 
-  Mesh *dst_mesh = BKE_mesh_new_nomain(vert_groups.total_size(),
+  Mesh &dst_mesh = BKE_mesh_new_nomain(vert_groups.total_size(),
                                        edge_groups.total_size(),
                                        face_groups.total_size(),
                                        corner_groups.total_size());
 
-  MutableSpan<float3> all_positions = dst_mesh->vert_positions_for_write();
-  MutableSpan<int2> all_edges = dst_mesh->edges_for_write();
-  MutableSpan<int> all_face_offsets = dst_mesh->face_offsets_for_write();
-  MutableSpan<int> all_corner_verts = dst_mesh->corner_verts_for_write();
+  MutableSpan<float3> all_positions = dst_mesh.vert_positions_for_write();
+  MutableSpan<int2> all_edges = dst_mesh.edges_for_write();
+  MutableSpan<int> all_face_offsets = dst_mesh.face_offsets_for_write();
+  MutableSpan<int> all_corner_verts = dst_mesh.corner_verts_for_write();
 
   threading::parallel_for(results.index_range(), 1024, [&](const IndexRange results_range) {
     for (const int i_result : results_range) {
@@ -866,7 +866,7 @@ static Mesh *cdts_to_mesh(const Span<TriangulationResult> results,
     }
   });
 
-  MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
 
   /* Gather the point attributes to propagate from all source components, and the type to use
    * for each. */
@@ -944,10 +944,10 @@ static Mesh *cdts_to_mesh(const Span<TriangulationResult> results,
 
   /* The delaunay triangulation doesn't seem to return all of the necessary all_edges, even in
    * triangulation mode. */
-  bke::mesh_calc_edges(*dst_mesh, true, false);
-  bke::mesh_smooth_set(*dst_mesh, false);
+  bke::mesh_calc_edges(dst_mesh, true, false);
+  bke::mesh_smooth_set(dst_mesh, false);
 
-  dst_mesh->tag_overlapping_none();
+  dst_mesh.tag_overlapping_none();
 
   return dst_mesh;
 }
@@ -985,13 +985,13 @@ static void node_geo_exec(GeoNodeExecParams params)
           src_offsets.as_span(),
           group_index,
           output_type);
-      Mesh *result_mesh = cdts_to_mesh(geometry_results,
-                                       mesh,
-                                       curves,
-                                       pointcloud,
-                                       src_offsets.as_span(),
-                                       dst_intersection_points_attribute_id,
-                                       attribute_filter);
+      Mesh *result_mesh = &cdts_to_mesh(geometry_results,
+                                        mesh,
+                                        curves,
+                                        pointcloud,
+                                        src_offsets.as_span(),
+                                        dst_intersection_points_attribute_id,
+                                        attribute_filter);
       geometry.replace_mesh(result_mesh);
     }
 
@@ -1018,13 +1018,13 @@ static void node_geo_exec(GeoNodeExecParams params)
                                                                           src_offsets.as_span(),
                                                                           group_index,
                                                                           output_type);
-        mesh_by_layer[layer_index] = cdts_to_mesh(geometry_results,
-                                                  nullptr,
-                                                  &curves,
-                                                  nullptr,
-                                                  src_offsets.as_span(),
-                                                  dst_intersection_points_attribute_id,
-                                                  attribute_filter);
+        mesh_by_layer[layer_index] = &cdts_to_mesh(geometry_results,
+                                                   nullptr,
+                                                   &curves,
+                                                   nullptr,
+                                                   src_offsets.as_span(),
+                                                   dst_intersection_points_attribute_id,
+                                                   attribute_filter);
       }
       if (!mesh_by_layer.is_empty()) {
         auto instances = std::make_unique<bke::Instances>(mesh_by_layer.size());
@@ -1063,7 +1063,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static blender::bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeDelaunayTriangulation"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeDelaunayTriangulation"_ustr);
   ntype.ui_name = "Delaunay Triangulation";
   ntype.ui_description =
       "Generate a triangulated mesh from a set of points in the X-Y plane. Uses edges and faces "

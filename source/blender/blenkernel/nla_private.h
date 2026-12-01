@@ -187,7 +187,7 @@ struct NlaKeyframingContext {
  * Only secure for 'internal' (i.e. within AnimSys evaluation) operations,
  * but should not be directly relied on for stuff which interacts with editors.
  */
-float nlastrip_get_frame(NlaStrip *strip, float cframe, short mode);
+float nlastrip_get_frame(NlaStrip &strip, float cframe, short mode);
 
 /* --------------- NLA Evaluation (very-private stuff) ----------------------- */
 /* these functions are only defined here to avoid problems with the order
@@ -197,9 +197,9 @@ float nlastrip_get_frame(NlaStrip *strip, float cframe, short mode);
  * Gets the strip active at the current time for a list of strips for evaluation purposes.
  */
 NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
-                                        ListBaseT<NlaStrip> *strips,
+                                        ListBaseT<NlaStrip> &strips,
                                         short index,
-                                        const struct AnimationEvalContext *anim_eval_context,
+                                        const struct AnimationEvalContext &anim_eval_context,
                                         bool flush_to_original);
 /**
  * Evaluates the given evaluation strip.
@@ -220,24 +220,24 @@ enum eNlaStripEvaluate_Mode {
 };
 
 void nlastrip_evaluate(const int evaluation_mode,
-                       PointerRNA *ptr,
-                       NlaEvalData *channels,
+                       const PointerRNA &ptr,
+                       NlaEvalData &channels,
                        ListBaseT<FModifier> *modifiers,
-                       NlaEvalStrip *nes,
-                       NlaEvalSnapshot *snapshot,
-                       const struct AnimationEvalContext *anim_eval_context,
+                       NlaEvalStrip &nes,
+                       NlaEvalSnapshot &snapshot,
+                       const struct AnimationEvalContext &anim_eval_context,
                        bool flush_to_original);
 /**
  * write the accumulated settings to.
  */
-void nladata_flush_channels(PointerRNA *ptr,
+void nladata_flush_channels(const PointerRNA &ptr,
                             NlaEvalData *channels,
                             NlaEvalSnapshot *snapshot,
                             bool flush_to_original);
 
-void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot *snapshot);
+void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot &snapshot);
 
-void nlasnapshot_ensure_channels(NlaEvalData *eval_data, NlaEvalSnapshot *snapshot);
+void nlasnapshot_ensure_channels(NlaEvalData &eval_data, NlaEvalSnapshot &snapshot);
 
 /**
  * Blends the \a lower_snapshot with the \a upper_snapshot into \a r_blended_snapshot according
@@ -247,12 +247,12 @@ void nlasnapshot_ensure_channels(NlaEvalData *eval_data, NlaEvalSnapshot *snapsh
  * For Replace blend-mode, this allows the upper snapshot to have a location XYZ channel
  * where only a subset of values are blended.
  */
-void nlasnapshot_blend(NlaEvalData *eval_data,
-                       NlaEvalSnapshot *lower_snapshot,
-                       NlaEvalSnapshot *upper_snapshot,
+void nlasnapshot_blend(NlaEvalData &eval_data,
+                       NlaEvalSnapshot &lower_snapshot,
+                       NlaEvalSnapshot &upper_snapshot,
                        short upper_blendmode,
                        float upper_influence,
-                       NlaEvalSnapshot *r_blended_snapshot);
+                       NlaEvalSnapshot &r_blended_snapshot);
 
 /**
  * Using \a blended_snapshot and \a lower_snapshot, we can solve for the \a r_upper_snapshot.
@@ -262,12 +262,12 @@ void nlasnapshot_blend(NlaEvalData *eval_data,
  * For \a r_upper_snapshot, disables \a NlaEvalChannelSnapshot->remap_domain for failed inversions.
  * Only values within the \a remap_domain are processed.
  */
-void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData *eval_data,
-                                                   NlaEvalSnapshot *lower_snapshot,
-                                                   NlaEvalSnapshot *blended_snapshot,
+void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData &eval_data,
+                                                   NlaEvalSnapshot &lower_snapshot,
+                                                   NlaEvalSnapshot &blended_snapshot,
                                                    short upper_blendmode,
                                                    float upper_influence,
-                                                   NlaEvalSnapshot *r_upper_snapshot);
+                                                   NlaEvalSnapshot &r_upper_snapshot);
 
 /**
  * Using \a blended_snapshot and \a upper_snapshot, we can solve for the \a r_lower_snapshot.
@@ -280,34 +280,34 @@ void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData *eval_data,
  * Assumes caller marked upper values that are in the \a blend_domain. This determines whether the
  * blended value came directly from the lower snapshot or a result of blending.
  */
-void nlasnapshot_blend_get_inverted_lower_snapshot(NlaEvalData *eval_data,
-                                                   NlaEvalSnapshot *blended_snapshot,
-                                                   NlaEvalSnapshot *upper_snapshot,
+void nlasnapshot_blend_get_inverted_lower_snapshot(NlaEvalData &eval_data,
+                                                   NlaEvalSnapshot &blended_snapshot,
+                                                   NlaEvalSnapshot &upper_snapshot,
                                                    const short upper_blendmode,
                                                    const float upper_influence,
-                                                   NlaEvalSnapshot *r_lower_snapshot);
+                                                   NlaEvalSnapshot &r_lower_snapshot);
 
-void nlasnapshot_blend_strip(PointerRNA *ptr,
-                             NlaEvalData *channels,
+void nlasnapshot_blend_strip(const PointerRNA &ptr,
+                             NlaEvalData &channels,
                              ListBaseT<FModifier> *modifiers,
-                             NlaEvalStrip *nes,
-                             NlaEvalSnapshot *snapshot,
-                             const struct AnimationEvalContext *anim_eval_context,
+                             NlaEvalStrip &nes,
+                             NlaEvalSnapshot &snapshot,
+                             const struct AnimationEvalContext &anim_eval_context,
                              const bool flush_to_original);
 
 void nlasnapshot_blend_strip_get_inverted_lower_snapshot(
-    PointerRNA *ptr,
-    NlaEvalData *channels,
+    const PointerRNA &ptr,
+    NlaEvalData &channels,
     ListBaseT<FModifier> *modifiers,
-    NlaEvalStrip *nes,
-    NlaEvalSnapshot *snapshot,
-    const struct AnimationEvalContext *anim_eval_context);
+    NlaEvalStrip &nes,
+    NlaEvalSnapshot &snapshot,
+    const struct AnimationEvalContext &anim_eval_context);
 
-void nlasnapshot_blend_strip_no_blend(PointerRNA *ptr,
-                                      NlaEvalData *channels,
+void nlasnapshot_blend_strip_no_blend(const PointerRNA &ptr,
+                                      NlaEvalData &channels,
                                       ListBaseT<FModifier> *modifiers,
-                                      NlaEvalStrip *nes,
-                                      NlaEvalSnapshot *snapshot,
-                                      const struct AnimationEvalContext *anim_eval_context);
+                                      NlaEvalStrip &nes,
+                                      NlaEvalSnapshot &snapshot,
+                                      const struct AnimationEvalContext &anim_eval_context);
 
 }  // namespace blender

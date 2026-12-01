@@ -167,7 +167,7 @@ FEdge *SVertex::getFEdge(Interface0D &inter)
     }
   }
   if ((result == nullptr) && (getNature() & Nature::T_VERTEX)) {
-    SVertex *brother;
+    const SVertex *brother;
     ViewVertex *vvertex = viewvertex();
     TVertex *tvertex = dynamic_cast<TVertex *>(vvertex);
     if (tvertex) {
@@ -186,7 +186,7 @@ FEdge *SVertex::getFEdge(Interface0D &inter)
     }
   }
   if ((result == nullptr) && (iVertexB->getNature() & Nature::T_VERTEX)) {
-    SVertex *brother;
+    const SVertex *brother;
     ViewVertex *vvertex = iVertexB->viewvertex();
     TVertex *tvertex = dynamic_cast<TVertex *>(vvertex);
     if (tvertex) {
@@ -229,7 +229,7 @@ float FEdge::viewedge_length() const
 
 const SShape *FEdge::occluded_shape() const
 {
-  ViewShape *aShape = _ViewEdge->aShape();
+  const ViewShape *aShape = _ViewEdge->aShape();
   if (aShape == nullptr) {
     return nullptr;
   }

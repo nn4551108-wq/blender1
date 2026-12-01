@@ -33,15 +33,15 @@ AnimatedPropertyID::AnimatedPropertyID(const PointerRNA &pointer_rna,
 {
 }
 
-AnimatedPropertyID::AnimatedPropertyID(const ID *id, StructRNA *type, const char *property_name)
-    : data(id)
+AnimatedPropertyID::AnimatedPropertyID(const ID &id, StructRNA *type, const char *property_name)
+    : data(&id)
 {
   property_rna = RNA_struct_type_find_property(type, property_name);
 }
 
-AnimatedPropertyID::AnimatedPropertyID(const ID * /*id*/,
+AnimatedPropertyID::AnimatedPropertyID(const ID & /*id*/,
                                        StructRNA *type,
-                                       void *data,
+                                       const void *data,
                                        const char *property_name)
     : data(data)
 {
@@ -62,10 +62,10 @@ uint64_t AnimatedPropertyID::hash() const
 
 AnimatedPropertyStorage::AnimatedPropertyStorage() : is_fully_initialized(false) {}
 
-void AnimatedPropertyStorage::initializeFromID(DepsgraphBuilderCache *builder_cache, const ID *id)
+void AnimatedPropertyStorage::initializeFromID(DepsgraphBuilderCache &builder_cache, const ID *id)
 {
   PointerRNA own_pointer_rna = RNA_id_pointer_create(const_cast<ID *>(id));
-  BKE_fcurves_id_cb(const_cast<ID *>(id), [&](ID * /*id*/, FCurve *fcurve) {
+  BKE_fcurves_id_cb(const_cast<ID *>(id), [&](const ID * /*id*/, const FCurve *fcurve) {
     const StringRefNull rna_path = fcurve->rna_path();
     if (rna_path.is_empty()) {
       return;
@@ -73,8 +73,7 @@ void AnimatedPropertyStorage::initializeFromID(DepsgraphBuilderCache *builder_ca
     /* Resolve property. */
     PointerRNA pointer_rna;
     PropertyRNA *property_rna = nullptr;
-    if (!RNA_path_resolve_property(
-            &own_pointer_rna, rna_path.c_str(), &pointer_rna, &property_rna))
+    if (!RNA_path_resolve_property(&own_pointer_rna, rna_path.c_str(), pointer_rna, &property_rna))
     {
       return;
     }
@@ -82,7 +81,7 @@ void AnimatedPropertyStorage::initializeFromID(DepsgraphBuilderCache *builder_ca
      * This is needed to deal with cases when nested datablock is animated by its parent. */
     AnimatedPropertyStorage *animated_property_storage = this;
     if (pointer_rna.owner_id != own_pointer_rna.owner_id) {
-      animated_property_storage = builder_cache->ensureAnimatedPropertyStorage(
+      animated_property_storage = builder_cache.ensureAnimatedPropertyStorage(
           pointer_rna.owner_id);
     }
     /* Set the property as animated. */
@@ -102,20 +101,20 @@ void AnimatedPropertyStorage::tagPropertyAsAnimated(const PointerRNA *pointer_rn
   tagPropertyAsAnimated(AnimatedPropertyID(pointer_rna, property_rna));
 }
 
-bool AnimatedPropertyStorage::isPropertyAnimated(const AnimatedPropertyID &property_id)
+bool AnimatedPropertyStorage::isPropertyAnimated(const AnimatedPropertyID &property_id) const
 {
   return animated_properties_set.contains(property_id);
 }
 
 bool AnimatedPropertyStorage::isPropertyAnimated(const PointerRNA *pointer_rna,
-                                                 const PropertyRNA *property_rna)
+                                                 const PropertyRNA *property_rna) const
 {
   return isPropertyAnimated(AnimatedPropertyID(pointer_rna, property_rna));
 }
 
-bool AnimatedPropertyStorage::isAnyPropertyAnimated(const PointerRNA *pointer_rna)
+bool AnimatedPropertyStorage::isAnyPropertyAnimated(const PointerRNA &pointer_rna) const
 {
-  return animated_objects_set.contains(pointer_rna->data);
+  return animated_objects_set.contains(pointer_rna.data);
 }
 
 /* Builder cache itself. */
@@ -135,13 +134,13 @@ AnimatedPropertyStorage *DepsgraphBuilderCache::ensureAnimatedPropertyStorage(co
       id, []() { return new AnimatedPropertyStorage(); });
 }
 
-AnimatedPropertyStorage *DepsgraphBuilderCache::ensureInitializedAnimatedPropertyStorage(
+AnimatedPropertyStorage &DepsgraphBuilderCache::ensureInitializedAnimatedPropertyStorage(
     const ID *id)
 {
-  AnimatedPropertyStorage *animated_property_storage = ensureAnimatedPropertyStorage(id);
-  if (!animated_property_storage->is_fully_initialized) {
-    animated_property_storage->initializeFromID(this, id);
-    animated_property_storage->is_fully_initialized = true;
+  AnimatedPropertyStorage &animated_property_storage = *ensureAnimatedPropertyStorage(id);
+  if (!animated_property_storage.is_fully_initialized) {
+    animated_property_storage.initializeFromID(*this, id);
+    animated_property_storage.is_fully_initialized = true;
   }
   return animated_property_storage;
 }

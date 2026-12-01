@@ -59,6 +59,6 @@ bool MOV_hardware_encoder_available(const RenderData &rd);
  * Given desired output image format type, sets up required FFMPEG
  * related settings in render data.
  */
-void MOV_validate_output_settings(RenderData *rd, const ImageFormatData *imf);
+void MOV_validate_output_settings(RenderData &rd, const ImageFormatData &imf);
 
 }  // namespace blender

@@ -32,7 +32,7 @@ namespace ed::greasepencil {
 
 bool grease_pencil_context_poll(bContext *C)
 {
-  GreasePencil *grease_pencil = ed::greasepencil::from_context(*C);
+  const GreasePencil *grease_pencil = ed::greasepencil::from_context(*C);
   if (!grease_pencil || ID_IS_LINKED(grease_pencil)) {
     return false;
   }
@@ -41,7 +41,7 @@ bool grease_pencil_context_poll(bContext *C)
 
 bool active_grease_pencil_poll(bContext *C)
 {
-  Object *object = CTX_data_active_object(C);
+  const Object *object = CTX_data_active_object(C);
   if (object == nullptr || object->type != OB_GREASE_PENCIL) {
     return false;
   }
@@ -54,8 +54,8 @@ bool active_grease_pencil_material_poll(bContext *C)
   if (object == nullptr || object->type != OB_GREASE_PENCIL) {
     return false;
   }
-  short *totcolp = BKE_object_material_len_p(object);
-  return *totcolp > 0;
+  const short &totcolp = *BKE_object_material_len_p(*object);
+  return totcolp > 0;
 }
 
 bool editable_grease_pencil_poll(bContext *C)
@@ -106,8 +106,8 @@ bool editable_grease_pencil_point_selection_poll(bContext *C)
   }
 
   /* Allowed: point and segment selection mode, not allowed: stroke selection mode. */
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  return (ts->gpencil_selectmode_edit != GP_SELECTMODE_STROKE);
+  const ToolSettings &ts = *CTX_data_tool_settings(C);
+  return (ts.gpencil_selectmode_edit != GP_SELECTMODE_STROKE);
 }
 
 bool grease_pencil_selection_poll(bContext *C)
@@ -115,11 +115,10 @@ bool grease_pencil_selection_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
+  const Object &object = *CTX_data_active_object(C);
   /* Selection operators are available in multiple modes, e.g. for masking in sculpt and vertex
    * paint mode. */
-  if (!ELEM(
-          object->mode, OB_MODE_EDIT, OB_MODE_SCULPT_GREASE_PENCIL, OB_MODE_VERTEX_GREASE_PENCIL))
+  if (!ELEM(object.mode, OB_MODE_EDIT, OB_MODE_SCULPT_GREASE_PENCIL, OB_MODE_VERTEX_GREASE_PENCIL))
   {
     return false;
   }
@@ -131,11 +130,11 @@ bool grease_pencil_painting_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
-  if ((object->mode & OB_MODE_PAINT_GREASE_PENCIL) == 0) {
+  const Object &object = *CTX_data_active_object(C);
+  if ((object.mode & OB_MODE_PAINT_GREASE_PENCIL) == 0) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  const ToolSettings *ts = CTX_data_tool_settings(C);
   if (!ts || !ts->gp_paint) {
     return false;
   }
@@ -147,8 +146,8 @@ bool grease_pencil_edit_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
-  if ((object->mode & OB_MODE_EDIT) == 0) {
+  const Object &object = *CTX_data_active_object(C);
+  if ((object.mode & OB_MODE_EDIT) == 0) {
     return false;
   }
   return true;
@@ -159,11 +158,11 @@ bool grease_pencil_sculpting_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
-  if ((object->mode & OB_MODE_SCULPT_GREASE_PENCIL) == 0) {
+  const Object &object = *CTX_data_active_object(C);
+  if ((object.mode & OB_MODE_SCULPT_GREASE_PENCIL) == 0) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  const ToolSettings *ts = CTX_data_tool_settings(C);
   if (!ts || !ts->gp_sculptpaint) {
     return false;
   }
@@ -175,11 +174,11 @@ bool grease_pencil_weight_painting_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
-  if ((object->mode & OB_MODE_WEIGHT_GREASE_PENCIL) == 0) {
+  const Object &object = *CTX_data_active_object(C);
+  if ((object.mode & OB_MODE_WEIGHT_GREASE_PENCIL) == 0) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  const ToolSettings *ts = CTX_data_tool_settings(C);
   if (!ts || !ts->gp_weightpaint) {
     return false;
   }
@@ -191,24 +190,24 @@ bool grease_pencil_vertex_painting_poll(bContext *C)
   if (!active_grease_pencil_poll(C)) {
     return false;
   }
-  Object *object = CTX_data_active_object(C);
-  if ((object->mode & OB_MODE_VERTEX_GREASE_PENCIL) == 0) {
+  const Object &object = *CTX_data_active_object(C);
+  if ((object.mode & OB_MODE_VERTEX_GREASE_PENCIL) == 0) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  const ToolSettings *ts = CTX_data_tool_settings(C);
   if (!ts || !ts->gp_vertexpaint) {
     return false;
   }
   return true;
 }
 
-bool check_brush_needs_new_material(Object *ob, const Brush *brush)
+bool check_brush_needs_new_material(Object &ob, const Brush *brush)
 {
   if (!brush) {
     return false;
   }
   if (brush->gpencil_settings && (brush->gpencil_settings->flag & GP_BRUSH_MATERIAL_PINNED)) {
-    Material *ma = (brush->gpencil_settings) ? brush->gpencil_settings->material : nullptr;
+    const Material *ma = (brush->gpencil_settings) ? brush->gpencil_settings->material : nullptr;
     if (ma && BKE_object_material_index_get(ob, ma) < 0) {
       /* The material needed for this brush doesn't exist on the object yet. */
       return true;
@@ -217,46 +216,46 @@ bool check_brush_needs_new_material(Object *ob, const Brush *brush)
   return false;
 }
 
-static void keymap_grease_pencil_selection(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_selection(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Selection", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_selection_poll;
+  keymap.poll = grease_pencil_selection_poll;
 }
 
-static void keymap_grease_pencil_edit_mode(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_edit_mode(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Edit Mode", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_edit_poll;
+  keymap.poll = grease_pencil_edit_poll;
 }
 
-static void keymap_grease_pencil_paint_mode(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_paint_mode(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Draw Mode", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_painting_poll;
+  keymap.poll = grease_pencil_painting_poll;
 }
 
-static void keymap_grease_pencil_sculpt_mode(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_sculpt_mode(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Sculpt Mode", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_sculpting_poll;
+  keymap.poll = grease_pencil_sculpting_poll;
 }
 
-static void keymap_grease_pencil_weight_paint_mode(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_weight_paint_mode(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Weight Paint", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_weight_painting_poll;
+  keymap.poll = grease_pencil_weight_painting_poll;
 }
 
-static void keymap_grease_pencil_vertex_paint_mode(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_vertex_paint_mode(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Vertex Paint", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = grease_pencil_vertex_painting_poll;
+  keymap.poll = grease_pencil_vertex_painting_poll;
 }
 
 /* Enabled for all tools except the fill tool and primitive tools. */
@@ -272,7 +271,7 @@ static bool keymap_grease_pencil_brush_stroke_poll(bContext *C)
   /* Don't use the normal brush stroke keymap while the primitive tools are active. Otherwise
    * simple mouse presses start freehand drawing instead of invoking the primitive operators. Could
    * be a flag on the tool itself, for now making it a hardcoded exception. */
-  if (const bToolRef *tref = WM_toolsystem_ref_from_context(C)) {
+  if (const bToolRef *tref = WM_toolsystem_ref_from_context(*C)) {
     const Set<StringRef> primitive_tools = {
         "builtin.line",
         "builtin.polyline",
@@ -286,16 +285,16 @@ static bool keymap_grease_pencil_brush_stroke_poll(bContext *C)
     }
   }
 
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  Brush *brush = BKE_paint_brush(&ts->gp_paint->paint);
+  ToolSettings &ts = *CTX_data_tool_settings(C);
+  const Brush *brush = BKE_paint_brush(&ts.gp_paint->paint);
   return brush && brush->gpencil_settings && brush->gpencil_brush_type != GPAINT_BRUSH_TYPE_FILL;
 }
 
-static void keymap_grease_pencil_brush_stroke(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_brush_stroke(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Brush Stroke", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = keymap_grease_pencil_brush_stroke_poll;
+  keymap.poll = keymap_grease_pencil_brush_stroke_poll;
 }
 
 /* Enabled only for the fill tool. */
@@ -307,16 +306,16 @@ static bool keymap_grease_pencil_fill_tool_poll(bContext *C)
   if (!WM_toolsystem_active_tool_is_brush(C)) {
     return false;
   }
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  Brush *brush = BKE_paint_brush(&ts->gp_paint->paint);
+  ToolSettings &ts = *CTX_data_tool_settings(C);
+  const Brush *brush = BKE_paint_brush(&ts.gp_paint->paint);
   return brush && brush->gpencil_settings && brush->gpencil_brush_type == GPAINT_BRUSH_TYPE_FILL;
 }
 
-static void keymap_grease_pencil_fill_tool(wmKeyConfig *keyconf)
+static void keymap_grease_pencil_fill_tool(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(
+  wmKeyMap &keymap = *WM_keymap_ensure(
       keyconf, "Grease Pencil Fill Tool", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = keymap_grease_pencil_fill_tool_poll;
+  keymap.poll = keymap_grease_pencil_fill_tool_poll;
 }
 
 }  // namespace ed::greasepencil
@@ -352,8 +351,8 @@ void ED_operatormacros_grease_pencil()
       "Duplicate Strokes",
       "Make copies of the selected Grease Pencil strokes and move them",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "GREASE_PENCIL_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "GREASE_PENCIL_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -362,21 +361,21 @@ void ED_operatormacros_grease_pencil()
                                     "Subdivide and Smooth",
                                     "Subdivide strokes and smooth them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "GREASE_PENCIL_OT_stroke_subdivide");
-  WM_operatortype_macro_define(ot, "GREASE_PENCIL_OT_stroke_smooth");
+  WM_operatortype_macro_define(*ot, "GREASE_PENCIL_OT_stroke_subdivide");
+  WM_operatortype_macro_define(*ot, "GREASE_PENCIL_OT_stroke_smooth");
 
   /* Extrude + Move = Interactively add new points */
   ot = WM_operatortype_append_macro("GREASE_PENCIL_OT_extrude_move",
                                     "Extrude Stroke Points",
                                     "Extrude selected points and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "GREASE_PENCIL_OT_extrude");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "GREASE_PENCIL_OT_extrude");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 }
 
-void ED_keymap_grease_pencil(wmKeyConfig *keyconf)
+void ED_keymap_grease_pencil(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::greasepencil;
   keymap_grease_pencil_selection(keyconf);

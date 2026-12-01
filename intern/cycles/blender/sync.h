@@ -182,11 +182,11 @@ class BlenderSync {
 
   /* Mesh */
   void sync_mesh(BObjectInfo &b_ob_info, Mesh &mesh);
-  void sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, int motion_step);
+  void sync_mesh_motion(BObjectInfo &b_ob_info, Mesh &mesh, int motion_step) const;
 
   /* Hair */
   void sync_hair(BObjectInfo &b_ob_info, Hair &hair);
-  void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step);
+  void sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, int motion_step) const;
   void sync_hair(Hair &hair, BObjectInfo &b_ob_info, bool motion, const int motion_step = 0) const;
   void sync_particle_hair(Hair &hair,
                           const blender::Mesh &b_mesh,
@@ -199,7 +199,7 @@ class BlenderSync {
   void sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info);
   void sync_pointcloud_motion(PointCloud &pointcloud,
                               BObjectInfo &b_ob_info,
-                              const int motion_step = 0);
+                              const int motion_step = 0) const;
 
   /* Camera */
   void sync_camera_motion(const blender::RenderData &b_render,
@@ -236,7 +236,7 @@ class BlenderSync {
 
   /* util */
   void find_shader(const blender::ID *id, array<Node *> &used_shaders, Shader *default_shader);
-  bool BKE_object_is_modified(blender::Object &b_ob);
+  bool BKE_object_is_modified(blender::Object &b_ob) const;
   bool object_is_geometry(const BObjectInfo &b_ob_info) const;
   bool object_can_have_geometry(const blender::Object &b_ob) const;
   bool object_is_light(const blender::Object &b_ob) const;

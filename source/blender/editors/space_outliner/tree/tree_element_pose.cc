@@ -38,12 +38,12 @@ ID *TreeElementPoseBase::owner_id(Object &object)
   return &object.id;
 }
 
-void TreeElementPoseBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementPoseBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
-  bArmature *arm = id_cast<bArmature *>(object_.data);
+  const bArmature &arm = *id_cast<bArmature *>(object_.data);
 
   /* channels undefined in editmode, but we want the 'tenla' pose icon itself */
-  if ((arm->edbo == nullptr) && (object_.mode & OB_MODE_POSE)) {
+  if ((arm.edbo == nullptr) && (object_.mode & OB_MODE_POSE)) {
     int const_index = 1000; /* ensure unique id for bone constraints */
 
     for (const auto [a, pchan] : object_.pose->chanbase.enumerate()) {
@@ -67,12 +67,12 @@ void TreeElementPoseBase::expand(SpaceOutliner & /*space_outliner*/) const
     TreeElement *ten = legacy_te_.subtree.first();
     while (ten) {
       TreeElement *nten = ten->next, *par;
-      TreeStoreElem *tselem = TREESTORE(ten);
-      if (tselem->type == TSE_POSE_CHANNEL) {
-        bPoseChannel *pchan = static_cast<bPoseChannel *>(ten->directdata);
-        if (pchan->parent) {
+      const TreeStoreElem &tselem = *TREESTORE(ten);
+      if (tselem.type == TSE_POSE_CHANNEL) {
+        bPoseChannel &pchan = *static_cast<bPoseChannel *>(ten->directdata);
+        if (pchan.parent) {
           BLI_remlink(&legacy_te_.subtree, ten);
-          par = static_cast<TreeElement *>(pchan->parent->temp);
+          par = static_cast<TreeElement *>(pchan.parent->temp);
           BLI_addtail(&par->subtree, ten);
           ten->parent = par;
         }
@@ -85,7 +85,7 @@ void TreeElementPoseBase::expand(SpaceOutliner & /*space_outliner*/) const
 /* -------------------------------------------------------------------- */
 
 TreeElementPoseChannel::TreeElementPoseChannel(TreeElement &legacy_te,
-                                               Object & /*object*/,
+                                               const Object & /*object*/,
                                                bPoseChannel &pchan)
     : AbstractTreeElement(legacy_te), /* object_(object), */ pchan_(pchan)
 {
@@ -94,7 +94,7 @@ TreeElementPoseChannel::TreeElementPoseChannel(TreeElement &legacy_te,
   legacy_te.directdata = &pchan_;
 }
 
-ID *TreeElementPoseChannel::owner_id(Object &object, bPoseChannel & /*pchan*/)
+ID *TreeElementPoseChannel::owner_id(Object &object, const bPoseChannel & /*pchan*/)
 {
   return &object.id;
 }

@@ -69,7 +69,7 @@ bool BKE_blendfile_library_path_explode(const char *path,
  *
  * \note Currently does attempt to open and read (part of) the given file.
  */
-bool BKE_blendfile_is_readable(const char *path, ReportList *reports);
+bool BKE_blendfile_is_readable(const char *path, ReportList &reports);
 
 /**
  * Shared setup function that makes the data from `bfd` into the current blend file,
@@ -80,10 +80,10 @@ bool BKE_blendfile_is_readable(const char *path, ReportList *reports);
  * loaded correctly but before the file replaces the existing blend file contents.
  */
 void BKE_blendfile_read_setup_readfile(bContext *C,
-                                       BlendFileData *bfd,
-                                       const BlendFileReadParams *params,
+                                       BlendFileData &bfd,
+                                       const BlendFileReadParams &params,
                                        BlendFileReadWMSetupData *wm_setup_data,
-                                       BlendFileReadReport *reports,
+                                       BlendFileReadReport &reports,
                                        bool startup_update_defaults,
                                        const char *startup_app_template);
 
@@ -92,17 +92,17 @@ void BKE_blendfile_read_setup_readfile(bContext *C,
  * memfile.
  */
 void BKE_blendfile_read_setup_undo(bContext *C,
-                                   BlendFileData *bfd,
-                                   const BlendFileReadParams *params,
-                                   BlendFileReadReport *reports);
+                                   BlendFileData &bfd,
+                                   const BlendFileReadParams &params,
+                                   BlendFileReadReport &reports);
 
 /**
  * \return Blend file data, this must be passed to
  * #BKE_blendfile_read_setup_readfile/#BKE_blendfile_read_setup_undo when non-NULL.
  */
 BlendFileData *BKE_blendfile_read(const char *filepath,
-                                  const BlendFileReadParams *params,
-                                  BlendFileReadReport *reports);
+                                  const BlendFileReadParams &params,
+                                  BlendFileReadReport &reports);
 
 /**
  * \return Blend file data, this must be passed to
@@ -110,7 +110,7 @@ BlendFileData *BKE_blendfile_read(const char *filepath,
  */
 BlendFileData *BKE_blendfile_read_from_memory(const void *file_buf,
                                               int file_buf_size,
-                                              const BlendFileReadParams *params,
+                                              const BlendFileReadParams &params,
                                               ReportList *reports);
 
 /**
@@ -121,13 +121,13 @@ BlendFileData *BKE_blendfile_read_from_memory(const void *file_buf,
  */
 BlendFileData *BKE_blendfile_read_from_memfile(Main *bmain,
                                                MemFile *memfile,
-                                               const BlendFileReadParams *params,
+                                               const BlendFileReadParams &params,
                                                ReportList *reports);
 /**
  * Utility to make a file 'empty' used for startup to optionally give an empty file.
  * Handy for tests.
  */
-void BKE_blendfile_read_make_empty(bContext *C);
+void BKE_blendfile_read_make_empty(const bContext *C);
 
 /**
  * Only read the #UserDef from a .blend.
@@ -136,7 +136,7 @@ UserDef *BKE_blendfile_userdef_read(const char *filepath, ReportList *reports);
 UserDef *BKE_blendfile_userdef_read_from_memory(const void *file_buf,
                                                 int file_buf_size,
                                                 ReportList *reports);
-UserDef *BKE_blendfile_userdef_from_defaults();
+UserDef &BKE_blendfile_userdef_from_defaults();
 
 /**
  * Only write the #UserDef in a `.blend`.
@@ -158,7 +158,7 @@ WorkspaceConfigFileData *BKE_blendfile_workspace_config_read(const char *filepat
                                                              const void *file_buf,
                                                              int file_buf_size,
                                                              ReportList *reports);
-void BKE_blendfile_workspace_config_data_free(WorkspaceConfigFileData *workspace_config);
+void BKE_blendfile_workspace_config_data_free(const WorkspaceConfigFileData &workspace_config);
 
 namespace bke::blendfile {
 
@@ -213,7 +213,7 @@ class PartialWriteContext : NonCopyable, NonMovable {
   /* Passing a reference root filepath is mandatory, for remapping of relative paths to work as
    * expected. */
   PartialWriteContext() = delete;
-  PartialWriteContext(Main &reference_main);
+  PartialWriteContext(const Main &reference_main);
   ~PartialWriteContext();
 
   /**
@@ -340,7 +340,10 @@ class PartialWriteContext : NonCopyable, NonMovable {
    *        above for details, note that the only relevant operation flags currently are the
    *        #SET_FAKE_USER and #SET_CLIPBOARD_MARK ones.
    */
-  ID *id_create(short id_type, StringRefNull id_name, Library *library, IDAddOptions options);
+  ID &id_create(short id_type,
+                StringRefNull id_name,
+                const Library *library,
+                IDAddOptions options);
 
   /**
    * Delete the copy of the given ID from the partial write context.
@@ -352,7 +355,7 @@ class PartialWriteContext : NonCopyable, NonMovable {
    * \note No dependencies will be removed. Use #remove_unused to remove all unused IDs from the
    * current context.
    */
-  void id_delete(const ID *id);
+  void id_delete(const ID &id);
 
   /**
    * Remove all unused IDs from the current context.
@@ -418,12 +421,12 @@ class PartialWriteContext : NonCopyable, NonMovable {
    *
    * Also handles the setting of the #ID_FLAG_CLIPBOARD_MARK flag if #SET_CLIPBOARD_MARK is set.
    */
-  void process_added_id(ID *ctx_id, const IDAddOperations operations);
+  void process_added_id(ID *ctx_id, const IDAddOperations operations) const;
   /**
    * Utils for #PartialWriteContext::id_add, only adds (duplicate) the given source ID into
    * current context.
    */
-  ID *id_add_copy(const ID *id, bool regenerate_session_uid);
+  ID *id_add_copy(const ID &id, bool regenerate_session_uid);
   /** Make given context ID local to the context. */
   void make_local(ID *ctx_id, int make_local_flags);
   /**

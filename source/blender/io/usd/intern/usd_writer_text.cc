@@ -16,17 +16,17 @@ USDTextWriter::USDTextWriter(const USDExporterContext &ctx) : USDGenericMeshWrit
 
 Mesh *USDTextWriter::get_export_mesh(Object *object_eval, bool &r_needsfree)
 {
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object_eval);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*object_eval);
   if (mesh_eval != nullptr) {
     /* Mesh_eval only exists when generative modifiers are in use. */
     r_needsfree = false;
     return mesh_eval;
   }
   r_needsfree = true;
-  return BKE_mesh_new_from_object(usd_export_context_.depsgraph, object_eval, false, false, true);
+  return BKE_mesh_new_from_object(usd_export_context_.depsgraph, *object_eval, false, false, true);
 }
 
-void USDTextWriter::free_export_mesh(Mesh *mesh)
+void USDTextWriter::free_export_mesh(Mesh *mesh) const
 {
   BKE_id_free(nullptr, mesh);
 }

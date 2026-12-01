@@ -125,17 +125,17 @@ class Batch {
  * Allocate a #gpu::Batch with a cleared state.
  * The returned #gpu::Batch needs to be passed to `GPU_batch_init` before being usable.
  */
-gpu::Batch *GPU_batch_calloc();
+gpu::Batch &GPU_batch_calloc();
 
 /**
  * Creates a #gpu::Batch with explicit buffer ownership.
  */
-gpu::Batch *GPU_batch_create_ex(GPUPrimType primitive_type,
+gpu::Batch &GPU_batch_create_ex(GPUPrimType primitive_type,
                                 gpu::VertBuf *vertex_buf,
                                 gpu::IndexBuf *index_buf,
                                 GPUBatchFlag owns_flag);
 
-gpu::Batch *GPU_batch_create_procedural(GPUPrimType primitive_type, int32_t vertex_count);
+gpu::Batch &GPU_batch_create_procedural(GPUPrimType primitive_type, int32_t vertex_count);
 
 /**
  * Creates a #gpu::Batch without buffer ownership.
@@ -148,7 +148,7 @@ gpu::Batch *GPU_batch_create_procedural(GPUPrimType primitive_type, int32_t vert
  * A #gpu::Batch is in cleared state if it was just allocated using `GPU_batch_calloc()`
  * or cleared using `GPU_batch_clear()`.
  */
-void GPU_batch_init_ex(gpu::Batch *batch,
+void GPU_batch_init_ex(gpu::Batch &batch,
                        GPUPrimType primitive_type,
                        gpu::VertBuf *vertex_buf,
                        gpu::IndexBuf *index_buf,
@@ -165,7 +165,7 @@ void GPU_batch_init_ex(gpu::Batch *batch,
  * DEPRECATED: It is easy to loose ownership with this. To be removed.
  * This will share the VBOs with the new batch.
  */
-void GPU_batch_copy(gpu::Batch *batch_dst, gpu::Batch *batch_src);
+void GPU_batch_copy(gpu::Batch &batch_dst, gpu::Batch &batch_src);
 
 /** \} */
 
@@ -214,13 +214,13 @@ void GPU_batch_discard(gpu::Batch *batch);
  * Add the given \a vertex_buf as vertex buffer to a #gpu::Batch.
  * \return the index of verts in the batch.
  */
-int GPU_batch_vertbuf_add(gpu::Batch *batch, gpu::VertBuf *vertex_buf, bool own_vbo);
+int GPU_batch_vertbuf_add(gpu::Batch &batch, gpu::VertBuf *vertex_buf, bool own_vbo);
 
 /**
  * Set the index buffer of a #gpu::Batch.
  * \note Override any previously assigned index buffer (and free it if owned).
  */
-void GPU_batch_elembuf_set(gpu::Batch *batch, gpu::IndexBuf *index_buf, bool own_ibo);
+void GPU_batch_elembuf_set(gpu::Batch &batch, gpu::IndexBuf *index_buf, bool own_ibo);
 
 /**
  * Returns true if the #GPUbatch has \a vertex_buf in its vertex buffer list.
@@ -288,7 +288,7 @@ void GPU_batch_program_set_imm_shader(gpu::Batch *batch);
  * Bind vertex and index buffers to SSBOs using `Frequency::GEOMETRY`.
  */
 void GPU_batch_bind_as_resources(gpu::Batch *batch,
-                                 gpu::Shader *shader,
+                                 gpu::Shader &shader,
                                  const gpu::shader::SpecializationConstants *constants = nullptr);
 
 /** \} */
@@ -301,7 +301,7 @@ void GPU_batch_bind_as_resources(gpu::Batch *batch,
  * Draw the #gpu::Batch with vertex count and instance count from its vertex buffers
  * lengths. Ensures the associated shader is bound. TODO(fclem) remove this behavior.
  */
-void GPU_batch_draw(gpu::Batch *batch);
+void GPU_batch_draw(gpu::Batch &batch);
 
 /**
  * Draw the #gpu::Batch with vertex count and instance count from its vertex buffers
@@ -314,7 +314,7 @@ void GPU_batch_draw(gpu::Batch *batch);
  * detect. Double check that the range of vertex has data or that the data isn't read by the
  * shader.
  */
-void GPU_batch_draw_range(gpu::Batch *batch, int vertex_first, int vertex_count);
+void GPU_batch_draw_range(gpu::Batch &batch, int vertex_first, int vertex_count);
 
 /**
  * Draw multiple instances of the #gpu::Batch with custom instance range.
@@ -328,7 +328,7 @@ void GPU_batch_draw_range(gpu::Batch *batch, int vertex_first, int vertex_count)
  * detect. Double check that the range of vertex has data or that the data isn't read by the
  * shader.
  */
-void GPU_batch_draw_instance_range(gpu::Batch *batch, int instance_first, int instance_count);
+void GPU_batch_draw_instance_range(gpu::Batch &batch, int instance_first, int instance_count);
 
 /**
  * Draw the #gpu::Batch custom parameters.
@@ -355,7 +355,7 @@ void GPU_batch_draw_advanced(
  * For more info see the GL documentation:
  * https://registry.khronos.org/OpenGL-Refpages/gl4/html/glDrawArraysIndirect.xhtml
  */
-void GPU_batch_draw_indirect(gpu::Batch *batch, gpu::StorageBuf *indirect_buf, intptr_t offset);
+void GPU_batch_draw_indirect(gpu::Batch &batch, gpu::StorageBuf *indirect_buf, intptr_t offset);
 
 /**
  * Issue \a count draw calls using arguments sourced from a #gpu::StorageBuf.
@@ -370,17 +370,17 @@ void GPU_batch_draw_indirect(gpu::Batch *batch, gpu::StorageBuf *indirect_buf, i
  * https://registry.khronos.org/OpenGL-Refpages/gl4/html/glMultiDrawArraysIndirect.xhtml
  */
 void GPU_batch_multi_draw_indirect(
-    gpu::Batch *batch, gpu::StorageBuf *indirect_buf, int count, intptr_t offset, intptr_t stride);
+    gpu::Batch &batch, gpu::StorageBuf *indirect_buf, int count, intptr_t offset, intptr_t stride);
 
 /**
  * Return indirect draw call parameters for this #gpu::Batch.
  * NOTE: \a r_base_index is set to -1 if not using an index buffer.
  */
-void GPU_batch_draw_parameter_get(gpu::Batch *batch,
-                                  int *r_vertex_count,
-                                  int *r_vertex_first,
-                                  int *r_base_index,
-                                  int *r_instance_count);
+void GPU_batch_draw_parameter_get(const gpu::Batch &batch,
+                                  int &r_vertex_count,
+                                  int &r_vertex_first,
+                                  int &r_base_index,
+                                  int &r_instance_count);
 
 /**
  * Return vertex range for this #gpu::Batch when using primitive expansions.

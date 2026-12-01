@@ -36,7 +36,7 @@ namespace blender {
  *
  * \{ */
 
-static void vcos_get(BMVert *v, float r_co[3], const Span<float3> vert_positions)
+static void vcos_get(const BMVert *v, float r_co[3], const Span<float3> vert_positions)
 {
   if (!vert_positions.is_empty()) {
     copy_v3_v3(r_co, vert_positions[BM_elem_index_get(v)]);
@@ -75,46 +75,46 @@ struct EditMesh_PreSelElem {
   eEditMesh_PreSelPreviewAction preview_action;
 };
 
-void EDBM_preselect_action_set(EditMesh_PreSelElem *psel, eEditMesh_PreSelPreviewAction action)
+void EDBM_preselect_action_set(EditMesh_PreSelElem &psel, eEditMesh_PreSelPreviewAction action)
 {
-  psel->preview_action = action;
+  psel.preview_action = action;
 }
 
-eEditMesh_PreSelPreviewAction EDBM_preselect_action_get(EditMesh_PreSelElem *psel)
+eEditMesh_PreSelPreviewAction EDBM_preselect_action_get(const EditMesh_PreSelElem &psel)
 {
-  return psel->preview_action;
+  return psel.preview_action;
 }
 
-EditMesh_PreSelElem *EDBM_preselect_elem_create()
+EditMesh_PreSelElem &EDBM_preselect_elem_create()
 {
-  EditMesh_PreSelElem *psel = MEM_new_zeroed<EditMesh_PreSelElem>(__func__);
-  psel->preview_action = PRESELECT_ACTION_TRANSFORM;
+  EditMesh_PreSelElem &psel = *MEM_new_zeroed<EditMesh_PreSelElem>(__func__);
+  psel.preview_action = PRESELECT_ACTION_TRANSFORM;
   return psel;
 }
 
-void EDBM_preselect_elem_destroy(EditMesh_PreSelElem *psel)
+void EDBM_preselect_elem_destroy(EditMesh_PreSelElem &psel)
 {
   EDBM_preselect_elem_clear(psel);
   EDBM_preselect_preview_clear(psel);
-  MEM_delete(psel);
+  MEM_delete(&psel);
 }
 
-void EDBM_preselect_preview_clear(EditMesh_PreSelElem *psel)
+void EDBM_preselect_preview_clear(EditMesh_PreSelElem &psel)
 {
-  MEM_SAFE_DELETE(psel->preview_tris);
-  psel->preview_tris_len = 0;
+  MEM_SAFE_DELETE(psel.preview_tris);
+  psel.preview_tris_len = 0;
 
-  MEM_SAFE_DELETE(psel->preview_lines);
-  psel->preview_lines_len = 0;
+  MEM_SAFE_DELETE(psel.preview_lines);
+  psel.preview_lines_len = 0;
 }
 
-void EDBM_preselect_elem_clear(EditMesh_PreSelElem *psel)
+void EDBM_preselect_elem_clear(EditMesh_PreSelElem &psel)
 {
-  MEM_SAFE_DELETE(psel->edges);
-  psel->edges_len = 0;
+  MEM_SAFE_DELETE(psel.edges);
+  psel.edges_len = 0;
 
-  MEM_SAFE_DELETE(psel->verts);
-  psel->verts_len = 0;
+  MEM_SAFE_DELETE(psel.verts);
+  psel.verts_len = 0;
 }
 
 enum class PreselectColor { Polygons, LinesOrPoints, Delete };
@@ -133,9 +133,9 @@ static void edbm_preselect_imm_color(PreselectColor preselect_color)
   }
 }
 
-void EDBM_preselect_elem_draw(EditMesh_PreSelElem *psel, const float matrix[4][4])
+void EDBM_preselect_elem_draw(const EditMesh_PreSelElem &psel, const float matrix[4][4])
 {
-  if ((psel->edges_len == 0) && (psel->verts_len == 0)) {
+  if ((psel.edges_len == 0) && (psel.verts_len == 0)) {
     return;
   }
 
@@ -149,58 +149,58 @@ void EDBM_preselect_elem_draw(EditMesh_PreSelElem *psel, const float matrix[4][4
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   edbm_preselect_imm_color(PreselectColor::Polygons);
-  if (psel->preview_action != PRESELECT_ACTION_TRANSFORM) {
-    if (psel->preview_tris_len > 0) {
-      immBegin(GPU_PRIM_TRIS, psel->preview_tris_len * 3);
+  if (psel.preview_action != PRESELECT_ACTION_TRANSFORM) {
+    if (psel.preview_tris_len > 0) {
+      immBegin(GPU_PRIM_TRIS, psel.preview_tris_len * 3);
 
-      for (int i = 0; i < psel->preview_tris_len; i++) {
-        immVertex3fv(pos, psel->preview_tris[i][0]);
-        immVertex3fv(pos, psel->preview_tris[i][1]);
-        immVertex3fv(pos, psel->preview_tris[i][2]);
+      for (int i = 0; i < psel.preview_tris_len; i++) {
+        immVertex3fv(pos, psel.preview_tris[i][0]);
+        immVertex3fv(pos, psel.preview_tris[i][1]);
+        immVertex3fv(pos, psel.preview_tris[i][2]);
       }
       immEnd();
     }
 
-    if (psel->preview_lines_len > 0) {
+    if (psel.preview_lines_len > 0) {
       edbm_preselect_imm_color(PreselectColor::LinesOrPoints);
       GPU_line_width(2.0f);
-      immBegin(GPU_PRIM_LINES, psel->preview_lines_len * 2);
-      for (int i = 0; i < psel->preview_lines_len; i++) {
-        immVertex3fv(pos, psel->preview_lines[i][0]);
-        immVertex3fv(pos, psel->preview_lines[i][1]);
+      immBegin(GPU_PRIM_LINES, psel.preview_lines_len * 2);
+      for (int i = 0; i < psel.preview_lines_len; i++) {
+        immVertex3fv(pos, psel.preview_lines[i][0]);
+        immVertex3fv(pos, psel.preview_lines[i][1]);
       }
       immEnd();
     }
   }
 
-  edbm_preselect_imm_color(psel->preview_action == PRESELECT_ACTION_DELETE ?
+  edbm_preselect_imm_color(psel.preview_action == PRESELECT_ACTION_DELETE ?
                                PreselectColor::Delete :
                                PreselectColor::LinesOrPoints);
 
-  if (psel->edges_len > 0) {
+  if (psel.edges_len > 0) {
     GPU_line_width(3.0f);
-    immBegin(GPU_PRIM_LINES, psel->edges_len * 2);
+    immBegin(GPU_PRIM_LINES, psel.edges_len * 2);
 
-    for (int i = 0; i < psel->edges_len; i++) {
-      immVertex3fv(pos, psel->edges[i][0]);
-      immVertex3fv(pos, psel->edges[i][1]);
+    for (int i = 0; i < psel.edges_len; i++) {
+      immVertex3fv(pos, psel.edges[i][0]);
+      immVertex3fv(pos, psel.edges[i][1]);
     }
 
     immEnd();
   }
 
-  if (psel->verts_len > 0) {
+  if (psel.verts_len > 0) {
     immUnbindProgram();
     immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_COLOR);
-    edbm_preselect_imm_color(psel->preview_action == PRESELECT_ACTION_DELETE ?
+    edbm_preselect_imm_color(psel.preview_action == PRESELECT_ACTION_DELETE ?
                                  PreselectColor::Delete :
                                  PreselectColor::LinesOrPoints);
     GPU_point_size(4.0f);
 
-    immBegin(GPU_PRIM_POINTS, psel->verts_len);
+    immBegin(GPU_PRIM_POINTS, psel.verts_len);
 
-    for (int i = 0; i < psel->verts_len; i++) {
-      immVertex3fv(pos, psel->verts[i]);
+    for (int i = 0; i < psel.verts_len; i++) {
+      immVertex3fv(pos, psel.verts[i]);
     }
 
     immEnd();
@@ -214,30 +214,33 @@ void EDBM_preselect_elem_draw(EditMesh_PreSelElem *psel, const float matrix[4][4
   GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
 }
 
-static void view3d_preselect_mesh_elem_update_from_vert(EditMesh_PreSelElem *psel,
-                                                        BMesh * /*bm*/,
-                                                        BMVert *eve,
+static void view3d_preselect_mesh_elem_update_from_vert(EditMesh_PreSelElem &psel,
+                                                        const BMesh * /*bm*/,
+                                                        const BMVert *eve,
                                                         const Span<float3> vert_positions)
 {
   float (*verts)[3] = MEM_new_uninitialized<float[3]>(__func__);
   vcos_get(eve, verts[0], vert_positions);
-  psel->verts = verts;
-  psel->verts_len = 1;
+  psel.verts = verts;
+  psel.verts_len = 1;
 }
 
-static void view3d_preselect_mesh_elem_update_from_edge(EditMesh_PreSelElem *psel,
-                                                        BMesh * /*bm*/,
-                                                        BMEdge *eed,
+static void view3d_preselect_mesh_elem_update_from_edge(EditMesh_PreSelElem &psel,
+                                                        const BMesh * /*bm*/,
+                                                        BMEdge &eed,
                                                         const Span<float3> vert_positions)
 {
   float (*edges)[2][3] = MEM_new_uninitialized<float[2][3]>(__func__);
-  vcos_get_pair(&eed->v1, edges[0], vert_positions);
-  psel->edges = edges;
-  psel->edges_len = 1;
+  vcos_get_pair(&eed.v1, edges[0], vert_positions);
+  psel.edges = edges;
+  psel.edges_len = 1;
 }
 
-static void view3d_preselect_update_preview_triangle_from_vert(
-    EditMesh_PreSelElem *psel, ViewContext *vc, BMesh * /*bm*/, BMVert *eed, const int mval[2])
+static void view3d_preselect_update_preview_triangle_from_vert(EditMesh_PreSelElem &psel,
+                                                               const ViewContext &vc,
+                                                               const BMesh * /*bm*/,
+                                                               BMVert *eed,
+                                                               const int mval[2])
 {
   BMVert *v_act = eed;
   BMEdge *e_pair[2] = {nullptr};
@@ -262,50 +265,50 @@ static void view3d_preselect_update_preview_triangle_from_vert(
   }
 
   if (e_pair[1] != nullptr) {
-    mul_v3_m4v3(center, vc->obedit->object_to_world().ptr(), v_act->co);
-    ED_view3d_win_to_3d_int(vc->v3d, vc->region, center, mval, center);
-    mul_m4_v3(vc->obedit->world_to_object().ptr(), center);
+    mul_v3_m4v3(center, vc.obedit->object_to_world().ptr(), v_act->co);
+    ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, mval, center);
+    mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
-    psel->preview_tris = MEM_new_array_uninitialized<float[3][3]>(2, __func__);
-    psel->preview_lines = MEM_new_array_uninitialized<float[2][3]>(4, __func__);
+    psel.preview_tris = MEM_new_array_uninitialized<float[3][3]>(2, __func__);
+    psel.preview_lines = MEM_new_array_uninitialized<float[2][3]>(4, __func__);
 
-    copy_v3_v3(psel->preview_tris[0][0], e_pair[0]->v1->co);
-    copy_v3_v3(psel->preview_tris[0][1], e_pair[0]->v2->co);
-    copy_v3_v3(psel->preview_tris[0][2], center);
+    copy_v3_v3(psel.preview_tris[0][0], e_pair[0]->v1->co);
+    copy_v3_v3(psel.preview_tris[0][1], e_pair[0]->v2->co);
+    copy_v3_v3(psel.preview_tris[0][2], center);
 
-    copy_v3_v3(psel->preview_tris[1][0], e_pair[1]->v1->co);
-    copy_v3_v3(psel->preview_tris[1][1], e_pair[1]->v2->co);
-    copy_v3_v3(psel->preview_tris[1][2], center);
+    copy_v3_v3(psel.preview_tris[1][0], e_pair[1]->v1->co);
+    copy_v3_v3(psel.preview_tris[1][1], e_pair[1]->v2->co);
+    copy_v3_v3(psel.preview_tris[1][2], center);
 
-    copy_v3_v3(psel->preview_lines[0][0], e_pair[0]->v1->co);
-    copy_v3_v3(psel->preview_lines[0][1], e_pair[0]->v2->co);
+    copy_v3_v3(psel.preview_lines[0][0], e_pair[0]->v1->co);
+    copy_v3_v3(psel.preview_lines[0][1], e_pair[0]->v2->co);
 
-    copy_v3_v3(psel->preview_lines[1][0], e_pair[1]->v1->co);
-    copy_v3_v3(psel->preview_lines[1][1], e_pair[1]->v2->co);
+    copy_v3_v3(psel.preview_lines[1][0], e_pair[1]->v1->co);
+    copy_v3_v3(psel.preview_lines[1][1], e_pair[1]->v2->co);
 
-    copy_v3_v3(psel->preview_lines[2][0], center);
+    copy_v3_v3(psel.preview_lines[2][0], center);
     if (e_pair[0]->v1 == v_act) {
-      copy_v3_v3(psel->preview_lines[2][1], e_pair[0]->v2->co);
+      copy_v3_v3(psel.preview_lines[2][1], e_pair[0]->v2->co);
     }
     else {
-      copy_v3_v3(psel->preview_lines[2][1], e_pair[0]->v1->co);
+      copy_v3_v3(psel.preview_lines[2][1], e_pair[0]->v1->co);
     }
 
-    copy_v3_v3(psel->preview_lines[3][0], center);
+    copy_v3_v3(psel.preview_lines[3][0], center);
     if (e_pair[1]->v1 == v_act) {
-      copy_v3_v3(psel->preview_lines[3][1], e_pair[1]->v2->co);
+      copy_v3_v3(psel.preview_lines[3][1], e_pair[1]->v2->co);
     }
     else {
-      copy_v3_v3(psel->preview_lines[3][1], e_pair[1]->v1->co);
+      copy_v3_v3(psel.preview_lines[3][1], e_pair[1]->v1->co);
     }
-    psel->preview_tris_len = 2;
-    psel->preview_lines_len = 4;
+    psel.preview_tris_len = 2;
+    psel.preview_lines_len = 4;
   }
 }
 
-static void view3d_preselect_update_preview_triangle_from_face(EditMesh_PreSelElem *psel,
-                                                               ViewContext * /*vc*/,
-                                                               BMesh * /*bm*/,
+static void view3d_preselect_update_preview_triangle_from_face(EditMesh_PreSelElem &psel,
+                                                               const ViewContext & /*vc*/,
+                                                               const BMesh * /*bm*/,
                                                                BMFace *efa,
                                                                const int /*mval*/[2])
 {
@@ -316,39 +319,42 @@ static void view3d_preselect_update_preview_triangle_from_face(EditMesh_PreSelEl
   do {
     vcos_get_pair(&l_iter->e->v1, preview_lines[i++], {});
   } while ((l_iter = l_iter->next) != l_first);
-  psel->preview_lines = preview_lines;
-  psel->preview_lines_len = efa->len;
+  psel.preview_lines = preview_lines;
+  psel.preview_lines_len = efa->len;
 }
 
-static void view3d_preselect_update_preview_triangle_from_edge(
-    EditMesh_PreSelElem *psel, ViewContext *vc, BMesh * /*bm*/, BMEdge *eed, const int mval[2])
+static void view3d_preselect_update_preview_triangle_from_edge(EditMesh_PreSelElem &psel,
+                                                               const ViewContext &vc,
+                                                               const BMesh * /*bm*/,
+                                                               const BMEdge &eed,
+                                                               const int mval[2])
 {
   float center[3];
-  psel->preview_tris = MEM_new_array_uninitialized<float[3][3]>(1, __func__);
-  psel->preview_lines = MEM_new_array_uninitialized<float[2][3]>(3, __func__);
-  mid_v3_v3v3(center, eed->v1->co, eed->v2->co);
-  mul_m4_v3(vc->obedit->object_to_world().ptr(), center);
-  ED_view3d_win_to_3d_int(vc->v3d, vc->region, center, mval, center);
-  mul_m4_v3(vc->obedit->world_to_object().ptr(), center);
+  psel.preview_tris = MEM_new_array_uninitialized<float[3][3]>(1, __func__);
+  psel.preview_lines = MEM_new_array_uninitialized<float[2][3]>(3, __func__);
+  mid_v3_v3v3(center, eed.v1->co, eed.v2->co);
+  mul_m4_v3(vc.obedit->object_to_world().ptr(), center);
+  ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, mval, center);
+  mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
-  copy_v3_v3(psel->preview_tris[0][0], eed->v1->co);
-  copy_v3_v3(psel->preview_tris[0][1], eed->v2->co);
-  copy_v3_v3(psel->preview_tris[0][2], center);
+  copy_v3_v3(psel.preview_tris[0][0], eed.v1->co);
+  copy_v3_v3(psel.preview_tris[0][1], eed.v2->co);
+  copy_v3_v3(psel.preview_tris[0][2], center);
 
-  copy_v3_v3(psel->preview_lines[0][0], eed->v1->co);
-  copy_v3_v3(psel->preview_lines[0][1], eed->v2->co);
+  copy_v3_v3(psel.preview_lines[0][0], eed.v1->co);
+  copy_v3_v3(psel.preview_lines[0][1], eed.v2->co);
 
-  copy_v3_v3(psel->preview_lines[1][0], eed->v2->co);
-  copy_v3_v3(psel->preview_lines[1][1], center);
+  copy_v3_v3(psel.preview_lines[1][0], eed.v2->co);
+  copy_v3_v3(psel.preview_lines[1][1], center);
 
-  copy_v3_v3(psel->preview_lines[2][0], center);
-  copy_v3_v3(psel->preview_lines[2][1], eed->v1->co);
-  psel->preview_tris_len = 1;
-  psel->preview_lines_len = 3;
+  copy_v3_v3(psel.preview_lines[2][0], center);
+  copy_v3_v3(psel.preview_lines[2][1], eed.v1->co);
+  psel.preview_tris_len = 1;
+  psel.preview_lines_len = 3;
 }
 
-static void view3d_preselect_mesh_elem_update_from_face(EditMesh_PreSelElem *psel,
-                                                        BMesh * /*bm*/,
+static void view3d_preselect_mesh_elem_update_from_face(EditMesh_PreSelElem &psel,
+                                                        const BMesh * /*bm*/,
                                                         BMFace *efa,
                                                         const Span<float3> vert_positions)
 {
@@ -359,58 +365,61 @@ static void view3d_preselect_mesh_elem_update_from_face(EditMesh_PreSelElem *pse
   do {
     vcos_get_pair(&l_iter->e->v1, edges[i++], vert_positions);
   } while ((l_iter = l_iter->next) != l_first);
-  psel->edges = edges;
-  psel->edges_len = efa->len;
+  psel.edges = edges;
+  psel.edges_len = efa->len;
 }
 
-void EDBM_preselect_elem_update_from_single(EditMesh_PreSelElem *psel,
+void EDBM_preselect_elem_update_from_single(EditMesh_PreSelElem &psel,
                                             BMesh *bm,
-                                            BMElem *ele,
+                                            BMElem &ele,
                                             const Span<float3> vert_positions)
 {
   EDBM_preselect_elem_clear(psel);
 
   if (!vert_positions.is_empty()) {
-    BM_mesh_elem_index_ensure(bm, BM_VERT);
+    BM_mesh_elem_index_ensure(*bm, BM_VERT);
   }
 
-  switch (ele->head.htype) {
+  switch (ele.head.htype) {
     case BM_VERT:
       view3d_preselect_mesh_elem_update_from_vert(
-          psel, bm, reinterpret_cast<BMVert *>(ele), vert_positions);
+          psel, bm, reinterpret_cast<BMVert *>(&ele), vert_positions);
       break;
     case BM_EDGE:
       view3d_preselect_mesh_elem_update_from_edge(
-          psel, bm, reinterpret_cast<BMEdge *>(ele), vert_positions);
+          psel, bm, reinterpret_cast<BMEdge &>(ele), vert_positions);
       break;
     case BM_FACE:
       view3d_preselect_mesh_elem_update_from_face(
-          psel, bm, reinterpret_cast<BMFace *>(ele), vert_positions);
+          psel, bm, reinterpret_cast<BMFace *>(&ele), vert_positions);
       break;
     default:
       BLI_assert(0);
   }
 }
 
-void EDBM_preselect_elem_update_preview(
-    EditMesh_PreSelElem *psel, ViewContext *vc, BMesh *bm, BMElem *ele, const int mval[2])
+void EDBM_preselect_elem_update_preview(EditMesh_PreSelElem &psel,
+                                        const ViewContext &vc,
+                                        const BMesh *bm,
+                                        BMElem &ele,
+                                        const int mval[2])
 {
   EDBM_preselect_preview_clear(psel);
 
-  switch (ele->head.htype) {
+  switch (ele.head.htype) {
     case BM_VERT:
       if (EDBM_preselect_action_get(psel) == PRESELECT_ACTION_CREATE) {
         view3d_preselect_update_preview_triangle_from_vert(
-            psel, vc, bm, reinterpret_cast<BMVert *>(ele), mval);
+            psel, vc, bm, reinterpret_cast<BMVert *>(&ele), mval);
       }
       break;
     case BM_EDGE:
       view3d_preselect_update_preview_triangle_from_edge(
-          psel, vc, bm, reinterpret_cast<BMEdge *>(ele), mval);
+          psel, vc, bm, reinterpret_cast<BMEdge &>(ele), mval);
       break;
     case BM_FACE:
       view3d_preselect_update_preview_triangle_from_face(
-          psel, vc, bm, reinterpret_cast<BMFace *>(ele), mval);
+          psel, vc, bm, reinterpret_cast<BMFace *>(&ele), mval);
       break;
     default:
       BLI_assert(0);

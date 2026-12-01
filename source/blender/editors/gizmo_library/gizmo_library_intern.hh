@@ -61,21 +61,27 @@ struct GizmoInteraction {
   float precision_offset;
 };
 
-float gizmo_offset_from_value(GizmoCommonData *data, float value, bool constrained, bool inverted);
-float gizmo_value_from_offset(GizmoCommonData *data,
-                              GizmoInteraction *inter,
+float gizmo_offset_from_value(const GizmoCommonData &data,
+                              float value,
+                              bool constrained,
+                              bool inverted);
+float gizmo_value_from_offset(const GizmoCommonData &data,
+                              GizmoInteraction &inter,
                               float offset,
                               bool constrained,
                               bool inverted,
                               bool use_precision);
 
-void gizmo_property_data_update(
-    wmGizmo *gz, GizmoCommonData *data, wmGizmoProperty *gz_prop, bool constrained, bool inverted);
+void gizmo_property_data_update(const wmGizmo *gz,
+                                GizmoCommonData &data,
+                                wmGizmoProperty &gz_prop,
+                                bool constrained,
+                                bool inverted);
 
 void gizmo_property_value_reset(bContext *C,
                                 const wmGizmo *gz,
-                                GizmoInteraction *inter,
-                                wmGizmoProperty *gz_prop);
+                                const GizmoInteraction &inter,
+                                wmGizmoProperty &gz_prop);
 
 /* -------------------------------------------------------------------- */
 
@@ -85,11 +91,15 @@ void gizmo_color_get(const wmGizmo *gz, bool highlight, float r_color[4]);
  * Takes mouse coordinates and returns them in relation to the gizmo.
  * Both 2D & 3D supported, use so we can use 2D gizmos in the 3D view.
  */
-bool gizmo_window_project_2d(
-    bContext *C, const wmGizmo *gz, const float mval[2], int axis, bool use_offset, float r_co[2]);
+bool gizmo_window_project_2d(const bContext *C,
+                             const wmGizmo &gz,
+                             const float mval[2],
+                             int axis,
+                             bool use_offset,
+                             float r_co[2]);
 
 bool gizmo_window_project_3d(
-    bContext *C, const wmGizmo *gz, const float mval[2], bool use_offset, float r_co[3]);
+    const bContext *C, const wmGizmo &gz, const float mval[2], bool use_offset, float r_co[3]);
 
 /* -------------------------------------------------------------------- */
 /* Gizmo RNA Utils. */

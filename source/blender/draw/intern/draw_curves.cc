@@ -53,20 +53,20 @@ CurvesInfosBuf &CurvesUniformBufPool::alloc()
   return *ptr;
 }
 
-gpu::VertBuf *CurvesModule::drw_curves_ensure_dummy_vbo()
+gpu::VertBuf *CurvesModule::drw_curves_ensure_dummy_vbo() const
 {
   GPUVertFormat format = {0};
-  uint dummy_id = GPU_vertformat_attr_add(&format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  uint dummy_id = GPU_vertformat_attr_add(format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format_ex(
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format_ex(
       format, GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY);
 
   const float vert[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-  GPU_vertbuf_data_alloc(*vbo, 1);
+  GPU_vertbuf_data_alloc(vbo, 1);
   GPU_vertbuf_attr_fill(vbo, dummy_id, vert);
   /* Create vbo immediately to bind to texture buffer. */
   GPU_vertbuf_use(vbo);
-  return vbo;
+  return &vbo;
 }
 
 void DRW_curves_init(DRWData *drw_data)
@@ -79,17 +79,17 @@ void DRW_curves_init(DRWData *drw_data)
   }
 }
 
-void DRW_curves_begin_sync(DRWData *drw_data)
+void DRW_curves_begin_sync(DRWData &drw_data)
 {
-  drw_data->curves_module->init();
+  drw_data.curves_module->init();
 }
 
-void DRW_curves_module_free(CurvesModule *curves_module)
+void DRW_curves_module_free(const CurvesModule *curves_module)
 {
   MEM_delete(curves_module);
 }
 
-void CurvesModule::dispatch(const int curve_count, PassSimple::Sub &pass)
+void CurvesModule::dispatch(const int curve_count, PassSimple::Sub &pass) const
 {
   /* Note that the GPU_max_work_group_count can be INT_MAX.
    * Promote to 64bit int to avoid overflow. */
@@ -298,8 +298,8 @@ static int attribute_index_in_material(const GPUMaterial *gpu_material,
 
   int index = 0;
 
-  ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpu_material);
-  for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+  ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(*gpu_material);
+  for (const GPUMaterialAttribute &gpu_attr : gpu_attrs) {
     if (is_curve_length) {
       if (gpu_attr.is_hair_length) {
         return index;
@@ -340,10 +340,10 @@ void DRW_curves_update(draw::Manager &manager)
 
 /* New Draw Manager. */
 
-gpu::VertBuf *curves_pos_buffer_get(Object *object)
+gpu::VertBuf *curves_pos_buffer_get(const Object &object)
 {
   CurvesModule &module = *drw_get().data->curves_module;
-  Curves &curves = DRW_object_get_data_for_drawing<Curves>(*object);
+  Curves &curves = DRW_object_get_data_for_drawing<Curves>(object);
 
   CurvesEvalCache &cache = curves_get_eval_cache(curves);
   cache.ensure_positions(module, curves.geometry.wrap());
@@ -386,7 +386,7 @@ void curves_bind_resources_implementation(PassT &sub_ps,
                                           CurvesModule &module,
                                           CurvesEvalCache &cache,
                                           const int face_per_segment,
-                                          GPUMaterial *gpu_material,
+                                          const GPUMaterial *gpu_material,
                                           gpu::VertBufPtr &indirection_buf,
                                           const std::optional<StringRef> uv_name)
 {
@@ -401,7 +401,7 @@ void curves_bind_resources_implementation(PassT &sub_ps,
   sub_ps.bind_texture("l", module.dummy_vbo);
   sub_ps.bind_texture("i", module.dummy_vbo);
   if (gpu_material) {
-    ListBaseT<GPUMaterialAttribute> attr_list = GPU_material_attributes(gpu_material);
+    ListBaseT<GPUMaterialAttribute> attr_list = GPU_material_attributes(*gpu_material);
     ListBaseWrapper<GPUMaterialAttribute> attrs(attr_list);
     for (const GPUMaterialAttribute *attr : attrs) {
       sub_ps.bind_texture(attr->input_name, module.dummy_vbo);
@@ -476,7 +476,7 @@ void curves_bind_resources(PassMain::Sub &sub_ps,
                            CurvesModule &module,
                            CurvesEvalCache &cache,
                            const int face_per_segment,
-                           GPUMaterial *gpu_material,
+                           const GPUMaterial *gpu_material,
                            gpu::VertBufPtr &indirection_buf,
                            const std::optional<StringRef> active_uv_name)
 {
@@ -488,7 +488,7 @@ void curves_bind_resources(PassSimple::Sub &sub_ps,
                            CurvesModule &module,
                            CurvesEvalCache &cache,
                            const int face_per_segment,
-                           GPUMaterial *gpu_material,
+                           const GPUMaterial *gpu_material,
                            gpu::VertBufPtr &indirection_buf,
                            const std::optional<StringRef> active_uv_name)
 {

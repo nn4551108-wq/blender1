@@ -23,7 +23,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilFillID"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilFillID"_ustr);
   ntype.ui_name = "Grease Pencil Fill ID";
   ntype.ui_description = "Retrieve information about the grouping of Grease Pencil fills";
   ntype.nclass = NODE_CLASS_INPUT;

@@ -74,22 +74,22 @@ static Mesh *create_cube_mesh(const float3 size,
   }
   if (dimensions == 2) {
     if (verts_z == 1) { /* XY plane. */
-      return geometry::create_grid_mesh(verts_x, verts_y, size.x, size.y, uv_map_id);
+      return &geometry::create_grid_mesh(verts_x, verts_y, size.x, size.y, uv_map_id);
     }
     if (verts_y == 1) { /* XZ plane. */
-      Mesh *mesh = geometry::create_grid_mesh(verts_x, verts_z, size.x, size.z, uv_map_id);
+      Mesh &mesh = geometry::create_grid_mesh(verts_x, verts_z, size.x, size.z, uv_map_id);
       geometry::transform_mesh(
-          *mesh, float3(0), math::to_quaternion(math::EulerXYZ(M_PI_2, 0.0f, 0.0f)), float3(1));
-      return mesh;
+          mesh, float3(0), math::to_quaternion(math::EulerXYZ(M_PI_2, 0.0f, 0.0f)), float3(1));
+      return &mesh;
     }
     /* YZ plane. */
-    Mesh *mesh = geometry::create_grid_mesh(verts_z, verts_y, size.z, size.y, uv_map_id);
+    Mesh &mesh = geometry::create_grid_mesh(verts_z, verts_y, size.z, size.y, uv_map_id);
     geometry::transform_mesh(
-        *mesh, float3(0), math::to_quaternion(math::EulerXYZ(0.0f, M_PI_2, 0.0f)), float3(1));
-    return mesh;
+        mesh, float3(0), math::to_quaternion(math::EulerXYZ(0.0f, M_PI_2, 0.0f)), float3(1));
+    return &mesh;
   }
 
-  return geometry::create_cuboid_mesh(size, verts_x, verts_y, verts_z, uv_map_id);
+  return &geometry::create_cuboid_mesh(size, verts_x, verts_y, verts_z, uv_map_id);
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -107,17 +107,17 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::optional<std::string> uv_map_id = params.get_output_anonymous_attribute_id_if_needed(
       "UV Map"_ustr);
 
-  Mesh *mesh = create_cube_mesh(size, verts_x, verts_y, verts_z, uv_map_id);
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
+  Mesh &mesh = *create_cube_mesh(size, verts_x, verts_y, verts_z, uv_map_id);
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
 
-  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
+  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(&mesh));
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshCube"_ustr, GEO_NODE_MESH_PRIMITIVE_CUBE);
+  geo_node_type_base(ntype, "GeometryNodeMeshCube"_ustr, GEO_NODE_MESH_PRIMITIVE_CUBE);
   ntype.ui_name = "Cube";
   ntype.ui_description = "Generate a cuboid mesh with variable side lengths and subdivisions";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_CUBE";

@@ -116,13 +116,13 @@ enum eGPUMaterialFlag {
 ENUM_OPERATORS(eGPUMaterialFlag);
 
 using GPUCodegenCallbackFn = void (*)(void *thunk,
-                                      GPUMaterial *mat,
-                                      struct GPUCodegenOutput *codegen);
+                                      const GPUMaterial &mat,
+                                      struct GPUCodegenOutput &codegen);
 /**
  * Should return an already compiled pass if it's functionally equivalent to the one being
  * compiled.
  */
-using GPUMaterialPassReplacementCallbackFn = GPUPass *(*)(void *thunk, GPUMaterial *mat);
+using GPUMaterialPassReplacementCallbackFn = GPUPass *(*)(void *thunk, GPUMaterial &mat);
 
 struct GPUMaterialFromNodeTreeResult {
   GPUMaterial *material = nullptr;
@@ -145,8 +145,8 @@ struct GPUMaterialFromNodeTreeResult {
 /** WARNING: gpumaterials thread safety must be ensured by the caller. */
 GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
     Material *ma,
-    bNodeTree *ntree,
-    ListBaseT<LinkData> *gpumaterials,
+    const bNodeTree *ntree,
+    ListBaseT<LinkData> &gpumaterials,
     const char *name,
     eGPUMaterialEngine engine,
     uint64_t shader_uuid,
@@ -157,60 +157,60 @@ GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
 
 /* A callback passed to GPU_material_from_callbacks to construct the material graph by adding and
  * linking the necessary GPU material nodes. */
-using ConstructGPUMaterialFn = void (*)(void *thunk, GPUMaterial *material);
+using ConstructGPUMaterialFn = void (*)(void *thunk, GPUMaterial &material);
 
 /* Construct a GPU material from a set of callbacks. See the callback types for more information.
  * The given thunk will be passed as the first parameter of each callback. The UUID identify a
  * possible variation for the same graph, for instance, a shader whose output is half precision or
  * full precision. */
-GPUMaterial *GPU_material_from_callbacks(eGPUMaterialEngine engine,
+GPUMaterial &GPU_material_from_callbacks(eGPUMaterialEngine engine,
                                          ConstructGPUMaterialFn construct_function_cb,
                                          GPUCodegenCallbackFn generate_code_function_cb,
                                          void *thunk,
                                          const uint64_t uuid);
 
-void GPU_material_free_single(GPUMaterial *material);
-void GPU_material_free(ListBaseT<LinkData> *gpumaterial);
+void GPU_material_free_single(const GPUMaterial *material);
+void GPU_material_free(ListBaseT<LinkData> &gpumaterial);
 
-void GPU_materials_free(Main *bmain);
+void GPU_materials_free(Main &bmain);
 
-GPUPass *GPU_material_get_pass(GPUMaterial *material);
+GPUPass *GPU_material_get_pass(GPUMaterial &material);
 /** Return the most optimal shader configuration for the given material. */
-gpu::Shader *GPU_material_get_shader(GPUMaterial *material);
+gpu::Shader *GPU_material_get_shader(GPUMaterial &material);
 
-const char *GPU_material_get_name(GPUMaterial *material);
+const char *GPU_material_get_name(const GPUMaterial &material);
 
 /**
  * Return can be null if it's a world material.
  */
-Material *GPU_material_get_material(GPUMaterial *material);
+Material *GPU_material_get_material(GPUMaterial &material);
 /**
  * Return true if the material compilation has not yet begin or begin.
  */
-GPUMaterialStatus GPU_material_status(GPUMaterial *mat);
+GPUMaterialStatus GPU_material_status(const GPUMaterial &mat);
 
 /**
  * Return status for asynchronous optimization jobs.
  */
-eGPUMaterialOptimizationStatus GPU_material_optimization_status(GPUMaterial *mat);
+eGPUMaterialOptimizationStatus GPU_material_optimization_status(const GPUMaterial &mat);
 
-uint64_t GPU_material_compilation_timestamp(GPUMaterial *mat);
+uint64_t GPU_material_compilation_timestamp(const GPUMaterial &mat);
 
-gpu::UniformBuf *GPU_material_uniform_buffer_get(GPUMaterial *material);
+gpu::UniformBuf *GPU_material_uniform_buffer_get(GPUMaterial &material);
 /**
  * Create dynamic UBO from parameters
  *
  * \param inputs: Items are #LinkData, data is #GPUInput (`BLI_genericNodeN(GPUInput)`).
  */
-void GPU_material_uniform_buffer_create(GPUMaterial *material, ListBaseT<LinkData> *inputs);
+void GPU_material_uniform_buffer_create(GPUMaterial &material, ListBaseT<LinkData> &inputs);
 
-bool GPU_material_has_surface_output(GPUMaterial *mat);
-bool GPU_material_has_volume_output(GPUMaterial *mat);
-bool GPU_material_has_displacement_output(GPUMaterial *mat);
+bool GPU_material_has_surface_output(const GPUMaterial &mat);
+bool GPU_material_has_volume_output(const GPUMaterial &mat);
+bool GPU_material_has_displacement_output(const GPUMaterial &mat);
 
-bool GPU_material_flag_get(const GPUMaterial *mat, eGPUMaterialFlag flag);
+bool GPU_material_flag_get(const GPUMaterial &mat, eGPUMaterialFlag flag);
 
-uint64_t GPU_material_uuid_get(GPUMaterial *mat);
+uint64_t GPU_material_uuid_get(const GPUMaterial &mat);
 
 struct GPULayerAttr {
   GPULayerAttr *next, *prev;
@@ -224,7 +224,7 @@ struct GPULayerAttr {
   int users;
 };
 
-const ListBaseT<GPULayerAttr> *GPU_material_layer_attributes(const GPUMaterial *material);
+const ListBaseT<GPULayerAttr> *GPU_material_layer_attributes(const GPUMaterial &material);
 
 /* Requested Material Attributes and Textures */
 
@@ -377,8 +377,8 @@ struct GPUMaterialTexture {
   GPUSamplerState sampler_state;
 };
 
-ListBaseT<GPUMaterialAttribute> GPU_material_attributes(const GPUMaterial *material);
-ListBaseT<GPUMaterialTexture> GPU_material_textures(GPUMaterial *material);
+ListBaseT<GPUMaterialAttribute> GPU_material_attributes(const GPUMaterial &material);
+ListBaseT<GPUMaterialTexture> GPU_material_textures(const GPUMaterial &material);
 
 struct GPUUniformAttr {
   GPUUniformAttr *next, *prev;
@@ -401,7 +401,7 @@ struct GPUUniformAttrList {
   unsigned int count, hash_code;
 };
 
-const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial *material);
+const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial &material);
 
 /* Functions to create GPU Materials nodes. */
 /* TODO: Move to its own header. */
@@ -619,8 +619,8 @@ struct GPUCodegenOutput {
   GPUShaderCreateInfo *create_info;
 };
 
-GPUNodeLink *GPU_shading_data();
-GPUNodeLink *GPU_kernel_globals();
+GPUNodeLink &GPU_shading_data();
+GPUNodeLink &GPU_kernel_globals();
 GPUNodeLink *GPU_constant(const float *num);
 GPUNodeLink *GPU_uniform(const float *num);
 GPUNodeLink *GPU_constant(const int *num);
@@ -634,55 +634,55 @@ GPUNodeLink *GPU_attribute(GPUMaterial *mat, eCustomDataType type, const char *n
  * Add a GPU attribute that refers to the default color attribute on a geometry.
  * The name, type, and domain are unknown and do not depend on the material.
  */
-GPUNodeLink *GPU_attribute_default_color(GPUMaterial *mat);
+GPUNodeLink &GPU_attribute_default_color(GPUMaterial &mat);
 /**
  * Add a GPU attribute that refers to the approximate length of curves/hairs.
  */
-GPUNodeLink *GPU_attribute_hair_length(GPUMaterial *mat);
-GPUNodeLink *GPU_attribute_hair_intercept(GPUMaterial *mat);
-GPUNodeLink *GPU_attribute_with_default(GPUMaterial *mat,
+GPUNodeLink &GPU_attribute_hair_length(GPUMaterial &mat);
+GPUNodeLink &GPU_attribute_hair_intercept(GPUMaterial &mat);
+GPUNodeLink &GPU_attribute_with_default(GPUMaterial *mat,
                                         eCustomDataType type,
                                         const char *name,
                                         GPUDefaultValue default_value);
-GPUNodeLink *GPU_uniform_attribute(GPUMaterial *mat,
+GPUNodeLink &GPU_uniform_attribute(GPUMaterial &mat,
                                    const char *name,
                                    bool use_dupli,
-                                   uint32_t *r_hash);
-GPUNodeLink *GPU_layer_attribute(GPUMaterial *mat, const char *name);
-GPUNodeLink *GPU_image(GPUMaterial *mat,
+                                   uint32_t &r_hash);
+GPUNodeLink &GPU_layer_attribute(GPUMaterial &mat, const char *name);
+GPUNodeLink &GPU_image(GPUMaterial &mat,
                        Image *ima,
-                       ImageUser *iuser,
+                       const ImageUser *iuser,
                        GPUSamplerState sampler_state);
-void GPU_image_tiled(GPUMaterial *mat,
+void GPU_image_tiled(GPUMaterial &mat,
                      Image *ima,
-                     ImageUser *iuser,
+                     const ImageUser *iuser,
                      GPUSamplerState sampler_state,
                      GPUNodeLink **r_image_tiled_link,
                      GPUNodeLink **r_image_tiled_mapping_link);
-GPUNodeLink *GPU_image_sky(GPUMaterial *mat,
+GPUNodeLink &GPU_image_sky(GPUMaterial &mat,
                            int width,
                            int height,
                            const float *pixels,
-                           float *layer,
+                           float &layer,
                            GPUSamplerState sampler_state);
-GPUNodeLink *GPU_color_band(GPUMaterial *mat, int size, float *pixels, float *r_row);
+GPUNodeLink &GPU_color_band(GPUMaterial &mat, int size, const float *pixels, float &r_row);
 
 /**
  * Create an implementation defined differential calculation of a float function.
  * The given function should return a float.
  * The result will be a vec2 containing dFdx and dFdy result of that function.
  */
-GPUNodeLink *GPU_differentiate_float_function(const char *function_name, const float filter_width);
+GPUNodeLink &GPU_differentiate_float_function(const char *function_name, const float filter_width);
 
-bool GPU_link(GPUMaterial *mat, const char *name, ...);
-bool GPU_stack_link(GPUMaterial *mat,
+bool GPU_link(GPUMaterial &mat, const char *name, ...);
+bool GPU_stack_link(GPUMaterial &mat,
                     const bNode *node,
                     const char *name,
                     GPUNodeStack *in,
                     GPUNodeStack *out,
                     ...);
 
-bool GPU_stack_link_zone(GPUMaterial *material,
+bool GPU_stack_link_zone(GPUMaterial &material,
                          const bNode *bnode,
                          const char *name,
                          GPUNodeStack *in,
@@ -692,14 +692,14 @@ bool GPU_stack_link_zone(GPUMaterial *material,
                          int in_argument_count,
                          int out_argument_count);
 
-void GPU_material_output_surface(GPUMaterial *material, GPUNodeLink *link);
-void GPU_material_output_volume(GPUMaterial *material, GPUNodeLink *link);
-void GPU_material_output_displacement(GPUMaterial *material, GPUNodeLink *link);
-void GPU_material_output_thickness(GPUMaterial *material, GPUNodeLink *link);
+void GPU_material_output_surface(GPUMaterial &material, GPUNodeLink *link);
+void GPU_material_output_volume(GPUMaterial &material, GPUNodeLink *link);
+void GPU_material_output_displacement(GPUMaterial &material, GPUNodeLink *link);
+void GPU_material_output_thickness(GPUMaterial &material, GPUNodeLink *link);
 
-void GPU_material_add_output_link_aov(GPUMaterial *material, GPUNodeLink *link, int hash);
+void GPU_material_add_output_link_aov(GPUMaterial &material, GPUNodeLink *link, int hash);
 
-void GPU_material_add_output_link_composite(GPUMaterial *material, GPUNodeLink *link);
+void GPU_material_add_output_link_composite(GPUMaterial &material, GPUNodeLink *link);
 
 /**
  * Wrap a part of the material graph into a function. You need then need to call the function by
@@ -709,16 +709,16 @@ void GPU_material_add_output_link_composite(GPUMaterial *material, GPUNodeLink *
  * \param link: link to use as the sub function output.
  * \return the name of the generated function.
  */
-char *GPU_material_split_sub_function(GPUMaterial *material,
+char *GPU_material_split_sub_function(GPUMaterial &material,
                                       GPUType return_type,
                                       GPUNodeLink **link);
 
-void GPU_material_flag_set(GPUMaterial *mat, eGPUMaterialFlag flag);
-eGPUMaterialFlag GPU_material_flag(const GPUMaterial *mat);
+void GPU_material_flag_set(GPUMaterial &mat, eGPUMaterialFlag flag);
+eGPUMaterialFlag GPU_material_flag(const GPUMaterial &mat);
 
-[[nodiscard]] GHash *GPU_uniform_attr_list_hash_new(const char *info) ATTR_MALLOC;
-void GPU_uniform_attr_list_copy(GPUUniformAttrList *dest, const GPUUniformAttrList *src);
-void GPU_uniform_attr_list_free(GPUUniformAttrList *set);
+[[nodiscard]] GHash &GPU_uniform_attr_list_hash_new(const char *info) ATTR_MALLOC;
+void GPU_uniform_attr_list_copy(GPUUniformAttrList &dest, const GPUUniformAttrList &src);
+void GPU_uniform_attr_list_free(GPUUniformAttrList &set);
 
 /* Returns the GPU node stack of the input with the given identifier in the given node within the
  * given inputs stack array. */

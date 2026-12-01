@@ -299,7 +299,7 @@ class FieldContext {
 
   virtual GVArray get_varray_for_input(const FieldInput &field_input,
                                        const IndexMask &mask,
-                                       ResourceScope &scope) const;
+                                       const ResourceScope &scope) const;
 };
 
 /**
@@ -377,7 +377,7 @@ class FieldInput : public ImplicitSharingMixin {
    */
   virtual GVArray get_varray_for_context(const FieldContext &context,
                                          const IndexMask &mask,
-                                         ResourceScope &scope) const = 0;
+                                         const ResourceScope &scope) const = 0;
 
   void delete_self() override;
 };
@@ -440,7 +440,7 @@ class IndexFieldInput final : public FieldInput {
 
   GVArray get_varray_for_context(const FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const final;
+                                 const ResourceScope &scope) const final;
 
   void hash_unique(UniqueHashBytes &hash, FieldHashDeep &deep_hash_cache) const override;
 

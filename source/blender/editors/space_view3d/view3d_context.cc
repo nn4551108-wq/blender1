@@ -36,7 +36,7 @@ int view3d_context(const bContext *C, const char *member, bContextDataResult *re
    * allows duplicate and other object operators to run outside the 3d view */
 
   if (CTX_data_dir(member)) {
-    CTX_data_dir_set(result, view3d_context_dir);
+    CTX_data_dir_set(*result, view3d_context_dir);
     return CTX_RESULT_OK;
   }
   if (CTX_data_equals(member, "active_object")) {
@@ -53,10 +53,10 @@ int view3d_context(const bContext *C, const char *member, bContextDataResult *re
      * without showing the object.
      *
      * See #85532 for alternatives that were considered. */
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
     Base *base = BKE_view_layer_active_base_get(view_layer);
     if (base) {
       Object *ob = base->object;
@@ -64,7 +64,7 @@ int view3d_context(const bContext *C, const char *member, bContextDataResult *re
       if ((base->flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0 ||
           (ob->mode != OB_MODE_OBJECT))
       {
-        CTX_data_id_pointer_set(result, &ob->id);
+        CTX_data_id_pointer_set(*result, &ob->id);
       }
     }
 
@@ -75,9 +75,9 @@ int view3d_context(const bContext *C, const char *member, bContextDataResult *re
     CTX_data_selected_objects(C, &selected_objects);
     for (const PointerRNA &ptr : selected_objects) {
       ID *selected_id = ptr.owner_id;
-      CTX_data_id_list_add(result, selected_id);
+      CTX_data_id_list_add(*result, selected_id);
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
 
@@ -90,12 +90,12 @@ int view3d_context(const bContext *C, const char *member, bContextDataResult *re
 /** \name View3D Context Queries
  * \{ */
 
-RegionView3D *ED_view3d_context_rv3d(bContext *C)
+RegionView3D *ED_view3d_context_rv3d(const bContext &C)
 {
   RegionView3D *rv3d = CTX_wm_region_view3d(C);
 
   if (rv3d == nullptr) {
-    ScrArea *area = CTX_wm_area(C);
+    const ScrArea *area = CTX_wm_area(C);
     if (area && area->spacetype == SPACE_VIEW3D) {
       ARegion *region = BKE_area_find_region_active_win(area);
       if (region) {
@@ -106,7 +106,7 @@ RegionView3D *ED_view3d_context_rv3d(bContext *C)
   return rv3d;
 }
 
-bool ED_view3d_context_user_region(bContext *C, View3D **r_v3d, ARegion **r_region)
+bool ED_view3d_context_user_region(const bContext &C, View3D **r_v3d, ARegion **r_region)
 {
   ScrArea *area = CTX_wm_area(C);
 
@@ -118,7 +118,7 @@ bool ED_view3d_context_user_region(bContext *C, View3D **r_v3d, ARegion **r_regi
     View3D *v3d = area->spacedata.first_as<View3D>();
 
     if (region) {
-      RegionView3D *rv3d;
+      const RegionView3D *rv3d;
       if ((region->regiontype == RGN_TYPE_WINDOW) &&
           (rv3d = static_cast<RegionView3D *>(region->regiondata)) &&
           (rv3d->viewlock & RV3D_LOCK_ROTATION) == 0)
@@ -128,7 +128,7 @@ bool ED_view3d_context_user_region(bContext *C, View3D **r_v3d, ARegion **r_regi
         return true;
       }
 
-      if (ED_view3d_area_user_region(area, v3d, r_region)) {
+      if (ED_view3d_area_user_region(*area, *v3d, r_region)) {
         *r_v3d = v3d;
         return true;
       }

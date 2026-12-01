@@ -35,26 +35,26 @@ ImBuf *imb_load_tga(const uchar *mem,
   return imb_oiio_read(ctx, config, r_colorspace, spec);
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_tga(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_tga(const ImBuf &ibuf, ImBufFlags flags)
 {
-  const int file_channels = ibuf->color_mode_channels_get();
+  const int file_channels = ibuf.color_mode_channels_get();
   const TypeDesc data_format = TypeDesc::UINT8;
 
   WriteContext ctx = imb_create_write_context("tga", ibuf, flags, false);
   ImageSpec file_spec = imb_create_write_spec(ctx, file_channels, data_format);
   file_spec.attribute("oiio:UnassociatedAlpha", 1);
-  file_spec.attribute("compression", (ibuf->foptions.flag & RAWTGA) ? "none" : "rle");
+  file_spec.attribute("compression", (ibuf.foptions.flag & RAWTGA) ? "none" : "rle");
 
   return {ctx, file_spec};
 }
 
-bool imb_save_tga(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_tga(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_tga(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_tga(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_tga(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_tga(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

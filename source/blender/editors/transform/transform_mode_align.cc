@@ -57,20 +57,20 @@ static void applyAlign(TransInfo *t)
       mul_m3_m3m3(mat, t->spacemtx, invmat);
 
       TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-      ElementRotation(t, tc, td, td_ext, mat, t->around);
+      ElementRotation(*t, tc, td, td_ext, mat, t->around);
     }
     /* Restoring original center. */
     copy_v3_v3(tc->center_local, center);
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, IFACE_("Align"));
 }
 
 static void initAlign(TransInfo *t, wmOperator * /*op*/)
 {
-  initMouseInputMode(t, &t->mouse, INPUT_NONE);
+  initMouseInputMode(*t, t->mouse, INPUT_NONE);
 }
 
 /** \} */

@@ -348,7 +348,7 @@ void SKY_single_scattering_precompute_texture(float *pixels,
       fade = sqr(fade) * fade;
     }
     float *pixel_row = pixels + (y * width * stride);
-    float *horizon_row = pixels + (half_height * width * stride);
+    const float *horizon_row = pixels + (half_height * width * stride);
 
     for (int x = 0, offset = 0; x < width; x++, offset += stride) {
       pixel_row[offset + 0] = horizon_row[offset + 0] * fade;

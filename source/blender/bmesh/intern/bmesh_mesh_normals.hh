@@ -30,16 +30,16 @@ struct BMeshNormalsUpdate_Params {
  *
  * Updates the normals of a mesh.
  */
-void BM_mesh_normals_update_ex(BMesh *bm, const BMeshNormalsUpdate_Params *param);
-void BM_mesh_normals_update(BMesh *bm);
+void BM_mesh_normals_update_ex(BMesh &bm, const BMeshNormalsUpdate_Params &param);
+void BM_mesh_normals_update(BMesh &bm);
 /**
  * A version of #BM_mesh_normals_update that updates a subset of geometry,
  * used to avoid the overhead of updating everything.
  */
-void BM_mesh_normals_update_with_partial_ex(BMesh *bm,
-                                            const BMPartialUpdate *bmpinfo,
-                                            const BMeshNormalsUpdate_Params *param);
-void BM_mesh_normals_update_with_partial(BMesh *bm, const BMPartialUpdate *bmpinfo);
+void BM_mesh_normals_update_with_partial_ex(const BMesh *bm,
+                                            const BMPartialUpdate &bmpinfo,
+                                            const BMeshNormalsUpdate_Params &param);
+void BM_mesh_normals_update_with_partial(const BMesh *bm, const BMPartialUpdate &bmpinfo);
 
 /**
  * \brief BMesh Compute Normals from/to external data.
@@ -47,7 +47,7 @@ void BM_mesh_normals_update_with_partial(BMesh *bm, const BMPartialUpdate *bmpin
  * Computes the vertex normals of a mesh into vnos,
  * using given vertex coordinates (vcos) and polygon normals (fnos).
  */
-void BM_verts_calc_normal_vcos(BMesh *bm,
+void BM_verts_calc_normal_vcos(BMesh &bm,
                                Span<float3> fnos,
                                Span<float3> vcos,
                                MutableSpan<float3> vnos);
@@ -74,18 +74,18 @@ void BM_loops_calc_normal_vcos(BMesh *bm,
  * Needed because cyclic smooth fans have no obvious 'entry point',
  * and yet we need to walk them once, and only once.
  */
-bool BM_loop_check_cyclic_smooth_fan(BMLoop *l_curr);
-void BM_lnorspacearr_store(BMesh *bm, MutableSpan<float3> r_lnors);
-void BM_lnorspace_invalidate(BMesh *bm, bool do_invalidate_all);
-void BM_lnorspace_rebuild(BMesh *bm, bool preserve_clnor);
+bool BM_loop_check_cyclic_smooth_fan(BMLoop &l_curr);
+void BM_lnorspacearr_store(BMesh &bm, MutableSpan<float3> r_lnors);
+void BM_lnorspace_invalidate(BMesh &bm, bool do_invalidate_all);
+void BM_lnorspace_rebuild(BMesh &bm, bool preserve_clnor);
 /**
  * \warning This function sets #BM_ELEM_TAG on loops & edges via #bm_mesh_loops_calc_normals,
  * take care to run this before setting up tags.
  */
-void BM_lnorspace_update(BMesh *bm);
-void BM_normals_loops_edges_tag(BMesh *bm, bool do_edges);
+void BM_lnorspace_update(BMesh &bm);
+void BM_normals_loops_edges_tag(BMesh &bm, bool do_edges);
 #ifndef NDEBUG
-void BM_lnorspace_err(BMesh *bm);
+void BM_lnorspace_err(BMesh &bm);
 #endif
 
 /* Loop Generics */
@@ -95,18 +95,18 @@ void BM_lnorspace_err(BMesh *bm);
  * This can be useful if a single types selection is preferred,
  * instead of using mixed modes and the selection history.
  */
-BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init_with_htype(BMesh *bm,
+BMLoopNorEditDataArray &BM_loop_normal_editdata_array_init_with_htype(BMesh &bm,
                                                                       bool do_all_loops_of_vert,
                                                                       char htype_override);
-BMLoopNorEditDataArray *BM_loop_normal_editdata_array_init(BMesh *bm, bool do_all_loops_of_vert);
-void BM_loop_normal_editdata_array_free(BMLoopNorEditDataArray *lnors_ed_arr);
+BMLoopNorEditDataArray &BM_loop_normal_editdata_array_init(BMesh &bm, bool do_all_loops_of_vert);
+void BM_loop_normal_editdata_array_free(BMLoopNorEditDataArray &lnors_ed_arr);
 
 /**
  * \warning This function sets #BM_ELEM_TAG on loops & edges via #bm_mesh_loops_calc_normals,
  * take care to run this before setting up tags.
  */
-bool BM_custom_loop_normals_to_vector_layer(BMesh *bm);
-void BM_custom_loop_normals_from_vector_layer(BMesh *bm, bool add_sharp_edges);
+bool BM_custom_loop_normals_to_vector_layer(BMesh &bm);
+void BM_custom_loop_normals_from_vector_layer(BMesh &bm, bool add_sharp_edges);
 
 /**
  * Define sharp edges as needed to mimic auto-smooth from angle threshold.

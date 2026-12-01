@@ -33,7 +33,7 @@ struct BrightContrastApplyOp {
   float add;
 
   template<typename ImageT, typename MaskSampler>
-  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -55,21 +55,21 @@ struct BrightContrastApplyOp {
   }
 };
 
-static void brightcontrast_apply(ModifierApplyContext &context, StripModifierData *smd)
+static void brightcontrast_apply(ModifierApplyContext &context, StripModifierData &smd)
 {
   PRF_scope_with_name("SeqModBrightContrast", ProfileCategory::Draw);
-  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
-  ImBuf *mask = modifier_render_mask_input(context, *smd);
+  ensure_ibuf_is_sequencer_space(*context.render_data.scene, *context.result.image, false);
+  ImBuf *mask = modifier_render_mask_input(context, smd);
 
-  const BrightContrastModifierData *bcmd = reinterpret_cast<BrightContrastModifierData *>(smd);
+  const BrightContrastModifierData &bcmd = reinterpret_cast<BrightContrastModifierData &>(smd);
 
   BrightContrastApplyOp op;
 
   /* The algorithm is by Werner D. Streidt
    * (http://visca.com/ffactory/archives/5-99/msg00021.html)
    * Extracted from OpenCV `demhist.cpp`. */
-  const float brightness = bcmd->bright / 100.0f;
-  const float contrast = bcmd->contrast;
+  const float brightness = bcmd.bright / 100.0f;
+  const float contrast = bcmd.contrast;
   float delta = contrast / 200.0f;
 
   if (contrast > 0) {
@@ -92,7 +92,7 @@ static void brightcontrast_apply(ModifierApplyContext &context, StripModifierDat
 static void brightcontrast_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   layout.use_property_split_set(true);
 
@@ -106,7 +106,7 @@ static void brightcontrast_panel_draw(const bContext *C, Panel *panel)
   }
 }
 
-static void brightcontrast_register(ARegionType *region_type)
+static void brightcontrast_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_BrightContrast, brightcontrast_panel_draw);
 }

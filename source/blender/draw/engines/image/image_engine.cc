@@ -14,9 +14,9 @@
 
 namespace blender::image_engine {
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 void Engine::free_static()

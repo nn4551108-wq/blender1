@@ -218,22 +218,22 @@ void BKE_blender_globals_clear()
   G_MAIN = nullptr;
 }
 
-void BKE_blender_globals_main_replace(Main *bmain)
+void BKE_blender_globals_main_replace(Main &bmain)
 {
-  BLI_assert(!bmain->is_global_main);
+  BLI_assert(!bmain.is_global_main);
   BKE_blender_globals_clear();
-  bmain->is_global_main = true;
-  G_MAIN = bmain;
+  bmain.is_global_main = true;
+  G_MAIN = &bmain;
 }
 
-Main *BKE_blender_globals_main_swap(Main *new_gmain)
+Main &BKE_blender_globals_main_swap(Main &new_gmain)
 {
-  Main *old_gmain = G_MAIN;
-  BLI_assert(old_gmain->is_global_main);
-  BLI_assert(!new_gmain->is_global_main);
-  new_gmain->is_global_main = true;
-  G_MAIN = new_gmain;
-  old_gmain->is_global_main = false;
+  Main &old_gmain = *G_MAIN;
+  BLI_assert(old_gmain.is_global_main);
+  BLI_assert(!new_gmain.is_global_main);
+  new_gmain.is_global_main = true;
+  G_MAIN = &new_gmain;
+  old_gmain.is_global_main = false;
   return old_gmain;
 }
 
@@ -258,50 +258,50 @@ void BKE_blender_globals_crash_path_get(char filepath[FILE_MAX])
 /** \name Blender Preferences
  * \{ */
 
-static void keymap_item_free(wmKeyMapItem *kmi)
+static void keymap_item_free(wmKeyMapItem &kmi)
 {
-  if (kmi->properties) {
-    IDP_FreeProperty(kmi->properties);
+  if (kmi.properties) {
+    IDP_FreeProperty(kmi.properties);
   }
-  if (kmi->ptr) {
-    MEM_delete(kmi->ptr);
+  if (kmi.ptr) {
+    MEM_delete(kmi.ptr);
   }
 }
 
-void BKE_blender_userdef_data_swap(UserDef *userdef_a, UserDef *userdef_b)
+void BKE_blender_userdef_data_swap(UserDef &userdef_a, UserDef &userdef_b)
 {
-  dna::shallow_swap(*userdef_a, *userdef_b);
+  dna::shallow_swap(userdef_a, userdef_b);
 }
 
-void BKE_blender_userdef_data_set(UserDef *userdef)
+void BKE_blender_userdef_data_set(UserDef &userdef)
 {
-  BKE_blender_userdef_data_swap(&U, userdef);
+  BKE_blender_userdef_data_swap(U, userdef);
   BKE_blender_userdef_data_free(userdef, true);
 }
 
-void BKE_blender_userdef_data_set_and_free(UserDef *userdef)
+void BKE_blender_userdef_data_set_and_free(UserDef &userdef)
 {
   BKE_blender_userdef_data_set(userdef);
-  MEM_delete(userdef);
+  MEM_delete(&userdef);
 }
 
-static void userdef_free_keymaps(UserDef *userdef)
+static void userdef_free_keymaps(UserDef &userdef)
 {
-  for (wmKeyMap *km = userdef->user_keymaps.first(), *km_next; km; km = km_next) {
+  for (wmKeyMap *km = userdef.user_keymaps.first(), *km_next; km; km = km_next) {
     km_next = km->next;
     for (wmKeyMapDiffItem &kmdi : km->diff_items) {
       if (kmdi.add_item) {
-        keymap_item_free(kmdi.add_item);
+        keymap_item_free(*kmdi.add_item);
         MEM_delete(kmdi.add_item);
       }
       if (kmdi.remove_item) {
-        keymap_item_free(kmdi.remove_item);
+        keymap_item_free(*kmdi.remove_item);
         MEM_delete(kmdi.remove_item);
       }
     }
 
     for (wmKeyMapItem &kmi : km->items) {
-      keymap_item_free(&kmi);
+      keymap_item_free(kmi);
     }
 
     km->diff_items.free_no_destruct();
@@ -309,40 +309,39 @@ static void userdef_free_keymaps(UserDef *userdef)
 
     MEM_delete(km);
   }
-  userdef->user_keymaps.clear_no_delete();
+  userdef.user_keymaps.clear_no_delete();
 }
 
-static void userdef_free_keyconfig_prefs(UserDef *userdef)
+static void userdef_free_keyconfig_prefs(UserDef &userdef)
 {
-  for (wmKeyConfigPref *kpt = userdef->user_keyconfig_prefs.first(), *kpt_next; kpt;
-       kpt = kpt_next)
+  for (wmKeyConfigPref *kpt = userdef.user_keyconfig_prefs.first(), *kpt_next; kpt; kpt = kpt_next)
   {
     kpt_next = kpt->next;
     IDP_FreeProperty(kpt->prop);
     MEM_delete(kpt);
   }
-  userdef->user_keyconfig_prefs.clear_no_delete();
+  userdef.user_keyconfig_prefs.clear_no_delete();
 }
 
-static void userdef_free_user_menus(UserDef *userdef)
+static void userdef_free_user_menus(UserDef &userdef)
 {
-  for (bUserMenu *um = userdef->user_menus.first(), *um_next; um; um = um_next) {
+  for (bUserMenu *um = userdef.user_menus.first(), *um_next; um; um = um_next) {
     um_next = um->next;
-    BKE_blender_user_menu_item_free_list(&um->items);
+    BKE_blender_user_menu_item_free_list(um->items);
     MEM_delete(um);
   }
 }
 
-static void userdef_free_addons(UserDef *userdef)
+static void userdef_free_addons(UserDef &userdef)
 {
-  for (bAddon *addon = userdef->addons.first(), *addon_next; addon; addon = addon_next) {
+  for (bAddon *addon = userdef.addons.first(), *addon_next; addon; addon = addon_next) {
     addon_next = addon->next;
-    BKE_addon_free(addon);
+    BKE_addon_free(*addon);
   }
-  userdef->addons.clear_no_delete();
+  userdef.addons.clear_no_delete();
 }
 
-void BKE_blender_userdef_data_free(UserDef *userdef, bool clear_fonts)
+void BKE_blender_userdef_data_free(UserDef &userdef, bool clear_fonts)
 {
 #define U BLI_STATIC_ASSERT(false, "Global 'U' not allowed, only use arguments passed in!")
 #ifdef U
@@ -355,34 +354,34 @@ void BKE_blender_userdef_data_free(UserDef *userdef, bool clear_fonts)
   userdef_free_addons(userdef);
 
   if (clear_fonts) {
-    for (uiFont &font : userdef->uifonts) {
+    for (const uiFont &font : userdef.uifonts) {
       BLF_unload_id(font.blf_id);
     }
     BLF_default_set(-1);
   }
 
-  userdef->autoexec_paths.free_no_destruct();
-  userdef->script_directories.free_no_destruct();
+  userdef.autoexec_paths.free_no_destruct();
+  userdef.script_directories.free_no_destruct();
 
-  for (bUserAssetLibrary &library_ref : userdef->asset_libraries.items_mutable()) {
-    BKE_preferences_asset_library_remove(userdef, &library_ref);
+  for (bUserAssetLibrary &library_ref : userdef.asset_libraries.items_mutable()) {
+    BKE_preferences_asset_library_remove(&userdef, &library_ref);
   }
 
-  for (bUserExtensionRepo &repo_ref : userdef->extension_repos.items_mutable()) {
+  for (bUserExtensionRepo &repo_ref : userdef.extension_repos.items_mutable()) {
     MEM_SAFE_DELETE(repo_ref.access_token);
     MEM_delete(&repo_ref);
   }
-  userdef->extension_repos.clear_no_delete();
+  userdef.extension_repos.clear_no_delete();
 
-  for (bUserAssetShelfSettings &settings : userdef->asset_shelves_settings.items_mutable()) {
+  for (bUserAssetShelfSettings &settings : userdef.asset_shelves_settings.items_mutable()) {
     BKE_asset_catalog_path_list_free(settings.enabled_catalog_paths);
     MEM_delete(&settings);
   }
-  userdef->asset_shelves_settings.clear_no_delete();
+  userdef.asset_shelves_settings.clear_no_delete();
 
-  userdef->uistyles.free_no_destruct();
-  userdef->uifonts.free_no_destruct();
-  userdef->themes.free_no_destruct();
+  userdef.uistyles.free_no_destruct();
+  userdef.uifonts.free_no_destruct();
+  userdef.themes.free_no_destruct();
 
 #undef U
 }
@@ -450,16 +449,16 @@ void BKE_blender_userdef_app_template_data_swap(UserDef *userdef_a, UserDef *use
 #undef FLAG_SWAP
 }
 
-void BKE_blender_userdef_app_template_data_set(UserDef *userdef)
+void BKE_blender_userdef_app_template_data_set(UserDef &userdef)
 {
-  BKE_blender_userdef_app_template_data_swap(&U, userdef);
+  BKE_blender_userdef_app_template_data_swap(&U, &userdef);
   BKE_blender_userdef_data_free(userdef, true);
 }
 
-void BKE_blender_userdef_app_template_data_set_and_free(UserDef *userdef)
+void BKE_blender_userdef_app_template_data_set_and_free(UserDef &userdef)
 {
   BKE_blender_userdef_app_template_data_set(userdef);
-  MEM_delete(userdef);
+  MEM_delete(&userdef);
 }
 
 /** \} */
@@ -479,11 +478,11 @@ static struct AtExitData {
 
 void BKE_blender_atexit_register(void (*func)(void *user_data), void *user_data)
 {
-  AtExitData *ae = static_cast<AtExitData *>(malloc(sizeof(*ae)));
-  ae->next = g_atexit;
-  ae->func = func;
-  ae->user_data = user_data;
-  g_atexit = ae;
+  AtExitData &ae = *static_cast<AtExitData *>(malloc(sizeof(ae)));
+  ae.next = g_atexit;
+  ae.func = func;
+  ae.user_data = user_data;
+  g_atexit = &ae;
 }
 
 void BKE_blender_atexit_unregister(void (*func)(void *user_data), const void *user_data)

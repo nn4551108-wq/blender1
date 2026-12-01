@@ -40,7 +40,7 @@ struct TransModeInfo {
    *
    * \note used by the gizmo to transform the matrix used to position it.
    */
-  void (*transform_matrix_fn)(TransInfo *, float[4][4]);
+  void (*transform_matrix_fn)(TransInfo &, float[4][4]);
 
   /* Event handler function that determines whether the viewport needs to be redrawn. */
   enum eRedrawFlag (*handle_event_fn)(TransInfo *, const wmEvent *);
@@ -51,8 +51,8 @@ struct TransModeInfo {
    * \note Return value can be anything,
    * where the smallest absolute value defines what's closest.
    */
-  float (*snap_distance_fn)(TransInfo *t, const float p1[3], const float p2[3]);
-  void (*snap_apply_fn)(TransInfo *, float *);
+  float (*snap_distance_fn)(TransInfo &t, const float p1[3], const float p2[3]);
+  void (*snap_apply_fn)(TransInfo &, float *);
 
   /** Custom drawing. */
   void (*draw_fn)(TransInfo *);
@@ -70,52 +70,52 @@ struct TransDataGenericSlideVert {
 
 /* `transform_mode.cc` */
 
-eTfmMode transform_mode_really_used(bContext *C, eTfmMode mode);
-bool transdata_check_local_center(const TransInfo *t, short around);
+eTfmMode transform_mode_really_used(const bContext *C, eTfmMode mode);
+bool transdata_check_local_center(const TransInfo &t, short around);
 /**
  * Informs if the mode can be switched during modal.
  */
 bool transform_mode_is_changeable(int mode);
-bool transform_mode_affect_only_locations(const TransInfo *t);
+bool transform_mode_affect_only_locations(const TransInfo &t);
 void protectedTransBits(short protectflag, float vec[3]);
 void protectedScaleBits(short protectflag, float scale[3]);
 void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransData *td);
-void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td_index);
+void constraintScaleLim(const TransInfo &t, const TransDataContainer &tc, int td_index);
 /**
  * Used by Transform Rotation and Transform Normal Rotation.
  */
-void headerRotation(TransInfo *t, MutableCStr str, float final);
+void headerRotation(const TransInfo &t, MutableCStr str, float final);
 /**
  * Applies values of rotation to `td->loc` and `td->ext->quat`
  * based on a rotation matrix (mat) and a pivot (center).
  *
  * Protected axis and other transform settings are taken into account.
  */
-void ElementRotation_ex(const TransInfo *t,
+void ElementRotation_ex(const TransInfo &t,
                         const TransDataContainer *tc,
                         TransData *td,
                         TransDataExtension *td_ext,
                         const float mat[3][3],
                         const float *center);
-void ElementRotation(const TransInfo *t,
+void ElementRotation(const TransInfo &t,
                      const TransDataContainer *tc,
                      TransData *td,
                      TransDataExtension *td_ext,
                      const float mat[3][3],
                      short around);
-void headerResize(TransInfo *t, const float vec[3], MutableCStr str);
-void ElementResize(const TransInfo *t,
-                   const TransDataContainer *tc,
+void headerResize(const TransInfo &t, const float vec[3], MutableCStr str);
+void ElementResize(const TransInfo &t,
+                   const TransDataContainer &tc,
                    int td_index,
                    const float mat[3][3]);
-void transform_mode_init(TransInfo *t, wmOperator *op, int mode);
+void transform_mode_init(TransInfo &t, wmOperator *op, int mode);
 /**
  * When in modal and not set, initializes a default orientation for the mode.
  */
-void transform_mode_default_modal_orientation_set(TransInfo *t, int type);
+void transform_mode_default_modal_orientation_set(TransInfo &t, int type);
 
-void transform_mode_rotation_axis_get(const TransInfo *t, float3 &r_axis);
-bool transform_mode_is_axis_pointing_to_screen(const TransInfo *t, const float3 &axis);
+void transform_mode_rotation_axis_get(const TransInfo &t, float3 &r_axis);
+bool transform_mode_is_axis_pointing_to_screen(const TransInfo &t, const float3 &axis);
 
 /**
  * Get the first valid TransDataContainer *.
@@ -162,8 +162,8 @@ extern TransModeInfo TransMode_rotatenormal;
 /* `transform_mode_edge_seq_slide.cc` */
 
 extern TransModeInfo TransMode_seqslide;
-bool transform_mode_edge_seq_slide_use_restore_handle_selection(const TransInfo *t);
-wmOperator *transform_mode_edge_seq_slide_operator_get(const TransInfo *t);
+bool transform_mode_edge_seq_slide_use_restore_handle_selection(const TransInfo &t);
+wmOperator *transform_mode_edge_seq_slide_operator_get(const TransInfo &t);
 
 /* `transform_mode_edge_slide.cc` */
 

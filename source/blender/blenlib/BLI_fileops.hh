@@ -277,21 +277,21 @@ unsigned int BLI_filelist_dir_contents(const char *dirname, struct direntry **r_
 /**
  * Deep-duplicate of a single direntry.
  */
-void BLI_filelist_entry_duplicate(struct direntry *dst, const struct direntry *src);
+void BLI_filelist_entry_duplicate(struct direntry &dst, const struct direntry &src);
 /**
  * Deep-duplicate of a #direntry array including the array itself.
  */
 void BLI_filelist_duplicate(struct direntry **dest_filelist,
-                            struct direntry *const src_filelist,
+                            const struct direntry *const src_filelist,
                             unsigned int nrentries);
 /**
  * Frees storage for a single direntry, not the direntry itself.
  */
-void BLI_filelist_entry_free(struct direntry *entry);
+void BLI_filelist_entry_free(const struct direntry &entry);
 /**
  * Frees storage for an array of #direntry, including the array itself.
  */
-void BLI_filelist_free(struct direntry *filelist, unsigned int nrentries);
+void BLI_filelist_free(const struct direntry *filelist, unsigned int nrentries);
 
 /**
  * Convert given entry's size into human-readable strings.
@@ -303,7 +303,7 @@ void BLI_filelist_entry_size_to_string(const struct stat *st,
 /**
  * Convert given entry's modes into human-readable strings.
  */
-void BLI_filelist_entry_mode_to_string(const struct stat *st,
+void BLI_filelist_entry_mode_to_string(const struct stat &st,
                                        bool compact,
                                        char r_mode1[FILELIST_DIRENTRY_MODE_LEN],
                                        char r_mode2[FILELIST_DIRENTRY_MODE_LEN],
@@ -311,7 +311,7 @@ void BLI_filelist_entry_mode_to_string(const struct stat *st,
 /**
  * Convert given entry's owner into human-readable strings.
  */
-void BLI_filelist_entry_owner_to_string(const struct stat *st,
+void BLI_filelist_entry_owner_to_string(const struct stat &st,
                                         bool compact,
                                         char r_owner[FILELIST_DIRENTRY_OWNER_LEN]);
 

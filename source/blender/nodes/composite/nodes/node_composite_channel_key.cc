@@ -264,13 +264,13 @@ static void node_init(bNodeTree * /*ntree*/, bNode *node)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_channel_matte", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_channel_matte", inputs, outputs);
 }
 
 static float3 compute_channels(const float4 color, const CMPNodeChannelMatteColorSpace color_space)
@@ -286,12 +286,12 @@ static float3 compute_channels(const float4 color, const CMPNodeChannelMatteColo
     }
     case CMP_NODE_CHANNEL_MATTE_CS_YUV: {
       float4 yuv;
-      rgb_to_yuv(color.x, color.y, color.z, &yuv.x, &yuv.y, &yuv.z, BLI_YUV_ITU_BT709);
+      rgb_to_yuv(color.x, color.y, color.z, yuv.x, yuv.y, yuv.z, BLI_YUV_ITU_BT709);
       return yuv.xyz();
     }
     case CMP_NODE_CHANNEL_MATTE_CS_YCC: {
       float4 ycc;
-      rgb_to_ycc(color.x, color.y, color.z, &ycc.x, &ycc.y, &ycc.z, BLI_YCC_ITU_BT709);
+      rgb_to_ycc(color.x, color.y, color.z, ycc.x, ycc.y, ycc.z, BLI_YCC_ITU_BT709);
       ycc /= 255.0f;
       return ycc.xyz();
     }
@@ -440,7 +440,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeChannelMatte"_ustr, CMP_NODE_CHANNEL_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeChannelMatte"_ustr, CMP_NODE_CHANNEL_MATTE);
   ntype.ui_name = "Channel Key";
   ntype.ui_description = "Create matte based on differences in color channels";
   ntype.enum_name_legacy = "CHANNEL_MATTE";

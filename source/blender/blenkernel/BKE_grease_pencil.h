@@ -17,10 +17,10 @@ enum {
   BKE_GREASEPENCIL_BATCH_DIRTY_ALL = 0,
 };
 
-extern void (*BKE_grease_pencil_batch_cache_dirty_tag_cb)(GreasePencil *grease_pencil, int mode);
-extern void (*BKE_grease_pencil_batch_cache_free_cb)(GreasePencil *grease_pencil);
+extern void (*BKE_grease_pencil_batch_cache_dirty_tag_cb)(GreasePencil &grease_pencil, int mode);
+extern void (*BKE_grease_pencil_batch_cache_free_cb)(GreasePencil &grease_pencil);
 
-void BKE_grease_pencil_batch_cache_dirty_tag(GreasePencil *grease_pencil, int mode);
-void BKE_grease_pencil_batch_cache_free(GreasePencil *grease_pencil);
+void BKE_grease_pencil_batch_cache_dirty_tag(GreasePencil &grease_pencil, int mode);
+void BKE_grease_pencil_batch_cache_free(GreasePencil &grease_pencil);
 
 }  // namespace blender

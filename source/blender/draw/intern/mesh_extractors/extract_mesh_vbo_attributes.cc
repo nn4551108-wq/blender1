@@ -36,20 +36,20 @@ static GPUVertFormat attribute_vbo_format(const MeshRenderData &mr,
   SNPRINTF(attr_name, "a%s", attr_safe_name);
 
   GPUVertFormat format = init_format_for_attribute(type, attr_name);
-  GPU_vertformat_deinterleave(&format);
+  GPU_vertformat_deinterleave(format);
 
   if (mr.active_color_name && name == mr.active_color_name) {
-    GPU_vertformat_alias_add(&format, "ac");
+    GPU_vertformat_alias_add(format, "ac");
   }
   if (mr.default_color_name && name == mr.default_color_name) {
-    GPU_vertformat_alias_add(&format, "c");
+    GPU_vertformat_alias_add(format, "c");
   }
   return format;
 }
 
 static gpu::VertBufPtr vbo_create(const GPUVertFormat &format, const int size)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, size);
   return vbo;
 }
@@ -81,7 +81,7 @@ static gpu::VertBufPtr copy_to_corners_gpu(const MeshRenderData &mr,
                                            gpu::VertBuf &src,
                                            const GPUVertFormat &format)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(format, mr.corners_num));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(format, mr.corners_num));
   switch (domain) {
     case bke::AttrDomain::Point:
       gather_vert_to_corner_gpu(mr, cache, src, *vbo);
@@ -116,28 +116,28 @@ static void extract_data_bmesh(const MeshRenderData &mr,
         case bke::AttrDomain::Point:
           threading::parallel_for(IndexRange(bm.totvert), 4096, [&](const IndexRange range) {
             for (const int i : range) {
-              data[i] = convert(BM_vert_at_index(&bm, i)->head);
+              data[i] = convert(BM_vert_at_index(bm, i)->head);
             }
           });
           break;
         case bke::AttrDomain::Edge:
           threading::parallel_for(IndexRange(bm.totedge), 4096, [&](const IndexRange range) {
             for (const int i : range) {
-              data[i] = convert(BM_edge_at_index(&bm, i)->head);
+              data[i] = convert(BM_edge_at_index(bm, i)->head);
             }
           });
           break;
         case bke::AttrDomain::Face:
           threading::parallel_for(IndexRange(bm.totface), 4096, [&](const IndexRange range) {
             for (const int i : range) {
-              data[i] = convert(BM_face_at_index(&bm, i)->head);
+              data[i] = convert(BM_face_at_index(bm, i)->head);
             }
           });
           break;
         case bke::AttrDomain::Corner:
           threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
             for (const int face_index : range) {
-              const BMFace &face = *BM_face_at_index(&bm, face_index);
+              const BMFace &face = *BM_face_at_index(bm, face_index);
               const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
               for ([[maybe_unused]] const int i : IndexRange(face.len)) {
                 data[BM_elem_index_get(loop)] = convert(loop->head);
@@ -241,7 +241,7 @@ gpu::VertBufPtr extract_attribute_subdiv(const MeshRenderData &mr,
     coarse_vbo = extract_attribute_data(mr, cache, attr, init_format_for_attribute(type, "data"));
   }
 
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(
       attribute_vbo_format(mr, name, type), subdiv_cache.num_subdiv_loops));
 
   bke::attribute_math::to_static_type(type, [&]<typename T>() {

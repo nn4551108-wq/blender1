@@ -34,62 +34,62 @@ namespace blender {
 
 static SpaceLink *project_create(const ScrArea * /*area*/, const Scene * /*scene*/)
 {
-  SpaceProject *project_space = MEM_new<SpaceProject>("project space");
-  project_space->spacetype = SPACE_PROJECT;
+  SpaceProject &project_space = *MEM_new<SpaceProject>("project space");
+  project_space.spacetype = SPACE_PROJECT;
 
   {
     /* Header. */
-    ARegion *region = BKE_area_region_new();
+    ARegion &region = BKE_area_region_new();
 
-    BLI_addtail(&project_space->regionbase, region);
-    region->regiontype = RGN_TYPE_HEADER;
+    BLI_addtail(&project_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_HEADER;
     /* Always on bottom for new windows. */
-    region->alignment = RGN_ALIGN_BOTTOM;
+    region.alignment = RGN_ALIGN_BOTTOM;
   }
 
   {
     /* Navigation region. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&project_space->regionbase, region);
-    region->regiontype = RGN_TYPE_UI;
-    region->alignment = RGN_ALIGN_LEFT;
-    region->flag &= ~RGN_FLAG_HIDDEN;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&project_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_UI;
+    region.alignment = RGN_ALIGN_LEFT;
+    region.flag &= ~RGN_FLAG_HIDDEN;
   }
 
   {
     /* Execution region. */
-    ARegion *region = BKE_area_region_new();
+    ARegion &region = BKE_area_region_new();
 
-    BLI_addtail(&project_space->regionbase, region);
-    region->regiontype = RGN_TYPE_EXECUTE;
-    region->alignment = RGN_ALIGN_BOTTOM | RGN_SPLIT_PREV;
-    region->flag |= RGN_FLAG_DYNAMIC_SIZE | RGN_FLAG_NO_USER_RESIZE;
+    BLI_addtail(&project_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_EXECUTE;
+    region.alignment = RGN_ALIGN_BOTTOM | RGN_SPLIT_PREV;
+    region.flag |= RGN_FLAG_DYNAMIC_SIZE | RGN_FLAG_NO_USER_RESIZE;
   }
 
   {
     /* Main region. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&project_space->regionbase, region);
-    region->regiontype = RGN_TYPE_WINDOW;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&project_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_WINDOW;
   }
 
-  return (SpaceLink *)project_space;
+  return (SpaceLink *)&project_space;
 }
 
 static void project_free(SpaceLink * /*sl*/) {}
 
-static void project_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void project_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *project_duplicate(SpaceLink *sl)
+static SpaceLink *project_duplicate(SpaceLink &sl)
 {
-  SpaceProject *space_project = MEM_dupalloc(reinterpret_cast<SpaceProject *>(sl));
+  SpaceProject *space_project = MEM_dupalloc(reinterpret_cast<SpaceProject *>(&sl));
 
   return (SpaceLink *)space_project;
 }
 
-static void project_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void project_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  screen_writer.writer->write_struct_cast<SpaceProject>(sl);
+  screen_writer.writer->write_struct_cast<SpaceProject>(&sl);
 }
 
 static void project_operatortypes()
@@ -107,15 +107,15 @@ static void project_operatortypes()
   WM_operatortype_append(PROJECT_OT_splash_image_clear);
 }
 
-static void project_keymap(wmKeyConfig * /*keyconf*/) {}
+static void project_keymap(wmKeyConfig & /*keyconf*/) {}
 
 /* -------------------------------------------------------------------- */
 /** \name Project Main Region
  * \{ */
 
-static void project_main_region_init(wmWindowManager *wm, ARegion *region)
+static void project_main_region_init(wmWindowManager *wm, ARegion &region)
 {
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
 
   ED_region_panels_init(wm, region);
 }
@@ -130,7 +130,7 @@ static void project_main_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void project_main_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void project_main_region_listener(const wmRegionListenerParams & /*params*/) {}
 
 /** \} */
 
@@ -138,19 +138,19 @@ static void project_main_region_listener(const wmRegionListenerParams * /*params
 /** \name Project Execute Region
  * \{ */
 
-static bool project_execute_region_poll(const RegionPollParams *params)
+static bool project_execute_region_poll(const RegionPollParams &params)
 {
-  const ARegion *region_header = BKE_area_find_region_type(params->area, RGN_TYPE_HEADER);
-  return !region_header->runtime->visible;
+  const ARegion &region_header = *BKE_area_find_region_type(params.area, RGN_TYPE_HEADER);
+  return !region_header.runtime->visible;
 }
 
-static void project_execute_region_init(wmWindowManager *wm, ARegion *region)
+static void project_execute_region_init(wmWindowManager *wm, ARegion &region)
 {
   ED_region_panels_init(wm, region);
-  region->v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
+  region.v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
 }
 
-static void project_execute_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void project_execute_region_listener(const wmRegionListenerParams & /*params*/) {}
 
 /** \} */
 
@@ -158,7 +158,7 @@ static void project_execute_region_listener(const wmRegionListenerParams * /*par
 /** \name Project Header Region
  * \{ */
 
-static void project_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void project_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -168,7 +168,7 @@ static void project_header_region_draw(const bContext *C, ARegion *region)
   ED_region_header(C, region);
 }
 
-static void project_header_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void project_header_region_listener(const wmRegionListenerParams & /*params*/) {}
 
 /** \} */
 
@@ -176,9 +176,9 @@ static void project_header_region_listener(const wmRegionListenerParams * /*para
 /** \name Project Navigation Region
  * \{ */
 
-static void project_navigation_region_init(wmWindowManager *wm, ARegion *region)
+static void project_navigation_region_init(wmWindowManager *wm, ARegion &region)
 {
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
 
   ED_region_panels_init(wm, region);
 }
@@ -188,7 +188,7 @@ static void project_navigation_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void project_navigation_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void project_navigation_region_listener(const wmRegionListenerParams & /*params*/) {}
 
 /** \} */
 

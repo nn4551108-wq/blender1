@@ -28,8 +28,8 @@ struct bDeformGroup;
 
 namespace ed::object {
 
-bool vgroup_sync_from_pose(Object *ob);
-void vgroup_select_by_name(Object *ob, const char *name);
+bool vgroup_sync_from_pose(Object &ob);
+void vgroup_select_by_name(const Object &ob, const char *name);
 /**
  * Removes out of range #MDeformWeights
  */
@@ -37,10 +37,10 @@ void vgroup_data_clamp_range(ID *id, int total);
 /**
  * Matching index only.
  */
-bool vgroup_array_copy(Object *ob, Object *ob_from);
+bool vgroup_array_copy(Object &ob, Object *ob_from);
 bool vgroup_parray_alloc(ID *id,
                          MDeformVert ***dvert_arr,
-                         int *dvert_tot,
+                         int &dvert_tot,
                          bool use_vert_sel,
                          std::optional<int> current_frame = {});
 /**
@@ -51,7 +51,7 @@ bool vgroup_parray_alloc(ID *id,
  * \note \a dvert_array has mirrored weights filled in,
  * in case cleanup operations are needed on both.
  */
-void vgroup_parray_mirror_sync(Object *ob,
+void vgroup_parray_mirror_sync(Object &ob,
                                MDeformVert **dvert_array,
                                int dvert_tot,
                                const bool *vgroup_validmap,
@@ -61,7 +61,7 @@ void vgroup_parray_mirror_sync(Object *ob,
  *
  * similar to #vgroup_parray_mirror_sync but only fill in mirror points.
  */
-void vgroup_parray_mirror_assign(Object *ob, MDeformVert **dvert_array, int dvert_tot);
+void vgroup_parray_mirror_assign(Object &ob, MDeformVert **dvert_array, int dvert_tot);
 void vgroup_parray_remove_zero(MDeformVert **dvert_array,
                                int dvert_tot,
                                const bool *vgroup_validmap,
@@ -77,32 +77,33 @@ void vgroup_parray_from_weight_array(MDeformVert **dvert_array,
                                      const float *dvert_weights,
                                      int def_nr,
                                      bool remove_zero);
-void vgroup_mirror(Object *ob,
+void vgroup_mirror(Object &ob,
                    bool mirror_weights,
                    bool flip_vgroups,
                    bool all_vgroups,
                    bool use_topology,
-                   int *r_totmirr,
-                   int *r_totfail);
+                   int &r_totmirr,
+                   int &r_totfail);
 
 /**
  * Called while not in editmode.
  */
-void vgroup_vert_add(Object *ob, bDeformGroup *dg, int vertnum, float weight, int assignmode);
+void vgroup_vert_add(
+    Object &ob, const bDeformGroup *dg, int vertnum, float weight, int assignmode);
 /**
  * Mesh object mode, lattice can be in edit-mode.
  */
-void vgroup_vert_remove(Object *ob, bDeformGroup *dg, int vertnum);
-float vgroup_vert_weight(Object *ob, bDeformGroup *dg, int vertnum);
+void vgroup_vert_remove(Object &ob, const bDeformGroup *dg, int vertnum);
+float vgroup_vert_weight(Object &ob, const bDeformGroup *dg, int vertnum);
 /**
  * Use when adjusting the active vertex weight and apply to mirror vertices.
  */
-void vgroup_vert_active_mirror(Object *ob, int def_nr);
+void vgroup_vert_active_mirror(Object &ob, int def_nr);
 
 const EnumPropertyItem *vgroup_selection_itemf_helper(const bContext *C,
-                                                      PointerRNA *ptr,
-                                                      PropertyRNA *prop,
-                                                      bool *r_free,
+                                                      const PointerRNA *ptr,
+                                                      const PropertyRNA *prop,
+                                                      bool &r_free,
                                                       unsigned int selection_mask);
 
 }  // namespace ed::object

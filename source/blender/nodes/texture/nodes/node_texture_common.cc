@@ -37,9 +37,9 @@ static void copy_stack(bNodeStack *to, bNodeStack *from)
 
 /**** GROUP ****/
 
-static void *group_initexec(bNodeExecContext *context, bNode *node, bNodeInstanceKey key)
+static void *group_initexec(const bNodeExecContext &context, bNode &node, bNodeInstanceKey key)
 {
-  bNodeTree *ngroup = id_cast<bNodeTree *>(node->id);
+  bNodeTree *ngroup = id_cast<bNodeTree *>(node.id);
   void *exec;
 
   if (!ngroup) {
@@ -47,14 +47,14 @@ static void *group_initexec(bNodeExecContext *context, bNode *node, bNodeInstanc
   }
 
   /* initialize the internal node tree execution */
-  exec = ntreeTexBeginExecTree_internal(context, ngroup, key);
+  exec = ntreeTexBeginExecTree_internal(context, *ngroup, key);
 
   return exec;
 }
 
 static void group_freeexec(void *nodedata)
 {
-  bNodeTreeExec *gexec = static_cast<bNodeTreeExec *>(nodedata);
+  bNodeTreeExec &gexec = *static_cast<bNodeTreeExec *>(nodedata);
 
   ntreeTexEndExecTree_internal(gexec);
 }
@@ -62,14 +62,14 @@ static void group_freeexec(void *nodedata)
 /* Copy inputs to the internal stack.
  * This is a shallow copy, no buffers are duplicated here!
  */
-static void group_copy_inputs(bNode *gnode, bNodeStack **in, bNodeStack *gstack)
+static void group_copy_inputs(bNode &gnode, bNodeStack **in, bNodeStack *gstack)
 {
-  bNodeTree *ngroup = id_cast<bNodeTree *>(gnode->id);
-  bNodeSocket *sock;
+  bNodeTree &ngroup = *id_cast<bNodeTree *>(gnode.id);
+  const bNodeSocket *sock;
   bNodeStack *ns;
   int a;
 
-  for (bNode &node : ngroup->nodes) {
+  for (bNode &node : ngroup.nodes) {
     if (node.is_group_input()) {
       for (sock = node.outputs.first(), a = 0; sock; sock = sock->next, a++) {
         if (in[a]) { /* shouldn't need to check this #36694. */
@@ -85,9 +85,9 @@ static void group_copy_inputs(bNode *gnode, bNodeStack **in, bNodeStack *gstack)
 
 /* Copy internal results to the external outputs.
  */
-static void group_copy_outputs(bNode *gnode, bNodeStack **out, bNodeStack *gstack)
+static void group_copy_outputs(bNode &gnode, bNodeStack **out, bNodeStack *gstack)
 {
-  bNodeTree &ngroup = *reinterpret_cast<bNodeTree *>(gnode->id);
+  bNodeTree &ngroup = *reinterpret_cast<bNodeTree *>(gnode.id);
 
   ngroup.ensure_topology_cache();
   bNode *group_output_node = ngroup.group_output_node();
@@ -129,13 +129,13 @@ static void group_execute(void *data,
     inode.runtime->need_exec = 1;
   }
 
-  nts = ntreeGetThreadStack(exec, thread);
+  nts = ntreeGetThreadStack(*exec, thread);
 
-  group_copy_inputs(node, in, nts->stack);
-  ntreeExecThreadNodes(exec, nts, data, thread);
-  group_copy_outputs(node, out, nts->stack);
+  group_copy_inputs(*node, in, nts->stack);
+  ntreeExecThreadNodes(*exec, nts, data, thread);
+  group_copy_outputs(*node, out, nts->stack);
 
-  ntreeReleaseThreadStack(nts);
+  ntreeReleaseThreadStack(*nts);
 }
 
 void register_node_type_tex_group()
@@ -153,7 +153,7 @@ void register_node_type_tex_group()
   ntype.insert_link = node_insert_link_default;
   ntype.rna_ext.srna = RNA_struct_find("TextureNodeGroup");
   BLI_assert(ntype.rna_ext.srna != nullptr);
-  RNA_struct_blender_type_set(ntype.rna_ext.srna, &ntype);
+  RNA_struct_blender_type_set(*ntype.rna_ext.srna, &ntype);
 
   ntype.minwidth = bke::NodeWidth::GroupMin;
   ntype.labelfunc = node_group_label;

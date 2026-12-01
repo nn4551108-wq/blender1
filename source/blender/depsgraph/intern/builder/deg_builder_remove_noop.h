@@ -13,6 +13,6 @@ namespace blender::deg {
 struct Depsgraph;
 
 /* Remove all no-op nodes that have zero outgoing relations. */
-void deg_graph_remove_unused_noops(Depsgraph *graph);
+void deg_graph_remove_unused_noops(Depsgraph &graph);
 
 }  // namespace blender::deg

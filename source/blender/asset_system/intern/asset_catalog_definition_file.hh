@@ -77,8 +77,8 @@ class AssetCatalogDefinitionFile {
       const OwningAssetCatalogMap &catalogs, const OwningAssetCatalogMap &deleted_catalogs) const;
 
  protected:
-  bool parse_version_line(StringRef line);
-  std::unique_ptr<AssetCatalog> parse_catalog_line(StringRef line);
+  bool parse_version_line(StringRef line) const;
+  std::unique_ptr<AssetCatalog> parse_catalog_line(StringRef line) const;
 
   /**
    * Write the catalog definitions to the given file path.

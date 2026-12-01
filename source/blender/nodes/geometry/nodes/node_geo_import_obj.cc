@@ -59,7 +59,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         import_params.reports = &reports;
 
         Vector<bke::GeometrySet> geometries;
-        OBJ_import_geometries(&import_params, geometries);
+        OBJ_import_geometries(import_params, geometries);
 
         auto instances = std::make_unique<bke::Instances>(geometries.size());
         MutableSpan<int> handles = instances->reference_handles_for_write();
@@ -71,7 +71,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         auto cached_value = std::make_unique<LoadObjCache>();
         cached_value->geometry = GeometrySet::from_instances(std::move(instances));
 
-        for (Report &report : (import_params.reports)->list) {
+        for (const Report &report : (import_params.reports)->list) {
           cached_value->warnings.append_as(report);
         }
 
@@ -94,7 +94,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportOBJ"_ustr, GEO_NODE_IMPORT_OBJ);
+  geo_node_type_base(ntype, "GeometryNodeImportOBJ"_ustr, GEO_NODE_IMPORT_OBJ);
   ntype.ui_name = "Import OBJ";
   ntype.ui_description = "Import geometry from an OBJ file";
   ntype.enum_name_legacy = "IMPORT_OBJ";

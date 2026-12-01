@@ -205,8 +205,8 @@ void InvertPolynomialDistortionModel(const double focal_length_x,
                                      const double p2,
                                      const double image_x,
                                      const double image_y,
-                                     double* normalized_x,
-                                     double* normalized_y) {
+                                     double& normalized_x,
+                                     double& normalized_y) {
   // Compute the initial guess. For a camera with no distortion, this will also
   // be the final answer; the LM iteration will terminate immediately.
   Vec2 normalized;
@@ -233,8 +233,8 @@ void InvertPolynomialDistortionModel(const double focal_length_x,
 
   // TODO(keir): Better error handling.
 
-  *normalized_x = normalized(0);
-  *normalized_y = normalized(1);
+  normalized_x = normalized(0);
+  normalized_y = normalized(1);
 }
 
 void InvertDivisionDistortionModel(const double focal_length_x,
@@ -245,8 +245,8 @@ void InvertDivisionDistortionModel(const double focal_length_x,
                                    const double k2,
                                    const double image_x,
                                    const double image_y,
-                                   double* normalized_x,
-                                   double* normalized_y) {
+                                   double& normalized_x,
+                                   double& normalized_y) {
   // Compute the initial guess. For a camera with no distortion, this will also
   // be the final answer; the LM iteration will terminate immediately.
   Vec2 normalized;
@@ -271,8 +271,8 @@ void InvertDivisionDistortionModel(const double focal_length_x,
 
   // TODO(keir): Better error handling.
 
-  *normalized_x = normalized(0);
-  *normalized_y = normalized(1);
+  normalized_x = normalized(0);
+  normalized_y = normalized(1);
 }
 
 void InvertBrownDistortionModel(const double focal_length_x,
@@ -287,8 +287,8 @@ void InvertBrownDistortionModel(const double focal_length_x,
                                 const double p2,
                                 const double image_x,
                                 const double image_y,
-                                double* normalized_x,
-                                double* normalized_y) {
+                                double& normalized_x,
+                                double& normalized_y) {
   // Compute the initial guess. For a camera with no distortion, this will also
   // be the final answer; the LM iteration will terminate immediately.
   Vec2 normalized;
@@ -316,8 +316,8 @@ void InvertBrownDistortionModel(const double focal_length_x,
 
   // TODO(keir): Better error handling.
 
-  *normalized_x = normalized(0);
-  *normalized_y = normalized(1);
+  normalized_x = normalized(0);
+  normalized_y = normalized(1);
 }
 
 struct ApplyNukeIntrinsicsCostFunction {
@@ -365,8 +365,8 @@ struct ApplyNukeIntrinsicsCostFunction {
                               p2_,
                               image_coordinate(0),
                               image_coordinate(1),
-                              &actual_normalized_x,
-                              &actual_normalized_y);
+                              actual_normalized_x,
+                              actual_normalized_y);
 
     Vec2 fx;
     fx << (actual_normalized_x - expected_normalized_x_),
@@ -395,8 +395,8 @@ void ApplyNukeDistortionModel(const double focal_length_x,
                               const double p2,
                               const double normalized_x,
                               const double normalized_y,
-                              double* image_x,
-                              double* image_y) {
+                              double& image_x,
+                              double& image_y) {
   // Compute the initial guess. For a camera with no distortion, this will also
   // be the final answer; the LM iteration will terminate immediately.
   Vec2 image;
@@ -425,8 +425,8 @@ void ApplyNukeDistortionModel(const double focal_length_x,
 
   // TODO(keir): Better error handling.
 
-  *image_x = image(0);
-  *image_y = image(1);
+  image_x = image(0);
+  image_y = image(1);
 }
 
 }  // namespace libmv

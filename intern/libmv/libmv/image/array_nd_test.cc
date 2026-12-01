@@ -209,7 +209,7 @@ TEST(ArrayND, MultiplyElements) {
   b(1, 0, 0) = 4;
   b(1, 1, 0) = 3;
   ArrayND<int, 3> c;
-  MultiplyElements(a, b, &c);
+  MultiplyElements(a, b, c);
   EXPECT_FLOAT_EQ(6, c(0, 0, 0));
   EXPECT_FLOAT_EQ(10, c(0, 1, 0));
   EXPECT_FLOAT_EQ(12, c(1, 0, 0));
@@ -284,7 +284,7 @@ TEST(Array3Df, SplitChannels) {
   array(0, 0, 2) = 3;
   array(0, 1, 2) = 3;
   Array3Df c0, c1, c2;
-  SplitChannels(array, &c0, &c1, &c2);
+  SplitChannels(array, c0, c1, c2);
   for (int row = 0; row < 1; ++row) {
     for (int column = 0; column < 2; ++column) {
       EXPECT_EQ(array(row, column, 0), c0(row, column));
@@ -304,7 +304,7 @@ TEST(ArrayND, MultiplyElementsGeneric) {
 
   A.Fill(1.1);
   B.Fill(2);
-  MultiplyElements(A, B, &C);
+  MultiplyElements(A, B, C);
 
   ArrayND<double, 5>::Index cIndex;
   for (int d0 = 0; d0 < shape[0]; ++d0) {

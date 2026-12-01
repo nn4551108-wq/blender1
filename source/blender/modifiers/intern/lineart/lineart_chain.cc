@@ -24,15 +24,15 @@ struct Object;
 
 /* Get a connected line, only for lines who has the exact given vert, or (in the case of
  * intersection lines) who has a vert that has the exact same position. */
-static LineartEdge *lineart_line_get_connected(LineartBoundingArea *ba,
-                                               LineartVert *vt,
+static LineartEdge *lineart_line_get_connected(LineartBoundingArea &ba,
+                                               const LineartVert *vt,
                                                LineartVert **new_vt,
                                                int match_flag,
                                                uint8_t match_isec_mask,
-                                               Object *match_isec_object)
+                                               const Object *match_isec_object)
 {
-  for (int i = 0; i < ba->line_count; i++) {
-    LineartEdge *n_e = ba->linked_lines[i];
+  for (int i = 0; i < ba.line_count; i++) {
+    LineartEdge *n_e = ba.linked_lines[i];
 
     if (!(n_e->flags & MOD_LINEART_EDGE_FLAG_ALL_TYPE) ||
         (n_e->flags & MOD_LINEART_EDGE_FLAG_CHAIN_PICKED))
@@ -71,18 +71,18 @@ static LineartEdge *lineart_line_get_connected(LineartBoundingArea *ba,
   return nullptr;
 }
 
-static LineartEdgeChain *lineart_chain_create(LineartData *ld)
+static LineartEdgeChain *lineart_chain_create(LineartData &ld)
 {
   LineartEdgeChain *ec;
   ec = static_cast<LineartEdgeChain *>(
-      lineart_mem_acquire(ld->chain_data_pool, sizeof(LineartEdgeChain)));
+      lineart_mem_acquire(ld.chain_data_pool, sizeof(LineartEdgeChain)));
 
-  BLI_addtail(&ld->chains, ec);
+  BLI_addtail(&ld.chains, ec);
 
   return ec;
 }
 
-static bool lineart_point_overlapping(LineartEdgeChainItem *eci,
+static bool lineart_point_overlapping(const LineartEdgeChainItem *eci,
                                       float x,
                                       float y,
                                       double threshold)
@@ -98,11 +98,11 @@ static bool lineart_point_overlapping(LineartEdgeChainItem *eci,
   return false;
 }
 
-static LineartEdgeChainItem *lineart_chain_append_point(LineartData *ld,
-                                                        LineartEdgeChain *ec,
-                                                        float fbcoord[4],
-                                                        float gpos[3],
-                                                        float normal[3],
+static LineartEdgeChainItem *lineart_chain_append_point(LineartData &ld,
+                                                        LineartEdgeChain &ec,
+                                                        const float fbcoord[4],
+                                                        const float gpos[3],
+                                                        const float normal[3],
                                                         uint8_t type,
                                                         int level,
                                                         uint8_t material_mask_bits,
@@ -111,20 +111,20 @@ static LineartEdgeChainItem *lineart_chain_append_point(LineartData *ld,
 {
   LineartEdgeChainItem *eci;
 
-  if (lineart_point_overlapping(ec->chain.last(), fbcoord[0], fbcoord[1], 1e-5)) {
+  if (lineart_point_overlapping(ec.chain.last(), fbcoord[0], fbcoord[1], 1e-5)) {
     /* Because the new chain point is overlapping, just replace the type and occlusion level of the
      * current point. This makes it so that the line to the point after this one has the correct
      * type and level. */
-    LineartEdgeChainItem *old_eci = ec->chain.last();
-    old_eci->line_type = type;
-    old_eci->occlusion = level;
-    old_eci->material_mask_bits = material_mask_bits;
-    old_eci->shadow_mask_bits = shadow_mask_bits;
-    return old_eci;
+    LineartEdgeChainItem &old_eci = *ec.chain.last();
+    old_eci.line_type = type;
+    old_eci.occlusion = level;
+    old_eci.material_mask_bits = material_mask_bits;
+    old_eci.shadow_mask_bits = shadow_mask_bits;
+    return &old_eci;
   }
 
   eci = static_cast<LineartEdgeChainItem *>(
-      lineart_mem_acquire(ld->chain_data_pool, sizeof(LineartEdgeChainItem)));
+      lineart_mem_acquire(ld.chain_data_pool, sizeof(LineartEdgeChainItem)));
 
   copy_v4_v4(eci->pos, fbcoord);
   copy_v3_v3(eci->gpos, gpos);
@@ -134,16 +134,16 @@ static LineartEdgeChainItem *lineart_chain_append_point(LineartData *ld,
   eci->occlusion = level;
   eci->material_mask_bits = material_mask_bits;
   eci->shadow_mask_bits = shadow_mask_bits;
-  BLI_addtail(&ec->chain, eci);
+  BLI_addtail(&ec.chain, eci);
 
   return eci;
 }
 
-static LineartEdgeChainItem *lineart_chain_prepend_point(LineartData *ld,
-                                                         LineartEdgeChain *ec,
-                                                         float fbcoord[4],
-                                                         float gpos[3],
-                                                         float normal[3],
+static LineartEdgeChainItem *lineart_chain_prepend_point(LineartData &ld,
+                                                         LineartEdgeChain &ec,
+                                                         const float fbcoord[4],
+                                                         const float gpos[3],
+                                                         const float normal[3],
                                                          uint8_t type,
                                                          int level,
                                                          uint8_t material_mask_bits,
@@ -152,12 +152,12 @@ static LineartEdgeChainItem *lineart_chain_prepend_point(LineartData *ld,
 {
   LineartEdgeChainItem *eci;
 
-  if (lineart_point_overlapping(ec->chain.first(), fbcoord[0], fbcoord[1], 1e-5)) {
-    return ec->chain.first();
+  if (lineart_point_overlapping(ec.chain.first(), fbcoord[0], fbcoord[1], 1e-5)) {
+    return ec.chain.first();
   }
 
   eci = static_cast<LineartEdgeChainItem *>(
-      lineart_mem_acquire(ld->chain_data_pool, sizeof(LineartEdgeChainItem)));
+      lineart_mem_acquire(ld.chain_data_pool, sizeof(LineartEdgeChainItem)));
 
   copy_v4_v4(eci->pos, fbcoord);
   copy_v3_v3(eci->gpos, gpos);
@@ -167,7 +167,7 @@ static LineartEdgeChainItem *lineart_chain_prepend_point(LineartData *ld,
   eci->occlusion = level;
   eci->material_mask_bits = material_mask_bits;
   eci->shadow_mask_bits = shadow_mask_bits;
-  BLI_addhead(&ec->chain, eci);
+  BLI_addhead(&ec.chain, eci);
 
   return eci;
 }
@@ -177,7 +177,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
   LineartEdgeChain *ec;
   LineartEdgeChainItem *eci;
   LineartBoundingArea *ba;
-  LineartEdgeSegment *es;
+  const LineartEdgeSegment *es;
   int last_occlusion;
   uint8_t last_transparency;
   uint32_t last_shadow;
@@ -204,7 +204,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
 
     e->flags |= MOD_LINEART_EDGE_FLAG_CHAIN_PICKED;
 
-    ec = lineart_chain_create(ld);
+    ec = lineart_chain_create(*ld);
 
     /* One chain can only have one object_ref and intersection_mask,
      * so we assign them based on the first segment we found. */
@@ -237,12 +237,12 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
     }
 
     /* Step 1: grow left. */
-    ba = MOD_lineart_get_bounding_area(ld, e->v1->fbcoord[0], e->v1->fbcoord[1]);
+    ba = MOD_lineart_get_bounding_area(*ld, e->v1->fbcoord[0], e->v1->fbcoord[1]);
     new_vt = e->v1;
     es = e->segments.first();
     VERT_COORD_TO_FLOAT(new_vt);
-    lineart_chain_prepend_point(ld,
-                                ec,
+    lineart_chain_prepend_point(*ld,
+                                *ec,
                                 use_fbcoord,
                                 use_gpos,
                                 N,
@@ -252,7 +252,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
                                 es->shadow_mask_bits,
                                 e->v1->index);
     while (ba && (new_e = lineart_line_get_connected(
-                      ba, new_vt, &new_vt, e->flags, ec->intersection_mask, ec->object_ref)))
+                      *ba, new_vt, &new_vt, e->flags, ec->intersection_mask, ec->object_ref)))
     {
       new_e->flags |= MOD_LINEART_EDGE_FLAG_CHAIN_PICKED;
 
@@ -272,7 +272,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
       }
 
       if (new_vt == new_e->v1) {
-        for (LineartEdgeSegment &es : new_e->segments.items_reversed()) {
+        for (const LineartEdgeSegment &es : new_e->segments.items_reversed()) {
           double gpos[3], lpos[3];
           double *lfb = new_e->v1->fbcoord, *rfb = new_e->v2->fbcoord;
           double global_at = lfb[3] * es.ratio / (es.ratio * lfb[3] + (1 - es.ratio) * rfb[3]);
@@ -280,8 +280,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           interp_v3_v3v3_db(gpos, new_e->v1->gloc, new_e->v2->gloc, global_at);
           use_fbcoord[3] = interpf(new_e->v2->fbcoord[3], new_e->v1->fbcoord[3], global_at);
           POS_TO_FLOAT(lpos, gpos)
-          lineart_chain_prepend_point(ld,
-                                      ec,
+          lineart_chain_prepend_point(*ld,
+                                      *ec,
                                       use_fbcoord,
                                       use_gpos,
                                       N,
@@ -309,8 +309,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           interp_v3_v3v3_db(gpos, new_e->v1->gloc, new_e->v2->gloc, global_at);
           use_fbcoord[3] = interpf(new_e->v2->fbcoord[3], new_e->v1->fbcoord[3], global_at);
           POS_TO_FLOAT(lpos, gpos)
-          lineart_chain_prepend_point(ld,
-                                      ec,
+          lineart_chain_prepend_point(*ld,
+                                      *ec,
                                       use_fbcoord,
                                       use_gpos,
                                       N,
@@ -324,8 +324,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           last_shadow = es->shadow_mask_bits;
         }
         VERT_COORD_TO_FLOAT(new_e->v2);
-        lineart_chain_prepend_point(ld,
-                                    ec,
+        lineart_chain_prepend_point(*ld,
+                                    *ec,
                                     use_fbcoord,
                                     use_gpos,
                                     N,
@@ -335,7 +335,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
                                     last_shadow,
                                     new_e->v2->index);
       }
-      ba = MOD_lineart_get_bounding_area(ld, new_vt->fbcoord[0], new_vt->fbcoord[1]);
+      ba = MOD_lineart_get_bounding_area(*ld, new_vt->fbcoord[0], new_vt->fbcoord[1]);
     }
 
     /* Restore normal value. */
@@ -367,8 +367,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
       interp_v3_v3v3_db(gpos, e->v1->gloc, e->v2->gloc, global_at);
       use_fbcoord[3] = interpf(e->v2->fbcoord[3], e->v1->fbcoord[3], global_at);
       POS_TO_FLOAT(lpos, gpos)
-      lineart_chain_append_point(ld,
-                                 ec,
+      lineart_chain_append_point(*ld,
+                                 *ec,
                                  use_fbcoord,
                                  use_gpos,
                                  N,
@@ -382,8 +382,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
       last_shadow = es->shadow_mask_bits;
     }
     VERT_COORD_TO_FLOAT(e->v2)
-    lineart_chain_append_point(ld,
-                               ec,
+    lineart_chain_append_point(*ld,
+                               *ec,
                                use_fbcoord,
                                use_gpos,
                                N,
@@ -394,10 +394,10 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
                                e->v2->index);
 
     /* Step 3: grow right. */
-    ba = MOD_lineart_get_bounding_area(ld, e->v2->fbcoord[0], e->v2->fbcoord[1]);
+    ba = MOD_lineart_get_bounding_area(*ld, e->v2->fbcoord[0], e->v2->fbcoord[1]);
     new_vt = e->v2;
     while (ba && (new_e = lineart_line_get_connected(
-                      ba, new_vt, &new_vt, e->flags, ec->intersection_mask, ec->object_ref)))
+                      *ba, new_vt, &new_vt, e->flags, ec->intersection_mask, ec->object_ref)))
     {
       new_e->flags |= MOD_LINEART_EDGE_FLAG_CHAIN_PICKED;
 
@@ -429,7 +429,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
         eci->occlusion = last_occlusion;
         eci->material_mask_bits = last_transparency;
         eci->shadow_mask_bits = last_shadow;
-        for (LineartEdgeSegment &es : new_e->segments.items_reversed()) {
+        for (const LineartEdgeSegment &es : new_e->segments.items_reversed()) {
           double gpos[3], lpos[3];
           double *lfb = new_e->v1->fbcoord, *rfb = new_e->v2->fbcoord;
           double global_at = lfb[3] * es.ratio / (es.ratio * lfb[3] + (1 - es.ratio) * rfb[3]);
@@ -440,8 +440,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           last_transparency = es.prev ? es.prev->material_mask_bits : last_transparency;
           last_shadow = es.prev ? es.prev->shadow_mask_bits : last_shadow;
           POS_TO_FLOAT(lpos, gpos)
-          lineart_chain_append_point(ld,
-                                     ec,
+          lineart_chain_append_point(*ld,
+                                     *ec,
                                      use_fbcoord,
                                      use_gpos,
                                      N,
@@ -469,8 +469,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           interp_v3_v3v3_db(gpos, new_e->v1->gloc, new_e->v2->gloc, global_at);
           use_fbcoord[3] = interpf(new_e->v2->fbcoord[3], new_e->v1->fbcoord[3], global_at);
           POS_TO_FLOAT(lpos, gpos)
-          lineart_chain_append_point(ld,
-                                     ec,
+          lineart_chain_append_point(*ld,
+                                     *ec,
                                      use_fbcoord,
                                      use_gpos,
                                      N,
@@ -484,8 +484,8 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
           last_shadow = es->shadow_mask_bits;
         }
         VERT_COORD_TO_FLOAT(new_e->v2)
-        lineart_chain_append_point(ld,
-                                   ec,
+        lineart_chain_append_point(*ld,
+                                   *ec,
                                    use_fbcoord,
                                    use_gpos,
                                    N,
@@ -495,7 +495,7 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
                                    last_shadow,
                                    new_e->v2->index);
       }
-      ba = MOD_lineart_get_bounding_area(ld, new_vt->fbcoord[0], new_vt->fbcoord[1]);
+      ba = MOD_lineart_get_bounding_area(*ld, new_vt->fbcoord[0], new_vt->fbcoord[1]);
     }
     if (ld->conf.fuzzy_everything) {
       ec->type = MOD_LINEART_EDGE_FLAG_CONTOUR;
@@ -507,36 +507,35 @@ void MOD_lineart_chain_feature_lines(LineartData *ld)
   LRT_ITER_ALL_LINES_END
 }
 
-static LineartBoundingArea *lineart_bounding_area_get_eci_recursive(LineartData *ld,
-                                                                    LineartBoundingArea *root,
-                                                                    LineartEdgeChainItem *eci)
+static LineartBoundingArea *lineart_bounding_area_get_eci_recursive(
+    const LineartData *ld, LineartBoundingArea &root, const LineartEdgeChainItem *eci)
 {
-  if (root->child == nullptr) {
-    return root;
+  if (root.child == nullptr) {
+    return &root;
   }
 
-  LineartBoundingArea *ch = root->child;
+  LineartBoundingArea *ch = root.child;
 #define IN_BOUND(ba, eci) \
   ba.l <= eci->pos[0] && ba.r >= eci->pos[0] && ba.b <= eci->pos[1] && ba.u >= eci->pos[1]
 
   if (IN_BOUND(ch[0], eci)) {
-    return lineart_bounding_area_get_eci_recursive(ld, &ch[0], eci);
+    return lineart_bounding_area_get_eci_recursive(ld, ch[0], eci);
   }
   if (IN_BOUND(ch[1], eci)) {
-    return lineart_bounding_area_get_eci_recursive(ld, &ch[1], eci);
+    return lineart_bounding_area_get_eci_recursive(ld, ch[1], eci);
   }
   if (IN_BOUND(ch[2], eci)) {
-    return lineart_bounding_area_get_eci_recursive(ld, &ch[2], eci);
+    return lineart_bounding_area_get_eci_recursive(ld, ch[2], eci);
   }
   if (IN_BOUND(ch[3], eci)) {
-    return lineart_bounding_area_get_eci_recursive(ld, &ch[3], eci);
+    return lineart_bounding_area_get_eci_recursive(ld, ch[3], eci);
   }
 #undef IN_BOUND
   return nullptr;
 }
 
-static LineartBoundingArea *lineart_bounding_area_get_end_point(LineartData *ld,
-                                                                LineartEdgeChainItem *eci)
+static LineartBoundingArea *lineart_bounding_area_get_end_point(LineartData &ld,
+                                                                const LineartEdgeChainItem *eci)
 {
   if (!eci) {
     return nullptr;
@@ -545,7 +544,7 @@ static LineartBoundingArea *lineart_bounding_area_get_end_point(LineartData *ld,
   if (root == nullptr) {
     return nullptr;
   }
-  return lineart_bounding_area_get_eci_recursive(ld, root, eci);
+  return lineart_bounding_area_get_eci_recursive(&ld, *root, eci);
 }
 
 /**
@@ -554,75 +553,75 @@ static LineartBoundingArea *lineart_bounding_area_get_end_point(LineartData *ld,
  * areas, this happens either when 1) the geometry is way too dense, or 2) the chaining threshold
  * is too big that it covers multiple small bounding areas.
  */
-static void lineart_bounding_area_link_point_recursive(LineartData *ld,
-                                                       LineartBoundingArea *root,
-                                                       LineartEdgeChain *ec,
+static void lineart_bounding_area_link_point_recursive(LineartData &ld,
+                                                       LineartBoundingArea &root,
+                                                       LineartEdgeChain &ec,
                                                        LineartEdgeChainItem *eci)
 {
-  if (root->child == nullptr) {
-    LineartChainRegisterEntry *cre = static_cast<LineartChainRegisterEntry *>(
+  if (root.child == nullptr) {
+    LineartChainRegisterEntry &cre = *static_cast<LineartChainRegisterEntry *>(
         lineart_list_append_pointer_pool_sized(
-            &root->linked_chains, ld->chain_data_pool, ec, sizeof(LineartChainRegisterEntry)));
+            &root.linked_chains, ld.chain_data_pool, &ec, sizeof(LineartChainRegisterEntry)));
 
-    cre->eci = eci;
+    cre.eci = eci;
 
-    if (eci == ec->chain.first()) {
-      cre->is_left = 1;
+    if (eci == ec.chain.first()) {
+      cre.is_left = 1;
     }
   }
   else {
-    LineartBoundingArea *ch = root->child;
+    LineartBoundingArea *ch = root.child;
 
 #define IN_BOUND(ba, eci) \
   ba.l <= eci->pos[0] && ba.r >= eci->pos[0] && ba.b <= eci->pos[1] && ba.u >= eci->pos[1]
 
     if (IN_BOUND(ch[0], eci)) {
-      lineart_bounding_area_link_point_recursive(ld, &ch[0], ec, eci);
+      lineart_bounding_area_link_point_recursive(ld, ch[0], ec, eci);
     }
     else if (IN_BOUND(ch[1], eci)) {
-      lineart_bounding_area_link_point_recursive(ld, &ch[1], ec, eci);
+      lineart_bounding_area_link_point_recursive(ld, ch[1], ec, eci);
     }
     else if (IN_BOUND(ch[2], eci)) {
-      lineart_bounding_area_link_point_recursive(ld, &ch[2], ec, eci);
+      lineart_bounding_area_link_point_recursive(ld, ch[2], ec, eci);
     }
     else if (IN_BOUND(ch[3], eci)) {
-      lineart_bounding_area_link_point_recursive(ld, &ch[3], ec, eci);
+      lineart_bounding_area_link_point_recursive(ld, ch[3], ec, eci);
     }
 
 #undef IN_BOUND
   }
 }
 
-static void lineart_bounding_area_link_chain(LineartData *ld, LineartEdgeChain *ec)
+static void lineart_bounding_area_link_chain(LineartData &ld, LineartEdgeChain &ec)
 {
-  LineartEdgeChainItem *pl = ec->chain.first();
-  LineartEdgeChainItem *pr = ec->chain.last();
-  LineartBoundingArea *ba1 = MOD_lineart_get_parent_bounding_area(ld, pl->pos[0], pl->pos[1]);
-  LineartBoundingArea *ba2 = MOD_lineart_get_parent_bounding_area(ld, pr->pos[0], pr->pos[1]);
+  LineartEdgeChainItem &pl = *ec.chain.first();
+  LineartEdgeChainItem &pr = *ec.chain.last();
+  LineartBoundingArea *ba1 = MOD_lineart_get_parent_bounding_area(ld, pl.pos[0], pl.pos[1]);
+  LineartBoundingArea *ba2 = MOD_lineart_get_parent_bounding_area(ld, pr.pos[0], pr.pos[1]);
 
   if (ba1) {
-    lineart_bounding_area_link_point_recursive(ld, ba1, ec, pl);
+    lineart_bounding_area_link_point_recursive(ld, *ba1, ec, &pl);
   }
   if (ba2) {
-    lineart_bounding_area_link_point_recursive(ld, ba2, ec, pr);
+    lineart_bounding_area_link_point_recursive(ld, *ba2, ec, &pr);
   }
 }
 
 static bool lineart_chain_fix_ambiguous_segments(LineartEdgeChain *ec,
-                                                 LineartEdgeChainItem *last_matching_eci,
+                                                 LineartEdgeChainItem &last_matching_eci,
                                                  float distance_threshold,
                                                  bool preserve_details,
                                                  LineartEdgeChainItem **r_next_eci)
 {
   float dist_accum = 0;
 
-  int fixed_occ = last_matching_eci->occlusion;
-  uint8_t fixed_mask = last_matching_eci->material_mask_bits;
-  uint32_t fixed_shadow = last_matching_eci->shadow_mask_bits;
+  int fixed_occ = last_matching_eci.occlusion;
+  uint8_t fixed_mask = last_matching_eci.material_mask_bits;
+  uint32_t fixed_shadow = last_matching_eci.shadow_mask_bits;
 
   LineartEdgeChainItem *can_skip_to = nullptr;
-  LineartEdgeChainItem *last_eci = last_matching_eci;
-  for (LineartEdgeChainItem *eci = last_matching_eci->next; eci; eci = eci->next) {
+  const LineartEdgeChainItem *last_eci = &last_matching_eci;
+  for (LineartEdgeChainItem *eci = last_matching_eci.next; eci; eci = eci->next) {
     dist_accum += len_v2v2(last_eci->pos, eci->pos);
     if (dist_accum > distance_threshold) {
       break;
@@ -643,7 +642,7 @@ static bool lineart_chain_fix_ambiguous_segments(LineartEdgeChain *ec,
     /* Either mark all in-between segments with the same occlusion and mask or delete those
      * different ones. */
     LineartEdgeChainItem *next_eci;
-    for (LineartEdgeChainItem *eci = last_matching_eci->next; eci != can_skip_to; eci = next_eci) {
+    for (LineartEdgeChainItem *eci = last_matching_eci.next; eci != can_skip_to; eci = next_eci) {
       next_eci = eci->next;
       if (eci->material_mask_bits == fixed_mask && eci->occlusion == fixed_occ &&
           eci->shadow_mask_bits == fixed_shadow)
@@ -665,32 +664,32 @@ static bool lineart_chain_fix_ambiguous_segments(LineartEdgeChain *ec,
   return false;
 }
 
-void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
+void MOD_lineart_chain_split_for_fixed_occlusion(LineartData &ld)
 {
   LineartEdgeChainItem *eci, *next_eci;
   ListBaseT<void> swap = {nullptr};
 
-  swap.first_ = ld->chains.first_;
-  swap.last_ = ld->chains.last();
+  swap.first_ = ld.chains.first_;
+  swap.last_ = ld.chains.last();
 
-  ld->chains.last_ = ld->chains.first_ = nullptr;
+  ld.chains.last_ = ld.chains.first_ = nullptr;
 
   int loop_id = 0;
   while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
     ec->next = ec->prev = nullptr;
-    BLI_addtail(&ld->chains, ec);
+    BLI_addtail(&ld.chains, ec);
 
     ec->loop_id = loop_id;
     loop_id++;
 
-    LineartEdgeChainItem *first_eci = ec->chain.first();
-    int fixed_occ = first_eci->occlusion;
-    uint8_t fixed_mask = first_eci->material_mask_bits;
-    uint32_t fixed_shadow = first_eci->shadow_mask_bits;
+    LineartEdgeChainItem &first_eci = *ec->chain.first();
+    int fixed_occ = first_eci.occlusion;
+    uint8_t fixed_mask = first_eci.material_mask_bits;
+    uint32_t fixed_shadow = first_eci.shadow_mask_bits;
     ec->level = fixed_occ;
     ec->material_mask_bits = fixed_mask;
     ec->shadow_mask_bits = fixed_shadow;
-    for (eci = first_eci->next; eci; eci = next_eci) {
+    for (eci = first_eci.next; eci; eci = next_eci) {
       next_eci = eci->next;
       if (eci->occlusion != fixed_occ || eci->material_mask_bits != fixed_mask ||
           eci->shadow_mask_bits != fixed_shadow)
@@ -700,9 +699,9 @@ void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
             continue;
           }
           if (lineart_chain_fix_ambiguous_segments(ec,
-                                                   eci->prev,
-                                                   ld->conf.chaining_image_threshold,
-                                                   ld->conf.chain_preserve_details,
+                                                   *eci->prev,
+                                                   ld.conf.chaining_image_threshold,
+                                                   ld.conf.chain_preserve_details,
                                                    &next_eci))
           {
             continue;
@@ -717,17 +716,17 @@ void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
           /* No need to split at the last point anyway. */
           break;
         }
-        LineartEdgeChain *new_ec = lineart_chain_create(ld);
-        new_ec->chain.first_ = eci;
-        new_ec->chain.last_ = ec->chain.last();
-        new_ec->loop_id = loop_id;
+        LineartEdgeChain &new_ec = *lineart_chain_create(ld);
+        new_ec.chain.first_ = eci;
+        new_ec.chain.last_ = ec->chain.last();
+        new_ec.loop_id = loop_id;
         ec->chain.last_ = eci->prev;
         (ec->chain.last())->next = nullptr;
         eci->prev = nullptr;
 
         /* End the previous one. */
         lineart_chain_append_point(ld,
-                                   ec,
+                                   *ec,
                                    eci->pos,
                                    eci->gpos,
                                    eci->normal,
@@ -736,10 +735,10 @@ void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
                                    fixed_mask,
                                    fixed_shadow,
                                    eci->index);
-        new_ec->object_ref = ec->object_ref;
-        new_ec->type = ec->type;
-        new_ec->intersection_mask = ec->intersection_mask;
-        ec = new_ec;
+        new_ec.object_ref = ec->object_ref;
+        new_ec.type = ec->type;
+        new_ec.intersection_mask = ec->intersection_mask;
+        ec = &new_ec;
         fixed_occ = eci->occlusion;
         fixed_mask = eci->material_mask_bits;
         fixed_shadow = eci->shadow_mask_bits;
@@ -750,34 +749,34 @@ void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld)
     }
   }
 
-  MOD_lineart_chain_discard_unused(ld, DBL_EDGE_LIM, ld->conf.max_occlusion_level);
+  MOD_lineart_chain_discard_unused(ld, DBL_EDGE_LIM, ld.conf.max_occlusion_level);
 
-  for (LineartEdgeChain &iec : ld->chains) {
-    lineart_bounding_area_link_chain(ld, &iec);
+  for (LineartEdgeChain &iec : ld.chains) {
+    lineart_bounding_area_link_chain(ld, iec);
   }
 }
 
 /**
  * NOTE: segment type (crease/material/contour...) is ambiguous after this.
  */
-static void lineart_chain_connect(LineartData * /*ld*/,
-                                  LineartEdgeChain *onto,
+static void lineart_chain_connect(const LineartData & /*ld*/,
+                                  LineartEdgeChain &onto,
                                   LineartEdgeChain *sub,
                                   int reverse_1,
                                   int reverse_2)
 {
-  LineartEdgeChainItem *eci;
-  if (onto->type == MOD_LINEART_EDGE_FLAG_INTERSECTION) {
+  const LineartEdgeChainItem *eci;
+  if (onto.type == MOD_LINEART_EDGE_FLAG_INTERSECTION) {
     if (sub->type != MOD_LINEART_EDGE_FLAG_INTERSECTION) {
-      onto->type = MOD_LINEART_EDGE_FLAG_CONTOUR;
+      onto.type = MOD_LINEART_EDGE_FLAG_CONTOUR;
     }
     if (sub->object_ref) {
-      onto->object_ref = sub->object_ref;
+      onto.object_ref = sub->object_ref;
     }
   }
   else if (sub->type == MOD_LINEART_EDGE_FLAG_INTERSECTION) {
-    if (onto->type != MOD_LINEART_EDGE_FLAG_INTERSECTION) {
-      onto->type = MOD_LINEART_EDGE_FLAG_CONTOUR;
+    if (onto.type != MOD_LINEART_EDGE_FLAG_INTERSECTION) {
+      onto.type = MOD_LINEART_EDGE_FLAG_CONTOUR;
     }
   }
   if (!reverse_1) {  /* L--R L-R. */
@@ -785,45 +784,46 @@ static void lineart_chain_connect(LineartData * /*ld*/,
       BLI_listbase_reverse(&sub->chain);
     }
     eci = sub->chain.first();
-    if (lineart_point_overlapping(onto->chain.last(), eci->pos[0], eci->pos[1], 1e-5)) {
+    if (lineart_point_overlapping(onto.chain.last(), eci->pos[0], eci->pos[1], 1e-5)) {
       BLI_pophead(&sub->chain);
       if (sub->chain.first() == nullptr) {
         return;
       }
     }
-    (onto->chain.last())->next = sub->chain.first();
-    (sub->chain.first())->prev = onto->chain.last();
-    onto->chain.last_ = sub->chain.last();
+    (onto.chain.last())->next = sub->chain.first();
+    (sub->chain.first())->prev = onto.chain.last();
+    onto.chain.last_ = sub->chain.last();
   }
   else {              /* L-R L--R. */
     if (!reverse_2) { /* R-L L--R. */
       BLI_listbase_reverse(&sub->chain);
     }
-    eci = onto->chain.first();
+    eci = onto.chain.first();
     if (lineart_point_overlapping(sub->chain.last(), eci->pos[0], eci->pos[1], 1e-5)) {
-      BLI_pophead(&onto->chain);
-      if (onto->chain.first() == nullptr) {
+      BLI_pophead(&onto.chain);
+      if (onto.chain.first() == nullptr) {
         return;
       }
     }
-    (sub->chain.last())->next = onto->chain.first();
-    (onto->chain.first())->prev = sub->chain.last();
-    onto->chain.first_ = sub->chain.first_;
+    (sub->chain.last())->next = onto.chain.first();
+    (onto.chain.first())->prev = sub->chain.last();
+    onto.chain.first_ = sub->chain.first_;
   }
 }
 
-static LineartChainRegisterEntry *lineart_chain_get_closest_cre(LineartData *ld,
-                                                                LineartBoundingArea *ba,
-                                                                LineartEdgeChain *ec,
-                                                                LineartEdgeChainItem *eci,
-                                                                int occlusion,
-                                                                uint8_t material_mask_bits,
-                                                                uint8_t isec_mask,
-                                                                uint32_t shadow_mask,
-                                                                int loop_id,
-                                                                float dist,
-                                                                float *result_new_len,
-                                                                LineartBoundingArea *caller_ba)
+static LineartChainRegisterEntry *lineart_chain_get_closest_cre(
+    const LineartData &ld,
+    LineartBoundingArea *ba,
+    const LineartEdgeChain &ec,
+    const LineartEdgeChainItem *eci,
+    int occlusion,
+    uint8_t material_mask_bits,
+    uint8_t isec_mask,
+    uint32_t shadow_mask,
+    int loop_id,
+    float dist,
+    float *result_new_len,
+    const LineartBoundingArea *caller_ba)
 {
 
   LineartChainRegisterEntry *closest_cre = nullptr;
@@ -831,12 +831,12 @@ static LineartChainRegisterEntry *lineart_chain_get_closest_cre(LineartData *ld,
   /* Keep using for loop because `cre` could be removed from the iteration before getting to the
    * next one. */
   for (LineartChainRegisterEntry &cre : ba->linked_chains.items_mutable()) {
-    if (cre.ec->object_ref != ec->object_ref) {
-      if (!ld->conf.fuzzy_everything) {
-        if (ld->conf.fuzzy_intersections) {
+    if (cre.ec->object_ref != ec.object_ref) {
+      if (!ld.conf.fuzzy_everything) {
+        if (ld.conf.fuzzy_intersections) {
           /* If none of those are intersection lines... */
           if (!(cre.ec->type & MOD_LINEART_EDGE_FLAG_INTERSECTION) &&
-              !(ec->type & MOD_LINEART_EDGE_FLAG_INTERSECTION))
+              !(ec.type & MOD_LINEART_EDGE_FLAG_INTERSECTION))
           {
             continue; /* We don't want to chain along different objects at the moment. */
           }
@@ -849,17 +849,17 @@ static LineartChainRegisterEntry *lineart_chain_get_closest_cre(LineartData *ld,
     if (cre.ec->picked || cre.picked) {
       continue;
     }
-    if (cre.ec == ec || (!cre.ec->chain.first()) || (cre.ec->level != occlusion) ||
+    if (cre.ec == &ec || (!cre.ec->chain.first()) || (cre.ec->level != occlusion) ||
         (cre.ec->material_mask_bits != material_mask_bits) ||
         (cre.ec->intersection_mask != isec_mask) || (cre.ec->shadow_mask_bits != shadow_mask))
     {
       continue;
     }
-    if (!ld->conf.fuzzy_everything) {
-      if (cre.ec->type != ec->type) {
-        if (ld->conf.fuzzy_intersections) {
+    if (!ld.conf.fuzzy_everything) {
+      if (cre.ec->type != ec.type) {
+        if (ld.conf.fuzzy_intersections) {
           if (!(cre.ec->type == MOD_LINEART_EDGE_FLAG_INTERSECTION ||
-                ec->type == MOD_LINEART_EDGE_FLAG_INTERSECTION))
+                ec.type == MOD_LINEART_EDGE_FLAG_INTERSECTION))
           {
             continue; /* Fuzzy intersections but no intersection line found. */
           }
@@ -870,8 +870,8 @@ static LineartChainRegisterEntry *lineart_chain_get_closest_cre(LineartData *ld,
       }
     }
 
-    float new_len = ld->conf.use_geometry_space_chain ? len_v3v3(cre.eci->gpos, eci->gpos) :
-                                                        len_v2v2(cre.eci->pos, eci->pos);
+    float new_len = ld.conf.use_geometry_space_chain ? len_v3v3(cre.eci->gpos, eci->gpos) :
+                                                       len_v2v2(cre.eci->pos, eci->pos);
     /* Even if the vertex is not from the same contour loop, we try to chain it still if the
      * distance is small enough. This way we can better chain smaller loops and smooth them out
      * later. */
@@ -924,36 +924,36 @@ static LineartChainRegisterEntry *lineart_chain_get_closest_cre(LineartData *ld,
   return closest_cre;
 }
 
-void MOD_lineart_chain_connect(LineartData *ld)
+void MOD_lineart_chain_connect(LineartData &ld)
 {
   LineartEdgeChainItem *eci_l, *eci_r;
   LineartBoundingArea *ba_l, *ba_r;
   LineartChainRegisterEntry *closest_cre_l, *closest_cre_r, *closest_cre;
-  float dist = ld->conf.chaining_image_threshold;
+  float dist = ld.conf.chaining_image_threshold;
   float dist_l, dist_r;
   int reverse_main, loop_id;
   uint8_t occlusion, material_mask_bits, isec_mask;
   uint32_t shadow_mask;
   ListBaseT<void> swap = {nullptr};
 
-  if (ld->conf.chaining_image_threshold < 0.0001) {
+  if (ld.conf.chaining_image_threshold < 0.0001) {
     return;
   }
 
-  swap.first_ = ld->chains.first_;
-  swap.last_ = ld->chains.last();
+  swap.first_ = ld.chains.first_;
+  swap.last_ = ld.chains.last();
 
-  ld->chains.last_ = ld->chains.first_ = nullptr;
+  ld.chains.last_ = ld.chains.first_ = nullptr;
 
   while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
     ec->next = ec->prev = nullptr;
     if (ec->picked || ec->chain.first() == ec->chain.last()) {
       continue;
     }
-    BLI_addtail(&ld->chains, ec);
+    BLI_addtail(&ld.chains, ec);
     loop_id = ec->loop_id;
 
-    if (ec->type == MOD_LINEART_EDGE_FLAG_LOOSE && (!ld->conf.use_loose_edge_chain)) {
+    if (ec->type == MOD_LINEART_EDGE_FLAG_LOOSE && (!ld.conf.use_loose_edge_chain)) {
       continue;
     }
 
@@ -969,7 +969,7 @@ void MOD_lineart_chain_connect(LineartData *ld)
     {
       closest_cre_l = lineart_chain_get_closest_cre(ld,
                                                     ba_l,
-                                                    ec,
+                                                    *ec,
                                                     eci_l,
                                                     occlusion,
                                                     material_mask_bits,
@@ -981,7 +981,7 @@ void MOD_lineart_chain_connect(LineartData *ld)
                                                     nullptr);
       closest_cre_r = lineart_chain_get_closest_cre(ld,
                                                     ba_r,
-                                                    ec,
+                                                    *ec,
                                                     eci_r,
                                                     occlusion,
                                                     material_mask_bits,
@@ -1016,10 +1016,10 @@ void MOD_lineart_chain_connect(LineartData *ld)
       closest_cre->picked = 1;
       closest_cre->ec->picked = 1;
       if (closest_cre->is_left) {
-        lineart_chain_connect(ld, ec, closest_cre->ec, reverse_main, 0);
+        lineart_chain_connect(ld, *ec, closest_cre->ec, reverse_main, 0);
       }
       else {
-        lineart_chain_connect(ld, ec, closest_cre->ec, reverse_main, 1);
+        lineart_chain_connect(ld, *ec, closest_cre->ec, reverse_main, 1);
       }
       BLI_remlink(&swap, closest_cre->ec);
       eci_l = ec->chain.first();
@@ -1029,19 +1029,19 @@ void MOD_lineart_chain_connect(LineartData *ld)
   }
 }
 
-float MOD_lineart_chain_compute_length(LineartEdgeChain *ec)
+float MOD_lineart_chain_compute_length(LineartEdgeChain &ec)
 {
-  LineartEdgeChainItem *eci;
+  const LineartEdgeChainItem *eci;
   float offset_accum = 0;
   float dist;
   float last_point[2];
 
-  eci = ec->chain.first();
+  eci = ec.chain.first();
   if (!eci) {
     return 0;
   }
   copy_v2_v2(last_point, eci->pos);
-  for (LineartEdgeChainItem &eci : ec->chain) {
+  for (const LineartEdgeChainItem &eci : ec.chain) {
     dist = len_v2v2(eci.pos, last_point);
     offset_accum += dist;
     copy_v2_v2(last_point, eci.pos);
@@ -1049,22 +1049,22 @@ float MOD_lineart_chain_compute_length(LineartEdgeChain *ec)
   return offset_accum;
 }
 
-void MOD_lineart_chain_discard_unused(LineartData *ld,
+void MOD_lineart_chain_discard_unused(LineartData &ld,
                                       const float threshold,
                                       uint8_t max_occlusion)
 {
   LineartEdgeChain *ec, *next_ec;
-  for (ec = ld->chains.first(); ec; ec = next_ec) {
+  for (ec = ld.chains.first(); ec; ec = next_ec) {
     next_ec = ec->next;
-    if (ec->level > max_occlusion || MOD_lineart_chain_compute_length(ec) < threshold) {
-      BLI_remlink(&ld->chains, ec);
+    if (ec->level > max_occlusion || MOD_lineart_chain_compute_length(*ec) < threshold) {
+      BLI_remlink(&ld.chains, ec);
     }
   }
 }
 
-int MOD_lineart_chain_count(const LineartEdgeChain *ec)
+int MOD_lineart_chain_count(const LineartEdgeChain &ec)
 {
-  return ec->chain.count();
+  return ec.chain.count();
 }
 
 void MOD_lineart_chain_clear_picked_flag(LineartCache *lc)
@@ -1077,10 +1077,10 @@ void MOD_lineart_chain_clear_picked_flag(LineartCache *lc)
   }
 }
 
-LineartElementLinkNode *lineart_find_matching_eln_obj(ListBaseT<LineartElementLinkNode> *elns,
-                                                      Object *ob)
+LineartElementLinkNode *lineart_find_matching_eln_obj(ListBaseT<LineartElementLinkNode> &elns,
+                                                      const Object *ob)
 {
-  for (LineartElementLinkNode &eln : *elns) {
+  for (LineartElementLinkNode &eln : elns) {
     if (eln.object_ref == ob) {
       return &eln;
     }
@@ -1088,9 +1088,9 @@ LineartElementLinkNode *lineart_find_matching_eln_obj(ListBaseT<LineartElementLi
   return nullptr;
 }
 
-void MOD_lineart_finalize_chains(LineartData *ld)
+void MOD_lineart_finalize_chains(LineartData &ld)
 {
-  for (LineartEdgeChain &ec : ld->chains) {
+  for (LineartEdgeChain &ec : ld.chains) {
     if (ELEM(ec.type,
              MOD_LINEART_EDGE_FLAG_INTERSECTION,
              MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW,
@@ -1098,7 +1098,7 @@ void MOD_lineart_finalize_chains(LineartData *ld)
     {
       continue;
     }
-    LineartElementLinkNode *eln = lineart_find_matching_eln_obj(&ld->geom.vertex_buffer_pointers,
+    LineartElementLinkNode *eln = lineart_find_matching_eln_obj(ld.geom.vertex_buffer_pointers,
                                                                 ec.object_ref);
     BLI_assert(eln != nullptr);
     if (eln) [[likely]] {
@@ -1111,9 +1111,9 @@ void MOD_lineart_finalize_chains(LineartData *ld)
   }
 }
 
-void MOD_lineart_smooth_chains(LineartData *ld, float tolerance)
+void MOD_lineart_smooth_chains(LineartData &ld, float tolerance)
 {
-  for (LineartEdgeChain &ec : ld->chains) {
+  for (LineartEdgeChain &ec : ld.chains) {
     /* Go through the chain two times, once from each direction. */
     for (int times = 0; times < 2; times++) {
       for (LineartEdgeChainItem *eci = ec.chain.first(), *next_eci = eci->next; eci;
@@ -1181,7 +1181,7 @@ void MOD_lineart_smooth_chains(LineartData *ld, float tolerance)
   }
 }
 
-static LineartEdgeChainItem *lineart_chain_create_crossing_point(LineartData *ld,
+static LineartEdgeChainItem *lineart_chain_create_crossing_point(LineartData &ld,
                                                                  LineartEdgeChainItem *eci_inside,
                                                                  LineartEdgeChainItem *eci_outside)
 {
@@ -1213,29 +1213,29 @@ static LineartEdgeChainItem *lineart_chain_create_crossing_point(LineartData *ld
                     ratiof(eci1->pos[1], eci2->pos[1], isec[1]);
   float gratio = eci1->pos[3] * ratio / (ratio * eci1->pos[3] + (1 - ratio) * eci2->pos[3]);
 
-  LineartEdgeChainItem *eci = static_cast<LineartEdgeChainItem *>(
-      lineart_mem_acquire(ld->chain_data_pool, sizeof(LineartEdgeChainItem)));
-  memcpy(eci, eci1, sizeof(LineartEdgeChainItem));
-  interp_v3_v3v3(eci->gpos, eci1->gpos, eci2->gpos, gratio);
-  interp_v3_v3v3(eci->pos, eci1->pos, eci2->pos, ratio);
-  eci->pos[3] = interpf(eci2->pos[3], eci1->pos[3], gratio);
-  eci->next = eci->prev = nullptr;
-  return eci;
+  LineartEdgeChainItem &eci = *static_cast<LineartEdgeChainItem *>(
+      lineart_mem_acquire(ld.chain_data_pool, sizeof(LineartEdgeChainItem)));
+  memcpy(&eci, eci1, sizeof(LineartEdgeChainItem));
+  interp_v3_v3v3(eci.gpos, eci1->gpos, eci2->gpos, gratio);
+  interp_v3_v3v3(eci.pos, eci1->pos, eci2->pos, ratio);
+  eci.pos[3] = interpf(eci2->pos[3], eci1->pos[3], gratio);
+  eci.next = eci.prev = nullptr;
+  return &eci;
 }
 
 #define LRT_ECI_INSIDE(eci) \
   ((eci)->pos[0] >= -1.0f && (eci)->pos[0] <= 1.0f && (eci)->pos[1] >= -1.0f && \
    (eci)->pos[1] <= 1.0f)
 
-void MOD_lineart_chain_clip_at_border(LineartData *ld)
+void MOD_lineart_chain_clip_at_border(LineartData &ld)
 {
   LineartEdgeChainItem *eci, *next_eci, *prev_eci, *new_eci;
   bool is_inside, new_inside;
   ListBaseT<void> swap = {nullptr};
-  swap.first_ = ld->chains.first_;
-  swap.last_ = ld->chains.last();
+  swap.first_ = ld.chains.first_;
+  swap.last_ = ld.chains.last();
 
-  ld->chains.last_ = ld->chains.first_ = nullptr;
+  ld.chains.last_ = ld.chains.first_ = nullptr;
   while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
     bool ec_added = false;
     LineartEdgeChainItem *first_eci = ec->chain.first();
@@ -1254,17 +1254,17 @@ void MOD_lineart_chain_clip_at_border(LineartData *ld)
           /* Stroke goes out. */
           new_eci = lineart_chain_create_crossing_point(ld, prev_eci, eci);
 
-          LineartEdgeChain *new_ec = static_cast<LineartEdgeChain *>(
-              lineart_mem_acquire(ld->chain_data_pool, sizeof(LineartEdgeChain)));
-          memcpy(new_ec, ec, sizeof(LineartEdgeChain));
-          new_ec->chain.first_ = next_eci;
+          LineartEdgeChain &new_ec = *static_cast<LineartEdgeChain *>(
+              lineart_mem_acquire(ld.chain_data_pool, sizeof(LineartEdgeChain)));
+          memcpy(&new_ec, ec, sizeof(LineartEdgeChain));
+          new_ec.chain.first_ = next_eci;
           eci->prev = nullptr;
           prev_eci->next = nullptr;
           ec->chain.last_ = prev_eci;
           BLI_addtail(&ec->chain, new_eci);
-          BLI_addtail(&ld->chains, ec);
+          BLI_addtail(&ld.chains, ec);
           ec_added = true;
-          ec = new_ec;
+          ec = &new_ec;
 
           next_eci = eci->next;
           is_inside = new_inside;
@@ -1287,26 +1287,26 @@ void MOD_lineart_chain_clip_at_border(LineartData *ld)
     }
 
     if ((!ec_added) && is_inside) {
-      BLI_addtail(&ld->chains, ec);
+      BLI_addtail(&ld.chains, ec);
     }
   }
 }
 
-void MOD_lineart_chain_split_angle(LineartData *ld, float angle_threshold_rad)
+void MOD_lineart_chain_split_angle(LineartData &ld, float angle_threshold_rad)
 {
   LineartEdgeChainItem *eci, *next_eci, *prev_eci;
   ListBaseT<void> swap = {nullptr};
 
-  swap.first_ = ld->chains.first_;
-  swap.last_ = ld->chains.last();
+  swap.first_ = ld.chains.first_;
+  swap.last_ = ld.chains.last();
 
-  ld->chains.last_ = ld->chains.first_ = nullptr;
+  ld.chains.last_ = ld.chains.first_ = nullptr;
 
   while (LineartEdgeChain *ec = static_cast<LineartEdgeChain *>(BLI_pophead(&swap))) {
     ec->next = ec->prev = nullptr;
-    BLI_addtail(&ld->chains, ec);
-    LineartEdgeChainItem *first_eci = ec->chain.first();
-    for (eci = first_eci->next; eci; eci = next_eci) {
+    BLI_addtail(&ld.chains, ec);
+    LineartEdgeChainItem &first_eci = *ec->chain.first();
+    for (eci = first_eci.next; eci; eci = next_eci) {
       next_eci = eci->next;
       prev_eci = eci->prev;
       float angle = M_PI;
@@ -1327,7 +1327,7 @@ void MOD_lineart_chain_split_angle(LineartData *ld, float angle_threshold_rad)
 
         /* End the previous one. */
         lineart_chain_append_point(ld,
-                                   ec,
+                                   *ec,
                                    eci->pos,
                                    eci->gpos,
                                    eci->normal,
@@ -1349,7 +1349,7 @@ void MOD_lineart_chain_split_angle(LineartData *ld, float angle_threshold_rad)
   }
 }
 
-void MOD_lineart_chain_offset_towards_camera(LineartData *ld, float dist, bool use_custom_camera)
+void MOD_lineart_chain_offset_towards_camera(LineartData &ld, float dist, bool use_custom_camera)
 {
   float dir[3];
   float cam[3];
@@ -1357,29 +1357,29 @@ void MOD_lineart_chain_offset_towards_camera(LineartData *ld, float dist, bool u
   float view_clamp[3];
 
   if (use_custom_camera) {
-    copy_v3fl_v3db(cam, ld->conf.camera_pos);
+    copy_v3fl_v3db(cam, ld.conf.camera_pos);
   }
   else {
-    copy_v3fl_v3db(cam, ld->conf.active_camera_pos);
+    copy_v3fl_v3db(cam, ld.conf.active_camera_pos);
   }
 
-  if (ld->conf.cam_is_persp) {
-    for (LineartEdgeChain &ec : ld->chains) {
+  if (ld.conf.cam_is_persp) {
+    for (LineartEdgeChain &ec : ld.chains) {
       for (LineartEdgeChainItem &eci : ec.chain) {
         sub_v3_v3v3(dir, cam, eci.gpos);
         float orig_len = len_v3(dir);
         normalize_v3(dir);
-        mul_v3_fl(dir, std::min<float>(dist, orig_len - ld->conf.near_clip));
+        mul_v3_fl(dir, std::min<float>(dist, orig_len - ld.conf.near_clip));
         add_v3_v3(eci.gpos, dir);
       }
     }
   }
   else {
-    copy_v3fl_v3db(view, ld->conf.view_vector);
-    for (LineartEdgeChain &ec : ld->chains) {
+    copy_v3fl_v3db(view, ld.conf.view_vector);
+    for (LineartEdgeChain &ec : ld.chains) {
       for (LineartEdgeChainItem &eci : ec.chain) {
         sub_v3_v3v3(dir, cam, eci.gpos);
-        float len_lim = dot_v3v3(view, dir) - ld->conf.near_clip;
+        float len_lim = dot_v3v3(view, dir) - ld.conf.near_clip;
         normalize_v3_v3(view_clamp, view);
         mul_v3_fl(view_clamp, std::min(dist, len_lim));
         add_v3_v3(eci.gpos, view_clamp);
@@ -1388,14 +1388,14 @@ void MOD_lineart_chain_offset_towards_camera(LineartData *ld, float dist, bool u
   }
 }
 
-void MOD_lineart_chain_find_silhouette_backdrop_objects(LineartData *ld)
+void MOD_lineart_chain_find_silhouette_backdrop_objects(LineartData &ld)
 {
-  for (LineartEdgeChain &ec : ld->chains) {
+  for (LineartEdgeChain &ec : ld.chains) {
     if (ec.type == MOD_LINEART_EDGE_FLAG_CONTOUR &&
         ec.shadow_mask_bits & LRT_SHADOW_SILHOUETTE_ERASED_GROUP)
     {
       uint32_t target = ec.shadow_mask_bits & LRT_OBINDEX_HIGHER;
-      LineartElementLinkNode *eln = lineart_find_matching_eln(&ld->geom.line_buffer_pointers,
+      LineartElementLinkNode *eln = lineart_find_matching_eln(ld.geom.line_buffer_pointers,
                                                               target);
       if (!eln) {
         continue;

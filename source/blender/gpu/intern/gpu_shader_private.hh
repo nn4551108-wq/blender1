@@ -140,8 +140,8 @@ class Shader {
     return parent_shader_;
   }
 
-  static void set_scene_linear_to_xyz_uniform(gpu::Shader *shader);
-  static void set_srgb_uniform(Context *ctx, gpu::Shader *shader);
+  static void set_scene_linear_to_xyz_uniform(gpu::Shader &shader);
+  static void set_srgb_uniform(Context &ctx, gpu::Shader &shader);
   static void set_framebuffer_srgb_target(int use_srgb_to_linear);
 
   static void dump_source_to_disk(StringRef shader_name,
@@ -156,7 +156,7 @@ class Shader {
                  const char *log,
                  const char *stage,
                  bool error,
-                 GPULogParser *parser);
+                 const GPULogParser &parser);
 };
 
 class ShaderCompiler {
@@ -184,7 +184,7 @@ class ShaderCompiler {
 
     std::atomic<bool> is_ready = false;
 
-    bool is_specialization()
+    bool is_specialization() const
     {
       return specialization != nullptr;
     }
@@ -221,7 +221,7 @@ class ShaderCompiler {
                  bool support_specializations = false);
   virtual ~ShaderCompiler();
 
-  Shader *compile(const shader::ShaderCreateInfo &info, bool is_codegen_only);
+  Shader *compile(const shader::ShaderCreateInfo &info, bool is_codegen_only) const;
 
   virtual Shader *compile_shader(const shader::ShaderCreateInfo &info);
   virtual void specialize_shader(const ShaderSpecialization & /*specialization*/) {};
@@ -265,7 +265,7 @@ class GPULogParser {
  public:
   virtual const char *parse_line(const char *source_combined,
                                  const char *log_line,
-                                 GPULogItem &log_item) = 0;
+                                 GPULogItem &log_item) const = 0;
 
  protected:
   const char *skip_severity(const char *log_line,

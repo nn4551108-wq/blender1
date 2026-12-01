@@ -48,14 +48,14 @@ static void node_shader_init_glossy(bNodeTree * /*ntree*/, bNode *node)
   node->custom1 = SHD_GLOSSY_MULTI_GGX;
 }
 
-static int node_shader_gpu_bsdf_glossy(GPUMaterial *mat,
-                                       bNode *node,
+static int node_shader_gpu_bsdf_glossy(GPUMaterial &mat,
+                                       bNode &node,
                                        bNodeExecData * /*execdata*/,
                                        GPUNodeStack *in,
                                        GPUNodeStack *out)
 {
   if (!in[4].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[4].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[4].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_GLOSSY);
@@ -64,16 +64,16 @@ static int node_shader_gpu_bsdf_glossy(GPUMaterial *mat,
     GPU_material_flag_set(mat, GPU_MATFLAG_REFLECTION_MAYBE_COLORED);
   }
 
-  float use_multi_scatter = (node->custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
+  float use_multi_scatter = (node.custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_bsdf_glossy",
                         in,
                         out,
                         GPU_constant(&use_multi_scatter),
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -115,7 +115,7 @@ void register_node_type_sh_bsdf_glossy()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfAnisotropic"_ustr, SH_NODE_BSDF_GLOSSY);
+  sh_node_type_base(ntype, "ShaderNodeBsdfAnisotropic"_ustr, SH_NODE_BSDF_GLOSSY);
   ntype.ui_name = "Glossy BSDF";
   ntype.ui_description =
       "Reflection with microfacet distribution, used for materials such as metal or mirrors";

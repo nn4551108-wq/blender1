@@ -74,7 +74,7 @@ Context::Context()
 {
   thread_ = pthread_self();
   is_active_ = false;
-  matrix_state = GPU_matrix_state_create();
+  matrix_state = &GPU_matrix_state_create();
   texture_pool = GPUBackend::get()->texturepool_alloc();
 
   context_id = Context::context_counter++;
@@ -119,7 +119,7 @@ void Context::free_resources()
   texture_pool = nullptr;
 }
 
-bool Context::is_active_on_thread()
+bool Context::is_active_on_thread() const
 {
   return (this == active_ctx) && pthread_equal(pthread_self(), thread_);
 }
@@ -137,8 +137,8 @@ VertBuf *Context::dummy_vbo_get()
 
   /* TODO(fclem): get rid of this dummy VBO. */
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "dummy", gpu::VertAttrType::SFLOAT_32);
-  this->dummy_vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertformat_attr_add(format, "dummy", gpu::VertAttrType::SFLOAT_32);
+  this->dummy_vbo = &GPU_vertbuf_create_with_format(format);
   GPU_vertbuf_data_alloc(*this->dummy_vbo, 1);
   return this->dummy_vbo;
 }
@@ -149,7 +149,7 @@ Batch *Context::procedural_points_batch_get()
     return procedural_points_batch;
   }
 
-  procedural_points_batch = GPU_batch_create(GPU_PRIM_POINTS, dummy_vbo_get(), nullptr);
+  procedural_points_batch = &GPU_batch_create(GPU_PRIM_POINTS, dummy_vbo_get(), nullptr);
   return procedural_points_batch;
 }
 
@@ -159,7 +159,7 @@ Batch *Context::procedural_lines_batch_get()
     return procedural_lines_batch;
   }
 
-  procedural_lines_batch = GPU_batch_create(GPU_PRIM_LINES, dummy_vbo_get(), nullptr);
+  procedural_lines_batch = &GPU_batch_create(GPU_PRIM_LINES, dummy_vbo_get(), nullptr);
   return procedural_lines_batch;
 }
 
@@ -169,7 +169,7 @@ Batch *Context::procedural_triangles_batch_get()
     return procedural_triangles_batch;
   }
 
-  procedural_triangles_batch = GPU_batch_create(GPU_PRIM_TRIS, dummy_vbo_get(), nullptr);
+  procedural_triangles_batch = &GPU_batch_create(GPU_PRIM_TRIS, dummy_vbo_get(), nullptr);
   return procedural_triangles_batch;
 }
 
@@ -179,7 +179,7 @@ Batch *Context::procedural_triangle_strips_batch_get()
     return procedural_triangle_strips_batch;
   }
 
-  procedural_triangle_strips_batch = GPU_batch_create(
+  procedural_triangle_strips_batch = &GPU_batch_create(
       GPU_PRIM_TRI_STRIP, dummy_vbo_get(), nullptr);
   return procedural_triangle_strips_batch;
 }
@@ -221,11 +221,11 @@ void GPU_context_discard(GPUContext *ctx_)
 
   draw::DebugDraw::get().release();
 
-  GPUBackend *backend = GPUBackend::get();
+  GPUBackend &backend = *GPUBackend::get();
   /* Flush any remaining printf while making sure we are inside render boundaries. */
-  backend->render_begin();
+  backend.render_begin();
   printf_end(ctx);
-  backend->render_end();
+  backend.render_end();
 
   delete ctx;
   active_ctx = nullptr;
@@ -748,8 +748,8 @@ void GPU_destroy_secondary_context(GPUSecondaryContextData &data)
 
   data.ghost_context->releaseDrawingContext();
 
-  GHOST_ISystem *ghost_system = GPU_backend_ghost_system_get();
-  ghost_system->disposeContext(data.ghost_context);
+  GHOST_ISystem &ghost_system = *GPU_backend_ghost_system_get();
+  ghost_system.disposeContext(data.ghost_context);
 
   /* Restore previous GHOST/GPU contexts, unless they are the same
    * as what is being destroyed. */

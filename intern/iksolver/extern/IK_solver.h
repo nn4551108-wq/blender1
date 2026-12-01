@@ -102,7 +102,7 @@ extern void IK_FreeSegment(IK_Segment *seg);
 
 extern void IK_SetParent(IK_Segment *seg, IK_Segment *parent);
 extern void IK_SetTransform(
-    IK_Segment *seg, float start[3], float rest_basis[][3], float basis[][3], float length);
+    IK_Segment *seg, const float start[3], float rest_basis[][3], float basis[][3], float length);
 extern void IK_SetLimit(IK_Segment *seg, IK_SegmentAxis axis, float lmin, float lmax);
 extern void IK_SetStiffness(IK_Segment *seg, IK_SegmentAxis axis, float stiffness);
 
@@ -127,15 +127,15 @@ using IK_Solver = void;
 IK_Solver *IK_CreateSolver(IK_Segment *root);
 void IK_FreeSolver(IK_Solver *solver);
 
-void IK_SolverAddGoal(IK_Solver *solver, IK_Segment *tip, float goal[3], float weight);
+void IK_SolverAddGoal(IK_Solver *solver, IK_Segment *tip, const float goal[3], float weight);
 void IK_SolverAddGoalOrientation(IK_Solver *solver,
                                  IK_Segment *tip,
                                  float goal[][3],
                                  float weight);
 void IK_SolverSetPoleVectorConstraint(IK_Solver *solver,
                                       IK_Segment *tip,
-                                      float goal[3],
-                                      float polegoal[3],
+                                      const float goal[3],
+                                      const float polegoal[3],
                                       float poleangle,
                                       int getangle);
 float IK_SolverGetPoleAngle(IK_Solver *solver);

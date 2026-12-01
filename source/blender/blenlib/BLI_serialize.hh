@@ -282,10 +282,10 @@ class Formatter {
   virtual ~Formatter() = default;
 
   /** Serialize the value to the given stream. */
-  virtual void serialize(std::ostream &os, const Value &value) = 0;
+  virtual void serialize(std::ostream &os, const Value &value) const = 0;
 
   /** Deserialize the stream. */
-  virtual std::unique_ptr<Value> deserialize(std::istream &is) = 0;
+  virtual std::unique_ptr<Value> deserialize(std::istream &is) const = 0;
 };
 
 /**
@@ -299,12 +299,12 @@ class JsonFormatter : public Formatter {
    */
   int8_t indentation_len = 0;
 
-  void serialize(std::ostream &os, const Value &value) override;
+  void serialize(std::ostream &os, const Value &value) const override;
   /**
    * \return The de-serialized value or null on failure to parse the JSON contents. Typically this
    *         indicates a malformed file.
    */
-  std::unique_ptr<Value> deserialize(std::istream &is) override;
+  std::unique_ptr<Value> deserialize(std::istream &is) const override;
 };
 
 void write_json_file(StringRef path, const Value &value);

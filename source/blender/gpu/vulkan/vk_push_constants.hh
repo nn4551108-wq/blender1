@@ -159,7 +159,7 @@ class VKPushConstants {
 
  public:
   VKPushConstants();
-  VKPushConstants(const Layout *layout);
+  VKPushConstants(const Layout &layout);
   VKPushConstants(VKPushConstants &&other);
   virtual ~VKPushConstants();
 
@@ -257,7 +257,7 @@ class VKPushConstants {
    *
    * It must be called just before adding a draw/compute command to the command queue.
    */
-  VKBufferWithOffset update_uniform_buffer(VKContext &context);
+  VKBufferWithOffset update_uniform_buffer(VKContext &context) const;
 };
 
 }  // namespace blender::gpu

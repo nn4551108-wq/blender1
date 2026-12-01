@@ -84,11 +84,11 @@ void GrabOperation::foreach_grabbed_drawing(
   using bke::greasepencil::Layer;
 
   const Scene &scene = *CTX_data_scene(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
-  Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
+  const Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
@@ -130,14 +130,14 @@ void GrabOperation::foreach_grabbed_drawing(
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 
 void GrabOperation::on_stroke_begin(const bContext &C, const InputSample &start_sample)
 {
-  const ARegion &region = *CTX_wm_region(&C);
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const ARegion &region = *CTX_wm_region(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   const Scene &scene = *CTX_data_scene(&C);
   Paint &paint = *BKE_paint_get_active_from_context(&C);
   Brush &brush = *BKE_paint_brush(&paint);
@@ -221,7 +221,7 @@ void GrabOperation::on_stroke_begin(const bContext &C, const InputSample &start_
     data.layer_index = info.layer_index;
     data.frame_number = info.frame_number;
     data.multi_frame_falloff = info.multi_frame_falloff;
-    data.layer_to_win = ED_view3d_ob_project_mat_get(&rv3d, &ob_eval) *
+    data.layer_to_win = ED_view3d_ob_project_mat_get(rv3d, ob_eval) *
                         layer.to_object_space(ob_eval);
     data.point_mask = std::move(point_mask);
     data.point_mask_left = std::move(point_mask_left);

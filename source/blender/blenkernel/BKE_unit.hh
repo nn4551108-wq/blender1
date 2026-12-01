@@ -126,7 +126,7 @@ double BKE_unit_value_scale(const UnitSettings &settings, int unit_type, double 
  */
 // double bUnit_Iter(void **unit, char **name, int system, int type);
 
-void BKE_unit_system_get(int system, int type, const void **r_usys_pt, int *r_len);
+void BKE_unit_system_get(int system, int type, const void **r_usys_pt, int &r_len);
 int BKE_unit_base_get(const void *usys_pt);
 int BKE_unit_base_of_type_get(int system, int type);
 /**

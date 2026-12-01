@@ -50,101 +50,103 @@ static void init_data(ModifierData *md)
 
 static void free_data(ModifierData *md)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
+  MeshDeformModifierData &mmd = *reinterpret_cast<MeshDeformModifierData *>(md);
 
-  implicit_sharing::free_shared_data(&mmd->bindinfluences, &mmd->bindinfluences_sharing_info);
-  implicit_sharing::free_shared_data(&mmd->bindoffsets, &mmd->bindoffsets_sharing_info);
-  implicit_sharing::free_shared_data(&mmd->bindcagecos, &mmd->bindcagecos_sharing_info);
-  implicit_sharing::free_shared_data(&mmd->dyngrid, &mmd->dyngrid_sharing_info);
-  implicit_sharing::free_shared_data(&mmd->dyninfluences, &mmd->dyninfluences_sharing_info);
-  implicit_sharing::free_shared_data(&mmd->dynverts, &mmd->dynverts_sharing_info);
-  if (mmd->bindweights) {
-    MEM_delete(mmd->bindweights); /* deprecated */
+  implicit_sharing::free_shared_data(&mmd.bindinfluences, &mmd.bindinfluences_sharing_info);
+  implicit_sharing::free_shared_data(&mmd.bindoffsets, &mmd.bindoffsets_sharing_info);
+  implicit_sharing::free_shared_data(&mmd.bindcagecos, &mmd.bindcagecos_sharing_info);
+  implicit_sharing::free_shared_data(&mmd.dyngrid, &mmd.dyngrid_sharing_info);
+  implicit_sharing::free_shared_data(&mmd.dyninfluences, &mmd.dyninfluences_sharing_info);
+  implicit_sharing::free_shared_data(&mmd.dynverts, &mmd.dynverts_sharing_info);
+  if (mmd.bindweights) {
+    MEM_delete(mmd.bindweights); /* deprecated */
   }
-  if (mmd->bindcos) {
-    MEM_delete(mmd->bindcos); /* deprecated */
+  if (mmd.bindcos) {
+    MEM_delete(mmd.bindcos); /* deprecated */
   }
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const MeshDeformModifierData *mmd = reinterpret_cast<const MeshDeformModifierData *>(md);
-  MeshDeformModifierData *tmmd = reinterpret_cast<MeshDeformModifierData *>(target);
+  const MeshDeformModifierData &mmd = *reinterpret_cast<const MeshDeformModifierData *>(md);
+  MeshDeformModifierData &tmmd = reinterpret_cast<MeshDeformModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
-  implicit_sharing::copy_shared_pointer(mmd->bindinfluences,
-                                        mmd->bindinfluences_sharing_info,
-                                        &tmmd->bindinfluences,
-                                        &tmmd->bindinfluences_sharing_info);
-  implicit_sharing::copy_shared_pointer(mmd->bindoffsets,
-                                        mmd->bindoffsets_sharing_info,
-                                        &tmmd->bindoffsets,
-                                        &tmmd->bindoffsets_sharing_info);
-  implicit_sharing::copy_shared_pointer(mmd->bindcagecos,
-                                        mmd->bindcagecos_sharing_info,
-                                        &tmmd->bindcagecos,
-                                        &tmmd->bindcagecos_sharing_info);
+  implicit_sharing::copy_shared_pointer(mmd.bindinfluences,
+                                        mmd.bindinfluences_sharing_info,
+                                        &tmmd.bindinfluences,
+                                        &tmmd.bindinfluences_sharing_info);
+  implicit_sharing::copy_shared_pointer(mmd.bindoffsets,
+                                        mmd.bindoffsets_sharing_info,
+                                        &tmmd.bindoffsets,
+                                        &tmmd.bindoffsets_sharing_info);
+  implicit_sharing::copy_shared_pointer(mmd.bindcagecos,
+                                        mmd.bindcagecos_sharing_info,
+                                        &tmmd.bindcagecos,
+                                        &tmmd.bindcagecos_sharing_info);
   implicit_sharing::copy_shared_pointer(
-      mmd->dyngrid, mmd->dyngrid_sharing_info, &tmmd->dyngrid, &tmmd->dyngrid_sharing_info);
-  implicit_sharing::copy_shared_pointer(mmd->dyninfluences,
-                                        mmd->dyninfluences_sharing_info,
-                                        &tmmd->dyninfluences,
-                                        &tmmd->dyninfluences_sharing_info);
+      mmd.dyngrid, mmd.dyngrid_sharing_info, &tmmd.dyngrid, &tmmd.dyngrid_sharing_info);
+  implicit_sharing::copy_shared_pointer(mmd.dyninfluences,
+                                        mmd.dyninfluences_sharing_info,
+                                        &tmmd.dyninfluences,
+                                        &tmmd.dyninfluences_sharing_info);
   implicit_sharing::copy_shared_pointer(
-      mmd->dynverts, mmd->dynverts_sharing_info, &tmmd->dynverts, &tmmd->dynverts_sharing_info);
-  if (mmd->bindweights) {
-    tmmd->bindweights = MEM_dupalloc(mmd->bindweights); /* deprecated */
+      mmd.dynverts, mmd.dynverts_sharing_info, &tmmd.dynverts, &tmmd.dynverts_sharing_info);
+  if (mmd.bindweights) {
+    tmmd.bindweights = MEM_dupalloc(mmd.bindweights); /* deprecated */
   }
-  if (mmd->bindcos) {
-    tmmd->bindcos = MEM_dupalloc(mmd->bindcos); /* deprecated */
+  if (mmd.bindcos) {
+    tmmd.bindcos = MEM_dupalloc(mmd.bindcos); /* deprecated */
   }
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
+  const MeshDeformModifierData &mmd = *reinterpret_cast<MeshDeformModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (mmd->defgrp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (mmd.defgrp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
+  const MeshDeformModifierData &mmd = *reinterpret_cast<MeshDeformModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the mesh is missing).
    *
    * In other cases it should be impossible to have a type mismatch.
    */
-  return !mmd->object || mmd->object->type != OB_MESH;
+  return !mmd.object || mmd.object->type != OB_MESH;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
+  MeshDeformModifierData &mmd = reinterpret_cast<MeshDeformModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
-  if (mmd->object != nullptr) {
-    DEG_add_object_relation(ctx->node, mmd->object, DEG_OB_COMP_TRANSFORM, "Mesh Deform Modifier");
-    DEG_add_object_relation(ctx->node, mmd->object, DEG_OB_COMP_GEOMETRY, "Mesh Deform Modifier");
+  const MeshDeformModifierData &mmd = reinterpret_cast<MeshDeformModifierData &>(md);
+  if (mmd.object != nullptr) {
+    DEG_add_object_relation(ctx.node, *mmd.object, DEG_OB_COMP_TRANSFORM, "Mesh Deform Modifier");
+    DEG_add_object_relation(ctx.node, *mmd.object, DEG_OB_COMP_GEOMETRY, "Mesh Deform Modifier");
   }
   /* We need our own transformation as well. */
-  DEG_add_depends_on_transform_relation(ctx->node, "Mesh Deform Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "Mesh Deform Modifier");
 }
 
-static float meshdeform_dynamic_bind(MeshDeformModifierData *mmd, float (*dco)[3], float vec[3])
+static float meshdeform_dynamic_bind(const MeshDeformModifierData &mmd,
+                                     float (*dco)[3],
+                                     float vec[3])
 {
-  MDefCell *cell;
-  MDefInfluence *inf;
+  const MDefCell *cell;
+  const MDefInfluence *inf;
   float gridvec[3], dvec[3], ivec[3], wx, wy, wz;
   float weight, cageweight, totweight, *cageco;
   int i, j, a, x, y, z, size;
@@ -155,10 +157,10 @@ static float meshdeform_dynamic_bind(MeshDeformModifierData *mmd, float (*dco)[3
 #endif
 
   totweight = 0.0f;
-  size = mmd->dyngridsize;
+  size = mmd.dyngridsize;
 
   for (i = 0; i < 3; i++) {
-    gridvec[i] = (vec[i] - mmd->dyncellmin[i] - mmd->dyncellwidth * 0.5f) / mmd->dyncellwidth;
+    gridvec[i] = (vec[i] - mmd.dyncellmin[i] - mmd.dyncellwidth * 0.5f) / mmd.dyncellwidth;
     ivec[i] = int(gridvec[i]);
     dvec[i] = gridvec[i] - ivec[i];
   }
@@ -198,8 +200,8 @@ static float meshdeform_dynamic_bind(MeshDeformModifierData *mmd, float (*dco)[3
     a = x + y * size + z * size * size;
     weight = wx * wy * wz;
 
-    cell = &mmd->dyngrid[a];
-    inf = mmd->dyninfluences + cell->offset;
+    cell = &mmd.dyngrid[a];
+    inf = mmd.dyninfluences + cell->offset;
     for (j = 0; j < cell->influences_num; j++, inf++) {
       cageco = dco[inf->vertex];
       cageweight = weight * inf->weight;
@@ -242,21 +244,21 @@ struct MeshdeformUserdata {
 
 static void meshdeform_vert_task(void *__restrict userdata,
                                  const int iter,
-                                 const TaskParallelTLS *__restrict /*tls*/)
+                                 const TaskParallelTLS & /*tls*/)
 {
-  MeshdeformUserdata *data = static_cast<MeshdeformUserdata *>(userdata);
-  /*const*/ MeshDeformModifierData *mmd = data->mmd;
-  const MDeformVert *dvert = data->dvert;
-  const int defgrp_index = data->defgrp_index;
-  const int *offsets = mmd->bindoffsets;
-  const MDefInfluence *__restrict influences = mmd->bindinfluences;
-  /*const*/ float (*__restrict dco)[3] = data->dco;
-  float (*vertexCos)[3] = data->vertexCos;
+  MeshdeformUserdata &data = *static_cast<MeshdeformUserdata *>(userdata);
+  /*const*/ const MeshDeformModifierData &mmd = *data.mmd;
+  const MDeformVert *dvert = data.dvert;
+  const int defgrp_index = data.defgrp_index;
+  const int *offsets = mmd.bindoffsets;
+  const MDefInfluence *__restrict influences = mmd.bindinfluences;
+  /*const*/ float (*__restrict dco)[3] = data.dco;
+  float (*vertexCos)[3] = data.vertexCos;
   float co[3];
   float weight, totweight, fac = 1.0f;
 
-  if (mmd->flag & MOD_MDEF_DYNAMIC_BIND) {
-    if (!mmd->dynverts[iter]) {
+  if (mmd.flag & MOD_MDEF_DYNAMIC_BIND) {
+    if (!mmd.dynverts[iter]) {
       return;
     }
   }
@@ -264,7 +266,7 @@ static void meshdeform_vert_task(void *__restrict userdata,
   if (dvert) {
     fac = BKE_defvert_find_weight(&dvert[iter], defgrp_index);
 
-    if (mmd->flag & MOD_MDEF_INVERT_VGROUP) {
+    if (mmd.flag & MOD_MDEF_INVERT_VGROUP) {
       fac = 1.0f - fac;
     }
 
@@ -273,9 +275,9 @@ static void meshdeform_vert_task(void *__restrict userdata,
     }
   }
 
-  if (mmd->flag & MOD_MDEF_DYNAMIC_BIND) {
+  if (mmd.flag & MOD_MDEF_DYNAMIC_BIND) {
     /* transform coordinate into cage's local space */
-    mul_v3_m4v3(co, data->cagemat, vertexCos[iter]);
+    mul_v3_m4v3(co, data.cagemat, vertexCos[iter]);
     totweight = meshdeform_dynamic_bind(mmd, dco, co);
   }
   else {
@@ -293,19 +295,19 @@ static void meshdeform_vert_task(void *__restrict userdata,
 
   if (totweight > 0.0f) {
     mul_v3_fl(co, fac / totweight);
-    mul_m3_v3(data->icagemat, co);
+    mul_m3_v3(data.icagemat, co);
     add_v3_v3(vertexCos[iter], co);
   }
 }
 
 static void meshdeformModifier_do(ModifierData *md,
-                                  const ModifierEvalContext *ctx,
-                                  Mesh *mesh,
+                                  const ModifierEvalContext &ctx,
+                                  const Mesh *mesh,
                                   float (*vertexCos)[3],
                                   const int verts_num)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
-  Object *ob = ctx->object;
+  MeshDeformModifierData &mmd = *reinterpret_cast<MeshDeformModifierData *>(md);
+  const Object *ob = ctx.object;
 
   Mesh *cagemesh;
   const MDeformVert *dvert = nullptr;
@@ -316,7 +318,7 @@ static void meshdeformModifier_do(ModifierData *md,
 
   static int recursive_bind_sentinel = 0;
 
-  if (mmd->object == nullptr || (mmd->bindcagecos == nullptr && mmd->bindfunc == nullptr)) {
+  if (mmd.object == nullptr || (mmd.bindcagecos == nullptr && mmd.bindfunc == nullptr)) {
     return;
   }
 
@@ -330,30 +332,30 @@ static void meshdeformModifier_do(ModifierData *md,
    *
    * We'll support this case once granular dependency graph is landed.
    */
-  Object *ob_target = mmd->object;
+  Object &ob_target = *mmd.object;
   cagemesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(ob_target);
   if (cagemesh == nullptr) {
-    BKE_modifier_set_error(ctx->object, md, "Cannot get mesh from cage object");
+    BKE_modifier_set_error(ctx.object, *md, "Cannot get mesh from cage object");
     return;
   }
 
   /* compute matrices to go in and out of cage object space */
-  invert_m4_m4(imat, ob_target->object_to_world().ptr());
+  invert_m4_m4(imat, ob_target.object_to_world().ptr());
   mul_m4_m4m4(cagemat, imat, ob->object_to_world().ptr());
-  mul_m4_m4m4(cmat, mmd->bindmat, cagemat);
+  mul_m4_m4m4(cmat, mmd.bindmat, cagemat);
   invert_m4_m4(iobmat, cmat);
   copy_m3_m4(icagemat, iobmat);
 
   /* bind weights if needed */
-  if (!mmd->bindcagecos) {
+  if (!mmd.bindcagecos) {
     /* progress bar redraw can make this recursive. */
-    if (!DEG_is_active(ctx->depsgraph)) {
-      BKE_modifier_set_error(ob, md, "Attempt to bind from inactive dependency graph");
+    if (!DEG_is_active(ctx.depsgraph)) {
+      BKE_modifier_set_error(ob, *md, "Attempt to bind from inactive dependency graph");
       return;
     }
     if (!recursive_bind_sentinel) {
       recursive_bind_sentinel = 1;
-      mmd->bindfunc(ob, mmd, cagemesh, reinterpret_cast<float *>(vertexCos), verts_num, cagemat);
+      mmd.bindfunc(ob, mmd, *cagemesh, reinterpret_cast<float *>(vertexCos), verts_num, cagemat);
       recursive_bind_sentinel = 0;
     }
 
@@ -361,19 +363,19 @@ static void meshdeformModifier_do(ModifierData *md,
   }
 
   /* verify we have compatible weights */
-  cage_verts_num = BKE_mesh_wrapper_vert_len(cagemesh);
+  cage_verts_num = BKE_mesh_wrapper_vert_len(*cagemesh);
 
-  if (mmd->verts_num != verts_num) {
-    BKE_modifier_set_error(ob, md, "Vertices changed from %d to %d", mmd->verts_num, verts_num);
+  if (mmd.verts_num != verts_num) {
+    BKE_modifier_set_error(ob, *md, "Vertices changed from %d to %d", mmd.verts_num, verts_num);
     return;
   }
-  if (mmd->cage_verts_num != cage_verts_num) {
+  if (mmd.cage_verts_num != cage_verts_num) {
     BKE_modifier_set_error(
-        ob, md, "Cage vertices changed from %d to %d", mmd->cage_verts_num, cage_verts_num);
+        ob, *md, "Cage vertices changed from %d to %d", mmd.cage_verts_num, cage_verts_num);
     return;
   }
-  if (mmd->bindcagecos == nullptr) {
-    BKE_modifier_set_error(ob, md, "Bind data missing");
+  if (mmd.bindcagecos == nullptr) {
+    BKE_modifier_set_error(ob, *md, "Bind data missing");
     return;
   }
 
@@ -384,21 +386,21 @@ static void meshdeformModifier_do(ModifierData *md,
   zero_v3(dco[cage_verts_num]);
 
   /* setup deformation data */
-  BKE_mesh_wrapper_vert_coords_copy(cagemesh, dco.as_mutable_span().take_front(cage_verts_num));
-  bindcagecos = reinterpret_cast<const float (*)[3]>(mmd->bindcagecos);
+  BKE_mesh_wrapper_vert_coords_copy(*cagemesh, dco.as_mutable_span().take_front(cage_verts_num));
+  bindcagecos = reinterpret_cast<const float (*)[3]>(mmd.bindcagecos);
 
   for (a = 0; a < cage_verts_num; a++) {
     /* Get cage vertex in world-space with binding transform. */
     float co[3];
-    mul_v3_m4v3(co, mmd->bindmat, dco[a]);
+    mul_v3_m4v3(co, mmd.bindmat, dco[a]);
     /* compute difference with world space bind coord */
     sub_v3_v3v3(dco[a], co, bindcagecos[a]);
   }
 
-  MOD_get_vgroup(ob, mesh, mmd->defgrp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ob, mesh, mmd.defgrp_name, &dvert, defgrp_index);
 
   /* Initialize data to be pass to the for body function. */
-  data.mmd = mmd;
+  data.mmd = &mmd;
   data.dvert = dvert;
   data.dco = reinterpret_cast<float (*)[3]>(dco.data());
   data.defgrp_index = defgrp_index;
@@ -408,13 +410,13 @@ static void meshdeformModifier_do(ModifierData *md,
 
   /* Do deformation. */
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.min_iter_per_thread = 16;
-  BLI_task_parallel_range(0, verts_num, &data, meshdeform_vert_task, &settings);
+  BLI_task_parallel_range(0, verts_num, &data, meshdeform_vert_task, settings);
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
@@ -426,23 +428,23 @@ static void deform_verts(ModifierData *md,
 
 #define MESHDEFORM_MIN_INFLUENCE 0.00001f
 
-void BKE_modifier_mdef_compact_influences(ModifierData *md)
+void BKE_modifier_mdef_compact_influences(ModifierData &md)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
+  MeshDeformModifierData &mmd = reinterpret_cast<MeshDeformModifierData &>(md);
   float weight, totweight;
   int influences_num, verts_num, cage_verts_num, a, b;
 
-  const float *weights = mmd->bindweights;
+  const float *weights = mmd.bindweights;
   if (!weights) {
     return;
   }
 
-  verts_num = mmd->verts_num;
-  cage_verts_num = mmd->cage_verts_num;
+  verts_num = mmd.verts_num;
+  cage_verts_num = mmd.cage_verts_num;
 
   if (verts_num == 0) {
-    MEM_delete(mmd->bindweights);
-    mmd->bindweights = nullptr;
+    MEM_delete(mmd.bindweights);
+    mmd.bindweights = nullptr;
     return;
   }
 
@@ -452,22 +454,22 @@ void BKE_modifier_mdef_compact_influences(ModifierData *md)
       weight = weights[a + b * cage_verts_num];
 
       if (weight > MESHDEFORM_MIN_INFLUENCE) {
-        mmd->influences_num++;
+        mmd.influences_num++;
       }
     }
   }
 
   /* allocate bind influences */
-  mmd->bindinfluences = MEM_new_array<MDefInfluence>(mmd->influences_num, __func__);
-  mmd->bindinfluences_sharing_info = implicit_sharing::info_for_mem_free(mmd->bindinfluences);
-  mmd->bindoffsets = MEM_new_array_zeroed<int>(size_t(verts_num) + 1, __func__);
-  mmd->bindoffsets_sharing_info = implicit_sharing::info_for_mem_free(mmd->bindoffsets);
+  mmd.bindinfluences = MEM_new_array<MDefInfluence>(mmd.influences_num, __func__);
+  mmd.bindinfluences_sharing_info = &implicit_sharing::info_for_mem_free(mmd.bindinfluences);
+  mmd.bindoffsets = MEM_new_array_zeroed<int>(size_t(verts_num) + 1, __func__);
+  mmd.bindoffsets_sharing_info = &implicit_sharing::info_for_mem_free(mmd.bindoffsets);
 
   /* write influences */
   influences_num = 0;
 
   for (b = 0; b < verts_num; b++) {
-    mmd->bindoffsets[b] = influences_num;
+    mmd.bindoffsets[b] = influences_num;
     totweight = 0.0f;
 
     /* sum total weight */
@@ -484,18 +486,18 @@ void BKE_modifier_mdef_compact_influences(ModifierData *md)
       weight = weights[a + b * cage_verts_num];
 
       if (weight > MESHDEFORM_MIN_INFLUENCE) {
-        mmd->bindinfluences[influences_num].weight = weight / totweight;
-        mmd->bindinfluences[influences_num].vertex = a;
+        mmd.bindinfluences[influences_num].weight = weight / totweight;
+        mmd.bindinfluences[influences_num].vertex = a;
         influences_num++;
       }
     }
   }
 
-  mmd->bindoffsets[b] = influences_num;
+  mmd.bindoffsets[b] = influences_num;
 
   /* free */
-  MEM_delete(mmd->bindweights);
-  mmd->bindweights = nullptr;
+  MEM_delete(mmd.bindweights);
+  mmd.bindweights = nullptr;
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -503,44 +505,44 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  bool is_bound = RNA_boolean_get(ptr, "is_bound");
+  bool is_bound = RNA_boolean_get(&ptr, "is_bound");
 
   layout.use_property_split_set(true);
 
   ui::Layout *col = &layout.column(true);
   col->enabled_set(!is_bound);
-  col->prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   col = &layout.column(false);
   col->enabled_set(!is_bound);
-  col->prop(ptr, "precision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col->prop(ptr, "use_dynamic_bind", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "precision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "use_dynamic_bind", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.op("OBJECT_OT_meshdeform_bind", is_bound ? IFACE_("Unbind") : IFACE_("Bind"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_MeshDeform, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID *id_owner, const ModifierData &md)
 {
-  const MeshDeformModifierData *mmd = reinterpret_cast<const MeshDeformModifierData *>(md);
-  const bool is_undo = writer->is_undo();
+  const MeshDeformModifierData &mmd = reinterpret_cast<const MeshDeformModifierData &>(md);
+  const bool is_undo = writer.is_undo();
   const bool without_bind_data = ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo &&
-                                 (md->flag & eModifierFlag_OverrideLibrary_Local) == 0;
+                                 (md.flag & eModifierFlag_OverrideLibrary_Local) == 0;
   if (without_bind_data) {
     /* Modifier coming from linked data cannot be bound from an override, so we can remove all
      * binding data, can save a significant amount of memory. */
     BLI_assert(!ID_IS_LINKED(id_owner));
-    writer->write_struct(mmd, [](BlendStructWriter<MeshDeformModifierData> &struct_writer) {
+    writer.write_struct(&mmd, [](BlendStructWriter<MeshDeformModifierData> &struct_writer) {
       auto &shallow_mmd = struct_writer.shallow_data;
       shallow_mmd.influences_num = 0;
       shallow_mmd.bindinfluences = nullptr;
@@ -563,105 +565,101 @@ static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierD
     return;
   }
 
-  const int size = mmd->dyngridsize;
+  const int size = mmd.dyngridsize;
 
-  writer->write_shared(
-      mmd->bindinfluences,
-      sizeof(MDefInfluence) * mmd->influences_num,
-      mmd->bindinfluences_sharing_info,
-      [&]() { writer->write_struct_array(mmd->influences_num, mmd->bindinfluences); });
+  writer.write_shared(
+      mmd.bindinfluences,
+      sizeof(MDefInfluence) * mmd.influences_num,
+      mmd.bindinfluences_sharing_info,
+      [&]() { writer.write_struct_array(mmd.influences_num, mmd.bindinfluences); });
 
   /* NOTE: `bindoffset` is abusing `verts_num + 1` as its size, this becomes an incorrect value in
    * case `verts_num == 0`, since `bindoffset` is then nullptr, not a size 1 allocated array. */
-  if (mmd->verts_num > 0) {
-    writer->write_shared(
-        mmd->bindoffsets,
-        sizeof(int) * (mmd->verts_num + 1),
-        mmd->bindoffsets_sharing_info,
-        [&]() { writer->write_int32_array(mmd->verts_num + 1, mmd->bindoffsets); });
+  if (mmd.verts_num > 0) {
+    writer.write_shared(mmd.bindoffsets,
+                        sizeof(int) * (mmd.verts_num + 1),
+                        mmd.bindoffsets_sharing_info,
+                        [&]() { writer.write_int32_array(mmd.verts_num + 1, mmd.bindoffsets); });
   }
   else {
-    BLI_assert(mmd->bindoffsets == nullptr);
+    BLI_assert(mmd.bindoffsets == nullptr);
   }
 
-  writer->write_shared(
-      mmd->bindcagecos,
-      sizeof(float[3]) * mmd->cage_verts_num,
-      mmd->bindcagecos_sharing_info,
-      [&]() { writer->write_float3_array(mmd->cage_verts_num, mmd->bindcagecos); });
-  writer->write_shared(mmd->dyngrid,
-                       sizeof(MDefCell) * size * size * size,
-                       mmd->dyngrid_sharing_info,
-                       [&]() { writer->write_struct_array(size * size * size, mmd->dyngrid); });
-  writer->write_shared(
-      mmd->dyninfluences,
-      sizeof(MDefInfluence) * mmd->influences_num,
-      mmd->dyninfluences_sharing_info,
-      [&]() { writer->write_struct_array(mmd->influences_num, mmd->dyninfluences); });
-  writer->write_shared(mmd->dynverts,
-                       sizeof(MDefInfluence) * mmd->verts_num,
-                       mmd->dynverts_sharing_info,
-                       [&]() { writer->write_int32_array(mmd->verts_num, mmd->dynverts); });
+  writer.write_shared(mmd.bindcagecos,
+                      sizeof(float[3]) * mmd.cage_verts_num,
+                      mmd.bindcagecos_sharing_info,
+                      [&]() { writer.write_float3_array(mmd.cage_verts_num, mmd.bindcagecos); });
+  writer.write_shared(mmd.dyngrid,
+                      sizeof(MDefCell) * size * size * size,
+                      mmd.dyngrid_sharing_info,
+                      [&]() { writer.write_struct_array(size * size * size, mmd.dyngrid); });
+  writer.write_shared(mmd.dyninfluences,
+                      sizeof(MDefInfluence) * mmd.influences_num,
+                      mmd.dyninfluences_sharing_info,
+                      [&]() { writer.write_struct_array(mmd.influences_num, mmd.dyninfluences); });
+  writer.write_shared(mmd.dynverts,
+                      sizeof(MDefInfluence) * mmd.verts_num,
+                      mmd.dynverts_sharing_info,
+                      [&]() { writer.write_int32_array(mmd.verts_num, mmd.dynverts); });
 
-  writer->write_struct(mmd);
+  writer.write_struct(&mmd);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(md);
-  const int size = mmd->dyngridsize;
+  MeshDeformModifierData &mmd = reinterpret_cast<MeshDeformModifierData &>(md);
+  const int size = mmd.dyngridsize;
 
-  if (mmd->bindinfluences) {
-    mmd->bindinfluences_sharing_info = BLO_read_shared(reader, &mmd->bindinfluences, [&]() {
-      BLO_read_array_and_validate_size(reader, &mmd->bindinfluences, &mmd->influences_num);
-      return mmd->bindinfluences ? implicit_sharing::info_for_mem_free(mmd->bindinfluences) :
-                                   nullptr;
+  if (mmd.bindinfluences) {
+    mmd.bindinfluences_sharing_info = BLO_read_shared(reader, &mmd.bindinfluences, [&]() {
+      BLO_read_array_and_validate_size(&reader, &mmd.bindinfluences, &mmd.influences_num);
+      return mmd.bindinfluences ? &implicit_sharing::info_for_mem_free(mmd.bindinfluences) :
+                                  nullptr;
     });
   }
 
   /* NOTE: `bindoffset` is abusing `verts_num + 1` as its size, this becomes an incorrect value in
    * case `verts_num == 0`, since `bindoffset` is then nullptr, not a size 1 allocated array. */
-  if (mmd->verts_num > 0) {
-    if (mmd->bindoffsets) {
-      mmd->bindoffsets_sharing_info = BLO_read_shared(reader, &mmd->bindoffsets, [&]() {
-        (void)BLO_read_array(reader, &mmd->bindoffsets, int64_t(mmd->verts_num) + 1);
-        return mmd->bindoffsets ? implicit_sharing::info_for_mem_free(mmd->bindoffsets) : nullptr;
+  if (mmd.verts_num > 0) {
+    if (mmd.bindoffsets) {
+      mmd.bindoffsets_sharing_info = BLO_read_shared(reader, &mmd.bindoffsets, [&]() {
+        (void)BLO_read_array(&reader, &mmd.bindoffsets, int64_t(mmd.verts_num) + 1);
+        return mmd.bindoffsets ? &implicit_sharing::info_for_mem_free(mmd.bindoffsets) : nullptr;
       });
     }
   }
 
-  if (mmd->bindcagecos) {
-    mmd->bindcagecos_sharing_info = BLO_read_shared(reader, &mmd->bindcagecos, [&]() {
-      BLO_read_array_and_validate_size(reader, &mmd->bindcagecos, &mmd->cage_verts_num, 3);
-      return mmd->bindcagecos ? implicit_sharing::info_for_mem_free(mmd->bindcagecos) : nullptr;
+  if (mmd.bindcagecos) {
+    mmd.bindcagecos_sharing_info = BLO_read_shared(reader, &mmd.bindcagecos, [&]() {
+      BLO_read_array_and_validate_size(&reader, &mmd.bindcagecos, &mmd.cage_verts_num, 3);
+      return mmd.bindcagecos ? &implicit_sharing::info_for_mem_free(mmd.bindcagecos) : nullptr;
     });
   }
-  if (mmd->dyngrid) {
-    mmd->dyngrid_sharing_info = BLO_read_shared(reader, &mmd->dyngrid, [&]() {
-      (void)BLO_read_array(reader, &mmd->dyngrid, int64_t(size) * size * size);
-      return mmd->dyngrid ? implicit_sharing::info_for_mem_free(mmd->dyngrid) : nullptr;
+  if (mmd.dyngrid) {
+    mmd.dyngrid_sharing_info = BLO_read_shared(reader, &mmd.dyngrid, [&]() {
+      (void)BLO_read_array(&reader, &mmd.dyngrid, int64_t(size) * size * size);
+      return mmd.dyngrid ? &implicit_sharing::info_for_mem_free(mmd.dyngrid) : nullptr;
     });
   }
-  if (mmd->dyninfluences) {
-    mmd->dyninfluences_sharing_info = BLO_read_shared(reader, &mmd->dyninfluences, [&]() {
-      BLO_read_array_and_validate_size(reader, &mmd->dyninfluences, &mmd->influences_num);
-      return mmd->dyninfluences ? implicit_sharing::info_for_mem_free(mmd->dyninfluences) :
-                                  nullptr;
+  if (mmd.dyninfluences) {
+    mmd.dyninfluences_sharing_info = BLO_read_shared(reader, &mmd.dyninfluences, [&]() {
+      BLO_read_array_and_validate_size(&reader, &mmd.dyninfluences, &mmd.influences_num);
+      return mmd.dyninfluences ? &implicit_sharing::info_for_mem_free(mmd.dyninfluences) : nullptr;
     });
   }
-  if (mmd->dynverts) {
-    mmd->dynverts_sharing_info = BLO_read_shared(reader, &mmd->dynverts, [&]() {
-      BLO_read_array_and_validate_size(reader, &mmd->dynverts, &mmd->verts_num);
-      return mmd->dynverts ? implicit_sharing::info_for_mem_free(mmd->dynverts) : nullptr;
+  if (mmd.dynverts) {
+    mmd.dynverts_sharing_info = BLO_read_shared(reader, &mmd.dynverts, [&]() {
+      BLO_read_array_and_validate_size(&reader, &mmd.dynverts, &mmd.verts_num);
+      return mmd.dynverts ? &implicit_sharing::info_for_mem_free(mmd.dynverts) : nullptr;
     });
   }
 
   /* Deprecated storage. */
-  if (mmd->bindweights) {
-    BLO_read_array_and_validate_size(reader, &mmd->bindweights, &mmd->verts_num);
+  if (mmd.bindweights) {
+    BLO_read_array_and_validate_size(&reader, &mmd.bindweights, &mmd.verts_num);
   }
-  if (mmd->bindcos) {
-    BLO_read_array_and_validate_size(reader, &mmd->bindcos, &mmd->cage_verts_num, 3);
+  if (mmd.bindcos) {
+    BLO_read_array_and_validate_size(&reader, &mmd.bindcos, &mmd.cage_verts_num, 3);
   }
 }
 

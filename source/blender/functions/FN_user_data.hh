@@ -36,7 +36,7 @@ class UserData {
   /**
    * Get thread local data for this user-data and the current thread.
    */
-  virtual destruct_ptr<LocalUserData> get_local(LinearAllocator<> &allocator);
+  virtual destruct_ptr<LocalUserData> get_local(LinearAllocator<> &allocator) const;
 };
 
 }  // namespace blender::fn

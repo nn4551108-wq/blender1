@@ -33,8 +33,8 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 {
   const Scene &scene = *CTX_data_scene(&C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  BKE_sculptsession_update_for_edit(depsgraph, gesture_data.vc.obact, false);
-  undo::push_begin(scene, *gesture_data.vc.obact, &op);
+  BKE_sculptsession_update_for_edit(depsgraph, *gesture_data.vc.obact, false);
+  undo::push_begin(scene, *gesture_data.vc.obact, op);
 }
 
 struct LocalData {
@@ -50,11 +50,11 @@ static void apply_projection_mesh(const Sculpt &sd,
                                   const Span<float3> vert_normals,
                                   const MeshAttributeData &attribute_data,
                                   const bke::pbvh::MeshNode &node,
-                                  Object &object,
+                                  const Object &object,
                                   LocalData &tls,
                                   const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   const Span<int> verts = node.verts();
   Array<float3, bke::pbvh::MESH_LEAF_LIMIT> positions(verts.size());
@@ -111,13 +111,13 @@ static void apply_projection_grids(const Sculpt &sd,
 
 static void apply_projection_bmesh(const Sculpt &sd,
                                    const gesture::GestureData &gesture_data,
-                                   bke::pbvh::BMeshNode &node,
-                                   Object &object,
+                                   const bke::pbvh::BMeshNode &node,
+                                   const Object &object,
                                    LocalData &tls)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.normals.resize(verts.size());
@@ -152,7 +152,7 @@ static void gesture_apply_for_symmetry_pass(bContext &C, gesture::GestureData &g
     case gesture::ShapeType::Line:
       switch (pbvh.type()) {
         case bke::pbvh::Type::Mesh: {
-          Mesh &mesh = *id_cast<Mesh *>(object.data);
+          const Mesh &mesh = *id_cast<Mesh *>(object.data);
           MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
           const PositionDeformData position_data(depsgraph, object);
           const MeshAttributeData attribute_data(mesh);
@@ -214,27 +214,27 @@ static void gesture_apply_for_symmetry_pass(bContext &C, gesture::GestureData &g
 
 static void gesture_end(bContext &C, gesture::GestureData &gesture_data)
 {
-  flush_update_step(&C, UpdateType::Position);
-  flush_update_done(&C, *gesture_data.vc.obact, UpdateType::Position);
+  flush_update_step(C, UpdateType::Position);
+  flush_update_done(C, *gesture_data.vc.obact, UpdateType::Position);
   undo::push_end(*gesture_data.vc.obact);
 }
 
-static void init_operation(gesture::GestureData &gesture_data, wmOperator & /*op*/)
+static void init_operation(gesture::GestureData &gesture_data, const wmOperator & /*op*/)
 {
   gesture_data.operation = reinterpret_cast<gesture::Operation *>(
       MEM_new_zeroed<ProjectOperation>(__func__));
 
-  ProjectOperation *project_operation = reinterpret_cast<ProjectOperation *>(
+  ProjectOperation &project_operation = *reinterpret_cast<ProjectOperation *>(
       gesture_data.operation);
 
-  project_operation->operation.begin = gesture_begin;
-  project_operation->operation.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
-  project_operation->operation.end = gesture_end;
+  project_operation.operation.begin = gesture_begin;
+  project_operation.operation.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
+  project_operation.operation.end = gesture_end;
 }
 
 static wmOperatorStatus gesture_line_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -245,7 +245,7 @@ static wmOperatorStatus gesture_line_invoke(bContext *C, wmOperator *op, const w
 
 static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -268,8 +268,8 @@ void SCULPT_OT_project_line_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
-  gesture::operator_properties(ot, gesture::ShapeType::Line);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
+  gesture::operator_properties(*ot, gesture::ShapeType::Line);
 }
 
 }  // namespace blender::ed::sculpt_paint::project

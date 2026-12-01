@@ -92,7 +92,7 @@ enum AbcMatrixMode {
 void create_transform_matrix(Object *obj,
                              float r_yup_mat[4][4],
                              AbcMatrixMode mode,
-                             Object *proxy_from);
+                             const Object *proxy_from);
 
 }  // namespace io::alembic
 }  // namespace blender

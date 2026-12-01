@@ -32,9 +32,9 @@ static inline int64_t timestamp_from_pts_or_dts(int64_t pts, int64_t dts)
   return pts;
 }
 
-static inline int64_t av_get_pts_from_frame(AVFrame *picture)
+static inline int64_t av_get_pts_from_frame(const AVFrame &picture)
 {
-  return timestamp_from_pts_or_dts(picture->pts, picture->pkt_dts);
+  return timestamp_from_pts_or_dts(picture.pts, picture.pkt_dts);
 }
 
 static inline size_t ffmpeg_get_buffer_alignment()
@@ -49,11 +49,10 @@ static inline size_t ffmpeg_get_buffer_alignment()
   return align;
 }
 
-static inline void ffmpeg_copy_display_matrix(const AVStream *src, AVStream *dst)
+static inline void ffmpeg_copy_display_matrix(const AVStream &src, AVStream *dst)
 {
-  const AVPacketSideData *src_matrix = av_packet_side_data_get(src->codecpar->coded_side_data,
-                                                               src->codecpar->nb_coded_side_data,
-                                                               AV_PKT_DATA_DISPLAYMATRIX);
+  const AVPacketSideData *src_matrix = av_packet_side_data_get(
+      src.codecpar->coded_side_data, src.codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
   if (src_matrix != nullptr) {
     uint8_t *dst_matrix = (uint8_t *)av_memdup(src_matrix->data, src_matrix->size);
     av_packet_side_data_add(&dst->codecpar->coded_side_data,
@@ -65,12 +64,11 @@ static inline void ffmpeg_copy_display_matrix(const AVStream *src, AVStream *dst
   }
 }
 
-static inline int ffmpeg_get_video_rotation(const AVStream *stream)
+static inline int ffmpeg_get_video_rotation(const AVStream &stream)
 {
-  const AVPacketSideData *src_matrix = av_packet_side_data_get(
-      stream->codecpar->coded_side_data,
-      stream->codecpar->nb_coded_side_data,
-      AV_PKT_DATA_DISPLAYMATRIX);
+  const AVPacketSideData *src_matrix = av_packet_side_data_get(stream.codecpar->coded_side_data,
+                                                               stream.codecpar->nb_coded_side_data,
+                                                               AV_PKT_DATA_DISPLAYMATRIX);
   if (src_matrix != nullptr) {
     /* ffmpeg reports rotation in [-180..+180] range; our image rotation
      * uses different direction and [0..360] range. */
@@ -83,7 +81,7 @@ static inline int ffmpeg_get_video_rotation(const AVStream *stream)
   return 0;
 }
 
-static inline const enum AVPixelFormat *ffmpeg_get_pix_fmts(struct AVCodecContext *context,
+static inline const enum AVPixelFormat *ffmpeg_get_pix_fmts(const struct AVCodecContext *context,
                                                             const AVCodec *codec)
 {
   const enum AVPixelFormat *pix_fmts = nullptr;
@@ -92,8 +90,8 @@ static inline const enum AVPixelFormat *ffmpeg_get_pix_fmts(struct AVCodecContex
   return pix_fmts;
 }
 
-static inline const enum AVSampleFormat *ffmpeg_get_sample_fmts(struct AVCodecContext *context,
-                                                                const AVCodec *codec)
+static inline const enum AVSampleFormat *ffmpeg_get_sample_fmts(
+    const struct AVCodecContext *context, const AVCodec *codec)
 {
   const enum AVSampleFormat *sample_fmts = nullptr;
   avcodec_get_supported_config(
@@ -101,7 +99,7 @@ static inline const enum AVSampleFormat *ffmpeg_get_sample_fmts(struct AVCodecCo
   return sample_fmts;
 }
 
-static inline const int *ffmpeg_get_sample_rates(struct AVCodecContext *context,
+static inline const int *ffmpeg_get_sample_rates(const struct AVCodecContext *context,
                                                  const AVCodec *codec)
 {
   const int *sample_rates = nullptr;

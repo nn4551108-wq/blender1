@@ -29,12 +29,12 @@ GreasePencilComponent::~GreasePencilComponent()
 
 GeometryComponentPtr GreasePencilComponent::copy() const
 {
-  GreasePencilComponent *new_component = new GreasePencilComponent();
+  GreasePencilComponent &new_component = *new GreasePencilComponent();
   if (grease_pencil_ != nullptr) {
-    new_component->grease_pencil_ = BKE_grease_pencil_copy_for_eval(grease_pencil_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.grease_pencil_ = &BKE_grease_pencil_copy_for_eval(*grease_pencil_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void GreasePencilComponent::clear()
@@ -53,11 +53,11 @@ bool GreasePencilComponent::has_grease_pencil() const
   return grease_pencil_ != nullptr;
 }
 
-void GreasePencilComponent::replace(GreasePencil *grease_pencil, GeometryOwnershipType ownership)
+void GreasePencilComponent::replace(GreasePencil &grease_pencil, GeometryOwnershipType ownership)
 {
   BLI_assert(this->is_mutable());
   this->clear();
-  grease_pencil_ = grease_pencil;
+  grease_pencil_ = &grease_pencil;
   ownership_ = ownership;
 }
 
@@ -78,7 +78,7 @@ GreasePencil *GreasePencilComponent::get_for_write()
 {
   BLI_assert(this->is_mutable());
   if (ownership_ == GeometryOwnershipType::ReadOnly) {
-    grease_pencil_ = BKE_grease_pencil_copy_for_eval(grease_pencil_);
+    grease_pencil_ = &BKE_grease_pencil_copy_for_eval(*grease_pencil_);
     ownership_ = GeometryOwnershipType::Owned;
   }
   return grease_pencil_;
@@ -99,7 +99,7 @@ void GreasePencilComponent::ensure_owns_direct_data()
   BLI_assert(this->is_mutable());
   if (ownership_ != GeometryOwnershipType::Owned) {
     if (grease_pencil_) {
-      grease_pencil_ = BKE_grease_pencil_copy_for_eval(grease_pencil_);
+      grease_pencil_ = &BKE_grease_pencil_copy_for_eval(*grease_pencil_);
     }
     ownership_ = GeometryOwnershipType::Owned;
   }
@@ -116,7 +116,7 @@ std::optional<AttributeAccessor> GreasePencilComponent::attributes() const
 
 std::optional<MutableAttributeAccessor> GreasePencilComponent::attributes_for_write()
 {
-  GreasePencil *grease_pencil = this->get_for_write();
+  const GreasePencil *grease_pencil = this->get_for_write();
   return MutableAttributeAccessor(grease_pencil, greasepencil::get_attribute_accessor_functions());
 }
 

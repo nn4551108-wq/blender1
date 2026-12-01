@@ -49,30 +49,30 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(pimd, modifier);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  ParticleInstanceModifierData *pimd = reinterpret_cast<ParticleInstanceModifierData *>(md);
+  const ParticleInstanceModifierData &pimd = *reinterpret_cast<ParticleInstanceModifierData *>(md);
 
-  if (pimd->index_layer_name[0] != '\0' || pimd->value_layer_name[0] != '\0') {
-    r_cddata_masks->lmask |= CD_MASK_PROP_BYTE_COLOR;
+  if (pimd.index_layer_name[0] != '\0' || pimd.value_layer_name[0] != '\0') {
+    r_cddata_masks.lmask |= CD_MASK_PROP_BYTE_COLOR;
   }
 }
 
 static bool is_disabled(const Scene *scene, ModifierData *md, bool use_render_params)
 {
-  ParticleInstanceModifierData *pimd = reinterpret_cast<ParticleInstanceModifierData *>(md);
-  ParticleSystem *psys;
+  ParticleInstanceModifierData &pimd = *reinterpret_cast<ParticleInstanceModifierData *>(md);
+  const ParticleSystem *psys;
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the mesh is missing).
    *
    * In other cases it should be impossible to have a type mismatch.
    */
-  if (!pimd->ob || pimd->ob->type != OB_MESH) {
+  if (!pimd.ob || pimd.ob->type != OB_MESH) {
     return true;
   }
 
-  psys = static_cast<ParticleSystem *>(BLI_findlink(&pimd->ob->particlesystem, pimd->psys - 1));
+  psys = static_cast<ParticleSystem *>(BLI_findlink(&pimd.ob->particlesystem, pimd.psys - 1));
   if (psys == nullptr) {
     return true;
   }
@@ -80,10 +80,11 @@ static bool is_disabled(const Scene *scene, ModifierData *md, bool use_render_pa
   /* If the psys modifier is disabled we cannot use its data.
    * First look up the psys modifier from the object, then check if it is enabled.
    */
-  for (ModifierData &ob_md : pimd->ob->modifiers) {
+  for (ModifierData &ob_md : pimd.ob->modifiers) {
     if (ob_md.type == eModifierType_ParticleSystem) {
-      ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(&ob_md);
-      if (psmd->psys == psys) {
+      const ParticleSystemModifierData &psmd = reinterpret_cast<ParticleSystemModifierData &>(
+          ob_md);
+      if (psmd.psys == psys) {
         int required_mode;
 
         if (use_render_params) {
@@ -93,7 +94,7 @@ static bool is_disabled(const Scene *scene, ModifierData *md, bool use_render_pa
           required_mode = eModifierMode_Realtime;
         }
 
-        if (!BKE_modifier_is_enabled(scene, &ob_md, required_mode)) {
+        if (!BKE_modifier_is_enabled(scene, ob_md, required_mode)) {
           return true;
         }
 
@@ -105,46 +106,48 @@ static bool is_disabled(const Scene *scene, ModifierData *md, bool use_render_pa
   return false;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  ParticleInstanceModifierData *pimd = reinterpret_cast<ParticleInstanceModifierData *>(md);
-  if (pimd->ob != nullptr) {
+  const ParticleInstanceModifierData &pimd = reinterpret_cast<ParticleInstanceModifierData &>(md);
+  if (pimd.ob != nullptr) {
     DEG_add_object_relation(
-        ctx->node, pimd->ob, DEG_OB_COMP_TRANSFORM, "Particle Instance Modifier");
+        ctx.node, *pimd.ob, DEG_OB_COMP_TRANSFORM, "Particle Instance Modifier");
     DEG_add_object_relation(
-        ctx->node, pimd->ob, DEG_OB_COMP_GEOMETRY, "Particle Instance Modifier");
+        ctx.node, *pimd.ob, DEG_OB_COMP_GEOMETRY, "Particle Instance Modifier");
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  ParticleInstanceModifierData *pimd = reinterpret_cast<ParticleInstanceModifierData *>(md);
+  ParticleInstanceModifierData &pimd = reinterpret_cast<ParticleInstanceModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&pimd->ob), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&pimd.ob), IDWALK_CB_NOP);
 }
 
-static bool particle_skip(ParticleInstanceModifierData *pimd, ParticleSystem *psys, int p)
+static bool particle_skip(const ParticleInstanceModifierData &pimd,
+                          const ParticleSystem &psys,
+                          int p)
 {
-  const bool between = (psys->part->childtype == PART_CHILD_FACES);
-  ParticleData *pa;
+  const bool between = (psys.part->childtype == PART_CHILD_FACES);
+  const ParticleData *pa;
   int totpart, randp, minp, maxp;
 
-  if (p >= psys->totpart) {
-    ChildParticle *cpa = psys->child + (p - psys->totpart);
-    pa = psys->particles + (between ? cpa->pa[0] : cpa->parent);
+  if (p >= psys.totpart) {
+    const ChildParticle *cpa = psys.child + (p - psys.totpart);
+    pa = psys.particles + (between ? cpa->pa[0] : cpa->parent);
   }
   else {
-    pa = psys->particles + p;
+    pa = psys.particles + p;
   }
 
   if (pa) {
-    if (pa->alive == PARS_UNBORN && (pimd->flag & eParticleInstanceFlag_Unborn) == 0) {
+    if (pa->alive == PARS_UNBORN && (pimd.flag & eParticleInstanceFlag_Unborn) == 0) {
       return true;
     }
-    if (pa->alive == PARS_ALIVE && (pimd->flag & eParticleInstanceFlag_Alive) == 0) {
+    if (pa->alive == PARS_ALIVE && (pimd.flag & eParticleInstanceFlag_Alive) == 0) {
       return true;
     }
-    if (pa->alive == PARS_DEAD && (pimd->flag & eParticleInstanceFlag_Dead) == 0) {
+    if (pa->alive == PARS_DEAD && (pimd.flag & eParticleInstanceFlag_Dead) == 0) {
       return true;
     }
     if (pa->flag & (PARS_UNEXIST | PARS_NO_DISP)) {
@@ -152,20 +155,20 @@ static bool particle_skip(ParticleInstanceModifierData *pimd, ParticleSystem *ps
     }
   }
 
-  if (pimd->particle_amount == 1.0f) {
+  if (pimd.particle_amount == 1.0f) {
     /* Early output, all particles are to be instanced. */
     return false;
   }
 
   /* Randomly skip particles based on desired amount of visible particles. */
 
-  totpart = psys->totpart + psys->totchild;
+  totpart = psys.totpart + psys.totchild;
 
   /* TODO: make randomization optional? */
   randp = int(psys_frand(psys, 3578 + p) * totpart) % totpart;
 
-  minp = int(totpart * pimd->particle_offset) % (totpart + 1);
-  maxp = int(totpart * (pimd->particle_offset + pimd->particle_amount)) % (totpart + 1);
+  minp = int(totpart * pimd.particle_offset) % (totpart + 1);
+  maxp = int(totpart * (pimd.particle_offset + pimd.particle_amount)) % (totpart + 1);
 
   if (maxp > minp) {
     return randp < minp || randp >= maxp;
@@ -177,42 +180,42 @@ static bool particle_skip(ParticleInstanceModifierData *pimd, ParticleSystem *ps
   return true;
 }
 
-static void store_float_in_vcol(ColorGeometry4b *vcol, float float_value)
+static void store_float_in_vcol(ColorGeometry4b &vcol, float float_value)
 {
   const uchar value = unit_float_to_uchar_clamp(float_value);
-  vcol->r = vcol->g = vcol->b = value;
-  vcol->a = 1.0f;
+  vcol.r = vcol.g = vcol.b = value;
+  vcol.a = 1.0f;
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   Mesh *result;
-  ParticleInstanceModifierData *pimd = reinterpret_cast<ParticleInstanceModifierData *>(md);
+  ParticleInstanceModifierData &pimd = *reinterpret_cast<ParticleInstanceModifierData *>(md);
   Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   ParticleSimulationData sim;
   ParticleSystem *psys = nullptr;
-  ParticleData *pa = nullptr;
+  const ParticleData *pa = nullptr;
   int totvert, faces_num, totloop, totedge;
   int maxvert, maxpoly, maxloop, maxedge, part_end = 0, part_start;
   int k, p, p_skip;
   const uint track = uint(ctx->object->trackflag) % 3;
-  short trackneg, axis = pimd->axis;
+  short trackneg, axis = pimd.axis;
   float max_co = 0.0, min_co = 0.0, temp_co[3];
   float *size = nullptr;
   float spacemat[4][4];
-  const bool use_parents = pimd->flag & eParticleInstanceFlag_Parents;
-  const bool use_children = pimd->flag & eParticleInstanceFlag_Children;
+  const bool use_parents = pimd.flag & eParticleInstanceFlag_Parents;
+  const bool use_children = pimd.flag & eParticleInstanceFlag_Children;
   bool between;
 
   trackneg = ((ctx->object->trackflag > 2) ? 1 : 0);
 
-  if (pimd->ob == ctx->object) {
-    pimd->ob = nullptr;
+  if (pimd.ob == ctx->object) {
+    pimd.ob = nullptr;
     return mesh;
   }
 
-  if (pimd->ob) {
-    psys = static_cast<ParticleSystem *>(BLI_findlink(&pimd->ob->particlesystem, pimd->psys - 1));
+  if (pimd.ob) {
+    psys = static_cast<ParticleSystem *>(BLI_findlink(&pimd.ob->particlesystem, pimd.psys - 1));
     if (psys == nullptr || psys->totpart == 0) {
       return mesh;
     }
@@ -237,38 +240,38 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
   sim.depsgraph = ctx->depsgraph;
   sim.scene = scene;
-  sim.ob = pimd->ob;
+  sim.ob = pimd.ob;
   sim.psys = psys;
-  sim.psmd = psys_get_modifier(pimd->ob, psys);
+  sim.psmd = psys_get_modifier(pimd.ob, psys);
   between = (psys->part->childtype == PART_CHILD_FACES);
 
-  if (pimd->flag & eParticleInstanceFlag_UseSize) {
+  if (pimd.flag & eParticleInstanceFlag_UseSize) {
     float *si;
     si = size = MEM_new_array_zeroed<float>(part_end, __func__);
 
-    if (pimd->flag & eParticleInstanceFlag_Parents) {
+    if (pimd.flag & eParticleInstanceFlag_Parents) {
       for (p = 0, pa = psys->particles; p < psys->totpart; p++, pa++, si++) {
         *si = pa->size;
       }
     }
 
-    if (pimd->flag & eParticleInstanceFlag_Children) {
-      ChildParticle *cpa = psys->child;
+    if (pimd.flag & eParticleInstanceFlag_Children) {
+      const ChildParticle *cpa = psys->child;
 
       for (p = 0; p < psys->totchild; p++, cpa++, si++) {
-        *si = psys_get_child_size(psys, cpa, 0.0f, nullptr);
+        *si = psys_get_child_size(*psys, cpa, 0.0f, nullptr);
       }
     }
   }
 
-  switch (pimd->space) {
+  switch (pimd.space) {
     case eParticleInstanceSpace_World:
       /* particle states are in world space already */
       unit_m4(spacemat);
       break;
     case eParticleInstanceSpace_Local:
       /* get particle states in the particle object's local space */
-      invert_m4_m4(spacemat, pimd->ob->object_to_world().ptr());
+      invert_m4_m4(spacemat, pimd.ob->object_to_world().ptr());
       break;
     default:
       /* should not happen */
@@ -288,7 +291,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   maxedge = 0;
 
   for (p = part_start; p < part_end; p++) {
-    if (particle_skip(pimd, psys, p)) {
+    if (particle_skip(pimd, *psys, p)) {
       continue;
     }
 
@@ -298,7 +301,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     maxedge += totedge;
   }
 
-  psys_sim_data_init(&sim);
+  psys_sim_data_init(sim);
 
   if (psys->flag & (PSYS_HAIR_DONE | PSYS_KEYED) || psys->pointcache->flag & PTCACHE_BAKED) {
     if (const std::optional<Bounds<float3>> bounds = mesh->bounds_min_max()) {
@@ -307,7 +310,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     }
   }
 
-  result = BKE_mesh_new_nomain_from_template(mesh, maxvert, maxedge, maxpoly, maxloop);
+  result = &BKE_mesh_new_nomain_from_template(*mesh, maxvert, maxedge, maxpoly, maxloop);
 
   const OffsetIndices orig_faces = mesh->faces();
   const Span<int> orig_corner_verts = mesh->corner_verts();
@@ -319,10 +322,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   MutableSpan<int> corner_edges = result->corner_edges_for_write();
   bke::MutableAttributeAccessor attributes = result->attributes_for_write();
   bke::SpanAttributeWriter mloopcols_index =
-      attributes.lookup_or_add_for_write_span<ColorGeometry4b>(pimd->index_layer_name,
+      attributes.lookup_or_add_for_write_span<ColorGeometry4b>(pimd.index_layer_name,
                                                                bke::AttrDomain::Corner);
   bke::SpanAttributeWriter mloopcols_value =
-      attributes.lookup_or_add_for_write_span<ColorGeometry4b>(pimd->value_layer_name,
+      attributes.lookup_or_add_for_write_span<ColorGeometry4b>(pimd.value_layer_name,
                                                                bke::AttrDomain::Corner);
 
   bke::LegacyMeshInterpolator vert_interp(*mesh, *result, bke::AttrDomain::Point);
@@ -342,10 +345,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   for (p = part_start, p_skip = 0; p < part_end; p++) {
     float prev_dir[3];
     float frame[4]; /* frame orientation quaternion */
-    float p_random = psys_frand(psys, 77091 + 283 * p);
+    float p_random = psys_frand(*psys, 77091 + 283 * p);
 
     /* skip particle? */
-    if (particle_skip(pimd, psys, p)) {
+    if (particle_skip(pimd, *psys, p)) {
       continue;
     }
 
@@ -372,18 +375,18 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
       /* get particle state */
       if ((psys->flag & (PSYS_HAIR_DONE | PSYS_KEYED) || psys->pointcache->flag & PTCACHE_BAKED) &&
-          (pimd->flag & eParticleInstanceFlag_Path))
+          (pimd.flag & eParticleInstanceFlag_Path))
       {
         float ran = 0.0f;
-        if (pimd->random_position != 0.0f) {
-          ran = pimd->random_position * BLI_hash_frand(psys->seed + p);
+        if (pimd.random_position != 0.0f) {
+          ran = pimd.random_position * BLI_hash_frand(psys->seed + p);
         }
 
-        if (pimd->flag & eParticleInstanceFlag_KeepShape) {
-          state.time = pimd->position * (1.0f - ran);
+        if (pimd.flag & eParticleInstanceFlag_KeepShape) {
+          state.time = pimd.position * (1.0f - ran);
         }
         else {
-          state.time = (positions[vindex][axis] - min_co) / (max_co - min_co) * pimd->position *
+          state.time = (positions[vindex][axis] - min_co) / (max_co - min_co) * pimd.position *
                        (1.0f - ran);
 
           if (trackneg) {
@@ -406,18 +409,19 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
             pa = psys->particles + p;
           }
           else {
-            ChildParticle *cpa = psys->child + (p - psys->totpart);
+            const ChildParticle *cpa = psys->child + (p - psys->totpart);
             pa = psys->particles + (between ? cpa->pa[0] : cpa->parent);
           }
-          psys_mat_hair_to_global(sim.ob, sim.psmd->mesh_final, sim.psys->part->from, pa, hairmat);
+          psys_mat_hair_to_global(
+              *sim.ob, sim.psmd->mesh_final, sim.psys->part->from, pa, hairmat);
           copy_m3_m4(mat, hairmat);
           /* to quaternion */
           mat3_to_quat(frame, mat);
 
-          if (pimd->rotation > 0.0f || pimd->random_rotation > 0.0f) {
+          if (pimd.rotation > 0.0f || pimd.random_rotation > 0.0f) {
             float angle = 2.0f * M_PI *
-                          (pimd->rotation +
-                           pimd->random_rotation * (psys_frand(psys, 19957323 + p) - 0.5f));
+                          (pimd.rotation +
+                           pimd.random_rotation * (psys_frand(*psys, 19957323 + p) - 0.5f));
             const float eul[3] = {0.0f, 0.0f, angle};
             float rot[4];
 
@@ -461,11 +465,11 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       }
       else {
         state.time = -1.0;
-        psys_get_particle_state(&sim, p, &state, true);
+        psys_get_particle_state(sim, p, state, true);
       }
 
       mul_qt_v3(state.rot, positions[vindex]);
-      if (pimd->flag & eParticleInstanceFlag_UseSize) {
+      if (pimd.flag & eParticleInstanceFlag_UseSize) {
         mul_v3_fl(positions[vindex], size[p]);
       }
       add_v3_v3(positions[vindex], state.co);
@@ -502,12 +506,12 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
           const int vert = corner_verts[dst_corner_i];
           if (mloopcols_index) {
             const int part_index = vert_part_index[vert];
-            store_float_in_vcol(&mloopcols_index.span[dst_corner_i],
+            store_float_in_vcol(mloopcols_index.span[dst_corner_i],
                                 float(part_index) / float(psys->totpart - 1));
           }
           if (mloopcols_value) {
             const float part_value = vert_part_value[vert];
-            store_float_in_vcol(&mloopcols_value.span[dst_corner_i], part_value);
+            store_float_in_vcol(mloopcols_value.span[dst_corner_i], part_value);
           }
         }
       }
@@ -515,7 +519,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     p_skip++;
   }
 
-  psys_sim_data_free(&sim);
+  psys_sim_data_free(sim);
 
   if (size) {
     MEM_delete(size);
@@ -536,15 +540,15 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  PointerRNA particle_obj_ptr = RNA_pointer_get(ptr, "object");
+  PointerRNA particle_obj_ptr = RNA_pointer_get(&ptr, "object");
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (particle_obj_ptr) {
-    layout.prop_search(ptr,
+    layout.prop_search(&ptr,
                        "particle_system",
                        &particle_obj_ptr,
                        "particle_systems",
@@ -552,33 +556,33 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
                        ICON_NONE);
   }
   else {
-    layout.prop(ptr, "particle_system_index", UI_ITEM_NONE, IFACE_("Particle System"), ICON_NONE);
+    layout.prop(&ptr, "particle_system_index", UI_ITEM_NONE, IFACE_("Particle System"), ICON_NONE);
   }
 
   layout.separator();
 
   ui::Layout *row = &layout.row(true, IFACE_("Create Instances"));
-  row->prop(ptr, "use_normal", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "use_children", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "use_size", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_normal", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_children", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_size", toggles_flag, std::nullopt, ICON_NONE);
 
   row = &layout.row(true, IFACE_("Show"));
-  row->prop(ptr, "show_alive", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "show_dead", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "show_unborn", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_alive", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_dead", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "show_unborn", toggles_flag, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr,
+  layout.prop(&ptr,
               "particle_amount",
               UI_ITEM_NONE,
               CTX_IFACE_(BLT_I18NCONTEXT_COUNTABLE, "Amount"),
               ICON_NONE);
-  layout.prop(ptr, "particle_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+  layout.prop(&ptr, "particle_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
 
   layout.separator();
 
-  layout.prop(ptr, "space", UI_ITEM_NONE, IFACE_("Coordinate Space"), ICON_NONE);
+  layout.prop(&ptr, "space", UI_ITEM_NONE, IFACE_("Coordinate Space"), ICON_NONE);
   row = &layout.row(true);
-  row->prop(ptr, "axis", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "axis", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -587,7 +591,7 @@ static void path_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_path", UI_ITEM_NONE, IFACE_("Create Along Paths"), ICON_NONE);
 }
@@ -597,7 +601,7 @@ static void path_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -618,7 +622,7 @@ static void layers_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
 
@@ -631,9 +635,9 @@ static void layers_panel_draw(const bContext * /*C*/, Panel *panel)
       ptr, "value_layer_name", &obj_data_ptr, "vertex_colors", IFACE_("Value"), ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_ParticleInstance, panel_draw);
   modifier_subpanel_register(
       region_type, "paths", "", path_panel_draw_header, path_panel_draw, panel_type);

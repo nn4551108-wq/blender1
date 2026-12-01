@@ -20,7 +20,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeInputPosition"_ustr, GEO_NODE_INPUT_POSITION);
+  geo_node_type_base(ntype, "GeometryNodeInputPosition"_ustr, GEO_NODE_INPUT_POSITION);
   ntype.ui_name = "Position";
   ntype.ui_description = "Retrieve a vector indicating the location of each element";
   ntype.enum_name_legacy = "POSITION";

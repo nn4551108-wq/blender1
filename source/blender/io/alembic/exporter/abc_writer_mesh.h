@@ -54,26 +54,27 @@ class ABCGenericMeshWriter : public ABCAbstractWriter {
 
   void create_alembic_objects(const HierarchyContext *context) override;
   Alembic::Abc::OObject get_alembic_object() const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 
  protected:
   bool is_supported(const HierarchyContext *context) const override;
   void do_write(HierarchyContext &context) override;
 
   virtual Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) = 0;
-  virtual void free_export_mesh(Mesh *mesh);
+  virtual void free_export_mesh(Mesh *mesh) const;
 
   virtual bool export_as_subdivision_surface(Object *ob_eval) const;
 
  private:
-  void write_mesh(HierarchyContext &context, Mesh *mesh);
-  void write_subd(HierarchyContext &context, Mesh *mesh);
-  template<typename Schema> void write_face_sets(Object *object, Mesh *mesh, Schema &schema);
+  void write_mesh(const HierarchyContext &context, const Mesh &mesh);
+  void write_subd(HierarchyContext &context, const Mesh &mesh);
+  template<typename Schema>
+  void write_face_sets(const Object *object, const Mesh &mesh, Schema &schema);
 
-  void write_arb_geo_params(Mesh *mesh, const Object &object, const size_t num_geom_samples);
-  void get_geo_groups(Object *object,
-                      Mesh *mesh,
-                      std::map<std::string, std::vector<int32_t>> &geo_groups);
+  void write_arb_geo_params(const Mesh &mesh, const Object &object, const size_t num_geom_samples);
+  void get_geo_groups(const Object *object,
+                      const Mesh &mesh,
+                      std::map<std::string, std::vector<int32_t>> &geo_groups) const;
 
   AttributeParamMaps &get_attribute_param_maps();
 };

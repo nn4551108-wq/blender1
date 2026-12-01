@@ -50,13 +50,13 @@ std::unique_ptr<DepsgraphRelationBuilder> CompositorBuilderPipeline::construct_r
 
 void CompositorBuilderPipeline::build_nodes(DepsgraphNodeBuilder &node_builder)
 {
-  node_builder.build_scene_render(scene_, view_layer_);
+  node_builder.build_scene_render(*scene_, view_layer_);
   node_builder.build_scene_compositor(scene_);
 }
 
 void CompositorBuilderPipeline::build_relations(DepsgraphRelationBuilder &relation_builder)
 {
-  relation_builder.build_scene_render(scene_, view_layer_);
+  relation_builder.build_scene_render(*scene_, view_layer_);
   relation_builder.build_scene_compositor(scene_);
 }
 

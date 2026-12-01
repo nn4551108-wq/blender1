@@ -48,7 +48,7 @@ struct BObjectInfo {
 struct PopulateContext {
   PopulateContext(Depsgraph *depsgraph,
                   Main *bmain,
-                  Scene *scene,
+                  Scene &scene,
                   const View3D *view3d,
                   const pxr::SdfPath &root_path,
                   bool use_materialx,
@@ -60,7 +60,7 @@ struct PopulateContext {
                   const Set<pxr::SdfPath> &current_paths)
       : depsgraph(depsgraph),
         bmain(bmain),
-        scene(scene),
+        scene(&scene),
         view3d(view3d),
         root_path(root_path),
         use_materialx(use_materialx),
@@ -113,14 +113,14 @@ struct PopulateContext {
   Map<const Object *, int> nonmesh_instance_count;
 
   /* Path naming scheme for each prim. */
-  pxr::SdfPath object_prim_id(const Object *object) const;
-  pxr::SdfPath submesh_prim_id(const Object *object, int submesh_index) const;
-  pxr::SdfPath hair_prim_id(const Object *object, const ParticleSystem *psys) const;
-  pxr::SdfPath material_prim_id(const Material *material) const;
+  pxr::SdfPath object_prim_id(const Object &object) const;
+  pxr::SdfPath submesh_prim_id(const Object &object, int submesh_index) const;
+  pxr::SdfPath hair_prim_id(const Object &object, const ParticleSystem *psys) const;
+  pxr::SdfPath material_prim_id(const Material &material) const;
   pxr::SdfPath instancer_prim_id() const;
-  pxr::SdfPath instancer_proto_root(const Object *source) const;
-  pxr::SdfPath instancer_proto_submesh(const Object *source, int submesh_index) const;
-  pxr::SdfPath instance_clone_prim_id(const Object *source, int instance_index) const;
+  pxr::SdfPath instancer_proto_root(const Object &source) const;
+  pxr::SdfPath instancer_proto_submesh(const Object &source, int submesh_index) const;
+  pxr::SdfPath instance_clone_prim_id(const Object &source, int instance_index) const;
 
   /* Look up or build the emitted material. */
   const EmittedMaterial *get_or_create_material(const Material *material);
@@ -141,7 +141,7 @@ struct PopulateContext {
                         const pxr::GfMatrix4d &geometry_xform = pxr::GfMatrix4d(1.0));
 
   /* `instancedBy` data source binding `source` object prototype subtree to the instancer. */
-  pxr::HdContainerDataSourceHandle proto_instanced_by(const Object *source) const;
+  pxr::HdContainerDataSourceHandle proto_instanced_by(const Object &source) const;
 
   /* Add instance of a prototype for `source` object. */
   void add_instance(const Object *source, const float dupli_mat[4][4]);

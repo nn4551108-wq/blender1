@@ -28,13 +28,13 @@ static void vertex_buffer_fetch_mode(ColorType color)
   GPUOffScreen *offscreen = GPU_offscreen_create(
       Size, Size, false, TextureFormat::SFLOAT_32_32_32_32, usage, false, nullptr);
   BLI_assert(offscreen != nullptr);
-  GPU_offscreen_bind(offscreen, false);
-  gpu::Texture *color_texture = GPU_offscreen_color_texture(offscreen);
-  GPU_texture_clear(color_texture, GPU_DATA_FLOAT, float4(1.0f, 2.0f, 3.0f, 0.0f));
+  GPU_offscreen_bind(*offscreen, false);
+  gpu::Texture *color_texture = GPU_offscreen_color_texture(*offscreen);
+  GPU_texture_clear(*color_texture, GPU_DATA_FLOAT, float4(1.0f, 2.0f, 3.0f, 0.0f));
 
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "color", attr_type);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "color", attr_type);
 
   struct Vert {
     float2 pos;
@@ -46,15 +46,15 @@ static void vertex_buffer_fetch_mode(ColorType color)
       Vert{float2(-1.0, 3.0), color},
   };
 
-  VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, data.size());
+  VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, data.size());
 
   for (int i : IndexRange(data.size())) {
     GPU_vertbuf_vert_set(vbo, i, &data[i]);
   }
 
-  Batch *batch = GPU_batch_create_ex(GPU_PRIM_TRIS, vbo, nullptr, GPU_BATCH_OWNS_VBO);
-  GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_FLAT_COLOR);
+  Batch &batch = GPU_batch_create_ex(GPU_PRIM_TRIS, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  GPU_batch_program_set_builtin(&batch, GPU_SHADER_3D_FLAT_COLOR);
   GPU_batch_draw(batch);
 
   GPU_offscreen_unbind(offscreen, false);
@@ -63,7 +63,7 @@ static void vertex_buffer_fetch_mode(ColorType color)
   /* Read back data and perform some basic tests. */
   Vector<float4> read_data(Size * Size);
 
-  GPU_offscreen_read_color(offscreen, GPU_DATA_FLOAT, read_data.data());
+  GPU_offscreen_read_color(*offscreen, GPU_DATA_FLOAT, read_data.data());
 
   /* Do integer comparison to avoid floating point inaccuracies from each conversion steps. */
   if constexpr (std::is_same_v<ColorType, char4_norm> || std::is_same_v<ColorType, short2_norm> ||
@@ -87,8 +87,8 @@ static void vertex_buffer_fetch_mode(ColorType color)
     static_assert(false, "Missing implementation");
   }
 
-  GPU_batch_discard(batch);
-  GPU_offscreen_free(offscreen);
+  GPU_batch_discard(&batch);
+  GPU_offscreen_free(*offscreen);
 }
 
 static void test_vertex_buffer_fetch_mode__GPU_COMP_I8__GPU_FETCH_INT_TO_FLOAT_UNIT()
@@ -133,8 +133,8 @@ GPU_TEST(vertex_buffer_fetch_mode__GPU_COMP_F32__GPU_FETCH_FLOAT);
 static void test_vertex_buffer_copy_sub()
 {
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
   struct Vert {
     float2 pos;
@@ -142,8 +142,8 @@ static void test_vertex_buffer_copy_sub()
   };
 
   /* Create source vertex buffer with known data. */
-  VertBuf *src_vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*src_vbo, 4);
+  VertBuf &src_vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(src_vbo, 4);
 
   Vert src_data[4] = {
       {float2(-1.0, -1.0), float4(0.0, 0.0, 0.0, 1.0)},
@@ -157,8 +157,8 @@ static void test_vertex_buffer_copy_sub()
   GPU_vertbuf_use(src_vbo);
 
   /* Create destination vertex buffer, pre-filled with sentinel data. */
-  VertBuf *dst_vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*dst_vbo, 4);
+  VertBuf &dst_vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(dst_vbo, 4);
 
   Vert dest_data[4] = {
       {float2(-2.0, -2.0), float4(0.0, 0.0, 0.0, 0.0)},
@@ -172,7 +172,7 @@ static void test_vertex_buffer_copy_sub()
   GPU_vertbuf_use(dst_vbo);
 
   /* Copy vertices [1, 3) from the source buffer to [0, 2) of the destination buffer. */
-  dst_vbo->copy_sub(*src_vbo, 1, 0, 2);
+  dst_vbo.copy_sub(src_vbo, 1, 0, 2);
 
   /* Read back and validate content. */
   Vert read_data[4];
@@ -186,8 +186,8 @@ static void test_vertex_buffer_copy_sub()
     EXPECT_EQ(read_data[i].color, dest_data[i].color);
   }
 
-  GPU_vertbuf_discard(dst_vbo);
-  GPU_vertbuf_discard(src_vbo);
+  GPU_vertbuf_discard(&dst_vbo);
+  GPU_vertbuf_discard(&src_vbo);
 }
 
 GPU_TEST(vertex_buffer_copy_sub);

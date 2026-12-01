@@ -54,9 +54,9 @@ GrayImage *ImagePyramid::getLevel(int l)
   return _levels[l];
 }
 
-float ImagePyramid::pixel(int x, int y, int level)
+float ImagePyramid::pixel(int x, int y, int level) const
 {
-  GrayImage *img = _levels[level];
+  const GrayImage *img = _levels[level];
   if (0 == level) {
     return img->pixel(x, y);
   }
@@ -105,12 +105,12 @@ float ImagePyramid::pixel(int x, int y, int level)
   return (1.0f / float(1 << (2 * level))) * (C * P1 + D * P2);
 }
 
-int ImagePyramid::width(int level)
+int ImagePyramid::width(int level) const
 {
   return _levels[level]->width();
 }
 
-int ImagePyramid::height(int level)
+int ImagePyramid::height(int level) const
 {
   return _levels[level]->height();
 }
@@ -153,7 +153,7 @@ void GaussianPyramid::BuildPyramid(GrayImage *level0, uint nbLevels)
       GrayImage *img = new GrayImage(w, h);
       for (uint y = 0; y < h; ++y) {
         for (uint x = 0; x < w; ++x) {
-          float v = gf.getSmoothedPixel<GrayImage>(pLevel, 2 * x, 2 * y);
+          float v = gf.getSmoothedPixel<GrayImage>(*pLevel, 2 * x, 2 * y);
           img->setPixel(x, y, v);
         }
       }
@@ -168,7 +168,7 @@ void GaussianPyramid::BuildPyramid(GrayImage *level0, uint nbLevels)
       GrayImage *img = new GrayImage(w, h);
       for (uint y = 0; y < h; ++y) {
         for (uint x = 0; x < w; ++x) {
-          float v = gf.getSmoothedPixel<GrayImage>(pLevel, 2 * x, 2 * y);
+          float v = gf.getSmoothedPixel<GrayImage>(*pLevel, 2 * x, 2 * y);
           img->setPixel(x, y, v);
         }
       }

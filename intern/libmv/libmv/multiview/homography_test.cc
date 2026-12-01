@@ -68,7 +68,7 @@ TEST(Homography2DTest, Rotation45AndTranslationXY) {
   }
 
   Mat3 homography_mat;
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, homography_mat));
   VLOG(1) << "Mat Homography2D ";
   VLOG(1) << homography_mat;
   VLOG(1) << "Mat GT ";
@@ -97,17 +97,17 @@ TEST(Homography2DTest, AffineGeneral4) {
   }
 
   Mat3 homography_mat;
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, homography_mat));
   VLOG(1) << "Mat Homography2D";
   VLOG(1) << homography_mat;
   CheckHomography2DTransform(homography_mat, x1, x2);
 
   // Test with euclidean coordinates
   Mat eX1, eX2;
-  HomogeneousToEuclidean(x1, &eX1);
-  HomogeneousToEuclidean(x2, &eX2);
+  HomogeneousToEuclidean(x1, eX1);
+  HomogeneousToEuclidean(x2, eX2);
   homography_mat.setIdentity();
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(eX1, eX2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(eX1, eX2, homography_mat));
 
   VLOG(1) << "Mat Homography2D ";
   VLOG(1) << homography_mat;
@@ -134,7 +134,7 @@ TEST(Homography2DTest, AffineGeneral5) {
   }
 
   Mat3 homography_mat;
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, homography_mat));
 
   VLOG(1) << "Mat Homography2D ";
   VLOG(1) << homography_mat;
@@ -142,10 +142,10 @@ TEST(Homography2DTest, AffineGeneral5) {
 
   // Test with euclidean coordinates
   Mat eX1, eX2;
-  HomogeneousToEuclidean(x1, &eX1);
-  HomogeneousToEuclidean(x2, &eX2);
+  HomogeneousToEuclidean(x1, eX1);
+  HomogeneousToEuclidean(x2, eX2);
   homography_mat.setIdentity();
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(eX1, eX2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(eX1, eX2, homography_mat));
 
   VLOG(1) << "Mat Homography2D ";
   VLOG(1) << homography_mat;
@@ -172,7 +172,7 @@ TEST(Homography2DTest, HomographyGeneral) {
   }
 
   Mat3 homography_mat;
-  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography2DFromCorrespondencesLinear(x1, x2, homography_mat));
 
   VLOG(1) << "Mat Homography2D ";
   VLOG(1) << homography_mat;
@@ -228,7 +228,7 @@ TEST(Homography3DTest, RotationAndTranslationXYZ) {
   }
 
   Mat4 homography_mat;
-  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, homography_mat));
 
   VLOG(1) << "Mat Homography3D " << homography_mat;
   VLOG(1) << "Mat GT " << M;
@@ -257,7 +257,7 @@ TEST(Homography3DTest, AffineGeneral) {
   }
 
   Mat4 homography_mat;
-  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, homography_mat));
   VLOG(1) << "Mat Homography3D ";
   VLOG(1) << homography_mat;
   EXPECT_MATRIX_NEAR(homography_mat, m, 1e-8);
@@ -285,7 +285,7 @@ TEST(Homography3DTest, HomographyGeneral) {
   }
 
   Mat4 homography_mat;
-  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, &homography_mat));
+  EXPECT_TRUE(Homography3DFromCorrespondencesLinear(x1, x2, homography_mat));
   VLOG(1) << "Mat Homography3D";
   VLOG(1) << homography_mat;
   EXPECT_MATRIX_NEAR(homography_mat, m, 1e-8);

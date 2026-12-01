@@ -169,7 +169,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Float>("Size"_ustr).default_value(1.0f).min(0.0f).subtype(PROP_DISTANCE);
   b.add_input<decl::Font>("Font"_ustr)
       .default_value_fn(
-          [](const bNode & /*node*/) { return id_cast<ID *>(BKE_vfont_builtin_ensure()); })
+          [](const bNode & /*node*/) { return id_cast<ID *>(&BKE_vfont_builtin_ensure()); })
       .optional_label();
   {
     auto &p = b.add_panel("Alignment"_ustr).default_closed(true);
@@ -211,11 +211,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   /* Still used for forward compatibility. */
-  NodeGeometryStringToCurves *data = MEM_new<NodeGeometryStringToCurves>(__func__);
-  node->storage = data;
+  NodeGeometryStringToCurves &data = *MEM_new<NodeGeometryStringToCurves>(__func__);
+  node->storage = &data;
 }
 
-static float3 get_pivot_point(GeoNodeExecParams &params, bke::CurvesGeometry &curves)
+static float3 get_pivot_point(const GeoNodeExecParams &params, const bke::CurvesGeometry &curves)
 {
   const GeometryNodeStringToCurvesPivotMode pivot_mode =
       params.get_input<GeometryNodeStringToCurvesPivotMode>("Pivot Point"_ustr);
@@ -355,7 +355,7 @@ static std::optional<TextLayout> get_text_layout(GeoNodeExecParams &params)
   layout.positions.reserve(text_len);
 
   for (const int i : IndexRange(text_len)) {
-    CharTrans &ct = chartransdata[i];
+    const CharTrans &ct = chartransdata[i];
     layout.positions.append(ct.offset * layout.final_font_size);
 
     if (ct.is_overflow && (cu.overflow == CU_OVERFLOW_TRUNCATE)) {
@@ -370,7 +370,7 @@ static std::optional<TextLayout> get_text_layout(GeoNodeExecParams &params)
   if (params.anonymous_attribute_output_is_required("Line"_ustr)) {
     layout.line_numbers.reinitialize(layout.positions.size());
     for (const int i : layout.positions.index_range()) {
-      CharTrans &ct = chartransdata[i];
+      const CharTrans &ct = chartransdata[i];
       layout.line_numbers[i] = ct.linenr;
     }
   }
@@ -378,7 +378,7 @@ static std::optional<TextLayout> get_text_layout(GeoNodeExecParams &params)
   if (params.anonymous_attribute_output_is_required("Word"_ustr)) {
     layout.word_numbers.reinitialize(layout.positions.size());
     for (const int i : layout.positions.index_range()) {
-      CharTrans &ct = chartransdata[i];
+      const CharTrans &ct = chartransdata[i];
       layout.word_numbers[i] = ct.wordnr;
     }
   }
@@ -419,7 +419,7 @@ static Map<int, int> create_curve_instances(GeoNodeExecParams &params,
 
     const float2 char_offset = {0, 0};
     BKE_vfont_char_build(
-        cu, &cu.nurb, layout.char_codes[i], &charinfo, false, char_offset, 0, i, 1);
+        cu, &cu.nurb, layout.char_codes[i], charinfo, false, char_offset, 0, i, 1);
     Curves *curves_id = bke::curve_legacy_to_curves(cu);
     if (curves_id == nullptr) {
       if (pivot_required) {
@@ -473,9 +473,9 @@ static void add_instances_from_handles(bke::Instances &instances,
   });
 }
 
-static void create_attributes(GeoNodeExecParams &params,
+static void create_attributes(const GeoNodeExecParams &params,
                               const TextLayout &layout,
-                              bke::Instances &instances)
+                              const bke::Instances &instances)
 {
   MutableAttributeAccessor attributes = instances.attributes_for_write();
 
@@ -548,7 +548,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeStringToCurves"_ustr, GEO_NODE_STRING_TO_CURVES);
+  geo_node_type_base(ntype, "GeometryNodeStringToCurves"_ustr, GEO_NODE_STRING_TO_CURVES);
   ntype.ui_name = "String to Curves";
   ntype.ui_description =
       "Generate a paragraph of text with a specific font, using a curve instance to store each "

@@ -118,33 +118,33 @@ static NavigateGizmoInfo *navigate_params_from_space_type(short space_type)
   }
 }
 
-static bool WIDGETGROUP_navigate_poll(const bContext *C, wmGizmoGroupType * /*gzgt*/)
+static bool WIDGETGROUP_navigate_poll(const bContext *C, wmGizmoGroupType & /*gzgt*/)
 {
   if ((U.uiflag & USER_SHOW_GIZMO_NAVIGATE) == 0) {
     return false;
   }
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
   if (area == nullptr) {
     return false;
   }
   switch (area->spacetype) {
     case SPACE_SEQ: {
-      const SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
-      if (sseq->gizmo_flag & (SEQ_GIZMO_HIDE | SEQ_GIZMO_HIDE_NAVIGATE)) {
+      const SpaceSeq &sseq = *area->spacedata.first_as<SpaceSeq>();
+      if (sseq.gizmo_flag & (SEQ_GIZMO_HIDE | SEQ_GIZMO_HIDE_NAVIGATE)) {
         return false;
       }
       break;
     }
     case SPACE_IMAGE: {
-      const SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-      if (sima->gizmo_flag & (SI_GIZMO_HIDE | SI_GIZMO_HIDE_NAVIGATE)) {
+      const SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+      if (sima.gizmo_flag & (SI_GIZMO_HIDE | SI_GIZMO_HIDE_NAVIGATE)) {
         return false;
       }
       break;
     }
     case SPACE_CLIP: {
-      const SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-      if (sc->gizmo_flag & (SCLIP_GIZMO_HIDE | SCLIP_GIZMO_HIDE_NAVIGATE)) {
+      const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+      if (sc.gizmo_flag & (SCLIP_GIZMO_HIDE | SCLIP_GIZMO_HIDE_NAVIGATE)) {
         return false;
       }
       break;
@@ -153,37 +153,37 @@ static bool WIDGETGROUP_navigate_poll(const bContext *C, wmGizmoGroupType * /*gz
   return true;
 }
 
-static void WIDGETGROUP_navigate_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_navigate_setup(const bContext * /*C*/, wmGizmoGroup &gzgroup)
 {
   NavigateWidgetGroup *navgroup = MEM_new_zeroed<NavigateWidgetGroup>(__func__);
 
   const NavigateGizmoInfo *navigate_params = navigate_params_from_space_type(
-      gzgroup->type->gzmap_params.spaceid);
+      gzgroup.type->gzmap_params.spaceid);
 
   for (int i = 0; i < GZ_INDEX_TOTAL; i++) {
-    const NavigateGizmoInfo *info = &navigate_params[i];
-    navgroup->gz_array[i] = WM_gizmo_new(info->gizmo, gzgroup, nullptr);
-    wmGizmo *gz = navgroup->gz_array[i];
-    gz->flag |= WM_GIZMO_MOVE_CURSOR | WM_GIZMO_DRAW_MODAL;
+    const NavigateGizmoInfo &info = navigate_params[i];
+    navgroup->gz_array[i] = &WM_gizmo_new(info.gizmo, gzgroup, nullptr);
+    wmGizmo &gz = *navgroup->gz_array[i];
+    gz.flag |= WM_GIZMO_MOVE_CURSOR | WM_GIZMO_DRAW_MODAL;
 
-    gz->color[3] = 0.0f;
-    gz->color_hi[3] = 0.0f;
+    gz.color[3] = 0.0f;
+    gz.color_hi[3] = 0.0f;
 
     /* may be overwritten later */
-    gz->scale_basis = (GIZMO_SIZE * GIZMO_MINI_FAC) / 2;
-    if (info->icon != 0) {
-      PropertyRNA *prop = RNA_struct_find_property(gz->ptr, "icon");
-      RNA_property_enum_set(gz->ptr, prop, info->icon);
+    gz.scale_basis = (GIZMO_SIZE * GIZMO_MINI_FAC) / 2;
+    if (info.icon != 0) {
+      PropertyRNA *prop = RNA_struct_find_property(gz.ptr, "icon");
+      RNA_property_enum_set(gz.ptr, prop, info.icon);
       RNA_enum_set(
-          gz->ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_OUTLINE | ED_GIZMO_BUTTON_SHOW_BACKDROP);
+          gz.ptr, "draw_options", ED_GIZMO_BUTTON_SHOW_OUTLINE | ED_GIZMO_BUTTON_SHOW_BACKDROP);
     }
 
-    wmOperatorType *ot = WM_operatortype_find(info->opname, false);
+    wmOperatorType *ot = WM_operatortype_find(info.opname, false);
 #ifdef WITH_PYTHON
     if (ot != nullptr)
 #endif
     {
-      WM_gizmo_operator_set(gz, 0, ot, nullptr);
+      WM_gizmo_operator_set(gz, 0, *ot, nullptr);
     }
   }
 
@@ -192,68 +192,68 @@ static void WIDGETGROUP_navigate_setup(const bContext * /*C*/, wmGizmoGroup *gzg
     int gz_ids[] = {GZ_INDEX_ZOOM};
     for (int i = 0; i < ARRAY_SIZE(gz_ids); i++) {
       wmGizmo *gz = navgroup->gz_array[gz_ids[i]];
-      wmGizmoOpElem *gzop = WM_gizmo_operator_get(gz, 0);
-      RNA_boolean_set(&gzop->ptr, "use_cursor_init", false);
+      wmGizmoOpElem &gzop = *WM_gizmo_operator_get(gz, 0);
+      RNA_boolean_set(&gzop.ptr, "use_cursor_init", false);
     }
   }
 
-  gzgroup->customdata = navgroup;
+  gzgroup.customdata = navgroup;
 }
 
-static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  NavigateWidgetGroup *navgroup = static_cast<NavigateWidgetGroup *>(gzgroup->customdata);
-  ARegion *region = CTX_wm_region(C);
+  NavigateWidgetGroup &navgroup = *static_cast<NavigateWidgetGroup *>(gzgroup.customdata);
+  ARegion &region = *CTX_wm_region(*C);
 
-  const rcti *rect_visible = ED_region_visible_rect(region);
+  const rcti &rect_visible = ED_region_visible_rect(region);
 
-  if ((navgroup->state.rect_visible.xmax == rect_visible->xmax) &&
-      (navgroup->state.rect_visible.ymax == rect_visible->ymax))
+  if ((navgroup.state.rect_visible.xmax == rect_visible.xmax) &&
+      (navgroup.state.rect_visible.ymax == rect_visible.ymax))
   {
     return;
   }
 
-  navgroup->state.rect_visible = *rect_visible;
+  navgroup.state.rect_visible = rect_visible;
 
   const float icon_size = GIZMO_SIZE;
   const float icon_offset_mini = icon_size * GIZMO_MINI_OFFSET_FAC * UI_SCALE_FAC;
   const float co[2] = {
-      roundf(rect_visible->xmax - (icon_offset_mini * 0.75f)),
-      roundf(rect_visible->ymax - (icon_offset_mini * 0.75f)),
+      roundf(rect_visible.xmax - (icon_offset_mini * 0.75f)),
+      roundf(rect_visible.ymax - (icon_offset_mini * 0.75f)),
   };
 
   wmGizmo *gz;
 
-  for (uint i = 0; i < ARRAY_SIZE(navgroup->gz_array); i++) {
-    gz = navgroup->gz_array[i];
+  for (uint i = 0; i < ARRAY_SIZE(navgroup.gz_array); i++) {
+    gz = navgroup.gz_array[i];
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, true);
   }
 
   int icon_mini_slot = 0;
 
-  gz = navgroup->gz_array[GZ_INDEX_ZOOM];
+  gz = navgroup.gz_array[GZ_INDEX_ZOOM];
   gz->matrix_basis[3][0] = roundf(co[0]);
   gz->matrix_basis[3][1] = roundf(co[1] - (icon_offset_mini * icon_mini_slot++));
   WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 
-  gz = navgroup->gz_array[GZ_INDEX_MOVE];
+  gz = navgroup.gz_array[GZ_INDEX_MOVE];
   gz->matrix_basis[3][0] = roundf(co[0]);
   gz->matrix_basis[3][1] = roundf(co[1] - (icon_offset_mini * icon_mini_slot++));
   WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 }
 
-void VIEW2D_GGT_navigate_impl(wmGizmoGroupType *gzgt, const char *idname)
+void VIEW2D_GGT_navigate_impl(wmGizmoGroupType &gzgt, const char *idname)
 {
-  gzgt->name = "View2D Navigate";
-  gzgt->idname = idname;
+  gzgt.name = "View2D Navigate";
+  gzgt.idname = idname;
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_SCALE |
-                 WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_SCALE |
+                WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL);
 
-  gzgt->poll = WIDGETGROUP_navigate_poll;
-  gzgt->setup = WIDGETGROUP_navigate_setup;
-  gzgt->draw_prepare = WIDGETGROUP_navigate_draw_prepare;
-  gzgt->draw_background = ED_gizmo_button2d_group_background;
+  gzgt.poll = WIDGETGROUP_navigate_poll;
+  gzgt.setup = WIDGETGROUP_navigate_setup;
+  gzgt.draw_prepare = WIDGETGROUP_navigate_draw_prepare;
+  gzgt.draw_background = ED_gizmo_button2d_group_background;
 }
 
 /** \} */

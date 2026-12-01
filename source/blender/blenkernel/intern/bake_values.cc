@@ -48,13 +48,13 @@ namespace blender::bke::bake {
 static constexpr StringRef anonymous_bake_attribute_prefix = ".bake_";
 
 static std::unique_ptr<BakeMaterialsList> materials_to_weak_references(
-    Material ***materials, short *materials_num, BakeDataBlockMap *data_block_map)
+    Material ***materials, short &materials_num, BakeDataBlockMap *data_block_map)
 {
-  if (*materials_num == 0) {
+  if (materials_num == 0) {
     return {};
   }
   auto materials_list = std::make_unique<BakeMaterialsList>();
-  materials_list->resize(*materials_num);
+  materials_list->resize(materials_num);
   for (const int i : materials_list->index_range()) {
     Material *material = (*materials)[i];
     if (material) {
@@ -67,13 +67,13 @@ static std::unique_ptr<BakeMaterialsList> materials_to_weak_references(
 
   MEM_delete(*materials);
   *materials = nullptr;
-  *materials_num = 0;
+  materials_num = 0;
 
   return materials_list;
 }
 
 static void restore_materials(Material ***materials,
-                              short *materials_num,
+                              short &materials_num,
                               std::unique_ptr<BakeMaterialsList> materials_list,
                               BakeDataBlockMap *data_block_map)
 {
@@ -81,7 +81,7 @@ static void restore_materials(Material ***materials,
     return;
   }
   BLI_assert(*materials == nullptr);
-  *materials_num = materials_list->size();
+  materials_num = materials_list->size();
   *materials = MEM_new_array_zeroed<Material *>(materials_list->size(), __func__);
   if (!data_block_map) {
     return;
@@ -335,19 +335,19 @@ class RuntimeToBakeValue {
       }
       this->runtime_to_bake__AttributeStorage(mesh.attribute_storage.wrap());
       mesh.runtime->bake_materials = materials_to_weak_references(
-          &mesh.mat, &mesh.totcol, data_block_map_);
+          &mesh.mat, mesh.totcol, data_block_map_);
     }
     if (geometry.has_curves()) {
       Curves &curves = *geometry.get_curves_for_write();
       this->runtime_to_bake__AttributeStorage(curves.geometry.attribute_storage.wrap());
       curves.geometry.runtime->bake_materials = materials_to_weak_references(
-          &curves.mat, &curves.totcol, data_block_map_);
+          &curves.mat, curves.totcol, data_block_map_);
     }
     if (geometry.has_pointcloud()) {
       PointCloud &pointcloud = *geometry.get_pointcloud_for_write();
       this->runtime_to_bake__AttributeStorage(pointcloud.attribute_storage.wrap());
       pointcloud.runtime->bake_materials = materials_to_weak_references(
-          &pointcloud.mat, &pointcloud.totcol, data_block_map_);
+          &pointcloud.mat, pointcloud.totcol, data_block_map_);
     }
     if (geometry.has_grease_pencil()) {
       GreasePencil &grease_pencil = *geometry.get_grease_pencil_for_write();
@@ -361,16 +361,16 @@ class RuntimeToBakeValue {
             drawing.strokes_for_write().attribute_storage.wrap());
       }
       grease_pencil.runtime->bake_materials = materials_to_weak_references(
-          &grease_pencil.material_array, &grease_pencil.material_array_num, data_block_map_);
+          &grease_pencil.material_array, grease_pencil.material_array_num, data_block_map_);
     }
     if (geometry.has_volume()) {
       Volume &volume = *geometry.get_volume_for_write();
       volume.runtime->bake_materials = materials_to_weak_references(
-          &volume.mat, &volume.totcol, data_block_map_);
+          &volume.mat, volume.totcol, data_block_map_);
     }
   }
 
-  void runtime_to_bake__AttributeStorage(AttributeStorage &attributes)
+  void runtime_to_bake__AttributeStorage(AttributeStorage &attributes) const
   {
     Set<const Attribute *> attributes_to_remove;
     Map<Attribute *, StringRef> attributes_to_rename;
@@ -547,13 +547,13 @@ class BakeToRuntimeValue {
       Mesh &mesh = *geometry.get_mesh_for_write();
       this->bake_to_runtime__AttributeStorage(mesh.attribute_storage.wrap());
       restore_materials(
-          &mesh.mat, &mesh.totcol, std::move(mesh.runtime->bake_materials), data_block_map_);
+          &mesh.mat, mesh.totcol, std::move(mesh.runtime->bake_materials), data_block_map_);
     }
     if (geometry.has_curves()) {
       Curves &curves = *geometry.get_curves_for_write();
       this->bake_to_runtime__AttributeStorage(curves.geometry.attribute_storage.wrap());
       restore_materials(&curves.mat,
-                        &curves.totcol,
+                        curves.totcol,
                         std::move(curves.geometry.runtime->bake_materials),
                         data_block_map_);
     }
@@ -561,7 +561,7 @@ class BakeToRuntimeValue {
       PointCloud &pointcloud = *geometry.get_pointcloud_for_write();
       this->bake_to_runtime__AttributeStorage(pointcloud.attribute_storage.wrap());
       restore_materials(&pointcloud.mat,
-                        &pointcloud.totcol,
+                        pointcloud.totcol,
                         std::move(pointcloud.runtime->bake_materials),
                         data_block_map_);
     }
@@ -569,7 +569,7 @@ class BakeToRuntimeValue {
       GreasePencil &grease_pencil = *geometry.get_grease_pencil_for_write();
       this->bake_to_runtime__AttributeStorage(grease_pencil.attribute_storage.wrap());
       restore_materials(&grease_pencil.material_array,
-                        &grease_pencil.material_array_num,
+                        grease_pencil.material_array_num,
                         std::move(grease_pencil.runtime->bake_materials),
                         data_block_map_);
       for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
@@ -584,7 +584,7 @@ class BakeToRuntimeValue {
     if (geometry.has_volume()) {
       Volume &volume = *geometry.get_volume_for_write();
       restore_materials(
-          &volume.mat, &volume.totcol, std::move(volume.runtime->bake_materials), data_block_map_);
+          &volume.mat, volume.totcol, std::move(volume.runtime->bake_materials), data_block_map_);
     }
   }
 
@@ -702,7 +702,7 @@ Vector<SocketValueVariant> BakeValues::to_runtime_values(const Span<OutputKey> k
   }
   for (const int i : keys.index_range()) {
     const OutputKey &key = keys[i];
-    bke::bNodeSocketType *stype = node_socket_type_find_static(key.type);
+    const bke::bNodeSocketType *stype = node_socket_type_find_static(key.type);
     if (!stype || !stype->geometry_nodes_default_value) {
       continue;
     }

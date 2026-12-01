@@ -35,7 +35,7 @@ public:
 	Scene();
     virtual ~Scene();
 
-	bool addObject(const std::string& name, Object* object, UncontrolledObject* base=&Object::world, const std::string& baseFrame="");
+	bool addObject(const std::string& name, Object& object, UncontrolledObject* base=&Object::world, const std::string& baseFrame="");
 	bool addConstraintSet(const std::string& name, ConstraintSet* task,const std::string& object1,const std::string& object2,const std::string& ee1="",const std::string& ee2="");
     bool addSolver(Solver* _solver);
     bool addCache(Cache* _cache);
@@ -68,8 +68,8 @@ private:
 		Range coordinaterange;	// Xu range of base when object is controlled
 										// Xu range of object when object is uncontrolled 
 
-        Object_struct(Object* _object,UncontrolledObject* _base,unsigned int _baseFrameIndex,Range nq_range,Range nc_range,Range nu_range):
-            object(_object),base(_base),baseFrameIndex(_baseFrameIndex),constraintrange(nc_range),jointrange(nq_range),coordinaterange(nu_range)
+        Object_struct(Object& _object,UncontrolledObject* _base,unsigned int _baseFrameIndex,Range nq_range,Range nc_range,Range nu_range):
+            object(&_object),base(_base),baseFrameIndex(_baseFrameIndex),constraintrange(nc_range),jointrange(nq_range),coordinaterange(nu_range)
             {};
     };
     typedef std::map<std::string,Object_struct*> ObjectMap;
@@ -82,11 +82,11 @@ private:
         Range featurerange;
 		unsigned int ee1index;
 		unsigned int ee2index;
-        ConstraintSet_struct(ConstraintSet* _task,
+        ConstraintSet_struct(ConstraintSet& _task,
 			ObjectMap::iterator _object1,unsigned int _ee1index,
 			ObjectMap::iterator _object2,unsigned int _ee2index,
 			Range nc_range,Range coord_range):
-				task(_task),
+				task(&_task),
 				object1(_object1),object2(_object2),
 				constraintrange(nc_range),featurerange(coord_range),
 				ee1index(_ee1index), ee2index(_ee2index)

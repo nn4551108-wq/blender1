@@ -37,11 +37,12 @@ class AverageAreaGridDensityProviderFactory : public GridDensityProviderFactory 
   AverageAreaGridDensityProviderFactory(real sizeFactor);
 
   AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source,
-                                                      const real proscenium[4]);
-  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source,
-                                                      const BBox<Vec3r> &bbox,
-                                                      const GridHelpers::Transform &transform);
-  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source);
+                                                      const real proscenium[4]) const;
+  AutoPtr<GridDensityProvider> newGridDensityProvider(
+      OccluderSource &source,
+      const BBox<Vec3r> &bbox,
+      const GridHelpers::Transform &transform) const;
+  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source) const;
 
  protected:
   real sizeFactor;

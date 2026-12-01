@@ -53,24 +53,24 @@ struct SculptProjectVector {
 /**
  * \param plane: Direction, can be any length.
  */
-static void sculpt_project_v3_cache_init(SculptProjectVector *spvc, const float3 &plane)
+static void sculpt_project_v3_cache_init(SculptProjectVector &spvc, const float3 &plane)
 {
-  spvc->plane = plane;
-  spvc->len_sq = math::length_squared(spvc->plane);
-  spvc->is_valid = (spvc->len_sq > FLT_EPSILON);
-  spvc->len_sq_inv_neg = (spvc->is_valid) ? -1.0f / spvc->len_sq : 0.0f;
+  spvc.plane = plane;
+  spvc.len_sq = math::length_squared(spvc.plane);
+  spvc.is_valid = (spvc.len_sq > FLT_EPSILON);
+  spvc.len_sq_inv_neg = (spvc.is_valid) ? -1.0f / spvc.len_sq : 0.0f;
 }
 
 /**
  * Calculate the projection.
  */
-static void sculpt_project_v3(const SculptProjectVector *spvc, const float3 &vec, float3 &r_vec)
+static void sculpt_project_v3(const SculptProjectVector &spvc, const float3 &vec, float3 &r_vec)
 {
 #if 0
-  project_plane_v3_v3v3(r_vec, vec, spvc->plane);
+  project_plane_v3_v3v3(r_vec, vec, spvc.plane);
 #else
   /* inline the projection, cache `-1.0 / dot_v3_v3(v_proj, v_proj)` */
-  r_vec += spvc->plane * math::dot(vec, spvc->plane) * spvc->len_sq_inv_neg;
+  r_vec += spvc.plane * math::dot(vec, spvc.plane) * spvc.len_sq_inv_neg;
 #endif
 }
 
@@ -90,7 +90,7 @@ static float3 sculpt_rake_rotate(const StrokeCache &cache,
 BLI_NOINLINE static void calc_pinch_influence(const Brush &brush,
                                               const StrokeCache &cache,
                                               const float3 &grab_delta,
-                                              const SculptProjectVector *spvc,
+                                              const SculptProjectVector &spvc,
                                               const Span<float3> positions,
                                               const Span<float> factors,
                                               const MutableSpan<float3> translations)
@@ -153,26 +153,26 @@ BLI_NOINLINE static void calc_kelvinet_translation(const StrokeCache &cache,
 {
   PRF_scope(ProfileCategory::Editor);
   KelvinletParams params;
-  BKE_kelvinlet_init_params(&params, cache.radius, cache.bstrength, 1.0f, 0.4f);
+  BKE_kelvinlet_init_params(params, cache.radius, cache.bstrength, 1.0f, 0.4f);
   for (const int i : positions.index_range()) {
     float3 disp;
-    BKE_kelvinlet_grab_triscale(disp, &params, positions[i], cache.location_symm, translations[i]);
+    BKE_kelvinlet_grab_triscale(disp, params, positions[i], cache.location_symm, translations[i]);
     translations[i] = disp * factors[i];
   }
 }
 
 static void calc_faces(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
-                       const SculptProjectVector *spvc,
+                       const SculptProjectVector &spvc,
                        const float3 &grab_delta,
                        const Span<float3> vert_normals,
                        const MeshAttributeData &attribute_data,
-                       bke::pbvh::MeshNode &node,
+                       const bke::pbvh::MeshNode &node,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const bool do_elastic = brush.snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_ELASTIC;
 
@@ -227,9 +227,9 @@ static void calc_grids(const Depsgraph &depsgraph,
                        const Sculpt &sd,
                        Object &object,
                        const Brush &brush,
-                       SculptProjectVector *spvc,
+                       const SculptProjectVector &spvc,
                        const float3 &grab_delta,
-                       bke::pbvh::GridsNode &node,
+                       const bke::pbvh::GridsNode &node,
                        LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -290,18 +290,18 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
-                       SculptProjectVector *spvc,
+                       const SculptProjectVector &spvc,
                        const float3 &grab_delta,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const bool do_elastic = brush.snake_hook_deform_type == BRUSH_SNAKE_HOOK_DEFORM_ELASTIC;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.factors.resize(verts.size());
@@ -368,13 +368,13 @@ void do_snake_hook_brush(const Depsgraph &depsgraph,
   SculptProjectVector spvc;
   /* Optionally pinch while painting. */
   if (brush.crease_pinch_factor != 0.5f) {
-    sculpt_project_v3_cache_init(&spvc, grab_delta);
+    sculpt_project_v3_cache_init(spvc, grab_delta);
   }
 
   threading::EnumerableThreadSpecific<LocalData> all_tls;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, object);
@@ -385,7 +385,7 @@ void do_snake_hook_brush(const Depsgraph &depsgraph,
                        sd,
                        object,
                        brush,
-                       &spvc,
+                       spvc,
                        grab_delta,
                        vert_normals,
                        attribute_data,
@@ -403,7 +403,7 @@ void do_snake_hook_brush(const Depsgraph &depsgraph,
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            calc_grids(depsgraph, sd, object, brush, &spvc, grab_delta, nodes[i], tls);
+            calc_grids(depsgraph, sd, object, brush, spvc, grab_delta, nodes[i], tls);
             bke::pbvh::update_node_bounds_grids(subdiv_ccg.grid_area, positions, nodes[i]);
           },
           exec_mode::grain_size(1));
@@ -414,7 +414,7 @@ void do_snake_hook_brush(const Depsgraph &depsgraph,
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            calc_bmesh(depsgraph, sd, object, brush, &spvc, grab_delta, nodes[i], tls);
+            calc_bmesh(depsgraph, sd, object, brush, spvc, grab_delta, nodes[i], tls);
             bke::pbvh::update_node_bounds_bmesh(nodes[i]);
           },
           exec_mode::grain_size(1));

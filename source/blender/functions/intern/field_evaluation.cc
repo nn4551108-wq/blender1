@@ -95,7 +95,7 @@ static FieldTreeInfo preprocess_field_tree(Span<GFieldRef> entry_fields)
 /**
  * Retrieves the data from the context that is passed as input into the field.
  */
-static Vector<GVArray> get_field_context_inputs(ResourceScope &scope,
+static Vector<GVArray> get_field_context_inputs(const ResourceScope &scope,
                                                 const IndexMask &mask,
                                                 const FieldContext &context,
                                                 const Span<GFieldRef> field_inputs)

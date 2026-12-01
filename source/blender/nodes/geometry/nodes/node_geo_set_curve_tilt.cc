@@ -26,7 +26,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Float>("Tilt"_ustr).subtype(PROP_ANGLE).evaluated_geometry_field();
 }
 
-static void set_curve_tilt(bke::CurvesGeometry &curves,
+static void set_curve_tilt(const bke::CurvesGeometry &curves,
                            const fn::FieldContext &field_context,
                            const Field<bool> &selection,
                            const Field<float> &tilt)
@@ -64,8 +64,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<float> tilt = params.extract_input<Field<float>>("Tilt"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       const bke::CurvesFieldContext field_context(*curves_id, AttrDomain::Point);
       set_curve_tilt(curves, field_context, selection, tilt);
     }
@@ -81,7 +81,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetCurveTilt"_ustr, GEO_NODE_SET_CURVE_TILT);
+  geo_node_type_base(ntype, "GeometryNodeSetCurveTilt"_ustr, GEO_NODE_SET_CURVE_TILT);
   ntype.ui_name = "Set Curve Tilt";
   ntype.ui_description = "Set the tilt angle at each curve control point";
   ntype.enum_name_legacy = "SET_CURVE_TILT";

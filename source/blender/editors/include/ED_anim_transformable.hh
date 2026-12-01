@@ -131,9 +131,9 @@ class AnimTransformable {
     return type_;
   }
 
-  ID *owner_id() const
+  ID &owner_id() const
   {
-    return owner_id_;
+    return *owner_id_;
   }
 
   StringRefNull fcurve_group_name() const
@@ -179,7 +179,7 @@ class AnimTransformable {
    * Sets the rotation for the mode the transformable is currently in. If that doesn't match with
    * the given rotation, the `rotation` is converted.
    */
-  void set_rotation(const Rotation &rotation);
+  void set_rotation(const Rotation &rotation) const;
   /**
    * Returns the current rotation mode of the transformable.
    */
@@ -195,7 +195,7 @@ class AnimTransformable {
    * math depending on the rotation mode (LERP for euler, SLERP for quaternion). At `factor` 0, the
    * current rotation remains unchanged.
    */
-  void blend_rotation_to(const Rotation &target, float factor, AxisMutable axis_flag);
+  void blend_rotation_to(const Rotation &target, float factor, AxisMutable axis_flag) const;
 
   /**
    * Returns a copy of the property values for the given property type.
@@ -208,7 +208,7 @@ class AnimTransformable {
    * Generic way to set the given transform property. It is asserted that the value count matches
    * the current rotation mode. Use `set_rotation` to automatically convert to the correct mode.
    */
-  void set_property(PropertyType prop_type, Span<float> values, AxisMutable axis_flag);
+  void set_property(PropertyType prop_type, Span<float> values, AxisMutable axis_flag) const;
   /**
    * Do a linear blend of the property values towards the given `target`. It is asserted that the
    * given span size equals the property size. When setting the rotation property, it is the
@@ -220,14 +220,14 @@ class AnimTransformable {
   void blend_property_to(PropertyType prop_type,
                          Span<float> target,
                          float factor,
-                         AxisMutable axis_flag);
+                         AxisMutable axis_flag) const;
   /**
    * Overloaded function that blends all values of the given property type to the same float.
    */
   void blend_property_to(PropertyType prop_type,
                          float target,
                          float factor,
-                         AxisMutable axis_flag);
+                         AxisMutable axis_flag) const;
 
   /**
    * Returns the evaluated world space matrix.
@@ -262,7 +262,7 @@ Array<float> property_interpolated(Span<float> a, Span<float> b, float factor);
 /**
  * Returns all selected transformables based on the current mode.
  */
-Vector<AnimTransformable> selected_transformables_from_context(bContext &C);
+Vector<AnimTransformable> selected_transformables_from_context(const bContext &C);
 
 }  // namespace ed
 }  // namespace blender

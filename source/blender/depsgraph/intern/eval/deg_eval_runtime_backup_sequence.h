@@ -31,8 +31,8 @@ class StripModifierDataBackup {
 
   void reset();
 
-  void init_from_modifier(StripModifierData *smd);
-  void restore_to_modifier(StripModifierData *smd);
+  void init_from_modifier(StripModifierData &smd);
+  void restore_to_modifier(StripModifierData &smd);
 
   bool isEmpty() const;
 
@@ -46,12 +46,12 @@ class StripModifierDataBackup {
 /* Backup of a single strip. */
 class StripBackup {
  public:
-  StripBackup(const Depsgraph *depsgraph);
+  StripBackup(const Depsgraph &depsgraph);
 
   void reset();
 
-  void init_from_strip(Strip *strip);
-  void restore_to_strip(Strip *strip);
+  void init_from_strip(Strip &strip);
+  void restore_to_strip(Strip &strip);
 
   bool isEmpty() const;
 

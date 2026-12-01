@@ -100,7 +100,7 @@ void ED_fsmenu_set_category(FSMenu *fsmenu, FSMenuCategory category, FSMenuEntry
 
 int ED_fsmenu_get_nentries(FSMenu *fsmenu, FSMenuCategory category)
 {
-  FSMenuEntry *fsm_iter;
+  const FSMenuEntry *fsm_iter;
   int count = 0;
 
   for (fsm_iter = ED_fsmenu_get_category(fsmenu, category); fsm_iter; fsm_iter = fsm_iter->next) {
@@ -123,19 +123,19 @@ FSMenuEntry *ED_fsmenu_get_entry(FSMenu *fsmenu, FSMenuCategory category, int id
   return fsm_iter;
 }
 
-char *ED_fsmenu_entry_get_path(FSMenuEntry *fsentry)
+char *ED_fsmenu_entry_get_path(FSMenuEntry &fsentry)
 {
-  return fsentry->path;
+  return fsentry.path;
 }
 
-void ED_fsmenu_entry_set_path(FSMenuEntry *fsentry, const char *path)
+void ED_fsmenu_entry_set_path(FSMenuEntry &fsentry, const char *path)
 {
-  if ((!fsentry->path || !path || !STREQ(path, fsentry->path)) && (fsentry->path != path)) {
+  if ((!fsentry.path || !path || !STREQ(path, fsentry.path)) && (fsentry.path != path)) {
     char tmp_name[FILE_MAXFILE];
 
-    MEM_SAFE_DELETE(fsentry->path);
+    MEM_SAFE_DELETE(fsentry.path);
 
-    fsentry->path = (path && path[0]) ? BLI_strdup(path) : nullptr;
+    fsentry.path = (path && path[0]) ? BLI_strdup(path) : nullptr;
 
     const std::optional<std::string> user_config_dir = BKE_appdir_folder_id_create(
         BLENDER_USER_CONFIG, nullptr);
@@ -147,59 +147,59 @@ void ED_fsmenu_entry_set_path(FSMenuEntry *fsentry, const char *path)
   }
 }
 
-int ED_fsmenu_entry_get_icon(FSMenuEntry *fsentry)
+int ED_fsmenu_entry_get_icon(const FSMenuEntry &fsentry)
 {
-  return (fsentry->icon) ? fsentry->icon : ICON_FILE_FOLDER;
+  return (fsentry.icon) ? fsentry.icon : ICON_FILE_FOLDER;
 }
 
-void ED_fsmenu_entry_set_icon(FSMenuEntry *fsentry, const int icon)
+void ED_fsmenu_entry_set_icon(FSMenuEntry &fsentry, const int icon)
 {
-  fsentry->icon = icon;
+  fsentry.icon = icon;
 }
 
-static void fsmenu_entry_generate_name(FSMenuEntry *fsentry, MutableCStr name)
+static void fsmenu_entry_generate_name(const FSMenuEntry &fsentry, MutableCStr name)
 {
   int offset = 0;
   int len = name.size();
 
-  if (BLI_path_name_at_index(fsentry->path, -1, &offset, &len)) {
+  if (BLI_path_name_at_index(fsentry.path, -1, &offset, &len)) {
     /* use as size */
     len += 1;
   }
 
-  STRNCPY(name.take_front(len), &fsentry->path[offset]);
+  STRNCPY(name.take_front(len), &fsentry.path[offset]);
   if (!name[0]) {
     name[0] = '/';
     name[1] = '\0';
   }
 }
 
-char *ED_fsmenu_entry_get_name(FSMenuEntry *fsentry)
+char *ED_fsmenu_entry_get_name(FSMenuEntry &fsentry)
 {
-  if (fsentry->name[0]) {
-    return fsentry->name;
+  if (fsentry.name[0]) {
+    return fsentry.name;
   }
 
   /* Here we abuse fsm_iter->name, keeping first char nullptr. */
-  char *name = fsentry->name + 1;
-  size_t name_size = sizeof(fsentry->name) - 1;
+  char *name = fsentry.name + 1;
+  size_t name_size = sizeof(fsentry.name) - 1;
 
   fsmenu_entry_generate_name(fsentry, MutableCStr(name, name_size));
   return name;
 }
 
-void ED_fsmenu_entry_set_name(FSMenuEntry *fsentry, const char *name)
+void ED_fsmenu_entry_set_name(FSMenuEntry &fsentry, const char *name)
 {
-  if (!STREQ(name, fsentry->name)) {
+  if (!STREQ(name, fsentry.name)) {
     char tmp_name[FILE_MAXFILE];
 
     fsmenu_entry_generate_name(fsentry, tmp_name);
     if (!name[0] || STREQ(tmp_name, name)) {
       /* reset name to default behavior. */
-      fsentry->name[0] = '\0';
+      fsentry.name[0] = '\0';
     }
     else {
-      STRNCPY(fsentry->name, name);
+      STRNCPY(fsentry.name, name);
     }
 
     const std::optional<std::string> user_config_dir = BKE_appdir_folder_id_create(
@@ -214,7 +214,7 @@ void ED_fsmenu_entry_set_name(FSMenuEntry *fsentry, const char *name)
 
 short fsmenu_can_save(FSMenu *fsmenu, FSMenuCategory category, int idx)
 {
-  FSMenuEntry *fsm_iter;
+  const FSMenuEntry *fsm_iter;
 
   for (fsm_iter = ED_fsmenu_get_category(fsmenu, category); fsm_iter && idx;
        fsm_iter = fsm_iter->next)
@@ -306,7 +306,7 @@ bool fsmenu_insert_entry(FSMenu *fsmenu,
     }
 
     while (i--) {
-      FSMenuEntry *tfsm = ED_fsmenu_get_category(fsmenu, cats[i]);
+      const FSMenuEntry *tfsm = ED_fsmenu_get_category(fsmenu, cats[i]);
       for (; tfsm; tfsm = tfsm->next) {
         if (tfsm->icon == FSMENU_CURRENT_FILE_ICON) {
           continue;
@@ -332,7 +332,7 @@ bool fsmenu_insert_entry(FSMenu *fsmenu,
     fsm_iter->name[0] = '\0';
   }
 
-  ED_fsmenu_entry_set_icon(fsm_iter, icon);
+  ED_fsmenu_entry_set_icon(*fsm_iter, icon);
 
   if (fsm_prev) {
     if (flag & FS_INSERT_FIRST) {
@@ -387,7 +387,7 @@ void fsmenu_remove_entry(FSMenu *fsmenu, FSMenuCategory category, int idx)
 
 bool fsmenu_write_file(FSMenu *fsmenu, const char *filepath)
 {
-  FSMenuEntry *fsm_iter = nullptr;
+  const FSMenuEntry *fsm_iter = nullptr;
   char fsm_name[FILE_MAX];
   int nwritten = 0;
 
@@ -402,7 +402,7 @@ bool fsmenu_write_file(FSMenu *fsmenu, const char *filepath)
        fsm_iter = fsm_iter->next)
   {
     if (fsm_iter->path && fsm_iter->save) {
-      fsmenu_entry_generate_name(fsm_iter, fsm_name);
+      fsmenu_entry_generate_name(*fsm_iter, fsm_name);
       if (fsm_iter->name[0] && !STREQ(fsm_iter->name, fsm_name)) {
         has_error |= (fprintf(fp, "!%s\n", fsm_iter->name) < 0);
       }
@@ -415,7 +415,7 @@ bool fsmenu_write_file(FSMenu *fsmenu, const char *filepath)
        fsm_iter = fsm_iter->next, nwritten++)
   {
     if (fsm_iter->path && fsm_iter->save) {
-      fsmenu_entry_generate_name(fsm_iter, fsm_name);
+      fsmenu_entry_generate_name(*fsm_iter, fsm_name);
       if (fsm_iter->name[0] && !STREQ(fsm_iter->name, fsm_name)) {
         has_error |= (fprintf(fp, "!%s\n", fsm_iter->name) < 0);
       }
@@ -477,10 +477,10 @@ void fsmenu_read_bookmarks(FSMenu *fsmenu, const char *filepath)
 
 static void fsmenu_free_category(FSMenu *fsmenu, FSMenuCategory category)
 {
-  FSMenuEntry *fsm_iter = ED_fsmenu_get_category(fsmenu, category);
+  const FSMenuEntry *fsm_iter = ED_fsmenu_get_category(fsmenu, category);
 
   while (fsm_iter) {
-    FSMenuEntry *fsm_next = fsm_iter->next;
+    const FSMenuEntry *fsm_next = fsm_iter->next;
 
     if (fsm_iter->path) {
       MEM_delete(fsm_iter->path);
@@ -524,7 +524,7 @@ void fsmenu_free()
 
 int fsmenu_get_active_indices(FSMenu *fsmenu, enum FSMenuCategory category, const char *dir)
 {
-  FSMenuEntry *fsm_iter = ED_fsmenu_get_category(fsmenu, category);
+  const FSMenuEntry *fsm_iter = ED_fsmenu_get_category(fsmenu, category);
   int i;
 
   for (i = 0; fsm_iter; fsm_iter = fsm_iter->next, i++) {
@@ -554,7 +554,7 @@ void fsmenu_add_common_platform_directories(FSMenu *fsmenu)
   add_user_dir(U.fontdir, ICON_FILE_FONT);
   add_user_dir(U.textudir, ICON_FILE_IMAGE);
 
-  for (bUserScriptDirectory &script_dir : U.script_directories) {
+  for (const bUserScriptDirectory &script_dir : U.script_directories) {
     if (script_dir.dir_path[0] == '\0') [[unlikely]] {
       continue;
     }

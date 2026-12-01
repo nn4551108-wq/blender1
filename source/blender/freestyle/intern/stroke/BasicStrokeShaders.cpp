@@ -528,7 +528,7 @@ class CurvePiece {
   //! Subdivides the curve into two pieces.
   //  The first piece is this same object (modified)
   //  The second piece is returned by the method
-  CurvePiece *subdivide()
+  CurvePiece &subdivide()
   {
     StrokeInternal::StrokeVertexIterator it = _begin;
     int ns = size - 1;  // number of segments (ns > 1)
@@ -538,7 +538,7 @@ class CurvePiece {
       /* pass */
     }
 
-    CurvePiece *second = new CurvePiece(it, _last, ns2 + 1);
+    CurvePiece &second = *new CurvePiece(it, _last, ns2 + 1);
     size = ns1 + 1;
     _last = it;
     B = Vec2d((_last)->x(), (_last)->y());
@@ -565,7 +565,7 @@ int PolygonalizationShader::shade(Stroke &stroke) const
     piece = _pieces.back();
     _pieces.pop_back();
     if (piece->size > 2 && piece->error() > _error) {
-      CurvePiece *second = piece->subdivide();
+      CurvePiece *second = &piece->subdivide();
       _pieces.push_back(second);
       _pieces.push_back(piece);
     }

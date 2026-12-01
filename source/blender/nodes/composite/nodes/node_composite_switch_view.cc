@@ -26,11 +26,11 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
 
-  Scene *scene = reinterpret_cast<Scene *>(node->id);
+  const Scene *scene = reinterpret_cast<Scene *>(node->id);
 
   if (scene != nullptr) {
     /* add the new views */
-    for (SceneRenderView &srv : scene->r.views) {
+    for (const SceneRenderView &srv : scene->r.views) {
       if (srv.viewflag & SCE_VIEW_DISABLE) {
         continue;
       }
@@ -44,9 +44,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
   Scene *scene = CTX_data_scene(C);
-  bNode *node = node_ptr->data_as<bNode>();
-  node->id = id_cast<ID *>(scene);
-  id_us_plus(node->id);
+  bNode &node = *node_ptr->data_as<bNode>();
+  node.id = id_cast<ID *>(scene);
+  id_us_plus(node.id);
 }
 
 using namespace blender::compositor;
@@ -86,7 +86,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeSwitchView"_ustr, CMP_NODE_SWITCH_VIEW);
+  cmp_node_type_base(ntype, "CompositorNodeSwitchView"_ustr, CMP_NODE_SWITCH_VIEW);
   ntype.ui_name = "Switch View";
   ntype.ui_description = "Combine the views (left and right) into a single stereo 3D output";
   ntype.enum_name_legacy = "VIEWSWITCH";

@@ -51,25 +51,25 @@ struct PieMenu {
   int mx, my;
 };
 
-static Block *block_func_PIE(bContext * /*C*/, PopupBlockHandle *handle, void *arg_pie)
+static Block *block_func_PIE(bContext & /*C*/, PopupBlockHandle &handle, void *arg_pie)
 {
   Block *block;
-  PieMenu *pie = static_cast<PieMenu *>(arg_pie);
+  PieMenu &pie = *static_cast<PieMenu *>(arg_pie);
   int minwidth;
 
   minwidth = UI_MENU_WIDTH_MIN;
-  block = pie->pie_block;
+  block = pie.pie_block;
 
   /* in some cases we create the block before the region,
    * so we set it delayed here if necessary */
-  if (BLI_findindex(&handle->region->runtime->uiblocks, block) == -1) {
-    block_region_set(block, handle->region);
+  if (BLI_findindex(&handle.region->runtime->uiblocks, block) == -1) {
+    block_region_set(block, *handle.region);
   }
 
-  block_layout_resolve(block);
+  block_layout_resolve(*block);
 
-  block_flag_enable(block, BLOCK_LOOP | BLOCK_NUMSELECT);
-  block_theme_style_set(block, BLOCK_THEME_STYLE_POPUP);
+  block_flag_enable(*block, BLOCK_LOOP | BLOCK_NUMSELECT);
+  block_theme_style_set(*block, BLOCK_THEME_STYLE_POPUP);
 
   block->minbounds = minwidth;
   block->bounds = 1;
@@ -77,10 +77,10 @@ static Block *block_func_PIE(bContext * /*C*/, PopupBlockHandle *handle, void *a
   block->bounds_offset[1] = 0;
   block->bounds_type = BLOCK_BOUNDS_PIE_CENTER;
 
-  block->pie_data->pie_center_spawned[0] = pie->mx;
-  block->pie_data->pie_center_spawned[1] = pie->my;
+  block->pie_data->pie_center_spawned[0] = pie.mx;
+  block->pie_data->pie_center_spawned[1] = pie.my;
 
-  return pie->pie_block;
+  return pie.pie_block;
 }
 
 static float pie_menu_title_width(const char *name, int icon)
@@ -89,28 +89,28 @@ static float pie_menu_title_width(const char *name, int icon)
   return (fontstyle_string_width(fstyle, name) + (UI_UNIT_X * (1.50f + (icon ? 0.25f : 0.0f))));
 }
 
-PieMenu *pie_menu_begin(bContext *C, const char *title, int icon, const wmEvent *event)
+PieMenu &pie_menu_begin(const bContext *C, const char *title, int icon, const wmEvent *event)
 {
-  const uiStyle *style = style_get_dpi();
+  const uiStyle &style = *style_get_dpi();
   short event_type;
 
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow *win = CTX_wm_window(*C);
 
-  PieMenu *pie = MEM_new_zeroed<PieMenu>(__func__);
+  PieMenu &pie = *MEM_new_zeroed<PieMenu>(__func__);
 
-  pie->pie_block = block_begin(C, nullptr, __func__, EmbossType::Emboss);
+  pie.pie_block = block_begin(*C, nullptr, __func__, EmbossType::Emboss);
   /* may be useful later to allow spawning pies
    * from old positions */
   // pie->pie_block->flag |= BLOCK_POPUP_MEMORY;
-  pie->pie_block->puphash = popup_menu_hash(title);
-  pie->pie_block->flag |= BLOCK_PIE_MENU;
-  pie->pie_block->pie_data = std::make_unique<PieMenuData>();
+  pie.pie_block->puphash = popup_menu_hash(title);
+  pie.pie_block->flag |= BLOCK_PIE_MENU;
+  pie.pie_block->pie_data = std::make_unique<PieMenuData>();
 
   /* if pie is spawned by a left click, release or click event,
    * it is always assumed to be click style */
   if (event->type == LEFTMOUSE || ELEM(event->val, KM_RELEASE, KM_CLICK)) {
-    pie->pie_block->pie_data->flags |= PIE_CLICK_STYLE;
-    pie->pie_block->pie_data->event_type = EVENT_NONE;
+    pie.pie_block->pie_data->flags |= PIE_CLICK_STYLE;
+    pie.pie_block->pie_data->event_type = EVENT_NONE;
     win->pie_event_type_lock = EVENT_NONE;
   }
   else {
@@ -118,7 +118,7 @@ PieMenu *pie_menu_begin(bContext *C, const char *title, int icon, const wmEvent 
       /* original pie key has been released, so don't propagate the event */
       if (win->pie_event_type_lock == EVENT_NONE) {
         event_type = EVENT_NONE;
-        pie->pie_block->pie_data->flags |= PIE_CLICK_STYLE;
+        pie.pie_block->pie_data->flags |= PIE_CLICK_STYLE;
       }
       else {
         event_type = win->pie_event_type_last;
@@ -128,16 +128,16 @@ PieMenu *pie_menu_begin(bContext *C, const char *title, int icon, const wmEvent 
       event_type = event->type;
     }
 
-    pie->pie_block->pie_data->event_type = event_type;
+    pie.pie_block->pie_data->event_type = event_type;
     win->pie_event_type_lock = event_type;
   }
 
-  pie->layout = &block_layout(
-      pie->pie_block, LayoutDirection::Vertical, LayoutType::PieMenu, 0, 0, 200, 0, 0, style);
+  pie.layout = &block_layout(
+      *pie.pie_block, LayoutDirection::Vertical, LayoutType::PieMenu, 0, 0, 200, 0, 0, style);
 
   /* NOTE: #wmEvent.xy is where we started dragging in case of #KM_PRESS_DRAG. */
-  pie->mx = event->xy[0];
-  pie->my = event->xy[1];
+  pie.mx = event->xy[0];
+  pie.my = event->xy[1];
 
   /* create title button */
   if (title[0]) {
@@ -148,40 +148,40 @@ PieMenu *pie_menu_begin(bContext *C, const char *title, int icon, const wmEvent 
       SNPRINTF_UTF8(titlestr, " %s", title);
       w = pie_menu_title_width(titlestr, icon);
       but = uiDefIconTextBut(
-          pie->pie_block, ButtonType::Label, icon, titlestr, 0, 0, w, UI_UNIT_Y, nullptr, "");
+          pie.pie_block, ButtonType::Label, icon, titlestr, 0, 0, w, UI_UNIT_Y, nullptr, "");
     }
     else {
       w = pie_menu_title_width(title, 0);
-      but = uiDefBut(
-          pie->pie_block, ButtonType::Label, title, 0, 0, w, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
+      but = &uiDefBut(
+          pie.pie_block, ButtonType::Label, title, 0, 0, w, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
     }
     /* do not align left */
     but->drawflag &= ~BUT_TEXT_LEFT;
-    pie->pie_block->pie_data->title = but->str.c_str();
-    pie->pie_block->pie_data->icon = icon;
+    pie.pie_block->pie_data->title = but->str.c_str();
+    pie.pie_block->pie_data->icon = icon;
   }
 
   return pie;
 }
 
-void pie_menu_end(bContext *C, PieMenu *pie)
+void pie_menu_end(bContext &C, PieMenu *pie)
 {
-  wmWindow *window = CTX_wm_window(C);
+  wmWindow &window = *CTX_wm_window(C);
 
-  PopupBlockHandle *menu = popup_block_create(
+  PopupBlockHandle &menu = popup_block_create(
       C, nullptr, nullptr, nullptr, block_func_PIE, pie, nullptr, false);
-  menu->popup = true;
-  menu->towardstime = BLI_time_now_seconds();
+  menu.popup = true;
+  menu.towardstime = BLI_time_now_seconds();
 
-  popup_handlers_add(C, &window->runtime->modalhandlers, menu, WM_HANDLER_ACCEPT_DBL_CLICK);
+  popup_handlers_add(C, &window.runtime->modalhandlers, &menu, WM_HANDLER_ACCEPT_DBL_CLICK);
   WM_event_add_mousemove(window);
 
   MEM_delete(pie);
 }
 
-Layout *pie_menu_layout(PieMenu *pie)
+Layout *pie_menu_layout(PieMenu &pie)
 {
-  return pie->layout;
+  return pie.layout;
 }
 
 wmOperatorStatus pie_menu_invoke(bContext *C, const char *idname, const wmEvent *event)
@@ -193,18 +193,18 @@ wmOperatorStatus pie_menu_invoke(bContext *C, const char *idname, const wmEvent 
     return OPERATOR_CANCELLED;
   }
 
-  if (WM_menutype_poll(C, mt) == false) {
+  if (WM_menutype_poll(C, *mt) == false) {
     /* cancel but allow event to pass through, just like operators do */
     return (OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH);
   }
 
-  PieMenu *pie = pie_menu_begin(
+  PieMenu &pie = pie_menu_begin(
       C, CTX_IFACE_(mt->translation_context, mt->label), ICON_NONE, event);
-  Layout *layout = pie_menu_layout(pie);
+  Layout &layout = *pie_menu_layout(pie);
 
-  menutype_draw(C, mt, layout);
+  menutype_draw(*C, *mt, layout);
 
-  pie_menu_end(C, pie);
+  pie_menu_end(*C, &pie);
 
   return OPERATOR_INTERFACE;
 }
@@ -245,12 +245,12 @@ static void pie_menu_level_invoke(bContext *C, void *argN, void *arg2)
 {
   const Array<EnumPropertyItem> &items = *static_cast<const Array<EnumPropertyItem> *>(argN);
   PieMenuLevelData *lvl = static_cast<PieMenuLevelData *>(arg2);
-  wmWindow *win = CTX_wm_window(C);
+  const wmWindow &win = *CTX_wm_window(*C);
 
-  PieMenu *pie = pie_menu_begin(C, IFACE_(lvl->title), lvl->icon, win->runtime->eventstate);
+  PieMenu &pie = pie_menu_begin(C, IFACE_(lvl->title), lvl->icon, win.runtime->eventstate);
   Layout &layout = pie_menu_layout(pie)->menu_pie();
 
-  PointerRNA ptr = WM_operator_properties_create_ptr(lvl->ot);
+  PointerRNA ptr = WM_operator_properties_create_ptr(*lvl->ot);
   /* So the context is passed to `itemf` functions (some need it). */
   WM_operator_properties_sanitize(&ptr, false);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, lvl->propname.c_str());
@@ -259,7 +259,7 @@ static void pie_menu_level_invoke(bContext *C, void *argN, void *arg2)
     /* Don't count the null terminating sentinel. */
     layout.op_enum_items(lvl->ot,
                          ptr,
-                         prop,
+                         *prop,
                          lvl->properties,
                          lvl->context,
                          lvl->flag,
@@ -270,10 +270,10 @@ static void pie_menu_level_invoke(bContext *C, void *argN, void *arg2)
     RNA_warning("%s.%s not found", RNA_struct_identifier(ptr.type), lvl->propname.c_str());
   }
 
-  pie_menu_end(C, pie);
+  pie_menu_end(*C, &pie);
 }
 
-void pie_menu_level_create(Block *block,
+void pie_menu_level_create(Block &block,
                            wmOperatorType *ot,
                            const StringRefNull propname,
                            IDProperty *properties,
@@ -286,17 +286,17 @@ void pie_menu_level_create(Block *block,
   const int totitem_remain = totitem - totitem_parent;
 
   /* used as but->func_argN so freeing is handled elsewhere */
-  Array<EnumPropertyItem> *remaining = MEM_new<Array<EnumPropertyItem>>(__func__,
-                                                                        totitem_remain + 1);
-  remaining->as_mutable_span()
+  Array<EnumPropertyItem> &remaining = *MEM_new<Array<EnumPropertyItem>>(__func__,
+                                                                         totitem_remain + 1);
+  remaining.as_mutable_span()
       .take_front(totitem_remain)
       .copy_from(Span(items + totitem_parent, totitem_remain));
   /* A null terminating sentinel element is required. */
-  remaining->last() = {};
+  remaining.last() = {};
 
   /* yuk, static... issue is we can't reliably free this without doing dangerous changes */
   static PieMenuLevelData lvl;
-  STRNCPY_UTF8(lvl.title, block->pie_data->title);
+  STRNCPY_UTF8(lvl.title, block.pie_data->title);
   lvl.ot = ot;
   lvl.propname = propname;
   lvl.properties = properties;
@@ -304,7 +304,7 @@ void pie_menu_level_create(Block *block,
   lvl.flag = flag;
 
   /* add a 'more' menu entry */
-  Button *but = uiDefIconTextBut(block,
+  Button *but = uiDefIconTextBut(&block,
                                  ButtonType::But,
                                  ICON_PLUS,
                                  "More",
@@ -314,7 +314,7 @@ void pie_menu_level_create(Block *block,
                                  UI_UNIT_Y,
                                  nullptr,
                                  "Show more items of this menu");
-  button_funcN_set(but, pie_menu_level_invoke, remaining, &lvl);
+  button_funcN_set(but, pie_menu_level_invoke, &remaining, &lvl);
 }
 
 /** \} */ /* Pie Menu Levels */

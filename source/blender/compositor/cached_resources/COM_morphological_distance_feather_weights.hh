@@ -50,9 +50,9 @@ class MorphologicalDistanceFeatherWeights : public CachedResource {
   ~MorphologicalDistanceFeatherWeights();
 
  private:
-  Result compute_weights(Context &context, int radius);
+  Result compute_weights(Context &context, int radius) const;
 
-  Result compute_distance_falloffs(Context &context, int type, int radius);
+  Result compute_distance_falloffs(Context &context, int type, int radius) const;
 };
 
 /* ------------------------------------------------------------------------------------------------

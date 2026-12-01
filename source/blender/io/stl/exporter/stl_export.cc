@@ -119,14 +119,14 @@ void export_frame(Depsgraph *depsgraph,
       }
     }
 
-    Object *obj_eval = DEG_get_evaluated(depsgraph, object);
+    Object &obj_eval = *DEG_get_evaluated(depsgraph, object);
 
     MeshCoerceForExport coerce;
-    const Mesh *mesh = mesh_coerce_for_export_setup(
+    const Mesh &mesh = *mesh_coerce_for_export_setup(
         coerce, depsgraph, obj_eval, export_params.apply_modifiers);
 
     /* Ensure data exists if currently in edit mode. */
-    BKE_mesh_wrapper_ensure_mdata(const_cast<Mesh *>(mesh));
+    BKE_mesh_wrapper_ensure_mdata(*const_cast<Mesh *>(&mesh));
 
     /* Calculate transform. */
     float global_scale = export_params.global_scale * scene_unit_scale;
@@ -136,17 +136,17 @@ void export_frame(Depsgraph *depsgraph,
     /* +Y-forward and +Z-up are the default Blender axis settings. */
     mat3_from_axis_conversion(
         export_params.forward_axis, export_params.up_axis, IO_AXIS_Y, IO_AXIS_Z, axes_transform);
-    mul_m4_m3m4(xform, axes_transform, obj_eval->object_to_world().ptr());
+    mul_m4_m3m4(xform, axes_transform, obj_eval.object_to_world().ptr());
     /* mul_m4_m3m4 does not transform last row of obmat, i.e. location data. */
-    mul_v3_m3v3(xform[3], axes_transform, obj_eval->object_to_world().location());
-    xform[3][3] = obj_eval->object_to_world()[3][3];
+    mul_v3_m3v3(xform[3], axes_transform, obj_eval.object_to_world().location());
+    xform[3][3] = obj_eval.object_to_world()[3][3];
 
     const bool mirrored = is_negative_m4(xform);
 
     /* Write triangles. */
-    const Span<float3> positions = mesh->vert_positions();
-    const Span<int> corner_verts = mesh->corner_verts();
-    for (const int3 &tri : mesh->corner_tris()) {
+    const Span<float3> positions = mesh.vert_positions();
+    const Span<int> corner_verts = mesh.corner_verts();
+    for (const int3 &tri : mesh.corner_tris()) {
       PackedTriangle data{};
       for (int i = 0; i < 3; i++) {
         /* Reverse face order for mirrored objects. */
@@ -165,7 +165,7 @@ void export_frame(Depsgraph *depsgraph,
 
 void exporter_main(const bContext *C, const STLExportParams &export_params)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
@@ -176,7 +176,7 @@ void exporter_main(const bContext *C, const STLExportParams &export_params)
 
   if (export_params.collection[0]) {
     Collection *collection = reinterpret_cast<Collection *>(
-        BKE_libblock_find_name(bmain, ID_GR, export_params.collection));
+        BKE_libblock_find_name(&bmain, ID_GR, export_params.collection));
     if (!collection) {
       BKE_reportf(export_params.reports,
                   RPT_ERROR,
@@ -185,12 +185,12 @@ void exporter_main(const bContext *C, const STLExportParams &export_params)
       return;
     }
 
-    depsgraph = DEG_graph_new(bmain, scene, view_layer, export_params.evaluation_mode);
+    depsgraph = &DEG_graph_new(&bmain, scene, view_layer, export_params.evaluation_mode);
     depsgraph_needs_free = true;
     DEG_graph_build_from_collection(depsgraph, collection);
   }
   else if (export_params.evaluation_mode == DAG_EVAL_RENDER) {
-    depsgraph = DEG_graph_new(bmain, scene, view_layer, export_params.evaluation_mode);
+    depsgraph = &DEG_graph_new(&bmain, scene, view_layer, export_params.evaluation_mode);
     depsgraph_needs_free = true;
     DEG_graph_build_from_view_layer(depsgraph);
   }
@@ -198,7 +198,7 @@ void exporter_main(const bContext *C, const STLExportParams &export_params)
     depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   }
 
-  BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
+  BKE_scene_graph_evaluated_ensure(depsgraph, &bmain);
 
   float scene_unit_scale = 1.0f;
   if ((scene->unit.system != USER_UNIT_NONE) && export_params.use_scene_unit) {

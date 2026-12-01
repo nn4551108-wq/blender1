@@ -670,7 +670,7 @@ std::string GLShader::constants_declare(
   return ss.str();
 }
 
-static std::string main_function_wrapper(std::string &pre_main, std::string &post_main)
+static std::string main_function_wrapper(const std::string &pre_main, const std::string &post_main)
 {
   std::stringstream ss;
   /* Prototype for the original main. */
@@ -702,7 +702,7 @@ std::string GLShader::vertex_interface_declare(const ShaderCreateInfo &info) con
   for (const StageInterfaceInfo *iface : info.vertex_out_interfaces_) {
     print_interface(ss, "out", *iface);
   }
-  const bool has_geometry_stage = do_geometry_shader_injection(&info) ||
+  const bool has_geometry_stage = do_geometry_shader_injection(info) ||
                                   !info.geometry_source_.is_empty();
   const bool do_layer_output = flag_is_set(info.builtins_combined(), BuiltinBits::LAYER);
   const bool do_viewport_output = flag_is_set(info.builtins_combined(),
@@ -938,7 +938,7 @@ std::string GLShader::compute_layout_declare(const ShaderCreateInfo &info) const
  * \{ */
 
 std::string GLShader::workaround_geometry_shader_source_create(
-    const shader::ShaderCreateInfo &info)
+    const shader::ShaderCreateInfo &info) const
 {
   std::stringstream ss;
 
@@ -1014,9 +1014,9 @@ std::string GLShader::workaround_geometry_shader_source_create(
   return ss.str();
 }
 
-bool GLShader::do_geometry_shader_injection(const shader::ShaderCreateInfo *info) const
+bool GLShader::do_geometry_shader_injection(const shader::ShaderCreateInfo &info) const
 {
-  BuiltinBits builtins = info->builtins_combined();
+  BuiltinBits builtins = info.builtins_combined();
   if (!GLContext::native_barycentric_support &&
       flag_is_set(builtins, BuiltinBits::BARYCENTRIC_COORD))
   {
@@ -1177,7 +1177,7 @@ static StringRefNull glsl_patch_compute_get()
   return patch;
 }
 
-StringRefNull GLShader::glsl_patch_get(GLenum gl_stage)
+StringRefNull GLShader::glsl_patch_get(GLenum gl_stage) const
 {
   if (gl_stage == GL_VERTEX_SHADER) {
     return glsl_patch_vertex_get();
@@ -1287,16 +1287,16 @@ GLuint GLShader::create_shader_stage(GLenum gl_stage,
       GLLogParser parser;
       switch (gl_stage) {
         case GL_VERTEX_SHADER:
-          this->print_log(sources, log, "VertShader", !status, &parser);
+          this->print_log(sources, log, "VertShader", !status, parser);
           break;
         case GL_GEOMETRY_SHADER:
-          this->print_log(sources, log, "GeomShader", !status, &parser);
+          this->print_log(sources, log, "GeomShader", !status, parser);
           break;
         case GL_FRAGMENT_SHADER:
-          this->print_log(sources, log, "FragShader", !status, &parser);
+          this->print_log(sources, log, "FragShader", !status, parser);
           break;
         case GL_COMPUTE_SHADER:
-          this->print_log(sources, log, "ComputeShader", !status, &parser);
+          this->print_log(sources, log, "ComputeShader", !status, parser);
           break;
       }
     }
@@ -1312,7 +1312,7 @@ GLuint GLShader::create_shader_stage(GLenum gl_stage,
 }
 
 void GLShader::update_program_and_sources(GLSources &stage_sources,
-                                          MutableSpan<StringRefNull> sources)
+                                          MutableSpan<StringRefNull> sources) const
 {
   const bool store_sources = has_specialization_constants() || is_codegen_only_;
   if (store_sources && stage_sources.is_empty()) {
@@ -1358,7 +1358,7 @@ bool GLShader::finalize(const shader::ShaderCreateInfo *info)
     return false;
   }
 
-  if (info && do_geometry_shader_injection(info)) {
+  if (info && do_geometry_shader_injection(*info)) {
     std::string source = workaround_geometry_shader_source_create(*info);
     Vector<StringRefNull> sources;
     sources.append("version");
@@ -1384,7 +1384,7 @@ bool GLShader::post_finalize(const shader::ShaderCreateInfo *info)
     char log[5000];
     glGetProgramInfoLog(program_id, sizeof(log), nullptr, log);
     GLLogParser parser;
-    print_log({debug_source}, log, "Linking", true, &parser);
+    print_log({debug_source}, log, "Linking", true, parser);
     return false;
   }
 
@@ -1409,7 +1409,7 @@ bool GLShader::post_finalize(const shader::ShaderCreateInfo *info)
 
 void GLShader::bind(const shader::SpecializationConstants *constants_state)
 {
-  GLProgram &program = program_get(constants_state);
+  const GLProgram &program = program_get(constants_state);
   glUseProgram(program.program_id);
 }
 
@@ -1538,7 +1538,7 @@ std::string GLSources::to_string() const
   return result;
 }
 
-size_t GLSourcesBaked::size()
+size_t GLSourcesBaked::size() const
 {
   size_t result = 0;
   result += comp.empty() ? 0 : comp.size() + sizeof('\0');
@@ -1655,7 +1655,7 @@ GLShader::GLProgram &GLShader::program_get(const shader::SpecializationConstants
   return program;
 }
 
-GLSourcesBaked GLShader::get_sources()
+GLSourcesBaked GLShader::get_sources() const
 {
   GLSourcesBaked result;
   result.comp = compute_sources_.to_string();
@@ -1720,8 +1720,9 @@ void GLCompilerWorker::compile(const GLSourcesBaked &sources)
 {
   BLI_assert(state_ == AVAILABLE);
 
-  ShaderSourceHeader *shared_src = reinterpret_cast<ShaderSourceHeader *>(shared_mem_->get_data());
-  char *next_src = shared_src->sources;
+  ShaderSourceHeader &shared_src = *reinterpret_cast<ShaderSourceHeader *>(
+      shared_mem_->get_data());
+  char *next_src = shared_src.sources;
 
   auto add_src = [&](const std::string &src) {
     if (!src.empty()) {
@@ -1736,17 +1737,17 @@ void GLCompilerWorker::compile(const GLSourcesBaked &sources)
   add_src(sources.geom);
   add_src(sources.frag);
 
-  BLI_assert(size_t(next_src) <= size_t(shared_src) + compilation_subprocess_shared_memory_size);
+  BLI_assert(size_t(next_src) <= size_t(&shared_src) + compilation_subprocess_shared_memory_size);
 
   if (!sources.comp.empty()) {
     BLI_assert(sources.vert.empty() && sources.geom.empty() && sources.frag.empty());
-    shared_src->type = ShaderSourceHeader::Type::COMPUTE;
+    shared_src.type = ShaderSourceHeader::Type::COMPUTE;
   }
   else {
     BLI_assert(sources.comp.empty() && !sources.vert.empty() && !sources.frag.empty());
-    shared_src->type = sources.geom.empty() ?
-                           ShaderSourceHeader::Type::GRAPHICS :
-                           ShaderSourceHeader::Type::GRAPHICS_WITH_GEOMETRY_STAGE;
+    shared_src.type = sources.geom.empty() ?
+                          ShaderSourceHeader::Type::GRAPHICS :
+                          ShaderSourceHeader::Type::GRAPHICS_WITH_GEOMETRY_STAGE;
   }
 
   start_semaphore_->increment();
@@ -1767,7 +1768,7 @@ bool GLCompilerWorker::block_until_ready()
      * its name should be stored in shared memory.
      * Delete it to prevent more crashes in the future. */
     char str_start[] = "SOURCE_HASH:";
-    char *shared_mem = reinterpret_cast<char *>(shared_mem_->get_data());
+    const char *shared_mem = reinterpret_cast<char *>(shared_mem_->get_data());
     if (BLI_str_startswith(shared_mem, str_start)) {
       std::string path = GL_shader_cache_dir_get() + SEP_STR +
                          std::string(shared_mem + sizeof(str_start) - 1);
@@ -1803,13 +1804,13 @@ bool GLCompilerWorker::load_program_binary(GLint program)
     return false;
   }
 
-  ShaderBinaryHeader *binary = static_cast<ShaderBinaryHeader *>(shared_mem_->get_data());
+  const ShaderBinaryHeader &binary = *static_cast<ShaderBinaryHeader *>(shared_mem_->get_data());
 
   state_ = COMPILATION_FINISHED;
 
-  if (binary->size > 0) {
+  if (binary.size > 0) {
     GPU_debug_group_begin("Load Binary");
-    glProgramBinary(program, binary->format, binary->data, binary->size);
+    glProgramBinary(program, binary.format, binary.data, binary.size);
     GPU_debug_group_end();
     return true;
   }
@@ -1876,16 +1877,17 @@ Shader *GLSubprocessShaderCompiler::compile_shader(const shader::ShaderCreateInf
     return compile(info, false);
   }
 
-  GLCompilerWorker *worker = get_compiler_worker();
-  worker->compile(sources);
+  GLCompilerWorker &worker = *get_compiler_worker();
+  worker.compile(sources);
 
   GPU_debug_group_begin("Subprocess Compilation");
 
   /* This path is always called for the default shader compilation. Not for specialization.
    * Use the default constant template. */
-  const shader::SpecializationConstants &constants = GPU_shader_get_default_constant_state(shader);
+  const shader::SpecializationConstants &constants = GPU_shader_get_default_constant_state(
+      *shader);
 
-  if (!worker->load_program_binary(shader->program_cache_.lookup(constants.values)->program_id) ||
+  if (!worker.load_program_binary(shader->program_cache_.lookup(constants.values)->program_id) ||
       !shader->post_finalize(&info))
   {
     /* Compilation failed, try to compile it locally. */
@@ -1895,7 +1897,7 @@ Shader *GLSubprocessShaderCompiler::compile_shader(const shader::ShaderCreateInf
 
   GPU_debug_group_end();
 
-  worker->release();
+  worker.release();
 
   if (!shader) {
     return compile(info, false);
@@ -1949,19 +1951,19 @@ void GLSubprocessShaderCompiler::specialize_shader(const ShaderSpecialization &s
 
   GPU_debug_group_begin("Subprocess Specialization");
 
-  GLCompilerWorker *worker = get_compiler_worker();
-  worker->compile(sources);
-  worker->block_until_ready();
+  GLCompilerWorker &worker = *get_compiler_worker();
+  worker.compile(sources);
+  worker.block_until_ready();
 
   std::lock_guard lock(mutex);
 
-  if (!worker->load_program_binary(program_get()->program_id)) {
+  if (!worker.load_program_binary(program_get()->program_id)) {
     program_release();
   }
 
   GPU_debug_group_end();
 
-  worker->release();
+  worker.release();
 }
 
 /** \} */

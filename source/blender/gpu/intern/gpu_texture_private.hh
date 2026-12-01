@@ -157,7 +157,7 @@ class Texture {
   bool init_2D(int w, int h, int layers, int mip_len, TextureFormat format);
   bool init_3D(int w, int h, int d, int mip_len, TextureFormat format);
   bool init_cubemap(int w, int layers, int mip_len, TextureFormat format);
-  bool init_buffer(VertBuf *vbo, TextureFormat format);
+  bool init_buffer(VertBuf &vbo, TextureFormat format);
   bool init_view(Texture *src,
                  TextureFormat format,
                  GPUTextureType type,
@@ -907,13 +907,13 @@ inline GPUFrameBufferBits to_framebuffer_bits(TextureFormat tex_format)
   return GPU_COLOR_BIT;
 }
 
-static inline TextureFormat to_texture_format(const GPUVertFormat *format)
+static inline TextureFormat to_texture_format(const GPUVertFormat &format)
 {
-  if (format->attr_len == 0) {
+  if (format.attr_len == 0) {
     BLI_assert_msg(0, "Incorrect vertex format for buffer texture");
     return TextureFormat(0);
   }
-  return TextureFormat(format->attrs[0].type.format);
+  return TextureFormat(format.attrs[0].type.format);
 }
 
 }  // namespace blender::gpu

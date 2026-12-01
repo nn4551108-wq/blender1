@@ -50,8 +50,8 @@ void FEdgeXDetector::processShapes(WingedEdge &we)
       vector<WFace *> &wfaces = wxs->GetFaceList();
       for (vector<WFace *>::iterator wf = wfaces.begin(), wfend = wfaces.end(); wf != wfend; ++wf)
       {
-        WXFace *wxf = dynamic_cast<WXFace *>(*wf);
-        wxf->Clear();
+        WXFace &wxf = *dynamic_cast<WXFace *>(*wf);
+        wxf.Clear();
       }
       _computeViewIndependent = true;
     }
@@ -62,7 +62,7 @@ void FEdgeXDetector::processShapes(WingedEdge &we)
     else {
       _computeViewIndependent = true;
     }
-    preProcessShape(wxs);
+    preProcessShape(*wxs);
     if (progressBarDisplay) {
       _pProgressBar->setProgress(_pProgressBar->getProgress() + 1);
     }
@@ -75,20 +75,20 @@ void FEdgeXDetector::processShapes(WingedEdge &we)
       processRidgesAndValleysShape(wxs);
     }
     if (_computeSuggestiveContours) {
-      processSuggestiveContourShape(wxs);
+      processSuggestiveContourShape(*wxs);
     }
-    processSilhouetteShape(wxs);
-    processEdgeMarksShape(wxs);
+    processSilhouetteShape(*wxs);
+    processEdgeMarksShape(*wxs);
     if (progressBarDisplay) {
       _pProgressBar->setProgress(_pProgressBar->getProgress() + 1);
     }
 
     // build smooth edges:
-    buildSmoothEdges(wxs);
+    buildSmoothEdges(*wxs);
 
     // Post processing for suggestive contours
     if (_computeSuggestiveContours) {
-      postProcessSuggestiveContourShape(wxs);
+      postProcessSuggestiveContourShape(*wxs);
     }
     if (progressBarDisplay) {
       _pProgressBar->setProgress(_pProgressBar->getProgress() + 1);
@@ -105,7 +105,7 @@ void FEdgeXDetector::processShapes(WingedEdge &we)
 
 // GENERAL STUFF
 ////////////////
-void FEdgeXDetector::preProcessShape(WXShape *iWShape)
+void FEdgeXDetector::preProcessShape(WXShape &iWShape)
 {
   _meanK1 = 0;
   _meanKr = 0;
@@ -115,25 +115,25 @@ void FEdgeXDetector::preProcessShape(WXShape *iWShape)
   _maxKr = -FLT_MAX;
   _nPoints = 0;
 #if 0
-  _meanEdgeSize = iWShape->getMeanEdgeSize();
+  _meanEdgeSize = iWShape.getMeanEdgeSize();
 #else
-  _meanEdgeSize = iWShape->ComputeMeanEdgeSize();
+  _meanEdgeSize = iWShape.ComputeMeanEdgeSize();
 #endif
 
-  vector<WFace *> &wfaces = iWShape->GetFaceList();
+  vector<WFace *> &wfaces = iWShape.GetFaceList();
   vector<WFace *>::iterator f, fend;
   // view dependent stuff
   for (f = wfaces.begin(), fend = wfaces.end(); f != fend; ++f) {
-    preProcessFace((WXFace *)(*f));
+    preProcessFace(*(WXFace *)(*f));
   }
 
   if (_computeRidgesAndValleys || _computeSuggestiveContours) {
-    vector<WVertex *> &wvertices = iWShape->getVertexList();
+    vector<WVertex *> &wvertices = iWShape.getVertexList();
     for (vector<WVertex *>::iterator wv = wvertices.begin(), wvend = wvertices.end(); wv != wvend;
          ++wv)
     {
       // Compute curvatures
-      WXVertex *wxv = dynamic_cast<WXVertex *>(*wv);
+      WXVertex &wxv = *dynamic_cast<WXVertex *>(*wv);
       computeCurvatures(wxv);
     }
     _meanK1 /= (real)(_nPoints);
@@ -141,10 +141,10 @@ void FEdgeXDetector::preProcessShape(WXShape *iWShape)
   }
 }
 
-void FEdgeXDetector::preProcessFace(WXFace *iFace)
+void FEdgeXDetector::preProcessFace(WXFace &iFace)
 {
-  Vec3f firstPoint = iFace->GetVertex(0)->GetVertex();
-  Vec3f N = iFace->GetNormal();
+  Vec3f firstPoint = iFace.GetVertex(0)->GetVertex();
+  Vec3f N = iFace.GetNormal();
 
   // Compute the dot product between V (=_Viewpoint - firstPoint) and N:
   Vec3f V;
@@ -156,26 +156,26 @@ void FEdgeXDetector::preProcessFace(WXFace *iFace)
   }
   N.normalize();
   V.normalize();
-  iFace->setDotP(N * V);
+  iFace.setDotP(N * V);
 
   // compute the distance between the face center and the viewpoint:
   if (_orthographicProjection) {
-    iFace->setZ(iFace->center().z() - _Viewpoint.z());
+    iFace.setZ(iFace.center().z() - _Viewpoint.z());
   }
   else {
-    Vec3f dist_vec(iFace->center() - _Viewpoint);
-    iFace->setZ(dist_vec.norm());
+    Vec3f dist_vec(iFace.center() - _Viewpoint);
+    iFace.setZ(dist_vec.norm());
   }
 }
 
-void FEdgeXDetector::computeCurvatures(WXVertex *vertex)
+void FEdgeXDetector::computeCurvatures(WXVertex &vertex)
 {
   /* TODO: for some reason, the 'vertex' may have no associated edges.
    * (i.e., WVertex::_EdgeList is empty), which causes a crash due to
    * a subsequent call of `WVertex::_EdgeList.front()`. */
-  if (vertex->GetEdges().empty()) {
+  if (vertex.GetEdges().empty()) {
     if (blender::G.debug & blender::G_DEBUG_FREESTYLE) {
-      printf("Warning: WVertex %d has no associated edges.\n", vertex->GetId());
+      printf("Warning: WVertex %d has no associated edges.\n", vertex.GetId());
     }
     return;
   }
@@ -193,11 +193,11 @@ void FEdgeXDetector::computeCurvatures(WXVertex *vertex)
   // view independent stuff
   if (_computeViewIndependent) {
     C = new CurvatureInfo();
-    vertex->setCurvatures(C);
+    vertex.setCurvatures(C);
     OGF::NormalCycle ncycle;
     ncycle.begin();
     if (radius > 0) {
-      OGF::compute_curvature_tensor(vertex, radius, ncycle);
+      OGF::compute_curvature_tensor(&vertex, radius, ncycle);
     }
     else {
       OGF::compute_curvature_tensor_one_ring(vertex, ncycle);
@@ -218,7 +218,7 @@ void FEdgeXDetector::computeCurvatures(WXVertex *vertex)
     }
   }
   // view dependent
-  C = vertex->curvatures();
+  C = vertex.curvatures();
   if (C == nullptr) {
     return;
   }
@@ -226,10 +226,10 @@ void FEdgeXDetector::computeCurvatures(WXVertex *vertex)
   // compute radial curvature :
   n = C->e1 ^ C->e2;
   if (_orthographicProjection) {
-    v = Vec3r(0.0, 0.0, _Viewpoint.z() - vertex->GetVertex().z());
+    v = Vec3r(0.0, 0.0, _Viewpoint.z() - vertex.GetVertex().z());
   }
   else {
-    v = Vec3r(_Viewpoint - vertex->GetVertex());
+    v = Vec3r(_Viewpoint - vertex.GetVertex());
   }
   C->er = v - (v * n) * n;
   C->er.normalize();
@@ -253,24 +253,24 @@ void FEdgeXDetector::computeCurvatures(WXVertex *vertex)
 
 // SILHOUETTE
 /////////////
-void FEdgeXDetector::processSilhouetteShape(WXShape *iWShape)
+void FEdgeXDetector::processSilhouetteShape(WXShape &iWShape)
 {
   // Make a first pass on every polygons in order to compute all their silhouette relative values:
-  vector<WFace *> &wfaces = iWShape->GetFaceList();
+  vector<WFace *> &wfaces = iWShape.GetFaceList();
   vector<WFace *>::iterator f, fend;
   for (f = wfaces.begin(), fend = wfaces.end(); f != fend; ++f) {
-    ProcessSilhouetteFace((WXFace *)(*f));
+    ProcessSilhouetteFace(*(WXFace *)(*f));
   }
 
   // Make a pass on the edges to detect the silhouette edges that are not smooth
   vector<WEdge *>::iterator we, weend;
-  vector<WEdge *> &wedges = iWShape->getEdgeList();
+  vector<WEdge *> &wedges = iWShape.getEdgeList();
   for (we = wedges.begin(), weend = wedges.end(); we != weend; ++we) {
-    ProcessSilhouetteEdge((WXEdge *)(*we));
+    ProcessSilhouetteEdge(*(WXEdge *)(*we));
   }
 }
 
-void FEdgeXDetector::ProcessSilhouetteFace(WXFace *iFace)
+void FEdgeXDetector::ProcessSilhouetteFace(WXFace &iFace)
 {
   // SILHOUETTE LAYER
   Vec3f normal;
@@ -278,11 +278,11 @@ void FEdgeXDetector::ProcessSilhouetteFace(WXFace *iFace)
   Vec3f point;
   int closestPointId = 0;
   float dist, minDist = FLT_MAX;
-  int numVertices = iFace->numberOfVertices();
-  WXFaceLayer *faceLayer = new WXFaceLayer(iFace, Nature::SILHOUETTE, true);
+  int numVertices = iFace.numberOfVertices();
+  WXFaceLayer &faceLayer = *new WXFaceLayer(iFace, Nature::SILHOUETTE, true);
   for (int i = 0; i < numVertices; i++) {
-    point = iFace->GetVertex(i)->GetVertex();
-    normal = iFace->GetVertexNormal(i);
+    point = iFace.GetVertex(i)->GetVertex();
+    normal = iFace.GetVertexNormal(i);
     normal.normalize();
     Vec3f V;
     if (_orthographicProjection) {
@@ -293,7 +293,7 @@ void FEdgeXDetector::ProcessSilhouetteFace(WXFace *iFace)
     }
     V.normalize();
     float d = normal * V;
-    faceLayer->PushDotP(d);
+    faceLayer.PushDotP(d);
     // Find the point the closest to the viewpoint
     if (_orthographicProjection) {
       dist = point.z() - _Viewpoint.z();
@@ -308,43 +308,43 @@ void FEdgeXDetector::ProcessSilhouetteFace(WXFace *iFace)
     }
   }
   // Set the closest point id:
-  faceLayer->setClosestPointIndex(closestPointId);
+  faceLayer.setClosestPointIndex(closestPointId);
   // Add this layer to the face:
-  iFace->AddSmoothLayer(faceLayer);
+  iFace.AddSmoothLayer(&faceLayer);
 }
 
-void FEdgeXDetector::ProcessSilhouetteEdge(WXEdge *iEdge)
+void FEdgeXDetector::ProcessSilhouetteEdge(WXEdge &iEdge) const
 {
-  if (iEdge->nature() & Nature::BORDER) {
+  if (iEdge.nature() & Nature::BORDER) {
     return;
   }
   // SILHOUETTE ?
   //-------------
-  WXFace *fA = (WXFace *)iEdge->GetaOEdge()->GetaFace();
-  WXFace *fB = (WXFace *)iEdge->GetaOEdge()->GetbFace();
+  WXFace &fA = *(WXFace *)iEdge.GetaOEdge()->GetaFace();
+  WXFace &fB = *(WXFace *)iEdge.GetaOEdge()->GetbFace();
 
   /* fA->visible XOR fB->visible (true if one is 0 and the other is 1). */
-  if (fA->front() ^ fB->front()) {
+  if (fA.front() ^ fB.front()) {
     // The only edges we want to set as silhouette edges in this way are the ones with 2 different
     // normals for 1 vertex for these two faces
     //--------------------
     // In reality we only test the normals for 1 of the 2 vertices.
-    if (fA->GetVertexNormal(iEdge->GetaVertex()) == fB->GetVertexNormal(iEdge->GetaVertex())) {
+    if (fA.GetVertexNormal(iEdge.GetaVertex()) == fB.GetVertexNormal(iEdge.GetaVertex())) {
       return;
     }
-    iEdge->AddNature(Nature::SILHOUETTE);
-    if (fB->front()) {
-      iEdge->setOrder(1);
+    iEdge.AddNature(Nature::SILHOUETTE);
+    if (fB.front()) {
+      iEdge.setOrder(1);
     }
     else {
-      iEdge->setOrder(-1);
+      iEdge.setOrder(-1);
     }
   }
 }
 
 // BORDER
 /////////
-void FEdgeXDetector::processBorderShape(WXShape *iWShape)
+void FEdgeXDetector::processBorderShape(WXShape *iWShape) const
 {
   if (!_computeViewIndependent) {
     return;
@@ -353,23 +353,23 @@ void FEdgeXDetector::processBorderShape(WXShape *iWShape)
   vector<WEdge *>::iterator we, weend;
   vector<WEdge *> &wedges = iWShape->getEdgeList();
   for (we = wedges.begin(), weend = wedges.end(); we != weend; ++we) {
-    ProcessBorderEdge((WXEdge *)(*we));
+    ProcessBorderEdge(*(WXEdge *)(*we));
   }
 }
 
-void FEdgeXDetector::ProcessBorderEdge(WXEdge *iEdge)
+void FEdgeXDetector::ProcessBorderEdge(WXEdge &iEdge) const
 {
   // first check whether it is a border edge: BORDER ?
   //---------
-  if (iEdge->GetaFace() == nullptr) {
+  if (iEdge.GetaFace() == nullptr) {
     // it is a border edge
-    iEdge->AddNature(Nature::BORDER);
+    iEdge.AddNature(Nature::BORDER);
   }
 }
 
 // CREASE
 /////////
-void FEdgeXDetector::processCreaseShape(WXShape *iWShape)
+void FEdgeXDetector::processCreaseShape(WXShape *iWShape) const
 {
   if (!_computeViewIndependent) {
     return;
@@ -379,23 +379,23 @@ void FEdgeXDetector::processCreaseShape(WXShape *iWShape)
   vector<WEdge *>::iterator we, weend;
   vector<WEdge *> &wedges = iWShape->getEdgeList();
   for (we = wedges.begin(), weend = wedges.end(); we != weend; ++we) {
-    ProcessCreaseEdge((WXEdge *)(*we));
+    ProcessCreaseEdge(*(WXEdge *)(*we));
   }
 }
 
-void FEdgeXDetector::ProcessCreaseEdge(WXEdge *iEdge)
+void FEdgeXDetector::ProcessCreaseEdge(WXEdge &iEdge) const
 {
   // CREASE ?
   //---------
-  if (iEdge->nature() & Nature::BORDER) {
+  if (iEdge.nature() & Nature::BORDER) {
     return;
   }
-  WXFace *fA = (WXFace *)iEdge->GetaOEdge()->GetaFace();
-  WXFace *fB = (WXFace *)iEdge->GetaOEdge()->GetbFace();
+  WXFace &fA = *(WXFace *)iEdge.GetaOEdge()->GetaFace();
+  WXFace &fB = *(WXFace *)iEdge.GetaOEdge()->GetbFace();
 
-  WVertex *aVertex = iEdge->GetaVertex();
-  if ((fA->GetVertexNormal(aVertex) * fB->GetVertexNormal(aVertex)) <= _creaseAngle) {
-    iEdge->AddNature(Nature::CREASE);
+  const WVertex *aVertex = iEdge.GetaVertex();
+  if ((fA.GetVertexNormal(aVertex) * fB.GetVertexNormal(aVertex)) <= _creaseAngle) {
+    iEdge.AddNature(Nature::CREASE);
   }
 }
 
@@ -422,27 +422,27 @@ void FEdgeXDetector::processRidgesAndValleysShape(WXShape *iWShape)
 /////////
 void FEdgeXDetector::ProcessRidgeFace(WXFace *iFace)
 {
-  WXFaceLayer *flayer = new WXFaceLayer(iFace, Nature::RIDGE | Nature::VALLEY, false);
-  iFace->AddSmoothLayer(flayer);
+  WXFaceLayer &flayer = *new WXFaceLayer(*iFace, Nature::RIDGE | Nature::VALLEY, false);
+  iFace->AddSmoothLayer(&flayer);
 
   uint numVertices = iFace->numberOfVertices();
   for (uint i = 0; i < numVertices; ++i) {
     WVertex *wv = iFace->GetVertex(i);
-    WXVertex *wxv = dynamic_cast<WXVertex *>(wv);
-    flayer->PushDotP(wxv->curvatures()->K1);
+    WXVertex &wxv = *dynamic_cast<WXVertex *>(wv);
+    flayer.PushDotP(wxv.curvatures()->K1);
   }
 
 #if 0  // XXX fabs(flayer->dotP(i)) < threshold cannot be true
   real threshold = 0;
   // real threshold = _maxK1 - (_maxK1 - _meanK1) / 20.0;
 
-  if (flayer->nPosDotP() != numVertices) {
-    if ((fabs(flayer->dotP(0)) < threshold) && (fabs(flayer->dotP(1)) < threshold) &&
-        (fabs(flayer->dotP(2)) < threshold))
+  if (flayer.nPosDotP() != numVertices) {
+    if ((fabs(flayer.dotP(0)) < threshold) && (fabs(flayer.dotP(1)) < threshold) &&
+        (fabs(flayer.dotP(2)) < threshold))
     {
-      flayer->ReplaceDotP(0, 0);
-      flayer->ReplaceDotP(1, 0);
-      flayer->ReplaceDotP(2, 0);
+      flayer.ReplaceDotP(0, 0);
+      flayer.ReplaceDotP(1, 0);
+      flayer.ReplaceDotP(2, 0);
     }
   }
 #endif
@@ -565,52 +565,52 @@ void FEdgeXDetector::ProcessRidgeFace(WXFace *iFace)
 // SUGGESTIVE CONTOURS
 //////////////////////
 
-void FEdgeXDetector::processSuggestiveContourShape(WXShape *iWShape)
+void FEdgeXDetector::processSuggestiveContourShape(WXShape &iWShape)
 {
   // Here the curvatures must already have been computed
-  vector<WFace *> &wfaces = iWShape->GetFaceList();
+  vector<WFace *> &wfaces = iWShape.GetFaceList();
   vector<WFace *>::iterator f, fend;
   for (f = wfaces.begin(), fend = wfaces.end(); f != fend; ++f) {
-    ProcessSuggestiveContourFace((WXFace *)(*f));
+    ProcessSuggestiveContourFace(*(WXFace *)(*f));
   }
 }
 
-void FEdgeXDetector::ProcessSuggestiveContourFace(WXFace *iFace)
+void FEdgeXDetector::ProcessSuggestiveContourFace(WXFace &iFace)
 {
-  WXFaceLayer *faceLayer = new WXFaceLayer(iFace, Nature::SUGGESTIVE_CONTOUR, true);
-  iFace->AddSmoothLayer(faceLayer);
+  WXFaceLayer &faceLayer = *new WXFaceLayer(iFace, Nature::SUGGESTIVE_CONTOUR, true);
+  iFace.AddSmoothLayer(&faceLayer);
 
-  uint numVertices = iFace->numberOfVertices();
+  uint numVertices = iFace.numberOfVertices();
   for (uint i = 0; i < numVertices; ++i) {
-    WVertex *wv = iFace->GetVertex(i);
-    WXVertex *wxv = dynamic_cast<WXVertex *>(wv);
-    faceLayer->PushDotP(wxv->curvatures()->Kr);
+    WVertex *wv = iFace.GetVertex(i);
+    WXVertex &wxv = *dynamic_cast<WXVertex *>(wv);
+    faceLayer.PushDotP(wxv.curvatures()->Kr);
   }
 
 #if 0  // FIXME: find a more clever way to compute the threshold
   real threshold = _meanKr;
-  if (faceLayer->nPosDotP() != numVertices) {
-    if ((fabs(faceLayer->dotP(0)) < threshold) && (fabs(faceLayer->dotP(1)) < threshold) &&
-        (fabs(faceLayer->dotP(2)) < threshold))
+  if (faceLayer.nPosDotP() != numVertices) {
+    if ((fabs(faceLayer.dotP(0)) < threshold) && (fabs(faceLayer.dotP(1)) < threshold) &&
+        (fabs(faceLayer.dotP(2)) < threshold))
     {
-      faceLayer->ReplaceDotP(0, 0);
-      faceLayer->ReplaceDotP(1, 0);
-      faceLayer->ReplaceDotP(2, 0);
+      faceLayer.ReplaceDotP(0, 0);
+      faceLayer.ReplaceDotP(1, 0);
+      faceLayer.ReplaceDotP(2, 0);
     }
   }
 #endif
 }
 
-void FEdgeXDetector::postProcessSuggestiveContourShape(WXShape *iShape)
+void FEdgeXDetector::postProcessSuggestiveContourShape(WXShape &iShape) const
 {
-  vector<WFace *> &wfaces = iShape->GetFaceList();
+  vector<WFace *> &wfaces = iShape.GetFaceList();
   vector<WFace *>::iterator f, fend;
   for (f = wfaces.begin(), fend = wfaces.end(); f != fend; ++f) {
-    postProcessSuggestiveContourFace((WXFace *)(*f));
+    postProcessSuggestiveContourFace(*(WXFace *)(*f));
   }
 }
 
-void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
+void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace &iFace) const
 {
   // Compute the derivative of the radial curvature in the radial direction, at the two extremities
   // of the smooth edge.
@@ -618,7 +618,7 @@ void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
 
   // Find the suggestive contour layer of the face (zero or one edge).
   vector<WXFaceLayer *> sc_layers;
-  iFace->retrieveSmoothEdgesLayers(Nature::SUGGESTIVE_CONTOUR, sc_layers);
+  iFace.retrieveSmoothEdgesLayers(Nature::SUGGESTIVE_CONTOUR, sc_layers);
   if (sc_layers.empty()) {
     return;
   }
@@ -629,7 +629,7 @@ void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
   // Compute the derivative value at each vertex of the face, and add it in a vector.
   vector<real> kr_derivatives;
 
-  uint vertices_nb = iFace->numberOfVertices();
+  uint vertices_nb = iFace.numberOfVertices();
   WXVertex *v, *opposite_vertex_a, *opposite_vertex_b;
   WXFace *wxf;
   WOEdge *opposite_edge;
@@ -638,7 +638,7 @@ void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
   real kr(0), kr1(0), kr2(0), t;
 
   for (uint i = 0; i < vertices_nb; ++i) {
-    v = (WXVertex *)iFace->GetVertex(i);
+    v = (WXVertex *)iFace.GetVertex(i);
 
     // v is a singular vertex, skip it.
     if (v->isBoundary()) {
@@ -700,20 +700,20 @@ void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
   // At that point, we have the derivatives for each vertex of iFace.
   // All we have to do now is to use linear interpolation to compute the values at the extremities
   // of the smooth edge.
-  WXSmoothEdge *sc_edge = sc_layer->getSmoothEdge();
-  WOEdge *sc_oedge = sc_edge->woea();
-  t = sc_edge->ta();
-  if (t * kr_derivatives[iFace->GetIndex(sc_oedge->GetaVertex())] +
-          (1 - t) * kr_derivatives[iFace->GetIndex(sc_oedge->GetbVertex())] <
+  WXSmoothEdge &sc_edge = *sc_layer->getSmoothEdge();
+  WOEdge *sc_oedge = sc_edge.woea();
+  t = sc_edge.ta();
+  if (t * kr_derivatives[iFace.GetIndex(sc_oedge->GetaVertex())] +
+          (1 - t) * kr_derivatives[iFace.GetIndex(sc_oedge->GetbVertex())] <
       _kr_derivative_epsilon)
   {
     sc_layer->removeSmoothEdge();
     return;
   }
-  sc_oedge = sc_edge->woeb();
-  t = sc_edge->tb();
-  if (t * kr_derivatives[iFace->GetIndex(sc_oedge->GetaVertex())] +
-          (1 - t) * kr_derivatives[iFace->GetIndex(sc_oedge->GetbVertex())] <
+  sc_oedge = sc_edge.woeb();
+  t = sc_edge.tb();
+  if (t * kr_derivatives[iFace.GetIndex(sc_oedge->GetaVertex())] +
+          (1 - t) * kr_derivatives[iFace.GetIndex(sc_oedge->GetbVertex())] <
       _kr_derivative_epsilon)
   {
     sc_layer->removeSmoothEdge();
@@ -722,7 +722,7 @@ void FEdgeXDetector::postProcessSuggestiveContourFace(WXFace *iFace)
 
 // MATERIAL_BOUNDARY
 ////////////////////
-void FEdgeXDetector::processMaterialBoundaryShape(WXShape *iWShape)
+void FEdgeXDetector::processMaterialBoundaryShape(WXShape *iWShape) const
 {
   if (!_computeViewIndependent) {
     return;
@@ -731,48 +731,48 @@ void FEdgeXDetector::processMaterialBoundaryShape(WXShape *iWShape)
   vector<WEdge *>::iterator we, weend;
   vector<WEdge *> &wedges = iWShape->getEdgeList();
   for (we = wedges.begin(), weend = wedges.end(); we != weend; ++we) {
-    ProcessMaterialBoundaryEdge((WXEdge *)(*we));
+    ProcessMaterialBoundaryEdge(*(WXEdge *)(*we));
   }
 }
 
-void FEdgeXDetector::ProcessMaterialBoundaryEdge(WXEdge *iEdge)
+void FEdgeXDetector::ProcessMaterialBoundaryEdge(WXEdge &iEdge) const
 {
   // check whether the edge is a material boundary?
-  WFace *aFace = iEdge->GetaFace();
-  WFace *bFace = iEdge->GetbFace();
+  const WFace *aFace = iEdge.GetaFace();
+  const WFace *bFace = iEdge.GetbFace();
   if (aFace && bFace && aFace->frs_materialIndex() != bFace->frs_materialIndex()) {
-    iEdge->AddNature(Nature::MATERIAL_BOUNDARY);
+    iEdge.AddNature(Nature::MATERIAL_BOUNDARY);
   }
 }
 
 // EDGE MARKS
 /////////////
-void FEdgeXDetector::processEdgeMarksShape(WXShape *iShape)
+void FEdgeXDetector::processEdgeMarksShape(WXShape &iShape) const
 {
   // Make a pass on the edges to detect material boundaries
   vector<WEdge *>::iterator we, weend;
-  vector<WEdge *> &wedges = iShape->getEdgeList();
+  vector<WEdge *> &wedges = iShape.getEdgeList();
   for (we = wedges.begin(), weend = wedges.end(); we != weend; ++we) {
-    ProcessEdgeMarks((WXEdge *)(*we));
+    ProcessEdgeMarks(*(WXEdge *)(*we));
   }
 }
 
-void FEdgeXDetector::ProcessEdgeMarks(WXEdge *iEdge)
+void FEdgeXDetector::ProcessEdgeMarks(WXEdge &iEdge) const
 {
-  if (iEdge->GetMark()) {
-    iEdge->AddNature(Nature::EDGE_MARK);
+  if (iEdge.GetMark()) {
+    iEdge.AddNature(Nature::EDGE_MARK);
   }
 }
 
 // Build Smooth edges
 /////////////////////
-void FEdgeXDetector::buildSmoothEdges(WXShape *iShape)
+void FEdgeXDetector::buildSmoothEdges(WXShape &iShape)
 {
   bool hasSmoothEdges = false;
 
   // Make a last pass to build smooth edges from the previous stored values:
   //--------------------------------------------------------------------------
-  vector<WFace *> &wfaces = iShape->GetFaceList();
+  vector<WFace *> &wfaces = iShape.GetFaceList();
   for (vector<WFace *>::iterator f = wfaces.begin(), fend = wfaces.end(); f != fend; ++f) {
     vector<WXFaceLayer *> &faceLayers = ((WXFace *)(*f))->getSmoothLayers();
     for (vector<WXFaceLayer *>::iterator wxfl = faceLayers.begin(), wxflend = faceLayers.end();
@@ -786,12 +786,12 @@ void FEdgeXDetector::buildSmoothEdges(WXShape *iShape)
   }
 
   if (hasSmoothEdges && !_computeRidgesAndValleys && !_computeSuggestiveContours) {
-    vector<WVertex *> &wvertices = iShape->getVertexList();
+    vector<WVertex *> &wvertices = iShape.getVertexList();
     for (vector<WVertex *>::iterator wv = wvertices.begin(), wvend = wvertices.end(); wv != wvend;
          ++wv)
     {
       // Compute curvatures
-      WXVertex *wxv = dynamic_cast<WXVertex *>(*wv);
+      WXVertex &wxv = *dynamic_cast<WXVertex *>(*wv);
       computeCurvatures(wxv);
     }
     _meanK1 /= (real)(_nPoints);

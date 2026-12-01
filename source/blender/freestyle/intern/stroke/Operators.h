@@ -252,9 +252,9 @@ class Operators {
   //
   //////////////////////////////////////////////////
 
-  static StrokesContainer *getStrokesSet()
+  static StrokesContainer &getStrokesSet()
   {
-    return &_current_strokes_set;
+    return _current_strokes_set;
   }
 
   static void reset(bool removeStrokes = true);

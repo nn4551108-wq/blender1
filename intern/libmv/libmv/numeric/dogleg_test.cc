@@ -71,7 +71,7 @@ class F32 {
 class JF32 {
  public:
   JF32(const F32& f) { (void)f; }
-  Mat2 operator()(const Vec2& x) {
+  Mat2 operator()(const Vec2& x) const {
     Mat2 J;
     J << 1, 0, 1. / pow(x(0) + 0.1, 2), 4 * x(1) * x(1);
     return J;

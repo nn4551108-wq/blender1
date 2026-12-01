@@ -142,7 +142,7 @@ static bool bm_vert_is_tag_edge_connect(BMesh *bm, BMVert *v)
 
   BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
     if (BMO_edge_flag_test(bm, e, EDGE_RING)) {
-      BMVert *v_other = BM_edge_other_vert(e, v);
+      const BMVert *v_other = BM_edge_other_vert(e, v);
       if (BM_elem_flag_test(v_other, BM_ELEM_TAG)) {
         return true;
       }
@@ -160,13 +160,13 @@ static bool bm_edgeloop_check_overlap_all(BMesh *bm,
                                           BMEdgeLoopStore *el_store_b)
 {
   bool has_overlap = true;
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
-  ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
+  ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(el_store_a);
+  ListBaseT<LinkData> &lb_b = *BM_edgeloop_verts_get(el_store_b);
 
   bm_edgeloop_vert_tag(el_store_a, false);
   bm_edgeloop_vert_tag(el_store_b, true);
 
-  for (LinkData &node : *lb_a) {
+  for (LinkData &node : lb_a) {
     if (bm_vert_is_tag_edge_connect(bm, static_cast<BMVert *>(node.data)) == false) {
       has_overlap = false;
       goto finally;
@@ -176,7 +176,7 @@ static bool bm_edgeloop_check_overlap_all(BMesh *bm,
   bm_edgeloop_vert_tag(el_store_a, true);
   bm_edgeloop_vert_tag(el_store_b, false);
 
-  for (LinkData &node : *lb_b) {
+  for (LinkData &node : lb_b) {
     if (bm_vert_is_tag_edge_connect(bm, static_cast<BMVert *>(node.data)) == false) {
       has_overlap = false;
       goto finally;
@@ -200,7 +200,7 @@ finally:
 using BMEdgeLoopStorePair = std::pair<BMEdgeLoopStore *, BMEdgeLoopStore *>;
 
 static VectorSet<BMEdgeLoopStorePair> bm_edgering_pair_calc(BMesh *bm,
-                                                            ListBaseT<BMEdgeLoopStore> *eloops_rim)
+                                                            ListBaseT<BMEdgeLoopStore> &eloops_rim)
 {
   /**
    * Method for finding pairs:
@@ -222,7 +222,7 @@ static VectorSet<BMEdgeLoopStorePair> bm_edgering_pair_calc(BMesh *bm,
   BMEdgeLoopStore *el_store;
 
   /* create vert -> eloop map */
-  for (el_store = eloops_rim->first(); el_store; el_store = BM_EDGELOOP_NEXT(el_store)) {
+  for (el_store = eloops_rim.first(); el_store; el_store = BM_EDGELOOP_NEXT(el_store)) {
     LinkData *node = BM_edgeloop_verts_get(el_store)->first();
     do {
       vert_eloop_map.add(static_cast<BMVert *>(node->data), el_store);
@@ -230,7 +230,7 @@ static VectorSet<BMEdgeLoopStorePair> bm_edgering_pair_calc(BMesh *bm,
   }
 
   /* collect eloop pairs */
-  for (el_store = eloops_rim->first(); el_store; el_store = BM_EDGELOOP_NEXT(el_store)) {
+  for (el_store = eloops_rim.first(); el_store; el_store = BM_EDGELOOP_NEXT(el_store)) {
     BMIter eiter;
     BMEdge *e;
 
@@ -268,17 +268,17 @@ static VectorSet<BMEdgeLoopStorePair> bm_edgering_pair_calc(BMesh *bm,
  * \{ */
 
 static void bm_edge_subdiv_as_loop(
-    BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops, BMEdge *e, BMVert *v_a, const int cuts)
+    BMesh &bm, ListBaseT<BMEdgeLoopStore> *eloops, BMEdge &e, BMVert *v_a, const int cuts)
 {
   BMEdgeLoopStore *eloop;
   Array<BMVert *, BM_DEFAULT_TOPOLOGY_STACK_SIZE> v_arr(cuts + 2);
   BMVert *v_b;
-  BLI_assert(BM_vert_in_edge(e, v_a));
+  BLI_assert(BM_vert_in_edge(&e, v_a));
 
-  v_b = BM_edge_other_vert(e, v_a);
+  v_b = BM_edge_other_vert(&e, v_a);
 
   BM_edge_split_n(bm, e, cuts, &v_arr[1]);
-  if (v_a == e->v1) {
+  if (v_a == e.v1) {
     v_arr[0] = v_a;
     v_arr[cuts + 1] = v_b;
   }
@@ -287,10 +287,10 @@ static void bm_edge_subdiv_as_loop(
     v_arr[cuts + 1] = v_a;
   }
 
-  eloop = BM_edgeloop_from_verts(v_arr.data(), cuts + 2, false);
+  eloop = &BM_edgeloop_from_verts(v_arr.data(), cuts + 2, false);
 
-  if (v_a == e->v1) {
-    BM_edgeloop_flip(bm, eloop);
+  if (v_a == e.v1) {
+    BM_edgeloop_flip(bm, *eloop);
   }
 
   BLI_addtail(eloops, eloop);
@@ -383,10 +383,10 @@ static void bm_faces_share_tag_flush(BMesh *bm, BMEdge **e_arr, const uint e_arr
   uint i;
 
   for (i = 0; i < e_arr_len; i++) {
-    BMEdge *e = e_arr[i];
+    BMEdge &e = *e_arr[i];
     BMLoop *l_iter, *l_first;
 
-    l_iter = l_first = e->l;
+    l_iter = l_first = e.l;
     do {
       if (!BMO_face_flag_test(bm, l_iter->f, FACE_SHARED)) {
         if (bmo_face_is_vert_tag_all(bm, l_iter->f, VERT_SHARED)) {
@@ -405,10 +405,10 @@ static void bm_faces_share_tag_clear(BMesh *bm, BMEdge **e_arr_iter, const uint 
   uint i;
 
   for (i = 0; i < e_arr_len_iter; i++) {
-    BMEdge *e = e_arr_iter[i];
+    BMEdge &e = *e_arr_iter[i];
     BMLoop *l_iter, *l_first;
 
-    l_iter = l_first = e->l;
+    l_iter = l_first = e.l;
     do {
       BMO_face_flag_disable(bm, l_iter->f, FACE_SHARED);
     } while ((l_iter = l_iter->radial_next) != l_first);
@@ -441,8 +441,8 @@ static LoopPairStore *bm_edgering_pair_store_create(BMesh *bm,
   LoopPairStore *lpair = MEM_new_uninitialized<LoopPairStore>(__func__);
 
   if (interp_mode == SUBD_RING_INTERP_SURF) {
-    const uint len_a = BM_edgeloop_length_get(el_store_a);
-    const uint len_b = BM_edgeloop_length_get(el_store_b);
+    const uint len_a = BM_edgeloop_length_get(*el_store_a);
+    const uint len_b = BM_edgeloop_length_get(*el_store_b);
     const uint e_arr_a_len = len_a - (BM_edgeloop_is_closed(el_store_a) ? 0 : 1);
     const uint e_arr_b_len = len_b - (BM_edgeloop_is_closed(el_store_b) ? 0 : 1);
     Array<BMEdge *, BM_DEFAULT_TOPOLOGY_STACK_SIZE> e_arr_a(e_arr_a_len);
@@ -454,8 +454,8 @@ static LoopPairStore *bm_edgering_pair_store_create(BMesh *bm,
     float (*nors_pair[2])[3];
     Map<BMVert *, uint> *nors_gh_pair[2];
 
-    BM_edgeloop_edges_get(el_store_a, e_arr_a.data());
-    BM_edgeloop_edges_get(el_store_b, e_arr_b.data());
+    BM_edgeloop_edges_get(*el_store_a, e_arr_a.data());
+    BM_edgeloop_edges_get(*el_store_b, e_arr_b.data());
 
     lpair->nors_a = MEM_new_array_uninitialized<float[3]>(len_a, __func__);
     lpair->nors_b = MEM_new_array_uninitialized<float[3]>(len_b, __func__);
@@ -483,13 +483,13 @@ static LoopPairStore *bm_edgering_pair_store_create(BMesh *bm,
     for (side_index = 0; side_index < 2; side_index++) {
       /* iter vars */
       BMEdgeLoopStore *el_store = el_store_pair[side_index];
-      ListBaseT<LinkData> *lb = BM_edgeloop_verts_get(el_store);
+      ListBaseT<LinkData> &lb = *BM_edgeloop_verts_get(el_store);
       Map<BMVert *, uint> *nors_gh_iter = nors_gh_pair[side_index];
       float (*nor)[3] = nors_pair[side_index];
 
       LinkData *v_iter;
 
-      for (v_iter = lb->first(), i = 0; v_iter; v_iter = v_iter->next, i++) {
+      for (v_iter = lb.first(), i = 0; v_iter; v_iter = v_iter->next, i++) {
         BMVert *v = static_cast<BMVert *>(v_iter->data);
         bm_vert_calc_surface_tangent(bm, v, nor[i]);
         nors_gh_iter->add(v, i);
@@ -507,7 +507,7 @@ static LoopPairStore *bm_edgering_pair_store_create(BMesh *bm,
   return lpair;
 }
 
-static void bm_edgering_pair_store_free(LoopPairStore *lpair, const int interp_mode)
+static void bm_edgering_pair_store_free(const LoopPairStore *lpair, const int interp_mode)
 {
   if (interp_mode == SUBD_RING_INTERP_SURF) {
     MEM_delete(lpair->nors_a);
@@ -525,11 +525,11 @@ static void bm_edgering_pair_store_free(LoopPairStore *lpair, const int interp_m
 /** \name Interpolation Function
  * \{ */
 
-static void bm_edgering_pair_interpolate(BMesh *bm,
-                                         LoopPairStore *lpair,
-                                         BMEdgeLoopStore *el_store_a,
-                                         BMEdgeLoopStore *el_store_b,
-                                         ListBaseT<BMEdgeLoopStore> *eloops_ring,
+static void bm_edgering_pair_interpolate(BMesh &bm,
+                                         const LoopPairStore *lpair,
+                                         BMEdgeLoopStore &el_store_a,
+                                         BMEdgeLoopStore &el_store_b,
+                                         ListBaseT<BMEdgeLoopStore> &eloops_ring,
                                          const int interp_mode,
                                          const int cuts,
                                          const float smooth,
@@ -565,10 +565,10 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
     normalize_v3_v3(no, el_dir);
 
     if (is_a_no_valid == false) {
-      is_a_no_valid = BM_edgeloop_calc_normal_aligned(bm, el_store_a, no);
+      is_a_no_valid = BM_edgeloop_calc_normal_aligned(&bm, el_store_a, no);
     }
     if (is_b_no_valid == false) {
-      is_b_no_valid = BM_edgeloop_calc_normal_aligned(bm, el_store_b, no);
+      is_b_no_valid = BM_edgeloop_calc_normal_aligned(&bm, el_store_b, no);
     }
     (void)is_a_no_valid, (void)is_b_no_valid;
 
@@ -621,13 +621,13 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
               coord_array[i], el_store_a_co, el_store_b_co, float(i) / float(resolu - 1));
         }
 
-        for (el_store_ring = eloops_ring->first(); el_store_ring;
+        for (el_store_ring = eloops_ring.first(); el_store_ring;
              el_store_ring = BM_EDGELOOP_NEXT(el_store_ring))
         {
-          ListBaseT<LinkData> *lb_ring = BM_edgeloop_verts_get(el_store_ring);
+          ListBaseT<LinkData> &lb_ring = *BM_edgeloop_verts_get(el_store_ring);
           LinkData *v_iter;
 
-          for (v_iter = lb_ring->first(), i = 0; v_iter; v_iter = v_iter->next, i++) {
+          for (v_iter = lb_ring.first(), i = 0; v_iter; v_iter = v_iter->next, i++) {
             if (i > 0 && i < resolu - 1) {
               /* shape */
               if (falloff_cache) {
@@ -707,17 +707,17 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
       tri_sta = tri_array[0];
       tri_end = tri_array[resolu - 1];
 
-      for (el_store_ring = eloops_ring->first(); el_store_ring;
+      for (el_store_ring = eloops_ring.first(); el_store_ring;
            el_store_ring = BM_EDGELOOP_NEXT(el_store_ring))
       {
-        ListBaseT<LinkData> *lb_ring = BM_edgeloop_verts_get(el_store_ring);
+        ListBaseT<LinkData> &lb_ring = *BM_edgeloop_verts_get(el_store_ring);
         LinkData *v_iter;
 
-        BMVert *v_a = static_cast<BMVert *>(lb_ring->first()->data);
-        BMVert *v_b = static_cast<BMVert *>(lb_ring->last()->data);
+        BMVert *v_a = static_cast<BMVert *>(lb_ring.first()->data);
+        BMVert *v_b = static_cast<BMVert *>(lb_ring.last()->data);
 
         /* skip first and last */
-        for (v_iter = (lb_ring->first())->next, i = 1; v_iter != lb_ring->last();
+        for (v_iter = (lb_ring.first())->next, i = 1; v_iter != lb_ring.last();
              v_iter = v_iter->next, i++)
         {
           float co_a[3], co_b[3];
@@ -741,14 +741,14 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
       float (*coord_array)[3] = MEM_new_array_uninitialized<float[3]>(resolu, __func__);
 
       /* calculate a bezier handle per edge ring */
-      for (el_store_ring = eloops_ring->first(); el_store_ring;
+      for (el_store_ring = eloops_ring.first(); el_store_ring;
            el_store_ring = BM_EDGELOOP_NEXT(el_store_ring))
       {
-        ListBaseT<LinkData> *lb_ring = BM_edgeloop_verts_get(el_store_ring);
+        ListBaseT<LinkData> &lb_ring = *BM_edgeloop_verts_get(el_store_ring);
         LinkData *v_iter;
 
-        BMVert *v_a = static_cast<BMVert *>(lb_ring->first()->data);
-        BMVert *v_b = static_cast<BMVert *>(lb_ring->last()->data);
+        BMVert *v_a = static_cast<BMVert *>(lb_ring.first()->data);
+        BMVert *v_b = static_cast<BMVert *>(lb_ring.last()->data);
 
         float co_a[3], no_a[3], handle_a[3], co_b[3], no_b[3], handle_b[3];
         float handle_len;
@@ -759,8 +759,8 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
 /* don't calculate normals here else we get into feedback loop
  * when subdividing 2+ connected edge rings */
 #if 0
-        bm_vert_calc_surface_tangent(bm, v_a, no_a);
-        bm_vert_calc_surface_tangent(bm, v_b, no_b);
+        bm_vert_calc_surface_tangent(&bm, v_a, no_a);
+        bm_vert_calc_surface_tangent(&bm, v_b, no_b);
 #else
         {
           const uint index_a = lpair->nors_gh_a->lookup(v_a);
@@ -789,7 +789,7 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
         }
 
         /* skip first and last */
-        for (v_iter = lb_ring->first()->next, i = 1; v_iter != lb_ring->last();
+        for (v_iter = lb_ring.first()->next, i = 1; v_iter != lb_ring.last();
              v_iter = v_iter->next, i++)
         {
           if (i > 0 && i < resolu - 1) {
@@ -820,7 +820,7 @@ static void bm_edgering_pair_interpolate(BMesh *bm,
 /**
  * Cuts up an ngon into many slices.
  */
-static void bm_face_slice(BMesh *bm, BMLoop *l, const int cuts)
+static void bm_face_slice(BMesh &bm, BMLoop *l, const int cuts)
 {
   /* TODO: interpolate edge data. */
   BMLoop *l_new = l;
@@ -828,7 +828,7 @@ static void bm_face_slice(BMesh *bm, BMLoop *l, const int cuts)
 
   for (i = 0; i < cuts; i++) {
     /* no chance of double */
-    BM_face_split(bm, l_new->f, l_new->prev, l_new->next->next, &l_new, nullptr, false);
+    BM_face_split(bm, l_new->f, *l_new->prev, l_new->next->next, &l_new, nullptr, false);
     if (l_new == nullptr) {
       /* This happens when l_new->prev and l_new->next->next are adjacent. Since
        * this sets l_new to nullptr, we cannot continue this for-loop. */
@@ -837,50 +837,50 @@ static void bm_face_slice(BMesh *bm, BMLoop *l, const int cuts)
     if (l_new->f->len < l_new->radial_next->f->len) {
       l_new = l_new->radial_next;
     }
-    BMO_face_flag_enable(bm, l_new->f, FACE_OUT);
-    BMO_face_flag_enable(bm, l_new->radial_next->f, FACE_OUT);
+    BMO_face_flag_enable(&bm, l_new->f, FACE_OUT);
+    BMO_face_flag_enable(&bm, l_new->radial_next->f, FACE_OUT);
   }
 }
 
-static bool bm_edgering_pair_order_is_flipped(BMesh * /*bm*/,
+static bool bm_edgering_pair_order_is_flipped(const BMesh & /*bm*/,
                                               BMEdgeLoopStore *el_store_a,
                                               BMEdgeLoopStore *el_store_b)
 {
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
-  ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
+  ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(el_store_a);
+  ListBaseT<LinkData> &lb_b = *BM_edgeloop_verts_get(el_store_b);
 
-  LinkData *v_iter_a_first = lb_a->first();
-  LinkData *v_iter_b_first = lb_b->first();
+  LinkData &v_iter_a_first = *lb_a.first();
+  LinkData &v_iter_b_first = *lb_b.first();
 
-  LinkData *v_iter_a_step = v_iter_a_first;
-  LinkData *v_iter_b_step = v_iter_b_first;
+  LinkData *v_iter_a_step = &v_iter_a_first;
+  LinkData *v_iter_b_step = &v_iter_b_first;
 
   /* we _must_ have same starting edge shared */
-  BLI_assert(BM_edge_exists(static_cast<BMVert *>(v_iter_a_first->data),
-                            static_cast<BMVert *>(v_iter_b_first->data)));
+  BLI_assert(BM_edge_exists(static_cast<BMVert *>(v_iter_a_first.data),
+                            static_cast<BMVert *>(v_iter_b_first.data)));
 
   /* step around any fan-faces on both sides */
   do {
     v_iter_a_step = v_iter_a_step->next;
   } while (v_iter_a_step && (BM_edge_exists(static_cast<BMVert *>(v_iter_a_step->data),
-                                            static_cast<BMVert *>(v_iter_b_first->data)) ||
+                                            static_cast<BMVert *>(v_iter_b_first.data)) ||
                              BM_edge_exists(static_cast<BMVert *>(v_iter_a_step->data),
-                                            static_cast<BMVert *>(v_iter_b_first->next->data))));
+                                            static_cast<BMVert *>(v_iter_b_first.next->data))));
   do {
     v_iter_b_step = v_iter_b_step->next;
   } while (v_iter_b_step && (BM_edge_exists(static_cast<BMVert *>(v_iter_b_step->data),
-                                            static_cast<BMVert *>(v_iter_a_first->data)) ||
+                                            static_cast<BMVert *>(v_iter_a_first.data)) ||
                              BM_edge_exists(static_cast<BMVert *>(v_iter_b_step->data),
-                                            static_cast<BMVert *>(v_iter_a_first->next->data))));
+                                            static_cast<BMVert *>(v_iter_a_first.next->data))));
 
-  v_iter_a_step = v_iter_a_step ? v_iter_a_step->prev : lb_a->last();
-  v_iter_b_step = v_iter_b_step ? v_iter_b_step->prev : lb_b->last();
+  v_iter_a_step = v_iter_a_step ? v_iter_a_step->prev : lb_a.last();
+  v_iter_b_step = v_iter_b_step ? v_iter_b_step->prev : lb_b.last();
 
   return !(BM_edge_exists(static_cast<BMVert *>(v_iter_a_step->data),
                           static_cast<BMVert *>(v_iter_b_step->data)) ||
-           BM_edge_exists(static_cast<BMVert *>(v_iter_a_first->next->data),
+           BM_edge_exists(static_cast<BMVert *>(v_iter_a_first.next->data),
                           static_cast<BMVert *>(v_iter_b_step->data)) ||
-           BM_edge_exists(static_cast<BMVert *>(v_iter_b_first->next->data),
+           BM_edge_exists(static_cast<BMVert *>(v_iter_b_first.next->data),
                           static_cast<BMVert *>(v_iter_a_step->data)));
 }
 
@@ -888,30 +888,30 @@ static bool bm_edgering_pair_order_is_flipped(BMesh * /*bm*/,
  * Takes 2 edge loops that share edges,
  * sort their verts and rotates the list so the lined up.
  */
-static void bm_edgering_pair_order(BMesh *bm,
+static void bm_edgering_pair_order(BMesh &bm,
                                    BMEdgeLoopStore *el_store_a,
-                                   BMEdgeLoopStore *el_store_b)
+                                   BMEdgeLoopStore &el_store_b)
 {
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
-  ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
+  ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(el_store_a);
+  ListBaseT<LinkData> &lb_b = *BM_edgeloop_verts_get(&el_store_b);
 
   LinkData *node;
 
   bm_edgeloop_vert_tag(el_store_a, false);
-  bm_edgeloop_vert_tag(el_store_b, true);
+  bm_edgeloop_vert_tag(&el_store_b, true);
 
   /* before going much further, get ourselves in order
    * - align loops (not strictly necessary but handy)
    * - ensure winding is set for both loops */
-  if (BM_edgeloop_is_closed(el_store_a) && BM_edgeloop_is_closed(el_store_b)) {
+  if (BM_edgeloop_is_closed(el_store_a) && BM_edgeloop_is_closed(&el_store_b)) {
     BMIter eiter;
     BMEdge *e;
     BMVert *v_other;
 
-    node = lb_a->first();
+    node = lb_a.first();
 
     BM_ITER_ELEM (e, &eiter, (BMVert *)node->data, BM_EDGES_OF_VERT) {
-      if (BMO_edge_flag_test(bm, e, EDGE_RING)) {
+      if (BMO_edge_flag_test(&bm, e, EDGE_RING)) {
         v_other = BM_edge_other_vert(e, static_cast<BMVert *>(node->data));
         if (BM_elem_flag_test(v_other, BM_ELEM_TAG)) {
           break;
@@ -921,36 +921,36 @@ static void bm_edgering_pair_order(BMesh *bm,
     }
     BLI_assert(v_other != nullptr);
 
-    for (node = lb_b->first(); node; node = node->next) {
+    for (node = lb_b.first(); node; node = node->next) {
       if (node->data == v_other) {
         break;
       }
     }
     BLI_assert(node != nullptr);
 
-    BLI_listbase_rotate_first(lb_b, node);
+    BLI_listbase_rotate_first(&lb_b, node);
 
     /* now check we are winding the same way */
-    if (bm_edgering_pair_order_is_flipped(bm, el_store_a, el_store_b)) {
+    if (bm_edgering_pair_order_is_flipped(bm, el_store_a, &el_store_b)) {
       BM_edgeloop_flip(bm, el_store_b);
       /* re-ensure the first node */
-      BLI_listbase_rotate_first(lb_b, node);
+      BLI_listbase_rotate_first(&lb_b, node);
     }
 
     /* sanity checks that we are aligned & winding now */
-    BLI_assert(bm_edgering_pair_order_is_flipped(bm, el_store_a, el_store_b) == false);
+    BLI_assert(bm_edgering_pair_order_is_flipped(bm, el_store_a, &el_store_b) == false);
   }
   else {
     /* If we don't share and edge - flip. */
-    BMEdge *e = BM_edge_exists((static_cast<BMVert *>(lb_a->first()->data)),
-                               (static_cast<BMVert *>(lb_b->first()->data)));
-    if (e == nullptr || !BMO_edge_flag_test(bm, e, EDGE_RING)) {
+    const BMEdge *e = BM_edge_exists((static_cast<BMVert *>(lb_a.first()->data)),
+                                     (static_cast<BMVert *>(lb_b.first()->data)));
+    if (e == nullptr || !BMO_edge_flag_test(&bm, e, EDGE_RING)) {
       BM_edgeloop_flip(bm, el_store_b);
     }
   }
 
   /* for cases with multiple loops */
-  bm_edgeloop_vert_tag(el_store_b, false);
+  bm_edgeloop_vert_tag(&el_store_b, false);
 }
 
 /**
@@ -958,13 +958,13 @@ static void bm_edgering_pair_order(BMesh *bm,
  *
  * \note loops are _not_ aligned.
  */
-static void bm_edgering_pair_subdiv(BMesh *bm,
-                                    BMEdgeLoopStore *el_store_a,
-                                    BMEdgeLoopStore *el_store_b,
-                                    ListBaseT<BMEdgeLoopStore> *eloops_ring,
+static void bm_edgering_pair_subdiv(BMesh &bm,
+                                    BMEdgeLoopStore &el_store_a,
+                                    BMEdgeLoopStore &el_store_b,
+                                    ListBaseT<BMEdgeLoopStore> &eloops_ring,
                                     const int cuts)
 {
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
+  ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(&el_store_a);
   // ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
   const int stack_max = max_ii(BM_edgeloop_length_get(el_store_a),
                                BM_edgeloop_length_get(el_store_b)) *
@@ -982,26 +982,26 @@ static void bm_edgering_pair_subdiv(BMesh *bm,
   STACK_INIT(edges_ring_arr, stack_max);
   STACK_INIT(faces_ring_arr, stack_max);
 
-  bm_edgeloop_vert_tag(el_store_a, false);
-  bm_edgeloop_vert_tag(el_store_b, true);
+  bm_edgeloop_vert_tag(&el_store_a, false);
+  bm_edgeloop_vert_tag(&el_store_b, true);
 
-  for (LinkData &node : *lb_a) {
+  for (LinkData &node : lb_a) {
     BMIter eiter;
 
     BM_ITER_ELEM (e, &eiter, (BMVert *)node.data, BM_EDGES_OF_VERT) {
-      if (!BMO_edge_flag_test(bm, e, EDGE_IN_STACK)) {
-        BMVert *v_other = BM_edge_other_vert(e, static_cast<BMVert *>(node.data));
+      if (!BMO_edge_flag_test(&bm, e, EDGE_IN_STACK)) {
+        const BMVert *v_other = BM_edge_other_vert(e, static_cast<BMVert *>(node.data));
         if (BM_elem_flag_test(v_other, BM_ELEM_TAG)) {
           BMIter fiter;
 
-          BMO_edge_flag_enable(bm, e, EDGE_IN_STACK);
+          BMO_edge_flag_enable(&bm, e, EDGE_IN_STACK);
           STACK_PUSH(edges_ring_arr, e);
 
           /* add faces to the stack */
           BM_ITER_ELEM (f, &fiter, e, BM_FACES_OF_EDGE) {
-            if (BMO_face_flag_test(bm, f, FACE_OUT)) {
-              if (!BMO_face_flag_test(bm, f, FACE_IN_STACK)) {
-                BMO_face_flag_enable(bm, f, FACE_IN_STACK);
+            if (BMO_face_flag_test(&bm, f, FACE_OUT)) {
+              if (!BMO_face_flag_test(&bm, f, FACE_IN_STACK)) {
+                BMO_face_flag_enable(&bm, f, FACE_IN_STACK);
                 STACK_PUSH(faces_ring_arr, f);
               }
             }
@@ -1015,24 +1015,24 @@ static void bm_edgering_pair_subdiv(BMesh *bm,
     /* found opposite edge */
     BMVert *v_other;
 
-    BMO_edge_flag_disable(bm, e, EDGE_IN_STACK);
+    BMO_edge_flag_disable(&bm, e, EDGE_IN_STACK);
 
     /* unrelated to subdiv, but if we _don't_ clear flag, multiple rings fail */
-    BMO_edge_flag_disable(bm, e, EDGE_RING);
+    BMO_edge_flag_disable(&bm, e, EDGE_RING);
 
     v_other = BM_elem_flag_test(e->v1, BM_ELEM_TAG) ? e->v1 : e->v2;
-    bm_edge_subdiv_as_loop(bm, eloops_ring, e, v_other, cuts);
+    bm_edge_subdiv_as_loop(bm, &eloops_ring, *e, v_other, cuts);
   }
 
   while ((f = STACK_POP(faces_ring_arr))) {
     BMLoop *l_iter, *l_first;
 
-    BMO_face_flag_disable(bm, f, FACE_IN_STACK);
+    BMO_face_flag_disable(&bm, f, FACE_IN_STACK);
 
     /* Check each edge of the face */
     l_iter = l_first = BM_FACE_FIRST_LOOP(f);
     do {
-      if (BMO_edge_flag_test(bm, l_iter->e, EDGE_RIM)) {
+      if (BMO_edge_flag_test(&bm, l_iter->e, EDGE_RIM)) {
         bm_face_slice(bm, l_iter, cuts);
         break;
       }
@@ -1040,30 +1040,30 @@ static void bm_edgering_pair_subdiv(BMesh *bm,
   }
 
   /* Clear tags so subdiv verts don't get tagged too. */
-  for (el_store_ring = eloops_ring->first(); el_store_ring;
+  for (el_store_ring = eloops_ring.first(); el_store_ring;
        el_store_ring = BM_EDGELOOP_NEXT(el_store_ring))
   {
     bm_edgeloop_vert_tag(el_store_ring, false);
   }
 
   /* cleanup after */
-  bm_edgeloop_vert_tag(el_store_b, false);
+  bm_edgeloop_vert_tag(&el_store_b, false);
 }
 
-static void bm_edgering_pair_ringsubd(BMesh *bm,
-                                      LoopPairStore *lpair,
-                                      BMEdgeLoopStore *el_store_a,
-                                      BMEdgeLoopStore *el_store_b,
+static void bm_edgering_pair_ringsubd(BMesh &bm,
+                                      const LoopPairStore *lpair,
+                                      BMEdgeLoopStore &el_store_a,
+                                      BMEdgeLoopStore &el_store_b,
                                       const int interp_mode,
                                       const int cuts,
                                       const float smooth,
                                       const float *falloff_cache)
 {
   ListBaseT<BMEdgeLoopStore> eloops_ring = {nullptr};
-  bm_edgering_pair_order(bm, el_store_a, el_store_b);
-  bm_edgering_pair_subdiv(bm, el_store_a, el_store_b, &eloops_ring, cuts);
+  bm_edgering_pair_order(bm, &el_store_a, el_store_b);
+  bm_edgering_pair_subdiv(bm, el_store_a, el_store_b, eloops_ring, cuts);
   bm_edgering_pair_interpolate(
-      bm, lpair, el_store_a, el_store_b, &eloops_ring, interp_mode, cuts, smooth, falloff_cache);
+      bm, lpair, el_store_a, el_store_b, eloops_ring, interp_mode, cuts, smooth, falloff_cache);
   BM_mesh_edgeloops_free(&eloops_ring);
 }
 
@@ -1148,7 +1148,7 @@ void bmo_subdivide_edgering_exec(BMesh *bm, BMOperator *op)
   /* Execute subdivision on all ring pairs */
 
   count = BM_mesh_edgeloops_find(
-      bm, &eloops_rim, [&](BMEdge *e) { return BMO_edge_flag_test_bool(bm, e, EDGE_RIM); });
+      bm, &eloops_rim, [&](const BMEdge *e) { return BMO_edge_flag_test_bool(bm, e, EDGE_RIM); });
 
   if (count < 2) {
     BMO_error_raise(bm, op, BMO_ERROR_CANCEL, "No edge rings found");
@@ -1157,12 +1157,12 @@ void bmo_subdivide_edgering_exec(BMesh *bm, BMOperator *op)
   else if (count == 2) {
     /* this case could be removed,
      * but simple to avoid 'bm_edgering_pair_calc' in this case since there's only one. */
-    BMEdgeLoopStore *el_store_a = eloops_rim.first();
-    BMEdgeLoopStore *el_store_b = eloops_rim.last();
-    LoopPairStore *lpair;
+    BMEdgeLoopStore &el_store_a = *eloops_rim.first();
+    BMEdgeLoopStore &el_store_b = *eloops_rim.last();
+    const LoopPairStore *lpair;
 
-    if (bm_edgeloop_check_overlap_all(bm, el_store_a, el_store_b)) {
-      lpair = bm_edgering_pair_store_create(bm, el_store_a, el_store_b, interp_mode);
+    if (bm_edgeloop_check_overlap_all(bm, &el_store_a, &el_store_b)) {
+      lpair = bm_edgering_pair_store_create(bm, &el_store_a, &el_store_b, interp_mode);
     }
     else {
       lpair = nullptr;
@@ -1170,7 +1170,7 @@ void bmo_subdivide_edgering_exec(BMesh *bm, BMOperator *op)
 
     if (lpair) {
       bm_edgering_pair_ringsubd(
-          bm, lpair, el_store_a, el_store_b, interp_mode, cuts, smooth, falloff_cache);
+          *bm, lpair, el_store_a, el_store_b, interp_mode, cuts, smooth, falloff_cache);
       bm_edgering_pair_store_free(lpair, interp_mode);
       changed = true;
     }
@@ -1180,7 +1180,7 @@ void bmo_subdivide_edgering_exec(BMesh *bm, BMOperator *op)
     }
   }
   else {
-    const VectorSet<BMEdgeLoopStorePair> eloop_pairs_gs = bm_edgering_pair_calc(bm, &eloops_rim);
+    const VectorSet<BMEdgeLoopStorePair> eloop_pairs_gs = bm_edgering_pair_calc(bm, eloops_rim);
     LoopPairStore **lpair_arr;
 
     if (eloop_pairs_gs.is_empty()) {
@@ -1213,11 +1213,11 @@ void bmo_subdivide_edgering_exec(BMesh *bm, BMOperator *op)
       const BMEdgeLoopStorePair &eloop_pair = eloop_pairs_gs[i];
       BMEdgeLoopStore *el_store_a = eloop_pair.first;
       BMEdgeLoopStore *el_store_b = eloop_pair.second;
-      LoopPairStore *lpair = lpair_arr[i];
+      const LoopPairStore *lpair = lpair_arr[i];
 
       if (lpair) {
         bm_edgering_pair_ringsubd(
-            bm, lpair, el_store_a, el_store_b, interp_mode, cuts, smooth, falloff_cache);
+            *bm, lpair, *el_store_a, *el_store_b, interp_mode, cuts, smooth, falloff_cache);
         bm_edgering_pair_store_free(lpair, interp_mode);
         changed = true;
       }
@@ -1231,7 +1231,7 @@ cleanup:
 
   /* flag output */
   if (changed) {
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
   }
 }
 

@@ -246,21 +246,26 @@ struct FileList {
    * \param do_change: When true, the callback may change given string in place to a valid value.
    * \return True when `dirpath` is valid.
    */
-  bool (*check_dir_fn)(const FileList *filelist,
+  bool (*check_dir_fn)(const FileList &filelist,
                        char dirpath[FILE_MAX_LIBEXTRA],
                        const bool do_change);
 
   /** Called from the main thread when starting the job. */
-  void (*start_job_fn)(FileListReadJob *job_params);
+  void (*start_job_fn)(FileListReadJob &job_params);
   /** Called from the main thread in regular intervals. */
-  void (*timer_step_fn)(FileListReadJob *job_params);
+  void (*timer_step_fn)(FileListReadJob &job_params);
   /** Fill `filelist` (to be called by read job). */
-  void (*read_job_fn)(FileListReadJob *job_params, bool *stop, bool *do_update, float *progress);
+  void (*read_job_fn)(FileListReadJob &job_params,
+                      const bool &stop,
+                      bool &do_update,
+                      float &progress);
 
   /** Filter an entry of current `filelist`. */
-  bool (*filter_fn)(FileListInternEntry *file, const char *root, FileListFilter *filter);
+  bool (*filter_fn)(const FileListInternEntry &file,
+                    const char *root,
+                    const FileListFilter &filter);
   /** Executed before filtering individual items, to set up additional filter data. */
-  void (*prepare_filter_fn)(const FileList *filelist, FileListFilter *filter);
+  void (*prepare_filter_fn)(const FileList &filelist, FileListFilter &filter);
 
   /** #FileListTags. */
   short tags;
@@ -308,45 +313,49 @@ enum class SpecialFileImages {
   _Max,
 };
 
-void filelist_cache_clear(FileListEntryCache *cache, size_t new_size);
+void filelist_cache_clear(FileListEntryCache &cache, size_t new_size);
 
-FileUID filelist_uid_generate(FileList *filelist);
+FileUID filelist_uid_generate(FileList &filelist);
 
-const char *fileentry_uiname(const char *root, FileListInternEntry *entry, char *buff);
+const char *fileentry_uiname(const char *root, const FileListInternEntry &entry, char *buff);
 
-bool filelist_intern_entry_is_main_file(const FileListInternEntry *intern_entry);
+bool filelist_intern_entry_is_main_file(const FileListInternEntry &intern_entry);
 
-void prepare_filter_asset_library(const FileList *filelist, FileListFilter *filter);
+void prepare_filter_asset_library(const FileList &filelist, FileListFilter &filter);
 
 /** \return true when the file should be in the result set, false if it should be filtered out. */
-bool is_filtered_file(FileListInternEntry *file, const char * /*root*/, FileListFilter *filter);
-bool is_filtered_asset(FileListInternEntry *file, FileListFilter *filter);
-bool is_filtered_lib(FileListInternEntry *file, const char *root, FileListFilter *filter);
-bool is_filtered_main_assets(FileListInternEntry *file,
+bool is_filtered_file(const FileListInternEntry &file,
+                      const char * /*root*/,
+                      const FileListFilter &filter);
+bool is_filtered_asset(const FileListInternEntry &file, const FileListFilter &filter);
+bool is_filtered_lib(const FileListInternEntry &file,
+                     const char *root,
+                     const FileListFilter &filter);
+bool is_filtered_main_assets(const FileListInternEntry &file,
                              const char * /*dir*/,
-                             FileListFilter *filter);
-bool is_filtered_asset_library(FileListInternEntry *file,
+                             const FileListFilter &filter);
+bool is_filtered_asset_library(const FileListInternEntry &file,
                                const char *root,
-                               FileListFilter *filter);
+                               const FileListFilter &filter);
 
-bool filelist_checkdir_dir(const FileList * /*filelist*/,
+bool filelist_checkdir_dir(const FileList & /*filelist*/,
                            char dirpath[FILE_MAX_LIBEXTRA],
                            const bool do_change);
-bool filelist_checkdir_lib(const FileList * /*filelist*/,
+bool filelist_checkdir_lib(const FileList & /*filelist*/,
                            char dirpath[FILE_MAX_LIBEXTRA],
                            const bool do_change);
 
 /** Set or clear #FILE_TYPE_OPERATOR on `entry`, from `filter_glob` matching it. */
-void filelist_entry_glob_tag(FileListInternEntry *entry, const char *filter_glob);
+void filelist_entry_glob_tag(FileListInternEntry &entry, const char *filter_glob);
 /** Apply #FileList.filter_glob to the entries already read. */
-void filelist_reset_glob(FileList *filelist);
+void filelist_reset_glob(FileList &filelist);
 
-void filelist_set_readjob_directories(FileList *filelist);
-void filelist_set_readjob_library(FileList *filelist);
-void filelist_set_readjob_on_disk_asset_library(FileList *filelist);
-void filelist_set_readjob_remote_asset_library(FileList *filelist);
-void filelist_set_readjob_current_file_asset_library(FileList *filelist);
-void filelist_set_readjob_essentials_asset_library(FileList *filelist);
-void filelist_set_readjob_all_asset_library(FileList *filelist);
+void filelist_set_readjob_directories(FileList &filelist);
+void filelist_set_readjob_library(FileList &filelist);
+void filelist_set_readjob_on_disk_asset_library(FileList &filelist);
+void filelist_set_readjob_remote_asset_library(FileList &filelist);
+void filelist_set_readjob_current_file_asset_library(FileList &filelist);
+void filelist_set_readjob_essentials_asset_library(FileList &filelist);
+void filelist_set_readjob_all_asset_library(FileList &filelist);
 
 }  // namespace blender

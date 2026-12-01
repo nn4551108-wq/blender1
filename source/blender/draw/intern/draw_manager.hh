@@ -194,7 +194,7 @@ class Manager {
    */
   void extract_object_attributes(ResourceHandleRange handle,
                                  const ObjectRef &ref,
-                                 const GPUMaterial *material);
+                                 const GPUMaterial &material);
   void extract_object_attributes(ResourceHandleRange handle,
                                  const ObjectRef &ref,
                                  Span<GPUMaterial *> materials);
@@ -204,7 +204,7 @@ class Manager {
   /**
    * Collect necessary View Layer attributes.
    */
-  void register_layer_attributes(GPUMaterial *material);
+  void register_layer_attributes(const GPUMaterial &material);
 
   /**
    * Compute <-> Graphic queue transition is quite slow on some backend. To avoid unnecessary
@@ -273,8 +273,8 @@ class Manager {
    * Make sure the shader specialization constants are already compiled.
    * This avoid stalling the real submission call because of specialization.
    */
-  void warm_shader_specialization(PassMain &pass);
-  void warm_shader_specialization(PassSimple &pass);
+  void warm_shader_specialization(const PassMain &pass) const;
+  void warm_shader_specialization(const PassSimple &pass) const;
 
   /**
    * Submit a pass for drawing. All resource reference will be dereferenced and commands will be
@@ -353,7 +353,7 @@ class Manager {
 
   void load_deferred_textures();
 
-  void debug_bind();
+  void debug_bind() const;
   void resource_bind();
 
  private:
@@ -361,7 +361,7 @@ class Manager {
 
   /* Fingerprint of the manager in a certain state. Assured to not be 0.
    * Not reliable enough for general update detection. Only to be used for debugging assertion. */
-  uint64_t fingerprint_get();
+  uint64_t fingerprint_get() const;
 };
 
 inline ResourceHandleRange Manager::unique_handle(const ObjectRef &ref)
@@ -377,7 +377,7 @@ inline ResourceHandleRange Manager::resource_handle(const ObjectRef &ref, float 
 {
   bool is_active_object = ref.is_active(object_active);
   bool is_active_edit_mode = object_active &&
-                             (DRW_object_is_in_edit_mode(object_active) ||
+                             (DRW_object_is_in_edit_mode(*object_active) ||
                               ELEM(object_active->mode, OB_MODE_TEXTURE_PAINT, OB_MODE_SCULPT)) &&
                              ref.object->mode == object_active->mode;
   if (ref.duplis_) {
@@ -424,7 +424,7 @@ inline ResourceHandleRange Manager::resource_handle(const ObjectRef &ref,
   BLI_assert(!ref.duplis_);
   bool is_active_object = ref.is_active(object_active);
   bool is_active_edit_mode = object_active &&
-                             (DRW_object_is_in_edit_mode(object_active) ||
+                             (DRW_object_is_in_edit_mode(*object_active) ||
                               ELEM(object_active->mode, OB_MODE_TEXTURE_PAINT, OB_MODE_SCULPT)) &&
                              ref.object->mode == object_active->mode;
   if (model_matrix) {
@@ -469,7 +469,7 @@ inline ResourceHandle Manager::resource_handle_for_psys(const ObjectRef &ref,
   BLI_assert(!ref.duplis_);
   bool is_active_object = ref.is_active(object_active);
   bool is_active_edit_mode = object_active &&
-                             (DRW_object_is_in_edit_mode(object_active) ||
+                             (DRW_object_is_in_edit_mode(*object_active) ||
                               ELEM(object_active->mode, OB_MODE_TEXTURE_PAINT, OB_MODE_SCULPT)) &&
                              ref.object->mode == object_active->mode;
   matrix_buf.current().get_or_resize(resource_len_).sync(model_matrix);
@@ -489,7 +489,7 @@ inline void Manager::update_handle_bounds(ResourceHandle handle,
 
 inline void Manager::extract_object_attributes(ResourceHandleRange handle,
                                                const ObjectRef &ref,
-                                               const GPUMaterial *material)
+                                               const GPUMaterial &material)
 {
   const GPUUniformAttrList *attr_list = GPU_material_uniform_attributes(material);
   if (attr_list == nullptr || attr_list->count == 0) {
@@ -517,7 +517,7 @@ inline void Manager::extract_object_attributes(ResourceHandleRange handle,
   Map<uint32_t, const GPUUniformAttr *, 4> attributes;
 
   for (const GPUMaterial *mat : materials) {
-    const GPUUniformAttrList *attr_list = GPU_material_uniform_attributes(mat);
+    const GPUUniformAttrList *attr_list = GPU_material_uniform_attributes(*mat);
     if (attr_list == nullptr) {
       continue;
     }
@@ -547,16 +547,16 @@ inline void Manager::extract_all_object_attributes(ResourceHandleRange handle,
   Vector<const char *, 8> attrs;
 
   PointerRNA ob_ptr = RNA_id_pointer_create(&ref.object->id);
-  if (IDProperty *group = RNA_struct_idprops(&ob_ptr, false)) {
+  if (IDProperty *group = RNA_struct_idprops(ob_ptr, false)) {
     BLI_assert(group->type == IDP_GROUP);
-    for (IDProperty &prop : group->data.group) {
+    for (const IDProperty &prop : group->data.group) {
       attrs.append(prop.name);
     }
   }
   PointerRNA data_ptr = RNA_id_pointer_create(ref.object->data);
-  if (IDProperty *group = RNA_struct_idprops(&data_ptr, false)) {
+  if (IDProperty *group = RNA_struct_idprops(data_ptr, false)) {
     BLI_assert(group->type == IDP_GROUP);
-    for (IDProperty &prop : group->data.group) {
+    for (const IDProperty &prop : group->data.group) {
       attrs.append(prop.name);
     }
   }
@@ -575,7 +575,7 @@ inline void Manager::extract_all_object_attributes(ResourceHandleRange handle,
   }
 }
 
-inline void Manager::register_layer_attributes(GPUMaterial *material)
+inline void Manager::register_layer_attributes(const GPUMaterial &material)
 {
   const ListBaseT<GPULayerAttr> *attr_list = GPU_material_layer_attributes(material);
 

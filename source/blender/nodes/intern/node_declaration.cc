@@ -60,7 +60,7 @@ void NodeDeclarationBuilder::build_remaining_anonymous_attribute_relations()
     }
   }
 
-  for (BaseSocketDeclarationBuilder *socket_builder : input_socket_builders_) {
+  for (const BaseSocketDeclarationBuilder *socket_builder : input_socket_builders_) {
     if (socket_builder->input_reference_used_on_all_data_) {
       rl::RelationsInNode &relations = this->get_reference_lifetime_relations();
       const int reference_input = socket_builder->decl_base_->index;
@@ -69,7 +69,7 @@ void NodeDeclarationBuilder::build_remaining_anonymous_attribute_relations()
       }
     }
   }
-  for (BaseSocketDeclarationBuilder *socket_builder : output_socket_builders_) {
+  for (const BaseSocketDeclarationBuilder *socket_builder : output_socket_builders_) {
     if (socket_builder->output_reference_available_on_all_data_) {
       rl::RelationsInNode &relations = this->get_reference_lifetime_relations();
       const int reference_output = socket_builder->decl_base_->index;
@@ -81,7 +81,7 @@ void NodeDeclarationBuilder::build_remaining_anonymous_attribute_relations()
       rl::RelationsInNode &relations = this->get_reference_lifetime_relations();
       const int reference_output = socket_builder->decl_base_->index;
       for (const int input_i : declaration_.inputs.index_range()) {
-        SocketDeclaration &input_socket_decl = *declaration_.inputs[input_i];
+        const SocketDeclaration &input_socket_decl = *declaration_.inputs[input_i];
         if (ELEM(input_socket_decl.structure_type, StructureType::Field, StructureType::Dynamic) ||
             ELEM(input_socket_decl.socket_type, SOCK_GEOMETRY, SOCK_BUNDLE, SOCK_CLOSURE))
         {
@@ -816,7 +816,7 @@ static const bNodeSocket &find_single_menu_input(const bNode &node)
   int menu_input_count = 0;
   /* Topology cache may not be available here and this function may be called while doing tree
    * modifications. */
-  for (bNodeSocket &socket : node.inputs) {
+  for (const bNodeSocket &socket : node.inputs) {
     if (socket.type == SOCK_MENU) {
       menu_input_count++;
     }
@@ -824,7 +824,7 @@ static const bNodeSocket &find_single_menu_input(const bNode &node)
   BLI_assert(menu_input_count == 1);
 #endif
 
-  for (bNodeSocket &socket : node.inputs) {
+  for (const bNodeSocket &socket : node.inputs) {
     if (!socket.is_available()) {
       continue;
     }
@@ -840,7 +840,7 @@ static const bNodeSocket &find_single_menu_input(const bNode &node)
 BaseSocketDeclarationBuilder &BaseSocketDeclarationBuilder::usage_by_single_menu(
     const int menu_value)
 {
-  this->make_available([menu_value](bNode &node) {
+  this->make_available([menu_value](const bNode &node) {
     bNodeSocket &socket = const_cast<bNodeSocket &>(find_single_menu_input(node));
     bNodeSocketValueMenu *value = socket.default_value_typed<bNodeSocketValueMenu>();
     value->value = menu_value;
@@ -1216,7 +1216,7 @@ void CustomSocketDrawParams::draw_standard(ui::Layout &layout,
 {
   this->socket.typeinfo->draw(const_cast<bContext *>(&this->C),
                               &layout,
-                              &this->socket_ptr,
+                              this->socket_ptr,
                               &this->node_ptr,
                               label_override.has_value() ? *label_override : this->label);
 }

@@ -80,19 +80,19 @@ int ED_view3d_content_planes_from_clip_flag(const ARegion *region,
 
   BLI_assert(planes_len <= 6);
   if (planes_len != 0) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-    const float4x4 projection = ED_view3d_ob_project_mat_get(rv3d, ob);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(rv3d, *ob);
     planes_from_projmat(
         projection.ptr(), clip_xmin, clip_xmax, clip_ymin, clip_ymax, clip_zmin, clip_zmax);
   }
   return planes_len;
 }
 
-bool ED_view3d_project_segment_to_screen_with_content_clip_planes(const ARegion *region,
+bool ED_view3d_project_segment_to_screen_with_content_clip_planes(const ARegion &region,
                                                                   const float v_a[3],
                                                                   const float v_b[3],
                                                                   const eV3DProjTest clip_flag,
-                                                                  const rctf *win_rect,
+                                                                  const rctf &win_rect,
                                                                   const float content_planes[][4],
                                                                   const int content_planes_len,
                                                                   /* Output. */
@@ -154,7 +154,7 @@ bool ED_view3d_project_segment_to_screen_with_content_clip_planes(const ARegion 
 /**
  * Project an edge, points that fail to project are tagged with #IS_CLIPPED.
  */
-static bool view3d_project_segment_to_screen_with_clip_tag(const ARegion *region,
+static bool view3d_project_segment_to_screen_with_clip_tag(const ARegion &region,
                                                            const float v_a[3],
                                                            const float v_b[3],
                                                            const eV3DProjTest clip_flag,
@@ -254,24 +254,24 @@ static void meshobject_foreachScreenVert__mapFunc(void *user_data,
                                                   const float co[3],
                                                   const float /*no*/[3])
 {
-  foreachScreenObjectVert_userData *data = static_cast<foreachScreenObjectVert_userData *>(
+  foreachScreenObjectVert_userData &data = *static_cast<foreachScreenObjectVert_userData *>(
       user_data);
-  if (!data->hide_vert.is_empty() && data->hide_vert[index]) {
+  if (!data.hide_vert.is_empty() && data.hide_vert[index]) {
     return;
   }
 
   float screen_co[2];
 
-  if (ED_view3d_project_float_object(data->vc.region, co, screen_co, data->clip_flag) !=
+  if (ED_view3d_project_float_object(*data.vc.region, co, screen_co, data.clip_flag) !=
       V3D_PROJ_RET_OK)
   {
     return;
   }
 
-  data->func(data->user_data, screen_co, index);
+  data.func(data.user_data, screen_co, index);
 }
 
-void meshobject_foreachScreenVert(const ViewContext *vc,
+void meshobject_foreachScreenVert(const ViewContext &vc,
                                   void (*func)(void *user_data,
                                                const float screen_co[2],
                                                int index),
@@ -281,20 +281,20 @@ void meshobject_foreachScreenVert(const ViewContext *vc,
   BLI_assert((clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) == 0);
   foreachScreenObjectVert_userData data;
 
-  const Object *ob_eval = DEG_get_evaluated(vc->depsgraph, vc->obact);
-  const Mesh *mesh = BKE_object_get_evaluated_mesh(ob_eval);
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const Object &ob_eval = *DEG_get_evaluated(vc.depsgraph, vc.obact);
+  const Mesh &mesh = *BKE_object_get_evaluated_mesh(ob_eval);
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  data.vc = *vc;
+  data.vc = vc;
   data.func = func;
   data.user_data = user_data;
   data.clip_flag = clip_flag;
   data.hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_BB) {
-    ED_view3d_clipping_local(vc->rv3d, vc->obact->object_to_world().ptr());
+    ED_view3d_clipping_local(*vc.rv3d, vc.obact->object_to_world().ptr());
   }
 
   BKE_mesh_foreach_mapped_vert(
@@ -306,24 +306,24 @@ static void mesh_foreachScreenVert__mapFunc(void *user_data,
                                             const float co[3],
                                             const float /*no*/[3])
 {
-  foreachScreenVert_userData *data = static_cast<foreachScreenVert_userData *>(user_data);
-  BMVert *eve = BM_vert_at_index(data->bm, index);
+  foreachScreenVert_userData &data = *static_cast<foreachScreenVert_userData *>(user_data);
+  BMVert *eve = BM_vert_at_index(*data.bm, index);
   if (BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) [[unlikely]] {
     return;
   }
 
   float screen_co[2];
-  if (ED_view3d_project_float_object(data->vc.region, co, screen_co, data->clip_flag) !=
+  if (ED_view3d_project_float_object(*data.vc.region, co, screen_co, data.clip_flag) !=
       V3D_PROJ_RET_OK)
   {
     return;
   }
 
-  data->func(data->user_data, eve, screen_co, index);
+  data.func(data.user_data, eve, screen_co, index);
 }
 
 void mesh_foreachScreenVert(
-    const ViewContext *vc,
+    const ViewContext &vc,
     void (*func)(void *user_data, BMVert *eve, const float screen_co[2], int index),
     void *user_data,
     eV3DProjTest clip_flag)
@@ -331,24 +331,24 @@ void mesh_foreachScreenVert(
   foreachScreenVert_userData data;
 
   const Mesh *mesh = bke::editbmesh_get_eval_cage_from_orig(
-      vc->depsgraph, vc->scene, vc->obedit, &CD_MASK_BAREMESH);
+      *vc.depsgraph, vc.scene, *vc.obedit, CD_MASK_BAREMESH);
   mesh = BKE_mesh_wrapper_ensure_subdivision(mesh);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  data.vc = *vc;
-  data.bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  data.vc = vc;
+  data.bm = BKE_editmesh_bmesh_ensure(vc.obedit);
   data.func = func;
   data.user_data = user_data;
   data.clip_flag = clip_flag;
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_BB) {
-    ED_view3d_clipping_local(vc->rv3d,
-                             vc->obedit->object_to_world().ptr()); /* for local clipping lookups */
+    ED_view3d_clipping_local(*vc.rv3d,
+                             vc.obedit->object_to_world().ptr()); /* for local clipping lookups */
   }
 
-  BM_mesh_elem_table_ensure(data.bm, BM_VERT);
-  BKE_mesh_foreach_mapped_vert(mesh, mesh_foreachScreenVert__mapFunc, &data, MESH_FOREACH_NOP);
+  BM_mesh_elem_table_ensure(*data.bm, BM_VERT);
+  BKE_mesh_foreach_mapped_vert(*mesh, mesh_foreachScreenVert__mapFunc, &data, MESH_FOREACH_NOP);
 }
 
 /** \} */
@@ -362,30 +362,30 @@ static void mesh_foreachScreenEdge__mapFunc(void *user_data,
                                             const float v_a[3],
                                             const float v_b[3])
 {
-  foreachScreenEdge_userData *data = static_cast<foreachScreenEdge_userData *>(user_data);
-  BMEdge *eed = BM_edge_at_index(data->bm, index);
+  foreachScreenEdge_userData &data = *static_cast<foreachScreenEdge_userData *>(user_data);
+  BMEdge *eed = BM_edge_at_index(*data.bm, index);
   if (BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) [[unlikely]] {
     return;
   }
 
   float screen_co_a[2], screen_co_b[2];
-  if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(data->vc.region,
+  if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(*data.vc.region,
                                                                     v_a,
                                                                     v_b,
-                                                                    data->clip_flag,
-                                                                    &data->win_rect,
-                                                                    data->content_planes,
-                                                                    data->content_planes_len,
+                                                                    data.clip_flag,
+                                                                    data.win_rect,
+                                                                    data.content_planes,
+                                                                    data.content_planes_len,
                                                                     screen_co_a,
                                                                     screen_co_b))
   {
     return;
   }
 
-  data->func(data->user_data, eed, screen_co_a, screen_co_b, index);
+  data.func(data.user_data, eed, screen_co_a, screen_co_b, index);
 }
 
-void mesh_foreachScreenEdge(const ViewContext *vc,
+void mesh_foreachScreenEdge(const ViewContext &vc,
                             void (*func)(void *user_data,
                                          BMEdge *eed,
                                          const float screen_co_a[2],
@@ -397,38 +397,38 @@ void mesh_foreachScreenEdge(const ViewContext *vc,
   foreachScreenEdge_userData data;
 
   const Mesh *mesh = bke::editbmesh_get_eval_cage_from_orig(
-      vc->depsgraph, vc->scene, vc->obedit, &CD_MASK_BAREMESH);
+      *vc.depsgraph, vc.scene, *vc.obedit, CD_MASK_BAREMESH);
   mesh = BKE_mesh_wrapper_ensure_subdivision(mesh);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  data.vc = *vc;
-  data.bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  data.vc = vc;
+  data.bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   data.win_rect.xmin = 0;
   data.win_rect.ymin = 0;
-  data.win_rect.xmax = vc->region->winx;
-  data.win_rect.ymax = vc->region->winy;
+  data.win_rect.xmax = vc.region->winx;
+  data.win_rect.ymax = vc.region->winy;
 
   data.func = func;
   data.user_data = user_data;
   data.clip_flag = clip_flag;
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_BB) {
-    ED_view3d_clipping_local(vc->rv3d,
-                             vc->obedit->object_to_world().ptr()); /* for local clipping lookups */
+    ED_view3d_clipping_local(*vc.rv3d,
+                             vc.obedit->object_to_world().ptr()); /* for local clipping lookups */
   }
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
     data.content_planes_len = ED_view3d_content_planes_from_clip_flag(
-        vc->region, vc->obedit, clip_flag, data.content_planes);
+        vc.region, vc.obedit, clip_flag, data.content_planes);
   }
   else {
     data.content_planes_len = 0;
   }
 
-  BM_mesh_elem_table_ensure(data.bm, BM_EDGE);
-  BKE_mesh_foreach_mapped_edge(mesh, data.bm->totedge, mesh_foreachScreenEdge__mapFunc, &data);
+  BM_mesh_elem_table_ensure(*data.bm, BM_EDGE);
+  BKE_mesh_foreach_mapped_edge(*mesh, data.bm->totedge, mesh_foreachScreenEdge__mapFunc, &data);
 }
 
 /** \} */
@@ -446,39 +446,38 @@ static void mesh_foreachScreenEdge_clip_bb_segment__mapFunc(void *user_data,
                                                             const float v_a[3],
                                                             const float v_b[3])
 {
-  foreachScreenEdge_userData *data = static_cast<foreachScreenEdge_userData *>(user_data);
-  BMEdge *eed = BM_edge_at_index(data->bm, index);
+  foreachScreenEdge_userData &data = *static_cast<foreachScreenEdge_userData *>(user_data);
+  BMEdge *eed = BM_edge_at_index(*data.bm, index);
   if (BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) [[unlikely]] {
     return;
   }
 
-  BLI_assert(data->clip_flag & V3D_PROJ_TEST_CLIP_BB);
+  BLI_assert(data.clip_flag & V3D_PROJ_TEST_CLIP_BB);
 
   float v_a_clip[3], v_b_clip[3];
-  if (!clip_segment_v3_plane_n(
-          v_a, v_b, data->vc.rv3d->runtime->clip_local, 4, v_a_clip, v_b_clip))
+  if (!clip_segment_v3_plane_n(v_a, v_b, data.vc.rv3d->runtime->clip_local, 4, v_a_clip, v_b_clip))
   {
     return;
   }
 
   float screen_co_a[2], screen_co_b[2];
-  if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(data->vc.region,
+  if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(*data.vc.region,
                                                                     v_a_clip,
                                                                     v_b_clip,
-                                                                    data->clip_flag,
-                                                                    &data->win_rect,
-                                                                    data->content_planes,
-                                                                    data->content_planes_len,
+                                                                    data.clip_flag,
+                                                                    data.win_rect,
+                                                                    data.content_planes,
+                                                                    data.content_planes_len,
                                                                     screen_co_a,
                                                                     screen_co_b))
   {
     return;
   }
 
-  data->func(data->user_data, eed, screen_co_a, screen_co_b, index);
+  data.func(data.user_data, eed, screen_co_a, screen_co_b, index);
 }
 
-void mesh_foreachScreenEdge_clip_bb_segment(const ViewContext *vc,
+void mesh_foreachScreenEdge_clip_bb_segment(const ViewContext &vc,
                                             void (*func)(void *user_data,
                                                          BMEdge *eed,
                                                          const float screen_co_a[2],
@@ -490,18 +489,18 @@ void mesh_foreachScreenEdge_clip_bb_segment(const ViewContext *vc,
   foreachScreenEdge_userData data;
 
   const Mesh *mesh = bke::editbmesh_get_eval_cage_from_orig(
-      vc->depsgraph, vc->scene, vc->obedit, &CD_MASK_BAREMESH);
+      *vc.depsgraph, vc.scene, *vc.obedit, CD_MASK_BAREMESH);
   mesh = BKE_mesh_wrapper_ensure_subdivision(mesh);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  data.vc = *vc;
-  data.bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  data.vc = vc;
+  data.bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   data.win_rect.xmin = 0;
   data.win_rect.ymin = 0;
-  data.win_rect.xmax = vc->region->winx;
-  data.win_rect.ymax = vc->region->winy;
+  data.win_rect.xmax = vc.region->winx;
+  data.win_rect.ymax = vc.region->winy;
 
   data.func = func;
   data.user_data = user_data;
@@ -509,22 +508,22 @@ void mesh_foreachScreenEdge_clip_bb_segment(const ViewContext *vc,
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
     data.content_planes_len = ED_view3d_content_planes_from_clip_flag(
-        vc->region, vc->obedit, clip_flag, data.content_planes);
+        vc.region, vc.obedit, clip_flag, data.content_planes);
   }
   else {
     data.content_planes_len = 0;
   }
 
-  BM_mesh_elem_table_ensure(data.bm, BM_EDGE);
+  BM_mesh_elem_table_ensure(*data.bm, BM_EDGE);
 
-  if ((clip_flag & V3D_PROJ_TEST_CLIP_BB) && (vc->rv3d->clipbb != nullptr)) {
-    ED_view3d_clipping_local(
-        vc->rv3d, vc->obedit->object_to_world().ptr()); /* for local clipping lookups. */
+  if ((clip_flag & V3D_PROJ_TEST_CLIP_BB) && (vc.rv3d->clipbb != nullptr)) {
+    ED_view3d_clipping_local(*vc.rv3d,
+                             vc.obedit->object_to_world().ptr()); /* for local clipping lookups. */
     BKE_mesh_foreach_mapped_edge(
-        mesh, data.bm->totedge, mesh_foreachScreenEdge_clip_bb_segment__mapFunc, &data);
+        *mesh, data.bm->totedge, mesh_foreachScreenEdge_clip_bb_segment__mapFunc, &data);
   }
   else {
-    BKE_mesh_foreach_mapped_edge(mesh, data.bm->totedge, mesh_foreachScreenEdge__mapFunc, &data);
+    BKE_mesh_foreach_mapped_edge(*mesh, data.bm->totedge, mesh_foreachScreenEdge__mapFunc, &data);
   }
 }
 
@@ -539,24 +538,24 @@ static void mesh_foreachScreenFace__mapFunc(void *user_data,
                                             const float cent[3],
                                             const float /*no*/[3])
 {
-  foreachScreenFace_userData *data = static_cast<foreachScreenFace_userData *>(user_data);
-  BMFace *efa = BM_face_at_index(data->bm, index);
+  foreachScreenFace_userData &data = *static_cast<foreachScreenFace_userData *>(user_data);
+  BMFace *efa = BM_face_at_index(*data.bm, index);
   if (BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) [[unlikely]] {
     return;
   }
 
   float screen_co[2];
-  if (ED_view3d_project_float_object(data->vc.region, cent, screen_co, data->clip_flag) !=
+  if (ED_view3d_project_float_object(*data.vc.region, cent, screen_co, data.clip_flag) !=
       V3D_PROJ_RET_OK)
   {
     return;
   }
 
-  data->func(data->user_data, efa, screen_co, index);
+  data.func(data.user_data, efa, screen_co, index);
 }
 
 void mesh_foreachScreenFace(
-    const ViewContext *vc,
+    const ViewContext &vc,
     void (*func)(void *user_data, BMFace *efa, const float screen_co_b[2], int index),
     void *user_data,
     const eV3DProjTest clip_flag)
@@ -565,26 +564,26 @@ void mesh_foreachScreenFace(
   foreachScreenFace_userData data;
 
   const Mesh *mesh = bke::editbmesh_get_eval_cage_from_orig(
-      vc->depsgraph, vc->scene, vc->obedit, &CD_MASK_BAREMESH);
+      *vc.depsgraph, vc.scene, *vc.obedit, CD_MASK_BAREMESH);
   mesh = BKE_mesh_wrapper_ensure_subdivision(mesh);
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  data.vc = *vc;
-  data.bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  data.vc = vc;
+  data.bm = BKE_editmesh_bmesh_ensure(vc.obedit);
   data.func = func;
   data.user_data = user_data;
   data.clip_flag = clip_flag;
 
-  BM_mesh_elem_table_ensure(data.bm, BM_FACE);
+  BM_mesh_elem_table_ensure(*data.bm, BM_FACE);
 
   const int face_dot_tags_num = mesh->runtime->subsurf_face_dot_tags.size();
   if (face_dot_tags_num && (face_dot_tags_num != mesh->verts_num)) {
     BKE_mesh_foreach_mapped_subdiv_face_center(
-        mesh, mesh_foreachScreenFace__mapFunc, &data, MESH_FOREACH_NOP);
+        *mesh, mesh_foreachScreenFace__mapFunc, &data, MESH_FOREACH_NOP);
   }
   else {
     BKE_mesh_foreach_mapped_face_center(
-        mesh, mesh_foreachScreenFace__mapFunc, &data, MESH_FOREACH_NOP);
+        *mesh, mesh_foreachScreenFace__mapFunc, &data, MESH_FOREACH_NOP);
   }
 }
 
@@ -594,9 +593,9 @@ void mesh_foreachScreenFace(
 /** \name Edit-Nurbs: For Each Screen Vertex
  * \{ */
 
-void nurbs_foreachScreenVert(const ViewContext *vc,
+void nurbs_foreachScreenVert(const ViewContext &vc,
                              void (*func)(void *user_data,
-                                          Nurb *nu,
+                                          Nurb &nu,
                                           BPoint *bp,
                                           BezTriple *bezt,
                                           int beztindex,
@@ -605,63 +604,63 @@ void nurbs_foreachScreenVert(const ViewContext *vc,
                              void *user_data,
                              const eV3DProjTest clip_flag)
 {
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
   int i;
-  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+  ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
   /* If no point in the triple is selected, the handles are invisible. */
-  const bool only_selected = (vc->v3d->overlay.handle_display == CURVE_HANDLE_SELECTED);
+  const bool only_selected = (vc.v3d->overlay.handle_display == CURVE_HANDLE_SELECTED);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_BB) {
-    ED_view3d_clipping_local(vc->rv3d,
-                             vc->obedit->object_to_world().ptr()); /* for local clipping lookups */
+    ED_view3d_clipping_local(*vc.rv3d,
+                             vc.obedit->object_to_world().ptr()); /* for local clipping lookups */
   }
 
-  for (Nurb &nu : *nurbs) {
+  for (Nurb &nu : nurbs) {
     if (nu.type == CU_BEZIER) {
       for (i = 0; i < nu.pntsu; i++) {
         BezTriple *bezt = &nu.bezt[i];
 
         if (bezt->hide == 0) {
-          const bool handles_visible = (vc->v3d->overlay.handle_display != CURVE_HANDLE_NONE) &&
+          const bool handles_visible = (vc.v3d->overlay.handle_display != CURVE_HANDLE_NONE) &&
                                        (!only_selected || BEZT_ISSEL_ANY(bezt));
           float screen_co[2];
 
           if (!handles_visible) {
             if (ED_view3d_project_float_object(
-                    vc->region,
+                    *vc.region,
                     bezt->vec[1],
                     screen_co,
                     eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) == V3D_PROJ_RET_OK)
             {
-              func(user_data, &nu, nullptr, bezt, 1, false, screen_co);
+              func(user_data, nu, nullptr, bezt, 1, false, screen_co);
             }
           }
           else {
             if (ED_view3d_project_float_object(
-                    vc->region,
+                    *vc.region,
                     bezt->vec[0],
                     screen_co,
                     eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) == V3D_PROJ_RET_OK)
             {
-              func(user_data, &nu, nullptr, bezt, 0, true, screen_co);
+              func(user_data, nu, nullptr, bezt, 0, true, screen_co);
             }
             if (ED_view3d_project_float_object(
-                    vc->region,
+                    *vc.region,
                     bezt->vec[1],
                     screen_co,
                     eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) == V3D_PROJ_RET_OK)
             {
-              func(user_data, &nu, nullptr, bezt, 1, true, screen_co);
+              func(user_data, nu, nullptr, bezt, 1, true, screen_co);
             }
             if (ED_view3d_project_float_object(
-                    vc->region,
+                    *vc.region,
                     bezt->vec[2],
                     screen_co,
                     eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) == V3D_PROJ_RET_OK)
             {
-              func(user_data, &nu, nullptr, bezt, 2, true, screen_co);
+              func(user_data, nu, nullptr, bezt, 2, true, screen_co);
             }
           }
         }
@@ -669,17 +668,17 @@ void nurbs_foreachScreenVert(const ViewContext *vc,
     }
     else {
       for (i = 0; i < nu.pntsu * nu.pntsv; i++) {
-        BPoint *bp = &nu.bp[i];
+        BPoint &bp = nu.bp[i];
 
-        if (bp->hide == 0) {
+        if (bp.hide == 0) {
           float screen_co[2];
           if (ED_view3d_project_float_object(
-                  vc->region,
-                  bp->vec,
+                  *vc.region,
+                  bp.vec,
                   screen_co,
                   eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) == V3D_PROJ_RET_OK)
           {
-            func(user_data, &nu, bp, nullptr, -1, false, screen_co);
+            func(user_data, nu, &bp, nullptr, -1, false, screen_co);
           }
         }
       }
@@ -693,22 +692,22 @@ void nurbs_foreachScreenVert(const ViewContext *vc,
 /** \name Edit-Meta: For Each Screen Meta-Element
  * \{ */
 
-void mball_foreachScreenElem(const ViewContext *vc,
+void mball_foreachScreenElem(const ViewContext &vc,
                              void (*func)(void *user_data,
-                                          MetaElem *ml,
+                                          MetaElem &ml,
                                           const float screen_co_b[2]),
                              void *user_data,
                              const eV3DProjTest clip_flag)
 {
-  MetaBall *mb = id_cast<MetaBall *>(vc->obedit->data);
+  MetaBall &mb = *id_cast<MetaBall *>(vc.obedit->data);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
-  for (MetaElem &ml : *mb->editelems) {
+  for (MetaElem &ml : *mb.editelems) {
     float screen_co[2];
-    if (ED_view3d_project_float_object(vc->region, &ml.x, screen_co, clip_flag) == V3D_PROJ_RET_OK)
+    if (ED_view3d_project_float_object(*vc.region, &ml.x, screen_co, clip_flag) == V3D_PROJ_RET_OK)
     {
-      func(user_data, &ml, screen_co);
+      func(user_data, ml, screen_co);
     }
   }
 }
@@ -719,31 +718,31 @@ void mball_foreachScreenElem(const ViewContext *vc,
 /** \name Edit-Lattice: For Each Screen Vertex
  * \{ */
 
-void lattice_foreachScreenVert(const ViewContext *vc,
+void lattice_foreachScreenVert(const ViewContext &vc,
                                void (*func)(void *user_data, BPoint *bp, const float screen_co[2]),
                                void *user_data,
                                const eV3DProjTest clip_flag)
 {
-  Object *obedit = vc->obedit;
-  Lattice *lt = id_cast<Lattice *>(obedit->data);
-  BPoint *bp = lt->editlatt->latt->def;
-  DispList *dl = obedit->runtime->curve_cache ?
-                     BKE_displist_find(&obedit->runtime->curve_cache->disp, DL_VERTS) :
-                     nullptr;
+  Object &obedit = *vc.obedit;
+  Lattice &lt = *id_cast<Lattice *>(obedit.data);
+  BPoint *bp = lt.editlatt->latt->def;
+  const DispList *dl = obedit.runtime->curve_cache ?
+                           BKE_displist_find(obedit.runtime->curve_cache->disp, DL_VERTS) :
+                           nullptr;
   const float *co = dl ? dl->verts : nullptr;
-  int i, N = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv * lt->editlatt->latt->pntsw;
+  int i, N = lt.editlatt->latt->pntsu * lt.editlatt->latt->pntsv * lt.editlatt->latt->pntsw;
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_BB) {
-    ED_view3d_clipping_local(vc->rv3d,
-                             obedit->object_to_world().ptr()); /* for local clipping lookups */
+    ED_view3d_clipping_local(*vc.rv3d,
+                             obedit.object_to_world().ptr()); /* for local clipping lookups */
   }
 
   for (i = 0; i < N; i++, bp++, co += 3) {
     if (bp->hide == 0) {
       float screen_co[2];
-      if (ED_view3d_project_float_object(vc->region, dl ? co : bp->vec, screen_co, clip_flag) ==
+      if (ED_view3d_project_float_object(*vc.region, dl ? co : bp->vec, screen_co, clip_flag) ==
           V3D_PROJ_RET_OK)
       {
         func(user_data, bp, screen_co);
@@ -758,7 +757,7 @@ void lattice_foreachScreenVert(const ViewContext *vc,
 /** \name Edit-Armature: For Each Screen Bone
  * \{ */
 
-void armature_foreachScreenBone(const ViewContext *vc,
+void armature_foreachScreenBone(const ViewContext &vc,
                                 void (*func)(void *user_data,
                                              EditBone *ebone,
                                              const float screen_co_a[2],
@@ -766,9 +765,9 @@ void armature_foreachScreenBone(const ViewContext *vc,
                                 void *user_data,
                                 const eV3DProjTest clip_flag)
 {
-  bArmature *arm = id_cast<bArmature *>(vc->obedit->data);
+  bArmature &arm = *id_cast<bArmature *>(vc.obedit->data);
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
   float content_planes[6][4];
   int content_planes_len;
@@ -776,18 +775,18 @@ void armature_foreachScreenBone(const ViewContext *vc,
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
     content_planes_len = ED_view3d_content_planes_from_clip_flag(
-        vc->region, vc->obedit, clip_flag, content_planes);
+        vc.region, vc.obedit, clip_flag, content_planes);
     win_rect.xmin = 0;
     win_rect.ymin = 0;
-    win_rect.xmax = vc->region->winx;
-    win_rect.ymax = vc->region->winy;
+    win_rect.xmax = vc.region->winx;
+    win_rect.ymax = vc.region->winy;
   }
   else {
     content_planes_len = 0;
   }
 
-  for (EditBone &ebone : *arm->edbo) {
-    if (!animrig::bone_is_visible(arm, &ebone)) {
+  for (EditBone &ebone : *arm.edbo) {
+    if (!animrig::bone_is_visible(&arm, &ebone)) {
       continue;
     }
 
@@ -795,11 +794,11 @@ void armature_foreachScreenBone(const ViewContext *vc,
     const float *v_a = ebone.head, *v_b = ebone.tail;
 
     if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
-      if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(vc->region,
+      if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(*vc.region,
                                                                         v_a,
                                                                         v_b,
                                                                         clip_flag,
-                                                                        &win_rect,
+                                                                        win_rect,
                                                                         content_planes,
                                                                         content_planes_len,
                                                                         screen_co_a,
@@ -810,7 +809,7 @@ void armature_foreachScreenBone(const ViewContext *vc,
     }
     else {
       if (!view3d_project_segment_to_screen_with_clip_tag(
-              vc->region, v_a, v_b, clip_flag, screen_co_a, screen_co_b))
+              *vc.region, v_a, v_b, clip_flag, screen_co_a, screen_co_b))
       {
         continue;
       }
@@ -826,9 +825,9 @@ void armature_foreachScreenBone(const ViewContext *vc,
 /** \name Pose: For Each Screen Bone
  * \{ */
 
-void pose_foreachScreenBone(const ViewContext *vc,
+void pose_foreachScreenBone(const ViewContext &vc,
                             void (*func)(void *user_data,
-                                         bPoseChannel *pchan,
+                                         bPoseChannel &pchan,
                                          const float screen_co_a[2],
                                          const float screen_co_b[2]),
                             void *user_data,
@@ -836,11 +835,11 @@ void pose_foreachScreenBone(const ViewContext *vc,
 {
   /* Almost _exact_ copy of #armature_foreachScreenBone */
 
-  const Object *ob_eval = DEG_get_evaluated(vc->depsgraph, vc->obact);
-  const bArmature *arm_eval = id_cast<const bArmature *>(ob_eval->data);
-  bPose *pose = vc->obact->pose;
+  const Object &ob_eval = *DEG_get_evaluated(vc.depsgraph, vc.obact);
+  const bArmature *arm_eval = id_cast<const bArmature *>(ob_eval.data);
+  bPose &pose = *vc.obact->pose;
 
-  ED_view3d_check_mats_rv3d(vc->rv3d);
+  ED_view3d_check_mats_rv3d(vc.rv3d);
 
   float content_planes[6][4];
   int content_planes_len;
@@ -848,31 +847,31 @@ void pose_foreachScreenBone(const ViewContext *vc,
 
   if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
     content_planes_len = ED_view3d_content_planes_from_clip_flag(
-        vc->region, ob_eval, clip_flag, content_planes);
+        vc.region, &ob_eval, clip_flag, content_planes);
     win_rect.xmin = 0;
     win_rect.ymin = 0;
-    win_rect.xmax = vc->region->winx;
-    win_rect.ymax = vc->region->winy;
+    win_rect.xmax = vc.region->winx;
+    win_rect.ymax = vc.region->winy;
   }
   else {
     content_planes_len = 0;
   }
 
-  for (bPoseChannel &pchan : pose->chanbase) {
-    if (!animrig::bone_is_visible(arm_eval, {&pchan, pchan.bone_get(*vc->obact)})) {
+  for (bPoseChannel &pchan : pose.chanbase) {
+    if (!animrig::bone_is_visible(arm_eval, {&pchan, pchan.bone_get(*vc.obact)})) {
       continue;
     }
 
-    bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan.name);
+    const bPoseChannel &pchan_eval = *BKE_pose_channel_find_name(ob_eval.pose, pchan.name);
     float screen_co_a[2], screen_co_b[2];
-    const float *v_a = pchan_eval->pose_head, *v_b = pchan_eval->pose_tail;
+    const float *v_a = pchan_eval.pose_head, *v_b = pchan_eval.pose_tail;
 
     if (clip_flag & V3D_PROJ_TEST_CLIP_CONTENT) {
-      if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(vc->region,
+      if (!ED_view3d_project_segment_to_screen_with_content_clip_planes(*vc.region,
                                                                         v_a,
                                                                         v_b,
                                                                         clip_flag,
-                                                                        &win_rect,
+                                                                        win_rect,
                                                                         content_planes,
                                                                         content_planes_len,
                                                                         screen_co_a,
@@ -883,13 +882,13 @@ void pose_foreachScreenBone(const ViewContext *vc,
     }
     else {
       if (!view3d_project_segment_to_screen_with_clip_tag(
-              vc->region, v_a, v_b, clip_flag, screen_co_a, screen_co_b))
+              *vc.region, v_a, v_b, clip_flag, screen_co_a, screen_co_b))
       {
         continue;
       }
     }
 
-    func(user_data, &pchan, screen_co_a, screen_co_b);
+    func(user_data, pchan, screen_co_a, screen_co_b);
   }
 }
 

@@ -47,7 +47,7 @@ struct NodeGraph {
                                NodeItem::Type to_type);
   void set_output_node_name(const NodeItem &item) const;
 
-  static std::string unique_anonymous_node_name(MaterialX::GraphElement *graph_element);
+  static std::string unique_anonymous_node_name(const MaterialX::GraphElement *graph_element);
 
  protected:
   struct NodeKey {

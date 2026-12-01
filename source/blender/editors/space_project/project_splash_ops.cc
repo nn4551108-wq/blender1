@@ -41,7 +41,7 @@ static std::string splash_image_default_filepath(const bke::BlenderProject &proj
   return filepath;
 }
 
-static void splash_image_path_set(Main *bmain, const StringRef filepath)
+static void splash_image_path_set(const Main *bmain, const StringRef filepath)
 {
   BKE_blender_project_write_callback(bmain, [&](bke::BlenderProject *project) {
     if (project) {
@@ -59,7 +59,7 @@ static void splash_image_path_set(Main *bmain, const StringRef filepath)
 
 static wmOperatorStatus project_splash_image_create_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   const std::string splash_filepath = BKE_blender_project_read_callback(
       bmain, [](const bke::BlenderProject *project) {
         return project ? splash_image_default_filepath(*project) : std::string();
@@ -131,7 +131,7 @@ void PROJECT_OT_splash_image_create(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -162,7 +162,7 @@ static wmOperatorStatus project_splash_image_clear_exec(bContext *C, wmOperator 
     }
   });
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   return OPERATOR_FINISHED;
 }
 

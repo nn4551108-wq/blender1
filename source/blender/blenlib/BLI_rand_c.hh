@@ -22,11 +22,11 @@ namespace blender {
 struct RNG;
 struct RNG_THREAD_ARRAY;
 
-struct RNG *BLI_rng_new(unsigned int seed);
+struct RNG &BLI_rng_new(unsigned int seed);
 /**
  * A version of #BLI_rng_new that hashes the seed.
  */
-struct RNG *BLI_rng_new_srandom(unsigned int seed);
+struct RNG &BLI_rng_new_srandom(unsigned int seed);
 void BLI_rng_free(struct RNG *rng) ATTR_NONNULL(1);
 
 void BLI_rng_seed(struct RNG *rng, unsigned int seed) ATTR_NONNULL(1);
@@ -86,16 +86,16 @@ void BLI_bitmap_randomize(unsigned int *bitmap, unsigned int bits_num, unsigned 
     ATTR_NONNULL(1);
 
 /** array versions for thread safe random generation */
-RNG_THREAD_ARRAY *BLI_rng_threaded_new();
-void BLI_rng_threaded_free(struct RNG_THREAD_ARRAY *rngarr) ATTR_NONNULL(1);
-int BLI_rng_thread_rand(RNG_THREAD_ARRAY *rngarr, int thread) ATTR_WARN_UNUSED_RESULT;
+RNG_THREAD_ARRAY &BLI_rng_threaded_new();
+void BLI_rng_threaded_free(const struct RNG_THREAD_ARRAY *rngarr) ATTR_NONNULL(1);
+int BLI_rng_thread_rand(RNG_THREAD_ARRAY &rngarr, int thread) ATTR_WARN_UNUSED_RESULT;
 
 /* Low-discrepancy sequences. */
 
 /** Return the _n_th number of the given low-discrepancy sequence. */
-void BLI_halton_1d(unsigned int prime, double offset, int n, double *r);
+void BLI_halton_1d(unsigned int prime, double offset, int n, double &r);
 void BLI_halton_2d(const unsigned int prime[2], double offset[2], int n, double *r);
 void BLI_halton_3d(const unsigned int prime[3], double offset[3], int n, double *r);
-void BLI_hammersley_1d(unsigned int n, double *r);
+void BLI_hammersley_1d(unsigned int n, double &r);
 
 }  // namespace blender

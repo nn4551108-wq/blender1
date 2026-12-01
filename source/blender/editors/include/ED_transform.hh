@@ -31,7 +31,7 @@ struct wmOperatorType;
 
 namespace ed::transform {
 
-void keymap_transform(wmKeyConfig *keyconf);
+void keymap_transform(wmKeyConfig &keyconf);
 void transform_operatortypes();
 
 /* ******************** Macros & Prototypes *********************** */
@@ -81,21 +81,21 @@ enum eTfmMode {
  * returns 1 if successful, 0 otherwise (usually means there's no selection)
  * (if false is returns, `cent3d` is unmodified).
  */
-bool calculateTransformCenter(bContext *C, int centerMode, float cent3d[3], float cent2d[2]);
+bool calculateTransformCenter(bContext &C, int centerMode, float cent3d[3], float cent2d[2]);
 
 /* UNUSED */
 // int BIF_snappingSupported(Object *obedit);
 
-void BIF_clearTransformOrientation(bContext *C);
-void BIF_removeTransformOrientation(bContext *C, TransformOrientation *target);
-void BIF_removeTransformOrientationIndex(bContext *C, int index);
-bool BIF_createTransformOrientation(bContext *C,
+void BIF_clearTransformOrientation(const bContext *C);
+void BIF_removeTransformOrientation(const bContext *C, TransformOrientation *target);
+void BIF_removeTransformOrientationIndex(const bContext *C, int index);
+bool BIF_createTransformOrientation(const bContext *C,
                                     ReportList *reports,
                                     const char *name,
                                     bool use_view,
                                     bool activate,
                                     bool overwrite);
-void BIF_selectTransformOrientation(bContext *C, TransformOrientation *target);
+void BIF_selectTransformOrientation(const bContext *C, const TransformOrientation *target);
 
 void ED_getTransformOrientationMatrix(const Main &bmain,
                                       const Scene *scene,
@@ -132,10 +132,10 @@ int BIF_countTransformOrientation(const bContext *C);
 #define P_POST_TRANSFORM (1 << 18)
 #define P_TRANSLATE_ORIGIN (1 << 19)
 
-void properties_register(wmOperatorType *ot, int flags);
+void properties_register(wmOperatorType &ot, int flags);
 
 /* `transform_orientations.cc` */
-void calc_orientation_from_type(const bContext *C, float r_mat[3][3]);
+void calc_orientation_from_type(const bContext &C, float r_mat[3][3]);
 /**
  * \note The resulting matrix may not be orthogonal,
  * callers that depend on `r_mat` to be orthogonal should use #orthogonalize_m3.
@@ -160,22 +160,22 @@ bool calc_pivot_pos(const bContext *C, const short pivot_type, float r_pivot_pos
 
 /* transform gizmos */
 
-void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_xform_gizmo(wmGizmoGroupType &gzgt);
 /**
  * Only poll, flag & gzmap_params differ.
  */
-void VIEW3D_GGT_xform_gizmo_context(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_xform_cage(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_xform_shear(wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_xform_gizmo_context(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_xform_cage(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_xform_shear(wmGizmoGroupType &gzgt);
 
 /* `transform_gizmo_extrude_3d.cc` */
-void VIEW3D_GGT_xform_extrude(wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_xform_extrude(wmGizmoGroupType &gzgt);
 
 /* Generic 2D transform gizmo callback assignment. */
-void ED_widgetgroup_gizmo2d_xform_callbacks_set(wmGizmoGroupType *gzgt);
-void ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(wmGizmoGroupType *gzgt);
-void ED_widgetgroup_gizmo2d_resize_callbacks_set(wmGizmoGroupType *gzgt);
-void ED_widgetgroup_gizmo2d_rotate_callbacks_set(wmGizmoGroupType *gzgt);
+void ED_widgetgroup_gizmo2d_xform_callbacks_set(wmGizmoGroupType &gzgt);
+void ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(wmGizmoGroupType &gzgt);
+void ED_widgetgroup_gizmo2d_resize_callbacks_set(wmGizmoGroupType &gzgt);
+void ED_widgetgroup_gizmo2d_rotate_callbacks_set(wmGizmoGroupType &gzgt);
 
 #define SNAP_INCREMENTAL_ANGLE DEG2RAD(5.0)
 #define SNAP_INCREMENTAL_SNAP_STEP 1.0f
@@ -209,9 +209,9 @@ struct TransformCalcParams {
  *
  * Returns total items selected.
  */
-int calc_gizmo_stats(const bContext *C,
-                     const TransformCalcParams *params,
-                     TransformBounds *tbounds,
+int calc_gizmo_stats(const bContext &C,
+                     const TransformCalcParams &params,
+                     TransformBounds &tbounds,
                      RegionView3D *rv3d);
 
 /**
@@ -221,15 +221,15 @@ int calc_gizmo_stats(const bContext *C,
  * strip.
  * \returns True if there was anything to snap to.
  */
-bool snap_sequencer_calc_drag_drop(Scene *scene,
-                                   ARegion *region,
+bool snap_sequencer_calc_drag_drop(Scene &scene,
+                                   ARegion &region,
                                    const int left_frame,
                                    const int right_frame,
                                    const int channel,
-                                   int *r_snap_distance,
-                                   float2 *r_snap_point);
+                                   int &r_snap_distance,
+                                   float2 &r_snap_point);
 
-void snap_sequencer_draw_drag_drop(Scene *scene, ARegion *region, const float2 snap_point);
+void snap_sequencer_draw_drag_drop(Scene *scene, ARegion &region, const float2 snap_point);
 
 }  // namespace ed::transform
 }  // namespace blender

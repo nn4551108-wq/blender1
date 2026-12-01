@@ -80,7 +80,7 @@ static wmOperatorStatus wm_obj_export_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".obj");
+  ED_fileselect_ensure_default_filepath(C, *op, ".obj");
 
   WM_event_add_fileselect(C, op);
   return OPERATOR_RUNNING_MODAL;
@@ -127,7 +127,7 @@ static wmOperatorStatus wm_obj_export_exec(bContext *C, wmOperator *op)
 
   RNA_string_get(op->ptr, "collection", export_params.collection);
 
-  OBJ_export(C, &export_params);
+  OBJ_export(C, export_params);
 
   if (BKE_reports_contain(op->reports, RPT_ERROR)) {
     return OPERATOR_CANCELLED;
@@ -150,7 +150,7 @@ static void ui_obj_export_settings(const bContext *C, ui::Layout &layout, Pointe
   if (ui::Layout *panel = layout.panel(C, "OBJ_export_general", false, IFACE_("General"))) {
     ui::Layout &col = panel->column(false);
 
-    if (CTX_wm_space_file(C)) {
+    if (CTX_wm_space_file(*C)) {
       ui::Layout &sub = col.column(false, IFACE_("Include"));
       sub.prop(ptr, "export_selected_objects", UI_ITEM_NONE, IFACE_("Selection Only"), ICON_NONE);
     }
@@ -226,7 +226,7 @@ static void wm_obj_export_draw(bContext *C, wmOperator *op)
 static bool wm_obj_export_check(bContext *C, wmOperator *op)
 {
   char filepath[FILE_MAX];
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   bool changed = false;
   RNA_string_get(op->ptr, "filepath", filepath);
 
@@ -275,7 +275,7 @@ void WM_OT_obj_export(wmOperatorType *ot)
 
   ot->flag = OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -310,9 +310,9 @@ void WM_OT_obj_export(wmOperatorType *ot)
   /* Object transform options. */
   prop = RNA_def_enum(
       ot->srna, "forward_axis", io_transform_axis, IO_AXIS_NEGATIVE_Z, "Forward Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_forward_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_forward_axis_update);
   prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_up_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_up_axis_update);
   RNA_def_float(
       ot->srna,
       "global_scale",
@@ -369,7 +369,7 @@ void WM_OT_obj_export(wmOperatorType *ot)
                       PATH_REFERENCE_AUTO,
                       "Path Mode",
                       "Method used to reference paths");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_boolean(ot->srna,
                   "export_triangulated_mesh",
                   false,
@@ -453,16 +453,16 @@ static wmOperatorStatus wm_obj_import_exec(bContext *C, wmOperator *op)
   }
   for (const auto &path : paths) {
     STRNCPY(import_params.filepath, path.c_str());
-    OBJ_import(C, &import_params);
+    OBJ_import(C, import_params);
     /* Only first import clears selection. */
     import_params.clear_selection = false;
   };
 
   Scene *scene = CTX_data_scene(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -515,7 +515,7 @@ void WM_OT_obj_import(wmOperatorType *ot)
   ot->poll = WM_operator_winactive;
   ot->ui = wm_obj_import_draw;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -546,9 +546,9 @@ void WM_OT_obj_import(wmOperatorType *ot)
       1000.0f);
   prop = RNA_def_enum(
       ot->srna, "forward_axis", io_transform_axis, IO_AXIS_NEGATIVE_Z, "Forward Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_forward_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_forward_axis_update);
   prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_up_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_up_axis_update);
   RNA_def_boolean(ot->srna,
                   "use_split_objects",
                   true,

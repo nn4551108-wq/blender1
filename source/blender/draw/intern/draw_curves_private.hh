@@ -59,7 +59,7 @@ struct ParticleSpans {
   Span<ParticleCacheKey *> parent;
   Span<ParticleCacheKey *> children;
 
-  void foreach_strand(FunctionRef<void(Span<ParticleCacheKey>)> callback);
+  void foreach_strand(FunctionRef<void(Span<ParticleCacheKey>)> callback) const;
 };
 
 struct ParticleDrawSource {
@@ -109,7 +109,7 @@ struct ParticleDrawSource {
     return evaluated_points_by_curve_storage_.last();
   }
 
-  int resolution()
+  int resolution() const
   {
     return 1 << additional_subdivision_;
   }
@@ -233,7 +233,7 @@ struct CurvesEvalCache {
 
   int resolution = 0;
 
-  void ensure_attribute(CurvesModule &module,
+  void ensure_attribute(const CurvesModule &module,
                         ParticleDrawSource &src,
                         const Mesh &mesh,
                         const StringRef name,
@@ -253,7 +253,7 @@ struct CurvesEvalCache {
  private:
   /* In the case where there is cyclic curves, add one padding point per curve to ensure easy
    * indexing in the drawing shader. */
-  int evaluated_point_count_with_cyclic(const bke::CurvesGeometry &curves);
+  int evaluated_point_count_with_cyclic(const bke::CurvesGeometry &curves) const;
 };
 
 CurvesEvalCache &curves_get_eval_cache(Curves &curves_id);
@@ -264,7 +264,7 @@ void curves_bind_resources(draw::PassMain::Sub &sub_ps,
                            CurvesModule &module,
                            CurvesEvalCache &cache,
                            const int face_per_segment,
-                           GPUMaterial *gpu_material,
+                           const GPUMaterial *gpu_material,
                            gpu::VertBufPtr &indirection_buf,
                            std::optional<StringRef> active_uv_name);
 
@@ -272,7 +272,7 @@ void curves_bind_resources(draw::PassSimple::Sub &sub_ps,
                            CurvesModule &module,
                            CurvesEvalCache &cache,
                            const int face_per_segment,
-                           GPUMaterial *gpu_material,
+                           const GPUMaterial *gpu_material,
                            gpu::VertBufPtr &indirection_buf,
                            std::optional<StringRef> active_uv_name);
 

@@ -79,6 +79,6 @@ using BlenderHeaderVariant =
 /**
  * Reads the header at the beginning of a .blend file and decodes it.
  */
-BlenderHeaderVariant BLO_readfile_blender_header_decode(FileReader *file);
+BlenderHeaderVariant BLO_readfile_blender_header_decode(FileReader &file);
 
 }  // namespace blender

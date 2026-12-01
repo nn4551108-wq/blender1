@@ -97,7 +97,7 @@ void AssetCatalogDefinitionFile::parse_catalog_file(
   }
 }
 
-bool AssetCatalogDefinitionFile::parse_version_line(const StringRef line)
+bool AssetCatalogDefinitionFile::parse_version_line(const StringRef line) const
 {
   if (!line.startswith(VERSION_MARKER)) {
     return false;
@@ -110,7 +110,8 @@ bool AssetCatalogDefinitionFile::parse_version_line(const StringRef line)
   return file_version == SUPPORTED_VERSION;
 }
 
-std::unique_ptr<AssetCatalog> AssetCatalogDefinitionFile::parse_catalog_line(const StringRef line)
+std::unique_ptr<AssetCatalog> AssetCatalogDefinitionFile::parse_catalog_line(
+    const StringRef line) const
 {
   const char delim = ':';
   const int64_t first_delim = line.find_first_of(delim);

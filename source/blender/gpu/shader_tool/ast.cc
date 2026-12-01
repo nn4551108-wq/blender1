@@ -102,12 +102,12 @@ bool Node::is_empty() const
 
 Token Node::front() const
 {
-  return is_valid() ? (*p)[p->ast_nodes[id].front] : Token::invalid(p);
+  return is_valid() ? (*p)[p->ast_nodes[id].front] : Token::invalid(*p);
 }
 
 Token Node::back() const
 {
-  return is_valid() ? (*p)[p->ast_nodes[id].back] : Token::invalid(p);
+  return is_valid() ? (*p)[p->ast_nodes[id].back] : Token::invalid(*p);
 }
 
 std::string_view Node::str() const

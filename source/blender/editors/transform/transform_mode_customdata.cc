@@ -32,17 +32,17 @@ namespace blender::ed::transform {
 /** \name Transform Value
  * \{ */
 
-static void transdata_elem_value(const TransInfo * /*t*/,
+static void transdata_elem_value(const TransInfo & /*t*/,
                                  const TransDataContainer * /*tc*/,
-                                 TransData *td,
+                                 TransData &td,
                                  const float value)
 {
-  if (td->val == nullptr) {
+  if (td.val == nullptr) {
     return;
   }
 
-  *td->val = td->ival + value * td->factor;
-  CLAMP(*td->val, 0.0f, 1.0f);
+  *td.val = td.ival + value * td.factor;
+  CLAMP(*td.val, 0.0f, 1.0f);
 }
 
 static void apply_value_impl(TransInfo *t, const char *value_name)
@@ -54,17 +54,17 @@ static void apply_value_impl(TransInfo *t, const char *value_name)
 
   CLAMP_MAX(value, 1.0f);
 
-  transform_snap_increment(t, &value);
+  transform_snap_increment(*t, &value);
 
-  applyNumInput(&t->num, &value);
+  applyNumInput(t->num, &value);
 
   t->values_final[0] = value;
 
   /* Header print for NumInput. */
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
 
     if (value >= 0.0f) {
       SNPRINTF_UTF8(str, "%s: +%s %s", value_name, c, t->proptext);
@@ -86,16 +86,16 @@ static void apply_value_impl(TransInfo *t, const char *value_name)
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
-        if (td->flag & TD_SKIP) {
+        TransData &td = tc->data[i];
+        if (td.flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_value(t, tc, td, value);
+        transdata_elem_value(*t, tc, td, value);
       }
     });
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -110,35 +110,35 @@ static void applyBevelWeight(TransInfo *t)
   apply_value_impl(t, IFACE_("Bevel Weight"));
 }
 
-static void init_mode_impl(TransInfo *t)
+static void init_mode_impl(TransInfo &t)
 {
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING_DELTA);
+  initMouseInputMode(t, t.mouse, INPUT_SPRING_DELTA);
 
-  t->idx_max = 0;
-  t->num.idx_max = 0;
-  t->increment[0] = 0.1f;
-  t->increment_precision = 0.1f;
+  t.idx_max = 0;
+  t.num.idx_max = 0;
+  t.increment[0] = 0.1f;
+  t.increment_precision = 0.1f;
 
-  copy_v3_fl(t->num.val_inc, t->increment[0]);
-  t->num.unit_sys = t->scene->unit.system;
-  t->num.unit_type[0] = B_UNIT_NONE;
+  copy_v3_fl(t.num.val_inc, t.increment[0]);
+  t.num.unit_sys = t.scene->unit.system;
+  t.num.unit_type[0] = B_UNIT_NONE;
 }
 
 static void initEgdeCrease(TransInfo *t, wmOperator * /*op*/)
 {
-  init_mode_impl(t);
+  init_mode_impl(*t);
   t->mode = TFM_EDGE_CREASE;
 }
 
 static void initVertCrease(TransInfo *t, wmOperator * /*op*/)
 {
-  init_mode_impl(t);
+  init_mode_impl(*t);
   t->mode = TFM_VERT_CREASE;
 }
 
 static void initBevelWeight(TransInfo *t, wmOperator * /*op*/)
 {
-  init_mode_impl(t);
+  init_mode_impl(*t);
   t->mode = TFM_BWEIGHT;
 }
 

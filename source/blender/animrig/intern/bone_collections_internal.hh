@@ -58,9 +58,9 @@ void bonecolls_move_to_index(bArmature *armature, int from_index, int to_index);
  *
  * If the bone collection cannot be found, -1 is returned.
  */
-int bonecolls_find_index_near(bArmature *armature, BoneCollection *bcoll, int index);
+int bonecolls_find_index_near(bArmature &armature, const BoneCollection *bcoll, int index);
 
-void bonecolls_debug_list(const bArmature *armature);
+void bonecolls_debug_list(const bArmature &armature);
 
 /**
  * Unassign all (edit)bones from this bone collection, and free it.
@@ -68,7 +68,7 @@ void bonecolls_debug_list(const bArmature *armature);
  * Note that this does NOT take care of updating the collection hierarchy information. See
  * #ANIM_armature_bonecoll_remove_from_index and #ANIM_armature_bonecoll_remove for that.
  */
-void bonecoll_unassign_and_free(bArmature *armature, BoneCollection *bcoll);
+void bonecoll_unassign_and_free(bArmature &armature, BoneCollection &bcoll);
 
 }  // namespace animrig::internal
 }  // namespace blender

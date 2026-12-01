@@ -38,7 +38,7 @@ class GLShaderInterface : public ShaderInterface {
   ~GLShaderInterface();
 
   void ref_add(GLVaoCache *ref);
-  void ref_remove(GLVaoCache *ref);
+  void ref_remove(const GLVaoCache *ref);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("GLShaderInterface");
 };

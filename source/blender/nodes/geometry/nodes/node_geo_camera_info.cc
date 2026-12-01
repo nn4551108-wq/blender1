@@ -38,11 +38,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 static CameraParams get_camera_parameters(const Scene &scene, const Object &camera_object)
 {
   CameraParams camera_params;
-  BKE_camera_params_init(&camera_params);
-  BKE_camera_params_from_object(&camera_params, &camera_object);
+  BKE_camera_params_init(camera_params);
+  BKE_camera_params_from_object(camera_params, &camera_object);
   BKE_camera_params_compute_viewplane(
-      &camera_params, scene.r.xsch, scene.r.ysch, scene.r.xasp, scene.r.yasp);
-  BKE_camera_params_compute_matrix(&camera_params);
+      camera_params, scene.r.xsch, scene.r.ysch, scene.r.xasp, scene.r.yasp);
+  BKE_camera_params_compute_matrix(camera_params);
   return camera_params;
 }
 
@@ -53,7 +53,7 @@ static void compute_aspect_ratio_and_effective_sensor_fit(const Scene &scene,
                                                           eCamera_SensorFit &effective_sensor_fit)
 {
   int2 resolution;
-  BKE_render_resolution(&scene.r, false, &resolution.x, &resolution.y);
+  BKE_render_resolution(scene.r, false, resolution.x, resolution.y);
   const float2 aspect_corrected_resolution = float2(resolution) *
                                              float2(scene.r.xasp, scene.r.yasp);
 
@@ -112,7 +112,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  Camera *camera = id_cast<Camera *>(camera_obj->data);
+  const Camera *camera = id_cast<Camera *>(camera_obj->data);
   if (!camera) {
     params.set_default_remaining_outputs();
     return;
@@ -120,7 +120,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   const CameraParams camera_params = get_camera_parameters(*scene, *camera_obj);
   const float4x4 projection_matrix(camera_params.winmat);
-  const float focus_distance = BKE_camera_object_dof_distance(camera_obj);
+  const float focus_distance = BKE_camera_object_dof_distance(*camera_obj);
   const float2 sensor_size = compute_sensor_size(*scene, camera_params);
   const float2 lens_shift = compute_lens_shift(*scene, camera_params);
 
@@ -205,7 +205,7 @@ class CameraInfoOperation : public NodeOperation {
     Result &focus_distance_result = this->get_result("Focus Distance");
     if (focus_distance_result.should_compute()) {
       focus_distance_result.allocate_single_value();
-      const float focus_distance = BKE_camera_object_dof_distance(camera_object);
+      const float focus_distance = BKE_camera_object_dof_distance(*camera_object);
       focus_distance_result.set_single_value(focus_distance);
     }
 
@@ -237,7 +237,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "GeometryNodeCameraInfo"_ustr);
+  geo_cmp_node_type_base(ntype, "GeometryNodeCameraInfo"_ustr);
   ntype.ui_name = "Camera Info";
   ntype.ui_description = "Retrieve information from a camera object";
   ntype.nclass = NODE_CLASS_INPUT;

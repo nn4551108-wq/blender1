@@ -22,31 +22,31 @@ constexpr char bone_default_name[] = "Bone";
 /**
  * Returns true if the given Bone is visible. This includes bone collection visibility.
  */
-inline bool bone_is_visible(const bArmature *armature, const Bone *bone)
+inline bool bone_is_visible(const bArmature *armature, const Bone &bone)
 {
-  const bool bone_itself_visible = (bone->flag & BONE_HIDDEN_P) == 0;
+  const bool bone_itself_visible = (bone.flag & BONE_HIDDEN_P) == 0;
   return bone_itself_visible && ANIM_bone_in_visible_collection(armature, bone);
 }
 
 inline bool bone_is_visible(const bArmature *armature, const bke::PChanBoneConst pchanbone)
 {
   const bool bone_itself_visible = (pchanbone.pchan->drawflag & PCHAN_DRAW_HIDDEN) == 0;
-  return bone_itself_visible && ANIM_bone_in_visible_collection(armature, pchanbone.bone);
+  return bone_itself_visible && ANIM_bone_in_visible_collection(armature, *pchanbone.bone);
 }
 
 inline bool bone_is_visible(const bArmature *armature, const EditBone *ebone)
 {
   const bool bone_itself_visible = (ebone->flag & BONE_HIDDEN_A) == 0;
-  return bone_itself_visible && ANIM_bonecoll_is_visible_editbone(armature, ebone);
+  return bone_itself_visible && ANIM_bonecoll_is_visible_editbone(armature, *ebone);
 }
 
 /**
  * Returns true if the bone is selected. This includes a visibility check
  * because invisible bones cannot be selected, no matter their flag.
  */
-inline bool bone_is_selected(const bArmature *armature, const Bone *bone)
+inline bool bone_is_selected(const bArmature *armature, const Bone &bone)
 {
-  return (bone->flag & BONE_SELECTED) && bone_is_visible(armature, bone);
+  return (bone.flag & BONE_SELECTED) && bone_is_visible(armature, bone);
 }
 
 inline bool bone_is_selected(const bArmature *armature, const bke::PChanBoneConst pchanbone)
@@ -54,23 +54,23 @@ inline bool bone_is_selected(const bArmature *armature, const bke::PChanBoneCons
   return (pchanbone.pchan->flag & POSE_SELECTED) && bone_is_visible(armature, pchanbone);
 }
 
-inline bool bone_is_selected(const bArmature *armature, const EditBone *ebone)
+inline bool bone_is_selected(const bArmature *armature, const EditBone &ebone)
 {
-  return (ebone->flag & BONE_SELECTED) && bone_is_visible(armature, ebone);
+  return (ebone.flag & BONE_SELECTED) && bone_is_visible(armature, &ebone);
 }
 
 inline bool bone_is_selectable(const bArmature *armature, const bke::PChanBoneConst pchanbone)
 {
   return bone_is_visible(armature, pchanbone) && !(pchanbone.bone->flag & BONE_UNSELECTABLE);
 }
-inline bool bone_is_selectable(const bArmature *armature, const bPoseChannel *pchan)
+inline bool bone_is_selectable(const bArmature *armature, const bPoseChannel &pchan)
 {
-  return bone_is_selectable(armature, {pchan, pchan->bone_get(*armature)});
+  return bone_is_selectable(armature, {&pchan, pchan.bone_get(*armature)});
 }
 
-inline bool bone_is_selectable(const bArmature *armature, const Bone *bone)
+inline bool bone_is_selectable(const bArmature *armature, const Bone &bone)
 {
-  return bone_is_visible(armature, bone) && !(bone->flag & BONE_UNSELECTABLE);
+  return bone_is_visible(armature, bone) && !(bone.flag & BONE_UNSELECTABLE);
 }
 
 /**
@@ -78,14 +78,14 @@ inline bool bone_is_selectable(const bArmature *armature, const Bone *bone)
  * root. While tip and root are not individually selectable in pose mode, these flags carry over to
  * edit mode.
  */
-inline void bone_select(bPoseChannel *pchan)
+inline void bone_select(bPoseChannel &pchan)
 {
-  pchan->flag |= POSE_SELECTED_ALL;
+  pchan.flag |= POSE_SELECTED_ALL;
 }
 
-inline void bone_deselect(bPoseChannel *pchan)
+inline void bone_deselect(bPoseChannel &pchan)
 {
-  pchan->flag &= ~POSE_SELECTED_ALL;
+  pchan.flag &= ~POSE_SELECTED_ALL;
 }
 
 /**

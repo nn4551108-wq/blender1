@@ -30,7 +30,7 @@ class SeparateQuaternionFunction : public mf::MultiFunction {
     builder.single_output<float>("X");
     builder.single_output<float>("Y");
     builder.single_output<float>("Z");
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -57,20 +57,20 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(fn);
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "rotation_to_quaternion", in, out);
+  return GPU_stack_link(mat, &node, "rotation_to_quaternion", in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
   fn_cmp_node_type_base(
-      &ntype, "FunctionNodeRotationToQuaternion"_ustr, FN_NODE_ROTATION_TO_QUATERNION);
+      ntype, "FunctionNodeRotationToQuaternion"_ustr, FN_NODE_ROTATION_TO_QUATERNION);
   ntype.ui_name = "Rotation to Quaternion";
   ntype.ui_description = "Retrieve the quaternion components representing a rotation";
   ntype.enum_name_legacy = "ROTATION_TO_QUATERNION";

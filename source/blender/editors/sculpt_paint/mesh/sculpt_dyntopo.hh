@@ -49,7 +49,7 @@ bool stroke_is_dyntopo(const Object &object, const Brush &brush);
 
 void triangulate(BMesh *bm);
 
-WarnFlag check_attribute_warning(Scene &scene, Object &ob);
+WarnFlag check_attribute_warning(const Scene &scene, Object &ob);
 
 namespace detail_size {
 

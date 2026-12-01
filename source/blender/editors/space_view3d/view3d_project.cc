@@ -78,10 +78,10 @@ void ED_view3d_project_float_v3_m4(const ARegion *region,
 /* Clipping Projection Functions
  * ***************************** */
 
-eV3DProjStatus ED_view3d_project_base(const ARegion *region, Base *base, float r_co[2])
+eV3DProjStatus ED_view3d_project_base(const ARegion &region, const Base &base, float r_co[2])
 {
   eV3DProjStatus ret = ED_view3d_project_float_global(
-      region, base->object->object_to_world().location(), r_co, V3D_PROJ_TEST_CLIP_DEFAULT);
+      region, base.object->object_to_world().location(), r_co, V3D_PROJ_TEST_CLIP_DEFAULT);
 
   /* Prevent uninitialized values when projection fails,
    * although the callers should check the return value. */
@@ -111,9 +111,9 @@ static eV3DProjStatus ed_view3d_project__internal(const ARegion *region,
   BLI_assert((flag & V3D_PROJ_TEST_ALL) == flag);
 
   if (flag & V3D_PROJ_TEST_CLIP_BB) {
-    const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
-    if ((rv3d->rflag & RV3D_CLIPPING) && (rv3d->clipbb != nullptr)) {
-      if (ED_view3d_clipping_test(rv3d, co, is_local)) {
+    const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region->regiondata);
+    if ((rv3d.rflag & RV3D_CLIPPING) && (rv3d.clipbb != nullptr)) {
+      if (ED_view3d_clipping_test(&rv3d, co, is_local)) {
         return V3D_PROJ_RET_CLIP_BB;
       }
     }
@@ -217,76 +217,76 @@ eV3DProjStatus ED_view3d_project_float_ex(const ARegion *region,
   return ret;
 }
 
-eV3DProjStatus ED_view3d_project_short_global(const ARegion *region,
+eV3DProjStatus ED_view3d_project_short_global(const ARegion &region,
                                               const float co[3],
                                               short r_co[2],
                                               const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  return ED_view3d_project_short_ex(region, rv3d->persmat, false, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  return ED_view3d_project_short_ex(&region, rv3d.persmat, false, co, r_co, flag);
 }
-eV3DProjStatus ED_view3d_project_short_object(const ARegion *region,
+eV3DProjStatus ED_view3d_project_short_object(const ARegion &region,
                                               const float co[3],
                                               short r_co[2],
                                               const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  ED_view3d_check_mats_rv3d(rv3d);
-  return ED_view3d_project_short_ex(region, rv3d->runtime->persmatob, true, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  ED_view3d_check_mats_rv3d(&rv3d);
+  return ED_view3d_project_short_ex(&region, rv3d.runtime->persmatob, true, co, r_co, flag);
 }
 
-eV3DProjStatus ED_view3d_project_int_global(const ARegion *region,
+eV3DProjStatus ED_view3d_project_int_global(const ARegion &region,
                                             const float co[3],
                                             int r_co[2],
                                             const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  return ED_view3d_project_int_ex(region, rv3d->persmat, false, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  return ED_view3d_project_int_ex(&region, rv3d.persmat, false, co, r_co, flag);
 }
-eV3DProjStatus ED_view3d_project_int_object(const ARegion *region,
+eV3DProjStatus ED_view3d_project_int_object(const ARegion &region,
                                             const float co[3],
                                             int r_co[2],
                                             const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  ED_view3d_check_mats_rv3d(rv3d);
-  return ED_view3d_project_int_ex(region, rv3d->runtime->persmatob, true, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  ED_view3d_check_mats_rv3d(&rv3d);
+  return ED_view3d_project_int_ex(&region, rv3d.runtime->persmatob, true, co, r_co, flag);
 }
 
-eV3DProjStatus ED_view3d_project_float_global(const ARegion *region,
+eV3DProjStatus ED_view3d_project_float_global(const ARegion &region,
                                               const float co[3],
                                               float r_co[2],
                                               const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  return ED_view3d_project_float_ex(region, rv3d->persmat, false, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  return ED_view3d_project_float_ex(&region, rv3d.persmat, false, co, r_co, flag);
 }
-eV3DProjStatus ED_view3d_project_float_object(const ARegion *region,
+eV3DProjStatus ED_view3d_project_float_object(const ARegion &region,
                                               const float co[3],
                                               float r_co[2],
                                               const eV3DProjTest flag)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  ED_view3d_check_mats_rv3d(rv3d);
-  return ED_view3d_project_float_ex(region, rv3d->runtime->persmatob, true, co, r_co, flag);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  ED_view3d_check_mats_rv3d(&rv3d);
+  return ED_view3d_project_float_ex(&region, rv3d.runtime->persmatob, true, co, r_co, flag);
 }
 
 /* More Generic Window/Ray/Vector projection functions
  * *************************************************** */
 
-float ED_view3d_pixel_size(const RegionView3D *rv3d, const float co[3])
+float ED_view3d_pixel_size(const RegionView3D &rv3d, const float co[3])
 {
-  return mul_project_m4_v3_zfac(rv3d->persmat, co) * rv3d->pixsize * U.pixelsize;
+  return mul_project_m4_v3_zfac(rv3d.persmat, co) * rv3d.pixsize * U.pixelsize;
 }
 
-float ED_view3d_pixel_size_no_ui_scale(const RegionView3D *rv3d, const float co[3])
+float ED_view3d_pixel_size_no_ui_scale(const RegionView3D &rv3d, const float co[3])
 {
-  return mul_project_m4_v3_zfac(rv3d->persmat, co) * rv3d->pixsize;
+  return mul_project_m4_v3_zfac(rv3d.persmat, co) * rv3d.pixsize;
 }
 
-float ED_view3d_calc_zfac_ex(const RegionView3D *rv3d, const float co[3], bool *r_flip)
+float ED_view3d_calc_zfac_ex(const RegionView3D &rv3d, const float co[3], bool *r_flip)
 {
-  float zfac = mul_project_m4_v3_zfac(rv3d->persmat, co);
+  float zfac = mul_project_m4_v3_zfac(rv3d.persmat, co);
 
   if (r_flip) {
     *r_flip = (zfac < 0.0f);
@@ -307,21 +307,21 @@ float ED_view3d_calc_zfac_ex(const RegionView3D *rv3d, const float co[3], bool *
   return zfac;
 }
 
-float ED_view3d_calc_zfac(const RegionView3D *rv3d, const float co[3])
+float ED_view3d_calc_zfac(const RegionView3D &rv3d, const float co[3])
 {
   return ED_view3d_calc_zfac_ex(rv3d, co, nullptr);
 }
 
-float ED_view3d_calc_depth_for_comparison(const RegionView3D *rv3d, const float co[3])
+float ED_view3d_calc_depth_for_comparison(const RegionView3D &rv3d, const float co[3])
 {
-  if (rv3d->is_persp) {
-    return mul_project_m4_v3_zfac(rv3d->persmat, co);
+  if (rv3d.is_persp) {
+    return mul_project_m4_v3_zfac(rv3d.persmat, co);
   }
-  return -dot_v3v3(rv3d->viewinv[2], co);
+  return -dot_v3v3(rv3d.viewinv[2], co);
 }
 
 static void view3d_win_to_ray_segment(const Depsgraph *depsgraph,
-                                      const ARegion *region,
+                                      const ARegion &region,
                                       const View3D *v3d,
                                       const float mval[2],
                                       float r_ray_co[3],
@@ -329,7 +329,7 @@ static void view3d_win_to_ray_segment(const Depsgraph *depsgraph,
                                       float r_ray_start[3],
                                       float r_ray_end[3])
 {
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region.regiondata);
   float _ray_co[3], _ray_dir[3], start_offset, end_offset;
 
   if (!r_ray_co) {
@@ -342,12 +342,12 @@ static void view3d_win_to_ray_segment(const Depsgraph *depsgraph,
   ED_view3d_win_to_origin(region, mval, r_ray_co);
   ED_view3d_win_to_vector(region, mval, r_ray_dir);
 
-  if ((rv3d->is_persp == false) && (rv3d->persp != RV3D_CAMOB)) {
+  if ((rv3d.is_persp == false) && (rv3d.persp != RV3D_CAMOB)) {
     end_offset = v3d->clip_end / 2.0f;
     start_offset = -end_offset;
   }
   else {
-    ED_view3d_clip_range_get(depsgraph, v3d, rv3d, false, &start_offset, &end_offset);
+    ED_view3d_clip_range_get(depsgraph, *v3d, rv3d, false, &start_offset, &end_offset);
   }
 
   if (r_ray_start) {
@@ -358,18 +358,18 @@ static void view3d_win_to_ray_segment(const Depsgraph *depsgraph,
   }
 }
 
-bool ED_view3d_clip_segment(const RegionView3D *rv3d, float ray_start[3], float ray_end[3])
+bool ED_view3d_clip_segment(const RegionView3D &rv3d, float ray_start[3], float ray_end[3])
 {
-  if ((rv3d->rflag & RV3D_CLIPPING) && (rv3d->clipbb != nullptr) &&
-      (clip_segment_v3_plane_n(ray_start, ray_end, rv3d->clip, 6, ray_start, ray_end) == false))
+  if ((rv3d.rflag & RV3D_CLIPPING) && (rv3d.clipbb != nullptr) &&
+      (clip_segment_v3_plane_n(ray_start, ray_end, rv3d.clip, 6, ray_start, ray_end) == false))
   {
     return false;
   }
   return true;
 }
 
-bool ED_view3d_win_to_ray_clipped_ex(Depsgraph *depsgraph,
-                                     const ARegion *region,
+bool ED_view3d_win_to_ray_clipped_ex(const Depsgraph *depsgraph,
+                                     const ARegion &region,
                                      const View3D *v3d,
                                      const float mval[2],
                                      const bool do_clip_planes,
@@ -384,14 +384,14 @@ bool ED_view3d_win_to_ray_clipped_ex(Depsgraph *depsgraph,
   /* bounds clipping */
   if (do_clip_planes) {
     return ED_view3d_clip_segment(
-        static_cast<const RegionView3D *>(region->regiondata), r_ray_start, r_ray_end);
+        *static_cast<const RegionView3D *>(region.regiondata), r_ray_start, r_ray_end);
   }
 
   return true;
 }
 
-bool ED_view3d_win_to_ray_clipped(Depsgraph *depsgraph,
-                                  const ARegion *region,
+bool ED_view3d_win_to_ray_clipped(const Depsgraph *depsgraph,
+                                  const ARegion &region,
                                   const View3D *v3d,
                                   const float mval[2],
                                   float r_ray_start[3],
@@ -410,7 +410,7 @@ bool ED_view3d_win_to_ray_clipped(Depsgraph *depsgraph,
                                          ray_end_dummy);
 }
 
-void ED_view3d_win_to_ray(const ARegion *region,
+void ED_view3d_win_to_ray(const ARegion &region,
                           const float mval[2],
                           float r_ray_start[3],
                           float r_ray_normal[3])
@@ -419,25 +419,25 @@ void ED_view3d_win_to_ray(const ARegion *region,
   ED_view3d_win_to_vector(region, mval, r_ray_normal);
 }
 
-void ED_view3d_global_to_vector(const RegionView3D *rv3d, const float coord[3], float r_out[3])
+void ED_view3d_global_to_vector(const RegionView3D &rv3d, const float coord[3], float r_out[3])
 {
-  if (rv3d->is_persp) {
+  if (rv3d.is_persp) {
     float p1[4], p2[4];
 
     copy_v3_v3(p1, coord);
     p1[3] = 1.0f;
     copy_v3_v3(p2, p1);
     p2[3] = 1.0f;
-    mul_m4_v4(rv3d->viewmat, p2);
+    mul_m4_v4(rv3d.viewmat, p2);
 
     mul_v3_fl(p2, 2.0f);
 
-    mul_m4_v4(rv3d->viewinv, p2);
+    mul_m4_v4(rv3d.viewinv, p2);
 
     sub_v3_v3v3(r_out, p1, p2);
   }
   else {
-    copy_v3_v3(r_out, rv3d->viewinv[2]);
+    copy_v3_v3(r_out, rv3d.viewinv[2]);
   }
   normalize_v3(r_out);
 }
@@ -454,11 +454,11 @@ bool view3d_get_view_aligned_coordinate(ARegion *region,
   int mval_cpy[2];
   eV3DProjStatus ret;
 
-  ret = ED_view3d_project_int_global(region, fp, mval_cpy, V3D_PROJ_TEST_NOP);
+  ret = ED_view3d_project_int_global(*region, fp, mval_cpy, V3D_PROJ_TEST_NOP);
 
   if (ret == V3D_PROJ_RET_OK) {
     const float mval_f[2] = {float(mval_cpy[0] - mval[0]), float(mval_cpy[1] - mval[1])};
-    const float zfac = ED_view3d_calc_zfac(rv3d, fp);
+    const float zfac = ED_view3d_calc_zfac(*rv3d, fp);
     ED_view3d_win_to_delta(region, mval_f, zfac, dvec);
     sub_v3_v3(fp, dvec);
 
@@ -478,42 +478,42 @@ bool view3d_get_view_aligned_coordinate(ARegion *region,
 #endif
 
 void ED_view3d_win_to_3d(const View3D * /*v3d*/,
-                         const ARegion *region,
+                         const ARegion &region,
                          const float depth_pt[3],
                          const float mval[2],
                          float r_out[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   float ray_origin[3];
   float ray_direction[3];
   float lambda;
 
-  if (rv3d->is_persp) {
-    copy_v3_v3(ray_origin, rv3d->viewinv[3]);
+  if (rv3d.is_persp) {
+    copy_v3_v3(ray_origin, rv3d.viewinv[3]);
     ED_view3d_win_to_vector(region, mval, ray_direction);
 
     /* NOTE: we could use #isect_line_plane_v3()
      * however we want the intersection to be in front of the view no matter what,
      * so apply the unsigned factor instead. */
-    isect_ray_plane_v3_factor(ray_origin, ray_direction, depth_pt, rv3d->viewinv[2], &lambda);
+    isect_ray_plane_v3_factor(ray_origin, ray_direction, depth_pt, rv3d.viewinv[2], lambda);
 
     lambda = fabsf(lambda);
   }
   else {
-    float dx = (2.0f * mval[0] / float(region->winx)) - 1.0f;
-    float dy = (2.0f * mval[1] / float(region->winy)) - 1.0f;
+    float dx = (2.0f * mval[0] / float(region.winx)) - 1.0f;
+    float dy = (2.0f * mval[1] / float(region.winy)) - 1.0f;
 
-    if (rv3d->persp == RV3D_CAMOB) {
+    if (rv3d.persp == RV3D_CAMOB) {
       /* Account for lens shift and pan, using the window matrix translation. */
-      dx -= rv3d->winmat[3][0];
-      dy -= rv3d->winmat[3][1];
+      dx -= rv3d.winmat[3][0];
+      dy -= rv3d.winmat[3][1];
     }
-    ray_origin[0] = (rv3d->persinv[0][0] * dx) + (rv3d->persinv[1][0] * dy) + rv3d->viewinv[3][0];
-    ray_origin[1] = (rv3d->persinv[0][1] * dx) + (rv3d->persinv[1][1] * dy) + rv3d->viewinv[3][1];
-    ray_origin[2] = (rv3d->persinv[0][2] * dx) + (rv3d->persinv[1][2] * dy) + rv3d->viewinv[3][2];
+    ray_origin[0] = (rv3d.persinv[0][0] * dx) + (rv3d.persinv[1][0] * dy) + rv3d.viewinv[3][0];
+    ray_origin[1] = (rv3d.persinv[0][1] * dx) + (rv3d.persinv[1][1] * dy) + rv3d.viewinv[3][1];
+    ray_origin[2] = (rv3d.persinv[0][2] * dx) + (rv3d.persinv[1][2] * dy) + rv3d.viewinv[3][2];
 
-    copy_v3_v3(ray_direction, rv3d->viewinv[2]);
+    copy_v3_v3(ray_direction, rv3d.viewinv[2]);
     lambda = ray_point_factor_v3(depth_pt, ray_origin, ray_direction);
   }
 
@@ -521,42 +521,42 @@ void ED_view3d_win_to_3d(const View3D * /*v3d*/,
 }
 
 void ED_view3d_win_to_3d_with_shift(const View3D * /*v3d*/,
-                                    const ARegion *region,
+                                    const ARegion &region,
                                     const float depth_pt[3],
                                     const float mval[2],
                                     float r_out[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   float ray_origin[3];
   float ray_direction[3];
   float lambda;
 
-  if (rv3d->is_persp) {
-    copy_v3_v3(ray_origin, rv3d->viewinv[3]);
+  if (rv3d.is_persp) {
+    copy_v3_v3(ray_origin, rv3d.viewinv[3]);
     ED_view3d_win_to_vector(region, mval, ray_direction);
 
     /* NOTE: we could use #isect_line_plane_v3()
      * however we want the intersection to be in front of the view no matter what,
      * so apply the unsigned factor instead. */
-    isect_ray_plane_v3_factor(ray_origin, ray_direction, depth_pt, rv3d->viewinv[2], &lambda);
+    isect_ray_plane_v3_factor(ray_origin, ray_direction, depth_pt, rv3d.viewinv[2], lambda);
 
     lambda = fabsf(lambda);
   }
   else {
-    float dx = (2.0f * mval[0] / float(region->winx)) - 1.0f;
-    float dy = (2.0f * mval[1] / float(region->winy)) - 1.0f;
+    float dx = (2.0f * mval[0] / float(region.winx)) - 1.0f;
+    float dy = (2.0f * mval[1] / float(region.winy)) - 1.0f;
 
-    if (rv3d->persp == RV3D_CAMOB) {
+    if (rv3d.persp == RV3D_CAMOB) {
       /* Account for lens shift and pan, using the window matrix translation. */
-      dx -= rv3d->winmat[3][0];
-      dy -= rv3d->winmat[3][1];
+      dx -= rv3d.winmat[3][0];
+      dy -= rv3d.winmat[3][1];
     }
-    ray_origin[0] = (rv3d->persinv[0][0] * dx) + (rv3d->persinv[1][0] * dy) + rv3d->persinv[3][0];
-    ray_origin[1] = (rv3d->persinv[0][1] * dx) + (rv3d->persinv[1][1] * dy) + rv3d->persinv[3][1];
-    ray_origin[2] = (rv3d->persinv[0][2] * dx) + (rv3d->persinv[1][2] * dy) + rv3d->persinv[3][2];
+    ray_origin[0] = (rv3d.persinv[0][0] * dx) + (rv3d.persinv[1][0] * dy) + rv3d.persinv[3][0];
+    ray_origin[1] = (rv3d.persinv[0][1] * dx) + (rv3d.persinv[1][1] * dy) + rv3d.persinv[3][1];
+    ray_origin[2] = (rv3d.persinv[0][2] * dx) + (rv3d.persinv[1][2] * dy) + rv3d.persinv[3][2];
 
-    copy_v3_v3(ray_direction, rv3d->viewinv[2]);
+    copy_v3_v3(ray_direction, rv3d.viewinv[2]);
     lambda = ray_point_factor_v3(depth_pt, ray_origin, ray_direction);
   }
 
@@ -564,7 +564,7 @@ void ED_view3d_win_to_3d_with_shift(const View3D * /*v3d*/,
 }
 
 void ED_view3d_win_to_3d_int(const View3D *v3d,
-                             const ARegion *region,
+                             const ARegion &region,
                              const float depth_pt[3],
                              const int mval[2],
                              float r_out[3])
@@ -573,20 +573,20 @@ void ED_view3d_win_to_3d_int(const View3D *v3d,
   ED_view3d_win_to_3d(v3d, region, depth_pt, mval_fl, r_out);
 }
 
-bool ED_view3d_win_to_3d_on_plane(const ARegion *region,
+bool ED_view3d_win_to_3d_on_plane(const ARegion &region,
                                   const float plane[4],
                                   const float mval[2],
                                   const bool do_clip,
                                   float r_out[3])
 {
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
-  const bool ray_co_is_centered = rv3d->is_persp == false && rv3d->persp != RV3D_CAMOB;
+  const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region.regiondata);
+  const bool ray_co_is_centered = rv3d.is_persp == false && rv3d.persp != RV3D_CAMOB;
   const bool do_clip_ray_plane = do_clip && !ray_co_is_centered;
   float ray_co[3], ray_no[3];
   ED_view3d_win_to_origin(region, mval, ray_co);
   ED_view3d_win_to_vector(region, mval, ray_no);
   float lambda;
-  if (isect_ray_plane_v3(ray_co, ray_no, plane, &lambda, do_clip_ray_plane)) {
+  if (isect_ray_plane_v3(ray_co, ray_no, plane, lambda, do_clip_ray_plane)) {
     madd_v3_v3v3fl(r_out, ray_co, ray_no, lambda);
 
     /* Handle clipping with an orthographic view differently,
@@ -595,7 +595,7 @@ bool ED_view3d_win_to_3d_on_plane(const ARegion *region,
       /* The offset is unit length where over 1.0 is beyond the views clip-plane (near and far)
        * as non-camera orthographic views only use far distance in both directions.
        * Multiply `r_out` by `persmat` (with translation), and get it's Z value. */
-      const float z_offset = fabsf(dot_m4_v3_row_z(rv3d->persmat, r_out) + rv3d->persmat[3][2]);
+      const float z_offset = fabsf(dot_m4_v3_row_z(rv3d.persmat, r_out) + rv3d.persmat[3][2]);
       if (z_offset > 1.0f) {
         return false;
       }
@@ -605,7 +605,7 @@ bool ED_view3d_win_to_3d_on_plane(const ARegion *region,
   return false;
 }
 
-bool ED_view3d_win_to_3d_on_plane_int(const ARegion *region,
+bool ED_view3d_win_to_3d_on_plane_int(const ARegion &region,
                                       const float plane[4],
                                       const int mval[2],
                                       const bool do_clip,
@@ -615,7 +615,7 @@ bool ED_view3d_win_to_3d_on_plane_int(const ARegion *region,
   return ED_view3d_win_to_3d_on_plane(region, plane, mval_fl, do_clip, r_out);
 }
 
-bool ED_view3d_win_to_3d_on_plane_with_fallback(const ARegion *region,
+bool ED_view3d_win_to_3d_on_plane_with_fallback(const ARegion &region,
                                                 const float plane[4],
                                                 const float mval[2],
                                                 const bool do_clip,
@@ -653,7 +653,7 @@ bool ED_view3d_win_to_3d_on_plane_with_fallback(const ARegion *region,
 void ED_view3d_win_to_delta(
     const ARegion *region, const float xy_delta[2], const float zfac, float r_out[3], bool precise)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
   float dx, dy;
 
   dx = 2.0f * xy_delta[0] * zfac / region->winx;
@@ -675,46 +675,46 @@ void ED_view3d_win_to_delta(
   }
 }
 
-void ED_view3d_win_to_origin(const ARegion *region, const float mval[2], float r_out[3])
+void ED_view3d_win_to_origin(const ARegion &region, const float mval[2], float r_out[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (rv3d->is_persp) {
-    copy_v3_v3(r_out, rv3d->viewinv[3]);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  if (rv3d.is_persp) {
+    copy_v3_v3(r_out, rv3d.viewinv[3]);
   }
   else {
-    r_out[0] = 2.0f * mval[0] / region->winx - 1.0f;
-    r_out[1] = 2.0f * mval[1] / region->winy - 1.0f;
+    r_out[0] = 2.0f * mval[0] / region.winx - 1.0f;
+    r_out[1] = 2.0f * mval[1] / region.winy - 1.0f;
 
-    if (rv3d->persp == RV3D_CAMOB) {
+    if (rv3d.persp == RV3D_CAMOB) {
       r_out[2] = -1.0f;
     }
     else {
       r_out[2] = 0.0f;
     }
 
-    mul_project_m4_v3(rv3d->persinv, r_out);
+    mul_project_m4_v3(rv3d.persinv, r_out);
   }
 }
 
-void ED_view3d_win_to_vector(const ARegion *region, const float mval[2], float r_out[3])
+void ED_view3d_win_to_vector(const ARegion &region, const float mval[2], float r_out[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
-  if (rv3d->is_persp) {
-    r_out[0] = 2.0f * (mval[0] / region->winx) - 1.0f;
-    r_out[1] = 2.0f * (mval[1] / region->winy) - 1.0f;
+  if (rv3d.is_persp) {
+    r_out[0] = 2.0f * (mval[0] / region.winx) - 1.0f;
+    r_out[1] = 2.0f * (mval[1] / region.winy) - 1.0f;
     r_out[2] = -0.5f;
-    mul_project_m4_v3(rv3d->persinv, r_out);
-    sub_v3_v3(r_out, rv3d->viewinv[3]);
+    mul_project_m4_v3(rv3d.persinv, r_out);
+    sub_v3_v3(r_out, rv3d.viewinv[3]);
   }
   else {
-    negate_v3_v3(r_out, rv3d->viewinv[2]);
+    negate_v3_v3(r_out, rv3d.viewinv[2]);
   }
   normalize_v3(r_out);
 }
 
 bool ED_view3d_win_to_segment_clipped(const Depsgraph *depsgraph,
-                                      const ARegion *region,
+                                      const ARegion &region,
                                       const View3D *v3d,
                                       const float mval[2],
                                       float r_ray_start[3],
@@ -727,7 +727,7 @@ bool ED_view3d_win_to_segment_clipped(const Depsgraph *depsgraph,
   /* bounds clipping */
   if (do_clip_planes) {
     return ED_view3d_clip_segment(
-        static_cast<RegionView3D *>(region->regiondata), r_ray_start, r_ray_end);
+        *static_cast<RegionView3D *>(region.regiondata), r_ray_start, r_ray_end);
   }
 
   return true;
@@ -737,45 +737,45 @@ bool ED_view3d_win_to_segment_clipped(const Depsgraph *depsgraph,
 /** \name Utility functions for projection
  * \{ */
 
-float4x4 ED_view3d_ob_project_mat_get(const RegionView3D *rv3d, const Object *ob)
+float4x4 ED_view3d_ob_project_mat_get(const RegionView3D &rv3d, const Object &ob)
 {
   float vmat[4][4];
   float4x4 pmat;
 
-  mul_m4_m4m4(vmat, rv3d->viewmat, ob->object_to_world().ptr());
-  mul_m4_m4m4(pmat.ptr(), rv3d->winmat, vmat);
+  mul_m4_m4m4(vmat, rv3d.viewmat, ob.object_to_world().ptr());
+  mul_m4_m4m4(pmat.ptr(), rv3d.winmat, vmat);
   return pmat;
 }
 
-float4x4 ED_view3d_ob_project_mat_get_from_obmat(const RegionView3D *rv3d, const float4x4 &obmat)
+float4x4 ED_view3d_ob_project_mat_get_from_obmat(const RegionView3D &rv3d, const float4x4 &obmat)
 {
-  return float4x4_view(rv3d->winmat) * float4x4_view(rv3d->viewmat) * obmat;
+  return float4x4_view(rv3d.winmat) * float4x4_view(rv3d.viewmat) * obmat;
 }
 
-void ED_view3d_project_v3(const ARegion *region, const float world[3], float r_region_co[3])
+void ED_view3d_project_v3(const ARegion &region, const float world[3], float r_region_co[3])
 {
   /* Viewport is set up to make coordinates relative to the region, not window. */
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const int viewport[4] = {0, 0, region->winx, region->winy};
-  GPU_matrix_project_3fv(world, rv3d->viewmat, rv3d->winmat, viewport, r_region_co);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const int viewport[4] = {0, 0, region.winx, region.winy};
+  GPU_matrix_project_3fv(world, rv3d.viewmat, rv3d.winmat, viewport, r_region_co);
 }
 
-void ED_view3d_project_v2(const ARegion *region, const float world[3], float r_region_co[2])
+void ED_view3d_project_v2(const ARegion &region, const float world[3], float r_region_co[2])
 {
   /* Viewport is set up to make coordinates relative to the region, not window. */
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const int viewport[4] = {0, 0, region->winx, region->winy};
-  GPU_matrix_project_2fv(world, rv3d->viewmat, rv3d->winmat, viewport, r_region_co);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const int viewport[4] = {0, 0, region.winx, region.winy};
+  GPU_matrix_project_2fv(world, rv3d.viewmat, rv3d.winmat, viewport, r_region_co);
 }
 
 bool ED_view3d_unproject_v3(
-    const ARegion *region, float regionx, float regiony, float regionz, float world[3])
+    const ARegion &region, float regionx, float regiony, float regionz, float world[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const int viewport[4] = {0, 0, region->winx, region->winy};
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const int viewport[4] = {0, 0, region.winx, region.winy};
   const float region_co[3] = {regionx, regiony, regionz};
 
-  return GPU_matrix_unproject_3fv(region_co, rv3d->viewinv, rv3d->winmat, viewport, world);
+  return GPU_matrix_unproject_3fv(region_co, rv3d.viewinv, rv3d.winmat, viewport, world);
 }
 
 /** \} */

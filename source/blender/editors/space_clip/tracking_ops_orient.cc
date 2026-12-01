@@ -39,17 +39,17 @@ namespace blender {
 
 /********************** set origin operator *********************/
 
-static Object *get_camera_with_movieclip(Scene *scene, const MovieClip *clip)
+static Object *get_camera_with_movieclip(Scene &scene, const MovieClip *clip)
 {
-  Object *camera = scene->camera;
+  Object *camera = scene.camera;
 
-  if (camera != nullptr && BKE_object_movieclip_get(scene, camera, false) == clip) {
+  if (camera != nullptr && BKE_object_movieclip_get(&scene, *camera, false) == clip) {
     return camera;
   }
 
-  FOREACH_SCENE_OBJECT_BEGIN (scene, ob) {
+  FOREACH_SCENE_OBJECT_BEGIN (&scene, ob) {
     if (ob->type == OB_CAMERA) {
-      if (BKE_object_movieclip_get(scene, ob, false) == clip) {
+      if (BKE_object_movieclip_get(&scene, *ob, false) == clip) {
         camera = ob;
         break;
       }
@@ -60,19 +60,19 @@ static Object *get_camera_with_movieclip(Scene *scene, const MovieClip *clip)
   return camera;
 }
 
-static Object *get_orientation_object(bContext *C)
+static Object *get_orientation_object(const bContext &C)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
+  const Main *bmain = CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTracking &tracking = clip.tracking;
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
   Object *object = nullptr;
 
-  if (tracking_object->flag & TRACKING_OBJECT_CAMERA) {
-    object = get_camera_with_movieclip(scene, clip);
+  if (tracking_object.flag & TRACKING_OBJECT_CAMERA) {
+    object = get_camera_with_movieclip(*scene, &clip);
   }
   else {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
@@ -88,16 +88,16 @@ static Object *get_orientation_object(bContext *C)
 
 static bool set_orientation_poll(bContext *C)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
   if (sc != nullptr) {
     const Main *bmain = CTX_data_main(C);
     const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    MovieClip *clip = ED_space_clip_get_clip(sc);
+    const MovieClip *clip = ED_space_clip_get_clip(*sc);
     if (clip != nullptr) {
-      MovieTracking *tracking = &clip->tracking;
-      MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-      if (tracking_object->flag & TRACKING_OBJECT_CAMERA) {
+      const MovieTracking &tracking = clip->tracking;
+      const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+      if (tracking_object.flag & TRACKING_OBJECT_CAMERA) {
         return true;
       }
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
@@ -107,13 +107,13 @@ static bool set_orientation_poll(bContext *C)
   return false;
 }
 
-static int count_selected_bundles(bContext *C)
+static int count_selected_bundles(const bContext &C)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const SpaceClip *sc = CTX_wm_space_clip(C);
+  const MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   int tot = 0;
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (const MovieTrackingTrack &track : tracking_object.tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track) && (track.flag & TRACK_HAS_BUNDLE)) {
       tot++;
     }
@@ -121,21 +121,21 @@ static int count_selected_bundles(bContext *C)
   return tot;
 }
 
-static void object_solver_inverted_matrix(Scene *scene, Object *ob, float invmat[4][4])
+static void object_solver_inverted_matrix(const Scene &scene, Object &ob, float invmat[4][4])
 {
   bool found = false;
-  for (bConstraint &con : ob->constraints) {
+  for (bConstraint &con : ob.constraints) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
     if (cti == nullptr) {
       continue;
     }
     if (cti->type == CONSTRAINT_TYPE_OBJECTSOLVER) {
-      bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(con.data);
+      const bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(con.data);
       if (!found) {
-        Object *cam = data->camera ? data->camera : scene->camera;
+        const Object &cam = *(data.camera ? data.camera : scene.camera);
         BKE_object_where_is_calc_mat4(cam, invmat);
       }
-      mul_m4_m4m4(invmat, invmat, data->invmat);
+      mul_m4_m4m4(invmat, invmat, data.invmat);
       found = true;
     }
   }
@@ -147,16 +147,16 @@ static void object_solver_inverted_matrix(Scene *scene, Object *ob, float invmat
   }
 }
 
-static Object *object_solver_camera(Scene *scene, Object *ob)
+static Object *object_solver_camera(Scene &scene, Object &ob)
 {
-  for (bConstraint &con : ob->constraints) {
+  for (bConstraint &con : ob.constraints) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
     if (cti == nullptr) {
       continue;
     }
     if (cti->type == CONSTRAINT_TYPE_OBJECTSOLVER) {
-      bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(con.data);
-      return (data->camera != nullptr) ? data->camera : scene->camera;
+      bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(con.data);
+      return (data.camera != nullptr) ? data.camera : scene.camera;
     }
   }
   return nullptr;
@@ -164,12 +164,12 @@ static Object *object_solver_camera(Scene *scene, Object *ob)
 
 static wmOperatorStatus set_origin_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
-  Scene *scene = CTX_data_scene(C);
-  Object *camera = get_camera_with_movieclip(scene, clip);
-  int selected_count = count_selected_bundles(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTracking &tracking = clip.tracking;
+  Scene &scene = *CTX_data_scene(C);
+  const Object *camera = get_camera_with_movieclip(scene, &clip);
+  int selected_count = count_selected_bundles(*C);
 
   if (selected_count == 0) {
     BKE_report(op->reports,
@@ -180,17 +180,17 @@ static wmOperatorStatus set_origin_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Object *object = get_orientation_object(C);
+  Object *object = get_orientation_object(*C);
   if (object == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "No object to apply orientation on");
     return OPERATOR_CANCELLED;
   }
 
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
 
   float median[3] = {0.0f, 0.0f, 0.0f};
   zero_v3(median);
-  for (const MovieTrackingTrack &track : tracking_object->tracks) {
+  for (const MovieTrackingTrack &track : tracking_object.tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track) && (track.flag & TRACK_HAS_BUNDLE)) {
       add_v3_v3(median, track.bundle_pos);
     }
@@ -198,23 +198,23 @@ static wmOperatorStatus set_origin_exec(bContext *C, wmOperator *op)
   mul_v3_fl(median, 1.0f / selected_count);
 
   float mat[4][4], vec[3];
-  BKE_tracking_get_camera_object_matrix(camera, mat);
+  BKE_tracking_get_camera_object_matrix(*camera, mat);
   mul_v3_m4v3(vec, mat, median);
 
-  if (tracking_object->flag & TRACKING_OBJECT_CAMERA) {
+  if (tracking_object.flag & TRACKING_OBJECT_CAMERA) {
     sub_v3_v3(object->loc, vec);
   }
   else {
-    object_solver_inverted_matrix(scene, object, mat);
+    object_solver_inverted_matrix(scene, *object, mat);
     mul_v3_m4v3(vec, mat, vec);
     copy_v3_v3(object->loc, vec);
   }
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip.id, 0);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -244,22 +244,22 @@ void CLIP_OT_set_origin(wmOperatorType *ot)
 
 /********************** set floor operator *********************/
 
-static void set_axis(Scene *scene,
-                     Object *ob,
+static void set_axis(Scene &scene,
+                     Object &ob,
                      const MovieClip *clip,
-                     const MovieTrackingObject *tracking_object,
-                     const MovieTrackingTrack *track,
+                     const MovieTrackingObject &tracking_object,
+                     const MovieTrackingTrack &track,
                      char axis)
 {
-  Object *camera = get_camera_with_movieclip(scene, clip);
-  const bool is_camera = (tracking_object->flag & TRACKING_OBJECT_CAMERA) != 0;
+  const Object &camera = *get_camera_with_movieclip(scene, clip);
+  const bool is_camera = (tracking_object.flag & TRACKING_OBJECT_CAMERA) != 0;
   bool flip = false;
   float mat[4][4], vec[3], obmat[4][4], dvec[3];
 
   BKE_object_to_mat4(ob, obmat);
 
   BKE_tracking_get_camera_object_matrix(camera, mat);
-  mul_v3_m4v3(vec, mat, track->bundle_pos);
+  mul_v3_m4v3(vec, mat, track.bundle_pos);
   copy_v3_v3(dvec, vec);
 
   if (!is_camera) {
@@ -378,12 +378,12 @@ static void set_axis(Scene *scene,
 
 static wmOperatorStatus set_plane_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  Scene *scene = CTX_data_scene(C);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  Scene &scene = *CTX_data_scene(C);
+  const MovieTracking &tracking = clip.tracking;
   const MovieTrackingTrack *axis_track = nullptr;
-  Object *camera = get_camera_with_movieclip(scene, clip);
+  const Object *camera = get_camera_with_movieclip(scene, &clip);
   int tot = 0;
   float vec[3][3], mat[4][4], obmat[4][4], newmat[4][4], orig[3] = {0.0f, 0.0f, 0.0f};
   int plane = RNA_enum_get(op->ptr, "plane");
@@ -394,7 +394,7 @@ static wmOperatorStatus set_plane_exec(bContext *C, wmOperator *op)
       {0.0f, 0.0f, 0.0f, 1.0f},
   }; /* 90 degrees Y-axis rotation matrix */
 
-  if (count_selected_bundles(C) != 3) {
+  if (count_selected_bundles(*C) != 3) {
     BKE_report(op->reports, RPT_ERROR, "Three tracks with bundles are needed to orient the floor");
 
     return OPERATOR_CANCELLED;
@@ -402,13 +402,13 @@ static wmOperatorStatus set_plane_exec(bContext *C, wmOperator *op)
 
   const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
 
-  Object *object = get_orientation_object(C);
+  Object *object = get_orientation_object(*C);
   if (object == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "No object to apply orientation on");
     return OPERATOR_CANCELLED;
   }
 
-  BKE_tracking_get_camera_object_matrix(camera, mat);
+  BKE_tracking_get_camera_object_matrix(*camera, mat);
 
   /* Get 3 bundles to use as reference. */
   {
@@ -457,36 +457,36 @@ static wmOperatorStatus set_plane_exec(bContext *C, wmOperator *op)
   if (tracking_object->flag & TRACKING_OBJECT_CAMERA) {
     invert_m4(mat);
 
-    BKE_object_to_mat4(object, obmat);
+    BKE_object_to_mat4(*object, obmat);
     mul_m4_m4m4(mat, mat, obmat);
     mul_m4_m4m4(newmat, rot, mat);
-    BKE_object_apply_mat4(object, newmat, false, false);
+    BKE_object_apply_mat4(*object, newmat, false, false);
 
     /* Make camera have positive z-coordinate. */
     if (object->loc[2] < 0) {
       invert_m4(rot);
       mul_m4_m4m4(newmat, rot, mat);
-      BKE_object_apply_mat4(object, newmat, false, false);
+      BKE_object_apply_mat4(*object, newmat, false, false);
     }
   }
   else {
-    BKE_object_apply_mat4(object, mat, false, false);
+    BKE_object_apply_mat4(*object, mat, false, false);
   }
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  Object *object_eval = DEG_get_evaluated(depsgraph, object);
-  BKE_object_transform_copy(object_eval, object);
+  Object &object_eval = *DEG_get_evaluated(depsgraph, object);
+  BKE_object_transform_copy(object_eval, *object);
   BKE_object_where_is_calc(depsgraph, scene_eval, object_eval);
-  BKE_object_transform_copy(object, object_eval);
+  BKE_object_transform_copy(*object, object_eval);
 
-  set_axis(scene, object, clip, tracking_object, axis_track, 'X');
+  set_axis(scene, *object, &clip, *tracking_object, *axis_track, 'X');
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip.id, 0);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -521,21 +521,21 @@ void CLIP_OT_set_plane(wmOperatorType *ot)
 
 static wmOperatorStatus set_axis_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTracking &tracking = clip.tracking;
+  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
   Scene *scene = CTX_data_scene(C);
   Object *object;
   int axis = RNA_enum_get(op->ptr, "axis");
 
-  if (count_selected_bundles(C) != 1) {
+  if (count_selected_bundles(*C) != 1) {
     BKE_report(
         op->reports, RPT_ERROR, "Single track with bundle should be selected to define axis");
     return OPERATOR_CANCELLED;
   }
 
-  object = get_orientation_object(C);
+  object = get_orientation_object(*C);
   if (object == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "No object to apply orientation on");
     return OPERATOR_CANCELLED;
@@ -550,13 +550,13 @@ static wmOperatorStatus set_axis_exec(bContext *C, wmOperator *op)
     track = track->next;
   }
 
-  set_axis(scene, object, clip, tracking_object, track, axis == 0 ? 'X' : 'Y');
+  set_axis(*scene, *object, &clip, *tracking_object, *track, axis == 0 ? 'X' : 'Y');
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip.id, 0);
   DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -590,38 +590,38 @@ void CLIP_OT_set_axis(wmOperatorType *ot)
 
 /********************** set scale operator *********************/
 
-static wmOperatorStatus do_set_scale(bContext *C,
-                                     wmOperator *op,
+static wmOperatorStatus do_set_scale(const bContext &C,
+                                     wmOperator &op,
                                      bool scale_solution,
                                      bool apply_scale)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip *sc = CTX_wm_space_clip(C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTracking &tracking = clip.tracking;
   MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(&C);
   Object *object = nullptr;
-  Object *camera = get_camera_with_movieclip(scene, clip);
+  const Object *camera = get_camera_with_movieclip(scene, &clip);
   int tot = 0;
   float vec[2][3], mat[4][4], scale;
-  float dist = RNA_float_get(op->ptr, "distance");
+  float dist = RNA_float_get(op.ptr, "distance");
 
   if (count_selected_bundles(C) != 2) {
-    BKE_report(op->reports, RPT_ERROR, "Two tracks with bundles should be selected to set scale");
+    BKE_report(op.reports, RPT_ERROR, "Two tracks with bundles should be selected to set scale");
     return OPERATOR_CANCELLED;
   }
 
   if (!scale_solution && !apply_scale) {
     object = get_orientation_object(C);
     if (object == nullptr) {
-      BKE_report(op->reports, RPT_ERROR, "No object to apply orientation on");
+      BKE_report(op.reports, RPT_ERROR, "No object to apply orientation on");
       return OPERATOR_CANCELLED;
     }
   }
 
-  BKE_tracking_get_camera_object_matrix(camera, mat);
+  BKE_tracking_get_camera_object_matrix(*camera, mat);
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (const MovieTrackingTrack &track : tracking_object->tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track)) {
       mul_v3_m4v3(vec[tot], mat, track.bundle_pos);
       tot++;
@@ -634,7 +634,7 @@ static wmOperatorStatus do_set_scale(bContext *C,
     scale = dist / len_v3(vec[0]);
     if (apply_scale) {
       /* Apply scale on reconstructed scene itself. */
-      MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+      MovieTrackingReconstruction &reconstruction = tracking_object->reconstruction;
       MovieReconstructedCamera *reconstructed_cameras;
       int i;
 
@@ -642,14 +642,14 @@ static wmOperatorStatus do_set_scale(bContext *C,
         mul_v3_fl(track.bundle_pos, scale);
       }
 
-      reconstructed_cameras = reconstruction->cameras;
-      for (i = 0; i < reconstruction->camnr; i++) {
+      reconstructed_cameras = reconstruction.cameras;
+      for (i = 0; i < reconstruction.camnr; i++) {
         mul_v3_fl(reconstructed_cameras[i].mat[3], scale);
       }
 
-      DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
+      DEG_id_tag_update(&clip.id, ID_RECALC_SYNC_TO_EVAL);
 
-      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
+      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, &clip);
       WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
     }
     else {
@@ -658,7 +658,7 @@ static wmOperatorStatus do_set_scale(bContext *C,
         mul_v3_fl(object->loc, scale);
       }
       else if (!scale_solution) {
-        Object *solver_camera = object_solver_camera(scene, object);
+        const Object *solver_camera = object_solver_camera(scene, *object);
 
         object->scale[0] = object->scale[1] = object->scale[2] = 1.0f / scale;
 
@@ -672,13 +672,13 @@ static wmOperatorStatus do_set_scale(bContext *C,
         tracking_object->scale = scale;
       }
 
-      DEG_id_tag_update(&clip->id, 0);
+      DEG_id_tag_update(&clip.id, 0);
 
       if (object) {
         DEG_id_tag_update(&object->id, ID_RECALC_TRANSFORM);
       }
 
-      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
+      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, &clip);
       WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
     }
   }
@@ -688,13 +688,13 @@ static wmOperatorStatus do_set_scale(bContext *C,
 
 static wmOperatorStatus set_scale_exec(bContext *C, wmOperator *op)
 {
-  return do_set_scale(C, op, false, false);
+  return do_set_scale(*C, *op, false, false);
 }
 
 static wmOperatorStatus set_scale_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
 
   if (!RNA_struct_property_is_set(op->ptr, "distance")) {
     RNA_float_set(op->ptr, "distance", clip->tracking.settings.dist);
@@ -734,13 +734,13 @@ void CLIP_OT_set_scale(wmOperatorType *ot)
 
 static bool set_solution_scale_poll(bContext *C)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
   if (sc != nullptr) {
-    MovieClip *clip = ED_space_clip_get_clip(sc);
+    const MovieClip *clip = ED_space_clip_get_clip(*sc);
     if (clip != nullptr) {
-      MovieTracking *tracking = &clip->tracking;
-      MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-      return (tracking_object->flag & TRACKING_OBJECT_CAMERA) == 0;
+      const MovieTracking &tracking = clip->tracking;
+      const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+      return (tracking_object.flag & TRACKING_OBJECT_CAMERA) == 0;
     }
   }
   return false;
@@ -748,15 +748,15 @@ static bool set_solution_scale_poll(bContext *C)
 
 static wmOperatorStatus set_solution_scale_exec(bContext *C, wmOperator *op)
 {
-  return do_set_scale(C, op, true, false);
+  return do_set_scale(*C, *op, true, false);
 }
 
 static wmOperatorStatus set_solution_scale_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /*event*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
 
   if (!RNA_struct_property_is_set(op->ptr, "distance")) {
     RNA_float_set(op->ptr, "distance", clip->tracking.settings.object_distance);
@@ -798,13 +798,13 @@ void CLIP_OT_set_solution_scale(wmOperatorType *ot)
 
 static bool apply_solution_scale_poll(bContext *C)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
   if (sc != nullptr) {
-    MovieClip *clip = ED_space_clip_get_clip(sc);
+    const MovieClip *clip = ED_space_clip_get_clip(*sc);
     if (clip != nullptr) {
-      MovieTracking *tracking = &clip->tracking;
-      MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-      return (tracking_object->flag & TRACKING_OBJECT_CAMERA) != 0;
+      const MovieTracking &tracking = clip->tracking;
+      const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+      return (tracking_object.flag & TRACKING_OBJECT_CAMERA) != 0;
     }
   }
   return false;
@@ -812,15 +812,15 @@ static bool apply_solution_scale_poll(bContext *C)
 
 static wmOperatorStatus apply_solution_scale_exec(bContext *C, wmOperator *op)
 {
-  return do_set_scale(C, op, false, true);
+  return do_set_scale(*C, *op, false, true);
 }
 
 static wmOperatorStatus apply_solution_scale_invoke(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent * /*event*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
   if (!RNA_struct_property_is_set(op->ptr, "distance")) {
     RNA_float_set(op->ptr, "distance", clip->tracking.settings.dist);
   }

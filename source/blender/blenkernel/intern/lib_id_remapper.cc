@@ -113,7 +113,7 @@ StringRefNull IDRemapper::result_to_string(const IDRemapperApplyResult result)
 
 void IDRemapper::print() const
 {
-  this->iter([](ID *old_id, ID *new_id) {
+  this->iter([](const ID *old_id, const ID *new_id) {
     if (old_id != nullptr && new_id != nullptr) {
       printf("Remap %s(%p) to %s(%p)\n", old_id->name, old_id, new_id->name, new_id);
     }

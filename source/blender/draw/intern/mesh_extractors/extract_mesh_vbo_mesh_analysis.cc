@@ -59,10 +59,10 @@ static void statvis_calc_overhang(const MeshRenderData &mr,
                                   const float4x4 &object_to_world,
                                   MutableSpan<float> r_overhang)
 {
-  const MeshStatVis *statvis = &mr.toolsettings->statvis;
-  const float min = statvis->overhang_min / float(M_PI);
-  const float max = statvis->overhang_max / float(M_PI);
-  const char axis = statvis->overhang_axis;
+  const MeshStatVis &statvis = mr.toolsettings->statvis;
+  const float min = statvis.overhang_min / float(M_PI);
+  const float max = statvis.overhang_max / float(M_PI);
+  const char axis = statvis.overhang_axis;
   float dir[3];
   const float minmax_irange = 1.0f / (max - min);
 
@@ -135,11 +135,11 @@ static void statvis_calc_thickness(const MeshRenderData &mr,
   /* cheating to avoid another allocation */
   float *face_dists = r_thickness.data() + (mr.corners_num - mr.faces_num);
   const float scale = 1.0f / mat4_to_scale(object_to_world.ptr());
-  const MeshStatVis *statvis = &mr.toolsettings->statvis;
-  const float min = statvis->thickness_min * scale;
-  const float max = statvis->thickness_max * scale;
+  const MeshStatVis &statvis = mr.toolsettings->statvis;
+  const float min = statvis.thickness_min * scale;
+  const float max = statvis.thickness_max * scale;
   const float minmax_irange = 1.0f / (max - min);
-  const int samples = statvis->thickness_samples;
+  const int samples = statvis.thickness_samples;
   float jit_ofs[32][2];
   BLI_assert(samples <= 32);
   BLI_assert(min <= max);
@@ -152,12 +152,12 @@ static void statvis_calc_thickness(const MeshRenderData &mr,
   }
 
   if (mr.extract_type == MeshExtractType::BMesh) {
-    EditMesh *em = mr.edit_mesh;
-    BMesh *bm = mr.bm;
+    const EditMesh &em = *mr.edit_mesh;
+    BMesh &bm = *mr.bm;
     BM_mesh_elem_index_ensure(bm, BM_FACE);
 
-    BMBVHTree *bmtree = BKE_bmbvh_new_from_editmesh(em, bm, 0, nullptr, false);
-    const Span<std::array<BMLoop *, 3>> looptris = em->looptris;
+    BMBVHTree &bmtree = BKE_bmbvh_new_from_editmesh(em, &bm, 0, nullptr, false);
+    const Span<std::array<BMLoop *, 3>> looptris = em.looptris;
     for (int i = 0; i < mr.corner_tris_num; i++) {
       const BMLoop *const *ltri = looptris[i].data();
       const int index = BM_elem_index_get(ltri[0]->f);
@@ -176,7 +176,8 @@ static void statvis_calc_thickness(const MeshRenderData &mr,
         interp_v3_v3v3v3_uv(ray_co, cos[0], cos[1], cos[2], jit_ofs[j]);
         madd_v3_v3fl(ray_co, ray_no, eps_offset);
 
-        BMFace *f_hit = BKE_bmbvh_ray_cast(bmtree, ray_co, ray_no, 0.0f, &dist, nullptr, nullptr);
+        const BMFace *f_hit = BKE_bmbvh_ray_cast(
+            bmtree, ray_co, ray_no, 0.0f, &dist, nullptr, nullptr);
         if (f_hit && dist < face_dists[index]) {
           float angle_fac = fabsf(
               dot_v3v3(bm_face_no_get(mr, ltri[0]->f), bm_face_no_get(mr, f_hit)));
@@ -193,7 +194,7 @@ static void statvis_calc_thickness(const MeshRenderData &mr,
     BMIter iter;
     BMFace *f;
     int l_index = 0;
-    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
       float fac = face_dists[BM_elem_index_get(f)];
       fac = thickness_remap(fac, min, max, minmax_irange);
       for (int i = 0; i < f->len; i++, l_index++) {
@@ -254,21 +255,21 @@ struct BVHTree_OverlapData {
 
 static bool bvh_overlap_cb(void *userdata, int index_a, int index_b, int /*thread*/)
 {
-  BVHTree_OverlapData *data = static_cast<BVHTree_OverlapData *>(userdata);
+  const BVHTree_OverlapData &data = *static_cast<BVHTree_OverlapData *>(userdata);
 
-  if (data->tri_faces[index_a] == data->tri_faces[index_b]) [[unlikely]] {
+  if (data.tri_faces[index_a] == data.tri_faces[index_b]) [[unlikely]] {
     return false;
   }
 
-  const int3 tri_a = data->corner_tris[index_a];
-  const int3 tri_b = data->corner_tris[index_b];
+  const int3 tri_a = data.corner_tris[index_a];
+  const int3 tri_b = data.corner_tris[index_b];
 
-  const float *tri_a_co[3] = {data->positions[data->corner_verts[tri_a[0]]],
-                              data->positions[data->corner_verts[tri_a[1]]],
-                              data->positions[data->corner_verts[tri_a[2]]]};
-  const float *tri_b_co[3] = {data->positions[data->corner_verts[tri_b[0]]],
-                              data->positions[data->corner_verts[tri_b[1]]],
-                              data->positions[data->corner_verts[tri_b[2]]]};
+  const float *tri_a_co[3] = {data.positions[data.corner_verts[tri_a[0]]],
+                              data.positions[data.corner_verts[tri_a[1]]],
+                              data.positions[data.corner_verts[tri_a[2]]]};
+  const float *tri_b_co[3] = {data.positions[data.corner_verts[tri_b[0]]],
+                              data.positions[data.corner_verts[tri_b[1]]],
+                              data.positions[data.corner_verts[tri_b[2]]]};
   float ix_pair[2][3];
   int verts_shared = 0;
 
@@ -282,7 +283,7 @@ static bool bvh_overlap_cb(void *userdata, int index_a, int index_b, int /*threa
 
   return (isect_tri_tri_v3(UNPACK3(tri_a_co), UNPACK3(tri_b_co), ix_pair[0], ix_pair[1]) &&
           /* if we share a vertex, check the intersection isn't a 'point' */
-          ((verts_shared == 0) || (len_squared_v3v3(ix_pair[0], ix_pair[1]) > data->epsilon)));
+          ((verts_shared == 0) || (len_squared_v3v3(ix_pair[0], ix_pair[1]) > data.epsilon)));
 }
 
 static void statvis_calc_intersect(const MeshRenderData &mr, MutableSpan<float> r_intersect)
@@ -292,24 +293,24 @@ static void statvis_calc_intersect(const MeshRenderData &mr, MutableSpan<float> 
   }
 
   if (mr.extract_type == MeshExtractType::BMesh) {
-    EditMesh *em = mr.edit_mesh;
+    EditMesh &em = *mr.edit_mesh;
     uint overlap_len;
-    BMesh *bm = mr.bm;
+    BMesh &bm = *mr.bm;
 
     BM_mesh_elem_index_ensure(bm, BM_FACE);
 
-    BMBVHTree *bmtree = BKE_bmbvh_new_from_editmesh(em, bm, 0, nullptr, false);
-    BVHTreeOverlap *overlap = BKE_bmbvh_overlap_self(bmtree, &overlap_len);
+    BMBVHTree &bmtree = BKE_bmbvh_new_from_editmesh(em, &bm, 0, nullptr, false);
+    const BVHTreeOverlap *overlap = BKE_bmbvh_overlap_self(bmtree, &overlap_len);
 
     if (overlap) {
       for (int i = 0; i < overlap_len; i++) {
         BMFace *f_hit_pair[2] = {
-            em->looptris[overlap[i].indexA][0]->f,
-            em->looptris[overlap[i].indexB][0]->f,
+            em.looptris[overlap[i].indexA][0]->f,
+            em.looptris[overlap[i].indexB][0]->f,
         };
         for (int j = 0; j < 2; j++) {
           BMFace *f_hit = f_hit_pair[j];
-          BMLoop *l_first = BM_FACE_FIRST_LOOP(f_hit);
+          const BMLoop *l_first = BM_FACE_FIRST_LOOP(f_hit);
           int l_index = BM_elem_index_get(l_first);
           for (int k = 0; k < f_hit->len; k++, l_index++) {
             r_intersect[l_index] = 1.0f;
@@ -334,9 +335,10 @@ static void statvis_calc_intersect(const MeshRenderData &mr, MutableSpan<float> 
     data.corner_verts = mr.corner_verts;
     data.corner_tris = mr.mesh->corner_tris();
     data.tri_faces = mr.mesh->corner_tri_faces();
-    data.epsilon = BLI_bvhtree_get_epsilon(tree);
+    data.epsilon = BLI_bvhtree_get_epsilon(*tree);
 
-    BVHTreeOverlap *overlap = BLI_bvhtree_overlap_self(tree, &overlap_len, bvh_overlap_cb, &data);
+    const BVHTreeOverlap *overlap = BLI_bvhtree_overlap_self(
+        *tree, &overlap_len, bvh_overlap_cb, &data);
     if (overlap) {
       for (int i = 0; i < overlap_len; i++) {
 
@@ -369,9 +371,9 @@ BLI_INLINE float distort_remap(float fac, float min, float /*max*/, float minmax
 
 static void statvis_calc_distort(const MeshRenderData &mr, MutableSpan<float> r_distort)
 {
-  const MeshStatVis *statvis = &mr.toolsettings->statvis;
-  const float min = statvis->distort_min;
-  const float max = statvis->distort_max;
+  const MeshStatVis &statvis = mr.toolsettings->statvis;
+  const float min = statvis.distort_min;
+  const float max = statvis.distort_max;
   const float minmax_irange = 1.0f / (max - min);
 
   if (mr.extract_type == MeshExtractType::BMesh) {
@@ -471,9 +473,9 @@ BLI_INLINE float sharp_remap(float fac, float min, float /*max*/, float minmax_i
 
 static void statvis_calc_sharp(const MeshRenderData &mr, MutableSpan<float> r_sharp)
 {
-  const MeshStatVis *statvis = &mr.toolsettings->statvis;
-  const float min = statvis->sharp_min;
-  const float max = statvis->sharp_max;
+  const MeshStatVis &statvis = mr.toolsettings->statvis;
+  const float min = statvis.sharp_min;
+  const float max = statvis.sharp_max;
   const float minmax_irange = 1.0f / (max - min);
 
   /* Can we avoid this extra allocation? */
@@ -488,10 +490,10 @@ static void statvis_calc_sharp(const MeshRenderData &mr, MutableSpan<float> r_sh
     /* first assign float values to verts */
     BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
       float angle = BM_edge_calc_face_angle_signed(e);
-      float *col1 = &vert_angles[BM_elem_index_get(e->v1)];
-      float *col2 = &vert_angles[BM_elem_index_get(e->v2)];
-      *col1 = max_ff(*col1, angle);
-      *col2 = max_ff(*col2, angle);
+      float &col1 = vert_angles[BM_elem_index_get(e->v1)];
+      float &col2 = vert_angles[BM_elem_index_get(e->v2)];
+      col1 = max_ff(col1, angle);
+      col2 = max_ff(col2, angle);
     }
     /* Copy vert value to loops. */
     BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
@@ -538,19 +540,19 @@ static void statvis_calc_sharp(const MeshRenderData &mr, MutableSpan<float> r_sh
               /* Tag as manifold. */
               *value = -1;
             });
-        float *col1 = &vert_angles[vert_curr];
-        float *col2 = &vert_angles[vert_next];
-        *col1 = max_ff(*col1, angle);
-        *col2 = max_ff(*col2, angle);
+        float &col1 = vert_angles[vert_curr];
+        float &col2 = vert_angles[vert_next];
+        col1 = max_ff(col1, angle);
+        col2 = max_ff(col2, angle);
       }
     }
     /* Remaining non manifold edges. */
     for (const OrderedEdge &edge : eh.keys()) {
       const float angle = DEG2RADF(90.0f);
-      float *col1 = &vert_angles[edge.v_low];
-      float *col2 = &vert_angles[edge.v_high];
-      *col1 = max_ff(*col1, angle);
-      *col2 = max_ff(*col2, angle);
+      float &col1 = vert_angles[edge.v_low];
+      float &col2 = vert_angles[edge.v_high];
+      col1 = max_ff(col1, angle);
+      col2 = max_ff(col2, angle);
     }
 
     for (int l_index = 0; l_index < mr.corners_num; l_index++) {
@@ -567,7 +569,7 @@ gpu::VertBufPtr extract_mesh_analysis(const MeshRenderData &mr, const float4x4 &
   static const GPUVertFormat format = GPU_vertformat_from_attribute("weight",
                                                                     gpu::VertAttrType::SFLOAT_32);
 
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.corners_num);
   MutableSpan<float> vbo_data = vbo->data<float>();
 

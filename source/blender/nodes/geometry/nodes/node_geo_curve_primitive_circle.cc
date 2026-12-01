@@ -83,10 +83,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurvePrimitiveCircle *data = MEM_new<NodeGeometryCurvePrimitiveCircle>(__func__);
+  NodeGeometryCurvePrimitiveCircle &data = *MEM_new<NodeGeometryCurvePrimitiveCircle>(__func__);
 
-  data->mode = GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS;
-  node->storage = data;
+  data.mode = GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS;
+  node->storage = &data;
 }
 
 static bool colinear_f3_f3_f3(const float3 p1, const float3 p2, const float3 p3)
@@ -131,8 +131,8 @@ static Curves *create_point_circle_curve(
     return nullptr;
   }
 
-  Curves *curves_id = bke::curves_new_nomain_single(resolution, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(resolution, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.cyclic_for_write().first() = true;
 
   MutableSpan<float3> positions = curves.positions_for_write();
@@ -152,13 +152,13 @@ static Curves *create_point_circle_curve(
   }
 
   r_center = center;
-  return curves_id;
+  return &curves_id;
 }
 
-static Curves *create_radius_circle_curve(const int resolution, const float radius)
+static Curves &create_radius_circle_curve(const int resolution, const float radius)
 {
-  Curves *curves_id = bke::curves_new_nomain_single(resolution, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(resolution, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.cyclic_for_write().first() = true;
 
   MutableSpan<float3> positions = curves.positions_for_write();
@@ -191,8 +191,8 @@ static void node_geo_exec(GeoNodeExecParams params)
     params.set_output("Center"_ustr, center_point);
   }
   else if (mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS) {
-    curves = create_radius_circle_curve(std::max(params.extract_input<int>("Resolution"_ustr), 3),
-                                        params.extract_input<float>("Radius"_ustr));
+    curves = &create_radius_circle_curve(std::max(params.extract_input<int>("Resolution"_ustr), 3),
+                                         params.extract_input<float>("Radius"_ustr));
   }
 
   if (curves) {
@@ -232,7 +232,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeCurvePrimitiveCircle"_ustr, GEO_NODE_CURVE_PRIMITIVE_CIRCLE);
+      ntype, "GeometryNodeCurvePrimitiveCircle"_ustr, GEO_NODE_CURVE_PRIMITIVE_CIRCLE);
   ntype.ui_name = "Curve Circle";
   ntype.ui_description = "Generate a poly spline circle";
   ntype.enum_name_legacy = "CURVE_PRIMITIVE_CIRCLE";

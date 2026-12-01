@@ -75,7 +75,7 @@ Vector3d IK_QSegment::TranslationChange() const
 IK_QSegment::~IK_QSegment()
 {
   if (m_parent) {
-    m_parent->RemoveChild(this);
+    m_parent->RemoveChild(*this);
   }
 
   for (IK_QSegment *seg = m_child; seg; seg = seg->m_sibling) {
@@ -90,7 +90,7 @@ void IK_QSegment::SetParent(IK_QSegment *parent)
   }
 
   if (m_parent) {
-    m_parent->RemoveChild(this);
+    m_parent->RemoveChild(*this);
   }
 
   if (parent) {
@@ -101,28 +101,28 @@ void IK_QSegment::SetParent(IK_QSegment *parent)
   m_parent = parent;
 }
 
-void IK_QSegment::SetComposite(IK_QSegment *seg)
+void IK_QSegment::SetComposite(IK_QSegment &seg)
 {
-  m_composite = seg;
+  m_composite = &seg;
 }
 
-void IK_QSegment::RemoveChild(IK_QSegment *child)
+void IK_QSegment::RemoveChild(IK_QSegment &child)
 {
   if (m_child == nullptr) {
     return;
   }
-  if (m_child == child) {
+  if (m_child == &child) {
     m_child = m_child->m_sibling;
   }
   else {
     IK_QSegment *seg = m_child;
 
-    while (seg->m_sibling != child) {
+    while (seg->m_sibling != &child) {
       seg = seg->m_sibling;
     }
 
-    if (child == seg->m_sibling) {
-      seg->m_sibling = child->m_sibling;
+    if (&child == seg->m_sibling) {
+      seg->m_sibling = child.m_sibling;
     }
   }
 }
@@ -340,7 +340,7 @@ bool IK_QSphericalSegment::UpdateAngle(const IK_QJacobian &jacobian, Vector3d &d
   return true;
 }
 
-void IK_QSphericalSegment::Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta)
+void IK_QSphericalSegment::Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta)
 {
   if (dof == 1) {
     m_locked[1] = true;
@@ -416,7 +416,7 @@ bool IK_QRevoluteSegment::UpdateAngle(const IK_QJacobian &jacobian, Vector3d &de
   return true;
 }
 
-void IK_QRevoluteSegment::Lock(int /*dof*/, IK_QJacobian &jacobian, Vector3d &delta)
+void IK_QRevoluteSegment::Lock(int /*dof*/, IK_QJacobian &jacobian, const Vector3d &delta)
 {
   m_locked[0] = true;
   jacobian.Lock(m_DoF_id, delta[0]);
@@ -565,7 +565,7 @@ bool IK_QSwingSegment::UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta
   return true;
 }
 
-void IK_QSwingSegment::Lock(int /*dof*/, IK_QJacobian &jacobian, Vector3d &delta)
+void IK_QSwingSegment::Lock(int /*dof*/, IK_QJacobian &jacobian, const Vector3d &delta)
 {
   m_locked[0] = m_locked[1] = true;
   jacobian.Lock(m_DoF_id, delta[0]);
@@ -708,7 +708,7 @@ bool IK_QElbowSegment::UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta
   return (clamp[0] || clamp[1]);
 }
 
-void IK_QElbowSegment::Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta)
+void IK_QElbowSegment::Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta)
 {
   if (dof == 0) {
     m_locked[0] = true;
@@ -849,7 +849,7 @@ void IK_QTranslateSegment::UpdateAngleApply()
   m_translation = m_new_translation;
 }
 
-void IK_QTranslateSegment::Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta)
+void IK_QTranslateSegment::Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta)
 {
   m_locked[dof] = true;
   jacobian.Lock(m_DoF_id + dof, delta[dof]);

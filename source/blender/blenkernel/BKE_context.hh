@@ -162,91 +162,91 @@ enum eContextObjectMode {
 
 /* Context */
 
-bContext *CTX_create();
-void CTX_free(bContext *C);
+bContext &CTX_create();
+void CTX_free(bContext &C);
 
-bContext *CTX_copy(const bContext *C);
+bContext &CTX_copy(const bContext &C);
 
 /* Stored Context */
 
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              StringRef name,
-                             const PointerRNA *ptr);
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+                             const PointerRNA &ptr);
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              StringRef name,
                              StringRef str);
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              StringRef name,
                              int64_t value);
 bContextStore *CTX_store_add_all(Vector<std::unique_ptr<bContextStore>> &contexts,
-                                 const bContextStore *context);
-const bContextStore *CTX_store_get(const bContext *C);
-void CTX_store_set(bContext *C, const bContextStore *store);
-const PointerRNA *CTX_store_ptr_lookup(const bContextStore *store,
+                                 const bContextStore &context);
+const bContextStore *CTX_store_get(const bContext &C);
+void CTX_store_set(bContext &C, const bContextStore *store);
+const PointerRNA *CTX_store_ptr_lookup(const bContextStore &store,
                                        StringRef name,
                                        const StructRNA *type = nullptr);
 std::optional<StringRefNull> CTX_store_string_lookup(const bContextStore *store, StringRef name);
 std::optional<int64_t> CTX_store_int_lookup(const bContextStore *store, StringRef name);
 
 /* Set a temporary flag to indicate when writing via RNA is disallowed. */
-void CTX_rna_disallow_write_set_p(bContext *C, const bool *rna_disallow_writes);
+void CTX_rna_disallow_write_set_p(bContext &C, const bool *rna_disallow_writes);
 
 /** Needed to store if Python is initialized or not. */
-bool CTX_py_init_get(const bContext *C);
-void CTX_py_init_set(bContext *C, bool value);
+bool CTX_py_init_get(const bContext &C);
+void CTX_py_init_set(bContext &C, bool value);
 
-void *CTX_py_dict_get(const bContext *C);
-void *CTX_py_dict_get_orig(const bContext *C);
+void *CTX_py_dict_get(const bContext &C);
+void *CTX_py_dict_get_orig(const bContext &C);
 
 struct bContext_PyState {
   void *py_context;
   void *py_context_orig;
 };
-void CTX_py_state_push(bContext *C, bContext_PyState *pystate, void *value);
-void CTX_py_state_pop(bContext *C, bContext_PyState *pystate);
+void CTX_py_state_push(bContext &C, bContext_PyState &pystate, void *value);
+void CTX_py_state_pop(bContext &C, bContext_PyState &pystate);
 
 /* Window Manager Context */
 
-wmWindowManager *CTX_wm_manager(const bContext *C);
-wmWindow *CTX_wm_window(const bContext *C);
-WorkSpace *CTX_wm_workspace(const bContext *C);
-bScreen *CTX_wm_screen(const bContext *C);
-ScrArea *CTX_wm_area(const bContext *C);
-SpaceLink *CTX_wm_space_data(const bContext *C);
-ARegion *CTX_wm_region(const bContext *C);
-void *CTX_wm_region_data(const bContext *C);
-ARegion *CTX_wm_region_popup(const bContext *C);
-wmGizmoGroup *CTX_wm_gizmo_group(const bContext *C);
-wmMsgBus *CTX_wm_message_bus(const bContext *C);
-ReportList *CTX_wm_reports(const bContext *C);
+wmWindowManager *CTX_wm_manager(const bContext &C);
+wmWindow *CTX_wm_window(const bContext &C);
+WorkSpace *CTX_wm_workspace(const bContext &C);
+bScreen *CTX_wm_screen(const bContext &C);
+ScrArea *CTX_wm_area(const bContext &C);
+SpaceLink *CTX_wm_space_data(const bContext &C);
+ARegion *CTX_wm_region(const bContext &C);
+void *CTX_wm_region_data(const bContext &C);
+ARegion *CTX_wm_region_popup(const bContext &C);
+wmGizmoGroup *CTX_wm_gizmo_group(const bContext &C);
+wmMsgBus *CTX_wm_message_bus(const bContext &C);
+ReportList *CTX_wm_reports(const bContext &C);
 
-View3D *CTX_wm_view3d(const bContext *C);
-RegionView3D *CTX_wm_region_view3d(const bContext *C);
-SpaceText *CTX_wm_space_text(const bContext *C);
-SpaceImage *CTX_wm_space_image(const bContext *C);
-SpaceConsole *CTX_wm_space_console(const bContext *C);
-SpaceProperties *CTX_wm_space_properties(const bContext *C);
-SpaceFile *CTX_wm_space_file(const bContext *C);
-SpaceSeq *CTX_wm_space_seq(const bContext *C);
-SpaceOutliner *CTX_wm_space_outliner(const bContext *C);
-SpaceNla *CTX_wm_space_nla(const bContext *C);
-SpaceNode *CTX_wm_space_node(const bContext *C);
-SpaceGraph *CTX_wm_space_graph(const bContext *C);
-SpaceAction *CTX_wm_space_action(const bContext *C);
-SpaceInfo *CTX_wm_space_info(const bContext *C);
-SpaceUserPref *CTX_wm_space_userpref(const bContext *C);
-SpaceClip *CTX_wm_space_clip(const bContext *C);
-SpaceTopBar *CTX_wm_space_topbar(const bContext *C);
-SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext *C);
-SpaceProject *CTX_wm_space_project(const bContext *C);
+View3D *CTX_wm_view3d(const bContext &C);
+RegionView3D *CTX_wm_region_view3d(const bContext &C);
+SpaceText *CTX_wm_space_text(const bContext &C);
+SpaceImage *CTX_wm_space_image(const bContext &C);
+SpaceConsole *CTX_wm_space_console(const bContext &C);
+SpaceProperties *CTX_wm_space_properties(const bContext &C);
+SpaceFile *CTX_wm_space_file(const bContext &C);
+SpaceSeq *CTX_wm_space_seq(const bContext &C);
+SpaceOutliner *CTX_wm_space_outliner(const bContext &C);
+SpaceNla *CTX_wm_space_nla(const bContext &C);
+SpaceNode *CTX_wm_space_node(const bContext &C);
+SpaceGraph *CTX_wm_space_graph(const bContext &C);
+SpaceAction *CTX_wm_space_action(const bContext &C);
+SpaceInfo *CTX_wm_space_info(const bContext &C);
+SpaceUserPref *CTX_wm_space_userpref(const bContext &C);
+SpaceClip *CTX_wm_space_clip(const bContext &C);
+SpaceTopBar *CTX_wm_space_topbar(const bContext &C);
+SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext &C);
+SpaceProject *CTX_wm_space_project(const bContext &C);
 
-void CTX_wm_manager_set(bContext *C, wmWindowManager *wm);
-void CTX_wm_window_set(bContext *C, wmWindow *win);
-void CTX_wm_screen_set(bContext *C, bScreen *screen); /* to be removed */
-void CTX_wm_area_set(bContext *C, ScrArea *area);
-void CTX_wm_region_set(bContext *C, ARegion *region);
-void CTX_wm_region_popup_set(bContext *C, ARegion *region_popup);
-void CTX_wm_gizmo_group_set(bContext *C, wmGizmoGroup *gzgroup);
+void CTX_wm_manager_set(bContext &C, wmWindowManager *wm);
+void CTX_wm_window_set(bContext &C, wmWindow *win);
+void CTX_wm_screen_set(bContext &C, bScreen *screen); /* to be removed */
+void CTX_wm_area_set(bContext &C, ScrArea *area);
+void CTX_wm_region_set(bContext &C, ARegion *region);
+void CTX_wm_region_popup_set(bContext &C, ARegion *region_popup);
+void CTX_wm_gizmo_group_set(bContext &C, wmGizmoGroup *gzgroup);
 
 /**
  * Values to create the message that describes the reason poll failed.
@@ -255,13 +255,13 @@ void CTX_wm_gizmo_group_set(bContext *C, wmGizmoGroup *gzgroup);
  */
 struct bContextPollMsgDyn_Params {
   /** The result is allocated. */
-  char *(*get_fn)(bContext *C, void *user_data);
+  char *(*get_fn)(const bContext &C, void *user_data);
   /** Optionally free the user-data. */
   void (*free_fn)(bContext *C, void *user_data);
   void *user_data;
 };
 
-const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free);
+const char *CTX_wm_operator_poll_msg_get(bContext &C, bool &r_free);
 
 /**
  * Set a message to be shown when the operator is disabled in the UI.
@@ -274,10 +274,10 @@ const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free);
  * operator is disabled because it is added to a disabled ui::Layout, this message
  * will show.
  */
-void CTX_wm_operator_poll_msg_set(bContext *C, const char *msg);
-void CTX_wm_operator_poll_msg_set(bContext *C, StringRef msg);
-void CTX_wm_operator_poll_msg_set_dynamic(bContext *C, const bContextPollMsgDyn_Params *params);
-void CTX_wm_operator_poll_msg_clear(bContext *C);
+void CTX_wm_operator_poll_msg_set(bContext &C, const char *msg);
+void CTX_wm_operator_poll_msg_set(bContext &C, StringRef msg);
+void CTX_wm_operator_poll_msg_set_dynamic(bContext &C, const bContextPollMsgDyn_Params &params);
+void CTX_wm_operator_poll_msg_clear(bContext &C);
 
 /* Data Context
  *
@@ -294,10 +294,10 @@ enum class ContextDataType : uint8_t {
 };
 
 PointerRNA CTX_data_pointer_get(const bContext *C, const char *member);
-PointerRNA CTX_data_pointer_get_type(const bContext *C, const char *member, StructRNA *type);
+PointerRNA CTX_data_pointer_get_type(const bContext *C, const char *member, const StructRNA *type);
 PointerRNA CTX_data_pointer_get_type_silent(const bContext *C,
                                             const char *member,
-                                            StructRNA *type);
+                                            const StructRNA *type);
 Vector<PointerRNA> CTX_data_collection_get(const bContext *C, const char *member);
 
 /**
@@ -320,28 +320,28 @@ std::optional<int64_t> CTX_data_int_get(const bContext *C, const char *member);
  * \param use_rna: Use Include the properties from #RNA_Context.
  * \param use_all: Don't skip values (currently only "scene").
  */
-ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
+ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext &C,
                                         bool use_store,
                                         bool use_rna,
                                         bool use_all);
-ListBaseT<LinkData> CTX_data_dir_get(const bContext *C);
+ListBaseT<LinkData> CTX_data_dir_get(const bContext &C);
 int /*eContextResult*/ CTX_data_get(const bContext *C,
                                     const char *member,
-                                    PointerRNA *r_ptr,
-                                    Vector<PointerRNA> *r_lb,
+                                    PointerRNA &r_ptr,
+                                    Vector<PointerRNA> &r_lb,
                                     PropertyRNA **r_prop,
-                                    int *r_index,
-                                    StringRef *r_str,
-                                    std::optional<int64_t> *r_int_value,
-                                    ContextDataType *r_type);
+                                    int &r_index,
+                                    StringRef &r_str,
+                                    std::optional<int64_t> &r_int_value,
+                                    ContextDataType &r_type);
 
-void CTX_data_id_pointer_set(bContextDataResult *result, ID *id);
-void CTX_data_pointer_set_ptr(bContextDataResult *result, const PointerRNA *ptr);
-void CTX_data_pointer_set(bContextDataResult *result, ID *id, StructRNA *type, void *data);
+void CTX_data_id_pointer_set(bContextDataResult &result, ID *id);
+void CTX_data_pointer_set_ptr(bContextDataResult &result, const PointerRNA &ptr);
+void CTX_data_pointer_set(bContextDataResult &result, ID *id, StructRNA *type, void *data);
 
-void CTX_data_id_list_add(bContextDataResult *result, ID *id);
-void CTX_data_list_add_ptr(bContextDataResult *result, const PointerRNA *ptr);
-void CTX_data_list_add(bContextDataResult *result, ID *id, StructRNA *type, void *data);
+void CTX_data_id_list_add(bContextDataResult &result, ID *id);
+void CTX_data_list_add_ptr(bContextDataResult &result, const PointerRNA &ptr);
+void CTX_data_list_add(bContextDataResult &result, ID *id, StructRNA *type, void *data);
 
 /**
  * Stores a property in a result. Make sure to also call
@@ -350,12 +350,12 @@ void CTX_data_list_add(bContextDataResult *result, ID *id, StructRNA *type, void
  * \param prop: The property to store.
  * \param index: The particular index in the property to store.
  */
-void CTX_data_prop_set(bContextDataResult *result, PropertyRNA *prop, int index);
+void CTX_data_prop_set(bContextDataResult &result, PropertyRNA *prop, int index);
 
-void CTX_data_dir_set(bContextDataResult *result, const char **dir);
+void CTX_data_dir_set(bContextDataResult &result, const char **dir);
 
-void CTX_data_type_set(bContextDataResult *result, ContextDataType type);
-ContextDataType CTX_data_type_get(bContextDataResult *result);
+void CTX_data_type_set(bContextDataResult &result, ContextDataType type);
+ContextDataType CTX_data_type_get(const bContextDataResult &result);
 
 bool CTX_data_equals(const char *member, const char *str);
 bool CTX_data_dir(const char *member);
@@ -409,10 +409,10 @@ enum eContextObjectMode CTX_data_mode_enum(const bContext *C);
  *
  * The default is to permit and allow UI context data to be used during data retrieval.
  */
-void CTX_data_ui_context_access_deny(bContext *C, bool deny);
+void CTX_data_ui_context_access_deny(bContext &C, bool deny);
 
-void CTX_data_main_set(bContext *C, Main *bmain);
-void CTX_data_scene_set(bContext *C, Scene *scene);
+void CTX_data_main_set(bContext &C, Main *bmain);
+void CTX_data_scene_set(bContext &C, Scene *scene);
 
 /* Only Outliner currently! */
 bool CTX_data_selected_ids(const bContext *C, Vector<PointerRNA> *list);
@@ -461,7 +461,7 @@ bool CTX_data_visible_pose_bones(const bContext *C, Vector<PointerRNA> *list);
 const AssetLibraryReference *CTX_wm_asset_library_ref(const bContext *C);
 class asset_system::AssetRepresentation *CTX_wm_asset(const bContext *C);
 
-bool CTX_wm_interface_locked(const bContext *C);
+bool CTX_wm_interface_locked(const bContext &C);
 
 /**
  * Gets pointer to the dependency graph.
@@ -504,17 +504,17 @@ Depsgraph *CTX_data_depsgraph_on_load(const bContext *C);
 /**
  * Set context member logging flags.
  */
-void CTX_member_logging_flag_set(bContext *C, CTX_LogFlag flag);
+void CTX_member_logging_flag_set(bContext &C, CTX_LogFlag flag);
 
 /**
  * Get context member logging flag.
  */
-CTX_LogFlag CTX_member_logging_flag_get(const bContext *C);
+CTX_LogFlag CTX_member_logging_flag_get(const bContext &C);
 
 /**
  * \return true when context access should be logged.
  */
-bool CTX_member_logging_get(const bContext *C);
+bool CTX_member_logging_get(const bContext &C);
 
 /**
  * Check if writing to RNA is allowed.
@@ -522,6 +522,6 @@ bool CTX_member_logging_get(const bContext *C);
  * RNA can use this to disable writes during callbacks, such as when accessing the evaluated
  * depsgraph (#150024).
  */
-bool CTX_member_rna_write_check(const bContext *C);
+bool CTX_member_rna_write_check(const bContext &C);
 
 }  // namespace blender

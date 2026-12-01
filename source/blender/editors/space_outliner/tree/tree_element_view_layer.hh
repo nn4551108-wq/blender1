@@ -27,7 +27,7 @@ class TreeElementViewLayerBase final : public AbstractTreeElement {
 
   TreeElementViewLayerBase(TreeElement &legacy_te, Scene &scene);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -47,11 +47,11 @@ class TreeElementViewLayer final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_R_LAYER;
 
-  TreeElementViewLayer(TreeElement &legacy_te, Scene &scene, ViewLayer &view_layer);
+  TreeElementViewLayer(TreeElement &legacy_te, const Scene &scene, ViewLayer &view_layer);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Scene &scene, ViewLayer &view_layer);
+  static ID *owner_id(Scene &scene, const ViewLayer &view_layer);
 
   std::optional<BIFIconID> get_icon() const override
   {

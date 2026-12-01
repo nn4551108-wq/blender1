@@ -69,14 +69,14 @@ static const char *gpu_shader_get_name(const int dimensions)
                     "node_white_noise_4d"}[dimensions - 1];
 }
 
-static int gpu_shader_tex_white_noise(GPUMaterial *mat,
-                                      bNode *node,
+static int gpu_shader_tex_white_noise(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(node->custom1);
-  return GPU_stack_link(mat, node, name, in, out);
+  const char *name = gpu_shader_get_name(node.custom1);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 class WhiteNoiseFunction : public mf::MultiFunction {
@@ -93,7 +93,7 @@ class WhiteNoiseFunction : public mf::MultiFunction {
         create_signature(3),
         create_signature(4),
     };
-    this->set_signature(&signatures[dimensions - 1]);
+    this->set_signature(signatures[dimensions - 1]);
   }
 
   static mf::Signature create_signature(int dimensions)
@@ -256,7 +256,7 @@ void register_node_type_sh_tex_white_noise()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexWhiteNoise"_ustr, SH_NODE_TEX_WHITE_NOISE);
+  common_node_type_base(ntype, "ShaderNodeTexWhiteNoise"_ustr, SH_NODE_TEX_WHITE_NOISE);
   ntype.ui_name = "White Noise Texture";
   ntype.ui_description = "Calculate a random value or color based on an input seed";
   ntype.enum_name_legacy = "TEX_WHITE_NOISE";

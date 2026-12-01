@@ -31,7 +31,7 @@ namespace blender::ed::vse {
 #if 0
 static bool sequencer_grease_pencil_panel_poll(const bContext *C, PanelType * /*pt*/)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
 
   /* Don't show the gpencil if we are not showing the image. */
   return check_show_imbuf(sseq);
@@ -40,7 +40,7 @@ static bool sequencer_grease_pencil_panel_poll(const bContext *C, PanelType * /*
 
 static bool metadata_panel_context_poll(const bContext *C, PanelType * /*pt*/)
 {
-  SpaceSeq *space_sequencer = CTX_wm_space_seq(C);
+  const SpaceSeq *space_sequencer = CTX_wm_space_seq(*C);
   if (space_sequencer == nullptr) {
     return false;
   }
@@ -55,8 +55,8 @@ static void metadata_panel_context_draw(const bContext *C, Panel *panel)
     return;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *space_sequencer = CTX_wm_space_seq(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const SpaceSeq *space_sequencer = CTX_wm_space_seq(*C);
   if (!scene || !space_sequencer) {
     return;
   }
@@ -71,14 +71,14 @@ static void metadata_panel_context_draw(const bContext *C, Panel *panel)
   }
   /* NOTE: We disable multiview for drawing, since we don't know what is the
    * from the panel (is kind of all the views?). */
-  ImBuf *ibuf = sequencer_ibuf_get(C, scene->r.cfra, "");
+  ImBuf *ibuf = sequencer_ibuf_get(*C, scene->r.cfra, "");
   if (ibuf != nullptr) {
-    ED_region_image_metadata_panel_draw(ibuf, panel->layout);
+    ED_region_image_metadata_panel_draw(*ibuf, panel->layout);
     IMB_freeImBuf(ibuf);
   }
 }
 
-void sequencer_buttons_register(ARegionType *art)
+void sequencer_buttons_register(ARegionType &art)
 {
   PanelType *pt;
 
@@ -90,7 +90,7 @@ void sequencer_buttons_register(ARegionType *art)
   pt->draw_header = ED_gpencil_panel_standard_header;
   pt->draw = ED_gpencil_panel_standard;
   pt->poll = sequencer_grease_pencil_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 #endif
 
   pt = MEM_new_zeroed<PanelType>("spacetype sequencer panel metadata");
@@ -101,7 +101,7 @@ void sequencer_buttons_register(ARegionType *art)
   pt->poll = metadata_panel_context_poll;
   pt->draw = metadata_panel_context_draw;
   pt->order = 10;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 }
 
 }  // namespace blender::ed::vse

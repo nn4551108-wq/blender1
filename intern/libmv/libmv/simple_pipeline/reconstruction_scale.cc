@@ -23,9 +23,9 @@
 
 namespace libmv {
 
-void EuclideanScaleToUnity(EuclideanReconstruction* reconstruction) {
-  vector<EuclideanCamera> all_cameras = reconstruction->AllCameras();
-  vector<EuclideanPoint> all_points = reconstruction->AllPoints();
+void EuclideanScaleToUnity(EuclideanReconstruction& reconstruction) {
+  vector<EuclideanCamera> all_cameras = reconstruction.AllCameras();
+  vector<EuclideanPoint> all_points = reconstruction.AllPoints();
 
   // Calculate center of the mass of all cameras.
   Vec3 cameras_mass_center = Vec3::Zero();
@@ -53,15 +53,15 @@ void EuclideanScaleToUnity(EuclideanReconstruction* reconstruction) {
   // Rescale cameras positions.
   for (int i = 0; i < all_cameras.size(); ++i) {
     int image = all_cameras[i].image;
-    EuclideanCamera* camera = reconstruction->CameraForImage(image);
-    camera->t = camera->t * scale_factor;
+    EuclideanCamera& camera = *reconstruction.CameraForImage(image);
+    camera.t = camera.t * scale_factor;
   }
 
   // Rescale points positions.
   for (int i = 0; i < all_points.size(); ++i) {
     int track = all_points[i].track;
-    EuclideanPoint* point = reconstruction->PointForTrack(track);
-    point->X = point->X * scale_factor;
+    EuclideanPoint& point = *reconstruction.PointForTrack(track);
+    point.X = point.X * scale_factor;
   }
 }
 

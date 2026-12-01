@@ -33,7 +33,7 @@
 
 namespace blender {
 
-BMLoop *BM_face_other_edge_loop(BMFace *f, BMEdge *e, BMVert *v)
+BMLoop *BM_face_other_edge_loop(const BMFace *f, BMEdge *e, BMVert *v)
 {
   BMLoop *l = BM_face_edge_share_loop(f, e);
   BLI_assert(l != nullptr);
@@ -107,7 +107,7 @@ BMLoop *BM_loop_other_vert_loop_by_edge(BMLoop *l, BMEdge *e)
   return nullptr;
 }
 
-bool BM_vert_pair_share_face_check(BMVert *v_a, BMVert *v_b)
+bool BM_vert_pair_share_face_check(BMVert *v_a, const BMVert *v_b)
 {
   if (v_a->e && v_b->e) {
     BMIter iter;
@@ -124,7 +124,7 @@ bool BM_vert_pair_share_face_check(BMVert *v_a, BMVert *v_b)
 }
 
 bool BM_vert_pair_share_face_check_cb(BMVert *v_a,
-                                      BMVert *v_b,
+                                      const BMVert *v_b,
                                       bool (*test_fn)(BMFace *, void *user_data),
                                       void *user_data)
 {
@@ -144,28 +144,29 @@ bool BM_vert_pair_share_face_check_cb(BMVert *v_a,
   return false;
 }
 
-BMFace *BM_vert_pair_shared_face_cb(BMVert *v_a,
-                                    BMVert *v_b,
-                                    const bool allow_adjacent,
-                                    bool (*callback)(BMFace *, BMLoop *, BMLoop *, void *userdata),
-                                    void *user_data,
-                                    BMLoop **r_l_a,
-                                    BMLoop **r_l_b)
+BMFace *BM_vert_pair_shared_face_cb(
+    BMVert *v_a,
+    const BMVert *v_b,
+    const bool allow_adjacent,
+    bool (*callback)(BMFace &, const BMLoop &, const BMLoop *, void *userdata),
+    void *user_data,
+    BMLoop **r_l_a,
+    BMLoop **r_l_b)
 {
   if (v_a->e && v_b->e) {
     BMIter iter;
     BMLoop *l_a, *l_b;
 
     BM_ITER_ELEM (l_a, &iter, v_a, BM_LOOPS_OF_VERT) {
-      BMFace *f = l_a->f;
-      l_b = BM_face_vert_share_loop(f, v_b);
+      BMFace &f = *l_a->f;
+      l_b = BM_face_vert_share_loop(&f, v_b);
       if (l_b && (allow_adjacent || !BM_loop_is_adjacent(l_a, l_b)) &&
-          callback(f, l_a, l_b, user_data))
+          callback(f, *l_a, l_b, user_data))
       {
         *r_l_a = l_a;
         *r_l_b = l_b;
 
-        return f;
+        return &f;
       }
     }
   }
@@ -174,7 +175,7 @@ BMFace *BM_vert_pair_shared_face_cb(BMVert *v_a,
 }
 
 BMFace *BM_vert_pair_share_face_by_len(
-    BMVert *v_a, BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, const bool allow_adjacent)
+    BMVert *v_a, const BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, const bool allow_adjacent)
 {
   BMLoop *l_cur_a = nullptr, *l_cur_b = nullptr;
   BMFace *f_cur = nullptr;
@@ -229,7 +230,7 @@ BMFace *BM_edge_pair_share_face_by_len(
   return f_cur;
 }
 
-static float bm_face_calc_split_dot(BMLoop *l_a, BMLoop *l_b)
+static float bm_face_calc_split_dot(const BMLoop *l_a, const BMLoop *l_b)
 {
   float no[2][3];
 
@@ -261,7 +262,7 @@ float BM_loop_point_side_of_edge_test(const BMLoop *l, const float co[3])
 }
 
 BMFace *BM_vert_pair_share_face_by_angle(
-    BMVert *v_a, BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, const bool allow_adjacent)
+    BMVert *v_a, const BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, const bool allow_adjacent)
 {
   BMLoop *l_cur_a = nullptr, *l_cur_b = nullptr;
   BMFace *f_cur = nullptr;
@@ -306,16 +307,16 @@ BMFace *BM_vert_pair_share_face_by_angle(
   return f_cur;
 }
 
-BMLoop *BM_vert_find_first_loop(BMVert *v)
+BMLoop *BM_vert_find_first_loop(const BMVert *v)
 {
   return v->e ? bmesh_disk_faceloop_find_first(v->e, v) : nullptr;
 }
-BMLoop *BM_vert_find_first_loop_visible(BMVert *v)
+BMLoop *BM_vert_find_first_loop_visible(const BMVert *v)
 {
   return v->e ? bmesh_disk_faceloop_find_first_visible(v->e, v) : nullptr;
 }
 
-bool BM_vert_in_face(BMVert *v, BMFace *f)
+bool BM_vert_in_face(const BMVert *v, BMFace *f)
 {
   BMLoop *l_iter, *l_first;
 
@@ -472,7 +473,7 @@ BMLoop *BM_edge_other_loop(BMEdge *e, BMLoop *l)
 
 BMLoop *BM_vert_step_fan_loop(BMLoop *l, BMEdge **e_step)
 {
-  BMEdge *e_prev = *e_step;
+  const BMEdge *e_prev = *e_step;
   BMEdge *e_next;
   if (l->e == e_prev) {
     e_next = l->prev->e;
@@ -581,7 +582,7 @@ bool BM_vert_is_edge_pair(const BMVert *v)
 {
   const BMEdge *e = v->e;
   if (e) {
-    BMEdge *e_other = BM_DISK_EDGE_NEXT(e, v);
+    const BMEdge *e_other = BM_DISK_EDGE_NEXT(e, v);
     return ((e_other != e) && (BM_DISK_EDGE_NEXT(e_other, v) == e));
   }
   return false;
@@ -591,7 +592,7 @@ bool BM_vert_is_edge_pair_manifold(const BMVert *v)
 {
   const BMEdge *e = v->e;
   if (e) {
-    BMEdge *e_other = BM_DISK_EDGE_NEXT(e, v);
+    const BMEdge *e_other = BM_DISK_EDGE_NEXT(e, v);
     if ((e_other != e) && (BM_DISK_EDGE_NEXT(e_other, v) == e)) {
       return BM_edge_is_manifold(e) && BM_edge_is_manifold(e_other);
     }
@@ -618,12 +619,12 @@ bool BM_vert_edge_pair(const BMVert *v, BMEdge **r_e_a, BMEdge **r_e_b)
 
 int BM_vert_edge_count(const BMVert *v)
 {
-  return bmesh_disk_count(v);
+  return bmesh_disk_count(*v);
 }
 
 int BM_vert_edge_count_at_most(const BMVert *v, const int count_max)
 {
-  return bmesh_disk_count_at_most(v, count_max);
+  return bmesh_disk_count_at_most(*v, count_max);
 }
 
 int BM_vert_edge_count_nonwire(const BMVert *v)
@@ -776,7 +777,7 @@ bool BM_vert_is_manifold(const BMVert *v)
 #define LOOP_VISIT _FLAG_WALK
 #define EDGE_VISIT _FLAG_WALK
 
-static int bm_loop_region_count__recursive(BMEdge *e, BMVert *v)
+static int bm_loop_region_count__recursive(BMEdge *e, const BMVert *v)
 {
   BMLoop *l_iter, *l_first;
   int count = 0;
@@ -814,26 +815,26 @@ static int bm_loop_region_count__recursive(BMEdge *e, BMVert *v)
   return count;
 }
 
-static int bm_loop_region_count__clear(BMLoop *l)
+static int bm_loop_region_count__clear(BMLoop &l)
 {
   int count = 0;
   BMEdge *e_iter, *e_first;
 
   /* clear flags */
-  e_iter = e_first = l->e;
+  e_iter = e_first = l.e;
   do {
     BM_ELEM_API_FLAG_DISABLE(e_iter, EDGE_VISIT);
     if (e_iter->l) {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = e_iter->l;
       do {
-        if (l_iter->v == l->v) {
+        if (l_iter->v == l.v) {
           BM_ELEM_API_FLAG_DISABLE(l_iter, LOOP_VISIT);
           count += 1;
         }
       } while ((l_iter = l_iter->radial_next) != l_first);
     }
-  } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, l->v)) != e_first);
+  } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, l.v)) != e_first);
 
   return count;
 }
@@ -841,7 +842,7 @@ static int bm_loop_region_count__clear(BMLoop *l)
 int BM_loop_region_loops_count_at_most(BMLoop *l, int *r_loop_total)
 {
   const int count = bm_loop_region_count__recursive(l->e, l->v);
-  const int count_total = bm_loop_region_count__clear(l);
+  const int count_total = bm_loop_region_count__clear(*l);
   if (r_loop_total) {
     *r_loop_total = count_total;
   }
@@ -870,14 +871,14 @@ bool BM_vert_is_manifold_region(const BMVert *v)
 bool BM_edge_is_convex(const BMEdge *e)
 {
   if (BM_edge_is_manifold(e)) {
-    BMLoop *l1 = e->l;
-    BMLoop *l2 = e->l->radial_next;
-    if (!equals_v3v3(l1->f->no, l2->f->no)) {
+    const BMLoop &l1 = *e->l;
+    const BMLoop &l2 = *e->l->radial_next;
+    if (!equals_v3v3(l1.f->no, l2.f->no)) {
       float cross[3];
       float l_dir[3];
-      cross_v3_v3v3(cross, l1->f->no, l2->f->no);
+      cross_v3_v3v3(cross, l1.f->no, l2.f->no);
       /* we assume contiguous normals, otherwise the result isn't meaningful */
-      sub_v3_v3v3(l_dir, l1->next->v->co, l1->v->co);
+      sub_v3_v3v3(l_dir, l1.next->v->co, l1.v->co);
       return (dot_v3v3(l_dir, cross) > 0.0f);
     }
   }
@@ -944,7 +945,7 @@ bool BM_vert_is_boundary(const BMVert *v)
   return false;
 }
 
-int BM_face_share_face_count(BMFace *f_a, BMFace *f_b)
+int BM_face_share_face_count(BMFace *f_a, const BMFace *f_b)
 {
   BMIter iter1, iter2;
   BMEdge *e;
@@ -962,7 +963,7 @@ int BM_face_share_face_count(BMFace *f_a, BMFace *f_b)
   return count;
 }
 
-bool BM_face_share_face_check(BMFace *f_a, BMFace *f_b)
+bool BM_face_share_face_check(BMFace *f_a, const BMFace *f_b)
 {
   BMIter iter1, iter2;
   BMEdge *e;
@@ -979,10 +980,10 @@ bool BM_face_share_face_check(BMFace *f_a, BMFace *f_b)
   return false;
 }
 
-int BM_face_share_edge_count(BMFace *f_a, BMFace *f_b)
+int BM_face_share_edge_count(BMFace *f_a, const BMFace *f_b)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
   int count = 0;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f_a);
@@ -995,10 +996,10 @@ int BM_face_share_edge_count(BMFace *f_a, BMFace *f_b)
   return count;
 }
 
-bool BM_face_share_edge_check(BMFace *f_a, BMFace *f_b)
+bool BM_face_share_edge_check(BMFace *f_a, const BMFace *f_b)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f_a);
   do {
@@ -1012,8 +1013,8 @@ bool BM_face_share_edge_check(BMFace *f_a, BMFace *f_b)
 
 int BM_face_share_vert_count(BMFace *f_a, BMFace *f_b)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
   int count = 0;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f_a);
@@ -1028,8 +1029,8 @@ int BM_face_share_vert_count(BMFace *f_a, BMFace *f_b)
 
 bool BM_face_share_vert_check(BMFace *f_a, BMFace *f_b)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f_a);
   do {
@@ -1047,10 +1048,10 @@ bool BM_loop_share_edge_check(BMLoop *l_a, BMLoop *l_b)
   return (ELEM(l_a->e, l_b->e, l_b->prev->e) || ELEM(l_b->e, l_a->e, l_a->prev->e));
 }
 
-bool BM_edge_share_face_check(BMEdge *e1, BMEdge *e2)
+bool BM_edge_share_face_check(const BMEdge *e1, const BMEdge *e2)
 {
-  BMLoop *l;
-  BMFace *f;
+  const BMLoop *l;
+  const BMFace *f;
 
   if (e1->l && e2->l) {
     l = e1->l;
@@ -1065,10 +1066,10 @@ bool BM_edge_share_face_check(BMEdge *e1, BMEdge *e2)
   return false;
 }
 
-bool BM_edge_share_quad_check(BMEdge *e1, BMEdge *e2)
+bool BM_edge_share_quad_check(const BMEdge *e1, const BMEdge *e2)
 {
-  BMLoop *l;
-  BMFace *f;
+  const BMLoop *l;
+  const BMFace *f;
 
   if (e1->l && e2->l) {
     l = e1->l;
@@ -1085,7 +1086,7 @@ bool BM_edge_share_quad_check(BMEdge *e1, BMEdge *e2)
   return false;
 }
 
-bool BM_edge_share_vert_check(BMEdge *e1, BMEdge *e2)
+bool BM_edge_share_vert_check(const BMEdge *e1, const BMEdge *e2)
 {
   return (e1->v1 == e2->v1 || e1->v1 == e2->v2 || e1->v2 == e2->v1 || e1->v2 == e2->v2);
 }
@@ -1111,7 +1112,7 @@ BMLoop *BM_edge_vert_share_loop(BMLoop *l, BMVert *v)
   return l->next;
 }
 
-BMLoop *BM_face_vert_share_loop(BMFace *f, BMVert *v)
+BMLoop *BM_face_vert_share_loop(BMFace *f, const BMVert *v)
 {
   BMLoop *l_first;
   BMLoop *l_iter;
@@ -1126,7 +1127,7 @@ BMLoop *BM_face_vert_share_loop(BMFace *f, BMVert *v)
   return nullptr;
 }
 
-BMLoop *BM_face_edge_share_loop(BMFace *f, BMEdge *e)
+BMLoop *BM_face_edge_share_loop(const BMFace *f, BMEdge *e)
 {
   BMLoop *l_first;
   BMLoop *l_iter;
@@ -1157,7 +1158,7 @@ void BM_edge_ordered_verts(const BMEdge *edge, BMVert **r_v1, BMVert **r_v2)
   BM_edge_ordered_verts_ex(edge, r_v1, r_v2, edge->l);
 }
 
-BMLoop *BM_loop_find_prev_nodouble(BMLoop *l, BMLoop *l_stop, const float eps_sq)
+BMLoop *BM_loop_find_prev_nodouble(BMLoop *l, const BMLoop *l_stop, const float eps_sq)
 {
   BMLoop *l_step = l->prev;
 
@@ -1174,7 +1175,7 @@ BMLoop *BM_loop_find_prev_nodouble(BMLoop *l, BMLoop *l_stop, const float eps_sq
   return l_step;
 }
 
-BMLoop *BM_loop_find_next_nodouble(BMLoop *l, BMLoop *l_stop, const float eps_sq)
+BMLoop *BM_loop_find_next_nodouble(BMLoop *l, const BMLoop *l_stop, const float eps_sq)
 {
   BMLoop *l_step = l->next;
 
@@ -1295,13 +1296,13 @@ float BM_loop_calc_face_normal(const BMLoop *l, float r_normal[3])
   return len;
 }
 
-void BM_loop_calc_face_direction(const BMLoop *l, float r_dir[3])
+void BM_loop_calc_face_direction(const BMLoop &l, float r_dir[3])
 {
   float v_prev[3];
   float v_next[3];
 
-  sub_v3_v3v3(v_prev, l->v->co, l->prev->v->co);
-  sub_v3_v3v3(v_next, l->next->v->co, l->v->co);
+  sub_v3_v3v3(v_prev, l.v->co, l.prev->v->co);
+  sub_v3_v3v3(v_next, l.next->v->co, l.v->co);
 
   normalize_v3(v_prev);
   normalize_v3(v_next);
@@ -1310,14 +1311,14 @@ void BM_loop_calc_face_direction(const BMLoop *l, float r_dir[3])
   normalize_v3(r_dir);
 }
 
-void BM_loop_calc_face_tangent(const BMLoop *l, float r_tangent[3])
+void BM_loop_calc_face_tangent(const BMLoop &l, float r_tangent[3])
 {
   float v_prev[3];
   float v_next[3];
   float dir[3];
 
-  sub_v3_v3v3(v_prev, l->prev->v->co, l->v->co);
-  sub_v3_v3v3(v_next, l->v->co, l->next->v->co);
+  sub_v3_v3v3(v_prev, l.prev->v->co, l.v->co);
+  sub_v3_v3v3(v_next, l.v->co, l.next->v->co);
 
   normalize_v3(v_prev);
   normalize_v3(v_next);
@@ -1327,14 +1328,14 @@ void BM_loop_calc_face_tangent(const BMLoop *l, float r_tangent[3])
     float nor[3]; /* for this purpose doesn't need to be normalized */
     cross_v3_v3v3(nor, v_prev, v_next);
     /* concave face check */
-    if (dot_v3v3(nor, l->f->no) < 0.0f) [[unlikely]] {
+    if (dot_v3v3(nor, l.f->no) < 0.0f) [[unlikely]] {
       negate_v3(nor);
     }
     cross_v3_v3v3(r_tangent, dir, nor);
   }
   else {
     /* prev/next are the same - compare with face normal since we don't have one */
-    cross_v3_v3v3(r_tangent, dir, l->f->no);
+    cross_v3_v3v3(r_tangent, dir, l.f->no);
   }
 
   normalize_v3(r_tangent);
@@ -1343,9 +1344,9 @@ void BM_loop_calc_face_tangent(const BMLoop *l, float r_tangent[3])
 float BM_edge_calc_face_angle_ex(const BMEdge *e, const float fallback)
 {
   if (BM_edge_is_manifold(e)) {
-    const BMLoop *l1 = e->l;
-    const BMLoop *l2 = e->l->radial_next;
-    return angle_normalized_v3v3(l1->f->no, l2->f->no);
+    const BMLoop &l1 = *e->l;
+    const BMLoop &l2 = *e->l->radial_next;
+    return angle_normalized_v3v3(l1.f->no, l2.f->no);
   }
   return fallback;
 }
@@ -1359,11 +1360,11 @@ float BM_edge_calc_face_angle_with_imat3_ex(const BMEdge *e,
                                             const float fallback)
 {
   if (BM_edge_is_manifold(e)) {
-    const BMLoop *l1 = e->l;
-    const BMLoop *l2 = e->l->radial_next;
+    const BMLoop &l1 = *e->l;
+    const BMLoop &l2 = *e->l->radial_next;
     float no1[3], no2[3];
-    copy_v3_v3(no1, l1->f->no);
-    copy_v3_v3(no2, l2->f->no);
+    copy_v3_v3(no1, l1.f->no);
+    copy_v3_v3(no2, l2.f->no);
 
     mul_transposed_m3_v3(imat3, no1);
     mul_transposed_m3_v3(imat3, no2);
@@ -1383,9 +1384,9 @@ float BM_edge_calc_face_angle_with_imat3(const BMEdge *e, const float imat3[3][3
 float BM_edge_calc_face_angle_signed_ex(const BMEdge *e, const float fallback)
 {
   if (BM_edge_is_manifold(e)) {
-    BMLoop *l1 = e->l;
-    BMLoop *l2 = e->l->radial_next;
-    const float angle = angle_normalized_v3v3(l1->f->no, l2->f->no);
+    const BMLoop &l1 = *e->l;
+    const BMLoop &l2 = *e->l->radial_next;
+    const float angle = angle_normalized_v3v3(l1.f->no, l2.f->no);
     return BM_edge_is_convex(e) ? angle : -angle;
   }
   return fallback;
@@ -1419,10 +1420,10 @@ float BM_vert_calc_edge_angle_ex(const BMVert *v, const float fallback)
       /* make sure we come full circle and only have 2 connected edges */
       (e1 == bmesh_disk_edge_next(e2, v)))
   {
-    BMVert *v1 = BM_edge_other_vert(e1, v);
-    BMVert *v2 = BM_edge_other_vert(e2, v);
+    const BMVert &v1 = *BM_edge_other_vert(e1, v);
+    const BMVert &v2 = *BM_edge_other_vert(e2, v);
 
-    return float(M_PI) - angle_v3v3v3(v1->co, v->co, v2->co);
+    return float(M_PI) - angle_v3v3v3(v1.co, v->co, v2.co);
   }
   return fallback;
 }
@@ -1434,8 +1435,8 @@ float BM_vert_calc_edge_angle(const BMVert *v)
 
 static void bm_vert_calc_shell_factor_accum(const BMVert *v,
                                             const float no[3],
-                                            float *r_accum_shell,
-                                            float *r_accum_angle)
+                                            float &r_accum_shell,
+                                            float &r_accum_angle)
 {
   BMIter iter;
   BMLoop *l;
@@ -1444,17 +1445,17 @@ static void bm_vert_calc_shell_factor_accum(const BMVert *v,
       continue;
     }
     const float face_angle = BM_loop_calc_face_angle(l);
-    *r_accum_shell += shell_v3v3_normalized_to_dist(no, l->f->no) * face_angle;
-    *r_accum_angle += face_angle;
+    r_accum_shell += shell_v3v3_normalized_to_dist(no, l->f->no) * face_angle;
+    r_accum_angle += face_angle;
   }
 }
 
-static float bm_vert_calc_shell_factor_impl(const BMVert *v, const bool check_coincident_neighbors)
+static float bm_vert_calc_shell_factor_impl(const BMVert &v, const bool check_coincident_neighbors)
 {
   float accum_shell = 0.0f;
   float accum_angle = 0.0f;
 
-  bm_vert_calc_shell_factor_accum(v, v->no, &accum_shell, &accum_angle);
+  bm_vert_calc_shell_factor_accum(&v, v.no, accum_shell, accum_angle);
   if (accum_angle != 0.0f) {
     return accum_shell / accum_angle;
   }
@@ -1462,13 +1463,13 @@ static float bm_vert_calc_shell_factor_impl(const BMVert *v, const bool check_co
   if (check_coincident_neighbors) {
     BMIter iter;
     BMEdge *e;
-    BM_ITER_ELEM (e, &iter, const_cast<BMVert *>(v), BM_EDGES_OF_VERT) {
+    BM_ITER_ELEM (e, &iter, const_cast<BMVert *>(&v), BM_EDGES_OF_VERT) {
       if (BM_edge_is_wire(e)) {
         continue;
       }
-      const BMVert *v_other = BM_edge_other_vert(e, v);
-      if (equals_v3v3(v->co, v_other->co)) {
-        bm_vert_calc_shell_factor_accum(v_other, v->no, &accum_shell, &accum_angle);
+      const BMVert &v_other = *BM_edge_other_vert(e, &v);
+      if (equals_v3v3(v.co, v_other.co)) {
+        bm_vert_calc_shell_factor_accum(&v_other, v.no, accum_shell, accum_angle);
       }
     }
     if (accum_angle != 0.0f) {
@@ -1481,12 +1482,12 @@ static float bm_vert_calc_shell_factor_impl(const BMVert *v, const bool check_co
 
 float BM_vert_calc_shell_factor(const BMVert *v)
 {
-  return bm_vert_calc_shell_factor_impl(v, false);
+  return bm_vert_calc_shell_factor_impl(*v, false);
 }
 
 float BM_vert_calc_shell_factor_with_coincident_neighbors(const BMVert *v)
 {
-  return bm_vert_calc_shell_factor_impl(v, true);
+  return bm_vert_calc_shell_factor_impl(*v, true);
 }
 
 static float bm_vert_calc_shell_factor_ex_impl(const BMVert *v,
@@ -1518,7 +1519,7 @@ static float bm_vert_calc_shell_factor_ex_impl(const BMVert *v,
   /* other main difference from BM_vert_calc_shell_factor! */
   if (tot != 0 && tot_sel == 0) {
     /* none selected, so use all */
-    return bm_vert_calc_shell_factor_impl(v, check_coincident_neighbors);
+    return bm_vert_calc_shell_factor_impl(*v, check_coincident_neighbors);
   }
   return 1.0f;
 }
@@ -1651,8 +1652,8 @@ BMEdge *BM_edge_exists(BMVert *v_a, BMVert *v_b)
 
 BMEdge *BM_edge_find_double(BMEdge *e)
 {
-  BMVert *v = e->v1;
-  BMVert *v_other = e->v2;
+  const BMVert *v = e->v1;
+  const BMVert *v_other = e->v2;
 
   BMEdge *e_iter;
 
@@ -1700,7 +1701,7 @@ BMFace *BM_face_exists(BMVert *const *varr, int len)
             int i_walk = 2;
 
             if (l_iter_radial->next->v == varr[1]) {
-              BMLoop *l_walk = l_iter_radial->next->next;
+              const BMLoop *l_walk = l_iter_radial->next->next;
               do {
                 if (l_walk->v != varr[i_walk]) {
                   break;
@@ -1708,7 +1709,7 @@ BMFace *BM_face_exists(BMVert *const *varr, int len)
               } while ((void)(l_walk = l_walk->next), ++i_walk != len);
             }
             else if (l_iter_radial->prev->v == varr[1]) {
-              BMLoop *l_walk = l_iter_radial->prev->prev;
+              const BMLoop *l_walk = l_iter_radial->prev->prev;
               do {
                 if (l_walk->v != varr[i_walk]) {
                   break;
@@ -1768,14 +1769,14 @@ BMFace *BM_face_exists_subset_from_face(BMLoop *l_a, BMLoop *l_b, const int f_le
 
     if (swap_winding) {
       if (BM_face_pair_overlap_check_subset_swap_winding(
-              l_a->next, l_b->prev, l_other_beg->prev, l_other_end->next))
+              *l_a->next, l_b->prev, *l_other_beg->prev, l_other_end->next))
       {
         return l_radial_iter->f;
       }
     }
     else {
       if (BM_face_pair_overlap_check_subset_same_winding(
-              l_a->next, l_b->prev, l_other_beg->next, l_other_end->prev))
+              *l_a->next, l_b->prev, *l_other_beg->next, l_other_end->prev))
       {
         return l_radial_iter->f;
       }
@@ -1787,11 +1788,11 @@ BMFace *BM_face_exists_subset_from_face(BMLoop *l_a, BMLoop *l_b, const int f_le
 
 BMFace *BM_face_find_double(BMFace *f)
 {
-  BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
-  for (BMLoop *l_iter = l_first->radial_next; l_first != l_iter; l_iter = l_iter->radial_next) {
-    if (l_iter->f->len == l_first->f->len) {
-      if (l_iter->v == l_first->v) {
-        BMLoop *l_a = l_first, *l_b = l_iter, *l_b_init = l_iter;
+  BMLoop &l_first = *BM_FACE_FIRST_LOOP(f);
+  for (BMLoop *l_iter = l_first.radial_next; &l_first != l_iter; l_iter = l_iter->radial_next) {
+    if (l_iter->f->len == l_first.f->len) {
+      if (l_iter->v == l_first.v) {
+        BMLoop *l_a = &l_first, *l_b = l_iter, *l_b_init = l_iter;
         do {
           if (l_a->e != l_b->e) {
             break;
@@ -1802,7 +1803,7 @@ BMFace *BM_face_find_double(BMFace *f)
         }
       }
       else {
-        BMLoop *l_a = l_first, *l_b = l_iter, *l_b_init = l_iter;
+        BMLoop *l_a = &l_first, *l_b = l_iter, *l_b_init = l_iter;
         do {
           if (l_a->e != l_b->e) {
             break;
@@ -2140,8 +2141,8 @@ bool BM_edge_is_any_vert_flag_test(const BMEdge *e, const char hflag)
 
 bool BM_face_is_any_vert_flag_test(const BMFace *f, const char hflag)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
@@ -2154,8 +2155,8 @@ bool BM_face_is_any_vert_flag_test(const BMFace *f, const char hflag)
 
 bool BM_face_is_any_edge_flag_test(const BMFace *f, const char hflag)
 {
-  BMLoop *l_iter;
-  BMLoop *l_first;
+  const BMLoop *l_iter;
+  const BMLoop *l_first;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
@@ -2197,14 +2198,14 @@ bool BM_face_is_normal_valid(const BMFace *f)
  *
  * Use double precision since this is prone to float precision error, see #73295.
  */
-static double bm_mesh_calc_volume_face(const BMFace *f)
+static double bm_mesh_calc_volume_face(const BMFace &f)
 {
-  const int tottri = f->len - 2;
-  Array<BMLoop *, BM_DEFAULT_NGON_STACK_SIZE> loops(f->len);
+  const int tottri = f.len - 2;
+  Array<BMLoop *, BM_DEFAULT_NGON_STACK_SIZE> loops(f.len);
   Array<std::array<uint, 3>, BM_DEFAULT_NGON_STACK_SIZE> index(tottri);
   double vol = 0.0;
 
-  BM_face_calc_tessellation(f, false, loops.data(), reinterpret_cast<uint(*)[3]>(index.data()));
+  BM_face_calc_tessellation(&f, false, loops.data(), reinterpret_cast<uint(*)[3]>(index.data()));
 
   for (int j = 0; j < tottri; j++) {
     const float *p1 = loops[index[j][0]]->v->co;
@@ -2234,7 +2235,7 @@ double BM_mesh_calc_volume(BMesh *bm, bool is_signed)
   BMIter fiter;
 
   BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
-    vol += bm_mesh_calc_volume_face(f);
+    vol += bm_mesh_calc_volume_face(*f);
   }
 
   if (is_signed == false) {
@@ -2330,7 +2331,7 @@ Vector<int2> BM_mesh_calc_face_groups(BMesh *bm,
         do {
           BMLoop *l_radial_iter = l_iter->radial_next;
           if ((l_radial_iter != l_iter) &&
-              ((filter_fn == nullptr) || filter_fn(l_iter, user_data)))
+              ((filter_fn == nullptr) || filter_fn(*l_iter, user_data)))
           {
             do {
               if ((filter_pair_fn == nullptr) || filter_pair_fn(l_iter, l_radial_iter, user_data))
@@ -2351,7 +2352,7 @@ Vector<int2> BM_mesh_calc_face_groups(BMesh *bm,
         /* search for other faces */
         l_iter = l_first = BM_FACE_FIRST_LOOP(f);
         do {
-          if ((filter_fn == nullptr) || filter_fn(l_iter, user_data)) {
+          if ((filter_fn == nullptr) || filter_fn(*l_iter, user_data)) {
             BMLoop *l_other;
             BM_ITER_ELEM (l_other, &liter, l_iter, BM_LOOPS_OF_LOOP) {
               if ((filter_pair_fn == nullptr) || filter_pair_fn(l_iter, l_other, user_data)) {
@@ -2376,7 +2377,7 @@ Vector<int2> BM_mesh_calc_face_groups(BMesh *bm,
 Vector<int2> BM_mesh_calc_edge_groups(BMesh *bm,
                                       int *r_groups_array,
                                       BMVertFilterFunc filter_fn,
-                                      void *user_data,
+                                      const void *user_data,
                                       const char hflag_test)
 {
   /* NOTE: almost duplicate of #BM_mesh_calc_face_groups, keep in sync. */

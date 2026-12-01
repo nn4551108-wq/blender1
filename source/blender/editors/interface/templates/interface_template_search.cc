@@ -30,13 +30,13 @@ struct TemplateSearch {
 
 static void template_search_exec_fn(bContext *C, void *arg_template, void *item)
 {
-  TemplateSearch *template_search = static_cast<TemplateSearch *>(arg_template);
-  RNACollectionSearch *coll_search = &template_search->search_data;
-  StructRNA *type = RNA_property_pointer_type(&coll_search->target_ptr, coll_search->target_prop);
+  TemplateSearch &template_search = *static_cast<TemplateSearch *>(arg_template);
+  RNACollectionSearch &coll_search = template_search.search_data;
+  StructRNA *type = RNA_property_pointer_type(&coll_search.target_ptr, coll_search.target_prop);
 
   PointerRNA item_ptr = RNA_pointer_create_discrete(nullptr, type, item);
-  RNA_property_pointer_set(&coll_search->target_ptr, coll_search->target_prop, item_ptr, nullptr);
-  RNA_property_update(C, &coll_search->target_ptr, coll_search->target_prop);
+  RNA_property_pointer_set(&coll_search.target_ptr, coll_search.target_prop, item_ptr, nullptr);
+  RNA_property_update(C, &coll_search.target_ptr, coll_search.target_prop);
 }
 
 static Block *template_search_menu(bContext *C, ARegion *region, void *arg_template)
@@ -48,20 +48,20 @@ static Block *template_search_menu(bContext *C, ARegion *region, void *arg_templ
   PointerRNA active_ptr = RNA_property_pointer_get(&template_search.search_data.target_ptr,
                                                    template_search.search_data.target_prop);
 
-  return template_common_search_menu(C,
-                                     region,
-                                     rna_collection_search_update_fn,
-                                     &template_search,
-                                     template_search_exec_fn,
-                                     active_ptr.data,
-                                     nullptr,
-                                     template_search.preview_rows,
-                                     template_search.preview_cols,
-                                     1.0f);
+  return &template_common_search_menu(*C,
+                                      region,
+                                      rna_collection_search_update_fn,
+                                      &template_search,
+                                      template_search_exec_fn,
+                                      active_ptr.data,
+                                      nullptr,
+                                      template_search.preview_rows,
+                                      template_search.preview_cols,
+                                      1.0f);
 }
 
 static void template_search_add_button_searchmenu(const bContext *C,
-                                                  Layout *layout,
+                                                  Layout &layout,
                                                   Block *block,
                                                   TemplateSearch &template_search,
                                                   const bool editable,
@@ -71,9 +71,9 @@ static void template_search_add_button_searchmenu(const bContext *C,
       template_search.search_data.target_prop);
 
   template_add_button_search_menu(C,
-                                  *layout,
+                                  layout,
                                   block,
-                                  &template_search.search_data.target_ptr,
+                                  template_search.search_data.target_ptr,
                                   template_search.search_data.target_prop,
                                   template_search_menu,
                                   MEM_new<TemplateSearch>(__func__, template_search),
@@ -84,11 +84,11 @@ static void template_search_add_button_searchmenu(const bContext *C,
 }
 
 static void template_search_add_button_name(Block *block,
-                                            PointerRNA *active_ptr,
+                                            PointerRNA &active_ptr,
                                             const StructRNA *type)
 {
   /* Skip text button without an active item. */
-  if (!*active_ptr) {
+  if (!active_ptr) {
     return;
   }
 
@@ -96,23 +96,23 @@ static void template_search_add_button_name(Block *block,
 
   PropertyRNA *name_prop;
   if (type == RNA_ActionSlot) {
-    name_prop = RNA_struct_find_property(active_ptr, "name_display");
+    name_prop = RNA_struct_find_property(&active_ptr, "name_display");
     /* Also show an icon for the data-block type that each slot is intended for. */
-    animrig::Slot &slot = reinterpret_cast<ActionSlot *>(active_ptr->data)->wrap();
+    const animrig::Slot &slot = reinterpret_cast<ActionSlot *>(active_ptr.data)->wrap();
     iconid = icon_from_idcode(slot.idtype);
   }
   else {
-    name_prop = RNA_struct_name_property(type);
+    name_prop = RNA_struct_name_property(*type);
   }
 
-  int width = template_search_textbut_width(active_ptr, name_prop);
+  int width = template_search_textbut_width(active_ptr, *name_prop);
   if (iconid != ICON_NONE) {
     /* Widen a bit to make room for the icon. #152027. */
     width += int(18.0f * UI_SCALE_FAC);
   }
 
   const int height = template_search_textbut_height();
-  uiDefAutoButR(block, active_ptr, name_prop, 0, "", iconid, 0, 0, width, height);
+  uiDefAutoButR(block, &active_ptr, *name_prop, 0, "", iconid, 0, 0, width, height);
 }
 
 static void template_search_add_button_operator(
@@ -133,33 +133,33 @@ static void template_search_add_button_operator(
         fontstyle_string_width(UI_FSTYLE_WIDGET, button_text->c_str()) + int(UI_UNIT_X * 1.5f),
         UI_UNIT_X * 5);
 
-    but = uiDefIconTextButO(block,
-                            ButtonType::But,
-                            operator_name,
-                            opcontext,
-                            icon,
-                            *button_text,
-                            0,
-                            0,
-                            button_width,
-                            UI_UNIT_Y,
-                            std::nullopt);
+    but = &uiDefIconTextButO(block,
+                             ButtonType::But,
+                             operator_name,
+                             opcontext,
+                             icon,
+                             *button_text,
+                             0,
+                             0,
+                             button_width,
+                             UI_UNIT_Y,
+                             std::nullopt);
   }
   else {
-    but = uiDefIconButO(block,
-                        ButtonType::But,
-                        operator_name,
-                        opcontext,
-                        icon,
-                        0,
-                        0,
-                        UI_UNIT_X,
-                        UI_UNIT_Y,
-                        std::nullopt);
+    but = &uiDefIconButO(block,
+                         ButtonType::But,
+                         operator_name,
+                         opcontext,
+                         icon,
+                         0,
+                         0,
+                         UI_UNIT_X,
+                         UI_UNIT_Y,
+                         std::nullopt);
   }
 
   if (!editable) {
-    button_drawflag_enable(but, BUT_DISABLED);
+    button_drawflag_enable(*but, BUT_DISABLED);
   }
 }
 
@@ -170,13 +170,13 @@ static void template_search_buttons(const bContext *C,
                                     const char *unlinkop,
                                     const std::optional<StringRef> text)
 {
-  Block *block = layout.block();
-  RNACollectionSearch *search_data = &template_search.search_data;
-  const StructRNA *type = RNA_property_pointer_type(&search_data->target_ptr,
-                                                    search_data->target_prop);
-  const bool editable = RNA_property_editable(&search_data->target_ptr, search_data->target_prop);
-  PointerRNA active_ptr = RNA_property_pointer_get(&search_data->target_ptr,
-                                                   search_data->target_prop);
+  Block &block = *layout.block();
+  RNACollectionSearch &search_data = template_search.search_data;
+  const StructRNA *type = RNA_property_pointer_type(&search_data.target_ptr,
+                                                    search_data.target_prop);
+  const bool editable = RNA_property_editable(search_data.target_ptr, *search_data.target_prop);
+  PointerRNA active_ptr = RNA_property_pointer_get(&search_data.target_ptr,
+                                                   search_data.target_prop);
 
   if (active_ptr.has_type()) {
     /* can only get correct type when there is an active item */
@@ -189,11 +189,11 @@ static void template_search_buttons(const bContext *C,
   Layout *decorator_layout = nullptr;
   if (text && !text->is_empty()) {
     /* Add label respecting the separated layout property split state. */
-    decorator_layout = uiItemL_respect_property_split(&row, *text, ICON_NONE);
+    decorator_layout = uiItemL_respect_property_split(row, *text, ICON_NONE);
   }
 
-  template_search_add_button_searchmenu(C, &row, block, template_search, editable, false);
-  template_search_add_button_name(block, &active_ptr, type);
+  template_search_add_button_searchmenu(C, row, &block, template_search, editable, false);
+  template_search_add_button_name(&block, active_ptr, type);
 
   /* For Blender 4.4, the "New" button is only shown on Action Slot selectors.
    * Blender 4.5 may have this enabled for all uses of this template, in which
@@ -201,13 +201,13 @@ static void template_search_buttons(const bContext *C,
   const bool may_show_new_button = (type == RNA_ActionSlot);
   if (may_show_new_button && !active_ptr) {
     template_search_add_button_operator(
-        block, newop, wm::OpCallContext::InvokeDefault, ICON_ADD, editable, IFACE_("New"));
+        &block, newop, wm::OpCallContext::InvokeDefault, ICON_ADD, editable, IFACE_("New"));
   }
   else {
     template_search_add_button_operator(
-        block, newop, wm::OpCallContext::InvokeDefault, ICON_DUPLICATE, editable);
+        &block, newop, wm::OpCallContext::InvokeDefault, ICON_DUPLICATE, editable);
     template_search_add_button_operator(
-        block, unlinkop, wm::OpCallContext::InvokeRegionWin, ICON_X, editable);
+        &block, unlinkop, wm::OpCallContext::InvokeRegionWin, ICON_X, editable);
   }
 
   block_align_end(block);
@@ -243,7 +243,7 @@ static PropertyRNA *template_search_get_searchprop(PointerRNA *targetptr,
                 RNA_struct_identifier(searchptr->type),
                 searchpropname);
   }
-  else if (RNA_property_type(searchprop) != PROP_COLLECTION) {
+  else if (RNA_property_type(*searchprop) != PROP_COLLECTION) {
     RNA_warning("search collection property is not a collection type: %s.%s",
                 RNA_struct_identifier(searchptr->type),
                 searchpropname);
@@ -273,7 +273,7 @@ static bool template_search_setup(TemplateSearch &template_search,
   template_search = {};
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     RNA_warning(
         "pointer property not found: %s.%s", RNA_struct_identifier(ptr->type), propname.c_str());
     return false;
@@ -305,7 +305,7 @@ void template_search(Layout *layout,
 }
 
 void template_search_preview(Layout *layout,
-                             bContext *C,
+                             const bContext *C,
                              PointerRNA *ptr,
                              const StringRefNull propname,
                              PointerRNA *searchptr,

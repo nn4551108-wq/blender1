@@ -77,12 +77,12 @@ static bool get_tex_path(const T &dome_light,
 }
 
 template<typename T>
-static bool get_color(const T &dome_light, const pxr::UsdTimeCode time, pxr::GfVec3f *color)
+static bool get_color(const T &dome_light, const pxr::UsdTimeCode time, pxr::GfVec3f &color)
 {
   bool has_color = get_authored_value(
-      dome_light.GetColorAttr(), time, dome_light.GetPrim(), usdtokens::color, color);
+      dome_light.GetColorAttr(), time, dome_light.GetPrim(), usdtokens::color, &color);
   if (has_color) {
-    colorspace_attr_to_scene_linear(dome_light.GetColorAttr(), *color);
+    colorspace_attr_to_scene_linear(dome_light.GetColorAttr(), color);
   }
   return has_color;
 }
@@ -95,7 +95,7 @@ static pxr::TfToken get_pole_axis(const pxr::UsdLuxDomeLight_1 &dome_light,
   return pole_axis;
 }
 
-void USDDomeLightReader::create_object(Scene *scene, Main *bmain)
+void USDDomeLightReader::create_object(Scene *scene, Main *bmain) const
 {
   USDImportDomeLightData dome_light_data;
 
@@ -106,14 +106,14 @@ void USDDomeLightReader::create_object(Scene *scene, Main *bmain)
     pxr::UsdLuxDomeLight dome_light = pxr::UsdLuxDomeLight(prim_);
     dome_light_data.intensity = get_intensity(dome_light, time);
     dome_light_data.has_tex = get_tex_path(dome_light, time, &dome_light_data.tex_path);
-    dome_light_data.has_color = get_color(dome_light, time, &dome_light_data.color);
+    dome_light_data.has_color = get_color(dome_light, time, dome_light_data.color);
     dome_light_data.pole_axis = pxr::UsdLuxTokens->Y;
   }
   else if (prim_.IsA<pxr::UsdLuxDomeLight_1>()) {
     pxr::UsdLuxDomeLight_1 dome_light = pxr::UsdLuxDomeLight_1(prim_);
     dome_light_data.intensity = get_intensity(dome_light, time);
     dome_light_data.has_tex = get_tex_path(dome_light, time, &dome_light_data.tex_path);
-    dome_light_data.has_color = get_color(dome_light, time, &dome_light_data.color);
+    dome_light_data.has_color = get_color(dome_light, time, dome_light_data.color);
     dome_light_data.pole_axis = get_pole_axis(dome_light, time);
   }
 

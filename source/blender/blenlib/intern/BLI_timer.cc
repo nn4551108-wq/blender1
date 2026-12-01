@@ -40,23 +40,23 @@ void BLI_timer_register(uintptr_t uuid,
                         double first_interval,
                         bool persistent)
 {
-  TimedFunction *timed_func = MEM_new_zeroed<TimedFunction>(__func__);
-  timed_func->func = func;
-  timed_func->user_data_free = user_data_free;
-  timed_func->user_data = user_data;
-  timed_func->next_time = GET_TIME() + first_interval;
-  timed_func->tag_removal = false;
-  timed_func->persistent = persistent;
-  timed_func->uuid = uuid;
+  TimedFunction &timed_func = *MEM_new_zeroed<TimedFunction>(__func__);
+  timed_func.func = func;
+  timed_func.user_data_free = user_data_free;
+  timed_func.user_data = user_data;
+  timed_func.next_time = GET_TIME() + first_interval;
+  timed_func.tag_removal = false;
+  timed_func.persistent = persistent;
+  timed_func.uuid = uuid;
 
-  BLI_addtail(&GlobalTimer.funcs, timed_func);
+  BLI_addtail(&GlobalTimer.funcs, &timed_func);
 }
 
-static void clear_user_data(TimedFunction *timed_func)
+static void clear_user_data(TimedFunction &timed_func)
 {
-  if (timed_func->user_data_free) {
-    timed_func->user_data_free(timed_func->uuid, timed_func->user_data);
-    timed_func->user_data_free = nullptr;
+  if (timed_func.user_data_free) {
+    timed_func.user_data_free(timed_func.uuid, timed_func.user_data);
+    timed_func.user_data_free = nullptr;
   }
 }
 
@@ -65,7 +65,7 @@ bool BLI_timer_unregister(uintptr_t uuid)
   for (TimedFunction &timed_func : GlobalTimer.funcs) {
     if (timed_func.uuid == uuid && !timed_func.tag_removal) {
       timed_func.tag_removal = true;
-      clear_user_data(&timed_func);
+      clear_user_data(timed_func);
       return true;
     }
   }
@@ -74,7 +74,7 @@ bool BLI_timer_unregister(uintptr_t uuid)
 
 bool BLI_timer_is_registered(uintptr_t uuid)
 {
-  for (TimedFunction &timed_func : GlobalTimer.funcs) {
+  for (const TimedFunction &timed_func : GlobalTimer.funcs) {
     if (timed_func.uuid == uuid && !timed_func.tag_removal) {
       return true;
     }
@@ -110,7 +110,7 @@ static void remove_tagged_functions()
   for (TimedFunction *timed_func = GlobalTimer.funcs.first(); timed_func;) {
     TimedFunction *next = timed_func->next;
     if (timed_func->tag_removal) {
-      clear_user_data(timed_func);
+      clear_user_data(*timed_func);
       BLI_freelinkN(&GlobalTimer.funcs, timed_func);
     }
     timed_func = next;

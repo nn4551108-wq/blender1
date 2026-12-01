@@ -36,27 +36,27 @@ struct BArrayStore;
  *
  * \return A new array store, to be freed with #BLI_array_store_destroy.
  */
-BArrayStore *BLI_array_store_create(unsigned int stride, unsigned int chunk_count);
+BArrayStore &BLI_array_store_create(unsigned int stride, unsigned int chunk_count);
 /**
  * Free the #BArrayStore, including all states and chunks.
  */
-void BLI_array_store_destroy(BArrayStore *bs);
+void BLI_array_store_destroy(BArrayStore &bs);
 /**
  * Clear all contents, allowing reuse of \a bs.
  */
-void BLI_array_store_clear(BArrayStore *bs);
+void BLI_array_store_clear(BArrayStore &bs);
 
 /**
  * Find the memory used by all states (expanded & real).
  *
  * \return the total amount of memory that would be used by getting the arrays for all states.
  */
-size_t BLI_array_store_calc_size_expanded_get(const BArrayStore *bs);
+size_t BLI_array_store_calc_size_expanded_get(const BArrayStore &bs);
 /**
  * \return the amount of memory used by all #BChunk.data
  * (duplicate chunks are only counted once).
  */
-size_t BLI_array_store_calc_size_compacted_get(const BArrayStore *bs);
+size_t BLI_array_store_calc_size_compacted_get(const BArrayStore &bs);
 
 /**
  * \param data: Data used to create
@@ -84,11 +84,11 @@ void BLI_array_store_state_remove(BArrayStore *bs, BArrayState *state);
  * \return the expanded size of the array,
  * use this to know how much memory to allocate #BLI_array_store_state_data_get's argument.
  */
-size_t BLI_array_store_state_size_get(const BArrayState *state);
+size_t BLI_array_store_state_size_get(const BArrayState &state);
 /**
  * Fill in existing allocated memory with the contents of \a state.
  */
-void BLI_array_store_state_data_get(const BArrayState *state, void *data);
+void BLI_array_store_state_data_get(const BArrayState &state, void *data);
 /**
  * Allocate an array for \a state and return it.
  */
@@ -97,7 +97,7 @@ void *BLI_array_store_state_data_get_alloc(const BArrayState *state, size_t *r_d
 /**
  * \note Only for tests.
  */
-bool BLI_array_store_is_valid(BArrayStore *bs);
+bool BLI_array_store_is_valid(const BArrayStore &bs);
 
 /* `array_store_rle.cc` */
 
@@ -114,7 +114,7 @@ bool BLI_array_store_is_valid(BArrayStore *bs);
 uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
                                     size_t data_dec_len,
                                     size_t data_enc_extra_size,
-                                    size_t *r_data_enc_len);
+                                    size_t &r_data_enc_len);
 /**
  *  Decode a run-length encoded array, writing the result into `data_dec_v`.
  *

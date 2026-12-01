@@ -29,15 +29,14 @@ namespace blender::geometry {
 static void propagate_vert_attributes(Mesh &mesh, const Span<int> new_to_old_verts_map)
 {
   /* These types aren't supported for interpolation below. */
-  CustomData_free_layers(&mesh.vert_data, CD_SHAPEKEY);
-  CustomData_free_layers(&mesh.vert_data, CD_CLOTH_ORCO);
-  CustomData_realloc(
-      &mesh.vert_data, mesh.verts_num, mesh.verts_num + new_to_old_verts_map.size());
+  CustomData_free_layers(mesh.vert_data, CD_SHAPEKEY);
+  CustomData_free_layers(mesh.vert_data, CD_CLOTH_ORCO);
+  CustomData_realloc(mesh.vert_data, mesh.verts_num, mesh.verts_num + new_to_old_verts_map.size());
   mesh.verts_num += new_to_old_verts_map.size();
   mesh.attribute_storage.wrap().resize(bke::AttrDomain::Point, mesh.verts_num);
 
   Set<StringRef> vertex_group_names;
-  for (bDeformGroup &group : mesh.vertex_group_names) {
+  for (const bDeformGroup &group : mesh.vertex_group_names) {
     vertex_group_names.add(group.name);
   }
   if (!vertex_group_names.is_empty() && !mesh.deform_verts().is_empty()) {
@@ -70,14 +69,14 @@ static void propagate_vert_attributes(Mesh &mesh, const Span<int> new_to_old_ver
     attribute.finish();
   });
   if (float3 *orco = static_cast<float3 *>(
-          CustomData_get_layer_for_write(&mesh.vert_data, CD_ORCO, mesh.verts_num)))
+          CustomData_get_layer_for_write(mesh.vert_data, CD_ORCO, mesh.verts_num)))
   {
     array_utils::gather(Span(orco, mesh.verts_num),
                         new_to_old_verts_map,
                         MutableSpan(orco, mesh.verts_num).take_back(new_to_old_verts_map.size()));
   }
   if (int *orig_indices = static_cast<int *>(
-          CustomData_get_layer_for_write(&mesh.vert_data, CD_ORIGINDEX, mesh.verts_num)))
+          CustomData_get_layer_for_write(mesh.vert_data, CD_ORIGINDEX, mesh.verts_num)))
   {
     array_utils::gather(
         Span(orig_indices, mesh.verts_num),
@@ -88,7 +87,7 @@ static void propagate_vert_attributes(Mesh &mesh, const Span<int> new_to_old_ver
 
 static void propagate_edge_attributes(Mesh &mesh, const Span<int> new_to_old_edge_map)
 {
-  CustomData_realloc(&mesh.edge_data, mesh.edges_num, mesh.edges_num + new_to_old_edge_map.size());
+  CustomData_realloc(mesh.edge_data, mesh.edges_num, mesh.edges_num + new_to_old_edge_map.size());
   mesh.edges_num += new_to_old_edge_map.size();
   mesh.attribute_storage.wrap().resize(bke::AttrDomain::Edge, mesh.edges_num);
 
@@ -117,7 +116,7 @@ static void propagate_edge_attributes(Mesh &mesh, const Span<int> new_to_old_edg
   });
 
   if (int *orig_indices = static_cast<int *>(
-          CustomData_get_layer_for_write(&mesh.edge_data, CD_ORIGINDEX, mesh.edges_num)))
+          CustomData_get_layer_for_write(mesh.edge_data, CD_ORIGINDEX, mesh.edges_num)))
   {
     array_utils::gather(
         Span(orig_indices, mesh.edges_num),

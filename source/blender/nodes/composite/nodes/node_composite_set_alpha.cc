@@ -48,19 +48,19 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, but allocated for forward compatibility. */
-  NodeSetAlpha *settings = MEM_new<NodeSetAlpha>(__func__);
-  node->storage = settings;
+  NodeSetAlpha &settings = *MEM_new<NodeSetAlpha>(__func__);
+  node->storage = &settings;
 }
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_set_alpha", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_set_alpha", inputs, outputs);
 }
 
 static float4 set_alpha(const float4 &color, const float alpha, const MenuValue &type)
@@ -92,7 +92,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeSetAlpha"_ustr, CMP_NODE_SETALPHA);
+  cmp_node_type_base(ntype, "CompositorNodeSetAlpha"_ustr, CMP_NODE_SETALPHA);
   ntype.ui_name = "Set Alpha";
   ntype.ui_description = "Add an alpha channel to an image";
   ntype.enum_name_legacy = "SETALPHA";

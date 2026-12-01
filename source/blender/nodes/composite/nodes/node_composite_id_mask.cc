@@ -107,12 +107,12 @@ class IDMaskOperation : public NodeOperation {
     get_result("Alpha").set_single_value(mask);
   }
 
-  int get_index()
+  int get_index() const
   {
     return math::max(0, this->get_input("Index").get_single_value_default<int>());
   }
 
-  bool use_anti_aliasing()
+  bool use_anti_aliasing() const
   {
     return this->get_input("Anti-Alias").get_single_value_default<bool>();
   }
@@ -127,7 +127,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeIDMask"_ustr, CMP_NODE_ID_MASK);
+  cmp_node_type_base(ntype, "CompositorNodeIDMask"_ustr, CMP_NODE_ID_MASK);
   ntype.ui_name = "ID Mask";
   ntype.ui_description = "Create a matte from an object or material index pass";
   ntype.enum_name_legacy = "ID_MASK";

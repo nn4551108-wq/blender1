@@ -59,11 +59,11 @@ namespace deg {
 
 namespace {
 
-void depsgraph_geometry_tag_to_component(const ID *id, NodeType *component_type)
+void depsgraph_geometry_tag_to_component(const ID &id, NodeType &component_type)
 {
   const NodeType result = geometry_tag_to_component(id);
   if (result != NodeType::UNDEFINED) {
-    *component_type = result;
+    component_type = result;
   }
 }
 
@@ -72,11 +72,11 @@ bool is_selectable_data_id_type(const ID_Type id_type)
   return ELEM(id_type, ID_ME, ID_CU_LEGACY, ID_MB, ID_LT, ID_GD_LEGACY, ID_CV, ID_PT, ID_VO);
 }
 
-void depsgraph_select_tag_to_component_opcode(const ID *id,
-                                              NodeType *component_type,
-                                              OperationCode *operation_code)
+void depsgraph_select_tag_to_component_opcode(const ID &id,
+                                              NodeType &component_type,
+                                              OperationCode &operation_code)
 {
-  const ID_Type id_type = GS(id->name);
+  const ID_Type id_type = GS(id.name);
   if (id_type == ID_SCE) {
     /* We need to flush base flags to all objects in a scene since we
      * don't know which ones changed. However, we don't want to update
@@ -86,35 +86,35 @@ void depsgraph_select_tag_to_component_opcode(const ID *id,
      * TODO(sergey): We can introduce explicit exit operation which
      * does nothing and which is only used to cascade flush down the
      * road. */
-    *component_type = NodeType::LAYER_COLLECTIONS;
-    *operation_code = OperationCode::VIEW_LAYER_EVAL;
+    component_type = NodeType::LAYER_COLLECTIONS;
+    operation_code = OperationCode::VIEW_LAYER_EVAL;
   }
   else if (id_type == ID_OB) {
-    *component_type = NodeType::OBJECT_FROM_LAYER;
-    *operation_code = OperationCode::OBJECT_FROM_LAYER_ENTRY;
+    component_type = NodeType::OBJECT_FROM_LAYER;
+    operation_code = OperationCode::OBJECT_FROM_LAYER_ENTRY;
   }
   else if (is_selectable_data_id_type(id_type)) {
-    *component_type = NodeType::BATCH_CACHE;
-    *operation_code = OperationCode::GEOMETRY_SELECT_UPDATE;
+    component_type = NodeType::BATCH_CACHE;
+    operation_code = OperationCode::GEOMETRY_SELECT_UPDATE;
   }
   else {
-    *component_type = NodeType::COPY_ON_EVAL;
-    *operation_code = OperationCode::COPY_ON_EVAL;
+    component_type = NodeType::COPY_ON_EVAL;
+    operation_code = OperationCode::COPY_ON_EVAL;
   }
 }
 
-void depsgraph_base_flags_tag_to_component_opcode(const ID *id,
-                                                  NodeType *component_type,
-                                                  OperationCode *operation_code)
+void depsgraph_base_flags_tag_to_component_opcode(const ID &id,
+                                                  NodeType &component_type,
+                                                  OperationCode &operation_code)
 {
-  const ID_Type id_type = GS(id->name);
+  const ID_Type id_type = GS(id.name);
   if (id_type == ID_SCE) {
-    *component_type = NodeType::LAYER_COLLECTIONS;
-    *operation_code = OperationCode::VIEW_LAYER_EVAL;
+    component_type = NodeType::LAYER_COLLECTIONS;
+    operation_code = OperationCode::VIEW_LAYER_EVAL;
   }
   else if (id_type == ID_OB) {
-    *component_type = NodeType::OBJECT_FROM_LAYER;
-    *operation_code = OperationCode::OBJECT_BASE_FLAGS;
+    component_type = NodeType::OBJECT_FROM_LAYER;
+    operation_code = OperationCode::OBJECT_BASE_FLAGS;
   }
 }
 
@@ -126,29 +126,29 @@ OperationCode psysTagToOperationCode(IDRecalcFlag tag)
   return OperationCode::OPERATION;
 }
 
-void depsgraph_tag_to_component_opcode(const ID *id,
+void depsgraph_tag_to_component_opcode(const ID &id,
                                        IDRecalcFlag tag,
-                                       NodeType *component_type,
-                                       OperationCode *operation_code)
+                                       NodeType &component_type,
+                                       OperationCode &operation_code)
 {
-  const ID_Type id_type = GS(id->name);
-  *component_type = NodeType::UNDEFINED;
-  *operation_code = OperationCode::OPERATION;
+  const ID_Type id_type = GS(id.name);
+  component_type = NodeType::UNDEFINED;
+  operation_code = OperationCode::OPERATION;
   /* Special case for now, in the future we should get rid of this. */
   if (tag == 0) {
-    *component_type = NodeType::ID_REF;
-    *operation_code = OperationCode::OPERATION;
+    component_type = NodeType::ID_REF;
+    operation_code = OperationCode::OPERATION;
     return;
   }
   switch (tag) {
     case ID_RECALC_TRANSFORM:
-      *component_type = NodeType::TRANSFORM;
+      component_type = NodeType::TRANSFORM;
       break;
     case ID_RECALC_GEOMETRY:
       depsgraph_geometry_tag_to_component(id, component_type);
       break;
     case ID_RECALC_ANIMATION:
-      *component_type = NodeType::ANIMATION;
+      component_type = NodeType::ANIMATION;
       break;
     case ID_RECALC_PSYS_REDO:
     case ID_RECALC_PSYS_RESET:
@@ -160,18 +160,18 @@ void depsgraph_tag_to_component_opcode(const ID *id,
          *   component. Will be nice to get this unified with object,
          *   but we can survive for now with single exception here.
          *   Particles needs reconsideration anyway, */
-        *component_type = NodeType::PARTICLE_SETTINGS;
-        *operation_code = psysTagToOperationCode(tag);
+        component_type = NodeType::PARTICLE_SETTINGS;
+        operation_code = psysTagToOperationCode(tag);
       }
       else {
-        *component_type = NodeType::PARTICLE_SYSTEM;
+        component_type = NodeType::PARTICLE_SYSTEM;
       }
       break;
     case ID_RECALC_SYNC_TO_EVAL:
-      *component_type = NodeType::COPY_ON_EVAL;
+      component_type = NodeType::COPY_ON_EVAL;
       break;
     case ID_RECALC_SHADING:
-      *component_type = NodeType::SHADING;
+      component_type = NodeType::SHADING;
       break;
     case ID_RECALC_SELECT:
       depsgraph_select_tag_to_component_opcode(id, component_type, operation_code);
@@ -180,14 +180,14 @@ void depsgraph_tag_to_component_opcode(const ID *id,
       depsgraph_base_flags_tag_to_component_opcode(id, component_type, operation_code);
       break;
     case ID_RECALC_POINT_CACHE:
-      *component_type = NodeType::POINT_CACHE;
+      component_type = NodeType::POINT_CACHE;
       break;
     case ID_RECALC_EDITORS:
       /* There is no such node in depsgraph, this tag is to be handled
        * separately. */
       break;
     case ID_RECALC_SEQUENCER_STRIPS:
-      *component_type = NodeType::SEQUENCER;
+      component_type = NodeType::SEQUENCER;
       break;
     case ID_RECALC_FRAME_CHANGE:
     case ID_RECALC_AUDIO_FPS:
@@ -195,13 +195,13 @@ void depsgraph_tag_to_component_opcode(const ID *id,
     case ID_RECALC_AUDIO_MUTE:
     case ID_RECALC_AUDIO_LISTENER:
     case ID_RECALC_AUDIO:
-      *component_type = NodeType::AUDIO;
+      component_type = NodeType::AUDIO;
       break;
     case ID_RECALC_PARAMETERS:
-      *component_type = NodeType::PARAMETERS;
+      component_type = NodeType::PARAMETERS;
       break;
     case ID_RECALC_SOURCE:
-      *component_type = NodeType::PARAMETERS;
+      component_type = NodeType::PARAMETERS;
       break;
     case ID_RECALC_GEOMETRY_ALL_MODES:
     case ID_RECALC_ALL:
@@ -211,16 +211,16 @@ void depsgraph_tag_to_component_opcode(const ID *id,
     case ID_RECALC_TAG_FOR_UNDO:
       break; /* Must be ignored by depsgraph. */
     case ID_RECALC_NTREE_OUTPUT:
-      *component_type = NodeType::NTREE_OUTPUT;
-      *operation_code = OperationCode::NTREE_OUTPUT;
+      component_type = NodeType::NTREE_OUTPUT;
+      operation_code = OperationCode::NTREE_OUTPUT;
       break;
     case ID_RECALC_HIERARCHY:
-      *component_type = NodeType::HIERARCHY;
-      *operation_code = OperationCode::HIERARCHY;
+      component_type = NodeType::HIERARCHY;
+      operation_code = OperationCode::HIERARCHY;
       break;
     case ID_RECALC_COMPOSITOR:
-      *component_type = NodeType::COMPOSITOR;
-      *operation_code = OperationCode::COMPOSITOR_EVAL;
+      component_type = NodeType::COMPOSITOR;
+      operation_code = OperationCode::COMPOSITOR_EVAL;
       break;
 
     case ID_RECALC_PROVISION_28:
@@ -235,7 +235,7 @@ void depsgraph_tag_to_component_opcode(const ID *id,
 }
 
 void id_tag_update_ntree_special(
-    Main *bmain, Depsgraph *graph, ID *id, uint flags, eUpdateSource update_source)
+    Main *bmain, Depsgraph *graph, ID &id, uint flags, eUpdateSource update_source)
 {
   bNodeTree *ntree = bke::node_tree_from_id(id);
   if (ntree == nullptr) {
@@ -244,42 +244,42 @@ void id_tag_update_ntree_special(
   graph_id_tag_update(bmain, graph, &ntree->id, flags, update_source);
 }
 
-void depsgraph_update_editors_tag(Main *bmain, Depsgraph *graph, ID *id)
+void depsgraph_update_editors_tag(Main *bmain, Depsgraph &graph, ID *id)
 {
   /* NOTE: We handle this immediately, without delaying anything, to be
    * sure we don't cause threading issues with OpenGL. */
   /* TODO(sergey): Make sure this works for evaluated data-blocks as well. */
   DEGEditorUpdateContext update_ctx = {nullptr};
   update_ctx.bmain = bmain;
-  update_ctx.depsgraph = reinterpret_cast<::blender::Depsgraph *>(graph);
-  update_ctx.scene = graph->scene;
-  update_ctx.view_layer = graph->view_layer;
-  deg_editors_id_update(&update_ctx, id);
+  update_ctx.depsgraph = reinterpret_cast<::blender::Depsgraph *>(&graph);
+  update_ctx.scene = graph.scene;
+  update_ctx.view_layer = graph.view_layer;
+  deg_editors_id_update(update_ctx, id);
 }
 
-void depsgraph_id_tag_copy_on_write(Depsgraph *graph, IDNode *id_node, eUpdateSource update_source)
+void depsgraph_id_tag_copy_on_write(Depsgraph *graph, IDNode &id_node, eUpdateSource update_source)
 {
-  ComponentNode *cow_comp = id_node->find_component(NodeType::COPY_ON_EVAL);
+  ComponentNode *cow_comp = id_node.find_component(NodeType::COPY_ON_EVAL);
   if (cow_comp == nullptr) {
-    BLI_assert(!deg_eval_copy_is_needed(GS(id_node->id_orig->name)));
+    BLI_assert(!deg_eval_copy_is_needed(GS(id_node.id_orig->name)));
     return;
   }
   cow_comp->tag_update(graph, update_source);
 }
 
 void depsgraph_tag_component(Depsgraph *graph,
-                             IDNode *id_node,
+                             IDNode &id_node,
                              NodeType component_type,
                              OperationCode operation_code,
                              eUpdateSource update_source)
 {
-  ComponentNode *component_node = id_node->find_component(component_type);
+  ComponentNode *component_node = id_node.find_component(component_type);
   /* NOTE: Animation component might not be existing yet (which happens when adding new driver or
    * adding a new keyframe), so the required copy-on-evaluation tag needs to be taken care
    * explicitly here. */
   if (component_node == nullptr) {
     if (component_type == NodeType::ANIMATION) {
-      id_node->is_cow_explicitly_tagged = true;
+      id_node.is_cow_explicitly_tagged = true;
       depsgraph_id_tag_copy_on_write(graph, id_node, update_source);
     }
     return;
@@ -294,11 +294,11 @@ void depsgraph_tag_component(Depsgraph *graph,
     }
   }
   /* If component depends on copy-on-evaluation, tag it as well. */
-  if (component_node->need_tag_cow_before_update(IDRecalcFlag(id_node->id_cow->recalc))) {
+  if (component_node->need_tag_cow_before_update(IDRecalcFlag(id_node.id_cow->recalc))) {
     depsgraph_id_tag_copy_on_write(graph, id_node, update_source);
   }
   if (component_type == NodeType::COPY_ON_EVAL) {
-    id_node->is_cow_explicitly_tagged = true;
+    id_node.is_cow_explicitly_tagged = true;
   }
 }
 
@@ -313,8 +313,8 @@ void deg_graph_id_tag_legacy_compat(
   if (ELEM(tag, ID_RECALC_GEOMETRY, 0)) {
     switch (GS(id->name)) {
       case ID_OB: {
-        Object *object = id_cast<Object *>(id);
-        ID *data_id = object->data;
+        Object &object = *id_cast<Object *>(id);
+        ID *data_id = object.data;
         if (data_id != nullptr) {
           graph_id_tag_update(bmain, depsgraph, data_id, 0, update_source);
         }
@@ -324,9 +324,9 @@ void deg_graph_id_tag_legacy_compat(
        * way to chain geometry evaluation to them, so we don't need extra
        * tagging here. */
       case ID_ME: {
-        Mesh *mesh = id_cast<Mesh *>(id);
-        if (mesh->key != nullptr) {
-          ID *key_id = &mesh->key->id;
+        Mesh &mesh = *id_cast<Mesh *>(id);
+        if (mesh.key != nullptr) {
+          ID *key_id = &mesh.key->id;
           if (key_id != nullptr) {
             graph_id_tag_update(bmain, depsgraph, key_id, 0, update_source);
           }
@@ -334,9 +334,9 @@ void deg_graph_id_tag_legacy_compat(
         break;
       }
       case ID_LT: {
-        Lattice *lattice = id_cast<Lattice *>(id);
-        if (lattice->key != nullptr) {
-          ID *key_id = &lattice->key->id;
+        Lattice &lattice = *id_cast<Lattice *>(id);
+        if (lattice.key != nullptr) {
+          ID *key_id = &lattice.key->id;
           if (key_id != nullptr) {
             graph_id_tag_update(bmain, depsgraph, key_id, 0, update_source);
           }
@@ -344,9 +344,9 @@ void deg_graph_id_tag_legacy_compat(
         break;
       }
       case ID_CU_LEGACY: {
-        Curve *curve = id_cast<Curve *>(id);
-        if (curve->key != nullptr) {
-          ID *key_id = &curve->key->id;
+        Curve &curve = *id_cast<Curve *>(id);
+        if (curve.key != nullptr) {
+          ID *key_id = &curve.key->id;
           if (key_id != nullptr) {
             graph_id_tag_update(bmain, depsgraph, key_id, 0, update_source);
           }
@@ -368,14 +368,14 @@ void graph_id_tag_update_single_flag(Main *bmain,
 {
   if (tag == ID_RECALC_EDITORS) {
     if (graph != nullptr && graph->is_active) {
-      depsgraph_update_editors_tag(bmain, graph, id);
+      depsgraph_update_editors_tag(bmain, *graph, id);
     }
     return;
   }
   /* Get description of what is to be tagged. */
   NodeType component_type;
   OperationCode operation_code;
-  depsgraph_tag_to_component_opcode(id, tag, &component_type, &operation_code);
+  depsgraph_tag_to_component_opcode(*id, tag, component_type, operation_code);
   /* Check whether we've got something to tag. */
   if (component_type == NodeType::UNDEFINED) {
     /* Given ID does not support tag. */
@@ -389,9 +389,8 @@ void graph_id_tag_update_single_flag(Main *bmain,
     return;
   }
   /* Tag ID recalc flag. */
-  DepsNodeFactory *factory = type_get_factory(component_type);
-  BLI_assert(factory != nullptr);
-  id_node->id_cow->recalc |= factory->id_recalc_tag();
+  DepsNodeFactory &factory = *type_get_factory(component_type);
+  id_node->id_cow->recalc |= factory.id_recalc_tag();
   /* A frame change is a time update, even when the legacy tag API reports it as a user edit. */
   const eUpdateSource operation_update_source = tag == ID_RECALC_FRAME_CHANGE ?
                                                     DEG_UPDATE_SOURCE_TIME :
@@ -402,7 +401,7 @@ void graph_id_tag_update_single_flag(Main *bmain,
   }
   else {
     depsgraph_tag_component(
-        graph, id_node, component_type, operation_code, operation_update_source);
+        graph, *id_node, component_type, operation_code, operation_update_source);
   }
   /* TODO(sergey): Get rid of this once all areas are using proper data ID
    * for tagging. */
@@ -443,7 +442,7 @@ int deg_recalc_flags_for_legacy_zero()
                            ID_RECALC_SOURCE | ID_RECALC_EDITORS | ID_RECALC_PROVISION_ALL);
 }
 
-int deg_recalc_flags_effective(Depsgraph *graph, uint flags)
+int deg_recalc_flags_effective(const Depsgraph *graph, uint flags)
 {
   if (graph != nullptr) {
     if (!graph->is_active) {
@@ -525,27 +524,27 @@ void deg_graph_tag_parameters_if_needed(Main *bmain,
   graph_id_tag_update_single_flag(bmain, graph, id, id_node, ID_RECALC_PARAMETERS, update_source);
 }
 
-void graph_tag_on_visible_update(Depsgraph *graph, const bool do_time)
+void graph_tag_on_visible_update(Depsgraph &graph, const bool do_time)
 {
-  graph->need_tag_id_on_graph_visibility_update = true;
-  graph->need_tag_id_on_graph_visibility_time_update |= do_time;
+  graph.need_tag_id_on_graph_visibility_update = true;
+  graph.need_tag_id_on_graph_visibility_time_update |= do_time;
 }
 
 } /* namespace */
 
-void graph_tag_ids_for_visible_update(Depsgraph *graph)
+void graph_tag_ids_for_visible_update(Depsgraph &graph)
 {
-  if (!graph->need_tag_id_on_graph_visibility_update) {
+  if (!graph.need_tag_id_on_graph_visibility_update) {
     return;
   }
 
-  const bool do_time = graph->need_tag_id_on_graph_visibility_time_update;
-  Main *bmain = graph->bmain;
+  const bool do_time = graph.need_tag_id_on_graph_visibility_time_update;
+  Main *bmain = graph.bmain;
 
   /* NOTE: It is possible to have this function called with `do_time=false` first and later (prior
    * to evaluation though) with `do_time=true`. This means early output checks should be aware of
    * this. */
-  for (deg::IDNode *id_node : graph->id_nodes) {
+  for (deg::IDNode *id_node : graph.id_nodes) {
     const ID_Type id_type = GS(id_node->id_orig->name);
 
     if (!id_node->visible_components_mask) {
@@ -554,7 +553,7 @@ void graph_tag_ids_for_visible_update(Depsgraph *graph)
       continue;
     }
     uint flags = 0;
-    if (!deg::deg_eval_copy_is_expanded(id_node->id_cow)) {
+    if (!deg::deg_eval_copy_is_expanded(*id_node->id_cow)) {
       flags |= ID_RECALC_SYNC_TO_EVAL;
       if (do_time) {
         if (BKE_animdata_from_id(id_node->id_orig) != nullptr) {
@@ -583,11 +582,11 @@ void graph_tag_ids_for_visible_update(Depsgraph *graph)
      * have just been copied.
      * This helps preserve cached image draw data for the compositor. */
     if (ID_TYPE_USE_COPY_ON_EVAL(id_type) || flags != 0) {
-      graph_id_tag_update(bmain, graph, id_node->id_orig, flags, DEG_UPDATE_SOURCE_VISIBILITY);
+      graph_id_tag_update(bmain, &graph, id_node->id_orig, flags, DEG_UPDATE_SOURCE_VISIBILITY);
     }
     if (id_type == ID_SCE) {
       /* Make sure collection properties are up to date. */
-      id_node->tag_update(graph, DEG_UPDATE_SOURCE_VISIBILITY);
+      id_node->tag_update(&graph, DEG_UPDATE_SOURCE_VISIBILITY);
     }
     /* Now when ID is updated to the new visibility state, prevent it from
      * being re-tagged again. Simplest way to do so is to pretend that it
@@ -601,21 +600,21 @@ void graph_tag_ids_for_visible_update(Depsgraph *graph)
     id_node->previously_visible_components_mask = id_node->visible_components_mask;
   }
 
-  graph->need_tag_id_on_graph_visibility_update = false;
-  graph->need_tag_id_on_graph_visibility_time_update = false;
+  graph.need_tag_id_on_graph_visibility_update = false;
+  graph.need_tag_id_on_graph_visibility_time_update = false;
 }
 
-NodeType geometry_tag_to_component(const ID *id)
+NodeType geometry_tag_to_component(const ID &id)
 {
-  const ID_Type id_type = GS(id->name);
+  const ID_Type id_type = GS(id.name);
   switch (id_type) {
     case ID_OB: {
-      const Object *object = id_cast<Object *>(const_cast<ID *>(id));
-      switch (object->type) {
+      const Object &object = *id_cast<Object *>(const_cast<ID *>(&id));
+      switch (object.type) {
         /* Empties don't contain original geometry, but can have evaluated geometry if there are
          * modifiers. */
         case OB_EMPTY: {
-          if (!BLI_listbase_is_empty(&object->modifiers)) {
+          if (!BLI_listbase_is_empty(object.modifiers)) {
             return NodeType::GEOMETRY;
           }
           break;
@@ -666,20 +665,20 @@ NodeType geometry_tag_to_component(const ID *id)
   return NodeType::UNDEFINED;
 }
 
-void id_tag_update(Main *bmain, ID *id, uint flags, eUpdateSource update_source)
+void id_tag_update(Main *bmain, ID &id, uint flags, eUpdateSource update_source)
 {
-  graph_id_tag_update(bmain, nullptr, id, flags, update_source);
+  graph_id_tag_update(bmain, nullptr, &id, flags, update_source);
   for (deg::Depsgraph *depsgraph : deg::get_all_registered_graphs(bmain)) {
-    graph_id_tag_update(bmain, depsgraph, id, flags, update_source);
+    graph_id_tag_update(bmain, depsgraph, &id, flags, update_source);
   }
 
   if (update_source & DEG_UPDATE_SOURCE_USER_EDIT) {
-    BKE_lib_override_id_tag_on_deg_tag_from_user(id);
+    BKE_lib_override_id_tag_on_deg_tag_from_user(&id);
   }
 
   /* Accumulate all tags for an ID between two undo steps, so they can be
    * replayed for undo. */
-  id->recalc_after_undo_push |= deg_recalc_flags_effective(nullptr, flags);
+  id.recalc_after_undo_push |= deg_recalc_flags_effective(nullptr, flags);
 }
 
 /* IDs that are not covered by the copy-on-evaluation system track updates by storing a runtime
@@ -695,12 +694,12 @@ void id_tag_update(Main *bmain, ID *id, uint flags, eUpdateSource update_source)
  * which could be perceived as no update even though the ID was recreated entirely.
  *
  * Only Image IDs are considered for now, but other IDs could be supported if needed. */
-static void set_id_update_count(ID *id)
+static void set_id_update_count(ID &id)
 {
-  if (GS(id->name) == ID_IM) {
-    Image *image = reinterpret_cast<Image *>(id);
+  if (GS(id.name) == ID_IM) {
+    Image &image = reinterpret_cast<Image &>(id);
     static std::atomic<uint64_t> global_image_update_count = 0;
-    image->runtime->update_count = global_image_update_count.fetch_add(1) + 1;
+    image.runtime->update_count = global_image_update_count.fetch_add(1) + 1;
   }
 }
 
@@ -725,7 +724,7 @@ void graph_id_tag_update(
            update_source_as_string(update_source));
   }
 
-  set_id_update_count(id);
+  set_id_update_count(*id);
 
   IDNode *id_node = (graph != nullptr) ? graph->find_id_node(id) : nullptr;
   if (graph != nullptr) {
@@ -751,11 +750,11 @@ void graph_id_tag_update(
   }
   uint current_flag = flags;
   while (current_flag != 0) {
-    IDRecalcFlag tag = IDRecalcFlag(1 << bitscan_forward_clear_uint(&current_flag));
+    IDRecalcFlag tag = IDRecalcFlag(1 << bitscan_forward_clear_uint(current_flag));
     graph_id_tag_update_single_flag(bmain, graph, id, id_node, tag, update_source);
   }
   /* Special case for nested node tree data-blocks. */
-  id_tag_update_ntree_special(bmain, graph, id, flags, update_source);
+  id_tag_update_ntree_special(bmain, graph, *id, flags, update_source);
   /* Direct update tags means that something outside of simulated/cached
    * physics did change and that cache is to be invalidated.
    * This is only needed if data changes. If it's just a drawing, we keep the
@@ -857,7 +856,7 @@ void DEG_id_tag_update_ex(Main *bmain, ID *id, uint flags)
     /* Ideally should not happen, but old depsgraph allowed this. */
     return;
   }
-  deg::id_tag_update(bmain, id, flags, deg::DEG_UPDATE_SOURCE_USER_EDIT);
+  deg::id_tag_update(bmain, *id, flags, deg::DEG_UPDATE_SOURCE_USER_EDIT);
 }
 
 void DEG_id_tag_update_for_side_effect_request(Depsgraph *depsgraph, ID *id, uint flags)
@@ -884,8 +883,8 @@ void DEG_time_tag_update(Main *bmain)
 
 void DEG_graph_time_tag_update(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->tag_time_source();
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.tag_time_source();
 }
 
 void DEG_graph_id_type_tag(Depsgraph *depsgraph, short id_type)
@@ -900,8 +899,8 @@ void DEG_graph_id_type_tag(Depsgraph *depsgraph, short id_type)
     DEG_graph_id_type_tag(depsgraph, ID_SCE);
   }
   const int id_type_index = BKE_idtype_idcode_to_index(id_type);
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->id_type_updated[id_type_index] = 1;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.id_type_updated[id_type_index] = 1;
 }
 
 void DEG_id_type_tag(Main *bmain, short id_type)
@@ -913,27 +912,27 @@ void DEG_id_type_tag(Main *bmain, short id_type)
 
 void DEG_graph_tag_on_visible_update(Depsgraph *depsgraph, const bool do_time)
 {
-  deg::Depsgraph *graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg::Depsgraph &graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
   deg::graph_tag_on_visible_update(graph, do_time);
 }
 
 void DEG_tag_on_visible_update(Main *bmain, const bool do_time)
 {
   for (deg::Depsgraph *depsgraph : deg::get_all_registered_graphs(bmain)) {
-    deg::graph_tag_on_visible_update(depsgraph, do_time);
+    deg::graph_tag_on_visible_update(*depsgraph, do_time);
   }
 }
 
 void DEG_enable_editors_update(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  graph->use_editors_update = true;
+  deg::Depsgraph &graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  graph.use_editors_update = true;
 }
 
 void DEG_editors_update(Depsgraph *depsgraph, bool time)
 {
-  deg::Depsgraph *graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  if (!graph->use_editors_update) {
+  const deg::Depsgraph &graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  if (!graph.use_editors_update) {
     return;
   }
 
@@ -947,12 +946,12 @@ void DEG_editors_update(Depsgraph *depsgraph, bool time)
   update_ctx.depsgraph = depsgraph;
   update_ctx.scene = scene;
   update_ctx.view_layer = view_layer;
-  deg::deg_editors_scene_update(&update_ctx, updated);
+  deg::deg_editors_scene_update(update_ctx, updated);
 }
 
-static void deg_graph_clear_id_recalc_flags(ID *id)
+static void deg_graph_clear_id_recalc_flags(ID &id)
 {
-  id->recalc &= ~ID_RECALC_ALL;
+  id.recalc &= ~ID_RECALC_ALL;
   bNodeTree *ntree = bke::node_tree_from_id(id);
   /* Clear embedded node trees too. */
   if (ntree) {
@@ -982,9 +981,9 @@ void DEG_ids_clear_recalc(Depsgraph *depsgraph, const bool backup)
     for (deg::ComponentNode *component_node : id_node->components.values()) {
       component_node->is_user_modified = false;
     }
-    deg_graph_clear_id_recalc_flags(id_node->id_cow);
+    deg_graph_clear_id_recalc_flags(*id_node->id_cow);
     if (deg_graph->is_active) {
-      deg_graph_clear_id_recalc_flags(id_node->id_orig);
+      deg_graph_clear_id_recalc_flags(*id_node->id_orig);
     }
   }
 
@@ -1000,19 +999,19 @@ void DEG_ids_clear_recalc(Depsgraph *depsgraph, const bool backup)
 
 void DEG_ids_restore_recalc(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
 
-  for (deg::IDNode *id_node : deg_graph->id_nodes) {
+  for (deg::IDNode *id_node : deg_graph.id_nodes) {
     id_node->id_cow->recalc |= id_node->id_cow_recalc_backup;
     id_node->id_cow_recalc_backup = 0;
   }
 
   for (const int64_t i : IndexRange(INDEX_ID_MAX)) {
-    if (deg_graph->id_type_updated_backup[i] != 0) {
-      deg_graph->id_type_updated[i] = 1;
+    if (deg_graph.id_type_updated_backup[i] != 0) {
+      deg_graph.id_type_updated[i] = 1;
     }
   }
-  memset(deg_graph->id_type_updated_backup, 0, sizeof(deg_graph->id_type_updated_backup));
+  memset(deg_graph.id_type_updated_backup, 0, sizeof(deg_graph.id_type_updated_backup));
 }
 
 }  // namespace blender

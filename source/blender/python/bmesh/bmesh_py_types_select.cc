@@ -39,7 +39,7 @@ static PyObject *bpy_bmeditselseq_active_get(BPy_BMEditSelSeq *self, void * /*cl
   BPY_BM_CHECK_OBJ(self);
 
   if ((ese = self->bm->selected.last())) {
-    return BPy_BMElem_CreatePyObject(self->bm, &ese->ele->head);
+    return BPy_BMElem_CreatePyObject(self->bm, ese->ele->head);
   }
 
   Py_RETURN_NONE;
@@ -63,7 +63,7 @@ PyDoc_STRVAR(
 static PyObject *bpy_bmeditselseq_validate(BPy_BMEditSelSeq *self)
 {
   BPY_BM_CHECK_OBJ(self);
-  BM_select_history_validate(self->bm);
+  BM_select_history_validate(*self->bm);
   Py_RETURN_NONE;
 }
 
@@ -76,7 +76,7 @@ PyDoc_STRVAR(
 static PyObject *bpy_bmeditselseq_clear(BPy_BMEditSelSeq *self)
 {
   BPY_BM_CHECK_OBJ(self);
-  BM_select_history_clear(self->bm);
+  BM_select_history_clear(*self->bm);
   Py_RETURN_NONE;
 }
 
@@ -104,7 +104,7 @@ static PyObject *bpy_bmeditselseq_add(BPy_BMEditSelSeq *self, BPy_BMElem *value)
 
   BPY_BM_CHECK_SOURCE_OBJ(self->bm, error_prefix, value);
 
-  BM_select_history_store(self->bm, value->ele);
+  BM_select_history_store(*self->bm, value->ele);
 
   Py_RETURN_NONE;
 }
@@ -133,7 +133,7 @@ static PyObject *bpy_bmeditselseq_remove(BPy_BMEditSelSeq *self, BPy_BMElem *val
 
   BPY_BM_CHECK_SOURCE_OBJ(self->bm, error_prefix, value);
 
-  if (BM_select_history_remove(self->bm, value->ele) == false) {
+  if (BM_select_history_remove(*self->bm, value->ele) == false) {
     PyErr_Format(PyExc_ValueError, "%s: element not found in selection history", error_prefix);
     return nullptr;
   }
@@ -167,7 +167,7 @@ static PyObject *bpy_bmeditselseq_discard(BPy_BMEditSelSeq *self, BPy_BMElem *va
 
   BPY_BM_CHECK_SOURCE_OBJ(self->bm, error_prefix, value);
 
-  BM_select_history_remove(self->bm, value->ele);
+  BM_select_history_remove(*self->bm, value->ele);
 
   Py_RETURN_NONE;
 }
@@ -236,7 +236,7 @@ static PyObject *bpy_bmeditselseq_subscript_int(BPy_BMEditSelSeq *self, Py_ssize
   }
 
   if (ese) {
-    return BPy_BMElem_CreatePyObject(self->bm, &ese->ele->head);
+    return BPy_BMElem_CreatePyObject(self->bm, ese->ele->head);
   }
 
   PyErr_Format(PyExc_IndexError, "BMElemSeq[index]: index %d out of range", keynum);
@@ -266,7 +266,7 @@ static PyObject *bpy_bmeditselseq_subscript_slice(BPy_BMEditSelSeq *self,
 
   /* Add items until stop. */
   for (; ese; ese = ese->next) {
-    PyList_APPEND(list, BPy_BMElem_CreatePyObject(self->bm, &ese->ele->head));
+    PyList_APPEND(list, BPy_BMElem_CreatePyObject(self->bm, ese->ele->head));
     count++;
     if (count == stop) {
       break;
@@ -287,27 +287,27 @@ static PyObject *bpy_bmeditselseq_subscript(BPy_BMEditSelSeq *self, PyObject *ke
     return bpy_bmeditselseq_subscript_int(self, i);
   }
   if (PySlice_Check(key)) {
-    PySliceObject *key_slice = reinterpret_cast<PySliceObject *>(key);
+    PySliceObject &key_slice = *reinterpret_cast<PySliceObject *>(key);
     Py_ssize_t step = 1;
 
-    if (key_slice->step != Py_None && !_PyEval_SliceIndex(key_slice->step, &step)) {
+    if (key_slice.step != Py_None && !_PyEval_SliceIndex(key_slice.step, &step)) {
       return nullptr;
     }
     if (step != 1) {
       PyErr_SetString(PyExc_TypeError, "BMElemSeq[slice]: slice steps not supported");
       return nullptr;
     }
-    if (key_slice->start == Py_None && key_slice->stop == Py_None) {
+    if (key_slice.start == Py_None && key_slice.stop == Py_None) {
       return bpy_bmeditselseq_subscript_slice(self, 0, PY_SSIZE_T_MAX);
     }
 
     Py_ssize_t start = 0, stop = PY_SSIZE_T_MAX;
 
     /* avoid PySlice_GetIndicesEx because it needs to know the length ahead of time. */
-    if (key_slice->start != Py_None && !_PyEval_SliceIndex(key_slice->start, &start)) {
+    if (key_slice.start != Py_None && !_PyEval_SliceIndex(key_slice.start, &start)) {
       return nullptr;
     }
-    if (key_slice->stop != Py_None && !_PyEval_SliceIndex(key_slice->stop, &stop)) {
+    if (key_slice.stop != Py_None && !_PyEval_SliceIndex(key_slice.stop, &stop)) {
       return nullptr;
     }
 
@@ -343,9 +343,9 @@ static int bpy_bmeditselseq_contains(BPy_BMEditSelSeq *self, PyObject *value)
     return 0;
   }
 
-  BPy_BMElem *value_bm_ele = reinterpret_cast<BPy_BMElem *>(value);
-  if (value_bm_ele->bm == self->bm) {
-    return BM_select_history_check(self->bm, value_bm_ele->ele);
+  const BPy_BMElem &value_bm_ele = *reinterpret_cast<BPy_BMElem *>(value);
+  if (value_bm_ele.bm == self->bm) {
+    return BM_select_history_check(*self->bm, value_bm_ele.ele);
   }
 
   return 0;
@@ -379,7 +379,7 @@ static PyObject *bpy_bmeditselseq_iter(BPy_BMEditSelSeq *self)
   BPy_BMEditSelIter *py_iter;
 
   BPY_BM_CHECK_OBJ(self);
-  py_iter = reinterpret_cast<BPy_BMEditSelIter *>(BPy_BMEditSelIter_CreatePyObject(self->bm));
+  py_iter = reinterpret_cast<BPy_BMEditSelIter *>(&BPy_BMEditSelIter_CreatePyObject(self->bm));
   py_iter->ese = self->bm->selected.first();
   return reinterpret_cast<PyObject *>(py_iter);
 }
@@ -393,26 +393,26 @@ static PyObject *bpy_bmeditseliter_next(BPy_BMEditSelIter *self)
   }
 
   self->ese = ese->next;
-  return BPy_BMElem_CreatePyObject(self->bm, &ese->ele->head);
+  return BPy_BMElem_CreatePyObject(self->bm, ese->ele->head);
 }
 
 PyTypeObject BPy_BMEditSelSeq_Type;
 PyTypeObject BPy_BMEditSelIter_Type;
 
-PyObject *BPy_BMEditSel_CreatePyObject(BMesh *bm)
+PyObject &BPy_BMEditSel_CreatePyObject(BMesh *bm)
 {
-  BPy_BMEditSelSeq *self = PyObject_New(BPy_BMEditSelSeq, &BPy_BMEditSelSeq_Type);
-  self->bm = bm;
+  BPy_BMEditSelSeq &self = *PyObject_New(BPy_BMEditSelSeq, &BPy_BMEditSelSeq_Type);
+  self.bm = bm;
   /* caller must initialize 'iter' member */
-  return reinterpret_cast<PyObject *>(self);
+  return reinterpret_cast<PyObject &>(self);
 }
 
-PyObject *BPy_BMEditSelIter_CreatePyObject(BMesh *bm)
+PyObject &BPy_BMEditSelIter_CreatePyObject(BMesh *bm)
 {
-  BPy_BMEditSelIter *self = PyObject_New(BPy_BMEditSelIter, &BPy_BMEditSelIter_Type);
-  self->bm = bm;
+  BPy_BMEditSelIter &self = *PyObject_New(BPy_BMEditSelIter, &BPy_BMEditSelIter_Type);
+  self.bm = bm;
   /* caller must initialize 'iter' member */
-  return reinterpret_cast<PyObject *>(self);
+  return reinterpret_cast<PyObject &>(self);
 }
 
 void BPy_BM_init_types_select()
@@ -470,7 +470,7 @@ int BPy_BMEditSel_Assign(BPy_BMesh *self, PyObject *value)
                                 value,
                                 0,
                                 PY_SSIZE_T_MAX,
-                                &value_num,
+                                value_num,
                                 BM_VERT | BM_EDGE | BM_FACE,
                                 true,
                                 true,
@@ -480,10 +480,10 @@ int BPy_BMEditSel_Assign(BPy_BMesh *self, PyObject *value)
     return -1;
   }
 
-  BM_select_history_clear(bm);
+  BM_select_history_clear(*bm);
 
   for (Py_ssize_t i = 0; i < value_num; i++) {
-    BM_select_history_store_notest(bm, value_array[i]);
+    BM_select_history_store_notest(*bm, value_array[i]);
   }
 
   PyMem_FREE(value_array);

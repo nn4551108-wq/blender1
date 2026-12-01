@@ -67,38 +67,38 @@ namespace Freestyle {
 
 const char *BlenderStrokeRenderer::uvNames[] = {"along_stroke", "along_stroke_tips"};
 
-BlenderStrokeRenderer::BlenderStrokeRenderer(blender::Render *re, int render_count)
+BlenderStrokeRenderer::BlenderStrokeRenderer(blender::Render &re, int render_count)
 {
   using namespace blender;
 
-  freestyle_bmain = blender::BKE_main_new();
+  freestyle_bmain = &blender::BKE_main_new();
 
   /* NOTE(@sergey): We use the same window manager for freestyle `bmain` as real `bmain` uses.
    * This is needed because freestyle's `bmain` could be used to tag scenes for update,
    * which implies call of #ED_render_scene_update in some cases and that function
    * requires proper window manager to present. */
-  freestyle_bmain->wm = re->main->wm;
+  freestyle_bmain->wm = re.main->wm;
 
   // for stroke mesh generation
-  _width = re->winx;
-  _height = re->winy;
+  _width = re.winx;
+  _height = re.winy;
 
-  old_scene = re->scene;
+  old_scene = re.scene;
 
   char name[MAX_ID_NAME - 2];
-  SNPRINTF(name, "FRS%d_%s", render_count, re->scene->id.name + 2);
-  freestyle_scene = BKE_scene_add(freestyle_bmain, name);
+  SNPRINTF(name, "FRS%d_%s", render_count, re.scene->id.name + 2);
+  freestyle_scene = &BKE_scene_add(freestyle_bmain, name);
   freestyle_scene->r.cfra = old_scene->r.cfra;
   freestyle_scene->r.mode = old_scene->r.mode & ~(R_EDGE_FRS | R_BORDER);
-  freestyle_scene->r.xsch = re->rectx;    // old_scene->r.xsch
-  freestyle_scene->r.ysch = re->recty;    // old_scene->r.ysch
+  freestyle_scene->r.xsch = re.rectx;     // old_scene->r.xsch
+  freestyle_scene->r.ysch = re.recty;     // old_scene->r.ysch
   freestyle_scene->r.xasp = 1.0f;         // old_scene->r.xasp;
   freestyle_scene->r.yasp = 1.0f;         // old_scene->r.yasp;
   freestyle_scene->r.size = 100;          // old_scene->r.size
   freestyle_scene->r.color_mgt_flag = 0;  // old_scene->r.color_mgt_flag;
   freestyle_scene->r.scemode = (old_scene->r.scemode &
                                 ~(R_SINGLE_LAYER | R_NO_FRAME_UPDATE | R_MULTIVIEW)) &
-                               (re->r.scemode);
+                               (re.r.scemode);
   freestyle_scene->r.flag = old_scene->r.flag;
   freestyle_scene->r.threads = old_scene->r.threads;
   freestyle_scene->r.border.xmin = old_scene->r.border.xmin;
@@ -116,14 +116,14 @@ BlenderStrokeRenderer::BlenderStrokeRenderer(blender::Render *re, int render_cou
 
   // Copy ID properties, including Cycles render properties
   if (old_scene->id.properties) {
-    freestyle_scene->id.properties = IDP_CopyProperty_ex(old_scene->id.properties, 0);
+    freestyle_scene->id.properties = &IDP_CopyProperty_ex(old_scene->id.properties, 0);
   }
   if (old_scene->id.system_properties) {
-    freestyle_scene->id.system_properties = IDP_CopyProperty_ex(old_scene->id.system_properties,
-                                                                0);
+    freestyle_scene->id.system_properties = &IDP_CopyProperty_ex(old_scene->id.system_properties,
+                                                                 0);
   }
   // Copy eevee render settings.
-  BKE_scene_copy_data_eevee(freestyle_scene, old_scene);
+  BKE_scene_copy_data_eevee(*freestyle_scene, *old_scene);
 
   /* Render with transparent background. */
   freestyle_scene->r.alphamode = R_ALPHAPREMUL;
@@ -132,39 +132,39 @@ BlenderStrokeRenderer::BlenderStrokeRenderer(blender::Render *re, int render_cou
     printf("%s: %d thread(s)\n", __func__, BKE_render_num_threads(&freestyle_scene->r));
   }
 
-  BKE_scene_set_background(freestyle_bmain, freestyle_scene);
+  BKE_scene_set_background(*freestyle_bmain, *freestyle_scene);
 
   // Scene layer.
-  ViewLayer *view_layer = (ViewLayer *)freestyle_scene->view_layers.first_;
-  view_layer->layflag = SCE_LAY_SOLID;
+  ViewLayer &view_layer = *(ViewLayer *)freestyle_scene->view_layers.first_;
+  view_layer.layflag = SCE_LAY_SOLID;
 
   // Camera
-  Object *object_camera = BKE_object_add(
-      freestyle_bmain, freestyle_scene, view_layer, OB_CAMERA, nullptr);
+  Object &object_camera = *BKE_object_add(
+      freestyle_bmain, freestyle_scene, &view_layer, OB_CAMERA, nullptr);
 
-  Camera *camera = (Camera *)object_camera->data;
-  camera->type = CAM_ORTHO;
-  camera->ortho_scale = max(re->rectx, re->recty);
-  camera->clip_start = 0.1f;
-  camera->clip_end = 100.0f;
+  Camera &camera = *(Camera *)object_camera.data;
+  camera.type = CAM_ORTHO;
+  camera.ortho_scale = max(re.rectx, re.recty);
+  camera.clip_start = 0.1f;
+  camera.clip_end = 100.0f;
 
   _z_delta = 0.00001f;
-  _z = camera->clip_start + _z_delta;
+  _z = camera.clip_start + _z_delta;
 
-  object_camera->loc[0] = re->disprect.xmin + 0.5f * re->rectx;
-  object_camera->loc[1] = re->disprect.ymin + 0.5f * re->recty;
-  object_camera->loc[2] = 1.0f;
+  object_camera.loc[0] = re.disprect.xmin + 0.5f * re.rectx;
+  object_camera.loc[1] = re.disprect.ymin + 0.5f * re.recty;
+  object_camera.loc[2] = 1.0f;
 
-  freestyle_scene->camera = object_camera;
+  freestyle_scene->camera = &object_camera;
 
   // Reset serial mesh ID (used for BlenderStrokeRenderer::NewMesh())
   _mesh_id = 0xffffffff;
 
   // Depsgraph
-  freestyle_depsgraph = DEG_graph_new(
-      freestyle_bmain, freestyle_scene, view_layer, DAG_EVAL_RENDER);
+  freestyle_depsgraph = &DEG_graph_new(
+      freestyle_bmain, freestyle_scene, &view_layer, DAG_EVAL_RENDER);
   DEG_graph_id_tag_update(freestyle_bmain, freestyle_depsgraph, &freestyle_scene->id, 0);
-  DEG_graph_id_tag_update(freestyle_bmain, freestyle_depsgraph, &object_camera->id, 0);
+  DEG_graph_id_tag_update(freestyle_bmain, freestyle_depsgraph, &object_camera.id, 0);
   DEG_graph_tag_relations_update(freestyle_depsgraph);
 }
 
@@ -185,166 +185,168 @@ BlenderStrokeRenderer::~BlenderStrokeRenderer()
 float BlenderStrokeRenderer::get_stroke_vertex_z() const
 {
   float z = _z;
-  BlenderStrokeRenderer *self = const_cast<BlenderStrokeRenderer *>(this);
-  self->_z += _z_delta;
+  BlenderStrokeRenderer &self = *const_cast<BlenderStrokeRenderer *>(this);
+  self._z += _z_delta;
   return -z;
 }
 
 uint BlenderStrokeRenderer::get_stroke_mesh_id() const
 {
   uint mesh_id = _mesh_id;
-  BlenderStrokeRenderer *self = const_cast<BlenderStrokeRenderer *>(this);
-  self->_mesh_id--;
+  BlenderStrokeRenderer &self = *const_cast<BlenderStrokeRenderer *>(this);
+  self._mesh_id--;
   return mesh_id;
 }
 
-Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
-                                                 blender::bNodeTree *iNodeTree,
+Material &BlenderStrokeRenderer::GetStrokeShader(blender::Main &bmain,
+                                                 const blender::bNodeTree *iNodeTree,
                                                  bool do_id_user)
 {
   using namespace blender;
 
-  Material *ma = BKE_material_add(bmain, "stroke_shader");
+  Material &ma = *BKE_material_add(&bmain, "stroke_shader");
   bNodeTree *ntree;
-  bNode *output_linestyle = nullptr;
+  const bNode *output_linestyle = nullptr;
   bNodeSocket *fromsock, *tosock;
   PointerRNA fromptr, toptr;
   NodeShaderAttribute *storage;
 
-  id_us_min(&ma->id);
+  id_us_min(&ma.id);
 
   if (iNodeTree) {
     // make a copy of linestyle->nodetree
-    if (ma->nodetree) {
-      bke::node_tree_free_embedded_tree(ma->nodetree);
-      MEM_delete(ma->nodetree);
-      ma->nodetree = nullptr;
+    if (ma.nodetree) {
+      bke::node_tree_free_embedded_tree(*ma.nodetree);
+      MEM_delete(ma.nodetree);
+      ma.nodetree = nullptr;
     }
-    ntree = blender::bke::node_tree_copy_tree_ex(*iNodeTree, bmain, do_id_user);
+    ntree = blender::bke::node_tree_copy_tree_ex(*iNodeTree, &bmain, do_id_user);
 
     // find the active Output Line Style node
-    for (bNode &node : ntree->nodes) {
+    for (const bNode &node : ntree->nodes) {
       if (node.type_legacy == SH_NODE_OUTPUT_LINESTYLE && (node.flag & NODE_DO_OUTPUT)) {
         output_linestyle = &node;
         break;
       }
     }
-    ma->nodetree = ntree;
-    ntree->owner_id = &ma->id;
+    ma.nodetree = ntree;
+    ntree->owner_id = &ma.id;
   }
   else {
-    ntree = ma->nodetree;
+    ntree = ma.nodetree;
   }
-  ma->blend_method = MA_BM_HASHED;
+  ma.blend_method = MA_BM_HASHED;
 
-  bNode *input_attr_color = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_ATTRIBUTE);
-  input_attr_color->location[0] = 0.0f;
-  input_attr_color->location[1] = -200.0f;
-  storage = (NodeShaderAttribute *)input_attr_color->storage;
+  bNode &input_attr_color = *blender::bke::node_add_static_node(
+      nullptr, *ntree, SH_NODE_ATTRIBUTE);
+  input_attr_color.location[0] = 0.0f;
+  input_attr_color.location[1] = -200.0f;
+  storage = (NodeShaderAttribute *)input_attr_color.storage;
   STRNCPY(storage->name, "Color");
 
-  bNode *mix_rgb_color = blender::bke::node_add_static_node(
+  bNode &mix_rgb_color = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_RGB_LEGACY);
-  mix_rgb_color->custom1 = MA_RAMP_BLEND;  // Mix
-  mix_rgb_color->location[0] = 200.0f;
-  mix_rgb_color->location[1] = -200.0f;
-  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color->inputs, 0);  // Fac
+  mix_rgb_color.custom1 = MA_RAMP_BLEND;  // Mix
+  mix_rgb_color.location[0] = 200.0f;
+  mix_rgb_color.location[1] = -200.0f;
+  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color.inputs, 0);  // Fac
   toptr = RNA_pointer_create_discrete((ID *)ntree, RNA_NodeSocket, tosock);
   RNA_float_set(&toptr, "default_value", 0.0f);
 
-  bNode *input_attr_alpha = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_ATTRIBUTE);
-  input_attr_alpha->location[0] = 400.0f;
-  input_attr_alpha->location[1] = 300.0f;
-  storage = (NodeShaderAttribute *)input_attr_alpha->storage;
+  bNode &input_attr_alpha = *blender::bke::node_add_static_node(
+      nullptr, *ntree, SH_NODE_ATTRIBUTE);
+  input_attr_alpha.location[0] = 400.0f;
+  input_attr_alpha.location[1] = 300.0f;
+  storage = (NodeShaderAttribute *)input_attr_alpha.storage;
   STRNCPY(storage->name, "Alpha");
 
-  bNode *mix_rgb_alpha = blender::bke::node_add_static_node(
+  bNode &mix_rgb_alpha = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_RGB_LEGACY);
-  mix_rgb_alpha->custom1 = MA_RAMP_BLEND;  // Mix
-  mix_rgb_alpha->location[0] = 600.0f;
-  mix_rgb_alpha->location[1] = 300.0f;
-  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha->inputs, 0);  // Fac
+  mix_rgb_alpha.custom1 = MA_RAMP_BLEND;  // Mix
+  mix_rgb_alpha.location[0] = 600.0f;
+  mix_rgb_alpha.location[1] = 300.0f;
+  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha.inputs, 0);  // Fac
   toptr = RNA_pointer_create_discrete((ID *)ntree, RNA_NodeSocket, tosock);
   RNA_float_set(&toptr, "default_value", 0.0f);
 
-  bNode *shader_emission = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_EMISSION);
-  shader_emission->location[0] = 400.0f;
-  shader_emission->location[1] = -200.0f;
+  bNode &shader_emission = *blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_EMISSION);
+  shader_emission.location[0] = 400.0f;
+  shader_emission.location[1] = -200.0f;
 
-  bNode *input_light_path = blender::bke::node_add_static_node(
+  bNode &input_light_path = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_LIGHT_PATH);
-  input_light_path->location[0] = 400.0f;
-  input_light_path->location[1] = 100.0f;
+  input_light_path.location[0] = 400.0f;
+  input_light_path.location[1] = 100.0f;
 
-  bNode *mix_shader_color = blender::bke::node_add_static_node(
+  bNode &mix_shader_color = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_SHADER);
-  mix_shader_color->location[0] = 600.0f;
-  mix_shader_color->location[1] = -100.0f;
+  mix_shader_color.location[0] = 600.0f;
+  mix_shader_color.location[1] = -100.0f;
 
-  bNode *shader_transparent = blender::bke::node_add_static_node(
+  bNode &shader_transparent = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_BSDF_TRANSPARENT);
-  shader_transparent->location[0] = 600.0f;
-  shader_transparent->location[1] = 100.0f;
+  shader_transparent.location[0] = 600.0f;
+  shader_transparent.location[1] = 100.0f;
 
-  bNode *mix_shader_alpha = blender::bke::node_add_static_node(
+  bNode &mix_shader_alpha = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_SHADER);
-  mix_shader_alpha->location[0] = 800.0f;
-  mix_shader_alpha->location[1] = 100.0f;
+  mix_shader_alpha.location[0] = 800.0f;
+  mix_shader_alpha.location[1] = 100.0f;
 
-  bNode *output_material = blender::bke::node_add_static_node(
+  bNode &output_material = *blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_OUTPUT_MATERIAL);
-  output_material->location[0] = 1000.0f;
-  output_material->location[1] = 100.0f;
+  output_material.location[0] = 1000.0f;
+  output_material.location[1] = 100.0f;
 
-  fromsock = (bNodeSocket *)BLI_findlink(&input_attr_color->outputs, 0);  // Color
-  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color->inputs, 1);        // Color1
-  blender::bke::node_add_link(*ntree, *input_attr_color, *fromsock, *mix_rgb_color, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&input_attr_color.outputs, 0);  // Color
+  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color.inputs, 1);        // Color1
+  blender::bke::node_add_link(*ntree, input_attr_color, *fromsock, mix_rgb_color, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&mix_rgb_color->outputs, 0);  // Color
-  tosock = (bNodeSocket *)BLI_findlink(&shader_emission->inputs, 0);   // Color
-  blender::bke::node_add_link(*ntree, *mix_rgb_color, *fromsock, *shader_emission, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&mix_rgb_color.outputs, 0);  // Color
+  tosock = (bNodeSocket *)BLI_findlink(&shader_emission.inputs, 0);   // Color
+  blender::bke::node_add_link(*ntree, mix_rgb_color, *fromsock, shader_emission, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&shader_emission->outputs, 0);  // Emission
-  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_color->inputs, 2);    // Shader (second)
-  blender::bke::node_add_link(*ntree, *shader_emission, *fromsock, *mix_shader_color, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&shader_emission.outputs, 0);  // Emission
+  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_color.inputs, 2);    // Shader (second)
+  blender::bke::node_add_link(*ntree, shader_emission, *fromsock, mix_shader_color, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&input_light_path->outputs, 0);  // In Camera Ray
-  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_color->inputs, 0);     // Fac
-  blender::bke::node_add_link(*ntree, *input_light_path, *fromsock, *mix_shader_color, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&input_light_path.outputs, 0);  // In Camera Ray
+  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_color.inputs, 0);     // Fac
+  blender::bke::node_add_link(*ntree, input_light_path, *fromsock, mix_shader_color, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha->outputs, 0);  // Color
-  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha->inputs, 0);  // Fac
-  blender::bke::node_add_link(*ntree, *mix_rgb_alpha, *fromsock, *mix_shader_alpha, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha.outputs, 0);  // Color
+  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha.inputs, 0);  // Fac
+  blender::bke::node_add_link(*ntree, mix_rgb_alpha, *fromsock, mix_shader_alpha, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&input_attr_alpha->outputs, 0);  // Color
-  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha->inputs, 1);        // Color1
-  blender::bke::node_add_link(*ntree, *input_attr_alpha, *fromsock, *mix_rgb_alpha, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&input_attr_alpha.outputs, 0);  // Color
+  tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha.inputs, 1);        // Color1
+  blender::bke::node_add_link(*ntree, input_attr_alpha, *fromsock, mix_rgb_alpha, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&shader_transparent->outputs, 0);  // BSDF
-  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha->inputs, 1);       // Shader (first)
-  blender::bke::node_add_link(*ntree, *shader_transparent, *fromsock, *mix_shader_alpha, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&shader_transparent.outputs, 0);  // BSDF
+  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha.inputs, 1);       // Shader (first)
+  blender::bke::node_add_link(*ntree, shader_transparent, *fromsock, mix_shader_alpha, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&mix_shader_color->outputs, 0);  // Shader
-  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha->inputs, 2);     // Shader (second)
-  blender::bke::node_add_link(*ntree, *mix_shader_color, *fromsock, *mix_shader_alpha, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&mix_shader_color.outputs, 0);  // Shader
+  tosock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha.inputs, 2);     // Shader (second)
+  blender::bke::node_add_link(*ntree, mix_shader_color, *fromsock, mix_shader_alpha, *tosock);
 
-  fromsock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha->outputs, 0);  // Shader
-  tosock = (bNodeSocket *)BLI_findlink(&output_material->inputs, 0);      // Surface
-  blender::bke::node_add_link(*ntree, *mix_shader_alpha, *fromsock, *output_material, *tosock);
+  fromsock = (bNodeSocket *)BLI_findlink(&mix_shader_alpha.outputs, 0);  // Shader
+  tosock = (bNodeSocket *)BLI_findlink(&output_material.inputs, 0);      // Surface
+  blender::bke::node_add_link(*ntree, mix_shader_alpha, *fromsock, output_material, *tosock);
 
   if (output_linestyle) {
     bNodeSocket *outsock;
     bNodeLink *link;
 
-    mix_rgb_color->custom1 = output_linestyle->custom1;  // blend_type
-    mix_rgb_color->custom2 = output_linestyle->custom2;  // use_clamp
+    mix_rgb_color.custom1 = output_linestyle->custom1;  // blend_type
+    mix_rgb_color.custom2 = output_linestyle->custom2;  // use_clamp
 
     outsock = (bNodeSocket *)BLI_findlink(&output_linestyle->inputs, 0);  // Color
-    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color->inputs, 2);      // Color2
+    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color.inputs, 2);       // Color2
     link = (bNodeLink *)BLI_findptr(&ntree->links, outsock, offsetof(bNodeLink, tosock));
     if (link) {
       blender::bke::node_add_link(
-          *ntree, *link->fromnode, *link->fromsock, *mix_rgb_color, *tosock);
+          *ntree, *link->fromnode, *link->fromsock, mix_rgb_color, *tosock);
     }
     else {
       float color[4];
@@ -355,11 +357,11 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
     }
 
     outsock = (bNodeSocket *)BLI_findlink(&output_linestyle->inputs, 1);  // Color Fac
-    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color->inputs, 0);      // Fac
+    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_color.inputs, 0);       // Fac
     link = (bNodeLink *)BLI_findptr(&ntree->links, outsock, offsetof(bNodeLink, tosock));
     if (link) {
       blender::bke::node_add_link(
-          *ntree, *link->fromnode, *link->fromsock, *mix_rgb_color, *tosock);
+          *ntree, *link->fromnode, *link->fromsock, mix_rgb_color, *tosock);
     }
     else {
       fromptr = RNA_pointer_create_discrete((ID *)ntree, RNA_NodeSocket, outsock);
@@ -368,11 +370,11 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
     }
 
     outsock = (bNodeSocket *)BLI_findlink(&output_linestyle->inputs, 2);  // Alpha
-    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha->inputs, 2);      // Color2
+    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha.inputs, 2);       // Color2
     link = (bNodeLink *)BLI_findptr(&ntree->links, outsock, offsetof(bNodeLink, tosock));
     if (link) {
       blender::bke::node_add_link(
-          *ntree, *link->fromnode, *link->fromsock, *mix_rgb_alpha, *tosock);
+          *ntree, *link->fromnode, *link->fromsock, mix_rgb_alpha, *tosock);
     }
     else {
       float color[4];
@@ -384,11 +386,11 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
     }
 
     outsock = (bNodeSocket *)BLI_findlink(&output_linestyle->inputs, 3);  // Alpha Fac
-    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha->inputs, 0);      // Fac
+    tosock = (bNodeSocket *)BLI_findlink(&mix_rgb_alpha.inputs, 0);       // Fac
     link = (bNodeLink *)BLI_findptr(&ntree->links, outsock, offsetof(bNodeLink, tosock));
     if (link) {
       blender::bke::node_add_link(
-          *ntree, *link->fromnode, *link->fromsock, *mix_rgb_alpha, *tosock);
+          *ntree, *link->fromnode, *link->fromsock, mix_rgb_alpha, *tosock);
     }
     else {
       fromptr = RNA_pointer_create_discrete((ID *)ntree, RNA_NodeSocket, outsock);
@@ -396,45 +398,45 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
       RNA_float_set(&toptr, "default_value", RNA_float_get(&fromptr, "default_value"));
     }
 
-    for (bNode &node : ntree->nodes) {
+    for (const bNode &node : ntree->nodes) {
       if (node.type_legacy == SH_NODE_UVALONGSTROKE) {
         // UV output of the UV Along Stroke node
-        bNodeSocket *sock = (bNodeSocket *)BLI_findlink(&node.outputs, 0);
+        const bNodeSocket &sock = *(bNodeSocket *)BLI_findlink(&node.outputs, 0);
 
         // add new UV Map node
-        bNode *input_uvmap = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_UVMAP);
-        input_uvmap->location[0] = node.location[0] - 200.0f;
-        input_uvmap->location[1] = node.location[1];
-        NodeShaderUVMap *storage = (NodeShaderUVMap *)input_uvmap->storage;
+        bNode &input_uvmap = *blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_UVMAP);
+        input_uvmap.location[0] = node.location[0] - 200.0f;
+        input_uvmap.location[1] = node.location[1];
+        NodeShaderUVMap *storage = (NodeShaderUVMap *)input_uvmap.storage;
         if (node.custom1 & 1) {  // use_tips
           STRNCPY(storage->uv_map, uvNames[1]);
         }
         else {
           STRNCPY(storage->uv_map, uvNames[0]);
         }
-        fromsock = (bNodeSocket *)BLI_findlink(&input_uvmap->outputs, 0);  // UV
+        fromsock = (bNodeSocket *)BLI_findlink(&input_uvmap.outputs, 0);  // UV
 
         // replace links from the UV Along Stroke node by links from the UV Map node
         for (bNodeLink &link : ntree->links) {
-          if (link.fromnode == &node && link.fromsock == sock) {
+          if (link.fromnode == &node && link.fromsock == &sock) {
             blender::bke::node_add_link(
-                *ntree, *input_uvmap, *fromsock, *link.tonode, *link.tosock);
+                *ntree, input_uvmap, *fromsock, *link.tonode, *link.tosock);
           }
         }
-        blender::bke::node_remove_socket_links(*ntree, *sock);
+        blender::bke::node_remove_socket_links(*ntree, sock);
       }
     }
   }
 
-  blender::bke::node_set_active(*ntree, *output_material);
-  BKE_ntree_update_after_single_tree_change(*bmain, *ntree);
+  blender::bke::node_set_active(*ntree, output_material);
+  BKE_ntree_update_after_single_tree_change(bmain, *ntree);
 
   return ma;
 }
 
-void BlenderStrokeRenderer::RenderStrokeRep(StrokeRep *iStrokeRep) const
+void BlenderStrokeRenderer::RenderStrokeRep(StrokeRep &iStrokeRep) const
 {
-  RenderStrokeRepBasic(iStrokeRep);
+  RenderStrokeRepBasic(&iStrokeRep);
 }
 
 void BlenderStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const
@@ -442,7 +444,7 @@ void BlenderStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const
   using namespace blender;
   bNodeTree *nt = iStrokeRep->getNodeTree();
   Material *ma = _nodetree_hash.lookup_or_add_cb(
-      nt, [&]() { return BlenderStrokeRenderer::GetStrokeShader(freestyle_bmain, nt, false); });
+      nt, [&]() { return &BlenderStrokeRenderer::GetStrokeShader(*freestyle_bmain, nt, false); });
   iStrokeRep->setMaterial(ma);
 
   const vector<Strip *> &strips = iStrokeRep->getStrips();
@@ -453,7 +455,7 @@ void BlenderStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const
     Strip::vertex_container &strip_vertices = (*s)->vertices();
 
     // count visible faces and strip segments
-    test_strip_visibility(strip_vertices, &visible_faces, &visible_segments);
+    test_strip_visibility(strip_vertices, visible_faces, visible_segments);
     if (visible_faces == 0) {
       continue;
     }
@@ -464,17 +466,17 @@ void BlenderStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const
     totloop += visible_faces * 3;
   }
 
-  BlenderStrokeRenderer *self = const_cast<BlenderStrokeRenderer *>(this);  // FIXME
-  vector<StrokeGroup *> *groups = hasTex ? &self->texturedStrokeGroups : &self->strokeGroups;
+  BlenderStrokeRenderer &self = *const_cast<BlenderStrokeRenderer *>(this);  // FIXME
+  vector<StrokeGroup *> &groups = *(hasTex ? &self.texturedStrokeGroups : &self.strokeGroups);
   StrokeGroup *group;
-  if (groups->empty() || !(groups->back()->totvert + totvert < MESH_MAX_VERTS &&
-                           groups->back()->materials.size() + 1 < MAXMAT))
+  if (groups.empty() || !(groups.back()->totvert + totvert < MESH_MAX_VERTS &&
+                          groups.back()->materials.size() + 1 < MAXMAT))
   {
     group = new StrokeGroup;
-    groups->push_back(group);
+    groups.push_back(group);
   }
   else {
-    group = groups->back();
+    group = groups.back();
   }
   group->strokes.push_back(iStrokeRep);
   group->totvert += totvert;
@@ -514,8 +516,8 @@ bool BlenderStrokeRenderer::test_triangle_visibility(StrokeVertexRep *svRep[3]) 
 
 // Check the visibility of faces and strip segments.
 void BlenderStrokeRenderer::test_strip_visibility(Strip::vertex_container &strip_vertices,
-                                                  int *visible_faces,
-                                                  int *visible_segments) const
+                                                  int &visible_faces,
+                                                  int &visible_segments) const
 {
   const int strip_vertex_count = strip_vertices.size();
   Strip::vertex_container::iterator v[3];
@@ -528,16 +530,16 @@ void BlenderStrokeRenderer::test_strip_visibility(Strip::vertex_container &strip
   v[0] = strip_vertices.begin();
   v[1] = v[0] + 1;
   v[2] = v[0] + 2;
-  *visible_faces = *visible_segments = 0;
+  visible_faces = visible_segments = 0;
   visible = false;
   for (int n = 2; n < strip_vertex_count; n++, v[0]++, v[1]++, v[2]++) {
     svRep[0] = *(v[0]);
     svRep[1] = *(v[1]);
     svRep[2] = *(v[2]);
     if (test_triangle_visibility(svRep)) {
-      (*visible_faces)++;
+      (visible_faces)++;
       if (!visible) {
-        (*visible_segments)++;
+        (visible_segments)++;
       }
       visible = true;
     }
@@ -575,17 +577,17 @@ int BlenderStrokeRenderer::GenerateScene()
     verts_num += (*it)->totvert;
   }
 
-  const blender::Camera *camera = blender::id_cast<const blender::Camera *>(
+  const blender::Camera &camera = *blender::id_cast<const blender::Camera *>(
       freestyle_scene->camera->data);
   const float z_range = 0.9f;
   _z_delta = std::min((verts_num > 0) ? z_range / float(verts_num) : z_range, 1e-5f);
-  _z = camera->clip_start + _z_delta;
+  _z = camera.clip_start + _z_delta;
 
   for (it = strokeGroups.begin(), itend = strokeGroups.end(); it != itend; ++it) {
-    GenerateStrokeMesh(*it, false);
+    GenerateStrokeMesh(**it, false);
   }
   for (it = texturedStrokeGroups.begin(), itend = texturedStrokeGroups.end(); it != itend; ++it) {
-    GenerateStrokeMesh(*it, true);
+    GenerateStrokeMesh(**it, true);
   }
   return get_stroke_count();
 }
@@ -597,7 +599,7 @@ int BlenderStrokeRenderer::get_stroke_count() const
 }
 
 // Build a mesh object representing a group of stylized strokes
-void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
+void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup &group, bool hasTex)
 {
   using namespace blender;
 #if 0
@@ -605,18 +607,18 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
       freestyle_bmain, (ViewLayer *)freestyle_scene->view_layers.first, OB_MESH);
   DEG_relations_tag_update(freestyle_bmain);
 #else
-  Object *object_mesh = NewMesh();
+  Object *object_mesh = &NewMesh();
 #endif
-  Mesh *mesh = (Mesh *)object_mesh->data;
+  Mesh &mesh = *(Mesh *)object_mesh->data;
 
-  mesh->verts_num = group->totvert;
-  mesh->edges_num = group->totedge;
-  mesh->faces_num = group->faces_num;
-  mesh->corners_num = group->totloop;
-  mesh->totcol = group->materials.size();
+  mesh.verts_num = group.totvert;
+  mesh.edges_num = group.totedge;
+  mesh.faces_num = group.faces_num;
+  mesh.corners_num = group.totloop;
+  mesh.totcol = group.materials.size();
   BKE_mesh_face_offsets_ensure_alloc(mesh);
-  blender::bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
+  blender::bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
   bke::SpanAttributeWriter position_attr = attributes.ensure_for_write_span<float3>(
       "position", bke::AttrDomain::Point);
   bke::SpanAttributeWriter edge_verts_attr = attributes.ensure_for_write_span<int2>(
@@ -642,7 +644,7 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
              uvNames[0], bke::AttrDomain::Corner)))
     {
       loopsuv[0] = uv_map_attrs[0].span.data();
-      mesh->uv_maps_active_set(uvNames[0]);
+      mesh.uv_maps_active_set(uvNames[0]);
     }
 
     // Second UV layer
@@ -650,7 +652,7 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
              uvNames[1], bke::AttrDomain::Corner)))
     {
       loopsuv[1] = uv_map_attrs[1].span.data();
-      mesh->uv_maps_active_set(uvNames[1]);
+      mesh.uv_maps_active_set(uvNames[1]);
     }
   }
 
@@ -661,13 +663,13 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
   bke::SpanAttributeWriter<ColorGeometry4b> transp_attr =
       attributes.ensure_for_write_span<ColorGeometry4b>("Alpha", bke::AttrDomain::Corner);
   ColorGeometry4b *transp = transp_attr.span.data();
-  BKE_id_attributes_active_color_set(&mesh->id, "Color");
+  BKE_id_attributes_active_color_set(mesh.id, "Color");
 
-  mesh->mat = MEM_new_array_uninitialized<Material *>(size_t(mesh->totcol), "MaterialList");
-  for (const auto item : group->materials.items()) {
+  mesh.mat = MEM_new_array_uninitialized<Material *>(size_t(mesh.totcol), "MaterialList");
+  for (const auto item : group.materials.items()) {
     Material *material = item.key;
     const int matnr = item.value;
-    mesh->mat[matnr] = material;
+    mesh.mat[matnr] = material;
     if (material) {
       id_us_plus(&material->id);
     }
@@ -684,12 +686,11 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
   StrokeVertexRep *svRep[3];
   Vec2r p;
 
-  for (vector<StrokeRep *>::const_iterator it = group->strokes.begin(),
-                                           itend = group->strokes.end();
+  for (vector<StrokeRep *>::const_iterator it = group.strokes.begin(), itend = group.strokes.end();
        it != itend;
        ++it)
   {
-    const int matnr = group->materials.lookup_default((*it)->getMaterial(), 0);
+    const int matnr = group.materials.lookup_default((*it)->getMaterial(), 0);
 
     vector<Strip *> &strips = (*it)->getStrips();
     for (vector<Strip *>::const_iterator s = strips.begin(), send = strips.end(); s != send; ++s) {
@@ -697,7 +698,7 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
       int strip_vertex_count = strip_vertices.size();
 
       // count visible faces and strip segments
-      test_strip_visibility(strip_vertices, &visible_faces, &visible_segments);
+      test_strip_visibility(strip_vertices, visible_faces, visible_segments);
       if (visible_faces == 0) {
         continue;
       }
@@ -846,7 +847,7 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
     }  // loop over strips
   }  // loop over strokes
 
-  BKE_object_materials_sync_length(freestyle_bmain, object_mesh, (ID *)mesh);
+  BKE_object_materials_sync_length(freestyle_bmain, *object_mesh, (ID *)&mesh);
 
   position_attr.finish();
   edge_verts_attr.finish();
@@ -860,7 +861,7 @@ void BlenderStrokeRenderer::GenerateStrokeMesh(StrokeGroup *group, bool hasTex)
 }
 
 // A replacement of BKE_object_add() for better performance.
-blender::Object *BlenderStrokeRenderer::NewMesh() const
+blender::Object &BlenderStrokeRenderer::NewMesh() const
 {
   using namespace blender;
   Object *ob;
@@ -881,10 +882,10 @@ blender::Object *BlenderStrokeRenderer::NewMesh() const
                           &ob->id,
                           ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
 
-  return ob;
+  return *ob;
 }
 
-blender::Render *BlenderStrokeRenderer::RenderScene(blender::Render *re, bool render)
+blender::Render &BlenderStrokeRenderer::RenderScene(blender::Render &re, bool render)
 {
   using namespace blender;
 #if 0
@@ -894,17 +895,17 @@ blender::Render *BlenderStrokeRenderer::RenderScene(blender::Render *re, bool re
   }
 #endif
 
-  Render *freestyle_render = RE_NewSceneRender(freestyle_scene);
+  Render &freestyle_render = *RE_NewSceneRender(*freestyle_scene);
   DEG_graph_relations_update(freestyle_depsgraph);
 
-  freestyle_render->pipeline_depsgraph = re->pipeline_depsgraph;
-  freestyle_render->pipeline_scene_eval = re->pipeline_scene_eval;
+  freestyle_render.pipeline_depsgraph = re.pipeline_depsgraph;
+  freestyle_render.pipeline_scene_eval = re.pipeline_scene_eval;
 
   RE_RenderFreestyleStrokes(
-      freestyle_render, freestyle_bmain, freestyle_scene, render && get_stroke_count() > 0);
+      freestyle_render, freestyle_bmain, *freestyle_scene, render && get_stroke_count() > 0);
 
-  freestyle_render->pipeline_depsgraph = nullptr;
-  freestyle_render->pipeline_scene_eval = nullptr;
+  freestyle_render.pipeline_depsgraph = nullptr;
+  freestyle_render.pipeline_scene_eval = nullptr;
 
   return freestyle_render;
 }

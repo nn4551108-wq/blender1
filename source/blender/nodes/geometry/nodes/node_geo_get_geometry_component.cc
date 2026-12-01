@@ -70,7 +70,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGetGeometryComponent"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGetGeometryComponent"_ustr);
   ntype.ui_name = "Get Geometry Component";
   ntype.ui_description = "Get a single component of a geometry";
   ntype.nclass = NODE_CLASS_GEOMETRY;

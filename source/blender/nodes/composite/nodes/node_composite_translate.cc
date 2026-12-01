@@ -61,8 +61,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeTranslateData *data = MEM_new<NodeTranslateData>(__func__);
-  node->storage = data;
+  NodeTranslateData &data = *MEM_new<NodeTranslateData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -92,7 +92,7 @@ class TranslateOperation : public NodeOperation {
     output.get_realization_options().extension_y = this->get_extension_mode_y();
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = CMPNodeInterpolation(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -110,7 +110,7 @@ class TranslateOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     const CMPExtensionMode extension_x = CMPExtensionMode(
         this->get_input("Extension X").get_single_value_default<MenuValue>().value);
@@ -126,7 +126,7 @@ class TranslateOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     const CMPExtensionMode extension_y = CMPExtensionMode(
         this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
@@ -157,7 +157,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeTranslate"_ustr, CMP_NODE_TRANSLATE);
+  cmp_node_type_base(ntype, "CompositorNodeTranslate"_ustr, CMP_NODE_TRANSLATE);
   ntype.ui_name = "Translate";
   ntype.ui_description = "Offset an image";
   ntype.enum_name_legacy = "TRANSLATE";

@@ -63,69 +63,68 @@ struct DataDropper {
 
 static void datadropper_draw_cb(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 {
-  DataDropper *ddr = static_cast<DataDropper *>(arg);
-  eyedropper_draw_cursor_text_region(ddr->name_pos, ddr->name);
-  ddr->name[0] = '\0';
+  DataDropper &ddr = *static_cast<DataDropper *>(arg);
+  eyedropper_draw_cursor_text_region(ddr.name_pos, ddr.name);
+  ddr.name[0] = '\0';
 }
 
-static int datadropper_init(bContext *C, wmOperator *op)
+static int datadropper_init(const bContext &C, wmOperator *op)
 {
   int index_dummy;
-  StructRNA *type;
+  const StructRNA *type;
 
-  SpaceType *st;
+  const SpaceType *st;
   ARegionType *art;
 
   st = BKE_spacetype_from_id(SPACE_VIEW3D);
-  art = BKE_regiontype_from_id(st, RGN_TYPE_WINDOW);
+  art = BKE_regiontype_from_id(*st, RGN_TYPE_WINDOW);
 
-  DataDropper *ddr = MEM_new<DataDropper>(__func__);
+  DataDropper &ddr = *MEM_new<DataDropper>(__func__);
 
-  Button *but = context_active_but_prop_get(C, &ddr->ptr, &ddr->prop, &index_dummy);
+  const Button *but = context_active_but_prop_get(C, ddr.ptr, &ddr.prop, index_dummy);
 
-  if (!ddr->ptr || (ddr->prop == nullptr) ||
-      (RNA_property_editable(&ddr->ptr, ddr->prop) == false) ||
-      (RNA_property_type(ddr->prop) != PROP_POINTER))
+  if (!ddr.ptr || (ddr.prop == nullptr) || (RNA_property_editable(ddr.ptr, *ddr.prop) == false) ||
+      (RNA_property_type(*ddr.prop) != PROP_POINTER))
   {
-    MEM_delete(ddr);
+    MEM_delete(&ddr);
     return false;
   }
-  op->customdata = ddr;
+  op->customdata = &ddr;
 
-  ddr->is_undo = button_flag_is_set(but, BUT_UNDO);
+  ddr.is_undo = button_flag_is_set(*but, BUT_UNDO);
 
-  ddr->cursor_area = CTX_wm_area(C);
-  ddr->art = art;
-  ddr->draw_handle_pixel = ED_region_draw_cb_activate(
-      art, datadropper_draw_cb, ddr, REGION_DRAW_POST_PIXEL);
+  ddr.cursor_area = CTX_wm_area(C);
+  ddr.art = art;
+  ddr.draw_handle_pixel = ED_region_draw_cb_activate(
+      *art, datadropper_draw_cb, &ddr, REGION_DRAW_POST_PIXEL);
 
-  type = RNA_property_pointer_type(&ddr->ptr, ddr->prop);
-  ddr->idcode = RNA_type_to_ID_code(type);
-  BLI_assert(ddr->idcode != 0);
+  type = RNA_property_pointer_type(&ddr.ptr, ddr.prop);
+  ddr.idcode = RNA_type_to_ID_code(type);
+  BLI_assert(ddr.idcode != 0);
   /* Note we can translate here (instead of on draw time),
    * because this struct has very short lifetime. */
-  ddr->idcode_name = TIP_(BKE_idtype_idcode_to_name(ddr->idcode));
+  ddr.idcode_name = TIP_(BKE_idtype_idcode_to_name(ddr.idcode));
 
-  const PointerRNA ptr = RNA_property_pointer_get(&ddr->ptr, ddr->prop);
-  ddr->init_id = ptr.owner_id;
+  const PointerRNA ptr = RNA_property_pointer_get(&ddr.ptr, ddr.prop);
+  ddr.init_id = ptr.owner_id;
 
   return true;
 }
 
-static void datadropper_exit(bContext *C, wmOperator *op)
+static void datadropper_exit(const bContext &C, wmOperator &op)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(C);
 
-  WM_cursor_modal_restore(win);
+  WM_cursor_modal_restore(&win);
 
-  if (op->customdata) {
-    DataDropper *ddr = static_cast<DataDropper *>(op->customdata);
+  if (op.customdata) {
+    DataDropper &ddr = *static_cast<DataDropper *>(op.customdata);
 
-    if (ddr->art) {
-      ED_region_draw_cb_exit(ddr->art, ddr->draw_handle_pixel);
+    if (ddr.art) {
+      ED_region_draw_cb_exit(*ddr.art, ddr.draw_handle_pixel);
     }
-    op->customdata = nullptr;
-    MEM_delete(ddr);
+    op.customdata = nullptr;
+    MEM_delete(&ddr);
   }
 
   WM_event_add_mousemove(win);
@@ -136,7 +135,7 @@ static void datadropper_exit(bContext *C, wmOperator *op)
  * \brief get the ID from the 3D view or outliner.
  */
 static void datadropper_id_sample_pt(
-    bContext *C, wmWindow *win, ScrArea *area, DataDropper *ddr, const int event_xy[2], ID **r_id)
+    bContext &C, wmWindow *win, ScrArea *area, DataDropper *ddr, const int event_xy[2], ID **r_id)
 {
   wmWindow *win_prev = CTX_wm_window(C);
   ScrArea *area_prev = CTX_wm_area(C);
@@ -180,7 +179,7 @@ static void datadropper_id_sample_pt(
 
           PointerRNA idptr = RNA_id_pointer_create(id);
 
-          if (id && RNA_property_pointer_poll(&ddr->ptr, ddr->prop, &idptr)) {
+          if (id && RNA_property_pointer_poll(ddr->ptr, ddr->prop, idptr)) {
             SNPRINTF_UTF8(ddr->name, "%s: %s", ddr->idcode_name, id->name + 2);
             *r_id = id;
           }
@@ -197,21 +196,21 @@ static void datadropper_id_sample_pt(
 }
 
 /* sets the ID, returns success */
-static bool datadropper_id_set(bContext *C, DataDropper *ddr, ID *id)
+static bool datadropper_id_set(bContext *C, DataDropper &ddr, ID *id)
 {
   PointerRNA ptr_value = RNA_id_pointer_create(id);
 
-  RNA_property_pointer_set(&ddr->ptr, ddr->prop, ptr_value, nullptr);
+  RNA_property_pointer_set(&ddr.ptr, ddr.prop, ptr_value, nullptr);
 
-  RNA_property_update(C, &ddr->ptr, ddr->prop);
+  RNA_property_update(C, &ddr.ptr, ddr.prop);
 
-  ptr_value = RNA_property_pointer_get(&ddr->ptr, ddr->prop);
+  ptr_value = RNA_property_pointer_get(&ddr.ptr, ddr.prop);
 
   return (ptr_value.owner_id == id);
 }
 
 /* single point sample & set */
-static bool datadropper_id_sample(bContext *C, DataDropper *ddr, const int event_xy[2])
+static bool datadropper_id_sample(bContext &C, DataDropper &ddr, const int event_xy[2])
 {
   ID *id = nullptr;
 
@@ -220,15 +219,15 @@ static bool datadropper_id_sample(bContext *C, DataDropper *ddr, const int event
   ScrArea *area;
   eyedropper_win_area_find(C, event_xy, event_xy_win, &win, &area);
 
-  datadropper_id_sample_pt(C, win, area, ddr, event_xy_win, &id);
-  return datadropper_id_set(C, ddr, id);
+  datadropper_id_sample_pt(C, win, area, &ddr, event_xy_win, &id);
+  return datadropper_id_set(&C, ddr, id);
 }
 
 static void datadropper_cancel(bContext *C, wmOperator *op)
 {
-  DataDropper *ddr = static_cast<DataDropper *>(op->customdata);
-  datadropper_id_set(C, ddr, ddr->init_id);
-  datadropper_exit(C, op);
+  DataDropper &ddr = *static_cast<DataDropper *>(op->customdata);
+  datadropper_id_set(C, ddr, ddr.init_id);
+  datadropper_exit(*C, *op);
 }
 
 /* To switch the draw callback when region under mouse event changes */
@@ -242,12 +241,12 @@ static void datadropper_set_draw_callback_region(ScrArea *area, DataDropper *ddr
       ED_region_tag_redraw(region);
 
       /* Remove old callback */
-      ED_region_draw_cb_exit(ddr->art, ddr->draw_handle_pixel);
+      ED_region_draw_cb_exit(*ddr->art, ddr->draw_handle_pixel);
       /* Set draw callback in new region */
-      ARegionType *art = BKE_regiontype_from_id(area->type, RGN_TYPE_WINDOW);
+      ARegionType &art = *BKE_regiontype_from_id(*area->type, RGN_TYPE_WINDOW);
 
       ddr->cursor_area = area;
-      ddr->art = art;
+      ddr->art = &art;
       ddr->draw_handle_pixel = ED_region_draw_cb_activate(
           art, datadropper_draw_cb, ddr, REGION_DRAW_POST_PIXEL);
     }
@@ -267,8 +266,8 @@ static wmOperatorStatus datadropper_modal(bContext *C, wmOperator *op, const wmE
         return OPERATOR_CANCELLED;
       case EYE_MODAL_SAMPLE_CONFIRM: {
         const bool is_undo = ddr->is_undo;
-        const bool success = datadropper_id_sample(C, ddr, event->xy);
-        datadropper_exit(C, op);
+        const bool success = datadropper_id_sample(*C, *ddr, event->xy);
+        datadropper_exit(*C, *op);
         if (success) {
           /* Could support finished & undo-skip. */
           return is_undo ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -284,12 +283,12 @@ static wmOperatorStatus datadropper_modal(bContext *C, wmOperator *op, const wmE
     int event_xy_win[2];
     wmWindow *win;
     ScrArea *area;
-    eyedropper_win_area_find(C, event->xy, event_xy_win, &win, &area);
+    eyedropper_win_area_find(*C, event->xy, event_xy_win, &win, &area);
 
     /* Set the region for eyedropper cursor text drawing */
     datadropper_set_draw_callback_region(area, ddr);
 
-    datadropper_id_sample_pt(C, win, area, ddr, event_xy_win, &id);
+    datadropper_id_sample_pt(*C, win, area, ddr, event_xy_win, &id);
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -299,10 +298,10 @@ static wmOperatorStatus datadropper_modal(bContext *C, wmOperator *op, const wmE
 static wmOperatorStatus datadropper_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   /* init */
-  if (datadropper_init(C, op)) {
-    wmWindow *win = CTX_wm_window(C);
+  if (datadropper_init(*C, op)) {
+    wmWindow *win = CTX_wm_window(*C);
     /* Workaround for de-activating the button clearing the cursor, see #76794 */
-    context_active_but_clear(C, win, CTX_wm_region(C));
+    context_active_but_clear(C, win, CTX_wm_region(*C));
     WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
     /* add temp handler */
@@ -317,9 +316,9 @@ static wmOperatorStatus datadropper_invoke(bContext *C, wmOperator *op, const wm
 static wmOperatorStatus datadropper_exec(bContext *C, wmOperator *op)
 {
   /* init */
-  if (datadropper_init(C, op)) {
+  if (datadropper_init(*C, op)) {
     /* cleanup */
-    datadropper_exit(C, op);
+    datadropper_exit(*C, *op);
 
     return OPERATOR_FINISHED;
   }
@@ -331,15 +330,15 @@ static bool datadropper_poll(bContext *C)
   PointerRNA ptr;
   PropertyRNA *prop;
   int index_dummy;
-  Button *but;
+  const Button *but;
 
   /* data dropper only supports object data */
-  if ((CTX_wm_window(C) != nullptr) &&
-      (but = context_active_but_prop_get(C, &ptr, &prop, &index_dummy)) &&
+  if ((CTX_wm_window(*C) != nullptr) &&
+      (but = context_active_but_prop_get(*C, ptr, &prop, index_dummy)) &&
       (but->type == ButtonType::SearchMenu) && (but->flag & BUT_VALUE_CLEAR))
   {
-    if (prop && RNA_property_type(prop) == PROP_POINTER) {
-      StructRNA *type = RNA_property_pointer_type(&ptr, prop);
+    if (prop && RNA_property_type(*prop) == PROP_POINTER) {
+      const StructRNA *type = RNA_property_pointer_type(&ptr, prop);
       const short idcode = RNA_type_to_ID_code(type);
       if ((idcode == ID_OB) || OB_DATA_SUPPORT_ID(idcode)) {
         return true;

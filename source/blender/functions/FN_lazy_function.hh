@@ -166,7 +166,7 @@ class Params {
   /**
    * Typed utility methods that wrap the methods above.
    */
-  template<typename T> T extract_input(int index);
+  template<typename T> T extract_input(int index) const;
   template<typename T> T &get_input(int index) const;
   template<typename T> T *try_get_input_data_ptr(int index) const;
   template<typename T> T *try_get_input_data_ptr_or_request(int index);
@@ -409,7 +409,7 @@ inline void Params::set_input_unused(const int index)
   this->set_input_unused_impl(index);
 }
 
-template<typename T> inline T Params::extract_input(const int index)
+template<typename T> inline T Params::extract_input(const int index) const
 {
   this->assert_valid_thread();
   void *data = this->try_get_input_data_ptr(index);

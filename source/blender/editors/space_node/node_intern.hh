@@ -138,7 +138,7 @@ struct MutableNodeAndSocket {
   {
   }
   MutableNodeAndSocket(bNode &node,
-                       bNodeSocket &socket,
+                       const bNodeSocket &socket,
                        const bool link_muted,
                        std::optional<int> multi_input_sort_id = std::nullopt)
       : node(node),
@@ -365,7 +365,9 @@ void node_socket_color_get(const bContext &C,
 
 void node_draw_space(const bContext &C, ARegion &region);
 
-void node_socket_add_tooltip(const bNodeTree &ntree, const bNodeSocket &sock, ui::Layout &layout);
+void node_socket_add_tooltip(const bNodeTree &ntree,
+                             const bNodeSocket &sock,
+                             const ui::Layout &layout);
 
 /**
  * Update node draw order nodes based on selection: unselected nodes first, then selected,
@@ -377,7 +379,7 @@ Array<bNode *> tree_draw_order_calc_nodes(bNodeTree &ntree);
 /** Return the nodes in reverse draw order, with the top nodes at the start. */
 Array<bNode *> tree_draw_order_calc_nodes_reversed(bNodeTree &ntree);
 
-void node_set_cursor(wmWindow &win, ARegion &region, SpaceNode &snode, const float2 &cursor);
+void node_set_cursor(wmWindow &win, const ARegion &region, SpaceNode &snode, const float2 &cursor);
 /* DPI scaled coords */
 float2 node_to_view(const float2 &co);
 void node_to_updated_rect(const bNode &node, rctf &r_rect);
@@ -386,7 +388,7 @@ float2 node_from_view(const float2 &co);
 /* `node_ops.cc` */
 
 void node_operatortypes();
-void node_keymap(wmKeyConfig *keyconf);
+void node_keymap(wmKeyConfig &keyconf);
 
 /* `node_select.cc` */
 
@@ -403,7 +405,7 @@ void node_deselect_all_output_sockets(bNodeTree &node_tree, bool deselect_nodes)
  * Select nodes that are paired to a selected node.
  */
 void node_select_paired(bNodeTree &node_tree);
-void node_select_single(bContext &C, bNode &node);
+void node_select_single(const bContext &C, bNode &node);
 
 void NODE_OT_select(wmOperatorType *ot);
 void NODE_OT_select_all(wmOperatorType *ot);
@@ -419,7 +421,7 @@ void NODE_OT_find_node(wmOperatorType *ot);
 /* `node_view.cc` */
 
 bool space_node_view_flag(
-    bContext &C, SpaceNode &snode, ARegion &region, int node_flag, int smooth_viewtx);
+    const bContext &C, SpaceNode &snode, ARegion &region, int node_flag, int smooth_viewtx);
 
 void NODE_OT_view_all(wmOperatorType *ot);
 void NODE_OT_view_selected(wmOperatorType *ot);
@@ -436,7 +438,7 @@ float2 socket_link_connection_location(const bNode &node,
                                        const bNodeLink &link);
 
 NodeResizeDirection node_get_resize_direction(const SpaceNode &snode,
-                                              const bNode *node,
+                                              const bNode &node,
                                               int x,
                                               int y);
 
@@ -486,8 +488,8 @@ void draw_nodespace_back_pix(const bContext &C,
 
 /* `node_add.cc` */
 
-bNode *add_node(const bContext &C, UString idname, const float2 &location);
-bNode *add_static_node(const bContext &C, int type, const float2 &location);
+bNode &add_node(const bContext &C, UString idname, const float2 &location);
+bNode &add_static_node(const bContext &C, int type, const float2 &location);
 
 void NODE_OT_add_reroute(wmOperatorType *ot);
 void NODE_OT_add_group(wmOperatorType *ot);
@@ -508,7 +510,7 @@ void NODE_OT_add_group_input_node(wmOperatorType *ot);
 
 /* `node_group.cc` */
 
-UString node_group_idname(const bContext *C);
+UString node_group_idname(const bContext &C);
 void NODE_OT_group_make(wmOperatorType *ot);
 void NODE_OT_group_insert(wmOperatorType *ot);
 void NODE_OT_group_ungroup(wmOperatorType *ot);
@@ -541,8 +543,8 @@ void NODE_OT_link_viewer(wmOperatorType *ot);
 
 void NODE_OT_insert_offset(wmOperatorType *ot);
 
-wmKeyMap *node_link_modal_keymap(wmKeyConfig *keyconf);
-wmKeyMap *node_resize_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *node_link_modal_keymap(wmKeyConfig &keyconf);
+wmKeyMap *node_resize_modal_keymap(wmKeyConfig &keyconf);
 
 /* `node_edit.cc` */
 
@@ -556,12 +558,12 @@ bool composite_node_active(bContext *C);
 /** Operator poll callback. */
 bool composite_node_editable(bContext *C);
 
-bool node_has_hidden_sockets(bNode *node);
-void node_set_hidden_sockets(bNode *node, int set);
+bool node_has_hidden_sockets(const bNode &node);
+void node_set_hidden_sockets(bNode &node, int set);
 bool node_is_previewable(const SpaceNode &snode, const bNodeTree &ntree, const bNode &node);
 wmOperatorStatus node_render_changed_exec(bContext *, wmOperator *);
 bNodeSocket *node_find_indicated_socket(SpaceNode &snode,
-                                        ARegion &region,
+                                        const ARegion &region,
                                         const float2 &cursor,
                                         eNodeSocketInOut in_out);
 float node_link_dim_factor(const View2D &v2d, const bNodeLink &link);
@@ -605,16 +607,16 @@ void NODE_OT_cryptomatte_layer_remove(wmOperatorType *ot);
 
 /* `node_gizmo.cc` */
 
-void NODE_GGT_backdrop_transform(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_crop(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_glare(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_corner_pin(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_box_mask(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_ellipse_mask(wmGizmoGroupType *gzgt);
-void NODE_GGT_backdrop_split(wmGizmoGroupType *gzgt);
-void NODE_GGT_compositor_translate(wmGizmoGroupType *gzgt);
-void NODE_GGT_compositor_transform(wmGizmoGroupType *gzgt);
-void NODE_GGT_compositor_scale(wmGizmoGroupType *gzgt);
+void NODE_GGT_backdrop_transform(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_crop(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_glare(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_corner_pin(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_box_mask(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_ellipse_mask(wmGizmoGroupType &gzgt);
+void NODE_GGT_backdrop_split(wmGizmoGroupType &gzgt);
+void NODE_GGT_compositor_translate(wmGizmoGroupType &gzgt);
+void NODE_GGT_compositor_transform(wmGizmoGroupType &gzgt);
+void NODE_GGT_compositor_scale(wmGizmoGroupType &gzgt);
 
 /* `node_geometry_attribute_search.cc` */
 
@@ -682,7 +684,7 @@ void build_socket_tooltip(ui::TooltipData &tip_data,
 
 /** node_tree_interface_ui.cc */
 
-void node_tree_interface_panel_register(ARegionType *art);
+void node_tree_interface_panel_register(ARegionType &art);
 
 /* -------------------------------------------------------------------- */
 /** \name Utilities for copying node sets
@@ -809,7 +811,7 @@ using InterfaceProxyNodes = Map<std::string, bNode *>;
  * Connect copied node sockets to external nodes in the interface mapping.
  */
 InterfaceProxyNodes connect_copied_nodes_to_external_sockets(
-    bContext &C,
+    const bContext &C,
     const bNodeTree &src_tree,
     const NodeSetCopy &copied_nodes,
     const NodeTreeInterfaceMapping &io_mapping,

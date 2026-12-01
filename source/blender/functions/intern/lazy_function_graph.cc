@@ -25,20 +25,20 @@ Graph::Graph(const StringRef name)
 
 Graph::~Graph()
 {
-  for (FunctionNode *node : this->function_nodes()) {
-    for (InputSocket *socket : node->inputs_) {
+  for (const FunctionNode *node : this->function_nodes()) {
+    for (const InputSocket *socket : node->inputs_) {
       std::destroy_at(socket);
     }
-    for (OutputSocket *socket : node->outputs_) {
+    for (const OutputSocket *socket : node->outputs_) {
       std::destroy_at(socket);
     }
     std::destroy_at(node);
   }
   for (const InterfaceNode *node : {graph_input_node_, graph_output_node_}) {
-    for (InputSocket *socket : node->inputs_) {
+    for (const InputSocket *socket : node->inputs_) {
       std::destroy_at(socket);
     }
-    for (OutputSocket *socket : node->outputs_) {
+    for (const OutputSocket *socket : node->outputs_) {
       std::destroy_at(socket);
     }
     std::destroy_at(node);
@@ -100,7 +100,7 @@ GraphOutputSocket &Graph::add_output(const CPPType &type, std::string name)
   return socket;
 }
 
-void Graph::add_link(OutputSocket &from, InputSocket &to)
+void Graph::add_link(OutputSocket &from, InputSocket &to) const
 {
   BLI_assert(to.origin_ == nullptr);
   BLI_assert(from.type_ == to.type_);
@@ -108,7 +108,7 @@ void Graph::add_link(OutputSocket &from, InputSocket &to)
   from.targets_.append(&to);
 }
 
-void Graph::clear_origin(InputSocket &socket)
+void Graph::clear_origin(InputSocket &socket) const
 {
   if (socket.origin_ != nullptr) {
     socket.origin_->targets_.remove_first_occurrence_and_reorder(&socket);
@@ -189,7 +189,7 @@ std::optional<std::string> Graph::ToDotOptions::socket_font_color(const Socket &
 
 void Graph::ToDotOptions::add_edge_attributes(const OutputSocket & /*from*/,
                                               const InputSocket & /*to*/,
-                                              dot_export::DirectedEdge & /*dot_edge*/) const
+                                              const dot_export::DirectedEdge & /*dot_edge*/) const
 {
 }
 
@@ -231,8 +231,8 @@ std::string Graph::to_dot(const ToDotOptions &options) const
       const dot_export::NodePort to_dot_port = to_dot_node.input(socket->index());
 
       if (const OutputSocket *origin = socket->origin()) {
-        dot_export::NodeWithSocketsRef &from_dot_node = dot_nodes.lookup(&origin->node());
-        dot_export::DirectedEdge &dot_edge = digraph.new_edge(
+        const dot_export::NodeWithSocketsRef &from_dot_node = dot_nodes.lookup(&origin->node());
+        const dot_export::DirectedEdge &dot_edge = digraph.new_edge(
             from_dot_node.output(origin->index()), to_dot_port);
         options.add_edge_attributes(*origin, *socket, dot_edge);
       }

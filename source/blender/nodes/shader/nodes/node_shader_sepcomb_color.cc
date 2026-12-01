@@ -13,9 +13,9 @@ namespace blender {
 
 static void node_combsep_color_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeCombSepColor *data = MEM_new<NodeCombSepColor>(__func__);
-  data->mode = NODE_COMBSEP_COLOR_RGB;
-  node->storage = data;
+  NodeCombSepColor &data = *MEM_new<NodeCombSepColor>(__func__);
+  data.mode = NODE_COMBSEP_COLOR_RGB;
+  node->storage = &data;
 }
 
 /* **************** SEPARATE COLOR ******************** */
@@ -74,16 +74,16 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_sepcolor(GPUMaterial *mat,
-                               bNode *node,
+static int gpu_shader_sepcolor(GPUMaterial &mat,
+                               bNode &node,
                                bNodeExecData * /*execdata*/,
                                GPUNodeStack *in,
                                GPUNodeStack *out)
 {
-  const NodeCombSepColor &storage = node_storage(*node);
+  const NodeCombSepColor &storage = node_storage(node);
   const char *name = gpu_shader_get_name(storage.mode);
   if (name != nullptr) {
-    return GPU_stack_link(mat, node, name, in, out);
+    return GPU_stack_link(mat, &node, name, in, out);
   }
 
   return 0;
@@ -125,7 +125,7 @@ void register_node_type_sh_sepcolor()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeSeparateColor"_ustr, SH_NODE_SEPARATE_COLOR);
+  sh_node_type_base(ntype, "ShaderNodeSeparateColor"_ustr, SH_NODE_SEPARATE_COLOR);
   ntype.ui_name = "Separate Color";
   ntype.ui_description = "Split a color into its individual components using multiple models";
   ntype.enum_name_legacy = "SEPARATE_COLOR";
@@ -211,16 +211,16 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_combcolor(GPUMaterial *mat,
-                                bNode *node,
+static int gpu_shader_combcolor(GPUMaterial &mat,
+                                bNode &node,
                                 bNodeExecData * /*execdata*/,
                                 GPUNodeStack *in,
                                 GPUNodeStack *out)
 {
-  const NodeCombSepColor &storage = node_storage(*node);
+  const NodeCombSepColor &storage = node_storage(node);
   const char *name = gpu_shader_get_name(storage.mode);
   if (name != nullptr) {
-    return GPU_stack_link(mat, node, name, in, out);
+    return GPU_stack_link(mat, &node, name, in, out);
   }
 
   return 0;
@@ -266,7 +266,7 @@ void register_node_type_sh_combcolor()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeCombineColor"_ustr, SH_NODE_COMBINE_COLOR);
+  sh_node_type_base(ntype, "ShaderNodeCombineColor"_ustr, SH_NODE_COMBINE_COLOR);
   ntype.ui_name = "Combine Color";
   ntype.ui_description = "Create a color from individual components using multiple models";
   ntype.enum_name_legacy = "COMBINE_COLOR";

@@ -176,7 +176,7 @@ void BKE_libblock_runtime_reset_remapping_status(ID *id) ATTR_NONNULL(1);
  * \note "session-wise" here means while editing a given .blend file. Once a new .blend file is
  * loaded or created, undo history is cleared/reset, and so is the UID counter.
  */
-void BKE_lib_libblock_session_uid_ensure(ID *id);
+void BKE_lib_libblock_session_uid_ensure(ID &id);
 /**
  * Re-generate a new session-wise UID for the given \a id.
  *
@@ -185,7 +185,7 @@ void BKE_lib_libblock_session_uid_ensure(ID *id);
  * existing UI.
  *   - For IDs that are made local without needing any copying.
  */
-void BKE_lib_libblock_session_uid_renew(ID *id);
+void BKE_lib_libblock_session_uid_renew(ID &id);
 
 /**
  * Generic helper to create a new empty data-block of given type in given \a bmain database.
@@ -546,14 +546,14 @@ enum {
  *
  * ID data-blocks such as #Material.nodetree are not stored in #Main.
  */
-void BKE_libblock_free_data_py(ID *id);
+void BKE_libblock_free_data_py(ID &id);
 /**
  * Only free generic runtime data (ID::runtime).
  *
  * In most cases #BKE_libblock_free_data handles this, but in rare cases (currently in readfile,
  * when freeing linked ID placeholders), it is necessary.
  */
-void BKE_libblock_free_runtime_data(ID *id);
+void BKE_libblock_free_runtime_data(ID &id);
 
 /** Free generic ID data, including the runtime and animation data, but not the python data. */
 void BKE_libblock_free_data(ID *id, bool do_id_user) ATTR_NONNULL();
@@ -659,7 +659,7 @@ size_t BKE_id_multi_tagged_delete(Main *bmain, const BKEIDDeleteOptions &options
  *
  * \return Number of deleted data-blocks.
  */
-size_t BKE_id_multi_delete(Main *bmain,
+size_t BKE_id_multi_delete(Main &bmain,
                            Set<ID *> &ids_to_delete,
                            const BKEIDDeleteOptions &options = {});
 
@@ -677,9 +677,9 @@ size_t BKE_id_multi_delete(Main *bmain,
  *     selected or created.
  *   See e.g. #BKE_main_merge for an example of adding packed linked ID into a different Main.
  */
-void BKE_libblock_management_main_add(Main *bmain, void *idv);
+void BKE_libblock_management_main_add(Main &bmain, void *idv);
 /** Remove a data-block from given main (set it to 'NO_MAIN' status). */
-void BKE_libblock_management_main_remove(Main *bmain, void *idv);
+void BKE_libblock_management_main_remove(Main &bmain, void *idv);
 
 void BKE_libblock_management_usercounts_set(Main *bmain, void *idv);
 void BKE_libblock_management_usercounts_clear(Main *bmain, void *idv);
@@ -725,7 +725,7 @@ void id_us_plus(ID *id);
 void id_us_min(ID *id);
 void id_fake_user_set(ID *id);
 void id_fake_user_clear(ID *id);
-void BKE_id_newptr_and_tag_clear(ID *id);
+void BKE_id_newptr_and_tag_clear(ID &id);
 
 namespace bke::id {
 
@@ -780,7 +780,7 @@ enum {
  * specific corner-cases implementations needed for objects and brushes.
  */
 void BKE_lib_id_make_local_generic_action_define(
-    Main *bmain, ID *id, int flags, bool *r_force_local, bool *r_force_copy);
+    Main *bmain, ID *id, int flags, bool &r_force_local, bool &r_force_copy);
 /**
  * Generic 'make local' function, works for most of data-block types.
  */
@@ -798,10 +798,10 @@ bool BKE_lib_id_make_local(Main *bmain, ID *id, int flags);
 /**
  * \note Does *not* set #ID.newid pointer.
  */
-bool id_single_user(bContext *C, ID *id, PointerRNA *ptr, PropertyRNA *prop);
+bool id_single_user(bContext *C, const ID *id, PointerRNA &ptr, PropertyRNA *prop);
 
 /** Test whether given `id` can be copied or not. */
-bool BKE_id_copy_is_allowed(const ID *id);
+bool BKE_id_copy_is_allowed(const ID &id);
 /**
  * Generic entry point for copying a data-block (new API).
  *
@@ -909,7 +909,7 @@ void BKE_lib_id_swap_full(
  * \param id_sorting_hint: Ignored if NULL. Otherwise, used to check if we can insert \a id
  * immediately before or after that pointer. It must always be into given \a lb list.
  */
-void id_sort_by_name(ListBaseT<ID> *lb, ID *id, ID *id_sorting_hint);
+void id_sort_by_name(ListBaseT<ID> &lb, ID *id, ID *id_sorting_hint);
 /**
  * Expand ID usages of given id as 'extern' (and no more indirect) linked data.
  * Used by ID copy/make_local functions.
@@ -959,7 +959,7 @@ void BKE_main_id_tag_listbase(ListBaseT<ID> *lb, eID_Tag tag, bool value);
 /**
  * Clear or set given tags for all ids in bmain (runtime tags).
  */
-void BKE_main_id_tag_all(Main *mainvar, eID_Tag tag, bool value);
+void BKE_main_id_tag_all(Main &mainvar, eID_Tag tag, bool value);
 
 /**
  * Clear or set given flags for all ids in listbase (persistent flags).
@@ -968,7 +968,7 @@ void BKE_main_id_flag_listbase(ListBaseT<ID> *lb, eID_Flag flag, bool value);
 /**
  * Clear or set given flags for all ids in bmain (persistent flags).
  */
-void BKE_main_id_flag_all(Main *bmain, eID_Flag flag, bool value);
+void BKE_main_id_flag_all(Main &bmain, eID_Flag flag, bool value);
 
 /**
  * Next to indirect usage in `readfile.cc` / `writefile.cc` also in `editobject.c`, `scene.cc`.
@@ -986,12 +986,12 @@ void BKE_main_id_refcount_recompute(Main *bmain, bool do_linked_only);
 void BKE_main_id_indirect_linked_update(Main &bmain,
                                         std::optional<Span<ID *>> local_ids = std::nullopt);
 
-void BKE_main_lib_objects_recalc_all(Main *bmain);
+void BKE_main_lib_objects_recalc_all(Main &bmain);
 
 /**
  * Only for repairing files via versioning, avoid for general use.
  */
-void BKE_main_id_repair_duplicate_names_listbase(Main *bmain, ListBaseT<ID> *lb);
+void BKE_main_id_repair_duplicate_names_listbase(Main &bmain, ListBaseT<ID> &lb);
 
 /** 256 is MAX_ID_NAME - 2 */
 #define MAX_ID_FULL_NAME (256 + 256 + 3 + 1)
@@ -1058,18 +1058,18 @@ inline char *BKE_id_name(ID &id)
  * \param clear_asset_data: If true, clear the asset metadata on all localized data-blocks, making
  * them normal non-asset data-blocks.
  */
-void BKE_library_make_local(Main *bmain,
+void BKE_library_make_local(Main &bmain,
                             const Library *lib,
                             GHash *old_to_new_ids,
                             bool untagged_only,
                             bool set_fake,
                             bool clear_asset_data);
 
-void BKE_id_tag_set_atomic(ID *id, int tag);
-void BKE_id_tag_clear_atomic(ID *id, int tag);
+void BKE_id_tag_set_atomic(ID &id, int tag);
+void BKE_id_tag_clear_atomic(ID &id, int tag);
 
 /** Check that given ID pointer actually is in given `bmain`. */
-bool BKE_id_is_in_main(Main *bmain, ID *id);
+bool BKE_id_is_in_main(Main *bmain, const ID *id);
 
 bool BKE_id_can_be_asset(const ID *id);
 
@@ -1102,13 +1102,13 @@ bool BKE_id_can_use_id(const ID &id_from, const ID &id_to);
 /**
  * Returns ordered list of data-blocks for display in the UI.
  */
-Vector<ID *> BKE_id_ordered_list(const ListBaseT<ID> *lb);
+Vector<ID *> BKE_id_ordered_list(const ListBaseT<ID> &lb);
 /**
  * Reorder ID in the list, before or after the "relative" ID.
  */
-void BKE_id_reorder(const ListBaseT<ID> *lb, ID *id, ID *relative, bool after);
+void BKE_id_reorder(const ListBaseT<ID> &lb, ID *id, ID *relative, bool after);
 
-void BKE_id_blend_write(BlendWriter *writer, ID *id);
+void BKE_id_blend_write(BlendWriter &writer, const ID &id);
 
 #define IS_TAGGED(_id) ((_id) && (((ID *)_id)->tag & ID_TAG_DOIT))
 

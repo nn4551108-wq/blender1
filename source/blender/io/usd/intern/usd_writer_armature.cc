@@ -35,14 +35,14 @@ static CLG_LogRef LOG = {"io.usd"};
  * The matrix is computed relative to its parent, if a parent exists.
  * The returned matrix corresponds to the USD joint-local transform.
  */
-static pxr::GfMatrix4d parent_relative_pose_mat(const bPoseChannel *pchan)
+static pxr::GfMatrix4d parent_relative_pose_mat(const bPoseChannel &pchan)
 {
   /* Note that the float matrix will be returned as GfMatrix4d, because
    * USD requires doubles. */
-  const pxr::GfMatrix4f pose_mat(pchan->pose_mat);
+  const pxr::GfMatrix4f pose_mat(pchan.pose_mat);
 
-  if (pchan->parent) {
-    const pxr::GfMatrix4f parent_pose_mat(pchan->parent->pose_mat);
+  if (pchan.parent) {
+    const pxr::GfMatrix4f parent_pose_mat(pchan.parent->pose_mat);
     const pxr::GfMatrix4f xf = pose_mat * parent_pose_mat.GetInverse();
     return pxr::GfMatrix4d(xf);
   }
@@ -84,7 +84,7 @@ static void initialize(const Object &obj,
     /* Set the rest transform to the parent-relative pose matrix, or the parent-relative
      * armature matrix, if no pose channel exists. */
     if (const bPoseChannel *pchan = BKE_pose_channel_find_name(obj.pose, bone.name)) {
-      rest_xforms.push_back(parent_relative_pose_mat(pchan));
+      rest_xforms.push_back(parent_relative_pose_mat(*pchan));
     }
     else if (bone.parent) {
       pxr::GfMatrix4f parent_arm_mat(bone.parent->arm_mat);
@@ -121,7 +121,7 @@ static void initialize(const Object &obj,
 namespace io::usd {
 
 /* Add skeleton transform samples from the armature pose channels. */
-static void add_anim_sample(pxr::UsdSkelAnimation &skel_anim,
+static void add_anim_sample(const pxr::UsdSkelAnimation &skel_anim,
                             const Object &obj,
                             const pxr::UsdTimeCode time,
                             const Map<StringRef, const Bone *> *deform_map,
@@ -133,16 +133,16 @@ static void add_anim_sample(pxr::UsdSkelAnimation &skel_anim,
 
   pxr::VtArray<pxr::GfMatrix4d> xforms;
 
-  const bPose *pose = obj.pose;
+  const bPose &pose = *obj.pose;
 
-  for (const bPoseChannel &pchan : pose->chanbase) {
+  for (const bPoseChannel &pchan : pose.chanbase) {
     if (deform_map && !deform_map->contains(pchan.name)) {
       /* If deform_map is passed in, assume we're going deform-only.
        * Bones not found in the map should be skipped. */
       continue;
     }
 
-    xforms.push_back(parent_relative_pose_mat(&pchan));
+    xforms.push_back(parent_relative_pose_mat(pchan));
   }
 
   /* Perform the same steps as UsdSkelAnimation::SetTransforms but write data out sparsely. */

@@ -57,7 +57,7 @@ class NodeOperation : public Operation {
 
  protected:
   /* Add a warning of the given type and message to the node. */
-  void add_warning(nodes::NodeWarningType type, std::string message);
+  void add_warning(nodes::NodeWarningType type, std::string message) const;
 
   /* Log the values for the inputs and outputs of the node as well as its image preview. */
   void log_data() override;

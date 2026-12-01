@@ -27,13 +27,13 @@ static void colorfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
   TexParams np = *p;
   np.co = new_co;
 
-  tex_input_vec(offset, in[1], p, thread);
+  tex_input_vec(offset, *in[1], p, thread);
 
   new_co[0] = p->co[0] + offset[0];
   new_co[1] = p->co[1] + offset[1];
   new_co[2] = p->co[2] + offset[2];
 
-  tex_input_rgba(out, in[0], &np, thread);
+  tex_input_rgba(out, *in[0], &np, thread);
 }
 static void exec(void *data,
                  int /*thread*/,

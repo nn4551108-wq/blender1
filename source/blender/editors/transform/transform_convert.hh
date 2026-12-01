@@ -149,19 +149,19 @@ struct CurvesTransformData {
  * Change the chain-length of auto-IK.
  */
 void transform_autoik_update(TransInfo *t, short mode);
-int special_transform_moving(TransInfo *t);
+int special_transform_moving(const TransInfo &t);
 /**
  * Inserting keys, point-cache, redraw events.
  */
-void special_aftertrans_update(bContext *C, TransInfo *t);
+void special_aftertrans_update(bContext *C, TransInfo &t);
 void sort_trans_data_dist(TransInfo *t);
-void create_trans_data(bContext *C, TransInfo *t);
+void create_trans_data(bContext *C, TransInfo &t);
 void clipUVData(TransInfo *t);
-void transform_convert_flush_handle2D(TransData *td, TransData2D *td2d, float y_fac);
+void transform_convert_flush_handle2D(const TransData &td, TransData2D *td2d, float y_fac);
 /**
  * Called for updating while transform acts, once per redraw.
  */
-void recalc_data(TransInfo *t);
+void recalc_data(TransInfo &t);
 
 /* `transform_convert_mesh.cc` */
 
@@ -170,21 +170,21 @@ void transform_convert_mesh_customdatacorrect_init(TransInfo *t);
 /* `transform_convert_sequencer.cc` */
 
 bool transform_convert_sequencer_clamp(const TransInfo *t, float r_val[2]);
-int transform_convert_sequencer_time_extend_flag(const Scene *scene,
-                                                 const Strip *strip,
+int transform_convert_sequencer_time_extend_flag(const Scene &scene,
+                                                 const Strip &strip,
                                                  char frame_side);
 
 /********************* intern **********************/
 
 /* `transform_convert.cc` */
 
-bool transform_mode_use_local_origins(const TransInfo *t);
+bool transform_mode_use_local_origins(const TransInfo &t);
 /**
  * Transforming around ourselves is no use, fall back to individual origins,
  * useful for curve/armatures.
  */
-void transform_around_single_fallback_ex(TransInfo *t, int data_len_all);
-void transform_around_single_fallback(TransInfo *t);
+void transform_around_single_fallback_ex(TransInfo &t, int data_len_all);
+void transform_around_single_fallback(TransInfo &t);
 /**
  * Little helper function for ObjectToTransData used to give certain
  * constraints (ChildOf, FollowPath, and others that may be added)
@@ -192,25 +192,25 @@ void transform_around_single_fallback(TransInfo *t);
  * These particular constraints benefit from this, but others don't, hence
  * this semi-hack ;-)    - Aligorith
  */
-bool constraints_list_needinv(TransInfo *t, ListBaseT<bConstraint> *list);
+bool constraints_list_needinv(const TransInfo &t, ListBaseT<bConstraint> *list);
 void calc_distanceCurveVerts(TransData *head, TransData *tail, bool cyclic);
 /**
  * Utility function for getting the handle data from bezier's.
  */
-TransDataCurveHandleFlags *initTransDataCurveHandles(TransData *td, BezTriple *bezt);
+TransDataCurveHandleFlags *initTransDataCurveHandles(TransData &td, BezTriple &bezt);
 /**
  * Used for `TFM_TIME_EXTEND`.
  */
-char transform_convert_frame_side_dir_get(TransInfo *t, float cframe);
+char transform_convert_frame_side_dir_get(TransInfo &t, float cframe);
 /**
  * This function tests if a point is on the "mouse" side of the cursor/frame-marking.
  */
 bool FrameOnMouseSide(char side, float frame, float cframe);
-void transform_convert_clip_mirror_modifier_apply(TransDataContainer *tc);
+void transform_convert_clip_mirror_modifier_apply(TransDataContainer &tc);
 /**
  * For the realtime animation recording feature, handle overlapping data.
  */
-void animrecord_check_state(TransInfo *t, ID *id);
+void animrecord_check_state(TransInfo &t, ID *id);
 
 /* `transform_convert_curves.cc` */
 
@@ -221,7 +221,7 @@ namespace curves {
  */
 void curve_populate_trans_data_structs(const TransInfo &t,
                                        TransDataContainer &tc,
-                                       bke::CurvesGeometry &curves,
+                                       const bke::CurvesGeometry &curves,
                                        const float4x4 &transform,
                                        const bke::crazyspace::GeometryDeformation &deformation,
                                        std::optional<MutableSpan<float>> value_attribute,
@@ -231,7 +231,7 @@ void curve_populate_trans_data_structs(const TransInfo &t,
                                        const IndexMask &bezier_curves,
                                        void *extra = nullptr);
 
-CurvesTransformData *create_curves_transform_custom_data(TransCustomData &custom_data);
+CurvesTransformData &create_curves_transform_custom_data(TransCustomData &custom_data);
 
 void copy_positions_from_curves_transform_custom_data(const TransCustomData &custom_data,
                                                       int layer,
@@ -263,7 +263,7 @@ extern TransConvertTypeInfo TransConvertType_Pose;
 /**
  * Sets transform flags in the bones.
  */
-void transform_convert_pose_transflags_update(Object *ob, int mode, short around);
+void transform_convert_pose_transflags_update(Object &ob, int mode, short around);
 
 /* `transform_convert_cursor.cc` */
 
@@ -337,50 +337,50 @@ struct TransMeshDataCrazySpace {
   Array<float3x3, 0> defmats;
 };
 
-void transform_convert_mesh_islands_calc(EditMesh *em,
-                                         BMesh *bm,
+void transform_convert_mesh_islands_calc(const EditMesh *em,
+                                         BMesh &bm,
                                          bool calc_single_islands,
                                          bool calc_island_center,
                                          bool calc_island_axismtx,
-                                         TransIslandData *r_island_data);
-void transform_convert_mesh_islanddata_free(TransIslandData *island_data);
+                                         TransIslandData &r_island_data);
+void transform_convert_mesh_islanddata_free(TransIslandData &island_data);
 /**
  * \param mtx: Measure distance in this space.
  * \param dists: Store the closest connected distance to selected vertices.
  * \param index: Optionally store the original index we're measuring the distance to (can be NULL).
  */
-void transform_convert_mesh_connectivity_distance(BMesh *bm,
+void transform_convert_mesh_connectivity_distance(BMesh &bm,
                                                   const float mtx[3][3],
                                                   float *dists,
                                                   int *index);
 void transform_convert_mesh_mirrordata_calc(EditMesh *em,
-                                            BMesh *bm,
+                                            BMesh &bm,
                                             bool use_select,
                                             bool use_topology,
                                             const bool mirror_axis[3],
-                                            TransMirrorData *r_mirror_data);
-void transform_convert_mesh_mirrordata_free(TransMirrorData *mirror_data);
+                                            TransMirrorData &r_mirror_data);
+void transform_convert_mesh_mirrordata_free(const TransMirrorData &mirror_data);
 /**
  * Detect CrazySpace (Blender term).
  * Vertices with space affected by quaternions are marked with #BM_ELEM_TAG.
  */
-void transform_convert_mesh_crazyspace_detect(TransInfo *t,
-                                              TransDataContainer *tc,
-                                              TransMeshDataCrazySpace *r_crazyspace_data);
+void transform_convert_mesh_crazyspace_detect(TransInfo &t,
+                                              TransDataContainer &tc,
+                                              TransMeshDataCrazySpace &r_crazyspace_data);
 void transform_convert_mesh_crazyspace_transdata_set(const float mtx[3][3],
                                                      const float smtx[3][3],
                                                      const float defmat[3][3],
                                                      const float quat[4],
                                                      TransData *r_td);
-void transform_convert_mesh_crazyspace_free(TransMeshDataCrazySpace *r_crazyspace_data);
+void transform_convert_mesh_crazyspace_free(const TransMeshDataCrazySpace &r_crazyspace_data);
 
-float *transform_convert_mesh_shell_factor_calc(const TransDataContainer *tc);
+float *transform_convert_mesh_shell_factor_calc(const TransDataContainer &tc);
 
 Array<TransDataVertSlideVert> transform_mesh_vert_slide_data_create(
-    const TransDataContainer *tc, Vector<float3> &r_loc_dst_buffer);
+    const TransDataContainer &tc, Vector<float3> &r_loc_dst_buffer);
 
-Array<TransDataEdgeSlideVert> transform_mesh_edge_slide_data_create(const TransDataContainer *tc,
-                                                                    int *r_group_len);
+Array<TransDataEdgeSlideVert> transform_mesh_edge_slide_data_create(const TransDataContainer &tc,
+                                                                    int &r_group_len);
 
 /* `transform_convert_mesh_edge.cc` */
 
@@ -395,11 +395,11 @@ extern TransConvertTypeInfo TransConvertType_MeshSkin;
 extern TransConvertTypeInfo TransConvertType_MeshUV;
 
 Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
-    const TransInfo *t, TransDataContainer *tc, Vector<float3> &r_loc_dst_buffer);
+    const TransInfo &t, TransDataContainer &tc, Vector<float3> &r_loc_dst_buffer);
 
-Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const TransInfo *t,
-                                                                       TransDataContainer *tc,
-                                                                       int *r_group_len);
+Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const TransInfo &t,
+                                                                       TransDataContainer &tc,
+                                                                       int &r_group_len);
 
 /* `transform_convert_mesh_vert_cdata.cc` */
 

@@ -34,27 +34,27 @@ gpu::UniformBuf *GPU_uniformbuf_create_ex(size_t size, const void *data, const c
  * \param inputs: ListBaseT<LinkData>
  * \return nullptr if failed to create or if `inputs` is empty.
  */
-gpu::UniformBuf *GPU_uniformbuf_create_from_list(ListBaseT<LinkData> *inputs, const char *name);
+gpu::UniformBuf *GPU_uniformbuf_create_from_list(ListBaseT<LinkData> &inputs, const char *name);
 
 /* Sort input list in order to ensure minimum padding. */
-void GPU_uniformbuf_inputs_sort(ListBaseT<LinkData> *inputs);
+void GPU_uniformbuf_inputs_sort(ListBaseT<LinkData> &inputs);
 
 #define GPU_uniformbuf_create(size) GPU_uniformbuf_create_ex(size, nullptr, __func__);
 
 void GPU_uniformbuf_free(gpu::UniformBuf *ubo);
 
-void GPU_uniformbuf_update(gpu::UniformBuf *ubo, const void *data);
+void GPU_uniformbuf_update(gpu::UniformBuf &ubo, const void *data);
 
-void GPU_uniformbuf_bind(gpu::UniformBuf *ubo, int slot);
-void GPU_uniformbuf_bind_as_ssbo(gpu::UniformBuf *ubo, int slot);
-void GPU_uniformbuf_unbind(gpu::UniformBuf *ubo);
+void GPU_uniformbuf_bind(gpu::UniformBuf &ubo, int slot);
+void GPU_uniformbuf_bind_as_ssbo(gpu::UniformBuf &ubo, int slot);
+void GPU_uniformbuf_unbind(gpu::UniformBuf &ubo);
 /**
  * Resets the internal slot usage tracking. But there is no guarantee that
  * this actually undo the bindings for the next draw call. Only has effect when G_DEBUG_GPU is set.
  */
 void GPU_uniformbuf_debug_unbind_all();
 
-void GPU_uniformbuf_clear_to_zero(gpu::UniformBuf *ubo);
+void GPU_uniformbuf_clear_to_zero(gpu::UniformBuf &ubo);
 
 #define GPU_UBO_BLOCK_NAME "node_tree"
 #define GPU_ATTRIBUTE_UBO_BLOCK_NAME "unf_attrs"

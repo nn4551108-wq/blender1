@@ -26,11 +26,11 @@ namespace blender {
 /** \name Menu Type
  * \{ */
 
-bUserMenu *BKE_blender_user_menu_find(ListBaseT<bUserMenu> *lb,
+bUserMenu *BKE_blender_user_menu_find(ListBaseT<bUserMenu> &lb,
                                       char space_type,
                                       const char *context)
 {
-  for (bUserMenu &um : *lb) {
+  for (bUserMenu &um : lb) {
     if ((space_type == um.space_type) && STREQ(context, um.context)) {
       return &um;
     }
@@ -38,7 +38,7 @@ bUserMenu *BKE_blender_user_menu_find(ListBaseT<bUserMenu> *lb,
   return nullptr;
 }
 
-bUserMenu *BKE_blender_user_menu_ensure(ListBaseT<bUserMenu> *lb,
+bUserMenu *BKE_blender_user_menu_ensure(ListBaseT<bUserMenu> &lb,
                                         char space_type,
                                         const char *context)
 {
@@ -47,7 +47,7 @@ bUserMenu *BKE_blender_user_menu_ensure(ListBaseT<bUserMenu> *lb,
     um = MEM_new<bUserMenu>(__func__);
     um->space_type = space_type;
     STRNCPY(um->context, context);
-    BLI_addhead(lb, um);
+    BLI_addhead(&lb, um);
   }
   return um;
 }
@@ -58,7 +58,7 @@ bUserMenu *BKE_blender_user_menu_ensure(ListBaseT<bUserMenu> *lb,
 /** \name Menu Item
  * \{ */
 
-bUserMenuItem *BKE_blender_user_menu_item_add(ListBaseT<bUserMenuItem> *lb, eUserMenu_Type type)
+bUserMenuItem &BKE_blender_user_menu_item_add(ListBaseT<bUserMenuItem> *lb, eUserMenu_Type type)
 {
   bUserMenuItem *umi;
 
@@ -81,27 +81,27 @@ bUserMenuItem *BKE_blender_user_menu_item_add(ListBaseT<bUserMenuItem> *lb, eUse
 
   umi->type = type;
   BLI_addtail(lb, umi);
-  return umi;
+  return *umi;
 }
 
-void BKE_blender_user_menu_item_free(bUserMenuItem *umi)
+void BKE_blender_user_menu_item_free(bUserMenuItem &umi)
 {
-  if (umi->type == USER_MENU_TYPE_OPERATOR) {
-    bUserMenuItem_Op *umi_op = reinterpret_cast<bUserMenuItem_Op *>(umi);
-    if (umi_op->prop) {
-      IDP_FreeProperty(umi_op->prop);
+  if (umi.type == USER_MENU_TYPE_OPERATOR) {
+    bUserMenuItem_Op &umi_op = reinterpret_cast<bUserMenuItem_Op &>(umi);
+    if (umi_op.prop) {
+      IDP_FreeProperty(umi_op.prop);
     }
   }
-  MEM_delete(umi);
+  MEM_delete(&umi);
 }
 
-void BKE_blender_user_menu_item_free_list(ListBaseT<bUserMenuItem> *lb)
+void BKE_blender_user_menu_item_free_list(ListBaseT<bUserMenuItem> &lb)
 {
-  for (bUserMenuItem *umi = lb->first(), *umi_next; umi; umi = umi_next) {
+  for (bUserMenuItem *umi = lb.first(), *umi_next; umi; umi = umi_next) {
     umi_next = umi->next;
-    BKE_blender_user_menu_item_free(umi);
+    BKE_blender_user_menu_item_free(*umi);
   }
-  lb->clear_no_delete();
+  lb.clear_no_delete();
 }
 
 /** \} */

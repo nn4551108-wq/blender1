@@ -122,7 +122,7 @@ struct DrawEngine {
     {
       if (used) {
         if (instance == nullptr) {
-          instance = create_instance();
+          instance = &create_instance();
         }
         instance->used = true;
       }
@@ -131,7 +131,7 @@ struct DrawEngine {
       }
     }
 
-    virtual DrawEngine *create_instance() = 0;
+    virtual DrawEngine &create_instance() const = 0;
   };
 };
 
@@ -153,7 +153,7 @@ bool DRW_viewport_pass_texture_exists(const char *pass_name);
 void DRW_viewport_request_redraw();
 
 void DRW_render_to_image(
-    RenderEngine *engine,
+    RenderEngine &engine,
     Depsgraph *depsgraph,
     ::std::function<void(RenderEngine *, RenderLayer *, const rcti)> render_view_cb,
     ::std::function<void(RenderResult *)> store_metadata_cb);
@@ -162,14 +162,17 @@ void DRW_render_object_iter(RenderEngine *engine,
                             Depsgraph *depsgraph,
                             ::std::function<void(draw::ObjectRef &, RenderEngine *, Depsgraph *)>);
 
-void DRW_render_set_time(RenderEngine *engine, Depsgraph *depsgraph, int frame, float subframe);
+void DRW_render_set_time(RenderEngine &engine,
+                         const Depsgraph *depsgraph,
+                         int frame,
+                         float subframe);
 
 /**
  * Assume a valid GL context is bound (and that the gl_context_mutex has been acquired).
  * This function only setup DST and execute the given function.
  * \warning similar to DRW_render_to_image you cannot use default lists (`dfbl` & `dtxl`).
  */
-void DRW_custom_pipeline_begin(DRWContext &draw_ctx, Depsgraph *depsgraph);
+void DRW_custom_pipeline_begin(DRWContext &draw_ctx, const Depsgraph *depsgraph);
 void DRW_custom_pipeline_end(DRWContext &draw_ctx);
 
 /**
@@ -180,7 +183,7 @@ void DRW_cache_restart();
 
 /* Settings. */
 
-bool DRW_object_is_renderable(const Object *ob);
+bool DRW_object_is_renderable(const Object &ob);
 /**
  * Does `ob` needs to be rendered in edit mode.
  *
@@ -188,13 +191,13 @@ bool DRW_object_is_renderable(const Object *ob);
  * it is in edit mode, when another object with the same mesh is in edit mode.
  * This will not be the case when one of the objects are influenced by modifiers.
  */
-bool DRW_object_is_in_edit_mode(const Object *ob);
+bool DRW_object_is_in_edit_mode(const Object &ob);
 /**
  * Return whether this object is visible depending if
  * we are rendering or drawing in the viewport.
  */
-int DRW_object_visibility_in_active_context(const Object *ob);
-bool DRW_object_use_hide_faces(const Object *ob);
+int DRW_object_visibility_in_active_context(const Object &ob);
+bool DRW_object_use_hide_faces(const Object &ob);
 
 bool DRW_object_is_visible_psys_in_active_context(const Object *object,
                                                   const ParticleSystem *psys);
@@ -212,7 +215,7 @@ inline Mesh &DRW_mesh_get_for_drawing(Mesh &mesh)
 {
   /* For drawing we want either the base mesh if GPU subdivision is enabled, or the
    * tessellated mesh if GPU subdivision is disabled. */
-  if (BKE_subsurf_modifier_has_gpu_subdiv(&mesh)) {
+  if (BKE_subsurf_modifier_has_gpu_subdiv(mesh)) {
     return mesh;
   }
   return *BKE_mesh_wrapper_ensure_subdivision(&mesh);
@@ -350,7 +353,7 @@ struct DRWContext {
    */
   DRWContext(Mode mode,
              Depsgraph *depsgraph,
-             GPUViewport *viewport,
+             GPUViewport &viewport,
              const bContext *C = nullptr,
              ARegion *region = nullptr,
              View3D *v3d = nullptr);
@@ -385,7 +388,7 @@ struct DRWContext {
    * `gpencil_engine_needed` should be set to true if the grease pencil engine is needed.
    */
   void enable_engines(bool gpencil_engine_needed = false,
-                      RenderEngineType *render_engine_type = nullptr);
+                      const RenderEngineType *render_engine_type = nullptr);
 
   /** Free unused engine data. */
   void engines_data_validate();

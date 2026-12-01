@@ -38,71 +38,71 @@ static void sh_node_valtorgb_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_valtorgb(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_colorband_add(true);
+  node->storage = &BKE_colorband_add(true);
 }
 
-static int gpu_shader_valtorgb(GPUMaterial *mat,
-                               bNode *node,
+static int gpu_shader_valtorgb(GPUMaterial &mat,
+                               bNode &node,
                                bNodeExecData * /*execdata*/,
                                GPUNodeStack *in,
                                GPUNodeStack *out)
 {
-  ColorBand *coba = static_cast<ColorBand *>(node->storage);
+  const ColorBand &coba = *static_cast<ColorBand *>(node.storage);
   float *array, layer;
   int size;
 
   /* Common / easy case optimization. */
-  if (coba->tot == 1) {
-    return GPU_link(mat, "set_rgba", GPU_uniform(&coba->data[0].r), &out[0].link);
+  if (coba.tot == 1) {
+    return GPU_link(mat, "set_rgba", GPU_uniform(&coba.data[0].r), &out[0].link);
   }
-  if ((coba->tot == 2) && (coba->color_mode == COLBAND_BLEND_RGB)) {
+  if ((coba.tot == 2) && (coba.color_mode == COLBAND_BLEND_RGB)) {
     float mul_bias[2];
-    switch (coba->ipotype) {
+    switch (coba.ipotype) {
       case COLBAND_INTERP_LINEAR:
-        mul_bias[0] = 1.0f / (coba->data[1].pos - coba->data[0].pos);
-        mul_bias[1] = -mul_bias[0] * coba->data[0].pos;
+        mul_bias[0] = 1.0f / (coba.data[1].pos - coba.data[0].pos);
+        mul_bias[1] = -mul_bias[0] * coba.data[0].pos;
         return GPU_stack_link(mat,
-                              node,
+                              &node,
                               "valtorgb_opti_linear",
                               in,
                               out,
                               GPU_uniform(mul_bias),
-                              GPU_uniform(&coba->data[0].r),
-                              GPU_uniform(&coba->data[1].r));
+                              GPU_uniform(&coba.data[0].r),
+                              GPU_uniform(&coba.data[1].r));
       case COLBAND_INTERP_CONSTANT:
-        mul_bias[1] = max_ff(coba->data[0].pos, coba->data[1].pos);
+        mul_bias[1] = max_ff(coba.data[0].pos, coba.data[1].pos);
         return GPU_stack_link(mat,
-                              node,
+                              &node,
                               "valtorgb_opti_constant",
                               in,
                               out,
                               GPU_uniform(&mul_bias[1]),
-                              GPU_uniform(&coba->data[0].r),
-                              GPU_uniform(&coba->data[1].r));
+                              GPU_uniform(&coba.data[0].r),
+                              GPU_uniform(&coba.data[1].r));
       case COLBAND_INTERP_EASE:
-        mul_bias[0] = 1.0f / (coba->data[1].pos - coba->data[0].pos);
-        mul_bias[1] = -mul_bias[0] * coba->data[0].pos;
+        mul_bias[0] = 1.0f / (coba.data[1].pos - coba.data[0].pos);
+        mul_bias[1] = -mul_bias[0] * coba.data[0].pos;
         return GPU_stack_link(mat,
-                              node,
+                              &node,
                               "valtorgb_opti_ease",
                               in,
                               out,
                               GPU_uniform(mul_bias),
-                              GPU_uniform(&coba->data[0].r),
-                              GPU_uniform(&coba->data[1].r));
+                              GPU_uniform(&coba.data[0].r),
+                              GPU_uniform(&coba.data[1].r));
       default:
         break;
     }
   }
 
-  BKE_colorband_evaluate_table_rgba(coba, &array, &size);
-  GPUNodeLink *tex = GPU_color_band(mat, size, array, &layer);
+  BKE_colorband_evaluate_table_rgba(&coba, &array, size);
+  GPUNodeLink *tex = &GPU_color_band(mat, size, array, layer);
 
-  if (coba->ipotype == COLBAND_INTERP_CONSTANT) {
-    return GPU_stack_link(mat, node, "valtorgb_nearest", in, out, tex, GPU_constant(&layer));
+  if (coba.ipotype == COLBAND_INTERP_CONSTANT) {
+    return GPU_stack_link(mat, &node, "valtorgb_nearest", in, out, tex, GPU_constant(&layer));
   }
 
-  return GPU_stack_link(mat, node, "valtorgb", in, out, tex, GPU_constant(&layer));
+  return GPU_stack_link(mat, &node, "valtorgb", in, out, tex, GPU_constant(&layer));
 }
 
 class ColorBandFunction : public mf::MultiFunction {
@@ -123,7 +123,7 @@ class ColorBandFunction : public mf::MultiFunction {
       builder.single_output<float>("Alpha");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -152,8 +152,8 @@ class ColorBandFunction : public mf::MultiFunction {
 static void sh_node_valtorgb_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  const ColorBand *color_band = static_cast<const ColorBand *>(bnode.storage);
-  builder.construct_and_set_matching_fn<ColorBandFunction>(*color_band, builder.shared_tree());
+  const ColorBand &color_band = *static_cast<const ColorBand *>(bnode.storage);
+  builder.construct_and_set_matching_fn<ColorBandFunction>(color_band, builder.shared_tree());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -174,7 +174,7 @@ void register_node_type_sh_valtorgb()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeValToRGB"_ustr, SH_NODE_VALTORGB);
+  common_node_type_base(ntype, "ShaderNodeValToRGB"_ustr, SH_NODE_VALTORGB);
   ntype.ui_name = "Color Ramp";
   ntype.ui_description = "Map values to colors with the use of a gradient";
   ntype.enum_name_legacy = "VALTORGB";

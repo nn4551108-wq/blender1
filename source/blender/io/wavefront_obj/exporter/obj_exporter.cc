@@ -54,13 +54,13 @@ OBJDepsgraph::OBJDepsgraph(const bContext *C,
 
   /* If a collection was provided, use it. */
   if (collection) {
-    depsgraph_ = DEG_graph_new(bmain, scene, view_layer, eval_mode);
+    depsgraph_ = &DEG_graph_new(bmain, scene, view_layer, eval_mode);
     needs_free_ = true;
     DEG_graph_build_from_collection(depsgraph_, collection);
     BKE_scene_graph_evaluated_ensure(depsgraph_, bmain);
   }
   else if (eval_mode == DAG_EVAL_RENDER) {
-    depsgraph_ = DEG_graph_new(bmain, scene, view_layer, eval_mode);
+    depsgraph_ = &DEG_graph_new(bmain, scene, view_layer, eval_mode);
     needs_free_ = true;
     DEG_graph_build_for_all_objects(depsgraph_);
     BKE_scene_graph_evaluated_ensure(depsgraph_, bmain);
@@ -131,8 +131,8 @@ filter_supported_objects(Depsgraph *depsgraph, const OBJExportParams &export_par
         r_exportable_meshes.append(std::make_unique<OBJMesh>(depsgraph, export_params, object));
         break;
       case OB_CURVES_LEGACY: {
-        Curve *curve = id_cast<Curve *>(object->data);
-        Nurb *nurb{curve->nurb.first()};
+        Curve &curve = *id_cast<Curve *>(object->data);
+        const Nurb *nurb{curve.nurb.first()};
         if (!nurb) {
           /* An empty curve. Not yet supported to export these as meshes. */
           if (export_params.export_curves_as_nurbs) {
@@ -181,7 +181,7 @@ static void write_mesh_objects(const Span<std::unique_ptr<OBJMesh>> exportable_a
     mtlindices.reserve(count);
   }
   for (const auto &obj_mesh : exportable_as_mesh) {
-    OBJMesh &obj = *obj_mesh;
+    const OBJMesh &obj = *obj_mesh;
     if (mtl_writer) {
       mtlindices.append(mtl_writer->add_materials(obj));
     }
@@ -206,7 +206,7 @@ static void write_mesh_objects(const Span<std::unique_ptr<OBJMesh>> exportable_a
   index_offsets.reserve(count);
   IndexOffsets offsets{0, 0, 0};
   for (const auto &obj_mesh : exportable_as_mesh) {
-    OBJMesh &obj = *obj_mesh;
+    const OBJMesh &obj = *obj_mesh;
     index_offsets.append(offsets);
     offsets.vertex_offset += obj.tot_vertices();
     offsets.uv_vertex_offset += obj.tot_uv_vertices();

@@ -23,9 +23,9 @@ namespace blender::ed::pointcloud {
 
 static void duplicate_points(PointCloud &pointcloud, const IndexMask &mask)
 {
-  PointCloud *new_pointcloud = BKE_pointcloud_new_nomain(pointcloud.type,
+  PointCloud &new_pointcloud = BKE_pointcloud_new_nomain(pointcloud.type,
                                                          pointcloud.totpoint + mask.size());
-  bke::MutableAttributeAccessor dst_attributes = new_pointcloud->attributes_for_write();
+  bke::MutableAttributeAccessor dst_attributes = new_pointcloud.attributes_for_write();
   pointcloud.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
     const GVArray src = *iter.get();
     const CommonVArrayInfo info = src.common_info();
@@ -43,7 +43,7 @@ static void duplicate_points(PointCloud &pointcloud, const IndexMask &mask)
       dst.finish();
     }
   });
-  BKE_pointcloud_nomain_to_pointcloud(new_pointcloud, &pointcloud);
+  BKE_pointcloud_nomain_to_pointcloud(new_pointcloud, pointcloud);
 }
 
 static wmOperatorStatus duplicate_exec(bContext *C, wmOperator * /*op*/)
@@ -66,7 +66,7 @@ static wmOperatorStatus duplicate_exec(bContext *C, wmOperator * /*op*/)
     selection_attr.finish();
 
     DEG_id_tag_update(&pointcloud->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, pointcloud);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, pointcloud);
   }
   return OPERATOR_FINISHED;
 }

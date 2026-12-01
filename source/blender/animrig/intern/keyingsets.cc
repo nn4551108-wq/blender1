@@ -35,35 +35,35 @@ ListBaseT<KeyingSet> builtin_keyingsets = {nullptr, nullptr};
 
 namespace animrig {
 
-void keyingset_info_register(KeyingSetInfo *keyingset_info)
+void keyingset_info_register(KeyingSetInfo &keyingset_info)
 {
   /* Create a new KeyingSet
    * - inherit name and keyframing settings from the typeinfo
    */
-  KeyingSet *keyingset = BKE_keyingset_add(&builtin_keyingsets,
-                                           keyingset_info->idname,
-                                           keyingset_info->name,
+  KeyingSet &keyingset = BKE_keyingset_add(&builtin_keyingsets,
+                                           keyingset_info.idname,
+                                           keyingset_info.name,
                                            eKS_Settings{},
-                                           keyingset_info->keyingflag);
+                                           keyingset_info.keyingflag);
 
   /* Link this KeyingSet with its typeinfo. */
-  memcpy(&keyingset->typeinfo, keyingset_info->idname, sizeof(keyingset->typeinfo));
+  memcpy(&keyingset.typeinfo, keyingset_info.idname, sizeof(keyingset.typeinfo));
 
   /* Copy description. */
-  STRNCPY(keyingset->description, keyingset_info->description);
+  STRNCPY(keyingset.description, keyingset_info.description);
 
   /* Add type-info to the list. */
-  BLI_addtail(&keyingset_type_infos, keyingset_info);
+  BLI_addtail(&keyingset_type_infos, &keyingset_info);
 }
 
-void keyingset_info_unregister(Main *bmain, KeyingSetInfo *keyingset_info)
+void keyingset_info_unregister(Main *bmain, KeyingSetInfo &keyingset_info)
 {
   /* Find relevant builtin KeyingSets which use this, and remove them. */
   /* TODO: this isn't done now, since unregister is really only used at the moment when we
    * reload the scripts, which kind of defeats the purpose of "builtin"? */
   for (KeyingSet &keyingset : builtin_keyingsets.items_mutable()) {
     /* Remove if matching typeinfo name. */
-    if (!STREQ(keyingset.typeinfo, keyingset_info->idname)) {
+    if (!STREQ(keyingset.typeinfo, keyingset_info.idname)) {
       continue;
     }
     BKE_keyingset_free_paths(&keyingset);
@@ -76,7 +76,7 @@ void keyingset_info_unregister(Main *bmain, KeyingSetInfo *keyingset_info)
     MEM_delete(&keyingset);
   }
 
-  BLI_freelinkN(&keyingset_type_infos, keyingset_info);
+  BLI_freelinkN(&keyingset_type_infos, &keyingset_info);
 }
 
 void keyingset_infos_exit()
@@ -93,7 +93,7 @@ void keyingset_infos_exit()
   BKE_keyingsets_free(&builtin_keyingsets);
 }
 
-bool keyingset_find_id(KeyingSet *keyingset, ID *id)
+bool keyingset_find_id(const KeyingSet *keyingset, const ID *id)
 {
   if (ELEM(nullptr, keyingset, id)) {
     return false;
@@ -195,18 +195,20 @@ void relative_keyingset_add_source(Vector<PointerRNA> &sources, ID *id)
  * relative Keying Sets, with the main usage of this being operators
  * requiring Auto Keyframing. Internal Use Only!
  */
-static void RKS_ITER_overrides_list(KeyingSetInfo *keyingset_info,
+static void RKS_ITER_overrides_list(KeyingSetInfo &keyingset_info,
                                     bContext *C,
                                     KeyingSet *keyingset,
-                                    Vector<PointerRNA> &sources)
+                                    const Vector<PointerRNA> &sources)
 {
   for (PointerRNA ptr : sources) {
     /* Run generate callback on this data. */
-    keyingset_info->generate(keyingset_info, C, keyingset, &ptr);
+    keyingset_info.generate(&keyingset_info, C, keyingset, ptr);
   }
 }
 
-ModifyKeyReturn validate_keyingset(bContext *C, Vector<PointerRNA> *sources, KeyingSet *keyingset)
+ModifyKeyReturn validate_keyingset(bContext *C,
+                                   const Vector<PointerRNA> *sources,
+                                   KeyingSet *keyingset)
 {
   if (keyingset == nullptr) {
     return ModifyKeyReturn::SUCCESS;
@@ -242,7 +244,7 @@ ModifyKeyReturn validate_keyingset(bContext *C, Vector<PointerRNA> *sources, Key
    * otherwise, just continue per normal.
    */
   if (sources != nullptr) {
-    RKS_ITER_overrides_list(keyingset_info, C, keyingset, *sources);
+    RKS_ITER_overrides_list(*keyingset_info, C, keyingset, *sources);
   }
   else {
     keyingset_info->iter(keyingset_info, C, keyingset);
@@ -289,14 +291,14 @@ static eInsertKeyFlags keyingset_apply_keying_flags(const eInsertKeyFlags base_f
   return result;
 }
 
-static int insert_key_to_keying_set_path(bContext *C,
-                                         KS_Path *keyingset_path,
-                                         KeyingSet *keyingset,
+static int insert_key_to_keying_set_path(const bContext *C,
+                                         KS_Path &keyingset_path,
+                                         const KeyingSet &keyingset,
                                          const eInsertKeyFlags insert_key_flags,
                                          const ModifyKeyMode mode,
                                          const float frame)
 {
-  if (!keyingset_path->rna_path) {
+  if (!keyingset_path.rna_path) {
     /* In case the path is incomplete/not filled in by the user. */
     return 0;
   }
@@ -304,35 +306,35 @@ static int insert_key_to_keying_set_path(bContext *C,
    * apply the settings for this path first. */
   const eInsertKeyFlags path_insert_key_flags = keyingset_apply_keying_flags(
       insert_key_flags,
-      eInsertKeyFlags(keyingset_path->keyingoverride),
-      eInsertKeyFlags(keyingset_path->keyingflag));
+      eInsertKeyFlags(keyingset_path.keyingoverride),
+      eInsertKeyFlags(keyingset_path.keyingflag));
 
   const char *groupname = nullptr;
   /* Get pointer to name of group to add channels to. */
-  if (keyingset_path->groupmode == KSP_GROUP_NONE) {
+  if (keyingset_path.groupmode == KSP_GROUP_NONE) {
     groupname = nullptr;
   }
-  else if (keyingset_path->groupmode == KSP_GROUP_KSNAME) {
-    groupname = keyingset->name;
+  else if (keyingset_path.groupmode == KSP_GROUP_KSNAME) {
+    groupname = keyingset.name;
   }
   else {
-    groupname = keyingset_path->group;
+    groupname = keyingset_path.group;
   }
 
   /* Init - array_length should be greater than array_index so that
    * normal non-array entries get keyframed correctly.
    */
-  int array_index = keyingset_path->array_index;
+  int array_index = keyingset_path.array_index;
   int array_length = array_index;
 
   /* Get length of array if whole array option is enabled. */
-  if (keyingset_path->flag & KSP_FLAG_WHOLE_ARRAY) {
+  if (keyingset_path.flag & KSP_FLAG_WHOLE_ARRAY) {
     PointerRNA ptr;
     PropertyRNA *prop;
 
-    PointerRNA id_ptr = RNA_id_pointer_create(keyingset_path->id);
-    if (RNA_path_resolve_property(&id_ptr, keyingset_path->rna_path, &ptr, &prop)) {
-      array_length = RNA_property_array_length(&ptr, prop);
+    PointerRNA id_ptr = RNA_id_pointer_create(keyingset_path.id);
+    if (RNA_path_resolve_property(&id_ptr, keyingset_path.rna_path, ptr, &prop)) {
+      array_length = RNA_property_array_length(&ptr, *prop);
       /* Start from start of array, instead of the previously specified index - #48020 */
       array_index = 0;
     }
@@ -344,10 +346,10 @@ static int insert_key_to_keying_set_path(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  ReportList *reports = CTX_wm_reports(C);
-  Scene *scene = CTX_data_scene(C);
+  ReportList *reports = CTX_wm_reports(*C);
+  const Scene &scene = *CTX_data_scene(C);
   const eBezTriple_KeyframeType keytype = eBezTriple_KeyframeType(
-      scene->toolsettings->keyframe_type);
+      scene.toolsettings->keyframe_type);
   /* For each possible index, perform operation
    * - Assume that array-length is greater than index. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
@@ -362,11 +364,11 @@ static int insert_key_to_keying_set_path(bContext *C,
                                                              std::nullopt;
       const std::optional<int> index = array_index >= 0 ? std::optional(array_index) :
                                                           std::nullopt;
-      PointerRNA id_rna_pointer = RNA_id_pointer_create(keyingset_path->id);
+      PointerRNA id_rna_pointer = RNA_id_pointer_create(keyingset_path.id);
       CombinedKeyingResult result = insert_keyframes(bmain,
-                                                     &id_rna_pointer,
+                                                     id_rna_pointer,
                                                      group,
-                                                     {{keyingset_path->rna_path, {}, index}},
+                                                     {{keyingset_path.rna_path, {}, index}},
                                                      std::nullopt,
                                                      anim_eval_context,
                                                      keytype,
@@ -375,11 +377,11 @@ static int insert_key_to_keying_set_path(bContext *C,
       combined_result.merge(result);
     }
     else if (mode == ModifyKeyMode::DELETE_KEY) {
-      RNAPath rna_path = {keyingset_path->rna_path, std::nullopt, array_index};
+      RNAPath rna_path = {keyingset_path.rna_path, std::nullopt, array_index};
       if (array_index < 0) {
         rna_path.index = std::nullopt;
       }
-      keyed_channels += delete_keyframe(bmain, reports, keyingset_path->id, rna_path, frame);
+      keyed_channels += delete_keyframe(bmain, reports, keyingset_path.id, rna_path, frame);
     }
   }
 
@@ -387,17 +389,17 @@ static int insert_key_to_keying_set_path(bContext *C,
     combined_result.generate_reports(reports);
   }
 
-  switch (GS(keyingset_path->id->name)) {
+  switch (GS(keyingset_path.id->name)) {
     case ID_OB: /* Object (or Object-Related) Keyframes */
     {
-      Object *ob = reinterpret_cast<Object *>(keyingset_path->id);
+      Object &ob = *reinterpret_cast<Object *>(keyingset_path.id);
 
       /* XXX: only object transforms? */
-      DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
+      DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
       break;
     }
     default:
-      DEG_id_tag_update(keyingset_path->id, ID_RECALC_ANIMATION_NO_FLUSH);
+      DEG_id_tag_update(keyingset_path.id, ID_RECALC_ANIMATION_NO_FLUSH);
       break;
   }
 
@@ -407,7 +409,7 @@ static int insert_key_to_keying_set_path(bContext *C,
 }
 
 int apply_keyingset(bContext *C,
-                    Vector<PointerRNA> *sources,
+                    const Vector<PointerRNA> *sources,
                     KeyingSet *keyingset,
                     const ModifyKeyMode mode,
                     const float cfra)
@@ -416,7 +418,7 @@ int apply_keyingset(bContext *C,
     return 0;
   }
 
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   const eInsertKeyFlags base_kflags = get_keyframing_flags(scene);
   eInsertKeyFlags kflag = INSERTKEY_NOFLAGS;
   if (mode == ModifyKeyMode::INSERT) {
@@ -438,8 +440,8 @@ int apply_keyingset(bContext *C,
     }
   }
 
-  Main *bmain = CTX_data_main(C);
-  ReportList *reports = CTX_wm_reports(C);
+  const Main *bmain = CTX_data_main(C);
+  ReportList *reports = CTX_wm_reports(*C);
   int keyed_channels = 0;
 
   /* Apply the paths as specified in the KeyingSet now. */
@@ -460,7 +462,7 @@ int apply_keyingset(bContext *C,
     }
 
     keyed_channels += insert_key_to_keying_set_path(
-        C, &keyingset_path, keyingset, kflag, mode, cfra);
+        C, keyingset_path, *keyingset, kflag, mode, cfra);
   }
 
   return keyed_channels;

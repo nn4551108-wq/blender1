@@ -47,11 +47,11 @@ static std::string catalog_name_ensure_unique(AssetCatalogService &catalog_servi
   return unique_name;
 }
 
-asset_system::AssetCatalog *catalog_add(AssetLibrary *library,
+asset_system::AssetCatalog *catalog_add(const AssetLibrary &library,
                                         StringRefNull name,
                                         StringRef parent_path)
 {
-  asset_system::AssetCatalogService &catalog_service = library->catalog_service();
+  asset_system::AssetCatalogService &catalog_service = library.catalog_service();
   if (catalog_service.is_read_only()) {
     return nullptr;
   }
@@ -70,9 +70,9 @@ asset_system::AssetCatalog *catalog_add(AssetLibrary *library,
   return new_catalog;
 }
 
-void catalog_remove(AssetLibrary *library, const CatalogID &catalog_id)
+void catalog_remove(const AssetLibrary &library, const CatalogID &catalog_id)
 {
-  asset_system::AssetCatalogService &catalog_service = library->catalog_service();
+  asset_system::AssetCatalogService &catalog_service = library.catalog_service();
   if (catalog_service.is_read_only()) {
     return;
   }
@@ -83,36 +83,36 @@ void catalog_remove(AssetLibrary *library, const CatalogID &catalog_id)
   WM_main_add_notifier(NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
 }
 
-void catalog_rename(AssetLibrary *library,
+void catalog_rename(const AssetLibrary &library,
                     const CatalogID catalog_id,
                     const StringRefNull new_name)
 {
-  asset_system::AssetCatalogService &catalog_service = library->catalog_service();
+  asset_system::AssetCatalogService &catalog_service = library.catalog_service();
   if (catalog_service.is_read_only()) {
     return;
   }
 
-  AssetCatalog *catalog = catalog_service.find_catalog(catalog_id);
+  AssetCatalog &catalog = *catalog_service.find_catalog(catalog_id);
 
-  const AssetCatalogPath new_path = catalog->path.parent() / StringRef(new_name);
+  const AssetCatalogPath new_path = catalog.path.parent() / StringRef(new_name);
   const AssetCatalogPath clean_new_path = new_path.cleanup();
 
-  if (new_path == catalog->path || clean_new_path == catalog->path) {
+  if (new_path == catalog.path || clean_new_path == catalog.path) {
     /* Nothing changed, so don't bother renaming for nothing. */
     return;
   }
 
   catalog_service.undo_push();
-  catalog_service.tag_has_unsaved_changes(catalog);
+  catalog_service.tag_has_unsaved_changes(&catalog);
   catalog_service.update_catalog_path(catalog_id, clean_new_path);
   WM_main_add_notifier(NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
 }
 
-void catalog_move(AssetLibrary *library,
+void catalog_move(const AssetLibrary &library,
                   const CatalogID src_catalog_id,
                   const std::optional<CatalogID> dst_parent_catalog_id)
 {
-  asset_system::AssetCatalogService &catalog_service = library->catalog_service();
+  asset_system::AssetCatalogService &catalog_service = library.catalog_service();
   if (catalog_service.is_read_only()) {
     return;
   }
@@ -122,9 +122,9 @@ void catalog_move(AssetLibrary *library,
     BLI_assert_unreachable();
     return;
   }
-  AssetCatalog *dst_catalog = dst_parent_catalog_id ?
-                                  catalog_service.find_catalog(*dst_parent_catalog_id) :
-                                  nullptr;
+  const AssetCatalog *dst_catalog = dst_parent_catalog_id ?
+                                        catalog_service.find_catalog(*dst_parent_catalog_id) :
+                                        nullptr;
   if (!dst_catalog && dst_parent_catalog_id) {
     BLI_assert_unreachable();
     return;
@@ -149,9 +149,9 @@ void catalog_move(AssetLibrary *library,
   WM_main_add_notifier(NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
 }
 
-void catalogs_save_from_main_path(AssetLibrary *library, const Main *bmain)
+void catalogs_save_from_main_path(const AssetLibrary &library, const Main *bmain)
 {
-  asset_system::AssetCatalogService &catalog_service = library->catalog_service();
+  asset_system::AssetCatalogService &catalog_service = library.catalog_service();
   if (catalog_service.is_read_only()) {
     return;
   }
@@ -172,7 +172,7 @@ void catalogs_save_from_asset_reference(AssetLibrary &library, const AssetWeakRe
   char asset_full_path_buffer[1024 + MAX_ID_NAME /*FILE_MAX_LIBEXTRA*/];
   char *file_path = nullptr;
   AS_asset_full_path_explode_from_weak_ref(
-      &reference, asset_full_path_buffer, &file_path, nullptr, nullptr);
+      reference, asset_full_path_buffer, &file_path, nullptr, nullptr);
   if (!file_path) {
     BLI_assert_unreachable();
     return;

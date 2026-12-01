@@ -48,8 +48,8 @@ namespace blender {
 
 static StripElem *rna_Strip_elem_from_frame(ID *id, Strip *self, int timeline_frame)
 {
-  Scene *scene = id_cast<Scene *>(id);
-  return seq::render_give_stripelem(scene, self, timeline_frame);
+  const Scene *scene = id_cast<Scene *>(id);
+  return seq::render_give_stripelem(scene, *self, timeline_frame);
 }
 
 static void rna_Strip_swap_internal(ID *id,
@@ -58,9 +58,9 @@ static void rna_Strip_swap_internal(ID *id,
                                     Strip *strip_other)
 {
   const char *error_msg;
-  Scene *scene = id_cast<Scene *>(id);
+  const Scene &scene = *id_cast<Scene *>(id);
 
-  if (seq::edit_strip_swap(scene, strip_self, strip_other, &error_msg) == false) {
+  if (seq::edit_strip_swap(scene, *strip_self, *strip_other, &error_msg) == false) {
     BKE_report(reports, RPT_ERROR, error_msg);
   }
 }
@@ -68,19 +68,19 @@ static void rna_Strip_swap_internal(ID *id,
 static void rna_Strips_move_strip_to_meta(
     ID *id, Strip *strip_self, Main *bmain, ReportList *reports, Strip *meta_dst)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   const char *error_msg;
 
   /* Move strip to meta. */
-  if (!seq::edit_move_strip_to_meta(scene, strip_self, meta_dst, &error_msg)) {
+  if (!seq::edit_move_strip_to_meta(scene, strip_self, *meta_dst, &error_msg)) {
     BKE_report(reports, RPT_ERROR, error_msg);
   }
 
   /* Update depsgraph. */
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
 
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 }
 
 static Strip *rna_Strip_split(ID *id,
@@ -91,12 +91,12 @@ static Strip *rna_Strip_split(ID *id,
                               int split_method,
                               bool ignore_connections)
 {
-  Scene *scene = id_cast<Scene *>(id);
-  ListBaseT<Strip> *seqbase = seq::get_seqbase_by_strip(scene, strip);
+  Scene &scene = *id_cast<Scene *>(id);
+  ListBaseT<Strip> *seqbase = seq::get_seqbase_by_strip(&scene, strip);
 
   const char *error_msg = nullptr;
   Strip *strip_split = seq::edit_strip_split(bmain,
-                                             scene,
+                                             &scene,
                                              seqbase,
                                              strip,
                                              frame,
@@ -109,20 +109,20 @@ static Strip *rna_Strip_split(ID *id,
 
   /* Update depsgraph. */
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
 
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip_split;
 }
 
 static Strip *rna_Strip_parent_meta(ID *id, Strip *strip_self)
 {
-  Scene *scene = id_cast<Scene *>(id);
-  return seq::lookup_meta_by_strip(seq::editing_get(scene), strip_self);
+  const Scene *scene = id_cast<Scene *>(id);
+  return seq::lookup_meta_by_strip(*seq::editing_get(scene), strip_self);
 }
 
-static Strip *rna_Strips_new_clip(ID *id,
+static Strip &rna_Strips_new_clip(ID *id,
                                   ListBaseT<Strip> *seqbase,
                                   Main *bmain,
                                   const char *name,
@@ -130,15 +130,15 @@ static Strip *rna_Strips_new_clip(ID *id,
                                   int channel,
                                   int frame_start)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, nullptr, frame_start, channel);
+  seq::add_load_data_init(load_data, name, nullptr, frame_start, channel);
   load_data.clip = clip;
-  Strip *strip = seq::add_movieclip_strip(scene, seqbase, &load_data);
+  Strip &strip = seq::add_movieclip_strip(scene, seqbase, load_data);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip;
 }
@@ -151,7 +151,7 @@ static Strip *rna_Strips_editing_new_clip(ID *id,
                                           int channel,
                                           int frame_start)
 {
-  return rna_Strips_new_clip(id, &ed->seqbase, bmain, name, clip, channel, frame_start);
+  return &rna_Strips_new_clip(id, &ed->seqbase, bmain, name, clip, channel, frame_start);
 }
 
 static Strip *rna_Strips_meta_new_clip(ID *id,
@@ -162,10 +162,10 @@ static Strip *rna_Strips_meta_new_clip(ID *id,
                                        int channel,
                                        int frame_start)
 {
-  return rna_Strips_new_clip(id, &strip->seqbase, bmain, name, clip, channel, frame_start);
+  return &rna_Strips_new_clip(id, &strip->seqbase, bmain, name, clip, channel, frame_start);
 }
 
-static Strip *rna_Strips_new_mask(ID *id,
+static Strip &rna_Strips_new_mask(ID *id,
                                   ListBaseT<Strip> *seqbase,
                                   Main *bmain,
                                   const char *name,
@@ -173,31 +173,31 @@ static Strip *rna_Strips_new_mask(ID *id,
                                   int channel,
                                   int frame_start)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, nullptr, frame_start, channel);
+  seq::add_load_data_init(load_data, name, nullptr, frame_start, channel);
   load_data.mask = mask;
-  Strip *strip = seq::add_mask_strip(scene, seqbase, &load_data);
+  Strip &strip = seq::add_mask_strip(scene, seqbase, load_data);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip;
 }
 static Strip *rna_Strips_editing_new_mask(
     ID *id, Editing *ed, Main *bmain, const char *name, Mask *mask, int channel, int frame_start)
 {
-  return rna_Strips_new_mask(id, &ed->seqbase, bmain, name, mask, channel, frame_start);
+  return &rna_Strips_new_mask(id, &ed->seqbase, bmain, name, mask, channel, frame_start);
 }
 
 static Strip *rna_Strips_meta_new_mask(
     ID *id, Strip *strip, Main *bmain, const char *name, Mask *mask, int channel, int frame_start)
 {
-  return rna_Strips_new_mask(id, &strip->seqbase, bmain, name, mask, channel, frame_start);
+  return &rna_Strips_new_mask(id, &strip->seqbase, bmain, name, mask, channel, frame_start);
 }
 
-static Strip *rna_Strips_new_scene(ID *id,
+static Strip &rna_Strips_new_scene(ID *id,
                                    ListBaseT<Strip> *seqbase,
                                    Main *bmain,
                                    const char *name,
@@ -205,15 +205,15 @@ static Strip *rna_Strips_new_scene(ID *id,
                                    int channel,
                                    int frame_start)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, nullptr, frame_start, channel);
+  seq::add_load_data_init(load_data, name, nullptr, frame_start, channel);
   load_data.scene = sce_strip;
-  Strip *strip = seq::add_scene_strip(scene, seqbase, &load_data);
+  Strip &strip = seq::add_scene_strip(scene, seqbase, load_data);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip;
 }
@@ -226,7 +226,7 @@ static Strip *rna_Strips_editing_new_scene(ID *id,
                                            int channel,
                                            int frame_start)
 {
-  return rna_Strips_new_scene(id, &ed->seqbase, bmain, name, sce_strip, channel, frame_start);
+  return &rna_Strips_new_scene(id, &ed->seqbase, bmain, name, sce_strip, channel, frame_start);
 }
 
 static Strip *rna_Strips_meta_new_scene(ID *id,
@@ -237,10 +237,10 @@ static Strip *rna_Strips_meta_new_scene(ID *id,
                                         int channel,
                                         int frame_start)
 {
-  return rna_Strips_new_scene(id, &strip->seqbase, bmain, name, sce_strip, channel, frame_start);
+  return &rna_Strips_new_scene(id, &strip->seqbase, bmain, name, sce_strip, channel, frame_start);
 }
 
-static Strip *rna_Strips_new_image(ID *id,
+static Strip &rna_Strips_new_image(ID *id,
                                    ListBaseT<Strip> *seqbase,
                                    Main *bmain,
                                    ReportList *reports,
@@ -250,35 +250,35 @@ static Strip *rna_Strips_new_image(ID *id,
                                    int frame_start,
                                    int fit_method)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
 
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, file, frame_start, channel);
+  seq::add_load_data_init(load_data, name, file, frame_start, channel);
   load_data.image.count = 1;
   load_data.fit_method = eSeqImageFitMethod(fit_method);
 
   char vt_old[64];
-  STRNCPY_UTF8(vt_old, scene->view_settings.view_transform);
+  STRNCPY_UTF8(vt_old, scene.view_settings.view_transform);
 
-  Strip *strip = seq::add_image_strip(bmain, scene, seqbase, &load_data);
+  Strip &strip = seq::add_image_strip(bmain, scene, seqbase, load_data);
 
-  if (!STREQ(vt_old, scene->view_settings.view_transform)) {
+  if (!STREQ(vt_old, scene.view_settings.view_transform)) {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "View transform set to %s (converted from %s)",
-                scene->view_settings.view_transform,
+                scene.view_settings.view_transform,
                 vt_old);
   }
 
   char dirpath[FILE_MAX], filename[FILE_MAXFILE];
   BLI_path_split_dir_file(file, dirpath, filename);
   seq::add_image_set_directory(strip, dirpath);
-  seq::add_image_load_file(scene, strip, 0, filename);
-  seq::add_image_init_alpha_mode(bmain, scene, strip);
+  seq::add_image_load_file(&scene, strip, 0, filename);
+  seq::add_image_init_alpha_mode(bmain, &scene, strip);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip;
 }
@@ -293,7 +293,7 @@ static Strip *rna_Strips_editing_new_image(ID *id,
                                            int frame_start,
                                            int fit_method)
 {
-  return rna_Strips_new_image(
+  return &rna_Strips_new_image(
       id, &ed->seqbase, bmain, reports, name, file, channel, frame_start, fit_method);
 }
 
@@ -307,7 +307,7 @@ static Strip *rna_Strips_meta_new_image(ID *id,
                                         int frame_start,
                                         int fit_method)
 {
-  return rna_Strips_new_image(
+  return &rna_Strips_new_image(
       id, &strip->seqbase, bmain, reports, name, file, channel, frame_start, fit_method);
 }
 
@@ -322,38 +322,38 @@ static Strip *rna_Strips_new_movie(ID *id,
                                    int fit_method,
                                    int stream)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, file, frame_start, channel);
+  seq::add_load_data_init(load_data, name, file, frame_start, channel);
   load_data.fit_method = eSeqImageFitMethod(fit_method);
   load_data.stream_index = stream;
   load_data.allow_invalid_file = true;
 
   char vt_old[64];
-  STRNCPY_UTF8(vt_old, scene->view_settings.view_transform);
-  float fps_old = scene->r.frs_sec / scene->r.frs_sec_base;
+  STRNCPY_UTF8(vt_old, scene.view_settings.view_transform);
+  float fps_old = scene.r.frs_sec / scene.r.frs_sec_base;
 
-  Strip *strip = seq::add_movie_strip(bmain, scene, seqbase, &load_data);
+  Strip *strip = seq::add_movie_strip(bmain, scene, seqbase, load_data);
 
-  if (!STREQ(vt_old, scene->view_settings.view_transform)) {
+  if (!STREQ(vt_old, scene.view_settings.view_transform)) {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "View transform set to %s (converted from %s)",
-                scene->view_settings.view_transform,
+                scene.view_settings.view_transform,
                 vt_old);
   }
 
-  if (fps_old != scene->r.frs_sec / scene->r.frs_sec_base) {
+  if (fps_old != scene.r.frs_sec / scene.r.frs_sec_base) {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Scene frame rate set to %.4g (converted from %.4g)",
-                scene->r.frs_sec / scene->r.frs_sec_base,
+                scene.r.frs_sec / scene.r.frs_sec_base,
                 fps_old);
   }
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
   return strip;
 }
@@ -401,10 +401,10 @@ static Strip *rna_Strips_new_sound(ID *id,
 {
   Scene *scene = (Scene *)id;
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, file, frame_start, channel);
+  seq::add_load_data_init(load_data, name, file, frame_start, channel);
   load_data.allow_invalid_file = true;
   load_data.stream_index = stream;
-  Strip *strip = seq::add_sound_strip(bmain, scene, seqbase, &load_data);
+  Strip *strip = seq::add_sound_strip(bmain, scene, seqbase, load_data);
 
   if (strip == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to open sound file");
@@ -464,13 +464,13 @@ static Strip *rna_Strips_meta_new_sound(ID *id,
 /* Meta strip
  * Possibility to create an empty meta to avoid plenty of meta toggling
  * Created meta have a length equal to 1, must be set through the API. */
-static Strip *rna_Strips_new_meta(
+static Strip &rna_Strips_new_meta(
     ID *id, ListBaseT<Strip> *seqbase, const char *name, int channel, int frame_start)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, nullptr, frame_start, channel);
-  Strip *seqm = seq::add_meta_strip(scene, seqbase, &load_data);
+  seq::add_load_data_init(load_data, name, nullptr, frame_start, channel);
+  Strip &seqm = seq::add_meta_strip(scene, seqbase, load_data);
 
   return seqm;
 }
@@ -478,13 +478,13 @@ static Strip *rna_Strips_new_meta(
 static Strip *rna_Strips_editing_new_meta(
     ID *id, Editing *ed, const char *name, int channel, int frame_start)
 {
-  return rna_Strips_new_meta(id, &ed->seqbase, name, channel, frame_start);
+  return &rna_Strips_new_meta(id, &ed->seqbase, name, channel, frame_start);
 }
 
 static Strip *rna_Strips_meta_new_meta(
     ID *id, Strip *strip, const char *name, int channel, int frame_start)
 {
-  return rna_Strips_new_meta(id, &strip->seqbase, name, channel, frame_start);
+  return &rna_Strips_new_meta(id, &strip->seqbase, name, channel, frame_start);
 }
 
 static Strip *rna_Strips_new_effect(ID *id,
@@ -527,24 +527,24 @@ static Strip *rna_Strips_new_effect(ID *id,
       return nullptr;
   }
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, name, nullptr, frame_start, channel);
+  seq::add_load_data_init(load_data, name, nullptr, frame_start, channel);
   load_data.effect.length = length;
   load_data.effect.type = StripType(type);
   load_data.effect.input1 = input1;
   load_data.effect.input2 = input2;
-  Scene *scene = id_cast<Scene *>(id);
-  Strip *strip = seq::add_effect_strip(scene, seqbase, &load_data);
+  Scene &scene = *id_cast<Scene *>(id);
+  Strip &strip = seq::add_effect_strip(scene, seqbase, load_data);
 
   if (load_data.effect.type == STRIP_TYPE_COLOR) {
-    SolidColorVars *colvars = static_cast<SolidColorVars *>(strip->effectdata);
-    colvars->width = scene->r.xsch;
-    colvars->height = scene->r.ysch;
+    SolidColorVars &colvars = *static_cast<SolidColorVars *>(strip.effectdata);
+    colvars.width = scene.r.xsch;
+    colvars.height = scene.r.ysch;
   }
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 
-  return strip;
+  return &strip;
 }
 
 static Strip *rna_Strips_editing_new_effect(ID *id,
@@ -578,12 +578,12 @@ static Strip *rna_Strips_meta_new_effect(ID *id,
 }
 
 static void rna_Strips_remove(
-    ID *id, ListBaseT<Strip> *seqbase, Main *bmain, ReportList *reports, PointerRNA *strip_ptr)
+    ID *id, ListBaseT<Strip> &seqbase, Main *bmain, ReportList *reports, PointerRNA &strip_ptr)
 {
-  Strip *strip = static_cast<Strip *>(strip_ptr->data);
+  Strip *strip = static_cast<Strip *>(strip_ptr.data);
   Scene *scene = id_cast<Scene *>(id);
 
-  if (BLI_findindex(seqbase, strip) == -1) {
+  if (BLI_findindex(&seqbase, strip) == -1) {
     BKE_reportf(
         reports, RPT_ERROR, "Strip '%s' not in scene '%s'", strip->name + 2, scene->id.name + 2);
     return;
@@ -591,7 +591,7 @@ static void rna_Strips_remove(
 
   seq::edit_flag_for_removal(scene, strip);
   seq::edit_remove_flagged_strips(scene, seqbase);
-  strip_ptr->invalidate();
+  strip_ptr.invalidate();
 
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
@@ -601,13 +601,13 @@ static void rna_Strips_remove(
 static void rna_Strips_editing_remove(
     ID *id, Editing *ed, Main *bmain, ReportList *reports, PointerRNA *strip_ptr)
 {
-  rna_Strips_remove(id, &ed->seqbase, bmain, reports, strip_ptr);
+  rna_Strips_remove(id, ed->seqbase, bmain, reports, *strip_ptr);
 }
 
 static void rna_Strips_meta_remove(
     ID *id, Strip *strip, Main *bmain, ReportList *reports, PointerRNA *strip_ptr)
 {
-  rna_Strips_remove(id, &strip->seqbase, bmain, reports, strip_ptr);
+  rna_Strips_remove(id, strip->seqbase, bmain, reports, *strip_ptr);
 }
 
 static StripElem *rna_StripElements_append(ID *id, Strip *strip, const char *filename)
@@ -700,10 +700,10 @@ static void rna_Strip_invalidate_cache_rnafunc(ID *id, Strip *self, int type)
 {
   switch (type) {
     case SEQ_CACHE_STORE_RAW:
-      seq::relations_invalidate_cache_raw(id_cast<Scene *>(id), self);
+      seq::relations_invalidate_cache_raw(*id_cast<Scene *>(id), *self);
       break;
     case SEQ_CACHE_STORE_FINAL_OUT:
-      seq::relations_invalidate_cache(id_cast<Scene *>(id), self);
+      seq::relations_invalidate_cache(*id_cast<Scene *>(id), *self);
       break;
   }
 }
@@ -713,23 +713,23 @@ static SeqRetimingKey *rna_Strip_retiming_keys_add(ID *id,
                                                    ReportList *reports,
                                                    int timeline_frame)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
 
   SeqRetimingKey *key = blender::seq::retiming_key_add_new_for_strip(
-      scene, reports, strip, timeline_frame);
+      scene, reports, *strip, timeline_frame);
 
-  seq::relations_invalidate_cache_raw(scene, strip);
+  seq::relations_invalidate_cache_raw(scene, *strip);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
   return key;
 }
 
 static void rna_Strip_retiming_keys_reset(ID *id, Strip *strip)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
 
-  seq::retiming_data_clear(strip);
+  seq::retiming_data_clear(*strip);
 
-  seq::relations_invalidate_cache_raw(scene, strip);
+  seq::relations_invalidate_cache_raw(scene, *strip);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 }
 
@@ -739,7 +739,7 @@ static void rna_Strip_retiming_keys_reset(ID *id, Strip *strip)
 
 namespace blender {
 
-void RNA_api_strip(StructRNA *srna)
+void RNA_api_strip(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
@@ -757,8 +757,8 @@ void RNA_api_strip(StructRNA *srna)
   };
 
   func = RNA_def_function(srna, "strip_elem_from_frame", "rna_Strip_elem_from_frame");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Return the strip element from a given frame or None");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Return the strip element from a given frame or None");
   parm = RNA_def_int(func,
                      "frame",
                      0,
@@ -768,58 +768,58 @@ void RNA_api_strip(StructRNA *srna)
                      "The frame to get the strip element from",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_function_return(
       func,
-      RNA_def_pointer(func, "elem", "StripElement", "", "strip element of the current frame"));
+      *RNA_def_pointer(func, "elem", "StripElement", "", "strip element of the current frame"));
 
   func = RNA_def_function(srna, "swap", "rna_Strip_swap_internal");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Swap the position of this strip with another");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Swap the position of this strip with another");
   parm = RNA_def_pointer(func, "other", "Strip", "Other", "Other strip to swap with");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "move_to_meta", "rna_Strips_move_strip_to_meta");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Move this strip into a meta Strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Move this strip into a meta Strip");
   parm = RNA_def_pointer(
       func, "meta_sequence", "Strip", "Destination Meta Strip", "Meta to move the strip into");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "parent_meta", "rna_Strip_parent_meta");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Returns parent meta Strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Returns parent meta Strip");
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "Parent meta strip");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "invalidate_cache", "rna_Strip_invalidate_cache_rnafunc");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func,
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func,
                                   "Invalidate cached images for strip and all dependent strips");
   parm = RNA_def_enum(func, "type", strip_cache_type_items, 0, "Type", "Cache Type");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "split", "rna_Strip_split");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Split Strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Split Strip");
   parm = RNA_def_int(
       func, "frame", 0, INT_MIN, INT_MAX, "", "Frame where to split the strip", INT_MIN, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "split_method",
                       strip_split_method_items,
                       0,
                       "Split Method",
                       "The type of split operation to perform on strips");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_boolean(
       func, "ignore_connections", false, "", "Don't propagate split to connected strips");
 
   /* Return type. */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "Right side Strip");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 void RNA_api_strip_elements(BlenderRNA *brna, PropertyRNA *cprop)
@@ -831,34 +831,34 @@ void RNA_api_strip_elements(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "StripElements");
   srna = RNA_def_struct(brna, "StripElements", nullptr);
   RNA_def_struct_sdna(srna, "Strip");
-  RNA_def_struct_ui_text(srna, "StripElements", "Collection of StripElement");
+  RNA_def_struct_ui_text(*srna, "StripElements", "Collection of StripElement");
 
-  func = RNA_def_function(srna, "append", "rna_StripElements_append");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Push an image from ImageStrip.directory");
+  func = RNA_def_function(*srna, "append", "rna_StripElements_append");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Push an image from ImageStrip.directory");
   parm = RNA_def_string(func, "filename", "File", 0, "", "Filepath to image");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "elem", "StripElement", "", "New StripElement");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "pop", "rna_StripElements_pop");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Pop an image off the collection");
+  func = RNA_def_function(*srna, "pop", "rna_StripElements_pop");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Pop an image off the collection");
   parm = RNA_def_int(
       func, "index", -1, INT_MIN, INT_MAX, "", "Index of image to remove", INT_MIN, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_api_strip_retiming_keys(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "RetimingKeys", nullptr);
-  RNA_def_struct_sdna(srna, "Strip");
+  StructRNA &srna = *RNA_def_struct(brna, "RetimingKeys", nullptr);
+  RNA_def_struct_sdna(&srna, "Strip");
   RNA_def_struct_ui_text(srna, "RetimingKeys", "Collection of RetimingKey");
 
   FunctionRNA *func = RNA_def_function(srna, "add", "rna_Strip_retiming_keys_add");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
   RNA_def_int(func,
               "timeline_frame",
               0,
@@ -868,17 +868,17 @@ void RNA_api_strip_retiming_keys(BlenderRNA *brna)
               "Where to add the retiming key in the timeline",
               -MAXFRAME,
               MAXFRAME);
-  RNA_def_function_ui_description(func, "Add retiming key");
+  RNA_def_function_ui_description(*func, "Add retiming key");
   /* return type */
-  PropertyRNA *parm = RNA_def_pointer(func, "retiming_key", "RetimingKey", "", "New RetimingKey");
+  PropertyRNA &parm = *RNA_def_pointer(func, "retiming_key", "RetimingKey", "", "New RetimingKey");
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "reset", "rna_Strip_retiming_keys_reset");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Remove all retiming keys");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Remove all retiming keys");
 }
 
-void RNA_api_strips(StructRNA *srna, const bool metastrip)
+void RNA_api_strips(StructRNA &srna, const bool metastrip)
 {
   PropertyRNA *parm;
   FunctionRNA *func;
@@ -931,12 +931,12 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
   }
 
   func = RNA_def_function(srna, "new_clip", new_clip_func_name);
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new movie clip strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new movie clip strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "clip", "MovieClip", "", "Movie clip to add");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -946,7 +946,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -956,19 +956,19 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_mask", new_mask_func_name);
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new mask strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new mask strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "mask", "Mask", "", "Mask to add");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -978,7 +978,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -988,19 +988,19 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_scene", new_scene_func_name);
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new scene strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new scene strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "scene", "Scene", "", "Scene to add");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1010,7 +1010,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1020,19 +1020,19 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_image", new_image_func_name);
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new image strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new image strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_string(func, "filepath", "File", 0, "", "Filepath to image");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1042,7 +1042,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1052,7 +1052,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "fit_method",
                       rna_enum_strip_scale_method_items,
@@ -1061,16 +1061,16 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                       "Mode for fitting the image to the canvas");
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_movie", new_movie_func_name);
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new movie strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new movie strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_string(func, "filepath", "File", 0, "", "Filepath to movie");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1080,7 +1080,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1090,7 +1090,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "fit_method",
                       rna_enum_strip_scale_method_items,
@@ -1101,16 +1101,16 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
       func, "stream", 0, 0, SHRT_MAX, "Stream", "Stream index for multi-stream files", 0, 20);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_sound", new_sound_func_name);
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new sound strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new sound strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_string(func, "filepath", "File", 0, "", "Filepath to movie");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1120,7 +1120,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1130,19 +1130,19 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_int(
       func, "stream", 0, 0, SHRT_MAX, "Stream", "Stream index for multi-stream files", 0, 20);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_meta", new_meta_func_name);
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Add a new meta strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Add a new meta strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1152,7 +1152,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The channel for the new strip",
                      1,
                      seq::MAX_CHANNELS);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1162,19 +1162,19 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      -MAXFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "new_effect", new_effect_func_name);
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Add a new effect strip");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Add a new effect strip");
   parm = RNA_def_string(func, "name", "Name", 0, "", "Name for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func, "type", strip_effect_items, 0, "Type", "type for the new strip");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "channel",
                      0,
@@ -1185,7 +1185,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      1,
                      seq::MAX_CHANNELS);
   /* don't use MAXFRAME since it makes importer scripts fail */
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "frame_start",
                      0,
@@ -1195,7 +1195,7 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
                      "The start frame for the new strip",
                      INT_MIN,
                      INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_int(func,
               "length",
               0,
@@ -1209,15 +1209,15 @@ void RNA_api_strips(StructRNA *srna, const bool metastrip)
   RNA_def_pointer(func, "input2", "Strip", "", "Second input strip for effect");
   /* return type */
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "New Strip");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", remove_func_name);
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Remove a Strip");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Remove a Strip");
   parm = RNA_def_pointer(func, "sequence", "Strip", "", "Strip to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 }  // namespace blender

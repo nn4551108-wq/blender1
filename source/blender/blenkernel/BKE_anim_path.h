@@ -15,8 +15,8 @@ struct Object;
 /* ---------------------------------------------------- */
 /* Curve Paths */
 
-int BKE_anim_path_get_array_size(const struct CurveCache *curve_cache);
-float BKE_anim_path_get_length(const struct CurveCache *curve_cache);
+int BKE_anim_path_get_array_size(const struct CurveCache &curve_cache);
+float BKE_anim_path_get_length(const struct CurveCache &curve_cache);
 
 /**
  * This function populates the `ob->runtime->curve_cache->anim_path_accum_length` data.

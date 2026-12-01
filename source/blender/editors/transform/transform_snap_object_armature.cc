@@ -21,19 +21,19 @@
 
 namespace blender::ed::transform {
 
-eSnapMode snapArmature(SnapObjectContext *sctx,
+eSnapMode snapArmature(SnapObjectContext &sctx,
                        const Object *ob_eval,
                        const float4x4 &obmat,
                        bool is_object_active)
 {
   eSnapMode retval = SCE_SNAP_TO_NONE;
 
-  if (sctx->runtime.snap_to_flag == SCE_SNAP_TO_FACE) {
+  if (sctx.runtime.snap_to_flag == SCE_SNAP_TO_FACE) {
     /* Currently only edge and vert. */
     return retval;
   }
 
-  bArmature *arm = id_cast<bArmature *>(ob_eval->data);
+  const bArmature &arm = *id_cast<bArmature *>(ob_eval->data);
 
   SnapData nearest2d(sctx, obmat);
 
@@ -41,15 +41,15 @@ eSnapMode snapArmature(SnapObjectContext *sctx,
 
   const float *head_vec = nullptr, *tail_vec = nullptr;
 
-  const bool is_editmode = arm->edbo != nullptr;
+  const bool is_editmode = arm.edbo != nullptr;
   const bool is_posemode = is_object_active && (ob_eval->mode & OB_MODE_POSE);
   const bool skip_selected = (is_editmode || is_posemode) &&
-                             (sctx->runtime.params.snap_target_select &
+                             (sctx.runtime.params.snap_target_select &
                               SCE_SNAP_TARGET_NOT_SELECTED);
 
-  if (arm->edbo) {
-    for (EditBone &eBone : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &eBone)) {
+  if (arm.edbo) {
+    for (const EditBone &eBone : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &eBone)) {
         const bool is_selected = (eBone.flag & (BONE_ROOTSEL | BONE_TIPSEL)) != 0;
         if (is_selected && skip_selected) {
           continue;
@@ -63,8 +63,8 @@ eSnapMode snapArmature(SnapObjectContext *sctx,
     }
   }
   else if (ob_eval->pose && ob_eval->pose->chanbase.first_) {
-    for (bPoseChannel &pchan : ob_eval->pose->chanbase) {
-      if (!animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(*ob_eval)})) {
+    for (const bPoseChannel &pchan : ob_eval->pose->chanbase) {
+      if (!animrig::bone_is_visible(&arm, {&pchan, pchan.bone_get(*ob_eval)})) {
         /* Skip hidden bones. */
         continue;
       }
@@ -82,14 +82,14 @@ eSnapMode snapArmature(SnapObjectContext *sctx,
   }
 
   if (nearest2d.nearest_point.index != -2) {
-    retval = sctx->runtime.snap_to_flag & SCE_SNAP_TO_EDGE;
+    retval = sctx.runtime.snap_to_flag & SCE_SNAP_TO_EDGE;
     if (retval == SCE_SNAP_TO_NONE) {
       nearest2d.nearest_point.index = -2;
     }
 
-    if (sctx->runtime.snap_to_flag & SCE_SNAP_TO_EDGE_ENDPOINT) {
+    if (sctx.runtime.snap_to_flag & SCE_SNAP_TO_EDGE_ENDPOINT) {
       float dist_px_sq_edge = nearest2d.nearest_point.dist_sq;
-      nearest2d.nearest_point.dist_sq = sctx->ret.dist_px_sq;
+      nearest2d.nearest_point.dist_sq = sctx.ret.dist_px_sq;
       if (nearest2d.snap_point(head_vec) || nearest2d.snap_point(tail_vec)) {
         retval = SCE_SNAP_TO_EDGE_ENDPOINT;
       }
@@ -100,7 +100,7 @@ eSnapMode snapArmature(SnapObjectContext *sctx,
   }
 
   if (retval) {
-    nearest2d.register_result(sctx, ob_eval, &arm->id);
+    nearest2d.register_result(sctx, ob_eval, &arm.id);
   }
   return retval;
 }

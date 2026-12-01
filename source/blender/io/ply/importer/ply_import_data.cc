@@ -121,7 +121,7 @@ static_assert(std::size(data_type_normalizer) == PLY_TYPE_COUNT,
 void PlyElement::calc_stride()
 {
   stride = 0;
-  for (PlyProperty &p : properties) {
+  for (const PlyProperty &p : properties) {
     if (p.count_type != PlyDataTypes::NONE) {
       stride = 0;
       return;
@@ -809,7 +809,7 @@ static const char *skip_element(PlyReadBuffer &file,
   return nullptr;
 }
 
-std::unique_ptr<PlyData> import_ply_data(PlyReadBuffer &file, PlyHeader &header)
+std::unique_ptr<PlyData> import_ply_data(PlyReadBuffer &file, const PlyHeader &header)
 {
   std::unique_ptr<PlyData> data = std::make_unique<PlyData>();
 

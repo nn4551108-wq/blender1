@@ -45,7 +45,7 @@ struct BMEdgeLoopStore {
 /* -------------------------------------------------------------------- */
 /* BM_mesh_edgeloops_find & Utility Functions. */
 
-static int bm_vert_other_tag(BMVert *v, BMVert *v_prev, BMEdge **r_e)
+static int bm_vert_other_tag(BMVert *v, const BMVert *v_prev, BMEdge **r_e)
 {
   BMIter iter;
   BMEdge *e, *e_next = nullptr;
@@ -53,7 +53,7 @@ static int bm_vert_other_tag(BMVert *v, BMVert *v_prev, BMEdge **r_e)
 
   BM_ITER_ELEM (e, &iter, v, BM_EDGES_OF_VERT) {
     if (BM_elem_flag_test(e, BM_ELEM_INTERNAL_TAG)) {
-      BMVert *v_other = BM_edge_other_vert(e, v);
+      const BMVert *v_other = BM_edge_other_vert(e, v);
       if (v_other != v_prev) {
         e_next = e;
         count++;
@@ -92,7 +92,7 @@ static bool bm_vert_is_junction(BMVert *v)
  * \return success
  */
 static bool bm_loop_build(BMEdgeLoopStore *el_store,
-                          BMVert *v_prev,
+                          const BMVert *v_prev,
                           BMVert *v,
                           int dir,
                           const Set<BMVert *> *vert_junctions)
@@ -100,7 +100,7 @@ static bool bm_loop_build(BMEdgeLoopStore *el_store,
   void (*add_fn)(ListBase *, void *) = dir == 1 ? BLI_addhead : BLI_addtail;
   BMEdge *e_next;
   BMVert *v_next;
-  BMVert *v_first = v;
+  const BMVert *v_first = v;
 
   BLI_assert(abs(dir) == 1);
 
@@ -109,10 +109,10 @@ static bool bm_loop_build(BMEdgeLoopStore *el_store,
   }
 
   while (v) {
-    LinkData *node = MEM_new_zeroed<LinkData>(__func__);
+    LinkData &node = *MEM_new_zeroed<LinkData>(__func__);
     int count;
-    node->data = v;
-    add_fn(&el_store->verts, node);
+    node.data = v;
+    add_fn(&el_store->verts, &node);
     el_store->len++;
 
     if (vert_junctions) {
@@ -165,7 +165,7 @@ int BM_mesh_edgeloops_find(BMesh *bm,
   }
 
   /* first flush edges to tags, and tag verts */
-  BLI_Stack *edge_stack = BLI_stack_new(sizeof(BMEdge *), __func__);
+  BLI_Stack *edge_stack = &BLI_stack_new(sizeof(BMEdge *), __func__);
   BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
     BLI_assert(!BM_elem_flag_test(e, BM_ELEM_INTERNAL_TAG));
     if (test_fn(e)) {
@@ -214,11 +214,11 @@ int BM_mesh_edgeloops_find(BMesh *bm,
          * the loop is cyclic, anchored at that junction. Drop the duplicated end and flag it
          * (kept distinct from a fully closed loop, which has no anchor). */
         if (built && el_store->len >= 2) {
-          LinkData *node_first = el_store->verts.first();
-          LinkData *node_last = el_store->verts.last();
-          if (node_first->data == node_last->data) {
-            BLI_remlink(&el_store->verts, node_last);
-            MEM_delete(node_last);
+          const LinkData &node_first = *el_store->verts.first();
+          LinkData &node_last = *el_store->verts.last();
+          if (node_first.data == node_last.data) {
+            BLI_remlink(&el_store->verts, &node_last);
+            MEM_delete(&node_last);
             el_store->len--;
             el_store->flag |= BM_EDGELOOP_IS_CLOSED_JUNCTION;
           }
@@ -230,7 +230,7 @@ int BM_mesh_edgeloops_find(BMesh *bm,
         count++;
       }
       else {
-        BM_edgeloop_free(el_store);
+        BM_edgeloop_free(*el_store);
       }
     }
   }
@@ -258,10 +258,10 @@ struct VertStep {
 };
 
 static void vs_add(
-    BLI_mempool *vs_pool, ListBaseT<VertStep> *lb, BMVert *v, BMEdge *e_prev, const int iter_tot)
+    BLI_mempool *vs_pool, ListBaseT<VertStep> *lb, BMVert *v, BMEdge &e_prev, const int iter_tot)
 {
-  VertStep *vs_new = static_cast<VertStep *>(BLI_mempool_alloc(vs_pool));
-  vs_new->v = v;
+  VertStep &vs_new = *static_cast<VertStep *>(BLI_mempool_alloc(vs_pool));
+  vs_new.v = v;
 
   BM_elem_index_set(v, iter_tot); /* set_dirty */
 
@@ -269,14 +269,14 @@ static void vs_add(
    * backtrack without having to store an array of previous verts. */
 
   /* WARNING: Setting the edge is not common practice but currently harmless, take care. */
-  BLI_assert(BM_vert_in_edge(e_prev, v));
-  v->e = e_prev;
+  BLI_assert(BM_vert_in_edge(&e_prev, v));
+  v->e = &e_prev;
 
-  BLI_addtail(lb, vs_new);
+  BLI_addtail(lb, &vs_new);
 }
 
 static bool bm_loop_path_build_step(BLI_mempool *vs_pool,
-                                    ListBaseT<VertStep> *lb,
+                                    ListBaseT<VertStep> &lb,
                                     const int dir,
                                     BMVert *v_match[2])
 {
@@ -284,7 +284,7 @@ static bool bm_loop_path_build_step(BLI_mempool *vs_pool,
   VertStep *vs, *vs_next;
   BLI_assert(abs(dir) == 1);
 
-  for (vs = lb->first(); vs; vs = vs_next) {
+  for (vs = lb.first(); vs; vs = vs_next) {
     BMIter iter;
     BMEdge *e;
     /* these values will be the same every iteration */
@@ -300,7 +300,7 @@ static bool bm_loop_path_build_step(BLI_mempool *vs_pool,
         /* not essential to clear flag but prevents more checking next time round */
         BM_elem_flag_disable(e, BM_ELEM_INTERNAL_TAG);
         if (v_next_index == 0) {
-          vs_add(vs_pool, &lb_tmp, v_next, e, vs_iter_next);
+          vs_add(vs_pool, &lb_tmp, v_next, *e, vs_iter_next);
         }
         else if ((dir < 0) == (v_next_index < 0)) {
           /* on the same side - do nothing */
@@ -329,39 +329,39 @@ static bool bm_loop_path_build_step(BLI_mempool *vs_pool,
   // bm->elem_index_dirty |= BM_VERT;
 
   /* `lb` is now full of freed items, overwrite. */
-  *lb = lb_tmp;
+  lb = lb_tmp;
 
-  return (lb->is_empty() == false);
+  return (lb.is_empty() == false);
 }
 
-bool BM_mesh_edgeloops_find_path(BMesh *bm,
+bool BM_mesh_edgeloops_find_path(BMesh &bm,
                                  ListBaseT<BMEdgeLoopStore> *r_eloops,
                                  FunctionRef<bool(BMEdge *)> test_fn,
-                                 BMVert *v_src,
+                                 BMVert &v_src,
                                  BMVert *v_dst)
 {
   BMIter iter;
   BMEdge *e;
   bool found = false;
 
-  BLI_assert(v_src != v_dst);
+  BLI_assert(&v_src != v_dst);
 
   {
     BMVert *v;
-    BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
       BM_elem_index_set(v, 0);
       BM_elem_flag_disable(v, BM_ELEM_INTERNAL_TAG);
     }
   }
-  bm->elem_index_dirty |= BM_VERT;
+  bm.elem_index_dirty |= BM_VERT;
 
   /* first flush edges to tags, and tag verts */
   int edges_len;
   BMEdge **edges;
 
   if (test_fn) {
-    BLI_Stack *edge_stack = BLI_stack_new(sizeof(BMEdge *), __func__);
-    BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+    BLI_Stack *edge_stack = &BLI_stack_new(sizeof(BMEdge *), __func__);
+    BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
       if (test_fn(e)) {
         BM_elem_flag_enable(e, BM_ELEM_INTERNAL_TAG);
         BM_elem_flag_enable(e->v1, BM_ELEM_INTERNAL_TAG);
@@ -379,10 +379,10 @@ bool BM_mesh_edgeloops_find_path(BMesh *bm,
   }
   else {
     int i = 0;
-    edges_len = bm->totedge;
+    edges_len = bm.totedge;
     edges = MEM_new_array_uninitialized<BMEdge *>(edges_len, __func__);
 
-    BM_ITER_MESH_INDEX (e, &iter, bm, BM_EDGES_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (e, &iter, &bm, BM_EDGES_OF_MESH, i) {
       BM_elem_flag_enable(e, BM_ELEM_INTERNAL_TAG);
       BM_elem_flag_enable(e->v1, BM_ELEM_INTERNAL_TAG);
       BM_elem_flag_enable(e->v2, BM_ELEM_INTERNAL_TAG);
@@ -398,15 +398,15 @@ bool BM_mesh_edgeloops_find_path(BMesh *bm,
     BLI_mempool *vs_pool = BLI_mempool_create(sizeof(VertStep), 0, 512, BLI_MEMPOOL_NOP);
 
     /* edge args are dummy */
-    vs_add(vs_pool, &lb_src, v_src, v_src->e, 1);
-    vs_add(vs_pool, &lb_dst, v_dst, v_dst->e, -1);
-    bm->elem_index_dirty |= BM_VERT;
+    vs_add(vs_pool, &lb_src, &v_src, *v_src.e, 1);
+    vs_add(vs_pool, &lb_dst, v_dst, *v_dst->e, -1);
+    bm.elem_index_dirty |= BM_VERT;
 
     do {
-      if ((bm_loop_path_build_step(vs_pool, &lb_src, 1, v_match) == false) || v_match[0]) {
+      if ((bm_loop_path_build_step(vs_pool, lb_src, 1, v_match) == false) || v_match[0]) {
         break;
       }
-      if ((bm_loop_path_build_step(vs_pool, &lb_dst, -1, v_match) == false) || v_match[0]) {
+      if ((bm_loop_path_build_step(vs_pool, lb_dst, -1, v_match) == false) || v_match[0]) {
         break;
       }
     } while (true);
@@ -414,17 +414,17 @@ bool BM_mesh_edgeloops_find_path(BMesh *bm,
     BLI_mempool_destroy(vs_pool);
 
     if (v_match[0]) {
-      BMEdgeLoopStore *el_store = MEM_new_zeroed<BMEdgeLoopStore>(__func__);
+      BMEdgeLoopStore &el_store = *MEM_new_zeroed<BMEdgeLoopStore>(__func__);
       BMVert *v;
 
       /* build loop from edge pointers */
       v = v_match[0];
       while (true) {
-        LinkData *node = MEM_new_zeroed<LinkData>(__func__);
-        node->data = v;
-        BLI_addhead(&el_store->verts, node);
-        el_store->len++;
-        if (v == v_src) {
+        LinkData &node = *MEM_new_zeroed<LinkData>(__func__);
+        node.data = v;
+        BLI_addhead(&el_store.verts, &node);
+        el_store.len++;
+        if (v == &v_src) {
           break;
         }
         v = BM_edge_other_vert(v->e, v);
@@ -432,17 +432,17 @@ bool BM_mesh_edgeloops_find_path(BMesh *bm,
 
       v = v_match[1];
       while (true) {
-        LinkData *node = MEM_new_zeroed<LinkData>(__func__);
-        node->data = v;
-        BLI_addtail(&el_store->verts, node);
-        el_store->len++;
+        LinkData &node = *MEM_new_zeroed<LinkData>(__func__);
+        node.data = v;
+        BLI_addtail(&el_store.verts, &node);
+        el_store.len++;
         if (v == v_dst) {
           break;
         }
         v = BM_edge_other_vert(v->e, v);
       }
 
-      BLI_addtail(r_eloops, el_store);
+      BLI_addtail(r_eloops, &el_store);
 
       found = true;
     }
@@ -464,35 +464,35 @@ bool BM_mesh_edgeloops_find_path(BMesh *bm,
 void BM_mesh_edgeloops_free(ListBaseT<BMEdgeLoopStore> *eloops)
 {
   while (BMEdgeLoopStore *el_store = static_cast<BMEdgeLoopStore *>(BLI_pophead(eloops))) {
-    BM_edgeloop_free(el_store);
+    BM_edgeloop_free(*el_store);
   }
 }
 
-void BM_mesh_edgeloops_calc_center(BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops)
+void BM_mesh_edgeloops_calc_center(const BMesh &bm, ListBaseT<BMEdgeLoopStore> &eloops)
 {
-  for (BMEdgeLoopStore &el_store : *eloops) {
-    BM_edgeloop_calc_center(bm, &el_store);
+  for (BMEdgeLoopStore &el_store : eloops) {
+    BM_edgeloop_calc_center(bm, el_store);
   }
 }
 
-void BM_mesh_edgeloops_calc_normal(BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops)
+void BM_mesh_edgeloops_calc_normal(const BMesh &bm, ListBaseT<BMEdgeLoopStore> &eloops)
 {
-  for (BMEdgeLoopStore &el_store : *eloops) {
-    BM_edgeloop_calc_normal(bm, &el_store);
+  for (BMEdgeLoopStore &el_store : eloops) {
+    BM_edgeloop_calc_normal(bm, el_store);
   }
 }
 
-void BM_mesh_edgeloops_calc_normal_aligned(BMesh *bm,
-                                           ListBaseT<BMEdgeLoopStore> *eloops,
+void BM_mesh_edgeloops_calc_normal_aligned(const BMesh *bm,
+                                           ListBaseT<BMEdgeLoopStore> &eloops,
                                            const float no_align[3])
 {
-  for (BMEdgeLoopStore &el_store : *eloops) {
-    BM_edgeloop_calc_normal_aligned(bm, &el_store, no_align);
+  for (BMEdgeLoopStore &el_store : eloops) {
+    BM_edgeloop_calc_normal_aligned(bm, el_store, no_align);
   }
 }
 
-void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
-                                  ListBaseT<BMEdgeLoopStore> *eloops,
+void BM_mesh_edgeloops_calc_order(const BMesh & /*bm*/,
+                                  ListBaseT<BMEdgeLoopStore> &eloops,
                                   const bool use_normals)
 {
   ListBaseT<BMEdgeLoopStore> eloops_ordered = {nullptr};
@@ -500,7 +500,7 @@ void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
   int tot = 0;
   zero_v3(cent);
   /* assumes we calculated centers already */
-  for (BMEdgeLoopStore &el_store : *eloops) {
+  for (const BMEdgeLoopStore &el_store : eloops) {
     if (!is_finite_v3(el_store.co)) [[unlikely]] {
       continue;
     }
@@ -518,7 +518,7 @@ void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
   {
     BMEdgeLoopStore *el_store_best = nullptr;
     float len_best_sq = -1.0f;
-    for (BMEdgeLoopStore &el_store : *eloops) {
+    for (BMEdgeLoopStore &el_store : eloops) {
       const float len_sq = len_squared_v3v3(cent, el_store.co);
       /* Null check to account for non-finite distances. */
       if ((len_sq > len_best_sq) || (el_store_best == nullptr)) {
@@ -527,12 +527,12 @@ void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
       }
     }
 
-    BLI_remlink(eloops, el_store_best);
+    BLI_remlink(&eloops, el_store_best);
     BLI_addtail(&eloops_ordered, el_store_best);
   }
 
   /* not so efficient re-ordering */
-  while (eloops->first()) {
+  while (eloops.first()) {
     BMEdgeLoopStore *el_store_best = nullptr;
     const float *co = (eloops_ordered.last())->co;
     const float *no = (eloops_ordered.last())->no;
@@ -542,7 +542,7 @@ void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
       BLI_ASSERT_UNIT_V3(no);
     }
 
-    for (BMEdgeLoopStore &el_store : *eloops) {
+    for (BMEdgeLoopStore &el_store : eloops) {
       float len_sq;
       if (use_normals) {
         /* Scale the length by how close the loops are to pointing at each other. */
@@ -563,54 +563,54 @@ void BM_mesh_edgeloops_calc_order(BMesh * /*bm*/,
       }
     }
 
-    BLI_remlink(eloops, el_store_best);
+    BLI_remlink(&eloops, el_store_best);
     BLI_addtail(&eloops_ordered, el_store_best);
   }
 
-  *eloops = eloops_ordered;
+  eloops = eloops_ordered;
 }
 
 /* -------------------------------------------------------------------- */
 /* BM_edgeloop_*** functions */
 
-BMEdgeLoopStore *BM_edgeloop_copy(BMEdgeLoopStore *el_store)
+BMEdgeLoopStore &BM_edgeloop_copy(const BMEdgeLoopStore &el_store)
 {
-  BMEdgeLoopStore *el_store_copy = MEM_new_uninitialized<BMEdgeLoopStore>(__func__);
-  *el_store_copy = *el_store;
-  BLI_duplicatelist(&el_store_copy->verts, &el_store->verts);
+  BMEdgeLoopStore &el_store_copy = *MEM_new_uninitialized<BMEdgeLoopStore>(__func__);
+  el_store_copy = el_store;
+  BLI_duplicatelist(&el_store_copy.verts, &el_store.verts);
   return el_store_copy;
 }
 
-BMEdgeLoopStore *BM_edgeloop_from_verts(BMVert **v_arr, const int v_arr_tot, bool is_closed)
+BMEdgeLoopStore &BM_edgeloop_from_verts(BMVert **v_arr, const int v_arr_tot, bool is_closed)
 {
-  BMEdgeLoopStore *el_store = MEM_new_zeroed<BMEdgeLoopStore>(__func__);
+  BMEdgeLoopStore &el_store = *MEM_new_zeroed<BMEdgeLoopStore>(__func__);
   int i;
   for (i = 0; i < v_arr_tot; i++) {
-    LinkData *node = MEM_new_zeroed<LinkData>(__func__);
-    node->data = v_arr[i];
-    BLI_addtail(&el_store->verts, node);
+    LinkData &node = *MEM_new_zeroed<LinkData>(__func__);
+    node.data = v_arr[i];
+    BLI_addtail(&el_store.verts, &node);
   }
-  el_store->len = v_arr_tot;
+  el_store.len = v_arr_tot;
   if (is_closed) {
-    el_store->flag |= BM_EDGELOOP_IS_CLOSED;
+    el_store.flag |= BM_EDGELOOP_IS_CLOSED;
   }
   return el_store;
 }
 
-void BM_edgeloop_free(BMEdgeLoopStore *el_store)
+void BM_edgeloop_free(BMEdgeLoopStore &el_store)
 {
-  el_store->verts.free_no_destruct();
-  MEM_delete(el_store);
+  el_store.verts.free_no_destruct();
+  MEM_delete(&el_store);
 }
 
-bool BM_edgeloop_is_closed(BMEdgeLoopStore *el_store)
+bool BM_edgeloop_is_closed(const BMEdgeLoopStore *el_store)
 {
   return (el_store->flag & BM_EDGELOOP_IS_CLOSED) != 0;
 }
 
-bool BM_edgeloop_is_closed_junction(BMEdgeLoopStore *el_store)
+bool BM_edgeloop_is_closed_junction(const BMEdgeLoopStore &el_store)
 {
-  return (el_store->flag & BM_EDGELOOP_IS_CLOSED_JUNCTION) != 0;
+  return (el_store.flag & BM_EDGELOOP_IS_CLOSED_JUNCTION) != 0;
 }
 
 ListBaseT<LinkData> *BM_edgeloop_verts_get(BMEdgeLoopStore *el_store)
@@ -618,46 +618,45 @@ ListBaseT<LinkData> *BM_edgeloop_verts_get(BMEdgeLoopStore *el_store)
   return &el_store->verts;
 }
 
-int BM_edgeloop_length_get(BMEdgeLoopStore *el_store)
+int BM_edgeloop_length_get(const BMEdgeLoopStore &el_store)
 {
-  return el_store->len;
+  return el_store.len;
 }
 
-const float *BM_edgeloop_normal_get(BMEdgeLoopStore *el_store)
+const float *BM_edgeloop_normal_get(const BMEdgeLoopStore &el_store)
 {
-  return el_store->no;
+  return el_store.no;
 }
 
-const float *BM_edgeloop_center_get(BMEdgeLoopStore *el_store)
+const float *BM_edgeloop_center_get(const BMEdgeLoopStore &el_store)
 {
-  return el_store->co;
+  return el_store.co;
 }
 
 #define NODE_AS_V(n) ((BMVert *)((LinkData *)n)->data)
 #define NODE_AS_CO(n) ((BMVert *)((LinkData *)n)->data)->co
 
-void BM_edgeloop_edges_get(BMEdgeLoopStore *el_store, BMEdge **e_arr)
+void BM_edgeloop_edges_get(BMEdgeLoopStore &el_store, BMEdge **e_arr)
 {
   LinkData *node;
   int i = 0;
-  for (node = el_store->verts.first(); node && node->next; node = node->next) {
+  for (node = el_store.verts.first(); node && node->next; node = node->next) {
     e_arr[i++] = BM_edge_exists(NODE_AS_V(node), NODE_AS_V(node->next));
     BLI_assert(e_arr[i - 1] != nullptr);
   }
 
-  if (el_store->flag & BM_EDGELOOP_IS_CLOSED) {
-    e_arr[i] = BM_edge_exists(NODE_AS_V(el_store->verts.first()),
-                              NODE_AS_V(el_store->verts.last()));
+  if (el_store.flag & BM_EDGELOOP_IS_CLOSED) {
+    e_arr[i] = BM_edge_exists(NODE_AS_V(el_store.verts.first()), NODE_AS_V(el_store.verts.last()));
     BLI_assert(e_arr[i] != nullptr);
   }
-  BLI_assert(el_store->len == i + 1);
+  BLI_assert(el_store.len == i + 1);
 }
 
-void BM_edgeloop_calc_center(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
+void BM_edgeloop_calc_center(const BMesh & /*bm*/, BMEdgeLoopStore &el_store)
 {
-  LinkData *node_curr = el_store->verts.last();
-  LinkData *node_prev = (el_store->verts.last())->prev;
-  LinkData *node_first = el_store->verts.first();
+  LinkData *node_curr = el_store.verts.last();
+  LinkData *node_prev = (el_store.verts.last())->prev;
+  LinkData *node_first = el_store.verts.first();
   LinkData *node_next = node_first;
 
   const float *v_prev = NODE_AS_CO(node_prev);
@@ -667,13 +666,13 @@ void BM_edgeloop_calc_center(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
   float totw = 0.0f;
   float w_prev;
 
-  zero_v3(el_store->co);
+  zero_v3(el_store.co);
 
   w_prev = len_v3v3(v_prev, v_curr);
   do {
     const float w_curr = len_v3v3(v_curr, v_next);
     const float w = (w_curr + w_prev);
-    madd_v3_v3fl(el_store->co, v_curr, w);
+    madd_v3_v3fl(el_store.co, v_curr, w);
     totw += w;
     w_prev = w_curr;
 
@@ -690,21 +689,21 @@ void BM_edgeloop_calc_center(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
   } while (true);
 
   if (totw != 0.0f) {
-    mul_v3_fl(el_store->co, 1.0f / totw);
+    mul_v3_fl(el_store.co, 1.0f / totw);
   }
 }
 
-bool BM_edgeloop_calc_normal(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
+bool BM_edgeloop_calc_normal(const BMesh & /*bm*/, BMEdgeLoopStore &el_store)
 {
-  LinkData *node_curr = el_store->verts.first();
-  const float *v_prev = NODE_AS_CO(el_store->verts.last());
+  LinkData *node_curr = el_store.verts.first();
+  const float *v_prev = NODE_AS_CO(el_store.verts.last());
   const float *v_curr = NODE_AS_CO(node_curr);
 
-  zero_v3(el_store->no);
+  zero_v3(el_store.no);
 
   /* Newell's Method */
   do {
-    add_newell_cross_v3_v3v3(el_store->no, v_prev, v_curr);
+    add_newell_cross_v3_v3v3(el_store.no, v_prev, v_curr);
 
     if ((node_curr = node_curr->next)) {
       v_prev = v_curr;
@@ -715,22 +714,22 @@ bool BM_edgeloop_calc_normal(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
     }
   } while (true);
 
-  if (normalize_v3(el_store->no) < EDGELOOP_EPS) [[unlikely]] {
-    el_store->no[2] = 1.0f; /* other axis set to 0.0 */
+  if (normalize_v3(el_store.no) < EDGELOOP_EPS) [[unlikely]] {
+    el_store.no[2] = 1.0f; /* other axis set to 0.0 */
     return false;
   }
   return true;
 }
 
-bool BM_edgeloop_calc_normal_aligned(BMesh * /*bm*/,
-                                     BMEdgeLoopStore *el_store,
+bool BM_edgeloop_calc_normal_aligned(const BMesh * /*bm*/,
+                                     BMEdgeLoopStore &el_store,
                                      const float no_align[3])
 {
-  LinkData *node_curr = el_store->verts.first();
-  const float *v_prev = NODE_AS_CO(el_store->verts.last());
+  LinkData *node_curr = el_store.verts.first();
+  const float *v_prev = NODE_AS_CO(el_store.verts.last());
   const float *v_curr = NODE_AS_CO(node_curr);
 
-  zero_v3(el_store->no);
+  zero_v3(el_store.no);
 
   /* Own Method */
   do {
@@ -738,7 +737,7 @@ bool BM_edgeloop_calc_normal_aligned(BMesh * /*bm*/,
     sub_v3_v3v3(dir, v_curr, v_prev);
     cross_v3_v3v3(cross, no_align, dir);
     cross_v3_v3v3(no, dir, cross);
-    add_v3_v3(el_store->no, no);
+    add_v3_v3(el_store.no, no);
 
     if ((node_curr = node_curr->next)) {
       v_prev = v_curr;
@@ -749,21 +748,21 @@ bool BM_edgeloop_calc_normal_aligned(BMesh * /*bm*/,
     }
   } while (true);
 
-  if (normalize_v3(el_store->no) < EDGELOOP_EPS) [[unlikely]] {
-    el_store->no[2] = 1.0f; /* other axis set to 0.0 */
+  if (normalize_v3(el_store.no) < EDGELOOP_EPS) [[unlikely]] {
+    el_store.no[2] = 1.0f; /* other axis set to 0.0 */
     return false;
   }
   return true;
 }
 
-void BM_edgeloop_flip(BMesh * /*bm*/, BMEdgeLoopStore *el_store)
+void BM_edgeloop_flip(const BMesh & /*bm*/, BMEdgeLoopStore &el_store)
 {
-  negate_v3(el_store->no);
-  BLI_listbase_reverse(&el_store->verts);
+  negate_v3(el_store.no);
+  BLI_listbase_reverse(&el_store.verts);
 }
 
 void BM_edgeloop_expand(
-    BMesh *bm, BMEdgeLoopStore *el_store, int el_store_len, bool split, Set<BMEdge *> *split_edges)
+    BMesh &bm, BMEdgeLoopStore &el_store, int el_store_len, bool split, Set<BMEdge *> *split_edges)
 {
   bool split_swap = true;
 
@@ -785,38 +784,38 @@ void BM_edgeloop_expand(
   ((void)0)
 
   /* first double until we are more than half as big */
-  while ((el_store->len * 2) < el_store_len) {
-    LinkData *node_curr = el_store->verts.first();
+  while ((el_store.len * 2) < el_store_len) {
+    LinkData *node_curr = el_store.verts.first();
     while (node_curr) {
       LinkData *node_curr_copy = MEM_dupalloc(node_curr);
       if (split == false) {
-        BLI_insertlinkafter(&el_store->verts, node_curr, node_curr_copy);
+        BLI_insertlinkafter(&el_store.verts, node_curr, node_curr_copy);
         node_curr = node_curr_copy->next;
       }
       else {
-        if (node_curr->next || (el_store->flag & BM_EDGELOOP_IS_CLOSED)) {
+        if (node_curr->next || (el_store.flag & BM_EDGELOOP_IS_CLOSED)) {
           EDGE_SPLIT(node_curr_copy,
-                     node_curr->next ? node_curr->next : (LinkData *)el_store->verts.first());
-          BLI_insertlinkafter(&el_store->verts, node_curr, node_curr_copy);
+                     node_curr->next ? node_curr->next : (LinkData *)el_store.verts.first());
+          BLI_insertlinkafter(&el_store.verts, node_curr, node_curr_copy);
           node_curr = node_curr_copy->next;
         }
         else {
           EDGE_SPLIT(node_curr_copy, node_curr->prev);
-          BLI_insertlinkbefore(&el_store->verts, node_curr, node_curr_copy);
+          BLI_insertlinkbefore(&el_store.verts, node_curr, node_curr_copy);
           node_curr = node_curr->next;
         }
         split_swap = !split_swap;
       }
-      el_store->len++;
+      el_store.len++;
     }
     split_swap = !split_swap;
   }
 
-  if (el_store->len < el_store_len) {
-    LinkData *node_curr = el_store->verts.first();
+  if (el_store.len < el_store_len) {
+    LinkData *node_curr = el_store.verts.first();
 
     int iter_prev = 0;
-    BLI_FOREACH_SPARSE_RANGE (el_store->len, (el_store_len - el_store->len), iter) {
+    BLI_FOREACH_SPARSE_RANGE (el_store.len, (el_store_len - el_store.len), iter) {
       while (iter_prev < iter) {
         node_curr = node_curr->next;
         iter_prev += 1;
@@ -825,24 +824,24 @@ void BM_edgeloop_expand(
       LinkData *node_curr_copy;
       node_curr_copy = MEM_dupalloc(node_curr);
       if (split == false) {
-        BLI_insertlinkafter(&el_store->verts, node_curr, node_curr_copy);
+        BLI_insertlinkafter(&el_store.verts, node_curr, node_curr_copy);
         node_curr = node_curr_copy->next;
       }
       else {
-        if (node_curr->next || (el_store->flag & BM_EDGELOOP_IS_CLOSED)) {
+        if (node_curr->next || (el_store.flag & BM_EDGELOOP_IS_CLOSED)) {
           EDGE_SPLIT(node_curr_copy,
-                     node_curr->next ? node_curr->next : (LinkData *)el_store->verts.first());
-          BLI_insertlinkafter(&el_store->verts, node_curr, node_curr_copy);
+                     node_curr->next ? node_curr->next : (LinkData *)el_store.verts.first());
+          BLI_insertlinkafter(&el_store.verts, node_curr, node_curr_copy);
           node_curr = node_curr_copy->next;
         }
         else {
           EDGE_SPLIT(node_curr_copy, node_curr->prev);
-          BLI_insertlinkbefore(&el_store->verts, node_curr, node_curr_copy);
+          BLI_insertlinkbefore(&el_store.verts, node_curr, node_curr_copy);
           node_curr = node_curr->next;
         }
         split_swap = !split_swap;
       }
-      el_store->len++;
+      el_store.len++;
       iter_prev += 1;
     }
   }
@@ -850,7 +849,7 @@ void BM_edgeloop_expand(
 #undef BKE_FOREACH_SUBSET_OF_RANGE
 #undef EDGE_SPLIT
 
-  BLI_assert(el_store->len == el_store_len);
+  BLI_assert(el_store.len == el_store_len);
 }
 
 bool BM_edgeloop_overlap_check(BMEdgeLoopStore *el_store_a, BMEdgeLoopStore *el_store_b)

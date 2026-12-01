@@ -65,17 +65,17 @@ struct MultiresUnsubdivideContext {
  * Construct/destruct reshape context.
  */
 
-void multires_unsubdivide_context_init(MultiresUnsubdivideContext *context,
+void multires_unsubdivide_context_init(MultiresUnsubdivideContext &context,
                                        Mesh *original_mesh,
-                                       MultiresModifierData *mmd);
-void multires_unsubdivide_context_free(MultiresUnsubdivideContext *context);
+                                       const MultiresModifierData &mmd);
+void multires_unsubdivide_context_free(MultiresUnsubdivideContext &context);
 
 /* --------------------------------------------------------------------
  * Rebuild Lower Subdivisions.
  */
 
 /* Rebuilds all subdivision to the level 0 base mesh. */
-bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext *context,
+bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext &context,
                                       MultiresUnsubdivideInfo &info);
 
 }  // namespace blender

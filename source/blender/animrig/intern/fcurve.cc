@@ -53,16 +53,16 @@ FCurve *fcurve_find(Span<FCurve *> fcurves, const FCurveDescriptor &fcurve_descr
   return const_cast<FCurve *>(fcurve);
 }
 
-FCurve *create_fcurve_for_channel(const FCurveDescriptor &fcurve_descriptor)
+FCurve &create_fcurve_for_channel(const FCurveDescriptor &fcurve_descriptor)
 {
-  FCurve *fcu = BKE_fcurve_create();
-  fcu->rna_path_set(fcurve_descriptor.rna_path);
-  fcu->array_index = fcurve_descriptor.array_index;
-  fcu->flag = (FCURVE_VISIBLE | FCURVE_SELECTED);
-  fcu->auto_smoothing = U.auto_smoothing_new;
+  FCurve &fcu = BKE_fcurve_create();
+  fcu.rna_path_set(fcurve_descriptor.rna_path);
+  fcu.array_index = fcurve_descriptor.array_index;
+  fcu.flag = (FCURVE_VISIBLE | FCURVE_SELECTED);
+  fcu.auto_smoothing = U.auto_smoothing_new;
 
   if (fcurve_descriptor.prop_type.has_value()) {
-    fcu->flag |= fcurve_flags_for_property_type(*fcurve_descriptor.prop_type);
+    fcu.flag |= fcurve_flags_for_property_type(*fcurve_descriptor.prop_type);
   }
 
   /* Set the fcurve's color mode if needed/able. */
@@ -73,11 +73,11 @@ FCurve *create_fcurve_for_channel(const FCurveDescriptor &fcurve_descriptor)
       case PROP_EULER:
       case PROP_COLOR:
       case PROP_COORDS:
-        fcu->color_mode = FCURVE_COLOR_AUTO_RGB;
+        fcu.color_mode = FCURVE_COLOR_AUTO_RGB;
         break;
 
       case PROP_QUATERNION:
-        fcu->color_mode = FCURVE_COLOR_AUTO_YRGB;
+        fcu.color_mode = FCURVE_COLOR_AUTO_YRGB;
         break;
 
       default:
@@ -113,8 +113,7 @@ bool fcurve_delete_keyframe_at_time(FCurve *fcurve, const float time)
   }
   bool found;
 
-  const int index = BKE_fcurve_bezt_binarysearch_index(
-      fcurve->bezt, time, fcurve->totvert, &found);
+  const int index = BKE_fcurve_bezt_binarysearch_index(fcurve->bezt, time, fcurve->totvert, found);
   if (!found) {
     return false;
   }
@@ -132,7 +131,7 @@ bool delete_keyframe_fcurve_legacy(AnimData *adt, FCurve *fcu, float cfra)
   }
 
   /* Empty curves get automatically deleted. */
-  if (BKE_fcurve_is_empty(fcu)) {
+  if (BKE_fcurve_is_empty(*fcu)) {
     animdata_fcurve_delete(adt, fcu);
   }
 
@@ -145,49 +144,48 @@ bool delete_keyframe_fcurve_legacy(AnimData *adt, FCurve *fcu, float cfra)
 /* -------------- BezTriple Insertion -------------------- */
 
 /* Change the Y position of a keyframe to match the input, adjusting handles. */
-static void replace_bezt_keyframe_ypos(BezTriple *dst, const BezTriple *bezt)
+static void replace_bezt_keyframe_ypos(BezTriple &dst, const BezTriple &bezt)
 {
   /* Just change the values when replacing, so as to not overwrite handles. */
-  float dy = bezt->vec[1][1] - dst->vec[1][1];
+  float dy = bezt.vec[1][1] - dst.vec[1][1];
 
   /* Just apply delta value change to the handle values. */
-  dst->vec[0][1] += dy;
-  dst->vec[1][1] += dy;
-  dst->vec[2][1] += dy;
+  dst.vec[0][1] += dy;
+  dst.vec[1][1] += dy;
+  dst.vec[2][1] += dy;
 
-  dst->f1 = bezt->f1;
-  dst->f2 = bezt->f2;
-  dst->f3 = bezt->f3;
+  dst.f1 = bezt.f1;
+  dst.f2 = bezt.f2;
+  dst.f3 = bezt.f3;
 
   /* TODO: perform some other operations? */
 }
 
-int insert_bezt_fcurve(FCurve *fcu, const BezTriple *bezt, eInsertKeyFlags flag)
+int insert_bezt_fcurve(FCurve &fcu, const BezTriple *bezt, eInsertKeyFlags flag)
 {
   int i = 0;
 
   /* Are there already keyframes? */
-  if (fcu->bezt) {
+  if (fcu.bezt) {
     bool replace;
-    i = BKE_fcurve_bezt_binarysearch_index(fcu->bezt, bezt->vec[1][0], fcu->totvert, &replace);
+    i = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, bezt->vec[1][0], fcu.totvert, replace);
 
     /* Replace an existing keyframe? */
     if (replace) {
       /* `i` may in rare cases exceed array bounds. */
-      if ((i >= 0) && (i < fcu->totvert)) {
+      if ((i >= 0) && (i < fcu.totvert)) {
         if (flag & INSERTKEY_OVERWRITE_FULL) {
-          fcu->bezt[i] = *bezt;
+          fcu.bezt[i] = *bezt;
         }
         else {
-          replace_bezt_keyframe_ypos(&fcu->bezt[i], bezt);
+          replace_bezt_keyframe_ypos(fcu.bezt[i], *bezt);
         }
 
         if (flag & INSERTKEY_CYCLE_AWARE) {
           /* If replacing an end point of a cyclic curve without offset,
            * modify the other end too. */
-          if (ELEM(i, 0, fcu->totvert - 1) && BKE_fcurve_get_cycle_type(*fcu) == FCU_CYCLE_PERFECT)
-          {
-            replace_bezt_keyframe_ypos(&fcu->bezt[i == 0 ? fcu->totvert - 1 : 0], bezt);
+          if (ELEM(i, 0, fcu.totvert - 1) && BKE_fcurve_get_cycle_type(fcu) == FCU_CYCLE_PERFECT) {
+            replace_bezt_keyframe_ypos(fcu.bezt[i == 0 ? fcu.totvert - 1 : 0], *bezt);
           }
         }
       }
@@ -195,27 +193,27 @@ int insert_bezt_fcurve(FCurve *fcu, const BezTriple *bezt, eInsertKeyFlags flag)
     /* Keyframing modes allow not replacing the keyframe. */
     else if ((flag & INSERTKEY_REPLACE) == 0) {
       /* Insert new - if we're not restricted to replacing keyframes only. */
-      BezTriple *newb = MEM_new_array_zeroed<BezTriple>(fcu->totvert + 1, "beztriple");
+      BezTriple *newb = MEM_new_array_zeroed<BezTriple>(fcu.totvert + 1, "beztriple");
 
       /* Add the beztriples that should occur before the beztriple to be pasted
        * (originally in fcu). */
       if (i > 0) {
-        memcpy(newb, fcu->bezt, i * sizeof(BezTriple));
+        memcpy(newb, fcu.bezt, i * sizeof(BezTriple));
       }
 
       /* Add beztriple to paste at index i. */
       *(newb + i) = *bezt;
 
       /* Add the beztriples that occur after the beztriple to be pasted (originally in fcu). */
-      if (i < fcu->totvert) {
-        memcpy(newb + i + 1, fcu->bezt + i, (fcu->totvert - i) * sizeof(BezTriple));
+      if (i < fcu.totvert) {
+        memcpy(newb + i + 1, fcu.bezt + i, (fcu.totvert - i) * sizeof(BezTriple));
       }
 
       /* Replace (+ free) old with new, only if necessary to do so. */
-      MEM_delete(fcu->bezt);
-      fcu->bezt = newb;
+      MEM_delete(fcu.bezt);
+      fcu.bezt = newb;
 
-      fcu->totvert++;
+      fcu.totvert++;
     }
     else {
       return -1;
@@ -227,11 +225,11 @@ int insert_bezt_fcurve(FCurve *fcu, const BezTriple *bezt, eInsertKeyFlags flag)
    *    NOTE: maybe we may want to allow this later when doing samples -> bezt conversions,
    *    but for now, having both is asking for trouble
    */
-  else if ((flag & INSERTKEY_REPLACE) == 0 && (fcu->fpt == nullptr)) {
+  else if ((flag & INSERTKEY_REPLACE) == 0 && (fcu.fpt == nullptr)) {
     /* Create new keyframes array. */
-    fcu->bezt = MEM_new_zeroed<BezTriple>("beztriple");
-    *(fcu->bezt) = *bezt;
-    fcu->totvert = 1;
+    fcu.bezt = MEM_new_zeroed<BezTriple>("beztriple");
+    *(fcu.bezt) = *bezt;
+    fcu.totvert = 1;
   }
   /* Cannot add anything. */
   else {
@@ -274,7 +272,7 @@ static void subdivide_nonauto_handles(const FCurve *fcu,
 
   /* Subdivide the curve. */
   float delta;
-  if (!BKE_fcurve_bezt_subdivide_handles(bezt, prev, next, &delta)) {
+  if (!BKE_fcurve_bezt_subdivide_handles(*bezt, *prev, *next, delta)) {
     return;
   }
 
@@ -366,8 +364,7 @@ static bool new_key_needed(const FCurve &fcu, const float frame, const float val
   }
 
   bool replace;
-  const int bezt_index = BKE_fcurve_bezt_binarysearch_index(
-      fcu.bezt, frame, fcu.totvert, &replace);
+  const int bezt_index = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, frame, fcu.totvert, replace);
 
   if (replace) {
     /* If there is already a key, we only need to modify it if the proposed value is different. */
@@ -414,7 +411,7 @@ static float2 remap_cyclic_keyframe_location(const FCurve &fcu,
 
     if (type == FCU_CYCLE_OFFSET) {
       /* Nasty check to handle the case when the modes are different better. */
-      FMod_Cycles *data = static_cast<FMod_Cycles *>(fcu.modifiers.first()->data);
+      const FMod_Cycles *data = static_cast<FMod_Cycles *>(fcu.modifiers.first()->data);
       short mode = (step >= 0) ? data->after_mode : data->before_mode;
 
       if (mode == FCM_EXTRAPOLATE_CYCLIC_OFFSET) {
@@ -456,7 +453,7 @@ SingleKeyingResult insert_vert_fcurve(FCurve *fcu,
   int a;
 
   /* Add temp beztriple to keyframes. */
-  a = insert_bezt_fcurve(fcu, &beztr, flag);
+  a = insert_bezt_fcurve(*fcu, &beztr, flag);
   BKE_fcurve_active_keyframe_set(fcu, &fcu->bezt[a]);
 
   /* Key insertion failed. */
@@ -513,18 +510,18 @@ void sample_fcurve_segment(const FCurve *fcu,
   }
 }
 
-static void remove_fcurve_key_range(FCurve *fcu,
+static void remove_fcurve_key_range(FCurve &fcu,
                                     const int2 range,
                                     const BakeCurveRemove removal_mode)
 {
-  if (fcu->totvert == 0) {
+  if (fcu.totvert == 0) {
     return;
   }
 
   switch (removal_mode) {
 
     case BakeCurveRemove::ALL: {
-      BKE_fcurve_delete_keys_all(*fcu);
+      BKE_fcurve_delete_keys_all(fcu);
       break;
     }
 
@@ -532,20 +529,20 @@ static void remove_fcurve_key_range(FCurve *fcu,
       bool replace;
 
       int before_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, range[0], fcu->totvert, &replace);
+          fcu.bezt, range[0], fcu.totvert, replace);
 
       if (before_index > 0) {
-        BKE_fcurve_delete_keys(*fcu, {0, uint(before_index)});
+        BKE_fcurve_delete_keys(fcu, {0, uint(before_index)});
       }
 
       int after_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, range[1], fcu->totvert, &replace);
+          fcu.bezt, range[1], fcu.totvert, replace);
       /* #OUT_RANGE is treated as exclusive on both ends. */
       if (replace) {
         after_index++;
       }
-      if (after_index < fcu->totvert) {
-        BKE_fcurve_delete_keys(*fcu, {uint(after_index), fcu->totvert});
+      if (after_index < fcu.totvert) {
+        BKE_fcurve_delete_keys(fcu, {uint(after_index), fcu.totvert});
       }
       break;
     }
@@ -553,15 +550,15 @@ static void remove_fcurve_key_range(FCurve *fcu,
     case BakeCurveRemove::IN_RANGE: {
       bool replace;
       const int range_start_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, range[0], fcu->totvert, &replace);
+          fcu.bezt, range[0], fcu.totvert, replace);
       int range_end_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, range[1], fcu->totvert, &replace);
+          fcu.bezt, range[1], fcu.totvert, replace);
       if (replace) {
         range_end_index++;
       }
 
       if (range_end_index > range_start_index) {
-        BKE_fcurve_delete_keys(*fcu, {uint(range_start_index), uint(range_end_index)});
+        BKE_fcurve_delete_keys(fcu, {uint(range_start_index), uint(range_end_index)});
       }
       break;
     }
@@ -571,7 +568,7 @@ static void remove_fcurve_key_range(FCurve *fcu,
   }
 }
 
-void bake_fcurve(FCurve *fcu,
+void bake_fcurve(FCurve &fcu,
                  const int2 range,
                  const float step,
                  const BakeCurveRemove remove_existing)
@@ -580,7 +577,7 @@ void bake_fcurve(FCurve *fcu,
   const int sample_count = (range[1] - range[0]) / step + 1;
   float *samples = MEM_new_array_zeroed<float>(sample_count, "Channel Bake Samples");
   const float sample_rate = 1.0f / step;
-  sample_fcurve_segment(fcu, range[0], sample_rate, samples, sample_count);
+  sample_fcurve_segment(&fcu, range[0], sample_rate, samples, sample_count);
 
   if (remove_existing != BakeCurveRemove::NONE) {
     remove_fcurve_key_range(fcu, range, remove_existing);
@@ -593,37 +590,37 @@ void bake_fcurve(FCurve *fcu,
   for (int i = 0; i < sample_count; i++) {
     BezTriple *key = &baked_keys[i];
     float2 key_position = {range[0] + i * step, samples[i]};
-    initialize_bezt(key, key_position, settings, eFCurve_Flags(fcu->flag));
+    initialize_bezt(key, key_position, settings, eFCurve_Flags(fcu.flag));
   }
 
   int merged_size;
   BezTriple *merged_bezt = BKE_bezier_array_merge(
-      baked_keys, sample_count, fcu->bezt, fcu->totvert, &merged_size);
+      baked_keys, sample_count, fcu.bezt, fcu.totvert, merged_size);
 
-  if (fcu->bezt != nullptr) {
+  if (fcu.bezt != nullptr) {
     /* Can happen if we removed all keys beforehand. */
-    MEM_delete(fcu->bezt);
+    MEM_delete(fcu.bezt);
   }
   MEM_delete(baked_keys);
-  fcu->bezt = merged_bezt;
-  fcu->totvert = merged_size;
+  fcu.bezt = merged_bezt;
+  fcu.totvert = merged_size;
 
   MEM_delete(samples);
-  BKE_fcurve_handles_recalc(*fcu);
+  BKE_fcurve_handles_recalc(fcu);
 }
 
 struct TempFrameValCache {
   float frame, val;
 };
 
-void bake_fcurve_segments(FCurve *fcu)
+void bake_fcurve_segments(FCurve &fcu)
 {
   const BezTriple *bezt, *start = nullptr, *end = nullptr;
   TempFrameValCache *value_cache, *fp;
   int sfra, range;
   int i, n;
 
-  if (fcu->bezt == nullptr) {
+  if (fcu.bezt == nullptr) {
     return;
   }
 
@@ -631,7 +628,7 @@ void bake_fcurve_segments(FCurve *fcu)
   settings.keyframe_type = BEZT_KEYTYPE_BREAKDOWN;
 
   /* Find selected keyframes... once pair has been found, add keyframes. */
-  for (i = 0, bezt = fcu->bezt; i < fcu->totvert; i++, bezt++) {
+  for (i = 0, bezt = fcu.bezt; i < fcu.totvert; i++, bezt++) {
     /* check if selected, and which end this is */
     if (BEZT_ISSEL_ANY(bezt)) {
       if (start) {
@@ -640,8 +637,8 @@ void bake_fcurve_segments(FCurve *fcu)
          * changing the curve when sampling consecutive segments
          * (#53229)
          */
-        if (i < fcu->totvert - 1) {
-          BezTriple *next = &fcu->bezt[i + 1];
+        if (i < fcu.totvert - 1) {
+          const BezTriple *next = &fcu.bezt[i + 1];
           if (BEZT_ISSEL_ANY(next)) {
             continue;
           }
@@ -662,18 +659,18 @@ void bake_fcurve_segments(FCurve *fcu)
           /* Sample values. */
           for (n = 1, fp = value_cache; n < range && fp; n++, fp++) {
             fp->frame = float(sfra + n);
-            fp->val = evaluate_fcurve(fcu, fp->frame);
+            fp->val = evaluate_fcurve(&fcu, fp->frame);
           }
 
           /* Add keyframes with these, tagging as 'breakdowns'. */
           for (n = 1, fp = value_cache; n < range && fp; n++, fp++) {
-            animrig::insert_vert_fcurve(fcu, {fp->frame, fp->val}, settings, INSERTKEY_NOFLAGS);
+            animrig::insert_vert_fcurve(&fcu, {fp->frame, fp->val}, settings, INSERTKEY_NOFLAGS);
           }
 
           MEM_delete(value_cache);
 
           /* As we added keyframes, we need to compensate so that bezt is at the right place. */
-          bezt = fcu->bezt + i + range - 1;
+          bezt = fcu.bezt + i + range - 1;
           i += (range - 1);
         }
 
@@ -689,7 +686,7 @@ void bake_fcurve_segments(FCurve *fcu)
     }
   }
 
-  BKE_fcurve_handles_recalc(*fcu);
+  BKE_fcurve_handles_recalc(fcu);
 }
 
 bool fcurve_frame_has_keyframe(const FCurve *fcu, const float frame)
@@ -700,7 +697,7 @@ bool fcurve_frame_has_keyframe(const FCurve *fcu, const float frame)
 
   if ((fcu->flag & FCURVE_MUTED) == 0) {
     bool replace;
-    const int i = BKE_fcurve_bezt_binarysearch_index(fcu->bezt, frame, fcu->totvert, &replace);
+    const int i = BKE_fcurve_bezt_binarysearch_index(fcu->bezt, frame, fcu->totvert, replace);
 
     /* #BKE_fcurve_bezt_binarysearch_index will set replace to be 0 or 1
      * - obviously, 1 represents a match

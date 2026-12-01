@@ -362,7 +362,7 @@ NearestCornerFromPositionFn::NearestCornerFromPositionFn(GeometrySet geometry)
     builder.single_output<int>("Nearest Corner");
     return signature;
   }();
-  this->set_signature(&signature);
+  this->set_signature(signature);
   const Mesh &mesh = *source_.get_mesh();
   vert_positions_ = mesh.vert_positions();
   corner_verts_ = mesh.corner_verts();
@@ -400,7 +400,7 @@ BaryWeightSampleFn::BaryWeightSampleFn(GeometrySet geometry, fn::GField src_fiel
   builder.single_input<int>("Triangle Index");
   builder.single_input<float3>("Barycentric Weight");
   builder.single_output("Value", src_field_.cpp_type());
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 void BaryWeightSampleFn::call(const IndexMask &mask,

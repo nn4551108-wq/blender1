@@ -18,10 +18,10 @@
 
 namespace blender::ed::spreadsheet {
 
-SpreadsheetTableIDGeometry *spreadsheet_table_id_new_geometry()
+SpreadsheetTableIDGeometry &spreadsheet_table_id_new_geometry()
 {
-  auto *table_id = MEM_new<SpreadsheetTableIDGeometry>(__func__);
-  table_id->base.type = SPREADSHEET_TABLE_ID_TYPE_GEOMETRY;
+  auto &table_id = *MEM_new<SpreadsheetTableIDGeometry>(__func__);
+  table_id.base.type = SPREADSHEET_TABLE_ID_TYPE_GEOMETRY;
   return table_id;
 }
 
@@ -38,7 +38,7 @@ static void copy_bundle_path(SpreadsheetBundleTreeViewPath &dst,
 void spreadsheet_table_id_copy_content_geometry(SpreadsheetTableIDGeometry &dst,
                                                 const SpreadsheetTableIDGeometry &src)
 {
-  BKE_viewer_path_copy(&dst.viewer_path, &src.viewer_path);
+  BKE_viewer_path_copy(dst.viewer_path, src.viewer_path);
   dst.geometry_component_type = src.geometry_component_type;
   dst.attribute_domain = src.attribute_domain;
   dst.object_eval_state = src.object_eval_state;
@@ -54,9 +54,9 @@ SpreadsheetTableID *spreadsheet_table_id_copy(const SpreadsheetTableID &src_tabl
   switch (eSpreadsheetTableIDType(src_table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
       const auto &src = *reinterpret_cast<const SpreadsheetTableIDGeometry *>(&src_table_id);
-      auto *new_table_id = spreadsheet_table_id_new_geometry();
-      spreadsheet_table_id_copy_content_geometry(*new_table_id, src);
-      return &new_table_id->base;
+      auto &new_table_id = spreadsheet_table_id_new_geometry();
+      spreadsheet_table_id_copy_content_geometry(new_table_id, src);
+      return &new_table_id.base;
     }
   }
   return nullptr;
@@ -92,50 +92,50 @@ static void free_bundle_path(SpreadsheetBundleTreeViewPath &bundle_path)
   spreadsheet_bundle_path_clear(bundle_path);
 }
 
-void spreadsheet_table_id_free_content(SpreadsheetTableID *table_id)
+void spreadsheet_table_id_free_content(SpreadsheetTableID &table_id)
 {
-  switch (eSpreadsheetTableIDType(table_id->type)) {
+  switch (eSpreadsheetTableIDType(table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
-      auto *table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry *>(table_id);
-      BKE_viewer_path_clear(&table_id_->viewer_path);
-      MEM_SAFE_DELETE(table_id_->instance_ids);
-      free_bundle_path(table_id_->viewer_item_bundle_path);
-      free_bundle_path(table_id_->geometry_bundle_path);
+      auto &table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry &>(table_id);
+      BKE_viewer_path_clear(table_id_.viewer_path);
+      MEM_SAFE_DELETE(table_id_.instance_ids);
+      free_bundle_path(table_id_.viewer_item_bundle_path);
+      free_bundle_path(table_id_.geometry_bundle_path);
       break;
     }
   }
 }
 
-void spreadsheet_table_id_free(SpreadsheetTableID *table_id)
+void spreadsheet_table_id_free(SpreadsheetTableID &table_id)
 {
   spreadsheet_table_id_free_content(table_id);
-  MEM_delete(table_id);
+  MEM_delete(&table_id);
 }
 
-static void write_bundle_path(BlendWriter *writer,
+static void write_bundle_path(BlendWriter &writer,
                               const SpreadsheetBundleTreeViewPath &bundle_path)
 {
-  writer->write_struct_array(bundle_path.bundle_path_num, bundle_path.bundle_path);
+  writer.write_struct_array(bundle_path.bundle_path_num, bundle_path.bundle_path);
   for (const int i : IndexRange(bundle_path.bundle_path_num)) {
-    writer->write_string(bundle_path.bundle_path[i].identifier);
+    writer.write_string(bundle_path.bundle_path[i].identifier);
   }
 }
 
-void spreadsheet_table_id_blend_write_content_geometry(BlendWriter *writer,
-                                                       const SpreadsheetTableIDGeometry *table_id)
+void spreadsheet_table_id_blend_write_content_geometry(BlendWriter &writer,
+                                                       const SpreadsheetTableIDGeometry &table_id)
 {
-  BKE_viewer_path_blend_write(writer, &table_id->viewer_path);
-  writer->write_struct_array(table_id->instance_ids_num, table_id->instance_ids);
-  write_bundle_path(writer, table_id->viewer_item_bundle_path);
-  write_bundle_path(writer, table_id->geometry_bundle_path);
+  BKE_viewer_path_blend_write(writer, table_id.viewer_path);
+  writer.write_struct_array(table_id.instance_ids_num, table_id.instance_ids);
+  write_bundle_path(writer, table_id.viewer_item_bundle_path);
+  write_bundle_path(writer, table_id.geometry_bundle_path);
 }
 
-void spreadsheet_table_id_blend_write(BlendWriter *writer, const SpreadsheetTableID *table_id)
+void spreadsheet_table_id_blend_write(BlendWriter &writer, const SpreadsheetTableID &table_id)
 {
-  switch (eSpreadsheetTableIDType(table_id->type)) {
+  switch (eSpreadsheetTableIDType(table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
-      const auto *table_id_ = reinterpret_cast<const SpreadsheetTableIDGeometry *>(table_id);
-      writer->write_struct(table_id_);
+      const auto &table_id_ = reinterpret_cast<const SpreadsheetTableIDGeometry &>(table_id);
+      writer.write_struct(&table_id_);
       spreadsheet_table_id_blend_write_content_geometry(writer, table_id_);
       break;
     }
@@ -150,16 +150,16 @@ static void read_bundle_path(BlendDataReader *reader, SpreadsheetBundleTreeViewP
   }
 }
 
-void spreadsheet_table_id_blend_read(BlendDataReader *reader, SpreadsheetTableID *table_id)
+void spreadsheet_table_id_blend_read(BlendDataReader *reader, SpreadsheetTableID &table_id)
 {
-  switch (eSpreadsheetTableIDType(table_id->type)) {
+  switch (eSpreadsheetTableIDType(table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
-      auto *table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry *>(table_id);
-      BKE_viewer_path_blend_read_data(reader, &table_id_->viewer_path);
+      auto &table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry &>(table_id);
+      BKE_viewer_path_blend_read_data(reader, table_id_.viewer_path);
       BLO_read_array_and_validate_size(
-          reader, &table_id_->instance_ids, &table_id_->instance_ids_num);
-      read_bundle_path(reader, table_id_->viewer_item_bundle_path);
-      read_bundle_path(reader, table_id_->geometry_bundle_path);
+          reader, &table_id_.instance_ids, &table_id_.instance_ids_num);
+      read_bundle_path(reader, table_id_.viewer_item_bundle_path);
+      read_bundle_path(reader, table_id_.geometry_bundle_path);
       break;
     }
   }
@@ -170,8 +170,8 @@ void spreadsheet_table_id_remap_id(SpreadsheetTableID &table_id,
 {
   switch (eSpreadsheetTableIDType(table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
-      auto *table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry *>(&table_id);
-      BKE_viewer_path_id_remap(&table_id_->viewer_path, mappings);
+      auto &table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry &>(table_id);
+      BKE_viewer_path_id_remap(table_id_.viewer_path, mappings);
       break;
     }
   }
@@ -181,8 +181,8 @@ void spreadsheet_table_id_foreach_id(SpreadsheetTableID &table_id, LibraryForeac
 {
   switch (eSpreadsheetTableIDType(table_id.type)) {
     case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
-      auto *table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry *>(&table_id);
-      BKE_viewer_path_foreach_id(data, &table_id_->viewer_path);
+      auto &table_id_ = reinterpret_cast<SpreadsheetTableIDGeometry &>(table_id);
+      BKE_viewer_path_foreach_id(data, table_id_.viewer_path);
       break;
     }
   }
@@ -206,7 +206,7 @@ bool spreadsheet_table_id_match(const SpreadsheetTableID &a, const SpreadsheetTa
       const auto &a_ = *reinterpret_cast<const SpreadsheetTableIDGeometry *>(&a);
       const auto &b_ = *reinterpret_cast<const SpreadsheetTableIDGeometry *>(&b);
       return BKE_viewer_path_equal(
-                 &a_.viewer_path, &b_.viewer_path, VIEWER_PATH_EQUAL_FLAG_IGNORE_ITERATION) &&
+                 a_.viewer_path, b_.viewer_path, VIEWER_PATH_EQUAL_FLAG_IGNORE_ITERATION) &&
              a_.geometry_component_type == b_.geometry_component_type &&
              a_.attribute_domain == b_.attribute_domain &&
              a_.object_eval_state == b_.object_eval_state && a_.layer_index == b_.layer_index &&
@@ -219,52 +219,52 @@ bool spreadsheet_table_id_match(const SpreadsheetTableID &a, const SpreadsheetTa
   return true;
 }
 
-SpreadsheetTable *spreadsheet_table_new(SpreadsheetTableID *table_id)
+SpreadsheetTable &spreadsheet_table_new(SpreadsheetTableID *table_id)
 {
-  SpreadsheetTable *spreadsheet_table = MEM_new<SpreadsheetTable>(__func__);
-  spreadsheet_table->id = table_id;
+  SpreadsheetTable &spreadsheet_table = *MEM_new<SpreadsheetTable>(__func__);
+  spreadsheet_table.id = table_id;
   return spreadsheet_table;
 }
 
-SpreadsheetTable *spreadsheet_table_copy(const SpreadsheetTable &src_table)
+SpreadsheetTable &spreadsheet_table_copy(const SpreadsheetTable &src_table)
 {
-  SpreadsheetTable *new_table = spreadsheet_table_new(spreadsheet_table_id_copy(*src_table.id));
-  new_table->num_columns = src_table.num_columns;
-  new_table->columns = MEM_new_array<SpreadsheetColumn *>(src_table.num_columns, __func__);
+  SpreadsheetTable &new_table = spreadsheet_table_new(spreadsheet_table_id_copy(*src_table.id));
+  new_table.num_columns = src_table.num_columns;
+  new_table.columns = MEM_new_array<SpreadsheetColumn *>(src_table.num_columns, __func__);
   for (const int i : IndexRange(src_table.num_columns)) {
-    new_table->columns[i] = spreadsheet_column_copy(src_table.columns[i]);
+    new_table.columns[i] = &spreadsheet_column_copy(*src_table.columns[i]);
   }
   return new_table;
 }
 
-void spreadsheet_table_free(SpreadsheetTable *table)
+void spreadsheet_table_free(SpreadsheetTable &table)
 {
-  spreadsheet_table_id_free(table->id);
-  for (const int i : IndexRange(table->num_columns)) {
-    spreadsheet_column_free(table->columns[i]);
+  spreadsheet_table_id_free(*table.id);
+  for (const int i : IndexRange(table.num_columns)) {
+    spreadsheet_column_free(*table.columns[i]);
   }
-  MEM_SAFE_DELETE(table->columns);
-  MEM_delete(table);
+  MEM_SAFE_DELETE(table.columns);
+  MEM_delete(&table);
 }
 
-void spreadsheet_table_blend_write(BlendWriter *writer, const SpreadsheetTable *table)
+void spreadsheet_table_blend_write(BlendWriter &writer, const SpreadsheetTable &table)
 {
-  writer->write_struct(table);
-  spreadsheet_table_id_blend_write(writer, table->id);
-  writer->write_pointer_array(table->num_columns, table->columns);
-  for (const int i : IndexRange(table->num_columns)) {
-    spreadsheet_column_blend_write(writer, table->columns[i]);
+  writer.write_struct(&table);
+  spreadsheet_table_id_blend_write(writer, *table.id);
+  writer.write_pointer_array(table.num_columns, table.columns);
+  for (const int i : IndexRange(table.num_columns)) {
+    spreadsheet_column_blend_write(writer, *table.columns[i]);
   }
 }
 
-void spreadsheet_table_blend_read(BlendDataReader *reader, SpreadsheetTable *table)
+void spreadsheet_table_blend_read(BlendDataReader &reader, SpreadsheetTable &table)
 {
-  BLO_read_struct(reader, SpreadsheetTableID, &table->id);
-  spreadsheet_table_id_blend_read(reader, table->id);
-  BLO_read_pointer_array_and_validate_size(reader, &table->columns, &table->num_columns);
-  for (const int i : IndexRange(table->num_columns)) {
-    BLO_read_struct(reader, SpreadsheetColumn, &table->columns[i]);
-    spreadsheet_column_blend_read(reader, table->columns[i]);
+  BLO_read_struct(reader, SpreadsheetTableID, &table.id);
+  spreadsheet_table_id_blend_read(&reader, *table.id);
+  BLO_read_pointer_array_and_validate_size(&reader, &table.columns, &table.num_columns);
+  for (const int i : IndexRange(table.num_columns)) {
+    BLO_read_struct(reader, SpreadsheetColumn, &table.columns[i]);
+    spreadsheet_column_blend_read(reader, *table.columns[i]);
   }
 }
 
@@ -322,7 +322,7 @@ void spreadsheet_table_remove_unused(SpaceSpreadsheet &sspreadsheet)
 
   dna::array::remove_if<SpreadsheetTable *>(
       &sspreadsheet.tables,
-      &sspreadsheet.num_tables,
+      sspreadsheet.num_tables,
       [&](const SpreadsheetTable *table) {
         if (!(table->flag & SPREADSHEET_TABLE_FLAG_MANUALLY_EDITED)) {
           /* Remove tables that have never been modified manually. Those can be rebuilt from
@@ -339,7 +339,7 @@ void spreadsheet_table_remove_unused(SpaceSpreadsheet &sspreadsheet)
           case SPREADSHEET_TABLE_ID_TYPE_GEOMETRY: {
             const SpreadsheetTableIDGeometry &table_id =
                 *reinterpret_cast<const SpreadsheetTableIDGeometry *>(table->id);
-            for (ViewerPathElem &elem : table_id.viewer_path.path) {
+            for (const ViewerPathElem &elem : table_id.viewer_path.path) {
               if (elem.type == VIEWER_PATH_ELEM_TYPE_ID) {
                 const IDViewerPathElem &id_elem = reinterpret_cast<const IDViewerPathElem &>(elem);
                 if (!id_elem.id) {
@@ -353,7 +353,7 @@ void spreadsheet_table_remove_unused(SpaceSpreadsheet &sspreadsheet)
         }
         return false;
       },
-      [](SpreadsheetTable **table) { spreadsheet_table_free(*table); });
+      [](SpreadsheetTable **table) { spreadsheet_table_free(**table); });
 }
 
 void spreadsheet_table_remove_unused_columns(SpreadsheetTable &table)
@@ -361,7 +361,7 @@ void spreadsheet_table_remove_unused_columns(SpreadsheetTable &table)
   /* Might not be reached exactly if there are many columns with the same last used time. */
   const int max_unavailable_columns_target = 50;
   int num_unavailable_columns = 0;
-  for (SpreadsheetColumn *column : Span(table.columns, table.num_columns)) {
+  for (const SpreadsheetColumn *column : Span(table.columns, table.num_columns)) {
     if (!column->is_available()) {
       num_unavailable_columns++;
     }
@@ -373,7 +373,7 @@ void spreadsheet_table_remove_unused_columns(SpreadsheetTable &table)
 
   /* Find the threshold time for unavailable columns to remove. */
   Vector<uint32_t> last_used_times;
-  for (SpreadsheetColumn *column : Span(table.columns, table.num_columns)) {
+  for (const SpreadsheetColumn *column : Span(table.columns, table.num_columns)) {
     if (!column->is_available()) {
       last_used_times.append(column->last_used);
     }
@@ -383,7 +383,7 @@ void spreadsheet_table_remove_unused_columns(SpreadsheetTable &table)
 
   dna::array::remove_if<SpreadsheetColumn *>(
       &table.columns,
-      &table.num_columns,
+      table.num_columns,
       [&](const SpreadsheetColumn *column) {
         if (column->is_available()) {
           /* Available columns should never be removed here. */
@@ -395,7 +395,7 @@ void spreadsheet_table_remove_unused_columns(SpreadsheetTable &table)
         }
         return true;
       },
-      [](SpreadsheetColumn **column) { spreadsheet_column_free(*column); });
+      [](SpreadsheetColumn **column) { spreadsheet_column_free(**column); });
 }
 
 void spreadsheet_table_move_to_front(SpaceSpreadsheet &sspreadsheet, SpreadsheetTable &table)

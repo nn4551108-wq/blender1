@@ -98,32 +98,32 @@ const EnumPropertyItem rna_enum_curve_normal_mode_items[] = {
 
 namespace blender {
 
-static Curves *rna_curves(const PointerRNA *ptr)
+static Curves *rna_curves(const PointerRNA &ptr)
 {
-  return reinterpret_cast<Curves *>(ptr->owner_id);
+  return reinterpret_cast<Curves *>(ptr.owner_id);
 }
 
 static int rna_Curves_curve_offset_data_length(PointerRNA *ptr)
 {
-  const Curves *curves = rna_curves(ptr);
-  return curves->geometry.curve_num + 1;
+  const Curves &curves = *rna_curves(*ptr);
+  return curves.geometry.curve_num + 1;
 }
 
 static void rna_Curves_curve_offset_data_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves &curves = *rna_curves(*ptr);
   rna_iterator_array_begin(iter,
                            ptr,
-                           curves->geometry.wrap().offsets_for_write().data(),
+                           curves.geometry.wrap().offsets_for_write().data(),
                            sizeof(int),
-                           curves->geometry.curve_num + 1,
+                           curves.geometry.curve_num + 1,
                            false,
                            nullptr);
 }
 
 static bool rna_Curves_curve_offset_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves *curves = rna_curves(*ptr);
   if (index < 0 || index >= curves->geometry.curve_num + 1) {
     return false;
   }
@@ -142,35 +142,35 @@ static const float (*get_curves_positions(const Curves &curves))[3]
   return reinterpret_cast<const float (*)[3]>(curves.geometry.wrap().positions().data());
 }
 
-static int rna_CurvePoint_index_get_const(const PointerRNA *ptr)
+static int rna_CurvePoint_index_get_const(const PointerRNA &ptr)
 {
-  const Curves *curves = rna_curves(ptr);
-  const float (*co)[3] = static_cast<float (*)[3]>(ptr->data);
-  const float (*positions)[3] = get_curves_positions(*curves);
+  const Curves &curves = *rna_curves(ptr);
+  const float (*co)[3] = static_cast<float (*)[3]>(ptr.data);
+  const float (*positions)[3] = get_curves_positions(curves);
   return int(co - positions);
 }
 
 static void rna_Curves_curves_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves &curves = *rna_curves(*ptr);
   rna_iterator_array_begin(iter,
                            ptr,
-                           curves->geometry.wrap().offsets_for_write().data(),
+                           curves.geometry.wrap().offsets_for_write().data(),
                            sizeof(int),
-                           curves->geometry.curve_num,
+                           curves.geometry.curve_num,
                            false,
                            nullptr);
 }
 
 static int rna_Curves_curves_length(PointerRNA *ptr)
 {
-  const Curves *curves = rna_curves(ptr);
-  return curves->geometry.curve_num;
+  const Curves &curves = *rna_curves(*ptr);
+  return curves.geometry.curve_num;
 }
 
 static bool rna_Curves_curves_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves *curves = rna_curves(*ptr);
   if (index < 0 || index >= curves->geometry.curve_num) {
     return false;
   }
@@ -181,13 +181,13 @@ static bool rna_Curves_curves_lookup_int(PointerRNA *ptr, int index, PointerRNA 
 
 static int rna_Curves_position_data_length(PointerRNA *ptr)
 {
-  const Curves *curves = rna_curves(ptr);
-  return curves->geometry.point_num;
+  const Curves &curves = *rna_curves(*ptr);
+  return curves.geometry.point_num;
 }
 
 bool rna_Curves_position_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves *curves = rna_curves(*ptr);
   if (index < 0 || index >= curves->geometry.point_num) {
     return false;
   }
@@ -200,19 +200,19 @@ bool rna_Curves_position_data_lookup_int(PointerRNA *ptr, int index, PointerRNA 
 
 static void rna_Curves_position_data_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves &curves = *rna_curves(*ptr);
   rna_iterator_array_begin(iter,
                            ptr,
-                           get_curves_positions_for_write(*curves),
+                           get_curves_positions_for_write(curves),
                            sizeof(float[3]),
-                           curves->geometry.point_num,
+                           curves.geometry.point_num,
                            false,
                            nullptr);
 }
 
 static int rna_CurvePoint_index_get(PointerRNA *ptr)
 {
-  return rna_CurvePoint_index_get_const(ptr);
+  return rna_CurvePoint_index_get_const(*ptr);
 }
 
 static void rna_CurvePoint_location_get(PointerRNA *ptr, float value[3])
@@ -227,30 +227,30 @@ static void rna_CurvePoint_location_set(PointerRNA *ptr, const float value[3])
 
 static float rna_CurvePoint_radius_get(PointerRNA *ptr)
 {
-  const Curves *curves = rna_curves(ptr);
-  const bke::AttributeAccessor attributes = curves->geometry.wrap().attributes();
+  const Curves &curves = *rna_curves(*ptr);
+  const bke::AttributeAccessor attributes = curves.geometry.wrap().attributes();
   const VArray radii = *attributes.lookup_or_default<float>(
       "radius", bke::AttrDomain::Point, 0.0f);
-  return radii[rna_CurvePoint_index_get_const(ptr)];
+  return radii[rna_CurvePoint_index_get_const(*ptr)];
 }
 
 static void rna_CurvePoint_radius_set(PointerRNA *ptr, float value)
 {
-  Curves *curves = rna_curves(ptr);
-  bke::MutableAttributeAccessor attributes = curves->geometry.wrap().attributes_for_write();
+  const Curves &curves = *rna_curves(*ptr);
+  bke::MutableAttributeAccessor attributes = curves.geometry.wrap().attributes_for_write();
   bke::AttributeWriter radii = attributes.ensure_for_write<float>("radius",
                                                                   bke::AttrDomain::Point);
-  radii.varray.set(rna_CurvePoint_index_get_const(ptr), value);
+  radii.varray.set(rna_CurvePoint_index_get_const(*ptr), value);
 }
 
 static std::optional<std::string> rna_CurvePoint_path(const PointerRNA *ptr)
 {
-  return fmt::format("points[{}]", rna_CurvePoint_index_get_const(ptr));
+  return fmt::format("points[{}]", rna_CurvePoint_index_get_const(*ptr));
 }
 
 bool rna_Curves_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves *curves = rna_curves(*ptr);
   if (index < 0 || index >= curves->geometry.point_num) {
     return false;
   }
@@ -259,26 +259,26 @@ bool rna_Curves_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
   return true;
 }
 
-static int rna_CurveSlice_index_get_const(const PointerRNA *ptr)
+static int rna_CurveSlice_index_get_const(const PointerRNA &ptr)
 {
-  Curves *curves = rna_curves(ptr);
-  return int(static_cast<int *>(ptr->data) - curves->geometry.curve_offsets);
+  const Curves &curves = *rna_curves(ptr);
+  return int(static_cast<int *>(ptr.data) - curves.geometry.curve_offsets);
 }
 
 static int rna_CurveSlice_index_get(PointerRNA *ptr)
 {
-  return rna_CurveSlice_index_get_const(ptr);
+  return rna_CurveSlice_index_get_const(*ptr);
 }
 
 static std::optional<std::string> rna_CurveSlice_path(const PointerRNA *ptr)
 {
-  return fmt::format("curves[{}]", rna_CurveSlice_index_get_const(ptr));
+  return fmt::format("curves[{}]", rna_CurveSlice_index_get_const(*ptr));
 }
 
 static int rna_CurveSlice_first_point_index_get(PointerRNA *ptr)
 {
-  const int *offset_ptr = static_cast<int *>(ptr->data);
-  return *offset_ptr;
+  const int &offset_ptr = *static_cast<int *>(ptr->data);
+  return offset_ptr;
 }
 
 static int rna_CurveSlice_points_length_get(PointerRNA *ptr)
@@ -290,38 +290,38 @@ static int rna_CurveSlice_points_length_get(PointerRNA *ptr)
 
 static void rna_CurveSlice_points_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  Curves &curves = *rna_curves(*ptr);
   const int offset = rna_CurveSlice_first_point_index_get(ptr);
   const int size = rna_CurveSlice_points_length_get(ptr);
-  float (*positions)[3] = get_curves_positions_for_write(*curves);
+  float (*positions)[3] = get_curves_positions_for_write(curves);
   float (*co)[3] = positions + offset;
   rna_iterator_array_begin(iter, ptr, co, sizeof(float[3]), size, 0, nullptr);
 }
 
 static void rna_Curves_normals_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Curves *curves = rna_curves(ptr);
+  const Curves &curves = *rna_curves(*ptr);
   float (*positions)[3] = ed::curves::point_normals_array_create(curves);
-  const int size = curves->geometry.point_num;
+  const int size = curves.geometry.point_num;
   rna_iterator_array_begin(iter, ptr, positions, sizeof(float[3]), size, true, nullptr);
 }
 
 static void rna_Curves_update_data(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  ID &id = *ptr->owner_id;
   /* Avoid updates for importers creating curves. */
-  if (id->us > 0) {
-    DEG_id_tag_update(id, 0);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  if (id.us > 0) {
+    DEG_id_tag_update(&id, 0);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
   }
 }
 
 void rna_Curves_update_draw(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  ID &id = *ptr->owner_id;
   /* Avoid updates for importers creating curves. */
-  if (id->us > 0) {
-    WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  if (id.us > 0) {
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
   }
 }
 
@@ -337,7 +337,7 @@ static void rna_def_curves_point(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "CurvePoint", nullptr);
-  RNA_def_struct_ui_text(srna, "Curve Point", "Curve control point");
+  RNA_def_struct_ui_text(*srna, "Curve Point", "Curve control point");
   RNA_def_struct_path_func(srna, "rna_CurvePoint_path");
 
   prop = RNA_def_property(srna, "position", PROP_FLOAT, PROP_TRANSLATION);
@@ -362,11 +362,11 @@ static void rna_def_curves_point(BlenderRNA *brna)
 /* Defines a read-only vector type since normals can not be modified manually. */
 static void rna_def_read_only_float_vector(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "FloatVectorValueReadOnly", nullptr);
-  RNA_def_struct_sdna(srna, "vec3f");
+  StructRNA &srna = *RNA_def_struct(brna, "FloatVectorValueReadOnly", nullptr);
+  RNA_def_struct_sdna(&srna, "vec3f");
   RNA_def_struct_ui_text(srna, "Read-Only Vector", "");
 
-  PropertyRNA *prop = RNA_def_property(srna, "vector", PROP_FLOAT, PROP_DIRECTION);
+  PropertyRNA *prop = RNA_def_property(&srna, "vector", PROP_FLOAT, PROP_DIRECTION);
   RNA_def_property_ui_text(prop, "Vector", "3D vector");
   RNA_def_property_float_sdna(prop, nullptr, "x");
   RNA_def_property_array(prop, 3);
@@ -379,13 +379,13 @@ static void rna_def_curves_curve(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "CurveSlice", nullptr);
-  RNA_def_struct_ui_text(srna, "Curve Slice", "A single curve from a curves data-block");
+  RNA_def_struct_ui_text(*srna, "Curve Slice", "A single curve from a curves data-block");
   RNA_def_struct_path_func(srna, "rna_CurveSlice_path");
 
   prop = RNA_def_property(srna, "points", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "CurvePoint");
   RNA_def_property_ui_text(prop, "Points", "Control points of the curve");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_CurveSlice_points_begin",
                                     "rna_iterator_array_next",
@@ -419,13 +419,13 @@ static void rna_def_curves(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Curves", "ID");
-  RNA_def_struct_ui_text(srna, "Hair Curves", "Hair data-block for hair curves");
-  RNA_def_struct_ui_icon(srna, ICON_CURVES_DATA);
+  RNA_def_struct_ui_text(*srna, "Hair Curves", "Hair data-block for hair curves");
+  RNA_def_struct_ui_icon(*srna, ICON_CURVES_DATA);
 
   /* Point and Curve RNA API helpers. */
 
   prop = RNA_def_property(srna, "curves", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Curves_curves_begin",
                                     "rna_iterator_array_next",
@@ -440,7 +440,7 @@ static void rna_def_curves(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "points", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "CurvePoint");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Curves_position_data_begin",
                                     "rna_iterator_array_next",
@@ -455,7 +455,7 @@ static void rna_def_curves(BlenderRNA *brna)
   /* Direct access to built-in attributes. */
 
   prop = RNA_def_property(srna, "position_data", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Curves_position_data_begin",
                                     "rna_iterator_array_next",
@@ -470,7 +470,7 @@ static void rna_def_curves(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "curve_offset_data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "IntAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Curves_curve_offset_data_begin",
                                     "rna_iterator_array_next",
@@ -485,7 +485,7 @@ static void rna_def_curves(BlenderRNA *brna)
   rna_def_read_only_float_vector(brna);
 
   prop = RNA_def_property(srna, "normals", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_struct_type(prop, "FloatVectorValueReadOnly");
   /* `lookup_int` isn't provided since the entire normals array is allocated and calculated when
    * it's accessed. */
@@ -520,7 +520,7 @@ static void rna_def_curves(BlenderRNA *brna)
   prop = RNA_def_property(srna, "surface", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Object");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_pointer_funcs(prop, nullptr, nullptr, nullptr, "rna_Mesh_object_poll");
   RNA_def_property_ui_text(prop, "Surface", "Mesh object that the curves can be attached to");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
@@ -550,7 +550,7 @@ static void rna_def_curves(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Curves_update_draw");
 
   prop = RNA_def_property(srna, "selection_domain", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_attribute_curves_domain_items);
+  RNA_def_property_enum_items(*prop, rna_enum_attribute_curves_domain_items);
   RNA_def_property_ui_text(prop, "Selection Domain", "");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, 0, "rna_Curves_update_data");
@@ -564,8 +564,8 @@ static void rna_def_curves(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "surface_collision_distance", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "surface_collision_distance");
-  RNA_def_property_range(prop, FLT_EPSILON, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0, 10.0f, 0.001, 3);
+  RNA_def_property_range(*prop, FLT_EPSILON, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0, 10.0f, 0.001, 3);
   RNA_def_property_ui_text(
       prop, "Collision Distance", "Distance to keep the curves away from the surface");
   RNA_def_property_update(prop, 0, "rna_Curves_update_draw");
@@ -576,7 +576,7 @@ static void rna_def_curves(BlenderRNA *brna)
   /* common */
   rna_def_animdata_common(srna);
 
-  RNA_api_curves(srna);
+  RNA_api_curves(*srna);
 }
 
 void RNA_def_curves(BlenderRNA *brna)

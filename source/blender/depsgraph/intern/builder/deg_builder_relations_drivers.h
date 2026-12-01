@@ -38,7 +38,7 @@ class DriverDescriptor {
   StringRef rna_prefix;
   StringRef rna_suffix;
 
-  DriverDescriptor(PointerRNA *id_ptr, FCurve *fcu);
+  DriverDescriptor(PointerRNA &id_ptr, FCurve &fcu);
 
   bool driver_relations_needed() const;
   bool is_array() const;

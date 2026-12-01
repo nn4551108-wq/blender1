@@ -130,13 +130,16 @@ static bool generic_track_is_marker_keyframed(const MovieTrackingTrack *track,
   return false;
 }
 
-static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip, Scene *scene)
+static void draw_movieclip_cache(const SpaceClip &sc,
+                                 ARegion &region,
+                                 MovieClip &clip,
+                                 const Scene &scene)
 {
   float x;
   int *points, totseg, i, a;
-  float sfra = scene->r.sfra, efra = scene->r.efra, framelen = region->winx / (efra - sfra + 1);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  const MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  float sfra = scene.r.sfra, efra = scene.r.efra, framelen = region.winx / (efra - sfra + 1);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  const MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
 
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -144,18 +147,18 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
   ED_region_cache_draw_background(region);
 
   /* cached segments -- could be useful to debug caching strategies */
-  BKE_movieclip_get_cache_segments(clip, &sc->user, &totseg, &points);
+  BKE_movieclip_get_cache_segments(clip, sc.user, totseg, &points);
   ED_region_cache_draw_cached_segments(region, totseg, points, sfra, efra);
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* track */
-  if (tracking_object->active_track || tracking_object->active_plane_track) {
-    const MovieTrackingTrack *active_track = tracking_object->active_track;
-    const MovieTrackingPlaneTrack *active_plane_track = tracking_object->active_plane_track;
+  if (tracking_object.active_track || tracking_object.active_plane_track) {
+    const MovieTrackingTrack *active_track = tracking_object.active_track;
+    const MovieTrackingPlaneTrack *active_plane_track = tracking_object.active_plane_track;
 
-    for (i = sfra - clip->start_frame + 1, a = 0; i <= efra - clip->start_frame + 1; i++) {
+    for (i = sfra - clip.start_frame + 1, a = 0; i <= efra - clip.start_frame + 1; i++) {
       int framenr;
       const int markersnr = generic_track_get_markersnr(active_track, active_plane_track);
 
@@ -191,18 +194,18 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
         }
 
         immRectf(pos,
-                 (i - sfra + clip->start_frame - 1) * framelen,
+                 (i - sfra + clip.start_frame - 1) * framelen,
                  0,
-                 (i - sfra + clip->start_frame) * framelen,
+                 (i - sfra + clip.start_frame) * framelen,
                  4 * UI_SCALE_FAC);
       }
     }
   }
 
   /* failed frames */
-  if (reconstruction->flag & TRACKING_RECONSTRUCTED) {
-    int n = reconstruction->camnr;
-    MovieReconstructedCamera *cameras = reconstruction->cameras;
+  if (reconstruction.flag & TRACKING_RECONSTRUCTED) {
+    int n = reconstruction.camnr;
+    const MovieReconstructedCamera *cameras = reconstruction.cameras;
 
     immUniformColor4ub(255, 0, 0, 96);
 
@@ -223,9 +226,9 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
 
       if (!ok) {
         immRectf(pos,
-                 (i - sfra + clip->start_frame - 1) * framelen,
+                 (i - sfra + clip.start_frame - 1) * framelen,
                  0,
-                 (i - sfra + clip->start_frame) * framelen,
+                 (i - sfra + clip.start_frame) * framelen,
                  8 * UI_SCALE_FAC);
       }
     }
@@ -234,7 +237,7 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
   GPU_blend(GPU_BLEND_NONE);
 
   /* current frame */
-  x = (sc->user.framenr - sfra) / (efra - sfra + 1) * region->winx;
+  x = (sc.user.framenr - sfra) / (efra - sfra + 1) * region.winx;
 
   immUniformThemeColor(TH_CFRAME);
   immRectf(pos, x, 0, x + ceilf(framelen), 8 * UI_SCALE_FAC);
@@ -242,7 +245,7 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
   immUnbindProgram();
 
   ED_region_cache_draw_curfra_label(
-      sc->user.framenr, x + roundf(framelen / 2), 8.0f * UI_SCALE_FAC);
+      sc.user.framenr, x + roundf(framelen / 2), 8.0f * UI_SCALE_FAC);
 
   pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -250,42 +253,43 @@ static void draw_movieclip_cache(SpaceClip *sc, ARegion *region, MovieClip *clip
   /* solver keyframes */
   immUniformColor4ub(175, 255, 0, 255);
   draw_keyframe(
-      tracking_object->keyframe1 + clip->start_frame - 1, scene->r.cfra, sfra, framelen, 2, pos);
+      tracking_object.keyframe1 + clip.start_frame - 1, scene.r.cfra, sfra, framelen, 2, pos);
   draw_keyframe(
-      tracking_object->keyframe2 + clip->start_frame - 1, scene->r.cfra, sfra, framelen, 2, pos);
+      tracking_object.keyframe2 + clip.start_frame - 1, scene.r.cfra, sfra, framelen, 2, pos);
 
   immUnbindProgram();
 
   /* movie clip animation */
-  if ((sc->mode == SC_MODE_MASKEDIT) && sc->mask_info.mask) {
-    ED_mask_draw_frames(sc->mask_info.mask, region, scene->r.cfra, sfra, efra);
+  if ((sc.mode == SC_MODE_MASKEDIT) && sc.mask_info.mask) {
+    ED_mask_draw_frames(*sc.mask_info.mask, region, scene.r.cfra, sfra, efra);
   }
 }
 
-static void draw_movieclip_notes(SpaceClip *sc, ARegion *region)
+static void draw_movieclip_notes(const SpaceClip &sc, ARegion *region)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
+  const MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTracking &tracking = clip.tracking;
   char str[256] = {0};
   bool full_redraw = false;
 
-  if (tracking->stats) {
-    STRNCPY_UTF8(str, tracking->stats->message);
+  if (tracking.stats) {
+    STRNCPY_UTF8(str, tracking.stats->message);
     full_redraw = true;
   }
   else {
-    if (sc->flag & SC_LOCK_SELECTION) {
+    if (sc.flag & SC_LOCK_SELECTION) {
       STRNCPY_UTF8(str, "Locked");
     }
   }
 
   if (str[0]) {
     float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.6f};
-    ED_region_info_draw(region, str, fill_color, full_redraw);
+    ED_region_info_draw(*region, str, fill_color, full_redraw);
   }
 }
 
-static void draw_movieclip_muted(ARegion *region, int width, int height, float zoomx, float zoomy)
+static void draw_movieclip_muted(
+    const ARegion &region, int width, int height, float zoomx, float zoomy)
 {
   int x, y;
 
@@ -293,7 +297,7 @@ static void draw_movieclip_muted(ARegion *region, int width, int height, float z
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* find window pixel coordinates of origin */
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &x, &y);
 
   immUniformColor3f(0.0f, 0.0f, 0.0f);
   immRectf(pos, x, y, x + zoomx * width, y + zoomy * height);
@@ -301,61 +305,61 @@ static void draw_movieclip_muted(ARegion *region, int width, int height, float z
   immUnbindProgram();
 }
 
-static void draw_movieclip_buffer(const bContext *C,
-                                  SpaceClip *sc,
-                                  ARegion *region,
-                                  const ImBuf *ibuf,
+static void draw_movieclip_buffer(const bContext &C,
+                                  const SpaceClip &sc,
+                                  const ARegion &region,
+                                  const ImBuf &ibuf,
                                   int width,
                                   int height,
                                   float zoomx,
                                   float zoomy)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const MovieClip &clip = *ED_space_clip_get_clip(sc);
   bool use_filter = true;
   int x, y;
 
   /* find window pixel coordinates of origin */
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &x, &y);
 
   /* checkerboard for case alpha */
-  if (ibuf->can_contain_alpha()) {
+  if (ibuf.can_contain_alpha()) {
     GPU_blend(GPU_BLEND_ALPHA);
 
-    imm_draw_box_checker_2d(x, y, x + zoomx * ibuf->x, y + zoomy * ibuf->y);
+    imm_draw_box_checker_2d(x, y, x + zoomx * ibuf.x, y + zoomy * ibuf.y);
   }
 
   /* non-scaled proxy shouldn't use filtering */
-  if ((clip->flag & MCLIP_USE_PROXY) == 0 ||
-      ELEM(sc->user.render_size, MCLIP_PROXY_RENDER_SIZE_FULL, MCLIP_PROXY_RENDER_SIZE_100))
+  if ((clip.flag & MCLIP_USE_PROXY) == 0 ||
+      ELEM(sc.user.render_size, MCLIP_PROXY_RENDER_SIZE_FULL, MCLIP_PROXY_RENDER_SIZE_100))
   {
     use_filter = false;
   }
 
-  ED_draw_imbuf_ctx(C, ibuf, x, y, use_filter, zoomx * width / ibuf->x, zoomy * height / ibuf->y);
+  ED_draw_imbuf_ctx(C, ibuf, x, y, use_filter, zoomx * width / ibuf.x, zoomy * height / ibuf.y);
 
-  if (ibuf->can_contain_alpha()) {
+  if (ibuf.can_contain_alpha()) {
     GPU_blend(GPU_BLEND_NONE);
   }
 
-  if (sc->flag & SC_SHOW_METADATA) {
+  if (sc.flag & SC_SHOW_METADATA) {
     rctf frame;
-    BLI_rctf_init(&frame, 0.0f, ibuf->x, 0.0f, ibuf->y);
+    BLI_rctf_init(frame, 0.0f, ibuf.x, 0.0f, ibuf.y);
     ED_region_image_metadata_draw(
-        x, y, ibuf, &frame, zoomx * width / ibuf->x, zoomy * height / ibuf->y);
+        x, y, ibuf, frame, zoomx * width / ibuf.x, zoomy * height / ibuf.y);
   }
 }
 
 static void draw_stabilization_border(
-    SpaceClip *sc, ARegion *region, int width, int height, float zoomx, float zoomy)
+    const SpaceClip &sc, const ARegion &region, int width, int height, float zoomx, float zoomy)
 {
   int x, y;
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
 
   /* find window pixel coordinates of origin */
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &x, &y);
 
   /* draw boundary border for frame if stabilization is enabled */
-  if (sc->flag & SC_SHOW_STABLE && clip->tracking.stabilization.flag & TRACKING_2D_STABILIZATION) {
+  if (sc.flag & SC_SHOW_STABLE && clip->tracking.stabilization.flag & TRACKING_2D_STABILIZATION) {
     const uint shdr_pos = GPU_vertformat_attr_add(
         immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -366,7 +370,7 @@ static void draw_stabilization_border(
     GPU_matrix_translate_2f(x, y);
 
     GPU_matrix_scale_2f(zoomx, zoomy);
-    GPU_matrix_mul(sc->stabmat);
+    GPU_matrix_mul(sc.stabmat);
 
     immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
 
@@ -399,25 +403,25 @@ struct TrackPathPoint {
   uchar flag;
 };
 
-static void marker_to_path_point(SpaceClip *sc,
-                                 const MovieTrackingTrack *track,
-                                 const MovieTrackingMarker *marker,
-                                 TrackPathPoint *point)
+static void marker_to_path_point(const SpaceClip &sc,
+                                 const MovieTrackingTrack &track,
+                                 const MovieTrackingMarker &marker,
+                                 TrackPathPoint &point)
 {
-  add_v2_v2v2(point->co, marker->pos, track->offset);
-  ED_clip_point_undistorted_pos(sc, point->co, point->co);
-  point->flag = 0;
-  if ((marker->flag & MARKER_TRACKED) == 0) {
-    point->flag |= PATH_POINT_FLAG_KEYFRAME;
+  add_v2_v2v2(point.co, marker.pos, track.offset);
+  ED_clip_point_undistorted_pos(sc, point.co, point.co);
+  point.flag = 0;
+  if ((marker.flag & MARKER_TRACKED) == 0) {
+    point.flag |= PATH_POINT_FLAG_KEYFRAME;
   }
 }
 
-static int track_to_path_segment(SpaceClip *sc,
-                                 MovieTrackingTrack *track,
+static int track_to_path_segment(const SpaceClip &sc,
+                                 MovieTrackingTrack &track,
                                  int direction,
                                  TrackPathPoint *path)
 {
-  const int count = sc->path_length;
+  const int count = sc.path_length;
   int current_frame = ED_space_clip_get_clip_frame_number(sc);
   const MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, current_frame);
   /* Check whether there is marker at exact current frame.
@@ -429,7 +433,7 @@ static int track_to_path_segment(SpaceClip *sc,
   int point_index = count;
   int path_length = 0;
   for (int i = 0; i < count; ++i) {
-    marker_to_path_point(sc, track, marker, &path[point_index]);
+    marker_to_path_point(sc, track, *marker, path[point_index]);
     /* Move to the next marker along the path segment. */
     path_length++;
     point_index += direction;
@@ -453,8 +457,8 @@ static void draw_track_path_points(const TrackPathPoint *path,
   }
   immBegin(GPU_PRIM_POINTS, num_points);
   for (int i = 0; i < num_points; i++) {
-    const TrackPathPoint *point = &path[i + start_point];
-    immVertex2fv(position_attribute, point->co);
+    const TrackPathPoint &point = path[i + start_point];
+    immVertex2fv(position_attribute, point.co);
   }
   immEnd();
 }
@@ -466,9 +470,9 @@ static void draw_track_path_keyframe_points(const TrackPathPoint *path,
 {
   immBeginAtMost(GPU_PRIM_POINTS, num_points);
   for (int i = 0; i < num_points; i++) {
-    const TrackPathPoint *point = &path[i + start_point];
-    if (point->flag & PATH_POINT_FLAG_KEYFRAME) {
-      immVertex2fv(position_attribute, point->co);
+    const TrackPathPoint &point = path[i + start_point];
+    if (point.flag & PATH_POINT_FLAG_KEYFRAME) {
+      immVertex2fv(position_attribute, point.co);
     }
   }
   immEnd();
@@ -484,13 +488,15 @@ static void draw_track_path_lines(const TrackPathPoint *path,
   }
   immBegin(GPU_PRIM_LINE_STRIP, num_points);
   for (int i = 0; i < num_points; i++) {
-    const TrackPathPoint *point = &path[i + start_point];
-    immVertex2fv(position_attribute, point->co);
+    const TrackPathPoint &point = path[i + start_point];
+    immVertex2fv(position_attribute, point.co);
   }
   immEnd();
 }
 
-static void draw_track_path(SpaceClip *sc, MovieClip * /*clip*/, MovieTrackingTrack *track)
+static void draw_track_path(const SpaceClip *sc,
+                            const MovieClip & /*clip*/,
+                            MovieTrackingTrack *track)
 {
 #define MAX_STATIC_PATH 64
 
@@ -510,8 +516,8 @@ static void draw_track_path(SpaceClip *sc, MovieClip * /*clip*/, MovieTrackingTr
              path_static :
              MEM_new_array_zeroed<TrackPathPoint>(sizeof(*path) * (count + 1) * 2, "path");
   /* Collect path information. */
-  const int num_points_before = track_to_path_segment(sc, track, -1, path);
-  const int num_points_after = track_to_path_segment(sc, track, 1, path);
+  const int num_points_before = track_to_path_segment(*sc, *track, -1, path);
+  const int num_points_after = track_to_path_segment(*sc, *track, 1, path);
   if (num_points_before == 0 && num_points_after == 0) {
     return;
   }
@@ -581,9 +587,9 @@ static void draw_track_path(SpaceClip *sc, MovieClip * /*clip*/, MovieTrackingTr
 #undef MAX_STATIC_PATH
 }
 
-static void draw_marker_outline(SpaceClip *sc,
+static void draw_marker_outline(const SpaceClip *sc,
                                 const MovieTrackingTrack *track,
-                                const MovieTrackingMarker *marker,
+                                const MovieTrackingMarker &marker,
                                 const float marker_pos[2],
                                 int width,
                                 int height,
@@ -596,21 +602,21 @@ static void draw_marker_outline(SpaceClip *sc,
   px[0] = 1.0f / width / sc->zoom;
   px[1] = 1.0f / height / sc->zoom;
 
-  if ((marker->flag & MARKER_DISABLED) == 0) {
+  if ((marker.flag & MARKER_DISABLED) == 0) {
     float pos[2];
     float p[2];
 
-    add_v2_v2v2(pos, marker->pos, track->offset);
+    add_v2_v2v2(pos, marker.pos, track->offset);
 
-    ED_clip_point_undistorted_pos(sc, pos, pos);
+    ED_clip_point_undistorted_pos(*sc, pos, pos);
 
     sub_v2_v2v2(p, pos, marker_pos);
 
     if (isect_point_quad_v2(p,
-                            marker->pattern_corners[0],
-                            marker->pattern_corners[1],
-                            marker->pattern_corners[2],
-                            marker->pattern_corners[3]))
+                            marker.pattern_corners[0],
+                            marker.pattern_corners[1],
+                            marker.pattern_corners[2],
+                            marker.pattern_corners[3]))
     {
       immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_COLOR);
       immUniform1f("size", tiny ? 3.0f : 4.0f);
@@ -653,40 +659,40 @@ static void draw_marker_outline(SpaceClip *sc,
 
   if (sc->flag & SC_SHOW_MARKER_PATTERN) {
     immBegin(GPU_PRIM_LINE_LOOP, 4);
-    immVertex2fv(position, marker->pattern_corners[0]);
-    immVertex2fv(position, marker->pattern_corners[1]);
-    immVertex2fv(position, marker->pattern_corners[2]);
-    immVertex2fv(position, marker->pattern_corners[3]);
+    immVertex2fv(position, marker.pattern_corners[0]);
+    immVertex2fv(position, marker.pattern_corners[1]);
+    immVertex2fv(position, marker.pattern_corners[2]);
+    immVertex2fv(position, marker.pattern_corners[3]);
     immEnd();
   }
 
-  show_search = (TRACK_VIEW_SELECTED(sc, track) && ((marker->flag & MARKER_DISABLED) == 0 ||
+  show_search = (TRACK_VIEW_SELECTED(sc, track) && ((marker.flag & MARKER_DISABLED) == 0 ||
                                                     (sc->flag & SC_SHOW_MARKER_PATTERN) == 0)) !=
                 0;
 
   if (sc->flag & SC_SHOW_MARKER_SEARCH && show_search) {
     imm_draw_box_wire_2d(position,
-                         marker->search_min[0],
-                         marker->search_min[1],
-                         marker->search_max[0],
-                         marker->search_max[1]);
+                         marker.search_min[0],
+                         marker.search_min[1],
+                         marker.search_max[0],
+                         marker.search_max[1]);
   }
 
   GPU_matrix_pop();
   immUnbindProgram();
 }
 
-static void track_colors(const MovieTrackingTrack *track, int act, float r_col[3], float r_scol[3])
+static void track_colors(const MovieTrackingTrack &track, int act, float r_col[3], float r_scol[3])
 {
-  if (track->flag & TRACK_CUSTOMCOLOR) {
+  if (track.flag & TRACK_CUSTOMCOLOR) {
     if (act) {
       ui::theme::get_color_3fv(TH_ACT_MARKER, r_scol);
     }
     else {
-      copy_v3_v3(r_scol, track->color);
+      copy_v3_v3(r_scol, track.color);
     }
 
-    mul_v3_v3fl(r_col, track->color, 0.5f);
+    mul_v3_v3fl(r_col, track.color, 0.5f);
   }
   else {
     ui::theme::get_color_3fv(TH_MARKER, r_col);
@@ -700,14 +706,14 @@ static void track_colors(const MovieTrackingTrack *track, int act, float r_col[3
   }
 }
 
-static void set_draw_marker_area_color(const MovieTrackingTrack *track,
+static void set_draw_marker_area_color(const MovieTrackingTrack &track,
                                        const MovieTrackingMarker *marker,
                                        const bool is_track_active,
                                        const bool is_area_selected,
                                        const float color[3],
                                        const float selected_color[3])
 {
-  if (track->flag & TRACK_LOCKED) {
+  if (track.flag & TRACK_LOCKED) {
     if (is_track_active) {
       immUniformThemeColor(TH_ACT_MARKER);
     }
@@ -734,7 +740,7 @@ static void set_draw_marker_area_color(const MovieTrackingTrack *track,
   }
 }
 
-static void draw_marker_areas(SpaceClip *sc,
+static void draw_marker_areas(const SpaceClip *sc,
                               const MovieTrackingTrack *track,
                               const MovieTrackingMarker *marker,
                               const float marker_pos[2],
@@ -750,7 +756,7 @@ static void draw_marker_areas(SpaceClip *sc,
   float4 color;
   float px[2];
 
-  track_colors(track, act, col, scol);
+  track_colors(*track, act, col, scol);
 
   px[0] = 1.0f / width / sc->zoom;
   px[1] = 1.0f / height / sc->zoom;
@@ -783,7 +789,7 @@ static void draw_marker_areas(SpaceClip *sc,
     }
 
     add_v2_v2v2(pos, marker->pos, track->offset);
-    ED_clip_point_undistorted_pos(sc, pos, pos);
+    ED_clip_point_undistorted_pos(*sc, pos, pos);
 
     sub_v2_v2v2(p, pos, marker_pos);
 
@@ -848,7 +854,7 @@ static void draw_marker_areas(SpaceClip *sc,
   immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
   immUniform2f("viewport_size", viewport[2] / UI_SCALE_FAC, viewport[3] / UI_SCALE_FAC);
   immUniform1i("colors_len", 0);
-  set_draw_marker_area_color(track, marker, act, track->pat_flag & SELECT, col, scol);
+  set_draw_marker_area_color(*track, marker, act, track->pat_flag & SELECT, col, scol);
   if (tiny) {
     immUniform1f("dash_width", 6.0f);
     immUniform1f("udash_factor", 0.5f);
@@ -872,7 +878,7 @@ static void draw_marker_areas(SpaceClip *sc,
                 0;
 
   if ((track->search_flag & SELECT) == sel && (sc->flag & SC_SHOW_MARKER_SEARCH) && show_search) {
-    set_draw_marker_area_color(track, marker, act, track->search_flag & SELECT, col, scol);
+    set_draw_marker_area_color(*track, marker, act, track->search_flag & SELECT, col, scol);
 
     imm_draw_box_wire_2d(shdr_pos,
                          marker->search_min[0],
@@ -939,7 +945,7 @@ static void draw_marker_slide_triangle(
   immEnd();
 }
 
-static void draw_marker_slide_zones(SpaceClip *sc,
+static void draw_marker_slide_zones(const SpaceClip *sc,
                                     const MovieTrackingTrack *track,
                                     const MovieTrackingMarker *marker,
                                     const float marker_pos[2],
@@ -964,7 +970,7 @@ static void draw_marker_slide_zones(SpaceClip *sc,
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  track_colors(track, act, col, scol);
+  track_colors(*track, act, col, scol);
 
   if (outline) {
     immUniformThemeColor(TH_MARKER_OUTLINE);
@@ -1023,7 +1029,7 @@ static void draw_marker_slide_zones(SpaceClip *sc,
     /* ** sliders to control overall pattern  ** */
     add_v2_v2v2(tilt_ctrl, marker->pattern_corners[1], marker->pattern_corners[2]);
 
-    BKE_tracking_marker_pattern_minmax(marker, pat_min, pat_max);
+    BKE_tracking_marker_pattern_minmax(*marker, pat_min, pat_max);
 
     GPU_line_width(outline ? 3.0f : 1.0f);
 
@@ -1040,7 +1046,7 @@ static void draw_marker_slide_zones(SpaceClip *sc,
   immUnbindProgram();
 }
 
-static void draw_marker_texts(SpaceClip *sc,
+static void draw_marker_texts(const SpaceClip *sc,
                               const MovieTrackingTrack *track,
                               const MovieTrackingMarker *marker,
                               const float marker_pos[2],
@@ -1052,8 +1058,8 @@ static void draw_marker_texts(SpaceClip *sc,
 {
   char str[128] = {0}, state[64] = {0};
   float dx = 0.0f, dy = 0.0f, fontsize, pos[3];
-  uiStyle *style = U.uistyles.first();
-  int fontid = style->widget.uifont_id;
+  const uiStyle &style = *U.uistyles.first();
+  int fontid = style.widget.uifont_id;
 
   if (!TRACK_VIEW_SELECTED(sc, track)) {
     return;
@@ -1085,7 +1091,7 @@ static void draw_marker_texts(SpaceClip *sc,
   else if (sc->flag & SC_SHOW_MARKER_PATTERN) {
     float pat_min[2], pat_max[2];
 
-    BKE_tracking_marker_pattern_minmax(marker, pat_min, pat_max);
+    BKE_tracking_marker_pattern_minmax(*marker, pat_min, pat_max);
     dx = pat_min[0];
     dy = pat_min[1];
   }
@@ -1102,7 +1108,7 @@ static void draw_marker_texts(SpaceClip *sc,
   if (marker->flag & MARKER_DISABLED) {
     STRNCPY_UTF8(state, "disabled");
   }
-  else if (marker->framenr != ED_space_clip_get_clip_frame_number(sc)) {
+  else if (marker->framenr != ED_space_clip_get_clip_frame_number(*sc)) {
     STRNCPY_UTF8(state, "estimated");
   }
   else if (marker->flag & MARKER_TRACKED) {
@@ -1188,11 +1194,11 @@ static void homogeneous_2d_to_gl_matrix(/*const*/ float matrix[3][3], float gl_m
   gl_matrix[3][3] = matrix[2][2];
 }
 
-static void draw_plane_marker_image(Scene *scene,
-                                    MovieTrackingPlaneTrack *plane_track,
+static void draw_plane_marker_image(const Scene *scene,
+                                    MovieTrackingPlaneTrack &plane_track,
                                     MovieTrackingPlaneMarker *plane_marker)
 {
-  Image *image = plane_track->image;
+  Image *image = plane_track.image;
   if (image == nullptr) {
     return;
   }
@@ -1201,7 +1207,7 @@ static void draw_plane_marker_image(Scene *scene,
   ImBuf *ibuf = BKE_image_acquire_ibuf(image, nullptr, &lock);
 
   if (ibuf) {
-    GPUVertFormat *imm_format = immVertexFormat();
+    GPUVertFormat &imm_format = immVertexFormat();
     uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     uint texCoord = GPU_vertformat_attr_add(
         imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
@@ -1210,13 +1216,13 @@ static void draw_plane_marker_image(Scene *scene,
                                                         ibuf->byte_buffer.colorspace;
     const bool predivide = IMB_alpha_affects_rgb(ibuf);
     if (IMB_colormanagement_setup_glsl_draw_from_space(&scene->view_settings,
-                                                       &scene->display_settings,
+                                                       scene->display_settings,
                                                        colorspace,
                                                        ibuf->dither,
                                                        predivide,
                                                        false,
                                                        DISPLAY_SPACE_DRAW,
-                                                       plane_track->image_opacity))
+                                                       plane_track.image_opacity))
     {
       const void *texture_data = nullptr;
       gpu::TextureFormat texture_format = gpu::TextureFormat::Invalid;
@@ -1249,21 +1255,21 @@ static void draw_plane_marker_image(Scene *scene,
 
       homogeneous_2d_to_gl_matrix(perspective_matrix, gl_matrix);
 
-      if (plane_track->image_opacity != 1.0f || ibuf->can_contain_alpha()) {
+      if (plane_track.image_opacity != 1.0f || ibuf->can_contain_alpha()) {
         transparent = true;
         GPU_blend(GPU_BLEND_ALPHA);
       }
 
-      gpu::Texture *texture = GPU_texture_create_2d("plane_marker_image",
-                                                    ibuf->x,
-                                                    ibuf->y,
-                                                    1,
-                                                    texture_format,
-                                                    GPU_TEXTURE_USAGE_SHADER_READ,
-                                                    nullptr);
+      gpu::Texture &texture = *GPU_texture_create_2d("plane_marker_image",
+                                                     ibuf->x,
+                                                     ibuf->y,
+                                                     1,
+                                                     texture_format,
+                                                     GPU_TEXTURE_USAGE_SHADER_READ,
+                                                     nullptr);
       GPU_texture_update(texture, data_format, texture_data);
-      GPU_texture_filter_mode(texture, false);
-      GPU_texture_bind(texture, 0);
+      GPU_texture_filter_mode(&texture, false);
+      GPU_texture_bind(&texture, 0);
 
       GPU_matrix_push();
       GPU_matrix_mul(gl_matrix);
@@ -1286,8 +1292,8 @@ static void draw_plane_marker_image(Scene *scene,
 
       GPU_matrix_pop();
 
-      GPU_texture_unbind(texture);
-      GPU_texture_free(texture);
+      GPU_texture_unbind(&texture);
+      GPU_texture_free(&texture);
 
       if (transparent) {
         GPU_blend(GPU_BLEND_NONE);
@@ -1300,25 +1306,25 @@ static void draw_plane_marker_image(Scene *scene,
   BKE_image_release_ibuf(image, ibuf, lock);
 }
 
-static void draw_plane_marker_ex(SpaceClip *sc,
-                                 Scene *scene,
-                                 MovieTrackingPlaneTrack *plane_track,
+static void draw_plane_marker_ex(const SpaceClip &sc,
+                                 const Scene *scene,
+                                 MovieTrackingPlaneTrack &plane_track,
                                  MovieTrackingPlaneMarker *plane_marker,
                                  bool is_active_track,
                                  bool draw_outline,
                                  int width,
                                  int height)
 {
-  bool tiny = (sc->flag & SC_SHOW_TINY_MARKER) != 0;
-  bool is_selected_track = (plane_track->flag & SELECT) != 0;
-  const bool has_image = plane_track->image != nullptr &&
-                         BKE_image_has_ibuf(plane_track->image, nullptr);
-  const bool draw_plane_quad = !has_image || plane_track->image_opacity == 0.0f;
+  bool tiny = (sc.flag & SC_SHOW_TINY_MARKER) != 0;
+  bool is_selected_track = (plane_track.flag & SELECT) != 0;
+  const bool has_image = plane_track.image != nullptr &&
+                         BKE_image_has_ibuf(plane_track.image, nullptr);
+  const bool draw_plane_quad = !has_image || plane_track.image_opacity == 0.0f;
   float px[2];
   float color[3], selected_color[3];
 
-  px[0] = 1.0f / width / sc->zoom;
-  px[1] = 1.0f / height / sc->zoom;
+  px[0] = 1.0f / width / sc.zoom;
+  px[1] = 1.0f / height / sc.zoom;
 
   /* Draw image */
   if (draw_outline == false) {
@@ -1379,12 +1385,8 @@ static void draw_plane_marker_ex(SpaceClip *sc,
 
         immBegin(GPU_PRIM_LINES, 2);
 
-        getArrowEndPoint(width,
-                         height,
-                         sc->zoom,
-                         plane_marker->corners[0],
-                         plane_marker->corners[1],
-                         end_point);
+        getArrowEndPoint(
+            width, height, sc.zoom, plane_marker->corners[0], plane_marker->corners[1], end_point);
         immVertex2fv(shdr_pos, plane_marker->corners[0]);
         immVertex2fv(shdr_pos, end_point);
 
@@ -1394,12 +1396,8 @@ static void draw_plane_marker_ex(SpaceClip *sc,
 
         immBegin(GPU_PRIM_LINES, 2);
 
-        getArrowEndPoint(width,
-                         height,
-                         sc->zoom,
-                         plane_marker->corners[0],
-                         plane_marker->corners[3],
-                         end_point);
+        getArrowEndPoint(
+            width, height, sc.zoom, plane_marker->corners[0], plane_marker->corners[3], end_point);
         immVertex2fv(shdr_pos, plane_marker->corners[0]);
         immVertex2fv(shdr_pos, end_point);
 
@@ -1433,9 +1431,9 @@ static void draw_plane_marker_ex(SpaceClip *sc,
   }
 }
 
-static void draw_plane_marker_outline(SpaceClip *sc,
-                                      Scene *scene,
-                                      MovieTrackingPlaneTrack *plane_track,
+static void draw_plane_marker_outline(const SpaceClip &sc,
+                                      const Scene *scene,
+                                      MovieTrackingPlaneTrack &plane_track,
                                       MovieTrackingPlaneMarker *plane_marker,
                                       int width,
                                       int height)
@@ -1443,9 +1441,9 @@ static void draw_plane_marker_outline(SpaceClip *sc,
   draw_plane_marker_ex(sc, scene, plane_track, plane_marker, false, true, width, height);
 }
 
-static void draw_plane_marker(SpaceClip *sc,
-                              Scene *scene,
-                              MovieTrackingPlaneTrack *plane_track,
+static void draw_plane_marker(const SpaceClip &sc,
+                              const Scene *scene,
+                              MovieTrackingPlaneTrack &plane_track,
                               MovieTrackingPlaneMarker *plane_marker,
                               bool is_active_track,
                               int width,
@@ -1455,9 +1453,9 @@ static void draw_plane_marker(SpaceClip *sc,
       sc, scene, plane_track, plane_marker, is_active_track, false, width, height);
 }
 
-static void draw_plane_track(SpaceClip *sc,
-                             Scene *scene,
-                             MovieTrackingPlaneTrack *plane_track,
+static void draw_plane_track(const SpaceClip &sc,
+                             const Scene *scene,
+                             MovieTrackingPlaneTrack &plane_track,
                              int framenr,
                              bool is_active_track,
                              int width,
@@ -1472,22 +1470,22 @@ static void draw_plane_track(SpaceClip *sc,
 }
 
 /* Draw all kind of tracks. */
-static void draw_tracking_tracks(SpaceClip *sc,
-                                 Scene *scene,
-                                 ARegion *region,
-                                 MovieClip *clip,
+static void draw_tracking_tracks(const SpaceClip &sc,
+                                 const Scene *scene,
+                                 const ARegion &region,
+                                 const MovieClip &clip,
                                  int width,
                                  int height,
                                  float zoomx,
                                  float zoomy)
 {
   float x, y;
-  /*const*/ MovieTracking *tracking = &clip->tracking;
-  /*const*/ MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-  /*const*/ MovieTrackingTrack *active_track = tracking_object->active_track;
-  /*const*/ MovieTrackingPlaneTrack *active_plane_track = tracking_object->active_plane_track;
+  /*const*/ const MovieTracking &tracking = clip.tracking;
+  /*const*/ MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+  /*const*/ MovieTrackingTrack *active_track = tracking_object.active_track;
+  /*const*/ const MovieTrackingPlaneTrack *active_plane_track = tracking_object.active_plane_track;
   const int framenr = ED_space_clip_get_clip_frame_number(sc);
-  const int undistort = sc->user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
+  const int undistort = sc.user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
   float *marker_pos = nullptr, *fp, *active_pos = nullptr, cur_pos[2];
 
   /* ** find window pixel coordinates of origin ** */
@@ -1497,36 +1495,36 @@ static void draw_tracking_tracks(SpaceClip *sc,
    * to avoid this flickering, calculate base point in the same way as it happens
    * in #ui::view2d_view_to_region_no_clip, but do it in floats here. */
 
-  ui::view2d_view_to_region_fl(&region->v2d, 0.0f, 0.0f, &x, &y);
+  ui::view2d_view_to_region_fl(&region.v2d, 0.0f, 0.0f, &x, &y);
 
   GPU_matrix_push();
   GPU_matrix_translate_2f(x, y);
 
   GPU_matrix_push();
   GPU_matrix_scale_2f(zoomx, zoomy);
-  GPU_matrix_mul(sc->stabmat);
+  GPU_matrix_mul(sc.stabmat);
   GPU_matrix_scale_2f(width, height);
 
   /* Draw plane tracks */
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
     if ((plane_track.flag & PLANE_TRACK_HIDDEN) == 0) {
       draw_plane_track(
-          sc, scene, &plane_track, framenr, &plane_track == active_plane_track, width, height);
+          sc, scene, plane_track, framenr, &plane_track == active_plane_track, width, height);
     }
   }
 
-  if (sc->user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) {
+  if (sc.user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) {
     int count = 0;
 
     /* count */
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if (track.flag & TRACK_HIDDEN) {
         continue;
       }
 
-      const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+      const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-      if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+      if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
         count++;
       }
     }
@@ -1536,14 +1534,14 @@ static void draw_tracking_tracks(SpaceClip *sc,
       marker_pos = MEM_new_array_zeroed<float>(2 * count, "draw_tracking_tracks marker_pos");
 
       fp = marker_pos;
-      for (MovieTrackingTrack &track : tracking_object->tracks) {
+      for (MovieTrackingTrack &track : tracking_object.tracks) {
         if (track.flag & TRACK_HIDDEN) {
           continue;
         }
 
-        const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+        const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-        if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+        if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
           ED_clip_point_undistorted_pos(sc, marker->pos, fp);
 
           if (&track == active_track) {
@@ -1556,10 +1554,10 @@ static void draw_tracking_tracks(SpaceClip *sc,
     }
   }
 
-  if (sc->flag & SC_SHOW_TRACK_PATH) {
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+  if (sc.flag & SC_SHOW_TRACK_PATH) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if ((track.flag & TRACK_HIDDEN) == 0) {
-        draw_track_path(sc, clip, &track);
+        draw_track_path(&sc, clip, &track);
       }
     }
   }
@@ -1569,20 +1567,20 @@ static void draw_tracking_tracks(SpaceClip *sc,
 
   /* markers outline and non-selected areas */
   fp = marker_pos;
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
       copy_v2_v2(cur_pos, fp ? fp : marker->pos);
 
-      draw_marker_outline(sc, &track, marker, cur_pos, width, height, position);
-      draw_marker_areas(sc, &track, marker, cur_pos, width, height, 0, 0, position);
-      draw_marker_slide_zones(sc, &track, marker, cur_pos, 1, 0, 0, width, height, position);
-      draw_marker_slide_zones(sc, &track, marker, cur_pos, 0, 0, 0, width, height, position);
+      draw_marker_outline(&sc, &track, *marker, cur_pos, width, height, position);
+      draw_marker_areas(&sc, &track, marker, cur_pos, width, height, 0, 0, position);
+      draw_marker_slide_zones(&sc, &track, marker, cur_pos, 1, 0, 0, width, height, position);
+      draw_marker_slide_zones(&sc, &track, marker, cur_pos, 0, 0, 0, width, height, position);
 
       if (fp) {
         fp += 2;
@@ -1592,19 +1590,19 @@ static void draw_tracking_tracks(SpaceClip *sc,
 
   /* selected areas only, so selection wouldn't be overlapped by non-selected areas */
   fp = marker_pos;
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (track.flag & TRACK_HIDDEN) {
       continue;
     }
     const int act = &track == active_track;
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
       if (!act) {
         copy_v2_v2(cur_pos, fp ? fp : marker->pos);
 
-        draw_marker_areas(sc, &track, marker, cur_pos, width, height, 0, 1, position);
-        draw_marker_slide_zones(sc, &track, marker, cur_pos, 0, 1, 0, width, height, position);
+        draw_marker_areas(&sc, &track, marker, cur_pos, width, height, 0, 1, position);
+        draw_marker_slide_zones(&sc, &track, marker, cur_pos, 0, 1, 0, width, height, position);
       }
 
       if (fp) {
@@ -1615,32 +1613,33 @@ static void draw_tracking_tracks(SpaceClip *sc,
 
   /* active marker would be displayed on top of everything else */
   if (active_track && (active_track->flag & TRACK_HIDDEN) == 0) {
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(active_track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(*active_track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, active_track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, *active_track, marker)) {
       copy_v2_v2(cur_pos, active_pos ? active_pos : marker->pos);
 
-      draw_marker_areas(sc, active_track, marker, cur_pos, width, height, 1, 1, position);
-      draw_marker_slide_zones(sc, active_track, marker, cur_pos, 0, 1, 1, width, height, position);
+      draw_marker_areas(&sc, active_track, marker, cur_pos, width, height, 1, 1, position);
+      draw_marker_slide_zones(
+          &sc, active_track, marker, cur_pos, 0, 1, 1, width, height, position);
     }
   }
 
-  if (sc->flag & SC_SHOW_BUNDLES) {
+  if (sc.flag & SC_SHOW_BUNDLES) {
     float pos[4], vec[4], mat[4][4], aspy;
 
-    aspy = 1.0f / clip->tracking.camera.pixel_aspect;
+    aspy = 1.0f / clip.tracking.camera.pixel_aspect;
     BKE_tracking_get_projection_matrix(tracking, tracking_object, framenr, width, height, mat);
 
     immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_COLOR);
     immUniform1f("size", 3.0f);
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if (track.flag & TRACK_HIDDEN || (track.flag & TRACK_HAS_BUNDLE) == 0) {
         continue;
       }
 
-      const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+      const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-      if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+      if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
         float npos[2];
         copy_v3_v3(vec, track.bundle_pos);
         vec[3] = 1;
@@ -1680,22 +1679,22 @@ static void draw_tracking_tracks(SpaceClip *sc,
 
   GPU_matrix_pop();
 
-  if (sc->flag & SC_SHOW_NAMES) {
+  if (sc.flag & SC_SHOW_NAMES) {
     /* scaling should be cleared before drawing texts, otherwise font would also be scaled */
     fp = marker_pos;
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if (track.flag & TRACK_HIDDEN) {
         continue;
       }
 
-      const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+      const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-      if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+      if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
         const int act = &track == active_track;
 
         copy_v2_v2(cur_pos, fp ? fp : marker->pos);
 
-        draw_marker_texts(sc, &track, marker, cur_pos, act, width, height, zoomx, zoomy);
+        draw_marker_texts(&sc, &track, marker, cur_pos, act, width, height, zoomx, zoomy);
 
         if (fp) {
           fp += 2;
@@ -1711,9 +1710,9 @@ static void draw_tracking_tracks(SpaceClip *sc,
   }
 }
 
-static void draw_distortion(SpaceClip *sc,
-                            ARegion *region,
-                            MovieClip *clip,
+static void draw_distortion(const SpaceClip &sc,
+                            const ARegion &region,
+                            MovieClip &clip,
                             int width,
                             int height,
                             float zoomx,
@@ -1722,26 +1721,26 @@ static void draw_distortion(SpaceClip *sc,
   float x, y;
   const int n = 10;
   float tpos[2], grid[11][11][2];
-  MovieTracking *tracking = &clip->tracking;
+  const MovieTracking &tracking = clip.tracking;
   bGPdata *gpd = nullptr;
-  float aspy = 1.0f / tracking->camera.pixel_aspect;
+  float aspy = 1.0f / tracking.camera.pixel_aspect;
   float dx = float(width) / n, dy = float(height) / n * aspy;
   float offsx = 0.0f, offsy = 0.0f;
 
-  if (!tracking->camera.focal) {
+  if (!tracking.camera.focal) {
     return;
   }
 
-  if ((sc->flag & SC_SHOW_GRID) == 0 && (sc->flag & SC_MANUAL_CALIBRATION) == 0) {
+  if ((sc.flag & SC_SHOW_GRID) == 0 && (sc.flag & SC_MANUAL_CALIBRATION) == 0) {
     return;
   }
 
-  ui::view2d_view_to_region_fl(&region->v2d, 0.0f, 0.0f, &x, &y);
+  ui::view2d_view_to_region_fl(&region.v2d, 0.0f, 0.0f, &x, &y);
 
   GPU_matrix_push();
   GPU_matrix_translate_2f(x, y);
   GPU_matrix_scale_2f(zoomx, zoomy);
-  GPU_matrix_mul(sc->stabmat);
+  GPU_matrix_mul(sc.stabmat);
   GPU_matrix_scale_2f(width, height);
 
   uint position = GPU_vertformat_attr_add(
@@ -1750,7 +1749,7 @@ static void draw_distortion(SpaceClip *sc,
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* grid */
-  if (sc->overlay.flag & SC_SHOW_OVERLAYS && sc->flag & SC_SHOW_GRID) {
+  if (sc.overlay.flag & SC_SHOW_OVERLAYS && sc.flag & SC_SHOW_GRID) {
     float val[4][2], idx[4][2];
     float min[2], max[2];
 
@@ -1836,11 +1835,11 @@ static void draw_distortion(SpaceClip *sc,
     }
   }
 
-  if (sc->gpencil_src != SC_GPENCIL_SRC_TRACK) {
-    gpd = clip->gpd;
+  if (sc.gpencil_src != SC_GPENCIL_SRC_TRACK) {
+    gpd = clip.gpd;
   }
 
-  if (sc->flag & SC_MANUAL_CALIBRATION && gpd) {
+  if (sc.flag & SC_MANUAL_CALIBRATION && gpd) {
     bGPDlayer *layer = gpd->layers.first();
 
     while (layer) {
@@ -1857,7 +1856,7 @@ static void draw_distortion(SpaceClip *sc,
       GPU_point_size(float(layer->thickness + 2));
 
       while (frame) {
-        bGPDstroke *stroke = frame->strokes.first();
+        const bGPDstroke *stroke = frame->strokes.first();
 
         while (stroke) {
           if (stroke->flag & GP_STROKE_2DSPACE) {
@@ -1918,16 +1917,16 @@ static void draw_distortion(SpaceClip *sc,
   GPU_matrix_pop();
 }
 
-void clip_draw_main(const bContext *C, SpaceClip *sc, ARegion *region)
+void clip_draw_main(const bContext *C, SpaceClip &sc, const ARegion &region)
 {
   MovieClip *clip = ED_space_clip_get_clip(sc);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   ImBuf *ibuf = nullptr;
   int width, height;
   float zoomx, zoomy;
 
-  ED_space_clip_get_size(sc, &width, &height);
-  ED_space_clip_get_zoom(sc, region, &zoomx, &zoomy);
+  ED_space_clip_get_size(sc, width, height);
+  ED_space_clip_get_zoom(sc, region, zoomx, zoomy);
 
   /* if no clip, nothing to do */
   if (!clip) {
@@ -1935,46 +1934,46 @@ void clip_draw_main(const bContext *C, SpaceClip *sc, ARegion *region)
     return;
   }
 
-  if (sc->flag & SC_SHOW_STABLE) {
+  if (sc.flag & SC_SHOW_STABLE) {
     float translation[2];
     float aspect = clip->tracking.camera.pixel_aspect;
     float smat[4][4], ismat[4][4];
 
-    if ((sc->flag & SC_MUTE_FOOTAGE) == 0) {
-      ibuf = ED_space_clip_get_stable_buffer(sc, sc->loc, &sc->scale, &sc->angle);
+    if ((sc.flag & SC_MUTE_FOOTAGE) == 0) {
+      ibuf = ED_space_clip_get_stable_buffer(sc, sc.loc, &sc.scale, &sc.angle);
     }
 
     if (ibuf != nullptr && width != ibuf->x) {
-      mul_v2_v2fl(translation, sc->loc, float(width) / ibuf->x);
+      mul_v2_v2fl(translation, sc.loc, float(width) / ibuf->x);
     }
     else {
-      copy_v2_v2(translation, sc->loc);
+      copy_v2_v2(translation, sc.loc);
     }
 
     BKE_tracking_stabilization_data_to_mat4(
-        width, height, aspect, translation, sc->scale, sc->angle, sc->stabmat);
+        width, height, aspect, translation, sc.scale, sc.angle, sc.stabmat);
 
     unit_m4(smat);
     smat[0][0] = 1.0f / width;
     smat[1][1] = 1.0f / height;
     invert_m4_m4(ismat, smat);
 
-    mul_m4_series(sc->unistabmat, smat, sc->stabmat, ismat);
+    mul_m4_series(sc.unistabmat, smat, sc.stabmat, ismat);
   }
-  else if ((sc->flag & SC_MUTE_FOOTAGE) == 0) {
+  else if ((sc.flag & SC_MUTE_FOOTAGE) == 0) {
     ibuf = ED_space_clip_get_buffer(sc);
 
-    zero_v2(sc->loc);
-    sc->scale = 1.0f;
-    unit_m4(sc->stabmat);
-    unit_m4(sc->unistabmat);
+    zero_v2(sc.loc);
+    sc.scale = 1.0f;
+    unit_m4(sc.stabmat);
+    unit_m4(sc.unistabmat);
   }
 
   if (ibuf) {
-    draw_movieclip_buffer(C, sc, region, ibuf, width, height, zoomx, zoomy);
+    draw_movieclip_buffer(*C, sc, region, *ibuf, width, height, zoomx, zoomy);
     IMB_freeImBuf(ibuf);
   }
-  else if (sc->flag & SC_MUTE_FOOTAGE) {
+  else if (sc.flag & SC_MUTE_FOOTAGE) {
     draw_movieclip_muted(region, width, height, zoomx, zoomy);
   }
   else {
@@ -1983,51 +1982,51 @@ void clip_draw_main(const bContext *C, SpaceClip *sc, ARegion *region)
 
   if (width && height) {
     draw_stabilization_border(sc, region, width, height, zoomx, zoomy);
-    if (sc->overlay.flag & SC_SHOW_OVERLAYS) {
-      draw_tracking_tracks(sc, scene, region, clip, width, height, zoomx, zoomy);
+    if (sc.overlay.flag & SC_SHOW_OVERLAYS) {
+      draw_tracking_tracks(sc, scene, region, *clip, width, height, zoomx, zoomy);
     }
-    draw_distortion(sc, region, clip, width, height, zoomx, zoomy);
+    draw_distortion(sc, region, *clip, width, height, zoomx, zoomy);
   }
 }
 
-void clip_draw_cache_and_notes(const bContext *C, SpaceClip *sc, ARegion *region)
+void clip_draw_cache_and_notes(const bContext *C, const SpaceClip &sc, ARegion *region)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   MovieClip *clip = ED_space_clip_get_clip(sc);
   if (clip) {
-    draw_movieclip_cache(sc, region, clip, scene);
+    draw_movieclip_cache(sc, *region, *clip, *scene);
     draw_movieclip_notes(sc, region);
   }
 }
 
-void clip_draw_grease_pencil(bContext *C, int onlyv2d)
+void clip_draw_grease_pencil(const bContext &C, int onlyv2d)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
 
   if (!clip) {
     return;
   }
 
   if (onlyv2d) {
-    bool is_track_source = sc->gpencil_src == SC_GPENCIL_SRC_TRACK;
+    bool is_track_source = sc.gpencil_src == SC_GPENCIL_SRC_TRACK;
     /* if manual calibration is used then grease pencil data
      * associated with the clip is already drawn in draw_distortion
      */
-    if ((sc->flag & SC_MANUAL_CALIBRATION) == 0 || is_track_source) {
+    if ((sc.flag & SC_MANUAL_CALIBRATION) == 0 || is_track_source) {
       GPU_matrix_push();
-      GPU_matrix_mul(sc->unistabmat);
+      GPU_matrix_mul(sc.unistabmat);
 
       if (is_track_source) {
-        const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(
-            &clip->tracking);
-        MovieTrackingTrack *active_track = tracking_object->active_track;
+        const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(
+            clip->tracking);
+        MovieTrackingTrack *active_track = tracking_object.active_track;
 
         if (active_track) {
           const int framenr = ED_space_clip_get_clip_frame_number(sc);
-          MovieTrackingMarker *marker = BKE_tracking_marker_get(active_track, framenr);
+          const MovieTrackingMarker &marker = *BKE_tracking_marker_get(*active_track, framenr);
 
-          GPU_matrix_translate_2fv(marker->pos);
+          GPU_matrix_translate_2fv(marker.pos);
         }
       }
 

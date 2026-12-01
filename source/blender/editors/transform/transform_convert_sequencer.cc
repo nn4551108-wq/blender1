@@ -66,13 +66,13 @@ struct TransDataSeq {
 /** \name Sequencer Transform Creation
  * \{ */
 
-int transform_convert_sequencer_time_extend_flag(const Scene *scene,
-                                                 const Strip *strip,
+int transform_convert_sequencer_time_extend_flag(const Scene &scene,
+                                                 const Strip &strip,
                                                  const char frame_side)
 {
-  const int cfra = scene->r.cfra;
-  const int left = strip->left_handle();
-  const int right = strip->right_handle(scene);
+  const int cfra = scene.r.cfra;
+  const int left = strip.left_handle();
+  const int right = strip.right_handle(&scene);
 
   if (frame_side == 'R') {
     if (right <= cfra) {
@@ -91,76 +91,76 @@ int transform_convert_sequencer_time_extend_flag(const Scene *scene,
  *
  * count and flag MUST be set.
  */
-static void SeqTransInfo(TransInfo *t, Strip *strip, int *r_count, int *r_flag)
+static void SeqTransInfo(TransInfo &t, const Strip &strip, int &r_count, int &r_flag)
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(t.context);
+  const Editing *ed = seq::editing_get(scene);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
 
   /* For extend we need to do some tricks. */
-  if (t->mode == TFM_TIME_EXTEND) {
+  if (t.mode == TFM_TIME_EXTEND) {
 
     /* *** Extend Transform *** */
     const int extend_flag = transform_convert_sequencer_time_extend_flag(
-        scene, strip, t->frame_side);
+        *scene, strip, t.frame_side);
 
-    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip) ||
+    if ((strip.flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip) ||
         extend_flag == 0)
     {
-      *r_count = 0;
-      *r_flag = 0;
+      r_count = 0;
+      r_flag = 0;
     }
     else {
-      *r_count = 1; /* Unless its set to 0, extend will never set 2 handles at once. */
-      *r_flag = (strip->flag | SEQ_SELECT) & ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
+      r_count = 1; /* Unless its set to 0, extend will never set 2 handles at once. */
+      r_flag = (strip.flag | SEQ_SELECT) & ~(SEQ_LEFTSEL | SEQ_RIGHTSEL);
       if (extend_flag != SEQ_SELECT) {
-        *r_flag |= extend_flag;
+        r_flag |= extend_flag;
       }
     }
   }
   else {
 
-    t->frame_side = 'B';
+    t.frame_side = 'B';
 
     /* *** Normal Transform *** */
 
     /* Count. */
 
     /* Non nested strips (reset selection and handles). */
-    if ((strip->flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip)) {
-      *r_count = 0;
-      *r_flag = 0;
+    if ((strip.flag & SEQ_SELECT) == 0 || seq::transform_is_locked(channels, strip)) {
+      r_count = 0;
+      r_flag = 0;
     }
     else {
-      if ((strip->flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) == (SEQ_LEFTSEL | SEQ_RIGHTSEL)) {
-        *r_flag = strip->flag;
-        *r_count = 2; /* We need 2 transdata's. */
+      if ((strip.flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) == (SEQ_LEFTSEL | SEQ_RIGHTSEL)) {
+        r_flag = strip.flag;
+        r_count = 2; /* We need 2 transdata's. */
       }
       else {
-        *r_flag = strip->flag;
-        *r_count = 1; /* Selected or with a handle selected. */
+        r_flag = strip.flag;
+        r_count = 1; /* Selected or with a handle selected. */
       }
     }
   }
 }
 
-static int SeqTransCount(TransInfo *t, ListBaseT<Strip> *seqbase)
+static int SeqTransCount(TransInfo &t, const ListBaseT<Strip> &seqbase)
 {
   int tot = 0, count, flag;
 
-  for (Strip &strip : *seqbase) {
-    SeqTransInfo(t, &strip, &count, &flag); /* Ignore the flag. */
+  for (const Strip &strip : seqbase) {
+    SeqTransInfo(t, strip, count, flag); /* Ignore the flag. */
     tot += count;
   }
 
   return tot;
 }
 
-static TransData *SeqToTransData(Scene *scene,
-                                 TransData *td,
-                                 TransData2D *td2d,
-                                 TransDataSeq *tdsq,
-                                 Strip *strip,
+static TransData &SeqToTransData(const Scene *scene,
+                                 TransData &td,
+                                 TransData2D &td2d,
+                                 TransDataSeq &tdsq,
+                                 Strip &strip,
                                  int flag,
                                  int sel_flag)
 {
@@ -171,80 +171,80 @@ static TransData *SeqToTransData(Scene *scene,
       /* Use seq_tx_get_final_left() and an offset here
        * so transform has the left hand location of the strip.
        * `tdsq->start_offset` is used when flushing the tx data back. */
-      start_left = strip->left_handle();
-      td2d->loc[0] = start_left;
-      tdsq->start_offset = start_left - strip->start; /* Use to apply the original location. */
+      start_left = strip.left_handle();
+      td2d.loc[0] = start_left;
+      tdsq.start_offset = start_left - strip.start; /* Use to apply the original location. */
       break;
     case SEQ_LEFTSEL:
-      start_left = strip->left_handle();
-      td2d->loc[0] = start_left;
+      start_left = strip.left_handle();
+      td2d.loc[0] = start_left;
       break;
     case SEQ_RIGHTSEL:
-      td2d->loc[0] = strip->right_handle(scene);
+      td2d.loc[0] = strip.right_handle(scene);
       break;
   }
 
-  td2d->loc[1] = strip->channel; /* Channel - Y location. */
-  td2d->loc[2] = 0.0f;
-  td2d->loc2d = nullptr;
+  td2d.loc[1] = strip.channel; /* Channel - Y location. */
+  td2d.loc[2] = 0.0f;
+  td2d.loc2d = nullptr;
 
-  tdsq->strip = strip;
+  tdsq.strip = &strip;
 
   /* Use instead of strip->flag for nested strips and other
    * cases where the selection may need to be modified. */
-  tdsq->flag = flag;
-  tdsq->sel_flag = sel_flag;
+  tdsq.flag = flag;
+  tdsq.sel_flag = sel_flag;
 
-  td->extra = static_cast<void *>(tdsq); /* Allow us to update the strip from here. */
+  td.extra = static_cast<void *>(&tdsq); /* Allow us to update the strip from here. */
 
-  td->flag = 0;
-  td->loc = td2d->loc;
-  copy_v3_v3(td->center, td->loc);
-  copy_v3_v3(td->iloc, td->loc);
+  td.flag = 0;
+  td.loc = td2d.loc;
+  copy_v3_v3(td.center, td.loc);
+  copy_v3_v3(td.iloc, td.loc);
 
-  memset(td->axismtx, 0, sizeof(td->axismtx));
-  td->axismtx[2][2] = 1.0f;
+  memset(td.axismtx, 0, sizeof(td.axismtx));
+  td.axismtx[2][2] = 1.0f;
 
-  td->val = nullptr;
+  td.val = nullptr;
 
-  td->flag |= TD_SELECTED;
-  td->dist = 0.0;
+  td.flag |= TD_SELECTED;
+  td.dist = 0.0;
 
-  unit_m3(td->mtx);
-  unit_m3(td->smtx);
+  unit_m3(td.mtx);
+  unit_m3(td.smtx);
 
   /* Time Transform (extend). */
-  td->val = td2d->loc;
-  td->ival = td2d->loc[0];
+  td.val = td2d.loc;
+  td.ival = td2d.loc[0];
 
   return td;
 }
 
 static int SeqToTransData_build(
-    TransInfo *t, ListBaseT<Strip> *seqbase, TransData *td, TransData2D *td2d, TransDataSeq *tdsq)
+    TransInfo &t, ListBaseT<Strip> &seqbase, TransData *td, TransData2D *td2d, TransDataSeq *tdsq)
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  const Scene *scene = CTX_data_sequencer_scene(t.context);
   int count, flag;
   int tot = 0;
 
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
 
-    SeqTransInfo(t, &strip, &count, &flag);
+    SeqTransInfo(t, strip, count, flag);
 
     /* Use 'flag' which is derived from strip->flag but modified for special cases. */
     if (flag & SEQ_SELECT) {
       if (flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) {
         if (flag & SEQ_LEFTSEL) {
-          SeqToTransData(scene, td++, td2d++, tdsq++, &strip, flag, SEQ_LEFTSEL);
+          SeqToTransData(scene, *td++, *td2d++, *tdsq++, strip, flag, SEQ_LEFTSEL);
           tot++;
         }
         if (flag & SEQ_RIGHTSEL) {
-          SeqToTransData(scene, td++, td2d++, tdsq++, &strip, flag, SEQ_RIGHTSEL);
+          SeqToTransData(scene, *td++, *td2d++, *tdsq++, strip, flag, SEQ_RIGHTSEL);
           tot++;
         }
       }
       else {
-        SeqToTransData(scene, td++, td2d++, tdsq++, &strip, flag, SEQ_SELECT);
+        SeqToTransData(scene, *td++, *td2d++, *tdsq++, strip, flag, SEQ_SELECT);
         tot++;
       }
     }
@@ -252,32 +252,32 @@ static int SeqToTransData_build(
   return tot;
 }
 
-static void free_transform_custom_data(TransCustomData *custom_data)
+static void free_transform_custom_data(TransCustomData &custom_data)
 {
-  if ((custom_data->data != nullptr) && custom_data->use_free) {
-    TransSeq *ts = static_cast<TransSeq *>(custom_data->data);
-    MEM_delete(static_cast<TransDataSeq *>(ts->tdseq));
-    MEM_delete(ts);
-    custom_data->data = nullptr;
+  if ((custom_data.data != nullptr) && custom_data.use_free) {
+    TransSeq &ts = *static_cast<TransSeq *>(custom_data.data);
+    MEM_delete(static_cast<TransDataSeq *>(ts.tdseq));
+    MEM_delete(&ts);
+    custom_data.data = nullptr;
   }
 }
 
 /* Canceled, need to update the strips display. */
-static void seq_transform_cancel(TransInfo *t, Span<Strip *> transformed_strips)
+static void seq_transform_cancel(TransInfo &t, Span<Strip *> transformed_strips)
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  Scene *scene = CTX_data_sequencer_scene(t.context);
   ListBaseT<Strip> *seqbase = seq::active_seqbase_get(seq::editing_get(scene));
 
-  if (t->remove_on_cancel) {
+  if (t.remove_on_cancel) {
     for (Strip *strip : transformed_strips) {
       seq::edit_flag_for_removal(scene, strip);
     }
-    seq::edit_remove_flagged_strips(scene, seqbase);
-    vse::sync_active_scene_and_time_with_scene_strip(*t->context);
+    seq::edit_remove_flagged_strips(scene, *seqbase);
+    vse::sync_active_scene_and_time_with_scene_strip(*t.context);
     return;
   }
 
-  vse::sync_active_scene_and_time_with_scene_strip(*t->context);
+  vse::sync_active_scene_and_time_with_scene_strip(*t.context);
 
   for (Strip *strip : transformed_strips) {
     /* Handle pre-existing overlapping strips even when operator is canceled.
@@ -286,16 +286,16 @@ static void seq_transform_cancel(TransInfo *t, Span<Strip *> transformed_strips)
   }
 }
 
-static ListBaseT<Strip> *seqbase_active_get(const TransInfo *t)
+static ListBaseT<Strip> *seqbase_active_get(const TransInfo &t)
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(t.context);
+  const Editing *ed = seq::editing_get(scene);
   return seq::active_seqbase_get(ed);
 }
 
 bool seq_transform_check_overlap(Span<Strip *> transformed_strips)
 {
-  for (Strip *strip : transformed_strips) {
+  for (const Strip *strip : transformed_strips) {
     if (flag_is_set(strip->runtime->flag, seq::StripRuntimeFlag::Overlap)) {
       return true;
     }
@@ -303,11 +303,11 @@ bool seq_transform_check_overlap(Span<Strip *> transformed_strips)
   return false;
 }
 
-static VectorSet<Strip *> seq_transform_collection_from_transdata(TransDataContainer *tc)
+static VectorSet<Strip *> seq_transform_collection_from_transdata(TransDataContainer &tc)
 {
   VectorSet<Strip *> strips;
-  TransData *td = tc->data;
-  for (int a = 0; a < tc->data_len; a++, td++) {
+  TransData *td = tc.data;
+  for (int a = 0; a < tc.data_len; a++, td++) {
     Strip *strip = (static_cast<TransDataSeq *>(td->extra))->strip;
     strips.add(strip);
   }
@@ -318,15 +318,15 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
 {
   Scene *scene = CTX_data_sequencer_scene(t->context);
   Editing *ed = seq::editing_get(scene);
-  TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
+  const TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
   if (ed == nullptr) {
-    free_transform_custom_data(custom_data);
+    free_transform_custom_data(*custom_data);
     return;
   }
 
   ed->edit_point_set(scene, std::nullopt);
 
-  VectorSet transformed_strips = seq_transform_collection_from_transdata(tc);
+  VectorSet transformed_strips = seq_transform_collection_from_transdata(*tc);
   seq::expand_strips(ed, transformed_strips, seq::StripRelation::Effects);
 
   for (Strip *strip : transformed_strips) {
@@ -335,20 +335,20 @@ static void freeSeqData(TransInfo *t, TransDataContainer *tc, TransCustomData *c
   }
 
   if (t->state == TRANS_CANCEL) {
-    seq::tool_settings_overlap_mode_set(scene, ts->overlap_mode_orig);
-    seq_transform_cancel(t, transformed_strips);
-    free_transform_custom_data(custom_data);
+    seq::tool_settings_overlap_mode_set(*scene, ts->overlap_mode_orig);
+    seq_transform_cancel(*t, transformed_strips);
+    free_transform_custom_data(*custom_data);
     return;
   }
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  free_transform_custom_data(custom_data);
+  free_transform_custom_data(*custom_data);
 }
 
-static VectorSet<Strip *> query_selected_strips_no_handles(ListBaseT<Strip> *seqbase)
+static VectorSet<Strip *> query_selected_strips_no_handles(ListBaseT<Strip> &seqbase)
 {
   VectorSet<Strip *> strips;
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if ((strip.flag & SEQ_SELECT) != 0 && ((strip.flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) == 0)) {
       strips.add(&strip);
     }
@@ -361,12 +361,11 @@ enum SeqInputSide {
   SEQ_INPUT_RIGHT = 1,
 };
 
-static Strip *effect_input_get(Strip *effect, SeqInputSide side)
+static Strip *effect_input_get(Strip &effect, SeqInputSide side)
 {
-  Strip *input = effect->input1;
-  if (effect->input2 && (effect->input2->left_handle() - effect->input1->left_handle()) * side > 0)
-  {
-    input = effect->input2;
+  Strip *input = effect.input1;
+  if (effect.input2 && (effect.input2->left_handle() - effect.input1->left_handle()) * side > 0) {
+    input = effect.input2;
   }
   return input;
 }
@@ -376,7 +375,7 @@ static Strip *effect_base_input_get(Strip *effect, SeqInputSide side)
   Strip *input = effect, *strip_iter = effect;
   while (strip_iter != nullptr) {
     input = strip_iter;
-    strip_iter = effect_input_get(strip_iter, side);
+    strip_iter = effect_input_get(*strip_iter, side);
   }
   return input;
 }
@@ -385,12 +384,12 @@ static Strip *effect_base_input_get(Strip *effect, SeqInputSide side)
  * Strips that aren't selected, but their position entirely depends on
  * transformed strips. This collection is used to offset animation.
  */
-static void query_time_dependent_strips_strips(TransInfo *t,
+static void query_time_dependent_strips_strips(const TransInfo &t,
                                                VectorSet<Strip *> &time_dependent_strips)
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  const Scene *scene = CTX_data_sequencer_scene(t.context);
   Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *seqbase = seqbase_active_get(t);
+  ListBaseT<Strip> &seqbase = *seqbase_active_get(t);
 
   /* Query dependent strips where used strips do not have handles selected.
    * If all inputs of any effect even indirectly(through another effect) points to selected strip,
@@ -434,31 +433,31 @@ static void query_time_dependent_strips_strips(TransInfo *t,
     }
 
     /* Find immediate base inputs(left and right side). */
-    Strip *input_left = effect_base_input_get(strip, SEQ_INPUT_LEFT);
-    Strip *input_right = effect_base_input_get(strip, SEQ_INPUT_RIGHT);
+    const Strip &input_left = *effect_base_input_get(strip, SEQ_INPUT_LEFT);
+    const Strip *input_right = effect_base_input_get(strip, SEQ_INPUT_RIGHT);
 
-    if ((input_left->flag & SEQ_RIGHTSEL) != 0 && (input_right->flag & SEQ_LEFTSEL) != 0) {
+    if ((input_left.flag & SEQ_RIGHTSEL) != 0 && (input_right->flag & SEQ_LEFTSEL) != 0) {
       time_dependent_strips.add(strip);
     }
   }
 
   /* Remove all non-effects. */
   time_dependent_strips.remove_if(
-      [&](Strip *strip) { return seq::transform_strip_can_be_translated(strip); });
+      [&](const Strip *strip) { return seq::transform_strip_can_be_translated(*strip); });
 }
 
 static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 {
-  TransSeq *ts = static_cast<TransSeq *>(TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
+  TransSeq &ts = *static_cast<TransSeq *>(TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
   const Editing *ed = seq::editing_get(scene);
 
   bool only_handles_selected = true;
 
   /* Prevent snaps and change in `values` past `offset_clamp` for all selected strips. */
-  BLI_rcti_init(&ts->offset_clamp, INT_MIN, INT_MAX, -seq::MAX_CHANNELS, seq::MAX_CHANNELS);
+  BLI_rcti_init(ts.offset_clamp, INT_MIN, INT_MAX, -seq::MAX_CHANNELS, seq::MAX_CHANNELS);
 
-  VectorSet<Strip *> strips = seq::query_selected_strips(seq::active_seqbase_get(ed));
-  for (Strip *strip : strips) {
+  VectorSet<Strip *> strips = seq::query_selected_strips(*seq::active_seqbase_get(ed));
+  for (const Strip *strip : strips) {
     if (!strip->is_effect_with_inputs()) {
       continue;
     }
@@ -467,8 +466,8 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     if (!(strip->input1->flag & SEQ_SELECT) &&
         (!strip->input2 || !(strip->input2->flag & SEQ_SELECT)))
     {
-      ts->offset_clamp.xmin = 0;
-      ts->offset_clamp.xmax = 0;
+      ts.offset_clamp.xmin = 0;
+      ts.offset_clamp.xmax = 0;
     }
   }
 
@@ -477,10 +476,10 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     t->modifiers |= MOD_STRIP_CLAMP_HOLDS;
   }
 
-  ts->hold_clamp_min = INT_MIN;
-  ts->hold_clamp_max = INT_MAX;
-  for (Strip *strip : strips) {
-    if (seq::transform_is_locked(seq::channels_displayed_get(ed), strip)) {
+  ts.hold_clamp_min = INT_MIN;
+  ts.hold_clamp_max = INT_MAX;
+  for (const Strip *strip : strips) {
+    if (seq::transform_is_locked(seq::channels_displayed_get(ed), *strip)) {
       continue;
     }
 
@@ -489,7 +488,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
 
     /* If any strips start out with hold offsets visible, disable handle clamping on init. */
     if (clamp_default && (strip->startofs < 0 || strip->end_offset() < 0) &&
-        !seq::transform_single_image_check(strip))
+        !seq::transform_single_image_check(*strip))
     {
       t->modifiers &= ~MOD_STRIP_CLAMP_HOLDS;
     }
@@ -498,7 +497,7 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
     bool can_clamp_holds = !(left_sel && right_sel) ||
                            (strip->source_duration() >=
                             strip->right_handle(scene) - strip->left_handle());
-    can_clamp_holds &= !seq::transform_single_image_check(strip);
+    can_clamp_holds &= !seq::transform_single_image_check(*strip);
 
     /* A handle is selected. Update x-axis clamping data. */
     if (left_sel || right_sel) {
@@ -506,31 +505,31 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
         /* Ensure that this strip's left handle cannot pass its right handle. */
         if (!(left_sel && right_sel)) {
           int offset = (strip->right_handle(scene) - 1) - strip->left_handle();
-          ts->offset_clamp.xmax = min_ii(ts->offset_clamp.xmax, offset);
+          ts.offset_clamp.xmax = min_ii(ts.offset_clamp.xmax, offset);
         }
 
         if (can_clamp_holds) {
           /* Ensure that the left handle's frame is greater than or equal to the content start. */
-          ts->hold_clamp_min = max_ii(ts->hold_clamp_min, -strip->startofs);
+          ts.hold_clamp_min = max_ii(ts.hold_clamp_min, -strip->startofs);
         }
       }
       if (right_sel) {
         if (!(left_sel && right_sel)) {
           /* Ensure that this strip's right handle cannot pass its left handle. */
           int offset = (strip->left_handle() + 1) - strip->right_handle(scene);
-          ts->offset_clamp.xmin = max_ii(ts->offset_clamp.xmin, offset);
+          ts.offset_clamp.xmin = max_ii(ts.offset_clamp.xmin, offset);
         }
 
         if (can_clamp_holds) {
           /* Ensure that the right handle's frame is less than or equal to the content end. */
-          ts->hold_clamp_max = min_ii(ts->hold_clamp_max, strip->end_offset());
+          ts.hold_clamp_max = min_ii(ts.hold_clamp_max, strip->end_offset());
         }
       }
     }
     /* No handles are selected. Update y-axis channel clamping data. */
     else {
-      ts->offset_clamp.ymin = max_ii(ts->offset_clamp.ymin, 1 - strip->channel);
-      ts->offset_clamp.ymax = min_ii(ts->offset_clamp.ymax, seq::MAX_CHANNELS - strip->channel);
+      ts.offset_clamp.ymin = max_ii(ts.offset_clamp.ymin, 1 - strip->channel);
+      ts.offset_clamp.ymax = min_ii(ts.offset_clamp.ymax, seq::MAX_CHANNELS - strip->channel);
       only_handles_selected = false;
     }
   }
@@ -539,14 +538,14 @@ static void create_trans_seq_clamp_data(TransInfo *t, const Scene *scene)
    * are handles, since currently it is possible to select whole strips and handles at the same
    * time. This should be removed for 5.0 when we make this behavior impossible. */
   if (only_handles_selected) {
-    ts->offset_clamp.ymin = 0;
-    ts->offset_clamp.ymax = 0;
+    ts.offset_clamp.ymin = 0;
+    ts.offset_clamp.ymax = 0;
   }
 
   /* If either axis is locked (min/max offset is zero), then movement is only possible along one
    * axis, and distinguishing them makes no sense, so just disable both axis constraints. */
-  if ((ts->offset_clamp.xmin == 0 && ts->offset_clamp.xmax == 0) ||
-      (ts->offset_clamp.ymin == 0 && ts->offset_clamp.ymax == 0))
+  if ((ts.offset_clamp.xmin == 0 && ts.offset_clamp.xmax == 0) ||
+      (ts.offset_clamp.ymin == 0 && ts.offset_clamp.ymax == 0))
   {
     t->flag |= T_NO_CONSTRAINT;
   }
@@ -566,10 +565,10 @@ static void createTransSeqData(bContext *C, TransInfo *t)
 
   int count = 0;
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   if (ed == nullptr) {
-    tc->data_len = 0;
+    tc.data_len = 0;
     return;
   }
 
@@ -578,24 +577,24 @@ static void createTransSeqData(bContext *C, TransInfo *t)
     t->flag |= T_NO_CURSOR_WRAP;
   }
 
-  tc->custom.type.free_cb = freeSeqData;
-  t->frame_side = transform_convert_frame_side_dir_get(t, float(scene->r.cfra));
+  tc.custom.type.free_cb = freeSeqData;
+  t->frame_side = transform_convert_frame_side_dir_get(*t, float(scene->r.cfra));
 
-  count = SeqTransCount(t, ed->current_strips());
+  count = SeqTransCount(*t, *ed->current_strips());
 
   /* Allocate memory for data. */
-  tc->data_len = count;
+  tc.data_len = count;
 
   /* Stop if trying to build list if nothing selected. */
   if (count == 0) {
     return;
   }
 
-  tc->custom.type.data = ts = MEM_new<TransSeq>(__func__);
-  tc->custom.type.use_free = true;
-  td = tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransSeq TransData");
-  td2d = tc->data_2d = MEM_new_array_zeroed<TransData2D>(tc->data_len, "TransSeq TransData2D");
-  ts->tdseq = tdsq = MEM_new_array_zeroed<TransDataSeq>(tc->data_len, "TransSeq TransDataSeq");
+  tc.custom.type.data = ts = MEM_new<TransSeq>(__func__);
+  tc.custom.type.use_free = true;
+  td = tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, "TransSeq TransData");
+  td2d = tc.data_2d = MEM_new_array_zeroed<TransData2D>(tc.data_len, "TransSeq TransData2D");
+  ts->tdseq = tdsq = MEM_new_array_zeroed<TransDataSeq>(tc.data_len, "TransSeq TransDataSeq");
 
   /* Custom data to enable edge panning during transformation. */
   view2d_edge_pan_init(t->context,
@@ -606,17 +605,17 @@ static void createTransSeqData(bContext *C, TransInfo *t)
                        STRIP_EDGE_PAN_MAX_SPEED,
                        STRIP_EDGE_PAN_DELAY,
                        STRIP_EDGE_PAN_ZOOM_INFLUENCE);
-  view2d_edge_pan_set_limits(&ts->edge_pan, -FLT_MAX, FLT_MAX, 1, seq::MAX_CHANNELS + 1);
+  view2d_edge_pan_set_limits(ts->edge_pan, -FLT_MAX, FLT_MAX, 1, seq::MAX_CHANNELS + 1);
   ts->initial_v2d_cur = t->region->v2d.cur;
 
   /* Loop 2: build transdata array. */
-  SeqToTransData_build(t, ed->current_strips(), td, td2d, tdsq);
+  SeqToTransData_build(*t, *ed->current_strips(), td, td2d, tdsq);
 
   create_trans_seq_clamp_data(t, scene);
 
-  query_time_dependent_strips_strips(t, ts->time_dependent_strips);
+  query_time_dependent_strips_strips(*t, ts->time_dependent_strips);
 
-  ts->overlap_mode_orig = seq::tool_settings_overlap_mode_get(scene);
+  ts->overlap_mode_orig = seq::tool_settings_overlap_mode_get(*scene);
 }
 
 /** \} */
@@ -633,7 +632,7 @@ static void view2d_edge_pan_loc_compensate(TransInfo *t, float r_offset[2])
 
   if (t->options & CTX_VIEW2D_EDGE_PAN) {
     if (t->state == TRANS_CANCEL) {
-      view2d_edge_pan_cancel(t->context, &ts->edge_pan);
+      view2d_edge_pan_cancel(t->context, ts->edge_pan);
     }
     else {
       /* Edge panning functions expect window coordinates, mval is relative to region. */
@@ -646,10 +645,10 @@ static void view2d_edge_pan_loc_compensate(TransInfo *t, float r_offset[2])
   }
 
   if (t->state != TRANS_CANCEL) {
-    if (!BLI_rctf_compare(&rect_prev, &t->region->v2d.cur, FLT_EPSILON)) {
+    if (!BLI_rctf_compare(rect_prev, t->region->v2d.cur, FLT_EPSILON)) {
       /* Additional offset due to change in view2D rect. */
-      BLI_rctf_transform_pt_v(&t->region->v2d.cur, &rect_prev, r_offset, r_offset);
-      transformViewUpdate(t);
+      BLI_rctf_transform_pt_v(t->region->v2d.cur, rect_prev, r_offset, r_offset);
+      transformViewUpdate(*t);
     }
   }
 }
@@ -657,11 +656,11 @@ static void view2d_edge_pan_loc_compensate(TransInfo *t, float r_offset[2])
 static void flushTransSeq(TransInfo *t)
 {
   /* Editing null check already done. */
-  ListBaseT<Strip> *seqbasep = seqbase_active_get(t);
+  const ListBaseT<Strip> *seqbasep = seqbase_active_get(*t);
   Scene *scene = CTX_data_sequencer_scene(t->context);
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  TransData *td = tc->data;
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransData *td = tc.data;
 
   /* This is calculated for offsetting animation of effects that change position with inputs.
    * Maximum(positive or negative) value is used, because individual strips can be clamped. This
@@ -676,9 +675,9 @@ static void flushTransSeq(TransInfo *t)
   view2d_edge_pan_loc_compensate(t, edge_pan_offset);
 
   /* Flush to 2D vector from internally used 3D vector. */
-  for (int a = 0; a < tc->data_len; a++, td++) {
-    TransDataSeq *tdsq = static_cast<TransDataSeq *>(td->extra);
-    Strip *strip = tdsq->strip;
+  for (int a = 0; a < tc.data_len; a++, td++) {
+    TransDataSeq &tdsq = *static_cast<TransDataSeq *>(td->extra);
+    Strip &strip = *tdsq.strip;
 
     /* Apply extra offset caused by edge panning. */
     add_v2_v2(td->loc, edge_pan_offset);
@@ -695,69 +694,70 @@ static void flushTransSeq(TransInfo *t)
     const int new_channel = round_fl_to_int(td->iloc[1] + offset_clamped[1]);
 
     /* Compute handle clamping state to be drawn. */
-    if (tdsq->sel_flag & SEQ_LEFTSEL) {
-      strip->runtime->flag &= ~seq::StripRuntimeFlag::ClampedLH;
+    if (tdsq.sel_flag & SEQ_LEFTSEL) {
+      strip.runtime->flag &= ~seq::StripRuntimeFlag::ClampedLH;
     }
-    if (tdsq->sel_flag & SEQ_RIGHTSEL) {
-      strip->runtime->flag &= ~seq::StripRuntimeFlag::ClampedRH;
+    if (tdsq.sel_flag & SEQ_RIGHTSEL) {
+      strip.runtime->flag &= ~seq::StripRuntimeFlag::ClampedRH;
     }
-    if (!seq::transform_single_image_check(strip) && !strip->is_effect()) {
-      if (offset_clamped[0] > offset[0] && new_frame == strip->content_start()) {
-        strip->runtime->flag |= seq::StripRuntimeFlag::ClampedLH;
+    if (!seq::transform_single_image_check(strip) && !strip.is_effect()) {
+      if (offset_clamped[0] > offset[0] && new_frame == strip.content_start()) {
+        strip.runtime->flag |= seq::StripRuntimeFlag::ClampedLH;
       }
-      else if (offset_clamped[0] < offset[0] && new_frame == strip->content_end(scene)) {
-        strip->runtime->flag |= seq::StripRuntimeFlag::ClampedRH;
+      else if (offset_clamped[0] < offset[0] && new_frame == strip.content_end(*scene)) {
+        strip.runtime->flag |= seq::StripRuntimeFlag::ClampedRH;
       }
     }
 
-    switch (tdsq->sel_flag) {
+    switch (tdsq.sel_flag) {
       case SEQ_SELECT: {
-        int offset = new_frame - tdsq->start_offset - strip->start;
+        int offset = new_frame - tdsq.start_offset - strip.start;
         if (seq::transform_strip_can_be_translated(strip)) {
-          seq::transform_translate_strip(scene, strip, offset);
+          seq::transform_translate_strip(scene, &strip, offset);
           if (abs(offset) > abs(max_offset)) {
             max_offset = offset;
           }
         }
-        strip->channel_set(new_channel);
+        strip.channel_set(new_channel);
         break;
       }
       case SEQ_LEFTSEL: { /* No vertical transform. */
         /* Update right handle first if both handles are selected and the `new_frame` is right of
          * the old one to avoid unexpected left handle clamping when canceling. See #126191. */
-        const bool both_handles_selected = (tdsq->flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) ==
+        const bool both_handles_selected = (tdsq.flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) ==
                                            (SEQ_LEFTSEL | SEQ_RIGHTSEL);
-        if (both_handles_selected && new_frame >= strip->right_handle(scene)) {
+        if (both_handles_selected && new_frame >= strip.right_handle(scene)) {
           /* For now, move the right handle far enough to avoid the left handle getting clamped.
            * The final, correct position will be calculated later. */
-          strip->right_handle_set(scene, new_frame + 1);
+          strip.right_handle_set(*scene, new_frame + 1);
         }
 
-        int old_startdisp = strip->left_handle();
-        strip->left_handle_set(scene, new_frame);
+        int old_startdisp = strip.left_handle();
+        strip.left_handle_set(*scene, new_frame);
 
-        if (abs(strip->left_handle() - old_startdisp) > abs(max_offset)) {
-          max_offset = strip->left_handle() - old_startdisp;
+        if (abs(strip.left_handle() - old_startdisp) > abs(max_offset)) {
+          max_offset = strip.left_handle() - old_startdisp;
         }
         break;
       }
       case SEQ_RIGHTSEL: { /* No vertical transform. */
-        int old_enddisp = strip->right_handle(scene);
-        strip->right_handle_set(scene, new_frame);
+        int old_enddisp = strip.right_handle(scene);
+        strip.right_handle_set(*scene, new_frame);
 
-        if (abs(strip->right_handle(scene) - old_enddisp) > abs(max_offset)) {
-          max_offset = strip->right_handle(scene) - old_enddisp;
+        if (abs(strip.right_handle(scene) - old_enddisp) > abs(max_offset)) {
+          max_offset = strip.right_handle(scene) - old_enddisp;
         }
         break;
       }
     }
   }
 
-  TransSeq *ts = static_cast<TransSeq *>(TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
+  const TransSeq &ts = *static_cast<TransSeq *>(
+      TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
 
   /* Update animation for effects. */
-  for (Strip *strip : ts->time_dependent_strips) {
-    seq::offset_animdata(scene, strip, max_offset);
+  for (const Strip *strip : ts.time_dependent_strips) {
+    seq::offset_animdata(*scene, strip, max_offset);
   }
 
   /* Need to do the overlap check in a new loop otherwise adjacent strips
@@ -768,7 +768,7 @@ static void flushTransSeq(TransInfo *t)
   for (Strip *strip : transformed_strips) {
     /* Test overlap, displays red outline. */
     strip->runtime->flag &= ~seq::StripRuntimeFlag::Overlap;
-    if (seq::transform_test_overlap(scene, seqbasep, strip)) {
+    if (seq::transform_test_overlap(scene, *seqbasep, strip)) {
       strip->runtime->flag |= seq::StripRuntimeFlag::Overlap;
     }
   }
@@ -776,8 +776,8 @@ static void flushTransSeq(TransInfo *t)
 
 static void seq_transform_edit_point_update(Scene *scene)
 {
-  Editing *ed = seq::editing_get(scene);
-  const Strip *strip = ed->act_strip;
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = ed.act_strip;
   std::optional<int> edit_point;
   if (strip != nullptr && (strip->flag & SEQ_SELECT)) {
     if (strip->flag & SEQ_RIGHTSEL) {
@@ -787,34 +787,34 @@ static void seq_transform_edit_point_update(Scene *scene)
       edit_point = strip->left_handle();
     }
   }
-  ed->edit_point_set(scene, edit_point);
+  ed.edit_point_set(scene, edit_point);
 }
 
 static void recalcData_sequencer(TransInfo *t)
 {
   TransData *td;
   int a;
-  Strip *strip_prev = nullptr;
+  const Strip *strip_prev = nullptr;
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  Scene &scene = *CTX_data_sequencer_scene(t->context);
 
-  for (a = 0, td = tc->data; a < tc->data_len; a++, td++) {
-    TransDataSeq *tdsq = static_cast<TransDataSeq *>(td->extra);
-    Strip *strip = tdsq->strip;
+  for (a = 0, td = tc.data; a < tc.data_len; a++, td++) {
+    TransDataSeq &tdsq = *static_cast<TransDataSeq *>(td->extra);
+    Strip *strip = tdsq.strip;
 
     if (strip != strip_prev) {
-      seq::relations_invalidate_cache(scene, strip);
+      seq::relations_invalidate_cache(scene, *strip);
     }
 
     strip_prev = strip;
   }
 
   vse::sync_active_scene_and_time_with_scene_strip(*t->context);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
 
   flushTransSeq(t);
-  seq_transform_edit_point_update(scene);
+  seq_transform_edit_point_update(&scene);
 }
 
 /** \} */
@@ -824,11 +824,11 @@ static void recalcData_sequencer(TransInfo *t)
  * \{ */
 
 static void seq_transform_handle_overlap(Scene *scene,
-                                         TransDataContainer *tc,
+                                         TransDataContainer &tc,
                                          wmOperator *op,
                                          const bool use_sync_markers)
 {
-  const TransSeq *ts = static_cast<TransSeq *>(tc->custom.type.data);
+  const TransSeq *ts = static_cast<TransSeq *>(tc.custom.type.data);
 
   Editing *ed = seq::editing_get(scene);
   VectorSet transformed_strips = seq_transform_collection_from_transdata(tc);
@@ -837,8 +837,8 @@ static void seq_transform_handle_overlap(Scene *scene,
     return;
   }
 
-  eSeqOverlapMode overlap_mode = seq::tool_settings_overlap_mode_get(scene);
-  eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(scene);
+  eSeqOverlapMode overlap_mode = seq::tool_settings_overlap_mode_get(*scene);
+  eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(*scene);
   /* We need to check that the props exist because "time extend" on `E` press can reach here. */
   if (op != nullptr && RNA_struct_property_is_set(op->ptr, "overlap_mode")) {
     overlap_mode = RNA_enum_get<eSeqOverlapMode>(op->ptr, "overlap_mode");
@@ -858,7 +858,7 @@ static void seq_transform_handle_overlap(Scene *scene,
 }
 
 /* Restore handles to their deselected state. */
-static void seq_transform_restore_handle_selection(TransDataContainer *tc)
+static void seq_transform_restore_handle_selection(TransDataContainer &tc)
 {
   VectorSet<Strip *> strips = seq_transform_collection_from_transdata(tc);
   for (Strip *strip : strips) {
@@ -868,13 +868,13 @@ static void seq_transform_restore_handle_selection(TransDataContainer *tc)
 
 static void special_aftertrans_update__sequencer(bContext *C, TransInfo *t)
 {
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
   Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
+  SpaceSeq &sseq = *t->area->spacedata.first_as<SpaceSeq>();
 
-  const bool deselect_handles = (sseq->flag & SPACE_SEQ_DESELECT_STRIP_HANDLE) != 0 &&
-                                transform_mode_edge_seq_slide_use_restore_handle_selection(t);
-  sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
+  const bool deselect_handles = (sseq.flag & SPACE_SEQ_DESELECT_STRIP_HANDLE) != 0 &&
+                                transform_mode_edge_seq_slide_use_restore_handle_selection(*t);
+  sseq.flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
 
   /* #freeSeqData in `transform_conversions.cc` does this
    * keep here so the `else` at the end won't run. */
@@ -887,26 +887,26 @@ static void special_aftertrans_update__sequencer(bContext *C, TransInfo *t)
 
   /* Marker transform, not especially nice but we may want to move markers
    * at the same time as strips in the Video Sequencer. */
-  if (sseq->flag & SEQ_MARKER_TRANS) {
+  if (sseq.flag & SEQ_MARKER_TRANS) {
     /* Can't use #TFM_TIME_EXTEND
      * for some reason EXTEND is changed into TRANSLATE, so use frame_side instead. */
 
     if (t->mode == TFM_SEQ_SLIDE) {
       if (t->frame_side == 'B') {
         ED_markers_post_apply_transform(
-            &scene->markers, scene, TFM_TIME_TRANSLATE, t->values_final[0], t->frame_side);
+            &scene->markers, *scene, TFM_TIME_TRANSLATE, t->values_final[0], t->frame_side);
       }
     }
     else if (ELEM(t->frame_side, 'L', 'R')) {
       ED_markers_post_apply_transform(
-          &scene->markers, scene, TFM_TIME_EXTEND, t->values_final[0], t->frame_side);
+          &scene->markers, *scene, TFM_TIME_EXTEND, t->values_final[0], t->frame_side);
     }
   }
 
   seq_transform_handle_overlap(scene,
                                tc,
-                               transform_mode_edge_seq_slide_operator_get(t),
-                               (sseq->flag & SEQ_MARKER_TRANS) != 0);
+                               transform_mode_edge_seq_slide_operator_get(*t),
+                               (sseq.flag & SEQ_MARKER_TRANS) != 0);
 
   vse::sync_active_scene_and_time_with_scene_strip(*C);
 
@@ -923,13 +923,13 @@ bool transform_convert_sequencer_clamp(const TransInfo *t, float r_val[2])
     return false;
   }
 
-  const TransSeq *ts = static_cast<TransSeq *>(
+  const TransSeq &ts = *static_cast<TransSeq *>(
       TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
   int val[2] = {round_fl_to_int(r_val[0]), round_fl_to_int(r_val[1])};
   bool clamped = false;
 
   /* Unconditional channel, retiming key, and handle clamping. Should never be ignored. */
-  if (BLI_rcti_clamp_pt_v(&ts->offset_clamp, val)) {
+  if (BLI_rcti_clamp_pt_v(ts.offset_clamp, val)) {
     r_val[0] = float(val[0]);
     r_val[1] = float(val[1]);
     clamped = true;
@@ -937,12 +937,12 @@ bool transform_convert_sequencer_clamp(const TransInfo *t, float r_val[2])
 
   /* Optional clamping of handles to underlying holds. Can be disabled by the user. */
   if (t->modifiers & MOD_STRIP_CLAMP_HOLDS) {
-    if (val[0] < ts->hold_clamp_min) {
-      r_val[0] = float(ts->hold_clamp_min);
+    if (val[0] < ts.hold_clamp_min) {
+      r_val[0] = float(ts.hold_clamp_min);
       clamped = true;
     }
-    else if (val[0] > ts->hold_clamp_max) {
-      r_val[0] = float(ts->hold_clamp_max);
+    else if (val[0] > ts.hold_clamp_max) {
+      r_val[0] = float(ts.hold_clamp_max);
       clamped = true;
     }
   }

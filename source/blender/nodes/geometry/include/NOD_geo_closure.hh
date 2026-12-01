@@ -40,10 +40,10 @@ struct ClosureInputItemsAccessor : public socket_items::SocketItemsAccessorDefau
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeClosureOutput *>(node.storage);
-    return {&storage->input_items.items,
-            &storage->input_items.items_num,
-            &storage->input_items.active_index};
+    auto &storage = *static_cast<NodeClosureOutput *>(node.storage);
+    return {&storage.input_items.items,
+            &storage.input_items.items_num,
+            &storage.input_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -80,9 +80,9 @@ struct ClosureInputItemsAccessor : public socket_items::SocketItemsAccessorDefau
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeClosureOutput *>(node.storage);
+    auto &storage = *static_cast<NodeClosureOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->input_items.next_identifier++;
+    item.identifier = storage.input_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<ClosureInputItemsAccessor>(node, item, name);
   }
 
@@ -114,10 +114,10 @@ struct ClosureOutputItemsAccessor : public socket_items::SocketItemsAccessorDefa
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeClosureOutput *>(node.storage);
-    return {&storage->output_items.items,
-            &storage->output_items.items_num,
-            &storage->output_items.active_index};
+    auto &storage = *static_cast<NodeClosureOutput *>(node.storage);
+    return {&storage.output_items.items,
+            &storage.output_items.items_num,
+            &storage.output_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -154,9 +154,9 @@ struct ClosureOutputItemsAccessor : public socket_items::SocketItemsAccessorDefa
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeClosureOutput *>(node.storage);
+    auto &storage = *static_cast<NodeClosureOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->output_items.next_identifier++;
+    item.identifier = storage.output_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<ClosureOutputItemsAccessor>(node, item, name);
   }
 
@@ -188,10 +188,10 @@ struct EvaluateClosureInputItemsAccessor : public socket_items::SocketItemsAcces
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeEvaluateClosure *>(node.storage);
-    return {&storage->input_items.items,
-            &storage->input_items.items_num,
-            &storage->input_items.active_index};
+    auto &storage = *static_cast<NodeEvaluateClosure *>(node.storage);
+    return {&storage.input_items.items,
+            &storage.input_items.items_num,
+            &storage.input_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -228,9 +228,9 @@ struct EvaluateClosureInputItemsAccessor : public socket_items::SocketItemsAcces
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeEvaluateClosure *>(node.storage);
+    auto &storage = *static_cast<NodeEvaluateClosure *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->input_items.next_identifier++;
+    item.identifier = storage.input_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<EvaluateClosureInputItemsAccessor>(
         node, item, name);
   }
@@ -263,10 +263,10 @@ struct EvaluateClosureOutputItemsAccessor : public socket_items::SocketItemsAcce
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeEvaluateClosure *>(node.storage);
-    return {&storage->output_items.items,
-            &storage->output_items.items_num,
-            &storage->output_items.active_index};
+    auto &storage = *static_cast<NodeEvaluateClosure *>(node.storage);
+    return {&storage.output_items.items,
+            &storage.output_items.items_num,
+            &storage.output_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -303,9 +303,9 @@ struct EvaluateClosureOutputItemsAccessor : public socket_items::SocketItemsAcce
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeEvaluateClosure *>(node.storage);
+    auto &storage = *static_cast<NodeEvaluateClosure *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->output_items.next_identifier++;
+    item.identifier = storage.output_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<EvaluateClosureOutputItemsAccessor>(
         node, item, name);
   }

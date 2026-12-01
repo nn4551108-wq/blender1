@@ -199,7 +199,7 @@ class GVArray : public GVArrayCommon {
 class GVMutableArray : public GVArrayCommon {
  public:
   GVMutableArray() = default;
-  GVMutableArray(GVMutableArrayImpl *impl);
+  GVMutableArray(const GVMutableArrayImpl *impl);
   GVMutableArray(std::shared_ptr<GVMutableArrayImpl> impl);
 
   template<typename T> GVMutableArray(const VMutableArray<T> &varray);
@@ -216,15 +216,15 @@ class GVMutableArray : public GVArrayCommon {
 
   template<typename T> bool try_assign_VMutableArray(VMutableArray<T> &varray) const;
 
-  void set_by_copy(int64_t index, const void *value);
-  void set_by_move(int64_t index, void *value);
-  void set_by_relocate(int64_t index, void *value);
+  void set_by_copy(int64_t index, const void *value) const;
+  void set_by_move(int64_t index, void *value) const;
+  void set_by_relocate(int64_t index, void *value) const;
 
-  void fill(const void *value);
+  void fill(const void *value) const;
   /**
    * Copy the values from the source buffer to all elements in the virtual array.
    */
-  void set_all(const void *src);
+  void set_all(const void *src) const;
 
   GVMutableArrayImpl *get_implementation() const;
 
@@ -675,21 +675,21 @@ inline int64_t GVArrayImpl::size() const
 /** \name Inline methods for #GVMutableArrayImpl.
  * \{ */
 
-inline void GVMutableArray::set_by_copy(const int64_t index, const void *value)
+inline void GVMutableArray::set_by_copy(const int64_t index, const void *value) const
 {
   BLI_assert(index >= 0);
   BLI_assert(index < this->size());
   this->get_impl()->set_by_copy(index, value);
 }
 
-inline void GVMutableArray::set_by_move(const int64_t index, void *value)
+inline void GVMutableArray::set_by_move(const int64_t index, void *value) const
 {
   BLI_assert(index >= 0);
   BLI_assert(index < this->size());
   this->get_impl()->set_by_move(index, value);
 }
 
-inline void GVMutableArray::set_by_relocate(const int64_t index, void *value)
+inline void GVMutableArray::set_by_relocate(const int64_t index, void *value) const
 {
   BLI_assert(index >= 0);
   BLI_assert(index < this->size());

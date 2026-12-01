@@ -35,8 +35,8 @@ static void createTransSculpt(bContext *C, TransInfo *t)
   TransData *td;
   TransDataExtension *td_ext;
 
-  Scene *scene = t->scene;
-  if (!BKE_id_is_editable(t->bmain, &scene->id)) {
+  const Scene &scene = *t->scene;
+  if (!BKE_id_is_editable(t->bmain, &scene.id)) {
     BKE_report(t->reports, RPT_ERROR, "Cannot create transform on linked data");
     return;
   }
@@ -52,11 +52,11 @@ static void createTransSculpt(bContext *C, TransInfo *t)
 
   {
     BLI_assert(t->data_container_len == 1);
-    TransDataContainer *tc = t->data_container;
-    tc->data_len = 1;
-    tc->is_active = true;
-    td = tc->data = MEM_new_zeroed<TransData>(__func__);
-    td_ext = tc->data_ext = MEM_new_zeroed<TransDataExtension>(__func__);
+    TransDataContainer &tc = *t->data_container;
+    tc.data_len = 1;
+    tc.is_active = true;
+    td = tc.data = MEM_new_zeroed<TransData>(__func__);
+    td_ext = tc.data_ext = MEM_new_zeroed<TransDataExtension>(__func__);
   }
 
   td->flag = TD_SELECTED;
@@ -119,16 +119,16 @@ static void recalcData_sculpt(TransInfo *t)
 
 static void special_aftertrans_update__sculpt(bContext *C, TransInfo *t)
 {
-  Scene *scene = t->scene;
-  if (!BKE_id_is_editable(t->bmain, &scene->id)) {
+  const Scene &scene = *t->scene;
+  if (!BKE_id_is_editable(t->bmain, &scene.id)) {
     /* `sculpt_paint::init_transform` was not called in this case. */
     return;
   }
 
   BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
-  Object *ob = BKE_view_layer_active_object_get(t->view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(t->view_layer);
   BLI_assert(!(t->options & CTX_PAINT_CURVE));
-  sculpt_paint::end_transform(C, *ob);
+  sculpt_paint::end_transform(C, ob);
 }
 
 /** \} */

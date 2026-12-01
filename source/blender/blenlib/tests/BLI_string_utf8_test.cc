@@ -973,7 +973,7 @@ template<size_t Size> void utf8_as_char32_test_at_buffer_size()
   }
 
   /* Random bytes. */
-  RNG *rng = BLI_rng_new(1);
+  RNG *rng = &BLI_rng_new(1);
   for (int i = 0; i < 256; i++) {
     BLI_rng_get_char_n(rng, utf8_src, sizeof(utf8_src));
     utf8_as_char32_test_compare<Size>(utf8_src);
@@ -1010,9 +1010,9 @@ TEST(string, StrCursorStepNextUtf32Empty)
   const char32_t empty[] = U"";
   const size_t len = 0;
   int pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(empty, len, pos));
   pos = 1;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(empty, len, pos));
 }
 
 /** \} */
@@ -1027,8 +1027,8 @@ TEST(string, StrCursorStepNextUtf32Single)
   const char32_t single[] = U"0";
   const size_t len = 1;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(single, len, &pos) && pos == 1);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(single, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(single, len, pos) && pos == 1);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(single, len, pos));
 }
 
 /** \} */
@@ -1042,11 +1042,11 @@ TEST(string, StrCursorStepNextUtf32Simple)
   const char32_t simple[] = U"012";
   const size_t len = 3;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, &pos) && pos == 1);
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, &pos) && pos == 2);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(simple, len - 1, &pos));
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, &pos) && pos == 3);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(simple, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, pos) && pos == 2);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(simple, len - 1, pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(simple, len, pos) && pos == 3);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(simple, len, pos));
 }
 
 /** \} */
@@ -1060,13 +1060,13 @@ TEST(string, StrCursorStepNextUtf32AllCombining)
   const char32_t allcombining[] = U"\u0300\u0300\u0300";
   const size_t len = 3;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, pos) && pos == 3);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, pos) && pos == 3);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(allcombining, len, pos) && pos == 3);
   pos = 3;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(allcombining, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(allcombining, len, pos));
 }
 
 /** \} */
@@ -1081,17 +1081,17 @@ TEST(string, StrCursorStepNextUtf32Complex)
   const char32_t complex[] = U"\u0300\u0041\u0300\u0320\u0042";
   const size_t len = 5;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, &pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, pos) && pos == 1);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, pos) && pos == 4);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, pos) && pos == 4);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, pos) && pos == 4);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, &pos) && pos == 5);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(complex, len, pos) && pos == 5);
   pos = 5;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(complex, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(complex, len, pos));
 }
 
 /** \} */
@@ -1106,23 +1106,23 @@ TEST(string, StrCursorStepNextUtf32Invalid)
   const char32_t invalid[] = U"\u00C0\u0300\u0009\u0300\u000D\u0300\u000A\u0300";
   const size_t len = 8;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 2);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 2);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 4);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 4);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 6);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 6);
   pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 8);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 8);
   pos = 7;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, &pos) && pos == 8);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf32(invalid, len, pos) && pos == 8);
   pos = 8;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(invalid, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf32(invalid, len, pos));
 }
 
 /** \} */
@@ -1136,7 +1136,7 @@ TEST(string, StrCursorStepPrevUtf32Empty)
   const char32_t empty[] = U"";
   const size_t len = 0;
   int pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(empty, len, pos));
 }
 
 /** \} */
@@ -1150,8 +1150,8 @@ TEST(string, StrCursorStepPrevUtf32Single)
   const char32_t single[] = U"0";
   const size_t len = 1;
   int pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(single, len, &pos) && pos == 0);
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(single, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(single, len, pos) && pos == 0);
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(single, len, pos));
 }
 
 /** \} */
@@ -1165,10 +1165,10 @@ TEST(string, StrCursorStepPrevUtf32Simple)
   const char32_t simple[] = U"012";
   const size_t len = 3;
   int pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, &pos) && pos == 2);
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, &pos) && pos == 1);
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, &pos) && pos == 0);
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(simple, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(simple, len, pos) && pos == 0);
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(simple, len, pos));
 }
 
 /** \} */
@@ -1182,13 +1182,13 @@ TEST(string, StrCursorStepPrevUtf32AllCombining)
   const char32_t allcombining[] = U"\u0300\u0300\u0300";
   const size_t len = 3;
   int pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, pos) && pos == 0);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, pos) && pos == 0);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(allcombining, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(allcombining, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(allcombining, len, pos));
 }
 
 /** \} */
@@ -1203,17 +1203,17 @@ TEST(string, StrCursorStepPrevUtf32Complex)
   const char32_t complex[] = U"\u0300\u0041\u0300\u0320\u0042";
   const size_t len = 5;
   int pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, pos) && pos == 4);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, &pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, pos) && pos == 1);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, &pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, pos) && pos == 1);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, &pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, pos) && pos == 1);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(complex, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(complex, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(complex, len, pos));
 }
 
 /** \} */
@@ -1228,23 +1228,23 @@ TEST(string, StrCursorStepPrevUtf32Invalid)
   const char32_t invalid[] = U"\u00C0\u0300\u0009\u0300\u000D\u0300\u000A\u0300";
   const size_t len = 8;
   int pos = 8;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 6);
   pos = 7;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 6);
   pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 4);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 4);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 2);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 2);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 0);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf32(invalid, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(invalid, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf32(invalid, len, pos));
 }
 
 /** \} */
@@ -1257,9 +1257,9 @@ TEST(string, StrCursorStepNextUtf8Empty)
   const char empty[] = "";
   const size_t len = 0;
   int pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(empty, len, pos));
   pos = 1;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(empty, len, pos));
 }
 
 /** \} */
@@ -1272,8 +1272,8 @@ TEST(string, StrCursorStepNextUtf8Single)
   const char single[] = "0";
   const size_t len = 1;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(single, len, &pos) && pos == 1);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(single, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(single, len, pos) && pos == 1);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(single, len, pos));
 }
 
 /** \} */
@@ -1287,11 +1287,11 @@ TEST(string, StrCursorStepNextUtf8Simple)
   const char simple[] = "012";
   const size_t len = 3;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, &pos) && pos == 1);
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, &pos) && pos == 2);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(simple, len - 1, &pos));
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, &pos) && pos == 3);
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(simple, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, pos) && pos == 2);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(simple, len - 1, pos));
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(simple, len, pos) && pos == 3);
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(simple, len, pos));
 }
 
 /** \} */
@@ -1305,19 +1305,19 @@ TEST(string, StrCursorStepNextUtf8AllCombining)
   const char allcombining[] = "\xCC\x80\xCC\x80\xCC\x80";
   const size_t len = 6;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos) && pos == 6);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(allcombining, len, pos) && pos == 6);
   pos = 6;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(allcombining, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(allcombining, len, pos));
 }
 
 /** \} */
@@ -1332,27 +1332,27 @@ TEST(string, StrCursorStepNextUtf8AllComplex)
   const char complex[] = "\xCC\x80\x41\xC2\xA9\xCC\x80\xCC\xA0\x42";
   const size_t len = 10;
   int pos = 0;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 2);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 2);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 3);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 7;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 8;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 9);
   pos = 9;
-  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, &pos) && pos == 10);
+  EXPECT_TRUE(BLI_str_cursor_step_next_utf8(complex, len, pos) && pos == 10);
   pos = 10;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(complex, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(complex, len, pos));
 }
 
 /** \} */
@@ -1367,23 +1367,23 @@ TEST(string, StrCursorStepNextUtf8Invalid)
   const char invalid[] = "\xC0\xCC\x80\x09\x0D\x0A\xCC\x80";
   const size_t len = 8;
   int pos = 0;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 3);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 3);
   pos = 1;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 3);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 3);
   pos = 2;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 3);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 3);
   pos = 3;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 4);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 4);
   pos = 4;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 5);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 5);
   pos = 5;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 8);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 8);
   pos = 6;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 8);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 8);
   pos = 7;
-  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, &pos) ? pos : -1, 8);
+  EXPECT_EQ(BLI_str_cursor_step_next_utf8(invalid, len, pos) ? pos : -1, 8);
   pos = 8;
-  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(invalid, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_next_utf8(invalid, len, pos));
 }
 
 /** \} */
@@ -1397,9 +1397,9 @@ TEST(string, StrCursorStepPrevUtf8Empty)
   const char empty[] = "";
   const size_t len = 0;
   int pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(empty, len, pos));
   pos = 1;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(empty, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(empty, len, pos));
 }
 
 /** \} */
@@ -1413,8 +1413,8 @@ TEST(string, StrCursorStepPrevUtf8Single)
   const char single[] = "0";
   const size_t len = 1;
   int pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(single, len, &pos) && pos == 0);
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(single, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(single, len, pos) && pos == 0);
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(single, len, pos));
 }
 
 /** \} */
@@ -1428,10 +1428,10 @@ TEST(string, StrCursorStepPrevUtf8Simple)
   const char simple[] = "012";
   const size_t len = 3;
   int pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, &pos) && pos == 2);
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, &pos) && pos == 1);
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, &pos) && pos == 0);
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(simple, len, &pos));
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, pos) && pos == 1);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(simple, len, pos) && pos == 0);
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(simple, len, pos));
 }
 
 /** \} */
@@ -1445,19 +1445,19 @@ TEST(string, StrCursorStepPrevUtf8AllCombining)
   const char allcombining[] = "\xCC\x80\xCC\x80\xCC\x80";
   const size_t len = 6;
   int pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(allcombining, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(allcombining, len, pos));
 }
 
 /** \} */
@@ -1472,27 +1472,27 @@ TEST(string, StrCursorStepPrevUtf8Complex)
   const char complex[] = "\xCC\x80\x41\xC2\xA9\xCC\x80\xCC\xA0\x42";
   const size_t len = 10;
   int pos = 10;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 9);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 9);
   pos = 9;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 8;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 7;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 3);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 2);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 2);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 0);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(complex, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(complex, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(complex, len, pos));
 }
 
 /** \} */
@@ -1507,23 +1507,23 @@ TEST(string, StrCursorStepPrevUtf8Invalid)
   const char invalid[] = "\xC0\xCC\x80\x09\x0D\x0A\xCC\x80";
   const size_t len = 8;
   int pos = 8;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 5);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 5);
   pos = 7;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 5);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 5);
   pos = 6;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 5);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 5);
   pos = 5;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 4);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 4);
   pos = 4;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 3);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 3);
   pos = 3;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 0);
   pos = 2;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 0);
   pos = 1;
-  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos) && pos == 0);
+  EXPECT_TRUE(BLI_str_cursor_step_prev_utf8(invalid, len, pos) && pos == 0);
   pos = 0;
-  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(invalid, len, &pos));
+  EXPECT_FALSE(BLI_str_cursor_step_prev_utf8(invalid, len, pos));
 }
 
 /** \} */

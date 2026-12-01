@@ -131,79 +131,79 @@ static void socket_data_copy_ptr(bNodeTreeInterfaceSocket &dst,
 
 /* NOTE: no default implementation, every used type must write at least the base struct. */
 
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueFloat &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueFloat &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueInt &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueInt &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueBoolean &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueBoolean &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueRotation &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueRotation &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueVector &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueVector &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueRGBA &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueRGBA &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueString &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueString &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueObject &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueObject &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueImage &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueImage &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueCollection &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueCollection &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueTexture &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueTexture &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMaterial &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueMaterial &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueFont &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueFont &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueScene &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueScene &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueText &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueText &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMask &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueMask &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueSound &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueSound &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueMenu &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueMenu &data)
 {
   writer->write_struct(&data);
 }
-inline void socket_data_write_impl(BlendWriter *writer, bNodeSocketValueIntVector &data)
+inline void socket_data_write_impl(BlendWriter *writer, const bNodeSocketValueIntVector &data)
 {
   writer->write_struct(&data);
 }
@@ -223,11 +223,11 @@ static void socket_data_write(BlendWriter *writer, bNodeTreeInterfaceSocket &soc
 
 template<typename T> void socket_data_read_data_impl(BlendDataReader *reader, T **data)
 {
-  BLO_read_struct(reader, T, data);
+  BLO_read_struct(*reader, T, data);
 }
 template<> void socket_data_read_data_impl(BlendDataReader *reader, bNodeSocketValueMenu **data)
 {
-  BLO_read_struct(reader, bNodeSocketValueMenu, data);
+  BLO_read_struct(*reader, bNodeSocketValueMenu, data);
   /* Clear runtime data. */
   (*data)->enum_items = nullptr;
   (*data)->runtime_flag = 0;
@@ -459,9 +459,9 @@ static void panel_init(bNodeTreeInterfacePanel &panel,
 
   /* Copy buffers. */
   for (const int i : items_src.index_range()) {
-    const bNodeTreeInterfaceItem *item_src = items_src[i];
-    panel.items_array[i] = MEM_dupalloc(item_src);
-    item_types::item_copy(*panel.items_array[i], *item_src, flag, generate_uid);
+    const bNodeTreeInterfaceItem &item_src = *items_src[i];
+    panel.items_array[i] = MEM_dupalloc(&item_src);
+    item_types::item_copy(*panel.items_array[i], item_src, flag, generate_uid);
   }
 }
 
@@ -489,7 +489,7 @@ static void item_copy(bNodeTreeInterfaceItem &dst,
       dst_socket.identifier = generate_uid ? BLI_sprintfN("Socket_%d", generate_uid()) :
                                              BLI_strdup(src_socket.identifier);
       if (src_socket.properties) {
-        dst_socket.properties = IDP_CopyProperty_ex(src_socket.properties, flag);
+        dst_socket.properties = &IDP_CopyProperty_ex(src_socket.properties, flag);
       }
       if (src_socket.socket_data != nullptr) {
         socket_types::socket_data_copy(dst_socket, src_socket, flag);
@@ -544,30 +544,30 @@ static void item_free(bNodeTreeInterfaceItem &item, const bool do_id_user)
   MEM_delete(&item);
 }
 
-void item_write_struct(BlendWriter *writer, bNodeTreeInterfaceItem &item);
+void item_write_struct(BlendWriter &writer, bNodeTreeInterfaceItem &item);
 
-static void item_write_data(BlendWriter *writer, bNodeTreeInterfaceItem &item)
+static void item_write_data(BlendWriter &writer, bNodeTreeInterfaceItem &item)
 {
   switch (item.item_type) {
     case NodeTreeInterfaceItemType::Socket: {
       bNodeTreeInterfaceSocket &socket = reinterpret_cast<bNodeTreeInterfaceSocket &>(item);
-      writer->write_string(socket.name_);
-      writer->write_string(socket.identifier);
-      writer->write_string(socket.description_);
-      writer->write_string(socket.socket_type);
-      writer->write_string(socket.default_attribute_name);
+      writer.write_string(socket.name_);
+      writer.write_string(socket.identifier);
+      writer.write_string(socket.description_);
+      writer.write_string(socket.socket_type);
+      writer.write_string(socket.default_attribute_name);
       if (socket.properties) {
         IDP_BlendWrite(writer, socket.properties);
       }
 
-      socket_types::socket_data_write(writer, socket);
+      socket_types::socket_data_write(&writer, socket);
       break;
     }
     case NodeTreeInterfaceItemType::Panel: {
       bNodeTreeInterfacePanel &panel = reinterpret_cast<bNodeTreeInterfacePanel &>(item);
-      writer->write_string(panel.name_);
-      writer->write_string(panel.description_);
-      writer->write_pointer_array(panel.items_num, panel.items_array);
+      writer.write_string(panel.name_);
+      writer.write_string(panel.description_);
+      writer.write_pointer_array(panel.items_num, panel.items_array);
       for (bNodeTreeInterfaceItem *child_item : panel.items()) {
         item_write_struct(writer, *child_item);
       }
@@ -601,7 +601,7 @@ static void socket_set_subtype(bNodeTreeInterfaceSocket &socket, const PropertyS
   });
 }
 
-static void pixel_subtype_forward_compat(BlendWriter *writer, bNodeTreeInterfaceItem &item)
+static void pixel_subtype_forward_compat(BlendWriter &writer, bNodeTreeInterfaceItem &item)
 {
   /* The Pixel subtype is written as None subtype to ensure forward compatibility. */
   bNodeTreeInterfaceSocket &socket = get_item_as<bNodeTreeInterfaceSocket>(item);
@@ -616,7 +616,7 @@ static void pixel_subtype_forward_compat(BlendWriter *writer, bNodeTreeInterface
 
   socket.is_pixel_socket_forward_compat = true;
 
-  writer->write_struct_cast<bNodeTreeInterfaceSocket>(&item);
+  writer.write_struct_cast<bNodeTreeInterfaceSocket>(&item);
   item_write_data(writer, item);
 
   /* Restore type and subtype. */
@@ -626,7 +626,7 @@ static void pixel_subtype_forward_compat(BlendWriter *writer, bNodeTreeInterface
   MEM_SAFE_DELETE(original_type);
 }
 
-void item_write_struct(BlendWriter *writer, bNodeTreeInterfaceItem &item)
+void item_write_struct(BlendWriter &writer, bNodeTreeInterfaceItem &item)
 {
   switch (item.item_type) {
     case NodeTreeInterfaceItemType::Socket: {
@@ -637,18 +637,18 @@ void item_write_struct(BlendWriter *writer, bNodeTreeInterfaceItem &item)
                          NODE_INTERFACE_SOCKET_SINGLE_VALUE_ONLY_LEGACY);
 
       /* Todo(#140111): Forward compatible writing of Pixel subtype. To be removed in 6.0. */
-      if (!writer->is_undo() && subtype_pixel_to_none().contains(socket.socket_type)) {
+      if (!writer.is_undo() && subtype_pixel_to_none().contains(socket.socket_type)) {
         pixel_subtype_forward_compat(writer, item);
       }
       else {
-        writer->write_struct_cast<bNodeTreeInterfaceSocket>(&item);
+        writer.write_struct_cast<bNodeTreeInterfaceSocket>(&item);
         item_write_data(writer, item);
       }
 
       break;
     }
     case NodeTreeInterfaceItemType::Panel: {
-      writer->write_struct_cast<bNodeTreeInterfacePanel>(&item);
+      writer.write_struct_cast<bNodeTreeInterfacePanel>(&item);
       item_write_data(writer, item);
       break;
     }
@@ -666,18 +666,18 @@ static size_t item_struct_size(const bNodeTreeInterfaceItem &item)
   return sizeof(bNodeTreeInterfaceItem);
 }
 
-static void item_read_data(BlendDataReader *reader, bNodeTreeInterfaceItem &item)
+static void item_read_data(BlendDataReader &reader, bNodeTreeInterfaceItem &item)
 {
   switch (item.item_type) {
     case NodeTreeInterfaceItemType::Socket: {
       bNodeTreeInterfaceSocket &socket = reinterpret_cast<bNodeTreeInterfaceSocket &>(item);
-      BLO_read_string(reader, &socket.name_);
-      BLO_read_string(reader, &socket.description_);
-      BLO_read_string(reader, &socket.socket_type);
-      BLO_read_string(reader, &socket.default_attribute_name);
-      BLO_read_string(reader, &socket.identifier);
+      BLO_read_string(&reader, &socket.name_);
+      BLO_read_string(&reader, &socket.description_);
+      BLO_read_string(&reader, &socket.socket_type);
+      BLO_read_string(&reader, &socket.default_attribute_name);
+      BLO_read_string(&reader, &socket.identifier);
       BLO_read_struct(reader, IDProperty, &socket.properties);
-      IDP_BlendDataRead(reader, &socket.properties);
+      IDP_BlendDataRead(&reader, &socket.properties);
 
       /* Improve forward compatibility for unknown default input types. */
       if (!nodes::socket_type_supports_default_input_type(
@@ -686,14 +686,14 @@ static void item_read_data(BlendDataReader *reader, bNodeTreeInterfaceItem &item
         socket.default_input = NODE_DEFAULT_INPUT_VALUE;
       }
 
-      socket_types::socket_data_read_data(reader, socket);
+      socket_types::socket_data_read_data(&reader, socket);
       break;
     }
     case NodeTreeInterfaceItemType::Panel: {
       bNodeTreeInterfacePanel &panel = reinterpret_cast<bNodeTreeInterfacePanel &>(item);
-      BLO_read_string(reader, &panel.name_);
-      BLO_read_string(reader, &panel.description_);
-      BLO_read_pointer_array_and_validate_size(reader, &panel.items_array, &panel.items_num);
+      BLO_read_string(&reader, &panel.name_);
+      BLO_read_string(&reader, &panel.description_);
+      BLO_read_pointer_array_and_validate_size(&reader, &panel.items_array, &panel.items_num);
 
       /* Read the direct-data for each interface item if possible. The pointer becomes null if the
        * struct type is not known, or the data is too small for its type. */
@@ -725,7 +725,7 @@ static void item_foreach_id(LibraryForeachIDData *data, bNodeTreeInterfaceItem &
 
       BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(
           data, IDP_foreach_property(socket.properties, IDP_TYPE_FILTER_ID, [&](IDProperty *prop) {
-            BKE_lib_query_idpropertiesForeachIDLink_callback(prop, data);
+            BKE_lib_query_idpropertiesForeachIDLink_callback(*prop, data);
           }));
 
       socket_types::socket_data_foreach_id(data, socket);
@@ -882,21 +882,21 @@ void bNodeTreeInterfaceSocket::update_socket_type()
   }
 }
 
-void bNodeTreeInterfaceSocket::init_from_socket_instance(const bNodeSocket *socket)
+void bNodeTreeInterfaceSocket::init_from_socket_instance(const bNodeSocket &socket)
 {
-  BLI_assert(socket_types::is_supported_socket_type(socket->idname));
+  BLI_assert(socket_types::is_supported_socket_type(socket.idname));
 
   if (this->socket_data != nullptr) {
     socket_types::socket_data_free(*this, true);
   }
   MEM_SAFE_DELETE(this->socket_type);
-  if (socket->flag & SOCK_HIDE_VALUE) {
+  if (socket.flag & SOCK_HIDE_VALUE) {
     this->flag |= NODE_INTERFACE_SOCKET_HIDE_VALUE;
   }
 
-  this->socket_type = BLI_strdup(socket->idname);
-  this->socket_data = socket_types::make_socket_data(socket->idname);
-  socket_types::socket_data_copy_ptr(*this, socket->default_value, 0);
+  this->socket_type = BLI_strdup(socket.idname);
+  this->socket_data = socket_types::make_socket_data(socket.idname);
+  socket_types::socket_data_copy_ptr(*this, socket.default_value, 0);
 }
 
 StringRefNull bNodeTreeInterfacePanel::name() const
@@ -994,10 +994,10 @@ bNodeTreeInterfacePanel *bNodeTreeInterfacePanel::find_parent_recursive(
   queue.push(this);
 
   while (!queue.empty()) {
-    bNodeTreeInterfacePanel *parent = queue.front();
+    bNodeTreeInterfacePanel &parent = *queue.front();
     queue.pop();
 
-    for (bNodeTreeInterfaceItem *titem : parent->items()) {
+    for (bNodeTreeInterfaceItem *titem : parent.items()) {
       if (titem->item_type != NodeTreeInterfaceItemType::Panel) {
         continue;
       }
@@ -1126,7 +1126,7 @@ void bNodeTreeInterfacePanel::clear(bool do_id_user)
   items_num = 0;
 }
 
-bool bNodeTreeInterfacePanel::move_item(bNodeTreeInterfaceItem &item, int new_position)
+bool bNodeTreeInterfacePanel::move_item(const bNodeTreeInterfaceItem &item, int new_position)
 {
   const int old_position = this->item_position(item);
   if (!this->items().index_range().contains(old_position)) {
@@ -1176,20 +1176,20 @@ void bNodeTreeInterfacePanel::foreach_item(FunctionRef<bool(bNodeTreeInterfaceIt
     const ItemSpan current_items = stack.pop();
 
     for (const int index : current_items.index_range()) {
-      bNodeTreeInterfaceItem *item = current_items[index];
-      if (fn(*item) == false) {
+      bNodeTreeInterfaceItem &item = *current_items[index];
+      if (fn(item) == false) {
         return;
       }
 
-      if (item->item_type == NodeTreeInterfaceItemType::Panel) {
-        bNodeTreeInterfacePanel *panel = reinterpret_cast<bNodeTreeInterfacePanel *>(item);
+      if (item.item_type == NodeTreeInterfaceItemType::Panel) {
+        bNodeTreeInterfacePanel &panel = reinterpret_cast<bNodeTreeInterfacePanel &>(item);
         /* Reinsert remaining items. */
         if (index < current_items.size() - 1) {
           const ItemSpan remaining_items = current_items.drop_front(index + 1);
           stack.push(remaining_items);
         }
         /* Handle child items first before continuing with current span. */
-        stack.push(panel->items());
+        stack.push(panel.items());
         break;
       }
     }
@@ -1211,13 +1211,13 @@ void bNodeTreeInterfacePanel::foreach_item(
     const ItemSpan current_items = stack.pop();
 
     for (const int index : current_items.index_range()) {
-      const bNodeTreeInterfaceItem *item = current_items[index];
-      if (fn(*item) == false) {
+      const bNodeTreeInterfaceItem &item = *current_items[index];
+      if (fn(item) == false) {
         return;
       }
 
-      if (item->item_type == NodeTreeInterfaceItemType::Panel) {
-        const bNodeTreeInterfacePanel *panel = reinterpret_cast<const bNodeTreeInterfacePanel *>(
+      if (item.item_type == NodeTreeInterfaceItemType::Panel) {
+        const bNodeTreeInterfacePanel &panel = reinterpret_cast<const bNodeTreeInterfacePanel &>(
             item);
         /* Reinsert remaining items. */
         if (index < current_items.size() - 1) {
@@ -1225,7 +1225,7 @@ void bNodeTreeInterfacePanel::foreach_item(
           stack.push(remaining_items);
         }
         /* Handle child items first before continuing with current span. */
-        stack.push(panel->items());
+        stack.push(panel.items());
         break;
       }
     }
@@ -1237,11 +1237,11 @@ const bNodeTreeInterfaceSocket *bNodeTreeInterfacePanel::header_toggle_socket() 
   if (this->items().is_empty()) {
     return nullptr;
   }
-  const bNodeTreeInterfaceItem *first_item = this->items().first();
-  if (first_item->item_type != NodeTreeInterfaceItemType::Socket) {
+  const bNodeTreeInterfaceItem &first_item = *this->items().first();
+  if (first_item.item_type != NodeTreeInterfaceItemType::Socket) {
     return nullptr;
   }
-  const auto &socket = *reinterpret_cast<const bNodeTreeInterfaceSocket *>(first_item);
+  const auto &socket = *reinterpret_cast<const bNodeTreeInterfaceSocket *>(&first_item);
   if (!(socket.flag & NODE_INTERFACE_SOCKET_INPUT) ||
       !(socket.flag & NODE_INTERFACE_SOCKET_PANEL_TOGGLE))
   {
@@ -1315,7 +1315,7 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
           from_sock.is_input() ? *group->interface_inputs()[from_sock.index()] :
                                  *group->interface_outputs()[from_sock.index()];
       iosock = reinterpret_cast<bNodeTreeInterfaceSocket *>(
-          ntree.tree_interface.add_item_copy(src_io_socket.item, nullptr));
+          &ntree.tree_interface.add_item_copy(src_io_socket.item, nullptr));
     }
   }
 
@@ -1352,7 +1352,7 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
   }
   const bke::bNodeSocketType &typeinfo = iosock->socket_typeinfo();
   if (typeinfo.interface_from_socket) {
-    typeinfo.interface_from_socket(&ntree.id, iosock, &from_node, &from_sock);
+    typeinfo.interface_from_socket(&ntree.id, *iosock, &from_node, &from_sock);
   }
   return iosock;
 }
@@ -1363,7 +1363,7 @@ static std::string get_node_property_path(const bNodeTree &tree,
 {
   PointerRNA node_ptr = RNA_pointer_create_discrete(
       &const_cast<bNodeTree &>(tree).id, RNA_Node, &const_cast<bNode &>(node));
-  return *RNA_path_from_ID_to_property(&node_ptr,
+  return *RNA_path_from_ID_to_property(node_ptr,
                                        RNA_struct_find_property(&node_ptr, prop.c_str()));
 }
 
@@ -1373,14 +1373,14 @@ static std::string get_socket_property_path(const bNodeTree &tree,
 {
   PointerRNA socket_ptr = RNA_pointer_create_discrete(
       &const_cast<bNodeTree &>(tree).id, RNA_NodeSocket, &const_cast<bNodeSocket &>(socket));
-  return *RNA_path_from_ID_to_property(&socket_ptr,
+  return *RNA_path_from_ID_to_property(socket_ptr,
                                        RNA_struct_find_property(&socket_ptr, prop.c_str()));
 }
 
 bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
                                      const bNodeTree &src_tree,
                                      const bNodeSocket &src_socket,
-                                     bContext &C,
+                                     const bContext &C,
                                      bNodeTree &dst_tree,
                                      Vector<AnimationBasePathChange> &anim_basepaths)
 {
@@ -1405,60 +1405,58 @@ bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
       return nullptr;
 
     case SOCK_FLOAT: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "ShaderNodeValue"_ustr);
-      bNodeSocket *socket = node->outputs.first();
-      socket_value_copy_content(SOCK_FLOAT, socket->default_value, value, true);
+      bNode &node = bke::node_add_node(&C, dst_tree, "ShaderNodeValue"_ustr);
+      bNodeSocket &socket = *node.outputs.first();
+      socket_value_copy_content(SOCK_FLOAT, socket.default_value, value, true);
       anim_basepaths.append(
-          {src_property_path, get_socket_property_path(dst_tree, *socket, "default_value")});
-      return node;
+          {src_property_path, get_socket_property_path(dst_tree, socket, "default_value")});
+      return &node;
     }
     case SOCK_VECTOR: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputVector"_ustr);
-      auto &node_storage = *static_cast<NodeInputVector *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputVector"_ustr);
+      auto &node_storage = *static_cast<NodeInputVector *>(node.storage);
       const auto &socket_value = *static_cast<const bNodeSocketValueVector *>(value);
       node_storage.dimensions = socket_value.dimensions;
       copy_v4_v4(node_storage.vector, socket_value.value);
-      anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "vector")});
-      return node;
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "vector")});
+      return &node;
     }
     case SOCK_INT_VECTOR: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputIntVector"_ustr);
-      auto &node_storage = *static_cast<NodeInputIntVector *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputIntVector"_ustr);
+      auto &node_storage = *static_cast<NodeInputIntVector *>(node.storage);
       const auto &socket_value = *static_cast<const bNodeSocketValueIntVector *>(value);
       node_storage.dimensions = socket_value.dimensions;
       copy_v3_v3_int(node_storage.vector, socket_value.value);
-      anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "vector")});
-      return node;
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "vector")});
+      return &node;
     }
     case SOCK_RGBA: {
       switch (dst_tree.type) {
         case NTREE_COMPOSIT: {
-          bNode *node = bke::node_add_node(&C, dst_tree, "CompositorNodeRGB"_ustr);
-          bNodeSocket *socket = node->outputs.first();
-          *socket->default_value_typed<bNodeSocketValueRGBA>() =
+          bNode &node = bke::node_add_node(&C, dst_tree, "CompositorNodeRGB"_ustr);
+          bNodeSocket &socket = *node.outputs.first();
+          *socket.default_value_typed<bNodeSocketValueRGBA>() =
               *static_cast<const bNodeSocketValueRGBA *>(value);
           anim_basepaths.append(
-              {src_property_path, get_socket_property_path(dst_tree, *socket, "default_value")});
-          return node;
+              {src_property_path, get_socket_property_path(dst_tree, socket, "default_value")});
+          return &node;
         }
         case NTREE_SHADER: {
-          bNode *node = bke::node_add_node(&C, dst_tree, "ShaderNodeRGB"_ustr);
-          bNodeSocket *socket = node->outputs.first();
-          *socket->default_value_typed<bNodeSocketValueRGBA>() =
+          bNode &node = bke::node_add_node(&C, dst_tree, "ShaderNodeRGB"_ustr);
+          bNodeSocket &socket = *node.outputs.first();
+          *socket.default_value_typed<bNodeSocketValueRGBA>() =
               *static_cast<const bNodeSocketValueRGBA *>(value);
           anim_basepaths.append(
-              {src_property_path, get_socket_property_path(dst_tree, *socket, "default_value")});
-          return node;
+              {src_property_path, get_socket_property_path(dst_tree, socket, "default_value")});
+          return &node;
         }
         case NTREE_GEOMETRY: {
-          bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputColor"_ustr);
-          auto &node_storage = *static_cast<NodeInputColor *>(node->storage);
+          bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputColor"_ustr);
+          auto &node_storage = *static_cast<NodeInputColor *>(node.storage);
           copy_v4_v4(node_storage.color, static_cast<const bNodeSocketValueRGBA *>(value)->value);
           anim_basepaths.append(
-              {src_property_path, get_node_property_path(dst_tree, *node, "value")});
-          return node;
+              {src_property_path, get_node_property_path(dst_tree, node, "value")});
+          return &node;
         }
         case NTREE_TEXTURE:
         case NTREE_UNDEFINED:
@@ -1468,112 +1466,110 @@ bNode *create_proxy_const_input_node(const eNodeSocketDatatype socket_type,
       return nullptr;
     }
     case SOCK_BOOLEAN: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputBool"_ustr);
-      auto &node_storage = *static_cast<NodeInputBool *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputBool"_ustr);
+      auto &node_storage = *static_cast<NodeInputBool *>(node.storage);
       node_storage.boolean = static_cast<const bNodeSocketValueBoolean *>(value)->value;
       anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "boolean")});
-      return node;
+          {src_property_path, get_node_property_path(dst_tree, node, "boolean")});
+      return &node;
     }
     case SOCK_INT: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputInt"_ustr);
-      auto &node_storage = *static_cast<NodeInputInt *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputInt"_ustr);
+      auto &node_storage = *static_cast<NodeInputInt *>(node.storage);
       node_storage.integer = static_cast<const bNodeSocketValueInt *>(value)->value;
       anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "integer")});
-      return node;
+          {src_property_path, get_node_property_path(dst_tree, node, "integer")});
+      return &node;
     }
     case SOCK_STRING: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputString"_ustr);
-      auto &node_storage = *static_cast<NodeInputString *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputString"_ustr);
+      auto &node_storage = *static_cast<NodeInputString *>(node.storage);
       node_storage.string = BLI_strdup(static_cast<const bNodeSocketValueString *>(value)->value);
-      anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "string")});
-      return node;
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "string")});
+      return &node;
     }
     case SOCK_OBJECT: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputObject"_ustr);
+      bNode &node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputObject"_ustr);
       Object *ptr = static_cast<const bNodeSocketValueObject *>(value)->value;
-      node->id = ptr ? &ptr->id : nullptr;
-      id_us_plus(node->id);
-      anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "object")});
-      return node;
+      node.id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node.id);
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "object")});
+      return &node;
     }
     case SOCK_IMAGE: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputImage"_ustr);
+      bNode &node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputImage"_ustr);
       Image *ptr = static_cast<const bNodeSocketValueImage *>(value)->value;
-      node->id = ptr ? &ptr->id : nullptr;
-      id_us_plus(node->id);
-      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, *node, "image")});
-      return node;
+      node.id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node.id);
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "image")});
+      return &node;
     }
     case SOCK_COLLECTION: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputCollection"_ustr);
+      bNode &node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputCollection"_ustr);
       Collection *ptr = static_cast<const bNodeSocketValueCollection *>(value)->value;
-      node->id = ptr ? &ptr->id : nullptr;
-      id_us_plus(node->id);
+      node.id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node.id);
       anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "collection")});
-      return node;
+          {src_property_path, get_node_property_path(dst_tree, node, "collection")});
+      return &node;
     }
     case SOCK_MATERIAL: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputMaterial"_ustr);
+      bNode &node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputMaterial"_ustr);
       Material *ptr = static_cast<const bNodeSocketValueMaterial *>(value)->value;
-      node->id = ptr ? &ptr->id : nullptr;
-      id_us_plus(node->id);
+      node.id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node.id);
       anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "material")});
-      return node;
+          {src_property_path, get_node_property_path(dst_tree, node, "material")});
+      return &node;
     }
     case SOCK_ROTATION: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputRotation"_ustr);
-      auto &node_storage = *static_cast<NodeInputRotation *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputRotation"_ustr);
+      auto &node_storage = *static_cast<NodeInputRotation *>(node.storage);
       copy_v3_v3(node_storage.rotation_euler,
                  static_cast<const bNodeSocketValueRotation *>(value)->value_euler);
       anim_basepaths.append(
-          {src_property_path, get_node_property_path(dst_tree, *node, "rotation_euler")});
-      return node;
+          {src_property_path, get_node_property_path(dst_tree, node, "rotation_euler")});
+      return &node;
     }
     case SOCK_MENU: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputMenu"_ustr);
-      auto &node_storage = *static_cast<NodeInputMenu *>(node->storage);
+      bNode &node = bke::node_add_node(&C, dst_tree, "FunctionNodeInputMenu"_ustr);
+      auto &node_storage = *static_cast<NodeInputMenu *>(node.storage);
       const auto &socket_value = *static_cast<const bNodeSocketValueMenu *>(value);
       node_storage.value = socket_value.value;
-      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, *node, "value")});
-      return node;
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "value")});
+      return &node;
     }
     case SOCK_FONT: {
-      bNode *node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputFont"_ustr);
+      bNode &node = bke::node_add_node(&C, dst_tree, "GeometryNodeInputFont"_ustr);
       VFont *ptr = static_cast<const bNodeSocketValueFont *>(value)->value;
-      node->id = ptr ? &ptr->id : nullptr;
-      id_us_plus(node->id);
-      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, *node, "font")});
-      return node;
+      node.id = ptr ? &ptr->id : nullptr;
+      id_us_plus(node.id);
+      anim_basepaths.append({src_property_path, get_node_property_path(dst_tree, node, "font")});
+      return &node;
     }
   }
   BLI_assert_unreachable();
   return nullptr;
 }
 
-static bNode *create_proxy_implicit_scene_frame_node(bContext &C, bNodeTree &tree)
+static bNode *create_proxy_implicit_scene_frame_node(const bContext &C, bNodeTree &tree)
 {
   if (tree.type == NTREE_COMPOSIT) {
-    bNode *node = bke::node_add_node(&C, tree, "CompositorNodeSceneTime"_ustr);
-    bke::node_find_socket(*node, SOCK_OUT, "Seconds"_ustr)->flag |= SOCK_HIDDEN;
-    return node;
+    bNode &node = bke::node_add_node(&C, tree, "CompositorNodeSceneTime"_ustr);
+    bke::node_find_socket(node, SOCK_OUT, "Seconds"_ustr)->flag |= SOCK_HIDDEN;
+    return &node;
   }
   if (tree.type == NTREE_GEOMETRY) {
-    bNode *node = bke::node_add_node(&C, tree, "GeometryNodeInputSceneTime"_ustr);
-    bke::node_find_socket(*node, SOCK_OUT, "Seconds"_ustr)->flag |= SOCK_HIDDEN;
-    return node;
+    bNode &node = bke::node_add_node(&C, tree, "GeometryNodeInputSceneTime"_ustr);
+    bke::node_find_socket(node, SOCK_OUT, "Seconds"_ustr)->flag |= SOCK_HIDDEN;
+    return &node;
   }
   return nullptr;
 }
 
 bNode *create_proxy_implicit_input_node(const eNodeSocketDatatype socket_type,
                                         const NodeDefaultInputType default_input,
-                                        bContext &C,
+                                        const bContext &C,
                                         bNodeTree &tree)
 {
   switch (socket_type) {
@@ -1602,7 +1598,7 @@ bNode *create_proxy_implicit_input_node(const eNodeSocketDatatype socket_type,
 
     case SOCK_OBJECT: {
       if (default_input == NODE_DEFAULT_INPUT_SELF_OBJECT) {
-        return bke::node_add_node(&C, tree, "GeometryNodeSelfObject"_ustr);
+        return &bke::node_add_node(&C, tree, "GeometryNodeSelfObject"_ustr);
       }
       return nullptr;
     }
@@ -1614,33 +1610,33 @@ bNode *create_proxy_implicit_input_node(const eNodeSocketDatatype socket_type,
     }
     case SOCK_VECTOR:
       if (default_input == NODE_DEFAULT_INPUT_NORMAL_FIELD) {
-        bNode *node = bke::node_add_node(&C, tree, "GeometryNodeInputNormal"_ustr);
-        bke::node_find_socket(*node, SOCK_OUT, "True Normal"_ustr)->flag |= SOCK_HIDDEN;
-        return node;
+        bNode &node = bke::node_add_node(&C, tree, "GeometryNodeInputNormal"_ustr);
+        bke::node_find_socket(node, SOCK_OUT, "True Normal"_ustr)->flag |= SOCK_HIDDEN;
+        return &node;
       }
       if (default_input == NODE_DEFAULT_INPUT_POSITION_FIELD) {
-        return bke::node_add_node(&C, tree, "GeometryNodeInputPosition"_ustr);
+        return &bke::node_add_node(&C, tree, "GeometryNodeInputPosition"_ustr);
       }
       if (default_input == NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD) {
-        bNode *node = bke::node_add_node(&C, tree, "GeometryNodeInputCurveHandlePositions"_ustr);
-        bke::node_find_socket(*node, SOCK_IN, "Relative"_ustr)->flag |= SOCK_HIDDEN;
-        bke::node_find_socket(*node, SOCK_OUT, "Right"_ustr)->flag |= SOCK_HIDDEN;
-        return node;
+        bNode &node = bke::node_add_node(&C, tree, "GeometryNodeInputCurveHandlePositions"_ustr);
+        bke::node_find_socket(node, SOCK_IN, "Relative"_ustr)->flag |= SOCK_HIDDEN;
+        bke::node_find_socket(node, SOCK_OUT, "Right"_ustr)->flag |= SOCK_HIDDEN;
+        return &node;
       }
       if (default_input == NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD) {
-        bNode *node = bke::node_add_node(&C, tree, "GeometryNodeInputCurveHandlePositions"_ustr);
-        bke::node_find_socket(*node, SOCK_IN, "Relative"_ustr)->flag |= SOCK_HIDDEN;
-        bke::node_find_socket(*node, SOCK_OUT, "Left"_ustr)->flag |= SOCK_HIDDEN;
-        return node;
+        bNode &node = bke::node_add_node(&C, tree, "GeometryNodeInputCurveHandlePositions"_ustr);
+        bke::node_find_socket(node, SOCK_IN, "Relative"_ustr)->flag |= SOCK_HIDDEN;
+        bke::node_find_socket(node, SOCK_OUT, "Left"_ustr)->flag |= SOCK_HIDDEN;
+        return &node;
       }
       return nullptr;
 
     case SOCK_INT:
       if (default_input == NODE_DEFAULT_INPUT_INDEX_FIELD) {
-        return bke::node_add_node(&C, tree, "GeometryNodeInputIndex"_ustr);
+        return &bke::node_add_node(&C, tree, "GeometryNodeInputIndex"_ustr);
       }
       if (default_input == NODE_DEFAULT_INPUT_ID_INDEX_FIELD) {
-        return bke::node_add_node(&C, tree, "GeometryNodeInputID"_ustr);
+        return &bke::node_add_node(&C, tree, "GeometryNodeInputID"_ustr);
       }
       if (default_input == NODE_DEFAULT_INPUT_SCENE_FRAME) {
         return create_proxy_implicit_scene_frame_node(C, tree);
@@ -1649,7 +1645,7 @@ bNode *create_proxy_implicit_input_node(const eNodeSocketDatatype socket_type,
 
     case SOCK_MATRIX:
       if (default_input == NODE_DEFAULT_INPUT_INSTANCE_TRANSFORM_FIELD) {
-        return bke::node_add_node(&C, tree, "GeometryNodeInstanceTransform"_ustr);
+        return &bke::node_add_node(&C, tree, "GeometryNodeInstanceTransform"_ustr);
       }
       return nullptr;
   }
@@ -1661,13 +1657,13 @@ static std::string socket_basepath(const bNodeTree &tree, const bNodeSocket &soc
 {
   const PointerRNA ptr = RNA_pointer_create_discrete(
       &const_cast<bNodeTree &>(tree).id, RNA_NodeSocket, &const_cast<bNodeSocket &>(socket));
-  return *RNA_path_from_ID_to_struct(&ptr);
+  return *RNA_path_from_ID_to_struct(ptr);
 }
 
 bNode *create_proxy_converter_node(const eNodeSocketDatatype socket_type,
                                    const bNodeTree &src_tree,
                                    const bNodeSocket *src_socket,
-                                   bContext &C,
+                                   const bContext &C,
                                    bNodeTree &dst_tree,
                                    Vector<AnimationBasePathChange> &anim_basepaths)
 {
@@ -1679,45 +1675,45 @@ bNode *create_proxy_converter_node(const eNodeSocketDatatype socket_type,
   const std::string socket_idname = socket_typeinfo->idname.string();
   const void *src_value = src_socket ? src_socket->default_value : nullptr;
 
-  bNode *proxy_node = bke::node_add_node(&C, dst_tree, "NodeImplicitConversion"_ustr);
-  auto &data = *static_cast<NodeImplicitConversion *>(proxy_node->storage);
+  bNode &proxy_node = bke::node_add_node(&C, dst_tree, "NodeImplicitConversion"_ustr);
+  auto &data = *static_cast<NodeImplicitConversion *>(proxy_node.storage);
   STRNCPY(data.type_idname, socket_idname.c_str());
-  BKE_ntree_update_tag_node_property(&dst_tree, proxy_node);
+  BKE_ntree_update_tag_node_property(dst_tree, proxy_node);
   BKE_ntree_update_after_single_tree_change(*CTX_data_main(&C), dst_tree);
 
-  bNodeSocket *socket = proxy_node->inputs.first();
-  bke::socket_value_copy_content(socket->type, socket->default_value, src_value, true);
+  bNodeSocket &socket = *proxy_node.inputs.first();
+  bke::socket_value_copy_content(socket.type, socket.default_value, src_value, true);
 
-  proxy_node->flag |= NODE_COLLAPSED;
+  proxy_node.flag |= NODE_COLLAPSED;
 
   if (src_socket) {
-    bNodeSocket &proxy_socket = *proxy_node->inputs.first();
+    const bNodeSocket &proxy_socket = *proxy_node.inputs.first();
     anim_basepaths.append(
         {socket_basepath(src_tree, *src_socket), socket_basepath(dst_tree, proxy_socket)});
   }
 
-  return proxy_node;
+  return &proxy_node;
 }
 
-static bNodeTreeInterfacePanel *make_panel(const int uid,
+static bNodeTreeInterfacePanel &make_panel(const int uid,
                                            const StringRef name,
                                            const StringRef description,
                                            const NodeTreeInterfacePanelFlag flag)
 {
   BLI_assert(!name.is_empty());
 
-  bNodeTreeInterfacePanel *new_panel = MEM_new<bNodeTreeInterfacePanel>(__func__);
-  new_panel->item.item_type = NodeTreeInterfaceItemType::Panel;
-  new_panel->name_ = BLI_strdupn(name.data(), name.size());
-  new_panel->description_ = description.is_empty() ?
-                                nullptr :
-                                BLI_strdupn(description.data(), description.size());
-  new_panel->identifier = uid;
-  new_panel->flag = flag;
+  bNodeTreeInterfacePanel &new_panel = *MEM_new<bNodeTreeInterfacePanel>(__func__);
+  new_panel.item.item_type = NodeTreeInterfaceItemType::Panel;
+  new_panel.name_ = BLI_strdupn(name.data(), name.size());
+  new_panel.description_ = description.is_empty() ?
+                               nullptr :
+                               BLI_strdupn(description.data(), description.size());
+  new_panel.identifier = uid;
+  new_panel.flag = flag;
   return new_panel;
 }
 
-void item_reference_free(bNodeTreeInterfaceItemReference *item_reference)
+void item_reference_free(const bNodeTreeInterfaceItemReference *item_reference)
 {
   if (item_reference == nullptr) {
     return;
@@ -1752,13 +1748,13 @@ void bNodeTreeInterface::free_data()
   this->root_panel.clear(false);
 }
 
-void bNodeTreeInterface::write(BlendWriter *writer)
+void bNodeTreeInterface::write(BlendWriter &writer)
 {
   /* Don't write the root panel struct itself, it's nested in the interface struct. */
   item_types::item_write_data(writer, this->root_panel.item);
 }
 
-void bNodeTreeInterface::read_data(BlendDataReader *reader)
+void bNodeTreeInterface::read_data(BlendDataReader &reader)
 {
   /* Root item must be a panel, not checked elsewhere because it is embedded. */
   if (this->root_panel.item.item_type != NodeTreeInterfaceItemType::Panel) {
@@ -1829,7 +1825,7 @@ void bNodeTreeInterface::active_item_set(bNodeTreeInterfaceItem *item,
   }
   this->active_index = 0;
   int count = 0;
-  this->foreach_item([&](bNodeTreeInterfaceItem &titem) {
+  this->foreach_item([&](const bNodeTreeInterfaceItem &titem) {
     if (&titem == item) {
       this->active_index = count;
       item->set_selected(true);
@@ -1887,7 +1883,7 @@ bNodeTreeInterfaceSocket *bNodeTreeInterface::insert_socket(const StringRef name
   return new_socket;
 }
 
-bNodeTreeInterfacePanel *bNodeTreeInterface::add_panel(const StringRef name,
+bNodeTreeInterfacePanel &bNodeTreeInterface::add_panel(const StringRef name,
                                                        const StringRef description,
                                                        const NodeTreeInterfacePanelFlag flag,
                                                        bNodeTreeInterfacePanel *parent)
@@ -1897,16 +1893,16 @@ bNodeTreeInterfacePanel *bNodeTreeInterface::add_panel(const StringRef name,
   }
   BLI_assert(this->find_item(parent->item));
 
-  bNodeTreeInterfacePanel *new_panel = make_panel(this->next_uid++, name, description, flag);
+  bNodeTreeInterfacePanel *new_panel = &make_panel(this->next_uid++, name, description, flag);
   if (new_panel) {
     parent->add_item(new_panel->item);
   }
 
   this->tag_items_changed();
-  return new_panel;
+  return *new_panel;
 }
 
-bNodeTreeInterfacePanel *bNodeTreeInterface::insert_panel(const StringRef name,
+bNodeTreeInterfacePanel &bNodeTreeInterface::insert_panel(const StringRef name,
                                                           const StringRef description,
                                                           const NodeTreeInterfacePanelFlag flag,
                                                           bNodeTreeInterfacePanel *parent,
@@ -1917,16 +1913,16 @@ bNodeTreeInterfacePanel *bNodeTreeInterface::insert_panel(const StringRef name,
   }
   BLI_assert(this->find_item(parent->item));
 
-  bNodeTreeInterfacePanel *new_panel = make_panel(this->next_uid++, name, description, flag);
+  bNodeTreeInterfacePanel *new_panel = &make_panel(this->next_uid++, name, description, flag);
   if (new_panel) {
     parent->insert_item(new_panel->item, position);
   }
 
   this->tag_items_changed();
-  return new_panel;
+  return *new_panel;
 }
 
-bNodeTreeInterfaceItem *bNodeTreeInterface::add_item_copy(const bNodeTreeInterfaceItem &item,
+bNodeTreeInterfaceItem &bNodeTreeInterface::add_item_copy(const bNodeTreeInterfaceItem &item,
                                                           bNodeTreeInterfacePanel *parent)
 {
   BLI_assert(&item != &this->root_panel.item);
@@ -1935,15 +1931,15 @@ bNodeTreeInterfaceItem *bNodeTreeInterface::add_item_copy(const bNodeTreeInterfa
   }
   BLI_assert(this->find_item(parent->item));
 
-  bNodeTreeInterfaceItem *citem = MEM_dupalloc(&item);
-  item_types::item_copy(*citem, item, 0, [&]() { return this->next_uid++; });
-  parent->add_item(*citem);
+  bNodeTreeInterfaceItem &citem = *MEM_dupalloc(&item);
+  item_types::item_copy(citem, item, 0, [&]() { return this->next_uid++; });
+  parent->add_item(citem);
 
   this->tag_items_changed();
   return citem;
 }
 
-bNodeTreeInterfaceItem *bNodeTreeInterface::insert_item_copy(const bNodeTreeInterfaceItem &item,
+bNodeTreeInterfaceItem &bNodeTreeInterface::insert_item_copy(const bNodeTreeInterfaceItem &item,
                                                              bNodeTreeInterfacePanel *parent,
                                                              int position)
 {
@@ -1953,9 +1949,9 @@ bNodeTreeInterfaceItem *bNodeTreeInterface::insert_item_copy(const bNodeTreeInte
   }
   BLI_assert(this->find_item(parent->item));
 
-  bNodeTreeInterfaceItem *citem = MEM_dupalloc(&item);
-  item_types::item_copy(*citem, item, 0, [&]() { return this->next_uid++; });
-  parent->insert_item(*citem, position);
+  bNodeTreeInterfaceItem &citem = *MEM_dupalloc(&item);
+  item_types::item_copy(citem, item, 0, [&]() { return this->next_uid++; });
+  parent->insert_item(citem, position);
 
   this->tag_items_changed();
   return citem;
@@ -2015,7 +2011,7 @@ bool bNodeTreeInterface::move_item_to_parent(bNodeTreeInterfaceItem &item,
   }
 
   if (item.item_type == NodeTreeInterfaceItemType::Panel) {
-    bNodeTreeInterfacePanel &src_item = reinterpret_cast<bNodeTreeInterfacePanel &>(item);
+    const bNodeTreeInterfacePanel &src_item = reinterpret_cast<bNodeTreeInterfacePanel &>(item);
     if (src_item.contains_recursive(new_parent->item)) {
       return false;
     }

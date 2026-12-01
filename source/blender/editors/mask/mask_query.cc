@@ -34,8 +34,8 @@ namespace blender {
 /** \name Spatial Queries
  * \{ */
 
-bool ED_mask_find_nearest_diff_point(const bContext *C,
-                                     Mask *mask_orig,
+bool ED_mask_find_nearest_diff_point(const bContext &C,
+                                     Mask &mask_orig,
                                      const float normal_co[2],
                                      int threshold,
                                      bool feather,
@@ -51,7 +51,7 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
   const float threshold_sq = threshold * threshold;
 
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
 
   MaskLayer *point_mask_layer;
   MaskSpline *point_spline;
@@ -61,17 +61,17 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
   float u = 0.0f;
   float scalex, scaley;
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
-  ED_mask_get_size(area, &width, &height);
-  ED_mask_pixelspace_factor(area, region, &scalex, &scaley);
+  ED_mask_get_size(area, width, height);
+  ED_mask_pixelspace_factor(area, region, scalex, scaley);
 
   co[0] = normal_co[0] * scalex;
   co[1] = normal_co[1] * scaley;
 
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -95,7 +95,7 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
       {
         uint tot_diff_point;
         float *diff_points = BKE_mask_point_segment_diff(
-            spline_eval, cur_point_eval, width, height, &tot_diff_point);
+            *spline_eval, *cur_point_eval, width, height, tot_diff_point);
 
         if (diff_points) {
           int j, tot_point;
@@ -104,7 +104,7 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
 
           if (feather) {
             feather_points = BKE_mask_point_segment_feather_diff(
-                spline_eval, cur_point_eval, width, height, &tot_feather_point);
+                *spline_eval, cur_point_eval, width, height, tot_feather_point);
 
             points = feather_points;
             tot_point = tot_feather_point;
@@ -194,7 +194,7 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
   return false;
 }
 
-static void mask_point_scaled_handle(const MaskSplinePoint *point,
+static void mask_point_scaled_handle(const MaskSplinePoint &point,
                                      const eMaskWhichHandle which_handle,
                                      const float scalex,
                                      const float scaley,
@@ -205,8 +205,8 @@ static void mask_point_scaled_handle(const MaskSplinePoint *point,
   handle[1] *= scaley;
 }
 
-MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
-                                            Mask *mask_orig,
+MaskSplinePoint *ED_mask_point_find_nearest(const bContext &C,
+                                            Mask &mask_orig,
                                             const float normal_co[2],
                                             const float threshold,
                                             MaskLayer **r_mask_layer,
@@ -215,7 +215,7 @@ MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
                                             float *r_score)
 {
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
 
   MaskLayer *point_mask_layer = nullptr;
   MaskSpline *point_spline = nullptr;
@@ -226,17 +226,17 @@ MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
   eMaskWhichHandle which_handle = MASK_WHICH_HANDLE_NONE;
   int width, height;
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
-  ED_mask_get_size(area, &width, &height);
-  ED_mask_pixelspace_factor(area, region, &scalex, &scaley);
+  ED_mask_get_size(area, width, height);
+  ED_mask_pixelspace_factor(area, region, scalex, scaley);
 
   co[0] = normal_co[0] * scalex;
   co[1] = normal_co[1] * scaley;
 
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -250,17 +250,17 @@ MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
          spline_orig != nullptr;
          spline_orig = spline_orig->next, spline_eval = spline_eval->next)
     {
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline_eval);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(*spline_eval);
 
       for (int i = 0; i < spline_orig->tot_point; i++) {
         MaskSplinePoint *cur_point_orig = &spline_orig->points[i];
-        const MaskSplinePoint *cur_point_deform_eval = &points_array[i];
+        const MaskSplinePoint &cur_point_deform_eval = points_array[i];
         eMaskWhichHandle cur_which_handle = MASK_WHICH_HANDLE_NONE;
-        const BezTriple *bezt = &cur_point_deform_eval->bezt;
+        const BezTriple &bezt = cur_point_deform_eval.bezt;
         float cur_len_sq, vec[2];
 
-        vec[0] = bezt->vec[1][0] * scalex;
-        vec[1] = bezt->vec[1][1] * scaley;
+        vec[0] = bezt.vec[1][0] * scalex;
+        vec[1] = bezt.vec[1][1] * scaley;
 
         cur_len_sq = len_squared_v2v2(co, vec);
 
@@ -291,24 +291,24 @@ MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
           len_right_sq = len_squared_v2v2(co, handle_right);
           if (i == 0) {
             if (len_left_sq <= len_right_sq) {
-              if (bezt->h1 != HD_VECT) {
+              if (bezt.h1 != HD_VECT) {
                 cur_which_handle = MASK_WHICH_HANDLE_LEFT;
                 cur_len_sq = len_left_sq;
               }
             }
-            else if (bezt->h2 != HD_VECT) {
+            else if (bezt.h2 != HD_VECT) {
               cur_which_handle = MASK_WHICH_HANDLE_RIGHT;
               cur_len_sq = len_right_sq;
             }
           }
           else {
             if (len_right_sq <= len_left_sq) {
-              if (bezt->h2 != HD_VECT) {
+              if (bezt.h2 != HD_VECT) {
                 cur_which_handle = MASK_WHICH_HANDLE_RIGHT;
                 cur_len_sq = len_right_sq;
               }
             }
-            else if (bezt->h1 != HD_VECT) {
+            else if (bezt.h1 != HD_VECT) {
               cur_which_handle = MASK_WHICH_HANDLE_LEFT;
               cur_len_sq = len_left_sq;
             }
@@ -361,8 +361,8 @@ MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
   return nullptr;
 }
 
-bool ED_mask_feather_find_nearest(const bContext *C,
-                                  Mask *mask_orig,
+bool ED_mask_feather_find_nearest(const bContext &C,
+                                  Mask &mask_orig,
                                   const float normal_co[2],
                                   const float threshold,
                                   MaskLayer **r_mask_layer,
@@ -372,7 +372,7 @@ bool ED_mask_feather_find_nearest(const bContext *C,
                                   float *r_score)
 {
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
 
   MaskLayer *point_mask_layer = nullptr;
   MaskSpline *point_spline = nullptr;
@@ -383,17 +383,17 @@ bool ED_mask_feather_find_nearest(const bContext *C,
   float scalex, scaley;
   int width, height;
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
-  ED_mask_get_size(area, &width, &height);
-  ED_mask_pixelspace_factor(area, region, &scalex, &scaley);
+  ED_mask_get_size(area, width, height);
+  ED_mask_pixelspace_factor(area, region, scalex, scaley);
 
   co[0] = normal_co[0] * scalex;
   co[1] = normal_co[1] * scaley;
 
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -412,14 +412,14 @@ bool ED_mask_feather_find_nearest(const bContext *C,
         continue;
       }
 
-      feather_points = fp = BKE_mask_spline_feather_points(spline_eval, &tot_feather_point);
+      feather_points = fp = BKE_mask_spline_feather_points(*spline_eval, tot_feather_point);
 
       for (i = 0; i < spline_orig->tot_point; i++) {
         int j;
-        MaskSplinePoint *cur_point_orig = &spline_orig->points[i];
-        MaskSplinePoint *cur_point_eval = &spline_eval->points[i];
+        MaskSplinePoint &cur_point_orig = spline_orig->points[i];
+        const MaskSplinePoint &cur_point_eval = spline_eval->points[i];
 
-        for (j = 0; j <= cur_point_eval->tot_uw; j++) {
+        for (j = 0; j <= cur_point_eval.tot_uw; j++) {
           float cur_len_sq, vec[2];
 
           vec[0] = (*fp)[0] * scalex;
@@ -432,12 +432,12 @@ bool ED_mask_feather_find_nearest(const bContext *C,
               uw = nullptr;
             }
             else {
-              uw = &cur_point_orig->uw[j - 1];
+              uw = &cur_point_orig.uw[j - 1];
             }
 
             point_mask_layer = mask_layer_orig;
             point_spline = spline_orig;
-            point = cur_point_orig;
+            point = &cur_point_orig;
             len = cur_len_sq;
           }
 
@@ -488,14 +488,14 @@ bool ED_mask_feather_find_nearest(const bContext *C,
   return false;
 }
 
-void ED_mask_mouse_pos(ScrArea *area, ARegion *region, const int mval[2], float r_co[2])
+void ED_mask_mouse_pos(ScrArea *area, const ARegion *region, const int mval[2], float r_co[2])
 {
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-        ED_clip_mouse_pos(sc, region, mval, r_co);
-        BKE_mask_coord_from_movieclip(sc->clip, &sc->user, r_co, r_co);
+        SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+        ED_clip_mouse_pos(sc, *region, mval, r_co);
+        BKE_mask_coord_from_movieclip(*sc.clip, &sc.user, r_co, r_co);
         break;
       }
       case SPACE_SEQ: {
@@ -503,9 +503,9 @@ void ED_mask_mouse_pos(ScrArea *area, ARegion *region, const int mval[2], float 
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_image_mouse_pos(sima, region, mval, r_co);
-        BKE_mask_coord_from_image(sima->image, &sima->iuser, r_co, r_co);
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_image_mouse_pos(sima, *region, mval, r_co);
+        BKE_mask_coord_from_image(sima.image, &sima.iuser, r_co, r_co);
         break;
       }
       default:
@@ -521,25 +521,26 @@ void ED_mask_mouse_pos(ScrArea *area, ARegion *region, const int mval[2], float 
   }
 }
 
-void ED_mask_point_pos(ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y)
+void ED_mask_point_pos(
+    ScrArea *area, const ARegion *region, float x, float y, float &r_x, float &r_y)
 {
   float co[2];
 
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-        ED_clip_point_stable_pos(sc, region, x, y, &co[0], &co[1]);
-        BKE_mask_coord_from_movieclip(sc->clip, &sc->user, co, co);
+        SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+        ED_clip_point_stable_pos(sc, *region, x, y, co[0], co[1]);
+        BKE_mask_coord_from_movieclip(*sc.clip, &sc.user, co, co);
         break;
       }
       case SPACE_SEQ:
         zero_v2(co); /* MASKTODO */
         break;
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_image_point_pos(sima, region, x, y, &co[0], &co[1]);
-        BKE_mask_coord_from_image(sima->image, &sima->iuser, co, co);
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_image_point_pos(sima, *region, x, y, co[0], co[1]);
+        BKE_mask_coord_from_image(sima.image, &sima.iuser, co, co);
         break;
       }
       default:
@@ -554,34 +555,34 @@ void ED_mask_point_pos(ScrArea *area, ARegion *region, float x, float y, float *
     zero_v2(co);
   }
 
-  *r_x = co[0];
-  *r_y = co[1];
+  r_x = co[0];
+  r_y = co[1];
 }
 
 void ED_mask_point_pos__reverse(
-    ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y)
+    ScrArea *area, const ARegion *region, float x, float y, float &r_x, float &r_y)
 {
   float co[2];
 
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
+        SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
         co[0] = x;
         co[1] = y;
-        BKE_mask_coord_to_movieclip(sc->clip, &sc->user, co, co);
-        ED_clip_point_stable_pos__reverse(sc, region, co, co);
+        BKE_mask_coord_to_movieclip(*sc.clip, &sc.user, co, co);
+        ED_clip_point_stable_pos__reverse(sc, *region, co, co);
         break;
       }
       case SPACE_SEQ:
         zero_v2(co); /* MASKTODO */
         break;
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
         co[0] = x;
         co[1] = y;
-        BKE_mask_coord_to_image(sima->image, &sima->iuser, co, co);
-        ED_image_point_pos__reverse(sima, region, co, co);
+        BKE_mask_coord_to_image(sima.image, &sima.iuser, co, co);
+        ED_image_point_pos__reverse(sima, *region, co, co);
         break;
       }
       default:
@@ -596,17 +597,17 @@ void ED_mask_point_pos__reverse(
     zero_v2(co);
   }
 
-  *r_x = co[0];
-  *r_y = co[1];
+  r_x = co[0];
+  r_y = co[1];
 }
 
-static void handle_position_for_minmax(const MaskSplinePoint *point,
+static void handle_position_for_minmax(const MaskSplinePoint &point,
                                        eMaskWhichHandle which_handle,
                                        bool handles_as_knot,
                                        float r_handle[2])
 {
   if (handles_as_knot) {
-    copy_v2_v2(r_handle, point->bezt.vec[1]);
+    copy_v2_v2(r_handle, point.bezt.vec[1]);
     return;
   }
   BKE_mask_point_handle(point, which_handle, r_handle);
@@ -618,7 +619,7 @@ bool ED_mask_selected_minmax(const bContext *C,
                              const bool handles_as_knot,
                              const bool handles_as_knot_selected_only)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   Mask *mask = CTX_data_edit_mask(C);
 
   bool ok = false;
@@ -630,25 +631,25 @@ bool ED_mask_selected_minmax(const bContext *C,
   /* Use evaluated mask to take animation into account.
    * The animation of splines is not "flushed" back to original, so need to explicitly
    * use evaluated data-block here. */
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, mask);
 
   INIT_MINMAX2(min, max);
-  for (MaskLayer &mask_layer : mask_eval->masklayers) {
+  for (MaskLayer &mask_layer : mask_eval.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
     for (MaskSpline &spline : mask_layer.splines) {
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(&spline);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
       for (int i = 0; i < spline.tot_point; i++) {
-        const MaskSplinePoint *point = &spline.points[i];
-        const MaskSplinePoint *deform_point = &points_array[i];
-        const BezTriple *bezt = &point->bezt;
+        const MaskSplinePoint &point = spline.points[i];
+        const MaskSplinePoint &deform_point = points_array[i];
+        const BezTriple &bezt = point.bezt;
         float handle[2];
         if (!BKE_mask_point_selected(point)) {
           continue;
         }
-        if (bezt->f2 & SELECT || handles_as_knot_selected_only) {
-          minmax_v2v2_v2(min, max, deform_point->bezt.vec[1]);
+        if (bezt.f2 & SELECT || handles_as_knot_selected_only) {
+          minmax_v2v2_v2(min, max, deform_point.bezt.vec[1]);
           ok = true;
           continue;
         }
@@ -660,13 +661,13 @@ bool ED_mask_selected_minmax(const bContext *C,
           ok = true;
         }
         else {
-          if ((bezt->f1 & SELECT) && (bezt->h1 != HD_VECT)) {
+          if ((bezt.f1 & SELECT) && (bezt.h1 != HD_VECT)) {
             handle_position_for_minmax(
                 deform_point, MASK_WHICH_HANDLE_LEFT, handles_as_knot, handle);
             minmax_v2v2_v2(min, max, handle);
             ok = true;
           }
-          if ((bezt->f3 & SELECT) && (bezt->h2 != HD_VECT)) {
+          if ((bezt.f3 & SELECT) && (bezt.h2 != HD_VECT)) {
             handle_position_for_minmax(
                 deform_point, MASK_WHICH_HANDLE_RIGHT, handles_as_knot, handle);
             minmax_v2v2_v2(min, max, handle);
@@ -709,12 +710,12 @@ void ED_mask_center_from_pivot_ex(const bContext *C,
 /** \name Generic 2D View Queries
  * \{ */
 
-void ED_mask_get_size(ScrArea *area, int *r_width, int *r_height)
+void ED_mask_get_size(ScrArea *area, int &r_width, int &r_height)
 {
   if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
+        const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
         ED_space_clip_get_size(sc, r_width, r_height);
         break;
       }
@@ -724,127 +725,130 @@ void ED_mask_get_size(ScrArea *area, int *r_width, int *r_height)
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_space_image_get_size(sima, r_width, r_height);
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_space_image_get_size(sima, &r_width, &r_height);
         break;
       }
       default:
         /* possible other spaces from which mask editing is available */
         BLI_assert(0);
-        *r_width = 0;
-        *r_height = 0;
+        r_width = 0;
+        r_height = 0;
         break;
     }
   }
   else {
     BLI_assert(0);
-    *r_width = 0;
-    *r_height = 0;
+    r_width = 0;
+    r_height = 0;
   }
 }
 
-void ED_mask_zoom(ScrArea *area, ARegion *region, float *r_zoomx, float *r_zoomy)
+void ED_mask_zoom(ScrArea *area, const ARegion *region, float &r_zoomx, float &r_zoomy)
 {
   if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-        ED_space_clip_get_zoom(sc, region, r_zoomx, r_zoomy);
+        const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+        ED_space_clip_get_zoom(sc, *region, r_zoomx, r_zoomy);
         break;
       }
       case SPACE_SEQ: {
-        *r_zoomx = *r_zoomy = 1.0f;
+        r_zoomx = r_zoomy = 1.0f;
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_space_image_get_zoom(sima, region, r_zoomx, r_zoomy);
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_space_image_get_zoom(sima, *region, r_zoomx, r_zoomy);
         break;
       }
       default:
         /* possible other spaces from which mask editing is available */
         BLI_assert(0);
-        *r_zoomx = *r_zoomy = 1.0f;
+        r_zoomx = r_zoomy = 1.0f;
         break;
     }
   }
   else {
     BLI_assert(0);
-    *r_zoomx = *r_zoomy = 1.0f;
+    r_zoomx = r_zoomy = 1.0f;
   }
 }
 
-void ED_mask_get_aspect(ScrArea *area, ARegion * /*region*/, float *r_aspx, float *r_aspy)
+void ED_mask_get_aspect(ScrArea *area, const ARegion * /*region*/, float &r_aspx, float &r_aspy)
 {
   if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
+        const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
         ED_space_clip_get_aspect(sc, r_aspx, r_aspy);
         break;
       }
       case SPACE_SEQ: {
-        *r_aspx = *r_aspy = 1.0f; /* MASKTODO - render aspect? */
+        r_aspx = r_aspy = 1.0f; /* MASKTODO - render aspect? */
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-        ED_space_image_get_aspect(sima, r_aspx, r_aspy);
+        const SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+        ED_space_image_get_aspect(sima, &r_aspx, &r_aspy);
         break;
       }
       default:
         /* possible other spaces from which mask editing is available */
         BLI_assert(0);
-        *r_aspx = *r_aspy = 1.0f;
+        r_aspx = r_aspy = 1.0f;
         break;
     }
   }
   else {
     BLI_assert(0);
-    *r_aspx = *r_aspy = 1.0f;
+    r_aspx = r_aspy = 1.0f;
   }
 }
 
-void ED_mask_pixelspace_factor(ScrArea *area, ARegion *region, float *r_scalex, float *r_scaley)
+void ED_mask_pixelspace_factor(ScrArea *area,
+                               const ARegion *region,
+                               float &r_scalex,
+                               float &r_scaley)
 {
   if (area && area->spacedata.first_) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
+        const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
         float aspx, aspy;
 
-        ui::view2d_scale_get(&region->v2d, r_scalex, r_scaley);
-        ED_space_clip_get_aspect(sc, &aspx, &aspy);
+        ui::view2d_scale_get(region->v2d, &r_scalex, &r_scaley);
+        ED_space_clip_get_aspect(sc, aspx, aspy);
 
-        *r_scalex *= aspx;
-        *r_scaley *= aspy;
+        r_scalex *= aspx;
+        r_scaley *= aspy;
         break;
       }
       case SPACE_SEQ: {
-        *r_scalex = *r_scaley = 1.0f; /* MASKTODO? */
+        r_scalex = r_scaley = 1.0f; /* MASKTODO? */
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+        const SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
         float aspx, aspy;
 
-        ui::view2d_scale_get(&region->v2d, r_scalex, r_scaley);
+        ui::view2d_scale_get(region->v2d, &r_scalex, &r_scaley);
         ED_space_image_get_aspect(sima, &aspx, &aspy);
 
-        *r_scalex *= aspx;
-        *r_scaley *= aspy;
+        r_scalex *= aspx;
+        r_scaley *= aspy;
         break;
       }
       default:
         /* possible other spaces from which mask editing is available */
         BLI_assert(0);
-        *r_scalex = *r_scaley = 1.0f;
+        r_scalex = r_scaley = 1.0f;
         break;
     }
   }
   else {
     BLI_assert(0);
-    *r_scalex = *r_scaley = 1.0f;
+    r_scalex = r_scaley = 1.0f;
   }
 }
 
@@ -853,8 +857,8 @@ void ED_mask_cursor_location_get(ScrArea *area, float cursor[2])
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP: {
-        SpaceClip *space_clip = area->spacedata.first_as<SpaceClip>();
-        copy_v2_v2(cursor, space_clip->cursor);
+        const SpaceClip &space_clip = *area->spacedata.first_as<SpaceClip>();
+        copy_v2_v2(cursor, space_clip.cursor);
         break;
       }
       case SPACE_SEQ: {
@@ -862,8 +866,8 @@ void ED_mask_cursor_location_get(ScrArea *area, float cursor[2])
         break;
       }
       case SPACE_IMAGE: {
-        SpaceImage *space_image = area->spacedata.first_as<SpaceImage>();
-        copy_v2_v2(cursor, space_image->cursor);
+        const SpaceImage &space_image = *area->spacedata.first_as<SpaceImage>();
+        copy_v2_v2(cursor, space_image.cursor);
         break;
       }
       default:

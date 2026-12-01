@@ -90,7 +90,7 @@ Alembic::Abc::OObject ABCCurveWriter::get_alembic_object() const
   return abc_curve_;
 }
 
-Alembic::Abc::OCompoundProperty ABCCurveWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCCurveWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props(abc_curve_schema_);
 }
@@ -102,9 +102,9 @@ void ABCCurveWriter::do_write(HierarchyContext &context)
 
   switch (context.object->type) {
     case OB_CURVES_LEGACY: {
-      const Curve *legacy_curve = id_cast<Curve *>(context.object->data);
+      const Curve &legacy_curve = *id_cast<Curve *>(context.object->data);
       converted_curves = std::unique_ptr<Curves, std::function<void(Curves *)>>(
-          bke::curve_legacy_to_curves(*legacy_curve), [](Curves *c) { BKE_id_free(nullptr, c); });
+          bke::curve_legacy_to_curves(legacy_curve), [](Curves *c) { BKE_id_free(nullptr, c); });
       curves_id = converted_curves.get();
       break;
     }
@@ -286,7 +286,7 @@ void ABCCurveWriter::do_write(HierarchyContext &context)
     sample.setVelocities(velocities);
   }
 
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   sample.setSelfBounds(bounding_box_);
   abc_curve_schema_.set(sample);
 
@@ -346,7 +346,7 @@ Mesh *ABCCurveMeshWriter::get_export_mesh(Object *object_eval, bool &r_needsfree
 {
   switch (object_eval->type) {
     case OB_CURVES_LEGACY: {
-      Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object_eval);
+      Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*object_eval);
       if (mesh_eval != nullptr) {
         /* Mesh_eval only exists when generative modifiers are in use. */
         r_needsfree = false;
@@ -354,13 +354,13 @@ Mesh *ABCCurveMeshWriter::get_export_mesh(Object *object_eval, bool &r_needsfree
       }
 
       r_needsfree = true;
-      return BKE_mesh_new_nomain_from_curve(object_eval);
+      return &BKE_mesh_new_nomain_from_curve(*object_eval);
     }
 
     case OB_CURVES: {
-      Curves *curves = id_cast<Curves *>(object_eval->data);
+      const Curves &curves = *id_cast<Curves *>(object_eval->data);
       r_needsfree = true;
-      return bke::curve_to_wire_mesh(curves->geometry.wrap());
+      return bke::curve_to_wire_mesh(curves.geometry.wrap());
     }
     default:
       break;

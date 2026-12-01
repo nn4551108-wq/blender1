@@ -44,31 +44,31 @@ static void init_data(ModifierData *md)
 }
 static void free_data(ModifierData *md)
 {
-  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
+  ParticleSystemModifierData &psmd = *reinterpret_cast<ParticleSystemModifierData *>(md);
 
-  if (psmd->mesh_final) {
-    BKE_id_free(nullptr, psmd->mesh_final);
-    psmd->mesh_final = nullptr;
-    if (psmd->mesh_original) {
-      BKE_id_free(nullptr, psmd->mesh_original);
-      psmd->mesh_original = nullptr;
+  if (psmd.mesh_final) {
+    BKE_id_free(nullptr, psmd.mesh_final);
+    psmd.mesh_final = nullptr;
+    if (psmd.mesh_original) {
+      BKE_id_free(nullptr, psmd.mesh_original);
+      psmd.mesh_original = nullptr;
     }
   }
-  psmd->totdmvert = psmd->totdmedge = psmd->totdmface = 0;
+  psmd.totdmvert = psmd.totdmedge = psmd.totdmface = 0;
 
   /* ed::object::modifier_remove may have freed this first before calling
    * BKE_modifier_free (which calls this function) */
-  if (psmd->psys) {
-    psmd->psys->flag |= PSYS_DELETE;
+  if (psmd.psys) {
+    psmd.psys->flag |= PSYS_DELETE;
   }
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
 #if 0
   const ParticleSystemModifierData *psmd = (const ParticleSystemModifierData *)md;
 #endif
-  ParticleSystemModifierData *tpsmd = reinterpret_cast<ParticleSystemModifierData *>(target);
+  ParticleSystemModifierData &tpsmd = reinterpret_cast<ParticleSystemModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
@@ -77,35 +77,35 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
    * code has to be called then to ensure proper remapping of that pointer. See e.g.
    * `BKE_object_copy_particlesystems` or `BKE_object_copy_modifier`. */
 
-  tpsmd->mesh_final = nullptr;
-  tpsmd->mesh_original = nullptr;
-  tpsmd->totdmvert = tpsmd->totdmedge = tpsmd->totdmface = 0;
+  tpsmd.mesh_final = nullptr;
+  tpsmd.mesh_original = nullptr;
+  tpsmd.totdmvert = tpsmd.totdmedge = tpsmd.totdmface = 0;
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
+  const ParticleSystemModifierData &psmd = *reinterpret_cast<ParticleSystemModifierData *>(md);
 
-  psys_emitter_customdata_mask(psmd->psys, r_cddata_masks);
+  psys_emitter_customdata_mask(*psmd.psys, r_cddata_masks);
 }
 
 /* saves the current emitter state for a particle system and calculates particles */
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
   ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
   ParticleSystem *psys = nullptr;
 
-  if (ctx->object->particlesystem.first()) {
+  if (ctx.object->particlesystem.first()) {
     psys = psmd->psys;
   }
   else {
     return;
   }
 
-  if (!psys_check_enabled(ctx->object, psys, (ctx->flag & MOD_APPLY_RENDER) != 0)) {
+  if (!psys_check_enabled(ctx.object, *psys, (ctx.flag & MOD_APPLY_RENDER) != 0)) {
     return;
   }
 
@@ -134,7 +134,7 @@ static void deform_verts(ModifierData *md,
      * edit mode anyway.
      * Could in theory be an issue when everything is done in a script, but then solution is
      * not known to me. */
-    if (ctx->object->mode != OB_MODE_PARTICLE_EDIT) {
+    if (ctx.object->mode != OB_MODE_PARTICLE_EDIT) {
       psys->recalc |= ID_RECALC_PSYS_RESET;
     }
   }
@@ -144,23 +144,23 @@ static void deform_verts(ModifierData *md,
   psmd->mesh_final->vert_positions_for_write().copy_from(positions);
   psmd->mesh_final->tag_positions_changed();
 
-  BKE_mesh_tessface_ensure(psmd->mesh_final);
+  BKE_mesh_tessface_ensure(*psmd->mesh_final);
 
   if (!psmd->mesh_final->runtime->deformed_only) {
     /* Get the original mesh from the object, this is what the particles
      * are attached to so in case of non-deform modifiers we need to remap
      * them to the final mesh (typically subdivision surfaces). */
-    Mesh *mesh_original = nullptr;
+    const Mesh *mesh_original = nullptr;
 
-    if (ctx->object->type == OB_MESH) {
-      if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ctx->object))) {
+    if (ctx.object->type == OB_MESH) {
+      if (const BMesh *bm = BKE_editmesh_bmesh_get(*DEG_get_original(ctx.object))) {
         /* In edit mode get directly from the edit mesh. */
-        psmd->mesh_original = BKE_mesh_from_bmesh_for_eval_nomain(
-            const_cast<BMesh *>(bm), nullptr, mesh);
+        psmd->mesh_original = &BKE_mesh_from_bmesh_for_eval_nomain(
+            *const_cast<BMesh *>(bm), nullptr, *mesh);
       }
       else {
         /* Otherwise get regular mesh. */
-        mesh_original = id_cast<Mesh *>(ctx->object->data);
+        mesh_original = id_cast<Mesh *>(ctx.object->data);
       }
     }
     else {
@@ -174,7 +174,7 @@ static void deform_verts(ModifierData *md,
       psmd->mesh_original = BKE_mesh_copy_for_eval(*mesh_original);
     }
 
-    BKE_mesh_tessface_ensure(psmd->mesh_original);
+    BKE_mesh_tessface_ensure(*psmd->mesh_original);
   }
 
   /* Report change in mesh structure.
@@ -192,20 +192,20 @@ static void deform_verts(ModifierData *md,
   psmd->totdmface = psmd->mesh_final->totface_legacy;
 
   {
-    Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
+    Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
     psmd->flag &= ~eParticleSystemFlag_psys_updated;
     particle_system_update(
-        ctx->depsgraph, scene, ctx->object, psys, (ctx->flag & MOD_APPLY_RENDER) != 0);
+        ctx.depsgraph, scene, *ctx.object, psys, (ctx.flag & MOD_APPLY_RENDER) != 0);
     psmd->flag |= eParticleSystemFlag_psys_updated;
   }
 
-  if (DEG_is_active(ctx->depsgraph)) {
-    Object *object_orig = DEG_get_original(ctx->object);
+  if (DEG_is_active(ctx.depsgraph)) {
+    const Object &object_orig = *DEG_get_original(ctx.object);
     ModifierData *md_orig = BKE_modifiers_findby_name(object_orig, psmd->modifier.name);
     BLI_assert(md_orig != nullptr);
-    ParticleSystemModifierData *psmd_orig = reinterpret_cast<ParticleSystemModifierData *>(
+    ParticleSystemModifierData &psmd_orig = *reinterpret_cast<ParticleSystemModifierData *>(
         md_orig);
-    psmd_orig->flag = psmd->flag;
+    psmd_orig.flag = psmd->flag;
   }
 }
 
@@ -214,15 +214,15 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  Object *ob = static_cast<Object *>(ob_ptr.data);
-  ModifierData *md = static_cast<ModifierData *>(ptr->data);
-  ParticleSystem *psys = (reinterpret_cast<ParticleSystemModifierData *>(md))->psys;
+  const Object &ob = *static_cast<Object *>(ob_ptr.data);
+  ModifierData *md = static_cast<ModifierData *>(ptr.data);
+  const ParticleSystem *psys = (reinterpret_cast<ParticleSystemModifierData *>(md))->psys;
 
   layout.label(RPT_("Settings are inside the Particles tab"), ICON_NONE);
 
-  if (!(ob->mode & OB_MODE_PARTICLE_EDIT)) {
+  if (!(ob.mode & OB_MODE_PARTICLE_EDIT)) {
     if (ELEM(psys->part->ren_as, PART_DRAW_GR, PART_DRAW_OB)) {
       layout.op("OBJECT_OT_duplicates_make_real",
                 CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Make Instances Real"),
@@ -238,21 +238,21 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_ParticleSystem, panel_draw);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
+  ParticleSystemModifierData &psmd = reinterpret_cast<ParticleSystemModifierData &>(md);
 
-  psmd->mesh_final = nullptr;
-  psmd->mesh_original = nullptr;
+  psmd.mesh_final = nullptr;
+  psmd.mesh_original = nullptr;
   /* This is written as part of ob->particlesystem. */
-  BLO_read_struct(reader, ParticleSystem, &psmd->psys);
-  psmd->flag &= ~eParticleSystemFlag_psys_updated;
-  psmd->flag |= eParticleSystemFlag_file_loaded;
+  BLO_read_struct(reader, ParticleSystem, &psmd.psys);
+  psmd.flag &= ~eParticleSystemFlag_psys_updated;
+  psmd.flag |= eParticleSystemFlag_file_loaded;
 }
 
 ModifierTypeInfo modifierType_ParticleSystem = {

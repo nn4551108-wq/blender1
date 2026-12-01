@@ -128,14 +128,14 @@ static NSImage *generate_nsimage_for_file(const char *src_blend_path, NSError *e
 
   /* Extract thumbnail from file. */
   blender::Thumbnail thumb;
-  blender::eThumbStatus err = blendthumb_create_thumb_from_file(file_content, &thumb);
+  blender::eThumbStatus err = blendthumb_create_thumb_from_file(file_content, thumb);
   if (err != blender::BT_OK) {
     error = create_nserror_from_string(@"Failed to create thumbnail from file");
     return nil;
   }
 
   std::optional<blender::Vector<uint8_t>> png_buf_opt = blendthumb_create_png_data_from_thumb(
-      &thumb);
+      thumb);
   if (!png_buf_opt) {
     error = create_nserror_from_string(@"Failed to create png data from thumbnail");
     return nil;

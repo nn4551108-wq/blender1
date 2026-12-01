@@ -221,7 +221,7 @@ BLI_NOINLINE static void calculate_uvs(const int verts_x,
   });
 }
 
-Mesh *create_grid_mesh(const int verts_x,
+Mesh &create_grid_mesh(const int verts_x,
                        const int verts_y,
                        const float size_x,
                        const float size_y,
@@ -235,16 +235,16 @@ Mesh *create_grid_mesh(const int verts_x,
   const int faces_num = edges_x * edges_y;
   const int corners_num = faces_num * 4;
 
-  Mesh *mesh = BKE_mesh_new_nomain(verts_num, edges_num, faces_num, corners_num);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-  bke::mesh_smooth_set(*mesh, false);
+  Mesh &mesh = BKE_mesh_new_nomain(verts_num, edges_num, faces_num, corners_num);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  bke::mesh_smooth_set(mesh, false);
 
   bke::SpanAttributeWriter<float2> uv_attribute;
   if (uv_map_id && faces_num != 0) {
-    uv_attribute = mesh->attributes_for_write().lookup_or_add_for_write_only_span<float2>(
+    uv_attribute = mesh.attributes_for_write().lookup_or_add_for_write_only_span<float2>(
         *uv_map_id, bke::AttrDomain::Corner);
   }
 
@@ -256,7 +256,7 @@ Mesh *create_grid_mesh(const int verts_x,
   threading::memory_bandwidth_bound_task(bytes_touched, [&]() {
     threading::parallel_invoke(
         use_threading,
-        [&]() { offset_indices::fill_constant_group_size(4, 0, mesh->face_offsets_for_write()); },
+        [&]() { offset_indices::fill_constant_group_size(4, 0, mesh.face_offsets_for_write()); },
         [&]() { calculate_positions(verts_x, verts_y, size_x, size_y, positions); },
         [&]() { calculate_y_edges(verts_x, verts_y, edges); },
         [&]() { calculate_x_edges(verts_x, verts_y, edges); },
@@ -273,15 +273,15 @@ Mesh *create_grid_mesh(const int verts_x,
   }
 
   if (verts_x > 1 || verts_y > 1) {
-    mesh->tag_loose_verts_none();
+    mesh.tag_loose_verts_none();
   }
   if (verts_x > 1 && verts_y > 1) {
-    mesh->tag_loose_edges_none();
+    mesh.tag_loose_edges_none();
   }
-  mesh->tag_overlapping_none();
+  mesh.tag_overlapping_none();
 
   const float3 bounds = float3(size_x * 0.5f, size_y * 0.5f, 0.0f);
-  mesh->bounds_set_eager({-bounds, bounds});
+  mesh.bounds_set_eager({-bounds, bounds});
 
   return mesh;
 }

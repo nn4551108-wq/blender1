@@ -177,44 +177,44 @@ struct SoundRuntime {
 
 }  // namespace bke
 
-static void sound_free_audio(bSound *sound);
+static void sound_free_audio(bSound &sound);
 
-static void sound_init_runtime(bSound *sound)
+static void sound_init_runtime(bSound &sound)
 {
-  sound->runtime = MEM_new<bke::SoundRuntime>(__func__);
-  BLI_spin_init(&sound->runtime->spinlock);
+  sound.runtime = MEM_new<bke::SoundRuntime>(__func__);
+  BLI_spin_init(&sound.runtime->spinlock);
 }
 
 #ifdef WITH_AUDASPACE
 static void sound_runtime_generation_replace(
-    bSound *sound, std::shared_ptr<bke::SoundRuntimeGeneration> generation)
+    bSound &sound, std::shared_ptr<bke::SoundRuntimeGeneration> generation)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
+  bke::SoundRuntime &runtime = *sound.runtime;
   std::shared_ptr<bke::SoundRuntimeGeneration> old_generation;
   {
-    std::lock_guard lock{runtime->generation_mutex};
-    old_generation = std::move(runtime->generation);
-    runtime->generation = std::move(generation);
+    std::lock_guard lock{runtime.generation_mutex};
+    old_generation = std::move(runtime.generation);
+    runtime.generation = std::move(generation);
   }
 }
 
 static std::shared_ptr<bke::SoundRuntimeGeneration> sound_runtime_generation_get(
     const bSound &sound)
 {
-  bke::SoundRuntime *runtime = sound.runtime;
-  std::lock_guard lock{runtime->generation_mutex};
-  return runtime->generation;
+  bke::SoundRuntime &runtime = *sound.runtime;
+  std::lock_guard lock{runtime.generation_mutex};
+  return runtime.generation;
 }
 #endif
 
-static void sound_free_waveform(bSound *sound)
+static void sound_free_waveform(bSound &sound)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
-  if (!flag_is_set(runtime->tags, bke::SoundTags::WaveformNoReload)) {
-    MEM_SAFE_DELETE(runtime->waveform);
+  bke::SoundRuntime &runtime = *sound.runtime;
+  if (!flag_is_set(runtime.tags, bke::SoundTags::WaveformNoReload)) {
+    MEM_SAFE_DELETE(runtime.waveform);
   }
   /* This tag is only valid once. */
-  runtime->tags &= ~bke::SoundTags::WaveformNoReload;
+  runtime.tags &= ~bke::SoundTags::WaveformNoReload;
 }
 
 static void sound_copy_data(Main * /*bmain*/,
@@ -223,14 +223,14 @@ static void sound_copy_data(Main * /*bmain*/,
                             const ID *id_src,
                             const int /*flag*/)
 {
-  bSound *sound_dst = id_cast<bSound *>(id_dst);
-  const bSound *sound_src = id_cast<const bSound *>(id_src);
+  bSound &sound_dst = *id_cast<bSound *>(id_dst);
+  const bSound &sound_src = *id_cast<const bSound *>(id_src);
 
   /* Just to be sure, should not have any value actually after reading time. */
-  sound_dst->newpackedfile = nullptr;
+  sound_dst.newpackedfile = nullptr;
 
-  if (sound_src->packedfile != nullptr) {
-    sound_dst->packedfile = BKE_packedfile_duplicate(sound_src->packedfile);
+  if (sound_src.packedfile != nullptr) {
+    sound_dst.packedfile = BKE_packedfile_duplicate(*sound_src.packedfile);
   }
 
   sound_init_runtime(sound_dst);
@@ -238,18 +238,18 @@ static void sound_copy_data(Main * /*bmain*/,
 
 static void sound_free_data(ID *id)
 {
-  bSound *sound = id_cast<bSound *>(id);
+  bSound &sound = *id_cast<bSound *>(id);
 
-  if (sound->packedfile) {
-    BKE_packedfile_free(sound->packedfile);
-    sound->packedfile = nullptr;
+  if (sound.packedfile) {
+    BKE_packedfile_free(sound.packedfile);
+    sound.packedfile = nullptr;
   }
 
-  if (sound->runtime) {
+  if (sound.runtime) {
     sound_free_audio(sound);
     sound_free_waveform(sound);
-    BLI_spin_end(&sound->runtime->spinlock);
-    MEM_delete(sound->runtime);
+    BLI_spin_end(&sound.runtime->spinlock);
+    MEM_delete(sound.runtime);
   }
 }
 
@@ -257,21 +257,21 @@ static void sound_foreach_cache(ID *id,
                                 IDTypeForeachCacheFunctionCallback function_callback,
                                 void *user_data)
 {
-  bSound *sound = id_cast<bSound *>(id);
+  bSound &sound = *id_cast<bSound *>(id);
   IDCacheKey key = {id->session_uid, 1};
-  function_callback(id, &key, reinterpret_cast<void **>(&sound->runtime->waveform), 0, user_data);
+  function_callback(id, key, reinterpret_cast<void **>(&sound.runtime->waveform), 0, user_data);
 }
 
 static void sound_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  bSound *sound = id_cast<bSound *>(id);
-  if (sound->packedfile != nullptr && (bpath_data->flag & BKE_BPATH_FOREACH_PATH_SKIP_PACKED) != 0)
+  bSound &sound = *id_cast<bSound *>(id);
+  if (sound.packedfile != nullptr && (bpath_data->flag & BKE_BPATH_FOREACH_PATH_SKIP_PACKED) != 0)
   {
     return;
   }
 
   /* FIXME: This does not check for empty path... */
-  BKE_bpath_foreach_path_fixed_process(bpath_data, sound->filepath);
+  BKE_bpath_foreach_path_fixed_process(*bpath_data, sound.filepath);
 }
 
 static void sound_blend_write(BlendWriter *writer, ID *id, const void *id_address)
@@ -289,21 +289,21 @@ static void sound_blend_write(BlendWriter *writer, ID *id, const void *id_addres
 
   /* write LibData */
   writer->write_id_struct(id_address, sound);
-  BKE_id_blend_write(writer, &sound->id);
+  BKE_id_blend_write(*writer, sound->id);
 
-  BKE_packedfile_blend_write(writer, sound->packedfile);
+  BKE_packedfile_blend_write(*writer, sound->packedfile);
 }
 
 static void sound_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  bSound *sound = id_cast<bSound *>(id);
+  bSound &sound = *id_cast<bSound *>(id);
   sound_init_runtime(sound);
-  if (BLO_read_data_is_undo(reader)) {
-    sound->runtime->tags |= bke::SoundTags::WaveformNoReload;
+  if (BLO_read_data_is_undo(*reader)) {
+    sound.runtime->tags |= bke::SoundTags::WaveformNoReload;
   }
 
-  BKE_packedfile_blend_read(reader, &sound->packedfile, sound->filepath);
-  BKE_packedfile_blend_read(reader, &sound->newpackedfile, sound->filepath);
+  BKE_packedfile_blend_read(*reader, &sound.packedfile, sound.filepath);
+  BKE_packedfile_blend_read(*reader, &sound.newpackedfile, sound.filepath);
 }
 
 IDTypeInfo IDType_ID_SO = {
@@ -345,7 +345,7 @@ IDTypeInfo IDType_ID_SO = {
 static char **audio_device_names = nullptr;
 #endif
 
-BLI_INLINE void sound_verify_evaluated_id(const ID *id)
+BLI_INLINE void sound_verify_evaluated_id(const ID &id)
 {
   UNUSED_VARS_NDEBUG(id);
   /* This is a bit tricky and not quite reliable, but good enough check.
@@ -361,7 +361,7 @@ BLI_INLINE void sound_verify_evaluated_id(const ID *id)
    *
    * NOTE: We consider ID evaluated if ANY of those flags is set. We do NOT require ALL of them.
    */
-  BLI_assert(id->tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_NO_MAIN));
+  BLI_assert(id.tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_NO_MAIN));
 }
 
 bSound *BKE_sound_new_file(Main *bmain, const char *filepath, short stream_index)
@@ -375,12 +375,12 @@ bSound *BKE_sound_new_file(Main *bmain, const char *filepath, short stream_index
 
   sound = static_cast<bSound *>(BKE_libblock_alloc(bmain, ID_SO, BLI_path_basename(filepath), 0));
   STRNCPY(sound->filepath, filepath);
-  sound_init_runtime(sound);
+  sound_init_runtime(*sound);
   sound->stream_index = stream_index;
 
   /* Extract sound specs for bSound */
   SoundInfo info;
-  bool success = BKE_sound_info_get(bmain, sound, &info);
+  bool success = BKE_sound_info_get(bmain, *sound, info);
   if (success) {
     sound->samplerate = info.specs.samplerate;
     sound->audio_channels = info.specs.channels;
@@ -419,10 +419,10 @@ bSound *BKE_sound_new_file_exists(Main *bmain, const char *filepath, short strea
   return sound_new_file_exists_ex(bmain, filepath, stream_index);
 }
 
-void BKE_sound_invalidate_scene_audio_animation_cache(Scene *scene)
+void BKE_sound_invalidate_scene_audio_animation_cache(Scene &scene)
 {
-  BLI_assert(DEG_is_evaluated(scene));
-  scene->runtime->audio.animation_cache_dirty = true;
+  BLI_assert(DEG_is_evaluated(&scene));
+  scene.runtime->audio.animation_cache_dirty = true;
 }
 
 int BKE_sound_scene_audio_frame(const Depsgraph *depsgraph, const Scene *scene)
@@ -444,28 +444,28 @@ static Scene *sound_original_scene(const Scene *scene)
 
 static void sound_reset_scene_audio_animation_no_lock(Scene *scene);
 static void sound_reset_scene_audio_animation(Scene *scene);
-static void sound_update_scene_objects(Depsgraph *depsgraph, Scene *scene);
-static void sound_discard_scene_audio_animation_cache(Depsgraph *depsgraph, Scene *scene);
-static bool sound_entry_sound_range(const Scene *scene,
+static void sound_update_scene_objects(Depsgraph *depsgraph, Scene &scene);
+static void sound_discard_scene_audio_animation_cache(Depsgraph *depsgraph, Scene &scene);
+static bool sound_entry_sound_range(const Scene &scene,
                                     const AUD_SequenceEntry &entry,
                                     double begin,
                                     double end,
                                     double &r_sound_begin,
                                     double &r_sound_end);
 
-static bool sound_scene_strip_uses_sequencer(const Strip *strip)
+static bool sound_scene_strip_uses_sequencer(const Strip &strip)
 {
-  return strip->type == STRIP_TYPE_SCENE && strip->scene != nullptr &&
-         (strip->flag & SEQ_SCENE_STRIPS) && strip->scene->ed != nullptr;
+  return strip.type == STRIP_TYPE_SCENE && strip.scene != nullptr &&
+         (strip.flag & SEQ_SCENE_STRIPS) && strip.scene->ed != nullptr;
 }
 
-static bool sound_strip_has_audio(const Strip *strip)
+static bool sound_strip_has_audio(const Strip &strip)
 {
-  if (strip->type == STRIP_TYPE_SOUND) {
-    return strip->sound != nullptr;
+  if (strip.type == STRIP_TYPE_SOUND) {
+    return strip.sound != nullptr;
   }
-  if (strip->type == STRIP_TYPE_SCENE) {
-    return strip->scene != nullptr;
+  if (strip.type == STRIP_TYPE_SCENE) {
+    return strip.scene != nullptr;
   }
   return false;
 }
@@ -476,7 +476,7 @@ static std::optional<std::string> sound_audio_animation_path(PointerRNA &ptr, co
   if (prop == nullptr) {
     return std::nullopt;
   }
-  return RNA_path_from_ID_to_property(&ptr, prop);
+  return RNA_path_from_ID_to_property(ptr, prop);
 }
 
 enum class SoundAudioPropertyAnimation {
@@ -493,11 +493,11 @@ struct SoundSceneAnimatedPaths {
   int fcurves_num = 0;
 };
 
-static SoundSceneAnimatedPaths sound_scene_animated_paths(Scene *scene_eval)
+static SoundSceneAnimatedPaths sound_scene_animated_paths(Scene &scene_eval)
 {
-  sound_verify_evaluated_id(&scene_eval->id);
+  sound_verify_evaluated_id(scene_eval.id);
   SoundSceneAnimatedPaths paths;
-  BKE_fcurves_id_cb(&scene_eval->id, [&](ID * /*id*/, FCurve *fcurve) {
+  BKE_fcurves_id_cb(&scene_eval.id, [&](const ID * /*id*/, const FCurve *fcurve) {
     if (fcurve->driver == nullptr) {
       paths.fcurves_num++;
     }
@@ -584,18 +584,18 @@ static void sound_audio_property_classification_add(
   }
 }
 
-static Bounds<int> sound_strip_audible_frames(const Scene *scene, const Strip *strip);
+static Bounds<int> sound_strip_audible_frames(const Scene &scene, const Strip *strip);
 
 /* Classify the audio properties of the Scene and of its strips that can be heard during
  * \a frames, all strips if not given. */
 static SoundSceneAudioAnimationClassification sound_scene_audio_animation_classify(
     const SoundSceneAnimatedPaths &paths,
-    Scene *scene_eval,
+    Scene &scene_eval,
     const std::optional<Bounds<int>> &frames = std::nullopt)
 {
   SoundSceneAudioAnimationClassification classification;
 
-  PointerRNA scene_ptr = RNA_id_pointer_create(&scene_eval->id);
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene_eval.id);
   const std::optional<std::string> scene_volume_path = sound_audio_animation_path(scene_ptr,
                                                                                   "audio_volume");
   const SoundAudioPropertyAnimation scene_volume = sound_audio_property_animation(
@@ -606,12 +606,12 @@ static SoundSceneAudioAnimationClassification sound_scene_audio_animation_classi
     classification.direct_paths.add(*scene_volume_path);
   }
 
-  if (scene_eval->ed == nullptr) {
+  if (scene_eval.ed == nullptr) {
     return classification;
   }
 
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
-    if (!sound_strip_has_audio(strip) || strip->runtime == nullptr ||
+  seq::foreach_strip(scene_eval.ed->seqbase, [&](Strip *strip) {
+    if (!sound_strip_has_audio(*strip) || strip->runtime == nullptr ||
         strip->runtime->scene_sound == nullptr)
     {
       return true;
@@ -622,7 +622,7 @@ static SoundSceneAudioAnimationClassification sound_scene_audio_animation_classi
         return true;
       }
     }
-    PointerRNA strip_ptr = RNA_pointer_create_discrete(&scene_eval->id, RNA_Strip, strip);
+    PointerRNA strip_ptr = RNA_pointer_create_discrete(&scene_eval.id, RNA_Strip, strip);
 
     const std::optional<std::string> volume_path = sound_audio_animation_path(strip_ptr, "volume");
     const SoundAudioPropertyAnimation strip_volume = sound_audio_property_animation(paths,
@@ -630,8 +630,8 @@ static SoundSceneAudioAnimationClassification sound_scene_audio_animation_classi
     SoundAudioPropertyAnimation volume = strip_volume;
     std::optional<std::string> meta_volume_path;
     SoundAudioPropertyAnimation meta_volume = SoundAudioPropertyAnimation::None;
-    if (Strip *meta = seq::lookup_meta_by_strip(scene_eval->ed, strip)) {
-      PointerRNA meta_ptr = RNA_pointer_create_discrete(&scene_eval->id, RNA_Strip, meta);
+    if (Strip *meta = seq::lookup_meta_by_strip(*scene_eval.ed, strip)) {
+      PointerRNA meta_ptr = RNA_pointer_create_discrete(&scene_eval.id, RNA_Strip, meta);
       meta_volume_path = sound_audio_animation_path(meta_ptr, "volume");
       meta_volume = sound_audio_property_animation(paths, meta_volume_path);
       volume = sound_audio_property_animation_combine(volume, meta_volume);
@@ -660,25 +660,25 @@ static SoundSceneAudioAnimationClassification sound_scene_audio_animation_classi
 }
 
 static void sound_write_scene_audio_properties_at_frame(
-    Scene *scene_eval, const SoundSceneAudioProperties &properties, const int frame)
+    Scene &scene_eval, const SoundSceneAudioProperties &properties, const int frame)
 {
   if (properties.scene_volume) {
-    BKE_sound_set_scene_volume(scene_eval, scene_eval->audio.volume);
+    BKE_sound_set_scene_volume(scene_eval, scene_eval.audio.volume);
   }
-  if (scene_eval->ed == nullptr ||
+  if (scene_eval.ed == nullptr ||
       (properties.strip_volumes.is_empty() && properties.strip_pans.is_empty()))
   {
     return;
   }
 
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval.ed->seqbase, [&](const Strip *strip) {
     if (strip->runtime == nullptr || strip->runtime->scene_sound == nullptr) {
       return true;
     }
     const AUD_SequenceEntry &handle = strip->runtime->scene_sound;
     if (properties.strip_volumes.contains(handle)) {
       float volume = strip->volume;
-      if (const Strip *meta = seq::lookup_meta_by_strip(scene_eval->ed, strip)) {
+      if (const Strip *meta = seq::lookup_meta_by_strip(*scene_eval.ed, strip)) {
         volume *= meta->volume;
       }
       BKE_sound_set_scene_sound_volume_at_frame(handle, frame, volume, true);
@@ -691,34 +691,34 @@ static void sound_write_scene_audio_properties_at_frame(
 }
 
 static void sound_evaluate_scene_audio_animation(Depsgraph *depsgraph,
-                                                 Scene *scene_eval,
+                                                 Scene &scene_eval,
                                                  const float ctime,
                                                  const Set<ParsedRNAPathRef> &rna_paths)
 {
-  if (scene_eval->adt == nullptr) {
+  if (scene_eval.adt == nullptr) {
     return;
   }
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph,
                                                                                     ctime);
   BKE_animsys_evaluate_action_nla(
-      {scene_eval->id, *scene_eval->adt}, anim_eval_context, false, &rna_paths);
+      {scene_eval.id, *scene_eval.adt}, anim_eval_context, false, &rna_paths);
 }
 
-static void sound_sync_scene_audio_current_frame(Depsgraph *depsgraph, Scene *scene_eval)
+static void sound_sync_scene_audio_current_frame(Depsgraph *depsgraph, Scene &scene_eval)
 {
-  if (scene_eval->ed != nullptr) {
-    seq::eval_strips(depsgraph, scene_eval, &scene_eval->ed->seqbase);
+  if (scene_eval.ed != nullptr) {
+    seq::eval_strips(depsgraph, &scene_eval, scene_eval.ed->seqbase);
   }
   /* Speaker handles are owned by the root Scene of the depsgraph. Nested Scene speakers are also
    * present in that graph and are updated as part of the root Scene; updating them against a child
    * Scene would reassign their handles to a different Audaspace Scene. The frame-change handlers
    * are not checked, the cache is outdated or was just stored with them, and Python can't be
    * called while the audio device is locked. */
-  if (scene_eval == DEG_get_evaluated_scene(depsgraph)) {
+  if (&scene_eval == DEG_get_evaluated_scene(depsgraph)) {
     sound_update_scene_objects(depsgraph, scene_eval);
   }
   BKE_sound_set_scene_volume_at_frame(
-      scene_eval, BKE_sound_scene_audio_frame(depsgraph, scene_eval), scene_eval->audio.volume);
+      scene_eval, BKE_sound_scene_audio_frame(depsgraph, &scene_eval), scene_eval.audio.volume);
 }
 
 struct SoundAnimationBakeRequest {
@@ -892,8 +892,8 @@ static bool sound_collect_scene_audio_animation_ranges(Scene *scene_eval,
   bool success = true;
   if (DEG_is_evaluated(scene_eval) && scene_eval->ed != nullptr) {
     for (const Bounds<int> &frames : missing) {
-      seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
-        if (!sound_scene_strip_uses_sequencer(strip) || strip->runtime == nullptr ||
+      seq::foreach_strip(scene_eval->ed->seqbase, [&](Strip *strip) {
+        if (!sound_scene_strip_uses_sequencer(*strip) || strip->runtime == nullptr ||
             strip->runtime->scene_sound == nullptr)
         {
           return true;
@@ -903,7 +903,7 @@ static bool sound_collect_scene_audio_animation_ranges(Scene *scene_eval,
          * and the Scene start offset. Audaspace integrates the actual retiming pitch samples. */
         const double fps = scene_eval->frames_per_second();
         double sound_start, sound_end;
-        if (sound_entry_sound_range(scene_eval,
+        if (sound_entry_sound_range(*scene_eval,
                                     strip->runtime->scene_sound,
                                     frames.min / fps,
                                     (double(frames.max) + 1.0) / fps,
@@ -945,11 +945,11 @@ static void sound_collect_live_only_scenes(Scene *scene_eval,
   if (!DEG_is_evaluated(scene_eval) || scene_eval->ed == nullptr) {
     return;
   }
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval->ed->seqbase, [&](Strip *strip) {
     if (strip->type != STRIP_TYPE_SCENE || strip->scene == nullptr) {
       return true;
     }
-    if (!sound_scene_strip_uses_sequencer(strip)) {
+    if (!sound_scene_strip_uses_sequencer(*strip)) {
       r_live_only_scenes.add(strip->scene);
     }
     else if (sequencer_scenes.add(strip->scene)) {
@@ -980,25 +980,25 @@ static Vector<Scene *> sound_live_only_scenes_with_cache(Scene *scene_eval)
   return scenes;
 }
 
-static void sound_discard_live_only_scene_audio_animation_cache(Scene *scene_eval)
+static void sound_discard_live_only_scene_audio_animation_cache(Scene &scene_eval)
 {
-  bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   const bke::AudioAnimationWriteState old_write_state = audio.animation_write_state;
   audio.animation_write_state = bke::AudioAnimationWriteState::Normal;
-  sound_reset_scene_audio_animation(scene_eval);
-  BKE_sound_set_scene_volume(scene_eval, scene_eval->audio.volume);
+  sound_reset_scene_audio_animation(&scene_eval);
+  BKE_sound_set_scene_volume(scene_eval, scene_eval.audio.volume);
   sound_clear_scene_audio_animation_cache_state(audio);
   audio.animation_write_state = old_write_state;
 }
 
 static void sound_store_scene_audio_animation_cache(
-    Scene *scene_eval,
+    Scene &scene_eval,
     const Bounds<int> frames,
     const bool extend,
     const std::optional<uint64_t> &frame_change_handlers_hash,
     const bke::AudioAnimationCacheType cache_type)
 {
-  bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   audio.animation_cache_dirty = false;
   audio.animation_cache_type = cache_type;
   audio.animation_cache_frame_change_handlers_hash = frame_change_handlers_hash;
@@ -1010,9 +1010,9 @@ static void sound_store_scene_audio_animation_cache(
   }
 }
 
-static bool sound_animation_is_playing(Main *bmain)
+static bool sound_animation_is_playing(Main &bmain)
 {
-  for (const bScreen *screen = bmain->screens.first(); screen;
+  for (const bScreen *screen = bmain.screens.first(); screen;
        screen = static_cast<const bScreen *>(screen->id.next))
   {
     if (screen->animtimer) {
@@ -1029,7 +1029,7 @@ static bool sound_animation_pause_playback(Scene *scene_eval)
   {
     return false;
   }
-  BKE_sound_stop_scene(scene_eval);
+  BKE_sound_stop_scene(*scene_eval);
   return true;
 }
 
@@ -1063,7 +1063,7 @@ struct SoundAnimationSamples {
 };
 
 /* Frame range in which a strip can be heard, including interpolation padding. */
-static Bounds<int> sound_strip_audible_frames(const Scene *scene, const Strip *strip)
+static Bounds<int> sound_strip_audible_frames(const Scene &scene, const Strip *strip)
 {
   const Bounds<int> frames = seq::sound_bounds_get(scene, strip);
   return {frames.min - 1, frames.max + 1};
@@ -1100,20 +1100,20 @@ struct SoundPropertyValue {
   aud::AnimateablePropertyType type = aud::AP_VOLUME;
 };
 
-static void sound_collect_scene_audio_values(Scene *scene_eval,
+static void sound_collect_scene_audio_values(Scene &scene_eval,
                                              const SoundSceneAudioProperties &properties,
                                              Vector<SoundPropertyValue> &r_values)
 {
-  const AUD_Sequence &sound_scene = scene_eval->runtime->audio.sound_scene;
+  const AUD_Sequence &sound_scene = scene_eval.runtime->audio.sound_scene;
   if (properties.scene_volume && sound_scene) {
     r_values.append({std::shared_ptr<aud::AnimateableProperty>(
                          sound_scene, sound_scene->getAnimProperty(aud::AP_VOLUME)),
-                     scene_eval->audio.volume});
+                     scene_eval.audio.volume});
   }
-  if (scene_eval->ed == nullptr) {
+  if (scene_eval.ed == nullptr) {
     return;
   }
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval.ed->seqbase, [&](Strip *strip) {
     if (strip->runtime == nullptr || strip->runtime->scene_sound == nullptr) {
       return true;
     }
@@ -1125,7 +1125,7 @@ static void sound_collect_scene_audio_values(Scene *scene_eval,
     }
     const int read_start = sound_strip_audible_frames(scene_eval, strip).min - 1;
     if (volume) {
-      const Strip *meta = seq::lookup_meta_by_strip(scene_eval->ed, strip);
+      const Strip *meta = seq::lookup_meta_by_strip(*scene_eval.ed, strip);
       r_values.append({std::shared_ptr<aud::AnimateableProperty>(
                            handle, handle->getAnimProperty(aud::AP_VOLUME)),
                        strip->volume * (meta ? meta->volume : 1.0f),
@@ -1146,7 +1146,7 @@ static void sound_collect_scene_audio_values(Scene *scene_eval,
 }
 
 static void sound_collect_scene_audio_static_values(
-    Scene *scene_eval,
+    Scene &scene_eval,
     const SoundSceneAudioProperties &properties,
     Vector<std::pair<aud::AnimateableProperty *, float>> &r_values)
 {
@@ -1280,19 +1280,19 @@ static bool sound_sample_automatic_scene_audio_animation(
   }
   const int bake_end = int(buffer_frames) - 1;
 
-  const SoundSceneAnimatedPaths animated_paths = sound_scene_animated_paths(scene_eval);
+  const SoundSceneAnimatedPaths animated_paths = sound_scene_animated_paths(*scene_eval);
   /* Driven values are written for all strips when the cache is reset. */
   prepared.classification = sound_scene_audio_animation_classify(
       animated_paths,
-      scene_eval,
+      *scene_eval,
       request.reset ? std::nullopt : std::optional<Bounds<int>>({bake_start, bake_end}));
   const SoundSceneAudioProperties &direct = prepared.classification.direct;
   if (request.reset && scene_eval != DEG_get_evaluated_scene(depsgraph)) {
     /* Their evaluated values can't be written as framed values, keep them static instead. */
     sound_collect_scene_audio_static_values(
-        scene_eval, prepared.classification.driven, prepared.static_values);
+        *scene_eval, prepared.classification.driven, prepared.static_values);
     if (frame_change_handlers_hash.has_value()) {
-      sound_collect_scene_audio_static_values(scene_eval, direct, prepared.static_values);
+      sound_collect_scene_audio_static_values(*scene_eval, direct, prepared.static_values);
     }
   }
   if (frame_change_handlers_hash.has_value() || direct.is_empty()) {
@@ -1334,7 +1334,7 @@ static bool sound_sample_automatic_scene_audio_animation(
                 INT_MIN);
   }
   if (scene_eval->ed) {
-    seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+    seq::foreach_strip(scene_eval->ed->seqbase, [&](Strip *strip) {
       if (!strip->runtime || !strip->runtime->scene_sound) {
         return true;
       }
@@ -1346,10 +1346,10 @@ static bool sound_sample_automatic_scene_audio_animation(
       }
       /* Only evaluate strip properties while the strip can be heard. Changing the strip timing
        * invalidates the cache. */
-      const Bounds<int> frames = sound_strip_audible_frames(scene_eval, strip);
+      const Bounds<int> frames = sound_strip_audible_frames(*scene_eval, strip);
       PointerRNA strip_ptr = RNA_pointer_create_discrete(&scene_eval->id, RNA_Strip, strip);
       if (sample_volume) {
-        Strip *meta = seq::lookup_meta_by_strip(scene_eval->ed, strip);
+        Strip *meta = seq::lookup_meta_by_strip(*scene_eval->ed, strip);
         Vector<std::string> paths;
         std::optional<std::string> path = sound_audio_animation_path(strip_ptr, "volume");
         if (path && direct_paths.contains(*path)) {
@@ -1505,9 +1505,9 @@ static bool sound_sample_automatic_scene_audio_animation(
       }
     }
     if (!active_samples.is_empty()) {
-      BKE_scene_frame_set(scene_eval, float(frame));
+      BKE_scene_frame_set(*scene_eval, float(frame));
       sound_evaluate_scene_audio_animation(
-          depsgraph, scene_eval, BKE_scene_ctime_get(scene_eval), active_paths);
+          depsgraph, *scene_eval, BKE_scene_ctime_get(*scene_eval), active_paths);
       for (const int i : active_samples) {
         SoundAnimationSamples &samples = prepared.samples[i];
         const float multiplier = samples.multiplier ? *samples.multiplier : 1.0f;
@@ -1541,7 +1541,7 @@ static bool sound_sample_automatic_scene_audio_animation(
     }
   }
   sound_evaluate_scene_audio_animation(
-      depsgraph, scene_eval, DEG_get_ctime(depsgraph), sampled_paths);
+      depsgraph, *scene_eval, DEG_get_ctime(depsgraph), sampled_paths);
   for (const std::pair<float *, float> &current_value : current_values) {
     *current_value.first = current_value.second;
   }
@@ -1583,14 +1583,14 @@ static void sound_commit_automatic_scene_audio_animation(
     const SoundPreparedAnimation &prepared,
     const std::optional<uint64_t> &frame_change_handlers_hash)
 {
-  Scene *scene_eval = prepared.request.scene_eval;
-  bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  Scene &scene_eval = *prepared.request.scene_eval;
+  bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   /* Scenes used by Scene strips are not evaluated at their own frames, so only the graph's Scene
    * has values for its current frame. Other Scenes were written while holding the sound lock. */
-  if (prepared.request.reset && scene_eval == DEG_get_evaluated_scene(depsgraph)) {
+  if (prepared.request.reset && &scene_eval == DEG_get_evaluated_scene(depsgraph)) {
     const bke::AudioAnimationWriteState old_write_state = audio.animation_write_state;
     audio.animation_cache_dirty = true;
-    sound_reset_scene_audio_animation(scene_eval);
+    sound_reset_scene_audio_animation(&scene_eval);
     sound_write_reset_scene_audio_animation(prepared);
     audio.animation_write_state = bke::AudioAnimationWriteState::Bake;
     sound_write_scene_audio_properties_at_frame(
@@ -1628,7 +1628,7 @@ static void sound_collect_explicit_bake_scenes(Scene *scene_eval,
     return;
   }
 
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval->ed->seqbase, [&](Strip *strip) {
     if (strip->type == STRIP_TYPE_SCENE && strip->scene != nullptr) {
       sound_collect_explicit_bake_scenes(strip->scene, visited_scenes, r_scenes);
     }
@@ -1665,7 +1665,7 @@ static void sound_discard_incompatible_scene_audio_animation(
             frame_change_handlers_hash,
             frames ? frames->as_span() : audio.cached_animation_frames.as_span()))
     {
-      sound_discard_scene_audio_animation_cache(depsgraph, scene_eval_to_discard);
+      sound_discard_scene_audio_animation_cache(depsgraph, *scene_eval_to_discard);
     }
   }
   sound_animation_resume_playback(scene_eval, playback_was_playing);
@@ -1783,7 +1783,7 @@ static void sound_prepare_scene_audio_animation(Depsgraph *depsgraph,
   const bool playback_was_playing = (reset_scene || !live_only_scenes.is_empty()) &&
                                     sound_animation_pause_playback(scene_eval);
   for (Scene *live_only_scene : live_only_scenes) {
-    sound_discard_live_only_scene_audio_animation_cache(live_only_scene);
+    sound_discard_live_only_scene_audio_animation_cache(*live_only_scene);
   }
   BKE_sound_lock();
   for (const SoundPreparedAnimation &animation : prepared) {
@@ -1810,19 +1810,19 @@ static void sound_prepare_scene_audio_animation(Depsgraph *depsgraph,
  * strip, see #aud::SequenceData::getReferenceAnimProperty.
  */
 static void sound_foreach_nested_scene_frames(
-    Scene *scene_eval,
+    Scene &scene_eval,
     const double begin,
     const double end,
     Set<const Scene *> &scene_path,
     Vector<int> &reference,
     const FunctionRef<void(Scene &nested_scene_eval, Span<int> reference, Bounds<int> frames)> fn)
 {
-  if (scene_eval->ed == nullptr) {
+  if (scene_eval.ed == nullptr) {
     return;
   }
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval.ed->seqbase, [&](Strip *strip) {
     double sound_begin, sound_end;
-    if (!sound_scene_strip_uses_sequencer(strip) || !DEG_is_evaluated(strip->scene) ||
+    if (!sound_scene_strip_uses_sequencer(*strip) || !DEG_is_evaluated(strip->scene) ||
         strip->runtime == nullptr || strip->runtime->scene_sound == nullptr ||
         !sound_entry_sound_range(
             scene_eval, strip->runtime->scene_sound, begin, end, sound_begin, sound_end) ||
@@ -1840,7 +1840,7 @@ static void sound_foreach_nested_scene_frames(
       fn(*strip->scene, reference, {int(std::min(first, last + 1.0)), int(last)});
     }
     sound_foreach_nested_scene_frames(
-        strip->scene, sound_begin, sound_end, scene_path, reference, fn);
+        *strip->scene, sound_begin, sound_end, scene_path, reference, fn);
     reference.remove_last();
     scene_path.remove(strip->scene);
     return true;
@@ -1859,10 +1859,10 @@ static void sound_collect_nested_scene_evaluated_values(Scene &scene_eval,
 {
   const SoundSceneAudioAnimationClassification classification =
       sound_scene_audio_animation_classify(
-          sound_scene_animated_paths(&scene_eval), &scene_eval, frames);
-  sound_collect_scene_audio_values(&scene_eval, classification.driven, r_values);
+          sound_scene_animated_paths(scene_eval), scene_eval, frames);
+  sound_collect_scene_audio_values(scene_eval, classification.driven, r_values);
   if (has_frame_change_handlers) {
-    sound_collect_scene_audio_values(&scene_eval, classification.direct, r_values);
+    sound_collect_scene_audio_values(scene_eval, classification.direct, r_values);
   }
 }
 
@@ -1875,7 +1875,7 @@ static void sound_collect_nested_scene_evaluated_values(Scene &scene_eval,
  * the same frames during other frames of the graph's Scene, the values are stored per reference.
  */
 static void sound_foreach_nested_scene_evaluated_value(
-    Depsgraph *depsgraph,
+    const Depsgraph *depsgraph,
     const FunctionRef<void(Scene &nested_scene_eval,
                            Span<int> reference,
                            const SoundPropertyValue &value,
@@ -1889,7 +1889,7 @@ static void sound_foreach_nested_scene_evaluated_value(
   Set<const Scene *> scene_path = {scene_eval};
   Vector<int> reference;
   sound_foreach_nested_scene_frames(
-      scene_eval,
+      *scene_eval,
       begin,
       end,
       scene_path,
@@ -1937,7 +1937,7 @@ struct SoundNestedBakeValues {
  * of the first frame is interpolated with.
  */
 static void sound_write_nested_scene_bake_values(
-    Depsgraph *depsgraph,
+    const Depsgraph *depsgraph,
     const Map<std::pair<std::shared_ptr<aud::AnimateableProperty>, Vector<int>>,
               SoundNestedBakeValues> &nested_values)
 {
@@ -2243,37 +2243,37 @@ static void sound_property_write_apply(aud::AnimateableProperty &property,
 
 /* While audio of the Scene is recorded, readers of earlier frames use the state of the Sequence at
  * those frames, see #bke::SoundRecording. */
-static std::shared_ptr<bke::SoundRecording> sound_scene_recording(const Scene *scene)
+static std::shared_ptr<bke::SoundRecording> sound_scene_recording(const Scene &scene)
 {
-  return scene->runtime->audio.recording.lock();
+  return scene.runtime->audio.recording.lock();
 }
 
 /* Change the state of an entry of the Scene's Sequence that is read when mixing. */
-static void sound_entry_update(const Scene *scene,
+static void sound_entry_update(const Scene &scene,
                                const AUD_SequenceEntry &entry,
                                const FunctionRef<void(bke::SoundEntryState &state)> fn)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
   const std::shared_ptr<bke::SoundRecording> recording = sound_scene_recording(scene);
   if (!recording) {
     bke::SoundEntryState state = sound_entry_state_get(*entry);
     fn(state);
-    sound_entry_state_apply(scene->runtime->audio.sound_scene, entry, state);
+    sound_entry_state_apply(scene.runtime->audio.sound_scene, entry, state);
     return;
   }
   std::lock_guard lock(recording->state_mutex);
   bke::SoundRecordedEntry &recorded = recording->entries.lookup_or_add_cb(entry, [&]() {
     const bke::SoundEntryState state = sound_entry_state_get(*entry);
-    return bke::SoundRecordedEntry{scene->runtime->audio.sound_scene, state, state};
+    return bke::SoundRecordedEntry{scene.runtime->audio.sound_scene, state, state};
   });
   fn(recorded.state);
 }
 
-static AUD_SequenceEntry sound_entry_add(const Scene *scene,
+static AUD_SequenceEntry sound_entry_add(const Scene &scene,
                                          const AUD_Sound &sound,
                                          const bke::SoundEntryBounds &bounds)
 {
-  aud::Sequence &sequence = *scene->runtime->audio.sound_scene;
+  aud::Sequence &sequence = *scene.runtime->audio.sound_scene;
   const std::shared_ptr<bke::SoundRecording> recording = sound_scene_recording(scene);
   if (!recording) {
     return AUD_SequenceEntry(sequence.add(sound, bounds.begin, bounds.end, bounds.skip));
@@ -2286,16 +2286,16 @@ static AUD_SequenceEntry sound_entry_add(const Scene *scene,
   state.sound = sound;
   std::lock_guard lock(recording->state_mutex);
   recording->entries.add_new(entry,
-                             {scene->runtime->audio.sound_scene, std::nullopt, std::move(state)});
+                             {scene.runtime->audio.sound_scene, std::nullopt, std::move(state)});
   return entry;
 }
 
 /* Change the state of the Scene's Sequence that is read when mixing. */
-static void sound_sequence_update(const Scene *scene,
+static void sound_sequence_update(const Scene &scene,
                                   const FunctionRef<void(bke::SoundSequenceState &state)> fn)
 {
-  sound_verify_evaluated_id(&scene->id);
-  const AUD_Sequence &sequence = scene->runtime->audio.sound_scene;
+  sound_verify_evaluated_id(scene.id);
+  const AUD_Sequence &sequence = scene.runtime->audio.sound_scene;
   const std::shared_ptr<bke::SoundRecording> recording = sound_scene_recording(scene);
   if (!recording) {
     bke::SoundSequenceState state;
@@ -2308,11 +2308,11 @@ static void sound_sequence_update(const Scene *scene,
 }
 
 /* Write animated values of other frames than the evaluated one. */
-static void sound_property_write(const Scene *scene,
+static void sound_property_write(const Scene &scene,
                                  const std::shared_ptr<aud::AnimateableProperty> &property,
                                  const bke::SoundPropertyWrite &write)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
   if (const std::shared_ptr<bke::SoundRecording> recording = sound_scene_recording(scene)) {
     std::lock_guard lock(recording->state_mutex);
     recording->properties.lookup_or_add_default(property).writes.append(write);
@@ -2341,7 +2341,7 @@ static void sound_property_copy(aud::AnimateableProperty &src, aud::AnimateableP
 
 /* Like #aud::SequenceEntry::getSoundRange, for the state of the entry after the evaluated frame,
  * which readers might not use yet. */
-static bool sound_entry_sound_range(const Scene *scene,
+static bool sound_entry_sound_range(const Scene &scene,
                                     const AUD_SequenceEntry &entry,
                                     const double begin,
                                     const double end,
@@ -2393,7 +2393,7 @@ static bool sound_entry_sound_range(const Scene *scene,
     return entry->getSoundRange(begin, end, r_sound_begin, r_sound_end);
   }
   /* Use an entry with the latest time range and retiming, which readers don't use yet. */
-  aud::Sequence &sound_scene = *scene->runtime->audio.sound_scene;
+  aud::Sequence &sound_scene = *scene.runtime->audio.sound_scene;
   aud::Sequence sequence(sound_scene.getSpecs(), sound_scene.getFPS(), false);
   const AUD_SequenceEntry latest = sequence.add(
       nullptr, state->bounds->begin, state->bounds->end, state->bounds->skip);
@@ -2545,18 +2545,18 @@ static aud::AnimateableProperty &sound_recording_reference_property(
 
 /* Hold the value of a property that is written as framed value since its creation for the frames
  * before \a frame, which were not recorded. */
-static void sound_hold_recorded_frame(aud::AnimateableProperty *property,
+static void sound_hold_recorded_frame(aud::AnimateableProperty &property,
                                       const int frame,
                                       const int frames_before)
 {
-  std::lock_guard<aud::ILockable> lock(*property);
-  if (!property->isAnimated()) {
+  std::lock_guard<aud::ILockable> lock(property);
+  if (!property.isAnimated()) {
     return;
   }
   float value[4];
-  property->read(frame, value);
+  property.read(frame, value);
   for (int held_frame = std::max(frame - frames_before, 0); held_frame < frame; held_frame++) {
-    property->write(value, held_frame, 1);
+    property.write(value, held_frame, 1);
   }
 }
 
@@ -2567,24 +2567,24 @@ static void sound_hold_recorded_speaker_frame(const AUD_SequenceEntry &handle,
   for (const aud::AnimateablePropertyType type :
        {aud::AP_VOLUME, aud::AP_PITCH, aud::AP_LOCATION, aud::AP_ORIENTATION})
   {
-    sound_hold_recorded_frame(handle->getAnimProperty(type), frame, frames_before);
+    sound_hold_recorded_frame(*handle->getAnimProperty(type), frame, frames_before);
   }
 }
 
 /* Call \a fn for each Scene used by Scene strips of the Scene, directly or indirectly, once. */
-static void sound_foreach_nested_scene(const Scene *scene_eval,
+static void sound_foreach_nested_scene(const Scene &scene_eval,
                                        Set<const Scene *> &visited_scenes,
                                        const FunctionRef<void(Scene &scene)> fn)
 {
-  if (scene_eval->ed == nullptr) {
+  if (scene_eval.ed == nullptr) {
     return;
   }
-  seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  seq::foreach_strip(scene_eval.ed->seqbase, [&](Strip *strip) {
     if (strip->type == STRIP_TYPE_SCENE && strip->scene != nullptr &&
         DEG_is_evaluated(strip->scene) && visited_scenes.add(strip->scene))
     {
       fn(*strip->scene);
-      sound_foreach_nested_scene(strip->scene, visited_scenes, fn);
+      sound_foreach_nested_scene(*strip->scene, visited_scenes, fn);
     }
     return true;
   });
@@ -2595,7 +2595,7 @@ static void sound_recording_attach(const std::shared_ptr<bke::SoundRecording> &r
                                    const Scene *scene_eval)
 {
   Set<const Scene *> visited_scenes = {scene_eval};
-  sound_foreach_nested_scene(scene_eval, visited_scenes, [&](Scene &scene) {
+  sound_foreach_nested_scene(*scene_eval, visited_scenes, [&](Scene &scene) {
     std::weak_ptr<bke::SoundRecording> &scene_recording = scene.runtime->audio.recording;
     if (scene_recording.lock() != recording) {
       scene_recording = recording;
@@ -2611,9 +2611,9 @@ static void sound_recording_attach(const std::shared_ptr<bke::SoundRecording> &r
  * its frames.
  */
 static void sound_recording_discard_read_frames(const bke::SoundRecording &recording,
-                                                const Scene *scene_eval)
+                                                const Scene &scene_eval)
 {
-  const bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  const bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   if (recording.mixdown_readers == 0 ||
       audio.animation_cache_type == bke::AudioAnimationCacheType::Explicit)
   {
@@ -2622,7 +2622,7 @@ static void sound_recording_discard_read_frames(const bke::SoundRecording &recor
   /* One more frame covers the single precision frames of the audio reader. */
   const int frame = int(std::floor(double(recording.mixdown_sample) /
                                    recording.mixdown_specs.rate *
-                                   scene_eval->frames_per_second())) -
+                                   scene_eval.frames_per_second())) -
                     2;
   for (const aud::AnimateablePropertyType type :
        {aud::AP_VOLUME, aud::AP_LOCATION, aud::AP_ORIENTATION})
@@ -2632,8 +2632,8 @@ static void sound_recording_discard_read_frames(const bke::SoundRecording &recor
       handle->getAnimProperty(type)->discardBefore(frame);
     }
   }
-  if (scene_eval->ed != nullptr) {
-    seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  if (scene_eval.ed != nullptr) {
+    seq::foreach_strip(scene_eval.ed->seqbase, [&](Strip *strip) {
       if (strip->runtime != nullptr && strip->runtime->scene_sound != nullptr) {
         strip->runtime->scene_sound->getAnimProperty(aud::AP_VOLUME)->discardBefore(frame);
         strip->runtime->scene_sound->getAnimProperty(aud::AP_PANNING)->discardBefore(frame);
@@ -2700,36 +2700,36 @@ static void sound_recording_update_references(bke::SoundRecording &recording,
 }
 
 static void sound_recording_record_frame(const std::shared_ptr<bke::SoundRecording> &recording,
-                                         Scene *scene_eval)
+                                         Scene &scene_eval)
 {
-  const int frame = scene_eval->r.cfra;
-  const bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  const int frame = scene_eval.r.cfra;
+  const bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   if (!recording->has_recorded_frame &&
       audio.animation_cache_type != bke::AudioAnimationCacheType::Explicit)
   {
     /* Speakers and the listener are written as framed values since their creation. The frame
      * before the first recorded one is not evaluated, it holds the first values instead of their
      * defaults, which audio of the first frame would be interpolated with. */
-    sound_hold_recorded_frame(audio.sound_scene->getAnimProperty(aud::AP_LOCATION), frame, 1);
-    sound_hold_recorded_frame(audio.sound_scene->getAnimProperty(aud::AP_ORIENTATION), frame, 1);
+    sound_hold_recorded_frame(*audio.sound_scene->getAnimProperty(aud::AP_LOCATION), frame, 1);
+    sound_hold_recorded_frame(*audio.sound_scene->getAnimProperty(aud::AP_ORIENTATION), frame, 1);
     for (const AUD_SequenceEntry &handle : audio.speaker_handles) {
       sound_hold_recorded_speaker_frame(handle, frame, 1);
     }
     /* The Scene volume and the volume and pan of strips can keep a value of an earlier recording
      * or playback before the first recorded frame. */
-    sound_hold_recorded_frame(audio.sound_scene->getAnimProperty(aud::AP_VOLUME), frame, 1);
-    if (scene_eval->ed != nullptr) {
-      seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+    sound_hold_recorded_frame(*audio.sound_scene->getAnimProperty(aud::AP_VOLUME), frame, 1);
+    if (scene_eval.ed != nullptr) {
+      seq::foreach_strip(scene_eval.ed->seqbase, [&](const Strip *strip) {
         if (strip->runtime != nullptr && strip->runtime->scene_sound != nullptr) {
           const AUD_SequenceEntry &handle = strip->runtime->scene_sound;
-          sound_hold_recorded_frame(handle->getAnimProperty(aud::AP_VOLUME), frame, 1);
-          sound_hold_recorded_frame(handle->getAnimProperty(aud::AP_PANNING), frame, 1);
+          sound_hold_recorded_frame(*handle->getAnimProperty(aud::AP_VOLUME), frame, 1);
+          sound_hold_recorded_frame(*handle->getAnimProperty(aud::AP_PANNING), frame, 1);
         }
         return true;
       });
     }
   }
-  sound_recording_attach(recording, scene_eval);
+  sound_recording_attach(recording, &scene_eval);
   const Vector<AUD_SequenceEntry> added = sound_recording_record_changes(*recording, frame);
   if (recording->has_recorded_frame) {
     for (const AUD_SequenceEntry &handle : added) {
@@ -2755,22 +2755,22 @@ static void sound_recording_record_frame(const std::shared_ptr<bke::SoundRecordi
 #endif
 
 void BKE_sound_ensure_playback_audio_animation(Main *bmain,
-                                               Scene *scene_orig,
+                                               Scene &scene_orig,
                                                Depsgraph *depsgraph)
 {
 #ifndef WITH_AUDASPACE
-  UNUSED_VARS(bmain, scene_orig, depsgraph);
+  UNUSED_VARS(bmain, &scene_orig, depsgraph);
 #else
   const std::optional<uint64_t> frame_change_handlers_hash = sound_frame_change_handlers_hash();
 
   BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-  Scene *scene_eval = DEG_get_evaluated(depsgraph, scene_orig);
+  Scene *scene_eval = DEG_get_evaluated(depsgraph, &scene_orig);
   if (!DEG_is_evaluated(scene_eval)) {
     return;
   }
   bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
-  const int frame_start = scene_orig->playback_start();
-  const int frame_end = scene_orig->playback_end();
+  const int frame_start = scene_orig.playback_start();
+  const int frame_end = scene_orig.playback_end();
   if (sound_scene_audio_animation_cache_is_compatible(
           audio, frame_change_handlers_hash, {Bounds<int>(frame_start, frame_end)}) ||
       sound_scene_audio_animation_is_read(audio))
@@ -2782,7 +2782,7 @@ void BKE_sound_ensure_playback_audio_animation(Main *bmain,
     audio.animation_cache_dirty = true;
   }
 
-  const int frame = std::clamp(scene_orig->r.cfra, frame_start, frame_end);
+  const int frame = std::clamp(scene_orig.r.cfra, frame_start, frame_end);
   const int frames_ahead = int(std::ceil(scene_eval->frames_per_second() *
                                          SOUND_ANIMATION_PLAYBACK_SECONDS)) +
                            SOUND_ANIMATION_FRAMES_AHEAD;
@@ -2810,11 +2810,11 @@ void BKE_sound_discard_outdated_audio_animation(Main *bmain, Depsgraph *depsgrap
   UNUSED_VARS(bmain, depsgraph);
 #else
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  const bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
   /* Renders don't scrub. Other readers still use the stored values, and forward playback prepares
    * the caches at its next step. */
   if (DEG_get_mode(depsgraph) == DAG_EVAL_RENDER || sound_scene_audio_animation_is_read(audio) ||
-      sound_animation_is_playing(bmain))
+      sound_animation_is_playing(*bmain))
   {
     return;
   }
@@ -2830,7 +2830,7 @@ void BKE_sound_discard_outdated_audio_animation(Main *bmain, Depsgraph *depsgrap
   Vector<Scene *> scenes = {scene_eval};
   Set<const Scene *> visited_scenes = {scene_eval};
   sound_foreach_nested_scene(
-      scene_eval, visited_scenes, [&](Scene &nested_scene) { scenes.append(&nested_scene); });
+      *scene_eval, visited_scenes, [&](Scene &nested_scene) { scenes.append(&nested_scene); });
   /* A device can still mix audio of an earlier frame change, like a scrubbed frame. It hears
    * either the outdated or the current values. The writes below don't lock the device
    * themselves. */
@@ -2849,17 +2849,17 @@ void BKE_sound_discard_outdated_audio_animation(Main *bmain, Depsgraph *depsgrap
   }
   for (Scene *cache_scene_eval : discarded_scenes) {
     /* Without a cache, the evaluated values of nested Scenes are written again. */
-    sound_sync_scene_audio_current_frame(depsgraph, cache_scene_eval);
+    sound_sync_scene_audio_current_frame(depsgraph, *cache_scene_eval);
   }
   BKE_sound_unlock();
 #endif
 }
 
-std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scene *scene)
+std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scene &scene)
 {
 #ifdef WITH_AUDASPACE
-  sound_verify_evaluated_id(&scene->id);
-  std::weak_ptr<bke::SoundAnimationUse> &animation_use = scene->runtime->audio.animation_use;
+  sound_verify_evaluated_id(scene.id);
+  std::weak_ptr<bke::SoundAnimationUse> &animation_use = scene.runtime->audio.animation_use;
   std::shared_ptr<bke::SoundAnimationUse> use = animation_use.lock();
   if (!use) {
     use = std::make_shared<bke::SoundAnimationUse>();
@@ -2867,7 +2867,7 @@ std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scen
   }
   return use;
 #else
-  UNUSED_VARS(scene);
+  UNUSED_VARS(&scene);
   return nullptr;
 #endif
 }
@@ -2875,15 +2875,15 @@ std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scen
 void BKE_sound_record_scene_audio_animation(Depsgraph *depsgraph)
 {
 #ifdef WITH_AUDASPACE
-  Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  if (scene_eval->runtime->audio.sound_scene == nullptr) {
+  Scene &scene_eval = *DEG_get_evaluated_scene(depsgraph);
+  if (scene_eval.runtime->audio.sound_scene == nullptr) {
     return;
   }
   /* Speakers and the listener are always written as framed values. */
   SoundSceneAudioProperties properties;
   properties.scene_volume = true;
-  if (scene_eval->ed != nullptr) {
-    seq::foreach_strip(&scene_eval->ed->seqbase, [&](Strip *strip) {
+  if (scene_eval.ed != nullptr) {
+    seq::foreach_strip(scene_eval.ed->seqbase, [&](const Strip *strip) {
       if (strip->runtime != nullptr && strip->runtime->scene_sound != nullptr) {
         properties.strip_volumes.add(strip->runtime->scene_sound);
         properties.strip_pans.add(strip->runtime->scene_sound);
@@ -2891,16 +2891,16 @@ void BKE_sound_record_scene_audio_animation(Depsgraph *depsgraph)
       return true;
     });
   }
-  bke::SceneAudioRuntime &audio = scene_eval->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene_eval.runtime->audio;
   const bke::AudioAnimationWriteState old_write_state = audio.animation_write_state;
   audio.animation_write_state = bke::AudioAnimationWriteState::Bake;
-  sound_write_scene_audio_properties_at_frame(scene_eval, properties, scene_eval->r.cfra);
+  sound_write_scene_audio_properties_at_frame(scene_eval, properties, scene_eval.r.cfra);
   audio.animation_write_state = old_write_state;
 
   /* Scenes used by Scene strips are not evaluated at their own frames, prepare the frames that
    * are played during this frame. */
   sound_prepare_scene_audio_animation(
-      depsgraph, scene_eval, {scene_eval->r.cfra, scene_eval->r.cfra}, false, INT64_MAX);
+      depsgraph, &scene_eval, {scene_eval.r.cfra, scene_eval.r.cfra}, false, INT64_MAX);
   const std::shared_ptr<bke::SoundRecording> recording = audio.recording.lock();
   sound_foreach_nested_scene_evaluated_value(
       depsgraph,
@@ -2918,7 +2918,7 @@ void BKE_sound_record_scene_audio_animation(Depsgraph *depsgraph)
               value,
               *property,
               frames,
-              scene_eval->r.cfra);
+              scene_eval.r.cfra);
         }
         if (!property->isAnimated()) {
           /* Frames before the first recorded one have its value, also the frame that the
@@ -2943,11 +2943,11 @@ void BKE_sound_record_scene_audio_animation(Depsgraph *depsgraph)
                                            nested_scene_eval.runtime->audio.sound_scene.get(),
                                            reference,
                                            frames,
-                                           scene_eval->r.cfra);
+                                           scene_eval.r.cfra);
         }
       });
   if (recording) {
-    sound_recording_update_references(*recording, scene_eval);
+    sound_recording_update_references(*recording, &scene_eval);
     sound_recording_record_frame(recording, scene_eval);
   }
 #else
@@ -2968,7 +2968,7 @@ void BKE_sound_end_scene_audio_recording(Depsgraph *depsgraph)
   }
   audio.recording.reset();
   Set<const Scene *> visited_scenes = {scene_eval};
-  sound_foreach_nested_scene(scene_eval, visited_scenes, [&](Scene &scene) {
+  sound_foreach_nested_scene(*scene_eval, visited_scenes, [&](Scene &scene) {
     bke::SceneAudioRuntime &nested_audio = scene.runtime->audio;
     if (!nested_audio.recording.expired() &&
         nested_audio.animation_cache_type != bke::AudioAnimationCacheType::Explicit)
@@ -2984,27 +2984,27 @@ void BKE_sound_end_scene_audio_recording(Depsgraph *depsgraph)
     nested_audio.recording.reset();
   });
   if (audio.animation_cache_type != bke::AudioAnimationCacheType::Explicit) {
-    sound_discard_scene_audio_animation_cache(depsgraph, scene_eval);
+    sound_discard_scene_audio_animation_cache(depsgraph, *scene_eval);
   }
 #else
   UNUSED_VARS(depsgraph);
 #endif
 }
 
-std::shared_ptr<bke::SoundRecording> BKE_sound_recording_ensure(const Scene *scene)
+std::shared_ptr<bke::SoundRecording> BKE_sound_recording_ensure(const Scene &scene)
 {
 #ifdef WITH_AUDASPACE
-  sound_verify_evaluated_id(&scene->id);
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  sound_verify_evaluated_id(scene.id);
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
   std::shared_ptr<bke::SoundRecording> recording = audio.recording.lock();
   if (!recording) {
     recording = std::make_shared<bke::SoundRecording>();
     audio.recording = recording;
   }
-  sound_recording_attach(recording, scene);
+  sound_recording_attach(recording, &scene);
   return recording;
 #else
-  UNUSED_VARS(scene);
+  UNUSED_VARS(&scene);
   return nullptr;
 #endif
 }
@@ -3031,23 +3031,23 @@ bool BKE_sound_recording_references_recorded(const bke::SoundRecording &recordin
 }
 
 bool BKE_sound_bake_animation(Main *bmain,
-                              Scene *scene_orig,
+                              Scene &scene_orig,
                               Depsgraph *depsgraph,
                               const int frame_start,
                               const int frame_end)
 {
 #ifndef WITH_AUDASPACE
-  UNUSED_VARS(bmain, scene_orig, depsgraph, frame_start, frame_end);
+  UNUSED_VARS(bmain, &scene_orig, depsgraph, frame_start, frame_end);
   return true;
 #else
   BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-  Scene *scene_eval = DEG_get_evaluated(depsgraph, scene_orig);
+  Scene *scene_eval = DEG_get_evaluated(depsgraph, &scene_orig);
 
   /* Discard all reachable caches, including those of Scenes that are no longer played. */
   Set<const Scene *> visited_scenes;
   Vector<Scene *> scenes;
   sound_collect_explicit_bake_scenes(scene_eval, visited_scenes, scenes);
-  for (Scene *scene_eval_to_bake : scenes) {
+  for (const Scene *scene_eval_to_bake : scenes) {
     if (sound_scene_audio_animation_is_read(scene_eval_to_bake->runtime->audio)) {
       /* Readers that don't lock the device read the animation that would be replaced. */
       return false;
@@ -3064,15 +3064,15 @@ bool BKE_sound_bake_animation(Main *bmain,
    * that depend on the evaluation are recorded for the frames that the strips play. */
   Map<std::pair<std::shared_ptr<aud::AnimateableProperty>, Vector<int>>, SoundNestedBakeValues>
       nested_values;
-  const int old_frame = scene_orig->r.cfra;
+  const int old_frame = scene_orig.r.cfra;
   for (int frame = frame_start > 0 ? frame_start - 1 : 0; frame <= frame_end + 1; frame++) {
-    scene_orig->r.cfra = frame;
+    scene_orig.r.cfra = frame;
     /* Make sure the camera is updated, since it will affect stereo/surround output. */
     BKE_scene_camera_switch_update(scene_orig);
     BKE_scene_graph_update_for_newframe(depsgraph);
     sound_foreach_nested_scene_evaluated_value(
         depsgraph,
-        [&](Scene &nested_scene_eval,
+        [&](const Scene &nested_scene_eval,
             const Span<int> reference,
             const SoundPropertyValue &value,
             const Bounds<int> nested_frames) {
@@ -3092,10 +3092,10 @@ bool BKE_sound_bake_animation(Main *bmain,
         });
   }
 
-  scene_orig->r.cfra = old_frame;
+  scene_orig.r.cfra = old_frame;
   BKE_scene_graph_update_for_newframe(depsgraph);
 
-  scene_eval = DEG_get_evaluated(depsgraph, scene_orig);
+  scene_eval = DEG_get_evaluated(depsgraph, &scene_orig);
   if (!DEG_is_evaluated(scene_eval)) {
     sound_animation_resume_playback(scene_eval, playback_was_playing);
     return true;
@@ -3108,7 +3108,7 @@ bool BKE_sound_bake_animation(Main *bmain,
   sound_write_nested_scene_bake_values(depsgraph, nested_values);
 
   const std::optional<uint64_t> frame_change_handlers_hash = sound_frame_change_handlers_hash();
-  sound_store_scene_audio_animation_cache(scene_eval,
+  sound_store_scene_audio_animation_cache(*scene_eval,
                                           {frame_start, frame_end},
                                           false,
                                           frame_change_handlers_hash,
@@ -3118,16 +3118,16 @@ bool BKE_sound_bake_animation(Main *bmain,
 #endif
 }
 
-static void sound_free_audio(bSound *sound)
+static void sound_free_audio(bSound &sound)
 {
 #ifdef WITH_AUDASPACE
-  bke::SoundRuntime *runtime = sound->runtime;
+  bke::SoundRuntime &runtime = *sound.runtime;
   sound_runtime_generation_replace(sound, nullptr);
-  runtime->handle.reset();
-  runtime->playback_handle.reset();
-  runtime->cache.reset();
+  runtime.handle.reset();
+  runtime.playback_handle.reset();
+  runtime.cache.reset();
 #else
-  UNUSED_VARS(sound);
+  UNUSED_VARS(&sound);
 #endif /* WITH_AUDASPACE */
 }
 
@@ -3446,13 +3446,13 @@ void BKE_sound_refresh_callback_bmain(Main *bmain)
   }
 }
 
-static void sound_load_audio(Main *bmain, bSound *sound, bool free_waveform)
+static void sound_load_audio(const Main *bmain, bSound &sound, bool free_waveform)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
+  bke::SoundRuntime &runtime = *sound.runtime;
   sound_runtime_generation_replace(sound, nullptr);
-  runtime->cache.reset();
-  runtime->handle.reset();
-  runtime->playback_handle.reset();
+  runtime.cache.reset();
+  runtime.handle.reset();
+  runtime.playback_handle.reset();
   if (free_waveform) {
     sound_free_waveform(sound);
   }
@@ -3461,60 +3461,60 @@ static void sound_load_audio(Main *bmain, bSound *sound, bool free_waveform)
     char fullpath[FILE_MAX];
 
     /* load sound */
-    PackedFile *pf = sound->packedfile;
+    const PackedFile *pf = sound.packedfile;
 
     /* Don't modify `sound->filepath`, only change a copy. */
-    STRNCPY(fullpath, sound->filepath);
-    BLI_path_abs(fullpath, ID_BLEND_PATH(bmain, &sound->id));
+    STRNCPY(fullpath, sound.filepath);
+    BLI_path_abs(fullpath, ID_BLEND_PATH(bmain, &sound.id));
 
     /* but we need a packed file then */
     if (pf) {
-      runtime->handle = AUD_Sound(new aud::File((uchar *)pf->data, pf->size, sound->stream_index));
+      runtime.handle = AUD_Sound(new aud::File((uchar *)pf->data, pf->size, sound.stream_index));
     }
     else {
       /* or else load it from disk */
-      runtime->handle = AUD_Sound(new aud::File(fullpath, sound->stream_index));
+      runtime.handle = AUD_Sound(new aud::File(fullpath, sound.stream_index));
     }
   }
-  if (sound->flags & SOUND_FLAGS_MONO) {
+  if (sound.flags & SOUND_FLAGS_MONO) {
     aud::DeviceSpecs specs;
     specs.channels = aud::CHANNELS_MONO;
     specs.rate = aud::RATE_INVALID;
     specs.format = aud::FORMAT_INVALID;
-    runtime->handle = AUD_Sound(new aud::ChannelMapper(runtime->handle, specs));
+    runtime.handle = AUD_Sound(new aud::ChannelMapper(runtime.handle, specs));
   }
 
-  if (sound->flags & SOUND_FLAGS_CACHING) {
+  if (sound.flags & SOUND_FLAGS_CACHING) {
     try {
-      runtime->cache = AUD_Sound(new aud::StreamBuffer(runtime->handle));
+      runtime.cache = AUD_Sound(new aud::StreamBuffer(runtime.handle));
     }
-    catch (aud::Exception &ex) {
+    catch (const aud::Exception &ex) {
       (void)ex;
     }
   }
 
-  if (runtime->cache) {
-    runtime->playback_handle = runtime->cache;
+  if (runtime.cache) {
+    runtime.playback_handle = runtime.cache;
   }
   else {
-    runtime->playback_handle = runtime->handle;
+    runtime.playback_handle = runtime.handle;
   }
 
   auto generation = std::make_shared<bke::SoundRuntimeGeneration>();
-  generation->handle = runtime->handle;
+  generation->handle = runtime.handle;
   generation->reader_cache = std::make_shared<bke::SoundReaderCache>(generation->handle);
   sound_runtime_generation_replace(sound, std::move(generation));
 }
 
-void BKE_sound_load(Main *bmain, bSound *sound)
+void BKE_sound_load(const Main *bmain, bSound &sound)
 {
-  sound_verify_evaluated_id(&sound->id);
+  sound_verify_evaluated_id(sound.id);
   sound_load_audio(bmain, sound, true);
 }
 
-void BKE_sound_packfile_ensure(Main *bmain, bSound *sound, ReportList *reports)
+void BKE_sound_packfile_ensure(const Main *bmain, bSound &sound, ReportList *reports)
 {
-  if (sound->packedfile != nullptr) {
+  if (sound.packedfile != nullptr) {
     /* Sound is already packed and considered unmodified, do not attempt to repack it, since its
      * original file may not be available anymore on the current FS.
      *
@@ -3523,32 +3523,31 @@ void BKE_sound_packfile_ensure(Main *bmain, bSound *sound, ReportList *reports)
     return;
   }
 
-  sound->packedfile = BKE_packedfile_new(
-      reports, sound->filepath, ID_BLEND_PATH(bmain, &sound->id));
+  sound.packedfile = BKE_packedfile_new(reports, sound.filepath, ID_BLEND_PATH(bmain, &sound.id));
 }
 
-AUD_Device BKE_sound_mixdown(const Scene *scene,
+AUD_Device BKE_sound_mixdown(const Scene &scene,
                              const aud::DeviceSpecs &specs,
                              int start,
                              float volume)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
   try {
     std::shared_ptr<aud::ReadDevice> device(new aud::ReadDevice(specs));
     device->setQuality(aud::ResampleQuality::MEDIUM);
     device->setVolume(volume);
 
-    aud::Sequence *f = dynamic_cast<aud::Sequence *>(scene->runtime->audio.sound_scene.get());
-    f->setSpecs(specs.specs);
+    aud::Sequence &f = *dynamic_cast<aud::Sequence *>(scene.runtime->audio.sound_scene.get());
+    f.setSpecs(specs.specs);
 
-    AUD_Handle handle = device->play(f->createQualityReader(aud::ResampleQuality::MEDIUM));
+    AUD_Handle handle = device->play(f.createQualityReader(aud::ResampleQuality::MEDIUM));
     if (handle.get()) {
-      handle->seek(start / scene->frames_per_second());
+      handle->seek(start / scene.frames_per_second());
     }
 
     return device;
   }
-  catch (aud::Exception &) {
+  catch (const aud::Exception &) {
     return nullptr;
   }
 }
@@ -3562,7 +3561,7 @@ void BKE_sound_recording_mixdown_open(bke::SoundRecording &recording,
 {
   std::lock_guard lock(recording.mutex);
   if (recording.mixdown_readers == 0) {
-    recording.mixdown = BKE_sound_mixdown(scene, specs, start, volume);
+    recording.mixdown = BKE_sound_mixdown(*scene, specs, start, volume);
     recording.mixdown_specs = specs;
     recording.mixdown_sample = sample;
   }
@@ -3607,25 +3606,25 @@ void BKE_sound_recording_mixdown_close(bke::SoundRecording &recording, const int
   }
 }
 
-void BKE_sound_create_scene(Scene *scene)
+void BKE_sound_create_scene(Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
   /* should be done in version patch, but this gets called before */
-  if (scene->r.frs_sec_base == 0) {
-    scene->r.frs_sec_base = 1;
+  if (scene.r.frs_sec_base == 0) {
+    scene.r.frs_sec_base = 1;
   }
 
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
 
   aud::Specs specs;
   specs.channels = aud::CHANNELS_STEREO;
   specs.rate = aud::RATE_48000;
   audio.sound_scene = std::make_shared<aud::Sequence>(
-      specs, scene->frames_per_second(), scene->audio.flag & AUDIO_MUTE);
-  audio.sound_scene->setSpeedOfSound(scene->audio.speed_of_sound);
-  audio.sound_scene->setDopplerFactor(scene->audio.doppler_factor);
-  audio.sound_scene->setDistanceModel(aud::DistanceModel(scene->audio.distance_model));
+      specs, scene.frames_per_second(), scene.audio.flag & AUDIO_MUTE);
+  audio.sound_scene->setSpeedOfSound(scene.audio.speed_of_sound);
+  audio.sound_scene->setDopplerFactor(scene.audio.doppler_factor);
+  audio.sound_scene->setDistanceModel(aud::DistanceModel(scene.audio.distance_model));
   audio.playback_handle = nullptr;
   audio.sound_scrub_handle = nullptr;
   audio.speaker_handles.clear();
@@ -3633,9 +3632,9 @@ void BKE_sound_create_scene(Scene *scene)
   sound_clear_scene_audio_animation_cache_state(audio);
 }
 
-void BKE_sound_destroy_scene(Scene *scene)
+void BKE_sound_destroy_scene(Scene &scene)
 {
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
   if (audio.playback_handle) {
     audio.playback_handle->stop();
     audio.playback_handle.reset();
@@ -3669,93 +3668,93 @@ void BKE_sound_unlock()
   }
 }
 
-void BKE_sound_reset_scene_specs(Scene *scene)
+void BKE_sound_reset_scene_specs(Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
-  if (scene->runtime->audio.sound_scene) {
-    scene->runtime->audio.sound_scene->setSpecs(g_state.initialized_specs.specs);
+  if (scene.runtime->audio.sound_scene) {
+    scene.runtime->audio.sound_scene->setSpecs(g_state.initialized_specs.specs);
   }
 }
 
-void BKE_sound_mute_scene(Scene *scene, bool muted)
+void BKE_sound_mute_scene(const Scene &scene, bool muted)
 {
-  sound_verify_evaluated_id(&scene->id);
-  if (scene->runtime->audio.sound_scene) {
+  sound_verify_evaluated_id(scene.id);
+  if (scene.runtime->audio.sound_scene) {
     sound_sequence_update(scene, [&](bke::SoundSequenceState &state) { state.muted = muted; });
   }
 }
 
-void BKE_sound_update_fps(Main *bmain, Scene *scene)
+void BKE_sound_update_fps(Main *bmain, Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
-  if (scene->runtime->audio.sound_scene) {
-    scene->runtime->audio.sound_scene->setFPS(scene->frames_per_second());
+  if (scene.runtime->audio.sound_scene) {
+    scene.runtime->audio.sound_scene->setFPS(scene.frames_per_second());
   }
 
   seq::sound_update_length(bmain, scene);
 }
 
-void BKE_sound_update_scene_listener(Scene *scene)
+void BKE_sound_update_scene_listener(Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
   sound_sequence_update(scene, [&](bke::SoundSequenceState &state) {
-    state.listener = bke::SoundListener{scene->audio.speed_of_sound,
-                                        scene->audio.doppler_factor,
-                                        aud::DistanceModel(scene->audio.distance_model)};
+    state.listener = bke::SoundListener{scene.audio.speed_of_sound,
+                                        scene.audio.doppler_factor,
+                                        aud::DistanceModel(scene.audio.distance_model)};
   });
 }
 
-AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene *scene, Strip *strip)
+AUD_SequenceEntry BKE_sound_scene_add_scene_sound(const Scene &scene, const Strip &strip)
 {
-  sound_verify_evaluated_id(&scene->id);
-  if (strip->scene && scene != strip->scene) {
-    int startframe = strip->left_handle();
-    int endframe = strip->right_handle(scene);
-    int frameskip = strip->startofs + strip->anim_startofs;
-    const double fps = scene->frames_per_second();
+  sound_verify_evaluated_id(scene.id);
+  if (strip.scene && &scene != strip.scene) {
+    int startframe = strip.left_handle();
+    int endframe = strip.right_handle(&scene);
+    int frameskip = strip.startofs + strip.anim_startofs;
+    const double fps = scene.frames_per_second();
     return sound_entry_add(scene,
-                           strip->scene->runtime->audio.sound_scene,
+                           strip.scene->runtime->audio.sound_scene,
                            {startframe / fps, endframe / fps, frameskip / fps});
   }
   return nullptr;
 }
 
-AUD_SequenceEntry BKE_sound_add_scene_sound(Scene *scene, Strip *strip)
+AUD_SequenceEntry BKE_sound_add_scene_sound(const Scene &scene, const Strip &strip)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
   /* Happens when sequence's sound data-block was removed. */
-  if (strip->sound == nullptr) {
+  if (strip.sound == nullptr) {
     return nullptr;
   }
-  sound_verify_evaluated_id(&strip->sound->id);
+  sound_verify_evaluated_id(strip.sound->id);
 
-  int startframe = strip->left_handle();
-  int endframe = strip->right_handle(scene);
-  int frameskip = strip->startofs + strip->anim_startofs;
+  int startframe = strip.left_handle();
+  int endframe = strip.right_handle(&scene);
+  int frameskip = strip.startofs + strip.anim_startofs;
 
-  const double fps = scene->frames_per_second();
-  const double offset_time = strip->sound->offset_time + strip->sound_offset - frameskip / fps;
+  const double fps = scene.frames_per_second();
+  const double offset_time = strip.sound->offset_time + strip.sound_offset - frameskip / fps;
   if (offset_time >= 0.0f) {
     return sound_entry_add(scene,
-                           strip->sound->runtime->playback_handle,
+                           strip.sound->runtime->playback_handle,
                            {startframe / fps + offset_time, endframe / fps, 0.0f});
   }
   return sound_entry_add(scene,
-                         strip->sound->runtime->playback_handle,
+                         strip.sound->runtime->playback_handle,
                          {startframe / fps, endframe / fps, -offset_time});
 }
 
 void BKE_sound_remove_scene_sound(Scene *scene, AUD_SequenceEntry handle)
 {
-  sound_entry_update(scene, handle, [](bke::SoundEntryState &state) { state.removed = true; });
+  sound_entry_update(*scene, handle, [](bke::SoundEntryState &state) { state.removed = true; });
 }
 
 void BKE_sound_mute_scene_sound(const Scene *scene, AUD_SequenceEntry handle, bool mute)
 {
-  sound_entry_update(scene, handle, [&](bke::SoundEntryState &state) { state.muted = mute; });
+  sound_entry_update(*scene, handle, [&](bke::SoundEntryState &state) { state.muted = mute; });
 }
 
 void BKE_sound_move_scene_sound(const Scene *scene,
@@ -3765,29 +3764,29 @@ void BKE_sound_move_scene_sound(const Scene *scene,
                                 int frameskip,
                                 double audio_offset)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene->id);
   const double fps = scene->frames_per_second();
   const double offset_time = audio_offset - frameskip / fps;
   bke::SoundEntryBounds bounds{startframe / fps, endframe / fps, -offset_time};
   if (offset_time >= 0.0f) {
     bounds = {startframe / fps + offset_time, endframe / fps, 0.0};
   }
-  sound_entry_update(scene, handle, [&](bke::SoundEntryState &state) { state.bounds = bounds; });
+  sound_entry_update(*scene, handle, [&](bke::SoundEntryState &state) { state.bounds = bounds; });
 }
 
-void BKE_sound_move_scene_sound_defaults(Scene *scene, Strip *strip)
+void BKE_sound_move_scene_sound_defaults(const Scene &scene, const Strip &strip)
 {
-  sound_verify_evaluated_id(&scene->id);
-  if (strip->runtime->scene_sound) {
+  sound_verify_evaluated_id(scene.id);
+  if (strip.runtime->scene_sound) {
     double offset_time = 0.0f;
-    if (strip->sound != nullptr) {
-      offset_time = strip->sound->offset_time + strip->sound_offset;
+    if (strip.sound != nullptr) {
+      offset_time = strip.sound->offset_time + strip.sound_offset;
     }
-    BKE_sound_move_scene_sound(scene,
-                               strip->runtime->scene_sound,
-                               strip->left_handle(),
-                               strip->right_handle(scene),
-                               strip->startofs + strip->anim_startofs,
+    BKE_sound_move_scene_sound(&scene,
+                               strip.runtime->scene_sound,
+                               strip.left_handle(),
+                               strip.right_handle(&scene),
+                               strip.startofs + strip.anim_startofs,
                                offset_time);
   }
 }
@@ -3805,7 +3804,7 @@ void BKE_sound_update_sequence_handle(const Scene *scene,
 {
 #ifdef WITH_AUDASPACE
   sound_entry_update(
-      scene, handle, [&](bke::SoundEntryState &state) { state.sound = sound_handle; });
+      *scene, handle, [&](bke::SoundEntryState &state) { state.sound = sound_handle; });
 #else
   UNUSED_VARS(scene, handle, sound_handle);
 #endif
@@ -3817,7 +3816,7 @@ template<typename T>
 static void set_audaspace_anim_property(std::shared_ptr<T> sound,
                                         aud::AnimateablePropertyType type,
                                         const int frame,
-                                        float *value,
+                                        const float *value,
                                         bool animated)
 {
   aud::AnimateableProperty *prop = sound->getAnimProperty(type);
@@ -3832,22 +3831,22 @@ static void set_audaspace_anim_property(std::shared_ptr<T> sound,
   }
 }
 
-void BKE_sound_set_scene_volume(Scene *scene, float volume)
+void BKE_sound_set_scene_volume(const Scene &scene, float volume)
 {
-  BKE_sound_set_scene_volume_at_frame(scene, scene->r.cfra, volume);
+  BKE_sound_set_scene_volume_at_frame(scene, scene.r.cfra, volume);
 }
 
-void BKE_sound_set_scene_volume_at_frame(Scene *scene, const int frame, float volume)
+void BKE_sound_set_scene_volume_at_frame(const Scene &scene, const int frame, float volume)
 {
-  sound_verify_evaluated_id(&scene->id);
-  if (scene->runtime->audio.sound_scene == nullptr) {
+  sound_verify_evaluated_id(scene.id);
+  if (scene.runtime->audio.sound_scene == nullptr) {
     return;
   }
-  const bool animated = (scene->audio.flag & AUDIO_VOLUME_ANIMATED) != 0 ||
-                        scene->runtime->audio.animation_write_state ==
+  const bool animated = (scene.audio.flag & AUDIO_VOLUME_ANIMATED) != 0 ||
+                        scene.runtime->audio.animation_write_state ==
                             bke::AudioAnimationWriteState::Bake;
   set_audaspace_anim_property(
-      scene->runtime->audio.sound_scene, aud::AP_VOLUME, frame, &volume, animated);
+      scene.runtime->audio.sound_scene, aud::AP_VOLUME, frame, &volume, animated);
 }
 
 void BKE_sound_set_scene_sound_volume_at_frame(AUD_SequenceEntry handle,
@@ -3864,7 +3863,7 @@ void BKE_sound_set_scene_sound_pitch_at_frame(const Scene *scene,
                                               float pitch)
 {
   if (frame >= 0) {
-    sound_property_write(scene, sound_entry_pitch(handle), {frame, frame + 1, pitch, false});
+    sound_property_write(*scene, sound_entry_pitch(handle), {frame, frame + 1, pitch, false});
   }
 }
 
@@ -3873,7 +3872,7 @@ void BKE_sound_set_scene_sound_pitch_constant_range(
 {
   frame_start = max_ii(0, frame_start);
   frame_end = max_ii(0, frame_end);
-  sound_property_write(scene, sound_entry_pitch(handle), {frame_start, frame_end, pitch, true});
+  sound_property_write(*scene, sound_entry_pitch(handle), {frame_start, frame_end, pitch, true});
 }
 
 void BKE_sound_set_scene_sound_pan_at_frame(AUD_SequenceEntry handle,
@@ -3886,7 +3885,7 @@ void BKE_sound_set_scene_sound_pan_at_frame(AUD_SequenceEntry handle,
 
 static void sound_reset_scene_audio_animation_no_lock(Scene *scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene->id);
 
   const float default_location[3] = {0.0f, 0.0f, 0.0f};
   const float default_orientation[4] = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -3897,7 +3896,7 @@ static void sound_reset_scene_audio_animation_no_lock(Scene *scene)
   /* Values recorded per reference to the Scenes used by Scene strips depend on the evaluation of
    * this Scene, see #sound_foreach_nested_scene_evaluated_value. */
   Set<const Scene *> visited_scenes = {scene};
-  sound_foreach_nested_scene(scene, visited_scenes, [](Scene &nested_scene) {
+  sound_foreach_nested_scene(*scene, visited_scenes, [](Scene &nested_scene) {
     bke::SceneAudioRuntime &nested_audio = nested_scene.runtime->audio;
     if (nested_audio.sound_scene) {
       nested_audio.sound_scene->clearReferenceAnimProperties();
@@ -3909,36 +3908,36 @@ static void sound_reset_scene_audio_animation_no_lock(Scene *scene)
 
   if (scene->runtime->audio.sound_scene != nullptr) {
     scene->runtime->audio.sound_scene->clearReferenceAnimProperties();
-    aud::AnimateableProperty *volume = scene->runtime->audio.sound_scene->getAnimProperty(
+    aud::AnimateableProperty &volume = *scene->runtime->audio.sound_scene->getAnimProperty(
         aud::AP_VOLUME);
-    volume->reset();
-    aud::AnimateableProperty *location = scene->runtime->audio.sound_scene->getAnimProperty(
+    volume.reset();
+    aud::AnimateableProperty &location = *scene->runtime->audio.sound_scene->getAnimProperty(
         aud::AP_LOCATION);
-    location->reset();
-    location->write(default_location);
-    aud::AnimateableProperty *orientation = scene->runtime->audio.sound_scene->getAnimProperty(
+    location.reset();
+    location.write(default_location);
+    aud::AnimateableProperty &orientation = *scene->runtime->audio.sound_scene->getAnimProperty(
         aud::AP_ORIENTATION);
-    orientation->reset();
-    orientation->write(default_orientation);
+    orientation.reset();
+    orientation.write(default_orientation);
   }
 
   for (const AUD_SequenceEntry &handle : scene->runtime->audio.speaker_handles) {
-    aud::AnimateableProperty *volume = handle->getAnimProperty(aud::AP_VOLUME);
-    volume->reset();
-    volume->write(&default_value);
-    aud::AnimateableProperty *pitch = handle->getAnimProperty(aud::AP_PITCH);
-    pitch->reset();
-    pitch->write(&default_value);
-    aud::AnimateableProperty *location = handle->getAnimProperty(aud::AP_LOCATION);
-    location->reset();
-    location->write(default_location);
-    aud::AnimateableProperty *orientation = handle->getAnimProperty(aud::AP_ORIENTATION);
-    orientation->reset();
-    orientation->write(default_orientation);
+    aud::AnimateableProperty &volume = *handle->getAnimProperty(aud::AP_VOLUME);
+    volume.reset();
+    volume.write(&default_value);
+    aud::AnimateableProperty &pitch = *handle->getAnimProperty(aud::AP_PITCH);
+    pitch.reset();
+    pitch.write(&default_value);
+    aud::AnimateableProperty &location = *handle->getAnimProperty(aud::AP_LOCATION);
+    location.reset();
+    location.write(default_location);
+    aud::AnimateableProperty &orientation = *handle->getAnimProperty(aud::AP_ORIENTATION);
+    orientation.reset();
+    orientation.write(default_orientation);
   }
 
   if (scene->ed != nullptr) {
-    seq::foreach_strip(&scene->ed->seqbase, [&](Strip *strip) {
+    seq::foreach_strip(scene->ed->seqbase, [&](const Strip *strip) {
       if (strip->runtime == nullptr || strip->runtime->scene_sound == nullptr) {
         return true;
       }
@@ -3959,33 +3958,33 @@ static void sound_reset_scene_audio_animation(Scene *scene)
   BKE_sound_unlock();
 }
 
-static void sound_discard_scene_audio_animation_cache(Depsgraph *depsgraph, Scene *scene)
+static void sound_discard_scene_audio_animation_cache(Depsgraph *depsgraph, Scene &scene)
 {
-  sound_reset_scene_audio_animation(scene);
+  sound_reset_scene_audio_animation(&scene);
 
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
   sound_clear_scene_audio_animation_cache_state(audio);
   /* Without a cache, the evaluated values of nested Scenes are written again. */
   sound_sync_scene_audio_current_frame(depsgraph, scene);
 }
 
-void BKE_sound_update_sequencer(Main *main, bSound *sound)
+void BKE_sound_update_sequencer(Main &main, bSound *sound)
 {
   BLI_assert_msg(0, "is not supposed to be used, is weird function.");
 
   Scene *scene;
 
-  for (scene = main->scenes.first(); scene; scene = static_cast<Scene *>(scene->id.next)) {
-    seq::sound_update(scene, sound);
+  for (scene = main.scenes.first(); scene; scene = static_cast<Scene *>(scene->id.next)) {
+    seq::sound_update(*scene, sound);
   }
 }
 
 /* This function assumes that you have already held the g_state.sound_device mutex. */
-static void sound_start_play_scene(Scene *scene)
+static void sound_start_play_scene(Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
   if (audio.playback_handle) {
     audio.playback_handle->stop();
     audio.playback_handle.reset();
@@ -4003,7 +4002,7 @@ void BKE_sound_play_scene(Scene *scene)
 {
   std::lock_guard lock(g_state.sound_device_mutex);
   sound_device_use_begin();
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene->id);
 
   const double cur_time = FRA2TIME(scene->r.cfra + scene->r.subframe);
 
@@ -4024,7 +4023,7 @@ void BKE_sound_play_scene(Scene *scene)
                                                aud::STATUS_INVALID;
 
   if (status == aud::STATUS_INVALID) {
-    sound_start_play_scene(scene);
+    sound_start_play_scene(*scene);
 
     if (!audio.playback_handle) {
       g_state.sound_device->unlock();
@@ -4047,14 +4046,14 @@ void BKE_sound_play_scene(Scene *scene)
   g_state.sound_device->unlock();
 }
 
-void BKE_sound_stop_scene(Scene *scene)
+void BKE_sound_stop_scene(Scene &scene)
 {
   std::lock_guard lock(g_state.sound_device_mutex);
   BLI_assert(g_state.sound_device);
-  if (scene->runtime->audio.playback_handle) {
-    scene->runtime->audio.playback_handle->pause();
+  if (scene.runtime->audio.playback_handle) {
+    scene.runtime->audio.playback_handle->pause();
 
-    if (scene->audio.flag & AUDIO_SYNC) {
+    if (scene.audio.flag & AUDIO_SYNC) {
       aud::DeviceManager::getDevice()->stopSynchronizer();
     }
   }
@@ -4064,7 +4063,7 @@ void BKE_sound_stop_scene(Scene *scene)
 void BKE_sound_seek_scene(Main *bmain, Scene *scene)
 {
   std::lock_guard lock(g_state.sound_device_mutex);
-  bool do_audio_scrub = scene->audio.flag & AUDIO_SCRUB && !sound_animation_is_playing(bmain);
+  bool do_audio_scrub = scene->audio.flag & AUDIO_SCRUB && !sound_animation_is_playing(*bmain);
 
   if (do_audio_scrub) {
     /* Make sure the sound device is open for scrubbing. */
@@ -4074,7 +4073,7 @@ void BKE_sound_seek_scene(Main *bmain, Scene *scene)
     /* Nothing to do if there is no sound device and we are not doing audio scrubbing. */
     return;
   }
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene->id);
 
   g_state.sound_device->lock();
 
@@ -4082,7 +4081,7 @@ void BKE_sound_seek_scene(Main *bmain, Scene *scene)
   aud::Status status = audio.playback_handle ? audio.playback_handle->getStatus() :
                                                aud::STATUS_INVALID;
   if (status == aud::STATUS_INVALID) {
-    sound_start_play_scene(scene);
+    sound_start_play_scene(*scene);
 
     if (!audio.playback_handle) {
       g_state.sound_device->unlock();
@@ -4126,27 +4125,27 @@ void BKE_sound_seek_scene(Main *bmain, Scene *scene)
   g_state.sound_device->unlock();
 }
 
-double BKE_sound_sync_scene(Scene *scene)
+double BKE_sound_sync_scene(Scene &scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
   /* Ugly: Blender doesn't like it when the animation is played back during rendering */
   if (G.is_rendering) {
     return NAN_FLT;
   }
 
-  if (scene->runtime->audio.playback_handle) {
-    if (scene->audio.flag & AUDIO_SYNC) {
+  if (scene.runtime->audio.playback_handle) {
+    if (scene.audio.flag & AUDIO_SYNC) {
       return aud::DeviceManager::getDevice()->getSynchronizerPosition();
     }
 
-    return scene->runtime->audio.playback_handle->getPosition();
+    return scene.runtime->audio.playback_handle->getPosition();
   }
   return NAN_FLT;
 }
 
 static int sound_read(
-    AUD_Sound sound, float *buffer, int length, int samples_per_second, const bool *interrupt)
+    AUD_Sound sound, float *buffer, int length, int samples_per_second, const bool &interrupt)
 {
   using namespace aud;
   DeviceSpecs specs;
@@ -4170,7 +4169,7 @@ static int sound_read(
   for (int i = 0; i < length; i++) {
     len = floor(samplejump * (i + 1)) - floor(samplejump * i);
 
-    if (*interrupt) {
+    if (interrupt) {
       return 0;
     }
 
@@ -4217,90 +4216,90 @@ static int sound_read(
   return length;
 }
 
-void BKE_sound_read_waveform(Main *bmain, bSound *sound, bool *stop)
+void BKE_sound_read_waveform(const Main *bmain, bSound *sound, const bool *stop)
 {
   if (*stop) {
-    BKE_sound_runtime_clear_waveform_loading_tag(sound);
+    BKE_sound_runtime_clear_waveform_loading_tag(*sound);
     return;
   }
 
   bool need_close_audio_handles = false;
-  bke::SoundRuntime *runtime = sound->runtime;
-  if (runtime->playback_handle == nullptr) {
+  bke::SoundRuntime &runtime = *sound->runtime;
+  if (runtime.playback_handle == nullptr) {
     /* TODO(sergey): Make it fully independent audio handle. */
-    sound_load_audio(bmain, sound, true);
+    sound_load_audio(bmain, *sound, true);
     need_close_audio_handles = true;
   }
 
-  SoundInfo info = bke::sound_info_get(runtime->playback_handle);
+  SoundInfo info = bke::sound_info_get(runtime.playback_handle);
 
-  Vector<float> *waveform = MEM_new<Vector<float>>(__func__);
+  Vector<float> &waveform = *MEM_new<Vector<float>>(__func__);
   if (info.length > 0) {
     int length = info.length * SOUND_WAVE_SAMPLES_PER_SECOND;
 
-    waveform->resize(3 * length);
+    waveform.resize(3 * length);
     length = sound_read(
-        runtime->playback_handle, waveform->data(), length, SOUND_WAVE_SAMPLES_PER_SECOND, stop);
-    waveform->resize(3 * length);
+        runtime.playback_handle, waveform.data(), length, SOUND_WAVE_SAMPLES_PER_SECOND, *stop);
+    waveform.resize(3 * length);
   }
 
   if (*stop) {
-    MEM_delete(waveform);
-    MEM_SAFE_DELETE(runtime->waveform);
-    BLI_spin_lock(&runtime->spinlock);
-    runtime->tags &= ~bke::SoundTags::WaveformLoading;
-    BLI_spin_unlock(&runtime->spinlock);
+    MEM_delete(&waveform);
+    MEM_SAFE_DELETE(runtime.waveform);
+    BLI_spin_lock(&runtime.spinlock);
+    runtime.tags &= ~bke::SoundTags::WaveformLoading;
+    BLI_spin_unlock(&runtime.spinlock);
     if (need_close_audio_handles) {
-      sound_free_audio(sound);
+      sound_free_audio(*sound);
     }
     return;
   }
 
-  sound_free_waveform(sound);
+  sound_free_waveform(*sound);
 
-  BLI_spin_lock(&runtime->spinlock);
-  runtime->waveform = waveform;
-  runtime->tags &= ~bke::SoundTags::WaveformLoading;
-  BLI_spin_unlock(&runtime->spinlock);
+  BLI_spin_lock(&runtime.spinlock);
+  runtime.waveform = &waveform;
+  runtime.tags &= ~bke::SoundTags::WaveformLoading;
+  BLI_spin_unlock(&runtime.spinlock);
 
   if (need_close_audio_handles) {
-    sound_free_audio(sound);
+    sound_free_audio(*sound);
   }
 }
 
-static void sound_update_base(Scene *scene, Object *object, Set<AUD_SequenceEntry> &new_set)
+static void sound_update_base(Scene &scene, Object &object, Set<AUD_SequenceEntry> &new_set)
 {
   Speaker *speaker;
   float quat[4];
 
-  sound_verify_evaluated_id(&scene->id);
-  sound_verify_evaluated_id(&object->id);
+  sound_verify_evaluated_id(scene.id);
+  sound_verify_evaluated_id(object.id);
 
-  if ((object->type != OB_SPEAKER) || !object->adt) {
+  if ((object.type != OB_SPEAKER) || !object.adt) {
     return;
   }
 
-  for (NlaTrack &track : object->adt->nla_tracks) {
+  for (NlaTrack &track : object.adt->nla_tracks) {
     for (NlaStrip &strip : track.strips) {
       if (strip.type != NLASTRIP_TYPE_SOUND) {
         continue;
       }
-      speaker = (Speaker *)object->data;
+      speaker = (Speaker *)object.data;
 
       bke::NlaStripRuntime &strip_runtime = strip.runtime_get();
 
       if ((strip_runtime.speaker_handle != nullptr) &&
-          scene->runtime->audio.speaker_handles.remove(strip_runtime.speaker_handle))
+          scene.runtime->audio.speaker_handles.remove(strip_runtime.speaker_handle))
       {
         if (speaker->sound) {
           sound_entry_update(
               scene, strip_runtime.speaker_handle, [&](bke::SoundEntryState &state) {
                 state.bounds = bke::SoundEntryBounds{
-                    double(strip.start) / scene->frames_per_second(), FLT_MAX, 0.0};
+                    double(strip.start) / scene.frames_per_second(), FLT_MAX, 0.0};
               });
         }
         else {
-          BKE_sound_remove_scene_sound(scene, strip_runtime.speaker_handle);
+          BKE_sound_remove_scene_sound(&scene, strip_runtime.speaker_handle);
           strip_runtime.speaker_handle = nullptr;
         }
       }
@@ -4309,7 +4308,7 @@ static void sound_update_base(Scene *scene, Object *object, Set<AUD_SequenceEntr
           strip_runtime.speaker_handle = sound_entry_add(
               scene,
               speaker->sound->runtime->playback_handle,
-              {double(strip.start) / scene->frames_per_second(), FLT_MAX, 0.0});
+              {double(strip.start) / scene.frames_per_second(), FLT_MAX, 0.0});
           strip_runtime.speaker_handle->setRelative(false);
         }
       }
@@ -4317,16 +4316,16 @@ static void sound_update_base(Scene *scene, Object *object, Set<AUD_SequenceEntr
       if (strip_runtime.speaker_handle) {
         new_set.add(strip_runtime.speaker_handle);
 
-        mat4_to_quat(quat, object->object_to_world().ptr());
-        float3 location = object->object_to_world().location();
+        mat4_to_quat(quat, object.object_to_world().ptr());
+        float3 location = object.object_to_world().location();
         set_audaspace_anim_property(
-            strip_runtime.speaker_handle, aud::AP_LOCATION, scene->r.cfra, location, true);
+            strip_runtime.speaker_handle, aud::AP_LOCATION, scene.r.cfra, location, true);
         set_audaspace_anim_property(
-            strip_runtime.speaker_handle, aud::AP_ORIENTATION, scene->r.cfra, quat, true);
+            strip_runtime.speaker_handle, aud::AP_ORIENTATION, scene.r.cfra, quat, true);
         set_audaspace_anim_property(
-            strip_runtime.speaker_handle, aud::AP_VOLUME, scene->r.cfra, &speaker->volume, true);
+            strip_runtime.speaker_handle, aud::AP_VOLUME, scene.r.cfra, &speaker->volume, true);
         set_audaspace_anim_property(
-            strip_runtime.speaker_handle, aud::AP_PITCH, scene->r.cfra, &speaker->pitch, true);
+            strip_runtime.speaker_handle, aud::AP_PITCH, scene.r.cfra, &speaker->pitch, true);
         sound_entry_update(scene, strip_runtime.speaker_handle, [&](bke::SoundEntryState &state) {
           state.sound = speaker->sound->runtime->playback_handle;
           state.muted = (strip.flag & NLASTRIP_FLAG_MUTED) || (speaker->flag & SPK_MUTED);
@@ -4346,7 +4345,7 @@ static void sound_update_base(Scene *scene, Object *object, Set<AUD_SequenceEntr
 
 void BKE_sound_update_scene(Depsgraph *depsgraph, Scene *scene)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene->id);
 
 #  ifdef WITH_PYTHON
   if (scene->runtime->audio.animation_write_state == bke::AudioAnimationWriteState::Normal) {
@@ -4365,18 +4364,18 @@ void BKE_sound_update_scene(Depsgraph *depsgraph, Scene *scene)
   /* Audio of Scenes used by Scene strips is read with their own FPS, which
    * #BKE_scene_update_sound only updates for this Scene. */
   Set<const Scene *> visited_scenes = {scene};
-  sound_foreach_nested_scene(scene, visited_scenes, [](Scene &nested_scene) {
+  sound_foreach_nested_scene(*scene, visited_scenes, [](const Scene &nested_scene) {
     if (nested_scene.runtime->audio.sound_scene) {
-      sound_sequence_update(&nested_scene, [&](bke::SoundSequenceState &state) {
+      sound_sequence_update(nested_scene, [&](bke::SoundSequenceState &state) {
         state.fps = float(nested_scene.frames_per_second());
       });
     }
   });
-  sound_update_scene_objects(depsgraph, scene);
+  sound_update_scene_objects(depsgraph, *scene);
 }
 
 /* Speakers and the listener of the Scene. */
-static void sound_update_scene_objects(Depsgraph *depsgraph, Scene *scene)
+static void sound_update_scene_objects(Depsgraph *depsgraph, Scene &scene)
 {
   Set<AUD_SequenceEntry> new_set;
   float quat[4];
@@ -4389,23 +4388,22 @@ static void sound_update_scene_objects(Depsgraph *depsgraph, Scene *scene)
                               DEG_ITER_OBJECT_FLAG_LINKED_INDIRECTLY |
                               DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET;
     DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, object) {
-      sound_update_base(scene, object, new_set);
+      sound_update_base(scene, *object, new_set);
     }
     DEG_OBJECT_ITER_END;
   }
 
-  bke::SceneAudioRuntime &audio = scene->runtime->audio;
+  bke::SceneAudioRuntime &audio = scene.runtime->audio;
   for (AUD_SequenceEntry handle : audio.speaker_handles) {
-    BKE_sound_remove_scene_sound(scene, handle);
+    BKE_sound_remove_scene_sound(&scene, handle);
   }
   audio.speaker_handles.clear();
 
-  if (scene->camera) {
-    mat4_to_quat(quat, scene->camera->object_to_world().ptr());
-    float3 location = scene->camera->object_to_world().location();
-    set_audaspace_anim_property(
-        audio.sound_scene, aud::AP_LOCATION, scene->r.cfra, location, true);
-    set_audaspace_anim_property(audio.sound_scene, aud::AP_ORIENTATION, scene->r.cfra, quat, true);
+  if (scene.camera) {
+    mat4_to_quat(quat, scene.camera->object_to_world().ptr());
+    float3 location = scene.camera->object_to_world().location();
+    set_audaspace_anim_property(audio.sound_scene, aud::AP_LOCATION, scene.r.cfra, location, true);
+    set_audaspace_anim_property(audio.sound_scene, aud::AP_ORIENTATION, scene.r.cfra, quat, true);
   }
 
   audio.speaker_handles = new_set;
@@ -4416,14 +4414,14 @@ AUD_Sound BKE_sound_get_factory(void *sound)
   return ((bSound *)sound)->runtime->playback_handle;
 }
 
-float BKE_sound_get_length(Main *bmain, bSound *sound)
+float BKE_sound_get_length(const Main *bmain, bSound &sound)
 {
-  if (sound->runtime->playback_handle != nullptr) {
-    SoundInfo info = bke::sound_info_get(sound->runtime->playback_handle);
+  if (sound.runtime->playback_handle != nullptr) {
+    SoundInfo info = bke::sound_info_get(sound.runtime->playback_handle);
     return info.length;
   }
   SoundInfo info;
-  if (!BKE_sound_info_get(bmain, sound, &info)) {
+  if (!BKE_sound_info_get(bmain, sound, info)) {
     return 0.0f;
   }
   return info.length;
@@ -4449,28 +4447,28 @@ char **BKE_sound_get_device_names()
   return audio_device_names;
 }
 
-bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info)
+bool BKE_sound_info_get(const Main *main, bSound &sound, SoundInfo &sound_info)
 {
-  if (sound->runtime->playback_handle != nullptr) {
-    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+  if (sound.runtime->playback_handle != nullptr) {
+    sound_info = bke::sound_info_get(sound.runtime->playback_handle);
     return true;
   }
   /* TODO(sergey): Make it fully independent audio handle. */
   /* Don't free waveforms during non-destructive queries.
    * This causes unnecessary recalculation - see #69921 */
   sound_load_audio(main, sound, false);
-  const bool result = sound->runtime->playback_handle != nullptr;
+  const bool result = sound.runtime->playback_handle != nullptr;
   if (result) {
-    *sound_info = bke::sound_info_get(sound->runtime->playback_handle);
+    sound_info = bke::sound_info_get(sound.runtime->playback_handle);
   }
   sound_free_audio(sound);
   return result;
 }
 
-bool BKE_sound_stream_info_get(Main *main,
+bool BKE_sound_stream_info_get(const Main *main,
                                const char *filepath,
                                int stream,
-                               SoundStreamInfo *sound_info)
+                               SoundStreamInfo &sound_info)
 {
   char filepath_abs[FILE_MAX];
   STRNCPY(filepath_abs, filepath);
@@ -4481,7 +4479,7 @@ bool BKE_sound_stream_info_get(Main *main,
   try {
     streams = aud::FileManager::queryStreams(filepath_abs);
   }
-  catch (aud::Exception &) {
+  catch (const aud::Exception &) {
     return false;
   }
 
@@ -4489,12 +4487,12 @@ bool BKE_sound_stream_info_get(Main *main,
     return false;
   }
 
-  sound_info->start = streams[stream].start;
-  sound_info->duration = streams[stream].duration;
+  sound_info.start = streams[stream].start;
+  sound_info.duration = streams[stream].duration;
   return true;
 }
 
-int BKE_sound_stream_count(Main *main, const char *filepath)
+int BKE_sound_stream_count(const Main *main, const char *filepath)
 {
   char filepath_abs[FILE_MAX];
   STRNCPY(filepath_abs, filepath);
@@ -4505,15 +4503,15 @@ int BKE_sound_stream_count(Main *main, const char *filepath)
     streams = aud::FileManager::queryStreams(filepath_abs);
     return streams.size();
   }
-  catch (aud::Exception &) {
+  catch (const aud::Exception &) {
     return 0;
   }
 }
 
 #  ifdef WITH_RUBBERBAND
-AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip *strip, float fps)
+AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip &strip, float fps)
 {
-  seq::StripRuntime &runtime = *strip->runtime;
+  seq::StripRuntime &runtime = *strip.runtime;
 
   /* If we already have a time stretch effect with the same frame-rate, use that. */
   if (runtime.sound_time_stretch != nullptr && runtime.sound_time_stretch_fps == fps) {
@@ -4523,7 +4521,7 @@ AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip *strip, float fps)
   /* Otherwise create the time stretch effect. */
   runtime.clear_sound_time_stretch();
   runtime.sound_time_stretch = AUD_Sound(
-      new aud::AnimateableTimeStretchPitchScale(BKE_sound_playback_handle_get(strip->sound),
+      new aud::AnimateableTimeStretchPitchScale(BKE_sound_playback_handle_get(strip.sound),
                                                 fps,
                                                 1.0f,
                                                 1.0f,
@@ -4540,7 +4538,7 @@ void BKE_sound_set_scene_sound_time_stretch_at_frame(const Scene *scene,
 {
   if (frame >= 0) {
     sound_property_write(
-        scene,
+        *scene,
         std::dynamic_pointer_cast<aud::AnimateableTimeStretchPitchScale>(handle)->getAnimProperty(
             aud::AP_TIME_STRETCH),
         {frame, frame + 1, time_stretch, false});
@@ -4553,7 +4551,7 @@ void BKE_sound_set_scene_sound_time_stretch_constant_range(
   frame_start = max_ii(0, frame_start);
   frame_end = max_ii(0, frame_end);
   sound_property_write(
-      scene,
+      *scene,
       std::dynamic_pointer_cast<aud::AnimateableTimeStretchPitchScale>(handle)->getAnimProperty(
           aud::AP_TIME_STRETCH),
       {frame_start, frame_end, time_stretch, true});
@@ -4576,7 +4574,7 @@ SoundInfo bke::sound_info_get(AUD_Sound sound)
       res.length = reader->getLength() / float(specs.rate);
     }
   }
-  catch (aud::Exception &ex) {
+  catch (const aud::Exception &ex) {
     (void)ex;
   }
   return res;
@@ -4608,7 +4606,7 @@ AUD_Device bke::sound_device_init(const char *device,
       return AUD_Device(device);
     }
   }
-  catch (Exception &ex) {
+  catch (const Exception &ex) {
     (void)ex;
   }
   return nullptr;
@@ -4627,7 +4625,7 @@ AUD_Handle bke::sound_device_play(AUD_Device device, AUD_Sound sound)
   try {
     return device->play(sound, true);
   }
-  catch (aud::Exception &ex) {
+  catch (const aud::Exception &ex) {
     (void)ex;
   }
   return nullptr;
@@ -4643,7 +4641,7 @@ bool bke::sound_device_read(AUD_Device device, uchar *buffer, int length)
   try {
     return read_device->read(buffer, length);
   }
-  catch (aud::Exception &) {
+  catch (const aud::Exception &) {
     return false;
   }
 }
@@ -4671,7 +4669,7 @@ AUD_Handle bke::sound_pause_after(AUD_Handle handle, double seconds)
       return handle2;
     }
   }
-  catch (aud::Exception &ex) {
+  catch (const aud::Exception &ex) {
     (void)ex;
   }
   return nullptr;
@@ -4689,7 +4687,7 @@ float *bke::sound_read_file_buffer(const char *filename,
                                    float sthreshold,
                                    double samplerate,
                                    int stream,
-                                   int *length)
+                                   int &length)
 {
   using namespace aud;
 
@@ -4744,13 +4742,13 @@ float *bke::sound_read_file_buffer(const char *filename,
       position += len;
     } while (!eos);
   }
-  catch (Exception &) {
+  catch (const Exception &) {
     return nullptr;
   }
 
   float *result = MEM_new_array_uninitialized<float>(position, __func__);
   memcpy(result, buffer.getBuffer(), position * sizeof(float));
-  *length = position;
+  length = position;
   return result;
 }
 
@@ -4809,7 +4807,7 @@ bool bke::sound_mixdown(AUD_Sequence sequence,
     }
     return true;
   }
-  catch (Exception &e) {
+  catch (const Exception &e) {
     r_error = e.getMessage();
     return false;
   }
@@ -4823,20 +4821,24 @@ void BKE_sound_force_device(const char * /*device*/) {}
 void BKE_sound_init_once() {}
 void BKE_sound_init(Main * /*bmain*/) {}
 void BKE_sound_exit_once() {}
-void BKE_sound_load(Main * /*bmain*/, bSound * /*sound*/) {}
-void BKE_sound_packfile_ensure(Main * /*bmain*/, bSound * /*sound*/, ReportList * /*reports*/) {}
-void BKE_sound_create_scene(Scene * /*scene*/) {}
-void BKE_sound_destroy_scene(Scene * /*scene*/) {}
+void BKE_sound_load(const Main * /*bmain*/, bSound & /*sound*/) {}
+void BKE_sound_packfile_ensure(const Main * /*bmain*/,
+                               bSound & /*sound*/,
+                               ReportList * /*reports*/)
+{
+}
+void BKE_sound_create_scene(Scene & /*scene*/) {}
+void BKE_sound_destroy_scene(Scene & /*scene*/) {}
 void BKE_sound_lock() {}
 void BKE_sound_unlock() {}
 void BKE_sound_refresh_callback_bmain(Main * /*bmain*/) {}
-void BKE_sound_reset_scene_specs(Scene * /*scene*/) {}
-void BKE_sound_mute_scene(Scene * /*scene*/, bool /*muted*/) {}
-AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene * /*scene*/, Strip * /*strip*/)
+void BKE_sound_reset_scene_specs(Scene & /*scene*/) {}
+void BKE_sound_mute_scene(const Scene & /*scene*/, bool /*muted*/) {}
+AUD_SequenceEntry BKE_sound_scene_add_scene_sound(const Scene & /*scene*/, const Strip & /*strip*/)
 {
   return nullptr;
 }
-AUD_SequenceEntry BKE_sound_add_scene_sound(Scene * /*scene*/, Strip * /*strip*/)
+AUD_SequenceEntry BKE_sound_add_scene_sound(const Scene & /*scene*/, const Strip & /*strip*/)
 {
   return nullptr;
 }
@@ -4854,31 +4856,31 @@ void BKE_sound_move_scene_sound(const Scene * /*scene*/,
                                 double /*audio_offset*/)
 {
 }
-void BKE_sound_move_scene_sound_defaults(Scene * /*scene*/, Strip * /*strip*/) {}
+void BKE_sound_move_scene_sound_defaults(const Scene & /*scene*/, const Strip & /*strip*/) {}
 void BKE_sound_play_scene(Scene * /*scene*/) {}
-void BKE_sound_stop_scene(Scene * /*scene*/) {}
+void BKE_sound_stop_scene(Scene & /*scene*/) {}
 void BKE_sound_seek_scene(Main * /*bmain*/, Scene * /*scene*/) {}
-double BKE_sound_sync_scene(Scene * /*scene*/)
+double BKE_sound_sync_scene(Scene & /*scene*/)
 {
   return NAN_FLT;
 }
-void BKE_sound_read_waveform(Main *bmain,
+void BKE_sound_read_waveform(const Main *bmain,
                              bSound *sound,
                              /* NOLINTNEXTLINE: readability-non-const-parameter. */
-                             bool *stop)
+                             const bool *stop)
 {
   UNUSED_VARS(sound, stop, bmain);
 }
 
-void BKE_sound_update_sequencer(Main * /*main*/, bSound * /*sound*/) {}
+void BKE_sound_update_sequencer(Main & /*main*/, bSound * /*sound*/) {}
 void BKE_sound_update_scene(Depsgraph * /*depsgraph*/, Scene * /*scene*/) {}
 void BKE_sound_update_scene_sound(const Scene * /*scene*/,
                                   AUD_SequenceEntry /*handle*/,
                                   bSound * /*sound*/)
 {
 }
-void BKE_sound_update_scene_listener(Scene * /*scene*/) {}
-void BKE_sound_update_fps(Main * /*bmain*/, Scene * /*scene*/) {}
+void BKE_sound_update_scene_listener(Scene & /*scene*/) {}
+void BKE_sound_update_fps(Main * /*bmain*/, Scene & /*scene*/) {}
 void BKE_sound_set_scene_sound_volume_at_frame(AUD_SequenceEntry /*handle*/,
                                                int /*frame*/,
                                                float /*volume*/,
@@ -4891,8 +4893,10 @@ void BKE_sound_set_scene_sound_pan_at_frame(AUD_SequenceEntry /*handle*/,
                                             bool /*animated*/)
 {
 }
-void BKE_sound_set_scene_volume(Scene * /*scene*/, float /*volume*/) {}
-void BKE_sound_set_scene_volume_at_frame(Scene * /*scene*/, int /*frame*/, float /*volume*/) {}
+void BKE_sound_set_scene_volume(const Scene & /*scene*/, float /*volume*/) {}
+void BKE_sound_set_scene_volume_at_frame(const Scene & /*scene*/, int /*frame*/, float /*volume*/)
+{
+}
 void BKE_sound_set_scene_sound_pitch_at_frame(const Scene * /*scene*/,
                                               AUD_SequenceEntry /*handle*/,
                                               int /*frame*/,
@@ -4906,7 +4910,7 @@ void BKE_sound_set_scene_sound_pitch_constant_range(const Scene * /*scene*/,
                                                     float /*pitch*/)
 {
 }
-float BKE_sound_get_length(Main * /*bmain*/, bSound * /*sound*/)
+float BKE_sound_get_length(const Main * /*bmain*/, bSound & /*sound*/)
 {
   return 0;
 }
@@ -4916,20 +4920,20 @@ char **BKE_sound_get_device_names()
   return names;
 }
 
-bool BKE_sound_info_get(Main * /*main*/, bSound * /*sound*/, SoundInfo * /*sound_info*/)
+bool BKE_sound_info_get(const Main * /*main*/, bSound & /*sound*/, SoundInfo & /*sound_info*/)
 {
   return false;
 }
 
-bool BKE_sound_stream_info_get(Main * /*main*/,
+bool BKE_sound_stream_info_get(const Main * /*main*/,
                                const char * /*filepath*/,
                                int /*stream*/,
-                               SoundStreamInfo * /*sound_info*/)
+                               SoundStreamInfo & /*sound_info*/)
 {
   return false;
 }
 
-int BKE_sound_stream_count(Main * /*main*/, const char * /*filepath*/)
+int BKE_sound_stream_count(const Main * /*main*/, const char * /*filepath*/)
 {
   return 0;
 }
@@ -4937,7 +4941,7 @@ int BKE_sound_stream_count(Main * /*main*/, const char * /*filepath*/)
 #endif /* WITH_AUDASPACE */
 
 #if !defined(WITH_AUDASPACE) || !defined(WITH_RUBBERBAND)
-AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip * /*strip*/, float /*fps*/)
+AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip & /*strip*/, float /*fps*/)
 {
   return nullptr;
 }
@@ -4957,17 +4961,17 @@ void BKE_sound_set_scene_sound_time_stretch_constant_range(const Scene * /*scene
 }
 #endif
 
-void BKE_sound_ensure_scene(Scene *scene)
+void BKE_sound_ensure_scene(Scene &scene)
 {
-  if (scene->runtime->audio.sound_scene != nullptr) {
+  if (scene.runtime->audio.sound_scene != nullptr) {
     return;
   }
   BKE_sound_create_scene(scene);
 }
 
-static void sound_ensure_loaded(Main *bmain, bSound *sound)
+static void sound_ensure_loaded(const Main *bmain, bSound &sound)
 {
-  if (sound->runtime->cache != nullptr) {
+  if (sound.runtime->cache != nullptr) {
     return;
   }
   BKE_sound_load(bmain, sound);
@@ -4982,9 +4986,9 @@ void BKE_sound_jack_sync_callback_set(SoundJackSyncCallback callback)
 #endif
 }
 
-void BKE_sound_jack_scene_update(Scene *scene, int mode, double time)
+void BKE_sound_jack_scene_update(Scene &scene, int mode, double time)
 {
-  sound_verify_evaluated_id(&scene->id);
+  sound_verify_evaluated_id(scene.id);
 
   /* Ugly: Blender doesn't like it when the animation is played back during rendering. */
   if (G.is_rendering) {
@@ -4994,13 +4998,13 @@ void BKE_sound_jack_scene_update(Scene *scene, int mode, double time)
   g_state.sound_device->lock();
 
   if (mode) {
-    BKE_sound_play_scene(scene);
+    BKE_sound_play_scene(&scene);
   }
   else {
     BKE_sound_stop_scene(scene);
   }
-  if (scene->runtime->audio.playback_handle != nullptr) {
-    scene->runtime->audio.playback_handle->seek(time);
+  if (scene.runtime->audio.playback_handle != nullptr) {
+    scene.runtime->audio.playback_handle->seek(time);
   }
   g_state.sound_device->unlock();
 #else
@@ -5008,16 +5012,16 @@ void BKE_sound_jack_scene_update(Scene *scene, int mode, double time)
 #endif
 }
 
-void BKE_sound_evaluate(Depsgraph *depsgraph, Main *bmain, bSound *sound)
+void BKE_sound_evaluate(const Depsgraph *depsgraph, const Main *bmain, bSound &sound)
 {
-  DEG_debug_print_eval(depsgraph, __func__, sound->id.name, sound);
-  if (sound->id.recalc & ID_RECALC_SOURCE) {
+  DEG_debug_print_eval(depsgraph, __func__, sound.id.name, &sound);
+  if (sound.id.recalc & ID_RECALC_SOURCE) {
     /* Sequencer checks this flag to see if the strip sound is to be updated from the Audaspace
      * side. */
-    sound->id.recalc |= ID_RECALC_AUDIO;
+    sound.id.recalc |= ID_RECALC_AUDIO;
   }
 
-  if (sound->id.recalc & ID_RECALC_AUDIO) {
+  if (sound.id.recalc & ID_RECALC_AUDIO) {
     BKE_sound_load(bmain, sound);
     return;
   }
@@ -5029,13 +5033,13 @@ void BKE_sound_runtime_state_get_and_clear(const bSound *sound,
                                            AUD_Sound *r_playback_handle,
                                            Vector<float> **r_waveform)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
-  *r_cache = runtime->cache;
-  *r_playback_handle = runtime->playback_handle;
-  *r_waveform = runtime->waveform;
-  runtime->cache = nullptr;
-  runtime->playback_handle = nullptr;
-  runtime->waveform = nullptr;
+  bke::SoundRuntime &runtime = *sound->runtime;
+  *r_cache = runtime.cache;
+  *r_playback_handle = runtime.playback_handle;
+  *r_waveform = runtime.waveform;
+  runtime.cache = nullptr;
+  runtime.playback_handle = nullptr;
+  runtime.waveform = nullptr;
 }
 
 void BKE_sound_runtime_state_set(const bSound *sound,
@@ -5043,10 +5047,10 @@ void BKE_sound_runtime_state_set(const bSound *sound,
                                  AUD_Sound playback_handle,
                                  Vector<float> *waveform)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
-  runtime->cache = cache;
-  runtime->playback_handle = playback_handle;
-  runtime->waveform = waveform;
+  bke::SoundRuntime &runtime = *sound->runtime;
+  runtime.cache = cache;
+  runtime.playback_handle = playback_handle;
+  runtime.waveform = waveform;
 }
 
 AUD_Sound BKE_sound_playback_handle_get(const bSound *sound)
@@ -5057,34 +5061,34 @@ AUD_Sound BKE_sound_playback_handle_get(const bSound *sound)
   return sound->runtime->playback_handle;
 }
 
-void BKE_sound_runtime_clear_waveform_loading_tag(bSound *sound)
+void BKE_sound_runtime_clear_waveform_loading_tag(bSound &sound)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
-  BLI_spin_lock(&runtime->spinlock);
-  runtime->tags &= ~bke::SoundTags::WaveformLoading;
-  BLI_spin_unlock(&runtime->spinlock);
+  bke::SoundRuntime &runtime = *sound.runtime;
+  BLI_spin_lock(&runtime.spinlock);
+  runtime.tags &= ~bke::SoundTags::WaveformLoading;
+  BLI_spin_unlock(&runtime.spinlock);
 }
 
-bool BKE_sound_runtime_start_waveform_loading(bSound *sound)
+bool BKE_sound_runtime_start_waveform_loading(bSound &sound)
 {
-  bke::SoundRuntime *runtime = sound->runtime;
+  bke::SoundRuntime &runtime = *sound.runtime;
   bool result = false;
-  BLI_spin_lock(&runtime->spinlock);
-  if (runtime->waveform == nullptr) {
+  BLI_spin_lock(&runtime.spinlock);
+  if (runtime.waveform == nullptr) {
     /* Load the waveform data if it hasn't been loaded and cached already. */
-    if (!flag_is_set(runtime->tags, bke::SoundTags::WaveformLoading)) {
+    if (!flag_is_set(runtime.tags, bke::SoundTags::WaveformLoading)) {
       /* Prevent sounds from reloading. */
-      runtime->tags |= bke::SoundTags::WaveformLoading;
+      runtime.tags |= bke::SoundTags::WaveformLoading;
       result = true;
     }
   }
-  BLI_spin_unlock(&runtime->spinlock);
+  BLI_spin_unlock(&runtime.spinlock);
   return result;
 }
 
-const Vector<float> *BKE_sound_runtime_get_waveform(const bSound *sound)
+const Vector<float> *BKE_sound_runtime_get_waveform(const bSound &sound)
 {
-  return sound->runtime->waveform;
+  return sound.runtime->waveform;
 }
 
 namespace bke {

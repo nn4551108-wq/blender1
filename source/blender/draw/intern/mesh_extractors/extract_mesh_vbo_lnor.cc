@@ -31,7 +31,7 @@ static void extract_vert_normals_bmesh(const MeshRenderData &mr, MutableSpan<GPU
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totvert), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      const BMVert *vert = BM_vert_at_index(&const_cast<BMesh &>(bm), i);
+      const BMVert *vert = BM_vert_at_index(const_cast<BMesh &>(bm), i);
       vert_data[i] = gpu::convert_normal<GPUType>(bm_vert_no_get(mr, vert));
     }
   });
@@ -49,7 +49,7 @@ static void extract_face_normals_bmesh(const MeshRenderData &mr, MutableSpan<GPU
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      const BMFace *face = BM_face_at_index(&const_cast<BMesh &>(bm), i);
+      const BMFace *face = BM_face_at_index(const_cast<BMesh &>(bm), i);
       face_data[i] = gpu::convert_normal<GPUType>(bm_face_no_get(mr, face));
     }
   });
@@ -90,7 +90,7 @@ static void extract_corner_normals_bmesh(const MeshRenderData &mr, MutableSpan<G
   if (mr.bm_free_normal_offset_corner != -1) {
     threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
       for (const int face_index : range) {
-        const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+        const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
         const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
         const IndexRange face_range(BM_elem_index_get(loop), face.len);
         for (const int corner : face_range) {
@@ -108,7 +108,7 @@ static void extract_corner_normals_bmesh(const MeshRenderData &mr, MutableSpan<G
   }
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       const IndexRange face_range(BM_elem_index_get(loop), face.len);
       if (!BM_elem_flag_test(&face, BM_ELEM_SMOOTH)) {
@@ -135,7 +135,7 @@ static gpu::VertBufPtr extract_normals(const MeshRenderData &mr,
 
   switch (mr.normals_domain) {
     case bke::MeshNormalDomain::Point: {
-      gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+      gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
       GPU_vertbuf_data_alloc(*vert_vbo, mr.verts_num);
       if (is_mesh) {
         extract_vert_normals_mesh(mr, vert_vbo->data<GPUType>());
@@ -143,13 +143,13 @@ static gpu::VertBufPtr extract_normals(const MeshRenderData &mr,
       else {
         extract_vert_normals_bmesh(mr, vert_vbo->data<GPUType>());
       }
-      gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(format, size));
+      gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(format, size));
       gather_vert_to_corner_gpu(mr, cache, *vert_vbo, *vbo);
       loose_data_upload(mr, loose_data.as_span(), *vbo);
       return vbo;
     }
     case bke::MeshNormalDomain::Face: {
-      gpu::VertBufPtr face_vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+      gpu::VertBufPtr face_vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
       GPU_vertbuf_data_alloc(*face_vbo, mr.faces_num);
       if (is_mesh) {
         extract_face_normals_mesh(mr, face_vbo->data<GPUType>());
@@ -157,13 +157,13 @@ static gpu::VertBufPtr extract_normals(const MeshRenderData &mr,
       else {
         extract_face_normals_bmesh(mr, face_vbo->data<GPUType>());
       }
-      gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(format, size));
+      gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(format, size));
       scatter_face_to_corner_gpu(mr, cache, *face_vbo, *vbo);
       loose_data_upload(mr, loose_data.as_span(), *vbo);
       return vbo;
     }
     case bke::MeshNormalDomain::Corner: {
-      gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+      gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
       GPU_vertbuf_data_alloc(*vbo, size);
       MutableSpan vbo_data = vbo->data<GPUType>();
       if (is_mesh) {
@@ -184,9 +184,9 @@ static const GPUVertFormat &get_normals_format(bool use_hq)
 {
   auto init_format = [](gpu::VertAttrType attr) {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "nor", attr);
-    GPU_vertformat_alias_add(&format, "lnor");
-    GPU_vertformat_alias_add(&format, "vnor");
+    GPU_vertformat_attr_add(format, "nor", attr);
+    GPU_vertformat_alias_add(format, "lnor");
+    GPU_vertformat_alias_add(format, "vnor");
     return format;
   };
   static const GPUVertFormat format_hq = init_format(gpu::VertAttrType::SNORM_16_16_16_16);
@@ -212,7 +212,7 @@ void update_loose_normals(const MeshRenderData &mr,
   const int loose_geom_start = subdiv_cache.num_subdiv_loops;
 
   /* Push VBO content to the GPU and bind the VBO so that #GPU_vertbuf_update_sub can work. */
-  GPU_vertbuf_use(&lnor);
+  GPU_vertbuf_use(lnor);
 
   /* Default to zeroed attribute. The overlay shader should expect this and render engines should
    * never draw loose geometry. */
@@ -220,7 +220,7 @@ void update_loose_normals(const MeshRenderData &mr,
   for (const int i : IndexRange::from_begin_end(loose_geom_start, vbo_size)) {
     /* TODO(fclem): This has HORRENDOUS performance. Prefer clearing the buffer on device with
      * something like glClearBufferSubData. */
-    GPU_vertbuf_update_sub(&lnor, i * lnor.format.stride, lnor.format.stride, &default_normal);
+    GPU_vertbuf_update_sub(lnor, i * lnor.format.stride, lnor.format.stride, &default_normal);
   }
 }
 
@@ -232,16 +232,16 @@ gpu::VertBufPtr extract_normals_subdiv(const MeshRenderData &mr,
   const int vbo_size = subdiv_full_vbo_size(mr, subdiv_cache);
 
   gpu::VertBufPtr lnor = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(get_normals_format(use_hq), vbo_size));
+      &GPU_vertbuf_create_on_device(get_normals_format(use_hq), vbo_size));
   if (subdiv_cache.num_subdiv_loops == 0) {
     update_loose_normals(mr, subdiv_cache, *lnor);
     return lnor;
   }
 
   if (subdiv_cache.use_custom_loop_normals) {
-    const Mesh *coarse_mesh = subdiv_cache.mesh;
-    const uint corner_count = coarse_mesh->corner_normals().size();
-    gpu::VertBufPtr src = gpu::VertBuf::from_span(coarse_mesh->corner_normals());
+    const Mesh &coarse_mesh = *subdiv_cache.mesh;
+    const uint corner_count = coarse_mesh.corner_normals().size();
+    gpu::VertBufPtr src = gpu::VertBuf::from_span(coarse_mesh.corner_normals());
     gpu::VertBufPtr src_compressed = use_hq ?
                                          gpu::VertBuf::device_only<short4_norm>(corner_count) :
                                          gpu::VertBuf::device_only<int1010102_norm>(corner_count);
@@ -258,20 +258,20 @@ gpu::VertBufPtr extract_normals_subdiv(const MeshRenderData &mr,
   /* Calculate vertex normals (stored here per subdivided vertex rather than per subdivided face
    * corner). The values are used for smooth shaded faces later. */
   gpu::VertBufPtr vert_normals = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(get_normals_format(use_hq), subdiv_cache.num_subdiv_verts));
+      &GPU_vertbuf_create_on_device(get_normals_format(use_hq), subdiv_cache.num_subdiv_verts));
   draw_subdiv_accumulate_normals(subdiv_cache,
-                                 &pos,
-                                 subdiv_cache.subdiv_vert_face_adjacency_offsets,
-                                 subdiv_cache.subdiv_vert_face_adjacency,
-                                 subdiv_corner_verts.get(),
-                                 vert_normals.get());
+                                 pos,
+                                 *subdiv_cache.subdiv_vert_face_adjacency_offsets,
+                                 *subdiv_cache.subdiv_vert_face_adjacency,
+                                 *subdiv_corner_verts.get(),
+                                 *vert_normals.get());
 
   /* Compute final normals for face corners, either using the vertex normal corresponding to the
    * corner, or by calculating the face normal.
    *
    * TODO: Avoid using face normals or vertex normals if possible, using `mr.normals_domain`. */
   draw_subdiv_build_lnor_buffer(
-      subdiv_cache, &pos, vert_normals.get(), subdiv_corner_verts.get(), lnor.get(), false);
+      subdiv_cache, pos, vert_normals.get(), subdiv_corner_verts.get(), lnor.get(), false);
 
   update_loose_normals(mr, subdiv_cache, *lnor);
 

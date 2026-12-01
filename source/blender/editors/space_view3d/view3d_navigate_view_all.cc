@@ -44,23 +44,23 @@ namespace blender {
  * Move & Zoom the view to fit all of its contents.
  * \{ */
 
-static bool view3d_object_skip_minmax(const View3D *v3d,
+static bool view3d_object_skip_minmax(const View3D &v3d,
                                       const RegionView3D *rv3d,
-                                      const Object *ob,
+                                      const Object &ob,
                                       const bool skip_camera,
-                                      bool *r_only_center)
+                                      bool &r_only_center)
 {
-  BLI_assert(ob->id.orig_id == nullptr);
-  *r_only_center = false;
+  BLI_assert(ob.id.orig_id == nullptr);
+  r_only_center = false;
 
-  if (skip_camera && (ob == v3d->camera)) {
+  if (skip_camera && (&ob == v3d.camera)) {
     return true;
   }
 
-  if ((ob->type == OB_EMPTY) && (ob->empty_drawtype == OB_EMPTY_IMAGE) &&
-      !BKE_object_empty_image_frame_is_visible_in_view3d(ob, rv3d))
+  if ((ob.type == OB_EMPTY) && (ob.empty_drawtype == OB_EMPTY_IMAGE) &&
+      !BKE_object_empty_image_frame_is_visible_in_view3d(ob, *rv3d))
   {
-    *r_only_center = true;
+    r_only_center = true;
     return false;
   }
 
@@ -68,13 +68,13 @@ static bool view3d_object_skip_minmax(const View3D *v3d,
 }
 
 static void view3d_object_calc_minmax(
-    Depsgraph *depsgraph, Object *ob_eval, const bool only_center, float3 &min, float3 &max)
+    Depsgraph *depsgraph, Object &ob_eval, const bool only_center, float3 &min, float3 &max)
 {
   /* Account for duplis. */
   if (BKE_object_minmax_dupli(depsgraph, ob_eval, min, max, false) == 0) {
     /* Use if duplis aren't found. */
     if (only_center) {
-      minmax_v3v3_v3(min, max, ob_eval->object_to_world().location());
+      minmax_v3v3_v3(min, max, ob_eval.object_to_world().location());
     }
     else {
       BKE_object_minmax(ob_eval, min, max);
@@ -82,19 +82,19 @@ static void view3d_object_calc_minmax(
   }
 }
 
-static void view3d_from_minmax(bContext *C,
-                               View3D *v3d,
-                               ARegion *region,
+static void view3d_from_minmax(bContext &C,
+                               View3D &v3d,
+                               ARegion &region,
                                const float min[3],
                                const float max[3],
                                bool do_zoom,
                                const int smooth_viewtx)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   float afm[3];
   float size;
 
-  ED_view3d_smooth_view_force_finish(C, v3d, region);
+  ED_view3d_smooth_view_force_finish(&C, &v3d, region);
 
   /* SMOOTHVIEW */
   float ofs_new[3];
@@ -106,8 +106,8 @@ static void view3d_from_minmax(bContext *C,
   if (do_zoom) {
     eRegionView3D_Persp persp;
 
-    if (rv3d->is_persp) {
-      if (rv3d->persp == RV3D_CAMOB && ED_view3d_camera_lock_check(v3d, rv3d)) {
+    if (rv3d.is_persp) {
+      if (rv3d.persp == RV3D_CAMOB && ED_view3d_camera_lock_check(v3d, &rv3d)) {
         persp = RV3D_CAMOB;
       }
       else {
@@ -126,10 +126,10 @@ static void view3d_from_minmax(bContext *C,
     }
 
     if (do_zoom) {
-      Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+      const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
       dist_new = ED_view3d_radius_to_dist(
           v3d, region, depsgraph, persp, true, (size / 2) * VIEW3D_MARGIN);
-      if (rv3d->is_persp) {
+      if (rv3d.is_persp) {
         /* Don't zoom closer than the near clipping plane. */
         const float dist_min = ED_view3d_dist_soft_min_get(v3d, true);
         CLAMP_MIN(dist_new, dist_min);
@@ -146,12 +146,12 @@ static void view3d_from_minmax(bContext *C,
   /* The caller needs to use undo begin/end calls. */
   sview.undo_str = nullptr;
 
-  if (rv3d->persp == RV3D_CAMOB && !ED_view3d_camera_lock_check(v3d, rv3d)) {
-    rv3d->persp = RV3D_PERSP;
-    sview.camera_old = v3d->camera;
+  if (rv3d.persp == RV3D_CAMOB && !ED_view3d_camera_lock_check(v3d, &rv3d)) {
+    rv3d.persp = RV3D_PERSP;
+    sview.camera_old = v3d.camera;
   }
 
-  ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, &sview);
+  ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, sview);
 
   /* Smooth-view does view-lock #RV3D_BOXVIEW copy. */
 }
@@ -159,21 +159,21 @@ static void view3d_from_minmax(bContext *C,
 /**
  * Same as #view3d_from_minmax but for all regions (except cameras).
  */
-static void view3d_from_minmax_multi(bContext *C,
+static void view3d_from_minmax_multi(bContext &C,
                                      View3D *v3d,
                                      const float min[3],
                                      const float max[3],
                                      const bool do_zoom,
                                      const int smooth_viewtx)
 {
-  ScrArea *area = CTX_wm_area(C);
-  for (ARegion &region : area->regionbase) {
+  ScrArea &area = *CTX_wm_area(C);
+  for (ARegion &region : area.regionbase) {
     if (region.regiontype == RGN_TYPE_WINDOW) {
-      RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
+      const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
       /* when using all regions, don't jump out of camera view,
        * but _do_ allow locked cameras to be moved */
-      if ((rv3d->persp != RV3D_CAMOB) || ED_view3d_camera_lock_check(v3d, rv3d)) {
-        view3d_from_minmax(C, v3d, &region, min, max, do_zoom, smooth_viewtx);
+      if ((rv3d.persp != RV3D_CAMOB) || ED_view3d_camera_lock_check(*v3d, &rv3d)) {
+        view3d_from_minmax(C, *v3d, region, min, max, do_zoom, smooth_viewtx);
       }
     }
   }
@@ -188,38 +188,38 @@ static void view3d_from_minmax_multi(bContext *C,
  * \{ */
 
 std::optional<Bounds<float3>> view3d_calc_minmax_visible(Depsgraph *depsgraph,
-                                                         ScrArea *area,
-                                                         ARegion *region,
+                                                         ScrArea &area,
+                                                         ARegion &region,
                                                          const bool use_all_regions,
                                                          const bool clip_bounds)
 {
   /* NOTE: we could support calculating this without requiring a #View3D or #RegionView3D
    * Currently this isn't needed. */
 
-  const View3D *v3d = area->spacedata.first_as<View3D>();
-  const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  ViewLayer *view_layer_eval = DEG_get_evaluated_view_layer(depsgraph);
+  const View3D *v3d = area.spacedata.first_as<View3D>();
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
+  ViewLayer &view_layer_eval = *DEG_get_evaluated_view_layer(depsgraph);
 
   float3 min, max;
   INIT_MINMAX(min, max);
 
   bool changed = false;
 
-  const bool skip_camera = (ED_view3d_camera_lock_check(v3d, rv3d) ||
+  const bool skip_camera = (ED_view3d_camera_lock_check(*v3d, rv3d) ||
                             /* any one of the regions may be locked */
                             (use_all_regions && v3d->flag2 & V3D_LOCK_CAMERA));
 
   /* Evaluated view layers should always be in sync with the evaluated scene and its collections.
    */
-  BLI_assert(BKE_view_layer_is_synced(*view_layer_eval));
-  for (Base &base_eval : *BKE_view_layer_object_bases_get(view_layer_eval)) {
+  BLI_assert(BKE_view_layer_is_synced(view_layer_eval));
+  for (Base &base_eval : *BKE_view_layer_object_bases_get(&view_layer_eval)) {
     if (BASE_VISIBLE(v3d, &base_eval)) {
       bool only_center = false;
-      Object *ob = DEG_get_original(base_eval.object);
-      if (view3d_object_skip_minmax(v3d, rv3d, ob, skip_camera, &only_center)) {
+      const Object &ob = *DEG_get_original(base_eval.object);
+      if (view3d_object_skip_minmax(*v3d, rv3d, ob, skip_camera, only_center)) {
         continue;
       }
-      view3d_object_calc_minmax(depsgraph, base_eval.object, only_center, min, max);
+      view3d_object_calc_minmax(depsgraph, *base_eval.object, only_center, min, max);
       changed = true;
     }
   }
@@ -227,7 +227,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_visible(Depsgraph *depsgraph,
   if (changed) {
     if (clip_bounds && RV3D_CLIPPING_ENABLED(v3d, rv3d)) {
       /* This is an approximation, see function documentation for details. */
-      ED_view3d_clipping_clamp_minmax(rv3d, min, max);
+      ED_view3d_clipping_clamp_minmax(*rv3d, min, max);
     }
   }
 
@@ -238,17 +238,17 @@ std::optional<Bounds<float3>> view3d_calc_minmax_visible(Depsgraph *depsgraph,
 }
 
 std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
-                                                          ScrArea *area,
-                                                          ARegion *region,
+                                                          ScrArea &area,
+                                                          ARegion &region,
                                                           const bool use_all_regions,
                                                           const bool clip_bounds,
-                                                          bool *r_do_zoom)
+                                                          bool &r_do_zoom)
 {
   /* NOTE: we could support calculating this without requiring a #View3D or #RegionView3D
    * Currently this isn't needed. */
 
-  const View3D *v3d = area->spacedata.first_as<View3D>();
-  const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const View3D *v3d = area.spacedata.first_as<View3D>();
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
   Scene *scene = DEG_get_input_scene(depsgraph);
   ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph);
@@ -259,10 +259,10 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
   /* NOTE: evaluated data is _always_ expected to have up-to-date view-layers/collections data. */
   BLI_assert(BKE_view_layer_is_synced(*view_layer_eval));
   Object *ob_eval = BKE_view_layer_active_object_get(view_layer_eval);
-  Object *obedit = OBEDIT_FROM_OBACT(ob_eval);
-  const bool is_face_map = (region->runtime->gizmo_map &&
-                            WM_gizmomap_is_any_selected(region->runtime->gizmo_map));
-  const bool skip_camera = (ED_view3d_camera_lock_check(v3d, rv3d) ||
+  const Object *obedit = OBEDIT_FROM_OBACT(ob_eval);
+  const bool is_face_map = (region.runtime->gizmo_map &&
+                            WM_gizmomap_is_any_selected(*region.runtime->gizmo_map));
+  const bool skip_camera = (ED_view3d_camera_lock_check(*v3d, rv3d) ||
                             /* any one of the regions may be locked */
                             (use_all_regions && v3d->flag2 & V3D_LOCK_CAMERA));
 
@@ -270,7 +270,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
   INIT_MINMAX(min, max);
   bool changed = false;
 
-  *r_do_zoom = true;
+  r_do_zoom = true;
 
   if (is_face_map) {
     ob_eval = nullptr;
@@ -297,16 +297,16 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
     }
   }
 
-  constexpr Main *null_bmain = nullptr;
+  constexpr const Main *null_bmain = nullptr;
   if (is_face_map) {
-    changed = WM_gizmomap_minmax(region->runtime->gizmo_map, true, true, min, max);
+    changed = WM_gizmomap_minmax(region.runtime->gizmo_map, true, true, min, max);
   }
   else if (obedit) {
     /* only selected */
     FOREACH_OBJECT_IN_MODE_BEGIN (
         null_bmain, scene_eval, view_layer_eval, v3d, obedit->type, obedit->mode, ob_eval_iter)
     {
-      changed |= ED_view3d_minmax_verts(scene_eval, ob_eval_iter, min, max);
+      changed |= ED_view3d_minmax_verts(scene_eval, *ob_eval_iter, min, max);
     }
     FOREACH_OBJECT_IN_MODE_END;
   }
@@ -316,7 +316,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
     FOREACH_OBJECT_IN_MODE_BEGIN (
         null_bmain, scene_eval, view_layer_eval, v3d, ob_eval->type, ob_eval->mode, ob_eval_iter)
     {
-      const std::optional<Bounds<float3>> bounds = BKE_pose_minmax(ob_eval_iter, true);
+      const std::optional<Bounds<float3>> bounds = BKE_pose_minmax(*ob_eval_iter, true);
       if (bounds) {
         const Bounds<float3> world_bounds = bounds::transform_bounds<float, 4>(
             ob_eval->object_to_world(), *bounds);
@@ -331,7 +331,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
     changed = paintface_minmax(ob_eval, min, max);
   }
   else if (ob_eval && (ob_eval->mode & OB_MODE_PARTICLE_EDIT)) {
-    changed = PE_minmax(depsgraph, scene, view_layer, min, max);
+    changed = PE_minmax(depsgraph, *scene, view_layer, min, max);
   }
   else if (ob_eval && (ob_eval->mode & OB_MODE_SCULPT_CURVES)) {
     /* NOTE: Passing `bmain` here because this iterator ensures that view-layers are in sync.
@@ -339,7 +339,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
     FOREACH_OBJECT_IN_MODE_BEGIN (
         null_bmain, scene_eval, view_layer_eval, v3d, ob_eval->type, ob_eval->mode, ob_eval_iter)
     {
-      changed |= ED_view3d_minmax_verts(scene_eval, ob_eval_iter, min, max);
+      changed |= ED_view3d_minmax_verts(scene_eval, *ob_eval_iter, min, max);
     }
     FOREACH_OBJECT_IN_MODE_END;
   }
@@ -359,21 +359,21 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
     else if (ob_eval->mode & OB_MODE_TEXTURE_PAINT) {
       mode = PaintMode::Texture3D;
     }
-    Paint *paint = BKE_paint_get_active_from_paintmode(scene, mode);
+    const Paint &paint = *BKE_paint_get_active_from_paintmode(scene, mode);
     min = bke::paint::stroke_get_average(paint, ob_eval);
     copy_v3_v3(max, min);
     changed = true;
-    *r_do_zoom = false;
+    r_do_zoom = false;
   }
   else {
     for (Base &base_eval : *BKE_view_layer_object_bases_get(view_layer_eval)) {
       if (BASE_SELECTED(v3d, &base_eval)) {
         bool only_center = false;
-        Object *ob = DEG_get_original(base_eval.object);
-        if (view3d_object_skip_minmax(v3d, rv3d, ob, skip_camera, &only_center)) {
+        const Object &ob = *DEG_get_original(base_eval.object);
+        if (view3d_object_skip_minmax(*v3d, rv3d, ob, skip_camera, only_center)) {
           continue;
         }
-        view3d_object_calc_minmax(depsgraph, base_eval.object, only_center, min, max);
+        view3d_object_calc_minmax(depsgraph, *base_eval.object, only_center, min, max);
         changed = true;
       }
     }
@@ -382,7 +382,7 @@ std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
   if (changed) {
     if (clip_bounds && RV3D_CLIPPING_ENABLED(v3d, rv3d)) {
       /* This is an approximation, see function documentation for details. */
-      ED_view3d_clipping_clamp_minmax(rv3d, min, max);
+      ED_view3d_clipping_clamp_minmax(*rv3d, min, max);
     }
   }
 
@@ -402,8 +402,8 @@ bool view3d_calc_point_in_selected_bounds(Depsgraph *depsgraph,
     if (!BASE_SELECTED(v3d, &base)) {
       continue;
     }
-    Object *ob = base.object;
-    BLI_assert(!DEG_is_original(ob));
+    Object &ob = *base.object;
+    BLI_assert(!DEG_is_original(&ob));
 
     float3 min, max;
     view3d_object_calc_minmax(depsgraph, ob, false, min, max);
@@ -412,8 +412,8 @@ bool view3d_calc_point_in_selected_bounds(Depsgraph *depsgraph,
 
     bounds.scale_from_center(float3(scale_margin));
 
-    float3 local_min = math::transform_point(ob->object_to_world(), bounds.min);
-    float3 local_max = math::transform_point(ob->object_to_world(), bounds.max);
+    float3 local_min = math::transform_point(ob.object_to_world(), bounds.min);
+    float3 local_max = math::transform_point(ob.object_to_world(), bounds.max);
 
     if (point[0] >= local_min[0] && point[1] >= local_min[1] && point[2] >= local_min[2] &&
         point[0] <= local_max[0] && point[1] <= local_max[1] && point[2] <= local_max[2])
@@ -434,32 +434,32 @@ bool view3d_calc_point_in_selected_bounds(Depsgraph *depsgraph,
 
 static wmOperatorStatus view3d_all_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  ScrArea &area = *CTX_wm_area(*C);
+  ARegion &region = *CTX_wm_region(*C);
+  View3D *v3d = CTX_wm_view3d(*C);
   Scene *scene = CTX_data_scene(C);
 
   const bool use_all_regions = RNA_boolean_get(op->ptr, "use_all_regions");
   const bool center = RNA_boolean_get(op->ptr, "center");
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   std::optional<Bounds<float3>> bounds = view3d_calc_minmax_visible(
       depsgraph, area, region, use_all_regions, true);
   if (center) {
     /* in 2.4x this also move the cursor to (0, 0, 0) (with shift+c). */
-    View3DCursor *cursor = &scene->cursor;
+    View3DCursor &cursor = scene->cursor;
 
-    cursor->set_matrix(float4x4::identity(), false);
+    cursor.set_matrix(float4x4::identity(), false);
 
-    wmMsgBus *mbus = CTX_wm_message_bus(C);
+    wmMsgBus &mbus = *CTX_wm_message_bus(*C);
     WM_msg_publish_rna_prop(mbus, &scene->id, &scene->cursor, View3DCursor, location);
 
     DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
   }
 
   if (!bounds.has_value()) {
-    ED_region_tag_redraw(region);
+    ED_region_tag_redraw(&region);
     /* TODO: should this be cancel?
      * I think no, because we always move the cursor, with or without
      * object, but in this case there is no change in the scene,
@@ -479,10 +479,10 @@ static wmOperatorStatus view3d_all_exec(bContext *C, wmOperator *op)
 
   ED_view3d_smooth_view_undo_begin(C, area);
   if (use_all_regions) {
-    view3d_from_minmax_multi(C, v3d, min, max, true, smooth_viewtx);
+    view3d_from_minmax_multi(*C, v3d, min, max, true, smooth_viewtx);
   }
   else {
-    view3d_from_minmax(C, v3d, region, min, max, true, smooth_viewtx);
+    view3d_from_minmax(*C, *v3d, region, min, max, true, smooth_viewtx);
   }
 
   ED_view3d_smooth_view_undo_end(C, area, op->type->name, false);
@@ -505,7 +505,7 @@ void VIEW3D_OT_view_all(wmOperatorType *ot)
   ot->flag = 0;
 
   /* properties */
-  view3d_operator_properties_common(ot, V3D_OP_PROP_USE_ALL_REGIONS);
+  view3d_operator_properties_common(*ot, V3D_OP_PROP_USE_ALL_REGIONS);
   RNA_def_boolean(ot->srna, "center", false, "Center", "");
 }
 
@@ -519,16 +519,16 @@ void VIEW3D_OT_view_all(wmOperatorType *ot)
 
 static wmOperatorStatus viewselected_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  ScrArea &area = *CTX_wm_area(*C);
+  ARegion &region = *CTX_wm_region(*C);
+  View3D *v3d = CTX_wm_view3d(*C);
   bool do_zoom = true;
   const bool use_all_regions = RNA_boolean_get(op->ptr, "use_all_regions");
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const std::optional<Bounds<float3>> bounds = view3d_calc_minmax_selected(
-      depsgraph, area, region, use_all_regions, true, &do_zoom);
+      depsgraph, area, region, use_all_regions, true, do_zoom);
 
   if (!bounds.has_value()) {
     return OPERATOR_FINISHED;
@@ -539,10 +539,10 @@ static wmOperatorStatus viewselected_exec(bContext *C, wmOperator *op)
 
   ED_view3d_smooth_view_undo_begin(C, area);
   if (use_all_regions) {
-    view3d_from_minmax_multi(C, v3d, min, max, do_zoom, smooth_viewtx);
+    view3d_from_minmax_multi(*C, v3d, min, max, do_zoom, smooth_viewtx);
   }
   else {
-    view3d_from_minmax(C, v3d, region, min, max, do_zoom, smooth_viewtx);
+    view3d_from_minmax(*C, *v3d, region, min, max, do_zoom, smooth_viewtx);
   }
 
   ED_view3d_smooth_view_undo_end(C, area, op->type->name, false);
@@ -565,7 +565,7 @@ void VIEW3D_OT_view_selected(wmOperatorType *ot)
   ot->flag = 0;
 
   /* properties */
-  view3d_operator_properties_common(ot, V3D_OP_PROP_USE_ALL_REGIONS);
+  view3d_operator_properties_common(*ot, V3D_OP_PROP_USE_ALL_REGIONS);
 }
 
 /** \} */

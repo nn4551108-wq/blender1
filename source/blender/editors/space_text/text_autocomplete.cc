@@ -43,7 +43,7 @@ bool space_text_do_suggest_select(SpaceText *st, const ARegion *region, const in
 {
   const int line_height = TXT_LINE_HEIGHT(st);
   SuggItem *item, *first, *last /* , *sel */ /* UNUSED. */;
-  TextLine *tmp;
+  const TextLine *tmp;
   int l, x, y, w, h, i;
   int tgti, *top;
 
@@ -57,7 +57,7 @@ bool space_text_do_suggest_select(SpaceText *st, const ARegion *region, const in
   first = texttool_suggest_first();
   last = texttool_suggest_last();
   // sel = texttool_suggest_selected(); /* UNUSED. */
-  top = texttool_suggest_top();
+  top = &texttool_suggest_top();
 
   if (!last || !first) {
     return false;
@@ -71,7 +71,7 @@ bool space_text_do_suggest_select(SpaceText *st, const ARegion *region, const in
     return false;
   }
 
-  space_text_update_character_width(st);
+  space_text_update_character_width(*st);
 
   x = TXT_BODY_LEFT(st) + (st->runtime->char_width_px * (st->text->curc - st->left));
   y = region->winy - line_height * l - 2;
@@ -110,7 +110,7 @@ void text_pop_suggest_list()
 
   item = texttool_suggest_first();
   sel = texttool_suggest_selected();
-  top = texttool_suggest_top();
+  top = &texttool_suggest_top();
 
   i = 0;
   while (item && item != sel) {
@@ -131,31 +131,31 @@ void text_pop_suggest_list()
 /** \name Private API
  * \{ */
 
-static void text_autocomplete_free(bContext *C, wmOperator *op);
+static void text_autocomplete_free(const bContext &C, wmOperator &op);
 
-static GHash *text_autocomplete_build(Text *text)
+static GHash &text_autocomplete_build(Text &text)
 {
   GHash *gh;
   int seek_len = 0;
   const char *seek;
   texttool_text_clear();
 
-  texttool_text_set_active(text);
+  texttool_text_set_active(&text);
 
   /* First get the word we're at. */
   {
-    const int i = text_find_identifier_start(text->curl->line, text->curc);
-    seek_len = text->curc - i;
-    seek = text->curl->line + i;
+    const int i = text_find_identifier_start(text.curl->line, text.curc);
+    seek_len = text.curc - i;
+    seek = text.curl->line + i;
 
     // BLI_strncpy_utf8(seek, seek_ptr, seek_len);
   }
 
   /* Now walk over entire doc and suggest words. */
   {
-    gh = BLI_ghash_str_new(__func__);
+    gh = &BLI_ghash_str_new(__func__);
 
-    for (TextLine &linep : text->lines) {
+    for (TextLine &linep : text.lines) {
       size_t i_start = 0;
       size_t i_end = 0;
       size_t i_pos = 0;
@@ -192,10 +192,10 @@ static GHash *text_autocomplete_build(Text *text)
             // printf("Adding: %s\n", s);
             char str_sub_last = str_sub[choice_len];
             str_sub[choice_len] = '\0';
-            if (!BLI_ghash_lookup(gh, str_sub)) {
+            if (!BLI_ghash_lookup(*gh, str_sub)) {
               char *str_dup = BLI_strdupn(str_sub, choice_len);
               /* A `set` would make more sense here. */
-              BLI_ghash_insert(gh, str_dup, str_dup);
+              BLI_ghash_insert(*gh, str_dup, str_dup);
             }
             str_sub[choice_len] = str_sub_last;
           }
@@ -215,10 +215,10 @@ static GHash *text_autocomplete_build(Text *text)
 
       /* Get the formatter for highlighting. */
       TextFormatType *tft;
-      tft = ED_text_format_get(text);
+      tft = ED_text_format_get(&text);
 
-      GHASH_ITER (gh_iter, gh) {
-        const char *s = static_cast<char *>(BLI_ghashIterator_getValue(&gh_iter));
+      GHASH_ITER (gh_iter, *gh) {
+        const char *s = static_cast<char *>(BLI_ghashIterator_getValue(gh_iter));
         texttool_suggest_add(s, tft->format_identifier(s));
       }
     }
@@ -226,12 +226,12 @@ static GHash *text_autocomplete_build(Text *text)
 
   texttool_suggest_prefix(seek, seek_len);
 
-  return gh;
+  return *gh;
 }
 
 /* -- */
 
-static void get_suggest_prefix(Text *text, int offset)
+static void get_suggest_prefix(const Text *text, int offset)
 {
   int i, len;
   const char *line;
@@ -293,43 +293,43 @@ static wmOperatorStatus text_autocomplete_invoke(bContext *C,
                                                  wmOperator *op,
                                                  const wmEvent * /*event*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
 
-  st->doplugins = true;
-  op->customdata = text_autocomplete_build(text);
+  st.doplugins = true;
+  op->customdata = &text_autocomplete_build(text);
 
   if (texttool_suggest_first()) {
 
-    ED_area_tag_redraw(CTX_wm_area(C));
+    ED_area_tag_redraw(CTX_wm_area(*C));
 
     if (texttool_suggest_first() == texttool_suggest_last()) {
       ED_text_undo_push_init(C);
-      confirm_suggestion(st->text);
-      text_update_line_edited(st->text->curl);
-      text_autocomplete_free(C, op);
-      ED_undo_push(C, op->type->name);
+      confirm_suggestion(st.text);
+      text_update_line_edited(st.text->curl);
+      text_autocomplete_free(*C, *op);
+      ED_undo_push(*C, op->type->name);
       return OPERATOR_FINISHED;
     }
 
     WM_event_add_modal_handler(C, op);
     return OPERATOR_RUNNING_MODAL;
   }
-  text_autocomplete_free(C, op);
+  text_autocomplete_free(*C, *op);
   return OPERATOR_CANCELLED;
 }
 
 static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   /* NOTE(@ideasman42): this code could be refactored or rewritten. */
-  SpaceText *st = CTX_wm_space_text(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   int draw = 0, tools = 0, swallow = 0, scroll = 1;
   wmOperatorStatus retval = OPERATOR_RUNNING_MODAL;
 
-  if (st->doplugins && texttool_text_is_active(st->text)) {
+  if (st.doplugins && texttool_text_is_active(st.text)) {
     if (texttool_suggest_first()) {
       tools |= TOOL_SUGG_LIST;
     }
@@ -337,7 +337,7 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
 
   switch (event->type) {
     case MOUSEMOVE: {
-      if (space_text_do_suggest_select(st, region, event->mval)) {
+      if (space_text_do_suggest_select(&st, region, event->mval)) {
         draw = 1;
       }
       swallow = 1;
@@ -345,12 +345,12 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
     }
     case LEFTMOUSE:
       if (event->val == KM_PRESS) {
-        if (space_text_do_suggest_select(st, region, event->mval)) {
+        if (space_text_do_suggest_select(&st, region, event->mval)) {
           if (tools & TOOL_SUGG_LIST) {
             ED_text_undo_push_init(C);
-            confirm_suggestion(st->text);
-            text_update_line_edited(st->text->curl);
-            ED_undo_push(C, op->type->name);
+            confirm_suggestion(st.text);
+            text_update_line_edited(st.text->curl);
+            ED_undo_push(*C, op->type->name);
             swallow = 1;
             draw = 1;
           }
@@ -382,9 +382,9 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
       if (event->val == KM_PRESS) {
         if (tools & TOOL_SUGG_LIST) {
           ED_text_undo_push_init(C);
-          confirm_suggestion(st->text);
-          text_update_line_edited(st->text->curl);
-          ED_undo_push(C, op->type->name);
+          confirm_suggestion(st.text);
+          text_update_line_edited(st.text->curl);
+          ED_undo_push(*C, op->type->name);
           swallow = 1;
           draw = 1;
         }
@@ -402,12 +402,12 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
           }
           else {
             /* Work out which char we are about to delete/pass. */
-            if (st->text->curl && st->text->curc > 0) {
-              char ch = st->text->curl->line[st->text->curc - 1];
+            if (st.text->curl && st.text->curc > 0) {
+              char ch = st.text->curl->line[st.text->curc - 1];
               if ((ch == '_' || !ispunct(ch)) && !text_check_whitespace(ch)) {
-                get_suggest_prefix(st->text, -1);
+                get_suggest_prefix(st.text, -1);
                 text_pop_suggest_list();
-                txt_move_left(st->text, false);
+                txt_move_left(st.text, false);
                 draw = 1;
               }
               else {
@@ -435,12 +435,12 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
           }
           else {
             /* Work out which char we are about to pass. */
-            if (st->text->curl && st->text->curc < st->text->curl->len) {
-              char ch = st->text->curl->line[st->text->curc];
+            if (st.text->curl && st.text->curc < st.text->curl->len) {
+              char ch = st.text->curl->line[st.text->curc];
               if ((ch == '_' || !ispunct(ch)) && !text_check_whitespace(ch)) {
-                get_suggest_prefix(st->text, 1);
+                get_suggest_prefix(st.text, 1);
                 text_pop_suggest_list();
-                txt_move_right(st->text, false);
+                txt_move_right(st.text, false);
                 draw = 1;
               }
               else {
@@ -535,33 +535,33 @@ static wmOperatorStatus text_autocomplete_modal(bContext *C, wmOperator *op, con
 
   if (texttool_suggest_first()) {
     if (retval != OPERATOR_RUNNING_MODAL) {
-      text_autocomplete_free(C, op);
+      text_autocomplete_free(*C, *op);
     }
     return retval;
   }
-  text_autocomplete_free(C, op);
+  text_autocomplete_free(*C, *op);
   return OPERATOR_FINISHED;
 }
 
-static void text_autocomplete_free(bContext *C, wmOperator *op)
+static void text_autocomplete_free(const bContext &C, wmOperator &op)
 {
-  GHash *gh = static_cast<GHash *>(op->customdata);
+  GHash *gh = static_cast<GHash *>(op.customdata);
   if (gh) {
-    BLI_ghash_free(gh, nullptr, MEM_delete_void);
-    op->customdata = nullptr;
+    BLI_ghash_free(*gh, nullptr, MEM_delete_void);
+    op.customdata = nullptr;
   }
 
   /* Other stuff. */
   {
-    SpaceText *st = CTX_wm_space_text(C);
-    st->doplugins = false;
+    SpaceText &st = *CTX_wm_space_text(C);
+    st.doplugins = false;
     texttool_text_clear();
   }
 }
 
 static void text_autocomplete_cancel(bContext *C, wmOperator *op)
 {
-  text_autocomplete_free(C, op);
+  text_autocomplete_free(*C, *op);
 }
 
 void TEXT_OT_autocomplete(wmOperatorType *ot)

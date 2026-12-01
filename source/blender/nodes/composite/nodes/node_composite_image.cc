@@ -43,18 +43,18 @@ static void declare_single_layer(NodeDeclarationBuilder &b)
 
 /* Declares an already existing output. */
 static BaseSocketDeclarationBuilder &declare_existing_output(NodeDeclarationBuilder &b,
-                                                             const bNodeSocket *output)
+                                                             const bNodeSocket &output)
 {
-  if (output->type == SOCK_VECTOR) {
-    const int dimensions = output->default_value_typed<bNodeSocketValueVector>()->dimensions;
-    return b.add_output<decl::Vector>(UString(output->name))
+  if (output.type == SOCK_VECTOR) {
+    const int dimensions = output.default_value_typed<bNodeSocketValueVector>()->dimensions;
+    return b.add_output<decl::Vector>(UString(output.name))
         .dimensions(dimensions)
         .structure_type(StructureType::Dynamic)
-        .available(output->is_available());
+        .available(output.is_available());
   }
-  return b.add_output(output->type, UString(output->name))
+  return b.add_output(output.type, UString(output.name))
       .structure_type(StructureType::Dynamic)
-      .available(output->is_available());
+      .available(output.is_available());
 }
 
 /* Declares the already existing outputs. This is done in cases where the passes can not be read
@@ -62,9 +62,9 @@ static BaseSocketDeclarationBuilder &declare_existing_output(NodeDeclarationBuil
  * image such that becomes valid again. */
 static void declare_existing(NodeDeclarationBuilder &b)
 {
-  const bNode *node = b.node_or_null();
-  for (const bNodeSocket &output : node->outputs) {
-    declare_existing_output(b, &output);
+  const bNode &node = *b.node_or_null();
+  for (const bNodeSocket &output : node.outputs) {
+    declare_existing_output(b, output);
   }
 }
 
@@ -99,7 +99,7 @@ static void declare_pass(NodeDeclarationBuilder &b, const RenderPass &pass)
 }
 
 static void node_declare_multi_layer(NodeDeclarationBuilder &b,
-                                     Image *image,
+                                     Image &image,
                                      const ImageUser *image_user)
 {
   RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, image);
@@ -110,7 +110,7 @@ static void node_declare_multi_layer(NodeDeclarationBuilder &b,
     return;
   }
 
-  RenderLayer *render_layer = static_cast<RenderLayer *>(
+  const RenderLayer *render_layer = static_cast<RenderLayer *>(
       BLI_findlink(&render_result->layers, image_user->layer));
   if (!render_layer) {
     declare_existing(b);
@@ -118,7 +118,7 @@ static void node_declare_multi_layer(NodeDeclarationBuilder &b,
   }
 
   bool has_alpha_pass = false;
-  for (RenderPass &pass : render_layer->passes) {
+  for (const RenderPass &pass : render_layer->passes) {
     if (StringRef(pass.name) == "Alpha") {
       has_alpha_pass = true;
       break;
@@ -133,7 +133,7 @@ static void node_declare_multi_layer(NodeDeclarationBuilder &b,
   const int selected_view = image_user->view - 1;
 
   Set<StringRef> added_passes;
-  for (RenderPass &pass : render_layer->passes) {
+  for (const RenderPass &pass : render_layer->passes) {
     if (should_add_all_views) {
       /* Pass already added from another view. */
       if (added_passes.contains(pass.name)) {
@@ -164,17 +164,17 @@ static void node_declare_multi_layer(NodeDeclarationBuilder &b,
  * be initialized yet, so we can't retrieve the passes. So this function prepares the image by
  * acquiring a dummy image buffer since it initializes the necessary data we need as a side effect.
  * This image buffer can be immediately released. Since it carries no important information. */
-static void prepare_image(Image *image, const ImageUser *image_user)
+static void prepare_image(Image &image, const ImageUser &image_user)
 {
   /* Create a copy of image user that represents the structure of the image at the first frame. We
    * do not support a temporally changing image structure, since that changes the topology of the
    * node tree. */
   const int image_start_frame_offset = BKE_image_sequence_guess_offset(image);
-  ImageUser initial_frame_image_user = *image_user;
+  ImageUser initial_frame_image_user = image_user;
   initial_frame_image_user.framenr = image_start_frame_offset;
 
-  ImBuf *initial_image_buffer = BKE_image_acquire_ibuf(image, &initial_frame_image_user, nullptr);
-  BKE_image_release_ibuf(image, initial_image_buffer, nullptr);
+  ImBuf *initial_image_buffer = BKE_image_acquire_ibuf(&image, &initial_frame_image_user, nullptr);
+  BKE_image_release_ibuf(&image, initial_image_buffer, nullptr);
 }
 
 /* Declares outputs that are linked and existed in the previous state of the node but no longer
@@ -188,17 +188,17 @@ static void declare_old_linked_outputs(NodeDeclarationBuilder &b)
     added_outputs_identifiers.add_new(output_declaration->identifier);
   }
 
-  const bNodeTree *node_tree = b.tree_or_null();
-  const bNode *node = b.node_or_null();
-  node_tree->ensure_topology_cache();
-  for (const bNodeSocket *output : node->output_sockets()) {
+  const bNodeTree &node_tree = *b.tree_or_null();
+  const bNode &node = *b.node_or_null();
+  node_tree.ensure_topology_cache();
+  for (const bNodeSocket *output : node.output_sockets()) {
     if (added_outputs_identifiers.contains(output->identifier_ustr())) {
       continue;
     }
     if (!output->is_directly_linked()) {
       continue;
     }
-    declare_existing_output(b, output).available(false);
+    declare_existing_output(b, *output).available(false);
   }
 }
 
@@ -231,25 +231,25 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
 
-  prepare_image(image, image_user);
+  prepare_image(*image, *image_user);
 
-  if (!BKE_image_is_multilayer(image)) {
+  if (!BKE_image_is_multilayer(*image)) {
     declare_single_layer(b);
     return;
   }
 
-  node_declare_multi_layer(b, image, image_user);
+  node_declare_multi_layer(b, *image, image_user);
 }
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
   node->flag |= NODE_PREVIEW;
 
-  ImageUser *iuser = MEM_new<ImageUser>(__func__);
-  node->storage = iuser;
-  iuser->frames = 1;
-  iuser->sfra = 1;
-  iuser->flag |= IMA_ANIM_ALWAYS;
+  ImageUser &iuser = *MEM_new<ImageUser>(__func__);
+  node->storage = &iuser;
+  iuser.frames = 1;
+  iuser.sfra = 1;
+  iuser.flag |= IMA_ANIM_ALWAYS;
 }
 
 using namespace blender::compositor;
@@ -266,7 +266,7 @@ class ImageOperation : public NodeOperation {
     }
 
     for (const bNodeSocket *output : this->node().output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
@@ -308,7 +308,7 @@ class ImageOperation : public NodeOperation {
 
     /* For single layer images, the returned cached alpha is actually just the image, and we just
      * extract the alpha from it. */
-    if (!BKE_image_is_multilayer(this->get_image())) {
+    if (!BKE_image_is_multilayer(*this->get_image())) {
       if (!cached_alpha.is_allocated()) {
         result.allocate_invalid();
         return;
@@ -337,7 +337,7 @@ class ImageOperation : public NodeOperation {
     extract_alpha(this->context(), cached_combined_image, result);
   }
 
-  void set_output_pixel_size(Result &output)
+  void set_output_pixel_size(Result &output) const
   {
     if (!output.is_allocated() || output.is_single_value()) {
       return;
@@ -349,12 +349,12 @@ class ImageOperation : public NodeOperation {
     output.domain().pixel_size = pixel_size;
   }
 
-  Image *get_image()
+  Image *get_image() const
   {
     return reinterpret_cast<Image *>(node().id);
   }
 
-  ImageUser *get_image_user()
+  ImageUser *get_image_user() const
   {
     return static_cast<ImageUser *>(node().storage);
   }
@@ -362,7 +362,7 @@ class ImageOperation : public NodeOperation {
   bool uses_asynchronous_execution() const override
   {
     const bNodeSocket *alpha_output = this->node().output_by_identifier("Alpha"_ustr);
-    if (!alpha_output || !is_socket_available(alpha_output)) {
+    if (!alpha_output || !is_socket_available(*alpha_output)) {
       return false;
     }
     const Result &result = this->get_result(alpha_output->identifier);
@@ -379,7 +379,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeImage"_ustr, CMP_NODE_IMAGE);
+  cmp_node_type_base(ntype, "CompositorNodeImage"_ustr, CMP_NODE_IMAGE);
   ntype.ui_name = "Image";
   ntype.ui_description = "Input image or movie file";
   ntype.enum_name_legacy = "IMAGE";

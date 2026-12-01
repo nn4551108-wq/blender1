@@ -36,10 +36,10 @@ struct ForeachGeometryElementInputItemsAccessor
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
-    return {&storage->input_items.items,
-            &storage->input_items.items_num,
-            &storage->input_items.active_index};
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    return {&storage.input_items.items,
+            &storage.input_items.items_num,
+            &storage.input_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -84,9 +84,9 @@ struct ForeachGeometryElementInputItemsAccessor
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->generation_items.next_identifier++;
+    item.identifier = storage.generation_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<ForeachGeometryElementInputItemsAccessor>(
         node, item, name);
   }
@@ -122,10 +122,10 @@ struct ForeachGeometryElementMainItemsAccessor : public socket_items::SocketItem
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
-    return {&storage->main_items.items,
-            &storage->main_items.items_num,
-            &storage->main_items.active_index};
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    return {&storage.main_items.items,
+            &storage.main_items.items_num,
+            &storage.main_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -169,9 +169,9 @@ struct ForeachGeometryElementMainItemsAccessor : public socket_items::SocketItem
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->generation_items.next_identifier++;
+    item.identifier = storage.generation_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<ForeachGeometryElementMainItemsAccessor>(
         node, item, name);
   }
@@ -208,10 +208,10 @@ struct ForeachGeometryElementGenerationItemsAccessor
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
-    return {&storage->generation_items.items,
-            &storage->generation_items.items_num,
-            &storage->generation_items.active_index};
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    return {&storage.generation_items.items,
+            &storage.generation_items.items_num,
+            &storage.generation_items.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -256,9 +256,9 @@ struct ForeachGeometryElementGenerationItemsAccessor
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->generation_items.next_identifier++;
+    item.identifier = storage.generation_items.next_identifier++;
     socket_items::set_item_name_and_make_unique<ForeachGeometryElementGenerationItemsAccessor>(
         node, item, name);
   }

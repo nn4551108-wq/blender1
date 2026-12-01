@@ -55,9 +55,9 @@ struct TransformableRelations {
   /* Indicates that this data has been processed. */
   bool done = false;
 
-  bool all_ancestors_done()
+  bool all_ancestors_done() const
   {
-    for (TransformableRelations *ancestor : ancestors) {
+    for (const TransformableRelations *ancestor : ancestors) {
       if (!ancestor->done) {
         /* All ancestors must be applied before this transformable. */
         return false;
@@ -137,7 +137,7 @@ static float4x4 fcurves_to_matrix(const Span<const FCurve *> fcurves, const int 
   float4x4 mat = float4x4::identity();
   for (const int y : IndexRange(3)) {
     for (const int x : IndexRange(4)) {
-      FPoint &fpt = fcurves[y * 4 + x]->fpt[key_index];
+      const FPoint &fpt = fcurves[y * 4 + x]->fpt[key_index];
       mat[x][y] = fpt.vec[1];
     }
   }
@@ -151,8 +151,8 @@ static Vector<ID *> get_unique_ids(const Span<AnimTransformable *> transformable
   Vector<ID *> ids;
   Set<ID *> added_ids;
   for (const AnimTransformable *transformable : transformables) {
-    if (added_ids.add(transformable->owner_id())) {
-      ids.append(transformable->owner_id());
+    if (added_ids.add(&transformable->owner_id())) {
+      ids.append(&transformable->owner_id());
     }
   }
   return ids;
@@ -165,8 +165,8 @@ static Vector<ID *> get_unique_ids(const Span<AnimTransformable> transformables)
   Vector<ID *> ids;
   Set<ID *> added_ids;
   for (const AnimTransformable &transformable : transformables) {
-    if (added_ids.add(transformable.owner_id())) {
-      ids.append(transformable.owner_id());
+    if (added_ids.add(&transformable.owner_id())) {
+      ids.append(&transformable.owner_id());
     }
   }
   return ids;
@@ -177,18 +177,18 @@ static DegComponentIdentifier transformable_to_deg_identifier(
 {
   switch (transformable.type()) {
     case AnimTransformable::Type::POSE_BONE:
-      return {transformable.owner_id(), transformable.name(), DEG_OB_COMP_BONE};
+      return {&transformable.owner_id(), transformable.name(), DEG_OB_COMP_BONE};
 
     case AnimTransformable::Type::OBJECT:
-      return {transformable.owner_id(), "", DEG_OB_COMP_TRANSFORM};
+      return {&transformable.owner_id(), "", DEG_OB_COMP_TRANSFORM};
   }
 
   BLI_assert_unreachable();
-  return {transformable.owner_id(), "", DEG_OB_COMP_TRANSFORM};
+  return {&transformable.owner_id(), "", DEG_OB_COMP_TRANSFORM};
 }
 
 static Array<TransformableRelations> build_transformable_relations(
-    const Depsgraph *depsgraph, const MutableSpan<AnimTransformable *> transformables)
+    const Depsgraph &depsgraph, const MutableSpan<AnimTransformable *> transformables)
 {
   Array<TransformableRelations> transformable_relations(transformables.size());
   Map<DegComponentIdentifier, TransformableRelations *> component_map;
@@ -240,7 +240,7 @@ static Array<TransformableRelations> build_transformable_relations(
 }
 
 static Vector<AnimTransformable *> depsgraph_sorted_transformables(
-    const Depsgraph *depsgraph, const MutableSpan<AnimTransformable *> transformables)
+    const Depsgraph &depsgraph, const MutableSpan<AnimTransformable *> transformables)
 {
   Array<TransformableRelations> transformable_relations = build_transformable_relations(
       depsgraph, transformables);
@@ -296,9 +296,9 @@ static void ensure_baked_fcurves(Main &bmain,
       continue;
     }
     ar::bake_fcurve(
-        paste_fcu.fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
+        *paste_fcu.fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
     paste_fcu.paste_start_index = BKE_fcurve_bezt_binarysearch_index(
-        paste_fcu.fcurve->bezt, range.min, paste_fcu.fcurve->totvert, &has_key_on_frame);
+        paste_fcu.fcurve->bezt, range.min, paste_fcu.fcurve->totvert, has_key_on_frame);
     BLI_assert(has_key_on_frame);
   }
 }
@@ -306,7 +306,7 @@ static void ensure_baked_fcurves(Main &bmain,
 /**
  * Returns true if the FCurve keeps the property it targets at a constant value throughout time.
  */
-static bool is_fcurve_flat(FCurve &fcurve)
+static bool is_fcurve_flat(const FCurve &fcurve)
 {
   if (!fcurve.modifiers.is_empty()) {
     /* Any modifiers count as potentially modifying values over time. */
@@ -351,7 +351,7 @@ static bool is_fcurve_flat(FCurve &fcurve)
 }
 
 /* Remove any FCurves that have been created for pasting and remain static after pasting. */
-static void clean_baked_fcurves(AnimTransformable &transformable,
+static void clean_baked_fcurves(const AnimTransformable &transformable,
                                 AnimTransformable::PropertyType property_type,
                                 MutableSpan<PasteFCurve> fcurves,
                                 blender::animrig::Channelbag &channelbag)
@@ -405,7 +405,7 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
     }
     const int bezt_index = pfcu.paste_start_index + paste_index;
     BezTriple &key = pfcu.fcurve->bezt[bezt_index];
-    BKE_fcurve_keyframe_move_value_with_handles(&key, location[i]);
+    BKE_fcurve_keyframe_move_value_with_handles(key, location[i]);
   }
 
   for (const int i : t_fcus.rotation.index_range()) {
@@ -416,7 +416,7 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
     }
     const int bezt_index = pfcu.paste_start_index + paste_index;
     BezTriple &key = pfcu.fcurve->bezt[bezt_index];
-    BKE_fcurve_keyframe_move_value_with_handles(&key, rotation.values[i]);
+    BKE_fcurve_keyframe_move_value_with_handles(key, rotation.values[i]);
   }
 
   for (const int i : t_fcus.scale.index_range()) {
@@ -427,7 +427,7 @@ static Rotation set_keys_to_transform(TransformFCurves &t_fcus,
     }
     const int bezt_index = pfcu.paste_start_index + paste_index;
     BezTriple &key = pfcu.fcurve->bezt[bezt_index];
-    BKE_fcurve_keyframe_move_value_with_handles(&key, scale[i]);
+    BKE_fcurve_keyframe_move_value_with_handles(key, scale[i]);
   }
   return rotation;
 }
@@ -449,7 +449,7 @@ static void copy_world_space(Main &bmain,
   namespace ar = blender::animrig;
   namespace bf = bke::blendfile;
   bf::PartialWriteContext copybuffer{bmain};
-  bAction *dna_action = reinterpret_cast<bAction *>(
+  bAction &dna_action = reinterpret_cast<bAction &>(
       copybuffer.id_create(ID_AC,
                            "world_space_copy",
                            nullptr,
@@ -457,13 +457,12 @@ static void copy_world_space(Main &bmain,
                              bf::PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK)}));
 
   /* Using the frame start and end of the action to store the range of the copied keys. */
-  dna_action->frame_start = range.min;
-  dna_action->frame_end = range.max;
-  ar::Action &action = dna_action->wrap();
+  dna_action.frame_start = range.min;
+  dna_action.frame_end = range.max;
+  ar::Action &action = dna_action.wrap();
   action.layer_keystrip_ensure();
-  ar::StripKeyframeData &strip_data = action.layer(0)->strip(0)->data<ar::StripKeyframeData>(
-      action);
-  ar::Slot &slot = action.slot_add();
+  ar::StripKeyframeData &strip_data = action.layer(0).strip(0).data<ar::StripKeyframeData>(action);
+  const ar::Slot &slot = action.slot_add();
   ar::Channelbag &channelbag = strip_data.channelbag_for_slot_ensure(slot);
 
   /* We are storing the world space matrix in separate FCurves so the data can be stored in a
@@ -479,19 +478,19 @@ static void copy_world_space(Main &bmain,
     }
     Array<FCurve *> fcurves(12);
     for (const int i : fcurves.index_range()) {
-      FCurve *fcurve = BKE_fcurve_create();
-      fcurve->rna_path_set(transformable.name());
-      fcurve->array_index = i;
+      FCurve &fcurve = BKE_fcurve_create();
+      fcurve.rna_path_set(transformable.name());
+      fcurve.array_index = i;
       const int vert_count = range.size();
       BLI_assert(vert_count > 0);
       /* Using FPoint because we only need 2 floats per key, not the huge struct that
        * is BezTriple.  */
-      fcurve->fpt = MEM_new_array_uninitialized<FPoint>(vert_count, "world_space_copy_points");
-      fcurve->totvert = vert_count;
+      fcurve.fpt = MEM_new_array_uninitialized<FPoint>(vert_count, "world_space_copy_points");
+      fcurve.totvert = vert_count;
       /* Could allocate space on the channelbag in big chunks instead of appending which is a
        * MEM_new every time. */
-      channelbag.fcurve_append(*fcurve);
-      fcurves[i] = fcurve;
+      channelbag.fcurve_append(fcurve);
+      fcurves[i] = &fcurve;
     }
 
     world_space_data[transformable_index] = std::move(fcurves);
@@ -503,25 +502,25 @@ static void copy_world_space(Main &bmain,
                "Found duplicate names in selection. Not all selected were saved into clipboard.");
   }
 
-  Depsgraph *depsgraph = DEG_graph_new(&bmain, &scene, &view_layer, DAG_EVAL_VIEWPORT);
+  Depsgraph &depsgraph = DEG_graph_new(&bmain, &scene, &view_layer, DAG_EVAL_VIEWPORT);
   Vector<ID *> ids = get_unique_ids(transformables);
-  DEG_graph_build_from_ids(depsgraph, ids);
+  DEG_graph_build_from_ids(&depsgraph, ids);
 
   for (int frame = range.min; frame < range.max; frame++) {
     const int key_index = frame - range.min;
-    DEG_evaluate_on_framechange(depsgraph, frame);
+    DEG_evaluate_on_framechange(&depsgraph, frame);
     for (const int transformable_index : transformables.index_range()) {
       if (world_space_data[transformable_index].size() == 0) {
         /* May be empty if skipped due to name collisions. */
         continue;
       }
       const AnimTransformable &transformable = transformables[transformable_index];
-      const float4x4 world_matrix = transformable.get_world_space(*depsgraph);
+      const float4x4 world_matrix = transformable.get_world_space(depsgraph);
       matrix_to_fcurves(world_matrix, world_space_data[transformable_index], frame, key_index);
     }
   }
 
-  DEG_graph_free(depsgraph);
+  DEG_graph_free(&depsgraph);
 
   char filepath[FILE_MAX];
   BLI_path_join(filepath, BKE_tempdir_base(), clipboard_name);
@@ -583,9 +582,9 @@ static Array<TransformFCurves> build_fcurves_for_paste(
   namespace ar = blender::animrig;
   Array<TransformFCurves> fcurve_buffer(transformables.size());
   for (const int i : transformables.index_range()) {
-    AnimTransformable *transformable = transformables[i];
-    ID *owner_id = transformable->owner_id();
-    bAction *paste_dna_action = ar::id_action_ensure(&bmain, owner_id);
+    const AnimTransformable &transformable = *transformables[i];
+    ID &owner_id = transformable.owner_id();
+    bAction &paste_dna_action = *ar::id_action_ensure(&bmain, &owner_id);
     /* When adding layers this becomes a lot more complicated. We'll have to answer where keys go
      * in this case. Multiple things to consider:
      * - The active layer may have no effect on the final pose
@@ -596,24 +595,24 @@ static Array<TransformFCurves> build_fcurves_for_paste(
      * - In all cases, the result has to be that the final world space of the transformable ends up
      * where it was copied from.
      */
-    ar::assert_baklava_phase_1_invariants(paste_dna_action->wrap());
-    ar::Channelbag &channelbag = ar::action_channelbag_ensure(*paste_dna_action, *owner_id);
+    ar::assert_baklava_phase_1_invariants(paste_dna_action.wrap());
+    ar::Channelbag &channelbag = ar::action_channelbag_ensure(paste_dna_action, owner_id);
     TransformFCurves &transform_fcurves = fcurve_buffer[i];
     transform_fcurves.channelbag = &channelbag;
-    transform_fcurves.rotation_mode = transformable->get_rotation_mode();
+    transform_fcurves.rotation_mode = transformable.get_rotation_mode();
     if (transform_fcurves.rotation_mode >= ROT_MODE_EUL) {
       transform_fcurves.rotation.reinitialize(3);
     }
     else {
       transform_fcurves.rotation.reinitialize(4);
     }
-    const std::string loc_path = transformable->rna_path_to_property(
+    const std::string loc_path = transformable.rna_path_to_property(
         AnimTransformable::PropertyType::LOCATION);
-    const std::string rot_path = transformable->rna_path_to_property(
+    const std::string rot_path = transformable.rna_path_to_property(
         AnimTransformable::PropertyType::ROTATION);
-    const std::string scale_path = transformable->rna_path_to_property(
+    const std::string scale_path = transformable.rna_path_to_property(
         AnimTransformable::PropertyType::SCALE);
-    const std::string rotation_mode_path = transformable->rna_path_to_rotation_mode();
+    const std::string rotation_mode_path = transformable.rna_path_to_rotation_mode();
 
     FCurve *rotation_mode_fcurve = nullptr;
 
@@ -636,25 +635,25 @@ static Array<TransformFCurves> build_fcurves_for_paste(
 
     /* Ensuring all FCurves exist. */
     ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.location, channelbag, loc_path, range);
+        bmain, transformable, transform_fcurves.location, channelbag, loc_path, range);
     ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.rotation, channelbag, rot_path, range);
+        bmain, transformable, transform_fcurves.rotation, channelbag, rot_path, range);
     ensure_baked_fcurves(
-        bmain, *transformable, transform_fcurves.scale, channelbag, scale_path, range);
+        bmain, transformable, transform_fcurves.scale, channelbag, scale_path, range);
     if (rotation_mode_fcurve && rotation_mode_fcurve->bezt) {
       /* We have to ensure the whole range uses the same rotation mode, otherwise it wouldn't be
        * guaranteed that the rotation FCurves will be used over the full range. Changing euler to
        * quaternion would change which FCurves are read from. */
-      const eRotationModes current_mode = transformable->get_rotation_mode();
+      const eRotationModes current_mode = transformable.get_rotation_mode();
       ar::bake_fcurve(
-          rotation_mode_fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
+          *rotation_mode_fcurve, {range.min, range.max - 1}, 1, ar::BakeCurveRemove::IN_RANGE);
       bool has_key_on_frame;
       const int range_start_index = BKE_fcurve_bezt_binarysearch_index(
-          rotation_mode_fcurve->bezt, range.min, rotation_mode_fcurve->totvert, &has_key_on_frame);
+          rotation_mode_fcurve->bezt, range.min, rotation_mode_fcurve->totvert, has_key_on_frame);
       BLI_assert(has_key_on_frame);
       for (int frame = range.min; frame < range.max; frame++) {
         BKE_fcurve_keyframe_move_value_with_handles(
-            &rotation_mode_fcurve->bezt[range_start_index + frame - range.min], current_mode);
+            rotation_mode_fcurve->bezt[range_start_index + frame - range.min], current_mode);
       }
     }
   }
@@ -671,8 +670,8 @@ static bAction *read_action_from_clipboard(Main &clipboard_bmain, ReportList &re
     return nullptr;
   }
 
-  bAction *clipboard_dna_action = clipboard_bmain.actions.first();
-  ar::Action &clipboard_action = clipboard_dna_action->wrap();
+  bAction &clipboard_dna_action = *clipboard_bmain.actions.first();
+  ar::Action &clipboard_action = clipboard_dna_action.wrap();
   if (clipboard_action.strip_keyframe_data().is_empty() ||
       clipboard_action.strip_keyframe_data()[0]->channelbags().is_empty())
   {
@@ -680,7 +679,7 @@ static bAction *read_action_from_clipboard(Main &clipboard_bmain, ReportList &re
     return nullptr;
   }
 
-  return clipboard_dna_action;
+  return &clipboard_dna_action;
 }
 
 static void paste_world_space(Main &bmain,
@@ -705,8 +704,8 @@ static void paste_world_space(Main &bmain,
     fcurves[fcurve->array_index] = fcurve;
   }
 
-  for (Array<FCurve *> &fcurves : clipboard_data.values()) {
-    for (FCurve *fcurve : fcurves) {
+  for (const Array<FCurve *> &fcurves : clipboard_data.values()) {
+    for (const FCurve *fcurve : fcurves) {
       if (fcurve == nullptr) {
         BKE_report(&reports, RPT_ERROR, "Clipboard contains incomplete animation data");
         return;
@@ -728,9 +727,9 @@ static void paste_world_space(Main &bmain,
   }
   /* Build a minimal depsgraph because we need to evaluate the scene on every frame to correctly
    * invert world to local space. */
-  Depsgraph *depsgraph = DEG_graph_new(&bmain, &scene, &view_layer, DAG_EVAL_VIEWPORT);
+  Depsgraph &depsgraph = DEG_graph_new(&bmain, &scene, &view_layer, DAG_EVAL_VIEWPORT);
   Vector<ID *> ids = get_unique_ids(pasteables);
-  DEG_graph_build_from_ids(depsgraph, ids);
+  DEG_graph_build_from_ids(&depsgraph, ids);
 
   /* We need to first apply the values to those transformables that are not affected by any
    * other transformables. This is why we need to sort using the depsgraph. */
@@ -740,7 +739,7 @@ static void paste_world_space(Main &bmain,
   if (sorted_transformables.size() != pasteables.size()) {
     BKE_report(
         &reports, RPT_ERROR, "Failed to figure out pasting order. Potential dependency cycle");
-    DEG_graph_free(depsgraph);
+    DEG_graph_free(&depsgraph);
     return;
   }
 
@@ -757,7 +756,7 @@ static void paste_world_space(Main &bmain,
   BLI_assert(fcurve_buffer.size() == sorted_transformables.size());
 
   /* Since we potentially added FCurves, we have to rebuild the depsgraph relations. */
-  DEG_graph_build_from_ids(depsgraph, ids);
+  DEG_graph_build_from_ids(&depsgraph, ids);
 
   for (const int i : sorted_transformables.index_range()) {
     AnimTransformable *transformable = sorted_transformables[i];
@@ -767,7 +766,7 @@ static void paste_world_space(Main &bmain,
      * avoid a few depsgraph evaluations. */
     Rotation previous_rotation = transformable->get_rotation();
     for (int frame = range.min; frame < range.max; frame++) {
-      DEG_evaluate_on_framechange(depsgraph, frame);
+      DEG_evaluate_on_framechange(&depsgraph, frame);
       /* Assuming that all FCurves have the range baked on 1s. */
       const int key_index = frame - range.min;
       const StringRefNull clipboard_name = paste_map.lookup(transformable);
@@ -775,19 +774,19 @@ static void paste_world_space(Main &bmain,
       BLI_assert_msg(fcurves != nullptr,
                      "Only transformables with matching matrix data should iterated here");
       const float4x4 world_matrix = fcurves_to_matrix(*fcurves, key_index);
-      const float4x4 local_matrix = transformable->world_to_local(*depsgraph, world_matrix);
+      const float4x4 local_matrix = transformable->world_to_local(depsgraph, world_matrix);
       previous_rotation = set_keys_to_transform(
           transform_fcurves, local_matrix, previous_rotation, key_index);
     }
     /* Action will have been created in `build_fcurves_for_paste`. */
-    bAction *paste_dna_action = BKE_animdata_from_id(transformable->owner_id())->action;
+    bAction &paste_dna_action = *BKE_animdata_from_id(&transformable->owner_id())->action;
     /* We have to update the action, otherwise the key values we just changed won't be visible to
      * the next transformable. */
-    DEG_graph_id_tag_update(&bmain, depsgraph, &paste_dna_action->id, ID_RECALC_ANIMATION);
+    DEG_graph_id_tag_update(&bmain, &depsgraph, &paste_dna_action.id, ID_RECALC_ANIMATION);
   }
 
   for (const int i : sorted_transformables.index_range()) {
-    AnimTransformable &transformable = *sorted_transformables[i];
+    const AnimTransformable &transformable = *sorted_transformables[i];
     TransformFCurves &transform_fcurves = fcurve_buffer[i];
     clean_baked_fcurves(transformable,
                         AnimTransformable::PropertyType::LOCATION,
@@ -835,7 +834,7 @@ static void paste_world_space(Main &bmain,
                 transformable_type_name,
                 range.max - range.min);
   }
-  DEG_graph_free(depsgraph);
+  DEG_graph_free(&depsgraph);
 }
 
 /** \} */
@@ -879,7 +878,7 @@ static wmOperatorStatus world_space_copy_exec(bContext *C, wmOperator *op)
       bounds = {RNA_int_get(op->ptr, "start"), RNA_int_get(op->ptr, "end") + 1};
       break;
     case CopyRange::PLAYBACK_RANGE: {
-      Scene *scene = CTX_data_scene(C);
+      const Scene &scene = *CTX_data_scene(C);
       ScenePlaybackRange range = BKE_scene_get_playback_range(scene);
       bounds = {range.start_frame, range.end_frame + 1};
       break;
@@ -935,16 +934,16 @@ static bool has_constraints(const Span<AnimTransformable> transformables)
   for (const AnimTransformable &transformable : transformables) {
     switch (transformable.type()) {
       case AnimTransformable::Type::POSE_BONE: {
-        bPoseChannel *pose_bone = transformable.data<bPoseChannel *>();
-        if (!pose_bone->constraints.is_empty()) {
+        const bPoseChannel &pose_bone = *transformable.data<bPoseChannel *>();
+        if (!pose_bone.constraints.is_empty()) {
           return true;
         }
         break;
       }
 
       case AnimTransformable::Type::OBJECT: {
-        Object *object = transformable.data<Object *>();
-        if (!object->constraints.is_empty()) {
+        const Object &object = *transformable.data<Object *>();
+        if (!object.constraints.is_empty()) {
           return true;
         }
       }
@@ -991,8 +990,8 @@ static wmOperatorStatus world_space_paste_exec(bContext *C, wmOperator *op)
                     offset);
 
   for (AnimTransformable &transformable : transformables) {
-    DEG_id_tag_update(transformable.owner_id(), ID_RECALC_ANIMATION);
-    WM_event_add_notifier(C, NC_OBJECT | ND_POSE, transformable.owner_id());
+    DEG_id_tag_update(&transformable.owner_id(), ID_RECALC_ANIMATION);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, &transformable.owner_id());
   }
 
   BKE_main_free(clipboard_bmain);

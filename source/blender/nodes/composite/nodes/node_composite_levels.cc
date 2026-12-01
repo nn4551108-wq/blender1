@@ -116,13 +116,13 @@ class LevelsOperation : public NodeOperation {
     this->set_output(float4(this->get_input("Image").get_single_value<Color>()), mean_result);
   }
 
-  float4 compute_mean()
+  float4 compute_mean() const
   {
     const Result &input = this->get_input("Image");
     return sum_color(this->context(), input) / math::reduce_mul(input.domain().data_size);
   }
 
-  float4 compute_standard_deviation(float4 mean)
+  float4 compute_standard_deviation(float4 mean) const
   {
     const Result &input = this->get_input("Image");
     const float4 sum_of_squared_difference_to_mean = sum_squared_difference_color(
@@ -132,7 +132,7 @@ class LevelsOperation : public NodeOperation {
     return math::sqrt(mean_squared_difference_to_mean);
   }
 
-  void set_output(const float4 value, Result &output)
+  void set_output(const float4 value, Result &output) const
   {
     switch (this->get_channel()) {
       case CMP_NODE_LEVLES_RED:
@@ -156,7 +156,7 @@ class LevelsOperation : public NodeOperation {
     }
   }
 
-  CMPNodeLevelsChannel get_channel()
+  CMPNodeLevelsChannel get_channel() const
   {
     return CMPNodeLevelsChannel(
         this->get_input("Channel").get_single_value_default<MenuValue>().value);
@@ -177,7 +177,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeLevels"_ustr, CMP_NODE_VIEW_LEVELS);
+  cmp_node_type_base(ntype, "CompositorNodeLevels"_ustr, CMP_NODE_VIEW_LEVELS);
   ntype.ui_name = "Levels";
   ntype.ui_description = "Compute average and standard deviation of pixel values";
   ntype.enum_name_legacy = "LEVELS";

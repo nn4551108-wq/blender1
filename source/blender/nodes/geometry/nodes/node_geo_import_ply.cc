@@ -63,7 +63,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         auto cached_value = std::make_unique<LoadPlyCache>();
         cached_value->geometry = PLY_import_geometry_set(import_params);
 
-        for (Report &report : (import_params.reports)->list) {
+        for (const Report &report : (import_params.reports)->list) {
           cached_value->warnings.append_as(report);
         }
         return cached_value;
@@ -86,7 +86,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportPLY"_ustr, GEO_NODE_IMPORT_PLY);
+  geo_node_type_base(ntype, "GeometryNodeImportPLY"_ustr, GEO_NODE_IMPORT_PLY);
   ntype.ui_name = "Import PLY";
   ntype.ui_description = "Import a point cloud from a PLY file";
   ntype.enum_name_legacy = "IMPORT_PLY";

@@ -271,7 +271,7 @@ size_t memory_usage_current()
 size_t memory_usage_peak()
 {
   update_global_peak();
-  Global &global = get_global();
+  const Global &global = get_global();
   return global.peak;
 }
 

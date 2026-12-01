@@ -40,7 +40,7 @@ class CountingSound : public aud::ISound {
     aud::IReader *reader_pointer = reader.get();
     return std::shared_ptr<aud::IReader>(
         reader_pointer,
-        [reader = std::move(reader), control = this->control](aud::IReader *) mutable {
+        [reader = std::move(reader), control = this->control](const aud::IReader *) mutable {
           reader.reset();
           control->live_readers--;
         });

@@ -25,19 +25,19 @@ TEST_F(NlaStripTest, BKE_nlastrip_recalculate_blend)
 
   /* Scaling a strip up doesn't affect the blend in/out value. */
   strip.end = 20;
-  BKE_nlastrip_recalculate_blend(&strip);
+  BKE_nlastrip_recalculate_blend(strip);
   EXPECT_FLOAT_EQ(strip.blendin, 4.0);
   EXPECT_FLOAT_EQ(strip.blendout, 5.0);
 
   /* Scaling a strip down affects the blend-in value before the blend-out value. */
   strip.end = 7;
-  BKE_nlastrip_recalculate_blend(&strip);
+  BKE_nlastrip_recalculate_blend(strip);
   EXPECT_FLOAT_EQ(strip.blendin, 1.0);
   EXPECT_FLOAT_EQ(strip.blendout, 5.0);
 
   /* Scaling a strip down to nothing updates the blend in/out values accordingly. */
   strip.end = 1.1;
-  BKE_nlastrip_recalculate_blend(&strip);
+  BKE_nlastrip_recalculate_blend(strip);
   EXPECT_FLOAT_EQ(strip.blendin, 0.0);
   EXPECT_FLOAT_EQ(strip.blendout, 0.1);
 }
@@ -72,19 +72,19 @@ TEST_F(NlaStripTest, BKE_nla_clip_length_get_nonzero)
 
   strip.actstart = 2.0f;
   strip.actend = 4.0f;
-  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(&strip), 2.0f);
+  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(strip), 2.0f);
 
   strip.actstart = 2.0f;
   strip.actend = 3.0f;
-  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(&strip), 1.0f);
+  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(strip), 1.0f);
 
   strip.actstart = 2.0f;
   strip.actend = 2.0625f;
-  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(&strip), 0.0625f);
+  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(strip), 0.0625f);
 
   strip.actstart = 2.0f;
   strip.actend = 2.0f;
-  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(&strip), 1.0f);
+  EXPECT_FLOAT_EQ(BKE_nla_clip_length_get_nonzero(strip), 1.0f);
 }
 
 TEST_F(NlaStripTest, BKE_nla_clip_length_ensure_nonzero)
@@ -93,22 +93,22 @@ TEST_F(NlaStripTest, BKE_nla_clip_length_ensure_nonzero)
 
   start = 2.0f;
   end = 4.0f;
-  BKE_nla_clip_length_ensure_nonzero(&start, &end);
+  BKE_nla_clip_length_ensure_nonzero(start, end);
   EXPECT_FLOAT_EQ(end, 4.0f);
 
   start = 2.0f;
   end = 3.0f;
-  BKE_nla_clip_length_ensure_nonzero(&start, &end);
+  BKE_nla_clip_length_ensure_nonzero(start, end);
   EXPECT_FLOAT_EQ(end, 3.0f);
 
   start = 2.0f;
   end = 2.0625f;
-  BKE_nla_clip_length_ensure_nonzero(&start, &end);
+  BKE_nla_clip_length_ensure_nonzero(start, end);
   EXPECT_FLOAT_EQ(end, 2.0625f);
 
   start = 2.0f;
   end = 2.0f;
-  BKE_nla_clip_length_ensure_nonzero(&start, &end);
+  BKE_nla_clip_length_ensure_nonzero(start, end);
   EXPECT_FLOAT_EQ(end, 3.0f);
 }
 
@@ -145,8 +145,8 @@ TEST_F(NlaTrackTest, BKE_nlatrack_remove_and_free)
   AnimData adt{};
 
   /* Add NLA tracks to the Animation Data. */
-  NlaTrack *track1 = BKE_nlatrack_new_tail(&adt.nla_tracks, false);
-  NlaTrack *track2 = BKE_nlatrack_new_tail(&adt.nla_tracks, false);
+  NlaTrack *track1 = &BKE_nlatrack_new_tail(adt.nla_tracks, false);
+  NlaTrack *track2 = &BKE_nlatrack_new_tail(adt.nla_tracks, false);
 
   /* Ensure we have 2 tracks in the track. */
   EXPECT_EQ(2, adt.nla_tracks.count());
@@ -166,8 +166,8 @@ TEST_F(NlaTrackTest, BKE_nlatrack_remove_and_free)
 TEST_F(NlaTrackTest, BKE_nlatrack_new_tail)
 {
   AnimData adt{};
-  NlaTrack *trackB = BKE_nlatrack_new_tail(&adt.nla_tracks, false);
-  NlaTrack *trackA = BKE_nlatrack_new_tail(&adt.nla_tracks, false);
+  NlaTrack *trackB = &BKE_nlatrack_new_tail(adt.nla_tracks, false);
+  NlaTrack *trackA = &BKE_nlatrack_new_tail(adt.nla_tracks, false);
 
   /* Expect that Track B was added before track A. */
   EXPECT_EQ(1, BLI_findindex(&adt.nla_tracks, trackA));
@@ -181,8 +181,8 @@ TEST_F(NlaTrackTest, BKE_nlatrack_new_tail)
 TEST_F(NlaTrackTest, BKE_nlatrack_new_head)
 {
   AnimData adt{};
-  NlaTrack *trackB = BKE_nlatrack_new_head(&adt.nla_tracks, false);
-  NlaTrack *trackA = BKE_nlatrack_new_head(&adt.nla_tracks, false);
+  NlaTrack *trackB = &BKE_nlatrack_new_head(adt.nla_tracks, false);
+  NlaTrack *trackA = &BKE_nlatrack_new_head(adt.nla_tracks, false);
 
   /* Expect that Track A was added before track B. */
   EXPECT_EQ(0, BLI_findindex(&adt.nla_tracks, trackA));

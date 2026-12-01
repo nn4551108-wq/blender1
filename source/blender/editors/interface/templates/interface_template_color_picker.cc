@@ -33,7 +33,7 @@ void template_color_picker(Layout *layout,
                            bool cubic)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
-  Block *block = layout->block();
+  Block &block = *layout->block();
   ColorPicker *cpicker = block_colorpicker_create(block);
 
   if (!prop) {
@@ -42,7 +42,7 @@ void template_color_picker(Layout *layout,
   }
 
   float softmin, softmax, step, precision;
-  RNA_property_float_ui_range(ptr, prop, &softmin, &softmax, &step, &precision);
+  RNA_property_float_ui_range(ptr, *prop, softmin, softmax, step, precision);
 
   Layout &col = layout->column(true);
   Layout &row = col.row(true);
@@ -53,19 +53,19 @@ void template_color_picker(Layout *layout,
     case USER_CP_SQUARE_SV:
     case USER_CP_SQUARE_HS:
     case USER_CP_SQUARE_HV:
-      hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                            ButtonType::HsvCube,
-                                                            "",
-                                                            0,
-                                                            0,
-                                                            WHEEL_SIZE,
-                                                            WHEEL_SIZE,
-                                                            ptr,
-                                                            prop,
-                                                            -1,
-                                                            0.0,
-                                                            0.0,
-                                                            ""));
+      hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                             ButtonType::HsvCube,
+                                                             "",
+                                                             0,
+                                                             0,
+                                                             WHEEL_SIZE,
+                                                             WHEEL_SIZE,
+                                                             *ptr,
+                                                             *prop,
+                                                             -1,
+                                                             0.0,
+                                                             0.0,
+                                                             ""));
       switch (U.color_picker_type) {
         case USER_CP_SQUARE_SV:
           hsv_but->gradient_type = GRAD_SV;
@@ -87,19 +87,19 @@ void template_color_picker(Layout *layout,
     case USER_CP_CIRCLE_HSV:
     case USER_CP_CIRCLE_HSL:
     default:
-      but = uiDefButR_prop(block,
-                           ButtonType::HsvCircle,
-                           "",
-                           0,
-                           0,
-                           WHEEL_SIZE,
-                           WHEEL_SIZE,
-                           ptr,
-                           prop,
-                           -1,
-                           0.0,
-                           0.0,
-                           "");
+      but = &uiDefButR_prop(&block,
+                            ButtonType::HsvCircle,
+                            "",
+                            0,
+                            0,
+                            WHEEL_SIZE,
+                            WHEEL_SIZE,
+                            *ptr,
+                            *prop,
+                            -1,
+                            0.0,
+                            0.0,
+                            "");
       break;
   }
 
@@ -111,7 +111,7 @@ void template_color_picker(Layout *layout,
 
   if (lock_luminosity) {
     float color[4]; /* in case of alpha */
-    RNA_property_float_get_array(ptr, prop, color);
+    RNA_property_float_get_array(*ptr, prop, color);
     cpicker->luminosity_lock_value = len_v3(color);
   }
 
@@ -119,70 +119,70 @@ void template_color_picker(Layout *layout,
     switch (U.color_picker_type) {
       case USER_CP_CIRCLE_HSL:
         row.separator();
-        hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                              ButtonType::HsvCube,
-                                                              "",
-                                                              WHEEL_SIZE + 6,
-                                                              0,
-                                                              14 * UI_SCALE_FAC,
-                                                              WHEEL_SIZE,
-                                                              ptr,
-                                                              prop,
-                                                              -1,
-                                                              softmin,
-                                                              softmax,
-                                                              ""));
+        hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                               ButtonType::HsvCube,
+                                                               "",
+                                                               WHEEL_SIZE + 6,
+                                                               0,
+                                                               14 * UI_SCALE_FAC,
+                                                               WHEEL_SIZE,
+                                                               *ptr,
+                                                               *prop,
+                                                               -1,
+                                                               softmin,
+                                                               softmax,
+                                                               ""));
         hsv_but->gradient_type = GRAD_L_ALT;
         break;
       case USER_CP_SQUARE_SV:
         col.separator();
-        hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                              ButtonType::HsvCube,
-                                                              "",
-                                                              0,
-                                                              4,
-                                                              WHEEL_SIZE,
-                                                              18 * UI_SCALE_FAC,
-                                                              ptr,
-                                                              prop,
-                                                              -1,
-                                                              softmin,
-                                                              softmax,
-                                                              ""));
+        hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                               ButtonType::HsvCube,
+                                                               "",
+                                                               0,
+                                                               4,
+                                                               WHEEL_SIZE,
+                                                               18 * UI_SCALE_FAC,
+                                                               *ptr,
+                                                               *prop,
+                                                               -1,
+                                                               softmin,
+                                                               softmax,
+                                                               ""));
         hsv_but->gradient_type = eButGradientType(GRAD_SV + 3);
         break;
       case USER_CP_SQUARE_HS:
         col.separator();
-        hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                              ButtonType::HsvCube,
-                                                              "",
-                                                              0,
-                                                              4,
-                                                              WHEEL_SIZE,
-                                                              18 * UI_SCALE_FAC,
-                                                              ptr,
-                                                              prop,
-                                                              -1,
-                                                              softmin,
-                                                              softmax,
-                                                              ""));
+        hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                               ButtonType::HsvCube,
+                                                               "",
+                                                               0,
+                                                               4,
+                                                               WHEEL_SIZE,
+                                                               18 * UI_SCALE_FAC,
+                                                               *ptr,
+                                                               *prop,
+                                                               -1,
+                                                               softmin,
+                                                               softmax,
+                                                               ""));
         hsv_but->gradient_type = eButGradientType(GRAD_HS + 3);
         break;
       case USER_CP_SQUARE_HV:
         col.separator();
-        hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                              ButtonType::HsvCube,
-                                                              "",
-                                                              0,
-                                                              4,
-                                                              WHEEL_SIZE,
-                                                              18 * UI_SCALE_FAC,
-                                                              ptr,
-                                                              prop,
-                                                              -1,
-                                                              softmin,
-                                                              softmax,
-                                                              ""));
+        hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                               ButtonType::HsvCube,
+                                                               "",
+                                                               0,
+                                                               4,
+                                                               WHEEL_SIZE,
+                                                               18 * UI_SCALE_FAC,
+                                                               *ptr,
+                                                               *prop,
+                                                               -1,
+                                                               softmin,
+                                                               softmax,
+                                                               ""));
         hsv_but->gradient_type = eButGradientType(GRAD_HV + 3);
         break;
 
@@ -190,19 +190,19 @@ void template_color_picker(Layout *layout,
       case USER_CP_CIRCLE_HSV:
       default:
         row.separator();
-        hsv_but = static_cast<ButtonHSVCube *>(uiDefButR_prop(block,
-                                                              ButtonType::HsvCube,
-                                                              "",
-                                                              WHEEL_SIZE + 6,
-                                                              0,
-                                                              14 * UI_SCALE_FAC,
-                                                              WHEEL_SIZE,
-                                                              ptr,
-                                                              prop,
-                                                              -1,
-                                                              softmin,
-                                                              softmax,
-                                                              ""));
+        hsv_but = static_cast<ButtonHSVCube *>(&uiDefButR_prop(&block,
+                                                               ButtonType::HsvCube,
+                                                               "",
+                                                               WHEEL_SIZE + 6,
+                                                               0,
+                                                               14 * UI_SCALE_FAC,
+                                                               WHEEL_SIZE,
+                                                               *ptr,
+                                                               *prop,
+                                                               -1,
+                                                               softmin,
+                                                               softmax,
+                                                               ""));
         hsv_but->gradient_type = GRAD_V_ALT;
         break;
     }
@@ -248,7 +248,7 @@ void template_palette(Layout *layout, PointerRNA *ptr, const StringRefNull propn
 
   Block *block = layout->block();
 
-  Palette *palette = static_cast<Palette *>(cptr.data);
+  Palette &palette = *static_cast<Palette *>(cptr.data);
 
   Layout *col = &layout->column(true);
   col->row(true);
@@ -272,31 +272,31 @@ void template_palette(Layout *layout, PointerRNA *ptr, const StringRefNull propn
                 UI_UNIT_X,
                 UI_UNIT_Y,
                 std::nullopt);
-  if (palette->colors.first() != nullptr) {
-    but = uiDefIconButO(block,
-                        ButtonType::But,
-                        "PALETTE_OT_color_move",
-                        wm::OpCallContext::InvokeDefault,
-                        ICON_TRIA_UP,
-                        0,
-                        0,
-                        UI_UNIT_X,
-                        UI_UNIT_Y,
-                        std::nullopt);
-    button_operator_ptr_ensure(but);
+  if (palette.colors.first() != nullptr) {
+    but = &uiDefIconButO(block,
+                         ButtonType::But,
+                         "PALETTE_OT_color_move",
+                         wm::OpCallContext::InvokeDefault,
+                         ICON_TRIA_UP,
+                         0,
+                         0,
+                         UI_UNIT_X,
+                         UI_UNIT_Y,
+                         std::nullopt);
+    button_operator_ptr_ensure(*but);
     RNA_enum_set(but->opptr, "type", -1);
 
-    but = uiDefIconButO(block,
-                        ButtonType::But,
-                        "PALETTE_OT_color_move",
-                        wm::OpCallContext::InvokeDefault,
-                        ICON_TRIA_DOWN,
-                        0,
-                        0,
-                        UI_UNIT_X,
-                        UI_UNIT_Y,
-                        std::nullopt);
-    button_operator_ptr_ensure(but);
+    but = &uiDefIconButO(block,
+                         ButtonType::But,
+                         "PALETTE_OT_color_move",
+                         wm::OpCallContext::InvokeDefault,
+                         ICON_TRIA_DOWN,
+                         0,
+                         0,
+                         UI_UNIT_X,
+                         UI_UNIT_Y,
+                         std::nullopt);
+    button_operator_ptr_ensure(*but);
     RNA_enum_set(but->opptr, "type", 1);
 
     /* Menu. */
@@ -308,14 +308,14 @@ void template_palette(Layout *layout, PointerRNA *ptr, const StringRefNull propn
   col->row(true);
 
   int row_cols = 0, col_id = 0;
-  for (PaletteColor &color : palette->colors) {
+  for (PaletteColor &color : palette.colors) {
     if (row_cols >= cols_per_row) {
       col->row(true);
       row_cols = 0;
     }
 
-    PointerRNA color_ptr = RNA_pointer_create_discrete(&palette->id, RNA_PaletteColor, &color);
-    ButtonColor *color_but = static_cast<ButtonColor *>(uiDefButR(block,
+    PointerRNA color_ptr = RNA_pointer_create_discrete(&palette.id, RNA_PaletteColor, &color);
+    ButtonColor &color_but = static_cast<ButtonColor &>(uiDefButR(block,
                                                                   ButtonType::Color,
                                                                   "",
                                                                   0,
@@ -328,14 +328,14 @@ void template_palette(Layout *layout, PointerRNA *ptr, const StringRefNull propn
                                                                   0.0,
                                                                   1.0,
                                                                   ""));
-    color_but->is_palette_color = true;
-    color_but->palette_color_index = col_id;
+    color_but.is_palette_color = true;
+    color_but.palette_color_index = col_id;
     row_cols++;
     col_id++;
   }
 }
 
-void template_crypto_picker(Layout *layout,
+void template_crypto_picker(const Layout &layout,
                             PointerRNA *ptr,
                             const StringRefNull propname,
                             int icon)
@@ -347,9 +347,9 @@ void template_crypto_picker(Layout *layout,
     return;
   }
 
-  Block *block = layout->block();
+  Block *block = layout.block();
 
-  Button *but = uiDefIconButO(block,
+  Button &but = uiDefIconButO(block,
                               ButtonType::But,
                               "UI_OT_eyedropper_color",
                               wm::OpCallContext::InvokeDefault,
@@ -359,9 +359,9 @@ void template_crypto_picker(Layout *layout,
                               UI_UNIT_X,
                               UI_UNIT_Y,
                               RNA_property_ui_description(prop));
-  but->rnapoin = *ptr;
-  but->rnaprop = prop;
-  but->rnaindex = -1;
+  but.rnapoin = *ptr;
+  but.rnaprop = prop;
+  but.rnaindex = -1;
 }
 
 }  // namespace blender::ui

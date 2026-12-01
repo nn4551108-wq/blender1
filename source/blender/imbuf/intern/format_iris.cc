@@ -46,9 +46,9 @@ ImBuf *imb_loadiris(const uchar *mem,
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_iris(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_iris(const ImBuf &ibuf, ImBufFlags flags)
 {
-  const int file_channels = ibuf->color_mode_channels_get();
+  const int file_channels = ibuf.color_mode_channels_get();
   const TypeDesc data_format = TypeDesc::UINT8;
 
   WriteContext ctx = imb_create_write_context("rgb", ibuf, flags, false);
@@ -60,13 +60,13 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_iris(ImBuf *ibuf, ImBufF
   return {ctx, file_spec};
 }
 
-bool imb_saveiris(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_saveiris(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_iris(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_iris(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_iris(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_iris(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

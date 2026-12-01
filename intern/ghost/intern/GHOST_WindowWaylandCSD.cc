@@ -36,7 +36,7 @@ static std::array<std::string_view, 2> string_partition(std::string_view s, cons
 }
 
 static int string_parse_buttons(std::string_view buttons,
-                                uint32_t *button_mask_p,
+                                uint32_t &button_mask_p,
                                 GHOST_TCSD_Type *output,
                                 const int output_capacity)
 {
@@ -63,8 +63,8 @@ static int string_parse_buttons(std::string_view buttons,
     if (value != GHOST_kCSDTypeBody) {
       /* Only allow each button once. */
       const uint32_t value_mask = (1 << uint32_t(value));
-      if ((*button_mask_p & value_mask) == 0) {
-        *button_mask_p |= value_mask;
+      if ((button_mask_p & value_mask) == 0) {
+        button_mask_p |= value_mask;
         output[i++] = value;
       }
     }
@@ -99,7 +99,7 @@ bool GHOST_WindowCSD_LayoutFromString(GHOST_CSD_Layout &layout, const std::strin
       }
     }
     i += string_parse_buttons(
-        buttons_pair[side], &button_mask, &layout.buttons[i], buttons_capacity);
+        buttons_pair[side], button_mask, &layout.buttons[i], buttons_capacity);
   }
   layout.buttons_num = i;
   return button_mask != 0;

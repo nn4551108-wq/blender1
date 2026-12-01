@@ -29,7 +29,7 @@ namespace blender {
 
 struct Volume;
 
-bke::VolumeGridData *BKE_volume_grid_add_vdb(Volume &volume,
+bke::VolumeGridData &BKE_volume_grid_add_vdb(Volume &volume,
                                              StringRef name,
                                              openvdb::GridBase::Ptr vdb_grid);
 

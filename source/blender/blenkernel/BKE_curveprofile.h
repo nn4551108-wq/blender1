@@ -22,22 +22,22 @@ struct CurveProfilePoint;
  * Sets the default settings and clip range for the profile widget.
  * Does not generate either table.
  */
-void BKE_curveprofile_set_defaults(struct CurveProfile *profile);
+void BKE_curveprofile_set_defaults(struct CurveProfile &profile);
 
 /**
  * Returns a pointer to a newly allocated curve profile, using the given preset.
  */
-struct CurveProfile *BKE_curveprofile_add(eCurveProfilePresets preset);
+struct CurveProfile &BKE_curveprofile_add(eCurveProfilePresets preset);
 
-void BKE_curveprofile_free_data(struct CurveProfile *profile);
+void BKE_curveprofile_free_data(struct CurveProfile &profile);
 
 void BKE_curveprofile_free(struct CurveProfile *profile);
 
-void BKE_curveprofile_copy_data(struct CurveProfile *target, const struct CurveProfile *profile);
+void BKE_curveprofile_copy_data(struct CurveProfile &target, const struct CurveProfile &profile);
 
 struct CurveProfile *BKE_curveprofile_copy(const struct CurveProfile *profile);
 
-bool BKE_curveprofile_equals(const struct CurveProfile *a, const struct CurveProfile *b);
+bool BKE_curveprofile_equals(const struct CurveProfile &a, const struct CurveProfile &b);
 
 /**
  * Move a point's handle, accounting for the alignment of handles with the #HD_ALIGN type.
@@ -49,7 +49,7 @@ bool BKE_curveprofile_equals(const struct CurveProfile *a, const struct CurvePro
  * \note Requires #BKE_curveprofile_update call after.
  * \return Whether the handle moved from its start position.
  */
-bool BKE_curveprofile_move_handle(struct CurveProfilePoint *point,
+bool BKE_curveprofile_move_handle(struct CurveProfilePoint &point,
                                   bool handle_1,
                                   bool snap,
                                   const float delta[2]);
@@ -62,19 +62,20 @@ bool BKE_curveprofile_move_handle(struct CurveProfilePoint *point,
  * \return Whether the point moved from its start position.
  * \note Requires #BKE_curveprofile_update call after.
  */
-bool BKE_curveprofile_move_point(struct CurveProfile *profile,
-                                 struct CurveProfilePoint *point,
+bool BKE_curveprofile_move_point(const struct CurveProfile &profile,
+                                 struct CurveProfilePoint &point,
                                  bool snap,
                                  const float delta[2]);
 
-void BKE_curveprofile_translate_selection(struct CurveProfile *profile,
+void BKE_curveprofile_translate_selection(struct CurveProfile &profile,
                                           const blender::float2 &offset);
 
 /**
  * Removes a specific point from the path of control points.
  * \note Requires #BKE_curveprofile_update call after.
  */
-bool BKE_curveprofile_remove_point(struct CurveProfile *profile, struct CurveProfilePoint *point);
+bool BKE_curveprofile_remove_point(struct CurveProfile &profile,
+                                   const struct CurveProfilePoint *point);
 
 /**
  * Removes every point in the widget with the supplied flag set, except for the first and last.
@@ -83,7 +84,7 @@ bool BKE_curveprofile_remove_point(struct CurveProfile *profile, struct CurvePro
  *
  * \note Requires #BKE_curveprofile_update call after.
  */
-void BKE_curveprofile_remove_by_flag(struct CurveProfile *profile, short flag);
+void BKE_curveprofile_remove_by_flag(struct CurveProfile &profile, short flag);
 
 /**
  * Adds a new point at the specified location. The choice for which points to place the new vertex
@@ -104,14 +105,14 @@ struct CurveProfilePoint *BKE_curveprofile_insert(struct CurveProfile *profile, 
  * is selected instead, since only #HD_FREE and #HD_ALIGN handles can be selected.
  * \note Requires #BKE_curveprofile_update call after.
  */
-void BKE_curveprofile_selected_handle_set(struct CurveProfile *profile, int type_1, int type_2);
+void BKE_curveprofile_selected_handle_set(struct CurveProfile &profile, int type_1, int type_2);
 
 /**
  * Flips the profile across the diagonal so that its orientation is reversed.
  *
  * \note Requires #BKE_curveprofile_update call after.
  */
-void BKE_curveprofile_reverse(struct CurveProfile *profile);
+void BKE_curveprofile_reverse(struct CurveProfile &profile);
 
 /**
  * Reset the view to the clipping rectangle.
@@ -123,16 +124,16 @@ void BKE_curveprofile_reset_view(struct CurveProfile *profile);
  *
  * \note Requires #BKE_curveprofile_update call after.
  */
-void BKE_curveprofile_reset(struct CurveProfile *profile);
+void BKE_curveprofile_reset(struct CurveProfile &profile);
 
 /**
  * When the current point is deselected, activate the closest remaining point
  * by index. The function searches for the nearest valid index relative to the previously
  * active index, not the nearest point by distance.
  */
-void BKE_curveprofile_activate_nearest_point(struct CurveProfile *profile, const int i_last);
+void BKE_curveprofile_activate_nearest_point(struct CurveProfile &profile, const int i_last);
 
-int BKE_curveprofile_table_size(const struct CurveProfile *profile);
+int BKE_curveprofile_table_size(const struct CurveProfile &profile);
 
 /**
  * Refreshes the higher resolution table sampled from the input points. A call to this or
@@ -140,7 +141,7 @@ int BKE_curveprofile_table_size(const struct CurveProfile *profile);
  * Also sets the number of segments used for the display preview of the locations
  * of the sampled points.
  */
-void BKE_curveprofile_init(struct CurveProfile *profile, short segments_len);
+void BKE_curveprofile_init(struct CurveProfile &profile, short segments_len);
 
 /* Called for a complete update of the widget after modifications */
 enum {
@@ -164,22 +165,22 @@ void BKE_curveprofile_update(struct CurveProfile *profile, int update_flags);
  * \param length_portion: The portion (0 to 1) of the path's full length to sample at.
  * \note Requires #BKE_curveprofile_init or #BKE_curveprofile_update call before to fill table.
  */
-void BKE_curveprofile_evaluate_length_portion(const struct CurveProfile *profile,
+void BKE_curveprofile_evaluate_length_portion(const struct CurveProfile &profile,
                                               float length_portion,
-                                              float *x_out,
-                                              float *y_out);
-CurveProfilePoint *BKE_curveprofile_active_get(CurveProfile *profile);
+                                              float &x_out,
+                                              float &y_out);
+CurveProfilePoint *BKE_curveprofile_active_get(CurveProfile &profile);
 
 /**
  * Return a pointer to the location of the active point or handle associated with a selected point.
  */
-float *BKE_curveprofile_active_location_get(struct CurveProfilePoint *point);
+float *BKE_curveprofile_active_location_get(struct CurveProfilePoint &point);
 
-void BKE_curveprofile_blend_write(struct BlendWriter *writer, const struct CurveProfile *profile);
+void BKE_curveprofile_blend_write(struct BlendWriter &writer, const struct CurveProfile &profile);
 /**
  * Expects that the curve profile itself has been read already.
  */
-void BKE_curveprofile_blend_read(struct BlendDataReader *reader, struct CurveProfile *profile);
+void BKE_curveprofile_blend_read(struct BlendDataReader *reader, struct CurveProfile &profile);
 
 void BKE_curveprofile_idproperty_type_register();
 

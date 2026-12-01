@@ -133,7 +133,7 @@ VertBufBinding MTLBatch::prepare_vertex_binding(MTLVertBuf *verts,
     /* Find attribute with the matching name. Attributes may have multiple compatible
      * name aliases. */
     for (uint32_t n_idx = 0; n_idx < a->name_len; n_idx++) {
-      const char *name = GPU_vertformat_attr_name_get(format, a, n_idx);
+      const char *name = GPU_vertformat_attr_name_get(*format, *a, n_idx);
       const ShaderInput *input = interface.attr_get(name);
 
       if (input == nullptr || input->location == -1) {
@@ -160,7 +160,7 @@ VertBufBinding MTLBatch::prepare_vertex_binding(MTLVertBuf *verts,
         }
 
         binding.desc_id = desc.vertex_descriptor.num_vert_buffers++;
-        binding.slot_id = bitscan_forward_clear_uint(&buffer_mask);
+        binding.slot_id = bitscan_forward_clear_uint(buffer_mask);
 
         auto &buffer_layout = desc.vertex_descriptor.buffer_layouts[binding.desc_id];
         buffer_layout.step_function = MTLVertexStepFunctionPerVertex;

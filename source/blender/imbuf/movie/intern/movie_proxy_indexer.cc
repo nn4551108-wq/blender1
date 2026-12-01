@@ -68,20 +68,20 @@ static int proxy_size_to_array_index(IMB_Proxy_Size pr_size)
   }
 }
 
-static void get_proxy_dir(const MovieReader *anim, MutableCStr proxy_dir)
+static void get_proxy_dir(const MovieReader &anim, MutableCStr proxy_dir)
 {
-  if (!anim->proxy_dir[0]) {
+  if (!anim.proxy_dir[0]) {
     char filename[FILE_MAXFILE];
     char dirname[FILE_MAXDIR];
-    BLI_path_split_dir_file(anim->filepath, dirname, filename);
+    BLI_path_split_dir_file(anim.filepath, dirname, filename);
     BLI_path_join(proxy_dir, dirname, "BL_proxy", filename);
   }
   else {
-    STRNCPY(proxy_dir, anim->proxy_dir);
+    STRNCPY(proxy_dir, anim.proxy_dir);
   }
 }
 
-static bool get_proxy_filepath(const MovieReader *anim,
+static bool get_proxy_filepath(const MovieReader &anim,
                                IMB_Proxy_Size preview_size,
                                char *filepath,
                                bool temp)
@@ -97,15 +97,15 @@ static bool get_proxy_filepath(const MovieReader *anim,
 
   stream_suffix[0] = 0;
 
-  if (anim->streamindex > 0) {
-    SNPRINTF(stream_suffix, "_st%d", anim->streamindex);
+  if (anim.streamindex > 0) {
+    SNPRINTF(stream_suffix, "_st%d", anim.streamindex);
   }
 
-  SNPRINTF(proxy_name, name, int(proxy_fac[i] * 100), stream_suffix, anim->suffix);
+  SNPRINTF(proxy_name, name, int(proxy_fac[i] * 100), stream_suffix, anim.suffix);
 
   get_proxy_dir(anim, proxy_dir);
 
-  if (BLI_path_ncmp(anim->filepath, proxy_dir, FILE_MAXDIR) == 0) {
+  if (BLI_path_ncmp(anim.filepath, proxy_dir, FILE_MAXDIR) == 0) {
     return false;
   }
 
@@ -133,72 +133,72 @@ struct proxy_output_ctx {
   MovieReader *anim;
 };
 
-static proxy_output_ctx *alloc_proxy_output_ffmpeg(MovieReader *anim,
-                                                   AVCodecContext *codec_ctx,
-                                                   AVStream *st,
+static proxy_output_ctx *alloc_proxy_output_ffmpeg(MovieReader &anim,
+                                                   const AVCodecContext *codec_ctx,
+                                                   const AVStream *st,
                                                    IMB_Proxy_Size proxy_size,
                                                    int width,
                                                    int height,
                                                    int quality)
 {
-  proxy_output_ctx *rv = MEM_new_zeroed<proxy_output_ctx>("alloc_proxy_output");
+  proxy_output_ctx &rv = *MEM_new_zeroed<proxy_output_ctx>("alloc_proxy_output");
 
   char filepath[FILE_MAX];
 
-  rv->proxy_size = proxy_size;
-  rv->anim = anim;
+  rv.proxy_size = proxy_size;
+  rv.anim = &anim;
 
-  get_proxy_filepath(rv->anim, rv->proxy_size, filepath, true);
+  get_proxy_filepath(*rv.anim, rv.proxy_size, filepath, true);
   if (!BLI_file_ensure_parent_dir_exists(filepath)) {
-    MEM_delete(rv);
+    MEM_delete(&rv);
     return nullptr;
   }
 
-  rv->of = avformat_alloc_context();
+  rv.of = avformat_alloc_context();
   /* Note: we keep on using .avi extension for proxies,
    * but actual container can not be AVI, since it does not support
    * video rotation metadata. */
-  rv->of->oformat = av_guess_format("mp4", nullptr, nullptr);
+  rv.of->oformat = av_guess_format("mp4", nullptr, nullptr);
 
-  rv->of->url = av_strdup(filepath);
+  rv.of->url = av_strdup(filepath);
 
-  rv->st = avformat_new_stream(rv->of, nullptr);
-  rv->st->id = 0;
+  rv.st = avformat_new_stream(rv.of, nullptr);
+  rv.st->id = 0;
 
-  rv->codec = avcodec_find_encoder(AV_CODEC_ID_H264);
+  rv.codec = avcodec_find_encoder(AV_CODEC_ID_H264);
 
-  rv->c = avcodec_alloc_context3(rv->codec);
+  rv.c = avcodec_alloc_context3(rv.codec);
 
-  if (!rv->codec) {
+  if (!rv.codec) {
     CLOG_ERROR(&LOG, "Could not build proxy '%s': failed to create video encoder", filepath);
-    avcodec_free_context(&rv->c);
-    avformat_free_context(rv->of);
-    MEM_delete(rv);
+    avcodec_free_context(&rv.c);
+    avformat_free_context(rv.of);
+    MEM_delete(&rv);
     return nullptr;
   }
 
-  rv->c->width = width;
-  rv->c->height = height;
-  rv->c->gop_size = 10;
-  rv->c->max_b_frames = 0;
+  rv.c->width = width;
+  rv.c->height = height;
+  rv.c->gop_size = 10;
+  rv.c->max_b_frames = 0;
 
-  const enum AVPixelFormat *pix_fmts = ffmpeg_get_pix_fmts(rv->c, rv->codec);
+  const enum AVPixelFormat *pix_fmts = ffmpeg_get_pix_fmts(rv.c, rv.codec);
   if (pix_fmts) {
-    rv->c->pix_fmt = pix_fmts[0];
+    rv.c->pix_fmt = pix_fmts[0];
   }
   else {
-    rv->c->pix_fmt = AV_PIX_FMT_YUVJ420P;
+    rv.c->pix_fmt = AV_PIX_FMT_YUVJ420P;
   }
 
-  rv->c->sample_aspect_ratio = rv->st->sample_aspect_ratio = st->sample_aspect_ratio;
+  rv.c->sample_aspect_ratio = rv.st->sample_aspect_ratio = st->sample_aspect_ratio;
 
   /* Use same output timebase as input: we seek within the proxy file
    * using exact same frame numbers as if it was original file. So we want to
    * match original frame-rate, plus any variable frames in the source file. */
-  rv->output_timebase = st->time_base;
-  rv->c->time_base = st->time_base;
-  rv->st->time_base = st->time_base;
-  rv->st->avg_frame_rate = st->avg_frame_rate;
+  rv.output_timebase = st->time_base;
+  rv.c->time_base = st->time_base;
+  rv.st->time_base = st->time_base;
+  rv.st->avg_frame_rate = st->avg_frame_rate;
 
   /* This range matches #eFFMpegCrf. `crf_range_min` corresponds to lowest quality,
    * `crf_range_max` to highest quality. */
@@ -215,30 +215,30 @@ static proxy_output_ctx *alloc_proxy_output_ffmpeg(MovieReader *anim,
   av_dict_set(&codec_opts, "preset", "veryfast", 0);
   av_dict_set(&codec_opts, "tune", "fastdecode", 0);
 
-  if (rv->codec->capabilities & AV_CODEC_CAP_OTHER_THREADS) {
-    rv->c->thread_count = 0;
+  if (rv.codec->capabilities & AV_CODEC_CAP_OTHER_THREADS) {
+    rv.c->thread_count = 0;
   }
   else {
-    rv->c->thread_count = MOV_thread_count();
+    rv.c->thread_count = MOV_thread_count();
   }
 
-  if (rv->codec->capabilities & AV_CODEC_CAP_FRAME_THREADS) {
-    rv->c->thread_type = FF_THREAD_FRAME;
+  if (rv.codec->capabilities & AV_CODEC_CAP_FRAME_THREADS) {
+    rv.c->thread_type = FF_THREAD_FRAME;
   }
-  else if (rv->codec->capabilities & AV_CODEC_CAP_SLICE_THREADS) {
-    rv->c->thread_type = FF_THREAD_SLICE;
-  }
-
-  if (rv->of->oformat->flags & AVFMT_GLOBALHEADER) {
-    rv->c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+  else if (rv.codec->capabilities & AV_CODEC_CAP_SLICE_THREADS) {
+    rv.c->thread_type = FF_THREAD_SLICE;
   }
 
-  rv->c->color_range = codec_ctx->color_range;
-  rv->c->color_primaries = codec_ctx->color_primaries;
-  rv->c->color_trc = codec_ctx->color_trc;
-  rv->c->colorspace = codec_ctx->colorspace;
+  if (rv.of->oformat->flags & AVFMT_GLOBALHEADER) {
+    rv.c->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+  }
 
-  int ret = avio_open(&rv->of->pb, filepath, AVIO_FLAG_WRITE);
+  rv.c->color_range = codec_ctx->color_range;
+  rv.c->color_primaries = codec_ctx->color_primaries;
+  rv.c->color_trc = codec_ctx->color_trc;
+  rv.c->colorspace = codec_ctx->colorspace;
+
+  int ret = avio_open(&rv.of->pb, filepath, AVIO_FLAG_WRITE);
 
   if (ret < 0) {
     char error_str[AV_ERROR_MAX_STRING_SIZE];
@@ -248,54 +248,54 @@ static proxy_output_ctx *alloc_proxy_output_ffmpeg(MovieReader *anim,
                "Could not build proxy '%s': failed to create output file (%s)",
                filepath,
                error_str);
-    avcodec_free_context(&rv->c);
-    avformat_free_context(rv->of);
-    MEM_delete(rv);
+    avcodec_free_context(&rv.c);
+    avformat_free_context(rv.of);
+    MEM_delete(&rv);
     return nullptr;
   }
 
-  ret = avcodec_open2(rv->c, rv->codec, &codec_opts);
+  ret = avcodec_open2(rv.c, rv.codec, &codec_opts);
   if (ret < 0) {
     char error_str[AV_ERROR_MAX_STRING_SIZE];
     av_make_error_string(error_str, AV_ERROR_MAX_STRING_SIZE, ret);
 
     CLOG_ERROR(
         &LOG, "Could not build proxy '%s': failed to open video codec (%s)", filepath, error_str);
-    avcodec_free_context(&rv->c);
-    avformat_free_context(rv->of);
-    MEM_delete(rv);
+    avcodec_free_context(&rv.c);
+    avformat_free_context(rv.of);
+    MEM_delete(&rv);
     return nullptr;
   }
 
-  avcodec_parameters_from_context(rv->st->codecpar, rv->c);
-  ffmpeg_copy_display_matrix(st, rv->st);
+  avcodec_parameters_from_context(rv.st->codecpar, rv.c);
+  ffmpeg_copy_display_matrix(*st, rv.st);
 
-  rv->orig_height = st->codecpar->height;
+  rv.orig_height = st->codecpar->height;
 
   if (st->codecpar->width != width || st->codecpar->height != height ||
-      st->codecpar->format != rv->c->pix_fmt)
+      st->codecpar->format != rv.c->pix_fmt)
   {
     const size_t align = ffmpeg_get_buffer_alignment();
-    rv->frame = av_frame_alloc();
-    rv->frame->format = rv->c->pix_fmt;
-    rv->frame->width = width;
-    rv->frame->height = height;
-    av_frame_get_buffer(rv->frame, align);
+    rv.frame = av_frame_alloc();
+    rv.frame->format = rv.c->pix_fmt;
+    rv.frame->width = width;
+    rv.frame->height = height;
+    av_frame_get_buffer(rv.frame, align);
 
-    rv->sws_ctx = ffmpeg_sws_get_context(st->codecpar->width,
-                                         rv->orig_height,
-                                         AVPixelFormat(st->codecpar->format),
-                                         codec_ctx->color_range == AVCOL_RANGE_JPEG,
-                                         -1,
-                                         width,
-                                         height,
-                                         rv->c->pix_fmt,
-                                         codec_ctx->color_range == AVCOL_RANGE_JPEG,
-                                         -1,
-                                         SWS_FAST_BILINEAR);
+    rv.sws_ctx = ffmpeg_sws_get_context(st->codecpar->width,
+                                        rv.orig_height,
+                                        AVPixelFormat(st->codecpar->format),
+                                        codec_ctx->color_range == AVCOL_RANGE_JPEG,
+                                        -1,
+                                        width,
+                                        height,
+                                        rv.c->pix_fmt,
+                                        codec_ctx->color_range == AVCOL_RANGE_JPEG,
+                                        -1,
+                                        SWS_FAST_BILINEAR);
   }
 
-  ret = avformat_write_header(rv->of, nullptr);
+  ret = avformat_write_header(rv.of, nullptr);
   if (ret < 0) {
     char error_str[AV_ERROR_MAX_STRING_SIZE];
     av_make_error_string(error_str, AV_ERROR_MAX_STRING_SIZE, ret);
@@ -303,17 +303,17 @@ static proxy_output_ctx *alloc_proxy_output_ffmpeg(MovieReader *anim,
     CLOG_ERROR(
         &LOG, "Could not build proxy '%s': failed to write header (%s)", filepath, error_str);
 
-    if (rv->frame) {
-      av_frame_free(&rv->frame);
+    if (rv.frame) {
+      av_frame_free(&rv.frame);
     }
 
-    avcodec_free_context(&rv->c);
-    avformat_free_context(rv->of);
-    MEM_delete(rv);
+    avcodec_free_context(&rv.c);
+    avformat_free_context(rv.of);
+    MEM_delete(&rv);
     return nullptr;
   }
 
-  return rv;
+  return &rv;
 }
 
 static void add_to_proxy_output_ffmpeg(proxy_output_ctx *ctx,
@@ -427,13 +427,13 @@ static void free_proxy_output_ffmpeg(proxy_output_ctx *ctx, int rollback)
     av_frame_free(&ctx->frame);
   }
 
-  get_proxy_filepath(ctx->anim, ctx->proxy_size, filepath_tmp, true);
+  get_proxy_filepath(*ctx->anim, ctx->proxy_size, filepath_tmp, true);
 
   if (rollback) {
     BLI_delete(filepath_tmp, false, false);
   }
   else {
-    get_proxy_filepath(ctx->anim, ctx->proxy_size, filepath, false);
+    get_proxy_filepath(*ctx->anim, ctx->proxy_size, filepath, false);
     BLI_rename_overwrite(filepath_tmp, filepath);
   }
 
@@ -458,172 +458,172 @@ struct MovieProxyBuilder {
   bool building_cancelled;
 };
 
-static MovieProxyBuilder *proxy_builder_create(MovieReader *anim,
+static MovieProxyBuilder *proxy_builder_create(MovieReader &anim,
                                                int proxy_sizes_in_use,
                                                int quality,
                                                bool build_only_on_bad_performance)
 {
   /* Never build proxies for un-seekable single frame files. */
-  if (anim->never_seek_decode_one_frame) {
+  if (anim.never_seek_decode_one_frame) {
     return nullptr;
   }
 
-  MovieProxyBuilder *context = MEM_new_zeroed<MovieProxyBuilder>(__func__);
+  MovieProxyBuilder &context = *MEM_new_zeroed<MovieProxyBuilder>(__func__);
   int num_proxy_sizes = IMB_PROXY_MAX_SLOT;
   int i, streamcount;
 
-  context->proxy_sizes_in_use = proxy_sizes_in_use;
-  context->num_proxy_sizes = IMB_PROXY_MAX_SLOT;
-  context->build_only_on_bad_performance = build_only_on_bad_performance;
+  context.proxy_sizes_in_use = proxy_sizes_in_use;
+  context.num_proxy_sizes = IMB_PROXY_MAX_SLOT;
+  context.build_only_on_bad_performance = build_only_on_bad_performance;
 
-  memset(context->proxy_ctx, 0, sizeof(context->proxy_ctx));
+  memset(context.proxy_ctx, 0, sizeof(context.proxy_ctx));
 
-  if (avformat_open_input(&context->iFormatCtx, anim->filepath, nullptr, nullptr) != 0) {
-    MEM_delete(context);
+  if (avformat_open_input(&context.iFormatCtx, anim.filepath, nullptr, nullptr) != 0) {
+    MEM_delete(&context);
     return nullptr;
   }
 
-  if (avformat_find_stream_info(context->iFormatCtx, nullptr) < 0) {
-    avformat_close_input(&context->iFormatCtx);
-    MEM_delete(context);
+  if (avformat_find_stream_info(context.iFormatCtx, nullptr) < 0) {
+    avformat_close_input(&context.iFormatCtx);
+    MEM_delete(&context);
     return nullptr;
   }
 
-  streamcount = anim->streamindex;
+  streamcount = anim.streamindex;
 
   /* Find the video stream. */
-  context->videoStream = -1;
-  for (i = 0; i < context->iFormatCtx->nb_streams; i++) {
-    if (ffmpeg_stream_counts_as_video(context->iFormatCtx, context->iFormatCtx->streams[i])) {
+  context.videoStream = -1;
+  for (i = 0; i < context.iFormatCtx->nb_streams; i++) {
+    if (ffmpeg_stream_counts_as_video(context.iFormatCtx, *context.iFormatCtx->streams[i])) {
       if (streamcount > 0) {
         streamcount--;
         continue;
       }
-      context->videoStream = i;
+      context.videoStream = i;
       break;
     }
   }
 
-  if (context->videoStream == -1) {
-    avformat_close_input(&context->iFormatCtx);
-    MEM_delete(context);
+  if (context.videoStream == -1) {
+    avformat_close_input(&context.iFormatCtx);
+    MEM_delete(&context);
     return nullptr;
   }
 
-  context->iStream = context->iFormatCtx->streams[context->videoStream];
+  context.iStream = context.iFormatCtx->streams[context.videoStream];
 
-  context->iCodec = avcodec_find_decoder(context->iStream->codecpar->codec_id);
+  context.iCodec = avcodec_find_decoder(context.iStream->codecpar->codec_id);
 
-  if (context->iCodec == nullptr) {
-    avformat_close_input(&context->iFormatCtx);
-    MEM_delete(context);
+  if (context.iCodec == nullptr) {
+    avformat_close_input(&context.iFormatCtx);
+    MEM_delete(&context);
     return nullptr;
   }
 
-  context->iCodecCtx = avcodec_alloc_context3(nullptr);
-  avcodec_parameters_to_context(context->iCodecCtx, context->iStream->codecpar);
-  context->iCodecCtx->workaround_bugs = FF_BUG_AUTODETECT;
+  context.iCodecCtx = avcodec_alloc_context3(nullptr);
+  avcodec_parameters_to_context(context.iCodecCtx, context.iStream->codecpar);
+  context.iCodecCtx->workaround_bugs = FF_BUG_AUTODETECT;
 
-  if (context->iCodec->capabilities & AV_CODEC_CAP_OTHER_THREADS) {
-    context->iCodecCtx->thread_count = 0;
+  if (context.iCodec->capabilities & AV_CODEC_CAP_OTHER_THREADS) {
+    context.iCodecCtx->thread_count = 0;
   }
   else {
-    context->iCodecCtx->thread_count = MOV_thread_count();
+    context.iCodecCtx->thread_count = MOV_thread_count();
   }
 
-  if (context->iCodec->capabilities & AV_CODEC_CAP_FRAME_THREADS) {
-    context->iCodecCtx->thread_type = FF_THREAD_FRAME;
+  if (context.iCodec->capabilities & AV_CODEC_CAP_FRAME_THREADS) {
+    context.iCodecCtx->thread_type = FF_THREAD_FRAME;
   }
-  else if (context->iCodec->capabilities & AV_CODEC_CAP_SLICE_THREADS) {
-    context->iCodecCtx->thread_type = FF_THREAD_SLICE;
+  else if (context.iCodec->capabilities & AV_CODEC_CAP_SLICE_THREADS) {
+    context.iCodecCtx->thread_type = FF_THREAD_SLICE;
   }
 
-  if (avcodec_open2(context->iCodecCtx, context->iCodec, nullptr) < 0) {
-    avformat_close_input(&context->iFormatCtx);
-    avcodec_free_context(&context->iCodecCtx);
-    MEM_delete(context);
+  if (avcodec_open2(context.iCodecCtx, context.iCodec, nullptr) < 0) {
+    avformat_close_input(&context.iFormatCtx);
+    avcodec_free_context(&context.iCodecCtx);
+    MEM_delete(&context);
     return nullptr;
   }
 
   for (i = 0; i < num_proxy_sizes; i++) {
     if (proxy_sizes_in_use & proxy_sizes[i]) {
-      int width = context->iCodecCtx->width * proxy_fac[i];
-      int height = context->iCodecCtx->height * proxy_fac[i];
+      int width = context.iCodecCtx->width * proxy_fac[i];
+      int height = context.iCodecCtx->height * proxy_fac[i];
       width += width % 2;
       height += height % 2;
-      context->proxy_ctx[i] = alloc_proxy_output_ffmpeg(
-          anim, context->iCodecCtx, context->iStream, proxy_sizes[i], width, height, quality);
-      if (!context->proxy_ctx[i]) {
+      context.proxy_ctx[i] = alloc_proxy_output_ffmpeg(
+          anim, context.iCodecCtx, context.iStream, proxy_sizes[i], width, height, quality);
+      if (!context.proxy_ctx[i]) {
         proxy_sizes_in_use &= ~int(proxy_sizes[i]);
       }
     }
   }
 
-  if (context->proxy_ctx[0] == nullptr && context->proxy_ctx[1] == nullptr &&
-      context->proxy_ctx[2] == nullptr && context->proxy_ctx[3] == nullptr)
+  if (context.proxy_ctx[0] == nullptr && context.proxy_ctx[1] == nullptr &&
+      context.proxy_ctx[2] == nullptr && context.proxy_ctx[3] == nullptr)
   {
-    avformat_close_input(&context->iFormatCtx);
-    avcodec_free_context(&context->iCodecCtx);
-    MEM_delete(context);
+    avformat_close_input(&context.iFormatCtx);
+    avcodec_free_context(&context.iCodecCtx);
+    MEM_delete(&context);
     return nullptr; /* Nothing to transcode. */
   }
 
-  return context;
+  return &context;
 }
 
-static void proxy_builder_finish(MovieProxyBuilder *context, const bool stop)
+static void proxy_builder_finish(MovieProxyBuilder &context, const bool stop)
 {
-  const bool do_rollback = stop || context->building_cancelled;
+  const bool do_rollback = stop || context.building_cancelled;
 
-  for (int i = 0; i < context->num_proxy_sizes; i++) {
-    if (context->proxy_sizes_in_use & proxy_sizes[i]) {
-      free_proxy_output_ffmpeg(context->proxy_ctx[i], do_rollback);
+  for (int i = 0; i < context.num_proxy_sizes; i++) {
+    if (context.proxy_sizes_in_use & proxy_sizes[i]) {
+      free_proxy_output_ffmpeg(context.proxy_ctx[i], do_rollback);
     }
   }
 
-  avcodec_free_context(&context->iCodecCtx);
-  avformat_close_input(&context->iFormatCtx);
+  avcodec_free_context(&context.iCodecCtx);
+  avformat_close_input(&context.iFormatCtx);
 
-  MEM_delete(context);
+  MEM_delete(&context);
 }
 
-static void proxy_builder_proc_decoded_frame(MovieProxyBuilder *context, AVFrame *in_frame)
+static void proxy_builder_proc_decoded_frame(MovieProxyBuilder &context, AVFrame *in_frame)
 {
-  for (int i = 0; i < context->num_proxy_sizes; i++) {
-    add_to_proxy_output_ffmpeg(context->proxy_ctx[i], in_frame, context->iStream->time_base);
+  for (int i = 0; i < context.num_proxy_sizes; i++) {
+    add_to_proxy_output_ffmpeg(context.proxy_ctx[i], in_frame, context.iStream->time_base);
   }
 }
 
-static int proxy_builder_process(MovieProxyBuilder *context,
-                                 const bool *stop,
-                                 bool *do_update,
+static int proxy_builder_process(MovieProxyBuilder &context,
+                                 const bool &stop,
+                                 bool &do_update,
                                  const FunctionRef<void(float progress)> set_progress_fn)
 {
   AVFrame *in_frame = av_frame_alloc();
   AVPacket *next_packet = av_packet_alloc();
-  uint64_t stream_size = avio_size(context->iFormatCtx->pb);
+  uint64_t stream_size = avio_size(context.iFormatCtx->pb);
 
   float progress = 0.0f;
-  while (av_read_frame(context->iFormatCtx, next_packet) >= 0) {
+  while (av_read_frame(context.iFormatCtx, next_packet) >= 0) {
     float next_progress =
         float(int(floor(double(next_packet->pos) * 100 / double(stream_size) + 0.5))) / 100;
 
     if (progress != next_progress) {
       progress = next_progress;
-      *do_update = true;
+      do_update = true;
       if (set_progress_fn) {
         set_progress_fn(progress);
       }
     }
 
-    if (*stop) {
+    if (stop) {
       break;
     }
 
-    if (next_packet->stream_index == context->videoStream) {
-      int ret = avcodec_send_packet(context->iCodecCtx, next_packet);
+    if (next_packet->stream_index == context.videoStream) {
+      int ret = avcodec_send_packet(context.iCodecCtx, next_packet);
       while (ret >= 0) {
-        ret = avcodec_receive_frame(context->iCodecCtx, in_frame);
+        ret = avcodec_receive_frame(context.iCodecCtx, in_frame);
 
         if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
           /* No more frames to flush. */
@@ -647,11 +647,11 @@ static int proxy_builder_process(MovieProxyBuilder *context,
    *
    * At least, if we haven't already stopped... */
 
-  if (!*stop) {
-    int ret = avcodec_send_packet(context->iCodecCtx, nullptr);
+  if (!stop) {
+    int ret = avcodec_send_packet(context.iCodecCtx, nullptr);
 
     while (ret >= 0) {
-      ret = avcodec_receive_frame(context->iCodecCtx, in_frame);
+      ret = avcodec_receive_frame(context.iCodecCtx, in_frame);
 
       if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
         /* No more frames to flush. */
@@ -674,7 +674,7 @@ static int proxy_builder_process(MovieProxyBuilder *context,
 }
 
 /* Get number of frames, that can be decoded in specified time period. */
-static int performance_get_decode_rate(MovieProxyBuilder *context, const double time_period)
+static int performance_get_decode_rate(MovieProxyBuilder &context, const double time_period)
 {
   AVFrame *in_frame = av_frame_alloc();
   AVPacket *packet = av_packet_alloc();
@@ -682,15 +682,15 @@ static int performance_get_decode_rate(MovieProxyBuilder *context, const double 
   const double start = BLI_time_now_seconds();
   int frames_decoded = 0;
 
-  while (av_read_frame(context->iFormatCtx, packet) >= 0) {
-    if (packet->stream_index != context->videoStream) {
+  while (av_read_frame(context.iFormatCtx, packet) >= 0) {
+    if (packet->stream_index != context.videoStream) {
       av_packet_unref(packet);
       continue;
     }
 
-    int ret = avcodec_send_packet(context->iCodecCtx, packet);
+    int ret = avcodec_send_packet(context.iCodecCtx, packet);
     while (ret >= 0) {
-      ret = avcodec_receive_frame(context->iCodecCtx, in_frame);
+      ret = avcodec_receive_frame(context.iCodecCtx, in_frame);
 
       if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
         break;
@@ -716,15 +716,15 @@ static int performance_get_decode_rate(MovieProxyBuilder *context, const double 
   av_packet_free(&packet);
   av_frame_free(&in_frame);
 
-  avcodec_flush_buffers(context->iCodecCtx);
-  av_seek_frame(context->iFormatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
+  avcodec_flush_buffers(context.iCodecCtx);
+  av_seek_frame(context.iFormatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
   return frames_decoded;
 }
 
 /* Read up to 10k movie packets and return max GOP size detected.
  * Number of packets is arbitrary. It should be as large as possible, but processed within
  * reasonable time period, so detected GOP size is as close to real as possible. */
-static int performance_get_max_gop_size(MovieProxyBuilder *context)
+static int performance_get_max_gop_size(MovieProxyBuilder &context)
 {
   AVPacket *packet = av_packet_alloc();
 
@@ -733,8 +733,8 @@ static int performance_get_max_gop_size(MovieProxyBuilder *context)
   int max_gop = 0;
   int cur_gop = 0;
 
-  while (av_read_frame(context->iFormatCtx, packet) >= 0) {
-    if (packet->stream_index != context->videoStream) {
+  while (av_read_frame(context.iFormatCtx, packet) >= 0) {
+    if (packet->stream_index != context.videoStream) {
       av_packet_unref(packet);
       continue;
     }
@@ -754,7 +754,7 @@ static int performance_get_max_gop_size(MovieProxyBuilder *context)
 
   av_packet_free(&packet);
 
-  av_seek_frame(context->iFormatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
+  av_seek_frame(context.iFormatCtx, -1, 0, AVSEEK_FLAG_BACKWARD);
   return max_gop;
 }
 
@@ -765,9 +765,9 @@ static int performance_get_max_gop_size(MovieProxyBuilder *context)
  * Since proxies use GOP size of 10 frames, skip building if detected GOP size is less or
  * equal.
  */
-static bool need_to_build_proxy(MovieProxyBuilder *context)
+static bool need_to_build_proxy(MovieProxyBuilder &context)
 {
-  if (!context->build_only_on_bad_performance) {
+  if (!context.build_only_on_bad_performance) {
     return true;
   }
 
@@ -781,8 +781,8 @@ static bool need_to_build_proxy(MovieProxyBuilder *context)
   if (max_gop_size <= 10 || max_gop_size < decode_rate) {
     CLOG_INFO_NOCHECK(&LOG,
                       "Skipping proxy building for %s: Decoding performance is already good.",
-                      context->iFormatCtx->url);
-    context->building_cancelled = true;
+                      context.iFormatCtx->url);
+    context.building_cancelled = true;
     return false;
   }
 
@@ -812,7 +812,7 @@ MovieProxyBuilder *MOV_proxy_builder_start(MovieReader *anim,
         continue;
       }
       char filepath[FILE_MAX];
-      if (!get_proxy_filepath(anim, proxy_size, filepath, false)) {
+      if (!get_proxy_filepath(*anim, proxy_size, filepath, false)) {
         return nullptr;
       }
       if (!processed_paths->add(filepath)) {
@@ -829,7 +829,7 @@ MovieProxyBuilder *MOV_proxy_builder_start(MovieReader *anim,
         IMB_Proxy_Size proxy_size = proxy_sizes[i];
         if (proxy_size & built_proxies) {
           char filepath[FILE_MAX];
-          if (!get_proxy_filepath(anim, proxy_size, filepath, false)) {
+          if (!get_proxy_filepath(*anim, proxy_size, filepath, false)) {
             return nullptr;
           }
           CLOG_INFO_NOCHECK(&LOG, "Skipping proxy: %s", filepath);
@@ -847,7 +847,7 @@ MovieProxyBuilder *MOV_proxy_builder_start(MovieReader *anim,
 #ifdef WITH_FFMPEG
   if (anim->state == MovieReader::State::Valid) {
     context = proxy_builder_create(
-        anim, proxy_sizes_to_build, quality, build_only_on_bad_performance);
+        *anim, proxy_sizes_to_build, quality, build_only_on_bad_performance);
   }
 #else
   UNUSED_VARS(build_only_on_bad_performance);
@@ -867,8 +867,8 @@ void MOV_proxy_builder_process(MovieProxyBuilder *context,
 {
 #ifdef WITH_FFMPEG
   if (context != nullptr) {
-    if (need_to_build_proxy(context)) {
-      proxy_builder_process(context, stop, do_update, set_progress_fn);
+    if (need_to_build_proxy(*context)) {
+      proxy_builder_process(*context, *stop, *do_update, set_progress_fn);
     }
   }
 #endif
@@ -879,7 +879,7 @@ void MOV_proxy_builder_finish(MovieProxyBuilder *context, const bool stop)
 {
 #ifdef WITH_FFMPEG
   if (context != nullptr) {
-    proxy_builder_finish(context, stop);
+    proxy_builder_finish(*context, stop);
   }
 #endif
   /* static defined at top of the file */
@@ -902,17 +902,17 @@ void MOV_close_proxies(MovieReader *anim)
   anim->proxies_tried = 0;
 }
 
-void MOV_set_custom_proxy_dir(MovieReader *anim, const char *dir)
+void MOV_set_custom_proxy_dir(MovieReader &anim, const char *dir)
 {
-  if (STREQ(anim->proxy_dir, dir)) {
+  if (STREQ(anim.proxy_dir, dir)) {
     return;
   }
-  STRNCPY(anim->proxy_dir, dir);
+  STRNCPY(anim.proxy_dir, dir);
 
-  MOV_close_proxies(anim);
+  MOV_close_proxies(&anim);
 }
 
-MovieReader *movie_open_proxy(MovieReader *anim, IMB_Proxy_Size preview_size)
+MovieReader *movie_open_proxy(MovieReader &anim, IMB_Proxy_Size preview_size)
 {
   char filepath[FILE_MAX];
   int i = proxy_size_to_array_index(preview_size);
@@ -921,11 +921,11 @@ MovieReader *movie_open_proxy(MovieReader *anim, IMB_Proxy_Size preview_size)
     return nullptr;
   }
 
-  if (anim->proxy_anim[i]) {
-    return anim->proxy_anim[i];
+  if (anim.proxy_anim[i]) {
+    return anim.proxy_anim[i];
   }
 
-  if (anim->proxies_tried & preview_size) {
+  if (anim.proxies_tried & preview_size) {
     return nullptr;
   }
 
@@ -936,13 +936,13 @@ MovieReader *movie_open_proxy(MovieReader *anim, IMB_Proxy_Size preview_size)
    * Also skip any colorspace conversion to the color pipeline design as it helps performance and
    * the image buffers from the proxy builder are not used anywhere else in Blender. */
   ColorManagedColorspaceSettings colorspace_settings;
-  IMB_colormanagement_colorspace_settings_set(&colorspace_settings, anim->colorspace);
-  anim->proxy_anim[i] = MOV_open_file(
-      filepath, anim->ib_flags & ImBufFlags::PoolPixels, 0, true, &colorspace_settings);
+  IMB_colormanagement_colorspace_settings_set(colorspace_settings, anim.colorspace);
+  anim.proxy_anim[i] = &MOV_open_file(
+      filepath, anim.ib_flags & ImBufFlags::PoolPixels, 0, true, &colorspace_settings);
 
-  anim->proxies_tried |= preview_size;
+  anim.proxies_tried |= preview_size;
 
-  return anim->proxy_anim[i];
+  return anim.proxy_anim[i];
 }
 
 int MOV_get_existing_proxies(const MovieReader *anim)
@@ -952,7 +952,7 @@ int MOV_get_existing_proxies(const MovieReader *anim)
   for (int i = 0; i < num_proxy_sizes; i++) {
     IMB_Proxy_Size proxy_size = proxy_sizes[i];
     char filepath[FILE_MAX];
-    get_proxy_filepath(anim, proxy_size, filepath, false);
+    get_proxy_filepath(*anim, proxy_size, filepath, false);
     if (BLI_exists(filepath)) {
       existing |= int(proxy_size);
     }

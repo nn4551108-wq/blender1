@@ -38,13 +38,13 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(lmd, modifier);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
+  const LatticeModifierData &lmd = *reinterpret_cast<LatticeModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (lmd->name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (lmd.name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
@@ -64,68 +64,68 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
   return is_disabled(lmd);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
+  LatticeModifierData &lmd = reinterpret_cast<LatticeModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
-  if (is_disabled(lmd)) {
+  LatticeModifierData &lmd = reinterpret_cast<LatticeModifierData &>(md);
+  if (is_disabled(&lmd)) {
     return;
   }
 
-  DEG_add_object_relation(ctx->node, lmd->object, DEG_OB_COMP_GEOMETRY, "Lattice Modifier");
-  DEG_add_object_relation(ctx->node, lmd->object, DEG_OB_COMP_TRANSFORM, "Lattice Modifier");
-  DEG_add_depends_on_transform_relation(ctx->node, "Lattice Modifier");
+  DEG_add_object_relation(ctx.node, *lmd.object, DEG_OB_COMP_GEOMETRY, "Lattice Modifier");
+  DEG_add_object_relation(ctx.node, *lmd.object, DEG_OB_COMP_TRANSFORM, "Lattice Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "Lattice Modifier");
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
+  const LatticeModifierData &lmd = *reinterpret_cast<LatticeModifierData *>(md);
 
   /* if next modifier needs original vertices */
   MOD_previous_vcos_store(md, reinterpret_cast<const float (*)[3]>(positions.data()));
 
-  BKE_lattice_deform_coords_with_mesh(lmd->object,
-                                      ctx->object,
+  BKE_lattice_deform_coords_with_mesh(*lmd.object,
+                                      ctx.object,
                                       reinterpret_cast<float (*)[3]>(positions.data()),
                                       positions.size(),
-                                      lmd->flag,
-                                      lmd->name,
-                                      lmd->strength,
+                                      lmd.flag,
+                                      lmd.name,
+                                      lmd.strength,
                                       mesh);
 }
 
 static void deform_verts_EM(ModifierData *md,
-                            const ModifierEvalContext *ctx,
+                            const ModifierEvalContext &ctx,
                             Mesh *mesh,
                             MutableSpan<float3> positions)
 {
-  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  const BMesh *bm = BKE_editmesh_bmesh_get(*mesh);
   if (!bm) {
     deform_verts(md, ctx, mesh, positions);
     return;
   }
 
-  LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
+  const LatticeModifierData &lmd = *reinterpret_cast<LatticeModifierData *>(md);
 
   /* if next modifier needs original vertices */
   MOD_previous_vcos_store(md, reinterpret_cast<const float (*)[3]>(positions.data()));
 
-  BKE_lattice_deform_coords_with_editmesh(lmd->object,
-                                          ctx->object,
+  BKE_lattice_deform_coords_with_editmesh(*lmd.object,
+                                          ctx.object,
                                           reinterpret_cast<float (*)[3]>(positions.data()),
                                           positions.size(),
-                                          lmd->flag,
-                                          lmd->name,
-                                          lmd->strength,
+                                          lmd.flag,
+                                          lmd.name,
+                                          lmd.strength,
                                           *bm);
 }
 
@@ -134,20 +134,20 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
-  layout.prop(ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Lattice, panel_draw);
 }

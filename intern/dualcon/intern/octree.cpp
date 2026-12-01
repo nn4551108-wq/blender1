@@ -28,7 +28,7 @@
     } while (0)
 #endif
 
-Octree::Octree(ModelReader *mr,
+Octree::Octree(ModelReader &mr,
                DualConAllocOutput alloc_output_func,
                DualConAddVert add_vert_func,
                DualConAddQuad add_quad_func,
@@ -62,7 +62,7 @@ Octree::Octree(ModelReader *mr,
       add_quad(add_quad_func)
 {
   thresh = threshold;
-  reader = mr;
+  reader = &mr;
   dimen = 1 << GRID_DIMENSION;
   range = reader->getBoundingBox(origin);
   nodeCount = nodeSpace = 0;
@@ -79,7 +79,7 @@ Octree::Octree(ModelReader *mr,
   dc_printf("Initialize memory...\n");
 #endif
   initMemory();
-  root = (Node *)createInternal(0);
+  root = (Node *)&createInternal(0);
 
   // Read MC table
 #ifdef IN_VERBOSE_MODE
@@ -104,7 +104,7 @@ void Octree::scanConvert()
 
   addAllTriangles();
   resetMinimalEdges();
-  preparePrimalEdgesMask(&root->internal);
+  preparePrimalEdgesMask(root->internal);
 
 #if DC_DEBUG
   finish = clock();
@@ -340,7 +340,7 @@ void Octree::addTriangle(Triangle *trian, int triind)
   /* Add triangle to the octree */
   int64_t errorvec = (int64_t)(0);
   CubeTriangleIsect *proj = new CubeTriangleIsect(cube, trig, errorvec, triind);
-  root = (Node *)addTriangle(&root->internal, proj, maxDepth);
+  root = (Node *)&addTriangle(&root->internal, *proj, maxDepth);
 
   delete proj->inherit;
   delete proj;
@@ -355,12 +355,12 @@ static void print_depth(int height, int maxDepth)
 }
 #endif
 
-InternalNode *Octree::addTriangle(InternalNode *node, CubeTriangleIsect *p, int height)
+InternalNode &Octree::addTriangle(InternalNode *node, CubeTriangleIsect &p, int height)
 {
   int i;
   const int vertdiff[8][3] = {
       {0, 0, 0}, {0, 0, 1}, {0, 1, -1}, {0, 0, 1}, {1, -1, -1}, {0, 0, 1}, {0, 1, -1}, {0, 0, 1}};
-  unsigned char boxmask = p->getBoxMask();
+  unsigned char boxmask = p.getBoxMask();
   CubeTriangleIsect *subp = new CubeTriangleIsect(p);
 
   int count = 0;
@@ -381,19 +381,19 @@ InternalNode *Octree::addTriangle(InternalNode *node, CubeTriangleIsect *p, int 
       if (subp->isIntersecting()) {
         if (!node->has_child(i)) {
           if (height == 1) {
-            node = addLeafChild(node, i, count, createLeaf(0));
+            node = &addLeafChild(*node, i, count, &createLeaf(0));
           }
           else {
-            node = addInternalChild(node, i, count, createInternal(0));
+            node = &addInternalChild(*node, i, count, &createInternal(0));
           }
         }
         Node *chd = node->get_child(count);
 
         if (node->is_child_leaf(i)) {
-          node->set_child(count, (Node *)updateCell(&chd->leaf, subp));
+          node->set_child(count, (Node *)&updateCell(&chd->leaf, *subp));
         }
         else {
-          node->set_child(count, (Node *)addTriangle(&chd->internal, subp, height - 1));
+          node->set_child(count, (Node *)&addTriangle(&chd->internal, *subp, height - 1));
         }
       }
     }
@@ -405,10 +405,10 @@ InternalNode *Octree::addTriangle(InternalNode *node, CubeTriangleIsect *p, int 
 
   delete subp;
 
-  return node;
+  return *node;
 }
 
-LeafNode *Octree::updateCell(LeafNode *node, CubeTriangleIsect *p)
+LeafNode &Octree::updateCell(LeafNode *node, const CubeTriangleIsect &p)
 {
   int i;
 
@@ -420,18 +420,18 @@ LeafNode *Octree::updateCell(LeafNode *node, CubeTriangleIsect *p)
 
   for (i = 0; i < 3; i++) {
     if (!getEdgeParity(node, mask[i])) {
-      if (p->isIntersectingPrimary(i)) {
+      if (p.isIntersectingPrimary(i)) {
         // actualQuads ++;
         setEdge(node, mask[i]);
-        offs[newc] = p->getIntersectionPrimary(i);
-        a[newc] = (float)p->inherit->norm[0];
-        b[newc] = (float)p->inherit->norm[1];
-        c[newc] = (float)p->inherit->norm[2];
+        offs[newc] = p.getIntersectionPrimary(i);
+        a[newc] = (float)p.inherit->norm[0];
+        b[newc] = (float)p.inherit->norm[1];
+        c[newc] = (float)p.inherit->norm[2];
         newc++;
       }
     }
     else {
-      offs[newc] = getEdgeOffsetNormal(node, oldc, a[newc], b[newc], c[newc]);
+      offs[newc] = getEdgeOffsetNormal(*node, oldc, a[newc], b[newc], c[newc]);
 
       oldc++;
       newc++;
@@ -440,22 +440,22 @@ LeafNode *Octree::updateCell(LeafNode *node, CubeTriangleIsect *p)
 
   if (newc > oldc) {
     // New offsets added, update this node
-    node = updateEdgeOffsetsNormals(node, oldc, newc, offs, a, b, c);
+    node = &updateEdgeOffsetsNormals(*node, oldc, newc, offs, a, b, c);
   }
 
-  return node;
+  return *node;
 }
 
-void Octree::preparePrimalEdgesMask(InternalNode *node)
+void Octree::preparePrimalEdgesMask(InternalNode &node) const
 {
   int count = 0;
   for (int i = 0; i < 8; i++) {
-    if (node->has_child(i)) {
-      if (node->is_child_leaf(i)) {
-        createPrimalEdgesMask(&node->get_child(count)->leaf);
+    if (node.has_child(i)) {
+      if (node.is_child_leaf(i)) {
+        createPrimalEdgesMask(node.get_child(count)->leaf);
       }
       else {
-        preparePrimalEdgesMask(&node->get_child(count)->internal);
+        preparePrimalEdgesMask(node.get_child(count)->internal);
       }
 
       count++;
@@ -475,7 +475,7 @@ void Octree::trace()
   maxRingLength = 0;
 
   PathList *chdpath = nullptr;
-  root = trace(root, st, dimen, maxDepth, chdpath);
+  root = &trace(root, st, dimen, maxDepth, chdpath);
 
   if (chdpath != nullptr) {
     dc_printf("there are incomplete rings.\n");
@@ -483,7 +483,7 @@ void Octree::trace()
   }
 }
 
-Node *Octree::trace(Node *newnode, int *st, int len, int depth, PathList *&paths)
+Node &Octree::trace(Node *newnode, int *st, int len, int depth, PathList *&paths)
 {
   len >>= 1;
   PathList *chdpaths[8];
@@ -562,7 +562,7 @@ Node *Octree::trace(Node *newnode, int *st, int len, int depth, PathList *&paths
     // printPath(rings);
 
     /* Let's count first */
-    PathList *trings = rings;
+    const PathList *trings = rings;
     while (trings) {
       numRings++;
       totRingLengths += trings->length;
@@ -576,7 +576,7 @@ Node *Octree::trace(Node *newnode, int *st, int len, int depth, PathList *&paths
 
   // Return incomplete paths
   paths = chdpaths[0];
-  return newnode;
+  return *newnode;
 }
 
 void Octree::findPaths(Node *node[2],
@@ -585,7 +585,7 @@ void Octree::findPaths(Node *node[2],
                        int *st[2],
                        int maxdep,
                        int dir,
-                       PathList *&paths)
+                       PathList *&paths) const
 {
   if (!(node[0] && node[1])) {
     return;
@@ -643,33 +643,36 @@ void Octree::findPaths(Node *node[2],
     int fcind = 2 * dir + (1 - ind);
     if (getFaceParity((LeafNode *)node[ind], fcind)) {
       // Add into path
-      PathElement *ele1 = new PathElement;
-      PathElement *ele2 = new PathElement;
+      PathElement &ele1 = *new PathElement;
+      PathElement &ele2 = *new PathElement;
 
-      ele1->pos[0] = st[0][0];
-      ele1->pos[1] = st[0][1];
-      ele1->pos[2] = st[0][2];
+      ele1.pos[0] = st[0][0];
+      ele1.pos[1] = st[0][1];
+      ele1.pos[2] = st[0][2];
 
-      ele2->pos[0] = st[1][0];
-      ele2->pos[1] = st[1][1];
-      ele2->pos[2] = st[1][2];
+      ele2.pos[0] = st[1][0];
+      ele2.pos[1] = st[1][1];
+      ele2.pos[2] = st[1][2];
 
-      ele1->next = ele2;
-      ele2->next = nullptr;
+      ele1.next = &ele2;
+      ele2.next = nullptr;
 
-      PathList *lst = new PathList;
-      lst->head = ele1;
-      lst->tail = ele2;
-      lst->length = 2;
-      lst->next = paths;
-      paths = lst;
+      PathList &lst = *new PathList;
+      lst.head = &ele1;
+      lst.tail = &ele2;
+      lst.length = 2;
+      lst.next = paths;
+      paths = &lst;
 
       // int l =(dimen >> maxDepth);
     }
   }
 }
 
-void Octree::combinePaths(PathList *&list1, PathList *list2, PathList *paths, PathList *&rings)
+void Octree::combinePaths(PathList *&list1,
+                          PathList *list2,
+                          PathList *paths,
+                          PathList *&rings) const
 {
   // Make new list of paths
   PathList *nlist = nullptr;
@@ -726,7 +729,7 @@ void Octree::combinePaths(PathList *&list1, PathList *list2, PathList *paths, Pa
     }
 
     // Add to nlist or rings
-    if (isEqual(singlist->head, singlist->tail)) {
+    if (isEqual(*singlist->head, *singlist->tail)) {
       PathElement *temp = singlist->head;
       singlist->head = temp->next;
       delete temp;
@@ -772,9 +775,9 @@ PathList *Octree::combineSinglePath(PathList *&head1,
                                     PathList *&list1,
                                     PathList *&head2,
                                     PathList *pre2,
-                                    PathList *&list2)
+                                    PathList *&list2) const
 {
-  if (isEqual(list1->head, list2->head) || isEqual(list1->tail, list2->tail)) {
+  if (isEqual(*list1->head, *list2->head) || isEqual(*list1->tail, *list2->tail)) {
     // Reverse the list
     if (list1->length < list2->length) {
       // Reverse list1
@@ -810,46 +813,46 @@ PathList *Octree::combineSinglePath(PathList *&head1,
     }
   }
 
-  if (isEqual(list1->head, list2->tail)) {
+  if (isEqual(*list1->head, *list2->tail)) {
 
     // Easy case
     PathElement *temp = list1->head->next;
     delete list1->head;
     list2->tail->next = temp;
 
-    PathList *nlist = new PathList;
-    nlist->length = list1->length + list2->length - 1;
-    nlist->head = list2->head;
-    nlist->tail = list1->tail;
-    nlist->next = nullptr;
+    PathList &nlist = *new PathList;
+    nlist.length = list1->length + list2->length - 1;
+    nlist.head = list2->head;
+    nlist.tail = list1->tail;
+    nlist.next = nullptr;
 
     deletePath(head1, pre1, list1);
     deletePath(head2, pre2, list2);
 
-    return nlist;
+    return &nlist;
   }
-  if (isEqual(list1->tail, list2->head)) {
+  if (isEqual(*list1->tail, *list2->head)) {
     // Easy case
     PathElement *temp = list2->head->next;
     delete list2->head;
     list1->tail->next = temp;
 
-    PathList *nlist = new PathList;
-    nlist->length = list1->length + list2->length - 1;
-    nlist->head = list1->head;
-    nlist->tail = list2->tail;
-    nlist->next = nullptr;
+    PathList &nlist = *new PathList;
+    nlist.length = list1->length + list2->length - 1;
+    nlist.head = list1->head;
+    nlist.tail = list2->tail;
+    nlist.next = nullptr;
 
     deletePath(head1, pre1, list1);
     deletePath(head2, pre2, list2);
 
-    return nlist;
+    return &nlist;
   }
 
   return nullptr;
 }
 
-void Octree::deletePath(PathList *&head, PathList *pre, PathList *&curr)
+void Octree::deletePath(PathList *&head, PathList *pre, PathList *&curr) const
 {
   PathList *temp = curr;
   curr = temp->next;
@@ -863,28 +866,28 @@ void Octree::deletePath(PathList *&head, PathList *pre, PathList *&curr)
   }
 }
 
-void Octree::printElement(PathElement *ele)
+void Octree::printElement(const PathElement *ele) const
 {
   if (ele != nullptr) {
     dc_printf("(%d %d %d)", ele->pos[0], ele->pos[1], ele->pos[2]);
   }
 }
 
-void Octree::printPath(PathList *path)
+void Octree::printPath(const PathList &path)
 {
-  PathElement *n = path->head;
+  const PathElement *n = path.head;
   int same = 0;
 
 #if DC_DEBUG
   int len = (dimen >> maxDepth);
 #endif
-  while (n && (same == 0 || n != path->head)) {
+  while (n && (same == 0 || n != path.head)) {
     same++;
     dc_printf("(%d %d %d)", n->pos[0] / len, n->pos[1] / len, n->pos[2] / len);
     n = n->next;
   }
 
-  if (n == path->head) {
+  if (n == path.head) {
     dc_printf(" Ring!\n");
   }
   else {
@@ -892,9 +895,9 @@ void Octree::printPath(PathList *path)
   }
 }
 
-void Octree::printPath(PathElement *path)
+void Octree::printPath(const PathElement *path)
 {
-  PathElement *n = path;
+  const PathElement *n = path;
   int same = 0;
 #if DC_DEBUG
   int len = (dimen >> maxDepth);
@@ -913,12 +916,12 @@ void Octree::printPath(PathElement *path)
   }
 }
 
-void Octree::printPaths(PathList *path)
+void Octree::printPaths(const PathList *path)
 {
-  PathList *iter = path;
+  const PathList *iter = path;
   while (iter != nullptr) {
     dc_printf("Path %d:\n", i);
-    printPath(iter);
+    printPath(*iter);
     iter = iter->next;
   }
 }
@@ -1051,7 +1054,7 @@ Node *Octree::patchSplitSingle(Node *newnode,
   // Walk along the ring to find pair of intersections
   PathElement *pre1 = nullptr;
   PathElement *pre2 = nullptr;
-  int side = findPair(head, st[dir] + len / 2, dir, pre1, pre2);
+  int side = findPair(*head, st[dir] + len / 2, dir, pre1, pre2);
 
 #if 0
   if (pre1 == pre2) {
@@ -1069,16 +1072,16 @@ Node *Octree::patchSplitSingle(Node *newnode,
 
   if (side) {
     // Entirely on one side
-    PathList *nring = new PathList();
-    nring->head = head;
+    PathList &nring = *new PathList();
+    nring.head = head;
 
     if (side == -1) {
-      nring->next = nrings1;
-      nrings1 = nring;
+      nring.next = nrings1;
+      nrings1 = &nring;
     }
     else {
-      nring->next = nrings2;
-      nrings2 = nring;
+      nring.next = nrings2;
+      nrings2 = &nring;
     }
   }
   else {
@@ -1088,9 +1091,9 @@ Node *Octree::patchSplitSingle(Node *newnode,
     pre1->next = nxt2;
     pre2->next = nxt1;
 
-    newnode = connectFace(newnode, st, len, dir, pre1, pre2);
+    newnode = &connectFace(newnode, st, len, dir, *pre1, *pre2);
 
-    if (isEqual(pre1, pre1->next)) {
+    if (isEqual(*pre1, *pre1->next)) {
       if (pre1 == pre1->next) {
         delete pre1;
         pre1 = nullptr;
@@ -1101,7 +1104,7 @@ Node *Octree::patchSplitSingle(Node *newnode,
         delete temp;
       }
     }
-    if (isEqual(pre2, pre2->next)) {
+    if (isEqual(*pre2, *pre2->next)) {
       if (pre2 == pre2->next) {
         delete pre2;
         pre2 = nullptr;
@@ -1132,16 +1135,16 @@ Node *Octree::patchSplitSingle(Node *newnode,
   return newnode;
 }
 
-Node *Octree::connectFace(
-    Node *newnode, int st[3], int len, int dir, PathElement *f1, PathElement *f2)
+Node &Octree::connectFace(
+    Node *newnode, const int st[3], int len, int dir, PathElement &f1, PathElement &f2)
 {
 #ifdef IN_DEBUG_MODE
   dc_printf("Call to CONNECTFACE with direction %d and length %d path: \n", dir, len);
   dc_printf("Path(low side): \n");
-  printPath(f1);
+  printPath(&f1);
   //  checkPath(f1);
   dc_printf("Path(high side): \n");
-  printPath(f2);
+  printPath(&f2);
 //  checkPath(f2);
 #endif
 
@@ -1154,8 +1157,8 @@ Node *Octree::connectFace(
   int x1, y1, x2, y2;
   float p1, q1, p2, q2;
 
-  getFacePoint(f2->next, dir, x1, y1, p1, q1);
-  getFacePoint(f2, dir, x2, y2, p2, q2);
+  getFacePoint(f2.next, dir, x1, y1, p1, q1);
+  getFacePoint(&f2, dir, x2, y2, p2, q2);
 
   float dx = x2 + p2 - x1 - p1;
   float dy = y2 + q2 - y1 - q1;
@@ -1190,11 +1193,11 @@ Node *Octree::connectFace(
   int inc;
   float alpha;
 
-  PathElement *curEleN = f1;
-  PathElement *curEleP = f2->next;
+  PathElement *curEleN = &f1;
+  PathElement *curEleP = f2.next;
   Node *nodeN = nullptr, *nodeP = nullptr;
-  LeafNode *curN = locateLeaf(&newnode->internal, len, f1->pos);
-  LeafNode *curP = locateLeaf(&newnode->internal, len, f2->next->pos);
+  LeafNode *curN = &locateLeaf(&newnode->internal, len, f1.pos);
+  LeafNode *curP = &locateLeaf(&newnode->internal, len, f2.next->pos);
   if (curN == nullptr || curP == nullptr) {
     exit(0);
   }
@@ -1267,8 +1270,8 @@ Node *Octree::connectFace(
 #endif
 
     // Locate the current cells on both sides
-    newnode = locateCell(&newnode->internal, st, len, nori, dir, 1, nodeN, stN, lenN);
-    newnode = locateCell(&newnode->internal, st, len, nori, dir, 0, nodeP, stP, lenP);
+    newnode = &locateCell(&newnode->internal, st, len, nori, dir, 1, nodeN, stN, lenN);
+    newnode = &locateCell(&newnode->internal, st, len, nori, dir, 0, nodeP, stP, lenP);
 
     updateParent(&newnode->internal, len, st);
 
@@ -1306,17 +1309,17 @@ Node *Octree::connectFace(
 
     PathElement *newEleP;
     if (curEleP->pos[0] != stP[0] || curEleP->pos[1] != stP[1] || curEleP->pos[2] != stP[2]) {
-      if (f2->pos[0] != stP[0] || f2->pos[1] != stP[1] || f2->pos[2] != stP[2]) {
+      if (f2.pos[0] != stP[0] || f2.pos[1] != stP[1] || f2.pos[2] != stP[2]) {
         newEleP = new PathElement;
         newEleP->next = curEleP;
         newEleP->pos[0] = stP[0];
         newEleP->pos[1] = stP[1];
         newEleP->pos[2] = stP[2];
 
-        f2->next = newEleP;
+        f2.next = newEleP;
       }
       else {
-        newEleP = f2;
+        newEleP = &f2;
       }
       curP = patchAdjacent(&newnode->internal,
                            len,
@@ -1343,14 +1346,14 @@ Node *Octree::connectFace(
 #ifdef IN_DEBUG_MODE
   dc_printf("Return from CONNECTFACE with \n");
   dc_printf("Path(low side):\n");
-  printPath(f1);
-  checkPath(f1);
+  printPath(&f1);
+  checkPath(&f1);
   dc_printf("Path(high side):\n");
-  printPath(f2);
-  checkPath(f2);
+  printPath(&f2);
+  checkPath(&f2);
 #endif
 
-  return newnode;
+  return *newnode;
 }
 
 LeafNode *Octree::patchAdjacent(InternalNode *node,
@@ -1420,7 +1423,7 @@ LeafNode *Octree::patchAdjacent(InternalNode *node,
   return nleaf2;
 }
 
-Node *Octree::locateCell(InternalNode *node,
+Node &Octree::locateCell(InternalNode *node,
                          const int st[3],
                          int len,
                          int ori[3],
@@ -1479,21 +1482,21 @@ Node *Octree::locateCell(InternalNode *node,
     else {
       // Recur
       node->set_child(count,
-                      locateCell(&chd->internal, rst, len, ori, dir, side, rleaf, rst, rlen));
+                      &locateCell(&chd->internal, rst, len, ori, dir, side, rleaf, rst, rlen));
     }
   }
   else {
     // Create a new child here
     if (len == mindimen) {
-      LeafNode *chd = createLeaf(0);
-      node = addChild(node, ind, (Node *)chd, 1);
-      rleaf = (Node *)chd;
+      LeafNode &chd = createLeaf(0);
+      node = &addChild(*node, ind, (Node &)chd, 1);
+      rleaf = (Node *)&chd;
       rlen = len;
     }
     else {
       // Subdivide the empty cube
-      InternalNode *chd = createInternal(0);
-      node = addChild(node, ind, locateCell(chd, rst, len, ori, dir, side, rleaf, rst, rlen), 0);
+      InternalNode *chd = &createInternal(0);
+      node = &addChild(*node, ind, locateCell(chd, rst, len, ori, dir, side, rleaf, rst, rlen), 0);
     }
   }
 
@@ -1501,7 +1504,7 @@ Node *Octree::locateCell(InternalNode *node,
   // dc_printf("Return from LOCATECELL with node ");
   // printNode(newnode);
 #endif
-  return (Node *)node;
+  return *(Node *)node;
 }
 
 void Octree::checkElement(PathElement * /*ele*/)
@@ -1559,7 +1562,7 @@ void Octree::getFacePoint(PathElement *leaf, int dir, int &x, int &y, float &p, 
 
   (void)num2;  // Unused in release builds.
 
-  LeafNode *leafnode = locateLeaf(leaf->pos);
+  const LeafNode *leafnode = &locateLeaf(leaf->pos);
   for (int i = 0; i < 4; i++) {
     int edgeind = faceMap[dir * 2][i];
     int nst[3];
@@ -1664,18 +1667,19 @@ void Octree::getFacePoint(PathElement *leaf, int dir, int &x, int &y, float &p, 
 #endif
 }
 
-int Octree::findPair(PathElement *head, int pos, int dir, PathElement *&pre1, PathElement *&pre2)
+int Octree::findPair(
+    PathElement &head, int pos, int dir, PathElement *&pre1, PathElement *&pre2) const
 {
   int side = getSide(head, pos, dir);
-  PathElement *cur = head;
-  PathElement *anchor;
+  PathElement *cur = &head;
+  const PathElement *anchor;
   PathElement *ppre1, *ppre2;
 
   // Start from this face, find a pair
   anchor = cur;
   ppre1 = cur;
   cur = cur->next;
-  while (cur != anchor && (getSide(cur, pos, dir) == side)) {
+  while (cur != anchor && (getSide(*cur, pos, dir) == side)) {
     ppre1 = cur;
     cur = cur->next;
   }
@@ -1684,10 +1688,10 @@ int Octree::findPair(PathElement *head, int pos, int dir, PathElement *&pre1, Pa
     return side;
   }
 
-  side = getSide(cur, pos, dir);
+  side = getSide(*cur, pos, dir);
   ppre2 = cur;
   cur = cur->next;
-  while (getSide(cur, pos, dir) == side) {
+  while (getSide(*cur, pos, dir) == side) {
     ppre2 = cur;
     cur = cur->next;
   }
@@ -1705,14 +1709,14 @@ int Octree::findPair(PathElement *head, int pos, int dir, PathElement *&pre1, Pa
   return 0;
 }
 
-int Octree::getSide(PathElement *e, int pos, int dir)
+int Octree::getSide(const PathElement &e, int pos, int dir) const
 {
-  return (e->pos[dir] < pos ? -1 : 1);
+  return (e.pos[dir] < pos ? -1 : 1);
 }
 
-int Octree::isEqual(PathElement *e1, PathElement *e2)
+int Octree::isEqual(const PathElement &e1, const PathElement &e2) const
 {
-  return (e1->pos[0] == e2->pos[0] && e1->pos[1] == e2->pos[1] && e1->pos[2] == e2->pos[2]);
+  return (e1.pos[0] == e2.pos[0] && e1.pos[1] == e2.pos[1] && e1.pos[2] == e2.pos[2]);
 }
 
 void Octree::compressRing(PathElement *&ring)
@@ -1731,7 +1735,7 @@ void Octree::compressRing(PathElement *&ring)
   PathElement *anchor = prepre;
 
   do {
-    while (isEqual(cur, prepre)) {
+    while (isEqual(*cur, *prepre)) {
       // Delete
       if (cur == prepre) {
         // The ring has shrinked to a point
@@ -1792,7 +1796,8 @@ void Octree::buildSigns()
   buildSigns(table, root, 0, sg, cube);
 }
 
-void Octree::buildSigns(unsigned char table[], Node *node, int isLeaf, int sg, int rvalue[8])
+void Octree::buildSigns(
+    const unsigned char table[], Node *node, int isLeaf, int sg, int rvalue[8]) const
 {
   if (node == nullptr) {
     for (int i = 0; i < 8; i++) {
@@ -1821,10 +1826,10 @@ void Octree::buildSigns(unsigned char table[], Node *node, int isLeaf, int sg, i
   }
   else {
     // Leaf node
-    generateSigns(&node->leaf, table, sg);
+    generateSigns(node->leaf, table, sg);
 
     for (int i = 0; i < 8; i++) {
-      rvalue[i] = getSign(&node->leaf, i);
+      rvalue[i] = getSign(node->leaf, i);
     }
   }
 }
@@ -1849,14 +1854,14 @@ void Octree::floodFill()
   floodFill(root, st2, dimen, maxDepth, threshold);
 }
 
-void Octree::clearProcessBits(Node *node, int height)
+void Octree::clearProcessBits(Node *node, int height) const
 {
   int i;
 
   if (height == 0) {
     // Leaf cell,
     for (i = 0; i < 12; i++) {
-      setOutProcess(&node->leaf, i);
+      setOutProcess(node->leaf, i);
     }
   }
   else {
@@ -1871,7 +1876,8 @@ void Octree::clearProcessBits(Node *node, int height)
   }
 }
 
-int Octree::floodFill(LeafNode *leaf, const int st[3], int len, int /*height*/, int threshold)
+int Octree::floodFill(
+    const LeafNode *leaf, const int st[3], int len, int /*height*/, int threshold)
 {
   int i, j;
   int maxtotal = 0;
@@ -1922,11 +1928,11 @@ int Octree::floodFill(LeafNode *leaf, const int st[3], int len, int /*height*/, 
         // cells
         LeafNode *cs[2];
         for (j = 0; j < 2; j++) {
-          cs[j] = locateLeaf(cst[j]);
+          cs[j] = &locateLeaf(cst[j]);
         }
 
         // Middle sign
-        int s = getSign(cs[0], 0);
+        int s = getSign(*cs[0], 0);
 
         // Masks
         int fcCells[4] = {1, 0, 1, 0};
@@ -2029,11 +2035,11 @@ int Octree::floodFill(LeafNode *leaf, const int st[3], int len, int /*height*/, 
         // cells
         LeafNode *cs[2];
         for (j = 0; j < 2; j++) {
-          cs[j] = locateLeaf(cst[j]);
+          cs[j] = &locateLeaf(cst[j]);
         }
 
         // Middle sign
-        int s = getSign(cs[0], 0);
+        int s = getSign(*cs[0], 0);
 
         // Masks
         int fcCells[4] = {1, 0, 1, 0};
@@ -2097,7 +2103,7 @@ int Octree::floodFill(LeafNode *leaf, const int st[3], int len, int /*height*/, 
   return maxtotal;
 }
 
-int Octree::floodFill(Node *node, int st[3], int len, int height, int threshold)
+int Octree::floodFill(const Node *node, int st[3], int len, int height, int threshold)
 {
   int i;
   int maxtotal = 0;
@@ -2149,7 +2155,8 @@ void Octree::writeOut()
   dc_printf("Vertices written: %d Quads written: %d \n", offset, actualQuads);
 }
 
-void Octree::countIntersection(Node *node, int height, int &nedge, int &ncell, int &nface)
+void Octree::countIntersection(
+    const Node *node, int height, int &nedge, int &ncell, int &nface) const
 {
   if (height > 0) {
     int total = node->internal.get_num_children();
@@ -2158,9 +2165,9 @@ void Octree::countIntersection(Node *node, int height, int &nedge, int &ncell, i
     }
   }
   else {
-    nedge += getNumEdges2(&node->leaf);
+    nedge += getNumEdges2(node->leaf);
 
-    int smask = getSignMask(&node->leaf);
+    int smask = getSignMask(node->leaf);
 
     if (use_manifold) {
       int comps = manifold_table[smask].comps;
@@ -2286,7 +2293,7 @@ static void minimize(float rvalue[3],
   solve_least_squares(ata, atb, mp, rvalue);
 }
 
-void Octree::computeMinimizer(const LeafNode *leaf, int st[3], int len, float rvalue[3]) const
+void Octree::computeMinimizer(const LeafNode &leaf, int st[3], int len, float rvalue[3]) const
 {
   // First, gather all edge intersections
   float pts[12][3], norms[12][3];
@@ -2342,7 +2349,7 @@ void Octree::generateMinimizer(Node *node, int st[3], int len, int height, int &
     rvalue[0] = (float)st[0] + len / 2;
     rvalue[1] = (float)st[1] + len / 2;
     rvalue[2] = (float)st[2] + len / 2;
-    computeMinimizer(&node->leaf, st, len, rvalue);
+    computeMinimizer(node->leaf, st, len, rvalue);
 
     // Update
     // float fnst[3];
@@ -2351,7 +2358,7 @@ void Octree::generateMinimizer(Node *node, int st[3], int len, int height, int &
       // fnst[j] = st[j] * range / dimen + origin[j];
     }
 
-    int mult = 0, smask = getSignMask(&node->leaf);
+    int mult = 0, smask = getSignMask(node->leaf);
 
     if (use_manifold) {
       mult = manifold_table[smask].comps;
@@ -2367,7 +2374,7 @@ void Octree::generateMinimizer(Node *node, int st[3], int len, int height, int &
     }
 
     // Store the index
-    setMinimizerIndex(&node->leaf, offset);
+    setMinimizerIndex(node->leaf, offset);
 
     offset += mult;
   }
@@ -2389,7 +2396,7 @@ void Octree::generateMinimizer(Node *node, int st[3], int len, int height, int &
   }
 }
 
-void Octree::processEdgeWrite(Node *node[4], int /*depth*/[4], int /*maxdep*/, int dir)
+void Octree::processEdgeWrite(Node *node[4], const int /*depth*/[4], int /*maxdep*/, int dir)
 {
   // int color = 0;
 
@@ -2398,7 +2405,7 @@ void Octree::processEdgeWrite(Node *node[4], int /*depth*/[4], int /*maxdep*/, i
     if (getEdgeParity((LeafNode *)(node[i]), processEdgeMask[dir][i])) {
       int flip = 0;
       int edgeind = processEdgeMask[dir][i];
-      if (getSign((LeafNode *)node[i], edgemap[edgeind][1]) > 0) {
+      if (getSign(*(LeafNode *)node[i], edgemap[edgeind][1]) > 0) {
         flip = 1;
       }
 
@@ -2409,7 +2416,7 @@ void Octree::processEdgeWrite(Node *node[4], int /*depth*/[4], int /*maxdep*/, i
           int vind[2];
           int seq[4] = {0, 1, 3, 2};
           for (int k = 0; k < 4; k++) {
-            getMinimizerIndices((LeafNode *)(node[seq[k]]), processEdgeMask[dir][seq[k]], vind);
+            getMinimizerIndices(*(LeafNode *)(node[seq[k]]), processEdgeMask[dir][seq[k]], vind);
             ind[num] = vind[0];
             num++;
 
@@ -2429,16 +2436,16 @@ void Octree::processEdgeWrite(Node *node[4], int /*depth*/[4], int /*maxdep*/, i
         }
         else {
           if (flip) {
-            ind[0] = getMinimizerIndex((LeafNode *)(node[2]));
-            ind[1] = getMinimizerIndex((LeafNode *)(node[3]));
-            ind[2] = getMinimizerIndex((LeafNode *)(node[1]));
-            ind[3] = getMinimizerIndex((LeafNode *)(node[0]));
+            ind[0] = getMinimizerIndex(*(LeafNode *)(node[2]));
+            ind[1] = getMinimizerIndex(*(LeafNode *)(node[3]));
+            ind[2] = getMinimizerIndex(*(LeafNode *)(node[1]));
+            ind[3] = getMinimizerIndex(*(LeafNode *)(node[0]));
           }
           else {
-            ind[0] = getMinimizerIndex((LeafNode *)(node[0]));
-            ind[1] = getMinimizerIndex((LeafNode *)(node[1]));
-            ind[2] = getMinimizerIndex((LeafNode *)(node[3]));
-            ind[3] = getMinimizerIndex((LeafNode *)(node[2]));
+            ind[0] = getMinimizerIndex(*(LeafNode *)(node[0]));
+            ind[1] = getMinimizerIndex(*(LeafNode *)(node[1]));
+            ind[2] = getMinimizerIndex(*(LeafNode *)(node[3]));
+            ind[3] = getMinimizerIndex(*(LeafNode *)(node[2]));
           }
 
           add_quad(output_mesh, ind);
@@ -2450,7 +2457,8 @@ void Octree::processEdgeWrite(Node *node[4], int /*depth*/[4], int /*maxdep*/, i
   }
 }
 
-void Octree::edgeProcContour(Node *node[4], const int leaf[4], int depth[4], int maxdep, int dir)
+void Octree::edgeProcContour(
+    Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir)
 {
   if (!(node[0] && node[1] && node[2] && node[3])) {
     return;
@@ -2548,7 +2556,7 @@ void Octree::faceProcContour(
                   faceProcEdgeMask[dir][i][2],
                   faceProcEdgeMask[dir][i][3],
                   faceProcEdgeMask[dir][i][4]};
-      int *order = orders[faceProcEdgeMask[dir][i][0]];
+      const int *order = orders[faceProcEdgeMask[dir][i][0]];
 
       for (int j = 0; j < 4; j++) {
         if (leaf[order[j]]) {
@@ -2626,7 +2634,10 @@ void Octree::cellProcContour(Node *node, int leaf, int depth)
   }
 }
 
-void Octree::processEdgeParity(LeafNode *node[4], const int /*depth*/[4], int /*maxdep*/, int dir)
+void Octree::processEdgeParity(LeafNode *node[4],
+                               const int /*depth*/[4],
+                               int /*maxdep*/,
+                               int dir) const
 {
   int con = 0;
   for (int i = 0; i < 4; i++) {
@@ -2648,7 +2659,7 @@ void Octree::processEdgeParity(LeafNode *node[4], const int /*depth*/[4], int /*
 }
 
 void Octree::edgeProcParity(
-    Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir)
+    Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir) const
 {
   if (!(node[0] && node[1] && node[2] && node[3])) {
     return;
@@ -2698,7 +2709,7 @@ void Octree::edgeProcParity(
 }
 
 void Octree::faceProcParity(
-    Node *node[2], const int leaf[2], const int depth[2], int maxdep, int dir)
+    Node *node[2], const int leaf[2], const int depth[2], int maxdep, int dir) const
 {
   if (!(node[0] && node[1])) {
     return;
@@ -2748,7 +2759,7 @@ void Octree::faceProcParity(
                   faceProcEdgeMask[dir][i][2],
                   faceProcEdgeMask[dir][i][3],
                   faceProcEdgeMask[dir][i][4]};
-      int *order = orders[faceProcEdgeMask[dir][i][0]];
+      const int *order = orders[faceProcEdgeMask[dir][i][0]];
 
       for (int j = 0; j < 4; j++) {
         if (leaf[order[j]]) {
@@ -2768,7 +2779,7 @@ void Octree::faceProcParity(
   }
 }
 
-void Octree::cellProcParity(Node *node, int leaf, int depth)
+void Octree::cellProcParity(Node *node, int leaf, int depth) const
 {
   if (node == nullptr) {
     return;

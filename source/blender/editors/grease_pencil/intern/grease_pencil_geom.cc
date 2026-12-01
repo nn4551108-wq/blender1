@@ -105,7 +105,8 @@ Array<float2> polyline_fit_curve(Span<float2> points,
 
   Array<int32_t> indices(corner_mask.size());
   corner_mask.to_indices(indices.as_mutable_span());
-  uint *indices_ptr = corner_mask.is_empty() ? nullptr : reinterpret_cast<uint *>(indices.data());
+  const uint *indices_ptr = corner_mask.is_empty() ? nullptr :
+                                                     reinterpret_cast<uint *>(indices.data());
 
   float *cubic_array;
   uint cubic_array_len;
@@ -229,7 +230,7 @@ bke::CurvesGeometry curves_merge_by_distance(const bke::CurvesGeometry &src_curv
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
 
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
 
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
 
@@ -371,9 +372,9 @@ bke::CurvesGeometry curves_merge_endpoints_by_distance(
       const float3 end_world = math::transform_point(layer_to_world, end_pos);
 
       ED_view3d_project_float_global(
-          &region, start_world, screen_points[src_i * 2], V3D_PROJ_TEST_NOP);
+          region, start_world, screen_points[src_i * 2], V3D_PROJ_TEST_NOP);
       ED_view3d_project_float_global(
-          &region, end_world, screen_points[src_i * 2 + 1], V3D_PROJ_TEST_NOP);
+          region, end_world, screen_points[src_i * 2 + 1], V3D_PROJ_TEST_NOP);
     }
   });
   /* For comparing screen space positions use a 2D KDTree. Each non-cyclic curve adds 2 points. */
@@ -964,7 +965,7 @@ Curves2DBVHTree build_curves_2d_bvh_from_visible(const ViewContext &vc,
 
     const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
     const float4x4 layer_to_world = layer.to_world_space(object);
-    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc.rv3d, layer_to_world);
+    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*vc.rv3d, layer_to_world);
     const bke::CurvesGeometry &curves = info.drawing.strokes();
     const OffsetIndices evaluated_points_by_curve = curves.evaluated_points_by_curve();
     const VArray<bool> cyclic = curves.cyclic();
@@ -998,7 +999,7 @@ Curves2DBVHTree build_curves_2d_bvh_from_visible(const ViewContext &vc,
         const float2 &end = end_positions[i_point];
 
         const float bb[6] = {start.x, start.y, 0.0f, end.x, end.y, 0.0f};
-        BLI_bvhtree_insert(data.tree, bvh_index_range[i_point], bb, 2);
+        BLI_bvhtree_insert(*data.tree, bvh_index_range[i_point], bb, 2);
       }
       /* Last->first point segment only used for cyclic curves. */
       if (is_cyclic) {
@@ -1006,12 +1007,12 @@ Curves2DBVHTree build_curves_2d_bvh_from_visible(const ViewContext &vc,
         const float2 &end = end_positions.first();
 
         const float bb[6] = {start.x, start.y, 0.0f, end.x, end.y, 0.0f};
-        BLI_bvhtree_insert(data.tree, bvh_index_range[evaluated_points.last()], bb, 2);
+        BLI_bvhtree_insert(*data.tree, bvh_index_range[evaluated_points.last()], bb, 2);
       }
     });
   }
 
-  BLI_bvhtree_balance(data.tree);
+  BLI_bvhtree_balance(*data.tree);
 
   return data;
 }
@@ -1098,7 +1099,7 @@ void find_curve_intersections(const bke::CurvesGeometry &curves,
     hit.index = -1;
     hit.dist = FLT_MAX;
     BLI_bvhtree_ray_cast(
-        tree_data.tree, float3(start, 0.0f), float3(dir, 0.0f), length, &hit, callback, &args);
+        *tree_data.tree, float3(start, 0.0f), float3(dir, 0.0f), length, &hit, callback, &args);
 
     if (hit.index >= 0) {
       r_lambda = hit.no[0];

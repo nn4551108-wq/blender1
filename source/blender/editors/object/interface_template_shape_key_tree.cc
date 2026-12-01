@@ -73,7 +73,7 @@ class ShapeKeyDragController : public ui::AbstractViewItemDragController {
   {
     int selected_count = [&]() -> int {
       int count = 0;
-      for (KeyBlock &kb : drag_key_.key->block) {
+      for (const KeyBlock &kb : drag_key_.key->block) {
         count += (kb.flag & KEYBLOCK_SEL) != 0;
       }
       return count;
@@ -153,14 +153,14 @@ class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
     return "";
   }
 
-  bool on_drop(bContext *C, const ui::DragInfo &drag_info) const override
+  bool on_drop(bContext &C, const ui::DragInfo &drag_info) const override
   {
-    Object *ob = ed::object::context_active_object(C);
-    Key *key = BKE_key_from_object(ob);
+    Object *ob = ed::object::context_active_object(&C);
+    const Key &key = *BKE_key_from_object(ob);
     const KeyBlock **drag_shapekey = static_cast<const KeyBlock **>(drag_info.drag_data.poin);
 
-    const int first_drag_index = BLI_findindex(&key->block, drag_shapekey[0]);
-    int drop_index = BLI_findindex(&key->block, &drop_kb_);
+    const int first_drag_index = BLI_findindex(&key.block, drag_shapekey[0]);
+    int drop_index = BLI_findindex(&key.block, &drop_kb_);
     switch (drag_info.drop_location) {
       case ui::DropLocation::Into:
         BLI_assert_unreachable();
@@ -177,7 +177,7 @@ class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
     }
 
     for (int8_t i = 0; drag_shapekey[i] != nullptr; i++) {
-      const int drag_index = BLI_findindex(&key->block, drag_shapekey[i]);
+      const int drag_index = BLI_findindex(&key.block, drag_shapekey[i]);
       if (drag_index == -1) {
         continue;
       }
@@ -185,7 +185,7 @@ class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
         /* Place subsequent items directly after the previously moved item. */
         drop_index += int(drag_index > drop_index);
       }
-      BKE_keyblock_move(ob, drag_index, drop_index);
+      BKE_keyblock_move(*ob, drag_index, drop_index);
     }
 
     DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
@@ -212,7 +212,7 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
 
   void build_row(ui::Layout &row) override
   {
-    uiItemL_ex(&row, this->label_, ICON_SHAPEKEY_DATA, false, false);
+    uiItemL_ex(row, this->label_, ICON_SHAPEKEY_DATA, false, false);
     ui::Layout &sub = row.row(true);
     sub.alignment_set(ui::LayoutAlign::Right);
     sub.use_property_decorate_set(false);
@@ -248,7 +248,7 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
     RNA_property_int_set(&object_ptr, prop, shape_key_.index);
     RNA_property_update(&C, &object_ptr, prop);
 
-    ED_undo_push(&C, "Set Active Shape Key");
+    ED_undo_push(C, "Set Active Shape Key");
   }
 
   std::optional<bool> should_be_selected() const override
@@ -272,9 +272,9 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
     PointerRNA shapekey_ptr = RNA_pointer_create_discrete(
         &shape_key_.key->id, RNA_ShapeKey, shape_key_.kb);
     PropertyRNA *prop = RNA_struct_find_property(&shapekey_ptr, "name");
-    RNA_property_string_set(&shapekey_ptr, prop, new_name.c_str());
+    RNA_property_string_set(shapekey_ptr, prop, new_name.c_str());
     RNA_property_update(&const_cast<bContext &>(C), &shapekey_ptr, prop);
-    ED_undo_push(const_cast<bContext *>(&C), "Rename shape key");
+    ED_undo_push(*const_cast<bContext *>(&C), "Rename shape key");
     return true;
   }
 
@@ -289,8 +289,8 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
     BKE_object_shapekey_remove(bmain, shape_key_.object, shape_key_.kb);
     DEG_id_tag_update(&shape_key_.object->id, ID_RECALC_GEOMETRY);
     DEG_relations_tag_update(CTX_data_main(C));
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
-    ED_undo_grouped_push(C, "Delete Shape Key");
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
+    ED_undo_grouped_push(*C, "Delete Shape Key");
   }
 
   void build_context_menu(bContext &C, ui::Layout &layout) const override
@@ -299,7 +299,7 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
     if (!mt) {
       return;
     }
-    ui::menutype_draw(&C, mt, &layout);
+    ui::menutype_draw(C, *mt, layout);
   }
 
   std::unique_ptr<ui::AbstractViewItemDragController> create_drag_controller() const override
@@ -334,16 +334,14 @@ void template_tree(ui::Layout *layout, bContext *C)
     return;
   }
 
-  ui::Block *block = layout->block();
+  ui::Block &block = *layout->block();
 
-  ui::AbstractTreeView *tree_view = block_add_view(
-      *block,
-      "Shape Key Tree View",
-      std::make_unique<ed::object::shapekey::ShapeKeyTreeView>(*ob));
-  tree_view->set_context_menu_title("Shape Key");
-  tree_view->set_default_rows(4);
-  tree_view->allow_multiselect_items();
+  ui::AbstractTreeView &tree_view = *block_add_view(
+      block, "Shape Key Tree View", std::make_unique<ed::object::shapekey::ShapeKeyTreeView>(*ob));
+  tree_view.set_context_menu_title("Shape Key");
+  tree_view.set_default_rows(4);
+  tree_view.allow_multiselect_items();
 
-  ui::TreeViewBuilder::build_tree_view(*C, *tree_view, *layout);
+  ui::TreeViewBuilder::build_tree_view(*C, tree_view, *layout);
 }
 }  // namespace blender::ed::object::shapekey

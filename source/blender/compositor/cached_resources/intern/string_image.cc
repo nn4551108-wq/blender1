@@ -63,7 +63,7 @@ uint64_t StringImageKey::hash() const
  * responsibility of the caller. */
 static int load_font(const VFont *font)
 {
-  if (!font || BKE_vfont_is_builtin(font)) {
+  if (!font || BKE_vfont_is_builtin(*font)) {
     return BLF_load_default(true);
   }
 

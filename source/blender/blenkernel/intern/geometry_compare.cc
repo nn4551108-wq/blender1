@@ -108,7 +108,7 @@ const char *mismatch_to_string(const GeoMismatch &mismatch)
 
 class IndexMapping {
  private:
-  void calculate_inverse_map(const Span<int> map, MutableSpan<int> inverted_map)
+  void calculate_inverse_map(const Span<int> map, MutableSpan<int> inverted_map) const
   {
     for (const int i : map.index_range()) {
       inverted_map[map[i]] = i;
@@ -779,7 +779,7 @@ static bool all_set_sizes_one(const Span<int> set_sizes)
 static std::optional<GeoMismatch> construct_vert_mapping(const Mesh &mesh1,
                                                          const Mesh &mesh2,
                                                          IndexMapping &verts,
-                                                         IndexMapping &edges)
+                                                         const IndexMapping &edges)
 {
   if (all_set_sizes_one(verts.set_sizes)) {
     /* The vertices are already in one-to-one correspondence. */

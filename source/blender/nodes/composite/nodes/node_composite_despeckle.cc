@@ -178,12 +178,12 @@ class DespeckleOperation : public NodeOperation {
     });
   }
 
-  float get_color_threshold()
+  float get_color_threshold() const
   {
     return math::max(0.0f, this->get_input("Color Threshold").get_single_value_default<float>());
   }
 
-  float get_neighbor_threshold()
+  float get_neighbor_threshold() const
   {
     return math::clamp(
         this->get_input("Neighbor Threshold").get_single_value_default<float>(), 0.0f, 1.0f);
@@ -199,7 +199,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDespeckle"_ustr, CMP_NODE_DESPECKLE);
+  cmp_node_type_base(ntype, "CompositorNodeDespeckle"_ustr, CMP_NODE_DESPECKLE);
   ntype.ui_name = "Despeckle";
   ntype.ui_description =
       "Smooth areas of an image in which noise is noticeable, while leaving complex areas "

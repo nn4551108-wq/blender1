@@ -26,7 +26,7 @@ namespace blender {
 
 static void rna_Sound_pack(bSound *sound, Main *bmain, ReportList *reports)
 {
-  BKE_sound_packfile_ensure(bmain, sound, reports);
+  BKE_sound_packfile_ensure(bmain, *sound, reports);
 }
 
 static void rna_Sound_unpack(bSound *sound, Main *bmain, ReportList *reports, int method)
@@ -51,17 +51,17 @@ static void rna_Sound_unpack(bSound *sound, Main *bmain, ReportList *reports, in
 
 namespace blender {
 
-void RNA_api_sound(StructRNA *srna)
+void RNA_api_sound(StructRNA &srna)
 {
   FunctionRNA *func;
 
   func = RNA_def_function(srna, "pack", "rna_Sound_pack");
-  RNA_def_function_ui_description(func, "Pack the sound into the current blend file");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Pack the sound into the current blend file");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
 
   func = RNA_def_function(srna, "unpack", "rna_Sound_unpack");
-  RNA_def_function_ui_description(func, "Unpack the sound to the samples filename");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Unpack the sound to the samples filename");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
   RNA_def_enum(
       func, "method", rna_enum_unpack_method_items, PF_USE_LOCAL, "method", "How to unpack");
 }

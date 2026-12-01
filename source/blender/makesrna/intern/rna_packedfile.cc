@@ -36,15 +36,15 @@ namespace blender {
 
 static void rna_PackedImage_data_get(PointerRNA *ptr, char *value)
 {
-  PackedFile *pf = static_cast<PackedFile *>(ptr->data);
-  memcpy(value, pf->data, size_t(pf->size));
-  value[pf->size] = '\0';
+  const PackedFile &pf = *static_cast<PackedFile *>(ptr->data);
+  memcpy(value, pf.data, size_t(pf.size));
+  value[pf.size] = '\0';
 }
 
 static int rna_PackedImage_data_len(PointerRNA *ptr)
 {
-  PackedFile *pf = static_cast<PackedFile *>(ptr->data);
-  return pf->size; /* No need to include trailing null char here! */
+  const PackedFile &pf = *static_cast<PackedFile *>(ptr->data);
+  return pf.size; /* No need to include trailing null char here! */
 }
 
 }  // namespace blender
@@ -59,7 +59,7 @@ void RNA_def_packedfile(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "PackedFile", nullptr);
-  RNA_def_struct_ui_text(srna, "Packed File", "External file packed into the .blend file");
+  RNA_def_struct_ui_text(*srna, "Packed File", "External file packed into the .blend file");
 
   prop = RNA_def_property(srna, "size", PROP_INT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);

@@ -27,13 +27,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("Shader"_ustr);
 }
 
-static int node_shader_gpu_mix_shader(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_mix_shader(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_mix_shader", in, out);
+  return GPU_stack_link(mat, &node, "node_mix_shader", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -72,7 +72,7 @@ void register_node_type_sh_mix_shader()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeMixShader"_ustr, SH_NODE_MIX_SHADER);
+  sh_node_type_base(ntype, "ShaderNodeMixShader"_ustr, SH_NODE_MIX_SHADER);
   ntype.ui_name = "Mix Shader";
   ntype.ui_description = "Mix two shaders together. Typically used for material layering";
   ntype.enum_name_legacy = "MIX_SHADER";

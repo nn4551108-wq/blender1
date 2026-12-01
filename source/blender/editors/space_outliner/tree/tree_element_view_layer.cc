@@ -33,7 +33,7 @@ ID *TreeElementViewLayerBase::owner_id(Scene &scene)
   return &scene.id;
 }
 
-void TreeElementViewLayerBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementViewLayerBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   for (auto *view_layer : ListBaseWrapper<ViewLayer>(scene_.view_layers)) {
     add_element<TreeElementViewLayer>({}, scene_, *view_layer);
@@ -41,7 +41,7 @@ void TreeElementViewLayerBase::expand(SpaceOutliner & /*space_outliner*/) const
 }
 
 TreeElementViewLayer::TreeElementViewLayer(TreeElement &legacy_te,
-                                           Scene & /*scene*/,
+                                           const Scene & /*scene*/,
                                            ViewLayer &view_layer)
     : AbstractTreeElement(legacy_te), /* scene_(scene), */ view_layer_(view_layer)
 {
@@ -50,7 +50,7 @@ TreeElementViewLayer::TreeElementViewLayer(TreeElement &legacy_te,
   legacy_te.directdata = &view_layer_;
 }
 
-ID *TreeElementViewLayer::owner_id(Scene &scene, ViewLayer & /*view_layer*/)
+ID *TreeElementViewLayer::owner_id(Scene &scene, const ViewLayer & /*view_layer*/)
 {
   return &scene.id;
 }

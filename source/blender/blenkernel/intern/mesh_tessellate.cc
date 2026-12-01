@@ -57,17 +57,17 @@ BLI_INLINE void mesh_calc_tessellation_for_face_impl(const Span<int> corner_vert
     }
     case 4: {
       create_tri(0, 1, 2);
-      int3 *tri_a = tri++;
+      int3 &tri_a = *tri++;
       create_tri(0, 2, 3);
-      int3 *tri_b = tri;
-      if (is_quad_flip_v3_first_third_fast(positions[corner_verts[(*tri_a)[0]]],
-                                           positions[corner_verts[(*tri_a)[1]]],
-                                           positions[corner_verts[(*tri_a)[2]]],
-                                           positions[corner_verts[(*tri_b)[2]]])) [[unlikely]]
+      int3 &tri_b = *tri;
+      if (is_quad_flip_v3_first_third_fast(positions[corner_verts[(tri_a)[0]]],
+                                           positions[corner_verts[(tri_a)[1]]],
+                                           positions[corner_verts[(tri_a)[2]]],
+                                           positions[corner_verts[(tri_b)[2]]])) [[unlikely]]
       {
         /* Flip out of degenerate 0-2 state. */
-        (*tri_a)[2] = (*tri_b)[2];
-        (*tri_b)[0] = (*tri_a)[1];
+        (tri_a)[2] = (tri_b)[2];
+        (tri_b)[0] = (tri_a)[1];
       }
       break;
     }

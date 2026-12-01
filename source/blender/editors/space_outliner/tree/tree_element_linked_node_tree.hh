@@ -19,7 +19,7 @@ class TreeElementLinkedNodeTree final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_LINKED_NODE_TREE;
 
-  TreeElementLinkedNodeTree(TreeElement &legacy_te, ID &id);
+  TreeElementLinkedNodeTree(TreeElement &legacy_te, const ID &id);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */

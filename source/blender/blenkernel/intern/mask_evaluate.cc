@@ -34,7 +34,7 @@ namespace blender {
 
 static constexpr int MASK_RESOL_MAX = 128;
 
-int BKE_mask_spline_resolution(MaskSpline *spline, int width, int height)
+int BKE_mask_spline_resolution(MaskSpline &spline, int width, int height)
 {
   float max_segment = 0.01f;
   int i, resol = 1;
@@ -43,14 +43,14 @@ int BKE_mask_spline_resolution(MaskSpline *spline, int width, int height)
     max_segment = 1.0f / float(max_ii(width, height));
   }
 
-  for (i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &spline->points[i];
+  for (i = 0; i < spline.tot_point; i++) {
+    MaskSplinePoint &point = spline.points[i];
     BezTriple *bezt_curr, *bezt_next;
     float a, b, c, len;
     int cur_resol;
 
-    bezt_curr = &point->bezt;
-    bezt_next = BKE_mask_spline_point_next_bezt(spline, spline->points, point);
+    bezt_curr = &point.bezt;
+    bezt_next = BKE_mask_spline_point_next_bezt(spline, spline.points, &point);
 
     if (bezt_next == nullptr) {
       break;
@@ -73,7 +73,7 @@ int BKE_mask_spline_resolution(MaskSpline *spline, int width, int height)
   return std::clamp(resol, 1, MASK_RESOL_MAX);
 }
 
-uint BKE_mask_spline_feather_resolution(MaskSpline *spline, int width, int height)
+uint BKE_mask_spline_feather_resolution(MaskSpline &spline, int width, int height)
 {
   const float max_segment = 0.005;
   int resol = BKE_mask_spline_resolution(spline, width, height);
@@ -84,15 +84,15 @@ uint BKE_mask_spline_feather_resolution(MaskSpline *spline, int width, int heigh
     return MASK_RESOL_MAX;
   }
 
-  for (int i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &spline->points[i];
+  for (int i = 0; i < spline.tot_point; i++) {
+    const MaskSplinePoint &point = spline.points[i];
 
     float prev_u = 0.0f;
-    float prev_w = point->bezt.weight;
+    float prev_w = point.bezt.weight;
 
-    for (int j = 0; j < point->tot_uw; j++) {
-      const float w_diff = (point->uw[j].w - prev_w);
-      const float u_diff = (point->uw[j].u - prev_u);
+    for (int j = 0; j < point.tot_uw; j++) {
+      const float w_diff = (point.uw[j].w - prev_w);
+      const float u_diff = (point.uw[j].u - prev_u);
 
       /* avoid divide by zero and very high values,
        * though these get clamped eventually */
@@ -102,8 +102,8 @@ uint BKE_mask_spline_feather_resolution(MaskSpline *spline, int width, int heigh
         max_jump = max_ff(max_jump, jump);
       }
 
-      prev_u = point->uw[j].u;
-      prev_w = point->uw[j].w;
+      prev_u = point.uw[j].u;
+      prev_w = point.uw[j].w;
     }
   }
 
@@ -112,16 +112,16 @@ uint BKE_mask_spline_feather_resolution(MaskSpline *spline, int width, int heigh
   return std::clamp(resol, 1, MASK_RESOL_MAX);
 }
 
-int BKE_mask_spline_differentiate_calc_total(const MaskSpline *spline, const uint resol)
+int BKE_mask_spline_differentiate_calc_total(const MaskSpline &spline, const uint resol)
 {
-  if (spline->flag & MASK_SPLINE_CYCLIC) {
-    return spline->tot_point * resol;
+  if (spline.flag & MASK_SPLINE_CYCLIC) {
+    return spline.tot_point * resol;
   }
 
-  return ((spline->tot_point - 1) * resol) + 1;
+  return ((spline.tot_point - 1) * resol) + 1;
 }
 
-float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
+float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline &spline,
                                                       const uint resol,
                                                       uint *r_tot_diff_point))[2]
 {
@@ -132,7 +132,7 @@ float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
   const int tot = BKE_mask_spline_differentiate_calc_total(spline, resol);
   int a;
 
-  if (spline->tot_point <= 1) {
+  if (spline.tot_point <= 1) {
     /* nothing to differentiate */
     *r_tot_diff_point = 0;
     return nullptr;
@@ -142,8 +142,8 @@ float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
   *r_tot_diff_point = tot;
   diff_points = fp = MEM_new_array_zeroed<float[2]>(tot + 1, "mask spline vets");
 
-  a = spline->tot_point - 1;
-  if (spline->flag & MASK_SPLINE_CYCLIC) {
+  a = spline.tot_point - 1;
+  if (spline.flag & MASK_SPLINE_CYCLIC) {
     a++;
   }
 
@@ -151,11 +151,11 @@ float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
   point_curr = point_prev + 1;
 
   while (a--) {
-    BezTriple *bezt_prev;
-    BezTriple *bezt_curr;
+    const BezTriple *bezt_prev;
+    const BezTriple *bezt_curr;
     int j;
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC)) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC)) {
       point_curr = points_array;
     }
 
@@ -174,7 +174,7 @@ float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
 
     fp += resol;
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC) == 0) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC) == 0) {
       copy_v2_v2(*fp, bezt_curr->vec[1]);
     }
 
@@ -186,7 +186,7 @@ float (*BKE_mask_spline_differentiate_with_resolution(MaskSpline *spline,
 }
 
 float (*BKE_mask_spline_differentiate(
-    MaskSpline *spline, int width, int height, uint *r_tot_diff_point))[2]
+    MaskSpline &spline, int width, int height, uint *r_tot_diff_point))[2]
 {
   int resol = BKE_mask_spline_resolution(spline, width, height);
 
@@ -199,21 +199,21 @@ struct FeatherEdgesBucket {
   Vector<int2> segments;
 };
 
-static void feather_bucket_add_edge(FeatherEdgesBucket *bucket, int start, int end)
+static void feather_bucket_add_edge(FeatherEdgesBucket &bucket, int start, int end)
 {
-  bucket->segments.append({start, end});
+  bucket.segments.append({start, end});
 }
 
 static void feather_bucket_check_intersect(float (*feather_points)[2],
                                            int tot_feather_point,
-                                           FeatherEdgesBucket *bucket,
+                                           const FeatherEdgesBucket &bucket,
                                            int cur_a,
                                            int cur_b)
 {
   const float *v1 = static_cast<float *>(feather_points[cur_a]);
   const float *v2 = static_cast<float *>(feather_points[cur_b]);
 
-  for (const int2 &segment : bucket->segments) {
+  for (const int2 &segment : bucket.segments) {
     const int check_a = segment[0];
     const int check_b = segment[1];
 
@@ -304,7 +304,7 @@ static void feather_bucket_get_diagonal(FeatherEdgesBucket *buckets,
   *r_diagonal_bucket_b = &buckets[diagonal_bucket_b_index];
 }
 
-void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
+void BKE_mask_spline_feather_collapse_inner_loops(const MaskSpline &spline,
                                                   float (*feather_points)[2],
                                                   const uint tot_feather_point)
 {
@@ -334,7 +334,7 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
     minmax_v2v2_v2(min, max, feather_points[i]);
 
     if (next == tot_feather_point) {
-      if (spline->flag & MASK_SPLINE_CYCLIC) {
+      if (spline.flag & MASK_SPLINE_CYCLIC) {
         next = 0;
       }
       else {
@@ -393,7 +393,7 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
     int start_bucket_index, end_bucket_index;
 
     if (end == tot_feather_point) {
-      if (spline->flag & MASK_SPLINE_CYCLIC) {
+      if (spline.flag & MASK_SPLINE_CYCLIC) {
         end = 0;
       }
       else {
@@ -404,10 +404,10 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
     start_bucket_index = BUCKET_INDEX(feather_points[start]);
     end_bucket_index = BUCKET_INDEX(feather_points[end]);
 
-    feather_bucket_add_edge(&buckets[start_bucket_index], start, end);
+    feather_bucket_add_edge(buckets[start_bucket_index], start, end);
 
     if (start_bucket_index != end_bucket_index) {
-      FeatherEdgesBucket *end_bucket = &buckets[end_bucket_index];
+      FeatherEdgesBucket &end_bucket = buckets[end_bucket_index];
       FeatherEdgesBucket *diagonal_bucket_a, *diagonal_bucket_b;
 
       feather_bucket_get_diagonal(buckets.data(),
@@ -418,8 +418,8 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
                                   &diagonal_bucket_b);
 
       feather_bucket_add_edge(end_bucket, start, end);
-      feather_bucket_add_edge(diagonal_bucket_a, start, end);
-      feather_bucket_add_edge(diagonal_bucket_a, start, end);
+      feather_bucket_add_edge(*diagonal_bucket_a, start, end);
+      feather_bucket_add_edge(*diagonal_bucket_a, start, end);
     }
   }
 
@@ -428,7 +428,7 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
     int cur_a = i, cur_b = i + 1;
     int start_bucket_index, end_bucket_index;
 
-    FeatherEdgesBucket *start_bucket;
+    const FeatherEdgesBucket *start_bucket;
 
     if (cur_b == tot_feather_point) {
       cur_b = 0;
@@ -439,10 +439,10 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
 
     start_bucket = &buckets[start_bucket_index];
 
-    feather_bucket_check_intersect(feather_points, tot_feather_point, start_bucket, cur_a, cur_b);
+    feather_bucket_check_intersect(feather_points, tot_feather_point, *start_bucket, cur_a, cur_b);
 
     if (start_bucket_index != end_bucket_index) {
-      FeatherEdgesBucket *end_bucket = &buckets[end_bucket_index];
+      const FeatherEdgesBucket &end_bucket = buckets[end_bucket_index];
       FeatherEdgesBucket *diagonal_bucket_a, *diagonal_bucket_b;
 
       feather_bucket_get_diagonal(buckets.data(),
@@ -454,9 +454,9 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
 
       feather_bucket_check_intersect(feather_points, tot_feather_point, end_bucket, cur_a, cur_b);
       feather_bucket_check_intersect(
-          feather_points, tot_feather_point, diagonal_bucket_a, cur_a, cur_b);
+          feather_points, tot_feather_point, *diagonal_bucket_a, cur_a, cur_b);
       feather_bucket_check_intersect(
-          feather_points, tot_feather_point, diagonal_bucket_b, cur_a, cur_b);
+          feather_points, tot_feather_point, *diagonal_bucket_b, cur_a, cur_b);
     }
   }
 
@@ -465,10 +465,10 @@ void BKE_mask_spline_feather_collapse_inner_loops(MaskSpline *spline,
 
 /** only called from #BKE_mask_spline_feather_differentiated_points_with_resolution() ! */
 static float (
-    *mask_spline_feather_differentiated_points_with_resolution__even(MaskSpline *spline,
+    *mask_spline_feather_differentiated_points_with_resolution__even(MaskSpline &spline,
                                                                      const uint resol,
                                                                      const bool do_feather_isect,
-                                                                     uint *r_tot_feather_point))[2]
+                                                                     uint &r_tot_feather_point))[2]
 {
   MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
   MaskSplinePoint *point_curr, *point_prev;
@@ -480,8 +480,8 @@ static float (
   /* tot+1 because of 'forward_diff_bezier' function */
   feather = fp = MEM_new_array_zeroed<float[2]>(tot + 1, "mask spline feather diff points");
 
-  a = spline->tot_point - 1;
-  if (spline->flag & MASK_SPLINE_CYCLIC) {
+  a = spline.tot_point - 1;
+  if (spline.flag & MASK_SPLINE_CYCLIC) {
     a++;
   }
 
@@ -493,7 +493,7 @@ static float (
     // BezTriple *bezt_curr; /* UNUSED */
     int j;
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC)) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC)) {
       point_curr = points_array;
     }
 
@@ -506,20 +506,20 @@ static float (
 
       /* TODO: these calls all calculate similar things
        * could be unified for some speed */
-      BKE_mask_point_segment_co(spline, point_prev, u, co);
+      BKE_mask_point_segment_co(spline, *point_prev, u, co);
       BKE_mask_point_normal(spline, point_prev, u, n);
-      weight = BKE_mask_point_weight(spline, point_prev, u);
+      weight = BKE_mask_point_weight(spline, *point_prev, u);
 
       madd_v2_v2v2fl(*fp, co, n, weight);
     }
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC) == 0) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC) == 0) {
       float u = 1.0f, weight;
       float co[2], n[2];
 
-      BKE_mask_point_segment_co(spline, point_prev, u, co);
+      BKE_mask_point_segment_co(spline, *point_prev, u, co);
       BKE_mask_point_normal(spline, point_prev, u, n);
-      weight = BKE_mask_point_weight(spline, point_prev, u);
+      weight = BKE_mask_point_weight(spline, *point_prev, u);
 
       madd_v2_v2v2fl(*fp, co, n, weight);
     }
@@ -528,9 +528,9 @@ static float (
     point_curr++;
   }
 
-  *r_tot_feather_point = tot;
+  r_tot_feather_point = tot;
 
-  if ((spline->flag & MASK_SPLINE_NOINTERSECT) && do_feather_isect) {
+  if ((spline.flag & MASK_SPLINE_NOINTERSECT) && do_feather_isect) {
     BKE_mask_spline_feather_collapse_inner_loops(spline, feather, tot);
   }
 
@@ -539,10 +539,10 @@ static float (
 
 /** only called from #BKE_mask_spline_feather_differentiated_points_with_resolution() ! */
 static float (*mask_spline_feather_differentiated_points_with_resolution__double(
-    MaskSpline *spline,
+    MaskSpline &spline,
     const uint resol,
     const bool do_feather_isect,
-    uint *r_tot_feather_point))[2]
+    uint &r_tot_feather_point))[2]
 {
   MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
 
@@ -551,18 +551,18 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
   const int tot = BKE_mask_spline_differentiate_calc_total(spline, resol);
   int a;
 
-  if (spline->tot_point <= 1) {
+  if (spline.tot_point <= 1) {
     /* nothing to differentiate */
-    *r_tot_feather_point = 0;
+    r_tot_feather_point = 0;
     return nullptr;
   }
 
   /* len+1 because of 'forward_diff_bezier' function */
-  *r_tot_feather_point = tot;
+  r_tot_feather_point = tot;
   feather = fp = MEM_new_array_zeroed<float[2]>(tot + 1, "mask spline vets");
 
-  a = spline->tot_point - 1;
-  if (spline->flag & MASK_SPLINE_CYCLIC) {
+  a = spline.tot_point - 1;
+  if (spline.flag & MASK_SPLINE_CYCLIC) {
     a++;
   }
 
@@ -580,7 +580,7 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
     BezTriple *bezt_curr;
     int j;
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC)) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC)) {
       point_curr = points_array;
     }
 
@@ -652,10 +652,10 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
 
         /* TODO: these calls all calculate similar things
          * could be unified for some speed */
-        BKE_mask_point_segment_co(spline, point_prev, u, co);
+        BKE_mask_point_segment_co(spline, *point_prev, u, co);
 
-        weight_uw = BKE_mask_point_weight(spline, point_prev, u);
-        weight_scalar = BKE_mask_point_weight_scalar(spline, point_prev, u);
+        weight_uw = BKE_mask_point_weight(spline, *point_prev, u);
+        weight_scalar = BKE_mask_point_weight_scalar(spline, *point_prev, u);
 
         dist_ensure_v2_v2fl(*fp, co, len_v2v2(*fp, co) * (weight_uw / weight_scalar));
       }
@@ -664,7 +664,7 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
       fp += resol;
     }
 
-    if (a == 0 && (spline->flag & MASK_SPLINE_CYCLIC) == 0) {
+    if (a == 0 && (spline.flag & MASK_SPLINE_CYCLIC) == 0) {
       copy_v2_v2(*fp, bezt_curr->vec[1]);
     }
 
@@ -672,7 +672,7 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
     point_curr++;
   }
 
-  if ((spline->flag & MASK_SPLINE_NOINTERSECT) && do_feather_isect) {
+  if ((spline.flag & MASK_SPLINE_NOINTERSECT) && do_feather_isect) {
     BKE_mask_spline_feather_collapse_inner_loops(spline, feather, tot);
   }
 
@@ -680,12 +680,12 @@ static float (*mask_spline_feather_differentiated_points_with_resolution__double
 }
 
 float (
-    *BKE_mask_spline_feather_differentiated_points_with_resolution(MaskSpline *spline,
+    *BKE_mask_spline_feather_differentiated_points_with_resolution(MaskSpline &spline,
                                                                    const uint resol,
                                                                    const bool do_feather_isect,
-                                                                   uint *r_tot_feather_point))[2]
+                                                                   uint &r_tot_feather_point))[2]
 {
-  switch (spline->offset_mode) {
+  switch (spline.offset_mode) {
     case MASK_SPLINE_OFFSET_EVEN:
       return mask_spline_feather_differentiated_points_with_resolution__even(
           spline, resol, do_feather_isect, r_tot_feather_point);
@@ -696,7 +696,7 @@ float (
   }
 }
 
-float (*BKE_mask_spline_feather_points(MaskSpline *spline, int *r_tot_feather_point))[2]
+float (*BKE_mask_spline_feather_points(MaskSpline &spline, int &r_tot_feather_point))[2]
 {
   MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
 
@@ -704,33 +704,33 @@ float (*BKE_mask_spline_feather_points(MaskSpline *spline, int *r_tot_feather_po
   float (*feather)[2], (*fp)[2];
 
   /* count */
-  for (i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &points_array[i];
+  for (i = 0; i < spline.tot_point; i++) {
+    const MaskSplinePoint &point = points_array[i];
 
-    tot += point->tot_uw + 1;
+    tot += point.tot_uw + 1;
   }
 
   /* create data */
   feather = fp = MEM_new_array_zeroed<float[2]>(tot, "mask spline feather points");
 
-  for (i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &points_array[i];
-    BezTriple *bezt = &point->bezt;
+  for (i = 0; i < spline.tot_point; i++) {
+    MaskSplinePoint &point = points_array[i];
+    const BezTriple &bezt = point.bezt;
     float weight, n[2];
     int j;
 
-    BKE_mask_point_normal(spline, point, 0.0f, n);
+    BKE_mask_point_normal(spline, &point, 0.0f, n);
     weight = BKE_mask_point_weight(spline, point, 0.0f);
 
-    madd_v2_v2v2fl(*fp, bezt->vec[1], n, weight);
+    madd_v2_v2v2fl(*fp, bezt.vec[1], n, weight);
     fp++;
 
-    for (j = 0; j < point->tot_uw; j++) {
-      float u = point->uw[j].u;
+    for (j = 0; j < point.tot_uw; j++) {
+      float u = point.uw[j].u;
       float co[2];
 
       BKE_mask_point_segment_co(spline, point, u, co);
-      BKE_mask_point_normal(spline, point, u, n);
+      BKE_mask_point_normal(spline, &point, u, n);
       weight = BKE_mask_point_weight(spline, point, u);
 
       madd_v2_v2v2fl(*fp, co, n, weight);
@@ -738,13 +738,13 @@ float (*BKE_mask_spline_feather_points(MaskSpline *spline, int *r_tot_feather_po
     }
   }
 
-  *r_tot_feather_point = tot;
+  r_tot_feather_point = tot;
 
   return feather;
 }
 
 float *BKE_mask_point_segment_feather_diff(
-    MaskSpline *spline, MaskSplinePoint *point, int width, int height, uint *r_tot_feather_point)
+    MaskSpline &spline, MaskSplinePoint *point, int width, int height, uint &r_tot_feather_point)
 {
   float *feather, *fp;
   uint resol = BKE_mask_spline_feather_resolution(spline, width, height);
@@ -755,37 +755,37 @@ float *BKE_mask_point_segment_feather_diff(
     float u = float(i % resol) / resol, weight;
     float co[2], n[2];
 
-    BKE_mask_point_segment_co(spline, point, u, co);
+    BKE_mask_point_segment_co(spline, *point, u, co);
     BKE_mask_point_normal(spline, point, u, n);
-    weight = BKE_mask_point_weight(spline, point, u);
+    weight = BKE_mask_point_weight(spline, *point, u);
 
     fp[0] = co[0] + n[0] * weight;
     fp[1] = co[1] + n[1] * weight;
   }
 
-  *r_tot_feather_point = resol;
+  r_tot_feather_point = resol;
 
   return feather;
 }
 
 float *BKE_mask_point_segment_diff(
-    MaskSpline *spline, MaskSplinePoint *point, int width, int height, uint *r_tot_diff_point)
+    MaskSpline &spline, MaskSplinePoint &point, int width, int height, uint &r_tot_diff_point)
 {
-  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, point);
+  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, &point);
 
   BezTriple *bezt, *bezt_next;
   float *diff_points, *fp;
   int j, resol = BKE_mask_spline_resolution(spline, width, height);
 
-  bezt = &point->bezt;
-  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, point);
+  bezt = &point.bezt;
+  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, &point);
 
   if (!bezt_next) {
     return nullptr;
   }
 
   /* resol+1 because of 'forward_diff_bezier' function */
-  *r_tot_diff_point = resol + 1;
+  r_tot_diff_point = resol + 1;
   diff_points = fp = MEM_new_array_zeroed<float>(2 * (resol + 1), "mask segment vets");
 
   for (j = 0; j < 2; j++) {
@@ -803,16 +803,16 @@ float *BKE_mask_point_segment_diff(
   return diff_points;
 }
 
-static void mask_evaluate_apply_point_parent(MaskSplinePoint *point, float ctime)
+static void mask_evaluate_apply_point_parent(MaskSplinePoint &point, float ctime)
 {
   float parent_matrix[3][3];
   BKE_mask_point_parent_matrix_get(point, ctime, parent_matrix);
-  mul_m3_v2(parent_matrix, point->bezt.vec[0]);
-  mul_m3_v2(parent_matrix, point->bezt.vec[1]);
-  mul_m3_v2(parent_matrix, point->bezt.vec[2]);
+  mul_m3_v2(parent_matrix, point.bezt.vec[0]);
+  mul_m3_v2(parent_matrix, point.bezt.vec[1]);
+  mul_m3_v2(parent_matrix, point.bezt.vec[2]);
 }
 
-void BKE_mask_layer_evaluate_animation(MaskLayer *masklay, const float ctime)
+void BKE_mask_layer_evaluate_animation(MaskLayer &masklay, const float ctime)
 {
   /* animation if available */
   MaskLayerShape *masklay_shape_a;
@@ -825,10 +825,10 @@ void BKE_mask_layer_evaluate_animation(MaskLayer *masklay, const float ctime)
       printf("%s: exact %d %d (%d)\n",
              __func__,
              int(ctime),
-             masklay->splines_shapes.count(),
+             masklay.splines_shapes.count(),
              masklay_shape_a->frame);
 #endif
-      BKE_mask_layer_shape_to_mask(masklay, masklay_shape_a);
+      BKE_mask_layer_shape_to_mask(masklay, *masklay_shape_a);
     }
     else if (found == 2) {
       float w = masklay_shape_b->frame - masklay_shape_a->frame;
@@ -836,12 +836,12 @@ void BKE_mask_layer_evaluate_animation(MaskLayer *masklay, const float ctime)
       printf("%s: tween %d %d (%d %d)\n",
              __func__,
              int(ctime),
-             masklay->splines_shapes.count(),
+             masklay.splines_shapes.count(),
              masklay_shape_a->frame,
              masklay_shape_b->frame);
 #endif
       BKE_mask_layer_shape_to_mask_interp(
-          masklay, masklay_shape_a, masklay_shape_b, (ctime - masklay_shape_a->frame) / w);
+          masklay, *masklay_shape_a, masklay_shape_b, (ctime - masklay_shape_a->frame) / w);
     }
     else {
       /* always fail, should never happen */
@@ -850,20 +850,20 @@ void BKE_mask_layer_evaluate_animation(MaskLayer *masklay, const float ctime)
   }
 }
 
-void BKE_mask_layer_evaluate_deform(MaskLayer *masklay, const float ctime)
+void BKE_mask_layer_evaluate_deform(MaskLayer &masklay, const float ctime)
 {
   BKE_mask_layer_calc_handles(masklay);
-  for (MaskSpline &spline : masklay->splines) {
+  for (MaskSpline &spline : masklay.splines) {
     bool need_handle_recalc = false;
-    BKE_mask_spline_ensure_deform(&spline);
+    BKE_mask_spline_ensure_deform(spline);
     for (int i = 0; i < spline.tot_point; i++) {
-      MaskSplinePoint *point = &spline.points[i];
-      MaskSplinePoint *point_deform = &spline.runtime->points_deform[i];
+      const MaskSplinePoint &point = spline.points[i];
+      MaskSplinePoint &point_deform = spline.runtime->points_deform[i];
       BKE_mask_point_free(point_deform);
-      *point_deform = *point;
-      point_deform->uw = point->uw ? MEM_dupalloc(point->uw) : nullptr;
+      point_deform = point;
+      point_deform.uw = point.uw ? MEM_dupalloc(point.uw) : nullptr;
       mask_evaluate_apply_point_parent(point_deform, ctime);
-      if (ELEM(point->bezt.h1, HD_AUTO, HD_VECT)) {
+      if (ELEM(point.bezt.h1, HD_AUTO, HD_VECT)) {
         need_handle_recalc = true;
       }
     }
@@ -872,9 +872,9 @@ void BKE_mask_layer_evaluate_deform(MaskLayer *masklay, const float ctime)
      */
     if (need_handle_recalc) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point_deform = &spline.runtime->points_deform[i];
-        if (ELEM(point_deform->bezt.h1, HD_AUTO, HD_VECT)) {
-          BKE_mask_calc_handle_point(&spline, point_deform);
+        MaskSplinePoint &point_deform = spline.runtime->points_deform[i];
+        if (ELEM(point_deform.bezt.h1, HD_AUTO, HD_VECT)) {
+          BKE_mask_calc_handle_point(spline, point_deform);
         }
       }
     }
@@ -882,29 +882,29 @@ void BKE_mask_layer_evaluate_deform(MaskLayer *masklay, const float ctime)
   }
 }
 
-void BKE_mask_eval_animation(Depsgraph *depsgraph, Mask *mask)
+void BKE_mask_eval_animation(const Depsgraph *depsgraph, Mask &mask)
 {
   float ctime = DEG_get_ctime(depsgraph);
-  DEG_debug_print_eval(depsgraph, __func__, mask->id.name, mask);
-  for (MaskLayer &mask_layer : mask->masklayers) {
-    BKE_mask_layer_evaluate_animation(&mask_layer, ctime);
+  DEG_debug_print_eval(depsgraph, __func__, mask.id.name, &mask);
+  for (MaskLayer &mask_layer : mask.masklayers) {
+    BKE_mask_layer_evaluate_animation(mask_layer, ctime);
   }
-  mask->runtime.last_update = DEG_get_update_count(depsgraph);
+  mask.runtime.last_update = DEG_get_update_count(depsgraph);
 }
 
-void BKE_mask_eval_update(Depsgraph *depsgraph, Mask *mask)
+void BKE_mask_eval_update(const Depsgraph *depsgraph, Mask &mask)
 {
   const bool is_depsgraph_active = DEG_is_active(depsgraph);
   float ctime = DEG_get_ctime(depsgraph);
-  DEG_debug_print_eval(depsgraph, __func__, mask->id.name, mask);
-  for (MaskLayer &mask_layer : mask->masklayers) {
-    BKE_mask_layer_evaluate_deform(&mask_layer, ctime);
+  DEG_debug_print_eval(depsgraph, __func__, mask.id.name, &mask);
+  for (MaskLayer &mask_layer : mask.masklayers) {
+    BKE_mask_layer_evaluate_deform(mask_layer, ctime);
   }
 
   if (is_depsgraph_active) {
-    Mask *mask_orig = DEG_get_original(mask);
-    for (MaskLayer *masklay_orig = mask_orig->masklayers.first(),
-                   *masklay_eval = mask->masklayers.first();
+    Mask &mask_orig = *DEG_get_original(&mask);
+    for (MaskLayer *masklay_orig = mask_orig.masklayers.first(),
+                   *masklay_eval = mask.masklayers.first();
          masklay_orig != nullptr;
          masklay_orig = masklay_orig->next, masklay_eval = masklay_eval->next)
     {
@@ -914,14 +914,14 @@ void BKE_mask_eval_update(Depsgraph *depsgraph, Mask *mask)
            spline_orig = spline_orig->next, spline_eval = spline_eval->next)
       {
         for (int i = 0; i < spline_eval->tot_point; i++) {
-          MaskSplinePoint *point_eval = &spline_eval->points[i];
-          MaskSplinePoint *point_orig = &spline_orig->points[i];
-          point_orig->bezt = point_eval->bezt;
+          const MaskSplinePoint &point_eval = spline_eval->points[i];
+          MaskSplinePoint &point_orig = spline_orig->points[i];
+          point_orig.bezt = point_eval.bezt;
         }
       }
     }
   }
-  mask->runtime.last_update = DEG_get_update_count(depsgraph);
+  mask.runtime.last_update = DEG_get_update_count(depsgraph);
 }
 
 }  // namespace blender

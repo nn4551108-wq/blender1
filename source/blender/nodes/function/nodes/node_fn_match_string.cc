@@ -100,10 +100,10 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   }
 }
 
-static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*tree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_match_string_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_match_string_items, node.custom1, &name);
   if (!enum_label) {
     name = N_("Unknown");
   }
@@ -114,7 +114,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeMatchString"_ustr);
+  common_node_type_base(ntype, "FunctionNodeMatchString"_ustr);
   ntype.ui_name = "Match String";
   ntype.ui_description = "Check if a given string exists within another string";
   ntype.nclass = NODE_CLASS_CONVERTER;

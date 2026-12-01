@@ -85,7 +85,7 @@ struct InternalNode {
   {
     return childrenCountTable[has_child_bitfield][index];
   }
-  int get_child_index(int count)
+  int get_child_index(int count) const
   {
     return childrenIndexTable[has_child_bitfield][count];
   }
@@ -256,7 +256,7 @@ class Octree {
   /**
    * Constructor
    */
-  Octree(ModelReader *mr,
+  Octree(ModelReader &mr,
          DualConAllocOutput alloc_output_func,
          DualConAddVert add_vert_func,
          DualConAddQuad add_quad_func,
@@ -304,23 +304,25 @@ class Octree {
    */
   void resetMinimalEdges();
 
-  void cellProcParity(Node *node, int leaf, int depth);
-  void faceProcParity(Node *node[2], const int leaf[2], const int depth[2], int maxdep, int dir);
-  void edgeProcParity(Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir);
+  void cellProcParity(Node *node, int leaf, int depth) const;
+  void faceProcParity(
+      Node *node[2], const int leaf[2], const int depth[2], int maxdep, int dir) const;
+  void edgeProcParity(
+      Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir) const;
 
-  void processEdgeParity(LeafNode *node[4], const int depths[4], int maxdep, int dir);
+  void processEdgeParity(LeafNode *node[4], const int depths[4], int maxdep, int dir) const;
 
   /**
    * Add triangles to the tree
    */
   void addAllTriangles();
   void addTriangle(Triangle *trian, int triind);
-  InternalNode *addTriangle(InternalNode *node, CubeTriangleIsect *p, int height);
+  InternalNode &addTriangle(InternalNode *node, CubeTriangleIsect &p, int height);
 
   /**
    * Method to update minimizer in a cell: update edge intersections instead
    */
-  LeafNode *updateCell(LeafNode *node, CubeTriangleIsect *p);
+  LeafNode &updateCell(LeafNode *node, const CubeTriangleIsect &p);
 
   /* Routines to detect and patch holes */
   int numRings;
@@ -334,7 +336,7 @@ class Octree {
   /**
    * Trace the given node, find patches and fill them in
    */
-  Node *trace(Node *node, int *st, int len, int depth, PathList *&paths);
+  Node &trace(Node *node, int *st, int len, int depth, PathList *&paths);
   /**
    * Look for path on the face and add to paths
    */
@@ -344,12 +346,12 @@ class Octree {
                  int *st[2],
                  int maxdep,
                  int dir,
-                 PathList *&paths);
+                 PathList *&paths) const;
   /**
    * Combine two list1 and list2 into list1 using connecting paths list3,
    * while closed paths are appended to rings
    */
-  void combinePaths(PathList *&list1, PathList *list2, PathList *paths, PathList *&rings);
+  void combinePaths(PathList *&list1, PathList *list2, PathList *paths, PathList *&rings) const;
   /**
    * Helper function: combine current paths in list1 and list2 to a single path and append to list3
    */
@@ -358,7 +360,7 @@ class Octree {
                               PathList *&list1,
                               PathList *&head2,
                               PathList *pre2,
-                              PathList *&list2);
+                              PathList *&list2) const;
 
   /**
    * Functions to patch rings in a node
@@ -378,8 +380,9 @@ class Octree {
                          int dir,
                          PathList *&nrings1,
                          PathList *&nrings2);
-  Node *connectFace(Node *node, int st[3], int len, int dir, PathElement *f1, PathElement *f2);
-  Node *locateCell(InternalNode *node,
+  Node &connectFace(
+      Node *node, const int st[3], int len, int dir, PathElement &f1, PathElement &f2);
+  Node &locateCell(InternalNode *node,
                    const int st[3],
                    int len,
                    int ori[3],
@@ -401,20 +404,20 @@ class Octree {
                           int dir,
                           int side,
                           float alpha);
-  int findPair(PathElement *head, int pos, int dir, PathElement *&pre1, PathElement *&pre2);
-  int getSide(PathElement *e, int pos, int dir);
-  int isEqual(PathElement *e1, PathElement *e2);
-  void preparePrimalEdgesMask(InternalNode *node);
+  int findPair(PathElement &head, int pos, int dir, PathElement *&pre1, PathElement *&pre2) const;
+  int getSide(const PathElement &e, int pos, int dir) const;
+  int isEqual(const PathElement &e1, const PathElement &e2) const;
+  void preparePrimalEdgesMask(InternalNode &node) const;
   void testFacePoint(PathElement *e1, PathElement *e2);
 
   /**
    * Path-related functions
    */
-  void deletePath(PathList *&head, PathList *pre, PathList *&curr);
-  void printPath(PathList *path);
-  void printPath(PathElement *path);
-  void printElement(PathElement *ele);
-  void printPaths(PathList *path);
+  void deletePath(PathList *&head, PathList *pre, PathList *&curr) const;
+  void printPath(const PathList &path);
+  void printPath(const PathElement *path);
+  void printElement(const PathElement *ele) const;
+  void printPaths(const PathList *path);
   void checkElement(PathElement *ele);
   void checkPath(PathElement *path);
 
@@ -423,32 +426,33 @@ class Octree {
    *(after patching rings)
    */
   void buildSigns();
-  void buildSigns(unsigned char table[], Node *node, int isLeaf, int sg, int rvalue[8]);
+  void buildSigns(
+      const unsigned char table[], Node *node, int isLeaf, int sg, int rvalue[8]) const;
 
   /************************************************************************/
   /* To remove disconnected components */
   /************************************************************************/
   void floodFill();
-  void clearProcessBits(Node *node, int height);
-  int floodFill(LeafNode *leaf, const int st[3], int len, int height, int threshold);
-  int floodFill(Node *node, int st[3], int len, int height, int threshold);
+  void clearProcessBits(Node *node, int height) const;
+  int floodFill(const LeafNode *leaf, const int st[3], int len, int height, int threshold);
+  int floodFill(const Node *node, int st[3], int len, int height, int threshold);
 
   /**
    * Write out polygon file
    */
   void writeOut();
 
-  void countIntersection(Node *node, int height, int &nedge, int &ncell, int &nface);
+  void countIntersection(const Node *node, int height, int &nedge, int &ncell, int &nface) const;
   void generateMinimizer(Node *node, int st[3], int len, int height, int &offset);
-  void computeMinimizer(const LeafNode *leaf, int st[3], int len, float rvalue[3]) const;
+  void computeMinimizer(const LeafNode &leaf, int st[3], int len, float rvalue[3]) const;
   /**
    * Traversal functions to generate polygon model
    * op: 0 for counting, 1 for writing OBJ, 2 for writing OFF, 3 for writing PLY
    */
   void cellProcContour(Node *node, int leaf, int depth);
   void faceProcContour(Node *node[2], const int leaf[2], const int depth[2], int maxdep, int dir);
-  void edgeProcContour(Node *node[4], const int leaf[4], int depth[4], int maxdep, int dir);
-  void processEdgeWrite(Node *node[4], int depths[4], int maxdep, int dir);
+  void edgeProcContour(Node *node[4], const int leaf[4], const int depth[4], int maxdep, int dir);
+  void processEdgeWrite(Node *node[4], const int depths[4], int maxdep, int dir);
 
   /* output callbacks/data */
   DualConAllocOutput alloc_output;
@@ -487,10 +491,10 @@ class Octree {
     }
   }
 
-  int getSign(Node *node, int height, int index)
+  int getSign(const Node *node, int height, int index) const
   {
     if (height == 0) {
-      return getSign(&node->leaf, index);
+      return getSign(node->leaf, index);
     }
     if (node->internal.has_child(index)) {
       return getSign(
@@ -501,30 +505,30 @@ class Octree {
 
   /************ Operators for leaf nodes ************/
 
-  void printInfo(int st[3])
+  void printInfo(const int st[3])
   {
     printf("INFO AT: %d %d %d\n", st[0] >> minshift, st[1] >> minshift, st[2] >> minshift);
-    LeafNode *leaf = locateLeafCheck(st);
+    const LeafNode *leaf = locateLeafCheck(st);
     if (leaf) {
-      printInfo(leaf);
+      printInfo(*leaf);
     }
     else {
       printf("Leaf not exists!\n");
     }
   }
 
-  void printInfo(const LeafNode *leaf)
+  void printInfo(const LeafNode &leaf)
   {
     /* Disable overly verbose debugging information. */
 #if 0
     printf("Edge mask: ");
     for (int i = 0; i < 12; i++) {
-      printf("%d ", getEdgeParity(leaf, i));
+      printf("%d ", getEdgeParity(&leaf, i));
     }
     printf("\n");
     printf("Stored edge mask: ");
     for (int i = 0; i < 3; i++) {
-      printf("%d ", getStoredEdgesParity(leaf, i));
+      printf("%d ", getStoredEdgesParity(&leaf, i));
     }
     printf("\n");
 #endif
@@ -537,26 +541,26 @@ class Octree {
   }
 
   /** Retrieve signs */
-  int getSign(const LeafNode *leaf, int index)
+  int getSign(const LeafNode &leaf, int index) const
   {
-    return ((leaf->signs >> index) & 1);
+    return ((leaf.signs >> index) & 1);
   }
 
   /** Set sign */
-  void setSign(LeafNode *leaf, int index)
+  void setSign(LeafNode &leaf, int index) const
   {
-    leaf->signs |= (1 << index);
+    leaf.signs |= (1 << index);
   }
 
-  void setSign(LeafNode *leaf, int index, int sign)
+  void setSign(LeafNode &leaf, int index, int sign) const
   {
-    leaf->signs &= (~(1 << index));
-    leaf->signs |= ((sign & 1) << index);
+    leaf.signs &= (~(1 << index));
+    leaf.signs |= ((sign & 1) << index);
   }
 
-  int getSignMask(const LeafNode *leaf) const
+  int getSignMask(const LeafNode &leaf) const
   {
-    return leaf->signs;
+    return leaf.signs;
   }
 
   void setInProcessAll(const int st[3], int dir)
@@ -571,7 +575,7 @@ class Octree {
       LeafNode *cell = locateLeafCheck(nst);
       assert(cell);
 
-      setInProcess(cell, eind);
+      setInProcess(*cell, eind);
     }
   }
 
@@ -584,26 +588,26 @@ class Octree {
       nst[2] = st[2] + dirCell[dir][i][2] * mindimen;
       eind = dirEdge[dir][i];
 
-      LeafNode *cell = locateLeaf(nst);
+      LeafNode *cell = &locateLeaf(nst);
       flipEdge(cell, eind);
     }
   }
 
-  void setInProcess(LeafNode *leaf, int eind)
+  void setInProcess(LeafNode &leaf, int eind) const
   {
     assert(eind >= 0 && eind <= 11);
 
-    leaf->flood_fill |= (1 << eind);
+    leaf.flood_fill |= (1 << eind);
   }
 
-  void setOutProcess(LeafNode *leaf, int eind)
+  void setOutProcess(LeafNode &leaf, int eind) const
   {
     assert(eind >= 0 && eind <= 11);
 
-    leaf->flood_fill &= ~(1 << eind);
+    leaf.flood_fill &= ~(1 << eind);
   }
 
-  int isInProcess(LeafNode *leaf, int eind)
+  int isInProcess(const LeafNode *leaf, int eind) const
   {
     assert(eind >= 0 && eind <= 11);
 
@@ -611,12 +615,12 @@ class Octree {
   }
 
   /** Generate signs at the corners from the edge parity */
-  void generateSigns(LeafNode *leaf, const unsigned char table[], int start)
+  void generateSigns(LeafNode &leaf, const unsigned char table[], int start) const
   {
-    leaf->signs = table[leaf->edge_parity];
+    leaf.signs = table[leaf.edge_parity];
 
-    if ((start ^ leaf->signs) & 1) {
-      leaf->signs = ~(leaf->signs);
+    if ((start ^ leaf.signs) & 1) {
+      leaf.signs = ~(leaf.signs);
     }
   }
 
@@ -629,13 +633,13 @@ class Octree {
   }
 
   /** Get edge parity on a face */
-  int getFaceParity(LeafNode *leaf, int index)
+  int getFaceParity(const LeafNode *leaf, int index) const
   {
     int a = getEdgeParity(leaf, faceMap[index][0]) + getEdgeParity(leaf, faceMap[index][1]) +
             getEdgeParity(leaf, faceMap[index][2]) + getEdgeParity(leaf, faceMap[index][3]);
     return (a & 1);
   }
-  int getFaceEdgeNum(LeafNode *leaf, int index)
+  int getFaceEdgeNum(const LeafNode *leaf, int index) const
   {
     int a = getEdgeParity(leaf, faceMap[index][0]) + getEdgeParity(leaf, faceMap[index][1]) +
             getEdgeParity(leaf, faceMap[index][2]) + getEdgeParity(leaf, faceMap[index][3]);
@@ -643,7 +647,7 @@ class Octree {
   }
 
   /** Set edge parity */
-  void flipEdge(LeafNode *leaf, int index)
+  void flipEdge(LeafNode *leaf, int index) const
   {
     assert(index >= 0 && index <= 11);
 
@@ -651,7 +655,7 @@ class Octree {
   }
 
   /** Set 1 */
-  void setEdge(LeafNode *leaf, int index)
+  void setEdge(LeafNode *leaf, int index) const
   {
     assert(index >= 0 && index <= 11);
 
@@ -659,7 +663,7 @@ class Octree {
   }
 
   /** Set 0 */
-  void resetEdge(LeafNode *leaf, int index)
+  void resetEdge(LeafNode *leaf, int index) const
   {
     assert(index >= 0 && index <= 11);
 
@@ -667,12 +671,12 @@ class Octree {
   }
 
   /** Flipping with a new intersection offset */
-  void createPrimalEdgesMask(LeafNode *leaf)
+  void createPrimalEdgesMask(LeafNode &leaf) const
   {
-    leaf->primary_edge_intersections = getPrimalEdgesMask2(leaf);
+    leaf.primary_edge_intersections = getPrimalEdgesMask2(leaf);
   }
 
-  void setStoredEdgesParity(LeafNode *leaf, int pindex)
+  void setStoredEdgesParity(LeafNode *leaf, int pindex) const
   {
     assert(pindex <= 2 && pindex >= 0);
 
@@ -694,17 +698,17 @@ class Octree {
       int ind = index / 4;
       if (getEdgeParity(leaf, index) && !getStoredEdgesParity(leaf, ind)) {
         /* Create a new node */
-        int num = getNumEdges(leaf) + 1;
+        int num = getNumEdges(*leaf) + 1;
         setStoredEdgesParity(leaf, ind);
-        int count = getEdgeCount(leaf, ind);
-        LeafNode *nleaf = createLeaf(num);
-        *nleaf = *leaf;
+        int count = getEdgeCount(*leaf, ind);
+        LeafNode &nleaf = createLeaf(num);
+        nleaf = *leaf;
 
         setEdgeOffset(nleaf, alpha, count);
 
         if (num > 1) {
-          float *pts = leaf->edge_intersections;
-          float *npts = nleaf->edge_intersections;
+          const float *pts = leaf->edge_intersections;
+          float *npts = nleaf.edge_intersections;
           for (int i = 0; i < count; i++) {
             for (int j = 0; j < EDGE_FLOATS; j++) {
               npts[i * EDGE_FLOATS + j] = pts[i * EDGE_FLOATS + j];
@@ -718,7 +722,7 @@ class Octree {
         }
 
         removeLeaf(num - 1, leaf);
-        leaf = nleaf;
+        leaf = &nleaf;
       }
     }
 
@@ -726,17 +730,17 @@ class Octree {
   }
 
   /** Update parent link */
-  void updateParent(InternalNode *node, int len, int st[3], LeafNode *leaf)
+  void updateParent(InternalNode *node, int len, const int st[3], LeafNode *leaf) const
   {
     /* First, locate the parent */
     int count;
-    InternalNode *parent = locateParent(node, len, st, count);
+    InternalNode &parent = locateParent(node, len, st, count);
 
     /* Update */
-    parent->set_child(count, (Node *)leaf);
+    parent.set_child(count, (Node *)leaf);
   }
 
-  void updateParent(InternalNode *node, int len, int st[3])
+  void updateParent(InternalNode *node, int len, const int st[3])
   {
     if (len == dimen) {
       root = (Node *)node;
@@ -745,14 +749,14 @@ class Octree {
 
     /* First, locate the parent */
     int count;
-    InternalNode *parent = locateParent(len, st, count);
+    InternalNode &parent = locateParent(len, st, count);
 
     /* Update */
-    parent->set_child(count, (Node *)node);
+    parent.set_child(count, (Node *)node);
   }
 
   /** Find edge intersection on a given edge */
-  int getEdgeIntersectionByIndex(int st[3], int index, float pt[3], int check) const
+  int getEdgeIntersectionByIndex(const int st[3], int index, float pt[3], int check) const
   {
     /* First, locate the leaf */
     const LeafNode *leaf;
@@ -760,11 +764,11 @@ class Octree {
       leaf = locateLeafCheck(st);
     }
     else {
-      leaf = locateLeaf(st);
+      leaf = &locateLeaf(st);
     }
 
     if (leaf && getStoredEdgesParity(leaf, index)) {
-      float off = getEdgeOffset(leaf, getEdgeCount(leaf, index));
+      float off = getEdgeOffset(*leaf, getEdgeCount(*leaf, index));
       pt[0] = (float)st[0];
       pt[1] = (float)st[1];
       pt[2] = (float)st[2];
@@ -776,36 +780,36 @@ class Octree {
   }
 
   /** Retrieve number of edges intersected */
-  int getPrimalEdgesMask(const LeafNode *leaf) const
+  int getPrimalEdgesMask(const LeafNode &leaf) const
   {
-    return leaf->primary_edge_intersections;
+    return leaf.primary_edge_intersections;
   }
 
-  int getPrimalEdgesMask2(LeafNode *leaf)
+  int getPrimalEdgesMask2(const LeafNode &leaf) const
   {
-    return (((leaf->edge_parity & 0x1) >> 0) | ((leaf->edge_parity & 0x10) >> 3) |
-            ((leaf->edge_parity & 0x100) >> 6));
+    return (((leaf.edge_parity & 0x1) >> 0) | ((leaf.edge_parity & 0x10) >> 3) |
+            ((leaf.edge_parity & 0x100) >> 6));
   }
 
   /** Get the count for a primary edge */
-  int getEdgeCount(const LeafNode *leaf, int index) const
+  int getEdgeCount(const LeafNode &leaf, int index) const
   {
     return edgeCountTable[getPrimalEdgesMask(leaf)][index];
   }
-  int getNumEdges(LeafNode *leaf)
+  int getNumEdges(const LeafNode &leaf) const
   {
     return numEdgeTable[getPrimalEdgesMask(leaf)];
   }
 
-  int getNumEdges2(LeafNode *leaf)
+  int getNumEdges2(const LeafNode &leaf) const
   {
     return numEdgeTable[getPrimalEdgesMask2(leaf)];
   }
 
   /** Set edge intersection */
-  void setEdgeOffset(LeafNode *leaf, float pt, int count)
+  void setEdgeOffset(LeafNode &leaf, float pt, int count) const
   {
-    float *pts = leaf->edge_intersections;
+    float *pts = leaf.edge_intersections;
     pts[EDGE_FLOATS * count] = pt;
     pts[EDGE_FLOATS * count + 1] = 0;
     pts[EDGE_FLOATS * count + 2] = 0;
@@ -813,80 +817,80 @@ class Octree {
   }
 
   /** Set multiple edge intersections */
-  void setEdgeOffsets(LeafNode *leaf, const float pt[3], int len)
+  void setEdgeOffsets(LeafNode &leaf, const float pt[3], int len) const
   {
-    float *pts = leaf->edge_intersections;
+    float *pts = leaf.edge_intersections;
     for (int i = 0; i < len; i++) {
       pts[i] = pt[i];
     }
   }
 
   /** Retrieve edge intersection */
-  float getEdgeOffset(const LeafNode *leaf, int count) const
+  float getEdgeOffset(const LeafNode &leaf, int count) const
   {
-    return leaf->edge_intersections[4 * count];
+    return leaf.edge_intersections[4 * count];
   }
 
   /** Update method */
-  LeafNode *updateEdgeOffsets(LeafNode *leaf, int oldlen, int newlen, float offs[3])
+  LeafNode &updateEdgeOffsets(LeafNode &leaf, int oldlen, int newlen, const float offs[3])
   {
     /* First, create a new leaf node */
-    LeafNode *nleaf = createLeaf(newlen);
-    *nleaf = *leaf;
+    LeafNode &nleaf = createLeaf(newlen);
+    nleaf = leaf;
 
     /* Next, fill in the offsets */
     setEdgeOffsets(nleaf, offs, newlen);
 
     /* Finally, delete the old leaf */
-    removeLeaf(oldlen, leaf);
+    removeLeaf(oldlen, &leaf);
 
     return nleaf;
   }
 
   /** Set minimizer index */
-  void setMinimizerIndex(LeafNode *leaf, int index)
+  void setMinimizerIndex(LeafNode &leaf, int index) const
   {
-    leaf->minimizer_index = index;
+    leaf.minimizer_index = index;
   }
 
   /** Get minimizer index */
-  int getMinimizerIndex(LeafNode *leaf)
+  int getMinimizerIndex(const LeafNode &leaf) const
   {
-    return leaf->minimizer_index;
+    return leaf.minimizer_index;
   }
 
-  int getMinimizerIndex(LeafNode *leaf, int eind)
+  int getMinimizerIndex(const LeafNode &leaf, int eind) const
   {
     int add = manifold_table[getSignMask(leaf)].pairs[eind][0] - 1;
     assert(add >= 0);
-    return leaf->minimizer_index + add;
+    return leaf.minimizer_index + add;
   }
 
-  void getMinimizerIndices(LeafNode *leaf, int eind, int inds[2])
+  void getMinimizerIndices(const LeafNode &leaf, int eind, int inds[2]) const
   {
     const int *add = manifold_table[getSignMask(leaf)].pairs[eind];
-    inds[0] = leaf->minimizer_index + add[0] - 1;
+    inds[0] = leaf.minimizer_index + add[0] - 1;
     if (add[0] == add[1]) {
       inds[1] = -1;
     }
     else {
-      inds[1] = leaf->minimizer_index + add[1] - 1;
+      inds[1] = leaf.minimizer_index + add[1] - 1;
     }
   }
 
   /** Set edge intersection */
-  void setEdgeOffsetNormal(LeafNode *leaf, float pt, float a, float b, float c, int count)
+  void setEdgeOffsetNormal(LeafNode &leaf, float pt, float a, float b, float c, int count) const
   {
-    float *pts = leaf->edge_intersections;
+    float *pts = leaf.edge_intersections;
     pts[4 * count] = pt;
     pts[4 * count + 1] = a;
     pts[4 * count + 2] = b;
     pts[4 * count + 3] = c;
   }
 
-  float getEdgeOffsetNormal(LeafNode *leaf, int count, float &a, float &b, float &c)
+  float getEdgeOffsetNormal(const LeafNode &leaf, int count, float &a, float &b, float &c) const
   {
-    float *pts = leaf->edge_intersections;
+    const float *pts = leaf.edge_intersections;
     a = pts[4 * count + 1];
     b = pts[4 * count + 2];
     c = pts[4 * count + 3];
@@ -894,10 +898,14 @@ class Octree {
   }
 
   /** Set multiple edge intersections */
-  void setEdgeOffsetsNormals(
-      LeafNode *leaf, const float pt[], const float a[], const float b[], const float c[], int len)
+  void setEdgeOffsetsNormals(LeafNode &leaf,
+                             const float pt[],
+                             const float a[],
+                             const float b[],
+                             const float c[],
+                             int len) const
   {
-    float *pts = leaf->edge_intersections;
+    float *pts = leaf.edge_intersections;
     for (int i = 0; i < len; i++) {
       if (pt[i] > 1 || pt[i] < 0) {
         printf("\noffset: %f\n", pt[i]);
@@ -911,10 +919,10 @@ class Octree {
 
   /** Retrieve complete edge intersection */
   void getEdgeIntersectionByIndex(
-      const LeafNode *leaf, int index, const int st[3], int len, float pt[3], float nm[3]) const
+      const LeafNode &leaf, int index, const int st[3], int len, float pt[3], float nm[3]) const
   {
     int count = getEdgeCount(leaf, index);
-    const float *pts = leaf->edge_intersections;
+    const float *pts = leaf.edge_intersections;
 
     float off = pts[4 * count];
 
@@ -928,10 +936,10 @@ class Octree {
     nm[2] = pts[4 * count + 3];
   }
 
-  float getEdgeOffsetNormalByIndex(LeafNode *leaf, int index, float nm[3])
+  float getEdgeOffsetNormalByIndex(const LeafNode &leaf, int index, float nm[3]) const
   {
     int count = getEdgeCount(leaf, index);
-    float *pts = leaf->edge_intersections;
+    const float *pts = leaf.edge_intersections;
 
     float off = pts[4 * count];
 
@@ -953,7 +961,7 @@ class Octree {
     for (i = 0; i < 3; i++) {
       if (getEdgeParity(leaf, pmask[i])) {
         // getEdgeIntersectionByIndex(leaf, i, stt, 1, pts[pmask[i]], norms[pmask[i]]);
-        getEdgeIntersectionByIndex(leaf, i, st, len, pts[pmask[i]], norms[pmask[i]]);
+        getEdgeIntersectionByIndex(*leaf, i, st, len, pts[pmask[i]], norms[pmask[i]]);
       }
     }
 
@@ -968,7 +976,7 @@ class Octree {
         nst[i] += len;
         // int nstt[3] = {0, 0, 0};
         // nstt[i] += 1;
-        const LeafNode *node = locateLeaf(nst);
+        const LeafNode &node = locateLeaf(nst);
 
         if (e1) {
           // getEdgeIntersectionByIndex(node, femask[i][0], nstt, 1, pts[fmask[i][0]],
@@ -994,7 +1002,7 @@ class Octree {
         nst[i] -= len;
         // int nstt[3] = {1, 1, 1};
         // nstt[i] -= 1;
-        const LeafNode *node = locateLeaf(nst);
+        const LeafNode &node = locateLeaf(nst);
 
         // getEdgeIntersectionByIndex(node, eemask[i], nstt, 1, pts[emask[i]], norms[emask[i]]);
         getEdgeIntersectionByIndex(node, eemask[i], nst, len, pts[emask[i]], norms[emask[i]]);
@@ -1002,7 +1010,7 @@ class Octree {
     }
   }
 
-  void fillEdgeIntersections(const LeafNode *leaf,
+  void fillEdgeIntersections(const LeafNode &leaf,
                              int st[3],
                              int len,
                              float pts[12][3],
@@ -1018,7 +1026,7 @@ class Octree {
     // The three primal edges are easy
     int pmask[3] = {0, 4, 8};
     for (i = 0; i < 3; i++) {
-      if (getStoredEdgesParity(leaf, i)) {
+      if (getStoredEdgesParity(&leaf, i)) {
         // getEdgeIntersectionByIndex(leaf, i, stt, 1, pts[pmask[i]], norms[pmask[i]]);
         getEdgeIntersectionByIndex(leaf, i, st, len, pts[pmask[i]], norms[pmask[i]]);
         parity[pmask[i]] = 1;
@@ -1046,14 +1054,14 @@ class Octree {
           // getEdgeIntersectionByIndex(node, femask[i][0], nstt, 1, pts[fmask[i][0]],
           // norms[fmask[i][0]]);
           getEdgeIntersectionByIndex(
-              node, femask[i][0], nst, len, pts[fmask[i][0]], norms[fmask[i][0]]);
+              *node, femask[i][0], nst, len, pts[fmask[i][0]], norms[fmask[i][0]]);
           parity[fmask[i][0]] = 1;
         }
         if (e2) {
           // getEdgeIntersectionByIndex(node, femask[i][1], nstt, 1, pts[fmask[i][1]],
           // norms[fmask[i][1]]);
           getEdgeIntersectionByIndex(
-              node, femask[i][1], nst, len, pts[fmask[i][1]], norms[fmask[i][1]]);
+              *node, femask[i][1], nst, len, pts[fmask[i][1]], norms[fmask[i][1]]);
           parity[fmask[i][1]] = 1;
         }
       }
@@ -1076,15 +1084,19 @@ class Octree {
 
         if (getStoredEdgesParity(node, eemask[i])) {
           // getEdgeIntersectionByIndex(node, eemask[i], nstt, 1, pts[emask[i]], norms[emask[i]]);
-          getEdgeIntersectionByIndex(node, eemask[i], nst, len, pts[emask[i]], norms[emask[i]]);
+          getEdgeIntersectionByIndex(*node, eemask[i], nst, len, pts[emask[i]], norms[emask[i]]);
           parity[emask[i]] = 1;
         }
       }
     }
   }
 
-  void fillEdgeOffsetsNormals(
-      LeafNode *leaf, int st[3], int len, float pts[12], float norms[12][3], int parity[12])
+  void fillEdgeOffsetsNormals(const LeafNode *leaf,
+                              int st[3],
+                              int len,
+                              float pts[12],
+                              float norms[12][3],
+                              int parity[12]) const
   {
     int i;
     for (i = 0; i < 12; i++) {
@@ -1096,7 +1108,7 @@ class Octree {
     int pmask[3] = {0, 4, 8};
     for (i = 0; i < 3; i++) {
       if (getStoredEdgesParity(leaf, i)) {
-        pts[pmask[i]] = getEdgeOffsetNormalByIndex(leaf, i, norms[pmask[i]]);
+        pts[pmask[i]] = getEdgeOffsetNormalByIndex(*leaf, i, norms[pmask[i]]);
         parity[pmask[i]] = 1;
       }
     }
@@ -1110,7 +1122,7 @@ class Octree {
         nst[i] += len;
         // int nstt[3] = {0, 0, 0};
         // nstt[i] += 1;
-        LeafNode *node = locateLeafCheck(nst);
+        const LeafNode *node = locateLeafCheck(nst);
         if (node == nullptr) {
           continue;
         }
@@ -1119,11 +1131,11 @@ class Octree {
         int e2 = getStoredEdgesParity(node, femask[i][1]);
 
         if (e1) {
-          pts[fmask[i][0]] = getEdgeOffsetNormalByIndex(node, femask[i][0], norms[fmask[i][0]]);
+          pts[fmask[i][0]] = getEdgeOffsetNormalByIndex(*node, femask[i][0], norms[fmask[i][0]]);
           parity[fmask[i][0]] = 1;
         }
         if (e2) {
-          pts[fmask[i][1]] = getEdgeOffsetNormalByIndex(node, femask[i][1], norms[fmask[i][1]]);
+          pts[fmask[i][1]] = getEdgeOffsetNormalByIndex(*node, femask[i][1], norms[fmask[i][1]]);
           parity[fmask[i][1]] = 1;
         }
       }
@@ -1139,13 +1151,13 @@ class Octree {
         nst[i] -= len;
         // int nstt[3] = {1, 1, 1};
         // nstt[i] -= 1;
-        LeafNode *node = locateLeafCheck(nst);
+        const LeafNode *node = locateLeafCheck(nst);
         if (node == nullptr) {
           continue;
         }
 
         if (getStoredEdgesParity(node, eemask[i])) {
-          pts[emask[i]] = getEdgeOffsetNormalByIndex(node, eemask[i], norms[emask[i]]);
+          pts[emask[i]] = getEdgeOffsetNormalByIndex(*node, eemask[i], norms[emask[i]]);
           parity[emask[i]] = 1;
         }
       }
@@ -1153,18 +1165,23 @@ class Octree {
   }
 
   /** Update method */
-  LeafNode *updateEdgeOffsetsNormals(
-      LeafNode *leaf, int oldlen, int newlen, float offs[3], float a[3], float b[3], float c[3])
+  LeafNode &updateEdgeOffsetsNormals(LeafNode &leaf,
+                                     int oldlen,
+                                     int newlen,
+                                     const float offs[3],
+                                     const float a[3],
+                                     const float b[3],
+                                     const float c[3])
   {
     /* First, create a new leaf node */
-    LeafNode *nleaf = createLeaf(newlen);
-    *nleaf = *leaf;
+    LeafNode &nleaf = createLeaf(newlen);
+    nleaf = leaf;
 
     /* Next, fill in the offsets */
     setEdgeOffsetsNormals(nleaf, offs, a, b, c, newlen);
 
     /* Finally, delete the old leaf */
-    removeLeaf(oldlen, leaf);
+    removeLeaf(oldlen, &leaf);
 
     return nleaf;
   }
@@ -1173,7 +1190,7 @@ class Octree {
    * Locate a leaf
    * WARNING: assuming this leaf already exists!
    */
-  LeafNode *locateLeaf(const int st[3])
+  LeafNode &locateLeaf(const int st[3])
   {
     Node *node = root;
     for (int i = GRID_DIMENSION - 1; i > GRID_DIMENSION - maxDepth - 1; i--) {
@@ -1181,10 +1198,10 @@ class Octree {
       node = node->internal.get_child(node->internal.get_child_count(index));
     }
 
-    return &node->leaf;
+    return node->leaf;
   }
 
-  const LeafNode *locateLeaf(const int st[3]) const
+  const LeafNode &locateLeaf(const int st[3]) const
   {
     const Node *node = root;
     for (int i = GRID_DIMENSION - 1; i > GRID_DIMENSION - maxDepth - 1; i--) {
@@ -1192,10 +1209,10 @@ class Octree {
       node = node->internal.get_child(node->internal.get_child_count(index));
     }
 
-    return &node->leaf;
+    return node->leaf;
   }
 
-  LeafNode *locateLeaf(InternalNode *parent, int len, const int st[3])
+  LeafNode &locateLeaf(InternalNode *parent, int len, const int st[3]) const
   {
     Node *node = (Node *)parent;
     int index;
@@ -1204,7 +1221,7 @@ class Octree {
       node = node->internal.get_child(node->internal.get_child_count(index));
     }
 
-    return &node->leaf;
+    return node->leaf;
   }
 
   LeafNode *locateLeafCheck(const int st[3])
@@ -1235,7 +1252,7 @@ class Octree {
     return &node->leaf;
   }
 
-  InternalNode *locateParent(int len, const int st[3], int &count)
+  InternalNode &locateParent(int len, const int st[3], int &count)
   {
     InternalNode *node = (InternalNode *)root;
     InternalNode *pre = nullptr;
@@ -1247,10 +1264,10 @@ class Octree {
     }
 
     count = pre->get_child_count(index);
-    return pre;
+    return *pre;
   }
 
-  InternalNode *locateParent(InternalNode *parent, int len, const int st[3], int &count)
+  InternalNode &locateParent(InternalNode *parent, int len, const int st[3], int &count) const
   {
     InternalNode *node = parent;
     InternalNode *pre = nullptr;
@@ -1262,17 +1279,17 @@ class Octree {
     }
 
     count = pre->get_child_count(index);
-    return pre;
+    return *pre;
   }
 
   /************ Operators for internal nodes ************/
 
   /** Add a kid to an existing internal node */
-  InternalNode *addChild(InternalNode *node, int index, Node *child, int aLeaf)
+  InternalNode &addChild(InternalNode &node, int index, Node &child, int aLeaf)
   {
     // Create new internal node
-    int num = node->get_num_children();
-    InternalNode *rnode = createInternal(num + 1);
+    int num = node.get_num_children();
+    InternalNode &rnode = createInternal(num + 1);
 
     // Establish children
     int i;
@@ -1280,46 +1297,46 @@ class Octree {
     for (i = 0; i < 8; i++) {
       if (i == index) {
         if (aLeaf) {
-          rnode->set_leaf_child(i, count2, &child->leaf);
+          rnode.set_leaf_child(i, count2, &child.leaf);
         }
         else {
-          rnode->set_internal_child(i, count2, &child->internal);
+          rnode.set_internal_child(i, count2, &child.internal);
         }
         count2++;
       }
-      else if (node->has_child(i)) {
-        if (node->is_child_leaf(i)) {
-          rnode->set_leaf_child(i, count2, &node->get_child(count1)->leaf);
+      else if (node.has_child(i)) {
+        if (node.is_child_leaf(i)) {
+          rnode.set_leaf_child(i, count2, &node.get_child(count1)->leaf);
         }
         else {
-          rnode->set_internal_child(i, count2, &node->get_child(count1)->internal);
+          rnode.set_internal_child(i, count2, &node.get_child(count1)->internal);
         }
         count1++;
         count2++;
       }
     }
 
-    removeInternal(num, node);
+    removeInternal(num, &node);
     return rnode;
   }
 
   /** Allocate a node */
-  InternalNode *createInternal(int length)
+  InternalNode &createInternal(int length)
   {
-    InternalNode *inode = (InternalNode *)alloc[length]->allocate();
-    inode->has_child_bitfield = 0;
-    inode->child_is_leaf_bitfield = 0;
+    InternalNode &inode = *(InternalNode *)alloc[length]->allocate();
+    inode.has_child_bitfield = 0;
+    inode.child_is_leaf_bitfield = 0;
     return inode;
   }
 
-  LeafNode *createLeaf(int length)
+  LeafNode &createLeaf(int length)
   {
     assert(length <= 3);
 
-    LeafNode *lnode = (LeafNode *)leafalloc[length]->allocate();
-    lnode->edge_parity = 0;
-    lnode->primary_edge_intersections = 0;
-    lnode->signs = 0;
+    LeafNode &lnode = *(LeafNode *)leafalloc[length]->allocate();
+    lnode.edge_parity = 0;
+    lnode.primary_edge_intersections = 0;
+    lnode.signs = 0;
 
     return lnode;
   }
@@ -1336,51 +1353,51 @@ class Octree {
   }
 
   /** Add a leaf (by creating a new par node with the leaf added) */
-  InternalNode *addLeafChild(InternalNode *par, int index, int count, LeafNode *leaf)
+  InternalNode &addLeafChild(InternalNode &par, int index, int count, LeafNode *leaf)
   {
-    int num = par->get_num_children() + 1;
-    InternalNode *npar = createInternal(num);
-    *npar = *par;
+    int num = par.get_num_children() + 1;
+    InternalNode &npar = createInternal(num);
+    npar = par;
 
     if (num == 1) {
-      npar->set_leaf_child(index, 0, leaf);
+      npar.set_leaf_child(index, 0, leaf);
     }
     else {
       int i;
       for (i = 0; i < count; i++) {
-        npar->set_child(i, par->get_child(i));
+        npar.set_child(i, par.get_child(i));
       }
-      npar->set_leaf_child(index, count, leaf);
+      npar.set_leaf_child(index, count, leaf);
       for (i = count + 1; i < num; i++) {
-        npar->set_child(i, par->get_child(i - 1));
+        npar.set_child(i, par.get_child(i - 1));
       }
     }
 
-    removeInternal(num - 1, par);
+    removeInternal(num - 1, &par);
     return npar;
   }
 
-  InternalNode *addInternalChild(InternalNode *par, int index, int count, InternalNode *node)
+  InternalNode &addInternalChild(InternalNode &par, int index, int count, InternalNode *node)
   {
-    int num = par->get_num_children() + 1;
-    InternalNode *npar = createInternal(num);
-    *npar = *par;
+    int num = par.get_num_children() + 1;
+    InternalNode &npar = createInternal(num);
+    npar = par;
 
     if (num == 1) {
-      npar->set_internal_child(index, 0, node);
+      npar.set_internal_child(index, 0, node);
     }
     else {
       int i;
       for (i = 0; i < count; i++) {
-        npar->set_child(i, par->get_child(i));
+        npar.set_child(i, par.get_child(i));
       }
-      npar->set_internal_child(index, count, node);
+      npar.set_internal_child(index, count, node);
       for (i = count + 1; i < num; i++) {
-        npar->set_child(i, par->get_child(i - 1));
+        npar.set_child(i, par.get_child(i - 1));
       }
     }
 
-    removeInternal(num - 1, par);
+    removeInternal(num - 1, &par);
     return npar;
   }
 

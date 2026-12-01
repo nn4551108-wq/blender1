@@ -125,7 +125,7 @@ struct ParserBase : LexerBase {
 
 /* Don't do anything. No access to scopes is allowed. */
 struct NullParser {
-  static void semantic_analysis(ParserBase &parser, ErrorHandler & /*err_handler*/)
+  static void semantic_analysis(ParserBase &parser, const ErrorHandler & /*err_handler*/)
   {
     parser.scope_types = {};
     parser.scope_ranges = {};
@@ -134,7 +134,7 @@ struct NullParser {
 
 /* Do not parse. Creates a single global scope containing all tokens. */
 struct DummyParser {
-  static void semantic_analysis(ParserBase &parser, ErrorHandler & /*err_handler*/)
+  static void semantic_analysis(ParserBase &parser, const ErrorHandler & /*err_handler*/)
   {
     parser.scope_types = {ScopeType::Global};
     parser.scope_ranges = {IndexRange(0, parser.size())};

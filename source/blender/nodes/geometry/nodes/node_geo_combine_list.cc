@@ -76,14 +76,14 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
   bNode &node = *static_cast<bNode *>(ptr->data);
-  NodeCombineList &storage = node_storage(node);
+  const NodeCombineList &storage = node_storage(node);
   if (ui::Layout *panel = layout.panel(C, "combine_list_items", false, IFACE_("Items"))) {
     panel->op("node.combine_list_item_add", IFACE_("Add Item"), ICON_ADD);
-    ui::Layout *col = &panel->column(false);
+    ui::Layout &col = panel->column(false);
     for (const int i : IndexRange(storage.items_num)) {
-      ui::Layout *row = &col->row(false);
-      row->label(node.input_socket(i).name, ICON_NONE);
-      PointerRNA op_ptr = row->op("node.combine_list_item_remove", "", ICON_REMOVE);
+      ui::Layout &row = col.row(false);
+      row.label(node.input_socket(i).name, ICON_NONE);
+      PointerRNA op_ptr = row.op("node.combine_list_item_remove", "", ICON_REMOVE);
       RNA_int_set(&op_ptr, "index", i);
     }
   }
@@ -98,27 +98,27 @@ static void node_operators()
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeCombineList *data = MEM_new<NodeCombineList>(__func__);
-  data->data_type = SOCK_FLOAT;
-  data->next_identifier = 0;
+  NodeCombineList &data = *MEM_new<NodeCombineList>(__func__);
+  data.data_type = SOCK_FLOAT;
+  data.next_identifier = 0;
 
   const int default_items_num = 1;
-  data->items = MEM_new_array<CombineListItem>(default_items_num, __func__);
+  data.items = MEM_new_array<CombineListItem>(default_items_num, __func__);
   for (const int i : IndexRange(default_items_num)) {
-    data->items[i].identifier = data->next_identifier++;
+    data.items[i].identifier = data.next_identifier++;
   }
-  data->items_num = default_items_num;
+  data.items_num = default_items_num;
 
-  node->storage = data;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 {
   const eNodeSocketDatatype other_type = params.other_socket().type;
   bke::bNodeTreeType &tree_type = *params.node_tree().typeinfo;
-  bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(other_type);
+  const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(other_type);
   if (!socket_type ||
-      (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, socket_type)))
+      (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, *socket_type)))
   {
     return;
   }
@@ -186,8 +186,8 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
       rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-        bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-        return ntree_type->valid_socket_type(ntree_type, socket_type);
+        const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
+        return ntree_type->valid_socket_type(ntree_type, *socket_type);
       });
 }
 
@@ -203,17 +203,17 @@ static void node_rna(StructRNA *srna)
                     data_type_items_callback);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<ItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeCombineList *>(node->storage));
+  socket_items::destruct_array<ItemsAccessor>(node);
+  MEM_delete(static_cast<NodeCombineList *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeCombineList &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeCombineList>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeCombineList>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<ItemsAccessor>(*src_node, *dst_node);
 }
@@ -226,10 +226,10 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<ItemsAccessor>(&writer, node);
+  socket_items::blend_write<ItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<ItemsAccessor>(&reader, node);
 }
@@ -238,7 +238,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeCombineList"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeCombineList"_ustr);
   ntype.ui_name = "Combine List";
   ntype.ui_description = "Combine an arbitrary number of values into a list";
   ntype.nclass = NODE_CLASS_CONVERTER;
@@ -266,11 +266,13 @@ namespace blender::nodes {
 
 StructRNA **CombineListItemsAccessor::item_srna = &RNA_CombineListItem;
 
-void CombineListItemsAccessor::blend_write_item(BlendWriter * /*writer*/, const ItemT & /*item*/)
+void CombineListItemsAccessor::blend_write_item(const BlendWriter * /*writer*/,
+                                                const ItemT & /*item*/)
 {
 }
 
-void CombineListItemsAccessor::blend_read_data_item(BlendDataReader * /*reader*/, ItemT & /*item*/)
+void CombineListItemsAccessor::blend_read_data_item(const BlendDataReader * /*reader*/,
+                                                    const ItemT & /*item*/)
 {
 }
 

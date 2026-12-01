@@ -41,26 +41,26 @@ static void init_data(ModifierData *md)
 #  pragma GCC diagnostic error "-Wsign-conversion"
 #endif
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  SolidifyModifierData *smd = reinterpret_cast<SolidifyModifierData *>(md);
+  const SolidifyModifierData &smd = *reinterpret_cast<SolidifyModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (smd->defgrp_name[0] != '\0' || smd->shell_defgrp_name[0] != '\0' ||
-      smd->rim_defgrp_name[0] != '\0')
+  if (smd.defgrp_name[0] != '\0' || smd.shell_defgrp_name[0] != '\0' ||
+      smd.rim_defgrp_name[0] != '\0')
   {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
-  const SolidifyModifierData *smd = reinterpret_cast<SolidifyModifierData *>(md);
-  switch (smd->mode) {
+  const SolidifyModifierData &smd = *reinterpret_cast<SolidifyModifierData *>(md);
+  switch (smd.mode) {
     case MOD_SOLIDIFY_MODE_EXTRUDE:
-      return MOD_solidify_extrude_modifyMesh(md, ctx, mesh);
+      return &MOD_solidify_extrude_modifyMesh(md, *ctx, *mesh);
     case MOD_SOLIDIFY_MODE_NONMANIFOLD:
-      return MOD_solidify_nonmanifold_modifyMesh(md, ctx, mesh);
+      return &MOD_solidify_nonmanifold_modifyMesh(md, ctx, *mesh);
     default:
       BLI_assert_unreachable();
   }
@@ -72,48 +72,48 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  int solidify_mode = RNA_enum_get(ptr, "solidify_mode");
-  bool has_vertex_group = RNA_string_length(ptr, "vertex_group") != 0;
+  int solidify_mode = RNA_enum_get(&ptr, "solidify_mode");
+  bool has_vertex_group = RNA_string_length(&ptr, "vertex_group") != 0;
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "solidify_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "solidify_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (solidify_mode == MOD_SOLIDIFY_MODE_NONMANIFOLD) {
     layout.prop(
-        ptr, "nonmanifold_thickness_mode", UI_ITEM_NONE, IFACE_("Thickness Mode"), ICON_NONE);
-    layout.prop(ptr, "nonmanifold_boundary_mode", UI_ITEM_NONE, IFACE_("Boundary"), ICON_NONE);
+        &ptr, "nonmanifold_thickness_mode", UI_ITEM_NONE, IFACE_("Thickness Mode"), ICON_NONE);
+    layout.prop(&ptr, "nonmanifold_boundary_mode", UI_ITEM_NONE, IFACE_("Boundary"), ICON_NONE);
   }
 
-  layout.prop(ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (solidify_mode == MOD_SOLIDIFY_MODE_NONMANIFOLD) {
-    layout.prop(ptr, "nonmanifold_merge_threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "nonmanifold_merge_threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else {
-    layout.prop(ptr, "use_even_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "use_even_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   ui::Layout &col = layout.column(false, CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Rim"));
-  col.prop(ptr, "use_rim", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Fill"), ICON_NONE);
+  col.prop(&ptr, "use_rim", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Fill"), ICON_NONE);
   ui::Layout &sub = col.column(false);
-  sub.active_set(RNA_boolean_get(ptr, "use_rim"));
-  sub.prop(ptr, "use_rim_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub.active_set(RNA_boolean_get(&ptr, "use_rim"));
+  sub.prop(&ptr, "use_rim_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.separator();
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
   ui::Layout *row = &layout.row(false);
   row->active_set(has_vertex_group);
-  row->prop(ptr, "thickness_vertex_group", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
+  row->prop(&ptr, "thickness_vertex_group", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
 
   if (solidify_mode == MOD_SOLIDIFY_MODE_NONMANIFOLD) {
     row = &layout.row(false);
     row->active_set(has_vertex_group);
-    row->prop(ptr, "use_flat_faces", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row->prop(&ptr, "use_flat_faces", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   modifier_error_message_draw(layout, ptr);
@@ -124,7 +124,7 @@ static void normals_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   int solidify_mode = RNA_enum_get(ptr, "solidify_mode");
 
@@ -142,7 +142,7 @@ static void materials_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -161,7 +161,7 @@ static void edge_data_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   int solidify_mode = RNA_enum_get(ptr, "solidify_mode");
 
@@ -185,7 +185,7 @@ static void clamp_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -201,7 +201,7 @@ static void vertex_group_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -215,9 +215,9 @@ static void vertex_group_panel_draw(const bContext * /*C*/, Panel *panel)
                   ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Solidify, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Solidify, panel_draw);
   modifier_subpanel_register(
       region_type, "normals", "Normals", nullptr, normals_panel_draw, panel_type);
   modifier_subpanel_register(

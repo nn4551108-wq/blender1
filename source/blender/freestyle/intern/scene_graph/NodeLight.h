@@ -22,7 +22,7 @@ using namespace Geometry;
 class NodeLight : public Node {
  public:
   NodeLight();
-  NodeLight(NodeLight &iBrother);
+  NodeLight(const NodeLight &iBrother);
 
   virtual ~NodeLight() {}
 

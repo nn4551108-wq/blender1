@@ -27,7 +27,7 @@ class TreeElementModifierBase final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_MODIFIER_BASE;
 
   TreeElementModifierBase(TreeElement &legacy_te, Object &object);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -48,11 +48,11 @@ class TreeElementModifier final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_MODIFIER;
 
   TreeElementModifier(TreeElement &legacy_te, Object &object, ModifierData &modifier);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Object &object, ModifierData &modifier);
+  static ID *owner_id(Object &object, const ModifierData &modifier);
 
   std::optional<BIFIconID> get_icon() const override;
 

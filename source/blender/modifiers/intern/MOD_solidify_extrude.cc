@@ -47,9 +47,9 @@ struct EdgeFaceRef {
   int p2;
 };
 
-BLI_INLINE bool edgeref_is_init(const EdgeFaceRef *edge_ref)
+BLI_INLINE bool edgeref_is_init(const EdgeFaceRef &edge_ref)
 {
-  return !((edge_ref->p1 == 0) && (edge_ref->p2 == 0));
+  return !((edge_ref.p1 == 0) && (edge_ref.p2 == 0));
 }
 
 /**
@@ -57,7 +57,7 @@ BLI_INLINE bool edgeref_is_init(const EdgeFaceRef *edge_ref)
  * \param face_normals: Precalculated face normals.
  * \param r_vert_nors: Return vert normals.
  */
-static void mesh_calc_hq_normal(Mesh *mesh,
+static void mesh_calc_hq_normal(const Mesh &mesh,
                                 const Span<float3> face_normals,
                                 float (*r_vert_nors)[3],
 #ifdef USE_NONMANIFOLD_WORKAROUND
@@ -65,10 +65,10 @@ static void mesh_calc_hq_normal(Mesh *mesh,
 #endif
 )
 {
-  const int verts_num = mesh->verts_num;
-  const Span<int2> edges = mesh->edges();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const int verts_num = mesh.verts_num;
+  const Span<int2> edges = mesh.edges();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_edges = mesh.corner_edges();
 
   {
     EdgeFaceRef *edge_ref_array = MEM_new_array_zeroed<EdgeFaceRef>(edges.size(), __func__);
@@ -80,7 +80,7 @@ static void mesh_calc_hq_normal(Mesh *mesh,
       for (const int edge_i : corner_edges.slice(faces[i])) {
         /* --- add edge ref to face --- */
         edge_ref = &edge_ref_array[edge_i];
-        if (!edgeref_is_init(edge_ref)) {
+        if (!edgeref_is_init(*edge_ref)) {
           edge_ref->p1 = i;
           edge_ref->p2 = -1;
         }
@@ -105,7 +105,7 @@ static void mesh_calc_hq_normal(Mesh *mesh,
     {
       /* Get the edge vert indices, and edge value (the face indices that use it) */
 
-      if (edgeref_is_init(edge_ref) && (edge_ref->p1 != -1)) {
+      if (edgeref_is_init(*edge_ref) && (edge_ref->p1 != -1)) {
         if (edge_ref->p2 != -1) {
           /* We have 2 faces using this edge, calculate the edges normal
            * using the angle between the 2 faces as a weighting */
@@ -132,7 +132,7 @@ static void mesh_calc_hq_normal(Mesh *mesh,
   }
 
   /* normalize vertex normals and assign */
-  const Span<float3> vert_normals = mesh->vert_normals_true();
+  const Span<float3> vert_normals = mesh.vert_normals_true();
   for (int i = 0; i < verts_num; i++) {
     if (normalize_v3(r_vert_nors[i]) == 0.0f) {
       copy_v3_v3(r_vert_nors[i], vert_normals[i]);
@@ -147,21 +147,21 @@ static void mesh_calc_hq_normal(Mesh *mesh,
  * \{ */
 
 /* NOLINTNEXTLINE: readability-function-size */
-Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
+Mesh &MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContext &ctx, Mesh &mesh)
 {
   Mesh *result;
-  const SolidifyModifierData *smd = reinterpret_cast<SolidifyModifierData *>(md);
+  const SolidifyModifierData &smd = *reinterpret_cast<SolidifyModifierData *>(md);
 
-  const uint verts_num = uint(mesh->verts_num);
-  const uint edges_num = uint(mesh->edges_num);
-  const uint faces_num = uint(mesh->faces_num);
-  const uint loops_num = uint(mesh->corners_num);
+  const uint verts_num = uint(mesh.verts_num);
+  const uint edges_num = uint(mesh.edges_num);
+  const uint faces_num = uint(mesh.faces_num);
+  const uint loops_num = uint(mesh.corners_num);
   uint newLoops = 0, newPolys = 0, newEdges = 0, newVerts = 0, rimVerts = 0;
 
   /* Only use material offsets if we have 2 or more materials. */
-  const short mat_nr_max = ctx->object->totcol > 1 ? ctx->object->totcol - 1 : 0;
-  const short mat_ofs = mat_nr_max ? smd->mat_ofs : 0;
-  const short mat_ofs_rim = mat_nr_max ? smd->mat_ofs_rim : 0;
+  const short mat_nr_max = ctx.object->totcol > 1 ? ctx.object->totcol - 1 : 0;
+  const short mat_ofs = mat_nr_max ? smd.mat_ofs : 0;
+  const short mat_ofs_rim = mat_nr_max ? smd.mat_ofs_rim : 0;
 
   /* use for edges */
   /* Over-allocate new_vert_arr, old_vert_arr. */
@@ -179,47 +179,47 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   float (*vert_nors)[3] = nullptr;
   Span<float3> face_normals;
 
-  const bool need_face_normals = (smd->flag & MOD_SOLIDIFY_NORMAL_CALC) ||
-                                 (smd->flag & MOD_SOLIDIFY_EVEN) ||
-                                 (smd->flag & MOD_SOLIDIFY_OFFSET_ANGLE_CLAMP) ||
-                                 (smd->bevel_convex != 0);
+  const bool need_face_normals = (smd.flag & MOD_SOLIDIFY_NORMAL_CALC) ||
+                                 (smd.flag & MOD_SOLIDIFY_EVEN) ||
+                                 (smd.flag & MOD_SOLIDIFY_OFFSET_ANGLE_CLAMP) ||
+                                 (smd.bevel_convex != 0);
 
-  const float ofs_orig = -(((-smd->offset_fac + 1.0f) * 0.5f) * smd->offset);
-  const float ofs_new = smd->offset + ofs_orig;
-  const float offset_fac_vg = smd->offset_fac_vg;
-  const float offset_fac_vg_inv = 1.0f - smd->offset_fac_vg;
-  const float bevel_convex = smd->bevel_convex;
-  const bool do_flip = (smd->flag & MOD_SOLIDIFY_FLIP) != 0;
-  const bool do_clamp = (smd->offset_clamp != 0.0f);
-  const bool do_angle_clamp = do_clamp && (smd->flag & MOD_SOLIDIFY_OFFSET_ANGLE_CLAMP) != 0;
+  const float ofs_orig = -(((-smd.offset_fac + 1.0f) * 0.5f) * smd.offset);
+  const float ofs_new = smd.offset + ofs_orig;
+  const float offset_fac_vg = smd.offset_fac_vg;
+  const float offset_fac_vg_inv = 1.0f - smd.offset_fac_vg;
+  const float bevel_convex = smd.bevel_convex;
+  const bool do_flip = (smd.flag & MOD_SOLIDIFY_FLIP) != 0;
+  const bool do_clamp = (smd.offset_clamp != 0.0f);
+  const bool do_angle_clamp = do_clamp && (smd.flag & MOD_SOLIDIFY_OFFSET_ANGLE_CLAMP) != 0;
   const bool do_bevel_convex = bevel_convex != 0.0f;
-  const bool do_rim = (smd->flag & MOD_SOLIDIFY_RIM) != 0;
-  const bool do_shell = !(do_rim && (smd->flag & MOD_SOLIDIFY_NOSHELL) != 0);
+  const bool do_rim = (smd.flag & MOD_SOLIDIFY_RIM) != 0;
+  const bool do_shell = !(do_rim && (smd.flag & MOD_SOLIDIFY_NOSHELL) != 0);
 
   /* weights */
   const MDeformVert *dvert;
-  const bool defgrp_invert = (smd->flag & MOD_SOLIDIFY_VGROUP_INV) != 0;
+  const bool defgrp_invert = (smd.flag & MOD_SOLIDIFY_VGROUP_INV) != 0;
   int defgrp_index;
-  const int shell_defgrp_index = BKE_id_defgroup_name_index(&mesh->id, smd->shell_defgrp_name);
-  const int rim_defgrp_index = BKE_id_defgroup_name_index(&mesh->id, smd->rim_defgrp_name);
+  const int shell_defgrp_index = BKE_id_defgroup_name_index(&mesh.id, smd.shell_defgrp_name);
+  const int rim_defgrp_index = BKE_id_defgroup_name_index(&mesh.id, smd.rim_defgrp_name);
 
   /* array size is doubled in case of using a shell */
   const uint stride = do_shell ? 2 : 1;
 
-  const Span<float3> vert_normals = mesh->vert_normals_true();
+  const Span<float3> vert_normals = mesh.vert_normals_true();
 
-  MOD_get_vgroup(ctx->object, mesh, smd->defgrp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ctx.object, &mesh, smd.defgrp_name, &dvert, defgrp_index);
 
-  const Span<float3> orig_vert_positions = mesh->vert_positions();
-  const Span<int2> orig_edges = mesh->edges();
-  const OffsetIndices orig_faces = mesh->faces();
-  const Span<int> orig_corner_verts = mesh->corner_verts();
-  const Span<int> orig_corner_edges = mesh->corner_edges();
-  const bke::AttributeAccessor orig_attributes = mesh->attributes();
+  const Span<float3> orig_vert_positions = mesh.vert_positions();
+  const Span<int2> orig_edges = mesh.edges();
+  const OffsetIndices orig_faces = mesh.faces();
+  const Span<int> orig_corner_verts = mesh.corner_verts();
+  const Span<int> orig_corner_edges = mesh.corner_edges();
+  const bke::AttributeAccessor orig_attributes = mesh.attributes();
 
   if (need_face_normals) {
     /* calculate only face normals */
-    face_normals = mesh->face_normals_true();
+    face_normals = mesh.face_normals_true();
   }
 
   STACK_INIT(new_vert_arr, verts_num * 2);
@@ -311,10 +311,10 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   }
 
 #ifdef USE_NONMANIFOLD_WORKAROUND
-  BLI_bitmap *edge_tmp_tag = BLI_BITMAP_NEW(mesh->edges_num, __func__);
+  BLI_bitmap *edge_tmp_tag = BLI_BITMAP_NEW(mesh.edges_num, __func__);
 #endif
 
-  if (smd->flag & MOD_SOLIDIFY_NORMAL_CALC) {
+  if (smd.flag & MOD_SOLIDIFY_NORMAL_CALC) {
     vert_nors = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
     mesh_calc_hq_normal(mesh,
                         face_normals,
@@ -326,11 +326,11 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
     );
   }
 
-  result = BKE_mesh_new_nomain_from_template(mesh,
-                                             int((verts_num * stride) + newVerts),
-                                             int((edges_num * stride) + newEdges + rimVerts),
-                                             int((faces_num * stride) + newPolys),
-                                             int((loops_num * stride) + newLoops));
+  result = &BKE_mesh_new_nomain_from_template(mesh,
+                                              int((verts_num * stride) + newVerts),
+                                              int((edges_num * stride) + newEdges + rimVerts),
+                                              int((faces_num * stride) + newPolys),
+                                              int((loops_num * stride) + newLoops));
 
   MutableSpan<float3> vert_positions = result->vert_positions_for_write();
   MutableSpan<int2> edges = result->edges_for_write();
@@ -339,10 +339,10 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   MutableSpan<int> corner_edges = result->corner_edges_for_write();
   bke::MutableAttributeAccessor result_attributes = result->attributes_for_write();
 
-  bke::LegacyMeshInterpolator vert_interp(*mesh, *result, bke::AttrDomain::Point);
-  bke::LegacyMeshInterpolator edge_interp(*mesh, *result, bke::AttrDomain::Edge);
-  bke::LegacyMeshInterpolator face_interp(*mesh, *result, bke::AttrDomain::Face);
-  bke::LegacyMeshInterpolator corner_interp(*mesh, *result, bke::AttrDomain::Corner);
+  bke::LegacyMeshInterpolator vert_interp(mesh, *result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator edge_interp(mesh, *result, bke::AttrDomain::Edge);
+  bke::LegacyMeshInterpolator face_interp(mesh, *result, bke::AttrDomain::Face);
+  bke::LegacyMeshInterpolator corner_interp(mesh, *result, bke::AttrDomain::Corner);
 
   if (do_shell) {
     vert_interp.copy(0, 0, int(verts_num));
@@ -360,9 +360,9 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
 
     face_interp.copy(0, 0, int(faces_num));
     face_interp.copy(0, int(faces_num), int(faces_num));
-    face_offsets.take_front(faces_num).copy_from(mesh->face_offsets().drop_back(1));
+    face_offsets.take_front(faces_num).copy_from(mesh.face_offsets().drop_back(1));
     for (const int i : orig_faces.index_range()) {
-      face_offsets[faces_num + i] = orig_faces[i].start() + mesh->corners_num;
+      face_offsets[faces_num + i] = orig_faces[i].start() + mesh.corners_num;
     }
   }
   else {
@@ -393,7 +393,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
     /* will be created later */
     corner_interp.copy(0, 0, int(loops_num));
     face_interp.copy(0, 0, int(faces_num));
-    face_offsets.take_front(faces_num).copy_from(mesh->face_offsets().drop_back(1));
+    face_offsets.take_front(faces_num).copy_from(mesh.face_offsets().drop_back(1));
   }
 
   const VArraySpan orig_vert_bweight = *orig_attributes.lookup<float>("bevel_weight_vert",
@@ -432,7 +432,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   /* flip normals */
 
   if (do_shell) {
-    for (const int64_t i : IndexRange(mesh->faces_num)) {
+    for (const int64_t i : IndexRange(mesh.faces_num)) {
       const IndexRange face = orig_faces[i];
       const int loop_end = face.size() - 1;
       int e;
@@ -440,10 +440,10 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
 
       /* reverses the loop direction (corner verts as well as custom-data)
        * Corner edges also need to be corrected too, done in a separate loop below. */
-      const int corner_2 = face.start() + mesh->corners_num;
+      const int corner_2 = face.start() + mesh.corners_num;
 #if 0
       for (j = 0; j < face.size(); j++) {
-        corner_interp.copy(face.start() + j, face.start() + (loop_end - j) + mesh->corners_num, 1);
+        corner_interp.copy(face.start() + j, face.start() + (loop_end - j) + mesh.corners_num, 1);
       }
 #else
       /* slightly more involved, keep the first vertex the same for the copy,
@@ -451,7 +451,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
       j = 0;
       for (int j_prev = loop_end; j < face.size(); j_prev = j++) {
         corner_interp.copy(
-            face.start() + j, face.start() + (loop_end - j_prev) + mesh->corners_num, 1);
+            face.start() + j, face.start() + (loop_end - j_prev) + mesh.corners_num, 1);
       }
 #endif
 
@@ -478,14 +478,14 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   }
 
   /* NOTE: copied vertex layers don't have flipped normals yet. do this after applying offset. */
-  if ((smd->flag & MOD_SOLIDIFY_EVEN) == 0) {
+  if ((smd.flag & MOD_SOLIDIFY_EVEN) == 0) {
     /* no even thickness, very simple */
     float ofs_new_vgroup;
 
     /* for clamping */
     float *vert_lens = nullptr;
     float *vert_angs = nullptr;
-    const float offset = fabsf(smd->offset) * smd->offset_clamp;
+    const float offset = fabsf(smd.offset) * smd.offset_clamp;
     const float offset_sq = offset * offset;
 
     /* for bevel weight */
@@ -704,7 +704,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   }
   else {
 #ifdef USE_NONMANIFOLD_WORKAROUND
-    const bool check_non_manifold = (smd->flag & MOD_SOLIDIFY_NORMAL_CALC) != 0;
+    const bool check_non_manifold = (smd.flag & MOD_SOLIDIFY_NORMAL_CALC) != 0;
 #endif
     float *vert_angles = MEM_new_array_zeroed<float>(2 * verts_num, "mod_solid_pair"); /* 2 in 1 */
     float *vert_accum = vert_angles + verts_num;
@@ -866,8 +866,8 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
     }
 
     if (do_clamp) {
-      const float clamp_fac = 1 + (do_angle_clamp ? fabsf(smd->offset_fac) : 0);
-      const float offset = fabsf(smd->offset) * smd->offset_clamp * clamp_fac;
+      const float clamp_fac = 1 + (do_angle_clamp ? fabsf(smd.offset_fac) : 0);
+      const float offset = fabsf(smd.offset) * smd.offset_clamp * clamp_fac;
       if (offset > FLT_EPSILON) {
         float *vert_lens_sq = MEM_new_array_uninitialized<float>(verts_num, "vert_lens_sq");
         const float offset_sq = offset * offset;
@@ -1001,9 +1001,9 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   if (do_rim) {
     uint i;
 
-    const float crease_rim = smd->crease_rim;
-    const float crease_outer = smd->crease_outer;
-    const float crease_inner = smd->crease_inner;
+    const float crease_rim = smd.crease_rim;
+    const float crease_outer = smd.crease_outer;
+    const float crease_inner = smd.crease_inner;
 
     int *origindex_edge;
     int *orig_ed;
@@ -1017,7 +1017,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
 
     /* add faces & edges */
     origindex_edge = static_cast<int *>(
-        CustomData_get_layer_for_write(&result->edge_data, CD_ORIGINDEX, result->edges_num));
+        CustomData_get_layer_for_write(result->edge_data, CD_ORIGINDEX, result->edges_num));
     orig_ed = (origindex_edge) ? &origindex_edge[(edges_num * stride) + newEdges] : nullptr;
     /* Start after copied edges. */
     int new_edge_index = int(edges_num * stride + newEdges);
@@ -1116,16 +1116,16 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
       }
       if (result_edge_crease && crease_outer) {
         /* crease += crease_outer; without wrapping */
-        float *cr = &(result_edge_crease.span[eidx]);
-        float tcr = *cr + crease_outer;
-        *cr = tcr > 1.0f ? 1.0f : tcr;
+        float &cr = (result_edge_crease.span[eidx]);
+        float tcr = cr + crease_outer;
+        cr = tcr > 1.0f ? 1.0f : tcr;
       }
 
       if (result_edge_crease && crease_inner) {
         /* crease += crease_inner; without wrapping */
-        float *cr = &(result_edge_crease.span[edges_num + (do_shell ? eidx : i)]);
-        float tcr = *cr + crease_inner;
-        *cr = tcr > 1.0f ? 1.0f : tcr;
+        float &cr = (result_edge_crease.span[edges_num + (do_shell ? eidx : i)]);
+        float tcr = cr + crease_inner;
+        cr = tcr > 1.0f ? 1.0f : tcr;
       }
 
       new_face_index++;
@@ -1147,7 +1147,7 @@ Mesh *MOD_solidify_extrude_modifyMesh(ModifierData *md, const ModifierEvalContex
   result_edge_bweight.finish();
   dst_material_index.finish();
 
-  return result;
+  return *result;
 }
 
 /** \} */

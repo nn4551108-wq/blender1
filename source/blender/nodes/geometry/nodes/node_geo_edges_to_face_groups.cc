@@ -26,7 +26,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 }
 
 /** Join all unique unordered combinations of indices. */
-static void join_indices(AtomicDisjointSet &set, const Span<int> indices)
+static void join_indices(const AtomicDisjointSet &set, const Span<int> indices)
 {
   for (const int i : indices.index_range().drop_back(1)) {
     set.join(indices[i], indices[i + 1]);
@@ -99,7 +99,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeEdgesToFaceGroups"_ustr, GEO_NODE_EDGES_TO_FACE_GROUPS);
+  geo_node_type_base(ntype, "GeometryNodeEdgesToFaceGroups"_ustr, GEO_NODE_EDGES_TO_FACE_GROUPS);
   ntype.ui_name = "Edges to Face Groups";
   ntype.ui_description = "Group faces into regions surrounded by the selected boundary edges";
   ntype.enum_name_legacy = "EDGES_TO_FACE_GROUPS";

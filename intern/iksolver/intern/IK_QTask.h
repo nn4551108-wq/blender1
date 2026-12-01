@@ -125,9 +125,11 @@ class IK_QCenterOfMassTask : public IK_QTask {
   }
 
  private:
-  double ComputeTotalMass(const IK_QSegment *segment);
-  Vector3d ComputeCenter(const IK_QSegment *segment);
-  void JacobianSegment(IK_QJacobian &jacobian, Vector3d &center, const IK_QSegment *segment);
+  double ComputeTotalMass(const IK_QSegment &segment) const;
+  Vector3d ComputeCenter(const IK_QSegment &segment) const;
+  void JacobianSegment(IK_QJacobian &jacobian,
+                       const Vector3d &center,
+                       const IK_QSegment &segment) const;
 
   Vector3d m_goal_center;
   double m_total_mass_inv;

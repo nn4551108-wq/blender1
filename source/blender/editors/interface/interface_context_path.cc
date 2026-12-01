@@ -34,14 +34,14 @@ void context_path_add_generic(Vector<ContextPathItem> &path,
 
   PointerRNA rna_ptr = RNA_pointer_create_discrete(nullptr, &rna_type, ptr);
   char name_buf[128], *name;
-  name = RNA_struct_name_get_alloc(&rna_ptr, name_buf, nullptr);
+  name = RNA_struct_name_get_alloc(rna_ptr, name_buf, nullptr);
 
   /* Use a blank icon by default to check whether to retrieve it automatically from the type. */
   const BIFIconID icon = icon_override == ICON_NONE ? RNA_struct_ui_icon(rna_ptr.type) :
                                                       icon_override;
 
   if (&rna_type == RNA_NodeTree) {
-    ID *id = static_cast<ID *>(ptr);
+    const ID *id = static_cast<ID *>(ptr);
     path.append({name, icon, ID_REAL_USERS(id), handle_func, menu_func, menu_arg});
   }
   else {
@@ -71,12 +71,12 @@ void template_breadcrumbs(Layout &layout, Span<ContextPathItem> context_path)
     if (context_path[i].handle_func) {
       /* Pull-down adds more left padding to icons, making them misaligned with label icons. */
       sub_row.emboss_set(EmbossType::Pulldown);
-      but = sub_row.button(name.c_str(), icon, context_path[i].handle_func);
+      but = &sub_row.button(name.c_str(), icon, context_path[i].handle_func);
     }
     else {
-      but = uiItemL_ex(&sub_row, name.c_str(), icon, false, false);
+      but = &uiItemL_ex(sub_row, name.c_str(), icon, false, false);
     }
-    button_icon_indicator_number_set(but, context_path[i].icon_indicator_number);
+    button_icon_indicator_number_set(*but, context_path[i].icon_indicator_number);
 
     if (context_path[i].menu_func) {
       sub_row.emboss_set(EmbossType::Pulldown);

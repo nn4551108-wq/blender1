@@ -123,11 +123,11 @@ static void action_copy_data(Main * /*bmain*/,
                              const ID *id_src,
                              const int flag)
 {
-  bAction *dna_action_dst = reinterpret_cast<bAction *>(id_dst);
-  animrig::Action &action_dst = dna_action_dst->wrap();
+  bAction &dna_action_dst = *reinterpret_cast<bAction *>(id_dst);
+  animrig::Action &action_dst = dna_action_dst.wrap();
 
-  const bAction *dna_action_src = reinterpret_cast<const bAction *>(id_src);
-  const animrig::Action &action_src = dna_action_src->wrap();
+  const bAction &dna_action_src = *reinterpret_cast<const bAction *>(id_src);
+  const animrig::Action &action_src = dna_action_src.wrap();
 
   bActionGroup *group_dst, *group_src;
   FCurve *fcurve_dst, *fcurve_src;
@@ -177,7 +177,7 @@ static void action_copy_data(Main * /*bmain*/,
   action_dst.layer_array = MEM_new_array_zeroed<ActionLayer *>(action_src.layer_array_num,
                                                                __func__);
   for (int i : action_src.layers().index_range()) {
-    action_dst.layer_array[i] = action_src.layer(i)->duplicate_with_shallow_strip_copies(__func__);
+    action_dst.layer_array[i] = &action_src.layer(i).duplicate_with_shallow_strip_copies(__func__);
   }
 
   /* Strip data. */
@@ -191,14 +191,14 @@ static void action_copy_data(Main * /*bmain*/,
   /* Slots. */
   action_dst.slot_array = MEM_new_array_zeroed<ActionSlot *>(action_src.slot_array_num, __func__);
   for (int i : action_src.slots().index_range()) {
-    action_dst.slot_array[i] = MEM_new<animrig::Slot>(__func__, *action_src.slot(i));
+    action_dst.slot_array[i] = MEM_new<animrig::Slot>(__func__, action_src.slot(i));
   }
 
   if (flag & LIB_ID_COPY_NO_PREVIEW) {
     action_dst.preview = nullptr;
   }
   else {
-    BKE_previewimg_id_copy(&action_dst.id, &action_src.id);
+    BKE_previewimg_id_copy(action_dst.id, &action_src.id);
   }
 }
 
@@ -208,21 +208,21 @@ static void action_free_data(ID *id)
   animrig::Action &action = reinterpret_cast<bAction *>(id)->wrap();
 
   /* Free keyframe data. */
-  for (animrig::StripKeyframeData *keyframe_data : action.strip_keyframe_data()) {
+  for (const animrig::StripKeyframeData *keyframe_data : action.strip_keyframe_data()) {
     MEM_delete(keyframe_data);
   }
   MEM_SAFE_DELETE(action.strip_keyframe_data_array);
   action.strip_keyframe_data_array_num = 0;
 
   /* Free layers. */
-  for (animrig::Layer *layer : action.layers()) {
+  for (const animrig::Layer *layer : action.layers()) {
     MEM_delete(layer);
   }
   MEM_SAFE_DELETE(action.layer_array);
   action.layer_array_num = 0;
 
   /* Free slots. */
-  for (animrig::Slot *slot : action.slots()) {
+  for (const animrig::Slot *slot : action.slots()) {
     MEM_delete(slot);
   }
   MEM_SAFE_DELETE(action.slot_array);
@@ -260,7 +260,7 @@ static void action_foreach_id(ID *id, LibraryForeachIDData *data)
 
   /* Note that `bmain` can be `nullptr`. An example is in
    * `deg_eval_copy_on_write.cc`, function `deg_expand_eval_copy_datablock`. */
-  Main *bmain = BKE_lib_query_foreachid_process_main_get(data);
+  Main *bmain = BKE_lib_query_foreachid_process_main_get(*data);
 
   /* This function should not rebuild the slot user map, because that in turn loops over all IDs.
    * It is really up to the caller to ensure things are clean when the slot user pointers should be
@@ -274,15 +274,15 @@ static void action_foreach_id(ID *id, LibraryForeachIDData *data)
 #ifndef NDEBUG
     /* IDWALK_NO_ORIG_POINTERS_ACCESS should only be set when reading from blend files, and at that
      * time the is_action_slot_to_id_map_dirty flag should be set already. */
-    const bool may_access_pointers = (BKE_lib_query_foreachid_process_flags_get(data) &
+    const bool may_access_pointers = (BKE_lib_query_foreachid_process_flags_get(*data) &
                                       IDWALK_NO_ORIG_POINTERS_ACCESS) == 0;
     BLI_assert(may_access_pointers);
 #endif
 
     bool should_invalidate = false;
-    for (animrig::Slot *slot : action.slots()) {
+    for (const animrig::Slot *slot : action.slots()) {
       for (ID *&slot_user : slot->runtime_users()) {
-        ID *const old_pointer = slot_user;
+        const ID *const old_pointer = slot_user;
 
         const bool is_embedded = (id->flag & ID_FLAG_EMBEDDED_DATA);
         BKE_LIB_FOREACHID_PROCESS_ID(data,
@@ -298,7 +298,7 @@ static void action_foreach_id(ID *id, LibraryForeachIDData *data)
         should_invalidate |= (slot_user != old_pointer);
       }
       for (ID *&slot_owner : slot->runtime_owners()) {
-        ID *const old_pointer = slot_owner;
+        const ID *const old_pointer = slot_owner;
         BKE_LIB_FOREACHID_PROCESS_ID(data, slot_owner, idwalk_flags);
         should_invalidate |= (slot_owner != old_pointer);
       }
@@ -309,7 +309,7 @@ static void action_foreach_id(ID *id, LibraryForeachIDData *data)
     }
 
 #ifndef NDEBUG
-    const LibraryForeachIDFlag flag = BKE_lib_query_foreachid_process_flags_get(data);
+    const LibraryForeachIDFlag flag = BKE_lib_query_foreachid_process_flags_get(*data);
     const bool is_readonly = flag & IDWALK_READONLY;
     if (is_readonly) {
       BLI_assert_msg(!should_invalidate,
@@ -326,14 +326,14 @@ static void action_foreach_id(ID *id, LibraryForeachIDData *data)
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, marker.camera, IDWALK_CB_NOP);
     BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(
         data, IDP_foreach_property(marker.prop, IDP_TYPE_FILTER_ID, [&](IDProperty *prop) {
-          BKE_lib_query_idpropertiesForeachIDLink_callback(prop, data);
+          BKE_lib_query_idpropertiesForeachIDLink_callback(*prop, data);
         }));
   }
 }
 
-static void write_channelbag(BlendWriter *writer, animrig::Channelbag &channelbag)
+static void write_channelbag(BlendWriter &writer, animrig::Channelbag &channelbag)
 {
-  writer->write_struct_cast<ActionChannelbag>(
+  writer.write_struct_cast<ActionChannelbag>(
       &channelbag, [](BlendStructWriter<ActionChannelbag> &struct_writer) {
         ActionChannelbag &shallow_bag = struct_writer.shallow_data;
         if (shallow_bag.group_array_num == 0) {
@@ -345,28 +345,28 @@ static void write_channelbag(BlendWriter *writer, animrig::Channelbag &channelba
       });
 
   Span<bActionGroup *> groups = channelbag.channel_groups();
-  writer->write_pointer_array(groups.size(), groups.data());
+  writer.write_pointer_array(groups.size(), groups.data());
   for (const bActionGroup *group : groups) {
-    writer->write_struct(group);
+    writer.write_struct(group);
   }
 
   Span<FCurve *> fcurves = channelbag.fcurves();
-  writer->write_pointer_array(fcurves.size(), fcurves.data());
+  writer.write_pointer_array(fcurves.size(), fcurves.data());
   for (FCurve *fcurve : fcurves) {
-    writer->write_struct(fcurve, [](BlendStructWriter<FCurve> &struct_writer) {
+    writer.write_struct(fcurve, [](BlendStructWriter<FCurve> &struct_writer) {
       struct_writer.shallow_data.runtime = nullptr;
     });
-    BKE_fcurve_blend_write_data(writer, fcurve);
+    BKE_fcurve_blend_write_data(writer, *fcurve);
   }
 }
 
-static void write_strip_keyframe_data(BlendWriter *writer,
+static void write_strip_keyframe_data(BlendWriter &writer,
                                       animrig::StripKeyframeData &strip_keyframe_data)
 {
-  writer->write_struct_cast<ActionStripKeyframeData>(&strip_keyframe_data);
+  writer.write_struct_cast<ActionStripKeyframeData>(&strip_keyframe_data);
 
   auto channelbags = strip_keyframe_data.channelbags();
-  writer->write_pointer_array(channelbags.size(), channelbags.data());
+  writer.write_pointer_array(channelbags.size(), channelbags.data());
 
   for (animrig::Channelbag *channelbag : channelbags) {
     write_channelbag(writer, *channelbag);
@@ -374,39 +374,39 @@ static void write_strip_keyframe_data(BlendWriter *writer,
 }
 
 static void write_strip_keyframe_data_array(
-    BlendWriter *writer, Span<animrig::StripKeyframeData *> strip_keyframe_data_array)
+    BlendWriter &writer, Span<animrig::StripKeyframeData *> strip_keyframe_data_array)
 {
-  writer->write_pointer_array(strip_keyframe_data_array.size(), strip_keyframe_data_array.data());
+  writer.write_pointer_array(strip_keyframe_data_array.size(), strip_keyframe_data_array.data());
 
   for (animrig::StripKeyframeData *keyframe_data : strip_keyframe_data_array) {
     write_strip_keyframe_data(writer, *keyframe_data);
   }
 }
 
-static void write_strips(BlendWriter *writer, Span<animrig::Strip *> strips)
+static void write_strips(BlendWriter &writer, Span<animrig::Strip *> strips)
 {
-  writer->write_pointer_array(strips.size(), strips.data());
+  writer.write_pointer_array(strips.size(), strips.data());
 
-  for (animrig::Strip *strip : strips) {
-    writer->write_struct_cast<ActionStrip>(strip);
+  for (const animrig::Strip *strip : strips) {
+    writer.write_struct_cast<ActionStrip>(strip);
   }
 }
 
-static void write_layers(BlendWriter *writer, Span<animrig::Layer *> layers)
+static void write_layers(BlendWriter &writer, Span<animrig::Layer *> layers)
 {
-  writer->write_pointer_array(layers.size(), layers.data());
+  writer.write_pointer_array(layers.size(), layers.data());
 
   for (animrig::Layer *layer : layers) {
-    writer->write_struct_cast<ActionLayer>(layer);
+    writer.write_struct_cast<ActionLayer>(layer);
     write_strips(writer, layer->strips());
   }
 }
 
-static void write_slots(BlendWriter *writer, Span<animrig::Slot *> slots)
+static void write_slots(BlendWriter &writer, Span<animrig::Slot *> slots)
 {
-  writer->write_pointer_array(slots.size(), slots.data());
-  for (animrig::Slot *slot : slots) {
-    writer->write_struct_cast<ActionSlot>(slot, [](BlendStructWriter<ActionSlot> &struct_writer) {
+  writer.write_pointer_array(slots.size(), slots.data());
+  for (const animrig::Slot *slot : slots) {
+    writer.write_struct_cast<ActionSlot>(slot, [](BlendStructWriter<ActionSlot> &struct_writer) {
       struct_writer.shallow_data.runtime = nullptr;
     });
   }
@@ -528,7 +528,7 @@ static void action_blend_write(BlendWriter *writer, ID *id, const void *id_addre
     BLI_assert_msg(action.curves.is_empty(), "Layered Action should not have legacy data");
     BLI_assert_msg(action.groups.is_empty(), "Layered Action should not have legacy data");
 
-    const animrig::Slot &first_slot = *action.slot(0);
+    const animrig::Slot &first_slot = action.slot(0);
 
     /* The forward-compat animation data we write is for IDs of the type that
      * the first slot is intended for. Therefore, the Action should have that
@@ -556,12 +556,12 @@ static void action_blend_write(BlendWriter *writer, ID *id, const void *id_addre
   }
 
   writer->write_id_struct(id_address, static_cast<const bAction *>(&action));
-  BKE_id_blend_write(writer, &action.id);
+  BKE_id_blend_write(*writer, action.id);
 
   /* Write layered Action data. */
-  write_strip_keyframe_data_array(writer, action.strip_keyframe_data());
-  write_layers(writer, action.layers());
-  write_slots(writer, action.slots());
+  write_strip_keyframe_data_array(*writer, action.strip_keyframe_data());
+  write_layers(*writer, action.layers());
+  write_slots(*writer, action.slots());
 
   if (do_write_forward_compat) {
     /* Set the idroot back to 'unspecified', as it always should be for layered
@@ -585,20 +585,20 @@ static void action_blend_write(BlendWriter *writer, ID *id, const void *id_addre
   }
 
   /* Write legacy F-Curves & Groups. */
-  BKE_fcurve_blend_write_listbase(writer, &action.curves);
-  for (bActionGroup &grp : action.groups) {
+  BKE_fcurve_blend_write_listbase(*writer, action.curves);
+  for (const bActionGroup &grp : action.groups) {
     writer->write_struct(&grp);
   }
 
-  BKE_time_markers_blend_write(writer, action.markers);
+  BKE_time_markers_blend_write(*writer, action.markers);
 
-  BKE_previewimg_blend_write(writer, action.preview);
+  BKE_previewimg_blend_write(*writer, action.preview);
 }
 
-static void read_channelbag(BlendDataReader *reader, animrig::Channelbag &channelbag)
+static void read_channelbag(BlendDataReader &reader, animrig::Channelbag &channelbag)
 {
   BLO_read_pointer_array_and_validate_size(
-      reader, &channelbag.group_array, &channelbag.group_array_num);
+      &reader, &channelbag.group_array, &channelbag.group_array_num);
   for (int i = 0; i < channelbag.group_array_num; i++) {
     BLO_read_struct(reader, bActionGroup, &channelbag.group_array[i]);
     channelbag.group_array[i]->channelbag = &channelbag;
@@ -610,42 +610,42 @@ static void read_channelbag(BlendDataReader *reader, animrig::Channelbag &channe
   }
 
   BLO_read_pointer_array_and_validate_size(
-      reader, &channelbag.fcurve_array, &channelbag.fcurve_array_num);
+      &reader, &channelbag.fcurve_array, &channelbag.fcurve_array_num);
   for (int i = 0; i < channelbag.fcurve_array_num; i++) {
     BLO_read_struct(reader, FCurve, &channelbag.fcurve_array[i]);
-    FCurve *fcurve = channelbag.fcurve_array[i];
+    FCurve &fcurve = *channelbag.fcurve_array[i];
 
     /* Clear the prev/next pointers set by the forward compatibility code in
      * action_blend_write(). */
-    fcurve->prev = nullptr;
-    fcurve->next = nullptr;
+    fcurve.prev = nullptr;
+    fcurve.next = nullptr;
 
     BKE_fcurve_blend_read_data(reader, fcurve);
   }
 }
 
-static void read_strip_keyframe_data(BlendDataReader *reader,
+static void read_strip_keyframe_data(BlendDataReader &reader,
                                      animrig::StripKeyframeData &strip_keyframe_data)
 {
   BLO_read_pointer_array_and_validate_size(
-      reader, &strip_keyframe_data.channelbag_array, &strip_keyframe_data.channelbag_array_num);
+      &reader, &strip_keyframe_data.channelbag_array, &strip_keyframe_data.channelbag_array_num);
 
   for (int i = 0; i < strip_keyframe_data.channelbag_array_num; i++) {
     BLO_read_struct(reader, ActionChannelbag, &strip_keyframe_data.channelbag_array[i]);
-    ActionChannelbag *channelbag = strip_keyframe_data.channelbag_array[i];
-    read_channelbag(reader, channelbag->wrap());
+    ActionChannelbag &channelbag = *strip_keyframe_data.channelbag_array[i];
+    read_channelbag(reader, channelbag.wrap());
   }
 }
 
-static void read_strip_keyframe_data_array(BlendDataReader *reader, animrig::Action &action)
+static void read_strip_keyframe_data_array(BlendDataReader &reader, animrig::Action &action)
 {
   BLO_read_pointer_array_and_validate_size(
-      reader, &action.strip_keyframe_data_array, &action.strip_keyframe_data_array_num);
+      &reader, &action.strip_keyframe_data_array, &action.strip_keyframe_data_array_num);
 
   for (int i = 0; i < action.strip_keyframe_data_array_num; i++) {
     BLO_read_struct(reader, ActionStripKeyframeData, &action.strip_keyframe_data_array[i]);
-    ActionStripKeyframeData *keyframe_data = action.strip_keyframe_data_array[i];
-    read_strip_keyframe_data(reader, keyframe_data->wrap());
+    ActionStripKeyframeData &keyframe_data = *action.strip_keyframe_data_array[i];
+    read_strip_keyframe_data(reader, keyframe_data.wrap());
   }
 }
 
@@ -654,12 +654,12 @@ static void read_layers(BlendDataReader *reader, animrig::Action &action)
   BLO_read_pointer_array_and_validate_size(reader, &action.layer_array, &action.layer_array_num);
 
   for (int layer_idx = 0; layer_idx < action.layer_array_num; layer_idx++) {
-    BLO_read_struct(reader, ActionLayer, &action.layer_array[layer_idx]);
-    ActionLayer *layer = action.layer_array[layer_idx];
+    BLO_read_struct(*reader, ActionLayer, &action.layer_array[layer_idx]);
+    ActionLayer &layer = *action.layer_array[layer_idx];
 
-    BLO_read_pointer_array_and_validate_size(reader, &layer->strip_array, &layer->strip_array_num);
-    for (int strip_idx = 0; strip_idx < layer->strip_array_num; strip_idx++) {
-      BLO_read_struct(reader, ActionStrip, &layer->strip_array[strip_idx]);
+    BLO_read_pointer_array_and_validate_size(reader, &layer.strip_array, &layer.strip_array_num);
+    for (int strip_idx = 0; strip_idx < layer.strip_array_num; strip_idx++) {
+      BLO_read_struct(*reader, ActionStrip, &layer.strip_array[strip_idx]);
 
       /* This if statement and the code in it is only for a transitional period
        * while we land #126559 and for a while after, to prevent crashes for
@@ -668,17 +668,17 @@ static void read_layers(BlendDataReader *reader, animrig::Action &action)
        * At the very least, if you're reading this and slotted actions are
        * already in an official release of Blender then this code is no longer
        * relevant and can be deleted. */
-      if (layer->strip_array[strip_idx] == nullptr) {
-        layer->strip_array[strip_idx] = &animrig::Strip::create(action,
-                                                                animrig::Strip::Type::Keyframe);
+      if (layer.strip_array[strip_idx] == nullptr) {
+        layer.strip_array[strip_idx] = &animrig::Strip::create(action,
+                                                               animrig::Strip::Type::Keyframe);
       }
     }
   }
 }
 
-static void read_slots(BlendDataReader *reader, animrig::Action &action)
+static void read_slots(BlendDataReader &reader, animrig::Action &action)
 {
-  BLO_read_pointer_array_and_validate_size(reader, &action.slot_array, &action.slot_array_num);
+  BLO_read_pointer_array_and_validate_size(&reader, &action.slot_array, &action.slot_array_num);
 
   for (int i = 0; i < action.slot_array_num; i++) {
     BLO_read_struct(reader, ActionSlot, &action.slot_array[i]);
@@ -702,9 +702,9 @@ static void action_blend_read_data(BlendDataReader *reader, ID *id)
    * switching (careful, only the two least significant bytes of the int32 must be swapped back
    * here, since this value is actually an int16). */
 
-  read_strip_keyframe_data_array(reader, action);
+  read_strip_keyframe_data_array(*reader, action);
   read_layers(reader, action);
-  read_slots(reader, action);
+  read_slots(*reader, action);
 
   if (animrig::versioning::action_is_layered(action)) {
     /* Clear the forward-compatible storage (see action_blend_write_data()). */
@@ -719,23 +719,23 @@ static void action_blend_read_data(BlendDataReader *reader, ID *id)
   }
   else {
     /* Read legacy data. */
-    BLO_read_struct_list(reader, FCurve, &action.curves);
-    BLO_read_struct_list(reader, bActionGroup, &action.groups);
+    BLO_read_struct_list(reader, FCurve, action.curves);
+    BLO_read_struct_list(reader, bActionGroup, action.groups);
 
-    BKE_fcurve_blend_read_data_listbase(reader, &action.curves);
+    BKE_fcurve_blend_read_data_listbase(*reader, action.curves);
 
     for (bActionGroup &agrp : action.groups) {
-      BLO_read_struct(reader, FCurve, &agrp.channels.first_);
-      BLO_read_struct(reader, FCurve, &agrp.channels.last_);
+      BLO_read_struct(*reader, FCurve, &agrp.channels.first_);
+      BLO_read_struct(*reader, FCurve, &agrp.channels.last_);
     }
   }
 
-  BKE_time_markers_blend_read(reader, action.markers);
+  BKE_time_markers_blend_read(*reader, action.markers);
 
   /* End of reading legacy data. */
 
-  BLO_read_struct(reader, PreviewImage, &action.preview);
-  BKE_previewimg_blend_read(reader, action.preview);
+  BLO_read_struct(*reader, PreviewImage, &action.preview);
+  BKE_previewimg_blend_read(*reader, action.preview);
 }
 
 static IDProperty *action_asset_type_property(const bAction *action)
@@ -746,11 +746,11 @@ static IDProperty *action_asset_type_property(const bAction *action)
 
 static void action_asset_metadata_ensure(void *asset_ptr, AssetMetaData *asset_data)
 {
-  bAction *action = static_cast<bAction *>(asset_ptr);
-  BLI_assert(GS(action->id.name) == ID_AC);
+  bAction &action = *static_cast<bAction *>(asset_ptr);
+  BLI_assert(GS(action.id.name) == ID_AC);
 
-  IDProperty *action_type = action_asset_type_property(action);
-  BKE_asset_metadata_idprop_ensure(asset_data, action_type);
+  IDProperty *action_type = action_asset_type_property(&action);
+  BKE_asset_metadata_idprop_ensure(*asset_data, action_type);
 }
 
 static AssetTypeInfo AssetType_AC = {
@@ -813,45 +813,45 @@ bAction *BKE_action_add(Main *bmain, const char name[])
 
 /* *************** Action Groups *************** */
 
-void action_group_colors_sync(bActionGroup *grp)
+void action_group_colors_sync(bActionGroup &grp)
 {
   /* Only do color copying if using a custom color (i.e. not default color). */
-  if (!grp->customCol) {
+  if (!grp.customCol) {
     return;
   }
-  if (grp->customCol > 0) {
+  if (grp.customCol > 0) {
     /* Copy theme colors on-to group's custom color in case user tries to edit color. */
-    const bTheme *btheme = U.themes.first();
-    const ThemeWireColor *col_set = &btheme->tarm[(grp->customCol - 1)];
+    const bTheme &btheme = *U.themes.first();
+    const ThemeWireColor *col_set = &btheme.tarm[(grp.customCol - 1)];
 
-    memcpy(&grp->cs, col_set, sizeof(ThemeWireColor));
+    memcpy(&grp.cs, col_set, sizeof(ThemeWireColor));
   }
   else {
     /* Init custom color with a generic/placeholder color set if
      * no previous theme color was used that we can just keep using.
      */
-    if (grp->cs.solid[0] == 0) {
+    if (grp.cs.solid[0] == 0) {
       /* define for setting colors in theme below */
-      rgba_uchar_args_set(grp->cs.solid, 0xff, 0x00, 0x00, 255);
-      rgba_uchar_args_set(grp->cs.select, 0x81, 0xe6, 0x14, 255);
-      rgba_uchar_args_set(grp->cs.active, 0x18, 0xb6, 0xe0, 255);
+      rgba_uchar_args_set(grp.cs.solid, 0xff, 0x00, 0x00, 255);
+      rgba_uchar_args_set(grp.cs.select, 0x81, 0xe6, 0x14, 255);
+      rgba_uchar_args_set(grp.cs.active, 0x18, 0xb6, 0xe0, 255);
     }
   }
 }
 
-void action_group_colors_set_from_posebone(bActionGroup *grp, const bke::PChanBoneConst pchanbone)
+void action_group_colors_set_from_posebone(bActionGroup &grp, const bke::PChanBoneConst pchanbone)
 {
   BLI_assert_msg(pchanbone.pchan,
                  "cannot 'set action group colors from posebone' without a posebone");
   const BoneColor &color = animrig::ANIM_bonecolor_posebone_get(pchanbone);
-  action_group_colors_set(grp, &color);
+  action_group_colors_set(grp, color);
 }
 
-void action_group_colors_set(bActionGroup *grp, const BoneColor *color)
+void action_group_colors_set(bActionGroup &grp, const BoneColor &color)
 {
-  const animrig::BoneColor &bone_color = color->wrap();
+  const animrig::BoneColor &bone_color = color.wrap();
 
-  grp->customCol = int(bone_color.palette_index);
+  grp.customCol = int(bone_color.palette_index);
 
   const ThemeWireColor *effective_color = bone_color.effective_color();
   if (effective_color) {
@@ -859,7 +859,7 @@ void action_group_colors_set(bActionGroup *grp, const BoneColor *color)
      * color. This is why the effective color is always written to it, and why
      * the above action_group_colors_sync() function exists: it needs to update
      * grp->cs in case the theme changes. */
-    memcpy(&grp->cs, effective_color, sizeof(grp->cs));
+    memcpy(&grp.cs, effective_color, sizeof(grp.cs));
   }
 }
 
@@ -888,33 +888,33 @@ const Bone *bPoseChannel::bone_get(const Object &owner) const
 {
   BLI_assert(owner.type == OB_ARMATURE);
   BLI_assert(GS(owner.data->name) == ID_AR);
-  bArmature *armature = id_cast<bArmature *>(owner.data);
+  const bArmature &armature = *id_cast<bArmature *>(owner.data);
 
   /* Check that the Object's pose bone index generation counter is the same as the Armature's, and
    * rebuild when necessary. */
   BKE_pose_ensure_bone_indices(owner);
 
-  return this->bone_get(*armature);
+  return this->bone_get(armature);
 }
 
 Bone *bPoseChannel::bone_get(bArmature &armature)
 {
-  const bPoseChannel *const_this = this;
-  const Bone *const_bone = const_this->bone_get(armature);
+  const bPoseChannel &const_this = *this;
+  const Bone *const_bone = const_this.bone_get(armature);
   return const_cast<Bone *>(const_bone);
 }
 Bone *bPoseChannel::bone_get(Object &owner)
 {
-  const bPoseChannel *const_this = this;
-  const Bone *const_bone = const_this->bone_get(owner);
+  const bPoseChannel &const_this = *this;
+  const Bone *const_bone = const_this.bone_get(owner);
   return const_cast<Bone *>(const_bone);
 }
 
 /** \} */
 
-void BKE_pose_channel_session_uid_generate(bPoseChannel *pchan)
+void BKE_pose_channel_session_uid_generate(bPoseChannel &pchan)
 {
-  pchan->runtime.session_uid = BLI_session_uid_generate();
+  pchan.runtime.session_uid = BLI_session_uid_generate();
 }
 
 bPoseChannel *BKE_pose_channel_find_name(const bPose *pose, const char *name)
@@ -952,7 +952,7 @@ bPoseChannel *BKE_pose_channel_ensure(bPose *pose, const char *name)
   /* If not, create it and add it */
   chan = MEM_new<bPoseChannel>("verifyPoseChannel");
 
-  BKE_pose_channel_session_uid_generate(chan);
+  BKE_pose_channel_session_uid_generate(*chan);
 
   STRNCPY_UTF8(chan->name, name);
 
@@ -963,7 +963,7 @@ bPoseChannel *BKE_pose_channel_ensure(bPose *pose, const char *name)
 
   /* init vars to prevent math errors */
   unit_qt(chan->quat);
-  unit_axis_angle(chan->rotAxis, &chan->rotAngle);
+  unit_axis_angle(chan->rotAxis, chan->rotAngle);
   chan->scale[0] = chan->scale[1] = chan->scale[2] = 1.0f;
 
   copy_v3_fl(chan->scale_in, 1.0f);
@@ -986,12 +986,12 @@ bPoseChannel *BKE_pose_channel_ensure(bPose *pose, const char *name)
 }
 
 #ifndef NDEBUG
-bool BKE_pose_channels_is_valid(const bPose *pose)
+bool BKE_pose_channels_is_valid(const bPose &pose)
 {
-  if (!pose->runtime->chanhash.is_empty()) {
-    bPoseChannel *pchan;
-    for (pchan = pose->chanbase.first(); pchan; pchan = pchan->next) {
-      bPoseChannel *const *found = pose->runtime->chanhash.lookup_ptr(pchan->name);
+  if (!pose.runtime->chanhash.is_empty()) {
+    const bPoseChannel *pchan;
+    for (pchan = pose.chanbase.first(); pchan; pchan = pchan->next) {
+      bPoseChannel *const *found = pose.runtime->chanhash.lookup_ptr(pchan->name);
       if (!found || *found != pchan) {
         return false;
       }
@@ -1003,10 +1003,10 @@ bool BKE_pose_channels_is_valid(const bPose *pose)
 
 #endif
 
-bool BKE_pose_is_bonecoll_visible(const bArmature *arm, const bPoseChannel *pchan)
+bool BKE_pose_is_bonecoll_visible(const bArmature &arm, const bPoseChannel &pchan)
 {
-  const Bone *bone = pchan->bone_get(*arm);
-  return bone && ANIM_bone_in_visible_collection(arm, bone);
+  const Bone *bone = pchan.bone_get(arm);
+  return bone && ANIM_bone_in_visible_collection(&arm, *bone);
 }
 
 bPoseChannel *BKE_pose_channel_active(Object *ob, const bool check_bonecoll)
@@ -1014,7 +1014,7 @@ bPoseChannel *BKE_pose_channel_active(Object *ob, const bool check_bonecoll)
   if (!ob || !ob->data || ob->type != OB_ARMATURE) {
     return nullptr;
   }
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  const bArmature *arm = id_cast<bArmature *>(ob->data);
   if (ELEM(nullptr, ob->pose, arm)) {
     return nullptr;
   }
@@ -1023,7 +1023,7 @@ bPoseChannel *BKE_pose_channel_active(Object *ob, const bool check_bonecoll)
   for (bPoseChannel &pchan : ob->pose->chanbase) {
     const Bone *bone = pchan.bone_get(*ob);
     if (bone && bone == arm->act_bone) {
-      if (!check_bonecoll || ANIM_bone_in_visible_collection(arm, bone)) {
+      if (!check_bonecoll || ANIM_bone_in_visible_collection(arm, *bone)) {
         return &pchan;
       }
     }
@@ -1039,7 +1039,7 @@ bPoseChannel *BKE_pose_channel_active_if_bonecoll_visible(Object *ob)
 
 bPoseChannel *BKE_pose_channel_active_or_first_selected(Object *ob)
 {
-  bArmature *arm = id_cast<bArmature *>((ob) ? ob->data : nullptr);
+  const bArmature *arm = id_cast<bArmature *>((ob) ? ob->data : nullptr);
 
   if (ELEM(nullptr, ob, ob->pose, arm)) {
     return nullptr;
@@ -1051,7 +1051,7 @@ bPoseChannel *BKE_pose_channel_active_or_first_selected(Object *ob)
   }
 
   for (bPoseChannel &pchan : ob->pose->chanbase) {
-    Bone *bone = pchan.bone_get(*ob);
+    const Bone *bone = pchan.bone_get(*ob);
     if (bone != nullptr) {
       if (animrig::bone_is_selected(arm, {&pchan, bone})) {
         return &pchan;
@@ -1074,7 +1074,7 @@ bPoseChannel *BKE_pose_channel_get_mirrored(const bPose *pose, const char *name)
   return nullptr;
 }
 
-const char *BKE_pose_ikparam_get_name(bPose *pose)
+const char *BKE_pose_ikparam_get_name(const bPose *pose)
 {
   if (pose) {
     switch (pose->iksolver) {
@@ -1125,7 +1125,7 @@ void BKE_pose_copy_data_ex(bPose **dst,
     }
 
     if ((flag & LIB_ID_CREATE_NO_MAIN) == 0) {
-      BKE_pose_channel_session_uid_generate(&pchan);
+      BKE_pose_channel_session_uid_generate(pchan);
     }
 
     /* warning, O(n2) here, if done without the hash, but these are rarely used features. */
@@ -1141,7 +1141,7 @@ void BKE_pose_copy_data_ex(bPose **dst,
 
     if (copy_constraints) {
       /* #BKE_constraints_copy nullptr's `listb` */
-      BKE_constraints_copy_ex(&listb, &pchan.constraints, flag, true);
+      BKE_constraints_copy_ex(listb, pchan.constraints, flag, true);
 
       pchan.constraints = listb;
 
@@ -1151,10 +1151,10 @@ void BKE_pose_copy_data_ex(bPose **dst,
     }
 
     if (pchan.prop) {
-      pchan.prop = IDP_CopyProperty_ex(pchan.prop, flag);
+      pchan.prop = &IDP_CopyProperty_ex(pchan.prop, flag);
     }
     if (pchan.system_properties) {
-      pchan.system_properties = IDP_CopyProperty_ex(pchan.system_properties, flag);
+      pchan.system_properties = &IDP_CopyProperty_ex(pchan.system_properties, flag);
     }
 
     pchan.draw_data = nullptr; /* Drawing cache, no need to copy. */
@@ -1208,15 +1208,15 @@ static bool pose_channel_in_IK_chain(Object *ob, bPoseChannel *pchan, int level)
    * since all constraints with CONSTRAINT_IK_AUTO are active */
   for (bConstraint &con : pchan->constraints) {
     if (con.type == CONSTRAINT_TYPE_KINEMATIC) {
-      bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
-      if ((data->rootbone == 0) || (data->rootbone > level)) {
-        if ((data->flag & CONSTRAINT_IK_AUTO) == 0) {
+      const bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
+      if ((data.rootbone == 0) || (data.rootbone > level)) {
+        if ((data.flag & CONSTRAINT_IK_AUTO) == 0) {
           return true;
         }
       }
     }
   }
-  for (Bone &bone : pchan->bone_get(*ob)->childbase) {
+  for (const Bone &bone : pchan->bone_get(*ob)->childbase) {
     pchan = BKE_pose_channel_find_name(ob->pose, bone.name);
     if (pchan && pose_channel_in_IK_chain(ob, pchan, level + 1)) {
       return true;
@@ -1230,9 +1230,9 @@ bool BKE_pose_channel_in_IK_chain(Object *ob, bPoseChannel *pchan)
   return pose_channel_in_IK_chain(ob, pchan, 0);
 }
 
-static bool transform_follows_custom_tx(const bArmature *arm, const bPoseChannel *pchan)
+static bool transform_follows_custom_tx(const bArmature &arm, const bPoseChannel *pchan)
 {
-  if (arm->flag & ARM_NO_CUSTOM) {
+  if (arm.flag & ARM_NO_CUSTOM) {
     return false;
   }
 
@@ -1243,7 +1243,7 @@ static bool transform_follows_custom_tx(const bArmature *arm, const bPoseChannel
   return pchan->flag & POSE_TRANSFORM_AT_CUSTOM_TX;
 }
 
-void BKE_pose_channel_transform_orientation(const bArmature *arm,
+void BKE_pose_channel_transform_orientation(const bArmature &arm,
                                             const bPoseChannel *pose_bone,
                                             float r_pose_orientation[3][3])
 {
@@ -1254,20 +1254,20 @@ void BKE_pose_channel_transform_orientation(const bArmature *arm,
 
   BLI_assert(pose_bone->custom_tx);
 
-  const bPoseChannel *custom_tx_bone = pose_bone->custom_tx;
-  copy_m3_m4(r_pose_orientation, custom_tx_bone->pose_mat);
+  const bPoseChannel &custom_tx_bone = *pose_bone->custom_tx;
+  copy_m3_m4(r_pose_orientation, custom_tx_bone.pose_mat);
 }
 
-void BKE_pose_channel_transform_location(const bArmature *arm,
-                                         const bPoseChannel *pose_bone,
+void BKE_pose_channel_transform_location(const bArmature &arm,
+                                         const bPoseChannel &pose_bone,
                                          float r_pose_space_pivot[3])
 {
-  if (!transform_follows_custom_tx(arm, pose_bone)) {
-    copy_v3_v3(r_pose_space_pivot, pose_bone->pose_mat[3]);
+  if (!transform_follows_custom_tx(arm, &pose_bone)) {
+    copy_v3_v3(r_pose_space_pivot, pose_bone.pose_mat[3]);
     return;
   }
 
-  copy_v3_v3(r_pose_space_pivot, pose_bone->custom_tx->pose_mat[3]);
+  copy_v3_v3(r_pose_space_pivot, pose_bone.custom_tx->pose_mat[3]);
 }
 
 void BKE_pose_channels_hash_ensure(bPose *pose)
@@ -1284,9 +1284,9 @@ void BKE_pose_channels_hash_free(bPose *pose)
   pose->runtime->chanhash.clear();
 }
 
-static void pose_channels_remove_internal_links(Object *ob, bPoseChannel *unlinked_pchan)
+static void pose_channels_remove_internal_links(Object &ob, const bPoseChannel *unlinked_pchan)
 {
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
     if (pchan.bbone_prev == unlinked_pchan) {
       pchan.bbone_prev = nullptr;
     }
@@ -1313,7 +1313,7 @@ void BKE_pose_channels_remove(Object *ob,
       if (filter_fn(pchan->name, user_data)) {
         /* Bone itself is being removed */
         BKE_pose_channel_free(pchan);
-        pose_channels_remove_internal_links(ob, pchan);
+        pose_channels_remove_internal_links(*ob, pchan);
         if (!ob->pose->runtime->chanhash.is_empty()) {
           ob->pose->runtime->chanhash.remove(pchan->name);
         }
@@ -1323,7 +1323,7 @@ void BKE_pose_channels_remove(Object *ob,
         /* Maybe something the bone references is being removed instead? */
         for (bConstraint &con : pchan->constraints) {
           ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
-          if (BKE_constraint_targets_get(&con, &targets)) {
+          if (BKE_constraint_targets_get(&con, targets)) {
             for (bConstraintTarget &ct : targets) {
               if (ct.tar == ob) {
                 if (ct.subtarget[0]) {
@@ -1335,7 +1335,7 @@ void BKE_pose_channels_remove(Object *ob,
               }
             }
 
-            BKE_constraint_targets_flush(&con, &targets, false);
+            BKE_constraint_targets_flush(&con, targets, false);
           }
         }
 
@@ -1374,7 +1374,7 @@ void BKE_pose_channel_free_ex(bPoseChannel *pchan, bool do_id_user)
     pchan->mpath = nullptr;
   }
 
-  BKE_constraints_free_ex(&pchan->constraints, do_id_user);
+  BKE_constraints_free_ex(pchan->constraints, do_id_user);
 
   if (pchan->prop) {
     IDP_FreeProperty_ex(pchan->prop, do_id_user);
@@ -1485,74 +1485,74 @@ void BKE_pose_free(bPose *pose)
   BKE_pose_free_ex(pose, true);
 }
 
-void BKE_pose_channel_copy_data(bPoseChannel *pchan, const bPoseChannel *pchan_from)
+void BKE_pose_channel_copy_data(bPoseChannel &pchan, const bPoseChannel &pchan_from)
 {
   /* copy transform locks */
-  pchan->protectflag = pchan_from->protectflag;
+  pchan.protectflag = pchan_from.protectflag;
 
   /* copy rotation mode */
-  pchan->rotmode = pchan_from->rotmode;
+  pchan.rotmode = pchan_from.rotmode;
 
   /* copy bone group */
-  pchan->agrp_index = pchan_from->agrp_index;
+  pchan.agrp_index = pchan_from.agrp_index;
 
   /* IK (DOF) settings. */
-  pchan->ikflag = pchan_from->ikflag;
-  copy_v3_v3(pchan->limitmin, pchan_from->limitmin);
-  copy_v3_v3(pchan->limitmax, pchan_from->limitmax);
-  copy_v3_v3(pchan->stiffness, pchan_from->stiffness);
-  pchan->ikstretch = pchan_from->ikstretch;
-  pchan->ikrotweight = pchan_from->ikrotweight;
-  pchan->iklinweight = pchan_from->iklinweight;
+  pchan.ikflag = pchan_from.ikflag;
+  copy_v3_v3(pchan.limitmin, pchan_from.limitmin);
+  copy_v3_v3(pchan.limitmax, pchan_from.limitmax);
+  copy_v3_v3(pchan.stiffness, pchan_from.stiffness);
+  pchan.ikstretch = pchan_from.ikstretch;
+  pchan.ikrotweight = pchan_from.ikrotweight;
+  pchan.iklinweight = pchan_from.iklinweight;
 
   /* bbone settings (typically not animated) */
-  pchan->bbone_next = pchan_from->bbone_next;
-  pchan->bbone_prev = pchan_from->bbone_prev;
+  pchan.bbone_next = pchan_from.bbone_next;
+  pchan.bbone_prev = pchan_from.bbone_prev;
 
   /* constraints */
-  BKE_constraints_copy(&pchan->constraints, &pchan_from->constraints, true);
+  BKE_constraints_copy(pchan.constraints, pchan_from.constraints, true);
 
   /* id-properties */
-  if (pchan->prop) {
+  if (pchan.prop) {
     /* Unlikely, but possible that it exists. */
-    IDP_FreeProperty(pchan->prop);
-    pchan->prop = nullptr;
+    IDP_FreeProperty(pchan.prop);
+    pchan.prop = nullptr;
   }
-  if (pchan_from->prop) {
-    pchan->prop = IDP_CopyProperty(pchan_from->prop);
+  if (pchan_from.prop) {
+    pchan.prop = &IDP_CopyProperty(pchan_from.prop);
   }
-  if (pchan->system_properties) {
+  if (pchan.system_properties) {
     /* Unlikely, but possible that it exists. */
-    IDP_FreeProperty(pchan->system_properties);
-    pchan->system_properties = nullptr;
+    IDP_FreeProperty(pchan.system_properties);
+    pchan.system_properties = nullptr;
   }
-  if (pchan_from->system_properties) {
-    pchan->system_properties = IDP_CopyProperty(pchan_from->system_properties);
+  if (pchan_from.system_properties) {
+    pchan.system_properties = &IDP_CopyProperty(pchan_from.system_properties);
   }
 
   /* custom shape */
-  pchan->custom = pchan_from->custom;
-  if (pchan->custom) {
-    id_us_plus(&pchan->custom->id);
+  pchan.custom = pchan_from.custom;
+  if (pchan.custom) {
+    id_us_plus(&pchan.custom->id);
   }
-  copy_v3_v3(pchan->custom_scale_xyz, pchan_from->custom_scale_xyz);
-  copy_v3_v3(pchan->custom_translation, pchan_from->custom_translation);
-  copy_v3_v3(pchan->custom_rotation_euler, pchan_from->custom_rotation_euler);
-  pchan->custom_shape_wire_width = pchan_from->custom_shape_wire_width;
+  copy_v3_v3(pchan.custom_scale_xyz, pchan_from.custom_scale_xyz);
+  copy_v3_v3(pchan.custom_translation, pchan_from.custom_translation);
+  copy_v3_v3(pchan.custom_rotation_euler, pchan_from.custom_rotation_euler);
+  pchan.custom_shape_wire_width = pchan_from.custom_shape_wire_width;
 
-  pchan->color.palette_index = pchan_from->color.palette_index;
-  copy_v4_v4_uchar(pchan->color.custom.active, pchan_from->color.custom.active);
-  copy_v4_v4_uchar(pchan->color.custom.select, pchan_from->color.custom.select);
-  copy_v4_v4_uchar(pchan->color.custom.solid, pchan_from->color.custom.solid);
-  pchan->color.custom.flag = pchan_from->color.custom.flag;
+  pchan.color.palette_index = pchan_from.color.palette_index;
+  copy_v4_v4_uchar(pchan.color.custom.active, pchan_from.color.custom.active);
+  copy_v4_v4_uchar(pchan.color.custom.select, pchan_from.color.custom.select);
+  copy_v4_v4_uchar(pchan.color.custom.solid, pchan_from.color.custom.solid);
+  pchan.color.custom.flag = pchan_from.color.custom.flag;
 
-  pchan->drawflag = pchan_from->drawflag;
+  pchan.drawflag = pchan_from.drawflag;
 }
 
 void BKE_pose_update_constraint_flags(Object &pose_ob)
 {
-  bPose *pose = pose_ob.pose;
-  pose->flag &= ~POSE_CONSTRAINTS_TIMEDEPEND;
+  bPose &pose = *pose_ob.pose;
+  pose.flag &= ~POSE_CONSTRAINTS_TIMEDEPEND;
 
   for (bPoseChannel &pchan : pose_ob.pose->chanbase) {
     pchan.constflag = ePchan_ConstFlag{};
@@ -1562,28 +1562,27 @@ void BKE_pose_update_constraint_flags(Object &pose_ob)
 
       switch (con.type) {
         case CONSTRAINT_TYPE_KINEMATIC: {
-          bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
+          bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
 
           pchan.constflag |= PCHAN_HAS_IK;
 
-          if (data->tar == nullptr || (data->tar->type == OB_ARMATURE && data->subtarget[0] == 0))
-          {
+          if (data.tar == nullptr || (data.tar->type == OB_ARMATURE && data.subtarget[0] == 0)) {
             pchan.constflag |= PCHAN_HAS_NO_TARGET;
           }
 
-          bPoseChannel *chain_tip = (data->flag & CONSTRAINT_IK_TIP) ? &pchan : pchan.parent;
+          bPoseChannel *chain_tip = (data.flag & CONSTRAINT_IK_TIP) ? &pchan : pchan.parent;
 
           /* negative rootbone = recalc rootbone index. used in do_versions */
-          if (data->rootbone < 0) {
-            data->rootbone = 0;
+          if (data.rootbone < 0) {
+            data.rootbone = 0;
 
             /* TODO(Sybren): call the yet-to-be-written 'assert the bone indices are up to date'
              * function. This walk uses the armature bone hierarchy (via parbone->parent) rather
              * than the pose channel hierarchy, which is only safe when the pose is consistent
              * with the armature. The assert function will make that precondition explicit. */
-            Bone *parbone = chain_tip->bone_get(pose_ob);
+            const Bone *parbone = chain_tip->bone_get(pose_ob);
             while (parbone) {
-              data->rootbone++;
+              data.rootbone++;
               if ((parbone->flag & BONE_CONNECTED) == 0) {
                 break;
               }
@@ -1594,7 +1593,7 @@ void BKE_pose_update_constraint_flags(Object &pose_ob)
           /* Mark the pose bones in the IK chain as influenced by it. */
           {
             bPoseChannel *chain_bone = chain_tip;
-            for (short index = 0; chain_bone && (data->rootbone == 0 || index < data->rootbone);
+            for (short index = 0; chain_bone && (data.rootbone == 0 || index < data.rootbone);
                  index++)
             {
               chain_bone->constflag |= PCHAN_INFLUENCED_BY_IK;
@@ -1605,13 +1604,13 @@ void BKE_pose_update_constraint_flags(Object &pose_ob)
         }
 
         case CONSTRAINT_TYPE_FOLLOWPATH: {
-          bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con.data);
+          const bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(con.data);
 
           /* if we have a valid target, make sure that this will get updated on frame-change
            * (needed for when there is no anim-data for this pose)
            */
-          if ((data->tar) && (data->tar->type == OB_CURVES_LEGACY)) {
-            pose->flag |= POSE_CONSTRAINTS_TIMEDEPEND;
+          if ((data.tar) && (data.tar->type == OB_CURVES_LEGACY)) {
+            pose.flag |= POSE_CONSTRAINTS_TIMEDEPEND;
           }
           break;
         }
@@ -1626,7 +1625,7 @@ void BKE_pose_update_constraint_flags(Object &pose_ob)
     }
   }
 
-  pose->flag &= ~POSE_CONSTRAINTS_NEED_UPDATE_FLAGS;
+  pose.flag &= ~POSE_CONSTRAINTS_NEED_UPDATE_FLAGS;
 }
 
 void BKE_pose_tag_update_constraint_flags(bPose *pose)
@@ -1636,7 +1635,7 @@ void BKE_pose_tag_update_constraint_flags(bPose *pose)
 
 /* ************************** Bone Groups ************************** */
 
-bActionGroup *BKE_pose_add_group(bPose *pose, const char *name)
+bActionGroup &BKE_pose_add_group(bPose *pose, const char *name)
 {
   bActionGroup *grp;
 
@@ -1651,7 +1650,7 @@ bActionGroup *BKE_pose_add_group(bPose *pose, const char *name)
 
   pose->active_group = pose->agroups.count();
 
-  return grp;
+  return *grp;
 }
 
 void BKE_pose_remove_group(bPose *pose, bActionGroup *grp, const int index)
@@ -1723,7 +1722,7 @@ void BKE_pose_rest(Object &pose_ob, bool selected_bones_only)
     zero_v3(pchan.loc);
     zero_v3(pchan.eul);
     unit_qt(pchan.quat);
-    unit_axis_angle(pchan.rotAxis, &pchan.rotAngle);
+    unit_axis_angle(pchan.rotAxis, pchan.rotAngle);
     pchan.scale[0] = pchan.scale[1] = pchan.scale[2] = 1.0f;
 
     pchan.roll1 = pchan.roll2 = 0.0f;
@@ -1780,7 +1779,7 @@ bool BKE_pose_copy_result(bPose *to, bPose *from)
     return false;
   }
 
-  for (bPoseChannel &pchanfrom : from->chanbase) {
+  for (const bPoseChannel &pchanfrom : from->chanbase) {
     bPoseChannel *pchanto = BKE_pose_channel_find_name(to, pchanfrom.name);
     if (pchanto != nullptr) {
       BKE_pose_copy_pchan_result(pchanto, &pchanfrom);
@@ -1804,22 +1803,22 @@ void what_does_obaction(Object *ob,
                         bAction *act,
                         const int32_t action_slot_handle,
                         const char groupname[],
-                        const AnimationEvalContext *anim_eval_context)
+                        const AnimationEvalContext &anim_eval_context)
 {
   using namespace blender::animrig;
   BLI_assert(act);
 
-  bActionGroup *agrp = nullptr;
+  const bActionGroup *agrp = nullptr;
   if (groupname && groupname[0]) {
     /* Find the named channel group. */
     Action &action = act->wrap();
-    Channelbag *cbag = channelbag_for_action_slot(action, action_slot_handle);
+    const Channelbag *cbag = channelbag_for_action_slot(action, action_slot_handle);
     agrp = cbag ? cbag->channel_group_find(groupname) : nullptr;
   }
 
   /* clear workob */
   bke::ObjectRuntime workob_runtime;
-  BKE_object_workob_clear(workob);
+  BKE_object_workob_clear(*workob);
   workob->runtime = &workob_runtime;
 
   /* init workob */
@@ -1870,7 +1869,7 @@ void what_does_obaction(Object *ob,
     PointerRNA id_ptr = RNA_id_pointer_create(&workob->id);
 
     /* execute action for this group only */
-    animsys_evaluate_action_group(&id_ptr, act, agrp, anim_eval_context);
+    animsys_evaluate_action_group(id_ptr, act, agrp, &anim_eval_context);
   }
   else {
     AnimData adt = {nullptr};
@@ -1899,14 +1898,14 @@ void BKE_pose_check_uids_unique_and_report(const bPose *pose)
 
   Set<SessionUID> used_uids;
 
-  for (bPoseChannel &pchan : pose->chanbase) {
-    const SessionUID *session_uid = &pchan.runtime.session_uid;
-    if (!session_uid->is_generated()) {
+  for (const bPoseChannel &pchan : pose->chanbase) {
+    const SessionUID &session_uid = pchan.runtime.session_uid;
+    if (!session_uid.is_generated()) {
       printf("Pose channel %s does not have UID generated.\n", pchan.name);
       continue;
     }
 
-    if (!used_uids.add(*session_uid)) {
+    if (!used_uids.add(session_uid)) {
       printf("Pose channel %s has duplicate UID generated.\n", pchan.name);
       continue;
     }
@@ -1924,15 +1923,15 @@ void BKE_pose_blend_write(BlendWriter *writer, bPose *pose)
     /* Write ID Properties -- and copy this comment EXACTLY for easy finding
      * of library blocks that implement this. */
     if (chan.prop) {
-      IDP_BlendWrite(writer, chan.prop);
+      IDP_BlendWrite(*writer, chan.prop);
     }
     if (chan.system_properties) {
-      IDP_BlendWrite(writer, chan.system_properties);
+      IDP_BlendWrite(*writer, chan.system_properties);
     }
 
-    BKE_constraint_blend_write(writer, &chan.constraints);
+    BKE_constraint_blend_write(*writer, chan.constraints);
 
-    bke::motionpath::blend_write(writer, chan.mpath);
+    bke::motionpath::blend_write(*writer, chan.mpath);
 
     writer->write_struct(&chan, [](BlendStructWriter<bPoseChannel> &struct_writer) {
       struct_writer.shallow_data.runtime = {};
@@ -1940,7 +1939,7 @@ void BKE_pose_blend_write(BlendWriter *writer, bPose *pose)
   }
 
   /* Write groups */
-  for (bActionGroup &grp : pose->agroups) {
+  for (const bActionGroup &grp : pose->agroups) {
     writer->write_struct(&grp);
   }
 
@@ -1958,36 +1957,36 @@ void BKE_pose_blend_write(BlendWriter *writer, bPose *pose)
   });
 }
 
-void BKE_pose_blend_read_data(BlendDataReader *reader, ID *id_owner, bPose *pose)
+void BKE_pose_blend_read_data(BlendDataReader *reader, const ID *id_owner, bPose *pose)
 {
   if (!pose) {
     return;
   }
 
-  BLO_read_struct_list(reader, bPoseChannel, &pose->chanbase);
-  BLO_read_struct_list(reader, bActionGroup, &pose->agroups);
+  BLO_read_struct_list(reader, bPoseChannel, pose->chanbase);
+  BLO_read_struct_list(reader, bActionGroup, pose->agroups);
 
   pose->runtime = MEM_new<bke::bPoseRuntime>(__func__);
 
   for (bPoseChannel &pchan : pose->chanbase) {
     BKE_pose_channel_runtime_reset(&pchan.runtime);
-    BKE_pose_channel_session_uid_generate(&pchan);
+    BKE_pose_channel_session_uid_generate(pchan);
 
-    BLO_read_struct(reader, bPoseChannel, &pchan.parent);
-    BLO_read_struct(reader, bPoseChannel, &pchan.child);
-    BLO_read_struct(reader, bPoseChannel, &pchan.custom_tx);
+    BLO_read_struct(*reader, bPoseChannel, &pchan.parent);
+    BLO_read_struct(*reader, bPoseChannel, &pchan.child);
+    BLO_read_struct(*reader, bPoseChannel, &pchan.custom_tx);
 
-    BLO_read_struct(reader, bPoseChannel, &pchan.bbone_prev);
-    BLO_read_struct(reader, bPoseChannel, &pchan.bbone_next);
+    BLO_read_struct(*reader, bPoseChannel, &pchan.bbone_prev);
+    BLO_read_struct(*reader, bPoseChannel, &pchan.bbone_next);
 
-    BKE_constraint_blend_read_data(reader, id_owner, &pchan.constraints);
+    BKE_constraint_blend_read_data(*reader, id_owner, pchan.constraints);
 
-    BLO_read_struct(reader, IDProperty, &pchan.prop);
+    BLO_read_struct(*reader, IDProperty, &pchan.prop);
     IDP_BlendDataRead(reader, &pchan.prop);
-    BLO_read_struct(reader, IDProperty, &pchan.system_properties);
+    BLO_read_struct(*reader, IDProperty, &pchan.system_properties);
     IDP_BlendDataRead(reader, &pchan.system_properties);
 
-    BLO_read_struct(reader, bMotionPath, &pchan.mpath);
+    BLO_read_struct(*reader, bMotionPath, &pchan.mpath);
     if (pchan.mpath) {
       bke::motionpath::blend_read_data(reader, pchan.mpath);
     }
@@ -2004,7 +2003,7 @@ void BKE_pose_blend_read_data(BlendDataReader *reader, ID *id_owner, bPose *pose
     const char *structname = BKE_pose_ikparam_get_name(pose);
     if (structname) {
       pose->ikparam = static_cast<bItasc *>(
-          BLO_read_struct_by_name_array(reader, structname, 1, pose->ikparam));
+          BLO_read_struct_by_name_array(*reader, structname, 1, pose->ikparam));
     }
     else {
       pose->ikparam = nullptr;
@@ -2018,12 +2017,12 @@ void BKE_pose_blend_read_after_liblink(BlendLibReader *reader, Object *ob, bPose
     return;
   }
 
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  const bArmature *arm = id_cast<bArmature *>(ob->data);
 
   /* Always rebuild to match library changes, except on Undo. */
   bool rebuild = false;
 
-  if (!BLO_read_lib_is_undo(reader)) {
+  if (!BLO_read_lib_is_undo(*reader)) {
     if (ob->id.lib != arm->id.lib) {
       rebuild = true;
     }
@@ -2047,7 +2046,7 @@ void BKE_pose_blend_read_after_liblink(BlendLibReader *reader, Object *ob, bPose
   }
 
   if (rebuild) {
-    Main *bmain = BLO_read_lib_get_main(reader);
+    Main *bmain = BLO_read_lib_get_main(*reader);
     DEG_id_tag_update_ex(
         bmain, &ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
     BKE_pose_tag_recalc(bmain, pose);

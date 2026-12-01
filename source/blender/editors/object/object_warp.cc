@@ -33,7 +33,7 @@ namespace blender::ed::object {
 
 static void object_warp_calc_view_matrix(float r_mat_view[4][4],
                                          float r_center_view[3],
-                                         Object *obedit,
+                                         const Object &obedit,
                                          const float viewmat[4][4],
                                          const float center[3],
                                          const float offset_angle)
@@ -46,24 +46,24 @@ static void object_warp_calc_view_matrix(float r_mat_view[4][4],
   mul_m4_m4m4(viewmat_roll, mat_offset, viewmat);
 
   /* apply the view and the object matrix */
-  mul_m4_m4m4(r_mat_view, viewmat_roll, obedit->object_to_world().ptr());
+  mul_m4_m4m4(r_mat_view, viewmat_roll, obedit.object_to_world().ptr());
 
   /* get the view-space cursor */
   mul_v3_m4v3(r_center_view, viewmat_roll, center);
 }
 
-static void object_warp_transverts_minmax_x(TransVertStore *tvs,
+static void object_warp_transverts_minmax_x(const TransVertStore &tvs,
                                             const float mat_view[4][4],
                                             const float center_view[3],
-                                            float *r_min,
-                                            float *r_max)
+                                            float &r_min,
+                                            float &r_max)
 {
   /* no need to apply translation and cursor offset for every vertex, delay this */
   const float x_ofs = (mat_view[3][0] - center_view[0]);
   float min = FLT_MAX, max = -FLT_MAX;
 
-  TransVert *tv = tvs->transverts;
-  for (int i = 0; i < tvs->transverts_tot; i++, tv++) {
+  const TransVert *tv = tvs.transverts;
+  for (int i = 0; i < tvs.transverts_tot; i++, tv++) {
     float val;
 
     /* Convert object-space to view-space. */
@@ -73,11 +73,11 @@ static void object_warp_transverts_minmax_x(TransVertStore *tvs,
     max = max_ff(max, val);
   }
 
-  *r_min = min + x_ofs;
-  *r_max = max + x_ofs;
+  r_min = min + x_ofs;
+  r_max = max + x_ofs;
 }
 
-static void object_warp_transverts(TransVertStore *tvs,
+static void object_warp_transverts(TransVertStore &tvs,
                                    const float mat_view[4][4],
                                    const float center_view[3],
                                    const float angle_,
@@ -109,8 +109,8 @@ static void object_warp_transverts(TransVertStore *tvs,
     dir_min[1] = dir_max[1];
   }
 
-  tv = tvs->transverts;
-  for (int i = 0; i < tvs->transverts_tot; i++, tv++) {
+  tv = tvs.transverts;
+  for (int i = 0; i < tvs.transverts_tot; i++, tv++) {
     float co[3], co_add[2];
     float val, phi;
 
@@ -161,8 +161,8 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
   const float offset_angle = RNA_float_get(op->ptr, "offset_angle");
 
   TransVertStore tvs = {nullptr};
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *obedit = CTX_data_edit_object(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Object &obedit = *CTX_data_edit_object(C);
 
   /* typically from 'rv3d' and 3d cursor */
   float viewmat[4][4];
@@ -179,8 +179,8 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
   }
 
   if (ED_transverts_check_obedit(obedit)) {
-    const Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-    ED_transverts_create_from_obedit(&tvs, obedit_eval, TM_ALL_JOINTS | TM_SKIP_HANDLES);
+    const Object &obedit_eval = *DEG_get_evaluated(depsgraph, &obedit);
+    ED_transverts_create_from_obedit(tvs, obedit_eval, TM_ALL_JOINTS | TM_SKIP_HANDLES);
   }
   if (tvs.transverts == nullptr) {
     return OPERATOR_CANCELLED;
@@ -190,10 +190,10 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
   {
     PropertyRNA *prop_viewmat = RNA_struct_find_property(op->ptr, "viewmat");
     if (RNA_property_is_set(op->ptr, prop_viewmat)) {
-      RNA_property_float_get_array(op->ptr, prop_viewmat, reinterpret_cast<float *>(viewmat));
+      RNA_property_float_get_array(*op->ptr, prop_viewmat, reinterpret_cast<float *>(viewmat));
     }
     else {
-      RegionView3D *rv3d = CTX_wm_region_view3d(C);
+      const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
 
       if (rv3d) {
         copy_m4_m4(viewmat, rv3d->viewmat);
@@ -210,11 +210,11 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
   {
     PropertyRNA *prop_center = RNA_struct_find_property(op->ptr, "center");
     if (RNA_property_is_set(op->ptr, prop_center)) {
-      RNA_property_float_get_array(op->ptr, prop_center, center);
+      RNA_property_float_get_array(*op->ptr, prop_center, center);
     }
     else {
-      const Scene *scene = CTX_data_scene(C);
-      copy_v3_v3(center, scene->cursor.location);
+      const Scene &scene = *CTX_data_scene(C);
+      copy_v3_v3(center, scene.cursor.location);
 
       RNA_property_float_set_array(op->ptr, prop_center, center);
     }
@@ -233,7 +233,7 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
     }
     else {
       /* handy to set the bounds of the mesh */
-      object_warp_transverts_minmax_x(&tvs, mat_view, center_view, &min, &max);
+      object_warp_transverts_minmax_x(tvs, mat_view, center_view, min, max);
 
       RNA_property_float_set(op->ptr, prop_min, min);
       RNA_property_float_set(op->ptr, prop_max, max);
@@ -245,13 +245,13 @@ static wmOperatorStatus object_warp_verts_exec(bContext *C, wmOperator *op)
   }
 
   if (min != max) {
-    object_warp_transverts(&tvs, mat_view, center_view, warp_angle, min, max);
+    object_warp_transverts(tvs, mat_view, center_view, warp_angle, min, max);
   }
 
-  ED_transverts_update_obedit(&tvs, obedit);
-  ED_transverts_free(&tvs);
+  ED_transverts_update_obedit(tvs, obedit);
+  ED_transverts_free(tvs);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obedit);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &obedit);
 
   return OPERATOR_FINISHED;
 }
@@ -282,7 +282,7 @@ void TRANSFORM_OT_vertex_warp(wmOperatorType *ot)
                        "Amount to warp about the cursor",
                        DEG2RADF(-360.0f),
                        DEG2RADF(360.0f));
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  RNA_def_property_subtype(*prop, PROP_ANGLE);
 
   prop = RNA_def_float(ot->srna,
                        "offset_angle",
@@ -293,7 +293,7 @@ void TRANSFORM_OT_vertex_warp(wmOperatorType *ot)
                        "Angle to use as the basis for warping",
                        DEG2RADF(-360.0f),
                        DEG2RADF(360.0f));
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  RNA_def_property_subtype(*prop, PROP_ANGLE);
 
   prop = RNA_def_float(ot->srna, "min", -1.0f, -FLT_MAX, FLT_MAX, "Min", "", -100.0, 100.0);
   prop = RNA_def_float(ot->srna, "max", 1.0f, -FLT_MAX, FLT_MAX, "Max", "", -100.0, 100.0);

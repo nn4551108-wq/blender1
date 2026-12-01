@@ -45,30 +45,30 @@ namespace blender {
 
 static void workspace_init_data(ID *id)
 {
-  WorkSpace *workspace = id_cast<WorkSpace *>(id);
+  WorkSpace &workspace = *id_cast<WorkSpace *>(id);
 
-  workspace->runtime = MEM_new<bke::WorkSpaceRuntime>(__func__);
+  workspace.runtime = MEM_new<bke::WorkSpaceRuntime>(__func__);
 
-  BKE_asset_library_reference_init_default(&workspace->asset_library_ref);
+  BKE_asset_library_reference_init_default(workspace.asset_library_ref);
 }
 
 static void workspace_free_data(ID *id)
 {
-  WorkSpace *workspace = id_cast<WorkSpace *>(id);
+  WorkSpace &workspace = *id_cast<WorkSpace *>(id);
 
-  BKE_workspace_relations_free(&workspace->hook_layout_relations);
+  BKE_workspace_relations_free(workspace.hook_layout_relations);
 
-  workspace->owner_ids.free_no_destruct();
-  workspace->layouts.free_no_destruct();
+  workspace.owner_ids.free_no_destruct();
+  workspace.layouts.free_no_destruct();
 
-  while (!workspace->tools.is_empty()) {
-    BKE_workspace_tool_remove(workspace, workspace->tools.first());
+  while (!workspace.tools.is_empty()) {
+    BKE_workspace_tool_remove(&workspace, workspace.tools.first());
   }
 
   BKE_workspace_status_clear(workspace);
-  MEM_delete(workspace->runtime);
+  MEM_delete(workspace.runtime);
 
-  BKE_viewer_path_clear(&workspace->viewer_path);
+  BKE_viewer_path_clear(workspace.viewer_path);
 }
 
 static void workspace_copy_data(
@@ -78,83 +78,83 @@ static void workspace_copy_data(
   BLI_assert(!owner_library || owner_library == nullptr);
   UNUSED_VARS_NDEBUG(owner_library);
 
-  WorkSpace *workspace_dst = id_cast<WorkSpace *>(id_dst);
-  const WorkSpace *workspace_src = id_cast<const WorkSpace *>(id_src);
+  WorkSpace &workspace_dst = *id_cast<WorkSpace *>(id_dst);
+  const WorkSpace &workspace_src = *id_cast<const WorkSpace *>(id_src);
 
-  workspace_dst->runtime = MEM_new<bke::WorkSpaceRuntime>(__func__);
-  BKE_asset_library_reference_init_default(&workspace_dst->asset_library_ref);
+  workspace_dst.runtime = MEM_new<bke::WorkSpaceRuntime>(__func__);
+  BKE_asset_library_reference_init_default(workspace_dst.asset_library_ref);
 
-  workspace_dst->flags = workspace_src->flags;
-  workspace_dst->pin_scene = workspace_src->pin_scene;
-  workspace_dst->sequencer_scene = workspace_src->sequencer_scene;
-  workspace_dst->object_mode = workspace_src->object_mode;
-  workspace_dst->order = workspace_src->order;
-  BLI_duplicatelist(&workspace_dst->owner_ids, &workspace_src->owner_ids);
+  workspace_dst.flags = workspace_src.flags;
+  workspace_dst.pin_scene = workspace_src.pin_scene;
+  workspace_dst.sequencer_scene = workspace_src.sequencer_scene;
+  workspace_dst.object_mode = workspace_src.object_mode;
+  workspace_dst.order = workspace_src.order;
+  BLI_duplicatelist(&workspace_dst.owner_ids, &workspace_src.owner_ids);
 
   /* TODO(@ideasman42): tools */
-  workspace_dst->tools.clear_no_delete();
+  workspace_dst.tools.clear_no_delete();
 
-  workspace_dst->hook_layout_relations.clear_no_delete();
+  workspace_dst.hook_layout_relations.clear_no_delete();
 
   /* WARNING! This is effectively duplicating other IDs (bScreen ones) inside the copying callback
    * of a workspace.
    *
    * This is similar to what is already done with ShapeKeys.
    */
-  workspace_dst->layouts.clear_no_delete();
-  for (WorkSpaceLayout &layout_src : workspace_src->layouts) {
+  workspace_dst.layouts.clear_no_delete();
+  for (WorkSpaceLayout &layout_src : workspace_src.layouts) {
     if (flag & LIB_ID_COPY_SCREEN) {
-      BKE_workspace_layout_add_from_layout(bmain, *workspace_dst, layout_src, flag);
+      BKE_workspace_layout_add_from_layout(bmain, workspace_dst, layout_src, flag);
     }
     else {
       /* Copying of screens should only be disabled in some `NO_MAIN` cases. */
       BLI_assert(flag & LIB_ID_CREATE_NO_MAIN);
-      BKE_workspace_layout_add(bmain, *workspace_dst, *layout_src.screen, layout_src.name);
+      BKE_workspace_layout_add(bmain, workspace_dst, *layout_src.screen, layout_src.name);
     }
   }
 }
 
 static void workspace_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  WorkSpace *workspace = id_cast<WorkSpace *>(id);
+  WorkSpace &workspace = *id_cast<WorkSpace *>(id);
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, workspace->pin_scene, IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, workspace->sequencer_scene, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, workspace.pin_scene, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, workspace.sequencer_scene, IDWALK_CB_DIRECT_WEAK_LINK);
 
-  for (WorkSpaceLayout &layout : workspace->layouts) {
+  for (WorkSpaceLayout &layout : workspace.layouts) {
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, layout.screen, IDWALK_CB_USER);
   }
 
-  BKE_viewer_path_foreach_id(data, &workspace->viewer_path);
+  BKE_viewer_path_foreach_id(data, workspace.viewer_path);
 }
 
 static void workspace_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  WorkSpace *workspace = id_cast<WorkSpace *>(id);
+  const WorkSpace &workspace = *id_cast<WorkSpace *>(id);
 
-  writer->write_id_struct(id_address, workspace);
-  BKE_id_blend_write(writer, &workspace->id);
-  writer->write_struct_list(&workspace->layouts);
-  writer->write_struct_list(&workspace->hook_layout_relations);
-  writer->write_struct_list(&workspace->owner_ids);
-  writer->write_struct_list(&workspace->tools);
-  for (bToolRef &tref : workspace->tools) {
+  writer->write_id_struct(id_address, &workspace);
+  BKE_id_blend_write(*writer, workspace.id);
+  writer->write_struct_list(workspace.layouts);
+  writer->write_struct_list(workspace.hook_layout_relations);
+  writer->write_struct_list(workspace.owner_ids);
+  writer->write_struct_list(workspace.tools);
+  for (const bToolRef &tref : workspace.tools) {
     if (tref.properties) {
-      IDP_BlendWrite(writer, tref.properties);
+      IDP_BlendWrite(*writer, tref.properties);
     }
   }
 
-  BKE_viewer_path_blend_write(writer, &workspace->viewer_path);
+  BKE_viewer_path_blend_write(*writer, workspace.viewer_path);
 }
 
 static void workspace_blend_read_data(BlendDataReader *reader, ID *id)
 {
   WorkSpace *workspace = id_cast<WorkSpace *>(id);
 
-  BLO_read_struct_list(reader, WorkSpaceLayout, &workspace->layouts);
-  BLO_read_struct_list(reader, WorkSpaceDataRelation, &workspace->hook_layout_relations);
-  BLO_read_struct_list(reader, wmOwnerID, &workspace->owner_ids);
-  BLO_read_struct_list(reader, bToolRef, &workspace->tools);
+  BLO_read_struct_list(reader, WorkSpaceLayout, workspace->layouts);
+  BLO_read_struct_list(reader, WorkSpaceDataRelation, workspace->hook_layout_relations);
+  BLO_read_struct_list(reader, wmOwnerID, workspace->owner_ids);
+  BLO_read_struct_list(reader, bToolRef, workspace->tools);
 
   for (WorkSpaceDataRelation &relation : workspace->hook_layout_relations) {
     /* Parent pointer does not belong to workspace data and is therefore restored in lib_link step
@@ -168,7 +168,7 @@ static void workspace_blend_read_data(BlendDataReader *reader, ID *id)
 
   for (bToolRef &tref : workspace->tools) {
     tref.runtime = nullptr;
-    BLO_read_struct(reader, IDProperty, &tref.properties);
+    BLO_read_struct(*reader, IDProperty, &tref.properties);
     IDP_BlendDataRead(reader, &tref.properties);
   }
 
@@ -182,16 +182,16 @@ static void workspace_blend_read_data(BlendDataReader *reader, ID *id)
 
   id_us_ensure_real(&workspace->id);
 
-  BKE_viewer_path_blend_read_data(reader, &workspace->viewer_path);
+  BKE_viewer_path_blend_read_data(reader, workspace->viewer_path);
 }
 
 static void workspace_blend_read_after_liblink(BlendLibReader *reader, ID *id)
 {
-  WorkSpace *workspace = reinterpret_cast<WorkSpace *>(id);
-  Main *bmain = BLO_read_lib_get_main(reader);
+  WorkSpace &workspace = *reinterpret_cast<WorkSpace *>(id);
+  Main *bmain = BLO_read_lib_get_main(*reader);
 
   /* Restore proper 'parent' pointers to relevant data, and clean up unused/invalid entries. */
-  for (WorkSpaceDataRelation &relation : workspace->hook_layout_relations.items_mutable()) {
+  for (WorkSpaceDataRelation &relation : workspace.hook_layout_relations.items_mutable()) {
     relation.parent = nullptr;
     for (wmWindowManager &wm : bmain->wm) {
       for (wmWindow &win : wm.windows) {
@@ -201,24 +201,24 @@ static void workspace_blend_read_after_liblink(BlendLibReader *reader, ID *id)
       }
     }
     if (relation.parent == nullptr) {
-      BLI_freelinkN(&workspace->hook_layout_relations, &relation);
+      BLI_freelinkN(&workspace.hook_layout_relations, &relation);
     }
   }
 
-  for (WorkSpaceLayout &layout : workspace->layouts.items_mutable()) {
+  for (WorkSpaceLayout &layout : workspace.layouts.items_mutable()) {
     if (layout.screen) {
       if (ID_IS_LINKED(id)) {
         layout.screen->winid = 0;
         if (layout.screen->temp) {
           /* delete temp layouts when appending */
-          BKE_workspace_layout_remove(bmain, workspace, &layout);
+          BKE_workspace_layout_remove(bmain, &workspace, &layout);
         }
       }
     }
     else {
       /* If we're reading a layout without screen stored, it's useless and we shouldn't keep it
        * around. */
-      BKE_workspace_layout_remove(bmain, workspace, &layout);
+      BKE_workspace_layout_remove(bmain, &workspace, &layout);
     }
   }
 }
@@ -261,17 +261,17 @@ IDTypeInfo IDType_ID_WS = {
 /** \name Internal Utils
  * \{ */
 
-static void workspace_layout_name_set(WorkSpace *workspace,
-                                      WorkSpaceLayout *layout,
+static void workspace_layout_name_set(const WorkSpace &workspace,
+                                      WorkSpaceLayout &layout,
                                       const char *new_name)
 {
-  STRNCPY(layout->name, new_name);
-  BLI_uniquename(&workspace->layouts,
-                 layout,
+  STRNCPY(layout.name, new_name);
+  BLI_uniquename(&workspace.layouts,
+                 &layout,
                  "Layout",
                  '.',
                  offsetof(WorkSpaceLayout, name),
-                 sizeof(layout->name));
+                 sizeof(layout.name));
 }
 
 /**
@@ -279,11 +279,11 @@ static void workspace_layout_name_set(WorkSpace *workspace,
  * a layout within \a workspace that wraps \a screen. Usually - especially outside
  * of BKE_workspace - #BKE_workspace_layout_find should be used!
  */
-static WorkSpaceLayout *workspace_layout_find_exec(const WorkSpace *workspace,
+static WorkSpaceLayout *workspace_layout_find_exec(const WorkSpace &workspace,
                                                    const bScreen *screen)
 {
   return static_cast<WorkSpaceLayout *>(
-      BLI_findptr(&workspace->layouts, screen, offsetof(WorkSpaceLayout, screen)));
+      BLI_findptr(&workspace.layouts, screen, offsetof(WorkSpaceLayout, screen)));
 }
 
 static void workspace_relation_add(ListBaseT<WorkSpaceDataRelation> *relation_list,
@@ -291,12 +291,12 @@ static void workspace_relation_add(ListBaseT<WorkSpaceDataRelation> *relation_li
                                    const int parentid,
                                    void *data)
 {
-  WorkSpaceDataRelation *relation = MEM_new<WorkSpaceDataRelation>(__func__);
-  relation->parent = parent;
-  relation->parentid = parentid;
-  relation->value = data;
+  WorkSpaceDataRelation &relation = *MEM_new<WorkSpaceDataRelation>(__func__);
+  relation.parent = parent;
+  relation.parentid = parentid;
+  relation.value = data;
   /* add to head, if we switch back to it soon we find it faster. */
-  BLI_addhead(relation_list, relation);
+  BLI_addhead(relation_list, &relation);
 }
 static void workspace_relation_remove(ListBaseT<WorkSpaceDataRelation> *relation_list,
                                       WorkSpaceDataRelation *relation)
@@ -353,7 +353,7 @@ static bool UNUSED_FUNCTION(workspaces_is_screen_used)
   for (WorkSpace *workspace = bmain->workspaces.first(); workspace;
        workspace = static_cast<WorkSpace *>(workspace->id.next))
   {
-    if (workspace_layout_find_exec(workspace, screen)) {
+    if (workspace_layout_find_exec(*workspace, screen)) {
       return true;
     }
   }
@@ -367,46 +367,46 @@ static bool UNUSED_FUNCTION(workspaces_is_screen_used)
 /** \name Create, Delete, Init
  * \{ */
 
-WorkSpace *BKE_workspace_add(Main *bmain, const char *name)
+WorkSpace &BKE_workspace_add(Main *bmain, const char *name)
 {
-  WorkSpace *new_workspace = BKE_id_new<WorkSpace>(bmain, name);
-  id_us_ensure_real(&new_workspace->id);
+  WorkSpace &new_workspace = *BKE_id_new<WorkSpace>(bmain, name);
+  id_us_ensure_real(&new_workspace.id);
   return new_workspace;
 }
 
-void BKE_workspace_remove(Main *bmain, WorkSpace *workspace)
+void BKE_workspace_remove(Main *bmain, WorkSpace &workspace)
 {
-  for (WorkSpaceLayout *layout = workspace->layouts.first(), *layout_next; layout;
+  for (WorkSpaceLayout *layout = workspace.layouts.first(), *layout_next; layout;
        layout = layout_next)
   {
     layout_next = layout->next;
-    BKE_workspace_layout_remove(bmain, workspace, layout);
+    BKE_workspace_layout_remove(bmain, &workspace, layout);
   }
-  BKE_id_free(bmain, workspace);
+  BKE_id_free(bmain, &workspace);
 }
 
-WorkSpaceInstanceHook *BKE_workspace_instance_hook_create(const Main *bmain, const int winid)
+WorkSpaceInstanceHook &BKE_workspace_instance_hook_create(const Main &bmain, const int winid)
 {
-  WorkSpaceInstanceHook *hook = MEM_new<WorkSpaceInstanceHook>(__func__);
+  WorkSpaceInstanceHook &hook = *MEM_new<WorkSpaceInstanceHook>(__func__);
 
   /* set an active screen-layout for each possible window/workspace combination */
-  for (WorkSpace *workspace = bmain->workspaces.first(); workspace;
+  for (WorkSpace *workspace = bmain.workspaces.first(); workspace;
        workspace = static_cast<WorkSpace *>(workspace->id.next))
   {
-    BKE_workspace_active_layout_set(hook, winid, workspace, workspace->layouts.first());
+    BKE_workspace_active_layout_set(&hook, winid, *workspace, workspace->layouts.first());
   }
 
   return hook;
 }
-void BKE_workspace_instance_hook_free(const Main *bmain, WorkSpaceInstanceHook *hook)
+void BKE_workspace_instance_hook_free(const Main &bmain, const WorkSpaceInstanceHook *hook)
 {
   /* workspaces should never be freed before wm (during which we call this function).
    * However, when running in background mode, loading a blend file may allocate windows (that need
    * to be freed) without creating workspaces. This happens in BlendfileLoadingBaseTest. */
-  BLI_assert(!bmain->workspaces.is_empty() || G.background);
+  BLI_assert(!bmain.workspaces.is_empty() || G.background);
 
   /* Free relations for this hook */
-  for (WorkSpace *workspace = bmain->workspaces.first(); workspace;
+  for (WorkSpace *workspace = bmain.workspaces.first(); workspace;
        workspace = static_cast<WorkSpace *>(workspace->id.next))
   {
     for (WorkSpaceDataRelation *relation = workspace->hook_layout_relations.first(),
@@ -424,37 +424,37 @@ void BKE_workspace_instance_hook_free(const Main *bmain, WorkSpaceInstanceHook *
   MEM_delete(hook);
 }
 
-WorkSpaceLayout *BKE_workspace_layout_add(Main *bmain,
+WorkSpaceLayout &BKE_workspace_layout_add(Main *bmain,
                                           WorkSpace &workspace,
                                           bScreen &screen,
                                           const char *name)
 {
-  WorkSpaceLayout *layout = MEM_new<WorkSpaceLayout>(__func__);
+  WorkSpaceLayout &layout = *MEM_new<WorkSpaceLayout>(__func__);
 
   BLI_assert(!bmain || !workspaces_is_screen_used(bmain, &screen));
 #ifdef NDEBUG
   UNUSED_VARS(bmain);
 #endif
-  layout->screen = &screen;
-  id_us_plus(&layout->screen->id);
-  workspace_layout_name_set(&workspace, layout, name);
-  BLI_addtail(&workspace.layouts, layout);
+  layout.screen = &screen;
+  id_us_plus(&layout.screen->id);
+  workspace_layout_name_set(workspace, layout, name);
+  BLI_addtail(&workspace.layouts, &layout);
 
   return layout;
 }
 
-WorkSpaceLayout *BKE_workspace_layout_add_from_layout(Main *bmain,
+WorkSpaceLayout &BKE_workspace_layout_add_from_layout(Main *bmain,
                                                       WorkSpace &workspace_dst,
                                                       const WorkSpaceLayout &layout_src,
                                                       const int id_copy_flags)
 {
-  bScreen *screen_src = BKE_workspace_layout_screen_get(&layout_src);
+  const bScreen *screen_src = BKE_workspace_layout_screen_get(&layout_src);
   const char *name = BKE_workspace_layout_name_get(&layout_src);
 
   /* In case the current layout's screen is a 'full screen' one, find the 'full' area, and its
    * 'restore screen' as source, instead of the temporary full-screen one. */
   if (BKE_screen_is_fullscreen_area(screen_src)) {
-    for (ScrArea &area_old : screen_src->areabase) {
+    for (const ScrArea &area_old : screen_src->areabase) {
       /* The original layout/screen will also have one area->full set, but it will point to the
        * same source screen. This can be ignored. */
       if (area_old.full && area_old.full != screen_src) {
@@ -464,10 +464,10 @@ WorkSpaceLayout *BKE_workspace_layout_add_from_layout(Main *bmain,
     }
   }
 
-  bScreen *screen_dst = id_cast<bScreen *>(
+  bScreen &screen_dst = *id_cast<bScreen *>(
       BKE_id_copy_ex(bmain, &screen_src->id, nullptr, id_copy_flags));
 
-  return BKE_workspace_layout_add(bmain, workspace_dst, *screen_dst, name);
+  return BKE_workspace_layout_add(bmain, workspace_dst, screen_dst, name);
 }
 
 void BKE_workspace_layout_remove(Main *bmain, WorkSpace *workspace, WorkSpaceLayout *layout)
@@ -481,13 +481,13 @@ void BKE_workspace_layout_remove(Main *bmain, WorkSpace *workspace, WorkSpaceLay
   BLI_freelinkN(&workspace->layouts, layout);
 }
 
-void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> *relation_list)
+void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> &relation_list)
 {
-  for (WorkSpaceDataRelation *relation = relation_list->first(), *relation_next; relation;
+  for (WorkSpaceDataRelation *relation = relation_list.first(), *relation_next; relation;
        relation = relation_next)
   {
     relation_next = relation->next;
-    workspace_relation_remove(relation_list, relation);
+    workspace_relation_remove(&relation_list, relation);
   }
 }
 
@@ -499,7 +499,7 @@ void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> *relation_lis
 
 WorkSpaceLayout *BKE_workspace_layout_find(const WorkSpace *workspace, const bScreen *screen)
 {
-  WorkSpaceLayout *layout = workspace_layout_find_exec(workspace, screen);
+  WorkSpaceLayout *layout = workspace_layout_find_exec(*workspace, screen);
   if (layout) {
     return layout;
   }
@@ -525,7 +525,7 @@ WorkSpaceLayout *BKE_workspace_layout_find_global(const Main *bmain,
   for (WorkSpace *workspace = bmain->workspaces.first(); workspace;
        workspace = static_cast<WorkSpace *>(workspace->id.next))
   {
-    WorkSpaceLayout *layout = workspace_layout_find_exec(workspace, screen);
+    WorkSpaceLayout *layout = workspace_layout_find_exec(*workspace, screen);
     if (layout) {
       if (r_workspace) {
         *r_workspace = workspace;
@@ -540,16 +540,16 @@ WorkSpaceLayout *BKE_workspace_layout_find_global(const Main *bmain,
 
 WorkSpaceLayout *BKE_workspace_layout_iter_circular(const WorkSpace *workspace,
                                                     WorkSpaceLayout *start,
-                                                    bool (*callback)(const WorkSpaceLayout *layout,
-                                                                     void *arg),
-                                                    void *arg,
+                                                    bool (*callback)(const WorkSpaceLayout &layout,
+                                                                     const void *arg),
+                                                    const void *arg,
                                                     const bool iter_backward)
 {
   WorkSpaceLayout *iter_layout;
 
   if (iter_backward) {
     LISTBASE_CIRCULAR_BACKWARD_BEGIN (WorkSpaceLayout *, &workspace->layouts, iter_layout, start) {
-      if (!callback(iter_layout, arg)) {
+      if (!callback(*iter_layout, arg)) {
         return iter_layout;
       }
     }
@@ -557,7 +557,7 @@ WorkSpaceLayout *BKE_workspace_layout_iter_circular(const WorkSpace *workspace,
   }
   else {
     LISTBASE_CIRCULAR_FORWARD_BEGIN (WorkSpaceLayout *, &workspace->layouts, iter_layout, start) {
-      if (!callback(iter_layout, arg)) {
+      if (!callback(*iter_layout, arg)) {
         return iter_layout;
       }
     }
@@ -616,10 +616,10 @@ bool BKE_workspace_owner_id_check(const WorkSpace *workspace, const char *owner_
 void BKE_workspace_id_tag_all_visible(Main *bmain, const eID_Tag tag)
 {
   BKE_main_id_tag_listbase(&bmain->workspaces.cast<ID>(), tag, false);
-  wmWindowManager *wm = bmain->wm.first();
-  for (wmWindow &win : wm->windows) {
-    WorkSpace *workspace = BKE_workspace_active_get(win.workspace_hook);
-    workspace->id.tag |= tag;
+  wmWindowManager &wm = *bmain->wm.first();
+  for (wmWindow &win : wm.windows) {
+    WorkSpace &workspace = *BKE_workspace_active_get(win.workspace_hook);
+    workspace.id.tag |= tag;
   }
 }
 
@@ -673,11 +673,11 @@ WorkSpaceLayout *BKE_workspace_active_layout_for_workspace_get(const WorkSpaceIn
 
 void BKE_workspace_active_layout_set(WorkSpaceInstanceHook *hook,
                                      const int winid,
-                                     WorkSpace *workspace,
+                                     WorkSpace &workspace,
                                      WorkSpaceLayout *layout)
 {
   hook->act_layout = layout;
-  workspace_relation_ensure_updated(&workspace->hook_layout_relations, hook, winid, layout);
+  workspace_relation_ensure_updated(&workspace.hook_layout_relations, hook, winid, layout);
 }
 
 bScreen *BKE_workspace_active_screen_get(const WorkSpaceInstanceHook *hook)
@@ -686,8 +686,8 @@ bScreen *BKE_workspace_active_screen_get(const WorkSpaceInstanceHook *hook)
 }
 void BKE_workspace_active_screen_set(WorkSpaceInstanceHook *hook,
                                      const int winid,
-                                     WorkSpace *workspace,
-                                     bScreen *screen)
+                                     WorkSpace &workspace,
+                                     const bScreen *screen)
 {
   /* we need to find the WorkspaceLayout that wraps this screen */
   WorkSpaceLayout *layout = BKE_workspace_layout_find(hook->active, screen);
@@ -698,11 +698,11 @@ const char *BKE_workspace_layout_name_get(const WorkSpaceLayout *layout)
 {
   return layout->name;
 }
-void BKE_workspace_layout_name_set(WorkSpace *workspace,
+void BKE_workspace_layout_name_set(const WorkSpace *workspace,
                                    WorkSpaceLayout *layout,
                                    const char *new_name)
 {
-  workspace_layout_name_set(workspace, layout, new_name);
+  workspace_layout_name_set(*workspace, *layout, new_name);
 }
 
 bScreen *BKE_workspace_layout_screen_get(const WorkSpaceLayout *layout)
@@ -716,9 +716,9 @@ bScreen *BKE_workspace_layout_screen_get(const WorkSpaceLayout *layout)
 /** \name Status
  * \{ */
 
-void BKE_workspace_status_clear(WorkSpace *workspace)
+void BKE_workspace_status_clear(WorkSpace &workspace)
 {
-  workspace->runtime->status.clear_and_shrink();
+  workspace.runtime->status.clear_and_shrink();
 }
 
 /** \} */

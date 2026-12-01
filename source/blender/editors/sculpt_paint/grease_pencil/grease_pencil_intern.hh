@@ -90,7 +90,7 @@ float brush_fill_influence(const Paint &paint,
                            float multi_frame_falloff);
 
 /* Based on pinning status, decide whether to use vertex color or material mode for brush. */
-bool brush_using_vertex_color(const GpPaint *gp_paint, const Brush *brush);
+bool brush_using_vertex_color(const GpPaint *gp_paint, const Brush &brush);
 
 /* True if influence of the brush should be inverted. */
 bool is_brush_inverted(const Brush &brush, BrushStrokeMode stroke_mode);
@@ -112,7 +112,7 @@ struct GreasePencilStrokeParams {
   /* NOTE: accessing region in worker threads will return null,
    * this has to be done on the main thread and passed explicitly. */
   static GreasePencilStrokeParams from_context(const Scene &scene,
-                                               Depsgraph &depsgraph,
+                                               const Depsgraph &depsgraph,
                                                ARegion &region,
                                                RegionView3D &rv3d,
                                                Object &object,

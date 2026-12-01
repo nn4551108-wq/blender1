@@ -36,7 +36,7 @@ class VKVertexAttributeObjectCache {
    * On cache hit the cached entry is returned and `update_bindings()` is skipped.
    * On cache miss `update_bindings()` is called and the vertex_input_key is populated.
    */
-  const VKVertexAttributeObject &get_or_create(VKContext &context,
+  const VKVertexAttributeObject &get_or_create(const VKContext &context,
                                                VKBatch &batch,
                                                VKShaderInterface::Key shader_key,
                                                VKVertexInputDescriptionPool &pool);

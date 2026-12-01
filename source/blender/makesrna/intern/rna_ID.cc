@@ -255,71 +255,71 @@ namespace blender {
 
 void rna_ID_override_library_property_operation_refname_get(PointerRNA *ptr, char *value)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  strcpy(value, (opop->subitem_reference_name == nullptr) ? "" : opop->subitem_reference_name);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  strcpy(value, (opop.subitem_reference_name == nullptr) ? "" : opop.subitem_reference_name);
 }
 
 int rna_ID_override_library_property_operation_refname_length(PointerRNA *ptr)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  return (opop->subitem_reference_name == nullptr) ? 0 : strlen(opop->subitem_reference_name);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  return (opop.subitem_reference_name == nullptr) ? 0 : strlen(opop.subitem_reference_name);
 }
 
 void rna_ID_override_library_property_operation_locname_get(PointerRNA *ptr, char *value)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  strcpy(value, (opop->subitem_local_name == nullptr) ? "" : opop->subitem_local_name);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  strcpy(value, (opop.subitem_local_name == nullptr) ? "" : opop.subitem_local_name);
 }
 
 int rna_ID_override_library_property_operation_locname_length(PointerRNA *ptr)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  return (opop->subitem_local_name == nullptr) ? 0 : strlen(opop->subitem_local_name);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  return (opop.subitem_local_name == nullptr) ? 0 : strlen(opop.subitem_local_name);
 }
 
 void rna_ID_override_library_property_operation_label_get(PointerRNA *ptr, char *value)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  strcpy(value, (opop->label == nullptr) ? "" : opop->label);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  strcpy(value, (opop.label == nullptr) ? "" : opop.label);
 }
 
 int rna_ID_override_library_property_operation_label_length(PointerRNA *ptr)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  return (opop->label == nullptr) ? 0 : strlen(opop->label);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  return (opop.label == nullptr) ? 0 : strlen(opop.label);
 }
 
 void rna_ID_override_library_property_operation_tooltip_get(PointerRNA *ptr, char *value)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  strcpy(value, (opop->tooltip == nullptr) ? "" : opop->tooltip);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  strcpy(value, (opop.tooltip == nullptr) ? "" : opop.tooltip);
 }
 
 int rna_ID_override_library_property_operation_tooltip_length(PointerRNA *ptr)
 {
-  IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-      ptr->data);
-  return (opop->tooltip == nullptr) ? 0 : strlen(opop->tooltip);
+  const IDOverrideLibraryPropertyOperation &opop =
+      *static_cast<IDOverrideLibraryPropertyOperation *>(ptr->data);
+  return (opop.tooltip == nullptr) ? 0 : strlen(opop.tooltip);
 }
 
 /* name functions that ignore the first two ID characters */
 void rna_ID_name_get(PointerRNA *ptr, char *value)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  strcpy(value, id->name + 2);
+  const ID &id = *static_cast<ID *>(ptr->data);
+  strcpy(value, id.name + 2);
 }
 
 int rna_ID_name_length(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  return strlen(id->name + 2);
+  const ID &id = *static_cast<ID *>(ptr->data);
+  return strlen(id.name + 2);
 }
 
 static int rna_ID_rename(ID *self, Main *bmain, const char *new_name, const int mode)
@@ -330,9 +330,9 @@ static int rna_ID_rename(ID *self, Main *bmain, const char *new_name, const int 
 
 void rna_ID_name_set(PointerRNA *ptr, const char *value)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  ID &id = *static_cast<ID *>(ptr->data);
 
-  rna_ID_rename(id, id->owner_bmain_for_write(), value, int(IDNewNameMode::RenameExistingNever));
+  rna_ID_rename(&id, id.owner_bmain_for_write(), value, int(IDNewNameMode::RenameExistingNever));
 }
 
 static const char *rna_ID_not_in_bmain_editable_error = N_(
@@ -377,7 +377,7 @@ static int rna_ID_name_editable(const PointerRNA *ptr, const char **r_info)
   }
 
   if (GS(id->name) == ID_VF) {
-    VFont *vfont = reinterpret_cast<VFont *>(id);
+    const VFont &vfont = *reinterpret_cast<VFont *>(id);
     if (BKE_vfont_is_builtin(vfont)) {
       if (r_info) {
         *r_info = N_("Built-in fonts cannot be renamed");
@@ -400,13 +400,13 @@ static int rna_ID_name_editable(const PointerRNA *ptr, const char **r_info)
 
 void rna_ID_name_full_get(PointerRNA *ptr, char *value)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID *id = static_cast<ID *>(ptr->data);
   BKE_id_full_name_get(value, id, 0);
 }
 
 int rna_ID_name_full_length(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID *id = static_cast<ID *>(ptr->data);
   char name[MAX_ID_FULL_NAME];
   BKE_id_full_name_get(name, id, 0);
   return strlen(name);
@@ -414,8 +414,8 @@ int rna_ID_name_full_length(PointerRNA *ptr)
 
 static int rna_ID_type_get(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  return GS(id->name);
+  const ID &id = *static_cast<ID *>(ptr->data);
+  return GS(id.name);
 }
 
 static bool rna_ID_is_evaluated_get(PointerRNA *ptr)
@@ -649,28 +649,28 @@ StructRNA *ID_code_to_RNA_type(short idcode)
 
 StructRNA *rna_ID_refine(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID &id = *static_cast<ID *>(ptr->data);
 
-  return ID_code_to_RNA_type(GS(id->name));
+  return ID_code_to_RNA_type(GS(id.name));
 }
 
 IDProperty **rna_ID_idprops(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  return &id->properties;
+  ID &id = *static_cast<ID *>(ptr->data);
+  return &id.properties;
 }
 
 IDProperty **rna_ID_system_idprops(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  return &id->system_properties;
+  ID &id = *static_cast<ID *>(ptr->data);
+  return &id.system_properties;
 }
 
 int rna_ID_is_runtime_editable(const PointerRNA *ptr, const char **r_info)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID &id = *static_cast<ID *>(ptr->data);
   /* TODO: This should be abstracted in a BKE function or define, somewhat related to #88555. */
-  if (id->tag & (ID_TAG_NO_MAIN | ID_TAG_TEMP_MAIN | ID_TAG_LOCALIZED | ID_TAG_COPIED_ON_EVAL)) {
+  if (id.tag & (ID_TAG_NO_MAIN | ID_TAG_TEMP_MAIN | ID_TAG_LOCALIZED | ID_TAG_COPIED_ON_EVAL)) {
     *r_info = N_(
         "Cannot edit 'runtime' status of non-blendfile data-blocks, as they are by definition "
         "always runtime");
@@ -682,18 +682,18 @@ int rna_ID_is_runtime_editable(const PointerRNA *ptr, const char **r_info)
 
 bool rna_ID_is_runtime_get(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID &id = *static_cast<ID *>(ptr->data);
   /* TODO: This should be abstracted in a BKE function or define, somewhat related to #88555. */
-  if (id->tag & (ID_TAG_NO_MAIN | ID_TAG_TEMP_MAIN | ID_TAG_LOCALIZED | ID_TAG_COPIED_ON_EVAL)) {
+  if (id.tag & (ID_TAG_NO_MAIN | ID_TAG_TEMP_MAIN | ID_TAG_LOCALIZED | ID_TAG_COPIED_ON_EVAL)) {
     return true;
   }
 
-  return (id->tag & ID_TAG_RUNTIME) != 0;
+  return (id.tag & ID_TAG_RUNTIME) != 0;
 }
 
 bool rna_ID_is_editable_get(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID *id = static_cast<ID *>(ptr->data);
   return ID_IS_EDITABLE(id);
 }
 
@@ -731,10 +731,10 @@ bool rna_PropertyGroup_unregister(Main *bmain, StructRNA *type)
   ui::refresh_for_srna_unregister(bmain, type);
 #  ifdef WITH_PYTHON
   /* Ensure that a potential py object representing this RNA type is properly dereferenced. */
-  BPY_free_srna_pytype(type);
+  BPY_free_srna_pytype(*type);
 #  endif
 
-  RNA_struct_free(&RNA_blender_rna_get(), type);
+  RNA_struct_free(RNA_blender_rna_get(), *type);
   return true;
 }
 
@@ -750,7 +750,7 @@ StructRNA *rna_PropertyGroup_register(Main * /*bmain*/,
   PointerRNA dummy_ptr = RNA_pointer_create_discrete(nullptr, RNA_PropertyGroup, nullptr);
 
   /* validate the python class */
-  if (validate(&dummy_ptr, data, nullptr) != 0) {
+  if (validate(dummy_ptr, data, nullptr) != 0) {
     return nullptr;
   }
 
@@ -767,7 +767,7 @@ StructRNA *rna_PropertyGroup_register(Main * /*bmain*/,
     return nullptr;
   }
 
-  return RNA_def_struct_ptr(&RNA_blender_rna_get(), identifier, RNA_PropertyGroup); /* XXX */
+  return RNA_def_struct_ptr(RNA_blender_rna_get(), identifier, RNA_PropertyGroup); /* XXX */
 }
 
 StructRNA *rna_PropertyGroup_refine(PointerRNA *ptr)
@@ -796,7 +796,7 @@ static ID *rna_ID_copy(ID *id, Main *bmain)
 
 static void rna_ID_asset_mark(ID *id)
 {
-  if (ed::asset::mark_id(id)) {
+  if (ed::asset::mark_id(*id)) {
     WM_main_add_notifier(NC_ID | NA_EDITED, nullptr);
     WM_main_add_notifier(NC_ASSET | NA_ADDED, nullptr);
   }
@@ -812,7 +812,7 @@ static void rna_ID_asset_generate_preview(ID *id, bContext *C)
 
 static void rna_ID_asset_clear(ID *id)
 {
-  if (ed::asset::clear_id(id)) {
+  if (ed::asset::clear_id(*id)) {
     WM_main_add_notifier(NC_ID | NA_EDITED, nullptr);
     WM_main_add_notifier(NC_ASSET | NA_REMOVED, nullptr);
   }
@@ -820,11 +820,11 @@ static void rna_ID_asset_clear(ID *id)
 
 static void rna_ID_asset_data_set(PointerRNA *ptr, PointerRNA value, ReportList *reports)
 {
-  ID *destination = static_cast<ID *>(ptr->data);
+  ID &destination = *static_cast<ID *>(ptr->data);
 
   /* Avoid marking as asset by assigning. This should be done with `.asset_mark()`.
    * This is just for clarity of the API, and to accommodate future changes. */
-  if (destination->asset_data == nullptr) {
+  if (destination.asset_data == nullptr) {
     BKE_report(reports,
                RPT_ERROR,
                "Asset data can only be assigned to assets. Use asset_mark() to mark as an asset.");
@@ -839,10 +839,10 @@ static void rna_ID_asset_data_set(PointerRNA *ptr, PointerRNA value, ReportList 
     return;
   }
 
-  const bool assigned_ok = ed::asset::copy_to_id(asset_data, destination);
+  const bool assigned_ok = ed::asset::copy_to_id(*asset_data, destination);
   if (!assigned_ok) {
     BKE_reportf(
-        reports, RPT_ERROR, "'%s' is of a type that cannot be an asset", destination->name + 2);
+        reports, RPT_ERROR, "'%s' is of a type that cannot be an asset", destination.name + 2);
     return;
   }
 
@@ -857,7 +857,7 @@ static ID *rna_ID_override_create(ID *id, Main *bmain, bool remap_local_usages)
   }
 
   if (remap_local_usages) {
-    BKE_main_id_tag_all(bmain, ID_TAG_DOIT, true);
+    BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, true);
   }
 
   ID *local_id = nullptr;
@@ -865,14 +865,14 @@ static ID *rna_ID_override_create(ID *id, Main *bmain, bool remap_local_usages)
   BPy_BEGIN_ALLOW_THREADS;
 #  endif
 
-  local_id = BKE_lib_override_library_create_from_id(bmain, id, remap_local_usages);
+  local_id = &BKE_lib_override_library_create_from_id(bmain, id, remap_local_usages);
 
 #  ifdef WITH_PYTHON
   BPy_END_ALLOW_THREADS;
 #  endif
 
   if (remap_local_usages) {
-    BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+    BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
   }
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
@@ -892,7 +892,7 @@ static ID *rna_ID_override_hierarchy_create(ID *id,
     return nullptr;
   }
 
-  BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+  BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
 
   ID *id_root_override = nullptr;
 
@@ -900,11 +900,11 @@ static ID *rna_ID_override_hierarchy_create(ID *id,
   BPy_BEGIN_ALLOW_THREADS;
 #  endif
 
-  BKE_lib_override_library_create(bmain,
+  BKE_lib_override_library_create(*bmain,
                                   scene,
                                   view_layer,
                                   nullptr,
-                                  id,
+                                  *id,
                                   id,
                                   id_instance_hint,
                                   &id_root_override,
@@ -1007,11 +1007,11 @@ static bool rna_ID_override_library_resync(ID *id,
     return false;
   }
 
-  ID *id_root = do_whole_hierarchy ? override_library->hierarchy_root : id;
+  ID &id_root = *(do_whole_hierarchy ? override_library->hierarchy_root : id);
   BlendFileReadReport bf_reports = {};
   bf_reports.reports = reports;
 
-  const bool success = BKE_lib_override_library_resync(bmain,
+  const bool success = BKE_lib_override_library_resync(*bmain,
                                                        scene,
                                                        view_layer,
                                                        id_root,
@@ -1028,7 +1028,7 @@ static IDOverrideLibraryProperty *rna_ID_override_library_properties_add(
 {
   bool created;
   IDOverrideLibraryProperty *result = BKE_lib_override_library_property_get(
-      override_library, rna_path, &created);
+      *override_library, rna_path, &created);
 
   if (!created) {
     BKE_report(reports, RPT_DEBUG, "No new override property created, property already exists");
@@ -1047,7 +1047,7 @@ static void rna_ID_override_library_properties_remove(IDOverrideLibrary *overrid
     return;
   }
 
-  BKE_lib_override_library_property_delete(override_library, override_property);
+  BKE_lib_override_library_property_delete(*override_library, *override_property);
 
   WM_main_add_notifier(NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
 }
@@ -1096,21 +1096,21 @@ static void rna_ID_override_library_property_operations_remove(
     return;
   }
 
-  BKE_lib_override_library_property_operation_delete(override_property, override_operation);
+  BKE_lib_override_library_property_operation_delete(*override_property, *override_operation);
 
   WM_main_add_notifier(NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
 }
 
 static void rna_ID_deephash_get(PointerRNA *ptr, char *value)
 {
-  ID *id = ptr->data_as<ID>();
-  memcpy(value, id->deep_hash.data, sizeof(id->deep_hash.data));
-  value[sizeof(id->deep_hash.data)] = '\0';
+  const ID &id = *ptr->data_as<ID>();
+  memcpy(value, id.deep_hash.data, sizeof(id.deep_hash.data));
+  value[sizeof(id.deep_hash.data)] = '\0';
 }
 
 static int rna_ID_deephash_len(PointerRNA *ptr)
 {
-  ID *id = ptr->data_as<ID>();
+  const ID *id = ptr->data_as<ID>();
   return sizeof(id->deep_hash.data);
 }
 
@@ -1156,7 +1156,7 @@ static void rna_ID_update_tag(ID *id, Main *bmain, ReportList *reports, int flag
     }
 
     if (flag & ~allow_flag) {
-      StructRNA *srna = ID_code_to_RNA_type(GS(id->name));
+      const StructRNA *srna = ID_code_to_RNA_type(GS(id->name));
       BKE_reportf(reports,
                   RPT_ERROR,
                   allow_flag ? N_("%s is not compatible with the specified 'refresh' options") :
@@ -1202,7 +1202,7 @@ static ID *rna_ID_make_local(
   }
 
   ID *ret_id = self->newid ? self->newid : self;
-  BKE_id_newptr_and_tag_clear(self);
+  BKE_id_newptr_and_tag_clear(*self);
 
   if (clear_liboverride && ID_IS_OVERRIDE_LIBRARY_REAL(ret_id)) {
     BKE_lib_override_library_make_local(bmain, ret_id);
@@ -1227,35 +1227,35 @@ static void rna_ID_animation_data_free(ID *id, Main *bmain)
 #  ifdef WITH_PYTHON
 void **rna_ID_instance(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
-  return &id->py_instance;
+  ID &id = *static_cast<ID *>(ptr->data);
+  return &id.py_instance;
 }
 #  endif
 
 static void rna_IDPArray_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  IDProperty *prop = static_cast<IDProperty *>(ptr->data);
+  const IDProperty &prop = *static_cast<IDProperty *>(ptr->data);
   rna_iterator_array_begin(
-      iter, ptr, IDP_property_array_get(prop), sizeof(IDProperty), prop->len, 0, nullptr);
+      iter, ptr, IDP_property_array_get(&prop), sizeof(IDProperty), prop.len, 0, nullptr);
 }
 
 static int rna_IDPArray_length(PointerRNA *ptr)
 {
-  IDProperty *prop = static_cast<IDProperty *>(ptr->data);
-  return prop->len;
+  const IDProperty &prop = *static_cast<IDProperty *>(ptr->data);
+  return prop.len;
 }
 
 bool rna_IDMaterials_assign_int(PointerRNA *ptr, int key, const PointerRNA *assign_ptr)
 {
-  ID *id = ptr->owner_id;
-  Main *bmain = id->owner_bmain_for_write();
+  ID &id = *ptr->owner_id;
+  Main *bmain = id.owner_bmain_for_write();
   if (!bmain) {
     return false;
   }
-  short *totcol = BKE_id_material_len_p(id);
+  const short *totcol = BKE_id_material_len_p(&id);
   Material *mat_id = id_cast<Material *>(assign_ptr->owner_id);
   if (totcol && (key >= 0 && key < *totcol)) {
-    BKE_id_material_assign(bmain, id, mat_id, key + 1);
+    BKE_id_material_assign(bmain, &id, mat_id, key + 1);
     return true;
   }
   else {
@@ -1274,20 +1274,20 @@ static void rna_IDMaterials_append_id(ID *id, Main *bmain, Material *ma)
 static Material *rna_IDMaterials_pop_id(ID *id, Main *bmain, ReportList *reports, int index_i)
 {
   Material *ma;
-  short *totcol = BKE_id_material_len_p(id);
-  const short totcol_orig = *totcol;
+  const short &totcol = *BKE_id_material_len_p(id);
+  const short totcol_orig = totcol;
   if (index_i < 0) {
-    index_i += (*totcol);
+    index_i += (totcol);
   }
 
-  if ((index_i < 0) || (index_i >= (*totcol))) {
+  if ((index_i < 0) || (index_i >= (totcol))) {
     BKE_report(reports, RPT_ERROR, "Index out of range");
     return nullptr;
   }
 
   ma = BKE_id_material_pop(bmain, id, index_i);
 
-  if (*totcol == totcol_orig) {
+  if (totcol == totcol_orig) {
     BKE_report(reports, RPT_ERROR, "No material to removed");
     return nullptr;
   }
@@ -1310,16 +1310,16 @@ static void rna_IDMaterials_clear_id(ID *id, Main *bmain)
 
 static void rna_Library_filepath_set(PointerRNA *ptr, const char *value)
 {
-  Library *lib = static_cast<Library *>(ptr->data);
-  BKE_library_filepath_set(lib->id.owner_bmain_for_write(), lib, value);
+  Library &lib = *static_cast<Library *>(ptr->data);
+  BKE_library_filepath_set(lib.id.owner_bmain_for_write(), lib, value);
 }
 
 /* ***** ImagePreview ***** */
 
-static void rna_ImagePreview_is_custom_set(PointerRNA *ptr, int value, enum eIconSizes size)
+static void rna_ImagePreview_is_custom_set(PointerRNA &ptr, int value, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
     BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
@@ -1340,124 +1340,124 @@ static void rna_ImagePreview_is_custom_set(PointerRNA *ptr, int value, enum eIco
 
   prv_img->flag[size] |= PRV_CHANGED;
 
-  BKE_previewimg_clear_single(prv_img, size);
+  BKE_previewimg_clear_single(*prv_img, size);
 }
 
-static void rna_ImagePreview_size_get(PointerRNA *ptr, int *values, enum eIconSizes size)
+static void rna_ImagePreview_size_get(PointerRNA &ptr, int *values, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_ensure(prv_img, size);
 
-  values[0] = prv_img->w[size];
-  values[1] = prv_img->h[size];
+  values[0] = prv_img.w[size];
+  values[1] = prv_img.h[size];
 }
 
-static void rna_ImagePreview_size_set(PointerRNA *ptr, const int *values, enum eIconSizes size)
+static void rna_ImagePreview_size_set(PointerRNA &ptr, const int *values, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_clear_single(prv_img, size);
 
   if (values[0] && values[1]) {
-    prv_img->rect[size] = MEM_new_array_zeroed<uint>(size_t(values[0]) * size_t(values[1]),
-                                                     "prv_rect");
+    prv_img.rect[size] = MEM_new_array_zeroed<uint>(size_t(values[0]) * size_t(values[1]),
+                                                    "prv_rect");
 
-    prv_img->w[size] = values[0];
-    prv_img->h[size] = values[1];
+    prv_img.w[size] = values[0];
+    prv_img.h[size] = values[1];
   }
 
-  prv_img->flag[size] |= (PRV_CHANGED | PRV_USER_EDITED);
+  prv_img.flag[size] |= (PRV_CHANGED | PRV_USER_EDITED);
 }
 
-static int rna_ImagePreview_pixels_get_length(const PointerRNA *ptr,
+static int rna_ImagePreview_pixels_get_length(const PointerRNA &ptr,
                                               int length[RNA_MAX_ARRAY_DIMENSION],
                                               enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_ensure(prv_img, size);
 
-  length[0] = prv_img->w[size] * prv_img->h[size];
+  length[0] = prv_img.w[size] * prv_img.h[size];
 
   return length[0];
 }
 
-static void rna_ImagePreview_pixels_get(PointerRNA *ptr, int *values, enum eIconSizes size)
+static void rna_ImagePreview_pixels_get(PointerRNA &ptr, int *values, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_ensure(prv_img, size);
 
-  memcpy(values, prv_img->rect[size], prv_img->w[size] * prv_img->h[size] * sizeof(uint));
+  memcpy(values, prv_img.rect[size], prv_img.w[size] * prv_img.h[size] * sizeof(uint));
 }
 
-static void rna_ImagePreview_pixels_set(PointerRNA *ptr, const int *values, enum eIconSizes size)
+static void rna_ImagePreview_pixels_set(PointerRNA &ptr, const int *values, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
-  memcpy(prv_img->rect[size], values, prv_img->w[size] * prv_img->h[size] * sizeof(uint));
-  prv_img->flag[size] |= PRV_USER_EDITED;
+  memcpy(prv_img.rect[size], values, prv_img.w[size] * prv_img.h[size] * sizeof(uint));
+  prv_img.flag[size] |= PRV_USER_EDITED;
 }
 
-static int rna_ImagePreview_pixels_float_get_length(const PointerRNA *ptr,
+static int rna_ImagePreview_pixels_float_get_length(const PointerRNA &ptr,
                                                     int length[RNA_MAX_ARRAY_DIMENSION],
                                                     enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
   BLI_assert(sizeof(uint) == 4);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_ensure(prv_img, size);
 
-  length[0] = prv_img->w[size] * prv_img->h[size] * 4;
+  length[0] = prv_img.w[size] * prv_img.h[size] * 4;
 
   return length[0];
 }
 
-static void rna_ImagePreview_pixels_float_get(PointerRNA *ptr, float *values, enum eIconSizes size)
+static void rna_ImagePreview_pixels_float_get(PointerRNA &ptr, float *values, enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
-  uchar *data = reinterpret_cast<uchar *>(prv_img->rect[size]);
-  const size_t len = prv_img->w[size] * prv_img->h[size] * 4;
+  const uchar *data = reinterpret_cast<uchar *>(prv_img.rect[size]);
+  const size_t len = prv_img.w[size] * prv_img.h[size] * 4;
   size_t i;
 
   BLI_assert(sizeof(uint) == 4);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   BKE_previewimg_ensure(prv_img, size);
@@ -1467,121 +1467,121 @@ static void rna_ImagePreview_pixels_float_get(PointerRNA *ptr, float *values, en
   }
 }
 
-static void rna_ImagePreview_pixels_float_set(PointerRNA *ptr,
+static void rna_ImagePreview_pixels_float_set(PointerRNA &ptr,
                                               const float *values,
                                               enum eIconSizes size)
 {
-  ID *id = ptr->owner_id;
-  PreviewImage *prv_img = static_cast<PreviewImage *>(ptr->data);
+  ID *id = ptr.owner_id;
+  PreviewImage &prv_img = *static_cast<PreviewImage *>(ptr.data);
 
-  uchar *data = reinterpret_cast<uchar *>(prv_img->rect[size]);
-  const size_t len = prv_img->w[size] * prv_img->h[size] * 4;
+  uchar *data = reinterpret_cast<uchar *>(prv_img.rect[size]);
+  const size_t len = prv_img.w[size] * prv_img.h[size] * 4;
   size_t i;
 
   BLI_assert(sizeof(uint) == 4);
 
   if (id != nullptr) {
-    BLI_assert(prv_img == BKE_previewimg_id_ensure(id));
+    BLI_assert(&prv_img == BKE_previewimg_id_ensure(id));
   }
 
   for (i = 0; i < len; i++) {
     data[i] = unit_float_to_uchar_clamp(values[i]);
   }
-  prv_img->flag[size] |= PRV_USER_EDITED;
+  prv_img.flag[size] |= PRV_USER_EDITED;
 }
 
 static void rna_ImagePreview_is_image_custom_set(PointerRNA *ptr, bool value)
 {
-  rna_ImagePreview_is_custom_set(ptr, value, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_is_custom_set(*ptr, value, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_size_get(PointerRNA *ptr, int *values)
 {
-  rna_ImagePreview_size_get(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_size_get(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_size_set(PointerRNA *ptr, const int *values)
 {
-  rna_ImagePreview_size_set(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_size_set(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static int rna_ImagePreview_image_pixels_get_length(const PointerRNA *ptr,
                                                     int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  return rna_ImagePreview_pixels_get_length(ptr, length, ICON_SIZE_PREVIEW);
+  return rna_ImagePreview_pixels_get_length(*ptr, length, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_pixels_get(PointerRNA *ptr, int *values)
 {
-  rna_ImagePreview_pixels_get(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_pixels_get(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_pixels_set(PointerRNA *ptr, const int *values)
 {
-  rna_ImagePreview_pixels_set(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_pixels_set(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static int rna_ImagePreview_image_pixels_float_get_length(const PointerRNA *ptr,
                                                           int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  return rna_ImagePreview_pixels_float_get_length(ptr, length, ICON_SIZE_PREVIEW);
+  return rna_ImagePreview_pixels_float_get_length(*ptr, length, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_pixels_float_get(PointerRNA *ptr, float *values)
 {
-  rna_ImagePreview_pixels_float_get(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_pixels_float_get(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_image_pixels_float_set(PointerRNA *ptr, const float *values)
 {
-  rna_ImagePreview_pixels_float_set(ptr, values, ICON_SIZE_PREVIEW);
+  rna_ImagePreview_pixels_float_set(*ptr, values, ICON_SIZE_PREVIEW);
 }
 
 static void rna_ImagePreview_is_icon_custom_set(PointerRNA *ptr, bool value)
 {
-  rna_ImagePreview_is_custom_set(ptr, value, ICON_SIZE_ICON);
+  rna_ImagePreview_is_custom_set(*ptr, value, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_size_get(PointerRNA *ptr, int *values)
 {
-  rna_ImagePreview_size_get(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_size_get(*ptr, values, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_size_set(PointerRNA *ptr, const int *values)
 {
-  rna_ImagePreview_size_set(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_size_set(*ptr, values, ICON_SIZE_ICON);
 }
 
 static int rna_ImagePreview_icon_pixels_get_length(const PointerRNA *ptr,
                                                    int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  return rna_ImagePreview_pixels_get_length(ptr, length, ICON_SIZE_ICON);
+  return rna_ImagePreview_pixels_get_length(*ptr, length, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_pixels_get(PointerRNA *ptr, int *values)
 {
-  rna_ImagePreview_pixels_get(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_pixels_get(*ptr, values, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_pixels_set(PointerRNA *ptr, const int *values)
 {
-  rna_ImagePreview_pixels_set(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_pixels_set(*ptr, values, ICON_SIZE_ICON);
 }
 
 static int rna_ImagePreview_icon_pixels_float_get_length(const PointerRNA *ptr,
                                                          int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  return rna_ImagePreview_pixels_float_get_length(ptr, length, ICON_SIZE_ICON);
+  return rna_ImagePreview_pixels_float_get_length(*ptr, length, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_pixels_float_get(PointerRNA *ptr, float *values)
 {
-  rna_ImagePreview_pixels_float_get(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_pixels_float_get(*ptr, values, ICON_SIZE_ICON);
 }
 
 static void rna_ImagePreview_icon_pixels_float_set(PointerRNA *ptr, const float *values)
 {
-  rna_ImagePreview_pixels_float_set(ptr, values, ICON_SIZE_ICON);
+  rna_ImagePreview_pixels_float_set(*ptr, values, ICON_SIZE_ICON);
 }
 
 static int rna_ImagePreview_icon_id_get(PointerRNA *ptr)
@@ -1602,7 +1602,7 @@ static void rna_ImagePreview_icon_reload(PreviewImage *prv)
 
 static PointerRNA rna_IDPreview_get(PointerRNA *ptr)
 {
-  ID *id = static_cast<ID *>(ptr->data);
+  const ID *id = static_cast<ID *>(ptr->data);
   PreviewImage *prv_img = BKE_previewimg_id_get(id);
 
   return RNA_pointer_create_with_parent(*ptr, RNA_ImagePreview, prv_img);
@@ -1618,32 +1618,32 @@ static IDProperty **rna_IDPropertyWrapPtr_idprops(PointerRNA *ptr)
 
 static void rna_Library_version_get(PointerRNA *ptr, int *value)
 {
-  Library *lib = static_cast<Library *>(ptr->data);
-  value[0] = lib->runtime->versionfile / 100;
-  value[1] = lib->runtime->versionfile % 100;
-  value[2] = lib->runtime->subversionfile;
+  const Library &lib = *static_cast<Library *>(ptr->data);
+  value[0] = lib.runtime->versionfile / 100;
+  value[1] = lib.runtime->versionfile % 100;
+  value[2] = lib.runtime->subversionfile;
 }
 
 static void rna_Library_archive_libraries_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
   iter->parent = *ptr;
-  Library *lib = static_cast<Library *>(ptr->data);
+  Library &lib = *static_cast<Library *>(ptr->data);
 
-  Library **archive_libraries_iter = lib->runtime->archived_libraries.begin();
+  Library **archive_libraries_iter = lib.runtime->archived_libraries.begin();
   iter->internal.custom = archive_libraries_iter;
 
-  iter->valid = archive_libraries_iter != lib->runtime->archived_libraries.end();
+  iter->valid = archive_libraries_iter != lib.runtime->archived_libraries.end();
 }
 
 static void rna_Library_archive_libraries_next(CollectionPropertyIterator *iter)
 {
-  Library *lib = static_cast<Library *>(iter->parent.data);
+  const Library &lib = *static_cast<Library *>(iter->parent.data);
   Library **archive_libraries_iter = static_cast<Library **>(iter->internal.custom);
 
   archive_libraries_iter++;
   iter->internal.custom = archive_libraries_iter;
 
-  iter->valid = archive_libraries_iter != lib->runtime->archived_libraries.end();
+  iter->valid = archive_libraries_iter != lib.runtime->archived_libraries.end();
 }
 
 static PointerRNA rna_Library_archive_libraries_get(CollectionPropertyIterator *iter)
@@ -1654,8 +1654,8 @@ static PointerRNA rna_Library_archive_libraries_get(CollectionPropertyIterator *
 
 static int rna_Library_archive_libraries_length(PointerRNA *ptr)
 {
-  Library *lib = static_cast<Library *>(ptr->data);
-  return int(lib->runtime->archived_libraries.size());
+  const Library &lib = *static_cast<Library *>(ptr->data);
+  return int(lib.runtime->archived_libraries.size());
 }
 
 static bool rna_Library_archive_libraries_lookupint(PointerRNA *ptr, int key, PointerRNA *r_ptr)
@@ -1672,8 +1672,8 @@ static bool rna_Library_archive_libraries_lookupint(PointerRNA *ptr, int key, Po
 
 static PointerRNA rna_Library_parent_get(PointerRNA *ptr)
 {
-  Library *lib = ptr->data_as<Library>();
-  Library *parent = lib->runtime->parent;
+  Library &lib = *ptr->data_as<Library>();
+  Library *parent = lib.runtime->parent;
   return RNA_id_pointer_create(reinterpret_cast<ID *>(parent));
 }
 
@@ -1683,7 +1683,7 @@ static void rna_Library_reload(Library *lib, bContext *C, ReportList *reports)
   BPy_BEGIN_ALLOW_THREADS;
 #  endif
 
-  WM_lib_reload(lib, C, reports);
+  WM_lib_reload(*lib, C, reports);
 
 #  ifdef WITH_PYTHON
   BPy_END_ALLOW_THREADS;
@@ -1706,7 +1706,7 @@ static void rna_def_ID_properties(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "PropertyGroupItem", nullptr);
   RNA_def_struct_sdna(srna, "IDProperty");
   RNA_def_struct_ui_text(
-      srna, "ID Property", "Property that stores arbitrary, user defined properties");
+      *srna, "ID Property", "Property that stores arbitrary, user defined properties");
 
   /* IDP_STRING */
   prop = RNA_def_property(srna, "string", PROP_STRING, PROP_NONE);
@@ -1746,7 +1746,7 @@ static void rna_def_ID_properties(BlenderRNA *brna)
 
   /* IDP_ENUM */
   prop = RNA_def_property(srna, "enum", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_dummy_DEFAULT_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_DEFAULT_items);
   RNA_def_property_flag(prop, PROP_IDPROPERTY);
 
   /* IDP_GROUP */
@@ -1809,7 +1809,7 @@ static void rna_def_ID_properties(BlenderRNA *brna)
    * care of the properties here */
   srna = RNA_def_struct(brna, "PropertyGroup", nullptr);
   RNA_def_struct_sdna(srna, "IDPropertyGroup");
-  RNA_def_struct_ui_text(srna, "ID Property Group", "Group of ID properties");
+  RNA_def_struct_ui_text(*srna, "ID Property Group", "Group of ID properties");
   /* For property groups, both 'user-defined' and system-defined properties are the same.
    * The user-defined access is kept to allow 'dict-type' subscripting in python. */
   RNA_def_struct_idprops_func(srna, "rna_PropertyGroup_idprops");
@@ -1842,25 +1842,25 @@ static void rna_def_ID_materials(BlenderRNA *brna)
   /* For mesh/meta-ball/curve materials. */
   srna = RNA_def_struct(brna, "IDMaterials", nullptr);
   RNA_def_struct_sdna(srna, "ID");
-  RNA_def_struct_ui_text(srna, "ID Materials", "Collection of materials");
+  RNA_def_struct_ui_text(*srna, "ID Materials", "Collection of materials");
 
-  func = RNA_def_function(srna, "append", "rna_IDMaterials_append_id");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Add a new material to the data-block");
+  func = RNA_def_function(*srna, "append", "rna_IDMaterials_append_id");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Add a new material to the data-block");
   parm = RNA_def_pointer(func, "material", "Material", "", "Material to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "pop", "rna_IDMaterials_pop_id");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Remove a material from the data-block");
+  func = RNA_def_function(*srna, "pop", "rna_IDMaterials_pop_id");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Remove a material from the data-block");
   parm = RNA_def_int(
       func, "index", -1, -MAXMAT, MAXMAT, "", "Index of material to remove", 0, MAXMAT);
   parm = RNA_def_pointer(func, "material", "Material", "", "Material to remove");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "clear", "rna_IDMaterials_clear_id");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Remove all materials from the data-block");
+  func = RNA_def_function(*srna, "clear", "rna_IDMaterials_clear_id");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Remove all materials from the data-block");
 }
 
 static void rna_def_image_preview(BlenderRNA *brna)
@@ -1871,7 +1871,7 @@ static void rna_def_image_preview(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ImagePreview", nullptr);
   RNA_def_struct_sdna(srna, "PreviewImage");
-  RNA_def_struct_ui_text(srna, "Image Preview", "Preview image and icon");
+  RNA_def_struct_ui_text(*srna, "Image Preview", "Preview image and icon");
 
   prop = RNA_def_property(srna, "is_image_custom", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag[ICON_SIZE_PREVIEW]", PRV_USER_EDITED);
@@ -1883,7 +1883,7 @@ static void rna_def_image_preview(BlenderRNA *brna)
 
   prop = RNA_def_int_vector(
       srna, "image_size", 2, nullptr, 0, 0, "Image Size", "Width and height in pixels", 0, 0);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   RNA_def_property_int_funcs(
       prop, "rna_ImagePreview_image_size_get", "rna_ImagePreview_image_size_set", nullptr);
 
@@ -1916,7 +1916,7 @@ static void rna_def_image_preview(BlenderRNA *brna)
 
   prop = RNA_def_int_vector(
       srna, "icon_size", 2, nullptr, 0, 0, "Icon Size", "Width and height in pixels", 0, 0);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   RNA_def_property_int_funcs(
       prop, "rna_ImagePreview_icon_size_get", "rna_ImagePreview_icon_size_set", nullptr);
 
@@ -1951,8 +1951,8 @@ static void rna_def_image_preview(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_int_funcs(prop, "rna_ImagePreview_icon_id_get", nullptr, nullptr);
 
-  func = RNA_def_function(srna, "reload", "rna_ImagePreview_icon_reload");
-  RNA_def_function_ui_description(func, "Reload the preview from its source path");
+  func = RNA_def_function(*srna, "reload", "rna_ImagePreview_icon_reload");
+  RNA_def_function_ui_description(*func, "Reload the preview from its source path");
 }
 
 static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
@@ -1986,7 +1986,7 @@ static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "IDOverrideLibraryPropertyOperation", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "ID Library Override Property Operation",
                          "Description of an override operation over an overridden property");
 
@@ -2100,19 +2100,19 @@ static void rna_def_ID_override_library_property_operations(BlenderRNA *brna, Pr
   RNA_def_property_srna(cprop, "IDOverrideLibraryPropertyOperations");
   srna = RNA_def_struct(brna, "IDOverrideLibraryPropertyOperations", nullptr);
   RNA_def_struct_sdna(srna, "IDOverrideLibraryProperty");
-  RNA_def_struct_ui_text(srna, "Override Operations", "Collection of override operations");
+  RNA_def_struct_ui_text(*srna, "Override Operations", "Collection of override operations");
 
   /* Add Property */
-  func = RNA_def_function(srna, "add", "rna_ID_override_library_property_operations_add");
-  RNA_def_function_ui_description(func, "Add a new operation");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "add", "rna_ID_override_library_property_operations_add");
+  RNA_def_function_ui_description(*func, "Add a new operation");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_enum(func,
                       "operation",
                       rna_enum_override_library_property_operation_items,
                       LIBOVERRIDE_OP_REPLACE,
                       "Operation",
                       "What override operation is performed");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_boolean(
       func,
       "use_id",
@@ -2164,18 +2164,18 @@ static void rna_def_ID_override_library_property_operations(BlenderRNA *brna, Pr
                          "IDOverrideLibraryPropertyOperation",
                          "New Operation",
                          "Created operation");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_ID_override_library_property_operations_remove");
-  RNA_def_function_ui_description(func, "Remove and delete an operation");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_ID_override_library_property_operations_remove");
+  RNA_def_function_ui_description(*func, "Remove and delete an operation");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func,
                          "operation",
                          "IDOverrideLibraryPropertyOperation",
                          "Operation",
                          "Override operation to be deleted");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 static void rna_def_ID_override_library_property(BlenderRNA *brna)
@@ -2185,7 +2185,7 @@ static void rna_def_ID_override_library_property(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "IDOverrideLibraryProperty", nullptr);
   RNA_def_struct_ui_text(
-      srna, "ID Library Override Property", "Description of an overridden property");
+      *srna, "ID Library Override Property", "Description of an overridden property");
 
   /* String pointer, we *should* add get/set/etc.
    * But nullptr rna_path would be a nasty bug anyway. */
@@ -2217,33 +2217,33 @@ static void rna_def_ID_override_library_properties(BlenderRNA *brna, PropertyRNA
   RNA_def_property_srna(cprop, "IDOverrideLibraryProperties");
   srna = RNA_def_struct(brna, "IDOverrideLibraryProperties", nullptr);
   RNA_def_struct_sdna(srna, "IDOverrideLibrary");
-  RNA_def_struct_ui_text(srna, "Override Properties", "Collection of override properties");
+  RNA_def_struct_ui_text(*srna, "Override Properties", "Collection of override properties");
 
   /* Add Property */
-  func = RNA_def_function(srna, "add", "rna_ID_override_library_properties_add");
+  func = RNA_def_function(*srna, "add", "rna_ID_override_library_properties_add");
   RNA_def_function_ui_description(
-      func, "Add a property to the override library when it doesn't exist yet");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+      *func, "Add a property to the override library when it doesn't exist yet");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func,
                          "property",
                          "IDOverrideLibraryProperty",
                          "New Property",
                          "Newly created override property or existing one");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
   parm = RNA_def_string(
       func, "rna_path", nullptr, 256, "RNA Path", "RNA-Path of the property to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "remove", "rna_ID_override_library_properties_remove");
-  RNA_def_function_ui_description(func, "Remove and delete a property");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_ID_override_library_properties_remove");
+  RNA_def_function_ui_description(*func, "Remove and delete a property");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func,
                          "property",
                          "IDOverrideLibraryProperty",
                          "Property",
                          "Override property to be deleted");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 static void rna_def_ID_override_library(BlenderRNA *brna)
@@ -2255,7 +2255,7 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "IDOverrideLibrary", nullptr);
   RNA_def_struct_ui_text(
-      srna, "ID Library Override", "Struct gathering all data needed by overridden linked IDs");
+      *srna, "ID Library Override", "Struct gathering all data needed by overridden linked IDs");
 
   prop = RNA_def_pointer(
       srna, "reference", "ID", "Reference ID", "Linked ID used as reference by this override");
@@ -2276,7 +2276,7 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
                          "hierarchy, or as a single, isolated and autonomous override");
   RNA_def_property_update(prop, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", LIBOVERRIDE_FLAG_NO_HIERARCHY);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_boolean(srna,
                          "is_system_override",
@@ -2286,7 +2286,7 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
                          "or if it is actually editable by the user");
   RNA_def_property_update(prop, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", LIBOVERRIDE_FLAG_SYSTEM_DEFINED);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_collection(srna,
                             "properties",
@@ -2297,16 +2297,16 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
   rna_def_ID_override_library_properties(brna, prop);
 
   /* Update function. */
-  func = RNA_def_function(srna, "operations_update", "rna_ID_override_library_operations_update");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "operations_update", "rna_ID_override_library_operations_update");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func,
                                   "Update the library override operations based on the "
                                   "differences between this override ID and its reference");
 
-  func = RNA_def_function(srna, "reset", "rna_ID_override_library_reset");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "reset", "rna_ID_override_library_reset");
+  RNA_def_function_ui_description(*func,
                                   "Reset this override to match again its linked reference ID");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   RNA_def_boolean(
       func,
       "do_hierarchy",
@@ -2319,10 +2319,10 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
                   "",
                   "Reset all user-editable overrides as (non-editable) system overrides");
 
-  func = RNA_def_function(srna, "destroy", "rna_ID_override_library_destroy");
+  func = RNA_def_function(*srna, "destroy", "rna_ID_override_library_destroy");
   RNA_def_function_ui_description(
-      func, "Delete this override ID and remap its usages to its linked reference ID instead");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+      *func, "Delete this override ID and remap its usages to its linked reference ID instead");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   RNA_def_boolean(func,
                   "do_hierarchy",
                   true,
@@ -2330,13 +2330,13 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
                   "Also delete all the dependencies of this override and remap their usages to "
                   "their reference linked IDs");
 
-  func = RNA_def_function(srna, "resync", "rna_ID_override_library_resync");
+  func = RNA_def_function(*srna, "resync", "rna_ID_override_library_resync");
   RNA_def_function_ui_description(
-      func, "Resync the data-block and its sub-hierarchy, or the whole hierarchy if requested");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+      *func, "Resync the data-block and its sub-hierarchy, or the whole hierarchy if requested");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_boolean(
       func, "success", false, "Success", "Whether the resync process was successful or not");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
   parm = RNA_def_pointer(
       func,
       "scene",
@@ -2344,7 +2344,7 @@ static void rna_def_ID_override_library(BlenderRNA *brna)
       "",
       "The scene to operate in (for contextual things like keeping active object active, ensuring "
       "all overridden objects remain instantiated, etc.)");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func,
                          "view_layer",
                          "ViewLayer",
@@ -2442,11 +2442,11 @@ static void rna_def_ID(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ID", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "ID",
       "Base type for data-blocks, defining a unique name, linking from other libraries "
       "and garbage collection");
-  RNA_def_struct_flag(srna, STRUCT_ID | STRUCT_ID_REFCOUNT);
+  RNA_def_struct_flag(*srna, STRUCT_ID | STRUCT_ID_REFCOUNT);
   RNA_def_struct_refine_func(srna, "rna_ID_refine");
   RNA_def_struct_idprops_func(srna, "rna_ID_idprops");
   RNA_def_struct_system_idprops_func(srna, "rna_ID_system_idprops");
@@ -2455,26 +2455,26 @@ static void rna_def_ID(BlenderRNA *brna)
   RNA_def_property_ui_text(
       prop, "Name", "Unique data-block ID name (within a same type and library)");
   RNA_def_property_string_funcs(prop, "rna_ID_name_get", "rna_ID_name_length", "rna_ID_name_set");
-  RNA_def_property_string_maxlength(prop, MAX_ID_NAME - 2);
+  RNA_def_property_string_maxlength(*prop, MAX_ID_NAME - 2);
   RNA_def_property_editable_func(prop, "rna_ID_name_editable");
   RNA_def_property_update(prop, NC_ID | NA_RENAME, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_struct_name_property(srna, prop);
 
   prop = RNA_def_property(srna, "name_full", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(
       prop, "Full Name", "Unique data-block ID name, including library one if any");
   RNA_def_property_string_funcs(prop, "rna_ID_name_full_get", "rna_ID_name_full_length", nullptr);
-  RNA_def_property_string_maxlength(prop, MAX_ID_FULL_NAME);
+  RNA_def_property_string_maxlength(*prop, MAX_ID_FULL_NAME);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   prop = RNA_def_property(srna, "id_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_ui_text(prop, "Type", "Type identifier of this data-block");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
-  RNA_def_property_enum_items(prop, rna_enum_id_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ID);
+  RNA_def_property_enum_items(*prop, rna_enum_id_type_items);
   RNA_def_property_enum_funcs(prop, "rna_ID_type_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
 
   prop = RNA_def_property(srna, "session_uid", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(
@@ -2490,7 +2490,7 @@ static void rna_def_ID(BlenderRNA *brna)
       prop,
       "Linked Packed Deep Hash",
       "Hash representing a unique version of a packed linked data and all of its dependencies");
-  RNA_def_property_string_maxlength(prop, int(sizeof(ID::deep_hash.data)) + 1);
+  RNA_def_property_string_maxlength(*prop, int(sizeof(ID::deep_hash.data)) + 1);
   RNA_def_property_string_funcs(prop, "rna_ID_deephash_get", "rna_ID_deephash_len", nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
@@ -2511,7 +2511,7 @@ static void rna_def_ID(BlenderRNA *brna)
   RNA_def_property_pointer_funcs(prop, "rna_ID_original_get", nullptr, nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE | PROP_PTR_NO_OWNERSHIP);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
 
   prop = RNA_def_property(srna, "users", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "us");
@@ -2521,7 +2521,7 @@ static void rna_def_ID(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_fake_user", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", ID_FLAG_FAKEUSER);
   RNA_def_property_ui_text(prop, "Fake User", "Save this data-block even if it has no users");
-  RNA_def_property_ui_icon(prop, ICON_FAKE_USER_OFF, true);
+  RNA_def_property_ui_icon(*prop, ICON_FAKE_USER_OFF, true);
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_ID_fake_user_set");
 
   prop = RNA_def_property(srna, "use_extra_user", PROP_BOOLEAN, PROP_NONE);
@@ -2559,7 +2559,7 @@ static void rna_def_ID(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "tag", ID_TAG_RUNTIME);
   RNA_def_property_editable_func(prop, "rna_ID_is_runtime_editable");
   RNA_def_property_boolean_funcs(prop, "rna_ID_is_runtime_get", nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop,
                            "Runtime Data",
                            "This data-block is runtime data, i.e. it won't be saved in .blend "
@@ -2590,7 +2590,7 @@ static void rna_def_ID(BlenderRNA *brna)
   prop = RNA_def_property(srna, "library", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "lib");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop, "Library", "Library file the data-block is linked from");
 
   prop = RNA_def_pointer(
@@ -2601,18 +2601,18 @@ static void rna_def_ID(BlenderRNA *brna)
       "Weak reference to the data-block in a library .blend file this "
       "originated from. For re-use of already appended data and linked editable assets");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
 
   prop = RNA_def_property(srna, "asset_data", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_EDITABLE);
   RNA_def_property_pointer_funcs(prop, nullptr, "rna_ID_asset_data_set", nullptr, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop, "Asset Data", "Additional data for an asset data-block");
 
   prop = RNA_def_pointer(
       srna, "override_library", "IDOverrideLibrary", "Library Override", "Library override data");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop,
+  RNA_def_property_override_flag(*prop,
                                  PROPOVERRIDE_NO_COMPARISON | PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_pointer(srna,
@@ -2622,21 +2622,21 @@ static void rna_def_ID(BlenderRNA *brna)
                          "Preview image and icon of this data-block (always None if not supported "
                          "for this type of data)");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_pointer_funcs(prop, "rna_IDPreview_get", nullptr, nullptr, nullptr);
 
   /* functions */
-  func = RNA_def_function(srna, "rename", "rna_ID_rename");
+  func = RNA_def_function(*srna, "rename", "rna_ID_rename");
   RNA_def_function_ui_description(
-      func, "More refined handling in case the new name collides with another ID's name");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+      *func, "More refined handling in case the new name collides with another ID's name");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_string(func,
                         "name",
                         nullptr,
                         MAX_NAME,
                         "",
                         "New name to rename the ID to, if empty will re-use the current ID name");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "mode",
                       rename_mode_items,
@@ -2650,54 +2650,54 @@ static void rna_def_ID(BlenderRNA *brna)
                       int(IDNewNameResult::Action::UNCHANGED),
                       "",
                       "How did the renaming of the data-block went on");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "evaluated_get", "rna_ID_evaluated_get");
+  func = RNA_def_function(*srna, "evaluated_get", "rna_ID_evaluated_get");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Get corresponding evaluated ID from the given dependency graph. Note that this does not "
       "ensure the dependency graph is fully evaluated, it just returns the result of the last "
       "evaluation.");
   parm = RNA_def_pointer(
       func, "depsgraph", "Depsgraph", "", "Dependency graph to perform lookup in");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "id", "ID", "", "New copy of the ID");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "copy", "rna_ID_copy");
+  func = RNA_def_function(*srna, "copy", "rna_ID_copy");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Create a copy of this data-block (not supported for all data-blocks). "
       "The result is added to the Blend-File Data (Main database), with all references to other "
       "data-blocks ensured to be from within the same Blend-File Data.");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_pointer(func, "id", "ID", "", "New copy of the ID");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "asset_mark", "rna_ID_asset_mark");
+  func = RNA_def_function(*srna, "asset_mark", "rna_ID_asset_mark");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Enable easier reuse of the data-block through the Asset Browser, with the help of "
       "customizable metadata (like previews, descriptions and tags)");
 
-  func = RNA_def_function(srna, "asset_clear", "rna_ID_asset_clear");
+  func = RNA_def_function(*srna, "asset_clear", "rna_ID_asset_clear");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Delete all asset metadata and turn the asset data-block back into a normal data-block");
 
-  func = RNA_def_function(srna, "asset_generate_preview", "rna_ID_asset_generate_preview");
+  func = RNA_def_function(*srna, "asset_generate_preview", "rna_ID_asset_generate_preview");
   RNA_def_function_ui_description(
-      func, "Generate preview image (might be scheduled in a background thread)");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
+      *func, "Generate preview image (might be scheduled in a background thread)");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
 
-  func = RNA_def_function(srna, "override_create", "rna_ID_override_create");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "override_create", "rna_ID_override_create");
+  RNA_def_function_ui_description(*func,
                                   "Create an overridden local copy of this linked data-block (not "
                                   "supported for all data-blocks)");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_pointer(func, "id", "ID", "", "New overridden local copy of the ID");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
   RNA_def_boolean(func,
                   "remap_local_usages",
                   false,
@@ -2705,23 +2705,23 @@ static void rna_def_ID(BlenderRNA *brna)
                   "Whether local usages of the linked ID should be remapped to the new "
                   "library override of it");
 
-  func = RNA_def_function(srna, "override_hierarchy_create", "rna_ID_override_hierarchy_create");
+  func = RNA_def_function(*srna, "override_hierarchy_create", "rna_ID_override_hierarchy_create");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Create an overridden local copy of this linked data-block, and most of its dependencies "
       "when it is a Collection or and Object");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_pointer(func, "id", "ID", "", "New overridden local copy of the root ID");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
   parm = RNA_def_pointer(
       func, "scene", "Scene", "", "In which scene the new overrides should be instantiated");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func,
                          "view_layer",
                          "ViewLayer",
                          "",
                          "In which view layer the new overrides should be instantiated");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   RNA_def_pointer(func,
                   "reference",
                   "ID",
@@ -2735,24 +2735,24 @@ static void rna_def_ID(BlenderRNA *brna)
                   "Make all library overrides generated by this call fully editable by the user "
                   "(none will be 'system overrides')");
 
-  func = RNA_def_function(srna, "user_clear", "rna_ID_user_clear");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "user_clear", "rna_ID_user_clear");
+  RNA_def_function_ui_description(*func,
                                   "Clear the user count of a data-block so its not saved, "
                                   "on reload the data will be removed");
 
-  func = RNA_def_function(srna, "user_remap", "rna_ID_user_remap");
+  func = RNA_def_function(*srna, "user_remap", "rna_ID_user_remap");
   RNA_def_function_ui_description(
-      func, "Replace all usage in the .blend file of this ID by new given one");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+      *func, "Replace all usage in the .blend file of this ID by new given one");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_pointer(func, "new_id", "ID", "", "New ID to use");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "make_local", "rna_ID_make_local");
+  func = RNA_def_function(*srna, "make_local", "rna_ID_make_local");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Make this data-block local, return local one "
       "(may be a copy of the original, in case it is also indirectly used)");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_boolean(func, "clear_proxy", true, "", "Deprecated, has no effect");
   parm = RNA_def_boolean(func,
                          "clear_liboverride",
@@ -2767,14 +2767,14 @@ static void rna_def_ID(BlenderRNA *brna)
       "Remove potential asset metadata so the newly local data-block is not treated as asset "
       "data-block and won't show up in asset libraries");
   parm = RNA_def_pointer(func, "id", "ID", "", "This ID, or the new ID if it was copied");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "user_of_id", "BKE_library_ID_use_ID");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "user_of_id", "BKE_library_ID_use_ID");
+  RNA_def_function_ui_description(*func,
                                   "Count the number of times that ID uses/references given one");
   parm = RNA_def_pointer(func, "id", "ID", "", "ID to count usages");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "count",
                      0,
@@ -2784,32 +2784,32 @@ static void rna_def_ID(BlenderRNA *brna)
                      "Number of usages/references of given id by current data-block",
                      0,
                      INT_MAX);
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "animation_data_create", "rna_ID_animation_data_create");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  func = RNA_def_function(*srna, "animation_data_create", "rna_ID_animation_data_create");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   RNA_def_function_ui_description(
-      func, "Create animation data to this ID, note that not all ID types support this");
+      *func, "Create animation data to this ID, note that not all ID types support this");
   parm = RNA_def_pointer(func, "anim_data", "AnimData", "", "New animation data or None");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "animation_data_clear", "rna_ID_animation_data_free");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Clear animation on this ID");
+  func = RNA_def_function(*srna, "animation_data_clear", "rna_ID_animation_data_free");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Clear animation on this ID");
 
-  func = RNA_def_function(srna, "update_tag", "rna_ID_update_tag");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "update_tag", "rna_ID_update_tag");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func,
                                   "Tag the ID to update its display data, "
                                   "e.g. when calling :class:`bpy.types.ViewLayer.update`");
   RNA_def_enum_flag(func, "refresh", update_flag_items, 0, "", "Type of updates to perform");
 
-  func = RNA_def_function(srna, "preview_ensure", "BKE_previewimg_id_ensure");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "preview_ensure", "BKE_previewimg_id_ensure");
+  RNA_def_function_ui_description(*func,
                                   "Ensure that this ID has preview data (if ID type supports it)");
   parm = RNA_def_pointer(
       func, "preview_image", "ImagePreview", "", "The existing or created preview");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
 #  ifdef WITH_PYTHON
   RNA_def_struct_register_funcs(srna, nullptr, nullptr, "rna_ID_instance");
@@ -2823,8 +2823,8 @@ static void rna_def_library(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Library", "ID");
-  RNA_def_struct_ui_text(srna, "Library", "External .blend file from which data is linked");
-  RNA_def_struct_ui_icon(srna, ICON_LIBRARY_DATA_DIRECT);
+  RNA_def_struct_ui_text(*srna, "Library", "External .blend file from which data is linked");
+  RNA_def_struct_ui_icon(*srna, ICON_LIBRARY_DATA_DIRECT);
 
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
   RNA_def_property_string_sdna(prop, nullptr, "filepath");
@@ -2839,7 +2839,7 @@ static void rna_def_library(BlenderRNA *brna)
   prop = RNA_def_property(srna, "parent", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_funcs(prop, "rna_Library_parent_get", nullptr, nullptr, nullptr);
   RNA_def_property_struct_type(prop, "Library");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop, "Parent", "");
 
   prop = RNA_def_property(srna, "packed_file", PROP_POINTER, PROP_NONE);
@@ -2887,7 +2887,7 @@ static void rna_def_library(BlenderRNA *brna)
   prop = RNA_def_property(srna, "archive_parent_library", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "archive_parent_library");
   RNA_def_property_struct_type(prop, "Library");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop,
                            "Parent Archive Library",
                            "Source library from which this archive of packed IDs was generated");
@@ -2903,15 +2903,15 @@ static void rna_def_library(BlenderRNA *brna)
                                     "rna_Library_archive_libraries_lookupint",
                                     nullptr,
                                     nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(
       prop,
       "Archive Libraries",
       "Archive libraries of packed IDs, generated (and owned) by this source library");
 
-  func = RNA_def_function(srna, "reload", "rna_Library_reload");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_CONTEXT);
-  RNA_def_function_ui_description(func, "Reload this library and all its linked data-blocks");
+  func = RNA_def_function(*srna, "reload", "rna_Library_reload");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func, "Reload this library and all its linked data-blocks");
 }
 
 static void rna_def_library_weak_reference(BlenderRNA *brna)
@@ -2921,7 +2921,7 @@ static void rna_def_library_weak_reference(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "LibraryWeakReference", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "LibraryWeakReference",
       "Read-only external reference to a linked data-block and its library file");
 
@@ -2951,7 +2951,7 @@ static void rna_def_idproperty_wrap_ptr(BlenderRNA *brna)
    * The user-defined access is kept to allow 'dict-type' subscripting in python. */
   RNA_def_struct_idprops_func(srna, "rna_IDPropertyWrapPtr_idprops");
   RNA_def_struct_system_idprops_func(srna, "rna_IDPropertyWrapPtr_idprops");
-  RNA_def_struct_flag(srna, STRUCT_NO_DATABLOCK_IDPROPERTIES);
+  RNA_def_struct_flag(*srna, STRUCT_NO_DATABLOCK_IDPROPERTIES);
 }
 
 void RNA_def_ID(BlenderRNA *brna)
@@ -2961,11 +2961,11 @@ void RNA_def_ID(BlenderRNA *brna)
   /* built-in unknown type */
   srna = RNA_def_struct(brna, "UnknownType", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Unknown Type", "Stub RNA type used for pointers to unknown or internal data");
+      *srna, "Unknown Type", "Stub RNA type used for pointers to unknown or internal data");
 
   /* built-in any type */
   srna = RNA_def_struct(brna, "AnyType", nullptr);
-  RNA_def_struct_ui_text(srna, "Any Type", "RNA type used for pointers to any possible data");
+  RNA_def_struct_ui_text(*srna, "Any Type", "RNA type used for pointers to any possible data");
 
   rna_def_ID(brna);
   rna_def_ID_override_library(brna);

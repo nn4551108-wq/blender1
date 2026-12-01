@@ -35,7 +35,7 @@ const char bm_iter_itype_htype_map[BM_ITYPE_MAX] = {
     BM_LOOP, /* BM_LOOPS_OF_EDGE */
 };
 
-int BM_iter_mesh_count(const char itype, BMesh *bm)
+int BM_iter_mesh_count(const char itype, const BMesh *bm)
 {
   int count;
 
@@ -127,10 +127,10 @@ int BMO_iter_as_array(BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
   return i;
 }
 
-void *BM_iter_as_arrayN(BMesh *bm,
+void *BM_iter_as_arrayN(BMesh &bm,
                         const char itype,
                         void *data,
-                        int *r_len,
+                        int &r_len,
                         /* Optional args to avoid an allocation (normally stack array). */
                         void **stack_array,
                         int stack_array_size)
@@ -142,26 +142,26 @@ void *BM_iter_as_arrayN(BMesh *bm,
   /* We can't rely on #BMIter.count being set. */
   switch (itype) {
     case BM_VERTS_OF_MESH:
-      iter.count = bm->totvert;
+      iter.count = bm.totvert;
       break;
     case BM_EDGES_OF_MESH:
-      iter.count = bm->totedge;
+      iter.count = bm.totedge;
       break;
     case BM_FACES_OF_MESH:
-      iter.count = bm->totface;
+      iter.count = bm.totface;
       break;
     default:
       break;
   }
 
-  if (BM_iter_init(&iter, bm, itype, data) && iter.count > 0) {
+  if (BM_iter_init(&iter, &bm, itype, data) && iter.count > 0) {
     BMElem *ele;
     BMElem **array = iter.count > stack_array_size ?
                          MEM_new_array_uninitialized<BMElem *>(iter.count, __func__) :
                          reinterpret_cast<BMElem **>(stack_array);
     int i = 0;
 
-    *r_len = iter.count; /* set before iterating */
+    r_len = iter.count; /* set before iterating */
 
     while ((ele = static_cast<BMElem *>(BM_iter_step(&iter)))) {
       array[i++] = ele;
@@ -169,7 +169,7 @@ void *BM_iter_as_arrayN(BMesh *bm,
     return array;
   }
 
-  *r_len = 0;
+  r_len = 0;
   return nullptr;
 }
 
@@ -623,7 +623,7 @@ void BM_iter_parallel(BMesh *bm,
                       const char itype,
                       TaskParallelMempoolFunc func,
                       void *userdata,
-                      const TaskParallelSettings *settings)
+                      const TaskParallelSettings &settings)
 {
   switch (BMIterType(itype)) {
     case BM_VERTS_OF_MESH:

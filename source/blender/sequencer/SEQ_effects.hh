@@ -28,8 +28,8 @@ namespace seq {
 
 struct RenderData;
 
-void effect_ensure_initialized(Strip *strip);
-void effect_free(Strip *strip);
+void effect_ensure_initialized(Strip &strip);
+void effect_free(Strip &strip);
 
 void compositor_effect_nodes_update_interface(Main &bmain, Scene &sequencer_scene, Strip &strip);
 
@@ -50,7 +50,7 @@ bool strip_type_is_effect(StripType type);
 bool effect_is_transition(StripType type);
 
 void effect_text_font_set(Strip *strip, VFont *font);
-bool effects_can_render_text(const Strip *strip);
+bool effects_can_render_text(const Strip &strip);
 void text_effect_update_runtime(const RenderData *context, TextVars &text, const int2 image_size);
 /**
  * Adjust properties stored relative to the image size so that the text box exactly fills an image

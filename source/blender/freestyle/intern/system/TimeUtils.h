@@ -26,7 +26,7 @@ class Chronometer {
     return _start;
   }
 
-  inline double stop()
+  inline double stop() const
   {
     clock_t stop = clock();
     return (double)(stop - _start) / CLOCKS_PER_SEC;

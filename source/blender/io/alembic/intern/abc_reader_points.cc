@@ -99,7 +99,7 @@ void AbcPointsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSel
       geometry_set.get_component_for_write<bke::PointCloudComponent>().release();
 
   if (read_pointcloud != pointcloud) {
-    BKE_pointcloud_nomain_to_pointcloud(read_pointcloud, pointcloud);
+    BKE_pointcloud_nomain_to_pointcloud(*read_pointcloud, *pointcloud);
   }
 
   m_object = BKE_object_add_only_object(bmain, OB_POINTCLOUD, m_object_name.c_str());
@@ -235,7 +235,7 @@ void AbcPointsReader::read_geometry(bke::GeometrySet &geometry_set,
   try {
     sample = m_schema.getValue(sample_sel);
   }
-  catch (Alembic::Util::Exception &ex) {
+  catch (const Alembic::Util::Exception &ex) {
     *r_err_str = RPT_("Error reading points sample; more detail on the console");
     CLOG_WARN(&LOG,
               "Error reading points sample for '%s/%s' at time %f: %s",
@@ -269,7 +269,7 @@ void AbcPointsReader::read_geometry(bke::GeometrySet &geometry_set,
   }
 
   if (pointcloud->totpoint != positions->size()) {
-    pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions->size());
+    pointcloud = &BKE_pointcloud_new_nomain(PointCloudType::Points, positions->size());
   }
 
   bke::MutableAttributeAccessor attribute_accessor = pointcloud->attributes_for_write();

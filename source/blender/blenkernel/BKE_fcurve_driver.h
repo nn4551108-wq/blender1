@@ -84,15 +84,15 @@ struct DriverTargetContext {
   struct Scene *scene;
   struct ViewLayer *view_layer;
 };
-bool driver_get_target_property(const DriverTargetContext *driver_target_context,
-                                struct DriverVar *dvar,
-                                struct DriverTarget *dtar,
-                                struct PointerRNA *r_prop);
+bool driver_get_target_property(const DriverTargetContext &driver_target_context,
+                                const struct DriverVar &dvar,
+                                struct DriverTarget &dtar,
+                                struct PointerRNA &r_prop);
 
 /**
  * Copy driver variables from src_vars list to dst_vars list.
  */
-void driver_variables_copy(ListBaseT<DriverVar> *dst_vars, const ListBaseT<DriverVar> *src_vars);
+void driver_variables_copy(ListBaseT<DriverVar> &dst_vars, const ListBaseT<DriverVar> *src_vars);
 
 /**
  * Compute channel values for a rotational Transform Channel driver variable.
@@ -107,7 +107,7 @@ void driver_free_variable(ListBaseT<DriverVar> *variables, struct DriverVar *dva
 /**
  * Free the driver variable and do extra updates.
  */
-void driver_free_variable_ex(struct ChannelDriver *driver, struct DriverVar *dvar);
+void driver_free_variable_ex(struct ChannelDriver &driver, struct DriverVar *dvar);
 
 /**
  * Change the type of driver variable.
@@ -123,7 +123,7 @@ void driver_variable_name_validate(struct DriverVar *dvar);
  * Assumes the driver variable has already been assigned to the driver, so that
  * the `prev/next` pointers can be used to find the other variables.
  */
-void driver_variable_unique_name(struct DriverVar *dvar);
+void driver_variable_unique_name(struct DriverVar &dvar);
 /**
  * Add a new driver variable.
  */
@@ -132,7 +132,7 @@ struct DriverVar *driver_add_new_variable(struct ChannelDriver *driver);
 /**
  * Evaluate a Driver Variable to get a value that contributes to the final.
  */
-float driver_get_variable_value(const struct AnimationEvalContext *anim_eval_context,
+float driver_get_variable_value(const struct AnimationEvalContext &anim_eval_context,
                                 struct ChannelDriver *driver,
                                 struct DriverVar *dvar);
 
@@ -154,22 +154,22 @@ enum eDriverVariablePropertyResult {
  * Same as 'dtar_get_prop_val'. but get the RNA property.
  */
 eDriverVariablePropertyResult driver_get_variable_property(
-    const struct AnimationEvalContext *anim_eval_context,
+    const struct AnimationEvalContext &anim_eval_context,
     struct ChannelDriver *driver,
-    struct DriverVar *dvar,
+    const struct DriverVar &dvar,
     struct DriverTarget *dtar,
-    struct PointerRNA *r_ptr,
+    struct PointerRNA &r_ptr,
     struct PropertyRNA **r_prop,
-    int *r_index);
+    int &r_index);
 
 /**
  * Check if the expression in the driver conforms to the simple subset.
  */
-bool BKE_driver_has_simple_expression(struct ChannelDriver *driver);
+bool BKE_driver_has_simple_expression(struct ChannelDriver &driver);
 /**
  * Check if the expression in the driver may depend on the current frame.
  */
-bool BKE_driver_expression_depends_on_time(struct ChannelDriver *driver);
+bool BKE_driver_expression_depends_on_time(struct ChannelDriver &driver);
 /**
  * Reset cached compiled expression data.
  */
@@ -185,9 +185,9 @@ void BKE_driver_invalidate_expression(struct ChannelDriver *driver,
  * - Has to return a float value.
  * - \a driver_orig is where we cache Python expressions, in case of copy-on-eval
  */
-float evaluate_driver(struct PathResolvedRNA *anim_rna,
+float evaluate_driver(struct PathResolvedRNA &anim_rna,
                       struct ChannelDriver *driver,
-                      struct ChannelDriver *driver_orig,
-                      const struct AnimationEvalContext *anim_eval_context);
+                      struct ChannelDriver &driver_orig,
+                      const struct AnimationEvalContext &anim_eval_context);
 
 }  // namespace blender

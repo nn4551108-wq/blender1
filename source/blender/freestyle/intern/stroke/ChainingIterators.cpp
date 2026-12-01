@@ -34,7 +34,7 @@ int AdjacencyIterator::increment()
   return 0;
 }
 
-bool AdjacencyIterator::isValid(ViewEdge *edge)
+bool AdjacencyIterator::isValid(const ViewEdge *edge) const
 {
   if (_restrictToSelection) {
     if (edge->getTimeStamp() != TimeStamp::instance()->getTimeStamp()) {
@@ -51,12 +51,12 @@ bool AdjacencyIterator::isValid(ViewEdge *edge)
 
 int ChainingIterator::init()
 {
-  return Director_BPy_ChainingIterator_init(this);
+  return Director_BPy_ChainingIterator_init(*this);
 }
 
 int ChainingIterator::traverse(const AdjacencyIterator &it)
 {
-  return Director_BPy_ChainingIterator_traverse(this, const_cast<AdjacencyIterator &>(it));
+  return Director_BPy_ChainingIterator_traverse(*this, const_cast<AdjacencyIterator &>(it));
 }
 
 int ChainingIterator::increment()
@@ -67,7 +67,7 @@ int ChainingIterator::increment()
     _edge = nullptr;
     return 0;
   }
-  AdjacencyIterator it = AdjacencyIterator(vertex, _restrictToSelection, _restrictToUnvisited);
+  AdjacencyIterator it = AdjacencyIterator(*vertex, _restrictToSelection, _restrictToUnvisited);
   if (it.isEnd()) {
     _edge = nullptr;
     return 0;
@@ -96,7 +96,7 @@ int ChainingIterator::decrement()
     _edge = nullptr;
     return 0;
   }
-  AdjacencyIterator it = AdjacencyIterator(vertex, _restrictToSelection, _restrictToUnvisited);
+  AdjacencyIterator it = AdjacencyIterator(*vertex, _restrictToSelection, _restrictToUnvisited);
   if (it.isEnd()) {
     _edge = nullptr;
     return 0;
@@ -125,11 +125,11 @@ int ChainingIterator::decrement()
 int ChainSilhouetteIterator::traverse(const AdjacencyIterator &ait)
 {
   AdjacencyIterator it(ait);
-  ViewVertex *nextVertex = getVertex();
+  ViewVertex &nextVertex = *getVertex();
   // we can't get a nullptr nextVertex here, it was intercepted before
-  if (nextVertex->getNature() & Nature::T_VERTEX) {
-    TVertex *tvertex = (TVertex *)nextVertex;
-    ViewEdge *mate = (tvertex)->mate(getCurrentEdge());
+  if (nextVertex.getNature() & Nature::T_VERTEX) {
+    TVertex &tvertex = (TVertex &)nextVertex;
+    const ViewEdge *mate = (tvertex).mate(getCurrentEdge());
     while (!it.isEnd()) {
       ViewEdge *ve = *it;
       if (ve == mate) {
@@ -141,7 +141,7 @@ int ChainSilhouetteIterator::traverse(const AdjacencyIterator &ait)
     result = nullptr;
     return 0;
   }
-  if (nextVertex->getNature() & Nature::NON_T_VERTEX) {
+  if (nextVertex.getNature() & Nature::NON_T_VERTEX) {
     // soc NonTVertex *nontvertex = (NonTVertex*)nextVertex;
     ViewEdge *newEdge(nullptr);
     // we'll try to chain the edges by keeping the same nature...
@@ -162,10 +162,10 @@ int ChainSilhouetteIterator::traverse(const AdjacencyIterator &ait)
       if (getCurrentEdge()->getNature() & natures[i]) {
         int n = 0;
         while (!it.isEnd()) {
-          ViewEdge *ve = *it;
-          if (ve->getNature() & natures[i]) {
+          ViewEdge &ve = **it;
+          if (ve.getNature() & natures[i]) {
             ++n;
-            newEdge = ve;
+            newEdge = &ve;
           }
           ++it;
         }
@@ -191,16 +191,16 @@ int ChainPredicateIterator::traverse(const AdjacencyIterator &ait)
   AdjacencyIterator it(ait);
   // Iterates over next edges to see if one of them respects the predicate:
   while (!it.isEnd()) {
-    ViewEdge *ve = *it;
-    if (_unary_predicate->operator()(*ve) < 0) {
+    ViewEdge &ve = **it;
+    if (_unary_predicate->operator()(ve) < 0) {
       return -1;
     }
     if (_unary_predicate->result) {
-      if (_binary_predicate->operator()(*(getCurrentEdge()), *(ve)) < 0) {
+      if (_binary_predicate->operator()(*(getCurrentEdge()), (ve)) < 0) {
         return -1;
       }
       if (_binary_predicate->result) {
-        result = ve;
+        result = &ve;
         return 0;
       }
     }

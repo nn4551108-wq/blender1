@@ -91,18 +91,18 @@ void WM_menutype_free()
   get_menu_type_map().clear();
 }
 
-bool WM_menutype_poll(bContext *C, MenuType *mt)
+bool WM_menutype_poll(const bContext *C, MenuType &mt)
 {
   /* If we're tagged, only use compatible. */
-  if (mt->owner_id[0] != '\0') {
-    const WorkSpace *workspace = CTX_wm_workspace(C);
-    if (BKE_workspace_owner_id_check(workspace, mt->owner_id) == false) {
+  if (mt.owner_id[0] != '\0') {
+    const WorkSpace *workspace = CTX_wm_workspace(*C);
+    if (BKE_workspace_owner_id_check(workspace, mt.owner_id) == false) {
       return false;
     }
   }
 
-  if (mt->poll != nullptr) {
-    return mt->poll(C, mt);
+  if (mt.poll != nullptr) {
+    return mt.poll(C, mt);
   }
   return true;
 }

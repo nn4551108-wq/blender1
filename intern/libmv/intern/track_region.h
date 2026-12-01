@@ -54,7 +54,7 @@ int libmv_trackRegion(const libmv_TrackRegionOptions* options,
                       int image2_height,
                       const double* x1,
                       const double* y1,
-                      libmv_TrackRegionResult* result,
+                      const libmv_TrackRegionResult* result,
                       double* x2,
                       double* y2);
 

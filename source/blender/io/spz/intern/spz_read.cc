@@ -61,12 +61,12 @@ PointCloud *read_spz_file(const StringRefNull filepath, ReportList *reports)
 
   if (magic == SPZ_HEADER_MAGIC) {
     CLOG_DEBUG(&LOG, "Detected uncompressed NGSP magic");
-    point_cloud = read_spz_ngsp_file(file, reports);
+    point_cloud = read_spz_ngsp_file(*file, reports);
   }
   else if ((magic & 0xffff) == 0x8b1f) {
     /* Format prior to v4: single GZip stream. */
     CLOG_DEBUG(&LOG, "Detected Gzip compressed stream");
-    point_cloud = read_spz_gzip_compressed_file(file, reports);
+    point_cloud = read_spz_gzip_compressed_file(*file, reports);
   }
   else {
     BKE_reportf(reports, RPT_ERROR, "SPZ Read: Unrecognized file format");

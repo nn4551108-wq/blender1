@@ -146,7 +146,7 @@ void BLI_jitter_init(float (*jitarr)[2], int num)
   rad2 = 1.0f / number_fl;
   rad3 = number_fl_sqrt / number_fl;
 
-  rng = BLI_rng_new(31415926 + uint(num));
+  rng = &BLI_rng_new(31415926 + uint(num));
 
   x = 0;
   for (i = 0; i < num; i++) {

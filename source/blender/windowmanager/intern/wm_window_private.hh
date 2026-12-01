@@ -37,7 +37,7 @@ void WM_ghost_show_message_box(const char *title,
 
 GHOST_TDrawingContextType wm_ghost_drawing_context_type(const GPUBackendType gpu_backend);
 
-void wm_test_gpu_backend_fallback(bContext *C);
+void wm_test_gpu_backend_fallback(bContext &C);
 
 /**
  * Set the theme context (space type & region id) used to source colors for the window's
@@ -46,7 +46,7 @@ void wm_test_gpu_backend_fallback(bContext *C);
  *  - Single-editor floating window: that editor's header.
  * \param screen: May be null, in which case the window is used as a theme provider.
  */
-void wm_window_titlebar_theme_context_set(const wmWindow *win, const bScreen *screen);
+void wm_window_titlebar_theme_context_set(const wmWindow &win, const bScreen *screen);
 
 /* wm_window_csd_draw.cc */
 
@@ -74,7 +74,7 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
                                     const uchar border_color[3],
                                     const uchar text_color[3],
                                     float alpha);
-void WM_window_csd_draw_titlebar(const wmWindow *win);
+void WM_window_csd_draw_titlebar(const wmWindow &win);
 
 /**
  * Cut the window's corners away so the compositor rounds them, see
@@ -86,7 +86,7 @@ void WM_window_csd_draw_titlebar(const wmWindow *win);
  * A no-op unless the window's frame-buffer has an alpha channel (see #GHOST_IWindow::hasAlpha)
  * and the window is neither maximized nor full-screen.
  */
-void WM_window_csd_draw_corner_mask(const wmWindow *win);
+void WM_window_csd_draw_corner_mask(const wmWindow &win);
 
 /**
  * Reset the window's alpha channel to opaque.
@@ -98,7 +98,7 @@ void WM_window_csd_draw_corner_mask(const wmWindow *win);
  *
  * A no-op unless the window's frame-buffer has an alpha channel (see #GHOST_IWindow::hasAlpha).
  */
-void WM_window_csd_clear_alpha(const wmWindow *win);
+void WM_window_csd_clear_alpha(const wmWindow &win);
 
 /* wm_window_csd_layout.cc */
 
@@ -134,7 +134,7 @@ int WM_window_csd_layout_callback(const int window_size[2],
                                   const GHOST_CSD_Layout *csd_layout,
                                   GHOST_CSD_Elem *csd_elems);
 
-const GHOST_CSD_Layout *WM_window_csd_layout_get();
+const GHOST_CSD_Layout &WM_window_csd_layout_get();
 
 #ifdef WITH_INPUT_IME
 
@@ -148,7 +148,7 @@ const GHOST_CSD_Layout *WM_window_csd_layout_get();
  * \param ime_data: The composition, see #WM_window_IME_data_get.
  * \param cursor: As reported by `cursor_ime` on #ARegionIMECursorState::PositionSet.
  */
-void wm_window_IME_region_preview_draw(const ARegion *region,
+void wm_window_IME_region_preview_draw(const ARegion &region,
                                        const wmIMEData &ime_data,
                                        const ARegionIMECursor &cursor);
 

@@ -17,7 +17,7 @@ namespace Freestyle::Functions0D {
 
 int DensityF0D::operator()(Interface0DIterator &iter)
 {
-  Canvas *canvas = Canvas::getInstance();
+  const Canvas *canvas = Canvas::getInstance();
   int bound = _filter.getBound();
 
   if ((iter->getProjectedX() - bound < 0) || (iter->getProjectedX() + bound > canvas->width()) ||
@@ -34,14 +34,14 @@ int DensityF0D::operator()(Interface0DIterator &iter)
                           _filter.maskSize(),
                           image);
   result = _filter.getSmoothedPixel<RGBImage>(
-      &image, int(iter->getProjectedX()), int(iter->getProjectedY()));
+      image, int(iter->getProjectedX()), int(iter->getProjectedY()));
 
   return 0;
 }
 
 int LocalAverageDepthF0D::operator()(Interface0DIterator &iter)
 {
-  Canvas *iViewer = Canvas::getInstance();
+  const Canvas *iViewer = Canvas::getInstance();
   int bound = _filter.getBound();
 
   if ((iter->getProjectedX() - bound < 0) || (iter->getProjectedX() + bound > iViewer->width()) ||
@@ -57,45 +57,44 @@ int LocalAverageDepthF0D::operator()(Interface0DIterator &iter)
                            _filter.maskSize(),
                            _filter.maskSize(),
                            image);
-  result = _filter.getSmoothedPixel(
-      &image, int(iter->getProjectedX()), int(iter->getProjectedY()));
+  result = _filter.getSmoothedPixel(image, int(iter->getProjectedX()), int(iter->getProjectedY()));
 
   return 0;
 }
 
 int ReadMapPixelF0D::operator()(Interface0DIterator &iter)
 {
-  Canvas *canvas = Canvas::getInstance();
-  result = canvas->readMapPixel(
+  Canvas &canvas = *Canvas::getInstance();
+  result = canvas.readMapPixel(
       _mapName, _level, int(iter->getProjectedX()), int(iter->getProjectedY()));
   return 0;
 }
 
 int ReadSteerableViewMapPixelF0D::operator()(Interface0DIterator &iter)
 {
-  SteerableViewMap *svm = Canvas::getInstance()->getSteerableViewMap();
-  result = svm->readSteerableViewMapPixel(
+  const SteerableViewMap &svm = *Canvas::getInstance()->getSteerableViewMap();
+  result = svm.readSteerableViewMapPixel(
       _orientation, _level, int(iter->getProjectedX()), int(iter->getProjectedY()));
   return 0;
 }
 
 int ReadCompleteViewMapPixelF0D::operator()(Interface0DIterator &iter)
 {
-  SteerableViewMap *svm = Canvas::getInstance()->getSteerableViewMap();
-  result = svm->readCompleteViewMapPixel(
+  const SteerableViewMap &svm = *Canvas::getInstance()->getSteerableViewMap();
+  result = svm.readCompleteViewMapPixel(
       _level, int(iter->getProjectedX()), int(iter->getProjectedY()));
   return 0;
 }
 
 int GetViewMapGradientNormF0D::operator()(Interface0DIterator &iter)
 {
-  SteerableViewMap *svm = Canvas::getInstance()->getSteerableViewMap();
-  float pxy = svm->readCompleteViewMapPixel(
+  const SteerableViewMap &svm = *Canvas::getInstance()->getSteerableViewMap();
+  float pxy = svm.readCompleteViewMapPixel(
       _level, int(iter->getProjectedX()), int(iter->getProjectedY()));
-  float gx = svm->readCompleteViewMapPixel(
+  float gx = svm.readCompleteViewMapPixel(
                  _level, int(iter->getProjectedX()) + _step, int(iter->getProjectedY())) -
              pxy;
-  float gy = svm->readCompleteViewMapPixel(
+  float gy = svm.readCompleteViewMapPixel(
                  _level, int(iter->getProjectedX()), int(iter->getProjectedY()) + _step) -
              pxy;
   result = Vec2f(gx, gy).norm();

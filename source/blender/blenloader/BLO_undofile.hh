@@ -90,13 +90,13 @@ struct UndoReader {
 
 /* Actually only used `writefile.cc`. */
 
-void BLO_memfile_write_init(WriteData *wd,
-                            MemFileWriteData *mem_data,
-                            MemFile *written_memfile,
+void BLO_memfile_write_init(WriteData &wd,
+                            MemFileWriteData &mem_data,
+                            MemFile &written_memfile,
                             MemFile *reference_memfile);
-void BLO_memfile_write_finalize(WriteData *wd, MemFileWriteData *mem_data);
+void BLO_memfile_write_finalize(const WriteData &wd, MemFileWriteData &mem_data);
 
-void BLO_memfile_chunk_add(MemFileWriteData *mem_data, const char *buf, size_t size);
+void BLO_memfile_chunk_add(MemFileWriteData &mem_data, const char *buf, size_t size);
 
 /* exports */
 
@@ -105,21 +105,21 @@ void BLO_memfile_chunk_add(MemFileWriteData *mem_data, const char *buf, size_t s
  */
 /* **************** support for memory-write, for undo buffers *************** */
 
-void BLO_memfile_free(MemFile *memfile);
+void BLO_memfile_free(MemFile &memfile);
 /**
  * Result is that 'first' is being freed.
  * To keep the #MemFile linked list of consistent, `first` is always first in list.
  */
-void BLO_memfile_merge(MemFile *first, MemFile *second);
+void BLO_memfile_merge(MemFile &first, MemFile &second);
 /**
  * Clear is_identical_future before adding next memfile.
  */
-void BLO_memfile_clear_future(MemFile *memfile);
+void BLO_memfile_clear_future(MemFile &memfile);
 
 /* Utilities. */
 
 Main *BLO_memfile_main_get(MemFile *memfile, Main *bmain, Scene **r_scene);
 
-FileReader *BLO_memfile_new_filereader(MemFile *memfile, int undo_direction);
+FileReader &BLO_memfile_new_filereader(MemFile &memfile, int undo_direction);
 
 }  // namespace blender

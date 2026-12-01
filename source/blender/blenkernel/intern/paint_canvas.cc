@@ -27,9 +27,9 @@
 namespace blender {
 
 namespace bke::paint::canvas {
-static TexPaintSlot *get_active_slot(Object *ob)
+static TexPaintSlot *get_active_slot(Object &ob)
 {
-  Material *mat = BKE_object_material_get(ob, ob->actcol);
+  Material *mat = BKE_object_material_get(&ob, ob.actcol);
   if (mat == nullptr) {
     return nullptr;
   }
@@ -52,7 +52,7 @@ std::optional<CanvasImageData> BKE_paint_canvas_image_get(const ImagePaintSettin
                                                           Object &object)
 {
   if (settings.mode == PAINT_CANVAS_SOURCE_MATERIAL) {
-    TexPaintSlot *slot = get_active_slot(&object);
+    TexPaintSlot *slot = get_active_slot(object);
     if (slot == nullptr || slot->ima == nullptr) {
       return std::nullopt;
     }
@@ -73,29 +73,29 @@ static bool has_uv_map_attribute(const Mesh &mesh, const StringRef name)
 }
 
 std::optional<StringRef> BKE_paint_canvas_uvmap_name_get(const ImagePaintSettings &settings,
-                                                         Object *ob)
+                                                         Object &ob)
 {
   switch (settings.mode) {
     case PAINT_CANVAS_SOURCE_IMAGE: {
       /* Use active uv map of the object. */
-      if (ob->type != OB_MESH) {
+      if (ob.type != OB_MESH) {
         return std::nullopt;
       }
 
-      const Mesh *mesh = id_cast<Mesh *>(ob->data);
-      if (!has_uv_map_attribute(*mesh, mesh->active_uv_map_name())) {
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      if (!has_uv_map_attribute(mesh, mesh.active_uv_map_name())) {
         return std::nullopt;
       }
-      return mesh->active_uv_map_name();
+      return mesh.active_uv_map_name();
     }
     case PAINT_CANVAS_SOURCE_MATERIAL: {
       /* Use uv map of the canvas. */
-      TexPaintSlot *slot = get_active_slot(ob);
+      const TexPaintSlot *slot = get_active_slot(ob);
       if (slot == nullptr) {
         break;
       }
 
-      if (ob->type != OB_MESH) {
+      if (ob.type != OB_MESH) {
         return std::nullopt;
       }
 
@@ -103,8 +103,8 @@ std::optional<StringRef> BKE_paint_canvas_uvmap_name_get(const ImagePaintSetting
         return std::nullopt;
       }
 
-      const Mesh *mesh = id_cast<Mesh *>(ob->data);
-      if (!has_uv_map_attribute(*mesh, slot->uvname)) {
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      if (!has_uv_map_attribute(mesh, slot->uvname)) {
         return std::nullopt;
       }
       return slot->uvname;
@@ -113,7 +113,7 @@ std::optional<StringRef> BKE_paint_canvas_uvmap_name_get(const ImagePaintSetting
   return std::nullopt;
 }
 
-std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object *ob)
+std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object &ob)
 {
   std::stringstream ss;
   ss << "UV_MAP:" << BKE_paint_canvas_uvmap_name_get(settings, ob).value_or("");
@@ -128,7 +128,7 @@ std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object *ob)
     tile_user = ImageUser{};
   }
   else if (std::optional<CanvasImageData> canvas_image_data = BKE_paint_canvas_image_get(settings,
-                                                                                         *ob))
+                                                                                         ob))
   {
     image = canvas_image_data->first;
 
@@ -142,7 +142,7 @@ std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object *ob)
 
   if (image) {
     ss << ",SEAM_MARGIN:" << image->seam_margin;
-    for (ImageTile &image_tile : image->tiles) {
+    for (const ImageTile &image_tile : image->tiles) {
       tile_user.tile = image_tile.tile_number;
       ImBuf *image_buffer = BKE_image_acquire_ibuf(image, &tile_user, nullptr);
       if (!image_buffer) {

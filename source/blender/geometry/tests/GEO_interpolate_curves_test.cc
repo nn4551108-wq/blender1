@@ -87,7 +87,7 @@ class GreasePencilInterpolate : public BlenderGTestBase {
                          const bool reverse,
                          const Span<int> expected_indices,
                          const Span<float> expected_factors,
-                         const float threshold = 1e-4f)
+                         const float threshold = 1e-4f) const
   {
     const int num_dst_points = expected_indices.size();
     BLI_assert(expected_factors.size() == num_dst_points);

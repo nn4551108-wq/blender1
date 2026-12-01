@@ -24,22 +24,22 @@ struct BMeshCalcTessellation_Params {
   bool face_normals;
 };
 
-void BM_mesh_calc_tessellation_ex(BMesh *bm,
+void BM_mesh_calc_tessellation_ex(BMesh &bm,
                                   MutableSpan<std::array<BMLoop *, 3>> looptris,
-                                  const BMeshCalcTessellation_Params *params);
-void BM_mesh_calc_tessellation(BMesh *bm, MutableSpan<std::array<BMLoop *, 3>> looptris);
+                                  const BMeshCalcTessellation_Params &params);
+void BM_mesh_calc_tessellation(BMesh &bm, MutableSpan<std::array<BMLoop *, 3>> looptris);
 
 /**
  * A version of #BM_mesh_calc_tessellation that avoids degenerate triangles.
  */
-void BM_mesh_calc_tessellation_beauty(BMesh *bm, MutableSpan<std::array<BMLoop *, 3>> looptris);
+void BM_mesh_calc_tessellation_beauty(BMesh &bm, MutableSpan<std::array<BMLoop *, 3>> looptris);
 
 void BM_mesh_calc_tessellation_with_partial_ex(BMesh *bm,
                                                MutableSpan<std::array<BMLoop *, 3>> looptris,
-                                               const BMPartialUpdate *bmpinfo,
+                                               const BMPartialUpdate &bmpinfo,
                                                const BMeshCalcTessellation_Params *params);
 void BM_mesh_calc_tessellation_with_partial(BMesh *bm,
                                             MutableSpan<std::array<BMLoop *, 3>> looptris,
-                                            const BMPartialUpdate *bmpinfo);
+                                            const BMPartialUpdate &bmpinfo);
 
 }  // namespace blender

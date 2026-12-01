@@ -31,7 +31,7 @@ class USDGeomReader : public USDXformReader {
                              USDMeshReadParams params,
                              const char **r_err_str) = 0;
 
-  virtual bool topology_changed(const Mesh * /*existing_mesh*/, pxr::UsdTimeCode /*time*/)
+  virtual bool topology_changed(const Mesh * /*existing_mesh*/, pxr::UsdTimeCode /*time*/) const
   {
     return true;
   }

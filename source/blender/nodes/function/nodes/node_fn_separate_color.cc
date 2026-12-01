@@ -62,9 +62,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeCombSepColor *data = MEM_new<NodeCombSepColor>(__func__);
-  data->mode = NODE_COMBSEP_COLOR_RGB;
-  node->storage = data;
+  NodeCombSepColor &data = *MEM_new<NodeCombSepColor>(__func__);
+  data.mode = NODE_COMBSEP_COLOR_RGB;
+  node->storage = &data;
 }
 
 class SeparateRGBAFunction : public mf::MultiFunction {
@@ -81,7 +81,7 @@ class SeparateRGBAFunction : public mf::MultiFunction {
       builder.single_output<float>("Alpha", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -140,7 +140,7 @@ class SeparateHSVAFunction : public mf::MultiFunction {
       builder.single_output<float>("Alpha", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -176,7 +176,7 @@ class SeparateHSLAFunction : public mf::MultiFunction {
       builder.single_output<float>("Alpha", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -239,7 +239,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeSeparateColor"_ustr, FN_NODE_SEPARATE_COLOR);
+  fn_node_type_base(ntype, "FunctionNodeSeparateColor"_ustr, FN_NODE_SEPARATE_COLOR);
   ntype.ui_name = "Separate Color";
   ntype.ui_description = "Split a color into separate channels, based on a particular color model";
   ntype.enum_name_legacy = "SEPARATE_COLOR";

@@ -291,7 +291,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
         if (!reference_socket.is_directly_linked() || !data_socket.is_directly_linked()) {
           continue;
         }
-        reference_sets.append({ReferenceSetType::LocalReferenceSet, &reference_socket});
+        reference_sets.append({ReferenceSetType::LocalReferenceSet, reference_socket});
         reference_sets.last().potential_data_origins.append(&data_socket);
       }
     }
@@ -313,7 +313,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
     for (const int input_i : IndexRange(storage.input_items.items_num)) {
       const bNodeSocket &socket = input_node.output_socket(input_i);
       if (can_contain_reference(socket.type)) {
-        reference_sets.append({ReferenceSetType::ClosureInputReferenceSet, &socket});
+        reference_sets.append({ReferenceSetType::ClosureInputReferenceSet, socket});
       }
     }
     /* Handle references required by output geometries in the closure. */
@@ -322,7 +322,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
       if (can_contain_referenced_data(socket.type)) {
         r_output_set_sources_by_closure_zone.add(
             zone,
-            reference_sets.append_and_get_index({ReferenceSetType::ClosureOutputData, &socket}));
+            reference_sets.append_and_get_index({ReferenceSetType::ClosureOutputData, socket}));
       }
     }
     /* All references referenced passed into this zone may exist on the geometry inputs. */
@@ -465,12 +465,12 @@ static bool pass_left_to_right(const bNodeTree &tree,
         if (!zone) {
           break;
         }
-        const bNode *input_node = zone->input_node();
-        const bNode *output_node = node;
-        const auto *storage = static_cast<const NodeGeometryForeachGeometryElementOutput *>(
+        const bNode &input_node = *zone->input_node();
+        const bNode &output_node = *node;
+        const auto &storage = *static_cast<const NodeGeometryForeachGeometryElementOutput *>(
             node->storage);
-        const int src_index = input_node->input_socket(0).index_in_tree();
-        for (const bNodeSocket *output_socket : output_node->output_sockets()) {
+        const int src_index = input_node.input_socket(0).index_in_tree();
+        for (const bNodeSocket *output_socket : output_node.output_sockets()) {
           if (output_socket->type == SOCK_GEOMETRY) {
             const int dst_index = output_socket->index_in_tree();
             r_potential_data_by_socket[dst_index] |= r_potential_data_by_socket[src_index];
@@ -482,11 +482,11 @@ static bool pass_left_to_right(const bNodeTree &tree,
          * outside. Instead, the foreach-element output node creates new references. */
         const BitVector<> outside_references = get_references_coming_from_outside_zone(
             *zone, {&r_potential_data_by_socket, &r_potential_reference_by_socket});
-        for (const int item_i : IndexRange(storage->generation_items.items_num)) {
+        for (const int item_i : IndexRange(storage.generation_items.items_num)) {
           const int src_index =
-              node->input_socket(storage->main_items.items_num + item_i).index_in_tree();
+              node->input_socket(storage.main_items.items_num + item_i).index_in_tree();
           const int dst_index =
-              node->output_socket(1 + storage->main_items.items_num + item_i).index_in_tree();
+              node->output_socket(1 + storage.main_items.items_num + item_i).index_in_tree();
           bits::inplace_or_masked(r_potential_data_by_socket[dst_index],
                                   outside_references,
                                   r_potential_data_by_socket[src_index]);
@@ -763,10 +763,10 @@ static bool pass_right_to_left(const bNodeTree &tree,
         if (!zone) {
           break;
         }
-        const bNode *input_node = node;
-        const bNode *output_node = zone->output_node();
-        const int dst_index = input_node->input_socket(0).index_in_tree();
-        for (const bNodeSocket *output_socket : output_node->output_sockets()) {
+        const bNode &input_node = *node;
+        const bNode &output_node = *zone->output_node();
+        const int dst_index = input_node.input_socket(0).index_in_tree();
+        for (const bNodeSocket *output_socket : output_node.output_sockets()) {
           if (output_socket->type == SOCK_GEOMETRY) {
             const int src_index = output_socket->index_in_tree();
             r_required_data_by_socket[dst_index] |= r_required_data_by_socket[src_index];
@@ -775,15 +775,15 @@ static bool pass_right_to_left(const bNodeTree &tree,
         break;
       }
       case GEO_NODE_FOREACH_GEOMETRY_ELEMENT_OUTPUT: {
-        const bNode *output_node = node;
-        const auto *storage = static_cast<NodeGeometryForeachGeometryElementOutput *>(
-            output_node->storage);
+        const bNode &output_node = *node;
+        const auto &storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
+            output_node.storage);
 
-        for (const int item_i : IndexRange(storage->generation_items.items_num)) {
+        for (const int item_i : IndexRange(storage.generation_items.items_num)) {
           const int src_index =
-              node->output_socket(1 + storage->main_items.items_num + item_i).index_in_tree();
+              node->output_socket(1 + storage.main_items.items_num + item_i).index_in_tree();
           const int dst_index =
-              node->input_socket(storage->main_items.items_num + item_i).index_in_tree();
+              node->input_socket(storage.main_items.items_num + item_i).index_in_tree();
           r_required_data_by_socket[dst_index] |= r_required_data_by_socket[src_index];
         }
         break;
@@ -808,11 +808,11 @@ static bool pass_right_to_left(const bNodeTree &tree,
           break;
         }
         const bNode *input_node = node;
-        const bNode *output_node = zone->output_node();
-        const int items_num = output_node->output_sockets().size() - 1;
+        const bNode &output_node = *zone->output_node();
+        const int items_num = output_node.output_sockets().size() - 1;
         for (const int i : IndexRange(items_num)) {
           const bNodeSocket &body_input_socket = input_node->output_socket(i + 1);
-          const bNodeSocket &body_output_socket = output_node->input_socket(i);
+          const bNodeSocket &body_output_socket = output_node.input_socket(i);
           const int in_index = body_input_socket.index_in_tree();
           const int out_index = body_output_socket.index_in_tree();
           needs_extra_pass |= or_into_each_other(r_required_data_by_socket[in_index],

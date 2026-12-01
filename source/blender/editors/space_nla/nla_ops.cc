@@ -28,7 +28,7 @@ namespace blender {
 
 bool nlaop_poll_tweakmode_off(bContext *C)
 {
-  Scene *scene;
+  const Scene *scene;
 
   /* for now, we check 2 things:
    * 1) active editor must be NLA
@@ -49,7 +49,7 @@ bool nlaop_poll_tweakmode_off(bContext *C)
 }
 bool nlaop_poll_tweakmode_off_with_main_region(bContext *C)
 {
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -58,7 +58,7 @@ bool nlaop_poll_tweakmode_off_with_main_region(bContext *C)
 
 bool nlaop_poll_tweakmode_on(bContext *C)
 {
-  Scene *scene;
+  const Scene *scene;
 
   /* for now, we check 2 things:
    * 1) active editor must be NLA
@@ -78,7 +78,7 @@ bool nlaop_poll_tweakmode_on(bContext *C)
   return true;
 }
 
-bool nlaedit_is_tweakmode_on(bAnimContext *ac)
+bool nlaedit_is_tweakmode_on(const bAnimContext *ac)
 {
   if (ac && ac->scene) {
     return (ac->scene->flag & SCE_NLA_EDIT_ON) != 0;
@@ -159,9 +159,9 @@ void ED_operatormacros_nla()
       "Duplicate",
       "Duplicate selected NLA-Strips, adding the new strips to new track(s)",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "NLA_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "NLA_OT_duplicate");
   RNA_boolean_set(otmacro->ptr, "linked", false);
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
 
   ot = WM_operatortype_append_macro(
       "NLA_OT_duplicate_linked_move",
@@ -169,14 +169,14 @@ void ED_operatormacros_nla()
       "Duplicate Linked selected NLA-Strips, adding the new strips to new track(s)",
       OPTYPE_UNDO | OPTYPE_REGISTER);
 
-  otmacro = WM_operatortype_macro_define(ot, "NLA_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "NLA_OT_duplicate");
   RNA_boolean_set(otmacro->ptr, "linked", true);
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
 }
 
 /* ************************** registration - keymaps **********************************/
 
-void nla_keymap(wmKeyConfig *keyconf)
+void nla_keymap(wmKeyConfig &keyconf)
 {
   /* keymap for all regions ------------------------------------------- */
   WM_keymap_ensure(keyconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);

@@ -80,9 +80,9 @@ class Chain : public Curve {
    */
   void push_viewedge_front(ViewEdge *iViewEdge, bool orientation);
 
-  inline void setSplittingId(Id *sid)
+  inline void setSplittingId(Id &sid)
   {
-    _splittingId = sid;
+    _splittingId = &sid;
   }
 
   inline Id *getSplittingId()

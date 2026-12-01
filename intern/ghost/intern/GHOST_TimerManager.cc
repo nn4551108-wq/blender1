@@ -23,7 +23,7 @@ GHOST_TimerManager::~GHOST_TimerManager()
   disposeTimers();
 }
 
-uint32_t GHOST_TimerManager::getNumTimers()
+uint32_t GHOST_TimerManager::getNumTimers() const
 {
   return uint32_t(timers_.size());
 }
@@ -83,7 +83,7 @@ bool GHOST_TimerManager::fireTimers(uint64_t time)
   bool anyProcessed = false;
 
   for (iter = timers_.begin(); iter != timers_.end(); ++iter) {
-    if (fireTimer(time, *iter)) {
+    if (fireTimer(time, **iter)) {
       anyProcessed = true;
     }
   }
@@ -91,23 +91,23 @@ bool GHOST_TimerManager::fireTimers(uint64_t time)
   return anyProcessed;
 }
 
-bool GHOST_TimerManager::fireTimer(uint64_t time, GHOST_TimerTask *task)
+bool GHOST_TimerManager::fireTimer(uint64_t time, GHOST_TimerTask &task) const
 {
-  uint64_t next = task->getNext();
+  uint64_t next = task.getNext();
 
   /* Check if the timer should be fired. */
   if (time > next) {
     /* Fire the timer. */
-    GHOST_TimerProcPtr timer_proc = task->getTimerProc();
-    uint64_t start = task->getStart();
+    GHOST_TimerProcPtr timer_proc = task.getTimerProc();
+    uint64_t start = task.getStart();
     timer_proc(task, time - start);
 
     /* Update the time at which we will fire it again. */
-    uint64_t interval = task->getInterval();
+    uint64_t interval = task.getInterval();
     uint64_t numCalls = (next - start) / interval;
     numCalls++;
     next = start + numCalls * interval;
-    task->setNext(next);
+    task.setNext(next);
 
     return true;
   }

@@ -33,7 +33,7 @@ class ImageSpaceDrawingMode : public AbstractDrawingMode {
                         const bool owned = false);
   ~ImageSpaceDrawingMode() override;
   void begin_sync() const override;
-  void image_sync(blender::Image *image, blender::ImageUser *iuser) const override;
+  void image_sync(blender::Image *image, const blender::ImageUser *iuser) const override;
   void draw_viewport() const override;
 };
 };  // namespace blender::image_engine

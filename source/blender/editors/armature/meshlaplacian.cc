@@ -112,15 +112,15 @@ static int laplacian_edge_count(const Map<OrderedEdge, int> &edgehash, int v1, i
   return edgehash.lookup({v1, v2});
 }
 
-static void laplacian_triangle_area(LaplacianSystem *sys, int i1, int i2, int i3)
+static void laplacian_triangle_area(LaplacianSystem &sys, int i1, int i2, int i3)
 {
   float t1, t2, t3, len1, len2, len3, area;
-  float *varea = sys->varea, *v1, *v2, *v3;
+  float *varea = sys.varea, *v1, *v2, *v3;
   int obtuse = 0;
 
-  v1 = sys->verts[i1];
-  v2 = sys->verts[i2];
-  v3 = sys->verts[i3];
+  v1 = sys.verts[i1];
+  v2 = sys.verts[i2];
+  v3 = sys.verts[i3];
 
   t1 = cotangent_tri_weight_v3(v1, v2, v3);
   t2 = cotangent_tri_weight_v3(v2, v3, v1);
@@ -158,42 +158,42 @@ static void laplacian_triangle_area(LaplacianSystem *sys, int i1, int i2, int i3
   }
 }
 
-static void laplacian_triangle_weights(LaplacianSystem *sys, int f, int i1, int i2, int i3)
+static void laplacian_triangle_weights(LaplacianSystem &sys, int f, int i1, int i2, int i3)
 {
   float t1, t2, t3;
-  float *varea = sys->varea, *v1, *v2, *v3;
+  float *varea = sys.varea, *v1, *v2, *v3;
 
-  v1 = sys->verts[i1];
-  v2 = sys->verts[i2];
-  v3 = sys->verts[i3];
+  v1 = sys.verts[i1];
+  v2 = sys.verts[i2];
+  v3 = sys.verts[i3];
 
   /* instead of *0.5 we divided by the number of faces of the edge, it still
    * needs to be verified that this is indeed the correct thing to do! */
-  t1 = cotangent_tri_weight_v3(v1, v2, v3) / laplacian_edge_count(sys->edgehash, i2, i3);
-  t2 = cotangent_tri_weight_v3(v2, v3, v1) / laplacian_edge_count(sys->edgehash, i3, i1);
-  t3 = cotangent_tri_weight_v3(v3, v1, v2) / laplacian_edge_count(sys->edgehash, i1, i2);
+  t1 = cotangent_tri_weight_v3(v1, v2, v3) / laplacian_edge_count(sys.edgehash, i2, i3);
+  t2 = cotangent_tri_weight_v3(v2, v3, v1) / laplacian_edge_count(sys.edgehash, i3, i1);
+  t3 = cotangent_tri_weight_v3(v3, v1, v2) / laplacian_edge_count(sys.edgehash, i1, i2);
 
-  EIG_linear_solver_matrix_add(sys->context, i1, i1, (t2 + t3) * varea[i1]);
-  EIG_linear_solver_matrix_add(sys->context, i2, i2, (t1 + t3) * varea[i2]);
-  EIG_linear_solver_matrix_add(sys->context, i3, i3, (t1 + t2) * varea[i3]);
+  EIG_linear_solver_matrix_add(sys.context, i1, i1, (t2 + t3) * varea[i1]);
+  EIG_linear_solver_matrix_add(sys.context, i2, i2, (t1 + t3) * varea[i2]);
+  EIG_linear_solver_matrix_add(sys.context, i3, i3, (t1 + t2) * varea[i3]);
 
-  EIG_linear_solver_matrix_add(sys->context, i1, i2, -t3 * varea[i1]);
-  EIG_linear_solver_matrix_add(sys->context, i2, i1, -t3 * varea[i2]);
+  EIG_linear_solver_matrix_add(sys.context, i1, i2, -t3 * varea[i1]);
+  EIG_linear_solver_matrix_add(sys.context, i2, i1, -t3 * varea[i2]);
 
-  EIG_linear_solver_matrix_add(sys->context, i2, i3, -t1 * varea[i2]);
-  EIG_linear_solver_matrix_add(sys->context, i3, i2, -t1 * varea[i3]);
+  EIG_linear_solver_matrix_add(sys.context, i2, i3, -t1 * varea[i2]);
+  EIG_linear_solver_matrix_add(sys.context, i3, i2, -t1 * varea[i3]);
 
-  EIG_linear_solver_matrix_add(sys->context, i3, i1, -t2 * varea[i3]);
-  EIG_linear_solver_matrix_add(sys->context, i1, i3, -t2 * varea[i1]);
+  EIG_linear_solver_matrix_add(sys.context, i3, i1, -t2 * varea[i3]);
+  EIG_linear_solver_matrix_add(sys.context, i1, i3, -t2 * varea[i1]);
 
-  if (sys->storeweights) {
-    sys->fweights[f][0] = t1 * varea[i1];
-    sys->fweights[f][1] = t2 * varea[i2];
-    sys->fweights[f][2] = t3 * varea[i3];
+  if (sys.storeweights) {
+    sys.fweights[f][0] = t1 * varea[i1];
+    sys.fweights[f][1] = t2 * varea[i2];
+    sys.fweights[f][2] = t3 * varea[i3];
   }
 }
 
-static LaplacianSystem *laplacian_system_construct_begin(int verts_num, int faces_num, int lsq)
+static LaplacianSystem &laplacian_system_construct_begin(int verts_num, int faces_num, int lsq)
 {
   LaplacianSystem *sys;
 
@@ -217,133 +217,133 @@ static LaplacianSystem *laplacian_system_construct_begin(int verts_num, int face
     sys->context = EIG_linear_solver_new(0, verts_num, 1);
   }
 
-  return sys;
+  return *sys;
 }
 
-void laplacian_add_vertex(LaplacianSystem *sys, float *co, int pinned)
+void laplacian_add_vertex(LaplacianSystem &sys, float *co, int pinned)
 {
-  sys->verts[sys->verts_num] = co;
-  sys->vpinned[sys->verts_num] = pinned;
-  sys->verts_num++;
+  sys.verts[sys.verts_num] = co;
+  sys.vpinned[sys.verts_num] = pinned;
+  sys.verts_num++;
 }
 
-void laplacian_add_triangle(LaplacianSystem *sys, int v1, int v2, int v3)
+void laplacian_add_triangle(LaplacianSystem &sys, int v1, int v2, int v3)
 {
-  sys->faces[sys->faces_num][0] = v1;
-  sys->faces[sys->faces_num][1] = v2;
-  sys->faces[sys->faces_num][2] = v3;
-  sys->faces_num++;
+  sys.faces[sys.faces_num][0] = v1;
+  sys.faces[sys.faces_num][1] = v2;
+  sys.faces[sys.faces_num][2] = v3;
+  sys.faces_num++;
 }
 
-static void laplacian_system_construct_end(LaplacianSystem *sys)
+static void laplacian_system_construct_end(LaplacianSystem &sys)
 {
   int (*face)[3];
-  int a, verts_num = sys->verts_num, faces_num = sys->faces_num;
+  int a, verts_num = sys.verts_num, faces_num = sys.faces_num;
 
   laplacian_begin_solve(sys, 0);
 
-  sys->varea = MEM_new_array_zeroed<float>(verts_num, "LaplacianSystemVarea");
+  sys.varea = MEM_new_array_zeroed<float>(verts_num, "LaplacianSystemVarea");
 
-  sys->edgehash.reserve(sys->faces_num);
-  for (a = 0, face = sys->faces; a < sys->faces_num; a++, face++) {
-    laplacian_increase_edge_count(sys->edgehash, (*face)[0], (*face)[1]);
-    laplacian_increase_edge_count(sys->edgehash, (*face)[1], (*face)[2]);
-    laplacian_increase_edge_count(sys->edgehash, (*face)[2], (*face)[0]);
+  sys.edgehash.reserve(sys.faces_num);
+  for (a = 0, face = sys.faces; a < sys.faces_num; a++, face++) {
+    laplacian_increase_edge_count(sys.edgehash, (*face)[0], (*face)[1]);
+    laplacian_increase_edge_count(sys.edgehash, (*face)[1], (*face)[2]);
+    laplacian_increase_edge_count(sys.edgehash, (*face)[2], (*face)[0]);
   }
 
-  if (sys->areaweights) {
-    for (a = 0, face = sys->faces; a < sys->faces_num; a++, face++) {
+  if (sys.areaweights) {
+    for (a = 0, face = sys.faces; a < sys.faces_num; a++, face++) {
       laplacian_triangle_area(sys, (*face)[0], (*face)[1], (*face)[2]);
     }
   }
 
   for (a = 0; a < verts_num; a++) {
-    if (sys->areaweights) {
-      if (sys->varea[a] != 0.0f) {
-        sys->varea[a] = 0.5f / sys->varea[a];
+    if (sys.areaweights) {
+      if (sys.varea[a] != 0.0f) {
+        sys.varea[a] = 0.5f / sys.varea[a];
       }
     }
     else {
-      sys->varea[a] = 1.0f;
+      sys.varea[a] = 1.0f;
     }
 
     /* for heat weighting */
-    if (sys->heat.H) {
-      EIG_linear_solver_matrix_add(sys->context, a, a, sys->heat.H[a]);
+    if (sys.heat.H) {
+      EIG_linear_solver_matrix_add(sys.context, a, a, sys.heat.H[a]);
     }
   }
 
-  if (sys->storeweights) {
-    sys->fweights = MEM_new_array_zeroed<float[3]>(faces_num, "LaplacianFWeight");
+  if (sys.storeweights) {
+    sys.fweights = MEM_new_array_zeroed<float[3]>(faces_num, "LaplacianFWeight");
   }
 
-  for (a = 0, face = sys->faces; a < faces_num; a++, face++) {
+  for (a = 0, face = sys.faces; a < faces_num; a++, face++) {
     laplacian_triangle_weights(sys, a, (*face)[0], (*face)[1], (*face)[2]);
   }
 
-  MEM_delete(sys->faces);
-  sys->faces = nullptr;
+  MEM_delete(sys.faces);
+  sys.faces = nullptr;
 
-  MEM_SAFE_DELETE(sys->varea);
+  MEM_SAFE_DELETE(sys.varea);
 }
 
-static void laplacian_system_delete(LaplacianSystem *sys)
+static void laplacian_system_delete(LaplacianSystem &sys)
 {
-  if (sys->verts) {
-    MEM_delete(sys->verts);
+  if (sys.verts) {
+    MEM_delete(sys.verts);
   }
-  if (sys->varea) {
-    MEM_delete(sys->varea);
+  if (sys.varea) {
+    MEM_delete(sys.varea);
   }
-  if (sys->vpinned) {
-    MEM_delete(sys->vpinned);
+  if (sys.vpinned) {
+    MEM_delete(sys.vpinned);
   }
-  if (sys->faces) {
-    MEM_delete(sys->faces);
+  if (sys.faces) {
+    MEM_delete(sys.faces);
   }
-  if (sys->fweights) {
-    MEM_delete(sys->fweights);
+  if (sys.fweights) {
+    MEM_delete(sys.fweights);
   }
 
-  EIG_linear_solver_delete(sys->context);
-  MEM_delete(sys);
+  EIG_linear_solver_delete(sys.context);
+  MEM_delete(&sys);
 }
 
-void laplacian_begin_solve(LaplacianSystem *sys, int index)
+void laplacian_begin_solve(LaplacianSystem &sys, int index)
 {
   int a;
 
-  if (!sys->variablesdone) {
+  if (!sys.variablesdone) {
     if (index >= 0) {
-      for (a = 0; a < sys->verts_num; a++) {
-        if (sys->vpinned[a]) {
-          EIG_linear_solver_variable_set(sys->context, 0, a, sys->verts[a][index]);
-          EIG_linear_solver_variable_lock(sys->context, a);
+      for (a = 0; a < sys.verts_num; a++) {
+        if (sys.vpinned[a]) {
+          EIG_linear_solver_variable_set(sys.context, 0, a, sys.verts[a][index]);
+          EIG_linear_solver_variable_lock(sys.context, a);
         }
       }
     }
 
-    sys->variablesdone = true;
+    sys.variablesdone = true;
   }
 }
 
-void laplacian_add_right_hand_side(LaplacianSystem *sys, int v, float value)
+void laplacian_add_right_hand_side(LaplacianSystem &sys, int v, float value)
 {
-  EIG_linear_solver_right_hand_side_add(sys->context, 0, v, value);
+  EIG_linear_solver_right_hand_side_add(sys.context, 0, v, value);
 }
 
-int laplacian_system_solve(LaplacianSystem *sys)
+int laplacian_system_solve(LaplacianSystem &sys)
 {
-  sys->variablesdone = false;
+  sys.variablesdone = false;
 
   // EIG_linear_solver_print_matrix(sys->context, );
 
-  return EIG_linear_solver_solve(sys->context);
+  return EIG_linear_solver_solve(sys.context);
 }
 
-float laplacian_system_get_solution(LaplacianSystem *sys, int v)
+float laplacian_system_get_solution(const LaplacianSystem &sys, int v)
 {
-  return EIG_linear_solver_variable_get(sys->context, 0, v);
+  return EIG_linear_solver_variable_get(sys.context, 0, v);
 }
 
 /************************* Heat Bone Weighting ******************************/
@@ -363,10 +363,10 @@ struct BVHCallbackUserData {
 
 static void bvh_callback(void *userdata, int index, const BVHTreeRay *ray, BVHTreeRayHit *hit)
 {
-  BVHCallbackUserData *data = static_cast<BVHCallbackUserData *>(userdata);
-  const int3 &tri = data->sys->heat.corner_tris[index];
-  const Span<int> corner_verts = data->sys->heat.corner_verts;
-  float (*verts)[3] = data->sys->heat.verts;
+  BVHCallbackUserData &data = *static_cast<BVHCallbackUserData *>(userdata);
+  const int3 &tri = data.sys->heat.corner_tris[index];
+  const Span<int> corner_verts = data.sys->heat.corner_verts;
+  float (*verts)[3] = data.sys->heat.verts;
   const float *vtri_co[3];
   float dist_test;
 
@@ -376,16 +376,16 @@ static void bvh_callback(void *userdata, int index, const BVHTreeRay *ray, BVHTr
 
 #ifdef USE_KDOPBVH_WATERTIGHT
   if (isect_ray_tri_watertight_v3(
-          data->start, ray->isect_precalc, UNPACK3(vtri_co), &dist_test, nullptr))
+          data.start, *ray->isect_precalc, UNPACK3(vtri_co), &dist_test, nullptr))
 #else
   UNUSED_VARS(ray);
-  if (isect_ray_tri_v3(data->start, data->vec, UNPACK3(vtri_co), &dist_test, nullptr))
+  if (isect_ray_tri_v3(data.start, data.vec, UNPACK3(vtri_co), &dist_test, nullptr))
 #endif
   {
     if (dist_test < hit->dist) {
       float n[3];
       normal_tri_v3(n, UNPACK3(vtri_co));
-      if (dot_v3v3(n, data->vec) < -1e-5f) {
+      if (dot_v3v3(n, data.vec) < -1e-5f) {
         hit->index = index;
         hit->dist = dist_test;
       }
@@ -394,17 +394,17 @@ static void bvh_callback(void *userdata, int index, const BVHTreeRay *ray, BVHTr
 }
 
 /* Ray-tracing for vertex to bone/vertex visibility. */
-static void heat_ray_tree_create(LaplacianSystem *sys)
+static void heat_ray_tree_create(LaplacianSystem &sys)
 {
-  const int3 *corner_tris = sys->heat.corner_tris;
-  const Span<int> corner_verts = sys->heat.corner_verts;
-  float (*verts)[3] = sys->heat.verts;
-  int tris_num = sys->heat.tris_num;
-  int verts_num = sys->heat.verts_num;
+  const int3 *corner_tris = sys.heat.corner_tris;
+  const Span<int> corner_verts = sys.heat.corner_verts;
+  float (*verts)[3] = sys.heat.verts;
+  int tris_num = sys.heat.tris_num;
+  int verts_num = sys.heat.verts_num;
   int a;
 
-  sys->heat.bvhtree = BLI_bvhtree_new(tris_num, 0.0f, 4, 6);
-  sys->heat.vltree = MEM_new_array_zeroed<const int3 *>(verts_num, "HeatVFaces");
+  sys.heat.bvhtree = BLI_bvhtree_new(tris_num, 0.0f, 4, 6);
+  sys.heat.vltree = MEM_new_array_zeroed<const int3 *>(verts_num, "HeatVFaces");
 
   for (a = 0; a < tris_num; a++) {
     const int3 &tri = corner_tris[a];
@@ -420,18 +420,18 @@ static void heat_ray_tree_create(LaplacianSystem *sys)
     minmax_v3v3_v3(bb, bb + 3, verts[vtri[1]]);
     minmax_v3v3_v3(bb, bb + 3, verts[vtri[2]]);
 
-    BLI_bvhtree_insert(sys->heat.bvhtree, a, bb, 2);
+    BLI_bvhtree_insert(*sys.heat.bvhtree, a, bb, 2);
 
     /* Setup inverse pointers to use on isect.orig */
-    sys->heat.vltree[vtri[0]] = &tri;
-    sys->heat.vltree[vtri[1]] = &tri;
-    sys->heat.vltree[vtri[2]] = &tri;
+    sys.heat.vltree[vtri[0]] = &tri;
+    sys.heat.vltree[vtri[1]] = &tri;
+    sys.heat.vltree[vtri[2]] = &tri;
   }
 
-  BLI_bvhtree_balance(sys->heat.bvhtree);
+  BLI_bvhtree_balance(*sys.heat.bvhtree);
 }
 
-static int heat_ray_source_visible(LaplacianSystem *sys, int vertex, int source)
+static int heat_ray_source_visible(LaplacianSystem &sys, int vertex, int source)
 {
   BVHTreeRayHit hit;
   BVHCallbackUserData data;
@@ -439,15 +439,15 @@ static int heat_ray_source_visible(LaplacianSystem *sys, int vertex, int source)
   float end[3];
   int visible;
 
-  lt = sys->heat.vltree[vertex];
+  lt = sys.heat.vltree[vertex];
   if (lt == nullptr) {
     return 1;
   }
 
-  data.sys = sys;
-  copy_v3_v3(data.start, sys->heat.verts[vertex]);
+  data.sys = &sys;
+  copy_v3_v3(data.start, sys.heat.verts[vertex]);
 
-  closest_to_line_segment_v3(end, data.start, sys->heat.root[source], sys->heat.tip[source]);
+  closest_to_line_segment_v3(end, data.start, sys.heat.root[source], sys.heat.tip[source]);
 
   sub_v3_v3v3(data.vec, end, data.start);
   madd_v3_v3v3fl(data.start, data.start, data.vec, 1e-5);
@@ -457,7 +457,7 @@ static int heat_ray_source_visible(LaplacianSystem *sys, int vertex, int source)
   hit.index = -1;
   hit.dist = normalize_v3(data.vec);
 
-  visible = BLI_bvhtree_ray_cast(sys->heat.bvhtree,
+  visible = BLI_bvhtree_ray_cast(*sys.heat.bvhtree,
                                  data.start,
                                  data.vec,
                                  0.0f,
@@ -468,30 +468,30 @@ static int heat_ray_source_visible(LaplacianSystem *sys, int vertex, int source)
   return visible;
 }
 
-static float heat_source_distance(LaplacianSystem *sys, int vertex, int source)
+static float heat_source_distance(const LaplacianSystem &sys, int vertex, int source)
 {
   float closest[3], d[3], dist, cosine;
 
   /* compute Euclidean distance */
   closest_to_line_segment_v3(
-      closest, sys->heat.verts[vertex], sys->heat.root[source], sys->heat.tip[source]);
+      closest, sys.heat.verts[vertex], sys.heat.root[source], sys.heat.tip[source]);
 
-  sub_v3_v3v3(d, sys->heat.verts[vertex], closest);
+  sub_v3_v3v3(d, sys.heat.verts[vertex], closest);
   dist = normalize_v3(d);
 
   /* if the vertex normal does not point along the bone, increase distance */
-  cosine = dot_v3v3(d, sys->heat.vert_normals[vertex]);
+  cosine = dot_v3v3(d, sys.heat.vert_normals[vertex]);
 
   return dist / (0.5f * (cosine + 1.001f));
 }
 
-static int heat_source_closest(LaplacianSystem *sys, int vertex, int source)
+static int heat_source_closest(LaplacianSystem &sys, int vertex, int source)
 {
   float dist;
 
   dist = heat_source_distance(sys, vertex, source);
 
-  if (dist <= sys->heat.mindist[vertex] * (1.0f + DISTANCE_EPSILON)) {
+  if (dist <= sys.heat.mindist[vertex] * (1.0f + DISTANCE_EPSILON)) {
     if (heat_ray_source_visible(sys, vertex, source)) {
       return 1;
     }
@@ -500,7 +500,7 @@ static int heat_source_closest(LaplacianSystem *sys, int vertex, int source)
   return 0;
 }
 
-static void heat_set_H(LaplacianSystem *sys, int vertex)
+static void heat_set_H(LaplacianSystem &sys, int vertex)
 {
   float dist, mindist, h;
   int j, numclosest = 0;
@@ -508,22 +508,22 @@ static void heat_set_H(LaplacianSystem *sys, int vertex)
   mindist = 1e10;
 
   /* compute minimum distance */
-  for (j = 0; j < sys->heat.numsource; j++) {
+  for (j = 0; j < sys.heat.numsource; j++) {
     dist = heat_source_distance(sys, vertex, j);
 
     mindist = std::min(dist, mindist);
   }
 
-  sys->heat.mindist[vertex] = mindist;
+  sys.heat.mindist[vertex] = mindist;
 
   /* count number of sources with approximately this minimum distance */
-  for (j = 0; j < sys->heat.numsource; j++) {
+  for (j = 0; j < sys.heat.numsource; j++) {
     if (heat_source_closest(sys, vertex, j)) {
       numclosest++;
     }
   }
 
-  sys->heat.p[vertex] = (numclosest > 0) ? 1.0f / numclosest : 0.0f;
+  sys.heat.p[vertex] = (numclosest > 0) ? 1.0f / numclosest : 0.0f;
 
   /* compute H entry */
   if (numclosest > 0) {
@@ -534,49 +534,49 @@ static void heat_set_H(LaplacianSystem *sys, int vertex)
     h = 0.0f;
   }
 
-  sys->heat.H[vertex] = h;
+  sys.heat.H[vertex] = h;
 }
 
-static void heat_calc_vnormals(LaplacianSystem *sys)
+static void heat_calc_vnormals(LaplacianSystem &sys)
 {
   float fnor[3];
   int a, v1, v2, v3, (*face)[3];
 
-  sys->heat.vert_normals = MEM_new_array_zeroed<float[3]>(sys->verts_num, "HeatVNors");
+  sys.heat.vert_normals = MEM_new_array_zeroed<float[3]>(sys.verts_num, "HeatVNors");
 
-  for (a = 0, face = sys->faces; a < sys->faces_num; a++, face++) {
+  for (a = 0, face = sys.faces; a < sys.faces_num; a++, face++) {
     v1 = (*face)[0];
     v2 = (*face)[1];
     v3 = (*face)[2];
 
-    normal_tri_v3(fnor, sys->verts[v1], sys->verts[v2], sys->verts[v3]);
+    normal_tri_v3(fnor, sys.verts[v1], sys.verts[v2], sys.verts[v3]);
 
-    add_v3_v3(sys->heat.vert_normals[v1], fnor);
-    add_v3_v3(sys->heat.vert_normals[v2], fnor);
-    add_v3_v3(sys->heat.vert_normals[v3], fnor);
+    add_v3_v3(sys.heat.vert_normals[v1], fnor);
+    add_v3_v3(sys.heat.vert_normals[v2], fnor);
+    add_v3_v3(sys.heat.vert_normals[v3], fnor);
   }
 
-  for (a = 0; a < sys->verts_num; a++) {
-    normalize_v3(sys->heat.vert_normals[a]);
+  for (a = 0; a < sys.verts_num; a++) {
+    normalize_v3(sys.heat.vert_normals[a]);
   }
 }
 
-static void heat_laplacian_create(LaplacianSystem *sys)
+static void heat_laplacian_create(LaplacianSystem &sys)
 {
-  const int3 *corner_tris = sys->heat.corner_tris;
-  const Span<int> corner_verts = sys->heat.corner_verts;
-  int tris_num = sys->heat.tris_num;
-  int verts_num = sys->heat.verts_num;
+  const int3 *corner_tris = sys.heat.corner_tris;
+  const Span<int> corner_verts = sys.heat.corner_verts;
+  int tris_num = sys.heat.tris_num;
+  int verts_num = sys.heat.verts_num;
   int a;
 
   /* heat specific definitions */
-  sys->heat.mindist = MEM_new_array_zeroed<float>(verts_num, "HeatMinDist");
-  sys->heat.H = MEM_new_array_zeroed<float>(verts_num, "HeatH");
-  sys->heat.p = MEM_new_array_zeroed<float>(verts_num, "HeatP");
+  sys.heat.mindist = MEM_new_array_zeroed<float>(verts_num, "HeatMinDist");
+  sys.heat.H = MEM_new_array_zeroed<float>(verts_num, "HeatH");
+  sys.heat.p = MEM_new_array_zeroed<float>(verts_num, "HeatP");
 
   /* add verts and faces to laplacian */
   for (a = 0; a < verts_num; a++) {
-    laplacian_add_vertex(sys, sys->heat.verts[a], 0);
+    laplacian_add_vertex(sys, sys.heat.verts[a], 0);
   }
 
   for (a = 0; a < tris_num; a++) {
@@ -595,16 +595,16 @@ static void heat_laplacian_create(LaplacianSystem *sys)
   }
 }
 
-static void heat_system_free(LaplacianSystem *sys)
+static void heat_system_free(LaplacianSystem &sys)
 {
-  BLI_bvhtree_free(sys->heat.bvhtree);
-  MEM_delete(sys->heat.vltree);
-  MEM_delete(sys->heat.corner_tris);
+  BLI_bvhtree_free(sys.heat.bvhtree);
+  MEM_delete(sys.heat.vltree);
+  MEM_delete(sys.heat.corner_tris);
 
-  MEM_delete(sys->heat.mindist);
-  MEM_delete(sys->heat.H);
-  MEM_delete(sys->heat.p);
-  MEM_delete(sys->heat.vert_normals);
+  MEM_delete(sys.heat.mindist);
+  MEM_delete(sys.heat.H);
+  MEM_delete(sys.heat.p);
+  MEM_delete(sys.heat.vert_normals);
 }
 
 static float heat_limit_weight(float weight)
@@ -621,8 +621,8 @@ static float heat_limit_weight(float weight)
   return weight;
 }
 
-void heat_bone_weighting(Object *ob,
-                         Mesh *mesh,
+void heat_bone_weighting(Object &ob,
+                         const Mesh &mesh,
                          float (*verts)[3],
                          int numbones,
                          bDeformGroup **dgrouplist,
@@ -637,23 +637,23 @@ void heat_bone_weighting(Object *ob,
   float solution, weight;
   int *vertsflipped = nullptr, *mask = nullptr;
   int a, tris_num, j, bbone, firstsegment, lastsegment;
-  bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
+  bool use_topology = (mesh.editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
-  const Span<float3> vert_positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const bke::AttributeAccessor attributes = mesh->attributes();
-  bool use_vert_sel = (mesh->editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
-  bool use_face_sel = (mesh->editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
+  const Span<float3> vert_positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
+  bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
 
   *r_error_str = nullptr;
 
   /* bone heat needs triangulated faces */
-  tris_num = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  tris_num = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
 
   /* count triangles and create mask */
-  if (ob->mode & OB_MODE_WEIGHT_PAINT && (use_face_sel || use_vert_sel)) {
-    mask = MEM_new_array_zeroed<int>(mesh->verts_num, "heat_bone_weighting mask");
+  if (ob.mode & OB_MODE_WEIGHT_PAINT && (use_face_sel || use_vert_sel)) {
+    mask = MEM_new_array_zeroed<int>(mesh.verts_num, "heat_bone_weighting mask");
 
     /*  (added selectedVerts content for vertex mask, they used to just equal 1) */
     if (use_vert_sel) {
@@ -683,9 +683,9 @@ void heat_bone_weighting(Object *ob,
   }
 
   /* create laplacian */
-  sys = laplacian_system_construct_begin(mesh->verts_num, tris_num, 1);
+  sys = &laplacian_system_construct_begin(mesh.verts_num, tris_num, 1);
 
-  sys->heat.tris_num = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  sys->heat.tris_num = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
   corner_tris = MEM_new_array_uninitialized<int3>(sys->heat.tris_num, __func__);
 
   bke::mesh::corner_tris_calc(
@@ -693,20 +693,20 @@ void heat_bone_weighting(Object *ob,
 
   sys->heat.corner_tris = corner_tris;
   sys->heat.corner_verts = corner_verts;
-  sys->heat.verts_num = mesh->verts_num;
+  sys->heat.verts_num = mesh.verts_num;
   sys->heat.verts = verts;
   sys->heat.root = root;
   sys->heat.tip = tip;
   sys->heat.numsource = numbones;
 
-  heat_ray_tree_create(sys);
-  heat_laplacian_create(sys);
+  heat_ray_tree_create(*sys);
+  heat_laplacian_create(*sys);
 
-  laplacian_system_construct_end(sys);
+  laplacian_system_construct_end(*sys);
 
   if (dgroupflip) {
-    vertsflipped = MEM_new_array_zeroed<int>(mesh->verts_num, "vertsflipped");
-    for (a = 0; a < mesh->verts_num; a++) {
+    vertsflipped = MEM_new_array_zeroed<int>(mesh.verts_num, "vertsflipped");
+    for (a = 0; a < mesh.verts_num; a++) {
       vertsflipped[a] = mesh_get_x_mirror_vert(ob, nullptr, a, use_topology);
     }
   }
@@ -723,7 +723,7 @@ void heat_bone_weighting(Object *ob,
 
     /* clear weights */
     if (bbone && firstsegment) {
-      for (a = 0; a < mesh->verts_num; a++) {
+      for (a = 0; a < mesh.verts_num; a++) {
         if (mask && !mask[a]) {
           continue;
         }
@@ -736,23 +736,23 @@ void heat_bone_weighting(Object *ob,
     }
 
     /* fill right hand side */
-    laplacian_begin_solve(sys, -1);
+    laplacian_begin_solve(*sys, -1);
 
-    for (a = 0; a < mesh->verts_num; a++) {
-      if (heat_source_closest(sys, a, j)) {
-        laplacian_add_right_hand_side(sys, a, sys->heat.H[a] * sys->heat.p[a]);
+    for (a = 0; a < mesh.verts_num; a++) {
+      if (heat_source_closest(*sys, a, j)) {
+        laplacian_add_right_hand_side(*sys, a, sys->heat.H[a] * sys->heat.p[a]);
       }
     }
 
     /* solve */
-    if (laplacian_system_solve(sys)) {
+    if (laplacian_system_solve(*sys)) {
       /* load solution into vertex groups */
-      for (a = 0; a < mesh->verts_num; a++) {
+      for (a = 0; a < mesh.verts_num; a++) {
         if (mask && !mask[a]) {
           continue;
         }
 
-        solution = laplacian_system_get_solution(sys, a);
+        solution = laplacian_system_get_solution(*sys, a);
 
         if (bbone) {
           if (solution > 0.0f) {
@@ -797,7 +797,7 @@ void heat_bone_weighting(Object *ob,
 
     /* remove too small vertex weights */
     if (bbone && lastsegment) {
-      for (a = 0; a < mesh->verts_num; a++) {
+      for (a = 0; a < mesh.verts_num; a++) {
         if (mask && !mask[a]) {
           continue;
         }
@@ -827,9 +827,9 @@ void heat_bone_weighting(Object *ob,
     MEM_delete(mask);
   }
 
-  heat_system_free(sys);
+  heat_system_free(*sys);
 
-  laplacian_system_delete(sys);
+  laplacian_system_delete(*sys);
 }
 
 /************************** Harmonic Coordinates ****************************/
@@ -941,23 +941,23 @@ static void harmonic_ray_callback(void *userdata,
                                   const BVHTreeRay *ray,
                                   BVHTreeRayHit *hit)
 {
-  MeshRayCallbackData *data = static_cast<MeshRayCallbackData *>(userdata);
-  MeshDeformBind *mdb = data->mdb;
-  const Span<int> corner_verts = mdb->cagemesh_cache.corner_verts;
-  const Span<int> tri_faces = mdb->cagemesh_cache.tri_faces;
-  const Span<float3> face_normals = mdb->cagemesh_cache.face_normals;
-  MeshDeformIsect *isec = data->isec;
+  MeshRayCallbackData &data = *static_cast<MeshRayCallbackData *>(userdata);
+  MeshDeformBind &mdb = *data.mdb;
+  const Span<int> corner_verts = mdb.cagemesh_cache.corner_verts;
+  const Span<int> tri_faces = mdb.cagemesh_cache.tri_faces;
+  const Span<float3> face_normals = mdb.cagemesh_cache.face_normals;
+  MeshDeformIsect *isec = data.isec;
   float no[3], co[3], dist;
   float *face[3];
 
-  const int3 &tri = mdb->cagemesh_cache.corner_tris[index];
+  const int3 &tri = mdb.cagemesh_cache.corner_tris[index];
 
-  face[0] = mdb->cagecos[corner_verts[tri[0]]];
-  face[1] = mdb->cagecos[corner_verts[tri[1]]];
-  face[2] = mdb->cagecos[corner_verts[tri[2]]];
+  face[0] = mdb.cagecos[corner_verts[tri[0]]];
+  face[1] = mdb.cagecos[corner_verts[tri[1]]];
+  face[2] = mdb.cagecos[corner_verts[tri[2]]];
 
   bool isect_ray_tri = isect_ray_tri_watertight_v3(
-      ray->origin, ray->isect_precalc, UNPACK3(face), &dist, nullptr);
+      ray->origin, *ray->isect_precalc, UNPACK3(face), &dist, nullptr);
 
   if (!isect_ray_tri || dist > isec->vec_length) {
     return;
@@ -1010,7 +1010,7 @@ static MDefBoundIsect *meshdeform_ray_tree_intersect(MeshDeformBind *mdb,
 
   hit.index = -1;
   hit.dist = BVH_RAYCAST_DIST_MAX;
-  if (BLI_bvhtree_ray_cast_ex(mdb->bvhtree,
+  if (BLI_bvhtree_ray_cast_ex(*mdb->bvhtree,
                               isect_mdef.start,
                               vec_normal,
                               0.0,
@@ -1057,22 +1057,22 @@ static MDefBoundIsect *meshdeform_ray_tree_intersect(MeshDeformBind *mdb,
   return nullptr;
 }
 
-static int meshdeform_inside_cage(MeshDeformBind *mdb, float *co)
+static int meshdeform_inside_cage(MeshDeformBind &mdb, const float *co)
 {
-  MDefBoundIsect *isect;
+  const MDefBoundIsect *isect;
   float outside[3], start[3], dir[3];
   int i;
 
   for (i = 1; i <= 6; i++) {
-    outside[0] = co[0] + (mdb->max[0] - mdb->min[0] + 1.0f) * MESHDEFORM_OFFSET[i][0];
-    outside[1] = co[1] + (mdb->max[1] - mdb->min[1] + 1.0f) * MESHDEFORM_OFFSET[i][1];
-    outside[2] = co[2] + (mdb->max[2] - mdb->min[2] + 1.0f) * MESHDEFORM_OFFSET[i][2];
+    outside[0] = co[0] + (mdb.max[0] - mdb.min[0] + 1.0f) * MESHDEFORM_OFFSET[i][0];
+    outside[1] = co[1] + (mdb.max[1] - mdb.min[1] + 1.0f) * MESHDEFORM_OFFSET[i][1];
+    outside[2] = co[2] + (mdb.max[2] - mdb.min[2] + 1.0f) * MESHDEFORM_OFFSET[i][2];
 
     copy_v3_v3(start, co);
     sub_v3_v3v3(dir, outside, start);
     normalize_v3(dir);
 
-    isect = meshdeform_ray_tree_intersect(mdb, start, outside);
+    isect = meshdeform_ray_tree_intersect(&mdb, start, outside);
     if (isect && !isect->facing) {
       return 1;
     }
@@ -1083,21 +1083,21 @@ static int meshdeform_inside_cage(MeshDeformBind *mdb, float *co)
 
 /* solving */
 
-BLI_INLINE int meshdeform_index(MeshDeformBind *mdb, int x, int y, int z, int n)
+BLI_INLINE int meshdeform_index(const MeshDeformBind &mdb, int x, int y, int z, int n)
 {
-  int size = mdb->size;
+  int size = mdb.size;
 
   x += MESHDEFORM_OFFSET[n][0];
   y += MESHDEFORM_OFFSET[n][1];
   z += MESHDEFORM_OFFSET[n][2];
 
-  if (x < 0 || x >= mdb->size) {
+  if (x < 0 || x >= mdb.size) {
     return -1;
   }
-  if (y < 0 || y >= mdb->size) {
+  if (y < 0 || y >= mdb.size) {
     return -1;
   }
-  if (z < 0 || z >= mdb->size) {
+  if (z < 0 || z >= mdb.size) {
     return -1;
   }
 
@@ -1105,18 +1105,18 @@ BLI_INLINE int meshdeform_index(MeshDeformBind *mdb, int x, int y, int z, int n)
 }
 
 BLI_INLINE void meshdeform_cell_center(
-    MeshDeformBind *mdb, int x, int y, int z, int n, float *center)
+    const MeshDeformBind &mdb, int x, int y, int z, int n, float *center)
 {
   x += MESHDEFORM_OFFSET[n][0];
   y += MESHDEFORM_OFFSET[n][1];
   z += MESHDEFORM_OFFSET[n][2];
 
-  center[0] = mdb->min[0] + x * mdb->width[0] + mdb->halfwidth[0];
-  center[1] = mdb->min[1] + y * mdb->width[1] + mdb->halfwidth[1];
-  center[2] = mdb->min[2] + z * mdb->width[2] + mdb->halfwidth[2];
+  center[0] = mdb.min[0] + x * mdb.width[0] + mdb.halfwidth[0];
+  center[1] = mdb.min[1] + y * mdb.width[1] + mdb.halfwidth[1];
+  center[2] = mdb.min[2] + z * mdb.width[2] + mdb.halfwidth[2];
 }
 
-static void meshdeform_add_intersections(MeshDeformBind *mdb, int x, int y, int z)
+static void meshdeform_add_intersections(MeshDeformBind &mdb, int x, int y, int z)
 {
   MDefBoundIsect *isect;
   float center[3], ncenter[3];
@@ -1133,20 +1133,20 @@ static void meshdeform_add_intersections(MeshDeformBind *mdb, int x, int y, int 
 
     meshdeform_cell_center(mdb, x, y, z, i, ncenter);
 
-    isect = meshdeform_ray_tree_intersect(mdb, center, ncenter);
+    isect = meshdeform_ray_tree_intersect(&mdb, center, ncenter);
     if (isect) {
-      mdb->boundisect[a][i - 1] = isect;
-      mdb->tag[a] = MESHDEFORM_TAG_BOUNDARY;
+      mdb.boundisect[a][i - 1] = isect;
+      mdb.tag[a] = MESHDEFORM_TAG_BOUNDARY;
     }
   }
 }
 
-static void meshdeform_bind_floodfill(MeshDeformBind *mdb)
+static void meshdeform_bind_floodfill(MeshDeformBind &mdb)
 {
-  int *stack, *tag = mdb->tag;
-  int a, b, i, xyz[3], stacksize, size = mdb->size;
+  int *stack, *tag = mdb.tag;
+  int a, b, i, xyz[3], stacksize, size = mdb.size;
 
-  stack = MEM_new_array_zeroed<int>(mdb->size3, __func__);
+  stack = MEM_new_array_zeroed<int>(mdb.size3, __func__);
 
   /* we know lower left corner is EXTERIOR because of padding */
   tag[0] = MESHDEFORM_TAG_EXTERIOR;
@@ -1166,7 +1166,7 @@ static void meshdeform_bind_floodfill(MeshDeformBind *mdb)
 
       if (b != -1) {
         if (tag[b] == MESHDEFORM_TAG_UNTYPED ||
-            (tag[b] == MESHDEFORM_TAG_BOUNDARY && !mdb->boundisect[a][i - 1]))
+            (tag[b] == MESHDEFORM_TAG_BOUNDARY && !mdb.boundisect[a][i - 1]))
         {
           tag[b] = MESHDEFORM_TAG_EXTERIOR;
           stack[stacksize++] = b;
@@ -1196,7 +1196,7 @@ static void meshdeform_bind_floodfill(MeshDeformBind *mdb)
       else if (tag[a] == MESHDEFORM_TAG_EXTERIOR) {
         te++;
 
-        if (mdb->semibound[a]) {
+        if (mdb.semibound[a]) {
           ts++;
         }
       }
@@ -1209,25 +1209,25 @@ static void meshdeform_bind_floodfill(MeshDeformBind *mdb)
   MEM_delete(stack);
 }
 
-static float meshdeform_boundary_phi(const MeshDeformBind *mdb,
-                                     const MDefBoundIsect *isect,
+static float meshdeform_boundary_phi(const MeshDeformBind &mdb,
+                                     const MDefBoundIsect &isect,
                                      int cagevert)
 {
-  const IndexRange face = mdb->cagemesh_cache.faces[isect->face_index];
-  const Span<int> corner_verts = mdb->cagemesh_cache.corner_verts;
+  const IndexRange face = mdb.cagemesh_cache.faces[isect.face_index];
+  const Span<int> corner_verts = mdb.cagemesh_cache.corner_verts;
 
   for (int i = 0; i < face.size(); i++) {
     if (corner_verts[face[i]] == cagevert) {
-      return isect->poly_weights[i];
+      return isect.poly_weights[i];
     }
   }
 
   return 0.0f;
 }
 
-static float meshdeform_interp_w(MeshDeformBind *mdb,
+static float meshdeform_interp_w(const MeshDeformBind &mdb,
                                  const float *gridvec,
-                                 float * /*vec*/,
+                                 const float * /*vec*/,
                                  int /*cagevert*/)
 {
   float dvec[3], ivec[3], result = 0.0f;
@@ -1269,13 +1269,13 @@ static float meshdeform_interp_w(MeshDeformBind *mdb,
       wz = 1.0f - dvec[2];
     }
 
-    CLAMP(x, 0, mdb->size - 1);
-    CLAMP(y, 0, mdb->size - 1);
-    CLAMP(z, 0, mdb->size - 1);
+    CLAMP(x, 0, mdb.size - 1);
+    CLAMP(y, 0, mdb.size - 1);
+    CLAMP(z, 0, mdb.size - 1);
 
     int a = meshdeform_index(mdb, x, y, z, 0);
     float weight = wx * wy * wz;
-    result += weight * mdb->phi[a];
+    result += weight * mdb.phi[a];
     totweight += weight;
   }
 
@@ -1286,23 +1286,23 @@ static float meshdeform_interp_w(MeshDeformBind *mdb,
   return result;
 }
 
-static void meshdeform_check_semibound(MeshDeformBind *mdb, int x, int y, int z)
+static void meshdeform_check_semibound(MeshDeformBind &mdb, int x, int y, int z)
 {
   int i, a;
 
   a = meshdeform_index(mdb, x, y, z, 0);
-  if (mdb->tag[a] != MESHDEFORM_TAG_EXTERIOR) {
+  if (mdb.tag[a] != MESHDEFORM_TAG_EXTERIOR) {
     return;
   }
 
   for (i = 1; i <= 6; i++) {
-    if (mdb->boundisect[a][i - 1]) {
-      mdb->semibound[a] = 1;
+    if (mdb.boundisect[a][i - 1]) {
+      mdb.semibound[a] = 1;
     }
   }
 }
 
-static float meshdeform_boundary_total_weight(MeshDeformBind *mdb, int x, int y, int z)
+static float meshdeform_boundary_total_weight(const MeshDeformBind &mdb, int x, int y, int z)
 {
   float weight, totweight = 0.0f;
   int i, a;
@@ -1315,11 +1315,11 @@ static float meshdeform_boundary_total_weight(MeshDeformBind *mdb, int x, int y,
       continue;
     }
 
-    if (mdb->boundisect[a][i - 1]) {
-      weight = 1.0f / mdb->boundisect[a][i - 1]->len;
+    if (mdb.boundisect[a][i - 1]) {
+      weight = 1.0f / mdb.boundisect[a][i - 1]->len;
     }
-    else if (!mdb->semibound[a]) {
-      weight = 1.0f / mdb->width[0];
+    else if (!mdb.semibound[a]) {
+      weight = 1.0f / mdb.width[0];
     }
     else {
       weight = 0.0f;
@@ -1332,43 +1332,43 @@ static float meshdeform_boundary_total_weight(MeshDeformBind *mdb, int x, int y,
 }
 
 static void meshdeform_matrix_add_cell(
-    MeshDeformBind *mdb, LinearSolver *context, int x, int y, int z)
+    const MeshDeformBind &mdb, LinearSolver *context, int x, int y, int z)
 {
-  MDefBoundIsect *isect;
+  const MDefBoundIsect *isect;
   float weight, totweight;
   int i, a, acenter;
 
   acenter = meshdeform_index(mdb, x, y, z, 0);
-  if (mdb->tag[acenter] == MESHDEFORM_TAG_EXTERIOR) {
+  if (mdb.tag[acenter] == MESHDEFORM_TAG_EXTERIOR) {
     return;
   }
 
-  EIG_linear_solver_matrix_add(context, mdb->varidx[acenter], mdb->varidx[acenter], 1.0f);
+  EIG_linear_solver_matrix_add(context, mdb.varidx[acenter], mdb.varidx[acenter], 1.0f);
 
   totweight = meshdeform_boundary_total_weight(mdb, x, y, z);
   for (i = 1; i <= 6; i++) {
     a = meshdeform_index(mdb, x, y, z, i);
-    if (a == -1 || mdb->tag[a] == MESHDEFORM_TAG_EXTERIOR) {
+    if (a == -1 || mdb.tag[a] == MESHDEFORM_TAG_EXTERIOR) {
       continue;
     }
 
-    isect = mdb->boundisect[acenter][i - 1];
+    isect = mdb.boundisect[acenter][i - 1];
     if (!isect) {
-      weight = (1.0f / mdb->width[0]) / totweight;
-      EIG_linear_solver_matrix_add(context, mdb->varidx[acenter], mdb->varidx[a], -weight);
+      weight = (1.0f / mdb.width[0]) / totweight;
+      EIG_linear_solver_matrix_add(context, mdb.varidx[acenter], mdb.varidx[a], -weight);
     }
   }
 }
 
 static void meshdeform_matrix_add_rhs(
-    MeshDeformBind *mdb, LinearSolver *context, int x, int y, int z, int cagevert)
+    const MeshDeformBind &mdb, LinearSolver *context, int x, int y, int z, int cagevert)
 {
-  MDefBoundIsect *isect;
+  const MDefBoundIsect *isect;
   float rhs, weight, totweight;
   int i, a, acenter;
 
   acenter = meshdeform_index(mdb, x, y, z, 0);
-  if (mdb->tag[acenter] == MESHDEFORM_TAG_EXTERIOR) {
+  if (mdb.tag[acenter] == MESHDEFORM_TAG_EXTERIOR) {
     return;
   }
 
@@ -1379,50 +1379,50 @@ static void meshdeform_matrix_add_rhs(
       continue;
     }
 
-    isect = mdb->boundisect[acenter][i - 1];
+    isect = mdb.boundisect[acenter][i - 1];
 
     if (isect) {
       weight = (1.0f / isect->len) / totweight;
-      rhs = weight * meshdeform_boundary_phi(mdb, isect, cagevert);
-      EIG_linear_solver_right_hand_side_add(context, 0, mdb->varidx[acenter], rhs);
+      rhs = weight * meshdeform_boundary_phi(mdb, *isect, cagevert);
+      EIG_linear_solver_right_hand_side_add(context, 0, mdb.varidx[acenter], rhs);
     }
   }
 }
 
 static void meshdeform_matrix_add_semibound_phi(
-    MeshDeformBind *mdb, int x, int y, int z, int cagevert)
+    MeshDeformBind &mdb, int x, int y, int z, int cagevert)
 {
-  MDefBoundIsect *isect;
+  const MDefBoundIsect *isect;
   float rhs, weight, totweight;
   int i, a;
 
   a = meshdeform_index(mdb, x, y, z, 0);
-  if (!mdb->semibound[a]) {
+  if (!mdb.semibound[a]) {
     return;
   }
 
-  mdb->phi[a] = 0.0f;
+  mdb.phi[a] = 0.0f;
 
   totweight = meshdeform_boundary_total_weight(mdb, x, y, z);
   for (i = 1; i <= 6; i++) {
-    isect = mdb->boundisect[a][i - 1];
+    isect = mdb.boundisect[a][i - 1];
 
     if (isect) {
       weight = (1.0f / isect->len) / totweight;
-      rhs = weight * meshdeform_boundary_phi(mdb, isect, cagevert);
-      mdb->phi[a] += rhs;
+      rhs = weight * meshdeform_boundary_phi(mdb, *isect, cagevert);
+      mdb.phi[a] += rhs;
     }
   }
 }
 
 static void meshdeform_matrix_add_exterior_phi(
-    MeshDeformBind *mdb, int x, int y, int z, int /*cagevert*/)
+    MeshDeformBind &mdb, int x, int y, int z, int /*cagevert*/)
 {
   float phi, totweight;
   int i, a, acenter;
 
   acenter = meshdeform_index(mdb, x, y, z, 0);
-  if (mdb->tag[acenter] != MESHDEFORM_TAG_EXTERIOR || mdb->semibound[acenter]) {
+  if (mdb.tag[acenter] != MESHDEFORM_TAG_EXTERIOR || mdb.semibound[acenter]) {
     return;
   }
 
@@ -1431,18 +1431,18 @@ static void meshdeform_matrix_add_exterior_phi(
   for (i = 1; i <= 6; i++) {
     a = meshdeform_index(mdb, x, y, z, i);
 
-    if (a != -1 && mdb->semibound[a]) {
-      phi += mdb->phi[a];
+    if (a != -1 && mdb.semibound[a]) {
+      phi += mdb.phi[a];
       totweight += 1.0f;
     }
   }
 
   if (totweight != 0.0f) {
-    mdb->phi[acenter] = phi / totweight;
+    mdb.phi[acenter] = phi / totweight;
   }
 }
 
-static void meshdeform_matrix_solve(MeshDeformModifierData *mmd, MeshDeformBind *mdb)
+static void meshdeform_matrix_solve(MeshDeformModifierData &mmd, MeshDeformBind &mdb)
 {
   LinearSolver *context;
   float vec[3], gridvec[3];
@@ -1450,13 +1450,13 @@ static void meshdeform_matrix_solve(MeshDeformModifierData *mmd, MeshDeformBind 
   char message[256];
 
   /* setup variable indices */
-  mdb->varidx = MEM_new_array_zeroed<int>(mdb->size3, "MeshDeformDSvaridx");
-  for (a = 0, totvar = 0; a < mdb->size3; a++) {
-    mdb->varidx[a] = (mdb->tag[a] == MESHDEFORM_TAG_EXTERIOR) ? -1 : totvar++;
+  mdb.varidx = MEM_new_array_zeroed<int>(mdb.size3, "MeshDeformDSvaridx");
+  for (a = 0, totvar = 0; a < mdb.size3; a++) {
+    mdb.varidx[a] = (mdb.tag[a] == MESHDEFORM_TAG_EXTERIOR) ? -1 : totvar++;
   }
 
   if (totvar == 0) {
-    MEM_delete(mdb->varidx);
+    MEM_delete(mdb.varidx);
     return;
   }
 
@@ -1466,59 +1466,59 @@ static void meshdeform_matrix_solve(MeshDeformModifierData *mmd, MeshDeformBind 
   context = EIG_linear_solver_new(totvar, totvar, 1);
 
   /* build matrix */
-  for (z = 0; z < mdb->size; z++) {
-    for (y = 0; y < mdb->size; y++) {
-      for (x = 0; x < mdb->size; x++) {
+  for (z = 0; z < mdb.size; z++) {
+    for (y = 0; y < mdb.size; y++) {
+      for (x = 0; x < mdb.size; x++) {
         meshdeform_matrix_add_cell(mdb, context, x, y, z);
       }
     }
   }
 
   /* solve for each cage vert */
-  for (a = 0; a < mdb->cage_verts_num; a++) {
+  for (a = 0; a < mdb.cage_verts_num; a++) {
     /* fill in right hand side and solve */
-    for (z = 0; z < mdb->size; z++) {
-      for (y = 0; y < mdb->size; y++) {
-        for (x = 0; x < mdb->size; x++) {
+    for (z = 0; z < mdb.size; z++) {
+      for (y = 0; y < mdb.size; y++) {
+        for (x = 0; x < mdb.size; x++) {
           meshdeform_matrix_add_rhs(mdb, context, x, y, z, a);
         }
       }
     }
 
     if (EIG_linear_solver_solve(context)) {
-      for (z = 0; z < mdb->size; z++) {
-        for (y = 0; y < mdb->size; y++) {
-          for (x = 0; x < mdb->size; x++) {
+      for (z = 0; z < mdb.size; z++) {
+        for (y = 0; y < mdb.size; y++) {
+          for (x = 0; x < mdb.size; x++) {
             meshdeform_matrix_add_semibound_phi(mdb, x, y, z, a);
           }
         }
       }
 
-      for (z = 0; z < mdb->size; z++) {
-        for (y = 0; y < mdb->size; y++) {
-          for (x = 0; x < mdb->size; x++) {
+      for (z = 0; z < mdb.size; z++) {
+        for (y = 0; y < mdb.size; y++) {
+          for (x = 0; x < mdb.size; x++) {
             meshdeform_matrix_add_exterior_phi(mdb, x, y, z, a);
           }
         }
       }
 
-      for (b = 0; b < mdb->size3; b++) {
-        if (mdb->tag[b] != MESHDEFORM_TAG_EXTERIOR) {
-          mdb->phi[b] = EIG_linear_solver_variable_get(context, 0, mdb->varidx[b]);
+      for (b = 0; b < mdb.size3; b++) {
+        if (mdb.tag[b] != MESHDEFORM_TAG_EXTERIOR) {
+          mdb.phi[b] = EIG_linear_solver_variable_get(context, 0, mdb.varidx[b]);
         }
-        mdb->totalphi[b] += mdb->phi[b];
+        mdb.totalphi[b] += mdb.phi[b];
       }
 
-      if (mdb->weights) {
+      if (mdb.weights) {
         /* static bind : compute weights for each vertex */
-        for (b = 0; b < mdb->verts_num; b++) {
-          if (mdb->inside[b]) {
-            copy_v3_v3(vec, mdb->vertexcos[b]);
-            gridvec[0] = (vec[0] - mdb->min[0] - mdb->halfwidth[0]) / mdb->width[0];
-            gridvec[1] = (vec[1] - mdb->min[1] - mdb->halfwidth[1]) / mdb->width[1];
-            gridvec[2] = (vec[2] - mdb->min[2] - mdb->halfwidth[2]) / mdb->width[2];
+        for (b = 0; b < mdb.verts_num; b++) {
+          if (mdb.inside[b]) {
+            copy_v3_v3(vec, mdb.vertexcos[b]);
+            gridvec[0] = (vec[0] - mdb.min[0] - mdb.halfwidth[0]) / mdb.width[0];
+            gridvec[1] = (vec[1] - mdb.min[1] - mdb.halfwidth[1]) / mdb.width[1];
+            gridvec[2] = (vec[2] - mdb.min[2] - mdb.halfwidth[2]) / mdb.width[2];
 
-            mdb->weights[b * mdb->cage_verts_num + a] = meshdeform_interp_w(mdb, gridvec, vec, a);
+            mdb.weights[b * mdb.cage_verts_num + a] = meshdeform_interp_w(mdb, gridvec, vec, a);
           }
         }
       }
@@ -1526,143 +1526,141 @@ static void meshdeform_matrix_solve(MeshDeformModifierData *mmd, MeshDeformBind 
         MDefBindInfluence *inf;
 
         /* dynamic bind */
-        for (b = 0; b < mdb->size3; b++) {
-          if (mdb->phi[b] >= MESHDEFORM_MIN_INFLUENCE) {
-            inf = static_cast<MDefBindInfluence *>(
-                BLI_memarena_alloc(mdb->memarena, sizeof(*inf)));
+        for (b = 0; b < mdb.size3; b++) {
+          if (mdb.phi[b] >= MESHDEFORM_MIN_INFLUENCE) {
+            inf = static_cast<MDefBindInfluence *>(BLI_memarena_alloc(mdb.memarena, sizeof(*inf)));
             inf->vertex = a;
-            inf->weight = mdb->phi[b];
-            inf->next = mdb->dyngrid[b];
-            mdb->dyngrid[b] = inf;
+            inf->weight = mdb.phi[b];
+            inf->next = mdb.dyngrid[b];
+            mdb.dyngrid[b] = inf;
           }
         }
       }
     }
     else {
       BKE_modifier_set_error(
-          mmd->object, &mmd->modifier, "Failed to find bind solution (increase precision?)");
+          mmd.object, mmd.modifier, "Failed to find bind solution (increase precision?)");
       error("Mesh Deform: failed to find bind solution.");
       break;
     }
 
-    SNPRINTF_UTF8(message, "Mesh deform solve %d / %d       |||", a + 1, mdb->cage_verts_num);
-    progress_bar(float(a + 1) / float(mdb->cage_verts_num), message);
+    SNPRINTF_UTF8(message, "Mesh deform solve %d / %d       |||", a + 1, mdb.cage_verts_num);
+    progress_bar(float(a + 1) / float(mdb.cage_verts_num), message);
   }
 
 #if 0
   /* sanity check */
-  for (b = 0; b < mdb->size3; b++) {
-    if (mdb->tag[b] != MESHDEFORM_TAG_EXTERIOR) {
-      if (fabsf(mdb->totalphi[b] - 1.0f) > 1e-4f) {
+  for (b = 0; b < mdb.size3; b++) {
+    if (mdb.tag[b] != MESHDEFORM_TAG_EXTERIOR) {
+      if (fabsf(mdb.totalphi[b] - 1.0f) > 1e-4f) {
         printf("totalphi deficiency [%s|%d] %d: %.10f\n",
-               (mdb->tag[b] == MESHDEFORM_TAG_INTERIOR) ? "interior" : "boundary",
-               mdb->semibound[b],
-               mdb->varidx[b],
-               mdb->totalphi[b]);
+               (mdb.tag[b] == MESHDEFORM_TAG_INTERIOR) ? "interior" : "boundary",
+               mdb.semibound[b],
+               mdb.varidx[b],
+               mdb.totalphi[b]);
       }
     }
   }
 #endif
 
   /* free */
-  MEM_delete(mdb->varidx);
+  MEM_delete(mdb.varidx);
 
   EIG_linear_solver_delete(context);
 }
 
-static void harmonic_coordinates_bind(MeshDeformModifierData *mmd, MeshDeformBind *mdb)
+static void harmonic_coordinates_bind(MeshDeformModifierData &mmd, MeshDeformBind &mdb)
 {
-  MDefBindInfluence *inf;
+  const MDefBindInfluence *inf;
   MDefInfluence *mdinf;
   MDefCell *cell;
   float center[3], vec[3], maxwidth, totweight;
   int a, b, x, y, z, totinside, offset;
 
   /* compute bounding box of the cage mesh */
-  INIT_MINMAX(mdb->min, mdb->max);
+  INIT_MINMAX(mdb.min, mdb.max);
 
-  for (a = 0; a < mdb->cage_verts_num; a++) {
-    minmax_v3v3_v3(mdb->min, mdb->max, mdb->cagecos[a]);
+  for (a = 0; a < mdb.cage_verts_num; a++) {
+    minmax_v3v3_v3(mdb.min, mdb.max, mdb.cagecos[a]);
   }
 
   /* allocate memory */
-  mdb->size = (2 << (mmd->gridsize - 1)) + 2;
-  mdb->size3 = mdb->size * mdb->size * mdb->size;
-  mdb->tag = MEM_new_array_zeroed<int>(mdb->size3, "MeshDeformBindTag");
-  mdb->phi = MEM_new_array_zeroed<float>(mdb->size3, "MeshDeformBindPhi");
-  mdb->totalphi = MEM_new_array_zeroed<float>(mdb->size3, "MeshDeformBindTotalPhi");
-  mdb->boundisect = MEM_new_array_zeroed<MDefBoundIsect *[6]>(mdb->size3, "MDefBoundIsect");
-  mdb->semibound = MEM_new_array_zeroed<int>(mdb->size3, "MDefSemiBound");
-  mdb->bvhdata = mdb->cagemesh->bvh_corner_tris();
-  mdb->bvhtree = mdb->bvhdata.tree;
-  mdb->inside = MEM_new_array_zeroed<int>(mdb->verts_num, "MDefInside");
+  mdb.size = (2 << (mmd.gridsize - 1)) + 2;
+  mdb.size3 = mdb.size * mdb.size * mdb.size;
+  mdb.tag = MEM_new_array_zeroed<int>(mdb.size3, "MeshDeformBindTag");
+  mdb.phi = MEM_new_array_zeroed<float>(mdb.size3, "MeshDeformBindPhi");
+  mdb.totalphi = MEM_new_array_zeroed<float>(mdb.size3, "MeshDeformBindTotalPhi");
+  mdb.boundisect = MEM_new_array_zeroed<MDefBoundIsect *[6]>(mdb.size3, "MDefBoundIsect");
+  mdb.semibound = MEM_new_array_zeroed<int>(mdb.size3, "MDefSemiBound");
+  mdb.bvhdata = mdb.cagemesh->bvh_corner_tris();
+  mdb.bvhtree = mdb.bvhdata.tree;
+  mdb.inside = MEM_new_array_zeroed<int>(mdb.verts_num, "MDefInside");
 
-  if (mmd->flag & MOD_MDEF_DYNAMIC_BIND) {
-    mdb->dyngrid = MEM_new_array_zeroed<MDefBindInfluence *>(mdb->size3, "MDefDynGrid");
+  if (mmd.flag & MOD_MDEF_DYNAMIC_BIND) {
+    mdb.dyngrid = MEM_new_array_zeroed<MDefBindInfluence *>(mdb.size3, "MDefDynGrid");
   }
   else {
-    mdb->weights = MEM_new_array_zeroed<float>(mdb->verts_num * mdb->cage_verts_num,
-                                               "MDefWeights");
+    mdb.weights = MEM_new_array_zeroed<float>(mdb.verts_num * mdb.cage_verts_num, "MDefWeights");
   }
 
-  mdb->memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "harmonic coords arena");
-  BLI_memarena_use_calloc(mdb->memarena);
+  mdb.memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "harmonic coords arena");
+  BLI_memarena_use_calloc(mdb.memarena);
 
   /* Initialize data from `cagedm` for reuse. */
   {
-    Mesh *mesh = mdb->cagemesh;
-    mdb->cagemesh_cache.faces = mesh->faces();
-    mdb->cagemesh_cache.corner_verts = mesh->corner_verts();
-    mdb->cagemesh_cache.corner_tris = mesh->corner_tris();
-    mdb->cagemesh_cache.tri_faces = mesh->corner_tri_faces();
-    mdb->cagemesh_cache.face_normals = mesh->face_normals();
+    const Mesh &mesh = *mdb.cagemesh;
+    mdb.cagemesh_cache.faces = mesh.faces();
+    mdb.cagemesh_cache.corner_verts = mesh.corner_verts();
+    mdb.cagemesh_cache.corner_tris = mesh.corner_tris();
+    mdb.cagemesh_cache.tri_faces = mesh.corner_tri_faces();
+    mdb.cagemesh_cache.face_normals = mesh.face_normals();
   }
 
   /* make bounding box equal size in all directions, add padding, and compute
    * width of the cells */
   maxwidth = -1.0f;
   for (a = 0; a < 3; a++) {
-    maxwidth = std::max(mdb->max[a] - mdb->min[a], maxwidth);
+    maxwidth = std::max(mdb.max[a] - mdb.min[a], maxwidth);
   }
 
   for (a = 0; a < 3; a++) {
-    center[a] = (mdb->min[a] + mdb->max[a]) * 0.5f;
-    mdb->min[a] = center[a] - maxwidth * 0.5f;
-    mdb->max[a] = center[a] + maxwidth * 0.5f;
+    center[a] = (mdb.min[a] + mdb.max[a]) * 0.5f;
+    mdb.min[a] = center[a] - maxwidth * 0.5f;
+    mdb.max[a] = center[a] + maxwidth * 0.5f;
 
-    mdb->width[a] = (mdb->max[a] - mdb->min[a]) / (mdb->size - 4);
-    mdb->min[a] -= 2.1f * mdb->width[a];
-    mdb->max[a] += 2.1f * mdb->width[a];
+    mdb.width[a] = (mdb.max[a] - mdb.min[a]) / (mdb.size - 4);
+    mdb.min[a] -= 2.1f * mdb.width[a];
+    mdb.max[a] += 2.1f * mdb.width[a];
 
-    mdb->width[a] = (mdb->max[a] - mdb->min[a]) / mdb->size;
-    mdb->halfwidth[a] = mdb->width[a] * 0.5f;
+    mdb.width[a] = (mdb.max[a] - mdb.min[a]) / mdb.size;
+    mdb.halfwidth[a] = mdb.width[a] * 0.5f;
   }
 
   progress_bar(0, "Setting up mesh deform system");
 
   totinside = 0;
-  for (a = 0; a < mdb->verts_num; a++) {
-    copy_v3_v3(vec, mdb->vertexcos[a]);
-    mdb->inside[a] = meshdeform_inside_cage(mdb, vec);
-    if (mdb->inside[a]) {
+  for (a = 0; a < mdb.verts_num; a++) {
+    copy_v3_v3(vec, mdb.vertexcos[a]);
+    mdb.inside[a] = meshdeform_inside_cage(mdb, vec);
+    if (mdb.inside[a]) {
       totinside++;
     }
   }
   (void)totinside; /* Quiet set-but-unused warning (may be removed). */
 
   /* free temporary MDefBoundIsects */
-  BLI_memarena_free(mdb->memarena);
-  mdb->memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "harmonic coords arena");
+  BLI_memarena_free(mdb.memarena);
+  mdb.memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "harmonic coords arena");
 
   /* start with all cells untyped */
-  for (a = 0; a < mdb->size3; a++) {
-    mdb->tag[a] = MESHDEFORM_TAG_UNTYPED;
+  for (a = 0; a < mdb.size3; a++) {
+    mdb.tag[a] = MESHDEFORM_TAG_UNTYPED;
   }
 
   /* detect intersections and tag boundary cells */
-  for (z = 0; z < mdb->size; z++) {
-    for (y = 0; y < mdb->size; y++) {
-      for (x = 0; x < mdb->size; x++) {
+  for (z = 0; z < mdb.size; z++) {
+    for (y = 0; y < mdb.size; y++) {
+      for (x = 0; x < mdb.size; x++) {
         meshdeform_add_intersections(mdb, x, y, z);
       }
     }
@@ -1671,9 +1669,9 @@ static void harmonic_coordinates_bind(MeshDeformModifierData *mmd, MeshDeformBin
   /* compute exterior and interior tags */
   meshdeform_bind_floodfill(mdb);
 
-  for (z = 0; z < mdb->size; z++) {
-    for (y = 0; y < mdb->size; y++) {
-      for (x = 0; x < mdb->size; x++) {
+  for (z = 0; z < mdb.size; z++) {
+    for (y = 0; y < mdb.size; y++) {
+      for (x = 0; x < mdb.size; x++) {
         meshdeform_check_semibound(mdb, x, y, z);
       }
     }
@@ -1683,27 +1681,27 @@ static void harmonic_coordinates_bind(MeshDeformModifierData *mmd, MeshDeformBin
   meshdeform_matrix_solve(mmd, mdb);
 
   /* assign results */
-  if (mmd->flag & MOD_MDEF_DYNAMIC_BIND) {
-    mmd->influences_num = 0;
-    for (a = 0; a < mdb->size3; a++) {
-      for (inf = mdb->dyngrid[a]; inf; inf = inf->next) {
-        mmd->influences_num++;
+  if (mmd.flag & MOD_MDEF_DYNAMIC_BIND) {
+    mmd.influences_num = 0;
+    for (a = 0; a < mdb.size3; a++) {
+      for (inf = mdb.dyngrid[a]; inf; inf = inf->next) {
+        mmd.influences_num++;
       }
     }
 
     /* convert MDefBindInfluences to smaller MDefInfluences */
-    mmd->dyngrid = MEM_new_array<MDefCell>(mdb->size3, "MDefDynGrid");
-    mmd->dyngrid_sharing_info = implicit_sharing::info_for_mem_free(mmd->dyngrid);
-    mmd->dyninfluences = MEM_new_array<MDefInfluence>(mmd->influences_num, "MDefInfluence");
-    mmd->dyninfluences_sharing_info = implicit_sharing::info_for_mem_free(mmd->dyninfluences);
+    mmd.dyngrid = MEM_new_array<MDefCell>(mdb.size3, "MDefDynGrid");
+    mmd.dyngrid_sharing_info = &implicit_sharing::info_for_mem_free(mmd.dyngrid);
+    mmd.dyninfluences = MEM_new_array<MDefInfluence>(mmd.influences_num, "MDefInfluence");
+    mmd.dyninfluences_sharing_info = &implicit_sharing::info_for_mem_free(mmd.dyninfluences);
     offset = 0;
-    for (a = 0; a < mdb->size3; a++) {
-      cell = &mmd->dyngrid[a];
+    for (a = 0; a < mdb.size3; a++) {
+      cell = &mmd.dyngrid[a];
       cell->offset = offset;
 
       totweight = 0.0f;
-      mdinf = mmd->dyninfluences + cell->offset;
-      for (inf = mdb->dyngrid[a]; inf; inf = inf->next, mdinf++) {
+      mdinf = mmd.dyninfluences + cell->offset;
+      for (inf = mdb.dyngrid[a]; inf; inf = inf->next, mdinf++) {
         mdinf->weight = inf->weight;
         mdinf->vertex = inf->vertex;
         totweight += mdinf->weight;
@@ -1711,7 +1709,7 @@ static void harmonic_coordinates_bind(MeshDeformModifierData *mmd, MeshDeformBin
       }
 
       if (totweight > 0.0f) {
-        mdinf = mmd->dyninfluences + cell->offset;
+        mdinf = mmd.dyninfluences + cell->offset;
         for (b = 0; b < cell->influences_num; b++, mdinf++) {
           mdinf->weight /= totweight;
         }
@@ -1720,35 +1718,35 @@ static void harmonic_coordinates_bind(MeshDeformModifierData *mmd, MeshDeformBin
       offset += cell->influences_num;
     }
 
-    mmd->dynverts = mdb->inside;
-    mmd->dynverts_sharing_info = implicit_sharing::info_for_mem_free(mmd->dynverts);
-    mmd->dyngridsize = mdb->size;
-    copy_v3_v3(mmd->dyncellmin, mdb->min);
-    mmd->dyncellwidth = mdb->width[0];
-    MEM_delete(mdb->dyngrid);
+    mmd.dynverts = mdb.inside;
+    mmd.dynverts_sharing_info = &implicit_sharing::info_for_mem_free(mmd.dynverts);
+    mmd.dyngridsize = mdb.size;
+    copy_v3_v3(mmd.dyncellmin, mdb.min);
+    mmd.dyncellwidth = mdb.width[0];
+    MEM_delete(mdb.dyngrid);
   }
   else {
-    mmd->bindweights = mdb->weights;
-    MEM_delete(mdb->inside);
+    mmd.bindweights = mdb.weights;
+    MEM_delete(mdb.inside);
   }
 
-  MEM_delete(mdb->tag);
-  MEM_delete(mdb->phi);
-  MEM_delete(mdb->totalphi);
-  MEM_delete(mdb->boundisect);
-  MEM_delete(mdb->semibound);
-  BLI_memarena_free(mdb->memarena);
+  MEM_delete(mdb.tag);
+  MEM_delete(mdb.phi);
+  MEM_delete(mdb.totalphi);
+  MEM_delete(mdb.boundisect);
+  MEM_delete(mdb.semibound);
+  BLI_memarena_free(mdb.memarena);
 }
 
-void ED_mesh_deform_bind_callback(Object *object,
-                                  MeshDeformModifierData *mmd,
-                                  Mesh *cagemesh,
-                                  float *vertexcos,
+void ED_mesh_deform_bind_callback(const Object *object,
+                                  const MeshDeformModifierData &mmd,
+                                  Mesh &cagemesh,
+                                  const float *vertexcos,
                                   int verts_num,
                                   float cagemat[4][4])
 {
-  MeshDeformModifierData *mmd_orig = reinterpret_cast<MeshDeformModifierData *>(
-      BKE_modifier_get_original(object, &mmd->modifier));
+  MeshDeformModifierData &mmd_orig = *reinterpret_cast<MeshDeformModifierData *>(
+      BKE_modifier_get_original(object, mmd.modifier));
   MeshDeformBind mdb{};
   int a;
 
@@ -1762,7 +1760,7 @@ void ED_mesh_deform_bind_callback(Object *object,
   mdb.vertexcos = MEM_new_array_zeroed<float[3]>(verts_num, "MeshDeformCos");
   mdb.verts_num = verts_num;
 
-  mdb.cagemesh = cagemesh;
+  mdb.cagemesh = &cagemesh;
   mdb.cage_verts_num = mdb.cagemesh->verts_num;
   mdb.cagecos = MEM_new_array_zeroed<float[3]>(mdb.cage_verts_num, "MeshDeformBindCos");
   copy_m4_m4(mdb.cagemat, cagemat);
@@ -1776,25 +1774,25 @@ void ED_mesh_deform_bind_callback(Object *object,
   }
 
   /* solve */
-  harmonic_coordinates_bind(mmd_orig, &mdb);
+  harmonic_coordinates_bind(mmd_orig, mdb);
 
   /* assign bind variables */
-  mmd_orig->bindcagecos = reinterpret_cast<float *>(mdb.cagecos);
-  mmd_orig->bindcagecos_sharing_info = implicit_sharing::info_for_mem_free(mmd_orig->bindcagecos);
-  mmd_orig->verts_num = mdb.verts_num;
-  mmd_orig->cage_verts_num = mdb.cage_verts_num;
-  copy_m4_m4(mmd_orig->bindmat, mmd_orig->object->object_to_world().ptr());
+  mmd_orig.bindcagecos = reinterpret_cast<float *>(mdb.cagecos);
+  mmd_orig.bindcagecos_sharing_info = &implicit_sharing::info_for_mem_free(mmd_orig.bindcagecos);
+  mmd_orig.verts_num = mdb.verts_num;
+  mmd_orig.cage_verts_num = mdb.cage_verts_num;
+  copy_m4_m4(mmd_orig.bindmat, mmd_orig.object->object_to_world().ptr());
 
   /* transform bindcagecos to world space */
   for (a = 0; a < mdb.cage_verts_num; a++) {
-    mul_m4_v3(mmd_orig->object->object_to_world().ptr(), mmd_orig->bindcagecos + a * 3);
+    mul_m4_v3(mmd_orig.object->object_to_world().ptr(), mmd_orig.bindcagecos + a * 3);
   }
 
   /* free */
   MEM_delete(mdb.vertexcos);
 
   /* compact weights */
-  BKE_modifier_mdef_compact_influences(reinterpret_cast<ModifierData *>(mmd_orig));
+  BKE_modifier_mdef_compact_influences(reinterpret_cast<ModifierData &>(mmd_orig));
 
   end_progress_bar();
   waitcursor(0);

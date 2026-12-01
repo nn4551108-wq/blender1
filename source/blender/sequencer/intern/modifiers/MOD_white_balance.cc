@@ -33,7 +33,7 @@ struct WhiteBalanceApplyOp {
   float multiplier[3];
 
   template<typename ImageT, typename MaskSampler>
-  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -60,18 +60,18 @@ struct WhiteBalanceApplyOp {
   }
 };
 
-static void whiteBalance_apply(ModifierApplyContext &context, StripModifierData *smd)
+static void whiteBalance_apply(ModifierApplyContext &context, StripModifierData &smd)
 {
   PRF_scope_with_name("SeqModWhiteBalance", ProfileCategory::Draw);
-  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
-  ImBuf *mask = modifier_render_mask_input(context, *smd);
+  ensure_ibuf_is_sequencer_space(*context.render_data.scene, *context.result.image, false);
+  ImBuf *mask = modifier_render_mask_input(context, smd);
 
-  const WhiteBalanceModifierData *data = reinterpret_cast<const WhiteBalanceModifierData *>(smd);
+  const WhiteBalanceModifierData &data = reinterpret_cast<const WhiteBalanceModifierData &>(smd);
 
   WhiteBalanceApplyOp op;
-  op.multiplier[0] = (data->white_value[0] != 0.0f) ? 1.0f / data->white_value[0] : FLT_MAX;
-  op.multiplier[1] = (data->white_value[1] != 0.0f) ? 1.0f / data->white_value[1] : FLT_MAX;
-  op.multiplier[2] = (data->white_value[2] != 0.0f) ? 1.0f / data->white_value[2] : FLT_MAX;
+  op.multiplier[0] = (data.white_value[0] != 0.0f) ? 1.0f / data.white_value[0] : FLT_MAX;
+  op.multiplier[1] = (data.white_value[1] != 0.0f) ? 1.0f / data.white_value[1] : FLT_MAX;
+  op.multiplier[2] = (data.white_value[2] != 0.0f) ? 1.0f / data.white_value[2] : FLT_MAX;
   apply_modifier_op(op, context.result.image, mask, context.transform);
   if (mask != nullptr) {
     IMB_freeImBuf(mask);
@@ -81,7 +81,7 @@ static void whiteBalance_apply(ModifierApplyContext &context, StripModifierData 
 static void whiteBalance_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   layout.use_property_split_set(true);
 
@@ -94,7 +94,7 @@ static void whiteBalance_panel_draw(const bContext *C, Panel *panel)
   }
 }
 
-static void whiteBalance_register(ARegionType *region_type)
+static void whiteBalance_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_WhiteBalance, whiteBalance_panel_draw);
 }

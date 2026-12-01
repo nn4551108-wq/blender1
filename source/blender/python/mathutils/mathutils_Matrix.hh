@@ -92,6 +92,6 @@ extern struct Mathutils_Callback mathutils_matrix_row_cb; /* default */
 extern struct Mathutils_Callback mathutils_matrix_col_cb;
 extern struct Mathutils_Callback mathutils_matrix_translation_cb;
 
-void matrix_as_3x3(float mat[3][3], MatrixObject *self);
+void matrix_as_3x3(float mat[3][3], const MatrixObject *self);
 
 }  // namespace blender

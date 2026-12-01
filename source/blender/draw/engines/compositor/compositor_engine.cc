@@ -112,12 +112,12 @@ class Context : public compositor::Context {
    * the display size will cover the virtual extension of the camera region. */
   compositor::Domain get_compositing_domain() const override
   {
-    const DRWContext *draw_ctx = DRW_context_get();
+    const DRWContext &draw_ctx = *DRW_context_get();
 
     /* A viewport render, the domain is the entire viewport, but we adapt the pixel size to the
      * render size. */
-    if (draw_ctx->is_viewport_image_render()) {
-      compositor::Domain domain = compositor::Domain(int2(draw_ctx->viewport_size_get()));
+    if (draw_ctx.is_viewport_image_render()) {
+      compositor::Domain domain = compositor::Domain(int2(draw_ctx.viewport_size_get()));
       if (flag_is_set(this->get_render_data().compositor_proxy_flags,
                       CompositorProxyFlags::AdaptToRenderScale))
       {
@@ -127,16 +127,16 @@ class Context : public compositor::Context {
     }
 
     /* No camera region, the domain is the entire viewport. */
-    if (draw_ctx->rv3d->persp != RV3D_CAMOB) {
-      return compositor::Domain(int2(draw_ctx->viewport_size_get()));
+    if (draw_ctx.rv3d->persp != RV3D_CAMOB) {
+      return compositor::Domain(int2(draw_ctx.viewport_size_get()));
     }
 
-    const rctf camera_border = BKE_camera_view_border(draw_ctx->scene,
-                                                      draw_ctx->depsgraph,
-                                                      draw_ctx->v3d,
-                                                      draw_ctx->rv3d,
-                                                      draw_ctx->region->winx,
-                                                      draw_ctx->region->winy,
+    const rctf camera_border = BKE_camera_view_border(*draw_ctx.scene,
+                                                      draw_ctx.depsgraph,
+                                                      *draw_ctx.v3d,
+                                                      *draw_ctx.rv3d,
+                                                      draw_ctx.region->winx,
+                                                      draw_ctx.region->winy,
                                                       false,
                                                       false,
                                                       true);
@@ -144,7 +144,7 @@ class Context : public compositor::Context {
         int2(int(camera_border.xmin), int(camera_border.ymin)),
         int2(int(camera_border.xmax), int(camera_border.ymax)));
 
-    const Bounds<int2> render_region = Bounds<int2>(int2(0), int2(draw_ctx->viewport_size_get()));
+    const Bounds<int2> render_region = Bounds<int2>(int2(0), int2(draw_ctx.viewport_size_get()));
     const Bounds<int2> border_region = bounds::intersect(render_region, camera_region).value();
 
     compositor::Domain domain = compositor::Domain(camera_region.size());
@@ -166,21 +166,21 @@ class Context : public compositor::Context {
    * has no camera region or is an image render, return the bounds of the entire viewport. */
   Bounds<int2> get_camera_region() const
   {
-    const DRWContext *draw_ctx = DRW_context_get();
-    const int2 viewport_size = int2(draw_ctx->viewport_size_get());
+    const DRWContext &draw_ctx = *DRW_context_get();
+    const int2 viewport_size = int2(draw_ctx.viewport_size_get());
     const Bounds<int2> render_region = Bounds<int2>(int2(0), viewport_size);
 
     /* No camera region or is a viewport render, the domain is the entire viewport. */
-    if (draw_ctx->rv3d->persp != RV3D_CAMOB || draw_ctx->is_viewport_image_render()) {
+    if (draw_ctx.rv3d->persp != RV3D_CAMOB || draw_ctx.is_viewport_image_render()) {
       return render_region;
     }
 
-    const rctf camera_border = BKE_camera_view_border(draw_ctx->scene,
-                                                      draw_ctx->depsgraph,
-                                                      draw_ctx->v3d,
-                                                      draw_ctx->rv3d,
-                                                      draw_ctx->region->winx,
-                                                      draw_ctx->region->winy,
+    const rctf camera_border = BKE_camera_view_border(*draw_ctx.scene,
+                                                      draw_ctx.depsgraph,
+                                                      *draw_ctx.v3d,
+                                                      *draw_ctx.rv3d,
+                                                      draw_ctx.region->winx,
+                                                      draw_ctx.region->winy,
                                                       false,
                                                       false,
                                                       true);
@@ -195,31 +195,31 @@ class Context : public compositor::Context {
   {
     gpu::Texture *output = DRW_context_get()->viewport_texture_list_get()->color;
     if (result.is_single_value()) {
-      GPU_texture_clear(output, GPU_DATA_FLOAT, result.get_single_value<compositor::Color>());
+      GPU_texture_clear(*output, GPU_DATA_FLOAT, result.get_single_value<compositor::Color>());
       return;
     }
 
-    gpu::Shader *shader = this->get_shader("compositor_write_output",
-                                           compositor::ResultPrecision::Half);
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *this->get_shader("compositor_write_output",
+                                            compositor::ResultPrecision::Half);
+    GPU_shader_bind(&shader);
 
     const Bounds<int2> bounds = this->get_camera_region();
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
     GPU_shader_uniform_2iv(shader, "upper_bound", bounds.max);
 
-    result.bind_as_texture(shader, "input_tx");
+    result.bind_as_texture(&shader, "input_tx");
 
-    const int image_unit = GPU_shader_get_sampler_binding(shader, "output_img");
+    const int image_unit = GPU_shader_get_sampler_binding(&shader, "output_img");
     GPU_texture_image_bind(output, image_unit);
 
-    compositor::compute_dispatch_threads_at_least(shader, result.domain().data_size);
+    compositor::compute_dispatch_threads_at_least(&shader, result.domain().data_size);
 
     result.unbind_as_texture();
     GPU_texture_image_unbind(output);
     GPU_shader_unbind();
   }
 
-  void write_viewer(compositor::Result &result) override
+  void write_viewer(const compositor::Result &result) override
   {
     using namespace compositor;
 
@@ -259,7 +259,7 @@ class Context : public compositor::Context {
   {
     /* Return the pass that was written by the engine if such pass was found. */
     if (DRW_viewport_pass_texture_exists(pass_name)) {
-      gpu::Texture *pass_texture = DRW_viewport_pass_texture_get(pass_name).gpu_texture();
+      gpu::Texture &pass_texture = *DRW_viewport_pass_texture_get(pass_name).gpu_texture();
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(pass_texture));
       pass.share_data(pass_texture);
       return pass;
@@ -268,7 +268,7 @@ class Context : public compositor::Context {
     /* The combined pass is a special case where we return the viewport color texture if the engine
      * didn't provide a combined pass. */
     if (STREQ(pass_name, RE_PASSNAME_COMBINED)) {
-      gpu::Texture *combined_texture = DRW_context_get()->viewport_texture_list_get()->color;
+      gpu::Texture &combined_texture = *DRW_context_get()->viewport_texture_list_get()->color;
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(combined_texture));
       pass.share_data(combined_texture);
       return pass;
@@ -282,21 +282,21 @@ class Context : public compositor::Context {
     const char *shader_name = pass.type() == compositor::ResultType::Float ?
                                   "compositor_image_crop_float" :
                                   "compositor_image_crop_float4";
-    gpu::Shader *shader = this->get_shader(shader_name, pass.precision());
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *this->get_shader(shader_name, pass.precision());
+    GPU_shader_bind(&shader);
 
     /* The compositing space is limited to a subset of the pass texture, so only read that
      * compositing region into an appropriately sized result. */
     const int2 lower_bound = this->get_camera_region().min;
     GPU_shader_uniform_2iv(shader, "lower_bound", lower_bound);
 
-    pass.bind_as_texture(shader, "input_tx");
+    pass.bind_as_texture(&shader, "input_tx");
 
     compositor::Result cropped_pass = this->create_result(pass.type(), pass.precision());
     cropped_pass.allocate_texture(this->get_compositing_domain());
-    cropped_pass.bind_as_image(shader, "output_img");
+    cropped_pass.bind_as_image(&shader, "output_img");
 
-    compositor::compute_dispatch_threads_at_least(shader, cropped_pass.domain().data_size);
+    compositor::compute_dispatch_threads_at_least(&shader, cropped_pass.domain().data_size);
 
     GPU_shader_unbind();
     pass.unbind_as_texture();
@@ -316,7 +316,7 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
-    ViewLayer *view_layer = static_cast<ViewLayer *>(
+    const ViewLayer *view_layer = static_cast<ViewLayer *>(
         BLI_findlink(&original_scene->view_layers, view_layer_index));
     if (!view_layer || StringRef(view_layer->name) != DRW_context_get()->view_layer->name) {
       return this->get_invalid_pass();
@@ -342,9 +342,9 @@ class Context : public compositor::Context {
 
   StringRef get_view_name() const override
   {
-    const SceneRenderView *view = static_cast<SceneRenderView *>(
+    const SceneRenderView &view = *static_cast<SceneRenderView *>(
         BLI_findlink(&get_render_data().views, DRW_context_get()->v3d->multiview_eye));
-    return view->name;
+    return view.name;
   }
 
   compositor::ResultPrecision get_precision() const override
@@ -366,8 +366,8 @@ class Context : public compositor::Context {
         compositor::SceneCompositorEffectsOperation(*this);
 
     /* Use original scene since it contains viewlayers that get_pass() relies on.*/
-    const Scene *original_scene = DEG_get_original(scene_);
-    const int active_view_layer_index = BLI_findstringindex(&original_scene->view_layers,
+    const Scene &original_scene = *DEG_get_original(scene_);
+    const int active_view_layer_index = BLI_findstringindex(&original_scene.view_layers,
                                                             DRW_context_get()->view_layer->name,
                                                             offsetof(ViewLayer, name));
     compositor::Result combined_pass = this->get_pass(
@@ -453,9 +453,9 @@ class Instance : public DrawEngine {
   }
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 }  // namespace blender::draw::compositor_engine

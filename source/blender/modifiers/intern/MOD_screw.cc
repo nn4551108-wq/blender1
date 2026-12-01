@@ -82,46 +82,46 @@ struct ScrewVertIter {
 #define SV_INVALID ((UINT_MAX) - 1)
 #define SV_IS_VALID(v) ((v) < SV_INVALID)
 
-static void screwvert_iter_init(ScrewVertIter *iter,
+static void screwvert_iter_init(ScrewVertIter &iter,
                                 ScrewVertConnect *array,
                                 uint v_init,
                                 uint dir)
 {
-  iter->v_array = array;
-  iter->v = v_init;
+  iter.v_array = array;
+  iter.v = v_init;
 
   if (SV_IS_VALID(v_init)) {
-    iter->v_poin = &array[v_init];
-    iter->v_other = iter->v_poin->v[dir];
-    iter->e = iter->v_poin->e[!dir];
+    iter.v_poin = &array[v_init];
+    iter.v_other = iter.v_poin->v[dir];
+    iter.e = iter.v_poin->e[!dir];
   }
   else {
-    iter->v_poin = nullptr;
-    iter->e = nullptr;
+    iter.v_poin = nullptr;
+    iter.e = nullptr;
   }
 }
 
-static void screwvert_iter_step(ScrewVertIter *iter)
+static void screwvert_iter_step(ScrewVertIter &iter)
 {
-  if (iter->v_poin->v[0] == iter->v_other) {
-    iter->v_other = iter->v;
-    iter->v = iter->v_poin->v[1];
+  if (iter.v_poin->v[0] == iter.v_other) {
+    iter.v_other = iter.v;
+    iter.v = iter.v_poin->v[1];
   }
-  else if (iter->v_poin->v[1] == iter->v_other) {
-    iter->v_other = iter->v;
-    iter->v = iter->v_poin->v[0];
+  else if (iter.v_poin->v[1] == iter.v_other) {
+    iter.v_other = iter.v;
+    iter.v = iter.v_poin->v[0];
   }
-  if (SV_IS_VALID(iter->v)) {
-    iter->v_poin = &iter->v_array[iter->v];
-    iter->e = iter->v_poin->e[(iter->v_poin->e[0] == iter->e)];
+  if (SV_IS_VALID(iter.v)) {
+    iter.v_poin = &iter.v_array[iter.v];
+    iter.e = iter.v_poin->e[(iter.v_poin->e[0] == iter.e)];
   }
   else {
-    iter->e = nullptr;
-    iter->v_poin = nullptr;
+    iter.e = nullptr;
+    iter.v_poin = nullptr;
   }
 }
 
-static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
+static Mesh &mesh_remove_doubles_on_axis(Mesh *result,
                                          MutableSpan<float3> vert_positions_new,
                                          const uint totvert,
                                          const uint step_tot,
@@ -174,37 +174,37 @@ static Mesh *mesh_remove_doubles_on_axis(Mesh *result,
       }
     }
 
-    Mesh *tmp = result;
+    Mesh &tmp = *result;
 
     /* TODO(mano-wii): Polygons with all vertices merged are the ones that form duplicates.
      * Therefore the duplicate face test can be skipped. */
-    result = geometry::mesh_merge_verts(*tmp,
-                                        Span<int>{full_doubles_map, result->verts_num},
-                                        int(tot_doubles * (step_tot - 1)),
-                                        false);
+    result = &geometry::mesh_merge_verts(tmp,
+                                         Span<int>{full_doubles_map, result->verts_num},
+                                         int(tot_doubles * (step_tot - 1)),
+                                         false);
 
-    BKE_id_free(nullptr, tmp);
+    BKE_id_free(nullptr, &tmp);
     MEM_delete(full_doubles_map);
   }
 
   MEM_delete(vert_tag);
 
-  return result;
+  return *result;
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *meshData)
 {
-  const Mesh *mesh = meshData;
+  const Mesh &mesh = *meshData;
   Mesh *result;
-  ScrewModifierData *ltmd = reinterpret_cast<ScrewModifierData *>(md);
+  ScrewModifierData &ltmd = *reinterpret_cast<ScrewModifierData *>(md);
   const bool use_render_params = (ctx->flag & MOD_APPLY_RENDER) != 0;
 
   int face_index = 0;
   uint step;
   uint j;
   uint i1, i2;
-  uint step_tot = use_render_params ? ltmd->render_steps : ltmd->steps;
-  const bool do_flip = (ltmd->flag & MOD_SCREW_NORMAL_FLIP) != 0;
+  uint step_tot = use_render_params ? ltmd.render_steps : ltmd.steps;
+  const bool do_flip = (ltmd.flag & MOD_SCREW_NORMAL_FLIP) != 0;
 
   const int quad_ord[4] = {
       do_flip ? 3 : 0,
@@ -220,15 +220,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   };
 
   uint maxVerts = 0, maxEdges = 0, maxPolys = 0;
-  const uint totvert = uint(mesh->verts_num);
-  const uint totedge = uint(mesh->edges_num);
-  const uint faces_num = uint(mesh->faces_num);
+  const uint totvert = uint(mesh.verts_num);
+  const uint totedge = uint(mesh.edges_num);
+  const uint faces_num = uint(mesh.faces_num);
 
   uint *edge_face_map = nullptr; /* orig edge to orig face */
   uint *vert_loop_map = nullptr; /* orig vert to orig loop */
 
   /* UV Coords */
-  const VectorSet<StringRefNull> uv_map_names = mesh->uv_map_names();
+  const VectorSet<StringRefNull> uv_map_names = mesh.uv_map_names();
   Array<bke::SpanAttributeWriter<float2>> uv_map_layers(uv_map_names.size());
   float uv_u_scale;
   float uv_v_minmax[2] = {FLT_MAX, -FLT_MAX};
@@ -237,8 +237,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
   char axis_char = 'X';
   bool close;
-  float angle = ltmd->angle;
-  float screw_ofs = ltmd->screw_ofs;
+  float angle = ltmd.angle;
+  float screw_ofs = ltmd.screw_ofs;
   float axis_vec[3] = {0.0f, 0.0f, 0.0f};
   float tmp_vec1[3], tmp_vec2[3];
   float mat3[3][3];
@@ -254,18 +254,18 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   uint edge_offset;
 
   int2 *edge_new, *med_new_firstloop;
-  Object *ob_axis = ltmd->ob_axis;
+  const Object *ob_axis = ltmd.ob_axis;
 
   ScrewVertConnect *vc, *vc_tmp, *vert_connect = nullptr;
 
-  const bool use_flat_shading = (ltmd->flag & MOD_SCREW_SMOOTH_SHADING) == 0;
+  const bool use_flat_shading = (ltmd.flag & MOD_SCREW_SMOOTH_SHADING) == 0;
 
   /* don't do anything? */
   if (!totvert) {
-    return BKE_mesh_new_nomain_from_template(mesh, 0, 0, 0, 0);
+    return &BKE_mesh_new_nomain_from_template(mesh, 0, 0, 0, 0);
   }
 
-  switch (ltmd->axis) {
+  switch (ltmd.axis) {
     case 0:
       other_axis_1 = 1;
       other_axis_2 = 2;
@@ -280,7 +280,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       break;
   }
 
-  axis_vec[ltmd->axis] = 1.0f;
+  axis_vec[ltmd.axis] = 1.0f;
 
   if (ob_axis != nullptr) {
     /* Calculate the matrix relative to the axis object. */
@@ -293,7 +293,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     normalize_v3(axis_vec);
 
     /* screw */
-    if (ltmd->flag & MOD_SCREW_OBJECT_OFFSET) {
+    if (ltmd.flag & MOD_SCREW_OBJECT_OFFSET) {
       /* Find the offset along this axis relative to this objects matrix. */
       float totlen = len_v3(mtx_tx[3]);
 
@@ -310,7 +310,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     /* angle */
 
 #if 0 /* can't include this, not predictable enough, though quite fun. */
-    if (ltmd->flag & MOD_SCREW_OBJECT_ANGLE) {
+    if (ltmd.flag & MOD_SCREW_OBJECT_ANGLE) {
       float mtx3_tx[3][3];
       copy_m3_m4(mtx3_tx, mtx_tx);
 
@@ -341,20 +341,20 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 #endif
   }
   else {
-    axis_char = char(axis_char + ltmd->axis); /* 'X' + axis */
+    axis_char = char(axis_char + ltmd.axis); /* 'X' + axis */
 
     /* Useful to be able to use the axis vector in some cases still. */
     zero_v3(axis_vec);
-    axis_vec[ltmd->axis] = 1.0f;
+    axis_vec[ltmd.axis] = 1.0f;
   }
 
   /* apply the multiplier */
-  angle *= float(ltmd->iter);
-  screw_ofs *= float(ltmd->iter);
+  angle *= float(ltmd.iter);
+  screw_ofs *= float(ltmd.iter);
   uv_u_scale = 1.0f / float(step_tot);
 
   /* multiplying the steps is a bit tricky, this works best */
-  step_tot = ((step_tot + 1) * ltmd->iter) - (ltmd->iter - 1);
+  step_tot = ((step_tot + 1) * ltmd.iter) - (ltmd.iter - 1);
 
   /* Will the screw be closed?
    * NOTE: smaller than `FLT_EPSILON * 100`
@@ -382,25 +382,25 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     maxPolys = totedge * (step_tot - 1);
   }
 
-  if ((ltmd->flag & MOD_SCREW_UV_STRETCH_U) == 0) {
-    uv_u_scale = (uv_u_scale / float(ltmd->iter)) * (angle / (float(M_PI) * 2.0f));
+  if ((ltmd.flag & MOD_SCREW_UV_STRETCH_U) == 0) {
+    uv_u_scale = (uv_u_scale / float(ltmd.iter)) * (angle / (float(M_PI) * 2.0f));
   }
 
   /* The `screw_ofs` cannot change from now on. */
-  const bool do_remove_doubles = (ltmd->flag & MOD_SCREW_MERGE) && (screw_ofs == 0.0f);
+  const bool do_remove_doubles = (ltmd.flag & MOD_SCREW_MERGE) && (screw_ofs == 0.0f);
 
-  result = BKE_mesh_new_nomain_from_template(
+  result = &BKE_mesh_new_nomain_from_template(
       mesh, int(maxVerts), int(maxEdges), int(maxPolys), int(maxPolys) * 4);
   /* The modifier doesn't support original index mapping on the edge or face domains. Remove
    * original index layers, since otherwise edges aren't displayed at all in wireframe view. */
-  CustomData_free_layers(&result->edge_data, CD_ORIGINDEX);
-  CustomData_free_layers(&result->face_data, CD_ORIGINDEX);
+  CustomData_free_layers(result->edge_data, CD_ORIGINDEX);
+  CustomData_free_layers(result->face_data, CD_ORIGINDEX);
 
-  const Span<float3> vert_positions_orig = mesh->vert_positions();
-  const Span<int2> edges_orig = mesh->edges();
-  const OffsetIndices faces_orig = mesh->faces();
-  const Span<int> corner_verts_orig = mesh->corner_verts();
-  const Span<int> corner_edges_orig = mesh->corner_edges();
+  const Span<float3> vert_positions_orig = mesh.vert_positions();
+  const Span<int2> edges_orig = mesh.edges();
+  const OffsetIndices faces_orig = mesh.faces();
+  const Span<int> corner_verts_orig = mesh.corner_verts();
+  const Span<int> corner_edges_orig = mesh.corner_edges();
 
   MutableSpan<float3> vert_positions_new = result->vert_positions_for_write();
   MutableSpan<int2> edges_new = result->edges_for_write();
@@ -411,17 +411,17 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   bke::SpanAttributeWriter<bool> sharp_faces = attributes.ensure_for_write_span<bool>(
       "sharp_face", bke::AttrDomain::Face);
 
-  if (!CustomData_has_layer(&result->face_data, CD_ORIGINDEX)) {
-    CustomData_add_layer(&result->face_data, CD_ORIGINDEX, CD_SET_DEFAULT, int(maxPolys));
+  if (!CustomData_has_layer(result->face_data, CD_ORIGINDEX)) {
+    CustomData_add_layer(result->face_data, CD_ORIGINDEX, CD_SET_DEFAULT, int(maxPolys));
   }
 
   int *origindex = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->face_data, CD_ORIGINDEX, result->faces_num));
+      CustomData_get_layer_for_write(result->face_data, CD_ORIGINDEX, result->faces_num));
 
-  bke::LegacyMeshInterpolator vert_interp(*mesh, *result, bke::AttrDomain::Point);
-  bke::LegacyMeshInterpolator edge_interp(*mesh, *result, bke::AttrDomain::Edge);
-  bke::LegacyMeshInterpolator face_interp(*mesh, *result, bke::AttrDomain::Face);
-  bke::LegacyMeshInterpolator corner_interp(*mesh, *result, bke::AttrDomain::Corner);
+  bke::LegacyMeshInterpolator vert_interp(mesh, *result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator edge_interp(mesh, *result, bke::AttrDomain::Edge);
+  bke::LegacyMeshInterpolator face_interp(mesh, *result, bke::AttrDomain::Face);
+  bke::LegacyMeshInterpolator corner_interp(mesh, *result, bke::AttrDomain::Corner);
 
   vert_interp.copy(0, 0, int(totvert));
 
@@ -435,7 +435,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       uv_map_layers[uv_lay] = attributes.lookup_for_write_span<float2>(uv_map_names[uv_lay]);
     }
 
-    if (ltmd->flag & MOD_SCREW_UV_STRETCH_V) {
+    if (ltmd.flag & MOD_SCREW_UV_STRETCH_V) {
       for (uint i = 0; i < totvert; i++) {
         const float v = dist_signed_squared_to_plane_v3(vert_positions_orig[i], uv_axis_plane);
         uv_v_minmax[0] = min_ff(v, uv_v_minmax[0]);
@@ -482,7 +482,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     }
   }
 
-  if (ltmd->flag & MOD_SCREW_NORMAL_CALC) {
+  if (ltmd.flag & MOD_SCREW_NORMAL_CALC) {
 
     /* Normal Calculation (for face flipping)
      * Sort edge verts for correct face flipping
@@ -586,9 +586,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
           for (j = 0; j < 2; j++) {
             // printf("\tSide: %i\n", j);
-            screwvert_iter_init(&lt_iter, vert_connect, i, j);
+            screwvert_iter_init(lt_iter, vert_connect, i, j);
             if (j == 1) {
-              screwvert_iter_step(&lt_iter);
+              screwvert_iter_step(lt_iter);
             }
             while (lt_iter.v_poin) {
               // printf("\t\tVERT: %i\n", lt_iter.v);
@@ -606,7 +606,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                 v_best = lt_iter.v;
                 // printf("\t\t\tVERT BEST: %i\n", v_best);
               }
-              screwvert_iter_step(&lt_iter);
+              screwvert_iter_step(lt_iter);
               if (!lt_iter.v_poin) {
                 // printf("\t\t\tFound End Also Num %i\n", j);
                 // endpoints[j] = lt_iter.v_other; /* other is still valid */
@@ -633,9 +633,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
               // printf("Verts on each side (%i %i)\n", vc_tmp->v[0], vc_tmp->v[1]);
               /* Find out which is higher. */
 
-              vf_1 = tmpf1[ltmd->axis];
-              vf_2 = tmpf2[ltmd->axis];
-              vf_best = vc_tmp->co[ltmd->axis];
+              vf_1 = tmpf1[ltmd.axis];
+              vf_2 = tmpf2[ltmd.axis];
+              vf_best = vc_tmp->co[ltmd.axis];
 
               if (vf_1 < vf_best && vf_best < vf_2) {
                 ed_loop_flip = false;
@@ -650,7 +650,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                 normalize_v3(tmp_vec1);
                 normalize_v3(tmp_vec2);
 
-                if (tmp_vec1[ltmd->axis] < tmp_vec2[ltmd->axis]) {
+                if (tmp_vec1[ltmd.axis] < tmp_vec2[ltmd.axis]) {
                   ed_loop_flip = true;
                 }
                 else {
@@ -660,7 +660,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
             }
             else if (SV_IS_VALID(vc_tmp->v[0])) { /* Vertex only connected on 1 side. */
               // printf("Verts on ONE side (%i %i)\n", vc_tmp->v[0], vc_tmp->v[1]);
-              if (tmpf1[ltmd->axis] < vc_tmp->co[ltmd->axis]) { /* best is above */
+              if (tmpf1[ltmd.axis] < vc_tmp->co[ltmd.axis]) { /* best is above */
                 ed_loop_flip = true;
               }
               else { /* best is below or even... in even case we can't know what to do. */
@@ -691,7 +691,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
             for (j = ed_loop_closed; j < 2; j++) {
               // printf("Ordering Side J %i\n", j);
 
-              screwvert_iter_init(&lt_iter, vert_connect, v_best, j);
+              screwvert_iter_init(lt_iter, vert_connect, v_best, j);
               // printf("\n\nStarting - Loop\n");
               lt_iter.v_poin->flag = 1; /* so a non loop will traverse the other side */
 
@@ -740,7 +740,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                   printf("\t\tNo Edge at this point\n");
                 }
 #endif
-                screwvert_iter_step(&lt_iter);
+                screwvert_iter_step(lt_iter);
               }
             }
           }
@@ -835,7 +835,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* more of an offset in this case */
   edge_offset = totedge + (totvert * (step_tot - (close ? 0 : 1)));
 
-  const bke::AttributeAccessor src_attributes = mesh->attributes();
+  const bke::AttributeAccessor src_attributes = mesh.attributes();
   const VArraySpan src_material_index = *src_attributes.lookup<int>("material_index",
                                                                     bke::AttrDomain::Face);
 
@@ -874,7 +874,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       uv_v_offset_a = dist_signed_to_plane_v3(vert_positions_new[edges_new[i][0]], uv_axis_plane);
       uv_v_offset_b = dist_signed_to_plane_v3(vert_positions_new[edges_new[i][1]], uv_axis_plane);
 
-      if (ltmd->flag & MOD_SCREW_UV_STRETCH_V) {
+      if (ltmd.flag & MOD_SCREW_UV_STRETCH_V) {
         uv_v_offset_a = (uv_v_offset_a - uv_v_minmax[0]) * uv_v_range_inv;
         uv_v_offset_b = (uv_v_offset_b - uv_v_minmax[0]) * uv_v_range_inv;
       }
@@ -1020,32 +1020,32 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   if (do_remove_doubles) {
-    result = mesh_remove_doubles_on_axis(result,
-                                         vert_positions_new,
-                                         totvert,
-                                         step_tot,
-                                         axis_vec,
-                                         ob_axis != nullptr ? mtx_tx[3] : nullptr,
-                                         ltmd->merge_dist);
+    result = &mesh_remove_doubles_on_axis(result,
+                                          vert_positions_new,
+                                          totvert,
+                                          step_tot,
+                                          axis_vec,
+                                          ob_axis != nullptr ? mtx_tx[3] : nullptr,
+                                          ltmd.merge_dist);
   }
 
   return result;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  ScrewModifierData *ltmd = reinterpret_cast<ScrewModifierData *>(md);
-  if (ltmd->ob_axis != nullptr) {
-    DEG_add_object_relation(ctx->node, ltmd->ob_axis, DEG_OB_COMP_TRANSFORM, "Screw Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "Screw Modifier");
+  const ScrewModifierData &ltmd = reinterpret_cast<ScrewModifierData &>(md);
+  if (ltmd.ob_axis != nullptr) {
+    DEG_add_object_relation(ctx.node, *ltmd.ob_axis, DEG_OB_COMP_TRANSFORM, "Screw Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Screw Modifier");
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  ScrewModifierData *ltmd = reinterpret_cast<ScrewModifierData *>(md);
+  ScrewModifierData &ltmd = reinterpret_cast<ScrewModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&ltmd->ob_axis), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&ltmd.ob_axis), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -1054,47 +1054,47 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
-  PointerRNA screw_obj_ptr = RNA_pointer_get(ptr, "object");
+  PointerRNA screw_obj_ptr = RNA_pointer_get(&ptr, "object");
 
   layout.use_property_split_set(true);
 
   col = &layout.column(false);
-  col->prop(ptr, "angle", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "angle", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   row = &col->row(false);
-  row->active_set(!screw_obj_ptr || !RNA_boolean_get(ptr, "use_object_screw_offset"));
-  row->prop(ptr, "screw_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col->prop(ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->active_set(!screw_obj_ptr || !RNA_boolean_get(&ptr, "use_object_screw_offset"));
+  row->prop(&ptr, "screw_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.separator();
   col = &layout.column(false);
   row = &col->row(false);
-  row->prop(ptr, "axis", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
-  col->prop(ptr, "object", UI_ITEM_NONE, IFACE_("Axis Object"), ICON_NONE);
+  row->prop(&ptr, "axis", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "object", UI_ITEM_NONE, IFACE_("Axis Object"), ICON_NONE);
   sub = &col->column(false);
   sub->active_set(screw_obj_ptr);
-  sub->prop(ptr, "use_object_screw_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(&ptr, "use_object_screw_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.separator();
 
   col = &layout.column(true);
-  col->prop(ptr, "steps", UI_ITEM_NONE, IFACE_("Steps Viewport"), ICON_NONE);
-  col->prop(ptr, "render_steps", UI_ITEM_NONE, IFACE_("Render"), ICON_NONE);
+  col->prop(&ptr, "steps", UI_ITEM_NONE, IFACE_("Steps Viewport"), ICON_NONE);
+  col->prop(&ptr, "render_steps", UI_ITEM_NONE, IFACE_("Render"), ICON_NONE);
 
   layout.separator();
 
   row = &layout.row(true, IFACE_("Merge"));
-  row->prop(ptr, "use_merge_vertices", UI_ITEM_NONE, "", ICON_NONE);
+  row->prop(&ptr, "use_merge_vertices", UI_ITEM_NONE, "", ICON_NONE);
   sub = &row->row(true);
-  sub->active_set(RNA_boolean_get(ptr, "use_merge_vertices"));
-  sub->prop(ptr, "merge_threshold", UI_ITEM_NONE, "", ICON_NONE);
+  sub->active_set(RNA_boolean_get(&ptr, "use_merge_vertices"));
+  sub->prop(&ptr, "merge_threshold", UI_ITEM_NONE, "", ICON_NONE);
 
   layout.separator();
 
   row = &layout.row(true, IFACE_("Stretch UVs"));
-  row->prop(ptr, "use_stretch_u", toggles_flag, IFACE_("U"), ICON_NONE);
-  row->prop(ptr, "use_stretch_v", toggles_flag, IFACE_("V"), ICON_NONE);
+  row->prop(&ptr, "use_stretch_u", toggles_flag, IFACE_("U"), ICON_NONE);
+  row->prop(&ptr, "use_stretch_v", toggles_flag, IFACE_("V"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -1103,7 +1103,7 @@ static void normals_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -1113,9 +1113,9 @@ static void normals_panel_draw(const bContext * /*C*/, Panel *panel)
   col.prop(ptr, "use_normal_flip", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Screw, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Screw, panel_draw);
   modifier_subpanel_register(
       region_type, "normals", "Normals", nullptr, normals_panel_draw, panel_type);
 }

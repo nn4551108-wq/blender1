@@ -101,7 +101,7 @@ struct PyBVHTree {
 /** \name Utility helper functions
  * \{ */
 
-static PyObject *bvhtree_CreatePyObject(BVHTree *tree,
+static PyObject &bvhtree_CreatePyObject(BVHTree *tree,
                                         float epsilon,
 
                                         float (*coords)[3],
@@ -113,20 +113,20 @@ static PyObject *bvhtree_CreatePyObject(BVHTree *tree,
                                         int *orig_index,
                                         float (*orig_normal)[3])
 {
-  PyBVHTree *result = PyObject_New(PyBVHTree, &PyBVHTree_Type);
+  PyBVHTree &result = *PyObject_New(PyBVHTree, &PyBVHTree_Type);
 
-  result->tree = tree;
-  result->epsilon = epsilon;
+  result.tree = tree;
+  result.epsilon = epsilon;
 
-  result->coords = coords;
-  result->tris = tris;
-  result->coords_len = coords_len;
-  result->tris_len = tris_len;
+  result.coords = coords;
+  result.tris = tris;
+  result.coords_len = coords_len;
+  result.tris_len = tris_len;
 
-  result->orig_index = orig_index;
-  result->orig_normal = orig_normal;
+  result.orig_index = orig_index;
+  result.orig_normal = orig_normal;
 
-  return reinterpret_cast<PyObject *>(result);
+  return reinterpret_cast<PyObject &>(result);
 }
 
 /** \} */
@@ -135,19 +135,19 @@ static PyObject *bvhtree_CreatePyObject(BVHTree *tree,
 /** \name BVHTreeRayHit to Python utilities
  * \{ */
 
-static void py_bvhtree_raycast_to_py_tuple(const BVHTreeRayHit *hit, PyObject *py_retval)
+static void py_bvhtree_raycast_to_py_tuple(const BVHTreeRayHit &hit, PyObject *py_retval)
 {
-  BLI_assert(hit->index >= 0);
+  BLI_assert(hit.index >= 0);
   BLI_assert(PyTuple_GET_SIZE(py_retval) == 4);
 
   PyTuple_SET_ITEMS(py_retval,
-                    Vector_CreatePyObject(hit->co, 3, nullptr),
-                    Vector_CreatePyObject(hit->no, 3, nullptr),
-                    PyLong_FromLong(hit->index),
-                    PyFloat_FromDouble(hit->dist));
+                    Vector_CreatePyObject(hit.co, 3, nullptr),
+                    Vector_CreatePyObject(hit.no, 3, nullptr),
+                    PyLong_FromLong(hit.index),
+                    PyFloat_FromDouble(hit.dist));
 }
 
-static PyObject *py_bvhtree_raycast_to_py(const BVHTreeRayHit *hit)
+static PyObject *py_bvhtree_raycast_to_py(const BVHTreeRayHit &hit)
 {
   PyObject *py_retval = PyTuple_New(4);
 
@@ -173,7 +173,7 @@ static PyObject *py_bvhtree_raycast_to_py_and_check(const BVHTreeRayHit *hit)
   py_retval = PyTuple_New(4);
 
   if (hit->index != -1) {
-    py_bvhtree_raycast_to_py_tuple(hit, py_retval);
+    py_bvhtree_raycast_to_py_tuple(*hit, py_retval);
   }
   else {
     PyC_Tuple_Fill(py_retval, Py_None);
@@ -189,19 +189,19 @@ static PyObject *py_bvhtree_raycast_to_py_and_check(const BVHTreeRayHit *hit)
 /** \name BVHTreeNearest to Python utilities
  * \{ */
 
-static void py_bvhtree_nearest_to_py_tuple(const BVHTreeNearest *nearest, PyObject *py_retval)
+static void py_bvhtree_nearest_to_py_tuple(const BVHTreeNearest &nearest, PyObject *py_retval)
 {
-  BLI_assert(nearest->index >= 0);
+  BLI_assert(nearest.index >= 0);
   BLI_assert(PyTuple_GET_SIZE(py_retval) == 4);
 
   PyTuple_SET_ITEMS(py_retval,
-                    Vector_CreatePyObject(nearest->co, 3, nullptr),
-                    Vector_CreatePyObject(nearest->no, 3, nullptr),
-                    PyLong_FromLong(nearest->index),
-                    PyFloat_FromDouble(sqrtf(nearest->dist_sq)));
+                    Vector_CreatePyObject(nearest.co, 3, nullptr),
+                    Vector_CreatePyObject(nearest.no, 3, nullptr),
+                    PyLong_FromLong(nearest.index),
+                    PyFloat_FromDouble(sqrtf(nearest.dist_sq)));
 }
 
-static PyObject *py_bvhtree_nearest_to_py(const BVHTreeNearest *nearest)
+static PyObject *py_bvhtree_nearest_to_py(const BVHTreeNearest &nearest)
 {
   PyObject *py_retval = PyTuple_New(4);
 
@@ -227,7 +227,7 @@ static PyObject *py_bvhtree_nearest_to_py_and_check(const BVHTreeNearest *neares
   py_retval = PyTuple_New(4);
 
   if (nearest->index != -1) {
-    py_bvhtree_nearest_to_py_tuple(nearest, py_retval);
+    py_bvhtree_nearest_to_py_tuple(*nearest, py_retval);
   }
   else {
     PyC_Tuple_Fill(py_retval, Py_None);
@@ -263,26 +263,26 @@ static void py_bvhtree_raycast_cb(void *userdata,
                                   const BVHTreeRay *ray,
                                   BVHTreeRayHit *hit)
 {
-  const PyBVHTree *self = static_cast<const PyBVHTree *>(userdata);
+  const PyBVHTree &self = *static_cast<const PyBVHTree *>(userdata);
 
-  const float (*coords)[3] = self->coords;
-  const uint *tri = self->tris[index];
+  const float (*coords)[3] = self.coords;
+  const uint *tri = self.tris[index];
   const float *tri_co[3] = {coords[tri[0]], coords[tri[1]], coords[tri[2]]};
   float dist;
 
-  if (self->epsilon == 0.0f) {
-    dist = bke::bvhtree_ray_tri_intersection(ray, hit->dist, UNPACK3(tri_co));
+  if (self.epsilon == 0.0f) {
+    dist = bke::bvhtree_ray_tri_intersection(*ray, hit->dist, UNPACK3(tri_co));
   }
   else {
-    dist = bke::bvhtree_sphereray_tri_intersection(ray, self->epsilon, hit->dist, UNPACK3(tri_co));
+    dist = bke::bvhtree_sphereray_tri_intersection(*ray, self.epsilon, hit->dist, UNPACK3(tri_co));
   }
 
   if (dist >= 0 && dist < hit->dist) {
-    hit->index = self->orig_index ? self->orig_index[index] : index;
+    hit->index = self.orig_index ? self.orig_index[index] : index;
     hit->dist = dist;
     madd_v3_v3v3fl(hit->co, ray->origin, ray->direction, dist);
-    if (self->orig_normal) {
-      copy_v3_v3(hit->no, self->orig_normal[hit->index]);
+    if (self.orig_normal) {
+      copy_v3_v3(hit->no, self.orig_normal[hit->index]);
     }
     else {
       normal_tri_v3(hit->no, UNPACK3(tri_co));
@@ -295,10 +295,10 @@ static void py_bvhtree_nearest_point_cb(void *userdata,
                                         const float co[3],
                                         BVHTreeNearest *nearest)
 {
-  PyBVHTree *self = static_cast<PyBVHTree *>(userdata);
+  PyBVHTree &self = *static_cast<PyBVHTree *>(userdata);
 
-  const float (*coords)[3] = const_cast<const float (*)[3]>(self->coords);
-  const uint *tri = self->tris[index];
+  const float (*coords)[3] = const_cast<const float (*)[3]>(self.coords);
+  const uint *tri = self.tris[index];
   const float *tri_co[3] = {coords[tri[0]], coords[tri[1]], coords[tri[2]]};
   float nearest_tmp[3], dist_sq;
 
@@ -306,11 +306,11 @@ static void py_bvhtree_nearest_point_cb(void *userdata,
   dist_sq = len_squared_v3v3(co, nearest_tmp);
 
   if (dist_sq < nearest->dist_sq) {
-    nearest->index = self->orig_index ? self->orig_index[index] : index;
+    nearest->index = self.orig_index ? self.orig_index[index] : index;
     nearest->dist_sq = dist_sq;
     copy_v3_v3(nearest->co, nearest_tmp);
-    if (self->orig_normal) {
-      copy_v3_v3(nearest->no, self->orig_normal[nearest->index]);
+    if (self.orig_normal) {
+      copy_v3_v3(nearest->no, self.orig_normal[nearest->index]);
     }
     else {
       normal_tri_v3(nearest->no, UNPACK3(tri_co));
@@ -368,10 +368,10 @@ static PyObject *py_bvhtree_ray_cast(PyBVHTree *self, PyObject *args)
 
   /* may fail if the mesh has no faces, in that case the ray-cast misses */
   if (self->tree) {
-    if (BLI_bvhtree_ray_cast(self->tree, co, direction, 0.0f, &hit, py_bvhtree_raycast_cb, self) !=
-        -1)
+    if (BLI_bvhtree_ray_cast(
+            *self->tree, co, direction, 0.0f, &hit, py_bvhtree_raycast_cb, self) != -1)
     {
-      return py_bvhtree_raycast_to_py(&hit);
+      return py_bvhtree_raycast_to_py(hit);
     }
   }
 
@@ -422,10 +422,10 @@ static PyObject *py_bvhtree_find_nearest(PyBVHTree *self, PyObject *args)
 
   /* may fail if the mesh has no faces, in that case the ray-cast misses */
   if (self->tree) {
-    if (BLI_bvhtree_find_nearest(self->tree, co, &nearest, py_bvhtree_nearest_point_cb, self) !=
+    if (BLI_bvhtree_find_nearest(*self->tree, co, &nearest, py_bvhtree_nearest_point_cb, self) !=
         -1)
     {
-      return py_bvhtree_nearest_to_py(&nearest);
+      return py_bvhtree_nearest_to_py(nearest);
     }
   }
 
@@ -443,30 +443,30 @@ static void py_bvhtree_nearest_point_range_cb(void *userdata,
                                               const float co[3],
                                               float /*dist_sq_bvh*/)
 {
-  PyBVH_RangeData *data = static_cast<PyBVH_RangeData *>(userdata);
-  PyBVHTree *self = data->self;
+  PyBVH_RangeData &data = *static_cast<PyBVH_RangeData *>(userdata);
+  const PyBVHTree &self = *data.self;
 
-  const float (*coords)[3] = self->coords;
-  const uint *tri = self->tris[index];
+  const float (*coords)[3] = self.coords;
+  const uint *tri = self.tris[index];
   const float *tri_co[3] = {coords[tri[0]], coords[tri[1]], coords[tri[2]]};
   float nearest_tmp[3], dist_sq;
 
   closest_on_tri_to_point_v3(nearest_tmp, co, UNPACK3(tri_co));
   dist_sq = len_squared_v3v3(co, nearest_tmp);
 
-  if (dist_sq < data->dist_sq) {
+  if (dist_sq < data.dist_sq) {
     BVHTreeNearest nearest;
-    nearest.index = self->orig_index ? self->orig_index[index] : index;
+    nearest.index = self.orig_index ? self.orig_index[index] : index;
     nearest.dist_sq = dist_sq;
     copy_v3_v3(nearest.co, nearest_tmp);
-    if (self->orig_normal) {
-      copy_v3_v3(nearest.no, self->orig_normal[nearest.index]);
+    if (self.orig_normal) {
+      copy_v3_v3(nearest.no, self.orig_normal[nearest.index]);
     }
     else {
       normal_tri_v3(nearest.no, UNPACK3(tri_co));
     }
 
-    PyList_APPEND(data->result, py_bvhtree_nearest_to_py(&nearest));
+    PyList_APPEND(data.result, py_bvhtree_nearest_to_py(nearest));
   }
 }
 
@@ -514,7 +514,7 @@ static PyObject *py_bvhtree_find_nearest_range(PyBVHTree *self, PyObject *args)
     data.self = self;
     data.result = ret;
     data.dist_sq = square_f(max_dist);
-    BLI_bvhtree_range_query(self->tree, co, max_dist, py_bvhtree_nearest_point_range_cb, &data);
+    BLI_bvhtree_range_query(*self->tree, co, max_dist, py_bvhtree_nearest_point_range_cb, &data);
   }
 
   return ret;
@@ -522,9 +522,9 @@ static PyObject *py_bvhtree_find_nearest_range(PyBVHTree *self, PyObject *args)
 
 BLI_INLINE uint overlap_hash(const void *overlap_v)
 {
-  const BVHTreeOverlap *overlap = static_cast<const BVHTreeOverlap *>(overlap_v);
+  const BVHTreeOverlap &overlap = *static_cast<const BVHTreeOverlap *>(overlap_v);
   /* same constants as edge-hash */
-  return ((uint(overlap->indexA) * 65) ^ (uint(overlap->indexA) * 31));
+  return ((uint(overlap.indexA) * 65) ^ (uint(overlap.indexA) * 31));
 }
 
 BLI_INLINE bool overlap_cmp(const void *a_v, const void *b_v)
@@ -541,19 +541,19 @@ struct PyBVHTree_OverlapData {
 
 static bool py_bvhtree_overlap_cb(void *userdata, int index_a, int index_b, int /*thread*/)
 {
-  PyBVHTree_OverlapData *data = static_cast<PyBVHTree_OverlapData *>(userdata);
-  PyBVHTree *tree_a = data->tree_pair[0];
-  PyBVHTree *tree_b = data->tree_pair[1];
-  const uint *tri_a = tree_a->tris[index_a];
-  const uint *tri_b = tree_b->tris[index_b];
+  PyBVHTree_OverlapData &data = *static_cast<PyBVHTree_OverlapData *>(userdata);
+  PyBVHTree &tree_a = *data.tree_pair[0];
+  PyBVHTree &tree_b = *data.tree_pair[1];
+  const uint *tri_a = tree_a.tris[index_a];
+  const uint *tri_b = tree_b.tris[index_b];
   const float *tri_a_co[3] = {
-      tree_a->coords[tri_a[0]], tree_a->coords[tri_a[1]], tree_a->coords[tri_a[2]]};
+      tree_a.coords[tri_a[0]], tree_a.coords[tri_a[1]], tree_a.coords[tri_a[2]]};
   const float *tri_b_co[3] = {
-      tree_b->coords[tri_b[0]], tree_b->coords[tri_b[1]], tree_b->coords[tri_b[2]]};
+      tree_b.coords[tri_b[0]], tree_b.coords[tri_b[1]], tree_b.coords[tri_b[2]]};
   float ix_pair[2][3];
   int verts_shared = 0;
 
-  if (tree_a == tree_b) {
+  if (&tree_a == &tree_b) {
     if (index_a == index_b) [[unlikely]] {
       return false;
     }
@@ -568,7 +568,7 @@ static bool py_bvhtree_overlap_cb(void *userdata, int index_a, int index_b, int 
   }
 
   return (isect_tri_tri_v3(UNPACK3(tri_a_co), UNPACK3(tri_b_co), ix_pair[0], ix_pair[1]) &&
-          ((verts_shared == 0) || (len_squared_v3v3(ix_pair[0], ix_pair[1]) > data->epsilon)));
+          ((verts_shared == 0) || (len_squared_v3v3(ix_pair[0], ix_pair[1]) > data.epsilon)));
 }
 
 PyDoc_STRVAR(
@@ -600,7 +600,7 @@ static PyObject *py_bvhtree_overlap(PyBVHTree *self, PyBVHTree *other)
   data.epsilon = max_ff(self->epsilon, other->epsilon);
 
   overlap = BLI_bvhtree_overlap(
-      self->tree, other->tree, &overlap_len, py_bvhtree_overlap_cb, &data);
+      *self->tree, other->tree, &overlap_len, py_bvhtree_overlap_cb, &data);
 
   ret = PyList_New(0);
 
@@ -944,13 +944,13 @@ static PyObject *C_BVHTree_FromPolygons(PyObject * /*cls*/, PyObject *args, PyOb
         copy_v3_v3(co[1], coords[tris[i][1]]);
         copy_v3_v3(co[2], coords[tris[i][2]]);
 
-        BLI_bvhtree_insert(tree, int(i), co[0], 3);
+        BLI_bvhtree_insert(*tree, int(i), co[0], 3);
       }
 
-      BLI_bvhtree_balance(tree);
+      BLI_bvhtree_balance(*tree);
     }
 
-    return bvhtree_CreatePyObject(
+    return &bvhtree_CreatePyObject(
         tree, epsilon, coords, coords_len, tris, tris_len, orig_index, orig_normal);
   }
 
@@ -1015,7 +1015,7 @@ static PyObject *C_BVHTree_FromBMesh(PyObject * /*cls*/, PyObject *args, PyObjec
   tris = MEM_new_array_uninitialized<uint[3]>(size_t(tris_len), __func__);
 
   Array<std::array<BMLoop *, 3>> corner_tris(tris_len);
-  BM_mesh_calc_tessellation(bm, corner_tris);
+  BM_mesh_calc_tessellation(*bm, corner_tris);
 
   {
     BMIter iter;
@@ -1054,14 +1054,14 @@ static PyObject *C_BVHTree_FromBMesh(PyObject * /*cls*/, PyObject *args, PyObjec
         copy_v3_v3(co[1], coords[tris[i][1]]);
         copy_v3_v3(co[2], coords[tris[i][2]]);
 
-        BLI_bvhtree_insert(tree, int(i), co[0], 3);
+        BLI_bvhtree_insert(*tree, int(i), co[0], 3);
         orig_index[i] = BM_elem_index_get(corner_tris[i][0]->f);
       }
 
-      BLI_bvhtree_balance(tree);
+      BLI_bvhtree_balance(*tree);
     }
 
-    return bvhtree_CreatePyObject(
+    return &bvhtree_CreatePyObject(
         tree, epsilon, coords, coords_len, tris, tris_len, orig_index, orig_normal);
   }
 }
@@ -1069,17 +1069,17 @@ static PyObject *C_BVHTree_FromBMesh(PyObject * /*cls*/, PyObject *args, PyObjec
 /** Return various evaluated meshes based on requested settings. */
 static const Mesh *bvh_get_mesh(const char *funcname,
                                 Depsgraph *depsgraph,
-                                Scene *scene,
+                                const Scene *scene,
                                 Object *ob,
                                 const bool use_deform,
                                 const bool use_cage,
-                                bool *r_free_mesh)
+                                bool &r_free_mesh)
 {
   Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
   /* we only need minimum mesh data for topology and vertex locations */
   const CustomData_MeshMasks data_masks = CD_MASK_BAREMESH;
   const bool use_render = DEG_get_mode(depsgraph) == DAG_EVAL_RENDER;
-  *r_free_mesh = false;
+  r_free_mesh = false;
   const Mesh *mesh;
 
   /* Write the display mesh into the dummy mesh */
@@ -1093,7 +1093,7 @@ static const Mesh *bvh_get_mesh(const char *funcname,
         return nullptr;
       }
 
-      mesh = bke::mesh_create_eval_final(depsgraph, scene, ob, &data_masks);
+      mesh = bke::mesh_create_eval_final(*depsgraph, *scene, *ob, data_masks);
       if (mesh == nullptr) {
         PyErr_Format(PyExc_ValueError,
                      "%s(...): Cannot get a mesh from object '%s'",
@@ -1102,15 +1102,15 @@ static const Mesh *bvh_get_mesh(const char *funcname,
         return nullptr;
       }
 
-      *r_free_mesh = true;
+      r_free_mesh = true;
       return mesh;
     }
     if (ob_eval != nullptr) {
       if (use_cage) {
-        mesh = bke::mesh_get_eval_deform(depsgraph, scene, ob_eval, &data_masks);
+        mesh = bke::mesh_get_eval_deform(depsgraph, scene, *ob_eval, data_masks);
       }
       else {
-        mesh = BKE_object_get_evaluated_mesh(ob_eval);
+        mesh = BKE_object_get_evaluated_mesh(*ob_eval);
       }
       if (mesh == nullptr) {
         PyErr_Format(PyExc_ValueError,
@@ -1137,7 +1137,7 @@ static const Mesh *bvh_get_mesh(const char *funcname,
           funcname);
       return nullptr;
     }
-    mesh = bke::mesh_create_eval_no_deform_render(depsgraph, scene, ob, &data_masks);
+    mesh = bke::mesh_create_eval_no_deform_render(*depsgraph, *scene, *ob, data_masks);
     if (mesh == nullptr) {
       PyErr_Format(PyExc_ValueError,
                    "%s(...): Cannot get a mesh from object '%s'",
@@ -1145,7 +1145,7 @@ static const Mesh *bvh_get_mesh(const char *funcname,
                    funcname);
       return nullptr;
     }
-    *r_free_mesh = true;
+    r_free_mesh = true;
     return mesh;
   }
 
@@ -1157,7 +1157,7 @@ static const Mesh *bvh_get_mesh(const char *funcname,
     return nullptr;
   }
 
-  mesh = bke::mesh_create_eval_no_deform(depsgraph, scene, ob, &data_masks);
+  mesh = bke::mesh_create_eval_no_deform(*depsgraph, *scene, *ob, data_masks);
   if (mesh == nullptr) {
     PyErr_Format(PyExc_ValueError,
                  "%s(...): Cannot get a mesh from object '%s'",
@@ -1165,7 +1165,7 @@ static const Mesh *bvh_get_mesh(const char *funcname,
                  funcname);
     return nullptr;
   }
-  *r_free_mesh = true;
+  r_free_mesh = true;
   return mesh;
 }
 
@@ -1195,7 +1195,7 @@ static PyObject *C_BVHTree_FromObject(PyObject * /*cls*/, PyObject *args, PyObje
   PyObject *py_ob, *py_depsgraph;
   Object *ob;
   Depsgraph *depsgraph;
-  Scene *scene;
+  const Scene *scene;
   const Mesh *mesh;
   bool use_deform = true;
   bool use_cage = false;
@@ -1228,7 +1228,7 @@ static PyObject *C_BVHTree_FromObject(PyObject * /*cls*/, PyObject *args, PyObje
   }
 
   scene = DEG_get_evaluated_scene(depsgraph);
-  mesh = bvh_get_mesh("BVHTree", depsgraph, scene, ob, use_deform, use_cage, &free_mesh);
+  mesh = bvh_get_mesh("BVHTree", depsgraph, scene, ob, use_deform, use_cage, free_mesh);
 
   if (mesh == nullptr) {
     return nullptr;
@@ -1255,7 +1255,7 @@ static PyObject *C_BVHTree_FromObject(PyObject * /*cls*/, PyObject *args, PyObje
       int(corner_tris.size()), epsilon, PY_BVH_TREE_TYPE_DEFAULT, PY_BVH_AXIS_DEFAULT);
   if (tree) {
     orig_index = MEM_new_array_uninitialized<int>(size_t(corner_tris.size()), __func__);
-    if (!BKE_mesh_face_normals_are_dirty(mesh)) {
+    if (!BKE_mesh_face_normals_are_dirty(*mesh)) {
       const Span<float3> face_normals = mesh->face_normals();
       orig_normal = MEM_new_array_uninitialized<float3>(size_t(mesh->faces_num), __func__);
       MutableSpan(orig_normal, face_normals.size()).copy_from(face_normals);
@@ -1272,25 +1272,25 @@ static PyObject *C_BVHTree_FromObject(PyObject * /*cls*/, PyObject *args, PyObje
       copy_v3_v3(co[1], coords[tris[i][1]]);
       copy_v3_v3(co[2], coords[tris[i][2]]);
 
-      BLI_bvhtree_insert(tree, int(i), co[0], 3);
+      BLI_bvhtree_insert(*tree, int(i), co[0], 3);
       orig_index[i] = int(tri_faces[i]);
     }
 
-    BLI_bvhtree_balance(tree);
+    BLI_bvhtree_balance(*tree);
   }
 
   if (free_mesh) {
     BKE_id_free(nullptr, const_cast<Mesh *>(mesh));
   }
 
-  return bvhtree_CreatePyObject(tree,
-                                epsilon,
-                                coords,
-                                coords_len,
-                                tris,
-                                uint(corner_tris.size()),
-                                orig_index,
-                                reinterpret_cast<float (*)[3]>(orig_normal));
+  return &bvhtree_CreatePyObject(tree,
+                                 epsilon,
+                                 coords,
+                                 coords_len,
+                                 tris,
+                                 uint(corner_tris.size()),
+                                 orig_index,
+                                 reinterpret_cast<float (*)[3]>(orig_normal));
 }
 #endif /* MATH_STANDALONE */
 

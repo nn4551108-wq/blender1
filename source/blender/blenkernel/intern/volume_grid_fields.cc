@@ -25,7 +25,7 @@ VoxelFieldContext::VoxelFieldContext(const openvdb::math::Transform &transform,
 
 GVArray VoxelFieldContext::get_varray_for_input(const fn::FieldInput &field_input,
                                                 const IndexMask &mask,
-                                                ResourceScope &scope) const
+                                                const ResourceScope &scope) const
 {
   if (const auto *attribute_field = dynamic_cast<const bke::AttributeFieldInput *>(&field_input)) {
     if (attribute_field->attribute_name() == "position") {
@@ -55,7 +55,7 @@ TilesFieldContext::TilesFieldContext(const openvdb::math::Transform &transform,
 
 GVArray TilesFieldContext::get_varray_for_input(const fn::FieldInput &field_input,
                                                 const IndexMask &mask,
-                                                ResourceScope &scope) const
+                                                const ResourceScope &scope) const
 {
   if (const auto *attribute_field = dynamic_cast<const bke::AttributeFieldInput *>(&field_input)) {
     if (attribute_field->attribute_name() == "position") {
@@ -84,7 +84,7 @@ VoxelCoordinateFieldInput::VoxelCoordinateFieldInput(const math::Axis axis)
 
 GVArray VoxelCoordinateFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                           const IndexMask &mask,
-                                                          ResourceScope & /*scope*/) const
+                                                          const ResourceScope & /*scope*/) const
 {
   if (const auto *voxel_context = dynamic_cast<const VoxelFieldContext *>(&context)) {
     const Span<openvdb::Coord> voxels = voxel_context->voxels();
@@ -109,7 +109,7 @@ VoxelExtentFieldInput::VoxelExtentFieldInput(const math::Axis axis)
 
 GVArray VoxelExtentFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                       const IndexMask &mask,
-                                                      ResourceScope & /*scope*/) const
+                                                      const ResourceScope & /*scope*/) const
 {
   if (dynamic_cast<const VoxelFieldContext *>(&context)) {
     return VArray<int>::from_single(1, mask.min_array_size());
@@ -128,7 +128,7 @@ IsTileFieldInput::IsTileFieldInput() : fn::FieldInput(CPPType::get<bool>(), TIP_
 
 GVArray IsTileFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                  const IndexMask &mask,
-                                                 ResourceScope & /*scope*/) const
+                                                 const ResourceScope & /*scope*/) const
 {
   if (dynamic_cast<const VoxelFieldContext *>(&context)) {
     return VArray<bool>::from_single(false, mask.min_array_size());

@@ -41,7 +41,7 @@ class VKEndQueryNode : public VKNodeInfo<VKNodeType::END_QUERY,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  void set_node_data(Node &node, Storage & /*storage*/, const CreateInfo &create_info)
+  void set_node_data(Node &node, const Storage & /*storage*/, const CreateInfo &create_info) const
   {
     node.end_query = create_info;
   }
@@ -51,7 +51,7 @@ class VKEndQueryNode : public VKNodeInfo<VKNodeType::END_QUERY,
    */
   void build_links(VKResourceStateTracker & /*resources*/,
                    VKRenderGraphLinks & /*links*/,
-                   const CreateInfo & /*create_info*/) override
+                   const CreateInfo & /*create_info*/) const override
   {
   }
 
@@ -61,7 +61,7 @@ class VKEndQueryNode : public VKNodeInfo<VKNodeType::END_QUERY,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.end_query(data.vk_query_pool, data.query_index);
   }

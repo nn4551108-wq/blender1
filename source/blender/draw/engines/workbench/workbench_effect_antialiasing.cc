@@ -15,7 +15,7 @@
 namespace blender::workbench {
 
 class TaaSamples {
-  void init_samples(MutableSpan<float2> samples)
+  void init_samples(MutableSpan<float2> samples) const
   {
     BLI_jitter_init(reinterpret_cast<float (*)[2]>(samples.data()), samples.size());
 
@@ -119,13 +119,13 @@ AntiAliasingPass::AntiAliasingPass()
   smaa_search_tx_.ensure_2d(gpu::TextureFormat::UNORM_8,
                             {SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT},
                             GPU_TEXTURE_USAGE_SHADER_READ);
-  GPU_texture_update(smaa_search_tx_, GPU_DATA_UBYTE, searchTexBytes);
+  GPU_texture_update(*smaa_search_tx_, GPU_DATA_UBYTE, searchTexBytes);
   GPU_texture_filter_mode(smaa_search_tx_, true);
 
   smaa_area_tx_.ensure_2d(gpu::TextureFormat::UNORM_8_8,
                           {AREATEX_WIDTH, AREATEX_HEIGHT},
                           GPU_TEXTURE_USAGE_SHADER_READ);
-  GPU_texture_update(smaa_area_tx_, GPU_DATA_UBYTE, areaTexBytes);
+  GPU_texture_update(*smaa_area_tx_, GPU_DATA_UBYTE, areaTexBytes);
   GPU_texture_filter_mode(smaa_area_tx_, true);
 }
 

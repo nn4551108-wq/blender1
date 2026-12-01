@@ -49,7 +49,7 @@ class VKCopyBufferToImageNode : public VKNodeInfo<VKNodeType::COPY_BUFFER_TO_IMA
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     ResourceWithStamp src_resource = resources.get_buffer(create_info.node_data.src_buffer);
     ResourceWithStamp dst_resource = resources.get_image_and_increase_stamp(
@@ -66,10 +66,10 @@ class VKCopyBufferToImageNode : public VKNodeInfo<VKNodeType::COPY_BUFFER_TO_IMA
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.copy_buffer_to_image(
-        data.src_buffer, data.dst_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &data.region);
+        data.src_buffer, data.dst_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, data.region);
   }
 };
 }  // namespace blender::gpu::render_graph

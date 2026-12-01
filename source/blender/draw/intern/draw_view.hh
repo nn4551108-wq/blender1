@@ -205,7 +205,7 @@ class View {
     {
     }
 
-    float4x4 winmat_polygon_offset(const float4x4 &winmat, float offset)
+    float4x4 winmat_polygon_offset(const float4x4 &winmat, float offset) const
     {
       float view_dist = dist;
       /* Special exception for orthographic camera:
@@ -220,7 +220,7 @@ class View {
     }
 
     /* Return unit offset to apply to `gl_Position.z`. To be scaled depending on purpose. */
-    float polygon_offset_factor(const float4x4 &winmat)
+    float polygon_offset_factor(const float4x4 &winmat) const
     {
       float view_dist = dist;
       /* Special exception for orthographic camera:

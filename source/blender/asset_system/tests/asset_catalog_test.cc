@@ -46,7 +46,7 @@ class TestableAssetCatalogService : public AssetCatalogService {
   {
   }
 
-  const AssetCatalogDefinitionFile *get_catalog_definition_file()
+  const AssetCatalogDefinitionFile *get_catalog_definition_file() const
   {
     return AssetCatalogService::get_catalog_definition_file();
   }
@@ -66,7 +66,7 @@ class TestableAssetCatalogService : public AssetCatalogService {
     AssetCatalogService::delete_catalog_by_id_soft(catalog_id);
   }
 
-  int64_t count_catalogs_with_path(const CatalogFilePath &path)
+  int64_t count_catalogs_with_path(const CatalogFilePath &path) const
   {
     int64_t count = 0;
     for (const auto &catalog_uptr : get_catalogs().values()) {
@@ -96,7 +96,7 @@ class AssetCatalogTest : public AssetLibraryTestBase {
     BLI_path_slash_native(cdf_in_subdir.data());
 
     /* Set up a temporary asset library for testing. */
-    bUserAssetLibrary *asset_lib_pref = BKE_preferences_asset_library_add(
+    bUserAssetLibrary *asset_lib_pref = &BKE_preferences_asset_library_add(
         &U, "Test", registered_asset_lib.c_str());
     ASSERT_NE(nullptr, asset_lib_pref);
     ASSERT_TRUE(BLI_dir_create_recursive(asset_lib_subdir.c_str()));
@@ -126,8 +126,8 @@ class AssetCatalogTest : public AssetLibraryTestBase {
         << "Overwritten CDF should have been backed up.";
 
     /* Test that the in-memory CDF has the expected file path. */
-    const AssetCatalogDefinitionFile *cdf = service.get_catalog_definition_file();
-    std::string native_cdf_path = cdf->file_path;
+    const AssetCatalogDefinitionFile &cdf = *service.get_catalog_definition_file();
+    std::string native_cdf_path = cdf.file_path;
     BLI_path_slash_native(native_cdf_path.data());
     EXPECT_EQ(cdf_toplevel, native_cdf_path);
 
@@ -218,13 +218,13 @@ TEST_F(AssetCatalogTest, is_first_loaded_flag)
   AssetCatalogService service(asset_library_root_);
   service.load_from_disk(asset_library_root_ + SEP_STR + "blender_assets.cats.txt");
 
-  AssetCatalog *new_cat = service.create_catalog("never/before/seen/path");
-  EXPECT_FALSE(new_cat->flags.is_first_loaded)
+  AssetCatalog &new_cat = *service.create_catalog("never/before/seen/path");
+  EXPECT_FALSE(new_cat.flags.is_first_loaded)
       << "Adding a catalog at runtime should never mark it as 'first loaded'; "
          "only loading from disk is allowed to do that.";
 
-  AssetCatalog *alias_cat = service.create_catalog("character/Ružena/poselib");
-  EXPECT_FALSE(alias_cat->flags.is_first_loaded)
+  AssetCatalog &alias_cat = *service.create_catalog("character/Ružena/poselib");
+  EXPECT_FALSE(alias_cat.flags.is_first_loaded)
       << "Adding a new catalog with an already-loaded path should not mark it as 'first loaded'";
 
   EXPECT_TRUE(service.find_catalog(UUID_POSES_ELLIE)->flags.is_first_loaded);
@@ -232,8 +232,8 @@ TEST_F(AssetCatalogTest, is_first_loaded_flag)
   EXPECT_TRUE(service.find_catalog(UUID_POSES_RUZENA)->flags.is_first_loaded);
   EXPECT_FALSE(service.find_catalog(UUID_ANOTHER_RUZENA)->flags.is_first_loaded);
 
-  AssetCatalog *ruzena = service.find_catalog_by_path("character/Ružena/poselib");
-  EXPECT_EQ(UUID_POSES_RUZENA, ruzena->catalog_id)
+  AssetCatalog &ruzena = *service.find_catalog_by_path("character/Ružena/poselib");
+  EXPECT_EQ(UUID_POSES_RUZENA, ruzena.catalog_id)
       << "The first-seen definition of a catalog should be returned";
 }
 
@@ -268,8 +268,8 @@ TEST_F(AssetCatalogTest, write_single_file)
 
   const CatalogFilePath save_to_path = use_temp_path() +
                                        AssetCatalogService::DEFAULT_CATALOG_FILENAME;
-  const AssetCatalogDefinitionFile *cdf = service.get_catalog_definition_file();
-  cdf->write_to_disk(save_to_path);
+  const AssetCatalogDefinitionFile &cdf = *service.get_catalog_definition_file();
+  cdf.write_to_disk(save_to_path);
 
   AssetCatalogService loaded_service(save_to_path);
   loaded_service.load_from_disk();
@@ -501,8 +501,8 @@ TEST_F(AssetCatalogTest, create_catalog_after_loading_file)
   EXPECT_NE(nullptr, service.find_catalog(UUID_POSES_ELLIE)) << "expected catalogs to be loaded";
 
   /* This should create a new catalog but not write to disk. */
-  const AssetCatalog *new_catalog = service.create_catalog("new/catalog");
-  const UUID new_catalog_id = new_catalog->catalog_id;
+  const AssetCatalog &new_catalog = *service.create_catalog("new/catalog");
+  const UUID new_catalog_id = new_catalog.catalog_id;
   service.tag_has_unsaved_changes();
 
   /* Reload the on-disk catalog file. */
@@ -528,23 +528,23 @@ TEST_F(AssetCatalogTest, create_catalog_after_loading_file)
 TEST_F(AssetCatalogTest, create_catalog_path_cleanup)
 {
   AssetCatalogService service;
-  AssetCatalog *cat = service.create_catalog(" /some/path  /  ");
+  AssetCatalog &cat = *service.create_catalog(" /some/path  /  ");
 
-  EXPECT_FALSE(BLI_uuid_is_nil(cat->catalog_id));
-  EXPECT_EQ("some/path", cat->path.str());
-  EXPECT_EQ("some-path", cat->simple_name);
+  EXPECT_FALSE(BLI_uuid_is_nil(cat.catalog_id));
+  EXPECT_EQ("some/path", cat.path.str());
+  EXPECT_EQ("some-path", cat.simple_name);
 }
 
 TEST_F(AssetCatalogTest, create_catalog_simple_name)
 {
   AssetCatalogService service;
-  AssetCatalog *cat = service.create_catalog(
+  AssetCatalog &cat = *service.create_catalog(
       "production/Spite Fright/Characters/Victora/Pose Library/Approved/Body Parts/Hands");
 
-  EXPECT_FALSE(BLI_uuid_is_nil(cat->catalog_id));
+  EXPECT_FALSE(BLI_uuid_is_nil(cat.catalog_id));
   EXPECT_EQ("production/Spite Fright/Characters/Victora/Pose Library/Approved/Body Parts/Hands",
-            cat->path.str());
-  EXPECT_EQ("...ht-Characters-Victora-Pose Library-Approved-Body Parts-Hands", cat->simple_name);
+            cat.path.str());
+  EXPECT_EQ("...ht-Characters-Victora-Pose Library-Approved-Body Parts-Hands", cat.simple_name);
 }
 
 TEST_F(AssetCatalogTest, delete_catalog_leaf)
@@ -642,8 +642,8 @@ TEST_F(AssetCatalogTest, delete_catalog_write_to_disk)
   service.delete_catalog_by_id_soft(UUID_POSES_ELLIE);
 
   const CatalogFilePath save_to_path = use_temp_path();
-  const AssetCatalogDefinitionFile *cdf = service.get_catalog_definition_file();
-  cdf->write_to_disk(save_to_path + SEP_STR + AssetCatalogService::DEFAULT_CATALOG_FILENAME);
+  const AssetCatalogDefinitionFile &cdf = *service.get_catalog_definition_file();
+  cdf.write_to_disk(save_to_path + SEP_STR + AssetCatalogService::DEFAULT_CATALOG_FILENAME);
 
   AssetCatalogService loaded_service(save_to_path);
   loaded_service.load_from_disk();
@@ -730,8 +730,8 @@ TEST_F(AssetCatalogTest, update_catalog_path_add_slashes)
   service.load_from_disk(asset_library_root_ + SEP_STR +
                          AssetCatalogService::DEFAULT_CATALOG_FILENAME);
 
-  const AssetCatalog *orig_cat = service.find_catalog(UUID_POSES_RUZENA);
-  const AssetCatalogPath orig_path = orig_cat->path;
+  const AssetCatalog &orig_cat = *service.find_catalog(UUID_POSES_RUZENA);
+  const AssetCatalogPath orig_path = orig_cat.path;
 
   /* Original path is `character/Ružena/poselib`.
    * This rename will also create a new catalog for `character/Ružena/poses`. */
@@ -742,7 +742,7 @@ TEST_F(AssetCatalogTest, update_catalog_path_add_slashes)
 
   const AssetCatalog *renamed_cat = service.find_catalog(UUID_POSES_RUZENA);
   ASSERT_NE(nullptr, renamed_cat);
-  EXPECT_EQ(orig_cat->catalog_id, renamed_cat->catalog_id)
+  EXPECT_EQ(orig_cat.catalog_id, renamed_cat->catalog_id)
       << "Changing the path should not change the catalog ID.";
 
   EXPECT_EQ("character/Ružena/poses/general", renamed_cat->path.str())
@@ -803,8 +803,8 @@ TEST_F(AssetCatalogTest, merge_catalog_files)
   EXPECT_EQ(nullptr, loaded_service.find_catalog(UUID_POSES_RUZENA_HAND));
 
   /* On-disk changed catalogs should have overridden in-memory not-changed ones. */
-  const AssetCatalog *ruzena_face = loaded_service.find_catalog(UUID_POSES_RUZENA_FACE);
-  EXPECT_EQ("character/Ružena/poselib/gezicht", ruzena_face->path.str());
+  const AssetCatalog &ruzena_face = *loaded_service.find_catalog(UUID_POSES_RUZENA_FACE);
+  EXPECT_EQ("character/Ružena/poselib/gezicht", ruzena_face.path.str());
 }
 
 TEST_F(AssetCatalogTest, refresh_catalogs_with_modification)
@@ -945,9 +945,9 @@ TEST_F(AssetCatalogTest, order_by_path)
   EXPECT_EQ(cat1.catalog_id, (*(set_iter++))->catalog_id); /* simple/path/child */
 
   if (set_iter != by_path.end()) {
-    const AssetCatalog *next_cat = *set_iter;
-    FAIL() << "Did not expect more items in the set, had at least " << next_cat->catalog_id << ":"
-           << next_cat->path;
+    const AssetCatalog &next_cat = **set_iter;
+    FAIL() << "Did not expect more items in the set, had at least " << next_cat.catalog_id << ":"
+           << next_cat.path;
   }
 }
 
@@ -989,9 +989,9 @@ TEST_F(AssetCatalogTest, order_by_path_and_first_seen)
   EXPECT_EQ(last_sorted_uuid, (*(set_iter++))->catalog_id);
 
   if (set_iter != by_path.end()) {
-    const AssetCatalog *next_cat = *set_iter;
-    FAIL() << "Did not expect more items in the set, had at least " << next_cat->catalog_id << ":"
-           << next_cat->path;
+    const AssetCatalog &next_cat = **set_iter;
+    FAIL() << "Did not expect more items in the set, had at least " << next_cat.catalog_id << ":"
+           << next_cat.path;
   }
 }
 
@@ -1052,9 +1052,9 @@ TEST_F(AssetCatalogTest, create_catalog_filter)
   service.load_from_disk();
 
   /* Alias for the same catalog as the main one. */
-  AssetCatalog *alias_ruzena = service.create_catalog("character/Ružena/poselib");
+  AssetCatalog &alias_ruzena = *service.create_catalog("character/Ružena/poselib");
   /* Alias for a sub-catalog. */
-  AssetCatalog *alias_ruzena_hand = service.create_catalog("character/Ružena/poselib/hand");
+  AssetCatalog &alias_ruzena_hand = *service.create_catalog("character/Ružena/poselib/hand");
 
   AssetCatalogFilter filter = service.create_catalog_filter(UUID_POSES_RUZENA);
 
@@ -1067,9 +1067,9 @@ TEST_F(AssetCatalogTest, create_catalog_filter)
       << "Sub-catalog should be included in the filter.";
 
   /* Positive test for newly-created catalogs. */
-  EXPECT_TRUE(filter.contains(alias_ruzena->catalog_id))
+  EXPECT_TRUE(filter.contains(alias_ruzena.catalog_id))
       << "Alias of main catalog should be included in the filter.";
-  EXPECT_TRUE(filter.contains(alias_ruzena_hand->catalog_id))
+  EXPECT_TRUE(filter.contains(alias_ruzena_hand.catalog_id))
       << "Alias of sub-catalog should be included in the filter.";
 
   /* Negative test for unrelated catalogs. */
@@ -1148,29 +1148,29 @@ TEST_F(AssetCatalogTest, cat_collection_deep_copy__nonempty_nocdf)
   auto copy = catcoll.deep_copy();
   EXPECT_NE(&catcoll, copy.get());
 
-  TestableAssetCatalogCollection *testcopy = reinterpret_cast<TestableAssetCatalogCollection *>(
+  TestableAssetCatalogCollection &testcopy = *reinterpret_cast<TestableAssetCatalogCollection *>(
       copy.get());
 
   /* Test catalogs & deleted catalogs. */
-  EXPECT_EQ(2, testcopy->get_catalogs().size());
-  EXPECT_EQ(1, testcopy->get_deleted_catalogs().size());
+  EXPECT_EQ(2, testcopy.get_catalogs().size());
+  EXPECT_EQ(1, testcopy.get_deleted_catalogs().size());
 
-  ASSERT_TRUE(testcopy->get_catalogs().contains(UUID_POSES_RUZENA));
-  ASSERT_TRUE(testcopy->get_catalogs().contains(UUID_POSES_RUZENA_FACE));
-  ASSERT_TRUE(testcopy->get_deleted_catalogs().contains(UUID_POSES_RUZENA_HAND));
+  ASSERT_TRUE(testcopy.get_catalogs().contains(UUID_POSES_RUZENA));
+  ASSERT_TRUE(testcopy.get_catalogs().contains(UUID_POSES_RUZENA_FACE));
+  ASSERT_TRUE(testcopy.get_deleted_catalogs().contains(UUID_POSES_RUZENA_HAND));
 
-  EXPECT_NE(nullptr, testcopy->get_catalogs().lookup(UUID_POSES_RUZENA));
-  EXPECT_NE(cat1_ptr, testcopy->get_catalogs().lookup(UUID_POSES_RUZENA).get())
+  EXPECT_NE(nullptr, testcopy.get_catalogs().lookup(UUID_POSES_RUZENA));
+  EXPECT_NE(cat1_ptr, testcopy.get_catalogs().lookup(UUID_POSES_RUZENA).get())
       << "AssetCatalogs should be actual copies.";
 
-  EXPECT_NE(nullptr, testcopy->get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND));
-  EXPECT_NE(cat3_ptr, testcopy->get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND).get())
+  EXPECT_NE(nullptr, testcopy.get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND));
+  EXPECT_NE(cat3_ptr, testcopy.get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND).get())
       << "AssetCatalogs should be actual copies.";
 }
 
 class TestableAssetCatalogDefinitionFile : public AssetCatalogDefinitionFile {
  public:
-  Map<CatalogID, AssetCatalog *> get_catalogs()
+  Map<CatalogID, AssetCatalog *> get_catalogs() const
   {
     return catalogs_;
   }
@@ -1192,25 +1192,26 @@ TEST_F(AssetCatalogTest, cat_collection_deep_copy__nonempty_cdf)
   catcoll.get_catalogs().add_new(cat2->catalog_id, std::move(cat2));
   catcoll.get_deleted_catalogs().add_new(cat3->catalog_id, std::move(cat3));
 
-  AssetCatalogDefinitionFile *cdf = catcoll.allocate_catalog_definition_file(
+  AssetCatalogDefinitionFile &cdf = *catcoll.allocate_catalog_definition_file(
       "path/to/somewhere.cats.txt");
-  cdf->add_new(cat1_ptr);
-  cdf->add_new(cat2_ptr);
-  cdf->add_new(cat3_ptr);
+  cdf.add_new(cat1_ptr);
+  cdf.add_new(cat2_ptr);
+  cdf.add_new(cat3_ptr);
 
   /* Test CDF remapping. */
   auto copy = catcoll.deep_copy();
-  TestableAssetCatalogCollection *testable_copy = static_cast<TestableAssetCatalogCollection *>(
+  TestableAssetCatalogCollection &testable_copy = *static_cast<TestableAssetCatalogCollection *>(
       copy.get());
 
-  TestableAssetCatalogDefinitionFile *cdf_copy = static_cast<TestableAssetCatalogDefinitionFile *>(
-      testable_copy->get_catalog_definition_file());
-  EXPECT_EQ(testable_copy->get_catalogs().lookup(UUID_POSES_RUZENA).get(),
-            cdf_copy->get_catalogs().lookup(UUID_POSES_RUZENA))
+  TestableAssetCatalogDefinitionFile &cdf_copy =
+      *static_cast<TestableAssetCatalogDefinitionFile *>(
+          testable_copy.get_catalog_definition_file());
+  EXPECT_EQ(testable_copy.get_catalogs().lookup(UUID_POSES_RUZENA).get(),
+            cdf_copy.get_catalogs().lookup(UUID_POSES_RUZENA))
       << "AssetCatalog pointers should have been remapped to the copy.";
 
-  EXPECT_EQ(testable_copy->get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND).get(),
-            cdf_copy->get_catalogs().lookup(UUID_POSES_RUZENA_HAND))
+  EXPECT_EQ(testable_copy.get_deleted_catalogs().lookup(UUID_POSES_RUZENA_HAND).get(),
+            cdf_copy.get_catalogs().lookup(UUID_POSES_RUZENA_HAND))
       << "Deleted AssetCatalog pointers should have been remapped to the copy.";
 }
 

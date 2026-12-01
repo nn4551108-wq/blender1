@@ -263,7 +263,7 @@ static Array<std::optional<GArray<>>> flatten_valid_attribute_chunks(
 PointCloud *import_csv_as_pointcloud(const CSVImportParams &import_params)
 {
   size_t buffer_len;
-  char *buffer = BLI_file_read_text_as_mem(import_params.filepath, 0, &buffer_len);
+  const char *buffer = BLI_file_read_text_as_mem(import_params.filepath, 0, &buffer_len);
   if (buffer == nullptr) {
     BKE_reportf(import_params.reports,
                 RPT_ERROR,
@@ -324,14 +324,14 @@ PointCloud *import_csv_as_pointcloud(const CSVImportParams &import_params)
   const OffsetIndices<int> chunk_offsets(chunk_offsets_vec);
   const int points_num = chunk_offsets_vec.last();
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, points_num);
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, points_num);
 
   Array<std::optional<GArray<>>> flattened_attributes;
   threading::memory_bandwidth_bound_task(points_num * 16, [&]() {
     threading::parallel_invoke(
         [&]() {
           array_utils::copy(VArray<float3>::from_single(float3(0), points_num),
-                            pointcloud->positions_for_write());
+                            pointcloud.positions_for_write());
         },
         [&]() {
           flattened_attributes = flatten_valid_attribute_chunks(
@@ -340,30 +340,30 @@ PointCloud *import_csv_as_pointcloud(const CSVImportParams &import_params)
   });
 
   /* Add all valid attributes to the pointcloud. */
-  bke::MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
   for (const int column_i : columns_info.index_range()) {
     std::optional<GArray<>> &attribute = flattened_attributes[column_i];
     if (!attribute.has_value()) {
       continue;
     }
-    const auto *data = new ImplicitSharedValue<GArray<>>(std::move(*attribute));
+    const auto &data = *new ImplicitSharedValue<GArray<>>(std::move(*attribute));
     const bke::AttrType type = bke::cpp_type_to_attribute_type(attribute->type());
     const ColumnInfo &column_info = columns_info[column_i];
     attributes.add(column_info.name,
                    bke::AttrDomain::Point,
                    type,
-                   bke::AttributeInitShared{data->data.data(), *data});
-    data->remove_user_and_delete_if_last();
+                   bke::AttributeInitShared{data.data.data(), data});
+    data.remove_user_and_delete_if_last();
   }
 
   /* Since all positions are set to zero, the bounding box can be updated eagerly to avoid
    * computing it later. */
-  pointcloud->runtime->bounds_cache.ensure([](Bounds<float3> &r_bounds) {
+  pointcloud.runtime->bounds_cache.ensure([](Bounds<float3> &r_bounds) {
     r_bounds.min = float3(0);
     r_bounds.max = float3(0);
   });
 
-  return pointcloud;
+  return &pointcloud;
 }
 
 }  // namespace blender::io::csv

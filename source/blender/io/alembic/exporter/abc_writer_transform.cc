@@ -44,15 +44,15 @@ void ABCTransformWriter::create_alembic_objects(const HierarchyContext * /*conte
   abc_xform_schema_ = abc_xform_.getSchema();
 }
 
-Alembic::Abc::OCompoundProperty ABCTransformWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCTransformWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props<OXformSchema>(abc_xform_schema_);
 }
 
 const IDProperty *ABCTransformWriter::get_id_properties(const HierarchyContext &context) const
 {
-  const Object *object = context.object;
-  return object->id.properties;
+  const Object &object = *context.object;
+  return object.id.properties;
 }
 
 void ABCTransformWriter::do_write(HierarchyContext &context)
@@ -110,7 +110,7 @@ bool ABCTransformWriter::check_is_animated(const HierarchyContext &context) cons
   if (check_has_physics(context)) {
     return true;
   }
-  return BKE_object_moves_in_time(context.object, context.animation_check_include_parent);
+  return BKE_object_moves_in_time(*context.object, context.animation_check_include_parent);
 }
 
 }  // namespace io::alembic

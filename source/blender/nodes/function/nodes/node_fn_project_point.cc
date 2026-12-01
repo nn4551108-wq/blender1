@@ -28,19 +28,19 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(fn);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_function_project_point", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_function_project_point", inputs, outputs);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeProjectPoint"_ustr, FN_NODE_PROJECT_POINT);
+  fn_cmp_node_type_base(ntype, "FunctionNodeProjectPoint"_ustr, FN_NODE_PROJECT_POINT);
   ntype.ui_name = "Project Point";
   ntype.ui_description =
       "Project a point using a matrix, using location, rotation, scale, and perspective divide";

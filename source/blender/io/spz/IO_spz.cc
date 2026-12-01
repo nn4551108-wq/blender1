@@ -12,14 +12,14 @@
 
 namespace blender {
 
-void SPZ_import(bContext *C, const SPZImportParams *import_params)
+void SPZ_import(const bContext *C, const SPZImportParams &import_params)
 {
-  io::spz::importer_main(C, *import_params);
+  io::spz::importer_main(C, import_params);
 }
 
-PointCloud *SPZ_import_point_cloud(const SPZImportParams *import_params)
+PointCloud *SPZ_import_point_cloud(const SPZImportParams &import_params)
 {
-  return io::spz::import_point_cloud(*import_params);
+  return io::spz::import_point_cloud(import_params);
 }
 
 }  // namespace blender

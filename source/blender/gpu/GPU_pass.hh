@@ -25,8 +25,8 @@ enum GPUPassStatus {
   GPU_PASS_SUCCESS,
 };
 
-GPUPass *GPU_generate_pass(GPUMaterial *material,
-                           GPUNodeGraph *graph,
+GPUPass *GPU_generate_pass(GPUMaterial &material,
+                           GPUNodeGraph &graph,
                            const char *debug_name,
                            eGPUMaterialEngine engine,
                            bool deferred_compilation,
@@ -34,15 +34,15 @@ GPUPass *GPU_generate_pass(GPUMaterial *material,
                            void *thunk,
                            bool optimize_graph);
 
-GPUPassStatus GPU_pass_status(GPUPass *pass);
-bool GPU_pass_should_optimize(GPUPass *pass);
-void GPU_pass_ensure_its_ready(GPUPass *pass);
-gpu::Shader *GPU_pass_shader_get(GPUPass *pass);
-void GPU_pass_acquire(GPUPass *pass);
-void GPU_pass_release(GPUPass *pass);
+GPUPassStatus GPU_pass_status(const GPUPass &pass);
+bool GPU_pass_should_optimize(const GPUPass *pass);
+void GPU_pass_ensure_its_ready(GPUPass &pass);
+gpu::Shader *GPU_pass_shader_get(GPUPass &pass);
+void GPU_pass_acquire(GPUPass &pass);
+void GPU_pass_release(GPUPass &pass);
 
 uint64_t GPU_pass_global_compilation_count();
-uint64_t GPU_pass_compilation_timestamp(GPUPass *pass);
+uint64_t GPU_pass_compilation_timestamp(const GPUPass &pass);
 
 void GPU_pass_cache_init();
 void GPU_pass_cache_update();

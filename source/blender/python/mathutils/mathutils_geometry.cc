@@ -1346,11 +1346,11 @@ struct PointsInPlanes_UserData {
 
 static void points_in_planes_fn(const float co[3], int i, int j, int k, void *user_data_p)
 {
-  PointsInPlanes_UserData *user_data = static_cast<PointsInPlanes_UserData *>(user_data_p);
-  PyList_APPEND(user_data->py_verts, Vector_CreatePyObject(co, 3, nullptr));
-  user_data->planes_used[i] = true;
-  user_data->planes_used[j] = true;
-  user_data->planes_used[k] = true;
+  PointsInPlanes_UserData &user_data = *static_cast<PointsInPlanes_UserData *>(user_data_p);
+  PyList_APPEND(user_data.py_verts, Vector_CreatePyObject(co, 3, nullptr));
+  user_data.planes_used[i] = true;
+  user_data.planes_used[j] = true;
+  user_data.planes_used[k] = true;
 }
 
 PyDoc_STRVAR(
@@ -1647,17 +1647,17 @@ static int boxPack_FromPyObject(PyObject *value, BoxPack **r_boxarray)
       return -1;
     }
 
-    BoxPack *box = &boxarray[i];
+    BoxPack &box = boxarray[i];
 
     item_1 = PyList_GET_ITEM(list_item, 2);
     item_2 = PyList_GET_ITEM(list_item, 3);
 
-    box->w = float(PyFloat_AsDouble(item_1));
-    box->h = float(PyFloat_AsDouble(item_2));
-    box->index = i;
+    box.w = float(PyFloat_AsDouble(item_1));
+    box.h = float(PyFloat_AsDouble(item_2));
+    box.index = i;
 
     /* accounts for error case too and overwrites with own error */
-    if (box->w < 0.0f || box->h < 0.0f) {
+    if (box.w < 0.0f || box.h < 0.0f) {
       MEM_delete(boxarray);
       PyErr_SetString(PyExc_TypeError,
                       "error parsing width and height values from list: "
@@ -1680,10 +1680,10 @@ static void boxPack_ToPyObject(PyObject *value, const BoxPack *boxarray)
   len = PyList_GET_SIZE(value);
 
   for (i = 0; i < len; i++) {
-    const BoxPack *box = &boxarray[i];
-    list_item = PyList_GET_ITEM(value, box->index);
-    PyList_SetItem(list_item, 0, PyFloat_FromDouble(box->x));
-    PyList_SetItem(list_item, 1, PyFloat_FromDouble(box->y));
+    const BoxPack &box = boxarray[i];
+    list_item = PyList_GET_ITEM(value, box.index);
+    PyList_SetItem(list_item, 0, PyFloat_FromDouble(box.x));
+    PyList_SetItem(list_item, 1, PyFloat_FromDouble(box.y));
   }
 }
 
@@ -1721,7 +1721,7 @@ static PyObject *M_Geometry_box_pack_2d(PyObject * /*self*/, PyObject *boxlist)
 
     const bool sort_boxes = true; /* Caution: BLI_box_pack_2d sorting is non-deterministic. */
     /* Non Python function */
-    BLI_box_pack_2d(boxarray, len, sort_boxes, &tot_width, &tot_height);
+    BLI_box_pack_2d(boxarray, len, sort_boxes, tot_width, tot_height);
 
     boxPack_ToPyObject(boxlist, boxarray);
     MEM_delete(boxarray);

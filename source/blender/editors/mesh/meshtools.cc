@@ -81,14 +81,14 @@ static std::string create_mirrored_name(const StringRefNull object_name, const b
   return object_name;
 }
 
-wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
+wmOperatorStatus ED_mesh_shapes_join_objects_exec(const bContext *C,
                                                   const bool ensure_keys_exist,
                                                   const bool mirror,
                                                   ReportList *reports)
 {
   Main *bmain = CTX_data_main(C);
   Object &active_object = *CTX_data_active_object(C);
-  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
   Mesh &active_mesh = *id_cast<Mesh *>(active_object.data);
 
   struct ObjectInfo {
@@ -115,7 +115,7 @@ wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
       continue;
     }
     found_object = true;
-    if (const Mesh *mesh = BKE_object_get_evaluated_mesh(object_eval)) {
+    if (const Mesh *mesh = BKE_object_get_evaluated_mesh(*object_eval)) {
       if (topology_count_matches(*mesh, active_mesh)) {
         compatible_objects.append({BKE_id_name(ob_iter->id), *mesh});
         continue;
@@ -158,10 +158,10 @@ wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
 
   if (!active_mesh.key) {
     /* Initialize basis shape key with existing mesh. */
-    active_mesh.key = BKE_key_add(bmain, &active_mesh.id);
+    active_mesh.key = &BKE_key_add(bmain, active_mesh.id);
     active_mesh.key->type = KEY_RELATIVE;
     BKE_keyblock_convert_from_mesh(
-        &active_mesh, active_mesh.key, BKE_keyblock_add(active_mesh.key, nullptr));
+        active_mesh, active_mesh.key, BKE_keyblock_add(*active_mesh.key, nullptr));
   }
 
   int mirror_count = 0;
@@ -171,18 +171,18 @@ wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
   for (const ObjectInfo &info : compatible_objects) {
     const std::string name = create_mirrored_name(info.name, mirror);
     if (ensure_keys_exist) {
-      KeyBlock *kb = BKE_keyblock_add(active_mesh.key, name.c_str());
-      BKE_keyblock_convert_from_mesh(&info.mesh, active_mesh.key, kb);
+      KeyBlock &kb = BKE_keyblock_add(*active_mesh.key, name.c_str());
+      BKE_keyblock_convert_from_mesh(info.mesh, active_mesh.key, kb);
       any_keys_added = true;
       if (mirror) {
-        ed::object::shape_key_mirror(&active_object, kb, false, mirror_count, mirror_fail_count);
+        ed::object::shape_key_mirror(active_object, kb, false, mirror_count, mirror_fail_count);
       }
     }
-    else if (KeyBlock *kb = BKE_keyblock_find_name(active_mesh.key, name.c_str())) {
+    else if (KeyBlock *kb = BKE_keyblock_find_name(*active_mesh.key, name.c_str())) {
       keys_changed++;
-      BKE_keyblock_update_from_mesh(&info.mesh, kb);
+      BKE_keyblock_update_from_mesh(info.mesh, *kb);
       if (mirror) {
-        ed::object::shape_key_mirror(&active_object, kb, false, mirror_count, mirror_fail_count);
+        ed::object::shape_key_mirror(active_object, *kb, false, mirror_count, mirror_fail_count);
       }
     }
   }
@@ -218,7 +218,7 @@ wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
 
 static MirrTopoStore_t mesh_topo_store = {nullptr, -1, -1, false};
 
-BLI_INLINE void mesh_mirror_topo_table_get_meshes(Object *ob,
+BLI_INLINE void mesh_mirror_topo_table_get_meshes(Object &ob,
                                                   Mesh *mesh_eval,
                                                   Mesh **r_mesh_mirror,
                                                   BMesh **r_bm_mirror)
@@ -226,12 +226,12 @@ BLI_INLINE void mesh_mirror_topo_table_get_meshes(Object *ob,
   Mesh *mesh_mirror = nullptr;
   BMesh *bm_mirror = nullptr;
 
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
   if (mesh_eval != nullptr) {
     mesh_mirror = mesh_eval;
   }
   else if (mesh->runtime->edit_mesh) {
-    bm_mirror = BKE_editmesh_bmesh_ensure(ob);
+    bm_mirror = BKE_editmesh_bmesh_ensure(&ob);
   }
   else {
     mesh_mirror = mesh;
@@ -241,29 +241,29 @@ BLI_INLINE void mesh_mirror_topo_table_get_meshes(Object *ob,
   *r_bm_mirror = bm_mirror;
 }
 
-void ED_mesh_mirror_topo_table_begin(Object *ob, Mesh *mesh_eval)
+void ED_mesh_mirror_topo_table_begin(Object &ob, Mesh *mesh_eval)
 {
   Mesh *mesh_mirror;
   BMesh *bm_mirror;
   mesh_mirror_topo_table_get_meshes(ob, mesh_eval, &mesh_mirror, &bm_mirror);
 
-  ED_mesh_mirrtopo_init(bm_mirror, mesh_mirror, &mesh_topo_store, false);
+  ED_mesh_mirrtopo_init(bm_mirror, mesh_mirror, mesh_topo_store, false);
 }
 
-void ED_mesh_mirror_topo_table_end(Object * /*ob*/)
+void ED_mesh_mirror_topo_table_end(const Object * /*ob*/)
 {
   /* TODO: store this in object/object-data (keep unused argument for now). */
-  ED_mesh_mirrtopo_free(&mesh_topo_store);
+  ED_mesh_mirrtopo_free(mesh_topo_store);
 }
 
 /* Returns true on success. */
-static bool ed_mesh_mirror_topo_table_update(Object *ob, Mesh *mesh_eval)
+static bool ed_mesh_mirror_topo_table_update(Object &ob, Mesh *mesh_eval)
 {
   Mesh *mesh_mirror;
   BMesh *bm_mirror;
   mesh_mirror_topo_table_get_meshes(ob, mesh_eval, &mesh_mirror, &bm_mirror);
 
-  if (ED_mesh_mirrtopo_recalc_check(bm_mirror, mesh_mirror, &mesh_topo_store)) {
+  if (ED_mesh_mirrtopo_recalc_check(bm_mirror, mesh_mirror, mesh_topo_store)) {
     ED_mesh_mirror_topo_table_begin(ob, mesh_eval);
   }
   return true;
@@ -271,9 +271,9 @@ static bool ed_mesh_mirror_topo_table_update(Object *ob, Mesh *mesh_eval)
 
 /** \} */
 
-static int mesh_get_x_mirror_vert_spatial(Object *ob, Mesh *mesh_eval, int index)
+static int mesh_get_x_mirror_vert_spatial(Object &ob, const Mesh *mesh_eval, int index)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
   const Span<float3> positions = mesh_eval ? mesh_eval->vert_positions() : mesh->vert_positions();
 
   float vec[3];
@@ -285,7 +285,7 @@ static int mesh_get_x_mirror_vert_spatial(Object *ob, Mesh *mesh_eval, int index
   return ED_mesh_mirror_spatial_table_lookup(ob, mesh_eval, vec);
 }
 
-static int mesh_get_x_mirror_vert_topo(Object *ob, Mesh *mesh, int index)
+static int mesh_get_x_mirror_vert_topo(Object &ob, Mesh *mesh, int index)
 {
   if (!ed_mesh_mirror_topo_table_update(ob, mesh)) {
     return -1;
@@ -294,7 +294,7 @@ static int mesh_get_x_mirror_vert_topo(Object *ob, Mesh *mesh, int index)
   return mesh_topo_store.index_lookup[index];
 }
 
-int mesh_get_x_mirror_vert(Object *ob, Mesh *mesh_eval, int index, const bool use_topology)
+int mesh_get_x_mirror_vert(Object &ob, Mesh *mesh_eval, int index, const bool use_topology)
 {
   if (use_topology) {
     return mesh_get_x_mirror_vert_topo(ob, mesh_eval, index);
@@ -302,7 +302,7 @@ int mesh_get_x_mirror_vert(Object *ob, Mesh *mesh_eval, int index, const bool us
   return mesh_get_x_mirror_vert_spatial(ob, mesh_eval, index);
 }
 
-static BMVert *editbmesh_get_x_mirror_vert_spatial(Object *ob, BMesh *bm, const float co[3])
+static BMVert *editbmesh_get_x_mirror_vert_spatial(Object &ob, BMesh *bm, const float co[3])
 {
   float vec[3];
   int i;
@@ -318,12 +318,15 @@ static BMVert *editbmesh_get_x_mirror_vert_spatial(Object *ob, BMesh *bm, const 
 
   i = ED_mesh_mirror_spatial_table_lookup(ob, nullptr, vec);
   if (i != -1) {
-    return BM_vert_at_index(bm, i);
+    return BM_vert_at_index(*bm, i);
   }
   return nullptr;
 }
 
-static BMVert *editbmesh_get_x_mirror_vert_topo(Object *ob, BMesh *bm, BMVert *eve, int index)
+static BMVert *editbmesh_get_x_mirror_vert_topo(Object &ob,
+                                                BMesh *bm,
+                                                const BMVert *eve,
+                                                int index)
 {
   intptr_t poinval;
   if (!ed_mesh_mirror_topo_table_update(ob, nullptr)) {
@@ -355,8 +358,12 @@ static BMVert *editbmesh_get_x_mirror_vert_topo(Object *ob, BMesh *bm, BMVert *e
   return nullptr;
 }
 
-BMVert *editbmesh_get_x_mirror_vert(
-    Object *ob, BMesh *bm, BMVert *eve, const float co[3], int index, const bool use_topology)
+BMVert *editbmesh_get_x_mirror_vert(Object &ob,
+                                    BMesh *bm,
+                                    const BMVert *eve,
+                                    const float co[3],
+                                    int index,
+                                    const bool use_topology)
 {
   if (use_topology) {
     return editbmesh_get_x_mirror_vert_topo(ob, bm, eve, index);
@@ -364,15 +371,15 @@ BMVert *editbmesh_get_x_mirror_vert(
   return editbmesh_get_x_mirror_vert_spatial(ob, bm, co);
 }
 
-int ED_mesh_mirror_get_vert(Object *ob, int index)
+int ED_mesh_mirror_get_vert(Object &ob, int index)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  bool use_topology = (mesh.editflag & ME_EDIT_MIRROR_TOPO) != 0;
   int index_mirr;
 
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob)) {
     BMVert *eve, *eve_mirr;
-    eve = BM_vert_at_index(bm, index);
+    eve = BM_vert_at_index(*bm, index);
     eve_mirr = editbmesh_get_x_mirror_vert(ob, bm, eve, eve->co, index, use_topology);
     index_mirr = eve_mirr ? BM_elem_index_get(eve_mirr) : -1;
   }
@@ -441,45 +448,45 @@ static float *editmesh_get_mirror_uv(
 
 static uint mirror_facehash(const void *ptr)
 {
-  const MFace *mf = static_cast<const MFace *>(ptr);
+  const MFace &mf = *static_cast<const MFace *>(ptr);
   uint v0, v1;
 
-  if (mf->v4) {
-    v0 = std::min({mf->v1, mf->v2, mf->v3, mf->v4});
-    v1 = std::max({mf->v1, mf->v2, mf->v3, mf->v4});
+  if (mf.v4) {
+    v0 = std::min({mf.v1, mf.v2, mf.v3, mf.v4});
+    v1 = std::max({mf.v1, mf.v2, mf.v3, mf.v4});
   }
   else {
-    v0 = std::min({mf->v1, mf->v2, mf->v3});
-    v1 = std::min({mf->v1, mf->v2, mf->v3});
+    v0 = std::min({mf.v1, mf.v2, mf.v3});
+    v1 = std::min({mf.v1, mf.v2, mf.v3});
   }
 
   return ((v0 * 39) ^ (v1 * 31));
 }
 
-static int mirror_facerotation(const MFace *a, const MFace *b)
+static int mirror_facerotation(const MFace *a, const MFace &b)
 {
-  if (b->v4) {
-    if (a->v1 == b->v1 && a->v2 == b->v2 && a->v3 == b->v3 && a->v4 == b->v4) {
+  if (b.v4) {
+    if (a->v1 == b.v1 && a->v2 == b.v2 && a->v3 == b.v3 && a->v4 == b.v4) {
       return 0;
     }
-    if (a->v4 == b->v1 && a->v1 == b->v2 && a->v2 == b->v3 && a->v3 == b->v4) {
+    if (a->v4 == b.v1 && a->v1 == b.v2 && a->v2 == b.v3 && a->v3 == b.v4) {
       return 1;
     }
-    if (a->v3 == b->v1 && a->v4 == b->v2 && a->v1 == b->v3 && a->v2 == b->v4) {
+    if (a->v3 == b.v1 && a->v4 == b.v2 && a->v1 == b.v3 && a->v2 == b.v4) {
       return 2;
     }
-    if (a->v2 == b->v1 && a->v3 == b->v2 && a->v4 == b->v3 && a->v1 == b->v4) {
+    if (a->v2 == b.v1 && a->v3 == b.v2 && a->v4 == b.v3 && a->v1 == b.v4) {
       return 3;
     }
   }
   else {
-    if (a->v1 == b->v1 && a->v2 == b->v2 && a->v3 == b->v3) {
+    if (a->v1 == b.v1 && a->v2 == b.v2 && a->v3 == b.v3) {
       return 0;
     }
-    if (a->v3 == b->v1 && a->v1 == b->v2 && a->v2 == b->v3) {
+    if (a->v3 == b.v1 && a->v1 == b.v2 && a->v2 == b.v3) {
       return 1;
     }
-    if (a->v2 == b->v1 && a->v3 == b->v2 && a->v1 == b->v3) {
+    if (a->v2 == b.v1 && a->v3 == b.v2 && a->v1 == b.v3) {
       return 2;
     }
   }
@@ -490,29 +497,29 @@ static int mirror_facerotation(const MFace *a, const MFace *b)
 static bool mirror_facecmp(const void *a, const void *b)
 {
   return (mirror_facerotation(static_cast<MFace *>(const_cast<void *>(a)),
-                              static_cast<MFace *>(const_cast<void *>(b))) == -1);
+                              *static_cast<MFace *>(const_cast<void *>(b))) == -1);
 }
 
-int *mesh_get_x_mirror_faces(Object *ob, Mesh *mesh_eval)
+int *mesh_get_x_mirror_faces(Object &ob, Mesh *mesh_eval)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   MFace mirrormf;
   const MFace *mf, *hashmf;
   GHash *fhash;
   int *mirrorverts, *mirrorfaces;
 
-  const bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
-  const int totvert = mesh_eval ? mesh_eval->verts_num : mesh->verts_num;
-  const int totface = mesh_eval ? mesh_eval->totface_legacy : mesh->totface_legacy;
+  const bool use_topology = (mesh.editflag & ME_EDIT_MIRROR_TOPO) != 0;
+  const int totvert = mesh_eval ? mesh_eval->verts_num : mesh.verts_num;
+  const int totface = mesh_eval ? mesh_eval->totface_legacy : mesh.totface_legacy;
   int a;
 
   mirrorverts = MEM_new_array_zeroed<int>(totvert, "MirrorVerts");
   mirrorfaces = MEM_new_array_zeroed<int>(2 * totface, "MirrorFaces");
 
   const Span<float3> vert_positions = mesh_eval ? mesh_eval->vert_positions() :
-                                                  mesh->vert_positions();
+                                                  mesh.vert_positions();
   const MFace *mface = static_cast<const MFace *>(
-      CustomData_get_layer(&(mesh_eval ? mesh_eval : mesh)->fdata_legacy, CD_MFACE));
+      CustomData_get_layer((mesh_eval ? mesh_eval : &mesh)->fdata_legacy, CD_MFACE));
 
   ED_mesh_mirror_spatial_table_begin(ob, mesh_eval);
 
@@ -520,12 +527,12 @@ int *mesh_get_x_mirror_faces(Object *ob, Mesh *mesh_eval)
     mirrorverts[i] = mesh_get_x_mirror_vert(ob, mesh_eval, i, use_topology);
   }
 
-  ED_mesh_mirror_spatial_table_end(ob);
+  ED_mesh_mirror_spatial_table_end(&ob);
 
-  fhash = BLI_ghash_new_ex(
-      mirror_facehash, mirror_facecmp, "mirror_facehash gh", mesh->totface_legacy);
+  fhash = &BLI_ghash_new_ex(
+      mirror_facehash, mirror_facecmp, "mirror_facehash gh", mesh.totface_legacy);
   for (a = 0, mf = mface; a < totface; a++, mf++) {
-    BLI_ghash_insert(fhash, (void *)mf, (void *)mf);
+    BLI_ghash_insert(*fhash, (void *)mf, (void *)mf);
   }
 
   for (a = 0, mf = mface; a < totface; a++, mf++) {
@@ -540,17 +547,17 @@ int *mesh_get_x_mirror_faces(Object *ob, Mesh *mesh_eval)
       std::swap(mirrormf.v2, mirrormf.v4);
     }
 
-    hashmf = static_cast<const MFace *>(BLI_ghash_lookup(fhash, &mirrormf));
+    hashmf = static_cast<const MFace *>(BLI_ghash_lookup(*fhash, &mirrormf));
     if (hashmf) {
       mirrorfaces[a * 2] = hashmf - mface;
-      mirrorfaces[a * 2 + 1] = mirror_facerotation(&mirrormf, hashmf);
+      mirrorfaces[a * 2 + 1] = mirror_facerotation(&mirrormf, *hashmf);
     }
     else {
       mirrorfaces[a * 2] = -1;
     }
   }
 
-  BLI_ghash_free(fhash, nullptr, nullptr);
+  BLI_ghash_free(*fhash, nullptr, nullptr);
   MEM_delete(mirrorverts);
 
   return mirrorfaces;
@@ -558,9 +565,10 @@ int *mesh_get_x_mirror_faces(Object *ob, Mesh *mesh_eval)
 
 /* Selection (vertex and face). */
 
-bool ED_mesh_pick_face(bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index)
+bool ED_mesh_pick_face(
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, uint &r_index)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   BLI_assert(mesh && GS(mesh->id.name) == ID_ME);
 
@@ -569,71 +577,71 @@ bool ED_mesh_pick_face(bContext *C, Object *ob, const int mval[2], uint dist_px,
   }
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  ED_view3d_select_id_validate(&vc);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
+  ED_view3d_select_id_validate(vc);
 
   if (dist_px) {
     /* Sample rect to increase chances of selecting, so that when clicking
      * on an edge in the back-buffer, we can still select a face. */
-    *r_index = DRW_select_buffer_find_nearest_to_point(
-        vc.depsgraph, vc.region, vc.v3d, mval, 1, mesh->faces_num + 1, &dist_px);
+    r_index = DRW_select_buffer_find_nearest_to_point(
+        vc.depsgraph, *vc.region, vc.v3d, mval, 1, mesh->faces_num + 1, dist_px);
   }
   else {
     /* sample only on the exact position */
-    *r_index = DRW_select_buffer_sample_point(vc.depsgraph, vc.region, vc.v3d, mval);
+    r_index = DRW_select_buffer_sample_point(vc.depsgraph, *vc.region, vc.v3d, mval);
   }
 
-  if ((*r_index) == 0 || (*r_index) > uint(mesh->faces_num)) {
+  if ((r_index) == 0 || (r_index) > uint(mesh->faces_num)) {
     return false;
   }
 
-  (*r_index)--;
+  (r_index)--;
 
   return true;
 }
 
 static void ed_mesh_pick_face_vert__mpoly_find(
     /* context */
-    ARegion *region,
+    const ARegion *region,
     const float mval[2],
     /* mesh data (evaluated) */
     const IndexRange face,
     const Span<float3> vert_positions,
     const int *corner_verts,
     /* return values */
-    float *r_len_best,
-    int *r_v_idx_best)
+    float &r_len_best,
+    int &r_v_idx_best)
 {
   for (int j = face.size(); j--;) {
     float sco[2];
     const int v_idx = corner_verts[face[j]];
-    if (ED_view3d_project_float_object(region, vert_positions[v_idx], sco, V3D_PROJ_TEST_NOP) ==
+    if (ED_view3d_project_float_object(*region, vert_positions[v_idx], sco, V3D_PROJ_TEST_NOP) ==
         V3D_PROJ_RET_OK)
     {
       const float len_test = len_manhattan_v2v2(mval, sco);
-      if (len_test < *r_len_best) {
-        *r_len_best = len_test;
-        *r_v_idx_best = v_idx;
+      if (len_test < r_len_best) {
+        r_len_best = len_test;
+        r_v_idx_best = v_idx;
       }
     }
   }
 }
 bool ED_mesh_pick_face_vert(
-    bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index)
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, uint &r_index)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   uint face_index;
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   BLI_assert(mesh && GS(mesh->id.name) == ID_ME);
 
-  if (ED_mesh_pick_face(C, ob, mval, dist_px, &face_index)) {
-    const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+  if (ED_mesh_pick_face(C, ob, mval, dist_px, face_index)) {
+    const Object &ob_eval = *DEG_get_evaluated(depsgraph, &ob);
     const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
     if (!mesh_eval) {
       return false;
     }
-    ARegion *region = CTX_wm_region(C);
+    const ARegion *region = CTX_wm_region(*C);
 
     int v_idx_best = ORIGINDEX_NONE;
 
@@ -646,19 +654,14 @@ bool ED_mesh_pick_face_vert(
     const Span<int> corner_verts = mesh_eval->corner_verts();
 
     const int *index_mp_to_orig = static_cast<const int *>(
-        CustomData_get_layer(&mesh_eval->face_data, CD_ORIGINDEX));
+        CustomData_get_layer(mesh_eval->face_data, CD_ORIGINDEX));
 
     /* tag all verts using this face */
     if (index_mp_to_orig) {
       for (const int i : faces.index_range()) {
         if (index_mp_to_orig[i] == face_index) {
-          ed_mesh_pick_face_vert__mpoly_find(region,
-                                             mval_f,
-                                             faces[i],
-                                             vert_positions,
-                                             corner_verts.data(),
-                                             &len_best,
-                                             &v_idx_best);
+          ed_mesh_pick_face_vert__mpoly_find(
+              region, mval_f, faces[i], vert_positions, corner_verts.data(), len_best, v_idx_best);
         }
       }
     }
@@ -669,22 +672,22 @@ bool ED_mesh_pick_face_vert(
                                            faces[face_index],
                                            vert_positions,
                                            corner_verts.data(),
-                                           &len_best,
-                                           &v_idx_best);
+                                           len_best,
+                                           v_idx_best);
       }
     }
 
     /* Map the `dm` to `mesh`, setting the `r_index` if possible. */
     if (v_idx_best != ORIGINDEX_NONE) {
       const int *index_mv_to_orig = static_cast<const int *>(
-          CustomData_get_layer(&mesh_eval->vert_data, CD_ORIGINDEX));
+          CustomData_get_layer(mesh_eval->vert_data, CD_ORIGINDEX));
       if (index_mv_to_orig) {
         v_idx_best = index_mv_to_orig[v_idx_best];
       }
     }
 
     if ((v_idx_best != ORIGINDEX_NONE) && (v_idx_best < mesh->verts_num)) {
-      *r_index = v_idx_best;
+      r_index = v_idx_best;
       return true;
     }
   }
@@ -692,10 +695,11 @@ bool ED_mesh_pick_face_vert(
   return false;
 }
 
-bool ED_mesh_pick_edge(bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index)
+bool ED_mesh_pick_edge(
+    const bContext &C, Object &ob, const int mval[2], uint dist_px, uint &r_index)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   BLI_assert(mesh && GS(mesh->id.name) == ID_ME);
 
@@ -704,8 +708,8 @@ bool ED_mesh_pick_edge(bContext *C, Object *ob, const int mval[2], uint dist_px,
   }
 
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  ED_view3d_select_id_validate(&vc);
-  Base *base = BKE_view_layer_base_find(vc.view_layer, vc.obact);
+  ED_view3d_select_id_validate(vc);
+  Base *base = BKE_view_layer_base_find(*vc.view_layer, vc.obact);
   DRW_select_buffer_context_create(vc.depsgraph, {base}, SCE_SELECT_EDGE);
 
   uint edge_idx_best = ORIGINDEX_NONE;
@@ -714,11 +718,11 @@ bool ED_mesh_pick_edge(bContext *C, Object *ob, const int mval[2], uint dist_px,
     /* Sample rect to increase chances of selecting, so that when clicking
      * on an edge in the back-buffer, we can still select a face. */
     edge_idx_best = DRW_select_buffer_find_nearest_to_point(
-        vc.depsgraph, vc.region, vc.v3d, mval, 1, mesh->edges_num + 1, &dist_px);
+        vc.depsgraph, *vc.region, vc.v3d, mval, 1, mesh->edges_num + 1, dist_px);
   }
   else {
     /* sample only on the exact position */
-    edge_idx_best = DRW_select_buffer_sample_point(vc.depsgraph, vc.region, vc.v3d, mval);
+    edge_idx_best = DRW_select_buffer_sample_point(vc.depsgraph, *vc.region, vc.v3d, mval);
   }
 
   if (edge_idx_best == 0 || edge_idx_best > uint(mesh->edges_num)) {
@@ -728,7 +732,7 @@ bool ED_mesh_pick_edge(bContext *C, Object *ob, const int mval[2], uint dist_px,
   edge_idx_best--;
 
   if (edge_idx_best != ORIGINDEX_NONE) {
-    *r_index = edge_idx_best;
+    r_index = edge_idx_best;
     return true;
   }
 
@@ -756,25 +760,25 @@ static void ed_mesh_pick_vert__mapFunc(void *user_data,
                                        const float co[3],
                                        const float /*no*/[3])
 {
-  VertPickData *data = static_cast<VertPickData *>(user_data);
-  if (!data->hide_vert.is_empty() && data->hide_vert[index]) {
+  VertPickData &data = *static_cast<VertPickData *>(user_data);
+  if (!data.hide_vert.is_empty() && data.hide_vert[index]) {
     return;
   }
   float sco[2];
-  if (ED_view3d_project_float_object(data->region, co, sco, V3D_PROJ_TEST_CLIP_DEFAULT) ==
+  if (ED_view3d_project_float_object(*data.region, co, sco, V3D_PROJ_TEST_CLIP_DEFAULT) ==
       V3D_PROJ_RET_OK)
   {
-    const float len = len_manhattan_v2v2(data->mval_f, sco);
-    if (len < data->len_best) {
-      data->len_best = len;
-      data->v_idx_best = index;
+    const float len = len_manhattan_v2v2(data.mval_f, sco);
+    if (len < data.len_best) {
+      data.len_best = len;
+      data.v_idx_best = index;
     }
   }
 }
 bool ED_mesh_pick_vert(
-    bContext *C, Object *ob, const int mval[2], uint dist_px, bool use_zbuf, uint *r_index)
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, bool use_zbuf, uint &r_index)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   BLI_assert(mesh && GS(mesh->id.name) == ID_ME);
 
@@ -783,32 +787,32 @@ bool ED_mesh_pick_vert(
   }
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  ED_view3d_select_id_validate(&vc);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
+  ED_view3d_select_id_validate(vc);
 
   if (use_zbuf) {
     if (dist_px > 0) {
       /* Sample rectangle to increase chances of selecting, so that when clicking
        * on an face in the back-buffer, we can still select a vert. */
-      *r_index = DRW_select_buffer_find_nearest_to_point(
-          vc.depsgraph, vc.region, vc.v3d, mval, 1, mesh->verts_num + 1, &dist_px);
+      r_index = DRW_select_buffer_find_nearest_to_point(
+          vc.depsgraph, *vc.region, vc.v3d, mval, 1, mesh->verts_num + 1, dist_px);
     }
     else {
       /* sample only on the exact position */
-      *r_index = DRW_select_buffer_sample_point(vc.depsgraph, vc.region, vc.v3d, mval);
+      r_index = DRW_select_buffer_sample_point(vc.depsgraph, *vc.region, vc.v3d, mval);
     }
 
-    if ((*r_index) == 0 || (*r_index) > uint(mesh->verts_num)) {
+    if ((r_index) == 0 || (r_index) > uint(mesh->verts_num)) {
       return false;
     }
 
-    (*r_index)--;
+    (r_index)--;
   }
   else {
-    const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, ob);
+    const Object &ob_eval = *DEG_get_evaluated(vc.depsgraph, &ob);
     const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-    ARegion *region = vc.region;
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    ARegion &region = *vc.region;
+    RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
     /* find the vert closest to 'mval' */
     const float mval_f[2] = {float(mval[0]), float(mval[1])};
@@ -824,31 +828,31 @@ bool ED_mesh_pick_vert(
     const bke::AttributeAccessor attributes = mesh->attributes();
 
     /* setup data */
-    data.region = region;
+    data.region = &region;
     data.mval_f = mval_f;
     data.len_best = FLT_MAX;
     data.v_idx_best = -1;
     data.hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
 
-    BKE_mesh_foreach_mapped_vert(mesh_eval, ed_mesh_pick_vert__mapFunc, &data, MESH_FOREACH_NOP);
+    BKE_mesh_foreach_mapped_vert(*mesh_eval, ed_mesh_pick_vert__mapFunc, &data, MESH_FOREACH_NOP);
 
     if (data.v_idx_best == -1) {
       return false;
     }
 
-    *r_index = data.v_idx_best;
+    r_index = data.v_idx_best;
   }
 
   return true;
 }
 
-MDeformVert *ED_mesh_active_dvert_get_em(Object *ob, BMVert **r_eve)
+MDeformVert *ED_mesh_active_dvert_get_em(Object &ob, BMVert **r_eve)
 {
-  if (ob->mode & OB_MODE_EDIT && ob->type == OB_MESH) {
-    Mesh *mesh = id_cast<Mesh *>(ob->data);
-    if (!mesh->vertex_group_names.is_empty()) {
-      BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-      const int cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+  if (ob.mode & OB_MODE_EDIT && ob.type == OB_MESH) {
+    Mesh &mesh = *id_cast<Mesh *>(ob.data);
+    if (!mesh.vertex_group_names.is_empty()) {
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+      const int cd_dvert_offset = CustomData_get_offset(bm.vdata, CD_MDEFORMVERT);
 
       if (cd_dvert_offset != -1) {
         BMVert *eve = BM_mesh_active_vert_get(bm);
@@ -869,24 +873,24 @@ MDeformVert *ED_mesh_active_dvert_get_em(Object *ob, BMVert **r_eve)
   return nullptr;
 }
 
-MDeformVert *ED_mesh_active_dvert_get_ob(Object *ob, int *r_index)
+MDeformVert *ED_mesh_active_dvert_get_ob(Object &ob, int *r_index)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
   int index = BKE_mesh_mselect_active_get(mesh, ME_VSEL);
   if (r_index) {
     *r_index = index;
   }
-  if (index == -1 || mesh->deform_verts().is_empty()) {
+  if (index == -1 || mesh.deform_verts().is_empty()) {
     return nullptr;
   }
-  MutableSpan<MDeformVert> dverts = mesh->deform_verts_for_write();
+  MutableSpan<MDeformVert> dverts = mesh.deform_verts_for_write();
   return &dverts[index];
 }
 
-MDeformVert *ED_mesh_active_dvert_get_only(Object *ob)
+MDeformVert *ED_mesh_active_dvert_get_only(Object &ob)
 {
-  if (ob->type == OB_MESH) {
-    if (ob->mode & OB_MODE_EDIT) {
+  if (ob.type == OB_MESH) {
+    if (ob.mode & OB_MODE_EDIT) {
       return ED_mesh_active_dvert_get_em(ob, nullptr);
     }
     return ED_mesh_active_dvert_get_ob(ob, nullptr);
@@ -907,8 +911,8 @@ void EDBM_mesh_stats_multi(const Span<Object *> objects, int totelem[3], int tot
     totelem_sel[2] = 0;
   }
 
-  for (Object *obedit : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+  for (const Object *obedit : objects) {
+    const BMesh *bm = BKE_editmesh_bmesh_get(*obedit);
     if (totelem) {
       totelem[0] += bm->totvert;
       totelem[1] += bm->totedge;
@@ -916,7 +920,7 @@ void EDBM_mesh_stats_multi(const Span<Object *> objects, int totelem[3], int tot
     }
     if (totelem_sel) {
       int selected_num[3];
-      BKE_mesh_count_selected_items(id_cast<const Mesh *>(obedit->data), selected_num);
+      BKE_mesh_count_selected_items(*id_cast<const Mesh *>(obedit->data), selected_num);
       totelem_sel[0] += selected_num[0];
       totelem_sel[1] += selected_num[1];
       totelem_sel[2] += selected_num[2];
@@ -928,18 +932,18 @@ void EDBM_mesh_elem_index_ensure_multi(const Span<Object *> objects, const char 
 {
   int elem_offset[4] = {0, 0, 0, 0};
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
     BM_mesh_elem_index_ensure_ex(bm, htype, elem_offset);
   }
 }
 static wmOperatorStatus mesh_reorder_vertices_spatial_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = ed::object::context_active_object(C);
+  Object &ob = *ed::object::context_active_object(C);
 
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  Scene *scene = CTX_data_scene(C);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Scene *scene = CTX_data_scene(C);
 
-  if (ob->mode == OB_MODE_SCULPT && mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
+  if (ob.mode == OB_MODE_SCULPT && mesh->flag & ME_SCULPT_DYNAMIC_TOPOLOGY) {
     /* Dyntopo not supported. */
     BKE_report(op->reports, RPT_INFO, "Not supported in dynamic topology sculpting");
     return OPERATOR_CANCELLED;
@@ -949,18 +953,18 @@ static wmOperatorStatus mesh_reorder_vertices_spatial_exec(bContext *C, wmOperat
     return OPERATOR_CANCELLED;
   }
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    ed::sculpt_paint::undo::geometry_begin(*scene, *ob, op);
+  if (ob.mode == OB_MODE_SCULPT) {
+    ed::sculpt_paint::undo::geometry_begin(*scene, ob, *op);
   }
 
   bke::mesh_apply_spatial_organization(*mesh);
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    ed::sculpt_paint::undo::geometry_end(*ob);
+  if (ob.mode == OB_MODE_SCULPT) {
+    ed::sculpt_paint::undo::geometry_end(ob);
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, &ob);
 
   BKE_report(op->reports, RPT_INFO, "Mesh faces and vertices reordered spatially");
 
@@ -969,7 +973,7 @@ static wmOperatorStatus mesh_reorder_vertices_spatial_exec(bContext *C, wmOperat
 
 static bool mesh_reorder_vertices_spatial_poll(bContext *C)
 {
-  Object *ob = ed::object::context_active_object(C);
+  const Object *ob = ed::object::context_active_object(C);
   if (!ob || ob->type != OB_MESH) {
     return false;
   }

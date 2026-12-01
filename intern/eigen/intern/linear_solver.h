@@ -29,7 +29,7 @@ void EIG_linear_solver_delete(LinearSolver *solver);
 /* Variables (x). Any locking must be done before matrix construction. */
 
 void EIG_linear_solver_variable_set(LinearSolver *solver, int rhs, int index, double value);
-double EIG_linear_solver_variable_get(LinearSolver *solver, int rhs, int index);
+double EIG_linear_solver_variable_get(const LinearSolver *solver, int rhs, int index);
 void EIG_linear_solver_variable_lock(LinearSolver *solver, int index);
 void EIG_linear_solver_variable_unlock(LinearSolver *solver, int index);
 
@@ -44,7 +44,7 @@ bool EIG_linear_solver_solve(LinearSolver *solver);
 
 /* Debugging */
 
-void EIG_linear_solver_print_matrix(LinearSolver *solver);
+void EIG_linear_solver_print_matrix(const LinearSolver *solver);
 
 #ifdef __cplusplus
 }

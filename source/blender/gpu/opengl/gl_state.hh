@@ -69,7 +69,7 @@ class GLStateManager : public StateManager {
   /**
    * Bind the texture to slot 0 for editing purpose. Used by legacy pipeline.
    */
-  void texture_bind_temp(GLTexture *tex);
+  void texture_bind_temp(const GLTexture &tex);
   void texture_unbind(Texture *tex) override;
   void texture_unbind_all() override;
 
@@ -77,8 +77,8 @@ class GLStateManager : public StateManager {
   void image_unbind(Texture *tex) override;
   void image_unbind_all() override;
 
-  uint64_t bound_texture_slots();
-  uint8_t bound_image_slots();
+  uint64_t bound_texture_slots() const;
+  uint8_t bound_image_slots() const;
 
  private:
   static void set_write_mask(GPUWriteMask value);

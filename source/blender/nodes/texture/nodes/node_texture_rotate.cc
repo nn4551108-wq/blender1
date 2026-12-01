@@ -52,15 +52,15 @@ static void colorfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
 {
   float new_co[3], a, ax[3];
 
-  a = tex_input_value(in[1], p, thread);
-  tex_input_vec(ax, in[2], p, thread);
+  a = tex_input_value(*in[1], p, thread);
+  tex_input_vec(ax, *in[2], p, thread);
 
   rotate(new_co, a, ax, p->co);
 
   {
     TexParams np = *p;
     np.co = new_co;
-    tex_input_rgba(out, in[0], &np, thread);
+    tex_input_rgba(out, *in[0], &np, thread);
   }
 }
 static void exec(void *data,

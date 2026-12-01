@@ -18,18 +18,18 @@ namespace blender::io {
 
 const Mesh *mesh_coerce_for_export_setup(MeshCoerceForExport &coerce,
                                          Depsgraph *depsgraph,
-                                         Object *obj_eval,
+                                         Object &obj_eval,
                                          const bool apply_modifiers)
 {
   /* Curves and NURBS surfaces have no mesh in their pre-modified state,
    * convert one on demand. */
   bool is_original_mesh_type = true;
-  if (const ID *data_orig = obj_eval->runtime->data_orig) {
+  if (const ID *data_orig = obj_eval.runtime->data_orig) {
     if (data_orig->id_type() != ID_ME) {
       is_original_mesh_type = false;
       if (!apply_modifiers) {
         coerce.owned = BKE_mesh_new_from_object(
-            depsgraph, DEG_get_original(obj_eval), true, true, true);
+            depsgraph, *DEG_get_original(&obj_eval), true, true, true);
       }
     }
   }

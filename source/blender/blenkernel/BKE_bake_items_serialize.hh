@@ -214,7 +214,7 @@ class DiskBlobWriter : public BlobWriter {
   [[nodiscard]] bool finish();
 
   /** Remove all files that have been created by this writer. #finish has to be called before. */
-  void remove_files();
+  void remove_files() const;
 };
 
 /**

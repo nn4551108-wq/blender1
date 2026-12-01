@@ -47,7 +47,9 @@ class VKClearDepthStencilImageNode : public VKNodeInfo<VKNodeType::CLEAR_DEPTH_S
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  static void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  static void set_node_data(Node &node,
+                            const Storage & /* storage */,
+                            const CreateInfo &create_info)
   {
     node.clear_depth_stencil_image = create_info.node_data;
   }
@@ -57,7 +59,7 @@ class VKClearDepthStencilImageNode : public VKNodeInfo<VKNodeType::CLEAR_DEPTH_S
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     ResourceWithStamp resource = resources.get_image_and_increase_stamp(
         create_info.node_data.vk_image);
@@ -72,7 +74,7 @@ class VKClearDepthStencilImageNode : public VKNodeInfo<VKNodeType::CLEAR_DEPTH_S
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.clear_depth_stencil_image(data.vk_image,
                                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,

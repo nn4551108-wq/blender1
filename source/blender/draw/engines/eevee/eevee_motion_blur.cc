@@ -24,12 +24,12 @@ namespace blender::eevee {
 
 void MotionBlurModule::init()
 {
-  const Scene *scene = inst_.scene;
+  const Scene &scene = *inst_.scene;
   const ViewLayer *view_layer = inst_.view_layer;
 
   /* Disable on viewport outside of animation playback,
    * since it can get distracting while editing the scene. */
-  enabled_ = (scene->r.mode & R_MBLUR) != 0 && (inst_.is_image_render || inst_.is_playback);
+  enabled_ = (scene.r.mode & R_MBLUR) != 0 && (inst_.is_image_render || inst_.is_playback);
   if (enabled_) {
     enabled_ = (view_layer->layflag & SCE_LAY_MOTION_BLUR) != 0;
   }
@@ -40,17 +40,17 @@ void MotionBlurModule::init()
   }
 
   /* Take into account the steps needed for fx motion blur. */
-  int steps_count = max_ii(1, scene->eevee.motion_blur_steps) * 2 + 1;
+  int steps_count = max_ii(1, scene.eevee.motion_blur_steps) * 2 + 1;
 
   time_steps_.resize(steps_count);
 
-  initial_frame_ = scene->r.cfra;
-  initial_subframe_ = scene->r.subframe;
+  initial_frame_ = scene.r.cfra;
+  initial_subframe_ = scene.r.subframe;
   frame_time_ = initial_frame_ + initial_subframe_;
-  shutter_position_ = scene->r.motion_blur_position;
-  shutter_time_ = scene->r.motion_blur_shutter;
+  shutter_position_ = scene.r.motion_blur_position;
+  shutter_time_ = scene.r.motion_blur_shutter;
 
-  data_.depth_scale = scene->eevee.motion_blur_depth_scale;
+  data_.depth_scale = scene.eevee.motion_blur_depth_scale;
   motion_blur_fx_enabled_ = true; /* TODO(fclem): UI option. */
 
   /* Viewport stops here. We only do Post-FX motion blur. */
@@ -60,10 +60,10 @@ void MotionBlurModule::init()
   }
 
   /* Without this there is the possibility of the curve table not being allocated. */
-  BKE_curvemapping_changed(const_cast<CurveMapping *>(&scene->r.mblur_shutter_curve), false);
+  BKE_curvemapping_changed(*const_cast<CurveMapping *>(&scene.r.mblur_shutter_curve), false);
 
   Vector<float> cdf(CM_TABLE);
-  Sampling::cdf_from_curvemapping(scene->r.mblur_shutter_curve, cdf);
+  Sampling::cdf_from_curvemapping(scene.r.mblur_shutter_curve, cdf);
   Sampling::cdf_invert(cdf, time_steps_);
 
   for (float &time : time_steps_) {
@@ -90,7 +90,7 @@ void MotionBlurModule::step()
 
   if (inst_.sampling.finished()) {
     /* Restore original frame number. This is because the render pipeline expects it. */
-    RE_engine_frame_set(inst_.render, initial_frame_, initial_subframe_);
+    RE_engine_frame_set(*inst_.render, initial_frame_, initial_subframe_);
   }
   else if (inst_.sampling.do_render_sync()) {
     /* Time to change motion step. */
@@ -105,7 +105,7 @@ void MotionBlurModule::step()
   }
 }
 
-float MotionBlurModule::shutter_time_to_scene_time(float time)
+float MotionBlurModule::shutter_time_to_scene_time(float time) const
 {
   switch (shutter_position_) {
     case SCE_MB_START:

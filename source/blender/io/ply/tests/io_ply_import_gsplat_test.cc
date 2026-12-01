@@ -156,9 +156,9 @@ class io_ply_import_gsplat : public testing::Test {
     return found;
   }
 
-  bool has_any_report()
+  bool has_any_report() const
   {
-    return !BLI_listbase_is_empty(&reports_.list);
+    return !BLI_listbase_is_empty(reports_.list);
   }
 
   static int count_sh_attributes(const PointCloud &point_cloud)
@@ -173,7 +173,7 @@ class io_ply_import_gsplat : public testing::Test {
 
   void expect_sh_attributes(const PointCloud &point_cloud,
                             const GsplatPlyDataBuilder &builder,
-                            const int expected_num_coefficients)
+                            const int expected_num_coefficients) const
   {
     EXPECT_EQ(count_sh_attributes(point_cloud), expected_num_coefficients);
 

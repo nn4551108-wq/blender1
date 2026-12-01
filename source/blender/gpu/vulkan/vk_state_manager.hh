@@ -51,7 +51,7 @@ class BindSpaceUniformBuffers {
     return bound_resources[binding];
   }
 
-  void unbind(void *resource)
+  void unbind(const void *resource)
   {
     for (int index : IndexRange(bound_resources.size())) {
       if (bound_resources[index] == resource) {
@@ -76,7 +76,7 @@ template<int Offset> class BindSpaceImages {
   void bind(VKTexture *resource,
             int binding,
             TextureWriteFormat format,
-            StateManager *state_manager)
+            StateManager &state_manager)
   {
     if (binding >= Offset) {
       binding -= Offset;
@@ -85,7 +85,7 @@ template<int Offset> class BindSpaceImages {
       bound_resources.resize(binding + 1);
     }
     bound_resources[binding] = resource;
-    state_manager->image_formats[binding] = format;
+    state_manager.image_formats[binding] = format;
   }
 
   VKTexture *get(int binding) const
@@ -96,12 +96,12 @@ template<int Offset> class BindSpaceImages {
     return bound_resources[binding];
   }
 
-  void unbind(void *resource, StateManager *state_manager)
+  void unbind(const void *resource, StateManager &state_manager)
   {
     for (int index : IndexRange(bound_resources.size())) {
       if (bound_resources[index] == resource) {
         bound_resources[index] = nullptr;
-        state_manager->image_formats[index] = TextureWriteFormat::Invalid;
+        state_manager.image_formats[index] = TextureWriteFormat::Invalid;
       }
     }
   }
@@ -145,7 +145,7 @@ class BindSpaceStorageBuffers {
     return bound_resources[binding];
   }
 
-  void unbind(void *resource)
+  void unbind(const void *resource)
   {
     for (int index : IndexRange(bound_resources.size())) {
       if (bound_resources[index].resource == resource) {
@@ -198,7 +198,7 @@ class BindSpaceTextures {
     return &bound_resources[binding];
   }
 
-  void unbind(void *resource)
+  void unbind(const void *resource)
   {
     for (int index : IndexRange(bound_resources.size())) {
       if (bound_resources[index].resource == resource) {
@@ -232,7 +232,7 @@ class BindSpaceTopLevelAS {
     return bound_resources[binding];
   }
 
-  void unbind(void *resource)
+  void unbind(const void *resource)
   {
     for (int index : IndexRange(bound_resources.size())) {
       if (bound_resources[index] == resource) {
@@ -274,11 +274,11 @@ class VKStateManager : public StateManager {
   void image_unbind_all() override;
 
   void uniform_buffer_bind(VKUniformBuffer *uniform_buffer, int binding);
-  void uniform_buffer_unbind(VKUniformBuffer *uniform_buffer);
+  void uniform_buffer_unbind(const VKUniformBuffer *uniform_buffer);
   void uniform_buffer_unbind_all();
 
   void texel_buffer_bind(VKVertexBuffer &vertex_buffer, int binding);
-  void texel_buffer_unbind(VKVertexBuffer &vertex_buffer);
+  void texel_buffer_unbind(const VKVertexBuffer &vertex_buffer);
 
   void storage_buffer_bind(BindSpaceStorageBuffers::Type resource_type,
                            void *resource,
@@ -290,10 +290,10 @@ class VKStateManager : public StateManager {
                            void *resource,
                            int binding,
                            VkDeviceSize offset);
-  void storage_buffer_unbind(void *resource);
+  void storage_buffer_unbind(const void *resource);
   void storage_buffer_unbind_all();
 
   void toplevelas_bind(VKTopLevelAS &tlas, int slot);
-  void toplevelas_unbind(void *resource);
+  void toplevelas_unbind(const void *resource);
 };
 }  // namespace blender::gpu

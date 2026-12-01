@@ -72,7 +72,7 @@ class SoundReaderCache : NonCopyable {
   explicit SoundReaderCache(std::shared_ptr<aud::ISound> sound);
 
   /** Acquire a reader. Returns an empty lease when reader creation returns null. */
-  SoundReaderLease acquire();
+  SoundReaderLease acquire() const;
 };
 
 }  // namespace blender::bke

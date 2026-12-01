@@ -27,7 +27,7 @@ class ABCTransformWriter : public ABCAbstractWriter {
   bool check_is_animated(const HierarchyContext &context) const override;
   Alembic::Abc::OObject get_alembic_object() const override;
   const IDProperty *get_id_properties(const HierarchyContext &context) const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 };
 
 }  // namespace blender::io::alembic

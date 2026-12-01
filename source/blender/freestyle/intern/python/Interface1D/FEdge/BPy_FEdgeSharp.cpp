@@ -110,7 +110,7 @@ static int FEdgeSharp_mathutils_check(blender::BaseMathObject *bmo)
 
 static int FEdgeSharp_mathutils_get(blender::BaseMathObject *bmo, int subtype)
 {
-  BPy_FEdgeSharp *self = (BPy_FEdgeSharp *)bmo->cb_user;
+  const BPy_FEdgeSharp *self = (BPy_FEdgeSharp *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_NORMAL_A: {
       Vec3r p(self->fes->normalA());
@@ -154,7 +154,7 @@ static int FEdgeSharp_mathutils_set(blender::BaseMathObject *bmo, int subtype)
 
 static int FEdgeSharp_mathutils_get_index(blender::BaseMathObject *bmo, int subtype, int index)
 {
-  BPy_FEdgeSharp *self = (BPy_FEdgeSharp *)bmo->cb_user;
+  const BPy_FEdgeSharp *self = (BPy_FEdgeSharp *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_NORMAL_A: {
       Vec3r p(self->fes->normalA());

@@ -14,6 +14,6 @@ namespace blender {
 
 struct MovieReader;
 
-MovieReader *movie_open_proxy(MovieReader *anim, IMB_Proxy_Size preview_size);
+MovieReader *movie_open_proxy(MovieReader &anim, IMB_Proxy_Size preview_size);
 
 }  // namespace blender

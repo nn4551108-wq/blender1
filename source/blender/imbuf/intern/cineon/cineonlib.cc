@@ -36,8 +36,8 @@ void cineonSetVerbose(int verbosity)
   verbose = verbosity;
 }
 
-static void fillCineonMainHeader(LogImageFile *cineon,
-                                 CineonMainHeader *header,
+static void fillCineonMainHeader(const LogImageFile &cineon,
+                                 CineonMainHeader &header,
                                  const char *filepath,
                                  const char *creator)
 {
@@ -45,74 +45,74 @@ static void fillCineonMainHeader(LogImageFile *cineon,
   const tm *fileTime;
   int i;
 
-  memset(header, 0, sizeof(CineonMainHeader));
+  memset(&header, 0, sizeof(CineonMainHeader));
 
   /* --- File header --- */
-  header->fileHeader.magic_num = swap_uint(CINEON_FILE_MAGIC, cineon->isMSB);
-  header->fileHeader.offset = swap_uint(cineon->element[0].dataOffset, cineon->isMSB);
-  header->fileHeader.gen_hdr_size = swap_uint(
-      sizeof(CineonFileHeader) + sizeof(CineonImageHeader) + sizeof(CineonOriginationHeader),
-      cineon->isMSB);
-  header->fileHeader.ind_hdr_size = 0;
-  header->fileHeader.user_data_size = 0;
-  header->fileHeader.file_size = swap_uint(
-      cineon->element[0].dataOffset +
-          cineon->height * getRowLength(cineon->width, &cineon->element[0]),
-      cineon->isMSB);
-  STRNCPY(header->fileHeader.version, "v4.5");
-  STRNCPY(header->fileHeader.file_name, filepath);
+  header.fileHeader.magic_num = swap_uint(CINEON_FILE_MAGIC, cineon.isMSB);
+  header.fileHeader.offset = swap_uint(cineon.element[0].dataOffset, cineon.isMSB);
+  header.fileHeader.gen_hdr_size = swap_uint(sizeof(CineonFileHeader) + sizeof(CineonImageHeader) +
+                                                 sizeof(CineonOriginationHeader),
+                                             cineon.isMSB);
+  header.fileHeader.ind_hdr_size = 0;
+  header.fileHeader.user_data_size = 0;
+  header.fileHeader.file_size = swap_uint(cineon.element[0].dataOffset +
+                                              cineon.height *
+                                                  getRowLength(cineon.width, &cineon.element[0]),
+                                          cineon.isMSB);
+  STRNCPY(header.fileHeader.version, "v4.5");
+  STRNCPY(header.fileHeader.file_name, filepath);
   fileClock = time(nullptr);
   fileTime = localtime(&fileClock);
-  strftime(header->fileHeader.creation_date, 12, "%Y:%m:%d", fileTime);
-  strftime(header->fileHeader.creation_time, 12, "%H:%M:%S%Z", fileTime);
-  header->fileHeader.creation_time[11] = 0;
+  strftime(header.fileHeader.creation_date, 12, "%Y:%m:%d", fileTime);
+  strftime(header.fileHeader.creation_time, 12, "%H:%M:%S%Z", fileTime);
+  header.fileHeader.creation_time[11] = 0;
 
   /* --- Image header --- */
-  header->imageHeader.orientation = 0;
-  header->imageHeader.elements_per_image = cineon->depth;
+  header.imageHeader.orientation = 0;
+  header.imageHeader.elements_per_image = cineon.depth;
 
   for (i = 0; i < 3; i++) {
-    header->imageHeader.element[i].descriptor1 = 0;
-    header->imageHeader.element[i].descriptor2 = i;
-    header->imageHeader.element[i].bits_per_sample = cineon->element[0].bitsPerSample;
-    header->imageHeader.element[i].pixels_per_line = swap_uint(cineon->width, cineon->isMSB);
-    header->imageHeader.element[i].lines_per_image = swap_uint(cineon->height, cineon->isMSB);
-    header->imageHeader.element[i].ref_low_data = swap_uint(cineon->element[0].refLowData,
-                                                            cineon->isMSB);
-    header->imageHeader.element[i].ref_low_quantity = swap_float(cineon->element[0].refLowQuantity,
-                                                                 cineon->isMSB);
-    header->imageHeader.element[i].ref_high_data = swap_uint(cineon->element[0].refHighData,
-                                                             cineon->isMSB);
-    header->imageHeader.element[i].ref_high_quantity = swap_float(
-        cineon->element[0].refHighQuantity, cineon->isMSB);
+    header.imageHeader.element[i].descriptor1 = 0;
+    header.imageHeader.element[i].descriptor2 = i;
+    header.imageHeader.element[i].bits_per_sample = cineon.element[0].bitsPerSample;
+    header.imageHeader.element[i].pixels_per_line = swap_uint(cineon.width, cineon.isMSB);
+    header.imageHeader.element[i].lines_per_image = swap_uint(cineon.height, cineon.isMSB);
+    header.imageHeader.element[i].ref_low_data = swap_uint(cineon.element[0].refLowData,
+                                                           cineon.isMSB);
+    header.imageHeader.element[i].ref_low_quantity = swap_float(cineon.element[0].refLowQuantity,
+                                                                cineon.isMSB);
+    header.imageHeader.element[i].ref_high_data = swap_uint(cineon.element[0].refHighData,
+                                                            cineon.isMSB);
+    header.imageHeader.element[i].ref_high_quantity = swap_float(cineon.element[0].refHighQuantity,
+                                                                 cineon.isMSB);
   }
 
-  header->imageHeader.white_point_x = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.white_point_y = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.red_primary_x = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.red_primary_y = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.green_primary_x = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.green_primary_y = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.blue_primary_x = swap_float(0.0f, cineon->isMSB);
-  header->imageHeader.blue_primary_y = swap_float(0.0f, cineon->isMSB);
-  STRNCPY(header->imageHeader.label, creator);
-  header->imageHeader.interleave = 0;
-  header->imageHeader.data_sign = 0;
-  header->imageHeader.sense = 0;
-  header->imageHeader.line_padding = swap_uint(0, cineon->isMSB);
-  header->imageHeader.element_padding = swap_uint(0, cineon->isMSB);
+  header.imageHeader.white_point_x = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.white_point_y = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.red_primary_x = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.red_primary_y = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.green_primary_x = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.green_primary_y = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.blue_primary_x = swap_float(0.0f, cineon.isMSB);
+  header.imageHeader.blue_primary_y = swap_float(0.0f, cineon.isMSB);
+  STRNCPY(header.imageHeader.label, creator);
+  header.imageHeader.interleave = 0;
+  header.imageHeader.data_sign = 0;
+  header.imageHeader.sense = 0;
+  header.imageHeader.line_padding = swap_uint(0, cineon.isMSB);
+  header.imageHeader.element_padding = swap_uint(0, cineon.isMSB);
 
-  switch (cineon->element[0].packing) {
+  switch (cineon.element[0].packing) {
     case 0:
-      header->imageHeader.packing = 0;
+      header.imageHeader.packing = 0;
       break;
 
     case 1:
-      header->imageHeader.packing = 5;
+      header.imageHeader.packing = 5;
       break;
 
     case 2:
-      header->imageHeader.packing = 6;
+      header.imageHeader.packing = 6;
       break;
   }
 
@@ -147,7 +147,7 @@ LogImageFile *cineonOpen(const uchar *buffer, size_t bufferSize)
   cineon->memCursor = const_cast<uchar *>(buffer);
   cineon->memBufferSize = bufferSize;
 
-  if (logimage_fread(&header, sizeof(header), 1, cineon) == 0) {
+  if (logimage_fread(&header, sizeof(header), 1, *cineon) == 0) {
     if (verbose) {
       printf("Cineon: Not enough data for header.\n");
     }
@@ -383,7 +383,7 @@ LogImageFile *cineonCreate(const char *filepath, int width, int height, const ch
     return nullptr;
   }
 
-  fillCineonMainHeader(cineon, &header, shortFilename, creator);
+  fillCineonMainHeader(*cineon, header, shortFilename, creator);
 
   if (fwrite(&header, sizeof(header), 1, cineon->file) == 0) {
     if (verbose) {

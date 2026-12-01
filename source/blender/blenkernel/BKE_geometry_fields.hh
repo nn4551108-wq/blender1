@@ -131,7 +131,7 @@ class GreasePencilLayerFieldContext : public fn::FieldContext {
 
   GVArray get_varray_for_input(const fn::FieldInput &field_input,
                                const IndexMask &mask,
-                               ResourceScope &scope) const override;
+                               const ResourceScope &scope) const override;
 };
 
 class InstancesFieldContext : public fn::FieldContext {
@@ -254,7 +254,7 @@ class GeometryFieldInput : public fn::FieldInput {
   using fn::FieldInput::FieldInput;
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
   virtual GVArray get_varray_for_context(const GeometryFieldContext &context,
                                          const IndexMask &mask) const = 0;
   virtual std::optional<AttrDomain> preferred_domain(const GeometryComponent &component) const;
@@ -266,7 +266,7 @@ class MeshFieldInput : public fn::FieldInput {
   using fn::FieldInput::FieldInput;
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
   virtual GVArray get_varray_for_context(const Mesh &mesh,
                                          AttrDomain domain,
                                          const IndexMask &mask) const = 0;
@@ -279,7 +279,7 @@ class CurvesFieldInput : public fn::FieldInput {
   using fn::FieldInput::FieldInput;
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
   virtual GVArray get_varray_for_context(const CurvesGeometry &curves,
                                          AttrDomain domain,
                                          const IndexMask &mask) const = 0;
@@ -291,7 +291,7 @@ class PointCloudFieldInput : public fn::FieldInput {
   using fn::FieldInput::FieldInput;
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
   virtual GVArray get_varray_for_context(const PointCloud &pointcloud,
                                          const IndexMask &mask) const = 0;
 };
@@ -301,7 +301,7 @@ class InstancesFieldInput : public fn::FieldInput {
   using fn::FieldInput::FieldInput;
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
   virtual GVArray get_varray_for_context(const Instances &instances,
                                          const IndexMask &mask) const = 0;
 };

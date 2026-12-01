@@ -23,7 +23,7 @@ namespace blender {
  * The viewer path stored in the workspace is the ground truth for other editors, so it should be
  * updated before other editors look at it.
  */
-static void validate_viewer_paths(bContext &C, WorkSpace &workspace)
+static void validate_viewer_paths(const bContext &C, WorkSpace &workspace)
 {
   if (workspace.viewer_path.path.is_empty()) {
     return;
@@ -39,17 +39,17 @@ static void validate_viewer_paths(bContext &C, WorkSpace &workspace)
     case UpdateActiveGeometryNodesViewerResult::Updated:
       break;
     case UpdateActiveGeometryNodesViewerResult::NotActive:
-      BKE_viewer_path_clear(&workspace.viewer_path);
+      BKE_viewer_path_clear(workspace.viewer_path);
       break;
   }
 
-  WM_event_add_notifier(&C, NC_VIEWER_PATH, nullptr);
+  WM_event_add_notifier(C, NC_VIEWER_PATH, nullptr);
 }
 
-void ED_workspace_do_listen(bContext *C, const wmNotifier * /*note*/)
+void ED_workspace_do_listen(const bContext &C, const wmNotifier * /*note*/)
 {
-  WorkSpace *workspace = CTX_wm_workspace(C);
-  validate_viewer_paths(*C, *workspace);
+  WorkSpace &workspace = *CTX_wm_workspace(C);
+  validate_viewer_paths(C, workspace);
 }
 
 }  // namespace blender

@@ -37,7 +37,7 @@
 
 namespace blender {
 
-void wm_window_IME_region_preview_draw(const ARegion *region,
+void wm_window_IME_region_preview_draw(const ARegion &region,
                                        const wmIMEData &ime_data,
                                        const ARegionIMECursor &cursor)
 {
@@ -67,8 +67,8 @@ void wm_window_IME_region_preview_draw(const ARegion *region,
   /* Place a one-line box at the cursor, where the text lands once the composition is accepted,
    * so accepting it doesn't shift the text sideways. Clamped inside the region. */
   const int box_width = columns * char_width;
-  const int box_x = std::clamp(cursor_rect.xmin, 0, std::max(region->winx - box_width, 0));
-  const int box_y = std::clamp(cursor_rect.ymin, 0, std::max(region->winy - line_height, 0));
+  const int box_x = std::clamp(cursor_rect.xmin, 0, std::max(region.winx - box_width, 0));
+  const int box_y = std::clamp(cursor_rect.ymin, 0, std::max(region.winy - line_height, 0));
   const rcti box = {
       .xmin = box_x,
       .xmax = box_x + box_width,
@@ -105,8 +105,7 @@ void wm_window_IME_region_preview_draw(const ARegion *region,
   immRectf(pos, box.xmin, underline_y, box.xmax, underline_y + border);
 
   /* Draw the thick line under the selection. */
-  if (const std::optional<IndexRange> sel_range = WM_window_IME_composite_select_range(&ime_data))
-  {
+  if (const std::optional<IndexRange> sel_range = WM_window_IME_composite_select_range(ime_data)) {
     /* Byte offsets convert to columns in order, so the start can't come after the end. */
     const IndexRange sel_cols = IndexRange::from_begin_end(
                                     column_from_byte_offset_fn(sel_range->start()),

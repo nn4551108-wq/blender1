@@ -225,7 +225,7 @@ void DebugDraw::draw_line(float3 v1, float3 v2, uint color, const uint lifetime)
 /** \name Display
  * \{ */
 
-void DebugDraw::display_lines(View &view)
+void DebugDraw::display_lines(const View &view)
 {
   if (!GPU_vertex_pipeline_stores_and_atomics_support()) {
     return;
@@ -241,11 +241,11 @@ void DebugDraw::display_lines(View &view)
   float viewport_size[4];
   GPU_viewport_size_get_f(viewport_size);
 
-  gpu::Batch *batch = GPU_batch_procedural_lines_get();
-  gpu::Shader *shader = DRW_shader_debug_draw_display_get();
-  GPU_batch_set_shader(batch, shader);
+  gpu::Batch &batch = *GPU_batch_procedural_lines_get();
+  gpu::Shader &shader = *DRW_shader_debug_draw_display_get();
+  GPU_batch_set_shader(&batch, &shader);
   GPU_shader_uniform_mat4(shader, "persmat", view.persmat().ptr());
-  GPU_shader_uniform_2f(shader, "size_viewport", viewport_size[2], viewport_size[3]);
+  GPU_shader_uniform_2f(&shader, "size_viewport", viewport_size[2], viewport_size[3]);
 
   if (gpu_draw_buf_used) {
     GPU_debug_group_begin("GPU");
@@ -253,11 +253,11 @@ void DebugDraw::display_lines(View &view)
     gpu_draw_buf_.next()->command.array.vertex_len = 0;
     gpu_draw_buf_.next()->push_update();
 
-    GPU_storagebuf_bind(*gpu_draw_buf_.current(), DRW_DEBUG_DRAW_SLOT);
-    GPU_storagebuf_bind(*gpu_draw_buf_.next(), DRW_DEBUG_DRAW_FEEDBACK_SLOT);
+    GPU_storagebuf_bind(**gpu_draw_buf_.current(), DRW_DEBUG_DRAW_SLOT);
+    GPU_storagebuf_bind(**gpu_draw_buf_.next(), DRW_DEBUG_DRAW_FEEDBACK_SLOT);
     GPU_batch_draw_indirect(batch, *gpu_draw_buf_.current(), 0);
-    GPU_storagebuf_unbind(*gpu_draw_buf_.current());
-    GPU_storagebuf_unbind(*gpu_draw_buf_.next());
+    GPU_storagebuf_unbind(**gpu_draw_buf_.current());
+    GPU_storagebuf_unbind(**gpu_draw_buf_.next());
     GPU_debug_group_end();
   }
 
@@ -271,11 +271,11 @@ void DebugDraw::display_lines(View &view)
     cpu_draw_buf_.next()->command.array.vertex_len = 0;
     cpu_draw_buf_.next()->push_update();
 
-    GPU_storagebuf_bind(*cpu_draw_buf_.current(), DRW_DEBUG_DRAW_SLOT);
-    GPU_storagebuf_bind(*cpu_draw_buf_.next(), DRW_DEBUG_DRAW_FEEDBACK_SLOT);
+    GPU_storagebuf_bind(**cpu_draw_buf_.current(), DRW_DEBUG_DRAW_SLOT);
+    GPU_storagebuf_bind(**cpu_draw_buf_.next(), DRW_DEBUG_DRAW_FEEDBACK_SLOT);
     GPU_batch_draw_indirect(batch, *cpu_draw_buf_.current(), 0);
-    GPU_storagebuf_unbind(*cpu_draw_buf_.current());
-    GPU_storagebuf_unbind(*cpu_draw_buf_.next());
+    GPU_storagebuf_unbind(**cpu_draw_buf_.current());
+    GPU_storagebuf_unbind(**cpu_draw_buf_.next());
 
     /* Read result of lifetime management. */
     cpu_draw_buf_.next()->read();
@@ -288,7 +288,7 @@ void DebugDraw::display_lines(View &view)
   cpu_draw_buf_.swap();
 }
 
-void DebugDraw::display_to_view(View &view)
+void DebugDraw::display_to_view(const View &view)
 {
   /* Display only on the main thread. Avoid concurrent usage of the resource. */
   BLI_assert(BLI_thread_is_main());

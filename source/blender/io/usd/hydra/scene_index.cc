@@ -39,9 +39,9 @@ namespace blender::io::hydra {
 
 CLG_LOGREF_DECLARE_GLOBAL(LOG_HYDRA_SCENE_INDEX, "hydra.scene_index");
 
-bool HydraSceneIndex::object_is_supported(const Object *object) const
+bool HydraSceneIndex::object_is_supported(const Object &object) const
 {
-  switch (object->type) {
+  switch (object.type) {
     case OB_MESH:
     case OB_SURF:
     case OB_FONT:
@@ -56,14 +56,14 @@ bool HydraSceneIndex::object_is_supported(const Object *object) const
   }
 }
 
-static bool object_render_as_geometry(const Object *object)
+static bool object_render_as_geometry(const Object &object)
 {
-  return ELEM(object->type, OB_MESH, OB_SURF, OB_FONT, OB_CURVES_LEGACY, OB_MBALL, OB_CURVES);
+  return ELEM(object.type, OB_MESH, OB_SURF, OB_FONT, OB_CURVES_LEGACY, OB_MBALL, OB_CURVES);
 }
 
-bool HydraSceneIndex::object_is_visible(Depsgraph *depsgraph,
+bool HydraSceneIndex::object_is_visible(const Depsgraph *depsgraph,
                                         const View3D *view3d,
-                                        const Object *object,
+                                        const Object &object,
                                         const int mode) const
 {
   const eEvaluationMode deg_mode = DEG_get_mode(depsgraph);
@@ -92,10 +92,10 @@ HydraSceneIndex::~HydraSceneIndex()
   clear();
 }
 
-void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
+void HydraSceneIndex::populate(Depsgraph *depsgraph, const View3D *view3d)
 {
   Main *bmain = DEG_get_bmain(depsgraph);
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
+  Scene &scene = *DEG_get_evaluated_scene(depsgraph);
 
   /* Gather recalc flags. Note that we can not check recalc flags on pointers
    * in emitted object and material maps, as those datablocks might have been
@@ -106,7 +106,7 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
     iter_data.graph = depsgraph;
     iter_data.only_updated = true;
     ITER_BEGIN (
-        DEG_iterator_ids_begin, DEG_iterator_ids_next, DEG_iterator_ids_end, &iter_data, ID *, id)
+        DEG_iterator_ids_begin, DEG_iterator_ids_next, DEG_iterator_ids_end, iter_data, ID *, id)
     {
       id_recalc.add(id, id->recalc);
     }
@@ -231,7 +231,7 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
     if (data.dupli_object_current) {
       /* Note `object` can be temporary on the stack, here we get the stable pointer. */
       Object *source = data.dupli_object_current->ob;
-      if (!DEG_iterator_dupli_is_visible(data.dupli_object_current, DEG_get_mode(depsgraph))) {
+      if (!DEG_iterator_dupli_is_visible(*data.dupli_object_current, DEG_get_mode(depsgraph))) {
         continue;
       }
 
@@ -246,7 +246,7 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
         continue;
       }
 
-      if (!object_render_as_geometry(source)) {
+      if (!object_render_as_geometry(*source)) {
         continue;
       }
 
@@ -261,7 +261,7 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
         }
         else {
           emit_mesh_proto(ctx, info);
-          emit_hair_proto(ctx, source);
+          emit_hair_proto(ctx, *source);
         }
         ctx.proto_range_by_source.add(
             source, IndexRange(proto_start, ctx.all_proto_paths.size() - proto_start));
@@ -271,16 +271,16 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
       continue;
     }
 
-    if (!object_is_supported(object)) {
+    if (!object_is_supported(*object)) {
       continue;
     }
 
     EmittedObject emitted;
 
     /* Emit hair particles separately. */
-    emit_hair_for_object(ctx, object, emitted);
+    emit_hair_for_object(ctx, *object, emitted);
 
-    if (!object_is_visible(depsgraph, view3d, object, OB_VISIBLE_SELF)) {
+    if (!object_is_visible(depsgraph, view3d, *object, OB_VISIBLE_SELF)) {
       if (!emitted.prims.is_empty()) {
         ctx.new_emitted_objects.add(object, std::move(emitted));
       }
@@ -291,7 +291,7 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
     if (object->type == OB_LAMP) {
       emit_light_object(ctx, object, emitted);
     }
-    else if (emit_volume_object(ctx, object, emitted)) {
+    else if (emit_volume_object(ctx, *object, emitted)) {
       /* Emitted as volume prim instead. */
     }
     else if (object->type == OB_CURVES) {
@@ -339,9 +339,9 @@ void HydraSceneIndex::populate(Depsgraph *depsgraph, View3D *view3d)
   /* Emit world. */
   {
     const pxr::SdfPath world_path = root_path_.AppendElementString("World");
-    const bool world_shading_changed = scene->world &&
-                                       (has_recalc(&scene->world->id, ID_RECALC_ALL) ||
-                                        has_recalc(&scene->world->nodetree->id, ID_RECALC_ALL));
+    const bool world_shading_changed = scene.world &&
+                                       (has_recalc(&scene.world->id, ID_RECALC_ALL) ||
+                                        has_recalc(&scene.world->nodetree->id, ID_RECALC_ALL));
     emitted_world_.emit(ctx, bmain, scene, view3d, world_path, world_shading_changed);
   }
 

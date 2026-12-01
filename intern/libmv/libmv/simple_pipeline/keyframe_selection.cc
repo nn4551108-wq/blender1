@@ -113,13 +113,13 @@ Mat PseudoInverseWithClampedEigenvalues(const Mat& matrix,
 }
 
 void FilterZeroWeightMarkersFromTracks(const Tracks& tracks,
-                                       Tracks* filtered_tracks) {
+                                       Tracks& filtered_tracks) {
   vector<Marker> all_markers = tracks.AllMarkers();
 
   for (int i = 0; i < all_markers.size(); ++i) {
-    Marker& marker = all_markers[i];
+    const Marker& marker = all_markers[i];
     if (marker.weight != 0.0) {
-      filtered_tracks->Insert(
+      filtered_tracks.Insert(
           marker.image, marker.track, marker.x, marker.y, marker.weight);
     }
   }
@@ -136,7 +136,7 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
   // http://www.cs.ait.ac.th/~mdailey/papers/Tahir-KeyFrame.pdf
 
   Tracks filtered_tracks;
-  FilterZeroWeightMarkersFromTracks(_tracks, &filtered_tracks);
+  FilterZeroWeightMarkersFromTracks(_tracks, filtered_tracks);
 
   int max_image = filtered_tracks.MaxImage();
   int next_keyframe = 1;
@@ -177,8 +177,8 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
 
       // Correspondences in normalized space
       Mat x1, x2;
-      CoordinatesForMarkersInImage(tracked_markers, current_keyframe, &x1);
-      CoordinatesForMarkersInImage(tracked_markers, candidate_image, &x2);
+      CoordinatesForMarkersInImage(tracked_markers, current_keyframe, x1);
+      CoordinatesForMarkersInImage(tracked_markers, candidate_image, x2);
 
       LG << "Found " << x1.cols() << " correspondences between "
          << current_keyframe << " and " << candidate_image;
@@ -205,14 +205,14 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
       // Estimate homography using default options.
       EstimateHomographyOptions estimate_homography_options;
       EstimateHomography2DFromCorrespondences(
-          x1, x2, estimate_homography_options, &H);
+          x1, x2, estimate_homography_options, H);
 
       // Convert homography to original pixel space.
       H = N_inverse * H * N;
 
       EstimateFundamentalOptions estimate_fundamental_options;
       EstimateFundamentalFromCorrespondences(
-          x1, x2, estimate_fundamental_options, &F);
+          x1, x2, estimate_fundamental_options, F);
 
       // Convert fundamental to original pixel space.
       F = N_inverse * F * N;
@@ -229,10 +229,10 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
         Vec2 current_x1, current_x2;
 
         intrinsics.NormalizedToImageSpace(
-            x1(0, i), x1(1, i), &current_x1(0), &current_x1(1));
+            x1(0, i), x1(1, i), current_x1(0), current_x1(1));
 
         intrinsics.NormalizedToImageSpace(
-            x2(0, i), x2(1, i), &current_x2(0), &current_x2(1));
+            x2(0, i), x2(1, i), current_x2(0), current_x2(1));
 
         H_e(i) = SymmetricGeometricDistance(H, current_x1, current_x2);
         F_e(i) = SymmetricEpipolarDistance(F, current_x1, current_x2);
@@ -276,7 +276,7 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
       Mat3 F_normal = N * F * N_inverse;
 
       Mat3 E;
-      FundamentalToEssential(F_normal, &E);
+      FundamentalToEssential(F_normal, E);
 
       // Recover motion between the two images. Since this function assumes a
       // calibrated camera, use the identity for K
@@ -285,7 +285,7 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
       Mat3 K = Mat3::Identity();
 
       if (!MotionFromEssentialAndCorrespondence(
-              E, K, x1.col(0), K, x2.col(0), &R, &t)) {
+              E, K, x1.col(0), K, x2.col(0), R, t)) {
         LG << "Failed to compute R and t from E and K";
         continue;
       }
@@ -353,8 +353,8 @@ void SelectKeyframesBasedOnGRICAndVariance(const Tracks& _tracks,
       EuclideanBundleCommonIntrinsics(two_frames_tracks,
                                       BUNDLE_NO_INTRINSICS,
                                       BUNDLE_NO_CONSTRAINTS,
-                                      &reconstruction,
-                                      &empty_intrinsics,
+                                      reconstruction,
+                                      empty_intrinsics,
                                       &evaluation);
 
       Mat& jacobian = evaluation.jacobian;

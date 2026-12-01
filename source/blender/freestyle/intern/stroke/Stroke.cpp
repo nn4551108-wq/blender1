@@ -349,18 +349,18 @@ StrokeVertex::StrokeVertex(SVertex *iSVertex) : CurvePoint(iSVertex, nullptr, 0.
   _StrokeLength = 0.0f;
 }
 
-StrokeVertex::StrokeVertex(CurvePoint *iPoint) : CurvePoint(*iPoint)
+StrokeVertex::StrokeVertex(const CurvePoint *iPoint) : CurvePoint(*iPoint)
 {
   _CurvilignAbscissa = 0.0f;
   _StrokeLength = 0.0f;
 }
 
-StrokeVertex::StrokeVertex(StrokeVertex *iA, StrokeVertex *iB, float t3) : CurvePoint(iA, iB, t3)
+StrokeVertex::StrokeVertex(StrokeVertex &iA, StrokeVertex &iB, float t3) : CurvePoint(&iA, &iB, t3)
 {
   // interpolate attributes:
-  _Attribute = StrokeAttribute(iA->attribute(), iB->attribute(), t3);
-  _CurvilignAbscissa = (1 - t3) * iA->curvilinearAbscissa() + t3 * iB->curvilinearAbscissa();
-  _StrokeLength = iA->strokeLength();
+  _Attribute = StrokeAttribute(iA.attribute(), iB.attribute(), t3);
+  _CurvilignAbscissa = (1 - t3) * iA.curvilinearAbscissa() + t3 * iB.curvilinearAbscissa();
+  _StrokeLength = iA.strokeLength();
 }
 
 StrokeVertex::StrokeVertex(SVertex *iSVertex, const StrokeAttribute &iAttribute)
@@ -488,7 +488,7 @@ void Stroke::setLength(float iLength)
   }
 }
 
-float Stroke::ComputeSampling(int iNVertices)
+float Stroke::ComputeSampling(int iNVertices) const
 {
   if (iNVertices <= int(_Vertices.size())) {  // soc
     return _sampling;
@@ -606,7 +606,7 @@ int Stroke::Resample(int iNPoints)
 
     t = s->_sampling / s->_length;
     for (int i = 0; i < s->_n; ++i) {
-      newVertex = new StrokeVertex(&*(s->_begin), &*(s->_end), t);
+      newVertex = new StrokeVertex(*(s->_begin), *(s->_end), t);
       newVertices.push_back(newVertex);
       t += s->_sampling / s->_length;
     }
@@ -670,7 +670,7 @@ int Stroke::Resample(float iSampling)
     // curvilinearLength += _sampling;
     t = _sampling / norm_var;
     while (t < limit) {
-      newVertex = new StrokeVertex(&(*it), &(*next), t);
+      newVertex = new StrokeVertex((*it), (*next), t);
       // newVertex->setCurvilinearAbscissa(curvilinearLength);
       newVertices.push_back(newVertex);
       t = t + _sampling / norm_var;
@@ -802,20 +802,20 @@ void Stroke::ScaleThickness(float iFactor)
   }
 }
 
-void Stroke::Render(const StrokeRenderer *iRenderer)
+void Stroke::Render(const StrokeRenderer &iRenderer)
 {
   if (!_rep) {
-    _rep = new StrokeRep(this);
+    _rep = new StrokeRep(*this);
   }
-  iRenderer->RenderStrokeRep(_rep);
+  iRenderer.RenderStrokeRep(*_rep);
 }
 
-void Stroke::RenderBasic(const StrokeRenderer *iRenderer)
+void Stroke::RenderBasic(const StrokeRenderer &iRenderer)
 {
   if (!_rep) {
-    _rep = new StrokeRep(this);
+    _rep = new StrokeRep(*this);
   }
-  iRenderer->RenderStrokeRep(_rep);
+  iRenderer.RenderStrokeRep(*_rep);
 }
 
 Stroke::vertex_iterator Stroke::vertices_begin(float sampling)

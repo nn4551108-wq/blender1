@@ -31,28 +31,28 @@ struct SpaceConsole_Runtime {
 
 /* `console_draw.cc` */
 
-void console_textview_main(SpaceConsole *sc, const ARegion *region);
+void console_textview_main(SpaceConsole &sc, const ARegion &region);
 /* Needed to calculate the scroll-bar. */
-int console_textview_height(SpaceConsole *sc, const ARegion *region);
-int console_char_pick(SpaceConsole *sc, const ARegion *region, const int mval[2]);
+int console_textview_height(SpaceConsole &sc, const ARegion &region);
+int console_char_pick(SpaceConsole &sc, const ARegion &region, const int mval[2]);
 /** Get the region-coordinate position for a character \a offset in the input line. */
-std::optional<blender::int2> console_cursor_region_xy_get(const SpaceConsole *sc,
-                                                          const ARegion *region,
+std::optional<blender::int2> console_cursor_region_xy_get(const SpaceConsole &sc,
+                                                          const ARegion &region,
                                                           int offset);
 
-void console_scrollback_prompt_begin(SpaceConsole *sc, ConsoleLine *cl_dummy);
-void console_scrollback_prompt_end(SpaceConsole *sc, ConsoleLine *cl_dummy);
+void console_scrollback_prompt_begin(SpaceConsole &sc, ConsoleLine &cl_dummy);
+void console_scrollback_prompt_end(SpaceConsole &sc, ConsoleLine &cl_dummy);
 
 /* `console_ops.cc` */
 
-void console_history_free(SpaceConsole *sc, ConsoleLine *cl);
-void console_scrollback_free(SpaceConsole *sc, ConsoleLine *cl);
-ConsoleLine *console_history_add_str(SpaceConsole *sc, char *str, bool own);
-ConsoleLine *console_scrollback_add_str(SpaceConsole *sc, char *str, bool own);
+void console_history_free(SpaceConsole &sc, ConsoleLine &cl);
+void console_scrollback_free(SpaceConsole &sc, ConsoleLine &cl);
+ConsoleLine &console_history_add_str(SpaceConsole &sc, char *str, bool own);
+ConsoleLine &console_scrollback_add_str(SpaceConsole &sc, char *str, bool own);
 
-ConsoleLine *console_history_verify(const bContext *C);
+ConsoleLine *console_history_verify(const bContext &C);
 
-void console_textview_update_rect(SpaceConsole *sc, ARegion *region);
+void console_textview_update_rect(SpaceConsole &sc, ARegion &region);
 
 void CONSOLE_OT_move(wmOperatorType *ot);
 void CONSOLE_OT_delete(wmOperatorType *ot);

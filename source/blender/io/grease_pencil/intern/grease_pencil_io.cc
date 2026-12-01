@@ -85,7 +85,7 @@ GreasePencilImporter::GreasePencilImporter(const IOContext &context, const Impor
 {
 }
 
-Object *GreasePencilImporter::create_object(const StringRefNull name)
+Object &GreasePencilImporter::create_object(const StringRefNull name) const
 {
   const float3 cur_loc = context_.scene->cursor.location;
   const float3 rot = float3(0.0f);
@@ -93,7 +93,7 @@ Object *GreasePencilImporter::create_object(const StringRefNull name)
                                      context_.v3d->local_view_uid :
                                      ushort(0);
 
-  Object *ob_gpencil = ed::object::add_type(
+  Object &ob_gpencil = *ed::object::add_type(
       &context_.C, OB_GREASE_PENCIL, name.c_str(), cur_loc, rot, false, local_view_bits);
 
   return ob_gpencil;
@@ -103,17 +103,17 @@ int GreasePencilImporter::create_material(const StringRefNull name)
 {
   const ColorGeometry4f default_stroke_color = {0.0f, 0.0f, 0.0f, 1.0f};
   const ColorGeometry4f default_fill_color = {0.5f, 0.5f, 0.5f, 1.0f};
-  int mat_index = BKE_grease_pencil_object_material_index_get_by_name(object_, name.c_str());
+  int mat_index = BKE_grease_pencil_object_material_index_get_by_name(*object_, name.c_str());
   /* Stroke and Fill material. */
   if (mat_index == -1) {
     Main *bmain = CTX_data_main(&context_.C);
     int new_idx;
-    Material *mat_gp = BKE_grease_pencil_object_material_new(
-        bmain, object_, name.c_str(), &new_idx);
-    MaterialGPencilStyle *gp_style = mat_gp->gp_style;
+    Material &mat_gp = BKE_grease_pencil_object_material_new(
+        bmain, *object_, name.c_str(), &new_idx);
+    MaterialGPencilStyle &gp_style = *mat_gp.gp_style;
 
-    copy_v4_v4(gp_style->stroke_rgba, default_stroke_color);
-    copy_v4_v4(gp_style->fill_rgba, default_fill_color);
+    copy_v4_v4(gp_style.stroke_rgba, default_stroke_color);
+    copy_v4_v4(gp_style.fill_rgba, default_fill_color);
     mat_index = object_->totcol - 1;
   }
 
@@ -129,7 +129,7 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_screen_space_drawing
     const RegionView3D &rv3d,
     Object &object,
     const int layer_index,
-    const bke::greasepencil::Drawing &drawing)
+    const bke::greasepencil::Drawing &drawing) const
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
@@ -137,7 +137,7 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_screen_space_drawing
   std::optional<Bounds<float2>> drawing_bounds = std::nullopt;
 
   BLI_assert(object.type == OB_GREASE_PENCIL);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const Layer &layer = *grease_pencil.layers()[layer_index];
   const float4x4 layer_to_world = layer.to_world_space(object);
@@ -158,7 +158,7 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_screen_space_drawing
 
           if (screen_co.x != V2D_IS_CLIPPED) {
             const float3 world_pos = math::transform_point(layer_to_world, positions[point_i]);
-            const float pixels = radii[point_i] / ED_view3d_pixel_size(&rv3d, world_pos);
+            const float pixels = radii[point_i] / ED_view3d_pixel_size(rv3d, world_pos);
 
             std::optional<Bounds<float2>> point_bounds = Bounds<float2>(screen_co);
             point_bounds->pad(pixels);
@@ -175,7 +175,7 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_objects_bounds(
     const RegionView3D &rv3d,
     const Depsgraph &depsgraph,
     const Span<GreasePencilExporter::ObjectInfo> objects,
-    const int frame_number)
+    const int frame_number) const
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
@@ -186,8 +186,8 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_objects_bounds(
   std::optional<Bounds<float2>> full_bounds = std::nullopt;
 
   for (const ObjectInfo &info : objects) {
-    Object *object_eval = DEG_get_evaluated(&depsgraph, info.object);
-    const GreasePencil &grease_pencil_eval = *id_cast<GreasePencil *>(object_eval->data);
+    Object &object_eval = *DEG_get_evaluated(&depsgraph, info.object);
+    const GreasePencil &grease_pencil_eval = *id_cast<GreasePencil *>(object_eval.data);
 
     for (const int layer_index : grease_pencil_eval.layers().index_range()) {
       const Layer &layer = *grease_pencil_eval.layers()[layer_index];
@@ -197,7 +197,7 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_objects_bounds(
       }
 
       std::optional<Bounds<float2>> layer_bounds = this->compute_screen_space_drawing_bounds(
-          rv3d, *object_eval, layer_index, *drawing);
+          rv3d, object_eval, layer_index, *drawing);
 
       full_bounds = bounds::merge(full_bounds, layer_bounds);
     }
@@ -214,10 +214,10 @@ std::optional<Bounds<float2>> GreasePencilExporter::compute_objects_bounds(
 static float4x4 persmat_from_camera_object(Scene &scene)
 {
   /* Ensure camera switch is applied. */
-  BKE_scene_camera_switch_update(&scene);
+  BKE_scene_camera_switch_update(scene);
 
   /* Calculate camera matrix. */
-  Object *cam_ob = scene.camera;
+  const Object *cam_ob = scene.camera;
   if (cam_ob == nullptr) {
     /* XXX not sure when this could ever happen if v3d camera is not null,
      * conditions are from GPv2 and not explained anywhere. */
@@ -226,13 +226,13 @@ static float4x4 persmat_from_camera_object(Scene &scene)
 
   /* Set up parameters. */
   CameraParams params;
-  BKE_camera_params_init(&params);
-  BKE_camera_params_from_object(&params, cam_ob);
+  BKE_camera_params_init(params);
+  BKE_camera_params_from_object(params, cam_ob);
 
   /* Compute matrix, view-plane, etc. */
   BKE_camera_params_compute_viewplane(
-      &params, scene.r.xsch, scene.r.ysch, scene.r.xasp, scene.r.yasp);
-  BKE_camera_params_compute_matrix(&params);
+      params, scene.r.xsch, scene.r.ysch, scene.r.xasp, scene.r.yasp);
+  BKE_camera_params_compute_matrix(params);
 
   float4x4 viewmat = math::invert(cam_ob->object_to_world());
   return float4x4(params.winmat) * viewmat;
@@ -245,10 +245,10 @@ void GreasePencilExporter::prepare_render_params(Scene &scene, const int frame_n
 
   if (use_camera_view) {
     /* Camera rectangle (in screen space). */
-    const rctf camera_rect = BKE_camera_view_border(&scene,
+    const rctf camera_rect = BKE_camera_view_border(scene,
                                                     context_.depsgraph,
-                                                    context_.v3d,
-                                                    context_.rv3d,
+                                                    *context_.v3d,
+                                                    *context_.rv3d,
                                                     context_.region->winx,
                                                     context_.region->winy,
                                                     true,
@@ -259,7 +259,7 @@ void GreasePencilExporter::prepare_render_params(Scene &scene, const int frame_n
 
     /* Output resolution (when in camera view). */
     int width, height;
-    BKE_render_resolution(&scene.r, false, &width, &height);
+    BKE_render_resolution(scene.r, false, width, height);
     camera_rect_ = {{0.0f, 0.0f}, {float(width), float(height)}};
     /* Compute factor that remaps screen_rect to final output resolution. */
     BLI_assert(screen_rect_.size() != float2(0.0f));
@@ -302,7 +302,7 @@ std::optional<float> GreasePencilExporter::try_get_uniform_point_width(
       const float3 &pos = world_positions[index];
       const float radius = radii[index];
       /* Compute the width in screen space by dividing by the pixel size at the point position. */
-      widths[index] = 2.0f * radius / ED_view3d_pixel_size(&rv3d, pos);
+      widths[index] = 2.0f * radius / ED_view3d_pixel_size(rv3d, pos);
     }
   });
   return get_average(widths);
@@ -312,12 +312,12 @@ Vector<GreasePencilExporter::ObjectInfo> GreasePencilExporter::retrieve_objects(
 {
   using SelectMode = ExportParams::SelectMode;
 
-  const Main *bmain = CTX_data_main(&context_.C);
-  Scene &scene = *CTX_data_scene(&context_.C);
+  const Main &bmain = *CTX_data_main(&context_.C);
+  const Scene &scene = *CTX_data_scene(&context_.C);
   ViewLayer *view_layer = CTX_data_view_layer(&context_.C);
   const float3 camera_z_axis = float3(context_.rv3d->viewinv[2]);
 
-  BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
 
   Vector<ObjectInfo> objects;
   auto add_object = [&](Object *object) {
@@ -330,7 +330,7 @@ Vector<GreasePencilExporter::ObjectInfo> GreasePencilExporter::retrieve_objects(
     /* Save z-depth from view to sort from back to front. */
     const bool use_ortho_depth = camera_persmat_ || !context_.rv3d->is_persp;
     const float depth = use_ortho_depth ? math::dot(camera_z_axis, position) :
-                                          -ED_view3d_calc_zfac(context_.rv3d, position);
+                                          -ED_view3d_calc_zfac(*context_.rv3d, position);
     objects.append({object, depth});
   };
 
@@ -395,7 +395,7 @@ static float get_miter_limit_angle(const VArray<float> miter_angles,
 void GreasePencilExporter::foreach_shape_in_layer(const Object &object,
                                                   const bke::greasepencil::Layer &layer,
                                                   const bke::greasepencil::Drawing &drawing,
-                                                  WriteShapeFn shape_fn)
+                                                  WriteShapeFn shape_fn) const
 {
   using bke::greasepencil::Drawing;
 
@@ -471,7 +471,7 @@ void GreasePencilExporter::foreach_shape_in_layer(const Object &object,
     const bool active_filled = is_filled && (first_curves[i_curve] == i_curve);
 
     const int material_index = material_indices[i_curve];
-    const Material *material = [&]() {
+    const Material &material = *[&]() {
       const Material *material = BKE_object_material_get(const_cast<Object *>(&object),
                                                          material_index + 1);
       if (!material) {
@@ -481,8 +481,8 @@ void GreasePencilExporter::foreach_shape_in_layer(const Object &object,
       return material;
     }();
 
-    BLI_assert(material->gp_style != nullptr);
-    if (material->gp_style->flag & GP_MATERIAL_HIDE) {
+    BLI_assert(material.gp_style != nullptr);
+    if (material.gp_style->flag & GP_MATERIAL_HIDE) {
       continue;
     }
 
@@ -490,7 +490,7 @@ void GreasePencilExporter::foreach_shape_in_layer(const Object &object,
     if (active_filled && params_.export_fill_materials) {
       const Span<int> fill = (*fills)[fill_index];
 
-      const ColorGeometry4f material_fill_color = ColorGeometry4f(material->gp_style->fill_rgba);
+      const ColorGeometry4f material_fill_color = ColorGeometry4f(material.gp_style->fill_rgba);
       const ColorGeometry4f fill_color = math::interpolate(
           material_fill_color, fill_colors[i_curve], fill_colors[i_curve].a);
       shape_fn(positions,
@@ -513,7 +513,7 @@ void GreasePencilExporter::foreach_shape_in_layer(const Object &object,
       const IndexRange points = points_by_curve[i_curve];
 
       const ColorGeometry4f stroke_color = compute_average_stroke_color(
-          *material, vertex_colors.slice(points));
+          material, vertex_colors.slice(points));
       const float stroke_opacity = compute_average_stroke_opacity(opacities.slice(points)) *
                                    layer.opacity;
       const std::optional<float> uniform_width = params_.use_uniform_width ?
@@ -611,7 +611,7 @@ float2 GreasePencilExporter::project_to_screen(const float4x4 &transform,
 
   /* Use 3D view screen space. */
   float2 screen_co;
-  if (ED_view3d_project_float_global(context_.region, world_pos, screen_co, V3D_PROJ_TEST_NOP) ==
+  if (ED_view3d_project_float_global(*context_.region, world_pos, screen_co, V3D_PROJ_TEST_NOP) ==
       V3D_PROJ_RET_OK)
   {
     if (!ELEM(V2D_IS_CLIPPED, screen_co.x, screen_co.y)) {

@@ -12,16 +12,16 @@
 
 namespace blender::bke::subdiv {
 
-void displacement_detach(Subdiv *subdiv)
+void displacement_detach(Subdiv &subdiv)
 {
-  if (subdiv->displacement_evaluator == nullptr) {
+  if (subdiv.displacement_evaluator == nullptr) {
     return;
   }
-  if (subdiv->displacement_evaluator->free != nullptr) {
-    subdiv->displacement_evaluator->free(subdiv->displacement_evaluator);
+  if (subdiv.displacement_evaluator->free != nullptr) {
+    subdiv.displacement_evaluator->free(subdiv.displacement_evaluator);
   }
-  MEM_delete(subdiv->displacement_evaluator);
-  subdiv->displacement_evaluator = nullptr;
+  MEM_delete(subdiv.displacement_evaluator);
+  subdiv.displacement_evaluator = nullptr;
 }
 
 }  // namespace blender::bke::subdiv

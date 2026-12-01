@@ -57,12 +57,12 @@ class VKStagingBuffer {
   /**
    * Copy the content of the host buffer to the device buffer.
    */
-  void copy_to_device(VKContext &context);
+  void copy_to_device(VKContext &context) const;
 
   /**
    * Copy the content of the device buffer to the host buffer.
    */
-  void copy_from_device(VKContext &context);
+  void copy_from_device(VKContext &context) const;
 
   /**
    * Get the reference to the host buffer to update/load the data.

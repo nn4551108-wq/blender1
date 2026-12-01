@@ -35,8 +35,8 @@ class ABCArchive {
 
   Alembic::Abc::OArchive *archive;
 
-  ABCArchive(const Main *bmain,
-             const Scene *scene,
+  ABCArchive(const Main &bmain,
+             const Scene &scene,
              AlembicExportParams params,
              const std::string &filepath);
   ~ABCArchive();

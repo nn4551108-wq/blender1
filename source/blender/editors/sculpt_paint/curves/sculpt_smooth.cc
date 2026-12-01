@@ -74,7 +74,7 @@ struct SmoothOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
     brush_pos_re_ = stroke_extension.mouse_position;
@@ -119,7 +119,7 @@ struct SmoothOperationExecutor {
     ED_region_tag_redraw(ctx_.region);
   }
 
-  void find_projected_smooth_factors_with_symmetry(MutableSpan<float> r_point_smooth_factors)
+  void find_projected_smooth_factors_with_symmetry(MutableSpan<float> r_point_smooth_factors) const
   {
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_->symmetry));
@@ -129,14 +129,14 @@ struct SmoothOperationExecutor {
   }
 
   void find_projected_smooth_factors(const float4x4 &brush_transform,
-                                     MutableSpan<float> r_point_smooth_factors)
+                                     MutableSpan<float> r_point_smooth_factors) const
   {
     const float4x4 brush_transform_inv = math::invert(brush_transform);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -156,7 +156,7 @@ struct SmoothOperationExecutor {
 
             const float dist_to_brush_re = std::sqrt(dist_to_brush_sq_re);
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, dist_to_brush_re, brush_radius_re);
+                *brush_, dist_to_brush_re, brush_radius_re);
             /* Used to make the brush easier to use. Otherwise a strength of 1 would be way too
              * large. */
             const float weight_factor = 0.1f;
@@ -173,7 +173,7 @@ struct SmoothOperationExecutor {
     float3 brush_pos_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_pos_wo);
@@ -191,7 +191,7 @@ struct SmoothOperationExecutor {
 
   void find_spherical_smooth_factors(const float3 &brush_pos_cu,
                                      const float brush_radius_cu,
-                                     MutableSpan<float> r_point_smooth_factors)
+                                     MutableSpan<float> r_point_smooth_factors) const
   {
     const float brush_radius_sq_cu = pow2f(brush_radius_cu);
     const bke::crazyspace::GeometryDeformation deformation =
@@ -210,7 +210,7 @@ struct SmoothOperationExecutor {
 
             const float dist_to_brush_cu = std::sqrt(dist_to_brush_sq_cu);
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, dist_to_brush_cu, brush_radius_cu);
+                *brush_, dist_to_brush_cu, brush_radius_cu);
             /* Used to make the brush easier to use. Otherwise a strength of 1 would be way too
              * large. */
             const float weight_factor = 0.1f;

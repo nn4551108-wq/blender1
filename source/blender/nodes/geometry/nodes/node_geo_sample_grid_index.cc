@@ -30,9 +30,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   const eNodeSocketDatatype data_type = eNodeSocketDatatype(node->custom1);
 
   b.add_input(data_type, "Grid"_ustr).hide_value().structure_type(StructureType::Grid);
-  auto &x = b.add_input<decl::Int>("X"_ustr).structure_type(StructureType::Dynamic);
-  auto &y = b.add_input<decl::Int>("Y"_ustr).structure_type(StructureType::Dynamic);
-  auto &z = b.add_input<decl::Int>("Z"_ustr).structure_type(StructureType::Dynamic);
+  const auto &x = b.add_input<decl::Int>("X"_ustr).structure_type(StructureType::Dynamic);
+  const auto &y = b.add_input<decl::Int>("Y"_ustr).structure_type(StructureType::Dynamic);
+  const auto &z = b.add_input<decl::Int>("Z"_ustr).structure_type(StructureType::Dynamic);
 
   const std::array<int, 3> dynamic_inputs = {x.index(), y.index(), z.index()};
   b.add_output(data_type, "Value"_ustr)
@@ -117,13 +117,13 @@ class SampleGridIndexFunction : public mf::MultiFunction {
 
     const std::optional<eNodeSocketDatatype> data_type = bke::grid_type_to_socket_type(
         grid_->grid_type());
-    const CPPType *cpp_type = bke::socket_type_to_geo_nodes_base_cpp_type(*data_type);
+    const CPPType &cpp_type = *bke::socket_type_to_geo_nodes_base_cpp_type(*data_type);
     mf::SignatureBuilder builder{"Sample Grid Index", signature_};
     builder.single_input<int>("X");
     builder.single_input<int>("Y");
     builder.single_input<int>("Z");
-    builder.single_output("Value", *cpp_type);
-    this->set_signature(&signature_);
+    builder.single_output("Value", cpp_type);
+    this->set_signature(signature_);
 
     grid_base_ = &grid_->grid(tree_token_);
     grid_type_ = grid_->grid_type();
@@ -196,7 +196,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleGridIndex"_ustr, GEO_NODE_SAMPLE_GRID_INDEX);
+  geo_node_type_base(ntype, "GeometryNodeSampleGridIndex"_ustr, GEO_NODE_SAMPLE_GRID_INDEX);
   ntype.ui_name = "Sample Grid Index";
   ntype.ui_description = "Retrieve volume grid values at specific voxels";
   ntype.enum_name_legacy = "SAMPLE_GRID_INDEX";

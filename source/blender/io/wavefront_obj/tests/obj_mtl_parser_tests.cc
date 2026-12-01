@@ -20,7 +20,7 @@ namespace blender::io::obj {
 
 class OBJMTLParserTest : public bke::BlenderGTestBase {
  public:
-  void check_string(const char *text, const MTLMaterial *expect, size_t expect_count)
+  void check_string(const char *text, const MTLMaterial *expect, size_t expect_count) const
   {
     BKE_tempdir_init(nullptr);
     std::string tmp_dir = BKE_tempdir_base();
@@ -34,7 +34,7 @@ class OBJMTLParserTest : public bke::BlenderGTestBase {
 
     BLI_delete(tmp_file_path.c_str(), false, false);
   }
-  void check(const char *file, const MTLMaterial *expect, size_t expect_count)
+  void check(const char *file, const MTLMaterial *expect, size_t expect_count) const
   {
     std::string obj_dir = tests::flags_test_asset_dir() +
                           (SEP_STR "io_tests" SEP_STR "obj" SEP_STR);
@@ -43,7 +43,7 @@ class OBJMTLParserTest : public bke::BlenderGTestBase {
   void check_impl(StringRefNull mtl_file_path,
                   StringRefNull file_dir,
                   const MTLMaterial *expect,
-                  size_t expect_count)
+                  size_t expect_count) const
   {
     MTLParser parser(mtl_file_path, file_dir + "dummy.obj");
     Map<std::string, std::unique_ptr<MTLMaterial>> materials;

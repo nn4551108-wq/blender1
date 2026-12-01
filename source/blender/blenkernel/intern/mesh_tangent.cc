@@ -35,29 +35,29 @@ struct MeshToTangentQuadsTris {
   Span<float2> uv_map;
   MutableSpan<float4> tangents;
 
-  uint GetNumFaces()
+  uint GetNumFaces() const
   {
     return uint(this->faces.size());
   }
 
-  uint GetNumVerticesOfFace(const uint face_num)
+  uint GetNumVerticesOfFace(const uint face_num) const
   {
     return uint(this->faces[face_num].size());
   }
 
-  mikk::float3 GetPosition(const uint face_num, const uint vert_num)
+  mikk::float3 GetPosition(const uint face_num, const uint vert_num) const
   {
     const uint loop_idx = uint(this->faces[face_num].start()) + vert_num;
     return mikk::float3(this->positions[this->corner_verts[loop_idx]]);
   }
 
-  mikk::float3 GetTexCoord(const uint face_num, const uint vert_num)
+  mikk::float3 GetTexCoord(const uint face_num, const uint vert_num) const
   {
     const float *uv = this->uv_map[uint(this->faces[face_num].start()) + vert_num];
     return mikk::float3(uv[0], uv[1], 1.0f);
   }
 
-  mikk::float3 GetNormal(const uint face_num, const uint vert_num)
+  mikk::float3 GetNormal(const uint face_num, const uint vert_num) const
   {
     return mikk::float3(this->corner_normals[uint(this->faces[face_num].start()) + vert_num]);
   }
@@ -211,7 +211,7 @@ struct SGLSLMeshToTangent {
     }
     const float *l_orco = this->orco[this->corner_verts[loop_index]];
     float u, v;
-    map_to_sphere(&u, &v, l_orco[0], l_orco[1], l_orco[2]);
+    map_to_sphere(&u, v, l_orco[0], l_orco[1], l_orco[2]);
     return mikk::float3(u, v, 1.0f);
   }
 

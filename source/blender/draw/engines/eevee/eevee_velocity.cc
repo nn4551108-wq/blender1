@@ -46,8 +46,8 @@ void VelocityModule::init()
       !inst_.motion_blur.postfx_enabled())
   {
     /* No motion blur and the vector pass was requested. Do the steps sync here. */
-    const Scene *scene = inst_.scene;
-    float initial_time = scene->r.cfra + scene->r.subframe;
+    const Scene &scene = *inst_.scene;
+    float initial_time = scene.r.cfra + scene.r.subframe;
     step_sync(STEP_PREVIOUS, initial_time - 1.0f);
     step_sync(STEP_NEXT, initial_time + 1.0f);
     /* Let the main sync loop handle the current step. */
@@ -63,12 +63,12 @@ void VelocityModule::init()
 /* Similar to Instance::object_sync, but only syncs velocity. */
 static void step_object_sync_render(Instance &inst, ObjectRef &ob_ref)
 {
-  Object *ob = ob_ref.object;
+  const Object &ob = *ob_ref.object;
 
-  const bool is_velocity_type = ELEM(ob->type, OB_CURVES, OB_MESH, OB_POINTCLOUD);
+  const bool is_velocity_type = ELEM(ob.type, OB_CURVES, OB_MESH, OB_POINTCLOUD);
   const int ob_visibility = DRW_object_visibility_in_active_context(ob);
   const bool partsys_is_visible = (ob_visibility & OB_VISIBLE_PARTICLES) != 0 &&
-                                  (ob->type == OB_MESH);
+                                  (ob.type == OB_MESH);
   const bool object_is_visible = DRW_object_is_renderable(ob) &&
                                  (ob_visibility & OB_VISIBLE_SELF) != 0;
 
@@ -100,10 +100,11 @@ void VelocityModule::step_sync(eVelocityStep step, float time)
   object_steps_usage[step_] = 0;
   step_camera_sync();
 
-  DRW_render_object_iter(
-      inst_.render, inst_.depsgraph, [&](draw::ObjectRef &ob_ref, RenderEngine *, Depsgraph *) {
-        step_object_sync_render(inst_, ob_ref);
-      });
+  DRW_render_object_iter(inst_.render,
+                         inst_.depsgraph,
+                         [&](draw::ObjectRef &ob_ref, const RenderEngine *, const Depsgraph *) {
+                           step_object_sync_render(inst_, ob_ref);
+                         });
 
   geometry_steps_fill();
 }
@@ -128,7 +129,7 @@ bool VelocityModule::step_object_sync(const ObjectHandle &ob_handle,
                     (ob_handle.recalc & ID_RECALC_TRANSFORM);
   /* NOTE: Fragile. This will only work with 1 frame of lag since we can't record every geometry
    * just in case there might be an update the next frame. */
-  bool has_deform = object_is_deform(ob_handle.object) || (ob_handle.recalc & ID_RECALC_GEOMETRY);
+  bool has_deform = object_is_deform(*ob_handle.object) || (ob_handle.recalc & ID_RECALC_GEOMETRY);
 
   if (!has_motion && !has_deform) {
     return false;
@@ -145,18 +146,18 @@ bool VelocityModule::step_object_sync(const ObjectHandle &ob_handle,
       VelocityGeometryData data;
       if (hair_particle) {
         data.pos_buf = draw::hair_pos_buffer_get(
-            inst_.scene, ob_handle.object, &hair_particle->psys, &hair_particle->md);
+            *inst_.scene, *ob_handle.object, hair_particle->psys, &hair_particle->md);
         return data;
       }
       switch (ob_handle.object->type) {
         case OB_CURVES:
-          data.pos_buf = draw::curves_pos_buffer_get(ob_handle.object);
+          data.pos_buf = draw::curves_pos_buffer_get(*ob_handle.object);
           break;
         case OB_POINTCLOUD:
-          data.pos_buf = DRW_pointcloud_position_and_radius_buffer_get(ob_handle.object);
+          data.pos_buf = DRW_pointcloud_position_and_radius_buffer_get(*ob_handle.object);
           break;
         case OB_MESH:
-          data.pos_buf = DRW_cache_mesh_surface_get(ob_handle.object)->gpu_batch();
+          data.pos_buf = DRW_cache_mesh_surface_get(*ob_handle.object)->gpu_batch();
           break;
         default:
           break;
@@ -240,11 +241,11 @@ void VelocityModule::geometry_steps_fill()
 {
   uint dst_ofs = 0;
   for (VelocityGeometryData &geom : geometry_map.values()) {
-    gpu::VertBuf *pos_buf = geom.pos_buf_get();
+    const gpu::VertBuf *pos_buf = geom.pos_buf_get();
     if (!pos_buf) {
       continue;
     }
-    uint src_len = GPU_vertbuf_get_vertex_len(pos_buf);
+    uint src_len = GPU_vertbuf_get_vertex_len(*pos_buf);
     geom.len = src_len;
     geom.ofs = dst_ofs;
     dst_ofs += src_len;
@@ -277,19 +278,19 @@ void VelocityModule::geometry_steps_fill()
     if (!pos_buf || geom.len == 0) {
       continue;
     }
-    const GPUVertFormat *format = GPU_vertbuf_get_format(pos_buf);
-    if (format->stride == 16) {
-      GPU_storagebuf_copy_sub_from_vertbuf(*geometry_steps[step_],
+    const GPUVertFormat &format = GPU_vertbuf_get_format(*pos_buf);
+    if (format.stride == 16) {
+      GPU_storagebuf_copy_sub_from_vertbuf(**geometry_steps[step_],
                                            pos_buf,
                                            geom.ofs * sizeof(float4),
                                            0,
                                            geom.len * sizeof(float4));
     }
     else {
-      BLI_assert(format->stride % 4 == 0);
+      BLI_assert(format.stride % 4 == 0);
       copy_ps.bind_ssbo("in_buf", pos_buf);
       copy_ps.push_constant("start_offset", geom.ofs);
-      copy_ps.push_constant("vertex_stride", int(format->stride / 4));
+      copy_ps.push_constant("vertex_stride", int(format.stride / 4));
       copy_ps.push_constant("vertex_count", geom.len);
       uint group_len_x = divide_ceil_u(geom.len, VERTEX_COPY_GROUP_SIZE);
       uint verts_per_thread = divide_ceil_u(group_len_x, GPU_max_work_group_count(0));
@@ -373,7 +374,7 @@ void VelocityModule::end_sync()
     }
   }
 
-  for (auto &key : deleted_obj) {
+  for (const auto &key : deleted_obj) {
     velocity_map.remove(key);
   }
 
@@ -387,10 +388,10 @@ void VelocityModule::end_sync()
       /* Current geometry step will be copied at the end of the frame.
        * Thus vel.geo.len[STEP_CURRENT] is not yet valid and the current length is manually
        * retrieved. */
-      gpu::VertBuf *pos_buf =
+      const gpu::VertBuf *pos_buf =
           geometry_map.lookup_default(vel.id, VelocityGeometryData()).pos_buf_get();
       vel.geo.do_deform = pos_buf != nullptr &&
-                          (vel.geo.len[STEP_PREVIOUS] == GPU_vertbuf_get_vertex_len(pos_buf));
+                          (vel.geo.len[STEP_PREVIOUS] == GPU_vertbuf_get_vertex_len(*pos_buf));
     }
     else {
       vel.geo.do_deform = (vel.geo.len[STEP_CURRENT] != 0) &&
@@ -418,7 +419,7 @@ bool VelocityModule::object_has_velocity(const Object *ob)
   const bool has_rigidbody = (rbo && (rbo->type == RBO_TYPE_ACTIVE));
   /* For now we assume dupli objects are moving. */
   const bool is_dupli = (ob->base_flag & BASE_FROM_DUPLI) != 0;
-  const bool object_moves = is_dupli || has_rigidbody || BKE_object_moves_in_time(ob, true);
+  const bool object_moves = is_dupli || has_rigidbody || BKE_object_moves_in_time(*ob, true);
 #else
   UNUSED_VARS(ob);
   /* BKE_object_moves_in_time does not work in some cases.
@@ -428,12 +429,12 @@ bool VelocityModule::object_has_velocity(const Object *ob)
   return object_moves;
 }
 
-bool VelocityModule::object_is_deform(const Object *ob)
+bool VelocityModule::object_is_deform(const Object &ob) const
 {
-  RigidBodyOb *rbo = ob->rigidbody_object;
+  const RigidBodyOb *rbo = ob.rigidbody_object;
   /* Active rigidbody objects only, as only those are affected by sim. */
   const bool has_rigidbody = (rbo && (rbo->type == RBO_TYPE_ACTIVE));
-  const bool is_deform = BKE_object_is_deform_modified(inst_.scene, const_cast<Object *>(ob)) ||
+  const bool is_deform = BKE_object_is_deform_modified(inst_.scene, const_cast<Object *>(&ob)) ||
                          (has_rigidbody && (rbo->flag & RBO_FLAG_USE_DEFORM) != 0);
 
   return is_deform;

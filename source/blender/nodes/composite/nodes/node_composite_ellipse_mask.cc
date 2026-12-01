@@ -126,32 +126,32 @@ class EllipseMaskOperation : public NodeOperation {
 
   void execute_gpu()
   {
-    gpu::Shader *shader = context().get_shader(get_shader_name());
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *context().get_shader(get_shader_name());
+    GPU_shader_bind(&shader);
 
     const Domain domain = compute_domain();
 
     GPU_shader_uniform_2iv(shader, "display_size", domain.display_size);
     GPU_shader_uniform_2iv(shader, "data_offset", domain.data_offset);
 
-    GPU_shader_uniform_2fv(shader, "location", get_location());
-    GPU_shader_uniform_2fv(shader, "radius", get_size() / 2.0f);
-    GPU_shader_uniform_1f(shader, "cos_angle", std::cos(get_angle()));
-    GPU_shader_uniform_1f(shader, "sin_angle", std::sin(get_angle()));
+    GPU_shader_uniform_2fv(&shader, "location", get_location());
+    GPU_shader_uniform_2fv(&shader, "radius", get_size() / 2.0f);
+    GPU_shader_uniform_1f(&shader, "cos_angle", std::cos(get_angle()));
+    GPU_shader_uniform_1f(&shader, "sin_angle", std::sin(get_angle()));
 
     const Result &input_mask = get_input("Mask");
-    gpu::Texture *base_mask_texture = input_mask.bind_as_texture_or_single_value(shader,
+    gpu::Texture *base_mask_texture = input_mask.bind_as_texture_or_single_value(&shader,
                                                                                  "base_mask_tx");
 
     const Result &value = get_input("Value");
-    gpu::Texture *value_mask_texture = value.bind_as_texture_or_single_value(shader,
+    gpu::Texture *value_mask_texture = value.bind_as_texture_or_single_value(&shader,
                                                                              "mask_value_tx");
 
     Result &output_mask = get_result("Mask");
     output_mask.allocate_texture(domain);
-    output_mask.bind_as_image(shader, "output_mask_img");
+    output_mask.bind_as_image(&shader, "output_mask_img");
 
-    compute_dispatch_threads_at_least(shader, domain.data_size);
+    compute_dispatch_threads_at_least(&shader, domain.data_size);
 
     input_mask.unbind_as_texture_or_single_value(base_mask_texture);
     value.unbind_as_texture_or_single_value(value_mask_texture);
@@ -159,7 +159,7 @@ class EllipseMaskOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  const char *get_shader_name()
+  const char *get_shader_name() const
   {
     switch (this->get_operation()) {
       case CMP_NODE_MASKTYPE_ADD:
@@ -220,22 +220,22 @@ class EllipseMaskOperation : public NodeOperation {
     return get_input("Mask").domain();
   }
 
-  float2 get_location()
+  float2 get_location() const
   {
     return this->get_input("Position").get_single_value_default<float2>();
   }
 
-  float2 get_size()
+  float2 get_size() const
   {
     return math::max(float2(0.0f), this->get_input("Size").get_single_value_default<float2>());
   }
 
-  float get_angle()
+  float get_angle() const
   {
     return this->get_input("Rotation").get_single_value_default<float>();
   }
 
-  CMPNodeMaskType get_operation()
+  CMPNodeMaskType get_operation() const
   {
     return CMPNodeMaskType(
         this->get_input("Operation").get_single_value_default<MenuValue>().value);
@@ -251,7 +251,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeEllipseMask"_ustr, CMP_NODE_MASK_ELLIPSE);
+  cmp_node_type_base(ntype, "CompositorNodeEllipseMask"_ustr, CMP_NODE_MASK_ELLIPSE);
   ntype.ui_name = "Ellipse Mask";
   ntype.ui_description =
       "Create elliptical mask suitable for use as a simple matte or vignette mask";

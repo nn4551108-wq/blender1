@@ -19,24 +19,24 @@
 
 namespace blender::ed::transform {
 
-eSnapMode snapCurve(SnapObjectContext *sctx, const Object *ob_eval, const float4x4 &obmat)
+eSnapMode snapCurve(SnapObjectContext &sctx, const Object *ob_eval, const float4x4 &obmat)
 {
   bool has_snap = false;
 
   /* Only vertex snapping mode (eg control points and handles) supported for now. */
-  if ((sctx->runtime.snap_to_flag & SCE_SNAP_TO_POINT) == 0) {
+  if ((sctx.runtime.snap_to_flag & SCE_SNAP_TO_POINT) == 0) {
     return SCE_SNAP_TO_NONE;
   }
 
-  Curve *cu = id_cast<Curve *>(ob_eval->data);
+  const Curve *cu = id_cast<Curve *>(ob_eval->data);
 
   SnapData nearest2d(sctx, obmat);
 
-  const bool use_obedit = BKE_object_is_in_editmode(ob_eval);
+  const bool use_obedit = BKE_object_is_in_editmode(*ob_eval);
 
   if (use_obedit == false) {
     /* Test BoundBox. */
-    std::optional<Bounds<float3>> bounds = BKE_curve_minmax(cu, true);
+    std::optional<Bounds<float3>> bounds = BKE_curve_minmax(*cu, true);
     if (bounds && !nearest2d.snap_boundbox(bounds->min, bounds->max)) {
       return SCE_SNAP_TO_NONE;
     }
@@ -44,10 +44,10 @@ eSnapMode snapCurve(SnapObjectContext *sctx, const Object *ob_eval, const float4
 
   nearest2d.clip_planes_enable(sctx, ob_eval, true);
 
-  bool skip_selected = (sctx->runtime.params.snap_target_select & SCE_SNAP_TARGET_NOT_SELECTED) !=
+  bool skip_selected = (sctx.runtime.params.snap_target_select & SCE_SNAP_TARGET_NOT_SELECTED) !=
                        0;
 
-  for (Nurb &nu : use_obedit ? cu->editnurb->nurbs : cu->nurb) {
+  for (const Nurb &nu : use_obedit ? cu->editnurb->nurbs : cu->nurb) {
     if (nu.bezt) {
       for (int u : IndexRange(nu.pntsu)) {
         if (use_obedit) {

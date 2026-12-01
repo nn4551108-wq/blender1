@@ -167,7 +167,7 @@ void PyC_List_Fill(PyObject *list, PyObject *value);
  * \param r_coerce: must reference a pointer set to NULL.
  */
 [[nodiscard]] const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str,
-                                                    Py_ssize_t *r_size,
+                                                    Py_ssize_t &r_size,
                                                     PyObject **r_coerce);
 
 /**
@@ -253,16 +253,16 @@ struct PyC_FlagSet {
 [[nodiscard]] PyObject *PyC_FlagSet_AsString(const PyC_FlagSet *item);
 [[nodiscard]] int PyC_FlagSet_ValueFromID_int(const PyC_FlagSet *item,
                                               const char *identifier,
-                                              int *r_value);
+                                              int &r_value);
 [[nodiscard]] int PyC_FlagSet_ValueFromID(const PyC_FlagSet *item,
                                           const char *identifier,
-                                          int *r_value,
+                                          int &r_value,
                                           const char *error_prefix);
 [[nodiscard]] int PyC_FlagSet_ToBitfield(const PyC_FlagSet *items,
                                          PyObject *value,
-                                         int *r_value,
+                                         int &r_value,
                                          const char *error_prefix);
-[[nodiscard]] PyObject *PyC_FlagSet_FromBitfield(PyC_FlagSet *items, int flag);
+[[nodiscard]] PyObject *PyC_FlagSet_FromBitfield(const PyC_FlagSet *items, int flag);
 
 /**
  * \return success
@@ -297,7 +297,7 @@ struct PyC_FlagSet {
                                                        const char *expr,
                                                        const char *filename,
                                                        char **r_value,
-                                                       size_t *r_value_size) ATTR_NONNULL(2, 3, 4);
+                                                       size_t &r_value_size) ATTR_NONNULL(2, 3, 4);
 [[nodiscard]] bool PyC_RunString_AsStringOrNone(const char **imports,
                                                 const char *expr,
                                                 const char *filename,
@@ -539,6 +539,6 @@ struct PyC_StringEnum {
  * \return A new `memoryview` reference, or null with an exception set on failure.
  * `info->buf` is freed even when the function returns null.
  */
-[[nodiscard]] PyObject *PyC_MemoryView_FromBufferOwned(const Py_buffer *info);
+[[nodiscard]] PyObject *PyC_MemoryView_FromBufferOwned(const Py_buffer &info);
 
 }  // namespace blender

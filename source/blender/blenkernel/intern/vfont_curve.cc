@@ -59,18 +59,18 @@ static void mid_v2v2(float a[2], float b[2])
   a[1] = b[1] = (a[1] * 0.5) + (b[1] * 0.5f);
 }
 
-static float vfont_metrics_ascent(const VFontData_Metrics *metrics)
+static float vfont_metrics_ascent(const VFontData_Metrics &metrics)
 {
-  return metrics->ascend_ratio * metrics->em_ratio;
+  return metrics.ascend_ratio * metrics.em_ratio;
 }
-static float vfont_metrics_descent(const VFontData_Metrics *metrics)
+static float vfont_metrics_descent(const VFontData_Metrics &metrics)
 {
-  return metrics->em_ratio - vfont_metrics_ascent(metrics);
+  return metrics.em_ratio - vfont_metrics_ascent(metrics);
 }
 
-static VFont *vfont_from_charinfo(const Curve &cu, const CharInfo *info)
+static VFont *vfont_from_charinfo(const Curve &cu, const CharInfo &info)
 {
-  switch (int(info->flag & (CU_CHINFO_BOLD | CU_CHINFO_ITALIC))) {
+  switch (int(info.flag & (CU_CHINFO_BOLD | CU_CHINFO_ITALIC))) {
     case CU_CHINFO_BOLD:
       return cu.vfontb ? cu.vfontb : cu.vfont;
     case CU_CHINFO_ITALIC:
@@ -101,7 +101,7 @@ static VFontData *vfont_data_ensure(VFont *vfont)
       return vfont->data;
     }
 
-    BKE_vfont_data_ensure(vfont);
+    BKE_vfont_data_ensure(*vfont);
 
     BLI_rw_mutex_unlock(&vfont_rwlock);
   }
@@ -115,9 +115,9 @@ static VFontData *vfont_data_ensure(VFont *vfont)
  * \note Even when characters are known to exist, locking is needed
  * as the hash-table may be added to (and resized) by another thread.
  */
-static bool vfont_char_find_no_lock(const VFontData *vfd, char32_t charcode, VChar **r_che)
+static bool vfont_char_find_no_lock(const VFontData &vfd, char32_t charcode, VChar **r_che)
 {
-  if (VChar **che_p = vfd->characters->lookup_ptr(charcode)) {
+  if (VChar **che_p = vfd.characters->lookup_ptr(charcode)) {
     *r_che = *che_p;
     return true;
   }
@@ -125,7 +125,7 @@ static bool vfont_char_find_no_lock(const VFontData *vfd, char32_t charcode, VCh
   return false;
 }
 
-static bool vfont_char_find(const VFontData *vfd, char32_t charcode, VChar **r_che)
+static bool vfont_char_find(const VFontData &vfd, char32_t charcode, VChar **r_che)
 {
   BLI_rw_mutex_lock(&vfont_rwlock, THREAD_LOCK_READ);
   bool che_found = vfont_char_find_no_lock(vfd, charcode, r_che);
@@ -143,7 +143,7 @@ static VChar *vfont_char_ensure(VFont *vfont, char32_t charcode)
 {
   VChar *che;
   if (vfont && vfont->data) {
-    VFontData *vfd = vfont->data;
+    const VFontData &vfd = *vfont->data;
     bool che_found = vfont_char_find(vfd, charcode, &che);
 
     /* The character wasn't in the current curve base so load it. */
@@ -198,16 +198,16 @@ struct VCharPlaceHolder {
  * Return a "placeholder" character, used for the glyph not found symbol,
  * used when the font can't be loaded or it doesn't contain the requested glyph.
  */
-static VChar *vfont_placeholder_ensure(VCharPlaceHolder &che_placeholder, char32_t charcode)
+static VChar &vfont_placeholder_ensure(VCharPlaceHolder &che_placeholder, char32_t charcode)
 {
   const int che_index = (charcode == ' ') ? 0 : 1;
 
   if (!che_placeholder.initialized) {
-    const VFontData_Metrics *metrics = che_placeholder.metrics;
+    const VFontData_Metrics &metrics = *che_placeholder.metrics;
 
     const float ascent = vfont_metrics_ascent(metrics);
 
-    const float line_width = 0.05 * metrics->em_ratio;
+    const float line_width = 0.05 * metrics.em_ratio;
 
     /* The rectangle size within the available bounds. */
     const float2 size_factor = {
@@ -221,24 +221,24 @@ static VChar *vfont_placeholder_ensure(VCharPlaceHolder &che_placeholder, char32
 
     /* Space - approximately en width. */
     che = &che_placeholder.data.che[0];
-    che->width = 0.5f * metrics->em_ratio;
+    che->width = 0.5f * metrics.em_ratio;
 
     /* Hollow rectangle - approximately en width. */
     che = &che_placeholder.data.che[1];
-    che->width = 0.5f * metrics->em_ratio;
+    che->width = 0.5f * metrics.em_ratio;
 
     for (int nu_index = 0; nu_index < ARRAY_SIZE(che_placeholder.data.nu); nu_index++) {
-      Nurb *nu = &che_placeholder.data.nu[nu_index];
-      BLI_addtail(&che->nurbsbase, nu);
+      Nurb &nu = che_placeholder.data.nu[nu_index];
+      BLI_addtail(&che->nurbsbase, &nu);
 
       /* In this case poly makes more sense, follow the convention for others. */
-      nu->type = CU_BEZIER;
-      nu->resolu = 8;
+      nu.type = CU_BEZIER;
+      nu.resolu = 8;
 
-      nu->bezt = &che_placeholder.data.bezt[nu_index][0];
-      nu->pntsu = 4;
-      nu->pntsv = 1;
-      nu->flagu |= CU_NURB_CYCLIC;
+      nu.bezt = &che_placeholder.data.bezt[nu_index][0];
+      nu.pntsu = 4;
+      nu.pntsv = 1;
+      nu.flagu |= CU_NURB_CYCLIC;
 
       rctf bounds;
       bounds.xmin = (che->width * size_factor_margin_y);
@@ -254,30 +254,30 @@ static VChar *vfont_placeholder_ensure(VCharPlaceHolder &che_placeholder, char32
       }
 
       if (nu_index == 0) {
-        ARRAY_SET_ITEMS(nu->bezt[0].vec[1], bounds.xmin, bounds.ymin);
-        ARRAY_SET_ITEMS(nu->bezt[1].vec[1], bounds.xmin, bounds.ymax);
-        ARRAY_SET_ITEMS(nu->bezt[2].vec[1], bounds.xmax, bounds.ymax);
-        ARRAY_SET_ITEMS(nu->bezt[3].vec[1], bounds.xmax, bounds.ymin);
+        ARRAY_SET_ITEMS(nu.bezt[0].vec[1], bounds.xmin, bounds.ymin);
+        ARRAY_SET_ITEMS(nu.bezt[1].vec[1], bounds.xmin, bounds.ymax);
+        ARRAY_SET_ITEMS(nu.bezt[2].vec[1], bounds.xmax, bounds.ymax);
+        ARRAY_SET_ITEMS(nu.bezt[3].vec[1], bounds.xmax, bounds.ymin);
       }
       else {
         /* Holes are meant to use reverse winding, while not essential for Blender.
          * Do this for the sake of correctness. */
-        ARRAY_SET_ITEMS(nu->bezt[3].vec[1], bounds.xmin, bounds.ymin);
-        ARRAY_SET_ITEMS(nu->bezt[2].vec[1], bounds.xmin, bounds.ymax);
-        ARRAY_SET_ITEMS(nu->bezt[1].vec[1], bounds.xmax, bounds.ymax);
-        ARRAY_SET_ITEMS(nu->bezt[0].vec[1], bounds.xmax, bounds.ymin);
+        ARRAY_SET_ITEMS(nu.bezt[3].vec[1], bounds.xmin, bounds.ymin);
+        ARRAY_SET_ITEMS(nu.bezt[2].vec[1], bounds.xmin, bounds.ymax);
+        ARRAY_SET_ITEMS(nu.bezt[1].vec[1], bounds.xmax, bounds.ymax);
+        ARRAY_SET_ITEMS(nu.bezt[0].vec[1], bounds.xmax, bounds.ymin);
       }
 
       for (int bezt_index = 0; bezt_index < 4; bezt_index++) {
-        BezTriple *bezt = &nu->bezt[bezt_index];
-        bezt->radius = 1.0;
-        bezt->h1 = HD_VECT;
-        bezt->h2 = HD_VECT;
+        BezTriple &bezt = nu.bezt[bezt_index];
+        bezt.radius = 1.0;
+        bezt.h1 = HD_VECT;
+        bezt.h2 = HD_VECT;
       }
     }
     che_placeholder.initialized = true;
   }
-  return &che_placeholder.data.che[che_index];
+  return che_placeholder.data.che[che_index];
 }
 
 /**
@@ -293,10 +293,10 @@ static VChar *vfont_char_find_or_placeholder(const VFontData *vfd,
   if (vfd) {
     /* While the characters are known to exist, locking is needed
      * as the hash-table may be added to (and resized) by another thread. */
-    vfont_char_find(vfd, charcode, &che);
+    vfont_char_find(*vfd, charcode, &che);
   }
   if (che == nullptr) [[unlikely]] {
-    che = vfont_placeholder_ensure(che_placeholder, charcode);
+    che = &vfont_placeholder_ensure(che_placeholder, charcode);
   }
   return che;
 }
@@ -315,9 +315,9 @@ static VChar *vfont_char_find_or_placeholder(const VFontData *vfd,
  * \return The shape used for the underline which may be passed in
  * as the `ul_prev_nu` in future calls to this function.
  */
-static Nurb *build_underline(const Curve &cu,
+static Nurb &build_underline(const Curve &cu,
                              ListBaseT<Nurb> *nubase,
-                             const rctf *rect,
+                             const rctf &rect,
                              const float yofs,
                              const float rotate,
                              const int charidx,
@@ -344,10 +344,10 @@ static Nurb *build_underline(const Curve &cu,
 
   bp = MEM_new_array_zeroed<BPoint>(4, "underline_bp");
 
-  copy_v4_fl4(bp[0].vec, rect->xmin, (rect->ymax + yofs), 0.0f, 1.0f);
-  copy_v4_fl4(bp[1].vec, rect->xmax, (rect->ymax + yofs), 0.0f, 1.0f);
-  copy_v4_fl4(bp[2].vec, rect->xmax, (rect->ymin + yofs), 0.0f, 1.0f);
-  copy_v4_fl4(bp[3].vec, rect->xmin, (rect->ymin + yofs), 0.0f, 1.0f);
+  copy_v4_fl4(bp[0].vec, rect.xmin, (rect.ymax + yofs), 0.0f, 1.0f);
+  copy_v4_fl4(bp[1].vec, rect.xmax, (rect.ymax + yofs), 0.0f, 1.0f);
+  copy_v4_fl4(bp[2].vec, rect.xmax, (rect.ymin + yofs), 0.0f, 1.0f);
+  copy_v4_fl4(bp[3].vec, rect.xmin, (rect.ymin + yofs), 0.0f, 1.0f);
 
   /* Used by curve extrusion. */
   bp[0].radius = bp[1].radius = bp[2].radius = bp[3].radius = 1.0f;
@@ -362,11 +362,11 @@ static Nurb *build_underline(const Curve &cu,
     for (int i = nu->pntsu; i > 0; i--) {
       float *fp = bp->vec;
 
-      float x = fp[0] - rect->xmin;
-      float y = fp[1] - rect->ymin;
+      float x = fp[0] - rect.xmin;
+      float y = fp[1] - rect.ymin;
 
-      fp[0] = (+co * x + si * y) + rect->xmin;
-      fp[1] = (-si * x + co * y) + rect->ymin;
+      fp[0] = (+co * x + si * y) + rect.xmin;
+      fp[1] = (-si * x + co * y) + rect.ymin;
 
       bp++;
     }
@@ -386,7 +386,7 @@ static Nurb *build_underline(const Curve &cu,
     mid_v2v2(bp_prev[2].vec, bp[3].vec); /* Upper line. */
   }
 
-  return nu;
+  return *nu;
 }
 
 static void vfont_char_build_impl(const Curve &cu,
@@ -506,7 +506,7 @@ static void vfont_char_build_impl(const Curve &cu,
 void BKE_vfont_char_build(const Curve &cu,
                           ListBaseT<Nurb> *nubase,
                           uint charcode,
-                          const CharInfo *info,
+                          const CharInfo &info,
                           const bool is_smallcaps,
                           const float2 &offset,
                           float rotate,
@@ -517,7 +517,7 @@ void BKE_vfont_char_build(const Curve &cu,
   if (!vfd) {
     return;
   }
-  VChar *che = nullptr;
+  const VChar *che = nullptr;
   /* C0 control characters should not generate geometry. */
   if (charcode >= 32) {
     VCharPlaceHolder che_placeholder = {
@@ -525,10 +525,10 @@ void BKE_vfont_char_build(const Curve &cu,
     };
     che = vfont_char_find_or_placeholder(vfd, charcode, che_placeholder);
   }
-  vfont_char_build_impl(cu, nubase, che, info, is_smallcaps, offset, rotate, charidx, fsize);
+  vfont_char_build_impl(cu, nubase, che, &info, is_smallcaps, offset, rotate, charidx, fsize);
 }
 
-static float vfont_char_width(const Curve &cu, VChar *che, const bool is_smallcaps)
+static float vfont_char_width(const Curve &cu, const VChar *che, const bool is_smallcaps)
 {
   /* The character wasn't found, probably `charcode = 0`, then the width shall be 0 as well. */
   if (che == nullptr) {
@@ -562,12 +562,12 @@ static char32_t vfont_char_apply_smallcaps(char32_t charcode, const bool is_smal
   return charcode;
 }
 
-static void textbox_scale(TextBox *tb_dst, const TextBox *tb_src, float scale)
+static void textbox_scale(TextBox &tb_dst, const TextBox &tb_src, float scale)
 {
-  tb_dst->x = tb_src->x * scale;
-  tb_dst->y = tb_src->y * scale;
-  tb_dst->w = tb_src->w * scale;
-  tb_dst->h = tb_src->h * scale;
+  tb_dst.x = tb_src.x * scale;
+  tb_dst.y = tb_src.y * scale;
+  tb_dst.w = tb_src.w * scale;
+  tb_dst.h = tb_src.h * scale;
 }
 
 /** \} */
@@ -694,23 +694,23 @@ struct VFontInfoContext {
   VFontData *vfd;
 };
 
-static void vfont_info_context_init(VFontInfoContext *vfinfo_ctx, const Curve &cu)
+static void vfont_info_context_init(VFontInfoContext &vfinfo_ctx, const Curve &cu)
 {
-  BLI_assert(!vfinfo_ctx->vfont);
-  BLI_assert(!vfinfo_ctx->vfd);
+  BLI_assert(!vfinfo_ctx.vfont);
+  BLI_assert(!vfinfo_ctx.vfd);
 
-  vfinfo_ctx->vfont = cu.vfont;
-  vfinfo_ctx->vfd = vfont_data_ensure(vfinfo_ctx->vfont);
+  vfinfo_ctx.vfont = cu.vfont;
+  vfinfo_ctx.vfd = vfont_data_ensure(vfinfo_ctx.vfont);
 }
 
-static void vfont_info_context_update(VFontInfoContext *vfinfo_ctx,
+static void vfont_info_context_update(VFontInfoContext &vfinfo_ctx,
                                       const Curve &cu,
-                                      const CharInfo *info)
+                                      const CharInfo &info)
 {
   VFont *vfont = vfont_from_charinfo(cu, info);
-  if (vfinfo_ctx->vfont != vfont) {
-    vfinfo_ctx->vfont = vfont;
-    vfinfo_ctx->vfd = vfont_data_ensure(vfont);
+  if (vfinfo_ctx.vfont != vfont) {
+    vfinfo_ctx.vfont = vfont;
+    vfinfo_ctx.vfd = vfont_data_ensure(vfont);
   }
 }
 
@@ -814,7 +814,7 @@ static bool vfont_to_curve(Object *ob,
 
   /* Set font data */
   VFontInfoContext vfinfo_ctx = {nullptr};
-  vfont_info_context_init(&vfinfo_ctx, cu);
+  vfont_info_context_init(vfinfo_ctx, cu);
 
   /* This must only be used for calculations which apply to all text,
    * for character level queries, values from `vfinfo_ctx` must be updated & used.
@@ -825,7 +825,7 @@ static bool vfont_to_curve(Object *ob,
     metrics = &vfinfo_ctx.vfd->metrics;
   }
   else {
-    BKE_vfontdata_metrics_get_defaults(&_vfont_metrics_default_buf);
+    BKE_vfontdata_metrics_get_defaults(_vfont_metrics_default_buf);
     metrics = &_vfont_metrics_default_buf;
   }
 
@@ -865,7 +865,7 @@ static bool vfont_to_curve(Object *ob,
       MEM_delete(ef->selboxes);
     }
 
-    if (BKE_vfont_select_get(&cu, &selstart, &selend)) {
+    if (BKE_vfont_select_get(cu, selstart, selend)) {
       ef->selboxes_len = (selend - selstart) + 1;
       ef->selboxes = MEM_new_array_zeroed<EditFontSelBox>(ef->selboxes_len, "font selboxes");
     }
@@ -886,7 +886,7 @@ static bool vfont_to_curve(Object *ob,
   linedist = cu.linedist;
 
   curbox = 0;
-  textbox_scale(&tb_scale, &cu.tb[curbox], safe_divide(1.0f, font_size));
+  textbox_scale(tb_scale, cu.tb[curbox], safe_divide(1.0f, font_size));
   const bool use_textbox = (tb_scale.w != 0.0f);
 
   float2 offset{
@@ -936,12 +936,12 @@ static bool vfont_to_curve(Object *ob,
       tb_bounds_for_cursor = MEM_new_array<TextBoxBounds_ForCursor>(size_t(cu.totbox),
                                                                     "TextboxBounds_Cursor");
       for (curbox = 0; curbox < cu.totbox; curbox++) {
-        TextBoxBounds_ForCursor *tb_bounds = &tb_bounds_for_cursor[curbox];
-        tb_bounds->char_index_last = -1;
-        tb_bounds->bounds.xmin = FLT_MAX;
-        tb_bounds->bounds.xmax = -FLT_MAX;
-        tb_bounds->bounds.ymin = FLT_MAX;
-        tb_bounds->bounds.ymax = -FLT_MAX;
+        TextBoxBounds_ForCursor &tb_bounds = tb_bounds_for_cursor[curbox];
+        tb_bounds.char_index_last = -1;
+        tb_bounds.bounds.xmin = FLT_MAX;
+        tb_bounds.bounds.xmax = -FLT_MAX;
+        tb_bounds.bounds.ymin = FLT_MAX;
+        tb_bounds.bounds.ymax = -FLT_MAX;
       }
     }
     curbox = 0;
@@ -964,12 +964,12 @@ static bool vfont_to_curve(Object *ob,
     }
     /* The #vfont_char_apply_smallcaps function can be used from now on. */
 
-    vfont_info_context_update(&vfinfo_ctx, cu, info);
+    vfont_info_context_update(vfinfo_ctx, cu, *info);
 
     if (!ELEM(charcode, '\n', '\0')) {
       che = vfont_char_ensure(vfinfo_ctx.vfont, charcode);
       if (che == nullptr) {
-        che = vfont_placeholder_ensure(che_placeholder, charcode);
+        che = &vfont_placeholder_ensure(che_placeholder, charcode);
       }
     }
     else {
@@ -1077,7 +1077,7 @@ static bool vfont_to_curve(Object *ob,
           curbox++;
           i_textbox_array[curbox] = i + 1;
 
-          textbox_scale(&tb_scale, &cu.tb[curbox], 1.0f / font_size);
+          textbox_scale(tb_scale, cu.tb[curbox], 1.0f / font_size);
 
           offset.y = MARGIN_Y_MIN;
         }
@@ -1129,7 +1129,7 @@ static bool vfont_to_curve(Object *ob,
          * This mirrors the fallback algorithm used by BLF (see #blf_glyph_step)
          * and HarfBuzz when GPOS tables are absent. */
         const float base_center = (offset_x_base + offset.x) * 0.5f;
-        ct->offset.x = base_center - BLI_rctf_cent_x(&che->bounds);
+        ct->offset.x = base_center - BLI_rctf_cent_x(che->bounds);
         ct->offset.y = offset.y;
 
         /* Vertical: reposition above/below marks (follows HarfBuzz `position_mark`). */
@@ -1137,7 +1137,7 @@ static bool vfont_to_curve(Object *ob,
           const float mark_ymin = che->bounds.ymin;
           const float mark_ymax = che->bounds.ymax;
           const float mark_height = mark_ymax - mark_ymin;
-          const float base_mid = BLI_rctf_cent_y(&che_base->bounds);
+          const float base_mid = BLI_rctf_cent_y(che_base->bounds);
           const float mark_mid = (mark_ymin + mark_ymax) * 0.5f;
           /* Gap matches HarfBuzz `y_gap = font->y_scale / 16`. */
           const float y_gap = metrics->em_ratio / 16.0f;
@@ -1280,7 +1280,7 @@ static bool vfont_to_curve(Object *ob,
            * and dividing by `wspace_nr` here would be a divide-by-zero on
            * lines whose only space was consumed by the wrap. */
           if (mem[i] == ' ' && chartransdata[i].do_break == 0) {
-            TempLineInfo *li;
+            const TempLineInfo *li;
 
             li = &lineinfo[ct->linenr];
             curofs += ((li->x_max - li->x_min) + cu_offset_scale.x) / float(li->wspace_nr);
@@ -1319,7 +1319,7 @@ static bool vfont_to_curve(Object *ob,
           }
         }
 
-        textbox_scale(&tb_scale, &cu.tb[tb_index], 1.0f / font_size);
+        textbox_scale(tb_scale, cu.tb[tb_index], 1.0f / font_size);
         /* The initial Y origin of the text-box is hard-coded to 1.0f * text scale. */
         const float textbox_y_origin = 1.0f;
         float yoff = 0.0f;
@@ -1328,11 +1328,11 @@ static bool vfont_to_curve(Object *ob,
           case CU_ALIGN_Y_TOP_BASELINE:
             break;
           case CU_ALIGN_Y_TOP:
-            yoff = textbox_y_origin - vfont_metrics_ascent(metrics);
+            yoff = textbox_y_origin - vfont_metrics_ascent(*metrics);
             break;
           case CU_ALIGN_Y_CENTER:
             yoff = ((((metrics->em_ratio + (lines - 1) * linedist) * 0.5f) -
-                     vfont_metrics_ascent(metrics)) -
+                     vfont_metrics_ascent(*metrics)) -
                     (tb_scale.h * 0.5f) + textbox_y_origin);
             break;
           case CU_ALIGN_Y_BOTTOM_BASELINE:
@@ -1340,7 +1340,7 @@ static bool vfont_to_curve(Object *ob,
             break;
           case CU_ALIGN_Y_BOTTOM:
             yoff = textbox_y_origin + ((lines - 1) * linedist) - tb_scale.h +
-                   vfont_metrics_descent(metrics);
+                   vfont_metrics_descent(*metrics);
             break;
         }
 
@@ -1361,17 +1361,17 @@ static bool vfont_to_curve(Object *ob,
         case CU_ALIGN_Y_TOP_BASELINE:
           break;
         case CU_ALIGN_Y_TOP:
-          yoff = -vfont_metrics_ascent(metrics);
+          yoff = -vfont_metrics_ascent(*metrics);
           break;
         case CU_ALIGN_Y_CENTER:
           yoff = ((metrics->em_ratio + (lnr - 1) * linedist) * 0.5f) -
-                 vfont_metrics_ascent(metrics);
+                 vfont_metrics_ascent(*metrics);
           break;
         case CU_ALIGN_Y_BOTTOM_BASELINE:
           yoff = (lnr - 1) * linedist;
           break;
         case CU_ALIGN_Y_BOTTOM:
-          yoff = (lnr - 1) * linedist + vfont_metrics_descent(metrics);
+          yoff = (lnr - 1) * linedist + vfont_metrics_descent(*metrics);
           break;
       }
 
@@ -1385,36 +1385,36 @@ static bool vfont_to_curve(Object *ob,
   if (tb_bounds_for_cursor != nullptr) {
     int char_beg_next = 0;
     for (curbox = 0; curbox < cu.totbox; curbox++) {
-      TextBoxBounds_ForCursor *tb_bounds = &tb_bounds_for_cursor[curbox];
-      if (tb_bounds->char_index_last == -1) {
+      TextBoxBounds_ForCursor &tb_bounds = tb_bounds_for_cursor[curbox];
+      if (tb_bounds.char_index_last == -1) {
         continue;
       }
       const int char_beg = char_beg_next;
-      const int char_end = tb_bounds->char_index_last;
+      const int char_end = tb_bounds.char_index_last;
 
-      TempLineInfo *line_beg = &lineinfo[chartransdata[char_beg].linenr];
-      TempLineInfo *line_end = &lineinfo[chartransdata[char_end].linenr];
+      const TempLineInfo *line_beg = &lineinfo[chartransdata[char_beg].linenr];
+      const TempLineInfo *line_end = &lineinfo[chartransdata[char_end].linenr];
 
       int char_idx_offset = char_beg;
 
-      rctf *bounds = &tb_bounds->bounds;
+      rctf &bounds = tb_bounds.bounds;
       /* In a text-box with no curves, `offset.y` only decrements over lines, `ymax` and `ymin`
        * can be obtained from any character in the first and last line of the text-box. */
-      bounds->ymax = chartransdata[char_beg].offset.y;
-      bounds->ymin = chartransdata[char_end].offset.y;
+      bounds.ymax = chartransdata[char_beg].offset.y;
+      bounds.ymin = chartransdata[char_end].offset.y;
 
-      for (TempLineInfo *line = line_beg; line <= line_end; line++) {
-        const CharTrans *first_char_line = &chartransdata[char_idx_offset];
-        const CharTrans *last_char_line = &chartransdata[char_idx_offset + line->char_nr];
+      for (const TempLineInfo *line = line_beg; line <= line_end; line++) {
+        const CharTrans &first_char_line = chartransdata[char_idx_offset];
+        const CharTrans &last_char_line = chartransdata[char_idx_offset + line->char_nr];
 
-        bounds->xmin = min_ff(bounds->xmin, first_char_line->offset.x);
-        bounds->xmax = max_ff(bounds->xmax, last_char_line->offset.x);
+        bounds.xmin = min_ff(bounds.xmin, first_char_line.offset.x);
+        bounds.xmax = max_ff(bounds.xmax, last_char_line.offset.x);
         char_idx_offset += line->char_nr + 1;
       }
       /* Move the bounds into a space compatible with `cursor_location`. */
       BLI_rctf_mul(bounds, font_size);
 
-      char_beg_next = tb_bounds->char_index_last + 1;
+      char_beg_next = tb_bounds.char_index_last + 1;
     }
   }
 
@@ -1456,7 +1456,7 @@ static bool vfont_to_curve(Object *ob,
       /* Length correction. */
       const float chartrans_size_x = maxx - minx;
       if (chartrans_size_x != 0.0f) {
-        const CurveCache *cc = cu.textoncurve->runtime->curve_cache;
+        const CurveCache &cc = *cu.textoncurve->runtime->curve_cache;
         const float totdist = BKE_anim_path_get_length(cc);
         distfac = (sizefac * totdist) / chartrans_size_x;
         distfac = (distfac > 1.0f) ? (1.0f / distfac) : 1.0f;
@@ -1498,7 +1498,7 @@ static bool vfont_to_curve(Object *ob,
         BLI_assert(ct == &chartransdata[i]);
         const char32_t charcode = vfont_char_apply_smallcaps(mem[i], ct->is_smallcaps);
 
-        vfont_info_context_update(&vfinfo_ctx, cu, info);
+        vfont_info_context_update(vfinfo_ctx, cu, *info);
         che = vfont_char_find_or_placeholder(vfinfo_ctx.vfd, charcode, che_placeholder);
 
         twidth = vfont_char_width(cu, che, ct->is_smallcaps);
@@ -1540,19 +1540,19 @@ static bool vfont_to_curve(Object *ob,
     ct = chartransdata;
     for (i = 0; i <= selend; i++, ct++) {
       if (i >= selstart) {
-        EditFontSelBox *sb = &selboxes[i - selstart];
-        sb->x = ct->offset.x;
-        sb->y = ct->offset.y;
+        EditFontSelBox &sb = selboxes[i - selstart];
+        sb.x = ct->offset.x;
+        sb.y = ct->offset.y;
         if (ct->rotate != 0.0f) {
-          sb->x -= sinf(ct->rotate) * font_select_y_offset;
-          sb->y -= cosf(ct->rotate) * font_select_y_offset;
+          sb.x -= sinf(ct->rotate) * font_select_y_offset;
+          sb.y -= cosf(ct->rotate) * font_select_y_offset;
         }
         else {
           /* Simple downward shift below baseline when not rotated. */
-          sb->y -= font_select_y_offset;
+          sb.y -= font_select_y_offset;
         }
-        sb->x *= font_size;
-        sb->y *= font_size;
+        sb.x *= font_size;
+        sb.y *= font_size;
         selboxes[i - selstart].h = font_size;
       }
     }
@@ -1699,7 +1699,7 @@ static bool vfont_to_curve(Object *ob,
       /* We don't want to see any character for `\n`. */
       if (charcode != '\n') {
 
-        vfont_info_context_update(&vfinfo_ctx, cu, info);
+        vfont_info_context_update(vfinfo_ctx, cu, *info);
         /* Find the character, the characters has to be in the memory already
          * since character checking has been done earlier already. */
         che = vfont_char_find_or_placeholder(vfinfo_ctx.vfd, charcode, che_placeholder);
@@ -1736,15 +1736,15 @@ static bool vfont_to_curve(Object *ob,
             ul_prev_nu = nullptr;
           }
 
-          ul_prev_nu = build_underline(cu,
-                                       r_nubase,
-                                       &rect,
-                                       cu.ulpos - 0.05f,
-                                       ct->rotate,
-                                       i,
-                                       info->mat_nr,
-                                       font_size,
-                                       ul_prev_nu);
+          ul_prev_nu = &build_underline(cu,
+                                        r_nubase,
+                                        rect,
+                                        cu.ulpos - 0.05f,
+                                        ct->rotate,
+                                        i,
+                                        info->mat_nr,
+                                        font_size,
+                                        ul_prev_nu);
           ul_prev_i = ul_prev_nu ? i : -1;
         }
       }
@@ -1799,8 +1799,8 @@ static bool vfont_to_curve(Object *ob,
         bool valid = true;
 
         for (int tb_index = 0; tb_index <= curbox; tb_index++) {
-          TextBox *tb = &cu.tb[tb_index];
-          if ((tb->w == 0.0f) || (tb->h == 0.0f)) {
+          const TextBox &tb = cu.tb[tb_index];
+          if ((tb.w == 0.0f) || (tb.h == 0.0f)) {
             valid = false;
             break;
           }
@@ -1883,15 +1883,15 @@ static bool vfont_to_curve(Object *ob,
         int closest_box = -1;
         float closest_dist_sq = FLT_MAX;
         for (curbox = 0; curbox < cu.totbox; curbox++) {
-          const TextBoxBounds_ForCursor *tb_bounds = &tb_bounds_for_cursor[curbox];
-          if (tb_bounds->char_index_last == -1) {
+          const TextBoxBounds_ForCursor &tb_bounds = tb_bounds_for_cursor[curbox];
+          if (tb_bounds.char_index_last == -1) {
             continue;
           }
           /* The closest point in the box to the `cursor_location`
            * by clamping it to the bounding box. */
           const float2 cursor_location_clamped = {
-              clamp_f(cursor_location.x, tb_bounds->bounds.xmin, tb_bounds->bounds.xmax),
-              clamp_f(cursor_location.y, tb_bounds->bounds.ymin, tb_bounds->bounds.ymax),
+              clamp_f(cursor_location.x, tb_bounds.bounds.xmin, tb_bounds.bounds.xmax),
+              clamp_f(cursor_location.y, tb_bounds.bounds.ymin, tb_bounds.bounds.ymax),
           };
 
           const float test_dist_sq = math::distance_squared(cursor_location,
@@ -1933,7 +1933,7 @@ static bool vfont_to_curve(Object *ob,
         const bool is_smallcaps = chartransdata[i].is_smallcaps;
         const char32_t charcode = vfont_char_apply_smallcaps(mem[i], is_smallcaps);
 
-        vfont_info_context_update(&vfinfo_ctx, cu, info);
+        vfont_info_context_update(vfinfo_ctx, cu, *info);
         che = vfont_char_find_or_placeholder(vfinfo_ctx.vfd, charcode, che_placeholder);
 
         const float charwidth = vfont_char_width(cu, che, is_smallcaps);
@@ -2055,9 +2055,9 @@ bool BKE_vfont_to_curve_ex(Object *ob,
   return data.ok;
 }
 
-int BKE_vfont_cursor_to_text_index(Object *ob, const float2 &cursor_location)
+int BKE_vfont_cursor_to_text_index(Object &ob, const float2 &cursor_location)
 {
-  Curve &cu = *id_cast<Curve *>(ob->data);
+  Curve &cu = *id_cast<Curve *>(ob.data);
   ListBaseT<Nurb> *r_nubase = &cu.nurb;
 
   /* TODO: iterating to calculate the scale can be avoided. */
@@ -2078,7 +2078,7 @@ int BKE_vfont_cursor_to_text_index(Object *ob, const float2 &cursor_location)
   }
 
   do {
-    data.ok &= vfont_to_curve(ob,
+    data.ok &= vfont_to_curve(&ob,
                               cu,
                               text_info,
                               FO_CURS,
@@ -2100,19 +2100,19 @@ int BKE_vfont_cursor_to_text_index(Object *ob, const float2 &cursor_location)
 #undef FONT_TO_CURVE_SCALE_ITERATIONS
 #undef FONT_TO_CURVE_SCALE_THRESHOLD
 
-bool BKE_vfont_to_curve_nubase(Object *ob, const eEditFontMode mode, ListBaseT<Nurb> *r_nubase)
+bool BKE_vfont_to_curve_nubase(Object &ob, const eEditFontMode mode, ListBaseT<Nurb> *r_nubase)
 {
-  BLI_assert(ob->type == OB_FONT);
-  const Curve &cu = *id_cast<const Curve *>(ob->data);
+  BLI_assert(ob.type == OB_FONT);
+  const Curve &cu = *id_cast<const Curve *>(ob.data);
   return BKE_vfont_to_curve_ex(
-      ob, cu, mode, r_nubase, nullptr, nullptr, nullptr, nullptr, nullptr);
+      &ob, cu, mode, r_nubase, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
-bool BKE_vfont_to_curve(Object *ob, const eEditFontMode mode)
+bool BKE_vfont_to_curve(Object &ob, const eEditFontMode mode)
 {
-  Curve &cu = *id_cast<Curve *>(ob->data);
+  Curve &cu = *id_cast<Curve *>(ob.data);
   return BKE_vfont_to_curve_ex(
-      ob, cu, mode, &cu.nurb, nullptr, nullptr, nullptr, nullptr, nullptr);
+      &ob, cu, mode, &cu.nurb, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 /** \} */

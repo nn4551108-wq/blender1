@@ -63,19 +63,19 @@ struct UDIMTilePixels {
   UDIMTilePixels()
   {
     flags.dirty = false;
-    BLI_rcti_init_minmax(&dirty_region);
+    BLI_rcti_init_minmax(dirty_region);
   }
 
   void mark_dirty(const Bounds<int2> &bounds)
   {
-    BLI_rcti_do_minmax_v(&dirty_region, bounds.min);
-    BLI_rcti_do_minmax_v(&dirty_region, bounds.max);
+    BLI_rcti_do_minmax_v(dirty_region, bounds.min);
+    BLI_rcti_do_minmax_v(dirty_region, bounds.max);
     flags.dirty = true;
   }
 
   void clear_dirty()
   {
-    BLI_rcti_init_minmax(&dirty_region);
+    BLI_rcti_init_minmax(dirty_region);
     flags.dirty = false;
   }
 };
@@ -155,24 +155,24 @@ struct PixelNode {
     return nullptr;
   }
 
-  void mark_region(UDIMTilePixels &tile, ImBuf &image_buffer)
+  void mark_region(UDIMTilePixels &tile, ImBuf &image_buffer) const
   {
     if (tile.flags.dirty) {
       if (image_buffer.color_mode == ImColorMode::BW) {
         image_buffer.color_mode = ImColorMode::RGBA;
-        IMB_partial_update_mark_full(&image_buffer);
+        IMB_partial_update_mark_full(image_buffer);
       }
       else {
-        IMB_partial_update_mark_region(&image_buffer, tile.dirty_region);
+        IMB_partial_update_mark_region(image_buffer, tile.dirty_region);
       }
-      IMB_mark_dirty(&image_buffer);
+      IMB_mark_dirty(image_buffer);
       tile.clear_dirty();
     }
   }
 
-  void collect_dirty_tiles(Vector<image::TileNumber> &r_dirty_tiles)
+  void collect_dirty_tiles(Vector<image::TileNumber> &r_dirty_tiles) const
   {
-    for (UDIMTilePixels &tile : tiles) {
+    for (const UDIMTilePixels &tile : tiles) {
       if (tile.flags.dirty) {
         r_dirty_tiles.append_non_duplicates(tile.tile_number);
       }
@@ -279,11 +279,11 @@ struct PixelData {
   Vector<PixelNode> nodes;
 };
 
-void mark_image_dirty(bke::pbvh::Node &node,
+void mark_image_dirty(const bke::pbvh::Node &node,
                       PixelNode &pixel_node,
                       Map<image::TileNumber, ImBuf *> &buffers);
 PixelData &data_get(bke::pbvh::Tree &pbvh);
-void collect_dirty_tiles(PixelNode &pixel_node, Vector<image::TileNumber> &r_dirty_tiles);
+void collect_dirty_tiles(const PixelNode &pixel_node, Vector<image::TileNumber> &r_dirty_tiles);
 
 void copy_pixels(bke::pbvh::Tree &pbvh,
                  Map<image::TileNumber, ImBuf *> &buffers,

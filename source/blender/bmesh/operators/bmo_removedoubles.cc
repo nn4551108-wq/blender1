@@ -30,14 +30,17 @@
 
 namespace blender {
 
-static void remdoubles_splitface(BMFace *f, BMesh *bm, BMOperator *op, BMOpSlot *slot_targetmap)
+static void remdoubles_splitface(BMFace *f,
+                                 BMesh &bm,
+                                 const BMOperator *op,
+                                 BMOpSlot *slot_targetmap)
 {
   BMIter liter;
   BMLoop *l, *l_tar, *l_double;
   bool split = false;
 
   BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
-    BMVert *v_tar = static_cast<BMVert *>(BMO_slot_map_elem_get(slot_targetmap, l->v));
+    const BMVert *v_tar = static_cast<BMVert *>(BMO_slot_map_elem_get(slot_targetmap, l->v));
     /* Ok: if `v_tar` is nullptr (e.g. not in the map) then it's
      *     a target vert, otherwise it's a double. */
     if (v_tar) {
@@ -55,7 +58,7 @@ static void remdoubles_splitface(BMFace *f, BMesh *bm, BMOperator *op, BMOpSlot 
     BMLoop *l_new;
     BMFace *f_new;
 
-    f_new = BM_face_split(bm, f, l_double, l_tar, &l_new, nullptr, false);
+    f_new = BM_face_split(bm, f, *l_double, l_tar, &l_new, nullptr, false);
 
     remdoubles_splitface(f, bm, op, slot_targetmap);
     remdoubles_splitface(f_new, bm, op, slot_targetmap);
@@ -72,7 +75,7 @@ static void remdoubles_splitface(BMFace *f, BMesh *bm, BMOperator *op, BMOpSlot 
 static BMFace *remdoubles_createface(BMesh *bm,
                                      BMFace *f,
                                      BMOpSlot *slot_targetmap,
-                                     bool *r_created)
+                                     bool &r_created)
 {
   BMEdge *e_new;
 
@@ -94,7 +97,7 @@ static BMFace *remdoubles_createface(BMesh *bm,
   STACK_INIT(loops, f->len);
   STACK_INIT(verts, f->len);
 
-  *r_created = false;
+  r_created = false;
 
   {
 #define LOOP_MAP_VERT_INIT(l_init, v_map, is_del) \
@@ -171,10 +174,10 @@ finally: {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = BM_FACE_FIRST_LOOP(f_new);
       do {
-        BM_elem_attrs_copy(bm, loops[i], l_iter);
+        BM_elem_attrs_copy(*bm, *loops[i], l_iter);
       } while ((void)i++, (l_iter = l_iter->next) != l_first);
 
-      *r_created = true;
+      r_created = true;
       return f_new;
     }
   }
@@ -233,42 +236,42 @@ void bmo_weld_verts_exec(BMesh *bm, BMOperator *op)
   if (use_centroid) {
     /* Compute centroid for each survivor. */
     for (const auto &item : clusters.items()) {
-      BMVert *v_dst = item.key;
+      BMVert &v_dst = *item.key;
       Span<BMVert *> cluster = item.value;
 
       float centroid[3];
-      copy_v3_v3(centroid, v_dst->co);
+      copy_v3_v3(centroid, v_dst.co);
       int count = 1; /* Include `v_dst`. */
 
-      for (BMVert *v_duplicate : cluster) {
+      for (const BMVert *v_duplicate : cluster) {
         add_v3_v3(centroid, v_duplicate->co);
         count++;
       }
 
       mul_v3_fl(centroid, 1.0f / float(count));
-      copy_v3_v3(v_dst->co, centroid);
+      copy_v3_v3(v_dst.co, centroid);
     }
   }
 
   if (average_vert_data) {
     for (const auto &item : clusters.items()) {
-      BMVert *v_dst = item.key;
+      BMVert &v_dst = *item.key;
       Span<BMVert *> merged_verts = item.value;
 
       Array<const void *> src_blocks(merged_verts.size() + 1);
-      src_blocks[0] = v_dst->head.data;
+      src_blocks[0] = v_dst.head.data;
       for (const int i : merged_verts.index_range()) {
         src_blocks[i + 1] = merged_verts[i]->head.data;
       }
       CustomData_bmesh_interp(
-          &bm->vdata, src_blocks.data(), nullptr, src_blocks.size(), v_dst->head.data);
+          bm->vdata, src_blocks.data(), nullptr, src_blocks.size(), v_dst.head.data);
     }
   }
 
   /* Check if any faces are getting their own corners merged
    * together, split face if so. */
   BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
-    remdoubles_splitface(f, bm, op, slot_targetmap);
+    remdoubles_splitface(f, *bm, op, slot_targetmap);
   }
 
   BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
@@ -291,7 +294,7 @@ void bmo_weld_verts_exec(BMesh *bm, BMOperator *op)
         /* Always merge flags, even for edges we already created. */
         BMEdge *e_new = BM_edge_exists(v1, v2);
         if (e_new == nullptr) {
-          e_new = BM_edge_create(bm, v1, v2, e, BM_CREATE_NOP);
+          e_new = BM_edge_create(bm, *v1, v2, e, BM_CREATE_NOP);
         }
         BM_elem_flag_merge_ex(e_new, e, BM_ELEM_HIDDEN);
         if (use_targetmap_all) {
@@ -326,7 +329,7 @@ void bmo_weld_verts_exec(BMesh *bm, BMOperator *op)
 
       if (f->len - edge_collapse >= 3) {
         bool created;
-        f_new = remdoubles_createface(bm, f, slot_targetmap, &created);
+        f_new = remdoubles_createface(bm, f, slot_targetmap, created);
         /* Do this so we don't need to return a list of created faces. */
         if (f_new) {
           if (created) {
@@ -338,7 +341,7 @@ void bmo_weld_verts_exec(BMesh *bm, BMOperator *op)
             }
 
             BMO_face_flag_disable(bm, f, ELE_DEL);
-            BM_face_kill(bm, f_new);
+            BM_face_kill(*bm, *f_new);
             use_in_place = true;
           }
           else {
@@ -361,7 +364,7 @@ void bmo_weld_verts_exec(BMesh *bm, BMOperator *op)
 
   if (has_selected) {
     BM_select_history_merge_from_targetmap(
-        bm, &targetmap_all, &targetmap_all, &targetmap_all, true);
+        *bm, &targetmap_all, &targetmap_all, &targetmap_all, true);
   }
 
   BMO_mesh_delete_oflag_context(bm, ELE_DEL, DEL_ONLYTAGGED, nullptr);
@@ -381,7 +384,7 @@ void bmo_pointmerge_facedata_exec(BMesh *bm, BMOperator *op)
   int i, tot;
 
   vert_target = static_cast<BMVert *>(
-      BMO_slot_buffer_get_single(BMO_slot_get(op->slots_in, "vert_target")));
+      BMO_slot_buffer_get_single(*BMO_slot_get(op->slots_in, "vert_target")));
   tot = BM_vert_face_count(vert_target);
 
   if (!tot) {
@@ -395,7 +398,7 @@ void bmo_pointmerge_facedata_exec(BMesh *bm, BMOperator *op)
     }
 
     for (i = 0; i < bm->ldata.totlayer; i++) {
-      if (CustomData_layer_has_math(&bm->ldata, i)) {
+      if (CustomData_layer_has_math(bm->ldata, i)) {
         const int type = bm->ldata.layers[i].type;
         const int offset = bm->ldata.layers[i].offset;
         void *e1, *e2;
@@ -436,7 +439,7 @@ void bmo_average_vert_facedata_exec(BMesh *bm, BMOperator *op)
     const int type = bm->ldata.layers[i].type;
     const int offset = bm->ldata.layers[i].offset;
 
-    if (!CustomData_layer_has_math(&bm->ldata, i)) {
+    if (!CustomData_layer_has_math(bm->ldata, i)) {
       continue;
     }
 
@@ -444,7 +447,7 @@ void bmo_average_vert_facedata_exec(BMesh *bm, BMOperator *op)
 
     BMO_ITER (v, &siter, op->slots_in, "verts", BM_VERT) {
       BM_ITER_ELEM (l, &iter, v, BM_LOOPS_OF_VERT) {
-        void *block = BM_ELEM_CD_GET_VOID_P(l, offset);
+        const void *block = BM_ELEM_CD_GET_VOID_P(l, offset);
         CustomData_data_dominmax(eCustomDataType(type), block, &min, &max);
       }
     }
@@ -478,7 +481,7 @@ void bmo_pointmerge_exec(BMesh *bm, BMOperator *op)
   slot_targetmap = BMO_slot_get(weldop.slots_in, "targetmap");
 
   vert_target = static_cast<BMVert *>(
-      BMO_slot_buffer_get_single(BMO_slot_get(op->slots_in, "vert_target")));
+      BMO_slot_buffer_get_single(*BMO_slot_get(op->slots_in, "vert_target")));
 
   const bool is_explicit_snap = vert_target != nullptr;
 
@@ -496,8 +499,8 @@ void bmo_pointmerge_exec(BMesh *bm, BMOperator *op)
     BMO_slot_bool_set(weldop.slots_in, "average_vert_data", true);
   }
 
-  BMO_op_exec(bm, &weldop);
-  BMO_op_finish(bm, &weldop);
+  BMO_op_exec(*bm, weldop);
+  BMO_op_finish(bm, weldop);
 }
 
 void bmo_collapse_exec(BMesh *bm, BMOperator *op)
@@ -518,7 +521,7 @@ void bmo_collapse_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "edges", BM_EDGE, EDGE_MARK);
 
-  BMW_init(&walker,
+  BMW_init(walker,
            bm,
            BMW_VERT_SHELL,
            BMW_MASK_NOP,
@@ -528,12 +531,12 @@ void bmo_collapse_exec(BMesh *bm, BMOperator *op)
            BMW_NIL_LAY,
            BMW_DELIMIT_NONE);
 
-  edge_stack = BLI_stack_new(sizeof(BMEdge *), __func__);
+  edge_stack = &BLI_stack_new(sizeof(BMEdge *), __func__);
 
   BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
     float center[3];
     int count = 0;
-    BMVert *v_tar;
+    const BMVert *v_tar;
 
     zero_v3(center);
 
@@ -584,17 +587,17 @@ void bmo_collapse_exec(BMesh *bm, BMOperator *op)
 
   BLI_stack_free(edge_stack);
 
-  BMO_op_exec(bm, &weldop);
-  BMO_op_finish(bm, &weldop);
+  BMO_op_exec(*bm, weldop);
+  BMO_op_finish(bm, weldop);
 
-  BMW_end(&walker);
+  BMW_end(walker);
 }
 
 /** UV collapse function. */
-static void bmo_collapsecon_do_layer(BMesh *bm, const int layer, const short oflag)
+static void bmo_collapsecon_do_layer(BMesh &bm, const int layer, const short oflag)
 {
-  const int type = bm->ldata.layers[layer].type;
-  const int offset = bm->ldata.layers[layer].offset;
+  const int type = bm.ldata.layers[layer].type;
+  const int offset = bm.ldata.layers[layer].offset;
   BMIter iter, liter;
   BMFace *f;
   BMLoop *l, *l2;
@@ -602,8 +605,8 @@ static void bmo_collapsecon_do_layer(BMesh *bm, const int layer, const short ofl
   BLI_Stack *block_stack;
   CDBlockBytes min, max;
 
-  BMW_init(&walker,
-           bm,
+  BMW_init(walker,
+           &bm,
            BMW_LOOPDATA_ISLAND,
            BMW_MASK_NOP,
            oflag,
@@ -612,11 +615,11 @@ static void bmo_collapsecon_do_layer(BMesh *bm, const int layer, const short ofl
            layer,
            BMW_DELIMIT_NONE);
 
-  block_stack = BLI_stack_new(sizeof(void *), __func__);
+  block_stack = &BLI_stack_new(sizeof(void *), __func__);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
-      if (BMO_edge_flag_test(bm, l->e, oflag)) {
+      if (BMO_edge_flag_test(&bm, l->e, oflag)) {
         /* Walk. */
         BLI_assert(BLI_stack_is_empty(block_stack));
 
@@ -647,7 +650,7 @@ static void bmo_collapsecon_do_layer(BMesh *bm, const int layer, const short ofl
 
   BLI_stack_free(block_stack);
 
-  BMW_end(&walker);
+  BMW_end(walker);
 }
 
 void bmo_collapse_uvs_exec(BMesh *bm, BMOperator *op)
@@ -660,7 +663,7 @@ void bmo_collapse_uvs_exec(BMesh *bm, BMOperator *op)
   int tot_test;
 #endif
 
-  if (!CustomData_has_math(&bm->ldata)) {
+  if (!CustomData_has_math(bm->ldata)) {
     return;
   }
 
@@ -671,8 +674,8 @@ void bmo_collapse_uvs_exec(BMesh *bm, BMOperator *op)
 #endif
 
   for (i = 0; i < bm->ldata.totlayer; i++) {
-    if (CustomData_layer_has_math(&bm->ldata, i)) {
-      bmo_collapsecon_do_layer(bm, i, oflag);
+    if (CustomData_layer_has_math(bm->ldata, i)) {
+      bmo_collapsecon_do_layer(*bm, i, oflag);
     }
   }
 
@@ -913,7 +916,7 @@ static int *bmesh_find_doubles_by_distance_connected_impl(BMesh *bm,
               /* Loop over all vertices not connected to edges attached to `v_check`.
                * For a 4 sided face, this will only check 1 vertex. */
               BMLoop *l_iter = l_radial_iter->next->next;
-              BMLoop *l_end = l_radial_iter->prev;
+              const BMLoop *l_end = l_radial_iter->prev;
               do {
                 BMVert *v_other = l_iter->v;
                 if (len_squared_v3v3(v_other->co, co_check) < dist_sq) {
@@ -941,19 +944,19 @@ static int *bmesh_find_doubles_by_distance_connected_impl(BMesh *bm,
 }
 
 static void bmesh_find_doubles_common(BMesh *bm,
-                                      BMOperator *op,
-                                      BMOperator *optarget,
+                                      BMOperator &op,
+                                      const BMOperator *optarget,
                                       BMOpSlot *optarget_slot)
 {
-  const bool use_connected = BMO_slot_bool_get(op->slots_in, "use_connected");
+  const bool use_connected = BMO_slot_bool_get(op.slots_in, "use_connected");
 
-  const BMOpSlot *slot_verts = BMO_slot_get(op->slots_in, "verts");
-  BMVert *const *verts = reinterpret_cast<BMVert **>(slot_verts->data.buf);
-  const int verts_len = slot_verts->len;
+  const BMOpSlot &slot_verts = *BMO_slot_get(op.slots_in, "verts");
+  BMVert *const *verts = reinterpret_cast<BMVert **>(slot_verts.data.buf);
+  const int verts_len = slot_verts.len;
 
   bool has_keep_vert = false;
 
-  const float dist = BMO_slot_float_get(op->slots_in, "dist");
+  const float dist = BMO_slot_float_get(op.slots_in, "dist");
 
   /* Distances are squared, so a negative distance would otherwise still merge. */
   if (dist < 0.0f) {
@@ -961,17 +964,17 @@ static void bmesh_find_doubles_common(BMesh *bm,
   }
 
   /* Test whether keep_verts arg exists and is non-empty. */
-  if (BMO_slot_exists(op->slots_in, "keep_verts")) {
+  if (BMO_slot_exists(op.slots_in, "keep_verts")) {
     BMOIter oiter;
-    has_keep_vert = BMO_iter_new(&oiter, op->slots_in, "keep_verts", BM_VERT) != nullptr;
+    has_keep_vert = BMO_iter_new(&oiter, op.slots_in, "keep_verts", BM_VERT) != nullptr;
   }
 
   /* Flag keep_verts. */
   if (has_keep_vert) {
-    BMO_slot_buffer_flag_enable(bm, op->slots_in, "keep_verts", BM_VERT, VERT_KEEP);
+    BMO_slot_buffer_flag_enable(bm, op.slots_in, "keep_verts", BM_VERT, VERT_KEEP);
   }
 
-  int *duplicates = nullptr; /* `verts_len` aligned index array. */
+  const int *duplicates = nullptr; /* `verts_len` aligned index array. */
   if (use_connected) {
     duplicates = bmesh_find_doubles_by_distance_connected_impl(
         bm, verts, verts_len, dist, has_keep_vert);
@@ -983,7 +986,7 @@ static void bmesh_find_doubles_common(BMesh *bm,
   /* Null when no duplicates were found. */
   if (duplicates) {
     for (int i = 0; i < verts_len; i++) {
-      BMVert *v_check = verts[i];
+      const BMVert *v_check = verts[i];
       if (duplicates[i] == -1) {
         /* NOP (others can use as target). */
       }
@@ -991,7 +994,7 @@ static void bmesh_find_doubles_common(BMesh *bm,
         /* Keep (others can use as target). */
       }
       else {
-        BMVert *v_other = verts[duplicates[i]];
+        const BMVert *v_other = verts[duplicates[i]];
         BLI_assert(ELEM(duplicates[duplicates[i]], -1, duplicates[i]));
         BMO_slot_map_elem_insert(optarget, optarget_slot, v_check, v_other);
       }
@@ -1007,16 +1010,16 @@ void bmo_remove_doubles_exec(BMesh *bm, BMOperator *op)
 
   BMO_op_init(bm, &weldop, op->flag, "weld_verts");
   slot_targetmap = BMO_slot_get(weldop.slots_in, "targetmap");
-  bmesh_find_doubles_common(bm, op, &weldop, slot_targetmap);
-  BMO_op_exec(bm, &weldop);
-  BMO_op_finish(bm, &weldop);
+  bmesh_find_doubles_common(bm, *op, &weldop, slot_targetmap);
+  BMO_op_exec(*bm, weldop);
+  BMO_op_finish(bm, weldop);
 }
 
 void bmo_find_doubles_exec(BMesh *bm, BMOperator *op)
 {
   BMOpSlot *slot_targetmap_out;
   slot_targetmap_out = BMO_slot_get(op->slots_out, "targetmap.out");
-  bmesh_find_doubles_common(bm, op, op, slot_targetmap_out);
+  bmesh_find_doubles_common(bm, *op, op, slot_targetmap_out);
 }
 
 }  // namespace blender

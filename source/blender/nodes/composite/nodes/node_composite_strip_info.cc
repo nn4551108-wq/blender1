@@ -83,8 +83,8 @@ class StripInfoOperation : public NodeOperation {
 
 static void node_extra_info(NodeExtraInfoParams &parameters)
 {
-  SpaceNode *space_node = CTX_wm_space_node(&parameters.C);
-  if (space_node->node_tree_sub_type != SNODE_COMPOSITOR_SEQUENCER) {
+  const SpaceNode &space_node = *CTX_wm_space_node(parameters.C);
+  if (space_node.node_tree_sub_type != SNODE_COMPOSITOR_SEQUENCER) {
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The Strip Info node is only supported for sequencer compositing");
@@ -102,7 +102,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeSequencerStripInfo"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeSequencerStripInfo"_ustr);
   ntype.ui_name = "Sequencer Strip Info";
   ntype.ui_description = "Returns information about the active strip of the modifier";
   ntype.nclass = NODE_CLASS_INPUT;

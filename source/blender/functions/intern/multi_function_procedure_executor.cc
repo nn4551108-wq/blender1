@@ -21,7 +21,7 @@ ProcedureExecutor::ProcedureExecutor(const Procedure &procedure) : procedure_(pr
     builder.add("Parameter", ParamType(param.type, param.variable->data_type()));
   }
 
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 using IndicesSplitVectors = std::array<Vector<int64_t>, 2>;
@@ -156,19 +156,19 @@ class ValueAllocator : NonCopyable, NonMovable {
  public:
   ValueAllocator(LinearAllocator<> &linear_allocator) : linear_allocator_(linear_allocator) {}
 
-  VariableValue_GVArray *obtain_GVArray(const GVArray &varray)
+  VariableValue_GVArray &obtain_GVArray(const GVArray &varray)
   {
     return this->obtain<VariableValue_GVArray>(varray);
   }
 
-  VariableValue_GVVectorArray *obtain_GVVectorArray(const GVVectorArray &varray)
+  VariableValue_GVVectorArray &obtain_GVVectorArray(const GVVectorArray &varray)
   {
     return this->obtain<VariableValue_GVVectorArray>(varray);
   }
 
   VariableValue_Span *obtain_Span_not_owned(void *buffer)
   {
-    return this->obtain<VariableValue_Span>(buffer, false);
+    return &this->obtain<VariableValue_Span>(buffer, false);
   }
 
   VariableValue_Span *obtain_Span(const CPPType &type, int size)
@@ -197,21 +197,21 @@ class ValueAllocator : NonCopyable, NonMovable {
       }
     }
 
-    return this->obtain<VariableValue_Span>(buffer, true);
+    return &this->obtain<VariableValue_Span>(buffer, true);
   }
 
   VariableValue_GVectorArray *obtain_GVectorArray_not_owned(GVectorArray &data)
   {
-    return this->obtain<VariableValue_GVectorArray>(data, false);
+    return &this->obtain<VariableValue_GVectorArray>(data, false);
   }
 
   VariableValue_GVectorArray *obtain_GVectorArray(const CPPType &type, int size)
   {
-    GVectorArray *vector_array = new GVectorArray(type, size);
-    return this->obtain<VariableValue_GVectorArray>(*vector_array, true);
+    GVectorArray &vector_array = *new GVectorArray(type, size);
+    return &this->obtain<VariableValue_GVectorArray>(vector_array, true);
   }
 
-  VariableValue_OneSingle *obtain_OneSingle(const CPPType &type)
+  VariableValue_OneSingle &obtain_OneSingle(const CPPType &type)
   {
     const bool is_small = type.can_exist_in_buffer(small_value_max_size,
                                                    small_value_max_alignment);
@@ -229,10 +229,10 @@ class ValueAllocator : NonCopyable, NonMovable {
     return this->obtain<VariableValue_OneSingle>(buffer);
   }
 
-  VariableValue_OneVector *obtain_OneVector(const CPPType &type)
+  VariableValue_OneVector &obtain_OneVector(const CPPType &type)
   {
-    GVectorArray *vector_array = new GVectorArray(type, 1);
-    return this->obtain<VariableValue_OneVector>(*vector_array);
+    GVectorArray &vector_array = *new GVectorArray(type, 1);
+    return this->obtain<VariableValue_OneVector>(vector_array);
   }
 
   void release_value(VariableValue *value, const DataType &data_type)
@@ -242,15 +242,15 @@ class ValueAllocator : NonCopyable, NonMovable {
         break;
       }
       case ValueType::Span: {
-        auto *value_typed = static_cast<VariableValue_Span *>(value);
-        if (value_typed->owned) {
+        const auto &value_typed = *static_cast<VariableValue_Span *>(value);
+        if (value_typed.owned) {
           const CPPType &type = data_type.single_type();
           /* Assumes all values in the buffer are uninitialized already. */
           Stack<void *> &buffers = type.can_exist_in_buffer(small_value_max_size,
                                                             small_value_max_alignment) ?
                                        small_span_buffers_free_list_ :
                                        span_buffers_free_lists_.lookup_or_add_default(type.size);
-          buffers.push(value_typed->data);
+          buffers.push(value_typed.data);
         }
         break;
       }
@@ -258,31 +258,31 @@ class ValueAllocator : NonCopyable, NonMovable {
         break;
       }
       case ValueType::GVectorArray: {
-        auto *value_typed = static_cast<VariableValue_GVectorArray *>(value);
-        if (value_typed->owned) {
-          delete &value_typed->data;
+        auto &value_typed = *static_cast<VariableValue_GVectorArray *>(value);
+        if (value_typed.owned) {
+          delete &value_typed.data;
         }
         break;
       }
       case ValueType::OneSingle: {
-        auto *value_typed = static_cast<VariableValue_OneSingle *>(value);
+        auto &value_typed = *static_cast<VariableValue_OneSingle *>(value);
         const CPPType &type = data_type.single_type();
-        if (value_typed->is_initialized) {
-          type.destruct(value_typed->data);
+        if (value_typed.is_initialized) {
+          type.destruct(value_typed.data);
         }
         const bool is_small = type.can_exist_in_buffer(small_value_max_size,
                                                        small_value_max_alignment);
         if (is_small) {
-          small_single_value_free_list_.push(value_typed->data);
+          small_single_value_free_list_.push(value_typed.data);
         }
         else {
-          single_value_free_lists_.lookup_or_add_default(&type).push(value_typed->data);
+          single_value_free_lists_.lookup_or_add_default(&type).push(value_typed.data);
         }
         break;
       }
       case ValueType::OneVector: {
-        auto *value_typed = static_cast<VariableValue_OneVector *>(value);
-        delete &value_typed->data;
+        auto &value_typed = *static_cast<VariableValue_OneVector *>(value);
+        delete &value_typed.data;
         break;
       }
     }
@@ -292,15 +292,15 @@ class ValueAllocator : NonCopyable, NonMovable {
   }
 
  private:
-  template<typename T, typename... Args> T *obtain(Args &&...args)
+  template<typename T, typename... Args> T &obtain(Args &&...args)
   {
     static_assert(std::is_base_of_v<VariableValue, T>);
     Stack<VariableValue *> &stack = variable_value_free_lists_[int(T::static_type)];
     if (stack.is_empty()) {
       void *buffer = linear_allocator_.allocate(sizeof(T), alignof(T));
-      return new (buffer) T(std::forward<Args>(args)...);
+      return *new (buffer) T(std::forward<Args>(args)...);
     }
-    return new (stack.pop()) T(std::forward<Args>(args)...);
+    return *new (stack.pop()) T(std::forward<Args>(args)...);
   }
 };
 
@@ -347,12 +347,12 @@ class VariableState : NonCopyable, NonMovable {
     return false;
   }
 
-  bool is_fully_initialized(const IndexMask &full_mask)
+  bool is_fully_initialized(const IndexMask &full_mask) const
   {
     return tot_initialized_ == full_mask.size();
   }
 
-  bool is_fully_uninitialized(const IndexMask &full_mask)
+  bool is_fully_uninitialized(const IndexMask &full_mask) const
   {
     UNUSED_VARS(full_mask);
     return tot_initialized_ == 0;
@@ -384,9 +384,9 @@ class VariableState : NonCopyable, NonMovable {
         break;
       }
       case ValueType::OneSingle: {
-        const auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(value_typed->is_initialized);
-        const GPointer gpointer{data_type.single_type(), value_typed->data};
+        const auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(value_typed.is_initialized);
+        const GPointer gpointer{data_type.single_type(), value_typed.data};
         params.add_readonly_single_input(gpointer);
         break;
       }
@@ -425,10 +425,10 @@ class VariableState : NonCopyable, NonMovable {
                 full_mask, new_value->data);
           }
           else if (value_->type == ValueType::OneSingle) {
-            auto *old_value_typed_ = this->value_as<VariableValue_OneSingle>();
-            if (old_value_typed_->is_initialized) {
+            const auto &old_value_typed_ = *this->value_as<VariableValue_OneSingle>();
+            if (old_value_typed_.is_initialized) {
               /* Fill the buffer with a single value. */
-              type.fill_construct_indices(old_value_typed_->data, new_value->data, full_mask);
+              type.fill_construct_indices(old_value_typed_.data, new_value->data, full_mask);
             }
           }
           else {
@@ -552,9 +552,9 @@ class VariableState : NonCopyable, NonMovable {
         break;
       }
       case ValueType::OneSingle: {
-        const auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(value_typed->is_initialized);
-        GPointer ptr{data_type.single_type(), value_typed->data};
+        const auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(value_typed.is_initialized);
+        GPointer ptr{data_type.single_type(), value_typed.data};
         params.add_readonly_single_input(ptr);
         break;
       }
@@ -580,12 +580,12 @@ class VariableState : NonCopyable, NonMovable {
     switch (data_type.category()) {
       case DataType::Single: {
         const CPPType &type = data_type.single_type();
-        VariableValue_OneSingle *new_value = value_allocator.obtain_OneSingle(type);
+        VariableValue_OneSingle &new_value = value_allocator.obtain_OneSingle(type);
         if (value_ != nullptr) {
           if (value_->type == ValueType::GVArray) {
             this->value_as<VariableValue_GVArray>()->data.get_internal_single_to_uninitialized(
-                new_value->data);
-            new_value->is_initialized = true;
+                new_value.data);
+            new_value.is_initialized = true;
           }
           else if (value_->type == ValueType::Span) {
             BLI_assert(tot_initialized_ == 0);
@@ -596,17 +596,17 @@ class VariableState : NonCopyable, NonMovable {
           }
           value_allocator.release_value(value_, data_type);
         }
-        value_ = new_value;
+        value_ = &new_value;
         break;
       }
       case DataType::Vector: {
         const CPPType &type = data_type.vector_base_type();
-        VariableValue_OneVector *new_value = value_allocator.obtain_OneVector(type);
+        VariableValue_OneVector &new_value = value_allocator.obtain_OneVector(type);
         if (value_ != nullptr) {
           if (value_->type == ValueType::GVVectorArray) {
             const GVVectorArray &old_vector_array =
                 this->value_as<VariableValue_GVVectorArray>()->data;
-            new_value->data.extend(IndexRange(1), old_vector_array);
+            new_value.data.extend(IndexRange(1), old_vector_array);
           }
           else if (value_->type == ValueType::GVectorArray) {
             BLI_assert(tot_initialized_ == 0);
@@ -617,7 +617,7 @@ class VariableState : NonCopyable, NonMovable {
           }
           value_allocator.release_value(value_, data_type);
         }
-        value_ = new_value;
+        value_ = &new_value;
         break;
       }
     }
@@ -633,9 +633,9 @@ class VariableState : NonCopyable, NonMovable {
 
     switch (value_->type) {
       case ValueType::OneSingle: {
-        auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(value_typed->is_initialized);
-        params.add_single_mutable(GMutableSpan{data_type.single_type(), value_typed->data, 1});
+        auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(value_typed.is_initialized);
+        params.add_single_mutable(GMutableSpan{data_type.single_type(), value_typed.data, 1});
         break;
       }
       case ValueType::OneVector: {
@@ -663,18 +663,18 @@ class VariableState : NonCopyable, NonMovable {
 
     switch (value_->type) {
       case ValueType::OneSingle: {
-        auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(!value_typed->is_initialized);
+        auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(!value_typed.is_initialized);
         params.add_uninitialized_single_output(
-            GMutableSpan{data_type.single_type(), value_typed->data, 1});
+            GMutableSpan{data_type.single_type(), value_typed.data, 1});
         /* It becomes initialized when the multi-function is called. */
-        value_typed->is_initialized = true;
+        value_typed.is_initialized = true;
         break;
       }
       case ValueType::OneVector: {
-        auto *value_typed = this->value_as<VariableValue_OneVector>();
-        BLI_assert(value_typed->data[0].is_empty());
-        params.add_vector_output(value_typed->data);
+        auto &value_typed = *this->value_as<VariableValue_OneVector>();
+        BLI_assert(value_typed.data[0].is_empty());
+        params.add_vector_output(value_typed.data);
         break;
       }
       case ValueType::GVArray:
@@ -738,13 +738,13 @@ class VariableState : NonCopyable, NonMovable {
         break;
       }
       case ValueType::OneSingle: {
-        auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(value_typed->is_initialized);
+        auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(value_typed.is_initialized);
         UNUSED_VARS_NDEBUG(value_typed);
         if (mask.size() == tot_initialized_) {
           const CPPType &type = data_type.single_type();
-          type.destruct(value_typed->data);
-          value_typed->is_initialized = false;
+          type.destruct(value_typed.data);
+          value_typed.is_initialized = false;
         }
         break;
       }
@@ -783,9 +783,9 @@ class VariableState : NonCopyable, NonMovable {
         break;
       }
       case ValueType::OneSingle: {
-        auto *value_typed = this->value_as<VariableValue_OneSingle>();
-        BLI_assert(value_typed->is_initialized);
-        const bool condition = *static_cast<const bool *>(value_typed->data);
+        auto &value_typed = *this->value_as<VariableValue_OneSingle>();
+        BLI_assert(value_typed.is_initialized);
+        const bool condition = *static_cast<const bool *>(value_typed.data);
         Vector<int64_t> &indices = r_indices[condition];
         indices.reserve(indices.size() + mask.size());
         mask.foreach_index_optimized<int64_t>([&](const int64_t i) { indices.append(i); });
@@ -840,8 +840,8 @@ class VariableStates {
     for (const int variable_i : procedure_.variables().index_range()) {
       VariableState &state = variable_states_[variable_i];
       if (state.value_ != nullptr) {
-        const Variable *variable = procedure_.variables()[variable_i];
-        state.destruct_value(value_allocator_, variable->data_type());
+        const Variable &variable = *procedure_.variables()[variable_i];
+        state.destruct_value(value_allocator_, variable.data_type());
       }
     }
   }
@@ -879,12 +879,12 @@ class VariableStates {
       switch (param_type.category()) {
         case ParamCategory::SingleInput: {
           const GVArray &data = params.readonly_single_input(param_index);
-          add_state(value_allocator_.obtain_GVArray(data), true);
+          add_state(&value_allocator_.obtain_GVArray(data), true);
           break;
         }
         case ParamCategory::VectorInput: {
           const GVVectorArray &data = params.readonly_vector_input(param_index);
-          add_state(value_allocator_.obtain_GVVectorArray(data), true);
+          add_state(&value_allocator_.obtain_GVVectorArray(data), true);
           break;
         }
         case ParamCategory::SingleOutput: {
@@ -978,7 +978,7 @@ static bool evaluate_as_one(Span<VariableState *> param_variable_states,
   if (mask.size() < full_mask.size()) {
     return false;
   }
-  for (VariableState *state : param_variable_states) {
+  for (const VariableState *state : param_variable_states) {
     if (state != nullptr && state->value_ != nullptr && !state->is_one()) {
       return false;
     }
@@ -1191,8 +1191,8 @@ void ProcedureExecutor::call(const IndexMask &full_mask, Params params, Context 
       case InstructionType::Branch: {
         const BranchInstruction &branch_instruction = static_cast<const BranchInstruction &>(
             instruction);
-        const Variable *condition_var = branch_instruction.condition();
-        VariableState &variable_state = variable_states.get_variable_state(*condition_var);
+        const Variable &condition_var = *branch_instruction.condition();
+        VariableState &variable_state = variable_states.get_variable_state(condition_var);
 
         IndicesSplitVectors new_indices;
         variable_state.indices_split(instr_info.mask(), new_indices);
@@ -1204,8 +1204,8 @@ void ProcedureExecutor::call(const IndexMask &full_mask, Params params, Context 
       case InstructionType::Destruct: {
         const DestructInstruction &destruct_instruction = static_cast<const DestructInstruction &>(
             instruction);
-        const Variable *variable = destruct_instruction.variable();
-        variable_states.destruct(*variable, instr_info.mask());
+        const Variable &variable = *destruct_instruction.variable();
+        variable_states.destruct(variable, instr_info.mask());
         scheduler.update_instruction_pointer(*destruct_instruction.next());
         break;
       }
@@ -1225,8 +1225,8 @@ void ProcedureExecutor::call(const IndexMask &full_mask, Params params, Context 
 
   for (const int param_index : this->param_indices()) {
     const ParamType param_type = this->param_type(param_index);
-    const Variable *variable = procedure_.params()[param_index].variable;
-    VariableState &variable_state = variable_states.get_variable_state(*variable);
+    const Variable &variable = *procedure_.params()[param_index].variable;
+    VariableState &variable_state = variable_states.get_variable_state(variable);
     switch (param_type.interface_type()) {
       case ParamType::Input: {
         /* Input variables must be destructed in the end. */

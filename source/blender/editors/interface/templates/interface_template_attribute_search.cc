@@ -46,7 +46,7 @@ static StringRef attribute_domain_string(const bke::AttrDomain domain)
   return StringRef(IFACE_(name));
 }
 
-static bool attribute_search_item_add(SearchItems *items, const GeometryAttributeInfo &item)
+static bool attribute_search_item_add(SearchItems &items, const GeometryAttributeInfo &item)
 {
   std::string search_item_text = fmt::format(
       "{} " UI_MENU_ARROW_SEP "{}" UI_SEP_CHAR_S "{}",
@@ -59,7 +59,7 @@ static bool attribute_search_item_add(SearchItems *items, const GeometryAttribut
 void attribute_search_add_items(StringRef str,
                                 const bool can_create_attribute,
                                 Span<const GeometryAttributeInfo *> infos,
-                                SearchItems *search_items,
+                                SearchItems &search_items,
                                 const bool is_first)
 {
   static GeometryAttributeInfo dummy_info;

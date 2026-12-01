@@ -147,9 +147,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .max(150.0f)
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_WHITEPOINT)
       .description("Color tint of the input's white point (the default of 10 matches daylight)");
-  input_panel.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
-    ui::Layout &split = layout.split(0.2f, false);
-    template_crypto_picker(&split, ptr, "input_whitepoint", ICON_EYEDROPPER);
+  input_panel.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
+    const ui::Layout &split = layout.split(0.2f, false);
+    template_crypto_picker(split, ptr, "input_whitepoint", ICON_EYEDROPPER);
   });
 
   PanelDeclarationBuilder &output_panel = b.add_panel("Output"_ustr);
@@ -167,9 +167,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .max(150.0f)
       .usage_by_menu("Type"_ustr, CMP_NODE_COLOR_BALANCE_WHITEPOINT)
       .description("Color tint of the output's white point (the default of 10 matches daylight)");
-  output_panel.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
-    ui::Layout &split = layout.split(0.2f, false);
-    template_crypto_picker(&split, ptr, "output_whitepoint", ICON_EYEDROPPER);
+  output_panel.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
+    const ui::Layout &split = layout.split(0.2f, false);
+    template_crypto_picker(split, ptr, "output_whitepoint", ICON_EYEDROPPER);
   });
 }
 
@@ -186,21 +186,21 @@ static float3x3 get_white_point_matrix(const float input_temperature,
   return xyz_to_scene * adaption * scene_to_xyz;
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  const bNodeSocket &type = *node->input_by_identifier("Type"_ustr);
+  const bNodeSocket &type = *node.input_by_identifier("Type"_ustr);
   const bool is_white_point = !type.is_directly_linked() &&
                               type.default_value_typed<bNodeSocketValueMenu>()->value ==
                                   CMP_NODE_COLOR_BALANCE_WHITEPOINT;
 
-  const bNodeSocket &input_temperature = *node->input_by_identifier("Input Temperature"_ustr);
-  const bNodeSocket &input_tint = *node->input_by_identifier("Input Tint"_ustr);
-  const bNodeSocket &output_temperature = *node->input_by_identifier("Output Temperature"_ustr);
-  const bNodeSocket &output_tint = *node->input_by_identifier("Output Tint"_ustr);
+  const bNodeSocket &input_temperature = *node.input_by_identifier("Input Temperature"_ustr);
+  const bNodeSocket &input_tint = *node.input_by_identifier("Input Tint"_ustr);
+  const bNodeSocket &output_temperature = *node.input_by_identifier("Output Temperature"_ustr);
+  const bNodeSocket &output_tint = *node.input_by_identifier("Output Tint"_ustr);
 
   /* As an optimization for white point balancing, if all inputs are constant, compute the white
    * point matrix on the host and pass it to the shader. */
@@ -215,7 +215,7 @@ static int node_gpu_material(GPUMaterial *material,
         output_tint.default_value_typed<bNodeSocketValueFloat>()->value));
 
     return GPU_stack_link(material,
-                          node,
+                          &node,
                           "node_composite_color_balance_white_point_constant",
                           inputs,
                           outputs,
@@ -225,7 +225,7 @@ static int node_gpu_material(GPUMaterial *material,
   const float4x4 scene_to_xyz = float4x4(IMB_colormanagement_get_scene_linear_to_xyz());
   const float4x4 xyz_to_scene = float4x4(IMB_colormanagement_get_xyz_to_scene_linear());
   return GPU_stack_link(material,
-                        node,
+                        &node,
                         "node_composite_color_balance",
                         inputs,
                         outputs,
@@ -379,7 +379,7 @@ class ColorBalanceFunction : public mf::MultiFunction {
       builder.single_output<Color>("Result");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -534,7 +534,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeColorBalance"_ustr, CMP_NODE_COLORBALANCE);
+  cmp_node_type_base(ntype, "CompositorNodeColorBalance"_ustr, CMP_NODE_COLORBALANCE);
   ntype.ui_name = "Color Balance";
   ntype.ui_description = "Adjust color and values";
   ntype.enum_name_legacy = "COLORBALANCE";

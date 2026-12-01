@@ -26,7 +26,7 @@ class TreeElementConstraintBase final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_CONSTRAINT_BASE;
 
-  TreeElementConstraintBase(TreeElement &legacy_te, Object &object);
+  TreeElementConstraintBase(TreeElement &legacy_te, const Object &object);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -46,11 +46,11 @@ class TreeElementConstraint final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_CONSTRAINT;
 
-  TreeElementConstraint(TreeElement &legacy_te, Object &object, bConstraint &con);
+  TreeElementConstraint(TreeElement &legacy_te, const Object &object, bConstraint &con);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Object &object, bConstraint &con);
+  static ID *owner_id(Object &object, const bConstraint &con);
 
   std::optional<BIFIconID> get_icon() const override;
 };

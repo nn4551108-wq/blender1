@@ -132,7 +132,7 @@ void copy_m44_axis_swap(float dst_mat[4][4], float src_mat[4][4], AbcAxisSwapMod
 void create_transform_matrix(Object *obj,
                              float r_yup_mat[4][4],
                              AbcMatrixMode mode,
-                             Object *proxy_from)
+                             const Object *proxy_from)
 {
   float zup_mat[4][4];
 

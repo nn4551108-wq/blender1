@@ -26,11 +26,11 @@ struct View3D;
 struct View3DShading;
 
 void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
-                              const Scene *scene,
+                              const Scene &scene,
                               eDrawType drawtype,
-                              View3D *v3d,
-                              ARegion *region,
-                              bContext *context,
+                              View3D &v3d,
+                              ARegion &region,
+                              const bContext *context,
                               int winx,
                               int winy,
                               const float viewmat[4][4],
@@ -40,16 +40,16 @@ void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
                               const char *viewname,
                               bool do_color_management,
                               bool restore_rv3d_mats,
-                              GPUOffScreen *ofs,
+                              GPUOffScreen &ofs,
                               GPUViewport *viewport);
 /**
  * Creates separate fake 3d views (wrapping #ED_view3d_draw_offscreen). Similar too
  * #ED_view_draw_offscreen_imbuf_simple, but takes view/projection matrices as arguments.
  */
 void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
-                                     Scene *scene,
-                                     View3DShading *shading_override,
-                                     bContext *context,
+                                     const Scene &scene,
+                                     const View3DShading *shading_override,
+                                     const bContext *context,
                                      eDrawType drawtype,
                                      int object_type_exclude_viewport_override,
                                      int object_type_exclude_select_override,
@@ -67,7 +67,7 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
                                      const char *viewname,
                                      bool do_color_management,
                                      Object *camera_override,
-                                     GPUOffScreen *ofs,
+                                     GPUOffScreen &ofs,
                                      GPUViewport *viewport);
 
 /**
@@ -84,10 +84,10 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
  * view bounds are contained within it.
  */
 ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
-                                      Scene *scene,
+                                      const Scene *scene,
                                       eDrawType drawtype,
                                       View3D *v3d,
-                                      ARegion *region,
+                                      ARegion &region,
                                       int sizex,
                                       int sizey,
                                       ImBufFlags imbuf_flag,
@@ -110,8 +110,8 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
  * \note used by the sequencer
  */
 ImBuf *ED_view3d_draw_offscreen_imbuf_simple(Depsgraph *depsgraph,
-                                             Scene *scene,
-                                             View3DShading *shading_override,
+                                             const Scene &scene,
+                                             const View3DShading *shading_override,
                                              eDrawType drawtype,
                                              Object *camera,
                                              int width,

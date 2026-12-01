@@ -63,7 +63,7 @@ static void get_uvs(const CDStreamConfig &config,
                     const Span<float2> uv_map_array)
 {
   const OffsetIndices faces = config.mesh->faces();
-  int *corner_verts = config.corner_verts;
+  const int *corner_verts = config.corner_verts;
 
   if (!config.pack_uvs) {
     int count = 0;
@@ -91,7 +91,7 @@ static void get_uvs(const CDStreamConfig &config,
 
     for (const int i : faces.index_range()) {
       const IndexRange face = faces[i];
-      int *face_verts = corner_verts + face.start() + face.size();
+      const int *face_verts = corner_verts + face.start() + face.size();
       const float2 *loopuv = uv_map_array.data() + face.start() + face.size();
 
       for (int j = 0; j < face.size(); j++) {
@@ -173,8 +173,8 @@ static void write_uv(const OCompoundProperty &prop,
 
 void write_generated_coordinates(const OCompoundProperty &prop, CDStreamConfig &config)
 {
-  Mesh *mesh = config.mesh;
-  const void *customdata = CustomData_get_layer(&mesh->vert_data, CD_ORCO);
+  Mesh &mesh = *config.mesh;
+  const void *customdata = CustomData_get_layer(mesh.vert_data, CD_ORCO);
   if (customdata == nullptr) {
     /* Data not available, so don't even bother creating an Alembic property for it. */
     return;
@@ -192,7 +192,7 @@ void write_generated_coordinates(const OCompoundProperty &prop, CDStreamConfig &
   /* ORCOs are always stored in the normalized 0..1 range in Blender, but Alembic stores them
    * unnormalized, so we need to unnormalize (invert transform) them. */
   BKE_mesh_orco_verts_transform(
-      mesh, reinterpret_cast<float (*)[3]>(coords.data()), mesh->verts_num, true);
+      mesh, reinterpret_cast<float (*)[3]>(coords.data()), mesh.verts_num, true);
 
   if (!config.abc_orco.valid()) {
     /* Create the Alembic property and keep a reference so future frames can reuse it. */
@@ -476,20 +476,20 @@ void read_generated_coordinates(const ICompoundProperty &prop,
   IV3fGeomParam::Sample sample = param.getExpandedValue(iss);
   Alembic::AbcGeom::V3fArraySamplePtr abc_orco = sample.getVals();
   const size_t totvert = abc_orco.get()->size();
-  Mesh *mesh = config.mesh;
+  Mesh &mesh = *config.mesh;
 
-  if (totvert != mesh->verts_num) {
+  if (totvert != mesh.verts_num) {
     /* Either the data is somehow corrupted, or we have a dynamic simulation where only the ORCOs
      * for the first frame were exported. */
     return;
   }
 
   void *cd_data;
-  if (CustomData_has_layer(&mesh->vert_data, CD_ORCO)) {
-    cd_data = CustomData_get_layer_for_write(&mesh->vert_data, CD_ORCO, mesh->verts_num);
+  if (CustomData_has_layer(mesh.vert_data, CD_ORCO)) {
+    cd_data = CustomData_get_layer_for_write(mesh.vert_data, CD_ORCO, mesh.verts_num);
   }
   else {
-    cd_data = CustomData_add_layer(&mesh->vert_data, CD_ORCO, CD_CONSTRUCT, totvert);
+    cd_data = CustomData_add_layer(mesh.vert_data, CD_ORCO, CD_CONSTRUCT, totvert);
   }
 
   float (*orcodata)[3] = static_cast<float (*)[3]>(cd_data);
@@ -500,7 +500,7 @@ void read_generated_coordinates(const ICompoundProperty &prop,
 
   /* ORCOs are always stored in the normalized 0..1 range in Blender, but Alembic stores them
    * unnormalized, so we need to normalize them. */
-  BKE_mesh_orco_verts_transform(mesh, orcodata, mesh->verts_num, false);
+  BKE_mesh_orco_verts_transform(mesh, orcodata, mesh.verts_num, false);
 }
 
 void read_custom_data(const std::string &iobject_full_name,
@@ -613,10 +613,10 @@ void read_active_and_default_color_attributes(Mesh &mesh,
   }
 
   if (!final_default_color_attribute.is_empty()) {
-    BKE_id_attributes_default_color_set(&mesh.id, final_default_color_attribute);
+    BKE_id_attributes_default_color_set(mesh.id, final_default_color_attribute);
   }
   if (!final_active_color_attribute.is_empty()) {
-    BKE_id_attributes_active_color_set(&mesh.id, final_active_color_attribute);
+    BKE_id_attributes_active_color_set(mesh.id, final_active_color_attribute);
   }
 }
 

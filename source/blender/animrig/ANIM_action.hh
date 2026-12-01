@@ -104,8 +104,8 @@ class Action : public bAction {
   /* Action Layers access. */
   Span<const Layer *> layers() const;
   Span<Layer *> layers();
-  const Layer *layer(int64_t index) const;
-  Layer *layer(int64_t index);
+  const Layer &layer(int64_t index) const;
+  Layer &layer(int64_t index);
 
   /**
    * Create a new layer in this Action.
@@ -134,7 +134,7 @@ class Action : public bAction {
    *
    * \return true when the layer was found & removed, false if it wasn't found.
    */
-  bool layer_remove(Layer &layer_to_remove);
+  bool layer_remove(const Layer &layer_to_remove);
 
   /**
    * Ensure that there is at least one layer with the infinite keyframe strip.
@@ -147,8 +147,8 @@ class Action : public bAction {
   /* Action Slot access. */
   Span<const Slot *> slots() const;
   Span<Slot *> slots();
-  const Slot *slot(int64_t index) const;
-  Slot *slot(int64_t index);
+  const Slot &slot(int64_t index) const;
+  Slot &slot(int64_t index);
 
   /**
    * Return the Slot with the given handle.
@@ -236,7 +236,7 @@ class Action : public bAction {
    * function due to the need to access `bmain`, which is available in the RNA on-property-update
    * handler, but not in the RNA property setter.
    */
-  void slot_identifier_propagate(Main &bmain, const Slot &slot);
+  void slot_identifier_propagate(Main &bmain, const Slot &slot) const;
 
   /**
    * Return the slot in this action with the given identifier, if any.
@@ -298,7 +298,7 @@ class Action : public bAction {
    *
    * \return true when the layer was found & removed, false if it wasn't found.
    */
-  bool slot_remove(Slot &slot_to_remove);
+  bool slot_remove(const Slot &slot_to_remove);
 
   /**
    * Move the given slot to position `to_slot_index` among the slots of the
@@ -636,7 +636,7 @@ class Layer : public ActionLayer {
    * for efficiency. This method's applications are narrow and you probably
    * shouldn't use it unless you really know what you're doing.
    */
-  Layer *duplicate_with_shallow_strip_copies(StringRefNull allocation_name) const;
+  Layer &duplicate_with_shallow_strip_copies(StringRefNull allocation_name) const;
 
   enum class Flags : uint8_t {
     /* Set by default, cleared to mute. */
@@ -669,8 +669,8 @@ class Layer : public ActionLayer {
   /* Strip array access. */
   Span<const Strip *> strips() const;
   Span<Strip *> strips();
-  const Strip *strip(int64_t index) const;
-  Strip *strip(int64_t index);
+  const Strip &strip(int64_t index) const;
+  Strip &strip(int64_t index);
 
   /**
    * Add a new Strip of the given type.
@@ -689,7 +689,7 @@ class Layer : public ActionLayer {
    *
    * \return true when the strip was found & removed, false if it wasn't found.
    */
-  bool strip_remove(Action &owning_action, Strip &strip);
+  bool strip_remove(Action &owning_action, const Strip &strip);
 
  protected:
   /**
@@ -850,7 +850,7 @@ class Slot : public ActionSlot {
    *
    * \see #Slot::users(Main &bmain)
    */
-  Vector<ID *> runtime_users();
+  Vector<ID *> runtime_users() const;
   /**
    * Directly return the runtime owners vector, containing the real IDs.
    *
@@ -865,7 +865,7 @@ class Slot : public ActionSlot {
    *
    * \see #Slot::users(Main &bmain)
    */
-  Vector<ID *> runtime_owners();
+  Vector<ID *> runtime_owners() const;
 
   /**
    * Register this ID as animated by this Slot.
@@ -986,7 +986,7 @@ class StripKeyframeData : public ActionStripKeyframeData {
    *
    * \return true when the channelbag was found & removed, false if it wasn't found.
    */
-  bool channelbag_remove(Channelbag &channelbag_to_remove);
+  bool channelbag_remove(const Channelbag &channelbag_to_remove);
 
   /**
    * Remove all strip data for the given slot.
@@ -1582,7 +1582,7 @@ ActionSlotAssignmentResult assign_action_and_slot(Action *action,
 /**
  * Return the Action of this ID, or nullptr if it has none.
  */
-Action *get_action(ID &animated_id);
+Action *get_action(const ID &animated_id);
 
 /**
  * Get the Action and the Slot that animate this ID.
@@ -1593,7 +1593,7 @@ Action *get_action(ID &animated_id);
  *  - `nullopt`: when this ID is not animated. This can have several causes: not
  *    an animatable type, no Action assigned, or no Slot assigned.
  */
-std::optional<std::pair<Action *, Slot *>> get_action_slot_pair(ID &animated_id);
+std::optional<std::pair<Action *, Slot *>> get_action_slot_pair(const ID &animated_id);
 
 const animrig::Channelbag *channelbag_for_action_slot(const Action &action,
                                                       slot_handle_t slot_handle);
@@ -1841,7 +1841,7 @@ void channelbag_fcurves_move(Channelbag &channelbag_dst, Channelbag &channelbag_
  * is given priority and is returned. May be null.
  */
 ID *action_slot_get_id_for_keying(Main &bmain,
-                                  Action &action,
+                                  const Action &action,
                                   slot_handle_t slot_handle,
                                   ID *primary_id);
 
@@ -1857,7 +1857,7 @@ ID *action_slot_get_id_for_keying(Main &bmain,
  * that this constant resolving (for drawing, filtering by name, etc.) isn't
  * necessary any more.
  */
-ID *action_slot_get_id_best_guess(Main &bmain, Slot &slot, ID *primary_id);
+ID *action_slot_get_id_best_guess(Main &bmain, const Slot &slot, ID *primary_id);
 
 /**
  * Return the handle of the first slot of this Action.

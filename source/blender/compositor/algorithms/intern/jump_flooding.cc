@@ -21,7 +21,10 @@
 
 namespace blender::compositor {
 
-static void jump_flooding_pass_gpu(Context &context, Result &input, Result &output, int step_size)
+static void jump_flooding_pass_gpu(Context &context,
+                                   const Result &input,
+                                   const Result &output,
+                                   int step_size)
 {
   gpu::Shader *shader = context.get_shader("compositor_jump_flooding", ResultPrecision::Half);
   GPU_shader_bind(shader);
@@ -50,7 +53,7 @@ static void jump_flooding_pass_gpu(Context &context, Result &input, Result &outp
  *
  * The `COM_algorithm_jump_flooding.hh` header contains the necessary utility functions to
  * initialize and encode the jump flooding values. */
-static void jump_flooding_pass_cpu(Result &input, Result &output, int step_size)
+static void jump_flooding_pass_cpu(const Result &input, Result &output, int step_size)
 {
   parallel_for(input.domain().data_size, [&](const int2 texel) {
     /* For each of the previously flooded pixels in the 3x3 window of the given step size around
@@ -97,7 +100,10 @@ static void jump_flooding_pass_cpu(Result &input, Result &output, int step_size)
   });
 }
 
-static void jump_flooding_pass(Context &context, Result &input, Result &output, int step_size)
+static void jump_flooding_pass(Context &context,
+                               const Result &input,
+                               Result &output,
+                               int step_size)
 {
   if (context.use_gpu()) {
     jump_flooding_pass_gpu(context, input, output, step_size);

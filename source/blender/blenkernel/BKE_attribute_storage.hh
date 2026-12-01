@@ -175,7 +175,7 @@ class AttributeStorage : public blender::AttributeStorage {
     BlendWriter *writer;
     ResourceScope &scope;
     Vector<blender::Attribute, 16> &attributes;
-    explicit BlendWriteData(BlendWriter *writer, ResourceScope &scope);
+    explicit BlendWriteData(BlendWriter &writer, ResourceScope &scope);
   };
   /**
    * Write the prepared data and the data stored in the DNA fields in
@@ -186,7 +186,7 @@ class AttributeStorage : public blender::AttributeStorage {
   /**
    * Iterate over every color to change it to another color-space.
    */
-  void foreach_working_space_color(const IDTypeForeachColorFunctionCallback &fn);
+  void foreach_working_space_color(const IDTypeForeachColorFunctionCallback &fn) const;
 
   void count_memory(MemoryCounter &memory) const;
 

@@ -36,8 +36,8 @@ struct CaptureAttributeItemsAccessor : public socket_items::SocketItemsAccessorD
   static socket_items::SocketItemsRef<NodeGeometryAttributeCaptureItem> get_items_from_node(
       bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryAttributeCapture *>(node.storage);
-    return {&storage->capture_items, &storage->capture_items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeGeometryAttributeCapture *>(node.storage);
+    return {&storage.capture_items, &storage.capture_items_num, &storage.active_index};
   }
 
   static void copy_item(const NodeGeometryAttributeCaptureItem &src,
@@ -76,9 +76,9 @@ struct CaptureAttributeItemsAccessor : public socket_items::SocketItemsAccessorD
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometryAttributeCapture *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryAttributeCapture *>(node.storage);
     item.data_type = *bke::socket_type_to_custom_data_type(socket_type);
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<CaptureAttributeItemsAccessor>(node, item, name);
   }
 

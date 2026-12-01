@@ -270,7 +270,7 @@ Span<int3> Mesh::corner_tris() const
 
     r_data.reinitialize(poly_to_tri_count(faces.size(), corner_verts.size()));
 
-    if (BKE_mesh_face_normals_are_dirty(this)) {
+    if (BKE_mesh_face_normals_are_dirty(*this)) {
       bke::mesh::corner_tris_calc(positions, faces, corner_verts, r_data);
     }
     else {
@@ -292,56 +292,56 @@ Span<int> Mesh::corner_tri_faces() const
   return this->runtime->corner_tri_faces_cache.data();
 }
 
-int BKE_mesh_runtime_corner_tris_len(const Mesh *mesh)
+int BKE_mesh_runtime_corner_tris_len(const Mesh &mesh)
 {
   /* Allow returning the size without calculating the cache. */
-  return poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  return poly_to_tri_count(mesh.faces_num, mesh.corners_num);
 }
 
-void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh *mesh)
+void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh &mesh)
 {
-  if (!mesh->runtime->bmesh_wrapper_data) {
-    mesh->runtime->bmesh_wrapper_data = std::make_unique<bke::MeshWrapperCacheData>();
+  if (!mesh.runtime->bmesh_wrapper_data) {
+    mesh.runtime->bmesh_wrapper_data = std::make_unique<bke::MeshWrapperCacheData>();
   }
 }
 
-void BKE_mesh_runtime_clear_cache(Mesh *mesh)
+void BKE_mesh_runtime_clear_cache(Mesh &mesh)
 {
   using namespace blender::bke;
-  free_mesh_eval(*mesh->runtime);
-  free_batch_cache(*mesh->runtime);
-  mesh->runtime->bmesh_wrapper_data.reset();
+  free_mesh_eval(*mesh.runtime);
+  free_batch_cache(*mesh.runtime);
+  mesh.runtime->bmesh_wrapper_data.reset();
   BKE_mesh_runtime_clear_geometry(mesh);
 }
 
-void BKE_mesh_runtime_clear_geometry(Mesh *mesh)
+void BKE_mesh_runtime_clear_geometry(Mesh &mesh)
 {
   /* Tagging shared caches dirty will free the allocated data if there is only one user. */
-  free_bvh_caches(*mesh->runtime);
-  mesh->runtime->subdiv_ccg.reset();
-  mesh->runtime->bounds_cache.tag_dirty();
-  mesh->runtime->vert_to_face_offset_cache.tag_dirty();
-  mesh->runtime->vert_to_face_map_cache.tag_dirty();
-  mesh->runtime->vert_to_corner_map_cache.tag_dirty();
-  mesh->runtime->corner_to_face_map_cache.tag_dirty();
-  mesh->runtime->edge_to_corner_offset_cache.tag_dirty();
-  mesh->runtime->edge_to_corner_map_cache.tag_dirty();
-  mesh->runtime->vert_normals_cache.tag_dirty();
-  mesh->runtime->vert_normals_true_cache.tag_dirty();
-  mesh->runtime->face_normals_cache.tag_dirty();
-  mesh->runtime->face_normals_true_cache.tag_dirty();
-  mesh->runtime->corner_normals_cache.tag_dirty();
-  mesh->runtime->loose_edges_cache.tag_dirty();
-  mesh->runtime->loose_verts_cache.tag_dirty();
-  mesh->runtime->verts_no_face_cache.tag_dirty();
-  mesh->runtime->corner_tris_cache.data.tag_dirty();
-  mesh->runtime->corner_tri_faces_cache.tag_dirty();
-  mesh->runtime->shrinkwrap_boundary_cache.tag_dirty();
-  mesh->runtime->max_material_index.tag_dirty();
-  mesh->runtime->subsurf_face_dot_tags.clear_and_shrink();
-  mesh->runtime->subsurf_optimal_display_edges.clear_and_shrink();
-  mesh->runtime->spatial_groups.reset();
-  mesh->flag &= ~(ME_NO_OVERLAPPING_TOPOLOGY | ME_FLAG_UV_SELECT_SYNC_VALID);
+  free_bvh_caches(*mesh.runtime);
+  mesh.runtime->subdiv_ccg.reset();
+  mesh.runtime->bounds_cache.tag_dirty();
+  mesh.runtime->vert_to_face_offset_cache.tag_dirty();
+  mesh.runtime->vert_to_face_map_cache.tag_dirty();
+  mesh.runtime->vert_to_corner_map_cache.tag_dirty();
+  mesh.runtime->corner_to_face_map_cache.tag_dirty();
+  mesh.runtime->edge_to_corner_offset_cache.tag_dirty();
+  mesh.runtime->edge_to_corner_map_cache.tag_dirty();
+  mesh.runtime->vert_normals_cache.tag_dirty();
+  mesh.runtime->vert_normals_true_cache.tag_dirty();
+  mesh.runtime->face_normals_cache.tag_dirty();
+  mesh.runtime->face_normals_true_cache.tag_dirty();
+  mesh.runtime->corner_normals_cache.tag_dirty();
+  mesh.runtime->loose_edges_cache.tag_dirty();
+  mesh.runtime->loose_verts_cache.tag_dirty();
+  mesh.runtime->verts_no_face_cache.tag_dirty();
+  mesh.runtime->corner_tris_cache.data.tag_dirty();
+  mesh.runtime->corner_tri_faces_cache.tag_dirty();
+  mesh.runtime->shrinkwrap_boundary_cache.tag_dirty();
+  mesh.runtime->max_material_index.tag_dirty();
+  mesh.runtime->subsurf_face_dot_tags.clear_and_shrink();
+  mesh.runtime->subsurf_optimal_display_edges.clear_and_shrink();
+  mesh.runtime->spatial_groups.reset();
+  mesh.flag &= ~(ME_NO_OVERLAPPING_TOPOLOGY | ME_FLAG_UV_SELECT_SYNC_VALID);
 }
 
 void Mesh::tag_edges_split()
@@ -432,7 +432,7 @@ void Mesh::tag_positions_changed_uniformly()
 
 void Mesh::tag_topology_changed()
 {
-  BKE_mesh_runtime_clear_geometry(this);
+  BKE_mesh_runtime_clear_geometry(*this);
 }
 
 void Mesh::tag_visibility_changed()
@@ -455,25 +455,25 @@ void Mesh::tag_material_index_changed()
 
 /* Draw Engine */
 
-void (*BKE_mesh_batch_cache_dirty_tag_cb)(Mesh *mesh, eMeshBatchDirtyMode mode) = nullptr;
-void (*BKE_mesh_batch_cache_free_cb)(draw::MeshBatchCache *batch_cache) = nullptr;
+void (*BKE_mesh_batch_cache_dirty_tag_cb)(Mesh &mesh, eMeshBatchDirtyMode mode) = nullptr;
+void (*BKE_mesh_batch_cache_free_cb)(draw::MeshBatchCache &batch_cache) = nullptr;
 
-void BKE_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode)
+void BKE_mesh_batch_cache_dirty_tag(Mesh &mesh, eMeshBatchDirtyMode mode)
 {
-  if (mesh->runtime->batch_cache) {
+  if (mesh.runtime->batch_cache) {
     BKE_mesh_batch_cache_dirty_tag_cb(mesh, mode);
   }
 
   /* Also tag batch cache for subdivided mesh, if it exists this will be
    * the mesh that is actually being drawn. */
-  Mesh *mesh_eval = mesh->runtime->mesh_eval;
+  Mesh *mesh_eval = mesh.runtime->mesh_eval;
   if (mesh_eval && mesh_eval->runtime->batch_cache) {
-    BKE_mesh_batch_cache_dirty_tag_cb(mesh_eval, mode);
+    BKE_mesh_batch_cache_dirty_tag_cb(*mesh_eval, mode);
   }
 }
 void BKE_mesh_batch_cache_free(draw::MeshBatchCache *batch_cache)
 {
-  BKE_mesh_batch_cache_free_cb(batch_cache);
+  BKE_mesh_batch_cache_free_cb(*batch_cache);
 }
 
 /** \} */

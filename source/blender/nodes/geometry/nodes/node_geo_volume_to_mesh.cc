@@ -92,8 +92,8 @@ static bke::VolumeToMeshResolution get_resolution_param(const GeoNodeExecParams 
   return resolution;
 }
 
-static Mesh *create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids,
-                                           GeoNodeExecParams &params,
+static Mesh &create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids,
+                                           const GeoNodeExecParams &params,
                                            const float threshold,
                                            const float adaptivity,
                                            const bke::VolumeToMeshResolution &resolution)
@@ -123,11 +123,11 @@ static Mesh *create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids
     loop_offset += (3 * data.tris.size() + 4 * data.quads.size());
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(vert_offset, 0, face_offset, loop_offset);
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int> dst_face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+  Mesh &mesh = BKE_mesh_new_nomain(vert_offset, 0, face_offset, loop_offset);
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int> dst_face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
 
   for (const int i : grids.index_range()) {
     const bke::OpenVDBMeshData &data = mesh_data[i].data;
@@ -142,17 +142,18 @@ static Mesh *create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids
                                      corner_verts);
   }
 
-  bke::mesh_calc_edges(*mesh, false, false);
-  bke::mesh_smooth_set(*mesh, false);
+  bke::mesh_calc_edges(mesh, false, false);
+  bke::mesh_smooth_set(mesh, false);
 
-  mesh->tag_overlapping_none();
+  mesh.tag_overlapping_none();
 
-  geometry::debug_randomize_mesh_order(mesh);
+  geometry::debug_randomize_mesh_order(&mesh);
 
   return mesh;
 }
 
-static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParams &params)
+static Mesh *create_mesh_from_volume(const GeometrySet &geometry_set,
+                                     const GeoNodeExecParams &params)
 {
   const Volume *volume = geometry_set.get_volume();
   if (volume == nullptr) {
@@ -172,25 +173,25 @@ static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParam
     return nullptr;
   }
 
-  BKE_volume_load(volume, params.bmain());
+  BKE_volume_load(*volume, params.bmain());
 
   Vector<bke::VolumeTreeAccessToken> tree_tokens;
   Vector<const openvdb::GridBase *> grids;
-  for (const int i : IndexRange(BKE_volume_num_grids(volume))) {
-    const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(volume, i);
+  for (const int i : IndexRange(BKE_volume_num_grids(*volume))) {
+    const bke::VolumeGridData &volume_grid = *BKE_volume_grid_get(*volume, i);
     tree_tokens.append_as();
-    grids.append(&volume_grid->grid(tree_tokens.last()));
+    grids.append(&volume_grid.grid(tree_tokens.last()));
   }
 
   if (grids.is_empty()) {
     return nullptr;
   }
 
-  return create_mesh_from_volume_grids(grids,
-                                       params,
-                                       params.get_input<float>("Threshold"_ustr),
-                                       params.get_input<float>("Adaptivity"_ustr),
-                                       resolution);
+  return &create_mesh_from_volume_grids(grids,
+                                        params,
+                                        params.get_input<float>("Threshold"_ustr),
+                                        params.get_input<float>("Adaptivity"_ustr),
+                                        resolution);
 }
 
 #endif /* WITH_OPENVDB */
@@ -214,7 +215,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeVolumeToMesh"_ustr, GEO_NODE_VOLUME_TO_MESH);
+  geo_node_type_base(ntype, "GeometryNodeVolumeToMesh"_ustr, GEO_NODE_VOLUME_TO_MESH);
   ntype.ui_name = "Volume to Mesh";
   ntype.ui_description = "Generate a mesh on the \"surface\" of a volume";
   ntype.enum_name_legacy = "VOLUME_TO_MESH";

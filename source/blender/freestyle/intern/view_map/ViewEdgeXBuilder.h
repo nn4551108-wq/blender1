@@ -92,12 +92,12 @@ class OWXFaceLayer {
     return *this;
   }
 
-  bool operator==(const OWXFaceLayer &b)
+  bool operator==(const OWXFaceLayer &b) const
   {
     return ((fl == b.fl) && (order == b.order));
   }
 
-  bool operator!=(const OWXFaceLayer &b)
+  bool operator!=(const OWXFaceLayer &b) const
   {
     return !(*this == b);
   }
@@ -132,12 +132,12 @@ class OWXEdge {
     return *this;
   }
 
-  bool operator==(const OWXEdge &b)
+  bool operator==(const OWXEdge &b) const
   {
     return ((e == b.e) && (order == b.order));
   }
 
-  bool operator!=(const OWXEdge &b)
+  bool operator!=(const OWXEdge &b) const
   {
     return !(*this == b);
   }
@@ -185,7 +185,7 @@ class ViewEdgeXBuilder {
    *    ioSVertices
    *      A list of SVertex where all created SVertex are added.
    */
-  virtual void BuildViewEdges(WXShape *iWShape,
+  virtual void BuildViewEdges(WXShape &iWShape,
                               ViewShape *oVShape,
                               std::vector<ViewEdge *> &ioVEdges,
                               std::vector<ViewVertex *> &ioVVertices,
@@ -196,7 +196,7 @@ class ViewEdgeXBuilder {
   ViewEdge *BuildSmoothViewEdge(const OWXFaceLayer &iFaceLayer);
 
   /** Makes a sharp viewedge. */
-  ViewEdge *BuildSharpViewEdge(const OWXEdge &iWEdge);
+  ViewEdge &BuildSharpViewEdge(const OWXEdge &iWEdge);
 
  public:
   /** accessors */
@@ -237,26 +237,26 @@ class ViewEdgeXBuilder {
 
   // SMOOTH //
   /** checks whether a face has already been processed or not */
-  bool stopSmoothViewEdge(WXFaceLayer *iFaceLayer);
-  OWXFaceLayer FindNextFaceLayer(const OWXFaceLayer &iFaceLayer);
-  OWXFaceLayer FindPreviousFaceLayer(const OWXFaceLayer &iFaceLayer);
+  bool stopSmoothViewEdge(const WXFaceLayer *iFaceLayer) const;
+  OWXFaceLayer FindNextFaceLayer(const OWXFaceLayer &iFaceLayer) const;
+  OWXFaceLayer FindPreviousFaceLayer(const OWXFaceLayer &iFaceLayer) const;
   FEdge *BuildSmoothFEdge(FEdge *feprevious, const OWXFaceLayer &ifl);
 
   // SHARP //
   /** checks whether a WEdge has already been processed or not */
-  bool stopSharpViewEdge(WXEdge *iEdge);
-  int retrieveFaceMarks(WXEdge *iEdge);
-  OWXEdge FindNextWEdge(const OWXEdge &iEdge);
-  OWXEdge FindPreviousWEdge(const OWXEdge &iEdge);
-  FEdge *BuildSharpFEdge(FEdge *feprevious, const OWXEdge &iwe);
+  bool stopSharpViewEdge(const WXEdge *iEdge) const;
+  int retrieveFaceMarks(WXEdge &iEdge) const;
+  OWXEdge FindNextWEdge(const OWXEdge &iEdge) const;
+  OWXEdge FindPreviousWEdge(const OWXEdge &iEdge) const;
+  FEdge &BuildSharpFEdge(FEdge *feprevious, const OWXEdge &iwe);
 
   // GENERAL //
   /** Instantiate a SVertex */
-  SVertex *MakeSVertex(Vec3r &iPoint);
+  SVertex &MakeSVertex(const Vec3r &iPoint);
   /** Instantiate a SVertex if it hasn't been already created */
-  SVertex *MakeSVertex(Vec3r &iPoint, bool shared);
+  SVertex *MakeSVertex(const Vec3r &iPoint, bool shared);
   /** instantiate a ViewVertex from a SVertex, if it doesn't exist yet */
-  ViewVertex *MakeViewVertex(SVertex *iSVertex);
+  ViewVertex *MakeViewVertex(SVertex &iSVertex);
 
   // oldtmp values
   // IdHashTable _hashtable;

@@ -69,10 +69,10 @@ static std::function<void(bContext &)> tree_path_handle_func(int i)
 {
   return [i](bContext &C) {
     wmOperatorType *ot = WM_operatortype_find("NODE_OT_tree_path_parent", false);
-    PointerRNA op_props = WM_operator_properties_create_ptr(ot);
+    PointerRNA op_props = WM_operator_properties_create_ptr(*ot);
     RNA_int_set(&op_props, "parent_tree_index", i);
-    WM_operator_name_call_ptr(&C, ot, wm::OpCallContext::InvokeDefault, &op_props, nullptr);
-    WM_operator_properties_free(&op_props);
+    WM_operator_name_call_ptr(C, *ot, wm::OpCallContext::InvokeDefault, &op_props, nullptr);
+    WM_operator_properties_free(op_props);
   };
 }
 
@@ -111,14 +111,14 @@ static bool node_tree_has_enterable_group(const bNodeTree *ntree)
 
 static void navigate_menu_create(bContext *C, ui::Layout *layout, void *arg)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
   bNodeTree *tree = static_cast<bNodeTree *>(arg);
   if (!snode || !tree) {
     return;
   }
 
-  bNodeTree *child_tree_in_path = nullptr;
-  for (bNodeTreePath &path_item : snode->treepath) {
+  const bNodeTree *child_tree_in_path = nullptr;
+  for (const bNodeTreePath &path_item : snode->treepath) {
     if (path_item.nodetree == tree && path_item.next) {
       child_tree_in_path = path_item.next->nodetree;
       break;
@@ -144,18 +144,18 @@ static void navigate_menu_create(bContext *C, ui::Layout *layout, void *arg)
   for (bNode *group_node : group_nodes) {
     bNodeTree *group_tree = id_cast<bNodeTree *>(group_node->id);
 
-    auto enter_group_fn = [tree, group_node, group_tree](bContext &C) {
-      SpaceNode *snode = CTX_wm_space_node(&C);
-      ARegion *region = CTX_wm_region(&C);
+    auto enter_group_fn = [tree, group_node, group_tree](const bContext &C) {
+      SpaceNode *snode = CTX_wm_space_node(C);
+      ARegion *region = CTX_wm_region(C);
 
       while (snode->edittree != tree) {
-        ED_node_tree_pop(region, snode);
+        ED_node_tree_pop(region, *snode);
       }
       bke::node_set_active(*tree, *group_node);
-      ED_node_tree_push(region, snode, group_tree, group_node);
+      ED_node_tree_push(region, *snode, *group_tree, group_node);
     };
 
-    ui::Button *but = layout->button(
+    ui::Button &but = layout->button(
         BKE_id_name(*group_node->id), node_tree_icon(*group_node->id), enter_group_fn);
     if (group_tree == child_tree_in_path) {
       /* Highlight the current path item and it becomes the default item for Enter. */
@@ -247,7 +247,7 @@ static void get_context_path_node_shader(const bContext &C,
 #ifdef WITH_FREESTYLE
     else if (snode.shaderfrom == SNODE_SHADER_LINESTYLE) {
       ViewLayer *viewlayer = CTX_data_view_layer(&C);
-      FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(viewlayer);
+      FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(*viewlayer);
       ui::context_path_add_generic(path, *RNA_ViewLayer, viewlayer);
       Material *mat = BKE_object_material_get(object, object->actcol);
       ui::context_path_add_generic(path, *RNA_Material, mat);
@@ -258,7 +258,7 @@ static void get_context_path_node_shader(const bContext &C,
 }
 
 static void get_context_path_node_compositor(const bContext &C,
-                                             SpaceNode &snode,
+                                             const SpaceNode &snode,
                                              Vector<ui::ContextPathItem> &path)
 {
   if (snode.flag & SNODE_PIN) {
@@ -276,15 +276,16 @@ static void get_context_path_node_compositor(const bContext &C,
         ui::context_path_add_generic(path, *RNA_Strip, strip, ICON_SEQ_STRIP);
         bNodeTree *node_group = nullptr;
         if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata) {
-          CompositorEffectVars *comp_data = static_cast<CompositorEffectVars *>(strip->effectdata);
-          node_group = comp_data->node_group;
+          CompositorEffectVars &comp_data = *static_cast<CompositorEffectVars *>(
+              strip->effectdata);
+          node_group = comp_data.node_group;
         }
         else {
-          StripModifierData *smd = seq::modifier_get_active(strip);
+          StripModifierData *smd = seq::modifier_get_active(*strip);
           if (smd && smd->type == eSeqModifierType_Compositor) {
-            SequencerCompositorModifierData *scmd =
-                reinterpret_cast<SequencerCompositorModifierData *>(smd);
-            node_group = scmd->node_group;
+            SequencerCompositorModifierData &scmd =
+                *reinterpret_cast<SequencerCompositorModifierData *>(smd);
+            node_group = scmd.node_group;
           }
         }
 
@@ -299,9 +300,9 @@ static void get_context_path_node_compositor(const bContext &C,
     return;
   }
 
-  Scene *scene = CTX_data_scene(&C);
-  ui::context_path_add_generic(path, *RNA_Scene, scene);
-  SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  Scene &scene = *CTX_data_scene(&C);
+  ui::context_path_add_generic(path, *RNA_Scene, &scene);
+  SceneCompositorEffect *effect = bke::compositor::get_active_effect(scene);
   if (!effect) {
     context_path_add_node_tree_and_node_groups(snode, path);
     return;
@@ -312,7 +313,7 @@ static void get_context_path_node_compositor(const bContext &C,
 }
 
 static void get_context_path_node_geometry(const bContext &C,
-                                           SpaceNode &snode,
+                                           const SpaceNode &snode,
                                            Vector<ui::ContextPathItem> &path)
 {
   if (snode.flag & SNODE_PIN || snode.node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
@@ -325,7 +326,7 @@ static void get_context_path_node_geometry(const bContext &C,
       return;
     }
     ui::context_path_add_generic(path, *RNA_Object, object);
-    ModifierData *modifier = BKE_object_active_modifier(object);
+    ModifierData *modifier = BKE_object_active_modifier(*object);
     if (!modifier) {
       context_path_add_node_tree_and_node_groups(snode, path);
       return;
@@ -337,20 +338,20 @@ static void get_context_path_node_geometry(const bContext &C,
 
 Vector<ui::ContextPathItem> context_path_for_space_node(const bContext &C)
 {
-  SpaceNode *snode = CTX_wm_space_node(&C);
+  SpaceNode *snode = CTX_wm_space_node(C);
   if (snode == nullptr) {
     return {};
   }
 
   Vector<ui::ContextPathItem> context_path;
 
-  if (ED_node_is_geometry(snode)) {
+  if (ED_node_is_geometry(*snode)) {
     get_context_path_node_geometry(C, *snode, context_path);
   }
-  else if (ED_node_is_shader(snode)) {
+  else if (ED_node_is_shader(*snode)) {
     get_context_path_node_shader(C, *snode, context_path);
   }
-  else if (ED_node_is_compositor(snode)) {
+  else if (ED_node_is_compositor(*snode)) {
     get_context_path_node_compositor(C, *snode, context_path);
   }
 

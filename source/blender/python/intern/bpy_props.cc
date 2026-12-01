@@ -192,7 +192,7 @@ struct BPyPropStore {
  */
 static ListBaseT<BPyPropStore> g_bpy_prop_store_list = {nullptr, nullptr};
 
-static BPyPropStore *bpy_prop_py_data_ensure(PropertyRNA *prop)
+static BPyPropStore *bpy_prop_py_data_ensure(PropertyRNA &prop)
 {
   BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   if (prop_store == nullptr) {
@@ -206,7 +206,7 @@ static BPyPropStore *bpy_prop_py_data_ensure(PropertyRNA *prop)
 /**
  * Perform all removal actions except for freeing, which is handled by RNA.
  */
-static void bpy_prop_py_data_remove(PropertyRNA *prop)
+static void bpy_prop_py_data_remove(PropertyRNA &prop)
 {
   BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   if (prop_store == nullptr) {
@@ -383,7 +383,7 @@ PyTypeObject bpy_prop_deferred_Type = {
     /*tp_vectorcall*/ nullptr,
 };
 
-static PyObject *bpy_prop_deferred_data_CreatePyObject(PyObject *fn, PyObject *kw)
+static PyObject &bpy_prop_deferred_data_CreatePyObject(PyObject *fn, PyObject *kw)
 {
   BPy_PropDeferred *self = PyObject_GC_New(BPy_PropDeferred, &bpy_prop_deferred_Type);
   self->fn = fn;
@@ -396,7 +396,7 @@ static PyObject *bpy_prop_deferred_data_CreatePyObject(PyObject *fn, PyObject *k
   self->kw = kw;
   BLI_assert(!PyObject_GC_IsTracked((PyObject *)self));
   PyObject_GC_Track(self);
-  return reinterpret_cast<PyObject *>(self);
+  return *reinterpret_cast<PyObject *>(self);
 }
 
 /** \} */
@@ -418,12 +418,12 @@ static PyObject *pymeth_PointerProperty = nullptr;
 static PyObject *pymeth_CollectionProperty = nullptr;
 static PyObject *pymeth_RemoveProperty = nullptr;
 
-static PyObject *pyrna_struct_as_instance(PointerRNA *ptr)
+static PyObject *pyrna_struct_as_instance(PointerRNA &ptr)
 {
   PyObject *self = nullptr;
   /* first get self */
   /* operators can store their own instance for later use */
-  if (*ptr) {
+  if (ptr) {
     void **instance = RNA_struct_instance(ptr);
 
     if (instance) {
@@ -460,7 +460,7 @@ static void bpy_prop_assign_flag(PropertyRNA *prop, int flag)
   }
 }
 
-static void bpy_prop_assign_flag_override(PropertyRNA *prop, const int flag_override)
+static void bpy_prop_assign_flag_override(PropertyRNA &prop, const int flag_override)
 {
   RNA_def_property_override_flag(prop, PropertyOverrideFlag(flag_override));
 }
@@ -505,7 +505,7 @@ struct BPyPropArrayLength {
   int dims_len = 0;
 
   BPyPropArrayLength() = default;
-  BPyPropArrayLength(PointerRNA *ptr, PropertyRNA *prop)
+  BPyPropArrayLength(PointerRNA *ptr, PropertyRNA &prop)
   {
     this->len_total = RNA_property_array_length(ptr, prop);
     this->dims_len = RNA_property_array_dimension(ptr, prop, this->dims);
@@ -600,16 +600,16 @@ static int bpy_prop_array_length_parse(PyObject *o, void *p)
 static int bpy_prop_array_from_py_with_dims(void *values,
                                             size_t values_elem_size,
                                             PyObject *py_values,
-                                            const BPyPropArrayLength *array_len_info,
+                                            const BPyPropArrayLength &array_len_info,
                                             const PyTypeObject *type,
                                             const char *error_str)
 {
-  if (array_len_info->dims_len == 0) {
+  if (array_len_info.dims_len == 0) {
     return PyC_AsArray(
-        values, values_elem_size, py_values, array_len_info->len_total, type, error_str);
+        values, values_elem_size, py_values, array_len_info.len_total, type, error_str);
   }
-  const int *dims = array_len_info->dims;
-  const int dims_len = array_len_info->dims_len;
+  const int *dims = array_len_info.dims;
+  const int dims_len = array_len_info.dims_len;
   return PyC_AsArray_Multi(values, values_elem_size, py_values, dims, dims_len, type, error_str);
 }
 
@@ -659,15 +659,15 @@ static PyObject *bpy_py_object_from_prop_array_with_dims(const void *values,
 }
 
 static bool bpy_prop_array_is_matrix_compatible_ex(int subtype,
-                                                   const BPyPropArrayLength *array_len_info)
+                                                   const BPyPropArrayLength &array_len_info)
 {
-  return ((subtype == PROP_MATRIX) && (array_len_info->dims_len == 2) &&
-          ((array_len_info->dims[0] >= 2) && (array_len_info->dims[0] <= 4)) &&
-          ((array_len_info->dims[1] >= 2) && (array_len_info->dims[1] <= 4)));
+  return ((subtype == PROP_MATRIX) && (array_len_info.dims_len == 2) &&
+          ((array_len_info.dims[0] >= 2) && (array_len_info.dims[0] <= 4)) &&
+          ((array_len_info.dims[1] >= 2) && (array_len_info.dims[1] <= 4)));
 }
 
-static bool bpy_prop_array_is_matrix_compatible(PropertyRNA *prop,
-                                                const BPyPropArrayLength *array_len_info)
+static bool bpy_prop_array_is_matrix_compatible(PropertyRNA &prop,
+                                                const BPyPropArrayLength &array_len_info)
 {
   BLI_assert(RNA_property_type(prop) == PROP_FLOAT);
   return bpy_prop_array_is_matrix_compatible_ex(RNA_property_subtype(prop), array_len_info);
@@ -678,10 +678,10 @@ static bool bpy_prop_array_is_matrix_compatible(PropertyRNA *prop,
  */
 static void bpy_prop_array_matrix_swap_row_column_vn_vn(float *values_dst,
                                                         const float *values_src,
-                                                        const BPyPropArrayLength *array_len_info)
+                                                        const BPyPropArrayLength &array_len_info)
 {
   BLI_assert(values_dst != values_src);
-  const int dim0 = array_len_info->dims[0], dim1 = array_len_info->dims[1];
+  const int dim0 = array_len_info.dims[0], dim1 = array_len_info.dims[1];
   BLI_assert(dim0 <= 4 && dim1 <= 4);
   for (int i = 0; i < dim0; i++) {
     for (int j = 0; j < dim1; j++) {
@@ -691,9 +691,9 @@ static void bpy_prop_array_matrix_swap_row_column_vn_vn(float *values_dst,
 }
 
 static void bpy_prop_array_matrix_swap_row_column_vn(float *values,
-                                                     const BPyPropArrayLength *array_len_info)
+                                                     const BPyPropArrayLength &array_len_info)
 {
-  const int dim0 = array_len_info->dims[0], dim1 = array_len_info->dims[1];
+  const int dim0 = array_len_info.dims[0], dim1 = array_len_info.dims[1];
   BLI_assert(dim0 <= 4 && dim1 <= 4);
   float values_orig[4 * 4];
   memcpy(values_orig, values, sizeof(float) * (dim0 * dim1));
@@ -709,22 +709,20 @@ static void bpy_prop_array_matrix_swap_row_column_vn(float *values,
  * \{ */
 
 /* callbacks */
-static void bpy_prop_update_fn(bContext *C, PointerRNA *ptr, PropertyRNA *prop)
+static void bpy_prop_update_fn(bContext &C, PointerRNA &ptr, PropertyRNA &prop)
 {
   PyGILState_STATE gilstate;
-  bpy_context_set(C, &gilstate);
+  bpy_context_set(&C, &gilstate);
   const bool is_write_ok = pyrna_write_check();
   if (!is_write_ok) {
     pyrna_write_set(true);
   }
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.update_fn;
+  py_func = prop_store.py_data.update_fn;
 
   {
     PyObject *args = PyTuple_New(2);
@@ -753,7 +751,7 @@ static void bpy_prop_update_fn(bContext *C, PointerRNA *ptr, PropertyRNA *prop)
     pyrna_write_set(false);
   }
 
-  bpy_context_clear(C, &gilstate);
+  bpy_context_clear(&C, &gilstate);
 }
 
 /** \} */
@@ -766,18 +764,16 @@ static bool bpy_prop_boolean_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
   bool value;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -815,17 +811,15 @@ static bool bpy_prop_boolean_get_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyBool_FromLong(curr_value), PyBool_FromLong(is_set));
 
     ret = PyObject_CallObject(py_func, args);
@@ -859,17 +853,15 @@ static void bpy_prop_boolean_set_fn(PointerRNA *ptr, PropertyRNA *prop, bool val
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyBool_FromLong(value));
 
     ret = PyObject_CallObject(py_func, args);
@@ -897,17 +889,15 @@ static bool bpy_prop_boolean_set_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args,
                       self,
                       PyBool_FromLong(new_value),
@@ -952,7 +942,7 @@ static void bpy_prop_boolean_array_from_callback_or_error(PyObject *bool_array_o
     if (bpy_prop_array_from_py_with_dims(r_values,
                                          sizeof(*r_values),
                                          bool_array_obj,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyBool_Type,
                                          "BoolVectorProperty get callback") == -1)
     {
@@ -977,18 +967,16 @@ static void bpy_prop_boolean_array_get_fn(PointerRNA *ptr, PropertyRNA *prop, bo
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -1006,18 +994,16 @@ static void bpy_prop_boolean_array_get_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1038,19 +1024,17 @@ static void bpy_prop_boolean_array_set_fn(PointerRNA *ptr, PropertyRNA *prop, co
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args, self, bpy_py_object_from_prop_array_with_dims(values, array_len_info, PyBool_Type));
 
@@ -1083,19 +1067,17 @@ static void bpy_prop_boolean_array_set_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1123,18 +1105,16 @@ static int bpy_prop_int_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
   int value;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -1169,17 +1149,15 @@ static int bpy_prop_int_get_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyLong_FromLong(curr_value), PyBool_FromLong(is_set));
 
     ret = PyObject_CallObject(py_func, args);
@@ -1211,17 +1189,15 @@ static void bpy_prop_int_set_fn(PointerRNA *ptr, PropertyRNA *prop, int value)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyLong_FromLong(value));
 
     ret = PyObject_CallObject(py_func, args);
@@ -1249,17 +1225,15 @@ static int bpy_prop_int_set_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args,
                       self,
                       PyLong_FromLong(new_value),
@@ -1302,7 +1276,7 @@ static void bpy_prop_int_array_from_callback_or_error(PyObject *int_array_obj,
     if (bpy_prop_array_from_py_with_dims(r_values,
                                          sizeof(*r_values),
                                          int_array_obj,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyLong_Type,
                                          "IntVectorProperty get callback") == -1)
     {
@@ -1327,18 +1301,16 @@ static void bpy_prop_int_array_get_fn(PointerRNA *ptr, PropertyRNA *prop, int *v
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -1356,18 +1328,16 @@ static void bpy_prop_int_array_get_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1388,19 +1358,17 @@ static void bpy_prop_int_array_set_fn(PointerRNA *ptr, PropertyRNA *prop, const 
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args, self, bpy_py_object_from_prop_array_with_dims(values, array_len_info, PyLong_Type));
 
@@ -1433,19 +1401,17 @@ static void bpy_prop_int_array_set_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1473,18 +1439,16 @@ static float bpy_prop_float_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
   float value;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -1519,17 +1483,15 @@ static float bpy_prop_float_get_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyFloat_FromDouble(curr_value), PyBool_FromLong(is_set));
 
     ret = PyObject_CallObject(py_func, args);
@@ -1561,17 +1523,15 @@ static void bpy_prop_float_set_fn(PointerRNA *ptr, PropertyRNA *prop, float valu
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyFloat_FromDouble(value));
 
     ret = PyObject_CallObject(py_func, args);
@@ -1599,17 +1559,15 @@ static float bpy_prop_float_set_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args,
                       self,
                       PyFloat_FromDouble(new_value),
@@ -1654,7 +1612,7 @@ static void bpy_prop_float_array_from_callback_or_error(PropertyRNA *prop,
     if (bpy_prop_array_from_py_with_dims(r_values,
                                          sizeof(*r_values),
                                          float_array_obj,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyFloat_Type,
                                          "FloatVectorProperty get callback") == -1)
     {
@@ -1663,8 +1621,8 @@ static void bpy_prop_float_array_from_callback_or_error(PropertyRNA *prop,
     else {
       /* Only for float types. */
       /* TODO: Clear and complete explanations about this matrix swap? */
-      if (do_matrix_row_col_swap && bpy_prop_array_is_matrix_compatible(prop, &array_len_info)) {
-        bpy_prop_array_matrix_swap_row_column_vn(r_values, &array_len_info);
+      if (do_matrix_row_col_swap && bpy_prop_array_is_matrix_compatible(*prop, array_len_info)) {
+        bpy_prop_array_matrix_swap_row_column_vn(r_values, array_len_info);
       }
       is_values_set = true;
     }
@@ -1684,18 +1642,16 @@ static void bpy_prop_float_array_get_fn(PointerRNA *ptr, PropertyRNA *prop, floa
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -1714,18 +1670,16 @@ static void bpy_prop_float_array_get_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  const BPyPropArrayLength array_len_info{ptr, *prop};
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1739,7 +1693,7 @@ static void bpy_prop_float_array_get_transform_fn(
 
   /* If there is a custom py-defined 'get' callback, the row/col matrix swap has already been
    * performed, otherwise it needs to be done here. */
-  const bool do_matrix_row_col_swap = prop_store->py_data.get_fn == nullptr;
+  const bool do_matrix_row_col_swap = prop_store.py_data.get_fn == nullptr;
   bpy_prop_float_array_from_callback_or_error(
       prop, ret, array_len_info, py_func, do_matrix_row_col_swap, r_values);
 
@@ -1750,19 +1704,17 @@ static void bpy_prop_float_array_set_fn(PointerRNA *ptr, PropertyRNA *prop, cons
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args, self, bpy_py_object_from_prop_array_with_dims(values, array_len_info, PyFloat_Type));
 
@@ -1795,19 +1747,17 @@ static void bpy_prop_float_array_set_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  const BPyPropArrayLength array_len_info{ptr, prop};
+  const BPyPropArrayLength array_len_info{ptr, *prop};
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -1868,15 +1818,13 @@ static std::optional<std::string> bpy_prop_string_from_callback_or_error(PyObjec
   return ret_value;
 }
 
-static std::string bpy_prop_string_get_locked_fn(PointerRNA *ptr, PropertyRNA *prop)
+static std::string bpy_prop_string_get_locked_fn(PointerRNA &ptr, PropertyRNA &prop)
 {
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
@@ -1896,26 +1844,24 @@ static std::string bpy_prop_string_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  std::string ret_value = bpy_prop_string_get_locked_fn(ptr, prop);
+  std::string ret_value = bpy_prop_string_get_locked_fn(*ptr, *prop);
 
   bpy_prop_gil_rna_writable_end(bpy_state);
 
   return ret_value;
 }
 
-static std::string bpy_prop_string_get_transform_locked_fn(PointerRNA *ptr,
-                                                           PropertyRNA *prop,
+static std::string bpy_prop_string_get_transform_locked_fn(PointerRNA &ptr,
+                                                           PropertyRNA &prop,
                                                            const std::string &curr_value,
                                                            bool is_set)
 {
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
   /* TODO: handle bytes strings. */
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
@@ -1942,7 +1888,7 @@ static std::string bpy_prop_string_get_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  std::string ret_value = bpy_prop_string_get_transform_locked_fn(ptr, prop, curr_value, is_set);
+  std::string ret_value = bpy_prop_string_get_transform_locked_fn(*ptr, *prop, curr_value, is_set);
 
   bpy_prop_gil_rna_writable_end(bpy_state);
 
@@ -1955,7 +1901,7 @@ static int bpy_prop_string_length_fn(PointerRNA *ptr, PropertyRNA *prop)
 
   /* This bpyprops-specific length callback is only called when there is a custom `get` function.
    */
-  std::string ret = bpy_prop_string_get_locked_fn(ptr, prop);
+  std::string ret = bpy_prop_string_get_locked_fn(*ptr, *prop);
   const int length = int(ret.size());
 
   bpy_prop_gil_rna_writable_end(bpy_state);
@@ -1967,20 +1913,18 @@ static void bpy_prop_string_set_fn(PointerRNA *ptr, PropertyRNA *prop, const std
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
 
     /* TODO: handle bytes strings. */
-    const size_t max_length = RNA_property_string_maxlength(prop);
+    const size_t max_length = RNA_property_string_maxlength(*prop);
     if (max_length && value.size() >= max_length) {
       PyErr_Format(PyExc_ValueError,
                    "the given string must be of max length %zu, not %zu",
@@ -2026,17 +1970,15 @@ static std::string bpy_prop_string_set_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(
         args,
         self,
@@ -2050,7 +1992,7 @@ static std::string bpy_prop_string_set_transform_fn(PointerRNA *ptr,
   }
 
   std::string ret_value = bpy_prop_string_from_callback_or_error(
-                              ret, RNA_property_string_maxlength(prop), py_func)
+                              ret, RNA_property_string_maxlength(*prop), py_func)
                               .value_or(curr_value);
 
   bpy_prop_gil_rna_writable_end(bpy_state);
@@ -2117,17 +2059,15 @@ static void bpy_prop_string_visit_for_search_fn(
     gilstate = PyGILState_Ensure();
   }
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.string_data.search_fn;
+  py_func = prop_store.py_data.string_data.search_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyObject *py_context = reinterpret_cast<PyObject *>(bpy_context_module);
     PyObject *py_edit_text = PyUnicode_FromString(edit_text);
     Py_INCREF(py_context);
@@ -2217,19 +2157,19 @@ static bool bpy_prop_pointer_poll_fn(PointerRNA *self, PointerRNA candidate, Pro
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
   bool result;
 
   BLI_assert(self != nullptr);
 
-  py_func = prop_store->py_data.pointer_data.poll_fn;
+  py_func = prop_store.py_data.pointer_data.poll_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *py_self = pyrna_struct_as_instance(self);
-    PyObject *py_candidate = pyrna_struct_as_instance(&candidate);
+    PyObject *py_self = pyrna_struct_as_instance(*self);
+    PyObject *py_candidate = pyrna_struct_as_instance(candidate);
     PyTuple_SET_ITEMS(args, py_self, py_candidate);
 
     ret = PyObject_CallObject(py_func, args);
@@ -2261,18 +2201,16 @@ static int bpy_prop_enum_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
   int value;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_fn;
+  py_func = prop_store.py_data.get_fn;
 
   {
     PyObject *args = PyTuple_New(1);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self);
 
     ret = PyObject_CallObject(py_func, args);
@@ -2282,14 +2220,14 @@ static int bpy_prop_enum_get_fn(PointerRNA *ptr, PropertyRNA *prop)
 
   if (ret == nullptr) {
     PyC_Err_PrintWithFunc(py_func);
-    value = RNA_property_enum_get_default(ptr, prop);
+    value = RNA_property_enum_get_default(ptr, *prop);
   }
   else {
     value = PyC_Long_AsI32(ret);
 
     if (value == -1 && PyErr_Occurred()) {
       PyC_Err_PrintWithFunc(py_func);
-      value = RNA_property_enum_get_default(ptr, prop);
+      value = RNA_property_enum_get_default(ptr, *prop);
     }
 
     Py_DECREF(ret);
@@ -2307,17 +2245,15 @@ static int bpy_prop_enum_get_transform_fn(PointerRNA *ptr,
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.get_transform_fn;
+  py_func = prop_store.py_data.get_transform_fn;
 
   {
     PyObject *args = PyTuple_New(3);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyLong_FromLong(curr_value), PyBool_FromLong(is_set));
 
     ret = PyObject_CallObject(py_func, args);
@@ -2349,17 +2285,15 @@ static void bpy_prop_enum_set_fn(PointerRNA *ptr, PropertyRNA *prop, int value)
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_fn;
+  py_func = prop_store.py_data.set_fn;
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args, self, PyLong_FromLong(value));
 
     ret = PyObject_CallObject(py_func, args);
@@ -2387,17 +2321,15 @@ static int bpy_prop_enum_set_transform_fn(
 {
   const BPyPropGIL_RNAWritable_State bpy_state = bpy_prop_gil_rna_writable_begin();
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
   PyObject *py_func;
   PyObject *ret;
 
-  BLI_assert(prop_store != nullptr);
-
-  py_func = prop_store->py_data.set_transform_fn;
+  py_func = prop_store.py_data.set_transform_fn;
 
   {
     PyObject *args = PyTuple_New(4);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyTuple_SET_ITEMS(args,
                       self,
                       PyLong_FromLong(new_value),
@@ -2430,10 +2362,10 @@ static int bpy_prop_enum_set_transform_fn(
 }
 
 /* utility function we need for parsing int's in an if statement */
-static bool py_long_as_int(PyObject *py_long, int *r_int)
+static bool py_long_as_int(PyObject *py_long, int &r_int)
 {
   if (PyLong_CheckExact(py_long)) {
-    *r_int = int(PyLong_AS_LONG(py_long));
+    r_int = int(PyLong_AS_LONG(py_long));
     return true;
   }
 
@@ -2475,7 +2407,7 @@ static int icon_id_from_name(const char *name)
 static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
                                                   const bool is_enum_flag,
                                                   PyObject *default_py,
-                                                  int *r_default_value)
+                                                  int &r_default_value)
 {
   EnumPropertyItem *items;
   PyObject *item;
@@ -2506,7 +2438,7 @@ static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
   }
   else {
     if (default_py) {
-      if (!py_long_as_int(default_py, &default_int_cmp)) {
+      if (!py_long_as_int(default_py, default_int_cmp)) {
         default_str_cmp = PyUnicode_AsUTF8(default_py);
         if (default_str_cmp == nullptr) {
           PyErr_Format(PyExc_TypeError,
@@ -2520,7 +2452,7 @@ static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
   }
 
   /* blank value */
-  *r_default_value = 0;
+  r_default_value = 0;
 
   items = MEM_new_array_zeroed<EnumPropertyItem>(size_t(seq_len) + 1, "enum_items_from_py1");
 
@@ -2540,10 +2472,10 @@ static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
         (tmp.name = PyUnicode_AsUTF8AndSize(PyTuple_GET_ITEM(item, 1), &name_str_len)) &&
         (tmp.description = PyUnicode_AsUTF8AndSize(PyTuple_GET_ITEM(item, 2), &desc_str_len)) &&
         /* TODO: number isn't ensured to be unique from the script author. */
-        (item_size != 4 || py_long_as_int(PyTuple_GET_ITEM(item, 3), &tmp.value)) &&
-        (item_size != 5 || ((py_long_as_int(PyTuple_GET_ITEM(item, 3), &tmp.icon) ||
+        (item_size != 4 || py_long_as_int(PyTuple_GET_ITEM(item, 3), tmp.value)) &&
+        (item_size != 5 || ((py_long_as_int(PyTuple_GET_ITEM(item, 3), tmp.icon) ||
                              (tmp_icon = PyUnicode_AsUTF8(PyTuple_GET_ITEM(item, 3)))) &&
-                            py_long_as_int(PyTuple_GET_ITEM(item, 4), &tmp.value))))
+                            py_long_as_int(PyTuple_GET_ITEM(item, 4), tmp.value))))
     {
       if (is_enum_flag) {
         if (item_size < 4) {
@@ -2551,7 +2483,7 @@ static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
         }
 
         if (default_py && PySet_Contains(default_py, PyTuple_GET_ITEM(item, 0))) {
-          *r_default_value |= tmp.value;
+          r_default_value |= tmp.value;
           default_used++;
         }
       }
@@ -2564,7 +2496,7 @@ static const EnumPropertyItem *enum_items_from_py(PyObject *seq_fast,
           if ((default_str_cmp != nullptr && STREQ(default_str_cmp, tmp.identifier)) ||
               (default_str_cmp == nullptr && default_int_cmp == tmp.value))
           {
-            *r_default_value = tmp.value;
+            r_default_value = tmp.value;
             default_used++; /* only ever 1 */
           }
         }
@@ -2661,8 +2593,8 @@ static const EnumPropertyItem *bpy_prop_enum_itemf_fn(bContext *C,
     gilstate = PyGILState_Ensure();
   }
 
-  BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
-  PyObject *py_func = prop_store->py_data.enum_data.itemf_fn;
+  BPyPropStore &prop_store = *static_cast<BPyPropStore *>(RNA_property_py_data_get(*prop));
+  PyObject *py_func = prop_store.py_data.enum_data.itemf_fn;
   PyObject *items; /* returned from the function call */
 
   const EnumPropertyItem *eitems = nullptr;
@@ -2670,7 +2602,7 @@ static const EnumPropertyItem *bpy_prop_enum_itemf_fn(bContext *C,
 
   {
     PyObject *args = PyTuple_New(2);
-    PyObject *self = pyrna_struct_as_instance(ptr);
+    PyObject *self = pyrna_struct_as_instance(*ptr);
     PyObject *py_context = C ? reinterpret_cast<PyObject *>(bpy_context_module) : Py_None;
     Py_INCREF(py_context);
     PyTuple_SET_ITEMS(args, self, py_context);
@@ -2695,9 +2627,9 @@ static const EnumPropertyItem *bpy_prop_enum_itemf_fn(bContext *C,
     }
     else {
       eitems = enum_items_from_py(items_fast,
-                                  (RNA_property_flag(prop) & PROP_ENUM_FLAG) != 0,
+                                  (RNA_property_flag(*prop) & PROP_ENUM_FLAG) != 0,
                                   nullptr,
-                                  &default_value_dummy);
+                                  default_value_dummy);
 
       Py_DECREF(items_fast);
 
@@ -2739,13 +2671,13 @@ static int bpy_prop_callback_check(PyObject *py_func, const char *keyword, int a
       return -1;
     }
 
-    PyCodeObject *f_code = reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(py_func));
-    if (f_code->co_argcount != argcount) {
+    const PyCodeObject &f_code = *reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(py_func));
+    if (f_code.co_argcount != argcount) {
       PyErr_Format(PyExc_TypeError,
                    "%s keyword: expected a function taking %d arguments, not %d",
                    keyword,
                    argcount,
-                   f_code->co_argcount);
+                   f_code.co_argcount);
       return -1;
     }
   }
@@ -2763,20 +2695,20 @@ static void bpy_prop_callback_assign_update(PropertyRNA *prop, PyObject *update_
 {
   /* assume this is already checked for type and arg length */
   if (update_fn && update_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
-    RNA_def_property_update_runtime_with_context_and_property(prop, bpy_prop_update_fn);
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.update_fn, update_fn);
+    RNA_def_property_update_runtime_with_context_and_property(*prop, bpy_prop_update_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.update_fn, update_fn);
   }
 }
 
 static void bpy_prop_callback_assign_pointer(PropertyRNA *prop, PyObject *poll_fn)
 {
   if (poll_fn && poll_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
-    RNA_def_property_poll_runtime(prop, reinterpret_cast<const void *>(bpy_prop_pointer_poll_fn));
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.pointer_data.poll_fn, poll_fn);
+    RNA_def_property_poll_runtime(*prop, reinterpret_cast<const void *>(bpy_prop_pointer_poll_fn));
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.pointer_data.poll_fn, poll_fn);
   }
 }
 
@@ -2792,10 +2724,10 @@ static bool bpy_prop_callback_assign_boolean(PropertyRNA *prop,
   BooleanPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_boolean_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -2806,24 +2738,24 @@ static bool bpy_prop_callback_assign_boolean(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_boolean_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_boolean_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_boolean_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_boolean_funcs_runtime(
@@ -2844,10 +2776,10 @@ static bool bpy_prop_callback_assign_boolean_array(PropertyRNA *prop,
   BooleanArrayPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_boolean_array_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -2858,24 +2790,24 @@ static bool bpy_prop_callback_assign_boolean_array(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_boolean_array_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_boolean_array_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_boolean_array_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_boolean_array_funcs_runtime(
@@ -2896,10 +2828,10 @@ static bool bpy_prop_callback_assign_int(PropertyRNA *prop,
   IntPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_int_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -2910,24 +2842,24 @@ static bool bpy_prop_callback_assign_int(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_int_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_int_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_int_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_int_funcs_runtime(
@@ -2948,10 +2880,10 @@ static void bpy_prop_callback_assign_int_array(PropertyRNA *prop,
   IntArrayPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_int_array_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -2961,24 +2893,24 @@ static void bpy_prop_callback_assign_int_array(PropertyRNA *prop,
                       "not supported. `set_transform` should probably be used instead?");
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_int_array_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_int_array_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_int_array_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_int_array_funcs_runtime(
@@ -2997,10 +2929,10 @@ static bool bpy_prop_callback_assign_float(PropertyRNA *prop,
   FloatPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_float_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -3011,24 +2943,24 @@ static bool bpy_prop_callback_assign_float(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_float_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_float_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_float_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_float_funcs_runtime(
@@ -3049,10 +2981,10 @@ static void bpy_prop_callback_assign_float_array(PropertyRNA *prop,
   FloatArrayPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_float_array_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -3062,24 +2994,24 @@ static void bpy_prop_callback_assign_float_array(PropertyRNA *prop,
                       "not supported. `set_transform` should probably be used instead?");
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_float_array_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_float_array_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_float_array_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_float_array_funcs_runtime(
@@ -3102,11 +3034,11 @@ static bool bpy_prop_callback_assign_string(PropertyRNA *prop,
   StringPropertySetTransformFunc rna_set_transform_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_string_get_fn;
     rna_length_fn = bpy_prop_string_length_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -3117,31 +3049,31 @@ static bool bpy_prop_callback_assign_string(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_string_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_string_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_string_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   if (search_fn) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_search_fn = bpy_prop_string_visit_for_search_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.string_data.search_fn, search_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.string_data.search_fn, search_fn);
   }
 
   RNA_def_property_string_funcs_runtime(
@@ -3167,10 +3099,10 @@ static bool bpy_prop_callback_assign_enum(PropertyRNA *prop,
   EnumPropertyItemFunc rna_itemf_fn = nullptr;
 
   if (get_fn && get_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_fn = bpy_prop_enum_get_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_fn, get_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_fn, get_fn);
   }
 
   if (set_fn && set_fn != Py_None) {
@@ -3181,30 +3113,30 @@ static bool bpy_prop_callback_assign_enum(PropertyRNA *prop,
       return false;
     }
 
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_fn = bpy_prop_enum_set_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_fn, set_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_fn, set_fn);
   }
 
   if (itemf_fn && itemf_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
     rna_itemf_fn = bpy_prop_enum_itemf_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.enum_data.itemf_fn, itemf_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.enum_data.itemf_fn, itemf_fn);
   }
 
   if (get_transform_fn && get_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_get_transform_fn = bpy_prop_enum_get_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.get_transform_fn, get_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.get_transform_fn, get_transform_fn);
   }
 
   if (set_transform_fn && set_transform_fn != Py_None) {
-    BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
+    BPyPropStore &prop_store = *bpy_prop_py_data_ensure(*prop);
 
     rna_set_transform_fn = bpy_prop_enum_set_transform_fn;
-    ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
+    ASSIGN_PYOBJECT_INCREF(prop_store.py_data.set_transform_fn, set_transform_fn);
   }
 
   RNA_def_property_enum_funcs_runtime(
@@ -3269,7 +3201,7 @@ static StructRNA *bpy_prop_deferred_data_or_srna(PyObject *self,
   if (srna == nullptr) {
     *r_deferred_result = PyErr_Occurred() ?
                              nullptr :
-                             bpy_prop_deferred_data_CreatePyObject(method_object, kw);
+                             &bpy_prop_deferred_data_CreatePyObject(method_object, kw);
     /* May be an error (depending on `r_deferred_result`). */
     return nullptr;
   }
@@ -3300,8 +3232,8 @@ struct BPy_PropIDParse {
  */
 static int bpy_prop_arg_parse_id(PyObject *o, void *p)
 {
-  BPy_PropIDParse *parse_data = static_cast<BPy_PropIDParse *>(p);
-  StructRNA *srna = parse_data->srna;
+  BPy_PropIDParse &parse_data = *static_cast<BPy_PropIDParse *>(p);
+  StructRNA *srna = parse_data.srna;
 
   if (!PyUnicode_Check(o)) {
     PyErr_Format(PyExc_TypeError, "expected a string (got %.200s)", Py_TYPE(o)->tp_name);
@@ -3317,8 +3249,8 @@ static int bpy_prop_arg_parse_id(PyObject *o, void *p)
     return 0;
   }
 
-  parse_data->prop_free_handle = nullptr;
-  if (RNA_def_property_free_identifier_deferred_prepare(srna, id, &parse_data->prop_free_handle) ==
+  parse_data.prop_free_handle = nullptr;
+  if (RNA_def_property_free_identifier_deferred_prepare(srna, id, &parse_data.prop_free_handle) ==
       -1) [[unlikely]]
   {
     PyErr_Format(PyExc_TypeError,
@@ -3327,7 +3259,7 @@ static int bpy_prop_arg_parse_id(PyObject *o, void *p)
                  RNA_struct_identifier(srna));
     return 0;
   }
-  parse_data->value = id;
+  parse_data.value = id;
   return 1;
 }
 
@@ -3345,15 +3277,15 @@ struct BPy_EnumProperty_Parse_WithSRNA {
  */
 static int bpy_prop_arg_parse_tag_defines(PyObject *o, void *p)
 {
-  BPy_EnumProperty_Parse_WithSRNA *parse_data = static_cast<BPy_EnumProperty_Parse_WithSRNA *>(p);
-  parse_data->base.items = RNA_struct_property_tag_defines(parse_data->srna);
-  if (parse_data->base.items == nullptr) {
+  BPy_EnumProperty_Parse_WithSRNA &parse_data = *static_cast<BPy_EnumProperty_Parse_WithSRNA *>(p);
+  parse_data.base.items = RNA_struct_property_tag_defines(*parse_data.srna);
+  if (parse_data.base.items == nullptr) {
     PyErr_Format(PyExc_TypeError,
                  "property-tags not available for '%s'",
-                 RNA_struct_identifier(parse_data->srna));
+                 RNA_struct_identifier(parse_data.srna));
     return 0;
   }
-  return pyrna_enum_bitfield_parse_set(o, &parse_data->base);
+  return pyrna_enum_bitfield_parse_set(o, &parse_data.base);
 }
 
 /** \} */
@@ -3714,10 +3646,10 @@ static PyObject *BPy_BoolProperty(PyObject *self, PyObject *args, PyObject *kw)
   }
   prop = RNA_def_property(srna, id_data.value, PROP_BOOLEAN, subtype_enum.value);
 
-  RNA_def_property_boolean_default(prop, default_value);
+  RNA_def_property_boolean_default(*prop, default_value);
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -3727,14 +3659,14 @@ static PyObject *BPy_BoolProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   if (!bpy_prop_callback_assign_boolean(prop, get_fn, set_fn, get_transform_fn, set_transform_fn))
   {
     return nullptr;
   }
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -3897,7 +3829,7 @@ static PyObject *BPy_BoolVectorProperty(PyObject *self, PyObject *args, PyObject
     if (bpy_prop_array_from_py_with_dims(default_value.data(),
                                          sizeof(*default_value.data()),
                                          default_py,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyBool_Type,
                                          "BoolVectorProperty(default=sequence)") == -1)
     {
@@ -3929,19 +3861,19 @@ static PyObject *BPy_BoolVectorProperty(PyObject *self, PyObject *args, PyObject
   if (array_len_info.dims_len == 0) {
     RNA_def_property_array(prop, array_len_info.len_total);
     if (default_py != nullptr) {
-      RNA_def_property_boolean_array_default(prop, default_value.data());
+      RNA_def_property_boolean_array_default(*prop, default_value.data());
     }
   }
   else {
     RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
     if (default_py != nullptr) {
-      RNA_def_property_boolean_array_default(prop, default_value.data());
+      RNA_def_property_boolean_array_default(*prop, default_value.data());
     }
   }
 
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -3951,11 +3883,11 @@ static PyObject *BPy_BoolVectorProperty(PyObject *self, PyObject *args, PyObject
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_boolean_array(prop, get_fn, set_fn, get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -4131,13 +4063,13 @@ static PyObject *BPy_IntProperty(PyObject *self, PyObject *args, PyObject *kw)
   }
   prop = RNA_def_property(srna, id_data.value, PROP_INT, subtype_enum.value);
 
-  RNA_def_property_int_default(prop, default_value);
+  RNA_def_property_int_default(*prop, default_value);
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
-  RNA_def_property_range(prop, min, max);
-  RNA_def_property_ui_range(prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
+  RNA_def_property_range(*prop, min, max);
+  RNA_def_property_ui_range(*prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
 
   if (tags_enum.base.is_set) {
     RNA_def_property_tags(prop, tags_enum.base.value);
@@ -4146,11 +4078,11 @@ static PyObject *BPy_IntProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_int(prop, get_fn, set_fn, get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -4321,7 +4253,7 @@ static PyObject *BPy_IntVectorProperty(PyObject *self, PyObject *args, PyObject 
     if (bpy_prop_array_from_py_with_dims(default_value.data(),
                                          sizeof(*default_value.data()),
                                          default_py,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyLong_Type,
                                          "IntVectorProperty(default=sequence)") == -1)
     {
@@ -4353,22 +4285,22 @@ static PyObject *BPy_IntVectorProperty(PyObject *self, PyObject *args, PyObject 
   if (array_len_info.dims_len == 0) {
     RNA_def_property_array(prop, array_len_info.len_total);
     if (default_py != nullptr) {
-      RNA_def_property_int_array_default(prop, default_value.data());
+      RNA_def_property_int_array_default(*prop, default_value.data());
     }
   }
   else {
     RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
     if (default_py != nullptr) {
-      RNA_def_property_int_array_default(prop, default_value.data());
+      RNA_def_property_int_array_default(*prop, default_value.data());
     }
   }
 
-  RNA_def_property_range(prop, min, max);
+  RNA_def_property_range(*prop, min, max);
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
-  RNA_def_property_ui_range(prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
+  RNA_def_property_ui_range(*prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
 
   if (tags_enum.base.is_set) {
     RNA_def_property_tags(prop, tags_enum.base.value);
@@ -4377,11 +4309,11 @@ static PyObject *BPy_IntVectorProperty(PyObject *self, PyObject *args, PyObject 
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_int_array(prop, get_fn, set_fn, get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -4572,14 +4504,14 @@ static PyObject *BPy_FloatProperty(PyObject *self, PyObject *args, PyObject *kw)
   }
   prop = RNA_def_property(srna, id_data.value, PROP_FLOAT, subtype_enum.value | unit_enum.value);
 
-  RNA_def_property_float_default(prop, default_value);
-  RNA_def_property_range(prop, min, max);
+  RNA_def_property_float_default(*prop, default_value);
+  RNA_def_property_range(*prop, min, max);
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
   RNA_def_property_ui_range(
-      prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
+      *prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
 
   if (tags_enum.base.is_set) {
     RNA_def_property_tags(prop, tags_enum.base.value);
@@ -4588,11 +4520,11 @@ static PyObject *BPy_FloatProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_float(prop, get_fn, set_fn, get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -4777,14 +4709,14 @@ static PyObject *BPy_FloatVectorProperty(PyObject *self, PyObject *args, PyObjec
     if (bpy_prop_array_from_py_with_dims(default_value.data(),
                                          sizeof(*default_value.data()),
                                          default_py,
-                                         &array_len_info,
+                                         array_len_info,
                                          &PyFloat_Type,
                                          "FloatVectorProperty(default=sequence)") == -1)
     {
       return nullptr;
     }
-    if (bpy_prop_array_is_matrix_compatible_ex(subtype_enum.value, &array_len_info)) {
-      bpy_prop_array_matrix_swap_row_column_vn(default_value.data(), &array_len_info);
+    if (bpy_prop_array_is_matrix_compatible_ex(subtype_enum.value, array_len_info)) {
+      bpy_prop_array_matrix_swap_row_column_vn(default_value.data(), array_len_info);
     }
   }
 
@@ -4812,23 +4744,23 @@ static PyObject *BPy_FloatVectorProperty(PyObject *self, PyObject *args, PyObjec
   if (array_len_info.dims_len == 0) {
     RNA_def_property_array(prop, array_len_info.len_total);
     if (default_py != nullptr) {
-      RNA_def_property_float_array_default(prop, default_value.data());
+      RNA_def_property_float_array_default(*prop, default_value.data());
     }
   }
   else {
     RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
     if (default_py != nullptr) {
-      RNA_def_property_float_array_default(prop, default_value.data());
+      RNA_def_property_float_array_default(*prop, default_value.data());
     }
   }
 
-  RNA_def_property_range(prop, min, max);
+  RNA_def_property_range(*prop, min, max);
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
   RNA_def_property_ui_range(
-      prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
+      *prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
 
   if (tags_enum.base.is_set) {
     RNA_def_property_tags(prop, tags_enum.base.value);
@@ -4837,11 +4769,11 @@ static PyObject *BPy_FloatVectorProperty(PyObject *self, PyObject *args, PyObjec
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_float_array(prop, get_fn, set_fn, get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -5035,14 +4967,14 @@ static PyObject *BPy_StringProperty(PyObject *self, PyObject *args, PyObject *kw
 
   if (maxlen != 0) {
     /* +1 since it includes null terminator. */
-    RNA_def_property_string_maxlength(prop, maxlen + 1);
+    RNA_def_property_string_maxlength(*prop, maxlen + 1);
   }
   if (default_value && default_value[0]) {
-    RNA_def_property_string_default(prop, default_value);
+    RNA_def_property_string_default(*prop, default_value);
   }
   RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -5052,7 +4984,7 @@ static PyObject *BPy_StringProperty(PyObject *self, PyObject *args, PyObject *kw
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_string(prop,
@@ -5062,7 +4994,7 @@ static PyObject *BPy_StringProperty(PyObject *self, PyObject *args, PyObject *kw
                                   set_transform_fn,
                                   search_fn,
                                   eStringPropertySearchFlag(search_options_enum.value));
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -5283,17 +5215,17 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
   /* Items can be a list or a callable.
    * NOTE: Don't use #PyCallable_Check because we need the function code for errors. */
   if (PyFunction_Check(items)) {
-    PyCodeObject *f_code = reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(items));
-    if (f_code->co_argcount != 2) {
+    const PyCodeObject &f_code = *reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(items));
+    if (f_code.co_argcount != 2) {
       PyErr_Format(PyExc_ValueError,
                    "EnumProperty(...): expected 'items' function to take 2 arguments, not %d",
-                   f_code->co_argcount);
+                   f_code.co_argcount);
       return nullptr;
     }
 
     if (default_py) {
       /* Only support getting integer default values here. */
-      if (!py_long_as_int(default_py, &default_value)) {
+      if (!py_long_as_int(default_py, default_value)) {
         /* NOTE: using type error here is odd but python does this for invalid arguments. */
         PyErr_SetString(
             PyExc_TypeError,
@@ -5315,7 +5247,7 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
     }
 
     eitems = enum_items_from_py(
-        items_fast, (options_enum.value & PROP_ENUM_FLAG) != 0, default_py, &default_value);
+        items_fast, (options_enum.value & PROP_ENUM_FLAG) != 0, default_py, default_value);
 
     if (!eitems) {
       Py_DECREF(items_fast);
@@ -5335,7 +5267,7 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
         srna, id_data.value, eitems, default_value, name ? name : id_data.value, description);
   }
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -5345,12 +5277,12 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_enum(
       prop, get_fn, set_fn, (is_itemf ? items : nullptr), get_transform_fn, set_transform_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   if (is_itemf == false) {
     /* NOTE: this must be postponed until after #RNA_def_property_duplicate_pointers
@@ -5513,14 +5445,14 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (!ptype) {
     return nullptr;
   }
-  if (!RNA_struct_is_a(ptype, RNA_PropertyGroup) && !RNA_struct_is_ID(ptype) &&
-      !RNA_struct_is_idprops_struct(ptype))
+  if (!RNA_struct_is_a(ptype, RNA_PropertyGroup) && !RNA_struct_is_ID(*ptype) &&
+      !RNA_struct_is_idprops_struct(*ptype))
   {
     PyErr_Format(PyExc_TypeError,
                  "PointerProperty(...) expected an RNA type derived from %.200s or %.200s, "
                  "or a supported struct type (e.g. CurveMapping, ColorRamp)",
-                 RNA_struct_ui_name(RNA_ID),
-                 RNA_struct_ui_name(RNA_PropertyGroup));
+                 RNA_struct_ui_name(*RNA_ID),
+                 RNA_struct_ui_name(*RNA_PropertyGroup));
     return nullptr;
   }
   if (bpy_prop_callback_check(update_fn, "update", 2) == -1) {
@@ -5534,9 +5466,9 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
   prop = RNA_def_pointer_runtime(
-      srna, id_data.value, ptype, name ? name : id_data.value, description);
+      srna, id_data.value, *ptype, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -5546,22 +5478,22 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
 
-  if (RNA_struct_idprops_contains_datablock(ptype)) {
+  if (RNA_struct_idprops_contains_datablock(*ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
+      RNA_def_struct_flag(*srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
     }
   }
-  if (RNA_struct_idprops_contains_struct(ptype)) {
+  if (RNA_struct_idprops_contains_struct(*ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
+      RNA_def_struct_flag(*srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
     }
   }
   bpy_prop_callback_assign_update(prop, update_fn);
   bpy_prop_callback_assign_pointer(prop, poll_fn);
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -5677,7 +5609,7 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (!RNA_struct_is_a(ptype, RNA_PropertyGroup)) {
     PyErr_Format(PyExc_TypeError,
                  "CollectionProperty(...) expected an RNA type derived from %.200s",
-                 RNA_struct_ui_name(RNA_PropertyGroup));
+                 RNA_struct_ui_name(*RNA_PropertyGroup));
     return nullptr;
   }
 
@@ -5687,7 +5619,7 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
   prop = RNA_def_collection_runtime(
       srna, id_data.value, ptype, name ? name : id_data.value, description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    RNA_def_property_translation_context(*prop, translation_context);
   }
 
   if (tags_enum.base.is_set) {
@@ -5697,20 +5629,20 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
     bpy_prop_assign_flag(prop, options_enum.value);
   }
   if (override_enum.is_set) {
-    bpy_prop_assign_flag_override(prop, override_enum.value);
+    bpy_prop_assign_flag_override(*prop, override_enum.value);
   }
 
-  if (RNA_struct_idprops_contains_datablock(ptype)) {
+  if (RNA_struct_idprops_contains_datablock(*ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
+      RNA_def_struct_flag(*srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
     }
   }
-  if (RNA_struct_idprops_contains_struct(ptype)) {
+  if (RNA_struct_idprops_contains_struct(*ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
+      RNA_def_struct_flag(*srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
     }
   }
-  RNA_def_property_duplicate_pointers(srna, prop);
+  RNA_def_property_duplicate_pointers(srna, *prop);
 
   Py_RETURN_NONE;
 }
@@ -5744,9 +5676,9 @@ static PyObject *BPy_RemoveProperty(PyObject *self, PyObject *args, PyObject *kw
     return ret;
   }
 
-  const PyMethodDef *method_def =
-      (reinterpret_cast<const PyCFunctionObject *>(pymeth_RemoveProperty))->m_ml;
-  const char *error_prefix = method_def->ml_name;
+  const PyMethodDef &method_def =
+      *(reinterpret_cast<const PyCFunctionObject *>(pymeth_RemoveProperty))->m_ml;
+  const char *error_prefix = method_def.ml_name;
 
   if (PyTuple_GET_SIZE(args) > 1) {
     PyErr_Format(

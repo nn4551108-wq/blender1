@@ -70,7 +70,7 @@ void BLI_movelisttolist_reverse(ListBase *dst, ListBase *src)
 
 void BLI_listbase_split_after(ListBase *original_listbase, ListBase *split_listbase, void *vlink)
 {
-  BLI_assert(BLI_listbase_is_empty(split_listbase));
+  BLI_assert(BLI_listbase_is_empty(*split_listbase));
   BLI_assert(vlink == nullptr || BLI_findindex(original_listbase, vlink) >= 0);
 
   if (vlink == original_listbase->last_) {
@@ -84,17 +84,16 @@ void BLI_listbase_split_after(ListBase *original_listbase, ListBase *split_listb
     return;
   }
 
-  Link *link = static_cast<Link *>(vlink);
-  Link *next_link = link->next;
-  BLI_assert(next_link != nullptr);
+  Link &link = *static_cast<Link *>(vlink);
+  Link &next_link = *link.next;
   Link *last_link = static_cast<Link *>(original_listbase->last_);
 
-  original_listbase->last_ = link;
-  split_listbase->first_ = next_link;
+  original_listbase->last_ = &link;
+  split_listbase->first_ = &next_link;
   split_listbase->last_ = last_link;
 
-  link->next = nullptr;
-  next_link->prev = nullptr;
+  link.next = nullptr;
+  next_link.prev = nullptr;
 }
 
 void BLI_addhead(ListBase *listbase, void *vlink)
@@ -291,15 +290,15 @@ void BLI_freelinkN(ListBase *listbase, void *vlink)
 /**
  * Assigns all #Link.prev pointers from #Link.next
  */
-static void listbase_double_from_single(Link *iter, ListBase *listbase)
+static void listbase_double_from_single(Link *iter, ListBase &listbase)
 {
   Link *prev = nullptr;
-  listbase->first_ = iter;
+  listbase.first_ = iter;
   do {
     iter->prev = prev;
     prev = iter;
   } while ((iter = iter->next));
-  listbase->last_ = prev;
+  listbase.last_ = prev;
 }
 
 #define SORT_IMPL_LINKTYPE Link
@@ -323,7 +322,7 @@ void BLI_listbase_sort(ListBase *listbase, int (*cmp)(const void *, const void *
   if (listbase->first_ != listbase->last_) {
     Link *head = static_cast<Link *>(listbase->first_);
     head = listbase_sort_fn(head, cmp);
-    listbase_double_from_single(head, listbase);
+    listbase_double_from_single(head, *listbase);
   }
 }
 
@@ -334,7 +333,7 @@ void BLI_listbase_sort_r(ListBase *listbase,
   if (listbase->first_ != listbase->last_) {
     Link *head = static_cast<Link *>(listbase->first_);
     head = listbase_sort_fn_r(head, cmp, thunk);
-    listbase_double_from_single(head, listbase);
+    listbase_double_from_single(head, *listbase);
   }
 }
 
@@ -418,27 +417,27 @@ void BLI_insertlinkbefore(ListBase *listbase, void *vnextlink, void *vnewlink)
 
 void BLI_insertlinkreplace(ListBase *listbase, void *vreplacelink, void *vnewlink)
 {
-  Link *l_old = static_cast<Link *>(vreplacelink);
-  Link *l_new = static_cast<Link *>(vnewlink);
+  Link &l_old = *static_cast<Link *>(vreplacelink);
+  Link &l_new = *static_cast<Link *>(vnewlink);
 
   /* update adjacent links */
-  if (l_old->next != nullptr) {
-    l_old->next->prev = l_new;
+  if (l_old.next != nullptr) {
+    l_old.next->prev = &l_new;
   }
-  if (l_old->prev != nullptr) {
-    l_old->prev->next = l_new;
+  if (l_old.prev != nullptr) {
+    l_old.prev->next = &l_new;
   }
 
   /* set direct links */
-  l_new->next = l_old->next;
-  l_new->prev = l_old->prev;
+  l_new.next = l_old.next;
+  l_new.prev = l_old.prev;
 
   /* update list */
-  if (listbase->first_ == l_old) {
-    listbase->first_ = l_new;
+  if (listbase->first_ == &l_old) {
+    listbase->first_ = &l_new;
   }
-  if (listbase->last_ == l_old) {
-    listbase->last_ = l_new;
+  if (listbase->last_ == &l_old) {
+    listbase->last_ = &l_new;
   }
 }
 
@@ -519,7 +518,7 @@ void BLI_freelistN(ListBase *listbase)
 
 int BLI_listbase_count_at_most(const ListBase *listbase, const int count_max)
 {
-  Link *link;
+  const Link *link;
   int count = 0;
 
   for (link = static_cast<Link *>(listbase->first_); link && count != count_max; link = link->next)
@@ -594,7 +593,7 @@ void *BLI_findlinkfrom(Link *start, int step)
 
 int BLI_findindex(const ListBase *listbase, const void *vlink)
 {
-  Link *link = nullptr;
+  const Link *link = nullptr;
   int number = 0;
 
   if (vlink == nullptr) {
@@ -795,7 +794,7 @@ void *BLI_listbase_string_or_index_find(const ListBase *listbase,
 
 int BLI_findstringindex(const ListBase *listbase, const char *id, const int offset)
 {
-  Link *link = nullptr;
+  const Link *link = nullptr;
   const char *id_iter;
   int i = 0;
 

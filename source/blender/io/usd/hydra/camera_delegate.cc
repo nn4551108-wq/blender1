@@ -67,7 +67,7 @@ class BlenderCameraIDPropertiesDataSource : public pxr::HdContainerDataSource {
   const Camera *camera_ = nullptr;
 };
 
-CameraDelegate::CameraDelegate(pxr::HdRenderIndex *render_index, pxr::SdfPath const &camera_id)
+CameraDelegate::CameraDelegate(pxr::HdRenderIndex &render_index, pxr::SdfPath const &camera_id)
     : camera_scene_index_(pxr::HdRetainedSceneIndex::New()),
       camera_id_(camera_id),
       free_camera_ds_(pxr::HdxFreeCameraPrimDataSource::New()),
@@ -78,7 +78,7 @@ CameraDelegate::CameraDelegate(pxr::HdRenderIndex *render_index, pxr::SdfPath co
 
   camera_scene_index_->AddPrims({{camera_id_, pxr::HdPrimTypeTokens->camera, camera_ds}});
 
-  render_index->InsertSceneIndex(
+  render_index.InsertSceneIndex(
       camera_scene_index_, pxr::SdfPath::AbsoluteRootPath(), /*needsPrefixing=*/false);
 }
 

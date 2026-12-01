@@ -26,20 +26,20 @@ static gpu::IndexBufPtr extract_tris_mesh(const MeshRenderData &mr,
     /* There are no hidden faces and no reordering is necessary to group triangles with the same
      * material. The corner indices from #Mesh::corner_tris() can be copied directly to the GPU. */
     BLI_assert(face_sorted.visible_tris_num == corner_tris.size());
-    return gpu::IndexBufPtr(GPU_indexbuf_build_from_memory(GPU_PRIM_TRIS,
-                                                           corner_tris.cast<uint32_t>().data(),
-                                                           corner_tris.size(),
-                                                           0,
-                                                           mr.corners_num,
-                                                           false));
+    return gpu::IndexBufPtr(&GPU_indexbuf_build_from_memory(GPU_PRIM_TRIS,
+                                                            corner_tris.cast<uint32_t>().data(),
+                                                            corner_tris.size(),
+                                                            0,
+                                                            mr.corners_num,
+                                                            false));
   }
 
   const OffsetIndices faces = mr.faces;
   const Span<bool> hide_poly = mr.hide_poly;
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, face_sorted.visible_tris_num, mr.corners_num);
-  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+  GPU_indexbuf_init(builder, GPU_PRIM_TRIS, face_sorted.visible_tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
 
   const Span<int> face_tri_offsets = face_sorted.face_tri_offsets->as_span();
   threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
@@ -54,22 +54,22 @@ static gpu::IndexBufPtr extract_tris_mesh(const MeshRenderData &mr,
     }
   });
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, mr.corners_num, false));
 }
 
 static gpu::IndexBufPtr extract_tris_bmesh(const MeshRenderData &mr,
                                            const SortedFaceData &face_sorted)
 {
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, face_sorted.visible_tris_num, mr.corners_num);
-  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+  GPU_indexbuf_init(builder, GPU_PRIM_TRIS, face_sorted.visible_tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(builder).cast<uint3>();
 
   BMesh &bm = *mr.bm;
   const Span<std::array<BMLoop *, 3>> looptris = mr.edit_mesh->looptris;
   const Span<int> face_tri_offsets = *face_sorted.face_tri_offsets;
   threading::parallel_for(IndexRange(bm.totface), 1024, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&bm, face_index);
+      const BMFace &face = *BM_face_at_index(bm, face_index);
       if (BM_elem_flag_test(&face, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -85,7 +85,7 @@ static gpu::IndexBufPtr extract_tris_bmesh(const MeshRenderData &mr,
     }
   });
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, bm.totloop, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, bm.totloop, false));
 }
 
 void create_material_subranges(const SortedFaceData &face_sorted,
@@ -103,7 +103,7 @@ void create_material_subranges(const SortedFaceData &face_sorted,
     /* Multiply by 3 because these are triangle indices. */
     const int start = mat_start * 3;
     const int len = mat_tri_len * 3;
-    ibos[i] = gpu::IndexBufPtr(GPU_indexbuf_create_subrange(&tris_ibo, start, len));
+    ibos[i] = gpu::IndexBufPtr(&GPU_indexbuf_create_subrange(&tris_ibo, start, len));
     mat_start += mat_tri_len;
   }
 }
@@ -128,7 +128,7 @@ gpu::IndexBufPtr extract_tris_subdiv(const DRWSubdivCache &subdiv_cache, MeshBat
       const int start = subdiv_cache.mat_start[i] * 6;
       const int len = (subdiv_cache.mat_end[i] - subdiv_cache.mat_start[i]) * 6;
       cache.tris_per_mat[i] = gpu::IndexBufPtr(
-          GPU_indexbuf_create_subrange(ibo.get(), start, len));
+          &GPU_indexbuf_create_subrange(ibo.get(), start, len));
     }
   }
 

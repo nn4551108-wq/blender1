@@ -40,7 +40,7 @@ ID *TreeElementModifierBase::owner_id(Object &object)
   return &object.id;
 }
 
-void TreeElementModifierBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementModifierBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
 
   for (const auto [index, modifier] : object_.modifiers.enumerate()) {
@@ -58,7 +58,7 @@ TreeElementModifier::TreeElementModifier(TreeElement &legacy_te,
   legacy_te.directdata = &modifier_;
 }
 
-ID *TreeElementModifier::owner_id(Object &object, ModifierData & /*modifier*/)
+ID *TreeElementModifier::owner_id(Object &object, const ModifierData & /*modifier*/)
 {
   return &object.id;
 }
@@ -72,17 +72,17 @@ void TreeElementModifier::add_linked_object(Object *object) const
   add_element<TreeElementLinkedObject>({}, *reinterpret_cast<ID *>(object));
 }
 
-void TreeElementModifier::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementModifier::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   ModifierData *modifier = &modifier_;
   PointerRNA ptr_mod = RNA_pointer_create_discrete(&object_.id, RNA_Modifier, modifier);
   PropertyRNA *iterprop = RNA_struct_iterator_property(ptr_mod.type);
   RNA_PROP_BEGIN (&ptr_mod, itemptr, iterprop) {
-    PropertyRNA *prop = static_cast<PropertyRNA *>(itemptr.data);
+    PropertyRNA &prop = *static_cast<PropertyRNA *>(itemptr.data);
     if (RNA_property_type(prop) != PROP_POINTER) {
       continue;
     }
-    const PointerRNA idptr = RNA_property_pointer_get(&ptr_mod, prop);
+    const PointerRNA idptr = RNA_property_pointer_get(&ptr_mod, &prop);
     if (!idptr.has_data()) {
       continue;
     }
@@ -102,12 +102,11 @@ void TreeElementModifier::expand(SpaceOutliner & /*space_outliner*/) const
 
 std::optional<BIFIconID> TreeElementModifier::get_icon() const
 {
-  Object *ob = reinterpret_cast<Object *>(legacy_te_.store_elem->id);
+  const Object &ob = *reinterpret_cast<Object *>(legacy_te_.store_elem->id);
 
-  ModifierData *modifier = static_cast<ModifierData *>(
-      BLI_findlink(&ob->modifiers, legacy_te_.store_elem->nr));
-  if (const ModifierTypeInfo *modifier_type = BKE_modifier_get_info(ModifierType(modifier->type)))
-  {
+  const ModifierData &modifier = *static_cast<ModifierData *>(
+      BLI_findlink(&ob.modifiers, legacy_te_.store_elem->nr));
+  if (const ModifierTypeInfo *modifier_type = BKE_modifier_get_info(ModifierType(modifier.type))) {
     return modifier_type->icon;
   }
   else {

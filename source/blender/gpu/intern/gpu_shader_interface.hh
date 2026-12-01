@@ -154,9 +154,9 @@ class ShaderInterface {
                         name);
   }
 
-  const char *input_name_get(const ShaderInput *input) const
+  const char *input_name_get(const ShaderInput &input) const
   {
-    return name_buffer_ + input->name_offset;
+    return name_buffer_ + input.name_offset;
   }
 
   /* Returns uniform location. */
@@ -204,8 +204,8 @@ class ShaderInterface {
   static inline const char *builtin_uniform_name(GPUUniformBuiltin u);
   static inline const char *builtin_uniform_block_name(GPUUniformBlockBuiltin u);
 
-  inline uint32_t set_input_name(ShaderInput *input, char *name, uint32_t name_len) const;
-  inline void copy_input_name(ShaderInput *input,
+  inline uint32_t set_input_name(ShaderInput &input, char *name, uint32_t name_len) const;
+  inline void copy_input_name(ShaderInput &input,
                               const StringRefNull &name,
                               char *name_buffer,
                               uint32_t &name_buffer_offset) const;
@@ -297,7 +297,7 @@ inline const char *ShaderInterface::builtin_uniform_block_name(GPUUniformBlockBu
 }
 
 /* Returns string length including '\0' terminator. */
-inline uint32_t ShaderInterface::set_input_name(ShaderInput *input,
+inline uint32_t ShaderInterface::set_input_name(ShaderInput &input,
                                                 char *name,
                                                 uint32_t name_len) const
 {
@@ -311,12 +311,12 @@ inline uint32_t ShaderInterface::set_input_name(ShaderInput *input,
     }
   }
 
-  input->name_offset = uint32_t(name - name_buffer_);
-  input->name_hash = BLI_hash_string(name);
+  input.name_offset = uint32_t(name - name_buffer_);
+  input.name_hash = BLI_hash_string(name);
   return name_len + 1; /* include NULL terminator */
 }
 
-inline void ShaderInterface::copy_input_name(ShaderInput *input,
+inline void ShaderInterface::copy_input_name(ShaderInput &input,
                                              const StringRefNull &name,
                                              char *name_buffer,
                                              uint32_t &name_buffer_offset) const

@@ -485,10 +485,10 @@ struct EraseOperationExecutor {
       const VArray<float> &point_opacity,
       Array<Vector<ed::greasepencil::PointTransferData>> &src_to_dst_points)
   {
-    const MaterialGPencilStyle *mat = BKE_gpencil_material_settings(
+    const MaterialGPencilStyle &mat = *BKE_gpencil_material_settings(
         &ob, stroke_material[src_curve] + 1);
 
-    if ((mat->flag & GP_MATERIAL_LOCKED) == 0) {
+    if ((mat.flag & GP_MATERIAL_LOCKED) == 0) {
       return false;
     }
 
@@ -610,7 +610,7 @@ struct EraseOperationExecutor {
       ring.squared_radius = sampled_distance * sampled_distance;
       ring.opacity = 1.0 - this->eraser_strength *
                                BKE_brush_curve_strength(
-                                   this->brush_, float(sampled_distance), this->eraser_radius);
+                                   *this->brush_, float(sampled_distance), this->eraser_radius);
     }
 
     /* Then, prune samples that are under the opacity threshold. */
@@ -705,7 +705,7 @@ struct EraseOperationExecutor {
                    const bke::CurvesGeometry &src,
                    const Span<float2> screen_space_positions,
                    bke::CurvesGeometry &dst,
-                   const bool keep_caps)
+                   const bool keep_caps) const
   {
     using namespace blender::bke;
     const std::string opacity_attr = "opacity";
@@ -736,7 +736,7 @@ struct EraseOperationExecutor {
                                             this->mouse_position);
       const float brush_strength = this->eraser_strength *
                                    BKE_brush_curve_strength(
-                                       this->brush_, distance, this->eraser_radius);
+                                       *this->brush_, distance, this->eraser_radius);
       return math::clamp(src_opacity[src_point] - brush_strength, 0.0f, 1.0f);
     };
 
@@ -926,24 +926,24 @@ struct EraseOperationExecutor {
   void execute(EraseOperation &self, const bContext &C, const InputSample &extension_sample)
   {
     using namespace blender::bke::greasepencil;
-    Scene *scene = CTX_data_scene(&C);
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-    ARegion *region = CTX_wm_region(&C);
-    Object *obact = CTX_data_active_object(&C);
-    Object *ob_eval = DEG_get_evaluated(depsgraph, obact);
+    const Scene *scene = CTX_data_scene(&C);
+    const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+    const ARegion *region = CTX_wm_region(C);
+    Object &obact = *CTX_data_active_object(&C);
+    const Object *ob_eval = DEG_get_evaluated(depsgraph, &obact);
 
     /* Get the brush data. */
     this->mouse_position = extension_sample.mouse_position;
     this->eraser_radius = self.radius_;
     this->eraser_strength = self.strength_;
 
-    if (BKE_brush_use_size_pressure(self.eraser_brush_)) {
+    if (BKE_brush_use_size_pressure(*self.eraser_brush_)) {
       this->eraser_radius *= BKE_curvemapping_evaluateF(
-          self.eraser_brush_->gpencil_settings->curve_strength, 0, extension_sample.pressure);
+          *self.eraser_brush_->gpencil_settings->curve_strength, 0, extension_sample.pressure);
     }
-    if (BKE_brush_use_alpha_pressure(self.eraser_brush_)) {
+    if (BKE_brush_use_alpha_pressure(*self.eraser_brush_)) {
       this->eraser_strength *= BKE_curvemapping_evaluateF(
-          self.eraser_brush_->gpencil_settings->curve_strength, 0, extension_sample.pressure);
+          *self.eraser_brush_->gpencil_settings->curve_strength, 0, extension_sample.pressure);
     }
     this->brush_ = self.eraser_brush_;
 
@@ -953,7 +953,7 @@ struct EraseOperationExecutor {
     this->eraser_squared_radius_pixels = eraser_radius_pixels * eraser_radius_pixels;
 
     /* Get the grease pencil drawing. */
-    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact->data);
+    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact.data);
 
     bool changed = false;
     const auto execute_eraser_on_drawing = [&](const int layer_index, Drawing &drawing) {
@@ -963,14 +963,14 @@ struct EraseOperationExecutor {
       /* Evaluated geometry. */
       bke::crazyspace::GeometryDeformation deformation =
           bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-              ob_eval, *obact, drawing);
+              ob_eval, obact, drawing);
 
       /* Compute screen space positions. */
       Array<float2> screen_space_positions(src.points_num());
       threading::parallel_for(src.points_range(), 4096, [&](const IndexRange src_points) {
         for (const int src_point : src_points) {
           const int result = ED_view3d_project_float_global(
-              region,
+              *region,
               math::transform_point(layer.to_world_space(*ob_eval),
                                     deformation.positions[src_point]),
               screen_space_positions[src_point],
@@ -989,13 +989,13 @@ struct EraseOperationExecutor {
       bool erased = false;
       switch (self.eraser_mode_) {
         case GP_BRUSH_ERASER_STROKE:
-          erased = stroke_eraser(*obact, src, screen_space_positions, dst);
+          erased = stroke_eraser(obact, src, screen_space_positions, dst);
           break;
         case GP_BRUSH_ERASER_HARD:
-          erased = hard_eraser(*obact, src, screen_space_positions, dst, self.keep_caps_);
+          erased = hard_eraser(obact, src, screen_space_positions, dst, self.keep_caps_);
           break;
         case GP_BRUSH_ERASER_SOFT:
-          erased = soft_eraser(*obact, src, screen_space_positions, dst, self.keep_caps_);
+          erased = soft_eraser(obact, src, screen_space_positions, dst, self.keep_caps_);
           break;
       }
 
@@ -1033,15 +1033,15 @@ struct EraseOperationExecutor {
 
     if (changed) {
       DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+      WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
     }
   }
 };
 
 void EraseOperation::on_stroke_begin(const bContext &C, const InputSample & /*start_sample*/)
 {
-  Paint *paint = BKE_paint_get_active_from_context(&C);
-  Brush *brush = BKE_paint_brush(paint);
+  Paint &paint = *BKE_paint_get_active_from_context(&C);
+  Brush *brush = BKE_paint_brush(&paint);
 
   eraser_brush_ = brush;
   radius_ = BKE_brush_radius_get(paint, brush);
@@ -1051,8 +1051,8 @@ void EraseOperation::on_stroke_begin(const bContext &C, const InputSample & /*st
   if (temp_eraser_) {
     Main *bmain = CTX_data_main(&C);
     Scene *scene = CTX_data_scene(&C);
-    Object *object = CTX_data_active_object(&C);
-    GreasePencil *grease_pencil = id_cast<GreasePencil *>(object->data);
+    Object &object = *CTX_data_active_object(&C);
+    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
     std::optional<AssetWeakReference> asset_reference =
         WM_toolsystem_last_brush_asset_from_brush_type(
@@ -1067,12 +1067,12 @@ void EraseOperation::on_stroke_begin(const bContext &C, const InputSample & /*st
       }
     }
 
-    grease_pencil->runtime->temp_eraser_radius = radius_;
-    grease_pencil->runtime->temp_use_eraser = true;
+    grease_pencil.runtime->temp_eraser_radius = radius_;
+    grease_pencil.runtime->temp_use_eraser = true;
   }
 
   if (eraser_brush_->gpencil_settings == nullptr) {
-    BKE_brush_init_gpencil_settings(eraser_brush_);
+    BKE_brush_init_gpencil_settings(*eraser_brush_);
   }
   BLI_assert(eraser_brush_->gpencil_settings != nullptr);
 
@@ -1151,8 +1151,8 @@ static void remove_points_with_low_opacity(bke::CurvesGeometry &curves,
 
 void EraseOperation::on_stroke_done(const bContext &C)
 {
-  Object *object = CTX_data_active_object(&C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(&C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   if (temp_eraser_) {
     /* If we're using the draw tool to temporarily erase, then we need to reset the
      * `temp_use_eraser` flag here. */
@@ -1179,7 +1179,7 @@ void EraseOperation::on_stroke_done(const bContext &C)
   affected_drawings_.clear();
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil.id);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil.id);
 }
 
 std::unique_ptr<GreasePencilStrokeOperation> new_erase_operation(const bool temp_eraser)

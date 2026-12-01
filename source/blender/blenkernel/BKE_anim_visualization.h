@@ -90,7 +90,7 @@ struct bMotionPath *ensure(struct ReportList *reports,
                            struct Object *ob,
                            struct bPoseChannel *pchan);
 
-void blend_write(struct BlendWriter *writer, struct bMotionPath *mpath);
+void blend_write(struct BlendWriter &writer, const struct bMotionPath *mpath);
 void blend_read_data(struct BlendDataReader *reader, struct bMotionPath *mpath);
 
 }  // namespace motionpath

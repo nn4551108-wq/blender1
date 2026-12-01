@@ -38,17 +38,17 @@ struct ImageUsage {
   const void *last_scene = nullptr;
 
   ImageUsage() = default;
-  ImageUsage(const blender::Image *image,
+  ImageUsage(const blender::Image &image,
              const blender::ImageUser *image_user,
              bool do_tile_drawing)
   {
     pass = image_user ? image_user->pass : 0;
     layer = image_user ? image_user->layer : 0;
     view = image_user ? image_user->multi_index : 0;
-    render_slot = image->render_slot;
-    colorspace_settings = image->colorspace_settings;
-    alpha_mode = image->alpha_mode;
-    last_image = static_cast<const void *>(image);
+    render_slot = image.render_slot;
+    colorspace_settings = image.colorspace_settings;
+    alpha_mode = image.alpha_mode;
+    last_image = static_cast<const void *>(&image);
     last_scene = image_user ? static_cast<const void *>(image_user->scene) : nullptr;
     last_tile_drawing = do_tile_drawing;
   }

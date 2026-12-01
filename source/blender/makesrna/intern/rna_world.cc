@@ -47,10 +47,10 @@ static PointerRNA rna_World_mist_get(PointerRNA *ptr)
 
 static void rna_World_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  World *wo = id_cast<World *>(ptr->owner_id);
+  World &wo = *id_cast<World *>(ptr->owner_id);
 
-  DEG_id_tag_update(&wo->id, 0);
-  WM_main_add_notifier(NC_WORLD | ND_WORLD, wo);
+  DEG_id_tag_update(&wo.id, 0);
+  WM_main_add_notifier(NC_WORLD | ND_WORLD, &wo);
 }
 
 #  if 0
@@ -65,16 +65,16 @@ static void rna_World_draw_update(Main * /*bmain*/, Scene * /*scene*/, PointerRN
 
 static void rna_World_draw_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  World *wo = id_cast<World *>(ptr->owner_id);
+  World &wo = *id_cast<World *>(ptr->owner_id);
 
-  DEG_id_tag_update(&wo->id, 0);
-  WM_main_add_notifier(NC_WORLD | ND_WORLD_DRAW, wo);
+  DEG_id_tag_update(&wo.id, 0);
+  WM_main_add_notifier(NC_WORLD | ND_WORLD_DRAW, &wo);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
 }
 
 void rna_World_lightgroup_get(PointerRNA *ptr, char *value)
 {
-  LightgroupMembership *lgm = (id_cast<World *>(ptr->owner_id))->lightgroup;
+  const LightgroupMembership *lgm = (id_cast<World *>(ptr->owner_id))->lightgroup;
   char value_buf[sizeof(lgm->name)];
   int len = BKE_lightgroup_membership_get(lgm, value_buf);
   memcpy(value, value_buf, len + 1);
@@ -82,7 +82,7 @@ void rna_World_lightgroup_get(PointerRNA *ptr, char *value)
 
 int rna_World_lightgroup_length(PointerRNA *ptr)
 {
-  LightgroupMembership *lgm = (id_cast<World *>(ptr->owner_id))->lightgroup;
+  const LightgroupMembership *lgm = (id_cast<World *>(ptr->owner_id))->lightgroup;
   return BKE_lightgroup_membership_length(lgm);
 }
 
@@ -120,33 +120,33 @@ static const EnumPropertyItem world_probe_resolution_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void rna_def_lighting(BlenderRNA *brna)
+static void rna_def_lighting(BlenderRNA &brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
 
-  srna = RNA_def_struct(brna, "WorldLighting", nullptr);
+  srna = RNA_def_struct(&brna, "WorldLighting", nullptr);
   RNA_def_struct_sdna(srna, "World");
-  RNA_def_struct_nested(brna, srna, "World");
-  RNA_def_struct_ui_text(srna, "Lighting", "Lighting for a World data-block");
+  RNA_def_struct_nested(brna, *srna, "World");
+  RNA_def_struct_ui_text(*srna, "Lighting", "Lighting for a World data-block");
 
   /* ambient occlusion */
   prop = RNA_def_property(srna, "ao_factor", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "aoenergy");
-  RNA_def_property_range(prop, 0, INT_MAX);
-  RNA_def_property_ui_range(prop, 0, 1, 0.1, 2);
+  RNA_def_property_range(*prop, 0, INT_MAX);
+  RNA_def_property_ui_range(*prop, 0, 1, 0.1, 2);
   RNA_def_property_ui_text(prop, "Factor", "Factor for ambient occlusion blending");
   RNA_def_property_update(prop, 0, "rna_World_update");
 
   prop = RNA_def_property(srna, "distance", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "aodist");
-  RNA_def_property_range(prop, 0, FLT_MAX);
+  RNA_def_property_range(*prop, 0, FLT_MAX);
   RNA_def_property_ui_text(
       prop, "Distance", "Length of rays, defines how far away other faces give occlusion effect");
   RNA_def_property_update(prop, 0, "rna_World_update");
 }
 
-static void rna_def_world_mist(BlenderRNA *brna)
+static void rna_def_world_mist(BlenderRNA &brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
@@ -162,10 +162,10 @@ static void rna_def_world_mist(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  srna = RNA_def_struct(brna, "WorldMistSettings", nullptr);
+  srna = RNA_def_struct(&brna, "WorldMistSettings", nullptr);
   RNA_def_struct_sdna(srna, "World");
-  RNA_def_struct_nested(brna, srna, "World");
-  RNA_def_struct_ui_text(srna, "World Mist", "Mist settings for a World data-block");
+  RNA_def_struct_nested(brna, *srna, "World");
+  RNA_def_struct_ui_text(*srna, "World Mist", "Mist settings for a World data-block");
 
   prop = RNA_def_property(srna, "use_mist", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "mode", WO_MIST);
@@ -175,34 +175,34 @@ static void rna_def_world_mist(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "intensity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "misi");
-  RNA_def_property_range(prop, 0, 1);
+  RNA_def_property_range(*prop, 0, 1);
   RNA_def_property_ui_text(prop, "Minimum", "Overall minimum intensity of the mist effect");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "start", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "miststa");
-  RNA_def_property_range(prop, 0, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0, 10000, 10, 2);
+  RNA_def_property_range(*prop, 0, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0, 10000, 10, 2);
   RNA_def_property_ui_text(
       prop, "Start", "Starting distance of the mist, measured from the camera");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "depth", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "mistdist");
-  RNA_def_property_range(prop, 0, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0, 10000, 10, 2);
+  RNA_def_property_range(*prop, 0, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0, 10000, 10, 2);
   RNA_def_property_ui_text(prop, "Depth", "Distance over which the mist effect fades in");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "height", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "misthi");
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop, "Height", "Control how much mist density decreases with height");
   RNA_def_property_update(prop, 0, "rna_World_update");
 
   prop = RNA_def_property(srna, "falloff", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mistype");
-  RNA_def_property_enum_items(prop, falloff_items);
+  RNA_def_property_enum_items(*prop, falloff_items);
   RNA_def_property_ui_text(prop, "Falloff", "Type of transition used to fade mist");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 }
@@ -216,10 +216,10 @@ void RNA_def_world(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "World", "ID");
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "World",
       "World data-block describing the environment and ambient lighting of a scene");
-  RNA_def_struct_ui_icon(srna, ICON_WORLD_DATA);
+  RNA_def_struct_ui_icon(*srna, ICON_WORLD_DATA);
 
   rna_def_animdata_common(srna);
 
@@ -236,7 +236,7 @@ void RNA_def_world(BlenderRNA *brna)
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_float_sdna(prop, nullptr, "horr");
   RNA_def_property_array(prop, 3);
-  RNA_def_property_float_array_default(prop, default_world_color);
+  RNA_def_property_float_array_default(*prop, default_world_color);
   RNA_def_property_ui_text(prop, "Color", "Color of the background");
   // RNA_def_property_update(prop, 0, "rna_World_update");
   /* render-only uses this */
@@ -259,7 +259,7 @@ void RNA_def_world(BlenderRNA *brna)
   prop = RNA_def_property(srna, "node_tree", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "nodetree");
   RNA_def_property_clear_flag(prop, PROP_PTR_NO_OWNERSHIP);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Node Tree", "Node tree for node based worlds");
 
   prop = RNA_def_property(srna, "use_nodes", PROP_BOOLEAN, PROP_NONE);
@@ -285,7 +285,7 @@ void RNA_def_world(BlenderRNA *brna)
   /* Reflection Probe Baking. */
   prop = RNA_def_property(srna, "probe_resolution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "probe_resolution");
-  RNA_def_property_enum_items(prop, world_probe_resolution_items);
+  RNA_def_property_enum_items(*prop, world_probe_resolution_items);
   RNA_def_property_ui_text(prop, "Resolution", "Resolution when baked to a texture");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
@@ -296,11 +296,11 @@ void RNA_def_world(BlenderRNA *brna)
                            "recorded inside the world light probe. The excess contribution is "
                            "converted to a sun light. This reduces the light bleeding caused by "
                            "very bright light sources.");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "sun_angle", PROP_FLOAT, PROP_ANGLE);
-  RNA_def_property_range(prop, DEG2RADF(0.0f), DEG2RADF(180.0f));
+  RNA_def_property_range(*prop, DEG2RADF(0.0f), DEG2RADF(180.0f));
   RNA_def_property_ui_text(
       prop, "Sun Angle", "Angular diameter of the Sun as seen from the Earth");
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
@@ -311,21 +311,21 @@ void RNA_def_world(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "sun_shadow_maximum_resolution", PROP_FLOAT, PROP_DISTANCE);
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0001f, 0.020f, 0.05f, 4);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0001f, 0.020f, 0.05f, 4);
   RNA_def_property_ui_text(prop,
                            "Shadows Resolution Limit",
                            "Maximum size of a shadow map pixel. Higher values use less memory at "
                            "the cost of shadow quality.");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "sun_shadow_filter_radius", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 5.0f, 1.0f, 2);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 5.0f, 1.0f, 2);
   RNA_def_property_ui_text(
       prop, "Shadow Filter Radius", "Blur shadow aliasing using Percentage Closer Filtering");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "use_sun_shadow_jitter", PROP_BOOLEAN, PROP_NONE);
@@ -335,21 +335,21 @@ void RNA_def_world(BlenderRNA *brna)
       "Shadow Jitter",
       "Enable jittered soft shadows to increase shadow precision (disabled in viewport unless "
       "enabled in the render settings). Has a high performance impact.");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
   prop = RNA_def_property(srna, "sun_shadow_jitter_overblur", PROP_FLOAT, PROP_PERCENTAGE);
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 20.0f, 10.0f, 0);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 20.0f, 10.0f, 0);
   RNA_def_property_ui_text(
       prop,
       "Shadow Jitter Overblur",
       "Apply shadow tracing to each jittered sample to reduce under-sampling artifacts");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_update(prop, 0, "rna_World_draw_update");
 
-  rna_def_lighting(brna);
-  rna_def_world_mist(brna);
+  rna_def_lighting(*brna);
+  rna_def_world_mist(*brna);
 }
 
 }  // namespace blender

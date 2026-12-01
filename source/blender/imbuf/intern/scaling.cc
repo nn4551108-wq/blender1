@@ -552,14 +552,14 @@ ImBuf *IMB_scale_into_new(const ImBuf *ibuf,
   if (ibuf->float_data()) {
     flags |= ImBufFlags::FloatData;
   }
-  ImBuf *dst = IMB_allocImBuf(new_size.x, new_size.y, flags);
-  dst->color_mode = ibuf->color_mode;
-  dst->channels = ibuf->channels;
+  ImBuf &dst = *IMB_allocImBuf(new_size.x, new_size.y, flags);
+  dst.color_mode = ibuf->color_mode;
+  dst.channels = ibuf->channels;
   IMB_metadata_copy(dst, ibuf);
-  uchar *dst_byte = dst->byte_data_for_write();
-  float *dst_float = dst->float_data_for_write();
+  uchar *dst_byte = dst.byte_data_for_write();
+  float *dst_float = dst.float_data_for_write();
   if (dst_byte == nullptr && dst_float == nullptr) {
-    IMB_freeImBuf(dst);
+    IMB_freeImBuf(&dst);
     return nullptr;
   }
 
@@ -593,10 +593,10 @@ ImBuf *IMB_scale_into_new(const ImBuf *ibuf,
     }
   }
 
-  dst->byte_buffer.colorspace = ibuf->byte_buffer.colorspace;
-  dst->float_buffer.colorspace = ibuf->float_buffer.colorspace;
+  dst.byte_buffer.colorspace = ibuf->byte_buffer.colorspace;
+  dst.float_buffer.colorspace = ibuf->float_buffer.colorspace;
 
-  return dst;
+  return &dst;
 }
 
 }  // namespace blender

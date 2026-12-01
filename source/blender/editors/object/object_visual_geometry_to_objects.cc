@@ -135,7 +135,7 @@ class GeometryToObjectsBuilder {
  public:
   GeometryToObjectsBuilder(Main &bmain) : bmain_(bmain) {}
 
-  Collection *build_collection_for_geometry(const Object &src_ob_eval,
+  Collection &build_collection_for_geometry(const Object &src_ob_eval,
                                             const bke::GeometrySet &geometry)
   {
     ComponentObjects component_objects = this->get_objects_for_geometry(src_ob_eval, geometry);
@@ -185,12 +185,12 @@ class GeometryToObjectsBuilder {
   }
 
  private:
-  Collection *collection_from_component_objects(const ComponentObjects &component_objects,
+  Collection &collection_from_component_objects(const ComponentObjects &component_objects,
                                                 const StringRefNull name)
   {
-    Collection *collection = BKE_collection_add(&bmain_, nullptr, name.c_str());
+    Collection &collection = BKE_collection_add(bmain_, nullptr, name.c_str());
     for (Object *object : component_objects.all_objects()) {
-      BKE_collection_object_add(&bmain_, collection, object);
+      BKE_collection_object_add(&bmain_, &collection, object);
     }
     return collection;
   }
@@ -201,15 +201,15 @@ class GeometryToObjectsBuilder {
   {
     return new_object_by_generated_geometry_.lookup_or_add_cb(&src_mesh.id, [&]() {
       Mesh *new_mesh = BKE_id_new<Mesh>(&bmain_, name.c_str());
-      Object *new_ob = BKE_object_add_only_object(&bmain_, OB_MESH, name.c_str());
-      new_ob->data = id_cast<ID *>(new_mesh);
+      Object &new_ob = *BKE_object_add_only_object(&bmain_, OB_MESH, name.c_str());
+      new_ob.data = id_cast<ID *>(new_mesh);
 
-      BKE_mesh_nomain_to_mesh(BKE_mesh_copy_for_eval(src_mesh), new_mesh, new_ob);
+      BKE_mesh_nomain_to_mesh(*BKE_mesh_copy_for_eval(src_mesh), new_mesh, &new_ob);
       new_mesh->attributes_for_write().remove_anonymous();
-      copy_materials_to_new_geometry_object(src_ob_eval, src_mesh.id, *new_ob, new_mesh->id);
+      copy_materials_to_new_geometry_object(src_ob_eval, src_mesh.id, new_ob, new_mesh->id);
       bke::mesh_remove_invalid_attribute_strings(*new_mesh);
-      multires_customdata_delete(new_mesh);
-      return new_ob;
+      multires_customdata_delete(*new_mesh);
+      return &new_ob;
     });
   }
 
@@ -219,13 +219,13 @@ class GeometryToObjectsBuilder {
   {
     return new_object_by_generated_geometry_.lookup_or_add_cb(&src_curves.id, [&]() {
       Curves *new_curves = BKE_id_new<Curves>(&bmain_, name.c_str());
-      Object *new_ob = BKE_object_add_only_object(&bmain_, OB_CURVES, name.c_str());
-      new_ob->data = id_cast<ID *>(new_curves);
+      Object &new_ob = *BKE_object_add_only_object(&bmain_, OB_CURVES, name.c_str());
+      new_ob.data = id_cast<ID *>(new_curves);
 
       new_curves->geometry.wrap() = src_curves.geometry.wrap();
       new_curves->geometry.wrap().attributes_for_write().remove_anonymous();
-      copy_materials_to_new_geometry_object(src_ob_eval, src_curves.id, *new_ob, new_curves->id);
-      return new_ob;
+      copy_materials_to_new_geometry_object(src_ob_eval, src_curves.id, new_ob, new_curves->id);
+      return &new_ob;
     });
   }
 
@@ -235,15 +235,15 @@ class GeometryToObjectsBuilder {
   {
     return new_object_by_generated_geometry_.lookup_or_add_cb(&src_pointcloud.id, [&]() {
       PointCloud *new_pointcloud = BKE_id_new<PointCloud>(&bmain_, name.c_str());
-      Object *new_ob = BKE_object_add_only_object(&bmain_, OB_POINTCLOUD, name.c_str());
-      new_ob->data = id_cast<ID *>(new_pointcloud);
+      Object &new_ob = *BKE_object_add_only_object(&bmain_, OB_POINTCLOUD, name.c_str());
+      new_ob.data = id_cast<ID *>(new_pointcloud);
 
-      BKE_pointcloud_nomain_to_pointcloud(BKE_pointcloud_copy_for_eval(&src_pointcloud),
-                                          new_pointcloud);
+      BKE_pointcloud_nomain_to_pointcloud(*BKE_pointcloud_copy_for_eval(src_pointcloud),
+                                          *new_pointcloud);
       new_pointcloud->attributes_for_write().remove_anonymous();
       copy_materials_to_new_geometry_object(
-          src_ob_eval, src_pointcloud.id, *new_ob, new_pointcloud->id);
-      return new_ob;
+          src_ob_eval, src_pointcloud.id, new_ob, new_pointcloud->id);
+      return &new_ob;
     });
   }
 
@@ -253,12 +253,11 @@ class GeometryToObjectsBuilder {
   {
     return new_object_by_generated_geometry_.lookup_or_add_cb(&src_grease_pencil.id, [&]() {
       GreasePencil *new_grease_pencil = BKE_id_new<GreasePencil>(&bmain_, name.c_str());
-      Object *new_ob = BKE_object_add_only_object(&bmain_, OB_GREASE_PENCIL, name.c_str());
-      new_ob->data = id_cast<ID *>(new_grease_pencil);
+      Object &new_ob = *BKE_object_add_only_object(&bmain_, OB_GREASE_PENCIL, name.c_str());
+      new_ob.data = id_cast<ID *>(new_grease_pencil);
 
-      GreasePencil *greasepencil_to_move_from = BKE_grease_pencil_copy_for_eval(
-          &src_grease_pencil);
-      BKE_grease_pencil_nomain_to_grease_pencil(greasepencil_to_move_from, new_grease_pencil);
+      GreasePencil &greasepencil_to_move_from = BKE_grease_pencil_copy_for_eval(src_grease_pencil);
+      BKE_grease_pencil_nomain_to_grease_pencil(greasepencil_to_move_from, *new_grease_pencil);
       new_grease_pencil->attributes_for_write().remove_anonymous();
       for (GreasePencilDrawingBase *base : new_grease_pencil->drawings()) {
         if (base->type != GP_DRAWING) {
@@ -269,8 +268,8 @@ class GeometryToObjectsBuilder {
         drawing.strokes_for_write().attributes_for_write().remove_anonymous();
       }
       copy_materials_to_new_geometry_object(
-          src_ob_eval, src_grease_pencil.id, *new_ob, new_grease_pencil->id);
-      return new_ob;
+          src_ob_eval, src_grease_pencil.id, new_ob, new_grease_pencil->id);
+      return &new_ob;
     });
   }
 
@@ -387,15 +386,15 @@ class GeometryToObjectsBuilder {
       case bke::InstanceReference::Type::Object: {
         /* Create a collection for the object because we can't instance objects directly. */
         Object &object_eval = reference.object();
-        Object *object_orig = DEG_get_original(&object_eval);
+        Object &object_orig = *DEG_get_original(&object_eval);
 
-        if (object_orig->type == OB_EMPTY && object_orig->instance_collection) {
-          instance.collection = object_orig->instance_collection;
+        if (object_orig.type == OB_EMPTY && object_orig.instance_collection) {
+          instance.collection = object_orig.instance_collection;
         }
         else {
-          instance.collection = BKE_collection_add(&bmain_, nullptr, BKE_id_name(object_orig->id));
+          instance.collection = &BKE_collection_add(bmain_, nullptr, BKE_id_name(object_orig.id));
           new_instance_collections_.append(instance.collection);
-          BKE_collection_object_add(&bmain_, instance.collection, object_orig);
+          BKE_collection_object_add(&bmain_, instance.collection, &object_orig);
 
           /* Handle the object transform because it may not be the identity matrix. The location is
            * handled by setting the collection instance offset to it. The rotation and scale are
@@ -416,8 +415,8 @@ class GeometryToObjectsBuilder {
         break;
       }
       case bke::InstanceReference::Type::GeometrySet: {
-        instance.collection = this->build_collection_for_geometry(src_ob_eval,
-                                                                  reference.geometry_set());
+        instance.collection = &this->build_collection_for_geometry(src_ob_eval,
+                                                                   reference.geometry_set());
         new_instance_collections_.append(instance.collection);
         break;
       }
@@ -429,7 +428,7 @@ class GeometryToObjectsBuilder {
 
 static Vector<Collection *> find_collections_containing_object(Main &bmain,
                                                                Scene *scene,
-                                                               Object &object)
+                                                               const Object &object)
 {
   VectorSet<Collection *> collections;
   FOREACH_COLLECTION_BEGIN (&bmain, scene, Collection *, collection) {
@@ -445,7 +444,7 @@ static wmOperatorStatus visual_geometry_to_objects_exec(bContext *C, wmOperator 
 {
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
-  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
   ViewLayer &active_view_layer = *CTX_data_view_layer(C);
 
   Vector<Object *> selected_objects_orig;
@@ -459,9 +458,9 @@ static wmOperatorStatus visual_geometry_to_objects_exec(bContext *C, wmOperator 
   GeometryToObjectsBuilder op(bmain);
   Vector<Object *> all_new_top_level_objects;
   for (Object *src_ob_orig : selected_objects_orig) {
-    Object *src_ob_eval = DEG_get_evaluated(&depsgraph, src_ob_orig);
-    bke::GeometrySet geometry_eval = bke::object_get_evaluated_geometry_set(*src_ob_eval);
-    const ComponentObjects new_component_objects = op.get_objects_for_geometry(*src_ob_eval,
+    const Object &src_ob_eval = *DEG_get_evaluated(&depsgraph, src_ob_orig);
+    bke::GeometrySet geometry_eval = bke::object_get_evaluated_geometry_set(src_ob_eval);
+    const ComponentObjects new_component_objects = op.get_objects_for_geometry(src_ob_eval,
                                                                                geometry_eval);
     const Vector<Object *> top_level_objects = new_component_objects.all_objects();
     all_new_top_level_objects.extend(top_level_objects);
@@ -480,7 +479,7 @@ static wmOperatorStatus visual_geometry_to_objects_exec(bContext *C, wmOperator 
       }
       /* Transform and parent the objects so that they align with the source object. */
       float4x4 old_transform;
-      BKE_object_to_mat4(object, old_transform.ptr());
+      BKE_object_to_mat4(*object, old_transform.ptr());
       set_local_object_transform(*object, src_ob_local_transform * old_transform);
       object->parent = src_ob_orig->parent;
       copy_m4_m4(object->parentinv, src_ob_orig->parentinv);
@@ -491,38 +490,38 @@ static wmOperatorStatus visual_geometry_to_objects_exec(bContext *C, wmOperator 
   for (Collection *new_collection : new_instance_collections) {
     /* Add the new collections to the scene collection. This makes them more visible to the user,
      * compared to having collection instances which use collections that are not in the scene. */
-    BKE_collection_child_add(&bmain, scene.master_collection, new_collection);
+    BKE_collection_child_add(&bmain, *scene.master_collection, new_collection);
   }
   /* Ensure that the #Base for objects and #LayerCollection for collections are created. */
-  BKE_scene_view_layers_synced_ensure(bmain, &scene);
+  BKE_scene_view_layers_synced_ensure(bmain, scene);
 
   /* Deselect everything so that we can select the new objects. */
   BKE_view_layer_base_deselect_all(bmain, &scene, &active_view_layer);
   /* Select the new objects. */
-  for (Object *object : all_new_top_level_objects) {
-    Base *base = BKE_view_layer_base_find(&active_view_layer, object);
-    base->flag |= BASE_SELECTED;
+  for (const Object *object : all_new_top_level_objects) {
+    Base &base = *BKE_view_layer_base_find(active_view_layer, object);
+    base.flag |= BASE_SELECTED;
   }
   /* Make one of the new objects active. */
   if (!all_new_top_level_objects.is_empty()) {
-    Base *first_base = BKE_view_layer_base_find(&active_view_layer, all_new_top_level_objects[0]);
-    BKE_view_layer_base_select_and_set_active(&active_view_layer, first_base);
-    base_active_refresh(&bmain, &scene, &active_view_layer);
+    Base &first_base = *BKE_view_layer_base_find(active_view_layer, all_new_top_level_objects[0]);
+    BKE_view_layer_base_select_and_set_active(active_view_layer, first_base);
+    base_active_refresh(bmain, scene, &active_view_layer);
   }
   /* Exclude the new collections. This is done because they are only instanced by other objects but
    * should not be visible by themselves. */
-  for (ViewLayer &view_layer : scene.view_layers) {
-    for (Collection *new_collection : new_instance_collections) {
-      LayerCollection *new_layer_collection = BKE_layer_collection_first_from_scene_collection(
-          &view_layer, new_collection);
+  for (const ViewLayer &view_layer : scene.view_layers) {
+    for (const Collection *new_collection : new_instance_collections) {
+      LayerCollection &new_layer_collection = *BKE_layer_collection_first_from_scene_collection(
+          view_layer, new_collection);
       BKE_layer_collection_set_flag(new_layer_collection, LAYER_COLLECTION_EXCLUDE, true);
     }
   }
-  BKE_view_layer_need_resync_tag(&active_view_layer);
+  BKE_view_layer_need_resync_tag(active_view_layer);
   DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   DEG_relations_tag_update(&bmain);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, &scene);
   WM_main_add_notifier(NC_SCENE | ND_LAYER, nullptr);
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);

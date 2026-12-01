@@ -40,8 +40,8 @@ class FieldEvaluator : NonMovable, NonCopyable {
 
  public:
   /** Takes #mask by pointer because the mask has to live longer than the evaluator. */
-  FieldEvaluator(const FieldContext &context, const IndexMask *mask)
-      : context_(context), mask_(*mask)
+  FieldEvaluator(const FieldContext &context, const IndexMask &mask)
+      : context_(context), mask_(mask)
   {
   }
 

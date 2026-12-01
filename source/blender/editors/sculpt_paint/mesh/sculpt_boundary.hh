@@ -122,7 +122,7 @@ bool vert_is_boundary(OffsetIndices<int> faces,
                       const Set<OrderedEdge> &boundary_edges,
                       const SubdivCCG &subdiv_ccg,
                       SubdivCCGCoord vert);
-bool vert_is_boundary(BMVert *vert);
+bool vert_is_boundary(const BMVert *vert);
 
 /**
  * Main function to get #SculptBoundary data both for brush deformation and viewport preview.
@@ -144,7 +144,7 @@ std::unique_ptr<SculptBoundary> data_init_grids(Object &object,
                                                 float radius);
 std::unique_ptr<SculptBoundary> data_init_bmesh(Object &object,
                                                 const Brush *brush,
-                                                BMVert *initial_vert,
+                                                BMVert &initial_vert,
                                                 float radius);
 std::unique_ptr<SculptBoundaryPreview> preview_data_init(const Depsgraph &depsgraph,
                                                          Object &object,

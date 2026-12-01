@@ -47,20 +47,20 @@ struct AsymmetricError {
    * \param[in]  x2  A set of 2D points (2xN or 3xN matrix of column vectors).
    * \param[out] dx  A 2xN matrix of column vectors of residuals errors
    */
-  static void Residuals(const Mat& H, const Mat& x1, const Mat& x2, Mat2X* dx) {
-    dx->resize(2, x1.cols());
+  static void Residuals(const Mat& H, const Mat& x1, const Mat& x2, Mat2X& dx) {
+    dx.resize(2, x1.cols());
     Mat3X x2h_est;
     if (x1.rows() == 2) {
       x2h_est = H * EuclideanToHomogeneous(static_cast<Mat2X>(x1));
     } else {
       x2h_est = H * x1;
     }
-    dx->row(0) = x2h_est.row(0).array() / x2h_est.row(2).array();
-    dx->row(1) = x2h_est.row(1).array() / x2h_est.row(2).array();
+    dx.row(0) = x2h_est.row(0).array() / x2h_est.row(2).array();
+    dx.row(1) = x2h_est.row(1).array() / x2h_est.row(2).array();
     if (x2.rows() == 2) {
-      *dx = x2 - *dx;
+      dx = x2 - dx;
     } else {
-      *dx = HomogeneousToEuclidean(static_cast<Mat3X>(x2)) - *dx;
+      dx = HomogeneousToEuclidean(static_cast<Mat3X>(x2)) - dx;
     }
   }
   /**
@@ -75,7 +75,7 @@ struct AsymmetricError {
    * \param[in]  x2 A 2D point (vector of size 2 or 3 (euclidean/homogeneous))
    * \param[out] dx  A vector of size 2 of the residual error
    */
-  static void Residuals(const Mat& H, const Vec& x1, const Vec& x2, Vec2* dx) {
+  static void Residuals(const Mat& H, const Vec& x1, const Vec& x2, Vec2& dx) {
     Vec3 x2h_est;
     if (x1.rows() == 2) {
       x2h_est = H * EuclideanToHomogeneous(static_cast<Vec2>(x1));
@@ -83,10 +83,10 @@ struct AsymmetricError {
       x2h_est = H * x1;
     }
     if (x2.rows() == 2) {
-      *dx = x2 - x2h_est.head<2>() / x2h_est[2];
+      dx = x2 - x2h_est.head<2>() / x2h_est[2];
     } else {
-      *dx = HomogeneousToEuclidean(static_cast<Vec3>(x2)) -
-            x2h_est.head<2>() / x2h_est[2];
+      dx = HomogeneousToEuclidean(static_cast<Vec3>(x2)) -
+           x2h_est.head<2>() / x2h_est[2];
     }
   }
   /**
@@ -103,7 +103,7 @@ struct AsymmetricError {
    */
   static double Error(const Mat& H, const Mat& x1, const Mat& x2) {
     Mat2X dx;
-    Residuals(H, x1, x2, &dx);
+    Residuals(H, x1, x2, dx);
     return dx.squaredNorm();
   }
   /**
@@ -119,7 +119,7 @@ struct AsymmetricError {
    */
   static double Error(const Mat& H, const Vec& x1, const Vec& x2) {
     Vec2 dx;
-    Residuals(H, x1, x2, &dx);
+    Residuals(H, x1, x2, dx);
     return dx.squaredNorm();
   }
 };
@@ -173,12 +173,12 @@ struct AlgebraicError {
    * \param[in]  x2  A set of 2D points (2xN or 3xN matrix of column vectors).
    * \param[out] dx  A 3xN matrix of column vectors of residuals errors
    */
-  static void Residuals(const Mat& H, const Mat& x1, const Mat& x2, Mat3X* dx) {
-    dx->resize(3, x1.cols());
+  static void Residuals(const Mat& H, const Mat& x1, const Mat& x2, Mat3X& dx) {
+    dx.resize(3, x1.cols());
     Vec3 col;
     for (int i = 0; i < x1.cols(); ++i) {
-      Residuals(H, x1.col(i), x2.col(i), &col);
-      dx->col(i) = col;
+      Residuals(H, x1.col(i), x2.col(i), col);
+      dx.col(i) = col;
     }
   }
   /**
@@ -192,7 +192,7 @@ struct AlgebraicError {
    * \param[in]  x2 A 2D point (vector of size 2 or 3 (euclidean/homogeneous))
    * \param[out] dx  A vector of size 3 of the residual error
    */
-  static void Residuals(const Mat& H, const Vec& x1, const Vec& x2, Vec3* dx) {
+  static void Residuals(const Mat& H, const Vec& x1, const Vec& x2, Vec3& dx) {
     Vec3 x2h_est;
     if (x1.rows() == 2) {
       x2h_est = H * EuclideanToHomogeneous(static_cast<Vec2>(x1));
@@ -200,9 +200,9 @@ struct AlgebraicError {
       x2h_est = H * x1;
     }
     if (x2.rows() == 2) {
-      *dx = SkewMat(EuclideanToHomogeneous(static_cast<Vec2>(x2))) * x2h_est;
+      dx = SkewMat(EuclideanToHomogeneous(static_cast<Vec2>(x2))) * x2h_est;
     } else {
-      *dx = SkewMat(x2) * x2h_est;
+      dx = SkewMat(x2) * x2h_est;
     }
     // TODO(julien) This is inefficient since it creates an
     // identical 3x3 skew matrix for each evaluation.
@@ -220,7 +220,7 @@ struct AlgebraicError {
    */
   static double Error(const Mat& H, const Mat& x1, const Mat& x2) {
     Mat3X dx;
-    Residuals(H, x1, x2, &dx);
+    Residuals(H, x1, x2, dx);
     return dx.squaredNorm();
   }
   /**
@@ -236,7 +236,7 @@ struct AlgebraicError {
    */
   static double Error(const Mat& H, const Vec& x1, const Vec& x2) {
     Vec3 dx;
-    Residuals(H, x1, x2, &dx);
+    Residuals(H, x1, x2, dx);
     return dx.squaredNorm();
   }
 };

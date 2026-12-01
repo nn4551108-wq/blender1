@@ -59,88 +59,88 @@ struct ExportJobData {
 namespace io::alembic {
 
 /* Construct the depsgraph for exporting. */
-static bool build_depsgraph(ExportJobData *job)
+static bool build_depsgraph(ExportJobData &job)
 {
-  if (job->params.collection[0]) {
+  if (job.params.collection[0]) {
     Collection *collection = reinterpret_cast<Collection *>(
-        BKE_libblock_find_name(job->bmain, ID_GR, job->params.collection));
+        BKE_libblock_find_name(job.bmain, ID_GR, job.params.collection));
     if (!collection) {
       WM_global_reportf(
-          RPT_ERROR, "Alembic Export: Unable to find collection '%s'", job->params.collection);
+          RPT_ERROR, "Alembic Export: Unable to find collection '%s'", job.params.collection);
       return false;
     }
 
-    DEG_graph_build_from_collection(job->depsgraph, collection);
+    DEG_graph_build_from_collection(job.depsgraph, collection);
   }
   else {
-    DEG_graph_build_from_view_layer(job->depsgraph);
+    DEG_graph_build_from_view_layer(job.depsgraph);
   }
 
   return true;
 }
 
-static void report_job_duration(const ExportJobData *data)
+static void report_job_duration(const ExportJobData &data)
 {
-  timeit::Nanoseconds duration = timeit::Clock::now() - data->start_time;
-  std::cout << "Alembic export of '" << data->filepath << "' took ";
+  timeit::Nanoseconds duration = timeit::Clock::now() - data.start_time;
+  std::cout << "Alembic export of '" << data.filepath << "' took ";
   timeit::print_duration(duration);
   std::cout << '\n';
 }
 
-static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void export_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  ExportJobData *data = static_cast<ExportJobData *>(customdata);
-  data->was_canceled = false;
-  data->start_time = timeit::Clock::now();
+  ExportJobData &data = *static_cast<ExportJobData *>(customdata);
+  data.was_canceled = false;
+  data.start_time = timeit::Clock::now();
 
   G.is_rendering = true;
-  WM_locked_interface_set(data->wm, true);
+  WM_locked_interface_set(*data.wm, true);
   G.is_break = false;
 
-  worker_status->progress = 0.0f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.0f;
+  worker_status.do_update = true;
 
-  BKE_scene_graph_update_tagged(data->depsgraph, data->bmain);
+  BKE_scene_graph_update_tagged(data.depsgraph, data.bmain);
 
-  SubdivModifierDisabler subdiv_disabler(data->depsgraph);
-  if (!data->params.apply_subdiv) {
+  SubdivModifierDisabler subdiv_disabler(data.depsgraph);
+  if (!data.params.apply_subdiv) {
     subdiv_disabler.disable_modifiers();
-    BKE_scene_graph_update_tagged(data->depsgraph, data->bmain);
+    BKE_scene_graph_update_tagged(data.depsgraph, data.bmain);
   }
 
   /* For restoring the current frame after exporting animation is done. */
-  Scene *scene = DEG_get_input_scene(data->depsgraph);
-  const int orig_frame = scene->r.cfra;
-  const bool export_animation = (data->params.frame_start != data->params.frame_end);
+  Scene &scene = *DEG_get_input_scene(data.depsgraph);
+  const int orig_frame = scene.r.cfra;
+  const bool export_animation = (data.params.frame_start != data.params.frame_end);
 
   /* Create the Alembic archive. */
   std::unique_ptr<ABCArchive> abc_archive;
   try {
     abc_archive = std::make_unique<ABCArchive>(
-        data->bmain, scene, data->params, std::string(data->filepath));
+        *data.bmain, scene, data.params, std::string(data.filepath));
   }
   catch (const std::exception &ex) {
     std::stringstream error_message_stream;
-    error_message_stream << "Error writing to " << data->filepath;
+    error_message_stream << "Error writing to " << data.filepath;
     const std::string &error_message = error_message_stream.str();
 
     /* The exception message can be very cryptic (just "iostream error" on Linux, for example),
      * so better not to include it in the report. */
     CLOG_ERROR(&LOG, "%s: %s", error_message.c_str(), ex.what());
     WM_global_report(RPT_ERROR, error_message.c_str());
-    data->export_ok = false;
+    data.export_ok = false;
     return;
   }
   catch (...) {
     /* Unknown exception class, so we cannot include its message. */
     std::stringstream error_message_stream;
-    error_message_stream << "Unknown error writing to " << data->filepath;
+    error_message_stream << "Unknown error writing to " << data.filepath;
     WM_global_report(RPT_ERROR, error_message_stream.str().c_str());
-    data->export_ok = false;
+    data.export_ok = false;
     return;
   }
 
-  ABCHierarchyIterator iter(data->bmain, data->depsgraph, abc_archive.get(), data->params);
+  ABCHierarchyIterator iter(data.bmain, data.depsgraph, abc_archive.get(), data.params);
 
   if (export_animation) {
     CLOG_STR_DEBUG(&LOG, "Exporting animation");
@@ -153,22 +153,22 @@ static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
     for (; frame_it != frames_end; frame_it++) {
       double frame = *frame_it;
 
-      if (G.is_break || worker_status->stop) {
+      if (G.is_break || worker_status.stop) {
         break;
       }
 
       /* Update the scene for the next frame to render. */
-      scene->r.cfra = int(frame);
-      scene->r.subframe = float(frame - scene->r.cfra);
-      BKE_scene_graph_update_for_newframe(data->depsgraph);
+      scene.r.cfra = int(frame);
+      scene.r.subframe = float(frame - scene.r.cfra);
+      BKE_scene_graph_update_for_newframe(data.depsgraph);
 
       CLOG_DEBUG(&LOG, "Exporting frame %.2f", frame);
       ExportSubset export_subset = abc_archive->export_subset_for_frame(frame);
       iter.set_export_subset(export_subset);
       iter.iterate_and_write();
 
-      worker_status->progress += progress_per_frame;
-      worker_status->do_update = true;
+      worker_status.progress += progress_per_frame;
+      worker_status.do_update = true;
     }
   }
   else {
@@ -179,53 +179,53 @@ static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
   iter.release_writers();
 
   /* Finish up by going back to the keyframe that was current before we started. */
-  if (scene->r.cfra != orig_frame) {
-    scene->r.cfra = orig_frame;
-    BKE_scene_graph_update_for_newframe(data->depsgraph);
+  if (scene.r.cfra != orig_frame) {
+    scene.r.cfra = orig_frame;
+    BKE_scene_graph_update_for_newframe(data.depsgraph);
   }
 
-  data->export_ok = !data->was_canceled;
+  data.export_ok = !data.was_canceled;
 
-  worker_status->progress = 1.0f;
-  worker_status->do_update = true;
+  worker_status.progress = 1.0f;
+  worker_status.do_update = true;
 }
 
 static void export_endjob(void *customdata)
 {
-  ExportJobData *data = static_cast<ExportJobData *>(customdata);
+  ExportJobData &data = *static_cast<ExportJobData *>(customdata);
 
-  DEG_graph_free(data->depsgraph);
+  DEG_graph_free(data.depsgraph);
 
-  if (data->was_canceled && BLI_exists(data->filepath)) {
-    BLI_delete(data->filepath, false, false);
+  if (data.was_canceled && BLI_exists(data.filepath)) {
+    BLI_delete(data.filepath, false, false);
   }
 
   G.is_rendering = false;
-  WM_locked_interface_set(data->wm, false);
+  WM_locked_interface_set(*data.wm, false);
   report_job_duration(data);
 }
 
 }  // namespace io::alembic
 
 bool ABC_export(Scene *scene,
-                bContext *C,
+                const bContext &C,
                 const char *filepath,
-                const AlembicExportParams *params,
+                const AlembicExportParams &params,
                 bool as_background_job)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  ExportJobData *job = MEM_new<ExportJobData>("ExportJobData");
+  ExportJobData &job = *MEM_new<ExportJobData>("ExportJobData");
 
-  job->bmain = CTX_data_main(C);
-  job->wm = CTX_wm_manager(C);
-  job->export_ok = false;
-  STRNCPY(job->filepath, filepath);
+  job.bmain = CTX_data_main(&C);
+  job.wm = CTX_wm_manager(C);
+  job.export_ok = false;
+  STRNCPY(job.filepath, filepath);
 
-  ED_editors_flush_edits(job->bmain);
+  ED_editors_flush_edits(*job.bmain);
 
-  job->depsgraph = DEG_graph_new(job->bmain, scene, view_layer, params->evaluation_mode);
-  job->params = *params;
+  job.depsgraph = &DEG_graph_new(job.bmain, scene, view_layer, params.evaluation_mode);
+  job.params = params;
 
   /* Construct the depsgraph for exporting.
    *
@@ -237,7 +237,7 @@ bool ABC_export(Scene *scene,
 
   bool export_ok = false;
   if (as_background_job) {
-    wmJob *wm_job = WM_jobs_get(job->wm,
+    wmJob &wm_job = WM_jobs_get(job.wm,
                                 CTX_wm_window(C),
                                 scene,
                                 "Exporting Alembic...",
@@ -246,7 +246,7 @@ bool ABC_export(Scene *scene,
 
     /* setup job */
     WM_jobs_customdata_set(
-        wm_job, job, [](void *j) { MEM_delete(static_cast<ExportJobData *>(j)); });
+        wm_job, &job, [](void *j) { MEM_delete(static_cast<ExportJobData *>(j)); });
     WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_FRAME, NC_SCENE | ND_FRAME);
     WM_jobs_callbacks(
         wm_job, io::alembic::export_startjob, nullptr, nullptr, io::alembic::export_endjob);
@@ -255,11 +255,11 @@ bool ABC_export(Scene *scene,
   }
   else {
     wmJobWorkerStatus worker_status = {};
-    io::alembic::export_startjob(job, &worker_status);
-    io::alembic::export_endjob(job);
-    export_ok = job->export_ok;
+    io::alembic::export_startjob(&job, worker_status);
+    io::alembic::export_endjob(&job);
+    export_ok = job.export_ok;
 
-    MEM_delete(job);
+    MEM_delete(&job);
   }
 
   return export_ok;

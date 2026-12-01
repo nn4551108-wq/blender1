@@ -35,7 +35,7 @@ std::optional<int> ClosureSignature::find_output_index(const StringRef key) cons
   return std::nullopt;
 }
 
-void ClosureSignature::set_auto_structure_types()
+void ClosureSignature::set_auto_structure_types() const
 {
   for (const Item &item : this->inputs) {
     const_cast<Item &>(item).structure_type = NodeSocketInterfaceStructureType::Auto;

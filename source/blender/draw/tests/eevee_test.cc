@@ -254,7 +254,7 @@ static void test_eevee_shadow_tag_update()
   gpu::Batch *box_batch = GPU_batch_unit_cube();
 
   gpu::FrameBuffer *fb = GPU_framebuffer_create("empty_tagging_fb");
-  GPU_framebuffer_default_size(fb, SHADOW_TILEMAP_RES, SHADOW_TILEMAP_RES);
+  GPU_framebuffer_default_size(*fb, SHADOW_TILEMAP_RES, SHADOW_TILEMAP_RES);
 
   PassSimple pass("Test");
   pass.shader_set(sh);
@@ -902,7 +902,7 @@ static void test_eevee_shadow_finalize()
   StorageArrayBuffer<uint, SHADOW_RENDER_MAP_SIZE> render_map_buf = {"render_map_buf"};
   StorageArrayBuffer<uint, SHADOW_VIEW_MAX> viewport_index_buf = {"viewport_index_buf"};
 
-  GPU_storagebuf_clear(render_map_buf, 0xFFFFFFFFu);
+  GPU_storagebuf_clear(*render_map_buf, 0xFFFFFFFFu);
   clear_dispatch_buf.clear_to_zero();
 
   gpu::Shader *sh = GPU_shader_create_from_info_name("eevee_shadow_tilemap_finalize");
@@ -1916,25 +1916,25 @@ static void test_eevee_surfel_list()
   {
     list_start_buf.resize(ceil_to_multiple_u(list_info_buf.list_max, 4u));
     list_start_buf.push_update();
-    GPU_storagebuf_clear(list_start_buf, -1);
+    GPU_storagebuf_clear(*list_start_buf, -1);
   }
   {
     list_counter_buf.resize(ceil_to_multiple_u(list_info_buf.list_max, 4u));
     list_counter_buf.push_update();
-    GPU_storagebuf_clear(list_counter_buf, 0);
+    GPU_storagebuf_clear(*list_counter_buf, 0);
   }
   {
     list_range_buf.resize(ceil_to_multiple_u(list_info_buf.list_max * 2, 4u));
     list_range_buf.push_update();
-    GPU_storagebuf_clear(list_range_buf, -1);
+    GPU_storagebuf_clear(*list_range_buf, -1);
   }
   {
     list_item_distance_buf.resize(ceil_to_multiple_u(capture_info_buf.surfel_len, 4u));
     list_item_surfel_id_buf.resize(ceil_to_multiple_u(capture_info_buf.surfel_len, 4u));
     sorted_surfel_id_buf.resize(ceil_to_multiple_u(capture_info_buf.surfel_len, 4u));
-    GPU_storagebuf_clear(list_item_distance_buf, -1);
-    GPU_storagebuf_clear(list_item_surfel_id_buf, -1);
-    GPU_storagebuf_clear(sorted_surfel_id_buf, -1);
+    GPU_storagebuf_clear(*list_item_distance_buf, -1);
+    GPU_storagebuf_clear(*list_item_surfel_id_buf, -1);
+    GPU_storagebuf_clear(*sorted_surfel_id_buf, -1);
   }
 
   /* Top-down view. */

@@ -65,21 +65,21 @@ static CLG_LogRef LOG = {"undo"};
  * Non-operator undo editor functions.
  * \{ */
 
-bool ED_undo_is_state_valid(bContext *C)
+bool ED_undo_is_state_valid(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
 
   /* Currently only checks matching begin/end calls. */
-  if (wm->runtime->undo_stack == nullptr) {
+  if (wm.runtime->undo_stack == nullptr) {
     /* No undo stack is valid, nothing to do. */
     return true;
   }
-  if (wm->runtime->undo_stack->group_level != 0) {
+  if (wm.runtime->undo_stack->group_level != 0) {
     /* If this fails #ED_undo_grouped_begin, #ED_undo_grouped_end calls don't match. */
     return false;
   }
-  if (wm->runtime->undo_stack->step_active != nullptr) {
-    if (wm->runtime->undo_stack->step_active->skip == true) {
+  if (wm.runtime->undo_stack->step_active != nullptr) {
+    if (wm.runtime->undo_stack->step_active->skip == true) {
       /* Skip is only allowed between begin/end calls,
        * a state that should never happen in main event loop. */
       return false;
@@ -88,19 +88,19 @@ bool ED_undo_is_state_valid(bContext *C)
   return true;
 }
 
-void ED_undo_group_begin(bContext *C)
+void ED_undo_group_begin(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  BKE_undosys_stack_group_begin(wm->runtime->undo_stack);
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  BKE_undosys_stack_group_begin(*wm.runtime->undo_stack);
 }
 
-void ED_undo_group_end(bContext *C)
+void ED_undo_group_end(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  BKE_undosys_stack_group_end(wm->runtime->undo_stack);
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  BKE_undosys_stack_group_end(*wm.runtime->undo_stack);
 }
 
-void ED_undo_push(bContext *C, const char *str, UndoEncodeHints hints)
+void ED_undo_push(bContext &C, const char *str, UndoEncodeHints hints)
 {
   CLOG_INFO(&LOG, "Push '%s'", str);
   WM_file_tag_modified();
@@ -141,7 +141,7 @@ void ED_undo_push(bContext *C, const char *str, UndoEncodeHints hints)
     BKE_undosys_stack_limit_steps_and_memory(wm->runtime->undo_stack, steps - 1, 0);
   }
 
-  push_retval = BKE_undosys_step_push(wm->runtime->undo_stack, C, str, hints);
+  push_retval = BKE_undosys_step_push(*wm->runtime->undo_stack, &C, str, hints);
 
   if (U.undomemory != 0) {
     const size_t memory_limit = size_t(U.undomemory) * 1024 * 1024;
@@ -160,19 +160,19 @@ void ED_undo_push(bContext *C, const char *str, UndoEncodeHints hints)
 /**
  * Common pre management of undo/redo (killing all running jobs, calling pre handlers, etc.).
  */
-static void ed_undo_step_pre(bContext *C,
-                             wmWindowManager *wm,
+static void ed_undo_step_pre(const bContext *C,
+                             wmWindowManager &wm,
                              const enum eUndoStepDir undo_dir,
                              ReportList *reports)
 {
   BLI_assert(ELEM(undo_dir, STEP_UNDO, STEP_REDO));
 
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   /* undo during jobs are running can easily lead to freeing data using by jobs,
    * or they can just lead to freezing job in some other cases */
-  ED_preview_kill_jobs_for_undo(wm, bmain);
+  ED_preview_kill_jobs_for_undo(&wm, bmain);
   WM_jobs_kill_all(wm);
 
   if (G.debug & G_DEBUG_IO) {
@@ -186,10 +186,10 @@ static void ed_undo_step_pre(bContext *C,
   /* App-Handlers (pre). */
   {
     /* NOTE: ignore grease pencil for now. */
-    wm->op_undo_depth++;
+    wm.op_undo_depth++;
     BKE_callback_exec_id(
-        bmain, &scene->id, (undo_dir == STEP_UNDO) ? BKE_CB_EVT_UNDO_PRE : BKE_CB_EVT_REDO_PRE);
-    wm->op_undo_depth--;
+        bmain, &scene.id, (undo_dir == STEP_UNDO) ? BKE_CB_EVT_UNDO_PRE : BKE_CB_EVT_REDO_PRE);
+    wm.op_undo_depth--;
   }
 }
 
@@ -198,35 +198,35 @@ static void ed_undo_step_pre(bContext *C,
  *
  * \note Also check #undo_history_exec in bottom if you change notifiers.
  */
-static void ed_undo_step_post(bContext *C,
-                              wmWindowManager *wm,
+static void ed_undo_step_post(bContext &C,
+                              wmWindowManager &wm,
                               const enum eUndoStepDir undo_dir,
                               ReportList *reports)
 {
   using namespace blender::ed;
   BLI_assert(ELEM(undo_dir, STEP_UNDO, STEP_REDO));
 
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Main &bmain = *CTX_data_main(&C);
+  Scene &scene = *CTX_data_scene(&C);
 
   /* App-Handlers (post). */
   {
-    wm->op_undo_depth++;
+    wm.op_undo_depth++;
     BKE_callback_exec_id(
-        bmain, &scene->id, (undo_dir == STEP_UNDO) ? BKE_CB_EVT_UNDO_POST : BKE_CB_EVT_REDO_POST);
-    wm->op_undo_depth--;
+        &bmain, &scene.id, (undo_dir == STEP_UNDO) ? BKE_CB_EVT_UNDO_POST : BKE_CB_EVT_REDO_POST);
+    wm.op_undo_depth--;
   }
 
   if (G.debug & G_DEBUG_IO) {
-    if (bmain->lock != nullptr) {
+    if (bmain.lock != nullptr) {
       BKE_report(reports, RPT_INFO, "Checking validity of current .blend file *AFTER* undo step");
-      BLO_main_validate_libraries(bmain, reports);
+      BLO_main_validate_libraries(&bmain, reports);
     }
   }
 
   /* Undo/redo may have invalidated a lot of data, ensure UI has also been fully updated before
    * handling next events. */
-  WM_event_handling_break(*C);
+  WM_event_handling_break(C);
 
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
   WM_event_add_notifier(C, NC_WM | ND_UNDO, nullptr);
@@ -237,7 +237,7 @@ static void ed_undo_step_post(bContext *C,
   asset::list::storage_tag_main_data_dirty();
 
   if (CLOG_CHECK(&LOG, CLG_LEVEL_DEBUG)) {
-    BKE_undosys_print(wm->runtime->undo_stack);
+    BKE_undosys_print(wm.runtime->undo_stack);
   }
 }
 
@@ -246,7 +246,7 @@ static void ed_undo_step_post(bContext *C,
  * May undo or redo several steps at once only if the target step is a 'skipped' one.
  * The target step will be the one immediately before or after the active one.
  */
-static wmOperatorStatus ed_undo_step_direction(bContext *C,
+static wmOperatorStatus ed_undo_step_direction(bContext &C,
                                                enum eUndoStepDir step,
                                                ReportList *reports)
 {
@@ -254,15 +254,15 @@ static wmOperatorStatus ed_undo_step_direction(bContext *C,
 
   CLOG_INFO(&LOG, "Step direction=%s", (step == STEP_UNDO) ? "STEP_UNDO" : "STEP_REDO");
 
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
 
-  ed_undo_step_pre(C, wm, step, reports);
+  ed_undo_step_pre(&C, wm, step, reports);
 
   if (step == STEP_UNDO) {
-    BKE_undosys_step_undo(wm->runtime->undo_stack, C);
+    BKE_undosys_step_undo(*wm.runtime->undo_stack, C);
   }
   else {
-    BKE_undosys_step_redo(wm->runtime->undo_stack, C);
+    BKE_undosys_step_redo(*wm.runtime->undo_stack, C);
   }
 
   ed_undo_step_post(C, wm, step, reports);
@@ -275,20 +275,20 @@ static wmOperatorStatus ed_undo_step_direction(bContext *C,
  * May undo several steps at once.
  * The target step will be the one immediately before given named one.
  */
-static int ed_undo_step_by_name(bContext *C, const char *undo_name, ReportList *reports)
+static int ed_undo_step_by_name(bContext &C, const char *undo_name, ReportList *reports)
 {
   BLI_assert(undo_name != nullptr);
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  UndoStep *undo_step_from_name = BKE_undosys_step_find_by_name(wm->runtime->undo_stack,
-                                                                undo_name);
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  const UndoStep *undo_step_from_name = BKE_undosys_step_find_by_name(*wm.runtime->undo_stack,
+                                                                      undo_name);
   if (undo_step_from_name == nullptr) {
     CLOG_ERROR(&LOG, "Step name='%s' not found in current undo stack", undo_name);
 
     return OPERATOR_CANCELLED;
   }
 
-  UndoStep *undo_step_target = undo_step_from_name->prev;
+  const UndoStep *undo_step_target = undo_step_from_name->prev;
   if (undo_step_target == nullptr) {
     CLOG_ERROR(&LOG, "Step name='%s' cannot be undone", undo_name);
 
@@ -296,7 +296,7 @@ static int ed_undo_step_by_name(bContext *C, const char *undo_name, ReportList *
   }
 
   const int undo_dir_i = BKE_undosys_step_calc_direction(
-      wm->runtime->undo_stack, undo_step_target, nullptr);
+      wm.runtime->undo_stack, undo_step_target, nullptr);
   BLI_assert(ELEM(undo_dir_i, -1, 1));
   const enum eUndoStepDir undo_dir = (undo_dir_i == -1) ? STEP_UNDO : STEP_REDO;
 
@@ -305,9 +305,9 @@ static int ed_undo_step_by_name(bContext *C, const char *undo_name, ReportList *
             undo_name,
             (undo_dir == STEP_UNDO) ? "STEP_UNDO" : "STEP_REDO");
 
-  ed_undo_step_pre(C, wm, undo_dir, reports);
+  ed_undo_step_pre(&C, wm, undo_dir, reports);
 
-  BKE_undosys_step_load_data_ex(wm->runtime->undo_stack, C, undo_step_target, nullptr, true);
+  BKE_undosys_step_load_data_ex(wm.runtime->undo_stack, C, undo_step_target, nullptr, true);
 
   ed_undo_step_post(C, wm, undo_dir, reports);
 
@@ -319,13 +319,13 @@ static int ed_undo_step_by_name(bContext *C, const char *undo_name, ReportList *
  * May undo or redo several steps at once.
  * The target step will be the one indicated by the given index.
  */
-static int ed_undo_step_by_index(bContext *C, const int undo_index, ReportList *reports)
+static int ed_undo_step_by_index(bContext &C, const int undo_index, ReportList *reports)
 {
   BLI_assert(undo_index >= 0);
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  const int active_step_index = BLI_findindex(&wm->runtime->undo_stack->steps,
-                                              wm->runtime->undo_stack->step_active);
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  const int active_step_index = BLI_findindex(&wm.runtime->undo_stack->steps,
+                                              wm.runtime->undo_stack->step_active);
   if (undo_index == active_step_index) {
     return OPERATOR_CANCELLED;
   }
@@ -336,48 +336,48 @@ static int ed_undo_step_by_index(bContext *C, const int undo_index, ReportList *
             undo_index,
             (undo_dir == STEP_UNDO) ? "STEP_UNDO" : "STEP_REDO");
 
-  ed_undo_step_pre(C, wm, undo_dir, reports);
+  ed_undo_step_pre(&C, wm, undo_dir, reports);
 
-  BKE_undosys_step_load_from_index(wm->runtime->undo_stack, C, undo_index);
+  BKE_undosys_step_load_from_index(*wm.runtime->undo_stack, C, undo_index);
 
   ed_undo_step_post(C, wm, undo_dir, reports);
 
   return OPERATOR_FINISHED;
 }
 
-static bool ed_undo_grouped_check_by_name(const UndoStack *ustack, const char *str)
+static bool ed_undo_grouped_check_by_name(const UndoStack &ustack, const char *str)
 {
-  const UndoStep *us = ustack->step_active;
+  const UndoStep *us = ustack.step_active;
   if (us && STREQ(str, us->name)) {
     return true;
   }
   return false;
 }
 
-void ED_undo_grouped_push(bContext *C, const char *str, UndoEncodeHints hints)
+void ED_undo_grouped_push(bContext &C, const char *str, UndoEncodeHints hints)
 {
   /* do nothing if previous undo task is the same as this one (or from the same undo group) */
-  wmWindowManager *wm = CTX_wm_manager(C);
-  UndoStack *ustack = wm->runtime->undo_stack;
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  UndoStack *ustack = wm.runtime->undo_stack;
   /* See matching check in #ED_undo_push. */
   if (G.background) {
     if (ustack == nullptr) {
       return;
     }
   }
-  if (ed_undo_grouped_check_by_name(ustack, str)) {
-    BKE_undosys_stack_clear_active(ustack);
+  if (ed_undo_grouped_check_by_name(*ustack, str)) {
+    BKE_undosys_stack_clear_active(*ustack);
   }
 
   /* push as usual */
   ED_undo_push(C, str, hints);
 }
 
-void ED_undo_pop(bContext *C)
+void ED_undo_pop(bContext &C)
 {
   ed_undo_step_direction(C, STEP_UNDO, nullptr);
 }
-void ED_undo_redo(bContext *C)
+void ED_undo_redo(bContext &C)
 {
   ed_undo_step_direction(C, STEP_REDO, nullptr);
 }
@@ -394,17 +394,17 @@ void ED_undo_redo(bContext *C)
  */
 static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *taskdata)
 {
-  const ID *id_first = static_cast<const ID *>(taskdata);
-  std::atomic<bool> &modified = *static_cast<std::atomic<bool> *>(BLI_task_pool_user_data(pool));
+  const ID &id_first = *static_cast<const ID *>(taskdata);
+  std::atomic<bool> &modified = *static_cast<std::atomic<bool> *>(BLI_task_pool_user_data(*pool));
 
   /* The #ID_KE & edit-mode id-types are typically only hit when Python scripts modify ID
    * (keys or object-data) while inside edit-mode that is not itself edit-mode data.
    * While this isn't common it's not an error and should be supported. */
 
-  const ID_Type id_type = GS(id_first->name);
+  const ID_Type id_type = GS(id_first.name);
   if (id_type == ID_OB) {
     /* Object (particle system edit-mode only). */
-    for (const ID *id = id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
+    for (const ID *id = &id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
       if (id->recalc_after_undo_push == false) {
         continue;
       }
@@ -415,8 +415,8 @@ static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *ta
        * - Resolve by checking #ID_RECALC_PSYS_ALL
        *
        * Not ideal but the alternative would be not to support particle-editing at all. */
-      const Object *ob = reinterpret_cast<const Object *>(id);
-      if (ob->mode & OB_MODE_PARTICLE_EDIT) {
+      const Object &ob = *reinterpret_cast<const Object *>(id);
+      if (ob.mode & OB_MODE_PARTICLE_EDIT) {
         if ((id->recalc_after_undo_push & ~(ID_RECALC_PSYS_ALL)) == 0) {
           continue;
         }
@@ -426,7 +426,7 @@ static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *ta
   }
   else if (id_type == ID_KE) {
     /* Key-blocks (check for edit-mode). */
-    for (const ID *id = id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
+    for (const ID *id = &id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
       if (id->recalc_after_undo_push == false) {
         continue;
       }
@@ -443,7 +443,7 @@ static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *ta
   }
   else if (OB_DATA_SUPPORT_EDITMODE(id_type)) {
     /* Object data (check for edit-mode). */
-    for (const ID *id = id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
+    for (const ID *id = &id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
       if (id->recalc_after_undo_push == false) {
         continue;
       }
@@ -458,7 +458,7 @@ static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *ta
   }
   else {
     /* Any ID types. */
-    for (const ID *id = id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
+    for (const ID *id = &id_first; id && !modified.load(); id = static_cast<ID *>(id->next)) {
       if (id->recalc_after_undo_push == false) {
         continue;
       }
@@ -475,16 +475,16 @@ static void ed_undo_push_check_id_changes_fn(TaskPool *__restrict pool, void *ta
  * by scanning for ID's tagged since the last `memfile` undo step,
  * using the same tag the `memfile` undo system uses to replay changes.
  */
-static bool ed_undo_push_check_id_changes_outside_mode(Main *bmain)
+static bool ed_undo_push_check_id_changes_outside_mode(Main &bmain)
 {
   /* ID's added/removed/renamed. */
-  if (bmain->is_memfile_undo_written == false) {
+  if (bmain.is_memfile_undo_written == false) {
     return true;
   }
 
   /* Gather modified ID's, skipping ID types that are not stored by undo. */
   Vector<const ID *> ids;
-  const MainListsArray lbarray = BKE_main_lists_get(*bmain);
+  const MainListsArray lbarray = BKE_main_lists_get(bmain);
   for (const ListBaseT<ID> *lb : lbarray) {
     const ID *id_first = lb->first();
     if ((id_first == nullptr) || !ID_CHECK_UNDO(id_first)) {
@@ -502,7 +502,7 @@ static bool ed_undo_push_check_id_changes_outside_mode(Main *bmain)
    * Accept the overhead in the case where there isn't much work to improve
    * the worst when there are many ID's. */
   std::atomic<bool> modified = false;
-  TaskPool *task_pool = BLI_task_pool_create(&modified, TASK_PRIORITY_HIGH);
+  TaskPool &task_pool = *BLI_task_pool_create(&modified, TASK_PRIORITY_HIGH);
   for (const ID *id_first : ids) {
     if (modified.load()) {
       break;
@@ -511,12 +511,12 @@ static bool ed_undo_push_check_id_changes_outside_mode(Main *bmain)
         task_pool, ed_undo_push_check_id_changes_fn, const_cast<ID *>(id_first), false, nullptr);
   }
   BLI_task_pool_work_and_wait(task_pool);
-  BLI_task_pool_free(task_pool);
+  BLI_task_pool_free(&task_pool);
 
   return modified.load();
 }
 
-static UndoEncodeHints undo_encode_hints_from_context(bContext *C, const char *str)
+static UndoEncodeHints undo_encode_hints_from_context(bContext &C, const char *str)
 {
   const UndoStack *ustack = CTX_wm_manager(C)->runtime->undo_stack;
   UndoEncodeHints hints = UndoEncodeHints::None;
@@ -530,7 +530,7 @@ static UndoEncodeHints undo_encode_hints_from_context(bContext *C, const char *s
   /* Match the undo type #BKE_undosys_step_push uses,
    * the context is only a fallback when no undo step has been initialized. */
   const UndoType *ut = ustack->step_init ? ustack->step_init->type :
-                                           BKE_undosys_type_from_context(C);
+                                           BKE_undosys_type_from_context(&C);
 
   if (ELEM(ut, nullptr, BKE_UNDOSYS_TYPE_MEMFILE)) {
     return hints;
@@ -540,7 +540,7 @@ static UndoEncodeHints undo_encode_hints_from_context(bContext *C, const char *s
     /* When the undo step for this operator is not stored in the memfile undo system,
      * changes to ID's made by the operator would be excluded from the undo step.
      * Request a memfile undo step before this operators step so they're included. */
-    Main *bmain = CTX_data_main(C);
+    Main &bmain = *CTX_data_main(&C);
     if (ed_undo_push_check_id_changes_outside_mode(bmain)) {
       CLOG_DEBUG(&LOG, "adding additional MEMFILE undo step: %s", str);
       hints |= UndoEncodeHints::PreMemFileChanges;
@@ -550,39 +550,39 @@ static UndoEncodeHints undo_encode_hints_from_context(bContext *C, const char *s
   return hints;
 }
 
-void ED_undo_push_op(bContext *C, wmOperator *op)
+void ED_undo_push_op(bContext &C, const wmOperator &op)
 {
-  UndoEncodeHints hints = undo_encode_hints_from_context(C, op->type->name);
+  UndoEncodeHints hints = undo_encode_hints_from_context(C, op.type->name);
 
   /* in future, get undo string info? */
-  ED_undo_push(C, op->type->name, hints);
+  ED_undo_push(C, op.type->name, hints);
 }
 
-void ED_undo_grouped_push_op(bContext *C, wmOperator *op)
+void ED_undo_grouped_push_op(bContext &C, const wmOperator &op)
 {
-  const char *str = (op->type->undo_group[0] != '\0') ? op->type->undo_group : op->type->name;
+  const char *str = (op.type->undo_group[0] != '\0') ? op.type->undo_group : op.type->name;
   UndoEncodeHints hints = undo_encode_hints_from_context(C, str);
   ED_undo_grouped_push(C, str, hints);
 }
 
-void ED_undo_pop_op(bContext *C, wmOperator *op)
+void ED_undo_pop_op(bContext &C, wmOperator &op)
 {
   /* search back a couple of undo's, in case something else added pushes */
-  ed_undo_step_by_name(C, op->type->name, op->reports);
+  ed_undo_step_by_name(C, op.type->name, op.reports);
 }
 
-bool ED_undo_is_valid(const bContext *C, const char *undoname)
+bool ED_undo_is_valid(const bContext &C, const char *undoname)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  UndoStack *ustack = wm->runtime->undo_stack;
-  return ustack && BKE_undosys_stack_has_undo(ustack, undoname);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  const UndoStack *ustack = wm.runtime->undo_stack;
+  return ustack && BKE_undosys_stack_has_undo(*ustack, undoname);
 }
 
-bool ED_undo_has_redo_step(const bContext *C)
+bool ED_undo_has_redo_step(const bContext &C)
 {
-  const wmWindowManager *wm = CTX_wm_manager(C);
-  UndoStack *ustack = wm->runtime->undo_stack;
-  return ustack && BKE_undosys_stack_has_redo(ustack);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  const UndoStack *ustack = wm.runtime->undo_stack;
+  return ustack && BKE_undosys_stack_has_redo(*ustack);
 }
 
 bool ED_undo_is_memfile_compatible(const bContext *C)
@@ -594,7 +594,7 @@ bool ED_undo_is_memfile_compatible(const bContext *C)
   ViewLayer *view_layer = CTX_data_view_layer(C);
   if (view_layer != nullptr) {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    Object *obact = BKE_view_layer_active_object_get(view_layer);
+    const Object *obact = BKE_view_layer_active_object_get(view_layer);
     if (obact != nullptr) {
       if (obact->mode & OB_MODE_EDIT) {
         return false;
@@ -604,12 +604,12 @@ bool ED_undo_is_memfile_compatible(const bContext *C)
   return true;
 }
 
-std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(bContext *C,
-                                                                         ID *id,
+std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(const bContext *C,
+                                                                         const ID *id,
                                                                          const PointerRNA &ptr,
                                                                          const PropertyRNA &prop)
 {
-  if (!RNA_property_undo_check(&prop, ptr.type)) {
+  if (!RNA_property_undo_check(&prop, *ptr.type)) {
     return std::nullopt;
   }
   /* If the whole ID type doesn't support undo there is no need to check the current context. */
@@ -628,7 +628,7 @@ std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(bContex
     return UndoEncodeHints::None;
   }
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   if (view_layer != nullptr) {
@@ -689,8 +689,8 @@ std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(bContex
 
 UndoStack *ED_undo_stack_get()
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
-  return wm->runtime->undo_stack;
+  wmWindowManager &wm = *G_MAIN->wm.first();
+  return wm.runtime->undo_stack;
 }
 
 /** \} */
@@ -702,13 +702,13 @@ UndoStack *ED_undo_stack_get()
 /**
  * Refresh to run after user activated undo/redo actions.
  */
-static void ed_undo_refresh_for_op(bContext *C)
+static void ed_undo_refresh_for_op(const bContext &C)
 {
   /* The "last operator" should disappear, later we can tie this with undo stack nicer. */
-  WM_operator_stack_clear(CTX_wm_manager(C));
+  WM_operator_stack_clear(*CTX_wm_manager(C));
 
   /* Keep button under the cursor active. */
-  WM_event_add_mousemove(CTX_wm_window(C));
+  WM_event_add_mousemove(*CTX_wm_window(C));
 
   ED_outliner_select_sync_from_all_tag(C);
 }
@@ -716,10 +716,10 @@ static void ed_undo_refresh_for_op(bContext *C)
 static wmOperatorStatus ed_undo_exec(bContext *C, wmOperator *op)
 {
   /* "last operator" should disappear, later we can tie this with undo stack nicer */
-  WM_operator_stack_clear(CTX_wm_manager(C));
-  wmOperatorStatus ret = ed_undo_step_direction(C, STEP_UNDO, op->reports);
+  WM_operator_stack_clear(*CTX_wm_manager(*C));
+  wmOperatorStatus ret = ed_undo_step_direction(*C, STEP_UNDO, op->reports);
   if (ret & OPERATOR_FINISHED) {
-    ed_undo_refresh_for_op(C);
+    ed_undo_refresh_for_op(*C);
   }
   return ret;
 }
@@ -730,44 +730,44 @@ static wmOperatorStatus ed_undo_push_exec(bContext *C, wmOperator *op)
     /* Exception for background mode, see: #60934.
      * NOTE: since the undo stack isn't initialized on startup, background mode behavior
      * won't match regular usage, this is just for scripts to do explicit undo pushes. */
-    wmWindowManager *wm = CTX_wm_manager(C);
-    if (wm->runtime->undo_stack == nullptr) {
-      wm->runtime->undo_stack = BKE_undosys_stack_create();
+    wmWindowManager &wm = *CTX_wm_manager(*C);
+    if (wm.runtime->undo_stack == nullptr) {
+      wm.runtime->undo_stack = BKE_undosys_stack_create();
     }
   }
   char str[BKE_UNDO_STR_MAX];
   RNA_string_get(op->ptr, "message", str);
-  ED_undo_push(C, str);
+  ED_undo_push(*C, str);
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus ed_redo_exec(bContext *C, wmOperator *op)
 {
-  wmOperatorStatus ret = ed_undo_step_direction(C, STEP_REDO, op->reports);
+  wmOperatorStatus ret = ed_undo_step_direction(*C, STEP_REDO, op->reports);
   if (ret & OPERATOR_FINISHED) {
-    ed_undo_refresh_for_op(C);
+    ed_undo_refresh_for_op(*C);
   }
   return ret;
 }
 
 static wmOperatorStatus ed_undo_redo_exec(bContext *C, wmOperator * /*op*/)
 {
-  wmOperator *last_op = WM_operator_last_redo(C);
+  wmOperator *last_op = WM_operator_last_redo(*C);
   wmOperatorStatus ret = ED_undo_operator_repeat(C, last_op) ? OPERATOR_FINISHED :
                                                                OPERATOR_CANCELLED;
   if (ret & OPERATOR_FINISHED) {
     /* Keep button under the cursor active. */
-    WM_event_add_mousemove(CTX_wm_window(C));
+    WM_event_add_mousemove(*CTX_wm_window(*C));
   }
   return ret;
 }
 
 /* Disable in background mode, we could support if it's useful, #60934. */
 
-static bool ed_undo_is_init_poll(bContext *C)
+static bool ed_undo_is_init_poll(bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  if (wm->runtime->undo_stack == nullptr) {
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  if (wm.runtime->undo_stack == nullptr) {
     /* This message is intended for Python developers,
      * it will be part of the exception when attempting to call undo in background mode. */
     CTX_wm_operator_poll_msg_set(
@@ -781,7 +781,7 @@ static bool ed_undo_is_init_poll(bContext *C)
 
 static bool ed_undo_is_init_and_screenactive_poll(bContext *C)
 {
-  if (ed_undo_is_init_poll(C) == false) {
+  if (ed_undo_is_init_poll(*C) == false) {
     return false;
   }
   return ED_operator_screenactive(C);
@@ -789,9 +789,9 @@ static bool ed_undo_is_init_and_screenactive_poll(bContext *C)
 
 static bool ed_undo_redo_poll(bContext *C)
 {
-  wmOperator *last_op = WM_operator_last_redo(C);
+  const wmOperator *last_op = WM_operator_last_redo(*C);
   return (last_op && ed_undo_is_init_and_screenactive_poll(C) &&
-          WM_operator_check_ui_enabled(C, last_op->type->name));
+          WM_operator_check_ui_enabled(*C, last_op->type->name));
 }
 
 static bool ed_undo_poll(bContext *C)
@@ -799,8 +799,8 @@ static bool ed_undo_poll(bContext *C)
   if (!ed_undo_is_init_and_screenactive_poll(C)) {
     return false;
   }
-  UndoStack *undo_stack = CTX_wm_manager(C)->runtime->undo_stack;
-  return (undo_stack->step_active != nullptr) && (undo_stack->step_active->prev != nullptr);
+  const UndoStack &undo_stack = *CTX_wm_manager(*C)->runtime->undo_stack;
+  return (undo_stack.step_active != nullptr) && (undo_stack.step_active->prev != nullptr);
 }
 
 void ED_OT_undo(wmOperatorType *ot)
@@ -842,8 +842,8 @@ static bool ed_redo_poll(bContext *C)
   if (!ed_undo_is_init_and_screenactive_poll(C)) {
     return false;
   }
-  UndoStack *undo_stack = CTX_wm_manager(C)->runtime->undo_stack;
-  return (undo_stack->step_active != nullptr) && (undo_stack->step_active->next != nullptr);
+  const UndoStack &undo_stack = *CTX_wm_manager(*C)->runtime->undo_stack;
+  return (undo_stack.step_active != nullptr) && (undo_stack.step_active->next != nullptr);
 }
 
 void ED_OT_redo(wmOperatorType *ot)
@@ -882,31 +882,31 @@ bool ED_undo_operator_repeat(bContext *C, wmOperator *op)
 
   if (op) {
     CLOG_INFO(&LOG, "Operator repeat idname='%s'", op->type->idname);
-    wmWindowManager *wm = CTX_wm_manager(C);
-    const ScrArea *area = CTX_wm_area(C);
-    Scene *scene = CTX_data_scene(C);
+    wmWindowManager *wm = CTX_wm_manager(*C);
+    const ScrArea *area = CTX_wm_area(*C);
+    const Scene *scene = CTX_data_scene(C);
 
     /* keep in sync with logic in view3d_panel_operator_redo() */
-    ARegion *region_orig = CTX_wm_region(C);
+    ARegion &region_orig = *CTX_wm_region(*C);
     /* If the redo is called from a HUD, this knows about the region type the operator was
      * initially called in, so attempt to restore that. */
-    ARegion *redo_region_from_hud = (region_orig->regiontype == RGN_TYPE_HUD) ?
+    ARegion *redo_region_from_hud = (region_orig.regiontype == RGN_TYPE_HUD) ?
                                         ui::ED_area_type_hud_redo_region_find(area, region_orig) :
                                         nullptr;
     ARegion *region_repeat = redo_region_from_hud ? redo_region_from_hud :
                                                     BKE_area_find_region_active_win(area);
 
     if (region_repeat) {
-      CTX_wm_region_set(C, region_repeat);
+      CTX_wm_region_set(*C, region_repeat);
     }
 
-    if (WM_operator_repeat_check(C, op) && WM_operator_poll(C, op->type) &&
+    if (WM_operator_repeat_check(C, *op) && WM_operator_poll(C, *op->type) &&
         /* NOTE: undo/redo can't run if there are jobs active,
          * check for screen jobs only so jobs like material/texture/world preview
          * (which copy their data), won't stop redo, see #29579.
          *
          * NOTE: WM_operator_check_ui_enabled() jobs test _must_ stay in sync with this. */
-        !WM_jobs_has_running(wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND))
+        !WM_jobs_has_running(*wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND))
     {
       if (G.debug & G_DEBUG) {
         printf("redo_cb: operator redo %s\n", op->type->name);
@@ -914,24 +914,24 @@ bool ED_undo_operator_repeat(bContext *C, wmOperator *op)
 
       WM_operator_free_all_after(wm, op);
 
-      ED_undo_pop_op(C, op);
+      ED_undo_pop_op(*C, *op);
 
       if (op->type->check) {
         if (op->type->check(C, op)) {
           /* check for popup and re-layout buttons */
-          ARegion *region_popup = CTX_wm_region_popup(C);
+          ARegion *region_popup = CTX_wm_region_popup(*C);
           if (region_popup) {
             ED_region_tag_refresh_ui(region_popup);
           }
         }
       }
 
-      const wmOperatorStatus retval = WM_operator_repeat(C, op);
+      const wmOperatorStatus retval = WM_operator_repeat(*C, *op);
       if ((retval & OPERATOR_FINISHED) == 0) {
         if (G.debug & G_DEBUG) {
           printf("redo_cb: operator redo failed: %s, return %d\n", op->type->name, retval);
         }
-        ED_undo_redo(C);
+        ED_undo_redo(*C);
       }
       else {
         success = true;
@@ -944,7 +944,7 @@ bool ED_undo_operator_repeat(bContext *C, wmOperator *op)
     }
 
     /* set region back */
-    CTX_wm_region_set(C, region_orig);
+    CTX_wm_region_set(*C, &region_orig);
   }
   else {
     CLOG_WARN(&LOG, "called with nullptr 'op'");
@@ -953,7 +953,7 @@ bool ED_undo_operator_repeat(bContext *C, wmOperator *op)
   return success;
 }
 
-void ED_undo_operator_repeat_cb(bContext *C, void *arg_op, void * /*arg_unused*/)
+void ED_undo_operator_repeat_cb(bContext *C, void *arg_op, const void * /*arg_unused*/)
 {
   ED_undo_operator_repeat(C, static_cast<wmOperator *>(arg_op));
 }
@@ -977,11 +977,11 @@ static wmOperatorStatus undo_history_exec(bContext *C, wmOperator *op)
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "item");
   if (RNA_property_is_set(op->ptr, prop)) {
     const int item = RNA_property_int_get(op->ptr, prop);
-    const int ret = ed_undo_step_by_index(C, item, op->reports);
+    const int ret = ed_undo_step_by_index(*C, item, op->reports);
     if (ret & OPERATOR_FINISHED) {
-      ed_undo_refresh_for_op(C);
+      ed_undo_refresh_for_op(*C);
 
-      WM_event_add_notifier(C, NC_WINDOW, nullptr);
+      WM_event_add_notifier(*C, NC_WINDOW, nullptr);
       return OPERATOR_FINISHED;
     }
   }
@@ -995,7 +995,7 @@ static wmOperatorStatus undo_history_invoke(bContext *C, wmOperator *op, const w
     return undo_history_exec(C, op);
   }
 
-  WM_menu_name_call(C, "TOPBAR_MT_undo_history", wm::OpCallContext::InvokeDefault);
+  WM_menu_name_call(*C, "TOPBAR_MT_undo_history", wm::OpCallContext::InvokeDefault);
   return OPERATOR_FINISHED;
 }
 
@@ -1023,19 +1023,19 @@ void ED_OT_undo_history(wmOperatorType *ot)
 
 void ED_undo_object_set_active_or_warn(const Main &bmain,
                                        Scene *scene,
-                                       ViewLayer *view_layer,
-                                       Object *ob,
+                                       ViewLayer &view_layer,
+                                       const Object *ob,
                                        const char *info,
                                        CLG_LogRef *log)
 {
   using namespace blender::ed;
-  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  Object *ob_prev = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  const Object *ob_prev = BKE_view_layer_active_object_get(&view_layer);
   if (ob_prev != ob) {
     Base *base = BKE_view_layer_base_find(view_layer, ob);
     if (base != nullptr) {
-      view_layer->basact = base;
-      object::base_active_refresh(G_MAIN, scene, view_layer);
+      view_layer.basact = base;
+      object::base_active_refresh(*G_MAIN, *scene, &view_layer);
     }
     else {
       /* Should never fail, may not crash but can give odd behavior. */
@@ -1068,10 +1068,10 @@ void ED_undo_object_editmode_restore_helper(Scene *scene,
                                             uint object_array_stride)
 {
   using namespace blender::ed;
-  Main *bmain = G_MAIN;
+  Main &bmain = *G_MAIN;
   /* Don't request unique data because we want to de-select objects when exiting edit-mode
    * for that to be done on all objects we can't skip ones that share data. */
-  Vector<Base *> bases = ED_undo_editmode_bases_from_view_layer(*bmain, scene, view_layer);
+  Vector<Base *> bases = ED_undo_editmode_bases_from_view_layer(bmain, scene, view_layer);
   for (Base *base : bases) {
     (base->object->data)->tag |= ID_TAG_DOIT;
   }
@@ -1079,14 +1079,14 @@ void ED_undo_object_editmode_restore_helper(Scene *scene,
   for (uint i = 0; i < object_array_len;
        i++, ob_p = static_cast<Object **>(POINTER_OFFSET(ob_p, object_array_stride)))
   {
-    Object *obedit = *ob_p;
-    object::editmode_enter_ex(bmain, scene, obedit, object::EM_NO_CONTEXT);
-    (obedit->data)->tag &= ~ID_TAG_DOIT;
+    Object &obedit = **ob_p;
+    object::editmode_enter_ex(&bmain, scene, &obedit, object::EM_NO_CONTEXT);
+    (obedit.data)->tag &= ~ID_TAG_DOIT;
   }
   for (Base *base : bases) {
-    const ID *id = base->object->data;
-    if (id->tag & ID_TAG_DOIT) {
-      object::editmode_exit_ex(bmain, scene, base->object, object::EM_FREEDATA);
+    const ID &id = *base->object->data;
+    if (id.tag & ID_TAG_DOIT) {
+      object::editmode_exit_ex(&bmain, scene, base->object, object::EM_FREEDATA);
       /* Ideally we would know the selection state it was before entering edit-mode,
        * for now follow the convention of having them unselected when exiting the mode. */
       object::base_select(base, object::BA_DESELECT);
@@ -1155,9 +1155,9 @@ Vector<Base *> ED_undo_editmode_bases_from_view_layer(const Main &bmain,
        base;
        base = base_next, base_next = base_next ? base_next->next : nullptr)
   {
-    Object *ob = base->object;
-    if ((ob->type == object_type) && (ob->mode & OB_MODE_EDIT)) {
-      if (object_data.add(static_cast<const ID *>(ob->data))) {
+    const Object &ob = *base->object;
+    if ((ob.type == object_type) && (ob.mode & OB_MODE_EDIT)) {
+      if (object_data.add(static_cast<const ID *>(ob.data))) {
         bases.append(base);
       }
     }
@@ -1168,13 +1168,13 @@ Vector<Base *> ED_undo_editmode_bases_from_view_layer(const Main &bmain,
   return bases;
 }
 
-size_t ED_undosys_total_memory_calc(UndoStack *ustack)
+size_t ED_undosys_total_memory_calc(UndoStack &ustack)
 {
   size_t total_memory = 0;
 
-  for (UndoStep *us = ustack->steps.first(); us != nullptr; us = us->next) {
+  for (UndoStep *us = ustack.steps.first(); us != nullptr; us = us->next) {
     if (us->type == BKE_UNDOSYS_TYPE_SCULPT) {
-      total_memory += ed::sculpt_paint::undo::step_memory_size_get(us);
+      total_memory += ed::sculpt_paint::undo::step_memory_size_get(*us);
     }
     else if (us->data_size > 0) {
       total_memory += us->data_size;

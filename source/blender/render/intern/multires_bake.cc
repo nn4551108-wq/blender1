@@ -464,10 +464,10 @@ static bool multiresbake_test_break(const MultiresBakeRender &bake)
   return *bake.stop || G.is_break;
 }
 
-static float2 get_tile_uv(Image &image, ImageTile &tile)
+static float2 get_tile_uv(const Image &image, const ImageTile &tile)
 {
   float uv_offset[2];
-  BKE_image_get_tile_uv(&image, tile.tile_number, uv_offset);
+  BKE_image_get_tile_uv(image, tile.tile_number, uv_offset);
   return uv_offset;
 }
 
@@ -720,7 +720,7 @@ class MultiresDisplacementBaker : public MultiresBaker {
                             ExtraBuffers &extra_buffers)
       : high_subdiv_ccg_(subdiv_ccg)
   {
-    extra_buffers.displacement_buffer.reinitialize(IMB_get_pixel_count(&ibuf));
+    extra_buffers.displacement_buffer.reinitialize(IMB_get_pixel_count(ibuf));
     extra_buffers.displacement_buffer.fill(0);
   }
 
@@ -965,8 +965,8 @@ static void rasterize_base_face(const MultiresBaker &baker,
 static void bake_single_image_to_base_mesh(MultiresBakeRender &bake,
                                            const Mesh &bake_level_mesh,
                                            const SubdivCCG &subdiv_ccg,
-                                           Image &image,
-                                           ImageTile &image_tile,
+                                           const Image &image,
+                                           const ImageTile &image_tile,
                                            ImBuf &ibuf,
                                            ExtraBuffers &extra_buffers,
                                            MultiresBakeResult &result)
@@ -1042,7 +1042,7 @@ static Array<GridCoord> get_subdivided_corner_grid_coords(subdiv::Subdiv &subdiv
   const OffsetIndices<int> faces = coarse_mesh.faces();
   const subdiv::MeshLayout layout = subdiv::build_mesh_layout(coarse_mesh, (1 << level) + 1);
   const OffsetIndices<int> faces_by_base_face = layout.faces_by_base_face();
-  const Span<int> face_ptex_offset = subdiv::face_ptex_offset_get(&subdiv);
+  const Span<int> face_ptex_offset = subdiv::face_ptex_offset_get(subdiv);
 
   Array<GridCoord> corner_grid_coords(layout.corners_num);
   threading::parallel_for(
@@ -1129,8 +1129,8 @@ static void rasterize_subdivided_face(const MultiresBaker &baker,
 static void bake_single_image_to_subdivided_mesh(MultiresBakeRender &bake,
                                                  const Mesh &bake_level_mesh,
                                                  const SubdivCCG &subdiv_ccg,
-                                                 Image &image,
-                                                 ImageTile &image_tile,
+                                                 const Image &image,
+                                                 const ImageTile &image_tile,
                                                  ImBuf &ibuf,
                                                  ExtraBuffers &extra_buffers,
                                                  MultiresBakeResult &result)
@@ -1218,15 +1218,15 @@ static const Mesh *create_highres_mesh(const Mesh &bake_level_mesh,
   }
 
   subdiv::Settings subdiv_settings;
-  BKE_multires_subdiv_settings_init(&subdiv_settings, &multires_modifier);
-  subdiv::Subdiv *subdiv = subdiv::update_from_mesh(nullptr, &subdiv_settings, &bake_level_mesh);
+  BKE_multires_subdiv_settings_init(subdiv_settings, multires_modifier);
+  subdiv::Subdiv &subdiv = *subdiv::update_from_mesh(nullptr, subdiv_settings, bake_level_mesh);
 
   subdiv::ToMeshSettings mesh_settings;
   mesh_settings.resolution = (1 << subdivide_level) + 1;
 
-  Mesh *result = subdiv::subdiv_to_mesh(subdiv, &mesh_settings, &bake_level_mesh);
+  const Mesh *result = subdiv::subdiv_to_mesh(subdiv, mesh_settings, bake_level_mesh);
 
-  subdiv::free(subdiv);
+  subdiv::free(&subdiv);
 
   return result;
 }
@@ -1320,8 +1320,8 @@ static Array<GridCoord> get_highres_mesh_loop_grid_coords(
 static void bake_single_image_displacement(MultiresBakeRender &bake,
                                            const Mesh &bake_level_mesh,
                                            const SubdivCCG &subdiv_ccg,
-                                           Image &image,
-                                           ImageTile &image_tile,
+                                           const Image &image,
+                                           const ImageTile &image_tile,
                                            ImBuf &ibuf,
                                            ExtraBuffers &extra_buffers,
                                            MultiresBakeResult &result)
@@ -1407,8 +1407,8 @@ static void bake_single_image_displacement(MultiresBakeRender &bake,
 static void bake_single_image(MultiresBakeRender &bake,
                               const Mesh &bake_level_mesh,
                               const SubdivCCG &subdiv_ccg,
-                              Image &image,
-                              ImageTile &image_tile,
+                              const Image &image,
+                              const ImageTile &image_tile,
                               ImBuf &ibuf,
                               ExtraBuffers &extra_buffers,
                               MultiresBakeResult &result)
@@ -1438,9 +1438,9 @@ static void bake_images(MultiresBakeRender &bake,
                         MultiresBakeResult &result)
 {
   for (Image *image : bake.images) {
-    for (ImageTile &image_tile : image->tiles) {
+    for (const ImageTile &image_tile : image->tiles) {
       ImageUser iuser;
-      BKE_imageuser_default(&iuser);
+      BKE_imageuser_default(iuser);
       iuser.tile = image_tile.tile_number;
 
       ImBuf *ibuf = BKE_image_acquire_ibuf(image, &iuser, nullptr);
@@ -1481,12 +1481,12 @@ static void bake_ibuf_normalize_displacement(ImBuf &ibuf,
 
   if (max_distance <= 1e-5f) {
     const float col[4] = {0.5f, 0.5f, 0.5f, 1.0f};
-    IMB_rectfill(&ibuf, col);
+    IMB_rectfill(ibuf, col);
     return;
   }
 
   /* TODO(sergey): Look into multi-threading this loop. */
-  const size_t ibuf_pixel_count = IMB_get_pixel_count(&ibuf);
+  const size_t ibuf_pixel_count = IMB_get_pixel_count(ibuf);
   uchar *byte_data = ibuf.byte_data_for_write();
   float *float_data = ibuf.float_data_for_write();
   for (size_t i = 0; i < ibuf_pixel_count; i++) {
@@ -1522,15 +1522,15 @@ static void bake_ibuf_filter(ImBuf &ibuf,
                              const float2 uv_offset)
 {
   /* NOTE: Must check before filtering. */
-  const bool is_new_alpha = !ibuf.can_contain_alpha() && BKE_imbuf_alpha_test(&ibuf);
+  const bool is_new_alpha = !ibuf.can_contain_alpha() && BKE_imbuf_alpha_test(ibuf);
 
   if (margin) {
     switch (margin_type) {
       case R_BAKE_ADJACENT_FACES: {
-        RE_generate_texturemargin_adjacentfaces(&ibuf,
+        RE_generate_texturemargin_adjacentfaces(ibuf,
                                                 mask.data(),
                                                 margin,
-                                                &bake_level_mesh,
+                                                bake_level_mesh,
                                                 bake_level_mesh.active_uv_map_name(),
                                                 uv_offset,
                                                 false);
@@ -1539,7 +1539,7 @@ static void bake_ibuf_filter(ImBuf &ibuf,
       default:
         /* Fall through. */
       case R_BAKE_EXTEND:
-        IMB_filter_extend(&ibuf, mask.data(), margin);
+        IMB_filter_extend(ibuf, mask.data(), margin);
         break;
     }
   }
@@ -1551,30 +1551,30 @@ static void bake_ibuf_filter(ImBuf &ibuf,
   else {
     if (margin && !ibuf.can_contain_alpha()) {
       /* Clear alpha added by filtering. */
-      IMB_rectfill_alpha(&ibuf, 1.0f);
+      IMB_rectfill_alpha(ibuf, 1.0f);
     }
   }
 }
 
-static void finish_images(MultiresBakeRender &bake,
+static void finish_images(const MultiresBakeRender &bake,
                           const Mesh &bake_level_mesh,
                           MultiresBakeResult &result)
 {
   const bool use_displacement_buffer = bake.type == R_BAKE_DISPLACEMENT;
 
   for (BakedImBuf &baked_ibuf : result.baked_ibufs) {
-    Image *image = baked_ibuf.image;
-    ImBuf *ibuf = baked_ibuf.ibuf;
+    Image &image = *baked_ibuf.image;
+    ImBuf &ibuf = *baked_ibuf.ibuf;
 
     if (use_displacement_buffer) {
-      bake_ibuf_normalize_displacement(*ibuf,
+      bake_ibuf_normalize_displacement(ibuf,
                                        baked_ibuf.extra_buffers.displacement_buffer,
                                        baked_ibuf.extra_buffers.mask_buffer,
                                        result.height_min,
                                        result.height_max);
     }
 
-    bake_ibuf_filter(*ibuf,
+    bake_ibuf_filter(ibuf,
                      baked_ibuf.extra_buffers.mask_buffer,
                      bake_level_mesh,
                      bake.bake_margin,
@@ -1584,8 +1584,8 @@ static void finish_images(MultiresBakeRender &bake,
     IMB_partial_update_mark_full(ibuf);
     IMB_mark_dirty(ibuf);
 
-    BKE_image_release_ibuf(image, ibuf, nullptr);
-    DEG_id_tag_update(&image->id, 0);
+    BKE_image_release_ibuf(&image, &ibuf, nullptr);
+    DEG_id_tag_update(&image.id, 0);
   }
 }
 
@@ -1599,18 +1599,18 @@ static subdiv::Subdiv *create_subdiv(const Mesh &mesh,
                                      const MultiresModifierData &multires_modifier)
 {
   subdiv::Settings subdiv_settings;
-  BKE_multires_subdiv_settings_init(&subdiv_settings, &multires_modifier);
-  subdiv::Subdiv *subdiv = subdiv::update_from_mesh(nullptr, &subdiv_settings, &mesh);
-  subdiv::displacement_attach_from_multires(subdiv, &mesh, &multires_modifier);
+  BKE_multires_subdiv_settings_init(subdiv_settings, multires_modifier);
+  subdiv::Subdiv &subdiv = *subdiv::update_from_mesh(nullptr, subdiv_settings, mesh);
+  subdiv::displacement_attach_from_multires(subdiv, mesh, multires_modifier);
 
   /* Initialization evaluation of the limit surface and the displacement. */
-  if (!subdiv::eval_begin_from_mesh(subdiv, &mesh, subdiv::SUBDIV_EVALUATOR_TYPE_CPU)) {
-    subdiv::free(subdiv);
+  if (!subdiv::eval_begin_from_mesh(subdiv, mesh, subdiv::SUBDIV_EVALUATOR_TYPE_CPU)) {
+    subdiv::free(&subdiv);
     return nullptr;
   }
   subdiv::eval_init_displacement(subdiv);
 
-  return subdiv;
+  return &subdiv;
 }
 
 static std::unique_ptr<SubdivCCG> create_subdiv_ccg(const Mesh &mesh,
@@ -1639,8 +1639,8 @@ static Mesh *create_bake_level_mesh(const Mesh &base_mesh,
 
   subdiv::ToMeshSettings mesh_settings;
   mesh_settings.resolution = (1 << multires_modifier.lvl) + 1;
-  subdiv::displacement_attach_from_multires(subdiv, &base_mesh, &multires_modifier);
-  Mesh *result = subdiv::subdiv_to_mesh(subdiv, &mesh_settings, &base_mesh);
+  subdiv::displacement_attach_from_multires(*subdiv, base_mesh, multires_modifier);
+  Mesh *result = subdiv::subdiv_to_mesh(*subdiv, mesh_settings, base_mesh);
   subdiv::free(subdiv);
   return result;
 }
@@ -1666,8 +1666,9 @@ void RE_multires_bake_images(MultiresBakeRender &bake)
   initialize_images(bake);
   bake_images(bake, *bake_level_mesh, *subdiv_ccg, result);
 
-  const Mesh *filter_mesh = result.highres_bake_mesh ? result.highres_bake_mesh : bake_level_mesh;
-  finish_images(bake, *filter_mesh, result);
+  const Mesh &filter_mesh = *(result.highres_bake_mesh ? result.highres_bake_mesh :
+                                                         bake_level_mesh);
+  finish_images(bake, filter_mesh, result);
 
   if (result.highres_bake_mesh && result.highres_bake_mesh != bake_level_mesh) {
     BKE_id_free(nullptr, const_cast<Mesh *>(result.highres_bake_mesh));

@@ -53,23 +53,26 @@ struct ViewLayerRuntime {
  * Returns the default view layer to view in work-spaces if there is
  * none linked to the workspace yet.
  */
-ViewLayer *BKE_view_layer_default_view(const Scene *scene);
+ViewLayer *BKE_view_layer_default_view(const Scene &scene);
 /**
  * Returns the default view layer to render if we need to render just one.
  */
-ViewLayer *BKE_view_layer_default_render(const Scene *scene);
+ViewLayer *BKE_view_layer_default_render(const Scene &scene);
 /**
  * Returns view layer with matching name, or NULL if not found.
  */
-ViewLayer *BKE_view_layer_find(const Scene *scene, const char *layer_name);
+ViewLayer *BKE_view_layer_find(const Scene &scene, const char *layer_name);
 /**
  * Add a new view layer by default, a view layer has the master collection.
  *
  * \param bmain: Main data-base containing the affect scene. May be null, in which case no
  * view-layer/collection re-synchronize will happen.
  */
-ViewLayer *BKE_view_layer_add(
-    const Main *bmain, Scene *scene, const char *name, ViewLayer *view_layer_source, int type);
+ViewLayer &BKE_view_layer_add(const Main *bmain,
+                              Scene &scene,
+                              const char *name,
+                              const ViewLayer *view_layer_source,
+                              int type);
 
 /* DEPRECATED */
 /**
@@ -77,19 +80,19 @@ ViewLayer *BKE_view_layer_add(
  * for the Workspace changes. Never use this, you should typically get the
  * active layer from the context or window.
  */
-ViewLayer *BKE_view_layer_context_active_PLACEHOLDER(const Scene *scene);
+ViewLayer *BKE_view_layer_context_active_PLACEHOLDER(const Scene &scene);
 
-void BKE_view_layer_free(ViewLayer *view_layer);
+void BKE_view_layer_free(ViewLayer &view_layer);
 /**
  * Free (or release) any data used by this #ViewLayer.
  */
-void BKE_view_layer_free_ex(ViewLayer *view_layer, bool do_id_user);
+void BKE_view_layer_free_ex(ViewLayer &view_layer, bool do_id_user);
 
 /**
  * Free the bases of this #ViewLayer, and what they reference.
  * This includes `baseact`, `object_bases`, `object_bases_hash`, and `layer_collections`.
  */
-void BKE_view_layer_free_object_content(ViewLayer *view_layer);
+void BKE_view_layer_free_object_content(ViewLayer &view_layer);
 
 /**
  * Tag all the selected objects of a render-layer.
@@ -110,58 +113,58 @@ Object *BKE_view_layer_camera_find(const Main &bmain, const Scene *scene, ViewLa
 /**
  * Find the #ViewLayer a #LayerCollection belongs to.
  */
-ViewLayer *BKE_view_layer_find_from_collection(const Scene *scene, LayerCollection *lc);
-Base *BKE_view_layer_base_find(ViewLayer *view_layer, Object *ob);
+ViewLayer *BKE_view_layer_find_from_collection(const Scene &scene, const LayerCollection *lc);
+Base *BKE_view_layer_base_find(ViewLayer &view_layer, const Object *ob);
 void BKE_view_layer_base_deselect_all(const Main &bmain,
                                       const Scene *scene,
                                       ViewLayer *view_layer);
 
-void BKE_view_layer_base_select_and_set_active(ViewLayer *view_layer, Base *selbase);
+void BKE_view_layer_base_select_and_set_active(ViewLayer &view_layer, Base &selbase);
 
 /**
  * Only copy internal data of #ViewLayer from source to already allocated/initialized destination.
  *
  * \param flag: Copying options (see BKE_lib_id.hh's LIB_ID_COPY_... flags for more).
  */
-void BKE_view_layer_copy_data(Scene *scene_dst,
-                              const Scene *scene_src,
-                              ViewLayer *view_layer_dst,
-                              const ViewLayer *view_layer_src,
+void BKE_view_layer_copy_data(Scene &scene_dst,
+                              const Scene &scene_src,
+                              ViewLayer &view_layer_dst,
+                              const ViewLayer &view_layer_src,
                               int flag);
 
-void BKE_view_layer_rename(Main *bmain, Scene *scene, ViewLayer *view_layer, const char *newname);
+void BKE_view_layer_rename(Main &bmain, Scene &scene, ViewLayer &view_layer, const char *newname);
 
 /**
  * Get the active collection
  */
-LayerCollection *BKE_layer_collection_get_active(ViewLayer *view_layer);
+LayerCollection *BKE_layer_collection_get_active(ViewLayer &view_layer);
 /**
  * Activate collection
  */
-bool BKE_layer_collection_activate(ViewLayer *view_layer, LayerCollection *lc);
+bool BKE_layer_collection_activate(ViewLayer *view_layer, LayerCollection &lc);
 /**
  * Activate first parent collection.
  */
-LayerCollection *BKE_layer_collection_activate_parent(ViewLayer *view_layer, LayerCollection *lc);
+LayerCollection &BKE_layer_collection_activate_parent(ViewLayer &view_layer, LayerCollection *lc);
 
 /**
  * Get the active collection if it is editable, or activate and return its first editable parent.
  */
-LayerCollection *BKE_layer_collection_get_active_editable(ViewLayer *view_layer);
+LayerCollection &BKE_layer_collection_get_active_editable(ViewLayer &view_layer);
 
 /**
  * Get the total number of collections (including all the nested collections)
  */
-int BKE_layer_collection_count(const ViewLayer *view_layer);
+int BKE_layer_collection_count(const ViewLayer &view_layer);
 
 /**
  * Get the collection for a given index.
  */
-LayerCollection *BKE_layer_collection_from_index(ViewLayer *view_layer, int index);
+LayerCollection *BKE_layer_collection_from_index(ViewLayer &view_layer, int index);
 /**
  * \return -1 if not found.
  */
-int BKE_layer_collection_findindex(ViewLayer *view_layer, const LayerCollection *lc);
+int BKE_layer_collection_findindex(const ViewLayer &view_layer, const LayerCollection *lc);
 
 void BKE_layer_collection_resync_forbid(Main &bmain);
 void BKE_layer_collection_resync_allow(Main &bmain);
@@ -172,7 +175,7 @@ void BKE_layer_collection_resync_allow(Main &bmain);
  * Ensures the given `view_layer` as a valid first-level layer collection, i.e. a single one
  * matching the scene's master collection. This is a requirement for `BKE_layer_collection_sync`.
  */
-void BKE_layer_collection_doversion_2_80(const Scene *scene, ViewLayer *view_layer);
+void BKE_layer_collection_doversion_2_80(const Scene *scene, ViewLayer &view_layer);
 
 /**
  * Tag all viewlayers of all the scenes of the given `main` as being #VIEW_LAYER_OUT_OF_SYNC.
@@ -182,7 +185,7 @@ void BKE_layer_collection_doversion_2_80(const Scene *scene, ViewLayer *view_lay
  * \return `true` if all viewlayers were successfully tagged (or resynced for the local ones),
  * `false` otherwise. See also #BKE_layer_collection_sync.
  */
-bool BKE_main_collection_sync(const Main *bmain);
+bool BKE_main_collection_sync(const Main &bmain);
 /** Same as for #BKE_main_collection_sync, but for a single scene only. */
 bool BKE_scene_collection_sync(const Main &bmain, const Scene *scene);
 /**
@@ -192,7 +195,7 @@ bool BKE_scene_collection_sync(const Main &bmain, const Scene *scene);
  * \return `true` if all viewlayers were successfully tagged (or resynced for the local ones),
  * `false` otherwise. See also #BKE_layer_collection_sync.
  */
-bool BKE_main_collection_sync_remap(const Main *bmain);
+bool BKE_main_collection_sync_remap(const Main &bmain);
 /**
  * Update view layer collection tree from collections used in the scene.
  * This is used when collections are removed or added, both while editing
@@ -208,7 +211,7 @@ bool BKE_main_collection_sync_remap(const Main *bmain);
  * resync was needed but could not be performed (e.g. because resync is locked by one or more calls
  * to #BKE_layer_collection_resync_forbid).
  */
-bool BKE_layer_collection_sync(const Main &bmain, const Scene *scene, ViewLayer *view_layer);
+bool BKE_layer_collection_sync(const Main &bmain, const Scene *scene, ViewLayer &view_layer);
 /**
  * Sync the local visibility of collections & objects, for the given 3D Viewport in 'local' view
  * mode.
@@ -219,28 +222,28 @@ bool BKE_layer_collection_sync(const Main &bmain, const Scene *scene, ViewLayer 
 bool BKE_layer_collection_local_sync(const Main &bmain,
                                      const Scene *scene,
                                      ViewLayer *view_layer,
-                                     const View3D *v3d);
+                                     const View3D &v3d);
 /**
  * Sync the local visibility of collections & objects, for all 3D Viewports in 'local' view mode.
  *
  * \return `true` if all local info were successfully resynced, `false` otherwise. See also
  * #BKE_layer_collection_sync.
  */
-bool BKE_layer_collection_local_sync_all(const Main *bmain);
+bool BKE_layer_collection_local_sync_all(const Main &bmain);
 
 /**
  * Return the first matching #LayerCollection in the #ViewLayer for the Collection.
  */
-LayerCollection *BKE_layer_collection_first_from_scene_collection(const ViewLayer *view_layer,
+LayerCollection *BKE_layer_collection_first_from_scene_collection(const ViewLayer &view_layer,
                                                                   const Collection *collection);
 /**
  * See if view layer has the scene collection linked directly, or indirectly (nested).
  */
-bool BKE_view_layer_has_collection(const ViewLayer *view_layer, const Collection *collection);
+bool BKE_view_layer_has_collection(const ViewLayer &view_layer, const Collection *collection);
 /**
  * See if the object is in any of the scene layers of the scene.
  */
-bool BKE_scene_has_object(const Main &bmain, Scene *scene, Object *ob);
+bool BKE_scene_has_object(const Main &bmain, Scene &scene, const Object *ob);
 
 /* Selection and hiding. */
 
@@ -253,28 +256,28 @@ bool BKE_scene_has_object(const Main &bmain, Scene *scene, Object *ob);
 bool BKE_layer_collection_objects_select(const Main &bmain,
                                          const Scene *scene,
                                          ViewLayer *view_layer,
-                                         LayerCollection *lc,
+                                         const LayerCollection &lc,
                                          bool deselect);
 bool BKE_layer_collection_has_selected_objects(const Main &bmain,
                                                const Scene *scene,
                                                ViewLayer *view_layer,
-                                               LayerCollection *lc);
-bool BKE_layer_collection_has_layer_collection(LayerCollection *lc_parent,
-                                               LayerCollection *lc_child);
+                                               const LayerCollection &lc);
+bool BKE_layer_collection_has_layer_collection(const LayerCollection &lc_parent,
+                                               const LayerCollection *lc_child);
 
 /**
  * Update after toggling visibility of an object base.
  */
 void BKE_base_set_visible(
-    const Main &bmain, Scene *scene, ViewLayer *view_layer, Base *base, bool extend);
+    const Main &bmain, const Scene *scene, ViewLayer &view_layer, Base *base, bool extend);
 bool BKE_base_is_visible(const View3D *v3d, const Base *base);
-bool BKE_object_is_visible_in_viewport(const View3D *v3d, const Object *ob);
+bool BKE_object_is_visible_in_viewport(const View3D *v3d, const Object &ob);
 /**
  * A version of #BKE_object_is_visible_in_viewport which checks the object type visibility
  * against `ob_type` instead of `ob->type`, for the temporary object of a dupli
  * whose type comes from its data rather than the object it instances.
  */
-bool BKE_object_is_visible_in_viewport_ex(const View3D *v3d, const Object *ob, ObjectType ob_type);
+bool BKE_object_is_visible_in_viewport_ex(const View3D *v3d, const Object &ob, ObjectType ob_type);
 /**
  * Isolate the collection - hide all other collections but this one.
  * Make sure to show all the direct parents and all children of the layer collection as well.
@@ -283,8 +286,8 @@ bool BKE_object_is_visible_in_viewport_ex(const View3D *v3d, const Object *ob, O
  * If the collection or any of its parents is disabled, make it enabled.
  * Don't change the children disable state though.
  */
-void BKE_layer_collection_isolate_global(Scene *scene,
-                                         ViewLayer *view_layer,
+void BKE_layer_collection_isolate_global(const Scene *scene,
+                                         ViewLayer &view_layer,
                                          LayerCollection *lc,
                                          bool extend);
 /**
@@ -294,9 +297,9 @@ void BKE_layer_collection_isolate_global(Scene *scene,
  */
 void BKE_layer_collection_isolate_local(const Main &bmain,
                                         const Scene *scene,
-                                        ViewLayer *view_layer,
-                                        const View3D *v3d,
-                                        LayerCollection *lc,
+                                        ViewLayer &view_layer,
+                                        const View3D &v3d,
+                                        LayerCollection &lc,
                                         bool extend);
 /**
  * Hide/show all the elements of a collection.
@@ -305,11 +308,11 @@ void BKE_layer_collection_isolate_local(const Main &bmain,
  */
 void BKE_layer_collection_set_visible(const Main &bmain,
                                       const Scene *scene,
-                                      ViewLayer *view_layer,
+                                      ViewLayer &view_layer,
                                       LayerCollection *lc,
                                       bool visible,
                                       bool hierarchy);
-void BKE_layer_collection_set_flag(LayerCollection *lc, eLayerCollection_Flag flag, bool value);
+void BKE_layer_collection_set_flag(LayerCollection &lc, eLayerCollection_Flag flag, bool value);
 
 /* Evaluation. */
 
@@ -318,17 +321,19 @@ void BKE_layer_collection_set_flag(LayerCollection *lc, eLayerCollection_Flag fl
  * and stores those in `base->flag`. #BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT ignores viewport
  * flags visibility (i.e., restriction and local collection).
  */
-void BKE_base_eval_flags(Base *base);
+void BKE_base_eval_flags(Base &base);
 
-void BKE_layer_eval_view_layer_indexed(Depsgraph *depsgraph, Scene *scene, int view_layer_index);
+void BKE_layer_eval_view_layer_indexed(const Depsgraph *depsgraph,
+                                       const Scene &scene,
+                                       int view_layer_index);
 
 /* .blend file I/O */
 
-void BKE_view_layer_blend_write(BlendWriter *writer, const Scene *scene, ViewLayer *view_layer);
-void BKE_view_layer_blend_read_data(BlendDataReader *reader, ViewLayer *view_layer);
-void BKE_view_layer_blend_read_after_liblink(BlendLibReader *reader,
-                                             ID *self_id,
-                                             ViewLayer *view_layer);
+void BKE_view_layer_blend_write(BlendWriter &writer, const Scene &scene, ViewLayer &view_layer);
+void BKE_view_layer_blend_read_data(BlendDataReader &reader, ViewLayer &view_layer);
+void BKE_view_layer_blend_read_after_liblink(const BlendLibReader *reader,
+                                             const ID *self_id,
+                                             ViewLayer &view_layer);
 
 /* iterators */
 
@@ -343,9 +348,9 @@ void BKE_view_layer_selected_objects_iterator_begin(BLI_Iterator *iter, void *da
 void BKE_view_layer_selected_objects_iterator_next(BLI_Iterator *iter);
 void BKE_view_layer_selected_objects_iterator_end(BLI_Iterator *iter);
 
-void BKE_view_layer_visible_objects_iterator_begin(BLI_Iterator *iter, void *data_in);
-void BKE_view_layer_visible_objects_iterator_next(BLI_Iterator *iter);
-void BKE_view_layer_visible_objects_iterator_end(BLI_Iterator *iter);
+void BKE_view_layer_visible_objects_iterator_begin(BLI_Iterator &iter, void *data_in);
+void BKE_view_layer_visible_objects_iterator_next(BLI_Iterator &iter);
+void BKE_view_layer_visible_objects_iterator_end(BLI_Iterator &iter);
 
 void BKE_view_layer_selected_editable_objects_iterator_begin(BLI_Iterator *iter, void *data_in);
 void BKE_view_layer_selected_editable_objects_iterator_next(BLI_Iterator *iter);
@@ -363,9 +368,9 @@ void BKE_view_layer_bases_in_mode_iterator_begin(BLI_Iterator *iter, void *data_
 void BKE_view_layer_bases_in_mode_iterator_next(BLI_Iterator *iter);
 void BKE_view_layer_bases_in_mode_iterator_end(BLI_Iterator *iter);
 
-void BKE_view_layer_selected_bases_iterator_begin(BLI_Iterator *iter, void *data_in);
-void BKE_view_layer_selected_bases_iterator_next(BLI_Iterator *iter);
-void BKE_view_layer_selected_bases_iterator_end(BLI_Iterator *iter);
+void BKE_view_layer_selected_bases_iterator_begin(BLI_Iterator &iter, void *data_in);
+void BKE_view_layer_selected_bases_iterator_next(BLI_Iterator &iter);
+void BKE_view_layer_selected_bases_iterator_end(BLI_Iterator &iter);
 
 void BKE_view_layer_visible_bases_iterator_begin(BLI_Iterator *iter, void *data_in);
 void BKE_view_layer_visible_bases_iterator_next(BLI_Iterator *iter);
@@ -595,7 +600,7 @@ struct ObjectsInViewLayerParams {
 };
 
 Vector<Object *> BKE_view_layer_array_selected_objects_params(
-    ViewLayer *view_layer, const View3D *v3d, const ObjectsInViewLayerParams *params);
+    ViewLayer *view_layer, const View3D *v3d, const ObjectsInViewLayerParams &params);
 
 /**
  * Use this in rare cases we need to detect a pair of objects (active, selected).
@@ -606,7 +611,7 @@ Vector<Object *> BKE_view_layer_array_selected_objects_params(
  */
 Object *BKE_view_layer_non_active_selected_object(const Main &bmain,
                                                   const Scene *scene,
-                                                  ViewLayer *view_layer,
+                                                  ViewLayer &view_layer,
                                                   const View3D *v3d);
 
 struct ObjectsInModeParams {
@@ -621,17 +626,17 @@ Vector<Base *> BKE_view_layer_array_from_bases_in_mode_params(const Main &bmain,
                                                               const Scene *scene,
                                                               ViewLayer *view_layer,
                                                               const View3D *v3d,
-                                                              const ObjectsInModeParams *params);
+                                                              const ObjectsInModeParams &params);
 
 Vector<Object *> BKE_view_layer_array_from_objects_in_mode_params(
     const Main &bmain,
     const Scene *scene,
     ViewLayer *view_layer,
     const View3D *v3d,
-    const ObjectsInModeParams *params);
+    const ObjectsInModeParams &params);
 
 bool BKE_view_layer_filter_edit_mesh_has_uvs(const Object *ob, void *user_data);
-bool BKE_view_layer_filter_edit_mesh_has_edges(const Object *ob, void *user_data);
+bool BKE_view_layer_filter_edit_mesh_has_edges(const Object &ob, const void *user_data);
 
 /* Utility functions that wrap common arguments (add more as needed). */
 
@@ -668,11 +673,11 @@ ListBaseT<Base> *BKE_view_layer_object_bases_get(ViewLayer *view_layer);
  *
  * \warning Use with _extreme_ care, as it means the data returned by this call may not be valid.
  */
-ListBaseT<Base> *BKE_view_layer_object_bases_unsynced_get(ViewLayer *view_layer);
+ListBaseT<Base> &BKE_view_layer_object_bases_unsynced_get(ViewLayer &view_layer);
 
 Base *BKE_view_layer_active_base_get(ViewLayer *view_layer);
 
-LayerCollection *BKE_view_layer_active_collection_get(ViewLayer *view_layer);
+LayerCollection *BKE_view_layer_active_collection_get(ViewLayer &view_layer);
 
 /**
  * Tag the given view-layer as being #VIEW_LAYER_OUT_OF_SYNC with the hierarchy of collections and
@@ -681,7 +686,7 @@ LayerCollection *BKE_view_layer_active_collection_get(ViewLayer *view_layer);
  * This allows to defer the actual resync process to when up-to-date data is required (see
  * #BKE_view_layer_synced_ensure and related API).
  */
-void BKE_view_layer_need_resync_tag(ViewLayer *view_layer);
+void BKE_view_layer_need_resync_tag(ViewLayer &view_layer);
 /** Check whether the given viewlayer is synced or not. */
 bool BKE_view_layer_is_synced(const ViewLayer &view_layer);
 /**
@@ -696,15 +701,15 @@ bool BKE_view_layer_synced_ensure(const Main &bmain, const Scene *scene, ViewLay
  * \return `true` if all viewlayers were successfully resynced, `false` otherwise. See also
  * #BKE_layer_collection_sync.
  */
-bool BKE_scene_view_layers_synced_ensure(const Main &bmain, const Scene *scene);
+bool BKE_scene_view_layers_synced_ensure(const Main &bmain, const Scene &scene);
 /**
  * \return `true` if all viewlayers were successfully resynced, `false` otherwise. See also
  * #BKE_layer_collection_sync.
  */
-bool BKE_main_view_layers_synced_ensure(const Main *bmain);
+bool BKE_main_view_layers_synced_ensure(const Main &bmain);
 
 ViewLayerAOV *BKE_view_layer_add_aov(ViewLayer *view_layer);
-void BKE_view_layer_remove_aov(ViewLayer *view_layer, ViewLayerAOV *aov);
+void BKE_view_layer_remove_aov(ViewLayer &view_layer, ViewLayerAOV *aov);
 void BKE_view_layer_set_active_aov(ViewLayer *view_layer, ViewLayerAOV *aov);
 /**
  * Update the naming and conflicts of the AOVs.
@@ -714,20 +719,21 @@ void BKE_view_layer_set_active_aov(ViewLayer *view_layer, ViewLayerAOV *aov);
  * engine or activating a render pass could lead to other conflicts that wouldn't be that clear
  * for the user.
  */
-void BKE_view_layer_verify_aov(RenderEngine *engine, Scene *scene, ViewLayer *view_layer);
+void BKE_view_layer_verify_aov(RenderEngine *engine, Scene *scene, ViewLayer &view_layer);
 /**
  * Check if the given view layer has at least one valid AOV.
  */
-bool BKE_view_layer_has_valid_aov(ViewLayer *view_layer);
-ViewLayer *BKE_view_layer_find_with_aov(Scene *scene, ViewLayerAOV *aov);
+bool BKE_view_layer_has_valid_aov(const ViewLayer &view_layer);
+ViewLayer *BKE_view_layer_find_with_aov(Scene &scene, const ViewLayerAOV *aov);
 
 ViewLayerLightgroup *BKE_view_layer_add_lightgroup(ViewLayer *view_layer, const char *name);
 void BKE_view_layer_remove_lightgroup(ViewLayer *view_layer, ViewLayerLightgroup *lightgroup);
 void BKE_view_layer_set_active_lightgroup(ViewLayer *view_layer, ViewLayerLightgroup *lightgroup);
-ViewLayer *BKE_view_layer_find_with_lightgroup(Scene *scene, ViewLayerLightgroup *lightgroup);
+ViewLayer *BKE_view_layer_find_with_lightgroup(Scene &scene,
+                                               const ViewLayerLightgroup *lightgroup);
 void BKE_view_layer_rename_lightgroup(Scene *scene,
-                                      ViewLayer *view_layer,
-                                      ViewLayerLightgroup *lightgroup,
+                                      const ViewLayer &view_layer,
+                                      ViewLayerLightgroup &lightgroup,
                                       const char *name);
 
 int BKE_lightgroup_membership_get(const LightgroupMembership *lgm, char *name);

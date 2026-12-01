@@ -17,7 +17,7 @@ class AddPrefixFunction : public MultiFunction {
       builder.single_mutable<std::string>("Strings");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -40,7 +40,7 @@ class CreateRangeFunction : public MultiFunction {
       builder.vector_output<int>("Range");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -67,7 +67,7 @@ class GenericAppendFunction : public MultiFunction {
     SignatureBuilder builder{"Append", signature_};
     builder.vector_mutable("Vector", type);
     builder.single_input("Value", type);
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -95,7 +95,7 @@ class ConcatVectorsFunction : public MultiFunction {
       builder.vector_input<int>("B");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -117,7 +117,7 @@ class AppendFunction : public MultiFunction {
       builder.single_input<int>("Value");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -140,7 +140,7 @@ class SumVectorFunction : public MultiFunction {
       builder.single_output<int>("Sum");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -169,7 +169,7 @@ class OptionalOutputsFunction : public MultiFunction {
       builder.single_output<std::string>("Out 2");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override

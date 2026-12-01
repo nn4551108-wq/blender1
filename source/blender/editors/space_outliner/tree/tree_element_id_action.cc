@@ -59,7 +59,7 @@ TreeElementIDAction::TreeElementIDAction(TreeElement &legacy_te, bAction &action
   this->slot_handle_.emplace(parent_anim_te->get_slot_handle());
 }
 
-void TreeElementIDAction::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDAction::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   animrig::Action &action = action_.wrap();
   if (!this->slot_handle_.has_value()) {

@@ -25,10 +25,10 @@ struct Depsgraph;
 /* Backup of sequencer strips runtime data. */
 class SequencerBackup {
  public:
-  SequencerBackup(const Depsgraph *depsgraph);
+  SequencerBackup(const Depsgraph &depsgraph);
 
-  void init_from_scene(Scene *scene);
-  void restore_to_scene(Scene *scene);
+  void init_from_scene(Scene &scene);
+  void restore_to_scene(Scene &scene);
 
   const Depsgraph *depsgraph;
 

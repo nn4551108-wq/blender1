@@ -30,43 +30,43 @@ namespace blender::seq {
 
 static void hue_correct_init_data(StripModifierData *smd)
 {
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
+  HueCorrectModifierData &hcmd = *reinterpret_cast<HueCorrectModifierData *>(smd);
   int c;
 
-  BKE_curvemapping_set_defaults(&hcmd->curve_mapping, 1, 0.0f, 0.0f, 1.0f, 1.0f, HD_AUTO);
-  hcmd->curve_mapping.preset = CURVE_PRESET_MID8;
+  BKE_curvemapping_set_defaults(hcmd.curve_mapping, 1, 0.0f, 0.0f, 1.0f, 1.0f, HD_AUTO);
+  hcmd.curve_mapping.preset = CURVE_PRESET_MID8;
 
   for (c = 0; c < 3; c++) {
-    CurveMap *cuma = &hcmd->curve_mapping.cm[c];
+    CurveMap *cuma = &hcmd.curve_mapping.cm[c];
     BKE_curvemap_reset(
-        cuma, &hcmd->curve_mapping.clipr, hcmd->curve_mapping.preset, CurveMapSlopeType::Positive);
+        cuma, hcmd.curve_mapping.clipr, hcmd.curve_mapping.preset, CurveMapSlopeType::Positive);
   }
   /* use wrapping for all hue correct modifiers */
-  hcmd->curve_mapping.flag |= CUMA_USE_WRAPPING;
+  hcmd.curve_mapping.flag |= CUMA_USE_WRAPPING;
   /* default to showing Saturation */
-  hcmd->curve_mapping.cur = 1;
+  hcmd.curve_mapping.cur = 1;
 }
 
 static void hue_correct_free_data(StripModifierData *smd)
 {
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
+  HueCorrectModifierData &hcmd = *reinterpret_cast<HueCorrectModifierData *>(smd);
 
-  BKE_curvemapping_free_data(&hcmd->curve_mapping);
+  BKE_curvemapping_free_data(&hcmd.curve_mapping);
 }
 
-static void hue_correct_copy_data(StripModifierData *target, StripModifierData *smd)
+static void hue_correct_copy_data(StripModifierData &target, StripModifierData &smd)
 {
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
-  HueCorrectModifierData *hcmd_target = reinterpret_cast<HueCorrectModifierData *>(target);
+  const HueCorrectModifierData &hcmd = reinterpret_cast<HueCorrectModifierData &>(smd);
+  HueCorrectModifierData &hcmd_target = reinterpret_cast<HueCorrectModifierData &>(target);
 
-  BKE_curvemapping_copy_data(&hcmd_target->curve_mapping, &hcmd->curve_mapping);
+  BKE_curvemapping_copy_data(hcmd_target.curve_mapping, hcmd.curve_mapping);
 }
 
 struct HueCorrectApplyOp {
   const CurveMapping *curve_mapping;
 
   template<typename ImageT, typename MaskSampler>
-  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -83,15 +83,15 @@ struct HueCorrectApplyOp {
 
         /* adjust hue, scaling returned default 0.5 up to 1 */
         float f;
-        f = BKE_curvemapping_evaluateF(this->curve_mapping, 0, hsv.x);
+        f = BKE_curvemapping_evaluateF(*this->curve_mapping, 0, hsv.x);
         hsv.x += f - 0.5f;
 
         /* adjust saturation, scaling returned default 0.5 up to 1 */
-        f = BKE_curvemapping_evaluateF(this->curve_mapping, 1, hsv.x);
+        f = BKE_curvemapping_evaluateF(*this->curve_mapping, 1, hsv.x);
         hsv.y *= (f * 2.0f);
 
         /* adjust value, scaling returned default 0.5 up to 1 */
-        f = BKE_curvemapping_evaluateF(this->curve_mapping, 2, hsv.x);
+        f = BKE_curvemapping_evaluateF(*this->curve_mapping, 2, hsv.x);
         hsv.z *= (f * 2.0f);
 
         hsv.x = hsv.x - floorf(hsv.x); /* mod 1.0 */
@@ -108,18 +108,18 @@ struct HueCorrectApplyOp {
   }
 };
 
-static void hue_correct_apply(ModifierApplyContext &context, StripModifierData *smd)
+static void hue_correct_apply(ModifierApplyContext &context, StripModifierData &smd)
 {
   PRF_scope_with_name("SeqModHueCorrect", ProfileCategory::Draw);
-  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
-  ImBuf *mask = modifier_render_mask_input(context, *smd);
+  ensure_ibuf_is_sequencer_space(*context.render_data.scene, *context.result.image, false);
+  ImBuf *mask = modifier_render_mask_input(context, smd);
 
-  HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(smd);
+  HueCorrectModifierData &hcmd = reinterpret_cast<HueCorrectModifierData &>(smd);
 
-  BKE_curvemapping_init(&hcmd->curve_mapping);
+  BKE_curvemapping_init(&hcmd.curve_mapping);
 
   HueCorrectApplyOp op;
-  op.curve_mapping = &hcmd->curve_mapping;
+  op.curve_mapping = &hcmd.curve_mapping;
   apply_modifier_op(op, context.result.image, mask, context.transform);
   if (mask != nullptr) {
     IMB_freeImBuf(mask);
@@ -129,9 +129,9 @@ static void hue_correct_apply(ModifierApplyContext &context, StripModifierData *
 static void hue_correct_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
-  template_curve_mapping(&layout,
+  template_curve_mapping(layout,
                          ptr,
                          "curve_mapping",
                          ui::CurveMappingLabels::HSV,
@@ -148,21 +148,21 @@ static void hue_correct_panel_draw(const bContext *C, Panel *panel)
   }
 }
 
-static void hue_correct_register(ARegionType *region_type)
+static void hue_correct_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_HueCorrect, hue_correct_panel_draw);
 }
 
-static void hue_correct_write(BlendWriter *writer, const StripModifierData *smd)
+static void hue_correct_write(BlendWriter &writer, const StripModifierData &smd)
 {
-  const HueCorrectModifierData *hmd = reinterpret_cast<const HueCorrectModifierData *>(smd);
-  BKE_curvemapping_blend_write(writer, &hmd->curve_mapping);
+  const HueCorrectModifierData &hmd = reinterpret_cast<const HueCorrectModifierData &>(smd);
+  BKE_curvemapping_blend_write(writer, &hmd.curve_mapping);
 }
 
-static void hue_correct_read(BlendDataReader *reader, StripModifierData *smd)
+static void hue_correct_read(BlendDataReader &reader, StripModifierData &smd)
 {
-  HueCorrectModifierData *hmd = reinterpret_cast<HueCorrectModifierData *>(smd);
-  BKE_curvemapping_blend_read(reader, &hmd->curve_mapping);
+  HueCorrectModifierData &hmd = reinterpret_cast<HueCorrectModifierData &>(smd);
+  BKE_curvemapping_blend_read(&reader, hmd.curve_mapping);
 }
 
 StripModifierTypeInfo seqModifierType_HueCorrect = {

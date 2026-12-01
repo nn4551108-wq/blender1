@@ -720,7 +720,7 @@ static const float monkeyuvs[] = {
 
 void bmo_create_grid_exec(BMesh *bm, BMOperator *op)
 {
-  BMOpSlot *slot_verts_out = BMO_slot_get(op->slots_out, "verts.out");
+  BMOpSlot &slot_verts_out = *BMO_slot_get(op->slots_out, "verts.out");
 
   const float dia = BMO_slot_float_get(op->slots_in, "size");
   const uint xtot = max_ii(1, BMO_slot_int_get(op->slots_in, "x_segments"));
@@ -728,7 +728,7 @@ void bmo_create_grid_exec(BMesh *bm, BMOperator *op)
   const float xtot_inv2 = 2.0f / (xtot);
   const float ytot_inv2 = 2.0f / (ytot);
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   BMVert **varr;
@@ -741,8 +741,8 @@ void bmo_create_grid_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_mat4_get(op->slots_in, "matrix", mat);
 
-  BMO_slot_buffer_alloc(op, op->slots_out, "verts.out", (xtot + 1) * (ytot + 1));
-  varr = reinterpret_cast<BMVert **>(slot_verts_out->data.buf);
+  BMO_slot_buffer_alloc(*op, op->slots_out, "verts.out", (xtot + 1) * (ytot + 1));
+  varr = reinterpret_cast<BMVert **>(slot_verts_out.data.buf);
 
   i = 0;
   vec[2] = 0.0f;
@@ -751,7 +751,7 @@ void bmo_create_grid_exec(BMesh *bm, BMOperator *op)
     for (x = 0; x <= xtot; x++) {
       vec[0] = ((x * xtot_inv2) - 1.0f) * dia;
       mul_v3_m4v3(tvec, mat, vec);
-      varr[i] = BM_vert_create(bm, tvec, nullptr, BM_CREATE_NOP);
+      varr[i] = &BM_vert_create(*bm, tvec, nullptr, BM_CREATE_NOP);
       BMO_vert_flag_enable(bm, varr[i], VERT_MARK);
       i++;
     }
@@ -928,7 +928,7 @@ static float3 quadsphere_co_from_cube(const float3 &co,
 
 void bmo_create_quadsphere_exec(BMesh *bm, BMOperator *op)
 {
-  BMOpSlot *slot_verts_out = BMO_slot_get(op->slots_out, "verts.out");
+  BMOpSlot &slot_verts_out = *BMO_slot_get(op->slots_out, "verts.out");
 
   const float rad = BMO_slot_float_get(op->slots_in, "radius");
   /* Quads along each cube edge. */
@@ -937,7 +937,7 @@ void bmo_create_quadsphere_exec(BMesh *bm, BMOperator *op)
   const int seg_vert = seg + 1;
   /* Mapping from the cube onto the sphere. */
   const QuadSphereMethod method = QuadSphereMethod(BMO_slot_int_get(op->slots_in, "method"));
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   float mat[4][4];
@@ -949,8 +949,8 @@ void bmo_create_quadsphere_exec(BMesh *bm, BMOperator *op)
   const int layer_ring_len = seg * 4;
 
   BMO_slot_buffer_alloc(
-      op, op->slots_out, "verts.out", (layer_full_len * 2) + (layer_ring_len * (seg - 1)));
-  BMVert **varr = reinterpret_cast<BMVert **>(slot_verts_out->data.buf);
+      *op, op->slots_out, "verts.out", (layer_full_len * 2) + (layer_ring_len * (seg - 1)));
+  BMVert **varr = reinterpret_cast<BMVert **>(slot_verts_out.data.buf);
 
   /* Vertex index for a grid index, each axis in [0, seg], one at an extreme. */
   auto vert_index_from_grid_index_fn =
@@ -1018,7 +1018,7 @@ void bmo_create_quadsphere_exec(BMesh *bm, BMOperator *op)
     float3 co = sphere_co_from_grid_index_fn(grid_index);
     normalize_v3_length(co, rad);
     mul_m4_v3(mat, co);
-    varr[v_index++] = BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
+    varr[v_index++] = &BM_vert_create(*bm, co, nullptr, BM_CREATE_NOP);
   };
 
   /* Create vertices in the order `vert_index_from_grid_index_fn` expects. */
@@ -1045,7 +1045,7 @@ void bmo_create_quadsphere_exec(BMesh *bm, BMOperator *op)
       }
     }
   }
-  BLI_assert(v_index == slot_verts_out->len);
+  BLI_assert(v_index == slot_verts_out.len);
 
   /* A `cube_faces` vertex as its cube corner, each axis 0 or 1. */
   auto corner_from_cube_vert_fn = [](const int cube_vert) -> int3 {
@@ -1124,7 +1124,7 @@ void bmo_create_uvsphere_exec(BMesh *bm, BMOperator *op)
   const int seg = std::max(1, BMO_slot_int_get(op->slots_in, "u_segments"));
   const int tot = std::max(1, BMO_slot_int_get(op->slots_in, "v_segments"));
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   BMOperator bmop, prevop;
@@ -1149,11 +1149,11 @@ void bmo_create_uvsphere_exec(BMesh *bm, BMOperator *op)
     vec[0] = 0.0f;
     vec[1] = rad * sin_phi;
     vec[2] = rad * cos_phi;
-    eve = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    eve = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
     BMO_vert_flag_enable(bm, eve, VERT_MARK);
 
     if (a != 0) {
-      e = BM_edge_create(bm, preveve, eve, nullptr, BM_CREATE_NOP);
+      e = BM_edge_create(bm, *preveve, eve, nullptr, BM_CREATE_NOP);
       BMO_edge_flag_enable(bm, e, EDGE_ORIG);
     }
 
@@ -1166,12 +1166,12 @@ void bmo_create_uvsphere_exec(BMesh *bm, BMOperator *op)
   for (a = 0; a < seg; a++) {
     if (a) {
       BMO_op_initf(bm, &bmop, op->flag, "extrude_edge_only edges=%S", &prevop, "geom.out");
-      BMO_op_exec(bm, &bmop);
-      BMO_op_finish(bm, &prevop);
+      BMO_op_exec(*bm, bmop);
+      BMO_op_finish(bm, prevop);
     }
     else {
       BMO_op_initf(bm, &bmop, op->flag, "extrude_edge_only edges=%fe", EDGE_ORIG);
-      BMO_op_exec(bm, &bmop);
+      BMO_op_exec(*bm, bmop);
     }
 
     BMO_slot_buffer_flag_enable(bm, bmop.slots_out, "geom.out", BM_VERT, VERT_MARK);
@@ -1181,7 +1181,7 @@ void bmo_create_uvsphere_exec(BMesh *bm, BMOperator *op)
   }
 
   if (a) {
-    BMO_op_finish(bm, &bmop);
+    BMO_op_finish(bm, bmop);
   }
 
   {
@@ -1234,7 +1234,7 @@ void bmo_create_uvsphere_exec(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
 void bmo_create_icosphere_exec(BMesh *bm, BMOperator *op)
@@ -1243,7 +1243,7 @@ void bmo_create_icosphere_exec(BMesh *bm, BMOperator *op)
   const float rad_div = rad / 200.0f;
   const int subdiv = BMO_slot_int_get(op->slots_in, "subdivisions");
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   BMVert *eva[12];
@@ -1263,7 +1263,7 @@ void bmo_create_icosphere_exec(BMesh *bm, BMOperator *op)
     vec[0] = rad_div * icovert[a][0];
     vec[1] = rad_div * icovert[a][1];
     vec[2] = rad_div * icovert[a][2];
-    eva[a] = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    eva[a] = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     BMO_vert_flag_enable(bm, eva[a], VERT_MARK);
   }
@@ -1312,10 +1312,10 @@ void bmo_create_icosphere_exec(BMesh *bm, BMOperator *op)
                  true,
                  true);
 
-    BMO_op_exec(bm, &bmop);
+    BMO_op_exec(*bm, bmop);
     BMO_slot_buffer_flag_enable(bm, bmop.slots_out, "geom.out", BM_VERT, VERT_MARK);
     BMO_slot_buffer_flag_enable(bm, bmop.slots_out, "geom.out", BM_EDGE, EDGE_MARK);
-    BMO_op_finish(bm, &bmop);
+    BMO_op_finish(bm, bmop);
   }
 
   /* must transform after because of sphere subdivision */
@@ -1325,10 +1325,10 @@ void bmo_create_icosphere_exec(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
-static void bm_mesh_calc_uvs_sphere_face(BMFace *f, const int cd_loop_uv_offset)
+static void bm_mesh_calc_uvs_sphere_face(BMFace &f, const int cd_loop_uv_offset)
 {
   float *uvs[4];
   BMLoop *l;
@@ -1336,13 +1336,13 @@ static void bm_mesh_calc_uvs_sphere_face(BMFace *f, const int cd_loop_uv_offset)
   float dx;
   int loop_index, loop_index_max_x;
 
-  BLI_assert(f->len <= 4);
+  BLI_assert(f.len <= 4);
 
   /* If face has 3 vertices, it's a polar face, in which case we need to
    * compute a nearby to determine its latitude. */
   float avgx = 0.0f, avgy = 0.0f;
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, loop_index) {
-    if (f->len == 3) {
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, loop_index) {
+    if (f.len == 3) {
       avgx += l->v->co[0];
       avgy += l->v->co[1];
     }
@@ -1350,7 +1350,7 @@ static void bm_mesh_calc_uvs_sphere_face(BMFace *f, const int cd_loop_uv_offset)
   avgx /= 3.0f;
   avgy /= 3.0f;
 
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, loop_index) {
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, loop_index) {
     float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
     float x = l->v->co[0];
     float y = l->v->co[1];
@@ -1359,7 +1359,7 @@ static void bm_mesh_calc_uvs_sphere_face(BMFace *f, const int cd_loop_uv_offset)
 
     /* Use neighboring point to compute angle for poles. */
     float theta;
-    if (f->len == 3 && fabsf(x) < 0.0001f && fabsf(y) < 0.0001f) {
+    if (f.len == 3 && fabsf(x) < 0.0001f && fabsf(y) < 0.0001f) {
       theta = atan2f(avgy, avgx);
     }
     else {
@@ -1380,13 +1380,13 @@ static void bm_mesh_calc_uvs_sphere_face(BMFace *f, const int cd_loop_uv_offset)
 
   /* Fix awkwardly-wrapping UVs */
   loop_index_max_x = 0;
-  for (loop_index = 1; loop_index < f->len; loop_index++) {
+  for (loop_index = 1; loop_index < f.len; loop_index++) {
     if (uvs[loop_index][0] > uvs[loop_index_max_x][0]) {
       loop_index_max_x = loop_index;
     }
   }
 
-  for (loop_index = 0; loop_index < f->len; loop_index++) {
+  for (loop_index = 0; loop_index < f.len; loop_index++) {
     if (loop_index != loop_index_max_x) {
       dx = uvs[loop_index_max_x][0] - uvs[loop_index][0];
       if (dx > 0.5f) {
@@ -1408,7 +1408,7 @@ void BM_mesh_calc_uvs_sphere(BMesh *bm, const short oflag, const int cd_loop_uv_
       continue;
     }
 
-    bm_mesh_calc_uvs_sphere_face(f, cd_loop_uv_offset);
+    bm_mesh_calc_uvs_sphere_face(*f, cd_loop_uv_offset);
   }
 
   BMIter iter2;
@@ -1421,7 +1421,7 @@ void BM_mesh_calc_uvs_sphere(BMesh *bm, const short oflag, const int cd_loop_uv_
       continue;
     }
     BM_ITER_ELEM_INDEX (l, &iter2, f, BM_LOOPS_OF_FACE, loop_index) {
-      float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
+      const float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
       minx = std::min(luv[0], minx);
     }
   }
@@ -1445,7 +1445,7 @@ void bmo_create_monkey_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_mat4_get(op->slots_in, "matrix", mat);
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   for (i = 0; i < monkeynv; i++) {
@@ -1456,16 +1456,16 @@ void bmo_create_monkey_exec(BMesh *bm, BMOperator *op)
     v[2] = monkeyv[i][1] / 128.0;
     v[1] = monkeyv[i][2] / -128.0;
 
-    tv[i] = BM_vert_create(bm, v, nullptr, BM_CREATE_NOP);
+    tv[i] = &BM_vert_create(*bm, v, nullptr, BM_CREATE_NOP);
     BMO_vert_flag_enable(bm, tv[i], VERT_MARK);
 
     if (fabsf(v[0] = -v[0]) < 0.001f) {
       tv[monkeynv + i] = tv[i];
     }
     else {
-      BMVert *eve = BM_vert_create(bm, v, nullptr, BM_CREATE_NOP);
-      mul_m4_v3(mat, eve->co);
-      tv[monkeynv + i] = eve;
+      BMVert &eve = BM_vert_create(*bm, v, nullptr, BM_CREATE_NOP);
+      mul_m4_v3(mat, eve.co);
+      tv[monkeynv + i] = &eve;
     }
 
     BMO_vert_flag_enable(bm, tv[monkeynv + i], VERT_MARK);
@@ -1515,7 +1515,7 @@ void bmo_create_monkey_exec(BMesh *bm, BMOperator *op)
 
   MEM_delete(tv);
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
 void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
@@ -1525,7 +1525,7 @@ void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
   const bool cap_ends = BMO_slot_bool_get(op->slots_in, "cap_ends");
   const bool cap_tris = BMO_slot_bool_get(op->slots_in, "cap_tris");
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   BMVert *v1, *lastv1 = nullptr, *cent1, *firstv1 = nullptr;
@@ -1542,7 +1542,7 @@ void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
     zero_v3(vec);
     mul_m4_v3(mat, vec);
 
-    cent1 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    cent1 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
     BMO_vert_flag_enable(bm, cent1, VERT_MARK);
   }
 
@@ -1553,12 +1553,12 @@ void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
     vec[1] *= radius;
     vec[2] = 0.0f;
     mul_m4_v3(mat, vec);
-    v1 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    v1 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     BMO_vert_flag_enable(bm, v1, VERT_MARK);
 
     if (lastv1) {
-      BM_edge_create(bm, v1, lastv1, nullptr, BM_CREATE_NOP);
+      BM_edge_create(bm, *v1, lastv1, nullptr, BM_CREATE_NOP);
     }
 
     if (a && cap_ends) {
@@ -1579,7 +1579,7 @@ void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
     return;
   }
 
-  BM_edge_create(bm, firstv1, lastv1, nullptr, eBMCreateFlag(0));
+  BM_edge_create(bm, *firstv1, lastv1, nullptr, eBMCreateFlag(0));
 
   if (cap_ends) {
     BMFace *f;
@@ -1596,7 +1596,7 @@ void bmo_create_circle_exec(BMesh *bm, BMOperator *op)
     BMO_op_callf(bm, op->flag, "dissolve_faces faces=%ff", FACE_NEW);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
 void BM_mesh_calc_uvs_circle(
@@ -1647,7 +1647,7 @@ void bmo_create_cone_exec(BMesh *bm, BMOperator *op)
   const bool cap_ends = BMO_slot_bool_get(op->slots_in, "cap_ends");
   const bool cap_tris = BMO_slot_bool_get(op->slots_in, "cap_tris");
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   if (!segs) {
@@ -1661,13 +1661,13 @@ void bmo_create_cone_exec(BMesh *bm, BMOperator *op)
     vec[2] = -depth_half;
     mul_m4_v3(mat, vec);
 
-    cent1 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    cent1 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     vec[0] = vec[1] = 0.0f;
     vec[2] = depth_half;
     mul_m4_v3(mat, vec);
 
-    cent2 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    cent2 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     BMO_vert_flag_enable(bm, cent1, VERT_MARK);
     BMO_vert_flag_enable(bm, cent2, VERT_MARK);
@@ -1685,13 +1685,13 @@ void bmo_create_cone_exec(BMesh *bm, BMOperator *op)
     vec[1] = rad1 * cos_phi;
     vec[2] = -depth_half;
     mul_m4_v3(mat, vec);
-    v1 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    v1 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     vec[0] = rad2 * sin_phi;
     vec[1] = rad2 * cos_phi;
     vec[2] = depth_half;
     mul_m4_v3(mat, vec);
-    v2 = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+    v2 = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
 
     BMO_vert_flag_enable(bm, v1, VERT_MARK);
     BMO_vert_flag_enable(bm, v2, VERT_MARK);
@@ -1752,24 +1752,24 @@ void bmo_create_cone_exec(BMesh *bm, BMOperator *op)
   /* Collapse vertices at the first end. */
   if (rad1 == 0.0f) {
     if (cap_ends) {
-      BM_vert_kill(bm, cent1);
+      BM_vert_kill(*bm, *cent1);
     }
     for (int i = 0; i < side_faces_len; i++) {
       f = side_faces[i];
-      BMLoop *l = BM_FACE_FIRST_LOOP(f);
-      BM_edge_collapse(bm, l->prev->e, l->prev->v, true, true);
+      BMLoop &l = *BM_FACE_FIRST_LOOP(f);
+      BM_edge_collapse(*bm, *l.prev->e, l.prev->v, true, true);
     }
   }
 
   /* Collapse vertices at the second end. */
   if (rad2 == 0.0f) {
     if (cap_ends) {
-      BM_vert_kill(bm, cent2);
+      BM_vert_kill(*bm, *cent2);
     }
     for (int i = 0; i < side_faces_len; i++) {
       f = side_faces[i];
-      BMLoop *l = BM_FACE_FIRST_LOOP(f);
-      BM_edge_collapse(bm, l->next->e, l->next->v, true, true);
+      BMLoop &l = *BM_FACE_FIRST_LOOP(f);
+      BM_edge_collapse(*bm, *l.next->e, l.next->v, true, true);
     }
   }
 
@@ -1781,7 +1781,7 @@ void bmo_create_cone_exec(BMesh *bm, BMOperator *op)
     MEM_delete(side_faces);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
 void BM_mesh_calc_uvs_cone(BMesh *bm,
@@ -1895,7 +1895,7 @@ void bmo_create_cube_exec(BMesh *bm, BMOperator *op)
   float mat[4][4];
   float off = BMO_slot_float_get(op->slots_in, "size") / 2.0f;
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
   const bool calc_uvs = (cd_loop_uv_offset != -1) && BMO_slot_bool_get(op->slots_in, "calc_uvs");
 
   BMO_slot_mat4_get(op->slots_in, "matrix", mat);
@@ -1910,7 +1910,7 @@ void bmo_create_cube_exec(BMesh *bm, BMOperator *op)
       for (int z = -1; z < 2; z += 2) {
         float vec[3] = {float(x) * off, float(y) * off, float(z) * off};
         mul_m4_v3(mat, vec);
-        verts[i] = BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP);
+        verts[i] = &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP);
         BMO_vert_flag_enable(bm, verts[i], VERT_MARK);
         i++;
       }
@@ -1933,20 +1933,20 @@ void bmo_create_cube_exec(BMesh *bm, BMOperator *op)
   }
 
   if (calc_uvs) {
-    BM_mesh_calc_uvs_cube(bm, FACE_MARK);
+    BM_mesh_calc_uvs_cube(*bm, FACE_MARK);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, VERT_MARK);
 }
 
-void BM_mesh_calc_uvs_cube(BMesh *bm, const short oflag)
+void BM_mesh_calc_uvs_cube(BMesh &bm, const short oflag)
 {
   BMFace *f;
   BMLoop *l;
   BMIter fiter, liter;
   const float width = 0.25f;
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm.ldata, CD_PROP_FLOAT2);
 
   float x = 0.375f;
   float y = 0.0f;
@@ -1955,8 +1955,8 @@ void BM_mesh_calc_uvs_cube(BMesh *bm, const short oflag)
 
   BLI_assert(cd_loop_uv_offset != -1); /* the caller can ensure that we have UVs */
 
-  BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
-    if (!BMO_face_flag_test(bm, f, oflag)) {
+  BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
+    if (!BMO_face_flag_test(&bm, f, oflag)) {
       continue;
     }
 

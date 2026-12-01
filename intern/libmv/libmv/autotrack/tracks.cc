@@ -37,11 +37,11 @@ Tracks::Tracks(const Tracks& other) {
 Tracks::Tracks(const vector<Marker>& markers) : markers_(markers) {
 }
 
-bool Tracks::GetMarker(int clip, int frame, int track, Marker* marker) const {
+bool Tracks::GetMarker(int clip, int frame, int track, Marker& marker) const {
   for (int i = 0; i < markers_.size(); ++i) {
     if (markers_[i].clip == clip && markers_[i].frame == frame &&
         markers_[i].track == track) {
-      *marker = markers_[i];
+      marker = markers_[i];
       return true;
     }
   }
@@ -58,20 +58,20 @@ void Tracks::GetMarkersForTrack(int track, vector<Marker>* markers) const {
 
 void Tracks::GetMarkersForTrackInClip(int clip,
                                       int track,
-                                      vector<Marker>* markers) const {
+                                      vector<Marker>& markers) const {
   for (int i = 0; i < markers_.size(); ++i) {
     if (clip == markers_[i].clip && track == markers_[i].track) {
-      markers->push_back(markers_[i]);
+      markers.push_back(markers_[i]);
     }
   }
 }
 
 void Tracks::GetMarkersInFrame(int clip,
                                int frame,
-                               vector<Marker>* markers) const {
+                               vector<Marker>& markers) const {
   for (int i = 0; i < markers_.size(); ++i) {
     if (markers_[i].clip == clip && markers_[i].frame == frame) {
-      markers->push_back(markers_[i]);
+      markers.push_back(markers_[i]);
     }
   }
 }
@@ -130,8 +130,8 @@ void Tracks::AddMarker(const Marker& marker) {
   markers_.push_back(marker);
 }
 
-void Tracks::SetMarkers(vector<Marker>* markers) {
-  std::swap(markers_, *markers);
+void Tracks::SetMarkers(vector<Marker>& markers) {
+  std::swap(markers_, markers);
 }
 
 bool Tracks::RemoveMarker(int clip, int frame, int track) {

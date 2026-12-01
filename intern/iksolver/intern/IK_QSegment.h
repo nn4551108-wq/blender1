@@ -64,7 +64,7 @@ class IK_QSegment {
   }
 
   // for combining two joints into one from the interface
-  void SetComposite(IK_QSegment *seg);
+  void SetComposite(IK_QSegment &seg);
 
   IK_QSegment *Composite() const
   {
@@ -152,7 +152,7 @@ class IK_QSegment {
 
   // update the angles using the dTheta's computed using the jacobian matrix
   virtual bool UpdateAngle(const IK_QJacobian &, Vector3d &, bool *) = 0;
-  virtual void Lock(int /*dof*/, IK_QJacobian & /*jacobian*/, Vector3d & /*delta*/) {}
+  virtual void Lock(int /*dof*/, IK_QJacobian & /*jacobian*/, const Vector3d & /*delta*/) {}
   virtual void UpdateAngleApply() = 0;
 
   // set joint limits
@@ -179,7 +179,7 @@ class IK_QSegment {
 
   // remove child as a child of this segment
   void extracted();
-  void RemoveChild(IK_QSegment *child);
+  void RemoveChild(IK_QSegment &child);
 
   // tree structure variables
   IK_QSegment *m_parent;
@@ -220,7 +220,7 @@ class IK_QSphericalSegment : public IK_QSegment {
   Vector3d Axis(int dof) const override;
 
   bool UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta, bool *clamp) override;
-  void Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta) override;
+  void Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta) override;
   void UpdateAngleApply() override;
 
   bool ComputeClampRotation(Vector3d &clamp);
@@ -266,7 +266,7 @@ class IK_QRevoluteSegment : public IK_QSegment {
   Vector3d Axis(int dof) const override;
 
   bool UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta, bool *clamp) override;
-  void Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta) override;
+  void Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta) override;
   void UpdateAngleApply() override;
 
   void SetLimit(int axis, double lmin, double lmax) override;
@@ -288,7 +288,7 @@ class IK_QSwingSegment : public IK_QSegment {
   Vector3d Axis(int dof) const override;
 
   bool UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta, bool *clamp) override;
-  void Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta) override;
+  void Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta) override;
   void UpdateAngleApply() override;
 
   void SetLimit(int axis, double lmin, double lmax) override;
@@ -311,7 +311,7 @@ class IK_QElbowSegment : public IK_QSegment {
   Vector3d Axis(int dof) const override;
 
   bool UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta, bool *clamp) override;
-  void Lock(int dof, IK_QJacobian &jacobian, Vector3d &delta) override;
+  void Lock(int dof, IK_QJacobian &jacobian, const Vector3d &delta) override;
   void UpdateAngleApply() override;
 
   void SetLimit(int axis, double lmin, double lmax) override;
@@ -338,7 +338,7 @@ class IK_QTranslateSegment : public IK_QSegment {
   Vector3d Axis(int dof) const override;
 
   bool UpdateAngle(const IK_QJacobian &jacobian, Vector3d &delta, bool *clamp) override;
-  void Lock(int /*dof*/, IK_QJacobian & /*jacobian*/, Vector3d & /*delta*/) override;
+  void Lock(int /*dof*/, IK_QJacobian & /*jacobian*/, const Vector3d & /*delta*/) override;
   void UpdateAngleApply() override;
 
   void SetWeight(int axis, double weight) override;

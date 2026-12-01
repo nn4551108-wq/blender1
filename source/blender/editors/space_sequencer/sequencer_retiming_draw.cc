@@ -40,10 +40,10 @@ namespace blender::ed::vse {
 /** \name Draw Retiming Generic Functions
  * \{ */
 
-bool retiming_overlay_enabled(const SpaceSeq *sseq)
+bool retiming_overlay_enabled(const SpaceSeq &sseq)
 {
-  return (sseq->timeline_overlay.flag & SEQ_TIMELINE_SHOW_STRIP_RETIMING) &&
-         (sseq->flag & SEQ_SHOW_OVERLAY);
+  return (sseq.timeline_overlay.flag & SEQ_TIMELINE_SHOW_STRIP_RETIMING) &&
+         (sseq.flag & SEQ_SHOW_OVERLAY);
 }
 
 static bool can_draw_retiming(const TimelineDrawContext &ctx, const StripDrawContext &strip_ctx)
@@ -52,7 +52,7 @@ static bool can_draw_retiming(const TimelineDrawContext &ctx, const StripDrawCon
     return false;
   }
 
-  if (!retiming_overlay_enabled(ctx.sseq)) {
+  if (!retiming_overlay_enabled(*ctx.sseq)) {
     return false;
   }
 
@@ -60,11 +60,11 @@ static bool can_draw_retiming(const TimelineDrawContext &ctx, const StripDrawCon
     return false;
   }
 
-  if (!seq::retiming_is_allowed(strip_ctx.strip)) {
+  if (!seq::retiming_is_allowed(*strip_ctx.strip)) {
     return false;
   }
 
-  if (!seq::retiming_show_keys(strip_ctx.strip)) {
+  if (!seq::retiming_show_keys(*strip_ctx.strip)) {
     return false;
   }
 
@@ -77,17 +77,17 @@ static inline float retiming_key_size()
   return 10.0f * U.pixelsize;
 }
 
-static inline float retiming_key_center(const View2D *v2d, const Strip *strip)
+static inline float retiming_key_center(const View2D &v2d, const Strip &strip)
 {
-  return (ui::view2d_view_to_region_y(v2d, strip->channel + STRIP_OFSBOTTOM) + 4 +
+  return (ui::view2d_view_to_region_y(v2d, strip.channel + STRIP_OFSBOTTOM) + 4 +
           retiming_key_size() / 2);
 }
 
-rcti strip_retiming_keys_box_get(const Scene *scene, const View2D *v2d, const Strip *strip)
+rcti strip_retiming_keys_box_get(const Scene *scene, const View2D &v2d, const Strip &strip)
 {
   rctf strip_bounds = strip_bounds_get(scene, strip);
   rcti key_bounds;
-  ui::view2d_view_to_region_rcti(v2d, &strip_bounds, &key_bounds);
+  ui::view2d_view_to_region_rcti(&v2d, &strip_bounds, &key_bounds);
 
   key_bounds.ymax = retiming_key_center(v2d, strip) + retiming_key_size() / 2;
   key_bounds.ymin = retiming_key_center(v2d, strip) - retiming_key_size() / 2;
@@ -102,16 +102,16 @@ rcti strip_retiming_keys_box_get(const Scene *scene, const View2D *v2d, const St
 
 static void retiming_key_draw(const TimelineDrawContext &ctx,
                               const StripDrawContext &strip_ctx,
-                              const SeqRetimingKey *key,
+                              const SeqRetimingKey &key,
                               const KeyframeShaderBindings &sh_bindings)
 {
-  const Scene *scene = ctx.scene;
+  const Scene &scene = *ctx.scene;
   const View2D *v2d = ctx.v2d;
-  Strip *strip = strip_ctx.strip;
+  const Strip &strip = *strip_ctx.strip;
 
   const float key_frame = seq::retiming_key_frame_get(scene, strip, key);
-  const rctf strip_bounds = strip_bounds_get(scene, strip);
-  if (!BLI_rctf_isect_x(&strip_bounds, key_frame)) {
+  const rctf strip_bounds = strip_bounds_get(&scene, strip);
+  if (!BLI_rctf_isect_x(strip_bounds, key_frame)) {
     return; /* Key out of the strip bounds. */
   }
 
@@ -123,14 +123,14 @@ static void retiming_key_draw(const TimelineDrawContext &ctx,
     key_type = BEZT_KEYTYPE_MOVEHOLD;
   }
 
-  const bool is_selected = ctx.retiming_selection.contains(const_cast<SeqRetimingKey *>(key));
+  const bool is_selected = ctx.retiming_selection.contains(const_cast<SeqRetimingKey *>(&key));
   const int size = retiming_key_size();
-  const float bottom = retiming_key_center(v2d, strip);
+  const float bottom = retiming_key_center(*v2d, strip);
 
   /* For keys on the edge of the strip, ensure that their entire extent is drawn with a shift. */
-  const float right_max = ui::view2d_view_to_region_x(v2d, strip_ctx.right_handle) - (size / 2);
-  const float left_min = ui::view2d_view_to_region_x(v2d, strip_ctx.left_handle) + (size / 2);
-  float key_position = ui::view2d_view_to_region_x(v2d, key_frame);
+  const float right_max = ui::view2d_view_to_region_x(*v2d, strip_ctx.right_handle) - (size / 2);
+  const float left_min = ui::view2d_view_to_region_x(*v2d, strip_ctx.left_handle) + (size / 2);
+  float key_position = ui::view2d_view_to_region_x(*v2d, key_frame);
   CLAMP(key_position, left_min, right_max);
 
   draw_keyframe_shape(key_position,
@@ -140,7 +140,7 @@ static void retiming_key_draw(const TimelineDrawContext &ctx,
                       key_type,
                       KEYFRAME_SHAPE_BOTH,
                       1.0,
-                      &sh_bindings,
+                      sh_bindings,
                       0,
                       0);
 }
@@ -151,19 +151,19 @@ static bool fake_keys_draw(const TimelineDrawContext &ctx,
                            const StripDrawContext &strip_ctx,
                            const KeyframeShaderBindings &sh_bindings)
 {
-  const Strip *strip = strip_ctx.strip;
-  const Scene *scene = ctx.scene;
+  const Strip &strip = *strip_ctx.strip;
+  const Scene &scene = *ctx.scene;
 
   const int left_key_frame = seq::left_fake_key_frame_get(scene, strip);
-  if (seq::retiming_key_get_by_frame(scene, strip, left_key_frame) == nullptr) {
+  if (seq::retiming_key_get_by_frame(&scene, strip, left_key_frame) == nullptr) {
     SeqRetimingKey fake_key = seq::fake_retiming_key_init(scene, strip, left_key_frame);
-    retiming_key_draw(ctx, strip_ctx, &fake_key, sh_bindings);
+    retiming_key_draw(ctx, strip_ctx, fake_key, sh_bindings);
   }
 
   int right_key_frame = seq::right_fake_key_frame_get(scene, strip);
-  if (seq::retiming_key_get_by_frame(scene, strip, right_key_frame) == nullptr) {
+  if (seq::retiming_key_get_by_frame(&scene, strip, right_key_frame) == nullptr) {
     SeqRetimingKey fake_key = seq::fake_retiming_key_init(scene, strip, right_key_frame);
-    retiming_key_draw(ctx, strip_ctx, &fake_key, sh_bindings);
+    retiming_key_draw(ctx, strip_ctx, fake_key, sh_bindings);
   }
   return true;
 }
@@ -173,16 +173,16 @@ void sequencer_retiming_keys_draw(const TimelineDrawContext &ctx, Span<StripDraw
   if (strips.is_empty()) {
     return;
   }
-  if (ctx.ed == nullptr || !retiming_overlay_enabled(ctx.sseq)) {
+  if (ctx.ed == nullptr || !retiming_overlay_enabled(*ctx.sseq)) {
     return;
   }
 
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
-  const View2D *v2d = ctx.v2d;
+  const View2D &v2d = *ctx.v2d;
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   KeyframeShaderBindings sh_bindings;
   sh_bindings.pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   sh_bindings.size_id = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
@@ -195,7 +195,7 @@ void sequencer_retiming_keys_draw(const TimelineDrawContext &ctx, Span<StripDraw
   GPU_program_point_size(true);
   immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
   immUniform1f("outline_scale", 1.0f);
-  immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d->mask) + 1, BLI_rcti_size_y(&v2d->mask) + 1);
+  immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d.mask) + 1, BLI_rcti_size_y(v2d.mask) + 1);
 
   constexpr int MAX_KEYS_IN_BATCH = 1024;
   int point_counter = 0;
@@ -209,8 +209,8 @@ void sequencer_retiming_keys_draw(const TimelineDrawContext &ctx, Span<StripDraw
       point_counter += 2;
     }
 
-    for (const SeqRetimingKey &key : seq::retiming_keys_get(strip_ctx.strip)) {
-      retiming_key_draw(ctx, strip_ctx, &key, sh_bindings);
+    for (const SeqRetimingKey &key : seq::retiming_keys_get(*strip_ctx.strip)) {
+      retiming_key_draw(ctx, strip_ctx, key, sh_bindings);
       point_counter++;
 
       /* Next key plus possible two fake keys for next strip would need at
@@ -239,25 +239,25 @@ void sequencer_retiming_keys_draw(const TimelineDrawContext &ctx, Span<StripDraw
 void sequencer_retiming_draw_segments(const TimelineDrawContext &ctx,
                                       const StripDrawContext &strip_ctx)
 {
-  if (!can_draw_retiming(ctx, strip_ctx) || seq::retiming_keys_count(strip_ctx.strip) == 0) {
+  if (!can_draw_retiming(ctx, strip_ctx) || seq::retiming_keys_count(*strip_ctx.strip) == 0) {
     return;
   }
 
-  const Strip *strip = strip_ctx.strip;
-  const View2D *v2d = ctx.v2d;
+  const Strip &strip = *strip_ctx.strip;
+  const View2D &v2d = *ctx.v2d;
   const Scene *scene = ctx.scene;
   const float left_handle_pos = ui::view2d_view_to_region_x(v2d, strip_ctx.left_handle);
   const float right_handle_pos = ui::view2d_view_to_region_x(v2d, strip_ctx.right_handle);
 
   for (const SeqRetimingKey &key : seq::retiming_keys_get(strip)) {
-    const int key_frame = seq::retiming_key_frame_get(scene, strip, &key);
+    const int key_frame = seq::retiming_key_frame_get(*scene, strip, key);
     if (key_frame == strip_ctx.left_handle || key.strip_frame_index == 0) {
       continue;
     }
 
     float key_pos = ui::view2d_view_to_region_x(v2d, key_frame);
     float prev_key_pos = ui::view2d_view_to_region_x(
-        v2d, seq::retiming_key_frame_get(scene, strip, &key - 1));
+        v2d, seq::retiming_key_frame_get(*scene, strip, *(&key - 1)));
     if (prev_key_pos > right_handle_pos || key_pos < left_handle_pos) {
       /* Don't draw highlights for out of bounds retiming keys. */
       continue;
@@ -296,7 +296,7 @@ static size_t speed_label_str_get(const Strip *strip,
                                   MutableCStr r_label_str)
 {
   const SeqRetimingKey *next_key = key + 1;
-  if (seq::retiming_key_is_transition_start(key)) {
+  if (seq::retiming_key_is_transition_start(*key)) {
     const float prev_speed = seq::retiming_key_speed_get(strip, key);
     const float next_speed = seq::retiming_key_speed_get(strip, next_key + 1);
     return SNPRINTF_UTF8_RLEN(r_label_str,
@@ -314,12 +314,12 @@ static std::optional<rctf> speed_label_rect_get(const TimelineDrawContext &ctx,
                                                 const char *label_str,
                                                 const size_t label_len)
 {
-  const Scene *scene = ctx.scene;
+  const Scene &scene = *ctx.scene;
 
   const float key_x = max_ff(strip_ctx.left_handle,
-                             seq::retiming_key_frame_get(scene, strip_ctx.strip, key));
+                             seq::retiming_key_frame_get(scene, *strip_ctx.strip, *key));
   const float next_x = min_ff(strip_ctx.right_handle,
-                              seq::retiming_key_frame_get(scene, strip_ctx.strip, key + 1));
+                              seq::retiming_key_frame_get(scene, *strip_ctx.strip, key[1]));
 
   const float label_width = ctx.pixelx * BLF_width(BLF_default(), label_str, label_len);
 
@@ -342,22 +342,22 @@ static void speed_label_draw(const TimelineDrawContext &ctx,
                              const StripDrawContext &strip_ctx,
                              const SeqRetimingKey *key)
 {
-  const Strip *strip = strip_ctx.strip;
+  const Strip &strip = *strip_ctx.strip;
   const Scene *scene = ctx.scene;
 
   if (seq::retiming_is_last_key(strip, key)) {
     return;
   }
 
-  const SeqRetimingKey *next_key = key + 1;
-  if (seq::retiming_key_frame_get(scene, strip, next_key) < strip_ctx.left_handle ||
-      seq::retiming_key_frame_get(scene, strip, key) > strip_ctx.right_handle)
+  const SeqRetimingKey &next_key = key[1];
+  if (seq::retiming_key_frame_get(*scene, strip, next_key) < strip_ctx.left_handle ||
+      seq::retiming_key_frame_get(*scene, strip, *key) > strip_ctx.right_handle)
   {
     return; /* Label out of strip bounds. */
   }
 
   char label_str[40];
-  size_t label_len = speed_label_str_get(strip, key, label_str);
+  size_t label_len = speed_label_str_get(&strip, key, label_str);
 
   const std::optional<rctf> rect = speed_label_rect_get(ctx, strip_ctx, key, label_str, label_len);
   if (!rect) {
@@ -379,11 +379,11 @@ void sequencer_retiming_speed_labels_draw(const TimelineDrawContext &ctx,
     return;
   }
 
-  for (const SeqRetimingKey &key : seq::retiming_keys_get(strip_ctx.strip)) {
+  for (const SeqRetimingKey &key : seq::retiming_keys_get(*strip_ctx.strip)) {
     speed_label_draw(ctx, strip_ctx, &key);
   }
 
-  ui::view2d_view_ortho(ctx.v2d);
+  ui::view2d_view_ortho(*ctx.v2d);
 }
 
 /** \} */

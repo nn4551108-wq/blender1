@@ -209,8 +209,8 @@ static ReadingResult<RemoteListingAssetEntry> listing_entry_from_asset_dictionar
    * the listing. Default metadata will then be allocated, with all fields empty/0. */
   const DictionaryValue *metadata_dict = dictionary.lookup_dict("meta");
   listing_entry.datablock_info.asset_data = metadata_dict ?
-                                                asset_metadata_from_dictionary(*metadata_dict) :
-                                                BKE_asset_metadata_create();
+                                                &asset_metadata_from_dictionary(*metadata_dict) :
+                                                &BKE_asset_metadata_create();
   listing_entry.datablock_info.free_asset_data = true;
 
   return ReadingResult<RemoteListingAssetEntry>::Success(std::move(listing_entry));

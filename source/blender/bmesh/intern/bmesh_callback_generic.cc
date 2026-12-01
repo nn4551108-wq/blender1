@@ -16,7 +16,7 @@
 
 namespace blender {
 
-bool BM_elem_cb_check_hflag_ex(BMElem *ele, void *user_data)
+bool BM_elem_cb_check_hflag_ex(const BMElem *ele, const void *user_data)
 {
   const uint hflag_pair = POINTER_AS_INT(user_data);
   const char hflag_p = (hflag_pair & 0xff);
@@ -39,7 +39,7 @@ bool BM_elem_cb_check_hflag_disabled(BMElem *ele, void *user_data)
   return (BM_elem_flag_test(ele, hflag) == 0);
 }
 
-bool BM_elem_cb_check_elem_not_equal(BMElem *ele, void *user_data)
+bool BM_elem_cb_check_elem_not_equal(const BMElem *ele, const void *user_data)
 {
   return (ele != user_data);
 }

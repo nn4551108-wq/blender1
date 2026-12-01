@@ -85,10 +85,10 @@ static void calc_faces(const Depsgraph &depsgraph,
                        const MeshAttributeData &attribute_data,
                        const Span<float3> vert_normals,
                        const bke::pbvh::MeshNode &node,
-                       Object &object,
+                       const Object &object,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -148,7 +148,7 @@ static void calc_grids(const Depsgraph &depsgraph,
                        const float4x4 &mat,
                        const float3 &offset,
                        const float strength,
-                       bke::pbvh::GridsNode &node,
+                       const bke::pbvh::GridsNode &node,
                        LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -199,18 +199,18 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float4x4 &mat,
                        const float3 &offset,
                        const float strength,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.factors.resize(positions.size());
@@ -269,7 +269,7 @@ static void do_crease_or_blob_brush(const Depsgraph &depsgraph,
   /* We divide out the squared alpha and multiply by the squared crease
    * to give us the pinch strength. */
   float crease_correction = brush.crease_pinch_factor * brush.crease_pinch_factor;
-  float brush_alpha = BKE_brush_alpha_get(&sd.paint, &brush);
+  float brush_alpha = BKE_brush_alpha_get(sd.paint, &brush);
   if (brush_alpha > 0.0f) {
     crease_correction /= brush_alpha * brush_alpha;
   }

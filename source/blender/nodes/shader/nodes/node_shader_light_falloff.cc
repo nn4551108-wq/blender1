@@ -34,13 +34,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Constant"_ustr);
 }
 
-static int node_shader_gpu_light_falloff(GPUMaterial *mat,
-                                         bNode *node,
+static int node_shader_gpu_light_falloff(GPUMaterial &mat,
+                                         bNode &node,
                                          bNodeExecData * /*execdata*/,
                                          GPUNodeStack *in,
                                          GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_light_falloff", in, out);
+  return GPU_stack_link(mat, &node, "node_light_falloff", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -65,7 +65,7 @@ void register_node_type_sh_light_falloff()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeLightFalloff"_ustr, SH_NODE_LIGHT_FALLOFF);
+  sh_node_type_base(ntype, "ShaderNodeLightFalloff"_ustr, SH_NODE_LIGHT_FALLOFF);
   ntype.ui_name = "Light Falloff";
   ntype.ui_description =
       "Manipulate how light intensity decreases over distance. Typically used for "

@@ -379,7 +379,7 @@ ENUM_OPERATORS(euiList_FilterSortFlag)
 
 #define UILST_FLT_SORT_MASK (((unsigned int)(UILST_FLT_SORT_REVERSE | UILST_FLT_SORT_LOCK)) - 1)
 
-typedef void (*uiListFreeRuntimeDataFunc)(struct uiList *ui_list);
+typedef void (*uiListFreeRuntimeDataFunc)(struct uiList &ui_list);
 
 /* uiList dynamic data... */
 /* These two lines with # tell `makesdna` this struct can be excluded. */

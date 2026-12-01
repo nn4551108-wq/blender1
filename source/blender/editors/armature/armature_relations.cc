@@ -73,51 +73,51 @@ namespace blender {
 
 static void joined_armature_fix_links_constraints(Main *bmain,
                                                   Object *ob,
-                                                  Object *tarArm,
-                                                  Object *srcArm,
-                                                  bPoseChannel *pchan,
-                                                  EditBone *curbone,
-                                                  ListBaseT<bConstraint> *lb)
+                                                  Object &tarArm,
+                                                  const Object *srcArm,
+                                                  const bPoseChannel *pchan,
+                                                  const EditBone *curbone,
+                                                  ListBaseT<bConstraint> &lb)
 {
   bool changed = false;
 
-  for (bConstraint &con : *lb) {
+  for (bConstraint &con : lb) {
     ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
     /* constraint targets */
-    if (BKE_constraint_targets_get(&con, &targets)) {
+    if (BKE_constraint_targets_get(&con, targets)) {
       for (bConstraintTarget &ct : targets) {
         if (ct.tar == srcArm) {
           if (ct.subtarget[0] == '\0') {
-            ct.tar = tarArm;
+            ct.tar = &tarArm;
             changed = true;
           }
           else if (STREQ(ct.subtarget, pchan->name)) {
-            ct.tar = tarArm;
+            ct.tar = &tarArm;
             STRNCPY_UTF8(ct.subtarget, curbone->name);
             changed = true;
           }
         }
       }
 
-      BKE_constraint_targets_flush(&con, &targets, false);
+      BKE_constraint_targets_flush(&con, targets, false);
     }
 
     /* If it's an action constraint on the source object that's being joined,
      * also remap the channels in the action. (Pose constraints only.) */
     if (con.type == CONSTRAINT_TYPE_ACTION && ob == srcArm) {
-      bActionConstraint *data = static_cast<bActionConstraint *>(con.data);
+      bActionConstraint &data = *static_cast<bActionConstraint *>(con.data);
 
-      if (data->act) {
-        BKE_action_fix_paths_rename(&tarArm->id,
-                                    data->act,
-                                    data->action_slot_handle,
+      if (data.act) {
+        BKE_action_fix_paths_rename(&tarArm.id,
+                                    data.act,
+                                    data.action_slot_handle,
                                     "pose.bones",
                                     pchan->name,
                                     curbone->name,
                                     false);
 
-        DEG_id_tag_update_ex(bmain, &data->act->id, ID_RECALC_SYNC_TO_EVAL);
+        DEG_id_tag_update_ex(bmain, &data.act->id, ID_RECALC_SYNC_TO_EVAL);
       }
     }
   }
@@ -133,20 +133,20 @@ static void joined_armature_fix_links_constraints(Main *bmain,
  *        so it should be safe to skip these.
  */
 static void joined_armature_fix_animdata_cb(
-    Main *bmain, ID *id, FCurve *fcu, Object *srcArm, Object *tarArm, GHash *names_map)
+    Main *bmain, ID *id, FCurve &fcu, const Object &srcArm, Object &tarArm, GHash &names_map)
 {
-  ID *src_id = &srcArm->id;
-  ID *dst_id = &tarArm->id;
+  const ID *src_id = &srcArm.id;
+  ID &dst_id = tarArm.id;
 
   GHashIterator gh_iter;
   bool changed = false;
 
   /* Fix paths - If this is the target object, it will have some "dirty" paths */
-  const StringRefNull rna_path = fcu->rna_path();
+  const StringRefNull rna_path = fcu.rna_path();
   if ((id == src_id) && strstr(rna_path.c_str(), "pose.bones[")) {
     GHASH_ITER (gh_iter, names_map) {
-      const char *old_name = static_cast<const char *>(BLI_ghashIterator_getKey(&gh_iter));
-      const char *new_name = static_cast<const char *>(BLI_ghashIterator_getValue(&gh_iter));
+      const char *old_name = static_cast<const char *>(BLI_ghashIterator_getKey(gh_iter));
+      const char *new_name = static_cast<const char *>(BLI_ghashIterator_getValue(gh_iter));
 
       /* only remap if changed; this still means there will be some
        * waste if there aren't many drivers/keys */
@@ -154,7 +154,7 @@ static void joined_armature_fix_animdata_cb(
         if (char *new_path = BKE_animsys_fix_rna_path_rename(
                 id, rna_path.c_str(), "pose.bones", old_name, new_name))
         {
-          fcu->rna_path_set_move(new_path);
+          fcu.rna_path_set_move(new_path);
           changed = true;
         }
 
@@ -167,21 +167,21 @@ static void joined_armature_fix_animdata_cb(
   }
 
   /* Driver targets */
-  if (fcu->driver) {
-    ChannelDriver *driver = fcu->driver;
+  if (fcu.driver) {
+    ChannelDriver &driver = *fcu.driver;
 
     /* Ensure that invalid drivers gets re-evaluated in case they become valid once the join
      * operation is finished. */
-    fcu->flag &= ~FCURVE_DISABLED;
-    driver->flag &= ~DRIVER_FLAG_INVALID;
+    fcu.flag &= ~FCURVE_DISABLED;
+    driver.flag &= ~DRIVER_FLAG_INVALID;
 
     /* Fix driver references to invalid ID's */
-    for (DriverVar &dvar : driver->variables) {
+    for (DriverVar &dvar : driver.variables) {
       /* only change the used targets, since the others will need fixing manually anyway */
       DRIVER_TARGETS_USED_LOOPER_BEGIN (&dvar) {
         /* change the ID's used... */
         if (dtar->id == src_id) {
-          dtar->id = dst_id;
+          dtar->id = &dst_id;
 
           changed = true;
 
@@ -191,9 +191,9 @@ static void joined_armature_fix_animdata_cb(
            */
           if ((dtar->rna_path && strstr(dtar->rna_path, "pose.bones[")) || (dtar->pchan_name[0])) {
             GHASH_ITER (gh_iter, names_map) {
-              const char *old_name = static_cast<const char *>(BLI_ghashIterator_getKey(&gh_iter));
+              const char *old_name = static_cast<const char *>(BLI_ghashIterator_getKey(gh_iter));
               const char *new_name = static_cast<const char *>(
-                  BLI_ghashIterator_getValue(&gh_iter));
+                  BLI_ghashIterator_getValue(gh_iter));
 
               /* only remap if changed */
               if (!STREQ(old_name, new_name)) {
@@ -228,35 +228,38 @@ static void joined_armature_fix_animdata_cb(
 }
 
 /* Helper function for armature joining - link fixing */
-static void joined_armature_fix_links(
-    Main *bmain, Object *tarArm, Object *srcArm, bPoseChannel *pchan, EditBone *curbone)
+static void joined_armature_fix_links(Main &bmain,
+                                      Object &tarArm,
+                                      const Object *srcArm,
+                                      const bPoseChannel *pchan,
+                                      const EditBone *curbone)
 {
   Object *ob;
   bPose *pose;
 
   /* Important: Ensure that no hierarchy cycles are created with this operation. See #154651. */
   Set<Object *> skip_reparenting;
-  Object *ob_iter = tarArm;
+  Object *ob_iter = &tarArm;
   while (ob_iter) {
     skip_reparenting.add(ob_iter);
     ob_iter = ob_iter->parent;
   }
 
   /* let's go through all objects in database */
-  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
+  for (ob = bmain.objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       pose = ob->pose;
       for (bPoseChannel &pchant : pose->chanbase) {
         joined_armature_fix_links_constraints(
-            bmain, ob, tarArm, srcArm, pchan, curbone, &pchant.constraints);
+            &bmain, ob, tarArm, srcArm, pchan, curbone, pchant.constraints);
       }
     }
 
     /* fix object-level constraints */
     if (ob != srcArm) {
       joined_armature_fix_links_constraints(
-          bmain, ob, tarArm, srcArm, pchan, curbone, &ob->constraints);
+          &bmain, ob, tarArm, srcArm, pchan, curbone, ob->constraints);
     }
 
     /* See if an object is parented to this armature */
@@ -271,28 +274,28 @@ static void joined_armature_fix_links(
 
       /* make tar armature be new parent */
       if (!skip_reparenting.contains(ob)) {
-        ob->parent = tarArm;
+        ob->parent = &tarArm;
       }
 
-      DEG_id_tag_update_ex(bmain, &ob->id, ID_RECALC_SYNC_TO_EVAL);
+      DEG_id_tag_update_ex(&bmain, &ob->id, ID_RECALC_SYNC_TO_EVAL);
     }
   }
 }
 
-static BoneCollection *join_armature_remap_collection(
-    const bArmature *src_arm,
+static BoneCollection &join_armature_remap_collection(
+    const bArmature &src_arm,
     const int src_index,
-    bArmature *dest_arm,
+    bArmature &dest_arm,
     Map<std::string, BoneCollection *> &bone_collection_by_name)
 {
   using namespace blender::animrig;
-  const BoneCollection *bcoll = src_arm->collection_array[src_index];
+  const BoneCollection &bcoll = *src_arm.collection_array[src_index];
 
   /* Check if already remapped. */
-  BoneCollection *mapped = bone_collection_by_name.lookup_default(bcoll->name, nullptr);
+  BoneCollection *mapped = bone_collection_by_name.lookup_default(bcoll.name, nullptr);
 
   if (mapped) {
-    return mapped;
+    return *mapped;
   }
 
   /* Remap the parent collection if necessary. */
@@ -300,7 +303,7 @@ static BoneCollection *join_armature_remap_collection(
   int parent_index = -1;
 
   if (src_parent_index >= 0) {
-    BoneCollection *mapped_parent = join_armature_remap_collection(
+    const BoneCollection *mapped_parent = &join_armature_remap_collection(
         src_arm, src_parent_index, dest_arm, bone_collection_by_name);
 
     if (mapped_parent) {
@@ -309,24 +312,24 @@ static BoneCollection *join_armature_remap_collection(
   }
 
   /* Create the new collection instance. */
-  BoneCollection *new_bcoll = ANIM_armature_bonecoll_new(dest_arm, bcoll->name, parent_index);
+  BoneCollection *new_bcoll = &ANIM_armature_bonecoll_new(dest_arm, bcoll.name, parent_index);
 
   /* Copy collection visibility. */
-  new_bcoll->flags = bcoll->flags;
+  new_bcoll->flags = bcoll.flags;
 
   /* Copy custom properties. */
-  if (bcoll->prop) {
-    new_bcoll->prop = IDP_CopyProperty_ex(bcoll->prop, 0);
+  if (bcoll.prop) {
+    new_bcoll->prop = &IDP_CopyProperty_ex(bcoll.prop, 0);
   }
-  if (bcoll->system_properties) {
-    new_bcoll->system_properties = IDP_CopyProperty_ex(bcoll->system_properties, 0);
+  if (bcoll.system_properties) {
+    new_bcoll->system_properties = &IDP_CopyProperty_ex(bcoll.system_properties, 0);
   }
 
-  bone_collection_by_name.add(bcoll->name, new_bcoll);
-  return new_bcoll;
+  bone_collection_by_name.add(bcoll.name, new_bcoll);
+  return *new_bcoll;
 }
 
-wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
+wmOperatorStatus ED_armature_join_objects_exec(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -400,7 +403,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
   Map<BoneCollection *, BoneCollection *> bone_collection_remap;
 
   /* Get edit-bones of active armature to add edit-bones to */
-  ED_armature_to_edit(arm);
+  ED_armature_to_edit(*arm);
 
   /* Get pose of active object and move it out of pose-mode */
   pose = ob_active->pose;
@@ -408,23 +411,23 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
 
   CTX_DATA_BEGIN (C, Object *, ob_iter, selected_editable_objects) {
     if ((ob_iter->type == OB_ARMATURE) && (ob_iter != ob_active)) {
-      bArmature *curarm = id_cast<bArmature *>(ob_iter->data);
+      bArmature &curarm = *id_cast<bArmature *>(ob_iter->data);
 
       /* we assume that each armature datablock is only used in a single place */
       BLI_assert(ob_active->data != ob_iter->data);
 
       /* init callback data for fixing up AnimData links later */
-      GHash *names_map = BLI_ghash_str_new("join_armature_adt_fix");
+      GHash &names_map = BLI_ghash_str_new("join_armature_adt_fix");
 
       /* Make a list of edit-bones in current armature */
       ED_armature_to_edit(curarm);
 
       /* Copy new bone collections, and store their remapping info. */
-      for (int i = 0; i < curarm->collection_array_num; i++) {
-        BoneCollection *mapped = join_armature_remap_collection(
-            curarm, i, arm, bone_collection_by_name);
+      for (int i = 0; i < curarm.collection_array_num; i++) {
+        BoneCollection *mapped = &join_armature_remap_collection(
+            curarm, i, *arm, bone_collection_by_name);
 
-        bone_collection_remap.add(curarm->collection_array[i], mapped);
+        bone_collection_remap.add(curarm.collection_array[i], mapped);
       }
 
       /* Get Pose of current armature */
@@ -438,7 +441,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
       /* Copy bones and pose-channels from the object to the edit armature. */
       for (pchan = opose->chanbase.first(); pchan; pchan = pchann) {
         pchann = pchan->next;
-        curbone = ED_armature_ebone_find_name(curarm->edbo, pchan->name);
+        curbone = ED_armature_ebone_find_name(curarm.edbo, pchan->name);
 
         /* Get new name */
         ED_armature_ebone_unique_name(arm->edbo, curbone->name, nullptr);
@@ -453,7 +456,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
           float temp[3][3];
 
           /* Get the premat */
-          ED_armature_ebone_to_mat3(curbone, temp);
+          ED_armature_ebone_to_mat3(*curbone, temp);
 
           unit_m4(premat); /* mul_m4_m3m4 only sets 3x3 part */
           mul_m4_m3m4(premat, temp, mat);
@@ -462,7 +465,7 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
           mul_m4_v3(mat, curbone->tail);
 
           /* Get the postmat */
-          ED_armature_ebone_to_mat3(curbone, temp);
+          ED_armature_ebone_to_mat3(*curbone, temp);
           copy_m4_m3(postmat, temp);
 
           /* Find the roll */
@@ -473,13 +476,13 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
         }
 
         /* Fix Constraints and Other Links to this Bone and Armature */
-        joined_armature_fix_links(bmain, ob_active, ob_iter, pchan, curbone);
+        joined_armature_fix_links(*bmain, *ob_active, ob_iter, pchan, curbone);
 
         /* Rename pchan */
         STRNCPY_UTF8(pchan->name, curbone->name);
 
         /* Jump Ship! */
-        BLI_remlink(curarm->edbo, curbone);
+        BLI_remlink(curarm.edbo, curbone);
         BLI_addtail(arm->edbo, curbone);
 
         /* Pose channel is moved from one storage to another, its UUID is still unique. */
@@ -501,11 +504,11 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
        * FIXME: Modifying an existing obdata because we are joining an object using it into another
        * object is a very questionable behavior, which also does not match with other object types
        * joining. */
-      DEG_id_tag_update_ex(bmain, &curarm->id, ID_RECALC_GEOMETRY);
+      DEG_id_tag_update_ex(bmain, &curarm.id, ID_RECALC_GEOMETRY);
 
       /* Fix all the drivers (and animation data) */
-      BKE_fcurves_main_cb(bmain, [&](ID *id, FCurve *fcu) {
-        joined_armature_fix_animdata_cb(bmain, id, fcu, ob_iter, ob_active, names_map);
+      BKE_fcurves_main_cb(*bmain, [&](ID *id, FCurve *fcu) {
+        joined_armature_fix_animdata_cb(bmain, id, *fcu, *ob_iter, *ob_active, names_map);
       });
       BLI_ghash_free(names_map, MEM_delete_void, nullptr);
 
@@ -521,23 +524,23 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
         else {
           /* merge in data - we'll fix the drivers manually */
           BKE_animdata_merge_copy(
-              bmain, &ob_active->id, &ob_iter->id, ADT_MERGECOPY_KEEP_DST, false);
+              bmain, ob_active->id, &ob_iter->id, ADT_MERGECOPY_KEEP_DST, false);
         }
       }
 
-      if (curarm->adt) {
+      if (curarm.adt) {
         if (arm->adt == nullptr) {
           /* no animdata, so just use a copy of the whole thing */
-          arm->adt = BKE_animdata_copy(bmain, curarm->adt, 0);
+          arm->adt = BKE_animdata_copy(bmain, curarm.adt, 0);
         }
         else {
           /* merge in data - we'll fix the drivers manually */
-          BKE_animdata_merge_copy(bmain, &arm->id, &curarm->id, ADT_MERGECOPY_KEEP_DST, false);
+          BKE_animdata_merge_copy(bmain, arm->id, &curarm.id, ADT_MERGECOPY_KEEP_DST, false);
         }
       }
 
       /* Bring armature out of edit mode. See #159084. */
-      ED_armature_from_edit(bmain, curarm);
+      ED_armature_from_edit(*bmain, &curarm);
       ED_armature_edit_free(curarm);
 
       /* Free the old object data */
@@ -548,15 +551,15 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
 
   DEG_relations_tag_update(bmain); /* because we removed object(s) */
 
-  ED_armature_from_edit(bmain, arm);
-  ED_armature_edit_free(arm);
+  ED_armature_from_edit(*bmain, arm);
+  ED_armature_edit_free(*arm);
 
   /* Make sure to recompute bone collection visibility. */
-  ANIM_armature_runtime_refresh(arm);
+  ANIM_armature_runtime_refresh(*arm);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -568,17 +571,17 @@ wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op)
  * \{ */
 
 /* Helper function for armature separating - link fixing */
-static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *newArm)
+static void separated_armature_fix_links(Main &bmain, Object &origArm, Object &newArm)
 {
   Object *ob;
   ListBaseT<bPoseChannel> *opchans, *npchans;
 
   /* Get reference to list of bones in original and new armatures. */
-  opchans = &origArm->pose->chanbase;
-  npchans = &newArm->pose->chanbase;
+  opchans = &origArm.pose->chanbase;
+  npchans = &newArm.pose->chanbase;
 
   /* let's go through all objects in database */
-  for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
+  for (ob = bmain.objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* do some object-type specific things */
     if (ob->type == OB_ARMATURE) {
       for (bPoseChannel &pchan : ob->pose->chanbase) {
@@ -586,7 +589,7 @@ static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *n
           ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
           /* constraint targets */
-          if (BKE_constraint_targets_get(&con, &targets)) {
+          if (BKE_constraint_targets_get(&con, targets)) {
             for (bConstraintTarget &ct : targets) {
               /* Any targets which point to original armature
                * are redirected to the new one only if:
@@ -594,62 +597,62 @@ static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *n
                * - The target is one that can be found in newArm/origArm.
                */
               if (ct.subtarget[0] != 0) {
-                if (ct.tar == origArm) {
+                if (ct.tar == &origArm) {
                   if (BLI_findstring(npchans, ct.subtarget, offsetof(bPoseChannel, name))) {
-                    ct.tar = newArm;
+                    ct.tar = &newArm;
                   }
                 }
-                else if (ct.tar == newArm) {
+                else if (ct.tar == &newArm) {
                   if (BLI_findstring(opchans, ct.subtarget, offsetof(bPoseChannel, name))) {
-                    ct.tar = origArm;
+                    ct.tar = &origArm;
                   }
                 }
               }
             }
 
-            BKE_constraint_targets_flush(&con, &targets, false);
+            BKE_constraint_targets_flush(&con, targets, false);
           }
         }
       }
     }
 
     /* fix object-level constraints */
-    if (ob != origArm) {
+    if (ob != &origArm) {
       for (bConstraint &con : ob->constraints) {
         ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
         /* constraint targets */
-        if (BKE_constraint_targets_get(&con, &targets)) {
+        if (BKE_constraint_targets_get(&con, targets)) {
           for (bConstraintTarget &ct : targets) {
             /* any targets which point to original armature are redirected to the new one only if:
              * - the target isn't origArm/newArm itself
              * - the target is one that can be found in newArm/origArm
              */
             if (ct.subtarget[0] != '\0') {
-              if (ct.tar == origArm) {
+              if (ct.tar == &origArm) {
                 if (BLI_findstring(npchans, ct.subtarget, offsetof(bPoseChannel, name))) {
-                  ct.tar = newArm;
+                  ct.tar = &newArm;
                 }
               }
-              else if (ct.tar == newArm) {
+              else if (ct.tar == &newArm) {
                 if (BLI_findstring(opchans, ct.subtarget, offsetof(bPoseChannel, name))) {
-                  ct.tar = origArm;
+                  ct.tar = &origArm;
                 }
               }
             }
           }
 
-          BKE_constraint_targets_flush(&con, &targets, false);
+          BKE_constraint_targets_flush(&con, targets, false);
         }
       }
     }
 
     /* See if an object is parented to this armature */
-    if (ob->parent && (ob->parent == origArm)) {
+    if (ob->parent && (ob->parent == &origArm)) {
       /* Is object parented to a bone of this src armature? */
       if ((ob->partype == PARBONE) && (ob->parsubstr[0] != '\0')) {
         if (BLI_findstring(npchans, ob->parsubstr, offsetof(bPoseChannel, name))) {
-          ob->parent = newArm;
+          ob->parent = &newArm;
         }
       }
     }
@@ -663,9 +666,9 @@ static void separated_armature_fix_links(Main *bmain, Object *origArm, Object *n
  * \param is_select: remove selected bones from the armature,
  * otherwise the unselected bones are removed.
  */
-static void separate_armature_bones(Main *bmain, Object *ob, const bool is_select)
+static void separate_armature_bones(Main &bmain, Object &ob, const bool is_select)
 {
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  bArmature &arm = *id_cast<bArmature *>(ob.data);
   bPoseChannel *pchan, *pchann;
   EditBone *curbone;
 
@@ -673,15 +676,15 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
   ED_armature_to_edit(arm);
   Set<std::string> freed_bone_names;
   /* go through pose-channels, checking if a bone should be removed */
-  for (pchan = ob->pose->chanbase.first(); pchan; pchan = pchann) {
+  for (pchan = ob.pose->chanbase.first(); pchan; pchan = pchann) {
     pchann = pchan->next;
-    curbone = ED_armature_ebone_find_name(arm->edbo, pchan->name);
+    curbone = ED_armature_ebone_find_name(arm.edbo, pchan->name);
 
     /* check if bone needs to be removed */
-    if (is_select == animrig::bone_is_selected(arm, curbone)) {
+    if (is_select == animrig::bone_is_selected(&arm, *curbone)) {
 
       /* Clear the bone->parent var of any bone that had this as its parent. */
-      for (EditBone &ebo : *arm->edbo) {
+      for (EditBone &ebo : *arm.edbo) {
         if (ebo.parent == curbone) {
           ebo.parent = nullptr;
           /* this is needed to prevent random crashes with in ED_armature_from_edit */
@@ -691,7 +694,7 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
       }
 
       /* clear the pchan->parent var of any pchan that had this as its parent */
-      for (bPoseChannel &pchn : ob->pose->chanbase) {
+      for (bPoseChannel &pchn : ob.pose->chanbase) {
         if (pchn.parent == pchan) {
           pchn.parent = nullptr;
         }
@@ -706,19 +709,19 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
       /* Free any of the extra-data this pchan might have. */
       freed_bone_names.add(pchan->name);
       BKE_pose_channel_free(pchan);
-      BKE_pose_channels_hash_free(ob->pose);
+      BKE_pose_channels_hash_free(ob.pose);
 
       /* get rid of unneeded bone */
-      bone_free(arm, curbone);
-      BLI_freelinkN(&ob->pose->chanbase, pchan);
+      bone_free(arm, *curbone);
+      BLI_freelinkN(&ob.pose->chanbase, pchan);
     }
   }
 
-  if (ob->adt) {
+  if (ob.adt) {
     /* Also delete any drivers that point to bones which no longer exist. */
-    PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
+    PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Object, &ob);
     PathResolvedRNA resolved_rna;
-    for (FCurve &fcurve : ob->adt->drivers.items_mutable()) {
+    for (FCurve &fcurve : ob.adt->drivers.items_mutable()) {
       const ParsedRNAPathRef rna_path = fcurve.rna_path_parsed();
       if (rna_path.is_empty()) {
         continue;
@@ -728,21 +731,21 @@ static void separate_armature_bones(Main *bmain, Object *ob, const bool is_selec
         continue;
       }
       /* If the driver path cannot be resolved, we can assume that the bone no longer exists. */
-      BLI_remlink(&ob->adt->drivers, &fcurve);
+      BLI_remlink(&ob.adt->drivers, &fcurve);
       BKE_fcurve_free(&fcurve);
     }
   }
 
   /* Exit edit-mode (recalculates pose-channels too). */
   ED_armature_edit_deselect_all(ob);
-  ED_armature_from_edit(bmain, id_cast<bArmature *>(ob->data));
-  ED_armature_edit_free(id_cast<bArmature *>(ob->data));
+  ED_armature_from_edit(bmain, id_cast<bArmature *>(ob.data));
+  ED_armature_edit_free(*id_cast<bArmature *>(ob.data));
 }
 
 /* separate selected bones into their armature */
 static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   bool ok = false;
@@ -751,17 +754,17 @@ static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
   WM_cursor_wait(true);
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Base *base_old : bases) {
-    Object *ob_old = base_old->object;
+    Object &ob_old = *base_old->object;
 
     {
-      bArmature *arm_old = id_cast<bArmature *>(ob_old->data);
+      const bArmature &arm_old = *id_cast<bArmature *>(ob_old.data);
       bool has_selected_bone = false;
       bool has_selected_any = false;
-      for (EditBone &ebone : *arm_old->edbo) {
-        if (animrig::bone_is_visible(arm_old, &ebone)) {
+      for (const EditBone &ebone : *arm_old.edbo) {
+        if (animrig::bone_is_visible(&arm_old, &ebone)) {
           if (ebone.flag & BONE_SELECTED) {
             has_selected_bone = true;
             break;
@@ -791,21 +794,21 @@ static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
      */
 
     /* 1) store starting settings and exit edit-mode */
-    ob_old->mode &= ~OB_MODE_POSE;
+    ob_old.mode &= ~OB_MODE_POSE;
 
-    ED_armature_from_edit(bmain, id_cast<bArmature *>(ob_old->data));
-    ED_armature_edit_free(id_cast<bArmature *>(ob_old->data));
+    ED_armature_from_edit(bmain, id_cast<bArmature *>(ob_old.data));
+    ED_armature_edit_free(*id_cast<bArmature *>(ob_old.data));
 
     /* 2) duplicate base */
 
     /* Only duplicate linked armature but take into account
      * user preferences for duplicating actions. */
     short dupflag = USER_DUP_ARM | (U.dupflag & USER_DUP_ACT);
-    Base *base_new = ed::object::add_duplicate(
-        bmain, scene, view_layer, base_old, eDupli_ID_Flags(dupflag));
-    Object *ob_new = base_new->object;
+    Base &base_new = *ed::object::add_duplicate(
+        &bmain, scene, view_layer, *base_old, eDupli_ID_Flags(dupflag));
+    Object &ob_new = *base_new.object;
 
-    DEG_relations_tag_update(bmain);
+    DEG_relations_tag_update(&bmain);
 
     /* 3) remove bones that shouldn't still be around on both armatures */
     separate_armature_bones(bmain, ob_old, true);
@@ -814,11 +817,11 @@ static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
     /* 4) fix links before depsgraph flushes, err... or after? */
     separated_armature_fix_links(bmain, ob_old, ob_new);
 
-    DEG_id_tag_update(&ob_old->id, ID_RECALC_GEOMETRY); /* this is the original one */
-    DEG_id_tag_update(&ob_new->id, ID_RECALC_GEOMETRY); /* this is the separated one */
+    DEG_id_tag_update(&ob_old.id, ID_RECALC_GEOMETRY); /* this is the original one */
+    DEG_id_tag_update(&ob_new.id, ID_RECALC_GEOMETRY); /* this is the separated one */
 
     /* 5) restore original conditions */
-    ED_armature_to_edit(id_cast<bArmature *>(ob_old->data));
+    ED_armature_to_edit(*id_cast<bArmature *>(ob_old.data));
 
     /* parents tips remain selected when connected children are removed. */
     ED_armature_edit_deselect_all(ob_old);
@@ -826,7 +829,7 @@ static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
     ok = true;
 
     /* NOTE: notifier might evolve. */
-    WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, ob_old);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_ARMATURE_STRUCTURE, &ob_old);
   }
 
   /* Recalculate/redraw + cleanup */
@@ -834,7 +837,7 @@ static wmOperatorStatus separate_armature_exec(bContext *C, wmOperator *op)
 
   if (ok) {
     BKE_report(op->reports, RPT_INFO, "Separated bones");
-    ED_outliner_select_sync_from_object_tag(C);
+    ED_outliner_select_sync_from_object_tag(*C);
   }
 
   return OPERATOR_FINISHED;
@@ -870,31 +873,31 @@ void ARMATURE_OT_separate(wmOperatorType *ot)
 #define ARM_PAR_CLEAR_DISCONNECT 2
 
 /* check for null, before calling! */
-static void bone_connect_to_existing_parent(EditBone *bone)
+static void bone_connect_to_existing_parent(EditBone &bone)
 {
-  bone->flag |= BONE_CONNECTED;
-  copy_v3_v3(bone->head, bone->parent->tail);
-  bone->rad_head = bone->parent->rad_tail;
+  bone.flag |= BONE_CONNECTED;
+  copy_v3_v3(bone.head, bone.parent->tail);
+  bone.rad_head = bone.parent->rad_tail;
 }
 
 static void bone_connect_to_new_parent(ListBaseT<EditBone> *edbo,
-                                       EditBone *selbone,
-                                       EditBone *actbone,
+                                       EditBone &selbone,
+                                       EditBone &actbone,
                                        short mode)
 {
   EditBone *ebone;
   float offset[3];
 
-  if ((selbone->parent) && (selbone->flag & BONE_CONNECTED)) {
-    selbone->parent->flag &= ~BONE_TIPSEL;
+  if ((selbone.parent) && (selbone.flag & BONE_CONNECTED)) {
+    selbone.parent->flag &= ~BONE_TIPSEL;
   }
 
   /* make actbone the parent of selbone */
-  selbone->parent = actbone;
+  selbone.parent = &actbone;
 
   /* in actbone tree we cannot have a loop */
-  for (ebone = actbone->parent; ebone; ebone = ebone->parent) {
-    if (ebone->parent == selbone) {
+  for (ebone = actbone.parent; ebone; ebone = ebone->parent) {
+    if (ebone->parent == &selbone) {
       ebone->parent = nullptr;
       ebone->flag &= ~BONE_CONNECTED;
     }
@@ -902,20 +905,20 @@ static void bone_connect_to_new_parent(ListBaseT<EditBone> *edbo,
 
   if (mode == ARM_PAR_CONNECT) {
     /* Connected: Child bones will be moved to the parent tip */
-    selbone->flag |= BONE_CONNECTED;
-    sub_v3_v3v3(offset, actbone->tail, selbone->head);
+    selbone.flag |= BONE_CONNECTED;
+    sub_v3_v3v3(offset, actbone.tail, selbone.head);
 
-    copy_v3_v3(selbone->head, actbone->tail);
-    selbone->rad_head = actbone->rad_tail;
+    copy_v3_v3(selbone.head, actbone.tail);
+    selbone.rad_head = actbone.rad_tail;
 
-    add_v3_v3(selbone->tail, offset);
+    add_v3_v3(selbone.tail, offset);
 
     /* offset for all its children */
     for (EditBone &ebone : *edbo) {
-      EditBone *par;
+      const EditBone *par;
 
       for (par = ebone.parent; par; par = par->parent) {
-        if (par == selbone) {
+        if (par == &selbone) {
           add_v3_v3(ebone.head, offset);
           add_v3_v3(ebone.tail, offset);
           break;
@@ -925,7 +928,7 @@ static void bone_connect_to_new_parent(ListBaseT<EditBone> *edbo,
   }
   else {
     /* Offset: Child bones will retain their distance from the parent tip */
-    selbone->flag &= ~BONE_CONNECTED;
+    selbone.flag &= ~BONE_CONNECTED;
   }
 }
 
@@ -937,8 +940,8 @@ static const EnumPropertyItem prop_editarm_make_parent_types[] = {
 
 static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_edit_object(C);
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  Object &ob = *CTX_data_edit_object(C);
+  bArmature *arm = id_cast<bArmature *>(ob.data);
   EditBone *actbone = CTX_data_active_bone(C);
   EditBone *actmirb = nullptr;
   short val = RNA_enum_get(op->ptr, "type");
@@ -967,7 +970,7 @@ static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
   bool is_active_only_selected = false;
   if (actbone->flag & BONE_SELECTED) {
     is_active_only_selected = true;
-    for (EditBone &ebone : *arm->edbo) {
+    for (const EditBone &ebone : *arm->edbo) {
       if (EBONE_EDITABLE(&ebone)) {
         if (&ebone != actbone) {
           is_active_only_selected = false;
@@ -982,10 +985,10 @@ static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
      * connect it to the parent, as that is the only possible outcome.
      */
     if (actbone->parent) {
-      bone_connect_to_existing_parent(actbone);
+      bone_connect_to_existing_parent(*actbone);
 
       if ((arm->flag & ARM_MIRROR_EDIT) && (actmirb->parent)) {
-        bone_connect_to_existing_parent(actmirb);
+        bone_connect_to_existing_parent(*actmirb);
       }
     }
   }
@@ -1002,14 +1005,14 @@ static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
     for (EditBone &ebone : *arm->edbo) {
       if (EBONE_EDITABLE(&ebone)) {
         if (&ebone != actbone) {
-          bone_connect_to_new_parent(arm->edbo, &ebone, actbone, val);
+          bone_connect_to_new_parent(arm->edbo, ebone, *actbone, val);
         }
 
         if (arm->flag & ARM_MIRROR_EDIT) {
           EditBone *ebone_mirror = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
           if (ebone_mirror && (ebone_mirror->flag & BONE_SELECTED) == 0) {
             if (ebone_mirror != actmirb) {
-              bone_connect_to_new_parent(arm->edbo, ebone_mirror, actmirb, val);
+              bone_connect_to_new_parent(arm->edbo, *ebone_mirror, *actmirb, val);
             }
           }
         }
@@ -1018,8 +1021,8 @@ static wmOperatorStatus armature_parent_set_exec(bContext *C, wmOperator *op)
   }
 
   /* NOTE: notifier might evolve. */
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
-  DEG_id_tag_update(&ob->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, &ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_SELECT);
 
   return OPERATOR_FINISHED;
 }
@@ -1033,10 +1036,10 @@ static wmOperatorStatus armature_parent_set_invoke(bContext *C,
   /* False when all selected bones are connected to the active bone. */
   bool enable_connect = false;
   {
-    Object *ob = CTX_data_edit_object(C);
-    bArmature *arm = id_cast<bArmature *>(ob->data);
-    EditBone *actbone = arm->act_edbone;
-    for (EditBone &ebone : *arm->edbo) {
+    Object &ob = *CTX_data_edit_object(C);
+    const bArmature &arm = *id_cast<bArmature *>(ob.data);
+    const EditBone *actbone = arm.act_edbone;
+    for (const EditBone &ebone : *arm.edbo) {
       if (!EBONE_EDITABLE(&ebone) || !(ebone.flag & BONE_SELECTED)) {
         continue;
       }
@@ -1055,7 +1058,7 @@ static wmOperatorStatus armature_parent_set_invoke(bContext *C,
     }
   }
 
-  ui::PopupMenu *pup = ui::popup_menu_begin(
+  ui::PopupMenu &pup = ui::popup_menu_begin(
       C, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Make Parent"), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
@@ -1069,7 +1072,7 @@ static wmOperatorStatus armature_parent_set_invoke(bContext *C,
   op_ptr = row_connect.op("ARMATURE_OT_parent_set", IFACE_("Connected"), ICON_NONE);
   RNA_enum_set(&op_ptr, "type", ARM_PAR_CONNECT);
 
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -1099,38 +1102,38 @@ static const EnumPropertyItem prop_editarm_clear_parent_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void editbone_clear_parent(EditBone *ebone, int mode)
+static void editbone_clear_parent(EditBone &ebone, int mode)
 {
-  if (ebone->parent) {
+  if (ebone.parent) {
     /* for nice selection */
-    ebone->parent->flag &= ~BONE_TIPSEL;
+    ebone.parent->flag &= ~BONE_TIPSEL;
   }
 
   if (mode == 1) {
-    ebone->parent = nullptr;
+    ebone.parent = nullptr;
   }
-  ebone->flag &= ~BONE_CONNECTED;
+  ebone.flag &= ~BONE_CONNECTED;
 }
 
 static wmOperatorStatus armature_parent_clear_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const int val = RNA_enum_get(op->ptr, "type");
 
   CTX_DATA_BEGIN (C, EditBone *, ebone, selected_editable_bones) {
-    editbone_clear_parent(ebone, val);
+    editbone_clear_parent(*ebone, val);
   }
   CTX_DATA_END;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bArmature &arm = *id_cast<bArmature *>(ob->data);
     bool changed = false;
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (const EditBone &ebone : *arm.edbo) {
       if (EBONE_EDITABLE(&ebone)) {
         changed = true;
         break;
@@ -1141,10 +1144,10 @@ static wmOperatorStatus armature_parent_clear_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    ED_armature_edit_sync_selection(arm->edbo);
+    ED_armature_edit_sync_selection(*arm.edbo);
 
     /* NOTE: notifier might evolve. */
-    WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
   }
   return OPERATOR_FINISHED;
 }
@@ -1158,9 +1161,9 @@ static wmOperatorStatus armature_parent_clear_invoke(bContext *C,
   /* False when no selected bones are parented to the active bone. */
   bool enable_clear = false;
   {
-    Object *ob = CTX_data_edit_object(C);
-    bArmature *arm = id_cast<bArmature *>(ob->data);
-    for (EditBone &ebone : *arm->edbo) {
+    Object &ob = *CTX_data_edit_object(C);
+    const bArmature &arm = *id_cast<bArmature *>(ob.data);
+    for (const EditBone &ebone : *arm.edbo) {
       if (!EBONE_EDITABLE(&ebone) || !(ebone.flag & BONE_SELECTED)) {
         continue;
       }
@@ -1176,7 +1179,7 @@ static wmOperatorStatus armature_parent_clear_invoke(bContext *C,
     }
   }
 
-  ui::PopupMenu *pup = ui::popup_menu_begin(
+  ui::PopupMenu &pup = ui::popup_menu_begin(
       C, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Clear Parent"), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
@@ -1190,7 +1193,7 @@ static wmOperatorStatus armature_parent_clear_invoke(bContext *C,
   op_ptr = row_disconnect.op("ARMATURE_OT_parent_clear", IFACE_("Disconnect Bone"), ICON_NONE);
   RNA_enum_set(&op_ptr, "type", ARM_PAR_CLEAR_DISCONNECT);
 
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }

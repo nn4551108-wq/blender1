@@ -287,13 +287,13 @@ class VKDevice : public NonCopyable {
   }
 
   inline const VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT &
-  physical_device_graphics_pipeline_properties_get()
+  physical_device_graphics_pipeline_properties_get() const
   {
     return vk_physical_device_graphics_pipeline_library_properties_;
   }
 
   inline const VkPhysicalDeviceAccelerationStructurePropertiesKHR &
-  physical_device_acceleration_structure_properties_get()
+  physical_device_acceleration_structure_properties_get() const
   {
     return vk_physical_device_acceleration_structure_properties_;
   }
@@ -349,7 +349,7 @@ class VKDevice : public NonCopyable {
     return samplers_;
   }
 
-  void init(GHOST_IContext *ghost_context);
+  void init(const GHOST_IContext &ghost_context);
   void reinit();
   void deinit();
   bool is_initialized() const
@@ -392,7 +392,7 @@ class VKDevice : public NonCopyable {
   static void submission_runner(VKDevice *device);
   render_graph::VKRenderGraph *render_graph_new();
 
-  TimelineValue render_graph_submit(render_graph::VKRenderGraph *render_graph,
+  TimelineValue render_graph_submit(render_graph::VKRenderGraph &render_graph,
                                     VKDiscardPool &context_discard_pool,
                                     bool submit_to_device,
                                     bool wait_for_submission,
@@ -434,7 +434,7 @@ class VKDevice : public NonCopyable {
   void context_unregister(VKContext &context);
   Span<std::reference_wrapper<VKContext>> contexts_get() const;
 
-  void memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb) const;
+  void memory_statistics_get(int &r_total_mem_kb, int &r_free_mem_kb) const;
   void debug_print() const;
 
   /** \} */

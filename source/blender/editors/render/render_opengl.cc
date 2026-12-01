@@ -161,11 +161,11 @@ struct OGLRender : public RenderJobBase {
   bool ended = false;
 };
 
-static bool screen_opengl_is_multiview(OGLRender *oglrender)
+static bool screen_opengl_is_multiview(const OGLRender &oglrender)
 {
-  View3D *v3d = oglrender->v3d;
-  RegionView3D *rv3d = oglrender->rv3d;
-  RenderData *rd = &oglrender->scene->r;
+  const View3D *v3d = oglrender.v3d;
+  const RegionView3D *rv3d = oglrender.rv3d;
+  const RenderData *rd = &oglrender.scene->r;
 
   if ((rd == nullptr) || ((v3d != nullptr) && (rv3d == nullptr))) {
     return false;
@@ -175,18 +175,18 @@ static bool screen_opengl_is_multiview(OGLRender *oglrender)
          ((v3d == nullptr) || (rv3d->persp == RV3D_CAMOB && v3d->camera));
 }
 
-static void screen_opengl_views_setup(OGLRender *oglrender)
+static void screen_opengl_views_setup(OGLRender &oglrender)
 {
   RenderResult *rr;
   RenderView *rv;
-  SceneRenderView *srv;
+  const SceneRenderView *srv;
   bool is_multiview;
   Object *camera;
-  View3D *v3d = oglrender->v3d;
+  View3D *v3d = oglrender.v3d;
 
-  RenderData *rd = &oglrender->scene->r;
+  const RenderData &rd = oglrender.scene->r;
 
-  rr = RE_AcquireResultWrite(oglrender->re);
+  rr = RE_AcquireResultWrite(oglrender.re);
 
   is_multiview = screen_opengl_is_multiview(oglrender);
 
@@ -200,41 +200,41 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
     }
 
     while (rv->next) {
-      RenderView *rv_del = rv->next;
-      BLI_remlink(&rr->views, rv_del);
+      RenderView &rv_del = *rv->next;
+      BLI_remlink(&rr->views, &rv_del);
 
-      IMB_freeImBuf(rv_del->ibuf);
+      IMB_freeImBuf(rv_del.ibuf);
 
-      MEM_delete(rv_del);
+      MEM_delete(&rv_del);
     }
   }
   else {
     if (v3d) {
-      RE_SetOverrideCamera(oglrender->re, V3D_CAMERA_SCENE(oglrender->scene, v3d));
+      RE_SetOverrideCamera(*oglrender.re, V3D_CAMERA_SCENE(oglrender.scene, v3d));
     }
 
     /* remove all the views that are not needed */
     rv = rr->views.last();
     while (rv) {
       srv = static_cast<SceneRenderView *>(
-          BLI_findstring(&rd->views, rv->name, offsetof(SceneRenderView, name)));
+          BLI_findstring(&rd.views, rv->name, offsetof(SceneRenderView, name)));
       if (BKE_scene_multiview_is_render_view_active(rd, srv)) {
         rv = rv->prev;
       }
       else {
-        RenderView *rv_del = rv;
-        rv = rv_del->prev;
+        RenderView &rv_del = *rv;
+        rv = rv_del.prev;
 
-        BLI_remlink(&rr->views, rv_del);
+        BLI_remlink(&rr->views, &rv_del);
 
-        IMB_freeImBuf(rv_del->ibuf);
+        IMB_freeImBuf(rv_del.ibuf);
 
-        MEM_delete(rv_del);
+        MEM_delete(&rv_del);
       }
     }
 
     /* create all the views that are needed */
-    for (SceneRenderView &srv : rd->views) {
+    for (const SceneRenderView &srv : rd.views) {
       if (BKE_scene_multiview_is_render_view_active(rd, &srv) == false) {
         continue;
       }
@@ -251,37 +251,37 @@ static void screen_opengl_views_setup(OGLRender *oglrender)
   }
 
   if (!(is_multiview && BKE_scene_multiview_is_stereo3d(rd))) {
-    oglrender->iuser.flag &= ~IMA_SHOW_STEREO;
+    oglrender.iuser.flag &= ~IMA_SHOW_STEREO;
   }
 
   /* will only work for non multiview correctly */
   if (v3d) {
     camera = BKE_camera_multiview_render(
-        *oglrender->bmain, oglrender->scene, v3d->camera, "new opengl render view");
-    BKE_render_result_stamp_info(oglrender->scene, camera, rr, false);
+        *oglrender.bmain, oglrender.scene, v3d->camera, "new opengl render view");
+    BKE_render_result_stamp_info(oglrender.scene, camera, rr, false);
   }
   else {
-    BKE_render_result_stamp_info(oglrender->scene, oglrender->scene->camera, rr, false);
+    BKE_render_result_stamp_info(oglrender.scene, oglrender.scene->camera, rr, false);
   }
 
-  RE_ReleaseResult(oglrender->re);
+  RE_ReleaseResult(oglrender.re);
 }
 
-static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
+static void screen_opengl_render_doit(OGLRender &oglrender, RenderResult *rr)
 {
-  Scene *scene = oglrender->scene;
+  Scene *scene = oglrender.scene;
   Object *camera = nullptr;
-  int sizex = oglrender->sizex;
-  int sizey = oglrender->sizey;
+  int sizex = oglrender.sizex;
+  int sizey = oglrender.sizey;
   ImBuf *ibuf_result = nullptr;
 
-  if (oglrender->is_sequencer) {
-    SpaceSeq *sseq = oglrender->sseq;
+  if (oglrender.is_sequencer) {
+    SpaceSeq *sseq = oglrender.sseq;
     bGPdata *gpd = (sseq && (sseq->preview_overlay.flag & SEQ_PREVIEW_SHOW_GPENCIL)) ? sseq->gpd :
                                                                                        nullptr;
 
     /* use pre-calculated ImBuf (avoids deadlock), see: */
-    ImBuf *ibuf = oglrender->seq_data.ibufs_arr[oglrender->view_id];
+    ImBuf *ibuf = oglrender.seq_data.ibufs_arr[oglrender.view_id];
 
     if (ibuf) {
       ibuf_result = IMB_dupImBuf(ibuf);
@@ -294,7 +294,7 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
        * it actually makes sense to keep float buffer instead.
        */
       if (ibuf_result->float_data() != nullptr) {
-        IMB_byte_from_float(ibuf_result);
+        IMB_byte_from_float(*ibuf_result);
         IMB_free_float_pixels(ibuf_result);
       }
       BLI_assert((sizex == ibuf->x) && (sizey == ibuf->y));
@@ -310,7 +310,7 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
       uchar *render_rect = ibuf_result->byte_data_for_write();
 
       DRW_gpu_context_enable();
-      GPU_offscreen_bind(oglrender->ofs, true);
+      GPU_offscreen_bind(*oglrender.ofs, true);
 
       GPU_clear_color(0.0f, 0.0f, 0.0f, 0.0f);
       GPU_clear_depth(1.0f);
@@ -320,16 +320,16 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
       GPU_matrix_translate_2f(scene->r.xsch / 2, scene->r.ysch / 2);
 
       G.f |= G_FLAG_RENDER_VIEWPORT;
-      ED_annotation_draw_ex(scene, gpd, sizex, sizey, scene->r.cfra, SPACE_SEQ);
+      ED_annotation_draw_ex(scene, *gpd, sizex, sizey, scene->r.cfra, SPACE_SEQ);
       G.f &= ~G_FLAG_RENDER_VIEWPORT;
 
       gp_rect = MEM_new_array_uninitialized<uchar>(4 * sizex * sizey, "offscreen rect");
-      GPU_offscreen_read_color(oglrender->ofs, GPU_DATA_UBYTE, gp_rect);
+      GPU_offscreen_read_color(*oglrender.ofs, GPU_DATA_UBYTE, gp_rect);
 
       for (i = 0; i < sizex * sizey * 4; i += 4) {
         blend_color_mix_byte(&render_rect[i], &render_rect[i], &gp_rect[i]);
       }
-      GPU_offscreen_unbind(oglrender->ofs, true);
+      GPU_offscreen_unbind(oglrender.ofs, true);
       DRW_gpu_context_disable();
 
       MEM_delete(gp_rect);
@@ -337,18 +337,18 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
   }
   else {
     /* shouldn't suddenly give errors mid-render but possible */
-    Depsgraph *depsgraph = oglrender->depsgraph;
+    Depsgraph *depsgraph = oglrender.depsgraph;
     char err_out[256] = "unknown";
     ImBuf *ibuf_view;
     bool draw_sky = (scene->r.alphamode == R_ADDSKY);
     const int alpha_mode = (draw_sky) ? R_ADDSKY : R_ALPHAPREMUL;
-    const char *viewname = RE_GetActiveRenderView(oglrender->re);
-    View3D *v3d = oglrender->v3d;
+    const char *viewname = RE_GetActiveRenderView(*oglrender.re);
+    View3D *v3d = oglrender.v3d;
 
-    BKE_scene_graph_evaluated_ensure(depsgraph, oglrender->bmain);
+    BKE_scene_graph_evaluated_ensure(depsgraph, oglrender.bmain);
 
     if (v3d != nullptr) {
-      ARegion *region = oglrender->region;
+      ARegion &region = *oglrender.region;
       ibuf_view = ED_view3d_draw_offscreen_imbuf(depsgraph,
                                                  scene,
                                                  v3d->shading.type,
@@ -360,20 +360,20 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
                                                  alpha_mode,
                                                  viewname,
                                                  true,
-                                                 oglrender->ofs,
-                                                 oglrender->viewport,
+                                                 oglrender.ofs,
+                                                 oglrender.viewport,
                                                  true,
                                                  err_out);
 
       /* for stamp only */
-      if (oglrender->rv3d->persp == RV3D_CAMOB && v3d->camera) {
+      if (oglrender.rv3d->persp == RV3D_CAMOB && v3d->camera) {
         camera = BKE_camera_multiview_render(
-            *oglrender->bmain, oglrender->scene, v3d->camera, viewname);
+            *oglrender.bmain, oglrender.scene, v3d->camera, viewname);
       }
     }
     else {
       ibuf_view = ED_view3d_draw_offscreen_imbuf_simple(depsgraph,
-                                                        scene,
+                                                        *scene,
                                                         nullptr,
                                                         OB_SOLID,
                                                         scene->camera,
@@ -383,8 +383,8 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
                                                         V3D_OFSDRAW_SHOW_ANNOTATION,
                                                         alpha_mode,
                                                         viewname,
-                                                        oglrender->ofs,
-                                                        oglrender->viewport,
+                                                        oglrender.ofs,
+                                                        oglrender.viewport,
                                                         err_out);
       camera = scene->camera;
     }
@@ -399,9 +399,9 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
 
   if (ibuf_result != nullptr) {
     if ((scene->r.stamp & R_STAMP_ALL) && (scene->r.stamp & R_STAMP_DRAW)) {
-      BKE_image_stamp_buf(scene, camera, nullptr, ibuf_result);
+      BKE_image_stamp_buf(scene, camera, nullptr, *ibuf_result);
     }
-    RE_render_result_rect_from_ibuf(rr, ibuf_result, oglrender->view_id);
+    RE_render_result_rect_from_ibuf(*rr, *ibuf_result, oglrender.view_id);
     IMB_freeImBuf(ibuf_result);
   }
 
@@ -417,42 +417,42 @@ static void screen_opengl_render_doit(OGLRender *oglrender, RenderResult *rr)
   DRW_gpu_context_disable();
 }
 
-static void screen_opengl_render_write(const bke::BlenderProject *project, OGLRender *oglrender)
+static void screen_opengl_render_write(const bke::BlenderProject *project, OGLRender &oglrender)
 {
-  Scene *scene = oglrender->scene;
+  Scene &scene = *oglrender.scene;
   RenderResult *rr;
   bool ok;
   char filepath[FILE_MAX];
 
-  rr = RE_AcquireResultRead(oglrender->re);
+  rr = RE_AcquireResultRead(oglrender.re);
 
   path_templates::VariableMap template_variables;
-  BKE_add_template_variables_general(template_variables, &scene->id, project);
-  BKE_add_template_variables_for_render_path(template_variables, *scene);
+  BKE_add_template_variables_general(template_variables, &scene.id, project);
+  BKE_add_template_variables_for_render_path(template_variables, scene);
 
-  const char *relbase = BKE_main_blendfile_path(oglrender->bmain);
+  const char *relbase = BKE_main_blendfile_path(oglrender.bmain);
   const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
       filepath,
-      scene->r.pic,
+      scene.r.pic,
       relbase,
       &template_variables,
-      scene->r.cfra,
-      &scene->r.im_format,
-      (scene->r.scemode & R_EXTENSION) != 0,
+      scene.r.cfra,
+      scene.r.im_format,
+      (scene.r.scemode & R_EXTENSION) != 0,
       false,
       nullptr);
 
   if (!errors.is_empty()) {
-    std::unique_lock lock(oglrender->reports_mutex);
-    BKE_report_path_template_errors(oglrender->reports, RPT_ERROR, scene->r.pic, errors);
+    std::unique_lock lock(oglrender.reports_mutex);
+    BKE_report_path_template_errors(oglrender.reports, RPT_ERROR, scene.r.pic, errors);
     ok = false;
   }
   else {
     /* write images as individual images or stereo */
-    BKE_render_result_stamp_info(scene, scene->camera, rr, false);
-    ok = BKE_image_render_write(oglrender->reports, rr, scene, false, filepath);
+    BKE_render_result_stamp_info(&scene, scene.camera, rr, false);
+    ok = BKE_image_render_write(oglrender.reports, rr, scene, false, filepath);
 
-    RE_ReleaseResultImage(oglrender->re);
+    RE_ReleaseResultImage(oglrender.re);
   }
 
   if (ok) {
@@ -476,49 +476,49 @@ static void UNUSED_FUNCTION(addAlphaOverFloat)(float dest[4], const float source
   dest[3] = (mul * dest[3]) + source[3];
 }
 
-static void screen_opengl_render_apply(const bke::BlenderProject *project, OGLRender *oglrender)
+static void screen_opengl_render_apply(const bke::BlenderProject *project, OGLRender &oglrender)
 {
   RenderResult *rr;
-  RenderView *rv;
+  const RenderView *rv;
   int view_id;
 
-  if (oglrender->is_sequencer) {
-    Scene *scene = oglrender->scene;
+  if (oglrender.is_sequencer) {
+    Scene *scene = oglrender.scene;
 
     seq::RenderData context;
-    SpaceSeq *sseq = oglrender->sseq;
+    const SpaceSeq *sseq = oglrender.sseq;
     int chanshown = sseq ? sseq->chanshown : 0;
 
-    seq::render_new_render_data(oglrender->bmain,
-                                oglrender->depsgraph,
+    seq::render_new_render_data(oglrender.bmain,
+                                oglrender.depsgraph,
                                 scene,
-                                oglrender->sizex,
-                                oglrender->sizey,
+                                oglrender.sizex,
+                                oglrender.sizey,
                                 SEQ_RENDER_SIZE_SCENE,
                                 nullptr,
-                                &context);
+                                context);
 
-    for (view_id = 0; view_id < oglrender->views_len; view_id++) {
+    for (view_id = 0; view_id < oglrender.views_len; view_id++) {
       context.view_id = view_id;
-      context.gpu_offscreen = oglrender->ofs;
-      context.gpu_viewport = oglrender->viewport;
-      oglrender->seq_data.ibufs_arr[view_id] = seq::render_give_ibuf(
-          &context, scene->r.cfra, chanshown);
+      context.gpu_offscreen = oglrender.ofs;
+      context.gpu_viewport = oglrender.viewport;
+      oglrender.seq_data.ibufs_arr[view_id] = seq::render_give_ibuf(
+          context, scene->r.cfra, chanshown);
     }
   }
 
-  rr = RE_AcquireResultRead(oglrender->re);
+  rr = RE_AcquireResultRead(oglrender.re);
   for (rv = rr->views.first(), view_id = 0; rv; rv = rv->next, view_id++) {
-    BLI_assert(view_id < oglrender->views_len);
-    RE_SetActiveRenderView(oglrender->re, rv->name);
-    oglrender->view_id = view_id;
+    BLI_assert(view_id < oglrender.views_len);
+    RE_SetActiveRenderView(*oglrender.re, rv->name);
+    oglrender.view_id = view_id;
     /* render composite */
     screen_opengl_render_doit(oglrender, rr);
   }
 
-  RE_ReleaseResult(oglrender->re);
+  RE_ReleaseResult(oglrender.re);
 
-  if (oglrender->write_still) {
+  if (oglrender.write_still) {
     screen_opengl_render_write(project, oglrender);
   }
 }
@@ -542,12 +542,12 @@ static void gather_frames_to_render_for_adt(const OGLRender *oglrender, const An
 
     bool found = false; /* Not interesting, we just want a starting point for the for-loop. */
     int key_index = BKE_fcurve_bezt_binarysearch_index(
-        fcu->bezt, frame_start, fcu->totvert, &found);
+        fcu->bezt, frame_start, fcu->totvert, found);
     for (; key_index < fcu->totvert; key_index++) {
-      BezTriple *bezt = &fcu->bezt[key_index];
+      const BezTriple &bezt = fcu->bezt[key_index];
       /* The frame range to render uses integer frame numbers, and the frame
        * step is also an integer, so we always render on the frame. */
-      int frame_nr = round_fl_to_int(bezt->vec[1][0]);
+      int frame_nr = round_fl_to_int(bezt.vec[1][0]);
 
       /* (frame_nr < frame_start) cannot happen because of the binary search above. */
       BLI_assert(frame_nr >= frame_start);
@@ -587,7 +587,7 @@ static int gather_frames_to_render_for_id(LibraryIDLinkCallbackData *cb_data)
   }
   ID *id = *id_p;
 
-  ID *self_id = cb_data->self_id;
+  const ID *self_id = cb_data->self_id;
   const LibraryForeachIDCallbackFlag cb_flag = cb_data->cb_flag;
   if (cb_flag == IDWALK_CB_LOOPBACK || id == self_id) {
     /* IDs may end up referencing themselves one way or the other, and those
@@ -595,7 +595,7 @@ static int gather_frames_to_render_for_id(LibraryIDLinkCallbackData *cb_data)
     return IDWALK_RET_STOP_RECURSION;
   }
 
-  OGLRender *oglrender = static_cast<OGLRender *>(cb_data->user_data);
+  const OGLRender *oglrender = static_cast<OGLRender *>(cb_data->user_data);
 
   /* Whitelist of datablocks to follow pointers into. */
   const ID_Type id_type = id->id_type();
@@ -658,7 +658,7 @@ static int gather_frames_to_render_for_id(LibraryIDLinkCallbackData *cb_data)
       break;
   }
 
-  AnimData *adt = BKE_animdata_from_id(id);
+  const AnimData *adt = BKE_animdata_from_id(id);
   gather_frames_to_render_for_adt(oglrender, adt);
 
   return IDWALK_RET_NOP;
@@ -671,41 +671,41 @@ static int gather_frames_to_render_for_id(LibraryIDLinkCallbackData *cb_data)
  * Note that this follows all pointers to ID blocks, only filtering on ID type,
  * so it will pick up keys from pointers in custom properties as well.
  */
-static void gather_frames_to_render(bContext *C, OGLRender *oglrender)
+static void gather_frames_to_render(const bContext *C, OGLRender &oglrender)
 {
-  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(oglrender->scene);
+  const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(*oglrender.scene);
 
   /* Will be freed in screen_opengl_render_end(). */
-  oglrender->render_frames = BLI_BITMAP_NEW(
+  oglrender.render_frames = BLI_BITMAP_NEW(
       playback_range.end_frame - playback_range.start_frame + 1, "OGLRender::render_frames");
 
   /* The first frame should always be rendered, otherwise there is nothing to write to file. */
-  BLI_BITMAP_ENABLE(oglrender->render_frames, 0);
+  BLI_BITMAP_ENABLE(oglrender.render_frames, 0);
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
     ID *id = &ob->id;
 
     /* Gather the frames from the object animation data. */
-    AnimData *adt = BKE_animdata_from_id(id);
-    gather_frames_to_render_for_adt(oglrender, adt);
+    const AnimData *adt = BKE_animdata_from_id(id);
+    gather_frames_to_render_for_adt(&oglrender, adt);
 
     /* Gather the frames from linked data-blocks (materials, shape-keys, etc.). */
     BKE_library_foreach_ID_link(
-        nullptr, id, gather_frames_to_render_for_id, oglrender, IDWALK_RECURSE);
+        nullptr, id, gather_frames_to_render_for_id, &oglrender, IDWALK_RECURSE);
   }
   CTX_DATA_END;
 }
 
-static bool screen_opengl_render_init(bContext *C, wmOperator *op)
+static bool screen_opengl_render_init(bContext &C, wmOperator &op)
 {
   /* new render clears all callbacks */
   wmWindowManager *wm = CTX_wm_manager(C);
   wmWindow *win = CTX_wm_window(C);
   WorkSpace *workspace = CTX_wm_workspace(C);
 
-  const bool is_sequencer = RNA_boolean_get(op->ptr, "sequencer");
+  const bool is_sequencer = RNA_boolean_get(op.ptr, "sequencer");
 
-  Scene *scene = !is_sequencer ? CTX_data_scene(C) : CTX_data_sequencer_scene(C);
+  Scene *scene = !is_sequencer ? CTX_data_scene(&C) : CTX_data_sequencer_scene(&C);
   if (!scene) {
     return false;
   }
@@ -714,10 +714,10 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   GPUOffScreen *ofs;
   OGLRender *oglrender;
   int sizex, sizey;
-  bool is_view_context = RNA_boolean_get(op->ptr, "view_context");
-  const bool is_animation = RNA_boolean_get(op->ptr, "animation");
-  const bool is_render_keyed_only = RNA_boolean_get(op->ptr, "render_keyed_only");
-  const bool is_write_still = RNA_boolean_get(op->ptr, "write_still");
+  bool is_view_context = RNA_boolean_get(op.ptr, "view_context");
+  const bool is_animation = RNA_boolean_get(op.ptr, "animation");
+  const bool is_render_keyed_only = RNA_boolean_get(op.ptr, "render_keyed_only");
+  const bool is_write_still = RNA_boolean_get(op.ptr, "write_still");
   const eImageFormatDepth color_depth = is_animation ?
                                             eImageFormatDepth(scene->r.im_format.depth) :
                                             R_IMF_CHAN_DEPTH_32;
@@ -725,18 +725,18 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
 
   if (G.background) {
     BKE_report(
-        op->reports, RPT_ERROR, "Cannot use OpenGL render in background mode (no opengl context)");
+        op.reports, RPT_ERROR, "Cannot use OpenGL render in background mode (no opengl context)");
     return false;
   }
 
   /* only one render job at a time */
-  if (WM_jobs_has_running(wm, scene, WM_JOB_TYPE_RENDER)) {
+  if (WM_jobs_has_running(*wm, scene, WM_JOB_TYPE_RENDER)) {
     return false;
   }
 
   if (!is_animation && is_write_still && BKE_imtype_is_movie(scene->r.im_format.imtype)) {
     BKE_report(
-        op->reports, RPT_ERROR, "Cannot write a single file with an animation format selected");
+        op.reports, RPT_ERROR, "Cannot write a single file with an animation format selected");
     return false;
   }
 
@@ -746,21 +746,21 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   else {
     /* ensure we have a 3d view */
     if (!ED_view3d_context_activate(C)) {
-      RNA_boolean_set(op->ptr, "view_context", false);
+      RNA_boolean_set(op.ptr, "view_context", false);
       is_view_context = false;
     }
 
     if (!is_view_context && scene->camera == nullptr) {
-      BKE_report(op->reports, RPT_ERROR, "Scene has no camera");
+      BKE_report(op.reports, RPT_ERROR, "Scene has no camera");
       return false;
     }
   }
 
   /* stop all running jobs, except screen one. currently previews frustrate Render */
-  WM_jobs_kill_all_except(wm, CTX_wm_screen(C));
+  WM_jobs_kill_all_except(*wm, CTX_wm_screen(C));
 
   /* create offscreen buffer */
-  BKE_render_resolution(&scene->r, false, &sizex, &sizey);
+  BKE_render_resolution(scene->r, false, sizex, sizey);
 
   /* corrects render size with actual size, not every card supports non-power-of-two dimensions */
   DRW_gpu_context_enable(); /* Off-screen creation needs to be done in DRW context. */
@@ -774,38 +774,38 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   DRW_gpu_context_disable();
 
   if (!ofs) {
-    BKE_reportf(op->reports, RPT_ERROR, "Failed to create OpenGL off-screen buffer, %s", err_out);
+    BKE_reportf(op.reports, RPT_ERROR, "Failed to create OpenGL off-screen buffer, %s", err_out);
     CTX_wm_area_set(C, prev_area);
     CTX_wm_region_set(C, prev_region);
     return false;
   }
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(&C);
   ED_editors_flush_edits(bmain);
 
   /* allocate opengl render */
   oglrender = MEM_new<OGLRender>("OGLRender");
-  op->customdata = oglrender;
+  op.customdata = oglrender;
 
   oglrender->ofs = ofs;
   oglrender->sizex = sizex;
   oglrender->sizey = sizey;
-  oglrender->viewport = GPU_viewport_create();
-  oglrender->bmain = bmain;
+  oglrender->viewport = &GPU_viewport_create();
+  oglrender->bmain = &bmain;
   oglrender->scene = scene;
   oglrender->current_scene = scene;
   oglrender->workspace = workspace;
-  oglrender->view_layer = CTX_data_view_layer(C);
+  oglrender->view_layer = CTX_data_view_layer(&C);
   /* NOTE: The depsgraph is not only used to update scene for a new frames, but also to initialize
    * output video handles, which does need evaluated scene. */
-  oglrender->depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  oglrender->depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   oglrender->cfrao = scene->r.cfra;
 
   oglrender->write_still = is_write_still && !is_animation;
   oglrender->is_animation = is_animation;
   oglrender->color_depth = color_depth;
 
-  oglrender->views_len = BKE_scene_multiview_num_views_get(&scene->r);
+  oglrender->views_len = BKE_scene_multiview_num_views_get(scene->r);
 
   oglrender->is_sequencer = is_sequencer;
   if (is_sequencer) {
@@ -829,31 +829,31 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
     ED_view3d_datamask(*oglrender->bmain,
                        oglrender->scene,
                        oglrender->view_layer,
-                       oglrender->v3d,
-                       &oglrender->scene->customdata_mask_modal);
+                       *oglrender->v3d,
+                       oglrender->scene->customdata_mask_modal);
 
     /* apply immediately in case we're rendering from a script,
      * running notifiers again will overwrite */
-    CustomData_MeshMasks_update(&oglrender->scene->customdata_mask,
-                                &oglrender->scene->customdata_mask_modal);
+    CustomData_MeshMasks_update(oglrender->scene->customdata_mask,
+                                oglrender->scene->customdata_mask_modal);
   }
 
   /* create render */
-  oglrender->re = RE_NewSceneRender(scene);
+  oglrender->re = RE_NewSceneRender(*scene);
 
   /* create image and image user */
-  oglrender->ima = BKE_image_ensure_viewer(oglrender->bmain, IMA_TYPE_R_RESULT, "Render Result");
+  oglrender->ima = BKE_image_ensure_viewer(*oglrender->bmain, IMA_TYPE_R_RESULT, "Render Result");
   BKE_image_signal(oglrender->bmain, oglrender->ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(oglrender->scene, oglrender->ima, true);
+  BKE_image_backup_render(*oglrender->scene, *oglrender->ima, true);
 
   oglrender->iuser.scene = scene;
 
   /* create render result */
   RE_InitState(
-      oglrender->re, nullptr, &scene->r, &scene->view_layers, nullptr, sizex, sizey, nullptr);
+      *oglrender->re, nullptr, scene->r, scene->view_layers, nullptr, sizex, sizey, nullptr);
 
   /* create render views */
-  screen_opengl_views_setup(oglrender);
+  screen_opengl_views_setup(*oglrender);
 
   /* wm vars */
   oglrender->wm = wm;
@@ -861,7 +861,7 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
 
   if (is_animation) {
     if (is_render_keyed_only) {
-      gather_frames_to_render(C, oglrender);
+      gather_frames_to_render(&C, *oglrender);
     }
 
     if (BKE_imtype_is_movie(scene->r.im_format.imtype)) {
@@ -878,14 +878,14 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   return true;
 }
 
-static void screen_opengl_render_end(OGLRender *oglrender)
+static void screen_opengl_render_end(OGLRender &oglrender)
 {
   /* Ensure we don't call this both from the job and operator callbacks. */
-  if (oglrender->ended) {
+  if (oglrender.ended) {
     return;
   }
 
-  if (oglrender->task_pool) {
+  if (oglrender.task_pool) {
     /* Trickery part for movie output:
      *
      * We MUST write frames in an exact order, so we only let background
@@ -895,142 +895,142 @@ static void screen_opengl_render_end(OGLRender *oglrender)
      * After this loop is done work_and_wait() will have nothing to do,
      * so we don't run into wrong order of frames written to the stream.
      */
-    if (BKE_imtype_is_movie(oglrender->scene->r.im_format.imtype)) {
-      std::unique_lock lock(oglrender->task_mutex);
-      while (oglrender->num_scheduled_frames > 0) {
-        oglrender->task_condition.wait(lock);
+    if (BKE_imtype_is_movie(oglrender.scene->r.im_format.imtype)) {
+      std::unique_lock lock(oglrender.task_mutex);
+      while (oglrender.num_scheduled_frames > 0) {
+        oglrender.task_condition.wait(lock);
       }
     }
 
-    BLI_task_pool_work_and_wait(oglrender->task_pool);
-    BLI_task_pool_free(oglrender->task_pool);
-    oglrender->task_pool = nullptr;
+    BLI_task_pool_work_and_wait(*oglrender.task_pool);
+    BLI_task_pool_free(oglrender.task_pool);
+    oglrender.task_pool = nullptr;
   }
 
-  MEM_SAFE_DELETE(oglrender->render_frames);
+  MEM_SAFE_DELETE(oglrender.render_frames);
 
-  if (!oglrender->movie_writers.is_empty()) {
-    if (BKE_imtype_is_movie(oglrender->scene->r.im_format.imtype)) {
-      for (MovieWriter *writer : oglrender->movie_writers) {
+  if (!oglrender.movie_writers.is_empty()) {
+    if (BKE_imtype_is_movie(oglrender.scene->r.im_format.imtype)) {
+      for (MovieWriter *writer : oglrender.movie_writers) {
         MOV_write_end(writer);
       }
     }
-    oglrender->movie_writers.clear_and_shrink();
+    oglrender.movie_writers.clear_and_shrink();
   }
 
-  if (oglrender->ofs || oglrender->viewport) {
+  if (oglrender.ofs || oglrender.viewport) {
     DRW_gpu_context_enable();
-    GPU_offscreen_free(oglrender->ofs);
-    GPU_viewport_free(oglrender->viewport);
+    GPU_offscreen_free(*oglrender.ofs);
+    GPU_viewport_free(*oglrender.viewport);
     DRW_gpu_context_disable();
 
-    oglrender->ofs = nullptr;
-    oglrender->viewport = nullptr;
+    oglrender.ofs = nullptr;
+    oglrender.viewport = nullptr;
   }
 
-  MEM_SAFE_DELETE(oglrender->seq_data.ibufs_arr);
+  MEM_SAFE_DELETE(oglrender.seq_data.ibufs_arr);
 
-  oglrender->scene->customdata_mask_modal = CustomData_MeshMasks{};
+  oglrender.scene->customdata_mask_modal = CustomData_MeshMasks{};
 
-  if (oglrender->audio_recording) {
-    BKE_sound_end_scene_audio_recording(oglrender->depsgraph);
-    oglrender->audio_recording.reset();
+  if (oglrender.audio_recording) {
+    BKE_sound_end_scene_audio_recording(oglrender.depsgraph);
+    oglrender.audio_recording.reset();
   }
 
-  if (oglrender->wm_job) { /* exec will not have a job */
-    Depsgraph *depsgraph = oglrender->depsgraph;
-    oglrender->scene->r.cfra = oglrender->cfrao;
+  if (oglrender.wm_job) { /* exec will not have a job */
+    Depsgraph *depsgraph = oglrender.depsgraph;
+    oglrender.scene->r.cfra = oglrender.cfrao;
     BKE_scene_graph_update_for_newframe(depsgraph);
   }
-  else if (oglrender->win) {
-    WM_cursor_modal_restore(oglrender->win);
+  else if (oglrender.win) {
+    WM_cursor_modal_restore(oglrender.win);
   }
 
-  WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, oglrender->scene);
+  WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, oglrender.scene);
   G.is_rendering = false;
-  oglrender->ended = true;
+  oglrender.ended = true;
 }
 
 static void screen_opengl_render_cancel(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  OGLRender *oglrender = static_cast<OGLRender *>(op->customdata);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  OGLRender &oglrender = *static_cast<OGLRender *>(op->customdata);
 
-  if (oglrender->is_animation) {
-    WM_jobs_kill_type(wm, oglrender->scene, WM_JOB_TYPE_RENDER);
+  if (oglrender.is_animation) {
+    WM_jobs_kill_type(*wm, oglrender.scene, WM_JOB_TYPE_RENDER);
   }
 
   screen_opengl_render_end(oglrender);
-  MEM_delete(oglrender);
+  MEM_delete(&oglrender);
 }
 
 /* share between invoke and exec */
-static bool screen_opengl_render_anim_init(wmOperator *op)
+static bool screen_opengl_render_anim_init(wmOperator &op)
 {
   /* initialize animation */
-  OGLRender *oglrender = static_cast<OGLRender *>(op->customdata);
-  Scene *scene = oglrender->scene;
+  OGLRender &oglrender = *static_cast<OGLRender *>(op.customdata);
+  Scene *scene = oglrender.scene;
 
   if (!(scene->r.mode & R_SAVE_OUTPUT)) {
-    BKE_report(op->reports, RPT_ERROR, "Render output disabled in Output properties");
+    BKE_report(op.reports, RPT_ERROR, "Render output disabled in Output properties");
     return false;
   }
 
   ImageFormatData image_format;
-  BKE_image_format_init_for_write(&image_format, scene, nullptr, true);
+  BKE_image_format_init_for_write(image_format, scene, nullptr, true);
 
-  oglrender->totvideos = BKE_scene_multiview_num_videos_get(&scene->r, &image_format);
-  oglrender->reports = op->reports;
+  oglrender.totvideos = BKE_scene_multiview_num_videos_get(scene->r, image_format);
+  oglrender.reports = op.reports;
 
   if (BKE_imtype_is_movie(image_format.imtype)) {
     if (scene->r.ffcodecdata.audio_codec_id_get() != FFMPEG_CODEC_ID_NONE) {
-      oglrender->audio_recording = BKE_sound_recording_ensure(
-          DEG_get_evaluated_scene(oglrender->depsgraph));
+      oglrender.audio_recording = BKE_sound_recording_ensure(
+          *DEG_get_evaluated_scene(oglrender.depsgraph));
     }
 
     size_t width, height;
     int i;
 
     BKE_scene_multiview_videos_dimensions_get(
-        &scene->r, &image_format, oglrender->sizex, oglrender->sizey, &width, &height);
-    oglrender->movie_writers.reserve(oglrender->totvideos);
+        scene->r, image_format, oglrender.sizex, oglrender.sizey, width, height);
+    oglrender.movie_writers.reserve(oglrender.totvideos);
 
     const bool is_multiview_name = ((scene->r.scemode & R_MULTIVIEW) != 0 &&
                                     (image_format.views_format == R_IMF_VIEWS_INDIVIDUAL));
 
-    for (i = 0; i < oglrender->totvideos; i++) {
-      Scene *scene_eval = DEG_get_evaluated_scene(oglrender->depsgraph);
+    for (i = 0; i < oglrender.totvideos; i++) {
+      const Scene *scene_eval = DEG_get_evaluated_scene(oglrender.depsgraph);
       const char *suffix = is_multiview_name ?
-                               BKE_scene_multiview_view_id_suffix_get(&scene->r, i) :
+                               BKE_scene_multiview_view_id_suffix_get(scene->r, i) :
                                "";
       MovieWriter *writer = BKE_blender_project_read_callback(
-          oglrender->bmain, [&](const bke::BlenderProject *project) {
+          oglrender.bmain, [&](const bke::BlenderProject *project) {
             return MOV_write_begin(scene_eval,
                                    project,
-                                   &scene->r,
-                                   &image_format,
+                                   scene->r,
+                                   image_format,
                                    width,
                                    height,
-                                   oglrender->reports,
+                                   oglrender.reports,
                                    PRVRANGEON != 0,
                                    suffix);
           });
       if (writer == nullptr) {
-        BKE_image_format_free(&image_format);
+        BKE_image_format_free(image_format);
         screen_opengl_render_end(oglrender);
-        MEM_delete(oglrender);
+        MEM_delete(&oglrender);
         return false;
       }
-      oglrender->movie_writers.append(writer);
+      oglrender.movie_writers.append(writer);
     }
   }
 
-  BKE_image_format_free(&image_format);
+  BKE_image_format_free(image_format);
 
   G.is_rendering = true;
-  oglrender->cfrao = scene->r.cfra;
+  oglrender.cfrao = scene->r.cfra;
   const int playback_start = scene->playback_start();
-  oglrender->nfra = playback_start;
+  oglrender.nfra = playback_start;
   scene->r.cfra = playback_start;
 
   return true;
@@ -1043,28 +1043,28 @@ struct WriteTaskData {
 };
 
 static void write_result(const bke::BlenderProject *project,
-                         TaskPool *__restrict pool,
-                         WriteTaskData *task_data)
+                         TaskPool &pool,
+                         WriteTaskData &task_data)
 {
-  OGLRender *oglrender = static_cast<OGLRender *>(BLI_task_pool_user_data(pool));
-  Scene *scene = &task_data->tmp_scene;
-  RenderResult *rr = task_data->rr;
+  OGLRender &oglrender = *static_cast<OGLRender *>(BLI_task_pool_user_data(pool));
+  Scene *scene = &task_data.tmp_scene;
+  RenderResult *rr = task_data.rr;
   const bool is_movie = BKE_imtype_is_movie(scene->r.im_format.imtype);
   const int cfra = scene->r.cfra;
   bool ok;
   /* Don't attempt to write if we've got an error. */
-  if (!oglrender->pool_ok) {
+  if (!oglrender.pool_ok) {
     RE_FreeRenderResult(rr);
-    std::scoped_lock lock(oglrender->task_mutex);
-    oglrender->num_scheduled_frames--;
-    oglrender->task_condition.notify_all();
+    std::scoped_lock lock(oglrender.task_mutex);
+    oglrender.num_scheduled_frames--;
+    oglrender.task_condition.notify_all();
     return;
   }
   /* Construct local thread0safe copy of reports structure which we can
    * safely pass to the underlying functions.
    */
   ReportList reports;
-  BKE_reports_init(&reports, oglrender->reports->flag & ~RPT_PRINT);
+  BKE_reports_init(&reports, oglrender.reports->flag & ~RPT_PRINT);
   /* Do actual save logic here, depending on the file format.
    *
    * NOTE: We have to construct temporary scene with proper scene->r.cfra.
@@ -1075,10 +1075,10 @@ static void write_result(const bke::BlenderProject *project,
     ok = RE_WriteRenderViewsMovie(&reports,
                                   rr,
                                   project,
-                                  scene,
-                                  &scene->r,
-                                  oglrender->movie_writers.data(),
-                                  oglrender->totvideos,
+                                  *scene,
+                                  scene->r,
+                                  oglrender.movie_writers.data(),
+                                  oglrender.totvideos,
                                   PRVRANGEON != 0);
   }
   else {
@@ -1090,14 +1090,14 @@ static void write_result(const bke::BlenderProject *project,
     BKE_add_template_variables_general(template_variables, &scene->id, project);
     BKE_add_template_variables_for_render_path(template_variables, *scene);
 
-    const char *relbase = BKE_main_blendfile_path(oglrender->bmain);
+    const char *relbase = BKE_main_blendfile_path(oglrender.bmain);
     const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
         filepath,
         scene->r.pic,
         relbase,
         &template_variables,
         cfra,
-        &scene->r.im_format,
+        scene->r.im_format,
         (scene->r.scemode & R_EXTENSION) != 0,
         true,
         nullptr);
@@ -1108,7 +1108,7 @@ static void write_result(const bke::BlenderProject *project,
     }
     else {
       BKE_render_result_stamp_info(scene, scene->camera, rr, false);
-      ok = BKE_image_render_write(nullptr, rr, scene, true, filepath);
+      ok = BKE_image_render_write(nullptr, rr, *scene, true, filepath);
     }
 
     if (!ok) {
@@ -1117,21 +1117,21 @@ static void write_result(const bke::BlenderProject *project,
   }
   if (reports.list.first() != nullptr) {
     /* TODO: Should rather use new #BKE_reports_move_to_reports ? */
-    std::unique_lock lock(oglrender->reports_mutex);
-    for (Report *report = reports.list.first(); report != nullptr; report = report->next) {
-      BKE_report(oglrender->reports, static_cast<eReportType>(report->type), report->message);
+    std::unique_lock lock(oglrender.reports_mutex);
+    for (const Report *report = reports.list.first(); report != nullptr; report = report->next) {
+      BKE_report(oglrender.reports, static_cast<eReportType>(report->type), report->message);
     }
   }
   BKE_reports_free(&reports);
   if (!ok) {
-    oglrender->pool_ok = false;
+    oglrender.pool_ok = false;
   }
   RE_FreeRenderResult(rr);
 
   {
-    std::unique_lock lock(oglrender->task_mutex);
-    oglrender->num_scheduled_frames--;
-    oglrender->task_condition.notify_all();
+    std::unique_lock lock(oglrender.task_mutex);
+    oglrender.num_scheduled_frames--;
+    oglrender.task_condition.notify_all();
   }
 }
 
@@ -1143,116 +1143,114 @@ static void write_result_func(TaskPool *__restrict pool, void *task_data_v)
   WriteTaskData *task_data = static_cast<WriteTaskData *>(task_data_v);
   threading::isolate_task([&] {
     BKE_blender_project_read_callback(task_data->bmain, [&](const bke::BlenderProject *project) {
-      write_result(project, pool, task_data);
+      write_result(project, *pool, *task_data);
     });
   });
 }
 
-static bool schedule_write_result(OGLRender *oglrender, RenderResult *rr)
+static bool schedule_write_result(OGLRender &oglrender, RenderResult &rr)
 {
-  if (!oglrender->pool_ok) {
-    RE_FreeRenderResult(rr);
+  if (!oglrender.pool_ok) {
+    RE_FreeRenderResult(&rr);
     return false;
   }
-  Scene *scene = oglrender->scene;
-  WriteTaskData *task_data = MEM_new<WriteTaskData>("write task data");
-  task_data->bmain = oglrender->bmain;
-  task_data->rr = rr;
-  task_data->tmp_scene = dna::shallow_copy(*scene);
+  const Scene &scene = *oglrender.scene;
+  WriteTaskData &task_data = *MEM_new<WriteTaskData>("write task data");
+  task_data.bmain = oglrender.bmain;
+  task_data.rr = &rr;
+  task_data.tmp_scene = dna::shallow_copy(scene);
   {
-    std::unique_lock lock(oglrender->task_mutex);
-    oglrender->num_scheduled_frames++;
-    if (oglrender->num_scheduled_frames > MAX_SCHEDULED_FRAMES) {
-      oglrender->task_condition.wait(lock);
+    std::unique_lock lock(oglrender.task_mutex);
+    oglrender.num_scheduled_frames++;
+    if (oglrender.num_scheduled_frames > MAX_SCHEDULED_FRAMES) {
+      oglrender.task_condition.wait(lock);
     }
   }
-  BLI_task_pool_push(oglrender->task_pool, write_result_func, task_data, true, nullptr);
+  BLI_task_pool_push(*oglrender.task_pool, write_result_func, &task_data, true, nullptr);
   return true;
 }
 
-static void screen_opengl_render_update_for_frame(OGLRender *oglrender, Depsgraph *depsgraph)
+static void screen_opengl_render_update_for_frame(OGLRender &oglrender, Depsgraph *depsgraph)
 {
-  if (!oglrender->audio_recording) {
+  if (!oglrender.audio_recording) {
     BKE_scene_graph_update_for_newframe(depsgraph);
     return;
   }
   /* The movie writer applies recorded audio state and reads audio on another thread. Evaluating
    * and recording the frame writes framed audio values that it reads. */
-  std::unique_lock lock = BKE_sound_recording_lock(*oglrender->audio_recording);
+  std::unique_lock lock = BKE_sound_recording_lock(*oglrender.audio_recording);
   BKE_scene_graph_update_for_newframe(depsgraph);
   BKE_sound_record_scene_audio_animation(depsgraph);
 }
 
 static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
-                                           OGLRender *oglrender)
+                                           OGLRender &oglrender)
 {
-  Scene *scene = oglrender->scene;
-  Depsgraph *depsgraph = oglrender->depsgraph;
+  Scene &scene = *oglrender.scene;
+  Depsgraph *depsgraph = oglrender.depsgraph;
   char filepath[FILE_MAX];
   bool ok = false;
-  const bool view_context = (oglrender->v3d != nullptr);
+  const bool view_context = (oglrender.v3d != nullptr);
   bool is_movie;
-  RenderResult *rr;
+  const RenderResult *rr;
 
   /* go to next frame */
-  if (scene->r.cfra < oglrender->nfra) {
-    scene->r.cfra++;
+  if (scene.r.cfra < oglrender.nfra) {
+    scene.r.cfra++;
   }
-  while (scene->r.cfra < oglrender->nfra) {
+  while (scene.r.cfra < oglrender.nfra) {
     screen_opengl_render_update_for_frame(oglrender, depsgraph);
-    scene->r.cfra++;
+    scene.r.cfra++;
   }
 
-  is_movie = BKE_imtype_is_movie(scene->r.im_format.imtype);
+  is_movie = BKE_imtype_is_movie(scene.r.im_format.imtype);
 
   if (!is_movie) {
     path_templates::VariableMap template_variables;
-    BKE_add_template_variables_general(template_variables, &scene->id, project);
-    BKE_add_template_variables_for_render_path(template_variables, *scene);
+    BKE_add_template_variables_general(template_variables, &scene.id, project);
+    BKE_add_template_variables_for_render_path(template_variables, scene);
 
-    const char *relbase = BKE_main_blendfile_path(oglrender->bmain);
+    const char *relbase = BKE_main_blendfile_path(oglrender.bmain);
     const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
         filepath,
-        scene->r.pic,
+        scene.r.pic,
         relbase,
         &template_variables,
-        scene->r.cfra,
-        &scene->r.im_format,
-        (scene->r.scemode & R_EXTENSION) != 0,
+        scene.r.cfra,
+        scene.r.im_format,
+        (scene.r.scemode & R_EXTENSION) != 0,
         true,
         nullptr);
 
     if (!errors.is_empty()) {
-      std::unique_lock lock(oglrender->reports_mutex);
-      BKE_report_path_template_errors(oglrender->reports, RPT_ERROR, scene->r.pic, errors);
+      std::unique_lock lock(oglrender.reports_mutex);
+      BKE_report_path_template_errors(oglrender.reports, RPT_ERROR, scene.r.pic, errors);
       ok = false;
     }
-    else if ((scene->r.mode & R_NO_OVERWRITE) && BLI_exists(filepath)) {
+    else if ((scene.r.mode & R_NO_OVERWRITE) && BLI_exists(filepath)) {
       {
-        std::unique_lock lock(oglrender->reports_mutex);
-        BKE_reportf(oglrender->reports, RPT_INFO, "Skipping existing frame \"%s\"", filepath);
+        std::unique_lock lock(oglrender.reports_mutex);
+        BKE_reportf(oglrender.reports, RPT_INFO, "Skipping existing frame \"%s\"", filepath);
       }
       ok = true;
       goto finally;
     }
   }
 
-  if (!oglrender->wm_job && oglrender->win) {
+  if (!oglrender.wm_job && oglrender.win) {
     /* When doing blocking animation render without a job from a Python script, show time cursor so
      * Blender doesn't appear frozen. */
-    WM_cursor_time(oglrender->win, scene->r.cfra);
+    WM_cursor_time(*oglrender.win, scene.r.cfra);
   }
 
   screen_opengl_render_update_for_frame(oglrender, depsgraph);
 
   if (view_context) {
-    if (oglrender->rv3d->persp == RV3D_CAMOB && oglrender->v3d->camera &&
-        oglrender->v3d->scenelock)
-    {
+    if (oglrender.rv3d->persp == RV3D_CAMOB && oglrender.v3d->camera && oglrender.v3d->scenelock) {
       /* since BKE_scene_graph_update_for_newframe() is used rather
        * then ED_update_for_newframe() the camera needs to be set */
       if (BKE_scene_camera_switch_update(scene)) {
-        oglrender->v3d->camera = scene->camera;
+        oglrender.v3d->camera = scene.camera;
       }
     }
   }
@@ -1260,18 +1258,18 @@ static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
     BKE_scene_camera_switch_update(scene);
   }
 
-  if (oglrender->render_frames == nullptr ||
-      BLI_BITMAP_TEST_BOOL(oglrender->render_frames, scene->r.cfra - scene->playback_start()))
+  if (oglrender.render_frames == nullptr ||
+      BLI_BITMAP_TEST_BOOL(oglrender.render_frames, scene.r.cfra - scene.playback_start()))
   {
     /* render into offscreen buffer */
     screen_opengl_render_apply(project, oglrender);
   }
 
   /* save to disk */
-  rr = RE_AcquireResultRead(oglrender->re);
+  rr = RE_AcquireResultRead(oglrender.re);
   {
-    RenderResult *new_rr = RE_DuplicateRenderResult(rr);
-    RE_ReleaseResult(oglrender->re);
+    RenderResult &new_rr = RE_DuplicateRenderResult(*rr);
+    RE_ReleaseResult(oglrender.re);
 
     ok = schedule_write_result(oglrender, new_rr);
   }
@@ -1279,10 +1277,10 @@ static bool screen_opengl_render_anim_step(const bke::BlenderProject *project,
 finally: /* Step the frame and bail early if needed */
 
   /* go to next frame */
-  oglrender->nfra += scene->r.frame_step;
+  oglrender.nfra += scene.r.frame_step;
 
   /* stop at the end or on error */
-  if (scene->r.cfra >= scene->playback_end() || !ok) {
+  if (scene.r.cfra >= scene.playback_end() || !ok) {
     return false;
   }
 
@@ -1293,23 +1291,23 @@ static wmOperatorStatus screen_opengl_render_modal(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  OGLRender *oglrender = static_cast<OGLRender *>(op->customdata);
+  OGLRender &oglrender = *static_cast<OGLRender *>(op->customdata);
 
   /* Still render completes immediately, but still modal to show some feedback
    * in case render initialization takes a while. */
-  if (!oglrender->is_animation) {
+  if (!oglrender.is_animation) {
     BKE_blender_project_read_callback(CTX_data_main(C), [&](const bke::BlenderProject *project) {
       screen_opengl_render_apply(project, oglrender);
     });
     screen_opengl_render_end(oglrender);
-    MEM_delete(oglrender);
+    MEM_delete(&oglrender);
     return OPERATOR_FINISHED;
   }
 
   /* no running blender, remove handler and pass through */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), oglrender->scene, WM_JOB_TYPE_RENDER)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), oglrender.scene, WM_JOB_TYPE_RENDER)) {
     screen_opengl_render_end(oglrender);
-    MEM_delete(oglrender);
+    MEM_delete(&oglrender);
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -1317,10 +1315,10 @@ static wmOperatorStatus screen_opengl_render_modal(bContext *C,
   return (event->type == EVT_ESCKEY) ? OPERATOR_RUNNING_MODAL : OPERATOR_PASS_THROUGH;
 }
 
-static void opengl_render_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void opengl_render_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  OGLRender *oglrender = static_cast<OGLRender *>(customdata);
-  Scene *scene = oglrender->scene;
+  OGLRender &oglrender = *static_cast<OGLRender *>(customdata);
+  const Scene &scene = *oglrender.scene;
 
   bool canceled = false;
   bool finished = false;
@@ -1328,37 +1326,37 @@ static void opengl_render_startjob(void *customdata, wmJobWorkerStatus *worker_s
 
   while (!finished && !canceled) {
     /* Render while blocking main thread, since we use 3D viewport resources. */
-    WM_job_main_thread_lock_acquire(oglrender->wm_job);
+    WM_job_main_thread_lock_acquire(*oglrender.wm_job);
 
-    if (worker_status->stop || G.is_break) {
+    if (worker_status.stop || G.is_break) {
       canceled = true;
     }
     else {
-      BKE_blender_project_read_callback(oglrender->bmain, [&](const bke::BlenderProject *project) {
+      BKE_blender_project_read_callback(oglrender.bmain, [&](const bke::BlenderProject *project) {
         finished = !screen_opengl_render_anim_step(project, oglrender);
       });
-      worker_status->progress = float(scene->r.cfra - playback_range.start_frame + 1) /
-                                float(playback_range.end_frame - playback_range.start_frame + 1);
-      worker_status->do_update = true;
+      worker_status.progress = float(scene.r.cfra - playback_range.start_frame + 1) /
+                               float(playback_range.end_frame - playback_range.start_frame + 1);
+      worker_status.do_update = true;
     }
 
-    WM_job_main_thread_lock_release(oglrender->wm_job);
+    WM_job_main_thread_lock_release(*oglrender.wm_job);
 
-    if (worker_status->stop || G.is_break) {
+    if (worker_status.stop || G.is_break) {
       canceled = true;
     }
   }
 
   if (canceled) {
     /* Cancel task pool writing images asynchronously. */
-    oglrender->pool_ok = false;
+    oglrender.pool_ok = false;
   }
 }
 
 static void opengl_render_freejob(void *customdata)
 {
   /* End the render here, as the modal handler might be called with the window out of focus. */
-  OGLRender *oglrender = static_cast<OGLRender *>(customdata);
+  OGLRender &oglrender = *static_cast<OGLRender *>(customdata);
   screen_opengl_render_end(oglrender);
 }
 
@@ -1368,39 +1366,39 @@ static wmOperatorStatus screen_opengl_render_invoke(bContext *C,
 {
   const bool anim = RNA_boolean_get(op->ptr, "animation");
 
-  if (!screen_opengl_render_init(C, op)) {
+  if (!screen_opengl_render_init(*C, *op)) {
     return OPERATOR_CANCELLED;
   }
 
   if (anim) {
-    if (!screen_opengl_render_anim_init(op)) {
+    if (!screen_opengl_render_anim_init(*op)) {
       return OPERATOR_CANCELLED;
     }
   }
 
-  OGLRender *oglrender = static_cast<OGLRender *>(op->customdata);
+  OGLRender &oglrender = *static_cast<OGLRender *>(op->customdata);
   render_view_open(C, event->xy[0], event->xy[1], op->reports);
 
   /* View may be changed above #USER_RENDER_DISPLAY_WINDOW. */
-  oglrender->win = CTX_wm_window(C);
+  oglrender.win = CTX_wm_window(*C);
 
   /* Setup animation job. */
   if (anim) {
     G.is_break = false;
 
-    wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                                CTX_wm_window(C),
-                                oglrender->scene,
+    wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                                CTX_wm_window(*C),
+                                oglrender.scene,
                                 "Rendering viewport...",
                                 WM_JOB_EXCL_RENDER | WM_JOB_PRIORITY | WM_JOB_PROGRESS,
                                 WM_JOB_TYPE_RENDER);
 
-    oglrender->wm_job = wm_job;
+    oglrender.wm_job = &wm_job;
 
-    WM_jobs_customdata_set(wm_job, oglrender, opengl_render_freejob);
+    WM_jobs_customdata_set(wm_job, &oglrender, opengl_render_freejob);
     WM_jobs_timer(wm_job, 0.01f, NC_SCENE | ND_RENDER_RESULT, 0);
     WM_jobs_callbacks(wm_job, opengl_render_startjob, nullptr, nullptr, nullptr);
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(*C), wm_job);
   }
 
   WM_event_add_modal_handler(C, op);
@@ -1411,27 +1409,27 @@ static wmOperatorStatus screen_opengl_render_invoke(bContext *C,
 /* executes blocking render */
 static wmOperatorStatus screen_opengl_render_exec(bContext *C, wmOperator *op)
 {
-  if (!screen_opengl_render_init(C, op)) {
+  if (!screen_opengl_render_init(*C, *op)) {
     return OPERATOR_CANCELLED;
   }
 
   const Main *bmain = CTX_data_main(C);
 
-  OGLRender *oglrender = static_cast<OGLRender *>(op->customdata);
+  OGLRender &oglrender = *static_cast<OGLRender *>(op->customdata);
 
-  if (!oglrender->is_animation) { /* same as invoke */
+  if (!oglrender.is_animation) { /* same as invoke */
     BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
       screen_opengl_render_apply(project, oglrender);
     });
     screen_opengl_render_end(oglrender);
-    MEM_delete(oglrender);
+    MEM_delete(&oglrender);
 
     return OPERATOR_FINISHED;
   }
 
   bool ret = true;
 
-  if (!screen_opengl_render_anim_init(op)) {
+  if (!screen_opengl_render_anim_init(*op)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1442,13 +1440,13 @@ static wmOperatorStatus screen_opengl_render_exec(bContext *C, wmOperator *op)
   });
 
   screen_opengl_render_end(oglrender);
-  MEM_delete(oglrender);
+  MEM_delete(&oglrender);
 
   return OPERATOR_FINISHED;
 }
 
 static std::string screen_opengl_render_get_description(bContext * /*C*/,
-                                                        wmOperatorType * /*ot*/,
+                                                        wmOperatorType & /*ot*/,
                                                         PointerRNA *ptr)
 {
   if (!RNA_boolean_get(ptr, "animation")) {

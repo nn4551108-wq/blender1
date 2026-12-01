@@ -2978,14 +2978,14 @@ void BLI_space_transform_from_matrices(SpaceTransform *data,
   invert_m4_m4(data->target2local, data->local2target);
 }
 
-void BLI_space_transform_global_from_matrices(SpaceTransform *data,
+void BLI_space_transform_global_from_matrices(SpaceTransform &data,
                                               const float local[4][4],
                                               const float target[4][4])
 {
   float ilocal[4][4];
   invert_m4_m4(ilocal, local);
-  mul_m4_m4m4(data->local2target, target, ilocal);
-  invert_m4_m4(data->target2local, data->local2target);
+  mul_m4_m4m4(data.local2target, target, ilocal);
+  invert_m4_m4(data.target2local, data.local2target);
 }
 
 void BLI_space_transform_apply(const SpaceTransform *data, float co[3])
@@ -3004,9 +3004,9 @@ void BLI_space_transform_apply_normal(const SpaceTransform *data, float no[3])
   normalize_v3(no);
 }
 
-void BLI_space_transform_invert_normal(const SpaceTransform *data, float no[3])
+void BLI_space_transform_invert_normal(const SpaceTransform &data, float no[3])
 {
-  mul_transposed_mat3_m4_v3(data->local2target, no);
+  mul_transposed_mat3_m4_v3(data.local2target, no);
   normalize_v3(no);
 }
 

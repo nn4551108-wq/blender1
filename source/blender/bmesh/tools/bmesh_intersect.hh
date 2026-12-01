@@ -24,7 +24,7 @@ namespace blender {
  */
 bool BM_mesh_intersect(BMesh *bm,
                        Span<std::array<BMLoop *, 3>> looptris,
-                       int (*test_fn)(BMFace *f, void *user_data),
+                       int (*test_fn)(const BMFace *f, const void *user_data),
                        void *user_data,
                        bool use_self,
                        bool use_separate,

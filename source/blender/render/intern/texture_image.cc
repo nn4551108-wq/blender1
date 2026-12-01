@@ -36,39 +36,39 @@
 
 namespace blender {
 
-static void boxsample(ImBuf *ibuf,
+static void boxsample(const ImBuf &ibuf,
                       float minx,
                       float miny,
                       float maxx,
                       float maxy,
-                      TexResult *texres,
+                      TexResult &texres,
                       const short imaprepeat,
                       const short imapextend);
 
 /* *********** IMAGEWRAPPING ****************** */
 
 /* x and y have to be checked for image size */
-static void ibuf_get_color(float col[4], const ImBuf *ibuf, int x, int y)
+static void ibuf_get_color(float col[4], const ImBuf &ibuf, int x, int y)
 {
-  const int64_t ofs = int64_t(y) * ibuf->x + x;
+  const int64_t ofs = int64_t(y) * ibuf.x + x;
 
-  if (ibuf->float_data()) {
-    if (ibuf->channels == 4) {
-      const float *fp = ibuf->float_data() + 4 * ofs;
+  if (ibuf.float_data()) {
+    if (ibuf.channels == 4) {
+      const float *fp = ibuf.float_data() + 4 * ofs;
       copy_v4_v4(col, fp);
     }
-    else if (ibuf->channels == 3) {
-      const float *fp = ibuf->float_data() + 3 * ofs;
+    else if (ibuf.channels == 3) {
+      const float *fp = ibuf.float_data() + 3 * ofs;
       copy_v3_v3(col, fp);
       col[3] = 1.0f;
     }
     else {
-      const float *fp = ibuf->float_data() + ofs;
-      col[0] = col[1] = col[2] = col[3] = *fp;
+      const float &fp = ibuf.float_data()[ofs];
+      col[0] = col[1] = col[2] = col[3] = fp;
     }
   }
   else {
-    const uchar *rect = ibuf->byte_data() + 4 * ofs;
+    const uchar *rect = ibuf.byte_data() + 4 * ofs;
 
     col[0] = float(rect[0]) * (1.0f / 255.0f);
     col[1] = float(rect[1]) * (1.0f / 255.0f);
@@ -103,7 +103,7 @@ int imagewrap(Tex *tex,
   }
 
   /* hack for icon render */
-  if (skip_load_image && !BKE_image_has_loaded_ibuf(ima)) {
+  if (skip_load_image && !BKE_image_has_loaded_ibuf(*ima)) {
     return retval;
   }
 
@@ -115,7 +115,7 @@ int imagewrap(Tex *tex,
     iuser = &local_iuser;
 
     float new_uv[2];
-    iuser->tile = BKE_image_get_tile_from_pos(ima, texvec, new_uv, nullptr);
+    iuser->tile = BKE_image_get_tile_from_pos(*ima, texvec, new_uv, nullptr);
     fx = new_uv[0];
     fy = new_uv[1];
   }
@@ -248,17 +248,17 @@ int imagewrap(Tex *tex,
       fx -= float(xi - x) / float(ibuf->x);
       fy -= float(yi - y) / float(ibuf->y);
     }
-    boxsample(ibuf,
+    boxsample(*ibuf,
               fx - filterx,
               fy - filtery,
               fx + filterx,
               fy + filtery,
-              texres,
+              *texres,
               (tex->extend == TEX_REPEAT),
               (tex->extend == TEX_EXTEND));
   }
   else { /* no filtering */
-    ibuf_get_color(texres->trgba, ibuf, x, y);
+    ibuf_get_color(texres->trgba, *ibuf, x, y);
   }
 
   if (texres->talpha) {
@@ -294,12 +294,12 @@ int imagewrap(Tex *tex,
   return retval;
 }
 
-static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
+static void clipx_rctf_swap(rctf *stack, short &count, float x1, float x2)
 {
   rctf *rf, *newrct;
   short a;
 
-  a = *count;
+  a = count;
   rf = stack;
   for (; a > 0; a--) {
     if (rf->xmin < x1) {
@@ -309,8 +309,8 @@ static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
       }
       else {
         rf->xmax = std::min(rf->xmax, x2);
-        newrct = stack + *count;
-        (*count)++;
+        newrct = stack + count;
+        (count)++;
 
         newrct->xmax = x2;
         newrct->xmin = rf->xmin + (x2 - x1);
@@ -318,7 +318,7 @@ static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
         newrct->ymax = rf->ymax;
 
         if (newrct->xmin == newrct->xmax) {
-          (*count)--;
+          (count)--;
         }
 
         rf->xmin = x1;
@@ -331,8 +331,8 @@ static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
       }
       else {
         rf->xmin = std::max(rf->xmin, x1);
-        newrct = stack + *count;
-        (*count)++;
+        newrct = stack + count;
+        (count)++;
 
         newrct->xmin = x1;
         newrct->xmax = rf->xmax - (x2 - x1);
@@ -340,7 +340,7 @@ static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
         newrct->ymax = rf->ymax;
 
         if (newrct->xmin == newrct->xmax) {
-          (*count)--;
+          (count)--;
         }
 
         rf->xmax = x2;
@@ -350,12 +350,12 @@ static void clipx_rctf_swap(rctf *stack, short *count, float x1, float x2)
   }
 }
 
-static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
+static void clipy_rctf_swap(rctf *stack, short &count, float y1, float y2)
 {
   rctf *rf, *newrct;
   short a;
 
-  a = *count;
+  a = count;
   rf = stack;
   for (; a > 0; a--) {
     if (rf->ymin < y1) {
@@ -365,8 +365,8 @@ static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
       }
       else {
         rf->ymax = std::min(rf->ymax, y2);
-        newrct = stack + *count;
-        (*count)++;
+        newrct = stack + count;
+        (count)++;
 
         newrct->ymax = y2;
         newrct->ymin = rf->ymin + (y2 - y1);
@@ -374,7 +374,7 @@ static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
         newrct->xmax = rf->xmax;
 
         if (newrct->ymin == newrct->ymax) {
-          (*count)--;
+          (count)--;
         }
 
         rf->ymin = y1;
@@ -387,8 +387,8 @@ static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
       }
       else {
         rf->ymin = std::max(rf->ymin, y1);
-        newrct = stack + *count;
-        (*count)++;
+        newrct = stack + count;
+        (count)++;
 
         newrct->ymin = y1;
         newrct->ymax = rf->ymax - (y2 - y1);
@@ -396,7 +396,7 @@ static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
         newrct->xmax = rf->xmax;
 
         if (newrct->ymin == newrct->ymax) {
-          (*count)--;
+          (count)--;
         }
 
         rf->ymax = y2;
@@ -406,7 +406,7 @@ static void clipy_rctf_swap(rctf *stack, short *count, float y1, float y2)
   }
 }
 
-static float square_rctf(const rctf *rf)
+static float square_rctf(const rctf &rf)
 {
   float x, y;
 
@@ -415,16 +415,16 @@ static float square_rctf(const rctf *rf)
   return x * y;
 }
 
-static float clipx_rctf(rctf *rf, float x1, float x2)
+static float clipx_rctf(rctf &rf, float x1, float x2)
 {
   float size;
 
   size = BLI_rctf_size_x(rf);
 
-  rf->xmin = std::max(rf->xmin, x1);
-  rf->xmax = std::min(rf->xmax, x2);
-  if (rf->xmin > rf->xmax) {
-    rf->xmin = rf->xmax;
+  rf.xmin = std::max(rf.xmin, x1);
+  rf.xmax = std::min(rf.xmax, x2);
+  if (rf.xmin > rf.xmax) {
+    rf.xmin = rf.xmax;
     return 0.0;
   }
   if (size != 0.0f) {
@@ -433,17 +433,17 @@ static float clipx_rctf(rctf *rf, float x1, float x2)
   return 1.0;
 }
 
-static float clipy_rctf(rctf *rf, float y1, float y2)
+static float clipy_rctf(rctf &rf, float y1, float y2)
 {
   float size;
 
   size = BLI_rctf_size_y(rf);
 
-  rf->ymin = std::max(rf->ymin, y1);
-  rf->ymax = std::min(rf->ymax, y2);
+  rf.ymin = std::max(rf.ymin, y1);
+  rf.ymax = std::min(rf.ymax, y2);
 
-  if (rf->ymin > rf->ymax) {
-    rf->ymin = rf->ymax;
+  if (rf.ymin > rf.ymax) {
+    rf.ymin = rf.ymax;
     return 0.0;
   }
   if (size != 0.0f) {
@@ -452,7 +452,7 @@ static float clipy_rctf(rctf *rf, float y1, float y2)
   return 1.0;
 }
 
-static void boxsampleclip(ImBuf *ibuf, const rctf *rf, TexResult *texres)
+static void boxsampleclip(const ImBuf &ibuf, const rctf &rf, TexResult &texres)
 {
   /* Sample box, is clipped already, and minx etc. have been set at ibuf size.
    * Enlarge with anti-aliased edges of the pixels. */
@@ -460,25 +460,25 @@ static void boxsampleclip(ImBuf *ibuf, const rctf *rf, TexResult *texres)
   float muly, mulx, div, col[4];
   int x, y, startx, endx, starty, endy;
 
-  startx = int(floor(rf->xmin));
-  endx = int(floor(rf->xmax));
-  starty = int(floor(rf->ymin));
-  endy = int(floor(rf->ymax));
+  startx = int(floor(rf.xmin));
+  endx = int(floor(rf.xmax));
+  starty = int(floor(rf.ymin));
+  endy = int(floor(rf.ymax));
 
   startx = std::max(startx, 0);
   starty = std::max(starty, 0);
-  if (endx >= ibuf->x) {
-    endx = ibuf->x - 1;
+  if (endx >= ibuf.x) {
+    endx = ibuf.x - 1;
   }
-  if (endy >= ibuf->y) {
-    endy = ibuf->y - 1;
+  if (endy >= ibuf.y) {
+    endy = ibuf.y - 1;
   }
 
   if (starty == endy && startx == endx) {
-    ibuf_get_color(texres->trgba, ibuf, startx, starty);
+    ibuf_get_color(texres.trgba, ibuf, startx, starty);
   }
   else {
-    div = texres->trgba[0] = texres->trgba[1] = texres->trgba[2] = texres->trgba[3] = 0.0;
+    div = texres.trgba[0] = texres.trgba[1] = texres.trgba[2] = texres.trgba[3] = 0.0;
     for (y = starty; y <= endy; y++) {
 
       muly = 1.0;
@@ -488,10 +488,10 @@ static void boxsampleclip(ImBuf *ibuf, const rctf *rf, TexResult *texres)
       }
       else {
         if (y == starty) {
-          muly = 1.0f - (rf->ymin - y);
+          muly = 1.0f - (rf.ymin - y);
         }
         if (y == endy) {
-          muly = (rf->ymax - y);
+          muly = (rf.ymax - y);
         }
       }
 
@@ -499,28 +499,28 @@ static void boxsampleclip(ImBuf *ibuf, const rctf *rf, TexResult *texres)
         mulx = muly;
 
         ibuf_get_color(col, ibuf, startx, y);
-        madd_v4_v4fl(texres->trgba, col, mulx);
+        madd_v4_v4fl(texres.trgba, col, mulx);
         div += mulx;
       }
       else {
         for (x = startx; x <= endx; x++) {
           mulx = muly;
           if (x == startx) {
-            mulx *= 1.0f - (rf->xmin - x);
+            mulx *= 1.0f - (rf.xmin - x);
           }
           if (x == endx) {
-            mulx *= (rf->xmax - x);
+            mulx *= (rf.xmax - x);
           }
 
           ibuf_get_color(col, ibuf, x, y);
           /* TODO(jbakker): No need to do manual optimization. Branching is slower than multiplying
            * with 1. */
           if (mulx == 1.0f) {
-            add_v4_v4(texres->trgba, col);
+            add_v4_v4(texres.trgba, col);
             div += 1.0f;
           }
           else {
-            madd_v4_v4fl(texres->trgba, col, mulx);
+            madd_v4_v4fl(texres.trgba, col, mulx);
             div += mulx;
           }
         }
@@ -529,20 +529,20 @@ static void boxsampleclip(ImBuf *ibuf, const rctf *rf, TexResult *texres)
 
     if (div != 0.0f) {
       div = 1.0f / div;
-      mul_v4_fl(texres->trgba, div);
+      mul_v4_fl(texres.trgba, div);
     }
     else {
-      zero_v4(texres->trgba);
+      zero_v4(texres.trgba);
     }
   }
 }
 
-static void boxsample(ImBuf *ibuf,
+static void boxsample(const ImBuf &ibuf,
                       float minx,
                       float miny,
                       float maxx,
                       float maxy,
-                      TexResult *texres,
+                      TexResult &texres,
                       const short imaprepeat,
                       const short imapextend)
 {
@@ -562,84 +562,84 @@ static void boxsample(ImBuf *ibuf,
   short count = 1;
 
   rf = stack;
-  rf->xmin = minx * (ibuf->x);
-  rf->xmax = maxx * (ibuf->x);
-  rf->ymin = miny * (ibuf->y);
-  rf->ymax = maxy * (ibuf->y);
+  rf->xmin = minx * (ibuf.x);
+  rf->xmax = maxx * (ibuf.x);
+  rf->ymin = miny * (ibuf.y);
+  rf->ymax = maxy * (ibuf.y);
 
-  texr.talpha = texres->talpha; /* is read by boxsample_clip */
+  texr.talpha = texres.talpha; /* is read by boxsample_clip */
 
   if (imapextend) {
-    CLAMP(rf->xmin, 0.0f, ibuf->x - 1);
-    CLAMP(rf->xmax, 0.0f, ibuf->x - 1);
+    CLAMP(rf->xmin, 0.0f, ibuf.x - 1);
+    CLAMP(rf->xmax, 0.0f, ibuf.x - 1);
   }
   else if (imaprepeat) {
-    clipx_rctf_swap(stack, &count, 0.0, float(ibuf->x));
+    clipx_rctf_swap(stack, count, 0.0, float(ibuf.x));
   }
   else {
-    alphaclip = clipx_rctf(rf, 0.0, float(ibuf->x));
+    alphaclip = clipx_rctf(*rf, 0.0, float(ibuf.x));
 
     if (alphaclip <= 0.0f) {
-      texres->trgba[0] = texres->trgba[2] = texres->trgba[1] = texres->trgba[3] = 0.0;
+      texres.trgba[0] = texres.trgba[2] = texres.trgba[1] = texres.trgba[3] = 0.0;
       return;
     }
   }
 
   if (imapextend) {
-    CLAMP(rf->ymin, 0.0f, ibuf->y - 1);
-    CLAMP(rf->ymax, 0.0f, ibuf->y - 1);
+    CLAMP(rf->ymin, 0.0f, ibuf.y - 1);
+    CLAMP(rf->ymax, 0.0f, ibuf.y - 1);
   }
   else if (imaprepeat) {
-    clipy_rctf_swap(stack, &count, 0.0, float(ibuf->y));
+    clipy_rctf_swap(stack, count, 0.0, float(ibuf.y));
   }
   else {
-    alphaclip *= clipy_rctf(rf, 0.0, float(ibuf->y));
+    alphaclip *= clipy_rctf(*rf, 0.0, float(ibuf.y));
 
     if (alphaclip <= 0.0f) {
-      texres->trgba[0] = texres->trgba[2] = texres->trgba[1] = texres->trgba[3] = 0.0;
+      texres.trgba[0] = texres.trgba[2] = texres.trgba[1] = texres.trgba[3] = 0.0;
       return;
     }
   }
 
   if (count > 1) {
-    tot = texres->trgba[0] = texres->trgba[2] = texres->trgba[1] = texres->trgba[3] = 0.0;
+    tot = texres.trgba[0] = texres.trgba[2] = texres.trgba[1] = texres.trgba[3] = 0.0;
     while (count--) {
-      boxsampleclip(ibuf, rf, &texr);
+      boxsampleclip(ibuf, *rf, texr);
 
-      opp = square_rctf(rf);
+      opp = square_rctf(*rf);
       tot += opp;
 
-      texres->trgba[0] += opp * texr.trgba[0];
-      texres->trgba[1] += opp * texr.trgba[1];
-      texres->trgba[2] += opp * texr.trgba[2];
-      if (texres->talpha) {
-        texres->trgba[3] += opp * texr.trgba[3];
+      texres.trgba[0] += opp * texr.trgba[0];
+      texres.trgba[1] += opp * texr.trgba[1];
+      texres.trgba[2] += opp * texr.trgba[2];
+      if (texres.talpha) {
+        texres.trgba[3] += opp * texr.trgba[3];
       }
       rf++;
     }
     if (tot != 0.0f) {
-      texres->trgba[0] /= tot;
-      texres->trgba[1] /= tot;
-      texres->trgba[2] /= tot;
-      if (texres->talpha) {
-        texres->trgba[3] /= tot;
+      texres.trgba[0] /= tot;
+      texres.trgba[1] /= tot;
+      texres.trgba[2] /= tot;
+      if (texres.talpha) {
+        texres.trgba[3] /= tot;
       }
     }
   }
   else {
-    boxsampleclip(ibuf, rf, texres);
+    boxsampleclip(ibuf, *rf, texres);
   }
 
-  if (texres->talpha == 0) {
-    texres->trgba[3] = 1.0;
+  if (texres.talpha == 0) {
+    texres.trgba[3] = 1.0;
   }
 
   if (alphaclip != 1.0f) {
     /* Pre-multiply it all. */
-    texres->trgba[0] *= alphaclip;
-    texres->trgba[1] *= alphaclip;
-    texres->trgba[2] *= alphaclip;
-    texres->trgba[3] *= alphaclip;
+    texres.trgba[0] *= alphaclip;
+    texres.trgba[1] *= alphaclip;
+    texres.trgba[2] *= alphaclip;
+    texres.trgba[3] *= alphaclip;
   }
 }
 
@@ -655,7 +655,7 @@ void image_sample(
   }
 
   texres.talpha = true; /* boxsample expects to be initialized */
-  boxsample(ibuf, fx, fy, fx + dx, fy + dy, &texres, 0, 1);
+  boxsample(*ibuf, fx, fy, fx + dx, fy + dy, texres, 0, 1);
   copy_v4_v4(result, texres.trgba);
 
   ima->flag |= IMA_USED_FOR_RENDER;

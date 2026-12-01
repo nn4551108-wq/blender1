@@ -208,20 +208,20 @@ struct PaintStroke : NonCopyable, NonMovable {
    * 7. Call `done` when finished to perform any cleanup or finalization.
    */
   wmOperatorStatus modal(bContext *C, wmOperator *op, const wmEvent *event);
-  wmOperatorStatus exec(bContext *C, wmOperator *op);
+  wmOperatorStatus exec(bContext &C, wmOperator &op);
 
   /** Cancel a stroke and return to the initial state.
    *
    * \note Typically handled as part of modal operator actions. Consumers of this API may need
    * to call this if returning OPERATOR_CANCELLED during the `invoke` operator callback.
    */
-  void cancel(bContext *C);
+  void cancel(bContext &C);
   /** Finish a stroke, performing any necessary cleanup actions.
    *
    * \note Typically handled as part of modal operator actions. Consumers of this API may need
    * to call this if returning OPERATOR_FINISHED during the `invoke` operator callback.
    */
-  void finish(bContext *C);
+  void finish(bContext &C);
 
   /* TODO: The following accessors should all be parameters passed into various callbacks */
   bool stroke_flipped() const
@@ -240,7 +240,7 @@ struct PaintStroke : NonCopyable, NonMovable {
   }
 
  protected:
-  PaintStroke(bContext *C, wmOperator *op, const wmEvent *event, PaintMode mode);
+  PaintStroke(bContext &C, wmOperator &op, const wmEvent *event, PaintMode mode);
 
   /**
    * Callback function to retrieve the object space coordinates based on screen space coordinates.
@@ -268,7 +268,7 @@ struct PaintStroke : NonCopyable, NonMovable {
   /**
    * Callback function for dynamically determining if a stroke can be cancelled.
    */
-  virtual bool test_cancel() = 0;
+  virtual bool test_cancel() const = 0;
 
   /**
    * Callback function for cleaning up and finalizing data after a stroke has finished.
@@ -281,33 +281,33 @@ struct PaintStroke : NonCopyable, NonMovable {
   virtual void done(bool is_cancel, bool stroke_started) = 0;
 
  private:
-  void done(bContext *C, bool is_cancel);
-  bool update(bContext *C,
+  void done(bContext &C, bool is_cancel);
+  bool update(const bContext *C,
               const Brush &brush,
               PaintMode mode,
               const float mouse_init[2],
               float mouse[2],
               float pressure,
               float r_location[3],
-              bool *r_location_is_set);
-  void add_step(bContext *C, wmOperator *op, float2 mval, float pressure);
+              bool &r_location_is_set);
+  void add_step(const bContext *C, wmOperator *op, float2 mval, float pressure);
 
   void add_sample(int input_samples, float x, float y, float pressure);
-  void calc_average_sample(PaintSample *average);
+  void calc_average_sample(PaintSample &average) const;
 
-  void lines_spacing(bContext *C,
+  void lines_spacing(const bContext &C,
                      wmOperator *op,
                      float spacing,
-                     float *length_residue,
+                     float &length_residue,
                      float2 old_pos,
                      float2 new_pos);
-  int space_stroke(bContext *C, wmOperator *op, float2 final_mouse, float final_pressure);
+  int space_stroke(const bContext &C, wmOperator *op, float2 final_mouse, float final_pressure);
 
-  void line_end(bContext *C, wmOperator *op, float2 mouse);
+  void line_end(const bContext *C, wmOperator *op, float2 mouse);
   bool curve_end(bContext *C, wmOperator *op);
 };
 
-float2 paint_stroke_jitter_pos(Paint *paint,
+float2 paint_stroke_jitter_pos(const Paint *paint,
                                PaintMode mode,
                                const Brush &brush,
                                float pressure,
@@ -338,7 +338,7 @@ class PaintModeData {
 };
 
 /** Returns true if the active tool uses brushes. */
-bool paint_brush_tool_poll(bContext *C);
+bool paint_brush_tool_poll(const bContext &C);
 bool paint_brush_tool_poll(const ScrArea *area,
                            const ARegion *region,
                            const Paint *paint,
@@ -357,7 +357,7 @@ void BRUSH_OT_asset_revert(wmOperatorType *ot);
 }  // namespace ed::sculpt_paint
 
 /** Initialize viewport pivot from evaluated bounding box center of `ob`. */
-void paint_init_pivot(Object *ob, Scene *scene, Paint *paint);
+void paint_init_pivot(const Object &ob, const Scene &scene, Paint &paint);
 
 /* `paint_vertex.cc` */
 
@@ -398,18 +398,18 @@ struct WPaintVGroupIndex {
 /**
  * Ensure we have data on wpaint start, add if needed.
  */
-bool ED_wpaint_ensure_data(bContext *C,
+bool ED_wpaint_ensure_data(const bContext *C,
                            ReportList *reports,
                            eWPaintFlag flag,
                            WPaintVGroupIndex *vgroup_index);
-bool ED_wpaint_ensure_data(bContext *C,
+bool ED_wpaint_ensure_data(const bContext *C,
                            Main *bmain,
-                           Object *object,
+                           Object &object,
                            ReportList *reports,
                            eWPaintFlag flag,
                            WPaintVGroupIndex *vgroup_index);
 /** Return -1 when invalid. */
-int ED_wpaint_mirror_vgroup_ensure(Object *ob, int vgroup_active);
+int ED_wpaint_mirror_vgroup_ensure(Object &ob, int vgroup_active);
 
 /* `paint_vertex_color_ops.cc` */
 
@@ -434,16 +434,16 @@ struct ImagePaintPartialRedraw {
 };
 
 bool image_texture_paint_poll(bContext *C);
-bool image_paint_poll_ignore_tool(bContext *C);
+bool image_paint_poll_ignore_tool(const bContext *C);
 void imapaint_image_update(ImBuf *ibuf);
-ImagePaintPartialRedraw *get_imapaintpartial();
-void set_imapaintpartial(ImagePaintPartialRedraw *ippr);
+ImagePaintPartialRedraw &get_imapaintpartial();
+void set_imapaintpartial(const ImagePaintPartialRedraw &ippr);
 void imapaint_region_tiles(
-    ImBuf *ibuf, int x, int y, int w, int h, int *tx, int *ty, int *tw, int *th);
-bool get_imapaint_zoom(bContext *C, float *zoomx, float *zoomy);
-void *paint_2d_new_stroke(bContext *, wmOperator *, BrushStrokeMode mode);
+    const ImBuf *ibuf, int x, int y, int w, int h, int &tx, int &ty, int &tw, int &th);
+bool get_imapaint_zoom(const bContext &C, float &zoomx, float &zoomy);
+void *paint_2d_new_stroke(const bContext &, wmOperator *, BrushStrokeMode mode);
 void paint_2d_redraw(const bContext *C, void *ps, bool final);
-void paint_2d_stroke_done(void *ps, wmCursorOverlay *cursor);
+void paint_2d_stroke_done(void *ps, const wmCursorOverlay *cursor);
 void paint_2d_stroke(void *ps,
                      const float prev_mval[2],
                      const float mval[2],
@@ -454,16 +454,19 @@ void paint_2d_stroke(void *ps,
 /**
  * This function expects sRGB space color values.
  */
-void paint_2d_bucket_fill(const bContext *C,
+void paint_2d_bucket_fill(const bContext &C,
                           const float color[3],
-                          Brush *br,
+                          const Brush *br,
                           const float mouse_init[2],
                           const float mouse_final[2],
                           void *ps);
-void paint_2d_gradient_fill(
-    const bContext *C, Brush *br, const float mouse_init[2], const float mouse_final[2], void *ps);
-void *paint_proj_new_stroke(bContext *C,
-                            Object *ob,
+void paint_2d_gradient_fill(const bContext &C,
+                            const Brush *br,
+                            const float mouse_init[2],
+                            const float mouse_final[2],
+                            void *ps);
+void *paint_proj_new_stroke(const bContext *C,
+                            Object &ob,
                             const float mouse[2],
                             BrushStrokeMode mode,
                             BrushSwitchMode brush_switch_mode);
@@ -476,16 +479,16 @@ void paint_proj_stroke(const bContext *C,
                        float distance,
                        float size);
 void paint_proj_redraw(const bContext *C, void *ps_handle_p, bool final);
-void paint_proj_stroke_done(void *ps_handle_p, wmCursorOverlay *cursor);
+void paint_proj_stroke_done(void *ps_handle_p, const wmCursorOverlay *cursor);
 
 void paint_brush_color_get(const Paint *paint,
-                           Brush *br,
-                           std::optional<float3> &initial_hsv_jitter,
+                           const Brush &br,
+                           const std::optional<float3> &initial_hsv_jitter,
                            bool invert,
                            float distance,
                            float pressure,
                            float r_color[3]);
-bool paint_use_opacity_masking(const Paint *paint, const Brush *brush);
+bool paint_use_opacity_masking(const Paint *paint, const Brush &brush);
 void paint_brush_init_tex(Brush *brush);
 void paint_brush_exit_tex(Brush *brush);
 
@@ -534,9 +537,9 @@ struct CurveMaskCache {
   ushort *curve_mask;
 };
 
-void paint_curve_mask_cache_free_data(CurveMaskCache *curve_mask_cache);
-void paint_curve_mask_cache_update(CurveMaskCache *curve_mask_cache,
-                                   const Brush *brush,
+void paint_curve_mask_cache_free_data(CurveMaskCache &curve_mask_cache);
+void paint_curve_mask_cache_update(CurveMaskCache &curve_mask_cache,
+                                   const Brush &brush,
                                    int diameter,
                                    float radius,
                                    const float cursor_position[2]);
@@ -560,10 +563,10 @@ bool paint_get_tex_pixel(const MTex *mtex,
                          float v,
                          ImagePool *pool,
                          int thread,
-                         float *r_intensity,
+                         float &r_intensity,
                          float r_rgba[4]);
 
-void paint_stroke_operator_properties(wmOperatorType *ot);
+void paint_stroke_operator_properties(wmOperatorType &ot);
 
 void PAINT_OT_face_select_linked(wmOperatorType *ot);
 void PAINT_OT_face_select_linked_pick(wmOperatorType *ot);
@@ -586,7 +589,7 @@ void PAINT_OT_vert_select_loop(wmOperatorType *ot);
 
 bool facemask_paint_poll(bContext *C);
 bool vert_paint_poll(bContext *C);
-bool mask_paint_poll(bContext *C);
+bool mask_paint_poll(const bContext *C);
 bool paint_curve_poll(bContext *C);
 
 namespace ed::sculpt_paint {
@@ -653,8 +656,8 @@ struct BlurKernel {
  * Paint blur kernels. Projective painting enforces use of a 2x2 kernel due to lagging.
  * Can be extended to other blur kernels later,
  */
-BlurKernel *paint_new_blur_kernel(Brush *br, bool proj);
-void paint_delete_blur_kernel(BlurKernel *);
+BlurKernel *paint_new_blur_kernel(Brush &br, bool proj);
+void paint_delete_blur_kernel(const BlurKernel &);
 
 /* palette.cc */
 

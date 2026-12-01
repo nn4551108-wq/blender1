@@ -35,7 +35,7 @@ void VertexReplaceOperation::on_stroke_extended(const bContext &C,
   const Brush &brush = *BKE_paint_brush(&paint);
 
   const bool use_selection_masking = ED_grease_pencil_any_vertex_mask_selection(
-      scene.toolsettings);
+      *scene.toolsettings);
 
   const bool do_points = do_vertex_color_points(brush);
   const bool do_fill = do_vertex_color_fill(brush);

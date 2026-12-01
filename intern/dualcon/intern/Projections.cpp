@@ -207,25 +207,25 @@ CubeTriangleIsect::CubeTriangleIsect(int64_t cube[2][3],
  * Construction
  * from a parent CubeTriangleIsect object and the index of the children
  */
-CubeTriangleIsect::CubeTriangleIsect(CubeTriangleIsect *parent)
+CubeTriangleIsect::CubeTriangleIsect(CubeTriangleIsect &parent)
 {
   // Copy inheritable projections
-  this->inherit = parent->inherit;
+  this->inherit = parent.inherit;
 
   // Shrink cube projections
   for (int i = 0; i < NUM_AXES; i++) {
-    cubeProj[i].origin = parent->cubeProj[i].origin;
+    cubeProj[i].origin = parent.cubeProj[i].origin;
 
     for (int j = 0; j < 3; j++) {
-      cubeProj[i].edges[j] = parent->cubeProj[i].edges[j] >> 1;
+      cubeProj[i].edges[j] = parent.cubeProj[i].edges[j] >> 1;
     }
 
-    cubeProj[i].min = parent->cubeProj[i].min >> 1;
-    cubeProj[i].max = parent->cubeProj[i].max >> 1;
+    cubeProj[i].min = parent.cubeProj[i].min >> 1;
+    cubeProj[i].max = parent.cubeProj[i].max >> 1;
   }
 }
 
-unsigned char CubeTriangleIsect::getBoxMask()
+unsigned char CubeTriangleIsect::getBoxMask() const
 {
   int i, j, k;
   int bmask[3][2] = {{0, 0}, {0, 0}, {0, 0}};

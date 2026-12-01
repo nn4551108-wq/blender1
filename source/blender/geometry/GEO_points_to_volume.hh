@@ -54,7 +54,7 @@ const CPPType &points_rasterize_grid_type(const PointRasterizeType rasterize_typ
 /**
  * Add a new fog VolumeGrid to the Volume by converting the supplied points.
  */
-bke::VolumeGridData *fog_volume_grid_add_from_points(Volume *volume,
+bke::VolumeGridData *fog_volume_grid_add_from_points(Volume &volume,
                                                      StringRefNull name,
                                                      Span<float3> positions,
                                                      Span<float> radii,

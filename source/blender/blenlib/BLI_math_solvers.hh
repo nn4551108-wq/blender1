@@ -74,7 +74,7 @@ bool BLI_tridiagonal_solve_cyclic(
  */
 typedef void (*Newton3D_DeltaFunc)(void *userdata, const float x[3], float r_delta[3]);
 typedef void (*Newton3D_JacobianFunc)(void *userdata, const float x[3], float r_jacobian[3][3]);
-typedef bool (*Newton3D_CorrectionFunc)(void *userdata,
+typedef bool (*Newton3D_CorrectionFunc)(const void *userdata,
                                         const float x[3],
                                         float step[3],
                                         float x_next[3]);

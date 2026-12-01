@@ -45,10 +45,10 @@ bool EuclideanResection(const Mat2X& x_camera,
       EuclideanResectionAnsarDaniilidis(x_camera, X_world, R, t);
       break;
     case RESECTION_EPNP:
-      return EuclideanResectionEPnP(x_camera, X_world, R, t);
+      return EuclideanResectionEPnP(x_camera, X_world, R, *t);
       break;
     case RESECTION_PPNP:
-      return EuclideanResectionPPnP(x_camera, X_world, R, t);
+      return EuclideanResectionPPnP(x_camera, X_world, *R, *t);
       break;
     default: LOG(FATAL) << "Unknown resection method.";
   }
@@ -67,9 +67,9 @@ bool EuclideanResection(const Mat& x_image,
 
   Mat2X x_camera;
   if (x_image.rows() == 2) {
-    EuclideanToNormalizedCamera(x_image, K, &x_camera);
+    EuclideanToNormalizedCamera(x_image, K, x_camera);
   } else if (x_image.rows() == 3) {
-    HomogeneousToNormalizedCamera(x_image, K, &x_camera);
+    HomogeneousToNormalizedCamera(x_image, K, x_camera);
   }
   return EuclideanResection(x_camera, X_world, R, t, method);
 }
@@ -195,10 +195,10 @@ static Vec MatrixToConstraint(const Mat& A, int num_k_columns, int num_lambda) {
 }
 
 // Normalizes the columns of vectors.
-static void NormalizeColumnVectors(Mat3X* vectors) {
-  int num_columns = vectors->cols();
+static void NormalizeColumnVectors(Mat3X& vectors) {
+  int num_columns = vectors.cols();
   for (int i = 0; i < num_columns; ++i) {
-    vectors->col(i).normalize();
+    vectors.col(i).normalize();
   }
 }
 
@@ -216,7 +216,7 @@ void EuclideanResectionAnsarDaniilidis(const Mat2X& x_camera,
   Mat3X x_camera_unit(3, num_points);
   x_camera_unit.block(0, 0, 2, num_points) = x_camera;
   x_camera_unit.row(2).setOnes();
-  NormalizeColumnVectors(&x_camera_unit);
+  NormalizeColumnVectors(x_camera_unit);
 
   int num_m_rows = num_points * (num_points - 1) / 2;
   int num_tt_variables = num_points * (num_points + 1) / 2;
@@ -352,34 +352,34 @@ void EuclideanResectionAnsarDaniilidis(const Mat2X& x_camera,
 
 // Selects 4 virtual control points using mean and PCA.
 static void SelectControlPoints(const Mat3X& X_world,
-                                Mat* X_centered,
-                                Mat34* X_control_points) {
+                                Mat& X_centered,
+                                Mat34& X_control_points) {
   size_t num_points = X_world.cols();
 
   // The first virtual control point, C0, is the centroid.
   Vec mean, variance;
-  MeanAndVarianceAlongRows(X_world, &mean, &variance);
-  X_control_points->col(0) = mean;
+  MeanAndVarianceAlongRows(X_world, mean, variance);
+  X_control_points.col(0) = mean;
 
   // Computes PCA
-  X_centered->resize(3, num_points);
+  X_centered.resize(3, num_points);
   for (size_t c = 0; c < num_points; c++) {
-    X_centered->col(c) = X_world.col(c) - mean;
+    X_centered.col(c) = X_world.col(c) - mean;
   }
-  Mat3 X_centered_sq = (*X_centered) * X_centered->transpose();
+  Mat3 X_centered_sq = (X_centered)*X_centered.transpose();
   Eigen::JacobiSVD<Mat3> X_centered_sq_svd(X_centered_sq, Eigen::ComputeFullU);
   Vec3 w = X_centered_sq_svd.singularValues();
   Mat3 u = X_centered_sq_svd.matrixU();
   for (size_t c = 0; c < 3; c++) {
     double k = sqrt(w(c) / num_points);
-    X_control_points->col(c + 1) = mean + k * u.col(c);
+    X_control_points.col(c + 1) = mean + k * u.col(c);
   }
 }
 
 // Computes the barycentric coordinates for all real points
 static bool ComputeBarycentricCoordinates(const Mat3X& X_world_centered,
                                           const Mat34& X_control_points,
-                                          Mat4X* alphas) {
+                                          Mat4X& alphas) {
   size_t num_points = X_world_centered.cols();
   Mat3 C2;
   for (size_t c = 1; c < 4; c++) {
@@ -403,11 +403,11 @@ static bool ComputeBarycentricCoordinates(const Mat3X& X_world_centered,
 
   Mat3X a = C2inv * X_world_centered;
 
-  alphas->resize(4, num_points);
-  alphas->setZero();
-  alphas->block(1, 0, 3, num_points) = a;
+  alphas.resize(4, num_points);
+  alphas.setZero();
+  alphas.block(1, 0, 3, num_points) = a;
   for (size_t c = 0; c < num_points; c++) {
-    (*alphas)(0, c) = 1.0 - alphas->col(c).sum();
+    (alphas)(0, c) = 1.0 - alphas.col(c).sum();
   }
 
   return true;
@@ -418,7 +418,7 @@ static void ComputePointsCoordinatesInCameraFrame(
     const Mat4X& alphas,
     const Vec4& betas,
     const Eigen::Matrix<double, 12, 12>& U,
-    Mat3X* X_camera) {
+    Mat3X& X_camera) {
   size_t num_points = alphas.cols();
 
   // Estimates the control points in the camera reference frame.
@@ -431,30 +431,30 @@ static void ComputePointsCoordinatesInCameraFrame(
   }
 
   // Estimates the 3D points in the camera reference frame
-  X_camera->resize(3, num_points);
+  X_camera.resize(3, num_points);
   for (size_t c = 0; c < num_points; c++) {
-    X_camera->col(c) = C2b * alphas.col(c);
+    X_camera.col(c) = C2b * alphas.col(c);
   }
 
   // Check the sign of the z coordinate of the points (should be positive)
   uint num_z_neg = 0;
-  for (size_t i = 0; i < X_camera->cols(); ++i) {
-    if ((*X_camera)(2, i) < 0) {
+  for (size_t i = 0; i < X_camera.cols(); ++i) {
+    if ((X_camera)(2, i) < 0) {
       num_z_neg++;
     }
   }
 
   // If more than 50% of z are negative, we change the signs
-  if (num_z_neg > 0.5 * X_camera->cols()) {
+  if (num_z_neg > 0.5 * X_camera.cols()) {
     C2b = -C2b;
-    *X_camera = -(*X_camera);
+    X_camera = -(X_camera);
   }
 }
 
 bool EuclideanResectionEPnP(const Mat2X& x_camera,
                             const Mat3X& X_world,
                             Mat3* R,
-                            Vec3* t) {
+                            Vec3& t) {
   CHECK(x_camera.cols() == X_world.cols());
   CHECK(x_camera.cols() > 3);
   size_t num_points = X_world.cols();
@@ -462,11 +462,11 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
   // Select the control points.
   Mat34 X_control_points;
   Mat X_centered;
-  SelectControlPoints(X_world, &X_centered, &X_control_points);
+  SelectControlPoints(X_world, X_centered, X_control_points);
 
   // Compute the barycentric coordinates.
   Mat4X alphas(4, num_points);
-  if (!ComputeBarycentricCoordinates(X_centered, X_control_points, &alphas)) {
+  if (!ComputeBarycentricCoordinates(X_centered, X_control_points, alphas)) {
     return false;
   }
 
@@ -589,7 +589,7 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
     }
     b4(0) = std::sqrt(b4(0));
     betas << b4(0), b4(1) / b4(0), b4(2) / b4(0), b4(3) / b4(0);
-    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, &X_camera);
+    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, X_camera);
     AbsoluteOrientation(X_world, X_camera, &Rs[0], &ts[0]);
     rmse(0) = RootMeanSquareError(x_camera, X_world, K, Rs[0], ts[0]);
   } else {
@@ -622,7 +622,7 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
     }
     betas(2) = 0;
     betas(3) = 0;
-    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, &X_camera);
+    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, X_camera);
     AbsoluteOrientation(X_world, X_camera, &Rs[1], &ts[1]);
     rmse(1) = RootMeanSquareError(x_camera, X_world, K, Rs[1], ts[1]);
   } else {
@@ -661,7 +661,7 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
     }
     betas(2) = b5(3) / betas(0);
     betas(3) = 0;
-    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, &X_camera);
+    ComputePointsCoordinatesInCameraFrame(alphas, betas, u2, X_camera);
     AbsoluteOrientation(X_world, X_camera, &Rs[2], &ts[2]);
     rmse(2) = RootMeanSquareError(x_camera, X_world, K, Rs[2], ts[2]);
   } else {
@@ -688,7 +688,7 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
 
   VLOG(1) << "RMSE for best solution #" << n << ": " << rmse(n);
   *R = Rs[n];
-  *t = ts[n];
+  t = ts[n];
 
   // TODO(julien): Improve the solutions with non-linear refinement.
   return true;
@@ -739,8 +739,8 @@ bool EuclideanResectionEPnP(const Mat2X& x_camera,
 // other hand, it did work on the first try.
 bool EuclideanResectionPPnP(const Mat2X& x_camera,
                             const Mat3X& X_world,
-                            Mat3* R,
-                            Vec3* t) {
+                            Mat3& R,
+                            Vec3& t) {
   int n = x_camera.cols();
   Mat Z = Mat::Zero(n, n);
   Vec e = Vec::Ones(n);
@@ -771,8 +771,8 @@ bool EuclideanResectionPPnP(const Mat2X& x_camera,
     Mat3 VT = svd.matrixV().transpose();
     Vec3 s;
     s << 1, 1, (U * VT).determinant();
-    *R = U * s.asDiagonal() * VT;
-    Mat PR = P * *R;  // n x 3
+    R = U * s.asDiagonal() * VT;
+    Mat PR = P * R;  // n x 3
     c = (S - Z * PR).transpose() * II;
     Mat Y = S - e * c.transpose();  // n x 3
     Vec Zmindiag = (PR * Y.transpose())
@@ -787,7 +787,7 @@ bool EuclideanResectionPPnP(const Mat2X& x_camera,
     LG << "PPnP error(" << (iteration++) << "): " << error;
     E_old = E;
   }
-  *t = -*R * c;
+  t = -R * c;
 
   // TODO(keir): Figure out what the failure cases are. Is it too many
   // iterations? Spend some time going through the math figuring out if there

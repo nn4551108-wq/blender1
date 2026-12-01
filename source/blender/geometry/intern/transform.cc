@@ -33,7 +33,7 @@
 
 namespace blender::geometry {
 
-static void translate_pointcloud(PointCloud &pointcloud, const float3 translation)
+static void translate_pointcloud(const PointCloud &pointcloud, const float3 translation)
 {
   if (math::is_zero(translation)) {
     return;
@@ -57,7 +57,7 @@ static void translate_pointcloud(PointCloud &pointcloud, const float3 translatio
   }
 }
 
-static void transform_pointcloud(PointCloud &pointcloud, const float4x4 &transform)
+static void transform_pointcloud(const PointCloud &pointcloud, const float4x4 &transform)
 {
   bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
   bke::SpanAttributeWriter position = attributes.ensure_for_write_span<float3>(
@@ -130,17 +130,17 @@ static void transform_volume(Volume &volume,
   memcpy(vdb_matrix.asPointer(), &transform, sizeof(float[4][4]));
   openvdb::Mat4d vdb_matrix_d{vdb_matrix};
 
-  const int grids_num = BKE_volume_num_grids(&volume);
+  const int grids_num = BKE_volume_num_grids(volume);
   for (const int i : IndexRange(grids_num)) {
-    bke::VolumeGridData *volume_grid = BKE_volume_grid_get_for_write(&volume, i);
+    bke::VolumeGridData &volume_grid = *BKE_volume_grid_get_for_write(volume, i);
 
-    float4x4 grid_matrix = bke::volume_grid::get_transform_matrix(*volume_grid);
+    float4x4 grid_matrix = bke::volume_grid::get_transform_matrix(volume_grid);
     grid_matrix = transform * grid_matrix;
     const float determinant = math::determinant(grid_matrix);
     if (!BKE_volume_grid_determinant_valid(determinant)) {
       r_errors.volume_too_small = true;
       /* Clear the tree because it is too small. */
-      bke::volume_grid::clear_tree(*volume_grid);
+      bke::volume_grid::clear_tree(volume_grid);
       if (determinant == 0) {
         /* Reset rotation and scale. */
         grid_matrix.x_axis() = float3(1, 0, 0);
@@ -155,7 +155,7 @@ static void transform_volume(Volume &volume,
       }
     }
     try {
-      bke::volume_grid::set_transform_matrix(*volume_grid, grid_matrix);
+      bke::volume_grid::set_transform_matrix(volume_grid, grid_matrix);
     }
     catch (...) {
       r_errors.bad_volume_transform = true;
@@ -250,7 +250,7 @@ static void translate_mesh_curves_pointcloud_instances(bke::GeometrySet &geometr
   if (Mesh *mesh = geometry.get_mesh_for_write()) {
     bke::mesh_translate(*mesh, translation, false);
   }
-  if (PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
+  if (const PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
     translate_pointcloud(*pointcloud, translation);
   }
   if (bke::Instances *instances = geometry.get_instances_for_write()) {
@@ -302,7 +302,7 @@ std::optional<TransformGeometryErrors> transform_geometry(bke::GeometrySet &geom
   if (Mesh *mesh = geometry.get_mesh_for_write()) {
     bke::mesh_transform(*mesh, transform, false);
   }
-  if (PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
+  if (const PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
     transform_pointcloud(*pointcloud, transform);
   }
   if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {

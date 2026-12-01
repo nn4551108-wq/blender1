@@ -80,23 +80,23 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  auto *storage = MEM_new<NodeCombineBundle>(__func__);
-  node->storage = storage;
+  auto &storage = *MEM_new<NodeCombineBundle>(__func__);
+  node->storage = &storage;
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeCombineBundle &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeCombineBundle>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeCombineBundle>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<CombineBundleItemsAccessor>(*src_node, *dst_node);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<CombineBundleItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeCombineBundle *>(node->storage));
+  socket_items::destruct_array<CombineBundleItemsAccessor>(node);
+  MEM_delete(static_cast<NodeCombineBundle *>(node.storage));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -105,7 +105,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
   {
     const NodeCombineBundle &storage = node_storage(params.node);
     if (storage.items_num == 0) {
-      SpaceNode *snode = CTX_wm_space_node(params.C);
+      SpaceNode *snode = CTX_wm_space_node(*params.C);
       if (snode && snode->edittree == &params.ntree) {
         sync_sockets_combine_bundle(*snode, params.node, nullptr, params.link.tosock);
       }
@@ -118,8 +118,8 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *node_ptr)
 {
-  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(node_ptr->owner_id);
-  bNode &node = *static_cast<bNode *>(node_ptr->data);
+  const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(node_ptr->owner_id);
+  const bNode &node = *static_cast<bNode *>(node_ptr->data);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -128,7 +128,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *node_ptr
   layout.prop(node_ptr, "define_signature", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (ui::Layout *panel = layout.panel(C, "bundle_items", false, IFACE_("Bundle Items"))) {
     socket_items::ui::draw_items_list_with_operators<CombineBundleItemsAccessor>(
-        C, panel, ntree, node);
+        C, *panel, ntree, node);
     socket_items::ui::draw_active_item_props<CombineBundleItemsAccessor>(
         ntree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -189,7 +189,7 @@ class CombineBundleOperation : public NodeOperation {
       if (!key) {
         continue;
       }
-      Result &input = this->get_input(this->node().input_socket(i).identifier);
+      const Result &input = this->get_input(this->node().input_socket(i).identifier);
       bundle.add(*key, BundleItem::new_bundle_item_value(this->context(), input));
     }
 
@@ -234,7 +234,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
       bNode &node = params.add_node("NodeCombineBundle"_ustr);
       params.connect_available_socket(node, "Bundle"_ustr);
 
-      SpaceNode &snode = *CTX_wm_space_node(&params.C);
+      SpaceNode &snode = *CTX_wm_space_node(params.C);
       sync_sockets_combine_bundle(snode, node, nullptr);
     });
   }
@@ -242,10 +242,10 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<CombineBundleItemsAccessor>(&writer, node);
+  socket_items::blend_write<CombineBundleItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<CombineBundleItemsAccessor>(&reader, node);
 }
@@ -254,7 +254,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "NodeCombineBundle"_ustr, NODE_COMBINE_BUNDLE);
+  common_node_type_base(ntype, "NodeCombineBundle"_ustr, NODE_COMBINE_BUNDLE);
   ntype.ui_name = "Combine Bundle";
   ntype.ui_description = "Combine multiple socket values into one.";
   ntype.nclass = NODE_CLASS_CONVERTER;

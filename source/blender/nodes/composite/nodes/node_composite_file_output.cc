@@ -102,31 +102,31 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree *node_tree, bNode *node)
 {
-  NodeCompositorFileOutput *data = MEM_new<NodeCompositorFileOutput>(__func__);
-  node->storage = data;
-  data->save_as_render = true;
-  data->use_file_extension = true;
-  data->file_name = BLI_strdup("{blend_name}");
+  NodeCompositorFileOutput &data = *MEM_new<NodeCompositorFileOutput>(__func__);
+  node->storage = &data;
+  data.save_as_render = true;
+  data.use_file_extension = true;
+  data.file_name = BLI_strdup("{blend_name}");
 
-  BKE_image_format_init(&data->format);
-  BKE_image_format_media_type_set(&data->format, &node_tree->id, MEDIA_TYPE_MULTI_LAYER_IMAGE);
-  BKE_image_format_update_color_space_for_type(&data->format);
+  BKE_image_format_init(data.format);
+  BKE_image_format_media_type_set(data.format, &node_tree->id, MEDIA_TYPE_MULTI_LAYER_IMAGE);
+  BKE_image_format_update_color_space_for_type(data.format);
 }
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = node_ptr->data_as<bNode>();
-  NodeCompositorFileOutput &data = node_storage(*node);
-  Scene *scene = CTX_data_scene(C);
-  const RenderData *render_data = &scene->r;
-  STRNCPY(data.directory, render_data->pic);
+  bNode &node = *node_ptr->data_as<bNode>();
+  NodeCompositorFileOutput &data = node_storage(node);
+  const Scene &scene = *CTX_data_scene(C);
+  const RenderData &render_data = scene.r;
+  STRNCPY(data.directory, render_data.pic);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<FileOutputItemsAccessor>(*node);
-  NodeCompositorFileOutput &data = node_storage(*node);
-  BKE_image_format_free(&data.format);
+  socket_items::destruct_array<FileOutputItemsAccessor>(node);
+  NodeCompositorFileOutput &data = node_storage(node);
+  BKE_image_format_free(data.format);
   MEM_SAFE_DELETE(data.file_name);
   MEM_delete(&data);
 }
@@ -136,11 +136,11 @@ static void node_copy_storage(bNodeTree * /*destination_node_tree*/,
                               const bNode *source_node)
 {
   const NodeCompositorFileOutput &source_storage = node_storage(*source_node);
-  NodeCompositorFileOutput *destination_storage = MEM_new<NodeCompositorFileOutput>(
+  NodeCompositorFileOutput &destination_storage = *MEM_new<NodeCompositorFileOutput>(
       __func__, dna::shallow_copy(source_storage));
-  destination_storage->file_name = BLI_strdup_null(source_storage.file_name);
-  BKE_image_format_copy(&destination_storage->format, &source_storage.format);
-  destination_node->storage = destination_storage;
+  destination_storage.file_name = BLI_strdup_null(source_storage.file_name);
+  BKE_image_format_copy(destination_storage.format, source_storage.format);
+  destination_node->storage = &destination_storage;
   socket_items::copy_array<FileOutputItemsAccessor>(*source_node, *destination_node);
 }
 
@@ -194,10 +194,10 @@ static Vector<bke::path_templates::Error> compute_image_path(const StringRefNull
                                       BKE_main_blendfile_path_from_global(),
                                       &template_variables,
                                       frame_number,
-                                      &format,
+                                      format,
                                       bool(node_storage(node).use_file_extension),
                                       is_animation_render,
-                                      BKE_scene_multiview_view_suffix_get(&scene.r, view));
+                                      BKE_scene_multiview_view_suffix_get(scene.r, view));
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext * /*context*/, PointerRNA *node_pointer)
@@ -206,12 +206,12 @@ static void node_draw_buttons(ui::Layout &layout, bContext * /*context*/, Pointe
   layout.prop(node_pointer, "file_name", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
 }
 
-static void format_layout(ui::Layout *layout,
-                          bContext *context,
-                          PointerRNA *format_pointer,
+static void format_layout(ui::Layout &layout,
+                          const bContext *context,
+                          PointerRNA &format_pointer,
                           PointerRNA *node_or_item_pointer)
 {
-  ui::Layout &col = layout->column(true);
+  ui::Layout &col = layout.column(true);
   col.use_property_split_set(true);
   col.use_property_decorate_set(false);
   col.prop(node_or_item_pointer,
@@ -220,19 +220,20 @@ static void format_layout(ui::Layout *layout,
            std::nullopt,
            ICON_NONE);
   const bool save_as_render = RNA_boolean_get(node_or_item_pointer, "save_as_render");
-  uiTemplateImageSettings(layout, context, format_pointer, save_as_render);
+  uiTemplateImageSettings(&layout, context, &format_pointer, save_as_render);
 
   if (!save_as_render) {
-    ui::Layout *column = &layout->column(true);
+    ui::Layout &column = layout.column(true);
     col.use_property_split_set(true);
     col.use_property_decorate_set(false);
 
-    PointerRNA linear_settings_ptr = RNA_pointer_get(format_pointer, "linear_colorspace_settings");
-    column->prop(&linear_settings_ptr, "name", UI_ITEM_NONE, IFACE_("Color Space"), ICON_NONE);
+    PointerRNA linear_settings_ptr = RNA_pointer_get(&format_pointer,
+                                                     "linear_colorspace_settings");
+    column.prop(&linear_settings_ptr, "name", UI_ITEM_NONE, IFACE_("Color Space"), ICON_NONE);
   }
 
-  Scene *scene = CTX_data_scene(context);
-  const bool is_multiview = scene->r.scemode & R_MULTIVIEW;
+  const Scene &scene = *CTX_data_scene(context);
+  const bool is_multiview = scene.r.scemode & R_MULTIVIEW;
   if (is_multiview) {
     uiTemplateImageFormatViews(layout, format_pointer, nullptr);
   }
@@ -274,7 +275,7 @@ static void output_path_layout(ui::Layout &layout,
 }
 
 static void output_paths_layout(ui::Layout &layout,
-                                bContext *context,
+                                const bContext *context,
                                 const StringRefNull file_name_suffix,
                                 const bNode &node,
                                 const ImageFormatData &format)
@@ -286,8 +287,8 @@ static void output_paths_layout(ui::Layout &layout,
   const Scene &scene = *CTX_data_scene(context);
 
   if (bool(scene.r.scemode & R_MULTIVIEW) && format.views_format == R_IMF_VIEWS_INDIVIDUAL) {
-    for (SceneRenderView &view : scene.r.views) {
-      if (!BKE_scene_multiview_is_render_view_active(&scene.r, &view)) {
+    for (const SceneRenderView &view : scene.r.views) {
+      if (!BKE_scene_multiview_is_render_view_active(scene.r, &view)) {
         continue;
       }
 
@@ -302,7 +303,7 @@ static void output_paths_layout(ui::Layout &layout,
 }
 
 static void item_layout(ui::Layout &layout,
-                        bContext *context,
+                        const bContext *context,
                         PointerRNA *node_pointer,
                         PointerRNA *item_pointer,
                         const bool is_multi_layer)
@@ -324,11 +325,12 @@ static void item_layout(ui::Layout &layout,
 
   PointerRNA node_format_pointer = RNA_pointer_get(node_pointer, "format");
   PointerRNA item_format_pointer = RNA_pointer_get(item_pointer, "format");
-  PointerRNA *format_pointer = override_node_format ? &item_format_pointer : &node_format_pointer;
+  PointerRNA &format_pointer = *(override_node_format ? &item_format_pointer :
+                                                        &node_format_pointer);
 
   if (override_node_format) {
     if (ui::Layout *panel = layout.panel(context, "item_format", false, IFACE_("Item Format"))) {
-      format_layout(panel, context, format_pointer, item_pointer);
+      format_layout(*panel, context, format_pointer, item_pointer);
     }
   }
 }
@@ -344,15 +346,15 @@ static void node_draw_buttons_extended(ui::Layout &layout,
                               R_IMF_IMTYPE_MULTILAYER;
   layout.prop(&format_pointer, "media_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   if (ui::Layout *panel = layout.panel(context, "node_format", false, IFACE_("Node Format"))) {
-    format_layout(panel, context, &format_pointer, node_pointer);
+    format_layout(*panel, context, format_pointer, node_pointer);
   }
 
   const char *panel_name = is_multi_layer ? IFACE_("Layers") : IFACE_("Images");
   if (ui::Layout *panel = layout.panel(context, "file_output_items", false, panel_name)) {
-    bNodeTree &tree = *reinterpret_cast<bNodeTree *>(node_pointer->owner_id);
-    bNode &node = *node_pointer->data_as<bNode>();
+    const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(node_pointer->owner_id);
+    const bNode &node = *node_pointer->data_as<bNode>();
     socket_items::ui::draw_items_list_with_operators<FileOutputItemsAccessor>(
-        context, panel, tree, node);
+        context, *panel, tree, node);
     socket_items::ui::draw_active_item_props<FileOutputItemsAccessor>(
         tree, node, [&](PointerRNA *item_pointer) {
           item_layout(*panel, context, node_pointer, item_pointer, is_multi_layer);
@@ -384,22 +386,22 @@ static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, Blen
 {
   const NodeCompositorFileOutput &data = node_storage(node);
   writer.write_string(data.file_name);
-  BKE_image_format_blend_write(&writer, const_cast<ImageFormatData *>(&data.format));
-  socket_items::blend_write<FileOutputItemsAccessor>(&writer, node);
+  BKE_image_format_blend_write(writer, *const_cast<ImageFormatData *>(&data.format));
+  socket_items::blend_write<FileOutputItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   NodeCompositorFileOutput &data = node_storage(node);
   BLO_read_string(&reader, &data.file_name);
-  BKE_image_format_blend_read_data(&reader, &data.format);
+  BKE_image_format_blend_read_data(reader, data.format);
   socket_items::blend_read_data<FileOutputItemsAccessor>(&reader, node);
 }
 
 static void node_extra_info(NodeExtraInfoParams &parameters)
 {
-  SpaceNode *space_node = CTX_wm_space_node(&parameters.C);
-  if (space_node->node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
+  const SpaceNode &space_node = *CTX_wm_space_node(parameters.C);
+  if (space_node.node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
     NodeExtraInfoRow row;
     row.text = RPT_("Node Unsupported");
     row.tooltip = TIP_("The File Output node is only supported for scene compositing");
@@ -480,8 +482,7 @@ class FileOutputOperation : public NodeOperation {
                                       item.save_as_render :
                                       node_storage(this->node()).save_as_render;
       const bool is_exr = format.imtype == R_IMF_IMTYPE_OPENEXR;
-      const int views_count = BKE_scene_multiview_num_views_get(
-          &this->context().get_render_data());
+      const int views_count = BKE_scene_multiview_num_views_get(this->context().get_render_data());
       if (is_exr && !(format.views_format == R_IMF_VIEWS_STEREO_3D && views_count == 2)) {
         this->execute_single_layer_multi_view_exr(result, format, item.name);
         continue;
@@ -659,7 +660,9 @@ class FileOutputOperation : public NodeOperation {
   }
 
   /* Read the data stored the given result and add a view of the given name and read buffer. */
-  void add_view_for_result(FileOutput &file_output, const Result &result, const char *view_name)
+  void add_view_for_result(FileOutput &file_output,
+                           const Result &result,
+                           const char *view_name) const
   {
     Result data = this->context().create_result(result.type());
     if (this->context().use_gpu()) {
@@ -712,7 +715,9 @@ class FileOutputOperation : public NodeOperation {
 
   /* Add Cryptomatte meta data to the file if they exist for the given result of the given layer
    * name. We do not write any other meta data for now. */
-  void add_meta_data_for_result(FileOutput &file_output, const Result &result, const char *name)
+  void add_meta_data_for_result(FileOutput &file_output,
+                                const Result &result,
+                                const char *name) const
   {
     StringRef cryptomatte_layer_name = bke::cryptomatte::BKE_cryptomatte_extract_layer_name(name);
 
@@ -748,7 +753,7 @@ class FileOutputOperation : public NodeOperation {
   Vector<bke::path_templates::Error> get_image_path(const ImageFormatData &format,
                                                     const char *file_name_suffix,
                                                     const char *view,
-                                                    char *r_image_path)
+                                                    char *r_image_path) const
   {
     const Vector<bke::path_templates::Error> path_errors = compute_image_path(
         this->get_directory(),
@@ -771,24 +776,24 @@ class FileOutputOperation : public NodeOperation {
     return path_errors;
   }
 
-  bool is_multi_layer()
+  bool is_multi_layer() const
   {
     return node_storage(this->node()).format.imtype == R_IMF_IMTYPE_MULTILAYER;
   }
 
-  StringRefNull get_file_name()
+  StringRefNull get_file_name() const
   {
     const char *file_name = node_storage(this->node()).file_name;
     return file_name ? file_name : "";
   }
 
-  StringRefNull get_directory()
+  StringRefNull get_directory() const
   {
     return node_storage(this->node()).directory;
   }
 
   /* If true, save views in a multi-view EXR file, otherwise, save each view in its own file. */
-  bool is_multi_view_exr()
+  bool is_multi_view_exr() const
   {
     if (!this->is_multi_view_scene()) {
       return false;
@@ -797,7 +802,7 @@ class FileOutputOperation : public NodeOperation {
     return node_storage(this->node()).format.views_format == R_IMF_VIEWS_MULTIVIEW;
   }
 
-  bool is_multi_view_scene()
+  bool is_multi_view_scene() const
   {
     return this->context().get_render_data().scemode & R_MULTIVIEW;
   }
@@ -815,7 +820,7 @@ class FileOutputOperation : public NodeOperation {
     return domain;
   }
 
-  bool is_animation_render()
+  bool is_animation_render() const
   {
     if (!this->context().render_context()) {
       return false;
@@ -838,7 +843,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeOutputFile"_ustr, CMP_NODE_OUTPUT_FILE);
+  cmp_node_type_base(ntype, "CompositorNodeOutputFile"_ustr, CMP_NODE_OUTPUT_FILE);
   ntype.ui_name = "File Output";
   ntype.ui_description = "Write image file to disk";
   ntype.enum_name_legacy = "OUTPUT_FILE";
@@ -870,13 +875,13 @@ StructRNA **FileOutputItemsAccessor::item_srna = &RNA_NodeCompositorFileOutputIt
 void FileOutputItemsAccessor::blend_write_item(BlendWriter *writer, const ItemT &item)
 {
   writer->write_string(item.name);
-  BKE_image_format_blend_write(writer, const_cast<ImageFormatData *>(&item.format));
+  BKE_image_format_blend_write(*writer, *const_cast<ImageFormatData *>(&item.format));
 }
 
 void FileOutputItemsAccessor::blend_read_data_item(BlendDataReader *reader, ItemT &item)
 {
   BLO_read_string(reader, &item.name);
-  BKE_image_format_blend_read_data(reader, &item.format);
+  BKE_image_format_blend_read_data(*reader, item.format);
 }
 
 std::string FileOutputItemsAccessor::validate_name(const StringRef name)

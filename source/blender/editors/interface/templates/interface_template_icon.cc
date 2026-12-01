@@ -32,13 +32,13 @@ static Block *icon_view_menu_cb(bContext *C, ARegion *region, void *arg_litem)
   const int w = UI_UNIT_X * (args.icon_scale);
   const int h = UI_UNIT_X * (args.icon_scale + args.show_labels);
 
-  Block *block = block_begin(C, region, "_popup", EmbossType::Pulldown);
+  Block &block = *block_begin(*C, region, "_popup", EmbossType::Pulldown);
   block_flag_enable(block, BLOCK_LOOP);
   block_theme_style_set(block, BLOCK_THEME_STYLE_POPUP);
 
   bool free;
   const EnumPropertyItem *item;
-  RNA_property_enum_items(C, &args.ptr, args.prop, &item, nullptr, &free);
+  RNA_property_enum_items(C, &args.ptr, args.prop, &item, nullptr, free);
 
   for (int a = 0; item[a].identifier; a++) {
     const int x = (a % 8) * w;
@@ -48,53 +48,53 @@ static Block *icon_view_menu_cb(bContext *C, ARegion *region, void *arg_litem)
     const int value = item[a].value;
     Button *but;
     if (args.show_labels) {
-      but = uiDefIconTextButR_prop(block,
-                                   ButtonType::Row,
-                                   icon,
-                                   item[a].name,
-                                   x,
-                                   y,
-                                   w,
-                                   h,
-                                   &args.ptr,
-                                   args.prop,
-                                   -1,
-                                   0,
-                                   value,
-                                   std::nullopt);
+      but = &uiDefIconTextButR_prop(&block,
+                                    ButtonType::Row,
+                                    icon,
+                                    item[a].name,
+                                    x,
+                                    y,
+                                    w,
+                                    h,
+                                    args.ptr,
+                                    *args.prop,
+                                    -1,
+                                    0,
+                                    value,
+                                    std::nullopt);
     }
     else {
-      but = uiDefIconButR_prop(block,
-                               ButtonType::Row,
-                               icon,
-                               x,
-                               y,
-                               w,
-                               h,
-                               &args.ptr,
-                               args.prop,
-                               -1,
-                               0,
-                               value,
-                               std::nullopt);
+      but = &uiDefIconButR_prop(&block,
+                                ButtonType::Row,
+                                icon,
+                                x,
+                                y,
+                                w,
+                                h,
+                                args.ptr,
+                                *args.prop,
+                                -1,
+                                0,
+                                value,
+                                std::nullopt);
     }
-    def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
+    def_but_icon(*but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
   }
 
-  block_bounds_set_normal(block, 0.3f * U.widget_unit);
+  block_bounds_set_normal(&block, 0.3f * U.widget_unit);
   block_direction_set(block, UI_DIR_DOWN);
 
   if (free) {
     MEM_delete(item);
   }
 
-  return block;
+  return &block;
 }
 
 void template_icon(Layout *layout, int icon_value, float icon_scale)
 {
   Block *block = layout->absolute().block();
-  Button *but = uiDefIconBut(block,
+  Button &but = uiDefIconBut(block,
                              ButtonType::Label,
                              ICON_X,
                              0,
@@ -117,35 +117,35 @@ void template_icon_view(Layout *layout,
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_ENUM) {
+  if (!prop || RNA_property_type(*prop) != PROP_ENUM) {
     RNA_warning("property of type Enum not found: %s.%s",
                 RNA_struct_identifier(ptr->type),
                 propname.c_str());
     return;
   }
 
-  Block *block = layout->absolute().block();
+  Block &block = *layout->absolute().block();
 
   int tot_items;
   bool free_items;
   const EnumPropertyItem *items;
   RNA_property_enum_items(
-      static_cast<bContext *>(block->evil_C), ptr, prop, &items, &tot_items, &free_items);
+      static_cast<bContext *>(block.evil_C), ptr, prop, &items, &tot_items, free_items);
   const int value = RNA_property_enum_get(ptr, prop);
   int icon = ICON_NONE;
-  RNA_enum_icon_from_value(items, value, &icon);
+  RNA_enum_icon_from_value(items, value, icon);
 
   Button *but;
-  if (RNA_property_editable(ptr, prop)) {
-    IconViewMenuArgs *cb_args = MEM_new<IconViewMenuArgs>(__func__);
-    cb_args->ptr = *ptr;
-    cb_args->prop = prop;
-    cb_args->show_labels = show_labels;
-    cb_args->icon_scale = icon_scale_popup;
+  if (RNA_property_editable(*ptr, *prop)) {
+    IconViewMenuArgs &cb_args = *MEM_new<IconViewMenuArgs>(__func__);
+    cb_args.ptr = *ptr;
+    cb_args.prop = prop;
+    cb_args.show_labels = show_labels;
+    cb_args.icon_scale = icon_scale_popup;
 
-    but = uiDefBlockButN(block,
+    but = uiDefBlockButN(&block,
                          icon_view_menu_cb,
-                         cb_args,
+                         &cb_args,
                          "",
                          0,
                          0,
@@ -154,20 +154,20 @@ void template_icon_view(Layout *layout,
                          "");
   }
   else {
-    but = uiDefIconBut(block,
-                       ButtonType::Label,
-                       ICON_X,
-                       0,
-                       0,
-                       UI_UNIT_X * icon_scale,
-                       UI_UNIT_Y * icon_scale,
-                       nullptr,
-                       0.0,
-                       0.0,
-                       "");
+    but = &uiDefIconBut(&block,
+                        ButtonType::Label,
+                        ICON_X,
+                        0,
+                        0,
+                        UI_UNIT_X * icon_scale,
+                        UI_UNIT_Y * icon_scale,
+                        nullptr,
+                        0.0,
+                        0.0,
+                        "");
   }
 
-  def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
+  def_but_icon(*but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
 
   if (free_items) {
     MEM_delete(items);

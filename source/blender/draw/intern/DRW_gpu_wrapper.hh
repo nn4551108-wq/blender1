@@ -191,7 +191,7 @@ class UniformCommon : public DataBuffer<T, len, false>, NonMovable, NonCopyable 
 
   void push_update()
   {
-    GPU_uniformbuf_update(ubo_, this->data_);
+    GPU_uniformbuf_update(*ubo_, this->data_);
   }
 
   /* To be able to use it with DRW_shgroup_*_ref(). */
@@ -237,22 +237,22 @@ class StorageCommon : public DataBuffer<T, len, false>, NonMovable, NonCopyable 
   void push_update()
   {
     BLI_assert(device_only == false);
-    GPU_storagebuf_update(ssbo_, this->data_);
+    GPU_storagebuf_update(*ssbo_, this->data_);
   }
 
   void clear_to_zero()
   {
-    GPU_storagebuf_clear_to_zero(ssbo_);
+    GPU_storagebuf_clear_to_zero(*ssbo_);
   }
 
   void async_flush_to_host()
   {
-    GPU_storagebuf_sync_to_host(ssbo_);
+    GPU_storagebuf_sync_to_host(*ssbo_);
   }
 
   void read()
   {
-    GPU_storagebuf_read(ssbo_, this->data_);
+    GPU_storagebuf_read(*ssbo_, this->data_);
   }
 
   operator gpu::StorageBuf *() const
@@ -724,7 +724,7 @@ class Texture : NonCopyable {
   bool ensure_cube(gpu::TextureFormat format,
                    int extent,
                    eGPUTextureUsage usage = GPU_TEXTURE_USAGE_GENERAL,
-                   float *data = nullptr,
+                   const float *data = nullptr,
                    int mip_len = 1)
   {
     return ensure_impl(extent, extent, 0, mip_len, format, usage, data, false, true);
@@ -750,15 +750,15 @@ class Texture : NonCopyable {
    */
   bool ensure_mip_views(bool cube_as_array = false)
   {
-    int mip_len = GPU_texture_mip_count(tx_);
+    int mip_len = GPU_texture_mip_count(*tx_);
     if (mip_views_.size() != mip_len) {
       for (gpu::Texture *&view : mip_views_) {
         GPU_TEXTURE_FREE_SAFE(view);
       }
-      gpu::TextureFormat format = GPU_texture_format(tx_);
+      gpu::TextureFormat format = GPU_texture_format(*tx_);
       for (auto i : IndexRange(mip_len)) {
         mip_views_.append(
-            GPU_texture_create_view(name_, tx_, format, i, 1, 0, 9999, cube_as_array, false));
+            &GPU_texture_create_view(name_, *tx_, format, i, 1, 0, 9999, cube_as_array, false));
       }
       return true;
     }
@@ -775,7 +775,7 @@ class Texture : NonCopyable {
 
   int mip_count() const
   {
-    return GPU_texture_mip_count(tx_);
+    return GPU_texture_mip_count(*tx_);
   }
 
   /**
@@ -785,15 +785,15 @@ class Texture : NonCopyable {
    */
   bool ensure_layer_views(bool cube_as_array = false)
   {
-    int layer_len = GPU_texture_layer_count(tx_);
+    int layer_len = GPU_texture_layer_count(*tx_);
     if (layer_views_.size() != layer_len) {
       for (gpu::Texture *&view : layer_views_) {
         GPU_TEXTURE_FREE_SAFE(view);
       }
-      gpu::TextureFormat format = GPU_texture_format(tx_);
+      gpu::TextureFormat format = GPU_texture_format(*tx_);
       for (auto i : IndexRange(layer_len)) {
         layer_views_.append(
-            GPU_texture_create_view(name_, tx_, format, 0, 9999, i, 1, cube_as_array, false));
+            &GPU_texture_create_view(name_, *tx_, format, 0, 9999, i, 1, cube_as_array, false));
       }
       return true;
     }
@@ -808,9 +808,9 @@ class Texture : NonCopyable {
   gpu::Texture *stencil_view(bool cube_as_array = false)
   {
     if (stencil_view_ == nullptr) {
-      gpu::TextureFormat format = GPU_texture_format(tx_);
-      stencil_view_ = GPU_texture_create_view(
-          name_, tx_, format, 0, 9999, 0, 9999, cube_as_array, true);
+      gpu::TextureFormat format = GPU_texture_format(*tx_);
+      stencil_view_ = &GPU_texture_create_view(
+          name_, *tx_, format, 0, 9999, 0, 9999, cube_as_array, true);
     }
     return stencil_view_;
   }
@@ -829,15 +829,15 @@ class Texture : NonCopyable {
     BLI_assert(this->is_valid());
     /* Make sure the range is valid as the GPU_texture_layer_count only returns the effective
      * (clipped) range and not the requested range. */
-    BLI_assert_msg((layer_start + layer_len) <= GPU_texture_layer_count(tx_),
+    BLI_assert_msg((layer_start + layer_len) <= GPU_texture_layer_count(*tx_),
                    "Layer range needs to be valid");
 
-    int view_layer_len = (layer_range_view_) ? GPU_texture_layer_count(layer_range_view_) : -1;
+    int view_layer_len = (layer_range_view_) ? GPU_texture_layer_count(*layer_range_view_) : -1;
     if (layer_len != view_layer_len) {
       GPU_TEXTURE_FREE_SAFE(layer_range_view_);
-      gpu::TextureFormat format = GPU_texture_format(tx_);
-      layer_range_view_ = GPU_texture_create_view(
-          name_, tx_, format, 0, 9999, layer_start, layer_len, cube_as_array, false);
+      gpu::TextureFormat format = GPU_texture_format(*tx_);
+      layer_range_view_ = &GPU_texture_create_view(
+          name_, *tx_, format, 0, 9999, layer_start, layer_len, cube_as_array, false);
     }
     return layer_range_view_;
   }
@@ -852,53 +852,53 @@ class Texture : NonCopyable {
 
   int width() const
   {
-    return GPU_texture_width(tx_);
+    return GPU_texture_width(*tx_);
   }
 
   int height() const
   {
-    return GPU_texture_height(tx_);
+    return GPU_texture_height(*tx_);
   }
 
   int depth() const
   {
-    return GPU_texture_depth(tx_);
+    return GPU_texture_depth(*tx_);
   }
 
   int pixel_count() const
   {
-    return GPU_texture_width(tx_) * GPU_texture_height(tx_);
+    return GPU_texture_width(*tx_) * GPU_texture_height(*tx_);
   }
 
   bool is_depth() const
   {
-    return GPU_texture_has_depth_format(tx_);
+    return GPU_texture_has_depth_format(*tx_);
   }
 
   bool is_stencil() const
   {
-    return GPU_texture_has_stencil_format(tx_);
+    return GPU_texture_has_stencil_format(*tx_);
   }
 
   bool is_integer() const
   {
-    return GPU_texture_has_integer_format(tx_);
+    return GPU_texture_has_integer_format(*tx_);
   }
 
   bool is_cube() const
   {
-    return GPU_texture_is_cube(tx_);
+    return GPU_texture_is_cube(*tx_);
   }
 
   bool is_array() const
   {
-    return GPU_texture_is_array(tx_);
+    return GPU_texture_is_array(*tx_);
   }
 
   int3 size(int miplvl = 0) const
   {
     int3 size(1);
-    GPU_texture_get_mipmap_size(tx_, miplvl, size);
+    GPU_texture_get_mipmap_size(*tx_, miplvl, size);
     return size;
   }
 
@@ -907,7 +907,7 @@ class Texture : NonCopyable {
    */
   void clear(float4 values)
   {
-    GPU_texture_clear(tx_, GPU_DATA_FLOAT, &values[0]);
+    GPU_texture_clear(*tx_, GPU_DATA_FLOAT, &values[0]);
   }
 
   /**
@@ -915,7 +915,7 @@ class Texture : NonCopyable {
    */
   void clear(uint4 values)
   {
-    GPU_texture_clear(tx_, GPU_DATA_UINT, &values[0]);
+    GPU_texture_clear(*tx_, GPU_DATA_UINT, &values[0]);
   }
 
   /**
@@ -923,7 +923,7 @@ class Texture : NonCopyable {
    */
   void clear(int4 values)
   {
-    GPU_texture_clear(tx_, GPU_DATA_INT, &values[0]);
+    GPU_texture_clear(*tx_, GPU_DATA_INT, &values[0]);
   }
 
   /**
@@ -932,16 +932,17 @@ class Texture : NonCopyable {
    */
   void debug_clear()
   {
-    if (GPU_texture_dimensions(this->tx_) == 1) {
+    if (GPU_texture_dimensions(*this->tx_) == 1) {
       /* Clearing of 1D texture is currently unsupported. */
       return;
     }
 
-    if (GPU_texture_has_float_format(this->tx_) || GPU_texture_has_normalized_format(this->tx_)) {
+    if (GPU_texture_has_float_format(*this->tx_) || GPU_texture_has_normalized_format(*this->tx_))
+    {
       this->clear(float4(NAN_FLT));
     }
-    else if (GPU_texture_has_integer_format(this->tx_)) {
-      if (GPU_texture_has_signed_format(this->tx_)) {
+    else if (GPU_texture_has_integer_format(*this->tx_)) {
+      if (GPU_texture_has_signed_format(*this->tx_)) {
         this->clear(int4(0xF0F0F0F0));
       }
       else {
@@ -1017,9 +1018,9 @@ class Texture : NonCopyable {
      * For now it's ok as we always define all MIP level. */
     if (tx_) {
       int3 size(0);
-      GPU_texture_get_mipmap_size(tx_, 0, size);
-      if (size != int3(w, h, d) || GPU_texture_format(tx_) != format ||
-          GPU_texture_is_cube(tx_) != cubemap || GPU_texture_is_array(tx_) != layered)
+      GPU_texture_get_mipmap_size(*tx_, 0, size);
+      if (size != int3(w, h, d) || GPU_texture_format(*tx_) != format ||
+          GPU_texture_is_cube(*tx_) != cubemap || GPU_texture_is_array(*tx_) != layered)
       {
         free();
       }
@@ -1042,7 +1043,7 @@ class Texture : NonCopyable {
                        eGPUTextureUsage usage,
                        const float *data,
                        bool layered,
-                       bool cubemap)
+                       bool cubemap) const
   {
     if (h == 0) {
       return GPU_texture_create_1d(name_, w, mip_len, format, usage, data);
@@ -1221,9 +1222,9 @@ class TextureFromPool : public Texture, NonMovable {
                     bool cubemap)
   {
     if (tx_ != nullptr) {
-      if (GPU_texture_width(tx_) != w || GPU_texture_height(tx_) != h ||
-          GPU_texture_depth(tx_) != d || GPU_texture_format(tx_) != format ||
-          (GPU_texture_usage(tx_) & usage) != usage)
+      if (GPU_texture_width(*tx_) != w || GPU_texture_height(*tx_) != h ||
+          GPU_texture_depth(*tx_) != d || GPU_texture_format(*tx_) != format ||
+          (GPU_texture_usage(*tx_) & usage) != usage)
       {
         release();
       }
@@ -1372,22 +1373,22 @@ class Framebuffer : NonCopyable {
     if (fb_ == nullptr) {
       fb_ = GPU_framebuffer_create(name_);
     }
-    GPU_framebuffer_default_size(fb_, UNPACK2(target_size));
+    GPU_framebuffer_default_size(*fb_, UNPACK2(target_size));
   }
 
   void bind()
   {
-    GPU_framebuffer_bind(fb_);
+    GPU_framebuffer_bind(*fb_);
   }
 
   void clear_depth(float depth)
   {
-    GPU_framebuffer_clear_depth(fb_, depth);
+    GPU_framebuffer_clear_depth(*fb_, depth);
   }
 
   void clear_color(float4 color)
   {
-    GPU_framebuffer_clear_color(fb_, double4(color));
+    GPU_framebuffer_clear_color(*fb_, double4(color));
   }
 
   Framebuffer &operator=(Framebuffer &&a)
@@ -1447,7 +1448,7 @@ template<typename T, int64_t len> class SwapChain {
     }
   }
 
-  constexpr int64_t size()
+  constexpr int64_t size() const
   {
     return len;
   }

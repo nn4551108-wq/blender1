@@ -146,7 +146,7 @@ class VKFrameBuffer : public FrameBuffer {
   void build_clear_attachments_color(
       Span<double4> clear_colors,
       render_graph::VKClearAttachmentsNode::CreateInfo &clear_attachments) const;
-  void clear(render_graph::VKClearAttachmentsNode::CreateInfo &clear_attachments);
+  void clear(const render_graph::VKClearAttachmentsNode::CreateInfo &clear_attachments);
 };
 
 static inline VKFrameBuffer *unwrap(gpu::FrameBuffer *framebuffer)

@@ -44,7 +44,7 @@ struct VKRenderGraphSubmitTask {
   VKRenderGraphWait *wait_for_submission;
 };
 
-TimelineValue VKDevice::render_graph_submit(render_graph::VKRenderGraph *render_graph,
+TimelineValue VKDevice::render_graph_submit(render_graph::VKRenderGraph &render_graph,
                                             VKDiscardPool &context_discard_pool,
                                             bool submit_to_device,
                                             bool wait_for_submission,
@@ -62,7 +62,7 @@ TimelineValue VKDevice::render_graph_submit(render_graph::VKRenderGraph *render_
   wait_for_submission &= !wait_for_completion;
 
   VKRenderGraphSubmitTask *submit_task = MEM_new<VKRenderGraphSubmitTask>(__func__);
-  submit_task->render_graph = render_graph;
+  submit_task->render_graph = &render_graph;
   submit_task->submit_to_device = submit_to_device;
   submit_task->wait_dst_stage_mask = wait_dst_stage_mask;
   submit_task->wait_semaphore = wait_semaphore;
@@ -81,7 +81,7 @@ TimelineValue VKDevice::render_graph_submit(render_graph::VKRenderGraph *render_
     orphaned_data.timeline_ = timeline;
     orphaned_data.move_data(context_discard_pool, timeline);
     BLI_thread_queue_push(
-        submitted_render_graphs_, submit_task, BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
+        *submitted_render_graphs_, submit_task, BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
   }
   submit_task = nullptr;
 
@@ -120,7 +120,7 @@ void VKDevice::wait_queue_idle()
 render_graph::VKRenderGraph *VKDevice::render_graph_new()
 {
   render_graph::VKRenderGraph *render_graph = static_cast<render_graph::VKRenderGraph *>(
-      BLI_thread_queue_pop_timeout(unused_render_graphs_, 0));
+      BLI_thread_queue_pop_timeout(*unused_render_graphs_, 0));
   if (render_graph) {
     return render_graph;
   }
@@ -156,7 +156,7 @@ void VKDevice::submission_runner(VKDevice *device)
   CLOG_TRACE(&LOG, "Submission runner initialized");
   while (!device->submission_thread_should_exit_) {
     VKRenderGraphSubmitTask *submit_task = static_cast<VKRenderGraphSubmitTask *>(
-        BLI_thread_queue_pop_timeout(device->submitted_render_graphs_, 1));
+        BLI_thread_queue_pop_timeout(*device->submitted_render_graphs_, 1));
     if (submit_task == nullptr) {
       continue;
     }
@@ -271,7 +271,7 @@ void VKDevice::submission_runner(VKDevice *device)
       submit_task->wait_for_submission->is_submitted_condition.notify_one();
     }
 
-    BLI_thread_queue_push(device->unused_render_graphs_,
+    BLI_thread_queue_push(*device->unused_render_graphs_,
                           std::move(submit_task->render_graph),
                           BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
     MEM_delete<VKRenderGraphSubmitTask>(submit_task);
@@ -298,8 +298,8 @@ void VKDevice::init_submission_thread()
 {
   CLOG_TRACE(&LOG, "Create submission thread");
   submission_thread_should_exit_ = false;
-  submitted_render_graphs_ = BLI_thread_queue_init();
-  unused_render_graphs_ = BLI_thread_queue_init();
+  submitted_render_graphs_ = &BLI_thread_queue_init();
+  unused_render_graphs_ = &BLI_thread_queue_init();
 
   VkSemaphoreTypeCreateInfo vk_semaphore_type_create_info = {
       VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO, nullptr, VK_SEMAPHORE_TYPE_TIMELINE, 0};
@@ -318,14 +318,14 @@ void VKDevice::deinit_submission_thread()
   CLOG_TRACE(&LOG, "Waiting for completion");
   submission_thread_.join();
 
-  while (!BLI_thread_queue_is_empty(submitted_render_graphs_)) {
-    VKRenderGraphSubmitTask *submit_task = static_cast<VKRenderGraphSubmitTask *>(
-        BLI_thread_queue_pop(submitted_render_graphs_));
+  while (!BLI_thread_queue_is_empty(*submitted_render_graphs_)) {
+    const VKRenderGraphSubmitTask *submit_task = static_cast<VKRenderGraphSubmitTask *>(
+        BLI_thread_queue_pop(*submitted_render_graphs_));
     MEM_delete<VKRenderGraphSubmitTask>(submit_task);
   }
-  BLI_thread_queue_free(submitted_render_graphs_);
+  BLI_thread_queue_free(*submitted_render_graphs_);
   submitted_render_graphs_ = nullptr;
-  BLI_thread_queue_free(unused_render_graphs_);
+  BLI_thread_queue_free(*unused_render_graphs_);
   unused_render_graphs_ = nullptr;
 
   functions.vkDestroySemaphore(vk_device_, vk_timeline_semaphore_, nullptr);

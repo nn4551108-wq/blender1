@@ -263,9 +263,9 @@ static void control_point_colors_and_sizes(const PrimitiveToolOperation &ptd,
   }
 }
 
-static void draw_control_points(PrimitiveToolOperation &ptd)
+static void draw_control_points(const PrimitiveToolOperation &ptd)
 {
-  GPUVertFormat *format3d = immVertexFormat();
+  GPUVertFormat &format3d = immVertexFormat();
   const uint pos3d = GPU_vertformat_attr_add(format3d, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint col3d = GPU_vertformat_attr_add(
       format3d, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -297,7 +297,7 @@ static void draw_control_points(PrimitiveToolOperation &ptd)
 
 static void grease_pencil_primitive_draw(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 {
-  PrimitiveToolOperation &ptd = *reinterpret_cast<PrimitiveToolOperation *>(arg);
+  const PrimitiveToolOperation &ptd = *reinterpret_cast<PrimitiveToolOperation *>(arg);
   draw_control_points(ptd);
 }
 
@@ -315,7 +315,7 @@ static void grease_pencil_primitive_load(PrimitiveToolOperation &ptd)
   array_utils::copy(ptd.temp_control_points.as_span(), ptd.control_points.as_mutable_span());
 }
 
-static void primitive_calculate_curve_positions(PrimitiveToolOperation &ptd,
+static void primitive_calculate_curve_positions(const PrimitiveToolOperation &ptd,
                                                 Span<float2> control_points,
                                                 MutableSpan<float2> new_positions)
 {
@@ -426,7 +426,7 @@ static float2 primitive_local_to_screen(const PrimitiveToolOperation &ptd, const
       ptd.vc.region, math::transform_point(ptd.local_transform, point), ptd.projection);
 }
 
-static void primitive_calculate_curve_positions_2d(PrimitiveToolOperation &ptd,
+static void primitive_calculate_curve_positions_2d(const PrimitiveToolOperation &ptd,
                                                    MutableSpan<float2> new_positions)
 {
   Array<float2> control_points_2d(ptd.control_points.size());
@@ -437,7 +437,7 @@ static void primitive_calculate_curve_positions_2d(PrimitiveToolOperation &ptd,
   primitive_calculate_curve_positions(ptd, control_points_2d, new_positions);
 }
 
-static int grease_pencil_primitive_curve_points_number(PrimitiveToolOperation &ptd)
+static int grease_pencil_primitive_curve_points_number(const PrimitiveToolOperation &ptd)
 {
   const int subdivision = ptd.subdivision;
 
@@ -493,9 +493,9 @@ static void grease_pencil_primitive_update_curves(PrimitiveToolOperation &ptd)
     new_rotations = rotations.span.slice(curve_points);
   }
 
-  const ToolSettings *ts = ptd.vc.scene->toolsettings;
-  const GP_Sculpt_Settings *gset = &ts->gp_sculpt;
-  const Paint &paint = ts->gp_paint->paint;
+  const ToolSettings &ts = *ptd.vc.scene->toolsettings;
+  const GP_Sculpt_Settings &gset = ts.gp_sculpt;
+  const Paint &paint = ts.gp_paint->paint;
 
   /* Screen-space length along curve used as randomization parameter. */
   Array<float> lengths(new_points_num);
@@ -503,21 +503,21 @@ static void grease_pencil_primitive_update_curves(PrimitiveToolOperation &ptd)
   for (const int point : curve_points.index_range()) {
     float pressure = 1.0f;
     /* Apply pressure curve. */
-    if (gset->flag & GP_SCULPT_SETT_FLAG_PRIMITIVE_CURVE) {
+    if (gset.flag & GP_SCULPT_SETT_FLAG_PRIMITIVE_CURVE) {
       const float t = point / float(new_points_num - 1);
-      pressure = BKE_curvemapping_evaluateF(gset->cur_primitive, 0, t);
+      pressure = BKE_curvemapping_evaluateF(*gset.cur_primitive, 0, t);
     }
 
     const float radius = ed::greasepencil::radius_from_input_sample(ptd.vc.rv3d,
                                                                     ptd.region,
                                                                     paint,
-                                                                    ptd.brush,
+                                                                    *ptd.brush,
                                                                     pressure,
                                                                     positions_3d[point],
                                                                     ptd.placement.to_world_space(),
                                                                     ptd.settings);
     const float opacity = ed::greasepencil::opacity_from_input_sample(
-        pressure, paint, ptd.brush, ptd.settings);
+        pressure, paint, *ptd.brush, ptd.settings);
 
     if (point == 0) {
       lengths[point] = 0.0f;
@@ -683,17 +683,17 @@ static void grease_pencil_primitive_undo_curves(PrimitiveToolOperation &ptd)
 }
 
 /* Helper: Draw status message while the user is running the operator. */
-static void grease_pencil_primitive_status_indicators(bContext *C,
-                                                      wmOperator *op,
+static void grease_pencil_primitive_status_indicators(const bContext &C,
+                                                      const wmOperator &op,
                                                       PrimitiveToolOperation &ptd)
 {
   WorkspaceStatus status(C);
-  status.opmodal(IFACE_("Confirm"), op->type, int(ModalKeyMode::Confirm));
-  status.opmodal(IFACE_("Cancel"), op->type, int(ModalKeyMode::Cancel));
-  status.opmodal(IFACE_("Panning"), op->type, int(ModalKeyMode::Panning));
+  status.opmodal(IFACE_("Confirm"), *op.type, int(ModalKeyMode::Confirm));
+  status.opmodal(IFACE_("Cancel"), *op.type, int(ModalKeyMode::Cancel));
+  status.opmodal(IFACE_("Panning"), *op.type, int(ModalKeyMode::Panning));
   status.item(IFACE_("Align"), ICON_EVENT_SHIFT);
-  status.opmodal("", op->type, int(ModalKeyMode::IncreaseSubdivision));
-  status.opmodal("", op->type, int(ModalKeyMode::DecreaseSubdivision));
+  status.opmodal("", *op.type, int(ModalKeyMode::IncreaseSubdivision));
+  status.opmodal("", *op.type, int(ModalKeyMode::DecreaseSubdivision));
   status.item(fmt::format("{} ({})", IFACE_("Subdivisions"), ptd.subdivision), ICON_NONE);
 
   if (ptd.segments == 1) {
@@ -706,20 +706,20 @@ static void grease_pencil_primitive_status_indicators(bContext *C,
            PrimitiveType::Arc,
            PrimitiveType::Curve))
   {
-    status.opmodal(IFACE_("Extrude"), op->type, int(ModalKeyMode::Extrude));
+    status.opmodal(IFACE_("Extrude"), *op.type, int(ModalKeyMode::Extrude));
   }
 
-  status.opmodal(IFACE_("Grab"), op->type, int(ModalKeyMode::Grab));
-  status.opmodal(IFACE_("Rotate"), op->type, int(ModalKeyMode::Rotate));
-  status.opmodal(IFACE_("Scale"), op->type, int(ModalKeyMode::Scale));
+  status.opmodal(IFACE_("Grab"), *op.type, int(ModalKeyMode::Grab));
+  status.opmodal(IFACE_("Rotate"), *op.type, int(ModalKeyMode::Rotate));
+  status.opmodal(IFACE_("Scale"), *op.type, int(ModalKeyMode::Scale));
 }
 
-static void grease_pencil_primitive_update_view(bContext *C, PrimitiveToolOperation &ptd)
+static void grease_pencil_primitive_update_view(const bContext &C, PrimitiveToolOperation &ptd)
 {
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(ptd.vc.obact->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ptd.vc.obact->data);
 
-  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, grease_pencil);
+  DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
 
   ED_region_tag_redraw(ptd.region);
 }
@@ -737,29 +737,29 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
    * region before allowing drawing to take place. */
   op->flag |= OP_IS_MODAL_CURSOR_REGION;
 
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow *win = CTX_wm_window(*C);
 
   /* Set cursor to indicate modal. */
   WM_cursor_modal_set(win, WM_CURSOR_CROSS);
 
-  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(C));
+  ViewContext vc = ED_view3d_viewcontext_init(*C, CTX_data_depsgraph_pointer(C));
 
   /* Allocate new data. */
-  PrimitiveToolOperation *ptd_pointer = MEM_new<PrimitiveToolOperation>(__func__);
-  op->customdata = ptd_pointer;
+  PrimitiveToolOperation &ptd_pointer = *MEM_new<PrimitiveToolOperation>(__func__);
+  op->customdata = &ptd_pointer;
 
-  PrimitiveToolOperation &ptd = *ptd_pointer;
+  PrimitiveToolOperation &ptd = ptd_pointer;
 
   ptd.vc = vc;
   ptd.region = vc.region;
-  View3D *view3d = CTX_wm_view3d(C);
+  View3D &view3d = *CTX_wm_view3d(*C);
   const float2 start_coords = float2(event->mval);
 
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(vc.obact->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(vc.obact->data);
 
   /* Initialize helper class for projecting screen space coordinates. */
   DrawingPlacement placement = DrawingPlacement(
-      *vc.scene, *vc.region, *view3d, *vc.obact, grease_pencil->get_active_layer());
+      *vc.scene, *vc.region, view3d, *vc.obact, grease_pencil.get_active_layer());
   if (placement.use_project_to_surface()) {
     placement.cache_viewport_depths(CTX_data_depsgraph_pointer(C), vc.region, view3d);
   }
@@ -769,7 +769,7 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
 
   ptd.placement = placement;
 
-  ptd.vod = ED_view3d_navigation_init(C, nullptr);
+  ptd.vod = ED_view3d_navigation_init(*C, nullptr);
 
   ptd.start_position_2d = start_coords;
   ptd.subdivision = RNA_int_get(op->ptr, "subdivision");
@@ -784,12 +784,12 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
   ptd.segments++;
   ptd.control_points.append_n_times(pos, control_points_per_segment(ptd));
   ptd.active_control_point_index = -1;
-  ptd.projection = ED_view3d_ob_project_mat_get(ptd.vc.rv3d, ptd.vc.obact);
+  ptd.projection = ED_view3d_ob_project_mat_get(*ptd.vc.rv3d, *ptd.vc.obact);
 
-  Paint *paint = &vc.scene->toolsettings->gp_paint->paint;
-  ptd.brush = BKE_paint_brush(paint);
+  Paint &paint = vc.scene->toolsettings->gp_paint->paint;
+  ptd.brush = BKE_paint_brush(&paint);
   if (ptd.brush->gpencil_settings == nullptr) {
-    BKE_brush_init_gpencil_settings(ptd.brush);
+    BKE_brush_init_gpencil_settings(*ptd.brush);
   }
   ptd.settings = ptd.brush->gpencil_settings;
   ptd.on_back = (vc.scene->toolsettings->gpencil_flags & GP_TOOL_FLAG_PAINT_ONBACK) != 0;
@@ -804,23 +804,23 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
   BKE_curvemapping_init(ptd.brush->curve_rand_saturation);
   BKE_curvemapping_init(ptd.brush->curve_rand_value);
 
-  ToolSettings *ts = vc.scene->toolsettings;
-  GP_Sculpt_Settings *gset = &ts->gp_sculpt;
+  ToolSettings &ts = *vc.scene->toolsettings;
+  const GP_Sculpt_Settings &gset = ts.gp_sculpt;
   /* Initialize pressure curve. */
-  if (gset->flag & GP_SCULPT_SETT_FLAG_PRIMITIVE_CURVE) {
-    BKE_curvemapping_init(ts->gp_sculpt.cur_primitive);
+  if (gset.flag & GP_SCULPT_SETT_FLAG_PRIMITIVE_CURVE) {
+    BKE_curvemapping_init(ts.gp_sculpt.cur_primitive);
   }
 
-  Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
+  const Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
       CTX_data_main(C), vc.obact, ptd.brush);
-  ptd.material_index = BKE_object_material_index_get(vc.obact, material);
+  ptd.material_index = BKE_object_material_index_get(*vc.obact, material);
   ptd.use_fill = (ptd.settings->flag2 & GP_BRUSH_USE_FILL) != 0;
 
   const bool use_vertex_color = (vc.scene->toolsettings->gp_paint->mode ==
                                  GPPAINT_FLAG_USE_VERTEXCOLOR);
   if (use_vertex_color) {
     ColorGeometry4f color_base;
-    copy_v3_v3(color_base, BKE_brush_color_get(paint, ptd.brush));
+    copy_v3_v3(color_base, BKE_brush_color_get(&paint, ptd.brush));
     color_base.a = ptd.settings->vertex_factor;
 
     ptd.vertex_color = (ptd.settings->flag2 & GP_BRUSH_USE_STROKE) ?
@@ -837,7 +837,7 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
   ptd.softness = 1.0 - ptd.settings->hardness;
 
   ptd.texture_space = ed::greasepencil::calculate_texture_space(
-      vc.scene, ptd.region, ptd.start_position_2d, ptd.placement);
+      *vc.scene, ptd.region, ptd.start_position_2d, ptd.placement);
 
   const bool use_random = (ptd.settings->flag & GP_BRUSH_GROUP_RANDOM) != 0;
   if (use_random) {
@@ -850,19 +850,21 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
     ptd.stroke_random_val_factor = ptd.rng.get_float() * 2.0f - 1.0f;
   }
 
-  BLI_assert(grease_pencil->has_active_layer());
-  ptd.local_transform = grease_pencil->get_active_layer()->local_transform();
-  ptd.drawing = grease_pencil->get_editable_drawing_at(*grease_pencil->get_active_layer(),
-                                                       vc.scene->r.cfra);
+  BLI_assert(grease_pencil.has_active_layer());
+  ptd.local_transform = grease_pencil.get_active_layer()->local_transform();
+  ptd.drawing = grease_pencil.get_editable_drawing_at(*grease_pencil.get_active_layer(),
+                                                      vc.scene->r.cfra);
 
   grease_pencil_primitive_init_curves(ptd);
-  grease_pencil_primitive_update_view(C, ptd);
+  grease_pencil_primitive_update_view(*C, ptd);
 
-  ptd.draw_handle = ED_region_draw_cb_activate(
-      ptd.region->runtime->type, grease_pencil_primitive_draw, ptd_pointer, REGION_DRAW_POST_VIEW);
+  ptd.draw_handle = ED_region_draw_cb_activate(*ptd.region->runtime->type,
+                                               grease_pencil_primitive_draw,
+                                               &ptd_pointer,
+                                               REGION_DRAW_POST_VIEW);
 
   /* Updates indicator in header. */
-  grease_pencil_primitive_status_indicators(C, op, ptd);
+  grease_pencil_primitive_status_indicators(*C, *op, ptd);
 
   /* Add a modal handler for this operator. */
   WM_event_add_modal_handler(C, op);
@@ -871,23 +873,23 @@ static wmOperatorStatus grease_pencil_primitive_invoke(bContext *C,
 }
 
 /* Exit and free memory. */
-static void grease_pencil_primitive_exit(bContext *C, wmOperator *op, const bool cancelled)
+static void grease_pencil_primitive_exit(bContext &C, wmOperator &op, const bool cancelled)
 {
-  PrimitiveToolOperation *ptd = static_cast<PrimitiveToolOperation *>(op->customdata);
+  PrimitiveToolOperation &ptd = *static_cast<PrimitiveToolOperation *>(op.customdata);
 
-  const Scene &scene = *CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(&C);
   const bool do_automerge_endpoints = (scene.toolsettings->gpencil_flags &
                                        GP_TOOL_FLAG_AUTOMERGE_STROKE) != 0;
   const bool on_back = (scene.toolsettings->gpencil_flags & GP_TOOL_FLAG_PAINT_ONBACK) != 0;
 
   if (do_automerge_endpoints && !cancelled) {
-    const Object &ob = *ptd->vc.obact;
-    const GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob.data);
-    const bke::greasepencil::Layer &active_layer = *grease_pencil->get_active_layer();
+    const Object &ob = *ptd.vc.obact;
+    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
+    const bke::greasepencil::Layer &active_layer = *grease_pencil.get_active_layer();
 
     constexpr float merge_distance = 30.0f;
     const float4x4 layer_to_world = active_layer.to_world_space(ob);
-    bke::greasepencil::Drawing &drawing = *ptd->drawing;
+    bke::greasepencil::Drawing &drawing = *ptd.drawing;
     const bke::CurvesGeometry &src_curves = drawing.strokes();
     const int active_curve = on_back ? src_curves.curves_range().first() :
                                        src_curves.curves_range().last();
@@ -899,20 +901,20 @@ static void grease_pencil_primitive_exit(bContext *C, wmOperator *op, const bool
   }
 
   /* Clear status message area. */
-  ED_workspace_status_text(C, nullptr);
+  ED_workspace_status_text(&C, nullptr);
 
-  WM_cursor_modal_restore(ptd->vc.win);
+  WM_cursor_modal_restore(ptd.vc.win);
 
   /* Deactivate the extra drawing stuff in 3D-View. */
-  ED_region_draw_cb_exit(ptd->region->runtime->type, ptd->draw_handle);
+  ED_region_draw_cb_exit(*ptd.region->runtime->type, ptd.draw_handle);
 
-  ED_view3d_navigation_free(C, ptd->vod);
+  ED_view3d_navigation_free(&C, ptd.vod);
 
-  grease_pencil_primitive_update_view(C, *ptd);
+  grease_pencil_primitive_update_view(C, ptd);
 
-  MEM_delete<PrimitiveToolOperation>(ptd);
+  MEM_delete<PrimitiveToolOperation>(&ptd);
   /* Clear pointer. */
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
 static float2 snap_diagonals(float2 p)
@@ -938,16 +940,16 @@ static float2 snap_8_angles(float2 p)
 }
 
 static void grease_pencil_primitive_extruding_update(PrimitiveToolOperation &ptd,
-                                                     const wmEvent *event)
+                                                     const wmEvent &event)
 {
   using namespace math;
   const float2 start = ptd.start_position_2d;
-  const float2 end = float2(event->mval);
+  const float2 end = float2(event.mval);
 
   const float2 dif = end - start;
   float2 offset = dif;
 
-  if (event->modifier & KM_SHIFT) {
+  if (event.modifier & KM_SHIFT) {
     if (ptd.type == PrimitiveType::Box) {
       offset = snap_diagonals_box(dif);
     }
@@ -962,7 +964,7 @@ static void grease_pencil_primitive_extruding_update(PrimitiveToolOperation &ptd
 
   float2 center = start + offset;
 
-  if (event->modifier & KM_ALT && ptd.segments == 1) {
+  if (event.modifier & KM_ALT && ptd.segments == 1) {
     center = start;
     offset *= 2.0f;
   }
@@ -978,10 +980,10 @@ static void grease_pencil_primitive_extruding_update(PrimitiveToolOperation &ptd
 }
 
 static void grease_pencil_primitive_drag_all_update(PrimitiveToolOperation &ptd,
-                                                    const wmEvent *event)
+                                                    const wmEvent &event)
 {
   const float2 start = ptd.start_position_2d;
-  const float2 end = float2(event->mval);
+  const float2 end = float2(event.mval);
   const float2 dif = end - start;
 
   for (const int point_index : ptd.control_points.index_range()) {
@@ -992,10 +994,10 @@ static void grease_pencil_primitive_drag_all_update(PrimitiveToolOperation &ptd,
   }
 }
 
-static void grease_pencil_primitive_grab_update(PrimitiveToolOperation &ptd, const wmEvent *event)
+static void grease_pencil_primitive_grab_update(PrimitiveToolOperation &ptd, const wmEvent &event)
 {
   BLI_assert(ptd.active_control_point_index != -1);
-  const float3 pos = ptd.placement.project(float2(event->mval));
+  const float3 pos = ptd.placement.project(float2(event.mval));
   ptd.control_points[ptd.active_control_point_index] = pos;
 
   if (!ELEM(ptd.type, PrimitiveType::Circle, PrimitiveType::Box)) {
@@ -1018,14 +1020,14 @@ static void grease_pencil_primitive_grab_update(PrimitiveToolOperation &ptd, con
 
   /* Set the center point to between the first and last point. */
   ptd.control_points[control_point_center] = ptd.placement.project(
-      (other_point_2d + float2(event->mval)) / 2.0f);
+      (other_point_2d + float2(event.mval)) / 2.0f);
 }
 
-static void grease_pencil_primitive_drag_update(PrimitiveToolOperation &ptd, const wmEvent *event)
+static void grease_pencil_primitive_drag_update(PrimitiveToolOperation &ptd, const wmEvent &event)
 {
   BLI_assert(ptd.active_control_point_index != -1);
   const float2 start = ptd.start_position_2d;
-  const float2 end = float2(event->mval);
+  const float2 end = float2(event.mval);
   const float2 dif = end - start;
 
   const float2 start_pos2 = primitive_local_to_screen(
@@ -1050,10 +1052,10 @@ static float2 primitive_center_of_mass(const PrimitiveToolOperation &ptd)
 }
 
 static void grease_pencil_primitive_rotate_all_update(PrimitiveToolOperation &ptd,
-                                                      const wmEvent *event)
+                                                      const wmEvent &event)
 {
   const float2 start = ptd.start_position_2d;
-  const float2 end = float2(event->mval);
+  const float2 end = float2(event.mval);
 
   const float2 center_of_mass = primitive_center_of_mass(ptd);
 
@@ -1075,10 +1077,10 @@ static void grease_pencil_primitive_rotate_all_update(PrimitiveToolOperation &pt
 }
 
 static void grease_pencil_primitive_scale_all_update(PrimitiveToolOperation &ptd,
-                                                     const wmEvent *event)
+                                                     const wmEvent &event)
 {
   const float2 start = ptd.start_position_2d;
-  const float2 end = float2(event->mval);
+  const float2 end = float2(event.mval);
 
   const float2 center_of_mass = primitive_center_of_mass(ptd);
 
@@ -1126,10 +1128,10 @@ static void grease_pencil_primitive_cancel_opacity(PrimitiveToolOperation &ptd)
 }
 
 static void grease_pencil_primitive_change_radius(PrimitiveToolOperation &ptd,
-                                                  const wmEvent *event)
+                                                  const wmEvent &event)
 {
   /* Clamp reference position if mouse moves past the limits. */
-  const float2 mouse_co = float2(event->mval);
+  const float2 mouse_co = float2(event.mval);
   ptd.reference_position_2d.x = std::min(ptd.reference_position_2d.x, mouse_co.x);
   const float2 delta = mouse_co - ptd.reference_position_2d;
   /* Clamp to work around brush property getting "stuck" on zero. */
@@ -1140,12 +1142,12 @@ static void grease_pencil_primitive_change_radius(PrimitiveToolOperation &ptd,
 }
 
 static void grease_pencil_primitive_change_opacity(PrimitiveToolOperation &ptd,
-                                                   const wmEvent *event)
+                                                   const wmEvent &event)
 {
   const float display_size = 200.0f * UI_SCALE_FAC;
 
   /* Clamp reference position if mouse moves past the limits. */
-  const float2 mouse_co = float2(event->mval);
+  const float2 mouse_co = float2(event.mval);
   ptd.reference_position_2d.x = std::max(std::min(ptd.reference_position_2d.x, mouse_co.x),
                                          mouse_co.x - display_size);
   const float2 delta = mouse_co - ptd.reference_position_2d;
@@ -1189,7 +1191,7 @@ static int primitive_check_ui_hover(const PrimitiveToolOperation &ptd, const wmE
   return -1;
 }
 
-static void grease_pencil_primitive_cursor_update(bContext *C,
+static void grease_pencil_primitive_cursor_update(const bContext &C,
                                                   PrimitiveToolOperation &ptd,
                                                   const wmEvent *event)
 {
@@ -1218,17 +1220,17 @@ static void grease_pencil_primitive_cursor_update(bContext *C,
 static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
                                                                 wmOperator *op,
                                                                 PrimitiveToolOperation &ptd,
-                                                                const wmEvent *event)
+                                                                const wmEvent &event)
 {
-  switch (event->val) {
+  switch (event.val) {
     case int(ModalKeyMode::Cancel): {
       grease_pencil_primitive_undo_curves(ptd);
-      grease_pencil_primitive_exit(C, op, true);
+      grease_pencil_primitive_exit(*C, *op, true);
 
       return OPERATOR_CANCELLED;
     }
     case int(ModalKeyMode::Confirm): {
-      grease_pencil_primitive_exit(C, op, false);
+      grease_pencil_primitive_exit(*C, *op, false);
 
       return OPERATOR_FINISHED;
     }
@@ -1258,7 +1260,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
 
         ptd.start_position_2d = primitive_local_to_screen(ptd, ptd.control_points.last());
         ptd.active_control_point_index = -1;
-        const float3 pos = ptd.placement.project(float2(event->mval));
+        const float3 pos = ptd.placement.project(float2(event.mval));
 
         /* If we have only two points and they're the same then don't extrude new a point. */
         if (ptd.segments == 1 &&
@@ -1278,7 +1280,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
     }
     case int(ModalKeyMode::Grab): {
       if (ptd.mode == OperatorMode::Idle) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::DragAll;
 
         grease_pencil_primitive_save(ptd);
@@ -1287,7 +1289,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
     }
     case int(ModalKeyMode::Rotate): {
       if (ptd.mode == OperatorMode::Idle) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::RotateAll;
 
         grease_pencil_primitive_save(ptd);
@@ -1296,7 +1298,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
     }
     case int(ModalKeyMode::Scale): {
       if (ptd.mode == OperatorMode::Idle) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::ScaleAll;
 
         grease_pencil_primitive_save(ptd);
@@ -1304,14 +1306,14 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
       return OPERATOR_RUNNING_MODAL;
     }
     case int(ModalKeyMode::IncreaseSubdivision): {
-      if (event->val != KM_RELEASE) {
+      if (event.val != KM_RELEASE) {
         ptd.subdivision++;
         RNA_int_set(op->ptr, "subdivision", ptd.subdivision);
       }
       return OPERATOR_RUNNING_MODAL;
     }
     case int(ModalKeyMode::DecreaseSubdivision): {
-      if (event->val != KM_RELEASE) {
+      if (event.val != KM_RELEASE) {
         ptd.subdivision--;
         ptd.subdivision = std::max(ptd.subdivision, 0);
         RNA_int_set(op->ptr, "subdivision", ptd.subdivision);
@@ -1320,7 +1322,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
     }
     case int(ModalKeyMode::ChangeRadius): {
       if (ptd.mode == OperatorMode::Idle) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::ChangeRadius;
         grease_pencil_primitive_init_radius(ptd);
 
@@ -1330,7 +1332,7 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
     }
     case int(ModalKeyMode::ChangeOpacity): {
       if (ptd.mode == OperatorMode::Idle) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::ChangeOpacity;
         grease_pencil_primitive_init_opacity(ptd);
 
@@ -1344,28 +1346,28 @@ static wmOperatorStatus grease_pencil_primitive_event_modal_map(bContext *C,
 }
 
 static wmOperatorStatus grease_pencil_primitive_mouse_event(PrimitiveToolOperation &ptd,
-                                                            const wmEvent *event)
+                                                            const wmEvent &event)
 {
-  if (event->val == KM_RELEASE && ELEM(ptd.mode,
-                                       OperatorMode::Grab,
-                                       OperatorMode::Drag,
-                                       OperatorMode::Extruding,
-                                       OperatorMode::DragAll,
-                                       OperatorMode::RotateAll,
-                                       OperatorMode::ScaleAll,
-                                       OperatorMode::ChangeRadius,
-                                       OperatorMode::ChangeOpacity))
+  if (event.val == KM_RELEASE && ELEM(ptd.mode,
+                                      OperatorMode::Grab,
+                                      OperatorMode::Drag,
+                                      OperatorMode::Extruding,
+                                      OperatorMode::DragAll,
+                                      OperatorMode::RotateAll,
+                                      OperatorMode::ScaleAll,
+                                      OperatorMode::ChangeRadius,
+                                      OperatorMode::ChangeOpacity))
   {
     ptd.mode = OperatorMode::Idle;
     return OPERATOR_RUNNING_MODAL;
   }
 
-  if (ptd.mode == OperatorMode::Idle && event->val == KM_PRESS) {
-    const int ui_id = primitive_check_ui_hover(ptd, event);
+  if (ptd.mode == OperatorMode::Idle && event.val == KM_PRESS) {
+    const int ui_id = primitive_check_ui_hover(ptd, &event);
     ptd.active_control_point_index = ui_id;
     if (ui_id == -1) {
       if (ptd.type != PrimitiveType::Polyline) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::DragAll;
 
         grease_pencil_primitive_save(ptd);
@@ -1384,7 +1386,7 @@ static wmOperatorStatus grease_pencil_primitive_mouse_event(PrimitiveToolOperati
         grease_pencil_primitive_save(ptd);
       }
       else if (control_point_type == ControlPointType::HandlePoint) {
-        ptd.start_position_2d = float2(event->mval);
+        ptd.start_position_2d = float2(event.mval);
         ptd.mode = OperatorMode::Drag;
 
         grease_pencil_primitive_save(ptd);
@@ -1395,13 +1397,13 @@ static wmOperatorStatus grease_pencil_primitive_mouse_event(PrimitiveToolOperati
   }
 
   if (ptd.type == PrimitiveType::Polyline && ptd.mode == OperatorMode::Idle &&
-      event->val == KM_PRESS)
+      event.val == KM_PRESS)
   {
     ptd.mode = OperatorMode::Extruding;
     grease_pencil_primitive_save(ptd);
 
     ptd.start_position_2d = primitive_local_to_screen(ptd, ptd.control_points.last());
-    const float3 pos = ptd.placement.project(float2(event->mval));
+    const float3 pos = ptd.placement.project(float2(event.mval));
 
     /* If we have only two points and they're the same then don't extrude new a point. */
     if (ptd.segments == 1 &&
@@ -1423,35 +1425,35 @@ static void grease_pencil_primitive_operator_update(PrimitiveToolOperation &ptd,
 {
   switch (ptd.mode) {
     case OperatorMode::Extruding: {
-      grease_pencil_primitive_extruding_update(ptd, event);
+      grease_pencil_primitive_extruding_update(ptd, *event);
       break;
     }
     case OperatorMode::Grab: {
-      grease_pencil_primitive_grab_update(ptd, event);
+      grease_pencil_primitive_grab_update(ptd, *event);
       break;
     }
     case OperatorMode::Drag: {
-      grease_pencil_primitive_drag_update(ptd, event);
+      grease_pencil_primitive_drag_update(ptd, *event);
       break;
     }
     case OperatorMode::DragAll: {
-      grease_pencil_primitive_drag_all_update(ptd, event);
+      grease_pencil_primitive_drag_all_update(ptd, *event);
       break;
     }
     case OperatorMode::ScaleAll: {
-      grease_pencil_primitive_scale_all_update(ptd, event);
+      grease_pencil_primitive_scale_all_update(ptd, *event);
       break;
     }
     case OperatorMode::RotateAll: {
-      grease_pencil_primitive_rotate_all_update(ptd, event);
+      grease_pencil_primitive_rotate_all_update(ptd, *event);
       break;
     }
     case OperatorMode::ChangeRadius: {
-      grease_pencil_primitive_change_radius(ptd, event);
+      grease_pencil_primitive_change_radius(ptd, *event);
       break;
     }
     case OperatorMode::ChangeOpacity: {
-      grease_pencil_primitive_change_opacity(ptd, event);
+      grease_pencil_primitive_change_opacity(ptd, *event);
       break;
     }
     case OperatorMode::Idle: {
@@ -1471,7 +1473,7 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
   /* Check for confirm before navigation. */
   if (event->type == EVT_MODAL_MAP) {
     if (event->val == int(ModalKeyMode::Confirm)) {
-      grease_pencil_primitive_exit(C, op, false);
+      grease_pencil_primitive_exit(*C, *op, false);
 
       return OPERATOR_FINISHED;
     }
@@ -1480,20 +1482,21 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
   const float3 pos = ptd.control_points.first();
   if (ED_view3d_navigation_do(C, ptd.vod, event, pos)) {
     if (ptd.vc.rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
-      ptd.projection = ED_view3d_ob_project_mat_get(ptd.vc.rv3d, ptd.vc.obact);
+      ptd.projection = ED_view3d_ob_project_mat_get(*ptd.vc.rv3d, *ptd.vc.obact);
 
       grease_pencil_primitive_update_curves(ptd);
-      grease_pencil_primitive_update_view(C, ptd);
+      grease_pencil_primitive_update_view(*C, ptd);
 
       return OPERATOR_RUNNING_MODAL;
     }
   }
 
-  ptd.projection = ED_view3d_ob_project_mat_get(ptd.vc.rv3d, ptd.vc.obact);
-  grease_pencil_primitive_cursor_update(C, ptd, event);
+  ptd.projection = ED_view3d_ob_project_mat_get(*ptd.vc.rv3d, *ptd.vc.obact);
+  grease_pencil_primitive_cursor_update(*C, ptd, event);
 
   if (event->type == EVT_MODAL_MAP) {
-    const wmOperatorStatus return_val = grease_pencil_primitive_event_modal_map(C, op, ptd, event);
+    const wmOperatorStatus return_val = grease_pencil_primitive_event_modal_map(
+        C, op, ptd, *event);
     if (return_val != OPERATOR_RUNNING_MODAL) {
       return return_val;
     }
@@ -1501,7 +1504,7 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
 
   switch (event->type) {
     case LEFTMOUSE: {
-      const wmOperatorStatus return_val = grease_pencil_primitive_mouse_event(ptd, event);
+      const wmOperatorStatus return_val = grease_pencil_primitive_mouse_event(ptd, *event);
       if (return_val != OPERATOR_RUNNING_MODAL) {
         return return_val;
       }
@@ -1515,7 +1518,7 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
 
       if (ptd.mode == OperatorMode::Idle) {
         grease_pencil_primitive_undo_curves(ptd);
-        grease_pencil_primitive_exit(C, op, true);
+        grease_pencil_primitive_exit(*C, *op, true);
 
         return OPERATOR_CANCELLED;
       }
@@ -1541,8 +1544,8 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
   grease_pencil_primitive_update_curves(ptd);
 
   /* Updates indicator in header. */
-  grease_pencil_primitive_status_indicators(C, op, ptd);
-  grease_pencil_primitive_update_view(C, ptd);
+  grease_pencil_primitive_status_indicators(*C, *op, ptd);
+  grease_pencil_primitive_update_view(*C, ptd);
 
   /* Still running... */
   return OPERATOR_RUNNING_MODAL;
@@ -1552,10 +1555,10 @@ static wmOperatorStatus grease_pencil_primitive_modal(bContext *C,
 static void grease_pencil_primitive_cancel(bContext *C, wmOperator *op)
 {
   /* This is just a wrapper around exit() */
-  grease_pencil_primitive_exit(C, op, true);
+  grease_pencil_primitive_exit(*C, *op, true);
 }
 
-static void grease_pencil_primitive_common_props(wmOperatorType *ot,
+static void grease_pencil_primitive_common_props(wmOperatorType &ot,
                                                  const int default_subdiv,
                                                  const PrimitiveType default_type)
 {
@@ -1571,7 +1574,7 @@ static void grease_pencil_primitive_common_props(wmOperatorType *ot,
 
   PropertyRNA *prop;
 
-  prop = RNA_def_int(ot->srna,
+  prop = RNA_def_int(ot.srna,
                      "subdivision",
                      default_subdiv,
                      0,
@@ -1583,7 +1586,7 @@ static void grease_pencil_primitive_common_props(wmOperatorType *ot,
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   RNA_def_enum(
-      ot->srna, "type", grease_pencil_primitive_type, int(default_type), "Type", "Type of shape");
+      ot.srna, "type", grease_pencil_primitive_type, int(default_type), "Type", "Type of shape");
 }
 
 static void GREASE_PENCIL_OT_primitive_line(wmOperatorType *ot)
@@ -1602,7 +1605,7 @@ static void GREASE_PENCIL_OT_primitive_line(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties and Flags. */
-  grease_pencil_primitive_common_props(ot, 6, PrimitiveType::Line);
+  grease_pencil_primitive_common_props(*ot, 6, PrimitiveType::Line);
 }
 
 static void GREASE_PENCIL_OT_primitive_polyline(wmOperatorType *ot)
@@ -1621,7 +1624,7 @@ static void GREASE_PENCIL_OT_primitive_polyline(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  grease_pencil_primitive_common_props(ot, 6, PrimitiveType::Polyline);
+  grease_pencil_primitive_common_props(*ot, 6, PrimitiveType::Polyline);
 }
 
 static void GREASE_PENCIL_OT_primitive_arc(wmOperatorType *ot)
@@ -1640,7 +1643,7 @@ static void GREASE_PENCIL_OT_primitive_arc(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  grease_pencil_primitive_common_props(ot, 62, PrimitiveType::Arc);
+  grease_pencil_primitive_common_props(*ot, 62, PrimitiveType::Arc);
 }
 
 static void GREASE_PENCIL_OT_primitive_curve(wmOperatorType *ot)
@@ -1659,7 +1662,7 @@ static void GREASE_PENCIL_OT_primitive_curve(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  grease_pencil_primitive_common_props(ot, 62, PrimitiveType::Curve);
+  grease_pencil_primitive_common_props(*ot, 62, PrimitiveType::Curve);
 }
 
 static void GREASE_PENCIL_OT_primitive_box(wmOperatorType *ot)
@@ -1678,7 +1681,7 @@ static void GREASE_PENCIL_OT_primitive_box(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  grease_pencil_primitive_common_props(ot, 3, PrimitiveType::Box);
+  grease_pencil_primitive_common_props(*ot, 3, PrimitiveType::Box);
 }
 
 static void GREASE_PENCIL_OT_primitive_circle(wmOperatorType *ot)
@@ -1697,7 +1700,7 @@ static void GREASE_PENCIL_OT_primitive_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  grease_pencil_primitive_common_props(ot, 94, PrimitiveType::Circle);
+  grease_pencil_primitive_common_props(*ot, 94, PrimitiveType::Circle);
 }
 
 }  // namespace ed::greasepencil
@@ -1713,7 +1716,7 @@ void ED_operatortypes_grease_pencil_primitives()
   WM_operatortype_append(GREASE_PENCIL_OT_primitive_circle);
 }
 
-void ED_primitivetool_modal_keymap(wmKeyConfig *keyconf)
+void ED_primitivetool_modal_keymap(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::greasepencil;
   static const EnumPropertyItem modal_items[] = {
@@ -1746,7 +1749,7 @@ void ED_primitivetool_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Primitive Tool Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Primitive Tool Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_primitive_line");
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_primitive_polyline");

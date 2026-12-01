@@ -32,7 +32,7 @@ class VoxelFieldContext : public fn::FieldContext {
 
   GVArray get_varray_for_input(const fn::FieldInput &field_input,
                                const IndexMask &mask,
-                               ResourceScope &scope) const override;
+                               const ResourceScope &scope) const override;
 
   Span<openvdb::Coord> voxels() const
   {
@@ -55,7 +55,7 @@ class TilesFieldContext : public fn::FieldContext {
 
   GVArray get_varray_for_input(const fn::FieldInput &field_input,
                                const IndexMask &mask,
-                               ResourceScope &scope) const override;
+                               const ResourceScope &scope) const override;
 
   Span<openvdb::CoordBBox> tiles() const
   {
@@ -72,7 +72,7 @@ class VoxelCoordinateFieldInput : public fn::FieldInput {
 
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
 };
 
 class VoxelExtentFieldInput : public fn::FieldInput {
@@ -84,7 +84,7 @@ class VoxelExtentFieldInput : public fn::FieldInput {
 
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
 };
 
 class IsTileFieldInput : public fn::FieldInput {
@@ -93,7 +93,7 @@ class IsTileFieldInput : public fn::FieldInput {
 
   GVArray get_varray_for_context(const fn::FieldContext &context,
                                  const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+                                 const ResourceScope &scope) const override;
 };
 
 }  // namespace blender::bke

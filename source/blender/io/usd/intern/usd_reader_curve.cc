@@ -149,7 +149,7 @@ void USDCurvesReader::read_object_data(Main *bmain, pxr::UsdTimeCode time)
   USDXformReader::read_object_data(bmain, time);
 }
 
-void USDCurvesReader::read_velocities(bke::CurvesGeometry &curves,
+void USDCurvesReader::read_velocities(const bke::CurvesGeometry &curves,
                                       const pxr::UsdGeomCurves &usd_curves,
                                       const pxr::UsdTimeCode time) const
 {
@@ -167,7 +167,7 @@ void USDCurvesReader::read_velocities(bke::CurvesGeometry &curves,
   }
 }
 
-void USDCurvesReader::read_custom_data(bke::CurvesGeometry &curves,
+void USDCurvesReader::read_custom_data(const bke::CurvesGeometry &curves,
                                        const pxr::UsdTimeCode time) const
 {
   pxr::UsdGeomPrimvarsAPI pv_api(prim_);
@@ -230,7 +230,7 @@ bool USDBasisCurvesReader::is_animated() const
   return false;
 }
 
-void USDBasisCurvesReader::read_curve_sample(Curves *curves_id, const pxr::UsdTimeCode time)
+void USDBasisCurvesReader::read_curve_sample(Curves *curves_id, const pxr::UsdTimeCode time) const
 {
   pxr::VtIntArray usd_counts;
   pxr::VtVec3fArray usd_points;

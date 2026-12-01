@@ -72,7 +72,7 @@ void FCurveCreationHelper::finish()
 }
 
 void create_keyframes(Main *bmain,
-                      Scene *scene,
+                      const Scene *scene,
                       Span<std::unique_ptr<FCurveCreationHelper>> helpers,
                       const TimeInfo time_info)
 {

@@ -76,14 +76,14 @@ static PyObject *bpy_app_icons_new_triangles(PyObject * /*self*/, PyObject *args
   memcpy(coords, PyBytes_AS_STRING(py_coords), sizeof(*coords) * items_num);
   memcpy(colors, PyBytes_AS_STRING(py_colors), sizeof(*colors) * items_num);
 
-  Icon_Geom *geom = MEM_new_uninitialized<Icon_Geom>(__func__);
-  geom->coords_len = tris_len;
-  geom->coords_range[0] = coords_range[0];
-  geom->coords_range[1] = coords_range[1];
-  geom->coords = coords;
-  geom->colors = colors;
-  geom->icon_id = 0;
-  geom->mem = nullptr;
+  Icon_Geom &geom = *MEM_new_uninitialized<Icon_Geom>(__func__);
+  geom.coords_len = tris_len;
+  geom.coords_range[0] = coords_range[0];
+  geom.coords_range[1] = coords_range[1];
+  geom.coords = coords;
+  geom.colors = colors;
+  geom.icon_id = 0;
+  geom.mem = nullptr;
   const int icon_id = BKE_icon_geom_ensure(geom);
   return PyLong_FromLong(icon_id);
 }
@@ -125,7 +125,7 @@ static PyObject *bpy_app_icons_new_triangles_from_file(PyObject * /*self*/,
     PyErr_SetString(PyExc_ValueError, "Unable to load from file");
     return nullptr;
   }
-  const int icon_id = BKE_icon_geom_ensure(geom);
+  const int icon_id = BKE_icon_geom_ensure(*geom);
   return PyLong_FromLong(icon_id);
 }
 

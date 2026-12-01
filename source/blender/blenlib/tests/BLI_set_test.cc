@@ -658,7 +658,7 @@ TEST(set, RemoveUniquePtrWithRaw)
 {
   Set<std::unique_ptr<int>> set;
   std::unique_ptr<int> a = std::make_unique<int>(5);
-  int *a_ptr = a.get();
+  const int *a_ptr = a.get();
   set.add(std::move(a));
   EXPECT_EQ(set.size(), 1);
   set.remove_as(a_ptr);

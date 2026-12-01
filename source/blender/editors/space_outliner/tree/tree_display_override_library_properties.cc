@@ -36,9 +36,9 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryProperties::build_tree(
   ListBaseT<TreeElement> tree = add_library_contents(*source_data.bmain);
 
   for (TreeElement *top_level_te : List<TreeElement>(tree)) {
-    TreeStoreElem *tselem = TREESTORE(top_level_te);
-    if (!tselem->used) {
-      tselem->flag &= ~TSE_CLOSED;
+    TreeStoreElem &tselem = *TREESTORE(top_level_te);
+    if (!tselem.used) {
+      tselem.flag &= ~TSE_CLOSED;
     }
   }
 
@@ -64,10 +64,10 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryProperties::add_library_content
       continue;
     }
 
-    ID *id = nullptr;
+    const ID *id = nullptr;
 
     /* check if there's data in current id list */
-    for (ID *id_iter : List<ID>(lbarray[a])) {
+    for (const ID *id_iter : List<ID>(lbarray[a])) {
       if (ID_IS_OVERRIDE_LIBRARY_REAL(id_iter) && !ID_IS_LINKED(id_iter)) {
         id = id_iter;
         break;
@@ -91,10 +91,10 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryProperties::add_library_content
 
     for (ID *id : List<ID>(lbarray[a])) {
       if (ID_IS_OVERRIDE_LIBRARY_REAL(id) && !ID_IS_LINKED(id)) {
-        TreeElement *override_tree_element = add_element<TreeElementOverridesBase>(
+        TreeElement &override_tree_element = *add_element<TreeElementOverridesBase>(
             {.lb = lb_to_expand, .parent = id_base_te}, *id);
 
-        if (override_tree_element->subtree.is_empty()) {
+        if (override_tree_element.subtree.is_empty()) {
           outliner_free_tree_element(override_tree_element, lb_to_expand);
         }
       }
@@ -104,7 +104,7 @@ ListBaseT<TreeElement> TreeDisplayOverrideLibraryProperties::add_library_content
   /* Remove ID base elements that turn out to be empty. */
   for (TreeElement &te : tree.items_mutable()) {
     if (te.subtree.is_empty()) {
-      outliner_free_tree_element(&te, &tree);
+      outliner_free_tree_element(te, &tree);
     }
   }
 

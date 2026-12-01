@@ -14,17 +14,17 @@ namespace blender {
 
 extern struct bke::bNodeTreeType *ntreeType_Texture;
 
-void ntreeTexCheckCyclics(struct bNodeTree *ntree);
-struct bNodeTreeExec *ntreeTexBeginExecTree(struct bNodeTree *ntree);
+void ntreeTexCheckCyclics(struct bNodeTree &ntree);
+struct bNodeTreeExec *ntreeTexBeginExecTree(struct bNodeTree &ntree);
 void ntreeTexEndExecTree(struct bNodeTreeExec *exec);
-int ntreeTexExecTree(struct bNodeTree *ntree,
-                     struct TexResult *target,
+int ntreeTexExecTree(struct bNodeTree &ntree,
+                     struct TexResult &target,
                      const float co[3],
                      short thread,
-                     const struct Tex *tex,
+                     const struct Tex &tex,
                      short which_output,
                      int cfra,
                      int preview,
-                     struct MTex *mtex);
+                     const struct MTex *mtex);
 
 }  // namespace blender

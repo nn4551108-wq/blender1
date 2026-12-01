@@ -64,19 +64,19 @@ static AnyDictionary resolve_effect(const std::string &effect_name,
   return effect;
 }
 
-static double rna_number(PointerRNA &ptr, PropertyRNA *prop)
+static double rna_number(PointerRNA &ptr, PropertyRNA &prop)
 {
   switch (RNA_property_type(prop)) {
     case PROP_INT:
-      return RNA_property_int_get(&ptr, prop);
+      return RNA_property_int_get(&ptr, &prop);
     case PROP_FLOAT:
-      return RNA_property_float_get(&ptr, prop);
+      return RNA_property_float_get(&ptr, &prop);
     default:
       return 0.0;
   }
 }
 
-static AnyDictionary number_parameter(PointerRNA &strip_ptr,
+static AnyDictionary number_parameter(const PointerRNA &strip_ptr,
                                       const Strip &strip,
                                       const std::string &id,
                                       const char *rna_path,
@@ -86,10 +86,10 @@ static AnyDictionary number_parameter(PointerRNA &strip_ptr,
   PropertyRNA *prop;
   double value = 0.0;
   AnyDictionary keyframes;
-  if (RNA_path_resolve_property(&strip_ptr, rna_path, &ptr, &prop)) {
-    value = rna_number(ptr, prop);
+  if (RNA_path_resolve_property(&strip_ptr, rna_path, ptr, &prop)) {
+    value = rna_number(ptr, *prop);
     const FCurve *fcurve = BKE_fcurve_find_by_rna(
-        &ptr, prop, 0, nullptr, nullptr, nullptr, nullptr);
+        ptr, prop, 0, nullptr, nullptr, nullptr, nullptr);
     if (fcurve && fcurve->bezt) {
       for (const BezTriple &bezt : Span(fcurve->bezt, fcurve->totvert)) {
         AnyDictionary keyframe;
@@ -105,7 +105,7 @@ static AnyDictionary number_parameter(PointerRNA &strip_ptr,
   return parameter;
 }
 
-static AnyVector number_parameters(PointerRNA &strip_ptr,
+static AnyVector number_parameters(const PointerRNA &strip_ptr,
                                    const Strip &strip,
                                    const ResolveUnits &units,
                                    const StringRef effect)
@@ -156,7 +156,7 @@ static AnyVector strip_effects(const Scene &scene, const Strip &strip)
   }
   if (strip.data && strip.data->transform) {
     AnyVector parameters = number_parameters(ptr, strip, units, "Transform");
-    const float2 anchor = (seq::image_transform_origin_get(&scene, &strip) - 0.5f) /
+    const float2 anchor = (seq::image_transform_origin_get(&scene, strip) - 0.5f) /
                           units.anchor_to_origin();
     parameters.push_back(resolve_parameter(
         "transformationAnchorPoint", AnyVector{double(anchor.x), double(anchor.y)}, "POINTF"));
@@ -230,22 +230,20 @@ GeneratorReference *resolve_generator_reference(const Strip &strip,
   std::string kind;
   AnyDictionary effect;
   if (strip.type == STRIP_TYPE_COLOR) {
-    const SolidColorVars *data = static_cast<const SolidColorVars *>(strip.effectdata);
+    const SolidColorVars &data = *static_cast<const SolidColorVars *>(strip.effectdata);
     kind = "Solid Color";
-    effect = resolve_effect("Solid Color",
-                            5,
-                            {resolve_parameter("color", color_hex(data->col), "Color")},
-                            "Generator");
+    effect = resolve_effect(
+        "Solid Color", 5, {resolve_parameter("color", color_hex(data.col), "Color")}, "Generator");
   }
   else if (strip.type == STRIP_TYPE_TEXT) {
-    const TextVars *data = static_cast<const TextVars *>(strip.effectdata);
+    const TextVars &data = *static_cast<const TextVars *>(strip.effectdata);
     kind = "Rich";
-    effect = resolve_effect(
-        "Rich Text",
-        24,
-        {title_parameter(*data),
-         resolve_parameter(
-             "position", AnyVector{double(data->loc[0]), double(data->loc[1])}, "POINTF")});
+    effect = resolve_effect("Rich Text",
+                            24,
+                            {title_parameter(data),
+                             resolve_parameter("position",
+                                               AnyVector{double(data.loc[0]), double(data.loc[1])},
+                                               "POINTF")});
   }
   else {
     return nullptr;
@@ -267,13 +265,13 @@ Map<const Strip *, int64_t> resolve_link_groups(const ListBaseT<Strip> &seqbase)
 {
   Map<const Strip *, int64_t> link_groups;
   int64_t link_group = 0;
-  for (Strip *strip : seq::query_all_strips_recursive(&seqbase)) {
+  for (const Strip *strip : seq::query_all_strips_recursive(seqbase)) {
     if (!seq::is_strip_connected(strip) || link_groups.contains(strip)) {
       continue;
     }
     link_group++;
     link_groups.add(strip, link_group);
-    for (Strip *connected : seq::connected_strips_get(strip)) {
+    for (const Strip *connected : seq::connected_strips_get(strip)) {
       link_groups.add(connected, link_group);
     }
   }
@@ -286,9 +284,9 @@ void resolve_add_clip_data(const Scene &scene,
                            Clip &clip)
 {
   for (const std::any &effect : strip_effects(scene, strip)) {
-    auto *otio_effect = new otio::Effect("", "Resolve Effect");
-    otio_effect->metadata()["Resolve_OTIO"] = effect;
-    clip.effects().push_back(otio_effect);
+    auto &otio_effect = *new otio::Effect("", "Resolve Effect");
+    otio_effect.metadata()["Resolve_OTIO"] = effect;
+    clip.effects().push_back(&otio_effect);
   }
   if (const int64_t *link_group = link_groups.lookup_ptr(&strip)) {
     resolve_metadata(clip)["Link Group ID"] = *link_group;

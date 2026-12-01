@@ -29,7 +29,7 @@ struct ScopeHistogram {
   /* Maximum R,G,B counts across all bins. */
   uint3 max_value = uint3(0);
 
-  void calc_from_ibuf(const ImBuf *ibuf,
+  void calc_from_ibuf(const ImBuf &ibuf,
                       const ColorManagedViewSettings &view_settings,
                       const ColorManagedDisplaySettings &display_settings);
 

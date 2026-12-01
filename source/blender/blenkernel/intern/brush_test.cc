@@ -23,7 +23,7 @@ class BrushTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -51,29 +51,29 @@ static void check_embedded_copy(const ID *a, const ID *b)
 
 TEST_F(BrushTest, deep_copy)
 {
-  Brush *brush = BKE_brush_add(bmain, "UnitTestBrush", OB_MODE_SCULPT);
+  Brush &brush = BKE_brush_add(bmain, "UnitTestBrush", OB_MODE_SCULPT);
   /* TODO: Ideally this shouldn't be needed, but BKE_brush_add generates an extra user. Remove this
    * once that has been fixed. */
-  id_us_min(&brush->id);
+  id_us_min(&brush.id);
 
   /* Normal Linked Data */
-  brush->paint_curve = static_cast<PaintCurve *>(BKE_id_new(bmain, ID_PC, "UnitTestPaintCurve"));
-  brush->mtex.tex = static_cast<Tex *>(BKE_id_new(bmain, ID_TE, "UnitTestTexture"));
-  brush->mtex.tex->ima = static_cast<Image *>(BKE_id_new(bmain, ID_IM, "UnitTestImage"));
+  brush.paint_curve = static_cast<PaintCurve *>(BKE_id_new(bmain, ID_PC, "UnitTestPaintCurve"));
+  brush.mtex.tex = static_cast<Tex *>(BKE_id_new(bmain, ID_TE, "UnitTestTexture"));
+  brush.mtex.tex->ima = static_cast<Image *>(BKE_id_new(bmain, ID_IM, "UnitTestImage"));
 
   /* Embedded Data */
-  brush->mtex.tex->nodetree = BKE_id_new_nomain<bNodeTree>("UnitTestNodeTree");
-  brush->mtex.tex->nodetree->id.flag |= ID_FLAG_EMBEDDED_DATA;
+  brush.mtex.tex->nodetree = BKE_id_new_nomain<bNodeTree>("UnitTestNodeTree");
+  brush.mtex.tex->nodetree->id.flag |= ID_FLAG_EMBEDDED_DATA;
 
-  Brush *duplicated_brush = BKE_brush_duplicate(
+  const Brush &duplicated_brush = BKE_brush_duplicate(
       bmain, brush, USER_DUP_OBDATA | USER_DUP_LINKED_ID, LIB_ID_DUPLICATE_IS_ROOT_ID);
 
-  check_id_and_name(&brush->id, &duplicated_brush->id);
-  check_id_and_name(&brush->paint_curve->id, &duplicated_brush->paint_curve->id);
-  check_id_and_name(&brush->mtex.tex->id, &duplicated_brush->mtex.tex->id);
-  check_id_and_name(&brush->mtex.tex->ima->id, &duplicated_brush->mtex.tex->ima->id);
+  check_id_and_name(&brush.id, &duplicated_brush.id);
+  check_id_and_name(&brush.paint_curve->id, &duplicated_brush.paint_curve->id);
+  check_id_and_name(&brush.mtex.tex->id, &duplicated_brush.mtex.tex->id);
+  check_id_and_name(&brush.mtex.tex->ima->id, &duplicated_brush.mtex.tex->ima->id);
 
-  check_embedded_copy(&brush->mtex.tex->nodetree->id, &duplicated_brush->mtex.tex->nodetree->id);
+  check_embedded_copy(&brush.mtex.tex->nodetree->id, &duplicated_brush.mtex.tex->nodetree->id);
 
   EXPECT_TRUE(bmain->nodetrees.is_empty());
 }
@@ -82,32 +82,32 @@ TEST_F(BrushTest, deep_copy_grease_pencil_brush)
 {
   /* Grease pencil brushes potentially have more ID linked to them, hence a separate test */
 
-  Brush *brush = BKE_brush_add(bmain, "UnitTestBrush", OB_MODE_PAINT_GREASE_PENCIL);
+  Brush &brush = BKE_brush_add(bmain, "UnitTestBrush", OB_MODE_PAINT_GREASE_PENCIL);
   /* TODO: Ideally this shouldn't be needed, but #BKE_brush_add generates an extra user.
    * Remove this once that has been fixed. */
-  id_us_min(&brush->id);
+  id_us_min(&brush.id);
 
   /* Normal Linked Data */
-  brush->paint_curve = static_cast<PaintCurve *>(BKE_id_new(bmain, ID_PC, "UnitTestPaintCurve"));
-  brush->gpencil_settings->material = static_cast<Material *>(
+  brush.paint_curve = static_cast<PaintCurve *>(BKE_id_new(bmain, ID_PC, "UnitTestPaintCurve"));
+  brush.gpencil_settings->material = static_cast<Material *>(
       BKE_id_new(bmain, ID_MA, "UnitTestMaterial"));
-  brush->gpencil_settings->material_alt = static_cast<Material *>(
+  brush.gpencil_settings->material_alt = static_cast<Material *>(
       BKE_id_new(bmain, ID_MA, "UnitTestMaterialAlt"));
 
-  Brush *duplicated_brush = BKE_brush_duplicate(
+  const Brush &duplicated_brush = BKE_brush_duplicate(
       bmain, brush, USER_DUP_OBDATA | USER_DUP_LINKED_ID, LIB_ID_DUPLICATE_IS_ROOT_ID);
 
-  check_id_and_name(&brush->id, &duplicated_brush->id);
-  check_id_and_name(&brush->paint_curve->id, &duplicated_brush->paint_curve->id);
-  check_id_and_name(&brush->gpencil_settings->material->id,
-                    &duplicated_brush->gpencil_settings->material->id);
-  check_id_and_name(&brush->gpencil_settings->material_alt->id,
-                    &duplicated_brush->gpencil_settings->material_alt->id);
+  check_id_and_name(&brush.id, &duplicated_brush.id);
+  check_id_and_name(&brush.paint_curve->id, &duplicated_brush.paint_curve->id);
+  check_id_and_name(&brush.gpencil_settings->material->id,
+                    &duplicated_brush.gpencil_settings->material->id);
+  check_id_and_name(&brush.gpencil_settings->material_alt->id,
+                    &duplicated_brush.gpencil_settings->material_alt->id);
 
-  check_embedded_copy(&brush->gpencil_settings->material->nodetree->id,
-                      &duplicated_brush->gpencil_settings->material->nodetree->id);
-  check_embedded_copy(&brush->gpencil_settings->material_alt->nodetree->id,
-                      &duplicated_brush->gpencil_settings->material_alt->nodetree->id);
+  check_embedded_copy(&brush.gpencil_settings->material->nodetree->id,
+                      &duplicated_brush.gpencil_settings->material->nodetree->id);
+  check_embedded_copy(&brush.gpencil_settings->material_alt->nodetree->id,
+                      &duplicated_brush.gpencil_settings->material_alt->nodetree->id);
 
   EXPECT_TRUE(bmain->nodetrees.is_empty());
 }

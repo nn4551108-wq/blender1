@@ -37,12 +37,12 @@
 
 namespace blender::ed::transform {
 
-eTfmMode transform_mode_really_used(bContext *C, eTfmMode mode)
+eTfmMode transform_mode_really_used(const bContext *C, eTfmMode mode)
 {
   if (mode == TFM_BONESIZE) {
     /* Use context here as `TransInfo` scene/view_layer members aren't yet initialized. */
-    Main &bmain = *CTX_data_main(C);
-    Scene *scene = CTX_data_scene(C);
+    const Main &bmain = *CTX_data_main(C);
+    const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
     BKE_view_layer_synced_ensure(bmain, scene, view_layer);
     const Object *ob = BKE_view_layer_active_object_get(view_layer);
@@ -55,20 +55,20 @@ eTfmMode transform_mode_really_used(bContext *C, eTfmMode mode)
   return mode;
 }
 
-bool transdata_check_local_center(const TransInfo *t, short around)
+bool transdata_check_local_center(const TransInfo &t, short around)
 {
   return ((around == V3D_AROUND_LOCAL_ORIGINS) &&
-          ((t->options & (CTX_OBJECT | CTX_POSE_BONE)) ||
+          ((t.options & (CTX_OBJECT | CTX_POSE_BONE)) ||
            /* Implicit: `(t->flag & T_EDIT)`. */
-           ELEM(t->obedit_type,
+           ELEM(t.obedit_type,
                 OB_MESH,
                 OB_CURVES_LEGACY,
                 OB_CURVES,
                 OB_GREASE_PENCIL,
                 OB_MBALL,
                 OB_ARMATURE) ||
-           (t->spacetype == SPACE_GRAPH) ||
-           (t->options & (CTX_MOVIECLIP | CTX_MASK | CTX_PAINT_CURVE | CTX_SEQUENCER_IMAGE))));
+           (t.spacetype == SPACE_GRAPH) ||
+           (t.options & (CTX_MOVIECLIP | CTX_MASK | CTX_PAINT_CURVE | CTX_SEQUENCER_IMAGE))));
 }
 
 bool transform_mode_is_changeable(const int mode)
@@ -83,11 +83,11 @@ bool transform_mode_is_changeable(const int mode)
               TFM_NORMAL_ROTATION);
 }
 
-bool transform_mode_affect_only_locations(const TransInfo *t)
+bool transform_mode_affect_only_locations(const TransInfo &t)
 {
-  return (t->flag & T_V3D_ALIGN) && (t->options & CTX_OBJECT) &&
-         (t->settings->transform_pivot_point != V3D_AROUND_CURSOR) && t->context &&
-         (CTX_DATA_COUNT(t->context, selected_editable_objects) == 1);
+  return (t.flag & T_V3D_ALIGN) && (t.options & CTX_OBJECT) &&
+         (t.settings->transform_pivot_point != V3D_AROUND_CURSOR) && t.context &&
+         (CTX_DATA_COUNT(t.context, selected_editable_objects) == 1);
 }
 
 /* -------------------------------------------------------------------- */
@@ -220,7 +220,7 @@ static void protectedAxisAngleBits(
       eul[2] = oldeul[2];
     }
 
-    eulO_to_axis_angle(axis, angle, eul, EULER_ORDER_DEFAULT);
+    eulO_to_axis_angle(axis, *angle, eul, EULER_ORDER_DEFAULT);
 
     /* When converting to axis-angle,
      * we need a special exception for the case when there is no axis. */
@@ -271,7 +271,7 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
 
     /* Evaluate valid constraints. */
     for (con = td->con; con; con = con->next) {
-      if (!BKE_constraint_has_influence(con)) {
+      if (!BKE_constraint_has_influence(*con)) {
         continue;
       }
 
@@ -280,17 +280,17 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
 
       /* Only use it if it's tagged for this purpose (and the right type). */
       if (con->type == CONSTRAINT_TYPE_LOCLIMIT) {
-        bLocLimitConstraint *data = static_cast<bLocLimitConstraint *>(con->data);
+        const bLocLimitConstraint &data = *static_cast<bLocLimitConstraint *>(con->data);
 
-        if ((data->flag2 & LIMIT_TRANSFORM) == 0) {
+        if ((data.flag2 & LIMIT_TRANSFORM) == 0) {
           continue;
         }
         cti = ctiLoc;
       }
       else if (con->type == CONSTRAINT_TYPE_DISTLIMIT) {
-        bDistLimitConstraint *data = static_cast<bDistLimitConstraint *>(con->data);
+        const bDistLimitConstraint &data = *static_cast<bDistLimitConstraint *>(con->data);
 
-        if ((data->flag & LIMITDIST_TRANSFORM) == 0) {
+        if ((data.flag & LIMITDIST_TRANSFORM) == 0) {
           continue;
         }
         cti = ctiDist;
@@ -318,10 +318,10 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
         BKE_constraint_custom_object_space_init(&cob, con);
 
         /* Get constraint targets if needed. */
-        BKE_constraint_targets_for_solving_get(t->depsgraph, con, &cob, &targets, ctime);
+        BKE_constraint_targets_for_solving_get(t->depsgraph, con, &cob, targets, ctime);
 
         /* Do constraint. */
-        cti->evaluate_constraint(con, &cob, &targets);
+        cti->evaluate_constraint(con, cob, &targets);
 
         /* Convert spaces again. */
         if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
@@ -345,13 +345,13 @@ void constraintTransLim(const TransInfo *t, const TransDataContainer *tc, TransD
   }
 }
 
-static void constraintob_from_transdata(bConstraintOb *cob, TransDataExtension *td_ext)
+static void constraintob_from_transdata(bConstraintOb &cob, const TransDataExtension *td_ext)
 {
   /* Make a temporary bConstraintOb for use by limit constraints
    * - They only care that cob->matrix is correctly set.
    * - Current space should be local
    */
-  memset(cob, 0, sizeof(bConstraintOb));
+  memset(&cob, 0, sizeof(bConstraintOb));
   if (!td_ext) {
     return;
   }
@@ -362,38 +362,38 @@ static void constraintob_from_transdata(bConstraintOb *cob, TransDataExtension *
      * then conversion back to quat gives a different result. */
     float quat[4];
     normalize_qt_qt(quat, td_ext->quat);
-    quat_to_mat4(cob->matrix, quat);
+    quat_to_mat4(cob.matrix, quat);
   }
   else if (td_ext->rotOrder == ROT_MODE_AXISANGLE) {
     /* Axis angle. */
-    axis_angle_to_mat4(cob->matrix, td_ext->rotAxis, *td_ext->rotAngle);
+    axis_angle_to_mat4(cob.matrix, td_ext->rotAxis, *td_ext->rotAngle);
   }
   else {
     /* Eulers. */
-    eulO_to_mat4(cob->matrix, td_ext->rot, td_ext->rotOrder);
+    eulO_to_mat4(cob.matrix, td_ext->rot, td_ext->rotOrder);
   }
 }
 
-static void constraintRotLim(const TransInfo * /*t*/, TransData *td, TransDataExtension *td_ext)
+static void constraintRotLim(const TransInfo & /*t*/, TransData &td, TransDataExtension *td_ext)
 {
-  if (td->con) {
+  if (td.con) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_from_type(CONSTRAINT_TYPE_ROTLIMIT);
     bConstraintOb cob;
     bConstraint *con;
     bool do_limit = false;
 
     /* Evaluate valid constraints. */
-    for (con = td->con; con; con = con->next) {
-      if (!BKE_constraint_has_influence(con)) {
+    for (con = td.con; con; con = con->next) {
+      if (!BKE_constraint_has_influence(*con)) {
         continue;
       }
 
       /* We're only interested in Limit-Rotation constraints. */
       if (con->type == CONSTRAINT_TYPE_ROTLIMIT) {
-        bRotLimitConstraint *data = static_cast<bRotLimitConstraint *>(con->data);
+        const bRotLimitConstraint &data = *static_cast<bRotLimitConstraint *>(con->data);
 
         /* Only use it if it's tagged for this purpose. */
-        if ((data->flag2 & LIMIT_TRANSFORM) == 0) {
+        if ((data.flag2 & LIMIT_TRANSFORM) == 0) {
           continue;
         }
 
@@ -404,23 +404,23 @@ static void constraintRotLim(const TransInfo * /*t*/, TransData *td, TransDataEx
 
         /* Only do conversion if necessary, to preserve quaternion and euler rotations. */
         if (do_limit == false) {
-          constraintob_from_transdata(&cob, td_ext);
+          constraintob_from_transdata(cob, td_ext);
           do_limit = true;
         }
 
         /* Do space conversions. */
         if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
           /* Just multiply by `td->mtx` (this should be ok). */
-          mul_m4_m3m4(cob.matrix, td->mtx, cob.matrix);
+          mul_m4_m3m4(cob.matrix, td.mtx, cob.matrix);
         }
 
         /* Do constraint. */
-        cti->evaluate_constraint(con, &cob, nullptr);
+        cti->evaluate_constraint(con, cob, nullptr);
 
         /* Convert spaces again. */
         if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
           /* Just multiply by `td->smtx` (this should be ok). */
-          mul_m4_m3m4(cob.matrix, td->smtx, cob.matrix);
+          mul_m4_m3m4(cob.matrix, td.smtx, cob.matrix);
         }
       }
     }
@@ -433,7 +433,7 @@ static void constraintRotLim(const TransInfo * /*t*/, TransData *td, TransDataEx
       }
       else if (td_ext->rotOrder == ROT_MODE_AXISANGLE) {
         /* Axis angle. */
-        mat4_to_axis_angle(td_ext->rotAxis, td_ext->rotAngle, cob.matrix);
+        mat4_to_axis_angle(td_ext->rotAxis, *td_ext->rotAngle, cob.matrix);
       }
       else {
         /* Eulers. */
@@ -443,14 +443,14 @@ static void constraintRotLim(const TransInfo * /*t*/, TransData *td, TransDataEx
   }
 }
 
-void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td_index)
+void constraintScaleLim(const TransInfo &t, const TransDataContainer &tc, int td_index)
 {
-  if (!tc->data_ext) {
+  if (!tc.data_ext) {
     return;
   }
 
-  TransData *td = &tc->data[td_index];
-  if (!td->con) {
+  TransData &td = tc.data[td_index];
+  if (!td.con) {
     return;
   }
 
@@ -458,13 +458,13 @@ void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td
    * - they only care that cob->matrix is correctly set ;-)
    * - current space should be local
    */
-  if ((td->flag & TD_SINGLE_SCALE) && !(t->con.mode & CON_APPLY)) {
+  if ((td.flag & TD_SINGLE_SCALE) && !(t.con.mode & CON_APPLY)) {
     /* Scale val and reset the "scale". */
     return; /* TODO: fix this case. */
   }
 
   /* Reset val if SINGLESIZE but using a constraint. */
-  if (td->flag & TD_SINGLE_SCALE) {
+  if (td.flag & TD_SINGLE_SCALE) {
     return;
   }
 
@@ -474,40 +474,40 @@ void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td
   float scale_sign[3], scale_abs[3];
   int i;
 
-  TransDataExtension *td_ext = &tc->data_ext[td_index];
+  TransDataExtension &td_ext = tc.data_ext[td_index];
 
   /* Separate out sign to apply back later. */
   for (i = 0; i < 3; i++) {
-    scale_sign[i] = signf(td_ext->scale[i]);
-    scale_abs[i] = fabsf(td_ext->scale[i]);
+    scale_sign[i] = signf(td_ext.scale[i]);
+    scale_abs[i] = fabsf(td_ext.scale[i]);
   }
 
   size_to_mat4(cob.matrix, scale_abs);
 
   /* Evaluate valid constraints. */
-  for (con = td->con; con; con = con->next) {
-    if (!BKE_constraint_has_influence(con)) {
+  for (con = td.con; con; con = con->next) {
+    if (!BKE_constraint_has_influence(*con)) {
       continue;
     }
 
     /* We're only interested in Limit-Scale constraints. */
     if (con->type == CONSTRAINT_TYPE_SIZELIMIT) {
-      bSizeLimitConstraint *data = static_cast<bSizeLimitConstraint *>(con->data);
+      const bSizeLimitConstraint &data = *static_cast<bSizeLimitConstraint *>(con->data);
 
       /* Only use it if it's tagged for this purpose. */
-      if ((data->flag2 & LIMIT_TRANSFORM) == 0) {
+      if ((data.flag2 & LIMIT_TRANSFORM) == 0) {
         continue;
       }
 
       /* Do space conversions. */
       if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
         /* Just multiply by `td->mtx` (this should be ok). */
-        mul_m4_m3m4(cob.matrix, td->mtx, cob.matrix);
+        mul_m4_m3m4(cob.matrix, td.mtx, cob.matrix);
       }
       else if (con->ownspace == CONSTRAINT_SPACE_POSE) {
         /* Bone space without considering object transformations. */
-        mul_m4_m3m4(cob.matrix, td->mtx, cob.matrix);
-        mul_m4_m3m4(cob.matrix, tc->imat3, cob.matrix);
+        mul_m4_m3m4(cob.matrix, td.mtx, cob.matrix);
+        mul_m4_m3m4(cob.matrix, tc.imat3, cob.matrix);
       }
       else if (con->ownspace != CONSTRAINT_SPACE_LOCAL) {
         /* Skip... incompatible `spacetype`. */
@@ -515,34 +515,34 @@ void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td
       }
 
       /* Do constraint. */
-      cti->evaluate_constraint(con, &cob, nullptr);
+      cti->evaluate_constraint(con, cob, nullptr);
 
       /* Convert spaces again. */
       if (con->ownspace == CONSTRAINT_SPACE_WORLD) {
         /* Just multiply by `td->smtx` (this should be ok). */
-        mul_m4_m3m4(cob.matrix, td->smtx, cob.matrix);
+        mul_m4_m3m4(cob.matrix, td.smtx, cob.matrix);
       }
       else if (con->ownspace == CONSTRAINT_SPACE_POSE) {
-        mul_m4_m3m4(cob.matrix, tc->mat3, cob.matrix);
-        mul_m4_m3m4(cob.matrix, td->smtx, cob.matrix);
+        mul_m4_m3m4(cob.matrix, tc.mat3, cob.matrix);
+        mul_m4_m3m4(cob.matrix, td.smtx, cob.matrix);
       }
     }
   }
 
   /* Copy results from `cob->matrix`. */
-  if ((td->flag & TD_SINGLE_SCALE) && !(t->con.mode & CON_APPLY)) {
+  if ((td.flag & TD_SINGLE_SCALE) && !(t.con.mode & CON_APPLY)) {
     /* Scale val and reset the "scale". */
     return; /* TODO: fix this case. */
   }
 
   /* Reset val if SINGLESIZE but using a constraint. */
-  if (td->flag & TD_SINGLE_SCALE) {
+  if (td.flag & TD_SINGLE_SCALE) {
     return;
   }
 
   /* Extract scale from matrix and apply back sign. */
-  mat4_to_size(td_ext->scale, cob.matrix);
-  mul_v3_v3(td_ext->scale, scale_sign);
+  mat4_to_size(td_ext.scale, cob.matrix);
+  mul_v3_v3(td_ext.scale, scale_sign);
 }
 
 /** \} */
@@ -551,33 +551,33 @@ void constraintScaleLim(const TransInfo *t, const TransDataContainer *tc, int td
 /** \name Transform (Rotation Utils)
  * \{ */
 
-void headerRotation(TransInfo *t, MutableCStr str, float final)
+void headerRotation(const TransInfo &t, MutableCStr str, float final)
 {
   size_t ofs = 0;
 
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t.num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t.num), c, t.scene->unit);
 
     ofs += SNPRINTF_UTF8_RLEN(
-        str.drop_front(ofs), IFACE_("Rotation: %s %s %s"), &c[0], t->con.text, t->proptext);
+        str.drop_front(ofs), IFACE_("Rotation: %s %s %s"), &c[0], t.con.text, t.proptext);
   }
   else {
     ofs += SNPRINTF_UTF8_RLEN(str.drop_front(ofs),
                               IFACE_("Rotation: %.2f%s %s"),
                               RAD2DEGF(final),
-                              t->con.text,
-                              t->proptext);
+                              t.con.text,
+                              t.proptext);
   }
 
-  if (t->flag & T_PROP_EDIT_ALL) {
+  if (t.flag & T_PROP_EDIT_ALL) {
     ofs += SNPRINTF_UTF8_RLEN(
-        str.drop_front(ofs), IFACE_(" Proportional size: %.2f"), t->prop_size);
+        str.drop_front(ofs), IFACE_(" Proportional size: %.2f"), t.prop_size);
   }
 }
 
-void ElementRotation_ex(const TransInfo *t,
+void ElementRotation_ex(const TransInfo &t,
                         const TransDataContainer *tc,
                         TransData *td,
                         TransDataExtension *td_ext,
@@ -587,13 +587,13 @@ void ElementRotation_ex(const TransInfo *t,
   float vec[3], totmat[3][3], smat[3][3];
   float eul[3], fmat[3][3], quat[4];
 
-  if (t->flag & T_POINTS) {
+  if (t.flag & T_POINTS) {
     mul_m3_m3m3(totmat, mat, td->mtx);
     mul_m3_m3m3(smat, td->smtx, totmat);
 
     /* Apply gpencil falloff. */
-    if (t->options & CTX_GPENCIL_STROKES) {
-      if (t->obedit_type == OB_GREASE_PENCIL) {
+    if (t.options & CTX_GPENCIL_STROKES) {
+      if (t.obedit_type == OB_GREASE_PENCIL) {
         const float *gp_falloff = static_cast<const float *>(td->extra);
         if (gp_falloff != nullptr && *gp_falloff != 1.0f) {
           float ident_mat[3][3];
@@ -636,7 +636,7 @@ void ElementRotation_ex(const TransInfo *t,
    * matrix (and inverse). That is not all though. Once the proper translation
    * has been computed, it has to be converted back into the bone's space.
    */
-  else if (t->options & CTX_POSE_BONE) {
+  else if (t.options & CTX_POSE_BONE) {
     /* Extract and invert armature object matrix. */
 
     if ((td->flag & TD_NO_LOC) == 0) {
@@ -669,7 +669,7 @@ void ElementRotation_ex(const TransInfo *t,
 
       add_v3_v3v3(td->loc, td->iloc, vec);
 
-      constraintTransLim(t, tc, td);
+      constraintTransLim(&t, tc, td);
     }
 
     /* Rotation. */
@@ -677,7 +677,7 @@ void ElementRotation_ex(const TransInfo *t,
      * and ElementRotation() might be called in Translation context (with align snapping),
      * we need to be sure to actually use the *rotation* matrix here...
      * So no other way than storing it in some dedicated members of `td_ext`! */
-    if ((t->flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't rotate objects itself. */
+    if ((t.flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't rotate objects itself. */
       /* Euler or quaternion/axis-angle? */
       if (td_ext->rotOrder == ROT_MODE_QUAT) {
         mul_m3_series(fmat, td_ext->r_smtx, mat, td_ext->r_mtx);
@@ -698,7 +698,7 @@ void ElementRotation_ex(const TransInfo *t,
         mat3_to_quat(quat, fmat); /* Actual transform. */
         mul_qt_qtqt(tquat, quat, iquat);
 
-        quat_to_axis_angle(td_ext->rotAxis, td_ext->rotAngle, tquat);
+        quat_to_axis_angle(td_ext->rotAxis, *td_ext->rotAngle, tquat);
 
         /* This function works on end result. */
         protectedAxisAngleBits(td->protectflag,
@@ -727,7 +727,7 @@ void ElementRotation_ex(const TransInfo *t,
         copy_v3_v3(td_ext->rot, eul);
       }
 
-      constraintRotLim(t, td, td_ext);
+      constraintRotLim(t, *td, td_ext);
     }
   }
   else {
@@ -745,10 +745,10 @@ void ElementRotation_ex(const TransInfo *t,
       add_v3_v3v3(td->loc, td->iloc, vec);
     }
 
-    constraintTransLim(t, tc, td);
+    constraintTransLim(&t, tc, td);
 
     /* Rotation. */
-    if ((t->flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't rotate objects itself. */
+    if ((t.flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't rotate objects itself. */
       /* Euler or quaternion? */
       if ((td_ext->rotOrder == ROT_MODE_QUAT) || (td->flag & TD_USEQUAT)) {
         /* Can be called for texture space translate for example, then opt out. */
@@ -787,7 +787,7 @@ void ElementRotation_ex(const TransInfo *t,
         mat3_to_quat(quat, fmat); /* Actual transform. */
         mul_qt_qtqt(tquat, quat, iquat);
 
-        quat_to_axis_angle(td_ext->rotAxis, td_ext->rotAngle, tquat);
+        quat_to_axis_angle(td_ext->rotAxis, *td_ext->rotAngle, tquat);
 
         /* This function works on end result. */
         protectedAxisAngleBits(td->protectflag,
@@ -825,12 +825,12 @@ void ElementRotation_ex(const TransInfo *t,
         copy_v3_v3(td_ext->rot, eul);
       }
 
-      constraintRotLim(t, td, td_ext);
+      constraintRotLim(t, *td, td_ext);
     }
   }
 }
 
-void ElementRotation(const TransInfo *t,
+void ElementRotation(const TransInfo &t,
                      const TransDataContainer *tc,
                      TransData *td,
                      TransDataExtension *td_ext,
@@ -856,12 +856,12 @@ void ElementRotation(const TransInfo *t,
 /** \name Transform (Resize Utils)
  * \{ */
 
-void headerResize(TransInfo *t, const float vec[3], MutableCStr str)
+void headerResize(const TransInfo &t, const float vec[3], MutableCStr str)
 {
   char tvec[NUM_STR_REP_LEN * 3];
   size_t ofs = 0;
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, t->scene->unit);
+  if (hasNumInput(t.num)) {
+    outputNumInput((t.num), tvec, t.scene->unit);
   }
   else {
     BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.4f", vec[0]);
@@ -869,19 +869,19 @@ void headerResize(TransInfo *t, const float vec[3], MutableCStr str)
     BLI_snprintf_utf8(&tvec[NUM_STR_REP_LEN * 2], NUM_STR_REP_LEN, "%.4f", vec[2]);
   }
 
-  if (t->con.mode & CON_APPLY) {
-    switch (t->num.idx_max) {
+  if (t.con.mode & CON_APPLY) {
+    switch (t.num.idx_max) {
       case 0:
         ofs += SNPRINTF_UTF8_RLEN(
-            str.drop_front(ofs), IFACE_("Scale: %s%s %s"), &tvec[0], t->con.text, t->proptext);
+            str.drop_front(ofs), IFACE_("Scale: %s%s %s"), &tvec[0], t.con.text, t.proptext);
         break;
       case 1:
         ofs += SNPRINTF_UTF8_RLEN(str.drop_front(ofs),
                                   IFACE_("Scale: %s : %s%s %s"),
                                   &tvec[0],
                                   &tvec[NUM_STR_REP_LEN],
-                                  t->con.text,
-                                  t->proptext);
+                                  t.con.text,
+                                  t.proptext);
         break;
       case 2:
         ofs += SNPRINTF_UTF8_RLEN(str.drop_front(ofs),
@@ -889,19 +889,19 @@ void headerResize(TransInfo *t, const float vec[3], MutableCStr str)
                                   &tvec[0],
                                   &tvec[NUM_STR_REP_LEN],
                                   &tvec[NUM_STR_REP_LEN * 2],
-                                  t->con.text,
-                                  t->proptext);
+                                  t.con.text,
+                                  t.proptext);
         break;
     }
   }
   else {
-    if (t->flag & T_2D_EDIT) {
+    if (t.flag & T_2D_EDIT) {
       ofs += SNPRINTF_UTF8_RLEN(str.drop_front(ofs),
                                 IFACE_("Scale X: %s   Y: %s%s %s"),
                                 &tvec[0],
                                 &tvec[NUM_STR_REP_LEN],
-                                t->con.text,
-                                t->proptext);
+                                t.con.text,
+                                t.proptext);
     }
     else {
       ofs += SNPRINTF_UTF8_RLEN(str.drop_front(ofs),
@@ -909,14 +909,14 @@ void headerResize(TransInfo *t, const float vec[3], MutableCStr str)
                                 &tvec[0],
                                 &tvec[NUM_STR_REP_LEN],
                                 &tvec[NUM_STR_REP_LEN * 2],
-                                t->con.text,
-                                t->proptext);
+                                t.con.text,
+                                t.proptext);
     }
   }
 
-  if (t->flag & T_PROP_EDIT_ALL) {
+  if (t.flag & T_PROP_EDIT_ALL) {
     ofs += SNPRINTF_UTF8_RLEN(
-        str.drop_front(ofs), IFACE_(" Proportional size: %.2f"), t->prop_size);
+        str.drop_front(ofs), IFACE_(" Proportional size: %.2f"), t.prop_size);
   }
 }
 
@@ -943,52 +943,52 @@ static void TransMat3ToSize(const float mat[3][3], const float smat[3][3], float
   }
 }
 
-void ElementResize(const TransInfo *t,
-                   const TransDataContainer *tc,
+void ElementResize(const TransInfo &t,
+                   const TransDataContainer &tc,
                    int td_index,
                    const float mat[3][3])
 {
-  TransData *td = &tc->data[td_index];
+  TransData &td = tc.data[td_index];
 
   float tmat[3][3], smat[3][3], center[3];
   float vec[3];
 
-  if (t->flag & T_EDIT) {
-    mul_m3_m3m3(smat, mat, td->mtx);
-    mul_m3_m3m3(tmat, td->smtx, smat);
+  if (t.flag & T_EDIT) {
+    mul_m3_m3m3(smat, mat, td.mtx);
+    mul_m3_m3m3(tmat, td.smtx, smat);
   }
   else {
     copy_m3_m3(tmat, mat);
   }
 
-  if (t->con.applySize) {
-    t->con.applySize(t, tc, td, tmat);
+  if (t.con.applySize) {
+    t.con.applySize(t, &tc, &td, tmat);
   }
 
   /* Local constraint shouldn't alter center. */
-  if (transdata_check_local_center(t, t->around)) {
-    copy_v3_v3(center, td->center);
+  if (transdata_check_local_center(t, t.around)) {
+    copy_v3_v3(center, td.center);
   }
-  else if (t->options & CTX_MOVIECLIP) {
-    if (td->flag & TD_INDIVIDUAL_SCALE) {
-      copy_v3_v3(center, td->center);
+  else if (t.options & CTX_MOVIECLIP) {
+    if (td.flag & TD_INDIVIDUAL_SCALE) {
+      copy_v3_v3(center, td.center);
     }
     else {
-      copy_v3_v3(center, tc->center_local);
+      copy_v3_v3(center, tc.center_local);
     }
   }
   else {
-    copy_v3_v3(center, tc->center_local);
+    copy_v3_v3(center, tc.center_local);
   }
 
-  if (tc->data_ext) {
-    TransDataExtension *td_ext = &tc->data_ext[td_index];
+  if (tc.data_ext) {
+    TransDataExtension &td_ext = tc.data_ext[td_index];
 
     /* Size checked needed since the 3D cursor only uses rotation fields. */
-    if (td_ext->scale) {
+    if (td_ext.scale) {
       float fscale[3];
 
-      if (ELEM(t->data_type,
+      if (ELEM(t.data_type,
                &TransConvertType_Sculpt,
                &TransConvertType_Object,
                &TransConvertType_ObjectTexSpace,
@@ -996,35 +996,35 @@ void ElementResize(const TransInfo *t,
       {
         float ob_scale_mat[3][3];
         /* Reorient the size mat to fit the oriented object. */
-        mul_m3_m3m3(ob_scale_mat, tmat, td->axismtx);
+        mul_m3_m3m3(ob_scale_mat, tmat, td.axismtx);
         // print_m3("ob_scale_mat", ob_scale_mat);
-        TransMat3ToSize(ob_scale_mat, td->axismtx, fscale);
+        TransMat3ToSize(ob_scale_mat, td.axismtx, fscale);
         // print_v3("fscale", fscale);
       }
       else {
         mat3_to_size(fscale, tmat);
       }
 
-      protectedScaleBits(td->protectflag, fscale);
+      protectedScaleBits(td.protectflag, fscale);
 
-      if ((t->flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't resize objects itself. */
-        if ((td->flag & TD_SINGLE_SCALE) && !(t->con.mode & CON_APPLY)) {
+      if ((t.flag & T_V3D_ALIGN) == 0) { /* Align mode doesn't resize objects itself. */
+        if ((td.flag & TD_SINGLE_SCALE) && !(t.con.mode & CON_APPLY)) {
           /* Scale val and reset scale. */
-          *td->val = td->ival * (1 + (fscale[0] - 1) * td->factor);
+          *td.val = td.ival * (1 + (fscale[0] - 1) * td.factor);
 
-          td_ext->scale[0] = td_ext->iscale[0];
-          td_ext->scale[1] = td_ext->iscale[1];
-          td_ext->scale[2] = td_ext->iscale[2];
+          td_ext.scale[0] = td_ext.iscale[0];
+          td_ext.scale[1] = td_ext.iscale[1];
+          td_ext.scale[2] = td_ext.iscale[2];
         }
         else {
           /* Reset val if #TD_SINGLE_SCALE but using a constraint. */
-          if (td->flag & TD_SINGLE_SCALE) {
-            *td->val = td->ival;
+          if (td.flag & TD_SINGLE_SCALE) {
+            *td.val = td.ival;
           }
 
-          td_ext->scale[0] = td_ext->iscale[0] * (1 + (fscale[0] - 1) * td->factor);
-          td_ext->scale[1] = td_ext->iscale[1] * (1 + (fscale[1] - 1) * td->factor);
-          td_ext->scale[2] = td_ext->iscale[2] * (1 + (fscale[2] - 1) * td->factor);
+          td_ext.scale[0] = td_ext.iscale[0] * (1 + (fscale[0] - 1) * td.factor);
+          td_ext.scale[1] = td_ext.iscale[1] * (1 + (fscale[1] - 1) * td.factor);
+          td_ext.scale[2] = td_ext.iscale[2] * (1 + (fscale[2] - 1) * td.factor);
         }
       }
 
@@ -1033,21 +1033,21 @@ void ElementResize(const TransInfo *t,
   }
 
   /* For individual element center, Editmode need to use iloc. */
-  if (t->flag & T_POINTS) {
-    sub_v3_v3v3(vec, td->iloc, center);
+  if (t.flag & T_POINTS) {
+    sub_v3_v3v3(vec, td.iloc, center);
   }
   else {
-    sub_v3_v3v3(vec, td->center, center);
+    sub_v3_v3v3(vec, td.center, center);
   }
 
   mul_m3_v3(tmat, vec);
 
   add_v3_v3(vec, center);
-  if (t->flag & T_POINTS) {
-    sub_v3_v3(vec, td->iloc);
+  if (t.flag & T_POINTS) {
+    sub_v3_v3(vec, td.iloc);
   }
   else {
-    sub_v3_v3(vec, td->center);
+    sub_v3_v3(vec, td.center);
   }
 
   /* Grease pencil falloff.
@@ -1062,43 +1062,43 @@ void ElementResize(const TransInfo *t,
    *
    *   Operating on copies as a temporary solution.
    */
-  if (t->options & CTX_GPENCIL_STROKES) {
-    const float *gp_falloff_ptr = static_cast<const float *>(td->extra);
+  if (t.options & CTX_GPENCIL_STROKES) {
+    const float *gp_falloff_ptr = static_cast<const float *>(td.extra);
     const float gp_falloff = gp_falloff_ptr != nullptr ? *gp_falloff_ptr : 1.0f;
-    mul_v3_fl(vec, td->factor * gp_falloff);
+    mul_v3_fl(vec, td.factor * gp_falloff);
 
     /* Scale stroke thickness. */
-    if (td->val) {
-      NumInput num_evil = t->num;
+    if (td.val) {
+      NumInput num_evil = t.num;
       float values_final_evil[4];
-      copy_v4_v4(values_final_evil, t->values_final);
+      copy_v4_v4(values_final_evil, t.values_final);
       transform_snap_increment(t, values_final_evil);
-      applyNumInput(&num_evil, values_final_evil);
+      applyNumInput(num_evil, values_final_evil);
 
       float ratio = values_final_evil[0];
-      float transformed_value = td->ival * fabs(ratio);
-      *td->val = math::max(math::interpolate(td->ival, transformed_value, gp_falloff), 0.001f);
+      float transformed_value = td.ival * fabs(ratio);
+      *td.val = math::max(math::interpolate(td.ival, transformed_value, gp_falloff), 0.001f);
     }
   }
   else {
-    mul_v3_fl(vec, td->factor);
+    mul_v3_fl(vec, td.factor);
   }
 
-  if (t->options & (CTX_OBJECT | CTX_POSE_BONE)) {
-    if (t->options & CTX_POSE_BONE) {
+  if (t.options & (CTX_OBJECT | CTX_POSE_BONE)) {
+    if (t.options & CTX_POSE_BONE) {
       /* Without this, the resulting location of scaled bones aren't correct,
        * especially noticeable scaling root or disconnected bones around the cursor, see #92515. */
-      mul_mat3_m4_v3(tc->poseobj->object_to_world().ptr(), vec);
+      mul_mat3_m4_v3(tc.poseobj->object_to_world().ptr(), vec);
     }
-    mul_m3_v3(td->smtx, vec);
+    mul_m3_v3(td.smtx, vec);
   }
 
-  protectedTransBits(td->protectflag, vec);
-  if (td->loc) {
-    add_v3_v3v3(td->loc, td->iloc, vec);
+  protectedTransBits(td.protectflag, vec);
+  if (td.loc) {
+    add_v3_v3v3(td.loc, td.iloc, vec);
   }
 
-  constraintTransLim(t, tc, td);
+  constraintTransLim(&t, &tc, &td);
 }
 
 /** \} */
@@ -1107,7 +1107,7 @@ void ElementResize(const TransInfo *t,
 /** \name Transform Mode Initialization
  * \{ */
 
-static TransModeInfo *mode_info_get(TransInfo *t, const int mode)
+static TransModeInfo *mode_info_get(const TransInfo &t, const int mode)
 {
   switch (mode) {
     case TFM_TRANSLATION:
@@ -1161,7 +1161,7 @@ static TransModeInfo *mode_info_get(TransInfo *t, const int mode)
       /* Do TFM_TIME_TRANSLATE (for most Animation Editors because they have only 1D transforms for
        * time values) or TFM_TRANSLATION (for Graph/NLA Editors only since they uses 'standard'
        * transforms to get 2D movement) depending on which editor this was called from. */
-      if (ELEM(t->spacetype, SPACE_GRAPH, SPACE_NLA)) {
+      if (ELEM(t.spacetype, SPACE_GRAPH, SPACE_NLA)) {
         return &TransMode_translate;
       }
       return &TransMode_timetranslate;
@@ -1181,20 +1181,20 @@ static TransModeInfo *mode_info_get(TransInfo *t, const int mode)
   return nullptr;
 }
 
-void transform_mode_init(TransInfo *t, wmOperator *op, const int mode)
+void transform_mode_init(TransInfo &t, wmOperator *op, const int mode)
 {
-  t->mode = eTfmMode(mode);
-  t->mode_info = mode_info_get(t, mode);
+  t.mode = eTfmMode(mode);
+  t.mode_info = mode_info_get(t, mode);
 
-  if (t->mode_info) {
-    t->flag |= eTFlag(t->mode_info->flags);
-    t->mode_info->init_fn(t, op);
+  if (t.mode_info) {
+    t.flag |= eTFlag(t.mode_info->flags);
+    t.mode_info->init_fn(&t, op);
   }
 
-  if (t->data_type == &TransConvertType_Mesh) {
+  if (t.data_type == &TransConvertType_Mesh) {
     /* Init Custom Data correction.
      * Ideally this should be called when creating the TransData. */
-    transform_convert_mesh_customdatacorrect_init(t);
+    transform_convert_mesh_customdatacorrect_init(&t);
   }
 
   transform_gizmo_3d_model_from_constraint_and_mode_set(t);
@@ -1204,70 +1204,70 @@ void transform_mode_init(TransInfo *t, wmOperator *op, const int mode)
   // BLI_assert(t->mode == mode);
 }
 
-void transform_mode_default_modal_orientation_set(TransInfo *t, int type)
+void transform_mode_default_modal_orientation_set(TransInfo &t, int type)
 {
   /* Currently only these types are supported. */
   BLI_assert(ELEM(type, V3D_ORIENT_GLOBAL, V3D_ORIENT_VIEW));
 
-  if (t->is_orient_default_overwrite) {
+  if (t.is_orient_default_overwrite) {
     return;
   }
 
-  if (!(t->flag & T_MODAL)) {
+  if (!(t.flag & T_MODAL)) {
     return;
   }
 
-  if (t->orient[O_DEFAULT].type == type) {
+  if (t.orient[O_DEFAULT].type == type) {
     return;
   }
 
-  View3D *v3d = nullptr;
-  RegionView3D *rv3d = nullptr;
-  if ((type == V3D_ORIENT_VIEW) && (t->spacetype == SPACE_VIEW3D) && t->region &&
-      (t->region->regiontype == RGN_TYPE_WINDOW))
+  const View3D *v3d = nullptr;
+  const RegionView3D *rv3d = nullptr;
+  if ((type == V3D_ORIENT_VIEW) && (t.spacetype == SPACE_VIEW3D) && t.region &&
+      (t.region->regiontype == RGN_TYPE_WINDOW))
   {
-    v3d = static_cast<View3D *>(t->view);
-    rv3d = static_cast<RegionView3D *>(t->region->regiondata);
+    v3d = static_cast<View3D *>(t.view);
+    rv3d = static_cast<RegionView3D *>(t.region->regiondata);
   }
 
-  t->orient[O_DEFAULT].type = calc_orientation_from_type_ex(*t->bmain,
-                                                            t->scene,
-                                                            t->view_layer,
-                                                            v3d,
-                                                            rv3d,
-                                                            nullptr,
-                                                            nullptr,
-                                                            type,
-                                                            V3D_AROUND_CENTER_BOUNDS,
-                                                            t->orient[O_DEFAULT].matrix);
+  t.orient[O_DEFAULT].type = calc_orientation_from_type_ex(*t.bmain,
+                                                           t.scene,
+                                                           t.view_layer,
+                                                           v3d,
+                                                           rv3d,
+                                                           nullptr,
+                                                           nullptr,
+                                                           type,
+                                                           V3D_AROUND_CENTER_BOUNDS,
+                                                           t.orient[O_DEFAULT].matrix);
 
-  if (t->orient_curr == O_DEFAULT) {
+  if (t.orient_curr == O_DEFAULT) {
     /* Update Orientation. */
     transform_orientations_current_set(t, O_DEFAULT);
   }
 }
 
-void transform_mode_rotation_axis_get(const TransInfo *t, float3 &r_axis)
+void transform_mode_rotation_axis_get(const TransInfo &t, float3 &r_axis)
 {
-  if ((t->con.mode & CON_APPLY) && t->con.applyRot) {
-    t->con.applyRot(t, nullptr, nullptr, r_axis);
+  if ((t.con.mode & CON_APPLY) && t.con.applyRot) {
+    t.con.applyRot(&t, nullptr, nullptr, r_axis);
   }
   else {
-    r_axis = t->spacemtx[t->orient_axis];
+    r_axis = t.spacemtx[t.orient_axis];
     /* For unconstrained rotation in the 3D viewport and UV editor, flip the axis so the rotation
      * direction matches the mouse movement in view space. */
-    if ((t->mode == TFM_ROTATION) && (t->con.mode & CON_APPLY) == 0 &&
-        ELEM(t->spacetype, SPACE_VIEW3D, SPACE_IMAGE))
+    if ((t.mode == TFM_ROTATION) && (t.con.mode & CON_APPLY) == 0 &&
+        ELEM(t.spacetype, SPACE_VIEW3D, SPACE_IMAGE))
     {
       r_axis = -r_axis;
     }
   }
 }
 
-bool transform_mode_is_axis_pointing_to_screen(const TransInfo *t, const float3 &axis)
+bool transform_mode_is_axis_pointing_to_screen(const TransInfo &t, const float3 &axis)
 {
   float view_vector[3];
-  view_vector_calc(t, t->center_global, view_vector);
+  view_vector_calc(t, t.center_global, view_vector);
   return dot_v3v3(axis, view_vector) > 0.0f;
 }
 

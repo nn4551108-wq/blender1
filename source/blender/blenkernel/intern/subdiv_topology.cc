@@ -18,13 +18,13 @@
 
 namespace blender::bke::subdiv {
 
-int topology_num_fvar_layers_get(const Subdiv *subdiv)
+int topology_num_fvar_layers_get(const Subdiv &subdiv)
 {
 #ifdef WITH_OPENSUBDIV
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
-  return topology_refiner->base_level().GetNumFVarChannels();
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
+  return topology_refiner.base_level().GetNumFVarChannels();
 #else
-  UNUSED_VARS(subdiv);
+  UNUSED_VARS(&subdiv);
   return 0;
 #endif
 }

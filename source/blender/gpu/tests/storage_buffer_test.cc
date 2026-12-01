@@ -32,12 +32,12 @@ static void test_storage_buffer_create_update_read()
 
   /* Upload some dummy data. */
   const Vector<int32_t> data = test_data();
-  GPU_storagebuf_update(ssbo, data.data());
+  GPU_storagebuf_update(*ssbo, data.data());
 
   /* Read back data from SSBO. */
   Vector<int32_t> read_data;
   read_data.resize(SIZE, 0);
-  GPU_storagebuf_read(ssbo, read_data.data());
+  GPU_storagebuf_read(*ssbo, read_data.data());
 
   /* Check if data is the same. */
   for (int i : IndexRange(SIZE)) {
@@ -56,13 +56,13 @@ static void test_storage_buffer_clear_zero()
 
   /* Upload some dummy data. */
   const Vector<int32_t> data = test_data();
-  GPU_storagebuf_update(ssbo, data.data());
-  GPU_storagebuf_clear_to_zero(ssbo);
+  GPU_storagebuf_update(*ssbo, data.data());
+  GPU_storagebuf_clear_to_zero(*ssbo);
 
   /* Read back data from SSBO. */
   Vector<int32_t> read_data;
   read_data.resize(SIZE, 0);
-  GPU_storagebuf_read(ssbo, read_data.data());
+  GPU_storagebuf_read(*ssbo, read_data.data());
 
   /* Check if data is the same. */
   for (int i : IndexRange(SIZE)) {
@@ -78,12 +78,12 @@ static void test_storage_buffer_clear()
   StorageBuf *ssbo = GPU_storagebuf_create_ex(SIZE_IN_BYTES, nullptr, GPU_USAGE_STATIC, __func__);
   EXPECT_NE(ssbo, nullptr);
 
-  GPU_storagebuf_clear(ssbo, 157255);
+  GPU_storagebuf_clear(*ssbo, 157255);
 
   /* Read back data from SSBO. */
   Vector<int32_t> read_data;
   read_data.resize(SIZE, 0);
-  GPU_storagebuf_read(ssbo, read_data.data());
+  GPU_storagebuf_read(*ssbo, read_data.data());
 
   /* Check if datatest_ is the same. */
   for (int i : IndexRange(SIZE)) {
@@ -101,12 +101,12 @@ static void test_storage_buffer_clear_byte_pattern()
   EXPECT_NE(ssbo, nullptr);
 
   /* Tests a different clear command on Metal. */
-  GPU_storagebuf_clear(ssbo, 0xFCFCFCFCu);
+  GPU_storagebuf_clear(*ssbo, 0xFCFCFCFCu);
 
   /* Read back data from SSBO. */
   Vector<int32_t> read_data;
   read_data.resize(SIZE, 0);
-  GPU_storagebuf_read(ssbo, read_data.data());
+  GPU_storagebuf_read(*ssbo, read_data.data());
 
   /* Check if datatest_ is the same. */
   for (int i : IndexRange(SIZE)) {
@@ -125,11 +125,11 @@ static void test_storage_buffer_copy_from_vertex_buffer()
 
   /* Create vertex buffer. */
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-  VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, 4);
+  VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, 4);
 
   struct Vert {
     float2 pos;
@@ -151,11 +151,11 @@ static void test_storage_buffer_copy_from_vertex_buffer()
 
   /* Copy vertex buffer to storage buffer. */
   {
-    GPU_storagebuf_clear_to_zero(ssbo);
-    GPU_storagebuf_copy_sub_from_vertbuf(ssbo, vbo, 0, 0, sizeof(data));
+    GPU_storagebuf_clear_to_zero(*ssbo);
+    GPU_storagebuf_copy_sub_from_vertbuf(*ssbo, &vbo, 0, 0, sizeof(data));
 
     /* Validate content of SSBO. */
-    GPU_storagebuf_read(ssbo, read_data.data());
+    GPU_storagebuf_read(*ssbo, read_data.data());
     EXPECT_EQ_SPAN<float>(expected_data, read_data.as_span().slice(IndexRange(24)));
     for (int i : IndexRange(24, SIZE - 24)) {
       EXPECT_EQ(0.0, read_data[i]);
@@ -164,11 +164,11 @@ static void test_storage_buffer_copy_from_vertex_buffer()
 
   /* Copy vertex buffer to storage buffer with 16 bytes of offset. */
   {
-    GPU_storagebuf_clear_to_zero(ssbo);
-    GPU_storagebuf_copy_sub_from_vertbuf(ssbo, vbo, 16, 0, sizeof(data));
+    GPU_storagebuf_clear_to_zero(*ssbo);
+    GPU_storagebuf_copy_sub_from_vertbuf(*ssbo, &vbo, 16, 0, sizeof(data));
 
     /* Validate content of SSBO. */
-    GPU_storagebuf_read(ssbo, read_data.data());
+    GPU_storagebuf_read(*ssbo, read_data.data());
     for (int i : IndexRange(4)) {
       EXPECT_EQ(0.0, read_data[i]);
     }
@@ -180,11 +180,11 @@ static void test_storage_buffer_copy_from_vertex_buffer()
 
   /* Partially Copy vertex buffer to storage buffer with 16 bytes of offset. */
   {
-    GPU_storagebuf_clear_to_zero(ssbo);
-    GPU_storagebuf_copy_sub_from_vertbuf(ssbo, vbo, 16, sizeof(Vert), sizeof(data) / 2);
+    GPU_storagebuf_clear_to_zero(*ssbo);
+    GPU_storagebuf_copy_sub_from_vertbuf(*ssbo, &vbo, 16, sizeof(Vert), sizeof(data) / 2);
 
     /* Validate content of SSBO. */
-    GPU_storagebuf_read(ssbo, read_data.data());
+    GPU_storagebuf_read(*ssbo, read_data.data());
     for (int i : IndexRange(4)) {
       EXPECT_EQ(0.0, read_data[i]);
     }
@@ -194,7 +194,7 @@ static void test_storage_buffer_copy_from_vertex_buffer()
     }
   }
 
-  GPU_vertbuf_discard(vbo);
+  GPU_vertbuf_discard(&vbo);
   GPU_storagebuf_free(ssbo);
 }
 
@@ -206,21 +206,21 @@ static void test_storage_buffer_readback_ordering()
   StorageBuf *b = GPU_storagebuf_create(SIZE_IN_BYTES);
   Vector<uint32_t> result(SIZE);
   for (uint32_t iteration = 1; iteration <= 8; iteration++) {
-    GPU_storagebuf_clear(a, iteration);
-    GPU_storagebuf_sync_to_host(a);
-    GPU_storagebuf_clear(a, iteration + 100);
-    GPU_storagebuf_clear(b, iteration + 200);
-    GPU_storagebuf_sync_to_host(b);
+    GPU_storagebuf_clear(*a, iteration);
+    GPU_storagebuf_sync_to_host(*a);
+    GPU_storagebuf_clear(*a, iteration + 100);
+    GPU_storagebuf_clear(*b, iteration + 200);
+    GPU_storagebuf_sync_to_host(*b);
     /* Read the submitted snapshot, then read the subsequent GPU write. */
-    GPU_storagebuf_read(a, result.data());
+    GPU_storagebuf_read(*a, result.data());
     for (uint32_t value : result) {
       EXPECT_EQ(iteration, value);
     }
-    GPU_storagebuf_read(b, result.data());
+    GPU_storagebuf_read(*b, result.data());
     for (uint32_t value : result) {
       EXPECT_EQ(iteration + 200, value);
     }
-    GPU_storagebuf_read(a, result.data());
+    GPU_storagebuf_read(*a, result.data());
     for (uint32_t value : result) {
       EXPECT_EQ(iteration + 100, value);
     }

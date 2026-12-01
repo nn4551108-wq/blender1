@@ -23,11 +23,11 @@ namespace geometry {
  * \param layers_to_merge: A list of source layer indices for each new layers. Each new layer must
  *   have at least one source layer.
  */
-GreasePencil *merge_layers(const GreasePencil &src_grease_pencil,
+GreasePencil &merge_layers(const GreasePencil &src_grease_pencil,
                            GroupedSpan<int> layers_to_merge,
                            const bke::AttributeFilter &attribute_filter);
 
-GreasePencil *merge_layers_by_name(const GreasePencil &src_grease_pencil,
+GreasePencil &merge_layers_by_name(const GreasePencil &src_grease_pencil,
                                    const VArray<bool> &selection,
                                    const bke::AttributeFilter &attribute_filter);
 

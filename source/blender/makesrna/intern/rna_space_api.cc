@@ -47,7 +47,7 @@ int rna_object_type_visibility_icon_get_common(int object_type_exclude_viewport,
 
 static void rna_RegionView3D_update(ID *id, RegionView3D *rv3d, bContext *C)
 {
-  bScreen *screen = id_cast<bScreen *>(id);
+  bScreen &screen = *id_cast<bScreen *>(id);
 
   ScrArea *area;
   ARegion *region;
@@ -56,16 +56,17 @@ static void rna_RegionView3D_update(ID *id, RegionView3D *rv3d, bContext *C)
 
   if (area && region && area->spacetype == SPACE_VIEW3D) {
     Main *bmain = CTX_data_main(C);
-    View3D *v3d = area->spacedata.first_as<View3D>();
-    wmWindowManager *wm = CTX_wm_manager(C);
+    const View3D *v3d = area->spacedata.first_as<View3D>();
+    const wmWindowManager &wm = *CTX_wm_manager(*C);
 
-    for (wmWindow &win : wm->windows) {
-      if (WM_window_get_active_screen(&win) == screen) {
-        Scene *scene = WM_window_get_active_scene(&win);
+    for (const wmWindow &win : wm.windows) {
+      if (WM_window_get_active_screen(&win) == &screen) {
+        Scene &scene = *WM_window_get_active_scene(&win);
         ViewLayer *view_layer = WM_window_get_active_view_layer(&win);
-        Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
+        const Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
 
-        ED_view3d_update_viewmat(depsgraph, scene, v3d, region, nullptr, nullptr, nullptr, false);
+        ED_view3d_update_viewmat(
+            depsgraph, &scene, v3d, *region, nullptr, nullptr, nullptr, false);
         break;
       }
     }
@@ -75,10 +76,10 @@ static void rna_RegionView3D_update(ID *id, RegionView3D *rv3d, bContext *C)
 static void rna_SpaceTextEditor_region_location_from_cursor(
     ID *id, SpaceText *st, int line, int column, int r_pixel_pos[2])
 {
-  bScreen *screen = id_cast<bScreen *>(id);
-  ScrArea *area = BKE_screen_find_area_from_space(screen, reinterpret_cast<SpaceLink *>(st));
+  const bScreen *screen = id_cast<bScreen *>(id);
+  const ScrArea *area = BKE_screen_find_area_from_space(screen, reinterpret_cast<SpaceLink *>(st));
   if (area) {
-    ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+    const ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
     const int cursor_co[2] = {line, column};
     if (!ED_space_text_region_location_from_cursor(st, region, cursor_co, r_pixel_pos)) {
       r_pixel_pos[0] = r_pixel_pos[1] = -1;
@@ -94,7 +95,7 @@ static void rna_FileBrowser_deselect_all(SpaceFile *sfile, ReportList *reports)
     BKE_report(reports, RPT_ERROR, "Uninitialized file-list");
     return;
   }
-  ED_fileselect_deselect_all(sfile);
+  ED_fileselect_deselect_all(*sfile);
 }
 
 }  // namespace blender
@@ -103,31 +104,31 @@ static void rna_FileBrowser_deselect_all(SpaceFile *sfile, ReportList *reports)
 
 namespace blender {
 
-void RNA_api_region_view3d(StructRNA *srna)
+void RNA_api_region_view3d(StructRNA &srna)
 {
   FunctionRNA *func;
 
   func = RNA_def_function(srna, "update", "rna_RegionView3D_update");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_CONTEXT);
-  RNA_def_function_ui_description(func, "Recalculate the view matrices");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func, "Recalculate the view matrices");
 }
 
-void RNA_api_space_node(StructRNA *srna)
+void RNA_api_space_node(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(
       srna, "cursor_location_from_region", "rna_SpaceNodeEditor_cursor_location_from_region");
-  RNA_def_function_ui_description(func, "Set the cursor location using region coordinates");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func, "Set the cursor location using region coordinates");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
   parm = RNA_def_int(func, "x", 0, INT_MIN, INT_MAX, "x", "Region x coordinate", -10000, 10000);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "y", 0, INT_MIN, INT_MAX, "y", "Region y coordinate", -10000, 10000);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
-void RNA_api_space_text(StructRNA *srna)
+void RNA_api_space_text(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
@@ -135,15 +136,15 @@ void RNA_api_space_text(StructRNA *srna)
   func = RNA_def_function(
       srna, "region_location_from_cursor", "rna_SpaceTextEditor_region_location_from_cursor");
   RNA_def_function_ui_description(
-      func, "Retrieve the region position from the given line and character position");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+      *func, "Retrieve the region position from the given line and character position");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_int(func, "line", 0, INT_MIN, INT_MAX, "Line", "Line index", 0, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "column", 0, INT_MIN, INT_MAX, "Column", "Column index", 0, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int_array(
       func, "result", 2, nullptr, -1, INT_MAX, "", "Region coordinates", -1, INT_MAX);
-  RNA_def_function_output(func, parm);
+  RNA_def_function_output(func, *parm);
 }
 
 void rna_def_object_type_visibility_flags_common(StructRNA *srna,
@@ -241,18 +242,18 @@ void rna_def_object_type_visibility_flags_common(StructRNA *srna,
   }
 }
 
-void RNA_api_space_filebrowser(StructRNA *srna)
+void RNA_api_space_filebrowser(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "activate_asset_by_id", "ED_fileselect_activate_by_id");
   RNA_def_function_ui_description(
-      func, "Activate and select the asset entry that represents the given ID");
+      *func, "Activate and select the asset entry that represents the given ID");
 
   parm = RNA_def_property(func, "id_to_activate", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(parm, "ID");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_boolean(
       func,
@@ -264,15 +265,15 @@ void RNA_api_space_filebrowser(StructRNA *srna)
   /* Select file by relative path. */
   func = RNA_def_function(
       srna, "activate_file_by_relative_path", "ED_fileselect_activate_by_relpath");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Set active file and add to selection based on relative path to "
                                   "current File Browser directory");
   RNA_def_property(func, "relative_path", PROP_STRING, PROP_FILEPATH);
 
   /* Deselect all files. */
   func = RNA_def_function(srna, "deselect_all", "rna_FileBrowser_deselect_all");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Deselect all files");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Deselect all files");
 }
 
 }  // namespace blender

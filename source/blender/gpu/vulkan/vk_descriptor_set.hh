@@ -85,12 +85,12 @@ class VKDescriptorSetUpdator {
 
   virtual void allocate_new_descriptor_set(VKDevice &device,
                                            VKContext &context,
-                                           VKShader &shader,
+                                           const VKShader &shader,
                                            VkDescriptorSetLayout vk_descriptor_set_layout,
                                            render_graph::VKPipelineData &r_pipeline_data) = 0;
   void bind_shader_resources(const VKDevice &device,
                              const VKStateManager &state_manager,
-                             VKShader &shader,
+                             const VKShader &shader,
                              const VKBufferWithOffset &push_constants_buffer);
   virtual void upload_descriptor_sets() = 0;
 
@@ -110,7 +110,7 @@ class VKDescriptorSetUpdator {
                                       const VKStateManager &state_manager,
                                       const VKResourceBinding &resource_binding);
 
-  void bind_push_constants(VKPushConstants &push_constants,
+  void bind_push_constants(const VKPushConstants &push_constants,
                            const VKBufferWithOffset &push_constants_buffer);
 
  protected:
@@ -137,7 +137,7 @@ class VKDescriptorSetPoolUpdator : public VKDescriptorSetUpdator {
 
   void allocate_new_descriptor_set(VKDevice &device,
                                    VKContext &context,
-                                   VKShader &shader,
+                                   const VKShader &shader,
                                    VkDescriptorSetLayout vk_descriptor_set_layout,
                                    render_graph::VKPipelineData &r_pipeline_data) override;
 

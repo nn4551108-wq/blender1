@@ -50,11 +50,11 @@ ID *asset_local_id_ensure_imported(
 
   Scene *scene = instantiate_context ? instantiate_context->scene : nullptr;
   ViewLayer *view_layer = instantiate_context ? instantiate_context->view_layer : nullptr;
-  View3D *view3d = instantiate_context ? instantiate_context->view3d : nullptr;
+  const View3D *view3d = instantiate_context ? instantiate_context->view3d : nullptr;
 
   switch (method) {
     case ASSET_IMPORT_LINK:
-      return WM_file_link_datablock(&bmain,
+      return WM_file_link_datablock(bmain,
                                     scene,
                                     view_layer,
                                     view3d,
@@ -64,7 +64,7 @@ ID *asset_local_id_ensure_imported(
                                     flags | (asset.get_use_relative_path() ? FILE_RELPATH : 0),
                                     reports);
     case ASSET_IMPORT_PACK:
-      return WM_file_link_datablock(&bmain,
+      return WM_file_link_datablock(bmain,
                                     scene,
                                     view_layer,
                                     view3d,
@@ -75,7 +75,7 @@ ID *asset_local_id_ensure_imported(
                                         (asset.get_use_relative_path() ? FILE_RELPATH : 0),
                                     reports);
     case ASSET_IMPORT_APPEND:
-      return WM_file_append_datablock(&bmain,
+      return WM_file_append_datablock(bmain,
                                       scene,
                                       view_layer,
                                       view3d,
@@ -87,7 +87,7 @@ ID *asset_local_id_ensure_imported(
                                           (asset.get_use_relative_path() ? FILE_RELPATH : 0),
                                       reports);
     case ASSET_IMPORT_APPEND_REUSE:
-      return WM_file_append_datablock(&bmain,
+      return WM_file_append_datablock(bmain,
                                       scene,
                                       view_layer,
                                       view3d,

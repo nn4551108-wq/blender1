@@ -49,11 +49,11 @@
 using namespace Freestyle;
 
 // BinaryPredicate0D: __call__
-int Director_BPy_BinaryPredicate0D___call__(BinaryPredicate0D *bp0D,
+int Director_BPy_BinaryPredicate0D___call__(BinaryPredicate0D &bp0D,
                                             Interface0D &i1,
                                             Interface0D &i2)
 {
-  if (!bp0D->py_bp0D) {  // internal error
+  if (!bp0D.py_bp0D) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_bp0D) not initialized");
     return -1;
   }
@@ -64,7 +64,7 @@ int Director_BPy_BinaryPredicate0D___call__(BinaryPredicate0D *bp0D,
     Py_XDECREF(arg2);
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)bp0D->py_bp0D, "__call__", "OO", arg1, arg2);
+  PyObject *result = PyObject_CallMethod((PyObject *)bp0D.py_bp0D, "__call__", "OO", arg1, arg2);
   Py_DECREF(arg1);
   Py_DECREF(arg2);
   if (!result) {
@@ -75,16 +75,16 @@ int Director_BPy_BinaryPredicate0D___call__(BinaryPredicate0D *bp0D,
   if (ret < 0) {
     return -1;
   }
-  bp0D->result = ret;
+  bp0D.result = ret;
   return 0;
 }
 
 // BinaryPredicate1D: __call__
-int Director_BPy_BinaryPredicate1D___call__(BinaryPredicate1D *bp1D,
+int Director_BPy_BinaryPredicate1D___call__(BinaryPredicate1D &bp1D,
                                             Interface1D &i1,
                                             Interface1D &i2)
 {
-  if (!bp1D->py_bp1D) {  // internal error
+  if (!bp1D.py_bp1D) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_bp1D) not initialized");
     return -1;
   }
@@ -95,7 +95,7 @@ int Director_BPy_BinaryPredicate1D___call__(BinaryPredicate1D *bp1D,
     Py_XDECREF(arg2);
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)bp1D->py_bp1D, "__call__", "OO", arg1, arg2);
+  PyObject *result = PyObject_CallMethod((PyObject *)bp1D.py_bp1D, "__call__", "OO", arg1, arg2);
   Py_DECREF(arg1);
   Py_DECREF(arg2);
   if (!result) {
@@ -106,14 +106,15 @@ int Director_BPy_BinaryPredicate1D___call__(BinaryPredicate1D *bp1D,
   if (ret < 0) {
     return -1;
   }
-  bp1D->result = ret;
+  bp1D.result = ret;
   return 0;
 }
 
 // UnaryPredicate0D: __call__
-int Director_BPy_UnaryPredicate0D___call__(UnaryPredicate0D *up0D, Interface0DIterator &if0D_it)
+int Director_BPy_UnaryPredicate0D___call__(UnaryPredicate0D &up0D,
+                                           const Interface0DIterator &if0D_it)
 {
-  if (!up0D->py_up0D) {  // internal error
+  if (!up0D.py_up0D) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_up0D) not initialized");
     return -1;
   }
@@ -121,7 +122,7 @@ int Director_BPy_UnaryPredicate0D___call__(UnaryPredicate0D *up0D, Interface0DIt
   if (!arg) {
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)up0D->py_up0D, "__call__", "O", arg);
+  PyObject *result = PyObject_CallMethod((PyObject *)up0D.py_up0D, "__call__", "O", arg);
   Py_DECREF(arg);
   if (!result) {
     return -1;
@@ -131,14 +132,14 @@ int Director_BPy_UnaryPredicate0D___call__(UnaryPredicate0D *up0D, Interface0DIt
   if (ret < 0) {
     return -1;
   }
-  up0D->result = ret;
+  up0D.result = ret;
   return 0;
 }
 
 // UnaryPredicate1D: __call__
-int Director_BPy_UnaryPredicate1D___call__(UnaryPredicate1D *up1D, Interface1D &if1D)
+int Director_BPy_UnaryPredicate1D___call__(UnaryPredicate1D &up1D, Interface1D &if1D)
 {
-  if (!up1D->py_up1D) {  // internal error
+  if (!up1D.py_up1D) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_up1D) not initialized");
     return -1;
   }
@@ -146,7 +147,7 @@ int Director_BPy_UnaryPredicate1D___call__(UnaryPredicate1D *up1D, Interface1D &
   if (!arg) {
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)up1D->py_up1D, "__call__", "O", arg);
+  PyObject *result = PyObject_CallMethod((PyObject *)up1D.py_up1D, "__call__", "O", arg);
   Py_DECREF(arg);
   if (!result) {
     return -1;
@@ -156,14 +157,14 @@ int Director_BPy_UnaryPredicate1D___call__(UnaryPredicate1D *up1D, Interface1D &
   if (ret < 0) {
     return -1;
   }
-  up1D->result = ret;
+  up1D.result = ret;
   return 0;
 }
 
 // StrokeShader: shade
-int Director_BPy_StrokeShader_shade(StrokeShader *ss, Stroke &s)
+int Director_BPy_StrokeShader_shade(StrokeShader &ss, Stroke &s)
 {
-  if (!ss->py_ss) {  // internal error
+  if (!ss.py_ss) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_ss) not initialized");
     return -1;
   }
@@ -171,7 +172,7 @@ int Director_BPy_StrokeShader_shade(StrokeShader *ss, Stroke &s)
   if (!arg) {
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)ss->py_ss, "shade", "O", arg);
+  PyObject *result = PyObject_CallMethod((PyObject *)ss.py_ss, "shade", "O", arg);
   Py_DECREF(arg);
   if (!result) {
     return -1;
@@ -181,13 +182,13 @@ int Director_BPy_StrokeShader_shade(StrokeShader *ss, Stroke &s)
 }
 
 // ChainingIterator: init, traverse
-int Director_BPy_ChainingIterator_init(ChainingIterator *c_it)
+int Director_BPy_ChainingIterator_init(ChainingIterator &c_it)
 {
-  if (!c_it->py_c_it) {  // internal error
+  if (!c_it.py_c_it) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_c_it) not initialized");
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)c_it->py_c_it, "init", nullptr);
+  PyObject *result = PyObject_CallMethod((PyObject *)c_it.py_c_it, "init", nullptr);
   if (!result) {
     return -1;
   }
@@ -195,9 +196,9 @@ int Director_BPy_ChainingIterator_init(ChainingIterator *c_it)
   return 0;
 }
 
-int Director_BPy_ChainingIterator_traverse(ChainingIterator *c_it, AdjacencyIterator &a_it)
+int Director_BPy_ChainingIterator_traverse(ChainingIterator &c_it, const AdjacencyIterator &a_it)
 {
-  if (!c_it->py_c_it) {  // internal error
+  if (!c_it.py_c_it) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_c_it) not initialized");
     return -1;
   }
@@ -205,16 +206,16 @@ int Director_BPy_ChainingIterator_traverse(ChainingIterator *c_it, AdjacencyIter
   if (!arg) {
     return -1;
   }
-  PyObject *result = PyObject_CallMethod((PyObject *)c_it->py_c_it, "traverse", "O", arg);
+  PyObject *result = PyObject_CallMethod((PyObject *)c_it.py_c_it, "traverse", "O", arg);
   Py_DECREF(arg);
   if (!result) {
     return -1;
   }
   if (BPy_ViewEdge_Check(result)) {
-    c_it->result = ((BPy_ViewEdge *)result)->ve;
+    c_it.result = ((BPy_ViewEdge *)result)->ve;
   }
   else if (result == Py_None) {
-    c_it->result = nullptr;
+    c_it.result = nullptr;
   }
   else {
     PyErr_SetString(PyExc_RuntimeError, "traverse method returned a wrong value");
@@ -226,7 +227,9 @@ int Director_BPy_ChainingIterator_traverse(ChainingIterator *c_it, AdjacencyIter
 }
 
 // BPy_UnaryFunction{0D,1D}: __call__
-int Director_BPy_UnaryFunction0D___call__(void *uf0D, void *py_uf0D, Interface0DIterator &if0D_it)
+int Director_BPy_UnaryFunction0D___call__(void *uf0D,
+                                          void *py_uf0D,
+                                          const Interface0DIterator &if0D_it)
 {
   if (!py_uf0D) {  // internal error
     PyErr_SetString(PyExc_RuntimeError, "Reference to Python object (py_uf0D) not initialized");

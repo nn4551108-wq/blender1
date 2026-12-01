@@ -27,7 +27,7 @@ TreeElementIDGreasePencil::TreeElementIDGreasePencil(TreeElement &legacy_te,
 {
 }
 
-void TreeElementIDGreasePencil::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDGreasePencil::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(grease_pencil_.adt);
 

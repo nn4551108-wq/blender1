@@ -43,7 +43,7 @@ class ShaderNode {
 
   /* Compile the node by adding the appropriate GPU material graph nodes and linking the
    * appropriate resources. */
-  void compile(GPUMaterial *material);
+  void compile(GPUMaterial &material);
 
   /* Returns the GPU node stack of the input with the given identifier. */
   GPUNodeStack &get_input(StringRef identifier);

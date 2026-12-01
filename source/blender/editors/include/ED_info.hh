@@ -18,7 +18,7 @@ struct wmWindowManager;
 
 /* `info_stats.cc` */
 
-void ED_info_stats_clear(wmWindowManager *wm, ViewLayer *view_layer);
+void ED_info_stats_clear(const wmWindowManager &wm, ViewLayer &view_layer);
 const char *ED_info_statusbar_string_ex(Main *bmain,
                                         Scene *scene,
                                         ViewLayer *view_layer,
@@ -27,7 +27,7 @@ const char *ED_info_statusbar_string(Main *bmain, Scene *scene, ViewLayer *view_
 
 const char *ED_info_statistics_string(Main *bmain, Scene *scene, ViewLayer *view_layer);
 
-void ED_view3d_local_stats_free(View3D *v3d);
+void ED_view3d_local_stats_free(View3D &v3d);
 
 /**
  * \param v3d_local: Pass this argument to calculate view-port local statistics.
@@ -39,7 +39,7 @@ void ED_info_draw_stats(Main *bmain,
                         ViewLayer *view_layer,
                         View3D *v3d_local,
                         int x,
-                        int *y,
+                        int &y,
                         int height);
 
 }  // namespace blender

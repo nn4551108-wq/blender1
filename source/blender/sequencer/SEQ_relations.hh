@@ -28,13 +28,13 @@ namespace seq {
 /**
  * Check if one strip is input to the other.
  */
-bool relation_is_effect_of_strip(const Strip *effect, const Strip *input);
-bool relations_check_scene_recursion(Scene *scene, ReportList *reports);
+bool relation_is_effect_of_strip(const Strip &effect, const Strip *input);
+bool relations_check_scene_recursion(const Scene *scene, ReportList *reports);
 /**
  * Check if "strip_main" (indirectly) uses strip "strip".
  */
-bool relations_render_loop_check(Strip *strip_main, Strip *strip);
-void relations_free_imbuf(Scene *scene, ListBaseT<Strip> *seqbase, bool for_render);
+bool relations_render_loop_check(const Strip *strip_main, const Strip *strip);
+void relations_free_imbuf(Scene &scene, ListBaseT<Strip> &seqbase, bool for_render);
 
 /**
  * Free all cached sequencer data of \a scene, including media presence and all caches.
@@ -51,21 +51,21 @@ void relations_refresh_all(Scene *scene);
  * - Tags DEG for strip recalculation,
  * - Stops prefetching job, if any.
  */
-void relations_invalidate_cache(Scene *scene, Strip *strip);
+void relations_invalidate_cache(Scene &scene, Strip &strip);
 
 /**
  * Does everything #relations_invalidate_cache does, plus invalidates cached raw source
  * images of the strip.
  */
-void relations_invalidate_cache_raw(Scene *scene, Strip *strip);
+void relations_invalidate_cache_raw(Scene &scene, Strip &strip);
 
 /** Mark the current frame as potentially cached with a temporary animated property value. */
-void relations_tag_temporary_animation_frame(Scene *scene);
+void relations_tag_temporary_animation_frame(const Scene *scene);
 
 /** Invalidate the marked frame after animation evaluation discards the temporary value. */
-void relations_invalidate_temporary_animation_frame(Scene *scene);
+void relations_invalidate_temporary_animation_frame(const Scene *scene);
 
-void relations_invalidate_scene_strips(const Main *bmain, const Scene *scene_target);
+void relations_invalidate_scene_strips(const Main &bmain, const Scene *scene_target);
 
 /**
  * Sync sequencer scene strips that reference a view layer by name.
@@ -76,31 +76,31 @@ void relations_invalidate_scene_strips(const Main *bmain, const Scene *scene_tar
  * `scene_view_layer_name` to the default view layer. In this case, the function will also clear
  * the caches of these matching strips to evict stale frames.
  */
-void relations_update_view_layer_scene_strips(Main *bmain,
-                                              Scene *scene,
+void relations_update_view_layer_scene_strips(Main &bmain,
+                                              const Scene *scene,
                                               const char *old_name,
                                               const char *new_name);
 
 /**
  * Invalidates the cache for all strips that uses the given compositor node tree.
  */
-void relations_invalidate_compositor_users(const Main *bmain, const bNodeTree *node_tree);
+void relations_invalidate_compositor_users(const Main &bmain, const bNodeTree *node_tree);
 
 /**
  * Invalidates cached source images of effect strips without inputs, like color and text strips.
  */
-void relations_invalidate_generator_strips(Scene *scene);
+void relations_invalidate_generator_strips(const Scene *scene);
 
-void relations_invalidate_movieclip_strips(Main *bmain, MovieClip *clip_target);
+void relations_invalidate_movieclip_strips(Main &bmain, const MovieClip *clip_target);
 /**
  * A debug and development function which checks whether strips have unique UIDs.
  * Errors will be reported to the console.
  */
-void relations_check_uids_unique_and_report(const Scene *scene);
+void relations_check_uids_unique_and_report(const Scene &scene);
 /**
  * Generate new UID for the given strip.
  */
-void relations_session_uid_generate(Strip *strip);
+void relations_session_uid_generate(Strip &strip);
 
 enum class CacheCleanup {
   FinalImage = (1 << 0),
@@ -119,23 +119,23 @@ ENUM_OPERATORS(CacheCleanup);
 
 void cache_cleanup(Scene *scene, CacheCleanup mode);
 
-void cache_settings_changed(Scene *scene);
+void cache_settings_changed(Scene &scene);
 bool is_cache_full(const Scene *scene);
 bool evict_caches_if_full(Scene *scene);
 
-void source_image_cache_iterate(Scene *scene,
+void source_image_cache_iterate(const Scene *scene,
                                 void *userdata,
                                 void callback_iter(void *userdata,
                                                    const Strip *strip,
                                                    int timeline_frame));
-void final_image_cache_iterate(Scene *scene,
+void final_image_cache_iterate(const Scene *scene,
                                void *userdata,
                                void callback_iter(void *userdata, int timeline_frame));
 
 size_t source_image_cache_calc_memory_size(const Scene *scene);
 size_t final_image_cache_calc_memory_size(const Scene *scene);
 
-bool exists_in_seqbase(const Strip *strip, const ListBaseT<Strip> *seqbase);
+bool exists_in_seqbase(const Strip *strip, const ListBaseT<Strip> &seqbase);
 
 }  // namespace seq
 }  // namespace blender

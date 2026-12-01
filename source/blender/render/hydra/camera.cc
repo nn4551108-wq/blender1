@@ -26,20 +26,20 @@ static pxr::GfMatrix4d gf_matrix_from_transform(const float m[4][4])
   return ret;
 }
 
-static void gf_camera_fill_dof_data(const Object *camera_obj, pxr::GfCamera *gf_camera)
+static void gf_camera_fill_dof_data(const Object *camera_obj, pxr::GfCamera &gf_camera)
 {
   if (camera_obj == nullptr || camera_obj->type != OB_CAMERA) {
     return;
   }
 
-  const Camera *camera = id_cast<Camera *>(camera_obj->data);
-  if (!(camera->dof.flag & CAM_DOF_ENABLED)) {
+  const Camera &camera = *id_cast<Camera *>(camera_obj->data);
+  if (!(camera.dof.flag & CAM_DOF_ENABLED)) {
     return;
   }
 
   /* World units. Handles DoF object and value. Object takes precedence. */
-  const float focus_distance = BKE_camera_object_dof_distance(camera_obj);
-  gf_camera->SetFocusDistance(focus_distance);
+  const float focus_distance = BKE_camera_object_dof_distance(*camera_obj);
+  gf_camera.SetFocusDistance(focus_distance);
 
   /*
    * F-stop is unit-less, however it's a ratio between focal length and aperture diameter.
@@ -51,7 +51,7 @@ static void gf_camera_fill_dof_data(const Object *camera_obj, pxr::GfCamera *gf_
    * tenth_unit_to_millimeters = 1000 * tenth_unit_to_meters = 100
    * Scene's units scale is not used for camera's focal length.
    */
-  gf_camera->SetFStop(camera->dof.aperture_fstop * 100.0);
+  gf_camera.SetFStop(camera.dof.aperture_fstop * 100.0);
 }
 
 static pxr::GfCamera gf_camera(const CameraParams &params,
@@ -110,39 +110,39 @@ static pxr::GfCamera gf_camera(const CameraParams &params,
 }
 
 pxr::GfCamera gf_camera(const Depsgraph *depsgraph,
-                        const View3D *v3d,
-                        const ARegion *region,
+                        const View3D &v3d,
+                        const ARegion &region,
                         const pxr::GfVec4f &border)
 {
-  const RegionView3D *region_data = static_cast<const RegionView3D *>(region->regiondata);
+  const RegionView3D &region_data = *static_cast<const RegionView3D *>(region.regiondata);
 
   CameraParams params;
-  BKE_camera_params_init(&params);
-  BKE_camera_params_from_view3d(&params, depsgraph, v3d, region_data);
+  BKE_camera_params_init(params);
+  BKE_camera_params_from_view3d(params, depsgraph, v3d, region_data);
 
-  pxr::GfCamera camera = gf_camera(params, pxr::GfVec2i(region->winx, region->winy), border);
-  camera.SetTransform(gf_matrix_from_transform(region_data->viewmat).GetInverse());
+  pxr::GfCamera camera = gf_camera(params, pxr::GfVec2i(region.winx, region.winy), border);
+  camera.SetTransform(gf_matrix_from_transform(region_data.viewmat).GetInverse());
 
   /* Ensure viewport is in active camera view mode. */
-  if (region_data->persp == RV3D_CAMOB && v3d->camera) {
-    gf_camera_fill_dof_data(DEG_get_evaluated(depsgraph, v3d->camera), &camera);
+  if (region_data.persp == RV3D_CAMOB && v3d.camera) {
+    gf_camera_fill_dof_data(DEG_get_evaluated(depsgraph, v3d.camera), camera);
   }
 
   return camera;
 }
 
-pxr::GfCamera gf_camera(const Object *camera_obj,
+pxr::GfCamera gf_camera(const Object &camera_obj,
                         const pxr::GfVec2i &res,
                         const pxr::GfVec4f &border)
 {
   CameraParams params;
-  BKE_camera_params_init(&params);
-  BKE_camera_params_from_object(&params, camera_obj);
+  BKE_camera_params_init(params);
+  BKE_camera_params_from_object(params, &camera_obj);
 
   pxr::GfCamera camera = gf_camera(params, res, border);
-  camera.SetTransform(gf_matrix_from_transform(camera_obj->object_to_world().ptr()));
+  camera.SetTransform(gf_matrix_from_transform(camera_obj.object_to_world().ptr()));
 
-  gf_camera_fill_dof_data(camera_obj, &camera);
+  gf_camera_fill_dof_data(&camera_obj, camera);
 
   return camera;
 }

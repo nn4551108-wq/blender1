@@ -29,7 +29,7 @@ namespace blender::seq {
 
 struct MaskApplyOp {
   template<typename ImageT, typename MaskSampler>
-  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(ImageT *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -55,12 +55,12 @@ struct MaskApplyOp {
   }
 };
 
-static void maskmodifier_apply(ModifierApplyContext &context, StripModifierData *smd)
+static void maskmodifier_apply(ModifierApplyContext &context, StripModifierData &smd)
 {
   PRF_scope_with_name("SeqModMask", ProfileCategory::Draw);
-  ImBuf *mask = modifier_render_mask_input(context, *smd);
+  ImBuf *mask = modifier_render_mask_input(context, smd);
   if (mask != nullptr && (mask->byte_data() != nullptr || mask->float_data() != nullptr)) {
-    ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
+    ensure_ibuf_is_sequencer_space(*context.render_data.scene, *context.result.image, false);
 
     MaskApplyOp op;
     apply_modifier_op(op, context.result.image, mask, context.transform);
@@ -77,12 +77,12 @@ static void maskmodifier_apply(ModifierApplyContext &context, StripModifierData 
 static void maskmodifier_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   draw_mask_input_type_settings(C, layout, ptr);
 }
 
-static void maskmodifier_register(ARegionType *region_type)
+static void maskmodifier_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_Mask, maskmodifier_panel_draw);
 }

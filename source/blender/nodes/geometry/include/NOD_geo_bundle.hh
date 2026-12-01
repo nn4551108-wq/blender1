@@ -40,8 +40,8 @@ struct CombineBundleItemsAccessor : public socket_items::SocketItemsAccessorDefa
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeCombineBundle *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeCombineBundle *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -78,9 +78,9 @@ struct CombineBundleItemsAccessor : public socket_items::SocketItemsAccessorDefa
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeCombineBundle *>(node.storage);
+    auto &storage = *static_cast<NodeCombineBundle *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<CombineBundleItemsAccessor>(node, item, name);
   }
 
@@ -116,8 +116,8 @@ struct SeparateBundleItemsAccessor : public socket_items::SocketItemsAccessorDef
 
   static socket_items::SocketItemsRef<ItemT> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeSeparateBundle *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeSeparateBundle *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const ItemT &src, ItemT &dst)
@@ -154,9 +154,9 @@ struct SeparateBundleItemsAccessor : public socket_items::SocketItemsAccessorDef
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeSeparateBundle *>(node.storage);
+    auto &storage = *static_cast<NodeSeparateBundle *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<SeparateBundleItemsAccessor>(node, item, name);
   }
 

@@ -52,7 +52,7 @@ void bmo_beautify_fill_exec(BMesh *bm, BMOperator *op)
   BMO_ITER (e, &siter, op->slots_in, "edges", BM_EDGE) {
 
     /* edge is manifold and can be rotated */
-    if (BM_edge_rotate_check(e) &&
+    if (BM_edge_rotate_check(*e) &&
         /* faces are tagged */
         BMO_face_flag_test(bm, e->l->f, FACE_MARK) &&
         BMO_face_flag_test(bm, e->l->radial_next->f, FACE_MARK))
@@ -63,11 +63,12 @@ void bmo_beautify_fill_exec(BMesh *bm, BMOperator *op)
   }
 
   BM_mesh_beautify_fill(
-      bm, edge_array, edge_array_len, flag, method, ELE_NEW, FACE_MARK | ELE_NEW);
+      *bm, edge_array, edge_array_len, flag, method, ELE_NEW, FACE_MARK | ELE_NEW);
 
   MEM_delete(edge_array);
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_EDGE | BM_FACE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(
+      bm, *op, op->slots_out, "geom.out", BM_EDGE | BM_FACE, ELE_NEW);
 }
 
 }  // namespace blender

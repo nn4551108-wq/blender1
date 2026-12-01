@@ -40,7 +40,7 @@ namespace blender::io::fbx {
 
 static CLG_LogRef LOG = {"io.fbx"};
 
-static FCurve *create_fcurve(animrig::Channelbag &channelbag,
+static FCurve &create_fcurve(animrig::Channelbag &channelbag,
                              const animrig::FCurveDescriptor &descriptor,
                              int64_t key_count)
 {
@@ -50,13 +50,13 @@ static FCurve *create_fcurve(animrig::Channelbag &channelbag,
   }
   FCurve &cu = channelbag.fcurve_ensure(nullptr, descriptor);
   BKE_fcurve_bezt_resize(cu, key_count);
-  return &cu;
+  return cu;
 }
 
-static void set_curve_sample(FCurve *curve, int64_t key_index, float time, float value)
+static void set_curve_sample(FCurve &curve, int64_t key_index, float time, float value)
 {
-  BLI_assert(key_index >= 0 && key_index < curve->totvert);
-  BezTriple &bez = curve->bezt[key_index];
+  BLI_assert(key_index >= 0 && key_index < curve.totvert);
+  BezTriple &bez = curve.bezt[key_index];
   bez.vec[1][0] = time;
   bez.vec[1][1] = value;
   bez.ipo = BEZT_IPO_LIN;
@@ -287,14 +287,14 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
     const bool bone_at_scene_root = fnode->node_depth <= 1;
     ufbx_matrix world_to_arm = ufbx_identity_matrix;
     if (!bone_at_scene_root) {
-      Object *arm_obj = mapping.bone_to_armature.lookup_default(fnode, nullptr);
+      const Object *arm_obj = mapping.bone_to_armature.lookup_default(fnode, nullptr);
       if (arm_obj != nullptr) {
         world_to_arm = mapping.armature_world_to_arm_pose_matrix.lookup_default(
             arm_obj, ufbx_identity_matrix);
       }
     }
 
-    bone_xform = mapping.calc_local_bind_matrix(fnode, world_to_arm);
+    bone_xform = mapping.calc_local_bind_matrix(*fnode, world_to_arm);
     bone_xform = ufbx_matrix_invert(&bone_xform);
   }
 
@@ -303,8 +303,8 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
   bool has_bone_parent_offset = false;
   ufbx_matrix bone_parent_offset = ufbx_identity_matrix;
   if (!is_bone && anim.target_id->id_type() == ID_OB) {
-    const Object *obj = reinterpret_cast<const Object *>(anim.target_id);
-    if (obj->parent != nullptr && obj->partype == PARBONE && fnode->parent != nullptr &&
+    const Object &obj = *reinterpret_cast<const Object *>(anim.target_id);
+    if (obj.parent != nullptr && obj.partype == PARBONE && fnode->parent != nullptr &&
         mapping.node_is_blender_bone.contains(fnode->parent))
     {
       has_bone_parent_offset = true;
@@ -412,9 +412,9 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
       xform.translation.y -= bone_parent_length;
     }
 
-    set_curve_sample(curves[pos_index + 0], i, tf, float(xform.translation.x));
-    set_curve_sample(curves[pos_index + 1], i, tf, float(xform.translation.y));
-    set_curve_sample(curves[pos_index + 2], i, tf, float(xform.translation.z));
+    set_curve_sample(*curves[pos_index + 0], i, tf, float(xform.translation.x));
+    set_curve_sample(*curves[pos_index + 1], i, tf, float(xform.translation.y));
+    set_curve_sample(*curves[pos_index + 2], i, tf, float(xform.translation.z));
 
     math::Quaternion quat(xform.rotation.w, xform.rotation.x, xform.rotation.y, xform.rotation.z);
     switch (rot_mode) {
@@ -424,29 +424,29 @@ static void create_transform_curve_data(const FbxElementMapping &mapping,
           quat = -quat;
         }
         quat_prev = quat;
-        set_curve_sample(curves[rot_index + 0], i, tf, quat.w);
-        set_curve_sample(curves[rot_index + 1], i, tf, quat.x);
-        set_curve_sample(curves[rot_index + 2], i, tf, quat.y);
-        set_curve_sample(curves[rot_index + 3], i, tf, quat.z);
+        set_curve_sample(*curves[rot_index + 0], i, tf, quat.w);
+        set_curve_sample(*curves[rot_index + 1], i, tf, quat.x);
+        set_curve_sample(*curves[rot_index + 2], i, tf, quat.y);
+        set_curve_sample(*curves[rot_index + 3], i, tf, quat.z);
         break;
       case ROT_MODE_AXISANGLE: {
         const math::AxisAngle axis_angle = math::to_axis_angle(quat);
-        set_curve_sample(curves[rot_index + 0], i, tf, axis_angle.angle().radian());
-        set_curve_sample(curves[rot_index + 1], i, tf, axis_angle.axis().x);
-        set_curve_sample(curves[rot_index + 2], i, tf, axis_angle.axis().y);
-        set_curve_sample(curves[rot_index + 3], i, tf, axis_angle.axis().z);
+        set_curve_sample(*curves[rot_index + 0], i, tf, axis_angle.angle().radian());
+        set_curve_sample(*curves[rot_index + 1], i, tf, axis_angle.axis().x);
+        set_curve_sample(*curves[rot_index + 2], i, tf, axis_angle.axis().y);
+        set_curve_sample(*curves[rot_index + 3], i, tf, axis_angle.axis().z);
       } break;
       default: {
         math::EulerXYZ euler = math::to_euler(quat);
-        set_curve_sample(curves[rot_index + 0], i, tf, euler.x().radian());
-        set_curve_sample(curves[rot_index + 1], i, tf, euler.y().radian());
-        set_curve_sample(curves[rot_index + 2], i, tf, euler.z().radian());
+        set_curve_sample(*curves[rot_index + 0], i, tf, euler.x().radian());
+        set_curve_sample(*curves[rot_index + 1], i, tf, euler.y().radian());
+        set_curve_sample(*curves[rot_index + 2], i, tf, euler.z().radian());
       } break;
     }
 
-    set_curve_sample(curves[scale_index + 0], i, tf, float(xform.scale.x));
-    set_curve_sample(curves[scale_index + 1], i, tf, float(xform.scale.y));
-    set_curve_sample(curves[scale_index + 2], i, tf, float(xform.scale.z));
+    set_curve_sample(*curves[scale_index + 0], i, tf, float(xform.scale.x));
+    set_curve_sample(*curves[scale_index + 1], i, tf, float(xform.scale.y));
+    set_curve_sample(*curves[scale_index + 2], i, tf, float(xform.scale.z));
   }
 }
 
@@ -461,34 +461,34 @@ static void create_camera_curves(const ufbx_metadata &metadata,
   }
 
   if (anim.prop_focal_length != nullptr) {
-    const ufbx_anim_curve *input_curve = anim.prop_focal_length->anim_value->curves[0];
-    FCurve *curve = create_fcurve(channelbag, {"lens", 0}, input_curve->keyframes.count);
-    for (int64_t i = 0; i < curve->totvert; i++) {
-      const ufbx_keyframe &fkey = input_curve->keyframes[i];
+    const ufbx_anim_curve &input_curve = *anim.prop_focal_length->anim_value->curves[0];
+    FCurve &curve = create_fcurve(channelbag, {"lens", 0}, input_curve.keyframes.count);
+    for (int64_t i = 0; i < curve.totvert; i++) {
+      const ufbx_keyframe &fkey = input_curve.keyframes[i];
       float tf = float(fkey.time * fps + anim_offset);
       float val = float(fkey.value);
       set_curve_sample(curve, i, tf, val);
     }
-    finalize_curve(curve);
+    finalize_curve(&curve);
   }
 
   if (anim.prop_focus_dist != nullptr) {
-    const ufbx_anim_curve *input_curve = anim.prop_focus_dist->anim_value->curves[0];
-    FCurve *curve = create_fcurve(
-        channelbag, {"dof.focus_distance", 0}, input_curve->keyframes.count);
-    for (int64_t i = 0; i < curve->totvert; i++) {
-      const ufbx_keyframe &fkey = input_curve->keyframes[i];
+    const ufbx_anim_curve &input_curve = *anim.prop_focus_dist->anim_value->curves[0];
+    FCurve &curve = create_fcurve(
+        channelbag, {"dof.focus_distance", 0}, input_curve.keyframes.count);
+    for (int64_t i = 0; i < curve.totvert; i++) {
+      const ufbx_keyframe &fkey = input_curve.keyframes[i];
       float tf = float(fkey.time * fps + anim_offset);
       /* Animation curves containing camera focus distance have values multiplied by 1000.0 */
       float val = float(fkey.value / 1000.0 * metadata.geometry_scale * metadata.root_scale);
       set_curve_sample(curve, i, tf, val);
     }
-    finalize_curve(curve);
+    finalize_curve(&curve);
   }
 }
 
 static void create_material_curves(const ElementAnimations &anim,
-                                   bAction *action,
+                                   bAction &action,
                                    animrig::Channelbag &channelbag,
                                    const double fps,
                                    const float anim_offset)
@@ -501,28 +501,28 @@ static void create_material_curves(const ElementAnimations &anim,
   const char *rna_path_2 = "nodes[\"Principled BSDF\"].inputs[0].default_value";
 
   /* Also create animation curves for the node tree diffuse color input. */
-  Material *target_mat = id_cast<Material *>(anim.target_id);
-  ID *target_ntree = reinterpret_cast<ID *>(target_mat->nodetree);
-  animrig::Action &act = action->wrap();
-  const animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(act, *target_ntree);
+  Material &target_mat = *id_cast<Material *>(anim.target_id);
+  ID &target_ntree = *reinterpret_cast<ID *>(target_mat.nodetree);
+  animrig::Action &act = action.wrap();
+  const animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(act, target_ntree);
   BLI_assert(slot != nullptr);
   UNUSED_VARS_NDEBUG(slot);
-  animrig::Channelbag &chbag_node = animrig::action_channelbag_ensure(*action, *target_ntree);
+  animrig::Channelbag &chbag_node = animrig::action_channelbag_ensure(action, target_ntree);
 
   if (anim.prop_mat_diffuse != nullptr) {
     for (int ch = 0; ch < 3; ch++) {
-      const ufbx_anim_curve *input_curve = anim.prop_mat_diffuse->anim_value->curves[ch];
-      FCurve *curve_1 = create_fcurve(channelbag, {rna_path_1, ch}, input_curve->keyframes.count);
-      FCurve *curve_2 = create_fcurve(chbag_node, {rna_path_2, ch}, input_curve->keyframes.count);
-      for (int64_t i = 0; i < curve_1->totvert; i++) {
-        const ufbx_keyframe &fkey = input_curve->keyframes[i];
+      const ufbx_anim_curve &input_curve = *anim.prop_mat_diffuse->anim_value->curves[ch];
+      FCurve &curve_1 = create_fcurve(channelbag, {rna_path_1, ch}, input_curve.keyframes.count);
+      FCurve &curve_2 = create_fcurve(chbag_node, {rna_path_2, ch}, input_curve.keyframes.count);
+      for (int64_t i = 0; i < curve_1.totvert; i++) {
+        const ufbx_keyframe &fkey = input_curve.keyframes[i];
         float tf = float(fkey.time * fps + anim_offset);
         float val = float(fkey.value);
         set_curve_sample(curve_1, i, tf, val);
         set_curve_sample(curve_2, i, tf, val);
       }
-      finalize_curve(curve_1);
-      finalize_curve(curve_2);
+      finalize_curve(&curve_1);
+      finalize_curve(&curve_2);
     }
   }
 }
@@ -534,12 +534,12 @@ static void create_blend_shape_curves(const ElementAnimations &anim,
 {
   KeyBlock &block = *anim.shape_key_block;
   std::string rna_path = std::string("key_blocks[\"") + BLI_str_escape(block.name) + "\"].value";
-  const ufbx_anim_curve *input_curve = anim.prop_blend_shape->anim_value->curves[0];
-  FCurve *curve = create_fcurve(channelbag, {rna_path, 0}, input_curve->keyframes.count);
+  const ufbx_anim_curve &input_curve = *anim.prop_blend_shape->anim_value->curves[0];
+  FCurve &curve = create_fcurve(channelbag, {rna_path, 0}, input_curve.keyframes.count);
   float min_weight = block.slidermin;
   float max_weight = block.slidermax;
-  for (int64_t i = 0; i < curve->totvert; i++) {
-    const ufbx_keyframe &fkey = input_curve->keyframes[i];
+  for (int64_t i = 0; i < curve.totvert; i++) {
+    const ufbx_keyframe &fkey = input_curve.keyframes[i];
     double t = fkey.time;
     float tf = float(t * fps + anim_offset);
     float val = float(fkey.value / 100.0); /* Convert FBX percent to a weight. */
@@ -548,7 +548,7 @@ static void create_blend_shape_curves(const ElementAnimations &anim,
     max_weight = std::max(max_weight, val);
   }
   expand_shape_key_range(block, min_weight, max_weight);
-  finalize_curve(curve);
+  finalize_curve(&curve);
 }
 
 void import_animations(Main &bmain,
@@ -576,7 +576,7 @@ void import_animations(Main &bmain,
       id_fake_user_set(&action.id);
       action.layer_keystrip_ensure();
       animrig::StripKeyframeData &strip_data =
-          action.layer(0)->strip(0)->data<animrig::StripKeyframeData>(action);
+          action.layer(0).strip(0).data<animrig::StripKeyframeData>(action);
 
       /* Figure out the set of IDs that are animated. We want to preserve the order
        * of this set to match order of animations inside the FBX file. */
@@ -622,10 +622,10 @@ void import_animations(Main &bmain,
         Vector<int64_t> anim_transform_curve_index(id_anims.size());
         LinearAllocator name_alloc;
         for (const int64_t index : id_anims.index_range()) {
-          const ElementAnimations *anim = id_anims[index];
-          if (anim->prop_position || anim->prop_rotation || anim->prop_scale) {
+          const ElementAnimations &anim = *id_anims[index];
+          if (anim.prop_position || anim.prop_rotation || anim.prop_scale) {
             anim_transform_curve_index[index] = curve_desc.size();
-            create_transform_curve_desc(mapping, *anim, name_alloc, curve_desc);
+            create_transform_curve_desc(mapping, anim, name_alloc, curve_desc);
           }
           else {
             anim_transform_curve_index[index] = -1;
@@ -637,24 +637,24 @@ void import_animations(Main &bmain,
         }
 
         for (const int64_t index : id_anims.index_range()) {
-          const ElementAnimations *anim = id_anims[index];
-          if (anim->prop_position || anim->prop_rotation || anim->prop_scale) {
+          const ElementAnimations &anim = *id_anims[index];
+          if (anim.prop_position || anim.prop_rotation || anim.prop_scale) {
             create_transform_curve_data(mapping,
                                         flayer->anim,
-                                        *anim,
+                                        anim,
                                         fps,
                                         anim_offset,
                                         transform_curves.data() +
                                             anim_transform_curve_index[index]);
           }
-          if (anim->prop_focal_length || anim->prop_focus_dist) {
-            create_camera_curves(fbx.metadata, *anim, channelbag, fps, anim_offset);
+          if (anim.prop_focal_length || anim.prop_focus_dist) {
+            create_camera_curves(fbx.metadata, anim, channelbag, fps, anim_offset);
           }
-          if (anim->prop_mat_diffuse) {
-            create_material_curves(*anim, &action, channelbag, fps, anim_offset);
+          if (anim.prop_mat_diffuse) {
+            create_material_curves(anim, action, channelbag, fps, anim_offset);
           }
-          if (anim->prop_blend_shape) {
-            create_blend_shape_curves(*anim, channelbag, fps, anim_offset);
+          if (anim.prop_blend_shape) {
+            create_blend_shape_curves(anim, channelbag, fps, anim_offset);
           }
         }
 

@@ -90,21 +90,21 @@ static SpaceLink *action_create(const ScrArea *area, const Scene *scene)
   saction->overlays.flag |= (ADS_OVERLAY_SHOW_OVERLAYS | ADS_SHOW_SCENE_STRIP_FRAME_RANGE);
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* footer */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_FOOTER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
 
   /* channel list region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_CHANNELS;
   region->alignment = RGN_ALIGN_LEFT;
@@ -118,14 +118,14 @@ static SpaceLink *action_create(const ScrArea *area, const Scene *scene)
   region->v2d.flag = V2D_VIEWSYNC_AREA_VERTICAL;
 
   /* ui buttons */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_UI;
   region->alignment = RGN_ALIGN_RIGHT;
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&saction->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -162,57 +162,57 @@ static void action_free(SpaceLink * /*sl*/)
 }
 
 /* spacetype; init callback */
-static void action_init(wmWindowManager * /*wm*/, ScrArea *area)
+static void action_init(wmWindowManager * /*wm*/, ScrArea &area)
 {
-  SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
-  saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
+  SpaceAction &saction = *area.spacedata.first_as<SpaceAction>();
+  saction.runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
 }
 
-static SpaceLink *action_duplicate(SpaceLink *sl)
+static SpaceLink *action_duplicate(SpaceLink &sl)
 {
-  SpaceAction *sactionn = MEM_dupalloc(reinterpret_cast<SpaceAction *>(sl));
+  SpaceAction &sactionn = *MEM_dupalloc(reinterpret_cast<SpaceAction *>(&sl));
 
-  sactionn->runtime = SpaceAction_Runtime{};
+  sactionn.runtime = SpaceAction_Runtime{};
 
   /* clear or remove stuff from old */
 
-  return reinterpret_cast<SpaceLink *>(sactionn);
+  return reinterpret_cast<SpaceLink *>(&sactionn);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void action_main_region_init(wmWindowManager *wm, ARegion *region)
+static void action_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_CUSTOM, region.winx, region.winy);
 
   /* own keymap */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Dopesheet", SPACE_ACTION, RGN_TYPE_WINDOW);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Dopesheet", SPACE_ACTION, RGN_TYPE_WINDOW);
   WM_event_add_keymap_handler_poll(
-      &region->runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
+      region.runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
-static void set_v2d_height(View2D *v2d, const size_t item_count, const bool add_marker_padding)
+static void set_v2d_height(View2D &v2d, const size_t item_count, const bool add_marker_padding)
 {
-  const int height = ANIM_UI_get_channels_total_height(v2d, item_count);
+  const int height = ANIM_UI_get_channels_total_height(&v2d, item_count);
   float pad_bottom = add_marker_padding ? UI_MARKER_MARGIN_Y : 0;
   /* Add padding for the collapsed redo panel. */
   pad_bottom += HEADERY;
-  v2d->tot.ymin = -(height + pad_bottom);
+  v2d.tot.ymin = -(height + pad_bottom);
   ui::view2d_curRect_clamp_y(v2d);
 }
 
 static void action_main_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceAction *saction = CTX_wm_space_action(C);
-  Scene *scene = CTX_data_scene(C);
+  SpaceAction &saction = *CTX_wm_space_action(*C);
+  const Scene &scene = *CTX_data_scene(C);
   bAnimContext ac;
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region->v2d;
   short marker_flag = 0;
 
   const int min_height = UI_ANIM_MINY;
@@ -226,13 +226,13 @@ static void action_main_region_draw(const bContext *C, ARegion *region)
   }
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  const bool has_anim_context = ANIM_animdata_get_context(C, &ac);
+  const bool has_anim_context = ANIM_animdata_get_context(*C, &ac);
   if (has_anim_context) {
     /* Build list of channels to draw. */
     const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                       ANIMFILTER_LIST_CHANNELS);
     const size_t items = ANIM_animdata_filter(
-        &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
     /* The View2D's height needs to be set before calling view2d_view_ortho because the latter
      * uses the View2D's `cur` rect which might be modified when setting the height. */
     set_v2d_height(v2d, items, !ac.markers->is_empty());
@@ -247,10 +247,10 @@ static void action_main_region_draw(const bContext *C, ARegion *region)
 
   /* time grid */
   if (region->winy > min_height) {
-    ui::view2d_draw_lines_x_frames(v2d, scene, saction->flag & SACTION_DRAWTIME, false, true);
+    ui::view2d_draw_lines_x_frames(v2d, scene, saction.flag & SACTION_DRAWTIME, false, true);
   }
 
-  ED_region_draw_cb_draw(C, region, REGION_DRAW_PRE_VIEW);
+  ED_region_draw_cb_draw(C, *region, REGION_DRAW_PRE_VIEW);
 
   /* start and end frame */
   if (region->winy > min_height) {
@@ -260,12 +260,12 @@ static void action_main_region_draw(const bContext *C, ARegion *region)
   /* Draw the manually set intended playback frame range highlight in the Action editor. */
   if (ac.active_action) {
     AnimData *adt = BKE_animdata_from_id(ac.active_action_user);
-    ANIM_draw_action_framerange(adt, ac.active_action, v2d, -FLT_MAX, FLT_MAX);
+    ANIM_draw_action_framerange(adt, *ac.active_action, v2d, -FLT_MAX, FLT_MAX);
   }
 
   /* data */
   if (has_anim_context) {
-    draw_channel_strips(&ac, saction, region, &anim_data);
+    draw_channel_strips(ac, saction, *region, anim_data);
   }
 
   /* markers */
@@ -274,38 +274,38 @@ static void action_main_region_draw(const bContext *C, ARegion *region)
   marker_flag = ((ac.markers && (ac.markers != &ac.scene->markers)) ? DRAW_MARKERS_LOCAL : 0) |
                 DRAW_MARKERS_MARGIN;
 
-  if (ED_markers_region_visible(CTX_wm_area(C), region)) {
-    ED_markers_draw(C, marker_flag);
+  if (ED_markers_region_visible(CTX_wm_area(*C), *region)) {
+    ED_markers_draw(*C, marker_flag);
   }
 
   /* preview range */
   ui::view2d_view_ortho(v2d);
-  ANIM_draw_previewrange(scene, v2d, 0);
+  ANIM_draw_previewrange(&scene, &v2d, 0);
 
-  ANIM_draw_scene_strip_range(C, v2d);
+  ANIM_draw_scene_strip_range(*C, v2d);
 
   /* callback */
   ui::view2d_view_ortho(v2d);
-  ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_VIEW);
+  ED_region_draw_cb_draw(C, *region, REGION_DRAW_POST_VIEW);
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   /* gizmos */
   WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D);
 
   /* scrubbing region */
-  const int fps = round_db_to_int(scene->frames_per_second());
-  ED_time_scrub_draw(region, scene, saction->flag & SACTION_DRAWTIME, true, fps);
+  const int fps = round_db_to_int(scene.frames_per_second());
+  ED_time_scrub_draw(*region, &scene, saction.flag & SACTION_DRAWTIME, true, fps);
 }
 
 static void action_main_region_draw_overlay(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  const SpaceAction *saction = CTX_wm_space_action(C);
-  const Scene *scene = CTX_data_scene(C);
+  const SpaceAction &saction = *CTX_wm_space_action(*C);
+  const Scene &scene = *CTX_data_scene(C);
   const Object *obact = CTX_data_active_object(C);
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region->v2d;
 
   /* caches */
   GPU_matrix_push_projection();
@@ -315,38 +315,38 @@ static void action_main_region_draw_overlay(const bContext *C, ARegion *region)
 
   /* scrubbing region */
   ED_time_scrub_draw_current_frame(
-      region, scene, saction->flag & SACTION_DRAWTIME, region->winy >= UI_ANIM_MINY);
+      *region, scene, saction.flag & SACTION_DRAWTIME, region->winy >= UI_ANIM_MINY);
 
   /* scrollers */
-  const rcti scroller_mask = ED_time_scrub_clamp_scroller_mask(v2d->mask);
+  const rcti scroller_mask = ED_time_scrub_clamp_scroller_mask(v2d.mask);
   ui::view2d_scrollers_draw(v2d, &scroller_mask);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void action_channel_region_init(wmWindowManager *wm, ARegion *region)
+static void action_channel_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   /* ensure the 2d view sync works - main region has bottom scroller */
-  region->v2d.scroll = V2D_SCROLL_BOTTOM;
+  region.v2d.scroll = V2D_SCROLL_BOTTOM;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_LIST, region.winx, region.winy);
 
   /* own keymap */
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Animation Channels", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Animation Channels", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 static void action_channel_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
   bAnimContext ac;
-  const bool has_valid_animcontext = ANIM_animdata_get_context(C, &ac);
+  const bool has_valid_animcontext = ANIM_animdata_get_context(*C, &ac);
 
   /* clear and setup matrix */
   ui::theme::frame_buffer_clear(TH_BACK);
@@ -355,33 +355,33 @@ static void action_channel_region_draw(const bContext *C, ARegion *region)
     return;
   }
 
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region->v2d;
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   /* Build list of channels to draw. */
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                     ANIMFILTER_LIST_CHANNELS);
   const size_t item_count = ANIM_animdata_filter(
-      &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
   /* The View2D's height needs to be set before calling view2d_view_ortho because the latter
    * uses the View2D's `cur` rect which might be modified when setting the height. */
   set_v2d_height(v2d, item_count, !ac.markers->is_empty());
 
   ui::view2d_view_ortho(v2d);
-  draw_channel_names(const_cast<bContext *>(C), &ac, region, anim_data);
+  draw_channel_names(*const_cast<bContext *>(C), ac, *region, anim_data);
 
   /* channel filter next to scrubbing area */
-  ED_time_scrub_channel_search_draw(C, region, ac.ads);
+  ED_time_scrub_channel_search_draw(*C, *region, ac.ads);
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   /* no scrollers here */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void action_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void action_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -391,23 +391,23 @@ static void action_header_region_draw(const bContext *C, ARegion *region)
   /* The anim context is not actually used, but this makes sure the action being displayed is up to
    * date. */
   bAnimContext ac;
-  ANIM_animdata_get_context(C, &ac);
+  ANIM_animdata_get_context(*C, &ac);
 
   ED_region_header(C, region);
 }
 
-static void action_channel_region_listener(const wmRegionListenerParams *params)
+static void action_channel_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
         case ND_FRAME:
           ED_region_tag_redraw(region);
@@ -415,41 +415,41 @@ static void action_channel_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_KEYS:
           ED_region_tag_redraw(region);
           break;
         case ND_MODIFIER:
-          if (wmn->action == NA_RENAME) {
+          if (wmn.action == NA_RENAME) {
             ED_region_tag_redraw(region);
           }
           break;
       }
       break;
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_RENAME, NA_SELECTED, NA_EDITED)) {
+      if (ELEM(wmn.action, NA_RENAME, NA_SELECTED, NA_EDITED)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void saction_channel_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void saction_channel_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus *mbus = params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -478,23 +478,23 @@ static void saction_channel_region_message_subscribe(const wmRegionMessageSubscr
     for (int i = 0; i < ARRAY_SIZE(type_array); i++) {
       msg_key_params.ptr.type = type_array[i];
       WM_msg_subscribe_rna_params(
-          mbus, &msg_key_params, &msg_sub_value_region_tag_redraw, __func__);
+          *mbus, &msg_key_params, msg_sub_value_region_tag_redraw, __func__);
     }
   }
 }
 
-static void action_main_region_listener(const wmRegionListenerParams *params)
+static void action_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_RENDER_OPTIONS:
         case ND_OB_ACTIVE:
         case ND_FRAME:
@@ -505,7 +505,7 @@ static void action_main_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_TRANSFORM:
           /* moving object shouldn't need to redraw action */
           break;
@@ -518,35 +518,35 @@ static void action_main_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_NODE:
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_EDITED:
           ED_region_tag_redraw(region);
           break;
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER)) {
+      if (ELEM(wmn.data, ND_LAYER)) {
         ED_region_tag_redraw(region);
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void saction_main_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void saction_main_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  Scene *scene = params->scene;
-  ARegion *region = params->region;
+  wmMsgBus *mbus = params.message_bus;
+  Scene &scene = *params.scene;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -555,7 +555,7 @@ static void saction_main_region_message_subscribe(const wmRegionMessageSubscribe
 
   /* Timeline depends on scene properties. */
   {
-    bool use_preview = (scene->r.flag & SCER_PRV_RANGE);
+    bool use_preview = (scene.r.flag & SCER_PRV_RANGE);
     const PropertyRNA *props[] = {
         use_preview ? &rna_Scene_frame_preview_start : &rna_Scene_frame_start,
         use_preview ? &rna_Scene_frame_preview_end : &rna_Scene_frame_end,
@@ -563,10 +563,10 @@ static void saction_main_region_message_subscribe(const wmRegionMessageSubscribe
         &rna_Scene_frame_current,
     };
 
-    PointerRNA idptr = RNA_id_pointer_create(&scene->id);
+    PointerRNA idptr = RNA_id_pointer_create(&scene.id);
 
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
-      WM_msg_subscribe_rna(mbus, &idptr, props[i], &msg_sub_value_region_tag_redraw, __func__);
+      WM_msg_subscribe_rna(*mbus, idptr, props[i], msg_sub_value_region_tag_redraw, __func__);
     }
   }
 
@@ -575,55 +575,55 @@ static void saction_main_region_message_subscribe(const wmRegionMessageSubscribe
 }
 
 /* editor level listener */
-static void action_listener(const wmSpaceTypeListenerParams *params)
+static void action_listener(const wmSpaceTypeListenerParams &params)
 {
-  ScrArea *area = params->area;
-  const wmNotifier *wmn = params->notifier;
-  SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
+  ScrArea &area = *params.area;
+  const wmNotifier &wmn = *params.notifier;
+  SpaceAction *saction = area.spacedata.first_as<SpaceAction>();
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_GPENCIL:
       /* only handle these events for containers in which GPencil frames are displayed */
       if (ELEM(saction->mode, SACTCONT_GPENCIL, SACTCONT_DOPESHEET)) {
-        if (wmn->action == NA_EDITED) {
-          ED_area_tag_redraw(area);
+        if (wmn.action == NA_EDITED) {
+          ED_area_tag_redraw(&area);
         }
-        else if (wmn->action == NA_SELECTED) {
+        else if (wmn.action == NA_SELECTED) {
           saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-          ED_area_tag_refresh(area);
+          ED_area_tag_refresh(&area);
         }
       }
       break;
     case NC_ANIMATION:
       /* For NLA tweak-mode enter/exit, need complete refresh. */
-      if (wmn->data == ND_NLA_ACTCHANGE) {
+      if (wmn.data == ND_NLA_ACTCHANGE) {
         saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-        ED_area_tag_refresh(area);
+        ED_area_tag_refresh(&area);
       }
       /* Auto-color only really needs to change when channels are added/removed,
        * or previously hidden stuff appears
        * (assume for now that if just adding these works, that will be fine).
        */
-      else if (((wmn->data == ND_KEYFRAME) && ELEM(wmn->action, NA_ADDED, NA_REMOVED)) ||
-               ((wmn->data == ND_ANIMCHAN) && (wmn->action != NA_SELECTED)))
+      else if (((wmn.data == ND_KEYFRAME) && ELEM(wmn.action, NA_ADDED, NA_REMOVED)) ||
+               ((wmn.data == ND_ANIMCHAN) && (wmn.action != NA_SELECTED)))
       {
-        ED_area_tag_refresh(area);
+        ED_area_tag_refresh(&area);
       }
       /* for simple edits to the curve data though (or just plain selections),
        * a simple redraw should work
        * (see #39851 for an example of how this can go wrong)
        */
       else {
-        ED_area_tag_redraw(area);
+        ED_area_tag_redraw(&area);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_SEQUENCER:
-          if (wmn->action == NA_SELECTED) {
+          if (wmn.action == NA_SELECTED) {
             saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-            ED_area_tag_refresh(area);
+            ED_area_tag_refresh(&area);
           }
           break;
         case ND_OB_ACTIVE:
@@ -631,34 +631,34 @@ static void action_listener(const wmSpaceTypeListenerParams *params)
           /* Selection changed, so force refresh to flush
            * (needs flag set to do syncing). */
           saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-          ED_area_tag_refresh(area);
+          ED_area_tag_refresh(&area);
           break;
         case ND_RENDER_RESULT:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_FRAME_RANGE:
-          for (ARegion &region : area->regionbase) {
+          for (ARegion &region : area.regionbase) {
             if (region.regiontype == RGN_TYPE_WINDOW) {
-              Scene *scene = static_cast<Scene *>(wmn->reference);
-              region.v2d.tot.xmin = float(scene->r.sfra - 4);
-              region.v2d.tot.xmax = float(scene->r.efra + 4);
+              const Scene &scene = *static_cast<Scene *>(wmn.reference);
+              region.v2d.tot.xmin = float(scene.r.sfra - 4);
+              region.v2d.tot.xmax = float(scene.r.efra + 4);
               break;
             }
           }
           break;
         default:
           /* Just redrawing the view will do. */
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_SELECT: /* Selection changed, so force refresh to flush
                               * (needs flag set to do syncing). */
         case ND_BONE_ACTIVE:
           saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-          ED_area_tag_refresh(area);
+          ED_area_tag_refresh(&area);
           break;
         case ND_TRANSFORM:
           /* moving object shouldn't need to redraw action */
@@ -668,83 +668,83 @@ static void action_listener(const wmSpaceTypeListenerParams *params)
         case ND_PARTICLE:
           break;
         default: /* just redrawing the view will do */
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     case NC_MASK:
       if (saction->mode == SACTCONT_MASK) {
-        switch (wmn->data) {
+        switch (wmn.data) {
           case ND_DATA:
-            ED_area_tag_refresh(area);
-            ED_area_tag_redraw(area);
+            ED_area_tag_refresh(&area);
+            ED_area_tag_redraw(&area);
             break;
           default: /* just redrawing the view will do */
-            ED_area_tag_redraw(area);
+            ED_area_tag_redraw(&area);
             break;
         }
       }
       break;
     case NC_NODE:
-      if (wmn->action == NA_SELECTED) {
+      if (wmn.action == NA_SELECTED) {
         /* selection changed, so force refresh to flush (needs flag set to do syncing) */
         saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-        ED_area_tag_refresh(area);
+        ED_area_tag_refresh(&area);
       }
       break;
     case NC_SPACE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_SPACE_DOPESHEET:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_SPACE_TIME:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_SPACE_CHANGED:
           saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
-          ED_area_tag_refresh(area);
+          ED_area_tag_refresh(&area);
           break;
       }
       break;
     case NC_WINDOW:
       if (saction->runtime.flag & SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC) {
         /* force redraw/refresh after undo/redo, see: #28962. */
-        ED_area_tag_refresh(area);
+        ED_area_tag_refresh(&area);
       }
       break;
     case NC_WM:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FILEREAD:
-          ED_area_tag_refresh(area);
+          ED_area_tag_refresh(&area);
           break;
       }
       break;
   }
 }
 
-static void action_header_region_listener(const wmRegionListenerParams *params)
+static void action_header_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
           ED_region_tag_redraw(region);
           break;
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_ANIMATION:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_ANIMCHAN: /* set of visible animchannels changed */
           /* NOTE: for now, this should usually just mean that the filters changed
            *       It may be better if we had a dedicated flag for that though
@@ -761,20 +761,20 @@ static void action_header_region_listener(const wmRegionListenerParams *params)
   }
 }
 
-static void action_footer_region_listener(const wmRegionListenerParams *params)
+static void action_footer_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (wmn->data == ND_ANIMPLAY) {
+      if (wmn.data == ND_ANIMPLAY) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
           ED_region_tag_redraw(region);
           break;
@@ -783,23 +783,23 @@ static void action_footer_region_listener(const wmRegionListenerParams *params)
   }
 }
 
-static bool action_region_poll_hide_in_timeline(const RegionPollParams *params)
+static bool action_region_poll_hide_in_timeline(const RegionPollParams &params)
 {
-  BLI_assert(params->area->spacetype == SPACE_ACTION);
-  const SpaceAction *saction = params->area->spacedata.first_as<SpaceAction>();
-  return saction->mode != SACTCONT_TIMELINE;
+  BLI_assert(params.area->spacetype == SPACE_ACTION);
+  const SpaceAction &saction = *params.area->spacedata.first_as<SpaceAction>();
+  return saction.mode != SACTCONT_TIMELINE;
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void action_buttons_area_init(wmWindowManager *wm, ARegion *region)
+static void action_buttons_area_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   ED_region_panels_init(wm, region);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 static void action_buttons_area_draw(const bContext *C, ARegion *region)
@@ -807,18 +807,18 @@ static void action_buttons_area_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void action_region_listener(const wmRegionListenerParams *params)
+static void action_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
         case ND_FRAME:
         case ND_MARKERS:
@@ -827,7 +827,7 @@ static void action_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_KEYS:
@@ -836,7 +836,7 @@ static void action_region_listener(const wmRegionListenerParams *params)
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -845,17 +845,17 @@ static void action_region_listener(const wmRegionListenerParams *params)
 
 static void action_refresh(const bContext *C, ScrArea *area)
 {
-  SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
+  SpaceAction &saction = *area->spacedata.first_as<SpaceAction>();
 
   /* Update the state of the animchannels in response to changes from the data they represent
    * NOTE: the temp flag is used to indicate when this needs to be done,
    * and will be cleared once handled. */
-  if (saction->runtime.flag & SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC) {
+  if (saction.runtime.flag & SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC) {
     /* Perform syncing of channel state incl. selection
      * Active action setting also occurs here
      * (as part of anim channel filtering in `anim_filter.cc`). */
-    ANIM_sync_animchannels_to_data(C);
-    saction->runtime.flag &= ~SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
+    ANIM_sync_animchannels_to_data(*C);
+    saction.runtime.flag &= ~SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
 
     /* Tag everything for redraw
      * - Regions (such as header) need to be manually tagged for redraw too
@@ -872,41 +872,41 @@ static void action_refresh(const bContext *C, ScrArea *area)
 }
 
 static void action_id_remap(ScrArea * /*area*/,
-                            SpaceLink *slink,
+                            SpaceLink &slink,
                             const bke::id::IDRemapper &mappings)
 {
-  SpaceAction *sact = reinterpret_cast<SpaceAction *>(slink);
+  SpaceAction &sact = reinterpret_cast<SpaceAction &>(slink);
 
-  mappings.apply(reinterpret_cast<ID **>(&sact->ads.filter_grp), ID_REMAP_APPLY_DEFAULT);
-  mappings.apply(&sact->ads.source, ID_REMAP_APPLY_DEFAULT);
+  mappings.apply(reinterpret_cast<ID **>(&sact.ads.filter_grp), ID_REMAP_APPLY_DEFAULT);
+  mappings.apply(&sact.ads.source, ID_REMAP_APPLY_DEFAULT);
 }
 
-static void action_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void action_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceAction *sact = reinterpret_cast<SpaceAction *>(space_link);
-  const int data_flags = BKE_lib_query_foreachid_process_flags_get(data);
+  SpaceAction &sact = reinterpret_cast<SpaceAction &>(space_link);
+  const int data_flags = BKE_lib_query_foreachid_process_flags_get(*data);
   const bool is_readonly = (data_flags & IDWALK_READONLY) != 0;
 
   /* NOTE: Could be deduplicated with the #bDopeSheet handling of #SpaceNla and #SpaceGraph. */
-  BKE_LIB_FOREACHID_PROCESS_ID(data, sact->ads.source, IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, sact->ads.filter_grp, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_ID(data, sact.ads.source, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, sact.ads.filter_grp, IDWALK_CB_DIRECT_WEAK_LINK);
 
   if (!is_readonly) {
     /* Force recalc of list of channels, potentially updating the active action while we're
      * at it (as it can only be updated that way) #28962. */
-    sact->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
+    sact.runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
   }
 }
 
-static int action_space_subtype_get(ScrArea *area)
+static int action_space_subtype_get(ScrArea &area)
 {
-  SpaceAction *sact = area->spacedata.first_as<SpaceAction>();
-  return sact->mode == SACTCONT_TIMELINE ? SACTCONT_TIMELINE : SACTCONT_DOPESHEET;
+  const SpaceAction &sact = *area.spacedata.first_as<SpaceAction>();
+  return sact.mode == SACTCONT_TIMELINE ? SACTCONT_TIMELINE : SACTCONT_DOPESHEET;
 }
 
-static void action_space_subtype_set(ScrArea *area, int value)
+static void action_space_subtype_set(ScrArea &area, int value)
 {
-  SpaceAction *sact = area->spacedata.first_as<SpaceAction>();
+  SpaceAction *sact = area.spacedata.first_as<SpaceAction>();
   if (value == SACTCONT_TIMELINE) {
     /* Switching to the timeline. Remember what the current mode of the dope sheet is. */
     if (sact->mode != SACTCONT_TIMELINE) {
@@ -923,39 +923,39 @@ static void action_space_subtype_set(ScrArea *area, int value)
   }
 }
 
-static void action_space_subtype_item_extend(bContext * /*C*/,
+static void action_space_subtype_item_extend(bContext & /*C*/,
                                              EnumPropertyItem **item,
-                                             int *totitem)
+                                             int &totitem)
 {
   RNA_enum_items_add(item, totitem, rna_enum_space_action_mode_items);
 }
 
-static StringRefNull action_space_name_get(const ScrArea *area)
+static StringRefNull action_space_name_get(const ScrArea &area)
 {
-  SpaceAction *sact = area->spacedata.first_as<SpaceAction>();
-  const int index = max_ii(0, RNA_enum_from_value(rna_enum_space_action_mode_items, sact->mode));
+  const SpaceAction &sact = *area.spacedata.first_as<SpaceAction>();
+  const int index = max_ii(0, RNA_enum_from_value(rna_enum_space_action_mode_items, sact.mode));
   const EnumPropertyItem item = rna_enum_space_action_mode_items[index];
   return item.name;
 }
 
-static int action_space_icon_get(const ScrArea *area)
+static int action_space_icon_get(const ScrArea &area)
 {
-  SpaceAction *sact = area->spacedata.first_as<SpaceAction>();
-  const int index = max_ii(0, RNA_enum_from_value(rna_enum_space_action_mode_items, sact->mode));
+  const SpaceAction &sact = *area.spacedata.first_as<SpaceAction>();
+  const int index = max_ii(0, RNA_enum_from_value(rna_enum_space_action_mode_items, sact.mode));
   const EnumPropertyItem item = rna_enum_space_action_mode_items[index];
   return item.icon;
 }
 
-static void action_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
+static void action_space_blend_read_data(BlendDataReader & /*reader*/, SpaceLink &sl)
 {
-  SpaceAction *saction = reinterpret_cast<SpaceAction *>(sl);
-  saction->runtime = SpaceAction_Runtime{};
+  SpaceAction &saction = reinterpret_cast<SpaceAction &>(sl);
+  saction.runtime = SpaceAction_Runtime{};
 }
 
-static void action_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void action_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
   screen_writer.writer->write_struct_cast<SpaceAction>(
-      sl, [](BlendStructWriter<SpaceAction> &struct_writer) {
+      &sl, [](BlendStructWriter<SpaceAction> &struct_writer) {
         struct_writer.shallow_data.runtime = {};
       });
 }
@@ -1052,7 +1052,7 @@ void ED_spacetype_action()
 
   action_buttons_register(art);
 
-  art = ui::ED_area_type_hud(st->spaceid);
+  art = &ui::ED_area_type_hud(st->spaceid);
   BLI_addhead(&st->regiontypes, art);
 
   BKE_spacetype_register(std::move(st));

@@ -83,7 +83,7 @@ namespace ed::space_node {
 
 static void node_socket_button_label(bContext * /*C*/,
                                      ui::Layout *layout,
-                                     PointerRNA * /*ptr*/,
+                                     PointerRNA & /*ptr*/,
                                      PointerRNA * /*node_ptr*/,
                                      const StringRef text)
 {
@@ -98,12 +98,12 @@ static void node_socket_button_label(bContext * /*C*/,
 
 static void node_buts_mix_rgb(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
+  const bNodeTree &ntree = *id_cast<bNodeTree *>(ptr->owner_id);
 
   ui::Layout &col = layout.column(false);
   ui::Layout &row = col.row(true);
   row.prop(ptr, "blend_type", DEFAULT_FLAGS, "", ICON_NONE);
-  if (ELEM(ntree->type, NTREE_COMPOSIT, NTREE_TEXTURE)) {
+  if (ELEM(ntree.type, NTREE_COMPOSIT, NTREE_TEXTURE)) {
     row.prop(ptr, "use_alpha", DEFAULT_FLAGS, "", ICON_IMAGE_RGB_ALPHA);
   }
 
@@ -113,7 +113,7 @@ static void node_buts_mix_rgb(ui::Layout &layout, bContext * /*C*/, PointerRNA *
 static void node_buts_time(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   template_curve_mapping(
-      &layout, ptr, "curve", ui::CurveMappingLabels::None, false, false, false, false, false);
+      layout, ptr, "curve", ui::CurveMappingLabels::None, false, false, false, false, false);
 }
 
 static void node_buts_colorramp(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -124,13 +124,13 @@ static void node_buts_colorramp(ui::Layout &layout, bContext * /*C*/, PointerRNA
 static void node_buts_curvevec(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   template_curve_mapping(
-      &layout, ptr, "mapping", ui::CurveMappingLabels::XYZ, false, false, false, false, false);
+      layout, ptr, "mapping", ui::CurveMappingLabels::XYZ, false, false, false, false, false);
 }
 
 static void node_buts_curvefloat(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
   template_curve_mapping(
-      &layout, ptr, "mapping", ui::CurveMappingLabels::None, false, false, false, false, false);
+      layout, ptr, "mapping", ui::CurveMappingLabels::None, false, false, false, false, false);
 }
 
 }  // namespace ed::space_node
@@ -152,8 +152,8 @@ namespace ed::space_node {
 
 static void node_buts_curvecol(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  CurveMapping *cumap = static_cast<CurveMapping *>(node->storage);
+  bNode &node = *static_cast<bNode *>(ptr->data);
+  CurveMapping *cumap = static_cast<CurveMapping *>(node.storage);
 
   if (_sample_col[0] != SAMPLE_FLT_ISNONE) {
     cumap->flag |= CUMA_DRAW_SAMPLE;
@@ -164,23 +164,23 @@ static void node_buts_curvecol(ui::Layout &layout, bContext * /*C*/, PointerRNA 
   }
 
   /* "Tone" (Standard/Film-like) only used in the Compositor. */
-  bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
-  template_curve_mapping(&layout,
+  const bNodeTree &ntree = *id_cast<bNodeTree *>(ptr->owner_id);
+  template_curve_mapping(layout,
                          ptr,
                          "mapping",
                          ui::CurveMappingLabels::CRGB,
                          false,
                          false,
                          false,
-                         (ntree->type == NTREE_COMPOSIT),
+                         (ntree.type == NTREE_COMPOSIT),
                          false);
 }
 
 static void node_buts_normal(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
   /* first output stores normal */
-  bNodeSocket *output = node->outputs.first();
+  bNodeSocket *output = node.outputs.first();
   PointerRNA sockptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_NodeSocket, output);
 
   layout.prop(&sockptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
@@ -188,12 +188,12 @@ static void node_buts_normal(ui::Layout &layout, bContext * /*C*/, PointerRNA *p
 
 static void node_buts_texture(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
 
-  short multi = (node->id && (id_cast<Tex *>(node->id))->use_nodes &&
-                 (node->type_legacy != TEX_NODE_TEXTURE));
+  short multi = (node.id && (id_cast<Tex *>(node.id))->use_nodes &&
+                 (node.type_legacy != TEX_NODE_TEXTURE));
 
-  template_id(&layout, C, ptr, "texture", "texture.new", nullptr, nullptr);
+  template_id(layout, C, ptr, "texture", "texture.new", nullptr, nullptr);
 
   if (multi) {
     /* Number Drawing not optimal here, better have a list. */
@@ -219,25 +219,25 @@ static void node_buts_combsep_color(ui::Layout &layout, bContext * /*C*/, Pointe
  * \{ */
 
 NodeResizeDirection node_get_resize_direction(const SpaceNode &snode,
-                                              const bNode *node,
+                                              const bNode &node,
                                               const int x,
                                               const int y)
 {
-  const bool node_is_collapsed = node->flag & NODE_COLLAPSED;
+  const bool node_is_collapsed = node.flag & NODE_COLLAPSED;
   const float size = NODE_RESIZE_MARGIN * math::max(snode.runtime->aspect, 1.0f) *
                      (node_is_collapsed ? 3.0f : 1.0f);
 
-  if (node->is_frame()) {
-    NodeFrame *data = static_cast<NodeFrame *>(node->storage);
+  if (node.is_frame()) {
+    const NodeFrame &data = *static_cast<NodeFrame *>(node.storage);
 
     /* shrinking frame size is determined by child nodes */
-    if (!(data->flag & NODE_FRAME_RESIZEABLE)) {
+    if (!(data.flag & NODE_FRAME_RESIZEABLE)) {
       return NODE_RESIZE_NONE;
     }
 
     NodeResizeDirection dir = NODE_RESIZE_NONE;
 
-    const rctf &bounds = node->runtime->draw_bounds;
+    const rctf &bounds = node.runtime->draw_bounds;
 
     if (x > bounds.xmax - size && x <= bounds.xmax && y >= bounds.ymin && y < bounds.ymax) {
       dir |= NODE_RESIZE_RIGHT;
@@ -255,7 +255,7 @@ NodeResizeDirection node_get_resize_direction(const SpaceNode &snode,
     return dir;
   }
 
-  const rctf &bounds = node->runtime->draw_bounds;
+  const rctf &bounds = node.runtime->draw_bounds;
   NodeResizeDirection dir = NODE_RESIZE_NONE;
 
   if (x >= bounds.xmax - size && x < bounds.xmax && y >= bounds.ymin && y < bounds.ymax) {
@@ -266,7 +266,7 @@ NodeResizeDirection node_get_resize_direction(const SpaceNode &snode,
 
     if (node_is_collapsed) {
       /* Prevent conflict with the collapse/expand icon. */
-      if ((abs(y - BLI_rctf_cent_y(&bounds)) < 0.4f * U.widget_unit) &&
+      if ((abs(y - BLI_rctf_cent_y(bounds)) < 0.4f * U.widget_unit) &&
           (x > (bounds.xmin + 0.4f * U.widget_unit)))
       {
         dir = NODE_RESIZE_NONE;
@@ -284,7 +284,7 @@ NodeResizeDirection node_get_resize_direction(const SpaceNode &snode,
 
 static void node_draw_buttons_group(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  template_id_browse(&layout, C, ptr, "node_tree", nullptr, nullptr, nullptr);
+  template_id_browse(layout, C, ptr, "node_tree", nullptr, nullptr, nullptr);
 }
 
 static void node_buts_frame_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -294,14 +294,14 @@ static void node_buts_frame_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA 
   layout.prop(ptr, "text", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
 }
 
-static void node_common_set_butfunc(bke::bNodeType *ntype)
+static void node_common_set_butfunc(bke::bNodeType &ntype)
 {
-  switch (ntype->type_legacy) {
+  switch (ntype.type_legacy) {
     case NODE_GROUP:
-      ntype->draw_buttons = node_draw_buttons_group;
+      ntype.draw_buttons = node_draw_buttons_group;
       break;
     case NODE_FRAME:
-      ntype->draw_buttons_ex = node_buts_frame_ex;
+      ntype.draw_buttons_ex = node_buts_frame_ex;
       break;
   }
 }
@@ -313,32 +313,32 @@ static void node_common_set_butfunc(bke::bNodeType *ntype)
  * \{ */
 
 static void node_buts_image_user(ui::Layout &layout,
-                                 bContext *C,
+                                 const bContext *C,
                                  PointerRNA *ptr,
-                                 PointerRNA *imaptr,
-                                 PointerRNA *iuserptr,
+                                 PointerRNA &imaptr,
+                                 PointerRNA &iuserptr,
                                  const bool show_layer_selection,
                                  const bool show_color_management)
 {
-  Image *image = static_cast<Image *>(imaptr->data);
+  const Image *image = static_cast<Image *>(imaptr.data);
   if (!image) {
     return;
   }
-  ImageUser *iuser = static_cast<ImageUser *>(iuserptr->data);
+  const ImageUser *iuser = static_cast<ImageUser *>(iuserptr.data);
 
   ui::Layout &source_col = layout.column(false);
 
-  source_col.prop(imaptr, "source", DEFAULT_FLAGS, "", ICON_NONE);
+  source_col.prop(&imaptr, "source", DEFAULT_FLAGS, "", ICON_NONE);
 
-  const int source = RNA_enum_get(imaptr, "source");
+  const int source = RNA_enum_get(&imaptr, "source");
 
   if (source == IMA_SRC_SEQUENCE) {
     /* don't use iuser->framenr directly
      * because it may not be updated if auto-refresh is off */
-    Scene *scene = CTX_data_scene(C);
+    const Scene &scene = *CTX_data_scene(C);
 
     char numstr[32];
-    const int framenr = BKE_image_user_frame_get(iuser, scene->r.cfra, nullptr);
+    const int framenr = BKE_image_user_frame_get(*iuser, scene.r.cfra, nullptr);
     SNPRINTF_UTF8(numstr, IFACE_("Frame: %d"), framenr);
     layout.label(numstr, ICON_NONE);
   }
@@ -352,7 +352,7 @@ static void node_buts_image_user(ui::Layout &layout,
     col.prop(ptr, "use_auto_refresh", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
   }
 
-  if (show_layer_selection && RNA_enum_get(imaptr, "type") == IMA_TYPE_MULTILAYER &&
+  if (show_layer_selection && RNA_enum_get(&imaptr, "type") == IMA_TYPE_MULTILAYER &&
       RNA_boolean_get(ptr, "has_layers"))
   {
     ui::Layout &col = layout.column(false);
@@ -361,7 +361,7 @@ static void node_buts_image_user(ui::Layout &layout,
 
   if (show_color_management) {
     ui::Layout &split = layout.split(0.33f, true);
-    PointerRNA colorspace_settings_ptr = RNA_pointer_get(imaptr, "colorspace_settings");
+    PointerRNA colorspace_settings_ptr = RNA_pointer_get(&imaptr, "colorspace_settings");
     split.label(IFACE_("Color Space"), ICON_NONE);
     split.prop_with_menu(&colorspace_settings_ptr,
                          "name",
@@ -373,14 +373,14 @@ static void node_buts_image_user(ui::Layout &layout,
     if (image->source != IMA_SRC_GENERATED) {
       ui::Layout &split_2 = layout.split(0.33f, true);
       split_2.label(IFACE_("Alpha"), ICON_NONE);
-      split_2.prop(imaptr, "alpha_mode", DEFAULT_FLAGS, "", ICON_NONE);
+      split_2.prop(&imaptr, "alpha_mode", DEFAULT_FLAGS, "", ICON_NONE);
 
       bool is_data = IMB_colormanagement_space_name_is_data(image->colorspace_settings.name);
       split_2.active_set(!is_data);
     }
 
     /* Avoid losing changes image is painted. */
-    if (BKE_image_is_dirty(static_cast<Image *>(imaptr->data))) {
+    if (BKE_image_is_dirty(*static_cast<Image *>(imaptr.data))) {
       split.enabled_set(false);
     }
   }
@@ -391,8 +391,8 @@ static void node_shader_buts_tex_image(ui::Layout &layout, bContext *C, PointerR
   PointerRNA imaptr = RNA_pointer_get(ptr, "image");
   PointerRNA iuserptr = RNA_pointer_get(ptr, "image_user");
 
-  layout.context_ptr_set("image_user", &iuserptr);
-  template_id(&layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
+  layout.context_ptr_set("image_user", iuserptr);
+  template_id(layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
   layout.prop(ptr, "interpolation", DEFAULT_FLAGS, "", ICON_NONE);
   layout.prop(ptr, "projection", DEFAULT_FLAGS, "", ICON_NONE);
 
@@ -405,7 +405,7 @@ static void node_shader_buts_tex_image(ui::Layout &layout, bContext *C, PointerR
   /* NOTE: image user properties used directly here, unlike compositor image node,
    * which redefines them in the node struct RNA to get proper updates.
    */
-  node_buts_image_user(layout, C, &iuserptr, &imaptr, &iuserptr, false, true);
+  node_buts_image_user(layout, C, &iuserptr, imaptr, iuserptr, false, true);
 }
 
 static void node_shader_buts_tex_image_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
@@ -419,13 +419,13 @@ static void node_shader_buts_tex_environment(ui::Layout &layout, bContext *C, Po
   PointerRNA imaptr = RNA_pointer_get(ptr, "image");
   PointerRNA iuserptr = RNA_pointer_get(ptr, "image_user");
 
-  layout.context_ptr_set("image_user", &iuserptr);
-  template_id(&layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
+  layout.context_ptr_set("image_user", iuserptr);
+  template_id(layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
 
   layout.prop(ptr, "interpolation", DEFAULT_FLAGS, "", ICON_NONE);
   layout.prop(ptr, "projection", DEFAULT_FLAGS, "", ICON_NONE);
 
-  node_buts_image_user(layout, C, &iuserptr, &imaptr, &iuserptr, false, true);
+  node_buts_image_user(layout, C, &iuserptr, imaptr, iuserptr, false, true);
 }
 
 static void node_shader_buts_tex_environment_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
@@ -458,56 +458,56 @@ static void node_shader_buts_scatter(ui::Layout &layout, bContext * /*C*/, Point
 }
 
 /* only once called */
-static void node_shader_set_butfunc(bke::bNodeType *ntype)
+static void node_shader_set_butfunc(bke::bNodeType &ntype)
 {
-  switch (ntype->type_legacy) {
+  switch (ntype.type_legacy) {
     case SH_NODE_NORMAL:
-      ntype->draw_buttons = node_buts_normal;
+      ntype.draw_buttons = node_buts_normal;
       break;
     case SH_NODE_CURVE_VEC:
-      ntype->draw_buttons = node_buts_curvevec;
+      ntype.draw_buttons = node_buts_curvevec;
       break;
     case SH_NODE_CURVE_RGB:
-      ntype->draw_buttons = node_buts_curvecol;
+      ntype.draw_buttons = node_buts_curvecol;
       break;
     case SH_NODE_CURVE_FLOAT:
-      ntype->draw_buttons = node_buts_curvefloat;
+      ntype.draw_buttons = node_buts_curvefloat;
       break;
     case SH_NODE_MIX_RGB_LEGACY:
-      ntype->draw_buttons = node_buts_mix_rgb;
+      ntype.draw_buttons = node_buts_mix_rgb;
       break;
     case SH_NODE_VALTORGB:
-      ntype->draw_buttons = node_buts_colorramp;
+      ntype.draw_buttons = node_buts_colorramp;
       break;
     case SH_NODE_MATH:
-      ntype->draw_buttons = node_buts_math;
+      ntype.draw_buttons = node_buts_math;
       break;
     case SH_NODE_COMBINE_COLOR:
     case SH_NODE_SEPARATE_COLOR:
-      ntype->draw_buttons = node_buts_combsep_color;
+      ntype.draw_buttons = node_buts_combsep_color;
       break;
     case SH_NODE_TEX_IMAGE:
-      ntype->draw_buttons = node_shader_buts_tex_image;
-      ntype->draw_buttons_ex = node_shader_buts_tex_image_ex;
+      ntype.draw_buttons = node_shader_buts_tex_image;
+      ntype.draw_buttons_ex = node_shader_buts_tex_image_ex;
       break;
     case SH_NODE_TEX_ENVIRONMENT:
-      ntype->draw_buttons = node_shader_buts_tex_environment;
-      ntype->draw_buttons_ex = node_shader_buts_tex_environment_ex;
+      ntype.draw_buttons = node_shader_buts_tex_environment;
+      ntype.draw_buttons_ex = node_shader_buts_tex_environment_ex;
       break;
     case SH_NODE_DISPLACEMENT:
     case SH_NODE_VECTOR_DISPLACEMENT:
-      ntype->draw_buttons = node_shader_buts_displacement;
+      ntype.draw_buttons = node_shader_buts_displacement;
       break;
     case SH_NODE_BSDF_REFRACTION:
-      ntype->draw_buttons = node_shader_buts_glossy;
+      ntype.draw_buttons = node_shader_buts_glossy;
       break;
     case SH_NODE_OUTPUT_MATERIAL:
     case SH_NODE_OUTPUT_LIGHT:
     case SH_NODE_OUTPUT_WORLD:
-      ntype->draw_buttons = node_buts_output_shader;
+      ntype.draw_buttons = node_buts_output_shader;
       break;
     case SH_NODE_VOLUME_SCATTER:
-      ntype->draw_buttons = node_shader_buts_scatter;
+      ntype.draw_buttons = node_shader_buts_scatter;
       break;
   }
 }
@@ -519,11 +519,11 @@ static void node_shader_set_butfunc(bke::bNodeType *ntype)
  * \{ */
 
 static void node_buts_image_views(ui::Layout &layout,
-                                  bContext * /*C*/,
+                                  const bContext * /*C*/,
                                   PointerRNA *ptr,
-                                  PointerRNA *imaptr)
+                                  const PointerRNA &imaptr)
 {
-  if (!*imaptr) {
+  if (!imaptr) {
     return;
   }
 
@@ -541,35 +541,35 @@ static void node_buts_image_views(ui::Layout &layout,
 
 static void node_composit_buts_image(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
 
-  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node->storage);
-  layout.context_ptr_set("image_user", &iuserptr);
-  template_id(&layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
-  if (!node->id) {
+  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node.storage);
+  layout.context_ptr_set("image_user", iuserptr);
+  template_id(layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
+  if (!node.id) {
     return;
   }
 
   PointerRNA imaptr = RNA_pointer_get(ptr, "image");
 
-  node_buts_image_user(layout, C, ptr, &imaptr, &iuserptr, true, true);
+  node_buts_image_user(layout, C, ptr, imaptr, iuserptr, true, true);
 
-  node_buts_image_views(layout, C, ptr, &imaptr);
+  node_buts_image_views(layout, C, ptr, imaptr);
 }
 
 static void node_composit_buts_image_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
 
-  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node->storage);
-  layout.context_ptr_set("image_user", &iuserptr);
+  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node.storage);
+  layout.context_ptr_set("image_user", iuserptr);
   uiTemplateImage(&layout, C, ptr, "image", &iuserptr, false, true);
 }
 
 static void node_composit_buts_huecorrect(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  CurveMapping *cumap = static_cast<CurveMapping *>(node->storage);
+  bNode &node = *static_cast<bNode *>(ptr->data);
+  CurveMapping *cumap = static_cast<CurveMapping *>(node.storage);
 
   if (_sample_col[0] != SAMPLE_FLT_ISNONE) {
     cumap->flag |= CUMA_DRAW_SAMPLE;
@@ -580,16 +580,16 @@ static void node_composit_buts_huecorrect(ui::Layout &layout, bContext * /*C*/, 
   }
 
   template_curve_mapping(
-      &layout, ptr, "mapping", ui::CurveMappingLabels::HSV, false, false, false, false, false);
+      layout, ptr, "mapping", ui::CurveMappingLabels::HSV, false, false, false, false, false);
 }
 
 static void node_composit_buts_combsep_color(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  NodeCMPCombSepColor *storage = static_cast<NodeCMPCombSepColor *>(node->storage);
+  bNode &node = *static_cast<bNode *>(ptr->data);
+  const NodeCMPCombSepColor &storage = *static_cast<NodeCMPCombSepColor *>(node.storage);
 
   layout.prop(ptr, "mode", DEFAULT_FLAGS, "", ICON_NONE);
-  if (storage->mode == CMP_NODE_COMBSEP_COLOR_YCC) {
+  if (storage.mode == CMP_NODE_COMBSEP_COLOR_YCC) {
     layout.prop(ptr, "ycc_mode", DEFAULT_FLAGS, "", ICON_NONE);
   }
 }
@@ -602,9 +602,9 @@ static void node_composit_buts_cryptomatte_legacy(ui::Layout &layout,
 
   col.label(IFACE_("Matte Objects:"), ICON_NONE);
 
-  ui::Layout &row = col.row(true);
-  template_crypto_picker(&row, ptr, "add", ICON_ADD);
-  template_crypto_picker(&row, ptr, "remove", ICON_REMOVE);
+  const ui::Layout &row = col.row(true);
+  template_crypto_picker(row, ptr, "add", ICON_ADD);
+  template_crypto_picker(row, ptr, "remove", ICON_REMOVE);
 
   col.prop(ptr, "matte_id", DEFAULT_FLAGS, "", ICON_NONE);
 }
@@ -619,26 +619,25 @@ static void node_composit_buts_cryptomatte_legacy_ex(ui::Layout &layout,
 
 static void node_composit_buts_cryptomatte(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
 
   ui::Layout &row = layout.row(true);
   row.prop(ptr, "source", DEFAULT_FLAGS | ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 
   ui::Layout &col = layout.column(false);
-  if (node->custom1 == CMP_NODE_CRYPTOMATTE_SOURCE_RENDER) {
-    template_id(&col, C, ptr, "scene", nullptr, nullptr, nullptr);
+  if (node.custom1 == CMP_NODE_CRYPTOMATTE_SOURCE_RENDER) {
+    template_id(col, C, ptr, "scene", nullptr, nullptr, nullptr);
   }
   else {
-    template_id(&col, C, ptr, "image", nullptr, "IMAGE_OT_open", nullptr);
+    template_id(col, C, ptr, "image", nullptr, "IMAGE_OT_open", nullptr);
 
-    NodeCryptomatte *crypto = static_cast<NodeCryptomatte *>(node->storage);
+    NodeCryptomatte &crypto = *static_cast<NodeCryptomatte *>(node.storage);
     PointerRNA imaptr = RNA_pointer_get(ptr, "image");
-    PointerRNA iuserptr = RNA_pointer_create_discrete(
-        ptr->owner_id, RNA_ImageUser, &crypto->iuser);
-    layout.context_ptr_set("image_user", &iuserptr);
+    PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, &crypto.iuser);
+    layout.context_ptr_set("image_user", iuserptr);
 
-    node_buts_image_user(col, C, ptr, &imaptr, &iuserptr, false, false);
-    node_buts_image_views(col, C, ptr, &imaptr);
+    node_buts_image_user(col, C, ptr, imaptr, iuserptr, false, false);
+    node_buts_image_views(col, C, ptr, imaptr);
   }
 
   ui::Layout &col_2 = layout.column(true);
@@ -647,40 +646,40 @@ static void node_composit_buts_cryptomatte(ui::Layout &layout, bContext *C, Poin
 
   ui::Layout &row_2 = col_2.row(true);
   row_2.prop(ptr, "matte_id", DEFAULT_FLAGS, "", ICON_NONE);
-  template_crypto_picker(&row_2, ptr, "add", ICON_ADD);
-  template_crypto_picker(&row_2, ptr, "remove", ICON_REMOVE);
+  template_crypto_picker(row_2, ptr, "add", ICON_ADD);
+  template_crypto_picker(row_2, ptr, "remove", ICON_REMOVE);
 }
 
 /* only once called */
-static void node_composit_set_butfunc(bke::bNodeType *ntype)
+static void node_composit_set_butfunc(bke::bNodeType &ntype)
 {
-  switch (ntype->type_legacy) {
+  switch (ntype.type_legacy) {
     case CMP_NODE_IMAGE:
-      ntype->draw_buttons = node_composit_buts_image;
-      ntype->draw_buttons_ex = node_composit_buts_image_ex;
+      ntype.draw_buttons = node_composit_buts_image;
+      ntype.draw_buttons_ex = node_composit_buts_image_ex;
       break;
     case CMP_NODE_NORMAL:
-      ntype->draw_buttons = node_buts_normal;
+      ntype.draw_buttons = node_buts_normal;
       break;
     case CMP_NODE_CURVE_RGB:
-      ntype->draw_buttons = node_buts_curvecol;
+      ntype.draw_buttons = node_buts_curvecol;
       break;
     case CMP_NODE_TIME:
-      ntype->draw_buttons = node_buts_time;
+      ntype.draw_buttons = node_buts_time;
       break;
     case CMP_NODE_HUECORRECT:
-      ntype->draw_buttons = node_composit_buts_huecorrect;
+      ntype.draw_buttons = node_composit_buts_huecorrect;
       break;
     case CMP_NODE_COMBINE_COLOR:
     case CMP_NODE_SEPARATE_COLOR:
-      ntype->draw_buttons = node_composit_buts_combsep_color;
+      ntype.draw_buttons = node_composit_buts_combsep_color;
       break;
     case CMP_NODE_CRYPTOMATTE:
-      ntype->draw_buttons = node_composit_buts_cryptomatte;
+      ntype.draw_buttons = node_composit_buts_cryptomatte;
       break;
     case CMP_NODE_CRYPTOMATTE_LEGACY:
-      ntype->draw_buttons = node_composit_buts_cryptomatte_legacy;
-      ntype->draw_buttons_ex = node_composit_buts_cryptomatte_legacy_ex;
+      ntype.draw_buttons = node_composit_buts_cryptomatte_legacy;
+      ntype.draw_buttons_ex = node_composit_buts_cryptomatte_legacy_ex;
       break;
   }
 }
@@ -707,15 +706,15 @@ static void node_texture_buts_bricks(ui::Layout &layout, bContext * /*C*/, Point
 
 static void node_texture_buts_proc(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
   ID *id = ptr->owner_id;
-  Tex *tex = static_cast<Tex *>(node->storage);
+  Tex &tex = *static_cast<Tex *>(node.storage);
 
-  PointerRNA tex_ptr = RNA_pointer_create_discrete(id, RNA_Texture, tex);
+  PointerRNA tex_ptr = RNA_pointer_create_discrete(id, RNA_Texture, &tex);
 
   ui::Layout &col = layout.column(false);
 
-  switch (tex->type) {
+  switch (tex.type) {
     case TEX_BLEND: {
       col.prop(&tex_ptr, "progression", DEFAULT_FLAGS, "", ICON_NONE);
       ui::Layout &row = col.row(false);
@@ -773,7 +772,7 @@ static void node_texture_buts_proc(ui::Layout &layout, bContext * /*C*/, Pointer
       }
       {
         ui::Layout &row = col.row(false);
-        row.active_set(!ELEM(tex->stype, TEX_BAND, TEX_RING));
+        row.active_set(!ELEM(tex.stype, TEX_BAND, TEX_RING));
         row.prop(
             &tex_ptr, "noise_type", DEFAULT_FLAGS | ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
       }
@@ -810,7 +809,7 @@ static void node_texture_buts_proc(ui::Layout &layout, bContext * /*C*/, Pointer
     }
     case TEX_VORONOI: {
       col.prop(&tex_ptr, "distance_metric", DEFAULT_FLAGS, "", ICON_NONE);
-      if (tex->vn_distm == TEX_MINKOVSKY) {
+      if (tex.vn_distm == TEX_MINKOVSKY) {
         col.prop(&tex_ptr, "minkovsky_exponent", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
       }
       col.prop(&tex_ptr, "color_mode", DEFAULT_FLAGS, "", ICON_NONE);
@@ -824,13 +823,13 @@ static void node_texture_buts_proc(ui::Layout &layout, bContext * /*C*/, Pointer
 
 static void node_texture_buts_image(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  template_id(&layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
+  template_id(layout, C, ptr, "image", "IMAGE_OT_new", "IMAGE_OT_open", nullptr);
 }
 
 static void node_texture_buts_image_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node->storage);
+  bNode &node = *static_cast<bNode *>(ptr->data);
+  PointerRNA iuserptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_ImageUser, node.storage);
   uiTemplateImage(&layout, C, ptr, "image", &iuserptr, false, false);
 }
 
@@ -845,54 +844,54 @@ static void node_texture_buts_combsep_color(ui::Layout &layout, bContext * /*C*/
 }
 
 /* only once called */
-static void node_texture_set_butfunc(bke::bNodeType *ntype)
+static void node_texture_set_butfunc(bke::bNodeType &ntype)
 {
-  if (ntype->type_legacy >= TEX_NODE_PROC && ntype->type_legacy < TEX_NODE_PROC_MAX) {
-    ntype->draw_buttons = node_texture_buts_proc;
+  if (ntype.type_legacy >= TEX_NODE_PROC && ntype.type_legacy < TEX_NODE_PROC_MAX) {
+    ntype.draw_buttons = node_texture_buts_proc;
   }
   else {
-    switch (ntype->type_legacy) {
+    switch (ntype.type_legacy) {
 
       case TEX_NODE_MATH:
-        ntype->draw_buttons = node_buts_math;
+        ntype.draw_buttons = node_buts_math;
         break;
 
       case TEX_NODE_MIX_RGB:
-        ntype->draw_buttons = node_buts_mix_rgb;
+        ntype.draw_buttons = node_buts_mix_rgb;
         break;
 
       case TEX_NODE_VALTORGB:
-        ntype->draw_buttons = node_buts_colorramp;
+        ntype.draw_buttons = node_buts_colorramp;
         break;
 
       case TEX_NODE_CURVE_RGB:
-        ntype->draw_buttons = node_buts_curvecol;
+        ntype.draw_buttons = node_buts_curvecol;
         break;
 
       case TEX_NODE_CURVE_TIME:
-        ntype->draw_buttons = node_buts_time;
+        ntype.draw_buttons = node_buts_time;
         break;
 
       case TEX_NODE_TEXTURE:
-        ntype->draw_buttons = node_buts_texture;
+        ntype.draw_buttons = node_buts_texture;
         break;
 
       case TEX_NODE_BRICKS:
-        ntype->draw_buttons = node_texture_buts_bricks;
+        ntype.draw_buttons = node_texture_buts_bricks;
         break;
 
       case TEX_NODE_IMAGE:
-        ntype->draw_buttons = node_texture_buts_image;
-        ntype->draw_buttons_ex = node_texture_buts_image_ex;
+        ntype.draw_buttons = node_texture_buts_image;
+        ntype.draw_buttons_ex = node_texture_buts_image_ex;
         break;
 
       case TEX_NODE_OUTPUT:
-        ntype->draw_buttons = node_texture_buts_output;
+        ntype.draw_buttons = node_texture_buts_output;
         break;
 
       case TEX_NODE_COMBINE_COLOR:
       case TEX_NODE_SEPARATE_COLOR:
-        ntype->draw_buttons = node_texture_buts_combsep_color;
+        ntype.draw_buttons = node_texture_buts_combsep_color;
         break;
     }
   }
@@ -908,42 +907,42 @@ static void node_texture_set_butfunc(bke::bNodeType *ntype)
 
 static void node_property_update_default(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNodeTree &ntree = *id_cast<bNodeTree *>(ptr->owner_id);
+  bNode &node = *static_cast<bNode *>(ptr->data);
   BKE_ntree_update_tag_node_property(ntree, node);
   BKE_main_ensure_invariants(*bmain);
 }
 
-static void node_socket_template_properties_update(bke::bNodeType *ntype,
-                                                   bke::bNodeSocketTemplate *stemp)
+static void node_socket_template_properties_update(bke::bNodeType &ntype,
+                                                   const bke::bNodeSocketTemplate &stemp)
 {
-  StructRNA *srna = ntype->rna_ext.srna;
-  PropertyRNA *prop = RNA_struct_type_find_property(srna, stemp->identifier);
+  StructRNA *srna = ntype.rna_ext.srna;
+  PropertyRNA *prop = RNA_struct_type_find_property(srna, stemp.identifier);
 
   if (prop) {
-    RNA_def_property_update_runtime(prop, node_property_update_default);
+    RNA_def_property_update_runtime(*prop, node_property_update_default);
   }
 }
 
-static void node_template_properties_update(bke::bNodeType *ntype)
+static void node_template_properties_update(bke::bNodeType &ntype)
 {
-  bke::bNodeSocketTemplate *stemp;
+  const bke::bNodeSocketTemplate *stemp;
 
-  if (ntype->inputs) {
-    for (stemp = ntype->inputs; stemp->type >= 0; stemp++) {
-      node_socket_template_properties_update(ntype, stemp);
+  if (ntype.inputs) {
+    for (stemp = ntype.inputs; stemp->type >= 0; stemp++) {
+      node_socket_template_properties_update(ntype, *stemp);
     }
   }
-  if (ntype->outputs) {
-    for (stemp = ntype->outputs; stemp->type >= 0; stemp++) {
-      node_socket_template_properties_update(ntype, stemp);
+  if (ntype.outputs) {
+    for (stemp = ntype.outputs; stemp->type >= 0; stemp++) {
+      node_socket_template_properties_update(ntype, *stemp);
     }
   }
 }
 
 static void node_socket_undefined_draw(bContext * /*C*/,
                                        ui::Layout *layout,
-                                       PointerRNA * /*ptr*/,
+                                       PointerRNA & /*ptr*/,
                                        PointerRNA * /*node_ptr*/,
                                        StringRef /*text*/)
 {
@@ -971,7 +970,7 @@ static void node_socket_undefined_draw_color_simple(const bke::bNodeSocketType *
 }
 
 static void node_socket_undefined_interface_draw(ID * /*id*/,
-                                                 bNodeTreeInterfaceSocket * /*interface_socket*/,
+                                                 bNodeTreeInterfaceSocket & /*interface_socket*/,
                                                  bContext * /*C*/,
                                                  ui::Layout *layout)
 {
@@ -1007,22 +1006,22 @@ void ED_node_init_butfuncs()
 
   /* node type ui functions */
   for (bke::bNodeType *ntype : bke::node_types_get()) {
-    node_common_set_butfunc(ntype);
+    node_common_set_butfunc(*ntype);
 
-    node_composit_set_butfunc(ntype);
-    node_shader_set_butfunc(ntype);
-    node_texture_set_butfunc(ntype);
+    node_composit_set_butfunc(*ntype);
+    node_shader_set_butfunc(*ntype);
+    node_texture_set_butfunc(*ntype);
 
     /* define update callbacks for socket properties */
-    node_template_properties_update(ntype);
+    node_template_properties_update(*ntype);
   }
 }
 
-void ED_init_custom_node_type(bke::bNodeType * /*ntype*/) {}
+void ED_init_custom_node_type(const bke::bNodeType * /*ntype*/) {}
 
-void ED_init_custom_node_socket_type(bke::bNodeSocketType *stype)
+void ED_init_custom_node_socket_type(bke::bNodeSocketType &stype)
 {
-  stype->draw = ed::space_node::node_socket_button_label;
+  stype.draw = ed::space_node::node_socket_button_label;
 }
 
 /** \} */
@@ -1111,7 +1110,7 @@ static const SocketColorFn std_node_socket_color_funcs[] = {
 /** \name Standard Socket Drawing
  * \{ */
 
-static bool socket_needs_attribute_search(bNode &node, bNodeSocket &socket)
+static bool socket_needs_attribute_search(const bNode &node, const bNodeSocket &socket)
 {
   const nodes::NodeDeclaration *node_decl = node.declaration();
   if (node_decl == nullptr) {
@@ -1167,23 +1166,23 @@ static bool socket_needs_bundle_type_search(const bNode &node, const bNodeSocket
   return false;
 }
 
-static void draw_gizmo_pin_icon(ui::Layout *layout, PointerRNA *socket_ptr)
+static void draw_gizmo_pin_icon(ui::Layout &layout, PointerRNA *socket_ptr)
 {
-  layout->prop(socket_ptr, "pin_gizmo", UI_ITEM_NONE, "", ICON_GIZMO);
+  layout.prop(socket_ptr, "pin_gizmo", UI_ITEM_NONE, "", ICON_GIZMO);
 }
 
 static void draw_node_socket_name_editable(ui::Layout *layout,
-                                           bNodeSocket *sock,
+                                           const bNodeSocket &sock,
                                            const StringRef text)
 {
-  if (sock->runtime->declaration) {
-    if (sock->runtime->declaration->socket_name_rna) {
+  if (sock.runtime->declaration) {
+    if (sock.runtime->declaration->socket_name_rna) {
       layout->alignment_set(ui::LayoutAlign::Expand);
       layout->emboss_set(ui::EmbossType::None);
-      layout->prop((&sock->runtime->declaration->socket_name_rna->owner),
-                   sock->runtime->declaration->socket_name_rna->property_name,
+      layout->prop((&sock.runtime->declaration->socket_name_rna->owner),
+                   sock.runtime->declaration->socket_name_rna->property_name,
                    ui::ITEM_R_TEXT_BUT_LABEL_STYLE |
-                       (sock->in_out == SOCK_OUT ? ui::ITEM_R_TEXT_RIGHT : UI_ITEM_NONE),
+                       (sock.in_out == SOCK_OUT ? ui::ITEM_R_TEXT_RIGHT : UI_ITEM_NONE),
                    "",
                    ICON_NONE);
       return;
@@ -1193,18 +1192,18 @@ static void draw_node_socket_name_editable(ui::Layout *layout,
 }
 
 static void draw_node_socket_without_value(ui::Layout *layout,
-                                           bNodeSocket *sock,
+                                           const bNodeSocket &sock,
                                            const StringRef text)
 {
   draw_node_socket_name_editable(layout, sock, text);
 }
 
 static void std_node_socket_draw(
-    bContext *C, ui::Layout *layout, PointerRNA *ptr, PointerRNA *node_ptr, StringRef label)
+    bContext *C, ui::Layout *layout, PointerRNA &ptr, PointerRNA *node_ptr, StringRef label)
 {
-  bNode *node = static_cast<bNode *>(node_ptr->data);
-  bNodeSocket *sock = static_cast<bNodeSocket *>(ptr->data);
-  bNodeTree *tree = reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode *node = static_cast<bNode *>(node_ptr->data);
+  const bNodeSocket *sock = static_cast<bNodeSocket *>(ptr.data);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr.owner_id);
   int type = sock->typeinfo->type;
   // int subtype = sock->typeinfo->subtype;
 
@@ -1217,8 +1216,8 @@ static void std_node_socket_draw(
   const bool optional_label = (socket_decl && socket_decl->optional_label) || label.is_empty();
   const StringRef label_or_empty = optional_label ? "" : label;
 
-  const bool has_gizmo = tree->runtime->gizmo_propagation ?
-                             tree->runtime->gizmo_propagation->gizmo_endpoint_sockets.contains(
+  const bool has_gizmo = tree.runtime->gizmo_propagation ?
+                             tree.runtime->gizmo_propagation->gizmo_endpoint_sockets.contains(
                                  sock) :
                              false;
 
@@ -1233,22 +1232,22 @@ static void std_node_socket_draw(
     if (sock->in_out == SOCK_IN && sock->index() == 0 &&
         nodes::gizmos::is_builtin_gizmo_node(*node))
     {
-      ui::Layout *row = &layout->row(false);
-      node_socket_button_label(C, row, ptr, node_ptr, label);
-      draw_gizmo_pin_icon(row, ptr);
+      ui::Layout &row = layout->row(false);
+      node_socket_button_label(C, &row, ptr, node_ptr, label);
+      draw_gizmo_pin_icon(row, &ptr);
       return;
     }
   }
 
   if ((sock->in_out == SOCK_OUT) || (sock->flag & SOCK_HIDE_VALUE) || sock->is_logically_linked())
   {
-    draw_node_socket_without_value(layout, sock, label);
+    draw_node_socket_without_value(layout, *sock, label);
     return;
   }
-  if (tree->type == NTREE_GEOMETRY &&
+  if (tree.type == NTREE_GEOMETRY &&
       ELEM(sock->display_shape, SOCK_DISPLAY_SHAPE_LIST, SOCK_DISPLAY_SHAPE_VOLUME_GRID))
   {
-    draw_node_socket_without_value(layout, sock, label);
+    draw_node_socket_without_value(layout, *sock, label);
     return;
   }
 
@@ -1260,81 +1259,81 @@ static void std_node_socket_draw(
     case SOCK_FLOAT:
     case SOCK_INT:
     case SOCK_BOOLEAN:
-      layout->prop(ptr, "default_value", DEFAULT_FLAGS, label_or_empty, ICON_NONE);
+      layout->prop(&ptr, "default_value", DEFAULT_FLAGS, label_or_empty, ICON_NONE);
       break;
     case SOCK_VECTOR:
       if (socket_decl && socket_decl->compact) {
-        template_component_menu(layout, ptr, "default_value", label_or_empty);
+        template_component_menu(layout, &ptr, "default_value", label_or_empty);
       }
       else {
         if (sock->typeinfo->subtype == PROP_DIRECTION) {
-          layout->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+          layout->prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
         }
         else {
-          ui::Layout *column = &layout->column(false);
+          ui::Layout &column = layout->column(false);
           {
-            ui::Layout *row = &column->row(true);
+            ui::Layout &row = column.row(true);
             if (!optional_label) {
-              draw_node_socket_name_editable(row, sock, label_or_empty);
+              draw_node_socket_name_editable(&row, *sock, label_or_empty);
             }
             if (has_gizmo) {
-              draw_gizmo_pin_icon(row, ptr);
+              draw_gizmo_pin_icon(row, &ptr);
               gizmo_handled = true;
             }
           }
-          column->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+          column.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
         }
       }
       break;
     case SOCK_INT_VECTOR:
       if (socket_decl && socket_decl->compact) {
-        template_component_menu(layout, ptr, "default_value", label_or_empty);
+        template_component_menu(layout, &ptr, "default_value", label_or_empty);
       }
       else {
-        ui::Layout *column = &layout->column(false);
+        ui::Layout &column = layout->column(false);
         {
-          ui::Layout *row = &column->row(true);
+          ui::Layout *row = &column.row(true);
           if (!optional_label) {
-            draw_node_socket_name_editable(row, sock, label_or_empty);
+            draw_node_socket_name_editable(row, *sock, label_or_empty);
           }
         }
-        column->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+        column.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
       }
       break;
     case SOCK_ROTATION: {
-      ui::Layout *column = &layout->column(false);
+      ui::Layout &column = layout->column(false);
       {
-        ui::Layout *row = &column->row(true);
+        ui::Layout &row = column.row(true);
         if (!optional_label) {
-          draw_node_socket_name_editable(row, sock, label_or_empty);
+          draw_node_socket_name_editable(&row, *sock, label_or_empty);
         }
         if (has_gizmo) {
-          draw_gizmo_pin_icon(row, ptr);
+          draw_gizmo_pin_icon(row, &ptr);
           gizmo_handled = true;
         }
       }
-      column->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+      column.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
       break;
     }
     case SOCK_MATRIX: {
-      draw_node_socket_name_editable(layout, sock, label);
+      draw_node_socket_name_editable(layout, *sock, label);
       break;
     }
     case SOCK_RGBA: {
       if (optional_label) {
-        layout->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+        layout->prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
       }
       else {
-        ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-        ui::Layout *label_layout = &row->column(true);
-        label_layout->label(label, ICON_NONE);
-        ui::Layout *color_layout = &row->column(true);
-        color_layout->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+        ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+        ui::Layout &label_layout = row.column(true);
+        label_layout.label(label, ICON_NONE);
+        ui::Layout &color_layout = row.column(true);
+        color_layout.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
         /* Keep color layout active to avoid darkened color appearance when inactive. */
         if (sock->is_inactive()) {
           layout->active_set(true);
-          label_layout->active_set(false);
-          color_layout->active_set(true);
+          label_layout.active_set(false);
+          color_layout.active_set(true);
         }
       }
       break;
@@ -1342,48 +1341,48 @@ static void std_node_socket_draw(
     case SOCK_STRING: {
       if (socket_needs_attribute_search(*node, *sock)) {
         if (optional_label) {
-          node_geometry_add_attribute_search_button(*C, *node, *ptr, *layout, label);
+          node_geometry_add_attribute_search_button(*C, *node, ptr, *layout, label);
         }
         else {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          node_geometry_add_attribute_search_button(*C, *node, *ptr, *row);
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          node_geometry_add_attribute_search_button(*C, *node, ptr, row);
         }
       }
       else if (socket_needs_layer_search(*node, *sock)) {
         if (optional_label) {
-          node_geometry_add_layer_search_button(*C, *node, *ptr, *layout, label);
+          node_geometry_add_layer_search_button(*C, *node, ptr, *layout, label);
         }
         else {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          node_geometry_add_layer_search_button(*C, *node, *ptr, *row);
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          node_geometry_add_layer_search_button(*C, *node, ptr, row);
         }
       }
       else if (socket_needs_volume_grid_search(*node, *sock)) {
         if (optional_label) {
-          node_geometry_add_volume_grid_search_button(*C, *node, *ptr, *layout, label);
+          node_geometry_add_volume_grid_search_button(*C, *node, ptr, *layout, label);
         }
         else {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          node_geometry_add_volume_grid_search_button(*C, *node, *ptr, *row);
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          node_geometry_add_volume_grid_search_button(*C, *node, ptr, row);
         }
       }
       else if (socket_needs_bundle_type_search(*node, *sock)) {
         if (optional_label) {
-          node_bundle_type_add_string_search_button(*C, *node, *ptr, *layout, label);
+          node_bundle_type_add_string_search_button(*C, *node, ptr, *layout, label);
         }
         else {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          node_bundle_type_add_string_search_button(*C, *node, *ptr, *row);
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          node_bundle_type_add_string_search_button(*C, *node, ptr, row);
         }
       }
       else {
         if (optional_label) {
           layout->prop(ptr,
-                       RNA_struct_find_property(ptr, "default_value"),
+                       *RNA_struct_find_property(&ptr, "default_value"),
                        -1,
                        0,
                        UI_ITEM_NONE,
@@ -1392,21 +1391,21 @@ static void std_node_socket_draw(
                        label);
         }
         else {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          row->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          row.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
         }
       }
       break;
     }
     case SOCK_MENU: {
-      const bNodeSocketValueMenu *default_value =
-          sock->default_value_typed<bNodeSocketValueMenu>();
-      if (default_value->enum_items) {
-        if (default_value->enum_items->items.is_empty()) {
-          ui::Layout *row = &layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
-          row->label(label, ICON_NONE);
-          row->label(IFACE_("No Items"), ICON_NONE);
+      const bNodeSocketValueMenu &default_value =
+          *sock->default_value_typed<bNodeSocketValueMenu>();
+      if (default_value.enum_items) {
+        if (default_value.enum_items->items.is_empty()) {
+          ui::Layout &row = layout->split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
+          row.label(label, ICON_NONE);
+          row.label(IFACE_("No Items"), ICON_NONE);
         }
         else {
           bool expanded = false;
@@ -1417,10 +1416,10 @@ static void std_node_socket_draw(
             if (expanded) {
               /* Use a single space for the name to work around a bug. Also see
                * #item_enum_expand_exec. */
-              layout->prop(ptr, "default_value", ui::ITEM_R_EXPAND, " ", ICON_NONE);
+              layout->prop(&ptr, "default_value", ui::ITEM_R_EXPAND, " ", ICON_NONE);
             }
             else {
-              layout->prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+              layout->prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
             }
           }
           else {
@@ -1429,15 +1428,15 @@ static void std_node_socket_draw(
             if (expanded) {
               /* Use a single space for the name to work around a bug. Also see
                * #item_enum_expand_exec. */
-              row.row(true).prop(ptr, "default_value", ui::ITEM_R_EXPAND, " ", ICON_NONE);
+              row.row(true).prop(&ptr, "default_value", ui::ITEM_R_EXPAND, " ", ICON_NONE);
             }
             else {
-              row.prop(ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
+              row.prop(&ptr, "default_value", DEFAULT_FLAGS, "", ICON_NONE);
             }
           }
         }
       }
-      else if (default_value->has_conflict()) {
+      else if (default_value.has_conflict()) {
         layout->label(IFACE_("Menu Error"), ICON_STATUS_ERROR);
       }
       else {
@@ -1453,7 +1452,7 @@ static void std_node_socket_draw(
     case SOCK_MASK: {
       if (optional_label) {
         layout->prop(ptr,
-                     RNA_struct_find_property(ptr, "default_value"),
+                     *RNA_struct_find_property(&ptr, "default_value"),
                      -1,
                      0,
                      DEFAULT_FLAGS,
@@ -1463,7 +1462,7 @@ static void std_node_socket_draw(
       }
       else {
         layout->prop(ptr,
-                     RNA_struct_find_property(ptr, "default_value"),
+                     *RNA_struct_find_property(&ptr, "default_value"),
                      -1,
                      0,
                      DEFAULT_FLAGS,
@@ -1474,77 +1473,77 @@ static void std_node_socket_draw(
     }
     case SOCK_SOUND: {
       if (optional_label) {
-        template_id(layout, C, ptr, "default_value", nullptr, "SOUND_OT_open", nullptr);
+        template_id(*layout, C, &ptr, "default_value", nullptr, "SOUND_OT_open", nullptr);
       }
       else {
         /* 0.3 is consistent with image sockets. */
-        ui::Layout *row = &layout->split(0.3f, false);
-        row->label(label, ICON_NONE);
-        template_id(row, C, ptr, "default_value", nullptr, "SOUND_OT_open", nullptr);
+        ui::Layout &row = layout->split(0.3f, false);
+        row.label(label, ICON_NONE);
+        template_id(row, C, &ptr, "default_value", nullptr, "SOUND_OT_open", nullptr);
       }
       break;
     }
     case SOCK_FONT: {
       if (optional_label) {
-        template_id(layout, C, ptr, "default_value", nullptr, "FONT_OT_open", "FONT_OT_unlink");
+        template_id(*layout, C, &ptr, "default_value", nullptr, "FONT_OT_open", "FONT_OT_unlink");
       }
       else {
         /* 0.3 is consistent with image sockets. */
-        ui::Layout *row = &layout->split(0.3f, false);
-        row->label(label, ICON_NONE);
-        template_id(row, C, ptr, "default_value", nullptr, "FONT_OT_open", "FONT_OT_unlink");
+        ui::Layout &row = layout->split(0.3f, false);
+        row.label(label, ICON_NONE);
+        template_id(row, C, &ptr, "default_value", nullptr, "FONT_OT_open", "FONT_OT_unlink");
       }
       break;
     }
     case SOCK_IMAGE: {
-      const bNodeTree *node_tree = id_cast<const bNodeTree *>(node_ptr->owner_id);
-      if (node_tree->type == NTREE_GEOMETRY) {
+      const bNodeTree &node_tree = *id_cast<const bNodeTree *>(node_ptr->owner_id);
+      if (node_tree.type == NTREE_GEOMETRY) {
         if (optional_label) {
-          template_id(layout, C, ptr, "default_value", "image.new", "image.open", nullptr);
+          template_id(*layout, C, &ptr, "default_value", "image.new", "image.open", nullptr);
         }
         else {
           /* 0.3 split ratio is inconsistent, but use it here because the "New" button is large. */
-          ui::Layout *row = &layout->split(0.3f, false);
-          row->label(label, ICON_NONE);
-          template_id(row, C, ptr, "default_value", "image.new", "image.open", nullptr);
+          ui::Layout &row = layout->split(0.3f, false);
+          row.label(label, ICON_NONE);
+          template_id(row, C, &ptr, "default_value", "image.new", "image.open", nullptr);
         }
       }
       else {
-        layout->prop(ptr, "default_value", DEFAULT_FLAGS, label_or_empty, ICON_NONE);
+        layout->prop(&ptr, "default_value", DEFAULT_FLAGS, label_or_empty, ICON_NONE);
       }
       break;
     }
     case SOCK_TEXTURE: {
       if (optional_label) {
-        template_id(layout, C, ptr, "default_value", "texture.new", nullptr, nullptr);
+        template_id(*layout, C, &ptr, "default_value", "texture.new", nullptr, nullptr);
       }
       else {
         /* 0.3 split ratio is inconsistent, but use it here because the "New" button is large. */
-        ui::Layout *row = &layout->split(0.3f, false);
-        row->label(label, ICON_NONE);
-        template_id(row, C, ptr, "default_value", "texture.new", nullptr, nullptr);
+        ui::Layout &row = layout->split(0.3f, false);
+        row.label(label, ICON_NONE);
+        template_id(row, C, &ptr, "default_value", "texture.new", nullptr, nullptr);
       }
 
       break;
     }
     default:
-      draw_node_socket_without_value(layout, sock, label_or_empty);
+      draw_node_socket_without_value(layout, *sock, label_or_empty);
       break;
   }
 
   if (has_gizmo && !gizmo_handled) {
-    draw_gizmo_pin_icon(layout, ptr);
+    draw_gizmo_pin_icon(*layout, &ptr);
   }
 }
 
 static void std_node_socket_interface_draw(ID *id,
-                                           bNodeTreeInterfaceSocket *interface_socket,
+                                           bNodeTreeInterfaceSocket &interface_socket,
                                            bContext * /*C*/,
                                            ui::Layout *layout)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_NodeTreeInterfaceSocket, interface_socket);
+  PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_NodeTreeInterfaceSocket, &interface_socket);
 
-  eNodeSocketDatatype type = interface_socket->socket_typeinfo().type;
+  eNodeSocketDatatype type = interface_socket.socket_typeinfo().type;
 
   ui::Layout *col = &layout->column(false);
 
@@ -1563,9 +1562,9 @@ static void std_node_socket_interface_draw(ID *id,
     case SOCK_INT: {
       col->prop(&ptr, "subtype", DEFAULT_FLAGS, IFACE_("Subtype"), ICON_NONE);
       col->prop(&ptr, "default_value", DEFAULT_FLAGS, IFACE_("Default"), ICON_NONE);
-      ui::Layout *sub = &col->column(true);
-      sub->prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
-      sub->prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
+      ui::Layout &sub = col->column(true);
+      sub.prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
+      sub.prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
       break;
     }
     case SOCK_VECTOR: {
@@ -1576,9 +1575,9 @@ static void std_node_socket_interface_draw(ID *id,
                 CTX_IFACE_(BLT_I18NCONTEXT_ID_TEXTURE, "Dimensions"),
                 ICON_NONE);
       col->prop(&ptr, "default_value", ui::ITEM_R_EXPAND, IFACE_("Default"), ICON_NONE);
-      ui::Layout *sub = &col->column(true);
-      sub->prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
-      sub->prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
+      ui::Layout &sub = col->column(true);
+      sub.prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
+      sub.prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
       break;
     }
     case SOCK_INT_VECTOR: {
@@ -1589,9 +1588,9 @@ static void std_node_socket_interface_draw(ID *id,
                 CTX_IFACE_(BLT_I18NCONTEXT_ID_TEXTURE, "Dimensions"),
                 ICON_NONE);
       col->prop(&ptr, "default_value", ui::ITEM_R_EXPAND, IFACE_("Default"), ICON_NONE);
-      ui::Layout *sub = &col->column(true);
-      sub->prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
-      sub->prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
+      ui::Layout &sub = col->column(true);
+      sub.prop(&ptr, "min_value", DEFAULT_FLAGS, IFACE_("Min"), ICON_NONE);
+      sub.prop(&ptr, "max_value", DEFAULT_FLAGS, IFACE_("Max"), ICON_NONE);
       break;
     }
     case SOCK_STRING: {
@@ -1636,7 +1635,7 @@ static void std_node_socket_interface_draw(ID *id,
   col = &layout->column(false);
 
   const bNodeTree *node_tree = reinterpret_cast<const bNodeTree *>(id);
-  if (interface_socket->flag & NODE_INTERFACE_SOCKET_INPUT &&
+  if (interface_socket.flag & NODE_INTERFACE_SOCKET_INPUT &&
       ELEM(node_tree->type, NTREE_GEOMETRY, NTREE_COMPOSIT))
   {
     if (ELEM(type, SOCK_INT, SOCK_FLOAT, SOCK_VECTOR, SOCK_MATRIX) ||
@@ -1646,24 +1645,24 @@ static void std_node_socket_interface_draw(ID *id,
     }
   }
 
-  if (interface_socket->flag & NODE_INTERFACE_SOCKET_INPUT) {
+  if (interface_socket.flag & NODE_INTERFACE_SOCKET_INPUT) {
     col->prop(&ptr, "optional_label", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
   }
   {
-    ui::Layout *sub = &col->column(false);
-    sub->active_set(interface_socket->default_input == NODE_DEFAULT_INPUT_VALUE);
-    sub->prop(&ptr, "hide_value", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
+    ui::Layout &sub = col->column(false);
+    sub.active_set(interface_socket.default_input == NODE_DEFAULT_INPUT_VALUE);
+    sub.prop(&ptr, "hide_value", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
   }
 
-  if (interface_socket->flag & NODE_INTERFACE_SOCKET_INPUT) {
+  if (interface_socket.flag & NODE_INTERFACE_SOCKET_INPUT) {
     if (node_tree->type == NTREE_GEOMETRY) {
       if (type == SOCK_BOOLEAN) {
         col->prop(&ptr, "layer_selection_field", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
       }
-      ui::Layout *sub = &col->column(false);
-      sub->active_set(!is_layer_selection_field(*interface_socket));
-      sub->prop(&ptr, "hide_in_modifier", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
-      sub->prop(&ptr, "structure_type", DEFAULT_FLAGS, IFACE_("Shape"), ICON_NONE);
+      ui::Layout &sub = col->column(false);
+      sub.active_set(!is_layer_selection_field(interface_socket));
+      sub.prop(&ptr, "hide_in_modifier", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
+      sub.prop(&ptr, "structure_type", DEFAULT_FLAGS, IFACE_("Shape"), ICON_NONE);
     }
     else if (node_tree->type == NTREE_COMPOSIT) {
       col->prop(&ptr, "hide_in_modifier", DEFAULT_FLAGS, std::nullopt, ICON_NONE);
@@ -1693,21 +1692,21 @@ static void node_socket_virtual_draw_color_simple(const bke::bNodeSocketType * /
 /** \name Socket Type Init
  * \{ */
 
-void ED_init_standard_node_socket_type(bke::bNodeSocketType *stype)
+void ED_init_standard_node_socket_type(bke::bNodeSocketType &stype)
 {
   using namespace blender::ed::space_node;
-  stype->draw = std_node_socket_draw;
-  stype->draw_color = std_node_socket_color_funcs[stype->type];
-  stype->draw_color_simple = std_node_socket_color_simple_fn;
-  stype->interface_draw = std_node_socket_interface_draw;
+  stype.draw = std_node_socket_draw;
+  stype.draw_color = std_node_socket_color_funcs[stype.type];
+  stype.draw_color_simple = std_node_socket_color_simple_fn;
+  stype.interface_draw = std_node_socket_interface_draw;
 }
 
-void ED_init_node_socket_type_virtual(bke::bNodeSocketType *stype)
+void ED_init_node_socket_type_virtual(bke::bNodeSocketType &stype)
 {
   using namespace blender::ed::space_node;
-  stype->draw = std_node_socket_draw;
-  stype->draw_color = node_socket_virtual_draw_color;
-  stype->draw_color_simple = node_socket_virtual_draw_color_simple;
+  stype.draw = std_node_socket_draw;
+  stype.draw_color = node_socket_virtual_draw_color;
+  stype.draw_color_simple = node_socket_virtual_draw_color_simple;
 }
 
 void ED_node_type_draw_color(const char *idname, float *r_color)
@@ -1745,19 +1744,19 @@ void draw_nodespace_back_pix(const bContext &C,
                                                          bke::NODE_INSTANCE_KEY_NONE);
 
   /* Only the backdrop is color managed, which the draw manager enables when drawing it. */
-  if (GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region)) {
-    GPU_viewport_colorspace_clear(viewport);
+  if (GPUViewport *viewport = WM_draw_region_get_bound_viewport(region)) {
+    GPU_viewport_colorspace_clear(*viewport);
   }
 
   GPU_matrix_push_projection();
   GPU_matrix_push();
-  wmOrtho2_region_pixelspace(&region);
+  wmOrtho2_region_pixelspace(region);
   GPU_matrix_identity_set();
-  ED_region_draw_cb_draw(&C, &region, REGION_DRAW_BACKDROP);
+  ED_region_draw_cb_draw(&C, region, REGION_DRAW_BACKDROP);
   GPU_matrix_pop_projection();
   GPU_matrix_pop();
 
-  if (!(snode.flag & SNODE_BACKDRAW) || !ED_node_is_compositor(&snode) ||
+  if (!(snode.flag & SNODE_BACKDRAW) || !ED_node_is_compositor(snode) ||
       snode.node_tree_sub_type != SNODE_COMPOSITOR_SCENE)
   {
     return;
@@ -1771,10 +1770,10 @@ void draw_nodespace_back_pix(const bContext &C,
   GPU_matrix_push();
 
   /* The draw manager is used to draw the backdrop image. */
-  gpu::FrameBuffer *old_fb = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &old_fb = *GPU_framebuffer_active_get();
   GPU_framebuffer_restore();
   BLI_thread_lock(LOCK_DRAW_IMAGE);
-  DRW_draw_view(&C);
+  DRW_draw_view(C);
   BLI_thread_unlock(LOCK_DRAW_IMAGE);
   GPU_framebuffer_bind_no_srgb(old_fb);
   /* Draw manager changes the depth state. Set it back to NONE. Without this the
@@ -1782,11 +1781,11 @@ void draw_nodespace_back_pix(const bContext &C,
   GPU_depth_test(GPU_DEPTH_NONE);
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+  Image *ima = BKE_image_ensure_viewer(*bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
   ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(ima, nullptr, &lock);
   if (ibuf) {
     /* somehow the offset has to be calculated inverse */
-    wmOrtho2_region_pixelspace(&region);
+    wmOrtho2_region_pixelspace(region);
     const float2 offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
                               float2(ibuf->display_offset) :
                               float2(0.0f);
@@ -1802,7 +1801,7 @@ void draw_nodespace_back_pix(const bContext &C,
       while (node) {
         if (node->is_selected()) {
           if (node->typeinfo->draw_backdrop) {
-            node->typeinfo->draw_backdrop(&snode, ibuf, node, x, y);
+            node->typeinfo->draw_backdrop(snode, *ibuf, *node, x, y);
           }
         }
         node = node->next;
@@ -1923,13 +1922,13 @@ static gpu::Batch *nodesocket_batch_init()
 {
   if (g_batch_nodesocket().batch == nullptr) {
     GPUIndexBufBuilder ibuf;
-    GPU_indexbuf_init(&ibuf, GPU_PRIM_TRIS, 2, 4);
+    GPU_indexbuf_init(ibuf, GPU_PRIM_TRIS, 2, 4);
     /* Quad to draw the node socket in. */
-    GPU_indexbuf_add_tri_verts(&ibuf, 0, 1, 2);
-    GPU_indexbuf_add_tri_verts(&ibuf, 2, 1, 3);
+    GPU_indexbuf_add_tri_verts(ibuf, 0, 1, 2);
+    GPU_indexbuf_add_tri_verts(ibuf, 2, 1, 3);
 
-    g_batch_nodesocket().batch = GPU_batch_create_ex(
-        GPU_PRIM_TRIS, nullptr, GPU_indexbuf_build(&ibuf), GPU_BATCH_OWNS_INDEX);
+    g_batch_nodesocket().batch = &GPU_batch_create_ex(
+        GPU_PRIM_TRIS, nullptr, &GPU_indexbuf_build(ibuf), GPU_BATCH_OWNS_INDEX);
     gpu_batch_presets_register(g_batch_nodesocket().batch);
   }
   return g_batch_nodesocket().batch;
@@ -1950,7 +1949,7 @@ static void nodesocket_cache_flush()
         "parameters",
         4,
         reinterpret_cast<const float (*)[4]>(g_batch_nodesocket().params.data()));
-    GPU_batch_draw(batch);
+    GPU_batch_draw(*batch);
   }
   else {
     GPU_batch_program_set_builtin(batch, GPU_SHADER_2D_NODE_SOCKET_INST);
@@ -1959,7 +1958,7 @@ static void nodesocket_cache_flush()
         "parameters",
         MAX_SOCKET_PARAMETERS * MAX_SOCKET_INSTANCE,
         reinterpret_cast<const float (*)[4]>(g_batch_nodesocket().params.data()));
-    GPU_batch_draw_instance_range(batch, 0, g_batch_nodesocket().params.size());
+    GPU_batch_draw_instance_range(*batch, 0, g_batch_nodesocket().params.size());
   }
   g_batch_nodesocket().params.clear();
 }
@@ -1995,11 +1994,11 @@ static void draw_node_socket_batch(const NodeSocketShaderParameters &socket_para
     GPU_batch_program_set_builtin(batch, GPU_SHADER_2D_NODE_SOCKET);
     GPU_batch_uniform_4fv_array(
         batch, "parameters", MAX_SOCKET_PARAMETERS, (const float (*)[4])(&socket_params));
-    GPU_batch_draw(batch);
+    GPU_batch_draw(*batch);
   }
 }
 
-void node_draw_nodesocket(const rctf *rect,
+void node_draw_nodesocket(const rctf &rect,
                           const float color_inner[4],
                           const float color_outline[4],
                           const float outline_thickness,
@@ -2011,10 +2010,10 @@ void node_draw_nodesocket(const rctf *rect,
   BLI_assert((color_inner != nullptr) && (color_outline != nullptr));
 
   NodeSocketShaderParameters socket_params = {};
-  socket_params.rect[0] = rect->xmin;
-  socket_params.rect[1] = rect->xmax;
-  socket_params.rect[2] = rect->ymin;
-  socket_params.rect[3] = rect->ymax;
+  socket_params.rect[0] = rect.xmin;
+  socket_params.rect[1] = rect.xmax;
+  socket_params.rect[2] = rect.ymin;
+  socket_params.rect[3] = rect.ymax;
   socket_params.color_inner[0] = color_inner[0];
   socket_params.color_inner[1] = color_inner[1];
   socket_params.color_inner[2] = color_inner[2];
@@ -2065,7 +2064,7 @@ static void nodelink_batch_reset()
   g_batch_link.count = 0;
 }
 
-static void set_nodelink_vertex(gpu::VertBuf *vbo,
+static void set_nodelink_vertex(gpu::VertBuf &vbo,
                                 uint uv_id,
                                 uint pos_id,
                                 uint exp_id,
@@ -2082,10 +2081,10 @@ static void set_nodelink_vertex(gpu::VertBuf *vbo,
 static void nodelink_batch_init()
 {
   GPUVertFormat format = {0};
-  uint uv_id = GPU_vertformat_attr_add(&format, "uv", gpu::VertAttrType::SFLOAT_32_32);
-  uint pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  uint expand_id = GPU_vertformat_attr_add(&format, "expand", gpu::VertAttrType::SFLOAT_32_32);
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STATIC);
+  uint uv_id = GPU_vertformat_attr_add(format, "uv", gpu::VertAttrType::SFLOAT_32_32);
+  uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  uint expand_id = GPU_vertformat_attr_add(format, "expand", gpu::VertAttrType::SFLOAT_32_32);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STATIC);
   int vcount = LINK_RESOL * 2; /* curve */
   vcount += 2;                 /* restart strip */
   vcount += 3 * 2;             /* arrow */
@@ -2093,7 +2092,7 @@ static void nodelink_batch_init()
   vcount += 3 * 2;             /* mute */
   vcount *= 2;                 /* shadow */
   vcount += 2;                 /* restart strip */
-  GPU_vertbuf_data_alloc(*vbo, vcount);
+  GPU_vertbuf_data_alloc(vbo, vcount);
   int v = 0;
 
   for (int k = 0; k < 2; k++) {
@@ -2158,7 +2157,7 @@ static void nodelink_batch_init()
     }
   }
 
-  g_batch_link.batch = GPU_batch_create_ex(GPU_PRIM_TRI_STRIP, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  g_batch_link.batch = &GPU_batch_create_ex(GPU_PRIM_TRI_STRIP, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
   gpu_batch_presets_register(g_batch_link.batch);
 
   /* Instances data */
@@ -2211,19 +2210,19 @@ static void nodelink_batch_draw(const SpaceNode &snode)
   node_link_data.aspect = snode.runtime->aspect;
   node_link_data.arrow_size = ARROW_SIZE;
 
-  gpu::UniformBuf *ubo = GPU_uniformbuf_create_ex(
+  gpu::UniformBuf &ubo = *GPU_uniformbuf_create_ex(
       sizeof(node_link_data), &node_link_data, __func__);
 
   /* TODO(fclem): Update sub. */
-  GPU_storagebuf_update(g_batch_link.link_buf, g_batch_link.data);
+  GPU_storagebuf_update(*g_batch_link.link_buf, g_batch_link.data);
 
   GPU_batch_program_set_builtin(g_batch_link.batch, GPU_SHADER_2D_NODELINK);
   GPU_batch_uniformbuf_bind(g_batch_link.batch, "link_uniforms", ubo);
-  GPU_storagebuf_bind(g_batch_link.link_buf, 0);
-  GPU_batch_draw_instance_range(g_batch_link.batch, 0, g_batch_link.count);
+  GPU_storagebuf_bind(*g_batch_link.link_buf, 0);
+  GPU_batch_draw_instance_range(*g_batch_link.batch, 0, g_batch_link.count);
 
   GPU_uniformbuf_unbind(ubo);
-  GPU_uniformbuf_free(ubo);
+  GPU_uniformbuf_free(&ubo);
 
   nodelink_batch_reset();
 
@@ -2305,10 +2304,10 @@ static void node_draw_link_end_marker(const float2 center,
                                       const ColorTheme4f &color)
 {
   rctf rect;
-  BLI_rctf_init(&rect, center.x - radius, center.x + radius, center.y - radius, center.y + radius);
+  BLI_rctf_init(rect, center.x - radius, center.x + radius, center.y - radius, center.y + radius);
 
   ui::draw_roundbox_corner_set(ui::CNR_ALL);
-  ui::draw_roundbox_4fv(&rect, true, radius, color);
+  ui::draw_roundbox_4fv(rect, true, radius, color);
   /* Round-box disables alpha. Re-enable it for node links that are drawn after this one. */
   GPU_blend(GPU_BLEND_ALPHA);
 }
@@ -2381,8 +2380,8 @@ static NodeLinkDrawConfig nodelink_get_draw_config(const bContext &C,
 
   draw_config.dim_factor = selected ? 1.0f : node_link_dim_factor(v2d, link);
 
-  const bTheme *btheme = ui::theme::theme_get();
-  draw_config.dash_alpha = btheme->space_node.dash_alpha;
+  const bTheme &btheme = *ui::theme::theme_get();
+  draw_config.dash_alpha = btheme.space_node.dash_alpha;
 
   const bool field_link = node_link_is_field_link(snode, link);
   const bool gizmo_link = node_link_is_gizmo_link(snode, link);
@@ -2390,7 +2389,7 @@ static NodeLinkDrawConfig nodelink_get_draw_config(const bContext &C,
   draw_config.dash_factor = field_link ? 0.75f : 1.0f;
   draw_config.dash_length = 10.0f * UI_SCALE_FAC;
 
-  const float scale = ui::view2d_scale_get_x(&v2d);
+  const float scale = ui::view2d_scale_get_x(v2d);
   /* Clamp the thickness to make the links more readable when zooming out. */
   draw_config.thickness = LINK_WIDTH * max_ff(UI_SCALE_FAC * scale, 1.0f) *
                           (field_link ? 0.7f : 1.0f);

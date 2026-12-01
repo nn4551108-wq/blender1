@@ -251,7 +251,7 @@ class ChangeWorkingDirectoryTest : public testing::Test {
 TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
 {
   char original_cwd_buff[FILE_MAX];
-  char *original_cwd = BLI_current_working_dir(original_cwd_buff);
+  const char *original_cwd = BLI_current_working_dir(original_cwd_buff);
 
   ASSERT_FALSE(original_cwd == nullptr) << "Unable to get the current working directory.";
   /* While some implementation of `getcwd` (or similar) may return allocated memory in some cases,
@@ -277,7 +277,7 @@ TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
       << "temporary directory should succeed changing directory.";
 
   char new_cwd_buff[FILE_MAX];
-  char *new_cwd = BLI_current_working_dir(new_cwd_buff);
+  const char *new_cwd = BLI_current_working_dir(new_cwd_buff);
   ASSERT_FALSE(new_cwd == nullptr) << "Unable to get the current working directory.";
   ASSERT_TRUE(new_cwd == new_cwd_buff)
       << "Returned CWD path unexpectedly different than given char buffer.";
@@ -297,7 +297,7 @@ TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
       << "changing directory back to the original working directory should succeed.";
 
   char final_cwd_buff[FILE_MAX];
-  char *final_cwd = BLI_current_working_dir(final_cwd_buff);
+  const char *final_cwd = BLI_current_working_dir(final_cwd_buff);
   ASSERT_FALSE(final_cwd == nullptr) << "Unable to get the current working directory.";
   ASSERT_TRUE(final_cwd == final_cwd_buff)
       << "Returned CWD path unexpectedly different than given char buffer.";

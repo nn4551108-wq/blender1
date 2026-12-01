@@ -93,7 +93,7 @@ static int FrsMaterial_init(BPy_FrsMaterial *self, PyObject *args, PyObject *kwd
       self->m = new FrsMaterial();
     }
     else {
-      FrsMaterial *m = ((BPy_FrsMaterial *)brother)->m;
+      const FrsMaterial *m = ((BPy_FrsMaterial *)brother)->m;
       if (!m) {
         PyErr_SetString(PyExc_RuntimeError, "invalid Material object");
         return -1;
@@ -165,7 +165,7 @@ static int FrsMaterial_mathutils_check(blender::BaseMathObject *bmo)
 
 static int FrsMaterial_mathutils_get(blender::BaseMathObject *bmo, int subtype)
 {
-  BPy_FrsMaterial *self = (BPy_FrsMaterial *)bmo->cb_user;
+  const BPy_FrsMaterial *self = (BPy_FrsMaterial *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_LINE:
       bmo->data[0] = self->m->lineR();
@@ -230,7 +230,7 @@ static int FrsMaterial_mathutils_set(blender::BaseMathObject *bmo, int subtype)
 
 static int FrsMaterial_mathutils_get_index(blender::BaseMathObject *bmo, int subtype, int index)
 {
-  BPy_FrsMaterial *self = (BPy_FrsMaterial *)bmo->cb_user;
+  const BPy_FrsMaterial *self = (BPy_FrsMaterial *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_LINE: {
       const float *color = self->m->line();

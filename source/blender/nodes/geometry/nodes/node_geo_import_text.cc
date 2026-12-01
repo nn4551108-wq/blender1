@@ -50,7 +50,7 @@ static std::shared_ptr<const LoadTextCache> get_cached_text(const StringRefNull 
     auto cached_value = std::make_unique<LoadTextCache>();
 
     size_t buffer_len;
-    char *buffer = BLI_file_read_text_as_mem(path.c_str(), 0, &buffer_len);
+    const char *buffer = BLI_file_read_text_as_mem(path.c_str(), 0, &buffer_len);
     if (!buffer) {
       const std::string message = fmt::format(fmt::runtime(TIP_("Cannot open file: {}")), path);
       cached_value->warnings.append({NodeWarningType::Error, message});
@@ -154,7 +154,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "GeometryNodeImportText"_ustr);
+  geo_cmp_node_type_base(ntype, "GeometryNodeImportText"_ustr);
   ntype.ui_name = "Import Text";
   ntype.ui_description = "Import a string from a text file";
   ntype.nclass = NODE_CLASS_INPUT;

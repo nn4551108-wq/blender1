@@ -90,16 +90,16 @@ struct SnapObjectParams {
 };
 
 struct SnapObjectContext;
-SnapObjectContext *snap_object_context_create();
-void snap_object_context_destroy(SnapObjectContext *sctx);
+SnapObjectContext &snap_object_context_create();
+void snap_object_context_destroy(const SnapObjectContext *sctx);
 
 /** Choose which elements of meshes in edit-mode can be snapped to. */
-void snap_object_context_set_editmesh_target(SnapObjectContext *sctx, SnapEditMeshTarget target);
+void snap_object_context_set_editmesh_target(SnapObjectContext &sctx, SnapEditMeshTarget target);
 
 bool snap_object_project_ray_ex(SnapObjectContext *sctx,
                                 Depsgraph *depsgraph,
                                 const View3D *v3d,
-                                const SnapObjectParams *params,
+                                const SnapObjectParams &params,
                                 const float ray_start[3],
                                 const float ray_normal[3],
                                 float *ray_depth,
@@ -119,7 +119,7 @@ bool snap_object_project_ray_ex(SnapObjectContext *sctx,
 bool snap_object_project_ray(SnapObjectContext *sctx,
                              Depsgraph *depsgraph,
                              const View3D *v3d,
-                             const SnapObjectParams *params,
+                             const SnapObjectParams &params,
                              const float ray_start[3],
                              const float ray_normal[3],
                              float *ray_depth,
@@ -136,7 +136,7 @@ bool snap_object_project_ray(SnapObjectContext *sctx,
 bool snap_object_project_ray_all(SnapObjectContext *sctx,
                                  Depsgraph *depsgraph,
                                  const View3D *v3d,
-                                 const SnapObjectParams *params,
+                                 const SnapObjectParams &params,
                                  const float ray_start[3],
                                  const float ray_normal[3],
                                  float ray_depth,
@@ -163,12 +163,12 @@ bool snap_object_project_ray_all(SnapObjectContext *sctx,
  * \param r_face_nor: World-space normal of snapped-to target face (optional).
  * \return Snapped-to element, #eSnapMode.
  */
-eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
+eSnapMode snap_object_project_view3d_ex(SnapObjectContext &sctx,
                                         Depsgraph *depsgraph,
                                         const ARegion *region,
                                         const View3D *v3d,
                                         const eSnapMode snap_to,
-                                        const SnapObjectParams *params,
+                                        const SnapObjectParams &params,
                                         const float init_co[3],
                                         const float mval[2],
                                         const float prev_co[3],
@@ -195,12 +195,12 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
  * \param r_no: Snapped world-space normal (optional).
  * \return Snapped-to element, #eSnapMode.
  */
-eSnapMode snap_object_project_view3d(SnapObjectContext *sctx,
+eSnapMode snap_object_project_view3d(SnapObjectContext &sctx,
                                      Depsgraph *depsgraph,
                                      const ARegion *region,
                                      const View3D *v3d,
                                      const eSnapMode snap_to,
-                                     const SnapObjectParams *params,
+                                     const SnapObjectParams &params,
                                      const float init_co[3],
                                      const float mval[2],
                                      const float prev_co[3],
@@ -214,9 +214,9 @@ eSnapMode snap_object_project_view3d(SnapObjectContext *sctx,
  */
 bool object_project_all_view3d_ex(SnapObjectContext *sctx,
                                   Depsgraph *depsgraph,
-                                  const ARegion *region,
+                                  const ARegion &region,
                                   const View3D *v3d,
-                                  const SnapObjectParams *params,
+                                  const SnapObjectParams &params,
                                   const float mval[2],
                                   float ray_depth,
                                   bool sort,

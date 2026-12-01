@@ -14,10 +14,10 @@ class VKLogParser : public GPULogParser {
  public:
   const char *parse_line(const char *source_combined,
                          const char *log_line,
-                         GPULogItem &log_item) override;
+                         GPULogItem &log_item) const override;
 
  protected:
-  const char *skip_name(const char *log_line);
-  const char *skip_severity_keyword(const char *log_line, GPULogItem &log_item);
+  const char *skip_name(const char *log_line) const;
+  const char *skip_severity_keyword(const char *log_line, GPULogItem &log_item) const;
 };
 }  // namespace blender::gpu

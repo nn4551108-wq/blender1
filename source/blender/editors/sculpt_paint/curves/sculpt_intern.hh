@@ -113,7 +113,7 @@ void remember_stroke_position(CurvesSculpt &curves_sculpt, const float3 &brush_p
 
 Vector<float4x4> get_symmetry_brush_transforms(eCurvesSymmetryType symmetry);
 
-bke::SpanAttributeWriter<float> float_selection_ensure(Curves &curves_id);
+bke::SpanAttributeWriter<float> float_selection_ensure(const Curves &curves_id);
 
 /** See #move_last_point_and_resample. */
 struct MoveAndResampleBuffers {

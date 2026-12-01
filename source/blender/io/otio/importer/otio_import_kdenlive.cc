@@ -24,7 +24,7 @@ std::optional<StripType> kdenlive_generator_type(const GeneratorReference &gener
 AnyDictionary kdenlive_strip_properties(SerializableObjectWithMetadata &object)
 {
   AnyDictionary properties;
-  auto *clip = dynamic_cast<Clip *>(&object);
+  const auto *clip = dynamic_cast<Clip *>(&object);
   auto *generator = clip ? dynamic_cast<GeneratorReference *>(clip->media_reference()) : nullptr;
   const AnyDictionary *kdenlive = generator ?
                                       find<AnyDictionary>(generator->parameters(), "kdenlive") :

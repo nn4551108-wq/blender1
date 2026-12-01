@@ -58,7 +58,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<int> material_index = params.extract_input<Field<int>>("Material Index"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
+    if (const Mesh *mesh = geometry_set.get_mesh_for_write()) {
       bke::try_capture_field_on_geometry(mesh->attributes_for_write(),
                                          bke::MeshFieldContext(*mesh, AttrDomain::Face),
                                          "material_index",
@@ -66,8 +66,8 @@ static void node_geo_exec(GeoNodeExecParams params)
                                          selection,
                                          material_index);
     }
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       bke::try_capture_field_on_geometry(curves.attributes_for_write(),
                                          bke::CurvesFieldContext(curves, AttrDomain::Curve),
                                          "material_index",
@@ -86,7 +86,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetMaterialIndex"_ustr, GEO_NODE_SET_MATERIAL_INDEX);
+  geo_node_type_base(ntype, "GeometryNodeSetMaterialIndex"_ustr, GEO_NODE_SET_MATERIAL_INDEX);
   ntype.ui_name = "Set Material Index";
   ntype.ui_description = "Set the material index for each selected geometry element";
   ntype.enum_name_legacy = "SET_MATERIAL_INDEX";

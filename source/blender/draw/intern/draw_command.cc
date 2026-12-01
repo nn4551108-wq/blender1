@@ -52,7 +52,7 @@ Batch *procedural_batch_get(GPUPrimType primitive)
 
 void ShaderBind::execute(RecordingState &state) const
 {
-  state.shader_use_specialization = !GPU_shader_get_default_constant_state(shader).is_empty();
+  state.shader_use_specialization = !GPU_shader_get_default_constant_state(*shader).is_empty();
   if (assign_if_different(state.shader, shader) || state.shader_use_specialization) {
     GPU_shader_bind(shader, state.specialization_constants_get());
   }
@@ -63,14 +63,14 @@ void ShaderBind::execute(RecordingState &state) const
 
 void FramebufferBind::execute() const
 {
-  GPU_framebuffer_bind(*framebuffer);
+  GPU_framebuffer_bind(**framebuffer);
 }
 
 void SubPassTransition::execute() const
 {
   /* TODO(fclem): Require framebuffer bind to always be part of the pass so that we can track it
    * inside RecordingState. */
-  gpu::FrameBuffer *framebuffer = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &framebuffer = *GPU_framebuffer_active_get();
   /* Unpack to the real enum type. */
   const GPUAttachmentState states[9] = {
       GPUAttachmentState(depth_state),
@@ -96,25 +96,25 @@ void ResourceBind::execute() const
       GPU_texture_bind_ex(is_reference ? *texture_ref : texture, sampler, slot);
       break;
     case ResourceBind::Type::BufferSampler:
-      GPU_vertbuf_bind_as_texture(is_reference ? *vertex_buf_ref : vertex_buf, slot);
+      GPU_vertbuf_bind_as_texture(*(is_reference ? *vertex_buf_ref : vertex_buf), slot);
       break;
     case ResourceBind::Type::Image:
       GPU_texture_image_bind(is_reference ? *texture_ref : texture, slot);
       break;
     case ResourceBind::Type::UniformBuf:
-      GPU_uniformbuf_bind(is_reference ? *uniform_buf_ref : uniform_buf, slot);
+      GPU_uniformbuf_bind(*(is_reference ? *uniform_buf_ref : uniform_buf), slot);
       break;
     case ResourceBind::Type::StorageBuf:
-      GPU_storagebuf_bind(is_reference ? *storage_buf_ref : storage_buf, slot);
+      GPU_storagebuf_bind(*(is_reference ? *storage_buf_ref : storage_buf), slot);
       break;
     case ResourceBind::Type::UniformAsStorageBuf:
-      GPU_uniformbuf_bind_as_ssbo(is_reference ? *uniform_buf_ref : uniform_buf, slot);
+      GPU_uniformbuf_bind_as_ssbo(*(is_reference ? *uniform_buf_ref : uniform_buf), slot);
       break;
     case ResourceBind::Type::VertexAsStorageBuf:
-      GPU_vertbuf_bind_as_ssbo(is_reference ? *vertex_buf_ref : vertex_buf, slot);
+      GPU_vertbuf_bind_as_ssbo(*(is_reference ? *vertex_buf_ref : vertex_buf), slot);
       break;
     case ResourceBind::Type::IndexAsStorageBuf:
-      GPU_indexbuf_bind_as_ssbo(is_reference ? *index_buf_ref : index_buf, slot);
+      GPU_indexbuf_bind_as_ssbo(*(is_reference ? *index_buf_ref : index_buf), slot);
       break;
     case ResourceBind::Type::TopLevelAS:
       tlas->bind(slot);
@@ -135,10 +135,10 @@ void PushConstant::execute(RecordingState &state) const
       GPU_shader_uniform_int_ex(state.shader, location, comp_len, array_len, int_ref);
       break;
     case PushConstant::Type::FloatValue:
-      GPU_shader_uniform_float_ex(state.shader, location, comp_len, array_len, float4_value);
+      GPU_shader_uniform_float_ex(*state.shader, location, comp_len, array_len, float4_value);
       break;
     case PushConstant::Type::FloatReference:
-      GPU_shader_uniform_float_ex(state.shader, location, comp_len, array_len, float_ref);
+      GPU_shader_uniform_float_ex(*state.shader, location, comp_len, array_len, float_ref);
       break;
   }
 }
@@ -149,7 +149,7 @@ void SpecializeConstant::execute(command::RecordingState &state) const
   BLI_assert(location != -1);
 
   if (state.specialization_constants_in_use == false) {
-    state.specialization_constants = GPU_shader_get_default_constant_state(this->shader);
+    state.specialization_constants = GPU_shader_get_default_constant_state(*this->shader);
     state.specialization_constants_in_use = true;
   }
 
@@ -192,7 +192,7 @@ void Draw::execute(RecordingState &state) const
     state.instance_offset += instance_len;
   }
 
-  GPU_shader_get_default_constant_state(state.shader).is_empty();
+  GPU_shader_get_default_constant_state(*state.shader).is_empty();
 
   gpu::Batch *gpu_batch = batch->gpu_batch();
 
@@ -210,7 +210,7 @@ void Draw::execute(RecordingState &state) const
       return;
     }
 
-    GPU_batch_bind_as_resources(gpu_batch, state.shader, state.specialization_constants_get());
+    GPU_batch_bind_as_resources(gpu_batch, *state.shader, state.specialization_constants_get());
 
     gpu::Batch *expand_gpu_batch =
         procedural_batch_get(GPUPrimType(expand_prim_type))->gpu_batch();
@@ -231,7 +231,7 @@ void Draw::execute(RecordingState &state) const
 void DrawMulti::execute(RecordingState &state) const
 {
   DrawMultiBuf::DrawCommandBuf &indirect_buf = multi_draw_buf->command_buf_;
-  DrawMultiBuf::DrawGroupBuf &groups = multi_draw_buf->group_buf_;
+  const DrawMultiBuf::DrawGroupBuf &groups = multi_draw_buf->group_buf_;
 
   uint group_index = this->group_first;
   while (group_index != uint(-1)) {
@@ -242,7 +242,7 @@ void DrawMulti::execute(RecordingState &state) const
 
       if (GPUPrimType(group.desc.expand_prim_type) != GPU_PRIM_NONE) {
         /* Bind original batch as resource and use a procedural batch to issue the draw-call. */
-        GPU_batch_bind_as_resources(batch, state.shader, state.specialization_constants_get());
+        GPU_batch_bind_as_resources(batch, *state.shader, state.specialization_constants_get());
         batch = procedural_batch_get(GPUPrimType(group.desc.expand_prim_type))->gpu_batch();
       }
 
@@ -255,12 +255,12 @@ void DrawMulti::execute(RecordingState &state) const
       /* Draw negatively scaled geometry first. */
       if (group.len - group.front_facing_len > 0) {
         state.front_facing_set(true);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset);
+        GPU_batch_draw_indirect(*batch, indirect_buf, offset);
       }
 
       if (group.front_facing_len > 0) {
         state.front_facing_set(false);
-        GPU_batch_draw_indirect(batch, indirect_buf, offset + stride);
+        GPU_batch_draw_indirect(*batch, indirect_buf, offset + stride);
       }
     }
 
@@ -272,7 +272,7 @@ void DrawIndirect::execute(RecordingState &state) const
 {
   state.front_facing_set(res_id.has_inverted_handedness());
 
-  gpu::Batch *gpu_batch = batch->gpu_batch();
+  gpu::Batch &gpu_batch = *batch->gpu_batch();
   GPU_batch_draw_indirect(gpu_batch, *indirect_buf, 0);
 }
 
@@ -300,13 +300,13 @@ void Barrier::execute() const
 
 void Clear::execute() const
 {
-  gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &fb = *GPU_framebuffer_active_get();
   GPU_framebuffer_clear(fb, GPUFrameBufferBits(clear_channels), double4(color), depth, stencil);
 }
 
 void ClearMulti::execute() const
 {
-  gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &fb = *GPU_framebuffer_active_get();
   GPU_framebuffer_multi_clear(fb, Span<double4>(colors, colors_len));
 }
 
@@ -375,7 +375,7 @@ void TextureCopy::execute() const
   gpu::Texture *exec_src = src_is_ref ? *src_ref : src;
   gpu::Texture *exec_dst = dst_is_ref ? *dst_ref : dst;
 
-  if (!GPU_texture_is_view(exec_src) && !GPU_texture_is_view(exec_dst)) {
+  if (!GPU_texture_is_view(*exec_src) && !GPU_texture_is_view(*exec_dst)) {
     GPU_texture_copy(exec_dst, exec_src);
     return;
   }
@@ -383,12 +383,12 @@ void TextureCopy::execute() const
   /* WORKAROUND: There are some issues with copies involving texture views.
    * Needed for the EEVEE Prepass depth copy. */
   /* TODO(@pragma37): This path should be removed in 5.3 once #158607 lands. */
-  BLI_assert(GPU_texture_has_depth_format(exec_src));
+  BLI_assert(GPU_texture_has_depth_format(*exec_src));
   gpu::FrameBuffer *src_fb = GPU_framebuffer_create("TextureCopy-tmp-src");
   gpu::FrameBuffer *dst_fb = GPU_framebuffer_create("TextureCopy-tmp-dst");
   GPU_framebuffer_ensure_config(&src_fb, {GPU_ATTACHMENT_TEXTURE(exec_src)});
   GPU_framebuffer_ensure_config(&dst_fb, {GPU_ATTACHMENT_TEXTURE(exec_dst)});
-  GPU_framebuffer_blit(src_fb, 0, dst_fb, 0, GPUFrameBufferBits::GPU_DEPTH_BIT);
+  GPU_framebuffer_blit(*src_fb, 0, dst_fb, 0, GPUFrameBufferBits::GPU_DEPTH_BIT);
   GPU_framebuffer_free(src_fb);
   GPU_framebuffer_free(dst_fb);
 }
@@ -401,13 +401,13 @@ void TextureCopy::execute() const
 
 std::string ShaderBind::serialize() const
 {
-  return std::string(".shader_bind(") + GPU_shader_get_name(shader) + ")";
+  return std::string(".shader_bind(") + GPU_shader_get_name(*shader) + ")";
 }
 
 std::string FramebufferBind::serialize() const
 {
   return std::string(".framebuffer_bind(") +
-         (*framebuffer == nullptr ? "nullptr" : GPU_framebuffer_get_name(*framebuffer)) + ")";
+         (*framebuffer == nullptr ? "nullptr" : GPU_framebuffer_get_name(**framebuffer)) + ")";
 }
 
 std::string SubPassTransition::serialize() const
@@ -739,7 +739,7 @@ std::string TextureCopy::serialize() const
 /** \name Commands buffers binding / command / resource ID generation
  * \{ */
 
-void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
+void DrawCommandBuf::finalize_commands(const Vector<Header, 0> &headers,
                                        Vector<Undetermined, 0> &commands,
                                        SubPassVector &sub_passes,
                                        uint &resource_id_count,
@@ -761,11 +761,11 @@ void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
 
     int batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len;
     /* Now that GPUBatches are guaranteed to be finished, extract their parameters. */
-    GPU_batch_draw_parameter_get(cmd.batch->gpu_batch(),
-                                 &batch_vert_len,
-                                 &batch_vert_first,
-                                 &batch_base_index,
-                                 &batch_inst_len);
+    GPU_batch_draw_parameter_get(*cmd.batch->gpu_batch(),
+                                 batch_vert_len,
+                                 batch_vert_first,
+                                 batch_base_index,
+                                 batch_inst_len);
     /* Instancing attributes are not supported using the new pipeline since we use the base
      * instance to set the correct resource_id. Workaround is a storage_buf + gpu_InstanceIndex. */
     BLI_assert(batch_inst_len == 1);
@@ -795,7 +795,7 @@ void DrawCommandBuf::finalize_commands(Vector<Header, 0> &headers,
   }
 }
 
-void DrawCommandBuf::generate_commands(Vector<Header, 0> &headers,
+void DrawCommandBuf::generate_commands(const Vector<Header, 0> &headers,
                                        Vector<Undetermined, 0> &commands,
                                        SubPassVector &sub_passes)
 {
@@ -807,13 +807,13 @@ void DrawCommandBuf::generate_commands(Vector<Header, 0> &headers,
   resource_id_buf_.push_update();
 }
 
-void DrawCommandBuf::bind(RecordingState & /*state*/)
+void DrawCommandBuf::bind(const RecordingState & /*state*/)
 {
-  GPU_storagebuf_bind(resource_id_buf_, DRW_RESOURCE_ID_SLOT);
+  GPU_storagebuf_bind(*resource_id_buf_, DRW_RESOURCE_ID_SLOT);
 }
 
-void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
-                                     Vector<Undetermined, 0> & /*commands*/,
+void DrawMultiBuf::generate_commands(const Vector<Header, 0> & /*headers*/,
+                                     const Vector<Undetermined, 0> & /*commands*/,
                                      VisibilityBuf &visibility_buf,
                                      int visibility_word_per_draw,
                                      int view_len,
@@ -829,9 +829,9 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
 
     int batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len;
     /* Now that GPUBatches are guaranteed to be finished, extract their parameters. */
-    gpu::Batch *batch = group.desc.batch->gpu_batch();
+    const gpu::Batch &batch = *group.desc.batch->gpu_batch();
     GPU_batch_draw_parameter_get(
-        batch, &batch_vert_len, &batch_vert_first, &batch_base_index, &batch_inst_len);
+        batch, batch_vert_len, batch_vert_first, batch_base_index, batch_inst_len);
 
     group.vertex_len = group.desc.vertex_len == 0 ? batch_vert_len : group.desc.vertex_len;
     group.vertex_first = group.desc.vertex_first == -1 ? batch_vert_first :
@@ -845,7 +845,7 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
     if (group.desc.expand_prim_type != GPU_PRIM_NONE) {
       /* Expanded draw-call. */
       IndexRange vert_range = GPU_batch_draw_expanded_parameter_get(
-          batch->prim_type,
+          batch.prim_type,
           GPUPrimType(group.desc.expand_prim_type),
           group.vertex_len,
           group.vertex_first,
@@ -870,30 +870,30 @@ void DrawMultiBuf::generate_commands(Vector<Header, 0> & /*headers*/,
   command_buf_.get_or_resize(group_count_ * 2);
 
   if (prototype_count_ > 0) {
-    gpu::Shader *shader = DRW_shader_draw_command_generate_get();
-    GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "prototype_len", prototype_count_);
-    GPU_shader_uniform_1i(shader, "visibility_word_per_draw", visibility_word_per_draw);
-    GPU_shader_uniform_1i(shader, "view_len", view_len);
-    GPU_shader_uniform_1i(shader, "view_shift", log2_ceil_u(view_len));
-    GPU_shader_uniform_1b(shader, "use_custom_ids", use_custom_ids);
-    GPU_storagebuf_bind(group_buf_, GPU_shader_get_ssbo_binding(shader, "group_buf"));
-    GPU_storagebuf_bind(visibility_buf, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
-    GPU_storagebuf_bind(prototype_buf_, GPU_shader_get_ssbo_binding(shader, "prototype_buf"));
-    GPU_storagebuf_bind(command_buf_, GPU_shader_get_ssbo_binding(shader, "command_buf"));
-    GPU_storagebuf_bind(resource_id_buf_, DRW_RESOURCE_ID_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(prototype_count_, DRW_COMMAND_GROUP_SIZE), 1, 1);
+    gpu::Shader &shader = *DRW_shader_draw_command_generate_get();
+    GPU_shader_bind(&shader);
+    GPU_shader_uniform_1i(&shader, "prototype_len", prototype_count_);
+    GPU_shader_uniform_1i(&shader, "visibility_word_per_draw", visibility_word_per_draw);
+    GPU_shader_uniform_1i(&shader, "view_len", view_len);
+    GPU_shader_uniform_1i(&shader, "view_shift", log2_ceil_u(view_len));
+    GPU_shader_uniform_1b(&shader, "use_custom_ids", use_custom_ids);
+    GPU_storagebuf_bind(*group_buf_, GPU_shader_get_ssbo_binding(shader, "group_buf"));
+    GPU_storagebuf_bind(*visibility_buf, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
+    GPU_storagebuf_bind(*prototype_buf_, GPU_shader_get_ssbo_binding(shader, "prototype_buf"));
+    GPU_storagebuf_bind(*command_buf_, GPU_shader_get_ssbo_binding(shader, "command_buf"));
+    GPU_storagebuf_bind(*resource_id_buf_, DRW_RESOURCE_ID_SLOT);
+    GPU_compute_dispatch(&shader, divide_ceil_u(prototype_count_, DRW_COMMAND_GROUP_SIZE), 1, 1);
     /* TODO(@fclem): Investigate moving the barrier in the bind function. */
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
-    GPU_storagebuf_sync_as_indirect_buffer(command_buf_);
+    GPU_storagebuf_sync_as_indirect_buffer(*command_buf_);
   }
 
   GPU_debug_group_end();
 }
 
-void DrawMultiBuf::bind(RecordingState & /*state*/)
+void DrawMultiBuf::bind(const RecordingState & /*state*/)
 {
-  GPU_storagebuf_bind(resource_id_buf_, DRW_RESOURCE_ID_SLOT);
+  GPU_storagebuf_bind(*resource_id_buf_, DRW_RESOURCE_ID_SLOT);
 }
 
 /** \} */

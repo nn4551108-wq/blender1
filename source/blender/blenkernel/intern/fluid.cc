@@ -106,36 +106,36 @@ static Mutex object_update_lock;
 #  define ADD_IF_LOWER_NEG(a, b) max_ff((a) + (b), min_ff((a), (b)))
 #  define ADD_IF_LOWER(a, b) (((b) > 0) ? ADD_IF_LOWER_POS((a), (b)) : ADD_IF_LOWER_NEG((a), (b)))
 
-bool BKE_fluid_reallocate_fluid(FluidDomainSettings *fds, int res[3], int free_old)
+bool BKE_fluid_reallocate_fluid(FluidDomainSettings &fds, int res[3], int free_old)
 {
-  if (free_old && fds->fluid) {
-    manta_free(fds->fluid);
+  if (free_old && fds.fluid) {
+    manta_free(fds.fluid);
   }
   if (!std::min({res[0], res[1], res[2]})) {
-    fds->fluid = nullptr;
+    fds.fluid = nullptr;
   }
   else {
-    fds->fluid = manta_init(res, fds->fmd);
+    fds.fluid = &manta_init(res, *fds.fmd);
 
-    fds->res_noise[0] = res[0] * fds->noise_scale;
-    fds->res_noise[1] = res[1] * fds->noise_scale;
-    fds->res_noise[2] = res[2] * fds->noise_scale;
+    fds.res_noise[0] = res[0] * fds.noise_scale;
+    fds.res_noise[1] = res[1] * fds.noise_scale;
+    fds.res_noise[2] = res[2] * fds.noise_scale;
   }
 
-  return (fds->fluid != nullptr);
+  return (fds.fluid != nullptr);
 }
 
-void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
+void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings &fds,
                                      int o_res[3],
                                      int n_res[3],
                                      const int o_min[3],
                                      const int n_min[3],
                                      const int o_max[3],
-                                     int o_shift[3],
-                                     int n_shift[3])
+                                     const int o_shift[3],
+                                     const int n_shift[3])
 {
-  MANTA *fluid_old = fds->fluid;
-  const int block_size = fds->noise_scale;
+  MANTA *fluid_old = fds.fluid;
+  const int block_size = fds.noise_scale;
   int new_shift[3] = {0};
   sub_v3_v3v3_int(new_shift, n_shift, o_shift);
 
@@ -147,61 +147,61 @@ void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
 
   /* Copy values from old fluid to new fluid object. */
   if (o_total_cells > 1 && n_total_cells > 1) {
-    float *o_dens = manta_smoke_get_density(fluid_old);
-    float *o_react = manta_smoke_get_react(fluid_old);
-    float *o_flame = manta_smoke_get_flame(fluid_old);
-    float *o_fuel = manta_smoke_get_fuel(fluid_old);
-    float *o_heat = manta_smoke_get_heat(fluid_old);
-    float *o_vx = manta_get_velocity_x(fluid_old);
-    float *o_vy = manta_get_velocity_y(fluid_old);
-    float *o_vz = manta_get_velocity_z(fluid_old);
-    float *o_r = manta_smoke_get_color_r(fluid_old);
-    float *o_g = manta_smoke_get_color_g(fluid_old);
-    float *o_b = manta_smoke_get_color_b(fluid_old);
+    const float *o_dens = manta_smoke_get_density(*fluid_old);
+    const float *o_react = manta_smoke_get_react(*fluid_old);
+    const float *o_flame = manta_smoke_get_flame(*fluid_old);
+    const float *o_fuel = manta_smoke_get_fuel(*fluid_old);
+    const float *o_heat = manta_smoke_get_heat(*fluid_old);
+    const float *o_vx = manta_get_velocity_x(*fluid_old);
+    const float *o_vy = manta_get_velocity_y(*fluid_old);
+    const float *o_vz = manta_get_velocity_z(*fluid_old);
+    const float *o_r = manta_smoke_get_color_r(*fluid_old);
+    const float *o_g = manta_smoke_get_color_g(*fluid_old);
+    const float *o_b = manta_smoke_get_color_b(*fluid_old);
 
-    float *n_dens = manta_smoke_get_density(fds->fluid);
-    float *n_react = manta_smoke_get_react(fds->fluid);
-    float *n_flame = manta_smoke_get_flame(fds->fluid);
-    float *n_fuel = manta_smoke_get_fuel(fds->fluid);
-    float *n_heat = manta_smoke_get_heat(fds->fluid);
-    float *n_vx = manta_get_velocity_x(fds->fluid);
-    float *n_vy = manta_get_velocity_y(fds->fluid);
-    float *n_vz = manta_get_velocity_z(fds->fluid);
-    float *n_r = manta_smoke_get_color_r(fds->fluid);
-    float *n_g = manta_smoke_get_color_g(fds->fluid);
-    float *n_b = manta_smoke_get_color_b(fds->fluid);
+    float *n_dens = manta_smoke_get_density(*fds.fluid);
+    float *n_react = manta_smoke_get_react(*fds.fluid);
+    float *n_flame = manta_smoke_get_flame(*fds.fluid);
+    float *n_fuel = manta_smoke_get_fuel(*fds.fluid);
+    float *n_heat = manta_smoke_get_heat(*fds.fluid);
+    float *n_vx = manta_get_velocity_x(*fds.fluid);
+    float *n_vy = manta_get_velocity_y(*fds.fluid);
+    float *n_vz = manta_get_velocity_z(*fds.fluid);
+    float *n_r = manta_smoke_get_color_r(*fds.fluid);
+    float *n_g = manta_smoke_get_color_g(*fds.fluid);
+    float *n_b = manta_smoke_get_color_b(*fds.fluid);
 
     /* Noise smoke fields. */
-    float *o_wt_dens = manta_noise_get_density(fluid_old);
-    float *o_wt_react = manta_noise_get_react(fluid_old);
-    float *o_wt_flame = manta_noise_get_flame(fluid_old);
-    float *o_wt_fuel = manta_noise_get_fuel(fluid_old);
-    float *o_wt_r = manta_noise_get_color_r(fluid_old);
-    float *o_wt_g = manta_noise_get_color_g(fluid_old);
-    float *o_wt_b = manta_noise_get_color_b(fluid_old);
-    float *o_wt_tcu = manta_noise_get_texture_u(fluid_old);
-    float *o_wt_tcv = manta_noise_get_texture_v(fluid_old);
-    float *o_wt_tcw = manta_noise_get_texture_w(fluid_old);
-    float *o_wt_tcu2 = manta_noise_get_texture_u2(fluid_old);
-    float *o_wt_tcv2 = manta_noise_get_texture_v2(fluid_old);
-    float *o_wt_tcw2 = manta_noise_get_texture_w2(fluid_old);
+    const float *o_wt_dens = manta_noise_get_density(*fluid_old);
+    const float *o_wt_react = manta_noise_get_react(*fluid_old);
+    const float *o_wt_flame = manta_noise_get_flame(*fluid_old);
+    const float *o_wt_fuel = manta_noise_get_fuel(*fluid_old);
+    const float *o_wt_r = manta_noise_get_color_r(*fluid_old);
+    const float *o_wt_g = manta_noise_get_color_g(*fluid_old);
+    const float *o_wt_b = manta_noise_get_color_b(*fluid_old);
+    const float *o_wt_tcu = manta_noise_get_texture_u(*fluid_old);
+    const float *o_wt_tcv = manta_noise_get_texture_v(*fluid_old);
+    const float *o_wt_tcw = manta_noise_get_texture_w(*fluid_old);
+    const float *o_wt_tcu2 = manta_noise_get_texture_u2(*fluid_old);
+    const float *o_wt_tcv2 = manta_noise_get_texture_v2(*fluid_old);
+    const float *o_wt_tcw2 = manta_noise_get_texture_w2(*fluid_old);
 
-    float *n_wt_dens = manta_noise_get_density(fds->fluid);
-    float *n_wt_react = manta_noise_get_react(fds->fluid);
-    float *n_wt_flame = manta_noise_get_flame(fds->fluid);
-    float *n_wt_fuel = manta_noise_get_fuel(fds->fluid);
-    float *n_wt_r = manta_noise_get_color_r(fds->fluid);
-    float *n_wt_g = manta_noise_get_color_g(fds->fluid);
-    float *n_wt_b = manta_noise_get_color_b(fds->fluid);
-    float *n_wt_tcu = manta_noise_get_texture_u(fds->fluid);
-    float *n_wt_tcv = manta_noise_get_texture_v(fds->fluid);
-    float *n_wt_tcw = manta_noise_get_texture_w(fds->fluid);
-    float *n_wt_tcu2 = manta_noise_get_texture_u2(fds->fluid);
-    float *n_wt_tcv2 = manta_noise_get_texture_v2(fds->fluid);
-    float *n_wt_tcw2 = manta_noise_get_texture_w2(fds->fluid);
+    float *n_wt_dens = manta_noise_get_density(*fds.fluid);
+    float *n_wt_react = manta_noise_get_react(*fds.fluid);
+    float *n_wt_flame = manta_noise_get_flame(*fds.fluid);
+    float *n_wt_fuel = manta_noise_get_fuel(*fds.fluid);
+    float *n_wt_r = manta_noise_get_color_r(*fds.fluid);
+    float *n_wt_g = manta_noise_get_color_g(*fds.fluid);
+    float *n_wt_b = manta_noise_get_color_b(*fds.fluid);
+    float *n_wt_tcu = manta_noise_get_texture_u(*fds.fluid);
+    float *n_wt_tcv = manta_noise_get_texture_v(*fds.fluid);
+    float *n_wt_tcw = manta_noise_get_texture_w(*fds.fluid);
+    float *n_wt_tcu2 = manta_noise_get_texture_u2(*fds.fluid);
+    float *n_wt_tcv2 = manta_noise_get_texture_v2(*fds.fluid);
+    float *n_wt_tcw2 = manta_noise_get_texture_w2(*fds.fluid);
 
     int wt_res_old[3];
-    manta_noise_get_res(fluid_old, wt_res_old);
+    manta_noise_get_res(*fluid_old, wt_res_old);
 
     for (int z = o_min[2]; z < o_max[2]; z++) {
       for (int y = o_min[1]; y < o_max[1]; y++) {
@@ -229,7 +229,7 @@ void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
            * copying border values should not be an issue. */
 
           /* boundary cells will be skipped when copying data */
-          int bwidth = fds->boundary_width;
+          int bwidth = fds.boundary_width;
 
           /* Skip if trying to copy from old boundary cell. */
           if (xo < bwidth || yo < bwidth || zo < bwidth || xo >= o_res[0] - bwidth ||
@@ -246,7 +246,7 @@ void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
 #  endif
 
           /* copy data */
-          if (fds->flags & FLUID_DOMAIN_USE_NOISE) {
+          if (fds.flags & FLUID_DOMAIN_USE_NOISE) {
             int i, j, k;
             /* old grid index */
             int xx_o = xo * block_size;
@@ -272,7 +272,7 @@ void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
                   int big_index_old = manta_get_index(
                       xx_o + i, wt_res_old[0], yy_o + j, wt_res_old[1], zz_o + k);
                   int big_index_new = manta_get_index(
-                      xx_n + i, fds->res_noise[0], yy_n + j, fds->res_noise[1], zz_n + k);
+                      xx_n + i, fds.res_noise[0], yy_n + j, fds.res_noise[1], zz_n + k);
                   /* copy data */
                   n_wt_dens[big_index_new] = o_wt_dens[big_index_old];
                   if (n_wt_flame && o_wt_flame) {
@@ -317,7 +317,7 @@ void BKE_fluid_reallocate_copy_fluid(FluidDomainSettings *fds,
   manta_free(fluid_old);
 }
 
-void BKE_fluid_cache_free_all(FluidDomainSettings *fds, Object *ob)
+void BKE_fluid_cache_free_all(FluidDomainSettings &fds, const Object *ob)
 {
   int cache_map = (FLUID_DOMAIN_OUTDATED_DATA | FLUID_DOMAIN_OUTDATED_NOISE |
                    FLUID_DOMAIN_OUTDATED_MESH | FLUID_DOMAIN_OUTDATED_PARTICLES |
@@ -325,125 +325,125 @@ void BKE_fluid_cache_free_all(FluidDomainSettings *fds, Object *ob)
   BKE_fluid_cache_free(fds, ob, cache_map);
 }
 
-void BKE_fluid_cache_free(FluidDomainSettings *fds, Object *ob, int cache_map)
+void BKE_fluid_cache_free(FluidDomainSettings &fds, const Object *ob, int cache_map)
 {
   char temp_dir[FILE_MAX];
-  eFluidDomain_CacheFlag flags = fds->cache_flag;
+  eFluidDomain_CacheFlag flags = fds.cache_flag;
   const char *relbase = BKE_modifier_path_relbase_from_global(ob);
 
   if (cache_map & FLUID_DOMAIN_OUTDATED_DATA) {
     flags &= ~(FLUID_DOMAIN_BAKING_DATA | FLUID_DOMAIN_BAKED_DATA | FLUID_DOMAIN_OUTDATED_DATA);
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_CONFIG);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_CONFIG);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_DATA);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_DATA);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    fds->cache_frame_pause_data = 0;
+    fds.cache_frame_pause_data = 0;
   }
   if (cache_map & FLUID_DOMAIN_OUTDATED_NOISE) {
     flags &= ~(FLUID_DOMAIN_BAKING_NOISE | FLUID_DOMAIN_BAKED_NOISE | FLUID_DOMAIN_OUTDATED_NOISE);
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_NOISE);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_NOISE);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    fds->cache_frame_pause_noise = 0;
+    fds.cache_frame_pause_noise = 0;
   }
   if (cache_map & FLUID_DOMAIN_OUTDATED_MESH) {
     flags &= ~(FLUID_DOMAIN_BAKING_MESH | FLUID_DOMAIN_BAKED_MESH | FLUID_DOMAIN_OUTDATED_MESH);
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_MESH);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_MESH);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    fds->cache_frame_pause_mesh = 0;
+    fds.cache_frame_pause_mesh = 0;
   }
   if (cache_map & FLUID_DOMAIN_OUTDATED_PARTICLES) {
     flags &= ~(FLUID_DOMAIN_BAKING_PARTICLES | FLUID_DOMAIN_BAKED_PARTICLES |
                FLUID_DOMAIN_OUTDATED_PARTICLES);
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    fds->cache_frame_pause_particles = 0;
+    fds.cache_frame_pause_particles = 0;
   }
   if (cache_map & FLUID_DOMAIN_OUTDATED_GUIDE) {
     flags &= ~(FLUID_DOMAIN_BAKING_GUIDE | FLUID_DOMAIN_BAKED_GUIDE | FLUID_DOMAIN_OUTDATED_GUIDE);
-    BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
+    BLI_path_join(temp_dir, fds.cache_directory, FLUID_DOMAIN_DIR_GUIDE);
     BLI_path_abs(temp_dir, relbase);
     if (BLI_exists(temp_dir)) {
       BLI_delete(temp_dir, true, true);
     }
-    fds->cache_frame_pause_guide = 0;
+    fds.cache_frame_pause_guide = 0;
   }
-  fds->cache_flag = flags;
+  fds.cache_flag = flags;
 }
 
 /* convert global position to domain cell space */
-static void manta_pos_to_cell(FluidDomainSettings *fds, float pos[3])
+static void manta_pos_to_cell(const FluidDomainSettings &fds, float pos[3])
 {
-  mul_m4_v3(fds->imat, pos);
-  sub_v3_v3(pos, fds->p0);
-  pos[0] *= 1.0f / fds->cell_size[0];
-  pos[1] *= 1.0f / fds->cell_size[1];
-  pos[2] *= 1.0f / fds->cell_size[2];
+  mul_m4_v3(fds.imat, pos);
+  sub_v3_v3(pos, fds.p0);
+  pos[0] *= 1.0f / fds.cell_size[0];
+  pos[1] *= 1.0f / fds.cell_size[1];
+  pos[2] *= 1.0f / fds.cell_size[2];
 }
 
 /* Set domain transformations and base resolution from object mesh. */
-static void manta_set_domain_from_mesh(FluidDomainSettings *fds,
-                                       Object *ob,
-                                       Mesh *mesh,
+static void manta_set_domain_from_mesh(FluidDomainSettings &fds,
+                                       const Object &ob,
+                                       Mesh &mesh,
                                        bool init_resolution)
 {
   size_t i;
   float min[3] = {FLT_MAX, FLT_MAX, FLT_MAX}, max[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
   float size[3];
 
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
   float scale = 0.0;
   int res;
 
-  res = fds->maxres;
+  res = fds.maxres;
 
   /* Set minimum and maximum coordinates of BB. */
-  for (i = 0; i < mesh->verts_num; i++) {
+  for (i = 0; i < mesh.verts_num; i++) {
     minmax_v3v3_v3(min, max, positions[i]);
   }
 
   /* Set domain bounds. */
-  copy_v3_v3(fds->p0, min);
-  copy_v3_v3(fds->p1, max);
-  fds->dx = 1.0f / res;
+  copy_v3_v3(fds.p0, min);
+  copy_v3_v3(fds.p1, max);
+  fds.dx = 1.0f / res;
 
   /* Calculate domain dimensions. */
   sub_v3_v3v3(size, max, min);
   if (init_resolution) {
-    zero_v3_int(fds->base_res);
-    copy_v3_v3(fds->cell_size, size);
+    zero_v3_int(fds.base_res);
+    copy_v3_v3(fds.cell_size, size);
   }
   /* Apply object scale. */
   for (i = 0; i < 3; i++) {
-    const float scale = ob->scale[i];
+    const float scale = ob.scale[i];
     size[i] = fabsf(size[i] * (isfinite(scale) ? scale : 1.0f));
     if (!isfinite(size[i])) {
       size[i] = 1.0f;
     }
   }
-  copy_v3_v3(fds->global_size, size);
-  copy_v3_v3(fds->dp0, min);
+  copy_v3_v3(fds.global_size, size);
+  copy_v3_v3(fds.dp0, min);
 
-  invert_m4_m4(fds->imat, ob->object_to_world().ptr());
+  invert_m4_m4(fds.imat, ob.object_to_world().ptr());
 
   /* Prevent crash when initializing a plane as domain. */
   if (!init_resolution || (size[0] < FLT_EPSILON) || (size[1] < FLT_EPSILON) ||
@@ -455,100 +455,103 @@ static void manta_set_domain_from_mesh(FluidDomainSettings *fds,
   /* Define grid resolutions from longest domain side. */
   if (size[0] >= std::max(size[1], size[2])) {
     scale = res / size[0];
-    fds->scale = size[0] / fabsf(ob->scale[0]);
-    fds->base_res[0] = res;
-    fds->base_res[1] = max_ii(int(size[1] * scale + 0.5f), 4);
-    fds->base_res[2] = max_ii(int(size[2] * scale + 0.5f), 4);
+    fds.scale = size[0] / fabsf(ob.scale[0]);
+    fds.base_res[0] = res;
+    fds.base_res[1] = max_ii(int(size[1] * scale + 0.5f), 4);
+    fds.base_res[2] = max_ii(int(size[2] * scale + 0.5f), 4);
   }
   else if (size[1] >= std::max(size[0], size[2])) {
     scale = res / size[1];
-    fds->scale = size[1] / fabsf(ob->scale[1]);
-    fds->base_res[0] = max_ii(int(size[0] * scale + 0.5f), 4);
-    fds->base_res[1] = res;
-    fds->base_res[2] = max_ii(int(size[2] * scale + 0.5f), 4);
+    fds.scale = size[1] / fabsf(ob.scale[1]);
+    fds.base_res[0] = max_ii(int(size[0] * scale + 0.5f), 4);
+    fds.base_res[1] = res;
+    fds.base_res[2] = max_ii(int(size[2] * scale + 0.5f), 4);
   }
   else {
     scale = res / size[2];
-    fds->scale = size[2] / fabsf(ob->scale[2]);
-    fds->base_res[0] = max_ii(int(size[0] * scale + 0.5f), 4);
-    fds->base_res[1] = max_ii(int(size[1] * scale + 0.5f), 4);
-    fds->base_res[2] = res;
+    fds.scale = size[2] / fabsf(ob.scale[2]);
+    fds.base_res[0] = max_ii(int(size[0] * scale + 0.5f), 4);
+    fds.base_res[1] = max_ii(int(size[1] * scale + 0.5f), 4);
+    fds.base_res[2] = res;
   }
 
   /* Set cell size. */
-  fds->cell_size[0] /= float(fds->base_res[0]);
-  fds->cell_size[1] /= float(fds->base_res[1]);
-  fds->cell_size[2] /= float(fds->base_res[2]);
+  fds.cell_size[0] /= float(fds.base_res[0]);
+  fds.cell_size[1] /= float(fds.base_res[1]);
+  fds.cell_size[2] /= float(fds.base_res[2]);
 }
 
-static void update_final_gravity(FluidDomainSettings *fds, Scene *scene)
+static void update_final_gravity(FluidDomainSettings &fds, const Scene &scene)
 {
-  if (scene->physics_settings.flag & PHYS_GLOBAL_GRAVITY) {
-    copy_v3_v3(fds->gravity_final, scene->physics_settings.gravity);
+  if (scene.physics_settings.flag & PHYS_GLOBAL_GRAVITY) {
+    copy_v3_v3(fds.gravity_final, scene.physics_settings.gravity);
   }
   else {
-    copy_v3_v3(fds->gravity_final, fds->gravity);
+    copy_v3_v3(fds.gravity_final, fds.gravity);
   }
-  mul_v3_fl(fds->gravity_final, fds->effector_weights->global_gravity);
+  mul_v3_fl(fds.gravity_final, fds.effector_weights->global_gravity);
 }
 
-static bool fluid_modifier_init(
-    FluidModifierData *fmd, Depsgraph *depsgraph, Object *ob, Scene *scene, Mesh *mesh)
+static bool fluid_modifier_init(FluidModifierData &fmd,
+                                const Depsgraph *depsgraph,
+                                const Object *ob,
+                                const Scene *scene,
+                                Mesh *mesh)
 {
   int scene_framenr = int(DEG_get_ctime(depsgraph));
 
-  if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain && !fmd->domain->fluid) {
-    FluidDomainSettings *fds = fmd->domain;
+  if ((fmd.type & MOD_FLUID_TYPE_DOMAIN) && fmd.domain && !fmd.domain->fluid) {
+    FluidDomainSettings &fds = *fmd.domain;
     int res[3];
     /* Set domain dimensions from mesh. */
-    manta_set_domain_from_mesh(fds, ob, mesh, true);
+    manta_set_domain_from_mesh(fds, *ob, *mesh, true);
     /* Set domain gravity, use global gravity if enabled. */
-    update_final_gravity(fds, scene);
+    update_final_gravity(fds, *scene);
     /* Reset domain values. */
-    zero_v3_int(fds->shift);
-    zero_v3(fds->shift_f);
-    add_v3_fl(fds->shift_f, 0.5f);
-    zero_v3(fds->prev_loc);
-    mul_m4_v3(ob->object_to_world().ptr(), fds->prev_loc);
-    copy_m4_m4(fds->obmat, ob->object_to_world().ptr());
+    zero_v3_int(fds.shift);
+    zero_v3(fds.shift_f);
+    add_v3_fl(fds.shift_f, 0.5f);
+    zero_v3(fds.prev_loc);
+    mul_m4_v3(ob->object_to_world().ptr(), fds.prev_loc);
+    copy_m4_m4(fds.obmat, ob->object_to_world().ptr());
 
     /* Set resolutions. */
-    if (fmd->domain->type == FLUID_DOMAIN_TYPE_GAS &&
-        fmd->domain->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN)
+    if (fmd.domain->type == FLUID_DOMAIN_TYPE_GAS &&
+        fmd.domain->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN)
     {
       res[0] = res[1] = res[2] = 1; /* Use minimum res for adaptive init. */
     }
     else {
-      copy_v3_v3_int(res, fds->base_res);
+      copy_v3_v3_int(res, fds.base_res);
     }
-    copy_v3_v3_int(fds->res, res);
-    fds->total_cells = fds->res[0] * fds->res[1] * fds->res[2];
-    fds->res_min[0] = fds->res_min[1] = fds->res_min[2] = 0;
-    copy_v3_v3_int(fds->res_max, res);
+    copy_v3_v3_int(fds.res, res);
+    fds.total_cells = fds.res[0] * fds.res[1] * fds.res[2];
+    fds.res_min[0] = fds.res_min[1] = fds.res_min[2] = 0;
+    copy_v3_v3_int(fds.res_max, res);
 
     /* Set time, frame length = 0.1 is at 25fps. */
-    fds->frame_length = DT_DEFAULT * (25.0f / scene->frames_per_second()) * fds->time_scale;
+    fds.frame_length = DT_DEFAULT * (25.0f / scene->frames_per_second()) * fds.time_scale;
     /* Initially dt is equal to frame length (dt can change with adaptive-time stepping though). */
-    fds->dt = fds->frame_length;
-    fds->time_per_frame = 0;
+    fds.dt = fds.frame_length;
+    fds.time_per_frame = 0;
 
-    fmd->time = scene_framenr;
+    fmd.time = scene_framenr;
 
     /* Allocate fluid. */
-    return BKE_fluid_reallocate_fluid(fds, fds->res, 0);
+    return BKE_fluid_reallocate_fluid(fds, fds.res, 0);
   }
-  if (fmd->type & MOD_FLUID_TYPE_FLOW) {
-    if (!fmd->flow) {
-      BKE_fluid_modifier_create_type_data(fmd);
+  if (fmd.type & MOD_FLUID_TYPE_FLOW) {
+    if (!fmd.flow) {
+      BKE_fluid_modifier_create_type_data(&fmd);
     }
-    fmd->time = scene_framenr;
+    fmd.time = scene_framenr;
     return true;
   }
-  if (fmd->type & MOD_FLUID_TYPE_EFFEC) {
-    if (!fmd->effector) {
-      BKE_fluid_modifier_create_type_data(fmd);
+  if (fmd.type & MOD_FLUID_TYPE_EFFEC) {
+    if (!fmd.effector) {
+      BKE_fluid_modifier_create_type_data(&fmd);
     }
-    fmd->time = scene_framenr;
+    fmd.time = scene_framenr;
     return true;
   }
   return false;
@@ -556,11 +559,15 @@ static bool fluid_modifier_init(
 
 /* Forward declarations. */
 static void manta_smoke_calc_transparency(const Main &bmain,
-                                          FluidDomainSettings *fds,
-                                          Scene *scene,
+                                          FluidDomainSettings &fds,
+                                          const Scene *scene,
                                           ViewLayer *view_layer);
-static float calc_voxel_transp(
-    float *result, const float *input, int res[3], int *pixel, float *t_ray, float correct);
+static float calc_voxel_transp(float *result,
+                               const float *input,
+                               const int res[3],
+                               const int *pixel,
+                               float &t_ray,
+                               float correct);
 static void update_distances(int index,
                              float *distance_map,
                              const bke::bvh::Tree &tree,
@@ -568,7 +575,7 @@ static void update_distances(int index,
                              float surface_thickness,
                              bool use_plane_init);
 
-static int get_light(const Main &bmain, Scene *scene, ViewLayer *view_layer, float *light)
+static int get_light(const Main &bmain, const Scene *scene, ViewLayer *view_layer, float *light)
 {
   int found_light = 0;
 
@@ -576,9 +583,9 @@ static int get_light(const Main &bmain, Scene *scene, ViewLayer *view_layer, flo
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   for (Base &base_tmp : *BKE_view_layer_object_bases_get(view_layer)) {
     if (base_tmp.object->type == OB_LAMP) {
-      Light *la = id_cast<Light *>(base_tmp.object->data);
+      const Light &la = *id_cast<Light *>(base_tmp.object->data);
 
-      if (la->type == LA_LOCAL) {
+      if (la.type == LA_LOCAL) {
         copy_v3_v3(light, base_tmp.object->object_to_world().location());
         return 1;
       }
@@ -592,7 +599,7 @@ static int get_light(const Main &bmain, Scene *scene, ViewLayer *view_layer, flo
   return found_light;
 }
 
-static void clamp_bounds_in_domain(FluidDomainSettings *fds,
+static void clamp_bounds_in_domain(const FluidDomainSettings &fds,
                                    int min[3],
                                    int max[3],
                                    const float *min_vel,
@@ -601,7 +608,7 @@ static void clamp_bounds_in_domain(FluidDomainSettings *fds,
                                    float dt)
 {
   for (int i = 0; i < 3; i++) {
-    int adapt = (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) ? fds->adapt_res : 0;
+    int adapt = (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) ? fds.adapt_res : 0;
     /* Add some margin. */
     min[i] -= margin;
     max[i] += margin;
@@ -615,16 +622,16 @@ static void clamp_bounds_in_domain(FluidDomainSettings *fds,
     }
 
     /* Clamp within domain max size. */
-    CLAMP(min[i], -adapt, fds->base_res[i] + adapt);
-    CLAMP(max[i], -adapt, fds->base_res[i] + adapt);
+    CLAMP(min[i], -adapt, fds.base_res[i] + adapt);
+    CLAMP(max[i], -adapt, fds.base_res[i] + adapt);
   }
 }
 
-static bool is_static_object(Object *ob)
+static bool is_static_object(const Object &ob)
 {
   /* Check if the object has modifiers that might make the object "dynamic". */
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
+  const ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, virtual_modifier_data);
   for (; md; md = md->next) {
     if (ELEM(md->type,
              eModifierType_Cloth,
@@ -640,7 +647,7 @@ static bool is_static_object(Object *ob)
   }
 
   /* Active rigid body objects considered to be dynamic fluid objects. */
-  if (ob->rigidbody_object && ob->rigidbody_object->type == RBO_TYPE_ACTIVE) {
+  if (ob.rigidbody_object && ob.rigidbody_object->type == RBO_TYPE_ACTIVE) {
     return false;
   }
 
@@ -664,74 +671,73 @@ struct FluidObjectBB {
   int total_cells, valid;
 };
 
-static void bb_boundInsert(FluidObjectBB *bb, const float point[3])
+static void bb_boundInsert(FluidObjectBB &bb, const float point[3])
 {
   int i = 0;
-  if (!bb->valid) {
+  if (!bb.valid) {
     for (; i < 3; i++) {
-      bb->min[i] = int(floor(point[i]));
-      bb->max[i] = int(ceil(point[i]));
+      bb.min[i] = int(floor(point[i]));
+      bb.max[i] = int(ceil(point[i]));
     }
-    bb->valid = 1;
+    bb.valid = 1;
   }
   else {
     for (; i < 3; i++) {
-      if (point[i] < bb->min[i]) {
-        bb->min[i] = int(floor(point[i]));
+      if (point[i] < bb.min[i]) {
+        bb.min[i] = int(floor(point[i]));
       }
-      if (point[i] > bb->max[i]) {
-        bb->max[i] = int(ceil(point[i]));
+      if (point[i] > bb.max[i]) {
+        bb.max[i] = int(ceil(point[i]));
       }
     }
   }
 }
 
-static void bb_allocateData(FluidObjectBB *bb, bool use_velocity, bool use_influence)
+static void bb_allocateData(FluidObjectBB &bb, bool use_velocity, bool use_influence)
 {
   int i, res[3];
 
   for (i = 0; i < 3; i++) {
-    res[i] = bb->max[i] - bb->min[i];
+    res[i] = bb.max[i] - bb.min[i];
     if (res[i] <= 0) {
       return;
     }
   }
-  bb->total_cells = res[0] * res[1] * res[2];
-  copy_v3_v3_int(bb->res, res);
+  bb.total_cells = res[0] * res[1] * res[2];
+  copy_v3_v3_int(bb.res, res);
 
-  bb->numobjs = MEM_new_array_zeroed<float>(bb->total_cells, "fluid_bb_numobjs");
+  bb.numobjs = MEM_new_array_zeroed<float>(bb.total_cells, "fluid_bb_numobjs");
   if (use_influence) {
-    bb->influence = MEM_new_array_zeroed<float>(bb->total_cells, "fluid_bb_influence");
+    bb.influence = MEM_new_array_zeroed<float>(bb.total_cells, "fluid_bb_influence");
   }
   if (use_velocity) {
-    bb->velocity = MEM_new_array_zeroed<float>(3 * size_t(bb->total_cells), "fluid_bb_velocity");
+    bb.velocity = MEM_new_array_zeroed<float>(3 * size_t(bb.total_cells), "fluid_bb_velocity");
   }
 
-  bb->distances = MEM_new_array_uninitialized<float>(size_t(bb->total_cells),
-                                                     "fluid_bb_distances");
-  std::fill_n(bb->distances, bb->total_cells, FLT_MAX);
+  bb.distances = MEM_new_array_uninitialized<float>(size_t(bb.total_cells), "fluid_bb_distances");
+  std::fill_n(bb.distances, bb.total_cells, FLT_MAX);
 
-  bb->valid = true;
+  bb.valid = true;
 }
 
-static void bb_freeData(FluidObjectBB *bb)
+static void bb_freeData(const FluidObjectBB &bb)
 {
-  if (bb->numobjs) {
-    MEM_delete(bb->numobjs);
+  if (bb.numobjs) {
+    MEM_delete(bb.numobjs);
   }
-  if (bb->influence) {
-    MEM_delete(bb->influence);
+  if (bb.influence) {
+    MEM_delete(bb.influence);
   }
-  if (bb->velocity) {
-    MEM_delete(bb->velocity);
+  if (bb.velocity) {
+    MEM_delete(bb.velocity);
   }
-  if (bb->distances) {
-    MEM_delete(bb->distances);
+  if (bb.distances) {
+    MEM_delete(bb.distances);
   }
 }
 
-static void bb_combineMaps(FluidObjectBB *output,
-                           FluidObjectBB *bb2,
+static void bb_combineMaps(FluidObjectBB &output,
+                           const FluidObjectBB &bb2,
                            int additive,
                            float sample_size)
 {
@@ -739,31 +745,28 @@ static void bb_combineMaps(FluidObjectBB *output,
 
   /* Copy-fill input 1 struct and clear output for new allocation. */
   FluidObjectBB bb1;
-  memcpy(&bb1, output, sizeof(FluidObjectBB));
-  memset(output, 0, sizeof(FluidObjectBB));
+  memcpy(&bb1, &output, sizeof(FluidObjectBB));
+  memset(&output, 0, sizeof(FluidObjectBB));
 
   for (i = 0; i < 3; i++) {
     if (bb1.valid) {
-      output->min[i] = std::min(bb1.min[i], bb2->min[i]);
-      output->max[i] = std::max(bb1.max[i], bb2->max[i]);
+      output.min[i] = std::min(bb1.min[i], bb2.min[i]);
+      output.max[i] = std::max(bb1.max[i], bb2.max[i]);
     }
     else {
-      output->min[i] = bb2->min[i];
-      output->max[i] = bb2->max[i];
+      output.min[i] = bb2.min[i];
+      output.max[i] = bb2.max[i];
     }
   }
   /* Allocate output map. */
-  bb_allocateData(output, (bb1.velocity || bb2->velocity), (bb1.influence || bb2->influence));
+  bb_allocateData(output, (bb1.velocity || bb2.velocity), (bb1.influence || bb2.influence));
 
   /* Low through bounding box */
-  for (x = output->min[0]; x < output->max[0]; x++) {
-    for (y = output->min[1]; y < output->max[1]; y++) {
-      for (z = output->min[2]; z < output->max[2]; z++) {
-        int index_out = manta_get_index(x - output->min[0],
-                                        output->res[0],
-                                        y - output->min[1],
-                                        output->res[1],
-                                        z - output->min[2]);
+  for (x = output.min[0]; x < output.max[0]; x++) {
+    for (y = output.min[1]; y < output.max[1]; y++) {
+      for (z = output.min[2]; z < output.max[2]; z++) {
+        int index_out = manta_get_index(
+            x - output.min[0], output.res[0], y - output.min[1], output.res[1], z - output.min[2]);
 
         /* Initialize with first input if in range. */
         if (x >= bb1.min[0] && x < bb1.max[0] && y >= bb1.min[1] && y < bb1.max[1] &&
@@ -773,45 +776,44 @@ static void bb_combineMaps(FluidObjectBB *output,
               x - bb1.min[0], bb1.res[0], y - bb1.min[1], bb1.res[1], z - bb1.min[2]);
 
           /* Values. */
-          output->numobjs[index_out] = bb1.numobjs[index_in];
-          if (output->influence && bb1.influence) {
-            output->influence[index_out] = bb1.influence[index_in];
+          output.numobjs[index_out] = bb1.numobjs[index_in];
+          if (output.influence && bb1.influence) {
+            output.influence[index_out] = bb1.influence[index_in];
           }
-          output->distances[index_out] = bb1.distances[index_in];
-          if (output->velocity && bb1.velocity) {
-            copy_v3_v3(&output->velocity[index_out * 3], &bb1.velocity[index_in * 3]);
+          output.distances[index_out] = bb1.distances[index_in];
+          if (output.velocity && bb1.velocity) {
+            copy_v3_v3(&output.velocity[index_out * 3], &bb1.velocity[index_in * 3]);
           }
         }
 
         /* Apply second input if in range. */
-        if (x >= bb2->min[0] && x < bb2->max[0] && y >= bb2->min[1] && y < bb2->max[1] &&
-            z >= bb2->min[2] && z < bb2->max[2])
+        if (x >= bb2.min[0] && x < bb2.max[0] && y >= bb2.min[1] && y < bb2.max[1] &&
+            z >= bb2.min[2] && z < bb2.max[2])
         {
           int index_in = manta_get_index(
-              x - bb2->min[0], bb2->res[0], y - bb2->min[1], bb2->res[1], z - bb2->min[2]);
+              x - bb2.min[0], bb2.res[0], y - bb2.min[1], bb2.res[1], z - bb2.min[2]);
 
           /* Values. */
-          output->numobjs[index_out] = std::max(bb2->numobjs[index_in],
-                                                output->numobjs[index_out]);
-          if (output->influence && bb2->influence) {
+          output.numobjs[index_out] = std::max(bb2.numobjs[index_in], output.numobjs[index_out]);
+          if (output.influence && bb2.influence) {
             if (additive) {
-              output->influence[index_out] += bb2->influence[index_in] * sample_size;
+              output.influence[index_out] += bb2.influence[index_in] * sample_size;
             }
             else {
-              output->influence[index_out] = std::max(bb2->influence[index_in],
-                                                      output->influence[index_out]);
+              output.influence[index_out] = std::max(bb2.influence[index_in],
+                                                     output.influence[index_out]);
             }
           }
-          output->distances[index_out] = std::min(bb2->distances[index_in],
-                                                  output->distances[index_out]);
-          if (output->velocity && bb2->velocity) {
+          output.distances[index_out] = std::min(bb2.distances[index_in],
+                                                 output.distances[index_out]);
+          if (output.velocity && bb2.velocity) {
             /* Last sample replaces the velocity. */
-            output->velocity[index_out * 3] = ADD_IF_LOWER(output->velocity[index_out * 3],
-                                                           bb2->velocity[index_in * 3]);
-            output->velocity[index_out * 3 + 1] = ADD_IF_LOWER(output->velocity[index_out * 3 + 1],
-                                                               bb2->velocity[index_in * 3 + 1]);
-            output->velocity[index_out * 3 + 2] = ADD_IF_LOWER(output->velocity[index_out * 3 + 2],
-                                                               bb2->velocity[index_in * 3 + 2]);
+            output.velocity[index_out * 3] = ADD_IF_LOWER(output.velocity[index_out * 3],
+                                                          bb2.velocity[index_in * 3]);
+            output.velocity[index_out * 3 + 1] = ADD_IF_LOWER(output.velocity[index_out * 3 + 1],
+                                                              bb2.velocity[index_in * 3 + 1]);
+            output.velocity[index_out * 3 + 2] = ADD_IF_LOWER(output.velocity[index_out * 3 + 2],
+                                                              bb2.velocity[index_in * 3 + 2]);
           }
         }
       } /* Low res loop. */
@@ -819,7 +821,7 @@ static void bb_combineMaps(FluidObjectBB *output,
   }
 
   /* Free original data. */
-  bb_freeData(&bb1);
+  bb_freeData(bb1);
 }
 
 /** \} */
@@ -828,7 +830,7 @@ static void bb_combineMaps(FluidObjectBB *output,
 /** \name Effectors
  * \{ */
 
-BLI_INLINE void apply_effector_fields(FluidEffectorSettings * /*fes*/,
+BLI_INLINE void apply_effector_fields(const FluidEffectorSettings & /*fes*/,
                                       int index,
                                       float src_distance_value,
                                       float *dest_phi_in,
@@ -857,7 +859,7 @@ BLI_INLINE void apply_effector_fields(FluidEffectorSettings * /*fes*/,
   }
 }
 
-static void update_velocities(FluidEffectorSettings *fes,
+static void update_velocities(const FluidEffectorSettings *fes,
                               const Span<float3> vert_positions,
                               const int *corner_verts,
                               const int3 *corner_tris,
@@ -962,13 +964,13 @@ struct ObstaclesFromDMData {
 
 static void obstacles_from_mesh_task_cb(void *__restrict userdata,
                                         const int z,
-                                        const TaskParallelTLS *__restrict /*tls*/)
+                                        const TaskParallelTLS & /*tls*/)
 {
-  ObstaclesFromDMData *data = static_cast<ObstaclesFromDMData *>(userdata);
-  FluidObjectBB *bb = data->bb;
+  ObstaclesFromDMData &data = *static_cast<ObstaclesFromDMData *>(userdata);
+  FluidObjectBB *bb = data.bb;
 
-  for (int x = data->min[0]; x < data->max[0]; x++) {
-    for (int y = data->min[1]; y < data->max[1]; y++) {
+  for (int x = data.min[0]; x < data.max[0]; x++) {
+    for (int y = data.min[1]; y < data.max[1]; y++) {
       const int index = manta_get_index(
           x - bb->min[0], bb->res[0], y - bb->min[1], bb->res[1], z - bb->min[2]);
       const float ray_start[3] = {float(x) + 0.5f, float(y) + 0.5f, float(z) + 0.5f};
@@ -976,22 +978,22 @@ static void obstacles_from_mesh_task_cb(void *__restrict userdata,
       /* Calculate levelset values from meshes. Result in bb->distances. */
       update_distances(index,
                        bb->distances,
-                       *data->tree,
+                       *data.tree,
                        ray_start,
-                       data->fes->surface_distance,
-                       data->fes->flags & FLUID_EFFECTOR_USE_PLANE_INIT);
+                       data.fes->surface_distance,
+                       data.fes->flags & FLUID_EFFECTOR_USE_PLANE_INIT);
 
       /* Calculate object velocities. Result in bb->velocity. */
-      update_velocities(data->fes,
-                        data->vert_positions,
-                        data->corner_verts.data(),
-                        data->corner_tris.data(),
+      update_velocities(data.fes,
+                        data.vert_positions,
+                        data.corner_verts.data(),
+                        data.corner_tris.data(),
                         bb->velocity,
                         index,
-                        *data->tree,
+                        *data.tree,
                         ray_start,
-                        data->vert_vel,
-                        data->has_velocity);
+                        data.vert_vel,
+                        data.has_velocity);
 
       /* Increase obstacle count inside of moving obstacles. */
       if (bb->distances[index] < 0) {
@@ -1001,38 +1003,38 @@ static void obstacles_from_mesh_task_cb(void *__restrict userdata,
   }
 }
 
-static void obstacles_from_mesh(Object *coll_ob,
-                                FluidDomainSettings *fds,
-                                FluidEffectorSettings *fes,
-                                FluidObjectBB *bb,
+static void obstacles_from_mesh(const Object &coll_ob,
+                                const FluidDomainSettings &fds,
+                                FluidEffectorSettings &fes,
+                                FluidObjectBB &bb,
                                 float dt)
 {
-  if (fes->mesh) {
+  if (fes.mesh) {
     int numverts, i;
 
     float *vert_vel = nullptr;
     bool has_velocity = false;
 
-    Mesh *mesh = BKE_mesh_copy_for_eval(*fes->mesh);
-    MutableSpan<float3> positions = mesh->vert_positions_for_write();
+    Mesh &mesh = *BKE_mesh_copy_for_eval(*fes.mesh);
+    MutableSpan<float3> positions = mesh.vert_positions_for_write();
 
     int min[3], max[3], res[3];
 
-    const Span<int> corner_verts = mesh->corner_verts();
-    const Span<int3> corner_tris = mesh->corner_tris();
-    numverts = mesh->verts_num;
+    const Span<int> corner_verts = mesh.corner_verts();
+    const Span<int3> corner_tris = mesh.corner_tris();
+    numverts = mesh.verts_num;
 
     /* TODO(sebbas): Make initialization of vertex velocities optional? */
     {
       vert_vel = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_obs_velocity");
 
-      if (fes->numverts != numverts || !fes->verts_old) {
-        if (fes->verts_old) {
-          MEM_delete(fes->verts_old);
+      if (fes.numverts != numverts || !fes.verts_old) {
+        if (fes.verts_old) {
+          MEM_delete(fes.verts_old);
         }
 
-        fes->verts_old = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_obs_verts_old");
-        fes->numverts = numverts;
+        fes.verts_old = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_obs_verts_old");
+        fes.numverts = numverts;
       }
       else {
         has_velocity = true;
@@ -1045,47 +1047,47 @@ static void obstacles_from_mesh(Object *coll_ob,
       float co[3];
 
       /* Vertex position. */
-      mul_m4_v3(coll_ob->object_to_world().ptr(), positions[i]);
+      mul_m4_v3(coll_ob.object_to_world().ptr(), positions[i]);
       manta_pos_to_cell(fds, positions[i]);
 
       /* Vertex velocity. */
-      add_v3fl_v3fl_v3i(co, positions[i], fds->shift);
+      add_v3fl_v3fl_v3i(co, positions[i], fds.shift);
       if (has_velocity) {
-        sub_v3_v3v3(&vert_vel[i * 3], co, &fes->verts_old[i * 3]);
+        sub_v3_v3v3(&vert_vel[i * 3], co, &fes.verts_old[i * 3]);
         mul_v3_fl(&vert_vel[i * 3], 1.0f / dt);
       }
-      copy_v3_v3(&fes->verts_old[i * 3], co);
+      copy_v3_v3(&fes.verts_old[i * 3], co);
 
       /* Calculate emission map bounds. */
       bb_boundInsert(bb, positions[i]);
     }
 
-    mesh->tag_positions_changed();
+    mesh.tag_positions_changed();
 
     /* Set emission map.
      * Use 3 cell diagonals as margin (3 * 1.732 = 5.196). */
     int bounds_margin = int(ceil(5.196));
-    clamp_bounds_in_domain(fds, bb->min, bb->max, nullptr, nullptr, bounds_margin, dt);
+    clamp_bounds_in_domain(fds, bb.min, bb.max, nullptr, nullptr, bounds_margin, dt);
     bb_allocateData(bb, true, false);
 
     /* Setup loop bounds. */
     for (i = 0; i < 3; i++) {
-      min[i] = bb->min[i];
-      max[i] = bb->max[i];
-      res[i] = bb->res[i];
+      min[i] = bb.min[i];
+      max[i] = bb.max[i];
+      res[i] = bb.res[i];
     }
 
     /* Skip effector sampling loop if object has disabled effector. */
-    bool use_effector = fes->flags & FLUID_EFFECTOR_USE_EFFEC;
-    if (use_effector && mesh->faces_num > 0) {
-      const bke::bvh::Tree &tree_data = mesh->bvh_tris();
+    bool use_effector = fes.flags & FLUID_EFFECTOR_USE_EFFEC;
+    if (use_effector && mesh.faces_num > 0) {
+      const bke::bvh::Tree &tree_data = mesh.bvh_tris();
       ObstaclesFromDMData data{};
-      data.fes = fes;
+      data.fes = &fes;
       data.vert_positions = positions;
       data.corner_verts = corner_verts;
       data.corner_tris = corner_tris;
       data.tree = &tree_data;
-      data.bb = bb;
+      data.bb = &bb;
       data.has_velocity = has_velocity;
       data.vert_vel = vert_vel;
       data.min = min;
@@ -1093,34 +1095,34 @@ static void obstacles_from_mesh(Object *coll_ob,
       data.res = res;
 
       TaskParallelSettings settings;
-      BLI_parallel_range_settings_defaults(&settings);
+      BLI_parallel_range_settings_defaults(settings);
       settings.min_iter_per_thread = 2;
-      BLI_task_parallel_range(min[2], max[2], &data, obstacles_from_mesh_task_cb, &settings);
+      BLI_task_parallel_range(min[2], max[2], &data, obstacles_from_mesh_task_cb, settings);
     }
 
     if (vert_vel) {
       MEM_delete(vert_vel);
     }
-    BKE_id_free(nullptr, mesh);
+    BKE_id_free(nullptr, &mesh);
   }
 }
 
-static void ensure_obstaclefields(FluidDomainSettings *fds)
+static void ensure_obstaclefields(FluidDomainSettings &fds)
 {
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE) {
-    manta_ensure_obstacle(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE) {
+    manta_ensure_obstacle(*fds.fluid, fds.fmd);
   }
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_GUIDE) {
-    manta_ensure_guiding(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_GUIDE) {
+    manta_ensure_guiding(*fds.fluid, fds.fmd);
   }
-  manta_update_pointers(fds->fluid, fds->fmd, false);
+  manta_update_pointers(*fds.fluid, *fds.fmd, false);
 }
 
-static void update_obstacleflags(FluidDomainSettings *fds,
+static void update_obstacleflags(FluidDomainSettings &fds,
                                  Object **coll_ob_array,
                                  int coll_ob_array_len)
 {
-  eFluidDomain_ActiveFields active_fields = fds->active_fields;
+  eFluidDomain_ActiveFields active_fields = fds.active_fields;
   uint coll_index;
 
   /* First, remove all flags that we want to update. */
@@ -1130,7 +1132,7 @@ static void update_obstacleflags(FluidDomainSettings *fds,
 
   /* Monitor active fields based on flow settings */
   for (coll_index = 0; coll_index < coll_ob_array_len; coll_index++) {
-    Object *coll_ob = coll_ob_array[coll_index];
+    const Object &coll_ob = *coll_ob_array[coll_index];
     FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(coll_ob,
                                                                              eModifierType_Fluid);
 
@@ -1146,7 +1148,7 @@ static void update_obstacleflags(FluidDomainSettings *fds,
       }
       if (fes->flags & FLUID_EFFECTOR_NEEDS_UPDATE) {
         fes->flags &= ~FLUID_EFFECTOR_NEEDS_UPDATE;
-        fds->cache_flag |= FLUID_DOMAIN_OUTDATED_DATA;
+        fds.cache_flag |= FLUID_DOMAIN_OUTDATED_DATA;
       }
       if (fes->type == FLUID_EFFECTOR_TYPE_COLLISION) {
         active_fields |= FLUID_DOMAIN_ACTIVE_OBSTACLE;
@@ -1156,19 +1158,19 @@ static void update_obstacleflags(FluidDomainSettings *fds,
       }
     }
   }
-  fds->active_fields = active_fields;
+  fds.active_fields = active_fields;
 }
 
-static bool escape_effectorobject(Object *flowobj,
-                                  FluidDomainSettings *fds,
-                                  FluidEffectorSettings * /*fes*/,
+static bool escape_effectorobject(const Object &flowobj,
+                                  const FluidDomainSettings &fds,
+                                  const FluidEffectorSettings & /*fes*/,
                                   int frame)
 {
   bool is_static = is_static_object(flowobj);
 
-  bool is_resume = (fds->cache_frame_pause_data == frame);
-  bool is_adaptive = (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
-  bool is_first_frame = (frame == fds->cache_frame_start);
+  bool is_resume = (fds.cache_frame_pause_data == frame);
+  bool is_adaptive = (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
+  bool is_first_frame = (frame == fds.cache_frame_start);
 
   /* Cannot use static mode with adaptive domain.
    * The adaptive domain might expand and only later discover the static object. */
@@ -1189,15 +1191,15 @@ static void compute_obstaclesemission(Scene *scene,
                                       Object **effecobjs,
                                       int frame,
                                       float frame_length,
-                                      FluidDomainSettings *fds,
+                                      const FluidDomainSettings &fds,
                                       uint numeffecobjs,
                                       float time_per_frame)
 {
-  bool is_first_frame = (frame == fds->cache_frame_start);
+  bool is_first_frame = (frame == fds.cache_frame_start);
 
   /* Prepare effector maps. */
   for (int effec_index = 0; effec_index < numeffecobjs; effec_index++) {
-    Object *effecobj = effecobjs[effec_index];
+    Object &effecobj = *effecobjs[effec_index];
     FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(effecobj,
                                                                              eModifierType_Fluid);
 
@@ -1208,9 +1210,9 @@ static void compute_obstaclesemission(Scene *scene,
 
     /* Check for initialized effector object. */
     if ((fmd2->type & MOD_FLUID_TYPE_EFFEC) && fmd2->effector) {
-      FluidEffectorSettings *fes = fmd2->effector;
-      int subframes = fes->subframes;
-      FluidObjectBB *bb = &bb_maps[effec_index];
+      FluidEffectorSettings &fes = *fmd2->effector;
+      int subframes = fes.subframes;
+      FluidObjectBB &bb = bb_maps[effec_index];
 
       /* Optimization: Skip this object under certain conditions. */
       if (escape_effectorobject(effecobj, fds, fes, frame)) {
@@ -1267,11 +1269,11 @@ static void compute_obstaclesemission(Scene *scene,
                                             effecobj,
                                             true,
                                             OBJECT_MODIFIER_UPDATE_SUBFRAME_RECURSION_DEFAULT,
-                                            BKE_scene_ctime_get(scene),
+                                            BKE_scene_ctime_get(*scene),
                                             eModifierType_Fluid);
 
         if (subframes) {
-          obstacles_from_mesh(effecobj, fds, fes, &bb_temp, subframe_dt);
+          obstacles_from_mesh(effecobj, fds, fes, bb_temp, subframe_dt);
         }
         else {
           obstacles_from_mesh(effecobj, fds, fes, bb, subframe_dt);
@@ -1281,8 +1283,8 @@ static void compute_obstaclesemission(Scene *scene,
          * the temp map with the original emission map. */
         if (subframes) {
           /* Combine emission maps. */
-          bb_combineMaps(bb, &bb_temp, 0, 0.0f);
-          bb_freeData(&bb_temp);
+          bb_combineMaps(bb, bb_temp, 0, 0.0f);
+          bb_freeData(bb_temp);
         }
       }
     }
@@ -1291,8 +1293,8 @@ static void compute_obstaclesemission(Scene *scene,
 
 static void update_obstacles(Depsgraph *depsgraph,
                              Scene *scene,
-                             Object *ob,
-                             FluidDomainSettings *fds,
+                             const Object *ob,
+                             FluidDomainSettings &fds,
                              float time_per_frame,
                              float frame_length,
                              int frame,
@@ -1301,11 +1303,11 @@ static void update_obstacles(Depsgraph *depsgraph,
   FluidObjectBB *bb_maps = nullptr;
   Object **effecobjs = nullptr;
   uint numeffecobjs = 0;
-  bool is_resume = (fds->cache_frame_pause_data == frame);
-  bool is_first_frame = (frame == fds->cache_frame_start);
+  bool is_resume = (fds.cache_frame_pause_data == frame);
+  bool is_first_frame = (frame == fds.cache_frame_start);
 
   effecobjs = BKE_collision_objects_create(
-      depsgraph, ob, fds->effector_group, &numeffecobjs, eModifierType_Fluid);
+      depsgraph, ob, fds.effector_group, numeffecobjs, eModifierType_Fluid);
 
   /* Update all effector related flags and ensure that corresponding grids get initialized. */
   update_obstacleflags(fds, effecobjs, numeffecobjs);
@@ -1326,23 +1328,23 @@ static void update_obstacles(Depsgraph *depsgraph,
                             numeffecobjs,
                             time_per_frame);
 
-  float *vel_x = manta_get_ob_velocity_x(fds->fluid);
-  float *vel_y = manta_get_ob_velocity_y(fds->fluid);
-  float *vel_z = manta_get_ob_velocity_z(fds->fluid);
-  float *vel_x_guide = manta_get_guide_velocity_x(fds->fluid);
-  float *vel_y_guide = manta_get_guide_velocity_y(fds->fluid);
-  float *vel_z_guide = manta_get_guide_velocity_z(fds->fluid);
-  float *phi_obs_in = manta_get_phiobs_in(fds->fluid);
-  float *phi_obsstatic_in = manta_get_phiobsstatic_in(fds->fluid);
-  float *phi_guide_in = manta_get_phiguide_in(fds->fluid);
-  float *num_obstacles = manta_get_num_obstacle(fds->fluid);
-  float *num_guides = manta_get_num_guide(fds->fluid);
+  float *vel_x = manta_get_ob_velocity_x(*fds.fluid);
+  float *vel_y = manta_get_ob_velocity_y(*fds.fluid);
+  float *vel_z = manta_get_ob_velocity_z(*fds.fluid);
+  float *vel_x_guide = manta_get_guide_velocity_x(*fds.fluid);
+  float *vel_y_guide = manta_get_guide_velocity_y(*fds.fluid);
+  float *vel_z_guide = manta_get_guide_velocity_z(*fds.fluid);
+  float *phi_obs_in = manta_get_phiobs_in(*fds.fluid);
+  float *phi_obsstatic_in = manta_get_phiobsstatic_in(*fds.fluid);
+  float *phi_guide_in = manta_get_phiguide_in(*fds.fluid);
+  float *num_obstacles = manta_get_num_obstacle(*fds.fluid);
+  float *num_guides = manta_get_num_guide(*fds.fluid);
   uint z;
 
-  bool use_adaptivedomain = (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
+  bool use_adaptivedomain = (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
 
   /* Grid reset before writing again. */
-  for (z = 0; z < fds->res[0] * fds->res[1] * fds->res[2]; z++) {
+  for (z = 0; z < fds.res[0] * fds.res[1] * fds.res[2]; z++) {
 
     /* Use big value that's not inf to initialize levelset grids. */
     if (phi_obs_in) {
@@ -1376,9 +1378,9 @@ static void update_obstacles(Depsgraph *depsgraph,
 
   /* Prepare grids from effector objects. */
   for (int effec_index = 0; effec_index < numeffecobjs; effec_index++) {
-    Object *effecobj = effecobjs[effec_index];
-    FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(effecobj,
-                                                                             eModifierType_Fluid);
+    const Object &effecobj = *effecobjs[effec_index];
+    const FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(
+        effecobj, eModifierType_Fluid);
 
     /* Sanity check. */
     if (!fmd2) {
@@ -1392,44 +1394,44 @@ static void update_obstacles(Depsgraph *depsgraph,
 
     /* Check for initialized effector object. */
     if ((fmd2->type & MOD_FLUID_TYPE_EFFEC) && fmd2->effector) {
-      FluidEffectorSettings *fes = fmd2->effector;
+      const FluidEffectorSettings &fes = *fmd2->effector;
 
       /* Optimization: Skip effector objects with disabled effec flag. */
-      if ((fes->flags & FLUID_EFFECTOR_USE_EFFEC) == 0) {
+      if ((fes.flags & FLUID_EFFECTOR_USE_EFFEC) == 0) {
         continue;
       }
 
-      FluidObjectBB *bb = &bb_maps[effec_index];
-      float *velocity_map = bb->velocity;
-      float *numobjs_map = bb->numobjs;
-      float *distance_map = bb->distances;
+      const FluidObjectBB &bb = bb_maps[effec_index];
+      const float *velocity_map = bb.velocity;
+      const float *numobjs_map = bb.numobjs;
+      const float *distance_map = bb.distances;
 
       int gx, gy, gz, ex, ey, ez, dx, dy, dz;
       size_t e_index, d_index;
 
       /* Loop through every emission map cell. */
-      for (gx = bb->min[0]; gx < bb->max[0]; gx++) {
-        for (gy = bb->min[1]; gy < bb->max[1]; gy++) {
-          for (gz = bb->min[2]; gz < bb->max[2]; gz++) {
+      for (gx = bb.min[0]; gx < bb.max[0]; gx++) {
+        for (gy = bb.min[1]; gy < bb.max[1]; gy++) {
+          for (gz = bb.min[2]; gz < bb.max[2]; gz++) {
             /* Compute emission map index. */
-            ex = gx - bb->min[0];
-            ey = gy - bb->min[1];
-            ez = gz - bb->min[2];
-            e_index = manta_get_index(ex, bb->res[0], ey, bb->res[1], ez);
+            ex = gx - bb.min[0];
+            ey = gy - bb.min[1];
+            ez = gz - bb.min[2];
+            e_index = manta_get_index(ex, bb.res[0], ey, bb.res[1], ez);
 
             /* Get domain index. */
-            dx = gx - fds->res_min[0];
-            dy = gy - fds->res_min[1];
-            dz = gz - fds->res_min[2];
-            d_index = manta_get_index(dx, fds->res[0], dy, fds->res[1], dz);
+            dx = gx - fds.res_min[0];
+            dy = gy - fds.res_min[1];
+            dz = gz - fds.res_min[2];
+            d_index = manta_get_index(dx, fds.res[0], dy, fds.res[1], dz);
             /* Make sure emission cell is inside the new domain boundary. */
-            if (dx < 0 || dy < 0 || dz < 0 || dx >= fds->res[0] || dy >= fds->res[1] ||
-                dz >= fds->res[2])
+            if (dx < 0 || dy < 0 || dz < 0 || dx >= fds.res[0] || dy >= fds.res[1] ||
+                dz >= fds.res[2])
             {
               continue;
             }
 
-            if (fes->type == FLUID_EFFECTOR_TYPE_COLLISION) {
+            if (fes.type == FLUID_EFFECTOR_TYPE_COLLISION) {
               float *levelset = ((is_first_frame || is_resume) && is_static) ? phi_obsstatic_in :
                                                                                phi_obs_in;
               apply_effector_fields(fes,
@@ -1443,7 +1445,7 @@ static void update_obstacles(Depsgraph *depsgraph,
                                     vel_y,
                                     vel_z);
             }
-            if (fes->type == FLUID_EFFECTOR_TYPE_GUIDE) {
+            if (fes.type == FLUID_EFFECTOR_TYPE_GUIDE) {
               apply_effector_fields(fes,
                                     d_index,
                                     distance_map[e_index],
@@ -1488,43 +1490,43 @@ struct EmitFromParticlesData {
 
 static void emit_from_particles_task_cb(void *__restrict userdata,
                                         const int z,
-                                        const TaskParallelTLS *__restrict /*tls*/)
+                                        const TaskParallelTLS & /*tls*/)
 {
-  EmitFromParticlesData *data = static_cast<EmitFromParticlesData *>(userdata);
-  FluidFlowSettings *ffs = data->ffs;
-  FluidObjectBB *bb = data->bb;
+  EmitFromParticlesData &data = *static_cast<EmitFromParticlesData *>(userdata);
+  const FluidFlowSettings *ffs = data.ffs;
+  FluidObjectBB *bb = data.bb;
 
-  for (int x = data->min[0]; x < data->max[0]; x++) {
-    for (int y = data->min[1]; y < data->max[1]; y++) {
+  for (int x = data.min[0]; x < data.max[0]; x++) {
+    for (int y = data.min[1]; y < data.max[1]; y++) {
       const int index = manta_get_index(
           x - bb->min[0], bb->res[0], y - bb->min[1], bb->res[1], z - bb->min[2]);
       const float ray_start[3] = {float(x) + 0.5f, float(y) + 0.5f, float(z) + 0.5f};
 
       /* Find particle distance from the kdtree. */
-      const float range = data->solid + data->smooth;
+      const float range = data.solid + data.smooth;
       float nearest_dist_sq;
-      const int nearest_index = data->tree->find_nearest(
+      const int nearest_index = data.tree->find_nearest(
           ray_start, std::numeric_limits<float>::max(), &nearest_dist_sq);
       const float nearest_dist = std::sqrt(nearest_dist_sq);
 
       if (nearest_dist < range) {
-        bb->influence[index] = (nearest_dist < data->solid) ?
+        bb->influence[index] = (nearest_dist < data.solid) ?
                                    1.0f :
-                                   (1.0f - (nearest_dist - data->solid) / data->smooth);
+                                   (1.0f - (nearest_dist - data.solid) / data.smooth);
         /* Uses particle velocity as initial velocity for smoke. */
         if (ffs->flags & FLUID_FLOW_INITVELOCITY && (ffs->psys->part->phystype != PART_PHYS_NO)) {
           madd_v3_v3fl(
-              &bb->velocity[index * 3], &data->particle_vel[nearest_index * 3], ffs->vel_multi);
+              &bb->velocity[index * 3], &data.particle_vel[nearest_index * 3], ffs->vel_multi);
         }
       }
     }
   }
 }
 
-static void emit_from_particles(Object *flow_ob,
-                                FluidDomainSettings *fds,
+static void emit_from_particles(Object &flow_ob,
+                                const FluidDomainSettings &fds,
                                 FluidFlowSettings *ffs,
-                                FluidObjectBB *bb,
+                                FluidObjectBB &bb,
                                 Depsgraph *depsgraph,
                                 Scene *scene,
                                 float dt)
@@ -1533,10 +1535,10 @@ static void emit_from_particles(Object *flow_ob,
   if (ffs && ffs->psys && ffs->psys->part && ELEM(ffs->psys->part->type, PART_EMITTER, PART_FLUID))
   {
     ParticleSimulationData sim;
-    ParticleSystem *psys = ffs->psys;
+    ParticleSystem &psys = *ffs->psys;
     float *particle_pos;
     float *particle_vel;
-    int totpart = psys->totpart, totchild;
+    int totpart = psys.totpart, totchild;
     int p = 0;
     int valid_particles = 0;
     int bounds_margin = 1;
@@ -1547,18 +1549,18 @@ static void emit_from_particles(Object *flow_ob,
 
     sim.depsgraph = depsgraph;
     sim.scene = scene;
-    sim.ob = flow_ob;
-    sim.psys = psys;
+    sim.ob = &flow_ob;
+    sim.psys = &psys;
 
-    psys_sim_data_init(&sim);
+    psys_sim_data_init(sim);
 
     /* initialize particle cache */
-    if (psys->part->type == PART_HAIR) {
+    if (psys.part->type == PART_HAIR) {
       /* TODO: PART_HAIR not supported whatsoever. */
       totchild = 0;
     }
     else {
-      totchild = psys->totchild * psys->part->disp / 100;
+      totchild = psys.totchild * psys.part->disp / 100;
     }
 
     particle_pos = MEM_new_array_zeroed<float>(3 * size_t(totpart + totchild),
@@ -1576,22 +1578,22 @@ static void emit_from_particles(Object *flow_ob,
       ParticleKey state;
       float *pos, *vel;
       if (p < totpart) {
-        if (psys->particles[p].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
+        if (psys.particles[p].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
           continue;
         }
       }
       else {
         /* handle child particle */
-        ChildParticle *cpa = &psys->child[p - totpart];
-        if (psys->particles[cpa->parent].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
+        const ChildParticle &cpa = psys.child[p - totpart];
+        if (psys.particles[cpa.parent].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
           continue;
         }
       }
 
       /* `DEG_get_ctime(depsgraph)` does not give sub-frame time. */
-      state.time = BKE_scene_ctime_get(scene);
+      state.time = BKE_scene_ctime_get(*scene);
 
-      if (psys_get_particle_state(&sim, p, &state, false) == 0) {
+      if (psys_get_particle_state(sim, p, state, false) == 0) {
         continue;
       }
 
@@ -1603,7 +1605,7 @@ static void emit_from_particles(Object *flow_ob,
       /* velocity */
       vel = &particle_vel[valid_particles * 3];
       copy_v3_v3(vel, state.vel);
-      mul_mat3_m4_v3(fds->imat, &particle_vel[valid_particles * 3]);
+      mul_mat3_m4_v3(fds.imat, &particle_vel[valid_particles * 3]);
 
       /* calculate emission map bounds */
       bb_boundInsert(bb, pos);
@@ -1611,7 +1613,7 @@ static void emit_from_particles(Object *flow_ob,
     }
 
     /* set emission map */
-    clamp_bounds_in_domain(fds, bb->min, bb->max, nullptr, nullptr, bounds_margin, dt);
+    clamp_bounds_in_domain(fds, bb.min, bb.max, nullptr, nullptr, bounds_margin, dt);
     bb_allocateData(bb, ffs->flags & FLUID_FLOW_INITVELOCITY, true);
 
     if (!(ffs->flags & FLUID_FLOW_USE_PART_SIZE)) {
@@ -1622,12 +1624,12 @@ static void emit_from_particles(Object *flow_ob,
         int badcell = 0;
 
         /* 1. get corresponding cell */
-        cell[0] = floor(particle_pos[p * 3]) - bb->min[0];
-        cell[1] = floor(particle_pos[p * 3 + 1]) - bb->min[1];
-        cell[2] = floor(particle_pos[p * 3 + 2]) - bb->min[2];
+        cell[0] = floor(particle_pos[p * 3]) - bb.min[0];
+        cell[1] = floor(particle_pos[p * 3 + 1]) - bb.min[1];
+        cell[2] = floor(particle_pos[p * 3 + 2]) - bb.min[2];
         /* check if cell is valid (in the domain boundary) */
         for (i = 0; i < 3; i++) {
-          if ((cell[i] > bb->res[i] - 1) || (cell[i] < 0)) {
+          if ((cell[i] > bb.res[i] - 1) || (cell[i] < 0)) {
             badcell = 1;
             break;
           }
@@ -1636,12 +1638,12 @@ static void emit_from_particles(Object *flow_ob,
           continue;
         }
         /* get cell index */
-        index = manta_get_index(cell[0], bb->res[0], cell[1], bb->res[1], cell[2]);
+        index = manta_get_index(cell[0], bb.res[0], cell[1], bb.res[1], cell[2]);
         /* Add influence to emission map */
-        bb->influence[index] = 1.0f;
+        bb.influence[index] = 1.0f;
         /* Uses particle velocity as initial velocity for smoke */
-        if (ffs->flags & FLUID_FLOW_INITVELOCITY && (psys->part->phystype != PART_PHYS_NO)) {
-          madd_v3_v3fl(&bb->velocity[index * 3], &particle_vel[p * 3], ffs->vel_multi);
+        if (ffs->flags & FLUID_FLOW_INITVELOCITY && (psys.part->phystype != PART_PHYS_NO)) {
+          madd_v3_v3fl(&bb.velocity[index * 3], &particle_vel[p * 3], ffs->vel_multi);
         }
       } /* particles loop */
     }
@@ -1650,9 +1652,9 @@ static void emit_from_particles(Object *flow_ob,
 
       /* setup loop bounds */
       for (int i = 0; i < 3; i++) {
-        min[i] = bb->min[i];
-        max[i] = bb->max[i];
-        res[i] = bb->res[i];
+        min[i] = bb.min[i];
+        max[i] = bb.max[i];
+        res[i] = bb.res[i];
       }
 
       const KDTree<float3> tree(
@@ -1661,7 +1663,7 @@ static void emit_from_particles(Object *flow_ob,
       EmitFromParticlesData data{};
       data.ffs = ffs;
       data.tree = &tree;
-      data.bb = bb;
+      data.bb = &bb;
       data.particle_vel = particle_vel;
       data.min = min;
       data.max = max;
@@ -1670,9 +1672,9 @@ static void emit_from_particles(Object *flow_ob,
       data.smooth = smooth;
 
       TaskParallelSettings settings;
-      BLI_parallel_range_settings_defaults(&settings);
+      BLI_parallel_range_settings_defaults(settings);
       settings.min_iter_per_thread = 2;
-      BLI_task_parallel_range(min[2], max[2], &data, emit_from_particles_task_cb, &settings);
+      BLI_task_parallel_range(min[2], max[2], &data, emit_from_particles_task_cb, settings);
     }
 
     /* free data */
@@ -1683,7 +1685,7 @@ static void emit_from_particles(Object *flow_ob,
       MEM_delete(particle_vel);
     }
 
-    psys_sim_data_free(&sim);
+    psys_sim_data_free(sim);
   }
 }
 
@@ -1776,7 +1778,7 @@ static void update_distances(int index,
   CLAMP(distance_map[index], -PHI_MAX, PHI_MAX);
 }
 
-static void sample_mesh(FluidFlowSettings *ffs,
+static void sample_mesh(FluidFlowSettings &ffs,
                         Span<float3> vert_positions,
                         const Span<float3> vert_normals,
                         const int *corner_verts,
@@ -1808,7 +1810,7 @@ static void sample_mesh(FluidFlowSettings *ffs,
   const float surface_distance = 1.732;
 
   bool is_gas_flow = ELEM(
-      ffs->type, FLUID_FLOW_TYPE_SMOKE, FLUID_FLOW_TYPE_FIRE, FLUID_FLOW_TYPE_SMOKEFIRE);
+      ffs.type, FLUID_FLOW_TYPE_SMOKE, FLUID_FLOW_TYPE_FIRE, FLUID_FLOW_TYPE_SMOKEFIRE);
 
   /* Emission strength for gases will be computed below.
    * For liquids it's not needed. Just set to non zero value
@@ -1816,7 +1818,7 @@ static void sample_mesh(FluidFlowSettings *ffs,
   float emission_strength = (is_gas_flow) ? 0.0f : 1.0f;
 
   /* Emission inside the flow object. */
-  if (is_gas_flow && ffs->volume_density) {
+  if (is_gas_flow && ffs.volume_density) {
     const bke::bvh::Ray ray(ray_start, ray_dir, PHI_MAX);
     if (const std::optional<bke::bvh::RayHit> hit = tree.ray_intersect(ray)) {
       const float dot = math::dot(float3(ray_dir), math::normalize(hit->normal));
@@ -1828,7 +1830,7 @@ static void sample_mesh(FluidFlowSettings *ffs,
         const bke::bvh::Ray opposite_ray(ray_start, ray_dir, PHI_MAX);
         const std::optional<bke::bvh::RayHit> hit_opposite = tree.ray_intersect(opposite_ray);
         if (hit_opposite) {
-          volume_factor = ffs->volume_density;
+          volume_factor = ffs.volume_density;
         }
       }
     }
@@ -1852,9 +1854,9 @@ static void sample_mesh(FluidFlowSettings *ffs,
     /* Compute emission strength for smoke flow. */
     if (is_gas_flow) {
       /* Emission from surface is based on UI configurable distance value. */
-      if (ffs->surface_distance) {
+      if (ffs.surface_distance) {
         emission_strength = math::distance(nearest->position, float3(ray_start)) /
-                            ffs->surface_distance;
+                            ffs.surface_distance;
         CLAMP(emission_strength, 0.0f, 1.0f);
         emission_strength = pow(1.0f - emission_strength, 0.5f);
       }
@@ -1871,15 +1873,14 @@ static void sample_mesh(FluidFlowSettings *ffs,
       }
 
       /* Apply emission texture. */
-      if ((ffs->flags & FLUID_FLOW_TEXTUREEMIT) && ffs->noise_texture) {
+      if ((ffs.flags & FLUID_FLOW_TEXTUREEMIT) && ffs.noise_texture) {
         float tex_co[3] = {0};
         TexResult texres;
 
-        if (ffs->texture_type == FLUID_FLOW_TEXTURE_MAP_AUTO) {
-          tex_co[0] = ((x - flow_center[0]) / base_res[0]) / ffs->texture_size;
-          tex_co[1] = ((y - flow_center[1]) / base_res[1]) / ffs->texture_size;
-          tex_co[2] = ((z - flow_center[2]) / base_res[2] - ffs->texture_offset) /
-                      ffs->texture_size;
+        if (ffs.texture_type == FLUID_FLOW_TEXTURE_MAP_AUTO) {
+          tex_co[0] = ((x - flow_center[0]) / base_res[0]) / ffs.texture_size;
+          tex_co[1] = ((y - flow_center[1]) / base_res[1]) / ffs.texture_size;
+          tex_co[2] = ((z - flow_center[2]) / base_res[2] - ffs.texture_offset) / ffs.texture_size;
         }
         else if (!uv_map.is_empty()) {
           const float *uv[3];
@@ -1892,35 +1893,35 @@ static void sample_mesh(FluidFlowSettings *ffs,
           /* Map texture coord between -1.0f and 1.0f. */
           tex_co[0] = tex_co[0] * 2.0f - 1.0f;
           tex_co[1] = tex_co[1] * 2.0f - 1.0f;
-          tex_co[2] = ffs->texture_offset;
+          tex_co[2] = ffs.texture_offset;
         }
-        BKE_texture_get_value(ffs->noise_texture, tex_co, &texres, false);
+        BKE_texture_get_value(ffs.noise_texture, tex_co, texres, false);
         emission_strength *= texres.tin;
       }
     }
 
     /* Initial velocity of flow object. Only compute velocity if emission is present. */
-    if (ffs->flags & FLUID_FLOW_INITVELOCITY && velocity_map && emission_strength != 0.0) {
+    if (ffs.flags & FLUID_FLOW_INITVELOCITY && velocity_map && emission_strength != 0.0) {
       /* Apply normal directional velocity. */
-      if (ffs->vel_normal) {
+      if (ffs.vel_normal) {
         /* Interpolate vertex normal vectors to get nearest point normal. */
         interp_v3_v3v3v3(
             hit_normal, vert_normals[v1], vert_normals[v2], vert_normals[v3], weights);
         normalize_v3(hit_normal);
 
         /* Apply normal directional velocity. */
-        velocity_map[index * 3] += hit_normal[0] * ffs->vel_normal;
-        velocity_map[index * 3 + 1] += hit_normal[1] * ffs->vel_normal;
-        velocity_map[index * 3 + 2] += hit_normal[2] * ffs->vel_normal;
+        velocity_map[index * 3] += hit_normal[0] * ffs.vel_normal;
+        velocity_map[index * 3 + 1] += hit_normal[1] * ffs.vel_normal;
+        velocity_map[index * 3 + 2] += hit_normal[2] * ffs.vel_normal;
       }
       /* Apply object velocity. */
-      if (has_velocity && ffs->vel_multi) {
+      if (has_velocity && ffs.vel_multi) {
         float hit_vel[3];
         interp_v3_v3v3v3(
             hit_vel, &vert_vel[v1 * 3], &vert_vel[v2 * 3], &vert_vel[v3 * 3], weights);
-        velocity_map[index * 3] += hit_vel[0] * ffs->vel_multi;
-        velocity_map[index * 3 + 1] += hit_vel[1] * ffs->vel_multi;
-        velocity_map[index * 3 + 2] += hit_vel[2] * ffs->vel_multi;
+        velocity_map[index * 3] += hit_vel[0] * ffs.vel_multi;
+        velocity_map[index * 3 + 1] += hit_vel[1] * ffs.vel_multi;
+        velocity_map[index * 3 + 2] += hit_vel[2] * ffs.vel_multi;
 #  ifdef DEBUG_PRINT
         /* Debugging: Print flow object velocities. */
         printf("adding flow object vel: [%f, %f, %f]\n", hit_vel[0], hit_vel[1], hit_vel[2]);
@@ -1928,11 +1929,11 @@ static void sample_mesh(FluidFlowSettings *ffs,
       }
       /* Convert XYZ velocities flow settings from world to grid space. */
       float convert_vel[3];
-      copy_v3_v3(convert_vel, ffs->vel_coord);
+      copy_v3_v3(convert_vel, ffs.vel_coord);
       float time_mult = 1.0 / (25.0f * DT_DEFAULT);
       float size_mult = std::max({base_res[0], base_res[1], base_res[2]}) /
                         std::max({global_size[0], global_size[1], global_size[2]});
-      mul_v3_v3fl(convert_vel, ffs->vel_coord, size_mult * time_mult);
+      mul_v3_v3fl(convert_vel, ffs.vel_coord, size_mult * time_mult);
 
       velocity_map[index * 3] += convert_vel[0];
       velocity_map[index * 3 + 1] += convert_vel[1];
@@ -1973,38 +1974,38 @@ struct EmitFromDMData {
 
 static void emit_from_mesh_task_cb(void *__restrict userdata,
                                    const int z,
-                                   const TaskParallelTLS *__restrict /*tls*/)
+                                   const TaskParallelTLS & /*tls*/)
 {
-  EmitFromDMData *data = static_cast<EmitFromDMData *>(userdata);
-  FluidObjectBB *bb = data->bb;
+  EmitFromDMData &data = *static_cast<EmitFromDMData *>(userdata);
+  FluidObjectBB *bb = data.bb;
 
-  for (int x = data->min[0]; x < data->max[0]; x++) {
-    for (int y = data->min[1]; y < data->max[1]; y++) {
+  for (int x = data.min[0]; x < data.max[0]; x++) {
+    for (int y = data.min[1]; y < data.max[1]; y++) {
       const int index = manta_get_index(
           x - bb->min[0], bb->res[0], y - bb->min[1], bb->res[1], z - bb->min[2]);
       const float ray_start[3] = {float(x) + 0.5f, float(y) + 0.5f, float(z) + 0.5f};
 
       /* Compute emission only for flow objects that produce fluid (i.e. skip outflow objects).
        * Result in bb->influence. Also computes initial velocities. Result in bb->velocity. */
-      if (ELEM(data->ffs->behavior, FLUID_FLOW_BEHAVIOR_GEOMETRY, FLUID_FLOW_BEHAVIOR_INFLOW)) {
-        sample_mesh(data->ffs,
-                    data->vert_positions,
-                    data->vert_normals,
-                    data->corner_verts.data(),
-                    data->corner_tris.data(),
-                    data->uv_map,
+      if (ELEM(data.ffs->behavior, FLUID_FLOW_BEHAVIOR_GEOMETRY, FLUID_FLOW_BEHAVIOR_INFLOW)) {
+        sample_mesh(*data.ffs,
+                    data.vert_positions,
+                    data.vert_normals,
+                    data.corner_verts.data(),
+                    data.corner_tris.data(),
+                    data.uv_map,
                     bb->influence,
                     bb->velocity,
                     index,
-                    data->fds->base_res,
-                    data->fds->global_size,
-                    data->flow_center,
-                    *data->tree,
+                    data.fds->base_res,
+                    data.fds->global_size,
+                    data.flow_center,
+                    *data.tree,
                     ray_start,
-                    data->vert_vel,
-                    data->has_velocity,
-                    data->defgrp_index,
-                    data->dvert,
+                    data.vert_vel,
+                    data.has_velocity,
+                    data.defgrp_index,
+                    data.dvert,
                     float(x),
                     float(y),
                     float(z));
@@ -2013,49 +2014,52 @@ static void emit_from_mesh_task_cb(void *__restrict userdata,
       /* Calculate levelset values from meshes. Result in bb->distances. */
       update_distances(index,
                        bb->distances,
-                       *data->tree,
+                       *data.tree,
                        ray_start,
-                       data->ffs->surface_distance,
-                       data->ffs->flags & FLUID_FLOW_USE_PLANE_INIT);
+                       data.ffs->surface_distance,
+                       data.ffs->flags & FLUID_FLOW_USE_PLANE_INIT);
     }
   }
 }
 
-static void emit_from_mesh(
-    Object *flow_ob, FluidDomainSettings *fds, FluidFlowSettings *ffs, FluidObjectBB *bb, float dt)
+static void emit_from_mesh(const Object &flow_ob,
+                           FluidDomainSettings &fds,
+                           FluidFlowSettings &ffs,
+                           FluidObjectBB &bb,
+                           float dt)
 {
-  if (ffs->mesh) {
+  if (ffs.mesh) {
     int i;
 
     float *vert_vel = nullptr;
     bool has_velocity = false;
 
-    int defgrp_index = ffs->vgroup_density - 1;
+    int defgrp_index = ffs.vgroup_density - 1;
     float flow_center[3] = {0};
     int min[3], max[3], res[3];
 
     /* Copy mesh for thread safety as we modify it.
      * Main issue is its VertArray being modified, then replaced and freed. */
-    Mesh *mesh = BKE_mesh_copy_for_eval(*ffs->mesh);
-    MutableSpan<float3> positions = mesh->vert_positions_for_write();
+    Mesh &mesh = *BKE_mesh_copy_for_eval(*ffs.mesh);
+    MutableSpan<float3> positions = mesh.vert_positions_for_write();
 
-    const Span<int> corner_verts = mesh->corner_verts();
-    const Span<int3> corner_tris = mesh->corner_tris();
-    const int numverts = mesh->verts_num;
-    const MDeformVert *dvert = mesh->deform_verts().data();
-    const bke::AttributeAccessor attributes = mesh->attributes();
-    const VArraySpan uv_map = *attributes.lookup<float2>(ffs->uvlayer_name,
+    const Span<int> corner_verts = mesh.corner_verts();
+    const Span<int3> corner_tris = mesh.corner_tris();
+    const int numverts = mesh.verts_num;
+    const MDeformVert *dvert = mesh.deform_verts().data();
+    const bke::AttributeAccessor attributes = mesh.attributes();
+    const VArraySpan uv_map = *attributes.lookup<float2>(ffs.uvlayer_name,
                                                          bke::AttrDomain::Corner);
 
-    if (ffs->flags & FLUID_FLOW_INITVELOCITY) {
+    if (ffs.flags & FLUID_FLOW_INITVELOCITY) {
       vert_vel = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_flow_velocity");
 
-      if (ffs->numverts != numverts || !ffs->verts_old) {
-        if (ffs->verts_old) {
-          MEM_delete(ffs->verts_old);
+      if (ffs.numverts != numverts || !ffs.verts_old) {
+        if (ffs.verts_old) {
+          MEM_delete(ffs.verts_old);
         }
-        ffs->verts_old = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_flow_verts_old");
-        ffs->numverts = numverts;
+        ffs.verts_old = MEM_new_array_zeroed<float>(3 * size_t(numverts), "manta_flow_verts_old");
+        ffs.numverts = numverts;
       }
       else {
         has_velocity = true;
@@ -2066,57 +2070,57 @@ static void emit_from_mesh(
      * This is valid because the mesh is copied above. */
     for (i = 0; i < numverts; i++) {
       /* Vertex position. */
-      mul_m4_v3(flow_ob->object_to_world().ptr(), positions[i]);
+      mul_m4_v3(flow_ob.object_to_world().ptr(), positions[i]);
       manta_pos_to_cell(fds, positions[i]);
 
       /* Vertex velocity. */
-      if (ffs->flags & FLUID_FLOW_INITVELOCITY) {
+      if (ffs.flags & FLUID_FLOW_INITVELOCITY) {
         float co[3];
-        add_v3fl_v3fl_v3i(co, positions[i], fds->shift);
+        add_v3fl_v3fl_v3i(co, positions[i], fds.shift);
         if (has_velocity) {
-          sub_v3_v3v3(&vert_vel[i * 3], co, &ffs->verts_old[i * 3]);
+          sub_v3_v3v3(&vert_vel[i * 3], co, &ffs.verts_old[i * 3]);
           mul_v3_fl(&vert_vel[i * 3], 1.0 / dt);
         }
-        copy_v3_v3(&ffs->verts_old[i * 3], co);
+        copy_v3_v3(&ffs.verts_old[i * 3], co);
       }
 
       /* Calculate emission map bounds. */
       bb_boundInsert(bb, positions[i]);
     }
-    mesh->tag_positions_changed();
-    mul_m4_v3(flow_ob->object_to_world().ptr(), flow_center);
+    mesh.tag_positions_changed();
+    mul_m4_v3(flow_ob.object_to_world().ptr(), flow_center);
     manta_pos_to_cell(fds, flow_center);
 
     /* Set emission map.
      * Use 3 cell diagonals as margin (3 * 1.732 = 5.196). */
     int bounds_margin = int(ceil(5.196));
-    clamp_bounds_in_domain(fds, bb->min, bb->max, nullptr, nullptr, bounds_margin, dt);
-    bb_allocateData(bb, ffs->flags & FLUID_FLOW_INITVELOCITY, true);
+    clamp_bounds_in_domain(fds, bb.min, bb.max, nullptr, nullptr, bounds_margin, dt);
+    bb_allocateData(bb, ffs.flags & FLUID_FLOW_INITVELOCITY, true);
 
     /* Setup loop bounds. */
     for (i = 0; i < 3; i++) {
-      min[i] = bb->min[i];
-      max[i] = bb->max[i];
-      res[i] = bb->res[i];
+      min[i] = bb.min[i];
+      max[i] = bb.max[i];
+      res[i] = bb.res[i];
     }
 
     /* Skip flow sampling loop if object has disabled flow. */
-    bool use_flow = ffs->flags & FLUID_FLOW_USE_INFLOW;
-    if (use_flow && mesh->faces_num > 0) {
-      const bke::bvh::Tree &tree_data = mesh->bvh_tris();
+    bool use_flow = ffs.flags & FLUID_FLOW_USE_INFLOW;
+    if (use_flow && mesh.faces_num > 0) {
+      const bke::bvh::Tree &tree_data = mesh.bvh_tris();
 
       EmitFromDMData data{};
-      data.fds = fds;
-      data.ffs = ffs;
+      data.fds = &fds;
+      data.ffs = &ffs;
       data.vert_positions = positions;
-      data.vert_normals = mesh->vert_normals();
+      data.vert_normals = mesh.vert_normals();
       data.corner_verts = corner_verts;
       data.corner_tris = corner_tris;
       data.uv_map = uv_map;
       data.dvert = dvert;
       data.defgrp_index = defgrp_index;
       data.tree = &tree_data;
-      data.bb = bb;
+      data.bb = &bb;
       data.has_velocity = has_velocity;
       data.vert_vel = vert_vel;
       data.flow_center = flow_center;
@@ -2125,15 +2129,15 @@ static void emit_from_mesh(
       data.res = res;
 
       TaskParallelSettings settings;
-      BLI_parallel_range_settings_defaults(&settings);
+      BLI_parallel_range_settings_defaults(settings);
       settings.min_iter_per_thread = 2;
-      BLI_task_parallel_range(min[2], max[2], &data, emit_from_mesh_task_cb, &settings);
+      BLI_task_parallel_range(min[2], max[2], &data, emit_from_mesh_task_cb, settings);
     }
 
     if (vert_vel) {
       MEM_delete(vert_vel);
     }
-    BKE_id_free(nullptr, mesh);
+    BKE_id_free(nullptr, &mesh);
   }
 }
 
@@ -2143,8 +2147,11 @@ static void emit_from_mesh(
 /** \name Fluid Step
  * \{ */
 
-static void adaptive_domain_adjust(
-    FluidDomainSettings *fds, Object *ob, FluidObjectBB *bb_maps, uint numflowobj, float dt)
+static void adaptive_domain_adjust(FluidDomainSettings &fds,
+                                   const Object &ob,
+                                   const FluidObjectBB *bb_maps,
+                                   uint numflowobj,
+                                   float dt)
 {
   /* calculate domain shift for current frame */
   int new_shift[3] = {0};
@@ -2152,60 +2159,60 @@ static void adaptive_domain_adjust(
   float frame_shift_f[3];
   float ob_loc[3] = {0};
 
-  mul_m4_v3(ob->object_to_world().ptr(), ob_loc);
+  mul_m4_v3(ob.object_to_world().ptr(), ob_loc);
 
-  sub_v3_v3v3(frame_shift_f, ob_loc, fds->prev_loc);
-  copy_v3_v3(fds->prev_loc, ob_loc);
+  sub_v3_v3v3(frame_shift_f, ob_loc, fds.prev_loc);
+  copy_v3_v3(fds.prev_loc, ob_loc);
   /* convert global space shift to local "cell" space */
-  mul_mat3_m4_v3(fds->imat, frame_shift_f);
-  frame_shift_f[0] = frame_shift_f[0] / fds->cell_size[0];
-  frame_shift_f[1] = frame_shift_f[1] / fds->cell_size[1];
-  frame_shift_f[2] = frame_shift_f[2] / fds->cell_size[2];
+  mul_mat3_m4_v3(fds.imat, frame_shift_f);
+  frame_shift_f[0] = frame_shift_f[0] / fds.cell_size[0];
+  frame_shift_f[1] = frame_shift_f[1] / fds.cell_size[1];
+  frame_shift_f[2] = frame_shift_f[2] / fds.cell_size[2];
   /* add to total shift */
-  add_v3_v3(fds->shift_f, frame_shift_f);
+  add_v3_v3(fds.shift_f, frame_shift_f);
   /* convert to integer */
-  total_shift[0] = int(floorf(fds->shift_f[0]));
-  total_shift[1] = int(floorf(fds->shift_f[1]));
-  total_shift[2] = int(floorf(fds->shift_f[2]));
+  total_shift[0] = int(floorf(fds.shift_f[0]));
+  total_shift[1] = int(floorf(fds.shift_f[1]));
+  total_shift[2] = int(floorf(fds.shift_f[2]));
   int temp_shift[3];
-  copy_v3_v3_int(temp_shift, fds->shift);
-  sub_v3_v3v3_int(new_shift, total_shift, fds->shift);
-  copy_v3_v3_int(fds->shift, total_shift);
+  copy_v3_v3_int(temp_shift, fds.shift);
+  sub_v3_v3v3_int(new_shift, total_shift, fds.shift);
+  copy_v3_v3_int(fds.shift, total_shift);
 
   /* calculate new domain boundary points so that smoke doesn't slide on sub-cell movement */
-  fds->p0[0] = fds->dp0[0] - fds->cell_size[0] * (fds->shift_f[0] - total_shift[0] - 0.5f);
-  fds->p0[1] = fds->dp0[1] - fds->cell_size[1] * (fds->shift_f[1] - total_shift[1] - 0.5f);
-  fds->p0[2] = fds->dp0[2] - fds->cell_size[2] * (fds->shift_f[2] - total_shift[2] - 0.5f);
-  fds->p1[0] = fds->p0[0] + fds->cell_size[0] * fds->base_res[0];
-  fds->p1[1] = fds->p0[1] + fds->cell_size[1] * fds->base_res[1];
-  fds->p1[2] = fds->p0[2] + fds->cell_size[2] * fds->base_res[2];
+  fds.p0[0] = fds.dp0[0] - fds.cell_size[0] * (fds.shift_f[0] - total_shift[0] - 0.5f);
+  fds.p0[1] = fds.dp0[1] - fds.cell_size[1] * (fds.shift_f[1] - total_shift[1] - 0.5f);
+  fds.p0[2] = fds.dp0[2] - fds.cell_size[2] * (fds.shift_f[2] - total_shift[2] - 0.5f);
+  fds.p1[0] = fds.p0[0] + fds.cell_size[0] * fds.base_res[0];
+  fds.p1[1] = fds.p0[1] + fds.cell_size[1] * fds.base_res[1];
+  fds.p1[2] = fds.p0[2] + fds.cell_size[2] * fds.base_res[2];
 
   /* adjust domain resolution */
-  const int block_size = fds->noise_scale;
+  const int block_size = fds.noise_scale;
   int min[3] = {32767, 32767, 32767}, max[3] = {-32767, -32767, -32767}, res[3];
   int total_cells = 1, res_changed = 0, shift_changed = 0;
   float min_vel[3], max_vel[3];
   int x, y, z;
-  float *density = manta_smoke_get_density(fds->fluid);
-  float *fuel = manta_smoke_get_fuel(fds->fluid);
-  float *heat = manta_smoke_get_heat(fds->fluid);
-  float *bigdensity = manta_noise_get_density(fds->fluid);
-  float *bigfuel = manta_noise_get_fuel(fds->fluid);
-  float *vx = manta_get_velocity_x(fds->fluid);
-  float *vy = manta_get_velocity_y(fds->fluid);
-  float *vz = manta_get_velocity_z(fds->fluid);
+  const float *density = manta_smoke_get_density(*fds.fluid);
+  const float *fuel = manta_smoke_get_fuel(*fds.fluid);
+  const float *heat = manta_smoke_get_heat(*fds.fluid);
+  const float *bigdensity = manta_noise_get_density(*fds.fluid);
+  const float *bigfuel = manta_noise_get_fuel(*fds.fluid);
+  const float *vx = manta_get_velocity_x(*fds.fluid);
+  const float *vy = manta_get_velocity_y(*fds.fluid);
+  const float *vz = manta_get_velocity_z(*fds.fluid);
   int wt_res[3];
 
-  if (fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
-    manta_noise_get_res(fds->fluid, wt_res);
+  if (fds.flags & FLUID_DOMAIN_USE_NOISE && fds.fluid) {
+    manta_noise_get_res(*fds.fluid, wt_res);
   }
 
   INIT_MINMAX(min_vel, max_vel);
 
   /* Calculate bounds for current domain content */
-  for (x = fds->res_min[0]; x < fds->res_max[0]; x++) {
-    for (y = fds->res_min[1]; y < fds->res_max[1]; y++) {
-      for (z = fds->res_min[2]; z < fds->res_max[2]; z++) {
+  for (x = fds.res_min[0]; x < fds.res_max[0]; x++) {
+    for (y = fds.res_min[1]; y < fds.res_max[1]; y++) {
+      for (z = fds.res_min[2]; z < fds.res_max[2]; z++) {
         int xn = x - new_shift[0];
         int yn = y - new_shift[1];
         int zn = z - new_shift[2];
@@ -2219,21 +2226,18 @@ static void adaptive_domain_adjust(
           continue;
         }
 
-        index = manta_get_index(x - fds->res_min[0],
-                                fds->res[0],
-                                y - fds->res_min[1],
-                                fds->res[1],
-                                z - fds->res_min[2]);
+        index = manta_get_index(
+            x - fds.res_min[0], fds.res[0], y - fds.res_min[1], fds.res[1], z - fds.res_min[2]);
         max_den = (fuel) ? std::max(density[index], fuel[index]) : density[index];
         max_den = (heat) ? std::max(max_den, heat[index]) : max_den;
 
         /* Check high resolution bounds if max density isn't already high enough. */
-        if (max_den < fds->adapt_threshold && fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
+        if (max_den < fds.adapt_threshold && fds.flags & FLUID_DOMAIN_USE_NOISE && fds.fluid) {
           int i, j, k;
           /* high res grid index */
-          int xx = (x - fds->res_min[0]) * block_size;
-          int yy = (y - fds->res_min[1]) * block_size;
-          int zz = (z - fds->res_min[2]) * block_size;
+          int xx = (x - fds.res_min[0]) * block_size;
+          int yy = (y - fds.res_min[1]) * block_size;
+          int zz = (z - fds.res_min[2]) * block_size;
 
           for (i = 0; i < block_size; i++) {
             for (j = 0; j < block_size; j++) {
@@ -2248,7 +2252,7 @@ static void adaptive_domain_adjust(
         }
 
         /* content bounds (use shifted coordinates) */
-        if (max_den >= fds->adapt_threshold) {
+        if (max_den >= fds.adapt_threshold) {
           min[0] = std::min(min[0], xn);
           min[1] = std::min(min[1], yn);
           min[2] = std::min(min[2], zn);
@@ -2270,17 +2274,17 @@ static void adaptive_domain_adjust(
 
   /* also apply emission maps */
   for (int i = 0; i < numflowobj; i++) {
-    FluidObjectBB *bb = &bb_maps[i];
+    const FluidObjectBB &bb = bb_maps[i];
 
-    for (x = bb->min[0]; x < bb->max[0]; x++) {
-      for (y = bb->min[1]; y < bb->max[1]; y++) {
-        for (z = bb->min[2]; z < bb->max[2]; z++) {
+    for (x = bb.min[0]; x < bb.max[0]; x++) {
+      for (y = bb.min[1]; y < bb.max[1]; y++) {
+        for (z = bb.min[2]; z < bb.max[2]; z++) {
           int index = manta_get_index(
-              x - bb->min[0], bb->res[0], y - bb->min[1], bb->res[1], z - bb->min[2]);
-          float max_den = bb->influence[index];
+              x - bb.min[0], bb.res[0], y - bb.min[1], bb.res[1], z - bb.min[2]);
+          float max_den = bb.influence[index];
 
           /* density bounds */
-          if (max_den >= fds->adapt_threshold) {
+          if (max_den >= fds.adapt_threshold) {
             min[0] = std::min(min[0], x);
             min[1] = std::min(min[1], y);
             min[2] = std::min(min[2], z);
@@ -2294,7 +2298,7 @@ static void adaptive_domain_adjust(
   }
 
   /* calculate new bounds based on these values */
-  clamp_bounds_in_domain(fds, min, max, min_vel, max_vel, fds->adapt_margin + 1, dt);
+  clamp_bounds_in_domain(fds, min, max, min_vel, max_vel, fds.adapt_margin + 1, dt);
 
   for (int i = 0; i < 3; i++) {
     /* calculate new resolution */
@@ -2317,27 +2321,27 @@ static void adaptive_domain_adjust(
       total_cells = 1;
       break;
     }
-    if (min[i] != fds->res_min[i] || max[i] != fds->res_max[i]) {
+    if (min[i] != fds.res_min[i] || max[i] != fds.res_max[i]) {
       res_changed = 1;
     }
   }
 
   if (res_changed || shift_changed) {
     int o_res[3];
-    copy_v3_v3_int(o_res, fds->res);
+    copy_v3_v3_int(o_res, fds.res);
     /* The new fluid object sizes its guiding grid from the domain resolution. */
-    copy_v3_v3_int(fds->res, res);
+    copy_v3_v3_int(fds.res, res);
 
     BKE_fluid_reallocate_copy_fluid(
-        fds, o_res, res, fds->res_min, min, fds->res_max, temp_shift, total_shift);
+        fds, o_res, res, fds.res_min, min, fds.res_max, temp_shift, total_shift);
 
     /* set new domain dimensions */
-    copy_v3_v3_int(fds->res_min, min);
-    copy_v3_v3_int(fds->res_max, max);
-    fds->total_cells = total_cells;
+    copy_v3_v3_int(fds.res_min, min);
+    copy_v3_v3_int(fds.res_max, max);
+    fds.total_cells = total_cells;
 
     /* Redo adapt time step in manta to refresh solver state (ie time variables) */
-    manta_adapt_timestep(fds->fluid);
+    manta_adapt_timestep(*fds.fluid);
   }
 }
 
@@ -2376,7 +2380,7 @@ BLI_INLINE void apply_outflow_fields(int index,
   }
 }
 
-BLI_INLINE void apply_inflow_fields(FluidFlowSettings *ffs,
+BLI_INLINE void apply_inflow_fields(const FluidFlowSettings &ffs,
                                     float emission_value,
                                     float distance_value,
                                     int index,
@@ -2410,28 +2414,28 @@ BLI_INLINE void apply_inflow_fields(FluidFlowSettings *ffs,
   }
 
   /* Set inflow for smoke from here on. */
-  int absolute_flow = (ffs->flags & FLUID_FLOW_ABSOLUTE);
+  int absolute_flow = (ffs.flags & FLUID_FLOW_ABSOLUTE);
   float dens_old = (density) ? density[index] : 0.0;
   // float fuel_old = (fuel) ? fuel[index] : 0.0f;  /* UNUSED */
-  float dens_flow = (ffs->type == FLUID_FLOW_TYPE_FIRE) ? 0.0f : emission_value * ffs->density;
-  float fuel_flow = (fuel) ? emission_value * ffs->fuel_amount : 0.0f;
+  float dens_flow = (ffs.type == FLUID_FLOW_TYPE_FIRE) ? 0.0f : emission_value * ffs.density;
+  float fuel_flow = (fuel) ? emission_value * ffs.fuel_amount : 0.0f;
   /* Set heat inflow. */
   if (heat && heat_in) {
     if (emission_value > 0.0f) {
-      heat_in[index] = ADD_IF_LOWER(heat[index], ffs->temperature);
+      heat_in[index] = ADD_IF_LOWER(heat[index], ffs.temperature);
     }
   }
 
   /* Set density and fuel - absolute mode. */
   if (absolute_flow) {
     if (density && density_in) {
-      if (ffs->type != FLUID_FLOW_TYPE_FIRE && dens_flow > density[index]) {
+      if (ffs.type != FLUID_FLOW_TYPE_FIRE && dens_flow > density[index]) {
         /* Use std::max to preserve values from other emitters at this cell. */
         density_in[index] = std::max(dens_flow, density_in[index]);
       }
     }
     if (fuel && fuel_in) {
-      if (ffs->type != FLUID_FLOW_TYPE_SMOKE && fuel_flow && fuel_flow > fuel[index]) {
+      if (ffs.type != FLUID_FLOW_TYPE_SMOKE && fuel_flow && fuel_flow > fuel[index]) {
         /* Use std::max to preserve values from other emitters at this cell. */
         fuel_in[index] = std::max(fuel_flow, fuel_in[index]);
       }
@@ -2440,13 +2444,13 @@ BLI_INLINE void apply_inflow_fields(FluidFlowSettings *ffs,
   /* Set density and fuel - additive mode. */
   else {
     if (density && density_in) {
-      if (ffs->type != FLUID_FLOW_TYPE_FIRE) {
+      if (ffs.type != FLUID_FLOW_TYPE_FIRE) {
         density_in[index] += dens_flow;
         CLAMP(density_in[index], 0.0f, 1.0f);
       }
     }
     if (fuel && fuel_in) {
-      if (ffs->type != FLUID_FLOW_TYPE_SMOKE && ffs->fuel_amount) {
+      if (ffs.type != FLUID_FLOW_TYPE_SMOKE && ffs.fuel_amount) {
         fuel_in[index] += fuel_flow;
         CLAMP(fuel_in[index], 0.0f, 10.0f);
       }
@@ -2457,9 +2461,9 @@ BLI_INLINE void apply_inflow_fields(FluidFlowSettings *ffs,
   if (color_r && color_r_in) {
     if (dens_flow) {
       float total_dens = density[index] / (dens_old + dens_flow);
-      color_r_in[index] = (color_r[index] + ffs->color[0] * dens_flow) * total_dens;
-      color_g_in[index] = (color_g[index] + ffs->color[1] * dens_flow) * total_dens;
-      color_b_in[index] = (color_b[index] + ffs->color[2] * dens_flow) * total_dens;
+      color_r_in[index] = (color_r[index] + ffs.color[0] * dens_flow) * total_dens;
+      color_g_in[index] = (color_g[index] + ffs.color[1] * dens_flow) * total_dens;
+      color_b_in[index] = (color_b[index] + ffs.color[2] * dens_flow) * total_dens;
     }
   }
 
@@ -2476,36 +2480,36 @@ BLI_INLINE void apply_inflow_fields(FluidFlowSettings *ffs,
   }
 }
 
-static void ensure_flowsfields(FluidDomainSettings *fds)
+static void ensure_flowsfields(FluidDomainSettings &fds)
 {
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_INVEL) {
-    manta_ensure_invelocity(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_INVEL) {
+    manta_ensure_invelocity(*fds.fluid, fds.fmd);
   }
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW) {
-    manta_ensure_outflow(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW) {
+    manta_ensure_outflow(*fds.fluid, fds.fmd);
   }
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_HEAT) {
-    manta_smoke_ensure_heat(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_HEAT) {
+    manta_smoke_ensure_heat(*fds.fluid, fds.fmd);
   }
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_FIRE) {
-    manta_smoke_ensure_fire(fds->fluid, fds->fmd);
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_FIRE) {
+    manta_smoke_ensure_fire(*fds.fluid, fds.fmd);
   }
-  if (fds->active_fields & FLUID_DOMAIN_ACTIVE_COLORS) {
+  if (fds.active_fields & FLUID_DOMAIN_ACTIVE_COLORS) {
     /* Initialize all smoke with "active_color". */
-    manta_smoke_ensure_colors(fds->fluid, fds->fmd);
+    manta_smoke_ensure_colors(*fds.fluid, fds.fmd);
   }
-  if (fds->type == FLUID_DOMAIN_TYPE_LIQUID && (fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY ||
-                                                fds->particle_type & FLUID_DOMAIN_PARTICLE_FOAM ||
-                                                fds->particle_type & FLUID_DOMAIN_PARTICLE_TRACER))
+  if (fds.type == FLUID_DOMAIN_TYPE_LIQUID && (fds.particle_type & FLUID_DOMAIN_PARTICLE_SPRAY ||
+                                               fds.particle_type & FLUID_DOMAIN_PARTICLE_FOAM ||
+                                               fds.particle_type & FLUID_DOMAIN_PARTICLE_TRACER))
   {
-    manta_liquid_ensure_sndparts(fds->fluid, fds->fmd);
+    manta_liquid_ensure_sndparts(*fds.fluid, fds.fmd);
   }
-  manta_update_pointers(fds->fluid, fds->fmd, false);
+  manta_update_pointers(*fds.fluid, *fds.fmd, false);
 }
 
-static void update_flowsflags(FluidDomainSettings *fds, Object **flowobjs, int numflowobj)
+static void update_flowsflags(FluidDomainSettings &fds, Object **flowobjs, int numflowobj)
 {
-  eFluidDomain_ActiveFields active_fields = fds->active_fields;
+  eFluidDomain_ActiveFields active_fields = fds.active_fields;
   uint flow_index;
 
   /* First, remove all flags that we want to update. */
@@ -2517,7 +2521,7 @@ static void update_flowsflags(FluidDomainSettings *fds, Object **flowobjs, int n
 
   /* Monitor active fields based on flow settings. */
   for (flow_index = 0; flow_index < numflowobj; flow_index++) {
-    Object *flow_ob = flowobjs[flow_index];
+    const Object &flow_ob = *flowobjs[flow_index];
     FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(flow_ob,
                                                                              eModifierType_Fluid);
 
@@ -2534,7 +2538,7 @@ static void update_flowsflags(FluidDomainSettings *fds, Object **flowobjs, int n
       }
       if (ffs->flags & FLUID_FLOW_NEEDS_UPDATE) {
         ffs->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
-        fds->cache_flag |= FLUID_DOMAIN_OUTDATED_DATA;
+        fds.cache_flag |= FLUID_DOMAIN_OUTDATED_DATA;
       }
       if (ffs->flags & FLUID_FLOW_INITVELOCITY) {
         active_fields |= FLUID_DOMAIN_ACTIVE_INVEL;
@@ -2543,7 +2547,7 @@ static void update_flowsflags(FluidDomainSettings *fds, Object **flowobjs, int n
         active_fields |= FLUID_DOMAIN_ACTIVE_OUTFLOW;
       }
       /* liquids done from here */
-      if (fds->type == FLUID_DOMAIN_TYPE_LIQUID) {
+      if (fds.type == FLUID_DOMAIN_TYPE_LIQUID) {
         continue;
       }
 
@@ -2561,51 +2565,51 @@ static void update_flowsflags(FluidDomainSettings *fds, Object **flowobjs, int n
       if (ffs->density != 0.0 && ELEM(ffs->type, FLUID_FLOW_TYPE_SMOKE, FLUID_FLOW_TYPE_SMOKEFIRE))
       {
         if (!(active_fields & FLUID_DOMAIN_ACTIVE_COLOR_SET)) {
-          copy_v3_v3(fds->active_color, ffs->color);
+          copy_v3_v3(fds.active_color, ffs->color);
           active_fields |= FLUID_DOMAIN_ACTIVE_COLOR_SET;
         }
-        else if (!equals_v3v3(fds->active_color, ffs->color)) {
-          copy_v3_v3(fds->active_color, ffs->color);
+        else if (!equals_v3v3(fds.active_color, ffs->color)) {
+          copy_v3_v3(fds.active_color, ffs->color);
           active_fields |= FLUID_DOMAIN_ACTIVE_COLORS;
         }
       }
     }
   }
   /* Monitor active fields based on domain settings. */
-  if (fds->type == FLUID_DOMAIN_TYPE_GAS && active_fields & FLUID_DOMAIN_ACTIVE_FIRE) {
+  if (fds.type == FLUID_DOMAIN_TYPE_GAS && active_fields & FLUID_DOMAIN_ACTIVE_FIRE) {
     /* Heat is always needed for fire. */
     active_fields |= FLUID_DOMAIN_ACTIVE_HEAT;
     /* Also activate colors if domain smoke color differs from active color. */
     if (!(active_fields & FLUID_DOMAIN_ACTIVE_COLOR_SET)) {
-      copy_v3_v3(fds->active_color, fds->flame_smoke_color);
+      copy_v3_v3(fds.active_color, fds.flame_smoke_color);
       active_fields |= FLUID_DOMAIN_ACTIVE_COLOR_SET;
     }
-    else if (!equals_v3v3(fds->active_color, fds->flame_smoke_color)) {
-      copy_v3_v3(fds->active_color, fds->flame_smoke_color);
+    else if (!equals_v3v3(fds.active_color, fds.flame_smoke_color)) {
+      copy_v3_v3(fds.active_color, fds.flame_smoke_color);
       active_fields |= FLUID_DOMAIN_ACTIVE_COLORS;
     }
   }
-  fds->active_fields = active_fields;
+  fds.active_fields = active_fields;
 }
 
-static bool escape_flowsobject(Object *flowobj,
-                               FluidDomainSettings *fds,
-                               FluidFlowSettings *ffs,
+static bool escape_flowsobject(const Object &flowobj,
+                               const FluidDomainSettings &fds,
+                               const FluidFlowSettings &ffs,
                                int frame)
 {
-  bool use_velocity = (ffs->flags & FLUID_FLOW_INITVELOCITY);
+  bool use_velocity = (ffs.flags & FLUID_FLOW_INITVELOCITY);
   bool is_static = is_static_object(flowobj);
 
-  bool liquid_flow = ffs->type == FLUID_FLOW_TYPE_LIQUID;
+  bool liquid_flow = ffs.type == FLUID_FLOW_TYPE_LIQUID;
   bool gas_flow = ELEM(
-      ffs->type, FLUID_FLOW_TYPE_SMOKE, FLUID_FLOW_TYPE_FIRE, FLUID_FLOW_TYPE_SMOKEFIRE);
-  bool is_geometry = (ffs->behavior == FLUID_FLOW_BEHAVIOR_GEOMETRY);
+      ffs.type, FLUID_FLOW_TYPE_SMOKE, FLUID_FLOW_TYPE_FIRE, FLUID_FLOW_TYPE_SMOKEFIRE);
+  bool is_geometry = (ffs.behavior == FLUID_FLOW_BEHAVIOR_GEOMETRY);
 
-  bool liquid_domain = fds->type == FLUID_DOMAIN_TYPE_LIQUID;
-  bool gas_domain = fds->type == FLUID_DOMAIN_TYPE_GAS;
-  bool is_adaptive = (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
-  bool is_resume = (fds->cache_frame_pause_data == frame);
-  bool is_first_frame = (fds->cache_frame_start == frame);
+  bool liquid_domain = fds.type == FLUID_DOMAIN_TYPE_LIQUID;
+  bool gas_domain = fds.type == FLUID_DOMAIN_TYPE_GAS;
+  bool is_adaptive = (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN);
+  bool is_resume = (fds.cache_frame_pause_data == frame);
+  bool is_first_frame = (fds.cache_frame_start == frame);
 
   /* Cannot use static mode with adaptive domain.
    * The adaptive domain might expand and only later discover the static object. */
@@ -2635,15 +2639,15 @@ static void compute_flowsemission(Scene *scene,
                                   Object **flowobjs,
                                   int frame,
                                   float frame_length,
-                                  FluidDomainSettings *fds,
+                                  FluidDomainSettings &fds,
                                   uint numflowobjs,
                                   float time_per_frame)
 {
-  bool is_first_frame = (frame == fds->cache_frame_start);
+  bool is_first_frame = (frame == fds.cache_frame_start);
 
   /* Prepare flow emission maps. */
   for (int flow_index = 0; flow_index < numflowobjs; flow_index++) {
-    Object *flowobj = flowobjs[flow_index];
+    Object &flowobj = *flowobjs[flow_index];
     FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(flowobj,
                                                                              eModifierType_Fluid);
 
@@ -2654,9 +2658,9 @@ static void compute_flowsemission(Scene *scene,
 
     /* Check for initialized flow object. */
     if ((fmd2->type & MOD_FLUID_TYPE_FLOW) && fmd2->flow) {
-      FluidFlowSettings *ffs = fmd2->flow;
-      int subframes = ffs->subframes;
-      FluidObjectBB *bb = &bb_maps[flow_index];
+      FluidFlowSettings &ffs = *fmd2->flow;
+      int subframes = ffs.subframes;
+      FluidObjectBB &bb = bb_maps[flow_index];
 
       /* Optimization: Skip this object under certain conditions. */
       if (escape_flowsobject(flowobj, fds, ffs, frame)) {
@@ -2711,22 +2715,22 @@ static void compute_flowsemission(Scene *scene,
                                             flowobj,
                                             true,
                                             OBJECT_MODIFIER_UPDATE_SUBFRAME_RECURSION_DEFAULT,
-                                            BKE_scene_ctime_get(scene),
+                                            BKE_scene_ctime_get(*scene),
                                             eModifierType_Fluid);
 
         /* Emission from particles. */
-        if (ffs->source == FLUID_FLOW_SOURCE_PARTICLES) {
+        if (ffs.source == FLUID_FLOW_SOURCE_PARTICLES) {
           if (subframes) {
-            emit_from_particles(flowobj, fds, ffs, &bb_temp, depsgraph, scene, subframe_dt);
+            emit_from_particles(flowobj, fds, &ffs, bb_temp, depsgraph, scene, subframe_dt);
           }
           else {
-            emit_from_particles(flowobj, fds, ffs, bb, depsgraph, scene, subframe_dt);
+            emit_from_particles(flowobj, fds, &ffs, bb, depsgraph, scene, subframe_dt);
           }
         }
         /* Emission from mesh. */
-        else if (ffs->source == FLUID_FLOW_SOURCE_MESH) {
+        else if (ffs.source == FLUID_FLOW_SOURCE_MESH) {
           if (subframes) {
-            emit_from_mesh(flowobj, fds, ffs, &bb_temp, subframe_dt);
+            emit_from_mesh(flowobj, fds, ffs, bb_temp, subframe_dt);
           }
           else {
             emit_from_mesh(flowobj, fds, ffs, bb, subframe_dt);
@@ -2740,8 +2744,8 @@ static void compute_flowsemission(Scene *scene,
          * the temp map with the original emission map. */
         if (subframes) {
           /* Combine emission maps. */
-          bb_combineMaps(bb, &bb_temp, !(ffs->flags & FLUID_FLOW_ABSOLUTE), sample_size);
-          bb_freeData(&bb_temp);
+          bb_combineMaps(bb, bb_temp, !(ffs.flags & FLUID_FLOW_ABSOLUTE), sample_size);
+          bb_freeData(bb_temp);
         }
       }
     }
@@ -2758,8 +2762,8 @@ static void compute_flowsemission(Scene *scene,
 
 static void update_flowsfluids(Depsgraph *depsgraph,
                                Scene *scene,
-                               Object *ob,
-                               FluidDomainSettings *fds,
+                               const Object &ob,
+                               FluidDomainSettings &fds,
                                float time_per_frame,
                                float frame_length,
                                int frame,
@@ -2768,11 +2772,11 @@ static void update_flowsfluids(Depsgraph *depsgraph,
   FluidObjectBB *bb_maps = nullptr;
   Object **flowobjs = nullptr;
   uint numflowobjs = 0;
-  bool is_resume = (fds->cache_frame_pause_data == frame);
-  bool is_first_frame = (fds->cache_frame_start == frame);
+  bool is_resume = (fds.cache_frame_pause_data == frame);
+  bool is_first_frame = (fds.cache_frame_start == frame);
 
   flowobjs = BKE_collision_objects_create(
-      depsgraph, ob, fds->fluid_group, &numflowobjs, eModifierType_Fluid);
+      depsgraph, &ob, fds.fluid_group, numflowobjs, eModifierType_Fluid);
 
   /* Update all flow related flags and ensure that corresponding grids get initialized. */
   update_flowsflags(fds, flowobjs, numflowobjs);
@@ -2794,39 +2798,39 @@ static void update_flowsfluids(Depsgraph *depsgraph,
                         time_per_frame);
 
   /* Adjust domain size if needed. Only do this once for every frame. */
-  if (fds->type == FLUID_DOMAIN_TYPE_GAS && fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) {
+  if (fds.type == FLUID_DOMAIN_TYPE_GAS && fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) {
     adaptive_domain_adjust(fds, ob, bb_maps, numflowobjs, dt);
   }
 
-  float *phi_in = manta_get_phi_in(fds->fluid);
-  float *phistatic_in = manta_get_phistatic_in(fds->fluid);
-  float *phiout_in = manta_get_phiout_in(fds->fluid);
-  float *phioutstatic_in = manta_get_phioutstatic_in(fds->fluid);
+  float *phi_in = manta_get_phi_in(*fds.fluid);
+  float *phistatic_in = manta_get_phistatic_in(*fds.fluid);
+  float *phiout_in = manta_get_phiout_in(*fds.fluid);
+  float *phioutstatic_in = manta_get_phioutstatic_in(*fds.fluid);
 
-  float *density = manta_smoke_get_density(fds->fluid);
-  float *color_r = manta_smoke_get_color_r(fds->fluid);
-  float *color_g = manta_smoke_get_color_g(fds->fluid);
-  float *color_b = manta_smoke_get_color_b(fds->fluid);
-  float *fuel = manta_smoke_get_fuel(fds->fluid);
-  float *heat = manta_smoke_get_heat(fds->fluid);
-  float *react = manta_smoke_get_react(fds->fluid);
+  const float *density = manta_smoke_get_density(*fds.fluid);
+  float *color_r = manta_smoke_get_color_r(*fds.fluid);
+  float *color_g = manta_smoke_get_color_g(*fds.fluid);
+  float *color_b = manta_smoke_get_color_b(*fds.fluid);
+  const float *fuel = manta_smoke_get_fuel(*fds.fluid);
+  const float *heat = manta_smoke_get_heat(*fds.fluid);
+  const float *react = manta_smoke_get_react(*fds.fluid);
 
-  float *density_in = manta_smoke_get_density_in(fds->fluid);
-  float *heat_in = manta_smoke_get_heat_in(fds->fluid);
-  float *color_r_in = manta_smoke_get_color_r_in(fds->fluid);
-  float *color_g_in = manta_smoke_get_color_g_in(fds->fluid);
-  float *color_b_in = manta_smoke_get_color_b_in(fds->fluid);
-  float *fuel_in = manta_smoke_get_fuel_in(fds->fluid);
-  float *react_in = manta_smoke_get_react_in(fds->fluid);
-  float *emission_in = manta_smoke_get_emission_in(fds->fluid);
+  float *density_in = manta_smoke_get_density_in(*fds.fluid);
+  float *heat_in = manta_smoke_get_heat_in(*fds.fluid);
+  float *color_r_in = manta_smoke_get_color_r_in(*fds.fluid);
+  float *color_g_in = manta_smoke_get_color_g_in(*fds.fluid);
+  float *color_b_in = manta_smoke_get_color_b_in(*fds.fluid);
+  float *fuel_in = manta_smoke_get_fuel_in(*fds.fluid);
+  float *react_in = manta_smoke_get_react_in(*fds.fluid);
+  float *emission_in = manta_smoke_get_emission_in(*fds.fluid);
 
-  float *velx_initial = manta_get_in_velocity_x(fds->fluid);
-  float *vely_initial = manta_get_in_velocity_y(fds->fluid);
-  float *velz_initial = manta_get_in_velocity_z(fds->fluid);
+  float *velx_initial = manta_get_in_velocity_x(*fds.fluid);
+  float *vely_initial = manta_get_in_velocity_y(*fds.fluid);
+  float *velz_initial = manta_get_in_velocity_z(*fds.fluid);
 
-  float *forcex = manta_get_force_x(fds->fluid);
-  float *forcey = manta_get_force_y(fds->fluid);
-  float *forcez = manta_get_force_z(fds->fluid);
+  float *forcex = manta_get_force_x(*fds.fluid);
+  float *forcey = manta_get_force_y(*fds.fluid);
+  float *forcez = manta_get_force_z(*fds.fluid);
 
   BLI_assert(forcex && forcey && forcez);
 
@@ -2839,7 +2843,7 @@ static void update_flowsfluids(Depsgraph *depsgraph,
 
   uint z;
   /* Grid reset before writing again. */
-  for (z = 0; z < fds->res[0] * fds->res[1] * fds->res[2]; z++) {
+  for (z = 0; z < fds.res[0] * fds.res[1] * fds.res[2]; z++) {
     /* Only reset static phi on first frame, dynamic phi gets reset every time. */
     if (phistatic_in && is_first_frame) {
       phistatic_in[z] = PHI_MAX;
@@ -2886,9 +2890,9 @@ static void update_flowsfluids(Depsgraph *depsgraph,
 
   /* Apply emission data for every flow object. */
   for (int flow_index = 0; flow_index < numflowobjs; flow_index++) {
-    Object *flowobj = flowobjs[flow_index];
-    FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(flowobj,
-                                                                             eModifierType_Fluid);
+    const Object &flowobj = *flowobjs[flow_index];
+    const FluidModifierData *fmd2 = (FluidModifierData *)BKE_modifiers_findby_type(
+        flowobj, eModifierType_Fluid);
 
     /* Sanity check. */
     if (!fmd2) {
@@ -2897,40 +2901,40 @@ static void update_flowsfluids(Depsgraph *depsgraph,
 
     /* Check for initialized flow object. */
     if ((fmd2->type & MOD_FLUID_TYPE_FLOW) && fmd2->flow) {
-      FluidFlowSettings *ffs = fmd2->flow;
+      const FluidFlowSettings &ffs = *fmd2->flow;
 
-      bool is_inflow = (ffs->behavior == FLUID_FLOW_BEHAVIOR_INFLOW);
-      bool is_geometry = (ffs->behavior == FLUID_FLOW_BEHAVIOR_GEOMETRY);
-      bool is_outflow = (ffs->behavior == FLUID_FLOW_BEHAVIOR_OUTFLOW);
+      bool is_inflow = (ffs.behavior == FLUID_FLOW_BEHAVIOR_INFLOW);
+      bool is_geometry = (ffs.behavior == FLUID_FLOW_BEHAVIOR_GEOMETRY);
+      bool is_outflow = (ffs.behavior == FLUID_FLOW_BEHAVIOR_OUTFLOW);
       bool is_static = is_static_object(flowobj) &&
-                       ((fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) == 0);
+                       ((fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) == 0);
 
-      FluidObjectBB *bb = &bb_maps[flow_index];
-      float *velocity_map = bb->velocity;
-      float *emission_map = bb->influence;
-      float *distance_map = bb->distances;
+      const FluidObjectBB &bb = bb_maps[flow_index];
+      const float *velocity_map = bb.velocity;
+      const float *emission_map = bb.influence;
+      const float *distance_map = bb.distances;
 
       int gx, gy, gz, ex, ey, ez, dx, dy, dz;
       size_t e_index, d_index;
 
       /* Loop through every emission map cell. */
-      for (gx = bb->min[0]; gx < bb->max[0]; gx++) {
-        for (gy = bb->min[1]; gy < bb->max[1]; gy++) {
-          for (gz = bb->min[2]; gz < bb->max[2]; gz++) {
+      for (gx = bb.min[0]; gx < bb.max[0]; gx++) {
+        for (gy = bb.min[1]; gy < bb.max[1]; gy++) {
+          for (gz = bb.min[2]; gz < bb.max[2]; gz++) {
             /* Compute emission map index. */
-            ex = gx - bb->min[0];
-            ey = gy - bb->min[1];
-            ez = gz - bb->min[2];
-            e_index = manta_get_index(ex, bb->res[0], ey, bb->res[1], ez);
+            ex = gx - bb.min[0];
+            ey = gy - bb.min[1];
+            ez = gz - bb.min[2];
+            e_index = manta_get_index(ex, bb.res[0], ey, bb.res[1], ez);
 
             /* Get domain index. */
-            dx = gx - fds->res_min[0];
-            dy = gy - fds->res_min[1];
-            dz = gz - fds->res_min[2];
-            d_index = manta_get_index(dx, fds->res[0], dy, fds->res[1], dz);
+            dx = gx - fds.res_min[0];
+            dy = gy - fds.res_min[1];
+            dz = gz - fds.res_min[2];
+            d_index = manta_get_index(dx, fds.res[0], dy, fds.res[1], dz);
             /* Make sure emission cell is inside the new domain boundary. */
-            if (dx < 0 || dy < 0 || dz < 0 || dx >= fds->res[0] || dy >= fds->res[1] ||
-                dz >= fds->res[2])
+            if (dx < 0 || dy < 0 || dz < 0 || dx >= fds.res[0] || dy >= fds.res[1] ||
+                dz >= fds.res[2])
             {
               continue;
             }
@@ -2998,7 +3002,7 @@ static void update_flowsfluids(Depsgraph *depsgraph,
                                   color_b,
                                   levelset,
                                   emission_in);
-              if (ffs->flags & FLUID_FLOW_INITVELOCITY) {
+              if (ffs.flags & FLUID_FLOW_INITVELOCITY) {
                 /* Use the initial velocity from the inflow object with the highest velocity for
                  * now. */
                 float vel_initial[3];
@@ -3046,111 +3050,111 @@ struct UpdateEffectorsData {
 
 static void update_effectors_task_cb(void *__restrict userdata,
                                      const int x,
-                                     const TaskParallelTLS *__restrict /*tls*/)
+                                     const TaskParallelTLS & /*tls*/)
 {
-  UpdateEffectorsData *data = static_cast<UpdateEffectorsData *>(userdata);
-  FluidDomainSettings *fds = data->fds;
+  UpdateEffectorsData &data = *static_cast<UpdateEffectorsData *>(userdata);
+  FluidDomainSettings &fds = *data.fds;
 
-  for (int y = 0; y < fds->res[1]; y++) {
-    for (int z = 0; z < fds->res[2]; z++) {
+  for (int y = 0; y < fds.res[1]; y++) {
+    for (int z = 0; z < fds.res[2]; z++) {
       EffectedPoint epoint;
       float mag;
       float voxel_center[3] = {0, 0, 0}, vel[3] = {0, 0, 0}, retvel[3] = {0, 0, 0};
-      const uint index = manta_get_index(x, fds->res[0], y, fds->res[1], z);
+      const uint index = manta_get_index(x, fds.res[0], y, fds.res[1], z);
 
-      if ((data->fuel && std::max(data->density[index], data->fuel[index]) < FLT_EPSILON) ||
-          (!data->fuel && data->density && data->density[index] < FLT_EPSILON) ||
-          (data->phi_obs_in && data->phi_obs_in[index] < 0.0f) ||
+      if ((data.fuel && std::max(data.density[index], data.fuel[index]) < FLT_EPSILON) ||
+          (!data.fuel && data.density && data.density[index] < FLT_EPSILON) ||
+          (data.phi_obs_in && data.phi_obs_in[index] < 0.0f) ||
           /* Manta-flow convention: `2 == FlagObstacle`. */
-          data->flags[index] & 2)
+          data.flags[index] & 2)
       {
         continue;
       }
 
       /* Get velocities from manta grid space and convert to blender units. */
-      vel[0] = data->velocity_x[index];
-      vel[1] = data->velocity_y[index];
-      vel[2] = data->velocity_z[index];
-      mul_v3_fl(vel, fds->dx);
+      vel[0] = data.velocity_x[index];
+      vel[1] = data.velocity_y[index];
+      vel[2] = data.velocity_z[index];
+      mul_v3_fl(vel, fds.dx);
 
       /* Convert vel to global space. */
       mag = len_v3(vel);
-      mul_mat3_m4_v3(fds->obmat, vel);
+      mul_mat3_m4_v3(fds.obmat, vel);
       normalize_v3(vel);
       mul_v3_fl(vel, mag);
 
-      voxel_center[0] = fds->p0[0] + fds->cell_size[0] * (float(x + fds->res_min[0]) + 0.5f);
-      voxel_center[1] = fds->p0[1] + fds->cell_size[1] * (float(y + fds->res_min[1]) + 0.5f);
-      voxel_center[2] = fds->p0[2] + fds->cell_size[2] * (float(z + fds->res_min[2]) + 0.5f);
-      mul_m4_v3(fds->obmat, voxel_center);
+      voxel_center[0] = fds.p0[0] + fds.cell_size[0] * (float(x + fds.res_min[0]) + 0.5f);
+      voxel_center[1] = fds.p0[1] + fds.cell_size[1] * (float(y + fds.res_min[1]) + 0.5f);
+      voxel_center[2] = fds.p0[2] + fds.cell_size[2] * (float(z + fds.res_min[2]) + 0.5f);
+      mul_m4_v3(fds.obmat, voxel_center);
 
       /* Do effectors. */
-      pd_point_from_loc(data->scene, voxel_center, vel, index, &epoint);
+      pd_point_from_loc(*data.scene, voxel_center, vel, index, epoint);
       BKE_effectors_apply(
-          data->effectors, nullptr, fds->effector_weights, &epoint, retvel, nullptr, nullptr);
+          data.effectors, nullptr, fds.effector_weights, epoint, retvel, nullptr, nullptr);
 
       /* Convert retvel to local space. */
       mag = len_v3(retvel);
-      mul_mat3_m4_v3(fds->imat, retvel);
+      mul_mat3_m4_v3(fds.imat, retvel);
       normalize_v3(retvel);
       mul_v3_fl(retvel, mag);
 
       /* Copy computed force to fluid solver forces. */
       mul_v3_fl(retvel, 0.2f);       /* Factor from 0e6820cc5d62. */
       clamp_v3(retvel, -1.0f, 1.0f); /* Restrict forces to +-1 interval. */
-      data->force_x[index] = retvel[0];
-      data->force_y[index] = retvel[1];
-      data->force_z[index] = retvel[2];
+      data.force_x[index] = retvel[0];
+      data.force_y[index] = retvel[1];
+      data.force_z[index] = retvel[2];
 
 #  ifdef DEBUG_PRINT
       /* Debugging: Print forces. */
       printf("setting force: [%f, %f, %f]\n",
-             data->force_x[index],
-             data->force_y[index],
-             data->force_z[index]);
+             data.force_x[index],
+             data.force_y[index],
+             data.force_z[index]);
 #  endif
     }
   }
 }
 
 static void update_effectors(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, FluidDomainSettings *fds, float /*dt*/)
+    Depsgraph *depsgraph, Scene *scene, const Object *ob, FluidDomainSettings &fds, float /*dt*/)
 {
   ListBaseT<EffectorCache> *effectors;
   /* make sure smoke flow influence is 0.0f */
-  fds->effector_weights->weight[PFIELD_FLUIDFLOW] = 0.0f;
-  effectors = BKE_effectors_create(depsgraph, ob, nullptr, fds->effector_weights, false);
+  fds.effector_weights->weight[PFIELD_FLUIDFLOW] = 0.0f;
+  effectors = BKE_effectors_create(depsgraph, ob, nullptr, *fds.effector_weights, false);
 
   if (effectors) {
     /* Precalculate wind forces. */
     UpdateEffectorsData data;
     data.scene = scene;
-    data.fds = fds;
+    data.fds = &fds;
     data.effectors = effectors;
-    data.density = manta_smoke_get_density(fds->fluid);
-    data.fuel = manta_smoke_get_fuel(fds->fluid);
-    data.force_x = manta_get_force_x(fds->fluid);
-    data.force_y = manta_get_force_y(fds->fluid);
-    data.force_z = manta_get_force_z(fds->fluid);
-    data.velocity_x = manta_get_velocity_x(fds->fluid);
-    data.velocity_y = manta_get_velocity_y(fds->fluid);
-    data.velocity_z = manta_get_velocity_z(fds->fluid);
-    data.flags = manta_smoke_get_flags(fds->fluid);
-    data.phi_obs_in = manta_get_phiobs_in(fds->fluid);
+    data.density = manta_smoke_get_density(*fds.fluid);
+    data.fuel = manta_smoke_get_fuel(*fds.fluid);
+    data.force_x = manta_get_force_x(*fds.fluid);
+    data.force_y = manta_get_force_y(*fds.fluid);
+    data.force_z = manta_get_force_z(*fds.fluid);
+    data.velocity_x = manta_get_velocity_x(*fds.fluid);
+    data.velocity_y = manta_get_velocity_y(*fds.fluid);
+    data.velocity_z = manta_get_velocity_z(*fds.fluid);
+    data.flags = manta_smoke_get_flags(*fds.fluid);
+    data.phi_obs_in = manta_get_phiobs_in(*fds.fluid);
 
     TaskParallelSettings settings;
-    BLI_parallel_range_settings_defaults(&settings);
+    BLI_parallel_range_settings_defaults(settings);
     settings.min_iter_per_thread = 2;
-    BLI_task_parallel_range(0, fds->res[0], &data, update_effectors_task_cb, &settings);
+    BLI_task_parallel_range(0, fds.res[0], &data, update_effectors_task_cb, settings);
   }
 
   BKE_effectors_free(effectors);
 }
 
-static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
-                                    Scene *scene,
-                                    Mesh *orgmesh,
-                                    Object *ob)
+static Mesh *create_liquid_geometry(const FluidDomainSettings &fds,
+                                    const Scene *scene,
+                                    const Mesh &orgmesh,
+                                    const Object *ob)
 {
   using namespace blender::bke;
   Mesh *mesh;
@@ -3159,7 +3163,7 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   float size[3];
   float cell_size_scaled[3];
 
-  const AttributeAccessor orig_attributes = orgmesh->attributes();
+  const AttributeAccessor orig_attributes = orgmesh.attributes();
   const VArraySpan orig_material_indices = *orig_attributes.lookup<int>("material_index",
                                                                         AttrDomain::Face);
   const short mp_mat_nr = orig_material_indices.is_empty() ? 0 : orig_material_indices[0];
@@ -3167,12 +3171,12 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   int i;
   int num_verts, num_faces;
 
-  if (!fds->fluid) {
+  if (!fds.fluid) {
     return nullptr;
   }
 
-  num_verts = manta_liquid_get_num_verts(fds->fluid);
-  num_faces = manta_liquid_get_num_triangles(fds->fluid);
+  num_verts = manta_liquid_get_num_verts(*fds.fluid);
+  num_faces = manta_liquid_get_num_triangles(*fds.fluid);
 
 #  ifdef DEBUG_PRINT
   /* Debugging: Print number of vertices, normals, and faces. */
@@ -3183,7 +3187,7 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
     return nullptr;
   }
 
-  mesh = BKE_mesh_new_nomain(num_verts, 0, num_faces, num_faces * 3);
+  mesh = &BKE_mesh_new_nomain(num_verts, 0, num_faces, num_faces * 3);
   if (!mesh) {
     return nullptr;
   }
@@ -3191,18 +3195,18 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
   MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
 
-  if (orgmesh->attributes().domain_size(AttrDomain::Face) > 0) {
-    const bool is_sharp = orgmesh->attributes()
+  if (orgmesh.attributes().domain_size(AttrDomain::Face) > 0) {
+    const bool is_sharp = orgmesh.attributes()
                               .lookup_or_default<bool>("sharp_face", AttrDomain::Face, false)
                               .varray[0];
     mesh_smooth_set(*mesh, !is_sharp);
   }
 
   /* Get size (dimension) but considering scaling. */
-  copy_v3_v3(cell_size_scaled, fds->cell_size);
+  copy_v3_v3(cell_size_scaled, fds.cell_size);
   mul_v3_v3(cell_size_scaled, ob->scale);
-  madd_v3fl_v3fl_v3fl_v3i(min, fds->p0, cell_size_scaled, fds->res_min);
-  madd_v3fl_v3fl_v3fl_v3i(max, fds->p0, cell_size_scaled, fds->res_max);
+  madd_v3fl_v3fl_v3fl_v3i(min, fds.p0, cell_size_scaled, fds.res_min);
+  madd_v3fl_v3fl_v3fl_v3i(max, fds.p0, cell_size_scaled, fds.res_max);
   sub_v3_v3v3(size, max, min);
 
   /* Biggest dimension will be used for up-scaling. */
@@ -3214,16 +3218,16 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   co_scale[2] = max_size / ob->scale[2];
 
   float co_offset[3];
-  co_offset[0] = (fds->p0[0] + fds->p1[0]) / 2.0f;
-  co_offset[1] = (fds->p0[1] + fds->p1[1]) / 2.0f;
-  co_offset[2] = (fds->p0[2] + fds->p1[2]) / 2.0f;
+  co_offset[0] = (fds.p0[0] + fds.p1[0]) / 2.0f;
+  co_offset[1] = (fds.p0[1] + fds.p1[1]) / 2.0f;
+  co_offset[2] = (fds.p0[2] + fds.p1[2]) / 2.0f;
 
   /* Velocities. */
   /* If needed, vertex velocities will be read too. */
-  bool use_speedvectors = fds->flags & FLUID_DOMAIN_USE_SPEED_VECTORS;
+  bool use_speedvectors = fds.flags & FLUID_DOMAIN_USE_SPEED_VECTORS;
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
   SpanAttributeWriter<float3> velocities;
-  float time_mult = fds->dx / (DT_DEFAULT * (25.0f / scene->frames_per_second()));
+  float time_mult = fds.dx / (DT_DEFAULT * (25.0f / scene->frames_per_second()));
 
   if (use_speedvectors) {
     velocities = attributes.ensure_for_write_only_span<float3>("velocity", AttrDomain::Point);
@@ -3233,17 +3237,17 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   for (i = 0; i < num_verts; i++) {
 
     /* Vertices (data is normalized cube around domain origin). */
-    positions[i][0] = manta_liquid_get_vertex_x_at(fds->fluid, i);
-    positions[i][1] = manta_liquid_get_vertex_y_at(fds->fluid, i);
-    positions[i][2] = manta_liquid_get_vertex_z_at(fds->fluid, i);
+    positions[i][0] = manta_liquid_get_vertex_x_at(*fds.fluid, i);
+    positions[i][1] = manta_liquid_get_vertex_y_at(*fds.fluid, i);
+    positions[i][2] = manta_liquid_get_vertex_z_at(*fds.fluid, i);
 
     /* Adjust coordinates from Mantaflow to match viewport scaling. */
-    float tmp[3] = {float(fds->res[0]), float(fds->res[1]), float(fds->res[2])};
+    float tmp[3] = {float(fds.res[0]), float(fds.res[1]), float(fds.res[2])};
     /* Scale to unit cube around 0. */
-    mul_v3_fl(tmp, fds->mesh_scale * 0.5f);
+    mul_v3_fl(tmp, fds.mesh_scale * 0.5f);
     sub_v3_v3(positions[i], tmp);
     /* Apply scaling of domain object. */
-    mul_v3_fl(positions[i], fds->dx / fds->mesh_scale);
+    mul_v3_fl(positions[i], fds.dx / fds.mesh_scale);
 
     mul_v3_v3(positions[i], co_scale);
     add_v3_v3(positions[i], co_offset);
@@ -3262,9 +3266,9 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
 #  endif
 
     if (use_speedvectors) {
-      velocities.span[i].x = manta_liquid_get_vertvel_x_at(fds->fluid, i) * time_mult;
-      velocities.span[i].y = manta_liquid_get_vertvel_y_at(fds->fluid, i) * time_mult;
-      velocities.span[i].z = manta_liquid_get_vertvel_z_at(fds->fluid, i) * time_mult;
+      velocities.span[i].x = manta_liquid_get_vertvel_x_at(*fds.fluid, i) * time_mult;
+      velocities.span[i].y = manta_liquid_get_vertvel_y_at(*fds.fluid, i) * time_mult;
+      velocities.span[i].z = manta_liquid_get_vertvel_z_at(*fds.fluid, i) * time_mult;
 #  ifdef DEBUG_PRINT
       /* Debugging: Print velocities of vertices. */
       printf("velocities[%d].x: %f, velocities[%d].y: %f, velocities[%d].z: %f\n",
@@ -3288,9 +3292,9 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
 
     face_offsets[i] = i * 3;
 
-    corner_verts[i * 3 + 0] = manta_liquid_get_triangle_x_at(fds->fluid, i);
-    corner_verts[i * 3 + 1] = manta_liquid_get_triangle_y_at(fds->fluid, i);
-    corner_verts[i * 3 + 2] = manta_liquid_get_triangle_z_at(fds->fluid, i);
+    corner_verts[i * 3 + 0] = manta_liquid_get_triangle_x_at(*fds.fluid, i);
+    corner_verts[i * 3 + 1] = manta_liquid_get_triangle_y_at(*fds.fluid, i);
+    corner_verts[i * 3 + 2] = manta_liquid_get_triangle_z_at(*fds.fluid, i);
 #  ifdef DEBUG_PRINT
     /* Debugging: Print mesh faces. */
     printf("mloops[0].v: %d, mloops[1].v: %d, mloops[2].v: %d\n",
@@ -3308,7 +3312,7 @@ static Mesh *create_liquid_geometry(FluidDomainSettings *fds,
   return mesh;
 }
 
-static Mesh *create_smoke_geometry(FluidDomainSettings *fds, Mesh *orgmesh, Object *ob)
+static Mesh *create_smoke_geometry(FluidDomainSettings &fds, const Mesh *orgmesh, Object *ob)
 {
   using namespace blender::bke;
   Mesh *result;
@@ -3323,19 +3327,19 @@ static Mesh *create_smoke_geometry(FluidDomainSettings *fds, Mesh *orgmesh, Obje
   float ob_cache_loc[3] = {0};
 
   /* Just copy existing mesh if there is no content or if the adaptive domain is not being used. */
-  if (fds->total_cells <= 1 || (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) == 0) {
+  if (fds.total_cells <= 1 || (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) == 0) {
     return BKE_mesh_copy_for_eval(*orgmesh);
   }
 
-  result = BKE_mesh_new_nomain(num_verts, 0, num_faces, num_faces * 4);
+  result = &BKE_mesh_new_nomain(num_verts, 0, num_faces, num_faces * 4);
   MutableSpan<float3> positions = result->vert_positions_for_write();
   MutableSpan<int> face_offsets = result->face_offsets_for_write();
   MutableSpan<int> corner_verts = result->corner_verts_for_write();
 
   if (num_verts) {
     /* Volume bounds. */
-    madd_v3fl_v3fl_v3fl_v3i(min, fds->p0, fds->cell_size, fds->res_min);
-    madd_v3fl_v3fl_v3fl_v3i(max, fds->p0, fds->cell_size, fds->res_max);
+    madd_v3fl_v3fl_v3fl_v3i(min, fds.p0, fds.cell_size, fds.res_min);
+    madd_v3fl_v3fl_v3fl_v3i(max, fds.p0, fds.cell_size, fds.res_max);
 
     /* Set vertices of smoke BB. Especially important, when BB changes (adaptive domain). */
     /* Top slab */
@@ -3418,13 +3422,13 @@ static Mesh *create_smoke_geometry(FluidDomainSettings *fds, Mesh *orgmesh, Obje
      * it was originally simulated at (if object moves without manta step). */
     invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
     mul_m4_v3(ob->object_to_world().ptr(), ob_loc);
-    mul_m4_v3(fds->obmat, ob_cache_loc);
-    sub_v3_v3v3(fds->obj_shift_f, ob_cache_loc, ob_loc);
+    mul_m4_v3(fds.obmat, ob_cache_loc);
+    sub_v3_v3v3(fds.obj_shift_f, ob_cache_loc, ob_loc);
     /* Convert shift to local space and apply to vertices. */
-    mul_mat3_m4_v3(ob->world_to_object().ptr(), fds->obj_shift_f);
+    mul_mat3_m4_v3(ob->world_to_object().ptr(), fds.obj_shift_f);
     /* Apply shift to vertices. */
     for (int i = 0; i < num_verts; i++) {
-      add_v3_v3(positions[i], fds->obj_shift_f);
+      add_v3_v3(positions[i], fds.obj_shift_f);
     }
   }
 
@@ -3432,47 +3436,51 @@ static Mesh *create_smoke_geometry(FluidDomainSettings *fds, Mesh *orgmesh, Obje
   return result;
 }
 
-static int manta_step(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, Mesh *mesh, FluidModifierData *fmd, int frame)
+static int manta_step(Depsgraph *depsgraph,
+                      Scene *scene,
+                      const Object &ob,
+                      Mesh &mesh,
+                      FluidModifierData &fmd,
+                      int frame)
 {
-  FluidDomainSettings *fds = fmd->domain;
+  FluidDomainSettings &fds = *fmd.domain;
   float dt, frame_length, time_total, time_total_old;
   float time_per_frame;
   bool init_resolution = true;
 
   /* Store baking success - bake might be aborted anytime by user. */
   int result = 1;
-  int mode = fds->cache_type;
+  int mode = fds.cache_type;
   bool mode_replay = (mode == FLUID_DOMAIN_CACHE_REPLAY);
 
   /* Update object state. */
-  invert_m4_m4(fds->imat, ob->object_to_world().ptr());
-  copy_m4_m4(fds->obmat, ob->object_to_world().ptr());
+  invert_m4_m4(fds.imat, ob.object_to_world().ptr());
+  copy_m4_m4(fds.obmat, ob.object_to_world().ptr());
 
   /* Gas domain might use adaptive domain. */
-  if (fds->type == FLUID_DOMAIN_TYPE_GAS) {
-    init_resolution = (fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) != 0;
+  if (fds.type == FLUID_DOMAIN_TYPE_GAS) {
+    init_resolution = (fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) != 0;
   }
   manta_set_domain_from_mesh(fds, ob, mesh, init_resolution);
 
   /* Use local variables for adaptive loop, dt can change. */
-  frame_length = fds->frame_length;
-  dt = fds->dt;
+  frame_length = fds.frame_length;
+  dt = fds.dt;
   time_per_frame = 0;
-  time_total = fds->time_total;
+  time_total = fds.time_total;
   /* Keep track of original total time to correct small errors at end of step. */
-  time_total_old = fds->time_total;
+  time_total_old = fds.time_total;
 
   std::scoped_lock lock(object_update_lock);
 
   /* Loop as long as time_per_frame (sum of sub dt's) does not exceed actual frame-length. */
   while (time_per_frame + FLT_EPSILON < frame_length) {
-    manta_adapt_timestep(fds->fluid);
-    dt = manta_get_timestep(fds->fluid);
+    manta_adapt_timestep(*fds.fluid);
+    dt = manta_get_timestep(*fds.fluid);
 
     /* Save adapted dt so that MANTA object can access it (important when adaptive domain creates
      * new MANTA object). */
-    fds->dt = dt;
+    fds.dt = dt;
 
     /* Calculate inflow geometry. */
     update_flowsfluids(depsgraph, scene, ob, fds, time_per_frame, frame_length, frame, dt);
@@ -3483,10 +3491,10 @@ static int manta_step(
       break;
     }
 
-    manta_update_variables(fds->fluid, fmd);
+    manta_update_variables(*fds.fluid, &fmd);
 
     /* Calculate obstacle geometry. */
-    update_obstacles(depsgraph, scene, ob, fds, time_per_frame, frame_length, frame, dt);
+    update_obstacles(depsgraph, scene, &ob, fds, time_per_frame, frame_length, frame, dt);
 
     /* If user requested stop, quit baking */
     if (G.is_break && !mode_replay) {
@@ -3495,24 +3503,24 @@ static int manta_step(
     }
 
     /* Only bake if the domain is bigger than one cell (important for adaptive domain). */
-    if (fds->total_cells > 1) {
-      update_effectors(depsgraph, scene, ob, fds, dt);
-      manta_bake_data(fds->fluid, fmd, frame);
+    if (fds.total_cells > 1) {
+      update_effectors(depsgraph, scene, &ob, fds, dt);
+      manta_bake_data(*fds.fluid, fmd, frame);
     }
 
     /* Count for how long this while loop is running. */
     time_per_frame += dt;
     time_total += dt;
 
-    fds->time_per_frame = time_per_frame;
-    fds->time_total = time_total;
+    fds.time_per_frame = time_per_frame;
+    fds.time_total = time_total;
   }
 
   /* Total time must not exceed frame-count times frame-length. Correct tiny errors here. */
-  CLAMP_MAX(fds->time_total, time_total_old + fds->frame_length);
+  CLAMP_MAX(fds.time_total, time_total_old + fds.frame_length);
 
   /* Compute shadow grid for gas simulations. Make sure to skip if bake job was canceled early. */
-  if (fds->type == FLUID_DOMAIN_TYPE_GAS && result) {
+  if (fds.type == FLUID_DOMAIN_TYPE_GAS && result) {
     manta_smoke_calc_transparency(*DEG_get_bmain(depsgraph),
                                   fds,
                                   DEG_get_evaluated_scene(depsgraph),
@@ -3523,104 +3531,104 @@ static int manta_step(
 }
 
 static void manta_guiding(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, FluidModifierData *fmd, int frame)
+    Depsgraph *depsgraph, Scene &scene, const Object *ob, FluidModifierData &fmd, int frame)
 {
-  FluidDomainSettings *fds = fmd->domain;
-  float dt = DT_DEFAULT * (25.0f / scene->frames_per_second()) * fds->time_scale;
+  FluidDomainSettings &fds = *fmd.domain;
+  float dt = DT_DEFAULT * (25.0f / scene.frames_per_second()) * fds.time_scale;
 
   std::scoped_lock lock(object_update_lock);
 
-  update_obstacles(depsgraph, scene, ob, fds, dt, dt, frame, dt);
-  manta_bake_guiding(fds->fluid, fmd, frame);
+  update_obstacles(depsgraph, &scene, ob, fds, dt, dt, frame, dt);
+  manta_bake_guiding(*fds.fluid, fmd, frame);
 }
 
-static void fluid_modifier_processFlow(FluidModifierData *fmd,
-                                       Depsgraph *depsgraph,
-                                       Scene *scene,
-                                       Object *ob,
+static void fluid_modifier_processFlow(FluidModifierData &fmd,
+                                       const Depsgraph *depsgraph,
+                                       const Scene *scene,
+                                       const Object *ob,
                                        Mesh *mesh,
                                        const int scene_framenr)
 {
-  if (scene_framenr >= fmd->time) {
+  if (scene_framenr >= fmd.time) {
     fluid_modifier_init(fmd, depsgraph, ob, scene, mesh);
   }
 
-  if (fmd->flow) {
-    if (fmd->flow->mesh) {
-      BKE_id_free(nullptr, fmd->flow->mesh);
+  if (fmd.flow) {
+    if (fmd.flow->mesh) {
+      BKE_id_free(nullptr, fmd.flow->mesh);
     }
-    fmd->flow->mesh = BKE_mesh_copy_for_eval(*mesh);
+    fmd.flow->mesh = BKE_mesh_copy_for_eval(*mesh);
   }
 
-  if (scene_framenr > fmd->time) {
-    fmd->time = scene_framenr;
+  if (scene_framenr > fmd.time) {
+    fmd.time = scene_framenr;
   }
-  else if (scene_framenr < fmd->time) {
-    fmd->time = scene_framenr;
-    fluid_modifier_reset_ex(fmd, false);
+  else if (scene_framenr < fmd.time) {
+    fmd.time = scene_framenr;
+    fluid_modifier_reset_ex(&fmd, false);
   }
 }
 
-static void fluid_modifier_processEffector(FluidModifierData *fmd,
-                                           Depsgraph *depsgraph,
-                                           Scene *scene,
-                                           Object *ob,
+static void fluid_modifier_processEffector(FluidModifierData &fmd,
+                                           const Depsgraph *depsgraph,
+                                           const Scene *scene,
+                                           const Object *ob,
                                            Mesh *mesh,
                                            const int scene_framenr)
 {
-  if (scene_framenr >= fmd->time) {
+  if (scene_framenr >= fmd.time) {
     fluid_modifier_init(fmd, depsgraph, ob, scene, mesh);
   }
 
-  if (fmd->effector) {
-    if (fmd->effector->mesh) {
-      BKE_id_free(nullptr, fmd->effector->mesh);
+  if (fmd.effector) {
+    if (fmd.effector->mesh) {
+      BKE_id_free(nullptr, fmd.effector->mesh);
     }
-    fmd->effector->mesh = BKE_mesh_copy_for_eval(*mesh);
+    fmd.effector->mesh = BKE_mesh_copy_for_eval(*mesh);
   }
 
-  if (scene_framenr > fmd->time) {
-    fmd->time = scene_framenr;
+  if (scene_framenr > fmd.time) {
+    fmd.time = scene_framenr;
   }
-  else if (scene_framenr < fmd->time) {
-    fmd->time = scene_framenr;
-    fluid_modifier_reset_ex(fmd, false);
+  else if (scene_framenr < fmd.time) {
+    fmd.time = scene_framenr;
+    fluid_modifier_reset_ex(&fmd, false);
   }
 }
 
-static void fluid_modifier_processDomain(FluidModifierData *fmd,
+static void fluid_modifier_processDomain(FluidModifierData &fmd,
                                          Depsgraph *depsgraph,
                                          Scene *scene,
                                          Object *ob,
                                          Mesh *mesh,
                                          const int scene_framenr)
 {
-  FluidDomainSettings *fds = fmd->domain;
-  Object *guide_parent = nullptr;
+  FluidDomainSettings &fds = *fmd.domain;
+  const Object *guide_parent = nullptr;
   Object **objs = nullptr;
   uint numobj = 0;
-  FluidModifierData *fmd_parent = nullptr;
+  const FluidModifierData *fmd_parent = nullptr;
 
   bool is_startframe, has_advanced;
-  is_startframe = (scene_framenr == fds->cache_frame_start);
-  has_advanced = (scene_framenr == fmd->time + 1);
-  int mode = fds->cache_type;
+  is_startframe = (scene_framenr == fds.cache_frame_start);
+  has_advanced = (scene_framenr == fmd.time + 1);
+  int mode = fds.cache_type;
 
   /* Do not process modifier if current frame is out of cache range. */
   bool escape = false;
   switch (mode) {
     case FLUID_DOMAIN_CACHE_ALL:
     case FLUID_DOMAIN_CACHE_MODULAR:
-      if (fds->cache_frame_offset > 0) {
-        if (scene_framenr < fds->cache_frame_start ||
-            scene_framenr > fds->cache_frame_end + fds->cache_frame_offset)
+      if (fds.cache_frame_offset > 0) {
+        if (scene_framenr < fds.cache_frame_start ||
+            scene_framenr > fds.cache_frame_end + fds.cache_frame_offset)
         {
           escape = true;
         }
       }
       else {
-        if (scene_framenr < fds->cache_frame_start + fds->cache_frame_offset ||
-            scene_framenr > fds->cache_frame_end)
+        if (scene_framenr < fds.cache_frame_start + fds.cache_frame_offset ||
+            scene_framenr > fds.cache_frame_end)
         {
           escape = true;
         }
@@ -3628,114 +3636,114 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
       break;
     case FLUID_DOMAIN_CACHE_REPLAY:
     default:
-      if (scene_framenr < fds->cache_frame_start || scene_framenr > fds->cache_frame_end) {
+      if (scene_framenr < fds.cache_frame_start || scene_framenr > fds.cache_frame_end) {
         escape = true;
       }
       break;
   }
   /* If modifier will not be processed, update/flush pointers from (old) fluid object once more. */
-  if (escape && fds->fluid) {
-    manta_update_pointers(fds->fluid, fmd, true);
+  if (escape && fds.fluid) {
+    manta_update_pointers(*fds.fluid, fmd, true);
     return;
   }
 
   /* Reset fluid if no fluid present. Also resets active fields. */
-  if (!fds->fluid) {
-    fluid_modifier_reset_ex(fmd, false);
+  if (!fds.fluid) {
+    fluid_modifier_reset_ex(&fmd, false);
   }
 
   /* Ensure cache directory is not relative. */
   const char *relbase = BKE_modifier_path_relbase_from_global(ob);
-  BLI_path_abs(fds->cache_directory, relbase);
+  BLI_path_abs(fds.cache_directory, relbase);
 
   /* If 'outdated', reset the cache here. */
   if (is_startframe && mode == FLUID_DOMAIN_CACHE_REPLAY) {
     PTCacheID pid;
-    BKE_ptcache_id_from_smoke(&pid, ob, fmd);
+    BKE_ptcache_id_from_smoke(pid, *ob, fmd);
     if (pid.cache->flag & PTCACHE_OUTDATED) {
-      BKE_ptcache_id_reset(scene, &pid, PTCACHE_RESET_OUTDATED);
+      BKE_ptcache_id_reset(scene, pid, PTCACHE_RESET_OUTDATED);
       BKE_fluid_cache_free_all(fds, ob);
-      fluid_modifier_reset_ex(fmd, false);
+      fluid_modifier_reset_ex(&fmd, false);
     }
   }
 
   /* Ensure that all flags are up to date before doing any baking and/or cache reading. */
-  objs = BKE_collision_objects_create(
-      depsgraph, ob, fds->fluid_group, &numobj, eModifierType_Fluid);
+  objs = BKE_collision_objects_create(depsgraph, ob, fds.fluid_group, numobj, eModifierType_Fluid);
   update_flowsflags(fds, objs, numobj);
   if (objs) {
     MEM_delete(objs);
   }
   objs = BKE_collision_objects_create(
-      depsgraph, ob, fds->effector_group, &numobj, eModifierType_Fluid);
+      depsgraph, ob, fds.effector_group, numobj, eModifierType_Fluid);
   update_obstacleflags(fds, objs, numobj);
   if (objs) {
     MEM_delete(objs);
   }
 
   /* Fluid domain init must not fail in order to continue modifier evaluation. */
-  if (!fds->fluid && !fluid_modifier_init(fmd, depsgraph, ob, scene, mesh)) {
+  if (!fds.fluid && !fluid_modifier_init(fmd, depsgraph, ob, scene, mesh)) {
     CLOG_ERROR(&LOG, "Fluid initialization failed. Should not happen!");
     return;
   }
-  BLI_assert(fds->fluid);
+  BLI_assert(fds.fluid);
 
   /* Guiding parent res pointer needs initialization. */
-  guide_parent = fds->guide_parent;
+  guide_parent = fds.guide_parent;
   if (guide_parent) {
-    fmd_parent = (FluidModifierData *)BKE_modifiers_findby_type(guide_parent, eModifierType_Fluid);
+    fmd_parent = (FluidModifierData *)BKE_modifiers_findby_type(*guide_parent,
+                                                                eModifierType_Fluid);
     if (fmd_parent && fmd_parent->domain) {
-      copy_v3_v3_int(fds->guide_res, fmd_parent->domain->res);
+      copy_v3_v3_int(fds.guide_res, fmd_parent->domain->res);
     }
   }
 
   /* Adaptive domain needs to know about current state, so save it here. */
   int o_res[3], o_min[3], o_max[3], o_shift[3];
-  copy_v3_v3_int(o_res, fds->res);
-  copy_v3_v3_int(o_min, fds->res_min);
-  copy_v3_v3_int(o_max, fds->res_max);
-  copy_v3_v3_int(o_shift, fds->shift);
+  copy_v3_v3_int(o_res, fds.res);
+  copy_v3_v3_int(o_min, fds.res_min);
+  copy_v3_v3_int(o_max, fds.res_max);
+  copy_v3_v3_int(o_shift, fds.shift);
 
   /* Ensure that time parameters are initialized correctly before every step. */
-  fds->frame_length = DT_DEFAULT * (25.0f / scene->frames_per_second()) * fds->time_scale;
-  fds->dt = fds->frame_length;
-  fds->time_per_frame = 0;
+  fds.frame_length = DT_DEFAULT * (25.0f / scene->frames_per_second()) * fds.time_scale;
+  fds.dt = fds.frame_length;
+  fds.time_per_frame = 0;
 
   /* Ensure that gravity is copied over every frame (could be keyframed). */
-  update_final_gravity(fds, scene);
+  update_final_gravity(fds, *scene);
 
   int next_frame = scene_framenr + 1;
   int prev_frame = scene_framenr - 1;
   /* Ensure positive of previous frame. */
-  CLAMP_MIN(prev_frame, fds->cache_frame_start);
+  CLAMP_MIN(prev_frame, fds.cache_frame_start);
 
   int data_frame = scene_framenr, noise_frame = scene_framenr;
   int mesh_frame = scene_framenr, particles_frame = scene_framenr, guide_frame = scene_framenr;
 
   bool with_smoke, with_liquid;
-  with_smoke = fds->type == FLUID_DOMAIN_TYPE_GAS;
-  with_liquid = fds->type == FLUID_DOMAIN_TYPE_LIQUID;
+  with_smoke = fds.type == FLUID_DOMAIN_TYPE_GAS;
+  with_liquid = fds.type == FLUID_DOMAIN_TYPE_LIQUID;
 
   bool drops, bubble, floater;
-  drops = fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY;
-  bubble = fds->particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE;
-  floater = fds->particle_type & FLUID_DOMAIN_PARTICLE_FOAM;
+  drops = fds.particle_type & FLUID_DOMAIN_PARTICLE_SPRAY;
+  bubble = fds.particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE;
+  floater = fds.particle_type & FLUID_DOMAIN_PARTICLE_FOAM;
 
-  bool with_resumable_cache = fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE;
+  bool with_resumable_cache = fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE;
   bool with_script, with_noise, with_mesh, with_particles, with_guide;
-  with_script = fds->flags & FLUID_DOMAIN_EXPORT_MANTA_SCRIPT;
-  with_noise = fds->flags & FLUID_DOMAIN_USE_NOISE;
-  with_mesh = fds->flags & FLUID_DOMAIN_USE_MESH;
-  with_guide = fds->flags & FLUID_DOMAIN_USE_GUIDE;
+  with_script = fds.flags & FLUID_DOMAIN_EXPORT_MANTA_SCRIPT;
+  with_noise = fds.flags & FLUID_DOMAIN_USE_NOISE;
+  with_mesh = fds.flags & FLUID_DOMAIN_USE_MESH;
+  with_guide = fds.flags & FLUID_DOMAIN_USE_GUIDE;
   with_particles = drops || bubble || floater;
 
   bool has_data, has_noise, has_mesh, has_particles, has_guide, has_config;
-  has_data = manta_has_data(fds->fluid, fmd, scene_framenr);
-  has_noise = manta_has_noise(fds->fluid, fmd, scene_framenr);
-  has_mesh = manta_has_mesh(fds->fluid, fmd, scene_framenr);
-  has_particles = manta_has_particles(fds->fluid, fmd, scene_framenr);
-  has_guide = manta_has_guiding(fds->fluid, fmd, scene_framenr, guide_parent);
-  has_config = manta_read_config(fds->fluid, fmd, scene_framenr);
+  has_data = manta_has_data(*fds.fluid, fmd, scene_framenr);
+  has_noise = manta_has_noise(*fds.fluid, fmd, scene_framenr);
+  has_mesh = manta_has_mesh(*fds.fluid, fmd, scene_framenr);
+  has_particles = manta_has_particles(*fds.fluid, fmd, scene_framenr);
+  has_guide = manta_has_guiding(*fds.fluid, fmd, scene_framenr, guide_parent);
+  has_config = manta_read_config(*fds.fluid, fmd, scene_framenr);
 
   /* When reading data from cache (has_config == true) ensure that active fields are allocated.
    * update_flowsflags() and update_obstacleflags() will not find flow sources hidden from renders.
@@ -3746,42 +3754,42 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
   }
 
   bool baking_data, baking_noise, baking_mesh, baking_particles, baking_guide;
-  baking_data = fds->cache_flag & FLUID_DOMAIN_BAKING_DATA;
-  baking_noise = fds->cache_flag & FLUID_DOMAIN_BAKING_NOISE;
-  baking_mesh = fds->cache_flag & FLUID_DOMAIN_BAKING_MESH;
-  baking_particles = fds->cache_flag & FLUID_DOMAIN_BAKING_PARTICLES;
-  baking_guide = fds->cache_flag & FLUID_DOMAIN_BAKING_GUIDE;
+  baking_data = fds.cache_flag & FLUID_DOMAIN_BAKING_DATA;
+  baking_noise = fds.cache_flag & FLUID_DOMAIN_BAKING_NOISE;
+  baking_mesh = fds.cache_flag & FLUID_DOMAIN_BAKING_MESH;
+  baking_particles = fds.cache_flag & FLUID_DOMAIN_BAKING_PARTICLES;
+  baking_guide = fds.cache_flag & FLUID_DOMAIN_BAKING_GUIDE;
 
   bool resume_data, resume_noise, resume_mesh, resume_particles, resume_guide;
-  resume_data = (!is_startframe) && (fds->cache_frame_pause_data == scene_framenr);
-  resume_noise = (!is_startframe) && (fds->cache_frame_pause_noise == scene_framenr);
-  resume_mesh = (!is_startframe) && (fds->cache_frame_pause_mesh == scene_framenr);
-  resume_particles = (!is_startframe) && (fds->cache_frame_pause_particles == scene_framenr);
-  resume_guide = (!is_startframe) && (fds->cache_frame_pause_guide == scene_framenr);
+  resume_data = (!is_startframe) && (fds.cache_frame_pause_data == scene_framenr);
+  resume_noise = (!is_startframe) && (fds.cache_frame_pause_noise == scene_framenr);
+  resume_mesh = (!is_startframe) && (fds.cache_frame_pause_mesh == scene_framenr);
+  resume_particles = (!is_startframe) && (fds.cache_frame_pause_particles == scene_framenr);
+  resume_guide = (!is_startframe) && (fds.cache_frame_pause_guide == scene_framenr);
 
   bool read_cache, bake_cache;
   read_cache = false;
   bake_cache = baking_data || baking_noise || baking_mesh || baking_particles || baking_guide;
 
   bool next_data, next_noise, next_mesh, next_particles, next_guide;
-  next_data = manta_has_data(fds->fluid, fmd, next_frame);
-  next_noise = manta_has_noise(fds->fluid, fmd, next_frame);
-  next_mesh = manta_has_mesh(fds->fluid, fmd, next_frame);
-  next_particles = manta_has_particles(fds->fluid, fmd, next_frame);
-  next_guide = manta_has_guiding(fds->fluid, fmd, next_frame, guide_parent);
+  next_data = manta_has_data(*fds.fluid, fmd, next_frame);
+  next_noise = manta_has_noise(*fds.fluid, fmd, next_frame);
+  next_mesh = manta_has_mesh(*fds.fluid, fmd, next_frame);
+  next_particles = manta_has_particles(*fds.fluid, fmd, next_frame);
+  next_guide = manta_has_guiding(*fds.fluid, fmd, next_frame, guide_parent);
 
   bool prev_data, prev_noise, prev_mesh, prev_particles, prev_guide;
-  prev_data = manta_has_data(fds->fluid, fmd, prev_frame);
-  prev_noise = manta_has_noise(fds->fluid, fmd, prev_frame);
-  prev_mesh = manta_has_mesh(fds->fluid, fmd, prev_frame);
-  prev_particles = manta_has_particles(fds->fluid, fmd, prev_frame);
-  prev_guide = manta_has_guiding(fds->fluid, fmd, prev_frame, guide_parent);
+  prev_data = manta_has_data(*fds.fluid, fmd, prev_frame);
+  prev_noise = manta_has_noise(*fds.fluid, fmd, prev_frame);
+  prev_mesh = manta_has_mesh(*fds.fluid, fmd, prev_frame);
+  prev_particles = manta_has_particles(*fds.fluid, fmd, prev_frame);
+  prev_guide = manta_has_guiding(*fds.fluid, fmd, prev_frame, guide_parent);
 
   /* Unused for now. */
   UNUSED_VARS(next_mesh, next_guide);
 
   bool with_gdomain;
-  with_gdomain = (fds->guide_source == FLUID_DOMAIN_GUIDE_SRC_DOMAIN);
+  with_gdomain = (fds.guide_source == FLUID_DOMAIN_GUIDE_SRC_DOMAIN);
 
   /* Cache mode specific settings. */
   switch (mode) {
@@ -3793,10 +3801,10 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
         bake_cache = false;
 
         /* Apply frame offset. */
-        data_frame -= fmd->domain->cache_frame_offset;
-        noise_frame -= fmd->domain->cache_frame_offset;
-        mesh_frame -= fmd->domain->cache_frame_offset;
-        particles_frame -= fmd->domain->cache_frame_offset;
+        data_frame -= fmd.domain->cache_frame_offset;
+        noise_frame -= fmd.domain->cache_frame_offset;
+        mesh_frame -= fmd.domain->cache_frame_offset;
+        particles_frame -= fmd.domain->cache_frame_offset;
         break;
       }
 
@@ -3822,7 +3830,7 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
       CLAMP_MAX(noise_frame, data_frame);
       CLAMP_MAX(mesh_frame, data_frame);
       CLAMP_MAX(particles_frame, data_frame);
-      CLAMP_MAX(guide_frame, fds->cache_frame_end);
+      CLAMP_MAX(guide_frame, fds.cache_frame_end);
 
       /* Force to read cache as we're resuming the bake */
       read_cache = true;
@@ -3847,88 +3855,88 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
   }
 
   bool read_partial = false, read_all = false;
-  bool grid_display = fds->use_coba;
+  bool grid_display = fds.use_coba;
 
   /* Try to read from cache and keep track of read success. */
   if (read_cache) {
     /* Read mesh cache. */
     if (with_liquid && with_mesh) {
       if (mesh_frame != scene_framenr) {
-        has_config = manta_read_config(fds->fluid, fmd, mesh_frame);
+        has_config = manta_read_config(*fds.fluid, fmd, mesh_frame);
       }
 
       /* The liquid mesh cache is read before the regular data-cache allocation. Ensure the Manta
        * instance matches the cached configuration here instead of reallocating all cache types. */
-      if (has_config && manta_needs_realloc(fds->fluid, fmd)) {
-        BKE_fluid_reallocate_fluid(fds, fds->res, 1);
+      if (has_config && manta_needs_realloc(*fds.fluid, fmd)) {
+        BKE_fluid_reallocate_fluid(fds, fds.res, 1);
       }
 
       /* Only load the mesh at the resolution it was originally simulated at.
        * The mesh files don't have a header, i.e. they don't store the grid resolution. */
-      if (!manta_needs_realloc(fds->fluid, fmd)) {
-        has_mesh = manta_read_mesh(fds->fluid, fmd, mesh_frame);
+      if (!manta_needs_realloc(*fds.fluid, fmd)) {
+        has_mesh = manta_read_mesh(*fds.fluid, fmd, mesh_frame);
       }
     }
 
     /* Read particles cache. */
     if (with_liquid && with_particles) {
       if (particles_frame != scene_framenr) {
-        has_config = manta_read_config(fds->fluid, fmd, particles_frame);
+        has_config = manta_read_config(*fds.fluid, fmd, particles_frame);
       }
 
       /* The liquid particle cache is also read before the regular data-cache allocation. */
-      if (has_config && manta_needs_realloc(fds->fluid, fmd)) {
-        BKE_fluid_reallocate_fluid(fds, fds->res, 1);
+      if (has_config && manta_needs_realloc(*fds.fluid, fmd)) {
+        BKE_fluid_reallocate_fluid(fds, fds.res, 1);
       }
 
       read_partial = !baking_data && !baking_particles && next_particles;
       read_all = !read_partial && with_resumable_cache;
-      has_particles = manta_read_particles(fds->fluid, fmd, particles_frame, read_all);
+      has_particles = manta_read_particles(*fds.fluid, fmd, particles_frame, read_all);
     }
 
     /* Read guide cache. */
     if (with_guide) {
-      FluidModifierData *fmd2 = (with_gdomain) ? fmd_parent : fmd;
-      has_guide = manta_read_guiding(fds->fluid, fmd2, scene_framenr, with_gdomain);
+      const FluidModifierData *fmd2 = (with_gdomain) ? fmd_parent : &fmd;
+      has_guide = manta_read_guiding(*fds.fluid, fmd2, scene_framenr, with_gdomain);
     }
 
     /* Read noise and data cache */
     if (with_smoke && with_noise) {
       if (noise_frame != scene_framenr) {
-        has_config = manta_read_config(fds->fluid, fmd, noise_frame);
+        has_config = manta_read_config(*fds.fluid, fmd, noise_frame);
       }
 
       /* Only reallocate when just reading cache or when resuming during bake. */
-      if (has_data && has_config && manta_needs_realloc(fds->fluid, fmd)) {
+      if (has_data && has_config && manta_needs_realloc(*fds.fluid, fmd)) {
         BKE_fluid_reallocate_copy_fluid(
-            fds, o_res, fds->res, o_min, fds->res_min, o_max, o_shift, fds->shift);
+            fds, o_res, fds.res, o_min, fds.res_min, o_max, o_shift, fds.shift);
       }
 
       read_partial = !baking_data && !baking_noise && next_noise;
       read_all = !read_partial && with_resumable_cache;
-      has_noise = manta_read_noise(fds->fluid, fmd, noise_frame, read_all);
+      has_noise = manta_read_noise(*fds.fluid, fmd, noise_frame, read_all);
 
       read_partial = !baking_data && !baking_noise && next_data && next_noise;
       read_all = !read_partial && with_resumable_cache;
-      has_data = manta_read_data(fds->fluid, fmd, data_frame, read_all);
+      has_data = manta_read_data(*fds.fluid, fmd, data_frame, read_all);
     }
     /* Read data cache only */
     else {
       if (data_frame != scene_framenr) {
-        has_config = manta_read_config(fds->fluid, fmd, data_frame);
+        has_config = manta_read_config(*fds.fluid, fmd, data_frame);
       }
 
       if (with_smoke || with_liquid) {
         /* Read config and realloc fluid object if needed. */
-        if (has_config && manta_needs_realloc(fds->fluid, fmd)) {
-          BKE_fluid_reallocate_fluid(fds, fds->res, 1);
+        if (has_config && manta_needs_realloc(*fds.fluid, fmd)) {
+          BKE_fluid_reallocate_fluid(fds, fds.res, 1);
         }
       }
 
       read_partial = !baking_data && !baking_particles && !baking_mesh && next_data &&
                      !grid_display;
       read_all = !read_partial && with_resumable_cache;
-      has_data = manta_read_data(fds->fluid, fmd, data_frame, read_all);
+      has_data = manta_read_data(*fds.fluid, fmd, data_frame, read_all);
     }
   }
 
@@ -3966,70 +3974,70 @@ static void fluid_modifier_processDomain(FluidModifierData *fmd,
   /* Trigger bake calls individually */
   if (bake_cache) {
     /* Ensure fresh variables at every animation step */
-    manta_update_variables(fds->fluid, fmd);
+    manta_update_variables(*fds.fluid, &fmd);
 
     /* Export mantaflow python script on first frame (once only) and for any bake type */
     if (with_script && is_startframe) {
       if (with_smoke) {
-        manta_smoke_export_script(fmd->domain->fluid, fmd);
+        manta_smoke_export_script(*fmd.domain->fluid, fmd);
       }
       if (with_liquid) {
-        manta_liquid_export_script(fmd->domain->fluid, fmd);
+        manta_liquid_export_script(*fmd.domain->fluid, fmd);
       }
     }
 
     if (baking_guide && with_guide) {
-      manta_guiding(depsgraph, scene, ob, fmd, scene_framenr);
+      manta_guiding(depsgraph, *scene, ob, fmd, scene_framenr);
     }
     if (baking_data) {
       /* Only save baked data if all of it completed successfully. */
-      if (manta_step(depsgraph, scene, ob, mesh, fmd, scene_framenr)) {
-        manta_write_config(fds->fluid, fmd, scene_framenr);
-        manta_write_data(fds->fluid, fmd, scene_framenr);
+      if (manta_step(depsgraph, scene, *ob, *mesh, fmd, scene_framenr)) {
+        manta_write_config(*fds.fluid, fmd, scene_framenr);
+        manta_write_data(*fds.fluid, fmd, scene_framenr);
       }
     }
     if (has_data || baking_data) {
       if (baking_noise && with_smoke && with_noise) {
         /* Ensure that no bake occurs if domain was minimized by adaptive domain. */
-        if (fds->total_cells > 1) {
-          manta_bake_noise(fds->fluid, fmd, scene_framenr);
+        if (fds.total_cells > 1) {
+          manta_bake_noise(*fds.fluid, fmd, scene_framenr);
         }
-        manta_write_noise(fds->fluid, fmd, scene_framenr);
+        manta_write_noise(*fds.fluid, fmd, scene_framenr);
       }
       if (baking_mesh && with_liquid && with_mesh) {
-        manta_bake_mesh(fds->fluid, fmd, scene_framenr);
+        manta_bake_mesh(*fds.fluid, fmd, scene_framenr);
       }
       if (baking_particles && with_liquid && with_particles) {
-        manta_bake_particles(fds->fluid, fmd, scene_framenr);
+        manta_bake_particles(*fds.fluid, fmd, scene_framenr);
       }
     }
   }
 
   /* Ensure that fluid pointers are always up to date at the end of modifier processing. */
-  manta_update_pointers(fds->fluid, fmd, false);
+  manta_update_pointers(*fds.fluid, fmd, false);
 
-  fds->flags &= ~FLUID_DOMAIN_FILE_LOAD;
-  fmd->time = scene_framenr;
+  fds.flags &= ~FLUID_DOMAIN_FILE_LOAD;
+  fmd.time = scene_framenr;
 }
 
 static void fluid_modifier_process(
-    FluidModifierData *fmd, Depsgraph *depsgraph, Scene *scene, Object *ob, Mesh *mesh)
+    FluidModifierData &fmd, Depsgraph *depsgraph, Scene *scene, Object *ob, Mesh *mesh)
 {
   const int scene_framenr = int(DEG_get_ctime(depsgraph));
 
-  if (fmd->type & MOD_FLUID_TYPE_FLOW) {
+  if (fmd.type & MOD_FLUID_TYPE_FLOW) {
     fluid_modifier_processFlow(fmd, depsgraph, scene, ob, mesh, scene_framenr);
   }
-  else if (fmd->type & MOD_FLUID_TYPE_EFFEC) {
+  else if (fmd.type & MOD_FLUID_TYPE_EFFEC) {
     fluid_modifier_processEffector(fmd, depsgraph, scene, ob, mesh, scene_framenr);
   }
-  else if (fmd->type & MOD_FLUID_TYPE_DOMAIN) {
+  else if (fmd.type & MOD_FLUID_TYPE_DOMAIN) {
     fluid_modifier_processDomain(fmd, depsgraph, scene, ob, mesh, scene_framenr);
   }
 }
 
-Mesh *BKE_fluid_modifier_do(
-    FluidModifierData *fmd, Depsgraph *depsgraph, Scene *scene, Object *ob, Mesh *mesh)
+Mesh &BKE_fluid_modifier_do(
+    FluidModifierData &fmd, Depsgraph *depsgraph, Scene *scene, Object *ob, Mesh *mesh)
 {
   /* Optimization: Do not update viewport during bakes (except in replay mode)
    * Reason: UI is locked and updated liquid / smoke geometry is not visible anyways. */
@@ -4038,35 +4046,35 @@ Mesh *BKE_fluid_modifier_do(
   /* Optimization: Only process modifier if object is not being altered. */
   if (!G.moving) {
     /* Lock so preview render does not read smoke data while it gets modified. */
-    if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain) {
-      BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fmd->domain->fluid_mutex), THREAD_LOCK_WRITE);
+    if ((fmd.type & MOD_FLUID_TYPE_DOMAIN) && fmd.domain) {
+      BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fmd.domain->fluid_mutex), THREAD_LOCK_WRITE);
     }
 
     fluid_modifier_process(fmd, depsgraph, scene, ob, mesh);
 
-    if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain) {
-      BLI_rw_mutex_unlock(static_cast<ThreadRWMutex *>(fmd->domain->fluid_mutex));
+    if ((fmd.type & MOD_FLUID_TYPE_DOMAIN) && fmd.domain) {
+      BLI_rw_mutex_unlock(static_cast<ThreadRWMutex *>(fmd.domain->fluid_mutex));
     }
 
-    if (fmd->domain) {
-      FluidDomainSettings *fds = fmd->domain;
+    if (fmd.domain) {
+      const FluidDomainSettings &fds = *fmd.domain;
 
       /* Always update viewport in cache replay mode. */
-      if (fds->cache_type == FLUID_DOMAIN_CACHE_REPLAY ||
-          fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN)
+      if (fds.cache_type == FLUID_DOMAIN_CACHE_REPLAY ||
+          fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN)
       {
         needs_viewport_update = true;
       }
       /* In other cache modes, only update the viewport when no bake is going on. */
       else {
         bool with_mesh;
-        with_mesh = fds->flags & FLUID_DOMAIN_USE_MESH;
+        with_mesh = fds.flags & FLUID_DOMAIN_USE_MESH;
         bool baking_data, baking_noise, baking_mesh, baking_particles, baking_guide;
-        baking_data = fds->cache_flag & FLUID_DOMAIN_BAKING_DATA;
-        baking_noise = fds->cache_flag & FLUID_DOMAIN_BAKING_NOISE;
-        baking_mesh = fds->cache_flag & FLUID_DOMAIN_BAKING_MESH;
-        baking_particles = fds->cache_flag & FLUID_DOMAIN_BAKING_PARTICLES;
-        baking_guide = fds->cache_flag & FLUID_DOMAIN_BAKING_GUIDE;
+        baking_data = fds.cache_flag & FLUID_DOMAIN_BAKING_DATA;
+        baking_noise = fds.cache_flag & FLUID_DOMAIN_BAKING_NOISE;
+        baking_mesh = fds.cache_flag & FLUID_DOMAIN_BAKING_MESH;
+        baking_particles = fds.cache_flag & FLUID_DOMAIN_BAKING_PARTICLES;
+        baking_guide = fds.cache_flag & FLUID_DOMAIN_BAKING_GUIDE;
 
         if (with_mesh && !baking_data && !baking_noise && !baking_mesh && !baking_particles &&
             !baking_guide)
@@ -4078,30 +4086,30 @@ Mesh *BKE_fluid_modifier_do(
   }
 
   Mesh *result = nullptr;
-  if (fmd->type & MOD_FLUID_TYPE_DOMAIN && fmd->domain) {
+  if (fmd.type & MOD_FLUID_TYPE_DOMAIN && fmd.domain) {
     if (needs_viewport_update) {
       /* Return generated geometry depending on domain type. */
-      if (fmd->domain->type == FLUID_DOMAIN_TYPE_LIQUID) {
-        result = create_liquid_geometry(fmd->domain, scene, mesh, ob);
+      if (fmd.domain->type == FLUID_DOMAIN_TYPE_LIQUID) {
+        result = create_liquid_geometry(*fmd.domain, scene, *mesh, ob);
       }
-      if (fmd->domain->type == FLUID_DOMAIN_TYPE_GAS) {
-        result = create_smoke_geometry(fmd->domain, mesh, ob);
+      if (fmd.domain->type == FLUID_DOMAIN_TYPE_GAS) {
+        result = create_smoke_geometry(*fmd.domain, mesh, ob);
       }
     }
 
     /* Clear flag outside of locked block (above). */
-    fmd->domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_DATA;
-    fmd->domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_NOISE;
-    fmd->domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_MESH;
-    fmd->domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_PARTICLES;
-    fmd->domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_GUIDE;
+    fmd.domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_DATA;
+    fmd.domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_NOISE;
+    fmd.domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_MESH;
+    fmd.domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_PARTICLES;
+    fmd.domain->cache_flag &= ~FLUID_DOMAIN_OUTDATED_GUIDE;
   }
 
   if (!result) {
     result = BKE_mesh_copy_for_eval(*mesh);
   }
   else {
-    BKE_mesh_copy_parameters_for_eval(result, mesh);
+    BKE_mesh_copy_parameters_for_eval(*result, *mesh);
   }
 
   /* Liquid simulation has a texture space that based on the bounds of the fluid mesh.
@@ -4109,24 +4117,28 @@ Mesh *BKE_fluid_modifier_do(
    *
    * Smoke simulation needs a texture space relative to the adaptive domain bounds, not the
    * original mesh. So recompute it at this point in the modifier stack. See #58492. */
-  BKE_mesh_texspace_calc(result);
+  BKE_mesh_texspace_calc(*result);
 
-  return result;
+  return *result;
 }
 
-static float calc_voxel_transp(
-    float *result, const float *input, int res[3], int *pixel, float *t_ray, float correct)
+static float calc_voxel_transp(float *result,
+                               const float *input,
+                               const int res[3],
+                               const int *pixel,
+                               float &t_ray,
+                               float correct)
 {
   const size_t index = manta_get_index(pixel[0], res[0], pixel[1], res[1], pixel[2]);
 
   /* `T_ray *= T_vox`. */
-  *t_ray *= expf(input[index] * correct);
+  t_ray *= expf(input[index] * correct);
 
   if (result[index] < 0.0f) {
-    result[index] = *t_ray;
+    result[index] = t_ray;
   }
 
-  return *t_ray;
+  return t_ray;
 }
 
 static void bresenham_line_3D(int x1,
@@ -4135,11 +4147,11 @@ static void bresenham_line_3D(int x1,
                               int x2,
                               int y2,
                               int z2,
-                              float *t_ray,
+                              float &t_ray,
                               BKE_Fluid_BresenhamFn cb,
                               float *result,
-                              float *input,
-                              int res[3],
+                              const float *input,
+                              const int res[3],
                               float correct)
 {
   int dx, dy, dz, i, l, m, n, x_inc, y_inc, z_inc, err_1, err_2, dx2, dy2, dz2;
@@ -4227,38 +4239,38 @@ static void bresenham_line_3D(int x1,
 }
 
 static void manta_smoke_calc_transparency(const Main &bmain,
-                                          FluidDomainSettings *fds,
-                                          Scene *scene,
+                                          FluidDomainSettings &fds,
+                                          const Scene *scene,
                                           ViewLayer *view_layer)
 {
   float bv[6] = {0};
   float light[3];
-  int slabsize = fds->res[0] * fds->res[1];
-  float *density = manta_smoke_get_density(fds->fluid);
-  float *shadow = manta_smoke_get_shadow(fds->fluid);
-  float correct = -7.0f * fds->dx;
+  int slabsize = fds.res[0] * fds.res[1];
+  const float *density = manta_smoke_get_density(*fds.fluid);
+  float *shadow = manta_smoke_get_shadow(*fds.fluid);
+  float correct = -7.0f * fds.dx;
 
   if (!get_light(bmain, scene, view_layer, light)) {
     return;
   }
 
   /* Convert light pos to sim cell space. */
-  mul_m4_v3(fds->imat, light);
-  light[0] = (light[0] - fds->p0[0]) / fds->cell_size[0] - 0.5f - float(fds->res_min[0]);
-  light[1] = (light[1] - fds->p0[1]) / fds->cell_size[1] - 0.5f - float(fds->res_min[1]);
-  light[2] = (light[2] - fds->p0[2]) / fds->cell_size[2] - 0.5f - float(fds->res_min[2]);
+  mul_m4_v3(fds.imat, light);
+  light[0] = (light[0] - fds.p0[0]) / fds.cell_size[0] - 0.5f - float(fds.res_min[0]);
+  light[1] = (light[1] - fds.p0[1]) / fds.cell_size[1] - 0.5f - float(fds.res_min[1]);
+  light[2] = (light[2] - fds.p0[2]) / fds.cell_size[2] - 0.5f - float(fds.res_min[2]);
 
   /* Calculate domain bounds in sim cell space. */
   /* 0,2,4 = 0.0f */
-  bv[1] = float(fds->res[0]); /* X */
-  bv[3] = float(fds->res[1]); /* Y */
-  bv[5] = float(fds->res[2]); /* Z */
+  bv[1] = float(fds.res[0]); /* X */
+  bv[3] = float(fds.res[1]); /* Y */
+  bv[5] = float(fds.res[2]); /* Z */
 
-  for (int z = 0; z < fds->res[2]; z++) {
+  for (int z = 0; z < fds.res[2]; z++) {
     size_t index = z * slabsize;
 
-    for (int y = 0; y < fds->res[1]; y++) {
-      for (int x = 0; x < fds->res[0]; x++, index++) {
+    for (int y = 0; y < fds.res[1]; y++) {
+      for (int x = 0; x < fds.res[0]; x++, index++) {
         float voxel_center[3];
         float pos[3];
         int cell[3];
@@ -4285,9 +4297,9 @@ static void manta_smoke_calc_transparency(const Main &bmain,
           cell[2] = int(floor(light[2]));
         }
         /* Clamp within grid bounds */
-        CLAMP(cell[0], 0, fds->res[0] - 1);
-        CLAMP(cell[1], 0, fds->res[1] - 1);
-        CLAMP(cell[2], 0, fds->res[2] - 1);
+        CLAMP(cell[0], 0, fds.res[0] - 1);
+        CLAMP(cell[1], 0, fds.res[1] - 1);
+        CLAMP(cell[2], 0, fds.res[2] - 1);
 
         bresenham_line_3D(cell[0],
                           cell[1],
@@ -4295,11 +4307,11 @@ static void manta_smoke_calc_transparency(const Main &bmain,
                           x,
                           y,
                           z,
-                          &t_ray,
+                          t_ray,
                           calc_voxel_transp,
                           shadow,
                           density,
-                          fds->res,
+                          fds.res,
                           correct);
 
         /* Convention -> from a RGBA float array, use G value for t_ray. */
@@ -4309,16 +4321,16 @@ static void manta_smoke_calc_transparency(const Main &bmain,
   }
 }
 
-float BKE_fluid_get_velocity_at(Object *ob, float position[3], float velocity[3])
+float BKE_fluid_get_velocity_at(const Object &ob, const float position[3], float velocity[3])
 {
   FluidModifierData *fmd = (FluidModifierData *)BKE_modifiers_findby_type(ob, eModifierType_Fluid);
   zero_v3(velocity);
 
   if (fmd && (fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain && fmd->domain->fluid) {
-    FluidDomainSettings *fds = fmd->domain;
+    FluidDomainSettings &fds = *fmd->domain;
     float time_mult = 25.0f * DT_DEFAULT;
-    float size_mult = std::max({fds->global_size[0], fds->global_size[1], fds->global_size[2]}) /
-                      std::max({fds->base_res[0], fds->base_res[1], fds->base_res[2]});
+    float size_mult = std::max({fds.global_size[0], fds.global_size[1], fds.global_size[2]}) /
+                      std::max({fds.base_res[0], fds.base_res[1], fds.base_res[2]});
     float vel_mag;
     float density = 0.0f, fuel = 0.0f;
     float pos[3];
@@ -4326,20 +4338,20 @@ float BKE_fluid_get_velocity_at(Object *ob, float position[3], float velocity[3]
     manta_pos_to_cell(fds, pos);
 
     /* Check if position is outside domain max bounds. */
-    if (pos[0] < fds->res_min[0] || pos[1] < fds->res_min[1] || pos[2] < fds->res_min[2]) {
+    if (pos[0] < fds.res_min[0] || pos[1] < fds.res_min[1] || pos[2] < fds.res_min[2]) {
       return -1.0f;
     }
-    if (pos[0] > fds->res_max[0] || pos[1] > fds->res_max[1] || pos[2] > fds->res_max[2]) {
+    if (pos[0] > fds.res_max[0] || pos[1] > fds.res_max[1] || pos[2] > fds.res_max[2]) {
       return -1.0f;
     }
 
     /* map pos between 0.0 - 1.0 */
-    pos[0] = (pos[0] - fds->res_min[0]) / float(fds->res[0]);
-    pos[1] = (pos[1] - fds->res_min[1]) / float(fds->res[1]);
-    pos[2] = (pos[2] - fds->res_min[2]) / float(fds->res[2]);
+    pos[0] = (pos[0] - fds.res_min[0]) / float(fds.res[0]);
+    pos[1] = (pos[1] - fds.res_min[1]) / float(fds.res[1]);
+    pos[2] = (pos[2] - fds.res_min[2]) / float(fds.res[2]);
 
     /* Check if position is outside active area. */
-    if (fds->type == FLUID_DOMAIN_TYPE_GAS && fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) {
+    if (fds.type == FLUID_DOMAIN_TYPE_GAS && fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_DOMAIN) {
       if (pos[0] < 0.0f || pos[1] < 0.0f || pos[2] < 0.0f) {
         return 0.0f;
       }
@@ -4349,9 +4361,9 @@ float BKE_fluid_get_velocity_at(Object *ob, float position[3], float velocity[3]
     }
 
     /* Get interpolated velocity at given position. */
-    velocity[0] = BLI_voxel_sample_trilinear(manta_get_velocity_x(fds->fluid), fds->res, pos);
-    velocity[1] = BLI_voxel_sample_trilinear(manta_get_velocity_y(fds->fluid), fds->res, pos);
-    velocity[2] = BLI_voxel_sample_trilinear(manta_get_velocity_z(fds->fluid), fds->res, pos);
+    velocity[0] = BLI_voxel_sample_trilinear(manta_get_velocity_x(*fds.fluid), fds.res, pos);
+    velocity[1] = BLI_voxel_sample_trilinear(manta_get_velocity_y(*fds.fluid), fds.res, pos);
+    velocity[2] = BLI_voxel_sample_trilinear(manta_get_velocity_z(*fds.fluid), fds.res, pos);
 
     /* Convert simulation units to Blender units. */
     mul_v3_fl(velocity, size_mult);
@@ -4359,32 +4371,32 @@ float BKE_fluid_get_velocity_at(Object *ob, float position[3], float velocity[3]
 
     /* Convert velocity direction to global space. */
     vel_mag = len_v3(velocity);
-    mul_mat3_m4_v3(fds->obmat, velocity);
+    mul_mat3_m4_v3(fds.obmat, velocity);
     normalize_v3(velocity);
     mul_v3_fl(velocity, vel_mag);
 
     /* Use max value of fuel or smoke density. */
-    density = BLI_voxel_sample_trilinear(manta_smoke_get_density(fds->fluid), fds->res, pos);
-    if (manta_smoke_has_fuel(fds->fluid)) {
-      fuel = BLI_voxel_sample_trilinear(manta_smoke_get_fuel(fds->fluid), fds->res, pos);
+    density = BLI_voxel_sample_trilinear(manta_smoke_get_density(*fds.fluid), fds.res, pos);
+    if (manta_smoke_has_fuel(*fds.fluid)) {
+      fuel = BLI_voxel_sample_trilinear(manta_smoke_get_fuel(*fds.fluid), fds.res, pos);
     }
     return std::max(density, fuel);
   }
   return -1.0f;
 }
 
-int BKE_fluid_get_data_flags(FluidDomainSettings *fds)
+int BKE_fluid_get_data_flags(FluidDomainSettings &fds)
 {
   int flags = 0;
 
-  if (fds->fluid) {
-    if (manta_smoke_has_heat(fds->fluid)) {
+  if (fds.fluid) {
+    if (manta_smoke_has_heat(*fds.fluid)) {
       flags |= FLUID_DOMAIN_ACTIVE_HEAT;
     }
-    if (manta_smoke_has_fuel(fds->fluid)) {
+    if (manta_smoke_has_fuel(*fds.fluid)) {
       flags |= FLUID_DOMAIN_ACTIVE_FIRE;
     }
-    if (manta_smoke_has_colors(fds->fluid)) {
+    if (manta_smoke_has_colors(*fds.fluid)) {
       flags |= FLUID_DOMAIN_ACTIVE_COLORS;
     }
   }
@@ -4393,7 +4405,7 @@ int BKE_fluid_get_data_flags(FluidDomainSettings *fds)
 }
 
 void BKE_fluid_particle_system_create(Main *bmain,
-                                      Object *ob,
+                                      Object &ob,
                                       const char *pset_name,
                                       const char *parts_name,
                                       const char *psys_name,
@@ -4422,34 +4434,34 @@ void BKE_fluid_particle_system_create(Main *bmain,
 
   part->phystype = PART_PHYS_NO; /* No physics needed, part system only used to display data. */
   psys->part = part;
-  psys->pointcache = BKE_ptcache_add(&psys->ptcaches);
+  psys->pointcache = &BKE_ptcache_add(&psys->ptcaches);
   STRNCPY(psys->name, parts_name);
-  BLI_addtail(&ob->particlesystem, psys);
+  BLI_addtail(&ob.particlesystem, psys);
 
   /* add modifier */
-  pfmd = (ParticleSystemModifierData *)BKE_modifier_new(eModifierType_ParticleSystem);
+  pfmd = (ParticleSystemModifierData *)&BKE_modifier_new(eModifierType_ParticleSystem);
   STRNCPY(pfmd->modifier.name, psys_name);
   pfmd->psys = psys;
-  BLI_addtail(&ob->modifiers, pfmd);
-  BKE_modifier_unique_name(&ob->modifiers, (ModifierData *)pfmd);
-  BKE_modifiers_persistent_uid_init(*ob, pfmd->modifier);
+  BLI_addtail(&ob.modifiers, pfmd);
+  BKE_modifier_unique_name(&ob.modifiers, (ModifierData *)pfmd);
+  BKE_modifiers_persistent_uid_init(ob, pfmd->modifier);
 }
 
-void BKE_fluid_particle_system_destroy(Object *ob, const int particle_type)
+void BKE_fluid_particle_system_destroy(Object &ob, const int particle_type)
 {
   ParticleSystemModifierData *pfmd;
   ParticleSystem *psys, *next_psys;
 
-  for (psys = ob->particlesystem.first(); psys; psys = next_psys) {
+  for (psys = ob.particlesystem.first(); psys; psys = next_psys) {
     next_psys = psys->next;
     if (psys->part->type == particle_type) {
       /* clear modifier */
-      pfmd = psys_get_modifier(ob, psys);
-      BKE_modifier_remove_from_list(ob, (ModifierData *)pfmd);
-      BKE_modifier_free((ModifierData *)pfmd);
+      pfmd = psys_get_modifier(&ob, psys);
+      BKE_modifier_remove_from_list(ob, *(ModifierData *)pfmd);
+      BKE_modifier_free(*(ModifierData *)pfmd);
 
       /* clear particle system */
-      BLI_remlink(&ob->particlesystem, psys);
+      BLI_remlink(&ob.particlesystem, psys);
       psys_free(ob, psys);
     }
   }
@@ -4465,67 +4477,67 @@ void BKE_fluid_particle_system_destroy(Object *ob, const int particle_type)
  * Use for versioning, even when fluids are disabled.
  * \{ */
 
-void BKE_fluid_cache_startframe_set(FluidDomainSettings *settings, int value)
+void BKE_fluid_cache_startframe_set(FluidDomainSettings &settings, int value)
 {
-  settings->cache_frame_start = (value > settings->cache_frame_end) ? settings->cache_frame_end :
-                                                                      value;
+  settings.cache_frame_start = (value > settings.cache_frame_end) ? settings.cache_frame_end :
+                                                                    value;
 }
 
-void BKE_fluid_cache_endframe_set(FluidDomainSettings *settings, int value)
+void BKE_fluid_cache_endframe_set(FluidDomainSettings &settings, int value)
 {
-  settings->cache_frame_end = (value < settings->cache_frame_start) ? settings->cache_frame_start :
-                                                                      value;
+  settings.cache_frame_end = (value < settings.cache_frame_start) ? settings.cache_frame_start :
+                                                                    value;
 }
 
-void BKE_fluid_cachetype_mesh_set(FluidDomainSettings *settings,
+void BKE_fluid_cachetype_mesh_set(FluidDomainSettings &settings,
                                   eFluidDomain_FileFormat cache_mesh_format)
 {
-  if (cache_mesh_format == settings->cache_mesh_format) {
+  if (cache_mesh_format == settings.cache_mesh_format) {
     return;
   }
   /* TODO(sebbas): Clear old caches. */
-  settings->cache_mesh_format = cache_mesh_format;
+  settings.cache_mesh_format = cache_mesh_format;
 }
 
-void BKE_fluid_cachetype_data_set(FluidDomainSettings *settings,
+void BKE_fluid_cachetype_data_set(FluidDomainSettings &settings,
                                   eFluidDomain_FileFormat cache_data_format)
 {
-  if (cache_data_format == settings->cache_data_format) {
+  if (cache_data_format == settings.cache_data_format) {
     return;
   }
   /* TODO(sebbas): Clear old caches. */
-  settings->cache_data_format = cache_data_format;
+  settings.cache_data_format = cache_data_format;
 }
 
-void BKE_fluid_cachetype_particle_set(FluidDomainSettings *settings,
+void BKE_fluid_cachetype_particle_set(FluidDomainSettings &settings,
                                       eFluidDomain_FileFormat cache_particle_format)
 {
-  if (cache_particle_format == settings->cache_particle_format) {
+  if (cache_particle_format == settings.cache_particle_format) {
     return;
   }
   /* TODO(sebbas): Clear old caches. */
-  settings->cache_particle_format = cache_particle_format;
+  settings.cache_particle_format = cache_particle_format;
 }
 
-void BKE_fluid_cachetype_noise_set(FluidDomainSettings *settings,
+void BKE_fluid_cachetype_noise_set(FluidDomainSettings &settings,
                                    eFluidDomain_FileFormat cache_noise_format)
 {
-  if (cache_noise_format == settings->cache_noise_format) {
+  if (cache_noise_format == settings.cache_noise_format) {
     return;
   }
   /* TODO(sebbas): Clear old caches. */
-  settings->cache_noise_format = cache_noise_format;
+  settings.cache_noise_format = cache_noise_format;
 }
 
-void BKE_fluid_collisionextents_set(FluidDomainSettings *settings,
+void BKE_fluid_collisionextents_set(FluidDomainSettings &settings,
                                     eFluidDomain_BorderFlags value,
                                     bool clear)
 {
   if (clear) {
-    settings->border_collisions &= ~value;
+    settings.border_collisions &= ~value;
   }
   else {
-    settings->border_collisions |= value;
+    settings.border_collisions |= value;
   }
 }
 
@@ -4542,7 +4554,7 @@ void BKE_fluid_particles_set(FluidDomainSettings *settings,
 }
 
 void BKE_fluid_domain_type_set(Object *object,
-                               FluidDomainSettings *settings,
+                               FluidDomainSettings &settings,
                                eFluidDomain_Type type)
 {
   /* Set values for border collision:
@@ -4567,17 +4579,19 @@ void BKE_fluid_domain_type_set(Object *object,
   }
 
   /* Set actual domain type. */
-  settings->type = type;
+  settings.type = type;
 }
 
-void BKE_fluid_flow_behavior_set(Object * /*object*/,
-                                 FluidFlowSettings *settings,
+void BKE_fluid_flow_behavior_set(const Object & /*object*/,
+                                 FluidFlowSettings &settings,
                                  eFluidFlow_Behavior behavior)
 {
-  settings->behavior = behavior;
+  settings.behavior = behavior;
 }
 
-void BKE_fluid_flow_type_set(Object *object, FluidFlowSettings *settings, eFluidFlow_Type type)
+void BKE_fluid_flow_type_set(const Object &object,
+                             FluidFlowSettings &settings,
+                             eFluidFlow_Type type)
 {
   /* By default, liquid flow objects should behave like their geometry (geometry behavior),
    * gas flow objects should continuously produce smoke (inflow behavior). */
@@ -4589,24 +4603,24 @@ void BKE_fluid_flow_type_set(Object *object, FluidFlowSettings *settings, eFluid
   }
 
   /* Set actual flow type. */
-  settings->type = type;
+  settings.type = type;
 }
 
-void BKE_fluid_effector_type_set(Object * /*object*/,
-                                 FluidEffectorSettings *settings,
+void BKE_fluid_effector_type_set(const Object & /*object*/,
+                                 FluidEffectorSettings &settings,
                                  eFluidEffector_Type type)
 {
-  settings->type = type;
+  settings.type = type;
 }
 
-void BKE_fluid_fields_sanitize(FluidDomainSettings *settings)
+void BKE_fluid_fields_sanitize(FluidDomainSettings &settings)
 {
   /* Based on the domain type, certain fields are defaulted accordingly if the selected field
    * is unsupported. */
-  const char coba_field = settings->coba_field;
-  const char data_depth = settings->openvdb_data_depth;
+  const char coba_field = settings.coba_field;
+  const char data_depth = settings.openvdb_data_depth;
 
-  if (settings->type == FLUID_DOMAIN_TYPE_GAS) {
+  if (settings.type == FLUID_DOMAIN_TYPE_GAS) {
     if (ELEM(coba_field,
              FLUID_DOMAIN_FIELD_PHI,
              FLUID_DOMAIN_FIELD_PHI_IN,
@@ -4614,15 +4628,15 @@ void BKE_fluid_fields_sanitize(FluidDomainSettings *settings)
              FLUID_DOMAIN_FIELD_PHI_OBSTACLE))
     {
       /* Defaulted to density for gas domain. */
-      settings->coba_field = FLUID_DOMAIN_FIELD_DENSITY;
+      settings.coba_field = FLUID_DOMAIN_FIELD_DENSITY;
     }
 
     /* Gas domains do not support VDB mini precision. */
     if (data_depth == VDB_PRECISION_MINI_FLOAT) {
-      settings->openvdb_data_depth = VDB_PRECISION_HALF_FLOAT;
+      settings.openvdb_data_depth = VDB_PRECISION_HALF_FLOAT;
     }
   }
-  else if (settings->type == FLUID_DOMAIN_TYPE_LIQUID) {
+  else if (settings.type == FLUID_DOMAIN_TYPE_LIQUID) {
     if (ELEM(coba_field,
              FLUID_DOMAIN_FIELD_COLOR_R,
              FLUID_DOMAIN_FIELD_COLOR_G,
@@ -4633,7 +4647,7 @@ void BKE_fluid_fields_sanitize(FluidDomainSettings *settings)
              FLUID_DOMAIN_FIELD_HEAT))
     {
       /* Defaulted to phi for liquid domain. */
-      settings->coba_field = FLUID_DOMAIN_FIELD_PHI;
+      settings.coba_field = FLUID_DOMAIN_FIELD_PHI;
     }
   }
 }
@@ -4646,66 +4660,66 @@ void BKE_fluid_fields_sanitize(FluidDomainSettings *settings)
  * Use for versioning, even when fluids are disabled.
  * \{ */
 
-static void fluid_modifier_freeDomain(FluidModifierData *fmd)
+static void fluid_modifier_freeDomain(FluidModifierData &fmd)
 {
-  if (fmd->domain) {
-    if (fmd->domain->fluid) {
+  if (fmd.domain) {
+    if (fmd.domain->fluid) {
 #ifdef WITH_FLUID
-      manta_free(fmd->domain->fluid);
+      manta_free(fmd.domain->fluid);
 #endif
     }
 
-    if (fmd->domain->fluid_mutex) {
-      BLI_rw_mutex_free(static_cast<ThreadRWMutex *>(fmd->domain->fluid_mutex));
+    if (fmd.domain->fluid_mutex) {
+      BLI_rw_mutex_free(static_cast<ThreadRWMutex *>(fmd.domain->fluid_mutex));
     }
 
-    MEM_SAFE_DELETE(fmd->domain->effector_weights);
+    MEM_SAFE_DELETE(fmd.domain->effector_weights);
 
-    if (!(fmd->modifier.flag & eModifierFlag_SharedCaches)) {
-      BKE_ptcache_free_list(&(fmd->domain->ptcaches[0]));
-      fmd->domain->point_cache[0] = nullptr;
+    if (!(fmd.modifier.flag & eModifierFlag_SharedCaches)) {
+      BKE_ptcache_free_list(&(fmd.domain->ptcaches[0]));
+      fmd.domain->point_cache[0] = nullptr;
     }
 
-    if (fmd->domain->coba) {
-      MEM_delete(fmd->domain->coba);
+    if (fmd.domain->coba) {
+      MEM_delete(fmd.domain->coba);
     }
 
-    MEM_delete(fmd->domain);
-    fmd->domain = nullptr;
+    MEM_delete(fmd.domain);
+    fmd.domain = nullptr;
   }
 }
 
-static void fluid_modifier_freeFlow(FluidModifierData *fmd)
+static void fluid_modifier_freeFlow(FluidModifierData &fmd)
 {
-  if (fmd->flow) {
-    if (fmd->flow->mesh) {
-      BKE_id_free(nullptr, fmd->flow->mesh);
+  if (fmd.flow) {
+    if (fmd.flow->mesh) {
+      BKE_id_free(nullptr, fmd.flow->mesh);
     }
-    fmd->flow->mesh = nullptr;
+    fmd.flow->mesh = nullptr;
 
-    MEM_SAFE_DELETE(fmd->flow->verts_old);
-    fmd->flow->numverts = 0;
-    fmd->flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
+    MEM_SAFE_DELETE(fmd.flow->verts_old);
+    fmd.flow->numverts = 0;
+    fmd.flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
 
-    MEM_delete(fmd->flow);
-    fmd->flow = nullptr;
+    MEM_delete(fmd.flow);
+    fmd.flow = nullptr;
   }
 }
 
-static void fluid_modifier_freeEffector(FluidModifierData *fmd)
+static void fluid_modifier_freeEffector(FluidModifierData &fmd)
 {
-  if (fmd->effector) {
-    if (fmd->effector->mesh) {
-      BKE_id_free(nullptr, fmd->effector->mesh);
+  if (fmd.effector) {
+    if (fmd.effector->mesh) {
+      BKE_id_free(nullptr, fmd.effector->mesh);
     }
-    fmd->effector->mesh = nullptr;
+    fmd.effector->mesh = nullptr;
 
-    MEM_SAFE_DELETE(fmd->effector->verts_old);
-    fmd->effector->numverts = 0;
-    fmd->effector->flags &= ~FLUID_EFFECTOR_NEEDS_UPDATE;
+    MEM_SAFE_DELETE(fmd.effector->verts_old);
+    fmd.effector->numverts = 0;
+    fmd.effector->flags &= ~FLUID_EFFECTOR_NEEDS_UPDATE;
 
-    MEM_delete(fmd->effector);
-    fmd->effector = nullptr;
+    MEM_delete(fmd.effector);
+    fmd.effector = nullptr;
   }
 }
 
@@ -4759,9 +4773,9 @@ void BKE_fluid_modifier_free(FluidModifierData *fmd)
     return;
   }
 
-  fluid_modifier_freeDomain(fmd);
-  fluid_modifier_freeFlow(fmd);
-  fluid_modifier_freeEffector(fmd);
+  fluid_modifier_freeDomain(*fmd);
+  fluid_modifier_freeFlow(*fmd);
+  fluid_modifier_freeEffector(*fmd);
 }
 
 void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
@@ -4772,7 +4786,7 @@ void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
 
   if (fmd->type & MOD_FLUID_TYPE_DOMAIN) {
     if (fmd->domain) {
-      fluid_modifier_freeDomain(fmd);
+      fluid_modifier_freeDomain(*fmd);
     }
 
     fmd->domain = MEM_new<FluidDomainSettings>(__func__);
@@ -4788,7 +4802,7 @@ void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
     fmd->domain->openvdb_compression = VDB_COMPRESSION_ZIP;
 #endif
 
-    fmd->domain->effector_weights = BKE_effector_add_weights(nullptr);
+    fmd->domain->effector_weights = &BKE_effector_add_weights(nullptr);
     fmd->domain->fluid_mutex = BLI_rw_mutex_alloc();
 
     char cache_name[64];
@@ -4796,14 +4810,14 @@ void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
     BKE_modifier_path_init(fmd->domain->cache_directory, cache_name);
 
     /* pointcache options */
-    fmd->domain->point_cache[0] = BKE_ptcache_add(&(fmd->domain->ptcaches[0]));
+    fmd->domain->point_cache[0] = &BKE_ptcache_add(&(fmd->domain->ptcaches[0]));
     fmd->domain->point_cache[0]->flag |= PTCACHE_DISK_CACHE;
     fmd->domain->point_cache[0]->step = 1;
     fmd->domain->point_cache[1] = nullptr; /* Deprecated */
   }
   else if (fmd->type & MOD_FLUID_TYPE_FLOW) {
     if (fmd->flow) {
-      fluid_modifier_freeFlow(fmd);
+      fluid_modifier_freeFlow(*fmd);
     }
 
     fmd->flow = MEM_new<FluidFlowSettings>(__func__);
@@ -4811,7 +4825,7 @@ void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
   }
   else if (fmd->type & MOD_FLUID_TYPE_EFFEC) {
     if (fmd->effector) {
-      fluid_modifier_freeEffector(fmd);
+      fluid_modifier_freeEffector(*fmd);
     }
 
     fmd->effector = MEM_new<FluidEffectorSettings>(__func__);
@@ -4819,244 +4833,243 @@ void BKE_fluid_modifier_create_type_data(FluidModifierData *fmd)
   }
 }
 
-void BKE_fluid_modifier_copy(const FluidModifierData *fmd, FluidModifierData *tfmd, const int flag)
+void BKE_fluid_modifier_copy(const FluidModifierData &fmd, FluidModifierData &tfmd, const int flag)
 {
-  tfmd->type = fmd->type;
-  tfmd->time = fmd->time;
+  tfmd.type = fmd.type;
+  tfmd.time = fmd.time;
 
-  BKE_fluid_modifier_create_type_data(tfmd);
+  BKE_fluid_modifier_create_type_data(&tfmd);
 
-  if (tfmd->domain) {
-    FluidDomainSettings *tfds = tfmd->domain;
-    FluidDomainSettings *fds = fmd->domain;
+  if (tfmd.domain) {
+    FluidDomainSettings &tfds = *tfmd.domain;
+    FluidDomainSettings &fds = *fmd.domain;
 
     /* domain object data */
-    tfds->fluid_group = fds->fluid_group;
-    tfds->force_group = fds->force_group;
-    tfds->effector_group = fds->effector_group;
-    if (tfds->effector_weights) {
-      MEM_delete(tfds->effector_weights);
+    tfds.fluid_group = fds.fluid_group;
+    tfds.force_group = fds.force_group;
+    tfds.effector_group = fds.effector_group;
+    if (tfds.effector_weights) {
+      MEM_delete(tfds.effector_weights);
     }
-    tfds->effector_weights = MEM_dupalloc(fds->effector_weights);
+    tfds.effector_weights = MEM_dupalloc(fds.effector_weights);
 
     /* adaptive domain options */
-    tfds->adapt_margin = fds->adapt_margin;
-    tfds->adapt_res = fds->adapt_res;
-    tfds->adapt_threshold = fds->adapt_threshold;
+    tfds.adapt_margin = fds.adapt_margin;
+    tfds.adapt_res = fds.adapt_res;
+    tfds.adapt_threshold = fds.adapt_threshold;
 
     /* fluid domain options */
-    tfds->maxres = fds->maxres;
-    tfds->solver_res = fds->solver_res;
-    tfds->border_collisions = fds->border_collisions;
-    tfds->flags = fds->flags;
-    tfds->gravity[0] = fds->gravity[0];
-    tfds->gravity[1] = fds->gravity[1];
-    tfds->gravity[2] = fds->gravity[2];
-    tfds->active_fields = fds->active_fields;
-    tfds->type = fds->type;
-    tfds->boundary_width = fds->boundary_width;
+    tfds.maxres = fds.maxres;
+    tfds.solver_res = fds.solver_res;
+    tfds.border_collisions = fds.border_collisions;
+    tfds.flags = fds.flags;
+    tfds.gravity[0] = fds.gravity[0];
+    tfds.gravity[1] = fds.gravity[1];
+    tfds.gravity[2] = fds.gravity[2];
+    tfds.active_fields = fds.active_fields;
+    tfds.type = fds.type;
+    tfds.boundary_width = fds.boundary_width;
 
     /* smoke domain options */
-    tfds->alpha = fds->alpha;
-    tfds->beta = fds->beta;
-    tfds->diss_speed = fds->diss_speed;
-    tfds->vorticity = fds->vorticity;
-    tfds->highres_sampling = fds->highres_sampling;
+    tfds.alpha = fds.alpha;
+    tfds.beta = fds.beta;
+    tfds.diss_speed = fds.diss_speed;
+    tfds.vorticity = fds.vorticity;
+    tfds.highres_sampling = fds.highres_sampling;
 
     /* flame options */
-    tfds->burning_rate = fds->burning_rate;
-    tfds->flame_smoke = fds->flame_smoke;
-    tfds->flame_vorticity = fds->flame_vorticity;
-    tfds->flame_ignition = fds->flame_ignition;
-    tfds->flame_max_temp = fds->flame_max_temp;
-    copy_v3_v3(tfds->flame_smoke_color, fds->flame_smoke_color);
+    tfds.burning_rate = fds.burning_rate;
+    tfds.flame_smoke = fds.flame_smoke;
+    tfds.flame_vorticity = fds.flame_vorticity;
+    tfds.flame_ignition = fds.flame_ignition;
+    tfds.flame_max_temp = fds.flame_max_temp;
+    copy_v3_v3(tfds.flame_smoke_color, fds.flame_smoke_color);
 
     /* noise options */
-    tfds->noise_strength = fds->noise_strength;
-    tfds->noise_pos_scale = fds->noise_pos_scale;
-    tfds->noise_time_anim = fds->noise_time_anim;
-    tfds->noise_scale = fds->noise_scale;
+    tfds.noise_strength = fds.noise_strength;
+    tfds.noise_pos_scale = fds.noise_pos_scale;
+    tfds.noise_time_anim = fds.noise_time_anim;
+    tfds.noise_scale = fds.noise_scale;
 
     /* liquid domain options */
-    tfds->flip_ratio = fds->flip_ratio;
-    tfds->particle_randomness = fds->particle_randomness;
-    tfds->particle_number = fds->particle_number;
-    tfds->particle_minimum = fds->particle_minimum;
-    tfds->particle_maximum = fds->particle_maximum;
-    tfds->particle_radius = fds->particle_radius;
-    tfds->particle_band_width = fds->particle_band_width;
-    tfds->fractions_threshold = fds->fractions_threshold;
-    tfds->fractions_distance = fds->fractions_distance;
-    tfds->sys_particle_maximum = fds->sys_particle_maximum;
-    tfds->simulation_method = fds->simulation_method;
+    tfds.flip_ratio = fds.flip_ratio;
+    tfds.particle_randomness = fds.particle_randomness;
+    tfds.particle_number = fds.particle_number;
+    tfds.particle_minimum = fds.particle_minimum;
+    tfds.particle_maximum = fds.particle_maximum;
+    tfds.particle_radius = fds.particle_radius;
+    tfds.particle_band_width = fds.particle_band_width;
+    tfds.fractions_threshold = fds.fractions_threshold;
+    tfds.fractions_distance = fds.fractions_distance;
+    tfds.sys_particle_maximum = fds.sys_particle_maximum;
+    tfds.simulation_method = fds.simulation_method;
 
     /* viscosity options */
-    tfds->viscosity_value = fds->viscosity_value;
+    tfds.viscosity_value = fds.viscosity_value;
 
     /* Diffusion options. */
-    tfds->surface_tension = fds->surface_tension;
-    tfds->viscosity_base = fds->viscosity_base;
-    tfds->viscosity_exponent = fds->viscosity_exponent;
+    tfds.surface_tension = fds.surface_tension;
+    tfds.viscosity_base = fds.viscosity_base;
+    tfds.viscosity_exponent = fds.viscosity_exponent;
 
     /* mesh options */
-    tfds->mesh_concave_upper = fds->mesh_concave_upper;
-    tfds->mesh_concave_lower = fds->mesh_concave_lower;
-    tfds->mesh_particle_radius = fds->mesh_particle_radius;
-    tfds->mesh_smoothen_pos = fds->mesh_smoothen_pos;
-    tfds->mesh_smoothen_neg = fds->mesh_smoothen_neg;
-    tfds->mesh_scale = fds->mesh_scale;
-    tfds->mesh_generator = fds->mesh_generator;
+    tfds.mesh_concave_upper = fds.mesh_concave_upper;
+    tfds.mesh_concave_lower = fds.mesh_concave_lower;
+    tfds.mesh_particle_radius = fds.mesh_particle_radius;
+    tfds.mesh_smoothen_pos = fds.mesh_smoothen_pos;
+    tfds.mesh_smoothen_neg = fds.mesh_smoothen_neg;
+    tfds.mesh_scale = fds.mesh_scale;
+    tfds.mesh_generator = fds.mesh_generator;
 
     /* secondary particle options */
-    tfds->sndparticle_k_b = fds->sndparticle_k_b;
-    tfds->sndparticle_k_d = fds->sndparticle_k_d;
-    tfds->sndparticle_k_ta = fds->sndparticle_k_ta;
-    tfds->sndparticle_k_wc = fds->sndparticle_k_wc;
-    tfds->sndparticle_l_max = fds->sndparticle_l_max;
-    tfds->sndparticle_l_min = fds->sndparticle_l_min;
-    tfds->sndparticle_tau_max_k = fds->sndparticle_tau_max_k;
-    tfds->sndparticle_tau_max_ta = fds->sndparticle_tau_max_ta;
-    tfds->sndparticle_tau_max_wc = fds->sndparticle_tau_max_wc;
-    tfds->sndparticle_tau_min_k = fds->sndparticle_tau_min_k;
-    tfds->sndparticle_tau_min_ta = fds->sndparticle_tau_min_ta;
-    tfds->sndparticle_tau_min_wc = fds->sndparticle_tau_min_wc;
-    tfds->sndparticle_boundary = fds->sndparticle_boundary;
-    tfds->sndparticle_combined_export = fds->sndparticle_combined_export;
-    tfds->sndparticle_potential_radius = fds->sndparticle_potential_radius;
-    tfds->sndparticle_update_radius = fds->sndparticle_update_radius;
-    tfds->particle_type = fds->particle_type;
-    tfds->particle_scale = fds->particle_scale;
+    tfds.sndparticle_k_b = fds.sndparticle_k_b;
+    tfds.sndparticle_k_d = fds.sndparticle_k_d;
+    tfds.sndparticle_k_ta = fds.sndparticle_k_ta;
+    tfds.sndparticle_k_wc = fds.sndparticle_k_wc;
+    tfds.sndparticle_l_max = fds.sndparticle_l_max;
+    tfds.sndparticle_l_min = fds.sndparticle_l_min;
+    tfds.sndparticle_tau_max_k = fds.sndparticle_tau_max_k;
+    tfds.sndparticle_tau_max_ta = fds.sndparticle_tau_max_ta;
+    tfds.sndparticle_tau_max_wc = fds.sndparticle_tau_max_wc;
+    tfds.sndparticle_tau_min_k = fds.sndparticle_tau_min_k;
+    tfds.sndparticle_tau_min_ta = fds.sndparticle_tau_min_ta;
+    tfds.sndparticle_tau_min_wc = fds.sndparticle_tau_min_wc;
+    tfds.sndparticle_boundary = fds.sndparticle_boundary;
+    tfds.sndparticle_combined_export = fds.sndparticle_combined_export;
+    tfds.sndparticle_potential_radius = fds.sndparticle_potential_radius;
+    tfds.sndparticle_update_radius = fds.sndparticle_update_radius;
+    tfds.particle_type = fds.particle_type;
+    tfds.particle_scale = fds.particle_scale;
 
     /* fluid guide options */
-    tfds->guide_parent = fds->guide_parent;
-    tfds->guide_alpha = fds->guide_alpha;
-    tfds->guide_beta = fds->guide_beta;
-    tfds->guide_vel_factor = fds->guide_vel_factor;
-    copy_v3_v3_int(tfds->guide_res, fds->guide_res);
-    tfds->guide_source = fds->guide_source;
+    tfds.guide_parent = fds.guide_parent;
+    tfds.guide_alpha = fds.guide_alpha;
+    tfds.guide_beta = fds.guide_beta;
+    tfds.guide_vel_factor = fds.guide_vel_factor;
+    copy_v3_v3_int(tfds.guide_res, fds.guide_res);
+    tfds.guide_source = fds.guide_source;
 
     /* cache options */
-    tfds->cache_frame_start = fds->cache_frame_start;
-    tfds->cache_frame_end = fds->cache_frame_end;
-    tfds->cache_frame_pause_data = fds->cache_frame_pause_data;
-    tfds->cache_frame_pause_noise = fds->cache_frame_pause_noise;
-    tfds->cache_frame_pause_mesh = fds->cache_frame_pause_mesh;
-    tfds->cache_frame_pause_particles = fds->cache_frame_pause_particles;
-    tfds->cache_frame_pause_guide = fds->cache_frame_pause_guide;
-    tfds->cache_frame_offset = fds->cache_frame_offset;
-    tfds->cache_flag = fds->cache_flag;
-    tfds->cache_type = fds->cache_type;
-    tfds->cache_mesh_format = fds->cache_mesh_format;
-    tfds->cache_data_format = fds->cache_data_format;
-    tfds->cache_particle_format = fds->cache_particle_format;
-    tfds->cache_noise_format = fds->cache_noise_format;
-    STRNCPY(tfds->cache_directory, fds->cache_directory);
+    tfds.cache_frame_start = fds.cache_frame_start;
+    tfds.cache_frame_end = fds.cache_frame_end;
+    tfds.cache_frame_pause_data = fds.cache_frame_pause_data;
+    tfds.cache_frame_pause_noise = fds.cache_frame_pause_noise;
+    tfds.cache_frame_pause_mesh = fds.cache_frame_pause_mesh;
+    tfds.cache_frame_pause_particles = fds.cache_frame_pause_particles;
+    tfds.cache_frame_pause_guide = fds.cache_frame_pause_guide;
+    tfds.cache_frame_offset = fds.cache_frame_offset;
+    tfds.cache_flag = fds.cache_flag;
+    tfds.cache_type = fds.cache_type;
+    tfds.cache_mesh_format = fds.cache_mesh_format;
+    tfds.cache_data_format = fds.cache_data_format;
+    tfds.cache_particle_format = fds.cache_particle_format;
+    tfds.cache_noise_format = fds.cache_noise_format;
+    STRNCPY(tfds.cache_directory, fds.cache_directory);
 
     /* time options */
-    tfds->time_scale = fds->time_scale;
-    tfds->cfl_condition = fds->cfl_condition;
-    tfds->timesteps_minimum = fds->timesteps_minimum;
-    tfds->timesteps_maximum = fds->timesteps_maximum;
+    tfds.time_scale = fds.time_scale;
+    tfds.cfl_condition = fds.cfl_condition;
+    tfds.timesteps_minimum = fds.timesteps_minimum;
+    tfds.timesteps_maximum = fds.timesteps_maximum;
 
     /* display options */
-    tfds->axis_slice_method = fds->axis_slice_method;
-    tfds->slice_axis = fds->slice_axis;
-    tfds->interp_method = fds->interp_method;
-    tfds->draw_velocity = fds->draw_velocity;
-    tfds->slice_per_voxel = fds->slice_per_voxel;
-    tfds->slice_depth = fds->slice_depth;
-    tfds->display_thickness = fds->display_thickness;
-    tfds->show_gridlines = fds->show_gridlines;
-    tfds->coba = BKE_colorband_copy_or_null(fds->coba);
-    tfds->vector_scale = fds->vector_scale;
-    tfds->vector_draw_type = fds->vector_draw_type;
-    tfds->vector_field = fds->vector_field;
-    tfds->vector_scale_with_magnitude = fds->vector_scale_with_magnitude;
-    tfds->vector_draw_mac_components = fds->vector_draw_mac_components;
-    tfds->use_coba = fds->use_coba;
-    tfds->coba_field = fds->coba_field;
-    tfds->grid_scale = fds->grid_scale;
-    tfds->gridlines_color_field = fds->gridlines_color_field;
-    tfds->gridlines_lower_bound = fds->gridlines_lower_bound;
-    tfds->gridlines_upper_bound = fds->gridlines_upper_bound;
-    copy_v4_v4(tfds->gridlines_range_color, fds->gridlines_range_color);
-    tfds->gridlines_cell_filter = fds->gridlines_cell_filter;
+    tfds.axis_slice_method = fds.axis_slice_method;
+    tfds.slice_axis = fds.slice_axis;
+    tfds.interp_method = fds.interp_method;
+    tfds.draw_velocity = fds.draw_velocity;
+    tfds.slice_per_voxel = fds.slice_per_voxel;
+    tfds.slice_depth = fds.slice_depth;
+    tfds.display_thickness = fds.display_thickness;
+    tfds.show_gridlines = fds.show_gridlines;
+    tfds.coba = BKE_colorband_copy_or_null(fds.coba);
+    tfds.vector_scale = fds.vector_scale;
+    tfds.vector_draw_type = fds.vector_draw_type;
+    tfds.vector_field = fds.vector_field;
+    tfds.vector_scale_with_magnitude = fds.vector_scale_with_magnitude;
+    tfds.vector_draw_mac_components = fds.vector_draw_mac_components;
+    tfds.use_coba = fds.use_coba;
+    tfds.coba_field = fds.coba_field;
+    tfds.grid_scale = fds.grid_scale;
+    tfds.gridlines_color_field = fds.gridlines_color_field;
+    tfds.gridlines_lower_bound = fds.gridlines_lower_bound;
+    tfds.gridlines_upper_bound = fds.gridlines_upper_bound;
+    copy_v4_v4(tfds.gridlines_range_color, fds.gridlines_range_color);
+    tfds.gridlines_cell_filter = fds.gridlines_cell_filter;
 
     /* -- Deprecated / unused options (below)-- */
 
     /* pointcache options */
-    BKE_ptcache_free_list(&(tfds->ptcaches[0]));
+    BKE_ptcache_free_list(&(tfds.ptcaches[0]));
     if (flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) {
       /* Share the cache with the original object's modifier. */
-      tfmd->modifier.flag |= eModifierFlag_SharedCaches;
-      tfds->point_cache[0] = fds->point_cache[0];
-      tfds->ptcaches[0] = fds->ptcaches[0];
+      tfmd.modifier.flag |= eModifierFlag_SharedCaches;
+      tfds.point_cache[0] = fds.point_cache[0];
+      tfds.ptcaches[0] = fds.ptcaches[0];
     }
     else {
-      tfds->point_cache[0] = BKE_ptcache_copy_list(
-          &(tfds->ptcaches[0]), &(fds->ptcaches[0]), flag);
+      tfds.point_cache[0] = BKE_ptcache_copy_list((tfds.ptcaches[0]), (fds.ptcaches[0]), flag);
     }
 
     /* OpenVDB cache options */
-    tfds->openvdb_compression = fds->openvdb_compression;
-    tfds->clipping = fds->clipping;
-    tfds->openvdb_data_depth = fds->openvdb_data_depth;
+    tfds.openvdb_compression = fds.openvdb_compression;
+    tfds.clipping = fds.clipping;
+    tfds.openvdb_data_depth = fds.openvdb_data_depth;
 
     /* Render options. */
-    tfds->velocity_scale = fds->velocity_scale;
+    tfds.velocity_scale = fds.velocity_scale;
   }
-  else if (tfmd->flow) {
-    FluidFlowSettings *tffs = tfmd->flow;
-    FluidFlowSettings *ffs = fmd->flow;
+  else if (tfmd.flow) {
+    FluidFlowSettings &tffs = *tfmd.flow;
+    FluidFlowSettings &ffs = *fmd.flow;
 
     /* NOTE: This is dangerous, as it will generate invalid data in case we are copying between
      * different objects. Extra external code has to be called to ensure proper remapping of
      * that pointer. See e.g. `BKE_object_copy_particlesystems` or `BKE_object_copy_modifier`. */
-    tffs->psys = ffs->psys;
-    tffs->noise_texture = ffs->noise_texture;
+    tffs.psys = ffs.psys;
+    tffs.noise_texture = ffs.noise_texture;
 
     /* initial velocity */
-    tffs->vel_multi = ffs->vel_multi;
-    tffs->vel_normal = ffs->vel_normal;
-    tffs->vel_random = ffs->vel_random;
-    tffs->vel_coord[0] = ffs->vel_coord[0];
-    tffs->vel_coord[1] = ffs->vel_coord[1];
-    tffs->vel_coord[2] = ffs->vel_coord[2];
+    tffs.vel_multi = ffs.vel_multi;
+    tffs.vel_normal = ffs.vel_normal;
+    tffs.vel_random = ffs.vel_random;
+    tffs.vel_coord[0] = ffs.vel_coord[0];
+    tffs.vel_coord[1] = ffs.vel_coord[1];
+    tffs.vel_coord[2] = ffs.vel_coord[2];
 
     /* emission */
-    tffs->density = ffs->density;
-    copy_v3_v3(tffs->color, ffs->color);
-    tffs->fuel_amount = ffs->fuel_amount;
-    tffs->temperature = ffs->temperature;
-    tffs->volume_density = ffs->volume_density;
-    tffs->surface_distance = ffs->surface_distance;
-    tffs->particle_size = ffs->particle_size;
-    tffs->subframes = ffs->subframes;
+    tffs.density = ffs.density;
+    copy_v3_v3(tffs.color, ffs.color);
+    tffs.fuel_amount = ffs.fuel_amount;
+    tffs.temperature = ffs.temperature;
+    tffs.volume_density = ffs.volume_density;
+    tffs.surface_distance = ffs.surface_distance;
+    tffs.particle_size = ffs.particle_size;
+    tffs.subframes = ffs.subframes;
 
     /* texture control */
-    tffs->texture_size = ffs->texture_size;
-    tffs->texture_offset = ffs->texture_offset;
-    STRNCPY(tffs->uvlayer_name, ffs->uvlayer_name);
-    tffs->vgroup_density = ffs->vgroup_density;
+    tffs.texture_size = ffs.texture_size;
+    tffs.texture_offset = ffs.texture_offset;
+    STRNCPY(tffs.uvlayer_name, ffs.uvlayer_name);
+    tffs.vgroup_density = ffs.vgroup_density;
 
-    tffs->type = ffs->type;
-    tffs->behavior = ffs->behavior;
-    tffs->source = ffs->source;
-    tffs->texture_type = ffs->texture_type;
-    tffs->flags = ffs->flags;
+    tffs.type = ffs.type;
+    tffs.behavior = ffs.behavior;
+    tffs.source = ffs.source;
+    tffs.texture_type = ffs.texture_type;
+    tffs.flags = ffs.flags;
   }
-  else if (tfmd->effector) {
-    FluidEffectorSettings *tfes = tfmd->effector;
-    FluidEffectorSettings *fes = fmd->effector;
+  else if (tfmd.effector) {
+    FluidEffectorSettings &tfes = *tfmd.effector;
+    const FluidEffectorSettings &fes = *fmd.effector;
 
-    tfes->surface_distance = fes->surface_distance;
-    tfes->type = fes->type;
-    tfes->flags = fes->flags;
-    tfes->subframes = fes->subframes;
+    tfes.surface_distance = fes.surface_distance;
+    tfes.type = fes.type;
+    tfes.flags = fes.flags;
+    tfes.subframes = fes.subframes;
 
     /* guide options */
-    tfes->guide_mode = fes->guide_mode;
-    tfes->vel_multi = fes->vel_multi;
+    tfes.guide_mode = fes.guide_mode;
+    tfes.vel_multi = fes.vel_multi;
   }
 }
 

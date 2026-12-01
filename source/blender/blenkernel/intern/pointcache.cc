@@ -118,19 +118,19 @@ static int ptcache_extra_datasize[] = {
 };
 
 /* forward declarations */
-[[nodiscard]] static bool ptcache_file_compressed_read(PTCacheFile *pf,
+[[nodiscard]] static bool ptcache_file_compressed_read(PTCacheFile &pf,
                                                        uchar *result,
                                                        size_t items_num,
                                                        size_t item_size);
-[[nodiscard]] static bool ptcache_file_compressed_write(PTCacheFile *pf,
+[[nodiscard]] static bool ptcache_file_compressed_write(PTCacheFile &pf,
                                                         const void *data,
                                                         size_t items_num,
                                                         size_t item_size);
-[[nodiscard]] static bool ptcache_file_write(PTCacheFile *pf,
+[[nodiscard]] static bool ptcache_file_write(PTCacheFile &pf,
                                              const void *data,
                                              size_t items_num,
                                              size_t item_size);
-[[nodiscard]] static bool ptcache_file_read(PTCacheFile *pf,
+[[nodiscard]] static bool ptcache_file_read(PTCacheFile &pf,
                                             void *f,
                                             size_t items_num,
                                             size_t item_size);
@@ -164,28 +164,28 @@ static int ptcache_basic_header_write(PTCacheFile *pf)
 
   return 1;
 }
-static void ptcache_add_extra_data(PTCacheMem *pm,
+static void ptcache_add_extra_data(PTCacheMem &pm,
                                    ePointCache_ExtraDataType type,
                                    uint count,
-                                   void *data)
+                                   const void *data)
 {
-  PTCacheExtra *extra = MEM_new<PTCacheExtra>("Point cache: extra data descriptor");
+  PTCacheExtra &extra = *MEM_new<PTCacheExtra>("Point cache: extra data descriptor");
 
-  extra->type = type;
-  extra->totdata = count;
+  extra.type = type;
+  extra.totdata = count;
 
-  size_t size = extra->totdata * ptcache_extra_datasize[extra->type];
+  size_t size = extra.totdata * ptcache_extra_datasize[extra.type];
 
-  extra->data = MEM_new_uninitialized(size, "Point cache: extra data");
-  memcpy(extra->data, data, size);
+  extra.data = MEM_new_uninitialized(size, "Point cache: extra data");
+  memcpy(extra.data, data, size);
 
-  BLI_addtail(&pm->extradata, extra);
+  BLI_addtail(&pm.extradata, &extra);
 }
 /* Softbody functions */
 static int ptcache_softbody_write(int index, void *soft_v, void **data, int /*cfra*/)
 {
-  SoftBody *soft = static_cast<SoftBody *>(soft_v);
-  BodyPoint *bp = soft->bpoint + index;
+  const SoftBody &soft = *static_cast<SoftBody *>(soft_v);
+  const BodyPoint *bp = soft.bpoint + index;
 
   PTCACHE_DATA_FROM(data, BPHYS_DATA_LOCATION, bp->pos);
   PTCACHE_DATA_FROM(data, BPHYS_DATA_VELOCITY, bp->vec);
@@ -195,8 +195,8 @@ static int ptcache_softbody_write(int index, void *soft_v, void **data, int /*cf
 static void ptcache_softbody_read(
     int index, void *soft_v, void **data, float /*cfra*/, const float *old_data)
 {
-  SoftBody *soft = static_cast<SoftBody *>(soft_v);
-  BodyPoint *bp = soft->bpoint + index;
+  SoftBody &soft = *static_cast<SoftBody *>(soft_v);
+  BodyPoint *bp = soft.bpoint + index;
 
   if (old_data) {
     memcpy(bp->pos, data, sizeof(float[3]));
@@ -215,8 +215,8 @@ static void ptcache_softbody_interpolate(int index,
                                          float cfra2,
                                          const float *old_data)
 {
-  SoftBody *soft = static_cast<SoftBody *>(soft_v);
-  BodyPoint *bp = soft->bpoint + index;
+  SoftBody &soft = *static_cast<SoftBody *>(soft_v);
+  BodyPoint *bp = soft.bpoint + index;
   ParticleKey keys[4];
   float dfra;
 
@@ -249,8 +249,8 @@ static void ptcache_softbody_interpolate(int index,
 }
 static int ptcache_softbody_totpoint(void *soft_v, int /*cfra*/)
 {
-  SoftBody *soft = static_cast<SoftBody *>(soft_v);
-  return soft->totpoint;
+  const SoftBody &soft = *static_cast<SoftBody *>(soft_v);
+  return soft.totpoint;
 }
 static void ptcache_softbody_error(const ID * /*owner_id*/,
                                    void * /*soft_v*/,
@@ -279,15 +279,15 @@ void BKE_ptcache_make_particle_key(ParticleKey *key, int index, void **data, flo
 }
 static int ptcache_particle_write(int index, void *psys_v, void **data, int cfra)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
-  ParticleData *pa = psys->particles + index;
-  BoidParticle *boid = (psys->part->phystype == PART_PHYS_BOIDS) ? pa->boid : nullptr;
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
+  const ParticleData *pa = psys.particles + index;
+  const BoidParticle *boid = (psys.part->phystype == PART_PHYS_BOIDS) ? pa->boid : nullptr;
   float times[3];
-  int step = psys->pointcache->step;
+  int step = psys.pointcache->step;
 
   /* Skip some particles that are not stored in the cache. */
   if (data[BPHYS_DATA_INDEX]) {
-    if (psys->part->flag & PART_DIED) {
+    if (psys.part->flag & PART_DIED) {
       /* Dead particles are stored when they are displayed. */
       if (cfra < pa->time - step) {
         return 0;
@@ -326,17 +326,17 @@ static int ptcache_particle_write(int index, void *psys_v, void **data, int cfra
 static void ptcache_particle_read(
     int index, void *psys_v, void **data, float cfra, const float *old_data)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
   ParticleData *pa;
   BoidParticle *boid;
-  float timestep = 0.04f * psys->part->timetweak;
+  float timestep = 0.04f * psys.part->timetweak;
 
-  if (index < 0 || index >= psys->totpart) {
+  if (index < 0 || index >= psys.totpart) {
     return;
   }
 
-  pa = psys->particles + index;
-  boid = (psys->part->phystype == PART_PHYS_BOIDS) ? pa->boid : nullptr;
+  pa = psys.particles + index;
+  boid = (psys.part->phystype == PART_PHYS_BOIDS) ? pa->boid : nullptr;
 
   if (cfra > pa->state.time) {
     memcpy(&pa->prev_state, &pa->state, sizeof(ParticleKey));
@@ -399,20 +399,20 @@ static void ptcache_particle_interpolate(int index,
                                          float cfra2,
                                          const float *old_data)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
   ParticleData *pa;
   ParticleKey keys[4];
-  float dfra, timestep = 0.04f * psys->part->timetweak;
+  float dfra, timestep = 0.04f * psys.part->timetweak;
 
-  if (index < 0 || index >= psys->totpart) {
+  if (index < 0 || index >= psys.totpart) {
     return;
   }
 
-  pa = psys->particles + index;
+  pa = psys.particles + index;
 
   /* Inclusive ranges for particle lifetime (`dietime - 1` for an inclusive end-frame). */
-  const int pa_sfra = int(pa->time) - psys->pointcache->step;
-  const int pa_efra = (int(pa->dietime) - 1) + psys->pointcache->step;
+  const int pa_sfra = int(pa->time) - psys.pointcache->step;
+  const int pa_efra = (int(pa->dietime) - 1) + psys.pointcache->step;
 
   /* Particle wasn't read from first cache so can't interpolate. */
   if (!(cfra1 >= pa_sfra && cfra1 <= pa_efra)) {
@@ -471,8 +471,8 @@ static void ptcache_particle_interpolate(int index,
 
 static int ptcache_particle_totpoint(void *psys_v, int /*cfra*/)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
-  return psys->totpart;
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
+  return psys.totpart;
 }
 
 static void ptcache_particle_error(const ID * /*owner_id*/,
@@ -484,24 +484,24 @@ static void ptcache_particle_error(const ID * /*owner_id*/,
 
 static int ptcache_particle_totwrite(void *psys_v, int cfra)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
-  ParticleData *pa = psys->particles;
-  int p, step = psys->pointcache->step;
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
+  const ParticleData *pa = psys.particles;
+  int p, step = psys.pointcache->step;
   int totwrite = 0;
 
   if (cfra == 0) {
-    return psys->totpart;
+    return psys.totpart;
   }
 
-  if (psys->part->flag & PART_DIED) {
+  if (psys.part->flag & PART_DIED) {
     /* Also store dead particles when they are displayed. */
-    for (p = 0; p < psys->totpart; p++, pa++) {
+    for (p = 0; p < psys.totpart; p++, pa++) {
       const int pa_sfra = int(pa->time) - step;
       totwrite += (cfra >= pa_sfra);
     }
   }
   else {
-    for (p = 0; p < psys->totpart; p++, pa++) {
+    for (p = 0; p < psys.totpart; p++, pa++) {
       /* Inclusive ranges for particle lifetime (`dietime - 1` for an inclusive end-frame). */
       const int pa_sfra = int(pa->time) - step;
       const int pa_efra = (int(pa->dietime) - 1) + step;
@@ -514,21 +514,21 @@ static int ptcache_particle_totwrite(void *psys_v, int cfra)
 
 static void ptcache_particle_extra_write(void *psys_v, PTCacheMem *pm, int /*cfra*/)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(psys_v);
 
-  if (psys->part->phystype == PART_PHYS_FLUID && psys->part->fluid &&
-      psys->part->fluid->flag & SPH_VISCOELASTIC_SPRINGS && psys->tot_fluidsprings &&
-      psys->fluid_springs)
+  if (psys.part->phystype == PART_PHYS_FLUID && psys.part->fluid &&
+      psys.part->fluid->flag & SPH_VISCOELASTIC_SPRINGS && psys.tot_fluidsprings &&
+      psys.fluid_springs)
   {
     ptcache_add_extra_data(
-        pm, BPHYS_EXTRA_FLUID_SPRINGS, psys->tot_fluidsprings, psys->fluid_springs);
+        *pm, BPHYS_EXTRA_FLUID_SPRINGS, psys.tot_fluidsprings, psys.fluid_springs);
   }
 }
 
-static void ptcache_particle_extra_read(void *psys_v, PTCacheMem *pm, float /*cfra*/)
+static void ptcache_particle_extra_read(void *psys_v, PTCacheMem &pm, float /*cfra*/)
 {
   ParticleSystem *psys = static_cast<ParticleSystem *>(psys_v);
-  PTCacheExtra *extra = pm->extradata.first();
+  PTCacheExtra *extra = pm.extradata.first();
 
   for (; extra; extra = extra->next) {
     switch (extra->type) {
@@ -561,9 +561,9 @@ static void ptcache_particle_extra_read(void *psys_v, PTCacheMem *pm, float /*cf
 /* Cloth functions */
 static int ptcache_cloth_write(int index, void *cloth_v, void **data, int /*cfra*/)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  Cloth *cloth = clmd->clothObject;
-  ClothVertex *vert = cloth->verts + index;
+  const ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  const Cloth &cloth = *clmd.clothObject;
+  const ClothVertex *vert = cloth.verts + index;
 
   PTCACHE_DATA_FROM(data, BPHYS_DATA_LOCATION, vert->x);
   PTCACHE_DATA_FROM(data, BPHYS_DATA_VELOCITY, vert->v);
@@ -574,9 +574,9 @@ static int ptcache_cloth_write(int index, void *cloth_v, void **data, int /*cfra
 static void ptcache_cloth_read(
     int index, void *cloth_v, void **data, float /*cfra*/, const float *old_data)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  Cloth *cloth = clmd->clothObject;
-  ClothVertex *vert = cloth->verts + index;
+  ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  Cloth &cloth = *clmd.clothObject;
+  ClothVertex *vert = cloth.verts + index;
 
   if (old_data) {
     memcpy(vert->x, data, sizeof(float[3]));
@@ -597,9 +597,9 @@ static void ptcache_cloth_interpolate(int index,
                                       float cfra2,
                                       const float *old_data)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  Cloth *cloth = clmd->clothObject;
-  ClothVertex *vert = cloth->verts + index;
+  ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  Cloth &cloth = *clmd.clothObject;
+  ClothVertex *vert = cloth.verts + index;
   ParticleKey keys[4];
   float dfra;
 
@@ -635,20 +635,20 @@ static void ptcache_cloth_interpolate(int index,
 
 static void ptcache_cloth_extra_write(void *cloth_v, PTCacheMem *pm, int /*cfra*/)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  Cloth *cloth = clmd->clothObject;
+  const ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  const Cloth &cloth = *clmd.clothObject;
 
-  if (!is_zero_v3(cloth->average_acceleration)) {
-    ptcache_add_extra_data(pm, BPHYS_EXTRA_CLOTH_ACCELERATION, 1, cloth->average_acceleration);
+  if (!is_zero_v3(cloth.average_acceleration)) {
+    ptcache_add_extra_data(*pm, BPHYS_EXTRA_CLOTH_ACCELERATION, 1, cloth.average_acceleration);
   }
 }
-static void ptcache_cloth_extra_read(void *cloth_v, PTCacheMem *pm, float /*cfra*/)
+static void ptcache_cloth_extra_read(void *cloth_v, PTCacheMem &pm, float /*cfra*/)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  Cloth *cloth = clmd->clothObject;
-  PTCacheExtra *extra = pm->extradata.first();
+  ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  Cloth &cloth = *clmd.clothObject;
+  const PTCacheExtra *extra = pm.extradata.first();
 
-  zero_v3(cloth->average_acceleration);
+  zero_v3(cloth.average_acceleration);
 
   for (; extra; extra = extra->next) {
     switch (extra->type) {
@@ -656,7 +656,7 @@ static void ptcache_cloth_extra_read(void *cloth_v, PTCacheMem *pm, float /*cfra
         if (extra->totdata < 1) {
           break; /* Guard against corrupt file. */
         }
-        copy_v3_v3(cloth->average_acceleration, static_cast<const float *>(extra->data));
+        copy_v3_v3(cloth.average_acceleration, static_cast<const float *>(extra->data));
         break;
       }
       case BPHYS_EXTRA_FLUID_SPRINGS:
@@ -667,30 +667,30 @@ static void ptcache_cloth_extra_read(void *cloth_v, PTCacheMem *pm, float /*cfra
 
 static int ptcache_cloth_totpoint(void *cloth_v, int /*cfra*/)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
-  return clmd->clothObject ? clmd->clothObject->mvert_num : 0;
+  const ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
+  return clmd.clothObject ? clmd.clothObject->mvert_num : 0;
 }
 
 static void ptcache_cloth_error(const ID *owner_id, void *cloth_v, const char *message)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(cloth_v);
+  ClothModifierData &clmd = *static_cast<ClothModifierData *>(cloth_v);
   BLI_assert(GS(owner_id->name) == ID_OB);
-  if (clmd->hairdata == nullptr) {
+  if (clmd.hairdata == nullptr) {
     /* If there is hair data, this modifier does not actually exist on the object. */
     BKE_modifier_set_error(
-        id_cast<Object *>(const_cast<ID *>(owner_id)), &clmd->modifier, "%s", message);
+        id_cast<Object *>(const_cast<ID *>(owner_id)), clmd.modifier, "%s", message);
   }
 }
 
 static int ptcache_dynamicpaint_totpoint(void *sd, int /*cfra*/)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(sd);
+  const DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(sd);
 
-  if (!surface->data) {
+  if (!surface.data) {
     return 0;
   }
 
-  return surface->data->total_points;
+  return surface.data->total_points;
 }
 
 static void ptcache_dynamicpaint_error(const ID * /*owner_id*/,
@@ -702,40 +702,40 @@ static void ptcache_dynamicpaint_error(const ID * /*owner_id*/,
 
 #define DPAINT_CACHE_VERSION "1.01"
 
-static int ptcache_dynamicpaint_write(PTCacheFile *pf, void *dp_v)
+static int ptcache_dynamicpaint_write(PTCacheFile &pf, void *dp_v)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(dp_v);
+  const DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(dp_v);
   bool ok = true;
 
   /* version header */
   ok &= ptcache_file_write(pf, DPAINT_CACHE_VERSION, 1, sizeof(char[4]));
 
-  if (surface->format != MOD_DPAINT_SURFACE_F_IMAGESEQ && surface->data) {
-    const int total_points = surface->data->total_points;
+  if (surface.format != MOD_DPAINT_SURFACE_F_IMAGESEQ && surface.data) {
+    const int total_points = surface.data->total_points;
 
     /* cache type */
-    const int surface_type = int(surface->type);
+    const int surface_type = int(surface.type);
     ok &= ptcache_file_write(pf, &surface_type, 1, sizeof(int));
 
     uint in_stride;
-    if (surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
+    if (surface.type == MOD_DPAINT_SURFACE_T_PAINT) {
       in_stride = sizeof(PaintPoint);
     }
-    else if (ELEM(surface->type, MOD_DPAINT_SURFACE_T_DISPLACE, MOD_DPAINT_SURFACE_T_WEIGHT)) {
+    else if (ELEM(surface.type, MOD_DPAINT_SURFACE_T_DISPLACE, MOD_DPAINT_SURFACE_T_WEIGHT)) {
       in_stride = sizeof(float);
     }
-    else if (surface->type == MOD_DPAINT_SURFACE_T_WAVE) {
+    else if (surface.type == MOD_DPAINT_SURFACE_T_WAVE) {
       in_stride = sizeof(PaintWavePoint);
     }
     else {
       return false;
     }
 
-    ok &= ptcache_file_compressed_write(pf, surface->data->type_data, total_points, in_stride);
+    ok &= ptcache_file_compressed_write(pf, surface.data->type_data, total_points, in_stride);
   }
   return ok;
 }
-static int ptcache_dynamicpaint_read(PTCacheFile *pf, void *dp_v)
+static int ptcache_dynamicpaint_read(PTCacheFile &pf, void *dp_v)
 {
   DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(dp_v);
   char version[4];
@@ -791,23 +791,23 @@ static int ptcache_dynamicpaint_read(PTCacheFile *pf, void *dp_v)
 /* Rigid Body functions */
 static int ptcache_rigidbody_write(int index, void *rb_v, void **data, int /*cfra*/)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(rb_v);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(rb_v);
   Object *ob = nullptr;
 
-  if (rbw->objects) {
-    ob = rbw->objects[index];
+  if (rbw.objects) {
+    ob = rbw.objects[index];
   }
 
   if (ob && ob->rigidbody_object) {
-    RigidBodyOb *rbo = ob->rigidbody_object;
+    RigidBodyOb &rbo = *ob->rigidbody_object;
 
-    if (rbo->type == RBO_TYPE_ACTIVE && rbo->shared->physics_object != nullptr) {
+    if (rbo.type == RBO_TYPE_ACTIVE && rbo.shared->physics_object != nullptr) {
 #ifdef WITH_BULLET
-      RB_body_get_position(static_cast<rbRigidBody *>(rbo->shared->physics_object), rbo->pos);
-      RB_body_get_orientation(static_cast<rbRigidBody *>(rbo->shared->physics_object), rbo->orn);
+      RB_body_get_position(static_cast<rbRigidBody *>(rbo.shared->physics_object), rbo.pos);
+      RB_body_get_orientation(static_cast<rbRigidBody *>(rbo.shared->physics_object), rbo.orn);
 #endif
-      PTCACHE_DATA_FROM(data, BPHYS_DATA_LOCATION, rbo->pos);
-      PTCACHE_DATA_FROM(data, BPHYS_DATA_ROTATION, rbo->orn);
+      PTCACHE_DATA_FROM(data, BPHYS_DATA_LOCATION, rbo.pos);
+      PTCACHE_DATA_FROM(data, BPHYS_DATA_ROTATION, rbo.orn);
     }
   }
 
@@ -816,25 +816,25 @@ static int ptcache_rigidbody_write(int index, void *rb_v, void **data, int /*cfr
 static void ptcache_rigidbody_read(
     int index, void *rb_v, void **data, float /*cfra*/, const float *old_data)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(rb_v);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(rb_v);
   Object *ob = nullptr;
 
-  if (rbw->objects) {
-    ob = rbw->objects[index];
+  if (rbw.objects) {
+    ob = rbw.objects[index];
   }
 
   if (ob && ob->rigidbody_object) {
-    RigidBodyOb *rbo = ob->rigidbody_object;
+    RigidBodyOb &rbo = *ob->rigidbody_object;
 
-    if (rbo->type == RBO_TYPE_ACTIVE) {
+    if (rbo.type == RBO_TYPE_ACTIVE) {
 
       if (old_data) {
-        memcpy(rbo->pos, data, sizeof(float[3]));
-        memcpy(rbo->orn, data + 3, sizeof(float[4]));
+        memcpy(rbo.pos, data, sizeof(float[3]));
+        memcpy(rbo.orn, data + 3, sizeof(float[4]));
       }
       else {
-        PTCACHE_DATA_TO(data, BPHYS_DATA_LOCATION, 0, rbo->pos);
-        PTCACHE_DATA_TO(data, BPHYS_DATA_ROTATION, 0, rbo->orn);
+        PTCACHE_DATA_TO(data, BPHYS_DATA_LOCATION, 0, rbo.pos);
+        PTCACHE_DATA_TO(data, BPHYS_DATA_ROTATION, 0, rbo.orn);
       }
     }
   }
@@ -847,17 +847,17 @@ static void ptcache_rigidbody_interpolate(int index,
                                           float cfra2,
                                           const float *old_data)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(rb_v);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(rb_v);
   Object *ob = nullptr;
 
-  if (rbw->objects) {
-    ob = rbw->objects[index];
+  if (rbw.objects) {
+    ob = rbw.objects[index];
   }
 
   if (ob && ob->rigidbody_object) {
-    RigidBodyOb *rbo = ob->rigidbody_object;
+    RigidBodyOb &rbo = *ob->rigidbody_object;
 
-    if (rbo->type == RBO_TYPE_ACTIVE) {
+    if (rbo.type == RBO_TYPE_ACTIVE) {
       /* It may be possible to improve results by taking into account velocity
        * for interpolation using psys_interpolate_particle, however this is
        * not currently cached. */
@@ -873,16 +873,16 @@ static void ptcache_rigidbody_interpolate(int index,
       }
 
       const float t = (cfra - cfra1) / (cfra2 - cfra1);
-      interp_v3_v3v3(rbo->pos, rbo->pos, pos, t);
-      interp_qt_qtqt(rbo->orn, rbo->orn, orn, t);
+      interp_v3_v3v3(rbo.pos, rbo.pos, pos, t);
+      interp_qt_qtqt(rbo.orn, rbo.orn, orn, t);
     }
   }
 }
 static int ptcache_rigidbody_totpoint(void *rb_v, int /*cfra*/)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(rb_v);
+  const RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(rb_v);
 
-  return rbw->numbodies;
+  return rbw.numbodies;
 }
 
 static void ptcache_rigidbody_error(const ID * /*owner_id*/,
@@ -894,244 +894,244 @@ static void ptcache_rigidbody_error(const ID * /*owner_id*/,
 
 /* Creating ID's */
 
-void BKE_ptcache_id_from_softbody(PTCacheID *pid, Object *ob, SoftBody *sb)
+void BKE_ptcache_id_from_softbody(PTCacheID &pid, Object &ob, SoftBody &sb)
 {
-  memset(pid, 0, sizeof(PTCacheID));
+  memset(&pid, 0, sizeof(PTCacheID));
 
-  pid->owner_id = &ob->id;
-  pid->calldata = sb;
-  pid->type = PTCACHE_TYPE_SOFTBODY;
-  pid->cache = sb->shared->pointcache;
-  pid->cache_ptr = &sb->shared->pointcache;
-  pid->ptcaches = &sb->shared->ptcaches;
-  pid->totpoint = pid->totwrite = ptcache_softbody_totpoint;
-  pid->error = ptcache_softbody_error;
+  pid.owner_id = &ob.id;
+  pid.calldata = &sb;
+  pid.type = PTCACHE_TYPE_SOFTBODY;
+  pid.cache = sb.shared->pointcache;
+  pid.cache_ptr = &sb.shared->pointcache;
+  pid.ptcaches = &sb.shared->ptcaches;
+  pid.totpoint = pid.totwrite = ptcache_softbody_totpoint;
+  pid.error = ptcache_softbody_error;
 
-  pid->write_point = ptcache_softbody_write;
-  pid->read_point = ptcache_softbody_read;
-  pid->interpolate_point = ptcache_softbody_interpolate;
+  pid.write_point = ptcache_softbody_write;
+  pid.read_point = ptcache_softbody_read;
+  pid.interpolate_point = ptcache_softbody_interpolate;
 
-  pid->write_stream = nullptr;
-  pid->read_stream = nullptr;
+  pid.write_stream = nullptr;
+  pid.read_stream = nullptr;
 
-  pid->write_extra_data = nullptr;
-  pid->read_extra_data = nullptr;
-  pid->interpolate_extra_data = nullptr;
+  pid.write_extra_data = nullptr;
+  pid.read_extra_data = nullptr;
+  pid.interpolate_extra_data = nullptr;
 
-  pid->write_header = ptcache_basic_header_write;
-  pid->read_header = ptcache_basic_header_read;
+  pid.write_header = ptcache_basic_header_write;
+  pid.read_header = ptcache_basic_header_read;
 
-  pid->data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY);
-  pid->info_types = 0;
+  pid.data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY);
+  pid.info_types = 0;
 
-  pid->stack_index = pid->cache->index;
+  pid.stack_index = pid.cache->index;
 
-  pid->default_step = 1;
-  pid->max_step = 20;
-  pid->file_type = PTCACHE_FILE_PTCACHE;
+  pid.default_step = 1;
+  pid.max_step = 20;
+  pid.file_type = PTCACHE_FILE_PTCACHE;
 }
-void BKE_ptcache_id_from_particles(PTCacheID *pid, Object *ob, ParticleSystem *psys)
+void BKE_ptcache_id_from_particles(PTCacheID &pid, Object &ob, ParticleSystem &psys)
 {
-  memset(pid, 0, sizeof(PTCacheID));
+  memset(&pid, 0, sizeof(PTCacheID));
 
-  pid->owner_id = &ob->id;
-  pid->calldata = psys;
-  pid->type = PTCACHE_TYPE_PARTICLES;
-  pid->stack_index = psys->pointcache->index;
-  pid->cache = psys->pointcache;
-  pid->cache_ptr = &psys->pointcache;
-  pid->ptcaches = &psys->ptcaches;
+  pid.owner_id = &ob.id;
+  pid.calldata = &psys;
+  pid.type = PTCACHE_TYPE_PARTICLES;
+  pid.stack_index = psys.pointcache->index;
+  pid.cache = psys.pointcache;
+  pid.cache_ptr = &psys.pointcache;
+  pid.ptcaches = &psys.ptcaches;
 
-  if (psys->part->type != PART_HAIR) {
-    pid->flag |= PTCACHE_VEL_PER_SEC;
+  if (psys.part->type != PART_HAIR) {
+    pid.flag |= PTCACHE_VEL_PER_SEC;
   }
 
-  pid->totpoint = ptcache_particle_totpoint;
-  pid->totwrite = ptcache_particle_totwrite;
-  pid->error = ptcache_particle_error;
+  pid.totpoint = ptcache_particle_totpoint;
+  pid.totwrite = ptcache_particle_totwrite;
+  pid.error = ptcache_particle_error;
 
-  pid->write_point = ptcache_particle_write;
-  pid->read_point = ptcache_particle_read;
-  pid->interpolate_point = ptcache_particle_interpolate;
+  pid.write_point = ptcache_particle_write;
+  pid.read_point = ptcache_particle_read;
+  pid.interpolate_point = ptcache_particle_interpolate;
 
-  pid->write_stream = nullptr;
-  pid->read_stream = nullptr;
+  pid.write_stream = nullptr;
+  pid.read_stream = nullptr;
 
-  pid->write_extra_data = nullptr;
-  pid->read_extra_data = nullptr;
-  pid->interpolate_extra_data = nullptr;
+  pid.write_extra_data = nullptr;
+  pid.read_extra_data = nullptr;
+  pid.interpolate_extra_data = nullptr;
 
-  pid->write_header = ptcache_basic_header_write;
-  pid->read_header = ptcache_basic_header_read;
+  pid.write_header = ptcache_basic_header_write;
+  pid.read_header = ptcache_basic_header_read;
 
-  pid->data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY) |
-                    (1 << BPHYS_DATA_INDEX);
+  pid.data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY) |
+                   (1 << BPHYS_DATA_INDEX);
 
-  if (psys->part->phystype == PART_PHYS_BOIDS) {
-    pid->data_types |= (1 << BPHYS_DATA_AVELOCITY) | (1 << BPHYS_DATA_ROTATION) |
-                       (1 << BPHYS_DATA_BOIDS);
+  if (psys.part->phystype == PART_PHYS_BOIDS) {
+    pid.data_types |= (1 << BPHYS_DATA_AVELOCITY) | (1 << BPHYS_DATA_ROTATION) |
+                      (1 << BPHYS_DATA_BOIDS);
   }
-  else if (psys->part->phystype == PART_PHYS_FLUID && psys->part->fluid &&
-           psys->part->fluid->flag & SPH_VISCOELASTIC_SPRINGS)
+  else if (psys.part->phystype == PART_PHYS_FLUID && psys.part->fluid &&
+           psys.part->fluid->flag & SPH_VISCOELASTIC_SPRINGS)
   {
-    pid->write_extra_data = ptcache_particle_extra_write;
-    pid->read_extra_data = ptcache_particle_extra_read;
+    pid.write_extra_data = ptcache_particle_extra_write;
+    pid.read_extra_data = ptcache_particle_extra_read;
   }
 
-  if (psys->part->flag & PART_ROTATIONS) {
-    pid->data_types |= (1 << BPHYS_DATA_ROTATION);
+  if (psys.part->flag & PART_ROTATIONS) {
+    pid.data_types |= (1 << BPHYS_DATA_ROTATION);
 
-    if (psys->part->rotmode != PART_ROT_VEL || psys->part->avemode == PART_AVE_RAND ||
-        psys->part->avefac != 0.0f)
+    if (psys.part->rotmode != PART_ROT_VEL || psys.part->avemode == PART_AVE_RAND ||
+        psys.part->avefac != 0.0f)
     {
-      pid->data_types |= (1 << BPHYS_DATA_AVELOCITY);
+      pid.data_types |= (1 << BPHYS_DATA_AVELOCITY);
     }
   }
 
-  pid->info_types = (1 << BPHYS_DATA_TIMES);
+  pid.info_types = (1 << BPHYS_DATA_TIMES);
 
-  pid->default_step = 1;
-  pid->max_step = 20;
-  pid->file_type = PTCACHE_FILE_PTCACHE;
+  pid.default_step = 1;
+  pid.max_step = 20;
+  pid.file_type = PTCACHE_FILE_PTCACHE;
 }
-void BKE_ptcache_id_from_cloth(PTCacheID *pid, Object *ob, ClothModifierData *clmd)
+void BKE_ptcache_id_from_cloth(PTCacheID &pid, Object &ob, ClothModifierData &clmd)
 {
-  memset(pid, 0, sizeof(PTCacheID));
+  memset(&pid, 0, sizeof(PTCacheID));
 
-  pid->owner_id = &ob->id;
-  pid->calldata = clmd;
-  pid->type = PTCACHE_TYPE_CLOTH;
-  pid->stack_index = clmd->point_cache->index;
-  pid->cache = clmd->point_cache;
-  pid->cache_ptr = &clmd->point_cache;
-  pid->ptcaches = &clmd->ptcaches;
-  pid->totpoint = pid->totwrite = ptcache_cloth_totpoint;
-  pid->error = ptcache_cloth_error;
+  pid.owner_id = &ob.id;
+  pid.calldata = &clmd;
+  pid.type = PTCACHE_TYPE_CLOTH;
+  pid.stack_index = clmd.point_cache->index;
+  pid.cache = clmd.point_cache;
+  pid.cache_ptr = &clmd.point_cache;
+  pid.ptcaches = &clmd.ptcaches;
+  pid.totpoint = pid.totwrite = ptcache_cloth_totpoint;
+  pid.error = ptcache_cloth_error;
 
-  pid->write_point = ptcache_cloth_write;
-  pid->read_point = ptcache_cloth_read;
-  pid->interpolate_point = ptcache_cloth_interpolate;
+  pid.write_point = ptcache_cloth_write;
+  pid.read_point = ptcache_cloth_read;
+  pid.interpolate_point = ptcache_cloth_interpolate;
 
-  pid->write_stream = nullptr;
-  pid->read_stream = nullptr;
+  pid.write_stream = nullptr;
+  pid.read_stream = nullptr;
 
-  pid->write_extra_data = ptcache_cloth_extra_write;
-  pid->read_extra_data = ptcache_cloth_extra_read;
-  pid->interpolate_extra_data = nullptr;
+  pid.write_extra_data = ptcache_cloth_extra_write;
+  pid.read_extra_data = ptcache_cloth_extra_read;
+  pid.interpolate_extra_data = nullptr;
 
-  pid->write_header = ptcache_basic_header_write;
-  pid->read_header = ptcache_basic_header_read;
+  pid.write_header = ptcache_basic_header_write;
+  pid.read_header = ptcache_basic_header_read;
 
-  pid->data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY) |
-                    (1 << BPHYS_DATA_XCONST);
-  pid->info_types = 0;
+  pid.data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_VELOCITY) |
+                   (1 << BPHYS_DATA_XCONST);
+  pid.info_types = 0;
 
-  pid->default_step = 1;
-  pid->max_step = 1;
-  pid->file_type = PTCACHE_FILE_PTCACHE;
+  pid.default_step = 1;
+  pid.max_step = 1;
+  pid.file_type = PTCACHE_FILE_PTCACHE;
 }
 
-void BKE_ptcache_id_from_smoke(PTCacheID *pid, Object *ob, FluidModifierData *fmd)
+void BKE_ptcache_id_from_smoke(PTCacheID &pid, Object &ob, FluidModifierData &fmd)
 {
-  FluidDomainSettings *fds = fmd->domain;
+  FluidDomainSettings &fds = *fmd.domain;
 
-  memset(pid, 0, sizeof(PTCacheID));
+  memset(&pid, 0, sizeof(PTCacheID));
 
-  pid->owner_id = &ob->id;
-  pid->calldata = fmd;
+  pid.owner_id = &ob.id;
+  pid.calldata = &fmd;
 
-  pid->type = PTCACHE_TYPE_SMOKE_DOMAIN;
-  pid->stack_index = fds->point_cache[0]->index;
+  pid.type = PTCACHE_TYPE_SMOKE_DOMAIN;
+  pid.stack_index = fds.point_cache[0]->index;
 
-  pid->cache = fds->point_cache[0];
-  pid->cache_ptr = &(fds->point_cache[0]);
-  pid->ptcaches = &(fds->ptcaches[0]);
+  pid.cache = fds.point_cache[0];
+  pid.cache_ptr = &(fds.point_cache[0]);
+  pid.ptcaches = &(fds.ptcaches[0]);
 }
 
-void BKE_ptcache_id_from_dynamicpaint(PTCacheID *pid, Object *ob, DynamicPaintSurface *surface)
-{
-
-  memset(pid, 0, sizeof(PTCacheID));
-
-  pid->owner_id = &ob->id;
-  pid->calldata = surface;
-  pid->type = PTCACHE_TYPE_DYNAMICPAINT;
-  pid->cache = surface->pointcache;
-  pid->cache_ptr = &surface->pointcache;
-  pid->ptcaches = &surface->ptcaches;
-  pid->totpoint = pid->totwrite = ptcache_dynamicpaint_totpoint;
-  pid->error = ptcache_dynamicpaint_error;
-
-  pid->write_point = nullptr;
-  pid->read_point = nullptr;
-  pid->interpolate_point = nullptr;
-
-  pid->write_stream = ptcache_dynamicpaint_write;
-  pid->read_stream = ptcache_dynamicpaint_read;
-
-  pid->write_extra_data = nullptr;
-  pid->read_extra_data = nullptr;
-  pid->interpolate_extra_data = nullptr;
-
-  pid->write_header = ptcache_basic_header_write;
-  pid->read_header = ptcache_basic_header_read;
-
-  pid->data_types = BPHYS_DATA_DYNAMICPAINT;
-  pid->info_types = 0;
-
-  pid->stack_index = pid->cache->index;
-
-  pid->default_step = 1;
-  pid->max_step = 1;
-  pid->file_type = PTCACHE_FILE_PTCACHE;
-}
-
-void BKE_ptcache_id_from_rigidbody(PTCacheID *pid, Object *ob, RigidBodyWorld *rbw)
+void BKE_ptcache_id_from_dynamicpaint(PTCacheID &pid, Object &ob, DynamicPaintSurface &surface)
 {
 
-  memset(pid, 0, sizeof(PTCacheID));
+  memset(&pid, 0, sizeof(PTCacheID));
 
-  pid->owner_id = ob != nullptr ? &ob->id : nullptr;
-  pid->calldata = rbw;
-  pid->type = PTCACHE_TYPE_RIGIDBODY;
-  pid->cache = rbw->shared->pointcache;
-  pid->cache_ptr = &rbw->shared->pointcache;
-  pid->ptcaches = &rbw->shared->ptcaches;
-  pid->totpoint = pid->totwrite = ptcache_rigidbody_totpoint;
-  pid->error = ptcache_rigidbody_error;
+  pid.owner_id = &ob.id;
+  pid.calldata = &surface;
+  pid.type = PTCACHE_TYPE_DYNAMICPAINT;
+  pid.cache = surface.pointcache;
+  pid.cache_ptr = &surface.pointcache;
+  pid.ptcaches = &surface.ptcaches;
+  pid.totpoint = pid.totwrite = ptcache_dynamicpaint_totpoint;
+  pid.error = ptcache_dynamicpaint_error;
 
-  pid->write_point = ptcache_rigidbody_write;
-  pid->read_point = ptcache_rigidbody_read;
-  pid->interpolate_point = ptcache_rigidbody_interpolate;
+  pid.write_point = nullptr;
+  pid.read_point = nullptr;
+  pid.interpolate_point = nullptr;
 
-  pid->write_stream = nullptr;
-  pid->read_stream = nullptr;
+  pid.write_stream = ptcache_dynamicpaint_write;
+  pid.read_stream = ptcache_dynamicpaint_read;
 
-  pid->write_extra_data = nullptr;
-  pid->read_extra_data = nullptr;
-  pid->interpolate_extra_data = nullptr;
+  pid.write_extra_data = nullptr;
+  pid.read_extra_data = nullptr;
+  pid.interpolate_extra_data = nullptr;
 
-  pid->write_header = ptcache_basic_header_write;
-  pid->read_header = ptcache_basic_header_read;
+  pid.write_header = ptcache_basic_header_write;
+  pid.read_header = ptcache_basic_header_read;
 
-  pid->data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_ROTATION);
-  pid->info_types = 0;
+  pid.data_types = BPHYS_DATA_DYNAMICPAINT;
+  pid.info_types = 0;
 
-  pid->stack_index = pid->cache->index;
+  pid.stack_index = pid.cache->index;
 
-  pid->default_step = 1;
-  pid->max_step = 1;
-  pid->file_type = PTCACHE_FILE_PTCACHE;
+  pid.default_step = 1;
+  pid.max_step = 1;
+  pid.file_type = PTCACHE_FILE_PTCACHE;
 }
 
-PTCacheID BKE_ptcache_id_find(Object *ob, Scene *scene, PointCache *cache)
+void BKE_ptcache_id_from_rigidbody(PTCacheID &pid, Object *ob, RigidBodyWorld &rbw)
+{
+
+  memset(&pid, 0, sizeof(PTCacheID));
+
+  pid.owner_id = ob != nullptr ? &ob->id : nullptr;
+  pid.calldata = &rbw;
+  pid.type = PTCACHE_TYPE_RIGIDBODY;
+  pid.cache = rbw.shared->pointcache;
+  pid.cache_ptr = &rbw.shared->pointcache;
+  pid.ptcaches = &rbw.shared->ptcaches;
+  pid.totpoint = pid.totwrite = ptcache_rigidbody_totpoint;
+  pid.error = ptcache_rigidbody_error;
+
+  pid.write_point = ptcache_rigidbody_write;
+  pid.read_point = ptcache_rigidbody_read;
+  pid.interpolate_point = ptcache_rigidbody_interpolate;
+
+  pid.write_stream = nullptr;
+  pid.read_stream = nullptr;
+
+  pid.write_extra_data = nullptr;
+  pid.read_extra_data = nullptr;
+  pid.interpolate_extra_data = nullptr;
+
+  pid.write_header = ptcache_basic_header_write;
+  pid.read_header = ptcache_basic_header_read;
+
+  pid.data_types = (1 << BPHYS_DATA_LOCATION) | (1 << BPHYS_DATA_ROTATION);
+  pid.info_types = 0;
+
+  pid.stack_index = pid.cache->index;
+
+  pid.default_step = 1;
+  pid.max_step = 1;
+  pid.file_type = PTCACHE_FILE_PTCACHE;
+}
+
+PTCacheID BKE_ptcache_id_find(Object *ob, Scene *scene, const PointCache *cache)
 {
   PTCacheID result = {nullptr};
 
   ListBaseT<PTCacheID> pidlist;
   BKE_ptcache_ids_from_object(&pidlist, ob, scene, MAX_DUPLI_RECUR);
 
-  for (PTCacheID &pid : pidlist) {
+  for (const PTCacheID &pid : pidlist) {
     if (pid.cache == cache) {
       result = pid;
       break;
@@ -1154,10 +1154,10 @@ PTCacheID BKE_ptcache_id_find(Object *ob, Scene *scene, PointCache *cache)
  * If the function returns false, then foreach() loop aborts.
  */
 
-static bool foreach_object_particle_ptcache(Object *object, PointCacheIdFn callback)
+static bool foreach_object_particle_ptcache(Object &object, PointCacheIdFn callback)
 {
   PTCacheID pid;
-  for (ParticleSystem *psys = object->particlesystem.first(); psys != nullptr; psys = psys->next) {
+  for (ParticleSystem *psys = object.particlesystem.first(); psys != nullptr; psys = psys->next) {
     if (psys->part == nullptr) {
       continue;
     }
@@ -1174,7 +1174,7 @@ static bool foreach_object_particle_ptcache(Object *object, PointCacheIdFn callb
     if (psys->part->type == PART_FLUID) {
       continue;
     }
-    BKE_ptcache_id_from_particles(&pid, object, psys);
+    BKE_ptcache_id_from_particles(pid, object, *psys);
     /* TODO figure out the particle modifier for this system and put it here. */
     if (!callback(pid, nullptr)) {
       return false;
@@ -1183,31 +1183,31 @@ static bool foreach_object_particle_ptcache(Object *object, PointCacheIdFn callb
   return true;
 }
 
-static bool foreach_object_modifier_ptcache(Object *object, PointCacheIdFn callback)
+static bool foreach_object_modifier_ptcache(Object &object, PointCacheIdFn callback)
 {
   PTCacheID pid;
-  for (ModifierData *md = object->modifiers.first(); md != nullptr; md = md->next) {
+  for (ModifierData *md = object.modifiers.first(); md != nullptr; md = md->next) {
     if (md->type == eModifierType_Cloth) {
-      BKE_ptcache_id_from_cloth(&pid, object, reinterpret_cast<ClothModifierData *>(md));
+      BKE_ptcache_id_from_cloth(pid, object, *reinterpret_cast<ClothModifierData *>(md));
       if (!callback(pid, md)) {
         return false;
       }
     }
     else if (md->type == eModifierType_Fluid) {
-      FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
-      if (fmd->type & MOD_FLUID_TYPE_DOMAIN) {
-        BKE_ptcache_id_from_smoke(&pid, object, reinterpret_cast<FluidModifierData *>(md));
+      const FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
+      if (fmd.type & MOD_FLUID_TYPE_DOMAIN) {
+        BKE_ptcache_id_from_smoke(pid, object, *reinterpret_cast<FluidModifierData *>(md));
         if (!callback(pid, md)) {
           return false;
         }
       }
     }
     else if (md->type == eModifierType_DynamicPaint) {
-      DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
-      if (pmd->canvas) {
-        DynamicPaintSurface *surface = pmd->canvas->surfaces.first();
+      DynamicPaintModifierData &pmd = *reinterpret_cast<DynamicPaintModifierData *>(md);
+      if (pmd.canvas) {
+        DynamicPaintSurface *surface = pmd.canvas->surfaces.first();
         for (; surface; surface = surface->next) {
-          BKE_ptcache_id_from_dynamicpaint(&pid, object, surface);
+          BKE_ptcache_id_from_dynamicpaint(pid, object, *surface);
           if (!callback(pid, md)) {
             return false;
           }
@@ -1229,24 +1229,24 @@ static bool foreach_object_ptcache(Scene *scene,
   if (object != nullptr) {
     /* Soft body. */
     if (object->soft != nullptr) {
-      BKE_ptcache_id_from_softbody(&pid, object, object->soft);
+      BKE_ptcache_id_from_softbody(pid, *object, *object->soft);
       if (!callback(pid, nullptr)) {
         return false;
       }
     }
     /* Particle systems. */
-    if (!foreach_object_particle_ptcache(object, callback)) {
+    if (!foreach_object_particle_ptcache(*object, callback)) {
       return false;
     }
     /* Modifiers. */
-    if (!foreach_object_modifier_ptcache(object, callback)) {
+    if (!foreach_object_modifier_ptcache(*object, callback)) {
       return false;
     }
     /* Consider all object in dupli-groups to be part of the same object,
      * for baking with linking dupli-groups. Once we have better overrides
      * this can be revisited so users select the local objects directly. */
     if (scene != nullptr && (duplis-- > 0) && (object->instance_collection != nullptr)) {
-      FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (object->instance_collection, current_object) {
+      FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*object->instance_collection, current_object) {
         if (current_object == object) {
           continue;
         }
@@ -1260,7 +1260,7 @@ static bool foreach_object_ptcache(Scene *scene,
   if (scene != nullptr && (object == nullptr || object->rigidbody_object != nullptr) &&
       scene->rigidbody_world != nullptr)
   {
-    BKE_ptcache_id_from_rigidbody(&pid, object, scene->rigidbody_world);
+    BKE_ptcache_id_from_rigidbody(pid, object, *scene->rigidbody_world);
     if (!callback(pid, nullptr)) {
       return false;
     }
@@ -1271,12 +1271,13 @@ static bool foreach_object_ptcache(Scene *scene,
 void BKE_ptcache_ids_from_object(ListBaseT<PTCacheID> *lb, Object *ob, Scene *scene, int duplis)
 {
   lb->first_ = lb->last_ = nullptr;
-  foreach_object_ptcache(scene, ob, duplis, [&](PTCacheID &pid, ModifierData * /*md*/) -> bool {
-    PTCacheID *own_pid = MEM_new_uninitialized<PTCacheID>("PTCacheID");
-    *own_pid = pid;
-    BLI_addtail(lb, own_pid);
-    return true;
-  });
+  foreach_object_ptcache(
+      scene, ob, duplis, [&](const PTCacheID &pid, const ModifierData * /*md*/) -> bool {
+        PTCacheID *own_pid = MEM_new_uninitialized<PTCacheID>("PTCacheID");
+        *own_pid = pid;
+        BLI_addtail(lb, own_pid);
+        return true;
+      });
 }
 
 void BKE_ptcache_foreach_object_cache(Object &ob, Scene &scene, bool duplis, PointCacheIdFn fn)
@@ -1287,18 +1288,19 @@ void BKE_ptcache_foreach_object_cache(Object &ob, Scene &scene, bool duplis, Poi
 bool BKE_ptcache_object_has(Scene *scene, Object *ob, int duplis)
 {
   bool has_point_cache = false;
-  foreach_object_ptcache(scene, ob, duplis, [&](PTCacheID & /*pid*/, ModifierData * /*md*/) {
-    has_point_cache = true;
-    return false;
-  });
+  foreach_object_ptcache(
+      scene, ob, duplis, [&](const PTCacheID & /*pid*/, const ModifierData * /*md*/) {
+        has_point_cache = true;
+        return false;
+      });
   return has_point_cache;
 }
 
 /* File handling */
 
-static const char *ptcache_file_extension(const PTCacheID *pid)
+static const char *ptcache_file_extension(const PTCacheID &pid)
 {
-  switch (pid->file_type) {
+  switch (pid.file_type) {
     default:
     case PTCACHE_FILE_PTCACHE:
       return PTCACHE_EXT;
@@ -1335,16 +1337,16 @@ static int ptcache_frame_from_filename(const char *filename, const char *ext)
 #define MAX_PTCACHE_PATH FILE_MAX
 #define MAX_PTCACHE_FILE (FILE_MAX * 2)
 
-int BKE_ptcache_path(PTCacheID *pid, char dirname[MAX_PTCACHE_PATH])
+int BKE_ptcache_path(const PTCacheID &pid, char dirname[MAX_PTCACHE_PATH])
 {
   const char *blendfile_path = BKE_main_blendfile_path_from_global();
-  Library *lib = (pid->owner_id) ? pid->owner_id->lib : nullptr;
-  const char *blendfile_path_lib = (lib && (pid->cache->flag & PTCACHE_IGNORE_LIBPATH) == 0) ?
+  const Library *lib = (pid.owner_id) ? pid.owner_id->lib : nullptr;
+  const char *blendfile_path_lib = (lib && (pid.cache->flag & PTCACHE_IGNORE_LIBPATH) == 0) ?
                                        lib->runtime->filepath_abs :
                                        blendfile_path;
 
-  if (pid->cache->flag & PTCACHE_EXTERNAL) {
-    BLI_strncpy(dirname, pid->cache->path, MAX_PTCACHE_PATH);
+  if (pid.cache->flag & PTCACHE_EXTERNAL) {
+    BLI_strncpy(dirname, pid.cache->path, MAX_PTCACHE_PATH);
 
     if (BLI_path_is_rel(dirname)) {
       BLI_path_abs(dirname, blendfile_path_lib);
@@ -1373,7 +1375,7 @@ int BKE_ptcache_path(PTCacheID *pid, char dirname[MAX_PTCACHE_PATH])
   return BLI_path_slash_ensure(MutableCStr(dirname, MAX_PTCACHE_PATH)); /* new strlen() */
 }
 
-static size_t ptcache_filepath_ext_append(PTCacheID *pid,
+static size_t ptcache_filepath_ext_append(PTCacheID &pid,
                                           char filepath[MAX_PTCACHE_FILE],
                                           const size_t filepath_len,
                                           const bool use_frame_number,
@@ -1385,18 +1387,18 @@ static size_t ptcache_filepath_ext_append(PTCacheID *pid,
   *filename_ext = '\0';
 
   /* PointCaches are inserted in object's list on demand, we need a valid index now. */
-  if (pid->cache->index < 0) {
-    BLI_assert(GS(pid->owner_id->name) == ID_OB);
-    pid->cache->index = pid->stack_index = BKE_object_insert_ptcache(
-        id_cast<Object *>(pid->owner_id));
+  if (pid.cache->index < 0) {
+    BLI_assert(GS(pid.owner_id->name) == ID_OB);
+    pid.cache->index = pid.stack_index = BKE_object_insert_ptcache(
+        *id_cast<Object *>(pid.owner_id));
   }
 
   const char *ext = ptcache_file_extension(pid);
   if (use_frame_number) {
-    if (pid->cache->flag & PTCACHE_EXTERNAL) {
-      if (pid->cache->index >= 0) {
+    if (pid.cache->flag & PTCACHE_EXTERNAL) {
+      if (pid.cache->index >= 0) {
         len += BLI_snprintf_rlen(
-            filename_ext, MAX_PTCACHE_FILE - len, "_%06d_%02u%s", cfra, pid->stack_index, ext);
+            filename_ext, MAX_PTCACHE_FILE - len, "_%06d_%02u%s", cfra, pid.stack_index, ext);
       }
       else {
         len += BLI_snprintf_rlen(filename_ext, MAX_PTCACHE_FILE - len, "_%06d%s", cfra, ext);
@@ -1404,14 +1406,14 @@ static size_t ptcache_filepath_ext_append(PTCacheID *pid,
     }
     else {
       len += BLI_snprintf_rlen(
-          filename_ext, MAX_PTCACHE_FILE - len, "_%06d_%02u%s", cfra, pid->stack_index, ext);
+          filename_ext, MAX_PTCACHE_FILE - len, "_%06d_%02u%s", cfra, pid.stack_index, ext);
     }
   }
   else {
-    if (pid->cache->flag & PTCACHE_EXTERNAL) {
-      if (pid->cache->index >= 0) {
+    if (pid.cache->flag & PTCACHE_EXTERNAL) {
+      if (pid.cache->index >= 0) {
         len += BLI_snprintf_rlen(
-            filename_ext, MAX_PTCACHE_FILE - len, "_%02u%s", pid->stack_index, ext);
+            filename_ext, MAX_PTCACHE_FILE - len, "_%02u%s", pid.stack_index, ext);
       }
       else {
         len += BLI_strncpy_rlen(filename_ext, ext, MAX_PTCACHE_FILE - len);
@@ -1419,14 +1421,14 @@ static size_t ptcache_filepath_ext_append(PTCacheID *pid,
     }
     else {
       len += BLI_snprintf_rlen(
-          filename_ext, MAX_PTCACHE_FILE - len, "_%02u%s", pid->stack_index, ext);
+          filename_ext, MAX_PTCACHE_FILE - len, "_%02u%s", pid.stack_index, ext);
     }
   }
 
   return len;
 }
 
-static int ptcache_filepath(PTCacheID *pid,
+static int ptcache_filepath(PTCacheID &pid,
                             char filepath[MAX_PTCACHE_FILE],
                             int cfra,
                             const bool do_path,
@@ -1438,7 +1440,7 @@ static int ptcache_filepath(PTCacheID *pid,
   filepath[0] = '\0';
   newname = filepath;
 
-  if ((pid->cache->flag & PTCACHE_EXTERNAL) == 0) {
+  if ((pid.cache->flag & PTCACHE_EXTERNAL) == 0) {
     const char *blendfile_path = BKE_main_blendfile_path_from_global();
     if (blendfile_path[0] == '\0') {
       return 0; /* save blend file before using disk pointcache */
@@ -1450,8 +1452,8 @@ static int ptcache_filepath(PTCacheID *pid,
     len = BKE_ptcache_path(pid, filepath);
     newname += len;
   }
-  if (pid->cache->name[0] == '\0' && (pid->cache->flag & PTCACHE_EXTERNAL) == 0) {
-    idname = (pid->owner_id->name + 2);
+  if (pid.cache->name[0] == '\0' && (pid.cache->flag & PTCACHE_EXTERNAL) == 0) {
+    idname = (pid.owner_id->name + 2);
     /* convert chars to hex so they are always a valid filename */
     while ('\0' != *idname) {
       /* Always 2 unless there isn't enough room in the string. */
@@ -1461,7 +1463,7 @@ static int ptcache_filepath(PTCacheID *pid,
     }
   }
   else {
-    int temp = BLI_strncpy_rlen(newname, pid->cache->name, MAX_PTCACHE_FILE - len);
+    int temp = BLI_strncpy_rlen(newname, pid.cache->name, MAX_PTCACHE_FILE - len);
     newname += temp;
     len += temp;
   }
@@ -1477,7 +1479,7 @@ static int ptcache_filepath(PTCacheID *pid,
 /**
  * Caller must close after!
  */
-static PTCacheFile *ptcache_file_open(PTCacheID *pid, int mode, int cfra)
+static PTCacheFile *ptcache_file_open(PTCacheID &pid, int mode, int cfra)
 {
   PTCacheFile *pf;
   FILE *fp = nullptr;
@@ -1485,11 +1487,11 @@ static PTCacheFile *ptcache_file_open(PTCacheID *pid, int mode, int cfra)
 
 #ifndef DURIAN_POINTCACHE_LIB_OK
   /* don't allow writing for linked objects */
-  if (pid->owner_id->lib && mode == PTCACHE_FILE_WRITE) {
+  if (pid.owner_id->lib && mode == PTCACHE_FILE_WRITE) {
     return nullptr;
   }
 #endif
-  if ((pid->cache->flag & PTCACHE_EXTERNAL) == 0) {
+  if ((pid.cache->flag & PTCACHE_EXTERNAL) == 0) {
     const char *blendfile_path = BKE_main_blendfile_path_from_global();
     if (blendfile_path[0] == '\0') {
       return nullptr; /* save blend file before using disk pointcache */
@@ -1529,7 +1531,7 @@ static void ptcache_file_close(PTCacheFile *pf)
   }
 }
 
-static bool ptcache_file_compressed_read(PTCacheFile *pf,
+static bool ptcache_file_compressed_read(PTCacheFile &pf,
                                          uchar *result,
                                          const size_t items_num,
                                          const size_t item_size)
@@ -1591,7 +1593,7 @@ static bool ptcache_file_compressed_read(PTCacheFile *pf,
   return decompressed;
 }
 
-[[nodiscard]] static bool ptcache_file_compressed_write(PTCacheFile *pf,
+[[nodiscard]] static bool ptcache_file_compressed_write(PTCacheFile &pf,
                                                         const void *data,
                                                         size_t items_num,
                                                         size_t item_size)
@@ -1622,26 +1624,26 @@ static bool ptcache_file_compressed_read(PTCacheFile *pf,
   return ok;
 }
 
-static bool ptcache_file_read(PTCacheFile *pf, void *f, size_t items_num, size_t item_size)
+static bool ptcache_file_read(PTCacheFile &pf, void *f, size_t items_num, size_t item_size)
 {
-  return (fread(f, item_size, items_num, pf->fp) == items_num);
+  return (fread(f, item_size, items_num, pf.fp) == items_num);
 }
-static bool ptcache_file_write(PTCacheFile *pf,
+static bool ptcache_file_write(PTCacheFile &pf,
                                const void *data,
                                size_t items_num,
                                size_t item_size)
 {
-  return (fwrite(data, item_size, items_num, pf->fp) == items_num);
+  return (fwrite(data, item_size, items_num, pf.fp) == items_num);
 }
-static int ptcache_file_header_begin_read(PTCacheFile *pf)
+static int ptcache_file_header_begin_read(PTCacheFile &pf)
 {
   uint typeflag = 0;
   int error = 0;
   char bphysics[8];
 
-  pf->data_types = 0;
+  pf.data_types = 0;
 
-  if (fread(bphysics, sizeof(char), 8, pf->fp) != 8) {
+  if (fread(bphysics, sizeof(char), 8, pf.fp) != 8) {
     error = 1;
   }
 
@@ -1649,30 +1651,30 @@ static int ptcache_file_header_begin_read(PTCacheFile *pf)
     error = 1;
   }
 
-  if (!error && !fread(&typeflag, sizeof(uint), 1, pf->fp)) {
+  if (!error && !fread(&typeflag, sizeof(uint), 1, pf.fp)) {
     error = 1;
   }
 
-  pf->type = (typeflag & PTCACHE_TYPEFLAG_TYPEMASK);
-  pf->flag = (typeflag & PTCACHE_TYPEFLAG_FLAGMASK);
+  pf.type = (typeflag & PTCACHE_TYPEFLAG_TYPEMASK);
+  pf.flag = (typeflag & PTCACHE_TYPEFLAG_FLAGMASK);
 
   /* if there was an error set file as it was */
   if (error) {
-    BLI_fseek(pf->fp, 0, SEEK_SET);
+    BLI_fseek(pf.fp, 0, SEEK_SET);
   }
 
   return !error;
 }
-static int ptcache_file_header_begin_write(PTCacheFile *pf)
+static int ptcache_file_header_begin_write(PTCacheFile &pf)
 {
   const char *bphysics = "BPHYSICS";
-  uint typeflag = pf->type + pf->flag;
+  uint typeflag = pf.type + pf.flag;
 
-  if (fwrite(bphysics, sizeof(char), 8, pf->fp) != 8) {
+  if (fwrite(bphysics, sizeof(char), 8, pf.fp) != 8) {
     return 0;
   }
 
-  if (!fwrite(&typeflag, sizeof(uint), 1, pf->fp)) {
+  if (!fwrite(&typeflag, sizeof(uint), 1, pf.fp)) {
     return 0;
   }
 
@@ -1686,29 +1688,26 @@ int BKE_ptcache_data_size(int data_type)
   return ptcache_data_size[data_type];
 }
 
-static void ptcache_file_pointers_init(PTCacheFile *pf)
+static void ptcache_file_pointers_init(PTCacheFile &pf)
 {
-  int data_types = pf->data_types;
+  int data_types = pf.data_types;
 
-  pf->cur[BPHYS_DATA_INDEX] = (data_types & (1 << BPHYS_DATA_INDEX)) ? &pf->data.index : nullptr;
-  pf->cur[BPHYS_DATA_LOCATION] = (data_types & (1 << BPHYS_DATA_LOCATION)) ? &pf->data.loc :
-                                                                             nullptr;
-  pf->cur[BPHYS_DATA_VELOCITY] = (data_types & (1 << BPHYS_DATA_VELOCITY)) ? &pf->data.vel :
-                                                                             nullptr;
-  pf->cur[BPHYS_DATA_ROTATION] = (data_types & (1 << BPHYS_DATA_ROTATION)) ? &pf->data.rot :
-                                                                             nullptr;
-  pf->cur[BPHYS_DATA_AVELOCITY] = (data_types & (1 << BPHYS_DATA_AVELOCITY)) ? &pf->data.ave :
-                                                                               nullptr;
-  pf->cur[BPHYS_DATA_SIZE] = (data_types & (1 << BPHYS_DATA_SIZE)) ? &pf->data.size : nullptr;
-  pf->cur[BPHYS_DATA_TIMES] = (data_types & (1 << BPHYS_DATA_TIMES)) ? &pf->data.times : nullptr;
-  pf->cur[BPHYS_DATA_BOIDS] = (data_types & (1 << BPHYS_DATA_BOIDS)) ? &pf->data.boids : nullptr;
+  pf.cur[BPHYS_DATA_INDEX] = (data_types & (1 << BPHYS_DATA_INDEX)) ? &pf.data.index : nullptr;
+  pf.cur[BPHYS_DATA_LOCATION] = (data_types & (1 << BPHYS_DATA_LOCATION)) ? &pf.data.loc : nullptr;
+  pf.cur[BPHYS_DATA_VELOCITY] = (data_types & (1 << BPHYS_DATA_VELOCITY)) ? &pf.data.vel : nullptr;
+  pf.cur[BPHYS_DATA_ROTATION] = (data_types & (1 << BPHYS_DATA_ROTATION)) ? &pf.data.rot : nullptr;
+  pf.cur[BPHYS_DATA_AVELOCITY] = (data_types & (1 << BPHYS_DATA_AVELOCITY)) ? &pf.data.ave :
+                                                                              nullptr;
+  pf.cur[BPHYS_DATA_SIZE] = (data_types & (1 << BPHYS_DATA_SIZE)) ? &pf.data.size : nullptr;
+  pf.cur[BPHYS_DATA_TIMES] = (data_types & (1 << BPHYS_DATA_TIMES)) ? &pf.data.times : nullptr;
+  pf.cur[BPHYS_DATA_BOIDS] = (data_types & (1 << BPHYS_DATA_BOIDS)) ? &pf.data.boids : nullptr;
 }
 
-int BKE_ptcache_mem_index_find(PTCacheMem *pm, uint index)
+int BKE_ptcache_mem_index_find(PTCacheMem &pm, uint index)
 {
-  if (pm->totpoint > 0 && pm->data[BPHYS_DATA_INDEX]) {
-    uint *data = static_cast<uint *>(pm->data[BPHYS_DATA_INDEX]);
-    uint mid, low = 0, high = pm->totpoint - 1;
+  if (pm.totpoint > 0 && pm.data[BPHYS_DATA_INDEX]) {
+    const uint *data = static_cast<uint *>(pm.data[BPHYS_DATA_INDEX]);
+    uint mid, low = 0, high = pm.totpoint - 1;
 
     if (index < *data || index > *(data + high)) {
       return -1;
@@ -1736,16 +1735,16 @@ int BKE_ptcache_mem_index_find(PTCacheMem *pm, uint index)
     return -1;
   }
 
-  return (index < pm->totpoint ? index : -1);
+  return (index < pm.totpoint ? index : -1);
 }
 
-void BKE_ptcache_mem_pointers_init(PTCacheMem *pm, void *cur[BPHYS_TOT_DATA])
+void BKE_ptcache_mem_pointers_init(PTCacheMem &pm, void *cur[BPHYS_TOT_DATA])
 {
-  int data_types = pm->data_types;
+  int data_types = pm.data_types;
   int i;
 
   for (i = 0; i < BPHYS_TOT_DATA; i++) {
-    cur[i] = ((data_types & (1 << i)) ? pm->data[i] : nullptr);
+    cur[i] = ((data_types & (1 << i)) ? pm.data[i] : nullptr);
   }
 }
 
@@ -1759,9 +1758,9 @@ void BKE_ptcache_mem_pointers_incr(void *cur[BPHYS_TOT_DATA])
     }
   }
 }
-int BKE_ptcache_mem_pointers_seek(int point_index, PTCacheMem *pm, void *cur[BPHYS_TOT_DATA])
+int BKE_ptcache_mem_pointers_seek(int point_index, PTCacheMem &pm, void *cur[BPHYS_TOT_DATA])
 {
-  int data_types = pm->data_types;
+  int data_types = pm.data_types;
   int i, index = BKE_ptcache_mem_index_find(pm, point_index);
 
   if (index < 0) {
@@ -1773,23 +1772,23 @@ int BKE_ptcache_mem_pointers_seek(int point_index, PTCacheMem *pm, void *cur[BPH
 
   for (i = 0; i < BPHYS_TOT_DATA; i++) {
     cur[i] = (data_types & (1 << i)) ?
-                 static_cast<char *>(pm->data[i]) + index * ptcache_data_size[i] :
+                 static_cast<char *>(pm.data[i]) + index * ptcache_data_size[i] :
                  nullptr;
   }
 
   return 1;
 }
-static bool ptcache_data_alloc(PTCacheMem *pm, const bool zero_init)
+static bool ptcache_data_alloc(PTCacheMem &pm, const bool zero_init)
 {
-  const uint data_types = pm->data_types;
+  const uint data_types = pm.data_types;
 
   for (int i = 0; i < BPHYS_TOT_DATA; i++) {
     if (data_types & (1 << i)) {
-      pm->data[i] = zero_init ?
-                        MEM_new_array_zeroed(pm->totpoint, ptcache_data_size[i], "PTCache Data") :
-                        MEM_new_array_uninitialized(
-                            pm->totpoint, ptcache_data_size[i], "PTCache Data");
-      if (pm->data[i] == nullptr) {
+      pm.data[i] = zero_init ?
+                       MEM_new_array_zeroed(pm.totpoint, ptcache_data_size[i], "PTCache Data") :
+                       MEM_new_array_uninitialized(
+                           pm.totpoint, ptcache_data_size[i], "PTCache Data");
+      if (pm.data[i] == nullptr) {
         return false;
       }
     }
@@ -1797,9 +1796,9 @@ static bool ptcache_data_alloc(PTCacheMem *pm, const bool zero_init)
 
   return true;
 }
-static void ptcache_data_free(PTCacheMem *pm)
+static void ptcache_data_free(PTCacheMem &pm)
 {
-  void **data = pm->data;
+  void **data = pm.data;
   int i;
 
   for (i = 0; i < BPHYS_TOT_DATA; i++) {
@@ -1809,9 +1808,9 @@ static void ptcache_data_free(PTCacheMem *pm)
   }
 }
 
-static void ptcache_extra_free(PTCacheMem *pm)
+static void ptcache_extra_free(PTCacheMem &pm)
 {
-  PTCacheExtra *extra = pm->extradata.first();
+  PTCacheExtra *extra = pm.extradata.first();
 
   if (extra) {
     for (; extra; extra = extra->next) {
@@ -1820,64 +1819,64 @@ static void ptcache_extra_free(PTCacheMem *pm)
       }
     }
 
-    pm->extradata.free_no_destruct();
+    pm.extradata.free_no_destruct();
   }
 }
 
-static void ptcache_mem_clear(PTCacheMem *pm)
+static void ptcache_mem_clear(PTCacheMem &pm)
 {
   ptcache_data_free(pm);
   ptcache_extra_free(pm);
 }
 
-static int ptcache_old_elemsize(PTCacheID *pid)
+static int ptcache_old_elemsize(const PTCacheID &pid)
 {
-  if (pid->type == PTCACHE_TYPE_SOFTBODY) {
+  if (pid.type == PTCACHE_TYPE_SOFTBODY) {
     return sizeof(float[6]);
   }
-  if (pid->type == PTCACHE_TYPE_PARTICLES) {
+  if (pid.type == PTCACHE_TYPE_PARTICLES) {
     return sizeof(ParticleKey);
   }
-  if (pid->type == PTCACHE_TYPE_CLOTH) {
+  if (pid.type == PTCACHE_TYPE_CLOTH) {
     return sizeof(float[9]);
   }
 
   return 0;
 }
 
-static void ptcache_find_frames_around(PTCacheID *pid, uint frame, int *r_fra1, int *r_fra2)
+static void ptcache_find_frames_around(PTCacheID &pid, uint frame, int &r_fra1, int &r_fra2)
 {
-  if (pid->cache->flag & PTCACHE_DISK_CACHE) {
+  if (pid.cache->flag & PTCACHE_DISK_CACHE) {
     int cfra1 = frame, cfra2 = frame + 1;
 
-    while (cfra1 >= pid->cache->startframe && !BKE_ptcache_id_exist(pid, cfra1)) {
+    while (cfra1 >= pid.cache->startframe && !BKE_ptcache_id_exist(pid, cfra1)) {
       cfra1--;
     }
 
-    if (cfra1 < pid->cache->startframe) {
+    if (cfra1 < pid.cache->startframe) {
       cfra1 = 0;
     }
 
-    while (cfra2 <= pid->cache->endframe && !BKE_ptcache_id_exist(pid, cfra2)) {
+    while (cfra2 <= pid.cache->endframe && !BKE_ptcache_id_exist(pid, cfra2)) {
       cfra2++;
     }
 
-    if (cfra2 > pid->cache->endframe) {
+    if (cfra2 > pid.cache->endframe) {
       cfra2 = 0;
     }
 
     if (cfra1 && !cfra2) {
-      *r_fra1 = 0;
-      *r_fra2 = cfra1;
+      r_fra1 = 0;
+      r_fra2 = cfra1;
     }
     else {
-      *r_fra1 = cfra1;
-      *r_fra2 = cfra2;
+      r_fra1 = cfra1;
+      r_fra2 = cfra2;
     }
   }
-  else if (pid->cache->mem_cache.first()) {
-    PTCacheMem *pm = pid->cache->mem_cache.first();
-    PTCacheMem *pm2 = pid->cache->mem_cache.last();
+  else if (pid.cache->mem_cache.first()) {
+    const PTCacheMem *pm = pid.cache->mem_cache.first();
+    const PTCacheMem *pm2 = pid.cache->mem_cache.last();
 
     while (pm->next && pm->next->frame <= frame) {
       pm = pm->next;
@@ -1893,25 +1892,25 @@ static void ptcache_find_frames_around(PTCacheID *pid, uint frame, int *r_fra1, 
     }
 
     if (!pm2) {
-      *r_fra1 = 0;
-      *r_fra2 = pm->frame;
+      r_fra1 = 0;
+      r_fra2 = pm->frame;
     }
     else {
-      *r_fra1 = pm->frame;
-      *r_fra2 = pm2->frame;
+      r_fra1 = pm->frame;
+      r_fra2 = pm2->frame;
     }
   }
 }
 
 /* Read uncompressed point data, which is stored point by point. */
-static bool ptcache_file_points_read(PTCacheFile *pf, PTCacheMem *pm)
+static bool ptcache_file_points_read(PTCacheFile &pf, PTCacheMem &pm)
 {
   void *cur[BPHYS_TOT_DATA];
   BKE_ptcache_mem_pointers_init(pm, cur);
 
-  for (uint i = 0; i < pm->totpoint; i++) {
+  for (uint i = 0; i < pm.totpoint; i++) {
     for (int j = 0; j < BPHYS_TOT_DATA; j++) {
-      if ((pm->data_types & (1 << j)) && !ptcache_file_read(pf, cur[j], 1, ptcache_data_size[j])) {
+      if ((pm.data_types & (1 << j)) && !ptcache_file_read(pf, cur[j], 1, ptcache_data_size[j])) {
         return false;
       }
     }
@@ -1921,7 +1920,7 @@ static bool ptcache_file_points_read(PTCacheFile *pf, PTCacheMem *pm)
   return true;
 }
 
-static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
+static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID &pid, int cfra)
 {
   PTCacheFile *pf = ptcache_file_open(pid, PTCACHE_FILE_READ, cfra);
   PTCacheMem *pm = nullptr;
@@ -1931,11 +1930,11 @@ static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
     return nullptr;
   }
 
-  if (!ptcache_file_header_begin_read(pf)) {
+  if (!ptcache_file_header_begin_read(*pf)) {
     error = 1;
   }
 
-  if (!error && (pf->type != pid->type || !pid->read_header(pf))) {
+  if (!error && (pf->type != pid.type || !pid.read_header(pf))) {
     error = 1;
   }
 
@@ -1946,26 +1945,26 @@ static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
     pm->data_types = pf->data_types;
     pm->frame = pf->frame;
 
-    if (!ptcache_data_alloc(pm, false)) {
+    if (!ptcache_data_alloc(*pm, false)) {
       error = 1;
     }
     else if (pf->flag & PTCACHE_TYPEFLAG_COMPRESS) {
       for (i = 0; !error && i < BPHYS_TOT_DATA; i++) {
         if (pf->data_types & (1 << i)) {
           error = !ptcache_file_compressed_read(
-              pf, static_cast<uchar *>(pm->data[i]), pm->totpoint, ptcache_data_size[i]);
+              *pf, static_cast<uchar *>(pm->data[i]), pm->totpoint, ptcache_data_size[i]);
         }
       }
     }
     else {
-      error = !ptcache_file_points_read(pf, pm);
+      error = !ptcache_file_points_read(*pf, *pm);
     }
   }
 
   if (!error && pf->flag & PTCACHE_TYPEFLAG_EXTRADATA) {
     uint extratype = 0;
 
-    while (!error && ptcache_file_read(pf, &extratype, 1, sizeof(uint))) {
+    while (!error && ptcache_file_read(*pf, &extratype, 1, sizeof(uint))) {
       if (!ELEM(extratype, BPHYS_EXTRA_FLUID_SPRINGS, BPHYS_EXTRA_CLOTH_ACCELERATION)) {
         error = 1;
         break;
@@ -1975,7 +1974,7 @@ static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
 
       uint totdata;
       /* Extra data is used with int counts, reject larger counts from corrupt files. */
-      if (!ptcache_file_read(pf, &totdata, 1, sizeof(uint)) || totdata > INT_MAX) {
+      if (!ptcache_file_read(*pf, &totdata, 1, sizeof(uint)) || totdata > INT_MAX) {
         error = 1;
         break;
       }
@@ -1986,26 +1985,26 @@ static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
         break;
       }
 
-      PTCacheExtra *extra = MEM_new<PTCacheExtra>("Pointcache extradata");
+      PTCacheExtra &extra = *MEM_new<PTCacheExtra>("Pointcache extradata");
 
-      extra->type = ePointCache_ExtraDataType(extratype);
-      extra->totdata = totdata;
-      extra->data = data;
+      extra.type = ePointCache_ExtraDataType(extratype);
+      extra.totdata = totdata;
+      extra.data = data;
 
       if (pf->flag & PTCACHE_TYPEFLAG_COMPRESS) {
         error = !ptcache_file_compressed_read(
-            pf, static_cast<uchar *>(extra->data), extra->totdata, item_size);
+            *pf, static_cast<uchar *>(extra.data), extra.totdata, item_size);
       }
       else {
-        error = !ptcache_file_read(pf, extra->data, extra->totdata, item_size);
+        error = !ptcache_file_read(*pf, extra.data, extra.totdata, item_size);
       }
 
-      BLI_addtail(&pm->extradata, extra);
+      BLI_addtail(&pm->extradata, &extra);
     }
   }
 
   if (error && pm) {
-    ptcache_mem_clear(pm);
+    ptcache_mem_clear(*pm);
     MEM_delete(pm);
     pm = nullptr;
   }
@@ -2018,15 +2017,15 @@ static PTCacheMem *ptcache_disk_frame_to_mem(PTCacheID *pid, int cfra)
 
   return pm;
 }
-static int ptcache_mem_frame_to_disk(PTCacheID *pid, PTCacheMem *pm)
+static int ptcache_mem_frame_to_disk(PTCacheID &pid, PTCacheMem &pm)
 {
   PTCacheFile *pf = nullptr;
   bool ok = true;
   uint i;
 
-  BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_FRAME, pm->frame);
+  BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_FRAME, pm.frame);
 
-  pf = ptcache_file_open(pid, PTCACHE_FILE_WRITE, pm->frame);
+  pf = ptcache_file_open(pid, PTCACHE_FILE_WRITE, pm.frame);
 
   if (pf == nullptr) {
     if (G.debug & G_DEBUG) {
@@ -2035,31 +2034,31 @@ static int ptcache_mem_frame_to_disk(PTCacheID *pid, PTCacheMem *pm)
     return 0;
   }
 
-  pf->data_types = pm->data_types;
-  pf->totpoint = pm->totpoint;
-  pf->type = pid->type;
+  pf->data_types = pm.data_types;
+  pf->totpoint = pm.totpoint;
+  pf->type = pid.type;
   pf->flag = 0;
 
-  if (pm->extradata.first()) {
+  if (pm.extradata.first()) {
     pf->flag |= PTCACHE_TYPEFLAG_EXTRADATA;
   }
 
   pf->flag |= PTCACHE_TYPEFLAG_COMPRESS;
 
-  if (!ptcache_file_header_begin_write(pf) || !pid->write_header(pf)) {
+  if (!ptcache_file_header_begin_write(*pf) || !pid.write_header(pf)) {
     ok = false;
   }
 
   if (ok) {
     for (i = 0; i < BPHYS_TOT_DATA; i++) {
-      if (pm->data[i]) {
-        ok &= ptcache_file_compressed_write(pf, pm->data[i], pm->totpoint, ptcache_data_size[i]);
+      if (pm.data[i]) {
+        ok &= ptcache_file_compressed_write(*pf, pm.data[i], pm.totpoint, ptcache_data_size[i]);
       }
     }
   }
 
-  if (ok && pm->extradata.first()) {
-    PTCacheExtra *extra = pm->extradata.first();
+  if (ok && pm.extradata.first()) {
+    const PTCacheExtra *extra = pm.extradata.first();
 
     for (; extra; extra = extra->next) {
       if (extra->data == nullptr || extra->totdata == 0) {
@@ -2067,11 +2066,11 @@ static int ptcache_mem_frame_to_disk(PTCacheID *pid, PTCacheMem *pm)
       }
 
       const uint extratype = uint(extra->type);
-      ok &= ptcache_file_write(pf, &extratype, 1, sizeof(uint));
-      ok &= ptcache_file_write(pf, &extra->totdata, 1, sizeof(uint));
+      ok &= ptcache_file_write(*pf, &extratype, 1, sizeof(uint));
+      ok &= ptcache_file_write(*pf, &extra->totdata, 1, sizeof(uint));
 
       ok &= ptcache_file_compressed_write(
-          pf, extra->data, extra->totdata, ptcache_extra_datasize[extra->type]);
+          *pf, extra->data, extra->totdata, ptcache_extra_datasize[extra->type]);
     }
   }
 
@@ -2084,12 +2083,12 @@ static int ptcache_mem_frame_to_disk(PTCacheID *pid, PTCacheMem *pm)
   return ok;
 }
 
-static int ptcache_read_stream(PTCacheID *pid, int cfra)
+static int ptcache_read_stream(PTCacheID &pid, int cfra)
 {
   PTCacheFile *pf = ptcache_file_open(pid, PTCACHE_FILE_READ, cfra);
   int error = 0;
 
-  if (pid->read_stream == nullptr) {
+  if (pid.read_stream == nullptr) {
     return 0;
   }
 
@@ -2100,29 +2099,29 @@ static int ptcache_read_stream(PTCacheID *pid, int cfra)
     return 0;
   }
 
-  if (!ptcache_file_header_begin_read(pf)) {
-    pid->error(pid->owner_id, pid->calldata, "Failed to read point cache file");
+  if (!ptcache_file_header_begin_read(*pf)) {
+    pid.error(pid.owner_id, pid.calldata, "Failed to read point cache file");
     error = 1;
   }
-  else if (pf->type != pid->type) {
-    pid->error(pid->owner_id, pid->calldata, "Point cache file has wrong type");
+  else if (pf->type != pid.type) {
+    pid.error(pid.owner_id, pid.calldata, "Point cache file has wrong type");
     error = 1;
   }
-  else if (!pid->read_header(pf)) {
-    pid->error(pid->owner_id, pid->calldata, "Failed to read point cache file header");
+  else if (!pid.read_header(pf)) {
+    pid.error(pid.owner_id, pid.calldata, "Failed to read point cache file header");
     error = 1;
   }
-  else if (pf->totpoint != pid->totpoint(pid->calldata, cfra)) {
-    pid->error(pid->owner_id, pid->calldata, "Number of points in cache does not match mesh");
+  else if (pf->totpoint != pid.totpoint(pid.calldata, cfra)) {
+    pid.error(pid.owner_id, pid.calldata, "Number of points in cache does not match mesh");
     error = 1;
   }
 
   if (!error) {
-    ptcache_file_pointers_init(pf);
+    ptcache_file_pointers_init(*pf);
 
     /* We have stream reading here. */
-    if (!pid->read_stream(pf, pid->calldata)) {
-      pid->error(pid->owner_id, pid->calldata, "Failed to read point cache file data");
+    if (!pid.read_stream(*pf, pid.calldata)) {
+      pid.error(pid.owner_id, pid.calldata, "Failed to read point cache file data");
       error = 1;
     }
   }
@@ -2132,18 +2131,18 @@ static int ptcache_read_stream(PTCacheID *pid, int cfra)
   return error == 0;
 }
 
-static int ptcache_read(PTCacheID *pid, int cfra)
+static int ptcache_read(PTCacheID &pid, int cfra)
 {
   PTCacheMem *pm = nullptr;
   int i;
-  int *index = &i;
+  const int *index = &i;
 
   /* get a memory cache to read from */
-  if (pid->cache->flag & PTCACHE_DISK_CACHE) {
+  if (pid.cache->flag & PTCACHE_DISK_CACHE) {
     pm = ptcache_disk_frame_to_mem(pid, cfra);
   }
   else {
-    pm = pid->cache->mem_cache.first();
+    pm = pid.cache->mem_cache.first();
 
     while (pm && pm->frame != cfra) {
       pm = pm->next;
@@ -2154,11 +2153,11 @@ static int ptcache_read(PTCacheID *pid, int cfra)
   if (pm) {
     int totpoint = pm->totpoint;
 
-    if ((pid->data_types & (1 << BPHYS_DATA_INDEX)) == 0) {
-      int pid_totpoint = pid->totpoint(pid->calldata, cfra);
+    if ((pid.data_types & (1 << BPHYS_DATA_INDEX)) == 0) {
+      int pid_totpoint = pid.totpoint(pid.calldata, cfra);
 
       if (totpoint != pid_totpoint) {
-        pid->error(pid->owner_id, pid->calldata, "Number of points in cache does not match mesh");
+        pid.error(pid.owner_id, pid.calldata, "Number of points in cache does not match mesh");
         totpoint = std::min(totpoint, pid_totpoint);
       }
     }
@@ -2166,46 +2165,46 @@ static int ptcache_read(PTCacheID *pid, int cfra)
     /* Ignore stored indices if this cache type does not use them, to
      * guard against unchecked use of them for corrupt files. */
     const bool use_index = (pm->data_types & (1 << BPHYS_DATA_INDEX)) &&
-                           (pid->data_types & (1 << BPHYS_DATA_INDEX));
+                           (pid.data_types & (1 << BPHYS_DATA_INDEX));
 
     void *cur[BPHYS_TOT_DATA];
-    BKE_ptcache_mem_pointers_init(pm, cur);
+    BKE_ptcache_mem_pointers_init(*pm, cur);
 
     for (i = 0; i < totpoint; i++) {
       if (use_index) {
         index = static_cast<int *>(cur[BPHYS_DATA_INDEX]);
       }
 
-      pid->read_point(*index, pid->calldata, cur, float(pm->frame), nullptr);
+      pid.read_point(*index, pid.calldata, cur, float(pm->frame), nullptr);
 
       BKE_ptcache_mem_pointers_incr(cur);
     }
 
-    if (pid->read_extra_data && pm->extradata.first()) {
-      pid->read_extra_data(pid->calldata, pm, float(pm->frame));
+    if (pid.read_extra_data && pm->extradata.first()) {
+      pid.read_extra_data(pid.calldata, *pm, float(pm->frame));
     }
 
     /* clean up temporary memory cache */
-    if (pid->cache->flag & PTCACHE_DISK_CACHE) {
-      ptcache_mem_clear(pm);
+    if (pid.cache->flag & PTCACHE_DISK_CACHE) {
+      ptcache_mem_clear(*pm);
       MEM_delete(pm);
     }
   }
 
   return 1;
 }
-static int ptcache_interpolate(PTCacheID *pid, float cfra, int cfra1, int cfra2)
+static int ptcache_interpolate(PTCacheID &pid, float cfra, int cfra1, int cfra2)
 {
   PTCacheMem *pm = nullptr;
   int i;
-  int *index = &i;
+  const int *index = &i;
 
   /* get a memory cache to read from */
-  if (pid->cache->flag & PTCACHE_DISK_CACHE) {
+  if (pid.cache->flag & PTCACHE_DISK_CACHE) {
     pm = ptcache_disk_frame_to_mem(pid, cfra2);
   }
   else {
-    pm = pid->cache->mem_cache.first();
+    pm = pid.cache->mem_cache.first();
 
     while (pm && pm->frame != cfra2) {
       pm = pm->next;
@@ -2216,11 +2215,11 @@ static int ptcache_interpolate(PTCacheID *pid, float cfra, int cfra1, int cfra2)
   if (pm) {
     int totpoint = pm->totpoint;
 
-    if ((pid->data_types & (1 << BPHYS_DATA_INDEX)) == 0) {
-      int pid_totpoint = pid->totpoint(pid->calldata, int(cfra));
+    if ((pid.data_types & (1 << BPHYS_DATA_INDEX)) == 0) {
+      int pid_totpoint = pid.totpoint(pid.calldata, int(cfra));
 
       if (totpoint != pid_totpoint) {
-        pid->error(pid->owner_id, pid->calldata, "Number of points in cache does not match mesh");
+        pid.error(pid.owner_id, pid.calldata, "Number of points in cache does not match mesh");
         totpoint = std::min(totpoint, pid_totpoint);
       }
     }
@@ -2228,28 +2227,27 @@ static int ptcache_interpolate(PTCacheID *pid, float cfra, int cfra1, int cfra2)
     /* Ignore stored indices if this cache type does not use them, to
      * guard against unchecked use of them for corrupt files. */
     const bool use_index = (pm->data_types & (1 << BPHYS_DATA_INDEX)) &&
-                           (pid->data_types & (1 << BPHYS_DATA_INDEX));
+                           (pid.data_types & (1 << BPHYS_DATA_INDEX));
 
     void *cur[BPHYS_TOT_DATA];
-    BKE_ptcache_mem_pointers_init(pm, cur);
+    BKE_ptcache_mem_pointers_init(*pm, cur);
 
     for (i = 0; i < totpoint; i++) {
       if (use_index) {
         index = static_cast<int *>(cur[BPHYS_DATA_INDEX]);
       }
 
-      pid->interpolate_point(
-          *index, pid->calldata, cur, cfra, float(cfra1), float(cfra2), nullptr);
+      pid.interpolate_point(*index, pid.calldata, cur, cfra, float(cfra1), float(cfra2), nullptr);
       BKE_ptcache_mem_pointers_incr(cur);
     }
 
-    if (pid->interpolate_extra_data && pm->extradata.first()) {
-      pid->interpolate_extra_data(pid->calldata, pm, cfra, float(cfra1), float(cfra2));
+    if (pid.interpolate_extra_data && pm->extradata.first()) {
+      pid.interpolate_extra_data(pid.calldata, pm, cfra, float(cfra1), float(cfra2));
     }
 
     /* clean up temporary memory cache */
-    if (pid->cache->flag & PTCACHE_DISK_CACHE) {
-      ptcache_mem_clear(pm);
+    if (pid.cache->flag & PTCACHE_DISK_CACHE) {
+      ptcache_mem_clear(*pm);
       MEM_delete(pm);
     }
   }
@@ -2257,18 +2255,18 @@ static int ptcache_interpolate(PTCacheID *pid, float cfra, int cfra1, int cfra2)
   return 1;
 }
 
-int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old)
+int BKE_ptcache_read(PTCacheID &pid, float cfra, bool no_extrapolate_old)
 {
   int cfrai = int(floor(cfra)), cfra1 = 0, cfra2 = 0;
   int ret = 0;
 
   /* nothing to read to */
-  if (pid->totpoint(pid->calldata, cfrai) == 0) {
+  if (pid.totpoint(pid.calldata, cfrai) == 0) {
     return 0;
   }
 
-  if (pid->cache->flag & PTCACHE_READ_INFO) {
-    pid->cache->flag &= ~PTCACHE_READ_INFO;
+  if (pid.cache->flag & PTCACHE_READ_INFO) {
+    pid.cache->flag &= ~PTCACHE_READ_INFO;
     ptcache_read(pid, 0);
   }
 
@@ -2279,7 +2277,7 @@ int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old)
 
   /* no exact cache frame found so try to find cached frames around cfra */
   if (cfra1 == 0) {
-    ptcache_find_frames_around(pid, cfrai, &cfra1, &cfra2);
+    ptcache_find_frames_around(pid, cfrai, cfra1, cfra2);
   }
 
   if (cfra1 == 0 && cfra2 == 0) {
@@ -2288,7 +2286,7 @@ int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old)
 
   /* don't read old cache if already simulated past cached frame */
   if (no_extrapolate_old) {
-    if (cfra1 == 0 && cfra2 && cfra2 <= pid->cache->simframe) {
+    if (cfra1 == 0 && cfra2 && cfra2 <= pid.cache->simframe) {
       return 0;
     }
     if (cfra1 && cfra1 == cfra2) {
@@ -2303,24 +2301,24 @@ int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old)
   }
 
   if (cfra1) {
-    if (pid->read_stream) {
+    if (pid.read_stream) {
       if (!ptcache_read_stream(pid, cfra1)) {
         return 0;
       }
     }
-    else if (pid->read_point) {
+    else if (pid.read_point) {
       ptcache_read(pid, cfra1);
     }
   }
 
   if (cfra2) {
-    if (pid->read_stream) {
+    if (pid.read_stream) {
       if (!ptcache_read_stream(pid, cfra2)) {
         return 0;
       }
     }
-    else if (pid->read_point) {
-      if (cfra1 && cfra2 && pid->interpolate_point) {
+    else if (pid.read_point) {
+      if (cfra1 && cfra2 && pid.interpolate_point) {
         ptcache_interpolate(pid, cfra, cfra1, cfra2);
       }
       else {
@@ -2334,30 +2332,30 @@ int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old)
   }
   else if (cfra2) {
     ret = PTCACHE_READ_OLD;
-    pid->cache->simframe = cfra2;
+    pid.cache->simframe = cfra2;
   }
 
   cfrai = int(cfra);
   /* clear invalid cache frames so that better stuff can be simulated */
-  if (pid->cache->flag & PTCACHE_OUTDATED) {
-    BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_AFTER, cfrai);
+  if (pid.cache->flag & PTCACHE_OUTDATED) {
+    BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_AFTER, cfrai);
   }
-  else if (pid->cache->flag & PTCACHE_FRAMES_SKIPPED) {
-    if (cfra <= pid->cache->last_exact) {
-      pid->cache->flag &= ~PTCACHE_FRAMES_SKIPPED;
+  else if (pid.cache->flag & PTCACHE_FRAMES_SKIPPED) {
+    if (cfra <= pid.cache->last_exact) {
+      pid.cache->flag &= ~PTCACHE_FRAMES_SKIPPED;
     }
 
-    BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_AFTER, std::max(cfrai, pid->cache->last_exact));
+    BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_AFTER, std::max(cfrai, pid.cache->last_exact));
   }
 
   return ret;
 }
-static int ptcache_write_stream(PTCacheID *pid, int cfra, int totpoint)
+static int ptcache_write_stream(PTCacheID &pid, int cfra, int totpoint)
 {
   PTCacheFile *pf = nullptr;
   int error = 0;
 
-  BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_FRAME, cfra);
+  BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_FRAME, cfra);
 
   pf = ptcache_file_open(pid, PTCACHE_FILE_WRITE, cfra);
 
@@ -2368,17 +2366,17 @@ static int ptcache_write_stream(PTCacheID *pid, int cfra, int totpoint)
     return 0;
   }
 
-  pf->data_types = pid->data_types;
+  pf->data_types = pid.data_types;
   pf->totpoint = totpoint;
-  pf->type = pid->type;
+  pf->type = pid.type;
   pf->flag = 0;
 
-  if (!error && (!ptcache_file_header_begin_write(pf) || !pid->write_header(pf))) {
+  if (!error && (!ptcache_file_header_begin_write(*pf) || !pid.write_header(pf))) {
     error = 1;
   }
 
-  if (!error && pid->write_stream) {
-    pid->write_stream(pf, pid->calldata);
+  if (!error && pid.write_stream) {
+    pid.write_stream(*pf, pid.calldata);
   }
 
   ptcache_file_close(pf);
@@ -2390,25 +2388,25 @@ static int ptcache_write_stream(PTCacheID *pid, int cfra, int totpoint)
   return error == 0;
 }
 
-static int ptcache_write(PTCacheID *pid, int cfra, int overwrite)
+static int ptcache_write(PTCacheID &pid, int cfra, int overwrite)
 {
-  PointCache *cache = pid->cache;
+  PointCache *cache = pid.cache;
   PTCacheMem *pm = nullptr, *pm2 = nullptr;
-  int totpoint = pid->totpoint(pid->calldata, cfra);
+  int totpoint = pid.totpoint(pid.calldata, cfra);
   int i, error = 0;
 
   pm = MEM_new<PTCacheMem>("Pointcache mem");
 
-  pm->totpoint = pid->totwrite(pid->calldata, cfra);
-  pm->data_types = cfra ? pid->data_types : pid->info_types;
+  pm->totpoint = pid.totwrite(pid.calldata, cfra);
+  pm->data_types = cfra ? pid.data_types : pid.info_types;
 
-  if (!ptcache_data_alloc(pm, true)) {
-    ptcache_mem_clear(pm);
+  if (!ptcache_data_alloc(*pm, true)) {
+    ptcache_mem_clear(*pm);
     MEM_delete(pm);
     return 1;
   }
   void *cur[BPHYS_TOT_DATA];
-  BKE_ptcache_mem_pointers_init(pm, cur);
+  BKE_ptcache_mem_pointers_init(*pm, cur);
 
   if (overwrite) {
     if (cache->flag & PTCACHE_DISK_CACHE) {
@@ -2425,39 +2423,39 @@ static int ptcache_write(PTCacheID *pid, int cfra, int overwrite)
     }
   }
 
-  if (pid->write_point) {
+  if (pid.write_point) {
     for (i = 0; i < totpoint; i++) {
-      int write = pid->write_point(i, pid->calldata, cur, cfra);
+      int write = pid.write_point(i, pid.calldata, cur, cfra);
       if (write) {
         BKE_ptcache_mem_pointers_incr(cur);
 
         void *cur2[BPHYS_TOT_DATA];
         /* newly born particles have to be copied to previous cached frame */
-        if (overwrite && write == 2 && pm2 && BKE_ptcache_mem_pointers_seek(i, pm2, cur2)) {
-          pid->write_point(i, pid->calldata, cur2, cfra);
+        if (overwrite && write == 2 && pm2 && BKE_ptcache_mem_pointers_seek(i, *pm2, cur2)) {
+          pid.write_point(i, pid.calldata, cur2, cfra);
         }
       }
     }
   }
 
-  if (pid->write_extra_data) {
-    pid->write_extra_data(pid->calldata, pm, cfra);
+  if (pid.write_extra_data) {
+    pid.write_extra_data(pid.calldata, pm, cfra);
   }
 
   pm->frame = cfra;
 
   if (cache->flag & PTCACHE_DISK_CACHE) {
-    error += !ptcache_mem_frame_to_disk(pid, pm);
+    error += !ptcache_mem_frame_to_disk(pid, *pm);
 
     // if (pm) /* pm is always set */
     {
-      ptcache_mem_clear(pm);
+      ptcache_mem_clear(*pm);
       MEM_delete(pm);
     }
 
     if (pm2) {
-      error += !ptcache_mem_frame_to_disk(pid, pm2);
-      ptcache_mem_clear(pm2);
+      error += !ptcache_mem_frame_to_disk(pid, *pm2);
+      ptcache_mem_clear(*pm2);
       MEM_delete(pm2);
     }
   }
@@ -2467,36 +2465,36 @@ static int ptcache_write(PTCacheID *pid, int cfra, int overwrite)
 
   return error;
 }
-static int ptcache_write_needed(PTCacheID *pid, int cfra, int *overwrite)
+static int ptcache_write_needed(PTCacheID &pid, int cfra, int &overwrite)
 {
-  PointCache *cache = pid->cache;
-  int ofra = 0, efra = cache->endframe;
+  PointCache &cache = *pid.cache;
+  int ofra = 0, efra = cache.endframe;
 
   /* always start from scratch on the first frame */
-  if (cfra && cfra == cache->startframe) {
-    BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_ALL, cfra);
-    cache->flag &= ~PTCACHE_REDO_NEEDED;
+  if (cfra && cfra == cache.startframe) {
+    BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, cfra);
+    cache.flag &= ~PTCACHE_REDO_NEEDED;
     return 1;
   }
 
-  if (pid->cache->flag & PTCACHE_DISK_CACHE) {
-    if (cfra == 0 && cache->startframe > 0) {
+  if (pid.cache->flag & PTCACHE_DISK_CACHE) {
+    if (cfra == 0 && cache.startframe > 0) {
       return 1;
     }
 
     /* find last cached frame */
-    while (efra > cache->startframe && !BKE_ptcache_id_exist(pid, efra)) {
+    while (efra > cache.startframe && !BKE_ptcache_id_exist(pid, efra)) {
       efra--;
     }
 
     /* find second last cached frame */
     ofra = efra - 1;
-    while (ofra > cache->startframe && !BKE_ptcache_id_exist(pid, ofra)) {
+    while (ofra > cache.startframe && !BKE_ptcache_id_exist(pid, ofra)) {
       ofra--;
     }
   }
   else {
-    PTCacheMem *pm = cache->mem_cache.last();
+    const PTCacheMem *pm = cache.mem_cache.last();
     /* don't write info file in memory */
     if (cfra == 0) {
       return 0;
@@ -2507,44 +2505,44 @@ static int ptcache_write_needed(PTCacheID *pid, int cfra, int *overwrite)
     }
 
     efra = pm->frame;
-    ofra = (pm->prev ? pm->prev->frame : efra - cache->step);
+    ofra = (pm->prev ? pm->prev->frame : efra - cache.step);
   }
 
-  if (efra >= cache->startframe && cfra > efra) {
-    if (ofra >= cache->startframe && efra - ofra < cache->step) {
+  if (efra >= cache.startframe && cfra > efra) {
+    if (ofra >= cache.startframe && efra - ofra < cache.step) {
       /* overwrite previous frame */
-      BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_FRAME, efra);
-      *overwrite = 1;
+      BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_FRAME, efra);
+      overwrite = 1;
     }
     return 1;
   }
 
   return 0;
 }
-int BKE_ptcache_write(PTCacheID *pid, uint cfra)
+int BKE_ptcache_write(PTCacheID &pid, uint cfra)
 {
-  PointCache *cache = pid->cache;
-  if (!pid->totpoint) {
+  PointCache *cache = pid.cache;
+  if (!pid.totpoint) {
     /* This happens when `pid->type == PTCACHE_TYPE_SMOKE_DOMAIN`. The fluid system does not
      * actually use the pointcache anymore for caching. */
     return 0;
   }
 
-  int totpoint = pid->totpoint(pid->calldata, cfra);
+  int totpoint = pid.totpoint(pid.calldata, cfra);
   int overwrite = 0, error = 0;
 
-  if (totpoint == 0 || (cfra ? pid->data_types == 0 : pid->info_types == 0)) {
+  if (totpoint == 0 || (cfra ? pid.data_types == 0 : pid.info_types == 0)) {
     return 0;
   }
 
-  if (ptcache_write_needed(pid, cfra, &overwrite) == 0) {
+  if (ptcache_write_needed(pid, cfra, overwrite) == 0) {
     return 0;
   }
 
-  if (pid->write_stream) {
+  if (pid.write_stream) {
     ptcache_write_stream(pid, cfra, totpoint);
   }
-  else if (pid->write_point) {
+  else if (pid.write_point) {
     error += ptcache_write(pid, cfra, overwrite);
   }
 
@@ -2610,14 +2608,14 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
     case PTCACHE_CLEAR_BEFORE:
     case PTCACHE_CLEAR_AFTER:
       if (pid->cache->flag & PTCACHE_DISK_CACHE) {
-        BKE_ptcache_path(pid, path);
+        BKE_ptcache_path(*pid, path);
 
         dir = opendir(path);
         if (dir == nullptr) {
           return;
         }
 
-        len = ptcache_filepath(pid, filepath, cfra, false, false); /* no path */
+        len = ptcache_filepath(*pid, filepath, cfra, false, false); /* no path */
         /* append underscore terminator to ensure we don't match similar names
          * from objects whose names start with the same prefix
          */
@@ -2626,7 +2624,7 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
           len += 1;
         }
 
-        ptcache_filepath_ext_append(pid, ext, 0, false, 0);
+        ptcache_filepath_ext_append(*pid, ext, 0, false, 0);
 
         while ((de = readdir(dir)) != nullptr) {
           if (strstr(de->d_name, ext)) {               /* Do we have the right extension? */
@@ -2669,7 +2667,7 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
           /* We want startframe if the cache starts before zero. */
           pid->cache->last_exact = std::min(pid->cache->startframe, 0);
           for (; pm; pm = pm->next) {
-            ptcache_mem_clear(pm);
+            ptcache_mem_clear(*pm);
           }
           pid->cache->mem_cache.free_no_destruct();
 
@@ -2686,7 +2684,7 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
               if (pid->cache->cached_frames && pm->frame >= sta && pm->frame <= end) {
                 pid->cache->cached_frames[pm->frame - sta] = 0;
               }
-              ptcache_mem_clear(pm);
+              ptcache_mem_clear(*pm);
               pm = pm->next;
               BLI_freelinkN(&pid->cache->mem_cache, link);
             }
@@ -2700,8 +2698,8 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
 
     case PTCACHE_CLEAR_FRAME:
       if (pid->cache->flag & PTCACHE_DISK_CACHE) {
-        if (BKE_ptcache_id_exist(pid, cfra)) {
-          ptcache_filepath(pid, filepath, cfra, true, true); /* no path */
+        if (BKE_ptcache_id_exist(*pid, cfra)) {
+          ptcache_filepath(*pid, filepath, cfra, true, true); /* no path */
           BLI_delete(filepath, false, false);
         }
       }
@@ -2710,7 +2708,7 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
 
         for (; pm; pm = pm->next) {
           if (pm->frame == cfra) {
-            ptcache_mem_clear(pm);
+            ptcache_mem_clear(*pm);
             BLI_freelinkN(&pid->cache->mem_cache, pm);
             break;
           }
@@ -2725,21 +2723,21 @@ void BKE_ptcache_id_clear(PTCacheID *pid, int mode, uint cfra)
   pid->cache->flag |= PTCACHE_FLAG_INFO_DIRTY;
 }
 
-bool BKE_ptcache_id_exist(PTCacheID *pid, int cfra)
+bool BKE_ptcache_id_exist(PTCacheID &pid, int cfra)
 {
-  if (!pid->cache) {
+  if (!pid.cache) {
     return false;
   }
 
-  if (cfra < pid->cache->startframe || cfra > pid->cache->endframe) {
+  if (cfra < pid.cache->startframe || cfra > pid.cache->endframe) {
     return false;
   }
 
-  if (pid->cache->cached_frames && pid->cache->cached_frames[cfra - pid->cache->startframe] == 0) {
+  if (pid.cache->cached_frames && pid.cache->cached_frames[cfra - pid.cache->startframe] == 0) {
     return false;
   }
 
-  if (pid->cache->flag & PTCACHE_DISK_CACHE) {
+  if (pid.cache->flag & PTCACHE_DISK_CACHE) {
     char filepath[MAX_PTCACHE_FILE];
 
     ptcache_filepath(pid, filepath, cfra, true, true);
@@ -2747,7 +2745,7 @@ bool BKE_ptcache_id_exist(PTCacheID *pid, int cfra)
     return BLI_exists(filepath);
   }
 
-  PTCacheMem *pm = pid->cache->mem_cache.first();
+  const PTCacheMem *pm = pid.cache->mem_cache.first();
 
   for (; pm; pm = pm->next) {
     if (pm->frame == cfra) {
@@ -2756,8 +2754,12 @@ bool BKE_ptcache_id_exist(PTCacheID *pid, int cfra)
   }
   return false;
 }
-void BKE_ptcache_id_time(
-    PTCacheID *pid, Scene *scene, float cfra, int *startframe, int *endframe, float *timescale)
+void BKE_ptcache_id_time(PTCacheID &pid,
+                         const Scene *scene,
+                         float cfra,
+                         int *startframe,
+                         int *endframe,
+                         float *timescale)
 {
   // Object *ob; /* UNUSED */
   PointCache *cache;
@@ -2776,11 +2778,11 @@ void BKE_ptcache_id_time(
    *   is probably to interpolate results from two frames for that ..
    */
 
-  cache = pid->cache;
+  cache = pid.cache;
 
   if (timescale) {
-    time = BKE_scene_ctime_get(scene);
-    nexttime = BKE_scene_frame_to_ctime(scene, scene->r.cfra + 1);
+    time = BKE_scene_ctime_get(*scene);
+    nexttime = BKE_scene_frame_to_ctime(*scene, scene->r.cfra + 1);
 
     *timescale = std::max(nexttime - time, 0.0f);
   }
@@ -2807,7 +2809,7 @@ void BKE_ptcache_id_time(
     cache->cached_frames = MEM_new_array_zeroed<char>(cache->cached_frames_len,
                                                       "cached frames array");
 
-    if (pid->cache->flag & PTCACHE_DISK_CACHE) {
+    if (pid.cache->flag & PTCACHE_DISK_CACHE) {
       /* mode is same as fopen's modes */
       DIR *dir;
       dirent *de;
@@ -2842,7 +2844,7 @@ void BKE_ptcache_id_time(
       closedir(dir);
     }
     else {
-      PTCacheMem *pm = pid->cache->mem_cache.first();
+      const PTCacheMem *pm = pid.cache->mem_cache.first();
 
       while (pm) {
         if (pm->frame >= sta && pm->frame <= end) {
@@ -2853,16 +2855,16 @@ void BKE_ptcache_id_time(
     }
   }
 }
-int BKE_ptcache_id_reset(Scene *scene, PTCacheID *pid, int mode)
+int BKE_ptcache_id_reset(const Scene *scene, PTCacheID &pid, int mode)
 {
   PointCache *cache;
   int reset, clear, after;
 
-  if (!pid->cache) {
+  if (!pid.cache) {
     return 0;
   }
 
-  cache = pid->cache;
+  cache = pid.cache;
   reset = 0;
   clear = 0;
   after = 0;
@@ -2891,29 +2893,29 @@ int BKE_ptcache_id_reset(Scene *scene, PTCacheID *pid, int mode)
     BKE_ptcache_invalidate(cache);
     cache->flag &= ~PTCACHE_REDO_NEEDED;
 
-    if (pid->type == PTCACHE_TYPE_CLOTH) {
-      cloth_free_modifier(static_cast<ClothModifierData *>(pid->calldata));
+    if (pid.type == PTCACHE_TYPE_CLOTH) {
+      cloth_free_modifier(static_cast<ClothModifierData *>(pid.calldata));
     }
-    else if (pid->type == PTCACHE_TYPE_SOFTBODY) {
-      sbFreeSimulation(static_cast<SoftBody *>(pid->calldata));
+    else if (pid.type == PTCACHE_TYPE_SOFTBODY) {
+      sbFreeSimulation(static_cast<SoftBody *>(pid.calldata));
     }
-    else if (pid->type == PTCACHE_TYPE_PARTICLES) {
-      psys_reset(static_cast<ParticleSystem *>(pid->calldata), PSYS_RESET_DEPSGRAPH);
+    else if (pid.type == PTCACHE_TYPE_PARTICLES) {
+      psys_reset(static_cast<ParticleSystem *>(pid.calldata), PSYS_RESET_DEPSGRAPH);
     }
-    else if (pid->type == PTCACHE_TYPE_DYNAMICPAINT) {
-      dynamicPaint_clearSurface(scene, static_cast<DynamicPaintSurface *>(pid->calldata));
+    else if (pid.type == PTCACHE_TYPE_DYNAMICPAINT) {
+      dynamicPaint_clearSurface(scene, *static_cast<DynamicPaintSurface *>(pid.calldata));
     }
   }
   if (clear) {
-    BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_ALL, 0);
+    BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, 0);
   }
   else if (after) {
-    BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_AFTER, scene->r.cfra);
+    BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_AFTER, scene->r.cfra);
   }
 
   return (reset || clear || after);
 }
-int BKE_ptcache_object_reset(Scene *scene, Object *ob, int mode)
+int BKE_ptcache_object_reset(Scene &scene, Object &ob, int mode)
 {
   PTCacheID pid;
   int reset, skip;
@@ -2921,12 +2923,12 @@ int BKE_ptcache_object_reset(Scene *scene, Object *ob, int mode)
   reset = 0;
   skip = 0;
 
-  if (ob->soft) {
-    BKE_ptcache_id_from_softbody(&pid, ob, ob->soft);
-    reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+  if (ob.soft) {
+    BKE_ptcache_id_from_softbody(pid, ob, *ob.soft);
+    reset |= BKE_ptcache_id_reset(&scene, pid, mode);
   }
 
-  for (ParticleSystem &psys : ob->particlesystem) {
+  for (ParticleSystem &psys : ob.particlesystem) {
     /* children or just redo can be calculated without resetting anything */
     if (psys.recalc & ID_RECALC_PSYS_REDO || psys.recalc & ID_RECALC_PSYS_CHILD) {
       skip = 1;
@@ -2934,11 +2936,11 @@ int BKE_ptcache_object_reset(Scene *scene, Object *ob, int mode)
       /* particles or cloth in that case -jahka */
     }
     else if (psys.clmd) {
-      BKE_ptcache_id_from_cloth(&pid, ob, psys.clmd);
+      BKE_ptcache_id_from_cloth(pid, ob, *psys.clmd);
       if (mode == PSYS_RESET_ALL ||
           !(psys.part->type == PART_HAIR && (pid.cache->flag & PTCACHE_BAKED)))
       {
-        reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+        reset |= BKE_ptcache_id_reset(&scene, pid, mode);
       }
       else {
         skip = 1;
@@ -2946,50 +2948,50 @@ int BKE_ptcache_object_reset(Scene *scene, Object *ob, int mode)
     }
 
     if (skip == 0 && psys.part) {
-      BKE_ptcache_id_from_particles(&pid, ob, &psys);
-      reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+      BKE_ptcache_id_from_particles(pid, ob, psys);
+      reset |= BKE_ptcache_id_reset(&scene, pid, mode);
     }
   }
 
-  for (ModifierData &md : ob->modifiers) {
+  for (ModifierData &md : ob.modifiers) {
     if (md.type == eModifierType_Cloth) {
-      BKE_ptcache_id_from_cloth(&pid, ob, reinterpret_cast<ClothModifierData *>(&md));
-      reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+      BKE_ptcache_id_from_cloth(pid, ob, reinterpret_cast<ClothModifierData &>(md));
+      reset |= BKE_ptcache_id_reset(&scene, pid, mode);
     }
     if (md.type == eModifierType_DynamicPaint) {
-      DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(&md);
-      if (pmd->canvas) {
-        DynamicPaintSurface *surface = pmd->canvas->surfaces.first();
+      DynamicPaintModifierData &pmd = reinterpret_cast<DynamicPaintModifierData &>(md);
+      if (pmd.canvas) {
+        DynamicPaintSurface *surface = pmd.canvas->surfaces.first();
 
         for (; surface; surface = surface->next) {
-          BKE_ptcache_id_from_dynamicpaint(&pid, ob, surface);
-          reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+          BKE_ptcache_id_from_dynamicpaint(pid, ob, *surface);
+          reset |= BKE_ptcache_id_reset(&scene, pid, mode);
         }
       }
     }
     if (md.type == eModifierType_Fluid) {
-      FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
-      FluidDomainSettings *fds = fmd->domain;
-      if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fds &&
+      FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
+      const FluidDomainSettings *fds = fmd.domain;
+      if ((fmd.type & MOD_FLUID_TYPE_DOMAIN) && fds &&
           fds->cache_type == FLUID_DOMAIN_CACHE_REPLAY)
       {
-        BKE_ptcache_id_from_smoke(&pid, ob, fmd);
-        reset |= BKE_ptcache_id_reset(scene, &pid, mode);
+        BKE_ptcache_id_from_smoke(pid, ob, fmd);
+        reset |= BKE_ptcache_id_reset(&scene, pid, mode);
       }
     }
   }
 
-  if (scene->rigidbody_world && (ob->rigidbody_object || ob->rigidbody_constraint)) {
-    if (ob->rigidbody_object) {
-      ob->rigidbody_object->flag |= RBO_FLAG_NEEDS_RESHAPE;
+  if (scene.rigidbody_world && (ob.rigidbody_object || ob.rigidbody_constraint)) {
+    if (ob.rigidbody_object) {
+      ob.rigidbody_object->flag |= RBO_FLAG_NEEDS_RESHAPE;
     }
-    BKE_ptcache_id_from_rigidbody(&pid, ob, scene->rigidbody_world);
+    BKE_ptcache_id_from_rigidbody(pid, &ob, *scene.rigidbody_world);
     /* only flag as outdated, resetting should happen on start frame */
     pid.cache->flag |= PTCACHE_OUTDATED;
   }
 
-  if (ob->type == OB_ARMATURE) {
-    BIK_clear_cache(ob->pose);
+  if (ob.type == OB_ARMATURE) {
+    BIK_clear_cache(ob.pose);
   }
 
   return reset;
@@ -2997,7 +2999,7 @@ int BKE_ptcache_object_reset(Scene *scene, Object *ob, int mode)
 
 /* Point Cache handling */
 
-PointCache *BKE_ptcache_add(ListBaseT<PointCache> *ptcaches)
+PointCache &BKE_ptcache_add(ListBaseT<PointCache> *ptcaches)
 {
   PointCache *cache;
 
@@ -3009,40 +3011,40 @@ PointCache *BKE_ptcache_add(ListBaseT<PointCache> *ptcaches)
 
   BLI_addtail(ptcaches, cache);
 
-  return cache;
+  return *cache;
 }
 
-void BKE_ptcache_free_mem(ListBaseT<PTCacheMem> *mem_cache)
+void BKE_ptcache_free_mem(ListBaseT<PTCacheMem> &mem_cache)
 {
-  PTCacheMem *pm = mem_cache->first();
+  PTCacheMem *pm = mem_cache.first();
 
   if (pm) {
     for (; pm; pm = pm->next) {
-      ptcache_mem_clear(pm);
+      ptcache_mem_clear(*pm);
     }
 
-    mem_cache->free_no_destruct();
+    mem_cache.free_no_destruct();
   }
 }
-void BKE_ptcache_free(PointCache *cache)
+void BKE_ptcache_free(PointCache &cache)
 {
-  BKE_ptcache_free_mem(&cache->mem_cache);
-  if (cache->edit && cache->free_edit) {
-    cache->free_edit(cache->edit);
+  BKE_ptcache_free_mem(cache.mem_cache);
+  if (cache.edit && cache.free_edit) {
+    cache.free_edit(cache.edit);
   }
-  if (cache->cached_frames) {
-    MEM_delete(cache->cached_frames);
+  if (cache.cached_frames) {
+    MEM_delete(cache.cached_frames);
   }
-  MEM_delete(cache);
+  MEM_delete(&cache);
 }
 void BKE_ptcache_free_list(ListBaseT<PointCache> *ptcaches)
 {
   while (PointCache *cache = static_cast<PointCache *>(BLI_pophead(ptcaches))) {
-    BKE_ptcache_free(cache);
+    BKE_ptcache_free(*cache);
   }
 }
 
-static PointCache *ptcache_copy(PointCache *cache, const bool copy_data)
+static PointCache *ptcache_copy(const PointCache *cache, const bool copy_data)
 {
   PointCache *ncache;
 
@@ -3059,7 +3061,7 @@ static PointCache *ptcache_copy(PointCache *cache, const bool copy_data)
     ncache->simframe = 0;
   }
   else {
-    for (PTCacheMem &pm : cache->mem_cache) {
+    for (const PTCacheMem &pm : cache->mem_cache) {
       PTCacheMem *pmn = MEM_dupalloc(&pm);
       int i;
 
@@ -3083,19 +3085,19 @@ static PointCache *ptcache_copy(PointCache *cache, const bool copy_data)
   return ncache;
 }
 
-PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> *ptcaches_new,
-                                  const ListBaseT<PointCache> *ptcaches_old,
+PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> &ptcaches_new,
+                                  const ListBaseT<PointCache> &ptcaches_old,
                                   const int flag)
 {
-  PointCache *cache = ptcaches_old->first();
+  const PointCache *cache = ptcaches_old.first();
 
-  ptcaches_new->clear_no_delete();
+  ptcaches_new.clear_no_delete();
 
   for (; cache; cache = cache->next) {
-    BLI_addtail(ptcaches_new, ptcache_copy(cache, (flag & LIB_ID_COPY_CACHES) != 0));
+    BLI_addtail(&ptcaches_new, ptcache_copy(cache, (flag & LIB_ID_COPY_CACHES) != 0));
   }
 
-  return ptcaches_new->first();
+  return ptcaches_new.first();
 }
 
 /* Disabled this code; this is being called on scene_update_tagged, and that in turn gets called on
@@ -3103,20 +3105,20 @@ PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> *ptcaches_new,
 
 /* Baking */
 
-void BKE_ptcache_quick_cache_all(Main *bmain, Scene *scene, ViewLayer *view_layer)
+void BKE_ptcache_quick_cache_all(Main *bmain, Scene &scene, ViewLayer *view_layer)
 {
   PTCacheBaker baker;
 
   memset(&baker, 0, sizeof(baker));
   baker.bmain = bmain;
-  baker.scene = scene;
+  baker.scene = &scene;
   baker.view_layer = view_layer;
   baker.bake = false;
   baker.render = false;
   baker.anim_init = false;
-  baker.quick_step = scene->physics_settings.quick_cache_step;
+  baker.quick_step = scene.physics_settings.quick_cache_step;
 
-  BKE_ptcache_bake(&baker);
+  BKE_ptcache_bake(baker);
 }
 
 static void ptcache_dt_to_str(MutableCStr str, double dtime)
@@ -3134,22 +3136,22 @@ static void ptcache_dt_to_str(MutableCStr str, double dtime)
   }
 }
 
-void BKE_ptcache_bake(PTCacheBaker *baker)
+void BKE_ptcache_bake(PTCacheBaker &baker)
 {
-  const Main *bmain = baker->bmain;
-  Scene *scene = baker->scene;
-  ViewLayer *view_layer = baker->view_layer;
-  Depsgraph *depsgraph = baker->depsgraph;
+  const Main *bmain = baker.bmain;
+  Scene &scene = *baker.scene;
+  ViewLayer *view_layer = baker.view_layer;
+  Depsgraph *depsgraph = baker.depsgraph;
   Scene *sce_iter; /* SETLOOPER macro only */
   Base *base;
   ListBaseT<PTCacheID> pidlist;
-  PTCacheID *pid = &baker->pid;
+  PTCacheID *pid = &baker.pid;
   PointCache *cache = nullptr;
-  float frameleno = scene->r.framelen;
-  int cfrao = scene->r.cfra;
-  int startframe = MAXFRAME, endframe = baker->anim_init ? scene->r.sfra : scene->r.cfra;
-  int bake = baker->bake;
-  int render = baker->render;
+  float frameleno = scene.r.framelen;
+  int cfrao = scene.r.cfra;
+  int startframe = MAXFRAME, endframe = baker.anim_init ? scene.r.sfra : scene.r.cfra;
+  int bake = baker.bake;
+  int render = baker.render;
 
   G.is_break = false;
 
@@ -3159,14 +3161,14 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
     cache = pid->cache;
     if ((cache->flag & PTCACHE_BAKED) == 0) {
       if (pid->type == PTCACHE_TYPE_PARTICLES) {
-        ParticleSystem *psys = static_cast<ParticleSystem *>(pid->calldata);
+        const ParticleSystem &psys = *static_cast<ParticleSystem *>(pid->calldata);
 
         /* a bit confusing, could make this work better in the UI */
-        if (psys->part->type == PART_EMITTER) {
+        if (psys.part->type == PART_EMITTER) {
           psys_get_pointcache_start_end(scene,
-                                        static_cast<ParticleSystem *>(pid->calldata),
-                                        &cache->startframe,
-                                        &cache->endframe);
+                                        *static_cast<ParticleSystem *>(pid->calldata),
+                                        cache->startframe,
+                                        cache->endframe);
         }
       }
       else if (pid->type == PTCACHE_TYPE_SMOKE_HIGHRES) {
@@ -3174,7 +3176,7 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
         ListBaseT<PTCacheID> pidlist2;
         BLI_assert(GS(pid->owner_id->name) == ID_OB);
         BKE_ptcache_ids_from_object(
-            &pidlist2, id_cast<Object *>(pid->owner_id), scene, MAX_DUPLI_RECUR);
+            &pidlist2, id_cast<Object *>(pid->owner_id), &scene, MAX_DUPLI_RECUR);
         for (PTCacheID &pid2 : pidlist2) {
           if (pid2.type == PTCACHE_TYPE_SMOKE_DOMAIN) {
             if (pid2.cache && !(pid2.cache->flag & PTCACHE_BAKED)) {
@@ -3209,24 +3211,24 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
     }
   }
   else {
-    for (SETLOOPER_VIEW_LAYER(*bmain, scene, view_layer, sce_iter, base)) {
+    for (SETLOOPER_VIEW_LAYER(*bmain, &scene, view_layer, sce_iter, base)) {
       /* cache/bake everything in the scene */
-      BKE_ptcache_ids_from_object(&pidlist, base->object, scene, MAX_DUPLI_RECUR);
+      BKE_ptcache_ids_from_object(&pidlist, base->object, &scene, MAX_DUPLI_RECUR);
 
       for (pid = pidlist.first(); pid; pid = pid->next) {
         cache = pid->cache;
         if ((cache->flag & PTCACHE_BAKED) == 0) {
           if (pid->type == PTCACHE_TYPE_PARTICLES) {
-            ParticleSystem *psys = static_cast<ParticleSystem *>(pid->calldata);
+            const ParticleSystem &psys = *static_cast<ParticleSystem *>(pid->calldata);
             /* skip hair & keyed particles */
-            if (psys->part->type == PART_HAIR || psys->part->phystype == PART_PHYS_KEYED) {
+            if (psys.part->type == PART_HAIR || psys.part->phystype == PART_PHYS_KEYED) {
               continue;
             }
 
             psys_get_pointcache_start_end(scene,
-                                          static_cast<ParticleSystem *>(pid->calldata),
-                                          &cache->startframe,
-                                          &cache->endframe);
+                                          *static_cast<ParticleSystem *>(pid->calldata),
+                                          cache->startframe,
+                                          cache->endframe);
           }
 
           /* XXX: workaround for regression introduced in ee3fadd, needs looking into. */
@@ -3259,8 +3261,8 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
     }
   }
 
-  scene->r.cfra = startframe;
-  scene->r.framelen = 1.0;
+  scene.r.cfra = startframe;
+  scene.r.framelen = 1.0;
 
   /* bake */
 
@@ -3271,21 +3273,21 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
 
   stime = ptime = BLI_time_now_seconds();
 
-  for (int fr = scene->r.cfra; fr <= endframe; fr += baker->quick_step, scene->r.cfra = fr) {
+  for (int fr = scene.r.cfra; fr <= endframe; fr += baker.quick_step, scene.r.cfra = fr) {
     BKE_scene_graph_update_for_newframe(depsgraph);
 
-    if (baker->update_progress) {
-      float progress = (float(scene->r.cfra - startframe) / float(endframe - startframe));
-      baker->update_progress(baker->bake_job, progress, &cancel);
+    if (baker.update_progress) {
+      float progress = (float(scene.r.cfra - startframe) / float(endframe - startframe));
+      baker.update_progress(baker.bake_job, progress, cancel);
     }
 
     if (G.background) {
-      printf("bake: frame %d :: %d\n", scene->r.cfra, endframe);
+      printf("bake: frame %d :: %d\n", scene.r.cfra, endframe);
     }
     else {
       ctime = BLI_time_now_seconds();
 
-      fetd = (ctime - ptime) * (endframe - scene->r.cfra) / baker->quick_step;
+      fetd = (ctime - ptime) * (endframe - scene.r.cfra) / baker.quick_step;
 
       if (use_timer || fetd > 60.0) {
         use_timer = true;
@@ -3296,7 +3298,7 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
 
         printf("Baked for %s, current frame: %i/%i (%.3fs), ETC: %s\r",
                run,
-               scene->r.cfra - startframe + 1,
+               scene.r.cfra - startframe + 1,
                endframe - startframe + 1,
                ctime - ptime,
                etd);
@@ -3310,7 +3312,7 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
       break;
     }
 
-    scene->r.cfra += 1;
+    scene.r.cfra += 1;
   }
 
   if (use_timer) {
@@ -3319,7 +3321,7 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
     printf("\nBake %s %s (%i frames simulated).\n",
            (cancel ? "canceled after" : "finished in"),
            run,
-           scene->r.cfra - startframe);
+           scene.r.cfra - startframe);
   }
 
   /* clear baking flag */
@@ -3335,21 +3337,21 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
            * PTCacheID is in a fully evaluated state. */
           PTCacheID pid_eval;
           Object *ob = reinterpret_cast<Object *>(pid->owner_id);
-          Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+          Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
           ParticleSystem *psys = static_cast<ParticleSystem *>(pid->calldata);
-          ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
-          BKE_ptcache_id_from_particles(&pid_eval, ob_eval, psys_eval);
-          BKE_ptcache_write(&pid_eval, 0);
+          ParticleSystem &psys_eval = *psys_eval_get(depsgraph, ob, psys);
+          BKE_ptcache_id_from_particles(pid_eval, ob_eval, psys_eval);
+          BKE_ptcache_write(pid_eval, 0);
         }
         else {
-          BKE_ptcache_write(pid, 0);
+          BKE_ptcache_write(*pid, 0);
         }
       }
     }
   }
   else {
-    for (SETLOOPER_VIEW_LAYER(*bmain, scene, view_layer, sce_iter, base)) {
-      BKE_ptcache_ids_from_object(&pidlist, base->object, scene, MAX_DUPLI_RECUR);
+    for (SETLOOPER_VIEW_LAYER(*bmain, &scene, view_layer, sce_iter, base)) {
+      BKE_ptcache_ids_from_object(&pidlist, base->object, &scene, MAX_DUPLI_RECUR);
 
       for (PTCacheID &pid : pidlist) {
         /* skip hair particles */
@@ -3361,7 +3363,7 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
 
         cache = pid.cache;
 
-        if (baker->quick_step > 1) {
+        if (baker.quick_step > 1) {
           cache->flag &= ~(PTCACHE_BAKING | PTCACHE_OUTDATED);
         }
         else {
@@ -3378,14 +3380,14 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
                * PTCacheID is in a fully evaluated state. */
               PTCacheID pid_eval;
               Object *ob = reinterpret_cast<Object *>(pid.owner_id);
-              Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+              Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
               ParticleSystem *psys = static_cast<ParticleSystem *>(pid.calldata);
-              ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
-              BKE_ptcache_id_from_particles(&pid_eval, ob_eval, psys_eval);
-              BKE_ptcache_write(&pid_eval, 0);
+              ParticleSystem &psys_eval = *psys_eval_get(depsgraph, ob, psys);
+              BKE_ptcache_id_from_particles(pid_eval, ob_eval, psys_eval);
+              BKE_ptcache_write(pid_eval, 0);
             }
             else {
-              BKE_ptcache_write(&pid, 0);
+              BKE_ptcache_write(pid, 0);
             }
           }
         }
@@ -3394,8 +3396,8 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
     }
   }
 
-  scene->r.framelen = frameleno;
-  scene->r.cfra = cfrao;
+  scene.r.framelen = frameleno;
+  scene.r.cfra = cfrao;
 
   if (bake) { /* already on cfra unless baking */
     BKE_scene_graph_update_for_newframe(depsgraph);
@@ -3406,98 +3408,98 @@ void BKE_ptcache_bake(PTCacheBaker *baker)
 
 /* Helpers */
 
-void BKE_ptcache_disk_to_mem(PTCacheID *pid)
+void BKE_ptcache_disk_to_mem(PTCacheID &pid)
 {
-  PointCache *cache = pid->cache;
+  PointCache &cache = *pid.cache;
   PTCacheMem *pm = nullptr;
-  ePointCache_Flag baked = cache->flag & PTCACHE_BAKED;
-  int cfra, sfra = cache->startframe, efra = cache->endframe;
+  ePointCache_Flag baked = cache.flag & PTCACHE_BAKED;
+  int cfra, sfra = cache.startframe, efra = cache.endframe;
 
   /* Remove possible bake flag to allow clear */
-  cache->flag &= ~PTCACHE_BAKED;
+  cache.flag &= ~PTCACHE_BAKED;
 
   /* PTCACHE_DISK_CACHE flag was cleared already */
-  BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_ALL, 0);
+  BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, 0);
 
   /* restore possible bake flag */
-  cache->flag |= baked;
+  cache.flag |= baked;
 
   for (cfra = sfra; cfra <= efra; cfra++) {
     pm = ptcache_disk_frame_to_mem(pid, cfra);
 
     if (pm) {
-      BLI_addtail(&pid->cache->mem_cache, pm);
+      BLI_addtail(&pid.cache->mem_cache, pm);
     }
   }
 }
-void BKE_ptcache_mem_to_disk(PTCacheID *pid)
+void BKE_ptcache_mem_to_disk(PTCacheID &pid)
 {
-  PointCache *cache = pid->cache;
-  PTCacheMem *pm = cache->mem_cache.first();
-  ePointCache_Flag baked = cache->flag & PTCACHE_BAKED;
+  PointCache &cache = *pid.cache;
+  PTCacheMem *pm = cache.mem_cache.first();
+  ePointCache_Flag baked = cache.flag & PTCACHE_BAKED;
 
   /* Remove possible bake flag to allow clear */
-  cache->flag &= ~PTCACHE_BAKED;
+  cache.flag &= ~PTCACHE_BAKED;
 
   /* PTCACHE_DISK_CACHE flag was set already */
-  BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_ALL, 0);
+  BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, 0);
 
   /* restore possible bake flag */
-  cache->flag |= baked;
+  cache.flag |= baked;
 
   for (; pm; pm = pm->next) {
-    if (ptcache_mem_frame_to_disk(pid, pm) == 0) {
-      cache->flag &= ~PTCACHE_DISK_CACHE;
+    if (ptcache_mem_frame_to_disk(pid, *pm) == 0) {
+      cache.flag &= ~PTCACHE_DISK_CACHE;
       break;
     }
   }
 
   /* write info file */
-  if (cache->flag & PTCACHE_BAKED) {
+  if (cache.flag & PTCACHE_BAKED) {
     BKE_ptcache_write(pid, 0);
   }
 }
-void BKE_ptcache_toggle_disk_cache(PTCacheID *pid)
+void BKE_ptcache_toggle_disk_cache(PTCacheID &pid)
 {
-  PointCache *cache = pid->cache;
-  int last_exact = cache->last_exact;
+  PointCache &cache = *pid.cache;
+  int last_exact = cache.last_exact;
   const char *blendfile_path = BKE_main_blendfile_path_from_global();
 
   if (blendfile_path[0] == '\0') {
-    cache->flag &= ~PTCACHE_DISK_CACHE;
+    cache.flag &= ~PTCACHE_DISK_CACHE;
     if (G.debug & G_DEBUG) {
       printf("File must be saved before using disk cache!\n");
     }
     return;
   }
 
-  if (cache->cached_frames) {
-    MEM_delete(cache->cached_frames);
-    cache->cached_frames = nullptr;
-    cache->cached_frames_len = 0;
+  if (cache.cached_frames) {
+    MEM_delete(cache.cached_frames);
+    cache.cached_frames = nullptr;
+    cache.cached_frames_len = 0;
   }
 
-  if (cache->flag & PTCACHE_DISK_CACHE) {
+  if (cache.flag & PTCACHE_DISK_CACHE) {
     BKE_ptcache_mem_to_disk(pid);
   }
   else {
     BKE_ptcache_disk_to_mem(pid);
   }
 
-  cache->flag ^= PTCACHE_DISK_CACHE;
-  BKE_ptcache_id_clear(pid, PTCACHE_CLEAR_ALL, 0);
-  cache->flag ^= PTCACHE_DISK_CACHE;
+  cache.flag ^= PTCACHE_DISK_CACHE;
+  BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, 0);
+  cache.flag ^= PTCACHE_DISK_CACHE;
 
-  cache->last_exact = last_exact;
+  cache.last_exact = last_exact;
 
   BKE_ptcache_id_time(pid, nullptr, 0.0f, nullptr, nullptr, nullptr);
 
-  cache->flag |= PTCACHE_FLAG_INFO_DIRTY;
+  cache.flag |= PTCACHE_FLAG_INFO_DIRTY;
 
-  if ((cache->flag & PTCACHE_DISK_CACHE) == 0) {
-    if (cache->index) {
-      BKE_object_delete_ptcache(id_cast<Object *>(pid->owner_id), cache->index);
-      cache->index = -1;
+  if ((cache.flag & PTCACHE_DISK_CACHE) == 0) {
+    if (cache.index) {
+      BKE_object_delete_ptcache(*id_cast<Object *>(pid.owner_id), cache.index);
+      cache.index = -1;
     }
   }
 }
@@ -3526,16 +3528,16 @@ void BKE_ptcache_disk_cache_rename(PTCacheID *pid, const char *name_src, const c
   /* get "from" filename */
   STRNCPY(pid->cache->name, name_src);
 
-  len = ptcache_filepath(pid, old_filepath, 0, false, false); /* no path */
+  len = ptcache_filepath(*pid, old_filepath, 0, false, false); /* no path */
 
-  BKE_ptcache_path(pid, path);
+  BKE_ptcache_path(*pid, path);
   dir = opendir(path);
   if (dir == nullptr) {
     STRNCPY(pid->cache->name, old_name);
     return;
   }
 
-  ptcache_filepath_ext_append(pid, ext, 0, false, 0);
+  ptcache_filepath_ext_append(*pid, ext, 0, false, 0);
 
   /* put new name into cache */
   STRNCPY(pid->cache->name, name_dst);
@@ -3548,7 +3550,7 @@ void BKE_ptcache_disk_cache_rename(PTCacheID *pid, const char *name_src, const c
 
         if (frame != -1) {
           BLI_path_join(old_path_full, path, de->d_name);
-          ptcache_filepath(pid, new_path_full, frame, true, true);
+          ptcache_filepath(*pid, new_path_full, frame, true, true);
           BLI_rename_overwrite(old_path_full, new_path_full);
         }
       }
@@ -3559,10 +3561,10 @@ void BKE_ptcache_disk_cache_rename(PTCacheID *pid, const char *name_src, const c
   STRNCPY(pid->cache->name, old_name);
 }
 
-void BKE_ptcache_load_external(PTCacheID *pid)
+void BKE_ptcache_load_external(PTCacheID &pid)
 {
   /* TODO: */
-  PointCache *cache = pid->cache;
+  PointCache *cache = pid.cache;
   int len; /* store the length of the string */
   int info = 0;
   int start = MAXFRAME;
@@ -3624,7 +3626,7 @@ void BKE_ptcache_load_external(PTCacheID *pid)
     cache->endframe = end;
     cache->totpoint = 0;
 
-    if (pid->type == PTCACHE_TYPE_SMOKE_DOMAIN) {
+    if (pid.type == PTCACHE_TYPE_SMOKE_DOMAIN) {
       /* necessary info in every file */
     }
     /* read totpoint from info file (frame 0) */
@@ -3632,8 +3634,8 @@ void BKE_ptcache_load_external(PTCacheID *pid)
       pf = ptcache_file_open(pid, PTCACHE_FILE_READ, 0);
 
       if (pf) {
-        if (ptcache_file_header_begin_read(pf)) {
-          if (pf->type == pid->type && pid->read_header(pf)) {
+        if (ptcache_file_header_begin_read(*pf)) {
+          if (pf->type == pid.type && pid.read_header(pf)) {
             cache->totpoint = pf->totpoint;
             cache->flag |= PTCACHE_READ_INFO;
           }
@@ -3651,7 +3653,7 @@ void BKE_ptcache_load_external(PTCacheID *pid)
       pf = ptcache_file_open(pid, PTCACHE_FILE_READ, cache->startframe);
 
       if (pf) {
-        while (ptcache_file_read(pf, old_data, 1, elemsize)) {
+        while (ptcache_file_read(*pf, old_data, 1, elemsize)) {
           cache->totpoint++;
         }
 
@@ -3672,41 +3674,41 @@ void BKE_ptcache_load_external(PTCacheID *pid)
   cache->flag |= PTCACHE_FLAG_INFO_DIRTY;
 }
 
-void BKE_ptcache_update_info(PTCacheID *pid)
+void BKE_ptcache_update_info(PTCacheID &pid)
 {
-  PointCache *cache = pid->cache;
+  PointCache &cache = *pid.cache;
   int totframes = 0;
   char mem_info[sizeof(PointCache::info) / sizeof(*PointCache::info)];
 
-  cache->flag &= ~PTCACHE_FLAG_INFO_DIRTY;
+  cache.flag &= ~PTCACHE_FLAG_INFO_DIRTY;
 
-  if (cache->flag & PTCACHE_EXTERNAL) {
-    int cfra = cache->startframe;
+  if (cache.flag & PTCACHE_EXTERNAL) {
+    int cfra = cache.startframe;
 
-    for (; cfra <= cache->endframe; cfra++) {
+    for (; cfra <= cache.endframe; cfra++) {
       if (BKE_ptcache_id_exist(pid, cfra)) {
         totframes++;
       }
     }
 
     /* smoke doesn't use frame 0 as info frame so can't check based on totpoint */
-    if (pid->type == PTCACHE_TYPE_SMOKE_DOMAIN && totframes) {
-      SNPRINTF_UTF8(cache->info, RPT_("%i frames found!"), totframes);
+    if (pid.type == PTCACHE_TYPE_SMOKE_DOMAIN && totframes) {
+      SNPRINTF_UTF8(cache.info, RPT_("%i frames found!"), totframes);
     }
-    else if (totframes && cache->totpoint) {
-      SNPRINTF_UTF8(cache->info, RPT_("%i points found!"), cache->totpoint);
+    else if (totframes && cache.totpoint) {
+      SNPRINTF_UTF8(cache.info, RPT_("%i points found!"), cache.totpoint);
     }
     else {
-      STRNCPY_UTF8(cache->info, RPT_("No valid data to read!"));
+      STRNCPY_UTF8(cache.info, RPT_("No valid data to read!"));
     }
     return;
   }
 
-  if (cache->flag & PTCACHE_DISK_CACHE) {
-    if (pid->type == PTCACHE_TYPE_SMOKE_DOMAIN) {
-      int totpoint = pid->totpoint(pid->calldata, 0);
+  if (cache.flag & PTCACHE_DISK_CACHE) {
+    if (pid.type == PTCACHE_TYPE_SMOKE_DOMAIN) {
+      int totpoint = pid.totpoint(pid.calldata, 0);
 
-      if (cache->totpoint > totpoint) {
+      if (cache.totpoint > totpoint) {
         SNPRINTF_UTF8(mem_info, RPT_("%i cells + High Resolution cached"), totpoint);
       }
       else {
@@ -3714,9 +3716,9 @@ void BKE_ptcache_update_info(PTCacheID *pid)
       }
     }
     else {
-      int cfra = cache->startframe;
+      int cfra = cache.startframe;
 
-      for (; cfra <= cache->endframe; cfra++) {
+      for (; cfra <= cache.endframe; cfra++) {
         if (BKE_ptcache_id_exist(pid, cfra)) {
           totframes++;
         }
@@ -3726,7 +3728,7 @@ void BKE_ptcache_update_info(PTCacheID *pid)
     }
   }
   else {
-    PTCacheMem *pm = cache->mem_cache.first();
+    const PTCacheMem *pm = cache.mem_cache.first();
     char formatted_tot[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
     char formatted_mem[BLI_STR_FORMAT_INT64_BYTE_UNIT_SIZE];
     long long int bytes = 0.0f;
@@ -3740,7 +3742,7 @@ void BKE_ptcache_update_info(PTCacheID *pid)
         }
       }
 
-      for (PTCacheExtra &extra : pm->extradata) {
+      for (const PTCacheExtra &extra : pm->extradata) {
         /* Size of extra.data. */
         bytes += int64_t(extra.totdata) * ptcache_extra_datasize[extra.type];
         bytes += sizeof(PTCacheExtra);
@@ -3757,14 +3759,14 @@ void BKE_ptcache_update_info(PTCacheID *pid)
     SNPRINTF_UTF8(mem_info, RPT_("%s frames in memory (%s)"), formatted_tot, formatted_mem);
   }
 
-  if (cache->flag & PTCACHE_OUTDATED) {
-    SNPRINTF_UTF8(cache->info, RPT_("%s, cache is outdated!"), mem_info);
+  if (cache.flag & PTCACHE_OUTDATED) {
+    SNPRINTF_UTF8(cache.info, RPT_("%s, cache is outdated!"), mem_info);
   }
-  else if (cache->flag & PTCACHE_FRAMES_SKIPPED) {
-    SNPRINTF_UTF8(cache->info, RPT_("%s, not exact since frame %i"), mem_info, cache->last_exact);
+  else if (cache.flag & PTCACHE_FRAMES_SKIPPED) {
+    SNPRINTF_UTF8(cache.info, RPT_("%s, not exact since frame %i"), mem_info, cache.last_exact);
   }
   else {
-    SNPRINTF_UTF8(cache->info, "%s.", mem_info);
+    SNPRINTF_UTF8(cache.info, "%s.", mem_info);
   }
 }
 
@@ -3784,38 +3786,38 @@ void BKE_ptcache_invalidate(PointCache *cache)
   }
 }
 
-void BKE_ptcache_blend_write(BlendWriter *writer, ListBaseT<PointCache> *ptcaches)
+void BKE_ptcache_blend_write(BlendWriter &writer, ListBaseT<PointCache> &ptcaches)
 {
-  for (PointCache &cache : *ptcaches) {
-    writer->write_struct(&cache);
+  for (PointCache &cache : ptcaches) {
+    writer.write_struct(&cache);
 
     if ((cache.flag & PTCACHE_DISK_CACHE) == 0) {
       for (PTCacheMem &pm : cache.mem_cache) {
-        writer->write_struct(&pm);
+        writer.write_struct(&pm);
 
         for (int i = 0; i < BPHYS_TOT_DATA; i++) {
           if (pm.data[i] && pm.data_types & (1 << i)) {
             if (i == BPHYS_DATA_BOIDS) {
-              writer->write_struct_array_cast<BoidData>(pm.totpoint, pm.data[i]);
+              writer.write_struct_array_cast<BoidData>(pm.totpoint, pm.data[i]);
             }
             else if (i == BPHYS_DATA_INDEX) { /* Only 'cache type' to use uint values. */
-              writer->write_uint32_array(pm.totpoint, reinterpret_cast<uint32_t *>(pm.data[i]));
+              writer.write_uint32_array(pm.totpoint, reinterpret_cast<uint32_t *>(pm.data[i]));
             }
             else { /* All other types of caches use (vectors of) floats. */
               /* data_size returns bytes. */
               const uint32_t items_num = pm.totpoint * (BKE_ptcache_data_size(i) / sizeof(float));
-              writer->write_float_array(items_num, reinterpret_cast<float *>(pm.data[i]));
+              writer.write_float_array(items_num, reinterpret_cast<float *>(pm.data[i]));
             }
           }
         }
 
-        for (PTCacheExtra &extra : pm.extradata) {
-          writer->write_struct(&extra);
+        for (const PTCacheExtra &extra : pm.extradata) {
+          writer.write_struct(&extra);
           if (extra.type == BPHYS_EXTRA_FLUID_SPRINGS) {
-            writer->write_struct_array_cast<ParticleSpring>(extra.totdata, extra.data);
+            writer.write_struct_array_cast<ParticleSpring>(extra.totdata, extra.data);
           }
           else if (extra.type == BPHYS_EXTRA_CLOTH_ACCELERATION) {
-            writer->write_struct_array_cast<vec3f>(extra.totdata, extra.data);
+            writer.write_struct_array_cast<vec3f>(extra.totdata, extra.data);
           }
           else if (extra.data) {
             BLI_assert_unreachable();
@@ -3826,39 +3828,39 @@ void BKE_ptcache_blend_write(BlendWriter *writer, ListBaseT<PointCache> *ptcache
   }
 }
 
-static void direct_link_pointcache_mem(BlendDataReader *reader, PTCacheMem *pm)
+static void direct_link_pointcache_mem(BlendDataReader *reader, PTCacheMem &pm)
 {
   bool ok = true;
   for (int i = 0; i < BPHYS_TOT_DATA; i++) {
-    if (pm->data[i] == nullptr) {
+    if (pm.data[i] == nullptr) {
       /* Corrupt file missing the array for a stored data type. */
-      if (pm->data_types & (1 << i)) {
+      if (pm.data_types & (1 << i)) {
         ok = false;
       }
       continue;
     }
 
     if (i == BPHYS_DATA_BOIDS) {
-      ok &= BLO_read_array(reader, reinterpret_cast<BoidData **>(&pm->data[i]), pm->totpoint);
+      ok &= BLO_read_array(reader, reinterpret_cast<BoidData **>(&pm.data[i]), pm.totpoint);
     }
     else if (i == BPHYS_DATA_INDEX) { /* Only 'cache type' to use uint values. */
-      ok &= BLO_read_array(reader, reinterpret_cast<uint32_t **>(&pm->data[i]), pm->totpoint);
+      ok &= BLO_read_array(reader, reinterpret_cast<uint32_t **>(&pm.data[i]), pm.totpoint);
     }
     else { /* All other types of caches use (vectors of) floats. */
       /* data_size returns bytes. */
       ok &= BLO_read_array(reader,
-                           reinterpret_cast<float **>(&pm->data[i]),
-                           pm->totpoint,
+                           reinterpret_cast<float **>(&pm.data[i]),
+                           pm.totpoint,
                            BKE_ptcache_data_size(i) / sizeof(float));
     }
   }
   if (!ok) {
-    pm->totpoint = 0;
+    pm.totpoint = 0;
   }
 
-  BLO_read_struct_list(reader, PTCacheExtra, &pm->extradata);
+  BLO_read_struct_list(reader, PTCacheExtra, pm.extradata);
 
-  for (PTCacheExtra &extra : pm->extradata) {
+  for (PTCacheExtra &extra : pm.extradata) {
     if (extra.type == BPHYS_EXTRA_FLUID_SPRINGS) {
       BLO_read_array_and_validate_size(
           reader, reinterpret_cast<ParticleSpring **>(&extra.data), &extra.totdata);
@@ -3873,35 +3875,35 @@ static void direct_link_pointcache_mem(BlendDataReader *reader, PTCacheMem *pm)
   }
 }
 
-static void direct_link_pointcache(BlendDataReader *reader, PointCache *cache)
+static void direct_link_pointcache(BlendDataReader *reader, PointCache &cache)
 {
-  if ((cache->flag & PTCACHE_DISK_CACHE) == 0) {
-    BLO_read_struct_list(reader, PTCacheMem, &cache->mem_cache);
-    for (PTCacheMem &pm : cache->mem_cache) {
-      direct_link_pointcache_mem(reader, &pm);
+  if ((cache.flag & PTCACHE_DISK_CACHE) == 0) {
+    BLO_read_struct_list(reader, PTCacheMem, cache.mem_cache);
+    for (PTCacheMem &pm : cache.mem_cache) {
+      direct_link_pointcache_mem(reader, pm);
     }
   }
   else {
-    cache->mem_cache.clear_no_delete();
+    cache.mem_cache.clear_no_delete();
   }
 
-  cache->flag &= ~PTCACHE_SIMULATION_VALID;
-  cache->simframe = 0;
-  cache->edit = nullptr;
-  cache->free_edit = nullptr;
-  cache->cached_frames = nullptr;
-  cache->cached_frames_len = 0;
+  cache.flag &= ~PTCACHE_SIMULATION_VALID;
+  cache.simframe = 0;
+  cache.edit = nullptr;
+  cache.free_edit = nullptr;
+  cache.cached_frames = nullptr;
+  cache.cached_frames_len = 0;
 }
 
-void BKE_ptcache_blend_read_data(BlendDataReader *reader,
-                                 ListBaseT<PointCache> *ptcaches,
+void BKE_ptcache_blend_read_data(BlendDataReader &reader,
+                                 ListBaseT<PointCache> &ptcaches,
                                  PointCache **ocache,
                                  int force_disk)
 {
-  if (ptcaches->first()) {
-    BLO_read_struct_list(reader, PointCache, ptcaches);
-    for (PointCache &cache : *ptcaches) {
-      direct_link_pointcache(reader, &cache);
+  if (ptcaches.first()) {
+    BLO_read_struct_list(&reader, PointCache, ptcaches);
+    for (PointCache &cache : ptcaches) {
+      direct_link_pointcache(&reader, cache);
       if (force_disk) {
         cache.flag |= PTCACHE_DISK_CACHE;
         cache.step = 1;
@@ -3913,13 +3915,13 @@ void BKE_ptcache_blend_read_data(BlendDataReader *reader,
   else {
     /* old "single" caches need to be linked too */
     if (BLO_read_struct_nonnull(reader, PointCache, ocache)) {
-      direct_link_pointcache(reader, *ocache);
+      direct_link_pointcache(&reader, **ocache);
       if (force_disk) {
         (*ocache)->flag |= PTCACHE_DISK_CACHE;
         (*ocache)->step = 1;
       }
 
-      ptcaches->first_ = ptcaches->last_ = *ocache;
+      ptcaches.first_ = ptcaches.last_ = *ocache;
     }
   }
 }

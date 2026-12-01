@@ -43,16 +43,17 @@ GpuEvalOutput::GpuEvalOutput(const StencilTable *vertex_stencils,
 {
 }
 
-gpu::StorageBuf *GpuEvalOutput::create_patch_arrays_buf()
+gpu::StorageBuf *GpuEvalOutput::create_patch_arrays_buf() const
 {
-  GPUPatchTable *patch_table = getPatchTable();
-  return create_patch_array_buffer(patch_table->GetPatchArrays());
+  const GPUPatchTable &patch_table = *getPatchTable();
+  return create_patch_array_buffer(patch_table.GetPatchArrays());
 }
 
-gpu::StorageBuf *GpuEvalOutput::create_face_varying_patch_array_buf(const int face_varying_channel)
+gpu::StorageBuf *GpuEvalOutput::create_face_varying_patch_array_buf(
+    const int face_varying_channel) const
 {
-  GPUPatchTable *patch_table = getFVarPatchTable(face_varying_channel);
-  return create_patch_array_buffer(patch_table->GetFVarPatchArrays(face_varying_channel));
+  const GPUPatchTable &patch_table = *getFVarPatchTable(face_varying_channel);
+  return create_patch_array_buffer(patch_table.GetFVarPatchArrays(face_varying_channel));
 }
 
 }  // namespace blender::opensubdiv

@@ -541,7 +541,7 @@ static int StrokeAttribute_mathutils_check(blender::BaseMathObject *bmo)
 
 static int StrokeAttribute_mathutils_get(blender::BaseMathObject *bmo, int subtype)
 {
-  BPy_StrokeAttribute *self = (BPy_StrokeAttribute *)bmo->cb_user;
+  const BPy_StrokeAttribute *self = (BPy_StrokeAttribute *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_COLOR:
       bmo->data[0] = self->sa->getColorR();
@@ -578,7 +578,7 @@ static int StrokeAttribute_mathutils_get_index(blender::BaseMathObject *bmo,
                                                int subtype,
                                                int index)
 {
-  BPy_StrokeAttribute *self = (BPy_StrokeAttribute *)bmo->cb_user;
+  const BPy_StrokeAttribute *self = (BPy_StrokeAttribute *)bmo->cb_user;
   switch (subtype) {
     case MATHUTILS_SUBTYPE_COLOR:
       switch (index) {

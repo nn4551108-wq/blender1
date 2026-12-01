@@ -374,9 +374,9 @@ typedef Array3D<float> Array3Df;
 typedef Array3D<short> Array3Ds;
 
 void SplitChannels(const Array3Df& input,
-                   Array3Df* channel0,
-                   Array3Df* channel1,
-                   Array3Df* channel2);
+                   Array3Df& channel0,
+                   Array3Df& channel1,
+                   Array3Df& channel2);
 
 void PrintArray(const Array3Df& array);
 
@@ -387,27 +387,27 @@ void PrintArray(const Array3Df& array);
  *  at least one pixel of both bounds.
  */
 void FloatArrayToScaledByteArray(const Array3Df& float_array,
-                                 Array3Du* byte_array,
+                                 Array3Du& byte_array,
                                  bool automatic_range_detection = false);
 
 //! Convert a byte array into a float array by dividing values by 255.
 void ByteArrayToScaledFloatArray(const Array3Du& byte_array,
-                                 Array3Df* float_array);
+                                 Array3Df& float_array);
 
 template <typename AArrayType, typename BArrayType, typename CArrayType>
-void MultiplyElements(const AArrayType& a, const BArrayType& b, CArrayType* c) {
+void MultiplyElements(const AArrayType& a, const BArrayType& b, CArrayType& c) {
   // This function does an element-wise multiply between
   // the two Arrays A and B, and stores the result in C.
   // A and B must have the same dimensions.
   assert(a.Shape() == b.Shape());
-  c->ResizeLike(a);
+  c.ResizeLike(a);
 
   // To perform the multiplication, a "current" index into the N-dimensions of
   // the A and B matrix specifies which elements are being multiplied.
   typename CArrayType::Index index;
 
   // The index starts at the maximum value for each dimension
-  const typename CArrayType::Index& cShape = c->Shape();
+  const typename CArrayType::Index& cShape = c.Shape();
   for (int i = 0; i < CArrayType::Index::SIZE; ++i) {
     index(i) = cShape(i) - 1;
   }
@@ -418,7 +418,7 @@ void MultiplyElements(const AArrayType& a, const BArrayType& b, CArrayType* c) {
   // This ripple-action continues until the entire new array has been
   // calculated, indicated by dimension zero having a negative index.
   while (index(0) >= 0) {
-    (*c)(index) = a(index) * b(index);
+    (c)(index) = a(index) * b(index);
 
     int dimension = CArrayType::Index::SIZE - 1;
     index(dimension) = index(dimension) - 1;
@@ -433,16 +433,16 @@ void MultiplyElements(const AArrayType& a, const BArrayType& b, CArrayType* c) {
 template <typename TA, typename TB, typename TC>
 void MultiplyElements(const ArrayND<TA, 3>& a,
                       const ArrayND<TB, 3>& b,
-                      ArrayND<TC, 3>* c) {
+                      ArrayND<TC, 3>& c) {
   // Specialization for N==3
-  c->ResizeLike(a);
+  c.ResizeLike(a);
   assert(a.Shape(0) == b.Shape(0));
   assert(a.Shape(1) == b.Shape(1));
   assert(a.Shape(2) == b.Shape(2));
   for (int i = 0; i < a.Shape(0); ++i) {
     for (int j = 0; j < a.Shape(1); ++j) {
       for (int k = 0; k < a.Shape(2); ++k) {
-        (*c)(i, j, k) = TC(a(i, j, k) * b(i, j, k));
+        (c)(i, j, k) = TC(a(i, j, k) * b(i, j, k));
       }
     }
   }
@@ -451,16 +451,16 @@ void MultiplyElements(const ArrayND<TA, 3>& a,
 template <typename TA, typename TB, typename TC>
 void MultiplyElements(const Array3D<TA>& a,
                       const Array3D<TB>& b,
-                      Array3D<TC>* c) {
+                      Array3D<TC>& c) {
   // Specialization for N==3
-  c->ResizeLike(a);
+  c.ResizeLike(a);
   assert(a.Shape(0) == b.Shape(0));
   assert(a.Shape(1) == b.Shape(1));
   assert(a.Shape(2) == b.Shape(2));
   for (int i = 0; i < a.Shape(0); ++i) {
     for (int j = 0; j < a.Shape(1); ++j) {
       for (int k = 0; k < a.Shape(2); ++k) {
-        (*c)(i, j, k) = TC(a(i, j, k) * b(i, j, k));
+        (c)(i, j, k) = TC(a(i, j, k) * b(i, j, k));
       }
     }
   }

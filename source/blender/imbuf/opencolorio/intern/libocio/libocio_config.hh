@@ -130,7 +130,7 @@ class LibOCIOConfig : public Config {
   /* Move #new_color_spaces into #color_spaces, reusing retained color spaces if possible. */
   void reuse_color_spaces(Vector<std::unique_ptr<LibOCIOColorSpace>> &new_color_spaces,
                           Vector<std::unique_ptr<LibOCIOColorSpace>> &color_spaces,
-                          ColorSpacesRetained &retained);
+                          ColorSpacesRetained &retained) const;
 
   bool has_color_space_name(const char *name) const;
 };

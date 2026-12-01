@@ -57,12 +57,12 @@ static void node_geo_exec(GeoNodeExecParams params)
         BLI_SCOPED_DEFER([&]() { BKE_reports_free(&reports); })
         import_params.reports = &reports;
 
-        PointCloud *point_cloud = SPZ_import_point_cloud(&import_params);
+        PointCloud *point_cloud = SPZ_import_point_cloud(import_params);
 
         auto cached_value = std::make_unique<LoadSpzCache>();
         cached_value->geometry = GeometrySet::from_pointcloud(point_cloud);
 
-        for (Report &report : (import_params.reports)->list) {
+        for (const Report &report : (import_params.reports)->list) {
           cached_value->warnings.append_as(report);
         }
 
@@ -86,7 +86,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportSPZ"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeImportSPZ"_ustr);
   ntype.ui_name = "Import SPZ";
   ntype.ui_description =
       "Import a point cloud object that is rendered as gaussian splat from an SPZ file";

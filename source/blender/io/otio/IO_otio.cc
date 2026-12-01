@@ -12,12 +12,12 @@
 
 namespace blender {
 
-void OTIO_export(bContext *C, const OTIOExportParams &params)
+void OTIO_export(const bContext *C, const OTIOExportParams &params)
 {
   io::otio::exporter_main(C, params);
 }
 
-Scene *OTIO_import(bContext *C, const OTIOImportParams &params)
+Scene *OTIO_import(const bContext *C, const OTIOImportParams &params)
 {
   return io::otio::importer_main(C, params);
 }

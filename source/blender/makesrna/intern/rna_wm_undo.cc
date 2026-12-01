@@ -25,8 +25,8 @@ namespace blender {
 
 static int rna_UndoStack_steps_length(PointerRNA *ptr)
 {
-  UndoStack *ustack = static_cast<UndoStack *>(ptr->data);
-  return BLI_listbase_count(&ustack->steps);
+  const UndoStack &ustack = *static_cast<UndoStack *>(ptr->data);
+  return BLI_listbase_count(&ustack.steps);
 }
 
 static PointerRNA rna_UndoStack_steps_get(CollectionPropertyIterator *iter)
@@ -37,43 +37,43 @@ static PointerRNA rna_UndoStack_steps_get(CollectionPropertyIterator *iter)
 
 static void rna_UndoStack_steps_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  UndoStack *ustack = static_cast<UndoStack *>(ptr->data);
-  rna_iterator_listbase_begin(iter, ptr, &ustack->steps, nullptr);
+  UndoStack &ustack = *static_cast<UndoStack *>(ptr->data);
+  rna_iterator_listbase_begin(iter, ptr, &ustack.steps, nullptr);
 }
 
 static int rna_UndoStack_active_index_get(PointerRNA *ptr)
 {
-  UndoStack *ustack = static_cast<UndoStack *>(ptr->data);
-  return BLI_findindex(&ustack->steps, ustack->step_active);
+  const UndoStack &ustack = *static_cast<UndoStack *>(ptr->data);
+  return BLI_findindex(&ustack.steps, ustack.step_active);
 }
 
 static PointerRNA rna_UndoStack_active_get(PointerRNA *ptr)
 {
-  UndoStack *ustack = static_cast<UndoStack *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_UndoStep, ustack->step_active);
+  UndoStack &ustack = *static_cast<UndoStack *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_UndoStep, ustack.step_active);
 }
 
 static void rna_UndoStep_name_get(PointerRNA *ptr, char *value)
 {
-  UndoStep *us = static_cast<UndoStep *>(ptr->data);
-  BLI_strncpy(value, us->name, sizeof(us->name));
+  const UndoStep &us = *static_cast<UndoStep *>(ptr->data);
+  BLI_strncpy(value, us.name, sizeof(us.name));
 }
 
 static int rna_UndoStep_name_length(PointerRNA *ptr)
 {
-  UndoStep *us = static_cast<UndoStep *>(ptr->data);
-  return strlen(us->name);
+  const UndoStep &us = *static_cast<UndoStep *>(ptr->data);
+  return strlen(us.name);
 }
 
 static int rna_UndoStep_type_get(PointerRNA *ptr)
 {
-  const UndoStep *us = static_cast<const UndoStep *>(ptr->data);
-  if (!us->type) {
+  const UndoStep &us = *static_cast<const UndoStep *>(ptr->data);
+  if (!us.type) {
     return 0;
   }
   int index = 0, type_index = 0;
   BKE_undosys_type_foreach([&](const UndoType *ut) {
-    if (ut == us->type) {
+    if (ut == us.type) {
       type_index = index;
       return false;
     }
@@ -96,19 +96,19 @@ static const EnumPropertyItem *rna_UndoStep_type_itemf(bContext * /*C*/,
     tmp.value = index++;
     tmp.identifier = ut->identifier;
     tmp.name = ut->identifier;
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
     return true;
   });
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
   return item;
 }
 
 static bool rna_UndoStep_is_substep_get(PointerRNA *ptr)
 {
-  UndoStep *us = static_cast<UndoStep *>(ptr->data);
-  return us->skip;
+  const UndoStep &us = *static_cast<UndoStep *>(ptr->data);
+  return us.skip;
 }
 
 #else /* !RNA_RUNTIME */
@@ -119,8 +119,8 @@ void RNA_def_undo(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "UndoStep", nullptr);
-  RNA_def_struct_ui_text(srna, "Undo Step", "A single step in the undo history");
-  RNA_def_struct_flag(srna, STRUCT_NO_DATABLOCK_IDPROPERTIES);
+  RNA_def_struct_ui_text(*srna, "Undo Step", "A single step in the undo history");
+  RNA_def_struct_flag(*srna, STRUCT_NO_DATABLOCK_IDPROPERTIES);
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -130,7 +130,7 @@ void RNA_def_undo(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_dummy_DEFAULT_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_DEFAULT_items);
   RNA_def_property_enum_funcs(prop, "rna_UndoStep_type_get", nullptr, "rna_UndoStep_type_itemf");
   RNA_def_property_ui_text(prop, "Type", "Type of the undo step");
 
@@ -143,7 +143,7 @@ void RNA_def_undo(BlenderRNA *brna)
                            "for undo/redo selection as it is not accessible on its own");
 
   srna = RNA_def_struct(brna, "UndoStack", nullptr);
-  RNA_def_struct_ui_text(srna, "Undo Stack", "Read-only access to the undo stack");
+  RNA_def_struct_ui_text(*srna, "Undo Stack", "Read-only access to the undo stack");
 
   prop = RNA_def_property(srna, "steps", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "UndoStep");

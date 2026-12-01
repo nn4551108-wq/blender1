@@ -32,10 +32,10 @@ static bke::CurvesGeometry join_curves(const GreasePencil &src_grease_pencil,
     }
     const float4x4 &transform = transforms_to_apply[src_curves_i];
     src_curves.transform(transform);
-    Curves *src_curves_id = bke::curves_new_nomain(std::move(src_curves));
-    src_curves_id->mat = MEM_dupalloc(src_grease_pencil.material_array);
-    src_curves_id->totcol = src_grease_pencil.material_array_num;
-    src_geometries[src_curves_i].replace_curves(src_curves_id);
+    Curves &src_curves_id = bke::curves_new_nomain(std::move(src_curves));
+    src_curves_id.mat = MEM_dupalloc(src_grease_pencil.material_array);
+    src_curves_id.totcol = src_grease_pencil.material_array_num;
+    src_geometries[src_curves_i].replace_curves(&src_curves_id);
   }
   bke::GeometrySet joined_geometry = join_geometries(src_geometries, attribute_filter);
   if (joined_geometry.has_curves()) {
@@ -44,37 +44,36 @@ static bke::CurvesGeometry join_curves(const GreasePencil &src_grease_pencil,
   return {};
 }
 
-GreasePencil *merge_layers(const GreasePencil &src_grease_pencil,
+GreasePencil &merge_layers(const GreasePencil &src_grease_pencil,
                            const GroupedSpan<int> layers_to_merge,
                            const bke::AttributeFilter &attribute_filter)
 {
   using namespace bke::greasepencil;
 
-  GreasePencil *new_grease_pencil = BKE_grease_pencil_new_nomain();
+  GreasePencil &new_grease_pencil = *BKE_grease_pencil_new_nomain();
 
-  BKE_grease_pencil_copy_parameters(src_grease_pencil, *new_grease_pencil);
-  new_grease_pencil->runtime->eval_frame = src_grease_pencil.runtime->eval_frame;
+  BKE_grease_pencil_copy_parameters(src_grease_pencil, new_grease_pencil);
+  new_grease_pencil.runtime->eval_frame = src_grease_pencil.runtime->eval_frame;
 
   const int new_layers_num = layers_to_merge.size();
-  new_grease_pencil->add_layers_with_empty_drawings_for_eval(new_layers_num);
+  new_grease_pencil.add_layers_with_empty_drawings_for_eval(new_layers_num);
   Vector<bke::CurvesGeometry *> curves_by_new_layer(new_layers_num);
 
   for (const int new_layer_i : IndexRange(new_layers_num)) {
-    Layer &layer = new_grease_pencil->layer(new_layer_i);
+    Layer &layer = new_grease_pencil.layer(new_layer_i);
     const Span<int> src_layer_indices = layers_to_merge[new_layer_i];
     BLI_assert(!src_layer_indices.is_empty());
     const int first_src_layer_i = src_layer_indices[0];
     const Layer &first_src_layer = src_grease_pencil.layer(first_src_layer_i);
     layer.set_name(first_src_layer.name());
     layer.opacity = first_src_layer.opacity;
-    Drawing *drawing = new_grease_pencil->get_eval_drawing(layer);
-    BLI_assert(drawing != nullptr);
-    curves_by_new_layer[new_layer_i] = &drawing->strokes_for_write();
+    Drawing &drawing = *new_grease_pencil.get_eval_drawing(layer);
+    curves_by_new_layer[new_layer_i] = &drawing.strokes_for_write();
   }
 
   threading::parallel_for(IndexRange(new_layers_num), 32, [&](const IndexRange new_layers_range) {
     for (const int new_layer_i : new_layers_range) {
-      Layer &new_layer = new_grease_pencil->layer(new_layer_i);
+      Layer &new_layer = new_grease_pencil.layer(new_layer_i);
 
       const Span<int> src_layer_indices = layers_to_merge[new_layer_i];
       const int first_src_layer_i = src_layer_indices[0];
@@ -114,7 +113,7 @@ GreasePencil *merge_layers(const GreasePencil &src_grease_pencil,
   });
 
   const bke::AttributeAccessor src_attributes = src_grease_pencil.attributes();
-  bke::MutableAttributeAccessor new_attributes = new_grease_pencil->attributes_for_write();
+  bke::MutableAttributeAccessor new_attributes = new_grease_pencil.attributes_for_write();
   src_attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (attribute_filter.allow_skip(iter.name)) {
       return;
@@ -132,7 +131,7 @@ GreasePencil *merge_layers(const GreasePencil &src_grease_pencil,
   return new_grease_pencil;
 }
 
-GreasePencil *merge_layers_by_name(const GreasePencil &src_grease_pencil,
+GreasePencil &merge_layers_by_name(const GreasePencil &src_grease_pencil,
                                    const VArray<bool> &selection,
                                    const bke::AttributeFilter &attribute_filter)
 {

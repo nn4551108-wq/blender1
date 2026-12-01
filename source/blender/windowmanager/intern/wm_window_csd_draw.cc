@@ -90,11 +90,11 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
     csd_elems[i].bounds[1][1] = 0;
   }
   for (int i = 0; i < csd_elems_num; i++) {
-    GHOST_CSD_Elem *elem = &csd_elems[csd_elems_orig[i].type];
-    *elem = csd_elems_orig[i];
-    elem->bounds[1][0] = win_size[1] - elem->bounds[1][0];
-    elem->bounds[1][1] = win_size[1] - elem->bounds[1][1];
-    std::swap(elem->bounds[1][0], elem->bounds[1][1]);
+    GHOST_CSD_Elem &elem = csd_elems[csd_elems_orig[i].type];
+    elem = csd_elems_orig[i];
+    elem.bounds[1][0] = win_size[1] - elem.bounds[1][0];
+    elem.bounds[1][1] = win_size[1] - elem.bounds[1][1];
+    std::swap(elem.bounds[1][0], elem.bounds[1][1]);
   }
 
   BLI_assert(csd_elems[GHOST_kCSDTypeTitlebar].type == GHOST_kCSDTypeTitlebar);
@@ -104,7 +104,7 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
       /*ymin*/ csd_elems[GHOST_kCSDTypeTitlebar].bounds[1][0],
       /*ymax*/ csd_elems[GHOST_kCSDTypeTitlebar].bounds[1][1],
   };
-  const int rect_size_y = BLI_rcti_size_y(&title_rect);
+  const int rect_size_y = BLI_rcti_size_y(title_rect);
 
   wmWindowViewportTitle_ex(title_rect, 0.0f);
   if (title) {
@@ -143,7 +143,7 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
     const int offset_y = rect_size_y > title_height_max ? (rect_size_y - title_height_max) / 2 : 0;
 
     BLF_position(font_id,
-                 float(title_rect.xmin + (BLI_rcti_cent_x(&title_rect) - (title_width / 2))) +
+                 float(title_rect.xmin + (BLI_rcti_cent_x(title_rect) - (title_width / 2))) +
                      px_offset,
                  float(title_decender + offset_y) + px_offset,
                  0);
@@ -158,7 +158,7 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
   /* Draw buttons (starting at the title region offset). */
   {
     constexpr int circle_segments = 16;
-    GPUVertFormat *format = immVertexFormat();
+    GPUVertFormat &format = immVertexFormat();
     const uint shdr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
     GPU_blend(GPU_BLEND_ALPHA);
@@ -202,8 +202,8 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
         };
         const int but_radius = (BLI_rcti_size_x(&butrect) / 2) - button_margin;
         const int center[2] = {
-            BLI_rcti_cent_x(&butrect),
-            BLI_rcti_cent_y(&butrect),
+            BLI_rcti_cent_x(butrect),
+            BLI_rcti_cent_y(butrect),
         };
         imm_draw_circle_fill_2d(shdr_pos, UNPACK2(center), but_radius, circle_segments);
       }
@@ -226,8 +226,8 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
       };
 
       const int xy[2] = {
-          BLI_rcti_cent_x(&butrect) - (icon_size / 2),
-          BLI_rcti_cent_y(&butrect) - (icon_size / 2),
+          BLI_rcti_cent_x(butrect) - (icon_size / 2),
+          BLI_rcti_cent_y(butrect) - (icon_size / 2),
       };
       BLF_draw_svg_icon(button_icons[i], UNPACK2(xy), icon_size, button_color, 0, false, nullptr);
     }
@@ -238,27 +238,27 @@ void WM_window_csd_draw_titlebar_ex(const int win_size[2],
   }
 }
 
-void WM_window_csd_draw_titlebar(const wmWindow *win)
+void WM_window_csd_draw_titlebar(const wmWindow &win)
 {
-  BLI_assert(WM_window_is_csd(win));
+  BLI_assert(WM_window_is_csd(&win));
   const int2 win_size = WM_window_native_pixel_size(win);
-  const GHOST_CSD_Layout *csd_layout = WM_window_csd_layout_get();
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const uint16_t dpi = ghost_window->getDPIHint();
-  const char win_state = GHOST_TWindowState(win->windowstate);
-  const std::string window_title = ghost_window->getTitle();
+  const GHOST_CSD_Layout *csd_layout = &WM_window_csd_layout_get();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  const uint16_t dpi = ghost_window.getDPIHint();
+  const char win_state = GHOST_TWindowState(win.windowstate);
+  const std::string window_title = ghost_window.getTitle();
   const char *title = window_title.c_str();
-  const bool is_active = (win->active != 0);
+  const bool is_active = (win.active != 0);
 
-  const bScreen *screen = WM_window_get_active_screen(win);
+  const bScreen *screen = WM_window_get_active_screen(&win);
   wm_window_titlebar_theme_context_set(win, screen);
 
   uchar border_color[3], text_color[3];
   ui::theme::get_color_3ubv(TH_BACK, border_color);
   ui::theme::get_color_3ubv(TH_TEXT_HI, text_color);
 
-  const uiStyle *style = ui::style_get_dpi();
-  const uiFontStyle &fstyle = style->paneltitle;
+  const uiStyle &style = *ui::style_get_dpi();
+  const uiFontStyle &fstyle = style.paneltitle;
 
   const int font_id = fstyle.uifont_id;
   const int font_size = fstyle.points;
@@ -284,10 +284,10 @@ void WM_window_csd_draw_titlebar(const wmWindow *win)
  *
  * \{ */
 
-void WM_window_csd_clear_alpha(const wmWindow *win)
+void WM_window_csd_clear_alpha(const wmWindow &win)
 {
-  auto *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  if (!ghost_window->hasAlpha()) {
+  const auto &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  if (!ghost_window.hasAlpha()) {
     return;
   }
 
@@ -305,20 +305,20 @@ void WM_window_csd_clear_alpha(const wmWindow *win)
   GPU_clear_color(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-void WM_window_csd_draw_corner_mask(const wmWindow *win)
+void WM_window_csd_draw_corner_mask(const wmWindow &win)
 {
-  BLI_assert(WM_window_is_csd(win));
+  BLI_assert(WM_window_is_csd(&win));
 
-  auto *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  if (!ghost_window->hasAlpha()) {
+  auto &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  if (!ghost_window.hasAlpha()) {
     return;
   }
 
   const int fractional_scale[2] = {
       GHOST_CSD_DPI_FRACTIONAL_BASE,
-      ghost_window->getDPIHint(),
+      ghost_window.getDPIHint(),
   };
-  const int radius = (win->windowstate == GHOST_kWindowStateNormal) ?
+  const int radius = (win.windowstate == GHOST_kWindowStateNormal) ?
                          WM_window_csd_fractional_scale_apply(WM_WINDOW_CSD_CORNER_RADIUS,
                                                               fractional_scale) :
                          0;
@@ -333,7 +333,7 @@ void WM_window_csd_draw_corner_mask(const wmWindow *win)
       GHOST_kWindowTiledLeft | GHOST_kWindowTiledBottom,
       GHOST_kWindowTiledRight | GHOST_kWindowTiledBottom,
   };
-  const GHOST_TWindowTiledFlag tiled_edges = ghost_window->getTiledEdges();
+  const GHOST_TWindowTiledFlag tiled_edges = ghost_window.getTiledEdges();
   std::array<float, 4> radii;
   for (const int corner : IndexRange(4)) {
     radii[corner] = (tiled_edges & corner_tiled_edges[corner]) ? 0.0f : float(radius);
@@ -367,7 +367,7 @@ void WM_window_csd_draw_corner_mask(const wmWindow *win)
   GPU_batch_uniform_4fv(batch, "rect", (const float *)&rect);
   GPU_batch_uniform_4fv(batch, "color", color);
   GPU_batch_uniform_4fv(batch, "radii", radii.data());
-  GPU_batch_draw_instance_range(batch, 0, 4);
+  GPU_batch_draw_instance_range(*batch, 0, 4);
 
   GPU_blend(GPU_BLEND_NONE);
 }

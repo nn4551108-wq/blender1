@@ -50,7 +50,7 @@ class VKBeginRenderingNode : public VKNodeInfo<VKNodeType::BEGIN_RENDERING,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  void set_node_data(Node &node, Storage &storage, const CreateInfo &create_info)
+  void set_node_data(Node &node, Storage &storage, const CreateInfo &create_info) const
   {
     BLI_assert_msg(ELEM(create_info.node_data.vk_rendering_info.pColorAttachments,
                         nullptr,
@@ -78,7 +78,7 @@ class VKBeginRenderingNode : public VKNodeInfo<VKNodeType::BEGIN_RENDERING,
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     create_info.resources.build_links(resources, links);
   }
@@ -89,7 +89,7 @@ class VKBeginRenderingNode : public VKNodeInfo<VKNodeType::BEGIN_RENDERING,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     /* Localize pointers just before sending to the command buffer. Pointer can (and will) change
      * as they are stored in a union which is stored in a vector. When the vector reallocates,
@@ -103,7 +103,7 @@ class VKBeginRenderingNode : public VKNodeInfo<VKNodeType::BEGIN_RENDERING,
     if (data.vk_rendering_info.pStencilAttachment) {
       data.vk_rendering_info.pStencilAttachment = &data.stencil_attachment;
     }
-    command_buffer.begin_rendering(&data.vk_rendering_info);
+    command_buffer.begin_rendering(data.vk_rendering_info);
   }
 
   /**

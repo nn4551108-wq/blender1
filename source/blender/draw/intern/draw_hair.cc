@@ -33,9 +33,9 @@
 
 namespace blender::draw {
 
-gpu::VertBuf *hair_pos_buffer_get(Scene *scene,
-                                  Object *object,
-                                  ParticleSystem *psys,
+gpu::VertBuf *hair_pos_buffer_get(const Scene &scene,
+                                  Object &object,
+                                  ParticleSystem &psys,
                                   ModifierData *md)
 {
   /* TODO(fclem): Remove Global access. */
@@ -43,7 +43,7 @@ gpu::VertBuf *hair_pos_buffer_get(Scene *scene,
 
   drw_particle_update_ptcache(object, psys);
   ParticleDrawSource source = drw_particle_get_hair_source(
-      object, psys, md, nullptr, scene->r.hair_subdiv);
+      &object, &psys, md, nullptr, scene.r.hair_subdiv);
 
   CurvesEvalCache &cache = hair_particle_get_eval_cache(source);
   cache.ensure_positions(module, source);
@@ -55,17 +55,17 @@ template<typename PassT>
 Batch *hair_sub_pass_setup_implementation(PassT &sub_ps,
                                           const Scene *scene,
                                           const ObjectRef &ob_ref,
-                                          ParticleSystem *psys,
+                                          ParticleSystem &psys,
                                           ModifierData *md,
                                           GPUMaterial *gpu_material)
 {
   /** NOTE: This still relies on the old DRW_hair implementation. */
   Object *object = ob_ref.object;
 
-  drw_particle_update_ptcache(object, psys);
+  drw_particle_update_ptcache(*object, psys);
 
   ParticleDrawSource source = drw_particle_get_hair_source(
-      object, psys, md, nullptr, scene->r.hair_subdiv);
+      object, &psys, md, nullptr, scene->r.hair_subdiv);
 
   CurvesEvalCache &cache = hair_particle_get_eval_cache(source);
 
@@ -88,8 +88,9 @@ Batch *hair_sub_pass_setup_implementation(PassT &sub_ps,
   gpu::VertBufPtr &indirection_buf = cache.indirection_buf_get(module, source, face_per_segment);
 
   {
-    ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(source.md);
-    Mesh &mesh = *psmd->mesh_final;
+    const ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(
+        source.md);
+    const Mesh &mesh = *psmd->mesh_final;
     const StringRef active_uv = mesh.active_uv_map_name();
     curves_bind_resources(
         sub_ps, module, cache, face_per_segment, gpu_material, indirection_buf, active_uv);
@@ -103,7 +104,7 @@ Batch *hair_sub_pass_setup_implementation(PassT &sub_ps,
 Batch *hair_sub_pass_setup(PassMain::Sub &sub_ps,
                            const Scene *scene,
                            const ObjectRef &ob_ref,
-                           ParticleSystem *psys,
+                           ParticleSystem &psys,
                            ModifierData *md,
                            GPUMaterial *gpu_material)
 {
@@ -113,7 +114,7 @@ Batch *hair_sub_pass_setup(PassMain::Sub &sub_ps,
 Batch *hair_sub_pass_setup(PassSimple::Sub &sub_ps,
                            const Scene *scene,
                            const ObjectRef &ob_ref,
-                           ParticleSystem *psys,
+                           ParticleSystem &psys,
                            ModifierData *md,
                            GPUMaterial *gpu_material)
 {

@@ -39,12 +39,12 @@ class AnimationValueBackup {
 /* Backup of animated properties values. */
 class AnimationBackup {
  public:
-  AnimationBackup(const Depsgraph *depsgraph);
+  AnimationBackup(const Depsgraph &depsgraph);
 
-  void reset();
+  void reset() const;
 
   void init_from_id(ID *id);
-  void restore_to_id(ID *id);
+  void restore_to_id(ID *id) const;
 
   bool meed_value_backup;
   Vector<AnimationValueBackup> values_backup;

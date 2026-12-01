@@ -28,10 +28,10 @@
 
 namespace blender::compositor {
 
-static void compute_preview_cpu(Context &context, const Result &input, ImBuf *output)
+static void compute_preview_cpu(Context &context, const Result &input, ImBuf &output)
 {
   const int2 input_size = input.domain().data_size;
-  const int2 preview_size = int2(output->x, output->y);
+  const int2 preview_size = int2(output.x, output.y);
 
   Result input_as_color = context.create_result(ResultType::Color);
   if (input.type() == ResultType::Color) {
@@ -44,9 +44,9 @@ static void compute_preview_cpu(Context &context, const Result &input, ImBuf *ou
   }
 
   ColormanageProcessor color_processor = ColormanageProcessor::display_processor_new(
-      &context.get_scene().view_settings, &context.get_scene().display_settings);
+      &context.get_scene().view_settings, context.get_scene().display_settings);
 
-  uchar *data_dst = output->byte_data_for_write();
+  uchar *data_dst = output.byte_data_for_write();
   threading::parallel_for(IndexRange(preview_size.y), 1, [&](const IndexRange sub_y_range) {
     for (const int64_t y : sub_y_range) {
       for (const int64_t x : IndexRange(preview_size.x)) {
@@ -64,15 +64,15 @@ static void compute_preview_cpu(Context &context, const Result &input, ImBuf *ou
   input_as_color.release();
 }
 
-static void compute_preview_gpu(Context &context, const Result &input_result, ImBuf *output)
+static void compute_preview_gpu(Context &context, const Result &input_result, ImBuf &output)
 {
-  const int2 preview_size = int2(output->x, output->y);
+  const int2 preview_size = int2(output.x, output.y);
 
   gpu::Shader *shader = context.get_shader("compositor_compute_preview");
   GPU_shader_bind(shader);
 
   if (input_result.type() == ResultType::Float) {
-    GPU_texture_swizzle_set(input_result, "rrr1");
+    GPU_texture_swizzle_set(*input_result, "rrr1");
   }
 
   input_result.bind_as_texture(shader, "input_tx");
@@ -89,7 +89,7 @@ static void compute_preview_gpu(Context &context, const Result &input_result, Im
 
   /* Restore original swizzle mask set above. */
   if (input_result.type() == ResultType::Float) {
-    GPU_texture_swizzle_set(input_result, "rgba");
+    GPU_texture_swizzle_set(*input_result, "rgba");
   }
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH);
@@ -98,9 +98,9 @@ static void compute_preview_gpu(Context &context, const Result &input_result, Im
   preview_result.release();
 
   ColormanageProcessor color_processor = ColormanageProcessor::display_processor_new(
-      &context.get_scene().view_settings, &context.get_scene().display_settings);
+      &context.get_scene().view_settings, context.get_scene().display_settings);
 
-  uchar *data_dst = output->byte_data_for_write();
+  uchar *data_dst = output.byte_data_for_write();
   threading::parallel_for(IndexRange(preview_size.y), 1, [&](const IndexRange sub_y_range) {
     for (const int64_t y : sub_y_range) {
       for (const int64_t x : IndexRange(preview_size.x)) {
@@ -131,10 +131,10 @@ ImBuf *compute_preview(Context &context, const Result &input)
   const int2 preview_size = compute_preview_size(input.domain().data_size);
   ImBuf *image_buffer = IMB_allocImBuf(UNPACK2(preview_size), ImBufFlags::ByteData);
   if (context.use_gpu()) {
-    compute_preview_gpu(context, input, image_buffer);
+    compute_preview_gpu(context, input, *image_buffer);
   }
   else {
-    compute_preview_cpu(context, input, image_buffer);
+    compute_preview_cpu(context, input, *image_buffer);
   }
 
   return image_buffer;

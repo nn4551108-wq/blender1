@@ -54,19 +54,19 @@ Texture *TexturePoolImpl::acquire_texture_impl(int3 extent,
   /* Search pool for compatible available texture first. */
   int64_t match_index = -1;
   for (uint64_t i : pool_.index_range()) {
-    Texture *tex = pool_[i].texture;
+    const Texture &tex = *pool_[i].texture;
 
-    auto tex_args = std::tuple(tex->format_get(),
-                               tex->type_get(),
-                               tex->width_get(),
-                               tex->height_get(),
-                               tex->depth_get(),
-                               tex->mip_count());
+    auto tex_args = std::tuple(tex.format_get(),
+                               tex.type_get(),
+                               tex.width_get(),
+                               tex.height_get(),
+                               tex.depth_get(),
+                               tex.mip_count());
     if (std::tie(format, type, UNPACK3(extent), mip_len) != tex_args) {
       continue;
     }
 
-    eGPUTextureUsage tex_usage = tex->usage_get();
+    eGPUTextureUsage tex_usage = tex.usage_get();
     if ((tex_usage & usage) == usage) {
       /* If a texture has overlapping usage flags, keep its index for now. */
       match_index = i;

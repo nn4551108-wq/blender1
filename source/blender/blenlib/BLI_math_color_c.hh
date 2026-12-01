@@ -36,9 +36,9 @@ void hsv_to_rgb_v(const float hsv[3], float r_rgb[3]);
 void hsl_to_rgb(float h, float s, float l, float *r_r, float *r_g, float *r_b);
 void hsl_to_rgb_v(const float hsl[3], float r_rgb[3]);
 void hex_to_rgb(const char *hexcol, float *r_r, float *r_g, float *r_b);
-void yuv_to_rgb(float y, float u, float v, float *r_r, float *r_g, float *r_b, int colorspace);
-void ycc_to_rgb(float y, float cb, float cr, float *r_r, float *r_g, float *r_b, int colorspace);
-void cpack_to_rgb(unsigned int col, float *r_r, float *r_g, float *r_b);
+void yuv_to_rgb(float y, float u, float v, float &r_r, float &r_g, float &r_b, int colorspace);
+void ycc_to_rgb(float y, float cb, float cr, float &r_r, float &r_g, float &r_b, int colorspace);
+void cpack_to_rgb(unsigned int col, float &r_r, float &r_g, float &r_b);
 
 /** \} */
 
@@ -54,20 +54,20 @@ bool hex_to_rgba(const char *hexcol, float *r_r, float *r_g, float *r_b, float *
 /** \name Conversion from RGB
  * \{ */
 
-void rgb_to_yuv(float r, float g, float b, float *r_y, float *r_u, float *r_v, int colorspace);
+void rgb_to_yuv(float r, float g, float b, float &r_y, float &r_u, float &r_v, int colorspace);
 /**
  * The RGB inputs are supposed gamma corrected and in the range 0 - 1.0f
  *
  * Output YCC have a range of 16-235 and 16-240 except with JFIF_0_255 where the range is 0-255.
  */
-void rgb_to_ycc(float r, float g, float b, float *r_y, float *r_cb, float *r_cr, int colorspace);
+void rgb_to_ycc(float r, float g, float b, float &r_y, float &r_cb, float &r_cr, int colorspace);
 void rgb_to_hsv(float r, float g, float b, float *r_h, float *r_s, float *r_v);
 void rgb_to_hsv_v(const float rgb[3], float r_hsv[3]);
 void rgb_to_hsl(float r, float g, float b, float *r_h, float *r_s, float *r_l);
 void rgb_to_hsl_v(const float rgb[3], float r_hsl[3]);
-void rgb_to_hsl_compat(float r, float g, float b, float *r_h, float *r_s, float *r_l);
+void rgb_to_hsl_compat(float r, float g, float b, float &r_h, float &r_s, float &r_l);
 void rgb_to_hsl_compat_v(const float rgb[3], float r_hsl[3]);
-void rgb_to_hsv_compat(float r, float g, float b, float *r_h, float *r_s, float *r_v);
+void rgb_to_hsv_compat(float r, float g, float b, float &r_h, float &r_s, float &r_v);
 void rgb_to_hsv_compat_v(const float rgb[3], float r_hsv[3]);
 unsigned int rgb_to_cpack(float r, float g, float b);
 /**

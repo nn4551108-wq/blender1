@@ -48,7 +48,7 @@ namespace blender {
 
 #define UNDO_DISK 0
 
-bool BKE_memfile_undo_decode(MemFileUndoData *mfu,
+bool BKE_memfile_undo_decode(MemFileUndoData &mfu,
                              const eUndoStepDir undo_direction,
                              const bool use_old_bmain_data,
                              bContext *C)
@@ -65,9 +65,9 @@ bool BKE_memfile_undo_decode(MemFileUndoData *mfu,
   if (UNDO_DISK) {
     const BlendFileReadParams params{};
     BlendFileReadReport bf_reports{};
-    BlendFileData *bfd = BKE_blendfile_read(mfu->filepath, &params, &bf_reports);
+    BlendFileData *bfd = BKE_blendfile_read(mfu.filepath, params, bf_reports);
     if (bfd != nullptr) {
-      BKE_blendfile_read_setup_undo(C, bfd, &params, &bf_reports);
+      BKE_blendfile_read_setup_undo(C, *bfd, params, bf_reports);
       success = true;
     }
   }
@@ -78,9 +78,9 @@ bool BKE_memfile_undo_decode(MemFileUndoData *mfu,
       params.skip_flags |= BLO_READ_SKIP_UNDO_OLD_MAIN;
     }
     BlendFileReadReport blend_file_read_report{};
-    BlendFileData *bfd = BKE_blendfile_read_from_memfile(bmain, &mfu->memfile, &params, nullptr);
+    BlendFileData *bfd = BKE_blendfile_read_from_memfile(bmain, &mfu.memfile, params, nullptr);
     if (bfd != nullptr) {
-      BKE_blendfile_read_setup_undo(C, bfd, &params, &blend_file_read_report);
+      BKE_blendfile_read_setup_undo(C, *bfd, params, blend_file_read_report);
       success = true;
     }
   }
@@ -98,9 +98,9 @@ bool BKE_memfile_undo_decode(MemFileUndoData *mfu,
   return success;
 }
 
-MemFileUndoData *BKE_memfile_undo_encode(Main *bmain, MemFileUndoData *mfu_prev)
+MemFileUndoData &BKE_memfile_undo_encode(Main &bmain, MemFileUndoData *mfu_prev)
 {
-  MemFileUndoData *mfu = MEM_new_zeroed<MemFileUndoData>(__func__);
+  MemFileUndoData &mfu = *MEM_new_zeroed<MemFileUndoData>(__func__);
 
   /* This flag used to be set because the undo step was written as #BLENDER_QUIT_FILE. It's not
    * clear whether there are still good reasons to keep it. Undo can also be thought of as a kind
@@ -122,27 +122,27 @@ MemFileUndoData *BKE_memfile_undo_encode(Main *bmain, MemFileUndoData *mfu_prev)
 
     const BlendFileWriteParams blend_file_write_params{};
     /* success = */ /* UNUSED */ BLO_write_file(
-        bmain, filepath, fileflags, &blend_file_write_params, nullptr);
+        &bmain, filepath, fileflags, blend_file_write_params, nullptr);
 
-    STRNCPY(mfu->filepath, filepath);
+    STRNCPY(mfu.filepath, filepath);
   }
   else {
     MemFile *prevfile = (mfu_prev) ? &(mfu_prev->memfile) : nullptr;
     if (prevfile) {
-      BLO_memfile_clear_future(prevfile);
+      BLO_memfile_clear_future(*prevfile);
     }
-    /* success = */ /* UNUSED */ BLO_write_file_mem(bmain, prevfile, &mfu->memfile, fileflags);
-    mfu->undo_size = mfu->memfile.size;
+    /* success = */ /* UNUSED */ BLO_write_file_mem(bmain, prevfile, &mfu.memfile, fileflags);
+    mfu.undo_size = mfu.memfile.size;
   }
 
-  bmain->is_memfile_undo_written = true;
+  bmain.is_memfile_undo_written = true;
 
   return mfu;
 }
 
 void BKE_memfile_undo_free(MemFileUndoData *mfu)
 {
-  BLO_memfile_free(&mfu->memfile);
+  BLO_memfile_free(mfu->memfile);
   MEM_delete(mfu);
 }
 

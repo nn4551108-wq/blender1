@@ -45,7 +45,7 @@ struct StripSelection {
   eStripHandle handle = STRIP_HANDLE_NONE;
 };
 
-void select_strip_single(Scene *scene, Strip *strip, bool deselect_all);
+void select_strip_single(const Scene *scene, Strip &strip, bool deselect_all);
 /**
  * Iterates over a scene's strips and deselects all of them.
  *
@@ -54,9 +54,9 @@ void select_strip_single(Scene *scene, Strip *strip, bool deselect_all);
  */
 bool deselect_all_strips(const Scene *scene);
 
-bool maskedit_mask_poll(bContext *C);
-bool check_show_maskedit(SpaceSeq *sseq, Scene *scene);
-bool maskedit_poll(bContext *C);
+bool maskedit_mask_poll(const bContext &C);
+bool check_show_maskedit(const SpaceSeq *sseq, const Scene *scene);
+bool maskedit_poll(const bContext &C);
 
 /**
  * Are we displaying the seq output (not channels or histogram).
@@ -70,12 +70,12 @@ bool check_show_strip(const SpaceSeq &sseq);
  * - Colors of color strips are displayed on the strip itself.
  * - Backdrop is drawn.
  */
-bool has_playback_animation(const Scene *scene);
+bool has_playback_animation(const Scene &scene);
 
 void ED_operatormacros_sequencer();
 
 Strip *special_preview_get();
-void special_preview_set(bContext *C, const int mval[2]);
+void special_preview_set(const bContext &C, const int mval[2]);
 void special_preview_clear();
 /**
  * Returns collection with selected strips presented to user. If operation is done in preview,
@@ -87,10 +87,10 @@ void special_preview_clear();
  */
 VectorSet<Strip *> selected_strips_from_context(bContext *C);
 StripSelection pick_strip_and_handle(const struct Scene *scene,
-                                     const View2D *v2d,
-                                     float mouse_co[2]);
-bool can_select_handle(const Scene *scene, const Strip *strip);
-bool handle_is_selected(const Strip *strip, eStripHandle handle);
+                                     const View2D &v2d,
+                                     const float mouse_co[2]);
+bool can_select_handle(const Scene *scene, const Strip &strip);
+bool handle_is_selected(const Strip &strip, eStripHandle handle);
 
 bool is_scene_time_sync_needed(const bContext &C);
 /**
@@ -110,14 +110,14 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C);
  * Update scene runtime flags to match whether the workspace uses scene-strip ranges for playback.
  * Clears the flag on all scenes, then sets it on the workspace's sequencer scene when enabled.
  */
-void sync_sequencer_scene_strip_range(Main *bmain, WorkSpace *workspace);
+void sync_sequencer_scene_strip_range(Main &bmain, WorkSpace &workspace);
 
-rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region);
+rctf sequencer_clamped_view_bounds_get(const bContext &C, const ARegion &region);
 
 /*
  * Default properties for operators that make use of rippling features.
  */
-void operator_properties_ripple(wmOperatorType *ot, eSeqRippleFlag options);
+void operator_properties_ripple(wmOperatorType &ot, eSeqRippleFlag options);
 
 }  // namespace ed::vse
 }  // namespace blender

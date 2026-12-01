@@ -21,12 +21,12 @@ extern RenderEngineType DRW_engine_viewport_external_type;
  * render engine for until drawing is finished.
  *
  * NOTE: Released by the draw engine when it is done drawing. */
-bool DRW_engine_external_acquire_for_image_editor(const DRWContext *draw_ctx);
+bool DRW_engine_external_acquire_for_image_editor(const DRWContext &draw_ctx);
 
 namespace draw::external {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 };
 
 }  // namespace draw::external

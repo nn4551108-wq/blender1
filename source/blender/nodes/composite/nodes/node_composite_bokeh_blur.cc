@@ -83,7 +83,7 @@ class BokehBlurOperation : public NodeOperation {
 
   /* Computes the number of pixels that the image should be extended by if Extend Bounds is
    * enabled. */
-  int compute_extended_boundary_size(const Result &size)
+  int compute_extended_boundary_size(const Result &size) const
   {
     BLI_assert(this->get_extend_bounds());
 
@@ -321,7 +321,7 @@ class BokehBlurOperation : public NodeOperation {
    * side of the weights image and result will be zero. However, what we expect is that pixels to
    * the right of the white pixel will be white, that is, they should sample a weight of 1 from the
    * right side of the weights image, hence the need for inversion. */
-  Result compute_blur_kernel(const int radius)
+  Result compute_blur_kernel(const int radius) const
   {
     const Result &bokeh = this->get_input("Bokeh");
 
@@ -341,21 +341,21 @@ class BokehBlurOperation : public NodeOperation {
     return kernel;
   }
 
-  int compute_variable_size_search_radius()
+  int compute_variable_size_search_radius() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const float size = maximum_float(this->context(), this->get_input("Size"));
     return math::max(0, int(size * pixel_size));
   }
 
-  int get_blur_radius()
+  int get_blur_radius() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const float size = this->get_input("Size").get_single_value_default<float>();
     return math::max(0, int(size * pixel_size));
   }
 
-  bool is_identity()
+  bool is_identity() const
   {
     const Result &input = this->get_input("Image");
     if (input.is_single_value()) {
@@ -375,7 +375,7 @@ class BokehBlurOperation : public NodeOperation {
     return false;
   }
 
-  bool get_extend_bounds()
+  bool get_extend_bounds() const
   {
     return this->get_input("Extend Bounds").get_single_value_default<bool>();
   }
@@ -390,7 +390,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBokehBlur"_ustr, CMP_NODE_BOKEHBLUR);
+  cmp_node_type_base(ntype, "CompositorNodeBokehBlur"_ustr, CMP_NODE_BOKEHBLUR);
   ntype.ui_name = "Bokeh Blur";
   ntype.ui_description =
       "Generate a bokeh type blur similar to Defocus. Unlike defocus an in-focus region is "

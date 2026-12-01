@@ -133,7 +133,7 @@ class ViewMap {
     return _VEdges.end();
   }
 
-  inline int viewedges_size()
+  inline int viewedges_size() const
   {
     return _VEdges.size();
   }
@@ -198,12 +198,12 @@ class ViewMap {
    *    id
    *      The id that must be given to that TVertex
    */
-  TVertex *CreateTVertex(const Vec3r &iA3D,
+  TVertex &CreateTVertex(const Vec3r &iA3D,
                          const Vec3r &iA2D,
-                         FEdge *iFEdgeA,
+                         FEdge &iFEdgeA,
                          const Vec3r &iB3D,
                          const Vec3r &iB2D,
-                         FEdge *iFEdgeB,
+                         FEdge &iFEdgeB,
                          const Id &id);
 
   /* Updates the structures to take into account the fact that a SVertex must now be considered as
@@ -211,7 +211,7 @@ class ViewMap {
    * NonTVertex because it is a SVertex) newViewEdges The new ViewEdges that must be add to the
    * ViewMap
    */
-  ViewVertex *InsertViewVertex(SVertex *iVertex, vector<ViewEdge *> &newViewEdges);
+  ViewVertex *InsertViewVertex(SVertex &iVertex, vector<ViewEdge *> &newViewEdges);
 
   /* connects a FEdge to the graph through a SVertex */
   // FEdge *Connect(FEdge *ioEdge, SVertex *ioVertex);
@@ -301,7 +301,7 @@ class ViewVertex : public Interface0D {
   }
 
   /** Cloning method. */
-  virtual ViewVertex *duplicate() = 0;
+  virtual ViewVertex &duplicate() = 0;
 
  public:
   /** Destructor. */
@@ -322,7 +322,7 @@ class ViewVertex : public Interface0D {
   }
 
   /* Replaces old edge by new edge */
-  virtual void Replace(ViewEdge *, ViewEdge *) {}
+  virtual void Replace(const ViewEdge *, ViewEdge *) {}
 
  public:
   /* iterators access */
@@ -348,7 +348,7 @@ class ViewVertex : public Interface0D {
   virtual ViewVertexInternal::orientedViewEdgeIterator edgesEnd() = 0;
 
   /** Returns an orientedViewEdgeIterator pointing to the ViewEdge given as argument. */
-  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(ViewEdge *iEdge) = 0;
+  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(const ViewEdge *iEdge) = 0;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:ViewVertex")
 };
@@ -475,16 +475,16 @@ class TVertex : public ViewVertex {
     _BackEdgeB.first = 0;
   }
 
-  inline TVertex(SVertex *svFront, SVertex *svBack) : ViewVertex(Nature::T_VERTEX)
+  inline TVertex(SVertex &svFront, SVertex &svBack) : ViewVertex(Nature::T_VERTEX)
   {
-    _FrontSVertex = svFront;
-    _BackSVertex = svBack;
+    _FrontSVertex = &svFront;
+    _BackSVertex = &svBack;
     _FrontEdgeA.first = 0;
     _FrontEdgeB.first = 0;
     _BackEdgeA.first = 0;
     _BackEdgeB.first = 0;
-    svFront->setViewVertex(this);
-    svBack->setViewVertex(this);
+    svFront.setViewVertex(*this);
+    svBack.setViewVertex(*this);
   }
 
  protected:
@@ -501,9 +501,9 @@ class TVertex : public ViewVertex {
   }
 
   /** Cloning method. */
-  virtual ViewVertex *duplicate()
+  virtual ViewVertex &duplicate()
   {
-    TVertex *clone = new TVertex(*this);
+    TVertex &clone = *new TVertex(*this);
     return clone;
   }
 
@@ -546,14 +546,14 @@ class TVertex : public ViewVertex {
   inline void setFrontSVertex(SVertex *iFrontSVertex)
   {
     _FrontSVertex = iFrontSVertex;
-    _FrontSVertex->setViewVertex(this);
+    _FrontSVertex->setViewVertex(*this);
   }
 
   /** Sets the SVertex that is further away from the viewpoint. */
   inline void setBackSVertex(SVertex *iBackSVertex)
   {
     _BackSVertex = iBackSVertex;
-    _BackSVertex->setViewVertex(this);
+    _BackSVertex->setViewVertex(*this);
   }
 
   void setFrontEdgeA(ViewEdge *iFrontEdgeA, bool incoming = true);
@@ -568,7 +568,7 @@ class TVertex : public ViewVertex {
   }
 
   /** Returns the SVertex (among the 2) belonging to the FEdge iFEdge */
-  inline SVertex *getSVertex(FEdge *iFEdge)
+  inline SVertex *getSVertex(const FEdge *iFEdge)
   {
     const vector<FEdge *> &vfEdges = _FrontSVertex->fedges();
     vector<FEdge *>::const_iterator fe, fend;
@@ -587,13 +587,13 @@ class TVertex : public ViewVertex {
     return nullptr;
   }
 
-  virtual void Replace(ViewEdge *iOld, ViewEdge *iNew);
+  virtual void Replace(const ViewEdge *iOld, ViewEdge *iNew);
 
   /** returns the mate edge of iEdgeA.
    *  For example, if iEdgeA is frontEdgeA, then frontEdgeB is returned. If iEdgeA is frontEdgeB
    * then frontEdgeA is returned. Same for back edges
    */
-  virtual ViewEdge *mate(ViewEdge *iEdgeA)
+  virtual ViewEdge *mate(const ViewEdge *iEdgeA)
   {
     if (iEdgeA == _FrontEdgeA.first) {
       return _FrontEdgeB.first;
@@ -631,7 +631,7 @@ class TVertex : public ViewVertex {
   virtual ViewVertexInternal::orientedViewEdgeIterator edgesEnd();
 
   /** Returns an orientedViewEdgeIterator pointing to the ViewEdge given as argument. */
-  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(ViewEdge *iEdge);
+  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(const ViewEdge *iEdge);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:TVertex")
 };
@@ -748,7 +748,7 @@ class NonTVertex : public ViewVertex {
   inline NonTVertex(SVertex *iSVertex) : ViewVertex(Nature::NON_T_VERTEX)
   {
     _SVertex = iSVertex;
-    _SVertex->setViewVertex(this);
+    _SVertex->setViewVertex(*this);
   }
 
  protected:
@@ -756,14 +756,14 @@ class NonTVertex : public ViewVertex {
   inline NonTVertex(NonTVertex &iBrother) : ViewVertex(iBrother)
   {
     _SVertex = iBrother._SVertex;
-    _SVertex->setViewVertex(this);
+    _SVertex->setViewVertex(*this);
     _ViewEdges = iBrother._ViewEdges;
   }
 
   /** Cloning method. */
-  virtual ViewVertex *duplicate()
+  virtual ViewVertex &duplicate()
   {
-    NonTVertex *clone = new NonTVertex(*this);
+    NonTVertex &clone = *new NonTVertex(*this);
     return clone;
   }
 
@@ -788,7 +788,7 @@ class NonTVertex : public ViewVertex {
   inline void setSVertex(SVertex *iSVertex)
   {
     _SVertex = iSVertex;
-    _SVertex->setViewVertex(this);
+    _SVertex->setViewVertex(*this);
   }
 
   inline void setViewEdges(const vector<directedViewEdge> &iViewEdges)
@@ -810,7 +810,7 @@ class NonTVertex : public ViewVertex {
   }
 
   /* Replaces old edge by new edge */
-  virtual void Replace(ViewEdge *iOld, ViewEdge *iNew)
+  virtual void Replace(const ViewEdge *iOld, ViewEdge *iNew)
   {
     edges_container::iterator insertedve;
     for (edges_container::iterator ve = _ViewEdges.begin(), vend = _ViewEdges.end(); ve != vend;
@@ -849,7 +849,7 @@ class NonTVertex : public ViewVertex {
   virtual ViewVertexInternal::orientedViewEdgeIterator edgesEnd();
 
   /** Returns an orientedViewEdgeIterator pointing to the ViewEdge given as argument. */
-  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(ViewEdge *iEdge);
+  virtual ViewVertexInternal::orientedViewEdgeIterator edgesIterator(const ViewEdge *iEdge);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:NonTVertex")
 };
@@ -1026,9 +1026,9 @@ class ViewEdge : public Interface1D {
   }
 
   /** Cloning method. */
-  virtual ViewEdge *duplicate()
+  virtual ViewEdge &duplicate()
   {
-    ViewEdge *clone = new ViewEdge(*this);
+    ViewEdge &clone = *new ViewEdge(*this);
     return clone;
   }
 
@@ -1090,7 +1090,7 @@ class ViewEdge : public Interface1D {
   }
 
   /** Tells whether this ViewEdge forms a closed loop or not. */
-  inline bool isClosed()
+  inline bool isClosed() const
   {
     if (!__B) {
       return true;
@@ -1099,7 +1099,7 @@ class ViewEdge : public Interface1D {
   }
 
   /** Returns the time stamp of this ViewEdge. */
-  inline uint getChainingTimeStamp()
+  inline uint getChainingTimeStamp() const
   {
     return _ChainingTimeStamp;
   }
@@ -1198,9 +1198,9 @@ class ViewEdge : public Interface1D {
     _Occluders.push_back(iShape);
   }
 
-  inline void setSplittingId(Id *id)
+  inline void setSplittingId(Id &id)
   {
-    _splittingId = id;
+    _splittingId = &id;
   }
 
   inline void setIsInImage(bool iFlag)
@@ -1422,14 +1422,14 @@ class ViewShape {
     vector<ViewVertex *> &vvertices = iBrother.vertices();
     // duplicate vertices
     for (vv = vvertices.begin(), vvend = vvertices.end(); vv != vvend; vv++) {
-      ViewVertex *newVertex = (*vv)->duplicate();
+      ViewVertex *newVertex = &(*vv)->duplicate();
       AddVertex(newVertex);
     }
 
     vector<ViewEdge *> &vvedges = iBrother.edges();
     // duplicate edges
     for (ve = vvedges.begin(), veend = vvedges.end(); ve != veend; ve++) {
-      ViewEdge *newEdge = (*ve)->duplicate();
+      ViewEdge *newEdge = &(*ve)->duplicate();
       AddEdge(newEdge);  // here the shape is set as the edge's shape
     }
 
@@ -1439,21 +1439,21 @@ class ViewShape {
     for (vv = _Vertices.begin(), vvend = _Vertices.end(); vv != vvend; vv++) {
       switch ((*vv)->getNature()) {
         case Nature::T_VERTEX: {
-          TVertex *v = (TVertex *)(*vv);
-          ViewEdge *veFrontA = (ViewEdge *)(v)->frontEdgeA().first->userdata;
-          ViewEdge *veFrontB = (ViewEdge *)(v)->frontEdgeB().first->userdata;
-          ViewEdge *veBackA = (ViewEdge *)(v)->backEdgeA().first->userdata;
-          ViewEdge *veBackB = (ViewEdge *)(v)->backEdgeB().first->userdata;
+          TVertex &v = *(TVertex *)(*vv);
+          ViewEdge *veFrontA = (ViewEdge *)(v).frontEdgeA().first->userdata;
+          ViewEdge *veFrontB = (ViewEdge *)(v).frontEdgeB().first->userdata;
+          ViewEdge *veBackA = (ViewEdge *)(v).backEdgeA().first->userdata;
+          ViewEdge *veBackB = (ViewEdge *)(v).backEdgeB().first->userdata;
 
-          v->setFrontEdgeA(veFrontA, v->frontEdgeA().second);
-          v->setFrontEdgeB(veFrontB, v->frontEdgeB().second);
-          v->setBackEdgeA(veBackA, v->backEdgeA().second);
-          v->setBackEdgeB(veBackB, v->backEdgeB().second);
+          v.setFrontEdgeA(veFrontA, v.frontEdgeA().second);
+          v.setFrontEdgeB(veFrontB, v.frontEdgeB().second);
+          v.setBackEdgeA(veBackA, v.backEdgeA().second);
+          v.setBackEdgeB(veBackB, v.backEdgeB().second);
           break;
         }
         case Nature::NON_T_VERTEX: {
-          NonTVertex *v = (NonTVertex *)(*vv);
-          vector<ViewVertex::directedViewEdge> &vedges = (v)->viewedges();
+          NonTVertex &v = *(NonTVertex *)(*vv);
+          vector<ViewVertex::directedViewEdge> &vedges = (v).viewedges();
           vector<ViewVertex::directedViewEdge> newEdges;
           for (vector<ViewVertex::directedViewEdge>::iterator ve = vedges.begin(),
                                                               veend = vedges.end();
@@ -1463,7 +1463,7 @@ class ViewShape {
             ViewEdge *current = (ViewEdge *)((ve)->first)->userdata;
             newEdges.push_back(ViewVertex::directedViewEdge(current, ve->second));
           }
-          (v)->setViewEdges(newEdges);
+          (v).setViewEdges(newEdges);
         } break;
         default:
           break;
@@ -1500,9 +1500,9 @@ class ViewShape {
   }
 
   /** Cloning method. */
-  virtual ViewShape *duplicate()
+  virtual ViewShape &duplicate()
   {
-    ViewShape *clone = new ViewShape(*this);
+    ViewShape &clone = *new ViewShape(*this);
     return clone;
   }
 
@@ -1519,7 +1519,7 @@ class ViewShape {
    * included) are added to this list. ioNewViewEdges The view edges that are newly created (the
    * initial edges are not included) are added to this list.
    */
-  inline void SplitEdge(FEdge *fe,
+  inline void SplitEdge(FEdge &fe,
                         const vector<TVertex *> &iViewVertices,
                         vector<FEdge *> &ioNewEdges,
                         vector<ViewEdge *> &ioNewViewEdges);
@@ -1604,10 +1604,10 @@ class ViewShape {
   /* removes the view edge iViewEdge in the View Shape and the associated FEdge chain entry in the
    * underlying SShape
    */
-  void RemoveEdge(ViewEdge *iViewEdge);
+  void RemoveEdge(ViewEdge &iViewEdge);
 
   /* removes the view vertex iViewVertex in the View Shape. */
-  void RemoveVertex(ViewVertex *iViewVertex);
+  void RemoveVertex(const ViewVertex *iViewVertex);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:ViewShape")
 };
@@ -1625,12 +1625,12 @@ class ViewShape {
  */
 /* for inline functions */
 
-void ViewShape::SplitEdge(FEdge *fe,
+void ViewShape::SplitEdge(FEdge &fe,
                           const vector<TVertex *> &iViewVertices,
                           vector<FEdge *> &ioNewEdges,
                           vector<ViewEdge *> &ioNewViewEdges)
 {
-  ViewEdge *vEdge = fe->viewedge();
+  ViewEdge *vEdge = fe.viewedge();
 
   // We first need to sort the view vertices from farther to closer to fe->vertexA
   SVertex *sv, *sv2;
@@ -1652,7 +1652,7 @@ void ViewShape::SplitEdge(FEdge *fe,
     }
     else {
       // if the shape is the same we can safely differ the two vertices using their ids:
-      if (sv->getId() != fe->vertexA()->getId()) {
+      if (sv->getId() != fe.vertexA()->getId()) {
         sv = sv2;
       }
     }
@@ -1663,10 +1663,10 @@ void ViewShape::SplitEdge(FEdge *fe,
     // We split Fedge AB into AA' and A'B. A' and A'B are created.
     // AB becomes (address speaking) AA'. B is updated.
     //--------------------------------------------------
-    SShape *shape = fe->shape();
+    SShape &shape = *fe.shape();
 
     // a new edge, A'B is created.
-    FEdge *newEdge = shape->SplitEdgeIn2(fe, sv);
+    FEdge *newEdge = shape.SplitEdgeIn2(&fe, sv);
     /* One of the two FEdges (fe and newEdge) may have a 2D length less than M_EPSILON.
      * (22 Feb 2011, T.K.)
      */
@@ -1677,13 +1677,13 @@ void ViewShape::SplitEdge(FEdge *fe,
     if ((vva == 0) || (vvb == 0)) {  // that means we're dealing with a closed viewedge (loop)
       // remove the chain that was starting by the fedge A of vEdge (which is different from fe
       // !!!!)
-      shape->RemoveEdgeFromChain(vEdge->fedgeA());
+      shape.RemoveEdgeFromChain(vEdge->fedgeA());
       // we set
       vEdge->setA(*vv);
       vEdge->setB(*vv);
       vEdge->setFEdgeA(newEdge);
       // FEdge *previousEdge = newEdge->previousEdge();
-      vEdge->setFEdgeB(fe);
+      vEdge->setFEdgeB(&fe);
       newVEdge = vEdge;
       vEdge->fedgeA()->setViewEdge(newVEdge);
     }
@@ -1691,11 +1691,11 @@ void ViewShape::SplitEdge(FEdge *fe,
       // while we create the view edge, it updates the "ViewEdge" pointer of every underlying
       // FEdges to this.
       newVEdge = new ViewEdge((*vv), vvb);  //, newEdge, vEdge->fedgeB());
-      newVEdge->setNature((fe)->getNature());
+      newVEdge->setNature((fe).getNature());
       newVEdge->setFEdgeA(newEdge);
       // newVEdge->setFEdgeB(fe);
       // If our original viewedge is made of one FEdge, then
-      if ((vEdge->fedgeA() == vEdge->fedgeB()) || (fe == vEdge->fedgeB())) {
+      if ((vEdge->fedgeA() == vEdge->fedgeB()) || (&fe == vEdge->fedgeB())) {
         newVEdge->setFEdgeB(newEdge);
       }
       else {
@@ -1705,11 +1705,11 @@ void ViewShape::SplitEdge(FEdge *fe,
       Id *newId = vEdge->splittingId();
       if (newId == 0) {
         newId = new Id(vEdge->getId());
-        vEdge->setSplittingId(newId);
+        vEdge->setSplittingId(*newId);
       }
       newId->setSecond(newId->getSecond() + 1);
       newVEdge->setId(*newId);
-      newVEdge->setSplittingId(newId);
+      newVEdge->setSplittingId(*newId);
 #if 0
       Id id(vEdge->getId().getFirst(), vEdge->getId().getSecond() + 1);
       newVEdge->setId(vEdge->getId());
@@ -1727,7 +1727,7 @@ void ViewShape::SplitEdge(FEdge *fe,
 
       // we split the view edge:
       vEdge->setB((*vv));
-      vEdge->setFEdgeB(fe);  // MODIF
+      vEdge->setFEdgeB(&fe);  // MODIF
 
       // Update fedges so that they point to the new viewedge:
       newVEdge->UpdateFEdges();

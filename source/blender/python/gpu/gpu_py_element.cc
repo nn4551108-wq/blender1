@@ -94,11 +94,11 @@ static PyObject *pygpu_IndexBuf__tp_new(PyTypeObject * /*type*/, PyObject *args,
     /* The `vertex_len` parameter is only used for asserts in the Debug build. */
     /* Not very useful in python since scripts are often tested in Release build. */
     /* Use `INT_MAX` instead of the actual number of vertices. */
-    GPU_indexbuf_init(&builder, GPUPrimType(prim_type.value_found), index_len, INT_MAX);
+    GPU_indexbuf_init(builder, GPUPrimType(prim_type.value_found), index_len, INT_MAX);
 
-    uint *buf = static_cast<uint *>(pybuffer.buf);
+    const uint *buf = static_cast<uint *>(pybuffer.buf);
     for (uint i = index_len; i--; buf++) {
-      GPU_indexbuf_add_generic_vert(&builder, *buf);
+      GPU_indexbuf_add_generic_vert(builder, *buf);
     }
 
     PyBuffer_Release(&pybuffer);
@@ -119,11 +119,11 @@ static PyObject *pygpu_IndexBuf__tp_new(PyTypeObject * /*type*/, PyObject *args,
     /* The `vertex_len` parameter is only used for asserts in the Debug build. */
     /* Not very useful in python since scripts are often tested in Release build. */
     /* Use `INT_MAX` instead of the actual number of vertices. */
-    GPU_indexbuf_init(&builder, GPUPrimType(prim_type.value_found), index_len, INT_MAX);
+    GPU_indexbuf_init(builder, GPUPrimType(prim_type.value_found), index_len, INT_MAX);
 
     if (verts_per_prim == 1) {
       for (uint i = 0; i < seq_len; i++) {
-        GPU_indexbuf_add_generic_vert(&builder, PyC_Long_AsU32(seq_items[i]));
+        GPU_indexbuf_add_generic_vert(builder, PyC_Long_AsU32(seq_items[i]));
       }
     }
     else {
@@ -148,7 +148,7 @@ static PyObject *pygpu_IndexBuf__tp_new(PyTypeObject * /*type*/, PyObject *args,
 
         if (ok) {
           for (uint j = 0; j < verts_per_prim; j++) {
-            GPU_indexbuf_add_generic_vert(&builder, values[j]);
+            GPU_indexbuf_add_generic_vert(builder, values[j]);
           }
         }
         Py_DECREF(seq_fast_item);
@@ -169,7 +169,7 @@ static PyObject *pygpu_IndexBuf__tp_new(PyTypeObject * /*type*/, PyObject *args,
     return nullptr;
   }
 
-  return BPyGPUIndexBuf_CreatePyObject(GPU_indexbuf_build(&builder));
+  return BPyGPUIndexBuf_CreatePyObject(GPU_indexbuf_build(builder));
 }
 
 static void pygpu_IndexBuf__tp_dealloc(BPyGPUIndexBuf *self)
@@ -251,12 +251,12 @@ PyTypeObject BPyGPUIndexBuf_Type = {
 /** \name Public API
  * \{ */
 
-PyObject *BPyGPUIndexBuf_CreatePyObject(gpu::IndexBuf *elem)
+PyObject *BPyGPUIndexBuf_CreatePyObject(gpu::IndexBuf &elem)
 {
   BPyGPUIndexBuf *self;
 
   self = PyObject_New(BPyGPUIndexBuf, &BPyGPUIndexBuf_Type);
-  self->elem = elem;
+  self->elem = &elem;
 
   return reinterpret_cast<PyObject *>(self);
 }

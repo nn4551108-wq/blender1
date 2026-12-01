@@ -42,10 +42,10 @@ struct BLI_Stack {
 #endif
 };
 
-static void *stack_get_last_elem(BLI_Stack *stack)
+static void *stack_get_last_elem(BLI_Stack &stack)
 {
-  return (static_cast<char *>((stack)->chunk_curr->data)) +
-         ((stack)->elem_size * (stack)->chunk_index);
+  return (static_cast<char *>((stack).chunk_curr->data)) +
+         ((stack).elem_size * (stack).chunk_index);
 }
 
 /**
@@ -68,35 +68,35 @@ static size_t stack_chunk_elem_max_calc(const size_t elem_size, size_t chunk_siz
   return chunk_size / elem_size;
 }
 
-BLI_Stack *BLI_stack_new_ex(const size_t elem_size,
+BLI_Stack &BLI_stack_new_ex(const size_t elem_size,
                             const char *description,
                             const size_t chunk_size)
 {
-  BLI_Stack *stack = MEM_new_zeroed<BLI_Stack>(description);
+  BLI_Stack &stack = *MEM_new_zeroed<BLI_Stack>(description);
 
-  stack->chunk_elem_max = stack_chunk_elem_max_calc(elem_size, chunk_size);
-  stack->elem_size = elem_size;
+  stack.chunk_elem_max = stack_chunk_elem_max_calc(elem_size, chunk_size);
+  stack.elem_size = elem_size;
   /* force init */
-  stack->chunk_index = stack->chunk_elem_max - 1;
+  stack.chunk_index = stack.chunk_elem_max - 1;
 
   return stack;
 }
 
-BLI_Stack *BLI_stack_new(const size_t elem_size, const char *description)
+BLI_Stack &BLI_stack_new(const size_t elem_size, const char *description)
 {
   return BLI_stack_new_ex(elem_size, description, CHUNK_SIZE_DEFAULT);
 }
 
-static void stack_free_chunks(StackChunk *data)
+static void stack_free_chunks(const StackChunk *data)
 {
   while (data) {
-    StackChunk *data_next = data->next;
+    const StackChunk *data_next = data->next;
     MEM_delete(data);
     data = data_next;
   }
 }
 
-void BLI_stack_free(BLI_Stack *stack)
+void BLI_stack_free(const BLI_Stack *stack)
 {
   stack_free_chunks(stack->chunk_curr);
   stack_free_chunks(stack->chunk_free);
@@ -129,7 +129,7 @@ void *BLI_stack_push_r(BLI_Stack *stack)
 #endif
 
   /* Return end of stack */
-  return stack_get_last_elem(stack);
+  return stack_get_last_elem(*stack);
 }
 
 void BLI_stack_push(BLI_Stack *stack, const void *src)
@@ -142,7 +142,7 @@ void BLI_stack_pop(BLI_Stack *stack, void *dst)
 {
   BLI_assert(BLI_stack_is_empty(stack) == false);
 
-  memcpy(dst, stack_get_last_elem(stack), stack->elem_size);
+  memcpy(dst, stack_get_last_elem(*stack), stack->elem_size);
 
   BLI_stack_discard(stack);
 }
@@ -173,7 +173,7 @@ void *BLI_stack_peek(BLI_Stack *stack)
 {
   BLI_assert(BLI_stack_is_empty(stack) == false);
 
-  return stack_get_last_elem(stack);
+  return stack_get_last_elem(*stack);
 }
 
 void BLI_stack_discard(BLI_Stack *stack)

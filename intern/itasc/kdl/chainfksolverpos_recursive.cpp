@@ -33,7 +33,7 @@ namespace KDL {
     {
     }
 
-    int ChainFkSolverPos_recursive::JntToCart(const JntArray& q_in, Frame& p_out, int segmentNr)
+    int ChainFkSolverPos_recursive::JntToCart(const JntArray& q_in, Frame& p_out, int segmentNr) const
     {
 		unsigned int segNr = (unsigned int)segmentNr;
         if(segmentNr<0)

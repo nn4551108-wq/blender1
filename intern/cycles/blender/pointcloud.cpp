@@ -471,7 +471,7 @@ void BlenderSync::sync_pointcloud(PointCloud *pointcloud, BObjectInfo &b_ob_info
 
 void BlenderSync::sync_pointcloud_motion(PointCloud &pointcloud,
                                          BObjectInfo &b_ob_info,
-                                         const int motion_step)
+                                         const int motion_step) const
 {
   /* Skip if nothing exported. */
   if (pointcloud.num_points() == 0) {

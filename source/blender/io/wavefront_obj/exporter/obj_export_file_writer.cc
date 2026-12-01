@@ -283,14 +283,14 @@ void OBJWriter::write_vertex_coords(FormatHandler &fh,
 {
   const int tot_count = obj_mesh_data.tot_vertices();
 
-  const Mesh *mesh = obj_mesh_data.get_mesh();
-  const StringRef name = mesh->active_color_attribute;
+  const Mesh &mesh = *obj_mesh_data.get_mesh();
+  const StringRef name = mesh.active_color_attribute;
 
   const float4x4 transform = obj_mesh_data.get_world_axes_transform();
   const Span<float3> positions = obj_mesh_data.get_mesh()->vert_positions();
 
   if (write_colors && !name.is_empty()) {
-    const bke::AttributeAccessor attributes = mesh->attributes();
+    const bke::AttributeAccessor attributes = mesh.attributes();
     const VArray<ColorGeometry4f> attribute = *attributes.lookup_or_default<ColorGeometry4f>(
         name, bke::AttrDomain::Point, {0.0f, 0.0f, 0.0f, 0.0f});
 
@@ -311,7 +311,7 @@ void OBJWriter::write_vertex_coords(FormatHandler &fh,
   }
 }
 
-void OBJWriter::write_uv_coords(FormatHandler &fh, OBJMesh &r_obj_mesh_data) const
+void OBJWriter::write_uv_coords(FormatHandler &fh, const OBJMesh &r_obj_mesh_data) const
 {
   const Span<float2> uv_coords = r_obj_mesh_data.get_uv_coords();
   obj_parallel_chunked_output(fh, uv_coords.size(), [&](FormatHandler &buf, int i) {
@@ -320,7 +320,7 @@ void OBJWriter::write_uv_coords(FormatHandler &fh, OBJMesh &r_obj_mesh_data) con
   });
 }
 
-void OBJWriter::write_normals(FormatHandler &fh, OBJMesh &obj_mesh_data)
+void OBJWriter::write_normals(FormatHandler &fh, const OBJMesh &obj_mesh_data) const
 {
   /* Poly normals should be calculated earlier via store_normal_coords_and_indices. */
   const Span<float3> normal_coords = obj_mesh_data.get_normal_coords();
@@ -779,7 +779,7 @@ Vector<int> MTLWriter::add_materials(const OBJMesh &mesh_to_export)
       mtl_indices[i] = mtlmat_index;
     }
     else {
-      mtlmaterials_.append(mtlmaterial_for_material(material));
+      mtlmaterials_.append(mtlmaterial_for_material(*material));
       mtl_indices[i] = mtlmaterials_.size() - 1;
       material_map_.add_new(material, mtl_indices[i]);
     }
@@ -787,7 +787,7 @@ Vector<int> MTLWriter::add_materials(const OBJMesh &mesh_to_export)
   return mtl_indices;
 }
 
-const char *MTLWriter::mtlmaterial_name(int index)
+const char *MTLWriter::mtlmaterial_name(int index) const
 {
   if (index < 0 || index >= mtlmaterials_.size()) {
     return nullptr;

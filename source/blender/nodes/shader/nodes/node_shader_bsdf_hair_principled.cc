@@ -182,21 +182,21 @@ static void node_shader_buts_principled_hair(ui::Layout &layout, bContext * /*C*
 /* Initialize custom properties. */
 static void node_shader_init_hair_principled(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderHairPrincipled *data = MEM_new<NodeShaderHairPrincipled>(__func__);
+  NodeShaderHairPrincipled &data = *MEM_new<NodeShaderHairPrincipled>(__func__);
 
-  data->model = SHD_PRINCIPLED_HAIR_CHIANG;
-  data->parametrization = SHD_PRINCIPLED_HAIR_REFLECTANCE;
+  data.model = SHD_PRINCIPLED_HAIR_CHIANG;
+  data.parametrization = SHD_PRINCIPLED_HAIR_REFLECTANCE;
 
-  node->storage = data;
+  node->storage = &data;
 }
 
 /* Triggers (in)visibility of some sockets when changing the parametrization or the model. */
 static void node_shader_update_hair_principled(bNodeTree *ntree, bNode *node)
 {
-  NodeShaderHairPrincipled *data = static_cast<NodeShaderHairPrincipled *>(node->storage);
+  const NodeShaderHairPrincipled &data = *static_cast<NodeShaderHairPrincipled *>(node->storage);
 
-  int parametrization = data->parametrization;
-  int model = data->model;
+  int parametrization = data.parametrization;
+  int model = data.model;
 
   for (bNodeSocket &sock : node->inputs) {
     if (STREQ(sock.name, "Color")) {
@@ -238,16 +238,21 @@ static void node_shader_update_hair_principled(bNodeTree *ntree, bNode *node)
   }
 }
 
-static int node_shader_gpu_hair_principled(GPUMaterial *mat,
-                                           bNode *node,
+static int node_shader_gpu_hair_principled(GPUMaterial &mat,
+                                           bNode &node,
                                            bNodeExecData * /*execdata*/,
                                            GPUNodeStack *in,
                                            GPUNodeStack *out)
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_DIFFUSE);
 
-  return GPU_stack_link(
-      mat, node, "node_bsdf_hair_principled", in, out, GPU_kernel_globals(), GPU_shading_data());
+  return GPU_stack_link(mat,
+                        &node,
+                        "node_bsdf_hair_principled",
+                        in,
+                        out,
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 }  // namespace nodes::node_shader_bsdf_hair_principled_cc
@@ -259,7 +264,7 @@ void register_node_type_sh_bsdf_hair_principled()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfHairPrincipled"_ustr, SH_NODE_BSDF_HAIR_PRINCIPLED);
+  sh_node_type_base(ntype, "ShaderNodeBsdfHairPrincipled"_ustr, SH_NODE_BSDF_HAIR_PRINCIPLED);
   ntype.ui_name = "Principled Hair BSDF";
   ntype.ui_description = "Physically-based, easy-to-use shader for rendering hair and fur";
   ntype.enum_name_legacy = "BSDF_HAIR_PRINCIPLED";

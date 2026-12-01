@@ -29,17 +29,17 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *md)
+static void init_data(ShaderFxData &md)
 {
-  GlowShaderFxData *gpfx = reinterpret_cast<GlowShaderFxData *>(md);
-  ARRAY_SET_ITEMS(gpfx->glow_color, 0.75f, 1.0f, 1.0f, 1.0f);
-  ARRAY_SET_ITEMS(gpfx->select_color, 0.0f, 0.0f, 0.0f);
-  copy_v2_fl(gpfx->blur, 50.0f);
-  gpfx->threshold = 0.1f;
-  gpfx->samples = 8;
+  GlowShaderFxData &gpfx = reinterpret_cast<GlowShaderFxData &>(md);
+  ARRAY_SET_ITEMS(gpfx.glow_color, 0.75f, 1.0f, 1.0f, 1.0f);
+  ARRAY_SET_ITEMS(gpfx.select_color, 0.0f, 0.0f, 0.0f);
+  copy_v2_fl(gpfx.blur, 50.0f);
+  gpfx.threshold = 0.1f;
+  gpfx.samples = 8;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
@@ -48,44 +48,44 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
-  int mode = RNA_enum_get(ptr, "mode");
+  int mode = RNA_enum_get(&ptr, "mode");
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (mode == eShaderFxGlowMode_Color) {
-    layout.prop(ptr, "select_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "select_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  layout.prop(ptr, "glow_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "glow_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.separator();
 
-  layout.prop(ptr, "blend_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "opacity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "samples", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_glow_under", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "blend_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "opacity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "samples", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_glow_under", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   shaderfx_panel_register(region_type, eShaderFxType_Glow, panel_draw);
 }
 
-static void foreach_working_space_color(ShaderFxData *fx,
+static void foreach_working_space_color(ShaderFxData &fx,
                                         const IDTypeForeachColorFunctionCallback &fn)
 {
-  GlowShaderFxData *gpfx = reinterpret_cast<GlowShaderFxData *>(fx);
-  fn.single(gpfx->glow_color);
-  fn.single(gpfx->select_color);
+  GlowShaderFxData &gpfx = reinterpret_cast<GlowShaderFxData &>(fx);
+  fn.single(gpfx.glow_color);
+  fn.single(gpfx.select_color);
 }
 
 ShaderFxTypeInfo shaderfx_Type_Glow = {

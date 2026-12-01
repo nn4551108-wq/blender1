@@ -39,17 +39,17 @@ struct TracksMap {
   SpinLock spin_lock;
 };
 
-TracksMap *tracks_map_new(const char *object_name, int num_tracks);
-int tracks_map_get_size(TracksMap *map);
-void tracks_map_insert(TracksMap *map, MovieTrackingTrack *track);
-void tracks_map_free(TracksMap *map);
-void tracks_map_merge(TracksMap *map, MovieTracking *tracking);
+TracksMap &tracks_map_new(const char *object_name, int num_tracks);
+int tracks_map_get_size(const TracksMap &map);
+void tracks_map_insert(TracksMap &map, MovieTrackingTrack *track);
+void tracks_map_free(TracksMap &map);
+void tracks_map_merge(TracksMap &map, MovieTracking &tracking);
 
 /*********************** Space transformation functions *************************/
 
 void tracking_get_search_origin_frame_pixel(int frame_width,
                                             int frame_height,
-                                            const MovieTrackingMarker *marker,
+                                            const MovieTrackingMarker &marker,
                                             float frame_pixel[2]);
 
 /**
@@ -60,7 +60,7 @@ void tracking_get_search_origin_frame_pixel(int frame_width,
  */
 void tracking_get_marker_coords_for_tracking(int frame_width,
                                              int frame_height,
-                                             const MovieTrackingMarker *marker,
+                                             const MovieTrackingMarker &marker,
                                              double search_pixel_x[5],
                                              double search_pixel_y[5]);
 
@@ -69,7 +69,7 @@ void tracking_get_marker_coords_for_tracking(int frame_width,
  */
 void tracking_set_marker_coords_from_tracking(int frame_width,
                                               int frame_height,
-                                              MovieTrackingMarker *marker,
+                                              MovieTrackingMarker &marker,
                                               const double search_pixel_x[5],
                                               const double search_pixel_y[5]);
 
@@ -104,8 +104,8 @@ void tracking_principal_point_pixel_to_normalized(const float principal_point_pi
  * If there's already a marker at the frame where disabled one is expected to be placed,
  * nothing will happen if overwrite is false.
  */
-void tracking_marker_insert_disabled(MovieTrackingTrack *track,
-                                     const MovieTrackingMarker *ref_marker,
+void tracking_marker_insert_disabled(MovieTrackingTrack &track,
+                                     const MovieTrackingMarker &ref_marker,
                                      bool before,
                                      bool overwrite);
 
@@ -113,26 +113,26 @@ void tracking_marker_insert_disabled(MovieTrackingTrack *track,
  * Fill in Libmv C-API camera intrinsics options from tracking structure.
  */
 void tracking_cameraIntrinsicsOptionsFromTracking(
-    MovieTracking *tracking,
+    const MovieTracking &tracking,
     int calibration_width,
     int calibration_height,
-    libmv_CameraIntrinsicsOptions *camera_intrinsics_options);
+    libmv_CameraIntrinsicsOptions &camera_intrinsics_options);
 
 void tracking_trackingCameraFromIntrinsicsOptions(
-    MovieTracking *tracking, const libmv_CameraIntrinsicsOptions *camera_intrinsics_options);
+    MovieTracking &tracking, const libmv_CameraIntrinsicsOptions &camera_intrinsics_options);
 
 /**
  * Fill in libmv tracker options structure with settings need to be used to perform track.
  */
-void tracking_configure_tracker(const MovieTrackingTrack *track,
+void tracking_configure_tracker(const MovieTrackingTrack &track,
                                 float *mask,
                                 bool is_backwards,
-                                libmv_TrackRegionOptions *options);
+                                libmv_TrackRegionOptions &options);
 
 /**
  * Get previous keyframed marker.
  */
-MovieTrackingMarker *tracking_get_keyframed_marker(MovieTrackingTrack *track,
+MovieTrackingMarker *tracking_get_keyframed_marker(MovieTrackingTrack &track,
                                                    int current_frame,
                                                    bool backwards);
 
@@ -145,7 +145,7 @@ float *tracking_track_get_mask_for_region(const int frame_width,
                                           const int frame_height,
                                           const float region_min[2],
                                           const float region_max[2],
-                                          const MovieTrackingTrack *track);
+                                          const MovieTrackingTrack &track);
 
 /*********************** Frame Accessor *************************/
 
@@ -171,10 +171,10 @@ struct TrackingImageAccessor {
  * \note Both clips and tracks arrays are copied into the image accessor. It means that the caller
  * is allowed to pass temporary arrays which are only valid during initialization.
  */
-TrackingImageAccessor *tracking_image_accessor_new(MovieClip *clips[MAX_ACCESSOR_CLIP],
+TrackingImageAccessor &tracking_image_accessor_new(MovieClip *clips[MAX_ACCESSOR_CLIP],
                                                    int num_clips,
                                                    MovieTrackingTrack **tracks,
                                                    int num_tracks);
-void tracking_image_accessor_destroy(TrackingImageAccessor *accessor);
+void tracking_image_accessor_destroy(TrackingImageAccessor &accessor);
 
 }  // namespace blender

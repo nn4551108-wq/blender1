@@ -20,8 +20,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Float>("Thickness"_ustr).hide_value();
 }
 
-static int node_shader_gpu_output_material(GPUMaterial *mat,
-                                           bNode * /*node*/,
+static int node_shader_gpu_output_material(GPUMaterial &mat,
+                                           bNode & /*node*/,
                                            bNodeExecData * /*execdata*/,
                                            GPUNodeStack *in,
                                            GPUNodeStack * /*out*/)
@@ -44,8 +44,8 @@ static int node_shader_gpu_output_material(GPUMaterial *mat,
     GPU_link(mat,
              "node_output_material_thickness",
              in[3].link,
-             GPU_kernel_globals(),
-             GPU_shading_data(),
+             &GPU_kernel_globals(),
+             &GPU_shading_data(),
              &outlink_thickness);
     GPU_material_output_thickness(mat, outlink_thickness);
   }
@@ -89,7 +89,7 @@ void register_node_type_sh_output_material()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeOutputMaterial"_ustr, SH_NODE_OUTPUT_MATERIAL);
+  sh_node_type_base(ntype, "ShaderNodeOutputMaterial"_ustr, SH_NODE_OUTPUT_MATERIAL);
   ntype.ui_name = "Material Output";
   ntype.ui_description = "Output surface material information for use in rendering";
   ntype.enum_name_legacy = "OUTPUT_MATERIAL";

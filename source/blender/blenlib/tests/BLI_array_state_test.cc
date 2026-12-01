@@ -31,7 +31,7 @@ TEST(array_state, WithSharing)
   data[0] = 0;
   data[1] = 10;
   data[2] = 20;
-  ImplicitSharingPtr sharing_info{implicit_sharing::info_for_mem_free(data)};
+  ImplicitSharingPtr sharing_info{&implicit_sharing::info_for_mem_free(data)};
 
   ArrayState<int> state{VArray<int>::from_span({data, 3}), sharing_info.get()};
   EXPECT_FALSE(state.is_empty());
@@ -46,13 +46,13 @@ TEST(array_state, DifferentSharingInfoButSameData)
   data1[0] = 0;
   data1[1] = 10;
   data1[2] = 20;
-  ImplicitSharingPtr sharing_info1{implicit_sharing::info_for_mem_free(data1)};
+  ImplicitSharingPtr sharing_info1{&implicit_sharing::info_for_mem_free(data1)};
 
   int *data2 = MEM_new_array_zeroed<int>(3, __func__);
   data2[0] = 0;
   data2[1] = 10;
   data2[2] = 20;
-  ImplicitSharingPtr sharing_info2{implicit_sharing::info_for_mem_free(data2)};
+  ImplicitSharingPtr sharing_info2{&implicit_sharing::info_for_mem_free(data2)};
 
   ArrayState<int> state{VArray<int>::from_span({data1, 3}), sharing_info1.get()};
   EXPECT_TRUE(state.same_as(VArray<int>::from_span({data2, 3}), sharing_info2.get()));

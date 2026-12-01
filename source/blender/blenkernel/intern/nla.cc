@@ -58,7 +58,7 @@ static CLG_LogRef LOG = {"anim.nla"};
  *
  * The active strip may or may not be on the active track.
  */
-static void nla_tweakmode_find_active(ListBaseT<NlaTrack> *nla_tracks,
+static void nla_tweakmode_find_active(ListBaseT<NlaTrack> &nla_tracks,
                                       NlaTrack **r_track_of_active_strip,
                                       NlaStrip **r_active_strip);
 
@@ -147,7 +147,7 @@ void BKE_nla_tracks_free(ListBaseT<NlaTrack> *tracks, bool do_id_user)
 /* Copying ------------------------------------------- */
 
 NlaStrip *BKE_nlastrip_copy(Main *bmain,
-                            NlaStrip *strip,
+                            const NlaStrip *strip,
                             const bool use_same_action,
                             const int flag)
 {
@@ -189,7 +189,7 @@ NlaStrip *BKE_nlastrip_copy(Main *bmain,
   /* make a copy of all the child-strips, one at a time */
   strip_d->strips.clear_no_delete();
 
-  for (NlaStrip &cs : strip->strips) {
+  for (const NlaStrip &cs : strip->strips) {
     cs_d = BKE_nlastrip_copy(bmain, &cs, use_same_action, flag);
     BLI_addtail(&strip_d->strips, cs_d);
   }
@@ -199,7 +199,7 @@ NlaStrip *BKE_nlastrip_copy(Main *bmain,
 }
 
 NlaTrack *BKE_nlatrack_copy(Main *bmain,
-                            NlaTrack *nlt,
+                            const NlaTrack *nlt,
                             const bool use_same_actions,
                             const int flag)
 {
@@ -218,7 +218,7 @@ NlaTrack *BKE_nlatrack_copy(Main *bmain,
   /* make a copy of all the strips, one at a time */
   nlt_d->strips.clear_no_delete();
 
-  for (NlaStrip &strip : nlt->strips) {
+  for (const NlaStrip &strip : nlt->strips) {
     strip_d = BKE_nlastrip_copy(bmain, &strip, use_same_actions, flag);
     BLI_addtail(&nlt_d->strips, strip_d);
   }
@@ -243,7 +243,7 @@ void BKE_nla_tracks_copy(Main *bmain,
   dst->clear_no_delete();
 
   /* copy each NLA-track, one at a time */
-  for (NlaTrack &nlt : *src) {
+  for (const NlaTrack &nlt : *src) {
     /* make a copy, and add the copy to the destination list */
     /* XXX: we need to fix this sometime. */
     nlt_d = BKE_nlatrack_copy(bmain, &nlt, true, flag);
@@ -256,14 +256,14 @@ void BKE_nla_tracks_copy(Main *bmain,
  * index from `strips_dest`.
  */
 static NlaStrip *find_active_strip_from_listbase(const NlaStrip *active_strip,
-                                                 const ListBaseT<NlaStrip> *strips_source,
-                                                 const ListBaseT<NlaStrip> *strips_dest)
+                                                 const ListBaseT<NlaStrip> &strips_source,
+                                                 const ListBaseT<NlaStrip> &strips_dest)
 {
-  BLI_assert_msg(strips_source->count() == strips_dest->count(),
+  BLI_assert_msg(strips_source.count() == strips_dest.count(),
                  "Expecting the same number of source and destination strips");
 
-  NlaStrip *strip_dest = strips_dest->first();
-  for (const NlaStrip &strip_source : *strips_source) {
+  NlaStrip *strip_dest = strips_dest.first();
+  for (const NlaStrip &strip_source : strips_source) {
     if (strip_dest == nullptr) {
       /* The tracks are assumed to have an equal number of strips, but this is
        * not the case. Not sure when this might happen, but it's better to not
@@ -280,7 +280,7 @@ static NlaStrip *find_active_strip_from_listbase(const NlaStrip *active_strip,
                    "Expecting topology of source and destination strips to be equal");
     if (src_is_meta && dst_is_meta) {
       NlaStrip *found_in_meta = find_active_strip_from_listbase(
-          active_strip, &strip_source.strips, &strip_dest->strips);
+          active_strip, strip_source.strips, strip_dest->strips);
       if (found_in_meta != nullptr) {
         return found_in_meta;
       }
@@ -295,38 +295,38 @@ static NlaStrip *find_active_strip_from_listbase(const NlaStrip *active_strip,
 /* Set adt_dest->actstrip to the strip with the same index as
  * adt_source->actstrip. Note that this always sets `adt_dest->actstrip`; sets
  * to nullptr when `adt_source->actstrip` cannot be found. */
-static void update_active_strip(AnimData *adt_dest,
-                                NlaTrack *track_dest,
-                                const AnimData *adt_source,
-                                const NlaTrack *track_source)
+static void update_active_strip(AnimData &adt_dest,
+                                NlaTrack &track_dest,
+                                const AnimData &adt_source,
+                                const NlaTrack &track_source)
 {
-  BLI_assert(track_source->strips.count() == track_dest->strips.count());
+  BLI_assert(track_source.strips.count() == track_dest.strips.count());
 
   NlaStrip *active_strip = find_active_strip_from_listbase(
-      adt_source->actstrip, &track_source->strips, &track_dest->strips);
-  adt_dest->actstrip = active_strip;
+      adt_source.actstrip, track_source.strips, track_dest.strips);
+  adt_dest.actstrip = active_strip;
 }
 
 /* Set adt_dest->act_track to the track with the same index as adt_source->act_track. */
-static void update_active_track(AnimData *adt_dest, const AnimData *adt_source)
+static void update_active_track(AnimData &adt_dest, const AnimData &adt_source)
 {
-  adt_dest->act_track = nullptr;
-  adt_dest->actstrip = nullptr;
-  if (adt_source->act_track == nullptr && adt_source->actstrip == nullptr) {
+  adt_dest.act_track = nullptr;
+  adt_dest.actstrip = nullptr;
+  if (adt_source.act_track == nullptr && adt_source.actstrip == nullptr) {
     return;
   }
 
-  BLI_assert(adt_source->nla_tracks.count() == adt_dest->nla_tracks.count());
+  BLI_assert(adt_source.nla_tracks.count() == adt_dest.nla_tracks.count());
 
-  NlaTrack *track_dest = adt_dest->nla_tracks.first();
-  for (NlaTrack &track_source : adt_source->nla_tracks) {
-    if (&track_source == adt_source->act_track) {
-      adt_dest->act_track = track_dest;
+  NlaTrack *track_dest = adt_dest.nla_tracks.first();
+  for (const NlaTrack &track_source : adt_source.nla_tracks) {
+    if (&track_source == adt_source.act_track) {
+      adt_dest.act_track = track_dest;
     }
 
     /* Only search for the active strip if it hasn't been found yet. */
-    if (adt_dest->actstrip == nullptr && adt_source->actstrip != nullptr) {
-      update_active_strip(adt_dest, track_dest, adt_source, &track_source);
+    if (adt_dest.actstrip == nullptr && adt_source.actstrip != nullptr) {
+      update_active_strip(adt_dest, *track_dest, adt_source, track_source);
     }
 
     track_dest = track_dest->next;
@@ -334,8 +334,8 @@ static void update_active_track(AnimData *adt_dest, const AnimData *adt_source)
 
 #ifndef NDEBUG
   {
-    const bool source_has_actstrip = adt_source->actstrip != nullptr;
-    const bool dest_has_actstrip = adt_dest->actstrip != nullptr;
+    const bool source_has_actstrip = adt_source.actstrip != nullptr;
+    const bool dest_has_actstrip = adt_dest.actstrip != nullptr;
     BLI_assert_msg(source_has_actstrip == dest_has_actstrip,
                    "Active strip did not copy correctly");
   }
@@ -343,33 +343,33 @@ static void update_active_track(AnimData *adt_dest, const AnimData *adt_source)
 }
 
 void BKE_nla_tracks_copy_from_adt(Main *bmain,
-                                  AnimData *adt_dest,
-                                  const AnimData *adt_source,
+                                  AnimData &adt_dest,
+                                  const AnimData &adt_source,
                                   const int flag)
 {
-  adt_dest->act_track = nullptr;
-  adt_dest->actstrip = nullptr;
+  adt_dest.act_track = nullptr;
+  adt_dest.actstrip = nullptr;
 
-  BKE_nla_tracks_copy(bmain, &adt_dest->nla_tracks, &adt_source->nla_tracks, flag);
+  BKE_nla_tracks_copy(bmain, &adt_dest.nla_tracks, &adt_source.nla_tracks, flag);
   update_active_track(adt_dest, adt_source);
 }
 
 /* Adding ------------------------------------------- */
 
-NlaTrack *BKE_nlatrack_new()
+NlaTrack &BKE_nlatrack_new()
 {
   /* allocate new track */
-  NlaTrack *nlt = MEM_new<NlaTrack>("NlaTrack");
+  NlaTrack &nlt = *MEM_new<NlaTrack>("NlaTrack");
 
   /* set settings requiring the track to not be part of the stack yet */
-  nlt->flag = NLATRACK_SELECTED | NLATRACK_OVERRIDELIBRARY_LOCAL;
+  nlt.flag = NLATRACK_SELECTED | NLATRACK_OVERRIDELIBRARY_LOCAL;
 
   return nlt;
 }
 
 void BKE_nlatrack_insert_before(ListBaseT<NlaTrack> *nla_tracks,
                                 NlaTrack *next,
-                                NlaTrack *new_track,
+                                NlaTrack &new_track,
                                 bool is_liboverride)
 {
 
@@ -377,23 +377,23 @@ void BKE_nlatrack_insert_before(ListBaseT<NlaTrack> *nla_tracks,
     /* Currently, all library override tracks are assumed to be grouped together at the start of
      * the list. Non overridden must be placed after last library track. */
     if (next != nullptr && (next->flag & NLATRACK_OVERRIDELIBRARY_LOCAL) == 0) {
-      BKE_nlatrack_insert_after(nla_tracks, next, new_track, is_liboverride);
+      BKE_nlatrack_insert_after(nla_tracks, next, &new_track, is_liboverride);
       return;
     }
   }
 
-  BLI_insertlinkbefore(nla_tracks, next, new_track);
-  new_track->index = BLI_findindex(nla_tracks, new_track);
+  BLI_insertlinkbefore(nla_tracks, next, &new_track);
+  new_track.index = BLI_findindex(nla_tracks, &new_track);
 
   /* Must have unique name, but we need to seed this. */
-  STRNCPY_UTF8(new_track->name, "NlaTrack");
+  STRNCPY_UTF8(new_track.name, "NlaTrack");
 
   BLI_uniquename(nla_tracks,
-                 new_track,
+                 &new_track,
                  DATA_("NlaTrack"),
                  '.',
                  offsetof(NlaTrack, name),
-                 sizeof(new_track->name));
+                 sizeof(new_track.name));
 }
 
 void BKE_nlatrack_insert_after(ListBaseT<NlaTrack> *nla_tracks,
@@ -437,50 +437,50 @@ void BKE_nlatrack_insert_after(ListBaseT<NlaTrack> *nla_tracks,
                  sizeof(new_track->name));
 }
 
-NlaTrack *BKE_nlatrack_new_before(ListBaseT<NlaTrack> *nla_tracks,
+NlaTrack &BKE_nlatrack_new_before(ListBaseT<NlaTrack> *nla_tracks,
                                   NlaTrack *next,
                                   bool is_liboverride)
 {
-  NlaTrack *new_track = BKE_nlatrack_new();
+  NlaTrack &new_track = BKE_nlatrack_new();
 
   BKE_nlatrack_insert_before(nla_tracks, next, new_track, is_liboverride);
 
   return new_track;
 }
 
-NlaTrack *BKE_nlatrack_new_after(ListBaseT<NlaTrack> *nla_tracks,
+NlaTrack &BKE_nlatrack_new_after(ListBaseT<NlaTrack> *nla_tracks,
                                  NlaTrack *prev,
                                  bool is_liboverride)
 {
-  NlaTrack *new_track = BKE_nlatrack_new();
+  NlaTrack &new_track = BKE_nlatrack_new();
 
-  BKE_nlatrack_insert_after(nla_tracks, prev, new_track, is_liboverride);
+  BKE_nlatrack_insert_after(nla_tracks, prev, &new_track, is_liboverride);
 
   return new_track;
 }
 
-NlaTrack *BKE_nlatrack_new_head(ListBaseT<NlaTrack> *nla_tracks, bool is_liboverride)
+NlaTrack &BKE_nlatrack_new_head(ListBaseT<NlaTrack> &nla_tracks, bool is_liboverride)
 {
-  return BKE_nlatrack_new_before(nla_tracks, nla_tracks->first(), is_liboverride);
+  return BKE_nlatrack_new_before(&nla_tracks, nla_tracks.first(), is_liboverride);
 }
 
-NlaTrack *BKE_nlatrack_new_tail(ListBaseT<NlaTrack> *nla_tracks, const bool is_liboverride)
+NlaTrack &BKE_nlatrack_new_tail(ListBaseT<NlaTrack> &nla_tracks, const bool is_liboverride)
 {
-  return BKE_nlatrack_new_after(nla_tracks, nla_tracks->last(), is_liboverride);
+  return BKE_nlatrack_new_after(&nla_tracks, nla_tracks.last(), is_liboverride);
 }
 
-float BKE_nla_clip_length_get_nonzero(const NlaStrip *strip)
+float BKE_nla_clip_length_get_nonzero(const NlaStrip &strip)
 {
-  if (strip->actend <= strip->actstart) {
+  if (strip.actend <= strip.actstart) {
     return 1.0f;
   }
-  return strip->actend - strip->actstart;
+  return strip.actend - strip.actstart;
 }
 
-void BKE_nla_clip_length_ensure_nonzero(const float *actstart, float *r_actend)
+void BKE_nla_clip_length_ensure_nonzero(const float &actstart, float &r_actend)
 {
-  if (*r_actend <= *actstart) {
-    *r_actend = *actstart + 1.0f;
+  if (r_actend <= actstart) {
+    r_actend = actstart + 1.0f;
   }
 }
 
@@ -536,14 +536,14 @@ static NlaStrip *nlastrip_new(bAction *act, ID &animated_id)
  * Same as #BKE_nlastrip_recalculate_bounds_sync_action() except that it doesn't
  * take any previous values into account.
  */
-static void nlastrip_set_initial_length(NlaStrip *strip)
+static void nlastrip_set_initial_length(NlaStrip &strip)
 {
-  const float2 frame_range = strip->act->wrap().get_frame_range_of_slot(strip->action_slot_handle);
-  strip->actstart = frame_range[0];
-  strip->actend = frame_range[1];
-  BKE_nla_clip_length_ensure_nonzero(&strip->actstart, &strip->actend);
-  strip->start = strip->actstart;
-  strip->end = strip->actend;
+  const float2 frame_range = strip.act->wrap().get_frame_range_of_slot(strip.action_slot_handle);
+  strip.actstart = frame_range[0];
+  strip.actend = frame_range[1];
+  BKE_nla_clip_length_ensure_nonzero(strip.actstart, strip.actend);
+  strip.start = strip.actstart;
+  strip.end = strip.actend;
 }
 
 NlaStrip *BKE_nlastrip_new(bAction *act, ID &animated_id)
@@ -552,7 +552,7 @@ NlaStrip *BKE_nlastrip_new(bAction *act, ID &animated_id)
   if (!strip) {
     return nullptr;
   }
-  nlastrip_set_initial_length(strip);
+  nlastrip_set_initial_length(*strip);
   return strip;
 }
 
@@ -582,7 +582,7 @@ NlaStrip *BKE_nlastrip_new_for_slot(bAction *act,
       return nullptr;
   }
 
-  nlastrip_set_initial_length(strip);
+  nlastrip_set_initial_length(*strip);
   return strip;
 }
 
@@ -608,7 +608,7 @@ NlaStrip *BKE_nlastack_add_strip(const OwnedAnimData owned_adt, const bool is_li
     /* trying to add to the last track failed (no track or no space),
      * so add a new track to the stack, and add to that...
      */
-    nlt = BKE_nlatrack_new_tail(&adt->nla_tracks, is_liboverride);
+    nlt = &BKE_nlatrack_new_tail(adt->nla_tracks, is_liboverride);
     BKE_nlatrack_set_active(&adt->nla_tracks, nlt);
     BKE_nlatrack_add_strip(nlt, strip, is_liboverride);
     STRNCPY_UTF8(nlt->name, adt->action->id.name + 2);
@@ -621,9 +621,9 @@ NlaStrip *BKE_nlastack_add_strip(const OwnedAnimData owned_adt, const bool is_li
   return strip;
 }
 
-NlaStrip *BKE_nla_add_soundstrip(Main *bmain, Scene *scene, Speaker *speaker)
+NlaStrip &BKE_nla_add_soundstrip(Main *bmain, Scene *scene, Speaker *speaker)
 {
-  NlaStrip *strip = MEM_new<NlaStrip>("NlaSoundStrip");
+  NlaStrip &strip = *MEM_new<NlaStrip>("NlaSoundStrip");
 
 /* if speaker has a sound, set the strip length to the length of the sound,
  * otherwise default to length of 10 frames
@@ -631,42 +631,42 @@ NlaStrip *BKE_nla_add_soundstrip(Main *bmain, Scene *scene, Speaker *speaker)
 #ifdef WITH_AUDASPACE
   if (speaker->sound) {
     SoundInfo info;
-    if (BKE_sound_info_get(bmain, speaker->sound, &info)) {
-      strip->end = float(ceil(double(info.length) * scene->frames_per_second()));
+    if (BKE_sound_info_get(bmain, *speaker->sound, info)) {
+      strip.end = float(ceil(double(info.length) * scene->frames_per_second()));
     }
   }
   else
 #endif
   {
-    strip->end = 10.0f;
+    strip.end = 10.0f;
     /* quiet compiler warnings */
     UNUSED_VARS(bmain, scene, speaker);
   }
 
   /* general settings */
-  strip->type = NLASTRIP_TYPE_SOUND;
+  strip.type = NLASTRIP_TYPE_SOUND;
 
-  strip->flag = NLASTRIP_FLAG_SELECT;
-  strip->extendmode = NLASTRIP_EXTEND_NOTHING; /* nothing to extend... */
+  strip.flag = NLASTRIP_FLAG_SELECT;
+  strip.extendmode = NLASTRIP_EXTEND_NOTHING; /* nothing to extend... */
 
   /* strip should be referenced as-is */
-  strip->scale = 1.0f;
-  strip->repeat = 1.0f;
+  strip.scale = 1.0f;
+  strip.repeat = 1.0f;
 
   /* return this strip */
   return strip;
 }
 
-void BKE_nla_strip_foreach_id(NlaStrip *strip, LibraryForeachIDData *data)
+void BKE_nla_strip_foreach_id(NlaStrip &strip, LibraryForeachIDData *data)
 {
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, strip->act, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, strip.act, IDWALK_CB_USER);
 
-  for (FCurve &fcu : strip->fcurves) {
-    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_fcurve_foreach_id(&fcu, data));
+  for (FCurve &fcu : strip.fcurves) {
+    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_fcurve_foreach_id(fcu, data));
   }
 
-  for (NlaStrip &substrip : strip->strips) {
-    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_nla_strip_foreach_id(&substrip, data));
+  for (NlaStrip &substrip : strip.strips) {
+    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_nla_strip_foreach_id(substrip, data));
   }
 }
 
@@ -701,100 +701,100 @@ bool BKE_nlatrack_is_enabled(const AnimData &adt, const NlaTrack &nlt)
 /* non clipped mapping for strip-time <-> global time (for Action-Clips)
  * invert = convert action-strip time to global time
  */
-static float nlastrip_get_frame_actionclip(NlaStrip *strip, float cframe, short mode)
+static float nlastrip_get_frame_actionclip(NlaStrip &strip, float cframe, short mode)
 {
   float scale;
   // float repeat; // UNUSED
 
   /* get number of repeats */
-  if (IS_EQF(strip->repeat, 0.0f)) {
-    strip->repeat = 1.0f;
+  if (IS_EQF(strip.repeat, 0.0f)) {
+    strip.repeat = 1.0f;
   }
   // repeat = strip->repeat; /* UNUSED */
 
   /* scaling */
-  if (IS_EQF(strip->scale, 0.0f)) {
-    strip->scale = 1.0f;
+  if (IS_EQF(strip.scale, 0.0f)) {
+    strip.scale = 1.0f;
   }
 
   /* Scale must be positive - we've got a special flag for reversing. */
-  scale = fabsf(strip->scale);
+  scale = fabsf(strip.scale);
 
   /* length of referenced action */
   const float actlength = BKE_nla_clip_length_get_nonzero(strip);
 
   /* reversed = play strip backwards */
-  if (strip->flag & NLASTRIP_FLAG_REVERSE) {
+  if (strip.flag & NLASTRIP_FLAG_REVERSE) {
     /* FIXME: this won't work right with Graph Editor? */
     if (mode == NLATIME_CONVERT_MAP) {
-      return strip->end - scale * (cframe - strip->actstart);
+      return strip.end - scale * (cframe - strip.actstart);
     }
     if (mode == NLATIME_CONVERT_UNMAP) {
-      return (strip->end + (strip->actstart * scale - cframe)) / scale;
+      return (strip.end + (strip.actstart * scale - cframe)) / scale;
     }
     /* if (mode == NLATIME_CONVERT_EVAL) */
-    if (IS_EQF(float(cframe), strip->end) && IS_EQF(strip->repeat, floorf(strip->repeat))) {
+    if (IS_EQF(float(cframe), strip.end) && IS_EQF(strip.repeat, floorf(strip.repeat))) {
       /* This case prevents the motion snapping back to the first frame at the end of the strip
        * by catching the case where repeats is a whole number, which means that the end of the
        * strip could also be interpreted as the end of the start of a repeat. */
-      return strip->actstart;
+      return strip.actstart;
     }
 
     /* - The `fmod(..., actlength * scale)` is needed to get the repeats working.
      * - The `/ scale` is needed to ensure that scaling influences the timing within the repeat.
      */
-    return strip->actend - fmodf(cframe - strip->start, actlength * scale) / scale;
+    return strip.actend - fmodf(cframe - strip.start, actlength * scale) / scale;
   }
 
   if (mode == NLATIME_CONVERT_MAP) {
-    return strip->start + scale * (cframe - strip->actstart);
+    return strip.start + scale * (cframe - strip.actstart);
   }
   if (mode == NLATIME_CONVERT_UNMAP) {
-    return strip->actstart + (cframe - strip->start) / scale;
+    return strip.actstart + (cframe - strip.start) / scale;
   }
   /* if (mode == NLATIME_CONVERT_EVAL) */
-  if (IS_EQF(cframe, strip->end) && IS_EQF(strip->repeat, floorf(strip->repeat))) {
+  if (IS_EQF(cframe, strip.end) && IS_EQF(strip.repeat, floorf(strip.repeat))) {
     /* This case prevents the motion snapping back to the first frame at the end of the strip
      * by catching the case where repeats is a whole number, which means that the end of the
      * strip could also be interpreted as the end of the start of a repeat. */
-    return strip->actend;
+    return strip.actend;
   }
 
   /* - The `fmod(..., actlength * scale)` is needed to get the repeats working.
    * - The `/ scale` is needed to ensure that scaling influences the timing within the repeat.
    */
-  return strip->actstart + fmodf(cframe - strip->start, actlength * scale) / scale;
+  return strip.actstart + fmodf(cframe - strip.start, actlength * scale) / scale;
 }
 
 /* non clipped mapping for strip-time <-> global time (for Transitions)
  * invert = convert action-strip time to global time
  */
-static float nlastrip_get_frame_transition(NlaStrip *strip, float cframe, short mode)
+static float nlastrip_get_frame_transition(const NlaStrip &strip, float cframe, short mode)
 {
   float length;
 
   /* length of strip */
-  length = strip->end - strip->start;
+  length = strip.end - strip.start;
 
   /* reversed = play strip backwards */
-  if (strip->flag & NLASTRIP_FLAG_REVERSE) {
+  if (strip.flag & NLASTRIP_FLAG_REVERSE) {
     if (mode == NLATIME_CONVERT_MAP) {
-      return strip->end - (length * cframe);
+      return strip.end - (length * cframe);
     }
 
-    return (strip->end - cframe) / length;
+    return (strip.end - cframe) / length;
   }
 
   if (mode == NLATIME_CONVERT_MAP) {
-    return (length * cframe) + strip->start;
+    return (length * cframe) + strip.start;
   }
 
-  return (cframe - strip->start) / length;
+  return (cframe - strip.start) / length;
 }
 
-float nlastrip_get_frame(NlaStrip *strip, float cframe, short mode)
+float nlastrip_get_frame(NlaStrip &strip, float cframe, short mode)
 {
-  switch (strip->type) {
+  switch (strip.type) {
     case NLASTRIP_TYPE_META:       /* Meta - for now, does the same as transition
                                     * (is really just an empty container). */
     case NLASTRIP_TYPE_TRANSITION: /* transition */
@@ -845,7 +845,7 @@ float BKE_nla_tweakedit_remap(AnimData *adt, const float cframe, const eNlaTime_
   }
 
   /* perform the correction now... */
-  return nlastrip_get_frame(strip, cframe, mode);
+  return nlastrip_get_frame(*strip, cframe, mode);
 }
 
 /* *************************************************** */
@@ -854,7 +854,7 @@ float BKE_nla_tweakedit_remap(AnimData *adt, const float cframe, const eNlaTime_
 /* List of Strips ------------------------------------ */
 /* (these functions are used for NLA-Tracks and also for nested/meta-strips) */
 
-bool BKE_nlastrips_has_space(ListBaseT<NlaStrip> *strips, float start, float end)
+bool BKE_nlastrips_has_space(const ListBaseT<NlaStrip> *strips, float start, float end)
 {
   /* sanity checks */
   if ((strips == nullptr) || IS_EQF(start, end)) {
@@ -866,7 +866,7 @@ bool BKE_nlastrips_has_space(ListBaseT<NlaStrip> *strips, float start, float end
   }
 
   /* loop over NLA strips checking for any overlaps with this area... */
-  for (NlaStrip &strip : *strips) {
+  for (const NlaStrip &strip : *strips) {
     /* if start frame of strip is past the target end-frame, that means that
      * we've gone past the window we need to check for, so things are fine
      */
@@ -1306,7 +1306,7 @@ void BKE_nlatrack_set_active(ListBaseT<NlaTrack> *tracks, NlaTrack *nlt_a)
   }
 }
 
-bool BKE_nlatrack_has_space(NlaTrack *nlt, float start, float end)
+bool BKE_nlatrack_has_space(const NlaTrack *nlt, float start, float end)
 {
   /* sanity checks
    * - track must exist
@@ -1326,15 +1326,15 @@ bool BKE_nlatrack_has_space(NlaTrack *nlt, float start, float end)
   return BKE_nlastrips_has_space(&nlt->strips, start, end);
 }
 
-bool BKE_nlatrack_has_strips(ListBaseT<NlaTrack> *tracks)
+bool BKE_nlatrack_has_strips(const ListBaseT<NlaTrack> &tracks)
 {
   /* sanity checks */
-  if (tracks->is_empty()) {
+  if (tracks.is_empty()) {
     return false;
   }
 
   /* Check each track for NLA strips. */
-  for (NlaTrack &track : *tracks) {
+  for (const NlaTrack &track : tracks) {
     if (track.strips.count() > 0) {
       return true;
     }
@@ -1383,7 +1383,7 @@ void BKE_nlatrack_remove_strip(NlaTrack *track, NlaStrip *strip)
 
 bool BKE_nlatrack_get_bounds(NlaTrack *nlt, float bounds[2])
 {
-  NlaStrip *strip;
+  const NlaStrip *strip;
 
   /* initialize bounds */
   if (bounds) {
@@ -1418,9 +1418,9 @@ bool BKE_nlatrack_is_nonlocal_in_liboverride(const ID *id, const NlaTrack *nlt)
 
 /* NLA Strips -------------------------------------- */
 
-static NlaStrip *nlastrip_find_active(ListBaseT<NlaStrip> *strips)
+static NlaStrip *nlastrip_find_active(ListBaseT<NlaStrip> &strips)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     if (strip.flag & NLASTRIP_FLAG_ACTIVE) {
       return &strip;
     }
@@ -1429,7 +1429,7 @@ static NlaStrip *nlastrip_find_active(ListBaseT<NlaStrip> *strips)
       continue;
     }
 
-    NlaStrip *inner_active = nlastrip_find_active(&strip.strips);
+    NlaStrip *inner_active = nlastrip_find_active(strip.strips);
     if (inner_active != nullptr) {
       return inner_active;
     }
@@ -1438,43 +1438,43 @@ static NlaStrip *nlastrip_find_active(ListBaseT<NlaStrip> *strips)
   return nullptr;
 }
 
-float BKE_nlastrip_compute_frame_from_previous_strip(NlaStrip *strip)
+float BKE_nlastrip_compute_frame_from_previous_strip(const NlaStrip &strip)
 {
   float limit_prev = MINAFRAMEF;
 
   /* Find the previous end frame, with a special case if the previous strip was a transition : */
-  if (strip->prev) {
-    if (strip->prev->type == NLASTRIP_TYPE_TRANSITION) {
-      limit_prev = strip->prev->start + NLASTRIP_MIN_LEN_THRESH;
+  if (strip.prev) {
+    if (strip.prev->type == NLASTRIP_TYPE_TRANSITION) {
+      limit_prev = strip.prev->start + NLASTRIP_MIN_LEN_THRESH;
     }
     else {
-      limit_prev = strip->prev->end;
+      limit_prev = strip.prev->end;
     }
   }
 
   return limit_prev;
 }
 
-float BKE_nlastrip_compute_frame_to_next_strip(NlaStrip *strip)
+float BKE_nlastrip_compute_frame_to_next_strip(const NlaStrip &strip)
 {
   float limit_next = MAXFRAMEF;
 
   /* Find the next begin frame, with a special case if the next strip's a transition : */
-  if (strip->next) {
-    if (strip->next->type == NLASTRIP_TYPE_TRANSITION) {
-      limit_next = strip->next->end - NLASTRIP_MIN_LEN_THRESH;
+  if (strip.next) {
+    if (strip.next->type == NLASTRIP_TYPE_TRANSITION) {
+      limit_next = strip.next->end - NLASTRIP_MIN_LEN_THRESH;
     }
     else {
-      limit_next = strip->next->start;
+      limit_next = strip.next->start;
     }
   }
 
   return limit_next;
 }
 
-NlaStrip *BKE_nlastrip_next_in_track(NlaStrip *strip, bool skip_transitions)
+NlaStrip *BKE_nlastrip_next_in_track(NlaStrip &strip, bool skip_transitions)
 {
-  NlaStrip *next = strip->next;
+  NlaStrip *next = strip.next;
   while (next != nullptr) {
     if (skip_transitions && (next->type == NLASTRIP_TYPE_TRANSITION)) {
       next = next->next;
@@ -1486,9 +1486,9 @@ NlaStrip *BKE_nlastrip_next_in_track(NlaStrip *strip, bool skip_transitions)
   return nullptr;
 }
 
-NlaStrip *BKE_nlastrip_prev_in_track(NlaStrip *strip, bool skip_transitions)
+NlaStrip *BKE_nlastrip_prev_in_track(NlaStrip &strip, bool skip_transitions)
 {
-  NlaStrip *prev = strip->prev;
+  NlaStrip *prev = strip.prev;
   while (prev != nullptr) {
     if (skip_transitions && (prev->type == NLASTRIP_TYPE_TRANSITION)) {
       prev = prev->prev;
@@ -1506,7 +1506,7 @@ NlaStrip *BKE_nlastrip_find_active(NlaTrack *nlt)
     return nullptr;
   }
 
-  return nlastrip_find_active(&nlt->strips);
+  return nlastrip_find_active(nlt->strips);
 }
 
 void BKE_nlastrip_remove(ListBaseT<NlaStrip> *strips, NlaStrip *strip)
@@ -1523,7 +1523,7 @@ void BKE_nlastrip_remove_and_free(ListBaseT<NlaStrip> *strips,
   BKE_nlastrip_free(strip, do_id_user);
 }
 
-void BKE_nlastrip_set_active(AnimData *adt, NlaStrip *strip)
+void BKE_nlastrip_set_active(AnimData *adt, const NlaStrip *strip)
 {
   /* sanity checks */
   if (adt == nullptr) {
@@ -1543,9 +1543,9 @@ void BKE_nlastrip_set_active(AnimData *adt, NlaStrip *strip)
   }
 }
 
-static NlaStrip *nlastrip_find_by_name(ListBaseT<NlaStrip> *strips, const char *name)
+static NlaStrip *nlastrip_find_by_name(ListBaseT<NlaStrip> &strips, const char *name)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     if (STREQ(strip.name, name)) {
       return &strip;
     }
@@ -1554,7 +1554,7 @@ static NlaStrip *nlastrip_find_by_name(ListBaseT<NlaStrip> *strips, const char *
       continue;
     }
 
-    NlaStrip *inner_strip = nlastrip_find_by_name(&strip.strips, name);
+    NlaStrip *inner_strip = nlastrip_find_by_name(strip.strips, name);
     if (inner_strip != nullptr) {
       return inner_strip;
     }
@@ -1563,12 +1563,12 @@ static NlaStrip *nlastrip_find_by_name(ListBaseT<NlaStrip> *strips, const char *
   return nullptr;
 }
 
-NlaStrip *BKE_nlastrip_find_by_name(NlaTrack *nlt, const char *name)
+NlaStrip *BKE_nlastrip_find_by_name(NlaTrack &nlt, const char *name)
 {
-  return nlastrip_find_by_name(&nlt->strips, name);
+  return nlastrip_find_by_name(nlt.strips, name);
 }
 
-bool BKE_nlastrip_within_bounds(NlaStrip *strip, float min, float max)
+bool BKE_nlastrip_within_bounds(const NlaStrip *strip, float min, float max)
 {
   const float stripLen = (strip) ? strip->end - strip->start : 0.0f;
   const float boundsLen = fabsf(max - min);
@@ -1597,24 +1597,24 @@ bool BKE_nlastrip_within_bounds(NlaStrip *strip, float min, float max)
   return true;
 }
 
-float BKE_nlastrip_distance_to_frame(const NlaStrip *strip, const float timeline_frame)
+float BKE_nlastrip_distance_to_frame(const NlaStrip &strip, const float timeline_frame)
 {
-  if (timeline_frame < strip->start) {
-    return strip->start - timeline_frame;
+  if (timeline_frame < strip.start) {
+    return strip.start - timeline_frame;
   }
-  if (strip->end < timeline_frame) {
-    return timeline_frame - strip->end;
+  if (strip.end < timeline_frame) {
+    return timeline_frame - strip.end;
   }
   return 0.0f;
 }
 
 /* Ensure that strip doesn't overlap those around it after resizing
  * by offsetting those which follow. */
-static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
+static void nlastrip_fix_resize_overlaps(NlaStrip &strip)
 {
   /* next strips - do this first, since we're often just getting longer */
-  if (strip->next) {
-    NlaStrip *nls = strip->next;
+  if (strip.next) {
+    NlaStrip *nls = strip.next;
     float offset = 0.0f;
 
     if (nls->type == NLASTRIP_TYPE_TRANSITION) {
@@ -1622,13 +1622,13 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
        * but if the strip's bounds now exceed the transition, we're forced to
        * offset everything to maintain the balance
        */
-      if (strip->end <= nls->start) {
+      if (strip.end <= nls->start) {
         /* grow the transition to fill the void */
-        nls->start = strip->end;
+        nls->start = strip.end;
       }
-      else if (strip->end < nls->end) {
+      else if (strip.end < nls->end) {
         /* shrink the transition to give the strip room */
-        nls->start = strip->end;
+        nls->start = strip.end;
       }
       else {
         /* Shrink transition down to 1 frame long (so that it can still be found),
@@ -1636,7 +1636,7 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
         nls->start = nls->end - 1.0f;
 
         /* XXX: review whether preventing fractional values is good here... */
-        offset = ceilf(strip->end - nls->start);
+        offset = ceilf(strip.end - nls->start);
 
         /* apply necessary offset to ensure that the strip has enough space */
         for (; nls; nls = nls->next) {
@@ -1645,11 +1645,11 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
         }
       }
     }
-    else if (strip->end > nls->start) {
+    else if (strip.end > nls->start) {
       /* NOTE: need to ensure we don't have a fractional frame offset, even if that leaves a gap,
        * otherwise it will be very hard to get rid of later
        */
-      offset = ceilf(strip->end - nls->start);
+      offset = ceilf(strip.end - nls->start);
 
       /* apply to times of all strips in this direction */
       for (; nls; nls = nls->next) {
@@ -1661,8 +1661,8 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
 
   /* previous strips - same routine as before */
   /* NOTE: when strip bounds are recalculated, this is not considered! */
-  if (strip->prev) {
-    NlaStrip *nls = strip->prev;
+  if (strip.prev) {
+    NlaStrip *nls = strip.prev;
     float offset = 0.0f;
 
     if (nls->type == NLASTRIP_TYPE_TRANSITION) {
@@ -1670,13 +1670,13 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
        * but if the strip's bounds now exceed the transition, we're forced to
        * offset everything to maintain the balance
        */
-      if (strip->start >= nls->end) {
+      if (strip.start >= nls->end) {
         /* grow the transition to fill the void */
-        nls->end = strip->start;
+        nls->end = strip.start;
       }
-      else if (strip->start > nls->start) {
+      else if (strip.start > nls->start) {
         /* shrink the transition to give the strip room */
-        nls->end = strip->start;
+        nls->end = strip.start;
       }
       else {
         /* Shrink transition down to 1 frame long (so that it can still be found),
@@ -1684,7 +1684,7 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
         nls->end = nls->start + 1.0f;
 
         /* XXX: review whether preventing fractional values is good here... */
-        offset = ceilf(nls->end - strip->start);
+        offset = ceilf(nls->end - strip.start);
 
         /* apply necessary offset to ensure that the strip has enough space */
         for (; nls; nls = nls->prev) {
@@ -1693,11 +1693,11 @@ static void nlastrip_fix_resize_overlaps(NlaStrip *strip)
         }
       }
     }
-    else if (strip->start < nls->end) {
+    else if (strip.start < nls->end) {
       /* NOTE: need to ensure we don't have a fractional frame offset, even if that leaves a gap,
        * otherwise it will be very hard to get rid of later
        */
-      offset = ceilf(nls->end - strip->start);
+      offset = ceilf(nls->end - strip.start);
 
       /* apply to times of all strips in this direction */
       for (; nls; nls = nls->prev) {
@@ -1722,7 +1722,7 @@ void BKE_nlastrip_recalculate_bounds_sync_action(NlaStrip *strip)
   strip->actstart = frame_range[0];
   strip->actend = frame_range[1];
 
-  BKE_nla_clip_length_ensure_nonzero(&strip->actstart, &strip->actend);
+  BKE_nla_clip_length_ensure_nonzero(strip->actstart, strip->actend);
 
   /* Set start such that key's do not visually move, to preserve the overall animation result. */
   strip->start += (strip->actstart - prev_actstart) * strip->scale;
@@ -1742,7 +1742,7 @@ void BKE_nlastrip_recalculate_bounds(NlaStrip *strip)
   }
 
   /* calculate new length factors */
-  const float actlen = BKE_nla_clip_length_get_nonzero(strip);
+  const float actlen = BKE_nla_clip_length_get_nonzero(*strip);
 
   mapping = strip->scale * strip->repeat;
 
@@ -1752,20 +1752,20 @@ void BKE_nlastrip_recalculate_bounds(NlaStrip *strip)
   }
 
   /* make sure we don't overlap our neighbors */
-  nlastrip_fix_resize_overlaps(strip);
+  nlastrip_fix_resize_overlaps(*strip);
 }
 
-void BKE_nlastrip_recalculate_blend(NlaStrip *strip)
+void BKE_nlastrip_recalculate_blend(NlaStrip &strip)
 {
 
   /* check if values need to be re-calculated. */
-  if (strip->blendin == 0 && strip->blendout == 0) {
+  if (strip.blendin == 0 && strip.blendout == 0) {
     return;
   }
 
-  const double strip_len = strip->end - strip->start;
-  double blend_in = strip->blendin;
-  double blend_out = strip->blendout;
+  const double strip_len = strip.end - strip.start;
+  double blend_in = strip.blendin;
+  double blend_out = strip.blendout;
 
   double blend_in_max = strip_len - blend_out;
 
@@ -1775,8 +1775,8 @@ void BKE_nlastrip_recalculate_blend(NlaStrip *strip)
   CLAMP(blend_in, 0, blend_in_max);
   CLAMP(blend_out, 0, strip_len - blend_in);
 
-  strip->blendin = blend_in;
-  strip->blendout = blend_out;
+  strip.blendin = blend_in;
+  strip.blendout = blend_out;
 }
 
 /* Animated Strips ------------------------------------------- */
@@ -1834,7 +1834,7 @@ void BKE_nlastrip_validate_fcurves(NlaStrip *strip)
     /* add one if not found */
     if (fcu == nullptr) {
       /* make new F-Curve */
-      fcu = BKE_fcurve_create();
+      fcu = &BKE_fcurve_create();
       BLI_addtail(&strip->fcurves, fcu);
 
       /* set default flags */
@@ -1865,7 +1865,7 @@ void BKE_nlastrip_validate_fcurves(NlaStrip *strip)
     /* add one if not found */
     if (fcu == nullptr) {
       /* make new F-Curve */
-      fcu = BKE_fcurve_create();
+      fcu = &BKE_fcurve_create();
       BLI_addtail(&strip->fcurves, fcu);
 
       /* set default flags */
@@ -1880,9 +1880,9 @@ void BKE_nlastrip_validate_fcurves(NlaStrip *strip)
   }
 }
 
-bool BKE_nlastrip_controlcurve_remove(NlaStrip *strip, FCurve *fcurve)
+bool BKE_nlastrip_controlcurve_remove(NlaStrip *strip, FCurve &fcurve)
 {
-  const StringRefNull rna_path = fcurve->rna_path();
+  const StringRefNull rna_path = fcurve.rna_path();
   if (rna_path == "strip_time") {
     strip->flag &= ~NLASTRIP_FLAG_USR_TIME;
   }
@@ -1893,8 +1893,8 @@ bool BKE_nlastrip_controlcurve_remove(NlaStrip *strip, FCurve *fcurve)
     return false;
   }
 
-  BLI_remlink(&strip->fcurves, fcurve);
-  BKE_fcurve_free(fcurve);
+  BLI_remlink(&strip->fcurves, &fcurve);
+  BKE_fcurve_free(&fcurve);
   return true;
 }
 
@@ -1963,7 +1963,7 @@ void BKE_nlastrip_validate_name(AnimData *adt, NlaStrip *strip)
    * - this is easier than iterating over all the tracks+strips hierarchy every time
    *   (and probably faster)
    */
-  gh = BLI_ghash_str_new("nlastrip_validate_name gh");
+  gh = &BLI_ghash_str_new("nlastrip_validate_name gh");
 
   for (NlaTrack &nlt : adt->nla_tracks) {
     for (NlaStrip &tstrip : nlt.strips) {
@@ -1974,7 +1974,7 @@ void BKE_nlastrip_validate_name(AnimData *adt, NlaStrip *strip)
 
       /* Use the name of the strip as the key, and the strip as the value,
        * since we're mostly interested in the keys. */
-      BLI_ghash_insert(gh, tstrip.name, &tstrip);
+      BLI_ghash_insert(*gh, tstrip.name, &tstrip);
     }
   }
 
@@ -1983,13 +1983,13 @@ void BKE_nlastrip_validate_name(AnimData *adt, NlaStrip *strip)
    *   but then everything else in Blender would fail too :).
    */
   BLI_uniquename_cb(
-      [&](const StringRefNull check_name) { return BLI_ghash_haskey(gh, check_name.c_str()); },
+      [&](const StringRefNull check_name) { return BLI_ghash_haskey(*gh, check_name.c_str()); },
       DATA_("NlaStrip"),
       '.',
       strip->name);
 
   /* free the hash... */
-  BLI_ghash_free(gh, nullptr, nullptr);
+  BLI_ghash_free(*gh, nullptr, nullptr);
 }
 
 /* ---- */
@@ -1999,8 +1999,8 @@ void BKE_nlastrip_validate_name(AnimData *adt, NlaStrip *strip)
  * - track: nla-track that the overlapping strips should be found from
  * - start, end: frames for the offending endpoints
  */
-static void nlastrip_get_endpoint_overlaps(NlaStrip *strip,
-                                           NlaTrack *track,
+static void nlastrip_get_endpoint_overlaps(const NlaStrip &strip,
+                                           NlaTrack &track,
                                            float **start,
                                            float **end)
 {
@@ -2008,20 +2008,20 @@ static void nlastrip_get_endpoint_overlaps(NlaStrip *strip,
    * but which don't cover the entire length
    */
   /* TODO: this scheme could get quite slow for doing this on many strips... */
-  for (NlaStrip &nls : track->strips) {
+  for (NlaStrip &nls : track.strips) {
     /* Check if strip overlaps (extends over or exactly on)
      * the entire range of the strip we're validating. */
-    if ((nls.start <= strip->start) && (nls.end >= strip->end)) {
+    if ((nls.start <= strip.start) && (nls.end >= strip.end)) {
       *start = nullptr;
       *end = nullptr;
       return;
     }
 
     /* check if strip doesn't even occur anywhere near... */
-    if (nls.end < strip->start) {
+    if (nls.end < strip.start) {
       continue; /* skip checking this strip... not worthy of mention */
     }
-    if (nls.start > strip->end) {
+    if (nls.start > strip.end) {
       return; /* the range we're after has already passed */
     }
 
@@ -2029,12 +2029,12 @@ static void nlastrip_get_endpoint_overlaps(NlaStrip *strip,
      * - this check needs to be done for each end of the strip we try and use...
      */
     if ((nls.next == nullptr) || IS_EQF(nls.next->start, nls.end) == 0) {
-      if ((nls.end > strip->start) && (nls.end < strip->end)) {
+      if ((nls.end > strip.start) && (nls.end < strip.end)) {
         *start = &nls.end;
       }
     }
     if ((nls.prev == nullptr) || IS_EQF(nls.prev->end, nls.start) == 0) {
-      if ((nls.start < strip->end) && (nls.start > strip->start)) {
+      if ((nls.start < strip.end) && (nls.start > strip.start)) {
         *end = &nls.start;
       }
     }
@@ -2060,10 +2060,10 @@ static void BKE_nlastrip_validate_autoblends(NlaTrack *nlt, NlaStrip *nls)
 
   /* get test ranges */
   if (nlt->prev) {
-    nlastrip_get_endpoint_overlaps(nls, nlt->prev, &ps, &pe);
+    nlastrip_get_endpoint_overlaps(*nls, *nlt->prev, &ps, &pe);
   }
   if (nlt->next) {
-    nlastrip_get_endpoint_overlaps(nls, nlt->next, &ns, &ne);
+    nlastrip_get_endpoint_overlaps(*nls, *nlt->next, &ns, &ne);
   }
 
   /* set overlaps for this strip
@@ -2103,20 +2103,20 @@ static void BKE_nlastrip_validate_autoblends(NlaTrack *nlt, NlaStrip *nls)
  * Strip will be removed / freed if it doesn't fit (invalid).
  * Return value indicates if passed strip is valid/fixed or invalid/removed.
  */
-static bool nlastrip_validate_transition_start_end(ListBaseT<NlaStrip> *strips, NlaStrip *strip)
+static bool nlastrip_validate_transition_start_end(ListBaseT<NlaStrip> *strips, NlaStrip &strip)
 {
 
-  if (!(strip->type == NLASTRIP_TYPE_TRANSITION)) {
+  if (!(strip.type == NLASTRIP_TYPE_TRANSITION)) {
     return true;
   }
-  if (strip->prev) {
-    strip->start = strip->prev->end;
+  if (strip.prev) {
+    strip.start = strip.prev->end;
   }
-  if (strip->next) {
-    strip->end = strip->next->start;
+  if (strip.next) {
+    strip.end = strip.next->start;
   }
-  if (strip->start >= strip->end || strip->prev == nullptr || strip->next == nullptr) {
-    BKE_nlastrip_remove_and_free(strips, strip, true);
+  if (strip.start >= strip.end || strip.prev == nullptr || strip.next == nullptr) {
+    BKE_nlastrip_remove_and_free(strips, &strip, true);
     return false;
   }
   return true;
@@ -2134,7 +2134,7 @@ void BKE_nla_validate_state(AnimData *adt)
   for (NlaTrack &nlt : adt->nla_tracks) {
     for (NlaStrip &strip : nlt.strips.items_mutable()) {
 
-      if (!nlastrip_validate_transition_start_end(&nlt.strips, &strip)) {
+      if (!nlastrip_validate_transition_start_end(&nlt.strips, strip)) {
         printf(
             "While moving NLA strips, a transition strip could no longer be applied to the new "
             "positions and was removed.\n");
@@ -2143,7 +2143,7 @@ void BKE_nla_validate_state(AnimData *adt)
 
       /* auto-blending first */
       BKE_nlastrip_validate_autoblends(&nlt, &strip);
-      BKE_nlastrip_recalculate_blend(&strip);
+      BKE_nlastrip_recalculate_blend(strip);
     }
   }
 }
@@ -2153,13 +2153,13 @@ void BKE_nla_validate_state(AnimData *adt)
 /* name of stashed tracks - the translation stuff is included here to save extra work */
 #define STASH_TRACK_NAME DATA_("[Action Stash]")
 
-bool BKE_nla_action_slot_is_stashed(AnimData *adt,
-                                    bAction *act,
+bool BKE_nla_action_slot_is_stashed(AnimData &adt,
+                                    const bAction *act,
                                     const animrig::slot_handle_t slot_handle)
 {
-  for (NlaTrack &nlt : adt->nla_tracks) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
     if (strstr(nlt.name, STASH_TRACK_NAME)) {
-      for (NlaStrip &strip : nlt.strips) {
+      for (const NlaStrip &strip : nlt.strips) {
         if (strip.act == act && strip.action_slot_handle == slot_handle) {
           return true;
         }
@@ -2184,7 +2184,7 @@ bool BKE_nla_action_stash(const OwnedAnimData owned_adt, const bool is_liboverri
   }
 
   /* do not add if it is already stashed */
-  if (BKE_nla_action_slot_is_stashed(adt, adt->action, adt->slot_handle)) {
+  if (BKE_nla_action_slot_is_stashed(*adt, adt->action, adt->slot_handle)) {
     return false;
   }
 
@@ -2195,7 +2195,7 @@ bool BKE_nla_action_stash(const OwnedAnimData owned_adt, const bool is_liboverri
     }
   }
 
-  nlt = BKE_nlatrack_new_after(&adt->nla_tracks, prev_track, is_liboverride);
+  nlt = &BKE_nlatrack_new_after(&adt->nla_tracks, prev_track, is_liboverride);
   BKE_nlatrack_set_active(&adt->nla_tracks, nlt);
   BLI_assert(nlt != nullptr);
 
@@ -2288,7 +2288,7 @@ void BKE_nla_action_pushdown(const OwnedAnimData owned_adt, const bool is_libove
   BKE_nlastrip_set_active(adt, strip);
 }
 
-static void nla_tweakmode_find_active(ListBaseT<NlaTrack> *nla_tracks,
+static void nla_tweakmode_find_active(ListBaseT<NlaTrack> &nla_tracks,
                                       NlaTrack **r_track_of_active_strip,
                                       NlaStrip **r_active_strip)
 {
@@ -2298,7 +2298,7 @@ static void nla_tweakmode_find_active(ListBaseT<NlaTrack> *nla_tracks,
   /* go over the tracks, finding the active one, and its active strip
    * - if we cannot find both, then there's nothing to do
    */
-  for (NlaTrack &nlt : *nla_tracks) {
+  for (NlaTrack &nlt : nla_tracks) {
     /* check if active */
     if (nlt.flag & NLATRACK_ACTIVE) {
       /* store reference to this active track */
@@ -2318,7 +2318,7 @@ static void nla_tweakmode_find_active(ListBaseT<NlaTrack> *nla_tracks,
    */
   if (activeTrack == nullptr) {
     /* try last selected track for active strip */
-    for (NlaTrack &nlt : nla_tracks->items_reversed()) {
+    for (NlaTrack &nlt : nla_tracks.items_reversed()) {
       if (nlt.flag & NLATRACK_SELECTED) {
         /* assume this is the active track */
         activeTrack = &nlt;
@@ -2361,7 +2361,7 @@ bool BKE_nla_tweakmode_enter(const OwnedAnimData owned_adt)
     return true;
   }
 
-  nla_tweakmode_find_active(&adt.nla_tracks, &activeTrack, &activeStrip);
+  nla_tweakmode_find_active(adt.nla_tracks, &activeTrack, &activeStrip);
 
   if (ELEM(nullptr, activeTrack, activeStrip, activeStrip->act)) {
     if (G.debug & G_DEBUG) {
@@ -2450,14 +2450,14 @@ bool BKE_nla_tweakmode_enter(const OwnedAnimData owned_adt)
   return true;
 }
 
-static bool is_nla_in_tweakmode(AnimData *adt)
+static bool is_nla_in_tweakmode(const AnimData *adt)
 {
   return adt && (adt->flag & ADT_NLA_EDIT_ON);
 }
 
-static void nla_tweakmode_exit_sync_strip_lengths(AnimData *adt)
+static void nla_tweakmode_exit_sync_strip_lengths(AnimData &adt)
 {
-  NlaStrip *active_strip = adt->actstrip;
+  NlaStrip *active_strip = adt.actstrip;
   if (!active_strip || !active_strip->act) {
     return;
   }
@@ -2471,7 +2471,7 @@ static void nla_tweakmode_exit_sync_strip_lengths(AnimData *adt)
   }
 
   /* Sync strip extents of strips using the same Action as the tweaked strip. */
-  for (NlaTrack &nlt : adt->nla_tracks) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
     for (NlaStrip &strip : nlt.strips) {
       if ((strip.flag & NLASTRIP_FLAG_SYNC_LENGTH) && active_strip->act == strip.act) {
         BKE_nlastrip_recalculate_bounds_sync_action(&strip);
@@ -2484,24 +2484,24 @@ static void nla_tweakmode_exit_sync_strip_lengths(AnimData *adt)
  * Perform that part of the "exit NLA tweak mode" that does not need to follow
  * any pointers to other data-blocks.
  */
-static void nla_tweakmode_exit_nofollowptr(AnimData *adt)
+static void nla_tweakmode_exit_nofollowptr(AnimData &adt)
 {
   BKE_nla_tweakmode_clear_flags(adt);
 
-  adt->action = adt->tmpact;
-  adt->slot_handle = adt->tmp_slot_handle;
+  adt.action = adt.tmpact;
+  adt.slot_handle = adt.tmp_slot_handle;
 
-  adt->tmpact = nullptr;
-  adt->tmp_slot_handle = animrig::Slot::unassigned;
-  STRNCPY_UTF8(adt->last_slot_identifier, adt->tmp_last_slot_identifier);
+  adt.tmpact = nullptr;
+  adt.tmp_slot_handle = animrig::Slot::unassigned;
+  STRNCPY_UTF8(adt.last_slot_identifier, adt.tmp_last_slot_identifier);
 
-  adt->act_track = nullptr;
-  adt->actstrip = nullptr;
+  adt.act_track = nullptr;
+  adt.actstrip = nullptr;
 }
 
-void BKE_nla_tweakmode_exit_nofollowptr(AnimData *adt)
+void BKE_nla_tweakmode_exit_nofollowptr(AnimData &adt)
 {
-  if (!is_nla_in_tweakmode(adt)) {
+  if (!is_nla_in_tweakmode(&adt)) {
     return;
   }
 
@@ -2544,8 +2544,8 @@ void BKE_nla_tweakmode_exit(const OwnedAnimData owned_adt)
     UNUSED_VARS_NDEBUG(unassign_ok);
   }
 
-  nla_tweakmode_exit_sync_strip_lengths(&owned_adt.adt);
-  nla_tweakmode_exit_nofollowptr(&owned_adt.adt);
+  nla_tweakmode_exit_sync_strip_lengths(owned_adt.adt);
+  nla_tweakmode_exit_nofollowptr(owned_adt.adt);
 
   /* nla_tweakmode_exit_nofollowptr() does not follow any pointers, and thus cannot update the slot
    * user map. So it has to be done here now. This is safe to do here, as slot->users_add()
@@ -2559,19 +2559,19 @@ void BKE_nla_tweakmode_exit(const OwnedAnimData owned_adt)
   }
 }
 
-void BKE_nla_tweakmode_clear_flags(AnimData *adt)
+void BKE_nla_tweakmode_clear_flags(AnimData &adt)
 {
-  for (NlaTrack &nlt : adt->nla_tracks) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
     nlt.flag &= ~NLATRACK_DISABLED;
 
     for (NlaStrip &strip : nlt.strips) {
       strip.flag &= ~NLASTRIP_FLAG_TWEAKUSER;
     }
   }
-  adt->flag &= ~ADT_NLA_EDIT_ON;
+  adt.flag &= ~ADT_NLA_EDIT_ON;
 }
 
-void BKE_nla_debug_print_flags(AnimData *adt, ID *owner_id)
+void BKE_nla_debug_print_flags(const AnimData *adt, const ID *owner_id)
 {
   if (!adt) {
     adt = BKE_animdata_from_id(owner_id);
@@ -2622,7 +2622,7 @@ void BKE_nla_debug_print_flags(AnimData *adt, ID *owner_id)
          adt->act_track ? adt->act_track->index : 0);
   printf("  - Active strip: %s\n", adt->actstrip ? adt->actstrip->name : "-nil-");
 
-  for (NlaTrack &nlt : adt->nla_tracks) {
+  for (const NlaTrack &nlt : adt->nla_tracks) {
     printf("  - Track #%d %s: ", nlt.index, nlt.name);
     if (nlt.flag & NLATRACK_ACTIVE) {
       printf("ACTIVE ");
@@ -2650,7 +2650,7 @@ void BKE_nla_debug_print_flags(AnimData *adt, ID *owner_id)
     }
     printf("\n");
 
-    for (NlaStrip &strip : nlt.strips) {
+    for (const NlaStrip &strip : nlt.strips) {
       printf("    - Strip %s: ", strip.name);
       if (strip.flag & NLASTRIP_FLAG_ACTIVE) {
         printf("ACTIVE ");
@@ -2699,61 +2699,63 @@ void BKE_nla_debug_print_flags(AnimData *adt, ID *owner_id)
   }
 }
 
-static void blend_write_nla_strips(BlendWriter *writer, ListBaseT<NlaStrip> *strips)
+static void blend_write_nla_strips(BlendWriter &writer, ListBaseT<NlaStrip> &strips)
 {
-  writer->write_struct_list(strips);
-  for (NlaStrip &strip : *strips) {
+  writer.write_struct_list(strips);
+  for (NlaStrip &strip : strips) {
     /* write the strip's F-Curves and modifiers */
-    BKE_fcurve_blend_write_listbase(writer, &strip.fcurves);
-    BKE_fmodifiers_blend_write(writer, &strip.modifiers);
+    BKE_fcurve_blend_write_listbase(writer, strip.fcurves);
+    BKE_fmodifiers_blend_write(writer, strip.modifiers);
 
     /* write the strip's children */
-    blend_write_nla_strips(writer, &strip.strips);
+    blend_write_nla_strips(writer, strip.strips);
   }
 }
 
-static void blend_data_read_nla_strips(BlendDataReader *reader, ListBaseT<NlaStrip> *strips)
+static void blend_data_read_nla_strips(BlendDataReader &reader, ListBaseT<NlaStrip> &strips)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     /* strip's child strips */
-    BLO_read_struct_list(reader, NlaStrip, &strip.strips);
-    blend_data_read_nla_strips(reader, &strip.strips);
+    BLO_read_struct_list(&reader, NlaStrip, strip.strips);
+    blend_data_read_nla_strips(reader, strip.strips);
 
     /* strip's F-Curves */
-    BLO_read_struct_list(reader, FCurve, &strip.fcurves);
-    BKE_fcurve_blend_read_data_listbase(reader, &strip.fcurves);
+    BLO_read_struct_list(&reader, FCurve, strip.fcurves);
+    BKE_fcurve_blend_read_data_listbase(reader, strip.fcurves);
 
     /* strip's F-Modifiers */
-    BLO_read_struct_list(reader, FModifier, &strip.modifiers);
-    BKE_fmodifiers_blend_read_data(reader, &strip.modifiers, nullptr);
+    BLO_read_struct_list(&reader, FModifier, strip.modifiers);
+    BKE_fmodifiers_blend_read_data(reader, strip.modifiers, nullptr);
   }
 }
 
-void BKE_nla_blend_write(BlendWriter *writer, ListBaseT<NlaTrack> *tracks)
+void BKE_nla_blend_write(BlendWriter &writer, ListBaseT<NlaTrack> &tracks)
 {
   /* write all the tracks */
-  for (NlaTrack &nlt : *tracks) {
+  for (NlaTrack &nlt : tracks) {
     /* write the track first */
-    writer->write_struct(&nlt);
+    writer.write_struct(&nlt);
 
     /* write the track's strips */
-    blend_write_nla_strips(writer, &nlt.strips);
+    blend_write_nla_strips(writer, nlt.strips);
   }
 }
 
-void BKE_nla_blend_read_data(BlendDataReader *reader, ID *id_owner, ListBaseT<NlaTrack> *tracks)
+void BKE_nla_blend_read_data(BlendDataReader &reader,
+                             const ID *id_owner,
+                             ListBaseT<NlaTrack> &tracks)
 {
-  for (NlaTrack &nlt : *tracks) {
+  for (NlaTrack &nlt : tracks) {
     /* If linking from a library, clear 'local' library override flag. */
     if (ID_IS_LINKED(id_owner)) {
       nlt.flag &= ~NLATRACK_OVERRIDELIBRARY_LOCAL;
     }
 
     /* relink list of strips */
-    BLO_read_struct_list(reader, NlaStrip, &nlt.strips);
+    BLO_read_struct_list(&reader, NlaStrip, nlt.strips);
 
     /* relink strip data */
-    blend_data_read_nla_strips(reader, &nlt.strips);
+    blend_data_read_nla_strips(reader, nlt.strips);
   }
 }
 
@@ -2788,22 +2790,22 @@ void BKE_nla_liboverride_post_process(ID *id, AnimData *adt)
   /* In tweak mode, with tracks, so ensure that the active track/strip pointers are correct. Since
    * these pointers may come from a library, but the override may have added other tracks and
    * strips (one of which is in tweak mode), always look up the current pointer values. */
-  nla_tweakmode_find_active(&adt->nla_tracks, &adt->act_track, &adt->actstrip);
+  nla_tweakmode_find_active(adt->nla_tracks, &adt->act_track, &adt->actstrip);
   if (!adt->act_track || !adt->actstrip) {
     /* Could not find the active track/strip, so better to exit tweak mode. */
     BKE_nla_tweakmode_exit({*id, *adt});
   }
 }
 
-static bool visit_strip(NlaStrip *strip, FunctionRef<bool(NlaStrip *)> callback)
+static bool visit_strip(NlaStrip &strip, FunctionRef<bool(NlaStrip *)> callback)
 {
-  if (!callback(strip)) {
+  if (!callback(&strip)) {
     return false;
   }
 
   /* Recurse into sub-strips. */
-  for (NlaStrip &sub_strip : strip->strips) {
-    if (!visit_strip(&sub_strip, callback)) {
+  for (NlaStrip &sub_strip : strip.strips) {
+    if (!visit_strip(sub_strip, callback)) {
       return false;
     }
   }
@@ -2812,7 +2814,7 @@ static bool visit_strip(NlaStrip *strip, FunctionRef<bool(NlaStrip *)> callback)
 
 namespace bke::nla {
 
-bool foreach_strip(ID *id, FunctionRef<bool(NlaStrip *)> callback)
+bool foreach_strip(const ID *id, FunctionRef<bool(NlaStrip *)> callback)
 {
   const AnimData *adt = BKE_animdata_from_id(id);
   if (!adt) {
@@ -2826,7 +2828,7 @@ bool foreach_strip_adt(const AnimData &adt, FunctionRef<bool(NlaStrip *)> callba
 {
   for (NlaTrack &nlt : adt.nla_tracks) {
     for (NlaStrip &strip : nlt.strips) {
-      if (!visit_strip(&strip, callback)) {
+      if (!visit_strip(strip, callback)) {
         return false;
       }
     }

@@ -30,9 +30,9 @@ void blend_test(float4 source_a, float4 source_b, float4 expected_result)
                                                  false,
                                                  nullptr);
   BLI_assert(offscreen != nullptr);
-  GPU_offscreen_bind(offscreen, false);
-  gpu::Texture *color_texture = GPU_offscreen_color_texture(offscreen);
-  GPU_texture_clear(color_texture, GPU_DATA_FLOAT, source_a);
+  GPU_offscreen_bind(*offscreen, false);
+  gpu::Texture *color_texture = GPU_offscreen_color_texture(*offscreen);
+  GPU_texture_clear(*color_texture, GPU_DATA_FLOAT, source_a);
 
   Batch *batch = GPU_batch_preset_quad();
 
@@ -40,16 +40,16 @@ void blend_test(float4 source_a, float4 source_b, float4 expected_result)
   GPU_batch_uniform_4fv(batch, "color", source_b);
   GPU_blend(blend_type);
 
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
   GPU_offscreen_unbind(offscreen, false);
   GPU_flush();
 
   float4 read_back;
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH);
-  GPU_offscreen_read_color(offscreen, GPU_DATA_FLOAT, &read_back);
+  GPU_offscreen_read_color(*offscreen, GPU_DATA_FLOAT, &read_back);
   EXPECT_EQ(read_back, expected_result);
 
-  GPU_offscreen_free(offscreen);
+  GPU_offscreen_free(*offscreen);
 
   /* Reset default. */
   GPU_blend(GPU_BLEND_NONE);

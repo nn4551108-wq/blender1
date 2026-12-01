@@ -51,7 +51,7 @@ class ViewMapTesselator {
   NodeGroup *Tesselate(ViewEdgesIterator begin, ViewEdgesIterator end);
 
   /** Builds a set of lines rep contained among a NodeShape, from a WShape */
-  NodeGroup *Tesselate(WShape *iWShape);
+  NodeGroup *Tesselate(const WShape *iWShape) const;
 
   inline void setNature(Nature::EdgeNature iNature)
   {
@@ -64,7 +64,7 @@ class ViewMapTesselator {
     _overloadFrsMaterial = true;
   }
 
-  inline Nature::EdgeNature nature()
+  inline Nature::EdgeNature nature() const
   {
     return _nature;
   }
@@ -75,7 +75,7 @@ class ViewMapTesselator {
   }
 
  protected:
-  virtual void AddVertexToLine(LineRep *iLine, SVertex *v) = 0;
+  virtual void AddVertexToLine(LineRep &iLine, const SVertex &v) const = 0;
 
  private:
   Nature::EdgeNature _nature;
@@ -92,9 +92,9 @@ class ViewMapTesselator2D : public ViewMapTesselator {
   virtual ~ViewMapTesselator2D() {}
 
  protected:
-  virtual void AddVertexToLine(LineRep *iLine, SVertex *v)
+  virtual void AddVertexToLine(LineRep &iLine, const SVertex &v) const
   {
-    iLine->AddVertex(v->point2D());
+    iLine.AddVertex(v.point2D());
   }
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:ViewMapTesselator2D")
@@ -107,9 +107,9 @@ class ViewMapTesselator3D : public ViewMapTesselator {
   virtual ~ViewMapTesselator3D() {}
 
  protected:
-  virtual void AddVertexToLine(LineRep *iLine, SVertex *v)
+  virtual void AddVertexToLine(LineRep &iLine, const SVertex &v) const
   {
-    iLine->AddVertex(v->point3D());
+    iLine.AddVertex(v.point3D());
   }
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:ViewMapTesselator3D")
@@ -123,11 +123,11 @@ class ViewMapTesselator3D : public ViewMapTesselator {
 template<class ViewEdgesIterator>
 NodeGroup *ViewMapTesselator::Tesselate(ViewEdgesIterator begin, ViewEdgesIterator end)
 {
-  NodeGroup *group = new NodeGroup;
-  NodeShape *tshape = new NodeShape;
-  group->AddChild(tshape);
+  NodeGroup &group = *new NodeGroup;
+  NodeShape &tshape = *new NodeShape;
+  group.AddChild(&tshape);
   // tshape->frs_material().setDiffuse(0.0f, 0.0f, 0.0f, 1.0f);
-  tshape->setFrsMaterial(_FrsMaterial);
+  tshape.setFrsMaterial(_FrsMaterial);
 
   LineRep *line;
 
@@ -163,8 +163,8 @@ NodeGroup *ViewMapTesselator::Tesselate(ViewEdgesIterator begin, ViewEdgesIterat
       line->setStyle(LineRep::LINES);
       // line->AddVertex((*c)->vertexA()->point3D());
       // line->AddVertex((*c)->vertexB()->point3D());
-      AddVertexToLine(line, firstEdge->vertexA());
-      AddVertexToLine(line, firstEdge->vertexB());
+      AddVertexToLine(*line, *firstEdge->vertexA());
+      AddVertexToLine(*line, *firstEdge->vertexB());
     }
     else {
       line->setStyle(LineRep::LINE_STRIP);
@@ -174,21 +174,21 @@ NodeGroup *ViewMapTesselator::Tesselate(ViewEdgesIterator begin, ViewEdgesIterat
       currentEdge = firstEdge;
       do {
         // line->AddVertex(nextFEdge->vertexA()->point3D());
-        AddVertexToLine(line, nextFEdge->vertexA());
+        AddVertexToLine(*line, *nextFEdge->vertexA());
         currentEdge = nextFEdge;
         nextFEdge = nextFEdge->nextEdge();
       } while ((nextFEdge != nullptr) && (nextFEdge != firstEdge));
       // Add the last vertex
       // line->AddVertex(currentEdge->vertexB()->point3D());
-      AddVertexToLine(line, currentEdge->vertexB());
+      AddVertexToLine(*line, *currentEdge->vertexB());
     }
 
     line->setId((*c)->getId().getFirst());
     line->ComputeBBox();
-    tshape->AddRep(line);
+    tshape.AddRep(line);
   }
 
-  return group;
+  return &group;
 }
 
 } /* namespace Freestyle */

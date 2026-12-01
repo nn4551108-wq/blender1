@@ -40,46 +40,46 @@ static void UVsToTransData(const float aspect[2],
                            const float calc_dist,
                            const bool selected,
                            BMLoop *l,
-                           TransData *r_td,
-                           TransData2D *r_td2d)
+                           TransData &r_td,
+                           TransData2D &r_td2d)
 {
   /* UV coords are scaled by aspects. this is needed for rotations and
    * proportional editing to be consistent with the stretched UV coords
    * that are displayed. this also means that for display and number-input,
    * and when the UV coords are flushed, these are converted each time. */
-  r_td2d->loc[0] = uv[0] * aspect[0];
-  r_td2d->loc[1] = uv[1] * aspect[1];
-  r_td2d->loc[2] = 0.0f;
-  r_td2d->loc2d = uv;
+  r_td2d.loc[0] = uv[0] * aspect[0];
+  r_td2d.loc[1] = uv[1] * aspect[1];
+  r_td2d.loc[2] = 0.0f;
+  r_td2d.loc2d = uv;
 
-  r_td->flag = 0;
-  r_td->loc = r_td2d->loc;
-  copy_v2_v2(r_td->center, center ? center : r_td->loc);
-  r_td->center[2] = 0.0f;
-  copy_v3_v3(r_td->iloc, r_td->loc);
+  r_td.flag = 0;
+  r_td.loc = r_td2d.loc;
+  copy_v2_v2(r_td.center, center ? center : r_td.loc);
+  r_td.center[2] = 0.0f;
+  copy_v3_v3(r_td.iloc, r_td.loc);
 
-  memset(r_td->axismtx, 0, sizeof(r_td->axismtx));
-  r_td->axismtx[2][2] = 1.0f;
+  memset(r_td.axismtx, 0, sizeof(r_td.axismtx));
+  r_td.axismtx[2][2] = 1.0f;
 
-  r_td->val = nullptr;
+  r_td.val = nullptr;
 
   if (selected) {
-    r_td->flag |= TD_SELECTED;
-    r_td->dist = 0.0;
+    r_td.flag |= TD_SELECTED;
+    r_td.dist = 0.0;
   }
   else {
-    r_td->dist = calc_dist;
+    r_td.dist = calc_dist;
   }
-  unit_m3(r_td->mtx);
-  unit_m3(r_td->smtx);
-  r_td->extra = l;
+  unit_m3(r_td.mtx);
+  unit_m3(r_td.smtx);
+  r_td.extra = l;
 }
 
 /**
  * \param dists: Store the closest connected distance to selected vertices.
  */
 static void uv_set_connectivity_distance(const ToolSettings *ts,
-                                         BMesh *bm,
+                                         BMesh &bm,
                                          float *dists,
                                          const float aspect[2])
 {
@@ -102,7 +102,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
 
   BM_mesh_elem_index_ensure(bm, BM_LOOP);
 
-  BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
     /* Visible faces was tagged in #createTransUVs. */
     if (!BM_elem_flag_test(f, BM_ELEM_TAG)) {
       continue;
@@ -110,7 +110,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
 
     BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
       float dist;
-      bool uv_vert_sel = uvedit_uv_select_test_ex(ts, bm, l, offsets);
+      bool uv_vert_sel = uvedit_uv_select_test_ex(*ts, &bm, l, offsets);
 
       if (uv_vert_sel) {
         BLI_LINKSTACK_PUSH(queue, l);
@@ -141,7 +141,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
       BMLoop *l_other, *l_connected;
       BMIter l_connected_iter;
 
-      float *luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
+      const float *luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
       float l_uv[2];
 
       copy_v2_v2(l_uv, luv);
@@ -152,7 +152,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
           continue;
         }
         float other_uv[2], edge_vec[2];
-        float *luv_other = BM_ELEM_CD_GET_FLOAT_P(l_other, offsets.uv);
+        const float *luv_other = BM_ELEM_CD_GET_FLOAT_P(l_other, offsets.uv);
 
         copy_v2_v2(other_uv, luv_other);
         mul_v2_v2(other_uv, aspect);
@@ -184,7 +184,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
             continue;
           }
 
-          float *luv_connected = BM_ELEM_CD_GET_FLOAT_P(l_connected, offsets.uv);
+          const float *luv_connected = BM_ELEM_CD_GET_FLOAT_P(l_connected, offsets.uv);
           connected_vert_sel = BM_elem_flag_test_bool(l_connected, TMP_LOOP_SELECT_TAG);
 
           /* Check if this loop is connected in UV space.
@@ -225,7 +225,7 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
 
 #ifndef NDEBUG
   /* Check that we didn't leave any loops tagged. */
-  BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
     /* Visible faces was tagged in #createTransUVs. */
     if (!BM_elem_flag_test(f, BM_ELEM_TAG)) {
       continue;
@@ -246,8 +246,8 @@ static void uv_set_connectivity_distance(const ToolSettings *ts,
 
 static void createTransUVs(bContext *C, TransInfo *t)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Scene *scene = t->scene;
+  const SpaceImage *sima = CTX_wm_space_image(*C);
+  const Scene *scene = t->scene;
 
   const bool is_prop_edit = (t->flag & T_PROP_EDIT) != 0;
   const bool is_prop_connected = (t->flag & T_PROP_CONNECTED) != 0;
@@ -257,7 +257,7 @@ static void createTransUVs(bContext *C, TransInfo *t)
 
     TransData *td = nullptr;
     TransData2D *td2d = nullptr;
-    BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(tc->obedit);
     BMFace *efa;
     BMIter iter, liter;
     UvElementMap *elementmap = nullptr;
@@ -275,7 +275,7 @@ static void createTransUVs(bContext *C, TransInfo *t)
     /* Count. */
     if (is_island_center) {
       /* Create element map with island information. */
-      elementmap = BM_uv_element_map_create(bm, scene, true, false, true, true);
+      elementmap = BM_uv_element_map_create(bm, *scene, true, false, true, true);
       if (elementmap == nullptr) {
         continue;
       }
@@ -283,10 +283,10 @@ static void createTransUVs(bContext *C, TransInfo *t)
       island_center = MEM_new_array_zeroed<IslandCenter>(elementmap->total_islands, __func__);
     }
 
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       BMLoop *l;
 
-      if (!uvedit_face_visible_test(scene, efa)) {
+      if (!uvedit_face_visible_test(*scene, efa)) {
         BM_elem_flag_disable(efa, BM_ELEM_TAG);
         continue;
       }
@@ -296,14 +296,14 @@ static void createTransUVs(bContext *C, TransInfo *t)
         /* Make sure that the loop element flag is cleared for when we use it in
          * uv_set_connectivity_distance later. */
         BM_elem_flag_disable(l, BM_ELEM_TAG);
-        if (uvedit_uv_select_test(scene, bm, l, offsets)) {
+        if (uvedit_uv_select_test(*scene, &bm, l, offsets)) {
           countsel++;
 
           if (island_center) {
-            UvElement *element = BM_uv_element_get(elementmap, l);
+            UvElement *element = BM_uv_element_get(*elementmap, *l);
 
             if (element && !element->flag) {
-              float *luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
+              const float *luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
               add_v2_v2(island_center[element->island].co, luv);
               island_center[element->island].co_num++;
               element->flag = true;
@@ -346,12 +346,12 @@ static void createTransUVs(bContext *C, TransInfo *t)
     td2d = tc->data_2d;
 
     if (is_prop_connected) {
-      prop_dists = MEM_new_array_zeroed<float>(bm->totloop, "TransObPropDists(UV Editing)");
+      prop_dists = MEM_new_array_zeroed<float>(bm.totloop, "TransObPropDists(UV Editing)");
 
       uv_set_connectivity_distance(t->settings, bm, prop_dists, t->aspect);
     }
 
-    BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
       BMLoop *l;
 
       if (!BM_elem_flag_test(efa, BM_ELEM_TAG)) {
@@ -359,7 +359,7 @@ static void createTransUVs(bContext *C, TransInfo *t)
       }
 
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        const bool selected = uvedit_uv_select_test(scene, bm, l, offsets);
+        const bool selected = uvedit_uv_select_test(*scene, &bm, l, offsets);
         float (*luv)[2];
         const float *center = nullptr;
         float prop_distance = FLT_MAX;
@@ -374,19 +374,19 @@ static void createTransUVs(bContext *C, TransInfo *t)
         }
 
         if (is_island_center) {
-          UvElement *element = BM_uv_element_get(elementmap, l);
+          const UvElement *element = BM_uv_element_get(*elementmap, *l);
           if (element) {
             center = island_center[element->island].co;
           }
         }
 
         luv = reinterpret_cast<float (*)[2]> BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
-        UVsToTransData(t->aspect, *luv, center, prop_distance, selected, l, td++, td2d++);
+        UVsToTransData(t->aspect, *luv, center, prop_distance, selected, l, *td++, *td2d++);
       }
     }
 
     if (sima->flag & SI_LIVE_UNWRAP) {
-      wmWindow *win_modal = CTX_wm_window(C);
+      wmWindow *win_modal = CTX_wm_window(*C);
       ED_uvedit_live_unwrap_begin(t->scene, tc->obedit, win_modal);
     }
 
@@ -410,8 +410,8 @@ static void createTransUVs(bContext *C, TransInfo *t)
 
 static void flushTransUVs(TransInfo *t)
 {
-  SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
-  const bool use_pixel_round = ((sima->pixel_round_mode != SI_PIXEL_ROUND_DISABLED) &&
+  SpaceImage &sima = *t->area->spacedata.first_as<SpaceImage>();
+  const bool use_pixel_round = ((sima.pixel_round_mode != SI_PIXEL_ROUND_DISABLED) &&
                                 (t->state != TRANS_CANCEL));
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
@@ -438,7 +438,7 @@ static void flushTransUVs(TransInfo *t)
         td->loc2d[0] *= size[0];
         td->loc2d[1] *= size[1];
 
-        switch (sima->pixel_round_mode) {
+        switch (sima.pixel_round_mode) {
           case SI_PIXEL_ROUND_CENTER:
             td->loc2d[0] = roundf(td->loc2d[0] - 0.5f) + 0.5f;
             td->loc2d[1] = roundf(td->loc2d[1] - 0.5f) + 0.5f;
@@ -460,10 +460,10 @@ static void flushTransUVs(TransInfo *t)
 
 static void recalcData_uv(TransInfo *t)
 {
-  SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
+  const SpaceImage &sima = *t->area->spacedata.first_as<SpaceImage>();
 
   flushTransUVs(t);
-  if (sima->flag & SI_LIVE_UNWRAP) {
+  if (sima.flag & SI_LIVE_UNWRAP) {
     ED_uvedit_live_unwrap_re_solve();
   }
 
@@ -488,13 +488,13 @@ struct UVGroups {
   Vector<int> groups_offs_indices_;
 
  public:
-  void init(const TransDataContainer *tc, BMesh *bm, const BMUVOffsets &offsets)
+  void init(const TransDataContainer &tc, BMesh &bm, const BMUVOffsets &offsets)
   {
     /* To identify #TransData by the corner, we first need to set all values in `index` to `-1`. */
     BMIter fiter;
     BMIter liter;
     BMFace *f;
-    BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
       BMLoop *l;
       BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
         BM_elem_index_set(l, -1);
@@ -503,21 +503,21 @@ struct UVGroups {
 
     /* Now, count and set the index for the corners being transformed. */
     this->sd_len = 0;
-    tc->foreach_index_selected([&](const int i) {
-      TransData *td = &tc->data[i];
+    tc.foreach_index_selected([&](const int i) {
+      TransData &td = tc.data[i];
       this->sd_len++;
 
-      BMLoop *l = static_cast<BMLoop *>(td->extra);
+      BMLoop *l = static_cast<BMLoop *>(td.extra);
       BM_elem_index_set(l, i);
     });
-    bm->elem_index_dirty |= BM_LOOP;
+    bm.elem_index_dirty |= BM_LOOP;
 
     /* Create the groups. */
     groups_offs_buffer_.reserve(this->sd_len);
     groups_offs_indices_.reserve((this->sd_len / 4) + 2);
 
-    TransData *td = tc->data;
-    for (int i = 0; i < tc->data_len; i++, td++) {
+    TransData *td = tc.data;
+    for (int i = 0; i < tc.data_len; i++, td++) {
       BMLoop *l_orig = static_cast<BMLoop *>(td->extra);
       if (BM_elem_index_get(l_orig) == -1) {
         /* Already added to a group. */
@@ -559,14 +559,14 @@ struct UVGroups {
     return groups_offs_buffer_.as_span().slice(this->groups()[group_index]);
   }
 
-  Array<TransDataVertSlideVert> sd_array_create_and_init(TransDataContainer *tc)
+  Array<TransDataVertSlideVert> sd_array_create_and_init(TransDataContainer &tc) const
   {
     Array<TransDataVertSlideVert> sv_array(this->sd_len);
     TransDataVertSlideVert *sv = sv_array.data();
     for (const int group_index : this->groups().index_range()) {
       for (int td_index : this->td_indices_get(group_index)) {
-        TransData *td = &tc->data[td_index];
-        sv->td = td;
+        TransData &td = tc.data[td_index];
+        sv->td = &td;
         sv++;
       }
     }
@@ -574,14 +574,14 @@ struct UVGroups {
     return sv_array;
   }
 
-  Array<TransDataEdgeSlideVert> sd_array_create_and_init_edge(TransDataContainer *tc)
+  Array<TransDataEdgeSlideVert> sd_array_create_and_init_edge(TransDataContainer &tc) const
   {
     Array<TransDataEdgeSlideVert> sv_array(this->sd_len);
     TransDataEdgeSlideVert *sv = sv_array.data();
     for (const int group_index : this->groups().index_range()) {
       for (int td_index : this->td_indices_get(group_index)) {
-        TransData *td = &tc->data[td_index];
-        sv->td = td;
+        TransData &td = tc.data[td_index];
+        sv->td = &td;
         sv->dir_side[0] = float3(0);
         sv->dir_side[1] = float3(0);
         sv->loop_nr = -1;
@@ -593,21 +593,21 @@ struct UVGroups {
   }
 
   MutableSpan<TransDataVertSlideVert> sd_group_get(MutableSpan<TransDataVertSlideVert> sd_array,
-                                                   const int group_index)
+                                                   const int group_index) const
   {
     return sd_array.slice(this->groups()[group_index]);
   }
 
   MutableSpan<TransDataEdgeSlideVert> sd_group_get(MutableSpan<TransDataEdgeSlideVert> sd_array,
-                                                   const int group_index)
+                                                   const int group_index) const
   {
     return sd_array.slice(this->groups()[group_index]);
   }
 };
 
-static UVGroups *mesh_uv_groups_get(TransDataContainer *tc, BMesh *bm, const BMUVOffsets &offsets)
+static UVGroups *mesh_uv_groups_get(TransDataContainer &tc, BMesh &bm, const BMUVOffsets &offsets)
 {
-  UVGroups *uv_groups = static_cast<UVGroups *>(tc->custom.type.data);
+  UVGroups *uv_groups = static_cast<UVGroups *>(tc.custom.type.data);
   if (uv_groups == nullptr) {
     uv_groups = MEM_new<UVGroups>(__func__);
     uv_groups->init(tc, bm, offsets);
@@ -615,9 +615,9 @@ static UVGroups *mesh_uv_groups_get(TransDataContainer *tc, BMesh *bm, const BMU
     /* Edge Slide and Vert Slide are often called in sequence, so, to avoid recalculating the
      * groups, save them in the #TransDataContainer. */
 
-    tc->custom.type.data = uv_groups;
-    tc->custom.type.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
-      UVGroups *data = static_cast<UVGroups *>(custom_data->data);
+    tc.custom.type.data = uv_groups;
+    tc.custom.type.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
+      const UVGroups *data = static_cast<UVGroups *>(custom_data->data);
       MEM_delete(data);
       custom_data->data = nullptr;
     };
@@ -633,25 +633,25 @@ static UVGroups *mesh_uv_groups_get(TransDataContainer *tc, BMesh *bm, const BMU
  * \{ */
 
 Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
-    const TransInfo *t, TransDataContainer *tc, Vector<float3> &r_loc_dst_buffer)
+    const TransInfo &t, TransDataContainer &tc, Vector<float3> &r_loc_dst_buffer)
 {
-  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(tc.obedit);
   const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-  UVGroups *uv_groups = mesh_uv_groups_get(tc, bm, offsets);
+  const UVGroups &uv_groups = *mesh_uv_groups_get(tc, bm, offsets);
 
-  Array<TransDataVertSlideVert> sv_array = uv_groups->sd_array_create_and_init(tc);
+  Array<TransDataVertSlideVert> sv_array = uv_groups.sd_array_create_and_init(tc);
 
   r_loc_dst_buffer.reserve(sv_array.size() * 4);
 
-  for (const int group_index : uv_groups->groups().index_range()) {
+  for (const int group_index : uv_groups.groups().index_range()) {
     const int size_prev = r_loc_dst_buffer.size();
 
-    for (int td_index : uv_groups->td_indices_get(group_index)) {
-      TransData *td = &tc->data[td_index];
-      BMLoop *l = static_cast<BMLoop *>(td->extra);
+    for (int td_index : uv_groups.td_indices_get(group_index)) {
+      TransData &td = tc.data[td_index];
+      BMLoop &l = *static_cast<BMLoop *>(td.extra);
 
-      for (BMLoop *l_dst : {l->prev, l->next}) {
+      for (BMLoop *l_dst : {l.prev, l.next}) {
         const float2 uv_dest = BM_ELEM_CD_GET_FLOAT_P(l_dst, offsets.uv);
         Span<float3> uvs_added = r_loc_dst_buffer.as_span().drop_front(size_prev);
 
@@ -667,7 +667,7 @@ Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
     }
 
     const int size_new = r_loc_dst_buffer.size() - size_prev;
-    for (TransDataVertSlideVert &sv : uv_groups->sd_group_get(sv_array, group_index)) {
+    for (TransDataVertSlideVert &sv : uv_groups.sd_group_get(sv_array, group_index)) {
       /* The buffer address may change as the vector is resized. Avoid setting #Span now. */
       // sv.targets = r_loc_dst_buffer.as_span().drop_front(size_prev);
 
@@ -677,10 +677,10 @@ Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
     }
   }
 
-  if (t->aspect[0] != 1.0f || t->aspect[1] != 1.0f) {
+  if (t.aspect[0] != 1.0f || t.aspect[1] != 1.0f) {
     for (float3 &dest : r_loc_dst_buffer) {
-      dest[0] *= t->aspect[0];
-      dest[1] *= t->aspect[1];
+      dest[0] *= t.aspect[0];
+      dest[1] *= t.aspect[1];
     }
   }
 
@@ -699,7 +699,7 @@ Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
  * \{ */
 
 /* Check if the UV group is a vertex between 2 faces. */
-static bool mesh_uv_group_is_inner(const TransDataContainer *tc,
+static bool mesh_uv_group_is_inner(const TransDataContainer &tc,
                                    const BMUVOffsets &offsets,
                                    Span<int> group)
 {
@@ -710,14 +710,14 @@ static bool mesh_uv_group_is_inner(const TransDataContainer *tc,
     return false;
   }
 
-  TransData *td_a = &tc->data[group[0]];
-  TransData *td_b = &tc->data[group[1]];
-  BMLoop *l_a = static_cast<BMLoop *>(td_a->extra);
-  BMLoop *l_b = static_cast<BMLoop *>(td_b->extra);
-  BMLoop *l_a_prev = l_a->prev;
-  BMLoop *l_a_next = l_a->next;
-  BMLoop *l_b_prev = l_b->next;
-  BMLoop *l_b_next = l_b->prev;
+  TransData &td_a = tc.data[group[0]];
+  TransData &td_b = tc.data[group[1]];
+  BMLoop &l_a = *static_cast<BMLoop *>(td_a.extra);
+  BMLoop &l_b = *static_cast<BMLoop *>(td_b.extra);
+  BMLoop *l_a_prev = l_a.prev;
+  BMLoop *l_a_next = l_a.next;
+  BMLoop *l_b_prev = l_b.next;
+  BMLoop *l_b_next = l_b.prev;
   if (l_a_prev->v != l_b_prev->v) {
     std::swap(l_b_prev, l_b_next);
     if (l_a_prev->v != l_b_prev->v) {
@@ -748,15 +748,15 @@ static bool mesh_uv_group_is_inner(const TransDataContainer *tc,
  * Find the closest point on the ngon on the opposite side.
  * used to set the edge slide distance for ngons.
  */
-static bool bm_loop_uv_calc_opposite_co(const BMLoop *l_tmp,
+static bool bm_loop_uv_calc_opposite_co(const BMLoop &l_tmp,
                                         const float2 &uv_tmp,
                                         const BMUVOffsets &offsets,
                                         const float2 &ray_direction,
                                         float2 &r_co)
 {
   /* skip adjacent edges */
-  BMLoop *l_first = l_tmp->next;
-  BMLoop *l_last = l_tmp->prev;
+  BMLoop *l_first = l_tmp.next;
+  const BMLoop *l_last = l_tmp.prev;
   BMLoop *l_iter;
   float dist_sq_best = FLT_MAX;
   bool found = false;
@@ -785,20 +785,20 @@ static bool bm_loop_uv_calc_opposite_co(const BMLoop *l_tmp,
   return found;
 }
 
-static float2 isect_face_dst(const BMLoop *l,
+static float2 isect_face_dst(const BMLoop &l,
                              const float2 &uv,
                              const float2 &aspect,
                              const BMUVOffsets &offsets)
 {
-  BMFace *f = l->f;
-  BMLoop *l_next = l->next;
-  if (f->len == 4) {
+  const BMFace &f = *l.f;
+  BMLoop *l_next = l.next;
+  if (f.len == 4) {
     /* we could use code below, but in this case
      * sliding diagonally across the quad works well */
     return BM_ELEM_CD_GET_FLOAT_P(l_next->next, offsets.uv);
   }
 
-  BMLoop *l_prev = l->prev;
+  BMLoop *l_prev = l.prev;
   const float2 uv_prev = BM_ELEM_CD_GET_FLOAT_P(l_prev, offsets.uv);
   const float2 uv_next = BM_ELEM_CD_GET_FLOAT_P(l_next, offsets.uv);
 
@@ -810,55 +810,55 @@ static float2 isect_face_dst(const BMLoop *l,
   float2 isect_co;
   if (!bm_loop_uv_calc_opposite_co(l, uv, offsets, ray_dir, isect_co)) {
     /* Rare case. */
-    mid_v3_v3v3(isect_co, l->prev->v->co, l_next->v->co);
+    mid_v3_v3v3(isect_co, l.prev->v->co, l_next->v->co);
   }
   return isect_co;
 }
 
-Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const TransInfo *t,
-                                                                       TransDataContainer *tc,
-                                                                       int *r_group_len)
+Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const TransInfo &t,
+                                                                       TransDataContainer &tc,
+                                                                       int &r_group_len)
 {
   Array<TransDataEdgeSlideVert> sv_array;
-  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(tc.obedit);
   const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-  const bool check_edge = ED_uvedit_select_mode_get(t->scene) == UV_SELECT_EDGE;
+  const bool check_edge = ED_uvedit_select_mode_get(*t.scene) == UV_SELECT_EDGE;
 
-  UVGroups *uv_groups = mesh_uv_groups_get(tc, bm, offsets);
-  Array<int2> groups_linked(uv_groups->groups().size(), int2(-1, -1));
+  const UVGroups &uv_groups = *mesh_uv_groups_get(tc, bm, offsets);
+  Array<int2> groups_linked(uv_groups.groups().size(), int2(-1, -1));
 
   {
     /* Identify the group to which a loop belongs through the element's index value. */
 
     /* First we just need to "clean up" the neighboring loops.
      * This way we can identify where a group of sliding edges starts and where it ends. */
-    tc->foreach_index_selected([&](const int i) {
-      TransData *td = &tc->data[i];
-      BMLoop *l = static_cast<BMLoop *>(td->extra);
+    tc.foreach_index_selected([&](const int i) {
+      TransData &td = tc.data[i];
+      BMLoop *l = static_cast<BMLoop *>(td.extra);
       BM_elem_index_set(l->prev, -1);
       BM_elem_index_set(l->next, -1);
     });
 
     /* Now set the group indexes. */
-    for (const int group_index : uv_groups->groups().index_range()) {
-      for (int td_index : uv_groups->td_indices_get(group_index)) {
-        TransData *td = &tc->data[td_index];
-        BMLoop *l = static_cast<BMLoop *>(td->extra);
+    for (const int group_index : uv_groups.groups().index_range()) {
+      for (int td_index : uv_groups.td_indices_get(group_index)) {
+        TransData &td = tc.data[td_index];
+        BMLoop *l = static_cast<BMLoop *>(td.extra);
         BM_elem_index_set(l, group_index);
       }
     }
-    bm->elem_index_dirty |= BM_LOOP;
+    bm.elem_index_dirty |= BM_LOOP;
   }
 
-  for (const int group_index : uv_groups->groups().index_range()) {
+  for (const int group_index : uv_groups.groups().index_range()) {
     int2 &group_linked_pair = groups_linked[group_index];
 
-    for (int td_index : uv_groups->td_indices_get(group_index)) {
-      TransData *td = &tc->data[td_index];
-      BMLoop *l = static_cast<BMLoop *>(td->extra);
+    for (int td_index : uv_groups.td_indices_get(group_index)) {
+      TransData &td = tc.data[td_index];
+      BMLoop &l = *static_cast<BMLoop *>(td.extra);
 
-      for (BMLoop *l_dst : {l->prev, l->next}) {
+      for (const BMLoop *l_dst : {l.prev, l.next}) {
         const int group_index_dst = BM_elem_index_get(l_dst);
         if (group_index_dst == -1) {
           continue;
@@ -869,8 +869,8 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
         }
 
         if (check_edge) {
-          BMLoop *l_edge = l_dst == l->prev ? l_dst : l;
-          if (!uvedit_edge_select_test_ex(t->settings, bm, l_edge, offsets)) {
+          const BMLoop *l_edge = l_dst == l.prev ? l_dst : &l;
+          if (!uvedit_edge_select_test_ex(*t.settings, &bm, l_edge, offsets)) {
             continue;
           }
         }
@@ -891,7 +891,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
   }
 
   /* Alloc and initialize the #TransDataEdgeSlideVert. */
-  sv_array = uv_groups->sd_array_create_and_init_edge(tc);
+  sv_array = uv_groups.sd_array_create_and_init_edge(tc);
 
   /* Compute the sliding groups. */
   int loop_nr = 0;
@@ -901,7 +901,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
       continue;
     }
 
-    BMLoop *l = static_cast<BMLoop *>(sv_array[i].td->extra);
+    const BMLoop *l = static_cast<BMLoop *>(sv_array[i].td->extra);
     int group_index = BM_elem_index_get(l);
 
     /* Start from a vertex connected to just a single edge or any if it doesn't exist. */
@@ -937,54 +937,54 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
        * \param l_src: the source corner in the edge to slide.
        * \param l_dst: the current destination corner.
        */
-      int find_best_dir(const SlideTempDataUV *curr_side_other,
-                        const BMLoop *l_src,
+      int find_best_dir(const SlideTempDataUV &curr_side_other,
+                        const BMLoop &l_src,
                         const BMLoop *l_dst,
                         const float2 &src,
                         const float2 &dst,
-                        bool *r_do_isect_curr_dirs) const
+                        bool &r_do_isect_curr_dirs) const
       {
-        *r_do_isect_curr_dirs = false;
-        const BMFace *f_curr = l_src->f;
-        if (curr_side_other->fdata[0].f &&
-            (curr_side_other->fdata[0].f == f_curr ||
-             compare_v2v2(dst, curr_side_other->fdata[0].dst, FLT_EPSILON)))
+        r_do_isect_curr_dirs = false;
+        const BMFace *f_curr = l_src.f;
+        if (curr_side_other.fdata[0].f &&
+            (curr_side_other.fdata[0].f == f_curr ||
+             compare_v2v2(dst, curr_side_other.fdata[0].dst, FLT_EPSILON)))
         {
           return 0;
         }
 
-        if (curr_side_other->fdata[1].f &&
-            (curr_side_other->fdata[1].f == f_curr ||
-             compare_v2v2(dst, curr_side_other->fdata[1].dst, FLT_EPSILON)))
+        if (curr_side_other.fdata[1].f &&
+            (curr_side_other.fdata[1].f == f_curr ||
+             compare_v2v2(dst, curr_side_other.fdata[1].dst, FLT_EPSILON)))
         {
           return 1;
         }
 
-        if (curr_side_other->fdata[0].f || curr_side_other->fdata[1].f) {
+        if (curr_side_other.fdata[0].f || curr_side_other.fdata[1].f) {
           /* Find the best direction checking the edges that share faces between them. */
           int best_dir = -1;
-          const BMLoop *l_edge_dst = l_src->prev == l_dst ? l_src->prev : l_src;
-          const BMLoop *l_other = l_edge_dst->radial_next;
-          while (l_other != l_edge_dst) {
-            const BMLoop *l_other_dst = l_other->v == l_src->v ? l_other->next : l_other;
+          const BMLoop &l_edge_dst = *(l_src.prev == l_dst ? l_src.prev : &l_src);
+          const BMLoop *l_other = l_edge_dst.radial_next;
+          while (l_other != &l_edge_dst) {
+            const BMLoop *l_other_dst = l_other->v == l_src.v ? l_other->next : l_other;
             if (BM_elem_index_get(l_other_dst) != -1) {
               /* This is a sliding edge corner. */
               break;
             }
 
-            if (l_other->f == curr_side_other->fdata[0].f) {
+            if (l_other->f == curr_side_other.fdata[0].f) {
               best_dir = 0;
               break;
             }
-            if (l_other->f == curr_side_other->fdata[1].f) {
+            if (l_other->f == curr_side_other.fdata[1].f) {
               best_dir = 1;
               break;
             }
-            l_other = (l_other->v == l_src->v ? l_other->prev : l_other->next)->radial_next;
+            l_other = (l_other->v == l_src.v ? l_other->prev : l_other->next)->radial_next;
           }
 
           if (best_dir != -1) {
-            *r_do_isect_curr_dirs = true;
+            r_do_isect_curr_dirs = true;
             return best_dir;
           }
         }
@@ -994,7 +994,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
         }
 
         /* Find the closest direction. */
-        *r_do_isect_curr_dirs = true;
+        r_do_isect_curr_dirs = true;
 
         float2 dir_curr = dst - src;
         float2 dir0 = math::normalize(this->fdata[0].dst - src);
@@ -1006,7 +1006,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
     } prev = {}, curr = {}, next = {}, tmp = {};
 
     curr.i = i_curr;
-    curr.vert_is_inner = mesh_uv_group_is_inner(tc, offsets, uv_groups->td_indices_get(curr.i));
+    curr.vert_is_inner = mesh_uv_group_is_inner(tc, offsets, uv_groups.td_indices_get(curr.i));
 
     /* Do not compute `prev` for now. Let the loop calculate `curr` twice. */
     prev.i = -1;
@@ -1016,18 +1016,17 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
       next.i = groups_linked[curr.i][0] != tmp_i ? groups_linked[curr.i][0] :
                                                    groups_linked[curr.i][1];
       if (next.i != -1) {
-        next.vert_is_inner = mesh_uv_group_is_inner(
-            tc, offsets, uv_groups->td_indices_get(next.i));
+        next.vert_is_inner = mesh_uv_group_is_inner(tc, offsets, uv_groups.td_indices_get(next.i));
 
         tmp = curr;
-        Span<int> td_indices_next = uv_groups->td_indices_get(next.i);
+        Span<int> td_indices_next = uv_groups.td_indices_get(next.i);
 
-        for (int td_index_curr : uv_groups->td_indices_get(curr.i)) {
-          BMLoop *l_curr = static_cast<BMLoop *>(tc->data[td_index_curr].extra);
+        for (int td_index_curr : uv_groups.td_indices_get(curr.i)) {
+          BMLoop *l_curr = static_cast<BMLoop *>(tc.data[td_index_curr].extra);
           const float2 src = BM_ELEM_CD_GET_FLOAT_P(l_curr, offsets.uv);
 
           for (int td_index_next : td_indices_next) {
-            BMLoop *l_next = static_cast<BMLoop *>(tc->data[td_index_next].extra);
+            BMLoop *l_next = static_cast<BMLoop *>(tc.data[td_index_next].extra);
             if (l_curr->f != l_next->f) {
               continue;
             }
@@ -1052,12 +1051,12 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
 
             /* Identify the slot to slide according to the directions already computed in `curr`.
              */
-            int best_dir = curr.find_best_dir(&tmp, l_curr, l1_dst, src, dst, &isect_curr_dirs);
+            int best_dir = curr.find_best_dir(tmp, *l_curr, l1_dst, src, dst, isect_curr_dirs);
 
             if (curr.fdata[best_dir].f == nullptr) {
               curr.fdata[best_dir].f = l_curr->f;
               if (curr.vert_is_inner) {
-                curr.fdata[best_dir].dst = isect_face_dst(l_curr, src, t->aspect, offsets);
+                curr.fdata[best_dir].dst = isect_face_dst(*l_curr, src, t.aspect, offsets);
               }
               else {
                 curr.fdata[best_dir].dst = dst;
@@ -1069,7 +1068,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
             if (BM_elem_index_get(l2_dst) != -1 || next.vert_is_inner) {
               /* Case where the vertex slides over the face. */
               const float2 src_next = BM_ELEM_CD_GET_FLOAT_P(l_next, offsets.uv);
-              next.fdata[best_dir].dst = isect_face_dst(l_next, src_next, t->aspect, offsets);
+              next.fdata[best_dir].dst = isect_face_dst(*l_next, src_next, t.aspect, offsets);
             }
             else {
               /* Case where the vertex slides over an edge. */
@@ -1096,8 +1095,8 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
         }
       }
 
-      TransDataEdgeSlideVert *sv_first = nullptr;
-      for (TransDataEdgeSlideVert &sv : uv_groups->sd_group_get(sv_array, curr.i)) {
+      const TransDataEdgeSlideVert *sv_first = nullptr;
+      for (TransDataEdgeSlideVert &sv : uv_groups.sd_group_get(sv_array, curr.i)) {
         if (sv_first) {
           TransData *td = sv.td;
           sv = *sv_first;
@@ -1106,7 +1105,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
         else {
           sv_first = &sv;
           float2 iloc = sv.td->iloc;
-          const float2 aspect = t->aspect;
+          const float2 aspect = t.aspect;
           if (curr.fdata[0].f) {
             float2 dst = curr.fdata[0].dst * aspect;
             sv.dir_side[0] = float3(dst - iloc, 0.0f);
@@ -1134,7 +1133,7 @@ Array<TransDataEdgeSlideVert> transform_mesh_uv_edge_slide_data_create(const Tra
     }
     loop_nr++;
   }
-  *r_group_len = loop_nr;
+  r_group_len = loop_nr;
   return sv_array;
 }
 

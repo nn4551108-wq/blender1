@@ -70,7 +70,7 @@ static Curves *edge_paths_to_curves_convert(const Mesh &mesh,
   if (vert_indices.is_empty()) {
     return nullptr;
   }
-  Curves *curves_id = bke::curves_new_nomain(geometry::create_curve_from_vert_indices(
+  Curves *curves_id = &bke::curves_new_nomain(geometry::create_curve_from_vert_indices(
       mesh.attributes(), vert_indices, curve_offsets, IndexRange(0), attribute_filter));
   return curves_id;
 }
@@ -111,7 +111,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeEdgePathsToCurves"_ustr, GEO_NODE_EDGE_PATHS_TO_CURVES);
+  geo_node_type_base(ntype, "GeometryNodeEdgePathsToCurves"_ustr, GEO_NODE_EDGE_PATHS_TO_CURVES);
   ntype.ui_name = "Edge Paths to Curves";
   ntype.ui_description = "Output curves following paths across mesh edges";
   ntype.enum_name_legacy = "EDGE_PATHS_TO_CURVES";

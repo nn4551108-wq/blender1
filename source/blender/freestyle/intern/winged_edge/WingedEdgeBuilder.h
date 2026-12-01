@@ -102,14 +102,14 @@ class WingedEdgeBuilder : public SceneVisitor {
 
  protected:
   virtual bool buildWShape(WShape &shape, IndexedFaceSet &ifs);
-  virtual void buildWVertices(WShape &shape, const float *vertices, uint vsize);
+  virtual void buildWVertices(WShape &shape, const float *vertices, uint vsize) const;
 
   RenderMonitor *_pRenderMonitor;
 
  private:
-  void buildTriangleStrip(const float *vertices,
+  void buildTriangleStrip(const float &vertices,
                           const float *normals,
-                          vector<FrsMaterial> &iMaterials,
+                          const vector<FrsMaterial> &iMaterials,
                           const float *texCoords,
                           const IndexedFaceSet::FaceEdgeMark *iFaceEdgeMarks,
                           const uint *vindices,
@@ -118,20 +118,20 @@ class WingedEdgeBuilder : public SceneVisitor {
                           const uint *tindices,
                           const uint nvertices);
 
-  void buildTriangleFan(const float *vertices,
-                        const float *normals,
-                        vector<FrsMaterial> &iMaterials,
+  void buildTriangleFan(const float &vertices,
+                        const float &normals,
+                        const vector<FrsMaterial> &iMaterials,
                         const float *texCoords,
                         const IndexedFaceSet::FaceEdgeMark *iFaceEdgeMarks,
                         const uint *vindices,
                         const uint *nindices,
                         const uint *mindices,
                         const uint *tindices,
-                        const uint nvertices);
+                        const uint nvertices) const;
 
-  void buildTriangles(const float *vertices,
+  void buildTriangles(const float &vertices,
                       const float *normals,
-                      vector<FrsMaterial> &iMaterials,
+                      const vector<FrsMaterial> &iMaterials,
                       const float *texCoords,
                       const IndexedFaceSet::FaceEdgeMark *iFaceEdgeMarks,
                       const uint *vindices,
@@ -143,9 +143,12 @@ class WingedEdgeBuilder : public SceneVisitor {
   void transformVertices(const float *vertices,
                          uint vsize,
                          const Matrix44r &transform,
-                         float *res);
+                         float *res) const;
 
-  void transformNormals(const float *normals, uint nsize, const Matrix44r &transform, float *res);
+  void transformNormals(const float *normals,
+                        uint nsize,
+                        const Matrix44r &transform,
+                        float *res) const;
 
   WShape *_current_wshape;
   FrsMaterial *_current_frs_material;

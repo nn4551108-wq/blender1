@@ -286,7 +286,7 @@ static inline void compute_jacobians(SLIMData &s, const Eigen::MatrixXd &uv)
   }
 }
 
-static inline void update_weights_and_closest_rotations(SLIMData &s, Eigen::MatrixXd &uv)
+static inline void update_weights_and_closest_rotations(SLIMData &s, const Eigen::MatrixXd &uv)
 {
   BLI_assert(s.valid);
   compute_jacobians(s, uv);
@@ -571,7 +571,7 @@ static inline void build_linear_system(SLIMData &s, Eigen::SparseMatrix<double> 
 
 static inline double compute_energy_with_jacobians(SLIMData &s,
                                                    const Eigen::MatrixXd &Ji,
-                                                   Eigen::VectorXd &areas,
+                                                   const Eigen::VectorXd &areas,
                                                    Eigen::VectorXd &singularValues,
                                                    bool gatherSingularValues)
 {
@@ -666,13 +666,13 @@ static inline double compute_energy(SLIMData &s,
   return compute_energy(s, V_new, singularValues, true);
 }
 
-void slim_precompute(Eigen::MatrixXd &V,
+void slim_precompute(const Eigen::MatrixXd &V,
                      Eigen::MatrixXi &F,
-                     Eigen::MatrixXd &V_init,
+                     const Eigen::MatrixXd &V_init,
                      SLIMData &data,
                      SLIMData::SLIM_ENERGY slim_energy,
-                     Eigen::VectorXi &b,
-                     Eigen::MatrixXd &bc,
+                     const Eigen::VectorXi &b,
+                     const Eigen::MatrixXd &bc,
                      double soft_p)
 {
   BLI_assert(data.valid);
@@ -707,8 +707,8 @@ void slim_precompute(Eigen::MatrixXd &V,
   data.energy = compute_energy(data, data.V_o) / data.mesh_area;
 }
 
-inline double computeGlobalScaleInvarianceFactor(Eigen::VectorXd &singularValues,
-                                                 Eigen::VectorXd &areas)
+inline double computeGlobalScaleInvarianceFactor(const Eigen::VectorXd &singularValues,
+                                                 const Eigen::VectorXd &areas)
 {
   int nFaces = singularValues.rows() / 2;
 

@@ -307,7 +307,7 @@ std::optional<ExpressionInfo> next_template_variable_expression(StringRef text,
  * returns #std::nullopt.
  */
 std::optional<bke::path_templates::VariableMap> BKE_build_template_variables_for_prop(
-    const bContext *C, PointerRNA *ptr, PropertyRNA *prop);
+    const bContext *C, const PointerRNA *ptr, PropertyRNA *prop);
 
 /**
  * Add project related variables.

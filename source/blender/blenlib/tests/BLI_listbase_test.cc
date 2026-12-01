@@ -15,7 +15,7 @@
 namespace blender {
 
 /* local validation function */
-static bool listbase_is_valid(const ListBase *listbase)
+static bool listbase_is_valid(const ListBase &listbase)
 {
 #define TESTFAIL(test) \
   if (!(test)) { \
@@ -23,30 +23,30 @@ static bool listbase_is_valid(const ListBase *listbase)
   } \
   ((void)0)
 
-  if (listbase->first_) {
+  if (listbase.first_) {
     const Link *prev, *link;
-    link = static_cast<Link *>(listbase->first_);
+    link = static_cast<Link *>(listbase.first_);
     TESTFAIL(link->prev == nullptr);
 
-    link = static_cast<Link *>(listbase->last_);
+    link = static_cast<Link *>(listbase.last_);
     TESTFAIL(link->next == nullptr);
 
     prev = nullptr;
-    link = static_cast<Link *>(listbase->first_);
+    link = static_cast<Link *>(listbase.first_);
     do {
       TESTFAIL(link->prev == prev);
     } while ((void)(prev = link), (link = link->next));
-    TESTFAIL(prev == listbase->last_);
+    TESTFAIL(prev == listbase.last_);
 
     prev = nullptr;
-    link = static_cast<Link *>(listbase->last_);
+    link = static_cast<Link *>(listbase.last_);
     do {
       TESTFAIL(link->next == prev);
     } while ((void)(prev = link), (link = link->prev));
-    TESTFAIL(prev == listbase->first_);
+    TESTFAIL(prev == listbase.first_);
   }
   else {
-    TESTFAIL(listbase->last_ == nullptr);
+    TESTFAIL(listbase.last_ == nullptr);
   }
 #undef TESTFAIL
 
@@ -125,12 +125,12 @@ TEST(listbase, FindLinkFromStringOrPointer)
   const size_t ptr_offset = offsetof(TestLink, ptr);
 
   ListBaseT<TestLink> lb;
-  TestLink *link1 = MEM_new_zeroed<TestLink>("link1");
-  STRNCPY(link1->name, link1_name);
-  link1->ptr = link1_ptr;
-  TestLink *link2 = MEM_new_zeroed<TestLink>("link2");
-  STRNCPY(link2->name, link2_name);
-  link2->ptr = link2_ptr;
+  TestLink &link1 = *MEM_new_zeroed<TestLink>("link1");
+  STRNCPY(link1.name, link1_name);
+  link1.ptr = link1_ptr;
+  TestLink &link2 = *MEM_new_zeroed<TestLink>("link2");
+  STRNCPY(link2.name, link2_name);
+  link2.ptr = link2_ptr;
 
   /* Empty list */
   lb.clear_no_delete();
@@ -142,34 +142,34 @@ TEST(listbase, FindLinkFromStringOrPointer)
             static_cast<void *>(nullptr));
 
   /* One link */
-  BLI_addtail(&lb, link1);
-  EXPECT_EQ(BLI_findptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_findstring(&lb, link1_name, name_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_rfindptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_rfindstring(&lb, link1_name, name_offset), static_cast<void *>(link1));
+  BLI_addtail(&lb, &link1);
+  EXPECT_EQ(BLI_findptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_findstring(&lb, link1_name, name_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_rfindptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_rfindstring(&lb, link1_name, name_offset), static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, link1_name, name_offset, 0),
-            static_cast<void *>(link1));
+            static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, "", name_offset, 0),
-            static_cast<void *>(link1));
+            static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, nullptr, name_offset, 0),
-            static_cast<void *>(link1));
+            static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, nullptr, name_offset, 1),
             static_cast<void *>(nullptr));
 
   /* Two links */
-  BLI_addtail(&lb, link2);
-  EXPECT_EQ(BLI_findptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_findstring(&lb, link1_name, name_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_rfindptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(link1));
-  EXPECT_EQ(BLI_rfindstring(&lb, link1_name, name_offset), static_cast<void *>(link1));
+  BLI_addtail(&lb, &link2);
+  EXPECT_EQ(BLI_findptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_findstring(&lb, link1_name, name_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_rfindptr(&lb, link1_ptr, ptr_offset), static_cast<void *>(&link1));
+  EXPECT_EQ(BLI_rfindstring(&lb, link1_name, name_offset), static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, link1_name, name_offset, 0),
-            static_cast<void *>(link1));
+            static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, link2_name, name_offset, 0),
-            static_cast<void *>(link2));
+            static_cast<void *>(&link2));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, nullptr, name_offset, 0),
-            static_cast<void *>(link1));
+            static_cast<void *>(&link1));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, nullptr, name_offset, 1),
-            static_cast<void *>(link2));
+            static_cast<void *>(&link2));
   EXPECT_EQ(BLI_listbase_string_or_index_find(&lb, nullptr, name_offset, -1),
             static_cast<void *>(nullptr));
 
@@ -420,9 +420,9 @@ static int testsort_array_str_cmp(const void *a, const void *b)
 
 static int testsort_listbase_str_cmp(const void *a, const void *b)
 {
-  const LinkData *link_a = static_cast<LinkData *>(const_cast<void *>(a));
-  const LinkData *link_b = static_cast<LinkData *>(const_cast<void *>(b));
-  int i = strcmp(static_cast<const char *>(link_a->data), static_cast<const char *>(link_b->data));
+  const LinkData &link_a = *static_cast<LinkData *>(const_cast<void *>(a));
+  const LinkData &link_b = *static_cast<LinkData *>(const_cast<void *>(b));
+  int i = strcmp(static_cast<const char *>(link_a.data), static_cast<const char *>(link_b.data));
   return (i > 0) ? 1 : (i < 0) ? -1 : 0;
 }
 
@@ -437,12 +437,12 @@ static int testsort_listbase_str_cmp_reverse(const void *a, const void *b)
 }
 
 /* check array and listbase compare */
-static bool testsort_listbase_array_str_cmp(ListBaseT<LinkData> *lb, char **arr, int arr_num)
+static bool testsort_listbase_array_str_cmp(ListBaseT<LinkData> &lb, char **arr, int arr_num)
 {
   LinkData *link_step;
   int i;
 
-  link_step = static_cast<LinkData *>(lb->first_);
+  link_step = static_cast<LinkData *>(lb.first_);
   for (i = 0; i < arr_num; i++) {
     if (!STREQ(arr[i], (char *)link_step->data)) {
       return false;
@@ -457,11 +457,11 @@ static bool testsort_listbase_array_str_cmp(ListBaseT<LinkData> *lb, char **arr,
 }
 
 /* assumes nodes are allocated in-order */
-static bool testsort_listbase_sort_is_stable(ListBaseT<LinkData> *lb, bool forward)
+static bool testsort_listbase_sort_is_stable(ListBaseT<LinkData> &lb, bool forward)
 {
-  LinkData *link_step;
+  const LinkData *link_step;
 
-  link_step = static_cast<LinkData *>(lb->first_);
+  link_step = static_cast<LinkData *>(lb.first_);
   while (link_step && link_step->next) {
     if (STREQ((const char *)link_step->data, (const char *)link_step->next->data)) {
       if ((link_step < link_step->next) != forward) {
@@ -502,7 +502,7 @@ TEST(listbase, Sort)
   {
     words_lb.clear_no_delete();
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp);
-    EXPECT_TRUE(listbase_is_valid(&words_lb));
+    EXPECT_TRUE(listbase_is_valid(words_lb));
   }
 
   /* Sort single list. */
@@ -511,7 +511,7 @@ TEST(listbase, Sort)
     link.data = words;
     BLI_addtail(&words_lb, &link);
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp);
-    EXPECT_TRUE(listbase_is_valid(&words_lb));
+    EXPECT_TRUE(listbase_is_valid(words_lb));
     words_lb.clear_no_delete();
   }
 
@@ -519,21 +519,21 @@ TEST(listbase, Sort)
   words_lb.clear_no_delete();
   w_step = words;
   for (i = 0; i < words_num; i++) {
-    LinkData *link = &words_linkdata_arr[i];
-    link->data = w_step;
-    BLI_addtail(&words_lb, link);
+    LinkData &link = words_linkdata_arr[i];
+    link.data = w_step;
+    BLI_addtail(&words_lb, &link);
     w_step += strlen(w_step) + 1;
   }
-  EXPECT_TRUE(listbase_is_valid(&words_lb));
+  EXPECT_TRUE(listbase_is_valid(words_lb));
 
   /* sort (forward) */
   {
     qsort(words_arr, words_num, sizeof(*words_arr), testsort_array_str_cmp);
 
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp);
-    EXPECT_TRUE(listbase_is_valid(&words_lb));
-    EXPECT_TRUE(testsort_listbase_array_str_cmp(&words_lb, words_arr, words_num));
-    EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, true));
+    EXPECT_TRUE(listbase_is_valid(words_lb));
+    EXPECT_TRUE(testsort_listbase_array_str_cmp(words_lb, words_arr, words_num));
+    EXPECT_TRUE(testsort_listbase_sort_is_stable(words_lb, true));
   }
 
   /* sort (reverse) */
@@ -541,9 +541,9 @@ TEST(listbase, Sort)
     qsort(words_arr, words_num, sizeof(*words_arr), testsort_array_str_cmp_reverse);
 
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp_reverse);
-    EXPECT_TRUE(listbase_is_valid(&words_lb));
-    EXPECT_TRUE(testsort_listbase_array_str_cmp(&words_lb, words_arr, words_num));
-    EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, true));
+    EXPECT_TRUE(listbase_is_valid(words_lb));
+    EXPECT_TRUE(testsort_listbase_array_str_cmp(words_lb, words_arr, words_num));
+    EXPECT_TRUE(testsort_listbase_sort_is_stable(words_lb, true));
   }
 
   /* sort (forward but after reversing, test stability in alternate direction) */
@@ -551,15 +551,15 @@ TEST(listbase, Sort)
     BLI_array_reverse(words_arr, words_num);
     BLI_listbase_reverse(&words_lb);
 
-    EXPECT_TRUE(listbase_is_valid(&words_lb));
-    EXPECT_TRUE(testsort_listbase_array_str_cmp(&words_lb, words_arr, words_num));
-    EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, false));
+    EXPECT_TRUE(listbase_is_valid(words_lb));
+    EXPECT_TRUE(testsort_listbase_array_str_cmp(words_lb, words_arr, words_num));
+    EXPECT_TRUE(testsort_listbase_sort_is_stable(words_lb, false));
 
     /* and again */
     BLI_array_reverse(words_arr, words_num);
     BLI_listbase_sort(&words_lb, testsort_listbase_str_cmp_reverse);
-    EXPECT_TRUE(testsort_listbase_array_str_cmp(&words_lb, words_arr, words_num));
-    EXPECT_TRUE(testsort_listbase_sort_is_stable(&words_lb, false));
+    EXPECT_TRUE(testsort_listbase_array_str_cmp(words_lb, words_arr, words_num));
+    EXPECT_TRUE(testsort_listbase_sort_is_stable(words_lb, false));
   }
 
   MEM_delete(words);

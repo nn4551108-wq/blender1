@@ -28,7 +28,7 @@ namespace blender {
 
 using namespace blender::gpu::shader;
 
-static bool gpu_pass_validate(GPUCodegenCreateInfo *create_info);
+static bool gpu_pass_validate(const GPUCodegenCreateInfo &create_info);
 
 /* -------------------------------------------------------------------- */
 /** \name GPUPass
@@ -74,7 +74,7 @@ struct GPUPass {
       return;
     }
 
-    GPUShaderCreateInfo *base_info = reinterpret_cast<GPUShaderCreateInfo *>(create_info);
+    const GPUShaderCreateInfo *base_info = reinterpret_cast<GPUShaderCreateInfo *>(create_info);
 
     if (deferred_compilation) {
       compilation_handle = GPU_shader_async_compilation(base_info, compilation_priority());
@@ -97,7 +97,7 @@ struct GPUPass {
     GPU_SHADER_FREE_SAFE(shader);
   }
 
-  CompilationPriority compilation_priority()
+  CompilationPriority compilation_priority() const
   {
     return is_optimization_pass ? CompilationPriority::Low : CompilationPriority::Medium;
   }
@@ -112,7 +112,7 @@ struct GPUPass {
 
     compilation_timestamp = ++compilation_counts;
 
-    if (!shader && !gpu_pass_validate(create_info)) {
+    if (!shader && !gpu_pass_validate(*create_info)) {
       fprintf(stderr, "gpu::Shader: error: too many samplers in shader.\n");
     }
 
@@ -139,7 +139,7 @@ struct GPUPass {
              ((creation_timestamp + optimization_delay) <= timestamp))
     {
       BLI_assert(is_optimization_pass);
-      GPUShaderCreateInfo *base_info = reinterpret_cast<GPUShaderCreateInfo *>(create_info);
+      const GPUShaderCreateInfo *base_info = reinterpret_cast<GPUShaderCreateInfo *>(create_info);
       compilation_handle = GPU_shader_async_compilation(base_info, compilation_priority());
     }
   }
@@ -151,7 +151,7 @@ struct GPUPass {
     }
   }
 
-  bool should_gc(int gc_collect_rate, double timestamp)
+  bool should_gc(int gc_collect_rate, double timestamp) const
   {
     BLI_assert(gc_timestamp != 0.0f);
     return !compilation_handle && status != GPU_PASS_FAILED &&
@@ -159,12 +159,12 @@ struct GPUPass {
   }
 };
 
-GPUPassStatus GPU_pass_status(GPUPass *pass)
+GPUPassStatus GPU_pass_status(const GPUPass &pass)
 {
-  return pass->status;
+  return pass.status;
 }
 
-bool GPU_pass_should_optimize(GPUPass *pass)
+bool GPU_pass_should_optimize(const GPUPass *pass)
 {
   /* Returns optimization heuristic prepared during
    * initial codegen.
@@ -173,21 +173,21 @@ bool GPU_pass_should_optimize(GPUPass *pass)
   return (GPU_backend_get_type() == GPU_BACKEND_METAL) && pass->should_optimize;
 }
 
-gpu::Shader *GPU_pass_shader_get(GPUPass *pass)
+gpu::Shader *GPU_pass_shader_get(GPUPass &pass)
 {
-  return pass->shader;
+  return pass.shader;
 }
 
-void GPU_pass_acquire(GPUPass *pass)
+void GPU_pass_acquire(GPUPass &pass)
 {
-  int previous_refcount = pass->refcount++;
+  int previous_refcount = pass.refcount++;
   UNUSED_VARS_NDEBUG(previous_refcount);
   BLI_assert(previous_refcount > 0);
 }
 
-void GPU_pass_release(GPUPass *pass)
+void GPU_pass_release(GPUPass &pass)
 {
-  int previous_refcount = pass->refcount--;
+  int previous_refcount = pass.refcount--;
   UNUSED_VARS_NDEBUG(previous_refcount);
   BLI_assert(previous_refcount > 0);
 }
@@ -197,9 +197,9 @@ uint64_t GPU_pass_global_compilation_count()
   return GPUPass::compilation_counts;
 }
 
-uint64_t GPU_pass_compilation_timestamp(GPUPass *pass)
+uint64_t GPU_pass_compilation_timestamp(const GPUPass &pass)
 {
-  return pass->compilation_timestamp;
+  return pass.compilation_timestamp;
 }
 
 /** \} */
@@ -245,8 +245,8 @@ class GPUPassCache {
     std::lock_guard lock(mutex_);
 
     Map<uint32_t, std::unique_ptr<GPUPass>> &passes = passes_[engine][is_optimization_pass];
-    if (std::unique_ptr<GPUPass> *pass = passes.lookup_ptr(codegen.hash_get())) {
-      return acquire(*pass->get(), deferred_compilation);
+    if (const std::unique_ptr<GPUPass> *pass = passes.lookup_ptr(codegen.hash_get())) {
+      return &acquire(*pass->get(), deferred_compilation);
     }
     /* A new pass has the caller as user already. */
     auto pass = std::make_unique<GPUPass>(codegen.create_info,
@@ -267,8 +267,8 @@ class GPUPassCache {
                bool is_optimization_pass)
   {
     std::lock_guard lock(mutex_);
-    std::unique_ptr<GPUPass> *pass = passes_[engine][is_optimization_pass].lookup_ptr(hash);
-    return pass ? acquire(*pass->get(), allow_deferred) : nullptr;
+    const std::unique_ptr<GPUPass> *pass = passes_[engine][is_optimization_pass].lookup_ptr(hash);
+    return pass ? &acquire(*pass->get(), allow_deferred) : nullptr;
   }
 
  private:
@@ -276,13 +276,13 @@ class GPUPassCache {
    * Add a user while the mutex is locked, so that the garbage collection doesn't free a pass that
    * has no users yet.
    */
-  static GPUPass *acquire(GPUPass &pass, bool allow_deferred)
+  static GPUPass &acquire(GPUPass &pass, bool allow_deferred)
   {
     if (!allow_deferred && pass.status == GPU_PASS_QUEUED) {
       pass.finalize_compilation();
     }
     pass.refcount++;
-    return &pass;
+    return pass;
   }
 
  public:
@@ -322,12 +322,12 @@ class GPUPassCache {
 
 static GPUPassCache *g_cache = nullptr;
 
-void GPU_pass_ensure_its_ready(GPUPass *pass)
+void GPU_pass_ensure_its_ready(GPUPass &pass)
 {
-  if (pass->status == GPU_PASS_QUEUED) {
+  if (pass.status == GPU_PASS_QUEUED) {
     std::lock_guard lock(g_cache->get_mutex());
-    if (pass->status == GPU_PASS_QUEUED) {
-      pass->finalize_compilation();
+    if (pass.status == GPU_PASS_QUEUED) {
+      pass.finalize_compilation();
     }
   }
 }
@@ -359,10 +359,10 @@ void GPU_pass_cache_free()
 /** \name Compilation
  * \{ */
 
-static bool gpu_pass_validate(GPUCodegenCreateInfo *create_info)
+static bool gpu_pass_validate(const GPUCodegenCreateInfo &create_info)
 {
   int samplers_len = 0;
-  for (const ShaderCreateInfo::Resource &res : create_info->resources_get_all_()) {
+  for (const ShaderCreateInfo::Resource &res : create_info.resources_get_all_()) {
     if (res.bind_type == ShaderCreateInfo::Resource::BindType::SAMPLER) {
       samplers_len++;
     }
@@ -372,8 +372,8 @@ static bool gpu_pass_validate(GPUCodegenCreateInfo *create_info)
   return samplers_len <= GPU_max_textures();
 }
 
-GPUPass *GPU_generate_pass(GPUMaterial *material,
-                           GPUNodeGraph *graph,
+GPUPass *GPU_generate_pass(GPUMaterial &material,
+                           GPUNodeGraph &graph,
                            const char *debug_name,
                            eGPUMaterialEngine engine,
                            bool deferred_compilation,
@@ -423,7 +423,7 @@ GPUPass *GPU_generate_pass(GPUMaterial *material,
   codegen.generate_resources();
 
   /* Make engine add its own code and implement the generated functions. */
-  finalize_source_cb(thunk, material, &codegen.output);
+  finalize_source_cb(thunk, material, codegen.output);
 
   codegen.create_info->finalize();
   return g_cache->add_or_get(engine, codegen, deferred_compilation, optimize_graph);

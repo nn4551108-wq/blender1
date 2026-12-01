@@ -60,14 +60,14 @@ static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, shor
   float bricks2[4];
   float mortar[4];
 
-  float mortar_thickness = tex_input_value(in[3], p, thread);
-  float bias = tex_input_value(in[4], p, thread);
-  float brick_width = tex_input_value(in[5], p, thread);
-  float row_height = tex_input_value(in[6], p, thread);
+  float mortar_thickness = tex_input_value(*in[3], p, thread);
+  float bias = tex_input_value(*in[4], p, thread);
+  float brick_width = tex_input_value(*in[5], p, thread);
+  float row_height = tex_input_value(*in[6], p, thread);
 
-  tex_input_rgba(bricks1, in[0], p, thread);
-  tex_input_rgba(bricks2, in[1], p, thread);
-  tex_input_rgba(mortar, in[2], p, thread);
+  tex_input_rgba(bricks1, *in[0], p, thread);
+  tex_input_rgba(bricks2, *in[1], p, thread);
+  tex_input_rgba(mortar, *in[2], p, thread);
 
   rownum = int(floor(y / row_height));
 

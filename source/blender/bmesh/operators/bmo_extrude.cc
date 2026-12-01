@@ -48,7 +48,7 @@ void bmo_extrude_discrete_faces_exec(BMesh *bm, BMOperator *op)
   BMFace *f_org;
 
   if (use_select_history) {
-    select_history_map = BM_select_history_map_create(bm);
+    select_history_map = BM_select_history_map_create(*bm);
   }
 
   BMO_ITER (f_org, &siter, op->slots_in, "faces", BM_FACE) {
@@ -58,12 +58,12 @@ void bmo_extrude_discrete_faces_exec(BMesh *bm, BMOperator *op)
 
     BMO_face_flag_enable(bm, f_org, EXT_DEL);
 
-    f_new = BM_face_copy(bm, f_org, true, true);
+    f_new = &BM_face_copy(*bm, f_org, true, true);
     BMO_face_flag_enable(bm, f_new, EXT_KEEP);
 
     if (select_history_map) {
       BMEditSelection *ese;
-      ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(select_history_map, f_org));
+      ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(*select_history_map, f_org));
       if (ese) {
         ese->ele = reinterpret_cast<BMElem *>(f_new);
       }
@@ -76,29 +76,29 @@ void bmo_extrude_discrete_faces_exec(BMesh *bm, BMOperator *op)
       BMFace *f_side;
       BMLoop *l_side_iter;
 
-      BM_elem_attrs_copy(bm, l_org, l_new);
+      BM_elem_attrs_copy(*bm, *l_org, l_new);
 
       f_side = BM_face_create_quad_tri(
           bm, l_org->next->v, l_new->next->v, l_new->v, l_org->v, f_org, BM_CREATE_NOP);
 
       l_side_iter = BM_FACE_FIRST_LOOP(f_side);
 
-      BM_elem_attrs_copy(bm, l_org->next, l_side_iter);
+      BM_elem_attrs_copy(*bm, *l_org->next, l_side_iter);
       l_side_iter = l_side_iter->next;
-      BM_elem_attrs_copy(bm, l_org->next, l_side_iter);
+      BM_elem_attrs_copy(*bm, *l_org->next, l_side_iter);
       l_side_iter = l_side_iter->next;
-      BM_elem_attrs_copy(bm, l_org, l_side_iter);
+      BM_elem_attrs_copy(*bm, *l_org, l_side_iter);
       l_side_iter = l_side_iter->next;
-      BM_elem_attrs_copy(bm, l_org, l_side_iter);
+      BM_elem_attrs_copy(*bm, *l_org, l_side_iter);
 
       if (select_history_map) {
         BMEditSelection *ese;
 
-        ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(select_history_map, l_org->v));
+        ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(*select_history_map, l_org->v));
         if (ese) {
           ese->ele = reinterpret_cast<BMElem *>(l_new->v);
         }
-        ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(select_history_map, l_org->e));
+        ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(*select_history_map, l_org->e));
         if (ese) {
           ese->ele = reinterpret_cast<BMElem *>(l_new->e);
         }
@@ -108,11 +108,11 @@ void bmo_extrude_discrete_faces_exec(BMesh *bm, BMOperator *op)
   }
 
   if (select_history_map) {
-    BLI_ghash_free(select_history_map, nullptr, nullptr);
+    BLI_ghash_free(*select_history_map, nullptr, nullptr);
   }
 
   BMO_op_callf(bm, op->flag, "delete geom=%ff context=%i", EXT_DEL, DEL_ONLYFACES);
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, EXT_KEEP);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, EXT_KEEP);
 }
 
 /**
@@ -125,40 +125,40 @@ void bmo_extrude_discrete_faces_exec(BMesh *bm, BMOperator *op)
  * \note The edge this face comes from needs to be from the first and second verts to the face.
  * The caller must ensure this else we will copy from the wrong source.
  */
-static void bm_extrude_copy_face_loop_attributes(BMesh *bm, BMFace *f)
+static void bm_extrude_copy_face_loop_attributes(BMesh &bm, BMFace *f)
 {
   /* edge we are extruded from */
-  BMLoop *l_first_0 = BM_FACE_FIRST_LOOP(f);
-  BMLoop *l_first_1 = l_first_0->next;
-  BMLoop *l_first_2 = l_first_1->next;
-  BMLoop *l_first_3 = l_first_2->next;
+  BMLoop &l_first_0 = *BM_FACE_FIRST_LOOP(f);
+  BMLoop &l_first_1 = *l_first_0.next;
+  BMLoop &l_first_2 = *l_first_1.next;
+  BMLoop *l_first_3 = l_first_2.next;
 
-  BMLoop *l_other_0;
-  BMLoop *l_other_1;
+  const BMLoop *l_other_0;
+  const BMLoop *l_other_1;
 
-  if (l_first_0 == l_first_0->radial_next) [[unlikely]] {
+  if (&l_first_0 == l_first_0.radial_next) [[unlikely]] {
     return;
   }
 
-  l_other_0 = BM_edge_other_loop(l_first_0->e, l_first_0);
-  l_other_1 = BM_edge_other_loop(l_first_0->e, l_first_1);
+  l_other_0 = BM_edge_other_loop(l_first_0.e, &l_first_0);
+  l_other_1 = BM_edge_other_loop(l_first_0.e, &l_first_1);
 
   /* copy data */
-  BM_elem_attrs_copy(bm, l_other_0->f, f);
+  BM_elem_attrs_copy(bm, *l_other_0->f, f);
   BM_elem_flag_disable(f, BM_ELEM_HIDDEN); /* possibly we copy from a hidden face */
 
-  BM_elem_attrs_copy(bm, l_other_0, l_first_0);
-  BM_elem_attrs_copy(bm, l_other_0, l_first_3);
+  BM_elem_attrs_copy(bm, *l_other_0, &l_first_0);
+  BM_elem_attrs_copy(bm, *l_other_0, l_first_3);
 
-  BM_elem_attrs_copy(bm, l_other_1, l_first_1);
-  BM_elem_attrs_copy(bm, l_other_1, l_first_2);
+  BM_elem_attrs_copy(bm, *l_other_1, &l_first_1);
+  BM_elem_attrs_copy(bm, *l_other_1, &l_first_2);
 }
 
 /* Disable the skin root flag on the input vert, assumes that the vert
  * data includes a "skin_modifier_root" layer. */
-static void bm_extrude_disable_skin_root(BMesh *bm, BMVert *v)
+static void bm_extrude_disable_skin_root(const BMesh &bm, BMVert *v)
 {
-  const int offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
+  const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_BOOL, "skin_modifier_root");
   BM_ELEM_CD_SET_BOOL(v, offset, false);
 }
 
@@ -183,13 +183,13 @@ void bmo_extrude_edge_only_exec(BMesh *bm, BMOperator *op)
                EXT_INPUT,
                BMO_slot_bool_get(op->slots_in, "use_select_history"));
 
-  BMO_op_exec(bm, &dupeop);
+  BMO_op_exec(*bm, dupeop);
 
   /* Disable root flag on original skin nodes. */
-  if (CustomData_has_layer_named(&bm->vdata, CD_PROP_BOOL, "skin_modifier_root")) {
+  if (CustomData_has_layer_named(bm->vdata, CD_PROP_BOOL, "skin_modifier_root")) {
     BMO_ITER (e, &siter, op->slots_in, "edges", BM_EDGE) {
-      bm_extrude_disable_skin_root(bm, e->v1);
-      bm_extrude_disable_skin_root(bm, e->v2);
+      bm_extrude_disable_skin_root(*bm, e->v1);
+      bm_extrude_disable_skin_root(*bm, e->v2);
     }
   }
 
@@ -197,7 +197,7 @@ void bmo_extrude_edge_only_exec(BMesh *bm, BMOperator *op)
        e = static_cast<BMEdge *>(BMO_iter_step(&siter)))
   {
     BMVert *f_verts[4];
-    e_new = static_cast<BMEdge *>(BMO_iter_map_value_ptr(&siter));
+    e_new = static_cast<BMEdge *>(BMO_iter_map_value_ptr(siter));
 
     const bool edge_normal_flip = !(e->l && e->v1 != e->l->v);
     if (edge_normal_flip == use_normal_flip) {
@@ -214,7 +214,7 @@ void bmo_extrude_edge_only_exec(BMesh *bm, BMOperator *op)
     }
     /* not sure what to do about example face, pass nullptr for now */
     f = BM_face_create_verts(bm, f_verts, 4, nullptr, BM_CREATE_NOP, true);
-    bm_extrude_copy_face_loop_attributes(bm, f);
+    bm_extrude_copy_face_loop_attributes(*bm, f);
 
     if (BMO_edge_flag_test(bm, e, EXT_INPUT)) {
       e = e_new;
@@ -226,9 +226,9 @@ void bmo_extrude_edge_only_exec(BMesh *bm, BMOperator *op)
     BMO_vert_flag_enable(bm, e->v2, EXT_KEEP);
   }
 
-  BMO_op_finish(bm, &dupeop);
+  BMO_op_finish(bm, dupeop);
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, EXT_KEEP);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, EXT_KEEP);
 }
 
 void bmo_extrude_vert_indiv_exec(BMesh *bm, BMOperator *op)
@@ -237,27 +237,26 @@ void bmo_extrude_vert_indiv_exec(BMesh *bm, BMOperator *op)
   BMOIter siter;
   BMVert *v, *dupev;
   BMEdge *e;
-  const bool has_vskin = CustomData_has_layer_named(
-      &bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
+  const bool has_vskin = CustomData_has_layer_named(bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
   GHash *select_history_map = nullptr;
 
   if (use_select_history) {
-    select_history_map = BM_select_history_map_create(bm);
+    select_history_map = BM_select_history_map_create(*bm);
   }
 
   for (v = static_cast<BMVert *>(BMO_iter_new(&siter, op->slots_in, "verts", BM_VERT)); v;
        v = static_cast<BMVert *>(BMO_iter_step(&siter)))
   {
-    dupev = BM_vert_create(bm, v->co, v, BM_CREATE_NOP);
+    dupev = &BM_vert_create(*bm, v->co, v, BM_CREATE_NOP);
     BMO_vert_flag_enable(bm, dupev, EXT_KEEP);
 
     if (has_vskin) {
-      bm_extrude_disable_skin_root(bm, v);
+      bm_extrude_disable_skin_root(*bm, v);
     }
 
     if (select_history_map) {
       BMEditSelection *ese;
-      ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(select_history_map, v));
+      ese = static_cast<BMEditSelection *>(BLI_ghash_lookup(*select_history_map, v));
       if (ese) {
         ese->ele = reinterpret_cast<BMElem *>(dupev);
       }
@@ -270,16 +269,16 @@ void bmo_extrude_vert_indiv_exec(BMesh *bm, BMOperator *op)
       }
     }
 
-    e = BM_edge_create(bm, v, dupev, nullptr, BM_CREATE_NOP);
+    e = BM_edge_create(bm, *v, dupev, nullptr, BM_CREATE_NOP);
     BMO_edge_flag_enable(bm, e, EXT_KEEP);
   }
 
   if (select_history_map) {
-    BLI_ghash_free(select_history_map, nullptr, nullptr);
+    BLI_ghash_free(*select_history_map, nullptr, nullptr);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, EXT_KEEP);
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, EXT_KEEP);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, EXT_KEEP);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, EXT_KEEP);
 }
 
 #ifdef USE_EDGE_REGION_FLAGS
@@ -289,7 +288,7 @@ void bmo_extrude_vert_indiv_exec(BMesh *bm, BMOperator *op)
  */
 static bool bm_extrude_region_edge_flag(const BMVert *v, char r_e_hflag[2])
 {
-  BMEdge *e_iter;
+  const BMEdge *e_iter;
   const char hflag_enable = BM_ELEM_SEAM;
   const char hflag_disable = BM_ELEM_SMOOTH;
   bool ok = false;
@@ -411,16 +410,16 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
   }
 
   BMO_slot_copy(op, slots_in, "geom", &dupeop, slots_in, "geom");
-  BMO_op_exec(bm, &dupeop);
+  BMO_op_exec(*bm, dupeop);
 
   /* Disable root flag on original skin nodes. */
-  if (CustomData_has_layer_named(&bm->vdata, CD_PROP_BOOL, "skin_modifier_root")) {
+  if (CustomData_has_layer_named(bm->vdata, CD_PROP_BOOL, "skin_modifier_root")) {
     BMO_ITER (e, &siter, op->slots_in, "geom", BM_EDGE) {
-      bm_extrude_disable_skin_root(bm, e->v1);
-      bm_extrude_disable_skin_root(bm, e->v2);
+      bm_extrude_disable_skin_root(*bm, e->v1);
+      bm_extrude_disable_skin_root(*bm, e->v2);
     }
     BMO_ITER (v, &siter, op->slots_in, "geom", BM_VERT) {
-      bm_extrude_disable_skin_root(bm, v);
+      bm_extrude_disable_skin_root(*bm, v);
     }
   }
 
@@ -430,7 +429,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
   }
 
   if (delorig) {
-    BMO_op_exec(bm, &delop);
+    BMO_op_exec(*bm, delop);
   }
 
   const bool skip_input_flip = BMO_slot_bool_get(op->slots_in, "skip_input_flip");
@@ -482,14 +481,14 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
 
       /* The original edge was excluded,
        * this would result in a standalone wire edge - see #30399. */
-      BM_edge_kill(bm, e);
+      BM_edge_kill(*bm, *e);
 
       /* kill standalone vertices from this edge - see #32341. */
       if (!v1->e) {
-        BM_vert_kill(bm, v1);
+        BM_vert_kill(*bm, *v1);
       }
       if (!v2->e) {
-        BM_vert_kill(bm, v2);
+        BM_vert_kill(*bm, *v2);
       }
 
       continue;
@@ -501,7 +500,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
       continue;
     }
 
-    e_new = static_cast<BMEdge *>(BMO_iter_map_value_ptr(&siter));
+    e_new = static_cast<BMEdge *>(BMO_iter_map_value_ptr(siter));
 
     if (!e_new) {
       continue;
@@ -552,7 +551,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
     if (f_edges[1] == nullptr) {
       char e_hflag[2];
       bool e_hflag_ok = bm_extrude_region_edge_flag(f_verts[2], e_hflag);
-      f_edges[1] = BM_edge_create(bm, f_verts[1], f_verts[2], nullptr, BM_CREATE_NOP);
+      f_edges[1] = BM_edge_create(bm, *f_verts[1], f_verts[2], nullptr, BM_CREATE_NOP);
       if (e_hflag_ok) {
         BM_elem_flag_enable(f_edges[1], e_hflag[0]);
         BM_elem_flag_disable(f_edges[1], e_hflag[1]);
@@ -563,7 +562,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
     if (f_edges[3] == nullptr) {
       char e_hflag[2];
       bool e_hflag_ok = bm_extrude_region_edge_flag(f_verts[3], e_hflag);
-      f_edges[3] = BM_edge_create(bm, f_verts[3], f_verts[0], nullptr, BM_CREATE_NOP);
+      f_edges[3] = BM_edge_create(bm, *f_verts[3], f_verts[0], nullptr, BM_CREATE_NOP);
       if (e_hflag_ok) {
         BM_elem_flag_enable(f_edges[3], e_hflag[0]);
         BM_elem_flag_disable(f_edges[3], e_hflag[1]);
@@ -575,7 +574,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
     f = BM_face_create_verts(bm, f_verts, 4, nullptr, BM_CREATE_NOP, true);
 #endif
 
-    bm_extrude_copy_face_loop_attributes(bm, f);
+    bm_extrude_copy_face_loop_attributes(*bm, f);
     if (join_face) {
       BMVert *v1 = e->v1;
       BMVert *v2 = e->v2;
@@ -590,7 +589,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
       /* Tag the edges that can collapse. */
       BMO_elem_flag_enable(bm, f_edges[0], EXT_TAG);
       BMO_elem_flag_enable(bm, f_edges[1], EXT_TAG);
-      bmesh_kernel_join_face_kill_edge(bm, join_face, f, e);
+      bmesh_kernel_join_face_kill_edge(*bm, join_face, f, e);
     }
   }
 
@@ -598,7 +597,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
   for (v = static_cast<BMVert *>(BMO_iter_new(&siter, dupeop.slots_out, "isovert_map.out", 0)); v;
        v = static_cast<BMVert *>(BMO_iter_step(&siter)))
   {
-    BMVert *v2 = static_cast<BMVert *>(BMO_iter_map_value_ptr(&siter));
+    BMVert *v2 = static_cast<BMVert *>(BMO_iter_map_value_ptr(siter));
 
     /* not essential, but ensures face normals from extruded edges are contiguous */
     if (BM_vert_is_wire_endpoint(v)) {
@@ -607,7 +606,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
       }
     }
 
-    BM_edge_create(bm, v, v2, nullptr, BM_CREATE_NO_DOUBLE);
+    BM_edge_create(bm, *v, v2, nullptr, BM_CREATE_NO_DOUBLE);
   }
 
   if (dissolve_verts) {
@@ -618,7 +617,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
       BMEdge *e_other = BM_DISK_EDGE_NEXT(e, v);
       if ((e_other == e) || (BM_DISK_EDGE_NEXT(e_other, v) == e)) {
         /* Loose edge or BMVert is edge pair. */
-        BM_edge_collapse(bm, BMO_elem_flag_test(bm, e, EXT_TAG) ? e : e_other, v, true, true);
+        BM_edge_collapse(*bm, *(BMO_elem_flag_test(bm, e, EXT_TAG) ? e : e_other), v, true, true);
       }
       else {
         BLI_assert(!BM_vert_is_edge_pair(v));
@@ -629,9 +628,9 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
 
   /* cleanup */
   if (delorig) {
-    BMO_op_finish(bm, &delop);
+    BMO_op_finish(bm, delop);
   }
-  BMO_op_finish(bm, &dupeop);
+  BMO_op_finish(bm, dupeop);
 }
 
 /*
@@ -640,7 +639,7 @@ void bmo_extrude_face_region_exec(BMesh *bm, BMOperator *op)
  * Note that this does not work so well for non-manifold
  * regions.
  */
-static void calc_solidify_normals(BMesh *bm)
+static void calc_solidify_normals(BMesh &bm)
 {
   BMIter viter, eiter, fiter;
   BMVert *v;
@@ -650,16 +649,16 @@ static void calc_solidify_normals(BMesh *bm)
   int i;
 
   /* can't use BM_edge_face_count because we need to count only marked faces */
-  int *edge_face_count = MEM_new_array_zeroed<int>(bm->totedge, __func__);
+  int *edge_face_count = MEM_new_array_zeroed<int>(bm.totedge, __func__);
 
-  BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
     BM_elem_flag_enable(v, BM_ELEM_TAG);
   }
 
   BM_mesh_elem_index_ensure(bm, BM_EDGE);
 
-  BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
-    if (!BMO_face_flag_test(bm, f, FACE_MARK)) {
+  BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
+    if (!BMO_face_flag_test(&bm, f, FACE_MARK)) {
       continue;
     }
 
@@ -667,15 +666,15 @@ static void calc_solidify_normals(BMesh *bm)
 
       /* And mark all edges and vertices on the
        * marked faces */
-      BMO_edge_flag_enable(bm, e, EDGE_MARK);
-      BMO_vert_flag_enable(bm, e->v1, VERT_MARK);
-      BMO_vert_flag_enable(bm, e->v2, VERT_MARK);
+      BMO_edge_flag_enable(&bm, e, EDGE_MARK);
+      BMO_vert_flag_enable(&bm, e->v1, VERT_MARK);
+      BMO_vert_flag_enable(&bm, e->v2, VERT_MARK);
       edge_face_count[BM_elem_index_get(e)]++;
     }
   }
 
-  BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
-    if (!BMO_edge_flag_test(bm, e, EDGE_MARK)) {
+  BM_ITER_MESH (e, &eiter, &bm, BM_EDGES_OF_MESH) {
+    if (!BMO_edge_flag_test(&bm, e, EDGE_MARK)) {
       continue;
     }
 
@@ -684,43 +683,43 @@ static void calc_solidify_normals(BMesh *bm)
     if (i == 0 || i > 2) {
       /* Edge & vertices are non-manifold even when considering
        * only marked faces */
-      BMO_edge_flag_enable(bm, e, EDGE_NONMAN);
-      BMO_vert_flag_enable(bm, e->v1, VERT_NONMAN);
-      BMO_vert_flag_enable(bm, e->v2, VERT_NONMAN);
+      BMO_edge_flag_enable(&bm, e, EDGE_NONMAN);
+      BMO_vert_flag_enable(&bm, e->v1, VERT_NONMAN);
+      BMO_vert_flag_enable(&bm, e->v2, VERT_NONMAN);
     }
   }
   MEM_delete(edge_face_count);
   edge_face_count = nullptr; /* don't re-use */
 
-  BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
     if (!BM_vert_is_manifold(v)) {
-      BMO_vert_flag_enable(bm, v, VERT_NONMAN);
+      BMO_vert_flag_enable(&bm, v, VERT_NONMAN);
       continue;
     }
 
-    if (BMO_vert_flag_test(bm, v, VERT_MARK)) {
+    if (BMO_vert_flag_test(&bm, v, VERT_MARK)) {
       zero_v3(v->no);
     }
   }
 
-  BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (e, &eiter, &bm, BM_EDGES_OF_MESH) {
 
     /* If the edge is not part of the solidify region
      * its normal should not be considered */
-    if (!BMO_edge_flag_test(bm, e, EDGE_MARK)) {
+    if (!BMO_edge_flag_test(&bm, e, EDGE_MARK)) {
       continue;
     }
 
     /* If the edge joins more than two marked faces high
      * quality normal computation won't work */
-    if (BMO_edge_flag_test(bm, e, EDGE_NONMAN)) {
+    if (BMO_edge_flag_test(&bm, e, EDGE_NONMAN)) {
       continue;
     }
 
     f1 = f2 = nullptr;
 
     BM_ITER_ELEM (f, &fiter, e, BM_FACES_OF_EDGE) {
-      if (BMO_face_flag_test(bm, f, FACE_MARK)) {
+      if (BMO_face_flag_test(&bm, f, FACE_MARK)) {
         if (f1 == nullptr) {
           f1 = f;
         }
@@ -763,12 +762,12 @@ static void calc_solidify_normals(BMesh *bm)
   }
 
   /* normalize accumulated vertex normal */
-  BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
-    if (!BMO_vert_flag_test(bm, v, VERT_MARK)) {
+  BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
+    if (!BMO_vert_flag_test(&bm, v, VERT_MARK)) {
       continue;
     }
 
-    if (BMO_vert_flag_test(bm, v, VERT_NONMAN)) {
+    if (BMO_vert_flag_test(&bm, v, VERT_NONMAN)) {
       /* use standard normals for vertices connected to non-manifold edges */
       BM_vert_normal_update(v);
     }
@@ -776,7 +775,7 @@ static void calc_solidify_normals(BMesh *bm)
       /* exceptional case, totally flat. use the normal
        * of any marked face around the vertex */
       BM_ITER_ELEM (f, &fiter, v, BM_FACES_OF_VERT) {
-        if (BMO_face_flag_test(bm, f, FACE_MARK)) {
+        if (BMO_face_flag_test(&bm, f, FACE_MARK)) {
           break;
         }
       }
@@ -785,15 +784,15 @@ static void calc_solidify_normals(BMesh *bm)
   }
 }
 
-static void solidify_add_thickness(BMesh *bm, const float dist)
+static void solidify_add_thickness(BMesh &bm, const float dist)
 {
   BMFace *f;
   BMVert *v;
   BMLoop *l;
   BMIter iter, loopIter;
-  float *vert_angles = MEM_new_array_zeroed<float>(size_t(bm->totvert) * 2,
+  float *vert_angles = MEM_new_array_zeroed<float>(size_t(bm.totvert) * 2,
                                                    "solidify"); /* 2 in 1 */
-  float *vert_accum = vert_angles + bm->totvert;
+  float *vert_accum = vert_angles + bm.totvert;
   int i, index;
 
   Vector<float, BM_DEFAULT_NGON_STACK_SIZE> face_angles;
@@ -801,8 +800,8 @@ static void solidify_add_thickness(BMesh *bm, const float dist)
 
   BM_mesh_elem_index_ensure(bm, BM_VERT);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
-    if (BMO_face_flag_test(bm, f, FACE_MARK)) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
+    if (BMO_face_flag_test(&bm, f, FACE_MARK)) {
 
       /* array for passing verts to angle_poly_v3 */
       face_angles.resize(f->len);
@@ -826,7 +825,7 @@ static void solidify_add_thickness(BMesh *bm, const float dist)
     }
   }
 
-  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
     index = BM_elem_index_get(v);
     if (vert_accum[index]) { /* zero if unselected */
       madd_v3_v3fl(v->co, v->no, dist * (vert_angles[index] / vert_accum[index]));
@@ -848,22 +847,22 @@ void bmo_solidify_face_region_exec(BMesh *bm, BMOperator *op)
   BMO_op_init(bm, &reverseop, op->flag, "reverse_faces");
   BMO_slot_bool_set(reverseop.slots_in, "flip_multires", true);
   BMO_slot_copy(op, slots_in, "geom", &reverseop, slots_in, "faces");
-  BMO_op_exec(bm, &reverseop);
-  BMO_op_finish(bm, &reverseop);
+  BMO_op_exec(*bm, reverseop);
+  BMO_op_finish(bm, reverseop);
 
   /* Extrude the region */
   BMO_op_initf(bm, &extrudeop, op->flag, "extrude_face_region use_keep_orig=%b", true);
   BMO_slot_copy(op, slots_in, "geom", &extrudeop, slots_in, "geom");
-  BMO_op_exec(bm, &extrudeop);
+  BMO_op_exec(*bm, extrudeop);
 
   /* Push the verts of the extruded faces inward to create thickness */
   BMO_slot_buffer_flag_enable(bm, extrudeop.slots_out, "geom.out", BM_FACE, FACE_MARK);
-  calc_solidify_normals(bm);
-  solidify_add_thickness(bm, thickness);
+  calc_solidify_normals(*bm);
+  solidify_add_thickness(*bm, thickness);
 
   BMO_slot_copy(&extrudeop, slots_out, "geom.out", op, slots_out, "geom.out");
 
-  BMO_op_finish(bm, &extrudeop);
+  BMO_op_finish(bm, extrudeop);
 }
 
 }  // namespace blender

@@ -160,12 +160,12 @@ static const EnumPropertyItem part_fluid_type_items[] = {
 namespace blender {
 
 /* use for object space hair get/set */
-static void rna_ParticleHairKey_location_object_info(PointerRNA *ptr,
+static void rna_ParticleHairKey_location_object_info(PointerRNA &ptr,
                                                      ParticleSystemModifierData **psmd_pt,
                                                      ParticleData **pa_pt)
 {
-  HairKey *hkey = static_cast<HairKey *>(ptr->data);
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const HairKey *hkey = static_cast<HairKey *>(ptr.data);
+  Object &ob = *id_cast<Object *>(ptr.owner_id);
   ModifierData *md;
   ParticleSystemModifierData *psmd = nullptr;
   ParticleSystem *psys;
@@ -189,7 +189,7 @@ static void rna_ParticleHairKey_location_object_info(PointerRNA *ptr,
    * hair-key belongs.
    */
 
-  for (md = ob->modifiers.first(); md; md = md->next) {
+  for (md = ob.modifiers.first(); md; md = md->next) {
     if (md->type == eModifierType_ParticleSystem) {
       psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
       if (psmd && psmd->mesh_final && psmd->psys) {
@@ -211,16 +211,16 @@ static void rna_ParticleHairKey_location_object_info(PointerRNA *ptr,
 
 static void rna_ParticleHairKey_location_object_get(PointerRNA *ptr, float *values)
 {
-  HairKey *hkey = static_cast<HairKey *>(ptr->data);
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const HairKey *hkey = static_cast<HairKey *>(ptr->data);
+  const Object *ob = id_cast<Object *>(ptr->owner_id);
   ParticleSystemModifierData *psmd;
   ParticleData *pa;
 
-  rna_ParticleHairKey_location_object_info(ptr, &psmd, &pa);
+  rna_ParticleHairKey_location_object_info(*ptr, &psmd, &pa);
 
   if (pa) {
-    Mesh *hair_mesh = (psmd->psys->flag & PSYS_HAIR_DYNAMICS) ? psmd->psys->hair_out_mesh :
-                                                                nullptr;
+    const Mesh *hair_mesh = (psmd->psys->flag & PSYS_HAIR_DYNAMICS) ? psmd->psys->hair_out_mesh :
+                                                                      nullptr;
     if (hair_mesh) {
       const Span<float3> positions = hair_mesh->vert_positions();
       copy_v3_v3(values, positions[pa->hair_index + (hkey - pa->hair)]);
@@ -245,24 +245,24 @@ static void rna_ParticleHairKey_location_object_get(PointerRNA *ptr, float *valu
  * evaluated particle and object to access proper hair matrix. */
 static int hair_key_index_get(const Object *object,
                               /*const*/ HairKey *hair_key,
-                              /*const*/ ParticleSystemModifierData *modifier,
+                              /*const*/ const ParticleSystemModifierData &modifier,
                               /*const*/ ParticleData *particle)
 {
   if (ARRAY_HAS_ITEM(hair_key, particle->hair, particle->totkey)) {
     return hair_key - particle->hair;
   }
 
-  const ParticleSystem *particle_system = modifier->psys;
-  const int particle_index = particle - particle_system->particles;
+  const ParticleSystem &particle_system = *modifier.psys;
+  const int particle_index = particle - particle_system.particles;
 
-  const ParticleSystemModifierData *original_modifier =
-      reinterpret_cast<ParticleSystemModifierData *>(
-          BKE_modifier_get_original(object, &modifier->modifier));
-  const ParticleSystem *original_particle_system = original_modifier->psys;
-  const ParticleData *original_particle = &original_particle_system->particles[particle_index];
+  const ParticleSystemModifierData &original_modifier =
+      *reinterpret_cast<ParticleSystemModifierData *>(
+          BKE_modifier_get_original(object, modifier.modifier));
+  const ParticleSystem &original_particle_system = *original_modifier.psys;
+  const ParticleData &original_particle = original_particle_system.particles[particle_index];
 
-  if (ARRAY_HAS_ITEM(hair_key, original_particle->hair, original_particle->totkey)) {
-    return hair_key - original_particle->hair;
+  if (ARRAY_HAS_ITEM(hair_key, original_particle.hair, original_particle.totkey)) {
+    return hair_key - original_particle.hair;
   }
 
   return -1;
@@ -275,13 +275,13 @@ static int hair_key_index_get(const Object *object,
  * particle are to be from evaluated object, so that all the data needed for hair matrix is
  * present. */
 static void hair_key_location_object_set(HairKey *hair_key,
-                                         Object *object,
-                                         ParticleSystemModifierData *modifier,
+                                         const Object *object,
+                                         ParticleSystemModifierData &modifier,
                                          ParticleData *particle,
                                          const float src_co[3])
 {
-  Mesh *hair_mesh = (modifier->psys->flag & PSYS_HAIR_DYNAMICS) ? modifier->psys->hair_out_mesh :
-                                                                  nullptr;
+  Mesh *hair_mesh = (modifier.psys->flag & PSYS_HAIR_DYNAMICS) ? modifier.psys->hair_out_mesh :
+                                                                 nullptr;
 
   if (hair_mesh != nullptr) {
     const int hair_key_index = hair_key_index_get(object, hair_key, modifier, particle);
@@ -295,7 +295,7 @@ static void hair_key_location_object_set(HairKey *hair_key,
 
   float hairmat[4][4];
   psys_mat_hair_to_object(
-      object, modifier->mesh_final, modifier->psys->part->from, particle, hairmat);
+      object, modifier.mesh_final, modifier.psys->part->from, particle, hairmat);
 
   float imat[4][4];
   invert_m4_m4(imat, hairmat);
@@ -307,18 +307,18 @@ static void hair_key_location_object_set(HairKey *hair_key,
 static void rna_ParticleHairKey_location_object_set(PointerRNA *ptr, const float *values)
 {
   HairKey *hkey = static_cast<HairKey *>(ptr->data);
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object *ob = id_cast<Object *>(ptr->owner_id);
 
   ParticleSystemModifierData *psmd;
   ParticleData *pa;
-  rna_ParticleHairKey_location_object_info(ptr, &psmd, &pa);
+  rna_ParticleHairKey_location_object_info(*ptr, &psmd, &pa);
 
   if (pa == nullptr) {
     zero_v3(hkey->co);
     return;
   }
 
-  hair_key_location_object_set(hkey, ob, psmd, pa, values);
+  hair_key_location_object_set(hkey, ob, *psmd, pa, values);
 }
 
 static void rna_ParticleHairKey_co_object(HairKey *hairkey,
@@ -328,8 +328,9 @@ static void rna_ParticleHairKey_co_object(HairKey *hairkey,
                                           float n_co[3])
 {
 
-  Mesh *hair_mesh = (modifier->psys->flag & PSYS_HAIR_DYNAMICS) ? modifier->psys->hair_out_mesh :
-                                                                  nullptr;
+  const Mesh *hair_mesh = (modifier->psys->flag & PSYS_HAIR_DYNAMICS) ?
+                              modifier->psys->hair_out_mesh :
+                              nullptr;
   if (particle) {
     if (hair_mesh) {
       const Span<float3> positions = hair_mesh->vert_positions();
@@ -362,11 +363,11 @@ static void rna_ParticleHairKey_co_object_set(ID *id,
 
   /* Mark particle system as edited, so then particle_system_update() does not reset the hair
    * keys from path. This behavior is similar to how particle edit mode sets flags. */
-  ParticleSystemModifierData *orig_modifier = reinterpret_cast<ParticleSystemModifierData *>(
-      BKE_modifier_get_original(object, &modifier->modifier));
-  orig_modifier->psys->flag |= PSYS_EDITED;
+  ParticleSystemModifierData &orig_modifier = *reinterpret_cast<ParticleSystemModifierData *>(
+      BKE_modifier_get_original(object, modifier->modifier));
+  orig_modifier.psys->flag |= PSYS_EDITED;
 
-  hair_key_location_object_set(hair_key, object, modifier, particle, co);
+  hair_key_location_object_set(hair_key, object, *modifier, particle, co);
 
   /* Tag similar to brushes in particle edit mode, so the modifier stack is properly evaluated
    * with the same particle system recalc flags as during combing. */
@@ -396,7 +397,8 @@ static void rna_Particle_uv_on_emitter(ParticleData *particle,
     BKE_report(reports, RPT_ERROR, "Mesh has no UV data");
     return;
   }
-  BKE_mesh_tessface_ensure(modifier->mesh_final); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYS */
+  BKE_mesh_tessface_ensure(
+      *modifier->mesh_final); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYS */
 #  include "BKE_mesh_legacy_convert.hh"
 
   if (ELEM(num, DMCACHE_NOTFOUND, DMCACHE_ISCHILD)) {
@@ -411,13 +413,13 @@ static void rna_Particle_uv_on_emitter(ParticleData *particle,
   {
 
     const MFace *mface = static_cast<const MFace *>(
-        CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MFACE));
+        CustomData_get_layer(modifier->mesh_final->fdata_legacy, CD_MFACE));
     const MTFace *mtface = static_cast<const MTFace *>(
-        CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MTFACE));
+        CustomData_get_layer(modifier->mesh_final->fdata_legacy, CD_MTFACE));
 
     if (mface && mtface) {
       mtface += num;
-      psys_interpolate_uvs(mtface, mface->v4, particle->fuv, r_uv);
+      psys_interpolate_uvs(*mtface, mface->v4, particle->fuv, r_uv);
       return;
     }
   }
@@ -432,14 +434,14 @@ static const EnumPropertyItem *rna_Particle_Material_itemf(bContext *C,
                                                            bool *r_free)
 {
 
-  ParticleSettings *part = reinterpret_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings *part = reinterpret_cast<ParticleSettings *>(ptr->owner_id);
 
   /* The context object might not be what we want when doing this from python. */
   Object *ob_found = nullptr;
 
   if (C) {
     if (Object *ob_context = static_cast<Object *>(CTX_data_pointer_get(C, "object").data)) {
-      for (ParticleSystem &psys : ob_context->particlesystem) {
+      for (const ParticleSystem &psys : ob_context->particlesystem) {
         if (psys.part == part) {
           ob_found = ob_context;
           break;
@@ -452,7 +454,7 @@ static const EnumPropertyItem *rna_Particle_Material_itemf(bContext *C,
       for (Object *ob = CTX_data_main(C)->objects.first(); ob && (ob_found == nullptr);
            ob = static_cast<Object *>(ob->id.next))
       {
-        for (ParticleSystem &psys : ob->particlesystem) {
+        for (const ParticleSystem &psys : ob->particlesystem) {
           if (psys.part == part) {
             ob_found = ob;
             break;
@@ -462,7 +464,7 @@ static const EnumPropertyItem *rna_Particle_Material_itemf(bContext *C,
     }
   }
 
-  Material *ma;
+  const Material *ma;
   EnumPropertyItem *item = nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
   int totitem = 0;
@@ -481,7 +483,7 @@ static const EnumPropertyItem *rna_Particle_Material_itemf(bContext *C,
         tmp.name = "Default Material";
         tmp.identifier = tmp.name;
       }
-      RNA_enum_item_add(&item, &totitem, &tmp);
+      RNA_enum_item_add(&item, totitem, tmp);
     }
   }
   else {
@@ -489,34 +491,37 @@ static const EnumPropertyItem *rna_Particle_Material_itemf(bContext *C,
     tmp.icon = ICON_MATERIAL_DATA;
     tmp.name = "Default Material";
     tmp.identifier = tmp.name;
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
 }
 
-static void particle_recalc(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr, short flag)
+static void particle_recalc(const Main * /*bmain*/,
+                            const Scene * /*scene*/,
+                            PointerRNA &ptr,
+                            short flag)
 {
-  if (ptr->type == RNA_ParticleSystem) {
-    Object *ob = id_cast<Object *>(ptr->owner_id);
-    ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  if (ptr.type == RNA_ParticleSystem) {
+    Object &ob = *id_cast<Object *>(ptr.owner_id);
+    ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr.data);
 
-    psys->recalc = flag;
+    psys.recalc = flag;
 
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   }
   else {
-    DEG_id_tag_update(ptr->owner_id, ID_RECALC_GEOMETRY | flag);
+    DEG_id_tag_update(ptr.owner_id, ID_RECALC_GEOMETRY | flag);
   }
 
   WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, nullptr);
 }
 static void rna_Particle_redo(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  particle_recalc(bmain, scene, ptr, ID_RECALC_PSYS_REDO);
+  particle_recalc(bmain, scene, *ptr, ID_RECALC_PSYS_REDO);
 }
 
 static void rna_Particle_redo_dependency(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -527,15 +532,15 @@ static void rna_Particle_redo_dependency(Main *bmain, Scene *scene, PointerRNA *
 
 static void rna_Particle_redo_count(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
   DEG_relations_tag_update(bmain);
   psys_check_group_weights(part);
-  particle_recalc(bmain, scene, ptr, ID_RECALC_PSYS_REDO);
+  particle_recalc(bmain, scene, *ptr, ID_RECALC_PSYS_REDO);
 }
 
 static void rna_Particle_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  particle_recalc(bmain, scene, ptr, ID_RECALC_PSYS_RESET);
+  particle_recalc(bmain, scene, *ptr, ID_RECALC_PSYS_RESET);
 }
 
 static void rna_Particle_reset_dependency(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -546,13 +551,13 @@ static void rna_Particle_reset_dependency(Main *bmain, Scene *scene, PointerRNA 
 
 static void rna_Particle_change_type(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
 
   /* Iterating over all object is slow, but no better solution exists at the moment. */
   for (Object *ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     for (ParticleSystem &psys : ob->particlesystem) {
       if (psys.part == part) {
-        psys_changed_type(ob, &psys);
+        psys_changed_type(*ob, psys);
         psys.recalc |= ID_RECALC_PSYS_RESET;
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
       }
@@ -565,27 +570,27 @@ static void rna_Particle_change_type(Main *bmain, Scene * /*scene*/, PointerRNA 
 
 static void rna_Particle_change_physics_type(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  particle_recalc(bmain, scene, ptr, ID_RECALC_PSYS_RESET | ID_RECALC_PSYS_PHYS);
+  particle_recalc(bmain, scene, *ptr, ID_RECALC_PSYS_RESET | ID_RECALC_PSYS_PHYS);
 
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
 
-  if (part->phystype == PART_PHYS_BOIDS && part->boids == nullptr) {
+  if (part.phystype == PART_PHYS_BOIDS && part.boids == nullptr) {
     BoidState *state;
 
-    part->boids = MEM_new<BoidSettings>("Boid Settings");
-    boid_default_settings(part->boids);
+    part.boids = MEM_new<BoidSettings>("Boid Settings");
+    boid_default_settings(*part.boids);
 
-    state = boid_new_state(part->boids);
+    state = &boid_new_state(*part.boids);
     BLI_addtail(&state->rules, boid_new_rule(eBoidRuleType_Separate));
     BLI_addtail(&state->rules, boid_new_rule(eBoidRuleType_Flock));
 
     (state->rules.first())->flag |= BOIDRULE_CURRENT;
 
     state->flag |= BOIDSTATE_CURRENT;
-    BLI_addtail(&part->boids->states, state);
+    BLI_addtail(&part.boids->states, state);
   }
-  else if (part->phystype == PART_PHYS_FLUID && part->fluid == nullptr) {
-    part->fluid = MEM_new<SPHFluidSettings>("SPH Fluid Settings");
+  else if (part.phystype == PART_PHYS_FLUID && part.fluid == nullptr) {
+    part.fluid = MEM_new<SPHFluidSettings>("SPH Fluid Settings");
     BKE_particlesettings_fluid_default_settings(part);
   }
 
@@ -594,23 +599,23 @@ static void rna_Particle_change_physics_type(Main *bmain, Scene *scene, PointerR
 
 static void rna_Particle_redo_child(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  particle_recalc(bmain, scene, ptr, ID_RECALC_PSYS_CHILD);
+  particle_recalc(bmain, scene, *ptr, ID_RECALC_PSYS_CHILD);
 }
 
 static void rna_Particle_cloth_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  Object &ob = *id_cast<Object *>(ptr->owner_id);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_MODIFIER, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_MODIFIER, &ob);
 }
 
-static ParticleSystem *rna_particle_system_for_target(Object *ob, ParticleTarget *target)
+static ParticleSystem *rna_particle_system_for_target(Object &ob, const ParticleTarget *target)
 {
   ParticleSystem *psys;
-  ParticleTarget *pt;
+  const ParticleTarget *pt;
 
-  for (psys = ob->particlesystem.first(); psys; psys = psys->next) {
+  for (psys = ob.particlesystem.first(); psys; psys = psys->next) {
     for (pt = psys->targets.first(); pt; pt = pt->next) {
       if (pt == target) {
         return psys;
@@ -624,36 +629,36 @@ static ParticleSystem *rna_particle_system_for_target(Object *ob, ParticleTarget
 static void rna_Particle_target_reset(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
   if (ptr->type == RNA_ParticleTarget) {
-    Object *ob = id_cast<Object *>(ptr->owner_id);
-    ParticleTarget *pt = static_cast<ParticleTarget *>(ptr->data);
-    ParticleSystem *kpsys = nullptr, *psys = rna_particle_system_for_target(ob, pt);
+    Object &ob = *id_cast<Object *>(ptr->owner_id);
+    ParticleTarget &pt = *static_cast<ParticleTarget *>(ptr->data);
+    ParticleSystem *kpsys = nullptr, *psys = rna_particle_system_for_target(ob, &pt);
 
-    if (ELEM(pt->ob, ob, nullptr)) {
-      kpsys = static_cast<ParticleSystem *>(BLI_findlink(&ob->particlesystem, pt->psys - 1));
+    if (ELEM(pt.ob, &ob, nullptr)) {
+      kpsys = static_cast<ParticleSystem *>(BLI_findlink(&ob.particlesystem, pt.psys - 1));
 
       if (kpsys) {
-        pt->flag |= PTARGET_VALID;
+        pt.flag |= PTARGET_VALID;
       }
       else {
-        pt->flag &= ~PTARGET_VALID;
+        pt.flag &= ~PTARGET_VALID;
       }
     }
     else {
-      if (pt->ob) {
-        kpsys = static_cast<ParticleSystem *>(BLI_findlink(&pt->ob->particlesystem, pt->psys - 1));
+      if (pt.ob) {
+        kpsys = static_cast<ParticleSystem *>(BLI_findlink(&pt.ob->particlesystem, pt.psys - 1));
       }
 
       if (kpsys) {
-        pt->flag |= PTARGET_VALID;
+        pt.flag |= PTARGET_VALID;
       }
       else {
-        pt->flag &= ~PTARGET_VALID;
+        pt.flag &= ~PTARGET_VALID;
       }
     }
 
     psys->recalc = ID_RECALC_PSYS_RESET;
 
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
     DEG_relations_tag_update(bmain);
   }
 
@@ -663,24 +668,24 @@ static void rna_Particle_target_reset(Main *bmain, Scene * /*scene*/, PointerRNA
 static void rna_Particle_target_redo(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   if (ptr->type == RNA_ParticleTarget) {
-    Object *ob = id_cast<Object *>(ptr->owner_id);
-    ParticleTarget *pt = static_cast<ParticleTarget *>(ptr->data);
-    ParticleSystem *psys = rna_particle_system_for_target(ob, pt);
+    Object &ob = *id_cast<Object *>(ptr->owner_id);
+    const ParticleTarget *pt = static_cast<ParticleTarget *>(ptr->data);
+    ParticleSystem &psys = *rna_particle_system_for_target(ob, pt);
 
-    psys->recalc = ID_RECALC_PSYS_REDO;
+    psys.recalc = ID_RECALC_PSYS_REDO;
 
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
     WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, nullptr);
   }
 }
 
 static void rna_Particle_hair_dynamics_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  Object &ob = *id_cast<Object *>(ptr->owner_id);
   ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
 
   if (psys && !psys->clmd) {
-    psys->clmd = reinterpret_cast<ClothModifierData *>(BKE_modifier_new(eModifierType_Cloth));
+    psys->clmd = reinterpret_cast<ClothModifierData *>(&BKE_modifier_new(eModifierType_Cloth));
     psys->clmd->sim_parms->goalspring = 0.0f;
     psys->clmd->sim_parms->flags |= CLOTH_SIMSETTINGS_FLAG_RESIST_SPRING_COMPRESS;
     psys->clmd->coll_parms->flags &= ~CLOTH_COLLSETTINGS_FLAG_SELF;
@@ -690,14 +695,14 @@ static void rna_Particle_hair_dynamics_update(Main *bmain, Scene *scene, Pointer
     WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, nullptr);
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 }
 
 static PointerRNA rna_particle_settings_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
-  ParticleSettings *part = psys->part;
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
+  ParticleSettings *part = psys.part;
 
   return RNA_id_pointer_create(reinterpret_cast<ID *>(part));
 }
@@ -705,49 +710,49 @@ static PointerRNA rna_particle_settings_get(PointerRNA *ptr)
 static void rna_particle_settings_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
   Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
   int old_type = 0;
 
-  if (psys->part) {
-    old_type = psys->part->type;
-    id_us_min(&psys->part->id);
+  if (psys.part) {
+    old_type = psys.part->type;
+    id_us_min(&psys.part->id);
   }
 
-  psys->part = static_cast<ParticleSettings *>(value.data);
+  psys.part = static_cast<ParticleSettings *>(value.data);
 
-  if (psys->part) {
-    id_us_plus(&psys->part->id);
-    psys_check_boid_data(psys);
-    if (old_type != psys->part->type) {
-      psys_changed_type(ob, psys);
+  if (psys.part) {
+    id_us_plus(&psys.part->id);
+    psys_check_boid_data(&psys);
+    if (old_type != psys.part->type) {
+      psys_changed_type(*ob, psys);
     }
   }
 }
 static void rna_Particle_abspathtime_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  float delta = settings->end + settings->lifetime - settings->sta;
-  if (settings->draw & PART_ABS_PATH_TIME) {
-    settings->path_start = settings->sta + settings->path_start * delta;
-    settings->path_end = settings->sta + settings->path_end * delta;
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  float delta = settings.end + settings.lifetime - settings.sta;
+  if (settings.draw & PART_ABS_PATH_TIME) {
+    settings.path_start = settings.sta + settings.path_start * delta;
+    settings.path_end = settings.sta + settings.path_end * delta;
   }
   else {
-    settings->path_start = (settings->path_start - settings->sta) / delta;
-    settings->path_end = (settings->path_end - settings->sta) / delta;
+    settings.path_start = (settings.path_start - settings.sta) / delta;
+    settings.path_end = (settings.path_end - settings.sta) / delta;
   }
   rna_Particle_redo(bmain, scene, ptr);
 }
 static void rna_PartSettings_start_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
 
   /* check for clipping */
-  if (value > settings->end) {
-    settings->end = value;
+  if (value > settings.end) {
+    settings.end = value;
   }
 
 #  if 0
-  if (settings->type == PART_REACTOR && value < 1.0) {
+  if (settings.type == PART_REACTOR && value < 1.0) {
     value = 1.0;
   }
   else
@@ -756,88 +761,88 @@ static void rna_PartSettings_start_set(PointerRNA *ptr, float value)
     value = MINAFRAMEF;
   }
 
-  settings->sta = value;
+  settings.sta = value;
 }
 
 static void rna_PartSettings_end_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
 
   /* check for clipping */
-  if (value < settings->sta) {
-    settings->sta = value;
+  if (value < settings.sta) {
+    settings.sta = value;
   }
 
-  settings->end = value;
+  settings.end = value;
 }
 
 static void rna_PartSettings_timestep_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
 
-  settings->timetweak = value / 0.04f;
+  settings.timetweak = value / 0.04f;
 }
 
 static float rna_PartSettings_timestep_get(PointerRNA *ptr)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
+  const ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
 
-  return settings->timetweak * 0.04f;
+  return settings.timetweak * 0.04f;
 }
 
 static void rna_PartSetting_hairlength_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  settings->normfac = value / 4.0f;
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  settings.normfac = value / 4.0f;
 }
 
 static float rna_PartSetting_hairlength_get(PointerRNA *ptr)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  return settings->normfac * 4.0f;
+  const ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  return settings.normfac * 4.0f;
 }
 
 static void rna_PartSetting_linelentail_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  settings->draw_line[0] = value;
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  settings.draw_line[0] = value;
 }
 
 static float rna_PartSetting_linelentail_get(PointerRNA *ptr)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  return settings->draw_line[0];
+  const ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  return settings.draw_line[0];
 }
 static void rna_PartSetting_pathstartend_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
+  const ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
 
-  if (settings->type == PART_HAIR) {
+  if (settings.type == PART_HAIR) {
     *min = 0.0f;
-    *max = (settings->draw & PART_ABS_PATH_TIME) ? 100.0f : 1.0f;
+    *max = (settings.draw & PART_ABS_PATH_TIME) ? 100.0f : 1.0f;
   }
   else {
-    *min = (settings->draw & PART_ABS_PATH_TIME) ? settings->sta : 0.0f;
-    *max = (settings->draw & PART_ABS_PATH_TIME) ? MAXFRAMEF : 1.0f;
+    *min = (settings.draw & PART_ABS_PATH_TIME) ? settings.sta : 0.0f;
+    *max = (settings.draw & PART_ABS_PATH_TIME) ? MAXFRAMEF : 1.0f;
   }
 }
 static void rna_PartSetting_linelenhead_set(PointerRNA *ptr, float value)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  settings->draw_line[1] = value;
+  ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  settings.draw_line[1] = value;
 }
 
 static float rna_PartSetting_linelenhead_get(PointerRNA *ptr)
 {
-  ParticleSettings *settings = static_cast<ParticleSettings *>(ptr->data);
-  return settings->draw_line[1];
+  const ParticleSettings &settings = *static_cast<ParticleSettings *>(ptr->data);
+  return settings.draw_line[1];
 }
 
 static bool rna_PartSettings_is_fluid_get(PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
-  return ELEM(part->type,
+  const ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
+  return ELEM(part.type,
               PART_FLUID,
               PART_FLUID_FLIP,
               PART_FLUID_FOAM,
@@ -852,10 +857,10 @@ static bool rna_PartSettings_is_fluid_get(PointerRNA *ptr)
 
 static void rna_ParticleSettings_use_clump_curve_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
 
-  if (part->child_flag & PART_CHILD_USE_CLUMP_CURVE) {
-    if (!part->clumpcurve) {
+  if (part.child_flag & PART_CHILD_USE_CLUMP_CURVE) {
+    if (!part.clumpcurve) {
       BKE_particlesettings_clump_curve_init(part);
     }
   }
@@ -867,10 +872,10 @@ static void rna_ParticleSettings_use_roughness_curve_update(Main *bmain,
                                                             Scene *scene,
                                                             PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
 
-  if (part->child_flag & PART_CHILD_USE_ROUGH_CURVE) {
-    if (!part->roughcurve) {
+  if (part.child_flag & PART_CHILD_USE_ROUGH_CURVE) {
+    if (!part.roughcurve) {
       BKE_particlesettings_rough_curve_init(part);
     }
   }
@@ -880,10 +885,10 @@ static void rna_ParticleSettings_use_roughness_curve_update(Main *bmain,
 
 static void rna_ParticleSettings_use_twist_curve_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
 
-  if (part->child_flag & PART_CHILD_USE_TWIST_CURVE) {
-    if (!part->twistcurve) {
+  if (part.child_flag & PART_CHILD_USE_TWIST_CURVE) {
+    if (!part.twistcurve) {
       BKE_particlesettings_twist_curve_init(part);
     }
   }
@@ -893,24 +898,24 @@ static void rna_ParticleSettings_use_twist_curve_update(Main *bmain, Scene *scen
 
 static void rna_ParticleSystem_name_set(PointerRNA *ptr, const char *value)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *part = static_cast<ParticleSystem *>(ptr->data);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
+  ParticleSystem &part = *static_cast<ParticleSystem *>(ptr->data);
 
   /* copy the new name into the name slot */
-  STRNCPY_UTF8(part->name, value);
+  STRNCPY_UTF8(part.name, value);
 
-  BLI_uniquename(&ob->particlesystem,
-                 part,
+  BLI_uniquename(&ob.particlesystem,
+                 &part,
                  DATA_("ParticleSystem"),
                  '.',
                  offsetof(ParticleSystem, name),
-                 sizeof(part->name));
+                 sizeof(part.name));
 }
 
 static PointerRNA rna_ParticleSystem_active_particle_target_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
-  ParticleTarget *pt = psys->targets.first();
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
+  ParticleTarget *pt = psys.targets.first();
 
   for (; pt; pt = pt->next) {
     if (pt->flag & PTARGET_CURRENT) {
@@ -922,15 +927,15 @@ static PointerRNA rna_ParticleSystem_active_particle_target_get(PointerRNA *ptr)
 static void rna_ParticleSystem_active_particle_target_index_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
   *min = 0;
-  *max = max_ii(0, psys->targets.count() - 1);
+  *max = max_ii(0, psys.targets.count() - 1);
 }
 
 static int rna_ParticleSystem_active_particle_target_index_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
-  ParticleTarget *pt = psys->targets.first();
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
+  const ParticleTarget *pt = psys.targets.first();
   int i = 0;
 
   for (; pt; pt = pt->next, i++) {
@@ -944,8 +949,8 @@ static int rna_ParticleSystem_active_particle_target_index_get(PointerRNA *ptr)
 
 static void rna_ParticleSystem_active_particle_target_index_set(PointerRNA *ptr, int value)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
-  ParticleTarget *pt = psys->targets.first();
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
+  ParticleTarget *pt = psys.targets.first();
   int i = 0;
 
   for (; pt; pt = pt->next, i++) {
@@ -958,25 +963,25 @@ static void rna_ParticleSystem_active_particle_target_index_set(PointerRNA *ptr,
   }
 }
 
-static size_t rna_ParticleTarget_name_get_impl(PointerRNA *ptr, MutableCStr value)
+static size_t rna_ParticleTarget_name_get_impl(PointerRNA &ptr, MutableCStr value)
 {
-  ParticleTarget *pt = static_cast<ParticleTarget *>(ptr->data);
+  const ParticleTarget &pt = *static_cast<ParticleTarget *>(ptr.data);
 
-  if (pt->flag & PTARGET_VALID) {
-    ParticleSystem *psys = nullptr;
+  if (pt.flag & PTARGET_VALID) {
+    const ParticleSystem *psys = nullptr;
 
-    if (pt->ob) {
-      psys = static_cast<ParticleSystem *>(BLI_findlink(&pt->ob->particlesystem, pt->psys - 1));
+    if (pt.ob) {
+      psys = static_cast<ParticleSystem *>(BLI_findlink(&pt.ob->particlesystem, pt.psys - 1));
     }
     else {
-      Object *ob = id_cast<Object *>(ptr->owner_id);
-      psys = static_cast<ParticleSystem *>(BLI_findlink(&ob->particlesystem, pt->psys - 1));
+      const Object &ob = *id_cast<Object *>(ptr.owner_id);
+      psys = static_cast<ParticleSystem *>(BLI_findlink(&ob.particlesystem, pt.psys - 1));
     }
 
     if (psys) {
       int value_len;
-      if (pt->ob) {
-        value_len = SNPRINTF_RLEN(value, "%s: %s", pt->ob->id.name + 2, psys->name);
+      if (pt.ob) {
+        value_len = SNPRINTF_RLEN(value, "%s: %s", pt.ob->id.name + 2, psys->name);
       }
       else {
         value_len = STRNCPY_RLEN(value, psys->name);
@@ -991,31 +996,31 @@ static size_t rna_ParticleTarget_name_get_impl(PointerRNA *ptr, MutableCStr valu
 static void rna_ParticleTarget_name_get(PointerRNA *ptr, char *value)
 {
   char value_buf[MAX_ID_NAME + MAX_ID_NAME + 64];
-  const size_t value_buf_len = rna_ParticleTarget_name_get_impl(ptr, value_buf);
+  const size_t value_buf_len = rna_ParticleTarget_name_get_impl(*ptr, value_buf);
   memcpy(value, value_buf, value_buf_len + 1);
 }
 
 static int rna_ParticleTarget_name_length(PointerRNA *ptr)
 {
   char value_buf[MAX_ID_NAME + MAX_ID_NAME + 64];
-  return rna_ParticleTarget_name_get_impl(ptr, value_buf);
+  return rna_ParticleTarget_name_get_impl(*ptr, value_buf);
 }
 
-static int particle_id_check(const PointerRNA *ptr)
+static int particle_id_check(const PointerRNA &ptr)
 {
-  const ID *id = ptr->owner_id;
+  const ID &id = *ptr.owner_id;
 
-  return (GS(id->name) == ID_PA);
+  return (GS(id.name) == ID_PA);
 }
 
 static std::optional<std::string> rna_SPHFluidSettings_path(const PointerRNA *ptr)
 {
   const SPHFluidSettings *fluid = static_cast<SPHFluidSettings *>(ptr->data);
 
-  if (particle_id_check(ptr)) {
-    const ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  if (particle_id_check(*ptr)) {
+    const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
 
-    if (part->fluid == fluid) {
+    if (part.fluid == fluid) {
       return "fluid";
     }
   }
@@ -1024,31 +1029,31 @@ static std::optional<std::string> rna_SPHFluidSettings_path(const PointerRNA *pt
 
 static bool rna_ParticleSystem_multiple_caches_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
 
-  return (psys->ptcaches.first() != psys->ptcaches.last());
+  return (psys.ptcaches.first() != psys.ptcaches.last());
 }
 static bool rna_ParticleSystem_editable_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
 
   return psys_check_edited(psys);
 }
 static bool rna_ParticleSystem_edited_get(PointerRNA *ptr)
 {
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
 
-  if (psys->part && psys->part->type == PART_HAIR) {
-    return (psys->flag & PSYS_EDITED || (psys->edit && psys->edit->edited));
+  if (psys.part && psys.part->type == PART_HAIR) {
+    return (psys.flag & PSYS_EDITED || (psys.edit && psys.edit->edited));
   }
   else {
-    return (psys->pointcache->edit && psys->pointcache->edit->edited);
+    return (psys.pointcache->edit && psys.pointcache->edit->edited);
   }
 }
 static PointerRNA rna_ParticleDupliWeight_active_get(PointerRNA *ptr)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-  ParticleDupliWeight *dw = part->instance_weights.first();
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
+  ParticleDupliWeight *dw = part.instance_weights.first();
 
   for (; dw; dw = dw->next) {
     if (dw->flag & PART_DUPLIW_CURRENT) {
@@ -1060,15 +1065,15 @@ static PointerRNA rna_ParticleDupliWeight_active_get(PointerRNA *ptr)
 static void rna_ParticleDupliWeight_active_index_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
   *min = 0;
-  *max = max_ii(0, part->instance_weights.count() - 1);
+  *max = max_ii(0, part.instance_weights.count() - 1);
 }
 
 static int rna_ParticleDupliWeight_active_index_get(PointerRNA *ptr)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-  ParticleDupliWeight *dw = part->instance_weights.first();
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleDupliWeight *dw = part.instance_weights.first();
   int i = 0;
 
   for (; dw; dw = dw->next, i++) {
@@ -1082,8 +1087,8 @@ static int rna_ParticleDupliWeight_active_index_get(PointerRNA *ptr)
 
 static void rna_ParticleDupliWeight_active_index_set(PointerRNA *ptr, int value)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-  ParticleDupliWeight *dw = part->instance_weights.first();
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
+  ParticleDupliWeight *dw = part.instance_weights.first();
   int i = 0;
 
   for (; dw; dw = dw->next, i++) {
@@ -1096,15 +1101,15 @@ static void rna_ParticleDupliWeight_active_index_set(PointerRNA *ptr, int value)
   }
 }
 
-static size_t rna_ParticleDupliWeight_name_get_impl(PointerRNA *ptr, MutableCStr value)
+static size_t rna_ParticleDupliWeight_name_get_impl(PointerRNA &ptr, MutableCStr value)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr.owner_id);
   psys_find_group_weights(part);
 
-  ParticleDupliWeight *dw = static_cast<ParticleDupliWeight *>(ptr->data);
+  const ParticleDupliWeight &dw = *static_cast<ParticleDupliWeight *>(ptr.data);
 
-  if (dw->ob) {
-    return SNPRINTF_UTF8_RLEN(value, "%s: %i", dw->ob->id.name + 2, dw->count);
+  if (dw.ob) {
+    return SNPRINTF_UTF8_RLEN(value, "%s: %i", dw.ob->id.name + 2, dw.count);
   }
 
   return STRNCPY_UTF8_RLEN(value, "No object");
@@ -1113,14 +1118,14 @@ static size_t rna_ParticleDupliWeight_name_get_impl(PointerRNA *ptr, MutableCStr
 static void rna_ParticleDupliWeight_name_get(PointerRNA *ptr, char *value)
 {
   char value_buf[MAX_ID_NAME + 64];
-  const size_t value_buf_len = rna_ParticleDupliWeight_name_get_impl(ptr, value_buf);
+  const size_t value_buf_len = rna_ParticleDupliWeight_name_get_impl(*ptr, value_buf);
   memcpy(value, value_buf, value_buf_len + 1);
 }
 
 static int rna_ParticleDupliWeight_name_length(PointerRNA *ptr)
 {
   char value_buf[MAX_ID_NAME + 64];
-  return rna_ParticleDupliWeight_name_get_impl(ptr, value_buf);
+  return rna_ParticleDupliWeight_name_get_impl(*ptr, value_buf);
 }
 
 static const EnumPropertyItem *rna_Particle_type_itemf(bContext * /*C*/,
@@ -1128,9 +1133,9 @@ static const EnumPropertyItem *rna_Particle_type_itemf(bContext * /*C*/,
                                                        PropertyRNA * /*prop*/,
                                                        bool * /*r_free*/)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
 
-  if (ELEM(part->type, PART_HAIR, PART_EMITTER)) {
+  if (ELEM(part.type, PART_HAIR, PART_EMITTER)) {
     return part_type_items;
   }
   else {
@@ -1156,9 +1161,9 @@ static const EnumPropertyItem *rna_Particle_dist_itemf(bContext * /*C*/,
                                                        PropertyRNA * /*prop*/,
                                                        bool * /*r_free*/)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
 
-  if (part->type == PART_HAIR) {
+  if (part.type == PART_HAIR) {
     return part_hair_dist_items;
   }
   else {
@@ -1171,9 +1176,9 @@ static const EnumPropertyItem *rna_Particle_draw_as_itemf(bContext * /*C*/,
                                                           PropertyRNA * /*prop*/,
                                                           bool * /*r_free*/)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
 
-  if (part->type == PART_HAIR) {
+  if (part.type == PART_HAIR) {
     return part_hair_draw_as_items;
   }
   else {
@@ -1186,9 +1191,9 @@ static const EnumPropertyItem *rna_Particle_ren_as_itemf(bContext * /*C*/,
                                                          PropertyRNA * /*prop*/,
                                                          bool * /*r_free*/)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
+  const ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
 
-  if (part->type == PART_HAIR) {
+  if (part.type == PART_HAIR) {
     return part_hair_ren_as_items;
   }
   else {
@@ -1198,25 +1203,25 @@ static const EnumPropertyItem *rna_Particle_ren_as_itemf(bContext * /*C*/,
 
 static PointerRNA rna_Particle_field1_get(PointerRNA *ptr)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-  return RNA_pointer_create_with_parent(*ptr, RNA_FieldSettings, part->pd);
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
+  return RNA_pointer_create_with_parent(*ptr, RNA_FieldSettings, part.pd);
 }
 
 static PointerRNA rna_Particle_field2_get(PointerRNA *ptr)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-  return RNA_pointer_create_with_parent(*ptr, RNA_FieldSettings, part->pd2);
+  ParticleSettings &part = *id_cast<ParticleSettings *>(ptr->owner_id);
+  return RNA_pointer_create_with_parent(*ptr, RNA_FieldSettings, part.pd2);
 }
 
-static void psys_vg_name_get__internal(PointerRNA *ptr, char *value, int index)
+static void psys_vg_name_get__internal(PointerRNA &ptr, char *value, int index)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const Object &ob = *id_cast<Object *>(ptr.owner_id);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr.data);
   const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
 
-  if (psys->vgroup[index] > 0) {
-    bDeformGroup *defGroup = static_cast<bDeformGroup *>(
-        BLI_findlink(defbase, psys->vgroup[index] - 1));
+  if (psys.vgroup[index] > 0) {
+    const bDeformGroup *defGroup = static_cast<bDeformGroup *>(
+        BLI_findlink(defbase, psys.vgroup[index] - 1));
 
     if (defGroup) {
       strcpy(value, defGroup->name);
@@ -1226,15 +1231,15 @@ static void psys_vg_name_get__internal(PointerRNA *ptr, char *value, int index)
 
   value[0] = '\0';
 }
-static int psys_vg_name_len__internal(PointerRNA *ptr, int index)
+static int psys_vg_name_len__internal(PointerRNA &ptr, int index)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const Object *ob = id_cast<Object *>(ptr.owner_id);
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr.data);
 
-  if (psys->vgroup[index] > 0) {
-    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
-    bDeformGroup *defGroup = static_cast<bDeformGroup *>(
-        BLI_findlink(defbase, psys->vgroup[index] - 1));
+  if (psys.vgroup[index] > 0) {
+    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(*ob);
+    const bDeformGroup *defGroup = static_cast<bDeformGroup *>(
+        BLI_findlink(defbase, psys.vgroup[index] - 1));
 
     if (defGroup) {
       return strlen(defGroup->name);
@@ -1242,16 +1247,16 @@ static int psys_vg_name_len__internal(PointerRNA *ptr, int index)
   }
   return 0;
 }
-static void psys_vg_name_set__internal(PointerRNA *ptr, const char *value, int index)
+static void psys_vg_name_set__internal(PointerRNA &ptr, const char *value, int index)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
+  const Object *ob = id_cast<Object *>(ptr.owner_id);
+  ParticleSystem *psys = static_cast<ParticleSystem *>(ptr.data);
 
   if (value[0] == '\0') {
     psys->vgroup[index] = 0;
   }
   else {
-    int defgrp_index = BKE_object_defgroup_name_index(ob, value);
+    int defgrp_index = BKE_object_defgroup_name_index(*ob, value);
 
     if (defgrp_index == -1) {
       return;
@@ -1263,18 +1268,18 @@ static void psys_vg_name_set__internal(PointerRNA *ptr, const char *value, int i
 
 static std::optional<std::string> rna_ParticleSystem_path(const PointerRNA *ptr)
 {
-  const ParticleSystem *psys = static_cast<ParticleSystem *>(ptr->data);
-  char name_esc[sizeof(psys->name) * 2];
+  const ParticleSystem &psys = *static_cast<ParticleSystem *>(ptr->data);
+  char name_esc[sizeof(psys.name) * 2];
 
-  BLI_str_escape(name_esc, psys->name);
+  BLI_str_escape(name_esc, psys.name);
   return fmt::format("particle_systems[\"{}\"]", name_esc);
 }
 
 static void rna_ParticleSettings_mtex_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
   rna_iterator_array_begin(
-      iter, ptr, static_cast<void *>(part->mtex), sizeof(MTex *), MAX_MTEX, 0, nullptr);
+      iter, ptr, static_cast<void *>(part.mtex), sizeof(MTex *), MAX_MTEX, 0, nullptr);
 }
 
 static PointerRNA rna_ParticleSettings_active_texture_get(PointerRNA *ptr)
@@ -1290,7 +1295,7 @@ static void rna_ParticleSettings_active_texture_set(PointerRNA *ptr,
                                                     PointerRNA value,
                                                     ReportList * /*reports*/)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ptr->data);
+  ParticleSettings &part = *static_cast<ParticleSettings *>(ptr->data);
 
   set_current_particle_texture(part, static_cast<Tex *>(value.data));
 }
@@ -1298,161 +1303,161 @@ static void rna_ParticleSettings_active_texture_set(PointerRNA *ptr,
 /* irritating string functions for each index :/ */
 static void rna_ParticleVGroup_name_get_0(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 0);
+  psys_vg_name_get__internal(*ptr, value, 0);
 }
 static void rna_ParticleVGroup_name_get_1(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 1);
+  psys_vg_name_get__internal(*ptr, value, 1);
 }
 static void rna_ParticleVGroup_name_get_2(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 2);
+  psys_vg_name_get__internal(*ptr, value, 2);
 }
 static void rna_ParticleVGroup_name_get_3(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 3);
+  psys_vg_name_get__internal(*ptr, value, 3);
 }
 static void rna_ParticleVGroup_name_get_4(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 4);
+  psys_vg_name_get__internal(*ptr, value, 4);
 }
 static void rna_ParticleVGroup_name_get_5(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 5);
+  psys_vg_name_get__internal(*ptr, value, 5);
 }
 static void rna_ParticleVGroup_name_get_6(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 6);
+  psys_vg_name_get__internal(*ptr, value, 6);
 }
 static void rna_ParticleVGroup_name_get_7(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 7);
+  psys_vg_name_get__internal(*ptr, value, 7);
 }
 static void rna_ParticleVGroup_name_get_8(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 8);
+  psys_vg_name_get__internal(*ptr, value, 8);
 }
 static void rna_ParticleVGroup_name_get_9(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 9);
+  psys_vg_name_get__internal(*ptr, value, 9);
 }
 static void rna_ParticleVGroup_name_get_10(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 10);
+  psys_vg_name_get__internal(*ptr, value, 10);
 }
 static void rna_ParticleVGroup_name_get_11(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 11);
+  psys_vg_name_get__internal(*ptr, value, 11);
 }
 static void rna_ParticleVGroup_name_get_12(PointerRNA *ptr, char *value)
 {
-  psys_vg_name_get__internal(ptr, value, 12);
+  psys_vg_name_get__internal(*ptr, value, 12);
 }
 
 static int rna_ParticleVGroup_name_len_0(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 0);
+  return psys_vg_name_len__internal(*ptr, 0);
 }
 static int rna_ParticleVGroup_name_len_1(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 1);
+  return psys_vg_name_len__internal(*ptr, 1);
 }
 static int rna_ParticleVGroup_name_len_2(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 2);
+  return psys_vg_name_len__internal(*ptr, 2);
 }
 static int rna_ParticleVGroup_name_len_3(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 3);
+  return psys_vg_name_len__internal(*ptr, 3);
 }
 static int rna_ParticleVGroup_name_len_4(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 4);
+  return psys_vg_name_len__internal(*ptr, 4);
 }
 static int rna_ParticleVGroup_name_len_5(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 5);
+  return psys_vg_name_len__internal(*ptr, 5);
 }
 static int rna_ParticleVGroup_name_len_6(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 6);
+  return psys_vg_name_len__internal(*ptr, 6);
 }
 static int rna_ParticleVGroup_name_len_7(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 7);
+  return psys_vg_name_len__internal(*ptr, 7);
 }
 static int rna_ParticleVGroup_name_len_8(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 8);
+  return psys_vg_name_len__internal(*ptr, 8);
 }
 static int rna_ParticleVGroup_name_len_9(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 9);
+  return psys_vg_name_len__internal(*ptr, 9);
 }
 static int rna_ParticleVGroup_name_len_10(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 10);
+  return psys_vg_name_len__internal(*ptr, 10);
 }
 static int rna_ParticleVGroup_name_len_11(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 11);
+  return psys_vg_name_len__internal(*ptr, 11);
 }
 static int rna_ParticleVGroup_name_len_12(PointerRNA *ptr)
 {
-  return psys_vg_name_len__internal(ptr, 12);
+  return psys_vg_name_len__internal(*ptr, 12);
 }
 
 static void rna_ParticleVGroup_name_set_0(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 0);
+  psys_vg_name_set__internal(*ptr, value, 0);
 }
 static void rna_ParticleVGroup_name_set_1(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 1);
+  psys_vg_name_set__internal(*ptr, value, 1);
 }
 static void rna_ParticleVGroup_name_set_2(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 2);
+  psys_vg_name_set__internal(*ptr, value, 2);
 }
 static void rna_ParticleVGroup_name_set_3(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 3);
+  psys_vg_name_set__internal(*ptr, value, 3);
 }
 static void rna_ParticleVGroup_name_set_4(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 4);
+  psys_vg_name_set__internal(*ptr, value, 4);
 }
 static void rna_ParticleVGroup_name_set_5(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 5);
+  psys_vg_name_set__internal(*ptr, value, 5);
 }
 static void rna_ParticleVGroup_name_set_6(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 6);
+  psys_vg_name_set__internal(*ptr, value, 6);
 }
 static void rna_ParticleVGroup_name_set_7(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 7);
+  psys_vg_name_set__internal(*ptr, value, 7);
 }
 static void rna_ParticleVGroup_name_set_8(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 8);
+  psys_vg_name_set__internal(*ptr, value, 8);
 }
 static void rna_ParticleVGroup_name_set_9(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 9);
+  psys_vg_name_set__internal(*ptr, value, 9);
 }
 static void rna_ParticleVGroup_name_set_10(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 10);
+  psys_vg_name_set__internal(*ptr, value, 10);
 }
 static void rna_ParticleVGroup_name_set_11(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 11);
+  psys_vg_name_set__internal(*ptr, value, 11);
 }
 static void rna_ParticleVGroup_name_set_12(PointerRNA *ptr, const char *value)
 {
-  psys_vg_name_set__internal(ptr, value, 12);
+  psys_vg_name_set__internal(*ptr, value, 12);
 }
 
 }  // namespace blender
@@ -1471,13 +1476,13 @@ static void rna_def_particle_hair_key(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ParticleHairKey", nullptr);
   RNA_def_struct_sdna(srna, "HairKey");
-  RNA_def_struct_ui_text(srna, "Particle Hair Key", "Particle key for hair particle system");
+  RNA_def_struct_ui_text(*srna, "Particle Hair Key", "Particle key for hair particle system");
 
   prop = RNA_def_property(srna, "time", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_ui_text(prop, "Time", "Relative time of key over hair length");
 
   prop = RNA_def_property(srna, "weight", PROP_FLOAT, PROP_UNSIGNED);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_ui_text(prop, "Weight", "Weight for cloth simulation");
 
   prop = RNA_def_property(srna, "co", PROP_FLOAT, PROP_TRANSLATION);
@@ -1497,31 +1502,32 @@ static void rna_def_particle_hair_key(BlenderRNA *brna)
                            "relative to the emitting face");
 
   /* Aided co func */
-  func = RNA_def_function(srna, "co_object", "rna_ParticleHairKey_co_object");
-  RNA_def_function_ui_description(func, "Obtain hairkey location with particle and modifier data");
+  func = RNA_def_function(*srna, "co_object", "rna_ParticleHairKey_co_object");
+  RNA_def_function_ui_description(*func,
+                                  "Obtain hairkey location with particle and modifier data");
   parm = RNA_def_pointer(func, "object", "Object", "", "Object");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "modifier", "ParticleSystemModifier", "", "Particle modifier");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "particle", "Particle", "", "hair particle");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_float_vector(
       func, "co", 3, nullptr, -FLT_MAX, FLT_MAX, "Co", "Exported hairkey location", -1e4, 1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 
-  func = RNA_def_function(srna, "co_object_set", "rna_ParticleHairKey_co_object_set");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Set hairkey location with particle and modifier data");
+  func = RNA_def_function(*srna, "co_object_set", "rna_ParticleHairKey_co_object_set");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Set hairkey location with particle and modifier data");
   parm = RNA_def_pointer(func, "object", "Object", "", "Object");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "modifier", "ParticleSystemModifier", "", "Particle modifier");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "particle", "Particle", "", "hair particle");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_float_vector(
       func, "co", 3, nullptr, -FLT_MAX, FLT_MAX, "Co", "Specified hairkey location", -1e4, 1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, PARM_REQUIRED);
 }
 
 static void rna_def_particle_key(BlenderRNA *brna)
@@ -1530,7 +1536,7 @@ static void rna_def_particle_key(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ParticleKey", nullptr);
-  RNA_def_struct_ui_text(srna, "Particle Key", "Key location for a particle over time");
+  RNA_def_struct_ui_text(*srna, "Particle Key", "Key location for a particle over time");
 
   prop = RNA_def_property(srna, "location", PROP_FLOAT, PROP_TRANSLATION);
   RNA_def_property_float_sdna(prop, nullptr, "co");
@@ -1559,7 +1565,7 @@ static void rna_def_child_particle(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ChildParticle", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Child Particle", "Child particle interpolated from simulated or edited particles");
+      *srna, "Child Particle", "Child particle interpolated from simulated or edited particles");
 
   // int num, parent;    /* num is face index on the final derived mesh */
   //
@@ -1588,7 +1594,7 @@ static void rna_def_particle(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Particle", nullptr);
   RNA_def_struct_sdna(srna, "ParticleData");
-  RNA_def_struct_ui_text(srna, "Particle", "Particle in a particle system");
+  RNA_def_struct_ui_text(*srna, "Particle", "Particle in a particle system");
 
   /* Particle State & Previous State */
   prop = RNA_def_property(srna, "location", PROP_FLOAT, PROP_TRANSLATION);
@@ -1674,26 +1680,26 @@ static void rna_def_particle(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "alive_state", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "alive");
-  RNA_def_property_enum_items(prop, alive_items);
+  RNA_def_property_enum_items(*prop, alive_items);
   RNA_def_property_ui_text(prop, "Alive State", "");
 
   // short rt2;
 
   /* UVs */
-  func = RNA_def_function(srna, "uv_on_emitter", "rna_Particle_uv_on_emitter");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "uv_on_emitter", "rna_Particle_uv_on_emitter");
+  RNA_def_function_ui_description(*func,
                                   "Obtain UV coordinates for a particle on an evaluated mesh.");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func,
                          "modifier",
                          "ParticleSystemModifier",
                          "",
                          "Particle modifier from an evaluated object");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_property(func, "uv", PROP_FLOAT, PROP_COORDS);
   RNA_def_property_array(parm, 2);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 }
 
 static void rna_def_particle_dupliweight(BlenderRNA *brna)
@@ -1702,7 +1708,7 @@ static void rna_def_particle_dupliweight(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ParticleDupliWeight", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Particle Instance Object Weight",
                          "Weight of a particle instance object in a collection");
   RNA_def_struct_sdna(srna, "ParticleDupliWeight");
@@ -1715,7 +1721,7 @@ static void rna_def_particle_dupliweight(BlenderRNA *brna)
   RNA_def_struct_name_property(srna, prop);
 
   prop = RNA_def_property(srna, "count", PROP_INT, PROP_UNSIGNED);
-  RNA_def_property_range(prop, 0, SHRT_MAX);
+  RNA_def_property_range(*prop, 0, SHRT_MAX);
   RNA_def_property_ui_text(
       prop, "Count", "The number of times this object is repeated with respect to other objects");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
@@ -1738,33 +1744,33 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "SPHFluidSettings", nullptr);
   RNA_def_struct_path_func(srna, "rna_SPHFluidSettings_path");
-  RNA_def_struct_ui_text(srna, "SPH Fluid Settings", "Settings for particle fluids physics");
+  RNA_def_struct_ui_text(*srna, "SPH Fluid Settings", "Settings for particle fluids physics");
 
   /* Fluid settings */
   prop = RNA_def_property(srna, "solver", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "solver");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, sph_solver_items);
+  RNA_def_property_enum_items(*prop, sph_solver_items);
   RNA_def_property_ui_text(
       prop, "SPH Solver", "The code used to calculate internal forces on particles");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "spring_force", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_k");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Spring Force", "Spring force");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "fluid_radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "radius");
-  RNA_def_property_range(prop, 0.0f, 20.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 2.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Interaction Radius", "Fluid interaction radius");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "rest_length", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, 2.0f);
+  RNA_def_property_range(*prop, 0.0f, 2.0f);
   RNA_def_property_ui_text(prop, "Rest Length", "Spring rest length (factor of particle radius)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
@@ -1784,7 +1790,7 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "plasticity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "plasticity_constant");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
   RNA_def_property_ui_text(
       prop,
       "Plasticity",
@@ -1793,7 +1799,7 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "yield_ratio", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "yield_ratio");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop,
       "Elastic Limit",
@@ -1801,7 +1807,7 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "spring_frames", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, 100.0f);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
   RNA_def_property_ui_text(
       prop,
       "Spring Frames",
@@ -1811,30 +1817,30 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
   /* Viscosity */
   prop = RNA_def_property(srna, "linear_viscosity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "viscosity_omega");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Viscosity", "Linear viscosity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "stiff_viscosity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "viscosity_beta");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 2.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Stiff Viscosity", "Creates viscosity for expanding fluid");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   /* Double density relaxation */
   prop = RNA_def_property(srna, "stiffness", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "stiffness_k");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Stiffness", "How incompressible the fluid is (speed of sound)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "repulsion", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "stiffness_knear");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 2.0f, 1, 3);
   RNA_def_property_ui_text(
       prop,
       "Repulsion Factor",
@@ -1843,16 +1849,16 @@ static void rna_def_fluid_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "rest_density", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rest_density");
-  RNA_def_property_range(prop, 0.0f, 10000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 10000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 2.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Rest Density", "Fluid rest density");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   /* Buoyancy */
   prop = RNA_def_property(srna, "buoyancy", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "buoyancy");
-  RNA_def_property_range(prop, 0.0f, 10.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1, 3);
   RNA_def_property_ui_text(
       prop,
       "Buoyancy",
@@ -1954,14 +1960,14 @@ static void rna_def_particle_settings_mtex(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ParticleSettingsTextureSlot", "TextureSlot");
   RNA_def_struct_sdna(srna, "MTex");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Particle Settings Texture Slot",
                          "Texture slot for textures in a Particle Settings data-block");
 
   prop = RNA_def_property(srna, "texture_coords", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "texco");
-  RNA_def_property_enum_items(prop, texco_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXTURE);
+  RNA_def_property_enum_items(*prop, texco_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXTURE);
   RNA_def_property_ui_text(prop,
                            "Texture Coordinates",
                            "Texture coordinates used to map the texture onto the background");
@@ -1971,7 +1977,7 @@ static void rna_def_particle_settings_mtex(BlenderRNA *brna)
   RNA_def_property_pointer_sdna(prop, nullptr, "object");
   RNA_def_property_struct_type(prop, "Object");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Object", "Object to use for mapping with Object texture coordinates");
   RNA_def_property_update(prop, 0, "rna_Particle_reset_dependency");
@@ -1984,26 +1990,26 @@ static void rna_def_particle_settings_mtex(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mapping_x", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "projx");
-  RNA_def_property_enum_items(prop, prop_x_mapping_items);
+  RNA_def_property_enum_items(*prop, prop_x_mapping_items);
   RNA_def_property_ui_text(prop, "X Mapping", "");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "mapping_y", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "projy");
-  RNA_def_property_enum_items(prop, prop_y_mapping_items);
+  RNA_def_property_enum_items(*prop, prop_y_mapping_items);
   RNA_def_property_ui_text(prop, "Y Mapping", "");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "mapping_z", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "projz");
-  RNA_def_property_enum_items(prop, prop_z_mapping_items);
+  RNA_def_property_enum_items(*prop, prop_z_mapping_items);
   RNA_def_property_ui_text(prop, "Z Mapping", "");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "mapping", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, prop_mapping_items);
+  RNA_def_property_enum_items(*prop, prop_mapping_items);
   RNA_def_property_ui_text(prop, "Mapping", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_IMAGE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_IMAGE);
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   /* map to */
@@ -2080,89 +2086,89 @@ static void rna_def_particle_settings_mtex(BlenderRNA *brna)
   /* influence factors */
   prop = RNA_def_property(srna, "time_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "timefac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(
       prop, "Emission Time Factor", "Amount texture affects particle emission time");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "life_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "lifefac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Life Time Factor", "Amount texture affects particle life time");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "density_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "padensfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Density Factor", "Amount texture affects particle density");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "size_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sizefac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Size Factor", "Amount texture affects physical particle size");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "velocity_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "ivelfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(
       prop, "Velocity Factor", "Amount texture affects particle initial velocity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "field_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "fieldfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Field Factor", "Amount texture affects particle force fields");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "gravity_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "gravityfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Gravity Factor", "Amount texture affects particle gravity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "damp_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "dampfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Damp Factor", "Amount texture affects particle damping");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "length_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "lengthfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Length Factor", "Amount texture affects child hair length");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "clump_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clumpfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Clump Factor", "Amount texture affects child clump");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_amp_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "kinkampfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(
       prop, "Kink Amplitude Factor", "Amount texture affects child kink amplitude");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_freq_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "kinkfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(
       prop, "Kink Frequency Factor", "Amount texture affects child kink frequency");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "rough_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "roughfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Rough Factor", "Amount texture affects child roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "twist_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "twistfac");
-  RNA_def_property_ui_range(prop, 0, 1, 10, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 10, 3);
   RNA_def_property_ui_text(prop, "Twist Factor", "Amount texture affects child twist");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 }
@@ -2250,8 +2256,8 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ParticleSettings", "ID");
   RNA_def_struct_ui_text(
-      srna, "Particle Settings", "Particle settings, reusable by multiple particle systems");
-  RNA_def_struct_ui_icon(srna, ICON_PARTICLE_DATA);
+      *srna, "Particle Settings", "Particle settings, reusable by multiple particle systems");
+  RNA_def_struct_ui_icon(*srna, ICON_PARTICLE_DATA);
 
   rna_def_mtex_common(brna,
                       srna,
@@ -2393,7 +2399,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, part_type_items);
+  RNA_def_property_enum_items(*prop, part_type_items);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_type_itemf");
   RNA_def_property_ui_text(prop, "Type", "Particle type");
@@ -2401,7 +2407,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "emit_from", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "from");
-  RNA_def_property_enum_items(prop, part_reactor_from_items);
+  RNA_def_property_enum_items(*prop, part_reactor_from_items);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_from_itemf");
   RNA_def_property_ui_text(prop, "Emit From", "Where to emit particles from");
@@ -2410,7 +2416,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "distribution", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "distr");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, part_dist_items);
+  RNA_def_property_enum_items(*prop, part_dist_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_dist_itemf");
   RNA_def_property_ui_text(
       prop, "Distribution", "How to distribute particles on selected element");
@@ -2420,14 +2426,14 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "physics_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "phystype");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, phys_type_items);
+  RNA_def_property_enum_items(*prop, phys_type_items);
   RNA_def_property_ui_text(prop, "Physics Type", "Particle physics type");
   RNA_def_property_update(prop, 0, "rna_Particle_change_physics_type");
 
   prop = RNA_def_property(srna, "rotation_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "rotmode");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, rot_mode_items);
+  RNA_def_property_enum_items(*prop, rot_mode_items);
   RNA_def_property_ui_text(
       prop,
       "Orientation Axis",
@@ -2437,7 +2443,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "angular_velocity_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "avemode");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, ave_mode_items);
+  RNA_def_property_enum_items(*prop, ave_mode_items);
   RNA_def_property_ui_text(
       prop, "Angular Velocity Axis", "What axis is used to change particle rotation with time");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
@@ -2445,7 +2451,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "react_event", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "reactevent");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, react_event_items);
+  RNA_def_property_enum_items(*prop, react_event_items);
   RNA_def_property_ui_text(prop, "React On", "The event of target particles to react on");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
@@ -2483,7 +2489,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_parent_particles", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "draw", PART_DRAW_PARENT);
   RNA_def_property_ui_text(prop, "Parents", "Render parent particles");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "show_number", PROP_BOOLEAN, PROP_NONE);
@@ -2541,104 +2547,104 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "display_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "draw_as");
-  RNA_def_property_enum_items(prop, part_draw_as_items);
+  RNA_def_property_enum_items(*prop, part_draw_as_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_draw_as_itemf");
   RNA_def_property_ui_text(prop, "Particle Display", "How particles are displayed in viewport");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "render_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "ren_as");
-  RNA_def_property_enum_items(prop, part_ren_as_items);
+  RNA_def_property_enum_items(*prop, part_ren_as_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_ren_as_itemf");
   RNA_def_property_ui_text(prop, "Particle Rendering", "How particles are rendered");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "display_color", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "draw_col");
-  RNA_def_property_enum_items(prop, draw_col_items);
+  RNA_def_property_enum_items(*prop, draw_col_items);
   RNA_def_property_ui_text(prop, "Display Color", "Display additional particle data as a color");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "display_size", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "draw_size");
-  RNA_def_property_range(prop, 0, 1000);
-  RNA_def_property_ui_range(prop, 0, 100, 1, -1);
+  RNA_def_property_range(*prop, 0, 1000);
+  RNA_def_property_ui_range(*prop, 0, 100, 1, -1);
   RNA_def_property_ui_text(prop, "Display Size", "Size of particles on viewport");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "child_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "childtype");
-  RNA_def_property_enum_items(prop, child_type_items);
+  RNA_def_property_enum_items(*prop, child_type_items);
   RNA_def_property_ui_text(prop, "Children From", "Create child particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "display_step", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "draw_step");
-  RNA_def_property_range(prop, 0, 10);
-  RNA_def_property_ui_range(prop, 0, 7, 1, -1);
+  RNA_def_property_range(*prop, 0, 10);
+  RNA_def_property_ui_range(*prop, 0, 7, 1, -1);
   RNA_def_property_ui_text(prop, "Steps", "How many steps paths are displayed with (power of 2)");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "render_step", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "ren_step");
-  RNA_def_property_range(prop, 0, 20);
-  RNA_def_property_ui_range(prop, 0, 9, 1, -1);
+  RNA_def_property_range(*prop, 0, 20);
+  RNA_def_property_ui_range(*prop, 0, 9, 1, -1);
   RNA_def_property_ui_text(prop, "Render", "How many steps paths are rendered with (power of 2)");
 
   prop = RNA_def_property(srna, "hair_step", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 2, SHRT_MAX);
-  RNA_def_property_ui_range(prop, 2, 50, 1, 1);
+  RNA_def_property_range(*prop, 2, SHRT_MAX);
+  RNA_def_property_ui_range(*prop, 2, 50, 1, 1);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Segments", "Number of hair segments");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "bending_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "bending_random");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Random Bending Stiffness", "Random stiffness of hairs");
   RNA_def_property_update(prop, 0, "rna_Particle_cloth_update");
 
   /* TODO: not found in UI, read-only? */
   prop = RNA_def_property(srna, "keys_step", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, SHRT_MAX); /* TODO: min,max. */
+  RNA_def_property_range(*prop, 0, SHRT_MAX); /* TODO: min,max. */
   RNA_def_property_ui_text(prop, "Keys Step", "");
 
   /* adaptive path rendering */
   prop = RNA_def_property(srna, "adaptive_angle", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "adapt_angle");
-  RNA_def_property_range(prop, 0, 45);
+  RNA_def_property_range(*prop, 0, 45);
   RNA_def_property_ui_text(
       prop, "Degrees", "How many degrees path has to curve to make another render segment");
 
   prop = RNA_def_property(srna, "adaptive_pixel", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "adapt_pix");
-  RNA_def_property_range(prop, 0, 50);
+  RNA_def_property_range(*prop, 0, 50);
   RNA_def_property_ui_text(
       prop, "Pixel", "How many pixels path has to cover to make another render segment");
 
   prop = RNA_def_property(srna, "display_percentage", PROP_INT, PROP_PERCENTAGE);
   RNA_def_property_int_sdna(prop, nullptr, "disp");
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop, "Display", "Percentage of particles to display in 3D view");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "material", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "omat");
-  RNA_def_property_range(prop, 1, 32767);
+  RNA_def_property_range(*prop, 1, 32767);
   RNA_def_property_ui_text(
       prop, "Material Index", "Index of material slot used for rendering particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "material_slot", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "omat");
-  RNA_def_property_enum_items(prop, rna_enum_dummy_DEFAULT_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_DEFAULT_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Particle_Material_itemf");
   RNA_def_property_ui_text(prop, "Material Slot", "Material slot used for rendering particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "integrator", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, integrator_type_items);
+  RNA_def_property_enum_items(*prop, integrator_type_items);
   RNA_def_property_ui_text(prop,
                            "Integration",
                            "Algorithm used to calculate physics, from the fastest to the "
@@ -2646,26 +2652,26 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "kink", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, kink_type_items);
+  RNA_def_property_enum_items(*prop, kink_type_items);
   RNA_def_property_ui_text(prop, "Kink", "Type of periodic offset on the path");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_PARTICLESETTINGS);
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_axis", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_axis_xyz_items);
+  RNA_def_property_enum_items(*prop, rna_enum_axis_xyz_items);
   RNA_def_property_ui_text(prop, "Axis", "Which axis to use for offset");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "color_maximum", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "color_vec_max");
-  RNA_def_property_range(prop, 0.01f, 100.0f);
+  RNA_def_property_range(*prop, 0.01f, 100.0f);
   RNA_def_property_ui_text(prop, "Color Maximum", "Maximum length of the particle color vector");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   /* general values */
   prop = RNA_def_property(srna, "frame_start", PROP_FLOAT, PROP_TIME);
   RNA_def_property_float_sdna(prop, nullptr, "sta"); /* Optional if prop names are the same. */
-  RNA_def_property_range(prop, MINAFRAMEF, MAXFRAMEF);
+  RNA_def_property_range(*prop, MINAFRAMEF, MAXFRAMEF);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_float_funcs(prop, nullptr, "rna_PartSettings_start_set", nullptr);
   RNA_def_property_ui_text(prop, "Start", "Frame number to start emitting particles");
@@ -2673,7 +2679,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "frame_end", PROP_FLOAT, PROP_TIME);
   RNA_def_property_float_sdna(prop, nullptr, "end");
-  RNA_def_property_range(prop, MINAFRAMEF, MAXFRAMEF);
+  RNA_def_property_range(*prop, MINAFRAMEF, MAXFRAMEF);
 
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_float_funcs(prop, nullptr, "rna_PartSettings_end_set", nullptr);
@@ -2681,20 +2687,20 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "lifetime", PROP_FLOAT, PROP_TIME);
-  RNA_def_property_range(prop, 1.0f, MAXFRAMEF);
+  RNA_def_property_range(*prop, 1.0f, MAXFRAMEF);
   RNA_def_property_ui_text(prop, "Lifetime", "Life span of the particles");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "lifetime_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "randlife");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Random", "Give the particle life a random variation");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "time_tweak", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "timetweak");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0, 10, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0, 10, 1, 3);
   RNA_def_property_ui_text(
       prop, "Tweak", "A multiplier for physics timestep (1.0 means one frame = 1/25 seconds)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
@@ -2702,8 +2708,8 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "timestep", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_funcs(
       prop, "rna_PartSettings_timestep_get", "rna_PartSettings_timestep_set", nullptr);
-  RNA_def_property_range(prop, 0.0001, 100.0);
-  RNA_def_property_ui_range(prop, 0.01, 10, 1, 3);
+  RNA_def_property_range(*prop, 0.0001, 100.0);
+  RNA_def_property_ui_range(*prop, 0.01, 10, 1, 3);
   RNA_def_property_ui_text(
       prop, "Timestep", "The simulation timestep per frame (seconds per frame)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
@@ -2715,7 +2721,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "subframes", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop,
       "Subframes",
@@ -2724,7 +2730,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "courant_target", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0001, 10);
+  RNA_def_property_range(*prop, 0.0001, 10);
   RNA_def_property_ui_text(
       prop,
       "Adaptive Subframe Threshold",
@@ -2735,29 +2741,29 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "jitter_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_float_sdna(prop, nullptr, "jitfac");
-  RNA_def_property_range(prop, 0.0f, 2.0f);
+  RNA_def_property_range(*prop, 0.0f, 2.0f);
   RNA_def_property_ui_text(prop, "Amount", "Amount of jitter applied to the sampling");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "effect_hair", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "eff_hair");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Stiffness", "Hair stiffness for effectors");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "count", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "totpart");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_ui_range(prop, 0, 1000000, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 1000000, 1, -1);
   RNA_def_property_ui_text(prop, "Number", "Total number of particles");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(
       srna, "userjit", PROP_INT, PROP_UNSIGNED); /* TODO: can we get a better name for userjit? */
   RNA_def_property_int_sdna(prop, nullptr, "userjit");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop, "Particles/Face", "Emission locations per face (0 = automatic)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
@@ -2765,22 +2771,22 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "grid_res");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_range(
-      prop, 1, 250); /* ~15M particles in a cube (ouch!), but could be very usable in a plane */
-  RNA_def_property_ui_range(prop, 1, 50, 1, -1); /* ~100k particles in a cube */
+      *prop, 1, 250); /* ~15M particles in a cube (ouch!), but could be very usable in a plane */
+  RNA_def_property_ui_range(*prop, 1, 50, 1, -1); /* ~100k particles in a cube */
   RNA_def_property_ui_text(prop, "Resolution", "The resolution of the particle grid");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "grid_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "grid_rand");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Grid Randomness", "Add random offset to the grid locations");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "effector_amount", PROP_INT, PROP_UNSIGNED);
   /* In theory PROP_ANIMATABLE perhaps should be cleared,
    * but animating this can give some interesting results! */
-  RNA_def_property_range(prop, 0, 10000); /* 10000 effectors will be SLOW, but who knows */
-  RNA_def_property_ui_range(prop, 0, 100, 1, -1);
+  RNA_def_property_range(*prop, 0, 10000); /* 10000 effectors will be SLOW, but who knows */
+  RNA_def_property_ui_range(*prop, 0, 100, 1, -1);
   RNA_def_property_ui_text(
       prop, "Effector Number", "How many particles are effectors (0 is all particles)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
@@ -2788,52 +2794,52 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   /* initial velocity factors */
   prop = RNA_def_property(srna, "normal_factor", PROP_FLOAT, PROP_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "normfac"); /* Optional if prop names are the same. */
-  RNA_def_property_range(prop, -1000.0f, 1000.0f);
-  RNA_def_property_ui_range(prop, 0, 100, 1, 3);
+  RNA_def_property_range(*prop, -1000.0f, 1000.0f);
+  RNA_def_property_ui_range(*prop, 0, 100, 1, 3);
   RNA_def_property_ui_text(
       prop, "Normal", "Let the surface normal give the particle a starting velocity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "object_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "obfac");
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, -1.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, -1.0f, 1.0f, 0.1, 3);
   RNA_def_property_ui_text(
       prop, "Object Velocity", "Let the object give the particle a starting velocity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "factor_random", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "randfac"); /* Optional if prop names are the same. */
-  RNA_def_property_range(prop, 0.0f, 200.0f);
-  RNA_def_property_ui_range(prop, 0, 100, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, 0, 100, 1, 3);
   RNA_def_property_ui_text(prop, "Random", "Give the starting velocity a random variation");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "particle_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "partfac");
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, -1.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, -1.0f, 1.0f, 0.1, 3);
   RNA_def_property_ui_text(
       prop, "Particle", "Let the target particle give the particle a starting velocity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "tangent_factor", PROP_FLOAT, PROP_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "tanfac");
-  RNA_def_property_range(prop, -1000.0f, 1000.0f);
-  RNA_def_property_ui_range(prop, -100, 100, 1, 2);
+  RNA_def_property_range(*prop, -1000.0f, 1000.0f);
+  RNA_def_property_ui_range(*prop, -100, 100, 1, 2);
   RNA_def_property_ui_text(
       prop, "Tangent", "Let the surface tangent give the particle a starting velocity");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "tangent_phase", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "tanphase");
-  RNA_def_property_range(prop, -1.0f, 1.0f);
+  RNA_def_property_range(*prop, -1.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Rotation", "Rotate the surface tangent");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "reactor_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "reactfac");
-  RNA_def_property_range(prop, -10.0f, 10.0f);
+  RNA_def_property_range(*prop, -10.0f, 10.0f);
   RNA_def_property_ui_text(
       prop,
       "Reactor",
@@ -2844,8 +2850,8 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "object_align_factor", PROP_FLOAT, PROP_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "ob_vel");
   RNA_def_property_array(prop, 3);
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, -100, 100, 1, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, -100, 100, 1, 3);
   RNA_def_property_ui_text(
       prop,
       "Object Aligned",
@@ -2854,27 +2860,27 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "angular_velocity_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "avefac");
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, -100, 100, 10, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, -100, 100, 10, 3);
   RNA_def_property_ui_text(
       prop, "Angular Velocity", "Angular velocity amount (in radians per second)");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "phase_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "phasefac");
-  RNA_def_property_range(prop, -1.0f, 1.0f);
+  RNA_def_property_range(*prop, -1.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Phase", "Rotation around the chosen orientation axis");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "rotation_factor_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "randrotfac");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Random Orientation", "Randomize particle orientation");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "phase_factor_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "randphasefac");
-  RNA_def_property_range(prop, 0.0f, 2.0f);
+  RNA_def_property_range(*prop, 0.0f, 2.0f);
   RNA_def_property_ui_text(
       prop, "Random Phase", "Randomize rotation around the chosen orientation axis");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
@@ -2882,28 +2888,28 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "hair_length", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_funcs(
       prop, "rna_PartSetting_hairlength_get", "rna_PartSetting_hairlength_set", nullptr);
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Hair Length", "Length of the hair");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   /* physical properties */
   prop = RNA_def_property(srna, "mass", PROP_FLOAT, PROP_MASS);
-  RNA_def_property_range(prop, 0.00000001f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01, 100, 1, 4);
+  RNA_def_property_range(*prop, 0.00000001f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01, 100, 1, 4);
   RNA_def_property_ui_text(prop, "Mass", "Mass of the particles");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "particle_size", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "size");
-  RNA_def_property_range(prop, 0.001f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01, 100, 1, 3);
+  RNA_def_property_range(*prop, 0.001f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01, 100, 1, 3);
   RNA_def_property_ui_text(prop, "Size", "The size of the particles");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "size_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "randsize");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Random Size", "Give the particle size a random variation");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
@@ -2911,34 +2917,34 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "Collection");
   RNA_def_property_pointer_sdna(prop, nullptr, "collision_group");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Collision Collection", "Limit colliders to this collection");
   RNA_def_property_update(prop, 0, "rna_Particle_reset_dependency");
 
   /* global physical properties */
   prop = RNA_def_property(srna, "drag_factor", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "dragfac");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Drag", "Amount of air drag");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "brownian_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "brownfac");
-  RNA_def_property_range(prop, 0.0f, 200.0f);
-  RNA_def_property_ui_range(prop, 0, 20, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, 0, 20, 1, 3);
   RNA_def_property_ui_text(prop, "Brownian", "Amount of random, erratic particle movement");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   prop = RNA_def_property(srna, "damping", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "dampfac");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Damp", "Amount of damping");
   RNA_def_property_update(prop, 0, "rna_Particle_reset");
 
   /* random length */
   prop = RNA_def_property(srna, "length_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "randlength");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Random Length", "Give path length a random variation");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
@@ -2947,61 +2953,61 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "child_percent", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(
       prop, nullptr, "child_percent"); /* Optional if prop names are the same. */
-  RNA_def_property_range(prop, 0, 100000);
-  RNA_def_property_ui_range(prop, 0, 1000, 1, -1);
+  RNA_def_property_range(*prop, 0, 100000);
+  RNA_def_property_ui_range(*prop, 0, 1000, 1, -1);
   RNA_def_property_ui_text(prop, "Children Per Parent", "Number of children per parent");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "rendered_child_count", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "child_render_percent");
-  RNA_def_property_range(prop, 0, 100000);
-  RNA_def_property_ui_range(prop, 0, 10000, 1, -1);
+  RNA_def_property_range(*prop, 0, 100000);
+  RNA_def_property_ui_range(*prop, 0, 10000, 1, -1);
   RNA_def_property_ui_text(
       prop, "Rendered Children", "Number of children per parent for rendering");
 
   prop = RNA_def_property(srna, "virtual_parents", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "parents");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Virtual Parents", "Relative amount of virtual parents");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_size", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "childsize");
-  RNA_def_property_range(prop, 0.001f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01f, 100.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.001f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01f, 100.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Child Size", "A multiplier for the child particle size");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_size_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "childrandsize");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Random Child Size", "Random variation to the size of the child particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_radius", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "childrad");
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Child Radius", "Radius of children around parent");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_roundness", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "childflat");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Child Roundness", "Roundness of children around parent");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   /* clumping */
   prop = RNA_def_property(srna, "clump_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clumpfac");
-  RNA_def_property_range(prop, -1.0f, 1.0f);
+  RNA_def_property_range(*prop, -1.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Clump", "Amount of clumping");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "clump_shape", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clumppow");
-  RNA_def_property_range(prop, -0.999f, 0.999f);
+  RNA_def_property_range(*prop, -0.999f, 0.999f);
   RNA_def_property_ui_text(prop, "Shape", "Shape of clumping");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
@@ -3024,106 +3030,106 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "clump_noise_size", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clump_noise_size");
-  RNA_def_property_range(prop, 0.00001f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01f, 10.0f, 0.1f, 3);
+  RNA_def_property_range(*prop, 0.00001f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01f, 10.0f, 0.1f, 3);
   RNA_def_property_ui_text(prop, "Clump Noise Size", "Size of clump noise");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   /* kink */
   prop = RNA_def_property(srna, "kink_amplitude", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "kink_amp");
-  RNA_def_property_range(prop, -100000.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, -10.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -100000.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, -10.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Amplitude", "The amplitude of the offset");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_amplitude_clump", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "kink_amp_clump");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Amplitude Clump", "How much clump affects kink amplitude");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_amplitude_random", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "kink_amp_random");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Amplitude Random", "Random variation of the amplitude");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_frequency", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "kink_freq");
-  RNA_def_property_range(prop, -100000.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, -10.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -100000.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, -10.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Frequency", "The frequency of the offset (1/total length)");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_shape", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, -0.999f, 0.999f);
+  RNA_def_property_range(*prop, -0.999f, 0.999f);
   RNA_def_property_ui_text(prop, "Shape", "Adjust the offset to the beginning/end");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_flat", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Flatness", "How flat the hairs are");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_extra_steps", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 1, INT_MAX);
-  RNA_def_property_ui_range(prop, 1, 100, 1, -1);
+  RNA_def_property_range(*prop, 1, INT_MAX);
+  RNA_def_property_ui_range(*prop, 1, 100, 1, -1);
   RNA_def_property_ui_text(
       prop, "Extra Steps", "Extra steps for resolution of special kink features");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "kink_axis_random", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Axis Random", "Random variation of the orientation");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   /* rough */
   prop = RNA_def_property(srna, "roughness_1", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough1");
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Roughness 1", "Amount of location dependent roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_1_size", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough1_size");
-  RNA_def_property_range(prop, 0.01f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.01f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Size 1", "Size of location dependent roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_2", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough2");
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Roughness 2", "Amount of random roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_2_size", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough2_size");
-  RNA_def_property_range(prop, 0.01f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.01f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.01f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.01f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Size 2", "Size of random roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_2_threshold", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "rough2_thres");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Threshold", "Amount of particles left untouched by random roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_endpoint", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough_end");
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Roughness Endpoint", "Amount of endpoint roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "roughness_end_shape", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rough_end_shape");
-  RNA_def_property_range(prop, 0.0f, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
   RNA_def_property_ui_text(prop, "Shape", "Shape of endpoint roughness");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
@@ -3141,13 +3147,13 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "child_length", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "clength");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Length", "Length of child paths");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_length_threshold", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "clength_thres");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Threshold", "Amount of particles left untouched by child path length");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
@@ -3155,14 +3161,14 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   /* parting */
   prop = RNA_def_property(srna, "child_parting_factor", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "parting_fac");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Parting Factor", "Create parting in the children based on parent strands");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
   prop = RNA_def_property(srna, "child_parting_min", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "parting_min");
-  RNA_def_property_range(prop, 0.0f, 180.0f);
+  RNA_def_property_range(*prop, 0.0f, 180.0f);
   RNA_def_property_ui_text(prop,
                            "Parting Minimum",
                            "Minimum root to tip angle (tip distance/root distance for long hair)");
@@ -3170,7 +3176,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "child_parting_max", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "parting_max");
-  RNA_def_property_range(prop, 0.0f, 180.0f);
+  RNA_def_property_range(*prop, 0.0f, 180.0f);
   RNA_def_property_ui_text(prop,
                            "Parting Maximum",
                            "Maximum root to tip angle (tip distance/root distance for long hair)");
@@ -3179,7 +3185,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   /* branching */
   prop = RNA_def_property(srna, "branch_threshold", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "branch_thres");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Threshold", "Threshold of branching");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
@@ -3187,16 +3193,16 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "line_length_tail", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_funcs(
       prop, "rna_PartSetting_linelentail_get", "rna_PartSetting_linelentail_set", nullptr);
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Tail", "Length of the line's tail");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   prop = RNA_def_property(srna, "line_length_head", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_funcs(
       prop, "rna_PartSetting_linelenhead_get", "rna_PartSetting_linelenhead_set", nullptr);
-  RNA_def_property_range(prop, 0.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Head", "Length of the line's head");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
@@ -3214,16 +3220,16 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "trail_count", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "trail_count");
-  RNA_def_property_range(prop, 1, 100000);
-  RNA_def_property_ui_range(prop, 1, 100, 1, -1);
+  RNA_def_property_range(*prop, 1, 100000);
+  RNA_def_property_ui_range(*prop, 1, 100, 1, -1);
   RNA_def_property_ui_text(prop, "Trail Count", "Number of trail particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
   /* keyed particles */
   prop = RNA_def_property(srna, "keyed_loops", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "keyed_loops");
-  RNA_def_property_range(prop, 1.0f, 10000.0f);
-  RNA_def_property_ui_range(prop, 1.0f, 100.0f, 1, 3);
+  RNA_def_property_range(*prop, 1.0f, 10000.0f);
+  RNA_def_property_ui_range(*prop, 1.0f, 100.0f, 1, 3);
   RNA_def_property_ui_text(prop, "Loop Count", "Number of times the keys are looped");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
 
@@ -3242,7 +3248,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_pointer_sdna(prop, nullptr, "instance_collection");
   RNA_def_property_struct_type(prop, "Collection");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Instance Collection", "Show objects in this collection in place of particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_count");
@@ -3270,7 +3276,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "instance_object", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Object");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Instance Object", "Show this object in place of particles");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_dependency");
 
@@ -3290,7 +3296,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "effector_weights", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "EffectorWeights");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Effector Weights", "");
 
   /* animation here? */
@@ -3300,20 +3306,20 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   RNA_def_property_pointer_sdna(prop, nullptr, "pd");
   RNA_def_property_struct_type(prop, "FieldSettings");
   RNA_def_property_pointer_funcs(prop, "rna_Particle_field1_get", nullptr, nullptr, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Force Field 1", "");
 
   prop = RNA_def_property(srna, "force_field_2", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "pd2");
   RNA_def_property_struct_type(prop, "FieldSettings");
   RNA_def_property_pointer_funcs(prop, "rna_Particle_field2_get", nullptr, nullptr, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Force Field 2", "");
 
   /* twist */
   prop = RNA_def_property(srna, "twist", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, -100000.0f, 100000.0f);
-  RNA_def_property_ui_range(prop, -10.0f, 10.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -100000.0f, 100000.0f);
+  RNA_def_property_ui_range(*prop, -10.0f, 10.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Twist", "Number of turns around parent along the strand");
   RNA_def_property_update(prop, 0, "rna_Particle_redo_child");
 
@@ -3337,31 +3343,31 @@ static void rna_def_particle_settings(BlenderRNA *brna)
       prop, 0, "rna_Particle_redo"); /* TODO: Only need to tell the render engine to update. */
 
   prop = RNA_def_property(srna, "shape", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, -1.0f, 1.0f);
+  RNA_def_property_range(*prop, -1.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Shape", "Strand shape parameter");
   RNA_def_property_update(
       prop, 0, "rna_Particle_redo"); /* TODO: Only need to tell the render engine to update. */
 
   prop = RNA_def_property(srna, "root_radius", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "rad_root");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 2);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 2);
   RNA_def_property_ui_text(prop, "Root Diameter", "Strand diameter width at the root");
   RNA_def_property_update(
       prop, 0, "rna_Particle_redo"); /* TODO: Only need to tell the render engine to update. */
 
   prop = RNA_def_property(srna, "tip_radius", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "rad_tip");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 2);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 2);
   RNA_def_property_ui_text(prop, "Tip Diameter", "Strand diameter width at the tip");
   RNA_def_property_update(
       prop, 0, "rna_Particle_redo"); /* TODO: Only need to tell the render engine to update. */
 
   prop = RNA_def_property(srna, "radius_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "rad_scale");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.1, 2);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 0.1, 2);
   RNA_def_property_ui_text(prop, "Diameter Scale", "Multiplier of diameter properties");
   RNA_def_property_update(
       prop, 0, "rna_Particle_redo"); /* TODO: Only need to tell the render engine to update. */
@@ -3380,7 +3386,7 @@ static void rna_def_particle_target(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "ParticleTarget", nullptr);
-  RNA_def_struct_ui_text(srna, "Particle Target", "Target particle system");
+  RNA_def_struct_ui_text(*srna, "Particle Target", "Target particle system");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_string_funcs(
@@ -3392,7 +3398,7 @@ static void rna_def_particle_target(BlenderRNA *brna)
   prop = RNA_def_property(srna, "object", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "ob");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop,
       "Target Object",
@@ -3401,20 +3407,20 @@ static void rna_def_particle_target(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "system", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "psys");
-  RNA_def_property_range(prop, 1, INT_MAX);
+  RNA_def_property_range(*prop, 1, INT_MAX);
   RNA_def_property_ui_text(
       prop, "Target Particle System", "The index of particle system on the target object");
   RNA_def_property_update(prop, 0, "rna_Particle_target_reset");
 
   prop = RNA_def_property(srna, "time", PROP_FLOAT, PROP_TIME);
   RNA_def_property_float_sdna(prop, nullptr, "time");
-  RNA_def_property_range(prop, 0.0, MAXFRAMEF);
+  RNA_def_property_range(*prop, 0.0, MAXFRAMEF);
   RNA_def_property_ui_text(prop, "Time", "");
   RNA_def_property_update(prop, 0, "rna_Particle_target_redo");
 
   prop = RNA_def_property(srna, "duration", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "duration");
-  RNA_def_property_range(prop, 0.0, MAXFRAMEF);
+  RNA_def_property_range(*prop, 0.0, MAXFRAMEF);
   RNA_def_property_ui_text(prop, "Duration", "");
   RNA_def_property_update(prop, 0, "rna_Particle_target_redo");
 
@@ -3425,7 +3431,7 @@ static void rna_def_particle_target(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "alliance", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
-  RNA_def_property_enum_items(prop, mode_items);
+  RNA_def_property_enum_items(*prop, mode_items);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Mode", "");
   RNA_def_property_update(prop, 0, "rna_Particle_target_reset");
@@ -3439,8 +3445,8 @@ static void rna_def_particle_system(BlenderRNA *brna)
   PropertyRNA *parm;
 
   srna = RNA_def_struct(brna, "ParticleSystem", nullptr);
-  RNA_def_struct_ui_text(srna, "Particle System", "Particle system in an object");
-  RNA_def_struct_ui_icon(srna, ICON_PARTICLE_DATA);
+  RNA_def_struct_ui_text(*srna, "Particle System", "Particle system in an object");
+  RNA_def_struct_ui_icon(*srna, ICON_PARTICLE_DATA);
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Particle system name");
@@ -3464,13 +3470,13 @@ static void rna_def_particle_system(BlenderRNA *brna)
   prop = RNA_def_property(srna, "particles", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "particles", "totpart");
   RNA_def_property_struct_type(prop, "Particle");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop, "Particles", "Particles generated by the particle system");
 
   prop = RNA_def_property(srna, "child_particles", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "child", "totchild");
   RNA_def_property_struct_type(prop, "ChildParticle");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(
       prop, "Child Particles", "Child particles generated by the particle system");
 
@@ -3517,7 +3523,7 @@ static void rna_def_particle_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "reactor_target_particle_system", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "target_psys");
-  RNA_def_property_range(prop, 1, SHRT_MAX);
+  RNA_def_property_range(*prop, 1, SHRT_MAX);
   RNA_def_property_ui_text(prop,
                            "Reactor Target Particle System",
                            "For reactor systems, index of particle system on the target object");
@@ -3761,7 +3767,7 @@ static void rna_def_particle_system(BlenderRNA *brna)
   prop = RNA_def_property(srna, "parent", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "parent");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Parent", "Use this object's coordinate system instead of global coordinate system");
   RNA_def_property_update(prop, 0, "rna_Particle_redo");
@@ -3781,7 +3787,7 @@ static void rna_def_particle_system(BlenderRNA *brna)
    * the next time-step. The user should change ParticlSettings.subframes or
    * ParticleSettings.courant_target instead. */
   prop = RNA_def_property(srna, "dt_frac", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 1.0f / 101.0f, 1.0f);
+  RNA_def_property_range(*prop, 1.0f / 101.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Timestep", "The current simulation time step size, as a fraction of a frame");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -3791,46 +3797,46 @@ static void rna_def_particle_system(BlenderRNA *brna)
   RNA_def_struct_path_func(srna, "rna_ParticleSystem_path");
 
   /* extract cached hair location data */
-  func = RNA_def_function(srna, "co_hair", "BKE_particle_co_hair");
-  RNA_def_function_ui_description(func, "Obtain cache hair data");
+  func = RNA_def_function(*srna, "co_hair", "BKE_particle_co_hair");
+  RNA_def_function_ui_description(*func, "Obtain cache hair data");
   parm = RNA_def_pointer(func, "object", "Object", "", "Object");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   RNA_def_int(func, "particle_no", 0, INT_MIN, INT_MAX, "Particle no", "", INT_MIN, INT_MAX);
   RNA_def_int(func, "step", 0, INT_MIN, INT_MAX, "step no", "", INT_MIN, INT_MAX);
   parm = RNA_def_float_vector(
       func, "co", 3, nullptr, -FLT_MAX, FLT_MAX, "Co", "Exported hairkey location", -1e4, 1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 
   /* extract hair UVs */
-  func = RNA_def_function(srna, "uv_on_emitter", "BKE_particle_uv_on_emitter");
-  RNA_def_function_ui_description(func, "Obtain uv for all particles");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "uv_on_emitter", "BKE_particle_uv_on_emitter");
+  RNA_def_function_ui_description(*func, "Obtain uv for all particles");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "modifier", "ParticleSystemModifier", "", "Particle modifier");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "particle", "Particle", "", "Particle");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   RNA_def_int(func, "particle_no", 0, INT_MIN, INT_MAX, "Particle no", "", INT_MIN, INT_MAX);
   RNA_def_int(func, "uv_no", 0, INT_MIN, INT_MAX, "UV no", "", INT_MIN, INT_MAX);
   parm = RNA_def_property(func, "uv", PROP_FLOAT, PROP_COORDS);
   RNA_def_property_array(parm, 2);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 
   /* Extract hair vertex-colors. */
-  func = RNA_def_function(srna, "mcol_on_emitter", "BKE_particle_mcol_on_emitter");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Obtain mcol for all particles");
+  func = RNA_def_function(*srna, "mcol_on_emitter", "BKE_particle_mcol_on_emitter");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Obtain mcol for all particles");
   parm = RNA_def_pointer(func, "modifier", "ParticleSystemModifier", "", "Particle modifier");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "particle", "Particle", "", "Particle");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   RNA_def_int(func, "particle_no", 0, INT_MIN, INT_MAX, "Particle no", "", INT_MIN, INT_MAX);
   RNA_def_int(func, "vcol_no", 0, INT_MIN, INT_MAX, "vcol no", "", INT_MIN, INT_MAX);
   parm = RNA_def_property(func, "mcol", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_array(parm, 3);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 }
 
 void RNA_def_particle(BlenderRNA *brna)

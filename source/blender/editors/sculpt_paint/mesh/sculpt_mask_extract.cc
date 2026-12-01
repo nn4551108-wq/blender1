@@ -50,10 +50,10 @@ namespace blender::ed::sculpt_paint {
 
 static bool geometry_extract_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
   if (ob != nullptr && ob->mode == OB_MODE_SCULPT) {
     if (ob->runtime->sculpt_session->bm) {
-      CTX_wm_operator_poll_msg_set(C, "The geometry cannot be extracted with dyntopo activated");
+      CTX_wm_operator_poll_msg_set(*C, "The geometry cannot be extracted with dyntopo activated");
       return false;
     }
     return ED_operator_object_active_editable_mesh(C);
@@ -78,85 +78,85 @@ struct GeometryExtractParams {
 /* Function that tags in BMesh the faces that should be deleted in the extracted object. */
 using GeometryExtractTagMeshFunc = void(BMesh *, GeometryExtractParams *);
 
-static wmOperatorStatus geometry_extract_apply(bContext *C,
+static wmOperatorStatus geometry_extract_apply(const bContext &C,
                                                wmOperator *op,
                                                GeometryExtractTagMeshFunc *tag_fn,
-                                               GeometryExtractParams *params)
+                                               GeometryExtractParams &params)
 {
-  Main *bmain = CTX_data_main(C);
-  Object *ob = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  Scene *scene = CTX_data_scene(C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_on_load(C);
+  Main *bmain = CTX_data_main(&C);
+  Object &ob = *CTX_data_active_object(&C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  const Scene *scene = CTX_data_scene(&C);
+  Depsgraph &depsgraph = *CTX_data_depsgraph_on_load(&C);
 
-  ed::sculpt_paint::object_sculpt_mode_exit(C, depsgraph);
+  ed::sculpt_paint::object_sculpt_mode_exit(&C, depsgraph);
 
   /* Ensures that deformation from sculpt mode is taken into account before duplicating the mesh to
    * extract the geometry. */
-  CTX_data_ensure_evaluated_depsgraph(C);
+  CTX_data_ensure_evaluated_depsgraph(&C);
 
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  Mesh *new_mesh = id_cast<Mesh *>(BKE_id_copy(bmain, &mesh->id));
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  Mesh *new_mesh = id_cast<Mesh *>(BKE_id_copy(bmain, &mesh.id));
 
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(new_mesh);
   BMeshCreateParams bm_create_params{};
   bm_create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &bm_create_params);
+  BMesh &bm = BM_mesh_create(allocsize, bm_create_params);
 
   BMeshFromMeshParams mesh_to_bm_params{};
   mesh_to_bm_params.calc_face_normal = true;
   mesh_to_bm_params.calc_vert_normal = true;
-  BM_mesh_bm_from_me(bm, new_mesh, &mesh_to_bm_params);
+  BM_mesh_bm_from_me(&bm, new_mesh, &mesh_to_bm_params);
 
   /* Generate the tags for deleting geometry in the extracted object. */
-  tag_fn(bm, params);
+  tag_fn(&bm, &params);
 
   /* Delete all tagged faces. */
-  BM_mesh_delete_hflag_context(bm, BM_ELEM_TAG, DEL_FACES);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_delete_hflag_context(&bm, BM_ELEM_TAG, DEL_FACES);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
   BMVert *v;
   BMEdge *ed;
   BMIter iter;
-  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-    mul_v3_v3(v->co, ob->scale);
+  BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
+    mul_v3_v3(v->co, ob.scale);
   }
 
-  if (params->add_boundary_loop) {
-    BM_ITER_MESH (ed, &iter, bm, BM_EDGES_OF_MESH) {
+  if (params.add_boundary_loop) {
+    BM_ITER_MESH (ed, &iter, &bm, BM_EDGES_OF_MESH) {
       BM_elem_flag_set(ed, BM_ELEM_TAG, BM_edge_is_boundary(ed));
     }
-    EDBM_extrude_edges_indiv(bm, op, BM_ELEM_TAG, false);
+    EDBM_extrude_edges_indiv(&bm, op, BM_ELEM_TAG, false);
 
-    for (int repeat = 0; repeat < params->num_smooth_iterations; repeat++) {
-      BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
-      BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+    for (int repeat = 0; repeat < params.num_smooth_iterations; repeat++) {
+      BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+      BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
         BM_elem_flag_set(v, BM_ELEM_TAG, !BM_vert_is_boundary(v));
       }
       for (int i = 0; i < 3; i++) {
-        if (!EDBM_smooth_vert(bm, op)) {
+        if (!EDBM_smooth_vert(&bm, op)) {
           continue;
         }
       }
 
-      BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
-      BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+      BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+      BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
         BM_elem_flag_set(v, BM_ELEM_TAG, BM_vert_is_boundary(v));
       }
       for (int i = 0; i < 1; i++) {
-        if (!EDBM_smooth_vert(bm, op)) {
+        if (!EDBM_smooth_vert(&bm, op)) {
           continue;
         }
       }
     }
   }
 
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
 
   BKE_id_free(bmain, new_mesh);
   BMeshToMeshParams bm_to_mesh_params{};
   bm_to_mesh_params.calc_object_remap = false;
-  new_mesh = BKE_mesh_from_bmesh_nomain(bm, &bm_to_mesh_params, mesh);
+  new_mesh = &BKE_mesh_from_bmesh_nomain(&bm, bm_to_mesh_params, mesh);
 
   /* Remove the face sets as they need to be recreated when entering Sculpt Mode in the new object.
    * TODO(pablodobarro): In the future we can try to preserve them from the original mesh. */
@@ -176,17 +176,17 @@ static wmOperatorStatus geometry_extract_apply(bContext *C,
   if (v3d && v3d->localvd) {
     local_view_bits = v3d->local_view_uid;
   }
-  Object *new_ob = ed::object::add_type(
-      C, OB_MESH, nullptr, ob->loc, ob->rot, false, local_view_bits);
-  BKE_mesh_nomain_to_mesh(new_mesh, id_cast<Mesh *>(new_ob->data), new_ob);
+  Object &new_ob = *ed::object::add_type(
+      &C, OB_MESH, nullptr, ob.loc, ob.rot, false, local_view_bits);
+  BKE_mesh_nomain_to_mesh(*new_mesh, id_cast<Mesh *>(new_ob.data), &new_ob);
 
-  if (params->apply_shrinkwrap) {
-    BKE_shrinkwrap_mesh_nearest_surface_deform(CTX_data_depsgraph_pointer(C), scene, new_ob, ob);
+  if (params.apply_shrinkwrap) {
+    BKE_shrinkwrap_mesh_nearest_surface_deform(CTX_data_depsgraph_pointer(&C), scene, &new_ob, ob);
   }
 
-  if (params->add_solidify) {
+  if (params.add_solidify) {
     ed::object::modifier_add(
-        op->reports, bmain, scene, new_ob, "geometry_extract_solidify", eModifierType_Solidify);
+        op->reports, bmain, scene, &new_ob, "geometry_extract_solidify", eModifierType_Solidify);
     SolidifyModifierData *sfmd = reinterpret_cast<SolidifyModifierData *>(
         BKE_modifiers_findby_name(new_ob, "mask_extract_solidify"));
     if (sfmd) {
@@ -194,11 +194,11 @@ static wmOperatorStatus geometry_extract_apply(bContext *C,
     }
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, new_ob);
-  BKE_mesh_batch_cache_dirty_tag(id_cast<Mesh *>(new_ob->data), BKE_MESH_BATCH_DIRTY_ALL);
+  WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, &new_ob);
+  BKE_mesh_batch_cache_dirty_tag(*id_cast<Mesh *>(new_ob.data), BKE_MESH_BATCH_DIRTY_ALL);
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&new_ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, new_ob->data);
+  DEG_id_tag_update(&new_ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, new_ob.data);
 
   return OPERATOR_FINISHED;
 }
@@ -209,7 +209,7 @@ static void geometry_extract_tag_masked_faces(BMesh *bm, GeometryExtractParams *
 
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   BMFace *f;
   BMIter iter;
@@ -238,7 +238,7 @@ static void geometry_extract_tag_face_set(BMesh *bm, GeometryExtractParams *para
 
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   const int cd_face_sets_offset = CustomData_get_offset_named(
-      &bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+      bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
 
   BMFace *f;
   BMIter iter;
@@ -250,9 +250,9 @@ static void geometry_extract_tag_face_set(BMesh *bm, GeometryExtractParams *para
 
 static wmOperatorStatus paint_mask_extract_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  if (!mesh->attributes().contains(".sculpt_mask")) {
+  Object &ob = *CTX_data_active_object(C);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  if (!mesh.attributes().contains(".sculpt_mask")) {
     return OPERATOR_CANCELLED;
   }
 
@@ -270,15 +270,15 @@ static wmOperatorStatus paint_mask_extract_exec(bContext *C, wmOperator *op)
    *
    * Fixes #103261.
    */
-  ED_undo_push_op(C, op);
+  ED_undo_push_op(*C, *op);
 
-  return geometry_extract_apply(C, op, geometry_extract_tag_masked_faces, &params);
+  return geometry_extract_apply(*C, op, geometry_extract_tag_masked_faces, params);
 }
 
 static wmOperatorStatus paint_mask_extract_invoke(bContext *C, wmOperator *op, const wmEvent *e)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, e, IFACE_("Create Mesh From Paint Mask"), IFACE_("Extract"));
+      C, *op, e, IFACE_("Create Mesh From Paint Mask"), IFACE_("Extract"));
 }
 
 static void geometry_extract_props(StructRNA *srna)
@@ -339,15 +339,15 @@ void SCULPT_OT_paint_mask_extract(wmOperatorType *ot)
 static wmOperatorStatus face_set_extract_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   using namespace blender::ed;
-  if (!CTX_wm_region_view3d(C)) {
+  if (!CTX_wm_region_view3d(*C)) {
     return OPERATOR_CANCELLED;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
 
-  const float mval[2] = {float(event->xy[0] - region->winrct.xmin),
-                         float(event->xy[1] - region->winrct.ymin)};
+  const float mval[2] = {float(event->xy[0] - region.winrct.xmin),
+                         float(event->xy[1] - region.winrct.ymin)};
 
-  Object &ob = *CTX_data_active_object(C);
+  const Object &ob = *CTX_data_active_object(C);
   const int face_set_id = sculpt_paint::face_set::active_update_and_get(C, ob, mval);
   if (face_set_id == face_set_none_id) {
     return OPERATOR_CANCELLED;
@@ -359,7 +359,7 @@ static wmOperatorStatus face_set_extract_invoke(bContext *C, wmOperator *op, con
   params.add_boundary_loop = false;
   params.apply_shrinkwrap = true;
   params.add_solidify = true;
-  return geometry_extract_apply(C, op, geometry_extract_tag_face_set, &params);
+  return geometry_extract_apply(*C, op, geometry_extract_tag_face_set, params);
 }
 
 void SCULPT_OT_face_set_extract(wmOperatorType *ot)
@@ -376,7 +376,7 @@ void SCULPT_OT_face_set_extract(wmOperatorType *ot)
   geometry_extract_props(ot->srna);
 }
 
-static void slice_paint_mask(BMesh *bm, bool invert, bool fill_holes, float mask_threshold)
+static void slice_paint_mask(BMesh &bm, bool invert, bool fill_holes, float mask_threshold)
 {
   BMVert *v;
   BMFace *f;
@@ -385,11 +385,11 @@ static void slice_paint_mask(BMesh *bm, bool invert, bool fill_holes, float mask
 
   /* Delete all masked faces */
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   BLI_assert(cd_vert_mask_offset != -1);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     bool keep_face = true;
     BM_ITER_ELEM (v, &face_iter, f, BM_VERTS_OF_FACE) {
       const float mask = BM_ELEM_CD_GET_FLOAT(v, cd_vert_mask_offset);
@@ -408,26 +408,26 @@ static void slice_paint_mask(BMesh *bm, bool invert, bool fill_holes, float mask
     BM_elem_flag_set(f, BM_ELEM_TAG, keep_face);
   }
 
-  BM_mesh_delete_hflag_context(bm, BM_ELEM_TAG, DEL_FACES);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
-  BM_mesh_elem_hflag_enable_all(bm, BM_EDGE, BM_ELEM_TAG, false);
+  BM_mesh_delete_hflag_context(&bm, BM_ELEM_TAG, DEL_FACES);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_enable_all(&bm, BM_EDGE, BM_ELEM_TAG, false);
 
   if (fill_holes) {
     BM_mesh_edgenet(bm, false, true);
     BM_mesh_normals_update(bm);
-    BMO_op_callf(bm,
+    BMO_op_callf(&bm,
                  (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
                  "triangulate faces=%hf quad_method=%i ngon_method=%i",
                  BM_ELEM_TAG,
                  0,
                  0);
 
-    BM_mesh_elem_hflag_enable_all(bm, BM_FACE, BM_ELEM_TAG, false);
-    BMO_op_callf(bm,
+    BM_mesh_elem_hflag_enable_all(&bm, BM_FACE, BM_ELEM_TAG, false);
+    BMO_op_callf(&bm,
                  (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
                  "recalc_face_normals faces=%hf",
                  BM_ELEM_TAG);
-    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+    BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   }
 }
 
@@ -437,7 +437,7 @@ static wmOperatorStatus paint_mask_slice_exec(bContext *C, wmOperator *op)
   const Scene &scene = *CTX_data_scene(C);
   Main &bmain = *CTX_data_main(C);
   Object &ob = *CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   if (!mesh->attributes().contains(".sculpt_mask")) {
@@ -452,64 +452,64 @@ static wmOperatorStatus paint_mask_slice_exec(bContext *C, wmOperator *op)
 
   /* Undo crashes when new object is created in the middle of a sculpt, see #87243. */
   if (ob.mode == OB_MODE_SCULPT && !create_new_object) {
-    sculpt_paint::undo::geometry_begin(scene, ob, op);
+    sculpt_paint::undo::geometry_begin(scene, ob, *op);
   }
 
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(new_mesh);
   BMeshCreateParams bm_create_params{};
   bm_create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &bm_create_params);
+  BMesh *bm = &BM_mesh_create(allocsize, bm_create_params);
 
   BMeshFromMeshParams mesh_to_bm_params{};
   mesh_to_bm_params.calc_face_normal = true;
   BM_mesh_bm_from_me(bm, new_mesh, &mesh_to_bm_params);
 
-  slice_paint_mask(bm, false, fill_holes, mask_threshold);
+  slice_paint_mask(*bm, false, fill_holes, mask_threshold);
   BKE_id_free(&bmain, new_mesh);
   BMeshToMeshParams bm_to_mesh_params{};
   bm_to_mesh_params.calc_object_remap = false;
-  new_mesh = BKE_mesh_from_bmesh_nomain(bm, &bm_to_mesh_params, mesh);
-  BM_mesh_free(bm);
+  new_mesh = &BKE_mesh_from_bmesh_nomain(bm, bm_to_mesh_params, *mesh);
+  BM_mesh_free(*bm);
 
   if (create_new_object) {
     ushort local_view_bits = 0;
     if (v3d && v3d->localvd) {
       local_view_bits = v3d->local_view_uid;
     }
-    Object *new_ob = ed::object::add_type(
+    Object &new_ob = *ed::object::add_type(
         C, OB_MESH, nullptr, ob.loc, ob.rot, false, local_view_bits);
     Mesh *new_ob_mesh = id_cast<Mesh *>(BKE_id_copy(&bmain, &mesh->id));
 
     const BMAllocTemplate allocsize_new_ob = BMALLOC_TEMPLATE_FROM_ME(new_ob_mesh);
-    bm = BM_mesh_create(&allocsize_new_ob, &bm_create_params);
+    bm = &BM_mesh_create(allocsize_new_ob, bm_create_params);
 
     BM_mesh_bm_from_me(bm, new_ob_mesh, &mesh_to_bm_params);
 
-    slice_paint_mask(bm, true, fill_holes, mask_threshold);
+    slice_paint_mask(*bm, true, fill_holes, mask_threshold);
     BKE_id_free(&bmain, new_ob_mesh);
-    new_ob_mesh = BKE_mesh_from_bmesh_nomain(bm, &bm_to_mesh_params, mesh);
-    BM_mesh_free(bm);
+    new_ob_mesh = &BKE_mesh_from_bmesh_nomain(bm, bm_to_mesh_params, *mesh);
+    BM_mesh_free(*bm);
 
     /* Remove the mask from the new object so it can be sculpted directly after slicing. */
     new_ob_mesh->attributes_for_write().remove(".sculpt_mask");
 
-    Mesh *new_mesh = id_cast<Mesh *>(new_ob->data);
-    BKE_mesh_nomain_to_mesh(new_ob_mesh, new_mesh, new_ob);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, new_ob);
+    Mesh &new_mesh = *id_cast<Mesh *>(new_ob.data);
+    BKE_mesh_nomain_to_mesh(*new_ob_mesh, &new_mesh, &new_ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, &new_ob);
     BKE_mesh_batch_cache_dirty_tag(new_mesh, BKE_MESH_BATCH_DIRTY_ALL);
     DEG_relations_tag_update(&bmain);
-    DEG_id_tag_update(&new_ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, new_mesh);
+    DEG_id_tag_update(&new_ob.id, ID_RECALC_GEOMETRY);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &new_mesh);
   }
 
   mesh = id_cast<Mesh *>(ob.data);
-  BKE_mesh_nomain_to_mesh(new_mesh, mesh, &ob);
+  BKE_mesh_nomain_to_mesh(*new_mesh, mesh, &ob);
 
   if (ob.mode == OB_MODE_SCULPT) {
     if (mesh->attributes().contains(".sculpt_face_set")) {
       /* Assign a new face set ID to the new faces created by the slice operation. */
       const int next_face_set_id = sculpt_paint::face_set::find_next_available_id(ob);
-      sculpt_paint::face_set::initialize_none_to_id(mesh, next_face_set_id);
+      sculpt_paint::face_set::initialize_none_to_id(*mesh, next_face_set_id);
     }
     if (!create_new_object) {
       sculpt_paint::undo::geometry_end(ob);
@@ -517,9 +517,9 @@ static wmOperatorStatus paint_mask_slice_exec(bContext *C, wmOperator *op)
     }
   }
 
-  BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
+  BKE_mesh_batch_cache_dirty_tag(*mesh, BKE_MESH_BATCH_DIRTY_ALL);
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, mesh);
 
   return OPERATOR_FINISHED;
 }

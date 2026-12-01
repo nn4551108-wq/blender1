@@ -35,9 +35,9 @@ namespace blender {
 /** \name gpu::StorageBuf Common Utilities
  * \{ */
 
-static int pygpu_storagebuffer_valid_check(BPyGPUStorageBuf *bpygpu_ssbo)
+static int pygpu_storagebuffer_valid_check(const BPyGPUStorageBuf &bpygpu_ssbo)
 {
-  if (bpygpu_ssbo->ssbo == nullptr) [[unlikely]] {
+  if (bpygpu_ssbo.ssbo == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_ReferenceError,
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD
                     "GPU storage buffer was freed, no further access is valid");
@@ -145,7 +145,7 @@ PyDoc_STRVAR(
     "   :type data: Buffer\n");
 static PyObject *pygpu_storagebuffer_update(BPyGPUStorageBuf *self, PyObject *obj)
 {
-  BPYGPU_STORAGEBUF_CHECK_OBJ(self);
+  BPYGPU_STORAGEBUF_CHECK_OBJ(*self);
 
   Py_buffer pybuffer;
   if (PyObject_GetBuffer(obj, &pybuffer, PyBUF_SIMPLE) == -1) {
@@ -155,7 +155,7 @@ static PyObject *pygpu_storagebuffer_update(BPyGPUStorageBuf *self, PyObject *ob
 
   /* The backends copy exactly the size the buffer was created with, regardless of how much
    * data is actually passed in. Providing less would read past the end of `pybuffer`. */
-  const size_t size = GPU_storagebuf_usage_size_get(self->ssbo);
+  const size_t size = GPU_storagebuf_usage_size_get(*self->ssbo);
   if (pygpu_storagebuffer_padded_size(pybuffer) != size) {
     PyErr_Format(PyExc_ValueError,
                  "GPUStorageBuf.update(): expected a buffer of size %zu "
@@ -167,7 +167,7 @@ static PyObject *pygpu_storagebuffer_update(BPyGPUStorageBuf *self, PyObject *ob
   }
 
   Vector<uchar> padded_data;
-  GPU_storagebuf_update(self->ssbo, pygpu_storagebuffer_data_padded(pybuffer, padded_data));
+  GPU_storagebuf_update(*self->ssbo, pygpu_storagebuffer_data_padded(pybuffer, padded_data));
   PyBuffer_Release(&pybuffer);
   Py_RETURN_NONE;
 }
@@ -180,9 +180,9 @@ PyDoc_STRVAR(
     "   Clear the storage buffer data to zero.\n");
 static PyObject *pygpu_storagebuffer_clear_to_zero(BPyGPUStorageBuf *self)
 {
-  BPYGPU_STORAGEBUF_CHECK_OBJ(self);
+  BPYGPU_STORAGEBUF_CHECK_OBJ(*self);
 
-  GPU_storagebuf_clear_to_zero(self->ssbo);
+  GPU_storagebuf_clear_to_zero(*self->ssbo);
   Py_RETURN_NONE;
 }
 
@@ -199,15 +199,15 @@ PyDoc_STRVAR(
     "   :rtype: :class:`gpu.types.Buffer`\n");
 static PyObject *pygpu_storagebuffer_read(BPyGPUStorageBuf *self)
 {
-  BPYGPU_STORAGEBUF_CHECK_OBJ(self);
+  BPYGPU_STORAGEBUF_CHECK_OBJ(*self);
 
-  const size_t size = GPU_storagebuf_usage_size_get(self->ssbo);
+  const size_t size = GPU_storagebuf_usage_size_get(*self->ssbo);
   void *buf = MEM_new_uninitialized(size, "python_storagebuffer_read");
-  GPU_storagebuf_read(self->ssbo, buf);
+  GPU_storagebuf_read(*self->ssbo, buf);
 
   const Py_ssize_t shape = Py_ssize_t(size);
   return reinterpret_cast<PyObject *>(
-      BPyGPU_Buffer_CreatePyObject(GPU_DATA_UBYTE, &shape, 1, buf));
+      &BPyGPU_Buffer_CreatePyObject(GPU_DATA_UBYTE, &shape, 1, buf));
 }
 
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD

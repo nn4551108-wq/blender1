@@ -119,7 +119,7 @@ void draw_interface_panel_as_panel(
     panel_layout.header->active_set(false);
   }
   uiLayoutSetTooltipFunc(
-      panel_layout.header,
+      *panel_layout.header,
       [](bContext * /*C*/, void *panel_arg, const StringRef /*tip*/) -> std::string {
         const auto *panel = static_cast<bNodeTreeInterfacePanel *>(panel_arg);
         return panel->description();

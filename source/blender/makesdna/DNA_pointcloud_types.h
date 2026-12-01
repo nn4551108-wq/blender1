@@ -89,10 +89,10 @@ struct PointCloud {
   MutableSpan<float> radius_for_write();
 
   bke::AttributeAccessor attributes() const;
-  bke::MutableAttributeAccessor attributes_for_write();
+  bke::MutableAttributeAccessor attributes_for_write() const;
 
   void tag_positions_changed();
-  void tag_radii_changed();
+  void tag_radii_changed() const;
 
   std::optional<Bounds<float3>> bounds_min_max(bool use_radius = true) const;
 

@@ -214,7 +214,7 @@ class VolumeGridData : public ImplicitSharingMixin {
   /**
    * Replace the name of the grid that's stored in the meta-data.
    */
-  void set_name(StringRef name);
+  void set_name(StringRef name) const;
 
   /**
    * Get the transform of the grid for read-only access. This may lazily load the data if it's not
@@ -225,7 +225,7 @@ class VolumeGridData : public ImplicitSharingMixin {
    * Get the transform of the grid for read and write access. This may lazily load the data if it's
    * not yet available.
    */
-  openvdb::math::Transform &transform_for_write();
+  openvdb::math::Transform &transform_for_write() const;
 
   /**
    * Grid type that's derived from the OpenVDB tree type.

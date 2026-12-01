@@ -46,7 +46,7 @@ class GreasePencilImporter {
  public:
   GreasePencilImporter(const IOContext &context, const ImportParams &params);
 
-  Object *create_object(StringRefNull name);
+  Object &create_object(StringRefNull name) const;
   int32_t create_material(StringRefNull name);
 };
 
@@ -100,7 +100,7 @@ class GreasePencilExporter {
   void foreach_shape_in_layer(const Object &object,
                               const bke::greasepencil::Layer &layer,
                               const bke::greasepencil::Drawing &drawing,
-                              WriteShapeFn shape_fn);
+                              WriteShapeFn shape_fn) const;
 
   float2 project_to_screen(const float4x4 &transform, const float3 &position) const;
 
@@ -113,12 +113,12 @@ class GreasePencilExporter {
       const RegionView3D &rv3d,
       Object &object,
       int layer_index,
-      const bke::greasepencil::Drawing &drawing);
+      const bke::greasepencil::Drawing &drawing) const;
   std::optional<Bounds<float2>> compute_objects_bounds(
       const RegionView3D &rv3d,
       const Depsgraph &depsgraph,
       Span<GreasePencilExporter::ObjectInfo> objects,
-      int frame_number);
+      int frame_number) const;
 };
 
 }  // namespace io::grease_pencil

@@ -53,7 +53,7 @@ void bmo_bisect_plane_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "geom", BM_ALL_NOLOOP, ELE_INPUT);
 
-  BM_mesh_bisect_plane(bm, plane, use_snap_center, true, ELE_CUT, ELE_NEW, dist);
+  BM_mesh_bisect_plane(*bm, plane, use_snap_center, true, ELE_CUT, ELE_NEW, dist);
 
   if (clear_outer || clear_inner) {
     /* Use an array of vertices because 'geom' contains both verts and edges that may use them.
@@ -84,16 +84,16 @@ void bmo_bisect_plane_exec(BMesh *bm, BMOperator *op)
     }
 
     while ((v = STACK_POP(vert_arr))) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
 
     MEM_delete(vert_arr);
   }
 
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_NEW | ELE_INPUT);
+      bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_NEW | ELE_INPUT);
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_cut.out", BM_VERT | BM_EDGE, ELE_CUT);
+      bm, *op, op->slots_out, "geom_cut.out", BM_VERT | BM_EDGE, ELE_CUT);
 }
 
 }  // namespace blender

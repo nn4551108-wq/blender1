@@ -73,12 +73,12 @@ struct DepthDropper {
 
 static void depthdropper_draw_cb(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 {
-  DepthDropper *ddr = static_cast<DepthDropper *>(arg);
-  eyedropper_draw_cursor_text_region(ddr->name_pos, ddr->name);
+  const DepthDropper &ddr = *static_cast<DepthDropper *>(arg);
+  eyedropper_draw_cursor_text_region(ddr.name_pos, ddr.name);
 }
 
-static bool depthdropper_get_path(PointerRNA *ctx_ptr,
-                                  wmOperator *op,
+static bool depthdropper_get_path(const PointerRNA &ctx_ptr,
+                                  wmOperator &op,
                                   const char *prop_path,
                                   PointerRNA *r_ptr,
                                   PropertyRNA **r_prop)
@@ -95,14 +95,14 @@ static bool depthdropper_get_path(PointerRNA *ctx_ptr,
 
   /* Get rna from path. */
   if (!RNA_path_resolve(ctx_ptr, prop_path, r_ptr, r_prop)) {
-    BKE_reportf(op->reports, RPT_ERROR, "Could not resolve path '%s'", prop_path);
+    BKE_reportf(op.reports, RPT_ERROR, "Could not resolve path '%s'", prop_path);
     return false;
   }
 
   /* Check property type. */
-  PropertyType prop_type = RNA_property_type(*r_prop);
+  PropertyType prop_type = RNA_property_type(**r_prop);
   if (prop_type != PROP_FLOAT) {
-    BKE_reportf(op->reports, RPT_ERROR, "Property from path '%s' is not a float", prop_path);
+    BKE_reportf(op.reports, RPT_ERROR, "Property from path '%s' is not a float", prop_path);
     return false;
   }
 
@@ -110,38 +110,38 @@ static bool depthdropper_get_path(PointerRNA *ctx_ptr,
   return true;
 }
 
-static bool depthdropper_test(bContext *C, wmOperator *op)
+static bool depthdropper_test(const bContext *C, wmOperator &op)
 {
   PointerRNA ptr;
   PropertyRNA *prop;
   int index_dummy;
-  Button *but;
+  const Button *but;
 
   /* Check if the custom prop_data_path is set. */
-  if ((prop = RNA_struct_find_property(op->ptr, "prop_data_path")) &&
-      RNA_property_is_set(op->ptr, prop))
+  if ((prop = RNA_struct_find_property(op.ptr, "prop_data_path")) &&
+      RNA_property_is_set(op.ptr, prop))
   {
     return true;
   }
 
   /* check if there's an active button taking depth value */
-  if ((CTX_wm_window(C) != nullptr) &&
-      (but = context_active_but_prop_get(C, &ptr, &prop, &index_dummy)) &&
+  if ((CTX_wm_window(*C) != nullptr) &&
+      (but = context_active_but_prop_get(*C, ptr, &prop, index_dummy)) &&
       (but->type == ButtonType::Num) && (prop != nullptr))
   {
-    if ((RNA_property_type(prop) == PROP_FLOAT) &&
-        (RNA_property_subtype(prop) & PROP_UNIT_LENGTH) &&
-        (RNA_property_array_check(prop) == false))
+    if ((RNA_property_type(*prop) == PROP_FLOAT) &&
+        (RNA_property_subtype(*prop) & PROP_UNIT_LENGTH) &&
+        (RNA_property_array_check(*prop) == false))
     {
       return true;
     }
   }
   else {
-    RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
     if (rv3d && rv3d->persp == RV3D_CAMOB) {
-      View3D *v3d = CTX_wm_view3d(C);
-      if (v3d->camera && v3d->camera->type == OB_CAMERA && v3d->camera->data &&
-          BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d->camera->data)))
+      const View3D &v3d = *CTX_wm_view3d(*C);
+      if (v3d.camera && v3d.camera->type == OB_CAMERA && v3d.camera->data &&
+          BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d.camera->data)))
       {
         return true;
       }
@@ -151,79 +151,78 @@ static bool depthdropper_test(bContext *C, wmOperator *op)
   return false;
 }
 
-static int depthdropper_init(bContext *C, wmOperator *op)
+static int depthdropper_init(bContext *C, wmOperator &op)
 {
-  DepthDropper *ddr = MEM_new<DepthDropper>(__func__);
+  DepthDropper &ddr = *MEM_new<DepthDropper>(__func__);
   PropertyRNA *prop;
-  if ((prop = RNA_struct_find_property(op->ptr, "prop_data_path")) &&
-      RNA_property_is_set(op->ptr, prop))
+  if ((prop = RNA_struct_find_property(op.ptr, "prop_data_path")) &&
+      RNA_property_is_set(op.ptr, prop))
   {
-    std::string prop_data_path = RNA_string_get(op->ptr, "prop_data_path");
+    std::string prop_data_path = RNA_string_get(op.ptr, "prop_data_path");
     if (prop_data_path.empty()) {
-      MEM_delete(ddr);
+      MEM_delete(&ddr);
       return false;
     }
     PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
-    if (!depthdropper_get_path(&ctx_ptr, op, prop_data_path.c_str(), &ddr->ptr, &ddr->prop)) {
-      MEM_delete(ddr);
+    if (!depthdropper_get_path(ctx_ptr, op, prop_data_path.c_str(), &ddr.ptr, &ddr.prop)) {
+      MEM_delete(&ddr);
       return false;
     }
   }
   else {
     /* fallback to the active camera's dof */
     int index_dummy;
-    Button *but = context_active_but_prop_get(C, &ddr->ptr, &ddr->prop, &index_dummy);
-    if (ddr->prop == nullptr) {
-      RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const Button *but = context_active_but_prop_get(*C, ddr.ptr, &ddr.prop, index_dummy);
+    if (ddr.prop == nullptr) {
+      const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
       if (rv3d && rv3d->persp == RV3D_CAMOB) {
-        View3D *v3d = CTX_wm_view3d(C);
-        if (v3d->camera && v3d->camera->type == OB_CAMERA && v3d->camera->data &&
-            BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d->camera->data)))
+        View3D &v3d = *CTX_wm_view3d(*C);
+        if (v3d.camera && v3d.camera->type == OB_CAMERA && v3d.camera->data &&
+            BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d.camera->data)))
         {
-          Camera *camera = id_cast<Camera *>(v3d->camera->data);
-          ddr->ptr = RNA_pointer_create_discrete(&camera->id, RNA_CameraDOFSettings, &camera->dof);
-          ddr->prop = RNA_struct_find_property(&ddr->ptr, "focus_distance");
-          ddr->is_undo = true;
+          Camera &camera = *id_cast<Camera *>(v3d.camera->data);
+          ddr.ptr = RNA_pointer_create_discrete(&camera.id, RNA_CameraDOFSettings, &camera.dof);
+          ddr.prop = RNA_struct_find_property(&ddr.ptr, "focus_distance");
+          ddr.is_undo = true;
         }
       }
     }
     else {
-      ddr->is_undo = button_flag_is_set(but, BUT_UNDO);
+      ddr.is_undo = button_flag_is_set(*but, BUT_UNDO);
     }
   }
 
-  if (!ddr->ptr || (ddr->prop == nullptr) ||
-      (RNA_property_editable(&ddr->ptr, ddr->prop) == false) ||
-      (RNA_property_type(ddr->prop) != PROP_FLOAT))
+  if (!ddr.ptr || (ddr.prop == nullptr) || (RNA_property_editable(ddr.ptr, *ddr.prop) == false) ||
+      (RNA_property_type(*ddr.prop) != PROP_FLOAT))
   {
-    MEM_delete(ddr);
+    MEM_delete(&ddr);
     return false;
   }
-  op->customdata = ddr;
+  op.customdata = &ddr;
 
-  SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
-  ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_WINDOW);
+  const SpaceType &st = *BKE_spacetype_from_id(SPACE_VIEW3D);
+  ARegionType &art = *BKE_regiontype_from_id(st, RGN_TYPE_WINDOW);
 
-  ddr->art = art;
-  ddr->draw_handle_pixel = ED_region_draw_cb_activate(
-      art, depthdropper_draw_cb, ddr, REGION_DRAW_POST_PIXEL);
-  ddr->init_depth = RNA_property_float_get(&ddr->ptr, ddr->prop);
+  ddr.art = &art;
+  ddr.draw_handle_pixel = ED_region_draw_cb_activate(
+      art, depthdropper_draw_cb, &ddr, REGION_DRAW_POST_PIXEL);
+  ddr.init_depth = RNA_property_float_get(&ddr.ptr, ddr.prop);
 
   return true;
 }
 
-static void depthdropper_exit(bContext *C, wmOperator *op)
+static void depthdropper_exit(const bContext &C, wmOperator &op)
 {
   WM_cursor_modal_restore(CTX_wm_window(C));
 
-  if (op->customdata) {
-    DepthDropper *ddr = static_cast<DepthDropper *>(op->customdata);
+  if (op.customdata) {
+    DepthDropper &ddr = *static_cast<DepthDropper *>(op.customdata);
 
-    if (ddr->art) {
-      ED_region_draw_cb_exit(ddr->art, ddr->draw_handle_pixel);
+    if (ddr.art) {
+      ED_region_draw_cb_exit(*ddr.art, ddr.draw_handle_pixel);
     }
-    op->customdata = nullptr;
-    MEM_delete(ddr);
+    op.customdata = nullptr;
+    MEM_delete(&ddr);
   }
 }
 
@@ -231,35 +230,35 @@ static void depthdropper_exit(bContext *C, wmOperator *op)
 /**
  * \brief get the ID from the screen.
  */
-static void depthdropper_depth_sample_pt(bContext *C,
-                                         DepthDropper *ddr,
+static void depthdropper_depth_sample_pt(bContext &C,
+                                         DepthDropper &ddr,
                                          const int m_xy[2],
-                                         float *r_depth)
+                                         float &r_depth)
 {
   /* we could use some clever */
-  bScreen *screen = CTX_wm_screen(C);
+  const bScreen *screen = CTX_wm_screen(C);
   ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, m_xy);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(&C);
 
   ScrArea *area_prev = CTX_wm_area(C);
   ARegion *region_prev = CTX_wm_region(C);
 
-  ddr->name[0] = '\0';
+  ddr.name[0] = '\0';
 
   if (area) {
     if (area->spacetype == SPACE_VIEW3D) {
       ARegion *region = BKE_area_find_region_xy(area, RGN_TYPE_WINDOW, m_xy);
       if (region) {
-        Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-        View3D *v3d = area->spacedata.first_as<View3D>();
-        RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+        Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+        View3D &v3d = *area->spacedata.first_as<View3D>();
+        const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
         /* weak, we could pass in some reference point */
-        const float3 &view_co = (v3d->camera && rv3d->persp == RV3D_CAMOB) ?
-                                    v3d->camera->object_to_world().location() :
+        const float3 &view_co = (v3d.camera && rv3d->persp == RV3D_CAMOB) ?
+                                    v3d.camera->object_to_world().location() :
                                     rv3d->viewinv[3];
 
         const int mval[2] = {m_xy[0] - region->winrct.xmin, m_xy[1] - region->winrct.ymin};
-        copy_v2_v2_int(ddr->name_pos, mval);
+        copy_v2_v2_int(ddr.name_pos, mval);
 
         float co[3];
 
@@ -275,20 +274,20 @@ static void depthdropper_depth_sample_pt(bContext *C,
         ED_view3d_depth_override(
             depsgraph, region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, nullptr);
 
-        if (ED_view3d_autodist(region, v3d, mval, co, nullptr)) {
+        if (ED_view3d_autodist(*region, &v3d, mval, co, nullptr)) {
           const float mval_center_fl[2] = {float(region->winx) / 2, float(region->winy) / 2};
           float co_align[3];
 
           /* quick way to get view-center aligned point */
-          ED_view3d_win_to_3d(v3d, region, co, mval_center_fl, co_align);
+          ED_view3d_win_to_3d(&v3d, *region, co, mval_center_fl, co_align);
 
-          *r_depth = len_v3v3(view_co, co_align);
+          r_depth = len_v3v3(view_co, co_align);
 
           BKE_unit_value_as_string(
-              ddr->name, double(*r_depth), -4, B_UNIT_LENGTH, scene->unit, false, true);
+              ddr.name, double(r_depth), -4, B_UNIT_LENGTH, scene->unit, false, true);
         }
         else {
-          STRNCPY_UTF8(ddr->name, RPT_("Nothing under cursor"));
+          STRNCPY_UTF8(ddr.name, RPT_("Nothing under cursor"));
         }
       }
     }
@@ -299,23 +298,23 @@ static void depthdropper_depth_sample_pt(bContext *C,
 }
 
 /* sets the sample depth RGB, maintaining A */
-static void depthdropper_depth_set(bContext *C, DepthDropper *ddr, const float depth)
+static void depthdropper_depth_set(bContext *C, DepthDropper &ddr, const float depth)
 {
-  RNA_property_float_set(&ddr->ptr, ddr->prop, depth);
-  ddr->is_set = true;
-  RNA_property_update(C, &ddr->ptr, ddr->prop);
-  Scene *scene = CTX_data_scene(C);
-  const bool only_when_keyed = animrig::is_keying_flag(scene, AUTOKEY_FLAG_INSERTAVAILABLE);
+  RNA_property_float_set(&ddr.ptr, ddr.prop, depth);
+  ddr.is_set = true;
+  RNA_property_update(C, &ddr.ptr, ddr.prop);
+  const Scene &scene = *CTX_data_scene(C);
+  const bool only_when_keyed = animrig::is_keying_flag(&scene, AUTOKEY_FLAG_INSERTAVAILABLE);
   animrig::autokeyframe_property(
-      C, scene, &ddr->ptr, ddr->prop, 0, BKE_scene_frame_get(scene), only_when_keyed);
+      C, &scene, ddr.ptr, ddr.prop, 0, BKE_scene_frame_get(scene), only_when_keyed);
 }
 
 /* set sample from accumulated values */
-static void depthdropper_depth_set_accum(bContext *C, DepthDropper *ddr)
+static void depthdropper_depth_set_accum(bContext *C, DepthDropper &ddr)
 {
-  float depth = ddr->accum_depth;
-  if (ddr->accum_tot) {
-    depth /= float(ddr->accum_tot);
+  float depth = ddr.accum_depth;
+  if (ddr.accum_tot) {
+    depth /= float(ddr.accum_tot);
   }
   depthdropper_depth_set(C, ddr, depth);
 }
@@ -325,28 +324,28 @@ static void depthdropper_depth_sample(bContext *C, DepthDropper *ddr, const int 
 {
   float depth = -1.0f;
   if (depth != -1.0f) {
-    depthdropper_depth_sample_pt(C, ddr, m_xy, &depth);
-    depthdropper_depth_set(C, ddr, depth);
+    depthdropper_depth_sample_pt(*C, *ddr, m_xy, depth);
+    depthdropper_depth_set(C, *ddr, depth);
   }
 }
 
-static void depthdropper_depth_sample_accum(bContext *C, DepthDropper *ddr, const int m_xy[2])
+static void depthdropper_depth_sample_accum(bContext &C, DepthDropper &ddr, const int m_xy[2])
 {
   float depth = -1.0f;
-  depthdropper_depth_sample_pt(C, ddr, m_xy, &depth);
+  depthdropper_depth_sample_pt(C, ddr, m_xy, depth);
   if (depth != -1.0f) {
-    ddr->accum_depth += depth;
-    ddr->accum_tot++;
+    ddr.accum_depth += depth;
+    ddr.accum_tot++;
   }
 }
 
 static void depthdropper_cancel(bContext *C, wmOperator *op)
 {
-  DepthDropper *ddr = static_cast<DepthDropper *>(op->customdata);
-  if (ddr->is_set) {
-    depthdropper_depth_set(C, ddr, ddr->init_depth);
+  DepthDropper &ddr = *static_cast<DepthDropper *>(op->customdata);
+  if (ddr.is_set) {
+    depthdropper_depth_set(C, ddr, ddr.init_depth);
   }
-  depthdropper_exit(C, op);
+  depthdropper_exit(*C, *op);
 }
 
 /* main modal status check */
@@ -366,30 +365,30 @@ static wmOperatorStatus depthdropper_modal(bContext *C, wmOperator *op, const wm
           depthdropper_depth_sample(C, ddr, event->xy);
         }
         else {
-          depthdropper_depth_set_accum(C, ddr);
+          depthdropper_depth_set_accum(C, *ddr);
         }
-        depthdropper_exit(C, op);
+        depthdropper_exit(*C, *op);
         /* Could support finished & undo-skip. */
         return is_undo ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
       }
       case EYE_MODAL_SAMPLE_BEGIN:
         /* enable accum and make first sample */
         ddr->accum_start = true;
-        depthdropper_depth_sample_accum(C, ddr, event->xy);
+        depthdropper_depth_sample_accum(*C, *ddr, event->xy);
         break;
       case EYE_MODAL_SAMPLE_RESET:
         ddr->accum_tot = 0;
         ddr->accum_depth = 0.0f;
-        depthdropper_depth_sample_accum(C, ddr, event->xy);
-        depthdropper_depth_set_accum(C, ddr);
+        depthdropper_depth_sample_accum(*C, *ddr, event->xy);
+        depthdropper_depth_set_accum(C, *ddr);
         break;
     }
   }
   else if (event->type == MOUSEMOVE) {
     if (ddr->accum_start) {
       /* button is pressed so keep sampling */
-      depthdropper_depth_sample_accum(C, ddr, event->xy);
-      depthdropper_depth_set_accum(C, ddr);
+      depthdropper_depth_sample_accum(*C, *ddr, event->xy);
+      depthdropper_depth_set_accum(C, *ddr);
     }
   }
 
@@ -399,15 +398,15 @@ static wmOperatorStatus depthdropper_modal(bContext *C, wmOperator *op, const wm
 /* Modal Operator init */
 static wmOperatorStatus depthdropper_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  if (!depthdropper_test(C, op)) {
+  if (!depthdropper_test(C, *op)) {
     /* If the operator can't be executed, make sure to not consume the event. */
     return OPERATOR_PASS_THROUGH;
   }
   /* init */
-  if (depthdropper_init(C, op)) {
-    wmWindow *win = CTX_wm_window(C);
+  if (depthdropper_init(C, *op)) {
+    wmWindow *win = CTX_wm_window(*C);
     /* Workaround for de-activating the button clearing the cursor, see #76794 */
-    context_active_but_clear(C, win, CTX_wm_region(C));
+    context_active_but_clear(C, win, CTX_wm_region(*C));
     WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
     /* add temp handler */
@@ -422,9 +421,9 @@ static wmOperatorStatus depthdropper_invoke(bContext *C, wmOperator *op, const w
 static wmOperatorStatus depthdropper_exec(bContext *C, wmOperator *op)
 {
   /* init */
-  if (depthdropper_init(C, op)) {
+  if (depthdropper_init(C, *op)) {
     /* cleanup */
-    depthdropper_exit(C, op);
+    depthdropper_exit(*C, *op);
 
     return OPERATOR_FINISHED;
   }
@@ -436,11 +435,11 @@ static bool depthdropper_poll(bContext *C)
   PointerRNA ptr;
   PropertyRNA *prop;
   int index_dummy;
-  Button *but;
+  const Button *but;
 
   /* check if there's an active button taking depth value */
-  if ((CTX_wm_window(C) != nullptr) &&
-      (but = context_active_but_prop_get(C, &ptr, &prop, &index_dummy)))
+  if ((CTX_wm_window(*C) != nullptr) &&
+      (but = context_active_but_prop_get(*C, ptr, &prop, index_dummy)))
   {
     if (but->icon == ICON_EYEDROPPER) {
       return true;
@@ -451,19 +450,19 @@ static bool depthdropper_poll(bContext *C)
     }
 
     if ((but->type == ButtonType::Num) && (prop != nullptr) &&
-        (RNA_property_type(prop) == PROP_FLOAT) &&
-        (RNA_property_subtype(prop) & PROP_UNIT_LENGTH) &&
-        (RNA_property_array_check(prop) == false))
+        (RNA_property_type(*prop) == PROP_FLOAT) &&
+        (RNA_property_subtype(*prop) & PROP_UNIT_LENGTH) &&
+        (RNA_property_array_check(*prop) == false))
     {
       return true;
     }
   }
   else {
-    RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
     if (rv3d && rv3d->persp == RV3D_CAMOB) {
-      View3D *v3d = CTX_wm_view3d(C);
-      if (v3d->camera && v3d->camera->type == OB_CAMERA && v3d->camera->data &&
-          BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d->camera->data)))
+      const View3D &v3d = *CTX_wm_view3d(*C);
+      if (v3d.camera && v3d.camera->type == OB_CAMERA && v3d.camera->data &&
+          BKE_id_is_editable(CTX_data_main(C), static_cast<const ID *>(v3d.camera->data)))
       {
         return true;
       }

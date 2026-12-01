@@ -25,7 +25,7 @@ void RepeatZoneOperation::execute()
   if (iterations_count <= 0) {
     /* Pass the inputs to the outputs directly. */
     for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
@@ -44,24 +44,23 @@ void RepeatZoneOperation::execute()
     const bke::RepeatZoneComputeContext &compute_context =
         this->context().compute_context_cache().for_repeat_zone(
             &compute_context_, *this->zone().output_node(), i);
-    ZoneTreeOperation *zone_tree_operation = new ZoneTreeOperation(
+    ZoneTreeOperation &zone_tree_operation = *new ZoneTreeOperation(
         this->context(), this->zone(), compute_context);
 
     Result iteration_input = this->context().create_result(ResultType::Int);
     iteration_input.allocate_single_value();
     iteration_input.set_single_value(int(i));
-    zone_tree_operation->map_input_to_result("Iteration", &iteration_input);
+    zone_tree_operation.map_input_to_result("Iteration", &iteration_input);
 
     if (i == iterations_range.last()) {
-      this->set_reference_counts(*zone_tree_operation);
+      this->set_reference_counts(zone_tree_operation);
     }
-    Vector<std::unique_ptr<Result>> inputs = this->map_inputs(*zone_tree_operation,
+    Vector<std::unique_ptr<Result>> inputs = this->map_inputs(zone_tree_operation,
                                                               last_operation.get());
-    Vector<std::unique_ptr<Result>> border_inputs = this->map_external_inputs(
-        *zone_tree_operation);
-    zone_tree_operation->evaluate();
+    Vector<std::unique_ptr<Result>> border_inputs = this->map_external_inputs(zone_tree_operation);
+    zone_tree_operation.evaluate();
 
-    last_operation.reset(zone_tree_operation);
+    last_operation.reset(&zone_tree_operation);
 
     if (this->context().is_canceled()) {
       this->cancel_evaluation(*last_operation);
@@ -72,31 +71,32 @@ void RepeatZoneOperation::execute()
   this->write_outputs(*last_operation);
 }
 
-void RepeatZoneOperation::set_reference_counts(ZoneTreeOperation &zone_tree_operation)
+void RepeatZoneOperation::set_reference_counts(ZoneTreeOperation &zone_tree_operation) const
 {
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
     Result &zone_result = zone_tree_operation.get_result(output->identifier);
-    Result &repeat_zone_result = this->get_result(output->identifier);
+    const Result &repeat_zone_result = this->get_result(output->identifier);
     zone_result.set_reference_count(repeat_zone_result.should_compute() ? 1 : 0);
   }
 }
 
 Vector<std::unique_ptr<Result>> RepeatZoneOperation::map_inputs(
-    ZoneTreeOperation &zone_tree_operation, ZoneTreeOperation *last_zone_tree_operation)
+    ZoneTreeOperation &zone_tree_operation,
+    const ZoneTreeOperation *last_zone_tree_operation) const
 {
   Vector<std::unique_ptr<Result>> temporary_inputs;
   /* If a last operation exist, map inputs to the outputs of the last iteration instead. */
   if (last_zone_tree_operation) {
     for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 
-      Result &last_result = last_zone_tree_operation->get_result(output->identifier);
+      const Result &last_result = last_zone_tree_operation->get_result(output->identifier);
       std::unique_ptr<Result> temporary_input = std::make_unique<Result>(
           this->context().create_result(last_result.type(), last_result.precision()));
       temporary_input->share_data(last_result);
@@ -108,7 +108,7 @@ Vector<std::unique_ptr<Result>> RepeatZoneOperation::map_inputs(
 
   /* Otherwise, map the initial inputs of the operation. */
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -123,7 +123,7 @@ Vector<std::unique_ptr<Result>> RepeatZoneOperation::map_inputs(
 }
 
 Vector<std::unique_ptr<Result>> RepeatZoneOperation::map_external_inputs(
-    ZoneTreeOperation &zone_tree_operation)
+    ZoneTreeOperation &zone_tree_operation) const
 {
   Vector<std::unique_ptr<Result>> temporary_inputs;
   Set<const bNodeSocket *> outputs_already_considered;
@@ -152,7 +152,7 @@ Vector<std::unique_ptr<Result>> RepeatZoneOperation::map_external_inputs(
 void RepeatZoneOperation::write_outputs(ZoneTreeOperation &zone_tree_operation)
 {
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -170,7 +170,7 @@ void RepeatZoneOperation::cancel_evaluation(ZoneTreeOperation &last_zone_tree_op
   this->allocate_default_remaining_outputs();
 
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 

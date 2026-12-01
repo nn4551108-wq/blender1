@@ -42,10 +42,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveSplineType *data = MEM_new<NodeGeometryCurveSplineType>(__func__);
+  NodeGeometryCurveSplineType &data = *MEM_new<NodeGeometryCurveSplineType>(__func__);
 
-  data->spline_type = CURVE_TYPE_POLY;
-  node->storage = data;
+  data.spline_type = CURVE_TYPE_POLY;
+  node->storage = &data;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -77,9 +77,9 @@ static void node_geo_exec(GeoNodeExecParams params)
 
     bke::CurvesGeometry dst_curves = geometry::convert_curves(
         src_curves, selection, dst_type, params.get_attribute_filter("Curve"_ustr));
-    Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-    bke::curves_copy_parameters(src_curves_id, *dst_curves_id);
-    geometry_set.replace_curves(dst_curves_id);
+    Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+    bke::curves_copy_parameters(src_curves_id, dst_curves_id);
+    geometry_set.replace_curves(&dst_curves_id);
   });
 
   params.set_output("Curve"_ustr, std::move(geometry_set));
@@ -101,7 +101,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCurveSplineType"_ustr, GEO_NODE_CURVE_SPLINE_TYPE);
+  geo_node_type_base(ntype, "GeometryNodeCurveSplineType"_ustr, GEO_NODE_CURVE_SPLINE_TYPE);
   ntype.ui_name = "Set Spline Type";
   ntype.ui_description = "Change the type of curves";
   ntype.enum_name_legacy = "CURVE_SPLINE_TYPE";

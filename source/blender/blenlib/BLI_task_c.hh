@@ -99,9 +99,9 @@ TaskPool *BLI_task_pool_create_suspended(void *userdata, eTaskPriority priority)
  */
 TaskPool *BLI_task_pool_create_no_threads(void *userdata);
 
-void BLI_task_pool_free(TaskPool *pool);
+void BLI_task_pool_free(const TaskPool *pool);
 
-void BLI_task_pool_push(TaskPool *pool,
+void BLI_task_pool_push(TaskPool &pool,
                         TaskRunFunction run,
                         void *taskdata,
                         bool free_taskdata,
@@ -110,12 +110,12 @@ void BLI_task_pool_push(TaskPool *pool,
 /**
  * Work and wait until all tasks are done.
  */
-void BLI_task_pool_work_and_wait(TaskPool *pool);
+void BLI_task_pool_work_and_wait(TaskPool &pool);
 
 /**
  * Optional `userdata` pointer to pass along to run function.
  */
-void *BLI_task_pool_user_data(TaskPool *pool);
+void *BLI_task_pool_user_data(TaskPool &pool);
 
 /** \} */
 
@@ -136,7 +136,7 @@ struct TaskParallelTLS {
 
 typedef void (*TaskParallelRangeFunc)(void *__restrict userdata,
                                       int iter,
-                                      const TaskParallelTLS *__restrict tls);
+                                      const TaskParallelTLS &tls);
 
 typedef void (*TaskParallelInitFunc)(const void *__restrict userdata, void *__restrict chunk);
 
@@ -186,19 +186,19 @@ struct TaskParallelSettings {
   int min_iter_per_thread;
 };
 
-BLI_INLINE void BLI_parallel_range_settings_defaults(TaskParallelSettings *settings);
+BLI_INLINE void BLI_parallel_range_settings_defaults(TaskParallelSettings &settings);
 
 void BLI_task_parallel_range(int start,
                              int stop,
                              void *userdata,
                              TaskParallelRangeFunc func,
-                             const TaskParallelSettings *settings);
+                             const TaskParallelSettings &settings);
 
 struct MempoolIterData;
 
 typedef void (*TaskParallelMempoolFunc)(void *userdata,
                                         MempoolIterData *iter,
-                                        const TaskParallelTLS *__restrict tls);
+                                        const TaskParallelTLS &tls);
 /**
  * This function allows to parallelize for loops over Mempool items.
  *
@@ -212,21 +212,21 @@ typedef void (*TaskParallelMempoolFunc)(void *userdata,
 void BLI_task_parallel_mempool(struct BLI_mempool *mempool,
                                void *userdata,
                                TaskParallelMempoolFunc func,
-                               const TaskParallelSettings *settings);
+                               const TaskParallelSettings &settings);
 
 /** TODO(sergey): Think of a better place for this. */
-BLI_INLINE void BLI_parallel_range_settings_defaults(TaskParallelSettings *settings)
+BLI_INLINE void BLI_parallel_range_settings_defaults(TaskParallelSettings &settings)
 {
-  memset(settings, 0, sizeof(*settings));
-  settings->use_threading = true;
+  memset(&settings, 0, sizeof(settings));
+  settings.use_threading = true;
   /* Use default heuristic to define actual chunk size. */
-  settings->min_iter_per_thread = 0;
+  settings.min_iter_per_thread = 0;
 }
 
-BLI_INLINE void BLI_parallel_mempool_settings_defaults(TaskParallelSettings *settings)
+BLI_INLINE void BLI_parallel_mempool_settings_defaults(TaskParallelSettings &settings)
 {
-  memset(settings, 0, sizeof(*settings));
-  settings->use_threading = true;
+  memset(&settings, 0, sizeof(settings));
+  settings.use_threading = true;
 }
 
 /**
@@ -313,14 +313,14 @@ typedef void (*TaskGraphNodeRunFunction)(void *__restrict task_data);
 typedef void (*TaskGraphNodeFreeFunction)(void *task_data);
 
 struct TaskGraph *BLI_task_graph_create();
-void BLI_task_graph_work_and_wait(struct TaskGraph *task_graph);
+void BLI_task_graph_work_and_wait(struct TaskGraph &task_graph);
 void BLI_task_graph_free(struct TaskGraph *task_graph);
-struct TaskNode *BLI_task_graph_node_create(struct TaskGraph *task_graph,
+struct TaskNode &BLI_task_graph_node_create(struct TaskGraph &task_graph,
                                             TaskGraphNodeRunFunction run,
                                             void *user_data,
                                             TaskGraphNodeFreeFunction free_func);
-bool BLI_task_graph_node_push_work(struct TaskNode *task_node);
-void BLI_task_graph_edge_create(struct TaskNode *from_node, struct TaskNode *to_node);
+bool BLI_task_graph_node_push_work(struct TaskNode &task_node);
+void BLI_task_graph_edge_create(struct TaskNode &from_node, struct TaskNode *to_node);
 
 /** \} */
 

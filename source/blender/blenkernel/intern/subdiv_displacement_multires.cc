@@ -79,29 +79,29 @@ static int displacement_get_grid_and_coord(const Displacement &displacement,
   int corner = 0;
   if (face.size() == 4) {
     float corner_u, corner_v;
-    corner = rotate_quad_to_corner(u, v, &corner_u, &corner_v);
+    corner = rotate_quad_to_corner(u, v, corner_u, corner_v);
     *r_displacement_grid = &data.mdisps[start_grid_index + corner];
-    ptex_face_uv_to_grid_uv(corner_u, corner_v, &r_grid_u, &r_grid_v);
+    ptex_face_uv_to_grid_uv(corner_u, corner_v, r_grid_u, r_grid_v);
   }
   else {
     *r_displacement_grid = &data.mdisps[start_grid_index];
-    ptex_face_uv_to_grid_uv(u, v, &r_grid_u, &r_grid_v);
+    ptex_face_uv_to_grid_uv(u, v, r_grid_u, r_grid_v);
   }
   return corner;
 }
 
-static const MDisps *displacement_get_other_grid(const Displacement &displacement,
+static const MDisps &displacement_get_other_grid(const Displacement &displacement,
                                                  const int ptex_face_index,
                                                  const int corner,
                                                  const int corner_delta)
 {
-  MultiresDisplacementData &data = *static_cast<MultiresDisplacementData *>(
+  const MultiresDisplacementData &data = *static_cast<MultiresDisplacementData *>(
       displacement.user_data);
   const PolyCornerIndex &face_corner = data.ptex_face_corner[ptex_face_index];
   const IndexRange face = data.faces[face_corner.face_index];
   const int effective_corner = (face.size() == 4) ? corner : face_corner.corner;
   const int next_corner = (effective_corner + corner_delta + face.size()) % face.size();
-  return &data.mdisps[face[next_corner]];
+  return data.mdisps[face[next_corner]];
 }
 
 BLI_INLINE AverageWith read_displacement_grid(const MDisps &displacement_grid,
@@ -137,10 +137,10 @@ static void average_convert_grid_coord_to_ptex(const int num_corners,
                                                float &r_ptex_face_v)
 {
   if (num_corners == 4) {
-    rotate_grid_to_quad(corner, grid_u, grid_v, &r_ptex_face_u, &r_ptex_face_v);
+    rotate_grid_to_quad(corner, grid_u, grid_v, r_ptex_face_u, r_ptex_face_v);
   }
   else {
-    grid_uv_to_ptex_face_uv(grid_u, grid_v, &r_ptex_face_u, &r_ptex_face_v);
+    grid_uv_to_ptex_face_uv(grid_u, grid_v, r_ptex_face_u, r_ptex_face_v);
   }
 }
 
@@ -157,7 +157,7 @@ static void average_construct_tangent_matrix(Subdiv &subdiv,
   float3 dummy_P;
   float3 dPdu;
   float3 dPdv;
-  eval_limit_point_and_derivatives(&subdiv, ptex_face_index, u, v, dummy_P, dPdu, dPdv);
+  eval_limit_point_and_derivatives(subdiv, ptex_face_index, u, v, dummy_P, dPdu, dPdv);
   BKE_multires_construct_tangent_matrix(r_tangent_matrix, dPdu, dPdv, quad_corner);
 }
 
@@ -224,7 +224,7 @@ static void average_with_other(const Displacement &displacement,
 {
   const MultiresDisplacementData &data = *static_cast<MultiresDisplacementData *>(
       displacement.user_data);
-  const MDisps other_displacement_grid = *displacement_get_other_grid(
+  const MDisps other_displacement_grid = displacement_get_other_grid(
       displacement, ptex_face_index, corner, corner_delta);
   int other_ptex_face_index, other_corner_index;
   average_get_other_ptex_and_corner(
@@ -312,7 +312,7 @@ static int displacement_get_face_corner(const MultiresDisplacementData &data,
   const bool is_quad = (num_corners == 4);
   if (is_quad) {
     float dummy_corner_u, dummy_corner_v;
-    return rotate_quad_to_corner(u, v, &dummy_corner_u, &dummy_corner_v);
+    return rotate_quad_to_corner(u, v, dummy_corner_u, dummy_corner_v);
   }
 
   return face_corner.corner;
@@ -322,11 +322,11 @@ static void initialize(Displacement *displacement)
 {
   MultiresDisplacementData &data = *static_cast<MultiresDisplacementData *>(
       displacement->user_data);
-  multiresModifier_ensure_external_read(const_cast<Mesh *>(data.mesh), data.mmd);
+  multiresModifier_ensure_external_read(*const_cast<Mesh *>(data.mesh), *data.mmd);
   data.is_initialized = true;
 }
 
-static void eval_displacement(Displacement *displacement,
+static void eval_displacement(Displacement &displacement,
                               const int ptex_face_index,
                               const float u,
                               const float v,
@@ -335,14 +335,14 @@ static void eval_displacement(Displacement *displacement,
                               float3 &r_D)
 {
   MultiresDisplacementData &data = *static_cast<MultiresDisplacementData *>(
-      displacement->user_data);
+      displacement.user_data);
   BLI_assert(data.is_initialized);
   const int grid_size = data.grid_size;
   /* Get displacement in tangent space. */
   const MDisps *displacement_grid;
   float grid_u, grid_v;
   const int corner_of_quad = displacement_get_grid_and_coord(
-      *displacement, ptex_face_index, u, v, &displacement_grid, grid_u, grid_v);
+      displacement, ptex_face_index, u, v, &displacement_grid, grid_u, grid_v);
   /* Read displacement from the current displacement grid and see if any
    * averaging is needed. */
   float3 tangent_D;
@@ -355,12 +355,12 @@ static void eval_displacement(Displacement *displacement,
   r_D = math::transform_direction(tangent_matrix, tangent_D);
   /* For the boundary points of grid average two (or all) neighbor grids. */
   const int corner = displacement_get_face_corner(data, ptex_face_index, u, v);
-  average_displacement(*displacement, average_with, ptex_face_index, corner, grid_u, grid_v, r_D);
+  average_displacement(displacement, average_with, ptex_face_index, corner, grid_u, grid_v, r_D);
 }
 
 static void free_displacement(Displacement *displacement)
 {
-  MultiresDisplacementData *data = static_cast<MultiresDisplacementData *>(
+  const MultiresDisplacementData *data = static_cast<MultiresDisplacementData *>(
       displacement->user_data);
   MEM_delete(data);
 }
@@ -416,37 +416,37 @@ static void displacement_init_data(Displacement &displacement,
   data.mesh = &mesh;
   data.mmd = &mmd;
   data.faces = mesh.faces();
-  data.mdisps = static_cast<const MDisps *>(CustomData_get_layer(&mesh.corner_data, CD_MDISPS));
-  data.face_ptex_offset = face_ptex_offset_get(&subdiv);
+  data.mdisps = static_cast<const MDisps *>(CustomData_get_layer(mesh.corner_data, CD_MDISPS));
+  data.face_ptex_offset = face_ptex_offset_get(subdiv);
   data.is_initialized = false;
   displacement_data_init_mapping(displacement, mesh);
 }
 
-static void displacement_init_functions(Displacement *displacement)
+static void displacement_init_functions(Displacement &displacement)
 {
-  displacement->initialize = initialize;
-  displacement->eval_displacement = eval_displacement;
-  displacement->free = free_displacement;
+  displacement.initialize = initialize;
+  displacement.eval_displacement = eval_displacement;
+  displacement.free = free_displacement;
 }
 
-void displacement_attach_from_multires(Subdiv *subdiv,
-                                       const Mesh *mesh,
-                                       const MultiresModifierData *mmd)
+void displacement_attach_from_multires(Subdiv &subdiv,
+                                       const Mesh &mesh,
+                                       const MultiresModifierData &mmd)
 {
   /* Make sure we don't have previously assigned displacement. */
   displacement_detach(subdiv);
   /* It is possible to have mesh without CD_MDISPS layer. Happens when using
    * dynamic topology. */
-  if (!CustomData_has_layer(&mesh->corner_data, CD_MDISPS)) {
+  if (!CustomData_has_layer(mesh.corner_data, CD_MDISPS)) {
     return;
   }
   /* Allocate all required memory. */
-  Displacement *displacement = MEM_new_zeroed<Displacement>("multires displacement");
-  displacement->user_data = MEM_new<MultiresDisplacementData>("multires displacement data");
-  displacement_init_data(*displacement, *subdiv, *mesh, *mmd);
+  Displacement &displacement = *MEM_new_zeroed<Displacement>("multires displacement");
+  displacement.user_data = MEM_new<MultiresDisplacementData>("multires displacement data");
+  displacement_init_data(displacement, subdiv, mesh, mmd);
   displacement_init_functions(displacement);
   /* Finish. */
-  subdiv->displacement_evaluator = displacement;
+  subdiv.displacement_evaluator = &displacement;
 }
 
 }  // namespace blender::bke::subdiv

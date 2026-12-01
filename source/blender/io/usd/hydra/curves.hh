@@ -20,9 +20,9 @@ void emit_curves_object(PopulateContext &ctx, const BObjectInfo &info, EmittedOb
 void emit_curves_proto(PopulateContext &ctx, const BObjectInfo &info);
 
 /* Emit particular hair as an Rprim. */
-void emit_hair_for_object(PopulateContext &ctx, Object *object, EmittedObject &emitted);
+void emit_hair_for_object(PopulateContext &ctx, Object &object, EmittedObject &emitted);
 /* Emit a hair instancer prototype. */
-void emit_hair_proto(PopulateContext &ctx, Object *source);
+void emit_hair_proto(PopulateContext &ctx, Object &source);
 
 }  // namespace io::hydra
 }  // namespace blender

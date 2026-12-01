@@ -23,7 +23,7 @@ namespace blender {
 
 short BPy_reports_to_error(ReportList *reports, PyObject *exception, const bool clear)
 {
-  char *report_str;
+  const char *report_str;
 
   report_str = BKE_reports_string(reports, RPT_ERROR);
 
@@ -39,11 +39,11 @@ short BPy_reports_to_error(ReportList *reports, PyObject *exception, const bool 
   return (report_str == nullptr) ? 0 : -1;
 }
 
-void BPy_reports_write_stdout(const ReportList *reports, const char *header)
+void BPy_reports_write_stdout(const ReportList &reports, const char *header)
 {
   const Report *report;
-  for (report = reports->list.first(); report; report = report->next) {
-    if (report->type < reports->printlevel) {
+  for (report = reports.list.first(); report; report = report->next) {
+    if (report->type < reports.printlevel) {
       continue;
     }
     break;
@@ -57,7 +57,7 @@ void BPy_reports_write_stdout(const ReportList *reports, const char *header)
   }
 
   for (; report; report = report->next) {
-    if (report->type < reports->printlevel) {
+    if (report->type < reports.printlevel) {
       continue;
     }
     PySys_WriteStdout("%s: %s\n", report->typestr, report->message);

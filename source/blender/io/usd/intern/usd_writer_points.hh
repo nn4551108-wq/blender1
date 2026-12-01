@@ -32,14 +32,14 @@ class USDPointsWriter final : public USDAbstractWriter {
                           const pxr::UsdGeomPoints &usd_points,
                           pxr::UsdTimeCode time);
 
-  void write_custom_data(const PointCloud *points,
+  void write_custom_data(const PointCloud &points,
                          const pxr::UsdGeomPoints &usd_points,
                          pxr::UsdTimeCode time);
 
-  void write_ids(const PointCloud *points,
+  void write_ids(const PointCloud &points,
                  const pxr::UsdGeomPoints &usd_points,
                  pxr::UsdTimeCode time);
-  void write_velocities(const PointCloud *points,
+  void write_velocities(const PointCloud &points,
                         const pxr::UsdGeomPoints &usd_points,
                         pxr::UsdTimeCode time);
 };

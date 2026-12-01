@@ -28,7 +28,7 @@ bool has_anything_selected(const PointCloud &pointcloud)
   return !selection || array_utils::contains(selection, selection.index_range(), true);
 }
 
-bke::GSpanAttributeWriter ensure_selection_attribute(PointCloud &pointcloud,
+bke::GSpanAttributeWriter ensure_selection_attribute(const PointCloud &pointcloud,
                                                      bke::AttrType create_type)
 {
   const bke::AttrDomain selection_domain = bke::AttrDomain::Point;
@@ -94,7 +94,7 @@ static void invert_selection(GMutableSpan selection, const IndexMask &mask)
   }
 }
 
-static void select_all(PointCloud &pointcloud, const IndexMask &mask, int action)
+static void select_all(const PointCloud &pointcloud, const IndexMask &mask, int action)
 {
   if (action == SEL_SELECT) {
     std::optional<IndexRange> range = mask.to_range();
@@ -120,12 +120,12 @@ static void select_all(PointCloud &pointcloud, const IndexMask &mask, int action
   selection.finish();
 }
 
-void select_all(PointCloud &pointcloud, int action)
+void select_all(const PointCloud &pointcloud, int action)
 {
   select_all(pointcloud, IndexRange(pointcloud.totpoint), action);
 }
 
-static bool apply_selection_operation(PointCloud &pointcloud,
+static bool apply_selection_operation(const PointCloud &pointcloud,
                                       const IndexMask &mask,
                                       eSelectOp sel_op)
 {
@@ -155,7 +155,7 @@ static bool apply_selection_operation(PointCloud &pointcloud,
   return changed;
 }
 
-bool select_box(PointCloud &pointcloud,
+bool select_box(const PointCloud &pointcloud,
                 const ARegion &region,
                 const float4x4 &projection,
                 const rcti &rect,
@@ -174,14 +174,14 @@ bool select_box(PointCloud &pointcloud,
   return apply_selection_operation(pointcloud, mask, sel_op);
 }
 
-bool select_lasso(PointCloud &pointcloud,
+bool select_lasso(const PointCloud &pointcloud,
                   const ARegion &region,
                   const float4x4 &projection,
                   const Span<int2> lasso_coords,
                   const eSelectOp sel_op)
 {
   rcti bbox;
-  BLI_lasso_boundbox(&bbox, lasso_coords);
+  BLI_lasso_boundbox(bbox, lasso_coords);
 
   const Span<float3> positions = pointcloud.positions();
 
@@ -203,7 +203,7 @@ bool select_lasso(PointCloud &pointcloud,
   return apply_selection_operation(pointcloud, mask, sel_op);
 }
 
-bool select_circle(PointCloud &pointcloud,
+bool select_circle(const PointCloud &pointcloud,
                    const ARegion &region,
                    const float4x4 &projection,
                    const int2 coord,

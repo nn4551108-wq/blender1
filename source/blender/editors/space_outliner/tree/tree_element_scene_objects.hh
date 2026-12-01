@@ -26,7 +26,7 @@ class TreeElementSceneObjectsBase final : public AbstractTreeElement {
 
   TreeElementSceneObjectsBase(TreeElement &legacy_te, Scene &scene);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */

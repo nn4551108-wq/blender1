@@ -73,9 +73,9 @@ BLI_INLINE void _bmo_elem_flag_toggle(BMesh *bm, BMFlagLayer *oflags, const shor
 }
 
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_int_insert(BMOperator *op,
+BLI_INLINE void BMO_slot_map_int_insert(const BMOperator *op,
                                         BMOpSlot *slot,
-                                        void *element,
+                                        const void *element,
                                         const int val)
 {
   union {
@@ -87,9 +87,9 @@ BLI_INLINE void BMO_slot_map_int_insert(BMOperator *op,
 }
 
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_bool_insert(BMOperator *op,
+BLI_INLINE void BMO_slot_map_bool_insert(const BMOperator *op,
                                          BMOpSlot *slot,
-                                         void *element,
+                                         const void *element,
                                          const bool val)
 {
   union {
@@ -101,9 +101,9 @@ BLI_INLINE void BMO_slot_map_bool_insert(BMOperator *op,
 }
 
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_float_insert(BMOperator *op,
+BLI_INLINE void BMO_slot_map_float_insert(const BMOperator *op,
                                           BMOpSlot *slot,
-                                          void *element,
+                                          const void *element,
                                           const float val)
 {
   union {
@@ -120,20 +120,20 @@ BLI_INLINE void BMO_slot_map_float_insert(BMOperator *op,
  * use BMO_slot_map_data_get and BMO_slot_map_insert, which copies the data. */
 
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_ptr_insert(BMOperator *op,
+BLI_INLINE void BMO_slot_map_ptr_insert(const BMOperator *op,
                                         BMOpSlot *slot,
                                         const void *element,
-                                        void *val)
+                                        const void *val)
 {
   BLI_assert(slot->slot_subtype.map == BMO_OP_SLOT_SUBTYPE_MAP_INTERNAL);
   BMO_slot_map_insert(op, slot, element, val);
 }
 
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_elem_insert(BMOperator *op,
+BLI_INLINE void BMO_slot_map_elem_insert(const BMOperator *op,
                                          BMOpSlot *slot,
                                          const void *element,
-                                         void *val)
+                                         const void *val)
 {
   BLI_assert(slot->slot_subtype.map == BMO_OP_SLOT_SUBTYPE_MAP_ELEM);
   BMO_slot_map_insert(op, slot, element, val);
@@ -141,7 +141,9 @@ BLI_INLINE void BMO_slot_map_elem_insert(BMOperator *op,
 
 /* no values */
 ATTR_NONNULL(1, 2)
-BLI_INLINE void BMO_slot_map_empty_insert(BMOperator *op, BMOpSlot *slot, const void *element)
+BLI_INLINE void BMO_slot_map_empty_insert(const BMOperator *op,
+                                          BMOpSlot *slot,
+                                          const void *element)
 {
   BLI_assert(slot->slot_subtype.map == BMO_OP_SLOT_SUBTYPE_MAP_EMPTY);
   BMO_slot_map_insert(op, slot, element, nullptr);
@@ -151,14 +153,14 @@ ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE
     bool BMO_slot_map_contains(BMOpSlot *slot, const void *element)
 {
   BLI_assert(slot->slot_type == BMO_OP_SLOT_MAPPING);
-  return BLI_ghash_haskey(slot->data.ghash, element);
+  return BLI_ghash_haskey(*slot->data.ghash, element);
 }
 
 ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE
     void **BMO_slot_map_data_get(BMOpSlot *slot, const void *element)
 {
 
-  return BLI_ghash_lookup_p(slot->data.ghash, element);
+  return BLI_ghash_lookup_p(*slot->data.ghash, element);
 }
 
 ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1) BLI_INLINE

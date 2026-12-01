@@ -42,7 +42,7 @@ class SimpleOperation : public Operation {
 
   /* Get a reference to the input result of the operation, this essentially calls the super
    * get_result method with the input identifier of the operation. */
-  Result &get_input();
+  Result &get_input() const;
 
   /* Populate the result of the operation, this essentially calls the super populate_result method
    * with the output identifier of the operation and sets the initial reference count of the result

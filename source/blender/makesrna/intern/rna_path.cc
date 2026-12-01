@@ -106,12 +106,10 @@ static char *rna_path_token(const char **path, MutableCStr fixedbuf)
  * (past quoted text and brackets).
  * \return The nil terminated token.
  */
-static char *rna_path_token_in_brackets(const char **path, MutableCStr fixedbuf, bool *r_quoted)
+static char *rna_path_token_in_brackets(const char **path, MutableCStr fixedbuf, bool &r_quoted)
 {
   int len = 0;
   bool quoted = false;
-
-  BLI_assert(r_quoted != nullptr);
 
   /* Get data between `[]`, check escaping quotes and back-slashes with #BLI_str_unescape. */
   if (**path != '[') [[unlikely]] {
@@ -184,7 +182,7 @@ static char *rna_path_token_in_brackets(const char **path, MutableCStr fixedbuf,
   }
   *path = p;
 
-  *r_quoted = quoted;
+  r_quoted = quoted;
 
   return buf;
 }
@@ -204,7 +202,7 @@ std::optional<ParsedRNAPath<N>> ParsedRNAPath<N>::from_string(const StringRefNul
     if (c == '[') {
       char buffer[256];
       bool quoted;
-      char *token = rna_path_token_in_brackets(&current, buffer, &quoted);
+      const char *token = rna_path_token_in_brackets(&current, buffer, quoted);
       if (!token) {
         return std::nullopt;
       }
@@ -227,7 +225,7 @@ std::optional<ParsedRNAPath<N>> ParsedRNAPath<N>::from_string(const StringRefNul
     }
     else {
       char buffer[256];
-      char *token = rna_path_token(&current, buffer);
+      const char *token = rna_path_token(&current, buffer);
       if (!token) {
         return std::nullopt;
       }
@@ -389,7 +387,7 @@ template bool operator<(const ParsedRNAPath<4> &left, const ParsedRNAPath<4> &ri
  *
  * \return \a true on success, \a false if the path is somehow invalid.
  */
-static bool rna_path_parse(const PointerRNA *ptr,
+static bool rna_path_parse(const PointerRNA &ptr,
                            const ParsedRNAPathRef path,
                            PointerRNA *r_ptr,
                            PropertyRNA **r_prop,
@@ -409,7 +407,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
   }
 
   prop = nullptr;
-  curptr = *ptr;
+  curptr = ptr;
 
   if (path.is_empty()) {
     return false;
@@ -431,7 +429,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
       prop = RNA_struct_find_property(&curptr, member->identifier);
     }
     else if (const auto *lookup_key = std::get_if<rna_path::LookupKey>(item_iter)) {
-      IDProperty *group = RNA_struct_idprops(&curptr, false);
+      const IDProperty *group = RNA_struct_idprops(curptr, false);
       if (group) {
         prop = reinterpret_cast<PropertyRNA *>(
             IDP_GetPropertyFromGroup(group, lookup_key->key.c_str()));
@@ -460,7 +458,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
     /* now look up the value of this property if it is a pointer or
      * collection, otherwise return the property rna so that the
      * caller can read the value of the property itself */
-    switch (RNA_property_type(prop)) {
+    switch (RNA_property_type(*prop)) {
       case PROP_POINTER: {
         /* resolve pointer if further path elements follow
          * or explicitly requested
@@ -481,7 +479,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
         if (item_iter != path.end()) {
           if (const auto *lookup_key = std::get_if<rna_path::LookupKey>(item_iter)) {
             if (!RNA_property_collection_lookup_string(
-                    &curptr, prop, lookup_key->key.c_str(), &nextptr))
+                    curptr, *prop, lookup_key->key.c_str(), nextptr))
             {
               return false;
             }
@@ -489,7 +487,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
           }
           else if (const auto *lookup_index = std::get_if<rna_path::LookupIndex>(item_iter)) {
             if (!RNA_property_collection_lookup_int(
-                    &curptr, prop, int(lookup_index->index), &nextptr))
+                    curptr, *prop, int(lookup_index->index), nextptr))
             {
               return false;
             }
@@ -498,7 +496,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
           else {
             /* Member follows collection: resolve to collection's type pointer.
              * Don't consume the Member; leave it for the next outer iteration. */
-            std::optional<PointerRNA> ptr = RNA_property_collection_type_get(&curptr, prop);
+            std::optional<PointerRNA> ptr = RNA_property_collection_type_get(curptr, *prop);
             if (!ptr) {
               return false;
             }
@@ -522,7 +520,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
 
           int array_indices[RNA_MAX_ARRAY_DIMENSION] = {0};
           int dimension_size[RNA_MAX_ARRAY_DIMENSION];
-          const int dim = RNA_property_array_dimension(&curptr, prop, dimension_size);
+          const int dim = RNA_property_array_dimension(&curptr, *prop, dimension_size);
           for (const int d : IndexRange(dim)) {
             if (item_iter == path.end()) {
               /* Fewer items than dimensions. */
@@ -534,7 +532,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
             }
             else if (const auto *lookup_key = std::get_if<rna_path::LookupKey>(item_iter)) {
               /* ["x"] quoted-bracket style. */
-              array_indices[d] = RNA_property_array_item_index(prop, lookup_key->key[0]);
+              array_indices[d] = RNA_property_array_item_index(*prop, lookup_key->key[0]);
             }
             else if (dim == 1) {
               /* .x/.y/.x single letter collection property access. */
@@ -542,7 +540,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
               if (!member) {
                 return false;
               }
-              array_indices[d] = RNA_property_array_item_index(prop, member->identifier[0]);
+              array_indices[d] = RNA_property_array_item_index(*prop, member->identifier[0]);
             }
             else {
               /* Multi-dimensional arrays cannot use a single letter #rna_path::Member. */
@@ -591,7 +589,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
   }
 
   if (r_elements) {
-    PropertyElemRNA &last = r_elements->last();
+    const PropertyElemRNA &last = r_elements->last();
     if ((last.ptr.data != curptr.data || last.prop != prop || last.index != index)) {
       r_elements->append(PropertyElemRNA{
           .ptr = curptr,
@@ -604,7 +602,7 @@ static bool rna_path_parse(const PointerRNA *ptr,
   return true;
 }
 
-bool RNA_path_resolve(const PointerRNA *ptr,
+bool RNA_path_resolve(const PointerRNA &ptr,
                       ParsedRNAPathRef path,
                       PointerRNA *r_ptr,
                       PropertyRNA **r_prop)
@@ -616,7 +614,7 @@ bool RNA_path_resolve(const PointerRNA *ptr,
   return *r_ptr;
 }
 
-bool RNA_path_resolve(const PointerRNA *ptr,
+bool RNA_path_resolve(const PointerRNA &ptr,
                       const char *path,
                       PointerRNA *r_ptr,
                       PropertyRNA **r_prop)
@@ -632,7 +630,7 @@ bool RNA_path_resolve(const PointerRNA *ptr,
 }
 
 bool RNA_path_resolve_full(
-    const PointerRNA *ptr, const char *path, PointerRNA *r_ptr, PropertyRNA **r_prop, int *r_index)
+    const PointerRNA &ptr, const char *path, PointerRNA &r_ptr, PropertyRNA **r_prop, int *r_index)
 {
   if (!path) {
     return false;
@@ -641,15 +639,15 @@ bool RNA_path_resolve_full(
   if (!parsed_path) {
     return false;
   }
-  if (!rna_path_parse(ptr, *parsed_path, r_ptr, r_prop, r_index, nullptr, nullptr, true)) {
+  if (!rna_path_parse(ptr, *parsed_path, &r_ptr, r_prop, r_index, nullptr, nullptr, true)) {
     return false;
   }
 
-  return *r_ptr;
+  return r_ptr;
 }
 
 bool RNA_path_resolve_full_maybe_null(
-    const PointerRNA *ptr, const char *path, PointerRNA *r_ptr, PropertyRNA **r_prop, int *r_index)
+    const PointerRNA &ptr, const char *path, PointerRNA *r_ptr, PropertyRNA **r_prop, int *r_index)
 {
   if (!path) {
     return false;
@@ -663,7 +661,7 @@ bool RNA_path_resolve_full_maybe_null(
 
 bool RNA_path_resolve_property(const PointerRNA *ptr,
                                const char *path,
-                               PointerRNA *r_ptr,
+                               PointerRNA &r_ptr,
                                PropertyRNA **r_prop)
 {
   if (!path) {
@@ -678,18 +676,18 @@ bool RNA_path_resolve_property(const PointerRNA *ptr,
 
 bool RNA_path_resolve_property(const PointerRNA *ptr,
                                ParsedRNAPathRef path,
-                               PointerRNA *r_ptr,
+                               PointerRNA &r_ptr,
                                PropertyRNA **r_prop)
 {
-  if (!rna_path_parse(ptr, path, r_ptr, r_prop, nullptr, nullptr, nullptr, false)) {
+  if (!rna_path_parse(*ptr, path, &r_ptr, r_prop, nullptr, nullptr, nullptr, false)) {
     return false;
   }
 
-  return *r_ptr && *r_prop != nullptr;
+  return r_ptr && *r_prop != nullptr;
 }
 
 bool RNA_path_resolve_property_full(
-    const PointerRNA *ptr, const char *path, PointerRNA *r_ptr, PropertyRNA **r_prop, int *r_index)
+    const PointerRNA &ptr, const char *path, PointerRNA &r_ptr, PropertyRNA **r_prop, int *r_index)
 {
   if (!path) {
     return false;
@@ -698,16 +696,16 @@ bool RNA_path_resolve_property_full(
   if (!parsed_path) {
     return false;
   }
-  if (!rna_path_parse(ptr, *parsed_path, r_ptr, r_prop, r_index, nullptr, nullptr, false)) {
+  if (!rna_path_parse(ptr, *parsed_path, &r_ptr, r_prop, r_index, nullptr, nullptr, false)) {
     return false;
   }
 
-  return *r_ptr && *r_prop != nullptr;
+  return r_ptr && *r_prop != nullptr;
 }
 
-bool RNA_path_resolve_property_and_item_pointer(const PointerRNA *ptr,
+bool RNA_path_resolve_property_and_item_pointer(const PointerRNA &ptr,
                                                 const char *path,
-                                                PointerRNA *r_ptr,
+                                                PointerRNA &r_ptr,
                                                 PropertyRNA **r_prop,
                                                 PointerRNA *r_item_ptr)
 {
@@ -718,11 +716,11 @@ bool RNA_path_resolve_property_and_item_pointer(const PointerRNA *ptr,
   if (!parsed_path) {
     return false;
   }
-  if (!rna_path_parse(ptr, *parsed_path, r_ptr, r_prop, nullptr, r_item_ptr, nullptr, false)) {
+  if (!rna_path_parse(ptr, *parsed_path, &r_ptr, r_prop, nullptr, r_item_ptr, nullptr, false)) {
     return false;
   }
 
-  return *r_ptr && *r_prop != nullptr;
+  return r_ptr && *r_prop != nullptr;
 }
 
 bool RNA_path_resolve_property_and_item_pointer_full(const PointerRNA *ptr,
@@ -739,13 +737,13 @@ bool RNA_path_resolve_property_and_item_pointer_full(const PointerRNA *ptr,
   if (!parsed_path) {
     return false;
   }
-  if (!rna_path_parse(ptr, *parsed_path, r_ptr, r_prop, r_index, r_item_ptr, nullptr, false)) {
+  if (!rna_path_parse(*ptr, *parsed_path, r_ptr, r_prop, r_index, r_item_ptr, nullptr, false)) {
     return false;
   }
 
   return *r_ptr && *r_prop != nullptr;
 }
-bool RNA_path_resolve_elements(PointerRNA *ptr,
+bool RNA_path_resolve_elements(const PointerRNA &ptr,
                                const char *path,
                                Vector<PropertyElemRNA> *r_elements)
 {
@@ -761,7 +759,7 @@ bool RNA_path_resolve_elements(PointerRNA *ptr,
 
 char *RNA_path_append(const char *path,
                       const PointerRNA * /*ptr*/,
-                      PropertyRNA *prop,
+                      PropertyRNA &prop,
                       int intkey,
                       const char *strkey)
 {
@@ -778,7 +776,7 @@ char *RNA_path_append(const char *path,
     }
   }
 
-  BLI_dynstr_append(dynstr, RNA_property_identifier(prop));
+  BLI_dynstr_append(dynstr, RNA_property_identifier(&prop));
 
   const bool has_key = (intkey > -1) || (strkey != nullptr);
   if (has_key && (RNA_property_type(prop) == PROP_COLLECTION)) {
@@ -827,7 +825,7 @@ static UNUSED_FUNCTION_WITH_RETURN_TYPE(char *, RNA_path_back)(const char *path)
   /* parse token by token until the end, then we back up to the previous
    * position and strip of the next token to get the path one step back */
   while (*current) {
-    char *token;
+    const char *token;
 
     token = rna_path_token(&current, fixedbuf);
 
@@ -840,7 +838,7 @@ static UNUSED_FUNCTION_WITH_RETURN_TYPE(char *, RNA_path_back)(const char *path)
 
     /* in case of collection we also need to strip off [] */
     bool quoted;
-    token = rna_path_token_in_brackets(&current, fixedbuf, &quoted);
+    token = rna_path_token_in_brackets(&current, fixedbuf, quoted);
     if (token && token != fixedbuf) {
       MEM_delete(token);
     }
@@ -968,8 +966,8 @@ static char *rna_idp_path_create(IDP_Chain *child_link)
   return path;
 }
 
-static char *rna_idp_path(PointerRNA *ptr,
-                          const IDProperty *haystack,
+static char *rna_idp_path(PointerRNA &ptr,
+                          const IDProperty &haystack,
                           const IDProperty *needle,
                           IDP_Chain *parent_link)
 {
@@ -978,14 +976,14 @@ static char *rna_idp_path(PointerRNA *ptr,
 
   const IDProperty *iter;
 
-  BLI_assert(haystack->type == IDP_GROUP);
+  BLI_assert(haystack.type == IDP_GROUP);
 
   link.up = parent_link;
   /* Always set both name and index, else a stale value might get used. */
   link.name = nullptr;
   link.index = -1;
 
-  for (iter = haystack->data.group.first(); iter; iter = iter->next) {
+  for (iter = haystack.data.group.first(); iter; iter = iter->next) {
     if (needle == iter) { /* found! */
       link.name = iter->name;
       link.index = -1;
@@ -1007,14 +1005,14 @@ static char *rna_idp_path(PointerRNA *ptr,
      * IDProps.
      *
      * See #84091. */
-    PropertyRNA *prop = RNA_struct_find_property(ptr, iter->name);
+    PropertyRNA *prop = RNA_struct_find_property(&ptr, iter->name);
     if (prop == nullptr || (prop->flag & PROP_IDPROPERTY) == 0) {
       continue;
     }
 
     if (iter->type == IDP_GROUP) {
       if (prop->type == PROP_POINTER) {
-        PointerRNA child_ptr = RNA_property_pointer_get(ptr, prop);
+        PointerRNA child_ptr = RNA_property_pointer_get(&ptr, prop);
         if (!child_ptr) {
           /* Pointer ID prop might be a 'leaf' in the IDProp group hierarchy, in which case a null
            * value is perfectly valid. Just means it won't match the searched needle. */
@@ -1023,7 +1021,7 @@ static char *rna_idp_path(PointerRNA *ptr,
 
         link.name = iter->name;
         link.index = -1;
-        if ((path = rna_idp_path(&child_ptr, iter, needle, &link))) {
+        if ((path = rna_idp_path(child_ptr, *iter, needle, &link))) {
           break;
         }
       }
@@ -1041,14 +1039,14 @@ static char *rna_idp_path(PointerRNA *ptr,
         link.name = iter->name;
         for (j = 0; j < iter->len; j++, array++) {
           PointerRNA child_ptr;
-          if (RNA_property_collection_lookup_int(ptr, prop, j, &child_ptr)) {
+          if (RNA_property_collection_lookup_int(ptr, *prop, j, child_ptr)) {
             if (!child_ptr) {
               /* Array item ID prop might be a 'leaf' in the IDProp group hierarchy, in which case
                * a null value is perfectly valid. Just means it won't match the searched needle. */
               continue;
             }
             link.index = j;
-            if ((path = rna_idp_path(&child_ptr, array, needle, &link))) {
+            if ((path = rna_idp_path(child_ptr, *array, needle, &link))) {
               break;
             }
           }
@@ -1063,7 +1061,7 @@ static char *rna_idp_path(PointerRNA *ptr,
   return path;
 }
 
-std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA *ptr,
+std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA &ptr,
                                                               const IDProperty *needle)
 {
   const IDProperty *haystack = RNA_struct_system_idprops(ptr, false);
@@ -1072,7 +1070,7 @@ std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA *ptr,
     return std::nullopt;
   }
 
-  const char *path = rna_idp_path(ptr, haystack, needle, nullptr);
+  const char *path = rna_idp_path(ptr, *haystack, needle, nullptr);
   if (!path) {
     return std::nullopt;
   }
@@ -1083,18 +1081,18 @@ std::optional<std::string> RNA_path_from_struct_to_idproperty(PointerRNA *ptr,
   return string_path;
 }
 
-static std::optional<std::string> rna_path_from_ID_to_idpgroup(const PointerRNA *ptr)
+static std::optional<std::string> rna_path_from_ID_to_idpgroup(const PointerRNA &ptr)
 {
-  BLI_assert(ptr->owner_id != nullptr);
+  BLI_assert(ptr.owner_id != nullptr);
 
   /* TODO: Support Bones/PoseBones. no pointers stored to the bones from here, only the ID.
    *       See example in #25746.
    *       Unless this is added only way to find this is to also search
    *       all bones and pose bones of an armature or object.
    */
-  PointerRNA id_ptr = RNA_id_pointer_create(ptr->owner_id);
+  PointerRNA id_ptr = RNA_id_pointer_create(ptr.owner_id);
 
-  return RNA_path_from_struct_to_idproperty(&id_ptr, static_cast<const IDProperty *>(ptr->data));
+  return RNA_path_from_struct_to_idproperty(id_ptr, static_cast<const IDProperty *>(ptr.data));
 }
 
 ID *RNA_find_real_ID_and_path(ID *id, const char **r_path)
@@ -1159,27 +1157,27 @@ static std::optional<std::string> rna_prepend_real_ID_path(ID *id,
   return prefix;
 }
 
-std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA *ptr)
+std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA &ptr)
 {
   std::optional<std::string> ptrpath;
 
-  if (!ptr->has_owner_id() || !*ptr) {
+  if (!ptr.has_owner_id() || !ptr) {
     return std::nullopt;
   }
 
-  if (!RNA_struct_is_ID(ptr->type)) {
-    if (ptr->type->path) {
+  if (!RNA_struct_is_ID(*ptr.type)) {
+    if (ptr.type->path) {
       /* if type has a path to some ID, use it */
-      ptrpath = ptr->type->path(const_cast<PointerRNA *>(ptr));
+      ptrpath = ptr.type->path(const_cast<PointerRNA *>(&ptr));
     }
-    else if (ptr->type->nested && RNA_struct_is_ID(ptr->type->nested)) {
-      PropertyRNA *userprop;
+    else if (ptr.type->nested && RNA_struct_is_ID(*ptr.type->nested)) {
+      const PropertyRNA *userprop;
 
       /* find the property in the struct we're nested in that references this struct, and
        * use its identifier as the first part of the path used...
        */
-      PointerRNA parentptr = RNA_id_pointer_create(ptr->owner_id);
-      userprop = rna_struct_find_nested(&parentptr, ptr->type);
+      PointerRNA parentptr = RNA_id_pointer_create(ptr.owner_id);
+      userprop = rna_struct_find_nested(&parentptr, ptr.type);
 
       if (userprop) {
         ptrpath = RNA_property_identifier(userprop);
@@ -1189,7 +1187,7 @@ std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA *ptr)
         return std::nullopt;
       }
     }
-    else if (RNA_struct_is_a(ptr->type, RNA_PropertyGroup)) {
+    else if (RNA_struct_is_a(ptr.type, RNA_PropertyGroup)) {
       /* special case, easier to deal with here than in ptr->type->path() */
       return rna_path_from_ID_to_idpgroup(ptr);
     }
@@ -1201,12 +1199,12 @@ std::optional<std::string> RNA_path_from_ID_to_struct(const PointerRNA *ptr)
   return ptrpath;
 }
 
-std::optional<std::string> RNA_path_from_real_ID_to_struct(const PointerRNA *ptr, ID **r_real)
+std::optional<std::string> RNA_path_from_real_ID_to_struct(const PointerRNA &ptr, ID **r_real)
 {
   const std::optional<std::string> path = RNA_path_from_ID_to_struct(ptr);
 
   /* Null path is valid in that case, when given struct is an ID one. */
-  return rna_prepend_real_ID_path(ptr->owner_id, path.value_or(""), r_real);
+  return rna_prepend_real_ID_path(ptr.owner_id, path.value_or(""), r_real);
 }
 
 static void rna_path_array_multi_from_flat_index(const int dimsize[RNA_MAX_ARRAY_LENGTH],
@@ -1231,7 +1229,7 @@ static void rna_path_array_multi_from_flat_index(const int dimsize[RNA_MAX_ARRAY
 }
 
 static void rna_path_array_multi_string_from_flat_index(
-    const PointerRNA *ptr, PropertyRNA *prop, int index_dim, int index, MutableCStr index_str)
+    const PointerRNA *ptr, PropertyRNA &prop, int index_dim, int index, MutableCStr index_str)
 {
   int dimsize[RNA_MAX_ARRAY_LENGTH];
   int totdims = RNA_property_array_dimension(ptr, prop, dimsize);
@@ -1245,14 +1243,14 @@ static void rna_path_array_multi_string_from_flat_index(
 }
 
 static std::string rna_path_from_ptr_to_property_index_ex(const PointerRNA *ptr,
-                                                          PropertyRNA *prop,
+                                                          PropertyRNA &prop,
                                                           int index_dim,
                                                           int index,
                                                           const StringRef path_prefix)
 {
-  const bool is_rna = (prop->magic == RNA_MAGIC);
+  const bool is_rna = (prop.magic == RNA_MAGIC);
 
-  const char *propname = RNA_property_identifier(prop);
+  const char *propname = RNA_property_identifier(&prop);
 
   /* support indexing w/ multi-dimensional arrays */
   char index_str[RNA_MAX_ARRAY_LENGTH * 12 + 1];
@@ -1286,37 +1284,38 @@ static std::string rna_path_from_ptr_to_property_index_ex(const PointerRNA *ptr,
 }
 
 std::string RNA_path_from_ptr_to_property_index(const PointerRNA *ptr,
-                                                PropertyRNA *prop,
+                                                PropertyRNA &prop,
                                                 int index_dim,
                                                 int index)
 {
   return rna_path_from_ptr_to_property_index_ex(ptr, prop, index_dim, index, "");
 }
 
-std::optional<std::string> RNA_path_from_ID_to_property_index(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_from_ID_to_property_index(const PointerRNA &ptr,
                                                               PropertyRNA *prop,
                                                               int index_dim,
                                                               int index)
 {
-  if (!ptr->has_owner_id() || !*ptr) {
+  if (!ptr.has_owner_id() || !ptr) {
     return std::nullopt;
   }
   /* Path from ID to the struct holding this property. */
   std::optional<std::string> ptrpath = RNA_path_from_ID_to_struct(ptr);
   /* When there is no path and this is not an ID, there is no path to the ID. */
-  if (!ptrpath && !RNA_struct_is_ID(ptr->type)) {
+  if (!ptrpath && !RNA_struct_is_ID(*ptr.type)) {
     return std::nullopt;
   }
-  return rna_path_from_ptr_to_property_index_ex(ptr, prop, index_dim, index, ptrpath.value_or(""));
+  return rna_path_from_ptr_to_property_index_ex(
+      &ptr, *prop, index_dim, index, ptrpath.value_or(""));
 }
 
-std::optional<std::string> RNA_path_from_ID_to_property(const PointerRNA *ptr, PropertyRNA *prop)
+std::optional<std::string> RNA_path_from_ID_to_property(const PointerRNA &ptr, PropertyRNA *prop)
 {
   return RNA_path_from_ID_to_property_index(ptr, prop, 0, -1);
 }
 
 std::optional<std::string> RNA_path_from_real_ID_to_property_index(
-    const PointerRNA *ptr, PropertyRNA *prop, int index_dim, int index, ID **r_real_id)
+    const PointerRNA &ptr, PropertyRNA *prop, int index_dim, int index, ID **r_real_id)
 {
   const std::optional<std::string> path = RNA_path_from_ID_to_property_index(
       ptr, prop, index_dim, index);
@@ -1326,10 +1325,10 @@ std::optional<std::string> RNA_path_from_real_ID_to_property_index(
 
   /* Null path is always an error here, in that case do not return the 'fake ID from real ID' part
    * of the path either. */
-  return rna_prepend_real_ID_path(ptr->owner_id, path->c_str(), r_real_id);
+  return rna_prepend_real_ID_path(ptr.owner_id, path->c_str(), r_real_id);
 }
 
-std::optional<std::string> RNA_path_resolve_from_type_to_property(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_resolve_from_type_to_property(const PointerRNA &ptr,
                                                                   PropertyRNA *prop,
                                                                   const StructRNA *type)
 {
@@ -1340,14 +1339,14 @@ std::optional<std::string> RNA_path_resolve_from_type_to_property(const PointerR
     return std::nullopt;
   }
 
-  PointerRNA idptr = RNA_id_pointer_create(ptr->owner_id);
+  PointerRNA idptr = RNA_id_pointer_create(ptr.owner_id);
 
   std::optional<std::string> path;
   Vector<PropertyElemRNA> path_elems;
-  if (RNA_path_resolve_elements(&idptr, full_path->c_str(), &path_elems)) {
-    for (PropertyElemRNA &prop_elem : path_elems | std::views::reverse) {
+  if (RNA_path_resolve_elements(idptr, full_path->c_str(), &path_elems)) {
+    for (const PropertyElemRNA &prop_elem : path_elems | std::views::reverse) {
       if (RNA_struct_is_a(prop_elem.ptr.type, type)) {
-        if (const std::optional<std::string> ref_path = RNA_path_from_ID_to_struct(&prop_elem.ptr))
+        if (const std::optional<std::string> ref_path = RNA_path_from_ID_to_struct(prop_elem.ptr))
         {
           path = StringRef(*full_path).drop_prefix(ref_path->size() + 1);
         }
@@ -1396,14 +1395,14 @@ std::string RNA_path_full_ID_py(ID *id)
                      path);
 }
 
-std::optional<std::string> RNA_path_full_struct_py(const PointerRNA *ptr)
+std::optional<std::string> RNA_path_full_struct_py(const PointerRNA &ptr)
 {
-  if (!ptr->owner_id) {
+  if (!ptr.owner_id) {
     return std::nullopt;
   }
 
   /* never fails */
-  std::string id_path = RNA_path_full_ID_py(ptr->owner_id);
+  std::string id_path = RNA_path_full_ID_py(ptr.owner_id);
 
   std::optional<std::string> data_path = RNA_path_from_ID_to_struct(ptr);
 
@@ -1412,19 +1411,19 @@ std::optional<std::string> RNA_path_full_struct_py(const PointerRNA *ptr)
   return fmt::format("{}.{}", id_path, data_path.value_or(""));
 }
 
-std::optional<std::string> RNA_path_full_property_py_ex(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_full_property_py_ex(const PointerRNA &ptr,
                                                         PropertyRNA *prop,
                                                         int index,
                                                         bool use_fallback)
 {
   const char *data_delim;
 
-  if (!ptr->owner_id) {
+  if (!ptr.owner_id) {
     return std::nullopt;
   }
 
   /* never fails */
-  std::string id_path = RNA_path_full_ID_py(ptr->owner_id);
+  std::string id_path = RNA_path_full_ID_py(ptr.owner_id);
 
   std::optional<std::string> data_path = RNA_path_from_ID_to_property(ptr, prop);
   if (data_path) {
@@ -1441,24 +1440,24 @@ std::optional<std::string> RNA_path_full_property_py_ex(const PointerRNA *ptr,
     }
   }
 
-  if ((index == -1) || (RNA_property_array_check(prop) == false)) {
+  if ((index == -1) || (RNA_property_array_check(*prop) == false)) {
     return fmt::format("{}{}{}", id_path, data_delim, data_path.value_or(""));
   }
   return fmt::format("{}{}{}[{}]", id_path, data_delim, data_path.value_or(""), index);
 }
 
-std::optional<std::string> RNA_path_full_property_py(const PointerRNA *ptr,
+std::optional<std::string> RNA_path_full_property_py(const PointerRNA &ptr,
                                                      PropertyRNA *prop,
                                                      int index)
 {
   return RNA_path_full_property_py_ex(ptr, prop, index, false);
 }
 
-std::optional<std::string> RNA_path_struct_property_py(PointerRNA *ptr,
+std::optional<std::string> RNA_path_struct_property_py(PointerRNA &ptr,
                                                        PropertyRNA *prop,
                                                        int index)
 {
-  if (!ptr->owner_id) {
+  if (!ptr.owner_id) {
     return std::nullopt;
   }
 
@@ -1467,21 +1466,21 @@ std::optional<std::string> RNA_path_struct_property_py(PointerRNA *ptr,
   if (!data_path) {
     /* This may not be an ID at all, check for simple when pointer owns property.
      * TODO: more complex nested case. */
-    if (!RNA_struct_is_ID(ptr->type)) {
+    if (!RNA_struct_is_ID(*ptr.type)) {
       const char *prop_identifier = RNA_property_identifier(prop);
-      if (RNA_struct_find_property(ptr, prop_identifier) == prop) {
+      if (RNA_struct_find_property(&ptr, prop_identifier) == prop) {
         data_path = prop_identifier;
       }
     }
   }
 
-  if ((index == -1) || (RNA_property_array_check(prop) == false)) {
+  if ((index == -1) || (RNA_property_array_check(*prop) == false)) {
     return data_path;
   }
   return fmt::format("{}[{}]", data_path.value_or(""), index);
 }
 
-std::string RNA_path_property_py(const PointerRNA *ptr, PropertyRNA *prop, int index)
+std::string RNA_path_property_py(const PointerRNA *ptr, PropertyRNA &prop, int index)
 {
   if (RNA_property_array_check(prop) == false) {
     index = -1;

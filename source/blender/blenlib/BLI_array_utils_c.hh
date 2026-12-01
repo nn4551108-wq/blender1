@@ -99,7 +99,7 @@ bool _bli_array_iter_span(const void *arr,
                           bool (*test_fn)(const void *arr_item, void *user_data),
                           void *user_data,
                           uint span_step[2],
-                          uint *r_span_len);
+                          uint &r_span_len);
 #define BLI_array_iter_span( \
     arr, arr_len, use_wrap, use_delimit_bounds, test_fn, user_data, span_step, r_span_len) \
   _bli_array_iter_span(arr, \

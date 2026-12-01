@@ -39,7 +39,7 @@ public:
 		// lock a joint, no need to update output
 		virtual void lockJoint(unsigned int q_nr, unsigned int ndof) = 0;
 		// lock a joint and update output in view of reiteration
-		virtual void lockJoint(unsigned int q_nr, unsigned int ndof, double* qdot) = 0;
+		virtual void lockJoint(unsigned int q_nr, unsigned int ndof, const double* qdot) = 0;
 	};
 
 	virtual void initialize(unsigned int _nq,unsigned int _nc, unsigned int _nee);
@@ -62,8 +62,8 @@ public:
 
     virtual const e_vector& getWy() const {return m_Wy;};
 
-    virtual unsigned int getNrOfCoordinates(){return m_nq;};
-    virtual unsigned int getNrOfConstraints(){return m_nc;};
+    virtual unsigned int getNrOfCoordinates() const{return m_nq;};
+    virtual unsigned int getNrOfConstraints() const{return m_nc;};
 };
 
 }

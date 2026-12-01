@@ -99,7 +99,7 @@ static const char *path_basename(const char *path)
 /* forward declarations */
 static void rna_generate_static_parameter_prototypes(FILE *f,
                                                      StructRNA *srna,
-                                                     FunctionDefRNA *dfunc,
+                                                     FunctionDefRNA &dfunc,
                                                      const char *name_override,
                                                      int close_prototype);
 
@@ -327,25 +327,25 @@ static void rna_print_c_string(FILE *f, const char *str)
   fprintf(f, "\"");
 }
 
-static void rna_print_data_get(FILE *f, PropertyDefRNA *dp)
+static void rna_print_data_get(FILE *f, const PropertyDefRNA &dp)
 {
-  if (!dp->dnastructfromname.is_empty() && !dp->dnastructfromprop.is_empty()) {
+  if (!dp.dnastructfromname.is_empty() && !dp.dnastructfromprop.is_empty()) {
     fprintf(f,
             "    %s *data = (%s *)(((%s *)ptr->data)->%s);\n",
-            dp->dnastructname.c_str(),
-            dp->dnastructname.c_str(),
-            dp->dnastructfromname.c_str(),
-            dp->dnastructfromprop.c_str());
+            dp.dnastructname.c_str(),
+            dp.dnastructname.c_str(),
+            dp.dnastructfromname.c_str(),
+            dp.dnastructfromprop.c_str());
   }
   else {
     fprintf(f,
             "    %s *data = (%s *)(ptr->data);\n",
-            dp->dnastructname.c_str(),
-            dp->dnastructname.c_str());
+            dp.dnastructname.c_str(),
+            dp.dnastructname.c_str());
   }
 }
 
-static void rna_print_id_get(FILE *f, PropertyDefRNA * /*dp*/)
+static void rna_print_id_get(FILE *f, const PropertyDefRNA & /*dp*/)
 {
   fprintf(f, "    ID *id = ptr->owner_id;\n");
 }
@@ -373,19 +373,19 @@ static void rna_construct_wrapper_function_name(MutableCStr buffer,
 
 void *rna_alloc_from_buffer(const char *buffer, int buffer_size)
 {
-  AllocDefRNA *alloc = MEM_new_zeroed<AllocDefRNA>("AllocDefRNA");
-  alloc->mem = MEM_new_uninitialized(buffer_size, __func__);
-  memcpy(alloc->mem, buffer, buffer_size);
-  rna_addtail(&DefRNA.allocs, alloc);
-  return alloc->mem;
+  AllocDefRNA &alloc = *MEM_new_zeroed<AllocDefRNA>("AllocDefRNA");
+  alloc.mem = MEM_new_uninitialized(buffer_size, __func__);
+  memcpy(alloc.mem, buffer, buffer_size);
+  rna_addtail(DefRNA.allocs, &alloc);
+  return alloc.mem;
 }
 
 void *rna_calloc(int buffer_size)
 {
-  AllocDefRNA *alloc = MEM_new_zeroed<AllocDefRNA>("AllocDefRNA");
-  alloc->mem = MEM_new_zeroed(buffer_size, __func__);
-  rna_addtail(&DefRNA.allocs, alloc);
-  return alloc->mem;
+  AllocDefRNA &alloc = *MEM_new_zeroed<AllocDefRNA>("AllocDefRNA");
+  alloc.mem = MEM_new_zeroed(buffer_size, __func__);
+  rna_addtail(DefRNA.allocs, &alloc);
+  return alloc.mem;
 }
 
 static char *rna_alloc_function_name(const char *structname,
@@ -436,24 +436,24 @@ static const char *rna_find_dna_type(const char *type)
   return nullptr;
 }
 
-static const char *rna_type_type_name(PropertyRNA *prop)
+static const char *rna_type_type_name(PropertyRNA &prop)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case PROP_BOOLEAN:
       return "bool";
     case PROP_INT:
       return "int";
     case PROP_ENUM: {
-      EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
-      if (eprop->native_enum_type) {
-        return eprop->native_enum_type;
+      const EnumPropertyRNA &eprop = reinterpret_cast<EnumPropertyRNA &>(prop);
+      if (eprop.native_enum_type) {
+        return eprop.native_enum_type;
       }
       return "int";
     }
     case PROP_FLOAT:
       return "float";
     case PROP_STRING:
-      if (prop->flag & PROP_THICK_WRAP) {
+      if (prop.flag & PROP_THICK_WRAP) {
         return "char *";
       }
       else {
@@ -464,7 +464,7 @@ static const char *rna_type_type_name(PropertyRNA *prop)
   }
 }
 
-static const char *rna_type_type(PropertyRNA *prop)
+static const char *rna_type_type(PropertyRNA &prop)
 {
   const char *type;
 
@@ -477,7 +477,7 @@ static const char *rna_type_type(PropertyRNA *prop)
   return "PointerRNA";
 }
 
-static const char *rna_parameter_type_name(PropertyRNA *parm)
+static const char *rna_parameter_type_name(PropertyRNA &parm)
 {
   const char *type;
 
@@ -487,14 +487,14 @@ static const char *rna_parameter_type_name(PropertyRNA *parm)
     return type;
   }
 
-  switch (parm->type) {
+  switch (parm.type) {
     case PROP_POINTER: {
-      PointerPropertyRNA *pparm = reinterpret_cast<PointerPropertyRNA *>(parm);
+      const PointerPropertyRNA &pparm = reinterpret_cast<PointerPropertyRNA &>(parm);
 
-      if (parm->flag_parameter & PARM_RNAPTR) {
+      if (parm.flag_parameter & PARM_RNAPTR) {
         return "PointerRNA";
       }
-      return rna_find_dna_type(reinterpret_cast<const char *>(pparm->pointer_type));
+      return rna_find_dna_type(reinterpret_cast<const char *>(pparm.pointer_type));
     }
     case PROP_COLLECTION: {
       return "CollectionVector";
@@ -504,15 +504,15 @@ static const char *rna_parameter_type_name(PropertyRNA *parm)
   }
 }
 
-static int rna_enum_bitmask(PropertyRNA *prop)
+static int rna_enum_bitmask(PropertyRNA &prop)
 {
-  EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
+  const EnumPropertyRNA &eprop = reinterpret_cast<EnumPropertyRNA &>(prop);
   int a, mask = 0;
 
-  if (eprop->item) {
-    for (a = 0; a < eprop->totitem; a++) {
-      if (eprop->item[a].identifier[0]) {
-        mask |= eprop->item[a].value;
+  if (eprop.item) {
+    for (a = 0; a < eprop.totitem; a++) {
+      if (eprop.item[a].identifier[0]) {
+        mask |= eprop.item[a].value;
       }
     }
   }
@@ -520,15 +520,15 @@ static int rna_enum_bitmask(PropertyRNA *prop)
   return mask;
 }
 
-static bool rna_parameter_is_const(const PropertyDefRNA *dparm)
+static bool rna_parameter_is_const(const PropertyDefRNA &dparm)
 {
-  return (dparm->prop->arraydimension) && ((dparm->prop->flag_parameter & PARM_OUTPUT) == 0);
+  return (dparm.prop->arraydimension) && ((dparm.prop->flag_parameter & PARM_OUTPUT) == 0);
 }
 
-static bool rna_color_quantize(PropertyRNA *prop, PropertyDefRNA *dp)
+static bool rna_color_quantize(const PropertyRNA &prop, const PropertyDefRNA &dp)
 {
-  return ((prop->type == PROP_FLOAT) && ELEM(prop->subtype, PROP_COLOR, PROP_COLOR_GAMMA) &&
-          !is_dnatype_float_compat(dp->dnatype));
+  return ((prop.type == PROP_FLOAT) && ELEM(prop.subtype, PROP_COLOR, PROP_COLOR_GAMMA) &&
+          !is_dnatype_float_compat(dp.dnatype));
 }
 
 /**
@@ -611,63 +611,64 @@ static void rna_int_print(FILE *f, int64_t num)
   }
 }
 
-static char *rna_def_property_get_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA *dp, const char *manualfunc)
+static char *rna_def_property_get_func(FILE *f,
+                                       const StructRNA *srna,
+                                       PropertyRNA &prop,
+                                       const PropertyDefRNA &dp,
+                                       const char *manualfunc)
 {
   char *func;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
   if (!manualfunc) {
-    if (dp->dnastructname.is_empty() || dp->dnaname.is_empty()) {
-      CLOG_ERROR(&LOG,
-                 "%s.%s has no valid dna info.",
-                 srna->identifier.c_str(),
-                 prop->identifier.c_str());
+    if (dp.dnastructname.is_empty() || dp.dnaname.is_empty()) {
+      CLOG_ERROR(
+          &LOG, "%s.%s has no valid dna info.", srna->identifier.c_str(), prop.identifier.c_str());
       DefRNA.error = true;
       return nullptr;
     }
 
     /* Type check. */
-    if (!dp->dnatype.is_empty()) {
+    if (!dp.dnatype.is_empty()) {
 
-      if (prop->type == PROP_FLOAT) {
-        if (!is_dnatype_float_compat(dp->dnatype)) {
+      if (prop.type == PROP_FLOAT) {
+        if (!is_dnatype_float_compat(dp.dnatype)) {
           /* Colors are an exception. these get translated. */
-          if (prop->subtype != PROP_COLOR_GAMMA) {
+          if (prop.subtype != PROP_COLOR_GAMMA) {
             CLOG_ERROR(&LOG,
                        "%s.%s is a '%s' but wrapped as type '%s'.",
                        srna->identifier.c_str(),
-                       prop->identifier.c_str(),
-                       dp->dnatype.c_str(),
-                       RNA_property_typename(prop->type));
+                       prop.identifier.c_str(),
+                       dp.dnatype.c_str(),
+                       RNA_property_typename(prop.type));
             DefRNA.error = true;
             return nullptr;
           }
         }
       }
-      else if (prop->type == PROP_BOOLEAN) {
-        if (!is_dnatype_boolean_compat(dp->dnatype)) {
+      else if (prop.type == PROP_BOOLEAN) {
+        if (!is_dnatype_boolean_compat(dp.dnatype)) {
           CLOG_ERROR(&LOG,
                      "%s.%s is a '%s' but wrapped as type '%s'.",
                      srna->identifier.c_str(),
-                     prop->identifier.c_str(),
-                     dp->dnatype.c_str(),
-                     RNA_property_typename(prop->type));
+                     prop.identifier.c_str(),
+                     dp.dnatype.c_str(),
+                     RNA_property_typename(prop.type));
           DefRNA.error = true;
           return nullptr;
         }
       }
-      else if (ELEM(prop->type, PROP_INT, PROP_ENUM)) {
-        if (!is_dnatype_int_compat(dp->dnatype)) {
+      else if (ELEM(prop.type, PROP_INT, PROP_ENUM)) {
+        if (!is_dnatype_int_compat(dp.dnatype)) {
           CLOG_ERROR(&LOG,
                      "%s.%s is a '%s' but wrapped as type '%s'.",
                      srna->identifier.c_str(),
-                     prop->identifier.c_str(),
-                     dp->dnatype.c_str(),
-                     RNA_property_typename(prop->type));
+                     prop.identifier.c_str(),
+                     dp.dnatype.c_str(),
+                     RNA_property_typename(prop.type));
           DefRNA.error = true;
           return nullptr;
         }
@@ -675,38 +676,37 @@ static char *rna_def_property_get_func(
     }
 
     /* Check log scale sliders for negative range. */
-    if (prop->type == PROP_FLOAT) {
-      FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop);
+    if (prop.type == PROP_FLOAT) {
+      const FloatPropertyRNA &fprop = reinterpret_cast<FloatPropertyRNA &>(prop);
       /* NOTE: ButtonType::NumSlider can't have a softmin of zero. */
-      if ((fprop->ui_scale_type == PROP_SCALE_LOG) && (fprop->hardmin < 0 || fprop->softmin < 0)) {
+      if ((fprop.ui_scale_type == PROP_SCALE_LOG) && (fprop.hardmin < 0 || fprop.softmin < 0)) {
         CLOG_ERROR(&LOG,
                    "\"%s.%s\", range for log scale < 0.",
                    srna->identifier.c_str(),
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
         return nullptr;
       }
     }
-    if (prop->type == PROP_INT) {
-      IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop);
+    if (prop.type == PROP_INT) {
+      const IntPropertyRNA &iprop = reinterpret_cast<IntPropertyRNA &>(prop);
       /* Only ButtonType::NumSlider is implemented and that one can't have a softmin of zero. */
-      if ((iprop->ui_scale_type == PROP_SCALE_LOG) && (iprop->hardmin <= 0 || iprop->softmin <= 0))
-      {
+      if ((iprop.ui_scale_type == PROP_SCALE_LOG) && (iprop.hardmin <= 0 || iprop.softmin <= 0)) {
         CLOG_ERROR(&LOG,
                    "\"%s.%s\", range for log scale <= 0.",
                    srna->identifier.c_str(),
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
         return nullptr;
       }
     }
   }
 
-  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop->identifier), "get");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "get");
 
-  switch (prop->type) {
+  switch (prop.type) {
     case PROP_STRING: {
-      StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop);
+      const StringPropertyRNA &sprop = reinterpret_cast<StringPropertyRNA &>(prop);
       UNUSED_VARS_NDEBUG(sprop);
       fprintf(f, "void %s(PointerRNA *ptr, char *value)\n", func);
       fprintf(f, "{\n");
@@ -717,33 +717,33 @@ static char *rna_def_property_get_func(
       else {
         rna_print_data_get(f, dp);
 
-        if (dp->dnapointerlevel == 1) {
+        if (dp.dnapointerlevel == 1) {
           /* Handle allocated char pointer properties. */
-          fprintf(f, "    if (data->%s == nullptr) {\n", dp->dnaname.c_str());
+          fprintf(f, "    if (data->%s == nullptr) {\n", dp.dnaname.c_str());
           fprintf(f, "        *value = '\\0';\n");
           fprintf(f, "        return;\n");
           fprintf(f, "    }\n");
-          fprintf(f, "    strcpy(value, data->%s);\n", dp->dnaname.c_str());
+          fprintf(f, "    strcpy(value, data->%s);\n", dp.dnaname.c_str());
         }
         else {
           /* Handle char array properties. */
 
 #ifndef NDEBUG /* Assert lengths never exceed their maximum expected value. */
-          if (sprop->maxlength) {
+          if (sprop.maxlength) {
             fprintf(f,
                     "    BLI_assert(strlen(data->%s) < %d);\n",
-                    dp->dnaname.c_str(),
-                    sprop->maxlength);
+                    dp.dnaname.c_str(),
+                    sprop.maxlength);
           }
           else {
             fprintf(f,
                     "    BLI_assert(strlen(data->%s) < sizeof(data->%s));\n",
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
           }
 #endif
 
-          fprintf(f, "    strcpy(value, data->%s);\n", dp->dnaname.c_str());
+          fprintf(f, "    strcpy(value, data->%s);\n", dp.dnaname.c_str());
         }
       }
       fprintf(f, "}\n\n");
@@ -757,26 +757,26 @@ static char *rna_def_property_get_func(
         fprintf(f, "    return fn(ptr);\n");
       }
       else {
-        PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
+        const PointerPropertyRNA &pprop = reinterpret_cast<PointerPropertyRNA &>(prop);
         rna_print_data_get(f, dp);
-        if (dp->dnapointerlevel == 0) {
+        if (dp.dnapointerlevel == 0) {
           fprintf(f,
                   "    return RNA_pointer_create_with_parent(*ptr, RNA_%s, &data->%s);\n",
-                  reinterpret_cast<const char *>(pprop->pointer_type),
-                  dp->dnaname.c_str());
+                  reinterpret_cast<const char *>(pprop.pointer_type),
+                  dp.dnaname.c_str());
         }
         else {
           fprintf(f,
                   "    return RNA_pointer_create_with_parent(*ptr, RNA_%s, data->%s);\n",
-                  reinterpret_cast<const char *>(pprop->pointer_type),
-                  dp->dnaname.c_str());
+                  reinterpret_cast<const char *>(pprop.pointer_type),
+                  dp.dnaname.c_str());
         }
       }
       fprintf(f, "}\n\n");
       break;
     }
     case PROP_COLLECTION: {
-      CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
+      const CollectionPropertyRNA &cprop = reinterpret_cast<CollectionPropertyRNA &>(prop);
 
       fprintf(f, "static PointerRNA %s(CollectionPropertyIterator *iter)\n", func);
       fprintf(f, "{\n");
@@ -788,8 +788,8 @@ static char *rna_def_property_get_func(
         {
           fprintf(f,
                   "    return RNA_pointer_create_with_parent(iter->parent, RNA_%s, %s(iter));\n",
-                  (cprop->item_type) ? reinterpret_cast<const char *>(cprop->item_type) :
-                                       "UnknownType",
+                  (cprop.item_type) ? reinterpret_cast<const char *>(cprop.item_type) :
+                                      "UnknownType",
                   manualfunc);
         }
         else {
@@ -801,8 +801,8 @@ static char *rna_def_property_get_func(
       break;
     }
     default:
-      if (prop->arraydimension) {
-        if (prop->flag & PROP_DYNAMIC) {
+      if (prop.arraydimension) {
+        if (prop.flag & PROP_DYNAMIC) {
           fprintf(f, "void %s(PointerRNA *ptr, %s values[])\n", func, rna_type_type(prop));
         }
         else {
@@ -810,21 +810,21 @@ static char *rna_def_property_get_func(
                   "void %s(PointerRNA *ptr, %s values[%u])\n",
                   func,
                   rna_type_type(prop),
-                  prop->totarraylength);
+                  prop.totarraylength);
         }
         fprintf(f, "{\n");
 
         if (manualfunc) {
           /* Assign `fn` to ensure function signatures match. */
-          if (prop->type == PROP_BOOLEAN) {
+          if (prop.type == PROP_BOOLEAN) {
             fprintf(f, "    PropBooleanArrayGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
-          else if (prop->type == PROP_INT) {
+          else if (prop.type == PROP_INT) {
             fprintf(f, "    PropIntArrayGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
-          else if (prop->type == PROP_FLOAT) {
+          else if (prop.type == PROP_FLOAT) {
             fprintf(f, "    PropFloatArrayGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
@@ -837,64 +837,64 @@ static char *rna_def_property_get_func(
           rna_print_data_get(f, dp);
           fprintf(f, "    uint64_t i;\n");
 
-          if (prop->flag & PROP_DYNAMIC) {
-            char *lenfunc = rna_alloc_function_name(
-                srna->identifier.c_str(), rna_safe_id(prop->identifier), "get_length");
+          if (prop.flag & PROP_DYNAMIC) {
+            const char *lenfunc = rna_alloc_function_name(
+                srna->identifier.c_str(), rna_safe_id(prop.identifier), "get_length");
             fprintf(f, "    unsigned int arraylen[RNA_MAX_ARRAY_DIMENSION];\n");
             fprintf(f, "    unsigned int len = %s(ptr, arraylen);\n\n", lenfunc);
             fprintf(f, "    for (i = 0; i < len; i++) {\n");
             MEM_delete(lenfunc);
           }
           else {
-            fprintf(f, "    for (i = 0; i < %u; i++) {\n", prop->totarraylength);
+            fprintf(f, "    for (i = 0; i < %u; i++) {\n", prop.totarraylength);
           }
 
-          if (dp->dnaarraylength == 1) {
-            if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+          if (dp.dnaarraylength == 1) {
+            if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
               fprintf(f,
                       "        values[i] = %s((uint64_t(data->%s) & (uint64_t(",
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, ") << i)) != 0);\n");
             }
             else {
               fprintf(f,
                       "        values[i] = (%s)%s((&data->%s)[i]);\n",
                       rna_type_type(prop),
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str());
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str());
             }
           }
           else {
-            if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+            if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
               fprintf(f,
                       "        values[i] = %s((uint64_t(data->%s[i]) & ",
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, ") != 0);\n");
             }
             else if (rna_color_quantize(prop, dp)) {
               fprintf(f,
                       "        values[i] = (%s)(data->%s[i] * (1.0f / 255.0f));\n",
                       rna_type_type(prop),
-                      dp->dnaname.c_str());
+                      dp.dnaname.c_str());
             }
-            else if (!dp->dnatype.is_empty()) {
+            else if (!dp.dnatype.is_empty()) {
               fprintf(f,
                       "        values[i] = (%s)%s(((%s *)data->%s)[i]);\n",
                       rna_type_type(prop),
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnatype.c_str(),
-                      dp->dnaname.c_str());
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnatype.c_str(),
+                      dp.dnaname.c_str());
             }
             else {
               fprintf(f,
                       "        values[i] = (%s)%s((data->%s)[i]);\n",
                       rna_type_type(prop),
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str());
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str());
             }
           }
           fprintf(f, "    }\n");
@@ -907,19 +907,19 @@ static char *rna_def_property_get_func(
 
         if (manualfunc) {
           /* Assign `fn` to ensure function signatures match. */
-          if (prop->type == PROP_BOOLEAN) {
+          if (prop.type == PROP_BOOLEAN) {
             fprintf(f, "    PropBooleanGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    return fn(ptr);\n");
           }
-          else if (prop->type == PROP_INT) {
+          else if (prop.type == PROP_INT) {
             fprintf(f, "    PropIntGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    return fn(ptr);\n");
           }
-          else if (prop->type == PROP_FLOAT) {
+          else if (prop.type == PROP_FLOAT) {
             fprintf(f, "    PropFloatGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    return fn(ptr);\n");
           }
-          else if (prop->type == PROP_ENUM) {
+          else if (prop.type == PROP_ENUM) {
             fprintf(f, "    PropEnumGetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    return fn(ptr);\n");
           }
@@ -930,16 +930,16 @@ static char *rna_def_property_get_func(
         }
         else {
           rna_print_data_get(f, dp);
-          if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+          if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
             fprintf(f,
                     "    return %s((uint64_t(data->%s) & ",
-                    (dp->booleannegative) ? "!" : "",
-                    dp->dnaname.c_str());
-            rna_int_print(f, dp->booleanbit);
+                    (dp.booleannegative) ? "!" : "",
+                    dp.dnaname.c_str());
+            rna_int_print(f, dp.booleanbit);
             fprintf(f, ") != 0);\n");
           }
-          else if (prop->type == PROP_ENUM && dp->enumbitflags) {
-            fprintf(f, "    return (uint64_t(data->%s) & ", dp->dnaname.c_str());
+          else if (prop.type == PROP_ENUM && dp.enumbitflags) {
+            fprintf(f, "    return (uint64_t(data->%s) & ", dp.dnaname.c_str());
             rna_int_print(f, rna_enum_bitmask(prop));
             fprintf(f, ");\n");
           }
@@ -947,8 +947,8 @@ static char *rna_def_property_get_func(
             fprintf(f,
                     "    return (%s)%s(data->%s);\n",
                     rna_type_type(prop),
-                    (dp->booleannegative) ? "!" : "",
-                    dp->dnaname.c_str());
+                    (dp.booleannegative) ? "!" : "",
+                    dp.dnaname.c_str());
           }
         }
 
@@ -961,28 +961,28 @@ static char *rna_def_property_get_func(
 }
 
 /* defined min/max variables to be used by rna_clamp_value() */
-static void rna_clamp_value_range(FILE *f, PropertyRNA *prop)
+static void rna_clamp_value_range(FILE *f, PropertyRNA &prop)
 {
-  if (prop->type == PROP_FLOAT) {
-    FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop);
-    if (fprop->range) {
+  if (prop.type == PROP_FLOAT) {
+    const FloatPropertyRNA &fprop = reinterpret_cast<FloatPropertyRNA &>(prop);
+    if (fprop.range) {
       fprintf(f,
               "    float prop_clamp_min = -FLT_MAX, prop_clamp_max = FLT_MAX, prop_soft_min, "
               "prop_soft_max;\n");
       fprintf(f,
               "    %s(ptr, &prop_clamp_min, &prop_clamp_max, &prop_soft_min, &prop_soft_max);\n",
-              rna_function_string(fprop->range));
+              rna_function_string(fprop.range));
     }
   }
-  else if (prop->type == PROP_INT) {
-    IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop);
-    if (iprop->range) {
+  else if (prop.type == PROP_INT) {
+    const IntPropertyRNA &iprop = reinterpret_cast<IntPropertyRNA &>(prop);
+    if (iprop.range) {
       fprintf(f,
               "    int prop_clamp_min = INT_MIN, prop_clamp_max = INT_MAX, prop_soft_min, "
               "prop_soft_max;\n");
       fprintf(f,
               "    %s(ptr, &prop_clamp_min, &prop_clamp_max, &prop_soft_min, &prop_soft_max);\n",
-              rna_function_string(iprop->range));
+              rna_function_string(iprop.range));
     }
   }
 }
@@ -1008,47 +1008,47 @@ static void rna_clamp_value_range_check(FILE *f,
 }
 #endif /* USE_RNA_RANGE_CHECK */
 
-static void rna_clamp_value(FILE *f, PropertyRNA *prop, int array)
+static void rna_clamp_value(FILE *f, PropertyRNA &prop, int array)
 {
-  if (prop->type == PROP_INT) {
-    IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop);
+  if (prop.type == PROP_INT) {
+    const IntPropertyRNA &iprop = reinterpret_cast<IntPropertyRNA &>(prop);
 
-    if (iprop->hardmin != INT_MIN || iprop->hardmax != INT_MAX || iprop->range) {
+    if (iprop.hardmin != INT_MIN || iprop.hardmax != INT_MAX || iprop.range) {
       if (array) {
         fprintf(f, "std::clamp(values[i], ");
       }
       else {
         fprintf(f, "std::clamp(value, ");
       }
-      if (iprop->range) {
+      if (iprop.range) {
         fprintf(f, "prop_clamp_min, prop_clamp_max);\n");
       }
       else {
-        rna_int_print(f, iprop->hardmin);
+        rna_int_print(f, iprop.hardmin);
         fprintf(f, ", ");
-        rna_int_print(f, iprop->hardmax);
+        rna_int_print(f, iprop.hardmax);
         fprintf(f, ");\n");
       }
       return;
     }
   }
-  else if (prop->type == PROP_FLOAT) {
-    FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop);
+  else if (prop.type == PROP_FLOAT) {
+    const FloatPropertyRNA &fprop = reinterpret_cast<FloatPropertyRNA &>(prop);
 
-    if (fprop->hardmin != -FLT_MAX || fprop->hardmax != FLT_MAX || fprop->range) {
+    if (fprop.hardmin != -FLT_MAX || fprop.hardmax != FLT_MAX || fprop.range) {
       if (array) {
         fprintf(f, "std::clamp(values[i], ");
       }
       else {
         fprintf(f, "std::clamp(value, ");
       }
-      if (fprop->range) {
+      if (fprop.range) {
         fprintf(f, "prop_clamp_min, prop_clamp_max);\n");
       }
       else {
-        rna_float_print(f, fprop->hardmin);
+        rna_float_print(f, fprop.hardmin);
         fprintf(f, ", ");
-        rna_float_print(f, fprop->hardmax);
+        rna_float_print(f, fprop.hardmax);
         fprintf(f, ");\n");
       }
       return;
@@ -1063,20 +1063,22 @@ static void rna_clamp_value(FILE *f, PropertyRNA *prop, int array)
   }
 }
 
-static char *rna_def_property_search_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA * /*dp*/, const char *manualfunc)
+static char *rna_def_property_search_func(FILE *f,
+                                          const StructRNA *srna,
+                                          const PropertyRNA &prop,
+                                          const PropertyDefRNA & /*dp*/,
+                                          const char *manualfunc)
 {
   char *func;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
   if (!manualfunc) {
     return nullptr;
   }
 
-  func = rna_alloc_function_name(
-      srna->identifier.c_str(), rna_safe_id(prop->identifier), "search");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "search");
 
   fprintf(f,
           "void %s("
@@ -1094,35 +1096,35 @@ static char *rna_def_property_search_func(
 }
 
 static char *rna_def_property_set_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA *dp, const char *manualfunc)
+    FILE *f, const StructRNA *srna, PropertyRNA &prop, PropertyDefRNA &dp, const char *manualfunc)
 {
   char *func;
 
-  if (!(prop->flag & PROP_EDITABLE)) {
+  if (!(prop.flag & PROP_EDITABLE)) {
     return nullptr;
   }
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
   if (!manualfunc) {
-    if (dp->dnastructname.is_empty() || dp->dnaname.is_empty()) {
-      if (prop->flag & PROP_EDITABLE) {
+    if (dp.dnastructname.is_empty() || dp.dnaname.is_empty()) {
+      if (prop.flag & PROP_EDITABLE) {
         CLOG_ERROR(&LOG,
                    "%s.%s has no valid dna info.",
                    srna->identifier.c_str(),
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
       }
       return nullptr;
     }
   }
 
-  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop->identifier), "set");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "set");
 
-  switch (prop->type) {
+  switch (prop.type) {
     case PROP_STRING: {
-      StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop);
+      const StringPropertyRNA &sprop = reinterpret_cast<StringPropertyRNA &>(prop);
       fprintf(f, "void %s(PointerRNA *ptr, const char *value)\n", func);
       fprintf(f, "{\n");
       if (manualfunc) {
@@ -1130,22 +1132,22 @@ static char *rna_def_property_set_func(
         fprintf(f, "    fn(ptr, value);\n");
       }
       else {
-        const PropertySubType subtype = prop->subtype;
+        const PropertySubType subtype = prop.subtype;
         rna_print_data_get(f, dp);
 
-        if (dp->dnapointerlevel == 1) {
+        if (dp.dnapointerlevel == 1) {
           /* Handle allocated char pointer properties. */
           fprintf(f,
                   "    if (data->%s != nullptr) { MEM_delete(data->%s); }\n",
-                  dp->dnaname.c_str(),
-                  dp->dnaname.c_str());
+                  dp.dnaname.c_str(),
+                  dp.dnaname.c_str());
           fprintf(f, "    const size_t length = strlen(value);\n");
           fprintf(f, "    if (length > 0) {\n");
           fprintf(f,
                   "        data->%s = MEM_new_array_uninitialized<char>(length + 1, __func__);\n",
-                  dp->dnaname.c_str());
-          fprintf(f, "        memcpy(data->%s, value, length + 1);\n", dp->dnaname.c_str());
-          fprintf(f, "    } else { data->%s = nullptr; }\n", dp->dnaname.c_str());
+                  dp.dnaname.c_str());
+          fprintf(f, "        memcpy(data->%s, value, length + 1);\n", dp.dnaname.c_str());
+          fprintf(f, "    } else { data->%s = nullptr; }\n", dp.dnaname.c_str());
         }
         else {
           const char *string_copy_func =
@@ -1153,19 +1155,19 @@ static char *rna_def_property_set_func(
                   "BLI_strncpy" :
                   "BLI_strncpy_utf8";
           /* Handle char array properties. */
-          if (sprop->maxlength) {
+          if (sprop.maxlength) {
             fprintf(f,
                     "    %s(data->%s, value, %d);\n",
                     string_copy_func,
-                    dp->dnaname.c_str(),
-                    sprop->maxlength);
+                    dp.dnaname.c_str(),
+                    sprop.maxlength);
           }
           else {
             fprintf(f,
                     "    %s(data->%s, value, sizeof(data->%s));\n",
                     string_copy_func,
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
           }
         }
       }
@@ -1182,12 +1184,13 @@ static char *rna_def_property_set_func(
       else {
         rna_print_data_get(f, dp);
 
-        PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(dp->prop);
-        StructRNA *type = (pprop->pointer_type) ? rna_find_struct(reinterpret_cast<const char *>(
-                                                      pprop->pointer_type)) :
-                                                  nullptr;
+        const PointerPropertyRNA &pprop = *reinterpret_cast<PointerPropertyRNA *>(dp.prop);
+        const StructRNA *type = (pprop.pointer_type) ?
+                                    rna_find_struct(
+                                        reinterpret_cast<const char *>(pprop.pointer_type)) :
+                                    nullptr;
 
-        if (prop->flag & PROP_ID_SELF_CHECK) {
+        if (prop.flag & PROP_ID_SELF_CHECK) {
           /* No pointers to self allowed. */
           rna_print_id_get(f, dp);
           fprintf(f, "    if (id == value.data) {\n");
@@ -1204,10 +1207,10 @@ static char *rna_def_property_set_func(
           fprintf(f, "    }\n");
         }
 
-        if (prop->flag & PROP_ID_REFCOUNT) {
+        if (prop.flag & PROP_ID_REFCOUNT) {
           /* Perform reference counting. */
-          fprintf(f, "\n    if (data->%s) {\n", dp->dnaname.c_str());
-          fprintf(f, "        id_us_min((ID *)data->%s);\n", dp->dnaname.c_str());
+          fprintf(f, "\n    if (data->%s) {\n", dp.dnaname.c_str());
+          fprintf(f, "        id_us_min((ID *)data->%s);\n", dp.dnaname.c_str());
           fprintf(f, "    }\n");
           fprintf(f, "    if (value) {\n");
           fprintf(f, "        id_us_plus((ID *)value.data);\n");
@@ -1220,14 +1223,14 @@ static char *rna_def_property_set_func(
           fprintf(f, "    }\n");
         }
 
-        fprintf(f, "    *(void **)&data->%s = value.data;\n", dp->dnaname.c_str());
+        fprintf(f, "    *(void **)&data->%s = value.data;\n", dp.dnaname.c_str());
       }
       fprintf(f, "}\n\n");
       break;
     }
     default:
-      if (prop->arraydimension) {
-        if (prop->flag & PROP_DYNAMIC) {
+      if (prop.arraydimension) {
+        if (prop.flag & PROP_DYNAMIC) {
           fprintf(f, "void %s(PointerRNA *ptr, const %s values[])\n", func, rna_type_type(prop));
         }
         else {
@@ -1235,21 +1238,21 @@ static char *rna_def_property_set_func(
                   "void %s(PointerRNA *ptr, const %s values[%u])\n",
                   func,
                   rna_type_type(prop),
-                  prop->totarraylength);
+                  prop.totarraylength);
         }
         fprintf(f, "{\n");
 
         if (manualfunc) {
           /* Assign `fn` to ensure function signatures match. */
-          if (prop->type == PROP_BOOLEAN) {
+          if (prop.type == PROP_BOOLEAN) {
             fprintf(f, "    PropBooleanArraySetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
-          else if (prop->type == PROP_INT) {
+          else if (prop.type == PROP_INT) {
             fprintf(f, "    PropIntArraySetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
-          else if (prop->type == PROP_FLOAT) {
+          else if (prop.type == PROP_FLOAT) {
             fprintf(f, "    PropFloatArraySetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, values);\n");
           }
@@ -1262,9 +1265,9 @@ static char *rna_def_property_set_func(
           rna_print_data_get(f, dp);
           fprintf(f, "    uint64_t i;\n");
 
-          if (prop->flag & PROP_DYNAMIC) {
-            char *lenfunc = rna_alloc_function_name(
-                srna->identifier.c_str(), rna_safe_id(prop->identifier), "set_length");
+          if (prop.flag & PROP_DYNAMIC) {
+            const char *lenfunc = rna_alloc_function_name(
+                srna->identifier.c_str(), rna_safe_id(prop.identifier), "set_length");
             fprintf(f, "    unsigned int arraylen[RNA_MAX_ARRAY_DIMENSION];\n");
             fprintf(f, "    unsigned int len = %s(ptr, arraylen);\n\n", lenfunc);
             rna_clamp_value_range(f, prop);
@@ -1273,81 +1276,81 @@ static char *rna_def_property_set_func(
           }
           else {
             rna_clamp_value_range(f, prop);
-            fprintf(f, "    for (i = 0; i < %u; i++) {\n", prop->totarraylength);
+            fprintf(f, "    for (i = 0; i < %u; i++) {\n", prop.totarraylength);
           }
 
-          if (dp->dnaarraylength == 1) {
-            if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+          if (dp.dnaarraylength == 1) {
+            if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
               /* Cast to avoid issues when the field is an enum type. */
               fprintf(f,
                       "        if (%svalues[i]) { data->%s = "
                       "std::remove_reference_t<decltype(data->%s)>"
                       "(uint64_t(data->%s) | (uint64_t(",
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, ") << i)); }\n");
               fprintf(f,
                       "        else { data->%s = "
                       "std::remove_reference_t<decltype(data->%s)>"
                       "(uint64_t(data->%s) & ~(uint64_t(",
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, ") << i)); }\n");
             }
             else {
               fprintf(f,
                       "        (&data->%s)[i] = %s",
-                      dp->dnaname.c_str(),
-                      (dp->booleannegative) ? "!" : "");
+                      dp.dnaname.c_str(),
+                      (dp.booleannegative) ? "!" : "");
               rna_clamp_value(f, prop, 1);
             }
           }
           else {
-            if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+            if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
               /* Cast to avoid issues when the field is an enum type. */
               fprintf(f,
                       "        if (%svalues[i]) { data->%s[i] = "
                       "std::remove_reference_t<decltype(data->%s[i])>"
                       "(uint64_t(data->%s[i]) | ",
-                      (dp->booleannegative) ? "!" : "",
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      (dp.booleannegative) ? "!" : "",
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, "); }\n");
               fprintf(f,
                       "        else { data->%s[i] = "
                       "std::remove_reference_t<decltype(data->%s[i])>"
                       "(uint64_t(data->%s[i]) & ~uint64_t(",
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str(),
-                      dp->dnaname.c_str());
-              rna_int_print(f, dp->booleanbit);
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str(),
+                      dp.dnaname.c_str());
+              rna_int_print(f, dp.booleanbit);
               fprintf(f, ")); }\n");
             }
             else if (rna_color_quantize(prop, dp)) {
               fprintf(f,
                       "        data->%s[i] = unit_float_to_uchar_clamp(values[i]);\n",
-                      dp->dnaname.c_str());
+                      dp.dnaname.c_str());
             }
             else {
-              if (!dp->dnatype.is_empty()) {
+              if (!dp.dnatype.is_empty()) {
                 fprintf(f,
                         "        ((%s *)data->%s)[i] = %s",
-                        dp->dnatype.c_str(),
-                        dp->dnaname.c_str(),
-                        (dp->booleannegative) ? "!" : "");
+                        dp.dnatype.c_str(),
+                        dp.dnaname.c_str(),
+                        (dp.booleannegative) ? "!" : "");
               }
               else {
                 fprintf(f,
                         "        (data->%s)[i] = %s",
-                        dp->dnaname.c_str(),
-                        (dp->booleannegative) ? "!" : "");
+                        dp.dnaname.c_str(),
+                        (dp.booleannegative) ? "!" : "");
               }
               rna_clamp_value(f, prop, 1);
             }
@@ -1356,12 +1359,12 @@ static char *rna_def_property_set_func(
         }
 
 #ifdef USE_RNA_RANGE_CHECK
-        if (!dp->dnaname.is_empty() && manualfunc == nullptr) {
-          if (dp->dnaarraylength == 1) {
-            rna_clamp_value_range_check(f, prop, "data->", dp->dnaname.c_str());
+        if (!dp.dnaname.is_empty() && manualfunc == nullptr) {
+          if (dp.dnaarraylength == 1) {
+            rna_clamp_value_range_check(f, &prop, "data->", dp.dnaname.c_str());
           }
           else {
-            rna_clamp_value_range_check(f, prop, "*data->", dp->dnaname.c_str());
+            rna_clamp_value_range_check(f, &prop, "*data->", dp.dnaname.c_str());
           }
         }
 #endif
@@ -1374,19 +1377,19 @@ static char *rna_def_property_set_func(
 
         if (manualfunc) {
           /* Assign `fn` to ensure function signatures match. */
-          if (prop->type == PROP_BOOLEAN) {
+          if (prop.type == PROP_BOOLEAN) {
             fprintf(f, "    PropBooleanSetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, value);\n");
           }
-          else if (prop->type == PROP_INT) {
+          else if (prop.type == PROP_INT) {
             fprintf(f, "    PropIntSetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, value);\n");
           }
-          else if (prop->type == PROP_FLOAT) {
+          else if (prop.type == PROP_FLOAT) {
             fprintf(f, "    PropFloatSetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, value);\n");
           }
-          else if (prop->type == PROP_ENUM) {
+          else if (prop.type == PROP_ENUM) {
             fprintf(f, "    PropEnumSetFunc fn = %s;\n", manualfunc);
             fprintf(f, "    fn(ptr, value);\n");
           }
@@ -1397,44 +1400,44 @@ static char *rna_def_property_set_func(
         }
         else {
           rna_print_data_get(f, dp);
-          if (prop->type == PROP_BOOLEAN && dp->booleanbit) {
+          if (prop.type == PROP_BOOLEAN && dp.booleanbit) {
             /* Cast to avoid issues when the field is an enum type. */
             fprintf(f,
                     "    if (%svalue) { data->%s = "
                     "std::remove_reference_t<decltype(data->%s)>"
                     "(uint64_t(data->%s) | ",
-                    (dp->booleannegative) ? "!" : "",
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
-            rna_int_print(f, dp->booleanbit);
+                    (dp.booleannegative) ? "!" : "",
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
+            rna_int_print(f, dp.booleanbit);
             fprintf(f, "); }\n");
             fprintf(f,
                     "    else { data->%s = "
                     "std::remove_reference_t<decltype(data->%s)>"
                     "(uint64_t(data->%s) & ~uint64_t(",
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
-            rna_int_print(f, dp->booleanbit);
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
+            rna_int_print(f, dp.booleanbit);
             fprintf(f, ")); }\n");
           }
-          else if (prop->type == PROP_ENUM && dp->enumbitflags) {
+          else if (prop.type == PROP_ENUM && dp.enumbitflags) {
             /* Cast to avoid issues when the field is an enum type. */
             fprintf(f,
                     "    data->%s = std::remove_reference_t<decltype(data->%s)>"
                     "(uint64_t(data->%s) & ~uint64_t(",
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
             rna_int_print(f, rna_enum_bitmask(prop));
             fprintf(f, "));\n");
             fprintf(f,
                     "    data->%s = std::remove_reference_t<decltype(data->%s)>"
                     "(uint64_t(data->%s) | uint64_t(value));\n",
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str(),
-                    dp->dnaname.c_str());
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str(),
+                    dp.dnaname.c_str());
           }
           else {
             /* Cast to avoid issues when the field is an enum type.
@@ -1444,16 +1447,16 @@ static char *rna_def_property_set_func(
             rna_clamp_value_range(f, prop);
             fprintf(f,
                     "    data->%s = %s(std::remove_reference_t<decltype(data->%s)>)",
-                    dp->dnaname.c_str(),
-                    (dp->booleannegative) ? "!" : "",
-                    dp->dnaname.c_str());
+                    dp.dnaname.c_str(),
+                    (dp.booleannegative) ? "!" : "",
+                    dp.dnaname.c_str());
             rna_clamp_value(f, prop, 0);
           }
         }
 
 #ifdef USE_RNA_RANGE_CHECK
-        if (!dp->dnaname.is_empty() && manualfunc == nullptr) {
-          rna_clamp_value_range_check(f, prop, "data->", dp->dnaname.c_str());
+        if (!dp.dnaname.is_empty() && manualfunc == nullptr) {
+          rna_clamp_value_range_check(f, &prop, "data->", dp.dnaname.c_str());
         }
 #endif
 
@@ -1465,29 +1468,32 @@ static char *rna_def_property_set_func(
   return func;
 }
 
-static char *rna_def_property_length_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA *dp, const char *manualfunc)
+static char *rna_def_property_length_func(FILE *f,
+                                          const StructRNA *srna,
+                                          const PropertyRNA &prop,
+                                          const PropertyDefRNA &dp,
+                                          const char *manualfunc)
 {
   char *func = nullptr;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
-  if (prop->type == PROP_STRING) {
+  if (prop.type == PROP_STRING) {
     if (!manualfunc) {
-      if (dp->dnastructname.is_empty() || dp->dnaname.is_empty()) {
+      if (dp.dnastructname.is_empty() || dp.dnaname.is_empty()) {
         CLOG_ERROR(&LOG,
                    "%s.%s has no valid dna info.",
                    srna->identifier.c_str(),
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
         return nullptr;
       }
     }
 
     func = rna_alloc_function_name(
-        srna->identifier.c_str(), rna_safe_id(prop->identifier), "length");
+        srna->identifier.c_str(), rna_safe_id(prop.identifier), "length");
 
     fprintf(f, "int %s(PointerRNA *ptr)\n", func);
     fprintf(f, "{\n");
@@ -1497,36 +1503,36 @@ static char *rna_def_property_length_func(
     }
     else {
       rna_print_data_get(f, dp);
-      if (dp->dnapointerlevel == 1) {
+      if (dp.dnapointerlevel == 1) {
         /* Handle allocated char pointer properties. */
         fprintf(f,
                 "    return (data->%s == nullptr) ? 0 : strlen(data->%s);\n",
-                dp->dnaname.c_str(),
-                dp->dnaname.c_str());
+                dp.dnaname.c_str(),
+                dp.dnaname.c_str());
       }
       else {
         /* Handle char array properties. */
-        fprintf(f, "    return strlen(data->%s);\n", dp->dnaname.c_str());
+        fprintf(f, "    return strlen(data->%s);\n", dp.dnaname.c_str());
       }
     }
     fprintf(f, "}\n\n");
   }
-  else if (prop->type == PROP_COLLECTION) {
+  else if (prop.type == PROP_COLLECTION) {
     if (!manualfunc) {
-      if (prop->type == PROP_COLLECTION &&
-          ((dp->dnalengthname.is_empty() && !dp->dnalengthfixed) || dp->dnaname.is_empty()))
+      if (prop.type == PROP_COLLECTION &&
+          ((dp.dnalengthname.is_empty() && !dp.dnalengthfixed) || dp.dnaname.is_empty()))
       {
         CLOG_ERROR(&LOG,
                    "%s.%s has no valid dna info.",
                    srna->identifier.c_str(),
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
         return nullptr;
       }
     }
 
     func = rna_alloc_function_name(
-        srna->identifier.c_str(), rna_safe_id(prop->identifier), "length");
+        srna->identifier.c_str(), rna_safe_id(prop.identifier), "length");
 
     fprintf(f, "int %s(PointerRNA *ptr)\n", func);
     fprintf(f, "{\n");
@@ -1535,22 +1541,22 @@ static char *rna_def_property_length_func(
       fprintf(f, "    return fn(ptr);\n");
     }
     else {
-      if (dp->dnaarraylength <= 1 || !dp->dnalengthname.is_empty()) {
+      if (dp.dnaarraylength <= 1 || !dp.dnalengthname.is_empty()) {
         rna_print_data_get(f, dp);
       }
 
-      if (dp->dnaarraylength > 1) {
+      if (dp.dnaarraylength > 1) {
         fprintf(f, "    return ");
       }
       else {
-        fprintf(f, "    return (data->%s == nullptr) ? 0 : ", dp->dnaname.c_str());
+        fprintf(f, "    return (data->%s == nullptr) ? 0 : ", dp.dnaname.c_str());
       }
 
-      if (!dp->dnalengthname.is_empty()) {
-        fprintf(f, "data->%s;\n", dp->dnalengthname.c_str());
+      if (!dp.dnalengthname.is_empty()) {
+        fprintf(f, "data->%s;\n", dp.dnalengthname.c_str());
       }
       else {
-        fprintf(f, "%d;\n", dp->dnalengthfixed);
+        fprintf(f, "%d;\n", dp.dnalengthfixed);
       }
     }
     fprintf(f, "}\n\n");
@@ -1559,27 +1565,28 @@ static char *rna_def_property_length_func(
   return func;
 }
 
-static char *rna_def_property_begin_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA *dp, const char *manualfunc)
+static char *rna_def_property_begin_func(FILE *f,
+                                         const StructRNA *srna,
+                                         const PropertyRNA &prop,
+                                         const PropertyDefRNA &dp,
+                                         const char *manualfunc)
 {
   char *func, *getfunc;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
   if (!manualfunc) {
-    if (dp->dnastructname.is_empty() || dp->dnaname.is_empty()) {
-      CLOG_ERROR(&LOG,
-                 "%s.%s has no valid dna info.",
-                 srna->identifier.c_str(),
-                 prop->identifier.c_str());
+    if (dp.dnastructname.is_empty() || dp.dnaname.is_empty()) {
+      CLOG_ERROR(
+          &LOG, "%s.%s has no valid dna info.", srna->identifier.c_str(), prop.identifier.c_str());
       DefRNA.error = true;
       return nullptr;
     }
   }
 
-  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop->identifier), "begin");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "begin");
 
   fprintf(f, "void %s(CollectionPropertyIterator *iter, PointerRNA *ptr)\n", func);
   fprintf(f, "{\n");
@@ -1590,29 +1597,29 @@ static char *rna_def_property_begin_func(
 
   fprintf(f, "\n    *iter = {};\n");
   fprintf(f, "    iter->parent = *ptr;\n");
-  fprintf(f, "    iter->prop = &rna_%s_%s;\n", srna->identifier.c_str(), prop->identifier.c_str());
+  fprintf(f, "    iter->prop = &rna_%s_%s;\n", srna->identifier.c_str(), prop.identifier.c_str());
 
-  if (!dp->dnalengthname.is_empty() || dp->dnalengthfixed) {
+  if (!dp.dnalengthname.is_empty() || dp.dnalengthfixed) {
     if (manualfunc) {
       fprintf(f, "\n    PropCollectionBeginFunc fn = %s;\n", manualfunc);
       fprintf(f, "    fn(iter, ptr);\n");
     }
     else {
-      if (!dp->dnalengthname.is_empty()) {
+      if (!dp.dnalengthname.is_empty()) {
         fprintf(f,
                 "\n    rna_iterator_array_begin(iter, ptr, data->%s, sizeof(data->%s[0]), "
                 "data->%s, 0, nullptr);\n",
-                dp->dnaname.c_str(),
-                dp->dnaname.c_str(),
-                dp->dnalengthname.c_str());
+                dp.dnaname.c_str(),
+                dp.dnaname.c_str(),
+                dp.dnalengthname.c_str());
       }
       else {
         fprintf(f,
                 "\n    rna_iterator_array_begin(iter, ptr, data->%s, sizeof(data->%s[0]), %d, 0, "
                 "nullptr);\n",
-                dp->dnaname.c_str(),
-                dp->dnaname.c_str(),
-                dp->dnalengthfixed);
+                dp.dnaname.c_str(),
+                dp.dnaname.c_str(),
+                dp.dnalengthfixed);
       }
     }
   }
@@ -1621,20 +1628,19 @@ static char *rna_def_property_begin_func(
       fprintf(f, "\n    PropCollectionBeginFunc fn = %s;\n", manualfunc);
       fprintf(f, "    fn(iter, ptr);\n");
     }
-    else if (dp->dnapointerlevel == 0) {
+    else if (dp.dnapointerlevel == 0) {
       fprintf(f,
               "\n    rna_iterator_listbase_begin(iter, ptr, &data->%s, nullptr);\n",
-              dp->dnaname.c_str());
+              dp.dnaname.c_str());
     }
     else {
       fprintf(f,
               "\n    rna_iterator_listbase_begin(iter, ptr, data->%s, nullptr);\n",
-              dp->dnaname.c_str());
+              dp.dnaname.c_str());
     }
   }
 
-  getfunc = rna_alloc_function_name(
-      srna->identifier.c_str(), rna_safe_id(prop->identifier), "get");
+  getfunc = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "get");
 
   fprintf(f, "\n    if (iter->valid) {\n");
   fprintf(f, "        iter->ptr = %s(iter);", getfunc);
@@ -1645,14 +1651,17 @@ static char *rna_def_property_begin_func(
   return func;
 }
 
-static char *rna_def_property_lookup_int_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, const char *manualfunc, const char *nextfunc)
+static char *rna_def_property_lookup_int_func(FILE *f,
+                                              const StructRNA *srna,
+                                              const PropertyRNA &prop,
+                                              const char *manualfunc,
+                                              const char *nextfunc)
 {
   /* note on indices, this is for external functions and ignores skipped values.
    * so the index can only be checked against the length when there is no 'skip' function. */
   char *func;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
@@ -1668,7 +1677,7 @@ static char *rna_def_property_lookup_int_func(
   }
 
   func = rna_alloc_function_name(
-      srna->identifier.c_str(), rna_safe_id(prop->identifier), "lookup_int");
+      srna->identifier.c_str(), rna_safe_id(prop.identifier), "lookup_int");
 
   fprintf(f, "bool %s(PointerRNA *ptr, int index, PointerRNA *r_ptr)\n", func);
   fprintf(f, "{\n");
@@ -1686,7 +1695,7 @@ static char *rna_def_property_lookup_int_func(
   fprintf(f,
           "    %s_%s_begin(&iter, ptr);\n\n",
           srna->identifier.c_str(),
-          rna_safe_id(prop->identifier));
+          rna_safe_id(prop.identifier));
   fprintf(f, "    if (iter.valid) {\n");
 
   if (STREQ(nextfunc, "rna_iterator_array_next")) {
@@ -1730,9 +1739,9 @@ static char *rna_def_property_lookup_int_func(
   fprintf(f,
           "        if (found) { *r_ptr = %s_%s_get(&iter); }\n",
           srna->identifier.c_str(),
-          rna_safe_id(prop->identifier));
+          rna_safe_id(prop.identifier));
   fprintf(f, "    }\n\n");
-  fprintf(f, "    %s_%s_end(&iter);\n\n", srna->identifier.c_str(), rna_safe_id(prop->identifier));
+  fprintf(f, "    %s_%s_end(&iter);\n\n", srna->identifier.c_str(), rna_safe_id(prop.identifier));
 
   fprintf(f, "    return found;\n");
 
@@ -1742,23 +1751,23 @@ static char *rna_def_property_lookup_int_func(
 }
 
 static char *rna_def_property_lookup_string_func(FILE *f,
-                                                 StructRNA *srna,
-                                                 PropertyRNA *prop,
-                                                 PropertyDefRNA *dp,
+                                                 const StructRNA *srna,
+                                                 const PropertyRNA &prop,
+                                                 const PropertyDefRNA &dp,
                                                  const char *manualfunc,
                                                  const char *item_type)
 {
   char *func;
   StructRNA *item_srna, *item_name_base;
-  PropertyRNA *item_name_prop;
+  const PropertyRNA *item_name_prop;
   const int namebuflen = 1024;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
   if (!manualfunc) {
-    if (dp->dnastructname.is_empty() || dp->dnaname.is_empty()) {
+    if (dp.dnastructname.is_empty() || dp.dnaname.is_empty()) {
       return nullptr;
     }
 
@@ -1777,7 +1786,7 @@ static char *rna_def_property_lookup_string_func(FILE *f,
   }
 
   func = rna_alloc_function_name(
-      srna->identifier.c_str(), rna_safe_id(prop->identifier), "lookup_string");
+      srna->identifier.c_str(), rna_safe_id(prop.identifier), "lookup_string");
 
   if (!manualfunc) {
     fprintf(f,
@@ -1808,7 +1817,7 @@ static char *rna_def_property_lookup_string_func(FILE *f,
   fprintf(f,
           "    %s_%s_begin(&iter, ptr);\n\n",
           srna->identifier.c_str(),
-          rna_safe_id(prop->identifier));
+          rna_safe_id(prop.identifier));
 
   fprintf(f, "    while (iter.valid) {\n");
   fprintf(f, "        if (iter.ptr) {\n");
@@ -1846,9 +1855,9 @@ static char *rna_def_property_lookup_string_func(FILE *f,
   fprintf(f, "            }\n");
   fprintf(f, "        }\n");
   fprintf(
-      f, "        %s_%s_next(&iter);\n", srna->identifier.c_str(), rna_safe_id(prop->identifier));
+      f, "        %s_%s_next(&iter);\n", srna->identifier.c_str(), rna_safe_id(prop.identifier));
   fprintf(f, "    }\n");
-  fprintf(f, "    %s_%s_end(&iter);\n\n", srna->identifier.c_str(), rna_safe_id(prop->identifier));
+  fprintf(f, "    %s_%s_end(&iter);\n\n", srna->identifier.c_str(), rna_safe_id(prop.identifier));
 
   fprintf(f, "    return found;\n");
   fprintf(f, "}\n\n");
@@ -1856,12 +1865,15 @@ static char *rna_def_property_lookup_string_func(FILE *f,
   return func;
 }
 
-static char *rna_def_property_next_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA * /*dp*/, const char *manualfunc)
+static char *rna_def_property_next_func(FILE *f,
+                                        const StructRNA *srna,
+                                        const PropertyRNA &prop,
+                                        const PropertyDefRNA & /*dp*/,
+                                        const char *manualfunc)
 {
   char *func, *getfunc;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
@@ -1869,15 +1881,14 @@ static char *rna_def_property_next_func(
     return nullptr;
   }
 
-  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop->identifier), "next");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "next");
 
   fprintf(f, "void %s(CollectionPropertyIterator *iter)\n", func);
   fprintf(f, "{\n");
   fprintf(f, "    PropCollectionNextFunc fn = %s;\n", manualfunc);
   fprintf(f, "    fn(iter);\n");
 
-  getfunc = rna_alloc_function_name(
-      srna->identifier.c_str(), rna_safe_id(prop->identifier), "get");
+  getfunc = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "get");
 
   fprintf(f, "\n    if (iter->valid) {\n");
   fprintf(f, "        iter->ptr = %s(iter);", getfunc);
@@ -1888,16 +1899,19 @@ static char *rna_def_property_next_func(
   return func;
 }
 
-static char *rna_def_property_end_func(
-    FILE *f, StructRNA *srna, PropertyRNA *prop, PropertyDefRNA * /*dp*/, const char *manualfunc)
+static char *rna_def_property_end_func(FILE *f,
+                                       const StructRNA *srna,
+                                       const PropertyRNA &prop,
+                                       const PropertyDefRNA & /*dp*/,
+                                       const char *manualfunc)
 {
   char *func;
 
-  if (prop->flag & PROP_IDPROPERTY && manualfunc == nullptr) {
+  if (prop.flag & PROP_IDPROPERTY && manualfunc == nullptr) {
     return nullptr;
   }
 
-  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop->identifier), "end");
+  func = rna_alloc_function_name(srna->identifier.c_str(), rna_safe_id(prop.identifier), "end");
 
   fprintf(f, "void %s(CollectionPropertyIterator *iter)\n", func);
   fprintf(f, "{\n");
@@ -1910,73 +1924,73 @@ static char *rna_def_property_end_func(
   return func;
 }
 
-static void rna_set_raw_property(PropertyDefRNA *dp, PropertyRNA *prop)
+static void rna_set_raw_property(const PropertyDefRNA &dp, PropertyRNA *prop)
 {
-  if (dp->dnapointerlevel != 0) {
+  if (dp.dnapointerlevel != 0) {
     return;
   }
-  if (dp->dnatype.is_empty() || dp->dnaname.is_empty() || dp->dnastructname.is_empty()) {
+  if (dp.dnatype.is_empty() || dp.dnaname.is_empty() || dp.dnastructname.is_empty()) {
     return;
   }
 
-  if (dp->dnatype == "char") {
+  if (dp.dnatype == "char") {
     prop->rawtype = prop->type == PROP_BOOLEAN ? PROP_RAW_BOOLEAN : PROP_RAW_CHAR;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "int8_t") {
+  else if (dp.dnatype == "int8_t") {
     prop->rawtype = prop->type == PROP_BOOLEAN ? PROP_RAW_BOOLEAN : PROP_RAW_INT8;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "uchar") {
+  else if (dp.dnatype == "uchar") {
     prop->rawtype = prop->type == PROP_BOOLEAN ? PROP_RAW_BOOLEAN : PROP_RAW_UINT8;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "short") {
+  else if (dp.dnatype == "short") {
     prop->rawtype = PROP_RAW_SHORT;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "ushort") {
+  else if (dp.dnatype == "ushort") {
     prop->rawtype = PROP_RAW_UINT16;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "int") {
+  else if (dp.dnatype == "int") {
     prop->rawtype = PROP_RAW_INT;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "float") {
+  else if (dp.dnatype == "float") {
     prop->rawtype = PROP_RAW_FLOAT;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "double") {
+  else if (dp.dnatype == "double") {
     prop->rawtype = PROP_RAW_DOUBLE;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "int64_t") {
+  else if (dp.dnatype == "int64_t") {
     prop->rawtype = PROP_RAW_INT64;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
-  else if (dp->dnatype == "uint64_t") {
+  else if (dp.dnatype == "uint64_t") {
     prop->rawtype = PROP_RAW_UINT64;
     prop->flag_internal |= PROP_INTERN_RAW_ACCESS;
   }
 }
 
-static void rna_set_raw_offset(FILE *f, StructRNA *srna, PropertyRNA *prop)
+static void rna_set_raw_offset(FILE *f, StructRNA *srna, PropertyRNA &prop)
 {
-  PropertyDefRNA *dp = rna_find_struct_property_def(srna, prop);
+  const PropertyDefRNA &dp = *rna_find_struct_property_def(srna, &prop);
 
   fprintf(f,
           "\toffsetof(%s, %s), RawPropertyType(%d)",
-          dp->dnastructname.c_str(),
-          dp->dnaname.c_str(),
-          prop->rawtype);
+          dp.dnastructname.c_str(),
+          dp.dnaname.c_str(),
+          prop.rawtype);
 }
 
-static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
+static void rna_def_property_funcs(FILE *f, const StructRNA *srna, PropertyDefRNA &dp)
 {
   PropertyRNA *prop;
 
-  prop = dp->prop;
+  prop = dp.prop;
 
   switch (prop->type) {
     case PROP_BOOLEAN: {
@@ -2005,20 +2019,20 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
       }
 
       if (!prop->arraydimension) {
-        if (!bprop->get && !bprop->set && !dp->booleanbit) {
+        if (!bprop->get && !bprop->set && !dp.booleanbit) {
           rna_set_raw_property(dp, prop);
         }
 
         bprop->get = reinterpret_cast<PropBooleanGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(bprop->get)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(bprop->get)));
         bprop->set = reinterpret_cast<PropBooleanSetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(bprop->set)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(bprop->set)));
       }
       else {
         bprop->getarray = reinterpret_cast<PropBooleanArrayGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(bprop->getarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(bprop->getarray)));
         bprop->setarray = reinterpret_cast<PropBooleanArraySetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(bprop->setarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(bprop->setarray)));
       }
       break;
     }
@@ -2053,9 +2067,9 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         }
 
         iprop->get = reinterpret_cast<PropIntGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(iprop->get)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(iprop->get)));
         iprop->set = reinterpret_cast<PropIntSetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(iprop->set)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(iprop->set)));
       }
       else {
         if (!iprop->getarray && !iprop->setarray) {
@@ -2063,9 +2077,9 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         }
 
         iprop->getarray = reinterpret_cast<PropIntArrayGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(iprop->getarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(iprop->getarray)));
         iprop->setarray = reinterpret_cast<PropIntArraySetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(iprop->setarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(iprop->setarray)));
       }
       break;
     }
@@ -2100,9 +2114,9 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         }
 
         fprop->get = reinterpret_cast<PropFloatGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(fprop->get)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(fprop->get)));
         fprop->set = reinterpret_cast<PropFloatSetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(fprop->set)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(fprop->set)));
       }
       else {
         if (!fprop->getarray && !fprop->setarray) {
@@ -2110,18 +2124,18 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         }
 
         fprop->getarray = reinterpret_cast<PropFloatArrayGetFunc>(rna_def_property_get_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(fprop->getarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(fprop->getarray)));
         fprop->setarray = reinterpret_cast<PropFloatArraySetFunc>(rna_def_property_set_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(fprop->setarray)));
+            f, srna, *prop, dp, reinterpret_cast<const char *>(fprop->setarray)));
       }
       break;
     }
     case PROP_ENUM: {
-      EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
+      EnumPropertyRNA &eprop = *reinterpret_cast<EnumPropertyRNA *>(prop);
 
-      if (dp->enumbitflags && eprop->item_fn &&
-          !(eprop->item != rna_enum_dummy_NULL_items || eprop->set || eprop->set_ex ||
-            eprop->set_transform))
+      if (dp.enumbitflags && eprop.item_fn &&
+          !(eprop.item != rna_enum_dummy_NULL_items || eprop.set || eprop.set_ex ||
+            eprop.set_transform))
       {
         CLOG_ERROR(&LOG,
                    "%s.%s, bitflag enum should not define an `item` callback function, unless "
@@ -2131,7 +2145,7 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         DefRNA.error = true;
       }
 
-      if (!(prop->flag & PROP_EDITABLE) && (eprop->set || eprop->set_ex || eprop->set_transform)) {
+      if (!(prop->flag & PROP_EDITABLE) && (eprop.set || eprop.set_ex || eprop.set_transform)) {
         CLOG_ERROR(&LOG,
                    "%s.%s, is read-only but has defines a \"set\" callback.",
                    srna->identifier.c_str(),
@@ -2139,20 +2153,20 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         DefRNA.error = true;
       }
 
-      if (!eprop->get && !eprop->set) {
+      if (!eprop.get && !eprop.set) {
         rna_set_raw_property(dp, prop);
       }
 
-      eprop->get = reinterpret_cast<PropEnumGetFunc>(rna_def_property_get_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(eprop->get)));
-      eprop->set = reinterpret_cast<PropEnumSetFunc>(rna_def_property_set_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(eprop->set)));
+      eprop.get = reinterpret_cast<PropEnumGetFunc>(rna_def_property_get_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(eprop.get)));
+      eprop.set = reinterpret_cast<PropEnumSetFunc>(rna_def_property_set_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(eprop.set)));
       break;
     }
     case PROP_STRING: {
-      StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop);
+      StringPropertyRNA &sprop = *reinterpret_cast<StringPropertyRNA *>(prop);
 
-      if (!(prop->flag & PROP_EDITABLE) && (sprop->set || sprop->set_ex || sprop->set_transform)) {
+      if (!(prop->flag & PROP_EDITABLE) && (sprop.set || sprop.set_ex || sprop.set_transform)) {
         CLOG_ERROR(&LOG,
                    "%s.%s, is read-only but has defines a \"set\" callback.",
                    srna->identifier.c_str(),
@@ -2160,20 +2174,20 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         DefRNA.error = true;
       }
 
-      sprop->get = reinterpret_cast<PropStringGetFunc>(rna_def_property_get_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(sprop->get)));
-      sprop->length = reinterpret_cast<PropStringLengthFunc>(rna_def_property_length_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(sprop->length)));
-      sprop->set = reinterpret_cast<PropStringSetFunc>(rna_def_property_set_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(sprop->set)));
-      sprop->search = reinterpret_cast<StringPropertySearchFunc>(rna_def_property_search_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(sprop->search)));
+      sprop.get = reinterpret_cast<PropStringGetFunc>(rna_def_property_get_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(sprop.get)));
+      sprop.length = reinterpret_cast<PropStringLengthFunc>(rna_def_property_length_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(sprop.length)));
+      sprop.set = reinterpret_cast<PropStringSetFunc>(rna_def_property_set_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(sprop.set)));
+      sprop.search = reinterpret_cast<StringPropertySearchFunc>(rna_def_property_search_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(sprop.search)));
       break;
     }
     case PROP_POINTER: {
-      PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
+      PointerPropertyRNA &pprop = *reinterpret_cast<PointerPropertyRNA *>(prop);
 
-      if (!(prop->flag & PROP_EDITABLE) && pprop->set) {
+      if (!(prop->flag & PROP_EDITABLE) && pprop.set) {
         CLOG_ERROR(&LOG,
                    "%s.%s, is read-only but has defines a \"set\" callback.",
                    srna->identifier.c_str(),
@@ -2181,11 +2195,11 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
         DefRNA.error = true;
       }
 
-      pprop->get = reinterpret_cast<PropPointerGetFunc>(rna_def_property_get_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(pprop->get)));
-      pprop->set = reinterpret_cast<PropPointerSetFunc>(rna_def_property_set_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(pprop->set)));
-      if (!pprop->pointer_type) {
+      pprop.get = reinterpret_cast<PropPointerGetFunc>(rna_def_property_get_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(pprop.get)));
+      pprop.set = reinterpret_cast<PropPointerSetFunc>(rna_def_property_set_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(pprop.set)));
+      if (!pprop.pointer_type) {
         CLOG_ERROR(&LOG,
                    "%s.%s, pointer must have a struct type.",
                    srna->identifier.c_str(),
@@ -2195,64 +2209,64 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
       break;
     }
     case PROP_COLLECTION: {
-      CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
-      const char *nextfunc = reinterpret_cast<const char *>(cprop->next);
-      const char *item_type = reinterpret_cast<const char *>(cprop->item_type);
+      CollectionPropertyRNA &cprop = *reinterpret_cast<CollectionPropertyRNA *>(prop);
+      const char *nextfunc = reinterpret_cast<const char *>(cprop.next);
+      const char *item_type = reinterpret_cast<const char *>(cprop.item_type);
 
-      if (cprop->length) {
+      if (cprop.length) {
         /* always generate if we have a manual implementation */
-        cprop->length = reinterpret_cast<PropCollectionLengthFunc>(rna_def_property_length_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(cprop->length)));
+        cprop.length = reinterpret_cast<PropCollectionLengthFunc>(rna_def_property_length_func(
+            f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.length)));
       }
-      else if (dp->dnatype == "ListBase") {
+      else if (dp.dnatype == "ListBase") {
         /* pass */
       }
-      else if (!dp->dnalengthname.is_empty() || dp->dnalengthfixed) {
-        cprop->length = reinterpret_cast<PropCollectionLengthFunc>(rna_def_property_length_func(
-            f, srna, prop, dp, reinterpret_cast<const char *>(cprop->length)));
+      else if (!dp.dnalengthname.is_empty() || dp.dnalengthfixed) {
+        cprop.length = reinterpret_cast<PropCollectionLengthFunc>(rna_def_property_length_func(
+            f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.length)));
       }
 
       /* test if we can allow raw array access, if it is using our standard
        * array get/next function, we can be sure it is an actual array */
-      if (cprop->next && cprop->get) {
-        if (STREQ((const char *)cprop->next, "rna_iterator_array_next") &&
-            STREQ((const char *)cprop->get, "rna_iterator_array_get"))
+      if (cprop.next && cprop.get) {
+        if (STREQ((const char *)cprop.next, "rna_iterator_array_next") &&
+            STREQ((const char *)cprop.get, "rna_iterator_array_get"))
         {
           prop->flag_internal |= PROP_INTERN_RAW_ARRAY;
         }
       }
 
-      cprop->get = reinterpret_cast<PropCollectionGetFunc>(rna_def_property_get_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(cprop->get)));
-      cprop->begin = reinterpret_cast<PropCollectionBeginFunc>(rna_def_property_begin_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(cprop->begin)));
-      cprop->next = reinterpret_cast<PropCollectionNextFunc>(rna_def_property_next_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(cprop->next)));
-      cprop->end = reinterpret_cast<PropCollectionEndFunc>(rna_def_property_end_func(
-          f, srna, prop, dp, reinterpret_cast<const char *>(cprop->end)));
-      cprop->lookupint = reinterpret_cast<PropCollectionLookupIntFunc>(
+      cprop.get = reinterpret_cast<PropCollectionGetFunc>(rna_def_property_get_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.get)));
+      cprop.begin = reinterpret_cast<PropCollectionBeginFunc>(rna_def_property_begin_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.begin)));
+      cprop.next = reinterpret_cast<PropCollectionNextFunc>(rna_def_property_next_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.next)));
+      cprop.end = reinterpret_cast<PropCollectionEndFunc>(rna_def_property_end_func(
+          f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.end)));
+      cprop.lookupint = reinterpret_cast<PropCollectionLookupIntFunc>(
           rna_def_property_lookup_int_func(
-              f, srna, prop, reinterpret_cast<const char *>(cprop->lookupint), nextfunc));
-      cprop->lookupstring = reinterpret_cast<PropCollectionLookupStringFunc>(
+              f, srna, *prop, reinterpret_cast<const char *>(cprop.lookupint), nextfunc));
+      cprop.lookupstring = reinterpret_cast<PropCollectionLookupStringFunc>(
           rna_def_property_lookup_string_func(
-              f, srna, prop, dp, reinterpret_cast<const char *>(cprop->lookupstring), item_type));
+              f, srna, *prop, dp, reinterpret_cast<const char *>(cprop.lookupstring), item_type));
 
       if (!(prop->flag & PROP_IDPROPERTY)) {
-        if (!cprop->begin) {
+        if (!cprop.begin) {
           CLOG_ERROR(&LOG,
                      "%s.%s, collection must have a begin function.",
                      srna->identifier.c_str(),
                      prop->identifier.c_str());
           DefRNA.error = true;
         }
-        if (!cprop->next) {
+        if (!cprop.next) {
           CLOG_ERROR(&LOG,
                      "%s.%s, collection must have a next function.",
                      srna->identifier.c_str(),
                      prop->identifier.c_str());
           DefRNA.error = true;
         }
-        if (!cprop->get) {
+        if (!cprop.get) {
           CLOG_ERROR(&LOG,
                      "%s.%s, collection must have a get function.",
                      srna->identifier.c_str(),
@@ -2260,7 +2274,7 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
           DefRNA.error = true;
         }
       }
-      if (!cprop->item_type) {
+      if (!cprop.item_type) {
         CLOG_ERROR(&LOG,
                    "%s.%s, collection must have a struct type.",
                    srna->identifier.c_str(),
@@ -2272,29 +2286,31 @@ static void rna_def_property_funcs(FILE *f, StructRNA *srna, PropertyDefRNA *dp)
   }
 }
 
-static void rna_def_property_wrapper_funcs(FILE *f, StructDefRNA *dsrna, PropertyDefRNA *dp)
+static void rna_def_property_wrapper_funcs(FILE *f,
+                                           const StructDefRNA *dsrna,
+                                           const PropertyDefRNA &dp)
 {
-  if (dp->prop->getlength) {
+  if (dp.prop->getlength) {
     char funcname[2048];
     rna_construct_wrapper_function_name(
-        funcname, dsrna->srna->identifier.c_str(), dp->prop->identifier.c_str(), "get_length");
+        funcname, dsrna->srna->identifier.c_str(), dp.prop->identifier.c_str(), "get_length");
     fprintf(f, "int %s(PointerRNA *ptr, int *arraylen)\n", funcname);
     fprintf(f, "{\n");
-    fprintf(f, "\treturn %s(ptr, arraylen);\n", rna_function_string(dp->prop->getlength));
+    fprintf(f, "\treturn %s(ptr, arraylen);\n", rna_function_string(dp.prop->getlength));
     fprintf(f, "}\n\n");
   }
 }
 
-static void rna_def_function_wrapper_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA *dfunc)
+static void rna_def_function_wrapper_funcs(FILE *f, StructDefRNA &dsrna, FunctionDefRNA &dfunc)
 {
-  StructRNA *srna = dsrna->srna;
-  FunctionRNA *func = dfunc->func;
-  PropertyDefRNA *dparm;
+  StructRNA *srna = dsrna.srna;
+  const FunctionRNA *func = dfunc.func;
+  const PropertyDefRNA *dparm;
 
   int first;
   char funcname[2048];
 
-  if (!dfunc->call) {
+  if (!dfunc.call) {
     return;
   }
 
@@ -2306,10 +2322,10 @@ static void rna_def_function_wrapper_funcs(FILE *f, StructDefRNA *dsrna, Functio
   fprintf(f, "\n{\n");
 
   if (func->c_ret) {
-    fprintf(f, "\treturn %s(", dfunc->call);
+    fprintf(f, "\treturn %s(", dfunc.call);
   }
   else {
-    fprintf(f, "\t%s(", dfunc->call);
+    fprintf(f, "\t%s(", dfunc.call);
   }
 
   first = 1;
@@ -2337,7 +2353,7 @@ static void rna_def_function_wrapper_funcs(FILE *f, StructDefRNA *dsrna, Functio
     WRITE_PARAM("reports");
   }
 
-  dparm = dfunc->cont.properties.first();
+  dparm = dfunc.cont.properties.first();
   for (; dparm; dparm = dparm->next) {
     if (dparm->prop == func->c_ret) {
       continue;
@@ -2357,21 +2373,21 @@ static void rna_def_function_wrapper_funcs(FILE *f, StructDefRNA *dsrna, Functio
   fprintf(f, "}\n\n");
 }
 
-static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA *dfunc)
+static void rna_def_function_funcs(FILE *f, const StructDefRNA &dsrna, FunctionDefRNA &dfunc)
 {
-  StructRNA *srna;
+  const StructRNA *srna;
   FunctionRNA *func;
   PropertyDefRNA *dparm;
   PropertyType type;
   const char *funcname, *valstr;
   const char *ptrstr;
-  const bool has_data = (dfunc->cont.properties.first() != nullptr);
+  const bool has_data = (dfunc.cont.properties.first() != nullptr);
   int flag, flag_parameter, pout, cptr, first;
 
-  srna = dsrna->srna;
-  func = dfunc->func;
+  srna = dsrna.srna;
+  func = dfunc.func;
 
-  if (!dfunc->call) {
+  if (!dfunc.call) {
     return;
   }
 
@@ -2394,11 +2410,11 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
     if ((func->flag & FUNC_SELF_AS_RNA) != 0) {
       fprintf(f, "\tPointerRNA _self;\n");
     }
-    else if (!dsrna->dnafromprop.is_empty()) {
-      fprintf(f, "\t%s *_self;\n", dsrna->dnafromname.c_str());
+    else if (!dsrna.dnafromprop.is_empty()) {
+      fprintf(f, "\t%s *_self;\n", dsrna.dnafromname.c_str());
     }
-    else if (!dsrna->dnaname.is_empty()) {
-      fprintf(f, "\t%s *_self;\n", dsrna->dnaname.c_str());
+    else if (!dsrna.dnaname.is_empty()) {
+      fprintf(f, "\t%s *_self;\n", dsrna.dnaname.c_str());
     }
     else {
       fprintf(f, "\t%s *_self;\n", srna->identifier.c_str());
@@ -2408,7 +2424,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
     fprintf(f, "\tStructRNA *_type;\n");
   }
 
-  dparm = dfunc->cont.properties.first();
+  dparm = dfunc.cont.properties.first();
   for (; dparm; dparm = dparm->next) {
     type = dparm->prop->type;
     flag = dparm->prop->flag;
@@ -2453,8 +2469,8 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
 
     fprintf(f,
             "\t%s%s %s%s;\n",
-            rna_parameter_is_const(dparm) ? "const " : "",
-            rna_parameter_type_name(dparm->prop),
+            rna_parameter_is_const(*dparm) ? "const " : "",
+            rna_parameter_type_name(*dparm->prop),
             ptrstr,
             rna_safe_id(dparm->prop->identifier));
   }
@@ -2477,11 +2493,11 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
     if ((func->flag & FUNC_SELF_AS_RNA) != 0) {
       fprintf(f, "\t_self = *_ptr;\n");
     }
-    else if (!dsrna->dnafromprop.is_empty()) {
-      fprintf(f, "\t_self = (%s *)_ptr->data;\n", dsrna->dnafromname.c_str());
+    else if (!dsrna.dnafromprop.is_empty()) {
+      fprintf(f, "\t_self = (%s *)_ptr->data;\n", dsrna.dnafromname.c_str());
     }
-    else if (!dsrna->dnaname.is_empty()) {
-      fprintf(f, "\t_self = (%s *)_ptr->data;\n", dsrna->dnaname.c_str());
+    else if (!dsrna.dnaname.is_empty()) {
+      fprintf(f, "\t_self = (%s *)_ptr->data;\n", dsrna.dnaname.c_str());
     }
     else {
       fprintf(f, "\t_self = (%s *)_ptr->data;\n", srna->identifier.c_str());
@@ -2495,7 +2511,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
     fprintf(f, "\t_data = (char *)_parms->data;\n");
   }
 
-  dparm = dfunc->cont.properties.first();
+  dparm = dfunc.cont.properties.first();
   for (; dparm; dparm = dparm->next) {
     type = dparm->prop->type;
     flag = dparm->prop->flag;
@@ -2555,24 +2571,24 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
 
       fprintf(f,
               "((%s%s %s)%s);\n",
-              rna_parameter_is_const(dparm) ? "const " : "",
-              rna_parameter_type_name(dparm->prop),
+              rna_parameter_is_const(*dparm) ? "const " : "",
+              rna_parameter_type_name(*dparm->prop),
               ptrstr,
               data_str);
     }
 
     if (dparm->next) {
-      fprintf(f, "\t_data += %d;\n", rna_parameter_size_pad(rna_parameter_size(dparm->prop)));
+      fprintf(f, "\t_data += %d;\n", rna_parameter_size_pad(rna_parameter_size(*dparm->prop)));
     }
   }
 
-  if (dfunc->call) {
+  if (dfunc.call) {
     fprintf(f, "\t\n");
     fprintf(f, "\t");
     if (func->c_ret) {
       fprintf(f, "%s = ", func->c_ret->identifier.c_str());
     }
-    fprintf(f, "%s(", dfunc->call);
+    fprintf(f, "%s(", dfunc.call);
 
     first = 1;
 
@@ -2620,7 +2636,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
       fprintf(f, "reports");
     }
 
-    dparm = dfunc->cont.properties.first();
+    dparm = dfunc.cont.properties.first();
     for (; dparm; dparm = dparm->next) {
       if (dparm->prop == func->c_ret) {
         continue;
@@ -2649,7 +2665,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
       if ((dparm->prop->type == PROP_POINTER) && (dparm->prop->flag_parameter & PARM_RNAPTR) &&
           (dparm->prop->flag & PROP_THICK_WRAP))
       {
-        const char *parameter_type_name = rna_parameter_type_name(dparm->prop);
+        const char *parameter_type_name = rna_parameter_type_name(*dparm->prop);
         fprintf(f,
                 "\t*reinterpret_cast<%s *>(_retdata) = %s;\n",
                 parameter_type_name,
@@ -2670,7 +2686,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
         else {
           fprintf(f,
                   "\t*((%s %s*)_retdata) = %s;\n",
-                  rna_parameter_type_name(dparm->prop),
+                  rna_parameter_type_name(*dparm->prop),
                   ptrstr,
                   func->c_ret->identifier.c_str());
         }
@@ -2680,7 +2696,7 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
 
   fprintf(f, "}\n\n");
 
-  dfunc->gencall = funcname;
+  dfunc.gencall = funcname;
 }
 
 static void rna_sanity_checks()
@@ -2737,30 +2753,30 @@ static void rna_auto_types()
 
       if (!dp.dnatype.is_empty()) {
         if (dp.prop->type == PROP_POINTER) {
-          PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(dp.prop);
-          StructRNA *type;
+          PointerPropertyRNA &pprop = *reinterpret_cast<PointerPropertyRNA *>(dp.prop);
+          const StructRNA *type;
 
-          if (!pprop->pointer_type && !pprop->get) {
-            pprop->pointer_type = reinterpret_cast<StructRNA *>(
+          if (!pprop.pointer_type && !pprop.get) {
+            pprop.pointer_type = reinterpret_cast<StructRNA *>(
                 const_cast<char *>(rna_find_type(dp.dnatype.c_str())));
           }
 
           /* Only automatically define `PROP_ID_REFCOUNT` if it was not already explicitly set or
            * cleared by calls to `RNA_def_property_flag` or `RNA_def_property_clear_flag`. */
-          if ((pprop->flag_internal & PROP_INTERN_PTR_ID_REFCOUNT_FORCED) == 0 &&
-              pprop->pointer_type)
+          if ((pprop.flag_internal & PROP_INTERN_PTR_ID_REFCOUNT_FORCED) == 0 &&
+              pprop.pointer_type)
           {
-            type = rna_find_struct(reinterpret_cast<const char *>(pprop->pointer_type));
+            type = rna_find_struct(reinterpret_cast<const char *>(pprop.pointer_type));
             if (type && (type->flag & STRUCT_ID_REFCOUNT)) {
-              pprop->flag |= PROP_ID_REFCOUNT;
+              pprop.flag |= PROP_ID_REFCOUNT;
             }
           }
         }
         else if (dp.prop->type == PROP_COLLECTION) {
-          CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(dp.prop);
+          CollectionPropertyRNA &cprop = *reinterpret_cast<CollectionPropertyRNA *>(dp.prop);
 
-          if (!cprop->item_type && !cprop->get && dp.dnatype == "ListBase") {
-            cprop->item_type = reinterpret_cast<StructRNA *>(
+          if (!cprop.item_type && !cprop.get && dp.dnatype == "ListBase") {
+            cprop.item_type = reinterpret_cast<StructRNA *>(
                 const_cast<char *>(rna_find_type(dp.dnatype.c_str())));
           }
         }
@@ -2922,22 +2938,22 @@ static const char *rna_property_subtype_unit(PropertySubType type)
   }
 }
 
-static void rna_generate_struct_rna_prototypes(BlenderRNA *brna, FILE *f)
+static void rna_generate_struct_rna_prototypes(const BlenderRNA &brna, FILE *f)
 {
-  for (const std::unique_ptr<StructRNA> &srna : brna->structs) {
+  for (const std::unique_ptr<StructRNA> &srna : brna.structs) {
     fprintf(f, "extern struct StructRNA *RNA_%s;\n", srna->identifier.c_str());
   }
 }
 
-static void rna_generate_struct_register_prototypes(BlenderRNA *brna, FILE *f)
+static void rna_generate_struct_register_prototypes(const BlenderRNA &brna, FILE *f)
 {
   fprintf(f, "struct BlenderRNA;\n");
-  for (const std::unique_ptr<StructRNA> &srna : brna->structs) {
+  for (const std::unique_ptr<StructRNA> &srna : brna.structs) {
     fprintf(f, "void register_struct_%s(BlenderRNA &brna);\n", srna->identifier.c_str());
   }
 }
 
-static void rna_generate_blender(BlenderRNA *brna, FILE *f)
+static void rna_generate_blender(const BlenderRNA &brna, FILE *f)
 {
   fprintf(f,
           "BlenderRNA rna_blender_rna_create()\n"
@@ -2946,16 +2962,16 @@ static void rna_generate_blender(BlenderRNA *brna, FILE *f)
 
   /* Allocate the structs before creating their definitions, so they can reference each other out
    * of their definition order.*/
-  fprintf(f, "\tbrna.structs.resize(%d);\n", int(brna->structs.size()));
+  fprintf(f, "\tbrna.structs.resize(%d);\n", int(brna.structs.size()));
   fprintf(f,
           "\tfor (const int i : brna.structs.index_range()) {\n"
           "\t\tbrna.structs[i] = std::make_unique<StructRNA>();\n"
           "\t}\n");
-  for (const int i : brna->structs.index_range()) {
-    fprintf(f, "\tRNA_%s = brna.structs[%d].get();\n", brna->structs[i]->identifier.c_str(), i);
+  for (const int i : brna.structs.index_range()) {
+    fprintf(f, "\tRNA_%s = brna.structs[%d].get();\n", brna.structs[i]->identifier.c_str(), i);
   }
 
-  for (std::unique_ptr<StructRNA> &srna : brna->structs) {
+  for (const std::unique_ptr<StructRNA> &srna : brna.structs) {
     fprintf(f, "\tregister_struct_%s(brna);\n", srna->identifier.c_str());
   }
   fprintf(f,
@@ -2971,7 +2987,7 @@ static void rna_generate_blender(BlenderRNA *brna, FILE *f)
           "}\n\n");
 }
 
-static void rna_generate_external_property_prototypes(BlenderRNA *brna, FILE *f)
+static void rna_generate_external_property_prototypes(const BlenderRNA &brna, FILE *f)
 {
   fprintf(f, "struct PropertyRNA;\n");
   fprintf(f, "struct StructRNA;\n\n");
@@ -2981,8 +2997,8 @@ static void rna_generate_external_property_prototypes(BlenderRNA *brna, FILE *f)
   /* NOTE: Generate generic `PropertyRNA &` references. The actual, type-refined properties data
    * are static variables in their translation units (the `_gen.cc` files), which are assigned to
    * these public generic `PointerRNA &` references. */
-  for (std::unique_ptr<StructRNA> &srna : brna->structs) {
-    for (PropertyRNA &prop : srna->cont.properties) {
+  for (const std::unique_ptr<StructRNA> &srna : brna.structs) {
+    for (const PropertyRNA &prop : srna->cont.properties) {
       fprintf(f,
               "extern PropertyRNA &rna_%s_%s;\n",
               srna->identifier.c_str(),
@@ -2992,18 +3008,18 @@ static void rna_generate_external_property_prototypes(BlenderRNA *brna, FILE *f)
   }
 }
 
-static void rna_generate_internal_property_prototypes(BlenderRNA * /*brna*/,
-                                                      StructRNA *srna,
+static void rna_generate_internal_property_prototypes(const BlenderRNA * /*brna*/,
+                                                      StructRNA &srna,
                                                       FILE *f)
 {
-  StructRNA *base;
+  const StructRNA *base;
 
   /* NOTE: Generic `PropertyRNA &` references, see #rna_generate_external_property_prototypes
    * comments for details. */
-  base = srna->base;
+  base = srna.base;
   while (base) {
     fprintf(f, "\n");
-    for (PropertyRNA &prop : base->cont.properties) {
+    for (const PropertyRNA &prop : base->cont.properties) {
       fprintf(f,
               "extern PropertyRNA &rna_%s_%s;\n",
               base->identifier.c_str(),
@@ -3012,49 +3028,51 @@ static void rna_generate_internal_property_prototypes(BlenderRNA * /*brna*/,
     base = base->base;
   }
 
-  if (srna->cont.properties.first()) {
+  if (srna.cont.properties.first()) {
     fprintf(f, "\n");
   }
 
-  for (PropertyRNA &prop : srna->cont.properties) {
+  for (const PropertyRNA &prop : srna.cont.properties) {
     fprintf(
-        f, "extern PropertyRNA &rna_%s_%s;\n", srna->identifier.c_str(), prop.identifier.c_str());
+        f, "extern PropertyRNA &rna_%s_%s;\n", srna.identifier.c_str(), prop.identifier.c_str());
   }
   fprintf(f, "\n");
 }
 
-static void rna_generate_parameter_prototypes(BlenderRNA * /*brna*/,
-                                              StructRNA *srna,
-                                              FunctionRNA *func,
+static void rna_generate_parameter_prototypes(const BlenderRNA * /*brna*/,
+                                              const StructRNA *srna,
+                                              FunctionRNA &func,
                                               FILE *f)
 {
   /* NOTE: Generic `PropertyRNA &` references, see #rna_generate_external_property_prototypes
    * comments for details. */
-  for (PropertyRNA &parm : func->cont.properties) {
+  for (const PropertyRNA &parm : func.cont.properties) {
     fprintf(f,
             "extern PropertyRNA &rna_%s_%s_%s;\n",
             srna->identifier.c_str(),
-            func->identifier.c_str(),
+            func.identifier.c_str(),
             parm.identifier.c_str());
   }
 
-  if (func->cont.properties.first()) {
+  if (func.cont.properties.first()) {
     fprintf(f, "\n");
   }
 }
 
-static void rna_generate_function_prototypes(BlenderRNA *brna, StructRNA *srna, FILE *f)
+static void rna_generate_function_prototypes(const BlenderRNA *brna,
+                                             const StructRNA &srna,
+                                             FILE *f)
 {
-  StructRNA *base;
+  const StructRNA *base;
 
-  base = srna->base;
+  base = srna.base;
   while (base) {
     for (const std::unique_ptr<FunctionRNA> &func : base->functions) {
       fprintf(f,
               "extern FunctionRNA *rna_%s_%s_func;\n",
               base->identifier.c_str(),
               func->identifier.c_str());
-      rna_generate_parameter_prototypes(brna, base, func.get(), f);
+      rna_generate_parameter_prototypes(brna, base, *func.get(), f);
     }
 
     if (!base->functions.is_empty()) {
@@ -3064,46 +3082,46 @@ static void rna_generate_function_prototypes(BlenderRNA *brna, StructRNA *srna, 
     base = base->base;
   }
 
-  for (const std::unique_ptr<FunctionRNA> &func : srna->functions) {
+  for (const std::unique_ptr<FunctionRNA> &func : srna.functions) {
     fprintf(f,
             "extern FunctionRNA *rna_%s_%s_func;\n",
-            srna->identifier.c_str(),
+            srna.identifier.c_str(),
             func->identifier.c_str());
-    rna_generate_parameter_prototypes(brna, srna, func.get(), f);
+    rna_generate_parameter_prototypes(brna, &srna, *func.get(), f);
   }
 
-  if (!srna->functions.is_empty()) {
+  if (!srna.functions.is_empty()) {
     fprintf(f, "\n");
   }
 }
 
 static void rna_generate_static_parameter_prototypes(FILE *f,
                                                      StructRNA *srna,
-                                                     FunctionDefRNA *dfunc,
+                                                     FunctionDefRNA &dfunc,
                                                      const char *name_override,
                                                      int close_prototype)
 {
-  FunctionRNA *func;
-  PropertyDefRNA *dparm_return = nullptr;
-  StructDefRNA *dsrna;
+  const FunctionRNA *func;
+  const PropertyDefRNA *dparm_return = nullptr;
+  const StructDefRNA *dsrna;
   PropertyType type;
   int flag, flag_parameter, pout, cptr, first;
   const char *ptrstr;
 
   dsrna = rna_find_struct_def(srna);
-  func = dfunc->func;
+  func = dfunc.func;
 
   /* return type */
-  for (PropertyDefRNA &dparm : dfunc->cont.properties) {
+  for (PropertyDefRNA &dparm : dfunc.cont.properties) {
     if (dparm.prop == func->c_ret) {
       if (dparm.prop->arraydimension) {
         fprintf(f, "XXX no array return types yet"); /* XXX not supported */
       }
       else if (dparm.prop->type == PROP_POINTER && !(dparm.prop->flag_parameter & PARM_RNAPTR)) {
-        fprintf(f, "%s *", rna_parameter_type_name(dparm.prop));
+        fprintf(f, "%s *", rna_parameter_type_name(*dparm.prop));
       }
       else {
-        fprintf(f, "%s ", rna_parameter_type_name(dparm.prop));
+        fprintf(f, "%s ", rna_parameter_type_name(*dparm.prop));
       }
 
       dparm_return = &dparm;
@@ -3118,7 +3136,7 @@ static void rna_generate_static_parameter_prototypes(FILE *f,
 
   /* function name */
   if (name_override == nullptr || name_override[0] == '\0') {
-    fprintf(f, "%s(", dfunc->call);
+    fprintf(f, "%s(", dfunc.call);
   }
   else {
     fprintf(f, "%s(", name_override);
@@ -3183,7 +3201,7 @@ static void rna_generate_static_parameter_prototypes(FILE *f,
   }
 
   /* defined parameters */
-  for (PropertyDefRNA &dparm : dfunc->cont.properties) {
+  for (PropertyDefRNA &dparm : dfunc.cont.properties) {
     type = dparm.prop->type;
     flag = dparm.prop->flag;
     flag_parameter = dparm.prop->flag_parameter;
@@ -3224,14 +3242,14 @@ static void rna_generate_static_parameter_prototypes(FILE *f,
     if (!(flag & PROP_DYNAMIC) && dparm.prop->arraydimension) {
       fprintf(f,
               "%s %s[%u]",
-              rna_parameter_type_name(dparm.prop),
+              rna_parameter_type_name(*dparm.prop),
               rna_safe_id(dparm.prop->identifier),
               dparm.prop->totarraylength);
     }
     else {
       fprintf(f,
               "%s %s%s",
-              rna_parameter_type_name(dparm.prop),
+              rna_parameter_type_name(*dparm.prop),
               ptrstr,
               rna_safe_id(dparm.prop->identifier));
     }
@@ -3249,14 +3267,14 @@ static void rna_generate_static_parameter_prototypes(FILE *f,
   }
 }
 
-static void rna_generate_static_function_prototypes(BlenderRNA * /*brna*/,
-                                                    StructRNA *srna,
+static void rna_generate_static_function_prototypes(const BlenderRNA * /*brna*/,
+                                                    StructRNA &srna,
                                                     FILE *f)
 {
   FunctionDefRNA *dfunc;
   int first = 1;
 
-  for (const std::unique_ptr<FunctionRNA> &func : srna->functions) {
+  for (const std::unique_ptr<FunctionRNA> &func : srna.functions) {
     dfunc = rna_find_function_def(func.get());
 
     if (dfunc->call) {
@@ -3271,7 +3289,7 @@ static void rna_generate_static_function_prototypes(BlenderRNA * /*brna*/,
         first = 0;
       }
 
-      rna_generate_static_parameter_prototypes(f, srna, dfunc, nullptr, 1);
+      rna_generate_static_parameter_prototypes(f, &srna, *dfunc, nullptr, 1);
     }
   }
 
@@ -3279,9 +3297,9 @@ static void rna_generate_static_function_prototypes(BlenderRNA * /*brna*/,
 }
 
 static void rna_generate_property_decl(FILE *f,
-                                       StructRNA *srna,
+                                       const StructRNA &srna,
                                        const char *nest,
-                                       PropertyRNA *prop)
+                                       const PropertyRNA &prop)
 {
   char *strnest = (char *)"", *errnest = (char *)"";
   bool freenest = false;
@@ -3306,10 +3324,10 @@ static void rna_generate_property_decl(FILE *f,
    * See #rna_generate_external_property_prototypes comments for details. */
   fprintf(f,
           "static %s rna_%s%s_%s_;\n",
-          rna_property_structname(prop->type),
-          srna->identifier.c_str(),
+          rna_property_structname(prop.type),
+          srna.identifier.c_str(),
           strnest,
-          prop->identifier.c_str());
+          prop.identifier.c_str());
 
   /* Assign the RNA-private, type-refined static (local) property data to the public matching
    * generic `PropertyRNA &` reference.
@@ -3329,12 +3347,12 @@ static void rna_generate_property_decl(FILE *f,
        * `*reinterpret_cast<PropertyRNA *>(&rna_prop_data)` (see point (6) of
        * https://en.cppreference.com/w/cpp/language/reinterpret_cast). */
       "PropertyRNA &rna_%s%s_%s = reinterpret_cast<PropertyRNA &>(rna_%s%s_%s_);\n\n",
-      srna->identifier.c_str(),
+      srna.identifier.c_str(),
       strnest,
-      prop->identifier.c_str(),
-      srna->identifier.c_str(),
+      prop.identifier.c_str(),
+      srna.identifier.c_str(),
       strnest,
-      prop->identifier.c_str());
+      prop.identifier.c_str());
 
   if (freenest) {
     MEM_delete(strnest);
@@ -3342,7 +3360,7 @@ static void rna_generate_property_decl(FILE *f,
   }
 }
 
-static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, PropertyRNA *prop)
+static void rna_generate_property(FILE *f, StructRNA &srna, const char *nest, PropertyRNA &prop)
 {
   char *strnest = const_cast<char *>(""), *errnest = const_cast<char *>("");
   bool freenest = false;
@@ -3362,49 +3380,49 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
     freenest = true;
   }
 
-  if (prop->deprecated) {
+  if (prop.deprecated) {
     fprintf(f,
             "\tstatic const DeprecatedRNA rna_%s%s_%s_deprecated = {\n\t",
-            srna->identifier.c_str(),
+            srna.identifier.c_str(),
             strnest,
-            prop->identifier.c_str());
-    rna_print_c_string(f, prop->deprecated->note);
-    fprintf(f, ",\n\t\t%d, %d,\n", prop->deprecated->version, prop->deprecated->removal_version);
+            prop.identifier.c_str());
+    rna_print_c_string(f, prop.deprecated->note);
+    fprintf(f, ",\n\t\t%d, %d,\n", prop.deprecated->version, prop.deprecated->removal_version);
     fprintf(f, "};\n\n");
   }
 
-  switch (prop->type) {
+  switch (prop.type) {
     case PROP_ENUM: {
-      EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
+      const EnumPropertyRNA &eprop = reinterpret_cast<EnumPropertyRNA &>(prop);
       int i, defaultfound = 0, totflag = 0;
 
-      if (eprop->item) {
+      if (eprop.item) {
         /* Inline the enum if this is not a defined in "RNA_enum_items.hh". */
-        const char *item_global_id = rna_enum_id_from_pointer(eprop->item);
+        const char *item_global_id = rna_enum_id_from_pointer(eprop.item);
         if (item_global_id == nullptr) {
           fprintf(f,
                   "\tstatic const EnumPropertyItem rna_%s%s_%s_items[%d] = {\n\t\t",
-                  srna->identifier.c_str(),
+                  srna.identifier.c_str(),
                   strnest,
-                  prop->identifier.c_str(),
-                  eprop->totitem + 1);
+                  prop.identifier.c_str(),
+                  eprop.totitem + 1);
 
-          for (i = 0; i < eprop->totitem; i++) {
-            fprintf(f, "{%d, ", eprop->item[i].value);
-            rna_print_c_string(f, eprop->item[i].identifier);
+          for (i = 0; i < eprop.totitem; i++) {
+            fprintf(f, "{%d, ", eprop.item[i].value);
+            rna_print_c_string(f, eprop.item[i].identifier);
             fprintf(f, ", ");
-            fprintf(f, "%d, ", eprop->item[i].icon);
-            rna_print_c_string(f, eprop->item[i].name);
+            fprintf(f, "%d, ", eprop.item[i].icon);
+            rna_print_c_string(f, eprop.item[i].name);
             fprintf(f, ", ");
-            rna_print_c_string(f, eprop->item[i].description);
+            rna_print_c_string(f, eprop.item[i].description);
             fprintf(f, "\t},\n\t\t");
 
-            if (eprop->item[i].identifier[0]) {
-              if (prop->flag & PROP_ENUM_FLAG) {
-                totflag |= eprop->item[i].value;
+            if (eprop.item[i].identifier[0]) {
+              if (prop.flag & PROP_ENUM_FLAG) {
+                totflag |= eprop.item[i].value;
               }
               else {
-                if (eprop->defaultvalue == eprop->item[i].value) {
+                if (eprop.defaultvalue == eprop.item[i].value) {
                   defaultfound = 1;
                 }
               }
@@ -3414,13 +3432,13 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
           fprintf(f, "\t{0, nullptr, 0, nullptr, nullptr}\n\t};\n");
         }
         else {
-          for (i = 0; i < eprop->totitem; i++) {
-            if (eprop->item[i].identifier[0]) {
-              if (prop->flag & PROP_ENUM_FLAG) {
-                totflag |= eprop->item[i].value;
+          for (i = 0; i < eprop.totitem; i++) {
+            if (eprop.item[i].identifier[0]) {
+              if (prop.flag & PROP_ENUM_FLAG) {
+                totflag |= eprop.item[i].value;
               }
               else {
-                if (eprop->defaultvalue == eprop->item[i].value) {
+                if (eprop.defaultvalue == eprop.item[i].value) {
                   defaultfound = 1;
                 }
               }
@@ -3428,25 +3446,25 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
           }
         }
 
-        if (prop->flag & PROP_ENUM_FLAG) {
-          if (eprop->defaultvalue & ~totflag) {
+        if (prop.flag & PROP_ENUM_FLAG) {
+          if (eprop.defaultvalue & ~totflag) {
             CLOG_ERROR(&LOG,
                        "%s%s.%s, enum default includes unused bits (%d).",
-                       srna->identifier.c_str(),
+                       srna.identifier.c_str(),
                        errnest,
-                       prop->identifier.c_str(),
-                       eprop->defaultvalue & ~totflag);
+                       prop.identifier.c_str(),
+                       eprop.defaultvalue & ~totflag);
             DefRNA.error = true;
           }
         }
         else {
-          if (!defaultfound && !(eprop->item_fn && eprop->item == rna_enum_dummy_NULL_items)) {
+          if (!defaultfound && !(eprop.item_fn && eprop.item == rna_enum_dummy_NULL_items)) {
             CLOG_ERROR(&LOG,
                        "%s%s.%s, enum default '%d' is not in items.",
-                       srna->identifier.c_str(),
+                       srna.identifier.c_str(),
                        errnest,
-                       prop->identifier.c_str(),
-                       eprop->defaultvalue);
+                       prop.identifier.c_str(),
+                       eprop.defaultvalue);
             DefRNA.error = true;
           }
         }
@@ -3454,33 +3472,33 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       else {
         CLOG_ERROR(&LOG,
                    "%s%s.%s, enum must have items defined.",
-                   srna->identifier.c_str(),
+                   srna.identifier.c_str(),
                    errnest,
-                   prop->identifier.c_str());
+                   prop.identifier.c_str());
         DefRNA.error = true;
       }
       break;
     }
     case PROP_BOOLEAN: {
-      BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(prop);
+      const BoolPropertyRNA &bprop = reinterpret_cast<BoolPropertyRNA &>(prop);
       uint i;
 
-      if (prop->arraydimension && prop->totarraylength) {
+      if (prop.arraydimension && prop.totarraylength) {
         fprintf(f,
                 "\tstatic bool rna_%s%s_%s_default[%u] = {\n\t\t",
-                srna->identifier.c_str(),
+                srna.identifier.c_str(),
                 strnest,
-                prop->identifier.c_str(),
-                prop->totarraylength);
+                prop.identifier.c_str(),
+                prop.totarraylength);
 
-        for (i = 0; i < prop->totarraylength; i++) {
-          if (bprop->defaultarray) {
-            fprintf(f, "%d", bprop->defaultarray[i]);
+        for (i = 0; i < prop.totarraylength; i++) {
+          if (bprop.defaultarray) {
+            fprintf(f, "%d", bprop.defaultarray[i]);
           }
           else {
-            fprintf(f, "%d", bprop->defaultvalue);
+            fprintf(f, "%d", bprop.defaultvalue);
           }
-          if (i != prop->totarraylength - 1) {
+          if (i != prop.totarraylength - 1) {
             fprintf(f, ",\n\t\t");
           }
         }
@@ -3490,25 +3508,25 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_INT: {
-      IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop);
+      const IntPropertyRNA &iprop = reinterpret_cast<IntPropertyRNA &>(prop);
       uint i;
 
-      if (prop->arraydimension && prop->totarraylength) {
+      if (prop.arraydimension && prop.totarraylength) {
         fprintf(f,
                 "\tstatic int rna_%s%s_%s_default[%u] = {\n\t\t",
-                srna->identifier.c_str(),
+                srna.identifier.c_str(),
                 strnest,
-                prop->identifier.c_str(),
-                prop->totarraylength);
+                prop.identifier.c_str(),
+                prop.totarraylength);
 
-        for (i = 0; i < prop->totarraylength; i++) {
-          if (iprop->defaultarray) {
-            fprintf(f, "%d", iprop->defaultarray[i]);
+        for (i = 0; i < prop.totarraylength; i++) {
+          if (iprop.defaultarray) {
+            fprintf(f, "%d", iprop.defaultarray[i]);
           }
           else {
-            fprintf(f, "%d", iprop->defaultvalue);
+            fprintf(f, "%d", iprop.defaultvalue);
           }
-          if (i != prop->totarraylength - 1) {
+          if (i != prop.totarraylength - 1) {
             fprintf(f, ",\n\t\t");
           }
         }
@@ -3518,25 +3536,25 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_FLOAT: {
-      FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop);
+      const FloatPropertyRNA &fprop = reinterpret_cast<FloatPropertyRNA &>(prop);
       uint i;
 
-      if (prop->arraydimension && prop->totarraylength) {
+      if (prop.arraydimension && prop.totarraylength) {
         fprintf(f,
                 "\tstatic float rna_%s%s_%s_default[%u] = {\n\t\t",
-                srna->identifier.c_str(),
+                srna.identifier.c_str(),
                 strnest,
-                prop->identifier.c_str(),
-                prop->totarraylength);
+                prop.identifier.c_str(),
+                prop.totarraylength);
 
-        for (i = 0; i < prop->totarraylength; i++) {
-          if (fprop->defaultarray) {
-            rna_float_print(f, fprop->defaultarray[i]);
+        for (i = 0; i < prop.totarraylength; i++) {
+          if (fprop.defaultarray) {
+            rna_float_print(f, fprop.defaultarray[i]);
           }
           else {
-            rna_float_print(f, fprop->defaultvalue);
+            rna_float_print(f, fprop.defaultvalue);
           }
-          if (i != prop->totarraylength - 1) {
+          if (i != prop.totarraylength - 1) {
             fprintf(f, ",\n\t\t");
           }
         }
@@ -3546,28 +3564,28 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_POINTER: {
-      PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
+      const PointerPropertyRNA &pprop = reinterpret_cast<PointerPropertyRNA &>(prop);
 
       /* XXX This systematically enforces that flag on ID pointers...
        * we'll probably have to revisit. :/ */
-      StructRNA *type = rna_find_struct(reinterpret_cast<const char *>(pprop->pointer_type));
+      const StructRNA *type = rna_find_struct(reinterpret_cast<const char *>(pprop.pointer_type));
       if (type && (type->flag & STRUCT_ID) &&
-          !(prop->flag_internal & PROP_INTERN_PTR_OWNERSHIP_FORCED))
+          !(prop.flag_internal & PROP_INTERN_PTR_OWNERSHIP_FORCED))
       {
-        RNA_def_property_flag(prop, PROP_PTR_NO_OWNERSHIP);
+        RNA_def_property_flag(&prop, PROP_PTR_NO_OWNERSHIP);
       }
       break;
     }
     case PROP_COLLECTION: {
-      CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
+      const CollectionPropertyRNA &cprop = reinterpret_cast<CollectionPropertyRNA &>(prop);
 
       /* XXX This systematically enforces that flag on ID pointers...
        * we'll probably have to revisit. :/ */
-      StructRNA *type = rna_find_struct(reinterpret_cast<const char *>(cprop->item_type));
+      const StructRNA *type = rna_find_struct(reinterpret_cast<const char *>(cprop.item_type));
       if (type && (type->flag & STRUCT_ID) &&
-          !(prop->flag_internal & PROP_INTERN_PTR_OWNERSHIP_FORCED))
+          !(prop.flag_internal & PROP_INTERN_PTR_OWNERSHIP_FORCED))
       {
-        RNA_def_property_flag(prop, PROP_PTR_NO_OWNERSHIP);
+        RNA_def_property_flag(&prop, PROP_PTR_NO_OWNERSHIP);
       }
       break;
     }
@@ -3575,50 +3593,44 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
   }
 
-  fprintf(f, "\trna_%s%s_%s_ = {\n", srna->identifier.c_str(), strnest, prop->identifier.c_str());
+  fprintf(f, "\trna_%s%s_%s_ = {\n", srna.identifier.c_str(), strnest, prop.identifier.c_str());
 
-  if (prop->next) {
-    fprintf(f,
-            "\t\t{&rna_%s%s_%s, ",
-            srna->identifier.c_str(),
-            strnest,
-            prop->next->identifier.c_str());
+  if (prop.next) {
+    fprintf(
+        f, "\t\t{&rna_%s%s_%s, ", srna.identifier.c_str(), strnest, prop.next->identifier.c_str());
   }
   else {
     fprintf(f, "\t\t{nullptr, ");
   }
-  if (prop->prev) {
+  if (prop.prev) {
     fprintf(
-        f, "\t&rna_%s%s_%s,\n", srna->identifier.c_str(), strnest, prop->prev->identifier.c_str());
+        f, "\t&rna_%s%s_%s,\n", srna.identifier.c_str(), strnest, prop.prev->identifier.c_str());
   }
   else {
     fprintf(f, "\tnullptr,\n");
   }
-  fprintf(f, "\t\t%d, ", prop->magic);
-  rna_print_c_string(f, prop->identifier.c_str());
+  fprintf(f, "\t\t%d, ", prop.magic);
+  rna_print_c_string(f, prop.identifier.c_str());
   fprintf(f,
           "_ustr, PropertyFlag(%u), PropertyOverrideFlag(%d), ParameterFlag(%d), "
           "PropertyFlagIntern(%d), %d, ",
-          prop->flag,
-          prop->flag_override,
-          prop->flag_parameter,
-          prop->flag_internal,
-          prop->tags);
-  fprintf(f, "PropertyPathTemplateType(%d), ", prop->path_template_type);
-  rna_print_c_string(f, prop->name);
+          prop.flag,
+          prop.flag_override,
+          prop.flag_parameter,
+          prop.flag_internal,
+          prop.tags);
+  fprintf(f, "PropertyPathTemplateType(%d), ", prop.path_template_type);
+  rna_print_c_string(f, prop.name);
   fprintf(f, ",\n\t\t");
-  rna_print_c_string(f, prop->description);
+  rna_print_c_string(f, prop.description);
   fprintf(f, ",\n\t\t");
-  fprintf(f, "%d, ", prop->icon);
-  rna_print_c_string(f, prop->translation_context);
+  fprintf(f, "%d, ", prop.icon);
+  rna_print_c_string(f, prop.translation_context);
   fprintf(f, ",\n\t\t");
 
-  if (prop->deprecated) {
-    fprintf(f,
-            "&rna_%s%s_%s_deprecated,",
-            srna->identifier.c_str(),
-            strnest,
-            prop->identifier.c_str());
+  if (prop.deprecated) {
+    fprintf(
+        f, "&rna_%s%s_%s_deprecated,", srna.identifier.c_str(), strnest, prop.identifier.c_str());
   }
   else {
     fprintf(f, "nullptr,\n");
@@ -3626,39 +3638,39 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
 
   fprintf(f,
           "\t\t%s, PropertySubType(int(%s) | int(%s)), %s, %u, {%u, %u, %u}, %u,\n",
-          RNA_property_typename(prop->type),
-          rna_property_subtypename(prop->subtype),
-          rna_property_subtype_unit(prop->subtype),
-          rna_function_string(prop->getlength),
-          prop->arraydimension,
-          prop->arraylength[0],
-          prop->arraylength[1],
-          prop->arraylength[2],
-          prop->totarraylength);
+          RNA_property_typename(prop.type),
+          rna_property_subtypename(prop.subtype),
+          rna_property_subtype_unit(prop.subtype),
+          rna_function_string(prop.getlength),
+          prop.arraydimension,
+          prop.arraylength[0],
+          prop.arraylength[1],
+          prop.arraylength[2],
+          prop.totarraylength);
   fprintf(f,
           "\t\t%s%s, %d, %s, %s, %s, %s, %s, %s, %s,\n\t",
           /* NOTE: void cast is needed to quiet function cast warning in C++. */
-          (prop->flag & PROP_CONTEXT_UPDATE) ? "(UpdateFunc)(void *)" : "",
-          rna_function_string(prop->update),
-          prop->noteflag,
-          rna_function_string(prop->editable),
-          rna_function_string(prop->itemeditable),
-          rna_function_string(prop->ui_name_func),
-          rna_function_string(prop->ui_description_func),
-          rna_function_string(prop->override_diff),
-          rna_function_string(prop->override_store),
-          rna_function_string(prop->override_apply));
+          (prop.flag & PROP_CONTEXT_UPDATE) ? "(UpdateFunc)(void *)" : "",
+          rna_function_string(prop.update),
+          prop.noteflag,
+          rna_function_string(prop.editable),
+          rna_function_string(prop.itemeditable),
+          rna_function_string(prop.ui_name_func),
+          rna_function_string(prop.ui_description_func),
+          rna_function_string(prop.override_diff),
+          rna_function_string(prop.override_store),
+          rna_function_string(prop.override_apply));
 
-  if (prop->flag_internal & PROP_INTERN_RAW_ACCESS) {
-    rna_set_raw_offset(f, srna, prop);
+  if (prop.flag_internal & PROP_INTERN_RAW_ACCESS) {
+    rna_set_raw_offset(f, &srna, prop);
   }
   else {
     fprintf(f, "\t\t0, PROP_RAW_UNSET");
   }
 
   /* our own type - collections/arrays only */
-  if (prop->srna) {
-    fprintf(f, ", RNA_%s", reinterpret_cast<const char *>(prop->srna));
+  if (prop.srna) {
+    fprintf(f, ", RNA_%s", reinterpret_cast<const char *>(prop.srna));
   }
   else {
     fprintf(f, ", nullptr");
@@ -3666,32 +3678,29 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
 
   fprintf(f, "},\n");
 
-  switch (prop->type) {
+  switch (prop.type) {
     case PROP_BOOLEAN: {
-      BoolPropertyRNA *bprop = reinterpret_cast<BoolPropertyRNA *>(prop);
+      const BoolPropertyRNA &bprop = reinterpret_cast<BoolPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, ",
-              rna_function_string(bprop->get),
-              rna_function_string(bprop->set),
-              rna_function_string(bprop->getarray),
-              rna_function_string(bprop->setarray),
-              rna_function_string(bprop->get_ex),
-              rna_function_string(bprop->set_ex),
-              rna_function_string(bprop->getarray_ex),
-              rna_function_string(bprop->setarray_ex),
-              rna_function_string(bprop->get_transform),
-              rna_function_string(bprop->set_transform),
-              rna_function_string(bprop->getarray_transform),
-              rna_function_string(bprop->setarray_transform),
-              rna_function_string(bprop->get_default),
-              rna_function_string(bprop->get_default_array),
-              bprop->defaultvalue);
-      if (prop->arraydimension && prop->totarraylength) {
-        fprintf(f,
-                "rna_%s%s_%s_default\n",
-                srna->identifier.c_str(),
-                strnest,
-                prop->identifier.c_str());
+              rna_function_string(bprop.get),
+              rna_function_string(bprop.set),
+              rna_function_string(bprop.getarray),
+              rna_function_string(bprop.setarray),
+              rna_function_string(bprop.get_ex),
+              rna_function_string(bprop.set_ex),
+              rna_function_string(bprop.getarray_ex),
+              rna_function_string(bprop.setarray_ex),
+              rna_function_string(bprop.get_transform),
+              rna_function_string(bprop.set_transform),
+              rna_function_string(bprop.getarray_transform),
+              rna_function_string(bprop.setarray_transform),
+              rna_function_string(bprop.get_default),
+              rna_function_string(bprop.get_default_array),
+              bprop.defaultvalue);
+      if (prop.arraydimension && prop.totarraylength) {
+        fprintf(
+            f, "rna_%s%s_%s_default\n", srna.identifier.c_str(), strnest, prop.identifier.c_str());
       }
       else {
         fprintf(f, "nullptr\n");
@@ -3699,48 +3708,45 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_INT: {
-      IntPropertyRNA *iprop = reinterpret_cast<IntPropertyRNA *>(prop);
+      const IntPropertyRNA &iprop = reinterpret_cast<IntPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,\n\t\t",
-              rna_function_string(iprop->get),
-              rna_function_string(iprop->set),
-              rna_function_string(iprop->getarray),
-              rna_function_string(iprop->setarray),
-              rna_function_string(iprop->range),
-              rna_function_string(iprop->get_ex),
-              rna_function_string(iprop->set_ex),
-              rna_function_string(iprop->getarray_ex),
-              rna_function_string(iprop->setarray_ex),
-              rna_function_string(iprop->range_ex),
-              rna_function_string(iprop->get_transform),
-              rna_function_string(iprop->set_transform),
-              rna_function_string(iprop->getarray_transform),
-              rna_function_string(iprop->setarray_transform));
-      fprintf(f, "%s", rna_ui_scale_type_string(iprop->ui_scale_type));
+              rna_function_string(iprop.get),
+              rna_function_string(iprop.set),
+              rna_function_string(iprop.getarray),
+              rna_function_string(iprop.setarray),
+              rna_function_string(iprop.range),
+              rna_function_string(iprop.get_ex),
+              rna_function_string(iprop.set_ex),
+              rna_function_string(iprop.getarray_ex),
+              rna_function_string(iprop.setarray_ex),
+              rna_function_string(iprop.range_ex),
+              rna_function_string(iprop.get_transform),
+              rna_function_string(iprop.set_transform),
+              rna_function_string(iprop.getarray_transform),
+              rna_function_string(iprop.setarray_transform));
+      fprintf(f, "%s", rna_ui_scale_type_string(iprop.ui_scale_type));
       fprintf(f, ", ");
-      rna_int_print(f, iprop->softmin);
+      rna_int_print(f, iprop.softmin);
       fprintf(f, ", ");
-      rna_int_print(f, iprop->softmax);
+      rna_int_print(f, iprop.softmax);
       fprintf(f, ", ");
-      rna_int_print(f, iprop->hardmin);
+      rna_int_print(f, iprop.hardmin);
       fprintf(f, ", ");
-      rna_int_print(f, iprop->hardmax);
+      rna_int_print(f, iprop.hardmax);
       fprintf(f, ", ");
-      rna_int_print(f, iprop->step);
+      rna_int_print(f, iprop.step);
       fprintf(f, ", ");
       fprintf(f,
               "%s, %s",
-              rna_function_string(iprop->get_default),
-              rna_function_string(iprop->get_default_array));
+              rna_function_string(iprop.get_default),
+              rna_function_string(iprop.get_default_array));
       fprintf(f, ", ");
-      rna_int_print(f, iprop->defaultvalue);
+      rna_int_print(f, iprop.defaultvalue);
       fprintf(f, ", ");
-      if (prop->arraydimension && prop->totarraylength) {
-        fprintf(f,
-                "rna_%s%s_%s_default\n",
-                srna->identifier.c_str(),
-                strnest,
-                prop->identifier.c_str());
+      if (prop.arraydimension && prop.totarraylength) {
+        fprintf(
+            f, "rna_%s%s_%s_default\n", srna.identifier.c_str(), strnest, prop.identifier.c_str());
       }
       else {
         fprintf(f, "nullptr\n");
@@ -3748,50 +3754,47 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_FLOAT: {
-      FloatPropertyRNA *fprop = reinterpret_cast<FloatPropertyRNA *>(prop);
+      const FloatPropertyRNA &fprop = reinterpret_cast<FloatPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, ",
-              rna_function_string(fprop->get),
-              rna_function_string(fprop->set),
-              rna_function_string(fprop->getarray),
-              rna_function_string(fprop->setarray),
-              rna_function_string(fprop->range),
-              rna_function_string(fprop->precision_fn),
-              rna_function_string(fprop->get_ex),
-              rna_function_string(fprop->set_ex),
-              rna_function_string(fprop->getarray_ex),
-              rna_function_string(fprop->setarray_ex),
-              rna_function_string(fprop->range_ex),
-              rna_function_string(fprop->get_transform),
-              rna_function_string(fprop->set_transform),
-              rna_function_string(fprop->getarray_transform),
-              rna_function_string(fprop->setarray_transform));
-      fprintf(f, "%s, ", rna_ui_scale_type_string(fprop->ui_scale_type));
-      rna_float_print(f, fprop->softmin);
+              rna_function_string(fprop.get),
+              rna_function_string(fprop.set),
+              rna_function_string(fprop.getarray),
+              rna_function_string(fprop.setarray),
+              rna_function_string(fprop.range),
+              rna_function_string(fprop.precision_fn),
+              rna_function_string(fprop.get_ex),
+              rna_function_string(fprop.set_ex),
+              rna_function_string(fprop.getarray_ex),
+              rna_function_string(fprop.setarray_ex),
+              rna_function_string(fprop.range_ex),
+              rna_function_string(fprop.get_transform),
+              rna_function_string(fprop.set_transform),
+              rna_function_string(fprop.getarray_transform),
+              rna_function_string(fprop.setarray_transform));
+      fprintf(f, "%s, ", rna_ui_scale_type_string(fprop.ui_scale_type));
+      rna_float_print(f, fprop.softmin);
       fprintf(f, ", ");
-      rna_float_print(f, fprop->softmax);
+      rna_float_print(f, fprop.softmax);
       fprintf(f, ", ");
-      rna_float_print(f, fprop->hardmin);
+      rna_float_print(f, fprop.hardmin);
       fprintf(f, ", ");
-      rna_float_print(f, fprop->hardmax);
+      rna_float_print(f, fprop.hardmax);
       fprintf(f, ", ");
-      rna_float_print(f, fprop->step);
+      rna_float_print(f, fprop.step);
       fprintf(f, ", ");
-      rna_int_print(f, fprop->precision);
+      rna_int_print(f, fprop.precision);
       fprintf(f, ", ");
       fprintf(f,
               "%s, %s",
-              rna_function_string(fprop->get_default),
-              rna_function_string(fprop->get_default_array));
+              rna_function_string(fprop.get_default),
+              rna_function_string(fprop.get_default_array));
       fprintf(f, ", ");
-      rna_float_print(f, fprop->defaultvalue);
+      rna_float_print(f, fprop.defaultvalue);
       fprintf(f, ", ");
-      if (prop->arraydimension && prop->totarraylength) {
-        fprintf(f,
-                "rna_%s%s_%s_default\n",
-                srna->identifier.c_str(),
-                strnest,
-                prop->identifier.c_str());
+      if (prop.arraydimension && prop.totarraylength) {
+        fprintf(
+            f, "rna_%s%s_%s_default\n", srna.identifier.c_str(), strnest, prop.identifier.c_str());
       }
       else {
         fprintf(f, "nullptr\n");
@@ -3799,69 +3802,66 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_STRING: {
-      StringPropertyRNA *sprop = reinterpret_cast<StringPropertyRNA *>(prop);
+      const StringPropertyRNA &sprop = reinterpret_cast<StringPropertyRNA &>(prop);
       fprintf(
           f,
           "\t\t%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, eStringPropertySearchFlag(%d), %s, %d, ",
-          rna_function_string(sprop->get),
-          rna_function_string(sprop->length),
-          rna_function_string(sprop->set),
-          rna_function_string(sprop->get_ex),
-          rna_function_string(sprop->length_ex),
-          rna_function_string(sprop->set_ex),
-          rna_function_string(sprop->get_transform),
-          rna_function_string(sprop->set_transform),
-          rna_function_string(sprop->get_default),
-          rna_function_string(sprop->search),
-          int(sprop->search_flag),
-          rna_function_string(sprop->path_filter),
-          sprop->maxlength);
-      rna_print_c_string(f, sprop->defaultvalue);
+          rna_function_string(sprop.get),
+          rna_function_string(sprop.length),
+          rna_function_string(sprop.set),
+          rna_function_string(sprop.get_ex),
+          rna_function_string(sprop.length_ex),
+          rna_function_string(sprop.set_ex),
+          rna_function_string(sprop.get_transform),
+          rna_function_string(sprop.set_transform),
+          rna_function_string(sprop.get_default),
+          rna_function_string(sprop.search),
+          int(sprop.search_flag),
+          rna_function_string(sprop.path_filter),
+          sprop.maxlength);
+      rna_print_c_string(f, sprop.defaultvalue);
       fprintf(f, "\n");
       break;
     }
     case PROP_ENUM: {
-      EnumPropertyRNA *eprop = reinterpret_cast<EnumPropertyRNA *>(prop);
+      const EnumPropertyRNA &eprop = reinterpret_cast<EnumPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %s, %s, %s, %s, ",
-              rna_function_string(eprop->get),
-              rna_function_string(eprop->set),
-              rna_function_string(eprop->item_fn),
-              rna_function_string(eprop->get_ex),
-              rna_function_string(eprop->set_ex),
-              rna_function_string(eprop->get_transform),
-              rna_function_string(eprop->set_transform),
-              rna_function_string(eprop->get_default));
-      if (eprop->item) {
-        const char *item_global_id = rna_enum_id_from_pointer(eprop->item);
+              rna_function_string(eprop.get),
+              rna_function_string(eprop.set),
+              rna_function_string(eprop.item_fn),
+              rna_function_string(eprop.get_ex),
+              rna_function_string(eprop.set_ex),
+              rna_function_string(eprop.get_transform),
+              rna_function_string(eprop.set_transform),
+              rna_function_string(eprop.get_default));
+      if (eprop.item) {
+        const char *item_global_id = rna_enum_id_from_pointer(eprop.item);
         if (item_global_id != nullptr) {
           fprintf(f, "%s, ", item_global_id);
         }
         else {
-          fprintf(f,
-                  "rna_%s%s_%s_items, ",
-                  srna->identifier.c_str(),
-                  strnest,
-                  prop->identifier.c_str());
+          fprintf(
+              f, "rna_%s%s_%s_items, ", srna.identifier.c_str(), strnest, prop.identifier.c_str());
         }
       }
       else {
         fprintf(f, "nullptr, ");
       }
-      fprintf(f, "%d, %d\n", eprop->totitem, eprop->defaultvalue);
+      fprintf(f, "%d, %d\n", eprop.totitem, eprop.defaultvalue);
       break;
     }
     case PROP_POINTER: {
-      PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
+      const PointerPropertyRNA &pprop = reinterpret_cast<PointerPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %d,",
-              rna_function_string(pprop->get),
-              rna_function_string(pprop->set),
-              rna_function_string(pprop->type_fn),
-              rna_function_string(pprop->poll),
+              rna_function_string(pprop.get),
+              rna_function_string(pprop.set),
+              rna_function_string(pprop.type_fn),
+              rna_function_string(pprop.poll),
               0);
-      if (pprop->pointer_type) {
-        fprintf(f, "RNA_%s\n", reinterpret_cast<const char *>(pprop->pointer_type));
+      if (pprop.pointer_type) {
+        fprintf(f, "RNA_%s\n", reinterpret_cast<const char *>(pprop.pointer_type));
       }
       else {
         fprintf(f, "nullptr\n");
@@ -3869,19 +3869,19 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
       break;
     }
     case PROP_COLLECTION: {
-      CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(prop);
+      const CollectionPropertyRNA &cprop = reinterpret_cast<CollectionPropertyRNA &>(prop);
       fprintf(f,
               "\t\t%s, %s, %s, %s, %s, %s, %s, %s, ",
-              rna_function_string(cprop->begin),
-              rna_function_string(cprop->next),
-              rna_function_string(cprop->end),
-              rna_function_string(cprop->get),
-              rna_function_string(cprop->length),
-              rna_function_string(cprop->lookupint),
-              rna_function_string(cprop->lookupstring),
-              rna_function_string(cprop->assignint));
-      if (cprop->item_type) {
-        fprintf(f, "RNA_%s\n", reinterpret_cast<const char *>(cprop->item_type));
+              rna_function_string(cprop.begin),
+              rna_function_string(cprop.next),
+              rna_function_string(cprop.end),
+              rna_function_string(cprop.get),
+              rna_function_string(cprop.length),
+              rna_function_string(cprop.lookupint),
+              rna_function_string(cprop.lookupstring),
+              rna_function_string(cprop.assignint));
+      if (cprop.item_type) {
+        fprintf(f, "RNA_%s\n", reinterpret_cast<const char *>(cprop.item_type));
       }
       else {
         fprintf(f, "nullptr\n");
@@ -3898,23 +3898,25 @@ static void rna_generate_property(FILE *f, StructRNA *srna, const char *nest, Pr
   }
 }
 
-static void rna_generate_struct_register_func(BlenderRNA * /*brna*/, StructRNA *srna, FILE *f)
+static void rna_generate_struct_register_func(const BlenderRNA * /*brna*/,
+                                              StructRNA &srna,
+                                              FILE *f)
 {
-  PropertyRNA *prop;
-  StructRNA *base;
+  const PropertyRNA *prop;
+  const StructRNA *base;
 
-  fprintf(f, "/* %s */\n", srna->name);
+  fprintf(f, "/* %s */\n", srna.name);
 
   /* Generate static variables before their creation. */
-  for (PropertyRNA &prop : srna->cont.properties) {
-    rna_generate_property_decl(f, srna, nullptr, &prop);
+  for (const PropertyRNA &prop : srna.cont.properties) {
+    rna_generate_property_decl(f, srna, nullptr, prop);
   }
-  for (const std::unique_ptr<FunctionRNA> &func : srna->functions) {
-    for (PropertyRNA &parm : func->cont.properties) {
-      rna_generate_property_decl(f, srna, func->identifier.c_str(), &parm);
+  for (const std::unique_ptr<FunctionRNA> &func : srna.functions) {
+    for (const PropertyRNA &parm : func->cont.properties) {
+      rna_generate_property_decl(f, srna, func->identifier.c_str(), parm);
     }
     fprintf(
-        f, "FunctionRNA *rna_%s_%s_func;\n", srna->identifier.c_str(), func->identifier.c_str());
+        f, "FunctionRNA *rna_%s_%s_func;\n", srna.identifier.c_str(), func->identifier.c_str());
   }
 
   /* Struct and property creation runs on startup, on the first call to #RNA_blender_rna_get. */
@@ -3922,63 +3924,63 @@ static void rna_generate_struct_register_func(BlenderRNA * /*brna*/, StructRNA *
           "StructRNA *RNA_%s;\n"
           "void register_struct_%s(BlenderRNA &brna)\n"
           "{\n",
-          srna->identifier.c_str(),
-          srna->identifier.c_str());
+          srna.identifier.c_str(),
+          srna.identifier.c_str());
 
-  for (const auto [i, prop] : srna->cont.properties.enumerate()) {
+  for (const auto [i, prop] : srna.cont.properties.enumerate()) {
     if (i != 0) {
       fprintf(f, "\n");
     }
-    rna_generate_property(f, srna, nullptr, &prop);
+    rna_generate_property(f, srna, nullptr, prop);
   }
 
   fprintf(f,
           "\n"
           "\tStructRNA *srna = RNA_%s;\n",
-          srna->identifier.c_str());
+          srna.identifier.c_str());
 
-  prop = srna->cont.properties.first();
+  prop = srna.cont.properties.first();
   if (prop) {
     fprintf(f,
             "\tsrna->cont.properties = {&rna_%s_%s, ",
-            srna->identifier.c_str(),
+            srna.identifier.c_str(),
             prop->identifier.c_str());
   }
   else {
     fprintf(f, "\tsrna->cont.properties = {nullptr, ");
   }
 
-  prop = srna->cont.properties.last_as<PropertyRNA>();
+  prop = srna.cont.properties.last_as<PropertyRNA>();
   if (prop) {
-    fprintf(f, "&rna_%s_%s};\n", srna->identifier.c_str(), prop->identifier.c_str());
+    fprintf(f, "&rna_%s_%s};\n", srna.identifier.c_str(), prop->identifier.c_str());
   }
   else {
     fprintf(f, "nullptr};\n");
   }
   fprintf(f, "\tsrna->identifier = ");
-  rna_print_c_string(f, srna->identifier.c_str());
+  rna_print_c_string(f, srna.identifier.c_str());
   fprintf(f,
           "_ustr;\n"
           "\tsrna->flag = StructFlag(%d);\n",
-          srna->flag);
+          srna.flag);
   fprintf(f, "\tsrna->name = ");
-  rna_print_c_string(f, srna->name);
+  rna_print_c_string(f, srna.name);
   fprintf(f,
           ";\n"
           "\tsrna->description = ");
-  rna_print_c_string(f, srna->description);
+  rna_print_c_string(f, srna.description);
   fprintf(f,
           ";\n"
           "\tsrna->translation_context = ");
-  rna_print_c_string(f, srna->translation_context);
+  rna_print_c_string(f, srna.translation_context);
   fprintf(f,
           ";\n"
           "\tsrna->icon = %d;\n",
-          srna->icon);
+          srna.icon);
 
-  prop = srna->nameproperty;
+  prop = srna.nameproperty;
   if (prop) {
-    base = srna;
+    base = &srna;
     while (base->base && base->base->nameproperty == prop) {
       base = base->base;
     }
@@ -3989,64 +3991,64 @@ static void rna_generate_struct_register_func(BlenderRNA * /*brna*/, StructRNA *
             prop->identifier.c_str());
   }
 
-  prop = srna->iteratorproperty;
-  base = srna;
+  prop = srna.iteratorproperty;
+  base = &srna;
   while (base->base && base->base->iteratorproperty == prop) {
     base = base->base;
   }
   fprintf(f, "\tsrna->iteratorproperty = &rna_%s_rna_properties;\n", base->identifier.c_str());
 
-  if (srna->base) {
-    fprintf(f, "\tsrna->base = RNA_%s;\n", srna->base->identifier.c_str());
+  if (srna.base) {
+    fprintf(f, "\tsrna->base = RNA_%s;\n", srna.base->identifier.c_str());
   }
 
-  if (srna->nested) {
-    fprintf(f, "\tsrna->nested = RNA_%s;\n", srna->nested->identifier.c_str());
+  if (srna.nested) {
+    fprintf(f, "\tsrna->nested = RNA_%s;\n", srna.nested->identifier.c_str());
   }
 
-  if (srna->refine) {
-    fprintf(f, "\tsrna->refine = %s;\n", rna_function_string(srna->refine));
+  if (srna.refine) {
+    fprintf(f, "\tsrna->refine = %s;\n", rna_function_string(srna.refine));
   }
-  if (srna->path) {
-    fprintf(f, "\tsrna->path = %s;\n", rna_function_string(srna->path));
+  if (srna.path) {
+    fprintf(f, "\tsrna->path = %s;\n", rna_function_string(srna.path));
   }
-  if (srna->reg) {
-    fprintf(f, "\tsrna->reg = %s;\n", rna_function_string(srna->reg));
+  if (srna.reg) {
+    fprintf(f, "\tsrna->reg = %s;\n", rna_function_string(srna.reg));
   }
-  if (srna->unreg) {
-    fprintf(f, "\tsrna->unreg = %s;\n", rna_function_string(srna->unreg));
+  if (srna.unreg) {
+    fprintf(f, "\tsrna->unreg = %s;\n", rna_function_string(srna.unreg));
   }
-  if (srna->instance) {
-    fprintf(f, "\tsrna->instance = %s;\n", rna_function_string(srna->instance));
+  if (srna.instance) {
+    fprintf(f, "\tsrna->instance = %s;\n", rna_function_string(srna.instance));
   }
-  if (srna->idproperties) {
-    fprintf(f, "\tsrna->idproperties = %s;\n", rna_function_string(srna->idproperties));
+  if (srna.idproperties) {
+    fprintf(f, "\tsrna->idproperties = %s;\n", rna_function_string(srna.idproperties));
   }
-  if (srna->system_idproperties) {
+  if (srna.system_idproperties) {
     fprintf(
-        f, "\tsrna->system_idproperties = %s;\n", rna_function_string(srna->system_idproperties));
+        f, "\tsrna->system_idproperties = %s;\n", rna_function_string(srna.system_idproperties));
   }
 
-  if (srna->reg && !srna->refine) {
+  if (srna.reg && !srna.refine) {
     CLOG_ERROR(&LOG,
                "%s has a register function, must also have refine function.",
-               srna->identifier.c_str());
+               srna.identifier.c_str());
     DefRNA.error = true;
   }
 
-  for (const std::unique_ptr<FunctionRNA> &func : srna->functions) {
+  for (const std::unique_ptr<FunctionRNA> &func : srna.functions) {
     fprintf(f, "\t{\n");
     for (PropertyRNA &parm : func->cont.properties) {
-      rna_generate_property(f, srna, func->identifier.c_str(), &parm);
+      rna_generate_property(f, srna, func->identifier.c_str(), parm);
     }
     fprintf(f, "\t\tauto func = std::make_unique<FunctionRNA>();\n");
     if (!func->cont.properties.is_empty()) {
       fprintf(f,
               "\t\tfunc->cont.properties = {&rna_%s_%s_%s, &rna_%s_%s_%s};\n",
-              srna->identifier.c_str(),
+              srna.identifier.c_str(),
               func->identifier.c_str(),
               func->cont.properties.first()->identifier.c_str(),
-              srna->identifier.c_str(),
+              srna.identifier.c_str(),
               func->identifier.c_str(),
               func->cont.properties.last_as<PropertyRNA>()->identifier.c_str());
     }
@@ -4059,20 +4061,20 @@ static void rna_generate_struct_register_func(BlenderRNA * /*brna*/, StructRNA *
     fprintf(f, "\t\tfunc->description = ");
     rna_print_c_string(f, func->description);
     fprintf(f, ";\n");
-    FunctionDefRNA *dfunc = rna_find_function_def(func.get());
-    if (dfunc->gencall) {
-      fprintf(f, "\t\tfunc->call = %s;\n", dfunc->gencall);
+    const FunctionDefRNA &dfunc = *rna_find_function_def(func.get());
+    if (dfunc.gencall) {
+      fprintf(f, "\t\tfunc->call = %s;\n", dfunc.gencall);
     }
     if (func->c_ret) {
       fprintf(f,
               "\t\tfunc->c_ret = &rna_%s_%s_%s;\n",
-              srna->identifier.c_str(),
+              srna.identifier.c_str(),
               func->identifier.c_str(),
               func->c_ret->identifier.c_str());
     }
     fprintf(f,
             "\t\trna_%s_%s_func = func.get();\n",
-            srna->identifier.c_str(),
+            srna.identifier.c_str(),
             func->identifier.c_str());
     fprintf(f,
             "\t\tsrna->functions.append(std::move(func));\n"
@@ -4183,7 +4185,10 @@ static RNAProcessItem PROCESS_ITEMS[] = {
     {nullptr, nullptr},
 };
 
-static void rna_generate(BlenderRNA *brna, FILE *f, const char *filename, const char *api_filename)
+static void rna_generate(const BlenderRNA *brna,
+                         FILE *f,
+                         const char *filename,
+                         const char *api_filename)
 {
   StructDefRNA *ds;
   FunctionDefRNA *dfunc;
@@ -4253,44 +4258,44 @@ static void rna_generate(BlenderRNA *brna, FILE *f, const char *filename, const 
 
   for (ds = DefRNA.structs.first(); ds; ds = static_cast<StructDefRNA *>(ds->cont.next)) {
     if (!filename || ds->filename == filename) {
-      rna_generate_internal_property_prototypes(brna, ds->srna, f);
-      rna_generate_function_prototypes(brna, ds->srna, f);
+      rna_generate_internal_property_prototypes(brna, *ds->srna, f);
+      rna_generate_function_prototypes(brna, *ds->srna, f);
     }
   }
 
   for (ds = DefRNA.structs.first(); ds; ds = static_cast<StructDefRNA *>(ds->cont.next)) {
     if (!filename || ds->filename == filename) {
       for (PropertyDefRNA &dp : ds->cont.properties) {
-        rna_def_property_funcs(f, ds->srna, &dp);
+        rna_def_property_funcs(f, ds->srna, dp);
       }
     }
   }
 
   for (ds = DefRNA.structs.first(); ds; ds = static_cast<StructDefRNA *>(ds->cont.next)) {
     if (!filename || ds->filename == filename) {
-      for (PropertyDefRNA &dp : ds->cont.properties) {
-        rna_def_property_wrapper_funcs(f, ds, &dp);
+      for (const PropertyDefRNA &dp : ds->cont.properties) {
+        rna_def_property_wrapper_funcs(f, ds, dp);
       }
 
       for (dfunc = ds->functions.first(); dfunc;
            dfunc = static_cast<FunctionDefRNA *>(dfunc->cont.next))
       {
-        rna_def_function_wrapper_funcs(f, ds, dfunc);
-        rna_def_function_funcs(f, ds, dfunc);
+        rna_def_function_wrapper_funcs(f, *ds, *dfunc);
+        rna_def_function_funcs(f, *ds, *dfunc);
       }
 
-      rna_generate_static_function_prototypes(brna, ds->srna, f);
+      rna_generate_static_function_prototypes(brna, *ds->srna, f);
     }
   }
 
   for (ds = DefRNA.structs.first(); ds; ds = static_cast<StructDefRNA *>(ds->cont.next)) {
     if (!filename || ds->filename == filename) {
-      rna_generate_struct_register_func(brna, ds->srna, f);
+      rna_generate_struct_register_func(brna, *ds->srna, f);
     }
   }
 
   if (filename && STREQ(filename, "rna_ID.cc")) {
-    rna_generate_blender(brna, f);
+    rna_generate_blender(*brna, f);
   }
 
   fprintf(f, "\n}  // namespace blender\n");
@@ -4376,7 +4381,7 @@ static int rna_preprocess(const char *outfile, const char *public_header_outfile
 
     fprintf(file, "#pragma once\n\n");
     fprintf(file, "namespace blender {\n\n");
-    rna_generate_external_property_prototypes(brna, file);
+    rna_generate_external_property_prototypes(*brna, file);
     fprintf(file, "}  // namespace blender\n");
     fclose(file);
     if (DefRNA.error) {
@@ -4400,7 +4405,7 @@ static int rna_preprocess(const char *outfile, const char *public_header_outfile
             "/* Automatically generated function declarations for the Data API.\n"
             " * Do not edit manually, changes will be overwritten.              */\n\n");
     fprintf(file, "namespace blender {\n\n");
-    rna_generate_struct_register_prototypes(brna, file);
+    rna_generate_struct_register_prototypes(*brna, file);
     fprintf(file, "\n}  // namespace blender\n");
     fclose(file);
     replace_if_different(deffile, nullptr);
@@ -4449,7 +4454,7 @@ static int rna_preprocess(const char *outfile, const char *public_header_outfile
 
   /* free RNA */
   RNA_define_free(brna);
-  RNA_free(brna);
+  RNA_free(*brna);
 
   return status;
 }

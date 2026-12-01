@@ -40,17 +40,17 @@ static void applyMaskShrinkFatten(TransInfo *t)
 
   ratio = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_increment(t, &ratio);
+  transform_snap_increment(*t, &ratio);
 
-  applyNumInput(&t->num, &ratio);
+  applyNumInput(t->num, &ratio);
 
   t->values_final[0] = ratio;
 
   /* Header print for NumInput. */
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
     SNPRINTF_UTF8(str, IFACE_("Feather Shrink/Fatten: %s"), c);
   }
   else {
@@ -62,7 +62,7 @@ static void applyMaskShrinkFatten(TransInfo *t)
     initial_feather = true;
 
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-      TransData *td = tc->data;
+      const TransData *td = tc->data;
       for (i = 0; i < tc->data_len; i++, td++) {
         if (td->flag & TD_SKIP) {
           continue;
@@ -100,7 +100,7 @@ static void applyMaskShrinkFatten(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -109,7 +109,7 @@ static void initMaskShrinkFatten(TransInfo *t, wmOperator * /*op*/)
 {
   t->mode = TFM_MASK_SHRINKFATTEN;
 
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING);
+  initMouseInputMode(*t, t->mouse, INPUT_SPRING);
 
   t->idx_max = 0;
   t->num.idx_max = 0;

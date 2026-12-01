@@ -114,7 +114,7 @@ class Context {
   /* Returns true if capture successfully started. */
   virtual bool debug_capture_begin(const char *title) = 0;
   virtual void debug_capture_end() = 0;
-  virtual void *debug_capture_scope_create(const char *name) = 0;
+  virtual void *debug_capture_scope_create(const char *name) const = 0;
   virtual bool debug_capture_scope_begin(void *scope) = 0;
   virtual void debug_capture_scope_end(void *scope) = 0;
 
@@ -123,7 +123,7 @@ class Context {
   virtual void debug_unbind_all_ubo() = 0;
   virtual void debug_unbind_all_ssbo() = 0;
 
-  bool is_active_on_thread();
+  bool is_active_on_thread() const;
 
   VertBuf *dummy_vbo_get();
   Batch *procedural_points_batch_get();
@@ -133,7 +133,7 @@ class Context {
 
   /* When using `--debug-gpu`, assert that the shader fragments write to all the writable
    * attachments of the bound frame-buffer. */
-  void assert_framebuffer_shader_compatibility(Shader *sh)
+  void assert_framebuffer_shader_compatibility(const Shader *sh) const
   {
     if (!(G.debug & G_DEBUG_GPU)) {
       return;

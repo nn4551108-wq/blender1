@@ -41,20 +41,20 @@ static void node_shader_init_sheen(bNodeTree * /*ntree*/, bNode *node)
   node->custom1 = SHD_SHEEN_MICROFIBER;
 }
 
-static int node_shader_gpu_bsdf_sheen(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_bsdf_sheen(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
   if (!in[2].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[2].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[2].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_DIFFUSE | GPU_MATFLAG_DIFFUSE_ROUGHNESS);
 
   return GPU_stack_link(
-      mat, node, "node_bsdf_sheen", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_bsdf_sheen", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -96,7 +96,7 @@ void register_node_type_sh_bsdf_sheen()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfSheen"_ustr, SH_NODE_BSDF_SHEEN);
+  sh_node_type_base(ntype, "ShaderNodeBsdfSheen"_ustr, SH_NODE_BSDF_SHEEN);
   ntype.ui_name = "Sheen BSDF";
   ntype.ui_description =
       "Reflection for materials such as cloth.\nTypically mixed with other shaders (such as a "

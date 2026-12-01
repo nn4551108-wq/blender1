@@ -27,7 +27,7 @@ static gpu::VertBufPtr bm_corner_indices_create(const BMesh &bm, const GetIndex 
   MutableSpan<int> data = buf->data<int>();
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       for ([[maybe_unused]] const int i : IndexRange(face.len)) {
         data[BM_elem_index_get(loop)] = get_index(*loop);
@@ -80,7 +80,7 @@ static gpu::VertBuf &face_offsets_ensure(const MeshRenderData &mr, MeshBufferCac
   MutableSpan<int> data = cache.face_offsets->data<int>();
   threading::parallel_for(IndexRange(bm.totface), 4096, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       data[face_index] = BM_elem_index_get(BM_FACE_FIRST_LOOP(&face));
     }
   });
@@ -104,8 +104,8 @@ static void dispatch_batched(gpu::Shader *shader, const int size)
 
 static int element_size(const gpu::VertBuf &src, const gpu::VertBuf &dst)
 {
-  const int size = GPU_vertbuf_get_format(&dst)->stride;
-  BLI_assert(GPU_vertbuf_get_format(&src)->stride == size);
+  const int size = GPU_vertbuf_get_format(dst).stride;
+  BLI_assert(GPU_vertbuf_get_format(src).stride == size);
   UNUSED_VARS_NDEBUG(src);
   return size;
 }
@@ -115,12 +115,12 @@ static void gather_to_corner_gpu(const MeshRenderData &mr,
                                  gpu::VertBuf &indices,
                                  gpu::VertBuf &dst)
 {
-  BLI_assert(GPU_vertbuf_get_vertex_len(&dst) >= mr.corners_num);
+  BLI_assert(GPU_vertbuf_get_vertex_len(dst) >= mr.corners_num);
   gpu::Shader *shader = DRW_shader_mesh_gather_get(element_size(src, dst));
   GPU_shader_bind(shader);
-  GPU_vertbuf_bind_as_ssbo(&src, 0);
-  GPU_vertbuf_bind_as_ssbo(&indices, 1);
-  GPU_vertbuf_bind_as_ssbo(&dst, 2);
+  GPU_vertbuf_bind_as_ssbo(src, 0);
+  GPU_vertbuf_bind_as_ssbo(indices, 1);
+  GPU_vertbuf_bind_as_ssbo(dst, 2);
   dispatch_batched(shader, mr.corners_num);
   GPU_memory_barrier(GPU_BARRIER_VERTEX_ATTRIB_ARRAY | GPU_BARRIER_SHADER_STORAGE);
   GPU_shader_unbind();
@@ -134,7 +134,7 @@ void gather_vert_to_corner_gpu(const MeshRenderData &mr,
   if (mr.corners_num == 0) {
     return;
   }
-  BLI_assert(GPU_vertbuf_get_vertex_len(&src) == mr.verts_num);
+  BLI_assert(GPU_vertbuf_get_vertex_len(src) == mr.verts_num);
   gather_to_corner_gpu(mr, src, corner_verts_ensure(mr, cache), dst);
 }
 
@@ -146,7 +146,7 @@ void gather_edge_to_corner_gpu(const MeshRenderData &mr,
   if (mr.corners_num == 0) {
     return;
   }
-  BLI_assert(GPU_vertbuf_get_vertex_len(&src) == mr.edges_num);
+  BLI_assert(GPU_vertbuf_get_vertex_len(src) == mr.edges_num);
   gather_to_corner_gpu(mr, src, corner_edges_ensure(mr, cache), dst);
 }
 
@@ -158,13 +158,13 @@ void scatter_face_to_corner_gpu(const MeshRenderData &mr,
   if (mr.corners_num == 0) {
     return;
   }
-  BLI_assert(GPU_vertbuf_get_vertex_len(&src) == mr.faces_num);
-  BLI_assert(GPU_vertbuf_get_vertex_len(&dst) >= mr.corners_num);
+  BLI_assert(GPU_vertbuf_get_vertex_len(src) == mr.faces_num);
+  BLI_assert(GPU_vertbuf_get_vertex_len(dst) >= mr.corners_num);
   gpu::Shader *shader = DRW_shader_mesh_scatter_faces_get(element_size(src, dst));
   GPU_shader_bind(shader);
-  GPU_vertbuf_bind_as_ssbo(&src, 0);
-  GPU_vertbuf_bind_as_ssbo(&face_offsets_ensure(mr, cache), 1);
-  GPU_vertbuf_bind_as_ssbo(&dst, 2);
+  GPU_vertbuf_bind_as_ssbo(src, 0);
+  GPU_vertbuf_bind_as_ssbo(face_offsets_ensure(mr, cache), 1);
+  GPU_vertbuf_bind_as_ssbo(dst, 2);
   dispatch_batched(shader, mr.faces_num);
   GPU_memory_barrier(GPU_BARRIER_VERTEX_ATTRIB_ARRAY | GPU_BARRIER_SHADER_STORAGE);
   GPU_shader_unbind();

@@ -65,9 +65,9 @@ static IKPlugin *get_plugin(const bPose *pose)
 /*----------------------------------------*/
 /* Plugin API                             */
 
-void BIK_init_tree(Depsgraph *depsgraph, Scene *scene, Object *ob, float ctime)
+void BIK_init_tree(Depsgraph *depsgraph, Scene *scene, Object &ob, float ctime)
 {
-  IKPlugin *plugin = get_plugin(ob->pose);
+  IKPlugin *plugin = get_plugin(ob.pose);
 
   if (plugin && plugin->initialize_tree_func) {
     plugin->initialize_tree_func(depsgraph, scene, ob, ctime);
@@ -75,18 +75,18 @@ void BIK_init_tree(Depsgraph *depsgraph, Scene *scene, Object *ob, float ctime)
 }
 
 void BIK_execute_tree(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, bPoseChannel *pchan, float ctime)
+    Depsgraph *depsgraph, Scene *scene, Object &ob, bPoseChannel &pchan, float ctime)
 {
-  IKPlugin *plugin = get_plugin(ob->pose);
+  IKPlugin *plugin = get_plugin(ob.pose);
 
   if (plugin && plugin->execute_tree_func) {
     plugin->execute_tree_func(depsgraph, scene, ob, pchan, ctime);
   }
 }
 
-void BIK_release_tree(Scene *scene, Object *ob, float ctime)
+void BIK_release_tree(const Scene *scene, Object &ob, float ctime)
 {
-  IKPlugin *plugin = get_plugin(ob->pose);
+  IKPlugin *plugin = get_plugin(ob.pose);
 
   if (plugin && plugin->release_tree_func) {
     plugin->release_tree_func(scene, ob, ctime);
@@ -98,7 +98,7 @@ void BIK_clear_data(bPose *pose)
   IKPlugin *plugin = get_plugin(pose);
 
   if (plugin && plugin->remove_armature_func) {
-    plugin->remove_armature_func(pose);
+    plugin->remove_armature_func(*pose);
   }
 }
 
@@ -107,7 +107,7 @@ void BIK_clear_cache(bPose *pose)
   IKPlugin *plugin = get_plugin(pose);
 
   if (plugin && plugin->clear_cache) {
-    plugin->clear_cache(pose);
+    plugin->clear_cache(*pose);
   }
 }
 
@@ -116,13 +116,13 @@ void BIK_update_param(bPose *pose)
   IKPlugin *plugin = get_plugin(pose);
 
   if (plugin && plugin->update_param) {
-    plugin->update_param(pose);
+    plugin->update_param(*pose);
   }
 }
 
-void BIK_test_constraint(Object *ob, bConstraint *cons)
+void BIK_test_constraint(const Object &ob, bConstraint &cons)
 {
-  IKPlugin *plugin = get_plugin(ob->pose);
+  IKPlugin *plugin = get_plugin(ob.pose);
 
   if (plugin && plugin->test_constraint) {
     plugin->test_constraint(ob, cons);

@@ -154,7 +154,7 @@ void compute_bounding_boxes(const OffsetIndices<int> src_points_by_curve,
                             const Span<float2> screen_space_positions,
                             MutableSpan<Bounds<float2>> screen_space_bbox);
 
-void cut_caps(bke::CurvesGeometry &dst,
+void cut_caps(const bke::CurvesGeometry &dst,
               const Span<Segment> segments,
               const Span<bool> segment_reversed,
               const Span<bool> cyclic,

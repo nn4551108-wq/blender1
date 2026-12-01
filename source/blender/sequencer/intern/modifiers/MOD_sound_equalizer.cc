@@ -30,7 +30,7 @@ namespace blender::seq {
 static void sound_equalizermodifier_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   layout.use_property_split_set(true);
 
@@ -46,7 +46,7 @@ static void sound_equalizermodifier_draw(const bContext * /*C*/, Panel *panel)
     split.label("Hz", ICON_NONE);
     split.alignment_set(ui::LayoutAlign::Right);
     split.label(fmt::format("{:.2f}", clip_max_x), ICON_NONE);
-    template_curve_mapping(&col,
+    template_curve_mapping(col,
                            &sound_eq,
                            "curve_mapping",
                            ui::CurveMappingLabels::None,
@@ -62,28 +62,28 @@ static void sound_equalizermodifier_draw(const bContext * /*C*/, Panel *panel)
   RNA_END;
 }
 
-static void sound_equalizermodifier_register(ARegionType *region_type)
+static void sound_equalizermodifier_register(ARegionType &region_type)
 {
   modifier_panel_register(
       region_type, eSeqModifierType_SoundEqualizer, sound_equalizermodifier_draw);
 }
 
-static void sound_equalizermodifier_write(BlendWriter *writer, const StripModifierData *smd)
+static void sound_equalizermodifier_write(BlendWriter &writer, const StripModifierData &smd)
 {
-  const SoundEqualizerModifierData *semd = reinterpret_cast<const SoundEqualizerModifierData *>(
+  const SoundEqualizerModifierData &semd = reinterpret_cast<const SoundEqualizerModifierData &>(
       smd);
-  for (EQCurveMappingData &eqcmd : semd->graphics) {
-    writer->write_struct_by_name("EQCurveMappingData", &eqcmd);
+  for (const EQCurveMappingData &eqcmd : semd.graphics) {
+    writer.write_struct_by_name("EQCurveMappingData", &eqcmd);
     BKE_curvemapping_blend_write(writer, &eqcmd.curve_mapping);
   }
 }
 
-static void sound_equalizermodifier_read(BlendDataReader *reader, StripModifierData *smd)
+static void sound_equalizermodifier_read(BlendDataReader &reader, StripModifierData &smd)
 {
-  SoundEqualizerModifierData *semd = reinterpret_cast<SoundEqualizerModifierData *>(smd);
-  BLO_read_struct_list(reader, EQCurveMappingData, &semd->graphics);
-  for (EQCurveMappingData &eqcmd : semd->graphics) {
-    BKE_curvemapping_blend_read(reader, &eqcmd.curve_mapping);
+  SoundEqualizerModifierData &semd = reinterpret_cast<SoundEqualizerModifierData &>(smd);
+  BLO_read_struct_list(&reader, EQCurveMappingData, semd.graphics);
+  for (EQCurveMappingData &eqcmd : semd.graphics) {
+    BKE_curvemapping_blend_read(&reader, eqcmd.curve_mapping);
   }
 }
 

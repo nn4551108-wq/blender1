@@ -32,20 +32,20 @@ enum eSubdivEvaluatorType {
 };
 
 /** Returns true if evaluator is ready for use. */
-bool eval_begin(Subdiv *subdiv,
+bool eval_begin(Subdiv &subdiv,
                 eSubdivEvaluatorType evaluator_type,
                 OpenSubdiv_EvaluatorCache *evaluator_cache,
-                const OpenSubdiv_EvaluatorSettings *settings);
+                const OpenSubdiv_EvaluatorSettings &settings);
 
 /**
  * \param coarse_vert_positions: optional span of positions to override the mesh positions.
  */
-bool eval_begin_from_mesh(Subdiv *subdiv,
-                          const Mesh *mesh,
+bool eval_begin_from_mesh(Subdiv &subdiv,
+                          const Mesh &mesh,
                           eSubdivEvaluatorType evaluator_type,
                           Span<float3> coarse_vert_positions = {},
                           OpenSubdiv_EvaluatorCache *evaluator_cache = nullptr);
-bool eval_refine_from_mesh(Subdiv *subdiv, const Mesh *mesh, Span<float3> coarse_vert_positions);
+bool eval_refine_from_mesh(Subdiv &subdiv, const Mesh *mesh, Span<float3> coarse_vert_positions);
 
 /**
  * Makes sure displacement evaluator is initialized.
@@ -53,14 +53,14 @@ bool eval_refine_from_mesh(Subdiv *subdiv, const Mesh *mesh, Span<float3> coarse
  * \note This function must be called once before evaluating displacement or
  * final surface position.
  */
-void eval_init_displacement(Subdiv *subdiv);
+void eval_init_displacement(Subdiv &subdiv);
 
 /* Single point queries. */
 
 /* Evaluate point at a limit surface, with optional derivatives and normal. */
 
-float3 eval_limit_point(Subdiv *subdiv, int ptex_face_index, float u, float v);
-void eval_limit_point_and_derivatives(Subdiv *subdiv,
+float3 eval_limit_point(Subdiv &subdiv, int ptex_face_index, float u, float v);
+void eval_limit_point_and_derivatives(Subdiv &subdiv,
                                       int ptex_face_index,
                                       float u,
                                       float v,
@@ -68,13 +68,13 @@ void eval_limit_point_and_derivatives(Subdiv *subdiv,
                                       float3 &r_dPdu,
                                       float3 &r_dPdv);
 void eval_limit_point_and_normal(
-    Subdiv *subdiv, int ptex_face_index, float u, float v, float3 &r_P, float3 &r_N);
+    Subdiv &subdiv, int ptex_face_index, float u, float v, float3 &r_P, float3 &r_N);
 
 /** Evaluate smoothly interpolated vertex data (such as ORCO). */
-void eval_vert_data(Subdiv *subdiv, int ptex_face_index, float u, float v, float r_vert_data[]);
+void eval_vert_data(Subdiv &subdiv, int ptex_face_index, float u, float v, float r_vert_data[]);
 
 /** Evaluate face-varying layer (such as UV). */
-void eval_face_varying(Subdiv *subdiv,
+void eval_face_varying(Subdiv &subdiv,
                        int face_varying_channel,
                        int ptex_face_index,
                        float u,
@@ -89,7 +89,7 @@ void eval_face_varying(Subdiv *subdiv,
  * Would be nice to have displacement evaluation function which does not require
  * knowing derivatives ahead of a time.
  */
-void eval_displacement(Subdiv *subdiv,
+void eval_displacement(Subdiv &subdiv,
                        int ptex_face_index,
                        float u,
                        float v,
@@ -98,7 +98,7 @@ void eval_displacement(Subdiv *subdiv,
                        float3 &r_D);
 
 /** Evaluate point on a limit surface with displacement applied to it. */
-float3 eval_final_point(Subdiv *subdiv, int ptex_face_index, float u, float v);
+float3 eval_final_point(Subdiv &subdiv, int ptex_face_index, float u, float v);
 
 /* Batched queries, which have less overhead per point than the single point queries above. */
 
@@ -108,7 +108,7 @@ void eval_limit_points_and_derivatives(Subdiv *subdiv,
                                        MutableSpan<float3> r_P,
                                        MutableSpan<float3> r_dPdu,
                                        MutableSpan<float3> r_dPdv);
-void eval_final_points(Subdiv *subdiv, Span<PtexCoord> coords, MutableSpan<float3> r_P);
+void eval_final_points(Subdiv &subdiv, Span<PtexCoord> coords, MutableSpan<float3> r_P);
 
 /**
  * Evaluate the displacement at every coordinate, and average it within each group. This is used

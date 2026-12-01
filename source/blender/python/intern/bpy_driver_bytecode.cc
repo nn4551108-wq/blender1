@@ -173,12 +173,12 @@ bool BPY_driver_secure_bytecode_test_ex(PyObject *expr_code,
                                         const bool verbose,
                                         const char *error_prefix)
 {
-  PyCodeObject *py_code = reinterpret_cast<PyCodeObject *>(expr_code);
+  PyCodeObject &py_code = *reinterpret_cast<PyCodeObject *>(expr_code);
 
   /* Check names. */
   {
-    for (int i = 0; i < PyTuple_GET_SIZE(py_code->co_names); i++) {
-      PyObject *name = PyTuple_GET_ITEM(py_code->co_names, i);
+    for (int i = 0; i < PyTuple_GET_SIZE(py_code.co_names); i++) {
+      PyObject *name = PyTuple_GET_ITEM(py_code.co_names, i);
       const char *name_str = PyUnicode_AsUTF8(name);
       bool contains_name = false;
       for (int j = 0; py_namespace_array[j]; j++) {
@@ -208,7 +208,7 @@ bool BPY_driver_secure_bytecode_test_ex(PyObject *expr_code,
 
     PyObject *co_code;
 
-    co_code = PyCode_GetCode(py_code);
+    co_code = PyCode_GetCode(&py_code);
     if (!co_code) {
       PyErr_Print();
       return false;

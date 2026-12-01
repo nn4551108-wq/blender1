@@ -72,7 +72,7 @@ static void transform_directions(const float3x3 &mat, const MutableSpan<float3> 
 }
 
 static void calc_brush_texture_colors(const PaintMode paint_mode,
-                                      SculptSession &ss,
+                                      const SculptSession &ss,
                                       const Brush &brush,
                                       const Span<float3> vert_positions,
                                       const Span<int> verts,
@@ -88,14 +88,14 @@ static void calc_brush_texture_colors(const PaintMode paint_mode,
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
     apply_brush_texture(
-        paint_mode, ss, brush, vert_positions[verts[i]], thread_id, &texture_value, texture_rgba);
+        paint_mode, ss, brush, vert_positions[verts[i]], thread_id, texture_value, texture_rgba);
 
     r_colors[i] = float3(texture_rgba);
   }
 }
 
 static void calc_brush_texture_colors(const PaintMode paint_mode,
-                                      SculptSession &ss,
+                                      const SculptSession &ss,
                                       const Brush &brush,
                                       const Span<float3> positions,
                                       const MutableSpan<float3> r_colors)
@@ -110,7 +110,7 @@ static void calc_brush_texture_colors(const PaintMode paint_mode,
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
     apply_brush_texture(
-        paint_mode, ss, brush, positions[i], thread_id, &texture_value, texture_rgba);
+        paint_mode, ss, brush, positions[i], thread_id, texture_value, texture_rgba);
     r_colors[i] = float3(texture_rgba);
   }
 }
@@ -123,10 +123,10 @@ static void calc_faces(const Depsgraph &depsgraph,
                        const Span<float3> vert_normals,
                        const MeshAttributeData &attribute_data,
                        const bke::pbvh::MeshNode &node,
-                       Object &object,
+                       const Object &object,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -184,7 +184,7 @@ static void calc_grids(const Depsgraph &depsgraph,
                        const Brush &brush,
                        const float4x4 &mat,
                        const float3x3 &displacement_mat,
-                       bke::pbvh::GridsNode &node,
+                       const bke::pbvh::GridsNode &node,
                        LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -245,17 +245,17 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float4x4 &mat,
                        const float3x3 &displacement_mat,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.factors.resize(verts.size());
@@ -325,7 +325,7 @@ void do_draw_vector_displacement_brush(const Depsgraph &depsgraph,
   threading::EnumerableThreadSpecific<LocalData> all_tls;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, object);
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();

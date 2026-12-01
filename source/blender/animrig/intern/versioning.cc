@@ -149,8 +149,8 @@ void tag_action_users_for_slotted_actions_conversion(Main &bmain)
 
   auto flag_adt = [](ID &animated_id,
                      bAction *& /*action_ptr_ref*/,
-                     slot_handle_t & /*slot_handle_ref*/,
-                     char * /*last_slot_identifier*/) -> bool {
+                     const slot_handle_t & /*slot_handle_ref*/,
+                     const char * /*last_slot_identifier*/) -> bool {
     tag_action_user_for_slotted_actions_conversion(animated_id);
 
     /* Once tagged, the foreach loop can stop, because more tagging of the same
@@ -166,7 +166,7 @@ void tag_action_users_for_slotted_actions_conversion(Main &bmain)
      * have their own Action+Slot. Unfortunately there is no generic looper
      * for embedded IDs. At this moment the only animatable embedded ID is a
      * node tree. */
-    bNodeTree *node_tree = bke::node_tree_from_id(id);
+    bNodeTree *node_tree = bke::node_tree_from_id(*id);
     if (node_tree) {
       foreach_action_slot_use_with_references(node_tree->id, flag_adt);
     }
@@ -176,7 +176,7 @@ void tag_action_users_for_slotted_actions_conversion(Main &bmain)
 
 void convert_legacy_action_assignments(Main &bmain, ReportList *reports)
 {
-  auto version_slot_assignment = [&](ID &animated_id,
+  auto version_slot_assignment = [&](const ID &animated_id,
                                      bAction *dna_action,
                                      PointerRNA &action_slot_owner_ptr,
                                      PropertyRNA &action_slot_prop,
@@ -258,7 +258,7 @@ void convert_legacy_action_assignments(Main &bmain, ReportList *reports)
      * have their own Action+Slot. Unfortunately there is no generic looper
      * for embedded IDs. At this moment the only animatable embedded ID is a
      * node tree. */
-    bNodeTree *node_tree = bke::node_tree_from_id(id);
+    bNodeTree *node_tree = bke::node_tree_from_id(*id);
     if (node_tree && BLO_readfile_id_runtime_tags(node_tree->id).action_assignment_needs_slot) {
       foreach_action_slot_use_with_rna(node_tree->id, version_slot_assignment);
     }
@@ -292,7 +292,7 @@ void action_groups_reconstruct(bAction *act)
   }
   /* Recombine into the main list. */
   act->curves.clear_no_delete();
-  for (bActionGroup &group : act->groups) {
+  for (const bActionGroup &group : act->groups) {
     /* Copy the list header to preserve the pointers in the group. */
     ListBase tmp = group.channels;
     BLI_movelisttolist(&act->curves, &tmp);
@@ -308,10 +308,10 @@ using IDFCurveCallback = FunctionRef<bool(ID *, FCurve *)>;
  * \returns true if all FCurves were visited.
  */
 static bool fcurves_listbase_apply_cb(ID *id,
-                                      ListBaseT<FCurve> *fcurves,
+                                      ListBaseT<FCurve> &fcurves,
                                       const IDFCurveCallback func)
 {
-  for (FCurve &fcu : *fcurves) {
+  for (FCurve &fcu : fcurves) {
     if (!func(id, &fcu)) {
       return false;
     }
@@ -321,44 +321,44 @@ static bool fcurves_listbase_apply_cb(ID *id,
 
 /* Helper for adt_apply_all_fcurves_cb() - Recursively go through each NLA strip */
 static bool nlastrips_apply_all_curves_cb(ID *id,
-                                          ListBaseT<NlaStrip> *strips,
+                                          ListBaseT<NlaStrip> &strips,
                                           const IDFCurveCallback func)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     if (strip.act) {
-      if (!fcurves_listbase_apply_cb(id, &strip.act->curves, func)) {
+      if (!fcurves_listbase_apply_cb(id, strip.act->curves, func)) {
         return false;
       }
     }
-    if (!nlastrips_apply_all_curves_cb(id, &strip.strips, func)) {
+    if (!nlastrips_apply_all_curves_cb(id, strip.strips, func)) {
       return false;
     }
   }
   return true;
 }
 
-static bool adt_apply_all_fcurves_cb(ID *id, AnimData *adt, const IDFCurveCallback func)
+static bool adt_apply_all_fcurves_cb(ID *id, AnimData &adt, const IDFCurveCallback func)
 {
-  if (adt->action) {
-    if (!fcurves_listbase_apply_cb(id, &adt->action->curves, func)) {
+  if (adt.action) {
+    if (!fcurves_listbase_apply_cb(id, adt.action->curves, func)) {
       return false;
     }
   }
 
-  if (adt->tmpact) {
-    if (!fcurves_listbase_apply_cb(id, &adt->tmpact->curves, func)) {
+  if (adt.tmpact) {
+    if (!fcurves_listbase_apply_cb(id, adt.tmpact->curves, func)) {
       return false;
     }
   }
 
   /* Drivers, stored as a list of F-Curves. */
-  if (!fcurves_listbase_apply_cb(id, &adt->drivers, func)) {
+  if (!fcurves_listbase_apply_cb(id, adt.drivers, func)) {
     return false;
   }
 
   /* NLA Data - Animation Data for Strips */
-  for (NlaTrack &nlt : adt->nla_tracks) {
-    if (!nlastrips_apply_all_curves_cb(id, &nlt.strips, func)) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
+    if (!nlastrips_apply_all_curves_cb(id, nlt.strips, func)) {
       return false;
     }
   }
@@ -374,11 +374,11 @@ void fcurves_id_cb(ID *id, const FunctionRef<void(ID *, FCurve *)> func)
       func(id, fcurve);
       return true;
     };
-    adt_apply_all_fcurves_cb(id, adt, wrapper);
+    adt_apply_all_fcurves_cb(id, *adt, wrapper);
   }
 }
 
-void fcurves_main_cb(Main *bmain, const FunctionRef<void(ID *, FCurve *)> func)
+void fcurves_main_cb(Main &bmain, const FunctionRef<void(ID *, FCurve *)> func)
 {
   /* Use a little wrapper function to always return 'true' and thus keep the loop looping. */
   const auto wrapper = [&func](ID *id, FCurve *fcurve) {
@@ -387,8 +387,8 @@ void fcurves_main_cb(Main *bmain, const FunctionRef<void(ID *, FCurve *)> func)
   };
 
   /* Use the AnimData-based function so that we don't have to reimplement all that stuff */
-  BKE_animdata_main_cb(bmain,
-                       [&](ID *id, AnimData *adt) { adt_apply_all_fcurves_cb(id, adt, wrapper); });
+  BKE_animdata_main_cb(
+      bmain, [&](ID *id, AnimData *adt) { adt_apply_all_fcurves_cb(id, *adt, wrapper); });
 }
 
 Vector<FCurve *> fcurves_for_legacy_action(bAction *action)

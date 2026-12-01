@@ -94,9 +94,9 @@ struct ForeachElementComponent {
         ELEM(this->id.domain, AttrDomain::Point, AttrDomain::Curve))
     {
       BLI_assert(this->id.layer_index.has_value());
-      GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write();
-      const bke::greasepencil::Layer &layer = grease_pencil->layer(*this->id.layer_index);
-      bke::greasepencil::Drawing *drawing = grease_pencil->get_eval_drawing(layer);
+      GreasePencil &grease_pencil = *geometry.get_grease_pencil_for_write();
+      const bke::greasepencil::Layer &layer = grease_pencil.layer(*this->id.layer_index);
+      bke::greasepencil::Drawing *drawing = grease_pencil.get_eval_drawing(layer);
       BLI_assert(drawing);
       return drawing->strokes_for_write().attributes_for_write();
     }
@@ -149,7 +149,7 @@ class ForeachGeometryElementNodeExecuteWrapper : public lf::GraphExecutorNodeExe
                     lf::Params &params,
                     const lf::Context &context) const override
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     const int index = lf_body_nodes_->index_of_try(const_cast<lf::FunctionNode *>(&node));
     const LazyFunction &fn = node.function();
     if (index == -1) {
@@ -184,7 +184,7 @@ class ForeachGeometryElementZoneSideEffectProvider : public lf::GraphExecutorSid
   Vector<const lf::FunctionNode *> get_nodes_with_side_effects(
       const lf::Context &context) const override
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     const GeoNodesCallData &call_data = *user_data.call_data;
     if (!call_data.side_effect_nodes) {
       return {};
@@ -320,18 +320,18 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
 
   void destruct_storage(void *storage) const override
   {
-    auto *s = static_cast<ForeachGeometryElementEvalStorage *>(storage);
-    if (s->graph_executor_storage) {
-      s->graph_executor->destruct_storage(s->graph_executor_storage);
+    auto &s = *static_cast<ForeachGeometryElementEvalStorage *>(storage);
+    if (s.graph_executor_storage) {
+      s.graph_executor->destruct_storage(s.graph_executor_storage);
     }
-    std::destroy_at(s);
+    std::destroy_at(&s);
   }
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
     const ScopedNodeTimer node_timer{context, output_bnode_};
 
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     auto &local_user_data = *static_cast<GeoNodesLocalUserData *>(context.local_user_data);
 
     const auto &node_storage = *static_cast<const NodeGeometryForeachGeometryElementOutput *>(
@@ -866,7 +866,7 @@ void LazyFunctionForReduceForeachGeometryElement::execute_impl(lf::Params &param
 void LazyFunctionForReduceForeachGeometryElement::handle_main_items_and_geometry(
     lf::Params &params, const lf::Context &context) const
 {
-  auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+  const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
   const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
       parent_.output_bnode_.storage);
   const int body_main_outputs_num = node_storage.main_items.items_num +
@@ -1013,7 +1013,7 @@ void LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group(
     const int geometry_item_i,
     const IndexRange generation_items_range) const
 {
-  auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+  const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
   const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
       parent_.output_bnode_.storage);
   const int body_main_outputs_num = node_storage.main_items.items_num +

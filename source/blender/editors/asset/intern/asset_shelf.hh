@@ -38,29 +38,29 @@ void build_asset_view(ui::Layout &layout,
                       const AssetShelf &shelf,
                       const bContext &C);
 
-void catalog_selector_panel_register(ARegionType *region_type);
-void popover_panel_register(ARegionType *region_type);
+void catalog_selector_panel_register(ARegionType &region_type);
+void popover_panel_register(ARegionType &region_type);
 
 AssetShelf *active_shelf_from_context(const bContext *C);
 
 void send_redraw_notifier(const bContext &C);
 
 AssetShelfType *ensure_shelf_has_type(AssetShelf &shelf);
-AssetShelf *create_shelf_from_type(AssetShelfType &type);
+AssetShelf &create_shelf_from_type(AssetShelfType &type);
 
-void library_selector_draw(const bContext *C, ui::Layout &layout, AssetShelf &shelf);
+void library_selector_draw(const bContext &C, ui::Layout &layout, AssetShelf &shelf);
 
 /**
  * Deep-copies \a shelf_regiondata into newly allocated memory. Must be freed using
  * #regiondata_free().
  */
-RegionAssetShelf *regiondata_duplicate(const RegionAssetShelf *shelf_regiondata);
+RegionAssetShelf &regiondata_duplicate(const RegionAssetShelf &shelf_regiondata);
 /** Frees the contained data and \a shelf_regiondata itself. */
-void regiondata_free(RegionAssetShelf *shelf_regiondata);
-void regiondata_blend_write(BlendWriter *writer, const RegionAssetShelf *shelf_regiondata);
-void regiondata_blend_read_data(BlendDataReader *reader, RegionAssetShelf **shelf_regiondata);
+void regiondata_free(RegionAssetShelf &shelf_regiondata);
+void regiondata_blend_write(BlendWriter &writer, const RegionAssetShelf &shelf_regiondata);
+void regiondata_blend_read_data(BlendDataReader &reader, RegionAssetShelf **shelf_regiondata);
 
-void settings_blend_write(BlendWriter *writer, const AssetShelfSettings &settings);
+void settings_blend_write(BlendWriter &writer, const AssetShelfSettings &settings);
 void settings_blend_read_data(BlendDataReader *reader, AssetShelfSettings &settings);
 
 /**

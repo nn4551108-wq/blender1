@@ -86,7 +86,7 @@ static CLG_LogRef LOG_ANIM_NLA = {"anim.nla"};
 /* Finding Tools --------------------------- */
 
 KS_Path *BKE_keyingset_find_path(KeyingSet *ks,
-                                 ID *id,
+                                 const ID *id,
                                  const char group_name[],
                                  const char rna_path[],
                                  int array_index,
@@ -135,7 +135,7 @@ KS_Path *BKE_keyingset_find_path(KeyingSet *ks,
 
 /* Defining Tools --------------------------- */
 
-KeyingSet *BKE_keyingset_add(ListBaseT<KeyingSet> *list,
+KeyingSet &BKE_keyingset_add(ListBaseT<KeyingSet> *list,
                              const char idname[],
                              const char name[],
                              eKS_Settings flag,
@@ -165,7 +165,7 @@ KeyingSet *BKE_keyingset_add(ListBaseT<KeyingSet> *list,
   BLI_uniquename(list, ks, DATA_("Keying Set"), '.', offsetof(KeyingSet, name), sizeof(ks->name));
 
   /* return new KeyingSet for further editing */
-  return ks;
+  return *ks;
 }
 
 KS_Path *BKE_keyingset_add_path(KeyingSet *ks,
@@ -247,11 +247,11 @@ void BKE_keyingset_free_path(KeyingSet *ks, KS_Path *ksp)
   BLI_freelinkN(&ks->paths, ksp);
 }
 
-void BKE_keyingsets_copy(ListBaseT<KeyingSet> *newlist, const ListBaseT<KeyingSet> *list)
+void BKE_keyingsets_copy(ListBaseT<KeyingSet> &newlist, const ListBaseT<KeyingSet> *list)
 {
-  BLI_duplicatelist(newlist, list);
+  BLI_duplicatelist(&newlist, list);
 
-  for (KeyingSet &ksn : *newlist) {
+  for (KeyingSet &ksn : newlist) {
     BLI_duplicatelist(&ksn.paths, &ksn.paths);
 
     for (KS_Path &kspn : ksn.paths) {
@@ -260,9 +260,9 @@ void BKE_keyingsets_copy(ListBaseT<KeyingSet> *newlist, const ListBaseT<KeyingSe
   }
 }
 
-void BKE_keyingsets_foreach_id(LibraryForeachIDData *data, const ListBaseT<KeyingSet> *keyingsets)
+void BKE_keyingsets_foreach_id(LibraryForeachIDData *data, const ListBaseT<KeyingSet> &keyingsets)
 {
-  for (KeyingSet &ksn : *keyingsets) {
+  for (KeyingSet &ksn : keyingsets) {
     for (KS_Path &kspn : ksn.paths) {
       BKE_LIB_FOREACHID_PROCESS_ID(data, kspn.id, IDWALK_CB_NOP);
     }
@@ -306,29 +306,29 @@ void BKE_keyingsets_free(ListBaseT<KeyingSet> *list)
   }
 }
 
-void BKE_keyingsets_blend_write(BlendWriter *writer, ListBaseT<KeyingSet> *list)
+void BKE_keyingsets_blend_write(BlendWriter &writer, const ListBaseT<KeyingSet> &list)
 {
-  for (KeyingSet &ks : *list) {
+  for (const KeyingSet &ks : list) {
     /* KeyingSet */
-    writer->write_struct(&ks);
+    writer.write_struct(&ks);
 
     /* Paths */
-    for (KS_Path &ksp : ks.paths) {
+    for (const KS_Path &ksp : ks.paths) {
       /* Path */
-      writer->write_struct(&ksp);
+      writer.write_struct(&ksp);
 
       if (ksp.rna_path) {
-        writer->write_string(ksp.rna_path);
+        writer.write_string(ksp.rna_path);
       }
     }
   }
 }
 
-void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet> *list)
+void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet> &list)
 {
-  for (KeyingSet &ks : *list) {
+  for (KeyingSet &ks : list) {
     /* paths */
-    BLO_read_struct_list(reader, KS_Path, &ks.paths);
+    BLO_read_struct_list(reader, KS_Path, ks.paths);
 
     for (KS_Path &ksp : ks.paths) {
       /* rna path */
@@ -340,12 +340,12 @@ void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet
 /* ***************************************** */
 /* Evaluation Data-Setting Backend */
 
-static bool is_fcurve_evaluatable(const FCurve *fcu)
+static bool is_fcurve_evaluatable(const FCurve &fcu)
 {
-  if (fcu->flag & (FCURVE_MUTED | FCURVE_DISABLED)) {
+  if (fcu.flag & (FCURVE_MUTED | FCURVE_DISABLED)) {
     return false;
   }
-  if (fcu->grp != nullptr && (fcu->grp->flag & AGRP_MUTED)) {
+  if (fcu.grp != nullptr && (fcu.grp->flag & AGRP_MUTED)) {
     return false;
   }
   if (BKE_fcurve_is_empty(fcu)) {
@@ -355,35 +355,35 @@ static bool is_fcurve_evaluatable(const FCurve *fcu)
 }
 
 bool BKE_animsys_rna_path_resolve(
-    PointerRNA *ptr, /* typically 'fcu->rna_path()', 'fcu->array_index' */
+    const PointerRNA &ptr, /* typically 'fcu->rna_path()', 'fcu->array_index' */
     const ParsedRNAPathRef rna_path,
     const int array_index,
-    PathResolvedRNA *r_result)
+    PathResolvedRNA &r_result)
 {
-  if (!RNA_path_resolve_property(ptr, rna_path, &r_result->ptr, &r_result->prop)) {
+  if (!RNA_path_resolve_property(&ptr, rna_path, r_result.ptr, &r_result.prop)) {
     /* failed to get path */
     /* XXX don't tag as failed yet though, as there are some legit situations (Action Constraint)
      * where some channels will not exist, but shouldn't lock up Action */
     if (G.debug & G_DEBUG) {
       CLOG_WARN(&LOG_ANIM_FCURVE,
                 "Invalid path. ID = '%s',  '%s[%d]'",
-                (ptr->owner_id) ? (ptr->owner_id->name + 2) : "<No ID>",
+                (ptr.owner_id) ? (ptr.owner_id->name + 2) : "<No ID>",
                 rna_path::to_string(rna_path).c_str(),
                 array_index);
     }
     return false;
   }
 
-  if (ptr->owner_id != nullptr && !RNA_property_animateable(&r_result->ptr, r_result->prop)) {
+  if (ptr.owner_id != nullptr && !RNA_property_animateable(r_result.ptr, r_result.prop)) {
     return false;
   }
 
-  int array_len = RNA_property_array_length(&r_result->ptr, r_result->prop);
+  int array_len = RNA_property_array_length(&r_result.ptr, *r_result.prop);
   if (array_len && array_index >= array_len) {
     if (G.debug & G_DEBUG) {
       CLOG_WARN(&LOG_ANIM_FCURVE,
                 "Invalid array index. ID = '%s',  '%s[%d]', array length is %d",
-                (ptr->owner_id) ? (ptr->owner_id->name + 2) : "<No ID>",
+                (ptr.owner_id) ? (ptr.owner_id->name + 2) : "<No ID>",
                 rna_path::to_string(rna_path).c_str(),
                 array_index,
                 array_len - 1);
@@ -391,59 +391,59 @@ bool BKE_animsys_rna_path_resolve(
     return false;
   }
 
-  r_result->prop_index = array_len ? array_index : -1;
+  r_result.prop_index = array_len ? array_index : -1;
   return true;
 }
 
 /* less than 1.0 evaluates to false, use epsilon to avoid float error */
 #define ANIMSYS_FLOAT_AS_BOOL(value) ((value) > (1.0f - FLT_EPSILON))
 
-bool BKE_animsys_read_from_rna_path(PathResolvedRNA *anim_rna, float *r_value)
+bool BKE_animsys_read_from_rna_path(PathResolvedRNA &anim_rna, float *r_value)
 {
-  PropertyRNA *prop = anim_rna->prop;
-  PointerRNA *ptr = &anim_rna->ptr;
-  int array_index = anim_rna->prop_index;
+  PropertyRNA &prop = *anim_rna.prop;
+  PointerRNA &ptr = anim_rna.ptr;
+  int array_index = anim_rna.prop_index;
   float orig_value;
 
   /* caller must ensure this is animatable */
-  BLI_assert(RNA_property_animateable(ptr, prop) || ptr->owner_id == nullptr);
+  BLI_assert(RNA_property_animateable(ptr, &prop) || ptr.owner_id == nullptr);
 
   switch (RNA_property_type(prop)) {
     case PROP_BOOLEAN: {
       if (array_index != -1) {
-        const int orig_value_coerce = RNA_property_boolean_get_index(ptr, prop, array_index);
+        const int orig_value_coerce = RNA_property_boolean_get_index(&ptr, &prop, array_index);
         orig_value = float(orig_value_coerce);
       }
       else {
-        const int orig_value_coerce = RNA_property_boolean_get(ptr, prop);
+        const int orig_value_coerce = RNA_property_boolean_get(&ptr, &prop);
         orig_value = float(orig_value_coerce);
       }
       break;
     }
     case PROP_INT: {
       if (array_index != -1) {
-        const int orig_value_coerce = RNA_property_int_get_index(ptr, prop, array_index);
+        const int orig_value_coerce = RNA_property_int_get_index(&ptr, &prop, array_index);
         orig_value = float(orig_value_coerce);
       }
       else {
-        const int orig_value_coerce = RNA_property_int_get(ptr, prop);
+        const int orig_value_coerce = RNA_property_int_get(&ptr, &prop);
         orig_value = float(orig_value_coerce);
       }
       break;
     }
     case PROP_FLOAT: {
       if (array_index != -1) {
-        const float orig_value_coerce = RNA_property_float_get_index(ptr, prop, array_index);
+        const float orig_value_coerce = RNA_property_float_get_index(&ptr, &prop, array_index);
         orig_value = float(orig_value_coerce);
       }
       else {
-        const float orig_value_coerce = RNA_property_float_get(ptr, prop);
+        const float orig_value_coerce = RNA_property_float_get(&ptr, &prop);
         orig_value = float(orig_value_coerce);
       }
       break;
     }
     case PROP_ENUM: {
-      const int orig_value_coerce = RNA_property_enum_get(ptr, prop);
+      const int orig_value_coerce = RNA_property_enum_get(&ptr, &prop);
       orig_value = float(orig_value_coerce);
       break;
     }
@@ -459,16 +459,16 @@ bool BKE_animsys_read_from_rna_path(PathResolvedRNA *anim_rna, float *r_value)
   return true;
 }
 
-bool BKE_animsys_write_to_rna_path(PathResolvedRNA *anim_rna,
+bool BKE_animsys_write_to_rna_path(PathResolvedRNA &anim_rna,
                                    const float value,
                                    const bool force_write)
 {
-  PropertyRNA *prop = anim_rna->prop;
-  PointerRNA *ptr = &anim_rna->ptr;
-  int array_index = anim_rna->prop_index;
+  PropertyRNA *prop = anim_rna.prop;
+  PointerRNA &ptr = anim_rna.ptr;
+  int array_index = anim_rna.prop_index;
 
   /* caller must ensure this is animatable */
-  BLI_assert(RNA_property_animateable(ptr, prop) || ptr->owner_id == nullptr);
+  BLI_assert(RNA_property_animateable(ptr, prop) || ptr.owner_id == nullptr);
 
   if (!force_write) {
     /* Check whether value is new. Otherwise we skip all the updates. */
@@ -481,42 +481,42 @@ bool BKE_animsys_write_to_rna_path(PathResolvedRNA *anim_rna,
     }
   }
 
-  switch (RNA_property_type(prop)) {
+  switch (RNA_property_type(*prop)) {
     case PROP_BOOLEAN: {
       const int value_coerce = ANIMSYS_FLOAT_AS_BOOL(value);
       if (array_index != -1) {
-        RNA_property_boolean_set_index(ptr, prop, array_index, value_coerce);
+        RNA_property_boolean_set_index(&ptr, prop, array_index, value_coerce);
       }
       else {
-        RNA_property_boolean_set(ptr, prop, value_coerce);
+        RNA_property_boolean_set(&ptr, prop, value_coerce);
       }
       break;
     }
     case PROP_INT: {
       int value_coerce = int(value);
-      RNA_property_int_clamp(ptr, prop, &value_coerce);
+      RNA_property_int_clamp(&ptr, *prop, value_coerce);
       if (array_index != -1) {
-        RNA_property_int_set_index(ptr, prop, array_index, value_coerce);
+        RNA_property_int_set_index(&ptr, prop, array_index, value_coerce);
       }
       else {
-        RNA_property_int_set(ptr, prop, value_coerce);
+        RNA_property_int_set(&ptr, prop, value_coerce);
       }
       break;
     }
     case PROP_FLOAT: {
       float value_coerce = value;
-      RNA_property_float_clamp(ptr, prop, &value_coerce);
+      RNA_property_float_clamp(&ptr, *prop, value_coerce);
       if (array_index != -1) {
-        RNA_property_float_set_index(ptr, prop, array_index, value_coerce);
+        RNA_property_float_set_index(&ptr, prop, array_index, value_coerce);
       }
       else {
-        RNA_property_float_set(ptr, prop, value_coerce);
+        RNA_property_float_set(&ptr, prop, value_coerce);
       }
       break;
     }
     case PROP_ENUM: {
       const int value_coerce = int(value);
-      RNA_property_enum_set(ptr, prop, value_coerce);
+      RNA_property_enum_set(&ptr, prop, value_coerce);
       break;
     }
     default: /* nothing can be done here... so it is unsuccessful? */
@@ -527,43 +527,43 @@ bool BKE_animsys_write_to_rna_path(PathResolvedRNA *anim_rna,
   return true;
 }
 
-static bool animsys_construct_orig_pointer_rna(const PointerRNA *ptr, PointerRNA *ptr_orig)
+static bool animsys_construct_orig_pointer_rna(const PointerRNA &ptr, PointerRNA &ptr_orig)
 {
-  *ptr_orig = *ptr;
+  ptr_orig = ptr;
   /* NOTE: nlastrip_evaluate_controls() creates PointerRNA with ID of nullptr. Technically, this is
    * not a valid pointer, but there are exceptions in various places of this file which handles
    * such pointers.
    * We do special trickery here as well, to quickly go from evaluated to original NlaStrip. */
-  if (ptr->owner_id == nullptr) {
-    if (ptr->type != RNA_NlaStrip) {
+  if (ptr.owner_id == nullptr) {
+    if (ptr.type != RNA_NlaStrip) {
       return false;
     }
-    NlaStrip *strip = (static_cast<NlaStrip *>(ptr_orig->data));
-    if (strip->orig_strip == nullptr) {
+    NlaStrip &strip = *(static_cast<NlaStrip *>(ptr_orig.data));
+    if (strip.orig_strip == nullptr) {
       return false;
     }
-    ptr_orig->data = strip->orig_strip;
+    ptr_orig.data = strip.orig_strip;
   }
   else {
-    ptr_orig->owner_id = ptr_orig->owner_id->orig_id;
-    ptr_orig->data = ptr_orig->owner_id;
+    ptr_orig.owner_id = ptr_orig.owner_id->orig_id;
+    ptr_orig.data = ptr_orig.owner_id;
   }
   return true;
 }
 
-static void animsys_write_orig_anim_rna(PointerRNA *ptr,
+static void animsys_write_orig_anim_rna(const PointerRNA &ptr,
                                         const ParsedRNAPathRef rna_path,
                                         int array_index,
                                         float value)
 {
   PointerRNA ptr_orig;
-  if (!animsys_construct_orig_pointer_rna(ptr, &ptr_orig)) {
+  if (!animsys_construct_orig_pointer_rna(ptr, ptr_orig)) {
     return;
   }
   PathResolvedRNA orig_anim_rna;
   /* TODO(sergey): Should be possible to cache resolved path in dependency graph somehow. */
-  if (BKE_animsys_rna_path_resolve(&ptr_orig, rna_path, array_index, &orig_anim_rna)) {
-    BKE_animsys_write_to_rna_path(&orig_anim_rna, value);
+  if (BKE_animsys_rna_path_resolve(ptr_orig, rna_path, array_index, orig_anim_rna)) {
+    BKE_animsys_write_to_rna_path(orig_anim_rna, value);
   }
 }
 
@@ -572,7 +572,7 @@ static void animsys_write_orig_anim_rna(PointerRNA *ptr,
  * This performs a set of standard checks. If extra checks are required,
  * separate code should be used.
  */
-static void animsys_evaluate_fcurves(PointerRNA *ptr,
+static void animsys_evaluate_fcurves(const PointerRNA &ptr,
                                      const Span<FCurve *> fcurves,
                                      const AnimationEvalContext *anim_eval_context,
                                      bool flush_to_original)
@@ -580,16 +580,16 @@ static void animsys_evaluate_fcurves(PointerRNA *ptr,
   /* Calculate then execute each curve. */
   for (FCurve *fcu : fcurves) {
 
-    if (!is_fcurve_evaluatable(fcu)) {
+    if (!is_fcurve_evaluatable(*fcu)) {
       continue;
     }
 
     const ParsedRNAPathRef rna_path = fcu->rna_path_parsed();
 
     PathResolvedRNA anim_rna;
-    if (BKE_animsys_rna_path_resolve(ptr, rna_path, fcu->array_index, &anim_rna)) {
-      const float curval = calculate_fcurve(&anim_rna, fcu, anim_eval_context);
-      BKE_animsys_write_to_rna_path(&anim_rna, curval);
+    if (BKE_animsys_rna_path_resolve(ptr, rna_path, fcu->array_index, anim_rna)) {
+      const float curval = calculate_fcurve(anim_rna, *fcu, anim_eval_context);
+      BKE_animsys_write_to_rna_path(anim_rna, curval);
       if (flush_to_original) {
         animsys_write_orig_anim_rna(ptr, rna_path, fcu->array_index, curval);
       }
@@ -609,20 +609,20 @@ AnimationEvalContext BKE_animsys_eval_context_construct(Depsgraph *depsgraph, fl
 }
 
 AnimationEvalContext BKE_animsys_eval_context_construct_at(
-    const AnimationEvalContext *anim_eval_context, float eval_time)
+    const AnimationEvalContext &anim_eval_context, float eval_time)
 {
-  return BKE_animsys_eval_context_construct(anim_eval_context->depsgraph, eval_time);
+  return BKE_animsys_eval_context_construct(anim_eval_context.depsgraph, eval_time);
 }
 
 /* Evaluate Drivers */
-static void animsys_evaluate_drivers(PointerRNA *ptr,
-                                     AnimData *adt,
+static void animsys_evaluate_drivers(const PointerRNA &ptr,
+                                     AnimData &adt,
                                      const AnimationEvalContext *anim_eval_context)
 {
   /* drivers are stored as F-Curves, but we cannot use the standard code, as we need to check if
    * the depsgraph requested that this driver be evaluated...
    */
-  for (FCurve &fcu : adt->drivers) {
+  for (FCurve &fcu : adt.drivers) {
     ChannelDriver *driver = fcu.driver;
     bool ok = false;
 
@@ -635,9 +635,9 @@ static void animsys_evaluate_drivers(PointerRNA *ptr,
          * NOTE: for 'layering' option later on, we should check if we should remove old value
          * before adding new to only be done when drivers only changed. */
         PathResolvedRNA anim_rna;
-        if (BKE_animsys_rna_path_resolve(ptr, fcu.rna_path_parsed(), fcu.array_index, &anim_rna)) {
-          const float curval = calculate_fcurve(&anim_rna, &fcu, anim_eval_context);
-          ok = BKE_animsys_write_to_rna_path(&anim_rna, curval);
+        if (BKE_animsys_rna_path_resolve(ptr, fcu.rna_path_parsed(), fcu.array_index, anim_rna)) {
+          const float curval = calculate_fcurve(anim_rna, fcu, anim_eval_context);
+          ok = BKE_animsys_write_to_rna_path(anim_rna, curval);
         }
 
         /* set error-flag if evaluation failed */
@@ -652,9 +652,9 @@ static void animsys_evaluate_drivers(PointerRNA *ptr,
 /* ***************************************** */
 /* Actions Evaluation */
 
-void animsys_evaluate_action_group(PointerRNA *ptr,
-                                   bAction *act,
-                                   bActionGroup *agrp,
+void animsys_evaluate_action_group(const PointerRNA &ptr,
+                                   const bAction *act,
+                                   const bActionGroup *agrp,
                                    const AnimationEvalContext *anim_eval_context)
 {
   /* check if mapper is appropriate for use here (we set to nullptr if it's inappropriate) */
@@ -669,11 +669,11 @@ void animsys_evaluate_action_group(PointerRNA *ptr,
 
   const auto visit_fcurve = [&](FCurve *fcu) {
     /* check if this curve should be skipped */
-    if ((fcu->flag & FCURVE_MUTED) == 0 && !BKE_fcurve_is_empty(fcu)) {
+    if ((fcu->flag & FCURVE_MUTED) == 0 && !BKE_fcurve_is_empty(*fcu)) {
       PathResolvedRNA anim_rna;
-      if (BKE_animsys_rna_path_resolve(ptr, fcu->rna_path_parsed(), fcu->array_index, &anim_rna)) {
-        const float curval = calculate_fcurve(&anim_rna, fcu, anim_eval_context);
-        BKE_animsys_write_to_rna_path(&anim_rna, curval);
+      if (BKE_animsys_rna_path_resolve(ptr, fcu->rna_path_parsed(), fcu->array_index, anim_rna)) {
+        const float curval = calculate_fcurve(anim_rna, *fcu, anim_eval_context);
+        BKE_animsys_write_to_rna_path(anim_rna, curval);
       }
     }
   };
@@ -684,7 +684,7 @@ void animsys_evaluate_action_group(PointerRNA *ptr,
   }
 }
 
-void animsys_evaluate_action(PointerRNA *ptr,
+void animsys_evaluate_action(const PointerRNA &ptr,
                              bAction *act,
                              const int32_t action_slot_handle,
                              const AnimationEvalContext *anim_eval_context,
@@ -710,20 +710,20 @@ void animsys_evaluate_action(PointerRNA *ptr,
 /* NLA System - Evaluation */
 
 /* calculate influence of strip based for given frame based on blendin/out values */
-static float nlastrip_get_influence(NlaStrip *strip, float cframe)
+static float nlastrip_get_influence(NlaStrip &strip, float cframe)
 {
   /* sanity checks - normalize the blendin/out values? */
-  strip->blendin = fabsf(strip->blendin);
-  strip->blendout = fabsf(strip->blendout);
+  strip.blendin = fabsf(strip.blendin);
+  strip.blendout = fabsf(strip.blendout);
 
   /* result depends on where frame is in respect to blendin/out values */
-  if (IS_EQF(strip->blendin, 0.0f) == false && (cframe <= (strip->start + strip->blendin))) {
+  if (IS_EQF(strip.blendin, 0.0f) == false && (cframe <= (strip.start + strip.blendin))) {
     /* there is some blend-in */
-    return fabsf(cframe - strip->start) / (strip->blendin);
+    return fabsf(cframe - strip.start) / (strip.blendin);
   }
-  if (IS_EQF(strip->blendout, 0.0f) == false && (cframe >= (strip->end - strip->blendout))) {
+  if (IS_EQF(strip.blendout, 0.0f) == false && (cframe >= (strip.end - strip.blendout))) {
     /* there is some blend-out */
-    return fabsf(strip->end - cframe) / (strip->blendout);
+    return fabsf(strip.end - cframe) / (strip.blendout);
   }
 
   /* in the middle of the strip, we should be full strength */
@@ -731,38 +731,38 @@ static float nlastrip_get_influence(NlaStrip *strip, float cframe)
 }
 
 /* evaluate the evaluation time and influence for the strip, storing the results in the strip */
-static void nlastrip_evaluate_controls(NlaStrip *strip,
-                                       const AnimationEvalContext *anim_eval_context,
+static void nlastrip_evaluate_controls(NlaStrip &strip,
+                                       const AnimationEvalContext &anim_eval_context,
                                        const bool flush_to_original)
 {
   /* now strip's evaluate F-Curves for these settings (if applicable) */
-  if (strip->fcurves.first()) {
+  if (strip.fcurves.first()) {
 
     /* create RNA-pointer needed to set values */
-    PointerRNA strip_ptr = RNA_pointer_create_discrete(nullptr, RNA_NlaStrip, strip);
+    PointerRNA strip_ptr = RNA_pointer_create_discrete(nullptr, RNA_NlaStrip, &strip);
 
     /* execute these settings as per normal */
-    Vector<FCurve *> strip_fcurves = listbase_to_vector<FCurve>(strip->fcurves);
-    animsys_evaluate_fcurves(&strip_ptr, strip_fcurves, anim_eval_context, flush_to_original);
+    Vector<FCurve *> strip_fcurves = listbase_to_vector<FCurve>(strip.fcurves);
+    animsys_evaluate_fcurves(strip_ptr, strip_fcurves, &anim_eval_context, flush_to_original);
   }
 
   /* analytically generate values for influence and time (if applicable)
    * - we do this after the F-Curves have been evaluated to override the effects of those
    *   in case the override has been turned off.
    */
-  if ((strip->flag & NLASTRIP_FLAG_USR_INFLUENCE) == 0) {
-    strip->influence = nlastrip_get_influence(strip, anim_eval_context->eval_time);
+  if ((strip.flag & NLASTRIP_FLAG_USR_INFLUENCE) == 0) {
+    strip.influence = nlastrip_get_influence(strip, anim_eval_context.eval_time);
   }
 
   /* Bypass evaluation time computation if time mapping is disabled. */
-  if ((strip->flag & NLASTRIP_FLAG_NO_TIME_MAP) != 0) {
-    strip->strip_time = anim_eval_context->eval_time;
+  if ((strip.flag & NLASTRIP_FLAG_NO_TIME_MAP) != 0) {
+    strip.strip_time = anim_eval_context.eval_time;
     return;
   }
 
-  if ((strip->flag & NLASTRIP_FLAG_USR_TIME) == 0) {
-    strip->strip_time = nlastrip_get_frame(
-        strip, anim_eval_context->eval_time, NLATIME_CONVERT_EVAL);
+  if ((strip.flag & NLASTRIP_FLAG_USR_TIME) == 0) {
+    strip.strip_time = nlastrip_get_frame(
+        strip, anim_eval_context.eval_time, NLATIME_CONVERT_EVAL);
   }
 
   /* if user can control the evaluation time (using F-Curves), consider the option which allows
@@ -770,24 +770,24 @@ static void nlastrip_evaluate_controls(NlaStrip *strip,
    * rate of progress through several cycles of the clip can be achieved easily.
    */
   /* NOTE: if we add any more of these special cases, we better group them up nicely... */
-  if ((strip->flag & NLASTRIP_FLAG_USR_TIME) && (strip->flag & NLASTRIP_FLAG_USR_TIME_CYCLIC)) {
-    strip->strip_time = fmod(strip->strip_time - strip->actstart, strip->actend - strip->actstart);
+  if ((strip.flag & NLASTRIP_FLAG_USR_TIME) && (strip.flag & NLASTRIP_FLAG_USR_TIME_CYCLIC)) {
+    strip.strip_time = fmod(strip.strip_time - strip.actstart, strip.actend - strip.actstart);
   }
 }
 
 NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
-                                        ListBaseT<NlaStrip> *strips,
+                                        ListBaseT<NlaStrip> &strips,
                                         short index,
-                                        const AnimationEvalContext *anim_eval_context,
+                                        const AnimationEvalContext &anim_eval_context,
                                         const bool flush_to_original)
 {
   NlaStrip *estrip = nullptr;
   NlaEvalStrip *nes;
   short side = 0;
-  float ctime = anim_eval_context->eval_time;
+  float ctime = anim_eval_context.eval_time;
 
   /* loop over strips, checking if they fall within the range */
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     /* Check if current time occurs within this strip. */
 
     /* This block leads to the Action Track and non-time-remapped tweak strip evaluation to respect
@@ -816,7 +816,7 @@ NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
 
     /* if time occurred before current strip... */
     if (ctime < strip.start) {
-      if (&strip == strips->first()) {
+      if (&strip == strips.first()) {
         /* before first strip - only try to use it if it extends backwards in time too */
         if (strip.extendmode == NLASTRIP_EXTEND_HOLD) {
           estrip = &strip;
@@ -842,7 +842,7 @@ NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
     /* if time occurred after current strip... */
     if (ctime > strip.end) {
       /* only if this is the last strip should we do anything, and only if that is being held */
-      if (&strip == strips->last()) {
+      if (&strip == strips.last()) {
         if (strip.extendmode != NLASTRIP_EXTEND_NOTHING) {
           estrip = &strip;
         }
@@ -880,7 +880,7 @@ NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
    * stuck on some data it operates on... */
   AnimationEvalContext clamped_eval_context = BKE_animsys_eval_context_construct_at(
       anim_eval_context, ctime);
-  nlastrip_evaluate_controls(estrip, &clamped_eval_context, flush_to_original);
+  nlastrip_evaluate_controls(*estrip, clamped_eval_context, flush_to_original);
   if (estrip->influence <= 0.0f) {
     return nullptr;
   }
@@ -905,8 +905,8 @@ NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
           anim_eval_context, estrip->start);
       AnimationEvalContext end_eval_context = BKE_animsys_eval_context_construct_at(
           anim_eval_context, estrip->end);
-      nlastrip_evaluate_controls(estrip->prev, &start_eval_context, flush_to_original);
-      nlastrip_evaluate_controls(estrip->next, &end_eval_context, flush_to_original);
+      nlastrip_evaluate_controls(*estrip->prev, start_eval_context, flush_to_original);
+      nlastrip_evaluate_controls(*estrip->next, end_eval_context, flush_to_original);
       break;
     }
     case NLASTRIP_TYPE_META:
@@ -931,146 +931,146 @@ NlaEvalStrip *nlastrips_ctime_get_strip(ListBaseT<NlaEvalStrip> *list,
 
 static NlaEvalStrip *nlastrips_ctime_get_strip_single(
     ListBaseT<NlaEvalStrip> *dst_list,
-    NlaStrip *single_strip,
-    const AnimationEvalContext *anim_eval_context,
+    NlaStrip &single_strip,
+    const AnimationEvalContext &anim_eval_context,
     const bool flush_to_original)
 {
   ListBaseT<NlaStrip> single_tracks_list;
-  single_tracks_list.first_ = single_tracks_list.last_ = single_strip;
+  single_tracks_list.first_ = single_tracks_list.last_ = &single_strip;
 
   return nlastrips_ctime_get_strip(
-      dst_list, &single_tracks_list, -1, anim_eval_context, flush_to_original);
+      dst_list, single_tracks_list, -1, anim_eval_context, flush_to_original);
 }
 
 /* ---------------------- */
 
 /* Initialize a valid mask, allocating memory if necessary. */
-static void nlavalidmask_init(NlaValidMask *mask, int bits)
+static void nlavalidmask_init(NlaValidMask &mask, int bits)
 {
-  if (BLI_BITMAP_SIZE(bits) > sizeof(mask->buffer)) {
-    mask->ptr = BLI_BITMAP_NEW(bits, "NlaValidMask");
+  if (BLI_BITMAP_SIZE(bits) > sizeof(mask.buffer)) {
+    mask.ptr = BLI_BITMAP_NEW(bits, "NlaValidMask");
   }
   else {
-    mask->ptr = mask->buffer;
+    mask.ptr = mask.buffer;
   }
 }
 
 /* Free allocated memory for the mask. */
-static void nlavalidmask_free(NlaValidMask *mask)
+static void nlavalidmask_free(const NlaValidMask &mask)
 {
-  if (mask->ptr != mask->buffer) {
-    MEM_delete(mask->ptr);
+  if (mask.ptr != mask.buffer) {
+    MEM_delete(mask.ptr);
   }
 }
 
 /* ---------------------- */
 
 /* Allocate a new blending value snapshot for the channel. */
-static NlaEvalChannelSnapshot *nlaevalchan_snapshot_new(NlaEvalChannel *nec)
+static NlaEvalChannelSnapshot &nlaevalchan_snapshot_new(NlaEvalChannel &nec)
 {
-  int length = nec->base_snapshot.length;
+  int length = nec.base_snapshot.length;
 
   size_t byte_size = sizeof(NlaEvalChannelSnapshot) + sizeof(float) * length;
-  NlaEvalChannelSnapshot *nec_snapshot = static_cast<NlaEvalChannelSnapshot *>(
+  NlaEvalChannelSnapshot &nec_snapshot = *static_cast<NlaEvalChannelSnapshot *>(
       MEM_new_zeroed(byte_size, "NlaEvalChannelSnapshot"));
 
-  nec_snapshot->channel = nec;
-  nec_snapshot->length = length;
-  nlavalidmask_init(&nec_snapshot->blend_domain, length);
-  nlavalidmask_init(&nec_snapshot->remap_domain, length);
+  nec_snapshot.channel = &nec;
+  nec_snapshot.length = length;
+  nlavalidmask_init(nec_snapshot.blend_domain, length);
+  nlavalidmask_init(nec_snapshot.remap_domain, length);
 
   return nec_snapshot;
 }
 
 /* Free a channel's blending value snapshot. */
-static void nlaevalchan_snapshot_free(NlaEvalChannelSnapshot *nec_snapshot)
+static void nlaevalchan_snapshot_free(NlaEvalChannelSnapshot &nec_snapshot)
 {
-  BLI_assert(!nec_snapshot->is_base);
+  BLI_assert(!nec_snapshot.is_base);
 
-  nlavalidmask_free(&nec_snapshot->blend_domain);
-  nlavalidmask_free(&nec_snapshot->remap_domain);
-  MEM_delete(nec_snapshot);
+  nlavalidmask_free(nec_snapshot.blend_domain);
+  nlavalidmask_free(nec_snapshot.remap_domain);
+  MEM_delete(&nec_snapshot);
 }
 
 /* Copy all data in the snapshot. */
-static void nlaevalchan_snapshot_copy(NlaEvalChannelSnapshot *dst,
-                                      const NlaEvalChannelSnapshot *src)
+static void nlaevalchan_snapshot_copy(NlaEvalChannelSnapshot &dst,
+                                      const NlaEvalChannelSnapshot &src)
 {
-  BLI_assert(dst->channel == src->channel);
+  BLI_assert(dst.channel == src.channel);
 
-  memcpy(dst->values, src->values, sizeof(float) * dst->length);
+  memcpy(dst.values, src.values, sizeof(float) * dst.length);
 }
 
 /* ---------------------- */
 
 /* Initialize a blending state snapshot structure. */
-static void nlaeval_snapshot_init(NlaEvalSnapshot *snapshot,
-                                  NlaEvalData *nlaeval,
+static void nlaeval_snapshot_init(NlaEvalSnapshot &snapshot,
+                                  const NlaEvalData &nlaeval,
                                   NlaEvalSnapshot *base)
 {
-  snapshot->base = base;
-  snapshot->size = std::max(16, nlaeval->num_channels);
-  snapshot->channels = MEM_new_array_zeroed<NlaEvalChannelSnapshot *>(snapshot->size,
-                                                                      "NlaEvalSnapshot::channels");
+  snapshot.base = base;
+  snapshot.size = std::max(16, nlaeval.num_channels);
+  snapshot.channels = MEM_new_array_zeroed<NlaEvalChannelSnapshot *>(snapshot.size,
+                                                                     "NlaEvalSnapshot::channels");
 }
 
 /* Retrieve the individual channel snapshot. */
-static NlaEvalChannelSnapshot *nlaeval_snapshot_get(NlaEvalSnapshot *snapshot, int index)
+static NlaEvalChannelSnapshot *nlaeval_snapshot_get(NlaEvalSnapshot &snapshot, int index)
 {
-  return (index < snapshot->size) ? snapshot->channels[index] : nullptr;
+  return (index < snapshot.size) ? snapshot.channels[index] : nullptr;
 }
 
 /* Ensure at least this number of slots exists. */
-static void nlaeval_snapshot_ensure_size(NlaEvalSnapshot *snapshot, int size)
+static void nlaeval_snapshot_ensure_size(NlaEvalSnapshot &snapshot, int size)
 {
-  if (size > snapshot->size) {
-    const int new_size = std::max({snapshot->size * 2, size, 16});
+  if (size > snapshot.size) {
+    const int new_size = std::max({snapshot.size * 2, size, 16});
     NlaEvalChannelSnapshot **channels = MEM_new_array_zeroed<NlaEvalChannelSnapshot *>(
         new_size, "NlaEvalSnapshot::channels");
-    std::copy_n(snapshot->channels, snapshot->size, channels);
-    MEM_SAFE_DELETE(snapshot->channels);
-    snapshot->channels = channels;
-    snapshot->size = new_size;
+    std::copy_n(snapshot.channels, snapshot.size, channels);
+    MEM_SAFE_DELETE(snapshot.channels);
+    snapshot.channels = channels;
+    snapshot.size = new_size;
   }
 }
 
 /* Retrieve the address of a slot in the blending state snapshot for this channel (may realloc). */
-static NlaEvalChannelSnapshot **nlaeval_snapshot_ensure_slot(NlaEvalSnapshot *snapshot,
-                                                             NlaEvalChannel *nec)
+static NlaEvalChannelSnapshot **nlaeval_snapshot_ensure_slot(NlaEvalSnapshot &snapshot,
+                                                             const NlaEvalChannel &nec)
 {
-  nlaeval_snapshot_ensure_size(snapshot, nec->owner->num_channels);
-  return &snapshot->channels[nec->index];
+  nlaeval_snapshot_ensure_size(snapshot, nec.owner->num_channels);
+  return &snapshot.channels[nec.index];
 }
 
 /* Retrieve the blending snapshot for the specified channel, with fallback to base. */
-static NlaEvalChannelSnapshot *nlaeval_snapshot_find_channel(NlaEvalSnapshot *snapshot,
-                                                             NlaEvalChannel *nec)
+static NlaEvalChannelSnapshot &nlaeval_snapshot_find_channel(NlaEvalSnapshot *snapshot,
+                                                             NlaEvalChannel &nec)
 {
   while (snapshot != nullptr) {
-    NlaEvalChannelSnapshot *nec_snapshot = nlaeval_snapshot_get(snapshot, nec->index);
+    NlaEvalChannelSnapshot *nec_snapshot = nlaeval_snapshot_get(*snapshot, nec.index);
     if (nec_snapshot != nullptr) {
-      return nec_snapshot;
+      return *nec_snapshot;
     }
     snapshot = snapshot->base;
   }
 
-  return &nec->base_snapshot;
+  return nec.base_snapshot;
 }
 
 /* Retrieve or create the channel value snapshot, copying from the other snapshot
  * (or default values) */
-static NlaEvalChannelSnapshot *nlaeval_snapshot_ensure_channel(NlaEvalSnapshot *snapshot,
-                                                               NlaEvalChannel *nec)
+static NlaEvalChannelSnapshot *nlaeval_snapshot_ensure_channel(NlaEvalSnapshot &snapshot,
+                                                               NlaEvalChannel &nec)
 {
   NlaEvalChannelSnapshot **slot = nlaeval_snapshot_ensure_slot(snapshot, nec);
 
   if (*slot == nullptr) {
     NlaEvalChannelSnapshot *base_snapshot, *nec_snapshot;
 
-    nec_snapshot = nlaevalchan_snapshot_new(nec);
-    base_snapshot = nlaeval_snapshot_find_channel(snapshot->base, nec);
+    nec_snapshot = &nlaevalchan_snapshot_new(nec);
+    base_snapshot = &nlaeval_snapshot_find_channel(snapshot.base, nec);
 
-    nlaevalchan_snapshot_copy(nec_snapshot, base_snapshot);
+    nlaevalchan_snapshot_copy(*nec_snapshot, *base_snapshot);
 
     *slot = nec_snapshot;
   }
@@ -1079,68 +1079,68 @@ static NlaEvalChannelSnapshot *nlaeval_snapshot_ensure_channel(NlaEvalSnapshot *
 }
 
 /* Free all memory owned by this blending snapshot structure. */
-static void nlaeval_snapshot_free_data(NlaEvalSnapshot *snapshot)
+static void nlaeval_snapshot_free_data(NlaEvalSnapshot &snapshot)
 {
-  if (snapshot->channels != nullptr) {
-    for (int i = 0; i < snapshot->size; i++) {
-      NlaEvalChannelSnapshot *nec_snapshot = snapshot->channels[i];
+  if (snapshot.channels != nullptr) {
+    for (int i = 0; i < snapshot.size; i++) {
+      NlaEvalChannelSnapshot *nec_snapshot = snapshot.channels[i];
       if (nec_snapshot != nullptr) {
-        nlaevalchan_snapshot_free(nec_snapshot);
+        nlaevalchan_snapshot_free(*nec_snapshot);
       }
     }
 
-    MEM_delete(snapshot->channels);
+    MEM_delete(snapshot.channels);
   }
 
-  snapshot->base = nullptr;
-  snapshot->size = 0;
-  snapshot->channels = nullptr;
+  snapshot.base = nullptr;
+  snapshot.size = 0;
+  snapshot.channels = nullptr;
 }
 
 /* ---------------------- */
 
 /* Free memory owned by this evaluation channel. */
-static void nlaevalchan_free(NlaEvalChannel *nec)
+static void nlaevalchan_free(NlaEvalChannel &nec)
 {
-  nlavalidmask_free(&nec->domain);
-  nec->key.~NlaEvalChannelKey();
+  nlavalidmask_free(nec.domain);
+  nec.key.~NlaEvalChannelKey();
   /* The channel is allocated as raw memory with extra space for the values of its base snapshot,
    * see #nlaevalchan_verify_key. */
-  MEM_delete_void(static_cast<void *>(nec));
+  MEM_delete_void(static_cast<void *>(&nec));
 }
 
 /* Initialize a full NLA evaluation state structure. */
-static void nlaeval_init(NlaEvalData *nlaeval)
+static void nlaeval_init(NlaEvalData &nlaeval)
 {
-  memset(nlaeval, 0, sizeof(*nlaeval));
+  memset(&nlaeval, 0, sizeof(nlaeval));
 
-  nlaeval->path_hash = BLI_ghash_str_new("NlaEvalData::path_hash");
-  nlaeval->key_hash = MEM_new<Map<NlaEvalChannelKey, NlaEvalChannel *>>("NlaEvalData::key_hash");
+  nlaeval.path_hash = &BLI_ghash_str_new("NlaEvalData::path_hash");
+  nlaeval.key_hash = MEM_new<Map<NlaEvalChannelKey, NlaEvalChannel *>>("NlaEvalData::key_hash");
 }
 
-static void nlaeval_free(NlaEvalData *nlaeval)
+static void nlaeval_free(NlaEvalData &nlaeval)
 {
   /* Delete base snapshot - its channels are part of NlaEvalChannel and shouldn't be freed. */
-  MEM_SAFE_DELETE(nlaeval->base_snapshot.channels);
+  MEM_SAFE_DELETE(nlaeval.base_snapshot.channels);
 
   /* Delete result snapshot. */
-  nlaeval_snapshot_free_data(&nlaeval->eval_snapshot);
+  nlaeval_snapshot_free_data(nlaeval.eval_snapshot);
 
   /* Delete channels. */
-  for (NlaEvalChannel &nec : nlaeval->channels.items_mutable()) {
-    nlaevalchan_free(&nec);
+  for (NlaEvalChannel &nec : nlaeval.channels.items_mutable()) {
+    nlaevalchan_free(nec);
   }
-  nlaeval->channels.clear_no_delete();
-  BLI_ghash_free(nlaeval->path_hash, nullptr, nullptr);
-  MEM_delete(nlaeval->key_hash);
+  nlaeval.channels.clear_no_delete();
+  BLI_ghash_free(*nlaeval.path_hash, nullptr, nullptr);
+  MEM_delete(nlaeval.key_hash);
 }
 
 /* ---------------------- */
 
-static int nlaevalchan_validate_index(const NlaEvalChannel *nec, int index)
+static int nlaevalchan_validate_index(const NlaEvalChannel &nec, int index)
 {
-  if (nec->is_array) {
-    if (index >= 0 && index < nec->base_snapshot.length) {
+  if (nec.is_array) {
+    if (index >= 0 && index < nec.base_snapshot.length) {
       return index;
     }
 
@@ -1149,7 +1149,7 @@ static int nlaevalchan_validate_index(const NlaEvalChannel *nec, int index)
   return 0;
 }
 
-static bool nlaevalchan_validate_index_ex(const NlaEvalChannel *nec, const int array_index)
+static bool nlaevalchan_validate_index_ex(const NlaEvalChannel &nec, const int array_index)
 {
   /* Although array_index comes from fcurve, that doesn't necessarily mean the property has that
    * many elements. */
@@ -1157,13 +1157,13 @@ static bool nlaevalchan_validate_index_ex(const NlaEvalChannel *nec, const int a
 
   if (index < 0) {
     if (G.debug & G_DEBUG) {
-      ID *id = nec->key.ptr.owner_id;
+      const ID *id = nec.key.ptr.owner_id;
       CLOG_WARN(&LOG_ANIM_NLA,
                 "Animation: Invalid array index. ID = '%s',  '%s[%d]', array length is %d",
                 id ? (id->name + 2) : "<No ID>",
-                nec->rna_path,
+                nec.rna_path,
                 array_index,
-                nec->base_snapshot.length);
+                nec.base_snapshot.length);
     }
 
     return false;
@@ -1172,19 +1172,19 @@ static bool nlaevalchan_validate_index_ex(const NlaEvalChannel *nec, const int a
 }
 
 /* Initialize default values for NlaEvalChannel from the property data. */
-static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
+static void nlaevalchan_get_default_values(NlaEvalChannel &nec, float *r_values)
 {
-  PointerRNA *ptr = &nec->key.ptr;
-  PropertyRNA *prop = nec->key.prop;
-  int length = nec->base_snapshot.length;
+  PointerRNA &ptr = nec.key.ptr;
+  PropertyRNA *prop = nec.key.prop;
+  int length = nec.base_snapshot.length;
 
   /* Use unit quaternion for quaternion properties. */
-  if (nec->mix_mode == NEC_MIX_QUATERNION) {
+  if (nec.mix_mode == NEC_MIX_QUATERNION) {
     unit_qt(r_values);
     return;
   }
   /* Use all zero for Axis-Angle properties. */
-  if (nec->mix_mode == NEC_MIX_AXIS_ANGLE) {
+  if (nec.mix_mode == NEC_MIX_AXIS_ANGLE) {
     zero_v4(r_values);
     return;
   }
@@ -1193,15 +1193,15 @@ static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
    * set properly for most of them, at least the common ones (which also happen to get used
    * in NLA strips a lot, e.g. scale) are set correctly.
    */
-  if (RNA_property_array_check(prop)) {
-    BLI_assert(length == RNA_property_array_length(ptr, prop));
+  if (RNA_property_array_check(*prop)) {
+    BLI_assert(length == RNA_property_array_length(&ptr, *prop));
     bool *tmp_bool;
     int *tmp_int;
 
-    switch (RNA_property_type(prop)) {
+    switch (RNA_property_type(*prop)) {
       case PROP_BOOLEAN:
         tmp_bool = MEM_new_array_uninitialized<bool>(size_t(length), __func__);
-        RNA_property_boolean_get_default_array(ptr, prop, tmp_bool);
+        RNA_property_boolean_get_default_array(ptr, *prop, tmp_bool);
         for (int i = 0; i < length; i++) {
           r_values[i] = float(tmp_bool[i]);
         }
@@ -1209,14 +1209,14 @@ static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
         break;
       case PROP_INT:
         tmp_int = MEM_new_array_uninitialized<int>(size_t(length), __func__);
-        RNA_property_int_get_default_array(ptr, prop, tmp_int);
+        RNA_property_int_get_default_array(ptr, *prop, tmp_int);
         for (int i = 0; i < length; i++) {
           r_values[i] = float(tmp_int[i]);
         }
         MEM_delete(tmp_int);
         break;
       case PROP_FLOAT:
-        RNA_property_float_get_default_array(ptr, prop, r_values);
+        RNA_property_float_get_default_array(ptr, *prop, r_values);
         break;
       default:
         memset(r_values, 0, sizeof(float) * length);
@@ -1225,18 +1225,18 @@ static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
   else {
     BLI_assert(length == 1);
 
-    switch (RNA_property_type(prop)) {
+    switch (RNA_property_type(*prop)) {
       case PROP_BOOLEAN:
-        *r_values = float(RNA_property_boolean_get_default(ptr, prop));
+        *r_values = float(RNA_property_boolean_get_default(&ptr, *prop));
         break;
       case PROP_INT:
-        *r_values = float(RNA_property_int_get_default(ptr, prop));
+        *r_values = float(RNA_property_int_get_default(ptr, *prop));
         break;
       case PROP_FLOAT:
-        *r_values = RNA_property_float_get_default(ptr, prop);
+        *r_values = RNA_property_float_get_default(ptr, *prop);
         break;
       case PROP_ENUM:
-        *r_values = float(RNA_property_enum_get_default(ptr, prop));
+        *r_values = float(RNA_property_enum_get_default(&ptr, *prop));
         break;
       default:
         *r_values = 0.0f;
@@ -1244,7 +1244,7 @@ static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
   }
 
   /* Ensure multiplicative properties aren't reset to 0. */
-  if (nec->mix_mode == NEC_MIX_MULTIPLY) {
+  if (nec.mix_mode == NEC_MIX_MULTIPLY) {
     for (int i = 0; i < length; i++) {
       if (r_values[i] == 0.0f) {
         r_values[i] = 1.0f;
@@ -1253,9 +1253,9 @@ static void nlaevalchan_get_default_values(NlaEvalChannel *nec, float *r_values)
   }
 }
 
-static char nlaevalchan_detect_mix_mode(NlaEvalChannelKey *key, int length)
+static char nlaevalchan_detect_mix_mode(NlaEvalChannelKey &key, int length)
 {
-  PropertySubType subtype = RNA_property_subtype(key->prop);
+  PropertySubType subtype = RNA_property_subtype(*key.prop);
 
   if (subtype == PROP_QUATERNION && length == 4) {
     return NEC_MIX_QUATERNION;
@@ -1263,47 +1263,47 @@ static char nlaevalchan_detect_mix_mode(NlaEvalChannelKey *key, int length)
   if (subtype == PROP_AXISANGLE && length == 4) {
     return NEC_MIX_AXIS_ANGLE;
   }
-  if (RNA_property_flag(key->prop) & PROP_PROPORTIONAL) {
+  if (RNA_property_flag(*key.prop) & PROP_PROPORTIONAL) {
     return NEC_MIX_MULTIPLY;
   }
   return NEC_MIX_ADD;
 }
 
 /* Verify that an appropriate NlaEvalChannel for this property exists. */
-static NlaEvalChannel *nlaevalchan_verify_key(NlaEvalData *nlaeval,
+static NlaEvalChannel *nlaevalchan_verify_key(NlaEvalData &nlaeval,
                                               const char *path,
-                                              NlaEvalChannelKey *key)
+                                              NlaEvalChannelKey &key)
 {
-  return nlaeval->key_hash->lookup_or_add_cb(*key, [&]() {
+  return nlaeval.key_hash->lookup_or_add_cb(key, [&]() {
     /* Create the channel. */
-    bool is_array = RNA_property_array_check(key->prop);
-    int length = is_array ? RNA_property_array_length(&key->ptr, key->prop) : 1;
+    bool is_array = RNA_property_array_check(*key.prop);
+    int length = is_array ? RNA_property_array_length(&key.ptr, *key.prop) : 1;
 
     NlaEvalChannel *nec = static_cast<NlaEvalChannel *>(
         MEM_new_zeroed(sizeof(NlaEvalChannel) + sizeof(float) * length, "NlaEvalChannel"));
 
     /* Initialize the channel. */
     nec->rna_path = path;
-    new (&nec->key) NlaEvalChannelKey(*key);
+    new (&nec->key) NlaEvalChannelKey(key);
 
-    nec->owner = nlaeval;
-    nec->index = nlaeval->num_channels++;
+    nec->owner = &nlaeval;
+    nec->index = nlaeval.num_channels++;
     nec->is_array = is_array;
 
     nec->mix_mode = nlaevalchan_detect_mix_mode(key, length);
 
-    nlavalidmask_init(&nec->domain, length);
+    nlavalidmask_init(nec->domain, length);
 
     nec->base_snapshot.channel = nec;
     nec->base_snapshot.length = length;
     nec->base_snapshot.is_base = true;
 
-    nlaevalchan_get_default_values(nec, nec->base_snapshot.values);
+    nlaevalchan_get_default_values(*nec, nec->base_snapshot.values);
 
     /* Store channel in data structures. */
-    BLI_addtail(&nlaeval->channels, nec);
+    BLI_addtail(&nlaeval.channels, nec);
 
-    *nlaeval_snapshot_ensure_slot(&nlaeval->base_snapshot, nec) = &nec->base_snapshot;
+    *nlaeval_snapshot_ensure_slot(nlaeval.base_snapshot, *nec) = &nec->base_snapshot;
 
     return nec;
   });
@@ -1311,22 +1311,22 @@ static NlaEvalChannel *nlaevalchan_verify_key(NlaEvalData *nlaeval,
 
 /* Verify that an appropriate NlaEvalChannel for this path exists. \a parsed_path is the parsed
  * \a path, used to resolve the property without parsing \a path again. */
-static NlaEvalChannel *nlaevalchan_verify(PointerRNA *ptr,
-                                          NlaEvalData *nlaeval,
+static NlaEvalChannel *nlaevalchan_verify(const PointerRNA &ptr,
+                                          NlaEvalData &nlaeval,
                                           const StringRefNull path,
                                           const ParsedRNAPathRef parsed_path)
 {
   if (path.is_empty()) {
     return nullptr;
   }
-  if (nlaeval->rna_path_filter && !nlaeval->rna_path_filter->contains(parsed_path)) {
+  if (nlaeval.rna_path_filter && !nlaeval.rna_path_filter->contains(parsed_path)) {
     return nullptr;
   }
 
   /* Lookup the path in the path based hash. */
   NlaEvalChannel **p_path_nec;
   bool found_path = BLI_ghash_ensure_p(
-      nlaeval->path_hash, (void *)path.c_str(), (void ***)&p_path_nec);
+      *nlaeval.path_hash, (void *)path.c_str(), (void ***)&p_path_nec);
 
   if (found_path) {
     return *p_path_nec;
@@ -1338,12 +1338,12 @@ static NlaEvalChannel *nlaevalchan_verify(PointerRNA *ptr,
   /* Resolve the property and look it up in the key hash. */
   NlaEvalChannelKey key{};
 
-  if (!RNA_path_resolve_property(ptr, parsed_path, &key.ptr, &key.prop)) {
+  if (!RNA_path_resolve_property(&ptr, parsed_path, key.ptr, &key.prop)) {
     /* Report failure to resolve the path. */
     if (G.debug & G_DEBUG) {
       CLOG_WARN(&LOG_ANIM_NLA,
                 "Invalid path. ID = '%s',  '%s'",
-                (ptr->owner_id) ? (ptr->owner_id->name + 2) : "<No ID>",
+                (ptr.owner_id) ? (ptr.owner_id->name + 2) : "<No ID>",
                 path.c_str());
     }
 
@@ -1351,17 +1351,17 @@ static NlaEvalChannel *nlaevalchan_verify(PointerRNA *ptr,
   }
 
   /* Check that the property can be animated. */
-  if (ptr->owner_id != nullptr && !RNA_property_animateable(&key.ptr, key.prop)) {
+  if (ptr.owner_id != nullptr && !RNA_property_animateable(key.ptr, key.prop)) {
     return nullptr;
   }
 
-  NlaEvalChannel *nec = nlaevalchan_verify_key(nlaeval, path.c_str(), &key);
+  NlaEvalChannel &nec = *nlaevalchan_verify_key(nlaeval, path.c_str(), key);
 
-  if (nec->rna_path == nullptr) {
-    nec->rna_path = path.c_str();
+  if (nec.rna_path == nullptr) {
+    nec.rna_path = path.c_str();
   }
 
-  return *p_path_nec = nec;
+  return *p_path_nec = &nec;
 }
 
 /* ---------------------- */
@@ -1371,20 +1371,20 @@ static bool nla_blend_get_inverted_lower_value(const int blendmode,
                                                const float strip_value,
                                                const float blended_value,
                                                const float influence,
-                                               float *r_lower_value)
+                                               float &r_lower_value)
 {
   if (IS_EQF(influence, 0.0f)) {
-    *r_lower_value = blended_value;
+    r_lower_value = blended_value;
     return true;
   }
 
   switch (blendmode) {
     case NLASTRIP_MODE_ADD: /* Simply subtract the scaled value on to the stack. */
-      *r_lower_value = blended_value - (strip_value * influence);
+      r_lower_value = blended_value - (strip_value * influence);
       return true;
 
     case NLASTRIP_MODE_SUBTRACT: /* Simply add the scaled value from the stack. */
-      *r_lower_value = blended_value + (strip_value * influence);
+      r_lower_value = blended_value + (strip_value * influence);
       return true;
 
     case NLASTRIP_MODE_MULTIPLY: {
@@ -1420,7 +1420,7 @@ static bool nla_blend_get_inverted_lower_value(const int blendmode,
            * way, when (blended_value==0 and denominator==0), then lower_value can be any value and
            * blending will give us back blended_value=0. We have infinite solutions for this case.
            */
-          *r_lower_value = 1;
+          r_lower_value = 1;
           return true;
         }
         /* No solution for division by zero. */
@@ -1432,7 +1432,7 @@ static bool nla_blend_get_inverted_lower_value(const int blendmode,
        *       lower_value = blended_value / (inf * strip_value + (1-inf))
        *       lower_value = blended_value / denominator
        */
-      *r_lower_value = blended_value / denominator;
+      r_lower_value = blended_value / denominator;
       return true;
     }
     case NLASTRIP_MODE_COMBINE:
@@ -1454,7 +1454,7 @@ static bool nla_blend_get_inverted_lower_value(const int blendmode,
        *
        *  lower_value = blended_value - (strip_value * inf) / (1.0f - inf)
        */
-      *r_lower_value = (blended_value - (strip_value * influence)) / (1.0f - influence);
+      r_lower_value = (blended_value - (strip_value * influence)) / (1.0f - influence);
       return true;
   }
 
@@ -1468,10 +1468,10 @@ static bool nla_combine_get_inverted_lower_value(const int mix_mode,
                                                  const float strip_value,
                                                  const float blended_value,
                                                  const float influence,
-                                                 float *r_lower_value)
+                                                 float &r_lower_value)
 {
   if (IS_EQF(influence, 0.0f)) {
-    *r_lower_value = blended_value;
+    r_lower_value = blended_value;
     return true;
   }
 
@@ -1479,7 +1479,7 @@ static bool nla_combine_get_inverted_lower_value(const int mix_mode,
   switch (mix_mode) {
     case NEC_MIX_ADD:
     case NEC_MIX_AXIS_ANGLE:
-      *r_lower_value = blended_value - (strip_value - base_value) * influence;
+      r_lower_value = blended_value - (strip_value - base_value) * influence;
       return true;
     case NEC_MIX_MULTIPLY: /* Division by zero. */
       if (IS_EQF(strip_value, 0.0f)) {
@@ -1502,7 +1502,7 @@ static bool nla_combine_get_inverted_lower_value(const int mix_mode,
            * way, when (blended_value==0 and strip_value==0), then lower_value can be any value and
            * blending will give us back blended_value=0. We have infinite solutions for this case.
            */
-          *r_lower_value = 1.0f;
+          r_lower_value = 1.0f;
           return true;
         }
         /* No solution. */
@@ -1513,7 +1513,7 @@ static bool nla_combine_get_inverted_lower_value(const int mix_mode,
         base_value = 1.0f;
       }
 
-      *r_lower_value = blended_value / powf(strip_value / base_value, influence);
+      r_lower_value = blended_value / powf(strip_value / base_value, influence);
       return true;
 
     case NEC_MIX_QUATERNION:
@@ -1622,7 +1622,7 @@ static bool nla_blend_get_inverted_strip_value(const int blendmode,
                                                const float lower_value,
                                                const float blended_value,
                                                const float influence,
-                                               float *r_strip_value)
+                                               float &r_strip_value)
 {
   /** No solution if strip had 0 influence. */
   if (IS_EQF(influence, 0.0f)) {
@@ -1631,18 +1631,18 @@ static bool nla_blend_get_inverted_strip_value(const int blendmode,
 
   switch (blendmode) {
     case NLASTRIP_MODE_ADD:
-      *r_strip_value = (blended_value - lower_value) / influence;
+      r_strip_value = (blended_value - lower_value) / influence;
       return true;
 
     case NLASTRIP_MODE_SUBTRACT:
-      *r_strip_value = (lower_value - blended_value) / influence;
+      r_strip_value = (lower_value - blended_value) / influence;
       return true;
 
     case NLASTRIP_MODE_MULTIPLY:
       if (IS_EQF(lower_value, 0.0f)) {
         /* Resolve 0/0 to 1. */
         if (IS_EQF(blended_value, 0.0f)) {
-          *r_strip_value = 1.0f;
+          r_strip_value = 1.0f;
           return true;
         }
         /* Division by zero. */
@@ -1659,7 +1659,7 @@ static bool nla_blend_get_inverted_strip_value(const int blendmode,
        *
        * strip_value = ((blended_value - lower_value) / (inf * lower_value)) + 1
        */
-      *r_strip_value = ((blended_value - lower_value) / (influence * lower_value)) + 1.0f;
+      r_strip_value = ((blended_value - lower_value) / (influence * lower_value)) + 1.0f;
       return true;
 
     case NLASTRIP_MODE_COMBINE:
@@ -1676,7 +1676,7 @@ static bool nla_blend_get_inverted_strip_value(const int blendmode,
        *
        * strip_value = (blended_value - lower_value * (1.0f - inf)) / inf
        */
-      *r_strip_value = (blended_value - lower_value * (1.0f - influence)) / influence;
+      r_strip_value = (blended_value - lower_value * (1.0f - influence)) / influence;
       return true;
   }
 }
@@ -1687,7 +1687,7 @@ static bool nla_combine_get_inverted_strip_value(const int mix_mode,
                                                  const float lower_value,
                                                  const float blended_value,
                                                  const float influence,
-                                                 float *r_strip_value)
+                                                 float &r_strip_value)
 {
   /* No solution if strip had no influence. */
   if (IS_EQF(influence, 0.0f)) {
@@ -1697,7 +1697,7 @@ static bool nla_combine_get_inverted_strip_value(const int mix_mode,
   switch (mix_mode) {
     case NEC_MIX_ADD:
     case NEC_MIX_AXIS_ANGLE:
-      *r_strip_value = base_value + (blended_value - lower_value) / influence;
+      r_strip_value = base_value + (blended_value - lower_value) / influence;
       return true;
 
     case NEC_MIX_MULTIPLY:
@@ -1708,14 +1708,14 @@ static bool nla_combine_get_inverted_strip_value(const int mix_mode,
       if (IS_EQF(lower_value, 0.0f)) {
         /* Resolve 0/0 to 1. */
         if (IS_EQF(blended_value, 0.0f)) {
-          *r_strip_value = base_value;
+          r_strip_value = base_value;
           return true;
         }
         /* Division by zero. */
         return false;
       }
 
-      *r_strip_value = base_value * powf(blended_value / lower_value, 1.0f / influence);
+      r_strip_value = base_value * powf(blended_value / lower_value, 1.0f / influence);
       return true;
 
     default:
@@ -1797,10 +1797,10 @@ static void nlaevalchan_assert_blendOrcombine_compatible(
  * \returns true if case occurred and handled. Returns false if case didn't occur.
  */
 static bool nlaevalchan_combine_quaternion_handle_undefined_blend_values(
-    NlaEvalChannelSnapshot *blended_necs, NlaEvalChannelSnapshot *upper_or_lower_necs)
+    const NlaEvalChannelSnapshot &blended_necs, NlaEvalChannelSnapshot *upper_or_lower_necs)
 {
   for (int j = 0; j < 4; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, j)) {
       BLI_bitmap_set_all(upper_or_lower_necs->remap_domain.ptr, false, 4);
       return true;
     }
@@ -1811,17 +1811,17 @@ static bool nlaevalchan_combine_quaternion_handle_undefined_blend_values(
 
 /* Assert that the channels given can be blended or combined together as a quaternion. */
 static void nlaevalchan_assert_blendOrcombine_compatible_quaternion(
-    NlaEvalChannelSnapshot *lower_necs,
-    NlaEvalChannelSnapshot *upper_necs,
-    NlaEvalChannelSnapshot *blended_necs)
+    NlaEvalChannelSnapshot &lower_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
+    const NlaEvalChannelSnapshot *blended_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible(lower_necs, upper_necs, blended_necs);
-  BLI_assert(lower_necs->length == 4);
+  nlaevalchan_assert_blendOrcombine_compatible(&lower_necs, upper_necs, blended_necs);
+  BLI_assert(lower_necs.length == 4);
 }
 
-static void nlaevalchan_copy_values(NlaEvalChannelSnapshot *dst, const NlaEvalChannelSnapshot *src)
+static void nlaevalchan_copy_values(NlaEvalChannelSnapshot &dst, const NlaEvalChannelSnapshot &src)
 {
-  memcpy(dst->values, src->values, src->length * sizeof(float));
+  memcpy(dst.values, src.values, src.length * sizeof(float));
 }
 
 /**
@@ -1829,10 +1829,10 @@ static void nlaevalchan_copy_values(NlaEvalChannelSnapshot *dst, const NlaEvalCh
  * \return true if copied.
  */
 static bool nlaevalchan_blendOrcombine_try_copy_from_lower(
-    const NlaEvalChannelSnapshot *lower_necs,
+    const NlaEvalChannelSnapshot &lower_necs,
     const NlaEvalChannelSnapshot *upper_necs,
     const float upper_influence,
-    NlaEvalChannelSnapshot *r_blended_necs)
+    NlaEvalChannelSnapshot &r_blended_necs)
 {
   const bool has_influence = !IS_EQF(upper_influence, 0.0f);
   if (upper_necs != nullptr && has_influence) {
@@ -1851,10 +1851,11 @@ static bool nlaevalchan_blendOrcombine_try_copy_from_lower(
  *
  * \return true if copied.
  */
-static bool nlaevalchan_blendOrcombine_try_copy_to_lower(NlaEvalChannelSnapshot *blended_necs,
-                                                         NlaEvalChannelSnapshot *upper_necs,
-                                                         const float upper_influence,
-                                                         NlaEvalChannelSnapshot *r_lower_necs)
+static bool nlaevalchan_blendOrcombine_try_copy_to_lower(
+    const NlaEvalChannelSnapshot &blended_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
+    const float upper_influence,
+    NlaEvalChannelSnapshot &r_lower_necs)
 {
   const bool has_influence = !IS_EQF(upper_influence, 0.0f);
   if (upper_necs != nullptr && has_influence) {
@@ -1865,7 +1866,7 @@ static bool nlaevalchan_blendOrcombine_try_copy_to_lower(NlaEvalChannelSnapshot 
 
   /* Must copy remap domain to handle case where some blended values are out of domain. */
   BLI_bitmap_copy_all(
-      r_lower_necs->remap_domain.ptr, blended_necs->remap_domain.ptr, r_lower_necs->length);
+      r_lower_necs.remap_domain.ptr, blended_necs.remap_domain.ptr, r_lower_necs.length);
 
   return true;
 }
@@ -1876,28 +1877,28 @@ static bool nlaevalchan_blendOrcombine_try_copy_to_lower(NlaEvalChannelSnapshot 
  * Each upper value's blend domain determines whether to blend or to copy directly
  * from lower.
  */
-static void nlaevalchan_blend_value(NlaEvalChannelSnapshot *lower_necs,
-                                    NlaEvalChannelSnapshot *upper_necs,
+static void nlaevalchan_blend_value(const NlaEvalChannelSnapshot &lower_necs,
+                                    const NlaEvalChannelSnapshot *upper_necs,
                                     const int upper_blendmode,
                                     const float upper_influence,
-                                    NlaEvalChannelSnapshot *r_blended_necs)
+                                    NlaEvalChannelSnapshot &r_blended_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible(lower_necs, upper_necs, r_blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&lower_necs, upper_necs, &r_blended_necs);
   if (nlaevalchan_blendOrcombine_try_copy_from_lower(
           lower_necs, upper_necs, upper_influence, r_blended_necs))
   {
     return;
   }
 
-  const int length = lower_necs->length;
+  const int length = lower_necs.length;
   for (int j = 0; j < length; j++) {
     if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
-      r_blended_necs->values[j] = lower_necs->values[j];
+      r_blended_necs.values[j] = lower_necs.values[j];
       continue;
     }
 
-    r_blended_necs->values[j] = nla_blend_value(
-        upper_blendmode, lower_necs->values[j], upper_necs->values[j], upper_influence);
+    r_blended_necs.values[j] = nla_blend_value(
+        upper_blendmode, lower_necs.values[j], upper_necs->values[j], upper_influence);
   }
 }
 
@@ -1907,12 +1908,12 @@ static void nlaevalchan_blend_value(NlaEvalChannelSnapshot *lower_necs,
  *
  * Each upper value's blend domain determines whether to blend or to copy directly from lower.
  */
-static void nlaevalchan_combine_value(NlaEvalChannelSnapshot *lower_necs,
-                                      NlaEvalChannelSnapshot *upper_necs,
+static void nlaevalchan_combine_value(const NlaEvalChannelSnapshot &lower_necs,
+                                      const NlaEvalChannelSnapshot *upper_necs,
                                       const float upper_influence,
-                                      NlaEvalChannelSnapshot *r_blended_necs)
+                                      NlaEvalChannelSnapshot &r_blended_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible(lower_necs, upper_necs, r_blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&lower_necs, upper_necs, &r_blended_necs);
   if (nlaevalchan_blendOrcombine_try_copy_from_lower(
           lower_necs, upper_necs, upper_influence, r_blended_necs))
   {
@@ -1920,18 +1921,18 @@ static void nlaevalchan_combine_value(NlaEvalChannelSnapshot *lower_necs,
   }
 
   /* Assumes every base is the same. */
-  float *base_values = lower_necs->channel->base_snapshot.values;
-  const int length = lower_necs->length;
-  const char mix_mode = lower_necs->channel->mix_mode;
+  const float *base_values = lower_necs.channel->base_snapshot.values;
+  const int length = lower_necs.length;
+  const char mix_mode = lower_necs.channel->mix_mode;
 
   for (int j = 0; j < length; j++) {
     if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
-      r_blended_necs->values[j] = lower_necs->values[j];
+      r_blended_necs.values[j] = lower_necs.values[j];
       continue;
     }
 
-    r_blended_necs->values[j] = nla_combine_value(
-        mix_mode, base_values[j], lower_necs->values[j], upper_necs->values[j], upper_influence);
+    r_blended_necs.values[j] = nla_combine_value(
+        mix_mode, base_values[j], lower_necs.values[j], upper_necs->values[j], upper_influence);
   }
 }
 
@@ -1941,12 +1942,12 @@ static void nlaevalchan_combine_value(NlaEvalChannelSnapshot *lower_necs,
  * Each upper value's blend domain determines whether to blend or to copy directly
  * from lower.
  */
-static void nlaevalchan_combine_quaternion(NlaEvalChannelSnapshot *lower_necs,
-                                           NlaEvalChannelSnapshot *upper_necs,
+static void nlaevalchan_combine_quaternion(NlaEvalChannelSnapshot &lower_necs,
+                                           const NlaEvalChannelSnapshot *upper_necs,
                                            const float upper_influence,
-                                           NlaEvalChannelSnapshot *r_blended_necs)
+                                           NlaEvalChannelSnapshot &r_blended_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible_quaternion(lower_necs, upper_necs, r_blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible_quaternion(lower_necs, upper_necs, &r_blended_necs);
   if (nlaevalchan_blendOrcombine_try_copy_from_lower(
           lower_necs, upper_necs, upper_influence, r_blended_necs))
   {
@@ -1960,7 +1961,7 @@ static void nlaevalchan_combine_quaternion(NlaEvalChannelSnapshot *lower_necs,
   }
 
   nla_combine_quaternion(
-      lower_necs->values, upper_necs->values, upper_influence, r_blended_necs->values);
+      lower_necs.values, upper_necs->values, upper_influence, r_blended_necs.values);
 }
 
 /**
@@ -1976,7 +1977,7 @@ static void nlaevalchan_combine_quaternion(NlaEvalChannelSnapshot *lower_necs,
  * \param r_blended_necs: Never nullptr.
  */
 static void nlaevalchan_blendOrcombine(NlaEvalChannelSnapshot *lower_necs,
-                                       NlaEvalChannelSnapshot *upper_necs,
+                                       const NlaEvalChannelSnapshot *upper_necs,
                                        const int upper_blendmode,
                                        const float upper_influence,
                                        NlaEvalChannelSnapshot *r_blended_necs)
@@ -1987,13 +1988,14 @@ static void nlaevalchan_blendOrcombine(NlaEvalChannelSnapshot *lower_necs,
     case NLASTRIP_MODE_COMBINE: {
       switch (r_blended_necs->channel->mix_mode) {
         case NEC_MIX_QUATERNION: {
-          nlaevalchan_combine_quaternion(lower_necs, upper_necs, upper_influence, r_blended_necs);
+          nlaevalchan_combine_quaternion(
+              *lower_necs, upper_necs, upper_influence, *r_blended_necs);
           return;
         }
         case NEC_MIX_ADD:
         case NEC_MIX_AXIS_ANGLE:
         case NEC_MIX_MULTIPLY: {
-          nlaevalchan_combine_value(lower_necs, upper_necs, upper_influence, r_blended_necs);
+          nlaevalchan_combine_value(*lower_necs, upper_necs, upper_influence, *r_blended_necs);
           return;
         }
         default:
@@ -2006,7 +2008,7 @@ static void nlaevalchan_blendOrcombine(NlaEvalChannelSnapshot *lower_necs,
     case NLASTRIP_MODE_MULTIPLY:
     case NLASTRIP_MODE_REPLACE: {
       nlaevalchan_blend_value(
-          lower_necs, upper_necs, upper_blendmode, upper_influence, r_blended_necs);
+          *lower_necs, upper_necs, upper_blendmode, upper_influence, *r_blended_necs);
       return;
     }
     default:
@@ -2022,27 +2024,27 @@ static void nlaevalchan_blendOrcombine(NlaEvalChannelSnapshot *lower_necs,
  * in the remap domain so caller knows which values are usable.
  */
 static void nlaevalchan_blend_value_get_inverted_upper_evalchan(
-    NlaEvalChannelSnapshot *lower_necs,
-    NlaEvalChannelSnapshot *blended_necs,
+    const NlaEvalChannelSnapshot &lower_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
     const int upper_blendmode,
     const float upper_influence,
     NlaEvalChannelSnapshot *r_upper_necs)
 {
   nlaevalchan_assert_nonNull(r_upper_necs);
-  nlaevalchan_assert_blendOrcombine_compatible(lower_necs, r_upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&lower_necs, r_upper_necs, &blended_necs);
 
-  const int length = lower_necs->length;
+  const int length = lower_necs.length;
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, j)) {
       BLI_BITMAP_DISABLE(r_upper_necs->remap_domain.ptr, j);
       continue;
     }
 
     const bool success = nla_blend_get_inverted_strip_value(upper_blendmode,
-                                                            lower_necs->values[j],
-                                                            blended_necs->values[j],
+                                                            lower_necs.values[j],
+                                                            blended_necs.values[j],
                                                             upper_influence,
-                                                            &r_upper_necs->values[j]);
+                                                            r_upper_necs->values[j]);
     BLI_BITMAP_SET(r_upper_necs->remap_domain.ptr, j, success);
   }
 }
@@ -2055,31 +2057,31 @@ static void nlaevalchan_blend_value_get_inverted_upper_evalchan(
  * in the remap domain so caller knows which values are usable.
  */
 static void nlaevalchan_combine_value_get_inverted_upper_evalchan(
-    NlaEvalChannelSnapshot *lower_necs,
-    NlaEvalChannelSnapshot *blended_necs,
+    const NlaEvalChannelSnapshot &lower_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
     const float upper_influence,
     NlaEvalChannelSnapshot *r_upper_necs)
 {
   nlaevalchan_assert_nonNull(r_upper_necs);
-  nlaevalchan_assert_blendOrcombine_compatible(lower_necs, r_upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&lower_necs, r_upper_necs, &blended_necs);
 
   /* Assumes every channel's base is the same. */
-  float *base_values = lower_necs->channel->base_snapshot.values;
-  const int length = lower_necs->length;
-  const char mix_mode = lower_necs->channel->mix_mode;
+  const float *base_values = lower_necs.channel->base_snapshot.values;
+  const int length = lower_necs.length;
+  const char mix_mode = lower_necs.channel->mix_mode;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, j)) {
       BLI_BITMAP_DISABLE(r_upper_necs->remap_domain.ptr, j);
       continue;
     }
 
     const bool success = nla_combine_get_inverted_strip_value(mix_mode,
                                                               base_values[j],
-                                                              lower_necs->values[j],
-                                                              blended_necs->values[j],
+                                                              lower_necs.values[j],
+                                                              blended_necs.values[j],
                                                               upper_influence,
-                                                              &r_upper_necs->values[j]);
+                                                              r_upper_necs->values[j]);
 
     BLI_BITMAP_SET(r_upper_necs->remap_domain.ptr, j, success);
   }
@@ -2093,20 +2095,20 @@ static void nlaevalchan_combine_value_get_inverted_upper_evalchan(
  * are placed in the remap domain so caller knows the result is usable.
  */
 static void nlaevalchan_combine_quaternion_get_inverted_upper_evalchan(
-    NlaEvalChannelSnapshot *lower_necs,
-    NlaEvalChannelSnapshot *blended_necs,
+    NlaEvalChannelSnapshot &lower_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
     const float upper_influence,
     NlaEvalChannelSnapshot *r_upper_necs)
 {
   nlaevalchan_assert_nonNull(r_upper_necs);
-  nlaevalchan_assert_blendOrcombine_compatible_quaternion(lower_necs, r_upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible_quaternion(lower_necs, r_upper_necs, &blended_necs);
 
   if (nlaevalchan_combine_quaternion_handle_undefined_blend_values(blended_necs, r_upper_necs)) {
     return;
   }
 
   const bool success = nla_combine_quaternion_get_inverted_strip_values(
-      lower_necs->values, blended_necs->values, upper_influence, r_upper_necs->values);
+      lower_necs.values, blended_necs.values, upper_influence, r_upper_necs->values);
 
   BLI_bitmap_set_all(r_upper_necs->remap_domain.ptr, success, 4);
 }
@@ -2126,7 +2128,7 @@ static void nlaevalchan_combine_quaternion_get_inverted_upper_evalchan(
  */
 static void nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
     NlaEvalChannelSnapshot *lower_necs,
-    NlaEvalChannelSnapshot *blended_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
     const int upper_blendmode,
     const float upper_influence,
     NlaEvalChannelSnapshot *r_upper_necs)
@@ -2143,14 +2145,14 @@ static void nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
       switch (r_upper_necs->channel->mix_mode) {
         case NEC_MIX_QUATERNION: {
           nlaevalchan_combine_quaternion_get_inverted_upper_evalchan(
-              lower_necs, blended_necs, upper_influence, r_upper_necs);
+              *lower_necs, blended_necs, upper_influence, r_upper_necs);
           return;
         }
         case NEC_MIX_ADD:
         case NEC_MIX_AXIS_ANGLE:
         case NEC_MIX_MULTIPLY: {
           nlaevalchan_combine_value_get_inverted_upper_evalchan(
-              lower_necs, blended_necs, upper_influence, r_upper_necs);
+              *lower_necs, blended_necs, upper_influence, r_upper_necs);
           return;
         }
         default:
@@ -2163,7 +2165,7 @@ static void nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
     case NLASTRIP_MODE_MULTIPLY:
     case NLASTRIP_MODE_REPLACE: {
       nlaevalchan_blend_value_get_inverted_upper_evalchan(
-          lower_necs, blended_necs, upper_blendmode, upper_influence, r_upper_necs);
+          *lower_necs, blended_necs, upper_blendmode, upper_influence, r_upper_necs);
       return;
     }
     default:
@@ -2172,13 +2174,13 @@ static void nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
 }
 
 static void nlaevalchan_blend_value_get_inverted_lower_evalchan(
-    NlaEvalChannelSnapshot *blended_necs,
-    NlaEvalChannelSnapshot *upper_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
     const int upper_blendmode,
     const float upper_influence,
-    NlaEvalChannelSnapshot *r_lower_necs)
+    NlaEvalChannelSnapshot &r_lower_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible(r_lower_necs, upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&r_lower_necs, upper_necs, &blended_necs);
 
   if (nlaevalchan_blendOrcombine_try_copy_to_lower(
           blended_necs, upper_necs, upper_influence, r_lower_necs))
@@ -2186,39 +2188,39 @@ static void nlaevalchan_blend_value_get_inverted_lower_evalchan(
     return;
   }
 
-  const int length = r_lower_necs->length;
+  const int length = r_lower_necs.length;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_lower_necs->remap_domain.ptr, j);
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, j)) {
+      BLI_BITMAP_DISABLE(r_lower_necs.remap_domain.ptr, j);
       continue;
     }
 
     /* If upper value was not blended, then the blended value was directly copied from the lower
      * value. */
     if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
-      r_lower_necs->values[j] = blended_necs->values[j];
-      BLI_BITMAP_ENABLE(r_lower_necs->remap_domain.ptr, j);
+      r_lower_necs.values[j] = blended_necs.values[j];
+      BLI_BITMAP_ENABLE(r_lower_necs.remap_domain.ptr, j);
       continue;
     }
 
     const bool success = nla_blend_get_inverted_lower_value(upper_blendmode,
                                                             upper_necs->values[j],
-                                                            blended_necs->values[j],
+                                                            blended_necs.values[j],
                                                             upper_influence,
-                                                            &r_lower_necs->values[j]);
+                                                            r_lower_necs.values[j]);
 
-    BLI_BITMAP_SET(r_lower_necs->remap_domain.ptr, j, success);
+    BLI_BITMAP_SET(r_lower_necs.remap_domain.ptr, j, success);
   }
 }
 
 static void nlaevalchan_combine_value_get_inverted_lower_evalchan(
-    NlaEvalChannelSnapshot *blended_necs,
-    NlaEvalChannelSnapshot *upper_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
     const float upper_influence,
-    NlaEvalChannelSnapshot *r_lower_necs)
+    NlaEvalChannelSnapshot &r_lower_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible(r_lower_necs, upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible(&r_lower_necs, upper_necs, &blended_necs);
 
   if (nlaevalchan_blendOrcombine_try_copy_to_lower(
           blended_necs, upper_necs, upper_influence, r_lower_necs))
@@ -2226,44 +2228,44 @@ static void nlaevalchan_combine_value_get_inverted_lower_evalchan(
     return;
   }
 
-  float *base_values = r_lower_necs->channel->base_snapshot.values;
-  const int mix_mode = r_lower_necs->channel->mix_mode;
-  const int length = r_lower_necs->length;
+  const float *base_values = r_lower_necs.channel->base_snapshot.values;
+  const int mix_mode = r_lower_necs.channel->mix_mode;
+  const int length = r_lower_necs.length;
 
   for (int j = 0; j < length; j++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, j)) {
-      BLI_BITMAP_DISABLE(r_lower_necs->remap_domain.ptr, j);
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, j)) {
+      BLI_BITMAP_DISABLE(r_lower_necs.remap_domain.ptr, j);
       continue;
     }
 
     /* If upper value was not blended, then the blended value was directly copied from the lower
      * value. */
     if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, j)) {
-      r_lower_necs->values[j] = blended_necs->values[j];
-      BLI_BITMAP_ENABLE(r_lower_necs->remap_domain.ptr, j);
+      r_lower_necs.values[j] = blended_necs.values[j];
+      BLI_BITMAP_ENABLE(r_lower_necs.remap_domain.ptr, j);
       continue;
     }
 
     const bool success = nla_combine_get_inverted_lower_value(mix_mode,
                                                               base_values[j],
                                                               upper_necs->values[j],
-                                                              blended_necs->values[j],
+                                                              blended_necs.values[j],
                                                               upper_influence,
-                                                              &r_lower_necs->values[j]);
+                                                              r_lower_necs.values[j]);
 
-    BLI_BITMAP_SET(r_lower_necs->remap_domain.ptr, j, success);
+    BLI_BITMAP_SET(r_lower_necs.remap_domain.ptr, j, success);
   }
 }
 
 static void nlaevalchan_combine_quaternion_get_inverted_lower_evalchan(
-    NlaEvalChannelSnapshot *blended_necs,
-    NlaEvalChannelSnapshot *upper_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
     const float upper_influence,
-    NlaEvalChannelSnapshot *r_lower_necs)
+    NlaEvalChannelSnapshot &r_lower_necs)
 {
-  nlaevalchan_assert_blendOrcombine_compatible_quaternion(r_lower_necs, upper_necs, blended_necs);
+  nlaevalchan_assert_blendOrcombine_compatible_quaternion(r_lower_necs, upper_necs, &blended_necs);
 
-  if (nlaevalchan_combine_quaternion_handle_undefined_blend_values(blended_necs, r_lower_necs)) {
+  if (nlaevalchan_combine_quaternion_handle_undefined_blend_values(blended_necs, &r_lower_necs)) {
     return;
   }
 
@@ -2276,15 +2278,15 @@ static void nlaevalchan_combine_quaternion_get_inverted_lower_evalchan(
   /* If upper value was not blended, then the blended value was directly copied from the lower
    * value. */
   if (!BLI_BITMAP_TEST_BOOL(upper_necs->blend_domain.ptr, 0)) {
-    memcpy(r_lower_necs->values, blended_necs->values, 4 * sizeof(float));
-    BLI_bitmap_set_all(r_lower_necs->remap_domain.ptr, true, 4);
+    memcpy(r_lower_necs.values, blended_necs.values, 4 * sizeof(float));
+    BLI_bitmap_set_all(r_lower_necs.remap_domain.ptr, true, 4);
     return;
   }
 
   nla_combine_quaternion_get_inverted_lower_values(
-      upper_necs->values, blended_necs->values, upper_influence, r_lower_necs->values);
+      upper_necs->values, blended_necs.values, upper_influence, r_lower_necs.values);
 
-  BLI_bitmap_set_all(r_lower_necs->remap_domain.ptr, true, 4);
+  BLI_bitmap_set_all(r_lower_necs.remap_domain.ptr, true, 4);
 }
 
 /**
@@ -2301,8 +2303,8 @@ static void nlaevalchan_combine_quaternion_get_inverted_lower_evalchan(
  * \param r_lower_necs: Never nullptr.
  */
 static void nlaevalchan_blendOrCombine_get_inverted_lower_evalchan(
-    NlaEvalChannelSnapshot *blended_necs,
-    NlaEvalChannelSnapshot *upper_necs,
+    const NlaEvalChannelSnapshot &blended_necs,
+    const NlaEvalChannelSnapshot *upper_necs,
     const int upper_blendmode,
     const float upper_influence,
     NlaEvalChannelSnapshot *r_lower_necs)
@@ -2315,14 +2317,14 @@ static void nlaevalchan_blendOrCombine_get_inverted_lower_evalchan(
       switch (r_lower_necs->channel->mix_mode) {
         case NEC_MIX_QUATERNION: {
           nlaevalchan_combine_quaternion_get_inverted_lower_evalchan(
-              blended_necs, upper_necs, upper_influence, r_lower_necs);
+              blended_necs, upper_necs, upper_influence, *r_lower_necs);
           return;
         }
         case NEC_MIX_ADD:
         case NEC_MIX_AXIS_ANGLE:
         case NEC_MIX_MULTIPLY: {
           nlaevalchan_combine_value_get_inverted_lower_evalchan(
-              blended_necs, upper_necs, upper_influence, r_lower_necs);
+              blended_necs, upper_necs, upper_influence, *r_lower_necs);
           return;
         }
       }
@@ -2334,7 +2336,7 @@ static void nlaevalchan_blendOrCombine_get_inverted_lower_evalchan(
     case NLASTRIP_MODE_MULTIPLY:
     case NLASTRIP_MODE_REPLACE: {
       nlaevalchan_blend_value_get_inverted_lower_evalchan(
-          blended_necs, upper_necs, upper_blendmode, upper_influence, r_lower_necs);
+          blended_necs, upper_necs, upper_blendmode, upper_influence, *r_lower_necs);
       return;
     }
   }
@@ -2347,7 +2349,7 @@ static void nlaevalchan_blendOrCombine_get_inverted_lower_evalchan(
  * should we generalize these for BLI_listbase.hh interface? */
 
 /* Temporarily join two lists of modifiers together, storing the result in a third list */
-static void nlaeval_fmodifiers_join_stacks(ListBaseT<FModifier> *result,
+static void nlaeval_fmodifiers_join_stacks(ListBaseT<FModifier> &result,
                                            ListBaseT<FModifier> *list1,
                                            ListBaseT<FModifier> *list2)
 {
@@ -2356,22 +2358,22 @@ static void nlaeval_fmodifiers_join_stacks(ListBaseT<FModifier> *result,
   /* if list1 is invalid... */
   if (ELEM(nullptr, list1, list1->first())) {
     if (list2 && list2->first()) {
-      result->first_ = list2->first();
-      result->last_ = list2->last();
+      result.first_ = list2->first();
+      result.last_ = list2->last();
     }
   }
   /* if list 2 is invalid... */
   else if (ELEM(nullptr, list2, list2->first())) {
-    result->first_ = list1->first();
-    result->last_ = list1->last();
+    result.first_ = list1->first();
+    result.last_ = list1->last();
   }
   else {
     /* list1 should be added first, and list2 second,
      * with the endpoints of these being the endpoints for result
      * - the original lists must be left unchanged though, as we need that fact for restoring.
      */
-    result->first_ = list1->first();
-    result->last_ = list2->last();
+    result.first_ = list1->first();
+    result.last_ = list2->last();
 
     fcm1 = list1->last();
     fcm2 = list2->first();
@@ -2407,25 +2409,25 @@ static void nlaeval_fmodifiers_split_stacks(ListBaseT<FModifier> *list1,
 /* ---------------------- */
 
 /** Fills \a r_snapshot with the \a action's evaluated fcurve values with modifiers applied. */
-static void nlasnapshot_from_action(PointerRNA *ptr,
-                                    NlaEvalData *channels,
-                                    ListBaseT<FModifier> *modifiers,
-                                    bAction *action,
+static void nlasnapshot_from_action(const PointerRNA &ptr,
+                                    NlaEvalData &channels,
+                                    const ListBaseT<FModifier> &modifiers,
+                                    bAction &action,
                                     const animrig::slot_handle_t slot_handle,
                                     const float evaltime,
-                                    NlaEvalSnapshot *r_snapshot)
+                                    NlaEvalSnapshot &r_snapshot)
 {
   /* Evaluate modifiers which modify time to evaluate the base curves at. */
   FModifiersStackStorage storage;
-  storage.modifier_count = modifiers->count();
-  storage.size_per_modifier = evaluate_fmodifiers_storage_size_per_modifier(modifiers);
+  storage.modifier_count = modifiers.count();
+  storage.size_per_modifier = evaluate_fmodifiers_storage_size_per_modifier(&modifiers);
   storage.buffer = alloca(storage.modifier_count * storage.size_per_modifier);
 
   const float modified_evaltime = evaluate_time_fmodifiers(
-      &storage, modifiers, nullptr, 0.0f, evaltime);
+      storage, &modifiers, nullptr, 0.0f, evaltime);
 
-  for (const FCurve *fcu : animrig::fcurves_for_action_slot(action->wrap(), slot_handle)) {
-    if (!is_fcurve_evaluatable(fcu)) {
+  for (const FCurve *fcu : animrig::fcurves_for_action_slot(action.wrap(), slot_handle)) {
+    if (!is_fcurve_evaluatable(*fcu)) {
       continue;
     }
 
@@ -2437,35 +2439,35 @@ static void nlasnapshot_from_action(PointerRNA *ptr,
       continue;
     }
 
-    if (!nlaevalchan_validate_index_ex(nec, fcu->array_index)) {
+    if (!nlaevalchan_validate_index_ex(*nec, fcu->array_index)) {
       continue;
     }
 
-    NlaEvalChannelSnapshot *necs = nlaeval_snapshot_ensure_channel(r_snapshot, nec);
+    NlaEvalChannelSnapshot &necs = *nlaeval_snapshot_ensure_channel(r_snapshot, *nec);
 
     float value = evaluate_fcurve(fcu, modified_evaltime);
-    evaluate_value_fmodifiers(&storage, modifiers, fcu, &value, evaltime);
-    necs->values[fcu->array_index] = value;
+    evaluate_value_fmodifiers(storage, &modifiers, fcu, value, evaltime);
+    necs.values[fcu->array_index] = value;
 
     if (nec->mix_mode == NEC_MIX_QUATERNION) {
-      BLI_bitmap_set_all(necs->blend_domain.ptr, true, 4);
+      BLI_bitmap_set_all(necs.blend_domain.ptr, true, 4);
     }
     else {
-      BLI_BITMAP_ENABLE(necs->blend_domain.ptr, fcu->array_index);
+      BLI_BITMAP_ENABLE(necs.blend_domain.ptr, fcu->array_index);
     }
   }
 }
 
 /* evaluate action-clip strip */
 static void nlastrip_evaluate_actionclip(const int evaluation_mode,
-                                         PointerRNA *ptr,
-                                         NlaEvalData *channels,
+                                         const PointerRNA &ptr,
+                                         NlaEvalData &channels,
                                          ListBaseT<FModifier> *modifiers,
-                                         NlaEvalStrip *nes,
-                                         NlaEvalSnapshot *snapshot)
+                                         NlaEvalStrip &nes,
+                                         NlaEvalSnapshot &snapshot)
 {
 
-  NlaStrip *strip = nes->strip;
+  NlaStrip *strip = nes.strip;
 
   /* sanity checks for action */
   if (strip == nullptr) {
@@ -2480,52 +2482,52 @@ static void nlastrip_evaluate_actionclip(const int evaluation_mode,
   ListBaseT<FModifier> tmp_modifiers = {nullptr, nullptr};
 
   /* join this strip's modifiers to the parent's modifiers (own modifiers first) */
-  nlaeval_fmodifiers_join_stacks(&tmp_modifiers, &strip->modifiers, modifiers);
+  nlaeval_fmodifiers_join_stacks(tmp_modifiers, &strip->modifiers, modifiers);
 
   switch (evaluation_mode) {
     case STRIP_EVAL_BLEND: {
 
       NlaEvalSnapshot strip_snapshot;
-      nlaeval_snapshot_init(&strip_snapshot, channels, nullptr);
+      nlaeval_snapshot_init(strip_snapshot, channels, nullptr);
 
       nlasnapshot_from_action(ptr,
                               channels,
-                              &tmp_modifiers,
-                              strip->act,
+                              tmp_modifiers,
+                              *strip->act,
                               strip->action_slot_handle,
                               strip->strip_time,
-                              &strip_snapshot);
+                              strip_snapshot);
       nlasnapshot_blend(
-          channels, snapshot, &strip_snapshot, strip->blendmode, strip->influence, snapshot);
+          channels, snapshot, strip_snapshot, strip->blendmode, strip->influence, snapshot);
 
-      nlaeval_snapshot_free_data(&strip_snapshot);
+      nlaeval_snapshot_free_data(strip_snapshot);
 
       break;
     }
     case STRIP_EVAL_BLEND_GET_INVERTED_LOWER_SNAPSHOT: {
 
       NlaEvalSnapshot strip_snapshot;
-      nlaeval_snapshot_init(&strip_snapshot, channels, nullptr);
+      nlaeval_snapshot_init(strip_snapshot, channels, nullptr);
 
       nlasnapshot_from_action(ptr,
                               channels,
-                              &tmp_modifiers,
-                              strip->act,
+                              tmp_modifiers,
+                              *strip->act,
                               strip->action_slot_handle,
                               strip->strip_time,
-                              &strip_snapshot);
+                              strip_snapshot);
       nlasnapshot_blend_get_inverted_lower_snapshot(
-          channels, snapshot, &strip_snapshot, strip->blendmode, strip->influence, snapshot);
+          channels, snapshot, strip_snapshot, strip->blendmode, strip->influence, snapshot);
 
-      nlaeval_snapshot_free_data(&strip_snapshot);
+      nlaeval_snapshot_free_data(strip_snapshot);
 
       break;
     }
     case STRIP_EVAL_NOBLEND: {
       nlasnapshot_from_action(ptr,
                               channels,
-                              &tmp_modifiers,
-                              strip->act,
+                              tmp_modifiers,
+                              *strip->act,
                               strip->action_slot_handle,
                               strip->strip_time,
                               snapshot);
@@ -2539,12 +2541,12 @@ static void nlastrip_evaluate_actionclip(const int evaluation_mode,
 
 /* evaluate transition strip */
 static void nlastrip_evaluate_transition(const int evaluation_mode,
-                                         PointerRNA *ptr,
-                                         NlaEvalData *channels,
+                                         const PointerRNA &ptr,
+                                         NlaEvalData &channels,
                                          ListBaseT<FModifier> *modifiers,
-                                         NlaEvalStrip *nes,
-                                         NlaEvalSnapshot *snapshot,
-                                         const AnimationEvalContext *anim_eval_context,
+                                         NlaEvalStrip &nes,
+                                         NlaEvalSnapshot &snapshot,
+                                         const AnimationEvalContext &anim_eval_context,
                                          const bool flush_to_original)
 {
   ListBaseT<FModifier> tmp_modifiers = {nullptr, nullptr};
@@ -2553,7 +2555,7 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
   NlaStrip *s1, *s2;
 
   /* join this strip's modifiers to the parent's modifiers (own modifiers first) */
-  nlaeval_fmodifiers_join_stacks(&tmp_modifiers, &nes->strip->modifiers, modifiers);
+  nlaeval_fmodifiers_join_stacks(tmp_modifiers, &nes.strip->modifiers, modifiers);
 
   /* get the two strips to operate on
    * - we use the endpoints of the strips directly flanking our strip
@@ -2562,13 +2564,13 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
    * - if this strip is being played in reverse, we need to swap these endpoints
    *   otherwise they will be interpolated wrong
    */
-  if (nes->strip->flag & NLASTRIP_FLAG_REVERSE) {
-    s1 = nes->strip->next;
-    s2 = nes->strip->prev;
+  if (nes.strip->flag & NLASTRIP_FLAG_REVERSE) {
+    s1 = nes.strip->next;
+    s2 = nes.strip->prev;
   }
   else {
-    s1 = nes->strip->prev;
-    s2 = nes->strip->next;
+    s1 = nes.strip->prev;
+    s2 = nes.strip->next;
   }
 
   switch (evaluation_mode) {
@@ -2581,7 +2583,7 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
        *   which doubles up as an additional weighting factor for the strip influences
        *   which allows us to appear to be 'interpolating' between the two extremes
        */
-      tmp_nes = *nes;
+      tmp_nes = nes;
 
       /* evaluate these strips into a temp-buffer (tmp_channels) */
       /* FIXME: modifier evaluation here needs some work... */
@@ -2589,61 +2591,51 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
       tmp_nes.strip_mode = NES_TIME_TRANSITION_START;
       tmp_nes.strip = s1;
       tmp_nes.strip_time = s1->strip_time;
-      nlaeval_snapshot_init(&snapshot1, channels, snapshot);
-      nlasnapshot_blend_strip(ptr,
-                              channels,
-                              &tmp_modifiers,
-                              &tmp_nes,
-                              &snapshot1,
-                              anim_eval_context,
-                              flush_to_original);
+      nlaeval_snapshot_init(snapshot1, channels, &snapshot);
+      nlasnapshot_blend_strip(
+          ptr, channels, &tmp_modifiers, tmp_nes, snapshot1, anim_eval_context, flush_to_original);
 
       /* second strip */
       tmp_nes.strip_mode = NES_TIME_TRANSITION_END;
       tmp_nes.strip = s2;
       tmp_nes.strip_time = s2->strip_time;
-      nlaeval_snapshot_init(&snapshot2, channels, snapshot);
-      nlasnapshot_blend_strip(ptr,
-                              channels,
-                              &tmp_modifiers,
-                              &tmp_nes,
-                              &snapshot2,
-                              anim_eval_context,
-                              flush_to_original);
+      nlaeval_snapshot_init(snapshot2, channels, &snapshot);
+      nlasnapshot_blend_strip(
+          ptr, channels, &tmp_modifiers, tmp_nes, snapshot2, anim_eval_context, flush_to_original);
 
       /**
        * Replace \a snapshot2 nullptr channels with base or default values so all channels blend.
        */
-      nlasnapshot_ensure_channels(channels, &snapshot2);
+      nlasnapshot_ensure_channels(channels, snapshot2);
       /** Mark all \a snapshot2 channel's values to blend. */
-      nlasnapshot_enable_all_blend_domain(&snapshot2);
+      nlasnapshot_enable_all_blend_domain(snapshot2);
       nlasnapshot_blend(
-          channels, &snapshot1, &snapshot2, NLASTRIP_MODE_REPLACE, nes->strip_time, snapshot);
+          channels, snapshot1, snapshot2, NLASTRIP_MODE_REPLACE, nes.strip_time, snapshot);
 
-      nlaeval_snapshot_free_data(&snapshot1);
-      nlaeval_snapshot_free_data(&snapshot2);
+      nlaeval_snapshot_free_data(snapshot1);
+      nlaeval_snapshot_free_data(snapshot2);
 
       break;
     }
     case STRIP_EVAL_BLEND_GET_INVERTED_LOWER_SNAPSHOT: {
       /* No support for remapping values through a transition. Mark all channel values affected by
        * transition as non-remappable. */
-      tmp_nes = *nes;
+      tmp_nes = nes;
 
       /* Process first strip. */
       tmp_nes.strip = s1;
       tmp_nes.strip_time = s1->strip_time;
-      nlaeval_snapshot_init(&snapshot1, channels, snapshot);
+      nlaeval_snapshot_init(snapshot1, channels, &snapshot);
       nlasnapshot_blend_strip_no_blend(
-          ptr, channels, &tmp_modifiers, &tmp_nes, &snapshot1, anim_eval_context);
+          ptr, channels, &tmp_modifiers, tmp_nes, snapshot1, anim_eval_context);
 
       /* Remove channel values affected by transition from the remap domain. */
-      for (NlaEvalChannel &nec : channels->channels) {
-        NlaEvalChannelSnapshot *necs = nlaeval_snapshot_get(&snapshot1, nec.index);
+      for (NlaEvalChannel &nec : channels.channels) {
+        const NlaEvalChannelSnapshot *necs = nlaeval_snapshot_get(snapshot1, nec.index);
         if (necs == nullptr) {
           continue;
         }
-        NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, &nec);
+        NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, nec);
         for (int i = 0; i < necs->length; i++) {
           if (BLI_BITMAP_TEST_BOOL(necs->blend_domain.ptr, i)) {
             BLI_BITMAP_DISABLE(output_necs->remap_domain.ptr, i);
@@ -2651,22 +2643,22 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
         }
       }
 
-      nlaeval_snapshot_free_data(&snapshot1);
+      nlaeval_snapshot_free_data(snapshot1);
 
       /* Process second strip. */
       tmp_nes.strip = s2;
       tmp_nes.strip_time = s2->strip_time;
-      nlaeval_snapshot_init(&snapshot2, channels, snapshot);
+      nlaeval_snapshot_init(snapshot2, channels, &snapshot);
       nlasnapshot_blend_strip_no_blend(
-          ptr, channels, &tmp_modifiers, &tmp_nes, &snapshot2, anim_eval_context);
+          ptr, channels, &tmp_modifiers, tmp_nes, snapshot2, anim_eval_context);
 
       /* Remove channel values affected by transition from the remap domain. */
-      for (NlaEvalChannel &nec : channels->channels) {
-        NlaEvalChannelSnapshot *necs = nlaeval_snapshot_get(&snapshot2, nec.index);
+      for (NlaEvalChannel &nec : channels.channels) {
+        const NlaEvalChannelSnapshot *necs = nlaeval_snapshot_get(snapshot2, nec.index);
         if (necs == nullptr) {
           continue;
         }
-        NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, &nec);
+        NlaEvalChannelSnapshot *output_necs = nlaeval_snapshot_ensure_channel(snapshot, nec);
         for (int i = 0; i < necs->length; i++) {
           if (BLI_BITMAP_TEST_BOOL(necs->blend_domain.ptr, i)) {
             BLI_BITMAP_DISABLE(output_necs->remap_domain.ptr, i);
@@ -2674,7 +2666,7 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
         }
       }
 
-      nlaeval_snapshot_free_data(&snapshot2);
+      nlaeval_snapshot_free_data(snapshot2);
 
       break;
     }
@@ -2687,21 +2679,21 @@ static void nlastrip_evaluate_transition(const int evaluation_mode,
   }
 
   /* unlink this strip's modifiers from the parent's modifiers again */
-  nlaeval_fmodifiers_split_stacks(&nes->strip->modifiers, modifiers);
+  nlaeval_fmodifiers_split_stacks(&nes.strip->modifiers, modifiers);
 }
 
 /* evaluate meta-strip */
 static void nlastrip_evaluate_meta(const int evaluation_mode,
-                                   PointerRNA *ptr,
-                                   NlaEvalData *channels,
+                                   const PointerRNA &ptr,
+                                   NlaEvalData &channels,
                                    ListBaseT<FModifier> *modifiers,
-                                   NlaEvalStrip *nes,
-                                   NlaEvalSnapshot *snapshot,
-                                   const AnimationEvalContext *anim_eval_context,
+                                   NlaEvalStrip &nes,
+                                   NlaEvalSnapshot &snapshot,
+                                   const AnimationEvalContext &anim_eval_context,
                                    const bool flush_to_original)
 {
   ListBaseT<FModifier> tmp_modifiers = {nullptr, nullptr};
-  NlaStrip *strip = nes->strip;
+  NlaStrip &strip = *nes.strip;
   NlaEvalStrip *tmp_nes;
   float evaltime;
 
@@ -2714,14 +2706,13 @@ static void nlastrip_evaluate_meta(const int evaluation_mode,
    */
 
   /* join this strip's modifiers to the parent's modifiers (own modifiers first) */
-  nlaeval_fmodifiers_join_stacks(&tmp_modifiers, &strip->modifiers, modifiers);
+  nlaeval_fmodifiers_join_stacks(tmp_modifiers, &strip.modifiers, modifiers);
 
   /* find the child-strip to evaluate */
-  evaltime = (nes->strip_time * (strip->end - strip->start)) + strip->start;
+  evaltime = (nes.strip_time * (strip.end - strip.start)) + strip.start;
   AnimationEvalContext child_context = BKE_animsys_eval_context_construct_at(anim_eval_context,
                                                                              evaltime);
-  tmp_nes = nlastrips_ctime_get_strip(
-      nullptr, &strip->strips, -1, &child_context, flush_to_original);
+  tmp_nes = nlastrips_ctime_get_strip(nullptr, strip.strips, -1, child_context, flush_to_original);
 
   /* Assert currently supported modes. If new mode added, then assertion marks potentially missed
    * area.
@@ -2744,9 +2735,9 @@ static void nlastrip_evaluate_meta(const int evaluation_mode,
                       ptr,
                       channels,
                       &tmp_modifiers,
-                      tmp_nes,
+                      *tmp_nes,
                       snapshot,
-                      &child_context,
+                      child_context,
                       flush_to_original);
 
     /* free temp eval-strip */
@@ -2754,19 +2745,19 @@ static void nlastrip_evaluate_meta(const int evaluation_mode,
   }
 
   /* unlink this strip's modifiers from the parent's modifiers again */
-  nlaeval_fmodifiers_split_stacks(&strip->modifiers, modifiers);
+  nlaeval_fmodifiers_split_stacks(&strip.modifiers, modifiers);
 }
 
 void nlastrip_evaluate(const int evaluation_mode,
-                       PointerRNA *ptr,
-                       NlaEvalData *channels,
+                       const PointerRNA &ptr,
+                       NlaEvalData &channels,
                        ListBaseT<FModifier> *modifiers,
-                       NlaEvalStrip *nes,
-                       NlaEvalSnapshot *snapshot,
-                       const AnimationEvalContext *anim_eval_context,
+                       NlaEvalStrip &nes,
+                       NlaEvalSnapshot &snapshot,
+                       const AnimationEvalContext &anim_eval_context,
                        const bool flush_to_original)
 {
-  NlaStrip *strip = nes->strip;
+  NlaStrip &strip = *nes.strip;
 
   /* To prevent potential infinite recursion problems
    * (i.e. transition strip, beside meta strip containing a transition
@@ -2775,13 +2766,13 @@ void nlastrip_evaluate(const int evaluation_mode,
    */
   /* TODO: be careful with this flag, since some edit tools may be running and have
    * set this while animation playback was running. */
-  if (strip->flag & NLASTRIP_FLAG_EDIT_TOUCHED) {
+  if (strip.flag & NLASTRIP_FLAG_EDIT_TOUCHED) {
     return;
   }
-  strip->flag |= NLASTRIP_FLAG_EDIT_TOUCHED;
+  strip.flag |= NLASTRIP_FLAG_EDIT_TOUCHED;
 
   /* actions to take depend on the type of strip */
-  switch (strip->type) {
+  switch (strip.type) {
     case NLASTRIP_TYPE_CLIP: /* action-clip */
       nlastrip_evaluate_actionclip(evaluation_mode, ptr, channels, modifiers, nes, snapshot);
       break;
@@ -2811,15 +2802,15 @@ void nlastrip_evaluate(const int evaluation_mode,
   }
 
   /* clear temp recursion safe-check */
-  strip->flag &= ~NLASTRIP_FLAG_EDIT_TOUCHED;
+  strip.flag &= ~NLASTRIP_FLAG_EDIT_TOUCHED;
 }
 
-void nlasnapshot_blend_strip(PointerRNA *ptr,
-                             NlaEvalData *channels,
+void nlasnapshot_blend_strip(const PointerRNA &ptr,
+                             NlaEvalData &channels,
                              ListBaseT<FModifier> *modifiers,
-                             NlaEvalStrip *nes,
-                             NlaEvalSnapshot *snapshot,
-                             const AnimationEvalContext *anim_eval_context,
+                             NlaEvalStrip &nes,
+                             NlaEvalSnapshot &snapshot,
+                             const AnimationEvalContext &anim_eval_context,
                              const bool flush_to_original)
 {
   nlastrip_evaluate(STRIP_EVAL_BLEND,
@@ -2833,12 +2824,12 @@ void nlasnapshot_blend_strip(PointerRNA *ptr,
 }
 
 void nlasnapshot_blend_strip_get_inverted_lower_snapshot(
-    PointerRNA *ptr,
-    NlaEvalData *channels,
+    const PointerRNA &ptr,
+    NlaEvalData &channels,
     ListBaseT<FModifier> *modifiers,
-    NlaEvalStrip *nes,
-    NlaEvalSnapshot *snapshot,
-    const AnimationEvalContext *anim_eval_context)
+    NlaEvalStrip &nes,
+    NlaEvalSnapshot &snapshot,
+    const AnimationEvalContext &anim_eval_context)
 {
   nlastrip_evaluate(STRIP_EVAL_BLEND_GET_INVERTED_LOWER_SNAPSHOT,
                     ptr,
@@ -2850,18 +2841,18 @@ void nlasnapshot_blend_strip_get_inverted_lower_snapshot(
                     false);
 }
 
-void nlasnapshot_blend_strip_no_blend(PointerRNA *ptr,
-                                      NlaEvalData *channels,
+void nlasnapshot_blend_strip_no_blend(const PointerRNA &ptr,
+                                      NlaEvalData &channels,
                                       ListBaseT<FModifier> *modifiers,
-                                      NlaEvalStrip *nes,
-                                      NlaEvalSnapshot *snapshot,
-                                      const AnimationEvalContext *anim_eval_context)
+                                      NlaEvalStrip &nes,
+                                      NlaEvalSnapshot &snapshot,
+                                      const AnimationEvalContext &anim_eval_context)
 {
   nlastrip_evaluate(
       STRIP_EVAL_NOBLEND, ptr, channels, modifiers, nes, snapshot, anim_eval_context, false);
 }
 
-void nladata_flush_channels(PointerRNA *ptr,
+void nladata_flush_channels(const PointerRNA &ptr,
                             NlaEvalData *channels,
                             NlaEvalSnapshot *snapshot,
                             const bool flush_to_original)
@@ -2882,17 +2873,17 @@ void nladata_flush_channels(PointerRNA *ptr,
      * Thus channels, touched by NLA but not by the current set of evaluated strips, will be
      * reset to default. If channel not touched by NLA then it's value is unchanged.
      */
-    NlaEvalChannelSnapshot *nec_snapshot = nlaeval_snapshot_find_channel(snapshot, &nec);
+    const NlaEvalChannelSnapshot &nec_snapshot = nlaeval_snapshot_find_channel(snapshot, nec);
 
     PathResolvedRNA rna = {nec.key.ptr, nec.key.prop, -1};
 
-    for (int i = 0; i < nec_snapshot->length; i++) {
+    for (int i = 0; i < nec_snapshot.length; i++) {
       if (BLI_BITMAP_TEST(nec.domain.ptr, i)) {
-        float value = nec_snapshot->values[i];
+        float value = nec_snapshot.values[i];
         if (nec.is_array) {
           rna.prop_index = i;
         }
-        BKE_animsys_write_to_rna_path(&rna, value);
+        BKE_animsys_write_to_rna_path(rna, value);
         if (flush_to_original) {
           if (std::optional<ParsedRNAPath<>> rna_path = ParsedRNAPath<>::from_string(nec.rna_path))
           {
@@ -2909,8 +2900,8 @@ void nladata_flush_channels(PointerRNA *ptr,
 using ActionAndSlot = std::pair<bAction *, animrig::slot_handle_t>;
 using ActionAndSlotSet = Set<ActionAndSlot>;
 
-static void nla_eval_domain_action(PointerRNA *ptr,
-                                   NlaEvalData *channels,
+static void nla_eval_domain_action(const PointerRNA &ptr,
+                                   NlaEvalData &channels,
                                    bAction *act,
                                    const animrig::slot_handle_t slot_handle,
                                    ActionAndSlotSet &touched_actions)
@@ -2922,7 +2913,7 @@ static void nla_eval_domain_action(PointerRNA *ptr,
 
   for (const FCurve *fcu : animrig::fcurves_for_action_slot(act->wrap(), slot_handle)) {
     /* check if this curve should be skipped */
-    if (!is_fcurve_evaluatable(fcu)) {
+    if (!is_fcurve_evaluatable(*fcu)) {
       continue;
     }
 
@@ -2936,7 +2927,7 @@ static void nla_eval_domain_action(PointerRNA *ptr,
         continue;
       }
 
-      int idx = nlaevalchan_validate_index(nec, fcu->array_index);
+      int idx = nlaevalchan_validate_index(*nec, fcu->array_index);
 
       if (idx >= 0) {
         BLI_BITMAP_ENABLE(nec->domain.ptr, idx);
@@ -2945,19 +2936,19 @@ static void nla_eval_domain_action(PointerRNA *ptr,
   }
 }
 
-static void nla_eval_domain_strips(PointerRNA *ptr,
-                                   NlaEvalData *channels,
-                                   ListBaseT<NlaStrip> *strips,
+static void nla_eval_domain_strips(const PointerRNA &ptr,
+                                   NlaEvalData &channels,
+                                   ListBaseT<NlaStrip> &strips,
                                    ActionAndSlotSet &touched_actions)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     /* Check strip's action. */
     if (strip.act) {
       nla_eval_domain_action(ptr, channels, strip.act, strip.action_slot_handle, touched_actions);
     }
 
     /* Check sub-strips (if meta-strips). */
-    nla_eval_domain_strips(ptr, channels, &strip.strips, touched_actions);
+    nla_eval_domain_strips(ptr, channels, strip.strips, touched_actions);
   }
 }
 
@@ -2965,26 +2956,28 @@ static void nla_eval_domain_strips(PointerRNA *ptr,
  * Ensure that all channels touched by any of the actions in enabled tracks exist.
  * This is necessary to ensure that evaluation result depends only on current frame.
  */
-static void animsys_evaluate_nla_domain(PointerRNA *ptr, NlaEvalData *channels, AnimData *adt)
+static void animsys_evaluate_nla_domain(const PointerRNA &ptr,
+                                        NlaEvalData &channels,
+                                        AnimData &adt)
 {
   ActionAndSlotSet touched_actions;
 
   /* Include domain of Action Track. */
-  if ((adt->flag & ADT_NLA_EDIT_ON) == 0) {
-    if (adt->action) {
-      nla_eval_domain_action(ptr, channels, adt->action, adt->slot_handle, touched_actions);
+  if ((adt.flag & ADT_NLA_EDIT_ON) == 0) {
+    if (adt.action) {
+      nla_eval_domain_action(ptr, channels, adt.action, adt.slot_handle, touched_actions);
     }
   }
-  else if (adt->tmpact && (adt->flag & ADT_NLA_EVAL_UPPER_TRACKS)) {
-    nla_eval_domain_action(ptr, channels, adt->tmpact, adt->tmp_slot_handle, touched_actions);
+  else if (adt.tmpact && (adt.flag & ADT_NLA_EVAL_UPPER_TRACKS)) {
+    nla_eval_domain_action(ptr, channels, adt.tmpact, adt.tmp_slot_handle, touched_actions);
   }
 
   /* NLA Data - Animation Data for Strips */
-  for (NlaTrack &nlt : adt->nla_tracks) {
-    if (!BKE_nlatrack_is_enabled(*adt, nlt)) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
+    if (!BKE_nlatrack_is_enabled(adt, nlt)) {
       continue;
     }
-    nla_eval_domain_strips(ptr, channels, &nlt.strips, touched_actions);
+    nla_eval_domain_strips(ptr, channels, nlt.strips, touched_actions);
   }
 }
 
@@ -2994,115 +2987,115 @@ static void animsys_evaluate_nla_domain(PointerRNA *ptr, NlaEvalData *channels, 
  * Tweaked strip is evaluated differently from other strips. Adjacent strips are ignored
  * and includes a workaround for when user is not editing in place.
  */
-static void animsys_create_tweak_strip(const AnimData *adt,
+static void animsys_create_tweak_strip(const AnimData &adt,
                                        const bool keyframing_to_strip,
-                                       NlaStrip *r_tweak_strip)
+                                       NlaStrip &r_tweak_strip)
 
 {
   /* Copy active strip so we can modify how it evaluates without affecting user data. */
-  memcpy(r_tweak_strip, adt->actstrip, sizeof(NlaStrip));
-  r_tweak_strip->next = r_tweak_strip->prev = nullptr;
+  memcpy(&r_tweak_strip, adt.actstrip, sizeof(NlaStrip));
+  r_tweak_strip.next = r_tweak_strip.prev = nullptr;
 
   /* If tweaked strip is syncing action length, then evaluate using action length. */
-  if (r_tweak_strip->flag & NLASTRIP_FLAG_SYNC_LENGTH) {
-    BKE_nlastrip_recalculate_bounds_sync_action(r_tweak_strip);
+  if (r_tweak_strip.flag & NLASTRIP_FLAG_SYNC_LENGTH) {
+    BKE_nlastrip_recalculate_bounds_sync_action(&r_tweak_strip);
   }
 
   /* Strips with a user-defined time curve don't get properly remapped for editing
    * at the moment, so mapping them just for display may be confusing. */
-  const bool is_inplace_tweak = !(adt->flag & ADT_NLA_EDIT_NOMAP) &&
-                                !(adt->actstrip->flag & NLASTRIP_FLAG_USR_TIME);
+  const bool is_inplace_tweak = !(adt.flag & ADT_NLA_EDIT_NOMAP) &&
+                                !(adt.actstrip->flag & NLASTRIP_FLAG_USR_TIME);
 
   if (!is_inplace_tweak) {
     /* Use Hold due to no proper remapping yet (the note above). */
-    r_tweak_strip->extendmode = NLASTRIP_EXTEND_HOLD;
+    r_tweak_strip.extendmode = NLASTRIP_EXTEND_HOLD;
 
     /* Disable range. */
-    r_tweak_strip->flag |= NLASTRIP_FLAG_NO_TIME_MAP;
+    r_tweak_strip.flag |= NLASTRIP_FLAG_NO_TIME_MAP;
   }
 
   if (keyframing_to_strip) {
     /* Since keying cannot happen when there is no NLA influence, this is a workaround to get keys
      * onto the strip in tweak mode while keyframing. */
-    r_tweak_strip->extendmode = NLASTRIP_EXTEND_HOLD;
+    r_tweak_strip.extendmode = NLASTRIP_EXTEND_HOLD;
   }
 }
 
 /** Action track and strip are associated with the non-pushed action. */
-static void animsys_create_action_track_strip(const AnimData *adt,
+static void animsys_create_action_track_strip(const AnimData &adt,
                                               const bool keyframing_to_strip,
-                                              NlaStrip *r_action_strip)
+                                              NlaStrip &r_action_strip)
 {
   using namespace blender::animrig;
 
-  *r_action_strip = NlaStrip{};
+  r_action_strip = NlaStrip{};
 
   /* Set settings of dummy NLA strip from AnimData settings. */
-  bAction *action = adt->action;
-  slot_handle_t slot_handle = adt->slot_handle;
+  bAction *action = adt.action;
+  slot_handle_t slot_handle = adt.slot_handle;
 
-  if (adt->flag & ADT_NLA_EDIT_ON) {
-    action = adt->tmpact;
-    slot_handle = adt->tmp_slot_handle;
+  if (adt.flag & ADT_NLA_EDIT_ON) {
+    action = adt.tmpact;
+    slot_handle = adt.tmp_slot_handle;
   }
 
-  r_action_strip->act = action;
-  r_action_strip->action_slot_handle = slot_handle;
+  r_action_strip.act = action;
+  r_action_strip.action_slot_handle = slot_handle;
 
   /* Action range is calculated taking F-Modifiers into account
    * (which making new strips doesn't do due to the troublesome nature of that). */
   const float2 frame_range = action ? action->wrap().get_frame_range_of_keys(true) :
                                       float2{0.0f, 0.0f};
-  r_action_strip->actstart = frame_range[0];
-  r_action_strip->actend = frame_range[1];
+  r_action_strip.actstart = frame_range[0];
+  r_action_strip.actend = frame_range[1];
 
-  BKE_nla_clip_length_ensure_nonzero(&r_action_strip->actstart, &r_action_strip->actend);
-  r_action_strip->start = r_action_strip->actstart;
-  r_action_strip->end = r_action_strip->actend;
+  BKE_nla_clip_length_ensure_nonzero(r_action_strip.actstart, r_action_strip.actend);
+  r_action_strip.start = r_action_strip.actstart;
+  r_action_strip.end = r_action_strip.actend;
 
-  r_action_strip->blendmode = adt->act_blendmode;
-  r_action_strip->extendmode = adt->act_extendmode;
-  r_action_strip->influence = adt->act_influence;
+  r_action_strip.blendmode = adt.act_blendmode;
+  r_action_strip.extendmode = adt.act_extendmode;
+  r_action_strip.influence = adt.act_influence;
 
   /* Must set NLASTRIP_FLAG_USR_INFLUENCE, or else the default setting overrides, and influence
    * doesn't work.
    */
-  r_action_strip->flag |= NLASTRIP_FLAG_USR_INFLUENCE | NLASTRIP_FLAG_NO_TIME_MAP;
+  r_action_strip.flag |= NLASTRIP_FLAG_USR_INFLUENCE | NLASTRIP_FLAG_NO_TIME_MAP;
 
-  const bool tweaking = (adt->flag & ADT_NLA_EDIT_ON) != 0;
-  const bool soloing = (adt->flag & ADT_NLA_SOLO_TRACK) != 0;
-  const bool eval_upper = !tweaking || (adt->flag & ADT_NLA_EVAL_UPPER_TRACKS) != 0;
-  const bool actionstrip_evaluated = r_action_strip->act && !soloing && eval_upper;
+  const bool tweaking = (adt.flag & ADT_NLA_EDIT_ON) != 0;
+  const bool soloing = (adt.flag & ADT_NLA_SOLO_TRACK) != 0;
+  const bool eval_upper = !tweaking || (adt.flag & ADT_NLA_EVAL_UPPER_TRACKS) != 0;
+  const bool actionstrip_evaluated = r_action_strip.act && !soloing && eval_upper;
   if (!actionstrip_evaluated) {
-    r_action_strip->flag |= NLASTRIP_FLAG_MUTED;
+    r_action_strip.flag |= NLASTRIP_FLAG_MUTED;
   }
 
   /** If we're keyframing, then we must allow keyframing outside fcurve bounds. */
   if (keyframing_to_strip) {
-    r_action_strip->extendmode = NLASTRIP_EXTEND_HOLD;
+    r_action_strip.extendmode = NLASTRIP_EXTEND_HOLD;
   }
 }
 
-static bool is_nlatrack_evaluatable(const AnimData *adt, const NlaTrack *nlt)
+static bool is_nlatrack_evaluatable(const AnimData &adt, const NlaTrack &nlt)
 {
   /* Skip disabled tracks unless it contains the tweaked strip. */
-  const bool contains_tweak_strip = (adt->flag & ADT_NLA_EDIT_ON) && adt->act_track &&
-                                    (nlt->index == adt->act_track->index);
-  if ((nlt->flag & NLATRACK_DISABLED) && !contains_tweak_strip) {
+  const bool contains_tweak_strip = (adt.flag & ADT_NLA_EDIT_ON) && adt.act_track &&
+                                    (nlt.index == adt.act_track->index);
+  if ((nlt.flag & NLATRACK_DISABLED) && !contains_tweak_strip) {
     return false;
   }
 
-  return BKE_nlatrack_is_enabled(*adt, *nlt);
+  return BKE_nlatrack_is_enabled(adt, nlt);
 }
 
 /**
  * Check for special case of non-pushed action being evaluated with no NLA influence (off and no
  * strips evaluated) nor NLA interference (ensure NLA not soloing).
  */
-static bool is_action_track_evaluated_without_nla(const AnimData *adt,
+static bool is_action_track_evaluated_without_nla(const AnimData &adt,
                                                   const bool any_strip_evaluated)
 {
-  if (adt->action == nullptr) {
+  if (adt.action == nullptr) {
     return false;
   }
 
@@ -3111,7 +3104,7 @@ static bool is_action_track_evaluated_without_nla(const AnimData *adt,
   }
 
   /** NLA settings interference. */
-  if ((adt->flag & (ADT_NLA_SOLO_TRACK | ADT_NLA_EDIT_ON)) != 0) {
+  if ((adt.flag & (ADT_NLA_SOLO_TRACK | ADT_NLA_EDIT_ON)) != 0) {
     return false;
   }
 
@@ -3147,10 +3140,10 @@ static NlaTrack *nlatrack_find_tweaked(const AnimData *adt)
  * NLA Evaluation function - values are calculated and stored in temporary "NlaEvalChannels"
  * \param[out] echannels: Evaluation channels with calculated values
  */
-static bool animsys_evaluate_nla_for_flush(NlaEvalData *echannels,
-                                           PointerRNA *ptr,
-                                           const AnimData *adt,
-                                           const AnimationEvalContext *anim_eval_context,
+static bool animsys_evaluate_nla_for_flush(NlaEvalData &echannels,
+                                           const PointerRNA &ptr,
+                                           const AnimData &adt,
+                                           const AnimationEvalContext &anim_eval_context,
                                            const bool flush_to_original)
 {
   NlaTrack *nlt;
@@ -3161,12 +3154,12 @@ static bool animsys_evaluate_nla_for_flush(NlaEvalData *echannels,
 
   NlaStrip tweak_strip;
 
-  NlaTrack *tweaked_track = nlatrack_find_tweaked(adt);
+  const NlaTrack *tweaked_track = nlatrack_find_tweaked(&adt);
 
   /* Get the stack of strips to evaluate at current time (influence calculated here). */
-  for (nlt = adt->nla_tracks.first(); nlt; nlt = nlt->next, track_index++) {
+  for (nlt = adt.nla_tracks.first(); nlt; nlt = nlt->next, track_index++) {
 
-    if (!is_nlatrack_evaluatable(adt, nlt)) {
+    if (!is_nlatrack_evaluatable(adt, *nlt)) {
       continue;
     }
 
@@ -3177,13 +3170,13 @@ static bool animsys_evaluate_nla_for_flush(NlaEvalData *echannels,
     /** Append strip to evaluate for this track. */
     if (nlt == tweaked_track) {
       /** Tweaked strip is evaluated differently. */
-      animsys_create_tweak_strip(adt, false, &tweak_strip);
+      animsys_create_tweak_strip(adt, false, tweak_strip);
       nes = nlastrips_ctime_get_strip_single(
-          &estrips, &tweak_strip, anim_eval_context, flush_to_original);
+          &estrips, tweak_strip, anim_eval_context, flush_to_original);
     }
     else {
       nes = nlastrips_ctime_get_strip(
-          &estrips, &nlt->strips, track_index, anim_eval_context, flush_to_original);
+          &estrips, nlt->strips, track_index, anim_eval_context, flush_to_original);
     }
     if (nes) {
       nes->track = nlt;
@@ -3196,16 +3189,16 @@ static bool animsys_evaluate_nla_for_flush(NlaEvalData *echannels,
   }
 
   NlaStrip action_strip = {nullptr};
-  animsys_create_action_track_strip(adt, false, &action_strip);
-  nlastrips_ctime_get_strip_single(&estrips, &action_strip, anim_eval_context, flush_to_original);
+  animsys_create_action_track_strip(adt, false, action_strip);
+  nlastrips_ctime_get_strip_single(&estrips, action_strip, anim_eval_context, flush_to_original);
 
   /* Per strip, evaluate and accumulate on top of existing channels. */
   for (NlaEvalStrip &nes : estrips) {
     nlasnapshot_blend_strip(ptr,
                             echannels,
                             nullptr,
-                            &nes,
-                            &echannels->eval_snapshot,
+                            nes,
+                            echannels.eval_snapshot,
                             anim_eval_context,
                             flush_to_original);
   }
@@ -3216,9 +3209,9 @@ static bool animsys_evaluate_nla_for_flush(NlaEvalData *echannels,
 }
 
 /** Lower blended values are calculated and accumulated into r_context->lower_eval_data. */
-static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
-                                                const AnimData *adt,
-                                                const AnimationEvalContext *anim_eval_context,
+static void animsys_evaluate_nla_for_keyframing(const PointerRNA &ptr,
+                                                const AnimData &adt,
+                                                const AnimationEvalContext &anim_eval_context,
                                                 NlaKeyframingContext *r_context)
 {
   if (!r_context) {
@@ -3227,8 +3220,8 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
 
   /* Early out. If NLA track is soloing and tweaked action isn't it, then don't allow keyframe
    * insertion. */
-  if (adt->flag & ADT_NLA_SOLO_TRACK) {
-    if (!(adt->act_track && (adt->act_track->flag & NLATRACK_SOLO))) {
+  if (adt.flag & ADT_NLA_SOLO_TRACK) {
+    if (!(adt.act_track && (adt.act_track->flag & NLATRACK_SOLO))) {
       r_context->eval_strip = nullptr;
       return;
     }
@@ -3242,12 +3235,12 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
   ListBaseT<NlaEvalStrip> lower_estrips = {nullptr, nullptr};
   NlaEvalStrip *nes;
 
-  NlaTrack *tweaked_track = nlatrack_find_tweaked(adt);
+  const NlaTrack *tweaked_track = nlatrack_find_tweaked(&adt);
 
   /* Get the lower stack of strips to evaluate at current time (influence calculated here). */
-  for (nlt = adt->nla_tracks.first(); nlt; nlt = nlt->next, track_index++) {
+  for (nlt = adt.nla_tracks.first(); nlt; nlt = nlt->next, track_index++) {
 
-    if (!is_nlatrack_evaluatable(adt, nlt)) {
+    if (!is_nlatrack_evaluatable(adt, *nlt)) {
       continue;
     }
 
@@ -3262,7 +3255,7 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
 
     /* Get strip to evaluate for this channel. */
     nes = nlastrips_ctime_get_strip(
-        &lower_estrips, &nlt->strips, track_index, anim_eval_context, false);
+        &lower_estrips, nlt->strips, track_index, anim_eval_context, false);
     if (nes) {
       nes->track = nlt;
     }
@@ -3278,7 +3271,7 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
 
     for (; nlt; nlt = nlt->next, track_index++) {
 
-      if (!is_nlatrack_evaluatable(adt, nlt)) {
+      if (!is_nlatrack_evaluatable(adt, *nlt)) {
         continue;
       }
 
@@ -3288,7 +3281,7 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
 
       /* Get strip to evaluate for this channel. */
       nes = nlastrips_ctime_get_strip(
-          upper_estrips, &nlt->strips, track_index, anim_eval_context, false);
+          upper_estrips, nlt->strips, track_index, anim_eval_context, false);
     }
   }
 
@@ -3301,20 +3294,20 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
   }
 
   /* Write r_context->eval_strip. */
-  if (adt->flag & ADT_NLA_EDIT_ON) {
+  if (adt.flag & ADT_NLA_EDIT_ON) {
     /* Append action_track_strip to upper estrips. */
-    NlaStrip *action_strip = &r_context->action_track_strip;
+    NlaStrip &action_strip = r_context->action_track_strip;
     animsys_create_action_track_strip(adt, false, action_strip);
     nlastrips_ctime_get_strip_single(upper_estrips, action_strip, anim_eval_context, false);
 
-    NlaStrip *tweak_strip = &r_context->strip;
+    NlaStrip &tweak_strip = r_context->strip;
     animsys_create_tweak_strip(adt, true, tweak_strip);
     r_context->eval_strip = nlastrips_ctime_get_strip_single(
         nullptr, tweak_strip, anim_eval_context, false);
   }
   else {
 
-    NlaStrip *action_strip = &r_context->strip;
+    NlaStrip &action_strip = r_context->strip;
     animsys_create_action_track_strip(adt, true, action_strip);
     r_context->eval_strip = nlastrips_ctime_get_strip_single(
         nullptr, action_strip, anim_eval_context, false);
@@ -3337,10 +3330,10 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
   /* For each strip, evaluate then accumulate on top of existing channels. */
   for (NlaEvalStrip &nes : lower_estrips) {
     nlasnapshot_blend_strip(ptr,
-                            &r_context->lower_eval_data,
+                            r_context->lower_eval_data,
                             nullptr,
-                            &nes,
-                            &r_context->lower_eval_data.eval_snapshot,
+                            nes,
+                            r_context->lower_eval_data.eval_snapshot,
                             anim_eval_context,
                             false);
   }
@@ -3356,39 +3349,39 @@ static void animsys_evaluate_nla_for_keyframing(PointerRNA *ptr,
  *
  * \return whether any NLA tracks were evaluated at all.
  */
-static bool animsys_calculate_nla(PointerRNA *ptr,
-                                  AnimData *adt,
-                                  const AnimationEvalContext *anim_eval_context,
+static bool animsys_calculate_nla(const PointerRNA &ptr,
+                                  AnimData &adt,
+                                  const AnimationEvalContext &anim_eval_context,
                                   const bool flush_to_original,
-                                  const Set<ParsedRNAPathRef> *rna_path_filter)
+                                  const Set<ParsedRNAPathRef> &rna_path_filter)
 {
   NlaEvalData echannels;
 
-  nlaeval_init(&echannels);
-  echannels.rna_path_filter = rna_path_filter;
+  nlaeval_init(echannels);
+  echannels.rna_path_filter = &rna_path_filter;
 
   /* evaluate the NLA stack, obtaining a set of values to flush */
   const bool did_evaluate_something = animsys_evaluate_nla_for_flush(
-      &echannels, ptr, adt, anim_eval_context, flush_to_original);
+      echannels, ptr, adt, anim_eval_context, flush_to_original);
   if (did_evaluate_something) {
     /* reset any channels touched by currently inactive actions to default value */
-    animsys_evaluate_nla_domain(ptr, &echannels, adt);
+    animsys_evaluate_nla_domain(ptr, echannels, adt);
 
     /* flush effects of accumulating channels in NLA to the actual data they affect */
     nladata_flush_channels(ptr, &echannels, &echannels.eval_snapshot, flush_to_original);
   }
 
   /* free temp data */
-  nlaeval_free(&echannels);
+  nlaeval_free(echannels);
 
   return did_evaluate_something;
 }
 
 /* ---------------------- */
 
-void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot *snapshot)
+void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot &snapshot)
 {
-  for (int i = 0; i < snapshot->size; i++) {
+  for (int i = 0; i < snapshot.size; i++) {
     NlaEvalChannelSnapshot *necs = nlaeval_snapshot_get(snapshot, i);
     if (necs == nullptr) {
       continue;
@@ -3398,24 +3391,24 @@ void nlasnapshot_enable_all_blend_domain(NlaEvalSnapshot *snapshot)
   }
 }
 
-void nlasnapshot_ensure_channels(NlaEvalData *eval_data, NlaEvalSnapshot *snapshot)
+void nlasnapshot_ensure_channels(NlaEvalData &eval_data, NlaEvalSnapshot &snapshot)
 {
-  for (NlaEvalChannel &nec : eval_data->channels) {
-    nlaeval_snapshot_ensure_channel(snapshot, &nec);
+  for (NlaEvalChannel &nec : eval_data.channels) {
+    nlaeval_snapshot_ensure_channel(snapshot, nec);
   }
 }
 
-void nlasnapshot_blend(NlaEvalData *eval_data,
-                       NlaEvalSnapshot *lower_snapshot,
-                       NlaEvalSnapshot *upper_snapshot,
+void nlasnapshot_blend(NlaEvalData &eval_data,
+                       NlaEvalSnapshot &lower_snapshot,
+                       NlaEvalSnapshot &upper_snapshot,
                        const short upper_blendmode,
                        const float upper_influence,
-                       NlaEvalSnapshot *r_blended_snapshot)
+                       NlaEvalSnapshot &r_blended_snapshot)
 {
-  nlaeval_snapshot_ensure_size(r_blended_snapshot, eval_data->num_channels);
+  nlaeval_snapshot_ensure_size(r_blended_snapshot, eval_data.num_channels);
 
-  for (NlaEvalChannel &nec : eval_data->channels) {
-    NlaEvalChannelSnapshot *upper_necs = nlaeval_snapshot_get(upper_snapshot, nec.index);
+  for (NlaEvalChannel &nec : eval_data.channels) {
+    const NlaEvalChannelSnapshot *upper_necs = nlaeval_snapshot_get(upper_snapshot, nec.index);
     NlaEvalChannelSnapshot *lower_necs = nlaeval_snapshot_get(lower_snapshot, nec.index);
     if (upper_necs == nullptr && lower_necs == nullptr) {
       continue;
@@ -3423,27 +3416,26 @@ void nlasnapshot_blend(NlaEvalData *eval_data,
 
     /** Blend with lower_snapshot's base or default. */
     if (lower_necs == nullptr) {
-      lower_necs = nlaeval_snapshot_find_channel(lower_snapshot->base, &nec);
+      lower_necs = &nlaeval_snapshot_find_channel(lower_snapshot.base, nec);
     }
 
-    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_blended_snapshot,
-                                                                          &nec);
+    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_blended_snapshot, nec);
     nlaevalchan_blendOrcombine(
         lower_necs, upper_necs, upper_blendmode, upper_influence, result_necs);
   }
 }
 
-void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData *eval_data,
-                                                   NlaEvalSnapshot *lower_snapshot,
-                                                   NlaEvalSnapshot *blended_snapshot,
+void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData &eval_data,
+                                                   NlaEvalSnapshot &lower_snapshot,
+                                                   NlaEvalSnapshot &blended_snapshot,
                                                    const short upper_blendmode,
                                                    const float upper_influence,
-                                                   NlaEvalSnapshot *r_upper_snapshot)
+                                                   NlaEvalSnapshot &r_upper_snapshot)
 {
-  nlaeval_snapshot_ensure_size(r_upper_snapshot, eval_data->num_channels);
+  nlaeval_snapshot_ensure_size(r_upper_snapshot, eval_data.num_channels);
 
-  for (NlaEvalChannel &nec : eval_data->channels) {
-    NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_get(blended_snapshot, nec.index);
+  for (NlaEvalChannel &nec : eval_data.channels) {
+    const NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_get(blended_snapshot, nec.index);
     if (blended_necs == nullptr) {
       /* We assume the caller only wants a subset of channels to be inverted,
        * those that exist within `blended_snapshot`. */
@@ -3452,37 +3444,37 @@ void nlasnapshot_blend_get_inverted_upper_snapshot(NlaEvalData *eval_data,
 
     NlaEvalChannelSnapshot *lower_necs = nlaeval_snapshot_get(lower_snapshot, nec.index);
     if (lower_necs == nullptr) {
-      lower_necs = nlaeval_snapshot_find_channel(lower_snapshot->base, &nec);
+      lower_necs = &nlaeval_snapshot_find_channel(lower_snapshot.base, nec);
     }
 
-    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_upper_snapshot, &nec);
+    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_upper_snapshot, nec);
     nlaevalchan_blendOrcombine_get_inverted_upper_evalchan(
-        lower_necs, blended_necs, upper_blendmode, upper_influence, result_necs);
+        lower_necs, *blended_necs, upper_blendmode, upper_influence, result_necs);
   }
 }
 
-void nlasnapshot_blend_get_inverted_lower_snapshot(NlaEvalData *eval_data,
-                                                   NlaEvalSnapshot *blended_snapshot,
-                                                   NlaEvalSnapshot *upper_snapshot,
+void nlasnapshot_blend_get_inverted_lower_snapshot(NlaEvalData &eval_data,
+                                                   NlaEvalSnapshot &blended_snapshot,
+                                                   NlaEvalSnapshot &upper_snapshot,
                                                    const short upper_blendmode,
                                                    const float upper_influence,
-                                                   NlaEvalSnapshot *r_lower_snapshot)
+                                                   NlaEvalSnapshot &r_lower_snapshot)
 {
-  nlaeval_snapshot_ensure_size(r_lower_snapshot, eval_data->num_channels);
+  nlaeval_snapshot_ensure_size(r_lower_snapshot, eval_data.num_channels);
 
-  for (NlaEvalChannel &nec : eval_data->channels) {
-    NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_get(blended_snapshot, nec.index);
+  for (NlaEvalChannel &nec : eval_data.channels) {
+    const NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_get(blended_snapshot, nec.index);
     if (blended_necs == nullptr) {
       /* We assume the caller only wants a subset of channels to be inverted, those that exist
        * within \a blended_snapshot. */
       continue;
     }
 
-    NlaEvalChannelSnapshot *upper_necs = nlaeval_snapshot_get(upper_snapshot, nec.index);
-    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_lower_snapshot, &nec);
+    const NlaEvalChannelSnapshot *upper_necs = nlaeval_snapshot_get(upper_snapshot, nec.index);
+    NlaEvalChannelSnapshot *result_necs = nlaeval_snapshot_ensure_channel(r_lower_snapshot, nec);
 
     nlaevalchan_blendOrCombine_get_inverted_lower_evalchan(
-        blended_necs, upper_necs, upper_blendmode, upper_influence, result_necs);
+        *blended_necs, upper_necs, upper_blendmode, upper_influence, result_necs);
   }
 }
 
@@ -3490,14 +3482,14 @@ void nlasnapshot_blend_get_inverted_lower_snapshot(NlaEvalData *eval_data,
 
 NlaKeyframingContext *BKE_animsys_get_nla_keyframing_context(
     ListBaseT<NlaKeyframingContext> *cache,
-    PointerRNA *ptr,
+    PointerRNA &ptr,
     AnimData *adt,
-    const AnimationEvalContext *anim_eval_context)
+    const AnimationEvalContext &anim_eval_context)
 {
   /* The PointerRNA needs to point to an ID because animsys_evaluate_nla_for_keyframing uses
    * F-Curve paths to resolve properties. Since F-Curve paths are always relative to the ID this
    * would fail if the PointerRNA was e.g. a bone. */
-  BLI_assert(RNA_struct_is_ID(ptr->type));
+  BLI_assert(RNA_struct_is_ID(*ptr.type));
 
   /* No remapping needed if NLA is off or no action. */
   if ((adt == nullptr) || (adt->action == nullptr) || (adt->nla_tracks.first() == nullptr) ||
@@ -3524,8 +3516,8 @@ NlaKeyframingContext *BKE_animsys_get_nla_keyframing_context(
     ctx = MEM_new<NlaKeyframingContext>("NlaKeyframingContext");
     ctx->adt = adt;
 
-    nlaeval_init(&ctx->lower_eval_data);
-    animsys_evaluate_nla_for_keyframing(ptr, adt, anim_eval_context, ctx);
+    nlaeval_init(ctx->lower_eval_data);
+    animsys_evaluate_nla_for_keyframing(ptr, *adt, anim_eval_context, ctx);
 
     BLI_assert(ELEM(ctx->strip.act, nullptr, adt->action));
     BLI_addtail(cache, ctx);
@@ -3535,11 +3527,11 @@ NlaKeyframingContext *BKE_animsys_get_nla_keyframing_context(
 }
 
 void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
-                                           PointerRNA *prop_ptr,
+                                           PointerRNA &prop_ptr,
                                            PropertyRNA *prop,
                                            const MutableSpan<float> values,
                                            int index,
-                                           const AnimationEvalContext *anim_eval_context,
+                                           const AnimationEvalContext &anim_eval_context,
                                            bool *r_force_all,
                                            BitVector<> &r_values_mask)
 {
@@ -3588,30 +3580,30 @@ void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
   }
 
   /** Create \a blended_snapshot and fill with input \a values. */
-  NlaEvalData *eval_data = &context->lower_eval_data;
+  NlaEvalData &eval_data = context->lower_eval_data;
   NlaEvalSnapshot blended_snapshot;
-  nlaeval_snapshot_init(&blended_snapshot, eval_data, nullptr);
+  nlaeval_snapshot_init(blended_snapshot, eval_data, nullptr);
 
   NlaEvalChannelKey key{};
-  key.ptr = *prop_ptr;
+  key.ptr = prop_ptr;
   key.prop = prop;
 
-  NlaEvalChannel *nec = nlaevalchan_verify_key(eval_data, nullptr, &key);
+  NlaEvalChannel *nec = nlaevalchan_verify_key(eval_data, nullptr, key);
   BLI_assert(nec);
   if (nec->base_snapshot.length != count) {
     BLI_assert_msg(0, "invalid value count");
-    nlaeval_snapshot_free_data(&blended_snapshot);
+    nlaeval_snapshot_free_data(blended_snapshot);
     return;
   }
 
-  NlaEvalChannelSnapshot *blended_necs = nlaeval_snapshot_ensure_channel(&blended_snapshot, nec);
-  std::copy(values.begin(), values.end(), blended_necs->values);
+  NlaEvalChannelSnapshot &blended_necs = *nlaeval_snapshot_ensure_channel(blended_snapshot, *nec);
+  std::copy(values.begin(), values.end(), blended_necs.values);
 
   /* Force all channels to be remapped for quaternions in a Combine or Replace strip, otherwise it
    * will always fail. See nlaevalchan_combine_quaternion_handle_undefined_blend_values().
    */
   const bool can_force_all = r_force_all != nullptr;
-  if (blended_necs->channel->mix_mode == NEC_MIX_QUATERNION &&
+  if (blended_necs.channel->mix_mode == NEC_MIX_QUATERNION &&
       ELEM(blend_mode, NLASTRIP_MODE_COMBINE, NLASTRIP_MODE_REPLACE) && can_force_all)
   {
 
@@ -3621,69 +3613,69 @@ void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
   }
 
   for (const int i : remap_domain.index_range()) {
-    BLI_BITMAP_SET(blended_necs->remap_domain.ptr, i, remap_domain[i]);
+    BLI_BITMAP_SET(blended_necs.remap_domain.ptr, i, remap_domain[i]);
   }
 
   /* Need to send id_ptr instead of prop_ptr so fcurve RNA paths resolve properly. */
-  PointerRNA id_ptr = RNA_id_pointer_create(prop_ptr->owner_id);
+  PointerRNA id_ptr = RNA_id_pointer_create(prop_ptr.owner_id);
 
   /* Per iteration, remove effect of upper strip which gives output of nla stack below it. */
   for (NlaEvalStrip &nes : context->upper_estrips.items_reversed()) {
     /* This will disable blended_necs->remap_domain bits if an upper strip is not invertible
      * (full replace, multiply zero, or transition). Then there is no remap solution. */
     nlasnapshot_blend_strip_get_inverted_lower_snapshot(
-        &id_ptr, eval_data, nullptr, &nes, &blended_snapshot, anim_eval_context);
+        id_ptr, eval_data, nullptr, nes, blended_snapshot, anim_eval_context);
   }
 
   /** Remove lower NLA stack effects. */
   nlasnapshot_blend_get_inverted_upper_snapshot(eval_data,
-                                                &context->lower_eval_data.eval_snapshot,
-                                                &blended_snapshot,
+                                                context->lower_eval_data.eval_snapshot,
+                                                blended_snapshot,
                                                 blend_mode,
                                                 influence,
-                                                &blended_snapshot);
+                                                blended_snapshot);
 
   /* Write results into \a values for successfully remapped values. */
   for (int i = 0; i < count; i++) {
-    if (!BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, i)) {
+    if (!BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, i)) {
       continue;
     }
-    values[i] = blended_necs->values[i];
+    values[i] = blended_necs.values[i];
   }
 
-  for (int i = 0; i < blended_necs->length; i++) {
-    r_values_mask[i].set(BLI_BITMAP_TEST_BOOL(blended_necs->remap_domain.ptr, i));
+  for (int i = 0; i < blended_necs.length; i++) {
+    r_values_mask[i].set(BLI_BITMAP_TEST_BOOL(blended_necs.remap_domain.ptr, i));
   }
 
-  nlaeval_snapshot_free_data(&blended_snapshot);
+  nlaeval_snapshot_free_data(blended_snapshot);
 }
 
-void BKE_animsys_free_nla_keyframing_context_cache(ListBaseT<NlaKeyframingContext> *cache)
+void BKE_animsys_free_nla_keyframing_context_cache(ListBaseT<NlaKeyframingContext> &cache)
 {
-  for (NlaKeyframingContext &ctx : *cache) {
+  for (NlaKeyframingContext &ctx : cache) {
     MEM_SAFE_DELETE(ctx.eval_strip);
     ctx.upper_estrips.free_no_destruct();
-    nlaeval_free(&ctx.lower_eval_data);
+    nlaeval_free(ctx.lower_eval_data);
   }
 
-  cache->free_no_destruct();
+  cache.free_no_destruct();
 }
 
 /* ***************************************** */
 /* Overrides System - Public API */
 
 /* Evaluate Overrides */
-static void animsys_evaluate_overrides(PointerRNA *ptr, AnimData *adt)
+static void animsys_evaluate_overrides(const PointerRNA &ptr, const AnimData &adt)
 {
   /* for each override, simply execute... */
-  for (AnimOverride &aor : adt->overrides) {
+  for (const AnimOverride &aor : adt.overrides) {
     PathResolvedRNA anim_rna;
     const std::optional<ParsedRNAPath<>> rna_path = ParsedRNAPath<>::from_string(aor.rna_path);
     if (!rna_path) {
       continue;
     }
-    if (BKE_animsys_rna_path_resolve(ptr, *rna_path, aor.array_index, &anim_rna)) {
-      BKE_animsys_write_to_rna_path(&anim_rna, aor.value);
+    if (BKE_animsys_rna_path_resolve(ptr, *rna_path, aor.array_index, anim_rna)) {
+      BKE_animsys_write_to_rna_path(anim_rna, aor.value);
     }
   }
 }
@@ -3741,7 +3733,7 @@ void BKE_animsys_evaluate_action_nla(const OwnedAnimData owned_adt,
      * - active action is evaluated as part of the NLA stack as the last item
      */
     did_nla_evaluate_anything = animsys_calculate_nla(
-        &id_ptr, &adt, &anim_eval_context, flush_to_original, rna_path_filter);
+        id_ptr, adt, anim_eval_context, flush_to_original, *rna_path_filter);
   }
 
   if (!did_nla_evaluate_anything && adt.action) {
@@ -3753,7 +3745,7 @@ void BKE_animsys_evaluate_action_nla(const OwnedAnimData owned_adt,
 
 void BKE_animsys_evaluate_animdata(ID *id,
                                    AnimData *adt,
-                                   const AnimationEvalContext *anim_eval_context,
+                                   const AnimationEvalContext &anim_eval_context,
                                    eAnimData_Recalc recalc,
                                    const bool flush_to_original)
 {
@@ -3772,7 +3764,7 @@ void BKE_animsys_evaluate_animdata(ID *id,
    */
   /* TODO: need to double check that this all works correctly */
   if (recalc & ADT_RECALC_ANIM) {
-    BKE_animsys_evaluate_action_nla({*id, *adt}, *anim_eval_context, flush_to_original);
+    BKE_animsys_evaluate_action_nla({*id, *adt}, anim_eval_context, flush_to_original);
   }
 
   /* recalculate drivers
@@ -3781,7 +3773,7 @@ void BKE_animsys_evaluate_animdata(ID *id,
    * - Drivers should be in the appropriate order to be evaluated without problems...
    */
   if (recalc & ADT_RECALC_DRIVERS) {
-    animsys_evaluate_drivers(&id_ptr, adt, anim_eval_context);
+    animsys_evaluate_drivers(id_ptr, *adt, &anim_eval_context);
   }
 
   /* always execute 'overrides'
@@ -3790,7 +3782,7 @@ void BKE_animsys_evaluate_animdata(ID *id,
    * - Overrides are cleared upon frame change and/or keyframing
    * - It is best that we execute this every time, so that no errors are likely to occur.
    */
-  animsys_evaluate_overrides(&id_ptr, adt);
+  animsys_evaluate_overrides(id_ptr, *adt);
 }
 
 /* ***************************************** */
@@ -3798,21 +3790,21 @@ void BKE_animsys_evaluate_animdata(ID *id,
 /* ************** */
 /* Evaluation API */
 
-void BKE_animsys_eval_animdata(Depsgraph *depsgraph, ID *id)
+void BKE_animsys_eval_animdata(Depsgraph *depsgraph, ID &id)
 {
   float ctime = DEG_get_ctime(depsgraph);
-  AnimData *adt = BKE_animdata_from_id(id);
+  AnimData *adt = BKE_animdata_from_id(&id);
   /* XXX: this is only needed for flushing RNA updates,
    * which should get handled as part of the dependency graph instead. */
-  DEG_debug_print_eval_time(depsgraph, __func__, id->name, id, ctime);
+  DEG_debug_print_eval_time(depsgraph, __func__, id.name, &id, ctime);
   const bool flush_to_original = DEG_is_active(depsgraph);
 
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph,
                                                                                     ctime);
-  BKE_animsys_evaluate_animdata(id, adt, &anim_eval_context, ADT_RECALC_ANIM, flush_to_original);
+  BKE_animsys_evaluate_animdata(&id, adt, anim_eval_context, ADT_RECALC_ANIM, flush_to_original);
 }
 
-void BKE_animsys_update_driver_array(ID *id)
+void BKE_animsys_update_driver_array(const ID *id)
 {
   AnimData *adt = BKE_animdata_from_id(id);
 
@@ -3833,54 +3825,53 @@ void BKE_animsys_update_driver_array(ID *id)
   }
 }
 
-void BKE_animsys_eval_driver_unshare(Depsgraph *depsgraph, ID *id_eval)
+void BKE_animsys_eval_driver_unshare(const Depsgraph *depsgraph, ID *id_eval)
 {
   BLI_assert(DEG_is_evaluated(id_eval));
 
-  AnimData *adt = BKE_animdata_from_id(id_eval);
+  const AnimData &adt = *BKE_animdata_from_id(id_eval);
   PointerRNA id_ptr = RNA_id_pointer_create(id_eval);
   const bool is_active_depsgraph = DEG_is_active(depsgraph);
 
-  for (FCurve &fcu : adt->drivers) {
+  for (const FCurve &fcu : adt.drivers) {
     /* Resolve the driver RNA path. */
     PathResolvedRNA anim_rna;
     const ParsedRNAPathRef rna_path = fcu.rna_path_parsed();
-    if (!BKE_animsys_rna_path_resolve(&id_ptr, rna_path, fcu.array_index, &anim_rna)) {
+    if (!BKE_animsys_rna_path_resolve(id_ptr, rna_path, fcu.array_index, anim_rna)) {
       continue;
     }
 
     /* Write the current value back to RNA. */
     float curval;
-    if (!BKE_animsys_read_from_rna_path(&anim_rna, &curval)) {
+    if (!BKE_animsys_read_from_rna_path(anim_rna, &curval)) {
       continue;
     }
-    if (!BKE_animsys_write_to_rna_path(&anim_rna, curval, /*force_write=*/true)) {
+    if (!BKE_animsys_write_to_rna_path(anim_rna, curval, /*force_write=*/true)) {
       continue;
     }
 
     if (is_active_depsgraph) {
       /* Also un-share the original data, as the driver evaluation will write here too. */
-      animsys_write_orig_anim_rna(&id_ptr, rna_path, fcu.array_index, curval);
+      animsys_write_orig_anim_rna(id_ptr, rna_path, fcu.array_index, curval);
     }
   }
 }
 
-void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCurve *fcu_orig)
+void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCurve &fcu_orig)
 {
-  BLI_assert(fcu_orig != nullptr);
 
   /* TODO(sergey): De-duplicate with BKE animsys. */
   bool ok = false;
 
   /* Lookup driver, accelerated with driver array map. */
-  const AnimData *adt = BKE_animdata_from_id(id);
+  const AnimData &adt = *BKE_animdata_from_id(id);
   FCurve *fcu;
 
-  if (adt->driver_array) {
-    fcu = adt->driver_array[driver_index];
+  if (adt.driver_array) {
+    fcu = adt.driver_array[driver_index];
   }
   else {
-    fcu = static_cast<FCurve *>(BLI_findlink(&adt->drivers, driver_index));
+    fcu = static_cast<FCurve *>(BLI_findlink(&adt.drivers, driver_index));
   }
 
   if (!fcu) {
@@ -3899,7 +3890,7 @@ void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCu
   if ((fcu->flag & (FCURVE_MUTED | FCURVE_DISABLED)) == 0) {
     /* check if driver itself is tagged for recalculation */
     /* XXX driver recalc flag is not set yet by depsgraph! */
-    ChannelDriver *driver_orig = fcu_orig->driver;
+    ChannelDriver *driver_orig = fcu_orig.driver;
     if ((driver_orig) && !(driver_orig->flag & DRIVER_FLAG_INVALID)) {
       /* evaluate this using values set already in other places
        * NOTE: for 'layering' option later on, we should check if we should remove old value before
@@ -3908,28 +3899,28 @@ void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCu
 
       PathResolvedRNA anim_rna;
       const ParsedRNAPathRef rna_path = fcu->rna_path_parsed();
-      if (BKE_animsys_rna_path_resolve(&id_ptr, rna_path, fcu->array_index, &anim_rna)) {
+      if (BKE_animsys_rna_path_resolve(id_ptr, rna_path, fcu->array_index, anim_rna)) {
         /* Evaluate driver, and write results to copy-on-eval-domain destination */
         const float ctime = DEG_get_ctime(depsgraph);
         const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
             depsgraph, ctime);
-        const float curval = calculate_fcurve(&anim_rna, fcu, &anim_eval_context);
-        ok = BKE_animsys_write_to_rna_path(&anim_rna, curval);
+        const float curval = calculate_fcurve(anim_rna, *fcu, &anim_eval_context);
+        ok = BKE_animsys_write_to_rna_path(anim_rna, curval);
 
         /* Flush results & status codes to original data for UI (#59984) */
         if (ok && DEG_is_active(depsgraph)) {
-          animsys_write_orig_anim_rna(&id_ptr, rna_path, fcu->array_index, curval);
+          animsys_write_orig_anim_rna(id_ptr, rna_path, fcu->array_index, curval);
 
           /* curval is displayed in the UI, and flag contains error-status codes */
-          fcu_orig->runtime->curval = fcu->runtime->curval;
+          fcu_orig.runtime->curval = fcu->runtime->curval;
           driver_orig->curval = fcu->driver->curval;
           driver_orig->flag = fcu->driver->flag;
 
           DriverVar *dvar_orig = driver_orig->variables.first();
-          DriverVar *dvar = fcu->driver->variables.first();
+          const DriverVar *dvar = fcu->driver->variables.first();
           for (; dvar_orig && dvar; dvar_orig = dvar_orig->next, dvar = dvar->next) {
             DriverTarget *dtar_orig = &dvar_orig->targets[0];
-            DriverTarget *dtar = &dvar->targets[0];
+            const DriverTarget *dtar = &dvar->targets[0];
             for (int i = 0; i < MAX_DRIVER_TARGETS; i++, dtar_orig++, dtar++) {
               dtar_orig->flag = dtar->flag;
             }
@@ -3954,10 +3945,10 @@ void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCu
   }
 }
 
-void BKE_time_markers_blend_write(BlendWriter *writer, ListBaseT<TimeMarker> &markers)
+void BKE_time_markers_blend_write(BlendWriter &writer, const ListBaseT<TimeMarker> &markers)
 {
-  for (TimeMarker &marker : markers) {
-    writer->write_struct(&marker);
+  for (const TimeMarker &marker : markers) {
+    writer.write_struct(&marker);
 
     if (marker.prop != nullptr) {
       IDP_BlendWrite(writer, marker.prop);
@@ -3965,20 +3956,20 @@ void BKE_time_markers_blend_write(BlendWriter *writer, ListBaseT<TimeMarker> &ma
   }
 }
 
-void BKE_time_markers_blend_read(BlendDataReader *reader, ListBaseT<TimeMarker> &markers)
+void BKE_time_markers_blend_read(BlendDataReader &reader, ListBaseT<TimeMarker> &markers)
 {
-  BLO_read_struct_list(reader, TimeMarker, &markers);
+  BLO_read_struct_list(&reader, TimeMarker, markers);
   for (TimeMarker &marker : markers) {
     BLO_read_struct(reader, IDProperty, &marker.prop);
-    IDP_BlendDataRead(reader, &marker.prop);
+    IDP_BlendDataRead(&reader, &marker.prop);
   }
 }
 
-TimeMarker *BKE_copy_time_marker(const TimeMarker &marker_src, const int flag)
+TimeMarker &BKE_copy_time_marker(const TimeMarker &marker_src, const int flag)
 {
-  TimeMarker *marker_dst = MEM_dupalloc(&marker_src);
-  if (marker_dst->prop != nullptr) {
-    marker_dst->prop = IDP_CopyProperty_ex(marker_dst->prop, flag);
+  TimeMarker &marker_dst = *MEM_dupalloc(&marker_src);
+  if (marker_dst.prop != nullptr) {
+    marker_dst.prop = &IDP_CopyProperty_ex(marker_dst.prop, flag);
   }
   return marker_dst;
 }
@@ -3990,7 +3981,7 @@ void BKE_copy_time_markers(ListBaseT<TimeMarker> &markers_dst,
   BLI_duplicatelist(&markers_dst, &markers_src);
   for (TimeMarker &marker : markers_dst) {
     if (marker.prop != nullptr) {
-      marker.prop = IDP_CopyProperty_ex(marker.prop, flag);
+      marker.prop = &IDP_CopyProperty_ex(marker.prop, flag);
     }
   }
 }

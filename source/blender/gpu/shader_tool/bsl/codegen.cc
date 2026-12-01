@@ -76,16 +76,16 @@ static const char *to_token_string(TokenType tok)
 }
 
 static string this_identifier_override(const SymbolClass *caller_class,
-                                       const SymbolClass *callee_class,
+                                       const SymbolClass &callee_class,
                                        const string &base)
 {
-  if (callee_class->size == 0) {
+  if (callee_class.size == 0) {
     /* Call constructor for empty classes. */
-    return callee_class->identifier + "_ctor_()";
+    return callee_class.identifier + "_ctor_()";
   }
-  if (caller_class != callee_class) {
+  if (caller_class != &callee_class) {
     /* We need to figure out what inheritance path this function is visible in. */
-    return base + caller_class->get_path_to_base_class(*callee_class);
+    return base + caller_class->get_path_to_base_class(callee_class);
   }
   return base;
 }
@@ -224,7 +224,7 @@ struct CodegenContext : NodeErrorHandler {
       return {t, ctx.table.get_literal_type(t.str())};
     }
 
-    CodegenResult string_literal(const ast::Node &t)
+    CodegenResult string_literal(const ast::Node &t) const
     {
       return {t, *ctx.table.str_cls};
     }
@@ -608,7 +608,7 @@ struct CodegenContext : NodeErrorHandler {
         const SymbolFunction *scope_fn = scope.parent_function();
         if (scope_fn && scope_fn->fn_type == SymbolFunction::MEMBER) {
           params_str += this_identifier_override(
-              scope_fn->parent_class(), method->parent_class(), ctx.this_identifier);
+              scope_fn->parent_class(), *method->parent_class(), ctx.this_identifier);
         }
         else {
           params_str += ctx.this_identifier;
@@ -628,10 +628,10 @@ struct CodegenContext : NodeErrorHandler {
             ctx.error(list, Diag::CompilerErrorInvalidFunctionLookup);
             break;
           }
-          const SymbolClass *arg_type = sym.arg_types[param_count];
+          const SymbolClass &arg_type = *sym.arg_types[param_count];
           /* TODO(fclem): Parameters cannot be pointers (not yet) because of pointers typed to
            * their buffer declaration. */
-          params_str += ctx.expr(param, scope).cast(false, *arg_type, param, ctx).str;
+          params_str += ctx.expr(param, scope).cast(false, arg_type, param, ctx).str;
         }
         else {
           params_str += ctx.expr(param, scope).str;
@@ -701,14 +701,14 @@ struct CodegenContext : NodeErrorHandler {
     }
   } builder;
 
-  CodegenContext(SourceProcessor::Parser &parser,
+  CodegenContext(const SourceProcessor::Parser &parser,
                  SymbolTable &symbols,
                  metadata::Source &metadata,
                  SourceProcessor::ErrorHandler &error_handler)
       : NodeErrorHandler(error_handler),
         table(symbols),
         metadata(metadata),
-        builder(Token::invalid(&parser))
+        builder(Token::invalid(parser))
   {
   }
 
@@ -746,8 +746,8 @@ struct CodegenContext : NodeErrorHandler {
   void skip_node(Node node)
   {
     if (node.is_valid()) {
-      const TokenBuffer *buf = node.front().buf_;
-      string_view str = buf->substr(node.front(), node.back(), true);
+      const TokenBuffer &buf = *node.front().buf_;
+      string_view str = buf.substr(node.front(), node.back(), true);
       builder.ss << as_whitespace(str);
       builder.curr = node.back().next();
     }
@@ -809,7 +809,7 @@ struct CodegenContext : NodeErrorHandler {
 
     /* Resource guards for local SRT variables. Can be phased out once we remove the need for
      * resource_table_get.  */
-    string cond = !symbol.as_function() ? condition(&symbol) : "";
+    string cond = !symbol.as_function() ? condition(symbol) : "";
     if (!cond.empty()) {
       builder.ss << string("\n#if ") + cond + "\n";
       jump_to(builder.curr);
@@ -916,7 +916,7 @@ struct CodegenContext : NodeErrorHandler {
   /* Copy the compilation constants of a pipeline, with values replaced by their result.
    * #lower_pipeline_definition only understands a single token as value, and can't resolve
    * expressions like the enum value `Foo::A`. */
-  void pipeline_constants(InitializerList list, SymbolScope &scope)
+  void pipeline_constants(InitializerList list, const SymbolScope &scope)
   {
     auto copy_until = [&](Token start, Token end) {
       builder.ss << start.buf_->substr(start, end, true);
@@ -952,7 +952,7 @@ struct CodegenContext : NodeErrorHandler {
     builder.curr = list.back().next();
   }
 
-  void pipeline_decl(PipelineDecl stmt, SymbolScope &scope)
+  void pipeline_decl(PipelineDecl stmt, const SymbolScope &scope)
   {
     const SymbolVariable &pipeline = scope.lookup_variable(table, stmt.identifier());
 
@@ -976,7 +976,7 @@ struct CodegenContext : NodeErrorHandler {
         return;
       }
       /* Resolve vertex function. */
-      auto &fn = scope.lookup_function(table, vert_id).unwrap(this);
+      const auto &fn = scope.lookup_function(table, vert_id).unwrap(this);
       if (fn.entry_point_type != SymbolFunction::EntryPointType::VERT) {
         error(vert_fn, Diag::ExpectedVertexShaderEntryPoint);
         return;
@@ -992,7 +992,7 @@ struct CodegenContext : NodeErrorHandler {
         return;
       }
       /* Resolve fragment function. */
-      auto &fn2 = scope.lookup_function(table, frag_id).unwrap(this);
+      const auto &fn2 = scope.lookup_function(table, frag_id).unwrap(this);
       if (fn2.entry_point_type != SymbolFunction::EntryPointType::FRAG) {
         error(frag_fn, Diag::ExpectedFragmentShaderEntryPoint);
         return;
@@ -1011,7 +1011,7 @@ struct CodegenContext : NodeErrorHandler {
         return;
       }
       /* Resolve compute function. */
-      auto &fn = scope.lookup_function(table, comp_id).unwrap(this);
+      const auto &fn = scope.lookup_function(table, comp_id).unwrap(this);
       if (fn.entry_point_type != SymbolFunction::EntryPointType::COMP) {
         error(comp_fn, Diag::ExpectedComputeShaderEntryPoint);
         return;
@@ -1025,7 +1025,7 @@ struct CodegenContext : NodeErrorHandler {
 
     while (constants_init.is_valid()) {
       if (Constructor ctor(constants_init.child_first()); ctor.is_valid()) {
-        auto &cls = scope.lookup_class(table, ctor.identifier()).unwrap(this);
+        const auto &cls = scope.lookup_class(table, ctor.identifier()).unwrap(this);
         InitializerList list = ctor.initializer_list();
         builder << cls.identifier;
         pipeline_constants(list, scope);
@@ -1044,9 +1044,9 @@ struct CodegenContext : NodeErrorHandler {
     match_if(';');
   }
 
-  void return_statement(ReturnStmt stmt, SymbolScope &scope)
+  void return_statement(ReturnStmt stmt, const SymbolScope &scope)
   {
-    if (SymbolFunction *fn = scope.parent_function(); fn) {
+    if (const SymbolFunction *fn = scope.parent_function(); fn) {
       string ret_val;
       if (auto [r_fn, call] = get_inlined_function(stmt.expression(), scope); r_fn) {
         ret_val = inline_function(r_fn, call, scope);
@@ -1055,8 +1055,8 @@ struct CodegenContext : NodeErrorHandler {
       }
 
       if (fn->is_inline) {
-        SymbolVariable *var = fn->lookup_variable(SymbolFunction::inline_fn_ret_id);
-        builder.ss << var->identifier << " = ";
+        const SymbolVariable &var = *fn->lookup_variable(SymbolFunction::inline_fn_ret_id);
+        builder.ss << var.identifier << " = ";
       }
       else {
         match_if(Return);
@@ -1084,9 +1084,9 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  void structured_binding(StructuredBinding decl, SymbolScope &scope)
+  void structured_binding(StructuredBinding decl, const SymbolScope &scope)
   {
-    SymbolVariable *tmp_var = scope.lookup_variable(decl.tmp_id());
+    const SymbolVariable &tmp_var = *scope.lookup_variable(decl.tmp_id());
 
     AssignStmt assign = decl.assign();
 
@@ -1097,7 +1097,7 @@ struct CodegenContext : NodeErrorHandler {
 
     jump_to(decl_front);
     /* Replace 'auto [a, b]' by the tmp variable declaration. */
-    string decl_str = tmp_var->type.identifier + " " + tmp_var->identifier;
+    string decl_str = tmp_var.type.identifier + " " + tmp_var.identifier;
     /* Add padding until the assign statement. */
     builder.ss << decl_str + string(max(0, pad - int(decl_str.size())), ' ');
 
@@ -1366,7 +1366,7 @@ struct CodegenContext : NodeErrorHandler {
     match_if(';');
   }
 
-  void local_statement(LocalStmt stmt, SymbolScope &scope)
+  void local_statement(LocalStmt stmt, const SymbolScope &scope)
   {
     skip_node(stmt.attributes());
 
@@ -1395,7 +1395,7 @@ struct CodegenContext : NodeErrorHandler {
   void enum_decl(ClassDecl decl, SymbolScope &scope)
   {
     /* Default to parent scope for anonymous enums. */
-    SymbolScope *body_scope = &scope;
+    const SymbolScope *body_scope = &scope;
     const IdQualified id = decl.identifier();
     if (id.is_valid()) {
       auto it = scope.scopes.find(string(id.str()));
@@ -1405,7 +1405,7 @@ struct CodegenContext : NodeErrorHandler {
       }
       body_scope = it->second;
     }
-    SymbolClass *enum_cls = id.is_valid() ? body_scope->as_class() : nullptr;
+    const SymbolClass *enum_cls = id.is_valid() ? body_scope->as_class() : nullptr;
     LocalScope body = decl.body();
 
     IdQualified type = decl.parent_class();
@@ -1527,7 +1527,7 @@ struct CodegenContext : NodeErrorHandler {
       NOTE(decl, Diag::NoteDeclarationUnionRequested, string(decl.identifier().str()));
 
       /* Emit getter and setters. */
-      for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+      for (const SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
         builder.ss << union_getter(cls, *var) + "\n";
         builder.ss << union_setter(cls, *var) + "\n";
       }
@@ -1551,7 +1551,7 @@ struct CodegenContext : NodeErrorHandler {
 
   /* Call `fn` with the body and symbol of each class nested in `cls`, including anonymous ones. */
   template<typename FnT>
-  void foreach_nested_class(LocalScope body, SymbolClass &cls, const FnT &fn)
+  void foreach_nested_class(LocalScope body, const SymbolClass &cls, const FnT &fn)
   {
     int class_id = 0;
     for (ClassDecl decl : body.children_of_type<ClassDecl>()) {
@@ -1567,7 +1567,7 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  void class_and_crtp_functions_prototypes(LocalScope body, SymbolClass &cls)
+  void class_and_crtp_functions_prototypes(LocalScope body, const SymbolClass &cls)
   {
     for (auto [id, base] : cls.base_classes) {
       if (base->is_crtp) {
@@ -1579,7 +1579,7 @@ struct CodegenContext : NodeErrorHandler {
     class_functions_prototypes(body, cls);
   }
 
-  void class_and_crtp_functions_decl(LocalScope body, SymbolClass &cls)
+  void class_and_crtp_functions_decl(LocalScope body, const SymbolClass &cls)
   {
     for (auto [id, base] : cls.base_classes) {
       if (base->is_crtp) {
@@ -1591,9 +1591,9 @@ struct CodegenContext : NodeErrorHandler {
     class_functions_decl(body, cls);
   }
 
-  void class_functions_prototypes(LocalScope body, SymbolClass &cls)
+  void class_functions_prototypes(LocalScope body, const SymbolClass &cls)
   {
-    foreach_nested_class(body, cls, [&](LocalScope nested_body, SymbolClass &nested) {
+    foreach_nested_class(body, cls, [&](LocalScope nested_body, const SymbolClass &nested) {
       class_and_crtp_functions_prototypes(nested_body, nested);
     });
 
@@ -1609,7 +1609,7 @@ struct CodegenContext : NodeErrorHandler {
     /* Emit function prototypes. */
     /* Prototypes are not needed with MSL wrapper class. */
     builder.ss << "\n#ifndef GPU_METAL\n";
-    for (SymbolFunction *fn : cls.functions_in_declaration_order()) {
+    for (const SymbolFunction *fn : cls.functions_in_declaration_order()) {
       /* Filter inherited functions. */
       if (fn->parent_class() == &cls && fn->template_data == nullptr) {
         func_forward_decl(*fn, false, false);
@@ -1621,9 +1621,9 @@ struct CodegenContext : NodeErrorHandler {
     builder.ss << "#endif\n";
   }
 
-  void class_functions_decl(LocalScope body, SymbolClass &cls)
+  void class_functions_decl(LocalScope body, const SymbolClass &cls)
   {
-    foreach_nested_class(body, cls, [&](LocalScope nested_body, SymbolClass &nested) {
+    foreach_nested_class(body, cls, [&](LocalScope nested_body, const SymbolClass &nested) {
       class_and_crtp_functions_decl(nested_body, nested);
     });
 
@@ -1637,7 +1637,7 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  void class_members_decl(ClassDecl decl, SymbolClass &cls)
+  void class_members_decl(ClassDecl decl, const SymbolClass &cls)
   {
     LocalScope body = decl.body();
     /* Emit member variables. */
@@ -1686,7 +1686,7 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  void lint_compilation_constant_redefinition(SymbolClass &cls)
+  void lint_compilation_constant_redefinition(const SymbolClass &cls)
   {
     vector<const SymbolVariable *> compilation_constants;
     /* Avoid infinite loops or redundant visit. */
@@ -1720,7 +1720,7 @@ struct CodegenContext : NodeErrorHandler {
     check_class(check_class, cls);
   }
 
-  void generate_srt_placeholder_macros(SymbolClass &cls)
+  void generate_srt_placeholder_macros(const SymbolClass &cls)
   {
     string access_macros = "#pragma resource_access ";
     for (const auto &[k, v] : cls.variables) {
@@ -1739,7 +1739,7 @@ struct CodegenContext : NodeErrorHandler {
     builder.ss << "\n#pragma resource_defines " + cls.identifier + "\n";
   }
 
-  string size_to_float_vec_type_str(size_t member_size)
+  string size_to_float_vec_type_str(size_t member_size) const
   {
     if (member_size == 4) {
       return "float";
@@ -1756,7 +1756,7 @@ struct CodegenContext : NodeErrorHandler {
     return "ERROR";
   }
 
-  void union_members_decl(SymbolClass &cls)
+  void union_members_decl(const SymbolClass &cls)
   {
     for (int i = 0; i < cls.size; i += 16) {
       int member_size = min(16, cls.size - i);
@@ -1764,13 +1764,13 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  string union_ctor(SymbolClass &cls)
+  string union_ctor(const SymbolClass &cls) const
   {
     string members;
     for (int i = 0; i < cls.size; i += 16) {
       int member_size = min(16, cls.size - i);
-      SymbolClass *type = table.root.lookup_class(size_to_float_vec_type_str(member_size));
-      members += "r._" + to_string(i / 16) + "=" + zero_value(*type) + ";";
+      const SymbolClass &type = *table.root.lookup_class(size_to_float_vec_type_str(member_size));
+      members += "r._" + to_string(i / 16) + "=" + zero_value(type) + ";";
     }
     return members;
   }
@@ -1787,7 +1787,7 @@ struct CodegenContext : NodeErrorHandler {
   }
 
   /* Zero initialize. */
-  string zero_value(const SymbolClass &type)
+  string zero_value(const SymbolClass &type) const
   {
     if (type.identifier == "float") {
       return "0.0f";
@@ -1821,7 +1821,7 @@ struct CodegenContext : NodeErrorHandler {
     return name;
   }
 
-  string class_default_constructor(ClassDecl decl, SymbolClass &cls)
+  string class_default_constructor(ClassDecl decl, const SymbolClass &cls)
   {
     const string &cls_id = cls.identifier;
 
@@ -1875,10 +1875,10 @@ struct CodegenContext : NodeErrorHandler {
               /* Anonymous class are instantiated as regular members. */
               jump_to(decl.front());
               string type_id = "a" + to_string(class_id);
-              SymbolClass *type = cls.lookup_class(type_id);
+              const SymbolClass &type = *cls.lookup_class(type_id);
               string member_id = type_id + "_";
 
-              members += "r." + member_id + "=" + zero_value(*type) + ";";
+              members += "r." + member_id + "=" + zero_value(type) + ";";
             }
             ++class_id;
             break;
@@ -1901,7 +1901,7 @@ struct CodegenContext : NodeErrorHandler {
 
   string union_data_access(const size_t member_offset,
                            const size_t member_size,
-                           const size_t union_size)
+                           const size_t union_size) const
   {
     string access = "_" + to_string(member_offset / 16);
 
@@ -1931,7 +1931,7 @@ struct CodegenContext : NodeErrorHandler {
     return access;
   }
 
-  string member_from_float(const SymbolClass &member_type, const string &access)
+  string member_from_float(const SymbolClass &member_type, const string &access) const
   {
     /* Account for trivial types. */
     const string &type = member_type.identifier;
@@ -1948,7 +1948,7 @@ struct CodegenContext : NodeErrorHandler {
     return access;
   }
 
-  string member_to_float(const SymbolClass &member_type, const string &access)
+  string member_to_float(const SymbolClass &member_type, const string &access) const
   {
     /* Account for trivial types. */
     const string &type = member_type.identifier;
@@ -1965,7 +1965,7 @@ struct CodegenContext : NodeErrorHandler {
     return access;
   }
 
-  string union_getter(SymbolClass &union_type, SymbolVariable &member)
+  string union_getter(const SymbolClass &union_type, const SymbolVariable &member)
   {
     const SymbolClass &member_type = member.type;
     string union_type_id = union_type.identifier;
@@ -1996,7 +1996,7 @@ struct CodegenContext : NodeErrorHandler {
     return fn_type_id + " " + fn_name + fn_args + " " + fn_body;
   };
 
-  string union_setter(SymbolClass &union_type, SymbolVariable &member)
+  string union_setter(const SymbolClass &union_type, const SymbolVariable &member)
   {
     const SymbolClass &member_type = member.type;
     string union_type_id = union_type.identifier;
@@ -2030,9 +2030,9 @@ struct CodegenContext : NodeErrorHandler {
     return "void " + fn_name + fn_args + " " + fn_body;
   };
 
-  void func_forward_decl(FuncForwardDecl decl, SymbolScope &scope)
+  void func_forward_decl(FuncForwardDecl decl, const SymbolScope &scope)
   {
-    SymbolFunction &fn =
+    const SymbolFunction &fn =
         scope.lookup_function(table, decl.identifier(), decl.arguments(), scope).unwrap(this);
     if (fn.is_error) {
       error(decl, Diag::UnknownFunction, decl.identifier().str());
@@ -2090,10 +2090,10 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  string condition(const SymbolScope *scope)
+  string condition(const SymbolScope &scope) const
   {
     string str;
-    for (const auto &[k, var] : scope->variables) {
+    for (const auto &[k, var] : scope.variables) {
       if (var.second->type.is_srt()) {
         if (var.second->type.srt_type == ResourceTableType::VERTEX_OUT) {
           str += " && defined(IFACE_INFO_" + var.second->type.identifier + "_t)";
@@ -2106,27 +2106,27 @@ struct CodegenContext : NodeErrorHandler {
     return str.empty() ? str : str.substr(4);
   }
 
-  string condition(const SymbolFunction *fn)
+  string condition(const SymbolFunction &fn) const
   {
     string str;
     /* Make functions writing to vertex outputs limited to the vertex shader. */
-    for (int i = 0; i < fn->arg_types.size(); ++i) {
-      if (fn->arg_types[i]->srt_type == ResourceTableType::VERTEX_OUT && !fn->arg_const[i]) {
+    for (int i = 0; i < fn.arg_types.size(); ++i) {
+      if (fn.arg_types[i]->srt_type == ResourceTableType::VERTEX_OUT && !fn.arg_const[i]) {
         str += " && defined(GPU_VERTEX_SHADER)";
         break;
       }
     }
     /* Make functions writing to fragment outputs limited to the fragment shader. */
-    for (int i = 0; i < fn->arg_types.size(); ++i) {
-      if (fn->arg_types[i]->srt_type == ResourceTableType::FRAGMENT_OUT && !fn->arg_const[i]) {
+    for (int i = 0; i < fn.arg_types.size(); ++i) {
+      if (fn.arg_types[i]->srt_type == ResourceTableType::FRAGMENT_OUT && !fn.arg_const[i]) {
         str += " && defined(GPU_FRAGMENT_SHADER)";
         break;
       }
     }
 
-    if (fn->is_entry_point()) {
-      str += " && defined(ENTRY_POINT_" + fn->identifier + ")";
-      switch (fn->entry_point_type) {
+    if (fn.is_entry_point()) {
+      str += " && defined(ENTRY_POINT_" + fn.identifier + ")";
+      switch (fn.entry_point_type) {
         case SymbolFunction::EntryPointType::FRAG:
           str += " && defined(GPU_FRAGMENT_SHADER)";
           break;
@@ -2140,7 +2140,7 @@ struct CodegenContext : NodeErrorHandler {
           break;
       }
     }
-    else if (string scope_str = condition(static_cast<const SymbolScope *>(fn));
+    else if (string scope_str = condition(static_cast<const SymbolScope &>(fn));
              !scope_str.empty())
     {
       str += " && " + scope_str;
@@ -2150,7 +2150,7 @@ struct CodegenContext : NodeErrorHandler {
   }
 
   void func_decl(FuncDecl decl,
-                 SymbolScope &scope,
+                 const SymbolScope &scope,
                  /* Resolved, templated function instance. */
                  SymbolFunction *inst_fn = nullptr)
   {
@@ -2171,7 +2171,7 @@ struct CodegenContext : NodeErrorHandler {
     }
 
     if (inst_fn->fn_type == SymbolFunction::MEMBER && decl.is_template()) {
-      if (SymbolClass *cls = inst_fn->parent_class(); cls) {
+      if (const SymbolClass *cls = inst_fn->parent_class(); cls) {
         /* Leave a breadcrumb for a mutation pass which will move the following forward declaration
          * all the way up at the class declaration. This is needed to allow other member functions
          * to call the templated function. */
@@ -2187,7 +2187,7 @@ struct CodegenContext : NodeErrorHandler {
       }
     }
 
-    string cond = condition(inst_fn);
+    string cond = condition(*inst_fn);
     if (!cond.empty()) {
       builder.ss << string("#if ") + cond + "\n";
     }
@@ -2281,8 +2281,8 @@ struct CodegenContext : NodeErrorHandler {
     /* Communicate the name of the return variable to the return statements. */
     if (auto it = fn->variables.find(SymbolFunction::inline_fn_ret_id); it != fn->variables.end())
     {
-      SymbolVariable *var = it->second.second;
-      var->identifier = ret_val;
+      SymbolVariable &var = *it->second.second;
+      var.identifier = ret_val;
       /* Create return variable if any. */
       builder.ss << fn->return_type->identifier << " " << ret_val << ";\n";
     }
@@ -2346,7 +2346,7 @@ struct CodegenContext : NodeErrorHandler {
         caller_fn->fn_type == SymbolFunction::MEMBER)
     {
       this_identifier = this_identifier_override(
-          caller_fn->parent_class(), fn->parent_class(), this_identifier);
+          caller_fn->parent_class(), *fn->parent_class(), this_identifier);
 
       if (auto it = fn->variables.find("this_"); it != fn->variables.end()) {
         SymbolVariable *var = it->second.second;
@@ -2377,7 +2377,7 @@ struct CodegenContext : NodeErrorHandler {
     return ret_val;
   }
 
-  void entry_point_arg_list_metadata(FuncDecl decl, SymbolFunction &fn)
+  void entry_point_arg_list_metadata(FuncDecl decl, const SymbolFunction &fn)
   {
     /* For now, just emit good old create info macros. */
     string create_info_decl;
@@ -2529,15 +2529,15 @@ struct CodegenContext : NodeErrorHandler {
 
     /* Check the symbol and not the declaration, out-of-class definitions are not marked static. */
     if (fn.fn_type == SymbolFunction::MEMBER) {
-      const SymbolClass *cls = fn.parent_class();
+      const SymbolClass &cls = *fn.parent_class();
 
       if (fn.is_const) {
         builder.ss << "const ";
       }
 
-      builder.ss << cls->identifier;
+      builder.ss << cls.identifier;
 
-      if (cls->size == 0 || cls->is_srt()) {
+      if (cls.size == 0 || cls.is_srt()) {
         /* WORKAROUND: Do not pass empty structure by reference otherwise we get a compilation
          * error on metal we cannot bind to a temporary when the caller is just calling a
          * constructor as the parameter. */
@@ -2580,7 +2580,7 @@ struct CodegenContext : NodeErrorHandler {
   {
     if (temp_decl.is_class()) {
       ClassDecl decl = temp_decl.decl();
-      auto &base_cls = scope.lookup_class_base(table, decl.identifier());
+      const auto &base_cls = scope.lookup_class_base(table, decl.identifier());
       /* Instantiation should have been checked already. */
       auto [temp_cls, full_id, _] = base_cls.template_data->lookup_inst(
           temp_decl.parameters(), scope, table);
@@ -2590,7 +2590,7 @@ struct CodegenContext : NodeErrorHandler {
     }
     else {
       FuncForwardDecl decl = temp_decl.decl();
-      auto &base_fn = scope.lookup_function_base(table, decl.identifier());
+      const auto &base_fn = scope.lookup_function_base(table, decl.identifier());
       /* Instantiation should have been checked already. */
       auto [temp_fn, full_id, _] = base_fn.template_data->lookup_inst(
           temp_decl.parameters(), scope, table);
@@ -2604,7 +2604,7 @@ struct CodegenContext : NodeErrorHandler {
   {
     if (temp_spec.is_class()) {
       ClassDecl decl = temp_spec.decl();
-      auto &base_cls = scope.lookup_class_base(table, decl.identifier());
+      const auto &base_cls = scope.lookup_class_base(table, decl.identifier());
       /* Instantiation should have been checked already. */
       auto [temp_cls, full_id, _] = base_cls.template_data->lookup_inst(
           temp_spec.parameters(), scope, table);
@@ -2613,7 +2613,7 @@ struct CodegenContext : NodeErrorHandler {
     }
     else {
       FuncDecl decl = temp_spec.decl();
-      auto &base_fn = scope.lookup_function_base(table, decl.identifier());
+      const auto &base_fn = scope.lookup_function_base(table, decl.identifier());
       /* Instantiation should have been checked already. */
       auto [temp_fn, full_id, _] = base_fn.template_data->lookup_inst(
           temp_spec.parameters(), scope, table);
@@ -2723,7 +2723,7 @@ struct CodegenContext : NodeErrorHandler {
       ast::Node front, back;
       const SymbolScope *scope;
 
-      string_view str()
+      string_view str() const
       {
         return front.p->substr(front.front(), back.back());
       }
@@ -2734,7 +2734,7 @@ struct CodegenContext : NodeErrorHandler {
     vector<pair<ast::Expr, const SymbolScope *>> neg_conditions;
 
    public:
-    void push_positive_condition(ast::Condition cond, SymbolScope *scope)
+    void push_positive_condition(ast::Condition cond, const SymbolScope *scope)
     {
       /* Note: Assumes If statements have only one LocalStmt. */
       pos_conditions.emplace_back(cond.child_first().child_first(), scope);
@@ -2744,7 +2744,7 @@ struct CodegenContext : NodeErrorHandler {
       pos_conditions.pop_back();
     }
 
-    void push_negative_condition(ast::Condition cond, SymbolScope *scope)
+    void push_negative_condition(ast::Condition cond, const SymbolScope *scope)
     {
       /* Note: Assumes If statements have only one LocalStmt. */
       neg_conditions.emplace_back(cond.child_first().child_first(), scope);
@@ -2758,7 +2758,7 @@ struct CodegenContext : NodeErrorHandler {
      * conditions in the stack. */
     vector<SubCondition> check_condition(const CodegenContext &ctx,
                                          ast::Expr expr,
-                                         const SymbolScope &expr_scope)
+                                         const SymbolScope &expr_scope) const
     {
       /* Note that an exact implementation would require a SAT Solver since this is a NP-complete
        * problem (see https://en.wikipedia.org/wiki/Boolean_satisfiability_problem)
@@ -2783,9 +2783,9 @@ struct CodegenContext : NodeErrorHandler {
     }
 
    private:
-    vector<SubCondition> split_expr(ast::Expr &expr_split,
+    vector<SubCondition> split_expr(const ast::Expr &expr_split,
                                     const SymbolScope *scope,
-                                    const TokenType split_token)
+                                    const TokenType split_token) const
     {
       vector<SubCondition> split;
 
@@ -2810,7 +2810,7 @@ struct CodegenContext : NodeErrorHandler {
     void remove_included_expr(const CodegenContext &ctx,
                               vector<SubCondition> &expr_split,
                               const vector<SubCondition> &cond_split,
-                              bool negative_cond)
+                              bool negative_cond) const
     {
       std::erase_if(expr_split, [&](const SubCondition &expr) {
         return std::ranges::any_of(cond_split, [&](const SubCondition &cond) {
@@ -2831,7 +2831,7 @@ struct CodegenContext : NodeErrorHandler {
     bool check_expression_inclusion(const CodegenContext &ctx,
                                     SubCondition expr,
                                     SubCondition cond,
-                                    bool negative_cond)
+                                    bool negative_cond) const
     {
       /* Check if both expressions are equivalent. */
       ast::Node node_expr = expr.front;
@@ -2983,7 +2983,10 @@ struct CodegenContext : NodeErrorHandler {
     }
   }
 
-  void condition(Condition cond, SymbolScope &scope, bool is_for_loop, bool do_implicit_conversion)
+  void condition(Condition cond,
+                 const SymbolScope &scope,
+                 bool is_for_loop,
+                 bool do_implicit_conversion)
   {
     match_if('(');
     for (Node child : cond.children_range()) {
@@ -3027,7 +3030,7 @@ struct CodegenContext : NodeErrorHandler {
   }
 
   /* Return true if declaration was issued. */
-  bool var_decl(VarDecl decl, SymbolScope &scope, bool jump = true, bool skip_value = false)
+  bool var_decl(VarDecl decl, const SymbolScope &scope, bool jump = true, bool skip_value = false)
   {
     auto attr = resource_type_from_attributes(decl.attributes()).unwrap(this);
 
@@ -3166,7 +3169,7 @@ struct CodegenContext : NodeErrorHandler {
     IdQualified id = decl.identifier();
     ArrayDecl array = decl.array();
 
-    SymbolVariable *var = id.is_valid() ? &scope.lookup_variable(table, id) : nullptr;
+    const SymbolVariable *var = id.is_valid() ? &scope.lookup_variable(table, id) : nullptr;
 
     if (var == nullptr || var->is_error) {
       error(id, Diag::UnknownVariable, string(id.str()));
@@ -3212,7 +3215,7 @@ struct CodegenContext : NodeErrorHandler {
       skip_node(decl.initial_value());
     }
     else if (decl.initial_value().is_valid()) {
-      assignment(decl.initial_value(), scope, var);
+      assignment(decl.initial_value(), scope, *var);
     }
     else if (decl.initializer_list().is_valid()) {
       builder.ss
@@ -3263,7 +3266,7 @@ struct CodegenContext : NodeErrorHandler {
     return value;
   }
 
-  void assignment(AssignStmt stmt, const SymbolScope &scope, const SymbolVariable *var)
+  void assignment(AssignStmt stmt, const SymbolScope &scope, const SymbolVariable &var)
   {
     if (auto [fn, call] = get_inlined_function(stmt.expr(), scope); fn) {
       /* Check if this part of a declarator sequence before inlining. */
@@ -3275,8 +3278,8 @@ struct CodegenContext : NodeErrorHandler {
         builder.ss << ";";
         string val = inline_function(fn, call, scope);
         /* Resume. */
-        jump_to(var->loc.tok);
-        builder.ss << var->identifier << " = " << val;
+        jump_to(var.loc.tok);
+        builder.ss << var.identifier << " = " << val;
         builder.curr = stmt.back().next();
         return;
       }
@@ -3284,7 +3287,7 @@ struct CodegenContext : NodeErrorHandler {
 
     match_if('=');
     builder.ss << init_expression_or_initializer_list(
-                      stmt.child_first(), scope, var->is_ptr, var->type, var->array_dimensions)
+                      stmt.child_first(), scope, var.is_ptr, var.type, var.array_dimensions)
                       .str;
     builder.curr = stmt.back().next();
   }
@@ -3359,7 +3362,7 @@ struct CodegenContext : NodeErrorHandler {
       }
       /* Iterate over the list of members, zero initializing the omitted members, until we find
        * the given initializer. If member is out of order or not existing, raise an error. */
-      for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+      for (const SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
         if (designated.is_valid() && var->identifier == designated.identifier().str()) {
           AssignStmt stmt = designated.assign();
           content +=
@@ -3380,7 +3383,7 @@ struct CodegenContext : NodeErrorHandler {
       }
 
       if (designated.is_valid()) {
-        if (auto *var = cls.lookup_variable(string(designated.identifier().str()));
+        if (const auto *var = cls.lookup_variable(string(designated.identifier().str()));
             var && !var->is_error)
         {
           error(designated, Diag::FieldDesignatorOutOfOrder, designated.identifier().str());
@@ -3396,7 +3399,7 @@ struct CodegenContext : NodeErrorHandler {
     else if (array_dim == 0 && !is_empty && !cls.is_builtin()) {
       Node child(list.child_first());
       /* Iterate over the list of members, default initializing the omitted members. */
-      for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+      for (const SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
         if (child.is_valid()) {
           content +=
               init_expression_or_initializer_list(child.child_last(), scope, false, var->type).str;
@@ -3439,7 +3442,7 @@ struct CodegenContext : NodeErrorHandler {
     return {open + content + close, cls};
   }
 
-  string_view opt_str(Token tok, TokenType type)
+  string_view opt_str(Token tok, TokenType type) const
   {
     return tok == type ? tok.str_with_whitespace() : string_view();
   }
@@ -3518,9 +3521,9 @@ struct CodegenContext : NodeErrorHandler {
    *
    * \{ */
 
-  void parse_class_metadata(SymbolClass &cls, LocalScope body)
+  void parse_class_metadata(const SymbolClass &cls, LocalScope body)
   {
-    string &cls_id = cls.identifier;
+    const string &cls_id = cls.identifier;
     metadata::ResourceTable srt;
     metadata::VertexInputs vertex_in;
     metadata::StageInterface vertex_out;
@@ -3632,7 +3635,7 @@ struct CodegenContext : NodeErrorHandler {
     };
   }
 
-  string parse_image_format(SymbolClass &cls, Expr expr)
+  string parse_image_format(const SymbolClass &cls, Expr expr)
   {
     Node node = expr.child_first();
     if (LocalVar var = node; var.is_valid()) {
@@ -3652,7 +3655,7 @@ struct CodegenContext : NodeErrorHandler {
     return "0";
   }
 
-  string parse_frequency(Expr frequency)
+  string parse_frequency(Expr frequency) const
   {
     return frequency.is_valid() ? string(frequency.str()) : string("PASS");
   }
@@ -3689,7 +3692,7 @@ struct CodegenContext : NodeErrorHandler {
   metadata::ParsedResource parse_resource(AttrList attributes,
                                           const SymbolVariable &var,
                                           ArrayDecl array,
-                                          SymbolClass &cls)
+                                          const SymbolClass &cls)
   {
     const string &type = var.type.identifier;
     const string &name = var.identifier;
@@ -3810,11 +3813,10 @@ struct CodegenContext : NodeErrorHandler {
         return var;
       }
       for (auto [_, val] : cls->variables) {
-        const SymbolVariable *srt = val.second;
-        if (srt->type.is_srt()) {
+        const SymbolVariable &srt = *val.second;
+        if (srt.type.is_srt()) {
           /* Recursive. */
-          if (const SymbolVariable &var = lookup_condition_constant(srt->type, node);
-              !var.is_error)
+          if (const SymbolVariable &var = lookup_condition_constant(srt.type, node); !var.is_error)
           {
             return var;
           }

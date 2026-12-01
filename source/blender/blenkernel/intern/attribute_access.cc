@@ -572,15 +572,15 @@ GAttributeWriter MutableAttributeAccessor::ensure_for_write(const StringRef name
     GAttributeReader data_on_domain_reader = this->lookup(name, domain, data_type);
     if (data_on_domain_reader) {
       GVArray data_on_domain = *data_on_domain_reader;
-      auto *converted_data = new ImplicitSharedValue<GArray<>>(
+      auto &converted_data = *new ImplicitSharedValue<GArray<>>(
           data_on_domain.type(), data_on_domain.size(), NoInitialization());
-      data_on_domain.materialize_to_uninitialized(converted_data->data.data());
+      data_on_domain.materialize_to_uninitialized(converted_data.data.data());
       const bool added = this->add_override(
           name,
           domain,
           data_type,
-          AttributeInitShared(converted_data->data.data(), *converted_data));
-      converted_data->remove_user_and_delete_if_last();
+          AttributeInitShared(converted_data.data.data(), converted_data));
+      converted_data.remove_user_and_delete_if_last();
       if (added) {
         return this->lookup_for_write(name);
       }
@@ -1022,14 +1022,14 @@ void transform_custom_normal_attribute(const float4x4 &transform,
   }
   else {
     /* It's a bit faster to combine transforming and copying the attribute if it's shared. */
-    auto *new_data = new ImplicitSharedValue<Array<float3>>(normals.varray.size());
+    auto &new_data = *new ImplicitSharedValue<Array<float3>>(normals.varray.size());
     math::transform_normals(
-        VArraySpan(normals.varray.typed<float3>()), float3x3(transform), new_data->data);
+        VArraySpan(normals.varray.typed<float3>()), float3x3(transform), new_data.data);
     const AttrDomain domain = normals.domain;
     attributes.remove("custom_normal");
     attributes.add<float3>(
-        "custom_normal", domain, AttributeInitShared(new_data->data.data(), *new_data));
-    new_data->remove_user_and_delete_if_last();
+        "custom_normal", domain, AttributeInitShared(new_data.data.data(), new_data));
+    new_data.remove_user_and_delete_if_last();
   }
 }
 

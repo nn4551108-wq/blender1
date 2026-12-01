@@ -79,21 +79,21 @@ enum {
  * Use this to avoid resizing buckets if the size is known or can be closely approximated.
  * \return An empty GHash.
  */
-GHash *BLI_ghash_new_ex(GHashHashFP hashfp,
+GHash &BLI_ghash_new_ex(GHashHashFP hashfp,
                         GHashCmpFP cmpfp,
                         const char *info,
                         unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 /**
  * Wraps #BLI_ghash_new_ex with zero entries reserved.
  */
-GHash *BLI_ghash_new(GHashHashFP hashfp,
+GHash &BLI_ghash_new(GHashHashFP hashfp,
                      GHashCmpFP cmpfp,
                      const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 /**
  * Copy given GHash. Keys and values are also copied if relevant callback is provided,
  * else pointers remain the same.
  */
-GHash *BLI_ghash_copy(const GHash *gh,
+GHash &BLI_ghash_copy(const GHash &gh,
                       GHashKeyCopyFP keycopyfp,
                       GHashValCopyFP valcopyfp) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 /**
@@ -103,11 +103,11 @@ GHash *BLI_ghash_copy(const GHash *gh,
  * \param keyfreefp: Optional callback to free the key.
  * \param valfreefp: Optional callback to free the value.
  */
-void BLI_ghash_free(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
+void BLI_ghash_free(GHash &gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
 /**
  * Reserve given amount of entries (resize \a gh accordingly if needed).
  */
-void BLI_ghash_reserve(GHash *gh, unsigned int nentries_reserve);
+void BLI_ghash_reserve(GHash &gh, unsigned int nentries_reserve);
 /**
  * Insert a key/value pair into the \a gh.
  *
@@ -115,7 +115,7 @@ void BLI_ghash_reserve(GHash *gh, unsigned int nentries_reserve);
  * the caller is expected to ensure elements are unique unless
  * GHASH_FLAG_ALLOW_DUPES flag is set.
  */
-void BLI_ghash_insert(GHash *gh, void *key, void *val);
+void BLI_ghash_insert(GHash &gh, void *key, void *val);
 /**
  * Inserts a new value to a key that may already be in ghash.
  *
@@ -124,7 +124,7 @@ void BLI_ghash_insert(GHash *gh, void *key, void *val);
  * \returns true if a new key has been added.
  */
 bool BLI_ghash_reinsert(
-    GHash *gh, void *key, void *val, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
+    GHash &gh, void *key, void *val, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
 /**
  * Replaces the key of an item in the \a gh.
  *
@@ -132,7 +132,7 @@ bool BLI_ghash_reinsert(
  *
  * \returns The previous key or NULL if not found, the caller may free if it's needed.
  */
-void *BLI_ghash_replace_key(GHash *gh, void *key);
+void *BLI_ghash_replace_key(const GHash &gh, void *key);
 /**
  * Lookup the value of \a key in \a gh.
  *
@@ -142,11 +142,11 @@ void *BLI_ghash_replace_key(GHash *gh, void *key);
  * \note When NULL is a valid value, use #BLI_ghash_lookup_p to differentiate a missing key
  * from a key with a NULL value. (Avoids calling #BLI_ghash_haskey before #BLI_ghash_lookup)
  */
-void *BLI_ghash_lookup(const GHash *gh, const void *key) ATTR_WARN_UNUSED_RESULT;
+void *BLI_ghash_lookup(const GHash &gh, const void *key) ATTR_WARN_UNUSED_RESULT;
 /**
  * A version of #BLI_ghash_lookup which accepts a fallback argument.
  */
-void *BLI_ghash_lookup_default(const GHash *gh,
+void *BLI_ghash_lookup_default(const GHash &gh,
                                const void *key,
                                void *val_default) ATTR_WARN_UNUSED_RESULT;
 /**
@@ -159,7 +159,7 @@ void *BLI_ghash_lookup_default(const GHash *gh,
  * - A NULL return always means that \a key isn't in \a gh.
  * - The value can be modified in-place without further function calls (faster).
  */
-void **BLI_ghash_lookup_p(GHash *gh, const void *key) ATTR_WARN_UNUSED_RESULT;
+void **BLI_ghash_lookup_p(GHash &gh, const void *key) ATTR_WARN_UNUSED_RESULT;
 /**
  * Ensure \a key is exists in \a gh.
  *
@@ -174,14 +174,14 @@ void **BLI_ghash_lookup_p(GHash *gh, const void *key) ATTR_WARN_UNUSED_RESULT;
  * \returns true when the value didn't need to be added.
  * (when false, the caller _must_ initialize the value).
  */
-bool BLI_ghash_ensure_p(GHash *gh, void *key, void ***r_val) ATTR_WARN_UNUSED_RESULT;
+bool BLI_ghash_ensure_p(GHash &gh, void *key, void ***r_val) ATTR_WARN_UNUSED_RESULT;
 /**
  * A version of #BLI_ghash_ensure_p that allows caller to re-assign the key.
  * Typically used when the key is to be duplicated.
  *
  * \warning Caller _must_ write to \a r_key when returning false.
  */
-bool BLI_ghash_ensure_p_ex(GHash *gh, const void *key, void ***r_key, void ***r_val)
+bool BLI_ghash_ensure_p_ex(GHash &gh, const void *key, void ***r_key, void ***r_val)
     ATTR_WARN_UNUSED_RESULT;
 /**
  * Remove \a key from \a gh, or return false if the key wasn't found.
@@ -191,14 +191,14 @@ bool BLI_ghash_ensure_p_ex(GHash *gh, const void *key, void ***r_key, void ***r_
  * \param valfreefp: Optional callback to free the value.
  * \return true if \a key was removed from \a gh.
  */
-bool BLI_ghash_remove(GHash *gh,
+bool BLI_ghash_remove(GHash &gh,
                       const void *key,
                       GHashKeyFreeFP keyfreefp,
                       GHashValFreeFP valfreefp);
 /**
  * Wraps #BLI_ghash_clear_ex with zero entries reserved.
  */
-void BLI_ghash_clear(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
+void BLI_ghash_clear(GHash &gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp);
 /**
  * Reset \a gh clearing all entries.
  *
@@ -206,7 +206,7 @@ void BLI_ghash_clear(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfree
  * \param valfreefp: Optional callback to free the value.
  * \param nentries_reserve: Optionally reserve the number of members that the hash will hold.
  */
-void BLI_ghash_clear_ex(GHash *gh,
+void BLI_ghash_clear_ex(GHash &gh,
                         GHashKeyFreeFP keyfreefp,
                         GHashValFreeFP valfreefp,
                         unsigned int nentries_reserve);
@@ -217,13 +217,13 @@ void BLI_ghash_clear_ex(GHash *gh,
  * \param keyfreefp: Optional callback to free the key.
  * \return the value of \a key int \a gh or NULL.
  */
-void *BLI_ghash_popkey(GHash *gh,
+void *BLI_ghash_popkey(GHash &gh,
                        const void *key,
                        GHashKeyFreeFP keyfreefp) ATTR_WARN_UNUSED_RESULT;
 /**
  * \return true if the \a key is in \a gh.
  */
-bool BLI_ghash_haskey(const GHash *gh, const void *key) ATTR_WARN_UNUSED_RESULT;
+bool BLI_ghash_haskey(const GHash &gh, const void *key) ATTR_WARN_UNUSED_RESULT;
 /**
  * Remove a random entry from \a gh, returning true
  * if a key/value pair could be removed, false otherwise.
@@ -238,15 +238,15 @@ bool BLI_ghash_pop(GHash *gh, GHashIterState *state, void **r_key, void **r_val)
 /**
  * \return size of the GHash.
  */
-unsigned int BLI_ghash_len(const GHash *gh) ATTR_WARN_UNUSED_RESULT;
+unsigned int BLI_ghash_len(const GHash &gh) ATTR_WARN_UNUSED_RESULT;
 /**
  * Sets a GHash flag.
  */
-void BLI_ghash_flag_set(GHash *gh, unsigned int flag);
+void BLI_ghash_flag_set(GHash &gh, unsigned int flag);
 /**
  * Clear a GHash flag.
  */
-void BLI_ghash_flag_clear(GHash *gh, unsigned int flag);
+void BLI_ghash_flag_clear(GHash &gh, unsigned int flag);
 
 /** \} */
 
@@ -262,7 +262,7 @@ void BLI_ghash_flag_clear(GHash *gh, unsigned int flag);
  * \param gh: The GHash to iterate over.
  * \return Pointer to a new iterator.
  */
-GHashIterator *BLI_ghashIterator_new(GHash *gh) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GHashIterator &BLI_ghashIterator_new(GHash &gh) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 
 /**
  * Init an already allocated GHashIterator. The hash table must not
@@ -272,13 +272,13 @@ GHashIterator *BLI_ghashIterator_new(GHash *gh) ATTR_MALLOC ATTR_WARN_UNUSED_RES
  * \param ghi: The GHashIterator to initialize.
  * \param gh: The GHash to iterate over.
  */
-void BLI_ghashIterator_init(GHashIterator *ghi, GHash *gh);
+void BLI_ghashIterator_init(GHashIterator *ghi, GHash &gh);
 /**
  * Free a GHashIterator.
  *
  * \param ghi: The iterator to free.
  */
-void BLI_ghashIterator_free(GHashIterator *ghi);
+void BLI_ghashIterator_free(const GHashIterator *ghi);
 /**
  * Steps the iterator to the next index.
  *
@@ -286,25 +286,25 @@ void BLI_ghashIterator_free(GHashIterator *ghi);
  */
 void BLI_ghashIterator_step(GHashIterator *ghi);
 
-BLI_INLINE void *BLI_ghashIterator_getKey(GHashIterator *ghi) ATTR_WARN_UNUSED_RESULT;
-BLI_INLINE void *BLI_ghashIterator_getValue(GHashIterator *ghi) ATTR_WARN_UNUSED_RESULT;
-BLI_INLINE void **BLI_ghashIterator_getValue_p(GHashIterator *ghi) ATTR_WARN_UNUSED_RESULT;
+BLI_INLINE void *BLI_ghashIterator_getKey(GHashIterator &ghi) ATTR_WARN_UNUSED_RESULT;
+BLI_INLINE void *BLI_ghashIterator_getValue(GHashIterator &ghi) ATTR_WARN_UNUSED_RESULT;
+BLI_INLINE void **BLI_ghashIterator_getValue_p(GHashIterator &ghi) ATTR_WARN_UNUSED_RESULT;
 BLI_INLINE bool BLI_ghashIterator_done(const GHashIterator *ghi) ATTR_WARN_UNUSED_RESULT;
 
 struct _gh_Entry {
   void *next, *key, *val;
 };
-BLI_INLINE void *BLI_ghashIterator_getKey(GHashIterator *ghi)
+BLI_INLINE void *BLI_ghashIterator_getKey(GHashIterator &ghi)
 {
-  return (reinterpret_cast<struct _gh_Entry *>(ghi->curEntry))->key;
+  return (reinterpret_cast<struct _gh_Entry *>(ghi.curEntry))->key;
 }
-BLI_INLINE void *BLI_ghashIterator_getValue(GHashIterator *ghi)
+BLI_INLINE void *BLI_ghashIterator_getValue(GHashIterator &ghi)
 {
-  return (reinterpret_cast<struct _gh_Entry *>(ghi->curEntry))->val;
+  return (reinterpret_cast<struct _gh_Entry *>(ghi.curEntry))->val;
 }
-BLI_INLINE void **BLI_ghashIterator_getValue_p(GHashIterator *ghi)
+BLI_INLINE void **BLI_ghashIterator_getValue_p(GHashIterator &ghi)
 {
-  return &(reinterpret_cast<struct _gh_Entry *>(ghi->curEntry))->val;
+  return &(reinterpret_cast<struct _gh_Entry *>(ghi.curEntry))->val;
 }
 BLI_INLINE bool BLI_ghashIterator_done(const GHashIterator *ghi)
 {
@@ -353,17 +353,17 @@ typedef GHashIterState GSetIterState;
  * Use ghash API to give 'set' functionality
  * \{ */
 
-GSet *BLI_gset_new_ex(GSetHashFP hashfp,
+GSet &BLI_gset_new_ex(GSetHashFP hashfp,
                       GSetCmpFP cmpfp,
                       const char *info,
                       unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_new(GSetHashFP hashfp,
+GSet &BLI_gset_new(GSetHashFP hashfp,
                    GSetCmpFP cmpfp,
                    const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 /**
  * Copy given GSet. Keys are also copied if callback is provided, else pointers remain the same.
  */
-GSet *BLI_gset_copy(const GSet *gs, GSetKeyCopyFP keycopyfp) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GSet &BLI_gset_copy(const GSet *gs, GSetKeyCopyFP keycopyfp) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 unsigned int BLI_gset_len(const GSet *gs) ATTR_WARN_UNUSED_RESULT;
 void BLI_gset_flag_set(GSet *gs, unsigned int flag);
 void BLI_gset_flag_clear(GSet *gs, unsigned int flag);
@@ -443,21 +443,21 @@ struct GSetIterator {
       ;
 };
 
-BLI_INLINE GSetIterator *BLI_gsetIterator_new(GSet *gs)
+BLI_INLINE GSetIterator &BLI_gsetIterator_new(GSet *gs)
 {
-  return reinterpret_cast<GSetIterator *>(BLI_ghashIterator_new(reinterpret_cast<GHash *>(gs)));
+  return reinterpret_cast<GSetIterator &>(BLI_ghashIterator_new(*reinterpret_cast<GHash *>(gs)));
 }
 BLI_INLINE void BLI_gsetIterator_init(GSetIterator *gsi, GSet *gs)
 {
-  BLI_ghashIterator_init(reinterpret_cast<GHashIterator *>(gsi), reinterpret_cast<GHash *>(gs));
+  BLI_ghashIterator_init(reinterpret_cast<GHashIterator *>(gsi), *reinterpret_cast<GHash *>(gs));
 }
 BLI_INLINE void BLI_gsetIterator_free(GSetIterator *gsi)
 {
   BLI_ghashIterator_free(reinterpret_cast<GHashIterator *>(gsi));
 }
-BLI_INLINE void *BLI_gsetIterator_getKey(GSetIterator *gsi)
+BLI_INLINE void *BLI_gsetIterator_getKey(GSetIterator &gsi)
 {
-  return BLI_ghashIterator_getKey(reinterpret_cast<GHashIterator *>(gsi));
+  return BLI_ghashIterator_getKey(reinterpret_cast<GHashIterator &>(gsi));
 }
 BLI_INLINE void BLI_gsetIterator_step(GSetIterator *gsi)
 {
@@ -488,7 +488,7 @@ BLI_INLINE bool BLI_gsetIterator_done(const GSetIterator *gsi)
 /**
  * \return number of buckets in the GHash.
  */
-int BLI_ghash_buckets_len(const GHash *gh);
+int BLI_ghash_buckets_len(const GHash &gh);
 int BLI_gset_buckets_len(const GSet *gs);
 
 /**
@@ -498,7 +498,7 @@ int BLI_gset_buckets_len(const GSet *gs);
  *
  * Smaller is better!
  */
-double BLI_ghash_calc_quality_ex(const GHash *gh,
+double BLI_ghash_calc_quality_ex(const GHash &gh,
                                  double *r_load,
                                  double *r_variance,
                                  double *r_prop_empty_buckets,
@@ -510,7 +510,7 @@ double BLI_gset_calc_quality_ex(const GSet *gs,
                                 double *r_prop_empty_buckets,
                                 double *r_prop_overloaded_buckets,
                                 int *r_biggest_bucket);
-double BLI_ghash_calc_quality(const GHash *gh);
+double BLI_ghash_calc_quality(const GHash &gh);
 double BLI_gset_calc_quality(const GSet *gs);
 #endif /* GHASH_INTERNAL_API */
 
@@ -605,40 +605,40 @@ struct GHashPair {
   const void *second;
 };
 
-GHashPair *BLI_ghashutil_pairalloc(const void *first, const void *second);
+GHashPair &BLI_ghashutil_pairalloc(const void *first, const void *second);
 unsigned int BLI_ghashutil_pairhash(const void *ptr);
 bool BLI_ghashutil_paircmp(const void *a, const void *b);
-void BLI_ghashutil_pairfree(void *ptr);
+void BLI_ghashutil_pairfree(const void *ptr);
 
 /**
  * Wrapper GHash Creation Functions
  */
 
-GHash *BLI_ghash_ptr_new_ex(const char *info,
+GHash &BLI_ghash_ptr_new_ex(const char *info,
                             unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_ptr_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_str_new_ex(const char *info,
+GHash &BLI_ghash_ptr_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GHash &BLI_ghash_str_new_ex(const char *info,
                             unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_str_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_int_new_ex(const char *info,
+GHash &BLI_ghash_str_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GHash &BLI_ghash_int_new_ex(const char *info,
                             unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_int_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_pair_new_ex(const char *info,
+GHash &BLI_ghash_int_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GHash &BLI_ghash_pair_new_ex(const char *info,
                              unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GHash *BLI_ghash_pair_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GHash &BLI_ghash_pair_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 
-GSet *BLI_gset_ptr_new_ex(const char *info,
+GSet &BLI_gset_ptr_new_ex(const char *info,
                           unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_ptr_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_str_new_ex(const char *info,
+GSet &BLI_gset_ptr_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GSet &BLI_gset_str_new_ex(const char *info,
                           unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_str_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_pair_new_ex(const char *info,
+GSet &BLI_gset_str_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GSet &BLI_gset_pair_new_ex(const char *info,
                            unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_pair_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_int_new_ex(const char *info,
+GSet &BLI_gset_pair_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GSet &BLI_gset_int_new_ex(const char *info,
                           unsigned int nentries_reserve) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
-GSet *BLI_gset_int_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+GSet &BLI_gset_int_new(const char *info) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 
 /** \} */
 

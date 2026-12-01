@@ -49,7 +49,7 @@ class AtomicDisjointSet {
    * Join the sets containing elements x and y. Nothing happens when they were in the same set
    * before.
    */
-  void join(int x, int y)
+  void join(int x, int y) const
   {
     while (true) {
       x = this->find_root(x);

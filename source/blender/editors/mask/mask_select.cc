@@ -37,10 +37,10 @@ namespace blender {
 /** \name Public Mask Selection API
  * \{ */
 
-bool ED_mask_spline_select_check(const MaskSpline *spline)
+bool ED_mask_spline_select_check(const MaskSpline &spline)
 {
-  for (int i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &spline->points[i];
+  for (int i = 0; i < spline.tot_point; i++) {
+    const MaskSplinePoint &point = spline.points[i];
 
     if (BKE_mask_point_selected(point)) {
       return true;
@@ -50,14 +50,14 @@ bool ED_mask_spline_select_check(const MaskSpline *spline)
   return false;
 }
 
-bool ED_mask_layer_select_check(const MaskLayer *mask_layer)
+bool ED_mask_layer_select_check(const MaskLayer &mask_layer)
 {
-  if (mask_layer->visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
+  if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
     return false;
   }
 
-  for (const MaskSpline &spline : mask_layer->splines) {
-    if (ED_mask_spline_select_check(&spline)) {
+  for (const MaskSpline &spline : mask_layer.splines) {
+    if (ED_mask_spline_select_check(spline)) {
       return true;
     }
   }
@@ -65,10 +65,10 @@ bool ED_mask_layer_select_check(const MaskLayer *mask_layer)
   return false;
 }
 
-bool ED_mask_select_check(const Mask *mask)
+bool ED_mask_select_check(const Mask &mask)
 {
-  for (const MaskLayer &mask_layer : mask->masklayers) {
-    if (ED_mask_layer_select_check(&mask_layer)) {
+  for (const MaskLayer &mask_layer : mask.masklayers) {
+    if (ED_mask_layer_select_check(mask_layer)) {
       return true;
     }
   }
@@ -76,36 +76,36 @@ bool ED_mask_select_check(const Mask *mask)
   return false;
 }
 
-void ED_mask_spline_select_set(MaskSpline *spline, const bool do_select)
+void ED_mask_spline_select_set(MaskSpline &spline, const bool do_select)
 {
   if (do_select) {
-    spline->flag |= MASK_SPLINE_SELECT;
+    spline.flag |= MASK_SPLINE_SELECT;
   }
   else {
-    spline->flag &= ~MASK_SPLINE_SELECT;
+    spline.flag &= ~MASK_SPLINE_SELECT;
   }
 
-  for (int i = 0; i < spline->tot_point; i++) {
-    MaskSplinePoint *point = &spline->points[i];
+  for (int i = 0; i < spline.tot_point; i++) {
+    MaskSplinePoint &point = spline.points[i];
 
     BKE_mask_point_select_set(point, do_select);
   }
 }
 
-void ED_mask_layer_select_set(MaskLayer *mask_layer, const bool do_select)
+void ED_mask_layer_select_set(MaskLayer &mask_layer, const bool do_select)
 {
-  if (mask_layer->visibility_flag & MASK_HIDE_SELECT) {
+  if (mask_layer.visibility_flag & MASK_HIDE_SELECT) {
     if (do_select == true) {
       return;
     }
   }
 
-  for (MaskSpline &spline : mask_layer->splines) {
-    ED_mask_spline_select_set(&spline, do_select);
+  for (MaskSpline &spline : mask_layer.splines) {
+    ED_mask_spline_select_set(spline, do_select);
   }
 }
 
-void ED_mask_select_toggle_all(Mask *mask, int action)
+void ED_mask_select_toggle_all(Mask &mask, int action)
 {
   if (action == SEL_TOGGLE) {
     if (ED_mask_select_check(mask)) {
@@ -116,7 +116,7 @@ void ED_mask_select_toggle_all(Mask *mask, int action)
     }
   }
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
 
     if (mask_layer.visibility_flag & MASK_HIDE_VIEW) {
       continue;
@@ -131,20 +131,20 @@ void ED_mask_select_toggle_all(Mask *mask, int action)
       }
       for (MaskSpline &spline : mask_layer.splines) {
         for (int i = 0; i < spline.tot_point; i++) {
-          MaskSplinePoint *point = &spline.points[i];
+          MaskSplinePoint &point = spline.points[i];
           BKE_mask_point_select_set(point, !BKE_mask_point_selected(point));
         }
       }
     }
     else {
-      ED_mask_layer_select_set(&mask_layer, (action == SEL_SELECT) ? true : false);
+      ED_mask_layer_select_set(mask_layer, (action == SEL_SELECT) ? true : false);
     }
   }
 }
 
-void ED_mask_select_flush_all(Mask *mask)
+void ED_mask_select_flush_all(Mask &mask)
 {
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     for (MaskSpline &spline : mask_layer.splines) {
       spline.flag &= ~MASK_SPLINE_SELECT;
 
@@ -155,7 +155,7 @@ void ED_mask_select_flush_all(Mask *mask)
       }
 
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *cur_point = &spline.points[i];
+        const MaskSplinePoint &cur_point = spline.points[i];
 
         if (BKE_mask_point_selected(cur_point)) {
           spline.flag |= MASK_SPLINE_SELECT;
@@ -163,8 +163,8 @@ void ED_mask_select_flush_all(Mask *mask)
         else {
           int j;
 
-          for (j = 0; j < cur_point->tot_uw; j++) {
-            if (cur_point->uw[j].flag & SELECT) {
+          for (j = 0; j < cur_point.tot_uw; j++) {
+            if (cur_point.uw[j].flag & SELECT) {
               spline.flag |= MASK_SPLINE_SELECT;
               break;
             }
@@ -179,10 +179,10 @@ void ED_mask_deselect_all(const bContext *C)
 {
   Mask *mask = CTX_data_edit_mask(C);
   if (mask) {
-    ED_mask_select_toggle_all(mask, SEL_DESELECT);
-    ED_mask_select_flush_all(mask);
+    ED_mask_select_toggle_all(*mask, SEL_DESELECT);
+    ED_mask_select_flush_all(*mask);
     DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, mask);
   }
 }
 
@@ -194,19 +194,19 @@ void ED_mask_deselect_all(const bContext *C)
 
 static wmOperatorStatus select_all_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   int action = RNA_enum_get(op->ptr, "action");
 
   MaskViewLockState lock_state;
-  ED_mask_view_lock_state_store(C, &lock_state);
+  ED_mask_view_lock_state_store(*C, lock_state);
 
   ED_mask_select_toggle_all(mask, action);
   ED_mask_select_flush_all(mask);
 
-  DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+  DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
 
-  ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+  ED_mask_view_lock_state_restore_no_jump(*C, lock_state);
 
   return OPERATOR_FINISHED;
 }
@@ -226,7 +226,7 @@ void MASK_OT_select_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -237,7 +237,7 @@ void MASK_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   MaskLayer *mask_layer;
   MaskSpline *spline;
   MaskSplinePoint *point = nullptr;
@@ -250,12 +250,12 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
   const float threshold = 19;
 
   MaskViewLockState lock_state;
-  ED_mask_view_lock_state_store(C, &lock_state);
+  ED_mask_view_lock_state_store(*C, lock_state);
 
   RNA_float_get_array(op->ptr, "location", co);
 
   point = ED_mask_point_find_nearest(
-      C, mask, co, threshold, &mask_layer, &spline, &which_handle, nullptr);
+      *C, mask, co, threshold, &mask_layer, &spline, &which_handle, nullptr);
 
   if (extend == false && deselect == false && toggle == false) {
     ED_mask_select_toggle_all(mask, SEL_DESELECT);
@@ -289,20 +289,20 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
         mask_layer->act_spline = spline;
         mask_layer->act_point = point;
 
-        BKE_mask_point_select_set(point, true);
+        BKE_mask_point_select_set(*point, true);
       }
       else if (deselect) {
-        BKE_mask_point_select_set(point, false);
+        BKE_mask_point_select_set(*point, false);
       }
       else {
         mask_layer->act_spline = spline;
         mask_layer->act_point = point;
 
-        if (!BKE_mask_point_selected(point)) {
-          BKE_mask_point_select_set(point, true);
+        if (!BKE_mask_point_selected(*point)) {
+          BKE_mask_point_select_set(*point, true);
         }
         else if (toggle) {
-          BKE_mask_point_select_set(point, false);
+          BKE_mask_point_select_set(*point, false);
         }
       }
     }
@@ -312,10 +312,10 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 
     ED_mask_select_flush_all(mask);
 
-    DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
 
-    ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+    ED_mask_view_lock_state_restore_no_jump(*C, lock_state);
 
     return OPERATOR_PASS_THROUGH | OPERATOR_FINISHED;
   }
@@ -323,7 +323,7 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
   MaskSplinePointUW *uw;
 
   if (ED_mask_feather_find_nearest(
-          C, mask, co, threshold, &mask_layer, &spline, &point, &uw, nullptr))
+          *C, mask, co, threshold, &mask_layer, &spline, &point, &uw, nullptr))
   {
 
     if (extend) {
@@ -355,16 +355,16 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 
     ED_mask_select_flush_all(mask);
 
-    DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
 
-    ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+    ED_mask_view_lock_state_restore_no_jump(*C, lock_state);
 
     return OPERATOR_PASS_THROUGH | OPERATOR_FINISHED;
   }
   if (deselect_all) {
     ED_mask_deselect_all(C);
-    ED_mask_view_lock_state_restore_no_jump(C, &lock_state);
+    ED_mask_view_lock_state_restore_no_jump(*C, lock_state);
     return OPERATOR_PASS_THROUGH | OPERATOR_FINISHED;
   }
 
@@ -373,8 +373,8 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
   float co[2];
 
@@ -384,7 +384,7 @@ static wmOperatorStatus select_invoke(bContext *C, wmOperator *op, const wmEvent
 
   const wmOperatorStatus retval = select_exec(C, op);
 
-  return WM_operator_flag_only_pass_through_on_press(retval, event);
+  return WM_operator_flag_only_pass_through_on_press(retval, *event);
 }
 
 void MASK_OT_select(wmOperatorType *ot)
@@ -404,7 +404,7 @@ void MASK_OT_select(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_mouse_select(ot);
+  WM_operator_properties_mouse_select(*ot);
 
   RNA_def_float_vector(ot->srna,
                        "location",
@@ -426,12 +426,12 @@ void MASK_OT_select(wmOperatorType *ot)
 
 static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
-  Mask *mask_orig = CTX_data_edit_mask(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  Mask &mask_orig = *CTX_data_edit_mask(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
   rcti rect;
   rctf rectf;
@@ -445,14 +445,14 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
   }
 
   /* get rectangle from operator */
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
-  ED_mask_point_pos(area, region, rect.xmin, rect.ymin, &rectf.xmin, &rectf.ymin);
-  ED_mask_point_pos(area, region, rect.xmax, rect.ymax, &rectf.xmax, &rectf.ymax);
+  ED_mask_point_pos(area, region, rect.xmin, rect.ymin, rectf.xmin, rectf.ymin);
+  ED_mask_point_pos(area, region, rect.xmax, rect.ymax, rectf.xmax, rectf.ymax);
 
   /* do actual selection */
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -465,17 +465,17 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
          spline_orig = spline_orig->next, spline_eval = spline_eval->next)
     {
 
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline_eval);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(*spline_eval);
 
       for (int i = 0; i < spline_orig->tot_point; i++) {
-        MaskSplinePoint *point = &spline_orig->points[i];
-        MaskSplinePoint *point_deform = &points_array[i];
+        MaskSplinePoint &point = spline_orig->points[i];
+        const MaskSplinePoint &point_deform = points_array[i];
 
         /* TODO: handles? */
         /* TODO: uw? */
-        if (BLI_rctf_isect_pt_v(&rectf, point_deform->bezt.vec[1])) {
+        if (BLI_rctf_isect_pt_v(rectf, point_deform.bezt.vec[1])) {
           BKE_mask_point_select_set(point, select);
-          BKE_mask_point_select_set_handle(point, MASK_WHICH_HANDLE_BOTH, select);
+          BKE_mask_point_select_set_handle(&point, MASK_WHICH_HANDLE_BOTH, select);
           changed = true;
         }
       }
@@ -485,8 +485,8 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
   if (changed) {
     ED_mask_select_flush_all(mask_orig);
 
-    DEG_id_tag_update(&mask_orig->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask_orig);
+    DEG_id_tag_update(&mask_orig.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask_orig);
 
     return OPERATOR_FINISHED;
   }
@@ -511,8 +511,8 @@ void MASK_OT_select_box(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -521,14 +521,16 @@ void MASK_OT_select_box(wmOperatorType *ot)
 /** \name Lasso Select Operator
  * \{ */
 
-static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eSelectOp sel_op)
+static bool do_lasso_select_mask(const bContext &C,
+                                 const Span<int2> mcoords,
+                                 const eSelectOp sel_op)
 {
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
 
-  Mask *mask_orig = CTX_data_edit_mask(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  Mask &mask_orig = *CTX_data_edit_mask(&C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
   rcti rect;
   bool changed = false;
@@ -540,11 +542,11 @@ static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eS
   }
 
   /* get rectangle from operator */
-  BLI_lasso_boundbox(&rect, mcoords);
+  BLI_lasso_boundbox(rect, mcoords);
 
   /* do actual selection */
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -557,11 +559,11 @@ static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eS
          spline_orig = spline_orig->next, spline_eval = spline_eval->next)
     {
 
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline_eval);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(*spline_eval);
 
       for (int i = 0; i < spline_orig->tot_point; i++) {
-        MaskSplinePoint *point = &spline_orig->points[i];
-        MaskSplinePoint *point_deform = &points_array[i];
+        MaskSplinePoint &point = spline_orig->points[i];
+        const MaskSplinePoint &point_deform = points_array[i];
 
         /* TODO: handles? */
         /* TODO: uw? */
@@ -575,16 +577,16 @@ static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eS
         /* point in screen coords */
         ED_mask_point_pos__reverse(area,
                                    region,
-                                   point_deform->bezt.vec[1][0],
-                                   point_deform->bezt.vec[1][1],
-                                   &screen_co[0],
-                                   &screen_co[1]);
+                                   point_deform.bezt.vec[1][0],
+                                   point_deform.bezt.vec[1][1],
+                                   screen_co[0],
+                                   screen_co[1]);
 
-        if (BLI_rcti_isect_pt(&rect, screen_co[0], screen_co[1]) &&
+        if (BLI_rcti_isect_pt(rect, screen_co[0], screen_co[1]) &&
             BLI_lasso_is_point_inside(mcoords, screen_co[0], screen_co[1], INT_MAX))
         {
           BKE_mask_point_select_set(point, select);
-          BKE_mask_point_select_set_handle(point, MASK_WHICH_HANDLE_BOTH, select);
+          BKE_mask_point_select_set_handle(&point, MASK_WHICH_HANDLE_BOTH, select);
           changed = true;
         }
       }
@@ -594,8 +596,8 @@ static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eS
   if (changed) {
     ED_mask_select_flush_all(mask_orig);
 
-    DEG_id_tag_update(&mask_orig->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask_orig);
+    DEG_id_tag_update(&mask_orig.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(C, NC_MASK | ND_SELECT, &mask_orig);
   }
 
   return changed;
@@ -603,13 +605,13 @@ static bool do_lasso_select_mask(bContext *C, const Span<int2> mcoords, const eS
 
 static wmOperatorStatus clip_lasso_select_exec(bContext *C, wmOperator *op)
 {
-  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
+  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, *op);
   if (mcoords.is_empty()) {
     return OPERATOR_PASS_THROUGH;
   }
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
-  do_lasso_select_mask(C, mcoords, sel_op);
+  do_lasso_select_mask(*C, mcoords, sel_op);
 
   return OPERATOR_FINISHED;
 }
@@ -632,8 +634,8 @@ void MASK_OT_select_lasso(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  WM_operator_properties_gesture_lasso(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_lasso(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -642,27 +644,27 @@ void MASK_OT_select_lasso(wmOperatorType *ot)
 /** \name Circle Select Operator
  * \{ */
 
-static int mask_spline_point_inside_ellipse(BezTriple *bezt,
+static int mask_spline_point_inside_ellipse(const BezTriple &bezt,
                                             const float offset[2],
                                             const float ellipse[2])
 {
   /* normalized ellipse: ell[0] = scaleX, ell[1] = scaleY */
   float x, y;
 
-  x = (bezt->vec[1][0] - offset[0]) * ellipse[0];
-  y = (bezt->vec[1][1] - offset[1]) * ellipse[1];
+  x = (bezt.vec[1][0] - offset[0]) * ellipse[0];
+  y = (bezt.vec[1][1] - offset[1]) * ellipse[1];
 
   return x * x + y * y < 1.0f;
 }
 
 static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
-  Mask *mask_orig = CTX_data_edit_mask(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_orig);
+  Mask &mask_orig = *CTX_data_edit_mask(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Mask &mask_eval = *DEG_get_evaluated(depsgraph, &mask_orig);
 
   float zoomx, zoomy, offset[2], ellipse[2];
   int width, height;
@@ -674,14 +676,14 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   const int radius = RNA_int_get(op->ptr, "radius");
 
   /* compute ellipse and position in unified coordinates */
-  ED_mask_get_size(area, &width, &height);
-  ED_mask_zoom(area, region, &zoomx, &zoomy);
+  ED_mask_get_size(area, width, height);
+  ED_mask_zoom(area, region, zoomx, zoomy);
   width = height = max_ii(width, height);
 
   ellipse[0] = width * zoomx / radius;
   ellipse[1] = height * zoomy / radius;
 
-  ED_mask_point_pos(area, region, x, y, &offset[0], &offset[1]);
+  ED_mask_point_pos(area, region, x, y, offset[0], offset[1]);
 
   const eSelectOp sel_op = ED_select_op_modal(
       RNA_enum_get<eSelectOp>(op->ptr, "mode"),
@@ -693,8 +695,8 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   }
 
   /* do actual selection */
-  for (MaskLayer *mask_layer_orig = mask_orig->masklayers.first(),
-                 *mask_layer_eval = mask_eval->masklayers.first();
+  for (MaskLayer *mask_layer_orig = mask_orig.masklayers.first(),
+                 *mask_layer_eval = mask_eval.masklayers.first();
        mask_layer_orig != nullptr;
        mask_layer_orig = mask_layer_orig->next, mask_layer_eval = mask_layer_eval->next)
   {
@@ -707,15 +709,15 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
          spline_orig = spline_orig->next, spline_eval = spline_eval->next)
     {
 
-      MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline_eval);
+      const MaskSplinePoint *points_array = BKE_mask_spline_point_array(*spline_eval);
 
       for (int i = 0; i < spline_orig->tot_point; i++) {
-        MaskSplinePoint *point = &spline_orig->points[i];
-        MaskSplinePoint *point_deform = &points_array[i];
+        MaskSplinePoint &point = spline_orig->points[i];
+        const MaskSplinePoint &point_deform = points_array[i];
 
-        if (mask_spline_point_inside_ellipse(&point_deform->bezt, offset, ellipse)) {
+        if (mask_spline_point_inside_ellipse(point_deform.bezt, offset, ellipse)) {
           BKE_mask_point_select_set(point, select);
-          BKE_mask_point_select_set_handle(point, MASK_WHICH_HANDLE_BOTH, select);
+          BKE_mask_point_select_set_handle(&point, MASK_WHICH_HANDLE_BOTH, select);
 
           changed = true;
         }
@@ -726,8 +728,8 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   if (changed) {
     ED_mask_select_flush_all(mask_orig);
 
-    DEG_id_tag_update(&mask_orig->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask_orig);
+    DEG_id_tag_update(&mask_orig.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask_orig);
 
     return OPERATOR_FINISHED;
   }
@@ -753,8 +755,8 @@ void MASK_OT_select_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_circle(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_circle(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -767,10 +769,10 @@ static wmOperatorStatus mask_select_linked_pick_invoke(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
   MaskLayer *mask_layer;
   MaskSpline *spline;
   MaskSplinePoint *point = nullptr;
@@ -782,10 +784,10 @@ static wmOperatorStatus mask_select_linked_pick_invoke(bContext *C,
   ED_mask_mouse_pos(area, region, event->mval, co);
 
   point = ED_mask_point_find_nearest(
-      C, mask, co, threshold, &mask_layer, &spline, nullptr, nullptr);
+      *C, mask, co, threshold, &mask_layer, &spline, nullptr, nullptr);
 
   if (point) {
-    ED_mask_spline_select_set(spline, do_select);
+    ED_mask_spline_select_set(*spline, do_select);
     mask_layer->act_spline = spline;
     mask_layer->act_point = point;
 
@@ -795,8 +797,8 @@ static wmOperatorStatus mask_select_linked_pick_invoke(bContext *C,
   if (changed) {
     ED_mask_select_flush_all(mask);
 
-    DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
 
     return OPERATOR_FINISHED;
   }
@@ -829,19 +831,19 @@ void MASK_OT_select_linked_pick(wmOperatorType *ot)
 
 static wmOperatorStatus mask_select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
   bool changed = false;
 
   /* do actual selection */
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
-      if (ED_mask_spline_select_check(&spline)) {
-        ED_mask_spline_select_set(&spline, true);
+      if (ED_mask_spline_select_check(spline)) {
+        ED_mask_spline_select_set(spline, true);
         changed = true;
       }
     }
@@ -850,8 +852,8 @@ static wmOperatorStatus mask_select_linked_exec(bContext *C, wmOperator * /*op*/
   if (changed) {
     ED_mask_select_flush_all(mask);
 
-    DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+    DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_MASK | ND_SELECT, &mask);
 
     return OPERATOR_FINISHED;
   }
@@ -880,11 +882,11 @@ void MASK_OT_select_linked(wmOperatorType *ot)
 /** \name Select More/Less Operators
  * \{ */
 
-static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
+static wmOperatorStatus mask_select_more_less(const bContext &C, bool more)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(&C);
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
@@ -895,7 +897,7 @@ static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
 
       /* Re-select point if any handle is selected to make the result more predictable. */
       for (int i = 0; i < spline.tot_point; i++) {
-        BKE_mask_point_select_set(spline.points + i, BKE_mask_point_selected(spline.points + i));
+        BKE_mask_point_select_set(spline.points[i], BKE_mask_point_selected(spline.points[i]));
       }
 
       /* select more/less does not affect empty/single point splines */
@@ -904,8 +906,8 @@ static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
       }
 
       if (cyclic) {
-        start_sel = BKE_mask_point_selected_knot(spline.points);
-        end_sel = BKE_mask_point_selected_knot(&spline.points[spline.tot_point - 1]);
+        start_sel = BKE_mask_point_selected_knot(*spline.points);
+        end_sel = BKE_mask_point_selected_knot(spline.points[spline.tot_point - 1]);
       }
       else {
         start_sel = false;
@@ -917,12 +919,12 @@ static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
           continue;
         }
 
-        prev_sel = (i > 0) ? BKE_mask_point_selected_knot(&spline.points[i - 1]) : end_sel;
-        cur_sel = BKE_mask_point_selected_knot(&spline.points[i]);
+        prev_sel = (i > 0) ? BKE_mask_point_selected_knot(spline.points[i - 1]) : end_sel;
+        cur_sel = BKE_mask_point_selected_knot(spline.points[i]);
 
         if (cur_sel != more) {
           if (prev_sel == more) {
-            BKE_mask_point_select_set(&spline.points[i], more);
+            BKE_mask_point_select_set(spline.points[i], more);
           }
           i++;
         }
@@ -934,13 +936,13 @@ static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
         }
 
         prev_sel = (i < spline.tot_point - 1) ?
-                       BKE_mask_point_selected_knot(&spline.points[i + 1]) :
+                       BKE_mask_point_selected_knot(spline.points[i + 1]) :
                        start_sel;
-        cur_sel = BKE_mask_point_selected_knot(&spline.points[i]);
+        cur_sel = BKE_mask_point_selected_knot(spline.points[i]);
 
         if (cur_sel != more) {
           if (prev_sel == more) {
-            BKE_mask_point_select_set(&spline.points[i], more);
+            BKE_mask_point_select_set(spline.points[i], more);
           }
           i--;
         }
@@ -948,15 +950,15 @@ static wmOperatorStatus mask_select_more_less(bContext *C, bool more)
     }
   }
 
-  DEG_id_tag_update(&mask->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_MASK | ND_SELECT, mask);
+  DEG_id_tag_update(&mask.id, ID_RECALC_SELECT);
+  WM_event_add_notifier(C, NC_MASK | ND_SELECT, &mask);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus mask_select_more_exec(bContext *C, wmOperator * /*op*/)
 {
-  return mask_select_more_less(C, true);
+  return mask_select_more_less(*C, true);
 }
 
 void MASK_OT_select_more(wmOperatorType *ot)
@@ -976,7 +978,7 @@ void MASK_OT_select_more(wmOperatorType *ot)
 
 static wmOperatorStatus mask_select_less_exec(bContext *C, wmOperator * /*op*/)
 {
-  return mask_select_more_less(C, false);
+  return mask_select_more_less(*C, false);
 }
 
 void MASK_OT_select_less(wmOperatorType *ot)

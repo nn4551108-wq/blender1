@@ -30,7 +30,7 @@ namespace KDL {
 //  _functions are private functions 
 //
 
-    void _check_istream(std::istream& is)
+    void _check_istream(const std::istream& is)
     {
         if ((!is.good())&&(is.eof()) )
             {

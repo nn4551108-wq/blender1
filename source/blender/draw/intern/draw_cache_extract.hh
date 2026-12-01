@@ -342,14 +342,14 @@ struct MeshBatchCache {
    MBC_EDITUV_EDGES | MBC_EDITUV_VERTS | MBC_EDITUV_FACEDOTS | MBC_UV_FACES | \
    MBC_WIRE_LOOPS_ALL_UVS | MBC_WIRE_LOOPS_UVS | MBC_WIRE_LOOPS_EDITUVS)
 
-void mesh_buffer_cache_create_requested(TaskGraph &task_graph,
+void mesh_buffer_cache_create_requested(const TaskGraph &task_graph,
                                         const Scene &scene,
                                         MeshBatchCache &cache,
                                         MeshBufferCache &mbc,
                                         Span<IBOType> ibo_requests,
                                         Span<VBOType> vbo_requests,
-                                        Object &object,
-                                        Mesh &mesh,
+                                        const Object &object,
+                                        const Mesh &mesh,
                                         bool is_editmode,
                                         bool is_paint_mode,
                                         bool do_final,

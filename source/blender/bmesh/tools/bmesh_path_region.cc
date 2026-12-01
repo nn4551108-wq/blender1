@@ -70,7 +70,7 @@ static bool bm_vert_pair_ends(BMVert *v_pivot, BMVert *v_end_pair[2])
 /** \name Vertex in Region Checks
  * \{ */
 
-static bool bm_vert_region_test(BMVert *v, int *const depths[2], const int pass)
+static bool bm_vert_region_test(const BMVert *v, int *const depths[2], const int pass)
 {
   const int index = BM_elem_index_get(v);
   return (((depths[0][index] != -1) && (depths[1][index] != -1)) &&
@@ -115,7 +115,7 @@ static bool bm_vert_region_test_chain(BMVert *v, int *const depths[2], const int
  *
  * \note Only verts without BM_ELEM_TAG will be walked over.
  */
-static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
+static LinkNode *mesh_calc_path_region_elem(BMesh &bm,
                                             BMElem *ele_src,
                                             BMElem *ele_dst,
                                             const char path_htype)
@@ -126,11 +126,11 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
 
   /* Get vertices from any `ele_src/ele_dst` elements. */
   for (int side = 0; side < 2; side++) {
-    BMElem *ele = side ? ele_dst : ele_src;
+    BMElem &ele = *(side ? ele_dst : ele_src);
     int j = 0;
 
-    if (ele->head.htype == BM_FACE) {
-      BMFace *f = reinterpret_cast<BMFace *>(ele);
+    if (ele.head.htype == BM_FACE) {
+      BMFace *f = reinterpret_cast<BMFace *>(&ele);
       ele_verts_buf[side].resize(f->len);
       ele_verts[side] = ele_verts_buf[side].data();
 
@@ -140,16 +140,16 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
         ele_verts[side][j++] = l_iter->v;
       } while ((l_iter = l_iter->next) != l_first);
     }
-    else if (ele->head.htype == BM_EDGE) {
-      BMEdge *e = reinterpret_cast<BMEdge *>(ele);
+    else if (ele.head.htype == BM_EDGE) {
+      BMEdge &e = reinterpret_cast<BMEdge &>(ele);
       ele_verts_buf[side].resize(2);
       ele_verts[side] = ele_verts_buf[side].data();
 
-      ele_verts[side][j++] = e->v1;
-      ele_verts[side][j++] = e->v2;
+      ele_verts[side][j++] = e.v1;
+      ele_verts[side][j++] = e.v2;
     }
-    else if (ele->head.htype == BM_VERT) {
-      BMVert *v = reinterpret_cast<BMVert *>(ele);
+    else if (ele.head.htype == BM_VERT) {
+      BMVert *v = reinterpret_cast<BMVert *>(&ele);
       ele_verts_buf[side].resize(1);
       ele_verts[side] = ele_verts_buf[side].data();
 
@@ -164,14 +164,14 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
   int *depths[2] = {nullptr};
   int pass = 0;
 
-  BMVert **stack = MEM_new_array_uninitialized<BMVert *>(bm->totvert, __func__);
-  BMVert **stack_other = MEM_new_array_uninitialized<BMVert *>(bm->totvert, __func__);
+  BMVert **stack = MEM_new_array_uninitialized<BMVert *>(bm.totvert, __func__);
+  BMVert **stack_other = MEM_new_array_uninitialized<BMVert *>(bm.totvert, __func__);
 
   STACK_DECLARE(stack);
-  STACK_INIT(stack, bm->totvert);
+  STACK_INIT(stack, bm.totvert);
 
   STACK_DECLARE(stack_other);
-  STACK_INIT(stack_other, bm->totvert);
+  STACK_INIT(stack_other, bm.totvert);
 
   BM_mesh_elem_index_ensure(bm, BM_VERT);
 
@@ -183,8 +183,8 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
     const int side_other = !side;
 
     /* initialize depths to -1 (un-touched), fill in with the depth as we walk over the edges. */
-    depths[side] = MEM_new_array_uninitialized<int>(bm->totvert, __func__);
-    std::fill_n(depths[side], bm->totvert, -1);
+    depths[side] = MEM_new_array_uninitialized<int>(bm.totvert, __func__);
+    std::fill_n(depths[side], bm.totvert, -1);
 
     /* needed for second side */
     STACK_CLEAR(stack);
@@ -306,7 +306,7 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
     BMIter fiter;
     BMFace *f;
 
-    BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
       if (!BM_elem_flag_test(f, BM_ELEM_TAG)) {
         /* check all verts in face are tagged */
         BMLoop *l_first, *l_iter;
@@ -345,7 +345,7 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
     BMIter eiter;
     BMEdge *e;
 
-    BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &eiter, &bm, BM_EDGES_OF_MESH) {
       if (!BM_elem_flag_test(e, BM_ELEM_TAG)) {
         /* check all verts in edge are tagged */
         bool ok = true;
@@ -366,7 +366,7 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
     BMIter viter;
     BMVert *v;
 
-    BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
       if (bm_vert_region_test_chain(v, depths, pass)) {
         BLI_linklist_prepend(&path, v);
       }
@@ -391,8 +391,8 @@ static LinkNode *mesh_calc_path_region_elem(BMesh *bm,
 LinkNode *BM_mesh_calc_path_region_vert(BMesh *bm,
                                         BMElem *ele_src,
                                         BMElem *ele_dst,
-                                        bool (*filter_fn)(BMVert *, void *user_data),
-                                        void *user_data)
+                                        bool (*filter_fn)(const BMVert *, const void *user_data),
+                                        const void *user_data)
 {
   LinkNode *path = nullptr;
   /* BM_ELEM_TAG flag is used to store visited verts */
@@ -406,7 +406,7 @@ LinkNode *BM_mesh_calc_path_region_vert(BMesh *bm,
   }
   bm->elem_index_dirty &= ~BM_VERT;
 
-  path = mesh_calc_path_region_elem(bm, ele_src, ele_dst, BM_VERT);
+  path = mesh_calc_path_region_elem(*bm, ele_src, ele_dst, BM_VERT);
 
   return path;
 }
@@ -414,7 +414,7 @@ LinkNode *BM_mesh_calc_path_region_vert(BMesh *bm,
 LinkNode *BM_mesh_calc_path_region_edge(BMesh *bm,
                                         BMElem *ele_src,
                                         BMElem *ele_dst,
-                                        bool (*filter_fn)(BMEdge *, void *user_data),
+                                        bool (*filter_fn)(const BMEdge *, void *user_data),
                                         void *user_data)
 {
   LinkNode *path = nullptr;
@@ -438,7 +438,7 @@ LinkNode *BM_mesh_calc_path_region_edge(BMesh *bm,
     }
   }
 
-  path = mesh_calc_path_region_elem(bm, ele_src, ele_dst, BM_EDGE);
+  path = mesh_calc_path_region_elem(*bm, ele_src, ele_dst, BM_EDGE);
 
   return path;
 }
@@ -472,7 +472,7 @@ LinkNode *BM_mesh_calc_path_region_face(BMesh *bm,
     }
   }
 
-  path = mesh_calc_path_region_elem(bm, ele_src, ele_dst, BM_FACE);
+  path = mesh_calc_path_region_elem(*bm, ele_src, ele_dst, BM_FACE);
 
   return path;
 }

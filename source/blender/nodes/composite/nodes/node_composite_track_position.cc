@@ -74,52 +74,52 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  NodeTrackPosData *data = MEM_new<NodeTrackPosData>(__func__);
-  node->storage = data;
+  NodeTrackPosData &data = *MEM_new<NodeTrackPosData>(__func__);
+  node->storage = &data;
 }
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  const Scene *scene = CTX_data_scene(C);
-  MovieClip *movie_clip = scene->clip;
+  const Scene &scene = *CTX_data_scene(C);
+  MovieClip *movie_clip = scene.clip;
   if (!movie_clip) {
     return;
   }
 
-  bNode *node = node_ptr->data_as<bNode>();
-  node->id = &movie_clip->id;
+  bNode &node = *node_ptr->data_as<bNode>();
+  node.id = &movie_clip->id;
   id_us_plus(&movie_clip->id);
 
-  NodeTrackPosData &data = node_storage(*node);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(
-      &movie_clip->tracking);
-  STRNCPY_UTF8(data.tracking_object, tracking_object->name);
+  NodeTrackPosData &data = node_storage(node);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(
+      movie_clip->tracking);
+  STRNCPY_UTF8(data.tracking_object, tracking_object.name);
 
-  if (tracking_object->active_track) {
-    STRNCPY_UTF8(data.track_name, tracking_object->active_track->name);
+  if (tracking_object.active_track) {
+    STRNCPY_UTF8(data.track_name, tracking_object.active_track->name);
   }
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
+  bNode &node = *static_cast<bNode *>(ptr->data);
 
-  template_id(&layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
+  template_id(layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
 
-  if (node->id) {
-    MovieClip *clip = id_cast<MovieClip *>(node->id);
-    MovieTracking *tracking = &clip->tracking;
+  if (node.id) {
+    MovieClip &clip = *id_cast<MovieClip *>(node.id);
+    MovieTracking &tracking = clip.tracking;
     MovieTrackingObject *tracking_object;
-    NodeTrackPosData *data = (NodeTrackPosData *)node->storage;
-    PointerRNA tracking_ptr = RNA_pointer_create_discrete(&clip->id, RNA_MovieTracking, tracking);
+    const NodeTrackPosData &data = *(NodeTrackPosData *)node.storage;
+    PointerRNA tracking_ptr = RNA_pointer_create_discrete(&clip.id, RNA_MovieTracking, &tracking);
 
     ui::Layout &col = layout.column(false);
     col.prop_search(ptr, "tracking_object", &tracking_ptr, "objects", "", ICON_OBJECT_DATA);
 
-    tracking_object = BKE_tracking_object_get_named(tracking, data->tracking_object);
+    tracking_object = BKE_tracking_object_get_named(tracking, data.tracking_object);
     if (tracking_object) {
       PointerRNA object_ptr = RNA_pointer_create_discrete(
-          &clip->id, RNA_MovieTrackingObject, tracking_object);
+          &clip.id, RNA_MovieTrackingObject, tracking_object);
 
       col.prop_search(ptr, "track_name", &object_ptr, "tracks", "", ICON_ANIM_DATA);
     }
@@ -144,14 +144,14 @@ class TrackPositionOperation : public NodeOperation {
       return;
     }
 
-    const float2 current_marker_position = compute_marker_position_at_frame(track, get_frame());
+    const float2 current_marker_position = compute_marker_position_at_frame(*track, get_frame());
     const int2 size = get_size();
 
-    execute_position(track, current_marker_position, size);
-    execute_speed(track, current_marker_position, size);
+    execute_position(*track, current_marker_position, size);
+    execute_speed(*track, current_marker_position, size);
   }
 
-  void execute_position(MovieTrackingTrack *track, float2 current_marker_position, int2 size)
+  void execute_position(MovieTrackingTrack &track, float2 current_marker_position, int2 size)
   {
     Result &x_result = this->get_result("X");
     Result &y_result = this->get_result("Y");
@@ -175,7 +175,7 @@ class TrackPositionOperation : public NodeOperation {
     }
   }
 
-  void execute_speed(MovieTrackingTrack *track, float2 current_marker_position, int2 size)
+  void execute_speed(MovieTrackingTrack &track, float2 current_marker_position, int2 size)
   {
     Result &result = this->get_result("Speed");
     if (!result.should_compute()) {
@@ -226,13 +226,13 @@ class TrackPositionOperation : public NodeOperation {
    * marker exist for that particular frame or is disabled, the current marker position is
    * returned. This is useful for computing the speed by providing small negative and positive
    * delta times. */
-  float2 compute_temporally_neighboring_marker_position(MovieTrackingTrack *track,
+  float2 compute_temporally_neighboring_marker_position(MovieTrackingTrack &track,
                                                         float2 current_marker_position,
-                                                        int time_delta)
+                                                        int time_delta) const
   {
     const int local_frame_number = BKE_movieclip_remap_scene_to_clip_frame(
-        get_movie_clip(), get_frame() + time_delta);
-    MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, local_frame_number);
+        *get_movie_clip(), get_frame() + time_delta);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, local_frame_number);
 
     if (marker == nullptr || marker->flag & MARKER_DISABLED) {
       return current_marker_position;
@@ -244,7 +244,7 @@ class TrackPositionOperation : public NodeOperation {
   /* Compute the position of the reference marker which the output position will be computed
    * relative to. For non-relative modes, this is just the zero origin or the tracking space. See
    * the get_mode() method for more information. */
-  float2 compute_reference_marker_position(MovieTrackingTrack *track)
+  float2 compute_reference_marker_position(MovieTrackingTrack &track) const
   {
     switch (get_mode()) {
       case CMP_NODE_TRACK_POSITION_RELATIVE_START:
@@ -260,10 +260,10 @@ class TrackPositionOperation : public NodeOperation {
   }
 
   /* Compute the position of the first non-disabled marker in the track. */
-  float2 compute_first_marker_position(MovieTrackingTrack *track)
+  float2 compute_first_marker_position(const MovieTrackingTrack &track) const
   {
-    for (const int i : IndexRange(track->markersnr)) {
-      MovieTrackingMarker &marker = track->markers[i];
+    for (const int i : IndexRange(track.markersnr)) {
+      const MovieTrackingMarker &marker = track.markers[i];
 
       if (marker.flag & MARKER_DISABLED) {
         continue;
@@ -278,24 +278,24 @@ class TrackPositionOperation : public NodeOperation {
   /* Compute the marker position at the given frame, if no such marker exist, return the position
    * of the temporally nearest marker before it, if no such marker exist, return the position of
    * the temporally nearest marker after it. */
-  float2 compute_marker_position_at_frame(MovieTrackingTrack *track, int frame)
+  float2 compute_marker_position_at_frame(MovieTrackingTrack &track, int frame) const
   {
-    const int local_frame_number = BKE_movieclip_remap_scene_to_clip_frame(get_movie_clip(),
+    const int local_frame_number = BKE_movieclip_remap_scene_to_clip_frame(*get_movie_clip(),
                                                                            frame);
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(track, local_frame_number);
-    return float2(marker->pos);
+    const MovieTrackingMarker &marker = *BKE_tracking_marker_get(track, local_frame_number);
+    return float2(marker.pos);
   }
 
   /* Get the movie tracking track corresponding to the given object and track names. If no such
    * track exist, return nullptr. */
-  MovieTrackingTrack *get_movie_tracking_track()
+  MovieTrackingTrack *get_movie_tracking_track() const
   {
     MovieClip *movie_clip = get_movie_clip();
     if (!movie_clip) {
       return nullptr;
     }
 
-    MovieTracking *movie_tracking = &movie_clip->tracking;
+    MovieTracking &movie_tracking = movie_clip->tracking;
 
     MovieTrackingObject *movie_tracking_object = BKE_tracking_object_get_named(
         movie_tracking, node_storage(node()).tracking_object);
@@ -303,33 +303,33 @@ class TrackPositionOperation : public NodeOperation {
       return nullptr;
     }
 
-    return BKE_tracking_object_find_track_with_name(movie_tracking_object,
+    return BKE_tracking_object_find_track_with_name(*movie_tracking_object,
                                                     node_storage(node()).track_name);
   }
 
   /* Get the size of the movie clip at the evaluation frame. This is constant for all frames in
    * most cases. */
-  int2 get_size()
+  int2 get_size() const
   {
     MovieClipUser user = {};
-    BKE_movieclip_user_set_frame(&user, get_frame());
+    BKE_movieclip_user_set_frame(user, get_frame());
 
     int2 size;
-    BKE_movieclip_get_size(get_movie_clip(), &user, &size.x, &size.y);
+    BKE_movieclip_get_size(*get_movie_clip(), &user, &size.x, &size.y);
 
     return size;
   }
 
   /* In the CMP_NODE_TRACK_POSITION_RELATIVE_FRAME mode, this represents the offset that will be
    * added to the current scene frame. See the get_mode() method for more information. */
-  int get_relative_frame()
+  int get_relative_frame() const
   {
     return this->get_input("Frame").get_single_value_default<int>();
   }
 
   /* Get the frame where the marker will be retrieved. This is the absolute frame for the absolute
    * mode and the current scene frame otherwise. */
-  int get_frame()
+  int get_frame() const
   {
     if (get_mode() == CMP_NODE_TRACK_POSITION_ABSOLUTE_FRAME) {
       return get_absolute_frame();
@@ -340,18 +340,18 @@ class TrackPositionOperation : public NodeOperation {
 
   /* In the CMP_NODE_TRACK_POSITION_ABSOLUTE_FRAME mode, this represents the frame where the marker
    * will be retrieved. See the get_mode() method for more information. */
-  int get_absolute_frame()
+  int get_absolute_frame() const
   {
     return this->get_input("Frame").get_single_value_default<int>();
   }
 
-  CMPNodeTrackPositionMode get_mode()
+  CMPNodeTrackPositionMode get_mode() const
   {
     return CMPNodeTrackPositionMode(
         this->get_input("Mode").get_single_value_default<MenuValue>().value);
   }
 
-  MovieClip *get_movie_clip()
+  MovieClip *get_movie_clip() const
   {
     return id_cast<MovieClip *>(node().id);
   }
@@ -371,7 +371,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeTrackPos"_ustr, CMP_NODE_TRACKPOS);
+  cmp_node_type_base(ntype, "CompositorNodeTrackPos"_ustr, CMP_NODE_TRACKPOS);
   ntype.ui_name = "Track Position";
   ntype.ui_description =
       "Provide information about motion tracking points, such as x and y values";

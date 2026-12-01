@@ -101,7 +101,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
 
     /* Don't use the name argument directly since ShaderCreateInfo only stores references to
      * resource names, instead, use the name that is stored in resource_names_. */
-    std::string &resource_name = *resource_names_[resource_names_.size() - 1];
+    const std::string &resource_name = *resource_names_[resource_names_.size() - 1];
     shader_create_info_.push_constant(Type::float_t, resource_name);
 
     float_uniforms_.add(resource_name, get_double);
@@ -139,7 +139,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
 
     /* Don't use the name argument directly since ShaderCreateInfo only stores references to
      * resource names, instead, use the name that is stored in resource_names_. */
-    std::string &resource_name = *resource_names_[resource_names_.size() - 1];
+    const std::string &resource_name = *resource_names_[resource_names_.size() - 1];
     shader_create_info_.push_constant(Type::float3_t, resource_name);
 
     vector_uniforms_.add(resource_name, get_float3);
@@ -165,7 +165,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
 
     /* Don't use the name argument directly since ShaderCreateInfo only stores references to
      * resource names, instead, use the name that is stored in resource_names_. */
-    std::string &resource_name = *resource_names_[resource_names_.size() - 1];
+    const std::string &resource_name = *resource_names_[resource_names_.size() - 1];
     shader_create_info_.uniform_buf(buffers_sizes_.size(), "float", resource_name);
 
     float_buffers_.add(resource_name, get_vector_float);
@@ -192,7 +192,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
 
     /* Don't use the name argument directly since ShaderCreateInfo only stores references to
      * resource names, instead, use the name that is stored in resource_names_. */
-    std::string &resource_name = *resource_names_[resource_names_.size() - 1];
+    const std::string &resource_name = *resource_names_[resource_names_.size() - 1];
     shader_create_info_.uniform_buf(buffers_sizes_.size(), "int", resource_name);
 
     int_buffers_.add(name, get_vector_int);
@@ -333,7 +333,8 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
          {},
          GPU_shader_preprocess_source(shader_code_, shader_create_info_)});
 
-    GPUShaderCreateInfo *info = reinterpret_cast<GPUShaderCreateInfo *>(&shader_create_info_);
+    const GPUShaderCreateInfo *info = reinterpret_cast<GPUShaderCreateInfo *>(
+        &shader_create_info_);
     shader_ = GPU_shader_create_from_info(info);
   }
 
@@ -361,7 +362,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
       gpu::UniformBuf *buffer = GPU_uniformbuf_create_ex(
           buffers_sizes_.lookup(item.key)(), item.value(), item.key.c_str());
       const int ubo_location = GPU_shader_get_ubo_binding(shader_, item.key.c_str());
-      GPU_uniformbuf_bind(buffer, ubo_location);
+      GPU_uniformbuf_bind(*buffer, ubo_location);
       uniform_buffers_.append(buffer);
     }
 
@@ -369,7 +370,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
       gpu::UniformBuf *buffer = GPU_uniformbuf_create_ex(
           buffers_sizes_.lookup(item.key)(), item.value(), item.key.c_str());
       const int ubo_location = GPU_shader_get_ubo_binding(shader_, item.key.c_str());
-      GPU_uniformbuf_bind(buffer, ubo_location);
+      GPU_uniformbuf_bind(*buffer, ubo_location);
       uniform_buffers_.append(buffer);
     }
 
@@ -384,7 +385,7 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
   void unbind_shader_and_resources()
   {
     for (gpu::UniformBuf *buffer : uniform_buffers_) {
-      GPU_uniformbuf_unbind(buffer);
+      GPU_uniformbuf_unbind(*buffer);
       GPU_uniformbuf_free(buffer);
     }
 
@@ -395,12 +396,12 @@ class GPUShaderCreator : public OCIO::GpuShaderCreator {
     GPU_shader_unbind();
   }
 
-  const char *input_sampler_name()
+  const char *input_sampler_name() const
   {
     return "input_tx";
   }
 
-  const char *output_image_name()
+  const char *output_image_name() const
   {
     return "output_img";
   }
@@ -487,7 +488,7 @@ bool operator==(const OCIOColorSpaceConversionShaderKey &a,
  * OCIO Color Space Conversion Shader.
  */
 
-OCIOColorSpaceConversionShader::OCIOColorSpaceConversionShader(Context &context,
+OCIOColorSpaceConversionShader::OCIOColorSpaceConversionShader(const Context &context,
                                                                std::string source,
                                                                std::string target)
 {
@@ -519,12 +520,12 @@ void OCIOColorSpaceConversionShader::unbind_shader_and_resources()
   shader_creator_->unbind_shader_and_resources();
 }
 
-const char *OCIOColorSpaceConversionShader::input_sampler_name()
+const char *OCIOColorSpaceConversionShader::input_sampler_name() const
 {
   return shader_creator_->input_sampler_name();
 }
 
-const char *OCIOColorSpaceConversionShader::output_image_name()
+const char *OCIOColorSpaceConversionShader::output_image_name() const
 {
   return shader_creator_->output_image_name();
 }
@@ -545,9 +546,8 @@ void OCIOColorSpaceConversionShaderContainer::reset()
   }
 }
 
-OCIOColorSpaceConversionShader &OCIOColorSpaceConversionShaderContainer::get(Context &context,
-                                                                             std::string source,
-                                                                             std::string target)
+OCIOColorSpaceConversionShader &OCIOColorSpaceConversionShaderContainer::get(
+    const Context &context, std::string source, std::string target)
 {
   /* Use the config cache ID in the cache key in case the configuration changed at runtime. */
   std::string config_cache_id = OCIO::GetCurrentConfig()->getCacheID();
@@ -595,7 +595,7 @@ bool operator==(const OCIOToDisplayShaderKey &a, const OCIOToDisplayShaderKey &b
  * OCIO To Display Shader.
  */
 
-OCIOToDisplayShader::OCIOToDisplayShader(Context &context,
+OCIOToDisplayShader::OCIOToDisplayShader(const Context &context,
                                          const ColorManagedDisplaySettings &display_settings,
                                          const ColorManagedViewSettings &view_settings,
                                          const bool inverse)
@@ -641,12 +641,12 @@ void OCIOToDisplayShader::unbind_shader_and_resources()
   shader_creator_->unbind_shader_and_resources();
 }
 
-const char *OCIOToDisplayShader::input_sampler_name()
+const char *OCIOToDisplayShader::input_sampler_name() const
 {
   return shader_creator_->input_sampler_name();
 }
 
-const char *OCIOToDisplayShader::output_image_name()
+const char *OCIOToDisplayShader::output_image_name() const
 {
   return shader_creator_->output_image_name();
 }
@@ -668,7 +668,7 @@ void OCIOToDisplayShaderContainer::reset()
 }
 
 OCIOToDisplayShader &OCIOToDisplayShaderContainer::get(
-    Context &context,
+    const Context &context,
     const ColorManagedDisplaySettings &display_settings,
     const ColorManagedViewSettings &view_settings,
     const bool inverse)

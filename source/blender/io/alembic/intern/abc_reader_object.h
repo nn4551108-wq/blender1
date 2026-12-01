@@ -127,7 +127,7 @@ class AbcObjectReader {
    * Returns the transform of this object. This can be the Alembic object
    * itself (in case of an Empty) or it can be the parent Alembic object.
    */
-  virtual Alembic::AbcGeom::IXform xform();
+  virtual Alembic::AbcGeom::IXform xform() const;
 
   Object *object() const;
   void object(Object *ob);
@@ -166,7 +166,7 @@ class AbcObjectReader {
                              const char **r_err_str);
 
   virtual bool topology_changed(const Mesh *existing_mesh,
-                                const Alembic::Abc::ISampleSelector &sample_sel);
+                                const Alembic::Abc::ISampleSelector &sample_sel) const;
 
   void getKeyFramingHelpers(Vector<std::unique_ptr<FCurveCreationHelper>> &keyframing_helpers);
 
@@ -182,7 +182,7 @@ class AbcObjectReader {
   void incref();
   void decref();
 
-  void read_matrix(float r_mat[4][4], chrono_t time, float scale, bool &is_constant);
+  void read_matrix(float r_mat[4][4], chrono_t time, float scale, bool &is_constant) const;
 
  protected:
   /** Determine whether we can inherit our parent's XForm. */

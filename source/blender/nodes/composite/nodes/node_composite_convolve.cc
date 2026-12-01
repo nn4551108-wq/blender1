@@ -79,7 +79,7 @@ class ConvolveOperation : public NodeOperation {
     convolve(this->context(), input, kernel, output, this->get_normalize_kernel());
   }
 
-  const Result &get_kernel_input()
+  const Result &get_kernel_input() const
   {
     switch (this->get_kernel_data_type()) {
       case KernelDataType::Float:
@@ -92,13 +92,13 @@ class ConvolveOperation : public NodeOperation {
     return this->get_input("Float Kernel");
   }
 
-  KernelDataType get_kernel_data_type()
+  KernelDataType get_kernel_data_type() const
   {
     return KernelDataType(
         this->get_input("Kernel Data Type").get_single_value_default<MenuValue>().value);
   }
 
-  bool get_normalize_kernel()
+  bool get_normalize_kernel() const
   {
     return this->get_input("Normalize Kernel").get_single_value_default<bool>();
   }
@@ -118,7 +118,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeConvolve"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeConvolve"_ustr);
   ntype.ui_name = "Convolve";
   ntype.ui_description = "Convolves an image with a kernel";
   ntype.nclass = NODE_CLASS_OP_FILTER;

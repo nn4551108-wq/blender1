@@ -103,7 +103,7 @@ enum eFlyPanState {
   FLY_AXISLOCK_STATE_ACTIVE = 2,
 };
 
-void fly_modal_keymap(wmKeyConfig *keyconf)
+void fly_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {FLY_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -141,7 +141,7 @@ void fly_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Fly Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Fly Modal", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_fly");
@@ -226,23 +226,23 @@ struct FlyInfo {
 
 /* Prototypes. */
 #ifdef WITH_INPUT_NDOF
-static void flyApply_ndof(bContext *C, FlyInfo *fly, bool is_confirm);
+static void flyApply_ndof(bContext *C, FlyInfo &fly, bool is_confirm);
 #endif /* WITH_INPUT_NDOF */
-static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm);
+static int flyApply(bContext *C, FlyInfo &fly, bool is_confirm);
 
 static void drawFlyPixel(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 {
-  FlyInfo *fly = static_cast<FlyInfo *>(arg);
+  const FlyInfo &fly = *static_cast<FlyInfo *>(arg);
   rctf viewborder;
   int xoff, yoff;
 
-  if (ED_view3d_cameracontrol_object_get(fly->v3d_camera_control)) {
-    viewborder = BKE_camera_view_border(fly->scene,
-                                        fly->depsgraph,
-                                        fly->v3d,
-                                        fly->rv3d,
-                                        fly->region->winx,
-                                        fly->region->winy,
+  if (ED_view3d_cameracontrol_object_get(*fly.v3d_camera_control)) {
+    viewborder = BKE_camera_view_border(*fly.scene,
+                                        fly.depsgraph,
+                                        *fly.v3d,
+                                        *fly.rv3d,
+                                        fly.region->winx,
+                                        fly.region->winy,
                                         false,
                                         false,
                                         false);
@@ -257,12 +257,12 @@ static void drawFlyPixel(const bContext * /*C*/, ARegion * /*region*/, void *arg
   /* Draws 4 edge brackets that frame the safe area where the
    * mouse can move during fly mode without spinning the view. */
 
-  const float x1 = float(xoff) + 0.45f * fly->viewport_size[0];
-  const float y1 = float(yoff) + 0.45f * fly->viewport_size[1];
-  const float x2 = float(xoff) + 0.55f * fly->viewport_size[0];
-  const float y2 = float(yoff) + 0.55f * fly->viewport_size[1];
+  const float x1 = float(xoff) + 0.45f * fly.viewport_size[0];
+  const float y1 = float(yoff) + 0.45f * fly.viewport_size[1];
+  const float x2 = float(xoff) + 0.55f * fly.viewport_size[0];
+  const float y2 = float(yoff) + 0.55f * fly.viewport_size[1];
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -316,32 +316,32 @@ enum {
   FLY_CONFIRM = 2,
 };
 
-static bool initFlyInfo(bContext *C, FlyInfo *fly, wmOperator *op, const wmEvent *event)
+static bool initFlyInfo(const bContext &C, FlyInfo &fly, wmOperator *op, const wmEvent *event)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
   wmWindow *win = CTX_wm_window(C);
   rctf viewborder;
 
   float upvec[3];
   float mat[3][3];
 
-  fly->rv3d = CTX_wm_region_view3d(C);
-  fly->v3d = CTX_wm_view3d(C);
-  fly->region = CTX_wm_region(C);
-  fly->depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  fly->scene = CTX_data_scene(C);
+  fly.rv3d = CTX_wm_region_view3d(C);
+  fly.v3d = CTX_wm_view3d(C);
+  fly.region = CTX_wm_region(C);
+  fly.depsgraph = CTX_data_expect_evaluated_depsgraph(&C);
+  fly.scene = CTX_data_scene(&C);
 
 #ifdef NDOF_FLY_DEBUG
   puts("\n-- fly begin --");
 #endif
 
   /* Sanity check: for rare but possible case (if lib-linking the camera fails). */
-  if ((fly->rv3d->persp == RV3D_CAMOB) && (fly->v3d->camera == nullptr)) {
-    fly->rv3d->persp = RV3D_PERSP;
+  if ((fly.rv3d->persp == RV3D_CAMOB) && (fly.v3d->camera == nullptr)) {
+    fly.rv3d->persp = RV3D_PERSP;
   }
 
-  if (fly->rv3d->persp == RV3D_CAMOB &&
-      !BKE_id_is_editable(CTX_data_main(C), &fly->v3d->camera->id))
+  if (fly.rv3d->persp == RV3D_CAMOB &&
+      !BKE_id_is_editable(CTX_data_main(&C), &fly.v3d->camera->id))
   {
     BKE_report(op->reports,
                RPT_ERROR,
@@ -350,14 +350,14 @@ static bool initFlyInfo(bContext *C, FlyInfo *fly, wmOperator *op, const wmEvent
     return false;
   }
 
-  if (ED_view3d_offset_lock_check(fly->v3d, fly->rv3d)) {
+  if (ED_view3d_offset_lock_check(fly.v3d, *fly.rv3d)) {
     BKE_report(op->reports, RPT_ERROR, "Cannot fly when the view offset is locked");
     return false;
   }
 
-  if (fly->rv3d->persp == RV3D_CAMOB) {
-    for (const bConstraint &con : fly->v3d->camera->constraints) {
-      if (!BKE_constraint_has_influence(&con)) {
+  if (fly.rv3d->persp == RV3D_CAMOB) {
+    for (const bConstraint &con : fly.v3d->camera->constraints) {
+      if (!BKE_constraint_has_influence(con)) {
         continue;
       }
       BKE_report(op->reports, RPT_ERROR, "Cannot fly an object with effective constraints");
@@ -365,96 +365,96 @@ static bool initFlyInfo(bContext *C, FlyInfo *fly, wmOperator *op, const wmEvent
     }
   }
 
-  fly->state = FLY_RUNNING;
-  fly->speed = 0.0f;
-  fly->axis = 2;
-  fly->pan_view = false;
-  fly->xlock = FLY_AXISLOCK_STATE_OFF;
-  fly->zlock = FLY_AXISLOCK_STATE_OFF;
-  fly->xlock_momentum = 0.0f;
-  fly->zlock_momentum = 0.0f;
-  fly->grid = 1.0f;
-  fly->use_precision = false;
-  fly->use_freelook = false;
-  fly->anim_playing = ED_screen_animation_playing(wm);
+  fly.state = FLY_RUNNING;
+  fly.speed = 0.0f;
+  fly.axis = 2;
+  fly.pan_view = false;
+  fly.xlock = FLY_AXISLOCK_STATE_OFF;
+  fly.zlock = FLY_AXISLOCK_STATE_OFF;
+  fly.xlock_momentum = 0.0f;
+  fly.zlock_momentum = 0.0f;
+  fly.grid = 1.0f;
+  fly.use_precision = false;
+  fly.use_freelook = false;
+  fly.anim_playing = ED_screen_animation_playing(*wm);
 
 #ifdef NDOF_FLY_DRAW_TOOMUCH
-  fly->redraw = 1;
+  fly.redraw = 1;
 #endif
-  zero_v3(fly->dvec_prev);
+  zero_v3(fly.dvec_prev);
 
-  fly->timer = WM_event_timer_add(CTX_wm_manager(C), win, TIMER, 0.01f);
+  fly.timer = &WM_event_timer_add(*CTX_wm_manager(C), win, TIMER, 0.01f);
 
-  copy_v2_v2_int(fly->mval, event->mval);
+  copy_v2_v2_int(fly.mval, event->mval);
 
 #ifdef WITH_INPUT_NDOF
-  fly->ndof = nullptr;
+  fly.ndof = nullptr;
 #endif
 
-  fly->time_lastdraw = fly->time_lastwheel = BLI_time_now_seconds();
+  fly.time_lastdraw = fly.time_lastwheel = BLI_time_now_seconds();
 
-  fly->draw_handle_pixel = ED_region_draw_cb_activate(
-      fly->region->runtime->type, drawFlyPixel, fly, REGION_DRAW_POST_PIXEL);
+  fly.draw_handle_pixel = ED_region_draw_cb_activate(
+      *fly.region->runtime->type, drawFlyPixel, &fly, REGION_DRAW_POST_PIXEL);
 
-  fly->rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
+  fly.rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
 
   /* Detect whether to start with Z locking. */
   copy_v3_fl3(upvec, 1.0f, 0.0f, 0.0f);
-  copy_m3_m4(mat, fly->rv3d->viewinv);
+  copy_m3_m4(mat, fly.rv3d->viewinv);
   mul_m3_v3(mat, upvec);
   if (fabsf(upvec[2]) < 0.1f) {
-    fly->zlock = FLY_AXISLOCK_STATE_IDLE;
+    fly.zlock = FLY_AXISLOCK_STATE_IDLE;
   }
 
-  fly->v3d_camera_control = ED_view3d_cameracontrol_acquire(
-      fly->depsgraph, fly->scene, fly->v3d, fly->rv3d);
+  fly.v3d_camera_control = ED_view3d_cameracontrol_acquire(
+      fly.depsgraph, fly.scene, *fly.v3d, *fly.rv3d);
 
   /* Calculate center. */
-  if (ED_view3d_cameracontrol_object_get(fly->v3d_camera_control)) {
-    viewborder = BKE_camera_view_border(fly->scene,
-                                        fly->depsgraph,
-                                        fly->v3d,
-                                        fly->rv3d,
-                                        fly->region->winx,
-                                        fly->region->winy,
+  if (ED_view3d_cameracontrol_object_get(*fly.v3d_camera_control)) {
+    viewborder = BKE_camera_view_border(*fly.scene,
+                                        fly.depsgraph,
+                                        *fly.v3d,
+                                        *fly.rv3d,
+                                        fly.region->winx,
+                                        fly.region->winy,
                                         false,
                                         false,
                                         false);
 
-    fly->viewport_size[0] = BLI_rctf_size_x(&viewborder);
-    fly->viewport_size[1] = BLI_rctf_size_y(&viewborder);
+    fly.viewport_size[0] = BLI_rctf_size_x(viewborder);
+    fly.viewport_size[1] = BLI_rctf_size_y(viewborder);
 
-    fly->center_mval[0] = int(viewborder.xmin + (fly->viewport_size[0] / 2.0f));
-    fly->center_mval[1] = int(viewborder.ymin + (fly->viewport_size[1] / 2));
+    fly.center_mval[0] = int(viewborder.xmin + (fly.viewport_size[0] / 2.0f));
+    fly.center_mval[1] = int(viewborder.ymin + (fly.viewport_size[1] / 2));
   }
   else {
-    fly->viewport_size[0] = fly->region->winx;
-    fly->viewport_size[1] = fly->region->winy;
+    fly.viewport_size[0] = fly.region->winx;
+    fly.viewport_size[1] = fly.region->winy;
 
-    fly->center_mval[0] = int(fly->viewport_size[0] / 2.0f);
-    fly->center_mval[1] = int(fly->viewport_size[1] / 2.0f);
+    fly.center_mval[0] = int(fly.viewport_size[0] / 2.0f);
+    fly.center_mval[1] = int(fly.viewport_size[1] / 2.0f);
   }
 
   /* Center the mouse, probably the UI mafia are against this but without its quite annoying. */
   WM_cursor_warp(win,
-                 fly->region->winrct.xmin + fly->center_mval[0],
-                 fly->region->winrct.ymin + fly->center_mval[1]);
+                 fly.region->winrct.xmin + fly.center_mval[0],
+                 fly.region->winrct.ymin + fly.center_mval[1]);
 
   return true;
 }
 
-static wmOperatorStatus flyEnd(bContext *C, FlyInfo *fly)
+static wmOperatorStatus flyEnd(bContext *C, FlyInfo &fly)
 {
-  wmWindow *win;
+  const wmWindow *win;
   RegionView3D *rv3d;
 
-  if (fly->state == FLY_RUNNING) {
+  if (fly.state == FLY_RUNNING) {
     return OPERATOR_RUNNING_MODAL;
   }
-  if (fly->state == FLY_CONFIRM) {
+  if (fly.state == FLY_CONFIRM) {
     /* Needed for auto-keyframe. */
 #ifdef WITH_INPUT_NDOF
-    if (fly->ndof) {
+    if (fly.ndof) {
       flyApply_ndof(C, fly, true);
     }
     else
@@ -468,51 +468,51 @@ static wmOperatorStatus flyEnd(bContext *C, FlyInfo *fly)
   puts("\n-- fly end --");
 #endif
 
-  win = CTX_wm_window(C);
-  rv3d = fly->rv3d;
+  win = CTX_wm_window(*C);
+  rv3d = fly.rv3d;
 
   ED_workspace_status_text(C, nullptr);
 
-  WM_event_timer_remove(CTX_wm_manager(C), win, fly->timer);
+  WM_event_timer_remove(*CTX_wm_manager(*C), win, fly.timer);
 
-  ED_region_draw_cb_exit(fly->region->runtime->type, fly->draw_handle_pixel);
+  ED_region_draw_cb_exit(*fly.region->runtime->type, fly.draw_handle_pixel);
 
-  ED_view3d_cameracontrol_release(fly->v3d_camera_control, fly->state == FLY_CANCEL);
+  ED_view3d_cameracontrol_release(*fly.v3d_camera_control, fly.state == FLY_CANCEL);
 
   rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
 
 #ifdef WITH_INPUT_NDOF
-  if (fly->ndof) {
-    MEM_delete(fly->ndof);
+  if (fly.ndof) {
+    MEM_delete(fly.ndof);
   }
 #endif
 
-  if (fly->state == FLY_CONFIRM) {
-    MEM_delete(fly);
+  if (fly.state == FLY_CONFIRM) {
+    MEM_delete(&fly);
     return OPERATOR_FINISHED;
   }
 
-  MEM_delete(fly);
+  MEM_delete(&fly);
   return OPERATOR_CANCELLED;
 }
 
-static void flyEvent(FlyInfo *fly, const wmEvent *event)
+static void flyEvent(FlyInfo &fly, const wmEvent &event)
 {
-  if (event->type == TIMER && event->customdata == fly->timer) {
-    fly->redraw = true;
+  if (event.type == TIMER && event.customdata == fly.timer) {
+    fly.redraw = true;
   }
-  else if (event->type == MOUSEMOVE) {
-    copy_v2_v2_int(fly->mval, event->mval);
+  else if (event.type == MOUSEMOVE) {
+    copy_v2_v2_int(fly.mval, event.mval);
   }
 #ifdef WITH_INPUT_NDOF
-  else if (event->type == NDOF_MOTION) {
+  else if (event.type == NDOF_MOTION) {
     /* Do these auto-magically get delivered? yes. */
     // puts("ndof motion detected in fly mode!");
     // static const char *tag_name = "3D mouse position";
 
-    const wmNDOFMotionData *incoming_ndof = static_cast<const wmNDOFMotionData *>(
-        event->customdata);
-    switch (incoming_ndof->progress) {
+    const wmNDOFMotionData &incoming_ndof = *static_cast<const wmNDOFMotionData *>(
+        event.customdata);
+    switch (incoming_ndof.progress) {
       case P_STARTING: {
         /* Start keeping track of 3D mouse position. */
 #  ifdef NDOF_FLY_DEBUG
@@ -526,13 +526,13 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
         putchar('.');
         fflush(stdout);
 #  endif
-        if (fly->ndof == nullptr) {
+        if (fly.ndof == nullptr) {
           // fly->ndof = MEM_new_uninitializedwmNDOFMotionData(tag_name);
-          fly->ndof = MEM_dupalloc(incoming_ndof);
+          fly.ndof = MEM_dupalloc(&incoming_ndof);
           // fly->ndof = malloc(sizeof(wmNDOFMotionData));
         }
         else {
-          memcpy(fly->ndof, incoming_ndof, sizeof(wmNDOFMotionData));
+          memcpy(fly.ndof, &incoming_ndof, sizeof(wmNDOFMotionData));
         }
         break;
       }
@@ -541,13 +541,13 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
 #  ifdef NDOF_FLY_DEBUG
         puts("stop keeping track of 3D mouse position");
 #  endif
-        if (fly->ndof) {
-          MEM_delete(fly->ndof);
+        if (fly.ndof) {
+          MEM_delete(fly.ndof);
           // free(fly->ndof);
-          fly->ndof = nullptr;
+          fly.ndof = nullptr;
         }
         /* Update the time else the view will jump when 2D mouse/timer resume. */
-        fly->time_lastdraw = BLI_time_now_seconds();
+        fly.time_lastdraw = BLI_time_now_seconds();
         break;
       }
       default: {
@@ -558,29 +558,29 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
   }
 #endif /* WITH_INPUT_NDOF */
   /* Handle modal key-map first. */
-  else if (event->type == EVT_MODAL_MAP) {
-    switch (event->val) {
+  else if (event.type == EVT_MODAL_MAP) {
+    switch (event.val) {
       case FLY_MODAL_CANCEL: {
-        fly->state = FLY_CANCEL;
+        fly.state = FLY_CANCEL;
         break;
       }
       case FLY_MODAL_CONFIRM: {
-        fly->state = FLY_CONFIRM;
+        fly.state = FLY_CONFIRM;
         break;
       }
       /* Speed adjusting with mouse-pan (trackpad). */
       case FLY_MODAL_SPEED: {
-        float fac = 0.02f * float(event->prev_xy[1] - event->xy[1]);
+        float fac = 0.02f * float(event.prev_xy[1] - event.xy[1]);
 
         /* Allowing to brake immediate. */
-        if (fac > 0.0f && fly->speed < 0.0f) {
-          fly->speed = 0.0f;
+        if (fac > 0.0f && fly.speed < 0.0f) {
+          fly.speed = 0.0f;
         }
-        else if (fac < 0.0f && fly->speed > 0.0f) {
-          fly->speed = 0.0f;
+        else if (fac < 0.0f && fly.speed > 0.0f) {
+          fly.speed = 0.0f;
         }
         else {
-          fly->speed += fly->grid * fac;
+          fly.speed += fly.grid * fac;
         }
 
         break;
@@ -590,23 +590,23 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
         float time_wheel;
 
         /* Not quite correct but avoids confusion WASD/arrow keys 'locking up'. */
-        if (fly->axis == -1) {
-          fly->axis = 2;
-          fly->speed = fabsf(fly->speed);
+        if (fly.axis == -1) {
+          fly.axis = 2;
+          fly.speed = fabsf(fly.speed);
         }
 
         time_currwheel = BLI_time_now_seconds();
-        time_wheel = float(time_currwheel - fly->time_lastwheel);
-        fly->time_lastwheel = time_currwheel;
+        time_wheel = float(time_currwheel - fly.time_lastwheel);
+        fly.time_lastwheel = time_currwheel;
         /* Mouse wheel delays range from (0.5 == slow) to (0.01 == fast). */
         /* 0-0.5 -> 0-5.0 */
         time_wheel = 1.0f + (10.0f - (20.0f * min_ff(time_wheel, 0.5f)));
 
-        if (fly->speed < 0.0f) {
-          fly->speed = 0.0f;
+        if (fly.speed < 0.0f) {
+          fly.speed = 0.0f;
         }
         else {
-          fly->speed += fly->grid * time_wheel * (fly->use_precision ? 0.1f : 1.0f);
+          fly.speed += fly.grid * time_wheel * (fly.use_precision ? 0.1f : 1.0f);
         }
         break;
       }
@@ -615,164 +615,164 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
         float time_wheel;
 
         /* Not quite correct but avoids confusion WASD/arrow keys 'locking up'. */
-        if (fly->axis == -1) {
-          fly->axis = 2;
-          fly->speed = -fabsf(fly->speed);
+        if (fly.axis == -1) {
+          fly.axis = 2;
+          fly.speed = -fabsf(fly.speed);
         }
 
         time_currwheel = BLI_time_now_seconds();
-        time_wheel = float(time_currwheel - fly->time_lastwheel);
-        fly->time_lastwheel = time_currwheel;
+        time_wheel = float(time_currwheel - fly.time_lastwheel);
+        fly.time_lastwheel = time_currwheel;
         /* 0-0.5 -> 0-5.0 */
         time_wheel = 1.0f + (10.0f - (20.0f * min_ff(time_wheel, 0.5f)));
 
-        if (fly->speed > 0.0f) {
-          fly->speed = 0;
+        if (fly.speed > 0.0f) {
+          fly.speed = 0;
         }
         else {
-          fly->speed -= fly->grid * time_wheel * (fly->use_precision ? 0.1f : 1.0f);
+          fly.speed -= fly.grid * time_wheel * (fly.use_precision ? 0.1f : 1.0f);
         }
         break;
       }
       case FLY_MODAL_PAN_ENABLE: {
-        fly->pan_view = true;
+        fly.pan_view = true;
         break;
       }
       case FLY_MODAL_PAN_DISABLE: {
-        fly->pan_view = false;
+        fly.pan_view = false;
         break;
       }
         /* Implement WASD keys, comments only for 'forward'. */
       case FLY_MODAL_DIR_FORWARD: {
-        if (fly->axis == 2 && fly->speed < 0.0f) {
+        if (fly.axis == 2 && fly.speed < 0.0f) {
           /* Reverse direction stops, tap again to continue. */
-          fly->axis = -1;
+          fly.axis = -1;
         }
         else {
           /* Flip speed rather than stopping, game like motion,
            * else increase like mouse-wheel if we're already moving in that direction. */
-          if (fly->speed < 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed < 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 2) {
-            fly->speed += fly->grid;
+          else if (fly.axis == 2) {
+            fly.speed += fly.grid;
           }
-          fly->axis = 2;
+          fly.axis = 2;
         }
         break;
       }
       case FLY_MODAL_DIR_BACKWARD: {
-        if (fly->axis == 2 && fly->speed > 0.0f) {
-          fly->axis = -1;
+        if (fly.axis == 2 && fly.speed > 0.0f) {
+          fly.axis = -1;
         }
         else {
-          if (fly->speed > 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed > 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 2) {
-            fly->speed -= fly->grid;
+          else if (fly.axis == 2) {
+            fly.speed -= fly.grid;
           }
 
-          fly->axis = 2;
+          fly.axis = 2;
         }
         break;
       }
       case FLY_MODAL_DIR_LEFT: {
-        if (fly->axis == 0 && fly->speed < 0.0f) {
-          fly->axis = -1;
+        if (fly.axis == 0 && fly.speed < 0.0f) {
+          fly.axis = -1;
         }
         else {
-          if (fly->speed < 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed < 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 0) {
-            fly->speed += fly->grid;
+          else if (fly.axis == 0) {
+            fly.speed += fly.grid;
           }
 
-          fly->axis = 0;
+          fly.axis = 0;
         }
         break;
       }
       case FLY_MODAL_DIR_RIGHT: {
-        if (fly->axis == 0 && fly->speed > 0.0f) {
-          fly->axis = -1;
+        if (fly.axis == 0 && fly.speed > 0.0f) {
+          fly.axis = -1;
         }
         else {
-          if (fly->speed > 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed > 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 0) {
-            fly->speed -= fly->grid;
+          else if (fly.axis == 0) {
+            fly.speed -= fly.grid;
           }
 
-          fly->axis = 0;
+          fly.axis = 0;
         }
         break;
       }
       case FLY_MODAL_DIR_DOWN: {
-        if (fly->axis == 1 && fly->speed < 0.0f) {
-          fly->axis = -1;
+        if (fly.axis == 1 && fly.speed < 0.0f) {
+          fly.axis = -1;
         }
         else {
-          if (fly->speed < 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed < 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 1) {
-            fly->speed += fly->grid;
+          else if (fly.axis == 1) {
+            fly.speed += fly.grid;
           }
-          fly->axis = 1;
+          fly.axis = 1;
         }
         break;
       }
       case FLY_MODAL_DIR_UP: {
-        if (fly->axis == 1 && fly->speed > 0.0f) {
-          fly->axis = -1;
+        if (fly.axis == 1 && fly.speed > 0.0f) {
+          fly.axis = -1;
         }
         else {
-          if (fly->speed > 0.0f) {
-            fly->speed = -fly->speed;
+          if (fly.speed > 0.0f) {
+            fly.speed = -fly.speed;
           }
-          else if (fly->axis == 1) {
-            fly->speed -= fly->grid;
+          else if (fly.axis == 1) {
+            fly.speed -= fly.grid;
           }
-          fly->axis = 1;
+          fly.axis = 1;
         }
         break;
       }
       case FLY_MODAL_AXIS_LOCK_X: {
-        if (fly->xlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->xlock = FLY_AXISLOCK_STATE_OFF;
+        if (fly.xlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.xlock = FLY_AXISLOCK_STATE_OFF;
         }
         else {
-          fly->xlock = FLY_AXISLOCK_STATE_ACTIVE;
-          fly->xlock_momentum = 0.0;
+          fly.xlock = FLY_AXISLOCK_STATE_ACTIVE;
+          fly.xlock_momentum = 0.0;
         }
         break;
       }
       case FLY_MODAL_AXIS_LOCK_Z: {
-        if (fly->zlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->zlock = FLY_AXISLOCK_STATE_OFF;
+        if (fly.zlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.zlock = FLY_AXISLOCK_STATE_OFF;
         }
         else {
-          fly->zlock = FLY_AXISLOCK_STATE_ACTIVE;
-          fly->zlock_momentum = 0.0;
+          fly.zlock = FLY_AXISLOCK_STATE_ACTIVE;
+          fly.zlock_momentum = 0.0;
         }
         break;
       }
       case FLY_MODAL_PRECISION_ENABLE: {
-        fly->use_precision = true;
+        fly.use_precision = true;
         break;
       }
       case FLY_MODAL_PRECISION_DISABLE: {
-        fly->use_precision = false;
+        fly.use_precision = false;
         break;
       }
       case FLY_MODAL_FREELOOK_ENABLE: {
-        fly->use_freelook = true;
+        fly.use_freelook = true;
         break;
       }
       case FLY_MODAL_FREELOOK_DISABLE: {
-        fly->use_freelook = false;
+        fly.use_freelook = false;
         break;
       }
     }
@@ -780,25 +780,25 @@ static void flyEvent(FlyInfo *fly, const wmEvent *event)
 }
 
 static void flyMoveCamera(bContext *C,
-                          FlyInfo *fly,
+                          FlyInfo &fly,
                           const bool do_rotate,
                           const bool do_translate,
                           const bool is_confirm)
 {
   /* We only consider auto-keying on playback or if user confirmed fly on the same frame
    * otherwise we get a keyframe even if the user cancels. */
-  const bool use_autokey = is_confirm || fly->anim_playing;
-  ED_view3d_cameracontrol_update(fly->v3d_camera_control, use_autokey, C, do_rotate, do_translate);
+  const bool use_autokey = is_confirm || fly.anim_playing;
+  ED_view3d_cameracontrol_update(*fly.v3d_camera_control, use_autokey, C, do_rotate, do_translate);
 }
 
-static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
+static int flyApply(bContext *C, FlyInfo &fly, bool is_confirm)
 {
 #define FLY_ROTATE_FAC 10.0f        /* More is faster. */
 #define FLY_ZUP_CORRECT_FAC 0.1f    /* Amount to correct per step. */
 #define FLY_ZUP_CORRECT_ACCEL 0.05f /* Increase upright momentum each step. */
 #define FLY_SMOOTH_FAC 20.0f        /* Higher value less lag. */
 
-  RegionView3D *rv3d = fly->rv3d;
+  RegionView3D &rv3d = *fly.rv3d;
 
   /* 3x3 copy of the view matrix so we can move along the view axis. */
   float mat[3][3];
@@ -817,14 +817,14 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
 #endif
 
   /* X and Y margin defining the safe area where the mouse's movement won't rotate the view. */
-  const float xmargin = fly->viewport_size[0] / 20.0f;
-  const float ymargin = fly->viewport_size[1] / 20.0f;
+  const float xmargin = fly.viewport_size[0] / 20.0f;
+  const float ymargin = fly.viewport_size[1] / 20.0f;
 
   /* Mouse offset from the center. */
-  moffset[0] = float(fly->mval[0] - fly->center_mval[0]);
-  moffset[1] = float(fly->mval[1] - fly->center_mval[1]);
+  moffset[0] = float(fly.mval[0] - fly.center_mval[0]);
+  moffset[1] = float(fly.mval[1] - fly.center_mval[1]);
 
-  if (rv3d->persp == RV3D_CAMOB && (rv3d->rflag & RV3D_FLIP_X) != 0) {
+  if (rv3d.persp == RV3D_CAMOB && (rv3d.rflag & RV3D_FLIP_X) != 0) {
     moffset[0] = -moffset[0];
     moffset[1] = -moffset[1];
   }
@@ -856,18 +856,18 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
    * the mouse moves isn't linear. */
 
   if (moffset[0]) {
-    moffset[0] /= fly->viewport_size[0] - (xmargin * 2);
+    moffset[0] /= fly.viewport_size[0] - (xmargin * 2);
     moffset[0] *= fabsf(moffset[0]);
   }
 
   if (moffset[1]) {
-    moffset[1] /= fly->viewport_size[1] - (ymargin * 2);
+    moffset[1] /= fly.viewport_size[1] - (ymargin * 2);
     moffset[1] *= fabsf(moffset[1]);
   }
 
   /* Should we redraw? */
-  if ((fly->speed != 0.0f) || moffset[0] || moffset[1] || (fly->zlock != FLY_AXISLOCK_STATE_OFF) ||
-      (fly->xlock != FLY_AXISLOCK_STATE_OFF) || dvec[0] || dvec[1] || dvec[2])
+  if ((fly.speed != 0.0f) || moffset[0] || moffset[1] || (fly.zlock != FLY_AXISLOCK_STATE_OFF) ||
+      (fly.xlock != FLY_AXISLOCK_STATE_OFF) || dvec[0] || dvec[1] || dvec[2])
   {
     bool changed_viewquat = false;
     float dvec_tmp[3];
@@ -878,35 +878,35 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
     float time_redraw;
     float time_redraw_clamped;
 #ifdef NDOF_FLY_DRAW_TOOMUCH
-    fly->redraw = 1;
+    fly.redraw = 1;
 #endif
     time_current = BLI_time_now_seconds();
-    time_redraw = float(time_current - fly->time_lastdraw);
+    time_redraw = float(time_current - fly.time_lastdraw);
 
     /* Clamp redraw time to avoid jitter in roll correction. */
     time_redraw_clamped = min_ff(0.05f, time_redraw);
 
-    fly->time_lastdraw = time_current;
+    fly.time_lastdraw = time_current;
 
     /* Scale the time to use shift to scale the speed down - just like
      * shift slows many other areas of blender down. */
-    if (fly->use_precision) {
-      fly->speed = fly->speed * (1.0f - time_redraw_clamped);
+    if (fly.use_precision) {
+      fly.speed = fly.speed * (1.0f - time_redraw_clamped);
     }
 
-    copy_m3_m4(mat, rv3d->viewinv);
+    copy_m3_m4(mat, rv3d.viewinv);
 
-    if (fly->pan_view == true) {
+    if (fly.pan_view == true) {
       /* Pan only. */
       copy_v3_fl3(dvec_tmp, -moffset[0], -moffset[1], 0.0f);
 
-      if (fly->use_precision) {
+      if (fly.use_precision) {
         dvec_tmp[0] *= 0.1f;
         dvec_tmp[1] *= 0.1f;
       }
 
       mul_m3_v3(mat, dvec_tmp);
-      mul_v3_fl(dvec_tmp, time_redraw * 200.0f * fly->grid);
+      mul_v3_fl(dvec_tmp, time_redraw * 200.0f * fly.grid);
     }
     else {
       /* Similar to the angle between the camera's up and the Z-up,
@@ -920,16 +920,16 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
         mul_m3_v3(mat, upvec);
         /* Rotate about the relative up vector. */
         axis_angle_to_quat(tmp_quat, upvec, moffset[1] * time_redraw * -FLY_ROTATE_FAC);
-        mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, tmp_quat);
+        mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, tmp_quat);
         changed_viewquat = true;
 
-        if (fly->xlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->xlock = FLY_AXISLOCK_STATE_ACTIVE; /* Check for rotation. */
+        if (fly.xlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.xlock = FLY_AXISLOCK_STATE_ACTIVE; /* Check for rotation. */
         }
-        if (fly->zlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->zlock = FLY_AXISLOCK_STATE_ACTIVE;
+        if (fly.zlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.zlock = FLY_AXISLOCK_STATE_ACTIVE;
         }
-        fly->xlock_momentum = 0.0f;
+        fly.xlock_momentum = 0.0f;
       }
 
       /* Rotate about the Y axis- look left/right. */
@@ -944,7 +944,7 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
         }
 
         /* Make the lock vectors. */
-        if (fly->zlock) {
+        if (fly.zlock) {
           copy_v3_fl3(upvec, 0.0f, 0.0f, 1.0f);
         }
         else {
@@ -954,38 +954,37 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
 
         /* Rotate about the relative up vector. */
         axis_angle_to_quat(tmp_quat, upvec, moffset[0] * time_redraw * FLY_ROTATE_FAC);
-        mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, tmp_quat);
+        mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, tmp_quat);
         changed_viewquat = true;
 
-        if (fly->xlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->xlock = FLY_AXISLOCK_STATE_ACTIVE; /* Check for rotation. */
+        if (fly.xlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.xlock = FLY_AXISLOCK_STATE_ACTIVE; /* Check for rotation. */
         }
-        if (fly->zlock != FLY_AXISLOCK_STATE_OFF) {
-          fly->zlock = FLY_AXISLOCK_STATE_ACTIVE;
+        if (fly.zlock != FLY_AXISLOCK_STATE_OFF) {
+          fly.zlock = FLY_AXISLOCK_STATE_ACTIVE;
         }
       }
 
-      if (fly->zlock == FLY_AXISLOCK_STATE_ACTIVE) {
+      if (fly.zlock == FLY_AXISLOCK_STATE_ACTIVE) {
         const float horizon_plane[3] = {0.0f, 0.0f, 1.0f};
-        const float factor = 5.0f * time_redraw_clamped * fly->zlock_momentum *
-                             FLY_ZUP_CORRECT_FAC;
+        const float factor = 5.0f * time_redraw_clamped * fly.zlock_momentum * FLY_ZUP_CORRECT_FAC;
         /* Make sure we have some Z rolling. */
-        if (view3d_horizon_correct_quat_ease_out(rv3d->viewquat, horizon_plane, false, factor) !=
+        if (view3d_horizon_correct_quat_ease_out(rv3d.viewquat, horizon_plane, false, factor) !=
             0.0f)
         {
           changed_viewquat = true;
 
-          fly->zlock_momentum += FLY_ZUP_CORRECT_ACCEL;
+          fly.zlock_momentum += FLY_ZUP_CORRECT_ACCEL;
         }
         else {
           /* Don't check until the view rotates again. */
-          fly->zlock = FLY_AXISLOCK_STATE_IDLE;
-          fly->zlock_momentum = 0.0f;
+          fly.zlock = FLY_AXISLOCK_STATE_IDLE;
+          fly.zlock_momentum = 0.0f;
         }
       }
 
       /* Only apply X-axis correction when mouse isn't applying X rotation. */
-      if (fly->xlock == FLY_AXISLOCK_STATE_ACTIVE && moffset[1] == 0) {
+      if (fly.xlock == FLY_AXISLOCK_STATE_ACTIVE && moffset[1] == 0) {
         float upvec[3];
         copy_v3_fl3(upvec, 0.0f, 0.0f, 1.0f);
         mul_m3_v3(mat, upvec);
@@ -998,91 +997,91 @@ static int flyApply(bContext *C, FlyInfo *fly, bool is_confirm)
 
           /* Rotate about the relative up vector. */
           axis_angle_to_quat(
-              tmp_quat, upvec, roll * time_redraw_clamped * fly->xlock_momentum * 0.1f);
-          mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, tmp_quat);
+              tmp_quat, upvec, roll * time_redraw_clamped * fly.xlock_momentum * 0.1f);
+          mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, tmp_quat);
           changed_viewquat = true;
 
-          fly->xlock_momentum += 0.05f;
+          fly.xlock_momentum += 0.05f;
         }
         else {
-          fly->xlock = FLY_AXISLOCK_STATE_IDLE; /* See above. */
-          fly->xlock_momentum = 0.0f;
+          fly.xlock = FLY_AXISLOCK_STATE_IDLE; /* See above. */
+          fly.xlock_momentum = 0.0f;
         }
       }
 
-      if (fly->axis == -1) {
+      if (fly.axis == -1) {
         /* Pause. */
         zero_v3(dvec_tmp);
       }
-      else if (!fly->use_freelook) {
+      else if (!fly.use_freelook) {
         /* Normal operation. */
         /* Define `dvec`, view direction vector. */
         zero_v3(dvec_tmp);
         /* Move along the current axis. */
-        dvec_tmp[fly->axis] = 1.0f;
+        dvec_tmp[fly.axis] = 1.0f;
 
         mul_m3_v3(mat, dvec_tmp);
       }
       else {
-        normalize_v3_v3(dvec_tmp, fly->dvec_prev);
-        if (fly->speed < 0.0f) {
+        normalize_v3_v3(dvec_tmp, fly.dvec_prev);
+        if (fly.speed < 0.0f) {
           negate_v3(dvec_tmp);
         }
       }
 
-      mul_v3_fl(dvec_tmp, fly->speed * time_redraw * 0.25f);
+      mul_v3_fl(dvec_tmp, fly.speed * time_redraw * 0.25f);
     }
 
     /* Impose a directional lag. */
     interp_v3_v3v3(
-        dvec, dvec_tmp, fly->dvec_prev, (1.0f / (1.0f + (time_redraw * FLY_SMOOTH_FAC))));
+        dvec, dvec_tmp, fly.dvec_prev, (1.0f / (1.0f + (time_redraw * FLY_SMOOTH_FAC))));
 
-    add_v3_v3(rv3d->ofs, dvec);
+    add_v3_v3(rv3d.ofs, dvec);
 
     if (changed_viewquat) {
       /* While operations here are expected to keep the quaternion normalized,
        * over time floating point error can accumulate error and eventually cause
        * it not to be normalized, so - normalize when modified to avoid errors.
        * See: #125586. */
-      normalize_qt(rv3d->viewquat);
+      normalize_qt(rv3d.viewquat);
     }
 
-    if (rv3d->persp == RV3D_CAMOB) {
-      const bool do_rotate = ((fly->xlock != FLY_AXISLOCK_STATE_OFF) ||
-                              (fly->zlock != FLY_AXISLOCK_STATE_OFF) ||
-                              ((moffset[0] || moffset[1]) && !fly->pan_view));
-      const bool do_translate = (fly->speed != 0.0f || fly->pan_view);
+    if (rv3d.persp == RV3D_CAMOB) {
+      const bool do_rotate = ((fly.xlock != FLY_AXISLOCK_STATE_OFF) ||
+                              (fly.zlock != FLY_AXISLOCK_STATE_OFF) ||
+                              ((moffset[0] || moffset[1]) && !fly.pan_view));
+      const bool do_translate = (fly.speed != 0.0f || fly.pan_view);
       flyMoveCamera(C, fly, do_rotate, do_translate, is_confirm);
     }
   }
   else {
     /* We're not redrawing but we need to update the time else the view will jump. */
-    fly->time_lastdraw = BLI_time_now_seconds();
+    fly.time_lastdraw = BLI_time_now_seconds();
   }
   /* End drawing. */
-  copy_v3_v3(fly->dvec_prev, dvec);
+  copy_v3_v3(fly.dvec_prev, dvec);
 
   return OPERATOR_FINISHED;
 }
 
 #ifdef WITH_INPUT_NDOF
-static void flyApply_ndof(bContext *C, FlyInfo *fly, bool is_confirm)
+static void flyApply_ndof(bContext *C, FlyInfo &fly, bool is_confirm)
 {
-  Object *lock_ob = ED_view3d_cameracontrol_object_get(fly->v3d_camera_control);
+  const Object *lock_ob = ED_view3d_cameracontrol_object_get(*fly.v3d_camera_control);
   bool has_translate, has_rotate;
 
-  view3d_ndof_fly(*fly->ndof,
-                  fly->v3d,
-                  fly->rv3d,
-                  fly->use_precision,
+  view3d_ndof_fly(*fly.ndof,
+                  fly.v3d,
+                  *fly.rv3d,
+                  fly.use_precision,
                   lock_ob ? lock_ob->protectflag : 0,
-                  &has_translate,
-                  &has_rotate);
+                  has_translate,
+                  has_rotate);
 
   if (has_translate || has_rotate) {
-    fly->redraw = true;
+    fly.redraw = true;
 
-    if (fly->rv3d->persp == RV3D_CAMOB) {
+    if (fly.rv3d->persp == RV3D_CAMOB) {
       flyMoveCamera(C, fly, has_rotate, has_translate, is_confirm);
     }
   }
@@ -1095,60 +1094,60 @@ static void flyApply_ndof(bContext *C, FlyInfo *fly, bool is_confirm)
 /** \name Fly Operator
  * \{ */
 
-static void fly_draw_status(bContext *C, wmOperator *op)
+static void fly_draw_status(const bContext &C, wmOperator &op)
 {
-  FlyInfo *fly = static_cast<FlyInfo *>(op->customdata);
+  FlyInfo &fly = *static_cast<FlyInfo *>(op.customdata);
 
   WorkspaceStatus status(C);
 
-  status.opmodal(IFACE_("Confirm"), op->type, FLY_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, FLY_MODAL_CANCEL);
+  status.opmodal(IFACE_("Confirm"), *op.type, FLY_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, FLY_MODAL_CANCEL);
 
-  status.opmodal("", op->type, FLY_MODAL_DIR_FORWARD);
-  status.opmodal("", op->type, FLY_MODAL_DIR_LEFT);
-  status.opmodal("", op->type, FLY_MODAL_DIR_BACKWARD);
-  status.opmodal("", op->type, FLY_MODAL_DIR_RIGHT);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_FORWARD);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_LEFT);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_BACKWARD);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_RIGHT);
   status.item(IFACE_("Move"), ICON_NONE);
 
-  status.opmodal("", op->type, FLY_MODAL_DIR_UP);
-  status.opmodal("", op->type, FLY_MODAL_DIR_DOWN);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_UP);
+  status.opmodal("", *op.type, FLY_MODAL_DIR_DOWN);
   status.item(IFACE_("Up/Down"), ICON_NONE);
 
-  status.opmodal(IFACE_("Pan"), op->type, FLY_MODAL_PAN_ENABLE);
-  status.opmodal(IFACE_("Speed"), op->type, FLY_MODAL_SPEED);
+  status.opmodal(IFACE_("Pan"), *op.type, FLY_MODAL_PAN_ENABLE);
+  status.opmodal(IFACE_("Speed"), *op.type, FLY_MODAL_SPEED);
 
-  status.opmodal("", op->type, FLY_MODAL_AXIS_LOCK_X, fly->xlock != FLY_AXISLOCK_STATE_OFF);
-  status.opmodal("", op->type, FLY_MODAL_AXIS_LOCK_Z, fly->zlock != FLY_AXISLOCK_STATE_OFF);
+  status.opmodal("", *op.type, FLY_MODAL_AXIS_LOCK_X, fly.xlock != FLY_AXISLOCK_STATE_OFF);
+  status.opmodal("", *op.type, FLY_MODAL_AXIS_LOCK_Z, fly.zlock != FLY_AXISLOCK_STATE_OFF);
   status.item(IFACE_("Axis Lock"), ICON_NONE);
 
-  status.opmodal(IFACE_("Precision"), op->type, FLY_MODAL_PRECISION_ENABLE, fly->use_precision);
-  status.opmodal(IFACE_("Free Look"), op->type, FLY_MODAL_FREELOOK_ENABLE, fly->use_freelook);
+  status.opmodal(IFACE_("Precision"), *op.type, FLY_MODAL_PRECISION_ENABLE, fly.use_precision);
+  status.opmodal(IFACE_("Free Look"), *op.type, FLY_MODAL_FREELOOK_ENABLE, fly.use_freelook);
 
-  status.opmodal("", op->type, FLY_MODAL_ACCELERATE);
-  status.opmodal("", op->type, FLY_MODAL_DECELERATE);
-  status.item(fmt::format("{} ({:.2f})", IFACE_("Acceleration"), fly->speed), ICON_NONE);
+  status.opmodal("", *op.type, FLY_MODAL_ACCELERATE);
+  status.opmodal("", *op.type, FLY_MODAL_DECELERATE);
+  status.item(fmt::format("{} ({:.2f})", IFACE_("Acceleration"), fly.speed), ICON_NONE);
 }
 
 static wmOperatorStatus fly_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(*C);
 
   if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM) {
     return OPERATOR_CANCELLED;
   }
 
-  FlyInfo *fly = MEM_new_zeroed<FlyInfo>("FlyOperation");
+  FlyInfo &fly = *MEM_new_zeroed<FlyInfo>("FlyOperation");
 
-  op->customdata = fly;
+  op->customdata = &fly;
 
-  if (initFlyInfo(C, fly, op, event) == false) {
-    MEM_delete(fly);
+  if (initFlyInfo(*C, fly, op, event) == false) {
+    MEM_delete(&fly);
     return OPERATOR_CANCELLED;
   }
 
-  flyEvent(fly, event);
+  flyEvent(fly, *event);
 
-  fly_draw_status(C, op);
+  fly_draw_status(*C, *op);
 
   WM_event_add_modal_handler(C, op);
 
@@ -1157,9 +1156,9 @@ static wmOperatorStatus fly_invoke(bContext *C, wmOperator *op, const wmEvent *e
 
 static void fly_cancel(bContext *C, wmOperator *op)
 {
-  FlyInfo *fly = static_cast<FlyInfo *>(op->customdata);
+  FlyInfo &fly = *static_cast<FlyInfo *>(op->customdata);
 
-  fly->state = FLY_CANCEL;
+  fly.state = FLY_CANCEL;
   flyEnd(C, fly);
   op->customdata = nullptr;
 }
@@ -1167,19 +1166,19 @@ static void fly_cancel(bContext *C, wmOperator *op)
 static wmOperatorStatus fly_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   bool do_draw = false;
-  FlyInfo *fly = static_cast<FlyInfo *>(op->customdata);
-  View3D *v3d = fly->v3d;
-  RegionView3D *rv3d = fly->rv3d;
-  Object *fly_object = ED_view3d_cameracontrol_object_get(fly->v3d_camera_control);
+  FlyInfo &fly = *static_cast<FlyInfo *>(op->customdata);
+  const View3D *v3d = fly.v3d;
+  const RegionView3D *rv3d = fly.rv3d;
+  Object *fly_object = ED_view3d_cameracontrol_object_get(*fly.v3d_camera_control);
 
-  fly->redraw = false;
+  fly.redraw = false;
 
-  flyEvent(fly, event);
+  flyEvent(fly, *event);
 
-  fly_draw_status(C, op);
+  fly_draw_status(*C, *op);
 
 #ifdef WITH_INPUT_NDOF
-  if (fly->ndof) { /* 3D mouse overrules [2D mouse + timer]. */
+  if (fly.ndof) { /* 3D mouse overrules [2D mouse + timer]. */
     if (event->type == NDOF_MOTION) {
       flyApply_ndof(C, fly, false);
     }
@@ -1187,21 +1186,21 @@ static wmOperatorStatus fly_modal(bContext *C, wmOperator *op, const wmEvent *ev
   else
 #endif /* WITH_INPUT_NDOF */
   {
-    if (event->type == TIMER && event->customdata == fly->timer) {
+    if (event->type == TIMER && event->customdata == fly.timer) {
       flyApply(C, fly, false);
     }
   }
 
-  do_draw |= fly->redraw;
+  do_draw |= fly.redraw;
 
   wmOperatorStatus exit_code = flyEnd(C, fly);
 
   if (exit_code == OPERATOR_FINISHED) {
-    const bool is_undo_pushed = ED_view3d_camera_lock_undo_push(op->type->name, v3d, rv3d, C);
+    const bool is_undo_pushed = ED_view3d_camera_lock_undo_push(op->type->name, *v3d, rv3d, C);
     /* If generic 'locked camera' code did not push an undo, but there is a valid 'flying
      * object', an undo push is still needed, since that object transform was modified. */
     if (!is_undo_pushed && fly_object && ED_undo_is_memfile_compatible(C)) {
-      ED_undo_push(C, op->type->name);
+      ED_undo_push(*C, op->type->name);
     }
   }
   if (exit_code != OPERATOR_RUNNING_MODAL) {
@@ -1210,11 +1209,11 @@ static wmOperatorStatus fly_modal(bContext *C, wmOperator *op, const wmEvent *ev
 
   if (do_draw) {
     if (rv3d->persp == RV3D_CAMOB) {
-      WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, fly_object);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, fly_object);
     }
 
     // puts("redraw!"); // too frequent, commented with NDOF_FLY_DRAW_TOOMUCH for now
-    ED_region_tag_redraw(CTX_wm_region(C));
+    ED_region_tag_redraw(CTX_wm_region(*C));
   }
 
   return exit_code;

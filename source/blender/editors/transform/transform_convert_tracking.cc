@@ -75,28 +75,28 @@ struct TransformInitContext {
   } current;
 };
 
-static void markerToTransDataInit(TransformInitContext *init_context,
-                                  MovieTrackingTrack *track,
-                                  MovieTrackingMarker *marker,
+static void markerToTransDataInit(TransformInitContext &init_context,
+                                  MovieTrackingTrack &track,
+                                  const MovieTrackingMarker &marker,
                                   eTrackArea area,
                                   float loc[2],
                                   const float rel[2],
                                   const float off[2],
                                   const float aspect[2])
 {
-  TransData *td = init_context->current.td;
-  TransData2D *td2d = init_context->current.td2d;
-  TransDataTracking *tdt = init_context->current.tdt;
+  TransData *td = init_context.current.td;
+  TransData2D *td2d = init_context.current.td2d;
+  TransDataTracking *tdt = init_context.current.tdt;
 
   if (td == nullptr) {
-    init_context->tc->data_len++;
+    init_context.tc->data_len++;
     return;
   }
 
   int anchor = area == TRACK_AREA_POINT && off;
 
-  tdt->flag = marker->flag;
-  tdt->framenr = marker->framenr;
+  tdt->flag = marker.flag;
+  tdt->framenr = marker.framenr;
   tdt->mode = transDataTracking_ModeTracks;
 
   if (anchor) {
@@ -117,9 +117,9 @@ static void markerToTransDataInit(TransformInitContext *init_context,
   tdt->relative = rel;
   tdt->area = area;
 
-  tdt->markersnr = track->markersnr;
-  tdt->markers = track->markers;
-  tdt->track = track;
+  tdt->markersnr = track.markersnr;
+  tdt->markers = track.markers;
+  tdt->track = &track;
 
   if (rel) {
     if (!anchor) {
@@ -140,8 +140,8 @@ static void markerToTransDataInit(TransformInitContext *init_context,
 
   // copy_v3_v3(td->center, td->loc);
   td->flag |= TD_INDIVIDUAL_SCALE;
-  td->center[0] = marker->pos[0] * aspect[0];
-  td->center[1] = marker->pos[1] * aspect[1];
+  td->center[0] = marker.pos[0] * aspect[0];
+  td->center[1] = marker.pos[1] * aspect[1];
 
   memset(td->axismtx, 0, sizeof(td->axismtx));
   td->axismtx[2][2] = 1.0f;
@@ -154,33 +154,33 @@ static void markerToTransDataInit(TransformInitContext *init_context,
   unit_m3(td->mtx);
   unit_m3(td->smtx);
 
-  init_context->current.td++;
-  init_context->current.td2d++;
-  init_context->current.tdt++;
+  init_context.current.td++;
+  init_context.current.td2d++;
+  init_context.current.tdt++;
 }
 
-static void trackToTransData(TransformInitContext *init_context,
+static void trackToTransData(TransformInitContext &init_context,
                              const int framenr,
-                             MovieTrackingTrack *track,
+                             MovieTrackingTrack &track,
                              const float aspect[2])
 {
-  MovieTrackingMarker *marker = BKE_tracking_marker_ensure(track, framenr);
+  MovieTrackingMarker &marker = BKE_tracking_marker_ensure(track, framenr);
 
   markerToTransDataInit(init_context,
                         track,
                         marker,
                         TRACK_AREA_POINT,
-                        track->offset,
-                        marker->pos,
-                        track->offset,
+                        track.offset,
+                        marker.pos,
+                        track.offset,
                         aspect);
 
-  if (track->flag & SELECT) {
+  if (track.flag & SELECT) {
     markerToTransDataInit(
-        init_context, track, marker, TRACK_AREA_POINT, marker->pos, nullptr, nullptr, aspect);
+        init_context, track, marker, TRACK_AREA_POINT, marker.pos, nullptr, nullptr, aspect);
   }
 
-  if (track->pat_flag & SELECT) {
+  if (track.pat_flag & SELECT) {
     int a;
 
     for (a = 0; a < 4; a++) {
@@ -188,20 +188,20 @@ static void trackToTransData(TransformInitContext *init_context,
                             track,
                             marker,
                             TRACK_AREA_PAT,
-                            marker->pattern_corners[a],
-                            marker->pos,
+                            marker.pattern_corners[a],
+                            marker.pos,
                             nullptr,
                             aspect);
     }
   }
 
-  if (track->search_flag & SELECT) {
+  if (track.search_flag & SELECT) {
     markerToTransDataInit(init_context,
                           track,
                           marker,
                           TRACK_AREA_SEARCH,
-                          marker->search_min,
-                          marker->pos,
+                          marker.search_min,
+                          marker.pos,
                           nullptr,
                           aspect);
 
@@ -209,50 +209,50 @@ static void trackToTransData(TransformInitContext *init_context,
                           track,
                           marker,
                           TRACK_AREA_SEARCH,
-                          marker->search_max,
-                          marker->pos,
+                          marker.search_max,
+                          marker.pos,
                           nullptr,
                           aspect);
   }
 
-  if (init_context->current.td != nullptr) {
-    marker->flag &= ~(MARKER_DISABLED | MARKER_TRACKED);
+  if (init_context.current.td != nullptr) {
+    marker.flag &= ~(MARKER_DISABLED | MARKER_TRACKED);
   }
 }
 
-static void trackToTransDataIfNeeded(TransformInitContext *init_context,
+static void trackToTransDataIfNeeded(TransformInitContext &init_context,
                                      const int framenr,
                                      MovieTrackingTrack *track,
                                      const float aspect[2])
 {
-  if (!TRACK_VIEW_SELECTED(init_context->space_clip, track)) {
+  if (!TRACK_VIEW_SELECTED(init_context.space_clip, track)) {
     return;
   }
   if (track->flag & TRACK_LOCKED) {
     return;
   }
-  trackToTransData(init_context, framenr, track, aspect);
+  trackToTransData(init_context, framenr, *track, aspect);
 }
 
-static void planeMarkerToTransDataInit(TransformInitContext *init_context,
-                                       MovieTrackingPlaneTrack *plane_track,
-                                       MovieTrackingPlaneMarker *plane_marker,
+static void planeMarkerToTransDataInit(TransformInitContext &init_context,
+                                       MovieTrackingPlaneTrack &plane_track,
+                                       const MovieTrackingPlaneMarker &plane_marker,
                                        float corner[2],
                                        const float aspect[2])
 {
-  TransData *td = init_context->current.td;
-  TransData2D *td2d = init_context->current.td2d;
-  TransDataTracking *tdt = init_context->current.tdt;
+  TransData *td = init_context.current.td;
+  TransData2D *td2d = init_context.current.td2d;
+  TransDataTracking *tdt = init_context.current.tdt;
 
   if (td == nullptr) {
-    init_context->tc->data_len++;
+    init_context.tc->data_len++;
     return;
   }
 
-  tdt->flag = plane_marker->flag;
-  tdt->framenr = plane_marker->framenr;
+  tdt->flag = plane_marker.flag;
+  tdt->framenr = plane_marker.framenr;
   tdt->mode = transDataTracking_ModePlaneTracks;
-  tdt->plane_track = plane_track;
+  tdt->plane_track = &plane_track;
 
   td2d->loc[0] = corner[0] * aspect[0]; /* Hold original location. */
   td2d->loc[1] = corner[1] * aspect[1];
@@ -276,29 +276,29 @@ static void planeMarkerToTransDataInit(TransformInitContext *init_context,
   unit_m3(td->mtx);
   unit_m3(td->smtx);
 
-  init_context->current.td++;
-  init_context->current.td2d++;
-  init_context->current.tdt++;
+  init_context.current.td++;
+  init_context.current.td2d++;
+  init_context.current.tdt++;
 }
 
-static void planeTrackToTransData(TransformInitContext *init_context,
+static void planeTrackToTransData(TransformInitContext &init_context,
                                   const int framenr,
-                                  MovieTrackingPlaneTrack *plane_track,
+                                  MovieTrackingPlaneTrack &plane_track,
                                   const float aspect[2])
 {
-  MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_ensure(plane_track, framenr);
+  MovieTrackingPlaneMarker &plane_marker = BKE_tracking_plane_marker_ensure(plane_track, framenr);
 
   for (int i = 0; i < 4; i++) {
     planeMarkerToTransDataInit(
-        init_context, plane_track, plane_marker, plane_marker->corners[i], aspect);
+        init_context, plane_track, plane_marker, plane_marker.corners[i], aspect);
   }
 
-  if (init_context->current.td != nullptr) {
-    plane_marker->flag &= ~PLANE_MARKER_TRACKED;
+  if (init_context.current.td != nullptr) {
+    plane_marker.flag &= ~PLANE_MARKER_TRACKED;
   }
 }
 
-static void planeTrackToTransDataIfNeeded(TransformInitContext *init_context,
+static void planeTrackToTransDataIfNeeded(TransformInitContext &init_context,
                                           const int framenr,
                                           MovieTrackingPlaneTrack *plane_track,
                                           const float aspect[2])
@@ -306,7 +306,7 @@ static void planeTrackToTransDataIfNeeded(TransformInitContext *init_context,
   if (!PLANE_TRACK_VIEW_SELECTED(plane_track)) {
     return;
   }
-  planeTrackToTransData(init_context, framenr, plane_track, aspect);
+  planeTrackToTransData(init_context, framenr, *plane_track, aspect);
 }
 
 static void transDataTrackingFree(TransInfo * /*t*/,
@@ -314,88 +314,88 @@ static void transDataTrackingFree(TransInfo * /*t*/,
                                   TransCustomData *custom_data)
 {
   if (custom_data->data) {
-    TransDataTracking *tdt = static_cast<TransDataTracking *>(custom_data->data);
-    if (tdt->smarkers) {
-      MEM_delete(tdt->smarkers);
+    const TransDataTracking &tdt = *static_cast<TransDataTracking *>(custom_data->data);
+    if (tdt.smarkers) {
+      MEM_delete(tdt.smarkers);
     }
 
-    MEM_delete(tdt);
+    MEM_delete(&tdt);
     custom_data->data = nullptr;
   }
 }
 
-static void createTransTrackingTracksData(bContext *C, TransInfo *t)
+static void createTransTrackingTracksData(const bContext &C, TransInfo *t)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(space_clip);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  SpaceClip &space_clip = *CTX_wm_space_clip(C);
+  const MovieClip &clip = *ED_space_clip_get_clip(space_clip);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   const int framenr = ED_space_clip_get_clip_frame_number(space_clip);
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   TransformInitContext init_context = {nullptr};
-  init_context.space_clip = space_clip;
+  init_context.space_clip = &space_clip;
   init_context.t = t;
-  init_context.tc = tc;
+  init_context.tc = &tc;
 
   /* Count required transformation data. */
 
-  tc->data_len = 0;
+  tc.data_len = 0;
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
-    trackToTransDataIfNeeded(&init_context, framenr, &track, t->aspect);
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
+    trackToTransDataIfNeeded(init_context, framenr, &track, t->aspect);
   }
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
-    planeTrackToTransDataIfNeeded(&init_context, framenr, &plane_track, t->aspect);
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
+    planeTrackToTransDataIfNeeded(init_context, framenr, &plane_track, t->aspect);
   }
 
-  if (tc->data_len == 0) {
+  if (tc.data_len == 0) {
     return;
   }
 
-  tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransTracking TransData");
-  tc->data_2d = MEM_new_array_zeroed<TransData2D>(tc->data_len, "TransTracking TransData2D");
-  tc->custom.type.data = MEM_new_array_zeroed<TransDataTracking>(
-      tc->data_len, "TransTracking TransDataTracking");
-  tc->custom.type.free_cb = transDataTrackingFree;
+  tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, "TransTracking TransData");
+  tc.data_2d = MEM_new_array_zeroed<TransData2D>(tc.data_len, "TransTracking TransData2D");
+  tc.custom.type.data = MEM_new_array_zeroed<TransDataTracking>(tc.data_len,
+                                                                "TransTracking TransDataTracking");
+  tc.custom.type.free_cb = transDataTrackingFree;
 
-  init_context.current.td = tc->data;
-  init_context.current.td2d = tc->data_2d;
-  init_context.current.tdt = static_cast<TransDataTracking *>(tc->custom.type.data);
+  init_context.current.td = tc.data;
+  init_context.current.td2d = tc.data_2d;
+  init_context.current.tdt = static_cast<TransDataTracking *>(tc.custom.type.data);
 
   /* Create actual transformation data. */
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
-    trackToTransDataIfNeeded(&init_context, framenr, &track, t->aspect);
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
+    trackToTransDataIfNeeded(init_context, framenr, &track, t->aspect);
   }
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
-    planeTrackToTransDataIfNeeded(&init_context, framenr, &plane_track, t->aspect);
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
+    planeTrackToTransDataIfNeeded(init_context, framenr, &plane_track, t->aspect);
   }
 }
 
 static void createTransTrackingData(bContext *C, TransInfo *t)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
   MovieClip *clip = ED_space_clip_get_clip(sc);
   int width, height;
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
-  tc->data_len = 0;
+  tc.data_len = 0;
 
   if (!clip) {
     return;
   }
 
-  BKE_movieclip_get_size(clip, &sc->user, &width, &height);
+  BKE_movieclip_get_size(*clip, &sc.user, &width, &height);
 
   if (width == 0 || height == 0) {
     return;
   }
 
-  createTransTrackingTracksData(C, t);
+  createTransTrackingTracksData(*C, t);
 }
 
 /** \} */
@@ -406,41 +406,37 @@ static void createTransTrackingData(bContext *C, TransInfo *t)
 
 static void cancelTransTracking(TransInfo *t)
 {
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  TransDataTracking *tdt_array = static_cast<TransDataTracking *>(tc->custom.type.data);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataTracking *tdt_array = static_cast<TransDataTracking *>(tc.custom.type.data);
 
   int i = 0;
-  while (i < tc->data_len) {
-    TransDataTracking *tdt = &tdt_array[i];
+  while (i < tc.data_len) {
+    TransDataTracking &tdt = tdt_array[i];
 
-    if (tdt->mode == transDataTracking_ModeTracks) {
-      MovieTrackingTrack *track = tdt->track;
-      MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, tdt->framenr);
+    if (tdt.mode == transDataTracking_ModeTracks) {
+      MovieTrackingTrack &track = *tdt.track;
+      MovieTrackingMarker &marker = *BKE_tracking_marker_get_exact(track, tdt.framenr);
 
-      BLI_assert(marker != nullptr);
+      marker.flag = TrackingMarkerFlag(tdt.flag);
 
-      marker->flag = TrackingMarkerFlag(tdt->flag);
-
-      if (track->flag & TRACK_SELECT) {
+      if (track.flag & TRACK_SELECT) {
         i++;
       }
 
-      if (track->pat_flag & SELECT) {
+      if (track.pat_flag & SELECT) {
         i += 4;
       }
 
-      if (track->search_flag & SELECT) {
+      if (track.search_flag & SELECT) {
         i += 2;
       }
     }
-    else if (tdt->mode == transDataTracking_ModePlaneTracks) {
-      MovieTrackingPlaneTrack *plane_track = tdt->plane_track;
-      MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get_exact(plane_track,
-                                                                                   tdt->framenr);
+    else if (tdt.mode == transDataTracking_ModePlaneTracks) {
+      MovieTrackingPlaneTrack &plane_track = *tdt.plane_track;
+      MovieTrackingPlaneMarker &plane_marker = *BKE_tracking_plane_marker_get_exact(plane_track,
+                                                                                    tdt.framenr);
 
-      BLI_assert(plane_marker != nullptr);
-
-      plane_marker->flag = TrackingPlaneMarkerFlag(tdt->flag);
+      plane_marker.flag = TrackingPlaneMarkerFlag(tdt.flag);
       i += 3;
     }
 
@@ -458,13 +454,13 @@ static void flushTransTracking(TransInfo *t)
     cancelTransTracking(t);
   }
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* Flush to 2d vector from internally used 3d vector. */
   for (td_index = 0,
-      td2d = tc->data_2d,
-      tdt = static_cast<TransDataTracking *>(tc->custom.type.data);
-       td_index < tc->data_len;
+      td2d = tc.data_2d,
+      tdt = static_cast<TransDataTracking *>(tc.custom.type.data);
+       td_index < tc.data_len;
        td_index++, td2d++, tdt++)
   {
     if (tdt->mode == transDataTracking_ModeTracks) {
@@ -527,44 +523,44 @@ static void flushTransTracking(TransInfo *t)
 
 static void recalcData_tracking(TransInfo *t)
 {
-  SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
+  const SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
 
   if (ED_space_clip_check_show_trackedit(sc)) {
-    MovieClip *clip = ED_space_clip_get_clip(sc);
-    const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-    const int framenr = ED_space_clip_get_clip_frame_number(sc);
+    MovieClip &clip = *ED_space_clip_get_clip(*sc);
+    const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+    const int framenr = ED_space_clip_get_clip_frame_number(*sc);
 
     flushTransTracking(t);
 
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if (TRACK_VIEW_SELECTED(sc, &track) && (track.flag & TRACK_LOCKED) == 0) {
-        MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+        MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
         if (t->mode == TFM_TRANSLATION) {
           if (TRACK_AREA_SELECTED(&track, TRACK_AREA_PAT)) {
-            BKE_tracking_marker_clamp_pattern_position(marker);
+            BKE_tracking_marker_clamp_pattern_position(*marker);
           }
           if (TRACK_AREA_SELECTED(&track, TRACK_AREA_SEARCH)) {
-            BKE_tracking_marker_clamp_search_position(marker);
+            BKE_tracking_marker_clamp_search_position(*marker);
           }
         }
         else if (t->mode == TFM_RESIZE) {
           if (TRACK_AREA_SELECTED(&track, TRACK_AREA_PAT)) {
-            BKE_tracking_marker_clamp_search_size(marker);
+            BKE_tracking_marker_clamp_search_size(*marker);
           }
           if (TRACK_AREA_SELECTED(&track, TRACK_AREA_SEARCH)) {
-            BKE_tracking_marker_clamp_search_size(marker);
+            BKE_tracking_marker_clamp_search_size(*marker);
           }
         }
         else if (t->mode == TFM_ROTATION) {
           if (TRACK_AREA_SELECTED(&track, TRACK_AREA_PAT)) {
-            BKE_tracking_marker_clamp_pattern_position(marker);
+            BKE_tracking_marker_clamp_pattern_position(*marker);
           }
         }
       }
     }
 
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip.id, 0);
   }
 }
 
@@ -576,12 +572,12 @@ static void recalcData_tracking(TransInfo *t)
 
 static void special_aftertrans_update__movieclip(bContext *C, TransInfo *t)
 {
-  SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  const int framenr = ED_space_clip_get_clip_frame_number(sc);
+  const SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
+  const MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  const int framenr = ED_space_clip_get_clip_frame_number(*sc);
   /* Update coordinates of modified plane tracks. */
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
     bool do_update = false;
     if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
@@ -591,7 +587,7 @@ static void special_aftertrans_update__movieclip(bContext *C, TransInfo *t)
       if ((plane_track.flag & PLANE_TRACK_AUTOKEY) == 0) {
         int i;
         for (i = 0; i < plane_track.point_tracksnr; i++) {
-          MovieTrackingTrack *track = plane_track.point_tracks[i];
+          const MovieTrackingTrack *track = plane_track.point_tracks[i];
           if (TRACK_VIEW_SELECTED(sc, track)) {
             do_update = true;
             break;
@@ -600,7 +596,7 @@ static void special_aftertrans_update__movieclip(bContext *C, TransInfo *t)
       }
     }
     if (do_update) {
-      BKE_tracking_track_plane_from_existing_motion(&plane_track, framenr);
+      BKE_tracking_track_plane_from_existing_motion(plane_track, framenr);
     }
   }
 
@@ -609,10 +605,10 @@ static void special_aftertrans_update__movieclip(bContext *C, TransInfo *t)
      * flush update for such nodes.
      */
     if (t->context != nullptr) {
-      Main *bmain = CTX_data_main(C);
-      BKE_ntree_update_tag_id_changed(bmain, &clip->id);
-      BKE_ntree_update(*bmain);
-      WM_event_add_notifier(C, NC_SCENE | ND_NODES, nullptr);
+      Main &bmain = *CTX_data_main(C);
+      BKE_ntree_update_tag_id_changed(bmain, &clip.id);
+      BKE_ntree_update(bmain);
+      WM_event_add_notifier(*C, NC_SCENE | ND_NODES, nullptr);
     }
   }
 }

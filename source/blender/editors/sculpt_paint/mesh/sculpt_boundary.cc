@@ -135,7 +135,7 @@ static bool is_vert_in_editable_boundary_bmesh(BMVert &initial_vert)
   int boundary_vertex_count = 0;
 
   BMeshNeighborVerts neighbors;
-  for (BMVert *neighbor : vert_neighbors_get_bmesh(initial_vert, neighbors)) {
+  for (const BMVert *neighbor : vert_neighbors_get_bmesh(initial_vert, neighbors)) {
     if (!BM_elem_flag_test(neighbor, BM_ELEM_HIDDEN)) {
       neighbor_count++;
       if (boundary::vert_is_boundary(neighbor)) {
@@ -199,7 +199,7 @@ static std::optional<int> get_closest_boundary_vert_mesh(Object &object,
 }
 
 static std::optional<SubdivCCGCoord> get_closest_boundary_vert_grids(
-    Object &object,
+    const Object &object,
     const OffsetIndices<int> faces,
     const Span<int> corner_verts,
     const SubdivCCG &subdiv_ccg,
@@ -261,7 +261,7 @@ static std::optional<SubdivCCGCoord> get_closest_boundary_vert_grids(
 }
 
 static std::optional<BMVert *> get_closest_boundary_vert_bmesh(Object &object,
-                                                               BMesh *bm,
+                                                               const BMesh *bm,
                                                                BMVert &initial_vert,
                                                                const float radius)
 {
@@ -280,7 +280,7 @@ static std::optional<BMVert *> get_closest_boundary_vert_bmesh(Object &object,
   Array<int> floodfill_steps(num_verts, 0);
   std::optional<BMVert *> boundary_initial_vert;
 
-  flood_fill.execute(object, [&](BMVert *from_v, BMVert *to_v) {
+  flood_fill.execute(object, [&](const BMVert *from_v, BMVert *to_v) {
     const int from_v_i = BM_elem_index_get(from_v);
     const int to_v_i = BM_elem_index_get(to_v);
 
@@ -363,7 +363,7 @@ static void indices_init_mesh(Object &object,
   });
 }
 
-static void indices_init_grids(Object &object,
+static void indices_init_grids(const Object &object,
                                const OffsetIndices<int> faces,
                                const Span<int> corner_verts,
                                const SubdivCCG &subdiv_ccg,
@@ -409,7 +409,7 @@ static void indices_init_grids(Object &object,
 }
 
 static void indices_init_bmesh(Object &object,
-                               BMesh *bm,
+                               const BMesh *bm,
                                BMVert &initial_boundary_vert,
                                SculptBoundary &boundary)
 {
@@ -421,7 +421,7 @@ static void indices_init_bmesh(Object &object,
   add_index(boundary, initial_boundary_index, 0.0f, included_verts);
   flood_fill.add_initial(&initial_boundary_vert);
 
-  flood_fill.execute(object, [&](BMVert *from_v, BMVert *to_v) {
+  flood_fill.execute(object, [&](const BMVert *from_v, BMVert *to_v) {
     const int from_v_i = BM_elem_index_get(from_v);
     const int to_v_i = BM_elem_index_get(to_v);
 
@@ -678,7 +678,7 @@ static void edit_data_init_bmesh(BMesh *bm,
 
   for (const int i : boundary.verts.index_range()) {
     const int index = boundary.verts[i];
-    BMVert *vert = BM_vert_at_index(bm, index);
+    BMVert *vert = BM_vert_at_index(*bm, index);
 
     boundary.edit_info.original_vertex_i[index] = index;
     boundary.edit_info.propagation_steps_num[index] = 0;
@@ -849,14 +849,14 @@ static void bend_data_init_bmesh(BMesh *bm, SculptBoundary &boundary)
       continue;
     }
 
-    BMVert *vert = BM_vert_at_index(bm, i);
+    const BMVert &vert = *BM_vert_at_index(*bm, i);
     const int orig_vert_i = boundary.edit_info.original_vertex_i[i];
-    BMVert *orig_vert = BM_vert_at_index(bm, orig_vert_i);
+    const BMVert &orig_vert = *BM_vert_at_index(*bm, orig_vert_i);
 
-    const float3 normal = vert->no;
-    const float3 dir = float3(orig_vert->co) - float3(vert->co);
+    const float3 normal = vert.no;
+    const float3 dir = float3(orig_vert.co) - float3(vert.co);
     boundary.bend.pivot_rotation_axis[orig_vert_i] = math::normalize(math::cross(dir, normal));
-    boundary.bend.pivot_positions[boundary.edit_info.original_vertex_i[i]] = vert->co;
+    boundary.bend.pivot_positions[boundary.edit_info.original_vertex_i[i]] = vert.co;
   }
 
   for (const int i : IndexRange(num_elements)) {
@@ -942,11 +942,11 @@ static void slide_data_init_bmesh(BMesh *bm, SculptBoundary &boundary)
     if (boundary.edit_info.propagation_steps_num[i] != boundary.max_propagation_steps) {
       continue;
     }
-    BMVert *vert = BM_vert_at_index(bm, i);
+    const BMVert &vert = *BM_vert_at_index(*bm, i);
     const int orig_vert_i = boundary.edit_info.original_vertex_i[i];
-    BMVert *orig_vert = BM_vert_at_index(bm, orig_vert_i);
-    boundary.slide.directions[orig_vert_i] = math::normalize(float3(orig_vert->co) -
-                                                             float3(vert->co));
+    const BMVert &orig_vert = *BM_vert_at_index(*bm, orig_vert_i);
+    boundary.slide.directions[orig_vert_i] = math::normalize(float3(orig_vert.co) -
+                                                             float3(vert.co));
   }
 
   for (const int i : IndexRange(num_elements)) {
@@ -988,8 +988,8 @@ static void twist_data_init_bmesh(BMesh *bm, SculptBoundary &boundary)
 {
   Array<float3> positions(boundary.verts.size());
   for (const int i : positions.index_range()) {
-    BMVert *vert = BM_vert_at_index(bm, i);
-    positions[i] = vert->co;
+    const BMVert &vert = *BM_vert_at_index(*bm, i);
+    positions[i] = vert.co;
   }
   populate_twist_data(positions, boundary);
 }
@@ -1090,7 +1090,7 @@ BLI_NOINLINE static void calc_bend_position(const Span<float3> positions,
 
 static void calc_bend_mesh(const Depsgraph &depsgraph,
                            const Sculpt &sd,
-                           Object &object,
+                           const Object &object,
                            const Span<int> vert_propagation_steps,
                            const Span<float> vert_factors,
                            const Span<float3> vert_pivot_positions,
@@ -1101,7 +1101,7 @@ static void calc_bend_mesh(const Depsgraph &depsgraph,
                            const eBrushDeformTarget deform_target,
                            const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -1148,7 +1148,7 @@ static void calc_bend_mesh(const Depsgraph &depsgraph,
 
 static void calc_bend_grids(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             SubdivCCG &subdiv_ccg,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
@@ -1160,7 +1160,7 @@ static void calc_bend_grids(const Depsgraph &depsgraph,
                             const float strength,
                             const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -1215,22 +1215,22 @@ static void calc_bend_grids(const Depsgraph &depsgraph,
 
 static void calc_bend_bmesh(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
                             const Span<float3> vert_pivot_positions,
                             const Span<float3> vert_pivot_axes,
-                            bke::pbvh::BMeshNode &node,
+                            const bke::pbvh::BMeshNode &node,
                             LocalDataBMesh &tls,
                             const float3 symmetry_pivot,
                             const float strength,
                             const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -1385,7 +1385,7 @@ BLI_NOINLINE static void calc_slide_position(const Span<float3> positions,
 
 static void calc_slide_mesh(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
                             const Span<float3> vert_slide_directions,
@@ -1395,7 +1395,7 @@ static void calc_slide_mesh(const Depsgraph &depsgraph,
                             const eBrushDeformTarget deform_target,
                             const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -1440,7 +1440,7 @@ static void calc_slide_mesh(const Depsgraph &depsgraph,
 
 static void calc_slide_grids(const Depsgraph &depsgraph,
                              const Sculpt &sd,
-                             Object &object,
+                             const Object &object,
                              SubdivCCG &subdiv_ccg,
                              const Span<int> vert_propagation_steps,
                              const Span<float> vert_factors,
@@ -1451,7 +1451,7 @@ static void calc_slide_grids(const Depsgraph &depsgraph,
                              const float strength,
                              const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -1505,21 +1505,21 @@ static void calc_slide_grids(const Depsgraph &depsgraph,
 
 static void calc_slide_bmesh(const Depsgraph &depsgraph,
                              const Sculpt &sd,
-                             Object &object,
+                             const Object &object,
                              const Span<int> vert_propagation_steps,
                              const Span<float> vert_factors,
                              const Span<float3> vert_slide_directions,
-                             bke::pbvh::BMeshNode &node,
+                             const bke::pbvh::BMeshNode &node,
                              LocalDataBMesh &tls,
                              const float3 symmetry_pivot,
                              const float strength,
                              const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -1670,7 +1670,7 @@ BLI_NOINLINE static void calc_inflate_position(const Span<float3> positions,
 
 static void calc_inflate_mesh(const Depsgraph &depsgraph,
                               const Sculpt &sd,
-                              Object &object,
+                              const Object &object,
                               const Span<int> vert_propagation_steps,
                               const Span<float> vert_factors,
                               const bke::pbvh::MeshNode &node,
@@ -1679,7 +1679,7 @@ static void calc_inflate_mesh(const Depsgraph &depsgraph,
                               const eBrushDeformTarget deform_target,
                               const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -1721,7 +1721,7 @@ static void calc_inflate_mesh(const Depsgraph &depsgraph,
 
 static void calc_inflate_grids(const Depsgraph &depsgraph,
                                const Sculpt &sd,
-                               Object &object,
+                               const Object &object,
                                SubdivCCG &subdiv_ccg,
                                const Span<int> vert_propagation_steps,
                                const Span<float> vert_factors,
@@ -1731,7 +1731,7 @@ static void calc_inflate_grids(const Depsgraph &depsgraph,
                                const float strength,
                                const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -1781,20 +1781,20 @@ static void calc_inflate_grids(const Depsgraph &depsgraph,
 
 static void calc_inflate_bmesh(const Depsgraph &depsgraph,
                                const Sculpt &sd,
-                               Object &object,
+                               const Object &object,
                                const Span<int> vert_propagation_steps,
                                const Span<float> vert_factors,
-                               bke::pbvh::BMeshNode &node,
+                               const bke::pbvh::BMeshNode &node,
                                LocalDataBMesh &tls,
                                const float3 symmetry_pivot,
                                const float strength,
                                const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -1938,7 +1938,7 @@ BLI_NOINLINE static void calc_grab_position(const Span<float3> positions,
 
 static void calc_grab_mesh(const Depsgraph &depsgraph,
                            const Sculpt &sd,
-                           Object &object,
+                           const Object &object,
                            const Span<int> vert_propagation_steps,
                            const Span<float> vert_factors,
                            const bke::pbvh::MeshNode &node,
@@ -1948,7 +1948,7 @@ static void calc_grab_mesh(const Depsgraph &depsgraph,
                            const eBrushDeformTarget deform_target,
                            const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -1990,7 +1990,7 @@ static void calc_grab_mesh(const Depsgraph &depsgraph,
 
 static void calc_grab_grids(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             SubdivCCG &subdiv_ccg,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
@@ -2001,7 +2001,7 @@ static void calc_grab_grids(const Depsgraph &depsgraph,
                             const float strength,
                             const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -2051,10 +2051,10 @@ static void calc_grab_grids(const Depsgraph &depsgraph,
 
 static void calc_grab_bmesh(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
-                            bke::pbvh::BMeshNode &node,
+                            const bke::pbvh::BMeshNode &node,
                             LocalDataBMesh &tls,
                             const float3 grab_delta_symmetry,
                             const float3 symmetry_pivot,
@@ -2062,10 +2062,10 @@ static void calc_grab_bmesh(const Depsgraph &depsgraph,
                             const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -2115,7 +2115,7 @@ static void do_grab_brush(const Depsgraph &depsgraph,
                           const float strength,
                           const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
@@ -2214,7 +2214,7 @@ BLI_NOINLINE static void calc_twist_position(const Span<float3> positions,
 
 static void calc_twist_mesh(const Depsgraph &depsgraph,
                             const Sculpt &sd,
-                            Object &object,
+                            const Object &object,
                             const Span<int> vert_propagation_steps,
                             const Span<float> vert_factors,
                             const bke::pbvh::MeshNode &node,
@@ -2225,7 +2225,7 @@ static void calc_twist_mesh(const Depsgraph &depsgraph,
                             const eBrushDeformTarget deform_target,
                             const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -2268,7 +2268,7 @@ static void calc_twist_mesh(const Depsgraph &depsgraph,
 
 static void calc_twist_grids(const Depsgraph &depsgraph,
                              const Sculpt &sd,
-                             Object &object,
+                             const Object &object,
                              SubdivCCG &subdiv_ccg,
                              const Span<int> vert_propagation_steps,
                              const Span<float> vert_factors,
@@ -2280,7 +2280,7 @@ static void calc_twist_grids(const Depsgraph &depsgraph,
                              const float strength,
                              const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -2331,22 +2331,22 @@ static void calc_twist_grids(const Depsgraph &depsgraph,
 
 static void calc_twist_bmesh(const Depsgraph &depsgraph,
                              const Sculpt &sd,
-                             Object &object,
+                             const Object &object,
                              const Span<int> vert_propagation_steps,
                              const Span<float> vert_factors,
                              const float3 twist_pivot_position,
                              const float3 twist_axis,
-                             bke::pbvh::BMeshNode &node,
+                             const bke::pbvh::BMeshNode &node,
                              LocalDataBMesh &tls,
                              const float3 symmetry_pivot,
                              const float strength,
                              const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -2537,7 +2537,7 @@ BLI_NOINLINE static void calc_average_position(const Span<int> vert_propagation_
   for (const int i : neighbors.index_range()) {
     average_positions[i] = float3(0.0f);
     int valid_neighbors = 0;
-    for (BMVert *neighbor : neighbors[i]) {
+    for (const BMVert *neighbor : neighbors[i]) {
       const int neighbor_idx = BM_elem_index_get(neighbor);
       if (propagation_steps[i] == vert_propagation_steps[neighbor_idx]) {
         average_positions[i] += neighbor->co;
@@ -2552,7 +2552,7 @@ BLI_NOINLINE static void calc_average_position(const Span<int> vert_propagation_
 }
 
 static void calc_smooth_mesh(const Sculpt &sd,
-                             Object &object,
+                             const Object &object,
                              const OffsetIndices<int> faces,
                              const Span<int> corner_verts,
                              const GroupedSpan<int> vert_to_face,
@@ -2566,7 +2566,7 @@ static void calc_smooth_mesh(const Sculpt &sd,
                              const eBrushDeformTarget deform_target,
                              const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const Span<int> verts = node.verts();
@@ -2623,7 +2623,7 @@ static void calc_smooth_mesh(const Sculpt &sd,
 }
 
 static void calc_smooth_grids(const Sculpt &sd,
-                              Object &object,
+                              const Object &object,
                               SubdivCCG &subdiv_ccg,
                               const Span<int> vert_propagation_steps,
                               const Span<float> vert_factors,
@@ -2633,7 +2633,7 @@ static void calc_smooth_grids(const Sculpt &sd,
                               const float strength,
                               const eBrushDeformTarget deform_target)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
@@ -2692,20 +2692,20 @@ static void calc_smooth_grids(const Sculpt &sd,
 }
 
 static void calc_smooth_bmesh(const Sculpt &sd,
-                              Object &object,
+                              const Object &object,
                               const Span<int> vert_propagation_steps,
                               const Span<float> vert_factors,
-                              bke::pbvh::BMeshNode &node,
+                              const bke::pbvh::BMeshNode &node,
                               LocalDataBMesh &tls,
                               const float3 symmetry_pivot,
                               const float strength,
                               const eBrushDeformTarget deform_target)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> verts = BKE_pbvh_bmesh_node_unique_verts(node);
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
   orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, orig_normals);
@@ -2763,7 +2763,7 @@ static void do_smooth_brush(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const OffsetIndices<int> faces = mesh.faces();
       const Span<int> corner_verts = mesh.corner_verts();
@@ -2920,7 +2920,7 @@ static void init_falloff_mesh(const Span<float> mask,
       const float mask_factor = mask.is_empty() ? 1.0f : 1.0f - mask[i];
       boundary.edit_info.strength_factor[i] = mask_factor *
                                               BKE_brush_curve_strength(
-                                                  &brush,
+                                                  brush,
                                                   boundary.edit_info.propagation_steps_num[i],
                                                   boundary.max_propagation_steps);
     }
@@ -2943,7 +2943,7 @@ static void init_falloff_mesh(const Span<float> mask,
     auto [falloff_distance, direction] = calc_boundary_falloff(
         boundary, brush, radius, boundary.edit_info.original_vertex_i[i]);
     boundary.edit_info.strength_factor[i] *= direction * BKE_brush_curve_strength(
-                                                             &brush, falloff_distance, radius);
+                                                             brush, falloff_distance, radius);
   }
 }
 
@@ -2967,7 +2967,7 @@ static void init_falloff_grids(const SubdivCCG &subdiv_ccg,
         const float mask_factor = subdiv_ccg.masks.is_empty() ? 1.0f :
                                                                 1.0f - subdiv_ccg.masks[index];
         boundary.edit_info.strength_factor[index] =
-            mask_factor * BKE_brush_curve_strength(&brush,
+            mask_factor * BKE_brush_curve_strength(brush,
                                                    boundary.edit_info.propagation_steps_num[index],
                                                    boundary.max_propagation_steps);
       }
@@ -2991,7 +2991,7 @@ static void init_falloff_grids(const SubdivCCG &subdiv_ccg,
           boundary, brush, radius, boundary.edit_info.original_vertex_i[index]);
       boundary.edit_info.strength_factor[index] *= direction *
                                                    BKE_brush_curve_strength(
-                                                       &brush, falloff_distance, radius);
+                                                       brush, falloff_distance, radius);
     }
   }
 }
@@ -3012,15 +3012,15 @@ static void init_falloff_bmesh(BMesh *bm,
 
   for (const int i : IndexRange(num_elements)) {
     if (boundary.edit_info.propagation_steps_num[i] != BOUNDARY_STEPS_NONE) {
-      BMVert *vert = BM_vert_at_index(bm, i);
+      BMVert *vert = BM_vert_at_index(*bm, i);
       const int mask_offset = CustomData_get_offset_named(
-          &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+          bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
       const float mask_factor = mask_offset == -1 ? 1.0f :
                                                     1.0f - BM_ELEM_CD_GET_FLOAT(vert, mask_offset);
 
       boundary.edit_info.strength_factor[i] = mask_factor *
                                               BKE_brush_curve_strength(
-                                                  &brush,
+                                                  brush,
                                                   boundary.edit_info.propagation_steps_num[i],
                                                   boundary.max_propagation_steps);
     }
@@ -3043,7 +3043,7 @@ static void init_falloff_bmesh(BMesh *bm,
     auto [falloff_distance, direction] = calc_boundary_falloff(
         boundary, brush, radius, boundary.edit_info.original_vertex_i[i]);
     boundary.edit_info.strength_factor[i] *= direction * BKE_brush_curve_strength(
-                                                             &brush, falloff_distance, radius);
+                                                             brush, falloff_distance, radius);
   }
 }
 
@@ -3053,7 +3053,7 @@ static void init_boundary_mesh(const Depsgraph &depsgraph,
                                const ePaintSymmetryFlags symm_area)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   const Mesh &mesh = *id_cast<const Mesh *>(object.data);
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -3183,8 +3183,8 @@ static void init_boundary_bmesh(Object &object,
     initial_vert = std::get<BMVert *>(initial_vert_ref);
   }
   else {
-    BMVert *active_vert = std::get<BMVert *>(initial_vert_ref);
-    float3 location = symmetry_flip(active_vert->co, symm_area);
+    const BMVert &active_vert = *std::get<BMVert *>(initial_vert_ref);
+    float3 location = symmetry_flip(active_vert.co, symm_area);
     initial_vert = nearest_vert_calc_bmesh(pbvh, location, ss.cache->radius_squared, false);
   }
 
@@ -3193,7 +3193,7 @@ static void init_boundary_bmesh(Object &object,
   }
 
   ss.cache->boundaries[symm_area] = boundary::data_init_bmesh(
-      object, &brush, *initial_vert, ss.cache->initial_radius);
+      object, &brush, **initial_vert, ss.cache->initial_radius);
 
   if (ss.cache->boundaries[symm_area]) {
     switch (brush.boundary_deform_type) {
@@ -3220,7 +3220,7 @@ static void init_boundary_bmesh(Object &object,
 static float get_mesh_strength(const SculptSession &ss, const Brush &brush)
 {
   const int symm_area = ss.cache->mirror_symmetry_pass;
-  SculptBoundary &boundary = *ss.cache->boundaries[symm_area];
+  const SculptBoundary &boundary = *ss.cache->boundaries[symm_area];
 
   const float strength = ss.cache->bstrength;
 
@@ -3265,8 +3265,8 @@ void do_boundary_brush(const Depsgraph &depsgraph,
                        const IndexMask &node_mask)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *ob.runtime->sculpt_session;
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
+  const SculptSession &ss = *ob.runtime->sculpt_session;
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
   const ePaintSymmetryFlags symm_area = ss.cache->mirror_symmetry_pass;
@@ -3364,7 +3364,7 @@ std::unique_ptr<SculptBoundary> data_init(const Depsgraph &depsgraph,
   /* TODO: Temporary bridge method to help in refactoring, this method should be deprecated
    * entirely. */
   const SculptSession &ss = *object.runtime->sculpt_session;
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   switch (pbvh.type()) {
     case (bke::pbvh::Type::Mesh): {
@@ -3376,7 +3376,7 @@ std::unique_ptr<SculptBoundary> data_init(const Depsgraph &depsgraph,
       return data_init_grids(object, brush, vert, radius);
     }
     case (bke::pbvh::Type::BMesh): {
-      BMVert *vert = BM_vert_at_index(ss.bm, initial_vert);
+      BMVert &vert = *BM_vert_at_index(*ss.bm, initial_vert);
       return data_init_bmesh(object, brush, vert, radius);
     }
   }
@@ -3392,11 +3392,11 @@ std::unique_ptr<SculptBoundary> data_init_mesh(const Depsgraph &depsgraph,
                                                const float radius)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   boundary::ensure_boundary_info(object);
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -3474,11 +3474,11 @@ std::unique_ptr<SculptBoundary> data_init_grids(Object &object,
                                                 const float radius)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   boundary::ensure_boundary_info(object);
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
@@ -3536,7 +3536,7 @@ std::unique_ptr<SculptBoundary> data_init_grids(Object &object,
 
 std::unique_ptr<SculptBoundary> data_init_bmesh(Object &object,
                                                 const Brush *brush,
-                                                BMVert *initial_vert,
+                                                BMVert &initial_vert,
                                                 const float radius)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -3546,7 +3546,7 @@ std::unique_ptr<SculptBoundary> data_init_bmesh(Object &object,
   boundary::ensure_boundary_info(object);
 
   const std::optional<BMVert *> boundary_initial_vert = get_closest_boundary_vert_bmesh(
-      object, ss.bm, *initial_vert, radius);
+      object, ss.bm, initial_vert, radius);
 
   if (!boundary_initial_vert) {
     return nullptr;
@@ -3554,7 +3554,7 @@ std::unique_ptr<SculptBoundary> data_init_bmesh(Object &object,
 
   /* Starting from a vertex that is the limit of a boundary is ambiguous, so return nullptr instead
    * of forcing a random active boundary from a corner. */
-  if (!is_vert_in_editable_boundary_bmesh(*initial_vert)) {
+  if (!is_vert_in_editable_boundary_bmesh(initial_vert)) {
     return nullptr;
   }
 
@@ -3593,7 +3593,7 @@ std::unique_ptr<SculptBoundaryPreview> preview_data_init(const Depsgraph &depsgr
     return nullptr;
   }
 
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   std::unique_ptr<SculptBoundary> boundary = nullptr;
   switch (pbvh.type()) {
@@ -3608,7 +3608,7 @@ std::unique_ptr<SculptBoundaryPreview> preview_data_init(const Depsgraph &depsgr
       break;
     }
     case bke::pbvh::Type::BMesh:
-      boundary = data_init_bmesh(object, brush, std::get<BMVert *>(initial_vert), radius);
+      boundary = data_init_bmesh(object, brush, *std::get<BMVert *>(initial_vert), radius);
       break;
   }
 

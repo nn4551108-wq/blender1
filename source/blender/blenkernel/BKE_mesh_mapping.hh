@@ -166,20 +166,20 @@ struct MeshIslandStore {
   MemArena *mem; /* Memory arena, internal use only. */
 };
 
-void BKE_mesh_loop_islands_init(MeshIslandStore *island_store,
+void BKE_mesh_loop_islands_init(MeshIslandStore &island_store,
                                 short item_type,
                                 int items_num,
                                 short island_type,
                                 short innercut_type);
-void BKE_mesh_loop_islands_clear(MeshIslandStore *island_store);
-void BKE_mesh_loop_islands_free(MeshIslandStore *island_store);
-void BKE_mesh_loop_islands_add(MeshIslandStore *island_store,
+void BKE_mesh_loop_islands_clear(MeshIslandStore &island_store);
+void BKE_mesh_loop_islands_free(MeshIslandStore &island_store);
+void BKE_mesh_loop_islands_add(MeshIslandStore &island_store,
                                int item_num,
                                const int *items_indices,
                                int num_island_items,
-                               int *island_item_indices,
+                               const int *island_item_indices,
                                int num_innercut_items,
-                               int *innercut_item_indices);
+                               const int *innercut_item_indices);
 
 using MeshRemapIslandsCalc = bool (*)(Span<float3> vert_positions,
                                       Span<int2> edges,
@@ -187,7 +187,7 @@ using MeshRemapIslandsCalc = bool (*)(Span<float3> vert_positions,
                                       OffsetIndices<int> faces,
                                       Span<int> corner_verts,
                                       Span<int> corner_edges,
-                                      MeshIslandStore *r_island_store);
+                                      MeshIslandStore &r_island_store);
 
 /* Above vert/UV mapping stuff does not do what we need here, but does things we do not need here.
  * So better keep them separated for now, I think. */
@@ -204,7 +204,7 @@ bool BKE_mesh_calc_islands_loop_face_edgeseam(Span<float3> vert_positions,
                                               OffsetIndices<int> faces,
                                               Span<int> corner_verts,
                                               Span<int> corner_edges,
-                                              MeshIslandStore *r_island_store);
+                                              MeshIslandStore &r_island_store);
 
 /**
  * Calculate smooth groups from sharp edges, using increasing numbers as identifier for each group.

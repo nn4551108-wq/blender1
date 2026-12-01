@@ -278,8 +278,8 @@ struct ImBuf {
   float *float_data_for_write();
 
   /** Take sole ownership of a buffer allocated with the guarded allocator. */
-  void assign_byte_data(uint8_t *data);
-  void assign_float_data(float *data);
+  void assign_byte_data(const uint8_t *data);
+  void assign_float_data(const float *data);
 
   /** Share ownership with the implicit sharing referenced by the pointer. */
   void assign_byte_data(const uint8_t *data, ImplicitSharingPtr<> sharing_ptr);

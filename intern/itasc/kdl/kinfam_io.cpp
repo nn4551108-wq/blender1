@@ -30,7 +30,7 @@ std::ostream& operator <<(std::ostream& os, const Joint& joint) {
 	return os << joint.getTypeName();
 }
 
-std::istream& operator >>(std::istream& is, Joint& joint) {
+std::istream& operator >>(std::istream& is, const Joint& joint) {
 	return is;
 }
 
@@ -39,7 +39,7 @@ std::ostream& operator <<(std::ostream& os, const Segment& segment) {
 	return os;
 }
 
-std::istream& operator >>(std::istream& is, Segment& segment) {
+std::istream& operator >>(std::istream& is, const Segment& segment) {
 	return is;
 }
 
@@ -51,7 +51,7 @@ std::ostream& operator <<(std::ostream& os, const Chain& chain) {
 	return os;
 }
 
-std::istream& operator >>(std::istream& is, Chain& chain) {
+std::istream& operator >>(std::istream& is, const Chain& chain) {
 	return is;
 }
 
@@ -69,7 +69,7 @@ std::ostream& operator <<(std::ostream& os, SegmentMap::const_iterator root) {
 	return os << "\n";
 }
 
-std::istream& operator >>(std::istream& is, Tree& tree) {
+std::istream& operator >>(std::istream& is, const Tree& tree) {
 	return is;
 }
 
@@ -81,7 +81,7 @@ std::ostream& operator <<(std::ostream& os, const JntArray& array) {
 	return os;
 }
 
-std::istream& operator >>(std::istream& is, JntArray& array) {
+std::istream& operator >>(std::istream& is, const JntArray& array) {
 	return is;
 }
 
@@ -96,7 +96,7 @@ std::ostream& operator <<(std::ostream& os, const Jacobian& jac) {
 	return os;
 }
 
-std::istream& operator >>(std::istream& is, Jacobian& jac) {
+std::istream& operator >>(std::istream& is, const Jacobian& jac) {
 	return is;
 }
 

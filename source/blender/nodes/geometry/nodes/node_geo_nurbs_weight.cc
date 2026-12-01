@@ -23,7 +23,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeNURBSWeight"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeNURBSWeight"_ustr);
   ntype.ui_name = "NURBS Weight";
   ntype.ui_description = "Retrieve the influence of each NURBS control point on the curve";
   ntype.nclass = NODE_CLASS_INPUT;

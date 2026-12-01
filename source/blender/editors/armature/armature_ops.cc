@@ -141,17 +141,17 @@ void ED_operatormacros_armature()
       "Duplicate",
       "Make copies of the selected bones within the same armature and move them",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "ARMATURE_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "ARMATURE_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
 
   ot = WM_operatortype_append_macro("ARMATURE_OT_extrude_move",
                                     "Extrude",
                                     "Create new bones from the selected joints and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "ARMATURE_OT_extrude");
+  otmacro = &WM_operatortype_macro_define(*ot, "ARMATURE_OT_extrude");
   RNA_boolean_set(otmacro->ptr, "forked", false);
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
 
   /* XXX would it be nicer to just be able to have standard extrude_move,
@@ -161,13 +161,13 @@ void ED_operatormacros_armature()
                                     "Extrude Forked",
                                     "Create new bones from the selected joints and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "ARMATURE_OT_extrude");
+  otmacro = &WM_operatortype_macro_define(*ot, "ARMATURE_OT_extrude");
   RNA_boolean_set(otmacro->ptr, "forked", true);
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
 }
 
-void ED_keymap_armature(wmKeyConfig *keyconf)
+void ED_keymap_armature(wmKeyConfig &keyconf)
 {
   wmKeyMap *keymap;
 

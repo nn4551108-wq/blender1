@@ -35,25 +35,25 @@ static void tag_curve_types_changed(void *owner)
 
 static void tag_positions_changed(void *owner)
 {
-  CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
+  const CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
   curves.tag_positions_changed();
 }
 
 static void tag_radii_changed(void *owner)
 {
-  CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
+  const CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
   curves.tag_radii_changed();
 }
 
 static void tag_normals_changed(void *owner)
 {
-  CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
+  const CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
   curves.tag_normals_changed();
 }
 
 static void tag_material_index_changed(void *owner)
 {
-  CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
+  const CurvesGeometry &curves = *static_cast<CurvesGeometry *>(owner);
   curves.tag_material_index_changed();
 }
 

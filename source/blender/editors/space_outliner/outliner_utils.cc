@@ -56,30 +56,30 @@ bool outliner_treesort_tiebreak(bool a_is_object,
 /** \name Tree View Context
  * \{ */
 
-void outliner_viewcontext_init(const bContext *C, TreeViewContext *tvc)
+void outliner_viewcontext_init(const bContext &C, TreeViewContext &tvc)
 {
-  memset(tvc, 0, sizeof(*tvc));
+  memset(&tvc, 0, sizeof(tvc));
   /* Workspace. */
-  tvc->workspace = CTX_wm_workspace(C);
+  tvc.workspace = CTX_wm_workspace(C);
 
-  tvc->bmain = CTX_data_main(C);
+  tvc.bmain = CTX_data_main(&C);
 
   /* Scene level. */
-  tvc->scene = CTX_data_scene(C);
-  tvc->view_layer = CTX_data_view_layer(C);
-  tvc->layer_collection = CTX_data_layer_collection(C);
+  tvc.scene = CTX_data_scene(&C);
+  tvc.view_layer = CTX_data_view_layer(&C);
+  tvc.layer_collection = CTX_data_layer_collection(&C);
 
   /* Objects. */
-  BKE_view_layer_synced_ensure(*tvc->bmain, tvc->scene, tvc->view_layer);
-  tvc->obact = BKE_view_layer_active_object_get(tvc->view_layer);
-  if (tvc->obact != nullptr) {
-    tvc->ob_edit = OBEDIT_FROM_OBACT(tvc->obact);
+  BKE_view_layer_synced_ensure(*tvc.bmain, tvc.scene, tvc.view_layer);
+  tvc.obact = BKE_view_layer_active_object_get(tvc.view_layer);
+  if (tvc.obact != nullptr) {
+    tvc.ob_edit = OBEDIT_FROM_OBACT(tvc.obact);
 
-    if ((tvc->obact->type == OB_ARMATURE) ||
+    if ((tvc.obact->type == OB_ARMATURE) ||
         /* This could be made into its own function. */
-        ((tvc->obact->type == OB_MESH) && tvc->obact->mode & OB_MODE_WEIGHT_PAINT))
+        ((tvc.obact->type == OB_MESH) && tvc.obact->mode & OB_MODE_WEIGHT_PAINT))
     {
-      tvc->ob_pose = BKE_object_pose_armature_get(tvc->obact);
+      tvc.ob_pose = BKE_object_pose_armature_get(tvc.obact);
     }
   }
 }
@@ -87,10 +87,10 @@ void outliner_viewcontext_init(const bContext *C, TreeViewContext *tvc)
 /** \} */
 
 TreeElement *outliner_find_item_at_y(const SpaceOutliner *space_outliner,
-                                     const ListBaseT<TreeElement> *tree,
+                                     const ListBaseT<TreeElement> &tree,
                                      float view_co_y)
 {
-  for (TreeElement &te_iter : *tree) {
+  for (TreeElement &te_iter : tree) {
     if (view_co_y < (te_iter.ys + UI_UNIT_Y)) {
       if (view_co_y >= te_iter.ys) {
         /* co_y is inside this element */
@@ -111,7 +111,7 @@ TreeElement *outliner_find_item_at_y(const SpaceOutliner *space_outliner,
 
       /* co_y is lower than current element (but not lower than the next one), possibly inside
        * children */
-      TreeElement *te_sub = outliner_find_item_at_y(space_outliner, &te_iter.subtree, view_co_y);
+      TreeElement *te_sub = outliner_find_item_at_y(space_outliner, te_iter.subtree, view_co_y);
       if (te_sub) {
         return te_sub;
       }
@@ -121,11 +121,11 @@ TreeElement *outliner_find_item_at_y(const SpaceOutliner *space_outliner,
   return nullptr;
 }
 
-static TreeElement *outliner_find_item_at_x_in_row_recursive(const TreeElement *parent_te,
+static TreeElement *outliner_find_item_at_x_in_row_recursive(const TreeElement &parent_te,
                                                              float view_co_x,
                                                              bool *r_is_merged_icon)
 {
-  TreeElement *child_te = parent_te->subtree.first();
+  TreeElement *child_te = parent_te.subtree.first();
 
   while (child_te) {
     const bool over_element = (view_co_x > child_te->xs) && (view_co_x < child_te->xend);
@@ -140,7 +140,7 @@ static TreeElement *outliner_find_item_at_x_in_row_recursive(const TreeElement *
     }
 
     TreeElement *te = outliner_find_item_at_x_in_row_recursive(
-        child_te, view_co_x, r_is_merged_icon);
+        *child_te, view_co_x, r_is_merged_icon);
     if (te != child_te) {
       return te;
     }
@@ -149,38 +149,38 @@ static TreeElement *outliner_find_item_at_x_in_row_recursive(const TreeElement *
   }
 
   /* return parent if no child is hovered */
-  return const_cast<TreeElement *>(parent_te);
+  return const_cast<TreeElement *>(&parent_te);
 }
 
 TreeElement *outliner_find_item_at_x_in_row(const SpaceOutliner *space_outliner,
                                             TreeElement *parent_te,
                                             float view_co_x,
                                             bool *r_is_merged_icon,
-                                            bool *r_is_over_icon)
+                                            bool &r_is_over_icon)
 {
-  TreeStoreElem *parent_tselem = TREESTORE(parent_te);
+  const TreeStoreElem *parent_tselem = TREESTORE(parent_te);
   TreeElement *te = parent_te;
 
   /* If parent_te is opened, or it is a ViewLayer, it doesn't show children in row. */
   if (!TSELEM_OPEN(parent_tselem, space_outliner) && parent_tselem->type != TSE_R_LAYER) {
-    te = outliner_find_item_at_x_in_row_recursive(parent_te, view_co_x, r_is_merged_icon);
+    te = outliner_find_item_at_x_in_row_recursive(*parent_te, view_co_x, r_is_merged_icon);
   }
 
-  if ((te != parent_te) || outliner_item_is_co_over_icon(parent_te, view_co_x)) {
-    *r_is_over_icon = true;
+  if ((te != parent_te) || outliner_item_is_co_over_icon(*parent_te, view_co_x)) {
+    r_is_over_icon = true;
   }
 
   return te;
 }
 
-TreeElement *outliner_find_tree_element(ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_tree_element(ListBaseT<TreeElement> &lb,
                                         const TreeStoreElem *store_elem)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     if (te.store_elem == store_elem) {
       return &te;
     }
-    TreeElement *tes = outliner_find_tree_element(&te.subtree, store_elem);
+    TreeElement *tes = outliner_find_tree_element(te.subtree, store_elem);
     if (tes) {
       return tes;
     }
@@ -188,16 +188,16 @@ TreeElement *outliner_find_tree_element(ListBaseT<TreeElement> *lb,
   return nullptr;
 }
 
-TreeElement *outliner_find_parent_element(ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_parent_element(ListBaseT<TreeElement> &lb,
                                           TreeElement *parent_te,
                                           const TreeElement *child_te)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     if (&te == child_te) {
       return parent_te;
     }
 
-    TreeElement *find_te = outliner_find_parent_element(&te.subtree, &te, child_te);
+    TreeElement *find_te = outliner_find_parent_element(te.subtree, &te, child_te);
     if (find_te) {
       return find_te;
     }
@@ -205,25 +205,25 @@ TreeElement *outliner_find_parent_element(ListBaseT<TreeElement> *lb,
   return nullptr;
 }
 
-TreeElement *outliner_find_id(SpaceOutliner *space_outliner,
-                              ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_id(const SpaceOutliner *space_outliner,
+                              ListBaseT<TreeElement> &lb,
                               const ID *id,
                               TreeElementFlag exclude_flags)
 {
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
-    if (tselem->type == TSE_SOME_ID) {
-      if (tselem->id == id && !(te.flag & exclude_flags)) {
+  for (TreeElement &te : lb) {
+    const TreeStoreElem &tselem = *TREESTORE(&te);
+    if (tselem.type == TSE_SOME_ID) {
+      if (tselem.id == id && !(te.flag & exclude_flags)) {
         return &te;
       }
     }
-    else if (tselem->type == TSE_RNA_STRUCT) {
+    else if (tselem.type == TSE_RNA_STRUCT) {
       /* No ID, so check if entry is RNA-struct, and if that RNA-struct is an ID datablock we are
        * good. */
       const TreeElementRNAStruct *te_rna_struct = tree_element_cast<TreeElementRNAStruct>(&te);
       if (te_rna_struct) {
         const PointerRNA &ptr = te_rna_struct->get_pointer_rna();
-        if (RNA_struct_is_ID(ptr.type)) {
+        if (RNA_struct_is_ID(*ptr.type)) {
           if (static_cast<ID *>(ptr.data) == id && !(te.flag & exclude_flags)) {
             return &te;
           }
@@ -231,7 +231,7 @@ TreeElement *outliner_find_id(SpaceOutliner *space_outliner,
       }
     }
 
-    TreeElement *tes = outliner_find_id(space_outliner, &te.subtree, id, exclude_flags);
+    TreeElement *tes = outliner_find_id(space_outliner, te.subtree, id, exclude_flags);
     if (tes) {
       return tes;
     }
@@ -239,16 +239,16 @@ TreeElement *outliner_find_id(SpaceOutliner *space_outliner,
   return nullptr;
 }
 
-TreeElement *outliner_find_posechannel(ListBaseT<TreeElement> *lb, const bPoseChannel *pchan)
+TreeElement *outliner_find_posechannel(ListBaseT<TreeElement> &lb, const bPoseChannel *pchan)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     if (te.directdata == pchan) {
       return &te;
     }
 
-    TreeStoreElem *tselem = TREESTORE(&te);
-    if (ELEM(tselem->type, TSE_POSE_BASE, TSE_POSE_CHANNEL)) {
-      TreeElement *tes = outliner_find_posechannel(&te.subtree, pchan);
+    const TreeStoreElem &tselem = *TREESTORE(&te);
+    if (ELEM(tselem.type, TSE_POSE_BASE, TSE_POSE_CHANNEL)) {
+      TreeElement *tes = outliner_find_posechannel(te.subtree, pchan);
       if (tes) {
         return tes;
       }
@@ -257,16 +257,16 @@ TreeElement *outliner_find_posechannel(ListBaseT<TreeElement> *lb, const bPoseCh
   return nullptr;
 }
 
-TreeElement *outliner_find_editbone(ListBaseT<TreeElement> *lb, const EditBone *ebone)
+TreeElement *outliner_find_editbone(ListBaseT<TreeElement> &lb, const EditBone *ebone)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     if (te.directdata == ebone) {
       return &te;
     }
 
-    TreeStoreElem *tselem = TREESTORE(&te);
-    if (ELEM(tselem->type, TSE_SOME_ID, TSE_EBONE)) {
-      TreeElement *tes = outliner_find_editbone(&te.subtree, ebone);
+    const TreeStoreElem &tselem = *TREESTORE(&te);
+    if (ELEM(tselem.type, TSE_SOME_ID, TSE_EBONE)) {
+      TreeElement *tes = outliner_find_editbone(te.subtree, ebone);
       if (tes) {
         return tes;
       }
@@ -277,7 +277,7 @@ TreeElement *outliner_find_editbone(ListBaseT<TreeElement> *lb, const EditBone *
 
 TreeElement *outliner_search_back_te(TreeElement *te, short idcode)
 {
-  TreeStoreElem *tselem;
+  const TreeStoreElem *tselem;
   te = te->parent;
 
   while (te) {
@@ -304,16 +304,16 @@ ID *outliner_search_back(TreeElement *te, short idcode)
 }
 
 bool outliner_tree_traverse(const SpaceOutliner *space_outliner,
-                            ListBaseT<TreeElement> *tree,
+                            ListBaseT<TreeElement> &tree,
                             int filter_te_flag,
                             int filter_tselem_flag,
                             TreeTraversalFunc func,
                             void *customdata)
 {
-  for (TreeElement *te = tree->first(), *te_next; te; te = te_next) {
+  for (TreeElement *te = tree.first(), *te_next; te; te = te_next) {
     TreeTraversalAction func_retval = TRAVERSE_CONTINUE;
     /* in case te is freed in callback */
-    TreeStoreElem *tselem = TREESTORE(te);
+    const TreeStoreElem *tselem = TREESTORE(te);
     ListBaseT<TreeElement> subtree = te->subtree;
     te_next = te->next;
 
@@ -336,7 +336,7 @@ bool outliner_tree_traverse(const SpaceOutliner *space_outliner,
       /* skip */
     }
     else if (!outliner_tree_traverse(
-                 space_outliner, &subtree, filter_te_flag, filter_tselem_flag, func, customdata))
+                 space_outliner, subtree, filter_te_flag, filter_tselem_flag, func, customdata))
     {
       return false;
     }
@@ -345,17 +345,17 @@ bool outliner_tree_traverse(const SpaceOutliner *space_outliner,
   return true;
 }
 
-float outliner_right_columns_width(const SpaceOutliner *space_outliner)
+float outliner_right_columns_width(const SpaceOutliner &space_outliner)
 {
   int num_columns = 0;
 
-  switch (space_outliner->outlinevis) {
+  switch (space_outliner.outlinevis) {
     case SO_DATA_API:
     case SO_SEQUENCE:
     case SO_LIBRARIES:
       return 0.0f;
     case SO_OVERRIDES_LIBRARY:
-      switch (eSpaceOutliner_LibOverrideViewMode(space_outliner->lib_override_view_mode)) {
+      switch (eSpaceOutliner_LibOverrideViewMode(space_outliner.lib_override_view_mode)) {
         case SO_LIB_OVERRIDE_VIEW_PROPERTIES:
           num_columns = OL_RNA_COL_SIZEX / UI_UNIT_X;
           break;
@@ -368,30 +368,30 @@ float outliner_right_columns_width(const SpaceOutliner *space_outliner)
       num_columns = 3;
       break;
     case SO_VIEW_LAYER:
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_ENABLE) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_ENABLE) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_HOLDOUT) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_HOLDOUT) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_INDIRECT_ONLY) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_INDIRECT_ONLY) {
         num_columns++;
       }
       ATTR_FALLTHROUGH;
     case SO_SCENES:
-      if (space_outliner->flag & SO_USERS_COLUMN) {
+      if (space_outliner.flag & SO_USERS_COLUMN) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_SELECT) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_HIDE) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_HIDE) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_VIEWPORT) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_VIEWPORT) {
         num_columns++;
       }
-      if (space_outliner->show_restrict_flags & SO_RESTRICT_RENDER) {
+      if (space_outliner.show_restrict_flags & SO_RESTRICT_RENDER) {
         num_columns++;
       }
       break;
@@ -399,13 +399,13 @@ float outliner_right_columns_width(const SpaceOutliner *space_outliner)
   return (num_columns * UI_UNIT_X + V2D_SCROLL_WIDTH);
 }
 
-TreeElement *outliner_find_element_with_flag(const ListBaseT<TreeElement> *lb, short flag)
+TreeElement *outliner_find_element_with_flag(const ListBaseT<TreeElement> &lb, short flag)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     if ((TREESTORE(&te)->flag & flag) == flag) {
       return &te;
     }
-    TreeElement *active_element = outliner_find_element_with_flag(&te.subtree, flag);
+    TreeElement *active_element = outliner_find_element_with_flag(te.subtree, flag);
     if (active_element) {
       return active_element;
     }
@@ -415,7 +415,7 @@ TreeElement *outliner_find_element_with_flag(const ListBaseT<TreeElement> *lb, s
 
 bool outliner_is_element_visible(const TreeElement *te)
 {
-  TreeStoreElem *tselem;
+  const TreeStoreElem *tselem;
 
   while (te->parent) {
     tselem = TREESTORE(te->parent);
@@ -429,9 +429,9 @@ bool outliner_is_element_visible(const TreeElement *te)
   return true;
 }
 
-bool outliner_is_element_in_view(const TreeElement *te, const View2D *v2d)
+bool outliner_is_element_in_view(const TreeElement &te, const View2D &v2d)
 {
-  return ((te->ys + UI_UNIT_Y) >= v2d->cur.ymin) && (te->ys <= v2d->cur.ymax);
+  return ((te.ys + UI_UNIT_Y) >= v2d.cur.ymin) && (te.ys <= v2d.cur.ymax);
 }
 
 bool outliner_item_is_co_over_name_icons(const TreeElement *te, float view_co_x)
@@ -444,49 +444,49 @@ bool outliner_item_is_co_over_name_icons(const TreeElement *te, float view_co_x)
   return outside_left && (view_co_x < te->xend);
 }
 
-bool outliner_item_is_co_over_icon(const TreeElement *te, float view_co_x)
+bool outliner_item_is_co_over_icon(const TreeElement &te, float view_co_x)
 {
-  return (view_co_x > (te->xs + UI_UNIT_X)) && (view_co_x < (te->xs + UI_UNIT_X * 2));
+  return (view_co_x > (te.xs + UI_UNIT_X)) && (view_co_x < (te.xs + UI_UNIT_X * 2));
 }
 
-bool outliner_item_is_co_over_name(const TreeElement *te, float view_co_x)
+bool outliner_item_is_co_over_name(const TreeElement &te, float view_co_x)
 {
-  return (view_co_x > (te->xs + UI_UNIT_X * 2)) && (view_co_x < te->xend);
+  return (view_co_x > (te.xs + UI_UNIT_X * 2)) && (view_co_x < te.xend);
 }
 
-bool outliner_item_is_co_within_close_toggle(const TreeElement *te, float view_co_x)
+bool outliner_item_is_co_within_close_toggle(const TreeElement &te, float view_co_x)
 {
-  return (view_co_x > te->xs) && (view_co_x < te->xs + UI_UNIT_X);
+  return (view_co_x > te.xs) && (view_co_x < te.xs + UI_UNIT_X);
 }
 
-void outliner_scroll_view(SpaceOutliner *space_outliner, ARegion *region, int delta_y)
+void outliner_scroll_view(const SpaceOutliner &space_outliner, ARegion &region, int delta_y)
 {
   int tree_width, tree_height;
-  outliner_tree_dimensions(space_outliner, &tree_width, &tree_height);
-  int y_min = std::min(int(region->v2d.cur.ymin), -tree_height);
+  outliner_tree_dimensions(space_outliner, tree_width, tree_height);
+  int y_min = std::min(int(region.v2d.cur.ymin), -tree_height);
 
-  region->v2d.cur.ymax += delta_y;
-  region->v2d.cur.ymin += delta_y;
+  region.v2d.cur.ymax += delta_y;
+  region.v2d.cur.ymin += delta_y;
 
   /* Adjust view if delta placed view outside total area */
   int offset;
-  if (region->v2d.cur.ymax > -UI_UNIT_Y) {
-    offset = region->v2d.cur.ymax;
-    region->v2d.cur.ymax -= offset;
-    region->v2d.cur.ymin -= offset;
+  if (region.v2d.cur.ymax > -UI_UNIT_Y) {
+    offset = region.v2d.cur.ymax;
+    region.v2d.cur.ymax -= offset;
+    region.v2d.cur.ymin -= offset;
   }
-  else if (region->v2d.cur.ymin < y_min) {
-    offset = y_min - region->v2d.cur.ymin;
-    region->v2d.cur.ymax += offset;
-    region->v2d.cur.ymin += offset;
+  else if (region.v2d.cur.ymin < y_min) {
+    offset = y_min - region.v2d.cur.ymin;
+    region.v2d.cur.ymax += offset;
+    region.v2d.cur.ymin += offset;
   }
 }
 
-void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner *space_outliner,
+void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner &space_outliner,
                                                       ARegion *region)
 {
   /* Avoid rebuild if possible. */
-  if (space_outliner->runtime->tree_display->is_lazy_built()) {
+  if (space_outliner.runtime->tree_display->is_lazy_built()) {
     ED_region_tag_redraw(region);
   }
   else {
@@ -498,63 +498,63 @@ void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner *space
 
 using namespace blender::ed::outliner;
 
-Base *ED_outliner_give_base_under_cursor(bContext *C, const int mval[2])
+Base *ED_outliner_give_base_under_cursor(const bContext &C, const int mval[2])
 {
-  ARegion *region = CTX_wm_region(C);
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const ARegion &region = *CTX_wm_region(C);
+  const Main *bmain = CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
   TreeElement *te;
   Base *base = nullptr;
   float view_mval[2];
 
-  ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
+  ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
 
-  te = outliner_find_item_at_y(space_outliner, &space_outliner->runtime->tree, view_mval[1]);
+  te = outliner_find_item_at_y(&space_outliner, space_outliner.runtime->tree, view_mval[1]);
   if (te) {
-    TreeStoreElem *tselem = TREESTORE(te);
-    if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
-      Object *ob = id_cast<Object *>(tselem->id);
+    TreeStoreElem &tselem = *TREESTORE(te);
+    if ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
+      const Object *ob = id_cast<Object *>(tselem.id);
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       base = (te->directdata) ? static_cast<Base *>(te->directdata) :
-                                BKE_view_layer_base_find(view_layer, ob);
+                                BKE_view_layer_base_find(*view_layer, ob);
     }
   }
 
   return base;
 }
 
-bool ED_outliner_give_rna_under_cursor(bContext *C, const int mval[2], PointerRNA *r_ptr)
+bool ED_outliner_give_rna_under_cursor(const bContext &C, const int mval[2], PointerRNA &r_ptr)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const ARegion &region = *CTX_wm_region(C);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
 
   float view_mval[2];
-  ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
+  ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
 
   TreeElement *te = outliner_find_item_at_y(
-      space_outliner, &space_outliner->runtime->tree, view_mval[1]);
+      &space_outliner, space_outliner.runtime->tree, view_mval[1]);
   if (!te) {
     return false;
   }
 
   bool success = true;
-  TreeStoreElem *tselem = TREESTORE(te);
-  switch (tselem->type) {
+  TreeStoreElem &tselem = *TREESTORE(te);
+  switch (tselem.type) {
     case TSE_BONE: {
       Bone *bone = static_cast<Bone *>(te->directdata);
-      *r_ptr = RNA_pointer_create_discrete(tselem->id, RNA_Bone, bone);
+      r_ptr = RNA_pointer_create_discrete(tselem.id, RNA_Bone, bone);
       break;
     }
     case TSE_POSE_CHANNEL: {
       bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
-      *r_ptr = RNA_pointer_create_discrete(tselem->id, RNA_PoseBone, pchan);
+      r_ptr = RNA_pointer_create_discrete(tselem.id, RNA_PoseBone, pchan);
       break;
     }
     case TSE_EBONE: {
       EditBone *bone = static_cast<EditBone *>(te->directdata);
-      *r_ptr = RNA_pointer_create_discrete(tselem->id, RNA_EditBone, bone);
+      r_ptr = RNA_pointer_create_discrete(tselem.id, RNA_EditBone, bone);
       break;
     }
 

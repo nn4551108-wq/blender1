@@ -31,7 +31,7 @@ namespace blender::eevee {
 /** \name ShadingView
  * \{ */
 
-void ShadingView::init() {}
+void ShadingView::init() const {}
 
 void ShadingView::sync()
 {
@@ -130,16 +130,16 @@ void ShadingView::render()
    * precision issue by setting the motion of all static geometry to 0. */
   /* TODO: Clear using GPU_framebuffer. */
   float4 clear_velocity = float4(inst_.velocity.camera_has_motion() ? VELOCITY_INVALID : 0.0f);
-  GPU_texture_clear(rbufs.vector_tx, GPU_DATA_FLOAT, &clear_velocity);
+  GPU_texture_clear(*rbufs.vector_tx, GPU_DATA_FLOAT, &clear_velocity);
   if (with_raycast) {
     rbufs.object_id_tx.clear(uint4(0));
     rbufs.prepass_normal_tx.clear(float4(0.0f));
   }
 
-  GPU_framebuffer_bind(combined_fb_);
+  GPU_framebuffer_bind(*combined_fb_);
   /* Alpha stores transmittance. So start at 1. */
   GPU_framebuffer_clear_color_depth(
-      combined_fb_, {0.0, 0.0, 0.0, 1.0}, inst_.film.depth.clear_value);
+      *combined_fb_, {0.0, 0.0, 0.0, 1.0}, inst_.film.depth.clear_value);
   inst_.pipelines.background.clear(render_view_);
 
   /* TODO(fclem): Move it after the first prepass (and hiz update) once pipeline is stabilized. */
@@ -177,7 +177,7 @@ void ShadingView::render()
                                  combined_fb_,
                                  extent_);
 
-  inst_.lights.shape_display_draw(render_view_, combined_fb_);
+  inst_.lights.shape_display_draw(render_view_, *combined_fb_);
 
   inst_.lights.debug_draw(render_view_, combined_fb_);
   inst_.hiz_buffer.debug_draw(render_view_, combined_fb_);
@@ -334,7 +334,7 @@ void CaptureView::render_world()
         combined_fb_.ensure(
             GPU_ATTACHMENT_NONE,
             GPU_ATTACHMENT_TEXTURE_CUBEFACE(inst_.sphere_probes.cubemap_tx_, face));
-        GPU_framebuffer_bind(combined_fb_);
+        GPU_framebuffer_bind(*combined_fb_);
         inst_.pipelines.world.render(view);
       }
     };
@@ -443,9 +443,9 @@ void CaptureView::render_probes()
                          GPU_ATTACHMENT_TEXTURE_LAYER(inst_.gbuffer.closure_tx.layer_view(1), 0));
 
       /* TODO: Clear from gbuffer.bind ? */
-      GPU_framebuffer_bind(combined_fb_);
+      GPU_framebuffer_bind(*combined_fb_);
       /* Alpha stores transmittance. So start at 1. */
-      GPU_framebuffer_clear_color(combined_fb_, {0.0, 0.0, 0.0, 1.0});
+      GPU_framebuffer_clear_color(*combined_fb_, {0.0, 0.0, 0.0, 1.0});
       inst_.pipelines.probe.render(
           view, prepass_fb, prepass_hide_from_raycast_fb, combined_fb_, gbuffer_fb_, extent);
     }

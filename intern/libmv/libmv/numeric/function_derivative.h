@@ -50,7 +50,7 @@ class NumericJacobian {
   NumericJacobian(const Function& f) : f_(f) {}
 
   // TODO(keir): Perhaps passing the jacobian back by value is not a good idea.
-  JMatrixType operator()(const Parameters& x) {
+  JMatrixType operator()(const Parameters& x) const {
     // Empirically determined constant.
     Parameters eps = x.array().abs() * XScalar(1e-5);
     // To handle cases where a paremeter is exactly zero, instead use the mean

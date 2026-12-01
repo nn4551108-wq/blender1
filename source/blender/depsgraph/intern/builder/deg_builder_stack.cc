@@ -35,8 +35,8 @@ namespace {
 
 void print(std::ostream &stream, const ID *id)
 {
-  const IDTypeInfo *id_type_info = BKE_idtype_get_info_from_id(id);
-  stream << std::setw(kPrintTypeWidth) << id_type_info->name << (id->name + 2) << "\n";
+  const IDTypeInfo &id_type_info = *BKE_idtype_get_info_from_id(id);
+  stream << std::setw(kPrintTypeWidth) << id_type_info.name << (id->name + 2) << "\n";
 }
 
 void print(std::ostream &stream, const bConstraint *constraint)
@@ -56,7 +56,7 @@ void print(std::ostream &stream, const bPoseChannel *pchan)
 
 }  // namespace
 
-void BuilderStack::print_backtrace(std::ostream &stream)
+void BuilderStack::print_backtrace(std::ostream &stream) const
 {
   const std::ios_base::fmtflags old_flags(stream.flags());
 

@@ -16,7 +16,7 @@ struct SpreadsheetTable;
 
 namespace ed::spreadsheet {
 
-ID *get_current_id(const SpaceSpreadsheet *sspreadsheet);
+ID *get_current_id(const SpaceSpreadsheet &sspreadsheet);
 
 SpreadsheetTable *get_active_table(SpaceSpreadsheet &sspreadsheet);
 const SpreadsheetTable *get_active_table(const SpaceSpreadsheet &sspreadsheet);

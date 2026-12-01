@@ -48,11 +48,11 @@ void deg_debug_fprintf(const DebugContext &ctx, const char *fmt, ...)
   va_end(args);
 }
 
-inline double get_node_time(const DebugContext & /*ctx*/, const Node *node)
+inline double get_node_time(const DebugContext & /*ctx*/, const Node &node)
 {
   /* TODO(sergey): Figure out a nice way to define which exact time
    * we want to show. */
-  return node->stats.current_time;
+  return node.stats.current_time;
 }
 
 bool stat_entry_comparator(const StatsEntry &a, const StatsEntry &b)
@@ -85,7 +85,7 @@ void write_stats_data(const DebugContext &ctx)
   Vector<StatsEntry> stats;
   stats.reserve(ctx.graph->id_nodes.size());
   for (const IDNode *id_node : ctx.graph->id_nodes) {
-    const double time = get_node_time(ctx, id_node);
+    const double time = get_node_time(ctx, *id_node);
     if (time == 0.0) {
       continue;
     }
@@ -136,7 +136,7 @@ void deg_debug_stats_gnuplot(const DebugContext &ctx)
 }  // namespace deg
 
 void DEG_debug_stats_gnuplot(const Depsgraph *depsgraph,
-                             FILE *fp,
+                             FILE &fp,
                              const char *label,
                              const char *output_filename)
 {
@@ -144,7 +144,7 @@ void DEG_debug_stats_gnuplot(const Depsgraph *depsgraph,
     return;
   }
   deg::DebugContext ctx;
-  ctx.file = fp;
+  ctx.file = &fp;
   ctx.graph = reinterpret_cast<deg::Depsgraph *>(const_cast<Depsgraph *>(depsgraph));
   ctx.label = label;
   ctx.output_filename = output_filename;

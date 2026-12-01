@@ -105,10 +105,10 @@ class Meshes : Overlay {
 
     const int edit_flag = state.v3d->overlay.edit_flag;
 
-    const ToolSettings *tsettings = state.scene->toolsettings;
-    select_vert_ = (tsettings->selectmode & SCE_SELECT_VERTEX);
-    select_edge_ = (tsettings->selectmode & SCE_SELECT_EDGE);
-    select_face_ = (tsettings->selectmode & SCE_SELECT_FACE);
+    const ToolSettings &tsettings = *state.scene->toolsettings;
+    select_vert_ = (tsettings.selectmode & SCE_SELECT_VERTEX);
+    select_edge_ = (tsettings.selectmode & SCE_SELECT_EDGE);
+    select_face_ = (tsettings.selectmode & SCE_SELECT_FACE);
     select_face_dots_ = ((edit_flag & V3D_OVERLAY_EDIT_FACE_DOT) || state.xray_flag_enabled) &
                         select_face_;
 
@@ -306,9 +306,9 @@ class Meshes : Overlay {
 
     ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
 
-    Object *ob = ob_ref.object;
-    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
-    const bool draw_as_solid = (ob->dt > OB_WIRE) && !state.xray_enabled;
+    Object &ob = *ob_ref.object;
+    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
+    const bool draw_as_solid = (ob.dt > OB_WIRE) && !state.xray_enabled;
     const bool has_edit_cage = mesh_has_edit_cage(ob);
 
     if (show_retopology_) {
@@ -377,7 +377,7 @@ class Meshes : Overlay {
 
     GPU_debug_group_begin("Mesh Edit");
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_mesh_prepass_ps_, view);
     manager.submit(edit_mesh_analysis_ps_, view);
     manager.submit(edit_mesh_weight_ps_, view);
@@ -412,7 +412,7 @@ class Meshes : Overlay {
     if (xray_enabled_) {
       /* Still use depth-testing for selected faces when X-Ray flag is enabled but transparency is
        * off (X-Ray Opacity == 1.0 or in Preview/Render mode) (See #135325). */
-      GPU_framebuffer_bind(framebuffer);
+      GPU_framebuffer_bind(*framebuffer);
       manager.submit(edit_mesh_faces_ps_, view);
       manager.submit(edit_mesh_cages_ps_, view);
     }
@@ -423,7 +423,7 @@ class Meshes : Overlay {
 
     GPU_debug_group_begin("Mesh Edit Line Only");
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_mesh_normals_ps_, view);
     manager.submit(edit_mesh_edges_ps_, view);
     manager.submit(edit_mesh_verts_ps_, view);
@@ -433,10 +433,10 @@ class Meshes : Overlay {
     GPU_debug_group_end();
   }
 
-  static bool mesh_has_edit_cage(const Object *ob)
+  static bool mesh_has_edit_cage(const Object &ob)
   {
-    BLI_assert(ob->type == OB_MESH);
-    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    BLI_assert(ob.type == OB_MESH);
+    const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
     if (mesh.runtime->edit_mesh != nullptr) {
       const Mesh *editmesh_eval_final = BKE_object_get_editmesh_eval_final(ob);
       const Mesh *editmesh_eval_cage = BKE_object_get_editmesh_eval_cage(ob);
@@ -447,7 +447,7 @@ class Meshes : Overlay {
   }
 
  private:
-  uint4 data_mask_get(const int flag)
+  uint4 data_mask_get(const int flag) const
   {
     uint4 mask = {0xFF, 0xFF, 0x00, 0x00};
     SET_FLAG_FROM_TEST(mask[0], flag & V3D_OVERLAY_EDIT_FACES, VFLAG_FACE_SELECTED);
@@ -460,18 +460,18 @@ class Meshes : Overlay {
     return mask;
   }
 
-  static bool mesh_has_skin_roots(const Object *ob)
+  static bool mesh_has_skin_roots(const Object &ob)
   {
     /* The skin data is edited on the original mesh, the evaluated mesh may not have it. */
     const Mesh *mesh_orig = BKE_object_get_pre_modified_mesh(ob);
     if (!mesh_orig) {
       return false;
     }
-    if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh_orig)) {
-      if (CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius") == -1) {
+    if (const BMesh *bm = BKE_editmesh_bmesh_get(*mesh_orig)) {
+      if (CustomData_get_offset_named(bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius") == -1) {
         return false;
       }
-      if (CustomData_get_offset_named(&bm->vdata, CD_PROP_BOOL, "skin_modifier_root") == -1) {
+      if (CustomData_get_offset_named(bm->vdata, CD_PROP_BOOL, "skin_modifier_root") == -1) {
         return false;
       }
       return true;
@@ -556,11 +556,11 @@ class MeshUVs : Overlay {
     }
 
     const ToolSettings *tool_setting = state.scene->toolsettings;
-    const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(state.space_data);
-    blender::Image *image = space_image->image;
-    const bool space_mode_is_paint = space_image->mode == SI_MODE_PAINT;
-    const bool space_mode_is_mask = space_image->mode == SI_MODE_MASK;
-    const bool space_mode_is_uv = space_image->mode == SI_MODE_UV;
+    const SpaceImage &space_image = *reinterpret_cast<const SpaceImage *>(state.space_data);
+    const blender::Image *image = space_image.image;
+    const bool space_mode_is_paint = space_image.mode == SI_MODE_PAINT;
+    const bool space_mode_is_mask = space_image.mode == SI_MODE_MASK;
+    const bool space_mode_is_uv = space_image.mode == SI_MODE_UV;
 
     const bool object_mode_is_edit = state.object_mode & OB_MODE_EDIT;
 
@@ -570,11 +570,11 @@ class MeshUVs : Overlay {
     /* The mask overlay is always drawn when enabled, even on top of viewers. */
     {
       /* Mask Overlay. */
-      show_mask_ = space_mode_is_mask && space_image->mask_info.mask &&
-                   space_image->mask_info.draw_flag & MASK_DRAWFLAG_OVERLAY;
+      show_mask_ = space_mode_is_mask && space_image.mask_info.mask &&
+                   space_image.mask_info.draw_flag & MASK_DRAWFLAG_OVERLAY;
       if (show_mask_) {
-        mask_mode_ = MaskOverlayMode(space_image->mask_info.overlay_mode);
-        mask_id_ = DEG_get_evaluated(state.depsgraph, space_image->mask_info.mask);
+        mask_mode_ = MaskOverlayMode(space_image.mask_info.overlay_mode);
+        mask_id_ = DEG_get_evaluated(state.depsgraph, space_image.mask_info.mask);
       }
       else {
         mask_id_ = nullptr;
@@ -592,7 +592,7 @@ class MeshUVs : Overlay {
     {
       /* Edit UV Overlay. */
       show_uv_edit_ = space_mode_is_uv && object_mode_is_edit;
-      show_mesh_analysis_ = show_uv_edit_ && (space_image->flag & SI_DRAW_STRETCH);
+      show_mesh_analysis_ = show_uv_edit_ && (space_image.flag & SI_DRAW_STRETCH);
 
       if (!show_uv_edit_) {
         select_vert_ = false;
@@ -603,7 +603,7 @@ class MeshUVs : Overlay {
         show_face_overlay_ = false;
       }
       else {
-        const bool hide_faces = space_image->flag & SI_NO_DRAWFACES;
+        const bool hide_faces = space_image.flag & SI_NO_DRAWFACES;
         select_face_ = !show_mesh_analysis_ && !hide_faces;
 
         /* FIXME: Always showing verts in edge mode when `uv_select_sync_valid`.
@@ -631,18 +631,18 @@ class MeshUVs : Overlay {
       }
 
       if (show_mesh_analysis_) {
-        mesh_analysis_type_ = eSpaceImage_UVDT_Stretch(space_image->dt_uvstretch);
+        mesh_analysis_type_ = eSpaceImage_UVDT_Stretch(space_image.dt_uvstretch);
       }
     }
     {
       /* Wireframe UV Overlay. */
-      const bool show_wireframe_uv_edit = space_image->flag & SI_DRAWSHADOW;
-      const bool show_wireframe_uv_guide = !(space_image->flag & SI_NO_DRAW_UV_GUIDE) &&
+      const bool show_wireframe_uv_edit = space_image.flag & SI_DRAWSHADOW;
+      const bool show_wireframe_uv_guide = !(space_image.flag & SI_NO_DRAW_UV_GUIDE) &&
                                            (space_mode_is_paint || space_mode_is_uv);
 
       if (space_mode_is_uv && object_mode_is_edit) {
         show_wireframe_ = show_wireframe_uv_edit;
-        show_face_overlay_ = !(space_image->flag & SI_NO_DRAWFACES);
+        show_face_overlay_ = !(space_image.flag & SI_NO_DRAWFACES);
       }
       else {
         show_wireframe_ = show_wireframe_uv_guide;
@@ -678,7 +678,7 @@ class MeshUVs : Overlay {
       pass.shader_set(res.shaders->uv_wireframe.get());
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
-      pass.push_constant("alpha", space_image->uv_edge_opacity);
+      pass.push_constant("alpha", space_image.uv_edge_opacity);
       pass.push_constant("do_smooth_wire", do_smooth_wire);
     }
 
@@ -701,7 +701,7 @@ class MeshUVs : Overlay {
        * In this case, hiding the wire-frame has the effect of hiding UV's entirely.
        * Set the alpha to 1.0 in this case.
        * To hide all UV's, overlays can be disabled entirely. */
-      const float alpha = (select_vert_ || select_face_dots_) ? space_image->uv_opacity : 1.0f;
+      const float alpha = (select_vert_ || select_face_dots_) ? space_image.uv_opacity : 1.0f;
       pass.push_constant("alpha", alpha);
       pass.push_constant("dash_length", dash_length);
       pass.push_constant("do_smooth_wire", do_smooth_wire);
@@ -740,8 +740,8 @@ class MeshUVs : Overlay {
 
     if (show_face_overlay_ || select_face_) {
       const float opacity = (object_mode_is_edit && space_mode_is_uv) ?
-                                space_image->uv_opacity :
-                                space_image->uv_face_opacity;
+                                space_image.uv_opacity :
+                                space_image.uv_face_opacity;
 
       auto &pass = faces_ps_;
       pass.init();
@@ -762,7 +762,7 @@ class MeshUVs : Overlay {
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
       pass.push_constant("aspect", state.image_uv_aspect);
-      pass.push_constant("stretch_opacity", space_image->stretch_opacity);
+      pass.push_constant("stretch_opacity", space_image.stretch_opacity);
       pass.push_constant("total_area_ratio", &total_area_ratio_);
     }
 
@@ -781,8 +781,8 @@ class MeshUVs : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
-    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    const Object &ob = *ob_ref.object;
+    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
 
     const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(state.space_data);
     const StringRef active_uv_map = mesh.active_or_default_uv_map_name();
@@ -794,11 +794,11 @@ class MeshUVs : Overlay {
     ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
 
     if (show_wireframe_ && has_active_object_uvmap) {
-      Batch *geom = DRW_mesh_batch_cache_get_all_uv_wireframe(*ob, mesh);
+      Batch *geom = DRW_mesh_batch_cache_get_all_uv_wireframe(ob, mesh);
       wireframe_ps_.draw_expand(geom, GPU_PRIM_TRIS, 2, 1, res_handle);
     }
     if (show_face_overlay_ && has_active_object_uvmap && space_image->uv_face_opacity > 0.0f) {
-      Batch *geom = DRW_mesh_batch_cache_get_uv_faces(*ob, mesh);
+      Batch *geom = DRW_mesh_batch_cache_get_uv_faces(ob, mesh);
       faces_ps_.draw(geom, res_handle);
     }
   }
@@ -812,15 +812,15 @@ class MeshUVs : Overlay {
       return;
     }
 
-    Object &ob = *ob_ref.object;
+    const Object &ob = *ob_ref.object;
     Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
 
-    const Object *ob_orig = DEG_get_original(ob_ref.object);
-    const Mesh &mesh_orig = ob_orig->type == OB_MESH ? *id_cast<Mesh *>(ob_orig->data) : mesh;
-    const BMesh *bm = BKE_editmesh_bmesh_get(&mesh_orig);
+    const Object &ob_orig = *DEG_get_original(ob_ref.object);
+    const Mesh &mesh_orig = ob_orig.type == OB_MESH ? *id_cast<Mesh *>(ob_orig.data) : mesh;
+    const BMesh *bm = BKE_editmesh_bmesh_get(mesh_orig);
 
     const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(state.space_data);
-    const bool is_edit_object = DRW_object_is_in_edit_mode(&ob);
+    const bool is_edit_object = DRW_object_is_in_edit_mode(ob);
     const bool is_uv_editable = is_edit_object && space_image->mode == SI_MODE_UV;
     /* Sculpt is left out here because selection does not exist in it. */
     const bool is_paint_mode = ELEM(
@@ -833,7 +833,7 @@ class MeshUVs : Overlay {
         active_uv_map);
     const bool has_active_object_uvmap = bke::mesh::is_uv_map(meta_data);
 
-    const bool has_active_edit_uvmap = is_edit_object && CustomData_has_layer_named(&bm->ldata,
+    const bool has_active_edit_uvmap = is_edit_object && CustomData_has_layer_named(bm->ldata,
                                                                                     CD_PROP_FLOAT2,
                                                                                     active_uv_map);
 
@@ -927,8 +927,8 @@ class MeshUVs : Overlay {
     }
 
     const ToolSettings *tool_setting = state.scene->toolsettings;
-    const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(state.space_data);
-    blender::Image *image = space_image->image;
+    const SpaceImage &space_image = *reinterpret_cast<const SpaceImage *>(state.space_data);
+    blender::Image *image = space_image.image;
 
     if (show_tiled_image_border_) {
       float4 theme_color;
@@ -958,7 +958,7 @@ class MeshUVs : Overlay {
         /* Note: don't draw label twice for active tile. */
         if (show_tiled_image_label_ && !is_active) {
           std::string text = std::to_string(tile->tile_number);
-          DRW_text_cache_add(state.dt,
+          DRW_text_cache_add(*state.dt,
                              tile_location,
                              text.c_str(),
                              text.size(),
@@ -1016,10 +1016,10 @@ class MeshUVs : Overlay {
     }
 
     if (show_mask_) {
-      paint_mask_texture_ensure(mask_id_, state.image_size, state.image_aspect);
+      paint_mask_texture_ensure(*mask_id_, state.image_size, state.image_aspect);
 
       const bool is_combined = mask_mode_ == MASK_OVERLAY_COMBINED;
-      const float opacity = is_combined ? space_image->mask_info.blend_factor : 1.0f;
+      const float opacity = is_combined ? space_image.mask_info.blend_factor : 1.0f;
 
       auto &pass = paint_mask_ps_;
       pass.init();
@@ -1043,7 +1043,7 @@ class MeshUVs : Overlay {
 
     GPU_debug_group_begin("Mesh Edit UVs");
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     if (show_mask_ && (mask_mode_ != MASK_OVERLAY_COMBINED)) {
       manager.submit(paint_mask_ps_, view);
     }
@@ -1081,7 +1081,7 @@ class MeshUVs : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     /* Mask in #MASK_OVERLAY_COMBINED mode renders onto the render framebuffer and modifies the
      * image in scene referred color space. The #MASK_OVERLAY_ALPHACHANNEL renders onto the overlay
      * framebuffer. */
@@ -1091,11 +1091,11 @@ class MeshUVs : Overlay {
   }
 
  private:
-  static OVERLAY_UVLineStyle edit_uv_line_style_from_space_image(const SpaceImage *sima)
+  static OVERLAY_UVLineStyle edit_uv_line_style_from_space_image(const SpaceImage &sima)
   {
-    const bool is_uv_editor = sima->mode == SI_MODE_UV;
+    const bool is_uv_editor = sima.mode == SI_MODE_UV;
     if (is_uv_editor) {
-      switch (sima->dt_uv) {
+      switch (sima.dt_uv) {
         case SI_UVDT_OUTLINE:
           return OVERLAY_UV_LINE_STYLE_OUTLINE;
         case SI_UVDT_BLACK:
@@ -1114,13 +1114,13 @@ class MeshUVs : Overlay {
   }
 
   /* TODO(jbakker): the GPU texture should be cached with the mask. */
-  void paint_mask_texture_ensure(Mask *mask, const int2 &resolution, const float2 &aspect)
+  void paint_mask_texture_ensure(Mask &mask, const int2 &resolution, const float2 &aspect)
   {
     const int width = resolution.x;
     const int height = floor(float(resolution.y) * (aspect.y / aspect.x));
     float *buffer = MEM_new_array_uninitialized<float>(height * width, __func__);
 
-    MaskRasterHandle *handle = BKE_maskrasterize_handle_new();
+    MaskRasterHandle &handle = BKE_maskrasterize_handle_new();
     BKE_maskrasterize_handle_init(handle, mask, width, height, true, true, true);
     BKE_maskrasterize_buffer(handle, width, height, buffer);
     BKE_maskrasterize_handle_free(handle);

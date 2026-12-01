@@ -25,22 +25,22 @@ static void node_declare(NodeDeclarationBuilder &b)
   });
 }
 
-static int gpu_shader_bool(GPUMaterial *mat,
-                           bNode *node,
+static int gpu_shader_bool(GPUMaterial &mat,
+                           bNode &node,
                            bNodeExecData * /*execdata*/,
                            GPUNodeStack * /*in*/,
                            GPUNodeStack *out)
 {
-  NodeInputBool *node_storage = static_cast<NodeInputBool *>(node->storage);
-  bool value = node_storage->boolean;
+  const NodeInputBool &node_storage = *static_cast<NodeInputBool *>(node.storage);
+  bool value = node_storage.boolean;
   return GPU_link(mat, "set_bool", GPU_uniform(&value), &out->link);
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  NodeInputBool *node_storage = static_cast<NodeInputBool *>(bnode.storage);
-  builder.construct_and_set_matching_fn<mf::CustomMF_Constant<bool>>(node_storage->boolean);
+  const NodeInputBool &node_storage = *static_cast<NodeInputBool *>(bnode.storage);
+  builder.construct_and_set_matching_fn<mf::CustomMF_Constant<bool>>(node_storage.boolean);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -54,15 +54,15 @@ NODE_SHADER_MATERIALX_END
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputBool *data = MEM_new<NodeInputBool>(__func__);
-  node->storage = data;
+  NodeInputBool &data = *MEM_new<NodeInputBool>(__func__);
+  node->storage = &data;
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeInputBool"_ustr, FN_NODE_INPUT_BOOL);
+  common_node_type_base(ntype, "FunctionNodeInputBool"_ustr, FN_NODE_INPUT_BOOL);
   ntype.ui_name = "Boolean";
   ntype.ui_description =
       "Provide a True/False value that can be connected to other nodes in the tree";

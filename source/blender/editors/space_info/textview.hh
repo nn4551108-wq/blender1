@@ -42,23 +42,23 @@ struct TextViewContext {
   int scroll_ymin, scroll_ymax;
 
   /* callbacks */
-  int (*begin)(TextViewContext *tvc);
-  void (*end)(TextViewContext *tvc);
+  int (*begin)(TextViewContext &tvc);
+  void (*end)(const TextViewContext &tvc);
   const void *arg1;
   const void *arg2;
 
   /* iterator */
-  int (*step)(TextViewContext *tvc);
-  void (*line_get)(TextViewContext *tvc, const char **r_line, int *r_len);
-  enum eTextViewContext_LineFlag (*line_data)(TextViewContext *tvc,
+  int (*step)(TextViewContext &tvc);
+  void (*line_get)(const TextViewContext &tvc, const char **r_line, int &r_len);
+  enum eTextViewContext_LineFlag (*line_data)(const TextViewContext &tvc,
                                               uchar fg[4],
                                               uchar bg[4],
-                                              int *r_icon,
+                                              int &r_icon,
                                               uchar r_icon_fg[4],
                                               uchar r_icon_bg[4]);
-  void (*draw_cursor)(TextViewContext *tvc, int char_width, int columns);
+  void (*draw_cursor)(TextViewContext &tvc, int char_width, int columns);
   /* constant theme colors */
-  void (*const_colors)(TextViewContext *tvc, unsigned char bg_sel[4]);
+  void (*const_colors)(const TextViewContext &tvc, unsigned char bg_sel[4]);
   const void *iter;
   int iter_index;
   /** Used for internal multi-line iteration. */
@@ -76,7 +76,7 @@ struct TextViewContext {
  * \param r_mval_pick_offset: The offset in bytes of the \a mval_init.
  * Use for selection.
  */
-int textview_draw(TextViewContext *tvc,
+int textview_draw(TextViewContext &tvc,
                   bool do_draw,
                   const int mval_init[2],
                   void **r_mval_pick_item,
@@ -87,6 +87,6 @@ int textview_draw(TextViewContext *tvc,
  * \warning Allocated memory for \a r_offsets must be freed by the caller.
  * \return The length in bytes.
  */
-int textview_wrap_offsets(const char *str, int str_len, int width, int *r_lines, int **r_offsets);
+int textview_wrap_offsets(const char *str, int str_len, int width, int &r_lines, int **r_offsets);
 
 }  // namespace blender

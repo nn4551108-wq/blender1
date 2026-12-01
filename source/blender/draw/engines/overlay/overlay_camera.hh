@@ -239,7 +239,7 @@ class Cameras : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 
@@ -249,7 +249,7 @@ class Cameras : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(background_scene_ps_, view);
     manager.submit_only(foreground_scene_ps_, view);
   }
@@ -260,7 +260,7 @@ class Cameras : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(background_ps_, view);
   }
 
@@ -270,7 +270,7 @@ class Cameras : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(foreground_ps_, view);
   }
 
@@ -278,36 +278,36 @@ class Cameras : Overlay {
   void object_sync_extras(const ObjectRef &ob_ref,
                           select::ID select_id,
                           const State &state,
-                          Resources &res)
+                          const Resources &res)
   {
     if (!extras_enabled_) {
       return;
     }
 
-    Object *ob = ob_ref.object;
-    float4x4 mat = ob->object_to_world();
+    Object &ob = *ob_ref.object;
+    float4x4 mat = ob.object_to_world();
     /* Normalize matrix scale. */
     mat.view<3, 3>() = math::normalize(mat.view<3, 3>());
     CameraInstanceData data(mat, res.object_wire_color(ob_ref, state));
 
-    const View3D *v3d = state.v3d;
-    const Scene *scene = state.scene;
+    const View3D &v3d = *state.v3d;
+    const Scene &scene = *state.scene;
     const RegionView3D *rv3d = state.rv3d;
 
-    const Camera &cam = DRW_object_get_data_for_drawing<Camera>(*ob);
-    const Object *camera_object = DEG_get_evaluated(state.depsgraph, v3d->camera);
+    const Camera &cam = DRW_object_get_data_for_drawing<Camera>(ob);
+    const Object *camera_object = DEG_get_evaluated(state.depsgraph, v3d.camera);
     const bool is_select = res.is_selection();
-    const bool is_active = (ob == camera_object);
+    const bool is_active = (&ob == camera_object);
     const bool is_camera_view = (is_active && (rv3d->persp == RV3D_CAMOB));
 
-    const bool is_multiview = (scene->r.scemode & R_MULTIVIEW) != 0;
-    const bool is_stereo3d_view = (scene->r.views_format == SCE_VIEWS_FORMAT_STEREO_3D);
+    const bool is_multiview = (scene.r.scemode & R_MULTIVIEW) != 0;
+    const bool is_stereo3d_view = (scene.r.views_format == SCE_VIEWS_FORMAT_STEREO_3D);
     const bool is_stereo3d_display_extra = is_active && is_multiview && (!is_camera_view) &&
-                                           ((v3d->stereo3d_flag) != 0);
+                                           ((v3d.stereo3d_flag) != 0);
     const bool is_selection_camera_stereo = is_select && is_camera_view && is_multiview &&
                                             is_stereo3d_view;
 
-    float3 scale = math::to_scale(ob->object_to_world());
+    float3 scale = math::to_scale(ob.object_to_world());
     /* BKE_camera_multiview_model_matrix already accounts for scale, don't do it here. */
     if (is_selection_camera_stereo) {
       scale = float3(1.0f);
@@ -321,14 +321,14 @@ class Cameras : Overlay {
     float2 aspect_ratio;
     float2 shift;
     float drawsize;
-    BKE_camera_view_frame_ex(scene,
-                             &cam,
+    BKE_camera_view_frame_ex(&scene,
+                             cam,
                              cam.drawsize,
                              is_camera_view,
                              1.0f / scale,
                              aspect_ratio,
                              shift,
-                             &drawsize,
+                             drawsize,
                              vecs.ptr());
 
     /* Apply scale to simplify the rest of the drawing. */
@@ -352,9 +352,9 @@ class Cameras : Overlay {
         /* Only draw the frame. */
         if (is_multiview) {
           float4x4 mat;
-          const bool is_right = v3d->multiview_eye == STEREO_RIGHT_ID;
+          const bool is_right = v3d.multiview_eye == STEREO_RIGHT_ID;
           const char *view_name = is_right ? STEREO_RIGHT_NAME : STEREO_LEFT_NAME;
-          BKE_camera_multiview_model_matrix(&scene->r, ob, view_name, mat.ptr());
+          BKE_camera_multiview_model_matrix(&scene.r, &ob, view_name, mat.ptr());
           data.center_x += camera_offaxis_shiftx_get(scene, ob, data.corner_x, is_right);
           for (int i : IndexRange(4)) {
             /* Partial copy to avoid overriding packed data. */
@@ -371,7 +371,7 @@ class Cameras : Overlay {
       /* Stereo cameras, volumes, plane drawing. */
       if (is_stereo3d_display_extra) {
         sync_stereoscopy_extra(
-            *DEG_get_bmain(state.depsgraph), data, select_id, scene, v3d, res, ob);
+            *DEG_get_bmain(state.depsgraph), data, select_id, scene, v3d, res, &ob);
       }
       else {
         call_buffers_.frame_buf.append(data, select_id);
@@ -401,7 +401,7 @@ class Cameras : Overlay {
     }
 
     if (cam.flag & CAM_SHOWMIST) {
-      World *world = scene->world;
+      const World *world = scene.world;
       if (world) {
         data.dist_color_id = (is_active) ? 1 : 0;
         data.focus = 1.0f; /* Disable */
@@ -418,7 +418,7 @@ class Cameras : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     const View3D *v3d = state.v3d;
     const Scene *scene = state.scene;
 
@@ -433,13 +433,13 @@ class Cameras : Overlay {
     const bool is_solid_bundle = (v3d->bundle_drawtype == OB_EMPTY_SPHERE) &&
                                  ((v3d->shading.type != OB_SOLID) || !XRAY_FLAG_ENABLED(v3d));
 
-    MovieTracking *tracking = &clip->tracking;
+    MovieTracking &tracking = clip->tracking;
     /* Index must start in 1, to mimic BKE_tracking_track_get_for_selection_index. */
     int track_index = 1;
 
     float4 bundle_color_custom;
-    float *bundle_color_solid = res.theme.colors.bundle_solid;
-    float *bundle_color_unselected = res.theme.colors.wire;
+    const float *bundle_color_solid = res.theme.colors.bundle_solid;
+    const float *bundle_color_unselected = res.theme.colors.wire;
     uchar4 text_color_selected, text_color_unselected;
     /* Color Management: Exception here as texts are drawn in sRGB space directly. */
     ui::theme::get_color_4ubv(TH_SELECT, text_color_selected);
@@ -448,10 +448,10 @@ class Cameras : Overlay {
     float4x4 camera_mat;
     BKE_tracking_get_camera_object_matrix(ob, camera_mat.ptr());
 
-    const float4x4 object_to_world{ob->object_to_world().ptr()};
+    const float4x4 object_to_world{ob.object_to_world().ptr()};
 
     for (MovieTrackingObject *tracking_object :
-         ListBaseWrapper<MovieTrackingObject>(&tracking->objects))
+         ListBaseWrapper<MovieTrackingObject>(&tracking.objects))
     {
       float4x4 tracking_object_mat;
 
@@ -460,16 +460,16 @@ class Cameras : Overlay {
       }
       else {
         const int framenr = BKE_movieclip_remap_scene_to_clip_frame(
-            clip, DEG_get_ctime(state.depsgraph));
+            *clip, DEG_get_ctime(state.depsgraph));
 
         float4x4 object_mat;
         BKE_tracking_camera_get_reconstructed_interpolate(
-            tracking, tracking_object, framenr, object_mat.ptr());
+            &tracking, *tracking_object, framenr, object_mat.ptr());
 
         tracking_object_mat = object_to_world * math::invert(object_mat);
       }
 
-      for (MovieTrackingTrack *track :
+      for (const MovieTrackingTrack *track :
            ListBaseWrapper<MovieTrackingTrack>(&tracking_object->tracks))
       {
         if ((track->flag & TRACK_HAS_BUNDLE) == 0) {
@@ -523,7 +523,7 @@ class Cameras : Overlay {
         }
 
         if ((v3d->flag2 & V3D_SHOW_BUNDLENAME) && !is_selection) {
-          DRW_text_cache_add(state.dt,
+          DRW_text_cache_add(*state.dt,
                              bundle_mat[3],
                              track->name,
                              strlen(track->name),
@@ -537,12 +537,12 @@ class Cameras : Overlay {
       if ((v3d->flag2 & V3D_SHOW_CAMERAPATH) && (tracking_object->flag & TRACKING_OBJECT_CAMERA) &&
           !is_selection)
       {
-        const MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+        const MovieTrackingReconstruction &reconstruction = tracking_object->reconstruction;
 
-        if (reconstruction->camnr) {
-          const MovieReconstructedCamera *camera = reconstruction->cameras;
+        if (reconstruction.camnr) {
+          const MovieReconstructedCamera *camera = reconstruction.cameras;
           float3 v0, v1 = float3(0.0f);
-          for (int a = 0; a < reconstruction->camnr; a++, camera++) {
+          for (int a = 0; a < reconstruction.camnr; a++, camera++) {
             v0 = v1;
             v1 = math::transform_point(camera_mat, float3(camera->mat[3]));
             if (a > 0) {
@@ -562,23 +562,23 @@ class Cameras : Overlay {
                           const State &state,
                           Resources &res)
   {
-    Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     const Camera &cam = DRW_object_get_data_for_drawing<Camera>(*ob_ref.object);
     const Object *camera_object = DEG_get_evaluated(state.depsgraph, state.v3d->camera);
 
     const bool is_active = ob_ref.object == camera_object;
     const bool is_camera_view = (is_active && (state.rv3d->persp == RV3D_CAMOB));
     const bool show_image = (cam.flag & CAM_SHOW_BG_IMAGE) && !cam.bg_images.is_empty();
-    const bool show_frame = BKE_object_empty_image_frame_is_visible_in_view3d(ob, state.rv3d);
+    const bool show_frame = BKE_object_empty_image_frame_is_visible_in_view3d(ob, *state.rv3d);
 
     if (!images_enabled_ || !is_camera_view || !show_image || !show_frame) {
       return;
     }
 
-    const bool stereo_eye = Images::images_stereo_eye(state.scene, state.v3d) == STEREO_LEFT_ID;
+    const bool stereo_eye = Images::images_stereo_eye(*state.scene, state.v3d) == STEREO_LEFT_ID;
     const char *viewname = (stereo_eye == STEREO_LEFT_ID) ? STEREO_RIGHT_NAME : STEREO_LEFT_NAME;
     float4x4 modelmat;
-    BKE_camera_multiview_model_matrix(&state.scene->r, ob, viewname, modelmat.ptr());
+    BKE_camera_multiview_model_matrix(&state.scene->r, &ob, viewname, modelmat.ptr());
 
     for (const CameraBGImage *bgpic : ConstListBaseWrapper<CameraBGImage>(&cam.bg_images)) {
       if (bgpic->flag & CAM_BGIMG_FLAG_DISABLED) {
@@ -592,10 +592,10 @@ class Cameras : Overlay {
 
       /* retrieve the image we want to show, continue to next when no image could be found */
       gpu::Texture *tex = image_camera_background_texture_get(
-          bgpic, state, res, aspect, use_alpha_premult, use_view_transform);
+          *bgpic, state, res, aspect, use_alpha_premult, use_view_transform);
 
       if (tex) {
-        image_camera_background_matrix_get(&cam, bgpic, state, aspect, mat);
+        image_camera_background_matrix_get(cam, *bgpic, state, aspect, mat);
 
         /* Apply roll and flip to image. */
         if (state.rv3d->camroll != 0.0f || (state.rv3d->rflag & RV3D_FLIP_X) != 0) {
@@ -628,15 +628,15 @@ class Cameras : Overlay {
     }
   }
 
-  static void image_camera_background_matrix_get(const Camera *cam,
-                                                 const CameraBGImage *bgpic,
+  static void image_camera_background_matrix_get(const Camera &cam,
+                                                 const CameraBGImage &bgpic,
                                                  const State &state,
                                                  const float image_aspect,
                                                  float4x4 &rmat)
   {
     float4x4 rotate, scale = float4x4::identity(), translate = float4x4::identity();
 
-    axis_angle_to_mat4_single(rotate.ptr(), 'Z', -bgpic->rotation);
+    axis_angle_to_mat4_single(rotate.ptr(), 'Z', -bgpic.rotation);
 
     /* Normalized Object space camera frame corners. */
     float cam_corners[4][3];
@@ -645,7 +645,7 @@ class Cameras : Overlay {
     float cam_height = fabsf(cam_corners[0][1] - cam_corners[1][1]);
     float cam_aspect = cam_width / cam_height;
 
-    if (bgpic->flag & CAM_BGIMG_FLAG_CAMERA_CROP) {
+    if (bgpic.flag & CAM_BGIMG_FLAG_CAMERA_CROP) {
       /* Crop. */
       if (image_aspect > cam_aspect) {
         scale[0][0] *= cam_height * image_aspect;
@@ -656,7 +656,7 @@ class Cameras : Overlay {
         scale[1][1] *= cam_width / image_aspect;
       }
     }
-    else if (bgpic->flag & CAM_BGIMG_FLAG_CAMERA_ASPECT) {
+    else if (bgpic.flag & CAM_BGIMG_FLAG_CAMERA_ASPECT) {
       /* Fit. */
       if (image_aspect > cam_aspect) {
         scale[0][0] *= cam_width;
@@ -673,19 +673,19 @@ class Cameras : Overlay {
       scale[1][1] *= cam_height;
     }
 
-    translate[3][0] = bgpic->offset[0];
-    translate[3][1] = bgpic->offset[1];
+    translate[3][0] = bgpic.offset[0];
+    translate[3][1] = bgpic.offset[1];
     translate[3][2] = cam_corners[0][2];
-    if (cam->type == CAM_ORTHO) {
-      translate[3][0] *= cam->ortho_scale;
-      translate[3][1] *= cam->ortho_scale;
+    if (cam.type == CAM_ORTHO) {
+      translate[3][0] *= cam.ortho_scale;
+      translate[3][1] *= cam.ortho_scale;
     }
     /* These lines are for keeping 2.80 behavior and could be removed to keep 2.79 behavior. */
     translate[3][0] *= min_ff(1.0f, cam_aspect);
     translate[3][1] /= max_ff(1.0f, cam_aspect) * (image_aspect / cam_aspect);
     /* quad is -1..1 so divide by 2. */
-    scale[0][0] *= 0.5f * bgpic->scale * ((bgpic->flag & CAM_BGIMG_FLAG_FLIP_X) ? -1.0 : 1.0);
-    scale[1][1] *= 0.5f * bgpic->scale * ((bgpic->flag & CAM_BGIMG_FLAG_FLIP_Y) ? -1.0 : 1.0);
+    scale[0][0] *= 0.5f * bgpic.scale * ((bgpic.flag & CAM_BGIMG_FLAG_FLIP_X) ? -1.0 : 1.0);
+    scale[1][1] *= 0.5f * bgpic.scale * ((bgpic.flag & CAM_BGIMG_FLAG_FLIP_Y) ? -1.0 : 1.0);
     /* Camera shift. (middle of cam_corners) */
     translate[3][0] += (cam_corners[0][0] + cam_corners[2][0]) * 0.5f;
     translate[3][1] += (cam_corners[0][1] + cam_corners[2][1]) * 0.5f;
@@ -693,15 +693,15 @@ class Cameras : Overlay {
     rmat = translate * rotate * scale;
   }
 
-  gpu::Texture *image_camera_background_texture_get(const CameraBGImage *bgpic,
+  gpu::Texture *image_camera_background_texture_get(const CameraBGImage &bgpic,
                                                     const State &state,
                                                     Resources &res,
                                                     float &r_aspect,
                                                     bool &r_use_alpha_premult,
-                                                    bool &r_use_view_transform)
+                                                    bool &r_use_view_transform) const
   {
-    blender::Image *image = bgpic->ima;
-    ImageUser *iuser = const_cast<ImageUser *>(&bgpic->iuser);
+    blender::Image *image = bgpic.ima;
+    ImageUser &iuser = *const_cast<ImageUser *>(&bgpic.iuser);
     MovieClip *clip = nullptr;
     gpu::Texture *tex = nullptr;
     float aspect_x, aspect_y;
@@ -710,7 +710,7 @@ class Cameras : Overlay {
     r_use_alpha_premult = false;
     r_use_view_transform = false;
 
-    switch (bgpic->source) {
+    switch (bgpic.source) {
       case CAM_BGIMG_SOURCE_IMAGE: {
         if (image == nullptr) {
           return nullptr;
@@ -719,50 +719,50 @@ class Cameras : Overlay {
         r_use_view_transform = (image->flag & IMA_VIEW_AS_RENDER) != 0;
 
         /* Match the depsgraph, which keeps the stored frame without Auto Refresh. */
-        if (iuser->flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
-          BKE_image_user_frame_calc(image, iuser, ctime);
-          if (image->source == IMA_SRC_SEQUENCE && !(iuser->flag & IMA_USER_FRAME_IN_RANGE)) {
+        if (iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+          BKE_image_user_frame_calc(image, &iuser, ctime);
+          if (image->source == IMA_SRC_SEQUENCE && !(iuser.flag & IMA_USER_FRAME_IN_RANGE)) {
             /* Frame is out of range, don't show. */
             return nullptr;
           }
         }
 
-        Images::stereo_setup(state.scene, state.v3d, image, iuser);
+        Images::stereo_setup(state.scene, state.v3d, *image, iuser);
 
-        iuser->scene = const_cast<Scene *>(state.scene);
-        tex = BKE_image_acquire_gpu_viewer_texture(image, iuser);
-        iuser->scene = nullptr;
+        iuser.scene = const_cast<Scene *>(state.scene);
+        tex = BKE_image_acquire_gpu_viewer_texture(image, &iuser);
+        iuser.scene = nullptr;
 
         if (tex == nullptr) {
           return nullptr;
         }
         DRW_manager_get()->hold_texture(tex);
 
-        width = GPU_texture_original_width(tex);
-        height = GPU_texture_original_height(tex);
+        width = GPU_texture_original_width(*tex);
+        height = GPU_texture_original_height(*tex);
 
-        aspect_x = bgpic->ima->aspx;
-        aspect_y = bgpic->ima->aspy;
+        aspect_x = bgpic.ima->aspx;
+        aspect_y = bgpic.ima->aspy;
         break;
       }
 
       case CAM_BGIMG_SOURCE_MOVIE: {
-        if (bgpic->flag & CAM_BGIMG_FLAG_CAMERACLIP) {
+        if (bgpic.flag & CAM_BGIMG_FLAG_CAMERACLIP) {
           if (state.scene->camera) {
             clip = BKE_object_movieclip_get(
-                const_cast<Scene *>(state.scene), state.scene->camera, true);
+                const_cast<Scene *>(state.scene), *state.scene->camera, true);
           }
         }
         else {
-          clip = bgpic->clip;
+          clip = bgpic.clip;
         }
 
         if (clip == nullptr) {
           return nullptr;
         }
 
-        BKE_movieclip_user_set_frame(const_cast<MovieClipUser *>(&bgpic->cuser), ctime);
-        tex = BKE_movieclip_get_gpu_texture(clip, const_cast<MovieClipUser *>(&bgpic->cuser));
+        BKE_movieclip_user_set_frame(*const_cast<MovieClipUser *>(&bgpic.cuser), ctime);
+        tex = BKE_movieclip_get_gpu_texture(clip, *const_cast<MovieClipUser *>(&bgpic.cuser));
         if (tex == nullptr) {
           return nullptr;
         }
@@ -771,7 +771,7 @@ class Cameras : Overlay {
         aspect_y = clip->aspy;
         r_use_view_transform = true;
 
-        BKE_movieclip_get_size(clip, &bgpic->cuser, &width, &height);
+        BKE_movieclip_get_size(*clip, &bgpic.cuser, &width, &height);
 
         /* Save for freeing. */
         res.bg_movie_clips.append(clip);
@@ -794,9 +794,9 @@ class Cameras : Overlay {
   void sync_stereoscopy_extra(const Main &bmain,
                               const CameraInstanceData &instdata,
                               const select::ID cam_select_id,
-                              const Scene *scene,
-                              const View3D *v3d,
-                              Resources &res,
+                              const Scene &scene,
+                              const View3D &v3d,
+                              const Resources &res,
                               Object *ob)
   {
     CameraInstanceData stereodata = instdata;
@@ -804,9 +804,9 @@ class Cameras : Overlay {
     const Camera &cam = DRW_object_get_data_for_drawing<const Camera>(*ob);
     const char *viewnames[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
 
-    const bool is_stereo3d_cameras = (v3d->stereo3d_flag & V3D_S3D_DISPCAMERAS) != 0;
-    const bool is_stereo3d_plane = (v3d->stereo3d_flag & V3D_S3D_DISPPLANE) != 0;
-    const bool is_stereo3d_volume = (v3d->stereo3d_flag & V3D_S3D_DISPVOLUME) != 0;
+    const bool is_stereo3d_cameras = (v3d.stereo3d_flag & V3D_S3D_DISPCAMERAS) != 0;
+    const bool is_stereo3d_plane = (v3d.stereo3d_flag & V3D_S3D_DISPPLANE) != 0;
+    const bool is_stereo3d_volume = (v3d.stereo3d_flag & V3D_S3D_DISPVOLUME) != 0;
     const bool is_selection = res.is_selection();
 
     if (!is_stereo3d_cameras) {
@@ -815,8 +815,8 @@ class Cameras : Overlay {
     }
 
     for (const int eye : IndexRange(2)) {
-      ob = BKE_camera_multiview_render(bmain, scene, ob, viewnames[eye]);
-      BKE_camera_multiview_model_matrix(&scene->r, ob, viewnames[eye], stereodata.matrix.ptr());
+      ob = BKE_camera_multiview_render(bmain, &scene, ob, viewnames[eye]);
+      BKE_camera_multiview_model_matrix(&scene.r, ob, viewnames[eye], stereodata.matrix.ptr());
 
       stereodata.corner_x = instdata.corner_x;
       stereodata.corner_y = instdata.corner_y;
@@ -824,7 +824,7 @@ class Cameras : Overlay {
       stereodata.center_y = instdata.center_y;
       stereodata.depth = instdata.depth;
 
-      stereodata.center_x += camera_offaxis_shiftx_get(scene, ob, instdata.corner_x, eye);
+      stereodata.center_x += camera_offaxis_shiftx_get(scene, *ob, instdata.corner_x, eye);
 
       if (is_stereo3d_cameras) {
         call_buffers_.frame_buf.append(stereodata, cam_select_id);
@@ -846,10 +846,10 @@ class Cameras : Overlay {
         stereodata.color_.y = 1.0f;
         call_buffers_.volume_wire_buf.append(stereodata, cam_select_id);
 
-        if (v3d->stereo3d_volume_alpha > 0.0f) {
+        if (v3d.stereo3d_volume_alpha > 0.0f) {
           /* Encode eye + intensity and alpha (see shader) */
           stereodata.color_.x = r + 0.999f;
-          stereodata.color_.y = v3d->stereo3d_volume_alpha;
+          stereodata.color_.y = v3d.stereo3d_volume_alpha;
           call_buffers_.volume_buf.append(stereodata, cam_select_id);
         }
         /* restore */
@@ -870,7 +870,7 @@ class Cameras : Overlay {
         for (int i : IndexRange(2)) {
           float4x4 mat;
           /* Need normalized version here. */
-          BKE_camera_multiview_model_matrix(&scene->r, ob, viewnames[i], mat.ptr());
+          BKE_camera_multiview_model_matrix(&scene.r, ob, viewnames[i], mat.ptr());
           stereodata.matrix.z_axis() += mat.z_axis();
           stereodata.matrix.location() += mat.location() * 0.5f;
         }
@@ -883,7 +883,7 @@ class Cameras : Overlay {
         stereodata.matrix.location() = float3(0.0f);
         for (int i : IndexRange(2)) {
           float4x4 mat;
-          BKE_camera_multiview_model_matrix_scaled(&scene->r, ob, viewnames[i], mat.ptr());
+          BKE_camera_multiview_model_matrix_scaled(&scene.r, ob, viewnames[i], mat.ptr());
           stereodata.matrix.location() += mat.location() * 0.5f;
         }
       }
@@ -897,24 +897,24 @@ class Cameras : Overlay {
       stereodata.color_.y = 1.0f;
       call_buffers_.volume_wire_buf.append(stereodata, cam_select_id);
 
-      if (v3d->stereo3d_convergence_alpha > 0.0f) {
+      if (v3d.stereo3d_convergence_alpha > 0.0f) {
         /* Encode eye + intensity and alpha (see shader) */
         stereodata.color_.x = 0.0f;
-        stereodata.color_.y = v3d->stereo3d_convergence_alpha;
+        stereodata.color_.y = v3d.stereo3d_convergence_alpha;
         call_buffers_.volume_buf.append(stereodata, cam_select_id);
       }
     }
   }
 
-  static float camera_offaxis_shiftx_get(const Scene *scene,
-                                         const Object *ob,
+  static float camera_offaxis_shiftx_get(const Scene &scene,
+                                         const Object &ob,
                                          float corner_x,
                                          bool right_eye)
   {
-    const Camera &cam = DRW_object_get_data_for_drawing<const Camera>(*ob);
+    const Camera &cam = DRW_object_get_data_for_drawing<const Camera>(ob);
     if (cam.stereo.convergence_mode == CAM_S3D_OFFAXIS) {
       const char *viewnames[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
-      const float shiftx = BKE_camera_multiview_shift_x(&scene->r, ob, viewnames[right_eye]);
+      const float shiftx = BKE_camera_multiview_shift_x(&scene.r, ob, viewnames[right_eye]);
       const float delta_shiftx = shiftx - cam.shiftx;
       const float width = corner_x * 2.0f;
       return delta_shiftx * width;

@@ -36,43 +36,43 @@ struct Dial {
   bool initialized;
 };
 
-Dial *BLI_dial_init(const float start_position[2], float threshold)
+Dial &BLI_dial_init(const float start_position[2], float threshold)
 {
-  Dial *dial = MEM_new_zeroed<Dial>("dial");
+  Dial &dial = *MEM_new_zeroed<Dial>("dial");
 
-  copy_v2_v2(dial->center, start_position);
-  dial->threshold_squared = threshold * threshold;
+  copy_v2_v2(dial.center, start_position);
+  dial.threshold_squared = threshold * threshold;
 
   return dial;
 }
 
-void BLI_dial_free(Dial *dial)
+void BLI_dial_free(const Dial *dial)
 {
   MEM_delete(dial);
 }
 
-float BLI_dial_angle(Dial *dial, const float current_position[2])
+float BLI_dial_angle(Dial &dial, const float current_position[2])
 {
   float current_direction[2];
 
-  sub_v2_v2v2(current_direction, current_position, dial->center);
+  sub_v2_v2v2(current_direction, current_position, dial.center);
 
   /* only update when we have enough precision,
    * by having the mouse adequately away from center */
-  if (len_squared_v2(current_direction) > dial->threshold_squared) {
+  if (len_squared_v2(current_direction) > dial.threshold_squared) {
     float angle;
     float cosval, sinval;
 
     normalize_v2(current_direction);
 
-    if (!dial->initialized) {
-      copy_v2_v2(dial->initial_direction, current_direction);
-      dial->initialized = true;
+    if (!dial.initialized) {
+      copy_v2_v2(dial.initial_direction, current_direction);
+      dial.initialized = true;
     }
 
     /* calculate mouse angle between initial and final mouse position */
-    cosval = dot_v2v2(current_direction, dial->initial_direction);
-    sinval = cross_v2v2(current_direction, dial->initial_direction);
+    cosval = dot_v2v2(current_direction, dial.initial_direction);
+    sinval = cross_v2v2(current_direction, dial.initial_direction);
 
     /* Clamp to avoid NAN's in #acos */
     angle = atan2f(sinval, cosval);
@@ -80,20 +80,20 @@ float BLI_dial_angle(Dial *dial, const float current_position[2])
     /* change of sign, we passed the 180 degree threshold. This means we need to add a turn.
      * to distinguish between transition from 0 to -1 and -PI to +PI,
      * use comparison with PI/2 */
-    if ((angle * dial->last_angle < 0.0f) && (fabsf(dial->last_angle) > float(M_PI_2))) {
-      if (dial->last_angle < 0.0f) {
-        dial->rotations--;
+    if ((angle * dial.last_angle < 0.0f) && (fabsf(dial.last_angle) > float(M_PI_2))) {
+      if (dial.last_angle < 0.0f) {
+        dial.rotations--;
       }
       else {
-        dial->rotations++;
+        dial.rotations++;
       }
     }
-    dial->last_angle = angle;
+    dial.last_angle = angle;
 
-    return angle + 2.0f * float(M_PI) * dial->rotations;
+    return angle + 2.0f * float(M_PI) * dial.rotations;
   }
 
-  return dial->last_angle;
+  return dial.last_angle;
 }
 
 }  // namespace blender

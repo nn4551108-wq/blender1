@@ -64,7 +64,7 @@ class AbstractGridViewItem : public AbstractViewItem {
   /* virtual */ bool matches(const AbstractViewItem &other) const override;
 
   /* virtual */ std::unique_ptr<DropTargetInterface> create_item_drop_target() final;
-  virtual std::unique_ptr<GridViewItemDropTarget> create_drop_target();
+  virtual std::unique_ptr<GridViewItemDropTarget> create_drop_target() const;
 
  private:
   void add_grid_tile_button(Block &block);
@@ -127,13 +127,13 @@ class AbstractGridView : public AbstractView {
 
   void set_tile_size(int tile_width, int tile_height);
   AbstractViewItem *find_active_or_visible_item() const override;
-  AbstractViewItem *navigate_left(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_right(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_up(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_down(AbstractViewItem *from) override;
+  AbstractViewItem *navigate_left(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_right(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_up(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_down(AbstractViewItem *from) const override;
 
-  void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) override;
-  void page_scroll(bContext *C, PageScrollDirection direction) override;
+  void scroll_active_into_view(const bContext *C, bool scroll_active_to_center = false) override;
+  void page_scroll(const bContext *C, PageScrollDirection direction) override;
 
   IndexRange get_visible_range(const View2D &v2d,
                                const AbstractGridViewItem *force_visible_item) const;
@@ -187,12 +187,12 @@ class GridViewItemDropTarget : public DropTargetInterface {
 
 class GridViewBuilder {
  public:
-  GridViewBuilder(Block &block);
+  GridViewBuilder(const Block &block);
 
   void build_grid_view(const bContext &C,
                        AbstractGridView &grid_view,
                        Layout &layout,
-                       std::optional<StringRef> search_string = {});
+                       std::optional<StringRef> search_string = {}) const;
 };
 
 /** \} */

@@ -41,13 +41,13 @@ struct CuboidConfig {
   }
 
  private:
-  int get_vertex_count()
+  int get_vertex_count() const
   {
     const int inner_position_count = (verts_x - 2) * (verts_y - 2) * (verts_z - 2);
     return verts_x * verts_y * verts_z - inner_position_count;
   }
 
-  int get_face_count()
+  int get_face_count() const
   {
     return 2 * (edges_x * edges_y + edges_y * edges_z + edges_z * edges_x);
   }
@@ -293,9 +293,9 @@ static void calculate_corner_verts(const CuboidConfig &config, MutableSpan<int> 
   }
 }
 
-static void calculate_uvs(const CuboidConfig &config, Mesh *mesh, const StringRef uv_id)
+static void calculate_uvs(const CuboidConfig &config, const Mesh &mesh, const StringRef uv_id)
 {
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::SpanAttributeWriter uv_attribute = attributes.ensure_for_write_only_span<float2>(
       uv_id, bke::AttrDomain::Corner);
   MutableSpan<float2> uvs = uv_attribute.span;
@@ -369,7 +369,7 @@ static void calculate_uvs(const CuboidConfig &config, Mesh *mesh, const StringRe
   uv_attribute.finish();
 }
 
-Mesh *create_cuboid_mesh(const float3 &size,
+Mesh &create_cuboid_mesh(const float3 &size,
                          const int verts_x,
                          const int verts_y,
                          const int verts_z,
@@ -377,29 +377,29 @@ Mesh *create_cuboid_mesh(const float3 &size,
 {
   const CuboidConfig config(size, verts_x, verts_y, verts_z);
 
-  Mesh *mesh = BKE_mesh_new_nomain(config.vertex_count, 0, config.face_count, config.loop_count);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  bke::mesh_smooth_set(*mesh, false);
+  Mesh &mesh = BKE_mesh_new_nomain(config.vertex_count, 0, config.face_count, config.loop_count);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  bke::mesh_smooth_set(mesh, false);
 
   calculate_positions(config, positions);
-  offset_indices::fill_constant_group_size(4, 0, mesh->face_offsets_for_write());
+  offset_indices::fill_constant_group_size(4, 0, mesh.face_offsets_for_write());
   calculate_corner_verts(config, corner_verts);
-  bke::mesh_calc_edges(*mesh, false, false);
+  bke::mesh_calc_edges(mesh, false, false);
 
   if (uv_id) {
     calculate_uvs(config, mesh, *uv_id);
   }
 
   const float3 bounds = size * 0.5f;
-  mesh->bounds_set_eager({-bounds, bounds});
-  mesh->tag_loose_verts_none();
-  mesh->tag_overlapping_none();
+  mesh.bounds_set_eager({-bounds, bounds});
+  mesh.tag_loose_verts_none();
+  mesh.tag_overlapping_none();
 
   return mesh;
 }
 
-Mesh *create_cuboid_mesh(const float3 &size,
+Mesh &create_cuboid_mesh(const float3 &size,
                          const int verts_x,
                          const int verts_y,
                          const int verts_z)

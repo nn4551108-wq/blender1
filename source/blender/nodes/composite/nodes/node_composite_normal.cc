@@ -37,13 +37,13 @@ static float3 get_normal(const bNode &node)
   return math::normalize(node_normal);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack * /*inputs*/,
                              GPUNodeStack *outputs)
 {
-  const float3 normal = get_normal(*node);
+  const float3 normal = get_normal(node);
   return GPU_link(material, "set_vector", GPU_uniform(normal), &outputs->link);
 }
 
@@ -57,7 +57,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeNormal"_ustr, CMP_NODE_NORMAL);
+  cmp_node_type_base(ntype, "CompositorNodeNormal"_ustr, CMP_NODE_NORMAL);
   ntype.ui_name = "Normal";
   ntype.ui_description = "Input normalized normal values to other nodes in the tree";
   ntype.enum_name_legacy = "NORMAL";

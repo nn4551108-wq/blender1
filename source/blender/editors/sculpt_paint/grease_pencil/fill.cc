@@ -793,8 +793,8 @@ static std::optional<Bounds<float2>> get_boundary_bounds(const ARegion &region,
           }
           /* Check if the color is visible. */
           const int material_index = materials[curve_i];
-          Material *mat = BKE_object_material_get(const_cast<Object *>(&object),
-                                                  material_index + 1);
+          const Material *mat = BKE_object_material_get(const_cast<Object *>(&object),
+                                                        material_index + 1);
           if (mat == nullptr || (mat->gp_style->flag & GP_MATERIAL_HIDE)) {
             return;
           }
@@ -809,9 +809,9 @@ static std::optional<Bounds<float2>> get_boundary_bounds(const ARegion &region,
                                                            deformation.positions[point_i]);
             float2 pos_view;
             eV3DProjStatus result = ED_view3d_project_float_global(
-                &region, pos_world, pos_view, V3D_PROJ_TEST_NOP);
+                region, pos_world, pos_view, V3D_PROJ_TEST_NOP);
             if (result == V3D_PROJ_RET_OK) {
-              const float pixels = radii[point_i] / ED_view3d_pixel_size(&rv3d, pos_world);
+              const float pixels = radii[point_i] / ED_view3d_pixel_size(rv3d, pos_world);
               Bounds<float2> point_bounds = {pos_view - float2(pixels), pos_view + float2(pixels)};
               boundary_bounds = bounds::merge(boundary_bounds, {point_bounds});
             }
@@ -908,11 +908,11 @@ static Image *render_strokes(const ViewContext &view_context,
   using bke::greasepencil::Layer;
 
   ARegion &region = *view_context.region;
-  RegionView3D &rv3d = *view_context.rv3d;
+  const RegionView3D &rv3d = *view_context.rv3d;
   Object &object = *view_context.obact;
 
   BLI_assert(object.type == OB_GREASE_PENCIL);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   /* Scale stroke radius by half to hide gaps between filled areas and boundaries. */
   const float radius_scale = (brush.gpencil_settings->fill_draw_mode == GP_FILL_DMODE_CONTROL) ?
@@ -1002,7 +1002,7 @@ static Image *render_strokes(const ViewContext &view_context,
   GPU_depth_mask(false);
   GPU_blend(GPU_BLEND_NONE);
 
-  return image_render::image_render_end(*view_context.bmain, offscreen_buffer);
+  return &image_render::image_render_end(*view_context.bmain, *offscreen_buffer);
 }
 
 bke::CurvesGeometry pixel_fill_strokes(const ViewContext &view_context,
@@ -1044,7 +1044,7 @@ bke::CurvesGeometry pixel_fill_strokes(const ViewContext &view_context,
 
   ed::greasepencil::DrawingPlacement placement(scene, region, view3d, object_eval, &layer);
   if (placement.use_project_to_surface() || placement.use_project_to_stroke()) {
-    placement.cache_viewport_depths(&depsgraph, &region, &view3d);
+    placement.cache_viewport_depths(&depsgraph, &region, view3d);
   }
 
   Image *ima = render_strokes(view_context,
@@ -1422,7 +1422,8 @@ static std::optional<meshintersect::CDT_input<double>> get_input_from_drawings(
 
         /* Check if the color is visible. */
         const int material_index = materials[curve_i];
-        Material *mat = BKE_object_material_get(const_cast<Object *>(&object), material_index + 1);
+        const Material *mat = BKE_object_material_get(const_cast<Object *>(&object),
+                                                      material_index + 1);
         if (mat == nullptr || (mat->gp_style->flag & GP_MATERIAL_HIDE)) {
           return;
         }
@@ -1460,7 +1461,7 @@ static std::optional<meshintersect::CDT_input<double>> get_input_from_drawings(
                                                          evaluated_positions[point_i]);
           float2 pos_view;
           eV3DProjStatus result = ED_view3d_project_float_global(
-              &region, pos_world, pos_view, V3D_PROJ_TEST_NOP);
+              region, pos_world, pos_view, V3D_PROJ_TEST_NOP);
           if (result == V3D_PROJ_RET_OK) {
             drawing_input_verts[drawing_i].append(double2(pos_view));
             is_point_visible[point_i - eval_points.first()] = true;
@@ -1645,7 +1646,7 @@ std::optional<bke::CurvesGeometry> delaunay_fill_strokes(
 
   ed::greasepencil::DrawingPlacement placement(scene, region, view3d, object_eval, &layer);
   if (placement.use_project_to_surface() || placement.use_project_to_stroke()) {
-    placement.cache_viewport_depths(&depsgraph, &region, &view3d);
+    placement.cache_viewport_depths(&depsgraph, &region, view3d);
   }
 
   Array<double2> cdt_verts;

@@ -24,10 +24,10 @@ class UniformBuf;
 }  // namespace gpu
 
 /** Returns a cleared vertex format, ready for #add_attr. */
-GPUVertFormat *immVertexFormat();
+GPUVertFormat &immVertexFormat();
 
 /** Every #immBegin must have a program bound first. */
-void immBindShader(gpu::Shader *shader);
+void immBindShader(gpu::Shader &shader);
 /** Call after your last immEnd, or before binding another program. */
 void immUnbindProgram();
 /**
@@ -113,7 +113,7 @@ void immUniformMatrix4fv(const char *name, const float data[4][4]);
 
 void immBindTexture(const char *name, gpu::Texture *tex);
 void immBindTextureSampler(const char *name, gpu::Texture *tex, GPUSamplerState state);
-void immBindUniformBuf(const char *name, gpu::UniformBuf *ubo);
+void immBindUniformBuf(const char *name, gpu::UniformBuf &ubo);
 
 /* Convenience functions for setting "uniform vec4 color". */
 /* The RGB functions have implicit alpha = 1.0. */

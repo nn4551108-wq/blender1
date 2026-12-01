@@ -278,7 +278,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSplineParameter"_ustr, GEO_NODE_CURVE_SPLINE_PARAMETER);
+  geo_node_type_base(ntype, "GeometryNodeSplineParameter"_ustr, GEO_NODE_CURVE_SPLINE_PARAMETER);
   ntype.ui_name = "Spline Parameter";
   ntype.ui_description = "Retrieve how far along each spline a control point is";
   ntype.enum_name_legacy = "SPLINE_PARAMETER";

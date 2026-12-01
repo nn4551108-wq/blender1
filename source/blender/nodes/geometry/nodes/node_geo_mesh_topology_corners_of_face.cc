@@ -54,7 +54,7 @@ class CornersOfFaceInput final : public bke::MeshFieldInput {
     const OffsetIndices faces = mesh.faces();
 
     const bke::MeshFieldContext context{mesh, domain};
-    fn::FieldEvaluator evaluator{context, &mask};
+    fn::FieldEvaluator evaluator{context, mask};
     evaluator.add(face_index_);
     evaluator.add(sort_index_);
     evaluator.evaluate();
@@ -185,7 +185,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeCornersOfFace"_ustr, GEO_NODE_MESH_TOPOLOGY_CORNERS_OF_FACE);
+      ntype, "GeometryNodeCornersOfFace"_ustr, GEO_NODE_MESH_TOPOLOGY_CORNERS_OF_FACE);
   ntype.ui_name = "Corners of Face";
   ntype.ui_description = "Retrieve corners that make up a face";
   ntype.enum_name_legacy = "CORNERS_OF_FACE";

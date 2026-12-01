@@ -41,7 +41,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "traveled in the medium");
 #define SOCK_ABSORPTION_COEFFICIENTS_ID 1
   PanelDeclarationBuilder &sca = b.add_panel("Scatter"_ustr).default_closed(false);
-  sca.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
+  sca.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
     layout.prop(ptr, "phase", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
   });
   sca.add_input<decl::Vector>("Scatter Coefficients"_ustr)
@@ -126,8 +126,8 @@ static void node_shader_update_coefficients(bNodeTree *ntree, bNode *node)
   }
 }
 
-static int node_shader_gpu_volume_coefficients(GPUMaterial *mat,
-                                               bNode *node,
+static int node_shader_gpu_volume_coefficients(GPUMaterial &mat,
+                                               bNode &node,
                                                bNodeExecData * /*execdata*/,
                                                GPUNodeStack *in,
                                                GPUNodeStack *out)
@@ -139,7 +139,7 @@ static int node_shader_gpu_volume_coefficients(GPUMaterial *mat,
     GPU_material_flag_set(mat, GPU_MATFLAG_VOLUME_ABSORPTION);
   }
   return GPU_stack_link(
-      mat, node, "node_volume_coefficients", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_volume_coefficients", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 #undef SOCK_WEIGHT_ID
@@ -161,7 +161,7 @@ void register_node_type_sh_volume_coefficients()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVolumeCoefficients"_ustr, SH_NODE_VOLUME_COEFFICIENTS);
+  sh_node_type_base(ntype, "ShaderNodeVolumeCoefficients"_ustr, SH_NODE_VOLUME_COEFFICIENTS);
   ntype.ui_name = "Volume Coefficients";
   ntype.ui_description =
       "Model all three physical processes in a volume, represented by their coefficients";

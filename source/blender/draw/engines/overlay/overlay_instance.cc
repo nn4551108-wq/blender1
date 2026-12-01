@@ -23,39 +23,39 @@ namespace blender::draw::overlay {
 void Instance::init()
 {
   /* TODO(fclem): Remove DRW global usage. */
-  const DRWContext *ctx = DRW_context_get();
+  const DRWContext &ctx = *DRW_context_get();
   /* Was needed by `object_wire_theme_id()` when doing the port. Not sure if needed nowadays. */
-  BKE_view_layer_synced_ensure(*DEG_get_bmain(ctx->depsgraph), ctx->scene, ctx->view_layer);
+  BKE_view_layer_synced_ensure(*DEG_get_bmain(ctx.depsgraph), ctx.scene, ctx.view_layer);
 
-  clipping_enabled_ = RV3D_CLIPPING_ENABLED(ctx->v3d, ctx->rv3d);
+  clipping_enabled_ = RV3D_CLIPPING_ENABLED(ctx.v3d, ctx.rv3d);
 
   resources.init(clipping_enabled_);
 
-  state.depsgraph = ctx->depsgraph;
-  state.view_layer = ctx->view_layer;
-  state.space_data = ctx->space_data;
-  state.scene = ctx->scene;
-  state.v3d = ctx->v3d;
-  state.region = ctx->region;
-  state.rv3d = ctx->rv3d;
-  state.active_tool = ctx->active_tool;
-  state.object_active = BKE_view_layer_active_object_get(ctx->view_layer);
-  state.object_mode = ctx->object_mode;
+  state.depsgraph = ctx.depsgraph;
+  state.view_layer = ctx.view_layer;
+  state.space_data = ctx.space_data;
+  state.scene = ctx.scene;
+  state.v3d = ctx.v3d;
+  state.region = ctx.region;
+  state.rv3d = ctx.rv3d;
+  state.active_tool = ctx.active_tool;
+  state.object_active = BKE_view_layer_active_object_get(ctx.view_layer);
+  state.object_mode = ctx.object_mode;
   state.cfra = DEG_get_ctime(state.depsgraph);
-  state.is_viewport_image_render = ctx->is_viewport_image_render();
-  state.is_image_render = ctx->is_image_render();
-  state.is_depth_only_drawing = ctx->is_depth();
-  state.skip_particles = ctx->mode == DRWContext::DEPTH_ACTIVE_OBJECT;
-  state.is_material_select = ctx->is_material_select();
-  state.draw_background = ctx->options.draw_background;
+  state.is_viewport_image_render = ctx.is_viewport_image_render();
+  state.is_image_render = ctx.is_image_render();
+  state.is_depth_only_drawing = ctx.is_depth();
+  state.skip_particles = ctx.mode == DRWContext::DEPTH_ACTIVE_OBJECT;
+  state.is_material_select = ctx.is_material_select();
+  state.draw_background = ctx.options.draw_background;
   state.show_text = false;
 
   /* Note there might be less than 6 planes, but we always compute the 6 of them for simplicity. */
   state.clipping_plane_count = clipping_enabled_ ? 6 : 0;
 
-  state.ctx_mode = CTX_data_mode_enum_ex(ctx->object_edit, ctx->obact, ctx->object_mode);
-  state.space_data = ctx->space_data;
-  state.space_type = state.v3d != nullptr ? SPACE_VIEW3D : eSpace_Type(ctx->space_data->spacetype);
+  state.ctx_mode = CTX_data_mode_enum_ex(ctx.object_edit, ctx.obact, ctx.object_mode);
+  state.space_data = ctx.space_data;
+  state.space_type = state.v3d != nullptr ? SPACE_VIEW3D : eSpace_Type(ctx.space_data->spacetype);
   if (state.v3d != nullptr) {
     state.clear_in_front = (state.v3d->shading.type != OB_SOLID);
     /* TODO(pragma37): Check with @fclem if this was intentional. */
@@ -69,16 +69,16 @@ void Instance::init()
     state.xray_opacity = state.xray_enabled ? XRAY_ALPHA(state.v3d) : 1.0f;
     state.xray_flag_enabled = SHADING_XRAY_FLAG_ENABLED(state.v3d->shading) &&
                               !state.is_depth_only_drawing;
-    state.vignette_enabled = ctx->mode == DRWContext::VIEWPORT_XR &&
+    state.vignette_enabled = ctx.mode == DRWContext::VIEWPORT_XR &&
                              state.v3d->xr_vignette_aperture < M_SQRT1_2;
 
     const bool viewport_uses_workbench = state.v3d->shading.type <= OB_SOLID ||
-                                         BKE_scene_uses_blender_workbench(state.scene);
-    const RenderEngineType *engine_type = ED_view3d_engine_type(state.scene,
-                                                                state.v3d->shading.type);
-    const bool viewport_uses_eevee = STREQ(engine_type->idname, RE_engine_id_BLENDER_EEVEE);
-    const bool viewport_engine_provides_depth = engine_type->flag & RE_WRITE_VIEWPORT_DEPTH;
-    const bool use_resolution_scaling = BKE_render_preview_pixel_size(&state.scene->r) != 1;
+                                         BKE_scene_uses_blender_workbench(*state.scene);
+    const RenderEngineType &engine_type = *ED_view3d_engine_type(*state.scene,
+                                                                 state.v3d->shading.type);
+    const bool viewport_uses_eevee = STREQ(engine_type.idname, RE_engine_id_BLENDER_EEVEE);
+    const bool viewport_engine_provides_depth = engine_type.flag & RE_WRITE_VIEWPORT_DEPTH;
+    const bool use_resolution_scaling = BKE_render_preview_pixel_size(state.scene->r) != 1;
     /* Only workbench ensures the depth buffer is matching overlays.
      * Force depth prepass for other render engines,
      * unless they declared their depth information should be used.
@@ -96,7 +96,7 @@ void Instance::init()
       state.v3d_flag = state.v3d->flag;
       state.v3d_gridflag = state.v3d->gridflag;
       state.show_text = !resources.is_selection() && !state.is_depth_only_drawing &&
-                        (ctx->v3d->overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0;
+                        (ctx.v3d->overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0;
     }
     else {
       _DNA_internal_memzero(&state.overlay, sizeof(state.overlay));
@@ -111,16 +111,16 @@ void Instance::init()
 
     state.do_pose_xray = state.show_bone_selection();
     state.do_pose_fade_geom = state.do_pose_xray && !(state.object_mode & OB_MODE_WEIGHT_PAINT) &&
-                              ctx->object_pose != nullptr;
+                              ctx.object_pose != nullptr;
   }
   else if (state.is_space_image()) {
-    SpaceImage *space_image = reinterpret_cast<SpaceImage *>(
+    SpaceImage &space_image = *reinterpret_cast<SpaceImage *>(
         const_cast<SpaceLink *>(state.space_data));
 
     state.clear_in_front = false;
     state.use_in_front = false;
     state.is_wireframe_mode = false;
-    state.hide_overlays = (space_image->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS) == 0;
+    state.hide_overlays = (space_image.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS) == 0;
     state.show_text = !state.hide_overlays;
     state.xray_enabled = false;
     /* Avoid triggering the depth prepass. */
@@ -129,8 +129,8 @@ void Instance::init()
     /* During engine initialization phase the `space_image` isn't locked and we are able to
      * retrieve the needed data. During cache_init the image engine locks the `space_image` and
      * makes it impossible to retrieve the data. */
-    state.is_image_valid = bool(space_image->image);
-    ED_space_image_get_uv_aspect(space_image, &state.image_uv_aspect.x, &state.image_uv_aspect.y);
+    state.is_image_valid = bool(space_image.image);
+    ED_space_image_get_uv_aspect(space_image, state.image_uv_aspect.x, state.image_uv_aspect.y);
     ED_space_image_get_size(space_image, &state.image_size.x, &state.image_size.y);
     ED_space_image_get_aspect(space_image, &state.image_aspect.x, &state.image_aspect.y);
   }
@@ -224,7 +224,7 @@ void Instance::ensure_weight_ramp_texture()
 
   resources.weight_ramp_tx.ensure_1d(
       gpu::TextureFormat::SRGBA_8_8_8_8, res, GPU_TEXTURE_USAGE_SHADER_READ);
-  GPU_texture_update(resources.weight_ramp_tx, GPU_DATA_UBYTE, pixels_ubyte);
+  GPU_texture_update(*resources.weight_ramp_tx, GPU_DATA_UBYTE, pixels_ubyte);
 }
 
 void Resources::update_clip_planes(const State &state)
@@ -239,7 +239,7 @@ void Resources::update_clip_planes(const State &state)
     clip_planes_buf[i] = float4(0);
   }
 
-  int plane_len = (bke::region_view3d_lock_flags_get(state.rv3d) & RV3D_BOXCLIP) ? 4 : 6;
+  int plane_len = (bke::region_view3d_lock_flags_get(*state.rv3d) & RV3D_BOXCLIP) ? 4 : 6;
   for (int i : IndexRange(plane_len)) {
     clip_planes_buf[i] = float4(state.rv3d->clip[i]);
   }
@@ -247,7 +247,7 @@ void Resources::update_clip_planes(const State &state)
   clip_planes_buf.push_update();
 }
 
-void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
+void Resources::update_theme_settings(const DRWContext &ctx, const State &state)
 {
   using namespace math;
   UniformData &gb = theme;
@@ -375,8 +375,8 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
       state.rv3d ? TH_GRID_MAJOR : TH_GRID, is_bg_darker ? 20 : -10, gb.colors.grid_emphasis);
 
   /* Grid axes */
-  const bTheme *btheme = ui::theme::theme_get();
-  const float grid_axis_brightness = btheme->space_view3d.grid_axis_brightness;
+  const bTheme &btheme = *ui::theme::theme_get();
+  const float grid_axis_brightness = btheme.space_view3d.grid_axis_brightness;
   const int grid_axis_offset_i = int((grid_axis_brightness * 2.0f - 1.0f) * 255.0f);
   ui::theme::get_color_blend_shade_4fv(
       TH_GRID, TH_AXIS_X, 0.85, grid_axis_offset_i, gb.colors.grid_axis_x);
@@ -395,7 +395,7 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
   /* Color management. */
   {
     float4 *color = reinterpret_cast<float4 *>(&gb.colors);
-    float4 *color_end = color + (sizeof(gb.colors) / sizeof(float4));
+    const float4 *color_end = color + (sizeof(gb.colors) / sizeof(float4));
     do {
       /* TODO: more accurate transform. */
       srgb_to_linearrgb_v4(&color->x, &color->x);
@@ -417,7 +417,7 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
   /* Pixel size. */
   {
     float *size = reinterpret_cast<float *>(&gb.sizes);
-    float *size_end = size + (sizeof(gb.sizes) / sizeof(float));
+    const float *size_end = size + (sizeof(gb.sizes) / sizeof(float));
     do {
       *size *= U.pixelsize;
     } while (++size <= size_end);
@@ -428,14 +428,14 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
     gb.pixel_fac = state.rv3d->pixsize;
   }
   else if (state.region) {
-    const View2D *v2d = &state.region->v2d;
-    gb.pixel_fac = (v2d->cur.xmax - v2d->cur.xmin) / float(v2d->mask.xmax - v2d->mask.xmin);
+    const View2D &v2d = state.region->v2d;
+    gb.pixel_fac = (v2d.cur.xmax - v2d.cur.xmin) / float(v2d.mask.xmax - v2d.mask.xmin);
   }
   else {
     gb.pixel_fac = 1.0f;
   }
 
-  gb.size_viewport = ctx->viewport_size_get();
+  gb.size_viewport = ctx.viewport_size_get();
   gb.size_viewport_inv = 1.0f / gb.size_viewport;
 
   if (state.v3d) {
@@ -460,12 +460,12 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
 void Instance::begin_sync()
 {
   /* TODO(fclem): Against design. Should not sync depending on view. */
-  View &view = View::default_get();
+  const View &view = View::default_get();
   state.camera_position = view.viewinv().location();
   state.camera_forward = view.viewinv().z_axis();
 
   DRW_text_cache_destroy(state.dt);
-  state.dt = DRW_text_cache_create();
+  state.dt = &DRW_text_cache_create();
 
   resources.begin_sync(state.clipping_plane_count);
 
@@ -528,7 +528,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
       ob_ref, in_edit_mode, in_paint_mode, in_sculpt_mode);
   const bool needs_prepass = object_needs_prepass(ob_ref, in_paint_mode);
 
-  OverlayLayer &layer = object_is_in_front(ob_ref.object, state) ? infront : regular;
+  OverlayLayer &layer = object_is_in_front(*ob_ref.object, state) ? infront : regular;
 
   layer.mode_transfer.object_sync(manager, ob_ref, resources, state);
 
@@ -607,7 +607,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
         layer.metaballs.edit_object_sync(manager, ob_ref, resources, state);
         break;
       case OB_POINTCLOUD: {
-        PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob_ref.object);
+        const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob_ref.object);
         if (pointcloud.type == PointCloudType::GSplat) {
           layer.gsplats.edit_object_sync(manager, ob_ref, resources, state);
         }
@@ -717,26 +717,26 @@ void Instance::end_sync()
   /* WORKAROUND: This prevents bad frame-buffer config inside workbench when xray is enabled.
    * Better find a solution to this chicken-egg problem. */
   {
-    const DRWContext *draw_ctx = DRW_context_get();
+    const DRWContext &draw_ctx = *DRW_context_get();
     /* HACK we allocate the in front depth here to avoid the overhead when if is not needed. */
-    DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
-    DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
+    DefaultFramebufferList &dfbl = *draw_ctx.viewport_framebuffer_list_get();
+    DefaultTextureList &dtxl = *draw_ctx.viewport_texture_list_get();
 
-    if (dtxl->depth_in_front == nullptr) {
-      int2 size = int2(draw_ctx->viewport_size_get());
+    if (dtxl.depth_in_front == nullptr) {
+      int2 size = int2(draw_ctx.viewport_size_get());
 
-      dtxl->depth_in_front = GPU_texture_create_2d("txl.depth_in_front",
-                                                   size.x,
-                                                   size.y,
-                                                   1,
-                                                   gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
-                                                   GPU_TEXTURE_USAGE_GENERAL,
-                                                   nullptr);
+      dtxl.depth_in_front = GPU_texture_create_2d("txl.depth_in_front",
+                                                  size.x,
+                                                  size.y,
+                                                  1,
+                                                  gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
+                                                  GPU_TEXTURE_USAGE_GENERAL,
+                                                  nullptr);
     }
 
     GPU_framebuffer_ensure_config(
-        &dfbl->in_front_fb,
-        {GPU_ATTACHMENT_TEXTURE(dtxl->depth_in_front), GPU_ATTACHMENT_TEXTURE(dtxl->color)});
+        &dfbl.in_front_fb,
+        {GPU_ATTACHMENT_TEXTURE(dtxl.depth_in_front), GPU_ATTACHMENT_TEXTURE(dtxl.color)});
   }
 }
 
@@ -797,7 +797,7 @@ void Instance::draw(Manager &manager)
     outline.pre_draw(manager, view);
   }
 
-  resources.acquire(DRW_context_get(), this->state);
+  resources.acquire(*DRW_context_get(), this->state);
 
   DRW_submission_start();
 
@@ -845,8 +845,8 @@ void Instance::draw_v2d(Manager &manager, View &view)
   image_prepass.draw_on_render(resources.render_fb, manager, view);
   regular.mesh_uvs.draw_on_render(resources.render_fb, manager, view);
 
-  GPU_framebuffer_bind(resources.overlay_output_color_only_fb);
-  GPU_framebuffer_clear_color(resources.overlay_output_color_only_fb, double4(0.0));
+  GPU_framebuffer_bind(*resources.overlay_output_color_only_fb);
+  GPU_framebuffer_clear_color(*resources.overlay_output_color_only_fb, double4(0.0));
 
   background.draw_output(resources.overlay_output_color_only_fb, manager, view);
   grid.draw_line(resources.overlay_output_fb, manager, view);
@@ -918,19 +918,19 @@ void Instance::draw_v3d(Manager &manager, View &view)
   }
   {
     /* Overlay Line prepass. */
-    GPU_framebuffer_bind(resources.overlay_line_fb);
+    GPU_framebuffer_bind(*resources.overlay_line_fb);
     if (state.xray_enabled) {
       /* Rendering to a new depth buffer that needs to be cleared. */
-      GPU_framebuffer_clear_color_depth(resources.overlay_line_fb, clear_color, 1.0f);
+      GPU_framebuffer_clear_color_depth(*resources.overlay_line_fb, clear_color, 1.0f);
     }
     else {
       if (!state.is_render_depth_available) {
         /* If the render engine is not outputting correct depth,
          * clear the depth and render a depth prepass. */
-        GPU_framebuffer_clear_color_depth(resources.overlay_line_fb, clear_color, 1.0f);
+        GPU_framebuffer_clear_color_depth(*resources.overlay_line_fb, clear_color, 1.0f);
       }
       else {
-        GPU_framebuffer_clear_color(resources.overlay_line_fb, clear_color);
+        GPU_framebuffer_clear_color(*resources.overlay_line_fb, clear_color);
       }
     }
 
@@ -946,8 +946,8 @@ void Instance::draw_v3d(Manager &manager, View &view)
 
     if (state.xray_enabled || (state.v3d && state.v3d->shading.type > OB_SOLID)) {
       /* If workbench is not enabled, the infront buffer might contain garbage. */
-      GPU_framebuffer_bind(resources.overlay_line_in_front_fb);
-      GPU_framebuffer_clear_depth(resources.overlay_line_in_front_fb, 1.0f);
+      GPU_framebuffer_bind(*resources.overlay_line_in_front_fb);
+      GPU_framebuffer_clear_depth(*resources.overlay_line_in_front_fb, 1.0f);
     }
 
     infront.prepass.draw_line(resources.overlay_line_in_front_fb, manager, view);
@@ -1008,8 +1008,8 @@ void Instance::draw_v3d(Manager &manager, View &view)
 
   if (state.is_depth_only_drawing == false) {
     /* Output pass. */
-    GPU_framebuffer_bind(resources.overlay_output_color_only_fb);
-    GPU_framebuffer_clear_color(resources.overlay_output_color_only_fb, clear_color);
+    GPU_framebuffer_bind(*resources.overlay_output_color_only_fb);
+    GPU_framebuffer_clear_color(*resources.overlay_output_color_only_fb, clear_color);
 
     /* TODO(fclem): Split overlay and rename draw functions. */
     regular.cameras.draw_background_images(resources.overlay_output_color_only_fb, manager, view);
@@ -1033,24 +1033,24 @@ void Instance::draw_text(Framebuffer &framebuffer)
   if (state.show_text == false) {
     return;
   }
-  GPU_framebuffer_bind(framebuffer);
+  GPU_framebuffer_bind(*framebuffer);
 
   GPU_depth_test(GPU_DEPTH_NONE);
   DRW_text_cache_draw(state.dt, state.region, state.v3d);
 }
 
-bool Instance::object_is_selected(const ObjectRef &ob_ref)
+bool Instance::object_is_selected(const ObjectRef &ob_ref) const
 {
   return (ob_ref.object->base_flag & BASE_SELECTED);
 }
 
-bool Instance::object_is_paint_mode(const Object *object)
+bool Instance::object_is_paint_mode(const Object *object) const
 {
   return (object == state.object_active) &&
          (state.object_mode & (OB_MODE_ALL_PAINT_MESH | OB_MODE_ALL_PAINT_GPENCIL));
 }
 
-bool Instance::object_is_sculpt_mode(const ObjectRef &ob_ref)
+bool Instance::object_is_sculpt_mode(const ObjectRef &ob_ref) const
 {
   if (state.object_mode == OB_MODE_SCULPT_CURVES) {
     const Object *active_object = state.object_active;
@@ -1070,17 +1070,17 @@ bool Instance::object_is_sculpt_mode(const ObjectRef &ob_ref)
   return false;
 }
 
-bool Instance::object_is_particle_edit_mode(const ObjectRef &ob_ref)
+bool Instance::object_is_particle_edit_mode(const ObjectRef &ob_ref) const
 {
   return (ob_ref.object->mode == OB_MODE_PARTICLE_EDIT) && (state.ctx_mode == CTX_MODE_PARTICLE);
 }
 
-bool Instance::object_is_sculpt_mode(const Object *object)
+bool Instance::object_is_sculpt_mode(const Object &object) const
 {
-  if (object->runtime->sculpt_session &&
-      (object->runtime->sculpt_session->mode_type == OB_MODE_SCULPT))
+  if (object.runtime->sculpt_session &&
+      (object.runtime->sculpt_session->mode_type == OB_MODE_SCULPT))
   {
-    return object == state.object_active;
+    return &object == state.object_active;
   }
   return false;
 }
@@ -1088,7 +1088,7 @@ bool Instance::object_is_sculpt_mode(const Object *object)
 bool Instance::object_is_edit_paint_mode(const ObjectRef &ob_ref,
                                          bool in_edit_mode,
                                          bool in_paint_mode,
-                                         bool in_sculpt_mode)
+                                         bool in_sculpt_mode) const
 {
   bool in_edit_paint_mode = in_edit_mode || in_paint_mode || in_sculpt_mode;
   /* Disable outlines for objects instanced by an object in sculpt, paint or edit mode. */
@@ -1096,11 +1096,11 @@ bool Instance::object_is_edit_paint_mode(const ObjectRef &ob_ref,
                                    state.object_active, state.object_mode, state.ctx_mode);
 }
 
-bool Instance::object_is_edit_mode(const Object *object)
+bool Instance::object_is_edit_mode(const Object &object) const
 {
   if (DRW_object_is_in_edit_mode(object)) {
     /* Also check for context mode as the object mode is not 100% reliable. (see T72490) */
-    switch (object->type) {
+    switch (object.type) {
       case OB_MESH:
         return state.ctx_mode == CTX_MODE_EDIT_MESH;
       case OB_ARMATURE:
@@ -1131,18 +1131,18 @@ bool Instance::object_is_edit_mode(const Object *object)
   return false;
 }
 
-bool Instance::object_is_in_front(const Object *object, const State &state)
+bool Instance::object_is_in_front(const Object &object, const State &state) const
 {
-  switch (object->type) {
+  switch (object.type) {
     case OB_ARMATURE:
-      return (object->dtx & OB_DRAW_IN_FRONT) ||
-             (state.do_pose_xray && Armatures::is_pose_mode(object, state));
+      return (object.dtx & OB_DRAW_IN_FRONT) ||
+             (state.do_pose_xray && Armatures::is_pose_mode(&object, state));
     default:
-      return state.use_in_front && (object->dtx & OB_DRAW_IN_FRONT);
+      return state.use_in_front && (object.dtx & OB_DRAW_IN_FRONT);
   }
 }
 
-bool Instance::object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode)
+bool Instance::object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode) const
 {
   if (resources.is_selection() && state.is_wireframe_mode && !state.is_solid()) {
     /* Selection in wireframe mode only use wires unless xray opacity is 1. */
@@ -1162,7 +1162,7 @@ bool Instance::object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode)
   if (in_paint_mode) {
     /* Allow paint overlays to draw with depth equal test. */
     if (object_is_rendered_transparent(ob_ref.object, state) ||
-        object_is_in_front(ob_ref.object, state))
+        object_is_in_front(*ob_ref.object, state))
     {
       return true;
     }
@@ -1178,7 +1178,7 @@ bool Instance::object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode)
   return false;
 }
 
-bool Instance::object_is_rendered_transparent(const Object *object, const State &state)
+bool Instance::object_is_rendered_transparent(const Object *object, const State &state) const
 {
   if (state.v3d == nullptr) {
     return false;
@@ -1210,7 +1210,7 @@ bool Instance::object_is_rendered_transparent(const Object *object, const State 
     if (object->type == OB_MESH) {
       const int materials_num = BKE_object_material_used_with_fallback_eval(*object);
       for (int i = 0; i < materials_num; i++) {
-        Material *mat = BKE_object_material_get_eval(const_cast<Object *>(object), i + 1);
+        const Material *mat = BKE_object_material_get_eval(*const_cast<Object *>(object), i + 1);
         if (mat && mat->a < 1.0f) {
           return true;
         }

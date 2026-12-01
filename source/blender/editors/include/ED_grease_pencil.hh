@@ -63,7 +63,7 @@ enum {
 /**
  * Join selected objects. Called from #OBJECT_OT_join.
  */
-wmOperatorStatus ED_grease_pencil_join_objects_exec(bContext *C, wmOperator *op);
+wmOperatorStatus ED_grease_pencil_join_objects_exec(const bContext *C, wmOperator *op);
 
 void ED_operatortypes_grease_pencil();
 void ED_operatortypes_grease_pencil_draw();
@@ -83,38 +83,38 @@ void ED_operatortypes_grease_pencil_lineart();
 void ED_operatortypes_grease_pencil_trace();
 void ED_operatortypes_grease_pencil_bake_animation();
 void ED_operatormacros_grease_pencil();
-void ED_keymap_grease_pencil(wmKeyConfig *keyconf);
-void ED_primitivetool_modal_keymap(wmKeyConfig *keyconf);
-void ED_filltool_modal_keymap(wmKeyConfig *keyconf);
-void ED_interpolatetool_modal_keymap(wmKeyConfig *keyconf);
-void ED_grease_pencil_pentool_modal_keymap(wmKeyConfig *keyconf);
+void ED_keymap_grease_pencil(wmKeyConfig &keyconf);
+void ED_primitivetool_modal_keymap(wmKeyConfig &keyconf);
+void ED_filltool_modal_keymap(wmKeyConfig &keyconf);
+void ED_interpolatetool_modal_keymap(wmKeyConfig &keyconf);
+void ED_grease_pencil_pentool_modal_keymap(wmKeyConfig &keyconf);
 
 void GREASE_PENCIL_OT_stroke_trim(wmOperatorType *ot);
 void GREASE_PENCIL_OT_stroke_carver(wmOperatorType *ot);
 
-void ED_undosys_type_grease_pencil(UndoType *ut);
+void ED_undosys_type_grease_pencil(UndoType &ut);
 
 /**
  * Get the selection mode for Grease Pencil selection operators: point, stroke, segment.
  */
-bke::AttrDomain ED_grease_pencil_edit_selection_domain_get(const ToolSettings *tool_settings);
-bke::AttrDomain ED_grease_pencil_sculpt_selection_domain_get(const ToolSettings *tool_settings);
-bke::AttrDomain ED_grease_pencil_vertex_selection_domain_get(const ToolSettings *tool_settings);
+bke::AttrDomain ED_grease_pencil_edit_selection_domain_get(const ToolSettings &tool_settings);
+bke::AttrDomain ED_grease_pencil_sculpt_selection_domain_get(const ToolSettings &tool_settings);
+bke::AttrDomain ED_grease_pencil_vertex_selection_domain_get(const ToolSettings &tool_settings);
 bke::AttrDomain ED_grease_pencil_selection_domain_get(const ToolSettings *tool_settings,
-                                                      const Object *object);
+                                                      const Object &object);
 /**
  * True if any vertex mask selection is used.
  */
-bool ED_grease_pencil_any_vertex_mask_selection(const ToolSettings *tool_settings);
+bool ED_grease_pencil_any_vertex_mask_selection(const ToolSettings &tool_settings);
 
 /**
  * True if segment selection is enabled.
  */
-bool ED_grease_pencil_edit_segment_selection_enabled(const ToolSettings *tool_settings);
-bool ED_grease_pencil_sculpt_segment_selection_enabled(const ToolSettings *tool_settings);
-bool ED_grease_pencil_vertex_segment_selection_enabled(const ToolSettings *tool_settings);
+bool ED_grease_pencil_edit_segment_selection_enabled(const ToolSettings &tool_settings);
+bool ED_grease_pencil_sculpt_segment_selection_enabled(const ToolSettings &tool_settings);
+bool ED_grease_pencil_vertex_segment_selection_enabled(const ToolSettings &tool_settings);
 bool ED_grease_pencil_segment_selection_enabled(const ToolSettings *tool_settings,
-                                                const Object *object);
+                                                const Object &object);
 
 /** \} */
 
@@ -172,7 +172,7 @@ class DrawingPlacement {
   bool use_project_to_surface() const;
   bool use_project_to_stroke() const;
 
-  void cache_viewport_depths(Depsgraph *depsgraph, ARegion *region, View3D *view3d);
+  void cache_viewport_depths(Depsgraph *depsgraph, ARegion *region, View3D &view3d);
 
   /**
    * Attempt to project from the depth buffer.
@@ -221,14 +221,14 @@ struct ClosestGreasePencilDrawing {
 
 const ClosestGreasePencilDrawing find_closest_greasepencil_drawing_screen_space(
     const ViewContext &vc,
-    Object *obj,
+    Object &obj,
     int2 screen_pos,
     const std::optional<StringRefNull> vertex_group_name,
     bke::AttrDomain domain);
 
 ClosestGreasePencilDrawing find_closest_editable_greasepencil_drawing_screen_space(
     const ViewContext &vc,
-    Object *obj,
+    Object &obj,
     int2 screen_pos,
     const std::optional<StringRefNull> vertex_group_name,
     bke::AttrDomain domain);
@@ -301,9 +301,9 @@ KeyframeClipboard &keyframe_clipboard();
  */
 void keyframe_clipboard_free();
 
-bool grease_pencil_copy_keyframes(bAnimContext *ac, KeyframeClipboard &clipboard);
+bool grease_pencil_copy_keyframes(bAnimContext &ac, KeyframeClipboard &clipboard);
 
-bool grease_pencil_paste_keyframes(bAnimContext *ac,
+bool grease_pencil_paste_keyframes(bAnimContext &ac,
                                    const eKeyPasteOffset offset_mode,
                                    const eKeyMergeMode merge_mode,
                                    const KeyframeClipboard &clipboard);
@@ -322,7 +322,7 @@ void select_frames_at(bke::greasepencil::LayerGroup &layer_group,
 
 void select_all_frames(bke::greasepencil::Layer &layer, const eEditKeyframes_Select select_mode);
 
-void select_frames_region(KeyframeEditData *ked,
+void select_frames_region(const KeyframeEditData &ked,
                           bke::greasepencil::TreeNode &node,
                           const eEditKeyframes_Validate tool,
                           const eEditKeyframes_Select select_mode);
@@ -348,7 +348,7 @@ bool ensure_active_keyframe(const Scene &scene,
                             bool duplicate_previous_key,
                             bool &r_inserted_keyframe);
 
-void create_keyframe_edit_data_selected_frames_list(KeyframeEditData *ked,
+void create_keyframe_edit_data_selected_frames_list(KeyframeEditData &ked,
                                                     const bke::greasepencil::Layer &layer);
 
 bool grease_pencil_context_poll(bContext *C);
@@ -366,24 +366,24 @@ bool grease_pencil_sculpting_poll(bContext *C);
 bool grease_pencil_weight_painting_poll(bContext *C);
 bool grease_pencil_vertex_painting_poll(bContext *C);
 
-bool check_brush_needs_new_material(Object *object, const Brush *brush);
+bool check_brush_needs_new_material(Object &object, const Brush *brush);
 
 float opacity_from_input_sample(const float pressure,
                                 const Paint &paint,
-                                const Brush *brush,
+                                const Brush &brush,
                                 const BrushGpencilSettings *settings);
 float radius_from_input_sample(const RegionView3D *rv3d,
                                const ARegion *region,
                                const Paint &paint,
-                               const Brush *brush,
+                               const Brush &brush,
                                float pressure,
                                const float3 &location,
                                const float4x4 &to_world,
                                const BrushGpencilSettings *settings);
-bool grease_pencil_draw_operator_begin(bContext *C,
+bool grease_pencil_draw_operator_begin(const bContext *C,
                                        wmOperator *op,
                                        bool use_duplicate_previous_key);
-float4x2 calculate_texture_space(const Scene *scene,
+float4x2 calculate_texture_space(const Scene &scene,
                                  const ARegion *region,
                                  const float2 &mouse,
                                  const DrawingPlacement &placement);
@@ -630,10 +630,10 @@ void normalize_vertex_weights(MDeformVert &dvert,
 bool add_armature_vertex_groups(Object &object, const Object &armature);
 /** Create vertex groups for the bones in the armature and use the bone envelopes to assign
  * weights. */
-void add_armature_envelope_weights(Scene &scene, Object &object, const Object &ob_armature);
+void add_armature_envelope_weights(const Scene &scene, Object &object, const Object &ob_armature);
 /** Create vertex groups for the bones in the armature and use a simple distance based algorithm to
  * assign automatic weights. */
-void add_armature_automatic_weights(Scene &scene, Object &object, const Object &ob_armature);
+void add_armature_automatic_weights(const Scene &scene, Object &object, const Object &ob_armature);
 
 void clipboard_free();
 /**
@@ -750,7 +750,7 @@ GPUOffScreen *image_render_begin(const int2 &win_size);
 /**
  * Finish rendering and convert the off-screen buffer into an image.
  */
-Image *image_render_end(Main &bmain, GPUOffScreen *buffer);
+Image &image_render_end(Main &bmain, GPUOffScreen &buffer);
 
 /**
  * Set up the view matrix for world space rendering.
@@ -865,7 +865,7 @@ using SelectionUpdateFunc = FunctionRef<IndexMask(const ed::greasepencil::Mutabl
                                                   StringRef attribute_name,
                                                   IndexMaskMemory &memory)>;
 
-bool selection_update(const ViewContext *vc,
+bool selection_update(const ViewContext &vc,
                       const eSelectOp sel_op,
                       SelectionUpdateFunc select_operation);
 
@@ -960,13 +960,13 @@ CurveSegmentsData find_curve_segments(const bke::CurvesGeometry &curves,
                                       const Curves2DBVHTree &tree_data,
                                       IndexRange tree_data_range);
 
-bool apply_mask_as_selection(bke::CurvesGeometry &curves,
+bool apply_mask_as_selection(const bke::CurvesGeometry &curves,
                              const IndexMask &selection,
                              bke::AttrDomain selection_domain,
                              StringRef attribute_name,
                              eSelectOp sel_op);
 
-bool apply_mask_as_segment_selection(bke::CurvesGeometry &curves,
+bool apply_mask_as_segment_selection(const bke::CurvesGeometry &curves,
                                      const IndexMask &point_selection,
                                      StringRef attribute_name,
                                      const Curves2DBVHTree &tree_data,
@@ -1083,10 +1083,10 @@ void set_lineart_modifier_limits(GreasePencilLineartModifierData &lmd,
 
 GreasePencilLineartModifierData *get_first_lineart_modifier(const Object &ob);
 
-GreasePencil *from_context(bContext &C);
+GreasePencil *from_context(const bContext &C);
 
 /* Make sure selection domain is updated to match the current selection mode. */
-bool ensure_selection_domain(ToolSettings *ts, Object *object);
+bool ensure_selection_domain(const ToolSettings *ts, Object &object);
 
 /**
  * Creates a new curve with one point at the beginning or end.

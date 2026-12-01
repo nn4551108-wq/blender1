@@ -49,16 +49,16 @@ struct LayerSearchData {
 };
 
 static Vector<const std::string *> get_layer_names_from_context(const bContext &C,
-                                                                LayerSearchData &data)
+                                                                const LayerSearchData &data)
 {
   using namespace nodes::eval_log;
 
-  SpaceNode *snode = CTX_wm_space_node(&C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
   if (!snode) {
     BLI_assert_unreachable();
     return {};
   }
-  bNodeTree *node_tree = snode->edittree;
+  const bNodeTree *node_tree = snode->edittree;
   if (node_tree == nullptr) {
     BLI_assert_unreachable();
     return {};
@@ -96,7 +96,7 @@ static Vector<const std::string *> get_layer_names_from_context(const bContext &
     return {};
   }
   tree_log->ensure_socket_values();
-  NodeLog *node_log = tree_log->find_node_log(node->identifier);
+  const NodeLog *node_log = tree_log->find_node_log(node->identifier);
   if (node_log == nullptr) {
     return {};
   }
@@ -128,13 +128,13 @@ static Vector<const std::string *> get_layer_names_from_context(const bContext &
 static void layer_search_update_fn(
     const bContext *C, void *arg, const char *str, ui::SearchItems *items, const bool is_first)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
 
-  LayerSearchData *data = static_cast<LayerSearchData *>(arg);
+  const LayerSearchData &data = *static_cast<LayerSearchData *>(arg);
 
-  Vector<const std::string *> names = get_layer_names_from_context(*C, *data);
+  Vector<const std::string *> names = get_layer_names_from_context(*C, data);
 
   BLI_assert(items);
   ui::grease_pencil_layer_search_add_items(str, names, *items, is_first);
@@ -142,14 +142,14 @@ static void layer_search_update_fn(
 
 static void layer_search_exec_fn(bContext *C, void *data_v, void *item_v)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
-  std::string *item = static_cast<std::string *>(item_v);
+  const std::string *item = static_cast<std::string *>(item_v);
   if (item == nullptr) {
     return;
   }
-  SpaceNode *snode = CTX_wm_space_node(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     BLI_assert_unreachable();
     return;
@@ -159,24 +159,24 @@ static void layer_search_exec_fn(bContext *C, void *data_v, void *item_v)
     BLI_assert_unreachable();
     return;
   }
-  LayerSearchData *data = static_cast<LayerSearchData *>(data_v);
-  bNode *node = node_tree->node_by_id(data->node_id);
+  const LayerSearchData &data = *static_cast<LayerSearchData *>(data_v);
+  bNode *node = node_tree->node_by_id(data.node_id);
   if (node == nullptr) {
     BLI_assert_unreachable();
     return;
   }
 
-  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data->socket_identifier);
+  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data.socket_identifier);
   if (socket == nullptr) {
     BLI_assert_unreachable();
     return;
   }
   BLI_assert(socket->type == SOCK_STRING);
 
-  bNodeSocketValueString *value = static_cast<bNodeSocketValueString *>(socket->default_value);
-  BLI_strncpy_utf8(value->value, item->c_str(), MAX_NAME);
+  bNodeSocketValueString &value = *static_cast<bNodeSocketValueString *>(socket->default_value);
+  BLI_strncpy_utf8(value.value, item->c_str(), MAX_NAME);
 
-  ED_undo_push(C, "Assign Layer Name");
+  ED_undo_push(*C, "Assign Layer Name");
 }
 
 void node_geometry_add_layer_search_button(const bContext & /*C*/,
@@ -186,7 +186,7 @@ void node_geometry_add_layer_search_button(const bContext & /*C*/,
                                            const StringRef placeholder)
 {
   ui::Block *block = layout.block();
-  ui::Button *but = uiDefIconTextButR(block,
+  ui::Button &but = uiDefIconTextButR(block,
                                       ui::ButtonType::SearchMenu,
                                       ICON_OUTLINER_DATA_GP_LAYER,
                                       "",
@@ -201,14 +201,14 @@ void node_geometry_add_layer_search_button(const bContext & /*C*/,
   button_placeholder_set(but, placeholder);
 
   const bNodeSocket &socket = *static_cast<const bNodeSocket *>(socket_ptr.data);
-  LayerSearchData *data = MEM_new_zeroed<LayerSearchData>(__func__);
-  data->node_id = node.identifier;
-  STRNCPY_UTF8(data->socket_identifier, socket.identifier);
+  LayerSearchData &data = *MEM_new_zeroed<LayerSearchData>(__func__);
+  data.node_id = node.identifier;
+  STRNCPY_UTF8(data.socket_identifier, socket.identifier);
 
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
   button_func_search_set(
-      but, nullptr, layer_search_update_fn, data, layer_search_exec_fn, nullptr);
+      but, nullptr, layer_search_update_fn, &data, layer_search_exec_fn, nullptr);
 }
 
 }  // namespace ed::space_node

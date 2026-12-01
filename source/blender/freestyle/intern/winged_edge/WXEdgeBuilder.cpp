@@ -31,7 +31,7 @@ void WXEdgeBuilder::visitIndexedFaceSet(IndexedFaceSet &ifs)
   // ifs.setId(shape->GetId());
 }
 
-void WXEdgeBuilder::buildWVertices(WShape &shape, const float *vertices, uint vsize)
+void WXEdgeBuilder::buildWVertices(WShape &shape, const float *vertices, uint vsize) const
 {
   WXVertex *vertex;
   for (uint i = 0; i < vsize; i += 3) {

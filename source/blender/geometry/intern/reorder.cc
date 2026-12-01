@@ -343,25 +343,25 @@ static void copy_and_reorder_instaces(const bke::Instances &src_instances,
   array_utils::gather(old_transforms, old_by_new_map, new_transforms);
 }
 
-Mesh *reorder_mesh(const Mesh &src_mesh,
+Mesh &reorder_mesh(const Mesh &src_mesh,
                    Span<int> old_by_new_map,
                    bke::AttrDomain domain,
                    const bke::AttributeFilter &attribute_filter)
 {
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+  Mesh &dst_mesh = bke::mesh_new_no_attributes(
       src_mesh.verts_num, src_mesh.edges_num, src_mesh.faces_num, src_mesh.corners_num);
-  BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
-  copy_and_reorder_mesh(src_mesh, old_by_new_map, domain, attribute_filter, *dst_mesh);
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, src_mesh);
+  copy_and_reorder_mesh(src_mesh, old_by_new_map, domain, attribute_filter, dst_mesh);
   return dst_mesh;
 }
 
-PointCloud *reorder_points(const PointCloud &src_pointcloud,
+PointCloud &reorder_points(const PointCloud &src_pointcloud,
                            Span<int> old_by_new_map,
                            const bke::AttributeFilter &attribute_filter)
 {
-  PointCloud *dst_pointcloud = bke::pointcloud_new_no_attributes(src_pointcloud.type,
+  PointCloud &dst_pointcloud = bke::pointcloud_new_no_attributes(src_pointcloud.type,
                                                                  src_pointcloud.totpoint);
-  copy_and_reorder_points(src_pointcloud, old_by_new_map, attribute_filter, *dst_pointcloud);
+  copy_and_reorder_points(src_pointcloud, old_by_new_map, attribute_filter, dst_pointcloud);
   return dst_pointcloud;
 }
 
@@ -371,28 +371,28 @@ bke::CurvesGeometry reorder_curves_geometry(const bke::CurvesGeometry &src_curve
 {
   bke::CurvesGeometry dst_curves = bke::curves_new_no_attributes(src_curves.points_num(),
                                                                  src_curves.curves_num());
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   copy_and_reorder_curves(src_curves, old_by_new_map, attribute_filter, dst_curves);
   return dst_curves;
 }
 
-Curves *reorder_curves(const Curves &src_curves,
+Curves &reorder_curves(const Curves &src_curves,
                        Span<int> old_by_new_map,
                        const bke::AttributeFilter &attribute_filter)
 {
   const bke::CurvesGeometry src_curve_geometry = src_curves.geometry.wrap();
-  Curves *dst_curves = bke::curves_new_nomain(0, 0);
-  dst_curves->geometry.wrap() = reorder_curves_geometry(
+  Curves &dst_curves = bke::curves_new_nomain(0, 0);
+  dst_curves.geometry.wrap() = reorder_curves_geometry(
       src_curve_geometry, old_by_new_map, attribute_filter);
   return dst_curves;
 }
 
-bke::Instances *reorder_instaces(const bke::Instances &src_instances,
+bke::Instances &reorder_instaces(const bke::Instances &src_instances,
                                  Span<int> old_by_new_map,
                                  const bke::AttributeFilter &attribute_filter)
 {
-  bke::Instances *dst_instances = new bke::Instances(src_instances);
-  copy_and_reorder_instaces(src_instances, old_by_new_map, attribute_filter, *dst_instances);
+  bke::Instances &dst_instances = *new bke::Instances(src_instances);
+  copy_and_reorder_instaces(src_instances, old_by_new_map, attribute_filter, dst_instances);
   return dst_instances;
 }
 
@@ -406,28 +406,28 @@ bke::GeometryComponentPtr reordered_component(const bke::GeometryComponent &src_
   if (const bke::MeshComponent *src_mesh_component = dynamic_cast<const bke::MeshComponent *>(
           &src_component))
   {
-    Mesh *result_mesh = reorder_mesh(
+    Mesh &result_mesh = reorder_mesh(
         *src_mesh_component->get(), old_by_new_map, domain, attribute_filter);
     return bke::GeometryComponentPtr(new bke::MeshComponent(result_mesh));
   }
   if (const bke::PointCloudComponent *src_points_component =
           dynamic_cast<const bke::PointCloudComponent *>(&src_component))
   {
-    PointCloud *result_pointcloud = reorder_points(
+    PointCloud &result_pointcloud = reorder_points(
         *src_points_component->get(), old_by_new_map, attribute_filter);
     return bke::GeometryComponentPtr(new bke::PointCloudComponent(result_pointcloud));
   }
   if (const bke::CurveComponent *src_curves_component = dynamic_cast<const bke::CurveComponent *>(
           &src_component))
   {
-    Curves *result_curves = reorder_curves(
+    Curves &result_curves = reorder_curves(
         *src_curves_component->get(), old_by_new_map, attribute_filter);
     return bke::GeometryComponentPtr(new bke::CurveComponent(result_curves));
   }
   if (const bke::InstancesComponent *src_instances_component =
           dynamic_cast<const bke::InstancesComponent *>(&src_component))
   {
-    bke::Instances *result_instances = reorder_instaces(
+    bke::Instances &result_instances = reorder_instaces(
         *src_instances_component->get(), old_by_new_map, attribute_filter);
     return bke::GeometryComponentPtr(new bke::InstancesComponent(result_instances));
   }

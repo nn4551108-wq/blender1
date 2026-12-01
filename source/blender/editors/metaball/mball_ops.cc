@@ -40,15 +40,15 @@ void ED_operatormacros_metaball()
                                     "Duplicate",
                                     "Make copies of the selected metaball elements and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MBALL_OT_duplicate_metaelems");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MBALL_OT_duplicate_metaelems");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
 }
 
-void ED_keymap_metaball(wmKeyConfig *keyconf)
+void ED_keymap_metaball(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Metaball", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = ED_operator_editmball;
+  wmKeyMap &keymap = *WM_keymap_ensure(keyconf, "Metaball", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  keymap.poll = ED_operator_editmball;
 }
 
 }  // namespace blender

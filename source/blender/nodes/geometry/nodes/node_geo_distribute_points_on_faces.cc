@@ -315,7 +315,7 @@ BLI_NOINLINE static void interpolate_attribute(const Mesh &mesh,
 
 BLI_NOINLINE static void propagate_attributes(const Mesh &mesh,
                                               const bke::AttributeFilter &filter,
-                                              PointCloud &points,
+                                              const PointCloud &points,
                                               const Span<float3> bary_coords,
                                               const Span<int> tri_indices)
 {
@@ -439,7 +439,7 @@ static void compute_rotation_output(const Span<float3> normals,
 }
 
 BLI_NOINLINE static void compute_attribute_outputs(const Mesh &mesh,
-                                                   PointCloud &points,
+                                                   const PointCloud &points,
                                                    const Span<float3> bary_coords,
                                                    const Span<int> tri_indices,
                                                    const AttributeOutputs &attribute_outputs,
@@ -532,25 +532,25 @@ static PointCloud *create_points_random(const Mesh &mesh,
   Vector<int> tri_indices;
   sample_bary_coords(mesh, seed, points_by_tri, positions, bary_coords, tri_indices);
 
-  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+  PointCloud &pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
                                                              positions.size());
-  bke::MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
+  bke::MutableAttributeAccessor point_attributes = pointcloud.attributes_for_write();
   VectorData<float3, GuardedAllocator> positions_data = positions.release();
-  const auto *attr_data = implicit_sharing::info_for_mem_free(positions_data.data);
+  const auto &attr_data = implicit_sharing::info_for_mem_free(positions_data.data);
   point_attributes.add<float3>("position",
                                bke::AttrDomain::Point,
-                               bke::AttributeInitShared(positions_data.data, *attr_data));
-  attr_data->remove_user_and_delete_if_last();
+                               bke::AttributeInitShared(positions_data.data, attr_data));
+  attr_data.remove_user_and_delete_if_last();
   point_attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.05f));
 
-  propagate_attributes(mesh, attribute_filter, *pointcloud, bary_coords, tri_indices);
+  propagate_attributes(mesh, attribute_filter, pointcloud, bary_coords, tri_indices);
 
   compute_attribute_outputs(
-      mesh, *pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
+      mesh, pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
 
-  geometry::debug_randomize_point_order(pointcloud);
+  geometry::debug_randomize_point_order(&pointcloud);
 
-  return pointcloud;
+  return &pointcloud;
 }
 
 static PointCloud *create_points_poisson_disk(const Mesh &mesh,
@@ -593,20 +593,20 @@ static PointCloud *create_points_poisson_disk(const Mesh &mesh,
     return nullptr;
   }
 
-  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+  PointCloud &pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
                                                              positions.size());
-  bke::MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
-  pointcloud->positions_for_write().copy_from(positions);
+  bke::MutableAttributeAccessor point_attributes = pointcloud.attributes_for_write();
+  pointcloud.positions_for_write().copy_from(positions);
   point_attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.05f));
 
-  propagate_attributes(mesh, attribute_filter, *pointcloud, bary_coords, tri_indices);
+  propagate_attributes(mesh, attribute_filter, pointcloud, bary_coords, tri_indices);
 
   compute_attribute_outputs(
-      mesh, *pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
+      mesh, pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
 
-  geometry::debug_randomize_point_order(pointcloud);
+  geometry::debug_randomize_point_order(&pointcloud);
 
-  return pointcloud;
+  return &pointcloud;
 }
 
 static Field<float> extract_non_negative_density(GeoNodeExecParams &params, const UString input)
@@ -685,7 +685,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, "GeometryNodeDistributePointsOnFaces"_ustr, GEO_NODE_DISTRIBUTE_POINTS_ON_FACES);
+      ntype, "GeometryNodeDistributePointsOnFaces"_ustr, GEO_NODE_DISTRIBUTE_POINTS_ON_FACES);
   ntype.ui_name = "Distribute Points on Faces";
   ntype.ui_description = "Generate points spread out on the surface of a mesh";
   ntype.enum_name_legacy = "DISTRIBUTE_POINTS_ON_FACES";

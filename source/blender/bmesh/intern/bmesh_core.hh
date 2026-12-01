@@ -22,13 +22,13 @@ namespace blender {
  * When copying between different BMesh objects,
  * `copy_verts` & `copy_edges` should always be true.
  */
-BMFace *BM_face_copy(BMesh *bm,
+BMFace &BM_face_copy(BMesh &bm,
                      const BMCustomDataCopyMap &cd_face_map,
                      const BMCustomDataCopyMap &cd_loop_map,
                      BMFace *f,
                      bool copy_verts,
                      bool copy_edges);
-BMFace *BM_face_copy(BMesh *bm, BMFace *f, bool copy_verts, bool copy_edges);
+BMFace &BM_face_copy(BMesh &bm, BMFace *f, bool copy_verts, bool copy_edges);
 
 enum eBMCreateFlag {
   BM_CREATE_NOP = 0,
@@ -45,7 +45,7 @@ enum eBMCreateFlag {
 /**
  * \brief Main function for creating a new vertex.
  */
-BMVert *BM_vert_create(BMesh *bm,
+BMVert &BM_vert_create(BMesh &bm,
                        const float co[3],
                        const BMVert *v_example,
                        eBMCreateFlag create_flag);
@@ -57,7 +57,7 @@ BMVert *BM_vert_create(BMesh *bm,
  * you should call with \a no_double = true.
  */
 BMEdge *BM_edge_create(
-    BMesh *bm, BMVert *v1, BMVert *v2, const BMEdge *e_example, eBMCreateFlag create_flag);
+    BMesh *bm, BMVert &v1, BMVert *v2, const BMEdge *e_example, eBMCreateFlag create_flag);
 /**
  * Main face creation function
  *
@@ -97,20 +97,20 @@ void BM_face_verts_kill(BMesh *bm, BMFace *f);
  * A version of #BM_face_kill which removes edges and verts
  * which have no remaining connected geometry.
  */
-void BM_face_kill_loose(BMesh *bm, BMFace *f);
+void BM_face_kill_loose(BMesh &bm, BMFace *f);
 
 /**
  * Kills \a f and its loops.
  */
-void BM_face_kill(BMesh *bm, BMFace *f);
+void BM_face_kill(BMesh &bm, BMFace &f);
 /**
  * Kills \a e and all faces that use it.
  */
-void BM_edge_kill(BMesh *bm, BMEdge *e);
+void BM_edge_kill(BMesh &bm, BMEdge &e);
 /**
  * Kills \a v and all edges that use it.
  */
-void BM_vert_kill(BMesh *bm, BMVert *v);
+void BM_vert_kill(BMesh &bm, BMVert &v);
 
 /**
  * \brief Splice Edge
@@ -167,7 +167,7 @@ bool BM_vert_collapse_check_double_face(BMVert *v_collapse);
  * \note Arguments `(l_a, l_b, f_len)` are equivalent to `(l_b, l_a, (l_a->f->len - f_len) + 2)`,
  * that is to say - the side of the face checked isn't important.
  */
-bool BM_face_split_check_double_face(BMLoop *l_a, BMLoop *l_b, int f_len);
+bool BM_face_split_check_double_face(BMLoop &l_a, BMLoop *l_b, int f_len);
 /**
  * Check two faces share the same vertices over a partial span of their loops,
  * comparing `l_a` -> `l_a_end` against `l_b` -> `l_b_end` (inclusive).
@@ -176,17 +176,17 @@ bool BM_face_split_check_double_face(BMLoop *l_a, BMLoop *l_b, int f_len);
  *
  * Useful to check whether collapsing, splicing or splitting would create a duplicate face.
  */
-bool BM_face_pair_overlap_check_subset_same_winding(const BMLoop *l_a,
+bool BM_face_pair_overlap_check_subset_same_winding(const BMLoop &l_a,
                                                     const BMLoop *l_a_end,
-                                                    const BMLoop *l_b,
+                                                    const BMLoop &l_b,
                                                     const BMLoop *l_b_end);
 /**
  * A version of #BM_face_pair_overlap_check_subset_same_winding that walks `l_b` -> `l_b_end`
  * in the reverse direction (for a candidate face of opposite winding).
  */
-bool BM_face_pair_overlap_check_subset_swap_winding(const BMLoop *l_a,
+bool BM_face_pair_overlap_check_subset_swap_winding(const BMLoop &l_a,
                                                     const BMLoop *l_a_end,
-                                                    const BMLoop *l_b,
+                                                    const BMLoop &l_b,
                                                     const BMLoop *l_b_end);
 
 /**
@@ -198,7 +198,7 @@ bool BM_face_pair_overlap_check_subset_swap_winding(const BMLoop *l_a,
  * \param use_loop_mdisp_flip: When set, flip the Z-depth of the mdisp,
  * (use when flipping normals, disable when mirroring, eg: symmetrize).
  */
-void bmesh_kernel_loop_reverse(BMesh *bm,
+void bmesh_kernel_loop_reverse(BMesh &bm,
                                BMFace *f,
                                int cd_loop_mdisp_offset,
                                bool use_loop_mdisp_flip);
@@ -249,12 +249,12 @@ void bmesh_face_swap_data(BMFace *f_a, BMFace *f_b);
  * the algorithm should be adjusted. Until this is changed, at least warn.
  * This comment can be removed when all callers handle this case.
  */
-BMFace *BM_faces_join(BMesh *bm, BMFace **faces, int totface, bool do_del, BMFace **r_double);
+BMFace *BM_faces_join(BMesh &bm, BMFace **faces, int totface, bool do_del, BMFace **r_double);
 /**
  * High level function which wraps both #bmesh_kernel_vert_separate and #bmesh_kernel_edge_separate
  */
 void BM_vert_separate(BMesh *bm,
-                      BMVert *v,
+                      BMVert &v,
                       BMEdge **e_in,
                       int e_in_len,
                       bool copy_select,
@@ -265,8 +265,11 @@ void BM_vert_separate(BMesh *bm,
  */
 void BM_vert_separate_hflag(
     BMesh *bm, BMVert *v, char hflag, bool copy_select, BMVert ***r_vout, int *r_vout_len);
-void BM_vert_separate_tested_edges(
-    BMesh *bm, BMVert *v_dst, BMVert *v_src, bool (*testfn)(BMEdge *, void *arg), void *arg);
+void BM_vert_separate_tested_edges(const BMesh *bm,
+                                   BMVert *v_dst,
+                                   BMVert *v_src,
+                                   bool (*testfn)(const BMEdge *, void *arg),
+                                   void *arg);
 
 /**
  * BMesh Kernel: For modifying structure.
@@ -285,7 +288,7 @@ void BM_vert_separate_tested_edges(
  * \return Success
  */
 void bmesh_kernel_vert_separate(
-    BMesh *bm, BMVert *v, BMVert ***r_vout, int *r_vout_len, bool copy_select);
+    BMesh *bm, BMVert &v, BMVert ***r_vout, int *r_vout_len, bool copy_select);
 /**
  * \brief Separate Edge
  *
@@ -297,7 +300,7 @@ void bmesh_kernel_vert_separate(
  * \note Does nothing if \a l_sep is already the only loop in the
  * edge radial.
  */
-void bmesh_kernel_edge_separate(BMesh *bm, BMEdge *e, BMLoop *l_sep, bool copy_select);
+void bmesh_kernel_edge_separate(BMesh *bm, BMEdge *e, BMLoop &l_sep, bool copy_select);
 
 /**
  * \brief Split Face Make Edge (SFME)
@@ -366,7 +369,7 @@ BMFace *bmesh_kernel_split_face_make_edge(BMesh *bm,
  *
  * \return The newly created BMVert pointer.
  */
-BMVert *bmesh_kernel_split_edge_make_vert(BMesh *bm, BMVert *tv, BMEdge *e, BMEdge **r_e);
+BMVert &bmesh_kernel_split_edge_make_vert(BMesh &bm, BMVert *tv, BMEdge *e, BMEdge **r_e);
 /**
  * \brief Join Edge Kill Vert (JEKV)
  *
@@ -422,8 +425,8 @@ BMEdge *bmesh_kernel_join_edge_kill_vert(BMesh *bm,
  * +-+-+-+    +-+-+-+
  * </pre>
  */
-BMVert *bmesh_kernel_join_vert_kill_edge(BMesh *bm,
-                                         BMEdge *e_kill,
+BMVert &bmesh_kernel_join_vert_kill_edge(BMesh &bm,
+                                         BMEdge &e_kill,
                                          BMVert *v_kill,
                                          bool do_del,
                                          bool check_edge_exists,
@@ -459,7 +462,7 @@ BMVert *bmesh_kernel_join_vert_kill_edge(BMesh *bm,
  *
  * \return A BMFace pointer
  */
-BMFace *bmesh_kernel_join_face_kill_edge(BMesh *bm, BMFace *f1, BMFace *f2, BMEdge *e);
+BMFace *bmesh_kernel_join_face_kill_edge(BMesh &bm, BMFace *f1, BMFace *f2, BMEdge *e);
 
 /**
  * \brief Un-glue Region Make Vert (URMV)
@@ -478,11 +481,11 @@ BMVert *bmesh_kernel_unglue_region_make_vert(BMesh *bm, BMLoop *l_sep);
  *
  * This function handles the details of finding fans boundaries.
  */
-BMVert *bmesh_kernel_unglue_region_make_vert_multi(BMesh *bm, BMLoop **larr, int larr_len);
+BMVert &bmesh_kernel_unglue_region_make_vert_multi(BMesh &bm, BMLoop **larr, int larr_len);
 /**
  * This function assumes l_sep is a part of a larger fan which has already been
  * isolated by calling #bmesh_kernel_edge_separate to segregate it radially.
  */
-BMVert *bmesh_kernel_unglue_region_make_vert_multi_isolated(BMesh *bm, BMLoop *l_sep);
+BMVert &bmesh_kernel_unglue_region_make_vert_multi_isolated(BMesh &bm, BMLoop &l_sep);
 
 }  // namespace blender

@@ -216,7 +216,7 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 
   is_initial_load_ = false;
   if (read_mesh != mesh) {
-    BKE_mesh_nomain_to_mesh(read_mesh, mesh, object_);
+    BKE_mesh_nomain_to_mesh(*read_mesh, mesh, object_);
   }
 
   readFaceSetsSample(bmain, mesh, time);
@@ -267,7 +267,7 @@ void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
   USDXformReader::read_object_data(bmain, time);
 }
 
-bool USDMeshReader::topology_changed(const Mesh *existing_mesh, const pxr::UsdTimeCode time)
+bool USDMeshReader::topology_changed(const Mesh *existing_mesh, const pxr::UsdTimeCode time) const
 {
   USDMeshReadData usd_data(mesh_prim_, time);
   return topology_changed(existing_mesh, usd_data);
@@ -280,10 +280,10 @@ bool USDMeshReader::topology_changed(const Mesh *existing_mesh,
          usd_data.face_counts().size() != existing_mesh->faces_num ||
          usd_data.face_indices().size() != existing_mesh->corners_num;
 }
-bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) const
+bool USDMeshReader::read_faces(Mesh &mesh, const USDMeshReadData &usd_data) const
 {
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
 
   int64_t loop_index = 0;
   bool all_faces_ok = true;
@@ -308,7 +308,7 @@ bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) cons
       int64_t loop_end_index = loop_index + (face_size - 1);
       for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
         int vidx = face_indices[loop_end_index - f];
-        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+        if (!validate::index_in_range(vidx, mesh.verts_num)) {
           vidx = 0;
           all_faces_ok = false;
         }
@@ -318,7 +318,7 @@ bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) cons
     else {
       for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
         int vidx = face_indices[loop_index];
-        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+        if (!validate::index_in_range(vidx, mesh.verts_num)) {
           vidx = 0;
           all_faces_ok = false;
         }
@@ -329,7 +329,7 @@ bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) cons
 
   /* Check for faces with duplicate vertex indices. These will require a mesh validate to fix. */
   IndexMaskMemory memory;
-  const IndexMask bad_faces = bke::mesh_find_faces_duplicate_verts(*mesh, memory);
+  const IndexMask bad_faces = bke::mesh_find_faces_duplicate_verts(mesh, memory);
   if (!bad_faces.is_empty()) {
     all_faces_ok = false;
   }
@@ -347,23 +347,23 @@ bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) cons
       BKE_reportf(this->reports(), RPT_WARNING, message, prim_path.c_str());
       CLOG_WARN(&LOG, message, prim_path.c_str());
     }
-    bke::mesh_validate(*mesh, false);
+    bke::mesh_validate(mesh, false);
   }
 
-  bke::mesh_calc_edges(*mesh, false, false);
+  bke::mesh_calc_edges(mesh, false, false);
 
   /* It's possible that the number of faces, indices, and verts remain the same but the topology
    * itself is different. Until finer-grained topology detection can be implemented, always tag the
    * mesh as needing updated topology mappings. Without this, a time varying mesh could trigger
    * undefined behavior. */
-  mesh->tag_topology_changed();
+  mesh.tag_topology_changed();
 
   return all_faces_ok;
 }
 
 void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
                                          const pxr::UsdGeomPrimvar &primvar,
-                                         const pxr::UsdTimeCode time)
+                                         const pxr::UsdTimeCode time) const
 {
   const StringRef primvar_name(
       pxr::UsdGeomPrimvar::StripPrimvarsName(primvar.GetName()).GetString());
@@ -477,7 +477,7 @@ void USDMeshReader::read_subdiv()
   }
 }
 
-void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
+void USDMeshReader::read_vertex_creases(const Mesh *mesh, const pxr::UsdTimeCode time) const
 {
   pxr::VtIntArray usd_corner_indices;
   if (!mesh_prim_.GetCornerIndicesAttr().Get(&usd_corner_indices, time)) {
@@ -530,7 +530,7 @@ void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   creases.finish();
 }
 
-void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
+void USDMeshReader::read_edge_creases(const Mesh *mesh, const pxr::UsdTimeCode time) const
 {
   pxr::VtArray<int> usd_crease_lengths;
   pxr::VtArray<int> usd_crease_indices;
@@ -618,7 +618,7 @@ void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
   creases.finish();
 }
 
-void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
+void USDMeshReader::read_velocities(const Mesh *mesh, const pxr::UsdTimeCode time) const
 {
   pxr::VtVec3fArray velocities;
   mesh_prim_.GetVelocitiesAttr().Get(&velocities, time);
@@ -634,7 +634,7 @@ void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
   }
 }
 
-void USDMeshReader::process_normals_vertex_varying(Mesh *mesh,
+void USDMeshReader::process_normals_vertex_varying(const Mesh *mesh,
                                                    const MutableSpan<float3> usd_normals) const
 {
   if (usd_normals.is_empty()) {
@@ -651,7 +651,8 @@ void USDMeshReader::process_normals_vertex_varying(Mesh *mesh,
   bke::mesh_set_custom_normals_from_verts(*mesh, usd_normals);
 }
 
-void USDMeshReader::process_normals_face_varying(Mesh *mesh, const Span<float3> usd_normals) const
+void USDMeshReader::process_normals_face_varying(const Mesh *mesh,
+                                                 const Span<float3> usd_normals) const
 {
   if (usd_normals.is_empty()) {
     return;
@@ -687,7 +688,7 @@ void USDMeshReader::process_normals_face_varying(Mesh *mesh, const Span<float3> 
   bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
-void USDMeshReader::process_normals_uniform(Mesh *mesh, const Span<float3> usd_normals) const
+void USDMeshReader::process_normals_uniform(const Mesh *mesh, const Span<float3> usd_normals) const
 {
   if (usd_normals.is_empty()) {
     return;
@@ -713,7 +714,7 @@ void USDMeshReader::process_normals_uniform(Mesh *mesh, const Span<float3> usd_n
   bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
-void USDMeshReader::read_mesh_sample(ImportSettings *settings,
+void USDMeshReader::read_mesh_sample(const ImportSettings &settings,
                                      Mesh *mesh,
                                      USDMeshReadData &usd_data,
                                      const pxr::UsdTimeCode time,
@@ -723,7 +724,7 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
    * regardless of the value of the read_flag, to avoid a crash downstream
    * in code that expect this data to be there. */
 
-  if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
+  if (new_mesh || (settings.read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
     MutableSpan<float3> vert_positions = mesh->vert_positions_for_write();
     vert_positions.copy_from(usd_data.positions());
     mesh->tag_positions_changed();
@@ -731,8 +732,8 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
     read_vertex_creases(mesh, time);
   }
 
-  if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
-    if (!read_faces(mesh, usd_data)) {
+  if (new_mesh || (settings.read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
+    if (!read_faces(*mesh, usd_data)) {
       return;
     }
     read_edge_creases(mesh, time);
@@ -746,23 +747,23 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
   }
 
   /* Process point normals after reading faces. */
-  if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0 &&
+  if ((settings.read_flag & MOD_MESHSEQ_READ_VERT) != 0 &&
       ELEM(usd_data.normal_interpolation, pxr::UsdGeomTokens->vertex, pxr::UsdGeomTokens->varying))
   {
     process_normals_vertex_varying(mesh, usd_data.normals_for_write());
   }
 
   /* Custom Data layers. */
-  if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) ||
-      (settings->read_flag & MOD_MESHSEQ_READ_COLOR) ||
-      (settings->read_flag & MOD_MESHSEQ_READ_ATTRIBUTES))
+  if ((settings.read_flag & MOD_MESHSEQ_READ_VERT) ||
+      (settings.read_flag & MOD_MESHSEQ_READ_COLOR) ||
+      (settings.read_flag & MOD_MESHSEQ_READ_ATTRIBUTES))
   {
     read_velocities(mesh, time);
     read_custom_data(settings, mesh, time, new_mesh);
   }
 }
 
-void USDMeshReader::read_custom_data(const ImportSettings *settings,
+void USDMeshReader::read_custom_data(const ImportSettings &settings,
                                      Mesh *mesh,
                                      const pxr::UsdTimeCode time,
                                      const bool new_mesh)
@@ -809,7 +810,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
 
     /* Read Color primvars. */
     if (convert_usd_type_to_blender(type) == bke::AttrType::ColorFloat) {
-      if ((settings->read_flag & MOD_MESHSEQ_READ_COLOR) != 0) {
+      if ((settings.read_flag & MOD_MESHSEQ_READ_COLOR) != 0) {
         /* Set the active color name to 'displayColor', if a color primvar
          * with this name exists.  Otherwise, use the name of the first
          * color primvar we find for the active color. */
@@ -828,7 +829,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
                   pxr::UsdGeomTokens->varying) &&
              convert_usd_type_to_blender(type) == bke::AttrType::Float2)
     {
-      if ((settings->read_flag & MOD_MESHSEQ_READ_UV) != 0) {
+      if ((settings.read_flag & MOD_MESHSEQ_READ_UV) != 0) {
         /* Set the active uv set name to 'st', if a uv set primvar
          * with this name exists.  Otherwise, use the name of the first
          * uv set primvar we find for the active uv set. */
@@ -841,7 +842,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
 
     /* Read all other primvars. */
     else {
-      if ((settings->read_flag & MOD_MESHSEQ_READ_ATTRIBUTES) != 0) {
+      if ((settings.read_flag & MOD_MESHSEQ_READ_ATTRIBUTES) != 0) {
         read_generic_mesh_primvar(mesh, pv, time, is_left_handed_);
       }
     }
@@ -857,8 +858,8 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
   } /* End primvar attribute loop. */
 
   if (!active_color_name.IsEmpty()) {
-    BKE_id_attributes_default_color_set(&mesh->id, active_color_name.GetText());
-    BKE_id_attributes_active_color_set(&mesh->id, active_color_name.GetText());
+    BKE_id_attributes_default_color_set(mesh->id, active_color_name.GetText());
+    BKE_id_attributes_active_color_set(mesh->id, active_color_name.GetText());
   }
 
   if (!active_uv_set_name.IsEmpty()) {
@@ -869,7 +870,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
 
 void USDMeshReader::assign_facesets_to_material_indices(pxr::UsdTimeCode time,
                                                         MutableSpan<int> material_indices,
-                                                        Map<pxr::SdfPath, int> *r_mat_map)
+                                                        Map<pxr::SdfPath, int> *r_mat_map) const
 {
   if (r_mat_map == nullptr) {
     return;
@@ -944,7 +945,7 @@ void USDMeshReader::assign_facesets_to_material_indices(pxr::UsdTimeCode time,
   }
 }
 
-void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const pxr::UsdTimeCode time)
+void USDMeshReader::readFaceSetsSample(Main *bmain, const Mesh *mesh, const pxr::UsdTimeCode time)
 {
   if (!import_params_.import_materials) {
     return;
@@ -959,7 +960,7 @@ void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const pxr::UsdTi
   material_indices.finish();
   /* Build material name map if it's not built yet. */
   if (this->settings_->mat_name_to_mat.is_empty()) {
-    build_material_map(bmain, this->settings_->mat_name_to_mat);
+    build_material_map(*bmain, this->settings_->mat_name_to_mat);
   }
   utils::assign_materials(
       bmain, object_, mat_map, this->import_params_, this->prim_.GetStage(), *this->settings_);
@@ -995,15 +996,15 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
 
   if (topology_changed(existing_mesh, usd_data)) {
     new_mesh = true;
-    active_mesh = BKE_mesh_new_nomain_from_template(existing_mesh,
-                                                    usd_data.positions().size(),
-                                                    0,
-                                                    usd_data.face_counts().size(),
-                                                    usd_data.face_indices().size());
+    active_mesh = &BKE_mesh_new_nomain_from_template(*existing_mesh,
+                                                     usd_data.positions().size(),
+                                                     0,
+                                                     usd_data.face_counts().size(),
+                                                     usd_data.face_indices().size());
   }
 
   read_mesh_sample(
-      &settings, active_mesh, usd_data, params.motion_sample_time, new_mesh || is_initial_load_);
+      settings, active_mesh, usd_data, params.motion_sample_time, new_mesh || is_initial_load_);
 
   if (new_mesh) {
     /* Here we assume that the number of materials doesn't change, i.e. that

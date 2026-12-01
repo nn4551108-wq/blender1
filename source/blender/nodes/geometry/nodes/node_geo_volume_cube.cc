@@ -79,7 +79,7 @@ class Grid3DFieldContext : public FieldContext {
 
   GVArray get_varray_for_input(const FieldInput &field_input,
                                const IndexMask & /*mask*/,
-                               ResourceScope & /*scope*/) const override
+                               const ResourceScope & /*scope*/) const override
   {
     const bke::AttributeFieldInput *attribute_field_input =
         dynamic_cast<const bke::AttributeFieldInput *>(&field_input);
@@ -166,11 +166,11 @@ static void node_geo_exec(GeoNodeExecParams params)
   grid->transform().postTranslate(
       openvdb::math::Vec3<float>(bounds_min.x, bounds_min.y, bounds_min.z));
 
-  Volume *volume = BKE_id_new_nomain<Volume>(nullptr);
-  BKE_volume_grid_add_vdb(*volume, "density", std::move(grid));
+  Volume &volume = *BKE_id_new_nomain<Volume>(nullptr);
+  BKE_volume_grid_add_vdb(volume, "density", std::move(grid));
 
   GeometrySet r_geometry_set;
-  r_geometry_set.replace_volume(volume);
+  r_geometry_set.replace_volume(&volume);
   params.set_output("Volume"_ustr, r_geometry_set);
 #else
   node_geo_exec_with_missing_openvdb(params);
@@ -181,7 +181,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeVolumeCube"_ustr, GEO_NODE_VOLUME_CUBE);
+  geo_node_type_base(ntype, "GeometryNodeVolumeCube"_ustr, GEO_NODE_VOLUME_CUBE);
   ntype.ui_name = "Volume Cube";
   ntype.ui_description =
       "Generate a dense volume with a field that controls the density at each grid voxel based on "

@@ -270,12 +270,12 @@ class Graph : NonCopyable, NonMovable {
    * Add a link between the two given sockets.
    * This has undefined behavior when the input is linked to something else already.
    */
-  void add_link(OutputSocket &from, InputSocket &to);
+  void add_link(OutputSocket &from, InputSocket &to) const;
 
   /**
    * If the socket is linked, remove the link.
    */
-  void clear_origin(InputSocket &socket);
+  void clear_origin(InputSocket &socket) const;
 
   /**
    * Make sure that #Node::index_in_graph is up to date.
@@ -306,7 +306,7 @@ class Graph : NonCopyable, NonMovable {
     virtual std::optional<std::string> socket_font_color(const Socket &socket) const;
     virtual void add_edge_attributes(const OutputSocket &from,
                                      const InputSocket &to,
-                                     dot_export::DirectedEdge &dot_edge) const;
+                                     const dot_export::DirectedEdge &dot_edge) const;
   };
 
   /**

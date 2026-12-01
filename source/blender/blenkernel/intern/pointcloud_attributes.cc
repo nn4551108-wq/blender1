@@ -23,7 +23,7 @@ static void tag_position_changed(void *owner)
 
 static void tag_radius_changed(void *owner)
 {
-  PointCloud &points = *static_cast<PointCloud *>(owner);
+  const PointCloud &points = *static_cast<PointCloud *>(owner);
   points.tag_radii_changed();
 }
 

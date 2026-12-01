@@ -40,7 +40,7 @@ std::unique_ptr<Config> LibOCIOConfig::create_from_environment()
 
     return std::unique_ptr<LibOCIOConfig>(new LibOCIOConfig(ocio_config));
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 
@@ -137,7 +137,7 @@ void LibOCIOConfig::initialize_active_color_spaces(Set<StringRef> &primary_inter
     try {
       ocio_color_space = ocio_config_->getColorSpace(colorspace_name);
     }
-    catch (OCIO_NAMESPACE::Exception &exception) {
+    catch (const OCIO_NAMESPACE::Exception &exception) {
       report_exception(exception);
       return;
     }
@@ -173,7 +173,7 @@ bool LibOCIOConfig::has_color_space_name(const char *name) const
         name);
     return ocio_color_space && StringRef(ocio_color_space->getName()) == name;
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 
@@ -183,7 +183,7 @@ bool LibOCIOConfig::has_color_space_name(const char *name) const
 void LibOCIOConfig::reuse_color_spaces(
     Vector<std::unique_ptr<LibOCIOColorSpace>> &new_color_spaces,
     Vector<std::unique_ptr<LibOCIOColorSpace>> &color_spaces,
-    ColorSpacesRetained &retained)
+    ColorSpacesRetained &retained) const
 {
   for (std::unique_ptr<LibOCIOColorSpace> &new_space : new_color_spaces) {
     /* Try to reuse a color space from the previous config if possible. */
@@ -269,7 +269,7 @@ void LibOCIOConfig::initialize_inactive_color_spaces(Set<StringRef> &primary_int
       inactive_color_spaces_.append(std::make_unique<LibOCIOColorSpace>(
           get_num_all_color_spaces(), ocio_config_, ocio_color_space, primary_interop_ids));
     }
-    catch (OCIO_NAMESPACE::Exception &exception) {
+    catch (const OCIO_NAMESPACE::Exception &exception) {
       report_exception(exception);
       continue;
     }
@@ -328,7 +328,7 @@ float3 LibOCIOConfig::get_default_luma_coefs() const
 
     return float3(rgb_double[0], rgb_double[1], rgb_double[2]);
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 
@@ -412,7 +412,7 @@ const ColorSpace *LibOCIOConfig::get_color_space(const StringRefNull name) const
     /* Lookup color space in the OpenColorIO, letting it resolve role name or an alias. */
     ocio_color_space = ocio_config_->getColorSpace(name.c_str());
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
     return nullptr;
   }
@@ -570,9 +570,9 @@ void LibOCIOConfig::initialize_hdr_color_spaces(Set<StringRef> &primary_interop_
 
     hdr_colorspace->setTransform(group, OCIO_NAMESPACE::COLORSPACE_DIR_FROM_REFERENCE);
 
-    OCIO_NAMESPACE::Config *mutable_ocio_config = const_cast<OCIO_NAMESPACE::Config *>(
+    OCIO_NAMESPACE::Config &mutable_ocio_config = *const_cast<OCIO_NAMESPACE::Config *>(
         ocio_config_.get());
-    mutable_ocio_config->addColorSpace(hdr_colorspace);
+    mutable_ocio_config.addColorSpace(hdr_colorspace);
 
     inactive_color_spaces_.append(std::make_unique<LibOCIOColorSpace>(
         get_num_all_color_spaces(), ocio_config_, hdr_colorspace, primary_interop_ids));
@@ -593,9 +593,9 @@ void LibOCIOConfig::set_scene_linear_role(StringRefNull name)
 
   /* This is a bad const cast, but seems to work ok, and reloading the whole config is
    * something we don't support yet. When we do this could be changed. */
-  OCIO_NAMESPACE::Config *mutable_ocio_config = const_cast<OCIO_NAMESPACE::Config *>(
+  OCIO_NAMESPACE::Config &mutable_ocio_config = *const_cast<OCIO_NAMESPACE::Config *>(
       ocio_config_.get());
-  mutable_ocio_config->setRole(OCIO_NAMESPACE::ROLE_SCENE_LINEAR, name.c_str());
+  mutable_ocio_config.setRole(OCIO_NAMESPACE::ROLE_SCENE_LINEAR, name.c_str());
 
   for (std::unique_ptr<LibOCIOColorSpace> &color_space : color_spaces_) {
     color_space->clear_caches();
@@ -671,7 +671,7 @@ const ColorSpace *LibOCIOConfig::get_display_view_color_space(const StringRefNul
       display_color_space = display;
     }
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
     display_color_space = display;
   }

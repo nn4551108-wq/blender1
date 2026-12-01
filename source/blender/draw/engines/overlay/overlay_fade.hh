@@ -85,28 +85,28 @@ class Fade : Overlay {
     if (!enabled_) {
       return;
     }
-    const Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     const bool renderable = DRW_object_is_renderable(ob);
-    const bool draw_surface = (ob->dt >= OB_WIRE) && (renderable || (ob->dt == OB_WIRE));
-    const bool draw_fade = draw_surface && overlay_should_fade_object(ob, state.object_active);
+    const bool draw_surface = (ob.dt >= OB_WIRE) && (renderable || (ob.dt == OB_WIRE));
+    const bool draw_fade = draw_surface && overlay_should_fade_object(&ob, state.object_active);
 
     const bool draw_bone_selection = (ob_ref.object->type == OB_MESH) && state.do_pose_fade_geom;
 
     auto fade_sync =
         [](Manager &manager, const ObjectRef &ob_ref, const State &state, PassMain::Sub &sub) {
-          const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob_ref.object,
+          const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(*ob_ref.object,
                                                                        state.rv3d) &&
                                        !state.is_image_render;
 
           if (use_sculpt_pbvh) {
             ResourceHandleRange handle = manager.unique_handle_for_sculpt(ob_ref);
 
-            for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, SCULPT_BATCH_DEFAULT)) {
+            for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, SCULPT_BATCH_DEFAULT)) {
               sub.draw(batch.batch, handle);
             }
           }
           else {
-            Batch *geom = DRW_cache_object_surface_get(const_cast<Object *>(ob_ref.object));
+            Batch *geom = DRW_cache_object_surface_get(*const_cast<Object *>(ob_ref.object));
             if (geom) {
               sub.draw(geom, manager.unique_handle(ob_ref));
             }
@@ -117,7 +117,7 @@ class Fade : Overlay {
       fade_sync(manager,
                 ob_ref,
                 state,
-                is_driven_by_active_armature(ob_ref.object, state) ?
+                is_driven_by_active_armature(*ob_ref.object, state) ?
                     *armature_fade_geometry_active_ps_ :
                     *armature_fade_geometry_other_ps_);
     }
@@ -141,7 +141,7 @@ class Fade : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(ps_, view);
   }
 
@@ -150,14 +150,14 @@ class Fade : Overlay {
    * Determines the effective mode of a given object based on whether the currently active mode is
    * one that supports multi-object editing.
    */
-  static int effective_mode(const Object *ob, const Object *active_object)
+  static int effective_mode(const Object &ob, const Object &active_object)
   {
     /* Any modes that support multi-object editing should be included here. */
-    if (ELEM(active_object->mode, OB_MODE_EDIT)) {
-      return active_object->mode & ob->mode;
+    if (ELEM(active_object.mode, OB_MODE_EDIT)) {
+      return active_object.mode & ob.mode;
     }
 
-    return active_object == ob ? ob->mode : OB_MODE_OBJECT;
+    return &active_object == &ob ? ob.mode : OB_MODE_OBJECT;
   }
 
   static bool overlay_should_fade_object(const Object *ob, const Object *active_object)
@@ -170,16 +170,16 @@ class Fade : Overlay {
       return false;
     }
 
-    if (active_object->mode == effective_mode(ob, active_object)) {
+    if (active_object->mode == effective_mode(*ob, *active_object)) {
       return false;
     }
 
     return true;
   }
 
-  static bool is_driven_by_active_armature(Object *ob, const State &state)
+  static bool is_driven_by_active_armature(Object &ob, const State &state)
   {
-    Object *ob_arm = BKE_modifiers_is_deformed_by_armature(ob);
+    const Object *ob_arm = BKE_modifiers_is_deformed_by_armature(&ob);
     if (ob_arm) {
       return Armatures::is_pose_mode(ob_arm, state);
     }
@@ -187,7 +187,7 @@ class Fade : Overlay {
     Object *ob_mesh_deform = BKE_modifiers_is_deformed_by_meshdeform(ob);
     if (ob_mesh_deform) {
       /* Recursive. */
-      return is_driven_by_active_armature(ob_mesh_deform, state);
+      return is_driven_by_active_armature(*ob_mesh_deform, state);
     }
 
     return false;

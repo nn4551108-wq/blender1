@@ -37,7 +37,7 @@ namespace libmv {
 template <typename T>
 void NViewTriangulate(const Matrix<T, 2, Dynamic>& x,
                       const vector<Matrix<T, 3, 4>>& Ps,
-                      Matrix<T, 4, 1>* X) {
+                      Matrix<T, 4, 1>& X) {
   int nviews = x.cols();
   assert(nviews == Ps.size());
 
@@ -50,9 +50,9 @@ void NViewTriangulate(const Matrix<T, 2, Dynamic>& x,
     design(3 * i + 2, 4 + i) = 1.0;
   }
   Matrix<T, Dynamic, 1> X_and_alphas;
-  Nullspace(&design, &X_and_alphas);
-  X->resize(4);
-  *X = X_and_alphas.head(4);
+  Nullspace(design, X_and_alphas);
+  X.resize(4);
+  X = X_and_alphas.head(4);
 }
 
 // x's are 2D coordinates (x,y,1) in each image; Ps are projective cameras. The
@@ -63,7 +63,7 @@ void NViewTriangulate(const Matrix<T, 2, Dynamic>& x,
 template <typename T>
 void NViewTriangulateAlgebraic(const Matrix<T, 2, Dynamic>& x,
                                const vector<Matrix<T, 3, 4>>& Ps,
-                               Matrix<T, 4, 1>* X) {
+                               Matrix<T, 4, 1>& X) {
   int nviews = x.cols();
   assert(nviews == Ps.size());
 
@@ -71,8 +71,8 @@ void NViewTriangulateAlgebraic(const Matrix<T, 2, Dynamic>& x,
   for (int i = 0; i < nviews; i++) {
     design.template block<2, 4>(2 * i, 0) = SkewMatMinimal(x.col(i)) * Ps[i];
   }
-  X->resize(4);
-  Nullspace(&design, X);
+  X.resize(4);
+  Nullspace(design, X);
 }
 
 }  // namespace libmv

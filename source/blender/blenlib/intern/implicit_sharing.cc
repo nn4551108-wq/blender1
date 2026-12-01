@@ -42,9 +42,9 @@ class MEMFreeImplicitSharing : public ImplicitSharingInfo {
 
 namespace detail {
 
-const ImplicitSharingInfo *info_for_mem_free_impl(void *data)
+const ImplicitSharingInfo &info_for_mem_free_impl(void *data)
 {
-  return MEM_new<MEMFreeImplicitSharing>(__func__, data);
+  return *MEM_new<MEMFreeImplicitSharing>(__func__, data);
 }
 
 void *make_trivial_data_mutable_impl(void *old_data,
@@ -65,7 +65,7 @@ void *make_trivial_data_mutable_impl(void *old_data,
     void *new_data = MEM_new_uninitialized_aligned(size, alignment, __func__);
     memcpy(new_data, old_data, size);
     (*sharing_info)->remove_user_and_delete_if_last();
-    *sharing_info = info_for_mem_free_impl(new_data);
+    *sharing_info = &info_for_mem_free_impl(new_data);
     return new_data;
   }
 
@@ -90,7 +90,7 @@ void *resize_trivial_array_impl(void *old_data,
     BLI_assert(old_size == 0);
     BLI_assert(*sharing_info == nullptr);
     void *new_data = MEM_new_uninitialized_aligned(new_size, alignment, __func__);
-    *sharing_info = info_for_mem_free_impl(new_data);
+    *sharing_info = &info_for_mem_free_impl(new_data);
     return new_data;
   }
 
@@ -112,7 +112,7 @@ void *resize_trivial_array_impl(void *old_data,
   void *new_data = MEM_new_uninitialized_aligned(new_size, alignment, __func__);
   memcpy(new_data, old_data, std::min(old_size, new_size));
   (*sharing_info)->remove_user_and_delete_if_last();
-  *sharing_info = info_for_mem_free_impl(new_data);
+  *sharing_info = &info_for_mem_free_impl(new_data);
   return new_data;
 }
 

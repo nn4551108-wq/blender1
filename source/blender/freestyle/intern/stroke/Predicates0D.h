@@ -51,7 +51,7 @@ class UnaryPredicate0D {
    *    The Interface0DIterator pointing onto the Interface0D at which we wish to evaluate the
    * predicate. \return true if the condition is satisfied, false otherwise.
    */
-  virtual int operator()(Interface0DIterator &it);
+  virtual int operator()(const Interface0DIterator &it);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:UnaryPredicate0D")
 };
@@ -120,7 +120,7 @@ class TrueUP0D : public UnaryPredicate0D {
   }
 
   /** The () operator. */
-  int operator()(Interface0DIterator &)
+  int operator()(const Interface0DIterator &)
   {
     result = true;
     return 0;
@@ -141,7 +141,7 @@ class FalseUP0D : public UnaryPredicate0D {
   }
 
   /** The () operator. */
-  int operator()(Interface0DIterator &)
+  int operator()(const Interface0DIterator &)
   {
     result = false;
     return 0;

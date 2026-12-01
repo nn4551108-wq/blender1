@@ -317,13 +317,13 @@ finally:
   Py_RETURN_NONE;
 }
 
-static PyObject *pygpu_matrix_push_pop_impl(int type)
+static PyObject &pygpu_matrix_push_pop_impl(int type)
 {
-  BPyGPU_MatrixStackContext *ret = PyObject_New(BPyGPU_MatrixStackContext,
-                                                &PyGPUMatrixStackContext_Type);
-  ret->type = type;
-  ret->level = -1;
-  return reinterpret_cast<PyObject *>(ret);
+  BPyGPU_MatrixStackContext &ret = *PyObject_New(BPyGPU_MatrixStackContext,
+                                                 &PyGPUMatrixStackContext_Type);
+  ret.type = type;
+  ret.level = -1;
+  return reinterpret_cast<PyObject &>(ret);
 }
 
 PyDoc_STRVAR(
@@ -339,7 +339,7 @@ static PyObject *pygpu_matrix_push_pop(PyObject * /*self*/)
 {
   BPYGPU_IS_INIT_OR_ERROR_OBJ;
 
-  return pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_MODEL_VIEW);
+  return &pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_MODEL_VIEW);
 }
 
 PyDoc_STRVAR(
@@ -353,7 +353,7 @@ PyDoc_STRVAR(
     "   :rtype: :class:`gpu.types.MatrixStackContext`\n");
 static PyObject *pygpu_matrix_push_pop_projection(PyObject * /*self*/)
 {
-  return pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_PROJECTION);
+  return &pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_PROJECTION);
 }
 
 /** \} */

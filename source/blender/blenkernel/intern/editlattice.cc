@@ -24,62 +24,62 @@
 
 namespace blender {
 
-void BKE_editlattice_free(Object *ob)
+void BKE_editlattice_free(Object &ob)
 {
-  Lattice *lt = id_cast<Lattice *>(ob->data);
+  Lattice &lt = *id_cast<Lattice *>(ob.data);
 
-  if (lt->editlatt) {
-    Lattice *editlt = lt->editlatt->latt;
+  if (lt.editlatt) {
+    const Lattice &editlt = *lt.editlatt->latt;
 
-    if (editlt->def) {
-      MEM_delete(editlt->def);
+    if (editlt.def) {
+      MEM_delete(editlt.def);
     }
-    if (editlt->dvert) {
-      BKE_defvert_array_free(editlt->dvert, editlt->pntsu * editlt->pntsv * editlt->pntsw);
+    if (editlt.dvert) {
+      BKE_defvert_array_free(editlt.dvert, editlt.pntsu * editlt.pntsv * editlt.pntsw);
     }
-    MEM_delete(editlt);
-    MEM_delete(lt->editlatt);
+    MEM_delete(&editlt);
+    MEM_delete(lt.editlatt);
 
-    lt->editlatt = nullptr;
+    lt.editlatt = nullptr;
   }
 }
 
-void BKE_editlattice_make(Object *obedit)
+void BKE_editlattice_make(Object &obedit)
 {
-  Lattice *lt = id_cast<Lattice *>(obedit->data);
-  KeyBlock *actkey;
+  Lattice &lt = *id_cast<Lattice *>(obedit.data);
+  const KeyBlock *actkey;
 
   BKE_editlattice_free(obedit);
 
   actkey = BKE_keyblock_from_object(obedit);
   if (actkey) {
-    BKE_keyblock_convert_to_lattice(actkey, lt);
+    BKE_keyblock_convert_to_lattice(*actkey, lt);
   }
-  lt->editlatt = MEM_new<EditLatt>("editlatt");
-  lt->editlatt->latt = MEM_dupalloc(lt);
-  lt->editlatt->latt->def = MEM_dupalloc(lt->def);
+  lt.editlatt = MEM_new<EditLatt>("editlatt");
+  lt.editlatt->latt = MEM_dupalloc(&lt);
+  lt.editlatt->latt->def = MEM_dupalloc(lt.def);
 
-  if (lt->dvert) {
-    int tot = lt->pntsu * lt->pntsv * lt->pntsw;
-    lt->editlatt->latt->dvert = MEM_new_array_uninitialized<MDeformVert>(size_t(tot),
-                                                                         "Lattice MDeformVert");
-    BKE_defvert_array_copy(lt->editlatt->latt->dvert, lt->dvert, tot);
+  if (lt.dvert) {
+    int tot = lt.pntsu * lt.pntsv * lt.pntsw;
+    lt.editlatt->latt->dvert = MEM_new_array_uninitialized<MDeformVert>(size_t(tot),
+                                                                        "Lattice MDeformVert");
+    BKE_defvert_array_copy(lt.editlatt->latt->dvert, lt.dvert, tot);
   }
 
-  if (lt->key) {
-    lt->editlatt->shapenr = obedit->shapenr;
+  if (lt.key) {
+    lt.editlatt->shapenr = obedit.shapenr;
   }
 }
 
-void BKE_editlattice_load(Object *obedit)
+void BKE_editlattice_load(Object &obedit)
 {
   Lattice *lt, *editlt;
   KeyBlock *actkey;
-  BPoint *bp;
+  const BPoint *bp;
   float *fp;
   int tot;
 
-  lt = id_cast<Lattice *>(obedit->data);
+  lt = id_cast<Lattice *>(obedit.data);
   editlt = lt->editlatt->latt;
 
   MEM_delete(lt->def);

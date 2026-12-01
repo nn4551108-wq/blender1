@@ -28,7 +28,7 @@ TreeElementNLA::TreeElementNLA(TreeElement &legacy_te, AnimData &anim_data)
   legacy_te.directdata = &anim_data;
 }
 
-void TreeElementNLA::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementNLA::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   int a = 0;
   for (NlaTrack *nlt : ListBaseWrapper<NlaTrack>(anim_data_.nla_tracks)) {
@@ -46,10 +46,10 @@ TreeElementNLATrack::TreeElementNLATrack(TreeElement &legacy_te, NlaTrack &track
   legacy_te.name = track.name;
 }
 
-void TreeElementNLATrack::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementNLATrack::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   int a = 0;
-  for (NlaStrip *strip : ListBaseWrapper<NlaStrip>(track_.strips)) {
+  for (const NlaStrip *strip : ListBaseWrapper<NlaStrip>(track_.strips)) {
     /* A strip may have no Action assigned. */
     if (strip->act) {
       add_element<TreeElementNLAAction>({.index = a}, *strip->act);

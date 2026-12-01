@@ -135,7 +135,7 @@ class GHOST_Context : public GHOST_IContext {
   }
 
   /** Get the VSync value. */
-  virtual GHOST_TVSyncModes getVSync()
+  virtual GHOST_TVSyncModes getVSync() const
   {
     return context_params_.vsync;
   }
@@ -156,13 +156,13 @@ class GHOST_Context : public GHOST_IContext {
 
 #ifdef WITH_VULKAN_BACKEND
   /** \copydoc #GHOST_IContext::getVulkanHandles */
-  GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles & /* r_handles */) override
+  GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles & /* r_handles */) const override
   {
     return GHOST_kFailure;
   };
   /** \copydoc #GHOST_IContext::getVulkanSwapChainFormat */
   GHOST_TSuccess getVulkanSwapChainFormat(
-      GHOST_VulkanSwapChainData * /*r_swap_chain_data*/) override
+      GHOST_VulkanSwapChainData & /*r_swap_chain_data*/) const override
   {
     return GHOST_kFailure;
   }

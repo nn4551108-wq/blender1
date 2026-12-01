@@ -46,34 +46,36 @@ namespace blender::seq {
 /** \name Transform Utilities
  * \{ */
 
-bool transform_single_image_check(const Strip *strip)
+bool transform_single_image_check(const Strip &strip)
 {
-  return (strip->flag & SEQ_SINGLE_FRAME_CONTENT) != 0;
+  return (strip.flag & SEQ_SINGLE_FRAME_CONTENT) != 0;
 }
 
-bool transform_is_locked(const ListBaseT<SeqTimelineChannel> *channels, const Strip *strip)
+bool transform_is_locked(const ListBaseT<SeqTimelineChannel> *channels, const Strip &strip)
 {
-  const SeqTimelineChannel *channel = channel_get_by_index(channels, strip->channel);
-  return strip->flag & SEQ_LOCK ||
+  const SeqTimelineChannel *channel = channel_get_by_index(channels, strip.channel);
+  return strip.flag & SEQ_LOCK ||
          (channel->is_locked() &&
-          !flag_is_set(strip->runtime->flag, StripRuntimeFlag::IgnoreChannelLock));
+          !flag_is_set(strip.runtime->flag, StripRuntimeFlag::IgnoreChannelLock));
 }
 
-bool transform_strip_can_be_translated(const Strip *strip)
+bool transform_strip_can_be_translated(const Strip &strip)
 {
-  return !strip->is_effect_with_inputs();
+  return !strip.is_effect_with_inputs();
 }
 
-bool transform_test_overlap(const Scene *scene, Strip *strip1, Strip *strip2)
+bool transform_test_overlap(const Scene *scene, const Strip *strip1, const Strip *strip2)
 {
   return (strip1 != strip2 && strip1->channel == strip2->channel &&
           ((strip1->right_handle(scene) <= strip2->left_handle()) ||
            (strip1->left_handle() >= strip2->right_handle(scene))) == 0);
 }
 
-bool transform_test_overlap(const Scene *scene, ListBaseT<Strip> *seqbasep, Strip *test)
+bool transform_test_overlap(const Scene *scene,
+                            const ListBaseT<Strip> &seqbasep,
+                            const Strip *test)
 {
-  for (Strip &strip : *seqbasep) {
+  for (const Strip &strip : seqbasep) {
     if (transform_test_overlap(scene, test, &strip)) {
       return true;
     }
@@ -112,21 +114,21 @@ void transform_translate_strip(Scene *evil_scene, Strip *strip, int delta)
     strip->enddisp = strip->right_handle(evil_scene);
   }
 
-  offset_animdata(evil_scene, strip, delta);
-  Span<Strip *> effects = lookup_effects_by_strip(evil_scene->ed, strip);
+  offset_animdata(*evil_scene, strip, delta);
+  Span<Strip *> effects = lookup_effects_by_strip(*evil_scene->ed, strip);
   strip_time_update_effects_strip_range(evil_scene, effects);
-  time_update_meta_strip_range(evil_scene, lookup_meta_by_strip(evil_scene->ed, strip));
+  time_update_meta_strip_range(evil_scene, lookup_meta_by_strip(*evil_scene->ed, strip));
 }
 
 static bool strips_overlap_at_offset(const Scene *scene,
-                                     const Strip *strip,
+                                     const Strip &strip,
                                      const Strip *other,
                                      const int offset)
 {
-  BLI_assert(strip != other);
-  return strip->channel == other->channel &&
-         strip->left_handle() + offset < other->right_handle(scene) &&
-         strip->right_handle(scene) + offset > other->left_handle();
+  BLI_assert(&strip != other);
+  return strip.channel == other->channel &&
+         strip.left_handle() + offset < other->right_handle(scene) &&
+         strip.right_handle(scene) + offset > other->left_handle();
 }
 
 static int shuffle_frame_offset_get(const Scene *scene,
@@ -141,10 +143,10 @@ static int shuffle_frame_offset_get(const Scene *scene,
 
   do {
     offset_prev = offset;
-    for (Strip *strip : strips_to_shuffle) {
+    for (const Strip *strip : strips_to_shuffle) {
       for (Strip &other : *seqbasep) {
-        if (strips_to_shuffle.contains(&other) || relation_is_effect_of_strip(&other, strip) ||
-            !strips_overlap_at_offset(scene, strip, &other, offset))
+        if (strips_to_shuffle.contains(&other) || relation_is_effect_of_strip(other, strip) ||
+            !strips_overlap_at_offset(scene, *strip, &other, offset))
         {
           continue;
         }
@@ -176,8 +178,8 @@ static void transform_shuffle_horizontal(Scene *scene,
   for (Strip *strip : strips_to_shuffle) {
     transform_translate_strip(scene, strip, offset);
   }
-  for (Strip *strip : time_dependent_strips) {
-    offset_animdata(scene, strip, offset);
+  for (const Strip *strip : time_dependent_strips) {
+    offset_animdata(*scene, strip, offset);
   }
 
   if (use_sync_markers && !scene->toolsettings->lock_markers) {
@@ -191,13 +193,13 @@ static void transform_shuffle_horizontal(Scene *scene,
 }
 
 static bool shuffle_channel_is_free(const Scene *scene,
-                                    ListBaseT<Strip> *seqbasep,
+                                    const ListBaseT<Strip> *seqbasep,
                                     const ListBaseT<SeqTimelineChannel> *channels,
-                                    Strip *strip)
+                                    const Strip &strip)
 {
-  const SeqTimelineChannel *channel = channel_get_by_index(channels, strip->channel);
-  return !channel->is_muted() && !channel->is_locked() &&
-         !transform_test_overlap(scene, seqbasep, strip);
+  const SeqTimelineChannel &channel = *channel_get_by_index(channels, strip.channel);
+  return !channel.is_muted() && !channel.is_locked() &&
+         !transform_test_overlap(scene, *seqbasep, &strip);
 }
 
 void transform_shuffle_vertical(ListBaseT<Strip> *seqbasep,
@@ -208,7 +210,8 @@ void transform_shuffle_vertical(ListBaseT<Strip> *seqbasep,
   BLI_assert(ELEM(channel_delta, -1, 1));
 
   if (!std::ranges::any_of(
-          strips, [&](Strip *strip) { return transform_test_overlap(scene, seqbasep, strip); }))
+          strips,
+          [&](const Strip *strip) { return transform_test_overlap(scene, *seqbasep, strip); }))
   {
     return;
   }
@@ -217,7 +220,7 @@ void transform_shuffle_vertical(ListBaseT<Strip> *seqbasep,
   Vector<int> orig_channels;
   int min_channel = MAX_CHANNELS;
   int max_channel = 1;
-  for (Strip *strip : strips) {
+  for (const Strip *strip : strips) {
     orig_channels.append(strip->channel);
     min_channel = math::min(min_channel, strip->channel);
     max_channel = math::max(max_channel, strip->channel);
@@ -231,8 +234,8 @@ void transform_shuffle_vertical(ListBaseT<Strip> *seqbasep,
       strips[i]->channel_set(orig_channels[i] + delta);
     }
     if (std::ranges::all_of(strips,
-                            [&](Strip *strip) {
-                              return shuffle_channel_is_free(scene, seqbasep, channels, strip);
+                            [&](const Strip *strip) {
+                              return shuffle_channel_is_free(scene, seqbasep, channels, *strip);
                             }))
     {
       return;
@@ -258,13 +261,13 @@ static VectorSet<Strip *> extract_standalone_strips(Span<Strip *> transformed_st
   return standalone_strips;
 }
 
-rcti strip_int_bounds_get(const Scene *scene, const Strip *strip)
+rcti strip_int_bounds_get(const Scene *scene, const Strip &strip)
 {
   rcti bounds;
-  bounds.xmin = strip->left_handle();
-  bounds.xmax = strip->right_handle(scene);
-  bounds.ymin = strip->channel;
-  bounds.ymax = strip->channel;
+  bounds.xmin = strip.left_handle();
+  bounds.xmax = strip.right_handle(scene);
+  bounds.ymin = strip.channel;
+  bounds.ymax = strip.channel;
   return bounds;
 }
 
@@ -291,10 +294,10 @@ Vector<RippleRange> transform_ripple_ranges_get(const Scene *scene, Span<Strip *
 }
 
 bool transform_strip_is_on_rippled_channel(const RippleRange &range,
-                                           const Strip *strip,
+                                           const Strip &strip,
                                            const bool all_channels)
 {
-  return all_channels || range.channels.contains(strip->channel);
+  return all_channels || range.channels.contains(strip.channel);
 }
 
 /* Determine whether we insert #source_strips into others, splitting them at #insert_frame.
@@ -311,7 +314,7 @@ bool transform_strip_is_on_rippled_channel(const RippleRange &range,
  * We assert that we never insert into other strips and shuffle ourselves at the same time!
  */
 static bool should_ripple_insert(const Scene *scene,
-                                 ListBaseT<Strip> *seqbasep,
+                                 ListBaseT<Strip> &seqbasep,
                                  Span<Strip *> source_strips,
                                  const int insert_frame,
                                  const eSeqRippleFlag ripple_flag,
@@ -320,7 +323,7 @@ static bool should_ripple_insert(const Scene *scene,
   bool do_insert = false;
   int shuffle_delta = 0;
 
-  for (Strip &target : *seqbasep) {
+  for (Strip &target : seqbasep) {
     if (source_strips.contains(&target)) {
       continue;
     }
@@ -328,7 +331,7 @@ static bool should_ripple_insert(const Scene *scene,
     if (target.left_handle() >= insert_frame || target.right_handle(scene) <= insert_frame) {
       continue;
     }
-    for (Strip *source : source_strips) {
+    for (const Strip *source : source_strips) {
       if (target.channel == source->channel) {
         if (!(ripple_flag & SEQ_RIPPLE_INSERT)) {
           shuffle_delta = math::max(shuffle_delta, target.right_handle(scene) - insert_frame);
@@ -350,9 +353,11 @@ static bool should_ripple_insert(const Scene *scene,
   return do_insert;
 }
 
-static bool sources_overlap_target(const Scene *scene, Span<Strip *> source_strips, Strip *target)
+static bool sources_overlap_target(const Scene *scene,
+                                   Span<Strip *> source_strips,
+                                   const Strip *target)
 {
-  for (Strip *source : source_strips) {
+  for (const Strip *source : source_strips) {
     if (transform_test_overlap(scene, source, target)) {
       return true;
     }
@@ -374,7 +379,7 @@ static Vector<Strip *> range_sources_get(const Scene *scene,
 }
 
 static void strip_transform_ripple_range(Scene *scene,
-                                         ListBaseT<Strip> *seqbasep,
+                                         ListBaseT<Strip> &seqbasep,
                                          Span<Strip *> source_strips,
                                          const RippleRange &range,
                                          const eSeqRippleFlag ripple_flag)
@@ -406,14 +411,14 @@ static void strip_transform_ripple_range(Scene *scene,
     /* Split across all channels at `start_frame`.
      * Collect candidates beforehand to avoid changes mid-iteration. */
     Vector<Strip *> strips_to_split;
-    for (Strip &target : *seqbasep) {
+    for (Strip &target : seqbasep) {
       if (source_strips.contains(&target)) {
         continue;
       }
       if (target.left_handle() >= start_frame || target.right_handle(scene) <= start_frame) {
         continue;
       }
-      if (!transform_strip_is_on_rippled_channel(range, &target, all_channels)) {
+      if (!transform_strip_is_on_rippled_channel(range, target, all_channels)) {
         continue;
       }
       strips_to_split.append(&target);
@@ -423,12 +428,12 @@ static void strip_transform_ripple_range(Scene *scene,
     Main *bmain = nullptr;
     for (Strip *target : strips_to_split) {
       const char *error_msg = nullptr;
-      edit_strip_split(bmain, scene, seqbasep, target, start_frame, SPLIT_SOFT, true, &error_msg);
+      edit_strip_split(bmain, scene, &seqbasep, target, start_frame, SPLIT_SOFT, true, &error_msg);
     }
   }
   else {
     /* Ripple just enough to resolve overlaps, keeping strip group directly adjacent. */
-    for (Strip &target : *seqbasep) {
+    for (Strip &target : seqbasep) {
       if (source_strips.contains(&target) ||
           !sources_overlap_target(scene, range_sources, &target))
       {
@@ -444,14 +449,14 @@ static void strip_transform_ripple_range(Scene *scene,
   }
 
   /* Translate all strips by `delta`, including any right-half strips created from splits above. */
-  for (Strip &target : *seqbasep) {
+  for (Strip &target : seqbasep) {
     if (source_strips.contains(&target)) {
       continue;
     }
     if (target.left_handle() < ripple_frame) {
       continue;
     }
-    if (!transform_strip_is_on_rippled_channel(range, &target, all_channels)) {
+    if (!transform_strip_is_on_rippled_channel(range, target, all_channels)) {
       continue;
     }
     transform_translate_strip(scene, &target, delta);
@@ -472,21 +477,21 @@ static void strip_transform_handle_ripple(Scene *scene,
                                           const eSeqRippleFlag ripple_flag)
 {
   for (const RippleRange &range : transform_ripple_ranges_get(scene, source_strips)) {
-    strip_transform_ripple_range(scene, seqbasep, source_strips, range, ripple_flag);
+    strip_transform_ripple_range(scene, *seqbasep, source_strips, range, ripple_flag);
   }
 }
 
 static VectorSet<Strip *> query_overwrite_targets(const Scene *scene,
-                                                  ListBaseT<Strip> *seqbasep,
+                                                  ListBaseT<Strip> &seqbasep,
                                                   Span<Strip *> source_strips)
 {
   VectorSet<Strip *> targets = query_unselected_strips(seqbasep);
 
   /* Effects of transformed strips can be unselected. These must not be included. */
   targets.remove_if([&](Strip *strip) { return source_strips.contains(strip); });
-  targets.remove_if([&](Strip *strip) {
+  targets.remove_if([&](const Strip *strip) {
     bool does_overlap = false;
-    for (Strip *source : source_strips) {
+    for (const Strip *source : source_strips) {
       if (transform_test_overlap(scene, strip, source)) {
         does_overlap = true;
       }
@@ -498,7 +503,7 @@ static VectorSet<Strip *> query_overwrite_targets(const Scene *scene,
   return targets;
 }
 
-static void strip_transform_handle_overwrite_trim(Scene *scene,
+static void strip_transform_handle_overwrite_trim(const Scene *scene,
                                                   const Strip *source,
                                                   Strip *target,
                                                   bool covers_left)
@@ -516,17 +521,17 @@ static void strip_transform_handle_overwrite_trim(Scene *scene,
       continue;
     }
     if (covers_left) {
-      strip->left_handle_set(scene, source->right_handle(scene));
+      strip->left_handle_set(*scene, source->right_handle(scene));
     }
     else {
-      strip->right_handle_set(scene, source->left_handle());
+      strip->right_handle_set(*scene, source->left_handle());
     }
   }
 }
 
 static Strip *strip_transform_handle_overwrite_split(Scene *scene,
                                                      ListBaseT<Strip> *seqbasep,
-                                                     const Strip *source,
+                                                     const Strip &source,
                                                      Strip *target)
 {
   /*
@@ -539,16 +544,16 @@ static Strip *strip_transform_handle_overwrite_split(Scene *scene,
   Main *bmain = nullptr;
   const char *error_msg = nullptr;
   Strip *right_strip = edit_strip_split(
-      bmain, scene, seqbasep, target, source->left_handle(), SPLIT_SOFT, true, &error_msg);
+      bmain, scene, seqbasep, target, source.left_handle(), SPLIT_SOFT, true, &error_msg);
   if (right_strip == nullptr) {
     return nullptr;
   }
-  right_strip->left_handle_set(scene, source->right_handle(scene));
+  right_strip->left_handle_set(*scene, source.right_handle(scene));
   return right_strip;
 }
 
 static void strip_transform_handle_overwrite(Scene *scene,
-                                             ListBaseT<Strip> *seqbasep,
+                                             ListBaseT<Strip> &seqbasep,
                                              Span<Strip *> source_strips)
 {
   const ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(editing_get(scene));
@@ -559,8 +564,8 @@ static void strip_transform_handle_overwrite(Scene *scene,
   /* We must use index-based iteration since new targets may be added during overwrite splits. */
   for (int i = 0; i < targets.size(); i++) {
     Strip *target = targets[i];
-    for (Strip *source : source_strips) {
-      if (transform_is_locked(channels, target) || !transform_test_overlap(scene, source, target))
+    for (const Strip *source : source_strips) {
+      if (transform_is_locked(channels, *target) || !transform_test_overlap(scene, source, target))
       {
         continue;
       }
@@ -578,7 +583,8 @@ static void strip_transform_handle_overwrite(Scene *scene,
       }
       /* Source strip exists entirely within target strip. */
       else {
-        Strip *new_strip = strip_transform_handle_overwrite_split(scene, seqbasep, source, target);
+        Strip *new_strip = strip_transform_handle_overwrite_split(
+            scene, &seqbasep, *source, target);
         if (new_strip) {
           targets.add(new_strip);
         }
@@ -594,10 +600,10 @@ static void strip_transform_handle_overwrite(Scene *scene,
   edit_remove_flagged_strips(scene, seqbasep);
 }
 
-static Side strip_selected_handles_get(const Strip *strip)
+static Side strip_selected_handles_get(const Strip &strip)
 {
-  const bool left_selected = (strip->flag & SEQ_LEFTSEL) != 0;
-  const bool right_selected = (strip->flag & SEQ_RIGHTSEL) != 0;
+  const bool left_selected = (strip.flag & SEQ_LEFTSEL) != 0;
+  const bool right_selected = (strip.flag & SEQ_RIGHTSEL) != 0;
 
   if (left_selected && right_selected) {
     return Side::Both;
@@ -620,10 +626,10 @@ static int shuffle_handle_offset_get(const Scene *scene,
   /* Note that this algorithm looks similar to #shuffle_frame_offset_get, but the two are slightly
    * different: handles need only a single pass, and with strips, the direction to shuffle is the
    * same for all, but here handles can be both left & right (which we may eventually remove). */
-  for (Strip *strip : strips_to_shuffle) {
-    const bool is_left = strip_selected_handles_get(strip) == Side::Left;
+  for (const Strip *strip : strips_to_shuffle) {
+    const bool is_left = strip_selected_handles_get(*strip) == Side::Left;
     for (Strip &other : *seqbasep) {
-      if (strips_to_shuffle.contains(&other) || relation_is_effect_of_strip(&other, strip) ||
+      if (strips_to_shuffle.contains(&other) || relation_is_effect_of_strip(other, strip) ||
           !transform_test_overlap(scene, strip, &other))
       {
         continue;
@@ -648,11 +654,11 @@ static void transform_shuffle_handles(const Scene *scene,
   }
 
   for (Strip *strip : strips_to_shuffle) {
-    if (strip_selected_handles_get(strip) == Side::Left) {
-      strip->left_handle_set(scene, strip->left_handle() + offset);
+    if (strip_selected_handles_get(*strip) == Side::Left) {
+      strip->left_handle_set(*scene, strip->left_handle() + offset);
     }
     else {
-      strip->right_handle_set(scene, strip->right_handle(scene) + offset);
+      strip->right_handle_set(*scene, strip->right_handle(scene) + offset);
     }
   }
 }
@@ -669,7 +675,7 @@ static void strip_transform_handle_shuffle(Scene *scene,
   /* If neither or both handles are selected, then add to #strips_to_shuffle
    * for shuffling the strip as a whole. */
   for (Strip *strip : extract_standalone_strips(source_strips)) {
-    if (ELEM(strip_selected_handles_get(strip), Side::Left, Side::Right)) {
+    if (ELEM(strip_selected_handles_get(*strip), Side::Left, Side::Right)) {
       handles_to_shuffle.add(strip);
     }
     else {
@@ -685,13 +691,13 @@ static void strip_transform_handle_shuffle(Scene *scene,
       scene, seqbasep, strips_to_shuffle, time_dependent_strips, use_sync_markers);
 }
 
-void transform_handle_overlap(Scene *scene,
+void transform_handle_overlap(Scene &scene,
                               ListBaseT<Strip> *seqbasep,
                               Span<Strip *> source_strips,
                               bool use_sync_markers,
                               Span<Strip *> time_dependent_strips)
 {
-  transform_handle_overlap(scene,
+  transform_handle_overlap(&scene,
                            seqbasep,
                            source_strips,
                            use_sync_markers,
@@ -713,7 +719,7 @@ void transform_handle_overlap(Scene *scene,
       strip_transform_handle_ripple(scene, seqbasep, source_strips, ripple_flag);
       break;
     case SEQ_OVERLAP_OVERWRITE:
-      strip_transform_handle_overwrite(scene, seqbasep, source_strips);
+      strip_transform_handle_overwrite(scene, *seqbasep, source_strips);
       break;
     case SEQ_OVERLAP_SHUFFLE:
       strip_transform_handle_shuffle(
@@ -730,20 +736,20 @@ void transform_handle_overlap(Scene *scene,
   }
 }
 
-void transform_strips_after_frame(Scene *scene,
-                                  ListBaseT<Strip> *seqbase,
+void transform_strips_after_frame(Scene &scene,
+                                  ListBaseT<Strip> &seqbase,
                                   const int timeline_frame,
                                   const int delta)
 {
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if (strip.left_handle() >= timeline_frame) {
-      transform_translate_strip(scene, &strip, delta);
-      relations_invalidate_cache(scene, &strip);
+      transform_translate_strip(&scene, &strip, delta);
+      relations_invalidate_cache(scene, strip);
     }
   }
 
-  if (!scene->toolsettings->lock_markers) {
-    for (TimeMarker &marker : scene->markers) {
+  if (!scene.toolsettings->lock_markers) {
+    for (TimeMarker &marker : scene.markers) {
       if (marker.frame >= timeline_frame) {
         marker.frame += delta;
       }
@@ -758,24 +764,24 @@ void transform_strips_after_frame(Scene *scene,
  * \{ */
 
 /** Get size of strip's rendered `ImBuf` (may be different than drawn boundbox in preview). */
-static int2 strip_source_size_get(const Scene *scene, const Strip *strip)
+static int2 strip_source_size_get(const Scene &scene, const Strip &strip)
 {
-  const int2 parent_scene_size = int2(scene->r.xsch, scene->r.ysch);
+  const int2 parent_scene_size = int2(scene.r.xsch, scene.r.ysch);
 
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_IMAGE: {
-      const StripElem *se = seq::render_give_stripelem(scene, strip, scene->r.cfra);
+      const StripElem *se = seq::render_give_stripelem(&scene, strip, scene.r.cfra);
       if (se == nullptr) {
         return parent_scene_size;
       }
       return int2(se->orig_width, se->orig_height);
     }
     case STRIP_TYPE_MOVIE: {
-      const StripElem *se = strip->data->stripdata;
-      return int2(se->orig_width, se->orig_height);
+      const StripElem &se = *strip.data->stripdata;
+      return int2(se.orig_width, se.orig_height);
     }
     case STRIP_TYPE_MOVIECLIP: {
-      const MovieClip *clip = strip->clip;
+      const MovieClip *clip = strip.clip;
       if (clip && clip->lastsize[0] != 0 && clip->lastsize[1] != 0) {
         return int2(clip->lastsize[0], clip->lastsize[1]);
       }
@@ -784,46 +790,46 @@ static int2 strip_source_size_get(const Scene *scene, const Strip *strip)
     case STRIP_TYPE_SCENE: {
       /* TODO(@john): Sequencer-input scene strips render at their parent sequencer scene's
        * resolution; they should probably only render their own scene resolution. */
-      if (strip->scene == nullptr || (strip->flag & SEQ_SCENE_STRIPS) != 0) {
+      if (strip.scene == nullptr || (strip.flag & SEQ_SCENE_STRIPS) != 0) {
         return parent_scene_size;
       }
       int width, height;
-      BKE_render_resolution(&strip->scene->r, false, &width, &height);
+      BKE_render_resolution(strip.scene->r, false, width, height);
       return int2(width, height);
     }
     case STRIP_TYPE_COLOR: {
-      const SolidColorVars *cv = static_cast<const SolidColorVars *>(strip->effectdata);
-      return int2(cv->width, cv->height);
+      const SolidColorVars &cv = *static_cast<const SolidColorVars *>(strip.effectdata);
+      return int2(cv.width, cv.height);
     }
     default:
       return parent_scene_size;
   }
 }
 
-float2 image_transform_mirror_factor_get(const Strip *strip)
+float2 image_transform_mirror_factor_get(const Strip &strip)
 {
   float2 mirror(1.0f, 1.0f);
 
-  if ((strip->flag & SEQ_FLIPX) != 0) {
+  if ((strip.flag & SEQ_FLIPX) != 0) {
     mirror.x = -1.0f;
   }
-  if ((strip->flag & SEQ_FLIPY) != 0) {
+  if ((strip.flag & SEQ_FLIPY) != 0) {
     mirror.y = -1.0f;
   }
   return mirror;
 }
 
-int2 image_transform_box_size_get(const Scene *scene, const Strip *strip)
+int2 image_transform_box_size_get(const Scene &scene, const Strip &strip)
 {
   const int2 source_size = strip_source_size_get(scene, strip);
 
-  if (strip->type == STRIP_TYPE_TEXT) {
-    TextVars *data = static_cast<TextVars *>(strip->effectdata);
+  if (strip.type == STRIP_TYPE_TEXT) {
+    TextVars &data = *static_cast<TextVars *>(strip.effectdata);
     std::scoped_lock runtime_lock(text_runtime_mutex_get());
-    text_effect_update_runtime(nullptr, *data, source_size);
-    BLF_disable(data->runtime->font, BLF_BOLD | BLF_ITALIC);
-    const int2 text_size(BLI_rcti_size_x(&data->runtime->text_boundbox),
-                         BLI_rcti_size_y(&data->runtime->text_boundbox));
+    text_effect_update_runtime(nullptr, data, source_size);
+    BLF_disable(data.runtime->font, BLF_BOLD | BLF_ITALIC);
+    const int2 text_size(BLI_rcti_size_x(&data.runtime->text_boundbox),
+                         BLI_rcti_size_y(data.runtime->text_boundbox));
     return text_size;
   }
 
@@ -832,23 +838,23 @@ int2 image_transform_box_size_get(const Scene *scene, const Strip *strip)
 
 /* Convert origin from a 0->1 range (where (0,0) is the bottom left of the image)
  * to the offset in image-space pixels from an image's center. */
-static float2 convert_origin_to_image_offset(const Scene *scene, const Strip *strip, float2 origin)
+static float2 convert_origin_to_image_offset(const Scene &scene, const Strip &strip, float2 origin)
 {
   const float2 box_size = float2(image_transform_box_size_get(scene, strip));
   return box_size * origin - (box_size / 2.0f);
 }
 
-float2 image_transform_origin_get(const Scene *scene, const Strip *strip)
+float2 image_transform_origin_get(const Scene *scene, const Strip &strip)
 {
 
-  const StripTransform *tr = strip->data->transform;
-  if (strip->type != STRIP_TYPE_TEXT) {
+  const StripTransform *tr = strip.data->transform;
+  if (strip.type != STRIP_TYPE_TEXT) {
     return tr->origin;
   }
 
   /* Text strips are the only type where their box is not the size of the rendered image. We must
    * convert from an origin relative to the text box -> an origin relative to the whole render. */
-  const float2 text_size = float2(image_transform_box_size_get(scene, strip));
+  const float2 text_size = float2(image_transform_box_size_get(*scene, strip));
   const float2 render_size(scene->r.xsch, scene->r.ysch);
 
   /* Before we scale the text origin down to produce the render origin, we must offset the origin
@@ -858,36 +864,36 @@ float2 image_transform_origin_get(const Scene *scene, const Strip *strip)
   return render_origin;
 }
 
-static float2 image_transform_viewport_scale_get(const Scene *scene, const Strip *strip)
+static float2 image_transform_viewport_scale_get(const Scene &scene, const Strip &strip)
 {
-  const float2 viewport_pixel_aspect(scene->r.xasp / scene->r.yasp, 1.0f);
+  const float2 viewport_pixel_aspect(scene.r.xasp / scene.r.yasp, 1.0f);
   return image_transform_mirror_factor_get(strip) * viewport_pixel_aspect;
 }
 
-float2 image_transform_origin_preview_offset_get(const Scene *scene, const Strip *strip)
+float2 image_transform_origin_preview_offset_get(const Scene &scene, const Strip &strip)
 {
-  const StripTransform *tr = strip->data->transform;
-  const float2 origin_offset_imgpx = convert_origin_to_image_offset(scene, strip, tr->origin);
+  const StripTransform &tr = *strip.data->transform;
+  const float2 origin_offset_imgpx = convert_origin_to_image_offset(scene, strip, tr.origin);
 
   /* Note that we do not have to consider the strip's rotation or scaling here, since they always
    * act with respect to the origin, and thus do not change the origin's position. */
-  return (float2(tr->xofs, tr->yofs) + origin_offset_imgpx) *
+  return (float2(tr.xofs, tr.yofs) + origin_offset_imgpx) *
          image_transform_viewport_scale_get(scene, strip);
 }
 
-float3x3 image_transform_matrix_get(const Scene *scene, const Strip *strip, bool apply_rotation)
+float3x3 image_transform_matrix_get(const Scene &scene, const Strip &strip, bool apply_rotation)
 {
-  const StripTransform *tr = strip->data->transform;
-  const float rotation = apply_rotation ? tr->rotation : 0.0f;
+  const StripTransform &tr = *strip.data->transform;
+  const float rotation = apply_rotation ? tr.rotation : 0.0f;
   const float3x3 matrix = math::from_loc_rot_scale<float3x3>(
-      float2(tr->xofs, tr->yofs), rotation, float2(tr->scale_x, tr->scale_y));
-  const float2 origin_offset_imgpx = convert_origin_to_image_offset(scene, strip, tr->origin);
+      float2(tr.xofs, tr.yofs), rotation, float2(tr.scale_x, tr.scale_y));
+  const float2 origin_offset_imgpx = convert_origin_to_image_offset(scene, strip, tr.origin);
 
   return math::from_scale<float3x3>(image_transform_viewport_scale_get(scene, strip)) *
          math::from_origin_transform(matrix, origin_offset_imgpx);
 }
 
-Array<float2> image_transform_quad_get(const Scene *scene, const Strip *strip, bool apply_rotation)
+Array<float2> image_transform_quad_get(const Scene &scene, const Strip &strip, bool apply_rotation)
 {
   constexpr int num_corners = 4;
   const float2 box_size = float2(image_transform_box_size_get(scene, strip));
@@ -897,19 +903,19 @@ Array<float2> image_transform_quad_get(const Scene *scene, const Strip *strip, b
    * NOTE: For text strips, crops should only affect their visible result and not their bounding
    * box. Text effects can stray outside, so crop works on the full render buffer. */
   const StripCrop no_crop{};
-  const StripCrop *crop = (strip->type == STRIP_TYPE_TEXT) ? &no_crop : strip->data->crop;
+  const StripCrop &crop = *((strip.type == STRIP_TYPE_TEXT) ? &no_crop : strip.data->crop);
   float2 quad[num_corners]{
-      {(box_size.x / 2) - crop->right, (box_size.y / 2) - crop->top},     /* Top right. */
-      {(box_size.x / 2) - crop->right, (-box_size.y / 2) + crop->bottom}, /* Bottom right. */
-      {(-box_size.x / 2) + crop->left, (-box_size.y / 2) + crop->bottom}, /* Bottom left. */
-      {(-box_size.x / 2) + crop->left, (box_size.y / 2) - crop->top},     /* Top left. */
+      {(box_size.x / 2) - crop.right, (box_size.y / 2) - crop.top},     /* Top right. */
+      {(box_size.x / 2) - crop.right, (-box_size.y / 2) + crop.bottom}, /* Bottom right. */
+      {(-box_size.x / 2) + crop.left, (-box_size.y / 2) + crop.bottom}, /* Bottom left. */
+      {(-box_size.x / 2) + crop.left, (box_size.y / 2) - crop.top},     /* Top left. */
   };
 
-  if (strip->type == STRIP_TYPE_TEXT) {
-    const TextVars *data = static_cast<TextVars *>(strip->effectdata);
+  if (strip.type == STRIP_TYPE_TEXT) {
+    const TextVars &data = *static_cast<TextVars *>(strip.effectdata);
     float2 offset(0, 0);
 
-    switch (data->anchor_x) {
+    switch (data.anchor_x) {
       case SEQ_TEXT_ANCHOR_X_LEFT:
         offset.x += box_size.x / 2.0f;
         break;
@@ -921,7 +927,7 @@ Array<float2> image_transform_quad_get(const Scene *scene, const Strip *strip, b
       default:
         break;
     }
-    switch (data->anchor_y) {
+    switch (data.anchor_y) {
       case SEQ_TEXT_ANCHOR_Y_BOTTOM:
         offset.y += box_size.y / 2.0f;
         break;
@@ -948,14 +954,14 @@ Array<float2> image_transform_quad_get(const Scene *scene, const Strip *strip, b
   return quad_final;
 }
 
-float2 image_preview_unit_to_px(const Scene *scene, const float2 co_src)
+float2 image_preview_unit_to_px(const Scene &scene, const float2 co_src)
 {
-  return {co_src.x * scene->r.xsch, co_src.y * scene->r.ysch};
+  return {co_src.x * scene.r.xsch, co_src.y * scene.r.ysch};
 }
 
-float2 image_preview_unit_from_px(const Scene *scene, const float2 co_src)
+float2 image_preview_unit_from_px(const Scene &scene, const float2 co_src)
 {
-  return {co_src.x / scene->r.xsch, co_src.y / scene->r.ysch};
+  return {co_src.x / scene.r.xsch, co_src.y / scene.r.ysch};
 }
 
 static Bounds<float2> negative_bounds()
@@ -963,12 +969,13 @@ static Bounds<float2> negative_bounds()
   return {float2(std::numeric_limits<float>::max()), float2(std::numeric_limits<float>::lowest())};
 }
 
-Bounds<float2> image_transform_bounding_box_from_strips_get(Scene *scene, Span<Strip *> strips)
+Bounds<float2> image_transform_bounding_box_from_strips_get(const Scene *scene,
+                                                            Span<Strip *> strips)
 {
   Bounds<float2> bounding_box = negative_bounds();
 
-  for (Strip *strip : strips) {
-    const Array<float2> quad = image_transform_quad_get(scene, strip);
+  for (const Strip *strip : strips) {
+    const Array<float2> quad = image_transform_quad_get(*scene, *strip);
     const Bounds<float2> strip_bounding_box = *bounds::min_max(quad.as_span());
     bounding_box = bounds::merge(bounding_box, strip_bounding_box);
   }

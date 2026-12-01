@@ -35,9 +35,9 @@ static void flip_custom_data_type(const OffsetIndices<int> faces,
                                   const eCustomDataType data_type)
 {
   BLI_assert(sizeof(T) == CustomData_sizeof(data_type));
-  for (const int i : IndexRange(CustomData_number_of_layers(&corner_data, data_type))) {
+  for (const int i : IndexRange(CustomData_number_of_layers(corner_data, data_type))) {
     T *data = static_cast<T *>(
-        CustomData_get_layer_n_for_write(&corner_data, data_type, i, faces.total_size()));
+        CustomData_get_layer_n_for_write(corner_data, data_type, i, faces.total_size()));
     flip_corner_data(faces, face_selection, MutableSpan(data, faces.total_size()));
   }
 }
@@ -69,12 +69,12 @@ void mesh_flip_faces(Mesh &mesh, const IndexMask &selection)
   flip_custom_data_type<OrigSpaceLoop>(faces, mesh.corner_data, selection, CD_ORIGSPACE_MLOOP);
   flip_custom_data_type<MDisps>(faces, mesh.corner_data, selection, CD_MDISPS);
   if (MDisps *mdisp = static_cast<MDisps *>(
-          CustomData_get_layer_for_write(&mesh.corner_data, CD_MDISPS, mesh.corners_num)))
+          CustomData_get_layer_for_write(mesh.corner_data, CD_MDISPS, mesh.corners_num)))
   {
     selection.foreach_index(
         [&](const int i) {
           for (const int corner : faces[i]) {
-            BKE_mesh_mdisp_flip(&mdisp[corner], true);
+            BKE_mesh_mdisp_flip(mdisp[corner], true);
           }
         },
         exec_mode::grain_size(512));

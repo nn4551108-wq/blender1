@@ -35,12 +35,13 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description(
           "Splits the elements of the input geometry into groups which can be sampled "
           "individually");
-  auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr, "Source Position"_ustr)
-                              .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
-                              .structure_type(StructureType::Dynamic);
-  auto &sample_group_id = b.add_input<decl::Int>("Sample Group ID"_ustr)
-                              .hide_value()
-                              .structure_type(StructureType::Dynamic);
+  const auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr,
+                                                          "Source Position"_ustr)
+                                    .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
+                                    .structure_type(StructureType::Dynamic);
+  const auto &sample_group_id = b.add_input<decl::Int>("Sample Group ID"_ustr)
+                                    .hide_value()
+                                    .structure_type(StructureType::Dynamic);
 
   const std::array<int, 2> dynamic_inputs = {sample_position.index(), sample_group_id.index()};
   b.add_output<decl::Vector>("Position"_ustr)
@@ -63,9 +64,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void geo_proximity_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryProximity *node_storage = MEM_new<NodeGeometryProximity>(__func__);
-  node_storage->target_element = GEO_NODE_PROX_TARGET_FACES;
-  node->storage = node_storage;
+  NodeGeometryProximity &node_storage = *MEM_new<NodeGeometryProximity>(__func__);
+  node_storage.target_element = GEO_NODE_PROX_TARGET_FACES;
+  node->storage = &node_storage;
 }
 
 class ProximityFunction : public mf::MultiFunction {
@@ -110,7 +111,7 @@ class ProximityFunction : public mf::MultiFunction {
       builder.single_output<bool>("Is Valid", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   ~ProximityFunction() override = default;
@@ -392,7 +393,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeProximity"_ustr, GEO_NODE_PROXIMITY);
+  geo_node_type_base(ntype, "GeometryNodeProximity"_ustr, GEO_NODE_PROXIMITY);
   ntype.ui_name = "Geometry Proximity";
   ntype.ui_description = "Compute the closest location on the target geometry";
   ntype.enum_name_legacy = "PROXIMITY";

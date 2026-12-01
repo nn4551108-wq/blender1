@@ -134,7 +134,7 @@ static void volume_init_data(ID *id)
 
   volume->runtime = MEM_new<bke::VolumeRuntime>(__func__);
 
-  BKE_volume_init_grids(volume);
+  BKE_volume_init_grids(*volume);
 
   STRNCPY(volume->velocity_grid, "velocity");
 }
@@ -145,59 +145,59 @@ static void volume_copy_data(Main * /*bmain*/,
                              const ID *id_src,
                              const int /*flag*/)
 {
-  Volume *volume_dst = id_cast<Volume *>(id_dst);
-  const Volume *volume_src = id_cast<const Volume *>(id_src);
-  volume_dst->runtime = MEM_new<bke::VolumeRuntime>(__func__);
+  Volume &volume_dst = *id_cast<Volume *>(id_dst);
+  const Volume &volume_src = *id_cast<const Volume *>(id_src);
+  volume_dst.runtime = MEM_new<bke::VolumeRuntime>(__func__);
 
-  if (volume_src->packedfile) {
-    volume_dst->packedfile = BKE_packedfile_duplicate(volume_src->packedfile);
+  if (volume_src.packedfile) {
+    volume_dst.packedfile = BKE_packedfile_duplicate(*volume_src.packedfile);
   }
 
-  volume_dst->mat = MEM_dupalloc(volume_src->mat);
+  volume_dst.mat = MEM_dupalloc(volume_src.mat);
 #ifdef WITH_OPENVDB
-  if (volume_src->runtime->grids) {
-    const VolumeGridVector &grids_src = *(volume_src->runtime->grids);
-    volume_dst->runtime->grids = MEM_new<VolumeGridVector>(__func__, grids_src);
+  if (volume_src.runtime->grids) {
+    const VolumeGridVector &grids_src = *(volume_src.runtime->grids);
+    volume_dst.runtime->grids = MEM_new<VolumeGridVector>(__func__, grids_src);
   }
 #endif
 
-  volume_dst->runtime->frame = volume_src->runtime->frame;
-  STRNCPY(volume_dst->runtime->velocity_x_grid, volume_src->runtime->velocity_x_grid);
-  STRNCPY(volume_dst->runtime->velocity_y_grid, volume_src->runtime->velocity_y_grid);
-  STRNCPY(volume_dst->runtime->velocity_z_grid, volume_src->runtime->velocity_z_grid);
+  volume_dst.runtime->frame = volume_src.runtime->frame;
+  STRNCPY(volume_dst.runtime->velocity_x_grid, volume_src.runtime->velocity_x_grid);
+  STRNCPY(volume_dst.runtime->velocity_y_grid, volume_src.runtime->velocity_y_grid);
+  STRNCPY(volume_dst.runtime->velocity_z_grid, volume_src.runtime->velocity_z_grid);
 
-  if (volume_src->runtime->bake_materials) {
-    volume_dst->runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
-        *volume_src->runtime->bake_materials);
+  if (volume_src.runtime->bake_materials) {
+    volume_dst.runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
+        *volume_src.runtime->bake_materials);
   }
 
-  volume_dst->batch_cache = nullptr;
+  volume_dst.batch_cache = nullptr;
 }
 
 static void volume_free_data(ID *id)
 {
-  Volume *volume = id_cast<Volume *>(id);
-  BKE_animdata_free(&volume->id, false);
+  Volume &volume = *id_cast<Volume *>(id);
+  BKE_animdata_free(&volume.id, false);
   BKE_volume_batch_cache_free(volume);
-  MEM_SAFE_DELETE(volume->mat);
-  if (volume->packedfile) {
-    BKE_packedfile_free(volume->packedfile);
-    volume->packedfile = nullptr;
+  MEM_SAFE_DELETE(volume.mat);
+  if (volume.packedfile) {
+    BKE_packedfile_free(volume.packedfile);
+    volume.packedfile = nullptr;
   }
 #ifdef WITH_OPENVDB
-  MEM_delete(volume->runtime->grids);
-  volume->runtime->grids = nullptr;
+  MEM_delete(volume.runtime->grids);
+  volume.runtime->grids = nullptr;
   /* Deleting the volume might have made some grids completely unused, so they can be freed. */
   bke::volume_grid::file_cache::unload_unused();
 #endif
-  MEM_delete(volume->runtime);
+  MEM_delete(volume.runtime);
 }
 
 static void volume_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Volume *volume = id_cast<Volume *>(id);
-  for (int i = 0; i < volume->totcol; i++) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, volume->mat[i], IDWALK_CB_USER);
+  Volume &volume = *id_cast<Volume *>(id);
+  for (int i = 0; i < volume.totcol; i++) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, volume.mat[i], IDWALK_CB_USER);
   }
 }
 
@@ -205,48 +205,47 @@ static void volume_foreach_cache(ID *id,
                                  IDTypeForeachCacheFunctionCallback function_callback,
                                  void *user_data)
 {
-  Volume *volume = id_cast<Volume *>(id);
+  Volume &volume = *id_cast<Volume *>(id);
   IDCacheKey key = {
       /*id_session_uid*/ id->session_uid,
       /*identifier*/ 1,
   };
 
-  function_callback(id, &key, reinterpret_cast<void **>(&volume->runtime->grids), 0, user_data);
+  function_callback(id, key, reinterpret_cast<void **>(&volume.runtime->grids), 0, user_data);
 }
 
 static void volume_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  Volume *volume = reinterpret_cast<Volume *>(id);
+  Volume &volume = *reinterpret_cast<Volume *>(id);
 
-  if (volume->packedfile != nullptr &&
-      (bpath_data->flag & BKE_BPATH_FOREACH_PATH_SKIP_PACKED) != 0)
+  if (volume.packedfile != nullptr && (bpath_data->flag & BKE_BPATH_FOREACH_PATH_SKIP_PACKED) != 0)
   {
     return;
   }
 
-  if (volume->is_sequence && (bpath_data->flag & BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES) != 0 &&
-      volume->filepath[0] != '\0')
+  if (volume.is_sequence && (bpath_data->flag & BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES) != 0 &&
+      volume.filepath[0] != '\0')
   {
     char abs_filepath[FILE_MAX];
-    STRNCPY(abs_filepath, volume->filepath);
+    STRNCPY(abs_filepath, volume.filepath);
     if (bpath_data->absolute_base_path) {
       BLI_path_abs(abs_filepath, bpath_data->absolute_base_path);
     }
     else {
-      BLI_path_abs(abs_filepath, ID_BLEND_PATH(bpath_data->bmain, &volume->id));
+      BLI_path_abs(abs_filepath, ID_BLEND_PATH(bpath_data->bmain, &volume.id));
     }
 
     bpath_data->is_expanded = true;
     BKE_bpath_sequence_filepaths_foreach(abs_filepath, [&](StringRef frame_filepath) {
       char frame_path[FILE_MAX];
       frame_filepath.copy_utf8_truncated(frame_path);
-      BKE_bpath_foreach_path_readonly_process(bpath_data, frame_path);
+      BKE_bpath_foreach_path_readonly_process(*bpath_data, frame_path);
     });
     bpath_data->is_expanded = false;
     return;
   }
 
-  BKE_bpath_foreach_path_fixed_process(bpath_data, volume->filepath);
+  BKE_bpath_foreach_path_fixed_process(*bpath_data, volume.filepath);
 }
 
 static void volume_blend_write(BlendWriter *writer, ID *id, const void *id_address)
@@ -261,29 +260,29 @@ static void volume_blend_write(BlendWriter *writer, ID *id, const void *id_addre
 
   /* write LibData */
   writer->write_id_struct(id_address, volume);
-  BKE_id_blend_write(writer, &volume->id);
+  BKE_id_blend_write(*writer, volume->id);
 
   /* direct data */
   writer->write_pointer_array(volume->totcol, volume->mat);
 
-  BKE_packedfile_blend_write(writer, volume->packedfile);
+  BKE_packedfile_blend_write(*writer, volume->packedfile);
 }
 
 static void volume_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Volume *volume = id_cast<Volume *>(id);
-  volume->runtime = MEM_new<bke::VolumeRuntime>(__func__);
+  Volume &volume = *id_cast<Volume *>(id);
+  volume.runtime = MEM_new<bke::VolumeRuntime>(__func__);
 
-  BKE_packedfile_blend_read(reader, &volume->packedfile, volume->filepath);
-  volume->runtime->frame = 0;
+  BKE_packedfile_blend_read(*reader, &volume.packedfile, volume.filepath);
+  volume.runtime->frame = 0;
 
   /* materials */
-  BLO_read_pointer_array_and_validate_size(reader, &volume->mat, &volume->totcol);
+  BLO_read_pointer_array_and_validate_size(reader, &volume.mat, &volume.totcol);
 }
 
 static void volume_blend_read_after_liblink(BlendLibReader * /*reader*/, ID *id)
 {
-  Volume *volume = reinterpret_cast<Volume *>(id);
+  Volume &volume = *reinterpret_cast<Volume *>(id);
 
   /* Needs to be done *after* cache pointers are restored (call to
    * `foreach_cache`/`blo_cache_storage_entry_restore_in_new`), easier for now to do it in
@@ -324,14 +323,14 @@ IDTypeInfo IDType_ID_VO = {
     .lib_override_apply_post = nullptr,
 };
 
-void BKE_volume_init_grids(Volume *volume)
+void BKE_volume_init_grids(Volume &volume)
 {
 #ifdef WITH_OPENVDB
-  if (volume->runtime->grids == nullptr) {
-    volume->runtime->grids = MEM_new<VolumeGridVector>(__func__);
+  if (volume.runtime->grids == nullptr) {
+    volume.runtime->grids = MEM_new<VolumeGridVector>(__func__);
   }
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
 #endif
 }
 
@@ -344,22 +343,22 @@ Volume *BKE_volume_add(Main *bmain, const char *name)
 
 /* Sequence */
 
-static int volume_sequence_frame(const Depsgraph *depsgraph, const Volume *volume)
+static int volume_sequence_frame(const Depsgraph *depsgraph, const Volume &volume)
 {
-  if (!volume->is_sequence) {
+  if (!volume.is_sequence) {
     return 0;
   }
 
   int path_frame, path_digits;
-  if (!(volume->is_sequence && BLI_path_frame_get(volume->filepath, &path_frame, &path_digits))) {
+  if (!(volume.is_sequence && BLI_path_frame_get(volume.filepath, &path_frame, &path_digits))) {
     return 0;
   }
 
   const int scene_frame = DEG_get_ctime(depsgraph);
-  const VolumeSequenceMode mode = VolumeSequenceMode(volume->sequence_mode);
-  const int frame_duration = volume->frame_duration;
-  const int frame_start = volume->frame_start;
-  const int frame_offset = volume->frame_offset;
+  const VolumeSequenceMode mode = VolumeSequenceMode(volume.sequence_mode);
+  const int frame_duration = volume.frame_duration;
+  const int frame_start = volume.frame_start;
+  const int frame_offset = volume.frame_offset;
 
   if (frame_duration == 0) {
     return VOLUME_FRAME_NONE;
@@ -411,16 +410,16 @@ static int volume_sequence_frame(const Depsgraph *depsgraph, const Volume *volum
 }
 
 #ifdef WITH_OPENVDB
-static void volume_filepath_get(const Main *bmain, const Volume *volume, char r_filepath[FILE_MAX])
+static void volume_filepath_get(const Main *bmain, const Volume &volume, char r_filepath[FILE_MAX])
 {
-  BLI_strncpy(r_filepath, volume->filepath, FILE_MAX);
-  BLI_path_abs(r_filepath, ID_BLEND_PATH(bmain, &volume->id));
+  BLI_strncpy(r_filepath, volume.filepath, FILE_MAX);
+  BLI_path_abs(r_filepath, ID_BLEND_PATH(bmain, &volume.id));
 
   int path_frame, path_digits;
-  if (volume->is_sequence && BLI_path_frame_get(r_filepath, &path_frame, &path_digits)) {
+  if (volume.is_sequence && BLI_path_frame_get(r_filepath, &path_frame, &path_digits)) {
     char ext[32];
     BLI_path_frame_strip(r_filepath, ext);
-    BLI_path_frame(MutableCStr(r_filepath, FILE_MAX), volume->runtime->frame, path_digits);
+    BLI_path_frame(MutableCStr(r_filepath, FILE_MAX), volume.runtime->frame, path_digits);
     BLI_path_extension_ensure(MutableCStr(r_filepath, FILE_MAX), ext);
   }
 }
@@ -428,26 +427,26 @@ static void volume_filepath_get(const Main *bmain, const Volume *volume, char r_
 
 /* File Load */
 
-bool BKE_volume_is_loaded(const Volume *volume)
+bool BKE_volume_is_loaded(const Volume &volume)
 {
 #ifdef WITH_OPENVDB
   /* Test if there is a file to load, or if already loaded. */
-  return (volume->filepath[0] == '\0' || volume->runtime->grids->is_loaded());
+  return (volume.filepath[0] == '\0' || volume.runtime->grids->is_loaded());
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
   return true;
 #endif
 }
 
-bool BKE_volume_set_velocity_grid_by_name(Volume *volume, const StringRef ref_base_name)
+bool BKE_volume_set_velocity_grid_by_name(Volume &volume, const StringRef ref_base_name)
 {
   const std::string base_name = ref_base_name;
 
   if (BKE_volume_grid_find(volume, base_name)) {
-    STRNCPY(volume->velocity_grid, base_name.c_str());
-    volume->runtime->velocity_x_grid[0] = '\0';
-    volume->runtime->velocity_y_grid[0] = '\0';
-    volume->runtime->velocity_z_grid[0] = '\0';
+    STRNCPY(volume.velocity_grid, base_name.c_str());
+    volume.runtime->velocity_x_grid[0] = '\0';
+    volume.runtime->velocity_y_grid[0] = '\0';
+    volume.runtime->velocity_z_grid[0] = '\0';
     return true;
   }
 
@@ -469,27 +468,27 @@ bool BKE_volume_set_velocity_grid_by_name(Volume *volume, const StringRef ref_ba
     }
 
     /* Save the base name as well. */
-    STRNCPY(volume->velocity_grid, base_name.c_str());
-    STRNCPY(volume->runtime->velocity_x_grid, (ref_base_name + postfix[0]).c_str());
-    STRNCPY(volume->runtime->velocity_y_grid, (ref_base_name + postfix[1]).c_str());
-    STRNCPY(volume->runtime->velocity_z_grid, (ref_base_name + postfix[2]).c_str());
+    STRNCPY(volume.velocity_grid, base_name.c_str());
+    STRNCPY(volume.runtime->velocity_x_grid, (ref_base_name + postfix[0]).c_str());
+    STRNCPY(volume.runtime->velocity_y_grid, (ref_base_name + postfix[1]).c_str());
+    STRNCPY(volume.runtime->velocity_z_grid, (ref_base_name + postfix[2]).c_str());
     return true;
   }
 
   /* Reset to avoid potential issues. */
-  volume->velocity_grid[0] = '\0';
-  volume->runtime->velocity_x_grid[0] = '\0';
-  volume->runtime->velocity_y_grid[0] = '\0';
-  volume->runtime->velocity_z_grid[0] = '\0';
+  volume.velocity_grid[0] = '\0';
+  volume.runtime->velocity_x_grid[0] = '\0';
+  volume.runtime->velocity_y_grid[0] = '\0';
+  volume.runtime->velocity_z_grid[0] = '\0';
   return false;
 }
 
-bool BKE_volume_load(const Volume *volume, const Main *bmain)
+bool BKE_volume_load(const Volume &volume, const Main *bmain)
 {
 #ifdef WITH_OPENVDB
-  const VolumeGridVector &const_grids = *volume->runtime->grids;
+  const VolumeGridVector &const_grids = *volume.runtime->grids;
 
-  if (volume->runtime->frame == VOLUME_FRAME_NONE) {
+  if (volume.runtime->frame == VOLUME_FRAME_NONE) {
     /* Skip loading this frame, outside of sequence range. */
     return true;
   }
@@ -509,7 +508,7 @@ bool BKE_volume_load(const Volume *volume, const Main *bmain)
   VolumeGridVector &grids = const_cast<VolumeGridVector &>(const_grids);
 
   /* Get absolute file path at current frame. */
-  const char *volume_name = volume->id.name + 2;
+  const char *volume_name = volume.id.name + 2;
   char filepath[FILE_MAX];
   volume_filepath_get(bmain, volume, filepath);
 
@@ -539,7 +538,8 @@ bool BKE_volume_load(const Volume *volume, const Main *bmain)
   /* Try to detect the velocity grid. */
   const char *common_velocity_names[] = {"velocity", "vel", "v"};
   for (const char *common_velocity_name : common_velocity_names) {
-    if (BKE_volume_set_velocity_grid_by_name(const_cast<Volume *>(volume), common_velocity_name)) {
+    if (BKE_volume_set_velocity_grid_by_name(*const_cast<Volume *>(&volume), common_velocity_name))
+    {
       break;
     }
   }
@@ -548,7 +548,7 @@ bool BKE_volume_load(const Volume *volume, const Main *bmain)
 
   return grids.error_msg.empty();
 #else
-  UNUSED_VARS(bmain, volume);
+  UNUSED_VARS(bmain, &volume);
   return true;
 #endif
 }
@@ -569,7 +569,7 @@ void BKE_volume_unload(Volume *volume)
 
 /* File Save */
 
-bool BKE_volume_save(const Volume *volume,
+bool BKE_volume_save(const Volume &volume,
                      const Main *bmain,
                      ReportList *reports,
                      const char *filepath)
@@ -580,7 +580,7 @@ bool BKE_volume_save(const Volume *volume,
     return false;
   }
 
-  VolumeGridVector &grids = *volume->runtime->grids;
+  const VolumeGridVector &grids = *volume.runtime->grids;
   openvdb::GridCPtrVec vdb_grids;
 
   /* Tree users need to be kept alive for as long as the grids may be accessed. */
@@ -607,7 +607,7 @@ bool BKE_volume_save(const Volume *volume,
 
   return true;
 #else
-  UNUSED_VARS(volume, bmain, reports, filepath);
+  UNUSED_VARS(&volume, bmain, reports, filepath);
   return false;
 #endif
 }
@@ -631,12 +631,12 @@ std::optional<Bounds<float3>> BKE_volume_min_max(const Volume *volume)
   /* TODO: if we know the volume is going to be displayed, it may be good to
    * load it as part of dependency graph evaluation for better threading. We
    * could also share the bounding box computation in the global volume cache. */
-  if (BKE_volume_load(const_cast<Volume *>(volume), G.main)) {
+  if (BKE_volume_load(*const_cast<Volume *>(volume), G.main)) {
     std::optional<Bounds<float3>> result;
-    for (const int i : IndexRange(BKE_volume_num_grids(volume))) {
-      const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(volume, i);
+    for (const int i : IndexRange(BKE_volume_num_grids(*volume))) {
+      const bke::VolumeGridData &volume_grid = *BKE_volume_grid_get(*volume, i);
       bke::VolumeTreeAccessToken tree_token;
-      result = bounds::merge(result, BKE_volume_grid_bounds(volume_grid->grid_ptr(tree_token)));
+      result = bounds::merge(result, BKE_volume_grid_bounds(volume_grid.grid_ptr(tree_token)));
     }
     return result;
   }
@@ -646,11 +646,11 @@ std::optional<Bounds<float3>> BKE_volume_min_max(const Volume *volume)
   return std::nullopt;
 }
 
-bool BKE_volume_is_y_up(const Volume *volume)
+bool BKE_volume_is_y_up(const Volume &volume)
 {
   /* Simple heuristic for common files to open the right way up. */
 #ifdef WITH_OPENVDB
-  VolumeGridVector &grids = *volume->runtime->grids;
+  VolumeGridVector &grids = *volume.runtime->grids;
   if (grids.metadata) {
     openvdb::StringMetadata::ConstPtr creator =
         grids.metadata->getMetadata<openvdb::StringMetadata>("creator");
@@ -660,13 +660,13 @@ bool BKE_volume_is_y_up(const Volume *volume)
     return (creator && creator->str().starts_with("Houdini"));
   }
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
 #endif
 
   return false;
 }
 
-bool BKE_volume_is_points_only(const Volume *volume)
+bool BKE_volume_is_points_only(const Volume &volume)
 {
   int num_grids = BKE_volume_num_grids(volume);
   if (num_grids == 0) {
@@ -674,8 +674,8 @@ bool BKE_volume_is_points_only(const Volume *volume)
   }
 
   for (int i = 0; i < num_grids; i++) {
-    const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i);
-    if (bke::volume_grid::get_type(*grid) != VOLUME_GRID_POINTS) {
+    const bke::VolumeGridData &grid = *BKE_volume_grid_get(volume, i);
+    if (bke::volume_grid::get_type(grid) != VOLUME_GRID_POINTS) {
       return false;
     }
   }
@@ -685,14 +685,14 @@ bool BKE_volume_is_points_only(const Volume *volume)
 
 /* Dependency Graph */
 
-static void volume_update_simplify_level(Main *bmain, Volume *volume, const Depsgraph *depsgraph)
+static void volume_update_simplify_level(Main *bmain, Volume &volume, const Depsgraph *depsgraph)
 {
 #ifdef WITH_OPENVDB
   const int simplify_level = BKE_volume_simplify_level(depsgraph);
 
   /* Replace grids with the new simplify level variants from the cache. */
   if (BKE_volume_load(volume, bmain)) {
-    VolumeGridVector &grids = *volume->runtime->grids;
+    VolumeGridVector &grids = *volume.runtime->grids;
     std::list<GVolumeGrid> new_grids;
     for (const GVolumeGrid &old_grid : grids) {
       GVolumeGrid simple_grid = bke::volume_grid::file_cache::get_grid_from_file(
@@ -703,12 +703,12 @@ static void volume_update_simplify_level(Main *bmain, Volume *volume, const Deps
     grids.swap(new_grids);
   }
 #else
-  UNUSED_VARS(bmain, volume, depsgraph);
+  UNUSED_VARS(bmain, &volume, depsgraph);
 #endif
 }
 
 static void volume_evaluate_modifiers(Depsgraph *depsgraph,
-                                      Scene *scene,
+                                      const Scene *scene,
                                       Object *object,
                                       bke::GeometrySet &geometry_set)
 {
@@ -718,48 +718,48 @@ static void volume_evaluate_modifiers(Depsgraph *depsgraph,
   ModifierApplyFlag apply_flag = use_render ? MOD_APPLY_RENDER : MOD_APPLY_USECACHE;
   const ModifierEvalContext mectx = {depsgraph, object, apply_flag};
 
-  BKE_modifiers_clear_errors(object);
+  BKE_modifiers_clear_errors(*object);
 
   /* Get effective list of modifiers to execute. Some effects like shape keys
    * are added as virtual modifiers before the user created modifiers. */
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(object, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(*object, virtual_modifier_data);
 
   /* Evaluate modifiers. */
   for (; md; md = md->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    if (!BKE_modifier_is_enabled(scene, md, required_mode)) {
+    if (!BKE_modifier_is_enabled(scene, *md, required_mode)) {
       continue;
     }
 
     bke::ScopedModifierTimer modifier_timer{*md};
 
     if (mti->modify_geometry_set) {
-      mti->modify_geometry_set(md, &mectx, &geometry_set);
+      mti->modify_geometry_set(md, &mectx, geometry_set);
     }
   }
 }
 
-void BKE_volume_eval_geometry(Depsgraph *depsgraph, Volume *volume)
+void BKE_volume_eval_geometry(const Depsgraph *depsgraph, Volume &volume)
 {
   Main *bmain = DEG_get_bmain(depsgraph);
 
   /* TODO: can we avoid modifier re-evaluation when frame did not change? */
   int frame = volume_sequence_frame(depsgraph, volume);
-  if (frame != volume->runtime->frame) {
-    BKE_volume_unload(volume);
-    volume->runtime->frame = frame;
+  if (frame != volume.runtime->frame) {
+    BKE_volume_unload(&volume);
+    volume.runtime->frame = frame;
   }
 
   volume_update_simplify_level(bmain, volume, depsgraph);
 
   /* Flush back to original. */
   if (DEG_is_active(depsgraph)) {
-    Volume *volume_orig = DEG_get_original(volume);
-    if (volume_orig->runtime->frame != volume->runtime->frame) {
-      BKE_volume_unload(volume_orig);
-      volume_orig->runtime->frame = volume->runtime->frame;
+    Volume &volume_orig = *DEG_get_original(&volume);
+    if (volume_orig.runtime->frame != volume.runtime->frame) {
+      BKE_volume_unload(&volume_orig);
+      volume_orig.runtime->frame = volume.runtime->frame;
     }
   }
 }
@@ -773,7 +773,7 @@ static Volume *take_volume_ownership_from_geometry_set(bke::GeometrySet &geometr
   Volume *volume = volume_component.release();
   if (volume != nullptr) {
     /* Add back, but only as read-only non-owning component. */
-    volume_component.replace(volume, bke::GeometryOwnershipType::ReadOnly);
+    volume_component.replace(*volume, bke::GeometryOwnershipType::ReadOnly);
   }
   else {
     /* The component was empty, we can remove it. */
@@ -782,112 +782,112 @@ static Volume *take_volume_ownership_from_geometry_set(bke::GeometrySet &geometr
   return volume;
 }
 
-void BKE_volume_data_update(Depsgraph *depsgraph, Scene *scene, Object *object)
+void BKE_volume_data_update(Depsgraph *depsgraph, const Scene *scene, Object &object)
 {
   /* Free any evaluated data and restore original data. */
   BKE_object_free_derived_caches(object);
 
   /* Evaluate modifiers. */
-  Volume *volume = id_cast<Volume *>(object->data);
+  Volume *volume = id_cast<Volume *>(object.data);
   bke::GeometrySet geometry_set;
   geometry_set.replace_volume(volume, bke::GeometryOwnershipType::ReadOnly);
-  volume_evaluate_modifiers(depsgraph, scene, object, geometry_set);
+  volume_evaluate_modifiers(depsgraph, scene, &object, geometry_set);
 
   Volume *volume_eval = take_volume_ownership_from_geometry_set(geometry_set);
 
   /* If the geometry set did not contain a volume, we still create an empty one. */
   if (volume_eval == nullptr) {
-    volume_eval = BKE_volume_new_for_eval(volume);
+    volume_eval = &BKE_volume_new_for_eval(*volume);
   }
 
   /* Assign evaluated object. */
   const bool eval_is_owned = (volume != volume_eval);
-  BKE_object_eval_assign_data(object, &volume_eval->id, eval_is_owned);
-  object->runtime->geometry_set_eval = new bke::GeometrySet(std::move(geometry_set));
+  BKE_object_eval_assign_data(object, volume_eval->id, eval_is_owned);
+  object.runtime->geometry_set_eval = new bke::GeometrySet(std::move(geometry_set));
 }
 
-void BKE_volume_grids_backup_restore(Volume *volume, VolumeGridVector *grids, const char *filepath)
+void BKE_volume_grids_backup_restore(Volume &volume, VolumeGridVector *grids, const char *filepath)
 {
 #ifdef WITH_OPENVDB
   /* Restore grids after datablock was re-copied from original by depsgraph,
    * we don't want to load them again if possible. */
-  BLI_assert(volume->id.tag & ID_TAG_COPIED_ON_EVAL);
-  BLI_assert(volume->runtime->grids != nullptr && grids != nullptr);
+  BLI_assert(volume.id.tag & ID_TAG_COPIED_ON_EVAL);
+  BLI_assert(volume.runtime->grids != nullptr && grids != nullptr);
 
   if (!grids->is_loaded()) {
     /* No grids loaded in evaluated datablock, nothing lost by discarding. */
     MEM_delete(grids);
   }
-  else if (!STREQ(volume->filepath, filepath)) {
+  else if (!STREQ(volume.filepath, filepath)) {
     /* Filepath changed, discard grids from evaluated datablock. */
     MEM_delete(grids);
   }
   else {
     /* Keep grids from evaluated datablock. We might still unload them a little
      * later in BKE_volume_eval_geometry if the frame changes. */
-    MEM_delete(volume->runtime->grids);
-    volume->runtime->grids = grids;
+    MEM_delete(volume.runtime->grids);
+    volume.runtime->grids = grids;
   }
 #else
-  UNUSED_VARS(volume, grids, filepath);
+  UNUSED_VARS(&volume, grids, filepath);
 #endif
 }
 
 /* Draw Cache */
 
-void (*BKE_volume_batch_cache_dirty_tag_cb)(Volume *volume, int mode) = nullptr;
-void (*BKE_volume_batch_cache_free_cb)(Volume *volume) = nullptr;
+void (*BKE_volume_batch_cache_dirty_tag_cb)(Volume &volume, int mode) = nullptr;
+void (*BKE_volume_batch_cache_free_cb)(Volume &volume) = nullptr;
 
-void BKE_volume_batch_cache_dirty_tag(Volume *volume, int mode)
+void BKE_volume_batch_cache_dirty_tag(Volume &volume, int mode)
 {
-  if (volume->batch_cache) {
+  if (volume.batch_cache) {
     BKE_volume_batch_cache_dirty_tag_cb(volume, mode);
   }
 }
 
-void BKE_volume_batch_cache_free(Volume *volume)
+void BKE_volume_batch_cache_free(Volume &volume)
 {
-  if (volume->batch_cache) {
+  if (volume.batch_cache) {
     BKE_volume_batch_cache_free_cb(volume);
   }
 }
 
 /* Grids */
 
-int BKE_volume_num_grids(const Volume *volume)
+int BKE_volume_num_grids(const Volume &volume)
 {
 #ifdef WITH_OPENVDB
-  return volume->runtime->grids->size();
+  return volume.runtime->grids->size();
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
   return 0;
 #endif
 }
 
-const char *BKE_volume_grids_error_msg(const Volume *volume)
+const char *BKE_volume_grids_error_msg(const Volume &volume)
 {
 #ifdef WITH_OPENVDB
-  return volume->runtime->grids->error_msg.c_str();
+  return volume.runtime->grids->error_msg.c_str();
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
   return "";
 #endif
 }
 
-const char *BKE_volume_grids_frame_filepath(const Volume *volume)
+const char *BKE_volume_grids_frame_filepath(const Volume &volume)
 {
 #ifdef WITH_OPENVDB
-  return volume->runtime->grids->filepath;
+  return volume.runtime->grids->filepath;
 #else
-  UNUSED_VARS(volume);
+  UNUSED_VARS(&volume);
   return "";
 #endif
 }
 
-const bke::VolumeGridData *BKE_volume_grid_get(const Volume *volume, int grid_index)
+const bke::VolumeGridData *BKE_volume_grid_get(const Volume &volume, int grid_index)
 {
 #ifdef WITH_OPENVDB
-  const VolumeGridVector &grids = *volume->runtime->grids;
+  const VolumeGridVector &grids = *volume.runtime->grids;
   for (const GVolumeGrid &grid : grids) {
     if (grid_index-- == 0) {
       return &grid.get();
@@ -895,15 +895,15 @@ const bke::VolumeGridData *BKE_volume_grid_get(const Volume *volume, int grid_in
   }
   return nullptr;
 #else
-  UNUSED_VARS(volume, grid_index);
+  UNUSED_VARS(&volume, grid_index);
   return nullptr;
 #endif
 }
 
-bke::VolumeGridData *BKE_volume_grid_get_for_write(Volume *volume, int grid_index)
+bke::VolumeGridData *BKE_volume_grid_get_for_write(Volume &volume, int grid_index)
 {
 #ifdef WITH_OPENVDB
-  VolumeGridVector &grids = *volume->runtime->grids;
+  VolumeGridVector &grids = *volume.runtime->grids;
   for (GVolumeGrid &grid_ptr : grids) {
     if (grid_index-- == 0) {
       return &grid_ptr.get_for_write();
@@ -911,41 +911,41 @@ bke::VolumeGridData *BKE_volume_grid_get_for_write(Volume *volume, int grid_inde
   }
   return nullptr;
 #else
-  UNUSED_VARS(volume, grid_index);
+  UNUSED_VARS(&volume, grid_index);
   return nullptr;
 #endif
 }
 
-const bke::VolumeGridData *BKE_volume_grid_active_get_for_read(const Volume *volume)
+const bke::VolumeGridData *BKE_volume_grid_active_get_for_read(const Volume &volume)
 {
   const int num_grids = BKE_volume_num_grids(volume);
   if (num_grids == 0) {
     return nullptr;
   }
 
-  const int index = clamp_i(volume->active_grid, 0, num_grids - 1);
+  const int index = clamp_i(volume.active_grid, 0, num_grids - 1);
   return BKE_volume_grid_get(volume, index);
 }
 
-const bke::VolumeGridData *BKE_volume_grid_find(const Volume *volume, const StringRef name)
+const bke::VolumeGridData *BKE_volume_grid_find(const Volume &volume, const StringRef name)
 {
   int num_grids = BKE_volume_num_grids(volume);
   for (int i = 0; i < num_grids; i++) {
-    const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i);
-    if (bke::volume_grid::get_name(*grid) == name) {
-      return grid;
+    const bke::VolumeGridData &grid = *BKE_volume_grid_get(volume, i);
+    if (bke::volume_grid::get_name(grid) == name) {
+      return &grid;
     }
   }
 
   return nullptr;
 }
 
-bke::VolumeGridData *BKE_volume_grid_find_for_write(Volume *volume, const StringRef name)
+bke::VolumeGridData *BKE_volume_grid_find_for_write(Volume &volume, const StringRef name)
 {
   int num_grids = BKE_volume_num_grids(volume);
   for (int i = 0; i < num_grids; i++) {
-    const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i);
-    if (bke::volume_grid::get_name(*grid) == name) {
+    const bke::VolumeGridData &grid = *BKE_volume_grid_get(volume, i);
+    if (bke::volume_grid::get_name(grid) == name) {
       return BKE_volume_grid_get_for_write(volume, i);
     }
   }
@@ -957,28 +957,28 @@ bke::VolumeGridData *BKE_volume_grid_find_for_write(Volume *volume, const String
 
 /* Volume Editing */
 
-Volume *BKE_volume_new_for_eval(const Volume *volume_src)
+Volume &BKE_volume_new_for_eval(const Volume &volume_src)
 {
-  Volume *volume_dst = BKE_id_new_nomain<Volume>(nullptr);
+  Volume &volume_dst = *BKE_id_new_nomain<Volume>(nullptr);
 
-  STRNCPY(volume_dst->id.name, volume_src->id.name);
-  volume_dst->mat = MEM_dupalloc(volume_src->mat);
-  volume_dst->totcol = volume_src->totcol;
-  volume_dst->render = volume_src->render;
-  volume_dst->display = volume_src->display;
+  STRNCPY(volume_dst.id.name, volume_src.id.name);
+  volume_dst.mat = MEM_dupalloc(volume_src.mat);
+  volume_dst.totcol = volume_src.totcol;
+  volume_dst.render = volume_src.render;
+  volume_dst.display = volume_src.display;
 
   return volume_dst;
 }
 
-Volume *BKE_volume_copy_for_eval(const Volume *volume_src)
+Volume *BKE_volume_copy_for_eval(const Volume &volume_src)
 {
   return reinterpret_cast<Volume *>(
-      BKE_id_copy_ex(nullptr, &volume_src->id, nullptr, LIB_ID_COPY_LOCALIZE));
+      BKE_id_copy_ex(nullptr, &volume_src.id, nullptr, LIB_ID_COPY_LOCALIZE));
 }
 
 #ifdef WITH_OPENVDB
 struct CreateGridOp {
-  template<typename GridType> typename openvdb::GridBase::Ptr operator()()
+  template<typename GridType> typename openvdb::GridBase::Ptr operator()() const
   {
     if constexpr (std::is_same_v<GridType, openvdb::points::PointDataGrid>) {
       return {};
@@ -991,17 +991,17 @@ struct CreateGridOp {
 #endif
 
 #ifdef WITH_OPENVDB
-bke::VolumeGridData *BKE_volume_grid_add_vdb(Volume &volume,
+bke::VolumeGridData &BKE_volume_grid_add_vdb(Volume &volume,
                                              const StringRef name,
                                              openvdb::GridBase::Ptr vdb_grid)
 {
   VolumeGridVector &grids = *volume.runtime->grids;
-  BLI_assert(BKE_volume_grid_find(&volume, name) == nullptr);
+  BLI_assert(BKE_volume_grid_find(volume, name) == nullptr);
   BLI_assert(bke::volume_grid::get_type(*vdb_grid) != VOLUME_GRID_UNKNOWN);
 
   vdb_grid->setName(name);
   grids.emplace_back(GVolumeGrid(std::move(vdb_grid)));
-  return &grids.back().get_for_write();
+  return grids.back().get_for_write();
 }
 
 void BKE_volume_metadata_set(Volume &volume, openvdb::MetaMap::Ptr metadata)
@@ -1010,10 +1010,10 @@ void BKE_volume_metadata_set(Volume &volume, openvdb::MetaMap::Ptr metadata)
 }
 #endif
 
-void BKE_volume_grid_remove(Volume *volume, const bke::VolumeGridData *grid)
+void BKE_volume_grid_remove(Volume &volume, const bke::VolumeGridData *grid)
 {
 #ifdef WITH_OPENVDB
-  VolumeGridVector &grids = *volume->runtime->grids;
+  VolumeGridVector &grids = *volume.runtime->grids;
   for (VolumeGridVector::iterator it = grids.begin(); it != grids.end(); it++) {
     if (&it->get() == grid) {
       grids.erase(it);
@@ -1021,17 +1021,17 @@ void BKE_volume_grid_remove(Volume *volume, const bke::VolumeGridData *grid)
     }
   }
 #else
-  UNUSED_VARS(volume, grid);
+  UNUSED_VARS(&volume, grid);
 #endif
 }
 
-void BKE_volume_grid_add(Volume *volume, const bke::VolumeGridData &grid)
+void BKE_volume_grid_add(Volume &volume, const bke::VolumeGridData &grid)
 {
 #ifdef WITH_OPENVDB
-  VolumeGridVector &grids = *volume->runtime->grids;
+  VolumeGridVector &grids = *volume.runtime->grids;
   grids.push_back(GVolumeGrid(&grid));
 #else
-  UNUSED_VARS(volume, grid);
+  UNUSED_VARS(&volume, grid);
 #endif
 }
 
@@ -1059,9 +1059,9 @@ bool BKE_volume_grid_transform_valid(const float4x4 &transform)
 int BKE_volume_simplify_level(const Depsgraph *depsgraph)
 {
   if (DEG_get_mode(depsgraph) != DAG_EVAL_RENDER) {
-    const Scene *scene = DEG_get_input_scene(depsgraph);
-    if (scene->r.mode & R_SIMPLIFY) {
-      const float simplify = scene->r.simplify_volumes;
+    const Scene &scene = *DEG_get_input_scene(depsgraph);
+    if (scene.r.mode & R_SIMPLIFY) {
+      const float simplify = scene.r.simplify_volumes;
       if (simplify == 0.0f) {
         /* log2 is not defined at 0.0f, so just use some high simplify level. */
         return 16;
@@ -1075,9 +1075,9 @@ int BKE_volume_simplify_level(const Depsgraph *depsgraph)
 float BKE_volume_simplify_factor(const Depsgraph *depsgraph)
 {
   if (DEG_get_mode(depsgraph) != DAG_EVAL_RENDER) {
-    const Scene *scene = DEG_get_input_scene(depsgraph);
-    if (scene->r.mode & R_SIMPLIFY) {
-      return scene->r.simplify_volumes;
+    const Scene &scene = *DEG_get_input_scene(depsgraph);
+    if (scene.r.mode & R_SIMPLIFY) {
+      return scene.r.simplify_volumes;
     }
   }
   return 1.0f;
@@ -1169,7 +1169,7 @@ struct CreateGridWithChangedResolutionOp {
   const openvdb::GridBase &grid;
   const float resolution_factor;
 
-  template<typename GridType> typename openvdb::GridBase::Ptr operator()()
+  template<typename GridType> typename openvdb::GridBase::Ptr operator()() const
   {
     return create_grid_with_changed_resolution(static_cast<const GridType &>(grid),
                                                resolution_factor);

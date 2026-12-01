@@ -18,7 +18,7 @@ namespace deg {
 
 class ModifierDataBackup {
  public:
-  explicit ModifierDataBackup(ModifierData *modifier_data);
+  explicit ModifierDataBackup(ModifierData &modifier_data);
 
   ModifierType type;
   void *runtime;

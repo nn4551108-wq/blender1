@@ -66,14 +66,14 @@ struct LocalData {
 
 BLI_NOINLINE static void apply_positions_faces(const Sculpt &sd,
                                                const bke::pbvh::MeshNode &node,
-                                               Object &object,
+                                               const Object &object,
                                                LocalData &tls,
                                                const Span<float> factors,
                                                const Span<float3> new_positions,
                                                const PositionDeformData &position_data)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   const Span<int> verts = node.verts();
 
@@ -97,7 +97,7 @@ BLI_NOINLINE static void do_smooth_brush_mesh(const Depsgraph &depsgraph,
   const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -252,15 +252,15 @@ static void calc_grids(const Depsgraph &depsgraph,
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
                        const float4x4 &mat,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float strength,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.factors.resize(positions.size());
@@ -307,7 +307,7 @@ void do_smooth_brush(const Depsgraph &depsgraph,
                      const float brush_strength)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
   const float4x4 mat = cube_tip_init(object, brush);

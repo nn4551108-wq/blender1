@@ -33,14 +33,14 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
   layout.prop(ptr, "rotation_space", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
   const char *name = nullptr;
-  switch (RotationSpace(node->custom1)) {
+  switch (RotationSpace(node.custom1)) {
     case RotationSpace::Global:
       name = "rotate_rotation_global";
       break;
@@ -50,7 +50,7 @@ static int node_gpu_material(GPUMaterial *mat,
   }
 
   if (name != nullptr) {
-    return GPU_stack_link(mat, node, name, in, out);
+    return GPU_stack_link(mat, &node, name, in, out);
   }
   return 0;
 }
@@ -100,7 +100,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeRotateRotation"_ustr, FN_NODE_ROTATE_ROTATION);
+  fn_cmp_node_type_base(ntype, "FunctionNodeRotateRotation"_ustr, FN_NODE_ROTATE_ROTATION);
   ntype.ui_name = "Rotate Rotation";
   ntype.ui_description = "Apply a secondary rotation to a given rotation value";
   ntype.enum_name_legacy = "ROTATE_ROTATION";

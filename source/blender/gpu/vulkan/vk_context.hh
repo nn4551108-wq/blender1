@@ -114,7 +114,7 @@ class VKContext : public Context, NonCopyable {
   void debug_group_end() override;
   bool debug_capture_begin(const char *title) override;
   void debug_capture_end() override;
-  void *debug_capture_scope_create(const char *name) override;
+  void *debug_capture_scope_create(const char *name) const override;
   bool debug_capture_scope_begin(void *scope) override;
   void debug_capture_scope_end(void *scope) override;
 
@@ -165,7 +165,7 @@ class VKContext : public Context, NonCopyable {
   void specialization_constants_set(const shader::SpecializationConstants *constants_state);
 
   std::unique_ptr<VKStreamingBuffer> &get_or_create_streaming_buffer(
-      VKBuffer &buffer, VkDeviceSize min_offset_alignment);
+      const VKBuffer &buffer, VkDeviceSize min_offset_alignment);
 
  private:
   void swap_buffer_draw_handler(const GHOST_VulkanSwapChainData &data, bool wait_for_submission);

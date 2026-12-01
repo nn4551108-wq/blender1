@@ -38,17 +38,17 @@ struct RNG {
   MEM_CXX_CLASS_ALLOC_FUNCS("RNG")
 };
 
-RNG *BLI_rng_new(uint seed)
+RNG &BLI_rng_new(uint seed)
 {
-  RNG *rng = new RNG();
-  rng->rng.seed(seed);
+  RNG &rng = *new RNG();
+  rng.rng.seed(seed);
   return rng;
 }
 
-RNG *BLI_rng_new_srandom(uint seed)
+RNG &BLI_rng_new_srandom(uint seed)
 {
-  RNG *rng = new RNG();
-  rng->rng.seed_random(seed);
+  RNG &rng = *new RNG();
+  rng.rng.seed_random(seed);
   return rng;
 }
 
@@ -177,35 +177,35 @@ struct RNG_THREAD_ARRAY {
   std::array<RNG, BLENDER_MAX_THREADS> rng_tab;
 };
 
-RNG_THREAD_ARRAY *BLI_rng_threaded_new()
+RNG_THREAD_ARRAY &BLI_rng_threaded_new()
 {
   uint i;
-  RNG_THREAD_ARRAY *rngarr = MEM_new<RNG_THREAD_ARRAY>("random_array");
+  RNG_THREAD_ARRAY &rngarr = *MEM_new<RNG_THREAD_ARRAY>("random_array");
 
   for (i = 0; i < BLENDER_MAX_THREADS; i++) {
-    BLI_rng_srandom(&rngarr->rng_tab[i], uint(clock()));
+    BLI_rng_srandom(&rngarr.rng_tab[i], uint(clock()));
   }
 
   return rngarr;
 }
 
-void BLI_rng_threaded_free(RNG_THREAD_ARRAY *rngarr)
+void BLI_rng_threaded_free(const RNG_THREAD_ARRAY *rngarr)
 {
   MEM_delete(rngarr);
 }
 
-int BLI_rng_thread_rand(RNG_THREAD_ARRAY *rngarr, int thread)
+int BLI_rng_thread_rand(RNG_THREAD_ARRAY &rngarr, int thread)
 {
-  return BLI_rng_get_int(&rngarr->rng_tab[size_t(thread)]);
+  return BLI_rng_get_int(&rngarr.rng_tab[size_t(thread)]);
 }
 
 /* ********* Low-discrepancy sequences ************** */
 
 /* incremental halton sequence generator, from:
  * "Instant Radiosity", Keller A. */
-BLI_INLINE double halton_ex(double invprimes, double *offset)
+BLI_INLINE double halton_ex(double invprimes, double &offset)
 {
-  double e = fabs((1.0 - *offset) - 1e-10);
+  double e = fabs((1.0 - offset) - 1e-10);
 
   if (invprimes >= e) {
     double lasth;
@@ -216,23 +216,23 @@ BLI_INLINE double halton_ex(double invprimes, double *offset)
       h *= invprimes;
     } while (h >= e);
 
-    *offset += ((lasth + h) - 1.0);
+    offset += ((lasth + h) - 1.0);
   }
   else {
-    *offset += invprimes;
+    offset += invprimes;
   }
 
-  return *offset;
+  return offset;
 }
 
-void BLI_halton_1d(uint prime, double offset, int n, double *r)
+void BLI_halton_1d(uint prime, double offset, int n, double &r)
 {
   const double invprime = 1.0 / double(prime);
 
-  *r = 0.0;
+  r = 0.0;
 
   for (int s = 0; s < n; s++) {
-    *r = halton_ex(invprime, &offset);
+    r = halton_ex(invprime, offset);
   }
 }
 
@@ -244,7 +244,7 @@ void BLI_halton_2d(const uint prime[2], double offset[2], int n, double *r)
 
   for (int s = 0; s < n; s++) {
     for (int i = 0; i < 2; i++) {
-      r[i] = halton_ex(invprimes[i], &offset[i]);
+      r[i] = halton_ex(invprimes[i], offset[i]);
     }
   }
 }
@@ -258,7 +258,7 @@ void BLI_halton_3d(const uint prime[3], double offset[3], int n, double *r)
 
   for (int s = 0; s < n; s++) {
     for (int i = 0; i < 3; i++) {
-      r[i] = halton_ex(invprimes[i], &offset[i]);
+      r[i] = halton_ex(invprimes[i], offset[i]);
     }
   }
 }
@@ -280,9 +280,9 @@ BLI_INLINE double radical_inverse(uint n)
   return u;
 }
 
-void BLI_hammersley_1d(uint n, double *r)
+void BLI_hammersley_1d(uint n, double &r)
 {
-  *r = radical_inverse(n);
+  r = radical_inverse(n);
 }
 
 RandomNumberGenerator RandomNumberGenerator::from_random_seed()

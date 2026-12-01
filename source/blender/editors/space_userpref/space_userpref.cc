@@ -75,7 +75,7 @@ static SpaceLink *userpref_create(const ScrArea *area, const Scene * /*scene*/)
   spref->spacetype = SPACE_USERPREF;
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&spref->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
@@ -83,7 +83,7 @@ static SpaceLink *userpref_create(const ScrArea *area, const Scene * /*scene*/)
   region->alignment = RGN_ALIGN_BOTTOM;
 
   /* navigation region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&spref->regionbase, region);
   region->regiontype = RGN_TYPE_UI;
@@ -96,7 +96,7 @@ static SpaceLink *userpref_create(const ScrArea *area, const Scene * /*scene*/)
   }
 
   /* execution region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&spref->regionbase, region);
   region->regiontype = RGN_TYPE_EXECUTE;
@@ -104,7 +104,7 @@ static SpaceLink *userpref_create(const ScrArea *area, const Scene * /*scene*/)
   region->flag |= RGN_FLAG_DYNAMIC_SIZE | RGN_FLAG_NO_USER_RESIZE;
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&spref->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -115,35 +115,35 @@ static SpaceLink *userpref_create(const ScrArea *area, const Scene * /*scene*/)
 /* Doesn't free the space-link itself. */
 static void userpref_free(SpaceLink *sl)
 {
-  SpaceUserPref *spref = (SpaceUserPref *)sl;
-  MEM_delete(spref->runtime);
+  const SpaceUserPref &spref = *(SpaceUserPref *)sl;
+  MEM_delete(spref.runtime);
 }
 
 /* spacetype; init callback */
-static void userpref_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void userpref_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *userpref_duplicate(SpaceLink *sl)
+static SpaceLink *userpref_duplicate(SpaceLink &sl)
 {
-  SpaceUserPref *sprefn_old = (SpaceUserPref *)sl;
-  SpaceUserPref *sprefn = static_cast<SpaceUserPref *>(MEM_dupalloc(sprefn_old));
+  const SpaceUserPref *sprefn_old = (SpaceUserPref *)&sl;
+  SpaceUserPref &sprefn = *static_cast<SpaceUserPref *>(MEM_dupalloc(sprefn_old));
 
-  sprefn->runtime = MEM_new<SpaceUserPref_Runtime>(__func__);
+  sprefn.runtime = MEM_new<SpaceUserPref_Runtime>(__func__);
 
-  return reinterpret_cast<SpaceLink *>(sprefn);
+  return reinterpret_cast<SpaceLink *>(&sprefn);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void userpref_main_region_init(wmWindowManager *wm, ARegion *region)
+static void userpref_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   /* do not use here, the properties changed in user-preferences do a system-wide refresh,
    * then scroller jumps back */
   // region->v2d.flag &= ~V2D_IS_INIT;
 
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
 
   wmKeyMap *keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Preferences", SPACE_USERPREF, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Preferences", SPACE_USERPREF, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 
   ED_region_panels_init(wm, region);
 }
@@ -154,32 +154,32 @@ static void userpref_main_region_init(wmWindowManager *wm, ARegion *region)
 /** \name Userpref Search Access API
  * \{ */
 
-const char *ED_userpref_search_string_get(SpaceUserPref *spref)
+const char *ED_userpref_search_string_get(const SpaceUserPref &spref)
 {
-  return spref->runtime->search_string.c_str();
+  return spref.runtime->search_string.c_str();
 }
 
-int ED_userpref_search_string_length(SpaceUserPref *spref)
+int ED_userpref_search_string_length(const SpaceUserPref &spref)
 {
-  return spref->runtime->search_string.size();
+  return spref.runtime->search_string.size();
 }
 
-void ED_userpref_search_string_set(SpaceUserPref *spref, const char *value)
+void ED_userpref_search_string_set(SpaceUserPref &spref, const char *value)
 {
-  spref->runtime->search_string = value ? value : "";
+  spref.runtime->search_string = value ? value : "";
 }
 
-bool ED_userpref_tab_has_search_result(SpaceUserPref *spref, const int index)
+bool ED_userpref_tab_has_search_result(const SpaceUserPref &spref, const int index)
 {
-  return spref->runtime->tab_search_results[index];
+  return spref.runtime->tab_search_results[index];
 }
 
 /** \} */
 
-Vector<int> ED_userpref_tabs_list(SpaceUserPref * /*prefs*/)
+Vector<int> ED_userpref_tabs_list(const SpaceUserPref * /*prefs*/)
 {
   bool free = false;
-  const EnumPropertyItem *item = BKE_preferences_active_section_itemf(&U, &free);
+  const EnumPropertyItem *item = BKE_preferences_active_section_itemf(U, free);
 
   Vector<int> result;
   for (const EnumPropertyItem *it = item; it->identifier != nullptr; it++) {
@@ -196,7 +196,7 @@ Vector<int> ED_userpref_tabs_list(SpaceUserPref * /*prefs*/)
   return result;
 }
 
-bUserAssetLibrary *ED_userpref_asset_library_new(const bContext *C,
+bUserAssetLibrary &ED_userpref_asset_library_new(const bContext &C,
                                                  const char *name,
                                                  const char *dirpath,
                                                  bUserAssetLibraryAddType library_type,
@@ -224,11 +224,11 @@ bUserAssetLibrary *ED_userpref_asset_library_new(const bContext *C,
       }
 
       if (is_project_defined) {
-        new_library = BKE_preferences_project_asset_library_add(
+        new_library = &BKE_preferences_project_asset_library_add(
             &U, final_name, final_dirpath, uuid);
       }
       else {
-        new_library = BKE_preferences_asset_library_add(&U, final_name, final_dirpath);
+        new_library = &BKE_preferences_asset_library_add(&U, final_name, final_dirpath);
       }
       break;
     }
@@ -241,11 +241,11 @@ bUserAssetLibrary *ED_userpref_asset_library_new(const bContext *C,
       }
 
       if (is_project_defined) {
-        new_library = BKE_preferences_project_remote_asset_library_add(
+        new_library = &BKE_preferences_project_remote_asset_library_add(
             &U, final_name, dirpath, auth_token.value_or(nullptr));
       }
       else {
-        new_library = BKE_preferences_remote_asset_library_add(
+        new_library = &BKE_preferences_remote_asset_library_add(
             &U, final_name, dirpath, auth_token.value_or(nullptr));
       }
       break;
@@ -281,13 +281,13 @@ bUserAssetLibrary *ED_userpref_asset_library_new(const bContext *C,
   WM_main_add_notifier(NC_WINDOW | ND_SPACE_ASSET_PARAMS, nullptr);
   ed::asset::list::clear_all_library(C);
 
-  return new_library;
+  return *new_library;
 }
 
-void ED_userpref_asset_library_remove(bContext *C, bUserAssetLibrary *asset_library)
+void ED_userpref_asset_library_remove(const bContext &C, bUserAssetLibrary &asset_library)
 {
   const bool use_remote_libraries = USER_EXPERIMENTAL_TEST(&U, use_remote_asset_libraries);
-  const bool is_remote_library = asset_library->flag & ASSET_LIBRARY_USE_REMOTE_URL;
+  const bool is_remote_library = asset_library.flag & ASSET_LIBRARY_USE_REMOTE_URL;
 
   if (is_remote_library && !use_remote_libraries) {
     /* This is a corner case, where the active library is a remote one, but remote libraries are
@@ -297,7 +297,7 @@ void ED_userpref_asset_library_remove(bContext *C, bUserAssetLibrary *asset_libr
      * code below activate a non-remote (and so visible) library. */
   }
   else {
-    BKE_preferences_asset_library_remove(&U, asset_library);
+    BKE_preferences_asset_library_remove(&U, &asset_library);
   }
 
   /* Update active library index to be in range. */
@@ -313,7 +313,7 @@ void ED_userpref_asset_library_remove(bContext *C, bUserAssetLibrary *asset_libr
 /** \name "Off Screen" Layout Generation for Userpref Search
  * \{ */
 
-static bool property_search_for_context(const bContext *C, ARegion *region, short section)
+static bool property_search_for_context(const bContext &C, ARegion &region, short section)
 {
   char lower[64] = {0};
   const char *name = nullptr;
@@ -321,11 +321,10 @@ static bool property_search_for_context(const bContext *C, ARegion *region, shor
   STRNCPY_UTF8(lower, name);
   BLI_str_tolower_ascii(lower, sizeof(lower));
   const char *contexts[2] = {lower, nullptr};
-  return ED_region_property_search(
-      C, region, &region->runtime->type->paneltypes, contexts, nullptr);
+  return ED_region_property_search(C, region, region.runtime->type->paneltypes, contexts, nullptr);
 }
 
-static void userpref_search_move_to_next_tab_with_results(SpaceUserPref *sbuts,
+static void userpref_search_move_to_next_tab_with_results(const SpaceUserPref &sbuts,
                                                           const Span<int> context_tabs_array)
 {
   int current_tab_index = 0;
@@ -337,37 +336,37 @@ static void userpref_search_move_to_next_tab_with_results(SpaceUserPref *sbuts,
   }
   /* Try the tabs after the current tab. */
   for (int i = current_tab_index + 1; i < context_tabs_array.size(); i++) {
-    if (sbuts->runtime->tab_search_results[i]) {
+    if (sbuts.runtime->tab_search_results[i]) {
       U.space_data.section_active = eUserPref_Section(context_tabs_array[i]);
       return;
     }
   }
   /* Try the tabs before the current tab. */
   for (int i = 0; i < current_tab_index; i++) {
-    if (sbuts->runtime->tab_search_results[i]) {
+    if (sbuts.runtime->tab_search_results[i]) {
       U.space_data.section_active = eUserPref_Section(context_tabs_array[i]);
       return;
     }
   }
 }
 
-static void userpref_search_all_tabs(const bContext *C,
-                                     SpaceUserPref *sprefs,
-                                     ARegion *region_original,
+static void userpref_search_all_tabs(const bContext &C,
+                                     SpaceUserPref &sprefs,
+                                     ARegion &region_original,
                                      const Span<int> context_tabs_array)
 {
   /* Use local copies of the area and duplicate the region as a mainly-paranoid protection
    * against changing any of the space / region data while running the search. */
-  ScrArea *area_original = CTX_wm_area(C);
-  ScrArea area_copy = dna::shallow_copy(*area_original);
-  ARegion *region_copy = BKE_area_region_copy(area_copy.type, region_original);
+  ScrArea &area_original = *CTX_wm_area(C);
+  ScrArea area_copy = dna::shallow_copy(area_original);
+  ARegion &region_copy = BKE_area_region_copy(area_copy.type, region_original);
   /* Set the region visible field. Otherwise some layout code thinks we're drawing in a popup.
    * This likely isn't necessary, but it's nice to emulate a "real" region where possible. */
-  region_copy->runtime->visible = true;
-  CTX_wm_area_set(const_cast<bContext *>(C), &area_copy);
-  CTX_wm_region_set(const_cast<bContext *>(C), region_copy);
-  SpaceUserPref sprefs_copy = dna::shallow_copy(*sprefs);
-  sprefs_copy.runtime = MEM_new<SpaceUserPref_Runtime>(__func__, *sprefs->runtime);
+  region_copy.runtime->visible = true;
+  CTX_wm_area_set(*const_cast<bContext *>(&C), &area_copy);
+  CTX_wm_region_set(*const_cast<bContext *>(&C), &region_copy);
+  SpaceUserPref sprefs_copy = dna::shallow_copy(sprefs);
+  sprefs_copy.runtime = MEM_new<SpaceUserPref_Runtime>(__func__, *sprefs.runtime);
   sprefs_copy.runtime->tab_search_results.fill(false);
   area_copy.spacedata.clear_no_delete();
   BLI_addtail(&area_copy.spacedata, &sprefs_copy);
@@ -386,30 +385,30 @@ static void userpref_search_all_tabs(const bContext *C,
     }
     /* Actually do the search and store the result in the bitmap. */
     const bool found = property_search_for_context(C, region_copy, context_tabs_array[i]);
-    sprefs->runtime->tab_search_results[i] = found;
-    ui::blocklist_free(C, region_copy);
+    sprefs.runtime->tab_search_results[i] = found;
+    ui::blocklist_free(&C, region_copy);
   }
   BKE_area_region_free(area_copy.type, region_copy);
-  MEM_delete(region_copy);
+  MEM_delete(&region_copy);
   userpref_free(reinterpret_cast<SpaceLink *>(&sprefs_copy));
-  CTX_wm_area_set(const_cast<bContext *>(C), area_original);
-  CTX_wm_region_set(const_cast<bContext *>(C), region_original);
+  CTX_wm_area_set(*const_cast<bContext *>(&C), &area_original);
+  CTX_wm_region_set(*const_cast<bContext *>(&C), &region_original);
 }
 
 /**
  * Handle userpref search for the layout pass, including finding which tabs have
  * search results and switching if the current tab doesn't have a result.
  */
-static void userpref_main_region_property_search(const bContext *C,
-                                                 SpaceUserPref *sprefs,
-                                                 ARegion *region)
+static void userpref_main_region_property_search(const bContext &C,
+                                                 SpaceUserPref &sprefs,
+                                                 ARegion &region)
 {
-  Vector<int> tabs = ED_userpref_tabs_list(sprefs);
+  Vector<int> tabs = ED_userpref_tabs_list(&sprefs);
   userpref_search_all_tabs(C, sprefs, region, tabs);
   /* Check whether the current tab has a search match. */
   bool current_tab_has_search_match = false;
-  for (Panel &panel : region->panels) {
-    if (ui::panel_is_active(&panel) && ui::panel_matches_search_filter(&panel)) {
+  for (const Panel &panel : region.panels) {
+    if (ui::panel_is_active(panel) && ui::panel_matches_search_filter(panel)) {
       current_tab_has_search_match = true;
     }
   }
@@ -422,10 +421,10 @@ static void userpref_main_region_property_search(const bContext *C,
   }
   BLI_assert(current_tab_index != -1);
   /* Update the tab search match flag for the current tab. */
-  sprefs->runtime->tab_search_results[current_tab_index] = current_tab_has_search_match;
+  sprefs.runtime->tab_search_results[current_tab_index] = current_tab_has_search_match;
   /* Move to the next tab with a result */
   if (!current_tab_has_search_match) {
-    if (region->flag & RGN_FLAG_SEARCH_FILTER_UPDATE) {
+    if (region.flag & RGN_FLAG_SEARCH_FILTER_UPDATE) {
       userpref_search_move_to_next_tab_with_results(sprefs, tabs);
     }
   }
@@ -437,7 +436,7 @@ static void userpref_main_region_layout(const bContext *C, ARegion *region)
 {
   char id_lower[64];
   const char *contexts[2] = {id_lower, nullptr};
-  SpaceUserPref *spref = CTX_wm_space_userpref(C);
+  SpaceUserPref *spref = CTX_wm_space_userpref(*C);
 
   region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
 
@@ -455,27 +454,27 @@ static void userpref_main_region_layout(const bContext *C, ARegion *region)
     BLI_str_tolower_ascii(id_lower, id_lower_len);
   }
 
-  ED_region_panels_layout_ex(C,
-                             region,
-                             &region->runtime->type->paneltypes,
+  ED_region_panels_layout_ex(*C,
+                             *region,
+                             region->runtime->type->paneltypes,
                              wm::OpCallContext::InvokeRegionWin,
                              contexts,
                              nullptr);
 
   if (region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE) {
-    userpref_main_region_property_search(C, spref, region);
+    userpref_main_region_property_search(*C, *spref, *region);
   }
 }
 
 static void userpref_operatortypes() {}
 
-static void userpref_keymap(wmKeyConfig *keyconf)
+static void userpref_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Preferences", SPACE_USERPREF, RGN_TYPE_WINDOW);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void userpref_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void userpref_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -486,14 +485,14 @@ static void userpref_header_region_draw(const bContext *C, ARegion *region)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void userpref_navigation_region_init(wmWindowManager *wm, ARegion *region)
+static void userpref_navigation_region_init(wmWindowManager *wm, ARegion &region)
 {
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
-  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.flag |= RGN_FLAG_INDICATE_OVERFLOW;
 
   wmKeyMap *keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Preferences_nav", SPACE_USERPREF, RGN_TYPE_UI);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Preferences_nav", SPACE_USERPREF, RGN_TYPE_UI);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 
   ED_region_panels_init(wm, region);
 }
@@ -503,37 +502,37 @@ static void userpref_navigation_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static bool userpref_execute_region_poll(const RegionPollParams *params)
+static bool userpref_execute_region_poll(const RegionPollParams &params)
 {
-  const ARegion *region_header = BKE_area_find_region_type(params->area, RGN_TYPE_HEADER);
-  return !region_header->runtime->visible;
+  const ARegion &region_header = *BKE_area_find_region_type(params.area, RGN_TYPE_HEADER);
+  return !region_header.runtime->visible;
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void userpref_execute_region_init(wmWindowManager *wm, ARegion *region)
+static void userpref_execute_region_init(wmWindowManager *wm, ARegion &region)
 {
   ED_region_panels_init(wm, region);
-  region->v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
+  region.v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
 }
 
-static void userpref_main_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void userpref_main_region_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void userpref_header_listener(const wmRegionListenerParams * /*params*/) {}
+static void userpref_header_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void userpref_navigation_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void userpref_navigation_region_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void userpref_execute_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void userpref_execute_region_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void userpref_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
+static void userpref_blend_read_data(BlendDataReader & /*reader*/, SpaceLink &sl)
 {
-  SpaceUserPref *spref = reinterpret_cast<SpaceUserPref *>(sl);
-  spref->runtime = MEM_new<SpaceUserPref_Runtime>(__func__);
+  SpaceUserPref &spref = reinterpret_cast<SpaceUserPref &>(sl);
+  spref.runtime = MEM_new<SpaceUserPref_Runtime>(__func__);
 }
 
-static void userpref_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void userpref_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
   screen_writer.writer->write_struct_cast<SpaceUserPref>(
-      sl, [](BlendStructWriter<SpaceUserPref> &struct_writer) {
+      &sl, [](BlendStructWriter<SpaceUserPref> &struct_writer) {
         struct_writer.shallow_data.runtime = nullptr;
       });
 }

@@ -308,7 +308,7 @@ class EqualToChainingTimeStampUP1D : public UnaryPredicate1D {
   /** The () operator. */
   int operator()(Interface1D &inter)
   {
-    ViewEdge *edge = dynamic_cast<ViewEdge *>(&inter);
+    const ViewEdge *edge = dynamic_cast<ViewEdge *>(&inter);
     if (!edge) {
       result = false;
       return 0;

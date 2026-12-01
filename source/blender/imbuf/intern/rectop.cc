@@ -441,66 +441,66 @@ void IMB_copy_rect(uchar *dst,
 }
 
 void IMB_copy_rect(ImBuf *dst,
-                   const ImBuf *src,
+                   const ImBuf &src,
                    const int2 &src_rect_pos,
                    const int2 &dst_rect_pos,
                    const int2 &rect_size)
 {
-  if (src->byte_data() && dst->byte_data()) {
+  if (src.byte_data() && dst->byte_data()) {
     IMB_copy_rect(dst->byte_data_for_write(),
                   int2(dst->x, dst->y),
-                  src->byte_data(),
-                  int2(src->x, src->y),
+                  src.byte_data(),
+                  int2(src.x, src.y),
                   src_rect_pos,
                   dst_rect_pos,
                   rect_size);
   }
-  if (src->float_data() && dst->float_data()) {
+  if (src.float_data() && dst->float_data()) {
     IMB_copy_rect(dst->float_data_for_write(),
                   int2(dst->x, dst->y),
-                  src->float_data(),
-                  int2(src->x, src->y),
-                  src->channels,
+                  src.float_data(),
+                  int2(src.x, src.y),
+                  src.channels,
                   src_rect_pos,
                   dst_rect_pos,
                   rect_size);
   }
 }
 
-void IMB_crop(ImBuf *ibuf, const int2 &rect_pos, const int2 &rect_size)
+void IMB_crop(ImBuf &ibuf, const int2 &rect_pos, const int2 &rect_size)
 {
-  const int2 src_size(ibuf->x, ibuf->y);
+  const int2 src_size(ibuf.x, ibuf.y);
   if (src_size == rect_size) {
     return;
   }
 
-  if (const uchar *byte_data = ibuf->byte_data()) {
-    ibuf->assign_byte_data(create_cropped_buffer(byte_data, src_size, rect_pos, rect_size));
+  if (const uchar *byte_data = ibuf.byte_data()) {
+    ibuf.assign_byte_data(create_cropped_buffer(byte_data, src_size, rect_pos, rect_size));
   }
-  if (const float *float_data = ibuf->float_data()) {
-    ibuf->assign_float_data(
-        create_cropped_buffer(float_data, src_size, ibuf->channels, rect_pos, rect_size));
+  if (const float *float_data = ibuf.float_data()) {
+    ibuf.assign_float_data(
+        create_cropped_buffer(float_data, src_size, ibuf.channels, rect_pos, rect_size));
   }
 
-  ibuf->x = rect_size.x;
-  ibuf->y = rect_size.y;
+  ibuf.x = rect_size.x;
+  ibuf.y = rect_size.y;
 }
 
-void IMB_rect_size_set(ImBuf *ibuf, const uint size[2])
+void IMB_rect_size_set(ImBuf &ibuf, const uint size[2])
 {
   BLI_assert(size[0] > 0 && size[1] > 0);
-  if ((size[0] == ibuf->x) && (size[1] == ibuf->y)) {
+  if ((size[0] == ibuf.x) && (size[1] == ibuf.y)) {
     return;
   }
 
-  ibuf->x = size[0];
-  ibuf->y = size[1];
+  ibuf.x = size[0];
+  ibuf.y = size[1];
 
-  if (ibuf->float_data()) {
-    IMB_alloc_float_pixels(ibuf, ibuf->channels, false);
+  if (ibuf.float_data()) {
+    IMB_alloc_float_pixels(&ibuf, ibuf.channels, false);
   }
-  if (ibuf->byte_data()) {
-    IMB_alloc_byte_pixels(ibuf, false);
+  if (ibuf.byte_data()) {
+    IMB_alloc_byte_pixels(&ibuf, false);
   }
 }
 
@@ -508,14 +508,14 @@ void IMB_rect_size_set(ImBuf *ibuf, const uint size[2])
 
 /* clipping */
 
-void IMB_rectclip(ImBuf *dbuf,
+void IMB_rectclip(const ImBuf *dbuf,
                   const ImBuf *sbuf,
-                  int *destx,
-                  int *desty,
-                  int *srcx,
-                  int *srcy,
-                  int *width,
-                  int *height)
+                  int &destx,
+                  int &desty,
+                  int &srcx,
+                  int &srcy,
+                  int &width,
+                  int &height)
 {
   int tmp;
 
@@ -523,56 +523,56 @@ void IMB_rectclip(ImBuf *dbuf,
     return;
   }
 
-  if (*destx < 0) {
-    *srcx -= *destx;
-    *width += *destx;
-    *destx = 0;
+  if (destx < 0) {
+    srcx -= destx;
+    width += destx;
+    destx = 0;
   }
-  if (*srcx < 0) {
-    *destx -= *srcx;
-    *width += *srcx;
-    *srcx = 0;
+  if (srcx < 0) {
+    destx -= srcx;
+    width += srcx;
+    srcx = 0;
   }
-  if (*desty < 0) {
-    *srcy -= *desty;
-    *height += *desty;
-    *desty = 0;
+  if (desty < 0) {
+    srcy -= desty;
+    height += desty;
+    desty = 0;
   }
-  if (*srcy < 0) {
-    *desty -= *srcy;
-    *height += *srcy;
-    *srcy = 0;
+  if (srcy < 0) {
+    desty -= srcy;
+    height += srcy;
+    srcy = 0;
   }
 
-  tmp = dbuf->x - *destx;
-  *width = std::min(*width, tmp);
-  tmp = dbuf->y - *desty;
-  *height = std::min(*height, tmp);
+  tmp = dbuf->x - destx;
+  width = std::min(width, tmp);
+  tmp = dbuf->y - desty;
+  height = std::min(height, tmp);
 
   if (sbuf) {
-    tmp = sbuf->x - *srcx;
-    *width = std::min(*width, tmp);
-    tmp = sbuf->y - *srcy;
-    *height = std::min(*height, tmp);
+    tmp = sbuf->x - srcx;
+    width = std::min(width, tmp);
+    tmp = sbuf->y - srcy;
+    height = std::min(height, tmp);
   }
 
-  if ((*height <= 0) || (*width <= 0)) {
-    *width = 0;
-    *height = 0;
+  if ((height <= 0) || (width <= 0)) {
+    width = 0;
+    height = 0;
   }
 }
 
-static void imb_rectclip3(ImBuf *dbuf,
+static void imb_rectclip3(const ImBuf *dbuf,
                           const ImBuf *obuf,
                           const ImBuf *sbuf,
-                          int *destx,
-                          int *desty,
-                          int *origx,
-                          int *origy,
-                          int *srcx,
-                          int *srcy,
-                          int *width,
-                          int *height)
+                          int &destx,
+                          int &desty,
+                          int &origx,
+                          int &origy,
+                          int &srcx,
+                          int &srcy,
+                          int &width,
+                          int &height)
 {
   int tmp;
 
@@ -580,73 +580,73 @@ static void imb_rectclip3(ImBuf *dbuf,
     return;
   }
 
-  if (*destx < 0) {
-    *srcx -= *destx;
-    *origx -= *destx;
-    *width += *destx;
-    *destx = 0;
+  if (destx < 0) {
+    srcx -= destx;
+    origx -= destx;
+    width += destx;
+    destx = 0;
   }
-  if (*origx < 0) {
-    *destx -= *origx;
-    *srcx -= *origx;
-    *width += *origx;
-    *origx = 0;
+  if (origx < 0) {
+    destx -= origx;
+    srcx -= origx;
+    width += origx;
+    origx = 0;
   }
-  if (*srcx < 0) {
-    *destx -= *srcx;
-    *origx -= *srcx;
-    *width += *srcx;
-    *srcx = 0;
-  }
-
-  if (*desty < 0) {
-    *srcy -= *desty;
-    *origy -= *desty;
-    *height += *desty;
-    *desty = 0;
-  }
-  if (*origy < 0) {
-    *desty -= *origy;
-    *srcy -= *origy;
-    *height += *origy;
-    *origy = 0;
-  }
-  if (*srcy < 0) {
-    *desty -= *srcy;
-    *origy -= *srcy;
-    *height += *srcy;
-    *srcy = 0;
+  if (srcx < 0) {
+    destx -= srcx;
+    origx -= srcx;
+    width += srcx;
+    srcx = 0;
   }
 
-  tmp = dbuf->x - *destx;
-  *width = std::min(*width, tmp);
-  tmp = dbuf->y - *desty;
-  *height = std::min(*height, tmp);
+  if (desty < 0) {
+    srcy -= desty;
+    origy -= desty;
+    height += desty;
+    desty = 0;
+  }
+  if (origy < 0) {
+    desty -= origy;
+    srcy -= origy;
+    height += origy;
+    origy = 0;
+  }
+  if (srcy < 0) {
+    desty -= srcy;
+    origy -= srcy;
+    height += srcy;
+    srcy = 0;
+  }
+
+  tmp = dbuf->x - destx;
+  width = std::min(width, tmp);
+  tmp = dbuf->y - desty;
+  height = std::min(height, tmp);
 
   if (obuf) {
-    tmp = obuf->x - *origx;
-    *width = std::min(*width, tmp);
-    tmp = obuf->y - *origy;
-    *height = std::min(*height, tmp);
+    tmp = obuf->x - origx;
+    width = std::min(width, tmp);
+    tmp = obuf->y - origy;
+    height = std::min(height, tmp);
   }
 
   if (sbuf) {
-    tmp = sbuf->x - *srcx;
-    *width = std::min(*width, tmp);
-    tmp = sbuf->y - *srcy;
-    *height = std::min(*height, tmp);
+    tmp = sbuf->x - srcx;
+    width = std::min(width, tmp);
+    tmp = sbuf->y - srcy;
+    height = std::min(height, tmp);
   }
 
-  if ((*height <= 0) || (*width <= 0)) {
-    *width = 0;
-    *height = 0;
+  if ((height <= 0) || (width <= 0)) {
+    width = 0;
+    height = 0;
   }
 }
 
 using IMB_blend_func = void (*)(uchar *dst, const uchar *src1, const uchar *src2);
 using IMB_blend_func_float = void (*)(float *dst, const float *src1, const float *src2);
 
-void IMB_rectblend(ImBuf *dbuf,
+void IMB_rectblend(const ImBuf *dbuf,
                    uint8_t *dbuf_byte_data,
                    float *dbuf_float_data,
                    const ImBuf *obuf,
@@ -689,7 +689,7 @@ void IMB_rectblend(ImBuf *dbuf,
     return;
   }
 
-  imb_rectclip3(dbuf, obuf, sbuf, &destx, &desty, &origx, &origy, &srcx, &srcy, &width, &height);
+  imb_rectclip3(dbuf, obuf, sbuf, destx, desty, origx, origy, srcx, srcy, width, height);
 
   if (width == 0 || height == 0) {
     return;
@@ -1162,12 +1162,12 @@ void IMB_rectblend_threaded(ImBuf *dbuf,
   });
 }
 
-void IMB_rectfill(ImBuf *drect, const float col[4])
+void IMB_rectfill(ImBuf &drect, const float col[4])
 {
   size_t num;
 
-  if (drect->byte_data()) {
-    uint *rrect = reinterpret_cast<uint *>(drect->byte_data_for_write());
+  if (drect.byte_data()) {
+    uint *rrect = reinterpret_cast<uint *>(drect.byte_data_for_write());
 
     char ccol[4];
     unit_float_to_uchar_clamp_v4(ccol, col);
@@ -1178,8 +1178,8 @@ void IMB_rectfill(ImBuf *drect, const float col[4])
     }
   }
 
-  if (drect->float_data()) {
-    float *rrectf = drect->float_data_for_write();
+  if (drect.float_data()) {
+    float *rrectf = drect.float_data_for_write();
 
     num = IMB_get_pixel_count(drect);
     for (; num > 0; num--) {
@@ -1306,18 +1306,18 @@ void IMB_rectfill_area(
   }
 }
 
-void IMB_rectfill_alpha(ImBuf *ibuf, const float value)
+void IMB_rectfill_alpha(ImBuf &ibuf, const float value)
 {
   size_t i;
 
-  if (ibuf->float_data() && (ibuf->channels == 4)) {
-    float *fbuf = ibuf->float_data_for_write() + 3;
+  if (ibuf.float_data() && (ibuf.channels == 4)) {
+    float *fbuf = ibuf.float_data_for_write() + 3;
     for (i = IMB_get_pixel_count(ibuf); i > 0; i--, fbuf += 4) {
       *fbuf = value;
     }
   }
 
-  if (uchar *byte_data = ibuf->byte_data_for_write()) {
+  if (uchar *byte_data = ibuf.byte_data_for_write()) {
     const uchar cvalue = value * 255;
     uchar *cbuf = byte_data + 3;
     for (i = IMB_get_pixel_count(ibuf); i > 0; i--, cbuf += 4) {

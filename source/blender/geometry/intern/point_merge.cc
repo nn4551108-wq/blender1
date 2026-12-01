@@ -22,7 +22,7 @@
 
 namespace blender::geometry {
 
-PointCloud *merge_points(const PointCloud &src_points,
+PointCloud &merge_points(const PointCloud &src_points,
                          const IndexMask &selection,
                          const Span<int> merge_ids,
                          const bke::AttributeFilter &attribute_filter)
@@ -38,9 +38,9 @@ PointCloud *merge_points(const PointCloud &src_points,
   IndexMaskMemory memory;
   const IndexMask unselected = selection.complement(IndexMask(src_points.totpoint), memory);
 
-  PointCloud *dst_pointcloud = BKE_pointcloud_new_nomain(src_points.type,
+  PointCloud &dst_pointcloud = BKE_pointcloud_new_nomain(src_points.type,
                                                          unselected.size() + groups_num);
-  bke::MutableAttributeAccessor dst_attributes = dst_pointcloud->attributes_for_write();
+  bke::MutableAttributeAccessor dst_attributes = dst_pointcloud.attributes_for_write();
 
   src_points.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
     if (attribute_filter.allow_skip(iter.name)) {
@@ -76,12 +76,12 @@ PointCloud *merge_points(const PointCloud &src_points,
     }
   });
 
-  debug_randomize_point_order(dst_pointcloud);
+  debug_randomize_point_order(&dst_pointcloud);
 
   return dst_pointcloud;
 }
 
-PointCloud *point_merge_by_distance(const PointCloud &src_points,
+PointCloud &point_merge_by_distance(const PointCloud &src_points,
                                     const float merge_distance,
                                     const IndexMask &selection,
                                     const bke::AttributeFilter &attribute_filter)

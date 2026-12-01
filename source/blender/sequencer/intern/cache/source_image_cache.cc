@@ -88,9 +88,9 @@ struct SourceImageCache {
   }
 };
 
-static SourceImageCache *ensure_source_image_cache(Scene *scene)
+static SourceImageCache *ensure_source_image_cache(Scene &scene)
 {
-  SourceImageCache **cache = &scene->ed->runtime->source_image_cache;
+  SourceImageCache **cache = &scene.ed->runtime->source_image_cache;
   if (*cache == nullptr) {
     *cache = MEM_new<SourceImageCache>(__func__);
   }
@@ -105,31 +105,31 @@ static SourceImageCache *query_source_image_cache(const Scene *scene)
   return scene->ed->runtime->source_image_cache;
 }
 
-static float give_cache_frame_index(const Scene *scene, const Strip *strip, float timeline_frame)
+static float give_cache_frame_index(const Scene *scene, const Strip &strip, float timeline_frame)
 {
   float frame_index = give_frame_index(scene, strip, timeline_frame);
-  if (strip->type != STRIP_TYPE_SCENE) {
+  if (strip.type != STRIP_TYPE_SCENE) {
     /* Scene strips that are slowed down need fractional frame index for animation interpolation;
      * for others use integer index for better cache hit rates. */
     frame_index = std::trunc(frame_index);
   }
-  if (strip->type == STRIP_TYPE_MOVIE) {
-    frame_index += strip->anim_startofs;
+  if (strip.type == STRIP_TYPE_MOVIE) {
+    frame_index += strip.anim_startofs;
   }
   return frame_index;
 }
 
-static SourceImageCache::Key get_key(const RenderData *context,
+static SourceImageCache::Key get_key(const RenderData &context,
                                      const Scene *scene,
-                                     const Strip *strip,
+                                     const Strip &strip,
                                      float timeline_frame)
 {
   const float frame_index = give_cache_frame_index(scene, strip, timeline_frame);
   eDrawType draw_type = OB_RENDER;
-  if (!context->render && strip->type == STRIP_TYPE_SCENE) {
+  if (!context.render && strip.type == STRIP_TYPE_SCENE) {
     draw_type = eDrawType(scene->r.seq_prev_type);
   }
-  return {frame_index, context->view_id, draw_type};
+  return {frame_index, context.view_id, draw_type};
 }
 
 SeqResult source_image_cache_get(const RenderData *context,
@@ -140,9 +140,9 @@ SeqResult source_image_cache_get(const RenderData *context,
     return {};
   }
 
-  Scene *scene = prefetch_get_original_scene_and_strip(context, strip);
+  const Scene *scene = prefetch_get_original_scene_and_strip(context, strip);
   timeline_frame = math::round(timeline_frame);
-  const SourceImageCache::Key key = get_key(context, scene, strip, timeline_frame);
+  const SourceImageCache::Key key = get_key(*context, scene, *strip, timeline_frame);
 
   SeqResult res;
   {
@@ -152,13 +152,13 @@ SeqResult source_image_cache_get(const RenderData *context,
       return res;
     }
 
-    SourceImageCache::StripEntry *val = cache->map_.lookup_ptr(strip);
+    const SourceImageCache::StripEntry *val = cache->map_.lookup_ptr(strip);
     if (val == nullptr) {
       /* Nothing in cache for this strip yet. */
       return res;
     }
     /* Search entries for the frame we want. */
-    SourceImageCache::FrameEntry *frame = val->frames.lookup_ptr(key);
+    const SourceImageCache::FrameEntry *frame = val->frames.lookup_ptr(key);
     if (frame != nullptr) {
       res = frame->image;
     }
@@ -176,7 +176,7 @@ SeqResult source_image_cache_get(const RenderData *context,
   }
 
   if (res.is_valid()) {
-    IMB_refImBuf(res.image);
+    IMB_refImBuf(*res.image);
   }
   return res;
 }
@@ -190,21 +190,21 @@ void source_image_cache_put(const RenderData *context,
     return;
   }
 
-  Scene *scene = prefetch_get_original_scene_and_strip(context, strip);
+  Scene &scene = *prefetch_get_original_scene_and_strip(context, strip);
   timeline_frame = math::round(timeline_frame);
-  const SourceImageCache::Key key = get_key(context, scene, strip, timeline_frame);
+  const SourceImageCache::Key key = get_key(*context, &scene, *strip, timeline_frame);
 
-  IMB_refImBuf(image.image);
+  IMB_refImBuf(*image.image);
 
   std::lock_guard lock(source_image_cache_mutex);
-  SourceImageCache *cache = ensure_source_image_cache(scene);
+  SourceImageCache &cache = *ensure_source_image_cache(scene);
 
-  SourceImageCache::StripEntry *val = cache->map_.lookup_ptr(strip);
+  SourceImageCache::StripEntry *val = cache.map_.lookup_ptr(strip);
 
   if (val == nullptr) {
     /* Nothing in cache for this strip yet. */
-    cache->map_.add_new(strip, {});
-    val = cache->map_.lookup_ptr(strip);
+    cache.map_.add_new(strip, {});
+    val = cache.map_.lookup_ptr(strip);
   }
   BLI_assert_msg(val != nullptr, "Source image cache value should never be null here");
 
@@ -216,7 +216,7 @@ void source_image_cache_put(const RenderData *context,
   frame.image = image;
 }
 
-void source_image_cache_invalidate_strip(Scene *scene, const Strip *strip)
+void source_image_cache_invalidate_strip(const Scene *scene, const Strip *strip)
 {
   std::lock_guard lock(source_image_cache_mutex);
   SourceImageCache *cache = query_source_image_cache(scene);
@@ -228,24 +228,24 @@ void source_image_cache_invalidate_strip(Scene *scene, const Strip *strip)
 void source_image_cache_clear(Scene *scene)
 {
   std::lock_guard lock(source_image_cache_mutex);
-  SourceImageCache *cache = query_source_image_cache(scene);
+  const SourceImageCache *cache = query_source_image_cache(scene);
   if (cache != nullptr) {
     scene->ed->runtime->source_image_cache->clear();
   }
 }
 
-void source_image_cache_destroy(Scene *scene)
+void source_image_cache_destroy(Scene &scene)
 {
   std::lock_guard lock(source_image_cache_mutex);
-  SourceImageCache *cache = query_source_image_cache(scene);
+  SourceImageCache *cache = query_source_image_cache(&scene);
   if (cache != nullptr) {
-    BLI_assert(cache == scene->ed->runtime->source_image_cache);
-    MEM_delete(scene->ed->runtime->source_image_cache);
-    scene->ed->runtime->source_image_cache = nullptr;
+    BLI_assert(cache == scene.ed->runtime->source_image_cache);
+    MEM_delete(scene.ed->runtime->source_image_cache);
+    scene.ed->runtime->source_image_cache = nullptr;
   }
 }
 
-void source_image_cache_iterate(Scene *scene,
+void source_image_cache_iterate(const Scene *scene,
                                 void *userdata,
                                 void callback_iter(void *userdata,
                                                    const Strip *strip,
@@ -276,7 +276,7 @@ size_t source_image_cache_calc_memory_size(const Scene *scene)
   for (const SourceImageCache::StripEntry &entry : cache->map_.values()) {
     for (const SourceImageCache::FrameEntry &frame : entry.frames.values()) {
       if (frame.image.is_valid()) {
-        size += IMB_get_size_in_memory(frame.image.image);
+        size += IMB_get_size_in_memory(*frame.image.image);
       }
     }
   }
@@ -314,11 +314,11 @@ bool source_image_cache_evict(Scene *scene)
   int cur_prefetch_end = std::numeric_limits<int>::min();
   if (scene->ed->cache_flag & SEQ_CACHE_STORE_RAW) {
     /* Only activate the prefetch guards if the cache is active. */
-    seq_prefetch_get_time_range(scene, &cur_prefetch_start, &cur_prefetch_end);
+    seq_prefetch_get_time_range(scene, cur_prefetch_start, cur_prefetch_end);
   }
   const bool prefetch_loops_around = cur_prefetch_start > cur_prefetch_end;
 
-  ScenePlaybackRange timeline = scene_playback_range_get(scene);
+  ScenePlaybackRange timeline = scene_playback_range_get(*scene);
   /* If we wrap around, treat the timeline start as the playback head position.
    * This is to try to mitigate un-needed cache evictions. */
   const int cur_frame = prefetch_loops_around ? timeline.start_frame : scene->r.cfra;

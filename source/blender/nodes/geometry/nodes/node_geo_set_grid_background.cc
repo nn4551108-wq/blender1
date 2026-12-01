@@ -150,7 +150,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetGridBackground"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetGridBackground"_ustr);
   ntype.ui_name = "Set Grid Background";
   ntype.ui_description = "Set the background value used for inactive voxels and tiles";
   ntype.nclass = NODE_CLASS_GEOMETRY;

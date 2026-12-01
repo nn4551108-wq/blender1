@@ -45,7 +45,7 @@ class HandlePositionFieldInput final : public bke::GeometryFieldInput {
     const bke::AttrDomain domain = context.domain();
 
     const bke::GeometryFieldContext field_context{context, AttrDomain::Point};
-    fn::FieldEvaluator evaluator(field_context, &mask);
+    fn::FieldEvaluator evaluator(field_context, mask);
     evaluator.add(relative_);
     evaluator.evaluate();
     const VArray<bool> relative = evaluator.get_evaluated<bool>(0);
@@ -116,7 +116,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeInputCurveHandlePositions"_ustr, GEO_NODE_INPUT_CURVE_HANDLES);
+      ntype, "GeometryNodeInputCurveHandlePositions"_ustr, GEO_NODE_INPUT_CURVE_HANDLES);
   ntype.ui_name = "Curve Handle Positions";
   ntype.ui_description = "Retrieve the position of each Bézier control point's handles";
   ntype.enum_name_legacy = "INPUT_CURVE_HANDLES";

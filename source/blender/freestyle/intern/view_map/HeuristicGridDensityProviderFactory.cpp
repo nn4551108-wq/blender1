@@ -20,7 +20,7 @@ HeuristicGridDensityProviderFactory::HeuristicGridDensityProviderFactory(real si
 }
 
 AutoPtr<GridDensityProvider> HeuristicGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const real proscenium[4])
+    OccluderSource &source, const real proscenium[4]) const
 {
   AutoPtr<AverageAreaGridDensityProvider> avg(
       new AverageAreaGridDensityProvider(source, proscenium, sizeFactor));
@@ -34,7 +34,7 @@ AutoPtr<GridDensityProvider> HeuristicGridDensityProviderFactory::newGridDensity
 }
 
 AutoPtr<GridDensityProvider> HeuristicGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform)
+    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform) const
 {
   AutoPtr<AverageAreaGridDensityProvider> avg(
       new AverageAreaGridDensityProvider(source, bbox, transform, sizeFactor));
@@ -48,7 +48,7 @@ AutoPtr<GridDensityProvider> HeuristicGridDensityProviderFactory::newGridDensity
 }
 
 AutoPtr<GridDensityProvider> HeuristicGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source)
+    OccluderSource &source) const
 {
   real proscenium[4];
   GridDensityProvider::calculateOptimalProscenium(source, proscenium);

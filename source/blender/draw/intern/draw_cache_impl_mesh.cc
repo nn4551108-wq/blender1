@@ -85,7 +85,7 @@ static void discard_buffers(MeshBatchCache &cache,
     }
     if (std::any_of(batch.verts,
                     batch.verts + ARRAY_SIZE(batch.verts),
-                    [&](gpu::VertBuf *vbo) { return vbo && buffer_ptrs.contains(vbo); }))
+                    [&](const gpu::VertBuf *vbo) { return vbo && buffer_ptrs.contains(vbo); }))
     {
       return true;
     }
@@ -93,7 +93,7 @@ static void discard_buffers(MeshBatchCache &cache,
   };
 
   for (const int i : IndexRange(MBC_BATCH_LEN)) {
-    Batch *mesh = (reinterpret_cast<Batch **>(&cache.batch))[i];
+    const Batch *mesh = (reinterpret_cast<Batch **>(&cache.batch))[i];
     if (mesh && batch_contains_data(*mesh->gpu_batch())) {
       MEM_SAFE_DELETE(((Batch **)&cache.batch)[i]);
       cache.batch_ready &= ~DRWBatchFlag(uint64_t(1u) << i);
@@ -124,19 +124,19 @@ static void discard_buffers(MeshBatchCache &cache,
   }
 }
 
-BLI_INLINE void mesh_cd_layers_type_merge(DRW_MeshCDMask *a, const DRW_MeshCDMask &b)
+BLI_INLINE void mesh_cd_layers_type_merge(DRW_MeshCDMask &a, const DRW_MeshCDMask &b)
 {
-  drw_attributes_merge(&a->uv, &b.uv);
-  drw_attributes_merge(&a->tan, &b.tan);
-  a->orco |= b.orco;
-  a->tan_orco |= b.tan_orco;
-  a->sculpt_overlays |= b.sculpt_overlays;
-  a->edit_uv |= b.edit_uv;
+  drw_attributes_merge(a.uv, b.uv);
+  drw_attributes_merge(a.tan, b.tan);
+  a.orco |= b.orco;
+  a.tan_orco |= b.tan_orco;
+  a.sculpt_overlays |= b.sculpt_overlays;
+  a.edit_uv |= b.edit_uv;
 }
 
-static void mesh_cd_calc_edit_uv_layer(const Mesh & /*mesh*/, DRW_MeshCDMask *cd_used)
+static void mesh_cd_calc_edit_uv_layer(const Mesh & /*mesh*/, DRW_MeshCDMask &cd_used)
 {
-  cd_used->edit_uv = true;
+  cd_used.edit_uv = true;
 }
 
 static void mesh_cd_calc_active_uv_layer(const Object &object,
@@ -166,7 +166,7 @@ static void mesh_cd_calc_active_mask_uv_layer(const Object &object,
 
 static bool attribute_exists(const Mesh &mesh, const StringRef name)
 {
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
     return bool(BM_data_layer_lookup(*bm, name));
   }
   return mesh.attributes().contains(name);
@@ -175,7 +175,7 @@ static bool attribute_exists(const Mesh &mesh, const StringRef name)
 static std::optional<bke::AttributeMetaData> lookup_meta_data(const Mesh &mesh,
                                                               const StringRef name)
 {
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
     if (const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name)) {
       return bke::AttributeMetaData{attr.domain, attr.type};
     }
@@ -187,8 +187,8 @@ static std::optional<bke::AttributeMetaData> lookup_meta_data(const Mesh &mesh,
 static void mesh_cd_calc_used_gpu_layers(const Object &object,
                                          const Mesh &mesh,
                                          const Span<const GPUMaterial *> materials,
-                                         VectorSet<std::string> *r_attributes,
-                                         DRW_MeshCDMask *r_cd_used)
+                                         VectorSet<std::string> &r_attributes,
+                                         DRW_MeshCDMask &r_cd_used)
 {
   constexpr bke::AttributeMetaData UV_METADATA{bke::AttrDomain::Corner, bke::AttrType::Float2};
   const Mesh &me_final = editmesh_final_or_this(object, mesh);
@@ -197,8 +197,8 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
     if (gpumat == nullptr) {
       continue;
     }
-    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpumat);
-    for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(*gpumat);
+    for (const GPUMaterialAttribute &gpu_attr : gpu_attrs) {
 
       if (gpu_attr.is_default_color) {
         const StringRef default_color_name = me_final.default_color_attribute;
@@ -209,7 +209,7 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
       }
 
       if (gpu_attr.type == CD_ORCO) {
-        r_cd_used->orco = true;
+        r_cd_used.orco = true;
         continue;
       }
 
@@ -223,11 +223,11 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
           }
         }
         if (lookup_meta_data(mesh, name) == UV_METADATA) {
-          r_cd_used->tan.add(name);
+          r_cd_used.tan.add(name);
         }
         else {
-          r_cd_used->tan_orco = true;
-          r_cd_used->orco = true;
+          r_cd_used.tan_orco = true;
+          r_cd_used.orco = true;
         }
 
         continue;
@@ -237,7 +237,7 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
         const StringRef default_name = me_final.default_uv_map_name();
         if (!default_name.is_empty()) {
           if (lookup_meta_data(mesh, default_name) == UV_METADATA) {
-            r_cd_used->uv.add(default_name);
+            r_cd_used.uv.add(default_name);
           }
         }
         continue;
@@ -248,7 +248,7 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
         continue;
       }
       if (meta_data == UV_METADATA) {
-        r_cd_used->uv.add(name);
+        r_cd_used.uv.add(name);
         continue;
       }
       drw_attributes_add_request(r_attributes, name);
@@ -263,36 +263,35 @@ static void mesh_cd_calc_used_gpu_layers(const Object &object,
  * \{ */
 
 /** Reset the selection structure, deallocating heap memory as appropriate. */
-static void drw_mesh_weight_state_clear(DRW_MeshWeightState *wstate)
+static void drw_mesh_weight_state_clear(DRW_MeshWeightState &wstate)
 {
-  MEM_SAFE_DELETE(wstate->defgroup_sel);
-  MEM_SAFE_DELETE(wstate->defgroup_locked);
-  MEM_SAFE_DELETE(wstate->defgroup_unlocked);
+  MEM_SAFE_DELETE(wstate.defgroup_sel);
+  MEM_SAFE_DELETE(wstate.defgroup_locked);
+  MEM_SAFE_DELETE(wstate.defgroup_unlocked);
 
-  memset(wstate, 0, sizeof(*wstate));
+  memset(&wstate, 0, sizeof(wstate));
 
-  wstate->defgroup_active = -1;
+  wstate.defgroup_active = -1;
 }
 
 /** Copy selection data from one structure to another, including heap memory. */
-static void drw_mesh_weight_state_copy(DRW_MeshWeightState *wstate_dst,
-                                       const DRW_MeshWeightState *wstate_src)
+static void drw_mesh_weight_state_copy(DRW_MeshWeightState &wstate_dst,
+                                       const DRW_MeshWeightState &wstate_src)
 {
-  MEM_SAFE_DELETE(wstate_dst->defgroup_sel);
-  MEM_SAFE_DELETE(wstate_dst->defgroup_locked);
-  MEM_SAFE_DELETE(wstate_dst->defgroup_unlocked);
+  MEM_SAFE_DELETE(wstate_dst.defgroup_sel);
+  MEM_SAFE_DELETE(wstate_dst.defgroup_locked);
+  MEM_SAFE_DELETE(wstate_dst.defgroup_unlocked);
 
-  memcpy(wstate_dst, wstate_src, sizeof(*wstate_dst));
+  memcpy(&wstate_dst, &wstate_src, sizeof(wstate_dst));
 
-  if (wstate_src->defgroup_sel) {
-    wstate_dst->defgroup_sel = MEM_dupalloc(wstate_src->defgroup_sel);
+  if (wstate_src.defgroup_sel) {
+    wstate_dst.defgroup_sel = MEM_dupalloc(wstate_src.defgroup_sel);
   }
-  if (wstate_src->defgroup_locked) {
-    wstate_dst->defgroup_locked = MEM_dupalloc(wstate_src->defgroup_locked);
+  if (wstate_src.defgroup_locked) {
+    wstate_dst.defgroup_locked = MEM_dupalloc(wstate_src.defgroup_locked);
   }
-  if (wstate_src->defgroup_unlocked) {
-    wstate_dst->defgroup_unlocked = static_cast<bool *>(
-        MEM_dupalloc(wstate_src->defgroup_unlocked));
+  if (wstate_src.defgroup_unlocked) {
+    wstate_dst.defgroup_unlocked = static_cast<bool *>(MEM_dupalloc(wstate_src.defgroup_unlocked));
   }
 }
 
@@ -303,78 +302,81 @@ static bool drw_mesh_flags_equal(const bool *array1, const bool *array2, int siz
 }
 
 /** Compare two selection structures. */
-static bool drw_mesh_weight_state_compare(const DRW_MeshWeightState *a,
-                                          const DRW_MeshWeightState *b)
+static bool drw_mesh_weight_state_compare(const DRW_MeshWeightState &a,
+                                          const DRW_MeshWeightState &b)
 {
-  return a->defgroup_active == b->defgroup_active && a->defgroup_len == b->defgroup_len &&
-         a->flags == b->flags && a->alert_mode == b->alert_mode &&
-         a->defgroup_sel_count == b->defgroup_sel_count &&
-         drw_mesh_flags_equal(a->defgroup_sel, b->defgroup_sel, a->defgroup_len) &&
-         drw_mesh_flags_equal(a->defgroup_locked, b->defgroup_locked, a->defgroup_len) &&
-         drw_mesh_flags_equal(a->defgroup_unlocked, b->defgroup_unlocked, a->defgroup_len);
+  return a.defgroup_active == b.defgroup_active && a.defgroup_len == b.defgroup_len &&
+         a.flags == b.flags && a.alert_mode == b.alert_mode &&
+         a.defgroup_sel_count == b.defgroup_sel_count &&
+         drw_mesh_flags_equal(a.defgroup_sel, b.defgroup_sel, a.defgroup_len) &&
+         drw_mesh_flags_equal(a.defgroup_locked, b.defgroup_locked, a.defgroup_len) &&
+         drw_mesh_flags_equal(a.defgroup_unlocked, b.defgroup_unlocked, a.defgroup_len);
 }
 
-static void drw_mesh_weight_state_extract(
-    Object &ob, Mesh &mesh, const ToolSettings &ts, bool paint_mode, DRW_MeshWeightState *wstate)
+static void drw_mesh_weight_state_extract(Object &ob,
+                                          const Mesh &mesh,
+                                          const ToolSettings &ts,
+                                          bool paint_mode,
+                                          DRW_MeshWeightState &wstate)
 {
   /* Extract complete vertex weight group selection state and mode flags. */
-  memset(wstate, 0, sizeof(*wstate));
+  memset(&wstate, 0, sizeof(wstate));
 
-  wstate->defgroup_active = mesh.vertex_group_active_index - 1;
-  wstate->defgroup_len = mesh.vertex_group_names.count();
+  wstate.defgroup_active = mesh.vertex_group_active_index - 1;
+  wstate.defgroup_len = mesh.vertex_group_names.count();
 
-  wstate->alert_mode = ts.weightuser;
+  wstate.alert_mode = ts.weightuser;
 
   if (paint_mode && ts.multipaint) {
     /* Multi-paint needs to know all selected bones, not just the active group.
      * This is actually a relatively expensive operation, but caching would be difficult. */
-    wstate->defgroup_sel = BKE_object_defgroup_selected_get(
-        &ob, wstate->defgroup_len, &wstate->defgroup_sel_count);
+    wstate.defgroup_sel = BKE_object_defgroup_selected_get(
+        ob, wstate.defgroup_len, wstate.defgroup_sel_count);
 
-    if (wstate->defgroup_sel_count > 1) {
-      wstate->flags |= DRW_MESH_WEIGHT_STATE_MULTIPAINT |
-                       (ts.auto_normalize ? DRW_MESH_WEIGHT_STATE_AUTO_NORMALIZE : 0);
+    if (wstate.defgroup_sel_count > 1) {
+      wstate.flags |= DRW_MESH_WEIGHT_STATE_MULTIPAINT |
+                      (ts.auto_normalize ? DRW_MESH_WEIGHT_STATE_AUTO_NORMALIZE : 0);
 
       if (ME_USING_MIRROR_X_VERTEX_GROUPS(&mesh)) {
-        BKE_object_defgroup_mirror_selection(&ob,
-                                             wstate->defgroup_len,
-                                             wstate->defgroup_sel,
-                                             wstate->defgroup_sel,
-                                             &wstate->defgroup_sel_count);
+        BKE_object_defgroup_mirror_selection(ob,
+                                             wstate.defgroup_len,
+                                             wstate.defgroup_sel,
+                                             wstate.defgroup_sel,
+                                             wstate.defgroup_sel_count);
       }
     }
     /* With only one selected bone Multi-paint reverts to regular mode. */
     else {
-      wstate->defgroup_sel_count = 0;
-      MEM_SAFE_DELETE(wstate->defgroup_sel);
+      wstate.defgroup_sel_count = 0;
+      MEM_SAFE_DELETE(wstate.defgroup_sel);
     }
   }
 
   if (paint_mode && ts.wpaint_lock_relative) {
     /* Set of locked vertex groups for the lock relative mode. */
-    wstate->defgroup_locked = BKE_object_defgroup_lock_flags_get(&ob, wstate->defgroup_len);
-    wstate->defgroup_unlocked = BKE_object_defgroup_validmap_get(&ob, wstate->defgroup_len);
+    wstate.defgroup_locked = BKE_object_defgroup_lock_flags_get(ob, wstate.defgroup_len);
+    wstate.defgroup_unlocked = BKE_object_defgroup_validmap_get(ob, wstate.defgroup_len);
 
     /* Check that a deform group is active, and none of selected groups are locked. */
     if (BKE_object_defgroup_check_lock_relative(
-            wstate->defgroup_locked, wstate->defgroup_unlocked, wstate->defgroup_active) &&
-        BKE_object_defgroup_check_lock_relative_multi(wstate->defgroup_len,
-                                                      wstate->defgroup_locked,
-                                                      wstate->defgroup_sel,
-                                                      wstate->defgroup_sel_count))
+            wstate.defgroup_locked, wstate.defgroup_unlocked, wstate.defgroup_active) &&
+        BKE_object_defgroup_check_lock_relative_multi(wstate.defgroup_len,
+                                                      wstate.defgroup_locked,
+                                                      wstate.defgroup_sel,
+                                                      wstate.defgroup_sel_count))
     {
-      wstate->flags |= DRW_MESH_WEIGHT_STATE_LOCK_RELATIVE;
+      wstate.flags |= DRW_MESH_WEIGHT_STATE_LOCK_RELATIVE;
 
       /* Compute the set of locked and unlocked deform vertex groups. */
-      BKE_object_defgroup_split_locked_validmap(wstate->defgroup_len,
-                                                wstate->defgroup_locked,
-                                                wstate->defgroup_unlocked,
-                                                wstate->defgroup_locked, /* out */
-                                                wstate->defgroup_unlocked);
+      BKE_object_defgroup_split_locked_validmap(wstate.defgroup_len,
+                                                wstate.defgroup_locked,
+                                                wstate.defgroup_unlocked,
+                                                wstate.defgroup_locked, /* out */
+                                                wstate.defgroup_unlocked);
     }
     else {
-      MEM_SAFE_DELETE(wstate->defgroup_unlocked);
-      MEM_SAFE_DELETE(wstate->defgroup_locked);
+      MEM_SAFE_DELETE(wstate.defgroup_unlocked);
+      MEM_SAFE_DELETE(wstate.defgroup_locked);
     }
   }
 }
@@ -387,9 +389,9 @@ static void drw_mesh_weight_state_extract(
 
 /* gpu::Batch cache management. */
 
-static bool mesh_batch_cache_valid(Mesh &mesh)
+static bool mesh_batch_cache_valid(const Mesh &mesh)
 {
-  MeshBatchCache *cache = mesh.runtime->batch_cache;
+  const MeshBatchCache *cache = mesh.runtime->batch_cache;
 
   if (cache == nullptr) {
     return false;
@@ -420,26 +422,26 @@ static void mesh_batch_cache_init(Mesh &mesh)
   else {
     *mesh.runtime->batch_cache = {};
   }
-  MeshBatchCache *cache = mesh.runtime->batch_cache;
+  MeshBatchCache &cache = *mesh.runtime->batch_cache;
 
-  cache->is_editmode = mesh.runtime->edit_mesh != nullptr;
+  cache.is_editmode = mesh.runtime->edit_mesh != nullptr;
 
-  if (cache->is_editmode == false) {
+  if (cache.is_editmode == false) {
     // cache->edge_len = mesh_render_edges_len_get(mesh);
     // cache->tri_len = mesh_render_corner_tris_len_get(mesh);
     // cache->face_len = mesh_render_faces_len_get(mesh);
     // cache->vert_len = mesh_render_verts_len_get(mesh);
   }
 
-  cache->mat_len = BKE_id_material_used_with_fallback_eval(mesh.id);
-  cache->surface_per_mat = Array<Batch *>(cache->mat_len, nullptr);
-  cache->tris_per_mat.reinitialize(cache->mat_len);
+  cache.mat_len = BKE_id_material_used_with_fallback_eval(mesh.id);
+  cache.surface_per_mat = Array<Batch *>(cache.mat_len, nullptr);
+  cache.tris_per_mat.reinitialize(cache.mat_len);
 
-  cache->is_dirty = false;
-  cache->batch_ready = DRWBatchFlag(0);
-  cache->batch_requested = DRWBatchFlag(0);
+  cache.is_dirty = false;
+  cache.batch_ready = DRWBatchFlag(0);
+  cache.batch_requested = DRWBatchFlag(0);
 
-  drw_mesh_weight_state_clear(&cache->weight_state);
+  drw_mesh_weight_state_clear(cache.weight_state);
 }
 
 void DRW_mesh_batch_cache_validate(Mesh &mesh)
@@ -458,9 +460,9 @@ static MeshBatchCache *mesh_batch_cache_get(Mesh &mesh)
 }
 
 static void mesh_batch_cache_check_vertex_group(MeshBatchCache &cache,
-                                                const DRW_MeshWeightState *wstate)
+                                                const DRW_MeshWeightState &wstate)
 {
-  if (!drw_mesh_weight_state_compare(&cache.weight_state, wstate)) {
+  if (!drw_mesh_weight_state_compare(cache.weight_state, wstate)) {
     FOREACH_MESH_BUFFER_CACHE (cache, mbc) {
       mbc->buff.vbos.remove(VBOType::VertexGroupWeight);
     }
@@ -468,11 +470,11 @@ static void mesh_batch_cache_check_vertex_group(MeshBatchCache &cache,
 
     cache.batch_ready &= ~MBC_SURFACE_WEIGHTS;
 
-    drw_mesh_weight_state_clear(&cache.weight_state);
+    drw_mesh_weight_state_clear(cache.weight_state);
   }
 }
 
-static void mesh_batch_cache_request_surface_batches(Mesh &mesh, MeshBatchCache &cache)
+static void mesh_batch_cache_request_surface_batches(const Mesh &mesh, MeshBatchCache &cache)
 {
   cache.batch_requested |= (MBC_SURFACE | MBC_SURFACE_PER_MAT);
   DRW_batch_request(&cache.batch.surface);
@@ -546,12 +548,12 @@ static void mesh_batch_cache_discard_uvedit_select(MeshBatchCache &cache)
                    IBOType::UVTris});
 }
 
-void DRW_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode)
+void DRW_mesh_batch_cache_dirty_tag(Mesh &mesh, eMeshBatchDirtyMode mode)
 {
-  if (!mesh->runtime->batch_cache) {
+  if (!mesh.runtime->batch_cache) {
     return;
   }
-  MeshBatchCache &cache = *mesh->runtime->batch_cache;
+  MeshBatchCache &cache = *mesh.runtime->batch_cache;
   switch (mode) {
     case BKE_MESH_BATCH_DIRTY_SELECT:
       discard_buffers(cache, {VBOType::EditData, VBOType::FaceDotNormal}, {});
@@ -580,16 +582,16 @@ void DRW_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode)
   }
 }
 
-static void mesh_buffer_cache_clear(MeshBufferCache *mbc)
+static void mesh_buffer_cache_clear(MeshBufferCache &mbc)
 {
-  mbc->buff.ibos.clear();
-  mbc->buff.vbos.clear();
+  mbc.buff.ibos.clear();
+  mbc.buff.vbos.clear();
 
-  mbc->loose_geom = {};
-  mbc->face_sorted = {};
-  mbc->corner_verts.reset();
-  mbc->corner_edges.reset();
-  mbc->face_offsets.reset();
+  mbc.loose_geom = {};
+  mbc.face_sorted = {};
+  mbc.corner_verts.reset();
+  mbc.corner_edges.reset();
+  mbc.face_offsets.reset();
 }
 
 static void mesh_batch_cache_free_subdiv_cache(MeshBatchCache &cache)
@@ -604,7 +606,7 @@ static void mesh_batch_cache_free_subdiv_cache(MeshBatchCache &cache)
 static void mesh_batch_cache_clear(MeshBatchCache &cache)
 {
   FOREACH_MESH_BUFFER_CACHE (cache, mbc) {
-    mesh_buffer_cache_clear(mbc);
+    mesh_buffer_cache_clear(*mbc);
   }
 
   cache.tris_per_mat = {};
@@ -623,7 +625,7 @@ static void mesh_batch_cache_clear(MeshBatchCache &cache)
   cache.mat_len = 0;
 
   cache.batch_ready = DRWBatchFlag(0);
-  drw_mesh_weight_state_clear(&cache.weight_state);
+  drw_mesh_weight_state_clear(cache.weight_state);
 
   mesh_batch_cache_free_subdiv_cache(cache);
 
@@ -634,10 +636,10 @@ static void mesh_batch_cache_clear(MeshBatchCache &cache)
   }
 }
 
-void DRW_mesh_batch_cache_free(draw::MeshBatchCache *batch_cache)
+void DRW_mesh_batch_cache_free(draw::MeshBatchCache &batch_cache)
 {
-  mesh_batch_cache_clear(*batch_cache);
-  MEM_delete(batch_cache);
+  mesh_batch_cache_clear(batch_cache);
+  MEM_delete(&batch_cache);
 }
 
 /** \} */
@@ -646,7 +648,9 @@ void DRW_mesh_batch_cache_free(draw::MeshBatchCache *batch_cache)
 /** \name Public API
  * \{ */
 
-static void texpaint_request_active_uv(MeshBatchCache &cache, Object &object, Mesh &mesh)
+static void texpaint_request_active_uv(MeshBatchCache &cache,
+                                       const Object &object,
+                                       const Mesh &mesh)
 {
   mesh_cd_calc_active_uv_layer(object, mesh, cache.cd_needed);
 
@@ -665,7 +669,7 @@ static void request_active_and_default_color_attributes(const Object &object,
   auto request_color_attribute = [&](const StringRef name) {
     if (!name.is_empty()) {
       if (attribute_exists(me_final, name)) {
-        drw_attributes_add_request(&attributes, name);
+        drw_attributes_add_request(attributes, name);
       }
     }
   };
@@ -764,18 +768,18 @@ Batch *DRW_mesh_batch_cache_get_edit_mesh_analysis(Mesh &mesh)
 void DRW_mesh_get_attributes(const Object &object,
                              const Mesh &mesh,
                              const Span<const GPUMaterial *> materials,
-                             VectorSet<std::string> *r_attrs,
-                             DRW_MeshCDMask *r_cd_needed)
+                             VectorSet<std::string> &r_attrs,
+                             DRW_MeshCDMask &r_cd_needed)
 {
   mesh_cd_calc_used_gpu_layers(object, mesh, materials, r_attrs, r_cd_needed);
 }
 
-Span<Batch *> DRW_mesh_batch_cache_get_surface_shaded(Object &object,
+Span<Batch *> DRW_mesh_batch_cache_get_surface_shaded(const Object &object,
                                                       Mesh &mesh,
                                                       const Span<const GPUMaterial *> materials)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
-  mesh_cd_calc_used_gpu_layers(object, mesh, materials, &cache.attr_needed, &cache.cd_needed);
+  mesh_cd_calc_used_gpu_layers(object, mesh, materials, cache.attr_needed, cache.cd_needed);
 
   BLI_assert(materials.size() == cache.mat_len);
 
@@ -783,7 +787,7 @@ Span<Batch *> DRW_mesh_batch_cache_get_surface_shaded(Object &object,
   return cache.surface_per_mat;
 }
 
-Span<Batch *> DRW_mesh_batch_cache_get_surface_texpaint(Object &object, Mesh &mesh)
+Span<Batch *> DRW_mesh_batch_cache_get_surface_texpaint(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   texpaint_request_active_uv(cache, object, mesh);
@@ -791,7 +795,7 @@ Span<Batch *> DRW_mesh_batch_cache_get_surface_texpaint(Object &object, Mesh &me
   return cache.surface_per_mat;
 }
 
-Batch *DRW_mesh_batch_cache_get_surface_texpaint_single(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_surface_texpaint_single(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   texpaint_request_active_uv(cache, object, mesh);
@@ -799,27 +803,27 @@ Batch *DRW_mesh_batch_cache_get_surface_texpaint_single(Object &object, Mesh &me
   return cache.batch.surface;
 }
 
-Batch *DRW_mesh_batch_cache_get_surface_vertpaint(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_surface_vertpaint(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
 
   VectorSet<std::string> attrs_needed{};
   request_active_and_default_color_attributes(object, mesh, attrs_needed);
 
-  drw_attributes_merge(&cache.attr_needed, &attrs_needed);
+  drw_attributes_merge(cache.attr_needed, attrs_needed);
 
   mesh_batch_cache_request_surface_batches(mesh, cache);
   return cache.batch.surface;
 }
 
-Batch *DRW_mesh_batch_cache_get_surface_sculpt(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_surface_sculpt(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
 
   VectorSet<std::string> attrs_needed{};
   request_active_and_default_color_attributes(object, mesh, attrs_needed);
 
-  drw_attributes_merge(&cache.attr_needed, &attrs_needed);
+  drw_attributes_merge(cache.attr_needed, attrs_needed);
 
   mesh_batch_cache_request_surface_batches(mesh, cache);
   return cache.batch.surface;
@@ -941,15 +945,15 @@ Batch *DRW_mesh_batch_cache_get_verts_with_select_id(Mesh &mesh)
 /** \name UV Image editor API
  * \{ */
 
-static void edituv_request_active_uv(MeshBatchCache &cache, Object &object, Mesh &mesh)
+static void edituv_request_active_uv(MeshBatchCache &cache, const Object &object, const Mesh &mesh)
 {
   mesh_cd_calc_active_uv_layer(object, mesh, cache.cd_needed);
-  mesh_cd_calc_edit_uv_layer(mesh, &cache.cd_needed);
+  mesh_cd_calc_edit_uv_layer(mesh, cache.cd_needed);
 
   mesh_cd_calc_active_mask_uv_layer(object, mesh, cache.cd_needed);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_area(Object &object,
+Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_area(const Object &object,
                                                           Mesh &mesh,
                                                           float **tot_area,
                                                           float **tot_uv_area)
@@ -967,7 +971,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_area(Object &object,
   return DRW_batch_request(&cache.batch.edituv_faces_stretch_area);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_angle(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_angle(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -975,7 +979,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_angle(Object &object, Mesh 
   return DRW_batch_request(&cache.batch.edituv_faces_stretch_angle);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_faces(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_faces(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -983,7 +987,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_faces(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.edituv_faces);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_edges(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_edges(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -991,7 +995,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_edges(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.edituv_edges);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_verts(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_verts(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -999,7 +1003,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_verts(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.edituv_verts);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_facedots(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_facedots(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -1007,7 +1011,7 @@ Batch *DRW_mesh_batch_cache_get_edituv_facedots(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.edituv_fdots);
 }
 
-Batch *DRW_mesh_batch_cache_get_uv_faces(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_uv_faces(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -1015,7 +1019,7 @@ Batch *DRW_mesh_batch_cache_get_uv_faces(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.uv_faces);
 }
 
-Batch *DRW_mesh_batch_cache_get_all_uv_wireframe(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_all_uv_wireframe(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -1023,7 +1027,7 @@ Batch *DRW_mesh_batch_cache_get_all_uv_wireframe(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.wire_loops_all_uvs);
 }
 
-Batch *DRW_mesh_batch_cache_get_uv_wireframe(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_uv_wireframe(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -1031,7 +1035,7 @@ Batch *DRW_mesh_batch_cache_get_uv_wireframe(Object &object, Mesh &mesh)
   return DRW_batch_request(&cache.batch.wire_loops_uvs);
 }
 
-Batch *DRW_mesh_batch_cache_get_edituv_wireframe(Object &object, Mesh &mesh)
+Batch *DRW_mesh_batch_cache_get_edituv_wireframe(const Object &object, Mesh &mesh)
 {
   MeshBatchCache &cache = *mesh_batch_cache_get(mesh);
   edituv_request_active_uv(cache, object, mesh);
@@ -1052,9 +1056,9 @@ Batch *DRW_mesh_batch_cache_get_paint_overlay_edges(Mesh &mesh)
 /** \name Grouped batch generation
  * \{ */
 
-void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime)
+void DRW_mesh_batch_cache_free_old(Mesh &mesh, int ctime)
 {
-  MeshBatchCache *cache = mesh->runtime->batch_cache;
+  MeshBatchCache *cache = mesh.runtime->batch_cache;
 
   if (cache == nullptr) {
     return;
@@ -1064,7 +1068,7 @@ void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime)
     cache->lastmatch = ctime;
   }
 
-  if (drw_attributes_overlap(&cache->attr_used_over_time, &cache->attr_used)) {
+  if (drw_attributes_overlap(cache->attr_used_over_time, cache->attr_used)) {
     cache->lastmatch = ctime;
   }
 
@@ -1081,16 +1085,16 @@ static void init_empty_dummy_batch(gpu::Batch &batch)
   /* The dummy batch is only used in cases with invalid edit mode mapping, so the overhead of
    * creating a vertex buffer shouldn't matter. */
   GPUVertFormat format{};
-  GPU_vertformat_attr_add(&format, "dummy", gpu::VertAttrType::SFLOAT_32);
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, 1);
+  GPU_vertformat_attr_add(format, "dummy", gpu::VertAttrType::SFLOAT_32);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, 1);
   /* Avoid the batch being rendered at all. */
-  GPU_vertbuf_data_len_set(*vbo, 0);
+  GPU_vertbuf_data_len_set(vbo, 0);
 
-  GPU_batch_vertbuf_add(&batch, vbo, true);
+  GPU_batch_vertbuf_add(batch, &vbo, true);
 }
 
-void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
+void DRW_mesh_batch_cache_create_requested(const TaskGraph &task_graph,
                                            Object &ob,
                                            Mesh &mesh,
                                            const Scene &scene,
@@ -1109,7 +1113,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   /* Sanity check. */
   if ((mesh.runtime->edit_mesh != nullptr) && (ob.mode & OB_MODE_EDIT)) {
-    BLI_assert(BKE_object_get_editmesh_eval_final(&ob) != nullptr);
+    BLI_assert(BKE_object_get_editmesh_eval_final(ob) != nullptr);
   }
 
   const bool is_editmode = ob.mode == OB_MODE_EDIT;
@@ -1122,10 +1126,10 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     if ((cache.batch.surface_weights != nullptr) && (ts != nullptr)) {
       DRW_MeshWeightState wstate;
       BLI_assert(ob.type == OB_MESH);
-      drw_mesh_weight_state_extract(ob, mesh, *ts, is_paint_mode, &wstate);
-      mesh_batch_cache_check_vertex_group(cache, &wstate);
-      drw_mesh_weight_state_copy(&cache.weight_state, &wstate);
-      drw_mesh_weight_state_clear(&wstate);
+      drw_mesh_weight_state_extract(ob, mesh, *ts, is_paint_mode, wstate);
+      mesh_batch_cache_check_vertex_group(cache, wstate);
+      drw_mesh_weight_state_copy(cache.weight_state, wstate);
+      drw_mesh_weight_state_clear(wstate);
     }
   }
 
@@ -1137,9 +1141,9 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     /* Modifiers will only generate an orco layer if the mesh is deformed. */
     if (cache.cd_needed.orco != 0) {
       /* Orco is always extracted from final mesh. */
-      const Mesh *me_final = (mesh.runtime->edit_mesh) ? BKE_object_get_editmesh_eval_final(&ob) :
-                                                         &mesh;
-      if (CustomData_get_layer(&me_final->vert_data, CD_ORCO) == nullptr) {
+      const Mesh &me_final = *((mesh.runtime->edit_mesh) ? BKE_object_get_editmesh_eval_final(ob) :
+                                                           &mesh);
+      if (CustomData_get_layer(me_final.vert_data, CD_ORCO) == nullptr) {
         /* Skip orco calculation */
         cache.cd_needed.orco = false;
       }
@@ -1149,9 +1153,9 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
      * need vertex buffers that aren't currently cached. */
     /* TODO(fclem): We could be a bit smarter here and only do it per
      * material. */
-    const bool uvs_overlap = drw_attributes_overlap(&cache.cd_used.uv, &cache.cd_needed.uv);
-    const bool tan_overlap = drw_attributes_overlap(&cache.cd_used.tan, &cache.cd_needed.tan);
-    const bool attr_overlap = drw_attributes_overlap(&cache.attr_used, &cache.attr_needed);
+    const bool uvs_overlap = drw_attributes_overlap(cache.cd_used.uv, cache.cd_needed.uv);
+    const bool tan_overlap = drw_attributes_overlap(cache.cd_used.tan, cache.cd_needed.tan);
+    const bool attr_overlap = drw_attributes_overlap(cache.attr_used, cache.attr_needed);
     if (!uvs_overlap || !tan_overlap || !attr_overlap ||
         (cache.cd_needed.orco && !cache.cd_used.orco) ||
         (cache.cd_needed.tan_orco && !cache.cd_used.tan_orco) ||
@@ -1186,13 +1190,13 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
       Batch::clear(cache.batch.sculpt_overlays);
       cache.batch_ready &= ~(MBC_SURFACE | MBC_SURFACE_PER_MAT | MBC_SCULPT_OVERLAYS);
 
-      mesh_cd_layers_type_merge(&cache.cd_used, cache.cd_needed);
-      drw_attributes_merge(&cache.attr_used, &cache.attr_needed);
+      mesh_cd_layers_type_merge(cache.cd_used, cache.cd_needed);
+      drw_attributes_merge(cache.attr_used, cache.attr_needed);
     }
-    mesh_cd_layers_type_merge(&cache.cd_used_over_time, cache.cd_needed);
+    mesh_cd_layers_type_merge(cache.cd_used_over_time, cache.cd_needed);
     cache.cd_needed.clear();
 
-    drw_attributes_merge(&cache.attr_used_over_time, &cache.attr_needed);
+    drw_attributes_merge(cache.attr_used_over_time, cache.attr_needed);
     cache.attr_needed.clear();
   }
 
@@ -1242,7 +1246,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   /* This is the mesh before modifier evaluation, used to test how the mesh changed during
    * evaluation to decide which data is valid to extract. */
-  const Mesh *orig_edit_mesh = is_editmode ? BKE_object_get_pre_modified_mesh(&ob) : nullptr;
+  const Mesh *orig_edit_mesh = is_editmode ? BKE_object_get_pre_modified_mesh(ob) : nullptr;
 
   bool do_cage = false;
   const Mesh *edit_data_mesh = nullptr;
@@ -1270,7 +1274,7 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
 
   const DRWBatchFlag batches_to_create = batch_requested & ~cache.batch_ready;
 
-  const bool do_subdivision = BKE_subsurf_modifier_has_gpu_subdiv(&mesh);
+  const bool do_subdivision = BKE_subsurf_modifier_has_gpu_subdiv(mesh);
 
   enum class BufferList : int8_t { Final, Cage, UVCage };
 
@@ -1749,10 +1753,10 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     MeshBufferCache &cache_for_batch = *caches[int(batch.list)];
     gpu::IndexBuf *ibo = batch.ibo ? caches[int(batch.list)]->buff.ibos.lookup(*batch.ibo).get() :
                                      nullptr;
-    GPU_batch_init(batch.mesh.gpu_batch(), batch.prim_type, nullptr, ibo);
+    GPU_batch_init(*batch.mesh.gpu_batch(), batch.prim_type, nullptr, ibo);
     for (const VBOType vbo_request : batch.vbos) {
       GPU_batch_vertbuf_add(
-          batch.mesh.gpu_batch(), cache_for_batch.buff.vbos.lookup(vbo_request).get(), false);
+          *batch.mesh.gpu_batch(), cache_for_batch.buff.vbos.lookup(vbo_request).get(), false);
     }
   }
 
@@ -1761,11 +1765,11 @@ void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
     gpu::IndexBuf &tris_ibo = *buffers.ibos.lookup(IBOType::Tris);
     create_material_subranges(cache.final.face_sorted, tris_ibo, cache.tris_per_mat);
     for (const int material : IndexRange(cache.mat_len)) {
-      Batch *batch = cache.surface_per_mat[material];
+      const Batch *batch = cache.surface_per_mat[material];
       if (!batch) {
         continue;
       }
-      gpu::Batch *gpu_batch = batch->gpu_batch();
+      gpu::Batch &gpu_batch = *batch->gpu_batch();
       GPU_batch_init(gpu_batch, GPU_PRIM_TRIS, nullptr, cache.tris_per_mat[material].get());
       GPU_batch_vertbuf_add(gpu_batch, buffers.vbos.lookup(VBOType::CornerNormal).get(), false);
       GPU_batch_vertbuf_add(gpu_batch, buffers.vbos.lookup(VBOType::Position).get(), false);

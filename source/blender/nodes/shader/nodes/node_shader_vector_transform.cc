@@ -45,12 +45,12 @@ static void node_shader_buts_vect_transform(ui::Layout &layout, bContext * /*C*/
 
 static void node_shader_init_vect_transform(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderVectTransform *vect = MEM_new<NodeShaderVectTransform>("NodeShaderVectTransform");
+  NodeShaderVectTransform &vect = *MEM_new<NodeShaderVectTransform>("NodeShaderVectTransform");
 
   /* Convert World into Object Space per default. */
-  vect->convert_to = SHD_VECT_TRANSFORM_SPACE_OBJECT;
+  vect.convert_to = SHD_VECT_TRANSFORM_SPACE_OBJECT;
 
-  node->storage = vect;
+  node->storage = &vect;
 }
 
 static const char *get_gpufn_name_from_to(short from, short to, short vector_type)
@@ -101,18 +101,18 @@ static const char *get_gpufn_name_from_to(short from, short to, short vector_typ
 #undef SWITCH_VECTOR_TYPE
 }
 
-static int gpu_shader_vect_transform(GPUMaterial *mat,
-                                     bNode *node,
+static int gpu_shader_vect_transform(GPUMaterial &mat,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
 {
   GPUNodeLink *inputlink;
 
-  NodeShaderVectTransform *nodeprop = static_cast<NodeShaderVectTransform *>(node->storage);
+  const NodeShaderVectTransform &nodeprop = *static_cast<NodeShaderVectTransform *>(node.storage);
 
   const bool has_light_space = ELEM(
-      SHD_VECT_TRANSFORM_SPACE_LIGHT, nodeprop->convert_from, nodeprop->convert_to);
+      SHD_VECT_TRANSFORM_SPACE_LIGHT, nodeprop.convert_from, nodeprop.convert_to);
 
   if (has_light_space && !in[1].link) {
     /* Error: not linked to a light accumulation zone. */
@@ -128,13 +128,13 @@ static int gpu_shader_vect_transform(GPUMaterial *mat,
   }
 
   const char *func_name = get_gpufn_name_from_to(
-      nodeprop->convert_from, nodeprop->convert_to, nodeprop->type);
+      nodeprop.convert_from, nodeprop.convert_to, nodeprop.type);
 
   if (func_name) {
     /* For cycles we have inverted Z */
     /* TODO: pass here the correct matrices */
-    if (nodeprop->convert_from == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
-        nodeprop->convert_to != SHD_VECT_TRANSFORM_SPACE_CAMERA)
+    if (nodeprop.convert_from == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
+        nodeprop.convert_to != SHD_VECT_TRANSFORM_SPACE_CAMERA)
     {
       GPU_link(mat, "invert_z", inputlink, &inputlink);
     }
@@ -144,16 +144,17 @@ static int gpu_shader_vect_transform(GPUMaterial *mat,
                func_name,
                in[1].link,
                inputlink,
-               GPU_kernel_globals(),
-               GPU_shading_data(),
+               &GPU_kernel_globals(),
+               &GPU_shading_data(),
                &out[0].link);
     }
     else {
-      GPU_link(mat, func_name, inputlink, GPU_kernel_globals(), GPU_shading_data(), &out[0].link);
+      GPU_link(
+          mat, func_name, inputlink, &GPU_kernel_globals(), &GPU_shading_data(), &out[0].link);
     }
 
-    if (nodeprop->convert_to == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
-        nodeprop->convert_from != SHD_VECT_TRANSFORM_SPACE_CAMERA)
+    if (nodeprop.convert_to == SHD_VECT_TRANSFORM_SPACE_CAMERA &&
+        nodeprop.convert_from != SHD_VECT_TRANSFORM_SPACE_CAMERA)
     {
       GPU_link(mat, "invert_z", out[0].link, &out[0].link);
     }
@@ -162,7 +163,7 @@ static int gpu_shader_vect_transform(GPUMaterial *mat,
     GPU_link(mat, "set_rgb", inputlink, &out[0].link);
   }
 
-  if (nodeprop->type == SHD_VECT_TRANSFORM_TYPE_NORMAL) {
+  if (nodeprop.type == SHD_VECT_TRANSFORM_TYPE_NORMAL) {
     GPU_link(mat, "vector_normalize", out[0].link, &out[0].link);
   }
 
@@ -173,13 +174,13 @@ NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
   NodeItem res = empty();
-  NodeShaderVectTransform *nodeprop = (NodeShaderVectTransform *)node_->storage;
+  const NodeShaderVectTransform &nodeprop = *(NodeShaderVectTransform *)node_->storage;
   std::string fromspace;
   std::string tospace;
   std::string category;
   NodeItem vector = get_input_value("Vector", NodeItem::Type::Vector3);
 
-  switch (nodeprop->convert_from) {
+  switch (nodeprop.convert_from) {
     case SHD_VECT_TRANSFORM_SPACE_WORLD:
       fromspace = "world";
       break;
@@ -192,7 +193,7 @@ NODE_SHADER_MATERIALX_BEGIN
       return vector;
   }
 
-  switch (nodeprop->convert_to) {
+  switch (nodeprop.convert_to) {
     case SHD_VECT_TRANSFORM_SPACE_WORLD:
       tospace = "world";
       break;
@@ -209,7 +210,7 @@ NODE_SHADER_MATERIALX_BEGIN
     return vector;
   }
 
-  switch (nodeprop->type) {
+  switch (nodeprop.type) {
     case SHD_VECT_TRANSFORM_TYPE_POINT:
       category = "transformpoint";
       break;
@@ -239,7 +240,7 @@ void register_node_type_sh_vect_transform()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVectorTransform"_ustr, SH_NODE_VECT_TRANSFORM);
+  sh_node_type_base(ntype, "ShaderNodeVectorTransform"_ustr, SH_NODE_VECT_TRANSFORM);
   ntype.ui_name = "Vector Transform";
   ntype.ui_description =
       "Convert a vector, point, or normal between world, camera, and object coordinate space";

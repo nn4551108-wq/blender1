@@ -66,19 +66,18 @@ static void node_update(bNodeTree *ntree, bNode *node)
       node->custom1, NODE_INTEGER_MATH_ABSOLUTE, NODE_INTEGER_MATH_SIGN, NODE_INTEGER_MATH_NEGATE);
   const bool three_input_ops = ELEM(node->custom1, NODE_INTEGER_MATH_MULTIPLY_ADD);
 
-  bNodeSocket *sockA = node->inputs.first();
-  bNodeSocket *sockB = sockA->next;
-  bNodeSocket *sockC = sockB->next;
+  bNodeSocket &sockA = *node->inputs.first();
+  bNodeSocket &sockB = *sockA.next;
+  bNodeSocket &sockC = *sockB.next;
 
-  bke::node_set_socket_availability(*ntree, *sockB, !one_input_ops);
-  bke::node_set_socket_availability(*ntree, *sockC, three_input_ops);
+  bke::node_set_socket_availability(*ntree, sockB, !one_input_ops);
+  bke::node_set_socket_availability(*ntree, sockC, three_input_ops);
 }
 
 static void int_math_input_defaults(bNode &node, const NodeIntegerMathOperation operation)
 {
-  bNodeSocket *socket_2 = bke::node_find_socket(node, SOCK_IN, "Value_001"_ustr);
-  BLI_assert(socket_2 != nullptr);
-  int &value_2 = socket_2->default_value_typed<bNodeSocketValueInt>()->value;
+  bNodeSocket &socket_2 = *bke::node_find_socket(node, SOCK_IN, "Value_001"_ustr);
+  int &value_2 = socket_2.default_value_typed<bNodeSocketValueInt>()->value;
 
   switch (operation) {
     case NODE_INTEGER_MATH_MULTIPLY:
@@ -102,7 +101,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   NodeIntegerMathOperation operation;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("FunctionNodeIntegerMath"_ustr);
     node.custom1 = NodeIntegerMathOperation(operation);
@@ -133,10 +132,10 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   }
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_integer_math_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_integer_math_items, node.custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_ID_NODETREE, "Unknown");
   }
@@ -238,19 +237,19 @@ static const char *gpu_shader_get_name(const NodeIntegerMathOperation operation)
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(NodeIntegerMathOperation(node->custom1));
+  const char *name = gpu_shader_get_name(NodeIntegerMathOperation(node.custom1));
 
   if (name == nullptr) {
     return 0;
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void node_eval_elem(value_elem::ElemEvalParams &params)
@@ -327,22 +326,22 @@ static void node_rna(StructRNA *srna)
 {
   PropertyRNA *prop;
 
-  prop = RNA_def_node_enum(srna,
-                           "operation",
-                           "Operation",
-                           "",
-                           rna_enum_node_integer_math_items,
-                           NOD_inline_enum_accessors(custom1),
-                           NODE_INTEGER_MATH_ADD);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_NODETREE);
-  RNA_def_property_update_runtime(prop, rna_Node_socket_update);
+  prop = &RNA_def_node_enum(srna,
+                            "operation",
+                            "Operation",
+                            "",
+                            rna_enum_node_integer_math_items,
+                            NOD_inline_enum_accessors(custom1),
+                            NODE_INTEGER_MATH_ADD);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_NODETREE);
+  RNA_def_property_update_runtime(*prop, rna_Node_socket_update);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeIntegerMath"_ustr, FN_NODE_INTEGER_MATH);
+  common_node_type_base(ntype, "FunctionNodeIntegerMath"_ustr, FN_NODE_INTEGER_MATH);
   ntype.ui_name = "Integer Math";
   ntype.ui_description = "Perform various math operations on the given integer inputs";
   ntype.enum_name_legacy = "INTEGER_MATH";

@@ -124,7 +124,7 @@ int *BKE_attributes_active_index_p(AttributeOwner &owner);
  */
 void BKE_attributes_active_index_validate(AttributeOwner &owner);
 
-std::optional<StringRef> BKE_attribute_from_index(AttributeOwner &owner,
+std::optional<StringRef> BKE_attribute_from_index(const AttributeOwner &owner,
                                                   int lookup_index,
                                                   AttrDomainMask domain_mask,
                                                   eCustomDataMask layer_mask,
@@ -137,11 +137,11 @@ int BKE_attribute_to_index(const AttributeOwner &owner,
                            eCustomDataMask layer_mask,
                            bool include_anonymous = true);
 
-std::optional<StringRef> BKE_id_attributes_active_color_name(const struct ID *id);
-std::optional<StringRef> BKE_id_attributes_default_color_name(const struct ID *id);
-void BKE_id_attributes_active_color_set(struct ID *id, std::optional<StringRef> name);
-void BKE_id_attributes_active_color_clear(struct ID *id);
-void BKE_id_attributes_default_color_set(struct ID *id, std::optional<StringRef> name);
+std::optional<StringRef> BKE_id_attributes_active_color_name(const struct ID &id);
+std::optional<StringRef> BKE_id_attributes_default_color_name(const struct ID &id);
+void BKE_id_attributes_active_color_set(struct ID &id, std::optional<StringRef> name);
+void BKE_id_attributes_active_color_clear(struct ID &id);
+void BKE_id_attributes_default_color_set(struct ID &id, std::optional<StringRef> name);
 
 bool BKE_id_attributes_color_find(const struct ID *id, StringRef name);
 

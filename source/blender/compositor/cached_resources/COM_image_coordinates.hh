@@ -55,7 +55,7 @@ class ImageCoordinates : public CachedResource {
   ~ImageCoordinates();
 
  private:
-  void compute_gpu(Context &context, const CoordinatesType type);
+  void compute_gpu(Context &context, const CoordinatesType type) const;
 
   void compute_cpu(const CoordinatesType type);
 };

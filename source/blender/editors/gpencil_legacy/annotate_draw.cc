@@ -107,12 +107,12 @@ static void annotation_draw_stroke_arrow_buffer(uint pos,
 /**
  * Draw stroke defined in buffer (simple GPU lines/points for now, as dotted lines).
  */
-static void annotation_draw_stroke_buffer(bGPdata *gps,
+static void annotation_draw_stroke_buffer(const bGPdata &gps,
                                           short thickness,
                                           short dflag,
                                           const float ink[4])
 {
-  bGPdata_Runtime runtime = dna::shallow_copy(gps->runtime);
+  bGPdata_Runtime runtime = dna::shallow_copy(gps.runtime);
   const tGPspoint *points = static_cast<const tGPspoint *>(runtime.sbuffer);
   int totpoints = runtime.sbuffer_used;
   short sflag = runtime.sbuffer_sflag;
@@ -134,7 +134,7 @@ static void annotation_draw_stroke_buffer(bGPdata *gps,
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   const tGPspoint *pt = points;
@@ -262,13 +262,13 @@ static void annotation_draw_stroke_point(const bGPDspoint *points,
                                          int winy,
                                          const float ink[4])
 {
-  const bGPDspoint *pt = points;
+  const bGPDspoint &pt = *points;
 
   /* get final position using parent matrix */
   float fpt[3];
-  copy_v3_v3(fpt, &pt->x);
+  copy_v3_v3(fpt, &pt.x);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   if (sflag & GP_STROKE_3DSPACE) {
@@ -287,7 +287,7 @@ static void annotation_draw_stroke_point(const bGPDspoint *points,
   immUniformColor3fvAlpha(ink, ink[3]);
 
   /* set point thickness (since there's only one of these) */
-  immUniform1f("size", float(thickness + 2) * pt->pressure);
+  immUniform1f("size", float(thickness + 2) * pt.pressure);
 
   immBegin(GPU_PRIM_POINTS, 1);
   immVertex3fv(pos, fpt);
@@ -312,7 +312,7 @@ static void annotation_draw_stroke_3d(
     cyclic_add++;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
@@ -338,8 +338,8 @@ static void annotation_draw_stroke_3d(
       /* if the pressure changes before get at least 2 vertices,
        * need to repeat last point to avoid assert in immEnd() */
       if (draw_points < 2) {
-        const bGPDspoint *pt2 = pt - 1;
-        immVertex3fv(pos, &pt2->x);
+        const bGPDspoint &pt2 = *(pt - 1);
+        immVertex3fv(pos, &pt2.x);
       }
       immEnd();
       draw_points = 0;
@@ -350,8 +350,8 @@ static void annotation_draw_stroke_3d(
 
       /* need to roll-back one point to ensure that there are no gaps in the stroke */
       if (i != 0) {
-        const bGPDspoint *pt2 = pt - 1;
-        immVertex3fv(pos, &pt2->x);
+        const bGPDspoint &pt2 = *(pt - 1);
+        immVertex3fv(pos, &pt2.x);
         draw_points++;
       }
     }
@@ -374,8 +374,8 @@ static void annotation_draw_stroke_3d(
 
   /* if less of two points, need to repeat last point to avoid assert in immEnd() */
   if (draw_points < 2) {
-    const bGPDspoint *pt2 = pt - 1;
-    immVertex3fv(pos, &pt2->x);
+    const bGPDspoint &pt2 = *(pt - 1);
+    immVertex3fv(pos, &pt2.x);
   }
 
   immEnd();
@@ -398,7 +398,7 @@ static void annotation_draw_stroke_2d(const bGPDspoint *points,
   }
   float thickness = float(thickness_s);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   const bGPDspoint *pt;
@@ -481,35 +481,35 @@ static void annotation_draw_stroke_2d(const bGPDspoint *points,
 /* ----- Strokes Drawing ------ */
 
 /* Helper for doing all the checks on whether a stroke can be drawn */
-static bool annotation_can_draw_stroke(const bGPDstroke *gps, const int dflag)
+static bool annotation_can_draw_stroke(const bGPDstroke &gps, const int dflag)
 {
   /* skip stroke if it isn't in the right display space for this drawing context */
   /* 1) 3D Strokes */
-  if ((dflag & GP_DRAWDATA_ONLY3D) && !(gps->flag & GP_STROKE_3DSPACE)) {
+  if ((dflag & GP_DRAWDATA_ONLY3D) && !(gps.flag & GP_STROKE_3DSPACE)) {
     return false;
   }
-  if (!(dflag & GP_DRAWDATA_ONLY3D) && (gps->flag & GP_STROKE_3DSPACE)) {
+  if (!(dflag & GP_DRAWDATA_ONLY3D) && (gps.flag & GP_STROKE_3DSPACE)) {
     return false;
   }
 
   /* 2) Screen Space 2D Strokes */
-  if ((dflag & GP_DRAWDATA_ONLYV2D) && !(gps->flag & GP_STROKE_2DSPACE)) {
+  if ((dflag & GP_DRAWDATA_ONLYV2D) && !(gps.flag & GP_STROKE_2DSPACE)) {
     return false;
   }
-  if (!(dflag & GP_DRAWDATA_ONLYV2D) && (gps->flag & GP_STROKE_2DSPACE)) {
+  if (!(dflag & GP_DRAWDATA_ONLYV2D) && (gps.flag & GP_STROKE_2DSPACE)) {
     return false;
   }
 
   /* 3) Image Space (2D) */
-  if ((dflag & GP_DRAWDATA_ONLYI2D) && !(gps->flag & GP_STROKE_2DIMAGE)) {
+  if ((dflag & GP_DRAWDATA_ONLYI2D) && !(gps.flag & GP_STROKE_2DIMAGE)) {
     return false;
   }
-  if (!(dflag & GP_DRAWDATA_ONLYI2D) && (gps->flag & GP_STROKE_2DIMAGE)) {
+  if (!(dflag & GP_DRAWDATA_ONLYI2D) && (gps.flag & GP_STROKE_2DIMAGE)) {
     return false;
   }
 
   /* skip stroke if it doesn't have any valid data */
-  if ((gps->points == nullptr) || (gps->totpoints < 1)) {
+  if ((gps.points == nullptr) || (gps.totpoints < 1)) {
     return false;
   }
 
@@ -518,7 +518,7 @@ static bool annotation_can_draw_stroke(const bGPDstroke *gps, const int dflag)
 }
 
 /* draw a set of strokes */
-static void annotation_draw_strokes(const bGPDframe *gpf,
+static void annotation_draw_strokes(const bGPDframe &gpf,
                                     int offsx,
                                     int offsy,
                                     int winx,
@@ -529,9 +529,9 @@ static void annotation_draw_strokes(const bGPDframe *gpf,
 {
   GPU_program_point_size(true);
 
-  for (bGPDstroke &gps : gpf->strokes) {
+  for (const bGPDstroke &gps : gpf.strokes) {
     /* check if stroke can be drawn */
-    if (annotation_can_draw_stroke(&gps, dflag) == false) {
+    if (annotation_can_draw_stroke(gps, dflag) == false) {
       continue;
     }
 
@@ -581,43 +581,48 @@ static void annotation_draw_strokes(const bGPDframe *gpf,
 
 /* ----- General Drawing ------ */
 /* draw onion-skinning for a layer */
-static void annotation_draw_onionskins(
-    bGPDlayer *gpl, bGPDframe *gpf, int offsx, int offsy, int winx, int winy, int dflag)
+static void annotation_draw_onionskins(const bGPDlayer &gpl,
+                                       const bGPDframe &gpf,
+                                       int offsx,
+                                       int offsy,
+                                       int winx,
+                                       int winy,
+                                       int dflag)
 {
   const float alpha = 1.0f;
   float color[4];
 
   /* 1) Draw Previous Frames First */
-  if (gpl->onion_flag & GP_LAYER_ONIONSKIN_CUSTOM_COLOR) {
-    copy_v3_v3(color, gpl->gcolor_prev);
+  if (gpl.onion_flag & GP_LAYER_ONIONSKIN_CUSTOM_COLOR) {
+    copy_v3_v3(color, gpl.gcolor_prev);
   }
   else {
     ui::theme::get_color_3fv(TH_FRAME_BEFORE, color);
   }
 
-  if (gpl->gstep > 0) {
-    bGPDframe *gf;
+  if (gpl.gstep > 0) {
+    const bGPDframe *gf;
     float fac;
 
     /* draw previous frames first */
-    for (gf = gpf->prev; gf; gf = gf->prev) {
+    for (gf = gpf.prev; gf; gf = gf->prev) {
       /* check if frame is drawable */
-      if ((gpf->framenum - gf->framenum) <= gpl->gstep) {
+      if ((gpf.framenum - gf->framenum) <= gpl.gstep) {
         /* Alpha decreases with distance from current-frame index. */
-        fac = 1.0f - (float(gpf->framenum - gf->framenum) / float(gpl->gstep + 1));
+        fac = 1.0f - (float(gpf.framenum - gf->framenum) / float(gpl.gstep + 1));
         color[3] = alpha * fac * 0.66f;
-        annotation_draw_strokes(gf, offsx, offsy, winx, winy, dflag, gpl->thickness, color);
+        annotation_draw_strokes(*gf, offsx, offsy, winx, winy, dflag, gpl.thickness, color);
       }
       else {
         break;
       }
     }
   }
-  else if (gpl->gstep == 0) {
+  else if (gpl.gstep == 0) {
     /* draw the strokes for the ghost frames (at half of the alpha set by user) */
-    if (gpf->prev) {
+    if (gpf.prev) {
       color[3] = (alpha / 7);
-      annotation_draw_strokes(gpf->prev, offsx, offsy, winx, winy, dflag, gpl->thickness, color);
+      annotation_draw_strokes(*gpf.prev, offsx, offsy, winx, winy, dflag, gpl.thickness, color);
     }
   }
   else {
@@ -625,36 +630,36 @@ static void annotation_draw_onionskins(
   }
 
   /* 2) Now draw next frames */
-  if (gpl->onion_flag & GP_LAYER_ONIONSKIN_CUSTOM_COLOR) {
-    copy_v3_v3(color, gpl->gcolor_next);
+  if (gpl.onion_flag & GP_LAYER_ONIONSKIN_CUSTOM_COLOR) {
+    copy_v3_v3(color, gpl.gcolor_next);
   }
   else {
     ui::theme::get_color_3fv(TH_FRAME_AFTER, color);
   }
 
-  if (gpl->gstep_next > 0) {
-    bGPDframe *gf;
+  if (gpl.gstep_next > 0) {
+    const bGPDframe *gf;
     float fac;
 
     /* now draw next frames */
-    for (gf = gpf->next; gf; gf = gf->next) {
+    for (gf = gpf.next; gf; gf = gf->next) {
       /* check if frame is drawable */
-      if ((gf->framenum - gpf->framenum) <= gpl->gstep_next) {
+      if ((gf->framenum - gpf.framenum) <= gpl.gstep_next) {
         /* Alpha decreases with distance from current-frame index. */
-        fac = 1.0f - (float(gf->framenum - gpf->framenum) / float(gpl->gstep_next + 1));
+        fac = 1.0f - (float(gf->framenum - gpf.framenum) / float(gpl.gstep_next + 1));
         color[3] = alpha * fac * 0.66f;
-        annotation_draw_strokes(gf, offsx, offsy, winx, winy, dflag, gpl->thickness, color);
+        annotation_draw_strokes(*gf, offsx, offsy, winx, winy, dflag, gpl.thickness, color);
       }
       else {
         break;
       }
     }
   }
-  else if (gpl->gstep_next == 0) {
+  else if (gpl.gstep_next == 0) {
     /* draw the strokes for the ghost frames (at half of the alpha set by user) */
-    if (gpf->next) {
+    if (gpf.next) {
       color[3] = (alpha / 4);
-      annotation_draw_strokes(gpf->next, offsx, offsy, winx, winy, dflag, gpl->thickness, color);
+      annotation_draw_strokes(*gpf.next, offsx, offsy, winx, winy, dflag, gpl.thickness, color);
     }
   }
   else {
@@ -664,11 +669,11 @@ static void annotation_draw_onionskins(
 
 /* loop over gpencil data layers, drawing them */
 static void annotation_draw_data_layers(
-    bGPdata *gpd, int offsx, int offsy, int winx, int winy, int cfra, int dflag)
+    bGPdata &gpd, int offsx, int offsy, int winx, int winy, int cfra, int dflag)
 {
   float ink[4];
 
-  for (bGPDlayer &gpl : gpd->layers) {
+  for (bGPDlayer &gpl : gpd.layers) {
     /* verify never thickness is less than 1 */
     CLAMP_MIN(gpl.thickness, 1.0f);
     short lthick = gpl.thickness;
@@ -683,7 +688,7 @@ static void annotation_draw_data_layers(
     }
 
     /* get frame to draw */
-    bGPDframe *gpf = BKE_annotations_layer_frame_get(&gpl, cfra, GP_GETFRAME_USE_PREV);
+    const bGPDframe *gpf = BKE_annotations_layer_frame_get(&gpl, cfra, GP_GETFRAME_USE_PREV);
     if (gpf == nullptr) {
       continue;
     }
@@ -698,11 +703,11 @@ static void annotation_draw_data_layers(
 
     /* Draw 'onionskins' (frame left + right) */
     if (gpl.onion_flag & GP_LAYER_ONIONSKIN) {
-      annotation_draw_onionskins(&gpl, gpf, offsx, offsy, winx, winy, dflag);
+      annotation_draw_onionskins(gpl, *gpf, offsx, offsy, winx, winy, dflag);
     }
 
     /* draw the strokes already in active frame */
-    annotation_draw_strokes(gpf, offsx, offsy, winx, winy, dflag, lthick, ink);
+    annotation_draw_strokes(*gpf, offsx, offsy, winx, winy, dflag, lthick, ink);
 
     /* Check if may need to draw the active stroke cache, only if this layer is the active layer
      * that is being edited. (Stroke buffer is currently stored in gp-data)
@@ -720,7 +725,7 @@ static void annotation_draw_data_layers(
 
 /* draw grease-pencil datablock */
 static void annotation_draw_data(
-    bGPdata *gpd, int offsx, int offsy, int winx, int winy, int cfra, int dflag)
+    bGPdata &gpd, int offsx, int offsy, int winx, int winy, int cfra, int dflag)
 {
   /* turn on smooth lines (i.e. anti-aliasing) */
   GPU_line_smooth(true);
@@ -745,7 +750,7 @@ static void annotation_draw_data(
 /* if we have strokes for scenes (3d view)/clips (movie clip editor)
  * and objects/tracks, multiple data blocks have to be drawn */
 static void annotation_draw_data_all(Scene *scene,
-                                     bGPdata *gpd,
+                                     bGPdata &gpd,
                                      int offsx,
                                      int offsy,
                                      int winx,
@@ -767,25 +772,25 @@ static void annotation_draw_data_all(Scene *scene,
     }
 
     if (gpd_source) {
-      annotation_draw_data(gpd_source, offsx, offsy, winx, winy, cfra, dflag);
+      annotation_draw_data(*gpd_source, offsx, offsy, winx, winy, cfra, dflag);
     }
   }
 
   /* scene/clip data has already been drawn, only object/track data is drawn here
    * if gpd_source == gpd, we don't have any object/track data and we can skip */
-  if (gpd_source == nullptr || (gpd_source && gpd_source != gpd)) {
+  if (gpd_source == nullptr || (gpd_source && gpd_source != &gpd)) {
     annotation_draw_data(gpd, offsx, offsy, winx, winy, cfra, dflag);
   }
 }
 
 /* ----- Annotation Sketches Drawing API ------ */
 
-void ED_annotation_draw_2dimage(const bContext *C)
+void ED_annotation_draw_2dimage(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
+  Scene *scene = CTX_data_scene(&C);
 
   int offsx, offsy, sizex, sizey;
   int dflag = GP_DRAWDATA_NOSTATUS;
@@ -838,7 +843,7 @@ void ED_annotation_draw_2dimage(const bContext *C)
       break;
   }
 
-  if (ED_screen_animation_playing(wm)) {
+  if (ED_screen_animation_playing(*wm)) {
     /* Don't show onion-skins during animation playback/scrub (i.e. it obscures the poses)
      * OpenGL Renders (i.e. final output), or depth buffer (i.e. not real strokes). */
     dflag |= GP_DRAWDATA_NO_ONIONS;
@@ -846,15 +851,15 @@ void ED_annotation_draw_2dimage(const bContext *C)
 
   /* draw it! */
   annotation_draw_data_all(
-      scene, gpd, offsx, offsy, sizex, sizey, scene->r.cfra, dflag, eSpace_Type(area->spacetype));
+      scene, *gpd, offsx, offsy, sizex, sizey, scene->r.cfra, dflag, eSpace_Type(area->spacetype));
 }
 
-void ED_annotation_draw_view2d(const bContext *C, bool onlyv2d)
+void ED_annotation_draw_view2d(const bContext &C, bool onlyv2d)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
+  Scene *scene = CTX_data_scene(&C);
   int dflag = 0;
 
   /* check that we have grease-pencil stuff to draw */
@@ -877,12 +882,12 @@ void ED_annotation_draw_view2d(const bContext *C, bool onlyv2d)
   if (onlyv2d) {
     dflag |= (GP_DRAWDATA_ONLYV2D | GP_DRAWDATA_NOSTATUS);
   }
-  if (ED_screen_animation_playing(wm)) {
+  if (ED_screen_animation_playing(*wm)) {
     dflag |= GP_DRAWDATA_NO_ONIONS;
   }
 
   annotation_draw_data_all(scene,
-                           gpd,
+                           *gpd,
                            0,
                            0,
                            region->winx,
@@ -893,16 +898,16 @@ void ED_annotation_draw_view2d(const bContext *C, bool onlyv2d)
 }
 
 void ED_annotation_draw_view3d(
-    Scene *scene, Depsgraph *depsgraph, View3D *v3d, ARegion *region, bool only3d)
+    Scene &scene, const Depsgraph *depsgraph, const View3D *v3d, ARegion &region, bool only3d)
 {
   int dflag = 0;
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   int offsx, offsy, winx, winy;
 
   /* check that we have grease-pencil stuff to draw */
   /* XXX: Hardcoded reference here may get out of sync if we change how we fetch annotation data
    */
-  bGPdata *gpd = scene->gpd;
+  bGPdata *gpd = scene.gpd;
   if (gpd == nullptr) {
     return;
   }
@@ -912,7 +917,7 @@ void ED_annotation_draw_view3d(
   if ((rv3d->persp == RV3D_CAMOB) && !(G.f & G_FLAG_RENDER_VIEWPORT)) {
     rctf rectf;
     rectf = BKE_camera_view_border(
-        scene, depsgraph, v3d, rv3d, region->winx, region->winy, true, false, true);
+        scene, depsgraph, *v3d, *rv3d, region.winx, region.winy, true, false, true);
 
     offsx = round_fl_to_int(rectf.xmin);
     offsy = round_fl_to_int(rectf.ymin);
@@ -922,8 +927,8 @@ void ED_annotation_draw_view3d(
   else {
     offsx = 0;
     offsy = 0;
-    winx = region->winx;
-    winy = region->winy;
+    winx = region.winx;
+    winy = region.winy;
   }
 
   /* set flags */
@@ -942,11 +947,11 @@ void ED_annotation_draw_view3d(
 
   /* draw it! */
   annotation_draw_data_all(
-      scene, gpd, offsx, offsy, winx, winy, scene->r.cfra, dflag, eSpace_Type(v3d->spacetype));
+      &scene, *gpd, offsx, offsy, winx, winy, scene.r.cfra, dflag, eSpace_Type(v3d->spacetype));
 }
 
 void ED_annotation_draw_ex(
-    Scene *scene, bGPdata *gpd, int winx, int winy, const int cfra, const char spacetype)
+    Scene *scene, bGPdata &gpd, int winx, int winy, const int cfra, const char spacetype)
 {
   int dflag = GP_DRAWDATA_NOSTATUS | GP_DRAWDATA_ONLYV2D;
 

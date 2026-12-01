@@ -18,7 +18,7 @@ namespace blender::nodes {
 
 GVArray ListFieldContext::get_varray_for_input(const FieldInput &field_input,
                                                const IndexMask &mask,
-                                               ResourceScope & /*scope*/) const
+                                               const ResourceScope & /*scope*/) const
 {
   const auto *id_field_input = dynamic_cast<const bke::IDAttributeFieldInput *>(&field_input);
 
@@ -49,7 +49,7 @@ SampleIndexFunction::SampleIndexFunction(GListPtr list) : list_(std::move(list))
   mf::SignatureBuilder builder{"Sample Index", signature_};
   builder.single_input<int>("Index");
   builder.single_output("Value", list_->cpp_type());
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 void SampleIndexFunction::call(const IndexMask &mask,
@@ -259,7 +259,7 @@ static void add_list_to_params(mf::ParamsBuilder &params,
   int64_t max_size = 0;
   bool evaluate_individual = false;
   for (const int i : input_values.index_range()) {
-    SocketValueVariant &input_variant = *input_values[i];
+    const SocketValueVariant &input_variant = *input_values[i];
     const mf::ParamType param_type = fn.param_type(i);
     const CPPType &cpp_type = param_type.data_type().single_type();
     if (input_variant.is_list()) {

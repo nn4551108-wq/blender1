@@ -65,7 +65,7 @@ void CavityEffect::load_samples_buf(int ssao_samples)
     float it_add = (i / ssao_samples) * 0.499f;
     float r = fmodf((i + 0.5f + it_add) * iteration_samples_inv, 1.0f);
     double dphi;
-    BLI_hammersley_1d(i, &dphi);
+    BLI_hammersley_1d(i, dphi);
 
     float phi = float(dphi) * 2.0f * M_PI + it_add;
     samples_buf[i].x = math::cos(phi);

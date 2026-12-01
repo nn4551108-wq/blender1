@@ -104,7 +104,7 @@ struct ModalReprojectionError {
 }  // namespace
 
 void ModalSolver(const Tracks& tracks,
-                 EuclideanReconstruction* reconstruction,
+                 EuclideanReconstruction& reconstruction,
                  ProgressUpdateCallback* update_callback) {
   int max_image = tracks.MaxImage();
   int max_track = tracks.MaxTrack();
@@ -137,8 +137,8 @@ void ModalSolver(const Tracks& tracks,
     // 3D positions.
     Mat x1, x2;
     for (int i = 0; i < all_markers.size(); ++i) {
-      Marker& marker = all_markers[i];
-      EuclideanPoint* point = reconstruction->PointForTrack(marker.track);
+      const Marker& marker = all_markers[i];
+      const EuclideanPoint* point = reconstruction.PointForTrack(marker.track);
       if (point) {
         Vec3 X;
         ProjectMarkerOnSphere(marker, X);
@@ -158,7 +158,7 @@ void ModalSolver(const Tracks& tracks,
       // Compute delta rotation matrix for two point clouds.
       // Could be a bit confusing at first glance, but order
       // of clouds is indeed so.
-      GetR_FixedCameraCenter(x2, x1, 1.0, &delta_R);
+      GetR_FixedCameraCenter(x2, x1, 1.0, delta_R);
 
       // Convert delta rotation form matrix to final image
       // rotation stored in a quaternion
@@ -184,8 +184,8 @@ void ModalSolver(const Tracks& tracks,
 
     int num_residuals = 0;
     for (int i = 0; i < all_markers.size(); ++i) {
-      Marker& marker = all_markers[i];
-      EuclideanPoint* point = reconstruction->PointForTrack(marker.track);
+      const Marker& marker = all_markers[i];
+      const EuclideanPoint* point = reconstruction.PointForTrack(marker.track);
 
       if (point && marker.weight != 0.0) {
         problem.AddResidualBlock(
@@ -228,14 +228,14 @@ void ModalSolver(const Tracks& tracks,
     // Convert quaternion to rotation matrix.
     Mat3 R;
     ceres::QuaternionToRotation(&quaternion(0), &R(0, 0));
-    reconstruction->InsertCamera(image, R, Vec3::Zero());
+    reconstruction.InsertCamera(image, R, Vec3::Zero());
 
     // STEP 3: reproject all new markers appeared at image
 
     // Check if there're new markers appeared on current image
     // and reproject them on sphere to obtain 3D position/
     for (int track = 0; track <= max_track; ++track) {
-      if (!reconstruction->PointForTrack(track)) {
+      if (!reconstruction.PointForTrack(track)) {
         Marker marker = tracks.MarkerInImageForTrack(image, track);
 
         if (marker.image == image) {
@@ -246,7 +246,7 @@ void ModalSolver(const Tracks& tracks,
 
           Vec3 X;
           ProjectMarkerOnSphere(marker, X);
-          reconstruction->InsertPoint(track, R.inverse() * X);
+          reconstruction.InsertPoint(track, R.inverse() * X);
         }
       }
     }

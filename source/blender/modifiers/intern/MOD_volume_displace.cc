@@ -49,46 +49,46 @@ namespace blender {
 
 static void init_data(ModifierData *md)
 {
-  VolumeDisplaceModifierData *vdmd = reinterpret_cast<VolumeDisplaceModifierData *>(md);
-  vdmd->texture = nullptr;
-  vdmd->strength = 0.5f;
-  copy_v3_fl(vdmd->texture_mid_level, 0.5f);
-  vdmd->texture_sample_radius = 1.0f;
+  VolumeDisplaceModifierData &vdmd = *reinterpret_cast<VolumeDisplaceModifierData *>(md);
+  vdmd.texture = nullptr;
+  vdmd.strength = 0.5f;
+  copy_v3_fl(vdmd.texture_mid_level, 0.5f);
+  vdmd.texture_sample_radius = 1.0f;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  VolumeDisplaceModifierData *vdmd = reinterpret_cast<VolumeDisplaceModifierData *>(md);
-  if (vdmd->texture != nullptr) {
-    DEG_add_generic_id_relation(ctx->node, &vdmd->texture->id, "Volume Displace Modifier");
+  const VolumeDisplaceModifierData &vdmd = reinterpret_cast<VolumeDisplaceModifierData &>(md);
+  if (vdmd.texture != nullptr) {
+    DEG_add_generic_id_relation(ctx.node, &vdmd.texture->id, "Volume Displace Modifier");
   }
-  if (vdmd->texture_map_mode == MOD_VOLUME_DISPLACE_MAP_OBJECT) {
-    if (vdmd->texture_map_object != nullptr) {
+  if (vdmd.texture_map_mode == MOD_VOLUME_DISPLACE_MAP_OBJECT) {
+    if (vdmd.texture_map_object != nullptr) {
       DEG_add_object_relation(
-          ctx->node, vdmd->texture_map_object, DEG_OB_COMP_TRANSFORM, "Volume Displace Modifier");
+          ctx.node, *vdmd.texture_map_object, DEG_OB_COMP_TRANSFORM, "Volume Displace Modifier");
     }
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  VolumeDisplaceModifierData *vdmd = reinterpret_cast<VolumeDisplaceModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&vdmd->texture), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&vdmd->texture_map_object), IDWALK_CB_USER);
+  VolumeDisplaceModifierData &vdmd = reinterpret_cast<VolumeDisplaceModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&vdmd.texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&vdmd.texture_map_object), IDWALK_CB_USER);
 }
 
-static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
+static void foreach_tex_link(ModifierData &md, Object &ob, TexWalkFunc walk, void *user_data)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Modifier, &md);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "texture");
-  walk(user_data, ob, md, &ptr, prop);
+  walk(user_data, ob, md, ptr, prop);
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData &md)
 {
-  VolumeDisplaceModifierData *vdmd = reinterpret_cast<VolumeDisplaceModifierData *>(md);
-  if (vdmd->texture) {
-    return BKE_texture_dependsOnTime(vdmd->texture);
+  const VolumeDisplaceModifierData &vdmd = reinterpret_cast<VolumeDisplaceModifierData &>(md);
+  if (vdmd.texture) {
+    return BKE_texture_dependsOnTime(*vdmd.texture);
   }
   return false;
 }
@@ -98,26 +98,26 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  VolumeDisplaceModifierData *vdmd = static_cast<VolumeDisplaceModifierData *>(ptr->data);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  const VolumeDisplaceModifierData &vdmd = *static_cast<VolumeDisplaceModifierData *>(ptr.data);
 
   layout.use_property_split_set(true);
 
-  template_id(&layout, C, ptr, "texture", "texture.new", nullptr, nullptr);
-  layout.prop(ptr, "texture_map_mode", UI_ITEM_NONE, IFACE_("Texture Mapping"), ICON_NONE);
+  template_id(layout, C, &ptr, "texture", "texture.new", nullptr, nullptr);
+  layout.prop(&ptr, "texture_map_mode", UI_ITEM_NONE, IFACE_("Texture Mapping"), ICON_NONE);
 
-  if (vdmd->texture_map_mode == MOD_VOLUME_DISPLACE_MAP_OBJECT) {
-    layout.prop(ptr, "texture_map_object", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
+  if (vdmd.texture_map_mode == MOD_VOLUME_DISPLACE_MAP_OBJECT) {
+    layout.prop(&ptr, "texture_map_object", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
   }
 
-  layout.prop(ptr, "strength", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "texture_sample_radius", UI_ITEM_NONE, IFACE_("Sample Radius"), ICON_NONE);
-  layout.prop(ptr, "texture_mid_level", UI_ITEM_NONE, IFACE_("Mid Level"), ICON_NONE);
+  layout.prop(&ptr, "strength", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "texture_sample_radius", UI_ITEM_NONE, IFACE_("Sample Radius"), ICON_NONE);
+  layout.prop(&ptr, "texture_mid_level", UI_ITEM_NONE, IFACE_("Mid Level"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_VolumeDisplace, panel_draw);
 }
@@ -168,7 +168,7 @@ template<typename GridType> struct DisplaceOp {
   openvdb::Vec3d evaluate_texture(const openvdb::Vec3f &pos) const
   {
     TexResult texture_result = {0};
-    BKE_texture_get_value(this->texture, const_cast<float *>(pos.asV()), &texture_result, false);
+    BKE_texture_get_value(this->texture, const_cast<float *>(pos.asV()), texture_result, false);
     return {texture_result.trgba[0], texture_result.trgba[1], texture_result.trgba[2]};
   }
 };
@@ -273,13 +273,13 @@ struct DisplaceGridOp {
 
 #endif
 
-static void displace_volume(ModifierData *md, const ModifierEvalContext *ctx, Volume *volume)
+static void displace_volume(ModifierData *md, const ModifierEvalContext &ctx, Volume &volume)
 {
 #ifdef WITH_OPENVDB
   VolumeDisplaceModifierData *vdmd = reinterpret_cast<VolumeDisplaceModifierData *>(md);
 
   /* Iterate over all grids and displace them one by one. */
-  BKE_volume_load(volume, DEG_get_bmain(ctx->depsgraph));
+  BKE_volume_load(volume, DEG_get_bmain(ctx.depsgraph));
   const int grid_amount = BKE_volume_num_grids(volume);
   for (int grid_index = 0; grid_index < grid_amount; grid_index++) {
     bke::VolumeGridData *volume_grid = BKE_volume_grid_get_for_write(volume, grid_index);
@@ -289,24 +289,24 @@ static void displace_volume(ModifierData *md, const ModifierEvalContext *ctx, Vo
     openvdb::GridBase &grid = volume_grid->grid_for_write(tree_token);
     VolumeGridType grid_type = volume_grid->grid_type();
 
-    DisplaceGridOp displace_grid_op{grid, *vdmd, *ctx};
+    DisplaceGridOp displace_grid_op{grid, *vdmd, ctx};
     BKE_volume_grid_type_operation(grid_type, displace_grid_op);
     volume_grid->tag_tree_modified();
   }
 
 #else
-  UNUSED_VARS(md, volume, ctx);
-  BKE_modifier_set_error(ctx->object, md, "Compiled without OpenVDB");
+  UNUSED_VARS(md, &volume, &ctx);
+  BKE_modifier_set_error(ctx.object, *md, "Compiled without OpenVDB");
 #endif
 }
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  Volume *input_volume = geometry_set->get_volume_for_write();
+  Volume *input_volume = geometry_set.get_volume_for_write();
   if (input_volume != nullptr) {
-    displace_volume(md, ctx, input_volume);
+    displace_volume(md, *ctx, *input_volume);
   }
 }
 

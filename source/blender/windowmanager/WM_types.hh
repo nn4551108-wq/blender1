@@ -1170,7 +1170,7 @@ struct wmOperatorType {
    */
   bool (*poll_property)(const bContext *C,
                         wmOperator *op,
-                        const PropertyRNA *prop) ATTR_WARN_UNUSED_RESULT = nullptr;
+                        const PropertyRNA &prop) ATTR_WARN_UNUSED_RESULT = nullptr;
 
   /** Optional panel for redo and repeat, auto-generated if not set. */
   void (*ui)(bContext *C, wmOperator *op) = nullptr;
@@ -1178,7 +1178,7 @@ struct wmOperatorType {
    * Optional check for whether the #ui callback should be called (usually to create the redo
    * panel interface).
    */
-  bool (*ui_poll)(wmOperatorType *ot, PointerRNA *ptr) = nullptr;
+  bool (*ui_poll)(const wmOperatorType &ot, PointerRNA *ptr) = nullptr;
 
   /**
    * Return a different name to use in the user interface, based on property values.
@@ -1188,16 +1188,18 @@ struct wmOperatorType {
    * any definition of an operator button through the layout API will fail to execute it). See
    * #112253 for details.
    */
-  std::string (*get_name)(wmOperatorType *ot, PointerRNA *ptr) = nullptr;
+  std::string (*get_name)(const wmOperatorType &ot, PointerRNA *ptr) = nullptr;
 
   /**
    * Return a different description to use in the user interface, based on property values.
    * The returned string is expected to be translated if needed.
    */
-  std::string (*get_description)(bContext *C, wmOperatorType *ot, PointerRNA *ptr) = nullptr;
+  std::string (*get_description)(bContext *C, wmOperatorType &ot, PointerRNA *ptr) = nullptr;
 
   /** A dynamic version of #OPTYPE_DEPENDS_ON_CURSOR which can depend on operator properties. */
-  bool (*depends_on_cursor)(bContext &C, wmOperatorType &ot, PointerRNA *ptr) = nullptr;
+  bool (*depends_on_cursor)(const bContext &C,
+                            const wmOperatorType &ot,
+                            PointerRNA *ptr) = nullptr;
 
   /** RNA for properties. */
   StructRNA *srna = nullptr;
@@ -1221,7 +1223,7 @@ struct wmOperatorType {
   wmKeyMap *modalkeymap = nullptr;
 
   /** Python needs the operator type as well. */
-  bool (*pyop_poll)(bContext *C, wmOperatorType *ot) ATTR_WARN_UNUSED_RESULT = nullptr;
+  bool (*pyop_poll)(bContext *C, wmOperatorType &ot) ATTR_WARN_UNUSED_RESULT = nullptr;
 
   /** Extra information used statically for this operator type. */
   std::unique_ptr<TypeData> custom_data;
@@ -1270,7 +1272,7 @@ struct wmIMEData {
 /* **************** Cursor Overlay ******************* */
 
 using wmCursorOverlayPoll = bool (*)(bContext *C);
-using wmCursorOverlayDraw = void (*)(bContext *C,
+using wmCursorOverlayDraw = void (*)(bContext &C,
                                      const int2 &xy,
                                      const float2 &tilt,
                                      void *customdata);
@@ -1375,10 +1377,10 @@ struct wmDragGreasePencilLayer {
   GreasePencilLayerTreeNode *node;
 };
 
-using WMDropboxTooltipFunc = std::string (*)(bContext *C,
-                                             wmDrag *drag,
+using WMDropboxTooltipFunc = std::string (*)(const bContext &C,
+                                             wmDrag &drag,
                                              const int xy[2],
-                                             wmDropBox *drop);
+                                             wmDropBox &drop);
 
 struct wmDragActiveDropState {
   wmDragActiveDropState();
@@ -1453,39 +1455,42 @@ struct wmDropBox {
   wmDropBox *next, *prev;
 
   /** Test if the dropbox is active. */
-  bool (*poll)(bContext *C, wmDrag *drag, const wmEvent *event);
+  bool (*poll)(const bContext &C, wmDrag &drag, const wmEvent *event);
 
   /**
    * Called when the drag action starts. Can be used to prefetch data for previews.
    * \note The dropbox that will be called eventually is not known yet when starting the drag.
    * So this callback is called on every dropbox that is registered in the current screen.
    */
-  void (*on_drag_start)(bContext *C, wmDrag *drag);
+  void (*on_drag_start)(const bContext &C, const wmDrag &drag);
 
   /** Called when poll returns true the first time. Typically used to setup some drawing data. */
-  void (*on_enter)(wmDropBox *drop, wmDrag *drag);
+  void (*on_enter)(wmDropBox *drop, const wmDrag &drag);
 
   /**
    * Called when poll returns false the first time or when the drag event ends (successful drop or
    * canceled). Typically used to cleanup resources or end drawing.
    */
-  void (*on_exit)(wmDropBox *drop, wmDrag *drag);
+  void (*on_exit)(wmDropBox *drop, const wmDrag &drag);
 
   /** Before exec, this copies drag info to #wmDrop properties. */
-  void (*copy)(bContext *C, wmDrag *drag, wmDropBox *drop);
+  void (*copy)(bContext &C, wmDrag &drag, wmDropBox &drop);
 
   /**
    * If the operator is canceled (returns `OPERATOR_CANCELLED`), this can be used for cleanup of
    * `copy()` resources.
    */
-  void (*cancel)(Main *bmain, wmDrag *drag, wmDropBox *drop);
+  void (*cancel)(Main *bmain, const wmDrag &drag, wmDropBox &drop);
 
   /**
    * Override the default cursor overlay drawing function.
    * Can be used to draw text or thumbnails. IE a tool-tip for drag and drop.
    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
    */
-  void (*draw_droptip)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
+  void (*draw_droptip)(const bContext &C,
+                       const wmWindow &win,
+                       const wmDrag &drag,
+                       const int xy[2]);
 
   /**
    * Called with the draw buffer (#GPUViewport) set up for drawing into the region's view.
@@ -1493,7 +1498,10 @@ struct wmDropBox {
    * The callback has to do that itself, with for example #view2d_view_ortho.
    * \param xy: Cursor location in window coordinates (#wmEvent.xy compatible).
    */
-  void (*draw_in_view)(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2]);
+  void (*draw_in_view)(const bContext &C,
+                       const wmWindow &win,
+                       const wmDrag &drag,
+                       const int xy[2]);
 
   /**
    * Used by tree views to scroll when the mouse is near the edge.
@@ -1501,7 +1509,7 @@ struct wmDropBox {
    * For #wmEventType::TIMER events, only the ones created from this #wmDropBox.timer are passed to
    * it.
    */
-  void (*on_event_while_hover)(bContext *C, wmDropBox &dropbox, const wmEvent *event);
+  void (*on_event_while_hover)(const bContext &C, wmDropBox &dropbox, const wmEvent &event);
   /** Custom data for drawing. */
   void *draw_data;
 
@@ -1540,7 +1548,7 @@ struct wmTooltipState {
   ARegion *region;
   /** Create the tool-tip region (assign to 'region'). */
   ARegion *(*init)(
-      bContext *C, ARegion *region, int *pass, double *pass_delay, bool *r_exit_on_event);
+      bContext &C, ARegion *region, int &pass, double &pass_delay, bool &r_exit_on_event);
   /** Exit on any event, not needed for buttons since their highlight state is used. */
   bool exit_on_event;
   /** Cursor location at the point of tool-tip creation. */

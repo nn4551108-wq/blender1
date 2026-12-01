@@ -17,8 +17,8 @@ namespace blender::bke {
 
 InstancesComponent::InstancesComponent() : GeometryComponent(Type::Instance) {}
 
-InstancesComponent::InstancesComponent(Instances *instances, GeometryOwnershipType ownership)
-    : GeometryComponent(Type::Instance), instances_(instances), ownership_(ownership)
+InstancesComponent::InstancesComponent(Instances &instances, GeometryOwnershipType ownership)
+    : GeometryComponent(Type::Instance), instances_(&instances), ownership_(ownership)
 {
 }
 
@@ -29,12 +29,12 @@ InstancesComponent::~InstancesComponent()
 
 GeometryComponentPtr InstancesComponent::copy() const
 {
-  InstancesComponent *new_component = new InstancesComponent();
+  InstancesComponent &new_component = *new InstancesComponent();
   if (instances_ != nullptr) {
-    new_component->instances_ = new Instances(*instances_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.instances_ = new Instances(*instances_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void InstancesComponent::clear()

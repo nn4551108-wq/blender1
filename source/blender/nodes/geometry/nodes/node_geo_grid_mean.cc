@@ -163,7 +163,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridMean"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridMean"_ustr);
   ntype.ui_name = "Grid Mean";
   ntype.ui_description =
       "Apply mean (box) filter smoothing to a voxel. The mean value from surrounding voxels in a "

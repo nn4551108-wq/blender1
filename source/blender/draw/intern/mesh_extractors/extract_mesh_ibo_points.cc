@@ -70,8 +70,8 @@ static gpu::IndexBufPtr extract_points_mesh(const MeshRenderData &mr)
 
   const int max_index = mr.corners_num + mr.loose_edges.size() * 2 + mr.loose_verts.size();
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible_verts.size(), max_index);
-  MutableSpan<uint> data = GPU_indexbuf_get_data(&builder);
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, visible_verts.size(), max_index);
+  MutableSpan<uint> data = GPU_indexbuf_get_data(builder);
 
   threading::memory_bandwidth_bound_task(mr.corner_verts.size_in_bytes(), [&]() {
     if (visible_verts.size() == mr.verts_num) {
@@ -97,7 +97,7 @@ static gpu::IndexBufPtr extract_points_mesh(const MeshRenderData &mr)
     }
   });
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
 }
 
 template<typename Fn>
@@ -107,7 +107,7 @@ static void process_ibo_verts_bmesh(const MeshRenderData &mr, const Fn &process_
 
   threading::parallel_for(IndexRange(mr.verts_num), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      BMVert &vert = *BM_vert_at_index(&bm, i);
+      const BMVert &vert = *BM_vert_at_index(bm, i);
       if (const BMLoop *loop = BM_vert_find_first_loop(&vert)) {
         process_vert_fn(BM_elem_index_get(loop), i);
       }
@@ -117,7 +117,7 @@ static void process_ibo_verts_bmesh(const MeshRenderData &mr, const Fn &process_
   const int loose_edges_start = mr.corners_num;
   mr.loose_edges.foreach_index(
       [&](const int i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&bm, i);
+        const BMEdge &edge = *BM_edge_at_index(bm, i);
         process_vert_fn(loose_edges_start + pos * 2 + 0, BM_elem_index_get(edge.v1));
         process_vert_fn(loose_edges_start + pos * 2 + 1, BM_elem_index_get(edge.v2));
       },
@@ -136,21 +136,21 @@ static gpu::IndexBufPtr extract_points_bmesh(const MeshRenderData &mr)
   IndexMaskMemory memory;
   const IndexMask visible_verts = IndexMask::from_predicate(
       IndexRange(bm.totvert), memory, [&](const int i) {
-        return !BM_elem_flag_test_bool(BM_vert_at_index(&const_cast<BMesh &>(bm), i),
+        return !BM_elem_flag_test_bool(BM_vert_at_index(const_cast<BMesh &>(bm), i),
                                        BM_ELEM_HIDDEN);
       });
 
   const int max_index = mr.corners_num + mr.loose_edges.size() * 2 + mr.loose_verts.size();
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible_verts.size(), max_index);
-  MutableSpan<uint> data = GPU_indexbuf_get_data(&builder);
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, visible_verts.size(), max_index);
+  MutableSpan<uint> data = GPU_indexbuf_get_data(builder);
 
   if (mr.loose_verts.is_empty() && mr.loose_edges.is_empty()) {
     /* Make use of BMesh's vertex to loop topology knowledge to iterate over verts instead of
      * iterating over faces and defining points implicitly as done in the #Mesh extraction. */
     visible_verts.foreach_index(
         [&](const int i, const int pos) {
-          BMVert &vert = *BM_vert_at_index(&bm, i);
+          const BMVert &vert = *BM_vert_at_index(bm, i);
           data[pos] = BM_elem_index_get(BM_vert_find_first_loop(&vert));
         },
         exec_mode::grain_size(4096));
@@ -177,7 +177,7 @@ static gpu::IndexBufPtr extract_points_bmesh(const MeshRenderData &mr)
     });
   }
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
 }
 
 gpu::IndexBufPtr extract_points(const MeshRenderData &mr)
@@ -232,11 +232,11 @@ static gpu::IndexBufPtr extract_points_subdiv_mesh(const MeshRenderData &mr,
 
   const int max_index = subdiv_cache.num_subdiv_loops + loose_edge_verts_num + loose_verts.size();
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder,
+  GPU_indexbuf_init(builder,
                     GPU_PRIM_POINTS,
                     visible_corners.size() + mr.loose_edges.size() * 2 + visible_loose.size(),
                     max_index);
-  MutableSpan<uint> data = GPU_indexbuf_get_data(&builder);
+  MutableSpan<uint> data = GPU_indexbuf_get_data(builder);
 
   visible_corners.to_indices<int32_t>(data.take_front(visible_corners.size()).cast<int32_t>());
 
@@ -263,7 +263,7 @@ static gpu::IndexBufPtr extract_points_subdiv_mesh(const MeshRenderData &mr,
   const int loose_verts_start = loose_geom_start + loose_edge_verts_num;
   visible_loose.shift(loose_verts_start, memory).to_indices<int32_t>(loose_vert_data);
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, true));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, true));
 }
 
 static gpu::IndexBufPtr extract_points_subdiv_bmesh(const MeshRenderData &mr,
@@ -278,7 +278,7 @@ static gpu::IndexBufPtr extract_points_subdiv_bmesh(const MeshRenderData &mr,
   const Span<int> corner_orig_verts = subdiv_cache.verts_orig_index->data<int>();
 
   const auto show_vert_bmesh = [&](const int vert_index) {
-    const BMVert *vert = BM_vert_at_index(mr.bm, vert_index);
+    const BMVert *vert = BM_vert_at_index(*mr.bm, vert_index);
     return !BM_elem_flag_test_bool(vert, BM_ELEM_HIDDEN);
   };
 
@@ -293,11 +293,11 @@ static gpu::IndexBufPtr extract_points_subdiv_bmesh(const MeshRenderData &mr,
 
   const int max_index = subdiv_cache.num_subdiv_loops + loose_edge_verts_num + loose_verts.size();
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder,
+  GPU_indexbuf_init(builder,
                     GPU_PRIM_POINTS,
                     visible_corners.size() + loose_edges.size() * 2 + visible_loose.size(),
                     max_index);
-  MutableSpan<uint> data = GPU_indexbuf_get_data(&builder);
+  MutableSpan<uint> data = GPU_indexbuf_get_data(builder);
 
   visible_corners.to_indices<int32_t>(data.take_front(visible_corners.size()).cast<int32_t>());
 
@@ -315,7 +315,7 @@ static gpu::IndexBufPtr extract_points_subdiv_bmesh(const MeshRenderData &mr,
   const int loose_verts_start = loose_geom_start + loose_edge_verts_num;
   visible_loose.shift(loose_verts_start, memory).to_indices<int32_t>(loose_vert_data);
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, true));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, true));
 }
 
 gpu::IndexBufPtr extract_points_subdiv(const MeshRenderData &mr,

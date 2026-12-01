@@ -28,7 +28,7 @@ static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, shor
 {
   int i;
   for (i = 0; i < 4; i++) {
-    out[i] = tex_input_value(in[i], p, thread);
+    out[i] = tex_input_value(*in[i], p, thread);
   }
   /* Apply color space if required. */
   switch (node->custom1) {
@@ -53,7 +53,7 @@ static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, shor
 
 static void update(bNodeTree * /*ntree*/, bNode *node)
 {
-  node_combsep_color_label(&node->inputs, NodeCombSepColorMode(node->custom1));
+  node_combsep_color_label(node->inputs, NodeCombSepColorMode(node->custom1));
 }
 
 static void exec(void *data,

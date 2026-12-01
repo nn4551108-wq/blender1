@@ -40,7 +40,7 @@
 namespace blender {
 
 void BKE_object_data_transfer_dttypes_to_cdmask(const int dtdata_types,
-                                                CustomData_MeshMasks *r_data_masks)
+                                                CustomData_MeshMasks &r_data_masks)
 {
   for (int i = 0; i < DT_TYPE_MAX; i++) {
     const int dtdata_type = 1 << i;
@@ -53,37 +53,37 @@ void BKE_object_data_transfer_dttypes_to_cdmask(const int dtdata_types,
     cddata_type = BKE_object_data_transfer_dttype_to_cdtype(dtdata_type);
     if (!(cddata_type & CD_FAKE)) {
       if (DT_DATATYPE_IS_VERT(dtdata_type)) {
-        r_data_masks->vmask |= 1LL << cddata_type;
+        r_data_masks.vmask |= 1LL << cddata_type;
       }
       else if (DT_DATATYPE_IS_EDGE(dtdata_type)) {
-        r_data_masks->emask |= 1LL << cddata_type;
+        r_data_masks.emask |= 1LL << cddata_type;
       }
       else if (DT_DATATYPE_IS_LOOP(dtdata_type)) {
-        r_data_masks->lmask |= 1LL << cddata_type;
+        r_data_masks.lmask |= 1LL << cddata_type;
       }
       else if (DT_DATATYPE_IS_FACE(dtdata_type)) {
-        r_data_masks->pmask |= 1LL << cddata_type;
+        r_data_masks.pmask |= 1LL << cddata_type;
       }
     }
     else if (cddata_type == CD_FAKE_MDEFORMVERT) {
-      r_data_masks->vmask |= CD_MASK_MDEFORMVERT; /* Exception for vgroups :/ */
+      r_data_masks.vmask |= CD_MASK_MDEFORMVERT; /* Exception for vgroups :/ */
     }
     else if (cddata_type == CD_FAKE_UV) {
-      r_data_masks->lmask |= CD_MASK_PROP_FLOAT2;
+      r_data_masks.lmask |= CD_MASK_PROP_FLOAT2;
     }
   }
 }
 
 bool BKE_object_data_transfer_get_dttypes_capacity(const int dtdata_types,
-                                                   bool *r_advanced_mixing,
-                                                   bool *r_threshold)
+                                                   bool &r_advanced_mixing,
+                                                   bool &r_threshold)
 {
   bool ret = false;
 
-  *r_advanced_mixing = false;
-  *r_threshold = false;
+  r_advanced_mixing = false;
+  r_threshold = false;
 
-  for (int i = 0; (i < DT_TYPE_MAX) && !(ret && *r_advanced_mixing && *r_threshold); i++) {
+  for (int i = 0; (i < DT_TYPE_MAX) && !(ret && r_advanced_mixing && r_threshold); i++) {
     const int dtdata_type = 1 << i;
 
     if (!(dtdata_types & dtdata_type)) {
@@ -93,12 +93,12 @@ bool BKE_object_data_transfer_get_dttypes_capacity(const int dtdata_types,
     switch (dtdata_type) {
       /* Vertex data */
       case DT_TYPE_MDEFORMVERT:
-        *r_advanced_mixing = true;
-        *r_threshold = true;
+        r_advanced_mixing = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_SKIN:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_BWEIGHT_VERT:
@@ -106,11 +106,11 @@ bool BKE_object_data_transfer_get_dttypes_capacity(const int dtdata_types,
         break;
       /* Edge data */
       case DT_TYPE_SHARP_EDGE:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_SEAM:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_CREASE:
@@ -120,7 +120,7 @@ bool BKE_object_data_transfer_get_dttypes_capacity(const int dtdata_types,
         ret = true;
         break;
       case DT_TYPE_FREESTYLE_EDGE:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
       /* Loop/Poly data */
@@ -131,20 +131,20 @@ bool BKE_object_data_transfer_get_dttypes_capacity(const int dtdata_types,
       case DT_TYPE_MLOOPCOL_VERT:
       case DT_TYPE_MPROPCOL_LOOP:
       case DT_TYPE_MLOOPCOL_LOOP:
-        *r_advanced_mixing = true;
-        *r_threshold = true;
+        r_advanced_mixing = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_LNOR:
-        *r_advanced_mixing = true;
+        r_advanced_mixing = true;
         ret = true;
         break;
       case DT_TYPE_SHARP_FACE:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
       case DT_TYPE_FREESTYLE_FACE:
-        *r_threshold = true;
+        r_threshold = true;
         ret = true;
         break;
     }
@@ -249,32 +249,32 @@ int BKE_object_data_transfer_dttype_to_srcdst_index(const int dtdata_type)
  * If a match can't be found, use the first color layer that can be found (to ensure a valid string
  * is set).
  */
-static void transfer_active_color_string(Mesh *mesh_dst, const Mesh *mesh_src)
+static void transfer_active_color_string(Mesh &mesh_dst, const Mesh &mesh_src)
 {
-  if (mesh_dst->active_color_attribute) {
+  if (mesh_dst.active_color_attribute) {
     return;
   }
 
-  const StringRef name = mesh_src->active_color_attribute;
-  const bke::AttributeAccessor attributes_src = mesh_src->attributes();
-  const bke::AttributeAccessor attributes_dst = mesh_dst->attributes();
+  const StringRef name = mesh_src.active_color_attribute;
+  const bke::AttributeAccessor attributes_src = mesh_src.attributes();
+  const bke::AttributeAccessor attributes_dst = mesh_dst.attributes();
 
   if (!bke::mesh::is_color_attribute(attributes_src.lookup_meta_data(name))) {
     return;
   }
 
   if (bke::mesh::is_color_attribute(attributes_dst.lookup_meta_data(name))) {
-    mesh_dst->active_color_attribute = BLI_strdupn(name.data(), name.size());
+    mesh_dst.active_color_attribute = BLI_strdupn(name.data(), name.size());
   }
   else {
-    mesh_dst->attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-      if (mesh_dst->active_color_attribute) {
+    mesh_dst.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (mesh_dst.active_color_attribute) {
         return;
       }
       if (!bke::mesh::is_color_attribute({iter.domain, iter.data_type})) {
         return;
       }
-      mesh_dst->active_color_attribute = BLI_strdupn(iter.name.data(), iter.name.size());
+      mesh_dst.active_color_attribute = BLI_strdupn(iter.name.data(), iter.name.size());
     });
   }
 }
@@ -284,91 +284,91 @@ static void transfer_active_color_string(Mesh *mesh_dst, const Mesh *mesh_src)
  * If a match cant be found, use the first color layer that can be found (to ensure a valid string
  * is set).
  */
-static void transfer_default_color_string(Mesh *mesh_dst, const Mesh *mesh_src)
+static void transfer_default_color_string(Mesh &mesh_dst, const Mesh &mesh_src)
 {
-  if (mesh_dst->default_color_attribute) {
+  if (mesh_dst.default_color_attribute) {
     return;
   }
 
-  const StringRef name = mesh_src->default_color_attribute;
-  const bke::AttributeAccessor attributes_src = mesh_src->attributes();
-  const bke::AttributeAccessor attributes_dst = mesh_dst->attributes();
+  const StringRef name = mesh_src.default_color_attribute;
+  const bke::AttributeAccessor attributes_src = mesh_src.attributes();
+  const bke::AttributeAccessor attributes_dst = mesh_dst.attributes();
 
   if (!bke::mesh::is_color_attribute(attributes_src.lookup_meta_data(name))) {
     return;
   }
 
   if (bke::mesh::is_color_attribute(attributes_dst.lookup_meta_data(name))) {
-    mesh_dst->default_color_attribute = BLI_strdupn(name.data(), name.size());
+    mesh_dst.default_color_attribute = BLI_strdupn(name.data(), name.size());
   }
   else {
-    mesh_dst->attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-      if (mesh_dst->default_color_attribute) {
+    mesh_dst.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (mesh_dst.default_color_attribute) {
         return;
       }
       if (!bke::mesh::is_color_attribute({iter.domain, iter.data_type})) {
         return;
       }
-      mesh_dst->default_color_attribute = BLI_strdupn(iter.name.data(), iter.name.size());
+      mesh_dst.default_color_attribute = BLI_strdupn(iter.name.data(), iter.name.size());
     });
   }
 }
 
-static void transfer_active_uv_map_string(Mesh *mesh_dst, const Mesh *mesh_src)
+static void transfer_active_uv_map_string(Mesh &mesh_dst, const Mesh &mesh_src)
 {
-  if (!mesh_dst->active_uv_map_name().is_empty()) {
+  if (!mesh_dst.active_uv_map_name().is_empty()) {
     return;
   }
-  const StringRef name = mesh_src->active_uv_map_name();
-  const bke::AttributeAccessor attributes_src = mesh_src->attributes();
-  const bke::AttributeAccessor attributes_dst = mesh_dst->attributes();
+  const StringRef name = mesh_src.active_uv_map_name();
+  const bke::AttributeAccessor attributes_src = mesh_src.attributes();
+  const bke::AttributeAccessor attributes_dst = mesh_dst.attributes();
 
   if (!bke::mesh::is_uv_map(attributes_src.lookup_meta_data(name))) {
     return;
   }
 
   if (bke::mesh::is_uv_map(attributes_dst.lookup_meta_data(name))) {
-    mesh_dst->uv_maps_active_set(name);
+    mesh_dst.uv_maps_active_set(name);
   }
   else {
-    mesh_dst->attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-      if (!mesh_dst->active_uv_map_name().is_empty()) {
+    mesh_dst.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (!mesh_dst.active_uv_map_name().is_empty()) {
         return;
       }
       if (!bke::mesh::is_uv_map({iter.domain, iter.data_type})) {
         return;
       }
-      mesh_dst->uv_maps_active_set(iter.name);
+      mesh_dst.uv_maps_active_set(iter.name);
     });
   }
 }
 
-static void transfer_default_uv_map_string(Mesh *mesh_dst, const Mesh *mesh_src)
+static void transfer_default_uv_map_string(Mesh &mesh_dst, const Mesh &mesh_src)
 {
-  if (!mesh_dst->default_uv_map_name().is_empty()) {
+  if (!mesh_dst.default_uv_map_name().is_empty()) {
     return;
   }
 
-  const StringRef name = mesh_src->default_uv_map_name();
-  const bke::AttributeAccessor attributes_src = mesh_src->attributes();
-  const bke::AttributeAccessor attributes_dst = mesh_dst->attributes();
+  const StringRef name = mesh_src.default_uv_map_name();
+  const bke::AttributeAccessor attributes_src = mesh_src.attributes();
+  const bke::AttributeAccessor attributes_dst = mesh_dst.attributes();
 
   if (!bke::mesh::is_uv_map(attributes_src.lookup_meta_data(name))) {
     return;
   }
 
   if (bke::mesh::is_uv_map(attributes_dst.lookup_meta_data(name))) {
-    mesh_dst->uv_maps_default_set(name);
+    mesh_dst.uv_maps_default_set(name);
   }
   else {
-    mesh_dst->attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-      if (!mesh_dst->default_uv_map_name().is_empty()) {
+    mesh_dst.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+      if (!mesh_dst.default_uv_map_name().is_empty()) {
         return;
       }
       if (!bke::mesh::is_uv_map({iter.domain, iter.data_type})) {
         return;
       }
-      mesh_dst->uv_maps_default_set(iter.name);
+      mesh_dst.uv_maps_default_set(iter.name);
     });
   }
 }
@@ -383,12 +383,12 @@ static void transfer_attribute_name_strings(const eCustomDataType cddata_type,
                                             const Mesh &mesh_src)
 {
   if (ELEM(cddata_type, CD_PROP_COLOR, CD_PROP_BYTE_COLOR)) {
-    transfer_active_color_string(&mesh_dst, &mesh_src);
-    transfer_default_color_string(&mesh_dst, &mesh_src);
+    transfer_active_color_string(mesh_dst, mesh_src);
+    transfer_default_color_string(mesh_dst, mesh_src);
   }
   else if (ELEM(cddata_type, CD_PROP_FLOAT2)) {
-    transfer_active_uv_map_string(&mesh_dst, &mesh_src);
-    transfer_default_uv_map_string(&mesh_dst, &mesh_src);
+    transfer_active_uv_map_string(mesh_dst, mesh_src);
+    transfer_default_uv_map_string(mesh_dst, mesh_src);
   }
 }
 
@@ -403,7 +403,7 @@ static void data_transfer_dtdata_type_postprocess(Mesh *me_dst,
       return;
     }
     /* Bake edited destination loop normals into custom normals again. */
-    CustomData *ldata_dst = &me_dst->corner_data;
+    CustomData &ldata_dst = me_dst->corner_data;
 
     float3 *loop_nors_dst = static_cast<float3 *>(
         CustomData_get_layer_for_write(ldata_dst, CD_NORMAL, me_dst->corners_num));
@@ -996,7 +996,7 @@ static void data_transfer_layersmapping_add_item_attr(Vector<CustomDataTransferL
                                                       const bool use_create,
                                                       const bool use_delete,
                                                       const Mesh &mesh_src,
-                                                      Mesh &mesh_dst)
+                                                      const Mesh &mesh_dst)
 {
   bke::AttributeAccessor src_attributes = mesh_src.attributes();
   bke::MutableAttributeAccessor dst_attributes = mesh_dst.attributes_for_write();
@@ -1093,8 +1093,8 @@ static bool data_transfer_layersmapping_generate(Vector<CustomDataTransferLayerM
                                                  mix_weights,
                                                  use_create,
                                                  use_delete,
-                                                 ob_src,
-                                                 ob_dst,
+                                                 *ob_src,
+                                                 *ob_dst,
                                                  *me_src,
                                                  *me_dst,
                                                  id_cast<const ID *>(me_dst) != ob_dst->data,
@@ -1228,10 +1228,10 @@ static bool data_transfer_layersmapping_generate(Vector<CustomDataTransferLayerM
         /* Use #CD_NORMAL as a temporary storage for custom normals in 3D vector form.
          * A post-process step will convert this layer to "custom_normal". */
         float3 *dst_data = static_cast<float3 *>(
-            CustomData_get_layer_for_write(&me_dst->corner_data, CD_NORMAL, me_dst->corners_num));
+            CustomData_get_layer_for_write(me_dst->corner_data, CD_NORMAL, me_dst->corners_num));
         if (!dst_data) {
           dst_data = static_cast<float3 *>(CustomData_add_layer(
-              &me_dst->corner_data, CD_NORMAL, CD_SET_DEFAULT, me_dst->corners_num));
+              me_dst->corner_data, CD_NORMAL, CD_SET_DEFAULT, me_dst->corners_num));
         }
         if (mix_factor != 1.0f || mix_weights) {
           MutableSpan(dst_data, me_dst->corners_num).copy_from(me_dst->corner_normals());
@@ -1322,7 +1322,7 @@ static bool data_transfer_layersmapping_generate(Vector<CustomDataTransferLayerM
   return false;
 }
 
-void BKE_object_data_transfer_layout(Depsgraph *depsgraph,
+void BKE_object_data_transfer_layout(const Depsgraph *depsgraph,
                                      Object *ob_src,
                                      Object *ob_dst,
                                      const int data_types,
@@ -1339,7 +1339,7 @@ void BKE_object_data_transfer_layout(Depsgraph *depsgraph,
   me_dst = id_cast<Mesh *>(ob_dst->data);
 
   /* Get source evaluated mesh. */
-  const Object *ob_src_eval = DEG_get_evaluated(depsgraph, ob_src);
+  const Object &ob_src_eval = *DEG_get_evaluated(depsgraph, ob_src);
   const Mesh *me_src = BKE_object_get_evaluated_mesh(ob_src_eval);
   if (!me_src) {
     return;
@@ -1440,7 +1440,7 @@ void BKE_object_data_transfer_layout(Depsgraph *depsgraph,
   }
 }
 
-bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
+bool BKE_object_data_transfer_ex(const Depsgraph *depsgraph,
                                  Object *ob_src,
                                  Object *ob_dst,
                                  Mesh *me_dst,
@@ -1506,16 +1506,16 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
 
   /* Get source evaluated mesh. */
   if (is_modifier) {
-    me_src = BKE_modifier_get_evaluated_mesh_from_evaluated_object(ob_src);
+    me_src = BKE_modifier_get_evaluated_mesh_from_evaluated_object(*ob_src);
   }
   else {
-    const Object *ob_eval = DEG_get_evaluated(depsgraph, ob_src);
+    const Object &ob_eval = *DEG_get_evaluated(depsgraph, ob_src);
     me_src = BKE_object_get_evaluated_mesh(ob_eval);
   }
   if (!me_src) {
     return changed;
   }
-  BKE_mesh_wrapper_ensure_mdata(const_cast<Mesh *>(me_src));
+  BKE_mesh_wrapper_ensure_mdata(*const_cast<Mesh *>(me_src));
 
   if (auto_transform) {
     if (space_transform == nullptr) {
@@ -1523,7 +1523,8 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
     }
 
     if ((me_src->verts_num != 0) && (me_dst->verts_num != 0)) {
-      BKE_mesh_remap_find_best_match_from_mesh(me_dst->vert_positions(), me_src, space_transform);
+      BKE_mesh_remap_find_best_match_from_mesh(
+          me_dst->vert_positions(), *me_src, *space_transform);
     }
     else {
       /* Just use the object matrices if there is no geometry, #160022. */
@@ -1596,7 +1597,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
                                             positions_dst,
                                             me_src,
                                             me_dst,
-                                            &geom_map[VDATA]);
+                                            geom_map[VDATA]);
         geom_map_init[VDATA] = true;
       }
 
@@ -1625,7 +1626,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
         changed |= !lay_map.is_empty();
 
         for (CustomDataTransferLayerMap &lay_mapit : lay_map) {
-          CustomData_data_transfer(&geom_map[VDATA], &lay_mapit);
+          CustomData_data_transfer(geom_map[VDATA], lay_mapit);
         }
 
         lay_map.clear();
@@ -1670,7 +1671,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
                                             edges_dst,
                                             me_src,
                                             me_dst,
-                                            &geom_map[EDATA]);
+                                            geom_map[EDATA]);
         geom_map_init[EDATA] = true;
       }
 
@@ -1699,7 +1700,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
         changed |= !lay_map.is_empty();
 
         for (CustomDataTransferLayerMap &lay_mapit : lay_map) {
-          CustomData_data_transfer(&geom_map[EDATA], &lay_mapit);
+          CustomData_data_transfer(geom_map[EDATA], lay_mapit);
         }
 
         lay_map.clear();
@@ -1750,7 +1751,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
                                             me_src,
                                             island_callback,
                                             islands_handling_precision,
-                                            &geom_map[LDATA]);
+                                            geom_map[LDATA]);
         geom_map_init[LDATA] = true;
       }
 
@@ -1780,7 +1781,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
         changed |= !lay_map.is_empty();
 
         for (CustomDataTransferLayerMap &lay_mapit : lay_map) {
-          CustomData_data_transfer(&geom_map[LDATA], &lay_mapit);
+          CustomData_data_transfer(geom_map[LDATA], lay_mapit);
         }
 
         lay_map.clear();
@@ -1826,7 +1827,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
                                             corner_verts_dst,
                                             faces_dst,
                                             me_src,
-                                            &geom_map[PDATA]);
+                                            geom_map[PDATA]);
         geom_map_init[PDATA] = true;
       }
 
@@ -1860,7 +1861,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
         changed |= !lay_map.is_empty();
 
         for (CustomDataTransferLayerMap &lay_mapit : lay_map) {
-          CustomData_data_transfer(&geom_map[PDATA], &lay_mapit);
+          CustomData_data_transfer(geom_map[PDATA], lay_mapit);
         }
 
         lay_map.clear();
@@ -1871,7 +1872,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
   }
 
   for (int i = 0; i < DATAMAX; i++) {
-    BKE_mesh_remap_free(&geom_map[i]);
+    BKE_mesh_remap_free(geom_map[i]);
     MEM_SAFE_DELETE(weights[i]);
   }
 
@@ -1884,7 +1885,7 @@ bool BKE_object_data_transfer_ex(Depsgraph *depsgraph,
 #undef DATAMAX
 }
 
-bool BKE_object_data_transfer_mesh(Depsgraph *depsgraph,
+bool BKE_object_data_transfer_mesh(const Depsgraph *depsgraph,
                                    Object *ob_src,
                                    Object *ob_dst,
                                    const int data_types,

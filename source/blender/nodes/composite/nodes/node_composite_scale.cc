@@ -96,8 +96,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeScaleData *data = MEM_new<NodeScaleData>(__func__);
-  node->storage = data;
+  NodeScaleData &data = *MEM_new<NodeScaleData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -164,8 +164,8 @@ class ScaleOperation : public NodeOperation {
     /* For now the EWA sampling falls back to bicubic interpolation. */
     const bool use_bilinear = ELEM(interpolation, Interpolation::Bilinear, Interpolation::Bicubic);
     GPU_texture_filter_mode(input, use_bilinear);
-    GPU_texture_extend_mode_x(input, map_extension_mode_to_extend_mode(extension_mode_x));
-    GPU_texture_extend_mode_y(input, map_extension_mode_to_extend_mode(extension_mode_y));
+    GPU_texture_extend_mode_x(*input, map_extension_mode_to_extend_mode(extension_mode_x));
+    GPU_texture_extend_mode_y(*input, map_extension_mode_to_extend_mode(extension_mode_y));
     input.bind_as_texture(shader, "input_tx");
 
     Result &x_scale = get_input("X");
@@ -276,7 +276,7 @@ class ScaleOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  float2 get_scale()
+  float2 get_scale() const
   {
     switch (get_type()) {
       case CMP_NODE_SCALE_RELATIVE:
@@ -293,14 +293,14 @@ class ScaleOperation : public NodeOperation {
   }
 
   /* Scale by the input factors. */
-  float2 get_scale_relative()
+  float2 get_scale_relative() const
   {
     return float2(get_input("X").get_single_value_default<float>(),
                   get_input("Y").get_single_value_default<float>());
   }
 
   /* Scale such that the new size matches the input absolute size. */
-  float2 get_scale_absolute()
+  float2 get_scale_absolute() const
   {
     const Result &input = this->get_input("Image");
     const float2 pixel_size = input.domain().pixel_size;
@@ -312,12 +312,12 @@ class ScaleOperation : public NodeOperation {
   }
 
   /* Scale by the render resolution percentage. */
-  float2 get_scale_render_percent()
+  float2 get_scale_render_percent() const
   {
     return float2(context().get_render_percentage());
   }
 
-  float2 get_scale_render_size()
+  float2 get_scale_render_size() const
   {
     switch (get_frame_type()) {
       case CMP_NODE_SCALE_RENDER_SIZE_STRETCH:
@@ -333,7 +333,7 @@ class ScaleOperation : public NodeOperation {
 
   /* Scale such that the new size matches the render size. Since the input is freely scaled, it is
    * potentially stretched, hence the name. */
-  float2 get_scale_render_size_stretch()
+  float2 get_scale_render_size_stretch() const
   {
     const Result &input = this->get_input("Image");
     const float2 input_size = float2(input.domain().display_size);
@@ -346,7 +346,7 @@ class ScaleOperation : public NodeOperation {
    * while maintaining the input's aspect ratio. Since the other dimension is guaranteed not to
    * exceed the render size region due to its larger scaling factor, the image is said to be fit
    * inside that region, hence the name. */
-  float2 get_scale_render_size_fit()
+  float2 get_scale_render_size_fit() const
   {
     const Result &input = this->get_input("Image");
     const float2 input_size = float2(input.domain().display_size);
@@ -360,7 +360,7 @@ class ScaleOperation : public NodeOperation {
    * while maintaining the input's aspect ratio. Since the other dimension is guaranteed to exceed
    * the render size region due to its lower scaling factor, the image will be cropped inside that
    * region, hence the name. */
-  float2 get_scale_render_size_crop()
+  float2 get_scale_render_size_crop() const
   {
     const Result &input = this->get_input("Image");
     const float2 input_size = float2(input.domain().display_size);
@@ -385,7 +385,7 @@ class ScaleOperation : public NodeOperation {
     return CMPNodeScaleMethod(this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
 
-  CMPNodeScaleRenderSizeMethod get_frame_type()
+  CMPNodeScaleRenderSizeMethod get_frame_type() const
   {
     return CMPNodeScaleRenderSizeMethod(
         this->get_input("Frame Type").get_single_value_default<MenuValue>().value);
@@ -406,7 +406,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeScale"_ustr, CMP_NODE_SCALE);
+  cmp_node_type_base(ntype, "CompositorNodeScale"_ustr, CMP_NODE_SCALE);
   ntype.ui_name = "Scale";
   ntype.ui_description = "Change the size of the image";
   ntype.enum_name_legacy = "SCALE";

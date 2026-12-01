@@ -36,15 +36,15 @@ void BLI_threadpool_init(ListBaseT<ThreadSlot> *threadbase, void *(*do_thread)(v
 /**
  * Amount of available threads.
  */
-int BLI_available_threads(ListBaseT<ThreadSlot> *threadbase);
+int BLI_available_threads(const ListBaseT<ThreadSlot> &threadbase);
 /**
  * Returns thread number, for sample patterns or threadsafe tables.
  */
-int BLI_threadpool_available_thread_index(ListBaseT<ThreadSlot> *threadbase);
-void BLI_threadpool_insert(ListBaseT<ThreadSlot> *threadbase, void *callerdata);
-void BLI_threadpool_remove(ListBaseT<ThreadSlot> *threadbase, void *callerdata);
-void BLI_threadpool_remove_index(ListBaseT<ThreadSlot> *threadbase, int index);
-void BLI_threadpool_clear(ListBaseT<ThreadSlot> *threadbase);
+int BLI_threadpool_available_thread_index(const ListBaseT<ThreadSlot> &threadbase);
+void BLI_threadpool_insert(ListBaseT<ThreadSlot> &threadbase, void *callerdata);
+void BLI_threadpool_remove(ListBaseT<ThreadSlot> &threadbase, const void *callerdata);
+void BLI_threadpool_remove_index(ListBaseT<ThreadSlot> &threadbase, int index);
+void BLI_threadpool_clear(ListBaseT<ThreadSlot> &threadbase);
 void BLI_threadpool_end(ListBaseT<ThreadSlot> *threadbase);
 int BLI_thread_is_main();
 
@@ -139,11 +139,11 @@ void BLI_rw_mutex_unlock(ThreadRWMutex *mutex);
 
 struct TicketMutex;
 
-TicketMutex *BLI_ticket_mutex_alloc();
-void BLI_ticket_mutex_free(TicketMutex *ticket);
-void BLI_ticket_mutex_lock(TicketMutex *ticket);
-bool BLI_ticket_mutex_lock_check_recursive(TicketMutex *ticket);
-void BLI_ticket_mutex_unlock(TicketMutex *ticket);
+TicketMutex &BLI_ticket_mutex_alloc();
+void BLI_ticket_mutex_free(TicketMutex &ticket);
+void BLI_ticket_mutex_lock(TicketMutex &ticket);
+bool BLI_ticket_mutex_lock_check_recursive(TicketMutex &ticket);
+void BLI_ticket_mutex_unlock(TicketMutex &ticket);
 
 /* Condition */
 
@@ -171,13 +171,13 @@ enum ThreadQueueWorkPriority {
 /**
  * Allocate a new ThreadQueue.
  */
-ThreadQueue *BLI_thread_queue_init();
+ThreadQueue &BLI_thread_queue_init();
 
 /**
  * Deallocate the ThreadQueue.
  * Assumes no one is using the queue anymore.
  */
-void BLI_thread_queue_free(ThreadQueue *queue);
+void BLI_thread_queue_free(ThreadQueue &queue);
 
 /**
  * Push one work pointer to the queue.
@@ -187,14 +187,14 @@ void BLI_thread_queue_free(ThreadQueue *queue);
  * \returns a unique work_id that can be used later for canceling the work before it's popped out
  * from the queue.
  */
-uint64_t BLI_thread_queue_push(ThreadQueue *queue, void *work, ThreadQueueWorkPriority priority);
+uint64_t BLI_thread_queue_push(ThreadQueue &queue, void *work, ThreadQueueWorkPriority priority);
 
 /**
  * Remove the corresponding work from the queue.
  *
  * \returns true if the work_id was still in the queue.
  */
-bool BLI_thread_queue_cancel_work(ThreadQueue *queue, uint64_t work_id);
+bool BLI_thread_queue_cancel_work(ThreadQueue &queue, uint64_t work_id);
 
 /**
  * Pop the oldest, highest priority work from the queue.
@@ -203,7 +203,7 @@ bool BLI_thread_queue_cancel_work(ThreadQueue *queue, uint64_t work_id);
  * \returns nullptr if nowait has been set and the queue is empty. Otherwise returns a work
  * pointer.
  */
-void *BLI_thread_queue_pop(ThreadQueue *queue);
+void *BLI_thread_queue_pop(ThreadQueue &queue);
 
 /**
  * Try to pop the oldest, highest priority work from the queue.
@@ -212,28 +212,28 @@ void *BLI_thread_queue_pop(ThreadQueue *queue);
  * \returns nullptr if time runs out, or if nowait has been set and the queue is empty. Otherwise
  * returns a work pointer.
  */
-void *BLI_thread_queue_pop_timeout(ThreadQueue *queue, int ms);
+void *BLI_thread_queue_pop_timeout(ThreadQueue &queue, int ms);
 
 /**
  * \returns the total amount of pending works still in the queue.
  */
-int BLI_thread_queue_len(ThreadQueue *queue);
+int BLI_thread_queue_len(ThreadQueue &queue);
 
 /**
  * \returns true if there are no pending works in the queue.
  */
-bool BLI_thread_queue_is_empty(ThreadQueue *queue);
+bool BLI_thread_queue_is_empty(ThreadQueue &queue);
 
 /**
  * Blocks the calling thread until the queue is empty.
  */
-void BLI_thread_queue_wait_finish(ThreadQueue *queue);
+void BLI_thread_queue_wait_finish(ThreadQueue &queue);
 
 /**
  * After calling this function, BLI_thread_queue_pop and BLI_thread_queue_pop_timeout won't block
  * the calling thread even when the queue is empty.
  */
-void BLI_thread_queue_nowait(ThreadQueue *queue);
+void BLI_thread_queue_nowait(ThreadQueue &queue);
 
 /* Thread local storage */
 

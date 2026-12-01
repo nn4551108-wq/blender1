@@ -68,24 +68,24 @@ TEST(mat3_vec_to_roll, UnitMatrix)
   unit_m3(unit_matrix);
 
   /* Any vector with a unit matrix should return zero roll. */
-  mat3_vec_to_roll(unit_matrix, unit_matrix[0], &roll);
+  mat3_vec_to_roll(unit_matrix, unit_matrix[0], roll);
   EXPECT_FLOAT_EQ(0.0f, roll);
 
-  mat3_vec_to_roll(unit_matrix, unit_matrix[1], &roll);
+  mat3_vec_to_roll(unit_matrix, unit_matrix[1], roll);
   EXPECT_FLOAT_EQ(0.0f, roll);
 
-  mat3_vec_to_roll(unit_matrix, unit_matrix[2], &roll);
+  mat3_vec_to_roll(unit_matrix, unit_matrix[2], roll);
   EXPECT_FLOAT_EQ(0.0f, roll);
 
   {
     /* Non-unit vector. */
     float vector[3] = {1.0f, 1.0f, 1.0f};
-    mat3_vec_to_roll(unit_matrix, vector, &roll);
+    mat3_vec_to_roll(unit_matrix, vector, roll);
     EXPECT_NEAR(0.0f, roll, FLOAT_EPSILON);
 
     /* Normalized version of the above vector. */
     normalize_v3(vector);
-    mat3_vec_to_roll(unit_matrix, vector, &roll);
+    mat3_vec_to_roll(unit_matrix, vector, roll);
     EXPECT_NEAR(0.0f, roll, FLOAT_EPSILON);
   }
 }
@@ -100,25 +100,25 @@ TEST(mat3_vec_to_roll, Rotationmatrix)
 
   {
     const float unit_axis_x[3] = {1.0f, 0.0f, 0.0f};
-    mat3_vec_to_roll(rotation_matrix, unit_axis_x, &roll);
+    mat3_vec_to_roll(rotation_matrix, unit_axis_x, roll);
     EXPECT_NEAR(1.234f, roll, FLOAT_EPSILON);
   }
 
   {
     const float unit_axis_y[3] = {0.0f, 1.0f, 0.0f};
-    mat3_vec_to_roll(rotation_matrix, unit_axis_y, &roll);
+    mat3_vec_to_roll(rotation_matrix, unit_axis_y, roll);
     EXPECT_NEAR(0, roll, FLOAT_EPSILON);
   }
 
   {
     const float unit_axis_z[3] = {0.0f, 0.0f, 1.0f};
-    mat3_vec_to_roll(rotation_matrix, unit_axis_z, &roll);
+    mat3_vec_to_roll(rotation_matrix, unit_axis_z, roll);
     EXPECT_NEAR(0, roll, FLOAT_EPSILON);
   }
 
   {
     const float between_x_and_y[3] = {1.0f, 1.0f, 0.0f};
-    mat3_vec_to_roll(rotation_matrix, between_x_and_y, &roll);
+    mat3_vec_to_roll(rotation_matrix, between_x_and_y, roll);
     EXPECT_NEAR(0.57158958f, roll, FLOAT_EPSILON);
   }
 }
@@ -389,7 +389,7 @@ TEST_F(BKE_armature_find_selected_bones_test, some_bones_selected)
   std::vector<Bone *> seen_bones;
   auto callback = [&](Bone *bone) { seen_bones.push_back(bone); };
 
-  SelectedBonesResult result = BKE_armature_find_selected_bones(&arm, callback);
+  SelectedBonesResult result = BKE_armature_find_selected_bones(arm, callback);
 
   ASSERT_EQ(seen_bones.size(), 2) << "Expected 2 selected bones, got " << seen_bones.size();
   EXPECT_EQ(seen_bones[0], &bone1);
@@ -406,7 +406,7 @@ TEST_F(BKE_armature_find_selected_bones_test, no_bones_selected)
   std::vector<Bone *> seen_bones;
   auto callback = [&](Bone *bone) { seen_bones.push_back(bone); };
 
-  SelectedBonesResult result = BKE_armature_find_selected_bones(&arm, callback);
+  SelectedBonesResult result = BKE_armature_find_selected_bones(arm, callback);
 
   EXPECT_TRUE(seen_bones.empty()) << "Expected no selected bones, got " << seen_bones.size();
   EXPECT_FALSE(result.all_bones_selected);
@@ -420,7 +420,7 @@ TEST_F(BKE_armature_find_selected_bones_test, all_bones_selected)
   std::vector<Bone *> seen_bones;
   auto callback = [&](Bone *bone) { seen_bones.push_back(bone); };
 
-  SelectedBonesResult result = BKE_armature_find_selected_bones(&arm, callback);
+  SelectedBonesResult result = BKE_armature_find_selected_bones(arm, callback);
 
   ASSERT_EQ(seen_bones.size(), 3) << "Expected 3 selected bones, got " << seen_bones.size();
   EXPECT_EQ(seen_bones[0], &bone1);
@@ -464,7 +464,7 @@ class ArmatureBoneIndexTest : public BoneIndexTestBase, public BlenderGTestBase 
  public:
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -528,7 +528,7 @@ class PoseBoneIndexTest : public BoneIndexTestBase, public BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -542,7 +542,7 @@ class PoseBoneIndexTest : public BoneIndexTestBase, public BlenderGTestBase {
     object = BKE_object_add_only_object(bmain, OB_ARMATURE, "PoseObject");
     object->data = &armature->id;
     id_us_plus(&armature->id);
-    BKE_pose_rebuild(bmain, object, armature, /*do_id_user=*/true);
+    BKE_pose_rebuild(bmain, *object, *armature, /*do_id_user=*/true);
   }
 };
 
@@ -550,12 +550,12 @@ TEST_F(PoseBoneIndexTest, pose_bone_get)
 {
   create_object();
 
-  bPoseChannel *pchan_root = BKE_pose_channel_find_name(object->pose, bone_root->name);
-  bPoseChannel *pchan_child1 = BKE_pose_channel_find_name(object->pose, bone_child1->name);
-  bPoseChannel *pchan_child2 = BKE_pose_channel_find_name(object->pose, bone_child2->name);
-  EXPECT_EQ(bone_root, pchan_root->bone_get(*object));
-  EXPECT_EQ(bone_child1, pchan_child1->bone_get(*object));
-  EXPECT_EQ(bone_child2, pchan_child2->bone_get(*object));
+  bPoseChannel &pchan_root = *BKE_pose_channel_find_name(object->pose, bone_root->name);
+  bPoseChannel &pchan_child1 = *BKE_pose_channel_find_name(object->pose, bone_child1->name);
+  bPoseChannel &pchan_child2 = *BKE_pose_channel_find_name(object->pose, bone_child2->name);
+  EXPECT_EQ(bone_root, pchan_root.bone_get(*object));
+  EXPECT_EQ(bone_child1, pchan_child1.bone_get(*object));
+  EXPECT_EQ(bone_child2, pchan_child2.bone_get(*object));
 }
 
 TEST_F(PoseBoneIndexTest, reassign_armature_copy)
@@ -606,8 +606,8 @@ TEST_F(PoseBoneIndexTest, pose_rebuild_test)
 
   create_object(); /* Create armature + pose with 3 bones. */
 
-  bPoseChannel *pchan_root = BKE_pose_channel_find_name(object->pose, bone_root->name);
-  bPoseChannel *pchan_child1 = BKE_pose_channel_find_name(object->pose, bone_child1->name);
+  bPoseChannel &pchan_root = *BKE_pose_channel_find_name(object->pose, bone_root->name);
+  bPoseChannel &pchan_child1 = *BKE_pose_channel_find_name(object->pose, bone_child1->name);
 
   /* Mimic going into Armature Edit mode and deleting bone 'child2'. */
   BLI_remlink(&bone_root->childbase, bone_child2);
@@ -615,8 +615,8 @@ TEST_F(PoseBoneIndexTest, pose_rebuild_test)
   bone_child2 = nullptr;
   armature->runtime->bones_tag_rebuild();
 
-  EXPECT_EQ(bone_root, pchan_root->bone_get(*object));
-  EXPECT_EQ(bone_child1, pchan_child1->bone_get(*object));
+  EXPECT_EQ(bone_root, pchan_root.bone_get(*object));
+  EXPECT_EQ(bone_child1, pchan_child1.bone_get(*object));
   /* This will fail, because bone_get() asserts the bone index is valid. */
   // EXPECT_EQ(nullptr, pchan_child2->bone_get(*object));
 

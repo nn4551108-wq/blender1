@@ -44,7 +44,7 @@ class PointsFieldContext : public FieldContext {
 
   GVArray get_varray_for_input(const FieldInput &field_input,
                                const IndexMask &mask,
-                               ResourceScope & /*scope*/) const override
+                               const ResourceScope & /*scope*/) const override
   {
     const bke::IDAttributeFieldInput *id_field_input =
         dynamic_cast<const bke::IDAttributeFieldInput *>(&field_input);
@@ -71,12 +71,12 @@ static void node_geo_exec(GeoNodeExecParams params)
   Field<float3> position_field = params.extract_input<Field<float3>>("Position"_ustr);
   Field<float> radius_field = params.extract_input<Field<float>>("Radius"_ustr);
 
-  PointCloud *points = BKE_pointcloud_new_nomain(PointCloudType::Points, count);
-  MutableAttributeAccessor attributes = points->attributes_for_write();
+  PointCloud &points = BKE_pointcloud_new_nomain(PointCloudType::Points, count);
+  MutableAttributeAccessor attributes = points.attributes_for_write();
 
   PointsFieldContext context{count};
   fn::FieldEvaluator evaluator{context, count};
-  evaluator.add_with_destination(position_field, points->positions_for_write());
+  evaluator.add_with_destination(position_field, points.positions_for_write());
   if (radius_field.depends_on_input()) {
     AttributeWriter<float> output_radii = attributes.ensure_for_write<float>("radius",
                                                                              AttrDomain::Point);
@@ -90,13 +90,13 @@ static void node_geo_exec(GeoNodeExecParams params)
     attributes.add<float>("radius", AttrDomain::Point, bke::AttributeInitValue(radius));
   }
 
-  params.set_output("Geometry"_ustr, GeometrySet::from_pointcloud(points));
+  params.set_output("Geometry"_ustr, GeometrySet::from_pointcloud(&points));
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodePoints"_ustr, GEO_NODE_POINTS);
+  geo_node_type_base(ntype, "GeometryNodePoints"_ustr, GEO_NODE_POINTS);
   ntype.ui_name = "Points";
   ntype.ui_description = "Generate a point cloud with positions and radii defined by fields";
   ntype.enum_name_legacy = "POINTS";

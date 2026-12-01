@@ -22,20 +22,20 @@
 
 namespace blender::ed::asset {
 
-bool filter_matches_asset(const AssetFilterSettings *filter,
+bool filter_matches_asset(const AssetFilterSettings &filter,
                           const asset_system::AssetRepresentation &asset)
 {
   ID_Type asset_type = asset.get_id_type();
   uint64_t asset_id_filter = BKE_idtype_idcode_to_idfilter(asset_type);
 
-  if (filter->id_types && (filter->id_types & asset_id_filter) == 0) {
+  if (filter.id_types && (filter.id_types & asset_id_filter) == 0) {
     return false;
   }
   /* Not very efficient (O(n^2)), could be improved quite a bit. */
-  for (const AssetTag &filter_tag : filter->tags) {
-    AssetMetaData &asset_data = asset.get_metadata();
+  for (const AssetTag &filter_tag : filter.tags) {
+    const AssetMetaData &asset_data = asset.get_metadata();
 
-    AssetTag *matched_tag = static_cast<AssetTag *>(
+    const AssetTag *matched_tag = static_cast<AssetTag *>(
         BLI_findstring(&asset_data.tags, filter_tag.name, offsetof(AssetTag, name)));
     if (matched_tag == nullptr) {
       return false;
@@ -54,7 +54,7 @@ asset_system::AssetCatalogTree build_filtered_catalog_tree(
   Set<StringRef> known_paths;
 
   /* Collect paths containing assets. */
-  list::iterate(library_ref, [&](asset_system::AssetRepresentation &asset) {
+  list::iterate(library_ref, [&](const asset_system::AssetRepresentation &asset) {
     if (!is_asset_visible_fn(asset)) {
       return true;
     }
@@ -82,7 +82,7 @@ asset_system::AssetCatalogTree build_filtered_catalog_tree(
       return;
     }
 
-    asset_system::AssetCatalog *catalog = library.catalog_service().find_catalog(
+    const asset_system::AssetCatalog *catalog = library.catalog_service().find_catalog(
         item.get_catalog_id());
     if (catalog == nullptr) {
       return;
@@ -115,17 +115,17 @@ AssetItemTree build_filtered_all_catalog_tree(
       assets_per_path;
   Vector<asset_system::AssetRepresentation *> unassigned_assets;
 
-  list::storage_fetch(&library_ref, &C);
-  asset_system::AssetLibrary *library = list::library_get_once_available(library_ref);
+  list::storage_fetch(library_ref, &C);
+  const asset_system::AssetLibrary *library = list::library_get_once_available(library_ref);
   if (!library) {
     return {};
   }
 
-  const bool loading_finished = list::is_loaded(&library_ref);
+  const bool loading_finished = list::is_loaded(library_ref);
   const bool dirty = !loading_finished;
 
   list::iterate(library_ref, [&](asset_system::AssetRepresentation &asset) {
-    if (!filter_matches_asset(&filter_settings, asset)) {
+    if (!filter_matches_asset(filter_settings, asset)) {
       return true;
     }
     const AssetMetaData &meta_data = asset.get_metadata();
@@ -173,7 +173,7 @@ AssetItemTree build_filtered_all_catalog_tree(
     if (assets_per_path.lookup(catalog_path).is_empty()) {
       return;
     }
-    asset_system::AssetCatalog *catalog = library->catalog_service().find_catalog(
+    const asset_system::AssetCatalog *catalog = library->catalog_service().find_catalog(
         item.get_catalog_id());
     if (catalog == nullptr) {
       return;

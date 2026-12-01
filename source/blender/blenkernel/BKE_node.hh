@@ -129,7 +129,7 @@ using NodeGeometryExecFunction = void (*)(nodes::GeoNodeExecParams params);
 using NodeDeclareFunction = void (*)(nodes::NodeDeclarationBuilder &builder);
 using NodeDeclareDynamicFunction = void (*)(const bNodeTree &tree,
                                             const bNode &node,
-                                            nodes::NodeDeclarationBuilder &builder);
+                                            const nodes::NodeDeclarationBuilder &builder);
 using SocketGetCPPValueFunction = void (*)(const void *socket_value, void *r_value);
 using SocketGetGeometryNodesCPPValueFunction = SocketValueVariant (*)(const void *socket_value);
 
@@ -137,7 +137,7 @@ using SocketGetGeometryNodesCPPValueFunction = SocketValueVariant (*)(const void
 using NodeGatherSocketLinkOperationsFunction = void (*)(nodes::GatherLinkSearchOpParams &params);
 
 /* Adds node add menu operations that are specific to this node type. */
-using NodeGatherAddOperationsFunction = void (*)(nodes::GatherAddNodeSearchParams &params);
+using NodeGatherAddOperationsFunction = void (*)(const nodes::GatherAddNodeSearchParams &params);
 
 using NodeGetCompositorOperationFunction =
     blender::compositor::NodeOperation *(*)(blender::compositor::Context & context,
@@ -152,7 +152,9 @@ using NodeInternallyLinkedInputFunction = const bNodeSocket *(*)(const bNodeTree
 using NodeBlendWriteFunction = void (*)(const bNodeTree &tree,
                                         const bNode &node,
                                         BlendWriter &writer);
-using NodeBlendDataReadFunction = void (*)(bNodeTree &tree, bNode &node, BlendDataReader &reader);
+using NodeBlendDataReadFunction = void (*)(const bNodeTree &tree,
+                                           bNode &node,
+                                           BlendDataReader &reader);
 
 using SocketMakeNodesInputSrnaFunction = void (*)(const bNodeTree &tree,
                                                   StructRNA &srna,
@@ -196,23 +198,23 @@ struct bNodeSocketType {
 
   void (*draw)(bContext *C,
                ui::Layout *layout,
-               PointerRNA *ptr,
+               PointerRNA &ptr,
                PointerRNA *node_ptr,
                StringRef text) = nullptr;
   void (*draw_color)(bContext *C, PointerRNA *ptr, PointerRNA *node_ptr, float *r_color) = nullptr;
   void (*draw_color_simple)(const bNodeSocketType *socket_type, float *r_color) = nullptr;
 
   void (*interface_draw)(ID *id,
-                         bNodeTreeInterfaceSocket *socket,
+                         bNodeTreeInterfaceSocket &socket,
                          bContext *C,
                          ui::Layout *layout) = nullptr;
   void (*interface_init_socket)(ID *id,
-                                const bNodeTreeInterfaceSocket *interface_socket,
+                                const bNodeTreeInterfaceSocket &interface_socket,
                                 bNode *node,
                                 bNodeSocket *socket,
                                 StringRefNull data_path) = nullptr;
   void (*interface_from_socket)(ID *id,
-                                bNodeTreeInterfaceSocket *interface_socket,
+                                bNodeTreeInterfaceSocket &interface_socket,
                                 const bNode *node,
                                 const bNodeSocket *socket) = nullptr;
 
@@ -256,14 +258,14 @@ struct bNodeSocketType {
   UpdatePropsOnInterfaceChangeFunction update_props_on_interface_change__geometry_nodes = nullptr;
 };
 
-using NodeInitExecFunction = void *(*)(bNodeExecContext * context,
-                                       bNode *node,
+using NodeInitExecFunction = void *(*)(const bNodeExecContext &context,
+                                       bNode &node,
                                        bNodeInstanceKey key);
 using NodeFreeExecFunction = void (*)(void *nodedata);
 using NodeExecFunction = void (*)(
     void *data, int thread, bNode *, bNodeExecData *execdata, bNodeStack **in, bNodeStack **out);
 using NodeGPUExecFunction = int (*)(
-    GPUMaterial *mat, bNode *node, bNodeExecData *execdata, GPUNodeStack *in, GPUNodeStack *out);
+    GPUMaterial &mat, bNode &node, bNodeExecData *execdata, GPUNodeStack *in, GPUNodeStack *out);
 using NodeMaterialXFunction = void (*)(void *data, bNode *node, bNodeSocket *out);
 
 struct NodeInsertLinkParams {
@@ -328,16 +330,17 @@ struct bNodeType {
   void (*draw_buttons_ex)(ui::Layout &, bContext *C, PointerRNA *ptr) = nullptr;
 
   /* Additional drawing on backdrop */
-  void (*draw_backdrop)(SpaceNode *snode, ImBuf *backdrop, bNode *node, int x, int y) = nullptr;
+  void (*draw_backdrop)(
+      const SpaceNode &snode, const ImBuf &backdrop, const bNode &node, int x, int y) = nullptr;
 
   /**
    * Optional custom label function for the node header.
    * \note Used as a fallback when #bNode.label isn't set.
    */
-  void (*labelfunc)(const bNodeTree *ntree, const bNode *node, MutableCStr label) = nullptr;
+  void (*labelfunc)(const bNodeTree &ntree, const bNode &node, MutableCStr label) = nullptr;
 
   /** Optional override for node class, used for drawing node header. */
-  int (*ui_class)(const bNode *node) = nullptr;
+  int (*ui_class)(const bNode &node) = nullptr;
   /** Optional dynamic description of what the node group does. */
   std::string (*ui_description_fn)(const bNode &node) = nullptr;
 
@@ -358,20 +361,20 @@ struct bNodeType {
    * while freeing #Main, the state of this ID is undefined.
    * Higher level logic to remove the node handles the user-count.
    */
-  void (*freefunc)(bNode *node) = nullptr;
+  void (*freefunc)(bNode &node) = nullptr;
   /** Make a copy of the node instance. */
   void (*copyfunc)(bNodeTree *dest_ntree, bNode *dest_node, const bNode *src_node) = nullptr;
 
   /* Registerable API callback versions, called in addition to C callbacks */
   void (*initfunc_api)(const bContext *C, PointerRNA *ptr) = nullptr;
   void (*freefunc_api)(PointerRNA *ptr) = nullptr;
-  void (*copyfunc_api)(PointerRNA *ptr, const bNode *src_node) = nullptr;
+  void (*copyfunc_api)(PointerRNA &ptr, const bNode *src_node) = nullptr;
 
   /**
    * An additional poll test for deciding whether nodes should be an option in search menus.
    * Potentially more strict poll than #poll(), but doesn't have to check the same things.
    */
-  bool (*add_ui_poll)(const bContext *C) = nullptr;
+  bool (*add_ui_poll)(const bContext &C) = nullptr;
 
   /**
    * Can this node type be added to a node tree?
@@ -389,7 +392,7 @@ struct bNodeType {
    * Can this node be added to a node tree?
    * \param r_disabled_hint: See `poll()`.
    */
-  bool (*poll_instance)(const bNode *node,
+  bool (*poll_instance)(const bNode &node,
                         const bNodeTree *nodetree,
                         const char **r_disabled_hint) = nullptr;
 
@@ -582,16 +585,16 @@ struct bNodeTreeType {
   /* Iteration over all node classes. */
   void (*foreach_nodeclass)(void *calldata, bNodeClassCallback func) = nullptr;
   /* Check visibility in the node editor */
-  bool (*poll)(const bContext *C, bNodeTreeType *ntreetype) = nullptr;
+  bool (*poll)(const bContext *C, bNodeTreeType &ntreetype) = nullptr;
   /* Select a node tree from the context */
   void (*get_from_context)(const bContext *C,
-                           bNodeTreeType *ntreetype,
+                           bNodeTreeType &ntreetype,
                            bNodeTree **r_ntree,
                            ID **r_id,
                            ID **r_from) = nullptr;
 
   /* calls allowing threaded composite */
-  void (*localize)(bNodeTree *localtree, bNodeTree *ntree) = nullptr;
+  void (*localize)(bNodeTree &localtree, const bNodeTree &ntree) = nullptr;
 
   /* Tree update. Overrides `nodetype->updatetreefunc`. */
   void (*update)(bNodeTree *ntree) = nullptr;
@@ -600,7 +603,7 @@ struct bNodeTreeType {
 
   /* Check if the socket type is valid for this tree type. */
   bool (*valid_socket_type)(bNodeTreeType *ntreetype,
-                            const bNodeSocketType *socket_type) = nullptr;
+                            const bNodeSocketType &socket_type) = nullptr;
 
   /**
    * If true, then some UI elements related to building node groups will be hidden.
@@ -641,13 +644,13 @@ bool node_tree_type_supports_socket_type_static(const int ntree_type,
  */
 void node_tree_set_type(bNodeTree &ntree);
 
-bNodeTree *node_tree_add_tree(Main *bmain, StringRef name, StringRef idname);
+bNodeTree &node_tree_add_tree(Main *bmain, StringRef name, StringRef idname);
 
 /**
  * Add a new (non-embedded) node tree, like #node_tree_add_tree, but allows to create it inside a
  * given library. Used mainly by readfile code when versioning linked data.
  */
-bNodeTree *node_tree_add_in_lib(Main *bmain,
+bNodeTree &node_tree_add_in_lib(Main *bmain,
                                 Library *owner_library,
                                 StringRefNull name,
                                 StringRefNull idname);
@@ -655,7 +658,7 @@ bNodeTree *node_tree_add_in_lib(Main *bmain,
 /**
  * Free tree which is embedded into another data-block.
  */
-void node_tree_free_embedded_tree(bNodeTree *ntree);
+void node_tree_free_embedded_tree(bNodeTree &ntree);
 
 /**
  * Get address of potential node-tree pointer of given ID.
@@ -663,12 +666,12 @@ void node_tree_free_embedded_tree(bNodeTree *ntree);
  * \warning Using this function directly is potentially dangerous, if you don't know or are not
  * sure, please use `node_tree_from_id()` instead.
  */
-bNodeTree **node_tree_ptr_from_id(ID *id);
+bNodeTree **node_tree_ptr_from_id(ID &id);
 
 /**
  * Returns the private NodeTree object of the data-block, if it has one.
  */
-bNodeTree *node_tree_from_id(ID *id);
+bNodeTree *node_tree_from_id(ID &id);
 
 /**
  * #IDTypeInfo.foreach_embedded_id for data-blocks that only embed a node tree.
@@ -683,7 +686,7 @@ void node_tree_foreach_embedded_id(
 bool node_tree_contains_tree(const bNodeTree &tree_to_search_in,
                              const bNodeTree &tree_to_search_for);
 
-void node_tree_update_all_users(Main *main, ID *id);
+void node_tree_update_all_users(Main *main, const ID *id);
 
 /**
  * XXX: old trees handle output flags automatically based on special output
@@ -703,7 +706,7 @@ bNodeTree *node_tree_localize(bNodeTree *ntree, std::optional<ID *> new_owner_id
 /**
  * This is only direct data, tree itself should have been written.
  */
-void node_tree_blend_write(BlendWriter *writer, bNodeTree *ntree);
+void node_tree_blend_write(BlendWriter &writer, bNodeTree &ntree);
 
 /** \} */
 
@@ -715,7 +718,7 @@ bNodeType *node_type_find(UString idname);
 UString node_type_find_alias(UString alias);
 void node_register_type(bNodeType &ntype);
 void node_unregister_type(bNodeType &ntype);
-void node_register_alias(bNodeType &nt, UString alias);
+void node_register_alias(const bNodeType &nt, UString alias);
 
 /**
  * Set the node type \a idname and \a type_legacy to "undefined" to prevent future access to broken
@@ -756,7 +759,7 @@ bNodeSocket *node_find_socket(bNode &node, eNodeSocketInOut in_out, UString iden
 const bNodeSocket *node_find_socket(const bNode &node,
                                     eNodeSocketInOut in_out,
                                     UString identifier);
-bNodeSocket *node_add_socket(bNodeTree &ntree,
+bNodeSocket &node_add_socket(bNodeTree &ntree,
                              bNode &node,
                              eNodeSocketInOut in_out,
                              UString idname,
@@ -772,9 +775,9 @@ bNodeSocket *node_add_static_socket(bNodeTree &ntree,
 void node_remove_socket(bNodeTree &ntree, bNode &node, bNodeSocket &sock);
 
 void node_modify_socket_type_static(
-    bNodeTree *ntree, bNode *node, bNodeSocket *sock, int type, int subtype);
+    bNodeTree *ntree, const bNode *node, bNodeSocket *sock, int type, int subtype);
 
-bNode *node_add_node(const bContext *C,
+bNode &node_add_node(const bContext *C,
                      bNodeTree &ntree,
                      UString idname,
                      std::optional<int> unique_identifier = std::nullopt);
@@ -783,7 +786,7 @@ bNode *node_add_static_node(const bContext *C, bNodeTree &ntree, int type);
 /**
  * Find the first available, non-duplicate name for a given node.
  */
-void node_unique_name(bNodeTree &ntree, bNode &node);
+void node_unique_name(const bNodeTree &ntree, bNode &node);
 /**
  * Create a new unique integer identifier for the node. Also set the node's
  * index in the tree, which is an eagerly maintained cache.
@@ -805,7 +808,7 @@ void node_tag_update_id(bNode &node);
 bNodeLink &node_add_link(
     bNodeTree &ntree, bNode &fromnode, bNodeSocket &fromsock, bNode &tonode, bNodeSocket &tosock);
 void node_remove_link(bNodeTree *ntree, bNodeLink &link);
-void node_remove_socket_links(bNodeTree &ntree, bNodeSocket &sock);
+void node_remove_socket_links(bNodeTree &ntree, const bNodeSocket &sock);
 
 bool node_link_is_hidden(const bNodeLink &link);
 
@@ -816,7 +819,7 @@ void node_detach_node(bNodeTree &ntree, bNode &node);
  * Finds a node based on given socket, returning null in the case where the socket is not part of
  * the node tree.
  */
-bNode *node_find_node_try(bNodeTree &ntree, bNodeSocket &socket);
+bNode *node_find_node_try(bNodeTree &ntree, const bNodeSocket &socket);
 
 /**
  * Find the node that contains the given socket. This uses the node topology cache, meaning
@@ -829,7 +832,7 @@ const bNode &node_find_node(const bNodeTree &ntree, const bNodeSocket &socket);
 /**
  * Finds a node based on its name.
  */
-bNode *node_find_node_by_name(bNodeTree &ntree, StringRefNull name);
+bNode *node_find_node_by_name(const bNodeTree &ntree, StringRefNull name);
 
 /** Try to find an input item with the given identifier in the entire node interface tree. */
 const bNodeTreeInterfaceSocket *node_find_interface_input_by_identifier(const bNodeTree &ntree,
@@ -867,7 +870,7 @@ extern const bNodeInstanceKey NODE_INSTANCE_KEY_BASE;
 extern const bNodeInstanceKey NODE_INSTANCE_KEY_NONE;
 
 bNodeInstanceKey node_instance_key(bNodeInstanceKey parent_key,
-                                   const bNodeTree *ntree,
+                                   const bNodeTree &ntree,
                                    const bNode *node);
 
 /** \} */
@@ -893,7 +896,7 @@ void node_type_base_custom(bNodeType &ntype,
  */
 void node_type_storage(bNodeType &ntype,
                        std::optional<StringRefNull> storagename,
-                       void (*freefunc)(bNode *node),
+                       void (*freefunc)(bNode &node),
                        void (*copyfunc)(bNodeTree *dest_ntree,
                                         bNode *dest_node,
                                         const bNode *src_node));
@@ -966,7 +969,7 @@ struct NodeTreeIterStore {
   FreestyleLineStyle *linestyle;
 };
 
-void node_tree_iterator_init(NodeTreeIterStore *ntreeiter, Main *bmain);
+void node_tree_iterator_init(NodeTreeIterStore *ntreeiter, Main &bmain);
 bool node_tree_iterator_step(NodeTreeIterStore *ntreeiter, bNodeTree **r_nodetree, ID **r_id);
 
 #define FOREACH_NODETREE_BEGIN(bmain, _nodetree, _id) \
@@ -991,12 +994,12 @@ bool node_tree_iterator_step(NodeTreeIterStore *ntreeiter, bNodeTree **r_nodetre
 /** \name Node Tree
  * \{ */
 
-void node_tree_remove_layer_n(bNodeTree *ntree, Scene *scene, int layer_index);
+void node_tree_remove_layer_n(bNodeTree &ntree, Scene &scene, int layer_index);
 
 void node_system_init();
 void node_system_exit();
 
-bNodeTree *node_tree_add_tree_embedded(Main *bmain,
+bNodeTree &node_tree_add_tree_embedded(const Main *bmain,
                                        ID *owner_id,
                                        StringRefNull name,
                                        StringRefNull idname);
@@ -1025,7 +1028,7 @@ void node_tree_node_flag_set(bNodeTree &ntree, eNode_Flag flag, bool enable);
 /**
  * \note `ntree` itself has been read!
  */
-void node_tree_blend_read_data(BlendDataReader *reader, bNodeTree *ntree);
+void node_tree_blend_read_data(BlendDataReader &reader, bNodeTree &ntree);
 
 bool node_is_static_socket_type(const bNodeSocketType &stype);
 
@@ -1033,14 +1036,17 @@ StringRefNull node_socket_sub_type_label(int subtype);
 
 void node_remove_socket_ex(bNodeTree &ntree, bNode &node, bNodeSocket &sock, bool do_id_user);
 
-void node_modify_socket_type(bNodeTree &ntree, bNode &node, bNodeSocket &sock, UString idname);
+void node_modify_socket_type(bNodeTree &ntree,
+                             const bNode &node,
+                             bNodeSocket &sock,
+                             UString idname);
 
 /**
  * \note Goes over entire tree.
  */
-void node_unlink_node(bNodeTree &ntree, bNode &node);
+void node_unlink_node(bNodeTree &ntree, const bNode &node);
 
-void node_unlink_attached(bNodeTree *ntree, const bNode *parent);
+void node_unlink_attached(bNodeTree &ntree, const bNode *parent);
 
 /**
  * Rebuild the `node_by_id` runtime vector set. Call after removing a node if not handled
@@ -1056,7 +1062,7 @@ void node_rebuild_id_vector(bNodeTree &node_tree);
  * the src name is used and is made unique unless allow_duplicate_names is true.
  * \param dst_unique_identifier: Same ad dst_name, but for the identifier.
  */
-bNode *node_copy_with_mapping(bNodeTree *dst_tree,
+bNode &node_copy_with_mapping(bNodeTree *dst_tree,
                               const bNode &node_src,
                               int flag,
                               std::optional<StringRefNull> dst_unique_name,
@@ -1071,8 +1077,8 @@ bNode *node_copy_with_mapping(bNodeTree *dst_tree,
  * \note Conceptually, the effect should be such that the evaluation of
  * this graph again returns the value in src.
  */
-void node_socket_move_default_value(Main &bmain,
-                                    bNodeTree &tree,
+void node_socket_move_default_value(const Main &bmain,
+                                    const bNodeTree &tree,
                                     bNodeSocket &src,
                                     bNodeSocket &dst);
 
@@ -1184,7 +1190,7 @@ void node_free_node(bNodeTree *tree, bNode &node);
  *
  * See BKE_lib_query.hh and #IDTypeInfo.foreach_id for more details.
  */
-void node_node_foreach_id(bNode *node, LibraryForeachIDData *data);
+void node_node_foreach_id(bNode &node, LibraryForeachIDData *data);
 
 /**
  * Set the mute status of a single link.
@@ -1193,7 +1199,7 @@ void node_link_set_mute(bNodeTree &ntree, bNodeLink &link, const bool muted);
 
 bool node_link_is_selected(const bNodeLink &link);
 
-void node_internal_relink(bNodeTree &ntree, bNode &node);
+void node_internal_relink(bNodeTree &ntree, const bNode &node);
 
 void node_position_relative(bNode &from_node,
                             const bNode &to_node,
@@ -1214,9 +1220,9 @@ bNode *node_find_root_parent(bNode &node);
  * \param reversed: for backwards iteration
  * \note Recursive
  */
-void node_chain_iterator(const bNodeTree *ntree,
+void node_chain_iterator(const bNodeTree &ntree,
                          const bNode *node_start,
-                         bool (*callback)(bNode *, bNode *, void *, const bool),
+                         bool (*callback)(bNode *, const bNode *, void *, const bool),
                          void *userdata,
                          bool reversed);
 
@@ -1234,7 +1240,7 @@ void node_chain_iterator(const bNodeTree *ntree,
  * \note Needs updated socket links (ntreeUpdateTree).
  * \note Recursive
  */
-void node_chain_iterator_backwards(const bNodeTree *ntree,
+void node_chain_iterator_backwards(const bNodeTree &ntree,
                                    bNode *node_start,
                                    bool (*callback)(bNode *, bNode *, void *),
                                    void *userdata,
@@ -1246,7 +1252,9 @@ void node_chain_iterator_backwards(const bNodeTree *ntree,
  *
  * \note Recursive
  */
-void node_parents_iterator(bNode *node, bool (*callback)(bNode *, void *), void *userdata);
+void node_parents_iterator(const bNode &node,
+                           bool (*callback)(const bNode *, const void *),
+                           const void *userdata);
 
 /**
  * A dangling reroute node is a reroute node that does *not* have a "data source", i.e. no
@@ -1281,7 +1289,7 @@ bool node_declaration_ensure_on_outdated_node(bNodeTree &ntree, bNode &node);
  * Update `socket->declaration` for all sockets in the node. This assumes that the node declaration
  * and sockets are up to date already.
  */
-void node_socket_declarations_update(bNode *node);
+void node_socket_declarations_update(bNode &node);
 
 /** \} */
 

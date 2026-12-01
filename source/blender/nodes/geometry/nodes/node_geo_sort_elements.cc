@@ -93,7 +93,7 @@ static void node_geo_exec(GeoNodeExecParams params)
               group_id_field,
               weight_field))
       {
-        bke::Instances *result = geometry::reorder_instaces(
+        bke::Instances *result = &geometry::reorder_instaces(
             *instances, *indices, attribute_filter);
         geometry_set.replace_instances(result);
         has_reorder = true;
@@ -174,7 +174,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSortElements"_ustr, GEO_NODE_SORT_ELEMENTS);
+  geo_node_type_base(ntype, "GeometryNodeSortElements"_ustr, GEO_NODE_SORT_ELEMENTS);
   ntype.ui_name = "Sort Elements";
   ntype.ui_description = "Rearrange geometry elements, changing their indices";
   ntype.enum_name_legacy = "SORT_ELEMENTS";

@@ -87,7 +87,7 @@ static void pose_copybuffer_filepath_get(MutableCStr filepath)
 
 /* helper for apply_armature_pose2bones - fixes parenting of objects
  * that are bone-parented to armature */
-static void applyarmature_fix_boneparents(const bContext *C, Scene *scene, Object *armob)
+static void applyarmature_fix_boneparents(const bContext *C, Scene *scene, const Object *armob)
 {
   /* Depsgraph has been ensured to be evaluated at the beginning of the operator.
    *
@@ -98,31 +98,31 @@ static void applyarmature_fix_boneparents(const bContext *C, Scene *scene, Objec
    * quite reliably. Can we de-duplicate the code? Or at least verify we don't need an extra logic
    * in this function. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   /* go through all objects in database */
-  for (Object *ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
+  for (Object *ob = bmain.objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     /* if parent is bone in this armature, apply corrections */
     if ((ob->parent == armob) && (ob->partype == PARBONE)) {
       /* apply current transform from parent (not yet destroyed),
        * then calculate new parent inverse matrix
        */
-      BKE_object_apply_mat4(ob, ob->object_to_world().ptr(), false, false);
+      BKE_object_apply_mat4(*ob, ob->object_to_world().ptr(), false, false);
 
-      invert_m4_m4(ob->parentinv, BKE_object_calc_parent(depsgraph, scene, ob).ptr());
+      invert_m4_m4(ob->parentinv, BKE_object_calc_parent(depsgraph, scene, *ob).ptr());
     }
   }
 }
 
 /* Sets the bone head, tail and roll to match the supplied parameters. */
-static void applyarmature_set_edit_position(EditBone *curbone,
+static void applyarmature_set_edit_position(EditBone &curbone,
                                             const float pose_mat[4][4],
                                             const float new_tail[3],
                                             float r_new_arm_mat[4][4])
 {
   /* Simply copy the head/tail values from pchan over to curbone. */
-  copy_v3_v3(curbone->head, pose_mat[3]);
-  copy_v3_v3(curbone->tail, new_tail);
+  copy_v3_v3(curbone.head, pose_mat[3]);
+  copy_v3_v3(curbone.tail, new_tail);
 
   /* Fix roll:
    * 1. find auto-calculated roll value for this bone now
@@ -133,14 +133,14 @@ static void applyarmature_set_edit_position(EditBone *curbone,
     float delta[3];
 
     /* Obtain new auto y-rotation. */
-    sub_v3_v3v3(delta, curbone->tail, curbone->head);
+    sub_v3_v3v3(delta, curbone.tail, curbone.head);
 
     copy_m3_m4(pmat, pose_mat);
-    mat3_vec_to_roll(pmat, delta, &curbone->roll);
+    mat3_vec_to_roll(pmat, delta, curbone.roll);
 
     /* Compute new rest pose matrix if requested. */
     if (r_new_arm_mat) {
-      vec_roll_to_mat3(delta, curbone->roll, premat);
+      vec_roll_to_mat3(delta, curbone.roll, premat);
       copy_m4_m3(r_new_arm_mat, premat);
       copy_v3_v3(r_new_arm_mat[3], pose_mat[3]);
     }
@@ -148,65 +148,65 @@ static void applyarmature_set_edit_position(EditBone *curbone,
 }
 
 /* Copy properties over from pchan to curbone and reset channels. */
-static void applyarmature_transfer_properties(EditBone *curbone,
+static void applyarmature_transfer_properties(EditBone &curbone,
                                               bke::PChanBone pchanbone,
                                               const bPoseChannel *pchan_eval)
 {
-  bPoseChannel *pchan = pchanbone.pchan;
-  const Bone *pchan_bone = pchanbone.bone;
+  bPoseChannel &pchan = *pchanbone.pchan;
+  const Bone &pchan_bone = *pchanbone.bone;
 
   /* Combine pose and rest values for bendy bone settings,
    * then clear the pchan values (so we don't get a double-up).
    */
-  if (pchan_bone->segments > 1) {
+  if (pchan_bone.segments > 1) {
     /* Combine rest/pose values. */
-    curbone->curve_in_x += pchan_eval->curve_in_x;
-    curbone->curve_in_z += pchan_eval->curve_in_z;
-    curbone->curve_out_x += pchan_eval->curve_out_x;
-    curbone->curve_out_z += pchan_eval->curve_out_z;
-    curbone->roll1 += pchan_eval->roll1;
-    curbone->roll2 += pchan_eval->roll2;
-    curbone->ease1 += pchan_eval->ease1;
-    curbone->ease2 += pchan_eval->ease2;
+    curbone.curve_in_x += pchan_eval->curve_in_x;
+    curbone.curve_in_z += pchan_eval->curve_in_z;
+    curbone.curve_out_x += pchan_eval->curve_out_x;
+    curbone.curve_out_z += pchan_eval->curve_out_z;
+    curbone.roll1 += pchan_eval->roll1;
+    curbone.roll2 += pchan_eval->roll2;
+    curbone.ease1 += pchan_eval->ease1;
+    curbone.ease2 += pchan_eval->ease2;
 
-    mul_v3_v3(curbone->scale_in, pchan_eval->scale_in);
-    mul_v3_v3(curbone->scale_out, pchan_eval->scale_out);
+    mul_v3_v3(curbone.scale_in, pchan_eval->scale_in);
+    mul_v3_v3(curbone.scale_out, pchan_eval->scale_out);
 
     /* Reset pose values. */
-    pchan->curve_in_x = pchan->curve_out_x = 0.0f;
-    pchan->curve_in_z = pchan->curve_out_z = 0.0f;
-    pchan->roll1 = pchan->roll2 = 0.0f;
-    pchan->ease1 = pchan->ease2 = 0.0f;
+    pchan.curve_in_x = pchan.curve_out_x = 0.0f;
+    pchan.curve_in_z = pchan.curve_out_z = 0.0f;
+    pchan.roll1 = pchan.roll2 = 0.0f;
+    pchan.ease1 = pchan.ease2 = 0.0f;
 
-    copy_v3_fl(pchan->scale_in, 1.0f);
-    copy_v3_fl(pchan->scale_out, 1.0f);
+    copy_v3_fl(pchan.scale_in, 1.0f);
+    copy_v3_fl(pchan.scale_out, 1.0f);
   }
 
   /* Clear transform values for pchan. */
-  zero_v3(pchan->loc);
-  zero_v3(pchan->eul);
-  unit_qt(pchan->quat);
-  unit_axis_angle(pchan->rotAxis, &pchan->rotAngle);
-  pchan->scale[0] = pchan->scale[1] = pchan->scale[2] = 1.0f;
+  zero_v3(pchan.loc);
+  zero_v3(pchan.eul);
+  unit_qt(pchan.quat);
+  unit_axis_angle(pchan.rotAxis, pchan.rotAngle);
+  pchan.scale[0] = pchan.scale[1] = pchan.scale[2] = 1.0f;
 }
 
 /* Adjust the current edit position of the bone using the pose space matrix. */
-static void applyarmature_adjust_edit_position(bArmature *arm,
-                                               bPoseChannel *pchan,
+static void applyarmature_adjust_edit_position(const bArmature &arm,
+                                               const bPoseChannel &pchan,
                                                const float delta_mat[4][4],
                                                float r_new_arm_mat[4][4])
 {
-  EditBone *curbone = ED_armature_ebone_find_name(arm->edbo, pchan->name);
+  EditBone &curbone = *ED_armature_ebone_find_name(arm.edbo, pchan.name);
   float delta[3], new_tail[3], premat[3][3], new_pose[4][4];
 
   /* Current orientation matrix. */
-  sub_v3_v3v3(delta, curbone->tail, curbone->head);
-  vec_roll_to_mat3(delta, curbone->roll, premat);
+  sub_v3_v3v3(delta, curbone.tail, curbone.head);
+  vec_roll_to_mat3(delta, curbone.roll, premat);
 
   /* New location and orientation. */
   mul_m4_m4m3(new_pose, delta_mat, premat);
-  mul_v3_m4v3(new_pose[3], delta_mat, curbone->head);
-  mul_v3_m4v3(new_tail, delta_mat, curbone->tail);
+  mul_v3_m4v3(new_pose[3], delta_mat, curbone.head);
+  mul_v3_m4v3(new_tail, delta_mat, curbone.tail);
 
   applyarmature_set_edit_position(curbone, new_pose, new_tail, r_new_arm_mat);
 }
@@ -222,22 +222,22 @@ struct ApplyArmature_ParentState {
 };
 
 /* Recursive walk for Apply To Selected mode; pstate nullptr unless child of an applied bone. */
-static void applyarmature_process_selected_recursive(bArmature *arm,
-                                                     bPose *pose,
-                                                     bPose *pose_eval,
-                                                     Bone *bone,
+static void applyarmature_process_selected_recursive(const bArmature *arm,
+                                                     const bPose *pose,
+                                                     const bPose *pose_eval,
+                                                     Bone &bone,
                                                      Span<PointerRNA> selected,
                                                      ApplyArmature_ParentState *pstate)
 {
-  bPoseChannel *pchan = BKE_pose_channel_find_name(pose, bone->name);
-  const bPoseChannel *pchan_eval = BKE_pose_channel_find_name(pose_eval, bone->name);
+  bPoseChannel *pchan = BKE_pose_channel_find_name(pose, bone.name);
+  const bPoseChannel *pchan_eval = BKE_pose_channel_find_name(pose_eval, bone.name);
 
   if (!pchan || !pchan_eval) {
     return;
   }
 
   ApplyArmature_ParentState new_pstate{};
-  new_pstate.bone = bone;
+  new_pstate.bone = &bone;
 
   if (std::find_if(selected.begin(),
                    selected.end(),
@@ -250,7 +250,7 @@ static void applyarmature_process_selected_recursive(bArmature *arm,
      *
      * Pose channels are reset as expected.
      */
-    EditBone *curbone = ED_armature_ebone_find_name(arm->edbo, pchan->name);
+    EditBone &curbone = *ED_armature_ebone_find_name(arm->edbo, pchan->name);
     BoneParentTransform invparent;
     float new_tail[3];
 
@@ -260,38 +260,38 @@ static void applyarmature_process_selected_recursive(bArmature *arm,
 
       /* Parent effects on the bone transform that have to be removed. */
       BKE_bone_offset_matrix_get(bone, offs_bone);
-      BKE_bone_parent_transform_calc_from_matrices(bone->flag,
-                                                   bone->inherit_scale_mode,
+      BKE_bone_parent_transform_calc_from_matrices(bone.flag,
+                                                   bone.inherit_scale_mode,
                                                    offs_bone,
-                                                   bone->parent->arm_mat,
+                                                   bone.parent->arm_mat,
                                                    pchan_eval->parent->pose_mat,
-                                                   &old_bpt);
+                                                   old_bpt);
 
       /* Applied parent effects that have to be kept, if any. */
-      float (*new_parent_pose)[4] = pstate ? pstate->new_rest_mat : bone->parent->arm_mat;
-      BKE_bone_parent_transform_calc_from_matrices(bone->flag,
-                                                   bone->inherit_scale_mode,
+      float (*new_parent_pose)[4] = pstate ? pstate->new_rest_mat : bone.parent->arm_mat;
+      BKE_bone_parent_transform_calc_from_matrices(bone.flag,
+                                                   bone.inherit_scale_mode,
                                                    offs_bone,
-                                                   bone->parent->arm_mat,
+                                                   bone.parent->arm_mat,
                                                    new_parent_pose,
-                                                   &new_bpt);
+                                                   new_bpt);
 
-      BKE_bone_parent_transform_invert(&old_bpt);
-      BKE_bone_parent_transform_combine(&new_bpt, &old_bpt, &invparent);
+      BKE_bone_parent_transform_invert(old_bpt);
+      BKE_bone_parent_transform_combine(new_bpt, old_bpt, invparent);
     }
     else {
-      BKE_bone_parent_transform_clear(&invparent);
+      BKE_bone_parent_transform_clear(invparent);
     }
 
     /* Apply change without inherited unapplied parent transformations. */
-    BKE_bone_parent_transform_apply(&invparent, pchan_eval->pose_mat, new_pstate.new_rest_mat);
+    BKE_bone_parent_transform_apply(invparent, pchan_eval->pose_mat, new_pstate.new_rest_mat);
 
-    copy_v3_fl3(new_tail, 0.0, bone->length, 0.0);
+    copy_v3_fl3(new_tail, 0.0, bone.length, 0.0);
     mul_m4_v3(new_pstate.new_rest_mat, new_tail);
 
     applyarmature_set_edit_position(
         curbone, new_pstate.new_rest_mat, new_tail, new_pstate.new_arm_mat);
-    applyarmature_transfer_properties(curbone, {pchan, bone}, pchan_eval);
+    applyarmature_transfer_properties(curbone, {pchan, &bone}, pchan_eval);
 
     pstate = &new_pstate;
   }
@@ -310,39 +310,39 @@ static void applyarmature_process_selected_recursive(bArmature *arm,
 
     /* Include applied parent effects. */
     BKE_bone_offset_matrix_get(bone, offs_bone);
-    BKE_bone_parent_transform_calc_from_matrices(bone->flag,
-                                                 bone->inherit_scale_mode,
+    BKE_bone_parent_transform_calc_from_matrices(bone.flag,
+                                                 bone.inherit_scale_mode,
                                                  offs_bone,
                                                  pstate->bone->arm_mat,
                                                  pstate->new_rest_mat,
-                                                 &bpt);
+                                                 bpt);
 
     unit_m4(new_pstate.new_rest_mat);
-    BKE_bone_parent_transform_apply(&bpt, new_pstate.new_rest_mat, new_pstate.new_rest_mat);
+    BKE_bone_parent_transform_apply(bpt, new_pstate.new_rest_mat, new_pstate.new_rest_mat);
 
     /* Bone location channel in pose space relative to bone head. */
     mul_v3_mat3_m4v3(old_chan_loc, bpt.loc_mat, pchan_eval->loc);
 
     /* Apply the change to the rest bone position. */
-    invert_m4_m4(delta, bone->arm_mat);
+    invert_m4_m4(delta, bone.arm_mat);
     mul_m4_m4m4(delta, new_pstate.new_rest_mat, delta);
 
-    applyarmature_adjust_edit_position(arm, pchan, delta, new_pstate.new_arm_mat);
+    applyarmature_adjust_edit_position(*arm, *pchan, delta, new_pstate.new_arm_mat);
 
     /* Location pose channel has to be updated, because it is affected
      * by parent scaling, and the rest pose has no scale by definition. */
-    if (!(bone->flag & BONE_CONNECTED) && !is_zero_v3(old_chan_loc)) {
+    if (!(bone.flag & BONE_CONNECTED) && !is_zero_v3(old_chan_loc)) {
       float inv_parent_arm[4][4];
 
       /* Compute the channel coordinate space matrices for the new rest state. */
       invert_m4_m4(inv_parent_arm, pstate->new_arm_mat);
       mul_m4_m4m4(offs_bone, inv_parent_arm, new_pstate.new_arm_mat);
-      BKE_bone_parent_transform_calc_from_matrices(bone->flag,
-                                                   bone->inherit_scale_mode,
+      BKE_bone_parent_transform_calc_from_matrices(bone.flag,
+                                                   bone.inherit_scale_mode,
                                                    offs_bone,
                                                    pstate->new_arm_mat,
                                                    pstate->new_arm_mat,
-                                                   &bpt);
+                                                   bpt);
 
       /* Re-apply the location to keep the final effect. */
       invert_m4(bpt.loc_mat);
@@ -352,21 +352,21 @@ static void applyarmature_process_selected_recursive(bArmature *arm,
     pstate = &new_pstate;
   }
 
-  for (Bone &child : bone->childbase) {
-    applyarmature_process_selected_recursive(arm, pose, pose_eval, &child, selected, pstate);
+  for (Bone &child : bone.childbase) {
+    applyarmature_process_selected_recursive(arm, pose, pose_eval, child, selected, pstate);
   }
 }
 
 /* Reset bone constraint so that it is correct after the pose has been applied. */
-static void applyarmature_reset_bone_constraint(const bConstraint *constraint)
+static void applyarmature_reset_bone_constraint(const bConstraint &constraint)
 {
   /* TODO(Sybren): This function needs too much knowledge of the internals of specific constraints.
    * When it is extended with one or two more constraints, move the functionality into a
    * bConstraintTypeInfo callback function. */
-  switch (constraint->type) {
+  switch (constraint.type) {
     case CONSTRAINT_TYPE_STRETCHTO: {
-      bStretchToConstraint *stretch_to = static_cast<bStretchToConstraint *>(constraint->data);
-      stretch_to->orglength = 0.0f; /* Force recalculation on next evaluation. */
+      bStretchToConstraint &stretch_to = *static_cast<bStretchToConstraint *>(constraint.data);
+      stretch_to.orglength = 0.0f; /* Force recalculation on next evaluation. */
       break;
     }
     default:
@@ -377,22 +377,22 @@ static void applyarmature_reset_bone_constraint(const bConstraint *constraint)
 
 /* Reset bone constraints of the given pose channel so that they are correct after the pose has
  * been applied. */
-static void applyarmature_reset_bone_constraints(const bPoseChannel *pchan)
+static void applyarmature_reset_bone_constraints(const bPoseChannel &pchan)
 {
-  for (bConstraint &constraint : pchan->constraints) {
-    applyarmature_reset_bone_constraint(&constraint);
+  for (const bConstraint &constraint : pchan.constraints) {
+    applyarmature_reset_bone_constraint(constraint);
   }
 }
 
 /* Reset all (or only selected) bone constraints so that they are correct after the pose has been
  * applied. */
-static void applyarmature_reset_constraints(bPose *pose, const bool use_selected)
+static void applyarmature_reset_constraints(const bPose &pose, const bool use_selected)
 {
-  for (bPoseChannel &pchan : pose->chanbase) {
+  for (const bPoseChannel &pchan : pose.chanbase) {
     if (use_selected && (pchan.flag & POSE_SELECTED) == 0) {
       continue;
     }
-    applyarmature_reset_bone_constraints(&pchan);
+    applyarmature_reset_bone_constraints(pchan);
   }
 }
 
@@ -403,8 +403,8 @@ static wmOperatorStatus apply_armature_pose2bones_exec(bContext *C, wmOperator *
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Scene *scene = CTX_data_scene(C);
   /* must be active object, not edit-object */
-  Object *ob = BKE_object_pose_armature_get(CTX_data_active_object(C));
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+  Object &ob = *BKE_object_pose_armature_get(CTX_data_active_object(C));
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &ob);
   bArmature *arm = BKE_armature_from_object(ob);
   bPose *pose;
   Vector<PointerRNA> selected_bones;
@@ -412,17 +412,17 @@ static wmOperatorStatus apply_armature_pose2bones_exec(bContext *C, wmOperator *
   const bool use_selected = RNA_boolean_get(op->ptr, "selected");
 
   /* don't check if editmode (should be done by caller) */
-  if (ob->type != OB_ARMATURE) {
+  if (ob.type != OB_ARMATURE) {
     return OPERATOR_CANCELLED;
   }
-  if (BKE_object_obdata_is_libdata(ob)) {
+  if (BKE_object_obdata_is_libdata(&ob)) {
     BKE_report(op->reports, RPT_ERROR, "Cannot apply pose to lib-linked armature");
     return OPERATOR_CANCELLED;
   }
 
   /* helpful warnings... */
   /* TODO: add warnings to be careful about actions, applying deforms first, etc. */
-  if (ob->adt && ob->adt->action) {
+  if (ob.adt && ob.adt->action) {
     BKE_report(op->reports,
                RPT_WARNING,
                "Actions on this armature will be destroyed by this new rest pose as the "
@@ -439,45 +439,44 @@ static wmOperatorStatus apply_armature_pose2bones_exec(bContext *C, wmOperator *
   }
 
   /* Get edit-bones of active armature to alter. */
-  ED_armature_to_edit(arm);
+  ED_armature_to_edit(*arm);
 
   /* Get pose of active object and move it out of pose-mode. */
-  pose = ob->pose;
+  pose = ob.pose;
 
   if (use_selected) {
     /* The selected only mode requires a recursive walk to handle parent-child relations. */
     for (Bone &bone : arm->bonebase) {
       applyarmature_process_selected_recursive(
-          arm, pose, ob_eval->pose, &bone, selected_bones, nullptr);
+          arm, pose, ob_eval->pose, bone, selected_bones, nullptr);
     }
   }
   else {
     for (bPoseChannel &pchan : pose->chanbase) {
-      const bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan.name);
-      EditBone *curbone = ED_armature_ebone_find_name(arm->edbo, pchan.name);
+      const bPoseChannel &pchan_eval = *BKE_pose_channel_find_name(ob_eval->pose, pchan.name);
+      EditBone &curbone = *ED_armature_ebone_find_name(arm->edbo, pchan.name);
 
-      applyarmature_set_edit_position(
-          curbone, pchan_eval->pose_mat, pchan_eval->pose_tail, nullptr);
-      applyarmature_transfer_properties(curbone, {&pchan, pchan.bone_get(*ob)}, pchan_eval);
+      applyarmature_set_edit_position(curbone, pchan_eval.pose_mat, pchan_eval.pose_tail, nullptr);
+      applyarmature_transfer_properties(curbone, {&pchan, pchan.bone_get(ob)}, &pchan_eval);
     }
   }
 
   /* Convert edit-bones back to bones, and then free the edit-data. */
-  ED_armature_from_edit(bmain, arm);
-  ED_armature_edit_free(arm);
+  ED_armature_from_edit(*bmain, arm);
+  ED_armature_edit_free(*arm);
 
   /* Flush positions of pose-bones. */
   BKE_pose_where_is(depsgraph, scene, ob);
 
   /* fix parenting of objects which are bone-parented */
-  applyarmature_fix_boneparents(C, scene, ob);
+  applyarmature_fix_boneparents(C, scene, &ob);
 
   /* For the affected bones, reset specific constraints that are now known to be invalid. */
-  applyarmature_reset_constraints(pose, use_selected);
+  applyarmature_reset_constraints(*pose, use_selected);
 
   /* NOTE: notifier might evolve. */
-  WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
-  DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, &ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
@@ -485,9 +484,9 @@ static wmOperatorStatus apply_armature_pose2bones_exec(bContext *C, wmOperator *
 static void apply_armature_pose2bones_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, op->type->srna, op->properties);
 
   layout.prop(&ptr, "selected", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -527,7 +526,7 @@ static wmOperatorStatus pose_visual_transform_apply_exec(bContext *C, wmOperator
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
 
   /* Needed to ensure #bPoseChannel.pose_mat are up to date. */
   CTX_data_ensure_evaluated_depsgraph(C);
@@ -572,13 +571,13 @@ static wmOperatorStatus pose_visual_transform_apply_exec(bContext *C, wmOperator
         if (!pchan_xform_array[i].is_set) {
           continue;
         }
-        BKE_pchan_apply_mat4(&pchan, pchan_xform_array[i].matrix, true);
+        BKE_pchan_apply_mat4(pchan, pchan_xform_array[i].matrix, true);
       }
 
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
       /* NOTE: notifier might evolve. */
-      WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, ob);
     }
 
     MEM_delete(pchan_xform_array);
@@ -716,9 +715,11 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
 /**
  * Blend the given `copy_props` towards `paste_props`. At factor 1, paste_props is used 100%.
  */
-static void blend_properties(IDProperty *copy_props, IDProperty *paste_props, const float factor)
+static void blend_properties(IDProperty *copy_props,
+                             const IDProperty *paste_props,
+                             const float factor)
 {
-  IDP_foreach_property(copy_props, {}, [&](IDProperty *copy_prop) {
+  IDP_foreach_property(copy_props, {}, [&](const IDProperty *copy_prop) {
     IDProperty *paste_prop = IDP_GetPropertyFromGroup(paste_props, copy_prop->name);
     if (!paste_prop || copy_prop->type != paste_prop->type ||
         copy_prop->subtype != paste_prop->subtype)
@@ -789,27 +790,27 @@ static bPoseChannel *pose_bone_blend_to(Object &paste_ob,
       factor,
       ed::AXIS_MUTABLE_ALL);
 
-  bPoseChannel *copy_bone = copy_transformable.data<bPoseChannel *>();
+  bPoseChannel &copy_bone = *copy_transformable.data<bPoseChannel *>();
   /* B-Bone posing options should also be included... */
-  blend_bbone_values(*copy_bone, *paste_bone, factor, flip);
+  blend_bbone_values(copy_bone, *paste_bone, factor, flip);
 
   /* ID properties. */
-  if (copy_bone->prop) {
+  if (copy_bone.prop) {
     if (paste_bone->prop) {
-      blend_properties(copy_bone->prop, paste_bone->prop, factor);
+      blend_properties(copy_bone.prop, paste_bone->prop, factor);
     }
     else {
       /* no existing properties, so assume that we want copies too? */
-      paste_bone->prop = IDP_CopyProperty(copy_bone->prop);
+      paste_bone->prop = &IDP_CopyProperty(copy_bone.prop);
     }
   }
-  if (copy_bone->system_properties) {
+  if (copy_bone.system_properties) {
     /* Same logic as above for system IDProperties, for now. */
     if (paste_bone->system_properties) {
-      blend_properties(copy_bone->system_properties, paste_bone->system_properties, factor);
+      blend_properties(copy_bone.system_properties, paste_bone->system_properties, factor);
     }
     else {
-      paste_bone->system_properties = IDP_CopyProperty(copy_bone->system_properties);
+      paste_bone->system_properties = &IDP_CopyProperty(copy_bone.system_properties);
     }
   }
 
@@ -826,7 +827,7 @@ static wmOperatorStatus pose_copy_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::bke::blendfile;
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   Object *ob = BKE_object_pose_armature_get(CTX_data_active_object(C));
 
   /* Sanity checking. */
@@ -848,7 +849,7 @@ static wmOperatorStatus pose_copy_exec(bContext *C, wmOperator *op)
    * applied when pasting.  */
   for (bPoseChannel &pose_bone : ob->pose->chanbase) {
     if (!animrig::bone_is_visible(armature, {&pose_bone, pose_bone.bone_get(*ob)})) {
-      animrig::bone_deselect(&pose_bone);
+      animrig::bone_deselect(pose_bone);
     }
   }
 
@@ -859,7 +860,7 @@ static wmOperatorStatus pose_copy_exec(bContext *C, wmOperator *op)
           (PartialWriteContext::IDAddOperations::MAKE_LOCAL |
            PartialWriteContext::IDAddOperations::SET_FAKE_USER |
            PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK)},
-      [ob](LibraryIDLinkCallbackData *cb_data,
+      [ob](const LibraryIDLinkCallbackData *cb_data,
            PartialWriteContext::IDAddOptions /*options*/) -> PartialWriteContext::IDAddOperations {
         /* Only include `ob->data` (i.e. the Armature) dependency. */
         if (*(cb_data->id_pointer) == ob->data) {
@@ -918,8 +919,8 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
   char filepath[FILE_MAX];
   pose_copybuffer_filepath_get(filepath);
 
-  Main *bmain = CTX_data_main(C);
-  Main *temp_bmain = BKE_copybuffer_read(*bmain, filepath, op->reports, FILTER_ID_OB);
+  const Main &bmain = *CTX_data_main(C);
+  Main *temp_bmain = BKE_copybuffer_read(bmain, filepath, op->reports, FILTER_ID_OB);
 
   if (!temp_bmain) {
     BKE_report(op->reports, RPT_ERROR, "Internal clipboard is empty");
@@ -994,7 +995,7 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    animrig::autokeyframe_pchan(C, scene, ob, pchan_to, ks);
+    animrig::autokeyframe_pchan(C, scene, *ob, pchan_to, ks);
     num_pasted_bones++;
   }
   BKE_main_free(temp_bmain);
@@ -1048,7 +1049,7 @@ static wmOperatorStatus pose_paste_exec(bContext *C, wmOperator *op)
     ED_pose_recalculate_paths(C, scene, ob);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1103,23 +1104,23 @@ void POSE_OT_paste(wmOperatorType *ot)
  * \{ */
 
 /* clear scale of pose-channel */
-static void pchan_clear_scale(bPoseChannel *pchan)
+static void pchan_clear_scale(bPoseChannel &pchan)
 {
-  if ((pchan->protectflag & OB_LOCK_SCALEX) == 0) {
-    pchan->scale[0] = 1.0f;
+  if ((pchan.protectflag & OB_LOCK_SCALEX) == 0) {
+    pchan.scale[0] = 1.0f;
   }
-  if ((pchan->protectflag & OB_LOCK_SCALEY) == 0) {
-    pchan->scale[1] = 1.0f;
+  if ((pchan.protectflag & OB_LOCK_SCALEY) == 0) {
+    pchan.scale[1] = 1.0f;
   }
-  if ((pchan->protectflag & OB_LOCK_SCALEZ) == 0) {
-    pchan->scale[2] = 1.0f;
+  if ((pchan.protectflag & OB_LOCK_SCALEZ) == 0) {
+    pchan.scale[2] = 1.0f;
   }
 
-  pchan->ease1 = 0.0f;
-  pchan->ease2 = 0.0f;
+  pchan.ease1 = 0.0f;
+  pchan.ease2 = 0.0f;
 
-  copy_v3_fl(pchan->scale_in, 1.0f);
-  copy_v3_fl(pchan->scale_out, 1.0f);
+  copy_v3_fl(pchan.scale_in, 1.0f);
+  copy_v3_fl(pchan.scale_out, 1.0f);
 }
 /* Clear the scale. When X-mirror is enabled,
  * also clear the scale of the mirrored pose channel. */
@@ -1128,23 +1129,23 @@ static void pchan_clear_scale_with_mirrored(const bPose *pose, bPoseChannel *pch
   if (pose->flag & POSE_MIRROR_EDIT) {
     bPoseChannel *pchan_mirror = BKE_pose_channel_get_mirrored(pose, pchan->name);
     if (pchan_mirror != nullptr) {
-      pchan_clear_scale(pchan_mirror);
+      pchan_clear_scale(*pchan_mirror);
     }
   }
-  pchan_clear_scale(pchan);
+  pchan_clear_scale(*pchan);
 }
 
 /* clear location of pose-channel */
-static void pchan_clear_loc(bPoseChannel *pchan)
+static void pchan_clear_loc(bPoseChannel &pchan)
 {
-  if ((pchan->protectflag & OB_LOCK_LOCX) == 0) {
-    pchan->loc[0] = 0.0f;
+  if ((pchan.protectflag & OB_LOCK_LOCX) == 0) {
+    pchan.loc[0] = 0.0f;
   }
-  if ((pchan->protectflag & OB_LOCK_LOCY) == 0) {
-    pchan->loc[1] = 0.0f;
+  if ((pchan.protectflag & OB_LOCK_LOCY) == 0) {
+    pchan.loc[1] = 0.0f;
   }
-  if ((pchan->protectflag & OB_LOCK_LOCZ) == 0) {
-    pchan->loc[2] = 0.0f;
+  if ((pchan.protectflag & OB_LOCK_LOCZ) == 0) {
+    pchan.loc[2] = 0.0f;
   }
 }
 /* Clear the Location. When X-mirror is enabled,
@@ -1154,65 +1155,65 @@ static void pchan_clear_loc_with_mirrored(const bPose *pose, bPoseChannel *pchan
   if (pose->flag & POSE_MIRROR_EDIT) {
     bPoseChannel *pchan_mirror = BKE_pose_channel_get_mirrored(pose, pchan->name);
     if (pchan_mirror != nullptr) {
-      pchan_clear_loc(pchan_mirror);
+      pchan_clear_loc(*pchan_mirror);
     }
   }
-  pchan_clear_loc(pchan);
+  pchan_clear_loc(*pchan);
 }
 
 /* clear rotation of pose-channel */
-static void pchan_clear_rot(bPoseChannel *pchan)
+static void pchan_clear_rot(bPoseChannel &pchan)
 {
-  if (pchan->protectflag & (OB_LOCK_ROTX | OB_LOCK_ROTY | OB_LOCK_ROTZ | OB_LOCK_ROTW)) {
+  if (pchan.protectflag & (OB_LOCK_ROTX | OB_LOCK_ROTY | OB_LOCK_ROTZ | OB_LOCK_ROTW)) {
     /* check if convert to eulers for locking... */
-    if (pchan->protectflag & OB_LOCK_ROT4D) {
+    if (pchan.protectflag & OB_LOCK_ROT4D) {
       /* perform clamping on a component by component basis */
-      if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-        if ((pchan->protectflag & OB_LOCK_ROTW) == 0) {
-          pchan->rotAngle = 0.0f;
+      if (pchan.rotmode == ROT_MODE_AXISANGLE) {
+        if ((pchan.protectflag & OB_LOCK_ROTW) == 0) {
+          pchan.rotAngle = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTX) == 0) {
-          pchan->rotAxis[0] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTX) == 0) {
+          pchan.rotAxis[0] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTY) == 0) {
-          pchan->rotAxis[1] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTY) == 0) {
+          pchan.rotAxis[1] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTZ) == 0) {
-          pchan->rotAxis[2] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTZ) == 0) {
+          pchan.rotAxis[2] = 0.0f;
         }
 
         /* check validity of axis - axis should never be 0,0,0
          * (if so, then we make it rotate about y). */
-        if (IS_EQF(pchan->rotAxis[0], pchan->rotAxis[1]) &&
-            IS_EQF(pchan->rotAxis[1], pchan->rotAxis[2]))
+        if (IS_EQF(pchan.rotAxis[0], pchan.rotAxis[1]) &&
+            IS_EQF(pchan.rotAxis[1], pchan.rotAxis[2]))
         {
-          pchan->rotAxis[1] = 1.0f;
+          pchan.rotAxis[1] = 1.0f;
         }
       }
-      else if (pchan->rotmode == ROT_MODE_QUAT) {
-        if ((pchan->protectflag & OB_LOCK_ROTW) == 0) {
-          pchan->quat[0] = 1.0f;
+      else if (pchan.rotmode == ROT_MODE_QUAT) {
+        if ((pchan.protectflag & OB_LOCK_ROTW) == 0) {
+          pchan.quat[0] = 1.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTX) == 0) {
-          pchan->quat[1] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTX) == 0) {
+          pchan.quat[1] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTY) == 0) {
-          pchan->quat[2] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTY) == 0) {
+          pchan.quat[2] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTZ) == 0) {
-          pchan->quat[3] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTZ) == 0) {
+          pchan.quat[3] = 0.0f;
         }
       }
       else {
         /* the flag may have been set for the other modes, so just ignore the extra flag... */
-        if ((pchan->protectflag & OB_LOCK_ROTX) == 0) {
-          pchan->eul[0] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTX) == 0) {
+          pchan.eul[0] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTY) == 0) {
-          pchan->eul[1] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTY) == 0) {
+          pchan.eul[1] = 0.0f;
         }
-        if ((pchan->protectflag & OB_LOCK_ROTZ) == 0) {
-          pchan->eul[2] = 0.0f;
+        if ((pchan.protectflag & OB_LOCK_ROTZ) == 0) {
+          pchan.eul[2] = 0.0f;
         }
       }
     }
@@ -1221,72 +1222,71 @@ static void pchan_clear_rot(bPoseChannel *pchan)
       float eul[3], oldeul[3], quat1[4] = {0};
       float qlen = 0.0f;
 
-      if (pchan->rotmode == ROT_MODE_QUAT) {
-        qlen = normalize_qt_qt(quat1, pchan->quat);
+      if (pchan.rotmode == ROT_MODE_QUAT) {
+        qlen = normalize_qt_qt(quat1, pchan.quat);
         quat_to_eul(oldeul, quat1);
       }
-      else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-        axis_angle_to_eulO(oldeul, EULER_ORDER_DEFAULT, pchan->rotAxis, pchan->rotAngle);
+      else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
+        axis_angle_to_eulO(oldeul, EULER_ORDER_DEFAULT, pchan.rotAxis, pchan.rotAngle);
       }
       else {
-        copy_v3_v3(oldeul, pchan->eul);
+        copy_v3_v3(oldeul, pchan.eul);
       }
 
       eul[0] = eul[1] = eul[2] = 0.0f;
 
-      if (pchan->protectflag & OB_LOCK_ROTX) {
+      if (pchan.protectflag & OB_LOCK_ROTX) {
         eul[0] = oldeul[0];
       }
-      if (pchan->protectflag & OB_LOCK_ROTY) {
+      if (pchan.protectflag & OB_LOCK_ROTY) {
         eul[1] = oldeul[1];
       }
-      if (pchan->protectflag & OB_LOCK_ROTZ) {
+      if (pchan.protectflag & OB_LOCK_ROTZ) {
         eul[2] = oldeul[2];
       }
 
-      if (pchan->rotmode == ROT_MODE_QUAT) {
-        eul_to_quat(pchan->quat, eul);
+      if (pchan.rotmode == ROT_MODE_QUAT) {
+        eul_to_quat(pchan.quat, eul);
 
         /* restore original quat size */
-        mul_qt_fl(pchan->quat, qlen);
+        mul_qt_fl(pchan.quat, qlen);
 
         /* quaternions flip w sign to accumulate rotations correctly */
-        if ((quat1[0] < 0.0f && pchan->quat[0] > 0.0f) ||
-            (quat1[0] > 0.0f && pchan->quat[0] < 0.0f))
+        if ((quat1[0] < 0.0f && pchan.quat[0] > 0.0f) || (quat1[0] > 0.0f && pchan.quat[0] < 0.0f))
         {
-          mul_qt_fl(pchan->quat, -1.0f);
+          mul_qt_fl(pchan.quat, -1.0f);
         }
       }
-      else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-        eulO_to_axis_angle(pchan->rotAxis, &pchan->rotAngle, eul, EULER_ORDER_DEFAULT);
+      else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
+        eulO_to_axis_angle(pchan.rotAxis, pchan.rotAngle, eul, EULER_ORDER_DEFAULT);
       }
       else {
-        copy_v3_v3(pchan->eul, eul);
+        copy_v3_v3(pchan.eul, eul);
       }
     }
   } /* Duplicated in source/blender/editors/object/object_transform.cc */
   else {
-    if (pchan->rotmode == ROT_MODE_QUAT) {
-      unit_qt(pchan->quat);
+    if (pchan.rotmode == ROT_MODE_QUAT) {
+      unit_qt(pchan.quat);
     }
-    else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
+    else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
       /* by default, make rotation of 0 radians around y-axis (roll) */
-      unit_axis_angle(pchan->rotAxis, &pchan->rotAngle);
+      unit_axis_angle(pchan.rotAxis, pchan.rotAngle);
     }
     else {
-      zero_v3(pchan->eul);
+      zero_v3(pchan.eul);
     }
   }
 
   /* Clear also Bendy Bone stuff - Roll is obvious,
    * but Curve X/Y stuff is also kind of rotational in nature... */
-  pchan->roll1 = 0.0f;
-  pchan->roll2 = 0.0f;
+  pchan.roll1 = 0.0f;
+  pchan.roll2 = 0.0f;
 
-  pchan->curve_in_x = 0.0f;
-  pchan->curve_in_z = 0.0f;
-  pchan->curve_out_x = 0.0f;
-  pchan->curve_out_z = 0.0f;
+  pchan.curve_in_x = 0.0f;
+  pchan.curve_in_z = 0.0f;
+  pchan.curve_out_x = 0.0f;
+  pchan.curve_out_z = 0.0f;
 }
 /* Clear the rotation. When X-mirror is enabled,
  * also clear the rotation of the mirrored pose channel. */
@@ -1295,10 +1295,10 @@ static void pchan_clear_rot_with_mirrored(const bPose *pose, bPoseChannel *pchan
   if (pose->flag & POSE_MIRROR_EDIT) {
     bPoseChannel *pchan_mirror = BKE_pose_channel_get_mirrored(pose, pchan->name);
     if (pchan_mirror != nullptr) {
-      pchan_clear_rot(pchan_mirror);
+      pchan_clear_rot(*pchan_mirror);
     }
   }
-  pchan_clear_rot(pchan);
+  pchan_clear_rot(*pchan);
 }
 
 /* clear loc/rot/scale of pose-channel */
@@ -1332,7 +1332,7 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
 
   /* only clear relevant transforms for selected bones */
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
   {
     Vector<PointerRNA> sources;
@@ -1376,7 +1376,7 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
       }
 
       /* NOTE: notifier might evolve. */
-      WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob_iter);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, ob_iter);
     }
   }
   FOREACH_OBJECT_IN_MODE_END;
@@ -1499,7 +1499,7 @@ void POSE_OT_transforms_clear(wmOperatorType *ot)
 /** \name Clear User Transforms Operator
  * \{ */
 
-static void pose_bone_copy_transform_values(Object &paste_ob,
+static void pose_bone_copy_transform_values(const Object &paste_ob,
                                             const bPoseChannel &copy_bone,
                                             const bool selected_only)
 {
@@ -1536,15 +1536,15 @@ static void pose_bone_copy_transform_values(Object &paste_ob,
 static wmOperatorStatus pose_clear_user_transforms_exec(bContext *C, wmOperator *op)
 {
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      depsgraph, float(scene->r.cfra));
+      depsgraph, float(scene.r.cfra));
   const bool only_select = RNA_boolean_get(op->ptr, "only_selected");
 
-  FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob) {
+  FOREACH_OBJECT_IN_MODE_BEGIN (bmain, &scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob) {
     if ((ob->adt) && (ob->adt->action)) {
       /* In order to reset only a single pose bone to its keyed values we need to evaluate it and
        * copy the evaluated data back onto it. */
@@ -1561,9 +1561,9 @@ static wmOperatorStatus pose_clear_user_transforms_exec(bContext *C, wmOperator 
       workob.pose = dummyPose;
 
       BKE_animsys_evaluate_animdata(
-          &workob.id, workob.adt, &anim_eval_context, ADT_RECALC_ANIM, false);
+          &workob.id, workob.adt, anim_eval_context, ADT_RECALC_ANIM, false);
 
-      for (bPoseChannel &pchan : dummyPose->chanbase) {
+      for (const bPoseChannel &pchan : dummyPose->chanbase) {
         pose_bone_copy_transform_values(*ob, pchan, only_select);
       }
 
@@ -1588,7 +1588,7 @@ static wmOperatorStatus pose_clear_user_transforms_exec(bContext *C, wmOperator 
     }
 
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, ob);
   }
   FOREACH_OBJECT_IN_MODE_END;
 

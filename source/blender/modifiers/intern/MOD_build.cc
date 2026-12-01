@@ -43,7 +43,7 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(bmd, modifier);
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
@@ -51,7 +51,7 @@ static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   Mesh *result;
-  BuildModifierData *bmd = reinterpret_cast<BuildModifierData *>(md);
+  const BuildModifierData &bmd = *reinterpret_cast<BuildModifierData *>(md);
   int i, j, k;
   int faces_dst_num, edges_dst_num, loops_dst_num = 0;
   float frac;
@@ -76,10 +76,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   array_utils::fill_index_range<int>({edgeMap, edges_src.size()});
   array_utils::fill_index_range<int>({faceMap, faces_src.size()});
 
-  Scene *scene = DEG_get_input_scene(ctx->depsgraph);
-  frac = (BKE_scene_ctime_get(scene) - bmd->start) / bmd->length;
+  const Scene &scene = *DEG_get_input_scene(ctx->depsgraph);
+  frac = (BKE_scene_ctime_get(scene) - bmd.start) / bmd.length;
   CLAMP(frac, 0.0f, 1.0f);
-  if (bmd->flag & MOD_BUILD_FLAG_REVERSE) {
+  if (bmd.flag & MOD_BUILD_FLAG_REVERSE) {
     frac = 1.0f - frac;
   }
 
@@ -90,8 +90,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   if (faces_dst_num) {
     uintptr_t hash_num, hash_num_alt;
 
-    if (bmd->flag & MOD_BUILD_FLAG_RANDOMIZE) {
-      BLI_array_randomize(faceMap, sizeof(*faceMap), faces_src.size(), bmd->seed);
+    if (bmd.flag & MOD_BUILD_FLAG_RANDOMIZE) {
+      BLI_array_randomize(faceMap, sizeof(*faceMap), faces_src.size(), bmd.seed);
     }
 
     /* get the set of all vert indices that will be in the final mesh,
@@ -130,8 +130,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   else if (edges_dst_num) {
     uintptr_t hash_num;
 
-    if (bmd->flag & MOD_BUILD_FLAG_RANDOMIZE) {
-      BLI_array_randomize(edgeMap, sizeof(*edgeMap), edges_src.size(), bmd->seed);
+    if (bmd.flag & MOD_BUILD_FLAG_RANDOMIZE) {
+      BLI_array_randomize(edgeMap, sizeof(*edgeMap), edges_src.size(), bmd.seed);
     }
 
     /* get the set of all vert indices that will be in the final mesh,
@@ -162,8 +162,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   else {
     int verts_num = vert_src_num * frac;
 
-    if (bmd->flag & MOD_BUILD_FLAG_RANDOMIZE) {
-      BLI_array_randomize(vertMap, sizeof(*vertMap), vert_src_num, bmd->seed);
+    if (bmd.flag & MOD_BUILD_FLAG_RANDOMIZE) {
+      BLI_array_randomize(vertMap, sizeof(*vertMap), vert_src_num, bmd.seed);
     }
 
     /* get the set of all vert indices that will be in the final mesh,
@@ -175,8 +175,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* now we know the number of verts, edges and faces, we can create the mesh. */
-  result = BKE_mesh_new_nomain_from_template(
-      mesh, vertHash.size(), edgeHash.size(), faces_dst_num, loops_dst_num);
+  result = &BKE_mesh_new_nomain_from_template(
+      *mesh, vertHash.size(), edgeHash.size(), faces_dst_num, loops_dst_num);
   MutableSpan<int2> result_edges = result->edges_for_write();
   MutableSpan<int> result_face_offsets = result->face_offsets_for_write();
   MutableSpan<int> result_corner_verts = result->corner_verts_for_write();
@@ -240,13 +240,13 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "frame_start", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "frame_duration", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_reverse", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "frame_start", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "frame_duration", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_reverse", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -255,7 +255,7 @@ static void random_panel_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_random_order", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -264,7 +264,7 @@ static void random_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -272,9 +272,9 @@ static void random_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Build, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Build, panel_draw);
   modifier_subpanel_register(
       region_type, "randomize", "", random_panel_header_draw, random_panel_draw, panel_type);
 }

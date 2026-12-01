@@ -253,7 +253,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridDilateAndErode"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridDilateAndErode"_ustr);
   ntype.ui_name = "Grid Dilate & Erode";
   ntype.ui_description =
       "Dilate or erode the active regions of a grid. This changes which voxels are "

@@ -175,15 +175,15 @@ static bool bm_vert_chain_orientation_matrix_calc(Span<BMVert *> chain,
                                                   float3x3 &r_mat)
 {
   r_center = float3(0.0f);
-  for (BMVert *v : chain) {
+  for (const BMVert *v : chain) {
     r_center += float3(v->co);
   }
   r_center /= float(chain.size());
-  BMVert *prev = chain.last();
+  const BMVert *prev = chain.last();
 
   float3 normal = float3(0.0f);
   /* Compute a best fit plane normal for the chain using Newell's method. */
-  for (BMVert *curr : chain) {
+  for (const BMVert *curr : chain) {
     add_newell_cross_v3_v3v3(normal, prev->co, curr->co);
     prev = curr;
   }
@@ -214,7 +214,7 @@ static void project_chain_to_2d(Span<BMVert *> chain,
 static void calculate_circle_best_fit(Span<CircleVert> verts,
                                       const std::optional<float2> &fixed_center,
                                       float2 &r_center,
-                                      float *r_radius)
+                                      float &r_radius)
 {
   /* If the center is locked, we skip the solver. The best fit for the fixed center
    * is simply the average radius. */
@@ -225,7 +225,7 @@ static void calculate_circle_best_fit(Span<CircleVert> verts,
       radius += math::length(cv.co_2d);
     }
     radius /= verts.size();
-    *r_radius = radius;
+    r_radius = radius;
     return;
   }
 
@@ -288,13 +288,13 @@ static void calculate_circle_best_fit(Span<CircleVert> verts,
   }
 
   r_center = initial_center;
-  *r_radius = initial_radius;
+  r_radius = initial_radius;
 }
 
 static void calculate_circle_inside_fit(Span<CircleVert> verts,
                                         const std::optional<float2> &fixed_center,
                                         float2 &r_center,
-                                        float *r_radius)
+                                        float &r_radius)
 {
   float2 center;
   if (fixed_center.has_value()) {
@@ -324,7 +324,7 @@ static void calculate_circle_inside_fit(Span<CircleVert> verts,
   }
 
   r_center = center;
-  *r_radius = math::sqrt(radius_sq);
+  r_radius = math::sqrt(radius_sq);
 }
 
 static void calculate_target_locations(MutableSpan<CircleVert> verts,
@@ -409,8 +409,8 @@ struct NearestTriUserData {
 /** Callback for BLI_bvhtree_find_nearest. Finds the closest point on the given triangle. */
 static void nearest_tri_cb(void *userdata, int index, const float co[3], BVHTreeNearest *nearest)
 {
-  const NearestTriUserData *data = static_cast<const NearestTriUserData *>(userdata);
-  const std::array<BMLoop *, 3> &ltri = data->looptris[index];
+  const NearestTriUserData &data = *static_cast<const NearestTriUserData *>(userdata);
+  const std::array<BMLoop *, 3> &ltri = data.looptris[index];
 
   float3 closest;
   closest_on_tri_to_point_v3(closest, co, ltri[0]->v->co, ltri[1]->v->co, ltri[2]->v->co);
@@ -424,15 +424,15 @@ static void nearest_tri_cb(void *userdata, int index, const float co[3], BVHTree
 
 using FaceTessellationCache = Map<BMFace *, Array<std::array<BMVert *, 3>>>;
 
-static void project_on_mesh(BVHTree *bvh_tree,
+static void project_on_mesh(const BVHTree *bvh_tree,
                             NearestTriUserData *bvh_data,
-                            BMVert *v,
+                            BMVert &v,
                             const float3 &center_pos,
                             const float3 &normal,
                             float3 &r_pos,
                             FaceTessellationCache &tess_cache)
 {
-  float3 vec = center_pos - float3(v->co);
+  float3 vec = center_pos - float3(v.co);
   float length;
   vec = math::normalize_and_get_length(vec, length);
   /* If vertices are too close, normalization can fail. */
@@ -444,7 +444,7 @@ static void project_on_mesh(BVHTree *bvh_tree,
   if (std::abs(angle) < CIRCULARIZE_EPSILON ||
       std::abs(std::numbers::pi_v<float> - angle) < CIRCULARIZE_EPSILON)
   {
-    r_pos = float3(v->co);
+    r_pos = float3(v.co);
     return;
   }
 
@@ -452,10 +452,10 @@ static void project_on_mesh(BVHTree *bvh_tree,
   float best_dist_sq = FLT_MAX;
   bool found = false;
 
-  auto test_tri_fn = [&](BMVert *v1, BMVert *v2, BMVert *v3) {
+  auto test_tri_fn = [&](const BMVert *v1, const BMVert *v2, const BMVert *v3) {
     float lambda;
     float2 uv;
-    if (isect_line_tri_v3(center_pos, p2, v1->co, v2->co, v3->co, &lambda, uv)) {
+    if (isect_line_tri_v3(center_pos, p2, v1->co, v2->co, v3->co, lambda, uv)) {
       float3 hit_pos = center_pos + normal * lambda;
       const float dist_sq = math::distance_squared(center_pos, hit_pos);
       if (dist_sq < best_dist_sq) {
@@ -468,19 +468,19 @@ static void project_on_mesh(BVHTree *bvh_tree,
 
   BMIter fiter;
   BMFace *f;
-  BM_ITER_ELEM (f, &fiter, v, BM_FACES_OF_VERT) {
+  BM_ITER_ELEM (f, &fiter, &v, BM_FACES_OF_VERT) {
     if (f->len < 3 || BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
     if (ELEM(f->len, 3, 4)) {
-      BMLoop *l_start = f->l_first;
-      BMVert *v1 = l_start->prev->v;
-      BMVert *v2 = l_start->v;
-      BMVert *v3 = l_start->next->v;
+      const BMLoop &l_start = *f->l_first;
+      const BMVert *v1 = l_start.prev->v;
+      const BMVert *v2 = l_start.v;
+      const BMVert *v3 = l_start.next->v;
       test_tri_fn(v1, v2, v3);
 
       if (f->len == 4) {
-        BMVert *v4 = l_start->next->next->v;
+        const BMVert *v4 = l_start.next->next->v;
         test_tri_fn(v1, v3, v4);
       }
     }
@@ -509,7 +509,7 @@ static void project_on_mesh(BVHTree *bvh_tree,
 
   BMIter eiter;
   BMEdge *e;
-  BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
+  BM_ITER_ELEM (e, &eiter, &v, BM_EDGES_OF_VERT) {
     float3 closest;
     closest_to_line_v3(closest, center_pos, e->v1->co, e->v2->co);
     const float fac = line_point_factor_v3(closest, e->v1->co, e->v2->co);
@@ -531,7 +531,7 @@ static void project_on_mesh(BVHTree *bvh_tree,
     BVHTreeNearest nearest;
     nearest.dist_sq = FLT_MAX;
     nearest.index = -1;
-    BLI_bvhtree_find_nearest(bvh_tree, center_pos, &nearest, nearest_tri_cb, bvh_data);
+    BLI_bvhtree_find_nearest(*bvh_tree, center_pos, &nearest, nearest_tri_cb, bvh_data);
     if (nearest.index != -1) {
       r_pos = float3(nearest.co);
       return;
@@ -639,23 +639,23 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
   if ((flatten < 1.0f) && (bm->totface > 0)) {
     const int tot_tri = poly_to_tri_count(bm->totface, bm->totloop);
     looptris.reinitialize(tot_tri);
-    BM_mesh_calc_tessellation(bm, looptris);
+    BM_mesh_calc_tessellation(*bm, looptris);
 
     bvh_tree = BLI_bvhtree_new(tot_tri, 0.0f, 8, 8);
     for (const int i : looptris.index_range()) {
       const std::array<BMLoop *, 3> &ltri = looptris[i];
       float3 tri_coords[3] = {
           float3(ltri[0]->v->co), float3(ltri[1]->v->co), float3(ltri[2]->v->co)};
-      BLI_bvhtree_insert(bvh_tree, i, reinterpret_cast<float *>(tri_coords), 3);
+      BLI_bvhtree_insert(*bvh_tree, i, reinterpret_cast<float *>(tri_coords), 3);
     }
-    BLI_bvhtree_balance(bvh_tree);
+    BLI_bvhtree_balance(*bvh_tree);
     bvh_data.looptris = looptris;
   }
 
   for (VertChain &chain_data : chains) {
     Vector<BMVert *> &chain = chain_data.verts;
     float3 normal_accum = float3(0.0f);
-    for (BMVert *v : chain) {
+    for (const BMVert *v : chain) {
       normal_accum += float3(v->no);
     }
     float3 center_3d;
@@ -680,8 +680,8 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
     int mirror_axis = -1;
 
     if (!chain_data.is_closed) {
-      BMVert *v_start = chain.first();
-      BMVert *v_end = chain.last();
+      const BMVert *v_start = chain.first();
+      const BMVert *v_end = chain.last();
 
       for (int i = 0; i < 3; i++) {
         if (check_axis[i] && std::abs(v_start->co[i]) < MIRROR_LIMIT &&
@@ -696,11 +696,11 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
     /* For open chains on a symmetry plane, force the center to the midpoint of the endpoints
      * to keep the circle aligned with the mirror plane. */
     if (is_mirrored) {
-      BMVert *v_start = chain.first();
-      BMVert *v_end = chain.last();
+      const BMVert &v_start = *chain.first();
+      const BMVert &v_end = *chain.last();
 
-      center_3d = math::midpoint(float3(v_start->co), float3(v_end->co));
-      float3 p = math::normalize(float3(v_start->co) - center_3d);
+      center_3d = math::midpoint(float3(v_start.co), float3(v_end.co));
+      float3 p = math::normalize(float3(v_start.co) - center_3d);
       float3 q = math::normalize(math::cross(mat.z_axis(), p));
       mat.x_axis() = p;
       mat.y_axis() = q;
@@ -718,10 +718,10 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
     }
 
     if (fit_method == FIT_METHOD_CONTRACT) {
-      calculate_circle_inside_fit(circle_verts, fixed_center, circle_center_2d, &radius);
+      calculate_circle_inside_fit(circle_verts, fixed_center, circle_center_2d, radius);
     }
     else {
-      calculate_circle_best_fit(circle_verts, fixed_center, circle_center_2d, &radius);
+      calculate_circle_best_fit(circle_verts, fixed_center, circle_center_2d, radius);
     }
 
     float chain_factor = factor;
@@ -753,7 +753,7 @@ void bmo_circularize_exec(BMesh *bm, BMOperator *op)
       if (flatten < 1.0f && !chain_data.is_wire) {
         float3 projected_pos;
         project_on_mesh(
-            bvh_tree, &bvh_data, cv.v, final_pos, mat.z_axis(), projected_pos, tess_cache);
+            bvh_tree, &bvh_data, *cv.v, final_pos, mat.z_axis(), projected_pos, tess_cache);
         interp_v3_v3v3(final_pos, projected_pos, final_pos, flatten);
       }
 

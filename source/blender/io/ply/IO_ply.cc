@@ -29,14 +29,14 @@ static void report_duration(const char *job, const TimePoint &start_time, const 
   fmt::print("\n");
 }
 
-void PLY_export(bContext *C, const PLYExportParams &params)
+void PLY_export(const bContext *C, const PLYExportParams &params)
 {
   TimePoint start_time = Clock::now();
   io::ply::exporter_main(C, params);
   report_duration("export", start_time, params.filepath);
 }
 
-void PLY_import(bContext *C, const PLYImportParams &params)
+void PLY_import(const bContext *C, const PLYImportParams &params)
 {
   TimePoint start_time = Clock::now();
   io::ply::importer_main(C, params);

@@ -96,7 +96,7 @@ class SilhouetteGeomEngine {
    *      The vertices to project. It is modified during the operation.
    */
   static void ProjectSilhouette(std::vector<SVertex *> &ioVertices);
-  static void ProjectSilhouette(SVertex *ioVertex);
+  static void ProjectSilhouette(SVertex &ioVertex);
 
   /** transforms the parameter t defining a 2D intersection for edge fe in order to obtain
    *  the parameter giving the corresponding 3D intersection.

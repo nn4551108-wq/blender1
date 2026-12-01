@@ -141,7 +141,7 @@ PixelPoolAllocation pixel_pool_allocate(const size_t size,
 
   const ImplicitSharingInfo *sharing_info =
       pooled ? MEM_new<PooledSharingInfo>(__func__, Pool::Entry{data, size, alignment}) :
-               implicit_sharing::info_for_mem_free(static_cast<uint8_t *>(data));
+               &implicit_sharing::info_for_mem_free(static_cast<uint8_t *>(data));
   return {data, ImplicitSharingPtr<>(sharing_info)};
 }
 

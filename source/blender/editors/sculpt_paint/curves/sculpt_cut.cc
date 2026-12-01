@@ -94,7 +94,7 @@ struct CutOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_pos_re_ = stroke_extension.mouse_position;
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
@@ -169,7 +169,7 @@ struct CutOperationExecutor {
   }
 
   void find_projected_points_in_stroke_with_symmetry(
-      MutableSpan<BrushProjectionInfo> r_brush_projection_info)
+      MutableSpan<BrushProjectionInfo> r_brush_projection_info) const
   {
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         curves_id_->symmetry);
@@ -180,11 +180,12 @@ struct CutOperationExecutor {
     }
   }
 
-  void find_projected_points_in_stroke(const float4x4 &brush_transform_inv,
-                                       const int brush_transform_index,
-                                       MutableSpan<BrushProjectionInfo> r_brush_projection_info)
+  void find_projected_points_in_stroke(
+      const float4x4 &brush_transform_inv,
+      const int brush_transform_index,
+      MutableSpan<BrushProjectionInfo> r_brush_projection_info) const
   {
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -213,7 +214,7 @@ struct CutOperationExecutor {
     float3 brush_pos_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_pos_wo);
@@ -229,9 +230,10 @@ struct CutOperationExecutor {
     }
   }
 
-  void find_spherical_points_in_stroke(const int brush_transform_index,
-                                       const float3 &brush_pos_cu,
-                                       MutableSpan<BrushProjectionInfo> r_brush_projection_info)
+  void find_spherical_points_in_stroke(
+      const int brush_transform_index,
+      const float3 &brush_pos_cu,
+      MutableSpan<BrushProjectionInfo> r_brush_projection_info) const
   {
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -256,7 +258,7 @@ struct CutOperationExecutor {
    * \param stroke_hash: A hash which should try to return different results for each iteration of
    * the cut. Used for "blunt scissors" mode, based on brush strength.
    */
-  bool should_point_be_cut(const int point_i, const uint32_t stroke_hash)
+  bool should_point_be_cut(const int point_i, const uint32_t stroke_hash) const
   {
     if (point_factors_[point_i] <= 0.0f) {
       return false;
@@ -281,7 +283,7 @@ struct CutOperationExecutor {
                                      const float3 &point_inside_cu,
                                      const float2 &brush_pos_re,
                                      const float brush_radius_re,
-                                     const float4x4 &transform_cu_to_re)
+                                     const float4x4 &transform_cu_to_re) const
   {
     const float2 point_outside_re = ED_view3d_project_float_v2_m4(
         ctx_.region, point_outside_cu, transform_cu_to_re);
@@ -306,7 +308,7 @@ struct CutOperationExecutor {
   float intersect_line_segment_sphere_2d(const float2 &line_segment_start,
                                          const float2 &line_segment_end,
                                          const float2 &sphere_position,
-                                         const float sphere_radius)
+                                         const float sphere_radius) const
   {
     const float2 line_re = line_segment_end - line_segment_start;
     const float2 brush_to_outside_re = line_segment_start - sphere_position;
@@ -332,7 +334,7 @@ struct CutOperationExecutor {
   float3 find_spherical_cut_boundary(const float3 &point_outside_cu,
                                      const float3 &point_inside_cu,
                                      const float3 &brush_pos_cu,
-                                     const float brush_radius_cu)
+                                     const float brush_radius_cu) const
   {
     const float3 line_cu = point_inside_cu - point_outside_cu;
     const float3 brush_to_outside_cu = point_outside_cu - brush_pos_cu;
@@ -384,7 +386,7 @@ struct CutOperationExecutor {
 
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     /** cu or re, depending on falloff shape */
     float brush_radius;
@@ -403,7 +405,7 @@ struct CutOperationExecutor {
         float3 brush_pos_wo;
         ED_view3d_win_to_3d(
             ctx_.v3d,
-            ctx_.region,
+            *ctx_.region,
             math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
             brush_pos_re_,
             brush_pos_wo);

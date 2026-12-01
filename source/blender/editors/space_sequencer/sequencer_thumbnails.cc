@@ -52,26 +52,26 @@ struct SeqThumbInfo {
   bool is_muted;
 };
 
-static void strip_get_thumb_image_dimensions(const Strip *strip,
+static void strip_get_thumb_image_dimensions(const Strip &strip,
                                              float pixelx,
                                              float pixely,
-                                             float *r_thumb_width,
+                                             float &r_thumb_width,
                                              float thumb_height,
-                                             float *r_image_width,
-                                             float *r_image_height)
+                                             float &r_image_width,
+                                             float &r_image_height)
 {
   int image_width = seq::THUMB_SIZE, image_height = seq::THUMB_SIZE;
-  if (ELEM(strip->type, STRIP_TYPE_IMAGE, STRIP_TYPE_MOVIE)) {
-    image_width = strip->data->stripdata->orig_width;
-    image_height = strip->data->stripdata->orig_height;
+  if (ELEM(strip.type, STRIP_TYPE_IMAGE, STRIP_TYPE_MOVIE)) {
+    image_width = strip.data->stripdata->orig_width;
+    image_height = strip.data->stripdata->orig_height;
   }
-  else if (strip->type == STRIP_TYPE_MOVIECLIP && strip->clip) {
-    image_width = strip->clip->lastsize[0];
-    image_height = strip->clip->lastsize[1];
+  else if (strip.type == STRIP_TYPE_MOVIECLIP && strip.clip) {
+    image_width = strip.clip->lastsize[0];
+    image_height = strip.clip->lastsize[1];
   }
-  else if (strip->type == STRIP_TYPE_SCENE && strip->scene) {
-    image_width = strip->scene->r.xsch;
-    image_height = strip->scene->r.ysch;
+  else if (strip.type == STRIP_TYPE_SCENE && strip.scene) {
+    image_width = strip.scene->r.xsch;
+    image_height = strip.scene->r.ysch;
   }
 
   seq::image_size_to_thumb_size(image_width, image_height);
@@ -81,14 +81,14 @@ static void strip_get_thumb_image_dimensions(const Strip *strip,
   float thumb_h_px = thumb_height / pixely;
   float thumb_width = aspect_ratio * thumb_h_px * pixelx;
 
-  *r_thumb_width = thumb_width;
-  *r_image_width = image_width;
-  *r_image_height = image_height;
+  r_thumb_width = thumb_width;
+  r_image_width = image_width;
+  r_image_height = image_height;
 }
 
 static bool add_thumbnail_at_frame(float timeline_frame,
                                    const bContext *C,
-                                   const View2D *v2d,
+                                   const View2D &v2d,
                                    const StripDrawContext &strip,
                                    Scene *scene,
                                    float thumb_width,
@@ -107,7 +107,7 @@ static bool add_thumbnail_at_frame(float timeline_frame,
   bool clipped = false;
 
   /* Reached end of view, no more thumbnails needed. */
-  if (display_frame > v2d->cur.xmax) {
+  if (display_frame > v2d.cur.xmax) {
     return false;
   }
 
@@ -162,15 +162,15 @@ static bool add_thumbnail_at_frame(float timeline_frame,
 
 static bool is_thumbnail_in_view(const float timeline_frame,
                                  const float thumb_width,
-                                 const View2D *v2d)
+                                 const View2D &v2d)
 {
-  if (timeline_frame < v2d->cur.xmax && timeline_frame + thumb_width > v2d->cur.xmin) {
+  if (timeline_frame < v2d.cur.xmax && timeline_frame + thumb_width > v2d.cur.xmin) {
     return true;
   }
   return false;
 }
 
-static void get_seq_strip_middle_thumbnail(const View2D *v2d,
+static void get_seq_strip_middle_thumbnail(const View2D &v2d,
                                            const bContext *C,
                                            const StripDrawContext &strip,
                                            Scene *scene,
@@ -211,7 +211,7 @@ static void get_seq_strip_middle_thumbnail(const View2D *v2d,
   }
 }
 
-static void get_seq_strip_ends_thumbnails(const View2D *v2d,
+static void get_seq_strip_ends_thumbnails(const View2D &v2d,
                                           const bContext *C,
                                           const StripDrawContext &strip,
                                           Scene *scene,
@@ -293,8 +293,8 @@ static void get_seq_strip_thumbnails(const View2D *v2d,
     return;
   }
 
-  const float pixelx = ui::view2d_pixel_size_get_x(v2d);
-  const float pixely = ui::view2d_pixel_size_get_y(v2d);
+  const float pixelx = ui::view2d_pixel_size_get_x(*v2d);
+  const float pixely = ui::view2d_pixel_size_get_y(*v2d);
 
   /* No thumbnails if height of the strip is too small. */
   const float thumb_height = strip.strip_content_top - strip.bottom;
@@ -304,7 +304,7 @@ static void get_seq_strip_thumbnails(const View2D *v2d,
 
   float thumb_width, image_width, image_height;
   strip_get_thumb_image_dimensions(
-      strip.strip, pixelx, pixely, &thumb_width, thumb_height, &image_width, &image_height);
+      *strip.strip, pixelx, pixely, thumb_width, thumb_height, image_width, image_height);
 
   const float crop_x_multiplier = 1.0f / pixelx / (thumb_height / image_height / pixely);
 
@@ -314,7 +314,7 @@ static void get_seq_strip_thumbnails(const View2D *v2d,
   }
 
   if (show_only_middle) {
-    get_seq_strip_middle_thumbnail(v2d,
+    get_seq_strip_middle_thumbnail(*v2d,
                                    C,
                                    strip,
                                    scene,
@@ -327,7 +327,7 @@ static void get_seq_strip_thumbnails(const View2D *v2d,
   }
 
   if (show_only_at_strip_ends) {
-    get_seq_strip_ends_thumbnails(v2d,
+    get_seq_strip_ends_thumbnails(*v2d,
                                   C,
                                   strip,
                                   scene,
@@ -363,7 +363,7 @@ static void get_seq_strip_thumbnails(const View2D *v2d,
 
     const bool should_add_next_thumbnail = add_thumbnail_at_frame(timeline_frame,
                                                                   C,
-                                                                  v2d,
+                                                                  *v2d,
                                                                   strip,
                                                                   scene,
                                                                   thumb_width,
@@ -401,8 +401,8 @@ struct ThumbsDrawBatch {
   int binding_image_ = 0;
   int thumbs_count_ = 0;
 
-  ThumbsDrawBatch(StripsDrawBatch &strips_batch, gpu::Texture *atlas)
-      : strips_batch_(strips_batch), thumbs_(GPU_SEQ_STRIP_DRAW_DATA_LEN), atlas_(atlas)
+  ThumbsDrawBatch(StripsDrawBatch &strips_batch, gpu::Texture &atlas)
+      : strips_batch_(strips_batch), thumbs_(GPU_SEQ_STRIP_DRAW_DATA_LEN), atlas_(&atlas)
   {
     shader_ = GPU_shader_get_builtin_shader(GPU_SHADER_SEQUENCER_THUMBS);
     binding_thumbs_ = GPU_shader_get_ubo_binding(shader_, "thumb_data");
@@ -417,7 +417,7 @@ struct ThumbsDrawBatch {
   ~ThumbsDrawBatch()
   {
     flush_batch();
-    GPU_uniformbuf_unbind(ubo_thumbs_);
+    GPU_uniformbuf_unbind(*ubo_thumbs_);
     GPU_uniformbuf_free(ubo_thumbs_);
   }
 
@@ -452,15 +452,15 @@ struct ThumbsDrawBatch {
       return;
     }
 
-    GPU_uniformbuf_update(ubo_thumbs_, thumbs_.data());
+    GPU_uniformbuf_update(*ubo_thumbs_, thumbs_.data());
 
     GPU_shader_bind(shader_);
-    GPU_uniformbuf_bind(ubo_thumbs_, binding_thumbs_);
-    GPU_uniformbuf_bind(strips_batch_.get_ubo_context(), binding_context_);
+    GPU_uniformbuf_bind(*ubo_thumbs_, binding_thumbs_);
+    GPU_uniformbuf_bind(*strips_batch_.get_ubo_context(), binding_context_);
     GPU_texture_bind(atlas_, binding_image_);
 
     GPU_batch_set_shader(batch_, shader_);
-    GPU_batch_draw_instance_range(batch_, 0, thumbs_count_);
+    GPU_batch_draw_instance_range(*batch_, 0, thumbs_count_);
     thumbs_count_ = 0;
   }
 };
@@ -561,20 +561,20 @@ void draw_strip_thumbnails(const TimelineDrawContext &ctx,
     IMB_freeImBuf(info.ibuf);
     info.ibuf = nullptr;
   }
-  gpu::Texture *atlas = GPU_texture_create_2d("thumb_atlas",
-                                              tex_width,
-                                              tex_height,
-                                              1,
-                                              gpu::TextureFormat::UNORM_8_8_8_8,
-                                              GPU_TEXTURE_USAGE_SHADER_READ,
-                                              nullptr);
+  gpu::Texture &atlas = *GPU_texture_create_2d("thumb_atlas",
+                                               tex_width,
+                                               tex_height,
+                                               1,
+                                               gpu::TextureFormat::UNORM_8_8_8_8,
+                                               GPU_TEXTURE_USAGE_SHADER_READ,
+                                               nullptr);
   GPU_texture_update(atlas, GPU_DATA_UBYTE, tex_data.data());
-  GPU_texture_filter_mode(atlas, true);
+  GPU_texture_filter_mode(&atlas, true);
   GPU_texture_extend_mode(atlas, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
 
   /* Draw all thumbnails. */
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
   ThumbsDrawBatch batch(strips_batch, atlas);
   for (int64_t i = 0; i < rects.size(); i++) {
@@ -586,8 +586,8 @@ void draw_strip_thumbnails(const TimelineDrawContext &ctx,
 
   GPU_matrix_pop_projection();
 
-  GPU_texture_unbind(atlas);
-  GPU_texture_free(atlas);
+  GPU_texture_unbind(&atlas);
+  GPU_texture_free(&atlas);
 }
 
 }  // namespace blender::ed::vse

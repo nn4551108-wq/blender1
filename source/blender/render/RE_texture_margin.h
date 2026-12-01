@@ -24,10 +24,10 @@ struct Mesh;
  * \param uv_layer: The UV layer to use.
  * \param conservative: if conservative rasterization should be used.
  */
-void RE_generate_texturemargin_adjacentfaces(struct ImBuf *ibuf,
+void RE_generate_texturemargin_adjacentfaces(struct ImBuf &ibuf,
                                              char *mask,
                                              int margin,
-                                             struct Mesh const *me,
+                                             struct Mesh const &me,
                                              StringRef uv_layer,
                                              const float uv_offset[2],
                                              bool conservative);

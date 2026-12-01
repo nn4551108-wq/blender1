@@ -41,7 +41,7 @@ class StrokeLayer {
 
   /** Render method */
   void ScaleThickness(float iFactor);
-  void Render(const StrokeRenderer *iRenderer);
+  void Render(const StrokeRenderer &iRenderer);
   void RenderBasic(const StrokeRenderer *iRenderer);
 
   /** clears the layer */
@@ -69,7 +69,7 @@ class StrokeLayer {
   }
 
   /** modifiers */
-  inline void setStrokes(stroke_container &iStrokes)
+  inline void setStrokes(const stroke_container &iStrokes)
   {
     _strokes = iStrokes;
   }

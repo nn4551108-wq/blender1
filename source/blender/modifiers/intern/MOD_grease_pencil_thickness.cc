@@ -37,46 +37,46 @@ static void init_data(ModifierData *md)
 {
   GreasePencilThickModifierData *gpmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, true);
+  modifier::greasepencil::init_influence_data(gpmd->influence, true);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const GreasePencilThickModifierData *gmd =
-      reinterpret_cast<const GreasePencilThickModifierData *>(md);
-  GreasePencilThickModifierData *tgmd = reinterpret_cast<GreasePencilThickModifierData *>(target);
+  const GreasePencilThickModifierData &gmd =
+      *reinterpret_cast<const GreasePencilThickModifierData *>(md);
+  GreasePencilThickModifierData &tgmd = reinterpret_cast<GreasePencilThickModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  GreasePencilThickModifierData *mmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
+  GreasePencilThickModifierData &mmd = *reinterpret_cast<GreasePencilThickModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilThickModifierData *mmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
+  GreasePencilThickModifierData &mmd = reinterpret_cast<GreasePencilThickModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const GreasePencilThickModifierData *mmd =
-      reinterpret_cast<const GreasePencilThickModifierData *>(md);
+  const GreasePencilThickModifierData &mmd =
+      reinterpret_cast<const GreasePencilThickModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  GreasePencilThickModifierData *mmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  GreasePencilThickModifierData &mmd = reinterpret_cast<GreasePencilThickModifierData &>(md);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 static void deform_drawing(const ModifierData &md,
@@ -85,7 +85,7 @@ static void deform_drawing(const ModifierData &md,
 {
   const auto &mmd = reinterpret_cast<const GreasePencilThickModifierData &>(md);
 
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   if (curves.is_empty()) {
     return;
   }
@@ -128,7 +128,7 @@ static void deform_drawing(const ModifierData &md,
             {
               /* Normalize value to evaluate curve. */
               const float value = math::safe_divide(float(i), float(points.size() - 1));
-              return BKE_curvemapping_evaluateF(mmd.influence.custom_curve, 0, value);
+              return BKE_curvemapping_evaluateF(*mmd.influence.custom_curve, 0, value);
             }
             return 1.0f;
           }();
@@ -149,14 +149,14 @@ static void deform_drawing(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  GreasePencilThickModifierData *mmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
+  const GreasePencilThickModifierData *mmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int current_frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -174,37 +174,37 @@ static void panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "use_uniform_thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (RNA_boolean_get(ptr, "use_uniform_thickness")) {
-    layout.prop(ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_uniform_thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  if (RNA_boolean_get(&ptr, "use_uniform_thickness")) {
+    layout.prop(&ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else {
-    const bool is_weighted = !RNA_boolean_get(ptr, "use_weight_factor");
+    const bool is_weighted = !RNA_boolean_get(&ptr, "use_weight_factor");
     ui::Layout &row = layout.row(true);
     row.active_set(is_weighted);
-    row.prop(ptr, "thickness_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "thickness_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     ui::Layout &sub = row.row(true);
     sub.active_set(true);
-    row.prop(ptr, "use_weight_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
+    row.prop(&ptr, "use_weight_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_vertex_group_settings(C, *influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, &ptr);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilThickness, panel_draw);
 }

@@ -129,7 +129,7 @@ class EmitterDataMap {
   /* TODO(sergey): Check whether template specialization is preferred here. */
   const Collection *get_collection(const Object &emitter) const
   {
-    return BKE_light_linking_collection_get(&emitter, link_type_);
+    return BKE_light_linking_collection_get(emitter, link_type_);
   }
 
   LightLinkingType link_type_ = LIGHT_LINKING_RECEIVER;
@@ -177,7 +177,7 @@ class LinkingData {
    * The light_set_mask consists of a single bit set corresponding to the light set index. */
   void update_emitters_membership(EmitterDataMap &emitter_data_map,
                                   const LightSet &light_set,
-                                  uint64_t light_set_mask);
+                                  uint64_t light_set_mask) const;
 
   /* Clear data which is only needed during the build. */
   void clear_after_build();

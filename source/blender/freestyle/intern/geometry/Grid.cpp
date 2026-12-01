@@ -72,7 +72,7 @@ void firstIntersectionGridVisitor::examineOccluder(Polygon3r *occ)
   }
 }  // namespace Freestyle
 
-bool firstIntersectionGridVisitor::stop()
+bool firstIntersectionGridVisitor::stop() const
 {
   if (occluder_) {
     return true;
@@ -142,19 +142,19 @@ void Grid::configure(const Vec3r &orig, const Vec3r &size, uint nb)
   }
 }
 
-void Grid::insertOccluder(Polygon3r *occluder)
+void Grid::insertOccluder(Polygon3r &occluder)
 {
-  const vector<Vec3r> vertices = occluder->getVertices();
+  const vector<Vec3r> vertices = occluder.getVertices();
   if (vertices.empty()) {
     return;
   }
 
   // add this occluder to the grid's occluders list
-  addOccluder(occluder);
+  addOccluder(&occluder);
 
   // find the bbox associated to this polygon
   Vec3r min, max;
-  occluder->getBBox(min, max);
+  occluder.getBBox(min, max);
 
   // Retrieve the cell x, y, z coordinates associated with these min and max
   Vec3u imax, imin;
@@ -199,7 +199,7 @@ void Grid::insertOccluder(Polygon3r *occluder)
               cell = new Cell(boxmin);
               fillCell(coord, *cell);
             }
-            cell->addOccluder(occluder);
+            cell->addOccluder(&occluder);
           }
         }
       }
@@ -219,14 +219,14 @@ void Grid::insertOccluder(Polygon3r *occluder)
             cell = new Cell(orig);
             fillCell(coord, *cell);
           }
-          cell->addOccluder(occluder);
+          cell->addOccluder(&occluder);
         }
       }
     }
   }
 }
 
-bool Grid::nextRayCell(Vec3u &current_cell, Vec3u &next_cell)
+bool Grid::nextRayCell(const Vec3u &current_cell, Vec3u &next_cell)
 {
   next_cell = current_cell;
   real t_min, t;

@@ -81,7 +81,7 @@ static bool is_builtin_gsplat_attribute(StringRefNull name)
 PointCloud *convert_gsplat_ply_to_point_cloud(const PlyData &data, const PLYImportParams &params)
 {
   if (!validate::size_fits_in_int(data.vertices.size())) {
-    return BKE_pointcloud_new_nomain(PointCloudType::GSplat, 0);
+    return &BKE_pointcloud_new_nomain(PointCloudType::GSplat, 0);
   }
 
   /* Radiance base attributes in the PLY (r, g, b stored as a DC component of SH), and opacity.
@@ -119,17 +119,17 @@ PointCloud *convert_gsplat_ply_to_point_cloud(const PlyData &data, const PLYImpo
   }
   Span<float> ply_rot[4] = {*ply_rot_0_attr, *ply_rot_1_attr, *ply_rot_2_attr, *ply_rot_3_attr};
 
-  PointCloud *point_cloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat,
+  PointCloud &point_cloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat,
                                                       data.vertices.size());
   /* Free the new point cloud if an exception like std::bad_alloc is thrown. */
   bool success = false;
   BLI_SCOPED_DEFER([&]() {
     if (!success) {
-      BKE_id_free(nullptr, point_cloud);
+      BKE_id_free(nullptr, &point_cloud);
     }
   });
 
-  point_cloud->positions_for_write().copy_from(data.vertices);
+  point_cloud.positions_for_write().copy_from(data.vertices);
 
   /* f_rest_<i>
    *
@@ -174,7 +174,7 @@ PointCloud *convert_gsplat_ply_to_point_cloud(const PlyData &data, const PLYImpo
 
   const int num_sh_dimensions = gsplat::dimension_for_degree(sh_degree);
 
-  gsplat::GsplatMutableAttributeAccessor accessor(*point_cloud, sh_degree);
+  gsplat::GsplatMutableAttributeAccessor accessor(point_cloud, sh_degree);
   MutableSpan<float4> radiance_base = accessor.radiance_base_for_write();
   MutableSpan<float3> scale = accessor.scales_for_write();
   MutableSpan<math::Quaternion> rotation = accessor.rotations_for_write();
@@ -205,7 +205,7 @@ PointCloud *convert_gsplat_ply_to_point_cloud(const PlyData &data, const PLYImpo
   accessor.finish();
 
   if (params.import_attributes) {
-    bke::MutableAttributeAccessor attributes = point_cloud->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = point_cloud.attributes_for_write();
     for (const PlyCustomAttribute &attr : data.vertex_custom_attr) {
       if (is_builtin_gsplat_attribute(attr.name)) {
         continue;
@@ -215,7 +215,7 @@ PointCloud *convert_gsplat_ply_to_point_cloud(const PlyData &data, const PLYImpo
   }
 
   success = true;
-  return point_cloud;
+  return &point_cloud;
 }
 
 }  // namespace blender::io::ply

@@ -32,24 +32,24 @@ namespace blender::ed::transform {
 /** \name Transform (Animation Time Scale)
  * \{ */
 
-static void timescale_snap_apply_fn(TransInfo *t, float vec[3])
+static void timescale_snap_apply_fn(TransInfo &t, float vec[3])
 {
   float point[3];
   getSnapPoint(t, point);
-  const float fac = (point[0] - t->center_global[0]) /
-                    (t->tsnap.snap_source[0] - t->center_global[0]);
+  const float fac = (point[0] - t.center_global[0]) /
+                    (t.tsnap.snap_source[0] - t.center_global[0]);
   vec[0] = fac;
 }
 
-static void headerTimeScale(TransInfo *t, char str[UI_MAX_DRAW_STR])
+static void headerTimeScale(const TransInfo &t, char str[UI_MAX_DRAW_STR])
 {
   char tvec[NUM_STR_REP_LEN * 3];
 
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, t->scene->unit);
+  if (hasNumInput(t.num)) {
+    outputNumInput((t.num), tvec, t.scene->unit);
   }
   else {
-    BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.4f", t->values_final[0]);
+    BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.4f", t.values_final[0]);
   }
 
   BLI_snprintf_utf8(str, UI_MAX_DRAW_STR, IFACE_("ScaleX: %s"), &tvec[0]);
@@ -57,7 +57,7 @@ static void headerTimeScale(TransInfo *t, char str[UI_MAX_DRAW_STR])
 
 static void applyTimeScaleValue(TransInfo *t, float value)
 {
-  Scene *scene = t->scene;
+  const Scene *scene = t->scene;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     TransData *td = tc->data;
@@ -89,25 +89,25 @@ static void applyTimeScale(TransInfo *t)
 
   /* Handle numeric-input stuff. */
   t->vec[0] = t->values[0];
-  applyNumInput(&t->num, &t->vec[0]);
+  applyNumInput(t->num, &t->vec[0]);
 
-  transform_snap_mixed_apply(t, &t->vec[0]);
+  transform_snap_mixed_apply(*t, &t->vec[0]);
 
   t->values_final[0] = t->vec[0];
-  headerTimeScale(t, str);
+  headerTimeScale(*t, str);
 
   applyTimeScaleValue(t, t->values_final[0]);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
 
-static void timescale_transform_matrix_fn(TransInfo *t, float mat_xform[4][4])
+static void timescale_transform_matrix_fn(TransInfo &t, float mat_xform[4][4])
 {
   const float i_loc = mat_xform[3][0];
-  const float startx = t->center_global[0];
-  const float fac = t->values_final[0];
+  const float startx = t.center_global[0];
+  const float fac = t.values_final[0];
   const float loc = ((i_loc - startx) * fac) + startx;
   mat_xform[3][0] = loc;
 }
@@ -128,14 +128,14 @@ static void initTimeScale(TransInfo *t, wmOperator * /*op*/)
    * what is used in time scale. */
   if ((t->flag & T_OVERRIDE_CENTER) == 0) {
     t->center_global[0] = t->scene->r.cfra;
-    projectFloatView(t, t->center_global, center);
+    projectFloatView(*t, t->center_global, center);
     center[1] = t->mouse.imval[1];
   }
 
   /* Force a reinitialize with the center2d used here. */
-  initMouseInput(t, &t->mouse, center, t->mouse.imval, false);
+  initMouseInput(*t, t->mouse, center, t->mouse.imval, false);
 
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING_FLIP);
+  initMouseInputMode(*t, t->mouse, INPUT_SPRING_FLIP);
 
   t->num.val_flag[0] |= NUM_NULL_ONE;
 

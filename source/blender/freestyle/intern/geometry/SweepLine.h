@@ -69,7 +69,7 @@ template<class T, class Point> class Segment {
  public:
   Segment() {}
 
-  Segment(T &s, const Point &iA, const Point &iB)
+  Segment(const T &s, const Point &iA, const Point &iB)
   {
     _edge = s;
     if (iA < iB) {
@@ -145,7 +145,7 @@ template<class T, class Point> class Segment {
     return _Intersections;
   }
 
-  inline bool order()
+  inline bool order() const
   {
     return _order;
   }
@@ -178,7 +178,7 @@ template<class T1, class T2> struct binary_rule {
   template<class T3, class T4> binary_rule(const binary_rule<T3, T4> & /*brother*/) {}
   virtual ~binary_rule() {}
 
-  virtual bool operator()(T1 &, T2 &)
+  virtual bool operator()(T1 &, T2 &) const
   {
     return true;
   }

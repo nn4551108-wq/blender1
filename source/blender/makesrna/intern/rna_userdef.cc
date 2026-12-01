@@ -312,10 +312,10 @@ namespace blender {
 
 static void rna_userdef_version_get(PointerRNA *ptr, int *value)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  value[0] = userdef->versionfile / 100;
-  value[1] = userdef->versionfile % 100;
-  value[2] = userdef->subversionfile;
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  value[0] = userdef.versionfile / 100;
+  value[1] = userdef.versionfile % 100;
+  value[2] = userdef.subversionfile;
 }
 
 /** Mark the preferences as being changed so they are saved on exit. */
@@ -356,7 +356,7 @@ static void rna_userdef_update_compact_tabs(Main *bmain, Scene *scene, PointerRN
   if (!wm) {
     return;
   }
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm->windows) {
     /* Notify regions so they can update its category tab width when showing only tabs. */
     WM_event_add_notifier_ex(wm, &win, NC_SCREEN | NA_EDITED, nullptr);
   }
@@ -365,14 +365,14 @@ static void rna_userdef_update_compact_tabs(Main *bmain, Scene *scene, PointerRN
 static void rna_userdef_theme_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   /* Recreate gizmos when changing themes. */
-  WM_reinit_gizmomap_all(bmain);
+  WM_reinit_gizmomap_all(*bmain);
 
   rna_userdef_update(bmain, scene, ptr);
 }
 
 static void rna_userdef_gizmo_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  WM_reinit_gizmomap_all(bmain);
+  WM_reinit_gizmomap_all(*bmain);
 
   rna_userdef_update(bmain, scene, ptr);
 }
@@ -413,7 +413,7 @@ static void rna_userdef_screen_update_header_default(Main *bmain, Scene *scene, 
     for (bScreen *screen = bmain->screens.first(); screen;
          screen = static_cast<bScreen *>(screen->id.next))
     {
-      BKE_screen_header_alignment_reset(screen);
+      BKE_screen_header_alignment_reset(*screen);
     }
     rna_userdef_screen_update(bmain, scene, ptr);
   }
@@ -456,9 +456,9 @@ static void rna_userdef_asset_library_name_set(PointerRNA *ptr, const char *valu
 
 static StructRNA *rna_UserAssetLibrary_refine(PointerRNA *ptr)
 {
-  const bUserAssetLibrary *library = static_cast<bUserAssetLibrary *>(ptr->data);
-  return (library->flag & ASSET_LIBRARY_PROJECT_DEFINED) ? RNA_ProjectAssetLibrary :
-                                                           RNA_PreferencesAssetLibrary;
+  const bUserAssetLibrary &library = *static_cast<bUserAssetLibrary *>(ptr->data);
+  return (library.flag & ASSET_LIBRARY_PROJECT_DEFINED) ? RNA_ProjectAssetLibrary :
+                                                          RNA_PreferencesAssetLibrary;
 }
 
 static void rna_userdef_asset_library_path_set(PointerRNA *ptr, const char *value)
@@ -469,8 +469,8 @@ static void rna_userdef_asset_library_path_set(PointerRNA *ptr, const char *valu
 
 int rna_userdef_asset_library_path_editable(const PointerRNA *ptr, const char **r_info)
 {
-  bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
-  if ((library->flag & ASSET_LIBRARY_USE_REMOTE_URL) != 0) {
+  const bUserAssetLibrary &library = *(bUserAssetLibrary *)ptr->data;
+  if ((library.flag & ASSET_LIBRARY_USE_REMOTE_URL) != 0) {
     *r_info = N_("The download cache directory of remote asset libraries cannot be changed");
     return PropertyFlag(0);
   }
@@ -491,13 +491,13 @@ static void rna_userdef_asset_libraries_update(Main *bmain, Scene *scene, Pointe
 
 static void rna_userdef_asset_libraries_refresh(bContext *C, PointerRNA *ptr)
 {
-  ed::asset::list::clear_all_library(C);
+  ed::asset::list::clear_all_library(*C);
 
   /* Trigger refresh for the Asset Browser. */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
 
   if (RNA_struct_is_a(ptr->type, RNA_ProjectAssetLibrary)) {
-    Main *bmain = CTX_data_main(C);
+    const Main *bmain = CTX_data_main(C);
     bke::BlenderProject *project = BKE_blender_project_get(bmain);
     bke::with_blender_project_write_lock([&] { project->is_dirty = true; });
     WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -508,25 +508,25 @@ static void rna_userdef_asset_libraries_refresh(bContext *C, PointerRNA *ptr)
 
 static void rna_userdef_asset_library_remote_url_set(PointerRNA *ptr, const char *value)
 {
-  bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
+  bUserAssetLibrary &library = *(bUserAssetLibrary *)ptr->data;
   BKE_preferences_remote_asset_library_url_set(library, value);
 }
 
 static void rna_userdef_asset_library_remote_url_update(bContext *C, PointerRNA *ptr)
 {
-  bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
-  AssetLibraryReference library_ref = blender::ed::asset::user_library_to_library_ref(*library);
+  const bUserAssetLibrary &library = *(bUserAssetLibrary *)ptr->data;
+  AssetLibraryReference library_ref = blender::ed::asset::user_library_to_library_ref(library);
   /* Make sure all visible instances of this asset library will be refreshed. */
   blender::ed::asset::list::clear(&library_ref, C);
-  blender::asset_system::remote_library_request_download(*library);
+  blender::asset_system::remote_library_request_download(library);
   rna_userdef_asset_libraries_refresh(C, ptr);
 }
 
 static void rna_userdef_asset_library_uuid_get(PointerRNA *ptr, char *value)
 {
-  const bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
-  if (!library->invalid_uuid) {
-    BLI_uuid_format(value, library->uuid);
+  const bUserAssetLibrary &library = *(bUserAssetLibrary *)ptr->data;
+  if (!library.invalid_uuid) {
+    BLI_uuid_format(value, library.uuid);
   }
   else {
     value[0] = '\0';
@@ -535,9 +535,9 @@ static void rna_userdef_asset_library_uuid_get(PointerRNA *ptr, char *value)
 
 static int rna_userdef_asset_library_uuid_length(PointerRNA *ptr)
 {
-  const bUserAssetLibrary *library = (bUserAssetLibrary *)ptr->data;
+  const bUserAssetLibrary &library = *(bUserAssetLibrary *)ptr->data;
   /* UUID_STRING_SIZE - 1 as we exclude the null terminator. */
-  return (!library->invalid_uuid) ? UUID_STRING_SIZE - 1 : 0;
+  return (!library.invalid_uuid) ? UUID_STRING_SIZE - 1 : 0;
 }
 
 static void rna_userdef_asset_libraries_use_online_essentials_update(bContext *C, PointerRNA *ptr)
@@ -549,9 +549,9 @@ static void rna_userdef_asset_libraries_use_online_essentials_update(bContext *C
 
 static void rna_userdef_asset_library_auth_token_get(PointerRNA *ptr, char *value)
 {
-  bUserAssetLibrary *library = static_cast<bUserAssetLibrary *>(ptr->data);
-  if (library->auth_token) {
-    strcpy(value, library->auth_token);
+  const bUserAssetLibrary &library = *static_cast<bUserAssetLibrary *>(ptr->data);
+  if (library.auth_token) {
+    strcpy(value, library.auth_token);
   }
   else {
     value[0] = '\0';
@@ -560,22 +560,22 @@ static void rna_userdef_asset_library_auth_token_get(PointerRNA *ptr, char *valu
 
 static int rna_userdef_asset_library_auth_token_length(PointerRNA *ptr)
 {
-  bUserAssetLibrary *library = static_cast<bUserAssetLibrary *>(ptr->data);
-  return (library->auth_token) ? strlen(library->auth_token) : 0;
+  const bUserAssetLibrary &library = *static_cast<bUserAssetLibrary *>(ptr->data);
+  return (library.auth_token) ? strlen(library.auth_token) : 0;
 }
 
 static void rna_userdef_asset_library_auth_token_set(PointerRNA *ptr, const char *value)
 {
-  bUserAssetLibrary *library = static_cast<bUserAssetLibrary *>(ptr->data);
+  bUserAssetLibrary &library = *static_cast<bUserAssetLibrary *>(ptr->data);
 
-  if (library->auth_token) {
+  if (library.auth_token) {
     /* Replace the existing token with random characters to avoid leaving it in memory. */
-    RNG *rng = BLI_rng_new_srandom(uint(intptr_t(library->auth_token)));
-    BLI_rng_get_char_n(rng, library->auth_token, strlen(library->auth_token));
+    RNG *rng = &BLI_rng_new_srandom(uint(intptr_t(library.auth_token)));
+    BLI_rng_get_char_n(rng, library.auth_token, strlen(library.auth_token));
     BLI_rng_free(rng);
     /* Now we can more comfortably delete the token. */
-    MEM_delete(library->auth_token);
-    library->auth_token = nullptr;
+    MEM_delete(library.auth_token);
+    library.auth_token = nullptr;
   }
 
   if (value[0]) {
@@ -585,10 +585,10 @@ static void rna_userdef_asset_library_auth_token_set(PointerRNA *ptr, const char
 
 static void rna_userdef_asset_library_use_auth_token_update(bContext * /*C*/, PointerRNA *ptr)
 {
-  bUserAssetLibrary *library = static_cast<bUserAssetLibrary *>(ptr->data);
-  const bool use_auth_token = (library->flag & ASSET_LIBRARY_USE_AUTH_TOKEN) != 0;
+  const bUserAssetLibrary &library = *static_cast<bUserAssetLibrary *>(ptr->data);
+  const bool use_auth_token = (library.flag & ASSET_LIBRARY_USE_AUTH_TOKEN) != 0;
 
-  if (!use_auth_token && library->auth_token) {
+  if (!use_auth_token && library.auth_token) {
     /* Make sure the token is wiped if we are not using it. */
     rna_userdef_asset_library_auth_token_set(ptr, "");
   }
@@ -608,23 +608,23 @@ static void rna_userdef_extension_sync_update(Main *bmain, Scene * /*scene*/, Po
 
 static void rna_userdef_extension_repo_name_set(PointerRNA *ptr, const char *value)
 {
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
-  BKE_preferences_extension_repo_name_set(&U, repo, value);
+  bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
+  BKE_preferences_extension_repo_name_set(U, repo, value);
 }
 
 static void rna_userdef_extension_repo_module_set(PointerRNA *ptr, const char *value)
 {
   Main *bmain = G.main;
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
-  BKE_preferences_extension_repo_module_set(&U, repo, value);
+  BKE_preferences_extension_repo_module_set(U, repo, value);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
 }
 
 static void rna_userdef_extension_repo_custom_directory_set(PointerRNA *ptr, const char *value)
 {
   Main *bmain = G.main;
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
   BKE_preferences_extension_repo_custom_dirpath_set(repo, value);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
@@ -632,22 +632,22 @@ static void rna_userdef_extension_repo_custom_directory_set(PointerRNA *ptr, con
 
 static void rna_userdef_extension_repo_directory_get(PointerRNA *ptr, char *value)
 {
-  const bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  const bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
   BKE_preferences_extension_repo_dirpath_get(repo, MutableCStr(value, FILE_MAX));
 }
 
 static int rna_userdef_extension_repo_directory_length(PointerRNA *ptr)
 {
-  const bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  const bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
   char dirpath[FILE_MAX];
   return BKE_preferences_extension_repo_dirpath_get(repo, dirpath);
 }
 
 static void rna_userdef_extension_repo_access_token_get(PointerRNA *ptr, char *value)
 {
-  const bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
-  if (repo->access_token) {
-    strcpy(value, repo->access_token);
+  const bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
+  if (repo.access_token) {
+    strcpy(value, repo.access_token);
   }
   else {
     value[0] = '\0';
@@ -656,25 +656,25 @@ static void rna_userdef_extension_repo_access_token_get(PointerRNA *ptr, char *v
 
 static int rna_userdef_extension_repo_access_token_length(PointerRNA *ptr)
 {
-  const bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
-  return (repo->access_token) ? strlen(repo->access_token) : 0;
+  const bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
+  return (repo.access_token) ? strlen(repo.access_token) : 0;
 }
 
 static void rna_userdef_extension_repo_access_token_set(PointerRNA *ptr, const char *value)
 {
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
-  if (repo->access_token) {
-    MEM_delete(repo->access_token);
+  bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
+  if (repo.access_token) {
+    MEM_delete(repo.access_token);
   }
-  repo->access_token = value[0] ? BLI_strdup(value) : nullptr;
+  repo.access_token = value[0] ? BLI_strdup(value) : nullptr;
 }
 
-static void rna_userdef_extension_repo_generic_flag_set_impl(PointerRNA *ptr,
+static void rna_userdef_extension_repo_generic_flag_set_impl(PointerRNA &ptr,
                                                              const bool value,
                                                              const eUserExtensionRepo_Flag flag)
 {
   Main *bmain = G.main;
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr.data);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
   SET_FLAG_FROM_TEST(repo->flag, value, flag);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
@@ -682,27 +682,28 @@ static void rna_userdef_extension_repo_generic_flag_set_impl(PointerRNA *ptr,
 
 static void rna_userdef_extension_repo_enabled_set(PointerRNA *ptr, bool value)
 {
-  rna_userdef_extension_repo_generic_flag_set_impl(ptr, !value, USER_EXTENSION_REPO_FLAG_DISABLED);
+  rna_userdef_extension_repo_generic_flag_set_impl(
+      *ptr, !value, USER_EXTENSION_REPO_FLAG_DISABLED);
 }
 
 static void rna_userdef_extension_repo_use_custom_directory_set(PointerRNA *ptr, bool value)
 {
   rna_userdef_extension_repo_generic_flag_set_impl(
-      ptr, value, USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY);
+      *ptr, value, USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY);
 }
 
 static void rna_userdef_extension_repo_use_remote_url_set(PointerRNA *ptr, bool value)
 {
   rna_userdef_extension_repo_generic_flag_set_impl(
-      ptr, value, USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL);
+      *ptr, value, USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL);
 }
 
 static void rna_userdef_extension_repo_source_set(PointerRNA *ptr, int value)
 {
   Main *bmain = G.main;
-  bUserExtensionRepo *repo = static_cast<bUserExtensionRepo *>(ptr->data);
+  bUserExtensionRepo &repo = *static_cast<bUserExtensionRepo *>(ptr->data);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
-  repo->source = eUserExtensionRepo_Source(value);
+  repo.source = eUserExtensionRepo_Source(value);
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
 }
 
@@ -710,7 +711,7 @@ static void rna_userdef_script_autoexec_update(Main * /*bmain*/,
                                                Scene * /*scene*/,
                                                PointerRNA *ptr)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
+  const UserDef *userdef = static_cast<UserDef *>(ptr->data);
   /* The command line takes precedence over the preference. */
   if (!G.autoexec_override.has_value()) {
     if (userdef->flag & USER_SCRIPT_AUTOEXEC_DISABLE) {
@@ -773,7 +774,7 @@ static int rna_userdef_use_online_access_editable(const PointerRNA * /*ptr*/, co
 
 static void rna_userdef_script_directory_name_set(PointerRNA *ptr, const char *value)
 {
-  bUserScriptDirectory *script_dir = static_cast<bUserScriptDirectory *>(ptr->data);
+  bUserScriptDirectory &script_dir = *static_cast<bUserScriptDirectory *>(ptr->data);
   bool value_invalid = false;
 
   if (!value[0]) {
@@ -787,13 +788,13 @@ static void rna_userdef_script_directory_name_set(PointerRNA *ptr, const char *v
     value = DATA_("Untitled");
   }
 
-  STRNCPY_UTF8(script_dir->name, value);
+  STRNCPY_UTF8(script_dir.name, value);
   BLI_uniquename(&U.script_directories,
-                 script_dir,
+                 &script_dir,
                  value,
                  '.',
                  offsetof(bUserScriptDirectory, name),
-                 sizeof(script_dir->name));
+                 sizeof(script_dir.name));
 }
 
 static bUserScriptDirectory *rna_userdef_script_directory_new()
@@ -834,15 +835,15 @@ static bUserAssetLibrary *rna_userdef_asset_library_new(const bContext *C,
   if (is_extension) {
     /* NOTE: don't use #ED_userpref_asset_library_new which activates the library in the UI
      * and requests a download, the extension system manages these libraries. */
-    new_library = BKE_preferences_remote_asset_library_add(
+    new_library = &BKE_preferences_remote_asset_library_add(
         &U, name ? name : "", remote_url, nullptr);
     STRNCPY(new_library->extension_id, extension_id);
     WM_main_add_notifier(NC_WINDOW | ND_SPACE_ASSET_PARAMS, nullptr);
-    ed::asset::list::clear_all_library(C);
+    ed::asset::list::clear_all_library(*C);
   }
   else {
-    new_library = ED_userpref_asset_library_new(
-        C,
+    new_library = &ED_userpref_asset_library_new(
+        *C,
         name ? name : "",
         is_remote ? remote_url : (directory ? directory : ""),
         is_remote ? bUserAssetLibraryAddType::Remote : bUserAssetLibraryAddType::Local,
@@ -884,7 +885,7 @@ static void rna_userdef_asset_library_remove(bContext *C, ReportList *reports, P
     return;
   }
 
-  ED_userpref_asset_library_remove(C, library);
+  ED_userpref_asset_library_remove(*C, *library);
 
   ptr->invalidate();
   USERDEF_TAG_DIRTY;
@@ -899,25 +900,25 @@ static bUserExtensionRepo *rna_userdef_extension_repo_new(const char *name,
   Main *bmain = G.main;
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
 
-  bUserExtensionRepo *repo = BKE_preferences_extension_repo_add(
-      &U, name ? name : "", module ? module : "", custom_directory ? custom_directory : "");
+  bUserExtensionRepo &repo = BKE_preferences_extension_repo_add(
+      U, name ? name : "", module ? module : "", custom_directory ? custom_directory : "");
 
   if (remote_url) {
-    STRNCPY(repo->remote_url, remote_url);
+    STRNCPY(repo.remote_url, remote_url);
   }
 
-  if (repo->remote_url[0]) {
-    repo->flag |= USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL;
+  if (repo.remote_url[0]) {
+    repo.flag |= USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL;
   }
-  if (repo->custom_dirpath[0]) {
-    repo->flag |= USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY;
+  if (repo.custom_dirpath[0]) {
+    repo.flag |= USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY;
   }
 
-  repo->source = eUserExtensionRepo_Source(source);
+  repo.source = eUserExtensionRepo_Source(source);
 
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
   USERDEF_TAG_DIRTY;
-  return repo;
+  return &repo;
 }
 
 static void rna_userdef_extension_repo_remove(ReportList *reports, PointerRNA *ptr)
@@ -930,7 +931,7 @@ static void rna_userdef_extension_repo_remove(ReportList *reports, PointerRNA *p
     BKE_report(reports, RPT_ERROR, "Extension repository not found");
     return;
   }
-  BKE_preferences_extension_repo_remove(&U, repo);
+  BKE_preferences_extension_repo_remove(U, *repo);
   ptr->invalidate();
 
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
@@ -939,8 +940,8 @@ static void rna_userdef_extension_repo_remove(ReportList *reports, PointerRNA *p
 
 static void rna_userdef_load_ui_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  if (userdef->flag & USER_FILENOUI) {
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  if (userdef.flag & USER_FILENOUI) {
     G.fileflags |= G_FILE_NO_UI;
   }
   else {
@@ -973,18 +974,18 @@ static void rna_userdef_gl_texture_limit_update(Main *bmain, Scene *scene, Point
 
 static void rna_userdef_undo_steps_set(PointerRNA *ptr, int value)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
+  UserDef &userdef = *static_cast<UserDef *>(ptr->data);
 
   /* Do not allow 1 undo steps, useless and breaks undo/redo process (see #42531). */
-  userdef->undosteps = (value == 1) ? 2 : value;
+  userdef.undosteps = (value == 1) ? 2 : value;
 }
 
 static int rna_userdef_autokeymode_get(PointerRNA *ptr)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  short retval = userdef->autokey_mode;
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  short retval = userdef.autokey_mode;
 
-  if (!(userdef->autokey_mode & AUTOKEY_ON)) {
+  if (!(userdef.autokey_mode & AUTOKEY_ON)) {
     retval |= AUTOKEY_ON;
   }
 
@@ -1021,8 +1022,8 @@ static void rna_userdef_input_devices(Main * /*bmain*/, Scene * /*scene*/, Point
 #  ifdef WITH_INPUT_NDOF
 static void rna_userdef_ndof_deadzone_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  WM_ndof_deadzone_set(userdef->ndof_deadzone);
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  WM_ndof_deadzone_set(userdef.ndof_deadzone);
   USERDEF_TAG_DIRTY;
 }
 #  endif
@@ -1032,17 +1033,17 @@ static void rna_userdef_keyconfig_reload_update(bContext *C,
                                                 Scene * /*scene*/,
                                                 PointerRNA * /*ptr*/)
 {
-  WM_keyconfig_reload(C);
+  WM_keyconfig_reload(*C);
   USERDEF_TAG_DIRTY;
 }
 
 static void rna_userdef_timecode_style_set(PointerRNA *ptr, int value)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  int required_size = userdef->v2d_min_gridsize;
+  UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  int required_size = userdef.v2d_min_gridsize;
 
   /* Set the time-code style. */
-  userdef->timecode_style = eTimecodeStyles(value);
+  userdef.timecode_style = eTimecodeStyles(value);
 
   /* Adjust the v2d grid-size if needed so that time-codes don't overlap
    * NOTE: most of these have been hand-picked to avoid overlaps while still keeping
@@ -1073,8 +1074,8 @@ static void rna_userdef_timecode_style_set(PointerRNA *ptr, int value)
 static int rna_UserDef_mouse_emulate_3_button_modifier_get(PointerRNA *ptr)
 {
 #  if !defined(WIN32)
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  return userdef->mouse_emulate_3_button_modifier;
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  return userdef.mouse_emulate_3_button_modifier;
 #  else
   UNUSED_VARS(ptr);
   return USER_EMU_MMB_MOD_ALT;
@@ -1086,8 +1087,8 @@ static const EnumPropertyItem *rna_UseDef_active_section_itemf(bContext * /*C*/,
                                                                PropertyRNA * /*prop*/,
                                                                bool *r_free)
 {
-  UserDef *userdef = static_cast<UserDef *>(ptr->data);
-  return BKE_preferences_active_section_itemf(userdef, r_free);
+  const UserDef &userdef = *static_cast<UserDef *>(ptr->data);
+  return BKE_preferences_active_section_itemf(userdef, *r_free);
 }
 
 static PointerRNA rna_UserDef_view_get(PointerRNA *ptr)
@@ -1141,7 +1142,7 @@ static void rna_UserDef_subdivision_update(Main *bmain, Scene *scene, PointerRNA
   Object *ob;
 
   for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
-    if (BKE_object_get_last_subsurf_modifier(ob) != nullptr) {
+    if (BKE_object_get_last_subsurf_modifier(*ob) != nullptr) {
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
     }
   }
@@ -1151,7 +1152,7 @@ static void rna_UserDef_subdivision_update(Main *bmain, Scene *scene, PointerRNA
 
 static void rna_UserDef_audio_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  ED_reset_audio_device(C);
+  ED_reset_audio_device(*C);
   USERDEF_TAG_DIRTY;
 }
 
@@ -1184,8 +1185,8 @@ static void rna_UserDef_viewport_lights_update(Main *bmain, Scene *scene, Pointe
   if (U.light_param[0].flag == 0 && U.light_param[1].flag == 0 && U.light_param[2].flag == 0 &&
       U.light_param[3].flag == 0)
   {
-    SolidLight *light = static_cast<SolidLight *>(ptr->data);
-    light->flag |= 1;
+    SolidLight &light = *static_cast<SolidLight *>(ptr->data);
+    light.flag |= 1;
   }
 
   WM_main_add_notifier(NC_SPACE | ND_SPACE_VIEW3D | NS_VIEW3D_GPU, nullptr);
@@ -1205,7 +1206,7 @@ static void rna_userdef_autosave_update(Main *bmain, Scene *scene, PointerRNA *p
   wmWindowManager *wm = bmain->wm.first();
 
   if (wm) {
-    WM_file_autosave_init(wm);
+    WM_file_autosave_init(*wm);
   }
   rna_userdef_update(bmain, scene, ptr);
 }
@@ -1220,7 +1221,7 @@ static void rna_userdef_autosave_update(Main *bmain, Scene *scene, PointerRNA *p
 static bAddon *rna_userdef_addon_new()
 {
   ListBaseT<bAddon> *addons_list = &U.addons;
-  bAddon *addon = BKE_addon_new();
+  bAddon *addon = &BKE_addon_new();
   BLI_addtail(addons_list, addon);
   USERDEF_TAG_DIRTY;
   return addon;
@@ -1235,7 +1236,7 @@ static void rna_userdef_addon_remove(ReportList *reports, PointerRNA *addon_ptr)
     return;
   }
   BLI_remlink(addons_list, addon);
-  BKE_addon_free(addon);
+  BKE_addon_free(*addon);
   addon_ptr->invalidate();
   USERDEF_TAG_DIRTY;
 }
@@ -1306,20 +1307,20 @@ static const EnumPropertyItem *rna_userdef_audio_device_itemf(bContext * /*C*/,
 
   for (i = 0; names[i]; i++) {
     EnumPropertyItem new_item = {i, names[i], 0, names[i], names[i]};
-    RNA_enum_item_add(&item, &totitem, &new_item);
+    RNA_enum_item_add(&item, totitem, new_item);
   }
 
 #  if !defined(NDEBUG) || !defined(WITH_AUDASPACE)
   if (i == 0) {
     EnumPropertyItem new_item = {i, "SOUND_NONE", 0, "No Sound", ""};
-    RNA_enum_item_add(&item, &totitem, &new_item);
+    RNA_enum_item_add(&item, totitem, new_item);
   }
 #  endif
 
   /* may be unused */
   UNUSED_VARS(index, audio_device_items);
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -1348,21 +1349,21 @@ static int rna_lang_enum_properties_get_no_international(PointerRNA * /*ptr*/)
 
 static void rna_Theme_name_set(PointerRNA *ptr, const char *value)
 {
-  bTheme *btheme = static_cast<bTheme *>(ptr->data);
-  STRNCPY_UTF8(btheme->name, value);
-  BLI_uniquename(&U.themes, btheme, "Theme", '.', offsetof(bTheme, name), sizeof(btheme->name));
+  bTheme &btheme = *static_cast<bTheme *>(ptr->data);
+  STRNCPY_UTF8(btheme.name, value);
+  BLI_uniquename(&U.themes, &btheme, "Theme", '.', offsetof(bTheme, name), sizeof(btheme.name));
 }
 
 static void rna_Addon_module_set(PointerRNA *ptr, const char *value)
 {
-  bAddon *addon = static_cast<bAddon *>(ptr->data);
+  bAddon &addon = *static_cast<bAddon *>(ptr->data);
 
   /* The module may be empty (for newly created data), skip the preferences search.
    * Note that changing existing add-ons module isn't a common operation.
    * Support this to allow for an extension repositories module to change at run-time. */
-  bAddonPrefType *apt = addon->module[0] ? BKE_addon_pref_type_find(addon->module, true) : nullptr;
+  bAddonPrefType *apt = addon.module[0] ? BKE_addon_pref_type_find(addon.module, true) : nullptr;
 
-  size_t module_len = STRNCPY_UTF8_RLEN(addon->module, value);
+  size_t module_len = STRNCPY_UTF8_RLEN(addon.module, value);
 
   /* Reserve half of `bAddon::module` for a package component.
    * Ensure the trailing component is less than half `sizeof(bAddon::module)`.
@@ -1373,11 +1374,11 @@ static void rna_Addon_module_set(PointerRNA *ptr, const char *value)
    * so it's more of a paper cut for developers. */
   const size_t submodule_len_limit = sizeof(bAddon::module) / 2;
   if (module_len >= submodule_len_limit) [[unlikely]] {
-    char *submodule_end = addon->module + module_len;
-    char *submodule_beg = addon->module;
+    const char *submodule_end = addon.module + module_len;
+    char *submodule_beg = addon.module;
     for (size_t i = module_len - 1; i > 0; i--) {
-      if (addon->module[i] == '.') {
-        submodule_beg = addon->module + i;
+      if (addon.module[i] == '.') {
+        submodule_beg = addon.module + i;
         break;
       }
     }
@@ -1389,7 +1390,7 @@ static void rna_Addon_module_set(PointerRNA *ptr, const char *value)
 
   if (apt) {
     /* Keep the associated preferences. */
-    STRNCPY(apt->idname, addon->module);
+    STRNCPY(apt->idname, addon.module);
   }
 }
 
@@ -1400,14 +1401,14 @@ static IDProperty **rna_AddonPref_idprops(PointerRNA *ptr)
 
 static PointerRNA rna_Addon_preferences_get(PointerRNA *ptr)
 {
-  bAddon *addon = static_cast<bAddon *>(ptr->data);
-  bAddonPrefType *apt = BKE_addon_pref_type_find(addon->module, true);
+  bAddon &addon = *static_cast<bAddon *>(ptr->data);
+  bAddonPrefType *apt = BKE_addon_pref_type_find(addon.module, true);
   if (apt) {
-    if (addon->prop == nullptr) {
+    if (addon.prop == nullptr) {
       /* name is unimportant. */
-      addon->prop = bke::idprop::create_group(addon->module, IDP_FLAG_STATIC_TYPE).release();
+      addon.prop = bke::idprop::create_group(addon.module, IDP_FLAG_STATIC_TYPE).release();
     }
-    return RNA_pointer_create_with_parent(*ptr, apt->rna_ext.srna, addon->prop);
+    return RNA_pointer_create_with_parent(*ptr, apt->rna_ext.srna, addon.prop);
   }
   else {
     return {};
@@ -1416,16 +1417,16 @@ static PointerRNA rna_Addon_preferences_get(PointerRNA *ptr)
 
 static bool rna_AddonPref_unregister(Main *bmain, StructRNA *type)
 {
-  bAddonPrefType *apt = static_cast<bAddonPrefType *>(RNA_struct_blender_type_get(type));
+  bAddonPrefType *apt = static_cast<bAddonPrefType *>(RNA_struct_blender_type_get(*type));
 
   if (!apt) {
     return false;
   }
   ui::refresh_for_srna_unregister(bmain, type);
-  RNA_struct_free_extension(type, &apt->rna_ext);
-  RNA_struct_free(&RNA_blender_rna_get(), type);
+  RNA_struct_free_extension(*type, apt->rna_ext);
+  RNA_struct_free(RNA_blender_rna_get(), *type);
 
-  BKE_addon_pref_type_remove(apt);
+  BKE_addon_pref_type_remove(*apt);
 
   /* update while blender is running */
   WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -1450,7 +1451,7 @@ static StructRNA *rna_AddonPref_register(Main *bmain,
       nullptr, RNA_AddonPreferences, &dummy_addon);
 
   /* validate the python class */
-  if (validate(&dummy_addon_ptr, data, nullptr /*have_function*/) != 0) {
+  if (validate(dummy_addon_ptr, data, nullptr /*have_function*/) != 0) {
     return nullptr;
   }
 
@@ -1492,13 +1493,13 @@ static StructRNA *rna_AddonPref_register(Main *bmain,
   /* Create a new add-on preference type. */
   apt = MEM_new_uninitialized<bAddonPrefType>("addonpreftype");
   memcpy(apt, &dummy_apt, sizeof(dummy_apt));
-  BKE_addon_pref_type_add(apt);
+  BKE_addon_pref_type_add(*apt);
 
-  apt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), identifier, RNA_AddonPreferences);
+  apt->rna_ext.srna = RNA_def_struct_ptr(RNA_blender_rna_get(), identifier, RNA_AddonPreferences);
   apt->rna_ext.data = data;
   apt->rna_ext.call = call;
   apt->rna_ext.free = free;
-  RNA_struct_blender_type_set(apt->rna_ext.srna, apt);
+  RNA_struct_blender_type_set(*apt->rna_ext.srna, apt);
 
   //  apt->draw = (have_function[0]) ? header_draw : nullptr;
 
@@ -1517,14 +1518,14 @@ static StructRNA *rna_AddonPref_refine(PointerRNA *ptr)
 static float rna_ThemeUI_roundness_get(PointerRNA *ptr)
 {
   /* Remap from relative radius to 0..1 range. */
-  uiWidgetColors *tui = static_cast<uiWidgetColors *>(ptr->data);
-  return tui->roundness * 2.0f;
+  const uiWidgetColors &tui = *static_cast<uiWidgetColors *>(ptr->data);
+  return tui.roundness * 2.0f;
 }
 
 static void rna_ThemeUI_roundness_set(PointerRNA *ptr, float value)
 {
-  uiWidgetColors *tui = static_cast<uiWidgetColors *>(ptr->data);
-  tui->roundness = value * 0.5f;
+  uiWidgetColors &tui = *static_cast<uiWidgetColors *>(ptr->data);
+  tui.roundness = value * 0.5f;
 }
 
 /* Studio Light */
@@ -1540,7 +1541,7 @@ static void rna_StudioLights_refresh(UserDef * /*userdef*/)
 
 static void rna_StudioLights_remove(UserDef * /*userdef*/, StudioLight *studio_light)
 {
-  BKE_studiolight_remove(studio_light);
+  BKE_studiolight_remove(*studio_light);
 }
 
 static StudioLight *rna_StudioLights_load(UserDef * /*userdef*/, const char *filepath, int type)
@@ -1551,62 +1552,62 @@ static StudioLight *rna_StudioLights_load(UserDef * /*userdef*/, const char *fil
 /* TODO: Make it accept arguments. */
 static StudioLight *rna_StudioLights_new(UserDef *userdef, const char *filepath)
 {
-  return BKE_studiolight_create(filepath, userdef->light_param, userdef->light_ambient);
+  return &BKE_studiolight_create(filepath, userdef->light_param, userdef->light_ambient);
 }
 
 /* StudioLight.name */
 static void rna_UserDef_studiolight_name_get(PointerRNA *ptr, char *value)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  strcpy(value, sl->name);
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  strcpy(value, sl.name);
 }
 
 static int rna_UserDef_studiolight_name_length(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return strlen(sl->name);
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return strlen(sl.name);
 }
 
 /* StudioLight.path */
 static void rna_UserDef_studiolight_path_get(PointerRNA *ptr, char *value)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  strcpy(value, sl->filepath);
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  strcpy(value, sl.filepath);
 }
 
 static int rna_UserDef_studiolight_path_length(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return strlen(sl->filepath);
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return strlen(sl.filepath);
 }
 
 /* StudioLight.index */
 static int rna_UserDef_studiolight_index_get(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return sl->index;
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return sl.index;
 }
 
 /* StudioLight.is_user_defined */
 static bool rna_UserDef_studiolight_is_user_defined_get(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return (sl->flag & STUDIOLIGHT_USER_DEFINED) != 0;
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return (sl.flag & STUDIOLIGHT_USER_DEFINED) != 0;
 }
 
 /* StudioLight.is_user_defined */
 static bool rna_UserDef_studiolight_has_specular_highlight_pass_get(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return sl->flag & STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS;
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return sl.flag & STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS;
 }
 
 /* StudioLight.type */
 
 static int rna_UserDef_studiolight_type_get(PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  return sl->flag & STUDIOLIGHT_FLAG_ORIENTATIONS;
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  return sl.flag & STUDIOLIGHT_FLAG_ORIENTATIONS;
 }
 
 /* StudioLight.solid_lights */
@@ -1614,9 +1615,9 @@ static int rna_UserDef_studiolight_type_get(PointerRNA *ptr)
 static void rna_UserDef_studiolight_solid_lights_begin(CollectionPropertyIterator *iter,
                                                        PointerRNA *ptr)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
+  StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
   rna_iterator_array_begin(
-      iter, ptr, sl->light, sizeof(*sl->light), ARRAY_SIZE(sl->light), 0, nullptr);
+      iter, ptr, sl.light, sizeof(*sl.light), ARRAY_SIZE(sl.light), 0, nullptr);
 }
 
 static int rna_UserDef_studiolight_solid_lights_length(PointerRNA * /*ptr*/)
@@ -1628,8 +1629,8 @@ static int rna_UserDef_studiolight_solid_lights_length(PointerRNA * /*ptr*/)
 
 static void rna_UserDef_studiolight_light_ambient_get(PointerRNA *ptr, float *values)
 {
-  StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-  copy_v3_v3(values, sl->light_ambient);
+  const StudioLight &sl = *static_cast<StudioLight *>(ptr->data);
+  copy_v3_v3(values, sl.light_ambient);
 }
 
 static const EnumPropertyItem *rna_userdef_date_format_itemf(bContext * /*C*/,
@@ -1642,16 +1643,16 @@ static const EnumPropertyItem *rna_userdef_date_format_itemf(bContext * /*C*/,
   static std::string date_format_names[8];
   const char *lang = BLT_lang_get();
   for (int i = 0; rna_enum_date_format_items[i].identifier != nullptr; i++) {
-    const EnumPropertyItem *item = &rna_enum_date_format_items[i];
+    const EnumPropertyItem &item = rna_enum_date_format_items[i];
     constexpr std::tm test = {59, 59, 11, 20, 2, 60, 5, 139, 0}; /* March 20, 1960 11:59:59 */
     BLI_assert(i <= ARRAY_SIZE(date_format_names) - 1);
     date_format_names[i] = date_string::date(
-        test, (i == 0) ? lang : nullptr, date_string::DateFormat(item->value));
+        test, (i == 0) ? lang : nullptr, date_string::DateFormat(item.value));
     EnumPropertyItem new_item = {
-        item->value, item->identifier, 0, date_format_names[i].c_str(), item->description};
-    RNA_enum_item_add(&result, &totitem, &new_item);
+        item.value, item.identifier, 0, date_format_names[i].c_str(), item.description};
+    RNA_enum_item_add(&result, totitem, new_item);
   }
-  RNA_enum_item_end(&result, &totitem);
+  RNA_enum_item_end(&result, totitem);
   *r_free = true;
   return result;
 }
@@ -1669,26 +1670,26 @@ static const EnumPropertyItem *rna_preference_gpu_backend_itemf(bContext * /*C*/
   int totitem = 0;
   EnumPropertyItem *result = nullptr;
   for (int i = 0; rna_enum_preference_gpu_backend_items[i].identifier != nullptr; i++) {
-    const EnumPropertyItem *item = &rna_enum_preference_gpu_backend_items[i];
+    const EnumPropertyItem &item = rna_enum_preference_gpu_backend_items[i];
 #  ifndef WITH_OPENGL_BACKEND
-    if (item->value == GPU_BACKEND_OPENGL) {
+    if (item.value == GPU_BACKEND_OPENGL) {
       continue;
     }
 #  endif
 #  ifndef WITH_METAL_BACKEND
-    if (item->value == GPU_BACKEND_METAL) {
+    if (item.value == GPU_BACKEND_METAL) {
       continue;
     }
 #  endif
 #  ifndef WITH_VULKAN_BACKEND
-    if (item->value == GPU_BACKEND_VULKAN) {
+    if (item.value == GPU_BACKEND_VULKAN) {
       continue;
     }
 #  endif
-    RNA_enum_item_add(&result, &totitem, item);
+    RNA_enum_item_add(&result, totitem, item);
   }
 
-  RNA_enum_item_end(&result, &totitem);
+  RNA_enum_item_end(&result, totitem);
   *r_free = true;
   return result;
 }
@@ -1701,9 +1702,9 @@ static const EnumPropertyItem *rna_preference_video_decoding_device_itemf(bConte
   int totitem = 0;
   EnumPropertyItem *result = nullptr;
   for (int i = 0; rna_enum_preference_video_decoding_device_items[i].identifier != nullptr; i++) {
-    const EnumPropertyItem *item = &rna_enum_preference_video_decoding_device_items[i];
+    const EnumPropertyItem &item = rna_enum_preference_video_decoding_device_items[i];
 #  ifdef __APPLE__
-    if (ELEM(item->value,
+    if (ELEM(item.value,
              USER_VIDEO_DECODING_DEVICE_D3D11VA,
              USER_VIDEO_DECODING_DEVICE_CUDA,
              USER_VIDEO_DECODING_DEVICE_VULKAN))
@@ -1711,21 +1712,21 @@ static const EnumPropertyItem *rna_preference_video_decoding_device_itemf(bConte
       continue;
     }
 #  elif defined(_WIN32)
-    if (item->value == USER_VIDEO_DECODING_DEVICE_VIDEOTOOLBOX) {
+    if (item.value == USER_VIDEO_DECODING_DEVICE_VIDEOTOOLBOX) {
       continue;
     }
 #  else
-    if (ELEM(item->value,
+    if (ELEM(item.value,
              USER_VIDEO_DECODING_DEVICE_VIDEOTOOLBOX,
              USER_VIDEO_DECODING_DEVICE_D3D11VA))
     {
       continue;
     }
 #  endif
-    RNA_enum_item_add(&result, &totitem, item);
+    RNA_enum_item_add(&result, totitem, item);
   }
 
-  RNA_enum_item_end(&result, &totitem);
+  RNA_enum_item_end(&result, totitem);
   *r_free = true;
   return result;
 }
@@ -1739,8 +1740,8 @@ static const EnumPropertyItem *rna_preference_gpu_preferred_device_itemf(bContex
   EnumPropertyItem *result = nullptr;
 
   for (int i = 0; rna_enum_preference_gpu_preferred_device_items[i].identifier != nullptr; i++) {
-    const EnumPropertyItem *item = &rna_enum_preference_gpu_preferred_device_items[i];
-    RNA_enum_item_add(&result, &totitem, item);
+    const EnumPropertyItem &item = rna_enum_preference_gpu_preferred_device_items[i];
+    RNA_enum_item_add(&result, totitem, item);
   }
   int index = 1;
   for (const GPUDevice &gpu_device : GPU_platform_devices_list()) {
@@ -1749,18 +1750,18 @@ static const EnumPropertyItem *rna_preference_gpu_preferred_device_itemf(bContex
     item.identifier = gpu_device.identifier.c_str();
     item.name = gpu_device.name.c_str();
     item.description = gpu_device.name.c_str();
-    RNA_enum_item_add(&result, &totitem, &item);
+    RNA_enum_item_add(&result, totitem, item);
     index += 1;
   }
 
-  RNA_enum_item_end(&result, &totitem);
+  RNA_enum_item_end(&result, totitem);
   *r_free = true;
   return result;
 }
 
 static int rna_preference_gpu_preferred_device_get(PointerRNA *ptr)
 {
-  UserDef *preferences = static_cast<UserDef *>(ptr->data);
+  const UserDef *preferences = static_cast<UserDef *>(ptr->data);
   int index = 1;
   for (const GPUDevice &gpu_device : GPU_platform_devices_list()) {
     if (gpu_device.index == preferences->gpu_preferred_index &&
@@ -1814,23 +1815,23 @@ static const EnumPropertyItem *rna_preference_asset_libray_import_method_itemf(
     switch (eAssetImportMethod(item->value)) {
       case ASSET_IMPORT_APPEND_REUSE: {
         if (U.experimental.no_data_block_packing) {
-          RNA_enum_item_add(&items, &items_num, item);
+          RNA_enum_item_add(&items, items_num, *item);
         }
         break;
       }
       case ASSET_IMPORT_PACK: {
         if (!U.experimental.no_data_block_packing) {
-          RNA_enum_item_add(&items, &items_num, item);
+          RNA_enum_item_add(&items, items_num, *item);
         }
         break;
       }
       default: {
-        RNA_enum_item_add(&items, &items_num, item);
+        RNA_enum_item_add(&items, items_num, *item);
         break;
       }
     }
   }
-  RNA_enum_item_end(&items, &items_num);
+  RNA_enum_item_end(&items, items_num);
   *r_free = true;
   return items;
 }
@@ -1845,10 +1846,10 @@ int rna_preference_asset_libray_import_method_default(PointerRNA *ptr, PropertyR
 
 static void rna_experimental_no_data_block_packing_update(bContext *C, PointerRNA *ptr)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  rna_userdef_update(bmain, scene, ptr);
-  AS_asset_library_import_method_ensure_valid(*bmain);
+  rna_userdef_update(&bmain, scene, ptr);
+  AS_asset_library_import_method_ensure_valid(bmain);
   rna_userdef_asset_libraries_refresh(C, ptr);
 }
 
@@ -1869,10 +1870,10 @@ static void rna_experimental_use_3d_texture_paint_update(bContext *C, PointerRNA
 
   if (new_value) {
     if (object->runtime->sculpt_session == nullptr) {
-      BKE_object_sculpt_data_create(object);
+      BKE_object_sculpt_data_create(*object);
       DEG_id_tag_update(&object->id, ID_RECALC_GEOMETRY);
       BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-      BKE_sculptsession_update_for_edit(depsgraph, object, true);
+      BKE_sculptsession_update_for_edit(depsgraph, *object, true);
     }
   }
   else {
@@ -1919,19 +1920,19 @@ static void rna_def_userdef_theme_ui_font_style(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeFontStyle", nullptr);
   RNA_def_struct_sdna(srna, "uiFontStyle");
-  RNA_def_struct_ui_text(srna, "Font Style", "Theme settings for Font");
+  RNA_def_struct_ui_text(*srna, "Font Style", "Theme settings for Font");
 
   prop = RNA_def_property(srna, "points", PROP_FLOAT, PROP_UNSIGNED);
-  RNA_def_property_float_default(prop, UI_DEFAULT_TEXT_POINTS);
-  RNA_def_property_range(prop, 6.0f, 32.0f);
-  RNA_def_property_ui_range(prop, 8.0f, 20.0f, 10.0f, 1);
+  RNA_def_property_float_default(*prop, UI_DEFAULT_TEXT_POINTS);
+  RNA_def_property_range(*prop, 6.0f, 32.0f);
+  RNA_def_property_ui_range(*prop, 8.0f, 20.0f, 10.0f, 1);
   RNA_def_property_ui_text(prop, "Points", "Font size in points");
   RNA_def_property_update(prop, 0, "rna_userdef_gpu_and_text_update");
 
   prop = RNA_def_property(srna, "character_weight", PROP_INT, PROP_NONE);
-  RNA_def_property_int_default(prop, 400);
-  RNA_def_property_range(prop, 100.0f, 900.0f);
-  RNA_def_property_ui_range(prop, 100.0f, 900.0f, 50, 0);
+  RNA_def_property_int_default(*prop, 400);
+  RNA_def_property_range(*prop, 100.0f, 900.0f);
+  RNA_def_property_ui_range(*prop, 100.0f, 900.0f, 50, 0);
   RNA_def_property_ui_text(
       prop, "Character Weight", "Weight of the characters. 100-900, 400 is normal.");
   RNA_def_property_update(prop, 0, "rna_userdef_text_update");
@@ -1946,7 +1947,7 @@ static void rna_def_userdef_theme_ui_style(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeStyle", nullptr);
   RNA_def_struct_sdna(srna, "uiStyle");
-  RNA_def_struct_ui_text(srna, "Style", "Interface settings for style sets");
+  RNA_def_struct_ui_text(*srna, "Style", "Interface settings for style sets");
 
   prop = RNA_def_property(srna, "panel_title", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -1977,7 +1978,7 @@ static void rna_def_userdef_theme_ui_wcol(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeWidgetColors", nullptr);
   RNA_def_struct_sdna(srna, "uiWidgetColors");
-  RNA_def_struct_ui_text(srna, "Theme Widget Color Set", "Theme settings for widget color sets");
+  RNA_def_struct_ui_text(*srna, "Theme Widget Color Set", "Theme settings for widget color sets");
 
   prop = RNA_def_property(srna, "outline", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -2020,12 +2021,12 @@ static void rna_def_userdef_theme_ui_wcol(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "shadetop", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, -100, 100);
+  RNA_def_property_range(*prop, -100, 100);
   RNA_def_property_ui_text(prop, "Shade Top", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "shadedown", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, -100, 100);
+  RNA_def_property_range(*prop, -100, 100);
   RNA_def_property_ui_text(prop, "Shade Down", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -2044,7 +2045,7 @@ static void rna_def_userdef_theme_ui_wcol_state(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ThemeWidgetStateColors", nullptr);
   RNA_def_struct_sdna(srna, "uiWidgetStateColors");
   RNA_def_struct_ui_text(
-      srna, "Theme Widget State Color", "Theme settings for widget state colors");
+      *srna, "Theme Widget State Color", "Theme settings for widget state colors");
 
   prop = RNA_def_property(srna, "error", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -2149,11 +2150,11 @@ static void rna_def_userdef_theme_ui_gradient(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ThemeGradientColors", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
   RNA_def_struct_ui_text(
-      srna, "Theme Background Color", "Theme settings for background colors and gradient");
+      *srna, "Theme Background Color", "Theme settings for background colors and gradient");
 
   prop = RNA_def_property(srna, "background_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "background_type");
-  RNA_def_property_enum_items(prop, rna_enum_userdef_theme_background_types_items);
+  RNA_def_property_enum_items(*prop, rna_enum_userdef_theme_background_types_items);
   RNA_def_property_ui_text(prop, "Background Type", "Type of background in the 3D viewport");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -2190,7 +2191,7 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ThemeUserInterface", nullptr);
   RNA_def_struct_sdna(srna, "ThemeUI");
   RNA_def_struct_ui_text(
-      srna, "Theme User Interface", "Theme settings for user interface elements");
+      *srna, "Theme User Interface", "Theme settings for user interface elements");
 
   prop = RNA_def_property(srna, "wcol_regular", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -2305,13 +2306,13 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   prop = RNA_def_property(srna, "menu_shadow_fac", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_ui_text(
       prop, "Panel/Menu Shadow Strength", "Blending factor for panel and menu shadows");
-  RNA_def_property_range(prop, 0.01f, 1.0f);
+  RNA_def_property_range(*prop, 0.01f, 1.0f);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "menu_shadow_width", PROP_INT, PROP_PIXEL);
   RNA_def_property_ui_text(
       prop, "Panel/Menu Shadow Width", "Width of panel and menu shadows, set to zero to disable");
-  RNA_def_property_range(prop, 0.0f, 24.0f);
+  RNA_def_property_range(*prop, 0.0f, 24.0f);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "icon_alpha", PROP_FLOAT, PROP_FACTOR);
@@ -2337,14 +2338,14 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "text_shadow_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_userdef_theme_text_shadow_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_userdef_theme_text_shadow_type_items);
   RNA_def_property_ui_text(
       prop, "Text Shadow Type", "Size and type of the shadow underlying text");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "text_shadow_offset", PROP_INT, PROP_PIXEL);
   RNA_def_property_array(prop, 2);
-  RNA_def_property_range(prop, -10, 10);
+  RNA_def_property_range(*prop, -10, 10);
   RNA_def_property_ui_text(prop, "Text Shadow Offset", "Shadow offset in pixels");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -2383,8 +2384,8 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   prop = RNA_def_property(srna, "panel_roundness", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_ui_text(
       prop, "Panel Roundness", "Roundness of the corners of panels and sub-panels");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.4f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.4f);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "panel_header", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -2438,7 +2439,7 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   prop = RNA_def_property(srna, "transparent_checker_size", PROP_INT, PROP_PIXEL);
   RNA_def_property_ui_text(
       prop, "Checkerboard Size", "Size of checkerboard pattern indicating transparent areas");
-  RNA_def_property_range(prop, 2, 48);
+  RNA_def_property_range(*prop, 2, 48);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   /* axis */
@@ -2557,7 +2558,7 @@ static void rna_def_userdef_theme_ui(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "icon_border_intensity");
   RNA_def_property_ui_text(
       prop, "Icon Border", "Control the intensity of the border around themes icons");
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 2);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.1, 2);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update_icons");
 }
 
@@ -2568,7 +2569,7 @@ static void rna_def_userdef_theme_regions_asset_shelf(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ThemeRegionsAssetShelf", nullptr);
-  RNA_def_struct_ui_text(srna, "Asset Shelf Region Theme", "Theme settings for asset shelves");
+  RNA_def_struct_ui_text(*srna, "Asset Shelf Region Theme", "Theme settings for asset shelves");
 
   prop = RNA_def_property(srna, "back", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -2588,7 +2589,7 @@ static void rna_def_userdef_theme_regions_channels(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ThemeRegionsChannels", nullptr);
-  RNA_def_struct_ui_text(srna, "Source List Region Settings", "");
+  RNA_def_struct_ui_text(*srna, "Source List Region Settings", "");
 
   prop = RNA_def_property(srna, "back", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
@@ -2613,7 +2614,7 @@ static void rna_def_userdef_theme_regions_scrubbing(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ThemeRegionsScrubbing", nullptr);
-  RNA_def_struct_ui_text(srna, "Scrubbing & Markers Region Settings", "");
+  RNA_def_struct_ui_text(*srna, "Scrubbing & Markers Region Settings", "");
 
   prop = RNA_def_property(srna, "back", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -2644,7 +2645,7 @@ static void rna_def_userdef_theme_regions_sidebars(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ThemeRegionsSidebars", nullptr);
-  RNA_def_struct_ui_text(srna, "Sidebar & Toolbar Region Settings", "");
+  RNA_def_struct_ui_text(*srna, "Sidebar & Toolbar Region Settings", "");
 
   prop = RNA_def_property(srna, "back", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -2668,7 +2669,7 @@ static void rna_def_userdef_theme_regions(BlenderRNA *brna)
   rna_def_userdef_theme_regions_sidebars(brna);
 
   srna = RNA_def_struct(brna, "ThemeRegions", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Shared Region Properties",
                          "Theme settings for regions that are common among editors");
 
@@ -2700,7 +2701,8 @@ static void rna_def_userdef_theme_common_anim(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeCommonAnim", nullptr);
   RNA_def_struct_sdna(srna, "ThemeCommonAnim");
-  RNA_def_struct_ui_text(srna, "Common Animation Properties", "Shared animation theme properties");
+  RNA_def_struct_ui_text(
+      *srna, "Common Animation Properties", "Shared animation theme properties");
 
   prop = RNA_def_property(srna, "playhead", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "playhead");
@@ -2836,7 +2838,7 @@ static void rna_def_userdef_theme_common_curves(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeCommonCurves", nullptr);
   RNA_def_struct_sdna(srna, "ThemeCommonCurves");
-  RNA_def_struct_ui_text(srna, "Common Curve Properties", "Shared curve theme properties");
+  RNA_def_struct_ui_text(*srna, "Common Curve Properties", "Shared curve theme properties");
 
   /* Curve handle colors. */
   prop = RNA_def_property(srna, "handle_free", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -2911,7 +2913,7 @@ static void rna_def_userdef_theme_common_curves(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "handle_vertex_size", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 100);
+  RNA_def_property_range(*prop, 1, 100);
   RNA_def_property_ui_text(prop, "Handle Vertex Size", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 }
@@ -2926,7 +2928,7 @@ static void rna_def_userdef_theme_common(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeCommon", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Common Theme Properties", "Theme properties shared by different editors");
+      *srna, "Common Theme Properties", "Theme properties shared by different editors");
 
   prop = RNA_def_property(srna, "anim", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -2967,7 +2969,7 @@ static void rna_def_userdef_theme_space_gradient(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeSpaceGradient", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Space Settings", "");
+  RNA_def_struct_ui_text(*srna, "Theme Space Settings", "");
 
   /* gradient/background settings */
   prop = RNA_def_property(srna, "gradients", PROP_POINTER, PROP_NONE);
@@ -2987,7 +2989,7 @@ static void rna_def_userdef_theme_space_generic(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeSpaceGeneric", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Space Settings", "");
+  RNA_def_struct_ui_text(*srna, "Theme Space Settings", "");
 
   prop = RNA_def_property(srna, "back", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
@@ -3041,7 +3043,7 @@ static void rna_def_userdef_theme_spaces_vertex(StructRNA *srna, const bool has_
   }
 
   prop = RNA_def_property(srna, "vertex_size", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 32);
+  RNA_def_property_range(*prop, 1, 32);
   RNA_def_property_ui_text(prop, "Vertex Size", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 }
@@ -3081,7 +3083,7 @@ static void rna_def_userdef_theme_spaces_face(StructRNA *srna, const bool has_fa
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "facedot_size", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 10);
+  RNA_def_property_range(*prop, 1, 10);
   RNA_def_property_ui_text(prop, "Face Dot Size", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -3119,7 +3121,7 @@ static void rna_def_userdef_theme_spaces_gpencil(StructRNA *srna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "gp_vertex_size", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 10);
+  RNA_def_property_range(*prop, 1, 10);
   RNA_def_property_ui_text(prop, "Grease Pencil Vertex Size", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 }
@@ -3133,7 +3135,7 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeView3D", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme 3D Viewport", "Theme settings for the 3D viewport");
+  RNA_def_struct_ui_text(*srna, "Theme 3D Viewport", "Theme settings for the 3D viewport");
 
   rna_def_userdef_theme_spaces_gradient(srna);
 
@@ -3151,9 +3153,9 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "grid_axis_brightness", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "grid_axis_brightness");
-  RNA_def_property_float_default(prop, 0.46);
+  RNA_def_property_float_default(*prop, 0.46);
   RNA_def_property_ui_text(prop, "Grid Axis Brightness", "Brightness of the grid axis lines");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "clipping_border_3d", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -3173,7 +3175,7 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "edge_width", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 32);
+  RNA_def_property_range(*prop, 1, 32);
   RNA_def_property_ui_text(prop, "Edge Width", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -3212,14 +3214,14 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
   prop = RNA_def_property(srna, "empty", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Empty", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ID);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "light", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "lamp");
   RNA_def_property_array(prop, 4);
   RNA_def_property_ui_text(prop, "Light", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_LIGHT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_LIGHT);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "speaker", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -3251,7 +3253,7 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
   prop = RNA_def_property(srna, "crease", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Crease", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
   RNA_def_property_update(prop, 0, "rna_userdef_gpu_update");
 
   prop = RNA_def_property(srna, "freestyle", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -3413,13 +3415,13 @@ static void rna_def_userdef_theme_space_view3d(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "outline_width", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 5);
+  RNA_def_property_range(*prop, 1, 5);
   RNA_def_property_ui_text(prop, "Outline Width", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "object_origin_size", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "obcenter_dia");
-  RNA_def_property_range(prop, 4, 10);
+  RNA_def_property_range(*prop, 4, 10);
   RNA_def_property_ui_text(
       prop, "Object Origin Size", "Diameter in pixels for object/light origin display");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
@@ -3433,7 +3435,7 @@ static void rna_def_userdef_theme_space_graph(BlenderRNA *brna)
   /* space_graph */
   srna = RNA_def_struct(brna, "ThemeGraphEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Graph Editor", "Theme settings for the graph editor");
+  RNA_def_struct_ui_text(*srna, "Theme Graph Editor", "Theme settings for the graph editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3454,7 +3456,7 @@ static void rna_def_userdef_theme_space_file(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeFileBrowser", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme File Browser", "Theme settings for the File Browser");
+  RNA_def_struct_ui_text(*srna, "Theme File Browser", "Theme settings for the File Browser");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3473,7 +3475,7 @@ static void rna_def_userdef_theme_space_outliner(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeOutliner", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Outliner", "Theme settings for the Outliner");
+  RNA_def_struct_ui_text(*srna, "Theme Outliner", "Theme settings for the Outliner");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3522,7 +3524,7 @@ static void rna_def_userdef_theme_space_userpref(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemePreferences", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Preferences", "Theme settings for the Blender Preferences");
+  RNA_def_struct_ui_text(*srna, "Theme Preferences", "Theme settings for the Blender Preferences");
 
   prop = RNA_def_property(srna, "match", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
@@ -3541,7 +3543,7 @@ static void rna_def_userdef_theme_space_console(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeConsole", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Console", "Theme settings for the Console");
+  RNA_def_struct_ui_text(*srna, "Theme Console", "Theme settings for the Console");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3591,7 +3593,7 @@ static void rna_def_userdef_theme_space_info(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeInfo", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Info", "Theme settings for Info");
+  RNA_def_struct_ui_text(*srna, "Theme Info", "Theme settings for Info");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3660,7 +3662,7 @@ static void rna_def_userdef_theme_space_text(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeTextEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Text Editor", "Theme settings for the Text Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Text Editor", "Theme settings for the Text Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3755,7 +3757,7 @@ static void rna_def_userdef_theme_space_node(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeNodeEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Node Editor", "Theme settings for the Node Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Node Editor", "Theme settings for the Node Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3850,15 +3852,15 @@ static void rna_def_userdef_theme_space_node(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "grid_levels", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "grid_levels");
-  RNA_def_property_int_default(prop, 3);
-  RNA_def_property_range(prop, 0, 3);
+  RNA_def_property_int_default(*prop, 3);
+  RNA_def_property_range(*prop, 0, 3);
   RNA_def_property_ui_text(
       prop, "Grid Levels", "Number of subdivisions for the dot grid displayed in the background");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "dash_alpha", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_ui_text(prop, "Dashed Lines Opacity", "Opacity for the dashed lines in wires");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -3950,7 +3952,7 @@ static void rna_def_userdef_theme_space_buts(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeProperties", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Properties", "Theme settings for the Properties");
+  RNA_def_struct_ui_text(*srna, "Theme Properties", "Theme settings for the Properties");
 
   prop = RNA_def_property(srna, "match", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
@@ -3969,7 +3971,7 @@ static void rna_def_userdef_theme_space_image(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeImageEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Image Editor", "Theme settings for the Image Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Image Editor", "Theme settings for the Image Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -3992,7 +3994,7 @@ static void rna_def_userdef_theme_space_image(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "edge_width", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 32);
+  RNA_def_property_range(*prop, 1, 32);
   RNA_def_property_ui_text(prop, "Edge Width", "");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
@@ -4071,7 +4073,7 @@ static void rna_def_userdef_theme_space_seq(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeSequenceEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Sequence Editor", "Theme settings for the Sequence Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Sequence Editor", "Theme settings for the Sequence Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -4211,7 +4213,7 @@ static void rna_def_userdef_theme_space_action(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeDopeSheet", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Dope Sheet", "Theme settings for the Dope Sheet");
+  RNA_def_struct_ui_text(*srna, "Theme Dope Sheet", "Theme settings for the Dope Sheet");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -4234,11 +4236,11 @@ static void rna_def_userdef_theme_space_action(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "keyframe_scale_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "keyframe_scale_fac");
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(
       prop, "Keyframe Scale Factor", "Scale factor for adjusting the height of keyframes");
   /* NOTE: These limits prevent buttons overlapping (min), and excessive size... (max). */
-  RNA_def_property_range(prop, 0.8f, 5.0f);
+  RNA_def_property_range(*prop, 0.8f, 5.0f);
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_DOPESHEET, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "summary", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -4280,7 +4282,7 @@ static void rna_def_userdef_theme_space_nla(BlenderRNA *brna)
   /* space_nla */
   srna = RNA_def_struct(brna, "ThemeNLAEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Nonlinear Animation", "Theme settings for the NLA Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Nonlinear Animation", "Theme settings for the NLA Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -4389,27 +4391,27 @@ static void rna_def_userdef_theme_colorset(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeBoneColorSet", nullptr);
   RNA_def_struct_sdna(srna, "ThemeWireColor");
-  RNA_def_struct_ui_text(srna, "Theme Bone Color Set", "Theme settings for bone color sets");
+  RNA_def_struct_ui_text(*srna, "Theme Bone Color Set", "Theme settings for bone color sets");
 
   prop = RNA_def_property(srna, "normal", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "solid");
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Regular", "Color used for the surface of bones");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_property(srna, "select", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "select");
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Select", "Color used for selected bones");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_property(srna, "active", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Active", "Color used for active bones");
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_property(srna, "show_colored_constraints", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", TH_WIRECOLOR_CONSTCOLS);
@@ -4425,7 +4427,7 @@ static void rna_def_userdef_theme_collection_color(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeCollectionColor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeCollectionColor");
-  RNA_def_struct_ui_text(srna, "Theme Collection Color", "Theme settings for collection colors");
+  RNA_def_struct_ui_text(*srna, "Theme Collection Color", "Theme settings for collection colors");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "color");
@@ -4441,7 +4443,7 @@ static void rna_def_userdef_theme_strip_color(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeStripColor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeStripColor");
-  RNA_def_struct_ui_text(srna, "Theme Strip Color", "Theme settings for strip colors");
+  RNA_def_struct_ui_text(*srna, "Theme Strip Color", "Theme settings for strip colors");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_float_sdna(prop, nullptr, "color");
@@ -4459,7 +4461,7 @@ static void rna_def_userdef_theme_space_clip(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeClipEditor", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Clip Editor", "Theme settings for the Movie Clip Editor");
+  RNA_def_struct_ui_text(*srna, "Theme Clip Editor", "Theme settings for the Movie Clip Editor");
 
   rna_def_userdef_theme_spaces_main(srna);
 
@@ -4478,7 +4480,7 @@ static void rna_def_userdef_theme_space_clip(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "marker");
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(prop, "Marker", "Color of marker");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
   RNA_def_property_update(prop, 0, "rna_userdef_theme_update");
 
   prop = RNA_def_property(srna, "active_marker", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -4550,7 +4552,7 @@ static void rna_def_userdef_theme_space_topbar(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeTopBar", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Top Bar", "Theme settings for the Top Bar");
+  RNA_def_struct_ui_text(*srna, "Theme Top Bar", "Theme settings for the Top Bar");
 
   rna_def_userdef_theme_spaces_main(srna);
 }
@@ -4563,7 +4565,7 @@ static void rna_def_userdef_theme_space_statusbar(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeStatusBar", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Status Bar", "Theme settings for the Status Bar");
+  RNA_def_struct_ui_text(*srna, "Theme Status Bar", "Theme settings for the Status Bar");
 
   rna_def_userdef_theme_spaces_main(srna);
 }
@@ -4577,7 +4579,7 @@ static void rna_def_userdef_theme_space_spreadsheet(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ThemeSpreadsheet", nullptr);
   RNA_def_struct_sdna(srna, "ThemeSpace");
-  RNA_def_struct_ui_text(srna, "Theme Spreadsheet", "Theme settings for the Spreadsheet");
+  RNA_def_struct_ui_text(*srna, "Theme Spreadsheet", "Theme settings for the Spreadsheet");
 
   prop = RNA_def_property(srna, "row_alternate", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 4);
@@ -4621,7 +4623,7 @@ static void rna_def_userdef_themes(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Theme", nullptr);
   RNA_def_struct_sdna(srna, "bTheme");
-  RNA_def_struct_ui_text(srna, "Theme", "User interface styling and color settings");
+  RNA_def_struct_ui_text(*srna, "Theme", "User interface styling and color settings");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Name of the theme");
@@ -4641,7 +4643,7 @@ static void rna_def_userdef_themes(BlenderRNA *brna)
   prop = RNA_def_property(srna, "theme_area", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "active_theme_area");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_enum_items(prop, active_theme_area);
+  RNA_def_property_enum_items(*prop, active_theme_area);
   RNA_def_property_ui_text(prop, "Active Theme Area", "");
 
   prop = RNA_def_property(srna, "user_interface", PROP_POINTER, PROP_NONE);
@@ -4796,7 +4798,7 @@ static void rna_def_userdef_addon(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Addon", nullptr);
   RNA_def_struct_sdna(srna, "bAddon");
-  RNA_def_struct_ui_text(srna, "Add-on", "Python add-ons to be loaded automatically");
+  RNA_def_struct_ui_text(*srna, "Add-on", "Python add-ons to be loaded automatically");
 
   prop = RNA_def_property(srna, "module", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Module", "Module name");
@@ -4817,26 +4819,26 @@ static void rna_def_userdef_studiolights(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StudioLights", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_ui_text(srna, "Studio Lights", "Collection of studio lights");
+  RNA_def_struct_ui_text(*srna, "Studio Lights", "Collection of studio lights");
 
-  func = RNA_def_function(srna, "load", "rna_StudioLights_load");
-  RNA_def_function_ui_description(func, "Load studiolight from file");
+  func = RNA_def_function(*srna, "load", "rna_StudioLights_load");
+  RNA_def_function_ui_description(*func, "Load studiolight from file");
   parm = RNA_def_string(
       func, "path", nullptr, 0, "File Path", "File path where the studio light file can be found");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "type",
                       rna_enum_studio_light_type_items,
                       STUDIOLIGHT_TYPE_WORLD,
                       "Type",
                       "The type for the new studio light");
-  RNA_def_property_translation_context(parm, BLT_I18NCONTEXT_ID_LIGHT);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_property_translation_context(*parm, BLT_I18NCONTEXT_ID_LIGHT);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "studio_light", "StudioLight", "", "Newly created StudioLight");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "new", "rna_StudioLights_new");
-  RNA_def_function_ui_description(func, "Create studiolight from default lighting");
+  func = RNA_def_function(*srna, "new", "rna_StudioLights_new");
+  RNA_def_function_ui_description(*func, "Create studiolight from default lighting");
   parm = RNA_def_string(
       func,
       "path",
@@ -4844,18 +4846,18 @@ static void rna_def_userdef_studiolights(BlenderRNA *brna)
       0,
       "Path",
       "Path to the file that will contain the lighting info (without extension)");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "studio_light", "StudioLight", "", "Newly created StudioLight");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_StudioLights_remove");
-  RNA_def_function_ui_description(func, "Remove a studio light");
+  func = RNA_def_function(*srna, "remove", "rna_StudioLights_remove");
+  RNA_def_function_ui_description(*func, "Remove a studio light");
   parm = RNA_def_pointer(func, "studio_light", "StudioLight", "", "The studio light to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "refresh", "rna_StudioLights_refresh");
-  RNA_def_function_ui_description(func, "Refresh Studio Lights from disk");
+  func = RNA_def_function(*srna, "refresh", "rna_StudioLights_refresh");
+  RNA_def_function_ui_description(*func, "Refresh Studio Lights from disk");
 }
 
 static void rna_def_userdef_studiolight(BlenderRNA *brna)
@@ -4865,7 +4867,7 @@ static void rna_def_userdef_studiolight(BlenderRNA *brna)
 
   RNA_define_verify_sdna(false);
   srna = RNA_def_struct(brna, "StudioLight", nullptr);
-  RNA_def_struct_ui_text(srna, "Studio Light", "Studio light");
+  RNA_def_struct_ui_text(*srna, "Studio Light", "Studio light");
 
   prop = RNA_def_property(srna, "index", PROP_INT, PROP_NONE);
   RNA_def_property_int_funcs(prop, "rna_UserDef_studiolight_index_get", nullptr, nullptr);
@@ -4887,11 +4889,11 @@ static void rna_def_userdef_studiolight(BlenderRNA *brna)
       "Studio light image file has separate \"diffuse\" and \"specular\" passes");
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_studio_light_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_studio_light_type_items);
   RNA_def_property_enum_funcs(prop, "rna_UserDef_studiolight_type_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_LIGHT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_LIGHT);
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_string_funcs(
@@ -4940,11 +4942,11 @@ static void rna_def_userdef_pathcompare(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "PathCompare", nullptr);
   RNA_def_struct_sdna(srna, "bPathCompare");
-  RNA_def_struct_ui_text(srna, "Path Compare", "Match paths against this value");
+  RNA_def_struct_ui_text(*srna, "Path Compare", "Match paths against this value");
 
   prop = RNA_def_property(srna, "path", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_ui_text(prop, "Path", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_struct_name_property(srna, prop);
 
   prop = RNA_def_property(srna, "use_glob", PROP_BOOLEAN, PROP_NONE);
@@ -4958,14 +4960,14 @@ static void rna_def_userdef_addon_pref(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "AddonPreferences", nullptr);
-  RNA_def_struct_ui_text(srna, "Add-on Preferences", "");
+  RNA_def_struct_ui_text(*srna, "Add-on Preferences", "");
   RNA_def_struct_sdna(srna, "bAddon"); /* WARNING: only a bAddon during registration */
 
   RNA_def_struct_refine_func(srna, "rna_AddonPref_refine");
   RNA_def_struct_register_funcs(
       srna, "rna_AddonPref_register", "rna_AddonPref_unregister", nullptr);
   RNA_def_struct_system_idprops_func(srna, "rna_AddonPref_idprops");
-  RNA_def_struct_flag(srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
+  RNA_def_struct_flag(*srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
 
   USERDEF_TAG_DIRTY_PROPERTY_UPDATE_DISABLE;
 
@@ -5022,20 +5024,20 @@ static void rna_def_userdef_solidlight(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "UserSolidLight", nullptr);
   RNA_def_struct_sdna(srna, "SolidLight");
   RNA_def_struct_ui_text(
-      srna, "Solid Light", "Light used for Studio lighting in solid shading mode");
+      *srna, "Solid Light", "Light used for Studio lighting in solid shading mode");
 
   prop = RNA_def_property(srna, "use", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", 1);
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_ui_text(prop, "Enabled", "Enable this light in solid shading mode");
   RNA_def_property_update(prop, 0, "rna_UserDef_viewport_lights_update");
 
   prop = RNA_def_property(srna, "smooth", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "smooth");
-  RNA_def_property_float_default(prop, 0.5f);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Smooth", "Smooth the lighting from this light");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_property_update(prop, 0, "rna_UserDef_viewport_lights_update");
 
   prop = RNA_def_property(srna, "direction", PROP_FLOAT, PROP_DIRECTION);
@@ -5064,36 +5066,36 @@ static void rna_def_userdef_walk_navigation(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "WalkNavigation", nullptr);
   RNA_def_struct_sdna(srna, "WalkNavigation");
-  RNA_def_struct_ui_text(srna, "Walk Navigation", "Walk navigation settings");
+  RNA_def_struct_ui_text(*srna, "Walk Navigation", "Walk navigation settings");
 
   prop = RNA_def_property(srna, "mouse_speed", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01f, 10.0f);
+  RNA_def_property_range(*prop, 0.01f, 10.0f);
   RNA_def_property_ui_text(
       prop,
       "Mouse Sensitivity",
       "Speed factor for when looking around, high values mean faster mouse movement");
 
   prop = RNA_def_property(srna, "walk_speed", PROP_FLOAT, PROP_VELOCITY);
-  RNA_def_property_range(prop, 0.01f, 100.0f);
+  RNA_def_property_range(*prop, 0.01f, 100.0f);
   RNA_def_property_ui_text(prop, "Walk Speed", "Base speed for walking and flying");
 
   prop = RNA_def_property(srna, "walk_speed_factor", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01f, 10.0f);
+  RNA_def_property_range(*prop, 0.01f, 10.0f);
   RNA_def_property_ui_text(
       prop, "Speed Factor", "Multiplication factor when using the fast or slow modifiers");
 
   prop = RNA_def_property(srna, "view_height", PROP_FLOAT, PROP_UNIT_LENGTH);
-  RNA_def_property_ui_range(prop, 0.1f, 10.0f, 0.1, 2);
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
+  RNA_def_property_ui_range(*prop, 0.1f, 10.0f, 0.1, 2);
+  RNA_def_property_range(*prop, 0.0f, 1000.0f);
   RNA_def_property_ui_text(prop, "View Height", "View distance from the floor when walking");
 
   prop = RNA_def_property(srna, "jump_height", PROP_FLOAT, PROP_UNIT_LENGTH);
-  RNA_def_property_ui_range(prop, 0.1f, 10.0f, 0.1, 2);
-  RNA_def_property_range(prop, 0.1f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.1f, 10.0f, 0.1, 2);
+  RNA_def_property_range(*prop, 0.1f, 100.0f);
   RNA_def_property_ui_text(prop, "Jump Height", "Maximum height of a jump");
 
   prop = RNA_def_property(srna, "teleport_time", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
   RNA_def_property_ui_text(
       prop, "Teleport Duration", "Interval of time warp when teleporting in navigation mode");
 
@@ -5113,22 +5115,22 @@ static void rna_def_userdef_xr_navigation(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "XrNavigation", nullptr);
   RNA_def_struct_sdna(srna, "XrNavigation");
-  RNA_def_struct_ui_text(srna, "VR Navigation", "VR navigation settings");
+  RNA_def_struct_ui_text(*srna, "VR Navigation", "VR navigation settings");
 
   prop = RNA_def_property(srna, "vignette_intensity", PROP_FLOAT, PROP_PERCENTAGE);
-  RNA_def_property_range(prop, 0, 100.0);
-  RNA_def_property_ui_range(prop, 0, 100.0, 1000, 0);
+  RNA_def_property_range(*prop, 0, 100.0);
+  RNA_def_property_ui_range(*prop, 0, 100.0, 1000, 0);
   RNA_def_property_ui_text(
       prop, "Vignette Intensity", "Intensity of vignette that appears when moving");
 
   prop = RNA_def_property(srna, "turn_speed", PROP_FLOAT, PROP_ANGLE);
-  RNA_def_property_range(prop, 0, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0, FLT_MAX, 1000, 0);
+  RNA_def_property_range(*prop, 0, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0, FLT_MAX, 1000, 0);
   RNA_def_property_ui_text(prop, "Turn Speed", "Turn speed in degrees per second");
 
   prop = RNA_def_property(srna, "turn_amount", PROP_FLOAT, PROP_ANGLE);
-  RNA_def_property_range(prop, 0, DEG2RAD(360));
-  RNA_def_property_ui_range(prop, 0, DEG2RAD(360), 1000, 0);
+  RNA_def_property_range(*prop, 0, DEG2RAD(360));
+  RNA_def_property_ui_range(*prop, 0, DEG2RAD(360), 1000, 0);
   RNA_def_property_ui_text(prop, "Turn Amount", "Amount in degrees per turn when using snap turn");
 
   prop = RNA_def_property(srna, "snap_turn", PROP_BOOLEAN, PROP_NONE);
@@ -5143,7 +5145,7 @@ static void rna_def_userdef_xr_navigation(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Invert Rotation", "Reverses the direction of rotation input");
 }
 
-static void rna_def_userdef_view(BlenderRNA *brna)
+static void rna_def_userdef_view(BlenderRNA &brna)
 {
   static const EnumPropertyItem timecode_styles[] = {
       {USER_TIMECODE_MINIMAL,
@@ -5262,26 +5264,26 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   PropertyRNA *prop;
   StructRNA *srna;
 
-  srna = RNA_def_struct(brna, "PreferencesView", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesView", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "View & Controls", "Preferences related to viewing data");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "View & Controls", "Preferences related to viewing data");
 
   /* View. */
   prop = RNA_def_property(srna, "ui_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_ui_text(
       prop, "UI Scale", "Changes the size of the fonts and widgets in the interface");
-  RNA_def_property_range(prop, 0.5f, 6.0f);
-  RNA_def_property_ui_range(prop, 0.5f, 3.0f, 1, 2);
+  RNA_def_property_range(*prop, 0.5f, 6.0f);
+  RNA_def_property_ui_range(*prop, 0.5f, 3.0f, 1, 2);
   RNA_def_property_update(prop, 0, "rna_userdef_gpu_and_text_update");
 
   prop = RNA_def_property(srna, "border_width", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(prop, "Border Width", "Size of the padding around each editor.");
-  RNA_def_property_range(prop, 1.0f, 10.0f);
+  RNA_def_property_range(*prop, 1.0f, 10.0f);
   RNA_def_property_update(prop, 0, "rna_userdef_gpu_update");
 
   prop = RNA_def_property(srna, "ui_line_width", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, line_width);
+  RNA_def_property_enum_items(*prop, line_width);
   RNA_def_property_ui_text(
       prop,
       "UI Line Width",
@@ -5348,8 +5350,8 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "playback_fps_samples");
   /* NOTE(@ideasman42): this maximum is arbitrary, 5000 samples averages over the last 10 seconds
    * for an animation playing back at 500fps, which seems like more than enough. */
-  RNA_def_property_range(prop, 0, 5000);
-  RNA_def_property_ui_range(prop, 0, 500, 1, 3);
+  RNA_def_property_range(*prop, 0, 5000);
+  RNA_def_property_ui_range(*prop, 0, 500, 1, 3);
   RNA_def_property_ui_text(
       prop,
       "FPS Average Samples",
@@ -5382,7 +5384,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "factor_display_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, factor_display_items);
+  RNA_def_property_enum_items(*prop, factor_display_items);
   RNA_def_property_ui_text(prop, "Factor Display Type", "How factor values are displayed");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
@@ -5428,7 +5430,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "open_toplevel_delay", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "menuthreshold1");
-  RNA_def_property_range(prop, 1, 40);
+  RNA_def_property_range(*prop, 1, 40);
   RNA_def_property_ui_text(
       prop,
       "Top Level Menu Open Delay",
@@ -5436,14 +5438,14 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "open_sublevel_delay", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "menuthreshold2");
-  RNA_def_property_range(prop, 1, 40);
+  RNA_def_property_range(*prop, 1, 40);
   RNA_def_property_ui_text(
       prop,
       "Sub Level Menu Open Delay",
       "Time delay in 1/10 seconds before automatically opening sub level menus");
 
   prop = RNA_def_property(srna, "color_picker_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, color_picker_types);
+  RNA_def_property_enum_items(*prop, color_picker_types);
   RNA_def_property_enum_sdna(prop, nullptr, "color_picker_type");
   RNA_def_property_ui_text(
       prop, "Color Picker Type", "Different styles of displaying the color picker widget");
@@ -5451,7 +5453,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   /* pie menus */
   prop = RNA_def_property(srna, "pie_initial_timeout", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop,
       "Recenter Timeout",
@@ -5459,30 +5461,30 @@ static void rna_def_userdef_view(BlenderRNA *brna)
       "(in 1/100ths of sec)");
 
   prop = RNA_def_property(srna, "pie_tap_timeout", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop,
                            "Tap Key Timeout",
                            "Pie menu button held longer than this will dismiss menu on release "
                            "(in 1/100ths of sec)");
 
   prop = RNA_def_property(srna, "pie_animation_timeout", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop,
       "Animation Timeout",
       "Time needed to fully animate the pie to unfolded state (in 1/100ths of sec)");
 
   prop = RNA_def_property(srna, "pie_menu_radius", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop, "Radius", "Pie menu size in pixels");
 
   prop = RNA_def_property(srna, "pie_menu_threshold", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop, "Threshold", "Distance from center needed before a selection can be made");
 
   prop = RNA_def_property(srna, "pie_menu_confirm", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop,
                            "Confirm Threshold",
                            "Distance threshold after which selection is made (zero to disable)");
@@ -5506,7 +5508,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "asset_access", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_asset_access_items);
+  RNA_def_property_enum_items(*prop, rna_enum_asset_access_items);
   RNA_def_property_ui_text(
       prop, "Asset Access", "Choose the visibility of online and offline assets");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
@@ -5522,25 +5524,25 @@ static void rna_def_userdef_view(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
   prop = RNA_def_property(srna, "header_align", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, header_align_items);
+  RNA_def_property_enum_items(*prop, header_align_items);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "uiflag");
-  RNA_def_property_enum_default(prop, 0);
+  RNA_def_property_enum_default(*prop, 0);
   RNA_def_property_ui_text(prop, "Header Position", "Default header position for new space-types");
   RNA_def_property_update(prop, 0, "rna_userdef_screen_update_header_default");
 
   prop = RNA_def_property(srna, "render_display_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, render_display_types);
+  RNA_def_property_enum_items(*prop, render_display_types);
   RNA_def_property_ui_text(
       prop, "Render Display Type", "Default location where rendered images will be displayed in");
 
   prop = RNA_def_property(srna, "filebrowser_display_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, temp_space_display_types);
+  RNA_def_property_enum_items(*prop, temp_space_display_types);
   RNA_def_property_ui_text(prop,
                            "File Browser Display Type",
                            "Default location where the File Editor will be displayed in");
 
   prop = RNA_def_property(srna, "preferences_display_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, temp_space_display_types);
+  RNA_def_property_enum_items(*prop, temp_space_display_types);
   RNA_def_property_ui_text(prop,
                            "Preferences Display Type",
                            "Default location where the Preferences will be displayed in");
@@ -5562,7 +5564,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "mini_axis_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, mini_axis_type_items);
+  RNA_def_property_enum_items(*prop, mini_axis_type_items);
   RNA_def_property_ui_text(
       prop,
       "Mini Axes Type",
@@ -5571,25 +5573,25 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mini_axis_size", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "rvisize");
-  RNA_def_property_range(prop, 10, 64);
+  RNA_def_property_range(*prop, 10, 64);
   RNA_def_property_ui_text(prop, "Mini Axes Size", "The axes icon's size");
   RNA_def_property_update(prop, 0, "rna_userdef_gizmo_update");
 
   prop = RNA_def_property(srna, "mini_axis_brightness", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "rvibright");
-  RNA_def_property_range(prop, 0, 10);
+  RNA_def_property_range(*prop, 0, 10);
   RNA_def_property_ui_text(prop, "Mini Axes Brightness", "Brightness of the icon");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "smooth_view", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "smooth_viewtx");
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop, "Smooth View", "Time to animate the view in milliseconds, zero to disable");
 
   prop = RNA_def_property(srna, "rotation_angle", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "pad_rot_angle");
-  RNA_def_property_range(prop, 0, 90);
+  RNA_def_property_range(*prop, 0, 90);
   RNA_def_property_ui_text(
       prop, "Rotation Angle", "Rotation step for numerical pad keys (2 4 6 8)");
 
@@ -5601,19 +5603,19 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "gizmo_size", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "gizmo_size");
-  RNA_def_property_range(prop, 10, 200);
+  RNA_def_property_range(*prop, 10, 200);
   RNA_def_property_ui_text(prop, "Gizmo Size", "Diameter of the gizmo");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "gizmo_size_navigate_v3d", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 30, 200);
+  RNA_def_property_range(*prop, 30, 200);
   RNA_def_property_ui_text(prop, "Navigate Gizmo Size", "The Navigate Gizmo size");
   RNA_def_property_update(prop, 0, "rna_userdef_gizmo_update");
 
   /* Lookdev */
   prop = RNA_def_property(srna, "lookdev_sphere_size", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "lookdev_sphere_size");
-  RNA_def_property_range(prop, 50, 400);
+  RNA_def_property_range(*prop, 50, 400);
   RNA_def_property_ui_text(
       prop, "Reference Sphere Size", "Diameter of the HDRI reference spheres");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
@@ -5622,7 +5624,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   prop = RNA_def_property(srna, "view2d_grid_spacing_min", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "v2d_min_gridsize");
   RNA_def_property_range(
-      prop, 1, 500); /* XXX: perhaps the lower range should only go down to 5? */
+      *prop, 1, 500); /* XXX: perhaps the lower range should only go down to 5? */
   RNA_def_property_ui_text(prop,
                            "2D View Minimum Grid Spacing",
                            "Minimum number of pixels between each gridline in 2D Viewports");
@@ -5630,7 +5632,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   /* TODO: add a setter for this, so that we can bump up the minimum size as necessary... */
   prop = RNA_def_property(srna, "timecode_style", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, timecode_styles);
+  RNA_def_property_enum_items(*prop, timecode_styles);
   RNA_def_property_enum_sdna(prop, nullptr, "timecode_style");
   RNA_def_property_enum_funcs(prop, nullptr, "rna_userdef_timecode_style_set", nullptr);
   RNA_def_property_ui_text(
@@ -5640,17 +5642,17 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "view_frame_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, zoom_frame_modes);
+  RNA_def_property_enum_items(*prop, zoom_frame_modes);
   RNA_def_property_enum_sdna(prop, nullptr, "view_frame_type");
   RNA_def_property_ui_text(
       prop, "Zoom to Frame Type", "How zooming to frame focuses around current frame");
 
   prop = RNA_def_property(srna, "view_frame_keyframes", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 1, 500);
+  RNA_def_property_range(*prop, 1, 500);
   RNA_def_property_ui_text(prop, "Zoom Keyframes", "Keyframes around cursor that we zoom around");
 
   prop = RNA_def_property(srna, "view_frame_seconds", PROP_FLOAT, PROP_TIME);
-  RNA_def_property_range(prop, 0.0, 10000.0);
+  RNA_def_property_range(*prop, 0.0, 10000.0);
   RNA_def_property_ui_text(prop, "Zoom Seconds", "Seconds around cursor that we zoom around");
 
   /* Text. */
@@ -5669,7 +5671,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "text_hinting", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "text_render");
-  RNA_def_property_enum_items(prop, text_hinting_items);
+  RNA_def_property_enum_items(*prop, text_hinting_items);
   RNA_def_property_ui_text(
       prop, "Text Hinting", "Method for making user interface text render sharp");
   RNA_def_property_update(prop, 0, "rna_userdef_text_update");
@@ -5689,7 +5691,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   prop = RNA_def_property(srna, "language", PROP_ENUM, PROP_NONE);
   /* Set this flag so scripts can access language information at run-time via `enum_items`. */
   RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
-  RNA_def_property_enum_items(prop, rna_enum_language_default_items);
+  RNA_def_property_enum_items(*prop, rna_enum_language_default_items);
 #  ifdef WITH_INTERNATIONAL
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_lang_enum_properties_itemf");
 #  else
@@ -5729,7 +5731,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_translation_update");
 
   prop = RNA_def_property(srna, "date_format", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_date_format_items);
+  RNA_def_property_enum_items(*prop, rna_enum_date_format_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_userdef_date_format_itemf");
   RNA_def_property_ui_text(prop, "Date Format", "Format for displaying date strings");
   RNA_def_property_update(prop, 0, "rna_userdef_language_update");
@@ -5749,7 +5751,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "time_format", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_time_format_items);
+  RNA_def_property_enum_items(*prop, rna_enum_time_format_items);
   RNA_def_property_ui_text(prop, "Time Format", "Format for displaying time strings");
   RNA_def_property_update(prop, 0, "rna_userdef_language_update");
 
@@ -5795,7 +5797,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 }
 
-static void rna_def_userdef_edit(BlenderRNA *brna)
+static void rna_def_userdef_edit(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
@@ -5835,16 +5837,16 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  srna = RNA_def_struct(brna, "PreferencesEdit", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesEdit", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "Edit Methods", "Settings for interacting with Blender data");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "Edit Methods", "Settings for interacting with Blender data");
 
   /* Edit Methods */
 
   prop = RNA_def_property(srna, "material_link", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, material_link_items);
+  RNA_def_property_enum_items(*prop, material_link_items);
   RNA_def_property_ui_text(
       prop,
       "Material Link To",
@@ -5852,7 +5854,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "object_align", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, object_align_items);
+  RNA_def_property_enum_items(*prop, object_align_items);
   RNA_def_property_ui_text(
       prop, "Align Object To", "The default alignment for objects added from a 3D viewport menu");
 
@@ -5862,7 +5864,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
       prop, "Enter Edit Mode", "Enter edit mode automatically after adding a new object");
 
   prop = RNA_def_property(srna, "collection_instance_empty_size", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.001f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.001f, FLT_MAX);
   RNA_def_property_ui_text(prop,
                            "Collection Instance Empty Size",
                            "Display size of the empty when new collection instances are created");
@@ -5881,14 +5883,14 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "undo_steps", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "undosteps");
-  RNA_def_property_range(prop, 0, 256);
+  RNA_def_property_range(*prop, 0, 256);
   RNA_def_property_int_funcs(prop, nullptr, "rna_userdef_undo_steps_set", nullptr);
   RNA_def_property_ui_text(
       prop, "Undo Steps", "Number of undo steps available (smaller values conserve memory)");
 
   prop = RNA_def_property(srna, "undo_memory_limit", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "undomemory");
-  RNA_def_property_range(prop, 0, max_memory_in_megabytes_int());
+  RNA_def_property_range(*prop, 0, max_memory_in_megabytes_int());
   RNA_def_property_ui_text(
       prop, "Undo Memory Size", "Maximum memory usage in megabytes (0 means unlimited)");
 
@@ -5909,7 +5911,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
                            "(default setting used for new Scenes)");
 
   prop = RNA_def_property(srna, "auto_keying_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, auto_key_modes);
+  RNA_def_property_enum_items(*prop, auto_key_modes);
   RNA_def_property_enum_funcs(
       prop, "rna_userdef_autokeymode_get", "rna_userdef_autokeymode_set", nullptr);
   RNA_def_property_ui_text(prop,
@@ -5934,11 +5936,11 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
   prop = RNA_def_property(srna, "key_insert_channels", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_ENUM_FLAG);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "key_insert_channels");
-  RNA_def_property_enum_items(prop, rna_enum_key_insert_channels);
+  RNA_def_property_enum_items(*prop, rna_enum_key_insert_channels);
   RNA_def_property_ui_text(prop,
                            "Default Key Channels",
                            "Which channels to insert keys at when no keying set is active");
-  RNA_def_property_enum_default(prop,
+  RNA_def_property_enum_default(*prop,
                                 USER_ANIM_KEY_CHANNEL_LOCATION | USER_ANIM_KEY_CHANNEL_ROTATION |
                                     USER_ANIM_KEY_CHANNEL_SCALE |
                                     USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES);
@@ -5979,25 +5981,25 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_anim_update");
 
   prop = RNA_def_property(srna, "fcurve_new_auto_smoothing", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_fcurve_auto_smoothing_items);
+  RNA_def_property_enum_items(*prop, rna_enum_fcurve_auto_smoothing_items);
   RNA_def_property_enum_sdna(prop, nullptr, "auto_smoothing_new");
   RNA_def_property_ui_text(prop,
                            "New Curve Smoothing Mode",
                            "Auto Handle Smoothing mode used for newly added F-Curves");
 
   prop = RNA_def_property(srna, "keyframe_new_interpolation_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_beztriple_interpolation_mode_items);
+  RNA_def_property_enum_items(*prop, rna_enum_beztriple_interpolation_mode_items);
   RNA_def_property_enum_sdna(prop, nullptr, "ipo_new");
   RNA_def_property_ui_text(prop,
                            "New Interpolation Type",
                            "Interpolation mode used for first keyframe on newly added F-Curves "
                            "(subsequent keyframes take interpolation from preceding keyframe)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ACTION);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ACTION);
 
   prop = RNA_def_property(srna, "keyframe_new_handle_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_keyframe_handle_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keyframe_handle_type_items);
   RNA_def_property_enum_sdna(prop, nullptr, "keyhandles_new");
-  RNA_def_property_enum_default(prop, HD_AUTO_ANIM);
+  RNA_def_property_enum_default(*prop, HD_AUTO_ANIM);
   RNA_def_property_ui_text(prop, "New Handles Type", "Handle type for handles of new keyframes");
 
   /* frame numbers */
@@ -6010,7 +6012,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
   /* fcurve opacity */
   prop = RNA_def_property(srna, "fcurve_unselected_alpha", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "fcu_inactive_alpha");
-  RNA_def_property_range(prop, 0.001f, 1.0f);
+  RNA_def_property_range(*prop, 0.001f, 1.0f);
   RNA_def_property_ui_text(prop,
                            "Unselected F-Curve Opacity",
                            "The opacity of unselected F-Curves against the "
@@ -6037,21 +6039,21 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
   /* grease pencil */
   prop = RNA_def_property(srna, "grease_pencil_manhattan_distance", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "gp_manhattandist");
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop,
                            "Grease Pencil Manhattan Distance",
                            "Pixels moved by mouse per axis when drawing stroke");
 
   prop = RNA_def_property(srna, "grease_pencil_euclidean_distance", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "gp_euclideandist");
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop,
                            "Grease Pencil Euclidean Distance",
                            "Distance moved by mouse when drawing stroke to include");
 
   prop = RNA_def_property(srna, "grease_pencil_eraser_radius", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "gp_eraser");
-  RNA_def_property_range(prop, 1, 500);
+  RNA_def_property_range(*prop, 1, 500);
   RNA_def_property_ui_text(prop, "Grease Pencil Eraser Radius", "Radius of eraser 'brush'");
 
   prop = RNA_def_property(srna, "grease_pencil_default_color", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -6086,8 +6088,8 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "default_strip_length", PROP_FLOAT, PROP_TIME_ABSOLUTE);
   RNA_def_property_float_sdna(prop, nullptr, "sequencer_default_strip_length");
-  RNA_def_property_range(prop, 0.0f, 36000.0f);
-  RNA_def_property_ui_range(prop, 0.1f, 360.0f, 10.0f, 3);
+  RNA_def_property_range(*prop, 0.0f, 36000.0f);
+  RNA_def_property_ui_range(*prop, 0.1f, 360.0f, 10.0f, 3);
   RNA_def_property_ui_text(
       prop,
       "Default Strip Length",
@@ -6222,7 +6224,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "node_preview_resolution", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "node_preview_res");
-  RNA_def_property_range(prop, 50, 250);
+  RNA_def_property_range(*prop, 50, 250);
   RNA_def_property_ui_text(prop,
                            "Node Preview Resolution",
                            "Resolution used for Shader node previews (should be changed for "
@@ -6231,7 +6233,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "noodle_curving", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "noodle_curving");
-  RNA_def_property_range(prop, 0, 10);
+  RNA_def_property_range(*prop, 0, 10);
   RNA_def_property_ui_text(prop, "Noodle Curving", "How sharply or smoothly noodle wires curve");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
@@ -6249,7 +6251,7 @@ static void rna_def_userdef_edit(BlenderRNA *brna)
       prop, "Cursor Surface Project", "Use the surface depth for cursor placement");
 }
 
-static void rna_def_userdef_system(BlenderRNA *brna)
+static void rna_def_userdef_system(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
@@ -6346,10 +6348,11 @@ static void rna_def_userdef_system(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  srna = RNA_def_struct(brna, "PreferencesSystem", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesSystem", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "System & OpenGL", "Graphics driver and operating system settings");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(
+      *srna, "System & OpenGL", "Graphics driver and operating system settings");
 
   /* UI settings. */
 
@@ -6383,14 +6386,14 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "memory_cache_limit", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "memcachelimit");
-  RNA_def_property_range(prop, 0, max_memory_in_megabytes_int());
+  RNA_def_property_range(*prop, 0, max_memory_in_megabytes_int());
   RNA_def_property_ui_text(prop, "Memory Cache Limit", "Memory cache limit (in megabytes)");
   RNA_def_property_update(prop, 0, "rna_Userdef_memcache_update");
 
   /* Nodes. */
 
   prop = RNA_def_property(srna, "nodes_stack_limit", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 1, INT32_MAX);
+  RNA_def_property_range(*prop, 1, INT32_MAX);
   RNA_def_property_ui_text(
       prop,
       "Nodes Stack Limit",
@@ -6403,7 +6406,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   /* Sequencer proxy setup */
 
   prop = RNA_def_property(srna, "sequencer_proxy_setup", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, seq_proxy_setup_options);
+  RNA_def_property_enum_items(*prop, seq_proxy_setup_options);
   RNA_def_property_enum_sdna(prop, nullptr, "sequencer_proxy_setup");
   RNA_def_property_ui_text(prop, "Proxy Setup", "When and how proxies are created");
 
@@ -6417,7 +6420,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "video_decoding_device", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "video_decoding_device");
-  RNA_def_property_enum_items(prop, rna_enum_preference_video_decoding_device_items);
+  RNA_def_property_enum_items(*prop, rna_enum_preference_video_decoding_device_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, nullptr, "rna_preference_video_decoding_device_itemf");
   RNA_def_property_ui_text(prop,
@@ -6427,7 +6430,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "scrollback", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "scrollback");
-  RNA_def_property_range(prop, 32, 32768);
+  RNA_def_property_range(*prop, 32, 32768);
   RNA_def_property_ui_text(
       prop, "Scrollback", "Maximum number of lines to store for the console buffer");
 
@@ -6472,7 +6475,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_update_compact_tabs");
 
   prop = RNA_def_property(srna, "viewport_aa", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_userdef_viewport_aa_items);
+  RNA_def_property_enum_items(*prop, rna_enum_userdef_viewport_aa_items);
   RNA_def_property_ui_text(
       prop, "Viewport Anti-Aliasing", "Method of anti-aliasing in 3d viewport");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -6499,7 +6502,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "gl_clip_alpha", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "glalphaclip");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Clip Alpha", "Clip alpha below this threshold in the 3D textured view");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
@@ -6508,20 +6511,20 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "anisotropic_filter", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "anisotropic_filter");
-  RNA_def_property_enum_items(prop, anisotropic_items);
+  RNA_def_property_enum_items(*prop, anisotropic_items);
   RNA_def_property_ui_text(prop, "Anisotropic Filtering", "Quality of anisotropic filtering");
   RNA_def_property_update(prop, 0, "rna_userdef_anisotropic_update");
 
   prop = RNA_def_property(srna, "gl_texture_limit", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "glreslimit");
-  RNA_def_property_enum_items(prop, gl_texture_clamp_items);
+  RNA_def_property_enum_items(*prop, gl_texture_clamp_items);
   RNA_def_property_ui_text(
       prop, "GL Texture Limit", "Limit the texture size to save graphics memory");
   RNA_def_property_update(prop, 0, "rna_userdef_gl_texture_limit_update");
 
   prop = RNA_def_property(srna, "texture_time_out", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "textimeout");
-  RNA_def_property_range(prop, 0, 3600);
+  RNA_def_property_range(*prop, 0, 3600);
   RNA_def_property_ui_text(
       prop,
       "Texture Time Out",
@@ -6530,7 +6533,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "texture_collection_rate", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "texcollectrate");
-  RNA_def_property_range(prop, 1, 3600);
+  RNA_def_property_range(*prop, 1, 3600);
   RNA_def_property_ui_text(
       prop,
       "Texture Collection Rate",
@@ -6538,7 +6541,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "vbo_time_out", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "vbotimeout");
-  RNA_def_property_range(prop, 0, 3600);
+  RNA_def_property_range(*prop, 0, 3600);
   RNA_def_property_ui_text(
       prop,
       "VBO Time Out",
@@ -6547,7 +6550,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "vbo_collection_rate", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "vbocollectrate");
-  RNA_def_property_range(prop, 1, 3600);
+  RNA_def_property_range(*prop, 1, 3600);
   RNA_def_property_ui_text(
       prop,
       "VBO Collection Rate",
@@ -6566,7 +6569,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   /* GPU backend selection */
   prop = RNA_def_property(srna, "gpu_backend", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "gpu_backend");
-  RNA_def_property_enum_items(prop, rna_enum_preference_gpu_backend_items);
+  RNA_def_property_enum_items(*prop, rna_enum_preference_gpu_backend_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_preference_gpu_backend_itemf");
   RNA_def_property_ui_text(
       prop,
@@ -6574,19 +6577,19 @@ static void rna_def_userdef_system(BlenderRNA *brna)
       "GPU backend to use (requires restarting Blender for changes to take effect)");
 
   prop = RNA_def_property(srna, "gpu_preferred_device", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_preference_gpu_preferred_device_items);
+  RNA_def_property_enum_items(*prop, rna_enum_preference_gpu_preferred_device_items);
   RNA_def_property_enum_funcs(prop,
                               "rna_preference_gpu_preferred_device_get",
                               "rna_preference_gpu_preferred_device_set",
                               "rna_preference_gpu_preferred_device_itemf");
-  RNA_def_property_enum_default(prop, 0);
+  RNA_def_property_enum_default(*prop, 0);
   RNA_def_property_ui_text(prop,
                            "Device",
                            "Preferred device to select during detection (requires restarting "
                            "Blender for changes to take effect)");
 
   prop = RNA_def_property(srna, "gpu_shader_workers", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 32);
+  RNA_def_property_range(*prop, 0, 32);
   RNA_def_property_ui_text(prop,
                            "Shader Compilation Workers",
                            "Number of shader compilation threads or subprocesses, "
@@ -6607,7 +6610,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "shader_compilation_method", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, shader_compilation_method_items);
+  RNA_def_property_enum_items(*prop, shader_compilation_method_items);
   RNA_def_property_ui_text(prop,
                            "Shader Compilation Method",
                            "Compilation method used for compiling shaders in parallel. "
@@ -6631,7 +6634,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "network_timeout", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "network_timeout");
-  RNA_def_property_int_default(prop, 10);
+  RNA_def_property_int_default(*prop, 10);
   RNA_def_property_ui_text(
       prop,
       "Network Timeout",
@@ -6640,7 +6643,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "network_connection_limit", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "network_connection_limit");
-  RNA_def_property_int_default(prop, 5);
+  RNA_def_property_int_default(*prop, 5);
   RNA_def_property_ui_text(
       prop,
       "Network Connection Limit",
@@ -6651,7 +6654,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "audio_mixing_buffer", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mixbufsize");
-  RNA_def_property_enum_items(prop, audio_mixing_samples_items);
+  RNA_def_property_enum_items(*prop, audio_mixing_samples_items);
   RNA_def_property_ui_text(
       prop, "Audio Mixing Buffer", "Number of samples used by the audio mixing buffer");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -6659,7 +6662,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "audio_device", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "audiodevice");
-  RNA_def_property_enum_items(prop, audio_device_items);
+  RNA_def_property_enum_items(*prop, audio_device_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_userdef_audio_device_itemf");
   RNA_def_property_ui_text(prop, "Audio Device", "Audio output device");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -6667,21 +6670,21 @@ static void rna_def_userdef_system(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "audio_sample_rate", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "audiorate");
-  RNA_def_property_enum_items(prop, audio_rate_items);
+  RNA_def_property_enum_items(*prop, audio_rate_items);
   RNA_def_property_ui_text(prop, "Audio Sample Rate", "Audio sample rate");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, 0, "rna_UserDef_audio_update");
 
   prop = RNA_def_property(srna, "audio_sample_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "audioformat");
-  RNA_def_property_enum_items(prop, audio_format_items);
+  RNA_def_property_enum_items(*prop, audio_format_items);
   RNA_def_property_ui_text(prop, "Audio Sample Format", "Audio sample format");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, 0, "rna_UserDef_audio_update");
 
   prop = RNA_def_property(srna, "audio_channels", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "audiochannels");
-  RNA_def_property_enum_items(prop, audio_channel_items);
+  RNA_def_property_enum_items(*prop, audio_channel_items);
   RNA_def_property_ui_text(prop, "Audio Channels", "Audio channel count");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, 0, "rna_UserDef_audio_update");
@@ -6713,7 +6716,7 @@ static void rna_def_userdef_system(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 }
 
-static void rna_def_userdef_input(BlenderRNA *brna)
+static void rna_def_userdef_input(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
@@ -6819,19 +6822,19 @@ static void rna_def_userdef_input(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  srna = RNA_def_struct(brna, "PreferencesInput", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesInput", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "Input", "Settings for input devices");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "Input", "Settings for input devices");
 
   prop = RNA_def_property(srna, "view_zoom_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "viewzoom");
-  RNA_def_property_enum_items(prop, view_zoom_styles);
+  RNA_def_property_enum_items(*prop, view_zoom_styles);
   RNA_def_property_ui_text(prop, "Zoom Style", "Which style to use for viewport scaling");
 
   prop = RNA_def_property(srna, "view_zoom_axis", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "uiflag");
-  RNA_def_property_enum_items(prop, view_zoom_axes);
+  RNA_def_property_enum_items(*prop, view_zoom_axes);
   RNA_def_property_ui_text(prop, "Zoom Axis", "Axis of mouse movement to zoom in or out on");
 
   prop = RNA_def_property(srna, "use_multitouch_gestures", PROP_BOOLEAN, PROP_NONE);
@@ -6880,7 +6883,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "view_rotate_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, view_rotation_items);
+  RNA_def_property_enum_items(*prop, view_rotation_items);
   RNA_def_property_ui_text(prop, "Orbit Method", "Orbit method in the viewport");
 
   prop = RNA_def_property(srna, "use_mouse_continuous", PROP_BOOLEAN, PROP_NONE);
@@ -6907,7 +6910,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   /* View Navigation */
   prop = RNA_def_property(srna, "navigation_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "navigation_mode");
-  RNA_def_property_enum_items(prop, rna_enum_navigation_mode_items);
+  RNA_def_property_enum_items(*prop, rna_enum_navigation_mode_items);
   RNA_def_property_ui_text(prop, "View Navigation", "Which method to use for viewport navigation");
 
   prop = RNA_def_property(srna, "walk_navigation", PROP_POINTER, PROP_NONE);
@@ -6917,20 +6920,20 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Walk Navigation", "Settings for walk navigation mode");
 
   prop = RNA_def_property(srna, "view_rotate_sensitivity_turntable", PROP_FLOAT, PROP_ANGLE);
-  RNA_def_property_range(prop, DEG2RADF(0.001f), DEG2RADF(15.0f));
-  RNA_def_property_ui_range(prop, DEG2RADF(0.001f), DEG2RADF(15.0f), 1.0f, 2);
+  RNA_def_property_range(*prop, DEG2RADF(0.001f), DEG2RADF(15.0f));
+  RNA_def_property_ui_range(*prop, DEG2RADF(0.001f), DEG2RADF(15.0f), 1.0f, 2);
   RNA_def_property_ui_text(prop,
                            "Orbit Sensitivity",
                            "Rotation amount per pixel to control how fast the viewport orbits");
 
   prop = RNA_def_property(srna, "view_rotate_sensitivity_trackball", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.1f, 10.0f);
-  RNA_def_property_ui_range(prop, 0.1f, 2.0f, 0.01f, 2);
+  RNA_def_property_range(*prop, 0.1f, 10.0f);
+  RNA_def_property_ui_range(*prop, 0.1f, 2.0f, 0.01f, 2);
   RNA_def_property_ui_text(prop, "Orbit Sensitivity", "Scale trackball orbit sensitivity");
 
   /* Click-drag threshold for tablet & mouse. */
   prop = RNA_def_property(srna, "drag_threshold_mouse", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 255);
+  RNA_def_property_range(*prop, 1, 255);
   RNA_def_property_ui_text(prop,
                            "Mouse Drag Threshold",
                            "Number of pixels to drag before a drag event is triggered "
@@ -6939,7 +6942,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_window_csd_params_update");
 
   prop = RNA_def_property(srna, "drag_threshold_tablet", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 255);
+  RNA_def_property_range(*prop, 1, 255);
   RNA_def_property_ui_text(prop,
                            "Tablet Drag Threshold",
                            "Number of pixels to drag before a drag event is triggered "
@@ -6947,7 +6950,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
                            "(otherwise click events are detected)");
 
   prop = RNA_def_property(srna, "drag_threshold", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 1, 255);
+  RNA_def_property_range(*prop, 1, 255);
   RNA_def_property_ui_text(prop,
                            "Drag Threshold",
                            "Number of pixels to drag before a drag event is triggered "
@@ -6955,8 +6958,8 @@ static void rna_def_userdef_input(BlenderRNA *brna)
                            "(otherwise click events are detected)");
 
   prop = RNA_def_property(srna, "move_threshold", PROP_INT, PROP_PIXEL);
-  RNA_def_property_range(prop, 0, 255);
-  RNA_def_property_ui_range(prop, 0, 10, 1, -1);
+  RNA_def_property_range(*prop, 0, 255);
+  RNA_def_property_ui_range(*prop, 0, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Motion Threshold",
                            "Number of pixels to before the cursor is considered to have moved "
@@ -6964,19 +6967,19 @@ static void rna_def_userdef_input(BlenderRNA *brna)
 
   /* tablet pressure curve */
   prop = RNA_def_property(srna, "pressure_threshold_max", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.01f, 3);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.01f, 3);
   RNA_def_property_ui_text(
       prop, "Max Threshold", "Raw input pressure value that is interpreted as 100% by Blender");
 
   prop = RNA_def_property(srna, "pressure_softness", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -1.0f, 1.0f, 0.1f, 2);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -1.0f, 1.0f, 0.1f, 2);
   RNA_def_property_ui_text(
       prop, "Softness", "Adjusts softness of the low pressure response onset using a gamma curve");
 
   prop = RNA_def_property(srna, "tablet_api", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, tablet_api);
+  RNA_def_property_enum_items(*prop, tablet_api);
   RNA_def_property_ui_text(prop,
                            "Tablet API",
                            "Select the tablet API to use for pressure sensitivity (may require "
@@ -6998,24 +7001,24 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   /* 3D mouse settings */
   /* global options */
   prop = RNA_def_property(srna, "ndof_translation_sensitivity", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01f, 40.0f);
+  RNA_def_property_range(*prop, 0.01f, 40.0f);
   RNA_def_property_ui_text(
       prop, "Pan Sensitivity", "Overall sensitivity of the 3D Mouse for translation");
 
   prop = RNA_def_property(srna, "ndof_rotation_sensitivity", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01f, 40.0f);
+  RNA_def_property_range(*prop, 0.01f, 40.0f);
   RNA_def_property_ui_text(
       prop, "Orbit Sensitivity", "Overall sensitivity of the 3D Mouse for rotation");
 
   prop = RNA_def_property(srna, "ndof_deadzone", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Deadzone", "Threshold of initial movement needed from the device's rest position");
   RNA_def_property_update(prop, 0, "rna_userdef_ndof_deadzone_update");
 
   prop = RNA_def_property(srna, "ndof_zoom_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "ndof_flag");
-  RNA_def_property_enum_items(prop, ndof_zoom_direction_items);
+  RNA_def_property_enum_items(*prop, ndof_zoom_direction_items);
   RNA_def_property_ui_text(
       prop, "Zoom direction", "Which axis of the 3D Mouse cap zooms the view");
 
@@ -7035,7 +7038,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
 
   /* 3D view */
   prop = RNA_def_property(srna, "ndof_navigation_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, ndof_view_navigation_items);
+  RNA_def_property_enum_items(*prop, ndof_view_navigation_items);
   RNA_def_property_ui_text(prop, "NDOF View Navigate", "3D Mouse Navigation Mode");
 
   prop = RNA_def_property(srna, "ndof_lock_horizon", PROP_BOOLEAN, PROP_NONE);
@@ -7118,7 +7121,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mouse_double_click_time", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "dbl_click_time");
-  RNA_def_property_range(prop, 1, 1000);
+  RNA_def_property_range(*prop, 1, 1000);
   RNA_def_property_ui_text(prop, "Double Click Timeout", "Time/delay (in ms) for a double click");
   RNA_def_property_update(prop, 0, "rna_userdef_window_csd_params_update");
 
@@ -7139,7 +7142,7 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   /* Only needed because of WIN32 inability to support the option. */
   RNA_def_property_enum_funcs(
       prop, "rna_UserDef_mouse_emulate_3_button_modifier_get", nullptr, nullptr);
-  RNA_def_property_enum_items(prop, mouse_emulate_3_button_modifier);
+  RNA_def_property_enum_items(*prop, mouse_emulate_3_button_modifier);
   RNA_def_property_ui_text(
       prop, "Emulate 3 Button Modifier", "Hold this modifier to emulate the middle mouse button");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -7165,25 +7168,25 @@ static void rna_def_userdef_input(BlenderRNA *brna)
   };
   prop = RNA_def_property(srna, "touchpad_scroll_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "trackpad_scroll_direction");
-  RNA_def_property_enum_items(prop, touchpad_scroll_direction_items);
+  RNA_def_property_enum_items(*prop, touchpad_scroll_direction_items);
   RNA_def_property_ui_text(prop, "Touchpad Scroll Direction", "Scroll direction (Wayland only)");
 }
 
-static void rna_def_userdef_keymap(BlenderRNA *brna)
+static void rna_def_userdef_keymap(BlenderRNA &brna)
 {
   PropertyRNA *prop;
 
-  StructRNA *srna = RNA_def_struct(brna, "PreferencesKeymap", nullptr);
-  RNA_def_struct_sdna(srna, "UserDef");
+  StructRNA &srna = *RNA_def_struct(&brna, "PreferencesKeymap", nullptr);
+  RNA_def_struct_sdna(&srna, "UserDef");
   RNA_def_struct_nested(brna, srna, "Preferences");
   RNA_def_struct_ui_text(srna, "Keymap", "Shortcut setup for keyboards and other input devices");
 
-  prop = RNA_def_property(srna, "show_ui_keyconfig", PROP_BOOLEAN, PROP_NONE);
+  prop = RNA_def_property(&srna, "show_ui_keyconfig", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(
       prop, nullptr, "space_data.flag", USER_SPACEDATA_INPUT_HIDE_UI_KEYCONFIG);
   RNA_def_property_ui_text(prop, "Show UI Key-Config", "");
 
-  prop = RNA_def_property(srna, "active_keyconfig", PROP_STRING, PROP_DIRPATH);
+  prop = RNA_def_property(&srna, "active_keyconfig", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_string_sdna(prop, nullptr, "keyconfigstr");
   RNA_def_property_ui_text(prop, "Key Config", "The name of the active key configuration");
 }
@@ -7197,7 +7200,7 @@ static void rna_def_userdef_filepaths_asset_library(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "UserAssetLibrary", nullptr);
   RNA_def_struct_sdna(srna, "bUserAssetLibrary");
   RNA_def_struct_ui_text(
-      srna, "Asset Library", "Settings to define a reusable library for Asset Browsers to use");
+      *srna, "Asset Library", "Settings to define a reusable library for Asset Browsers to use");
   RNA_def_struct_refine_func(srna, "rna_UserAssetLibrary_refine");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
@@ -7222,7 +7225,7 @@ static void rna_def_userdef_filepaths_asset_library(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_asset_library_remote_url_update");
 
   prop = RNA_def_property(srna, "import_method", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_asset_import_method_items);
+  RNA_def_property_enum_items(*prop, rna_enum_asset_import_method_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, nullptr, "rna_preference_asset_libray_import_method_itemf");
   RNA_def_property_enum_default_func(prop, "rna_preference_asset_libray_import_method_default");
@@ -7292,12 +7295,12 @@ static void rna_def_userdef_filepaths_asset_library(BlenderRNA *brna)
       "If the UUID is invalid for the asset, the invalid string will be available here.");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
-  func = RNA_def_function(srna, "is_available", "rna_userdef_asset_library_is_available");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "is_available", "rna_userdef_asset_library_is_available");
+  RNA_def_function_ui_description(*func,
                                   "Check if this asset library can be used, this matches "
                                   "\"enabled\" except asset libraries defined by extensions also "
                                   "require their repository to be enabled");
-  RNA_def_function_return(func, RNA_def_boolean(func, "result", false, "", ""));
+  RNA_def_function_return(func, *RNA_def_boolean(func, "result", false, "", ""));
 }
 
 static void rna_def_userdef_preferences_asset_library(BlenderRNA *brna)
@@ -7307,7 +7310,7 @@ static void rna_def_userdef_preferences_asset_library(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "PreferencesAssetLibrary", "UserAssetLibrary");
   RNA_def_struct_sdna(srna, "bUserAssetLibrary");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Preferences Asset Library",
                          "An asset library defined in the Preferences, available whatever project "
                          "or blend file is open");
@@ -7316,7 +7319,7 @@ static void rna_def_userdef_preferences_asset_library(BlenderRNA *brna)
   RNA_def_property_string_sdna(prop, nullptr, "dirpath");
   RNA_def_property_ui_text(
       prop, "Path", "Path to a directory with .blend files to use as an asset library");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_userdef_asset_library_path_set");
   RNA_def_property_editable_func(prop, "rna_userdef_asset_library_path_editable");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -7331,17 +7334,17 @@ static void rna_def_project_asset_library(BlenderRNA *brna)
   /* Separate subclass than PreferencesAssetLibrary, to set PROP_VARIABLES_PROJECT on the path. */
   srna = RNA_def_struct(brna, "ProjectAssetLibrary", "UserAssetLibrary");
   RNA_def_struct_sdna(srna, "bUserAssetLibrary");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Project Asset Library",
                          "Settings to define a reusable library for Asset Browsers to use");
 
   prop = RNA_def_property(srna, "path", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_string_sdna(prop, nullptr, "dirpath");
   RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_TEMPLATES);
-  RNA_def_property_path_template_type(prop, PROP_VARIABLES_PROJECT);
+  RNA_def_property_path_template_type(*prop, PROP_VARIABLES_PROJECT);
   RNA_def_property_ui_text(
       prop, "Path", "Path to a directory with .blend files to use as an asset library");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_userdef_asset_library_path_set");
   RNA_def_property_editable_func(prop, "rna_userdef_asset_library_path_editable");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -7356,7 +7359,7 @@ static void rna_def_userdef_filepaths_extension_repo(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "UserExtensionRepo", nullptr);
   RNA_def_struct_sdna(srna, "bUserExtensionRepo");
   RNA_def_struct_ui_text(
-      srna, "Extension Repository", "Settings to define an extension repository");
+      *srna, "Extension Repository", "Settings to define an extension repository");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Unique repository name");
@@ -7372,14 +7375,14 @@ static void rna_def_userdef_filepaths_extension_repo(BlenderRNA *brna)
   prop = RNA_def_property(srna, "custom_directory", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_string_sdna(prop, nullptr, "custom_dirpath");
   RNA_def_property_ui_text(prop, "Custom Directory", "The local directory containing extensions");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_string_funcs(
       prop, nullptr, nullptr, "rna_userdef_extension_repo_custom_directory_set");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_ui_text(prop, "Directory", "The local directory containing extensions");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_string_funcs(prop,
                                 "rna_userdef_extension_repo_directory_get",
@@ -7393,7 +7396,7 @@ static void rna_def_userdef_filepaths_extension_repo(BlenderRNA *brna)
       "URL",
       "Remote URL to the extension repository, "
       "the file-system may be referenced using the file URI scheme: \"file://\"");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_update(prop, 0, "rna_userdef_extension_sync_update");
 
   prop = RNA_def_property(srna, "access_token", PROP_STRING, PROP_PASSWORD);
@@ -7406,7 +7409,7 @@ static void rna_def_userdef_filepaths_extension_repo(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_extension_sync_update");
 
   prop = RNA_def_property(srna, "source", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_preferences_extension_repo_source_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_preferences_extension_repo_source_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_userdef_extension_repo_source_set", nullptr);
   RNA_def_property_ui_text(
       prop,
@@ -7478,16 +7481,16 @@ static void rna_def_userdef_filepaths_extension_repo(BlenderRNA *brna)
 
 static void rna_def_userdef_script_directory(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "ScriptDirectory", nullptr);
-  RNA_def_struct_sdna(srna, "bUserScriptDirectory");
+  StructRNA &srna = *RNA_def_struct(brna, "ScriptDirectory", nullptr);
+  RNA_def_struct_sdna(&srna, "bUserScriptDirectory");
   RNA_def_struct_ui_text(srna, "Python Scripts Directory", "");
 
   PropertyRNA *prop;
 
-  prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
+  prop = RNA_def_property(&srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Identifier for the Python scripts directory");
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_userdef_script_directory_name_set");
-  RNA_def_struct_name_property(srna, prop);
+  RNA_def_struct_name_property(&srna, prop);
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   /* NOTE(@ideasman42): Ideally, changing scripts directory would behave as if
@@ -7506,7 +7509,7 @@ static void rna_def_userdef_script_directory(BlenderRNA *brna)
    * running at the time this runs). So accept the limitation having to restart
    * before changes to script directories are taken into account. */
 
-  prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
+  prop = RNA_def_property(&srna, "directory", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_string_sdna(prop, nullptr, "dir_path");
   RNA_def_property_ui_text(
       prop,
@@ -7523,22 +7526,22 @@ static void rna_def_userdef_script_directory_collection(BlenderRNA *brna, Proper
 
   RNA_def_property_srna(cprop, "ScriptDirectoryCollection");
   srna = RNA_def_struct(brna, "ScriptDirectoryCollection", nullptr);
-  RNA_def_struct_ui_text(srna, "Python Scripts Directories", "");
+  RNA_def_struct_ui_text(*srna, "Python Scripts Directories", "");
 
-  func = RNA_def_function(srna, "new", "rna_userdef_script_directory_new");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
-  RNA_def_function_ui_description(func, "Add a new Python script directory");
+  func = RNA_def_function(*srna, "new", "rna_userdef_script_directory_new");
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
+  RNA_def_function_ui_description(*func, "Add a new Python script directory");
   /* return type */
   parm = RNA_def_pointer(func, "script_directory", "ScriptDirectory", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_userdef_script_directory_remove");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a Python script directory");
+  func = RNA_def_function(*srna, "remove", "rna_userdef_script_directory_remove");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a Python script directory");
   parm = RNA_def_pointer(func, "script_directory", "ScriptDirectory", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 static void rna_def_userdef_asset_library_collection(BlenderRNA *brna, PropertyRNA *cprop)
@@ -7550,7 +7553,7 @@ static void rna_def_userdef_asset_library_collection(BlenderRNA *brna, PropertyR
 
   RNA_def_property_srna(cprop, "AssetLibraryCollection");
   srna = RNA_def_struct(brna, "AssetLibraryCollection", nullptr);
-  RNA_def_struct_ui_text(srna, "User Asset Libraries", "Collection of user asset libraries");
+  RNA_def_struct_ui_text(*srna, "User Asset Libraries", "Collection of user asset libraries");
 
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "UserAssetLibrary");
@@ -7564,9 +7567,9 @@ static void rna_def_userdef_asset_library_collection(BlenderRNA *brna, PropertyR
       prop, "Active Asset Library", "The asset library being edited in the Preferences UI");
   RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
 
-  func = RNA_def_function(srna, "new", "rna_userdef_asset_library_new");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Add a new Asset Library");
+  func = RNA_def_function(*srna, "new", "rna_userdef_asset_library_new");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add a new Asset Library");
   RNA_def_string(func, "name", nullptr, sizeof(bUserAssetLibrary::name), "Name", "");
   RNA_def_string(func, "directory", nullptr, sizeof(bUserAssetLibrary::dirpath), "Directory", "");
   RNA_def_string(func,
@@ -7584,14 +7587,14 @@ static void rna_def_userdef_asset_library_collection(BlenderRNA *brna, PropertyR
       "When set, the library is defined by this extension (repository module and package ID)");
   /* return type */
   parm = RNA_def_pointer(func, "library", "UserAssetLibrary", "", "Newly added asset library");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_userdef_asset_library_remove");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove an Asset Library");
+  func = RNA_def_function(*srna, "remove", "rna_userdef_asset_library_remove");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove an Asset Library");
   parm = RNA_def_pointer(func, "library", "UserAssetLibrary", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 static void rna_def_userdef_extension_repos_collection(BlenderRNA *brna, PropertyRNA *cprop)
@@ -7603,11 +7606,11 @@ static void rna_def_userdef_extension_repos_collection(BlenderRNA *brna, Propert
   RNA_def_property_srna(cprop, "UserExtensionRepoCollection");
   srna = RNA_def_struct(brna, "UserExtensionRepoCollection", nullptr);
   RNA_def_struct_ui_text(
-      srna, "User Extension Repositories", "Collection of user extension repositories");
+      *srna, "User Extension Repositories", "Collection of user extension repositories");
 
-  func = RNA_def_function(srna, "new", "rna_userdef_extension_repo_new");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
-  RNA_def_function_ui_description(func, "Add a new repository");
+  func = RNA_def_function(*srna, "new", "rna_userdef_extension_repo_new");
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
+  RNA_def_function_ui_description(*func, "Add a new repository");
 
   RNA_def_string(func, "name", nullptr, sizeof(bUserExtensionRepo::name), "Name", "");
   RNA_def_string(func, "module", nullptr, sizeof(bUserExtensionRepo::module), "Module", "");
@@ -7628,18 +7631,18 @@ static void rna_def_userdef_extension_repos_collection(BlenderRNA *brna, Propert
 
   /* return type */
   parm = RNA_def_pointer(func, "repo", "UserExtensionRepo", "", "Newly added repository");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_userdef_extension_repo_remove");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove repos");
+  func = RNA_def_function(*srna, "remove", "rna_userdef_extension_repo_remove");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove repos");
   parm = RNA_def_pointer(func, "repo", "UserExtensionRepo", "", "Repository to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
-static void rna_def_userdef_filepaths(BlenderRNA *brna)
+static void rna_def_userdef_filepaths(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
@@ -7681,10 +7684,10 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  srna = RNA_def_struct(brna, "PreferencesFilePaths", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesFilePaths", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "File Paths", "Default paths for external files");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "File Paths", "Default paths for external files");
 
   prop = RNA_def_property(srna, "show_hidden_files_datablocks", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "uiflag", USER_HIDE_DOT);
@@ -7767,12 +7770,12 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
                            "Render Output Directory",
                            "The default directory for rendering output, for new scenes");
 
-  rna_def_userdef_script_directory(brna);
+  rna_def_userdef_script_directory(&brna);
 
   prop = RNA_def_property(srna, "script_directories", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "ScriptDirectory");
   RNA_def_property_ui_text(prop, "Python Scripts Directory", "");
-  rna_def_userdef_script_directory_collection(brna, prop);
+  rna_def_userdef_script_directory_collection(&brna, prop);
 
   prop = RNA_def_property(srna, "i18n_branches_directory", PROP_STRING, PROP_DIRPATH);
   RNA_def_property_string_sdna(prop, nullptr, "i18ndir");
@@ -7844,7 +7847,7 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "animation_player_preset", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "anim_player_preset");
-  RNA_def_property_enum_items(prop, anim_player_presets);
+  RNA_def_property_enum_items(*prop, anim_player_presets);
   RNA_def_property_ui_text(
       prop, "Animation Player Preset", "Preset configs for external animation players");
 
@@ -7852,7 +7855,7 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "save_version", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "versions");
-  RNA_def_property_range(prop, 0, 32);
+  RNA_def_property_range(*prop, 0, 32);
   RNA_def_property_ui_text(
       prop,
       "Save Versions",
@@ -7868,35 +7871,35 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_autosave_update");
 
   prop = RNA_def_property(srna, "save_modified_images", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, save_modified_images_items);
+  RNA_def_property_enum_items(*prop, save_modified_images_items);
   RNA_def_property_ui_text(prop,
                            "Save Modified Images",
                            "How modified images should be handled when saving the .blend file");
 
   prop = RNA_def_property(srna, "auto_save_time", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "savetime");
-  RNA_def_property_range(prop, 1, 60);
+  RNA_def_property_range(*prop, 1, 60);
   RNA_def_property_ui_text(
       prop, "Auto Save Time", "The time (in minutes) to wait between automatic temporary saves");
   RNA_def_property_update(prop, 0, "rna_userdef_autosave_update");
 
   prop = RNA_def_property(srna, "recent_files", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(
       prop, "Recent Files", "Maximum number of recently opened files to remember");
 
   prop = RNA_def_property(srna, "file_preview_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, preview_type_items);
+  RNA_def_property_enum_items(*prop, preview_type_items);
   RNA_def_property_ui_text(prop, "File Preview Type", "What type of blend preview to create");
 
-  rna_def_userdef_filepaths_asset_library(brna);
-  rna_def_userdef_preferences_asset_library(brna);
-  rna_def_project_asset_library(brna);
+  rna_def_userdef_filepaths_asset_library(&brna);
+  rna_def_userdef_preferences_asset_library(&brna);
+  rna_def_project_asset_library(&brna);
 
   prop = RNA_def_property(srna, "asset_libraries", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "UserAssetLibrary");
   RNA_def_property_ui_text(prop, "Asset Libraries", "");
-  rna_def_userdef_asset_library_collection(brna, prop);
+  rna_def_userdef_asset_library_collection(&brna, prop);
 
   prop = RNA_def_property(srna, "active_asset_library", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(prop,
@@ -7904,16 +7907,16 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
                            "Index of the asset library being edited in the Preferences UI");
 }
 
-static void rna_def_userdef_asset_libraries(BlenderRNA *brna)
+static void rna_def_userdef_asset_libraries(BlenderRNA &brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "PreferencesAssetLibraries", nullptr);
-  RNA_def_struct_sdna(srna, "UserDef");
+  StructRNA &srna = *RNA_def_struct(&brna, "PreferencesAssetLibraries", nullptr);
+  RNA_def_struct_sdna(&srna, "UserDef");
   RNA_def_struct_nested(brna, srna, "Preferences");
   RNA_def_struct_ui_text(srna, "Asset Libraries", "");
 
   PropertyRNA *prop;
 
-  prop = RNA_def_property(srna, "use_online_essentials", PROP_BOOLEAN, PROP_NONE);
+  prop = RNA_def_property(&srna, "use_online_essentials", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "asset_flag", USER_ASSETS_USE_ONLINE_ESSENTIALS);
   RNA_def_property_ui_text(
       prop,
@@ -7924,15 +7927,15 @@ static void rna_def_userdef_asset_libraries(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_asset_libraries_use_online_essentials_update");
 }
 
-static void rna_def_userdef_extensions(BlenderRNA *brna)
+static void rna_def_userdef_extensions(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
 
-  srna = RNA_def_struct(brna, "PreferencesExtensions", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesExtensions", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "Extensions", "Settings for extensions");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "Extensions", "Settings for extensions");
 
   prop = RNA_def_property(srna, "use_online_access_handled", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(
@@ -7942,13 +7945,13 @@ static void rna_def_userdef_extensions(BlenderRNA *brna)
       "Online Access",
       "The user has been shown the \"Online Access\" prompt and made a choice");
 
-  rna_def_userdef_filepaths_extension_repo(brna);
+  rna_def_userdef_filepaths_extension_repo(&brna);
 
   prop = RNA_def_property(srna, "repos", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "extension_repos", nullptr);
   RNA_def_property_struct_type(prop, "UserExtensionRepo");
   RNA_def_property_ui_text(prop, "Extension Repositories", "");
-  rna_def_userdef_extension_repos_collection(brna, prop);
+  rna_def_userdef_extension_repos_collection(&brna, prop);
 
   prop = RNA_def_property(srna, "active_repo", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "active_extension_repo");
@@ -7961,15 +7964,15 @@ static void rna_def_userdef_extensions(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
 }
 
-static void rna_def_userdef_apps(BlenderRNA *brna)
+static void rna_def_userdef_apps(BlenderRNA &brna)
 {
   PropertyRNA *prop;
   StructRNA *srna;
 
-  srna = RNA_def_struct(brna, "PreferencesApps", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesApps", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "Apps", "Preferences that work only for apps");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "Apps", "Preferences that work only for apps");
 
   prop = RNA_def_property(srna, "show_corner_split", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "app_flag", USER_APP_LOCK_CORNER_SPLIT);
@@ -7989,15 +7992,15 @@ static void rna_def_userdef_apps(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_userdef_screen_update");
 }
 
-static void rna_def_userdef_experimental(BlenderRNA *brna)
+static void rna_def_userdef_experimental(BlenderRNA &brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
 
-  srna = RNA_def_struct(brna, "PreferencesExperimental", nullptr);
+  srna = RNA_def_struct(&brna, "PreferencesExperimental", nullptr);
   RNA_def_struct_sdna(srna, "UserDef_Experimental");
-  RNA_def_struct_nested(brna, srna, "Preferences");
-  RNA_def_struct_ui_text(srna, "Experimental", "Experimental features");
+  RNA_def_struct_nested(brna, *srna, "Preferences");
+  RNA_def_struct_ui_text(*srna, "Experimental", "Experimental features");
 
   prop = RNA_def_property(srna, "use_undo_legacy", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "use_undo_legacy", 1);
@@ -8139,22 +8142,22 @@ static void rna_def_userdef_addon_collection(BlenderRNA *brna, PropertyRNA *cpro
 
   RNA_def_property_srna(cprop, "Addons");
   srna = RNA_def_struct(brna, "Addons", nullptr);
-  RNA_def_struct_ui_text(srna, "User Add-ons", "Collection of add-ons");
+  RNA_def_struct_ui_text(*srna, "User Add-ons", "Collection of add-ons");
 
-  func = RNA_def_function(srna, "new", "rna_userdef_addon_new");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
-  RNA_def_function_ui_description(func, "Add a new add-on");
+  func = RNA_def_function(*srna, "new", "rna_userdef_addon_new");
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
+  RNA_def_function_ui_description(*func, "Add a new add-on");
   /* return type */
   parm = RNA_def_pointer(func, "addon", "Addon", "", "Add-on data");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_userdef_addon_remove");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove add-on");
+  func = RNA_def_function(*srna, "remove", "rna_userdef_addon_remove");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove add-on");
   parm = RNA_def_pointer(func, "addon", "Addon", "", "Add-on to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 static void rna_def_userdef_autoexec_path_collection(BlenderRNA *brna, PropertyRNA *cprop)
@@ -8165,22 +8168,22 @@ static void rna_def_userdef_autoexec_path_collection(BlenderRNA *brna, PropertyR
 
   RNA_def_property_srna(cprop, "PathCompareCollection");
   srna = RNA_def_struct(brna, "PathCompareCollection", nullptr);
-  RNA_def_struct_ui_text(srna, "Paths Compare", "Collection of paths");
+  RNA_def_struct_ui_text(*srna, "Paths Compare", "Collection of paths");
 
-  func = RNA_def_function(srna, "new", "rna_userdef_pathcompare_new");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
-  RNA_def_function_ui_description(func, "Add a new path");
+  func = RNA_def_function(*srna, "new", "rna_userdef_pathcompare_new");
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
+  RNA_def_function_ui_description(*func, "Add a new path");
   /* return type */
   parm = RNA_def_pointer(func, "pathcmp", "PathCompare", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_userdef_pathcompare_remove");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove path");
+  func = RNA_def_function(*srna, "remove", "rna_userdef_pathcompare_remove");
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove path");
   parm = RNA_def_pointer(func, "pathcmp", "PathCompare", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 void RNA_def_userdef(BlenderRNA *brna)
@@ -8197,11 +8200,11 @@ void RNA_def_userdef(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Preferences", nullptr);
   RNA_def_struct_sdna(srna, "UserDef");
-  RNA_def_struct_ui_text(srna, "Preferences", "Global preferences");
+  RNA_def_struct_ui_text(*srna, "Preferences", "Global preferences");
 
   prop = RNA_def_property(srna, "active_section", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "space_data.section_active");
-  RNA_def_property_enum_items(prop, rna_enum_preference_section_items);
+  RNA_def_property_enum_items(*prop, rna_enum_preference_section_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_UseDef_active_section_itemf");
   RNA_def_property_ui_text(prop, "Active Section", "Preferences");
   RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
@@ -8366,21 +8369,21 @@ void RNA_def_userdef(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Dirty", "Preferences have changed");
   RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
 
-  rna_def_userdef_view(brna);
-  rna_def_userdef_edit(brna);
-  rna_def_userdef_input(brna);
-  rna_def_userdef_keymap(brna);
-  rna_def_userdef_filepaths(brna);
-  rna_def_userdef_asset_libraries(brna);
-  rna_def_userdef_extensions(brna);
-  rna_def_userdef_system(brna);
+  rna_def_userdef_view(*brna);
+  rna_def_userdef_edit(*brna);
+  rna_def_userdef_input(*brna);
+  rna_def_userdef_keymap(*brna);
+  rna_def_userdef_filepaths(*brna);
+  rna_def_userdef_asset_libraries(*brna);
+  rna_def_userdef_extensions(*brna);
+  rna_def_userdef_system(*brna);
   rna_def_userdef_addon(brna);
   rna_def_userdef_addon_pref(brna);
   rna_def_userdef_studiolights(brna);
   rna_def_userdef_studiolight(brna);
   rna_def_userdef_pathcompare(brna);
-  rna_def_userdef_apps(brna);
-  rna_def_userdef_experimental(brna);
+  rna_def_userdef_apps(*brna);
+  rna_def_userdef_experimental(*brna);
 
   USERDEF_TAG_DIRTY_PROPERTY_UPDATE_DISABLE;
 }

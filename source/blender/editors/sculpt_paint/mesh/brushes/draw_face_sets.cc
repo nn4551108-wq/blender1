@@ -82,9 +82,9 @@ static void calc_faces(const Depsgraph &depsgraph,
                        MeshLocalData &tls,
                        const MutableSpan<int> face_sets)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices<int> faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
 
@@ -170,7 +170,7 @@ struct GridLocalData {
 };
 
 static void calc_grids(const Depsgraph &depsgraph,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float strength,
                        const int face_set_id,
@@ -178,9 +178,9 @@ static void calc_grids(const Depsgraph &depsgraph,
                        GridLocalData &tls,
                        const MutableSpan<int> face_sets)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-  SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+  const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
 
   const Span<int> grids = node.grids();
   const MutableSpan positions = gather_grids_positions(subdiv_ccg, grids, tls.positions);
@@ -217,7 +217,7 @@ static void do_draw_face_sets_brush_grids(const Depsgraph &depsgraph,
                                           const Brush &brush,
                                           const IndexMask &node_mask)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::FaceSet);
@@ -263,18 +263,18 @@ BLI_NOINLINE static void apply_face_set(const int face_set_id,
   }
 }
 
-static void calc_bmesh(Object &object,
+static void calc_bmesh(const Object &object,
                        const Brush &brush,
                        const float strength,
                        const int face_set_id,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        BMeshLocalData &tls,
                        const int cd_offset)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(&node);
+  const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(node);
   tls.positions.resize(faces.size());
   const MutableSpan<float3> positions = tls.positions;
   face_set::calc_face_centers(faces, positions);
@@ -305,7 +305,7 @@ static void do_draw_face_sets_brush_bmesh(const Depsgraph &depsgraph,
                                           const Brush &brush,
                                           const IndexMask &node_mask)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::FaceSet);

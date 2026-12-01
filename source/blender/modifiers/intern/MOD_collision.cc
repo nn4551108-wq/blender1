@@ -67,22 +67,22 @@ static void free_data(ModifierData *md)
   }
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
   CollisionModifierData *collmd = reinterpret_cast<CollisionModifierData *>(md);
-  Object *ob = ctx->object;
+  const Object &ob = *ctx.object;
 
   /* If collision is disabled, free the stale data and exit. */
-  if (!ob->pd || !ob->pd->deflect) {
-    if (!ob->pd) {
+  if (!ob.pd || !ob.pd->deflect) {
+    if (!ob.pd) {
       printf("CollisionModifier: collision settings are missing!\n");
     }
 
@@ -97,7 +97,7 @@ static void deform_verts(ModifierData *md,
     mesh->vert_positions_for_write().copy_from(positions);
     mesh->tag_positions_changed();
 
-    current_time = DEG_get_ctime(ctx->depsgraph);
+    current_time = DEG_get_ctime(ctx.depsgraph);
 
     if (G.debug & G_DEBUG_SIMDATA) {
       printf("current_time %f, collmd->time_xnew %f\n", current_time, collmd->time_xnew);
@@ -128,7 +128,7 @@ static void deform_verts(ModifierData *md,
 
       for (uint i = 0; i < mvert_num; i++) {
         /* we save global positions */
-        mul_m4_v3(ob->object_to_world().ptr(), collmd->x[i]);
+        mul_m4_v3(ob.object_to_world().ptr(), collmd->x[i]);
       }
 
       collmd->xnew = MEM_dupalloc(collmd->x);         /* Frame end position. */
@@ -150,10 +150,10 @@ static void deform_verts(ModifierData *md,
       }
 
       /* create bounding box hierarchy */
-      collmd->bvhtree = bvhtree_build_from_mvert(collmd->x,
-                                                 reinterpret_cast<int3 *>(collmd->vert_tris),
-                                                 collmd->tri_num,
-                                                 ob->pd->pdef_sboft);
+      collmd->bvhtree = &bvhtree_build_from_mvert(collmd->x,
+                                                  reinterpret_cast<int3 *>(collmd->vert_tris),
+                                                  collmd->tri_num,
+                                                  ob.pd->pdef_sboft);
 
       collmd->time_x = collmd->time_xnew = current_time;
       collmd->is_static = true;
@@ -171,7 +171,7 @@ static void deform_verts(ModifierData *md,
 
       for (uint i = 0; i < mvert_num; i++) {
         /* we save global positions */
-        mul_m4_v3(ob->object_to_world().ptr(), collmd->xnew[i]);
+        mul_m4_v3(ob.object_to_world().ptr(), collmd->xnew[i]);
 
         /* detect motion */
         is_static = is_static && equals_v3v3(collmd->x[i], collmd->xnew[i]);
@@ -182,23 +182,23 @@ static void deform_verts(ModifierData *md,
 
       /* check if GUI setting has changed for bvh */
       if (collmd->bvhtree) {
-        if (ob->pd->pdef_sboft != BLI_bvhtree_get_epsilon(collmd->bvhtree)) {
+        if (ob.pd->pdef_sboft != BLI_bvhtree_get_epsilon(*collmd->bvhtree)) {
           BLI_bvhtree_free(collmd->bvhtree);
-          collmd->bvhtree = bvhtree_build_from_mvert(
+          collmd->bvhtree = &bvhtree_build_from_mvert(
               collmd->current_x,
               reinterpret_cast<const int3 *>(collmd->vert_tris),
               collmd->tri_num,
-              ob->pd->pdef_sboft);
+              ob.pd->pdef_sboft);
         }
       }
 
       /* Happens on file load (ONLY when I un-comment changes in `readfile.cc`). */
       if (!collmd->bvhtree) {
-        collmd->bvhtree = bvhtree_build_from_mvert(
+        collmd->bvhtree = &bvhtree_build_from_mvert(
             collmd->current_x,
             reinterpret_cast<const int3 *>(collmd->vert_tris),
             collmd->tri_num,
-            ob->pd->pdef_sboft);
+            ob.pd->pdef_sboft);
       }
       else if (!collmd->is_static || !is_static) {
         /* recalc static bounding boxes */
@@ -219,53 +219,53 @@ static void deform_verts(ModifierData *md,
   }
 }
 
-static void update_depsgraph(ModifierData * /*md*/, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData & /*md*/, const ModifierUpdateDepsgraphContext &ctx)
 {
-  DEG_add_depends_on_transform_relation(ctx->node, "Collision Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "Collision Modifier");
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.label(RPT_("Settings are inside the Physics tab"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Collision, panel_draw);
 }
 
-static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
+static void blend_read(BlendDataReader & /*reader*/, ModifierData &md)
 {
-  CollisionModifierData *collmd = reinterpret_cast<CollisionModifierData *>(md);
+  CollisionModifierData &collmd = reinterpret_cast<CollisionModifierData &>(md);
 #if 0
   /* TODO: #CollisionModifier should use point-cache
    * + have proper reset events before enabling this. */
-  collmd->x = newdataadr(fd, collmd->x);
-  collmd->xnew = newdataadr(fd, collmd->xnew);
-  collmd->mfaces = newdataadr(fd, collmd->mfaces);
+  collmd.x = newdataadr(fd, collmd.x);
+  collmd.xnew = newdataadr(fd, collmd.xnew);
+  collmd.mfaces = newdataadr(fd, collmd.mfaces);
 
-  collmd->current_x = MEM_new_array_zeroed<float[3]>(collmd->mvert_num, "current_x");
-  collmd->current_xnew = MEM_new_array_zeroed<float[3]>(collmd->mvert_num, "current_xnew");
-  collmd->current_v = MEM_new_array_zeroed<float[3]>(collmd->mvert_num, "current_v");
+  collmd.current_x = MEM_new_array_zeroed<float[3]>(collmd.mvert_num, "current_x");
+  collmd.current_xnew = MEM_new_array_zeroed<float[3]>(collmd.mvert_num, "current_xnew");
+  collmd.current_v = MEM_new_array_zeroed<float[3]>(collmd.mvert_num, "current_v");
 #endif
 
-  collmd->x = nullptr;
-  collmd->xnew = nullptr;
-  collmd->current_x = nullptr;
-  collmd->current_xnew = nullptr;
-  collmd->current_v = nullptr;
-  collmd->time_x = collmd->time_xnew = -1000;
-  collmd->mvert_num = 0;
-  collmd->tri_num = 0;
-  collmd->is_static = false;
-  collmd->bvhtree = nullptr;
-  collmd->vert_tris = nullptr;
+  collmd.x = nullptr;
+  collmd.xnew = nullptr;
+  collmd.current_x = nullptr;
+  collmd.current_xnew = nullptr;
+  collmd.current_v = nullptr;
+  collmd.time_x = collmd.time_xnew = -1000;
+  collmd.mvert_num = 0;
+  collmd.tri_num = 0;
+  collmd.is_static = false;
+  collmd.bvhtree = nullptr;
+  collmd.vert_tris = nullptr;
 }
 
 ModifierTypeInfo modifierType_Collision = {

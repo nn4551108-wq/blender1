@@ -103,7 +103,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   /* Panel for Subsurface scattering settings. */
   PanelDeclarationBuilder &sss = b.add_panel("Subsurface"_ustr).default_closed(true);
-  sss.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
+  sss.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
     layout.prop(ptr, "subsurface_method", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
     /* Not used by Thin Wall. Infer the value from Subsurface Radius. */
     const bNode &node = *ptr->data_as<bNode>();
@@ -170,7 +170,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   /* Panel for Specular settings. */
   PanelDeclarationBuilder &spec = b.add_panel("Specular"_ustr).default_closed(true);
-  spec.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
+  spec.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
     layout.prop(ptr, "distribution", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
   });
   spec.add_input<decl::Float>("Specular IOR Level"_ustr)
@@ -361,28 +361,28 @@ static bool might_have_tinted_specular(const GPUNodeStack &base_color,
   return specular_tint.might_be_tinted();
 }
 
-static int node_shader_gpu_bsdf_principled(GPUMaterial *mat,
-                                           bNode *node,
+static int node_shader_gpu_bsdf_principled(GPUMaterial &mat,
+                                           bNode &node,
                                            bNodeExecData * /*execdata*/,
                                            GPUNodeStack *in,
                                            GPUNodeStack *out)
 {
   /* Normals */
   if (!in[SOCK_NORMAL_ID].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[SOCK_NORMAL_ID].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[SOCK_NORMAL_ID].link);
   }
 
   /* Coat Normals */
   if (!in[SOCK_COAT_NORMAL_ID].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[SOCK_COAT_NORMAL_ID].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[SOCK_COAT_NORMAL_ID].link);
   }
 
 #if 0 /* Not used at the moment. */
   /* Tangents */
   if (!in[SOCK_TANGENT_ID].link) {
     GPUNodeLink *orco = GPU_attribute(CD_ORCO, "");
-    GPU_link(mat, "tangent_orco_z", orco, &in[SOCK_TANGENT_ID].link);
-    GPU_link(mat, "node_tangent", in[SOCK_TANGENT_ID].link, GPU_kernel_globals(), GPU_shading_data(), &in[SOCK_TANGENT_ID].link);
+    GPU_link(&mat, "tangent_orco_z", orco, &in[SOCK_TANGENT_ID].link);
+    GPU_link(&mat, "node_tangent", in[SOCK_TANGENT_ID].link, GPU_kernel_globals(), GPU_shading_data(), &in[SOCK_TANGENT_ID].link);
   }
 #endif
 
@@ -400,7 +400,7 @@ static int node_shader_gpu_bsdf_principled(GPUMaterial *mat,
    * 1/(4pi) (e.g., SHD_SUBSURFACE_RANDOM_WALK_LEGACY) */
   GPUNodeLink *subsurface_random_walk_radius_scale = nullptr;
   float random_walk_scale = 1.0f;
-  if (node->custom2 == SHD_SUBSURFACE_RANDOM_WALK) {
+  if (node.custom2 == SHD_SUBSURFACE_RANDOM_WALK) {
     random_walk_scale = 4.0f * M_PI;
   }
   subsurface_random_walk_radius_scale = GPU_constant(&random_walk_scale);
@@ -439,8 +439,7 @@ static int node_shader_gpu_bsdf_principled(GPUMaterial *mat,
       in[SOCK_BASE_COLOR_ID], in[SOCK_METALLIC_ID], in[SOCK_SPECULAR_TINT_ID]);
   specular_might_be_tinted |= coat_might_be_tinted;
   /* Multiscatter GGX can tint the reflection lobe. See `bsdf_lut`. */
-  specular_might_be_tinted |= (refraction_might_be_tinted &&
-                               node->custom1 == SHD_GLOSSY_MULTI_GGX);
+  specular_might_be_tinted |= (refraction_might_be_tinted && node.custom1 == SHD_GLOSSY_MULTI_GGX);
 
   if (specular_might_be_tinted) {
     /* Specular reflection. */
@@ -472,17 +471,17 @@ static int node_shader_gpu_bsdf_principled(GPUMaterial *mat,
     in[SOCK_DIFFUSE_ROUGHNESS_ID].link = GPU_constant(&zero);
   }
 
-  float use_multi_scatter = (node->custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
+  float use_multi_scatter = (node.custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_bsdf_principled",
                         in,
                         out,
                         GPU_constant(&use_multi_scatter),
                         subsurface_random_walk_radius_scale,
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 static void node_shader_update_principled(bNodeTree *ntree, bNode *node)
@@ -848,7 +847,7 @@ void register_node_type_sh_bsdf_principled()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfPrincipled"_ustr, SH_NODE_BSDF_PRINCIPLED);
+  sh_node_type_base(ntype, "ShaderNodeBsdfPrincipled"_ustr, SH_NODE_BSDF_PRINCIPLED);
   ntype.ui_name = "Principled BSDF";
   ntype.ui_description =
       "Physically-based, easy-to-use shader for rendering surface materials, based on the OpenPBR "

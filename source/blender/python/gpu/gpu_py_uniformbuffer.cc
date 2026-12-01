@@ -29,9 +29,9 @@ namespace blender {
 /** \name gpu::UniformBuf Common Utilities
  * \{ */
 
-static int pygpu_uniformbuffer_valid_check(BPyGPUUniformBuf *bpygpu_ub)
+static int pygpu_uniformbuffer_valid_check(const BPyGPUUniformBuf &bpygpu_ub)
 {
-  if (bpygpu_ub->ubo == nullptr) [[unlikely]] {
+  if (bpygpu_ub.ubo == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_ReferenceError,
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD
                     "GPU uniform buffer was freed, no further access is valid");
@@ -117,7 +117,7 @@ PyDoc_STRVAR(
     "   :type data: Buffer\n");
 static PyObject *pygpu_uniformbuffer_update(BPyGPUUniformBuf *self, PyObject *obj)
 {
-  BPYGPU_UNIFORMBUF_CHECK_OBJ(self);
+  BPYGPU_UNIFORMBUF_CHECK_OBJ(*self);
 
   Py_buffer pybuffer;
   if (PyObject_GetBuffer(obj, &pybuffer, PyBUF_SIMPLE) == -1) {
@@ -125,7 +125,7 @@ static PyObject *pygpu_uniformbuffer_update(BPyGPUUniformBuf *self, PyObject *ob
     return nullptr;
   }
 
-  GPU_uniformbuf_update(self->ubo, pybuffer.buf);
+  GPU_uniformbuf_update(*self->ubo, pybuffer.buf);
   PyBuffer_Release(&pybuffer);
   Py_RETURN_NONE;
 }

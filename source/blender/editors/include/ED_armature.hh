@@ -62,10 +62,10 @@ struct wmOperator;
  *
  * \note should be used everywhere, now it allocates bones still locally in functions.
  */
-EditBone *ED_armature_ebone_add(bArmature *arm, const char *name);
-EditBone *ED_armature_ebone_add_primitive(Object *obedit_arm, float length, bool view_aligned);
+EditBone &ED_armature_ebone_add(bArmature &arm, const char *name);
+EditBone &ED_armature_ebone_add_primitive(Object &obedit_arm, float length, bool view_aligned);
 
-void ED_armature_ebone_copy(EditBone *dest, const EditBone *source);
+void ED_armature_ebone_copy(EditBone &dest, const EditBone *source);
 
 /**
  * Get current armature from the context, including properties editor pinning.
@@ -75,7 +75,7 @@ bArmature *ED_armature_context(const bContext *C);
 /**
  * Adjust bone roll to align Z axis with vector `align_axis` is in local space and is normalized.
  */
-float ED_armature_ebone_roll_to_vector(const EditBone *bone,
+float ED_armature_ebone_roll_to_vector(const EditBone &bone,
                                        const float align_axis[3],
                                        bool axis_only);
 /**
@@ -84,12 +84,12 @@ float ED_armature_ebone_roll_to_vector(const EditBone *bone,
  * \note Exported for use in `editors/object/`.
  */
 void ED_armature_origin_set(
-    Main *bmain, Object *ob, const float cursor[3], int centermode, int around);
+    Main *bmain, Object &ob, const float cursor[3], int centermode, int around);
 /**
  * See #BKE_armature_transform for object-mode transform.
  */
-void ED_armature_edit_transform(bArmature *arm, const float mat[4][4], bool do_props);
-void ED_armature_transform(bArmature *arm, const float mat[4][4], bool do_props);
+void ED_armature_edit_transform(bArmature &arm, const float mat[4][4], bool do_props);
+void ED_armature_transform(bArmature &arm, const float mat[4][4], bool do_props);
 
 /* `armature_naming.cc` */
 
@@ -97,7 +97,7 @@ void ED_armature_transform(bArmature *arm, const float mat[4][4], bool do_props)
  * Ensure the bone name is unique.
  * If bone is already in list, pass it as argument to ignore it.
  */
-void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, EditBone *bone);
+void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, const EditBone *bone);
 
 /**
  * Bone Rename (called by UI for renaming a bone).
@@ -120,21 +120,21 @@ void ED_armature_bone_rename(Main *bmain,
  */
 void ED_armature_bones_flip_names(Main *bmain,
                                   bArmature *arm,
-                                  ListBaseT<LinkData> *bones_names,
+                                  ListBaseT<LinkData> &bones_names,
                                   bool do_strip_numbers);
 
 /* `armature_ops.cc` */
 
 void ED_operatortypes_armature();
 void ED_operatormacros_armature();
-void ED_keymap_armature(wmKeyConfig *keyconf);
+void ED_keymap_armature(wmKeyConfig &keyconf);
 
 /* `armature_relations.cc` */
 
 /**
  * Join armature exec is exported for use in object->join objects operator.
  */
-wmOperatorStatus ED_armature_join_objects_exec(bContext *C, wmOperator *op);
+wmOperatorStatus ED_armature_join_objects_exec(const bContext *C, wmOperator *op);
 
 /* `armature_select.cc` */
 
@@ -157,15 +157,15 @@ Base *ED_armature_base_and_pchan_from_select_buffer(Span<Base *> bases,
 Base *ED_armature_base_and_bone_from_select_buffer(Span<Base *> bases,
                                                    unsigned int select_id,
                                                    Bone **r_bone);
-bool ED_armature_edit_deselect_all(Object *obedit);
-bool ED_armature_edit_deselect_all_visible(Object *obedit);
+bool ED_armature_edit_deselect_all(Object &obedit);
+bool ED_armature_edit_deselect_all_visible(Object &obedit);
 bool ED_armature_edit_deselect_all_multi_ex(Span<Base *> bases);
 bool ED_armature_edit_deselect_all_visible_multi_ex(Span<Base *> bases);
-bool ED_armature_edit_deselect_all_visible_multi(bContext *C);
+bool ED_armature_edit_deselect_all_visible_multi(const bContext &C);
 /**
  * \return True when pick finds an element or the selection changed.
  */
-bool ED_armature_edit_select_pick_bone(bContext *C,
+bool ED_armature_edit_select_pick_bone(const bContext &C,
                                        Base *basact,
                                        EditBone *ebone,
                                        eBone_Flag selmask,
@@ -173,7 +173,9 @@ bool ED_armature_edit_select_pick_bone(bContext *C,
 /**
  * Bone selection picking for armature edit-mode in the view3d.
  */
-bool ED_armature_edit_select_pick(bContext *C, const int mval[2], const SelectPick_Params &params);
+bool ED_armature_edit_select_pick(const bContext &C,
+                                  const int mval[2],
+                                  const SelectPick_Params &params);
 /**
  * Perform a selection operation on elements which have been 'touched',
  * use for lasso & border select but can be used elsewhere too.
@@ -186,7 +188,7 @@ bool ED_armature_edit_select_pick(bContext *C, const int mval[2], const SelectPi
  *
  * \note Visibility checks must be done by the caller.
  */
-bool ED_armature_edit_select_op_from_tagged(bArmature *arm, int sel_op);
+bool ED_armature_edit_select_op_from_tagged(bArmature &arm, int sel_op);
 
 /* `armature_skinning.cc` */
 
@@ -194,28 +196,29 @@ bool ED_armature_edit_select_op_from_tagged(bArmature *arm, int sel_op);
 #define ARM_GROUPS_ENVELOPE 2
 #define ARM_GROUPS_AUTO 3
 void ED_object_vgroup_calc_from_armature(ReportList *reports,
-                                         Depsgraph *depsgraph,
-                                         Scene *scene,
+                                         const Depsgraph *depsgraph,
+                                         const Scene *scene,
                                          Object *ob,
-                                         Object *par,
+                                         Object &par,
                                          int mode,
                                          bool mirror);
 
 /* `editarmature_undo.cc` */
 
 /** Export for ED_undo_sys. */
-void ED_armature_undosys_type(UndoType *ut);
+void ED_armature_undosys_type(UndoType &ut);
 
 /* `armature_utils.cc` */
 
 /** Sync selection to parent for connected children. */
-void ED_armature_edit_sync_selection(ListBaseT<EditBone> *edbo);
+void ED_armature_edit_sync_selection(ListBaseT<EditBone> &edbo);
 /**
  * \param clear_connected: When false caller is responsible for keeping the flag in a valid state.
  */
-void ED_armature_ebone_remove_ex(bArmature *arm, EditBone *exBone, bool clear_connected);
-void ED_armature_ebone_remove(bArmature *arm, EditBone *exBone);
-bool ED_armature_ebone_is_child_recursive(EditBone *ebone_parent, EditBone *ebone_child);
+void ED_armature_ebone_remove_ex(bArmature &arm, EditBone &exBone, bool clear_connected);
+void ED_armature_ebone_remove(bArmature &arm, EditBone &exBone);
+bool ED_armature_ebone_is_child_recursive(const EditBone *ebone_parent,
+                                          const EditBone *ebone_child);
 /**
  * Finds the first parent shared by \a ebone_child
  *
@@ -225,10 +228,10 @@ bool ED_armature_ebone_is_child_recursive(EditBone *ebone_parent, EditBone *ebon
  */
 EditBone *ED_armature_ebone_find_shared_parent(EditBone *ebone_child[],
                                                unsigned int ebone_child_tot);
-void ED_armature_ebone_to_mat3(EditBone *ebone, float r_mat[3][3]);
-void ED_armature_ebone_to_mat4(EditBone *ebone, float r_mat[4][4]);
-void ED_armature_ebone_from_mat3(EditBone *ebone, const float mat[3][3]);
-void ED_armature_ebone_from_mat4(EditBone *ebone, const float mat[4][4]);
+void ED_armature_ebone_to_mat3(const EditBone &ebone, float r_mat[3][3]);
+void ED_armature_ebone_to_mat4(const EditBone &ebone, float r_mat[4][4]);
+void ED_armature_ebone_from_mat3(EditBone &ebone, const float mat[3][3]);
+void ED_armature_ebone_from_mat4(EditBone &ebone, const float mat[4][4]);
 /**
  * Return a pointer to the bone of the given name
  */
@@ -236,42 +239,44 @@ EditBone *ED_armature_ebone_find_name(const ListBaseT<EditBone> *edbo, const cha
 /**
  * \see #BKE_pose_channel_get_mirrored (pose-mode, matching function)
  */
-EditBone *ED_armature_ebone_get_mirrored(const ListBaseT<EditBone> *edbo, EditBone *ebo);
-void ED_armature_ebone_transform_mirror_update(bArmature *arm, EditBone *ebo, bool check_select);
+EditBone *ED_armature_ebone_get_mirrored(const ListBaseT<EditBone> *edbo, const EditBone *ebo);
+void ED_armature_ebone_transform_mirror_update(bArmature &arm,
+                                               const EditBone &ebo,
+                                               bool check_select);
 /**
  * If edit-bone (partial) selected, copy data.
  * context; edit-mode armature, with mirror editing enabled.
  */
-void ED_armature_edit_transform_mirror_update(Object *obedit);
+void ED_armature_edit_transform_mirror_update(Object &obedit);
 /** Put edit-mode back in Object. */
-void ED_armature_from_edit(Main *bmain, bArmature *arm);
+void ED_armature_from_edit(Main &bmain, bArmature *arm);
 /** Put armature in edit-mode. */
-void ED_armature_to_edit(bArmature *arm);
-void ED_armature_edit_free(bArmature *arm);
-void ED_armature_ebone_listbase_temp_clear(ListBaseT<EditBone> *lb);
+void ED_armature_to_edit(bArmature &arm);
+void ED_armature_edit_free(bArmature &arm);
+void ED_armature_ebone_listbase_temp_clear(ListBaseT<EditBone> &lb);
 
 /**
  * Free list of bones and their properties.
  */
-void ED_armature_ebone_listbase_free(ListBaseT<EditBone> *lb, bool do_id_user);
-void ED_armature_ebone_listbase_copy(ListBaseT<EditBone> *lb_dst,
-                                     ListBaseT<EditBone> *lb_src,
+void ED_armature_ebone_listbase_free(ListBaseT<EditBone> &lb, bool do_id_user);
+void ED_armature_ebone_listbase_copy(ListBaseT<EditBone> &lb_dst,
+                                     ListBaseT<EditBone> &lb_src,
                                      bool do_id_user);
 
-int ED_armature_ebone_selectflag_get(const EditBone *ebone);
-void ED_armature_ebone_selectflag_set(EditBone *ebone, eBone_Flag flag);
-void ED_armature_ebone_select_set(EditBone *ebone, bool select);
-void ED_armature_ebone_selectflag_enable(EditBone *ebone, eBone_Flag flag);
-void ED_armature_ebone_selectflag_disable(EditBone *ebone, eBone_Flag flag);
+int ED_armature_ebone_selectflag_get(const EditBone &ebone);
+void ED_armature_ebone_selectflag_set(EditBone &ebone, eBone_Flag flag);
+void ED_armature_ebone_select_set(EditBone &ebone, bool select);
+void ED_armature_ebone_selectflag_enable(EditBone &ebone, eBone_Flag flag);
+void ED_armature_ebone_selectflag_disable(EditBone &ebone, eBone_Flag flag);
 
 /* `pose_edit.cc` */
 
-Object *ED_pose_object_from_context(bContext *C);
+Object *ED_pose_object_from_context(const bContext &C);
 bool ED_object_posemode_exit_ex(Main *bmain, Object *ob);
-bool ED_object_posemode_exit(bContext *C, Object *ob);
+bool ED_object_posemode_exit(const bContext *C, Object *ob);
 /** This function is used to process the necessary updates for. */
-bool ED_object_posemode_enter_ex(Main *bmain, Object *ob);
-bool ED_object_posemode_enter(bContext *C, Object *ob);
+bool ED_object_posemode_enter_ex(Main *bmain, Object &ob);
+bool ED_object_posemode_enter(const bContext &C, Object &ob);
 
 /**
  * For the object with pose/action: update paths for those that have got them
@@ -279,7 +284,7 @@ bool ED_object_posemode_enter(bContext *C, Object *ob);
  *
  * To be called from various tools that do incremental updates.
  */
-void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob);
+void ED_pose_recalculate_paths(const bContext *C, Scene *scene, Object *ob);
 
 /* `pose_select.cc` */
 
@@ -289,7 +294,7 @@ void ED_pose_recalculate_paths(bContext *C, Scene *scene, Object *ob);
 bool ED_armature_pose_select_pick_bone(const Main &bmain,
                                        const Scene *scene,
                                        ViewLayer *view_layer,
-                                       View3D *v3d,
+                                       const View3D *v3d,
                                        Object *ob,
                                        bPoseChannel *pchan,
                                        const SelectPick_Params &params) ATTR_NONNULL(2, 3, 4, 5);
@@ -302,7 +307,7 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
 bool ED_armature_pose_select_pick_with_buffer(const Main &bmain,
                                               const Scene *scene,
                                               ViewLayer *view_layer,
-                                              View3D *v3d,
+                                              const View3D *v3d,
                                               Base *base,
                                               const GPUSelectResult *hit_results,
                                               int hits,
@@ -318,17 +323,17 @@ bool ED_armature_pose_select_pick_with_buffer(const Main &bmain,
  */
 void ED_armature_pose_select_in_wpaint_mode(const Main &bmain,
                                             const Scene *scene,
-                                            ViewLayer *view_layer,
+                                            ViewLayer &view_layer,
                                             Base *base_select);
 bool ED_pose_deselect_all_multi_ex(Span<Base *> bases, int select_mode, bool ignore_visibility);
-bool ED_pose_deselect_all_multi(bContext *C, int select_mode, bool ignore_visibility);
+bool ED_pose_deselect_all_multi(const bContext &C, int select_mode, bool ignore_visibility);
 /**
  * 'select_mode' is usual SEL_SELECT/SEL_DESELECT/SEL_TOGGLE/SEL_INVERT.
  * When true, 'ignore_visibility' makes this func also affect invisible bones
  * (hidden or on hidden layers).
  */
-bool ED_pose_deselect_all(Object *ob, int select_mode, bool ignore_visibility);
-void ED_pose_bone_select_tag_update(Object *ob);
+bool ED_pose_deselect_all(Object &ob, int select_mode, bool ignore_visibility);
+void ED_pose_bone_select_tag_update(Object &ob);
 /**
  * Utility method for changing the selection status of a bone.
  * change_active determines whether to change the active bone of the armature when selecting pose
@@ -338,15 +343,21 @@ void ED_pose_bone_select(Object *ob, bPoseChannel *pchan, bool select, bool chan
 
 /* `meshlaplacian.cc` */
 
-void ED_mesh_deform_bind_callback(Object *object,
-                                  MeshDeformModifierData *mmd,
-                                  Mesh *cagemesh,
-                                  float *vertexcos,
+void ED_mesh_deform_bind_callback(const Object *object,
+                                  const MeshDeformModifierData &mmd,
+                                  Mesh &cagemesh,
+                                  const float *vertexcos,
                                   int verts_num,
                                   float cagemat[4][4]);
 
-EditBone *ED_armature_pick_ebone(bContext *C, const int xy[2], bool findunsel, Base **r_base);
-bPoseChannel *ED_armature_pick_pchan(bContext *C, const int xy[2], bool findunsel, Base **r_base);
-Bone *ED_armature_pick_bone(bContext *C, const int xy[2], bool findunsel, Base **r_base);
+EditBone *ED_armature_pick_ebone(const bContext &C,
+                                 const int xy[2],
+                                 bool findunsel,
+                                 Base **r_base);
+bPoseChannel *ED_armature_pick_pchan(const bContext &C,
+                                     const int xy[2],
+                                     bool findunsel,
+                                     Base **r_base);
+Bone *ED_armature_pick_bone(const bContext &C, const int xy[2], bool findunsel, Base **r_base);
 
 }  // namespace blender

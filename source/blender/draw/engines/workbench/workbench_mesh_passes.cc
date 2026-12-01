@@ -199,7 +199,7 @@ void OpaquePass::draw(Manager &manager,
     GPU_texture_copy(shadow_depth_stencil_tx, resources.depth_tx);
     clear_fb.ensure(GPU_ATTACHMENT_TEXTURE(shadow_depth_stencil_tx));
     clear_fb.bind();
-    GPU_framebuffer_clear_stencil(clear_fb, 0);
+    GPU_framebuffer_clear_stencil(*clear_fb, 0);
 
     shadow_pass->draw(manager,
                       view,

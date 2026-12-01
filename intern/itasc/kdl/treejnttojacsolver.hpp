@@ -26,7 +26,7 @@ public:
      */
 
     int JntToJac(const JntArray& q_in, Jacobian& jac,
-            const std::string& segmentname);
+            const std::string& segmentname) const;
 
 private:
     KDL::Tree tree;

@@ -84,7 +84,9 @@ class VKTexture : public Texture {
 
   void generate_mipmap() override;
   void copy_to(Texture *texture, IndexRange mip_levels) override;
-  void copy_to(VKTexture &dst_texture, IndexRange mip_levels, VkImageAspectFlags vk_image_aspect);
+  void copy_to(VKTexture &dst_texture,
+               IndexRange mip_levels,
+               VkImageAspectFlags vk_image_aspect) const;
   void clear(const double4 data) override;
   void clear_depth_stencil(const GPUFrameBufferBits buffer,
                            float clear_depth,
@@ -95,8 +97,8 @@ class VKTexture : public Texture {
   void read_sub(
       int mip, eGPUDataFormat format, const int region[6], IndexRange layers, void *r_data);
   void update_sub(int mip,
-                  int offset[3],
-                  int extent[3],
+                  const int offset[3],
+                  const int extent[3],
                   eGPUDataFormat format,
                   const void *data,
                   VKPixelBuffer *pixel_buffer,

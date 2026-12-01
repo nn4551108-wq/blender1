@@ -42,14 +42,14 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* defocus node */
-  NodeDefocus *nbd = MEM_new<NodeDefocus>(__func__);
-  nbd->bktype = 0;
-  nbd->rotation = 0.0f;
-  nbd->fstop = 128.0f;
-  nbd->maxblur = 16;
-  nbd->scale = 1.0f;
-  nbd->no_zbuf = 1;
-  node->storage = nbd;
+  NodeDefocus &nbd = *MEM_new<NodeDefocus>(__func__);
+  nbd.bktype = 0;
+  nbd.rotation = 0.0f;
+  nbd.fstop = 128.0f;
+  nbd.maxblur = 16;
+  nbd.scale = 1.0f;
+  nbd.no_zbuf = 1;
+  node->storage = &nbd;
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
@@ -70,7 +70,7 @@ static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 
   layout.prop(ptr, "blur_max", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 
-  template_id(&layout, C, ptr, "scene", nullptr, nullptr, nullptr);
+  template_id(layout, C, ptr, "scene", nullptr, nullptr, nullptr);
 
   {
     ui::Layout &col = layout.column(false);
@@ -226,16 +226,16 @@ class DefocusOperation : public NodeOperation {
     return compute_defocus_radius_from_depth();
   }
 
-  Result compute_defocus_radius_from_scale()
+  Result compute_defocus_radius_from_scale() const
   {
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
     if (this->context().use_gpu() && !input_depth.is_single_value()) {
       return compute_defocus_radius_from_scale_gpu();
     }
     return compute_defocus_radius_from_scale_cpu();
   }
 
-  Result compute_defocus_radius_from_scale_gpu()
+  Result compute_defocus_radius_from_scale_gpu() const
   {
     gpu::Shader *shader = context().get_shader("compositor_defocus_radius_from_scale");
     GPU_shader_bind(shader);
@@ -243,7 +243,7 @@ class DefocusOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "scale", node_storage(node()).scale);
     GPU_shader_uniform_1f(shader, "max_radius", node_storage(node()).maxblur);
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
     input_depth.bind_as_texture(shader, "radius_tx");
 
     Result output_radius = context().create_result(ResultType::Float);
@@ -260,12 +260,12 @@ class DefocusOperation : public NodeOperation {
     return output_radius;
   }
 
-  Result compute_defocus_radius_from_scale_cpu()
+  Result compute_defocus_radius_from_scale_cpu() const
   {
     const float scale = node_storage(node()).scale;
     const float max_radius = node_storage(node()).maxblur;
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
 
     Result output_radius = context().create_result(ResultType::Float);
 
@@ -292,7 +292,7 @@ class DefocusOperation : public NodeOperation {
 
   Result compute_defocus_radius_from_depth()
   {
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
     Result output_radius = context().create_result(ResultType::Float);
     if (this->context().use_gpu() && !input_depth.is_single_value()) {
       compute_defocus_radius_from_depth_gpu(output_radius);
@@ -329,7 +329,7 @@ class DefocusOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "pixels_per_meter", compute_pixels_per_meter());
     GPU_shader_uniform_1f(shader, "distance_to_image_of_focus", distance_to_image_of_focus);
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
     input_depth.bind_as_texture(shader, "depth_tx");
 
     const Domain domain = input_depth.domain();
@@ -351,7 +351,7 @@ class DefocusOperation : public NodeOperation {
     const float pixels_per_meter = this->compute_pixels_per_meter();
     const float distance_to_image_of_focus = this->compute_distance_to_image_of_focus();
 
-    Result &input_depth = get_input("Z");
+    const Result &input_depth = get_input("Z");
 
     /* Given a depth value, compute the radius of the circle of confusion in pixels based on
      * equation (8) of the paper:
@@ -411,7 +411,7 @@ class DefocusOperation : public NodeOperation {
    * Notice that the diameter is asymmetric around the focus point, and we are computing the
    * limiting diameter at infinity, while another limiting diameter exist at zero distance from the
    * lens. This is a limitation of the implementation, as it assumes far defocusing only. */
-  float compute_maximum_diameter_of_circle_of_confusion()
+  float compute_maximum_diameter_of_circle_of_confusion() const
   {
     const float f_stop = get_f_stop();
     const float focal_length = get_focal_length();
@@ -425,7 +425,7 @@ class DefocusOperation : public NodeOperation {
    *
    *   Potmesil, Michael, and Indranil Chakravarty. "A lens and aperture camera model for synthetic
    *   image generation." ACM SIGGRAPH Computer Graphics 15.3 (1981): 297-305. */
-  float compute_distance_to_image_of_focus()
+  float compute_distance_to_image_of_focus() const
   {
     const float focal_length = get_focal_length();
     const float focus_distance = compute_focus_distance();
@@ -434,7 +434,7 @@ class DefocusOperation : public NodeOperation {
 
   /* Returns the focal length in meters. Fall back to 50 mm in case of an invalid camera. Ensure a
    * minimum of 1e-6. */
-  float get_focal_length()
+  float get_focal_length() const
   {
     const Camera *camera = get_camera();
     return camera ? math::max(1e-6f, camera->lens / 1000.0f) : 50.0f / 1000.0f;
@@ -442,13 +442,13 @@ class DefocusOperation : public NodeOperation {
 
   /* Computes the distance to the point that is completely in focus. Default to 10 meters for null
    * camera. */
-  float compute_focus_distance()
+  float compute_focus_distance() const
   {
     const Object *camera_object = get_camera_object();
     if (!camera_object) {
       return 10.0f;
     }
-    return BKE_camera_object_dof_distance(camera_object);
+    return BKE_camera_object_dof_distance(*camera_object);
   }
 
   /* Computes the number of pixels per meter of the sensor size. This is essentially the resolution
@@ -480,12 +480,12 @@ class DefocusOperation : public NodeOperation {
   }
 
   /* Returns the f-stop number. Fall back to 1e-3 for zero f-stop. */
-  float get_f_stop()
+  float get_f_stop() const
   {
     return math::max(1e-3f, node_storage(node()).fstop);
   }
 
-  const Camera *get_camera()
+  const Camera *get_camera() const
   {
     const Object *camera_object = get_camera_object();
     if (!camera_object || camera_object->type != OB_CAMERA) {
@@ -495,14 +495,14 @@ class DefocusOperation : public NodeOperation {
     return reinterpret_cast<Camera *>(camera_object->data);
   }
 
-  const Object *get_camera_object()
+  const Object *get_camera_object() const
   {
-    Object *marker_camera = BKE_scene_camera_switch_find(this->get_scene(),
-                                                         this->context().get_frame_number());
+    const Object *marker_camera = BKE_scene_camera_switch_find(*this->get_scene(),
+                                                               this->context().get_frame_number());
     return marker_camera ? marker_camera : this->get_scene()->camera;
   }
 
-  const Scene *get_scene()
+  const Scene *get_scene() const
   {
     return node().id ? reinterpret_cast<Scene *>(node().id) : &context().get_scene();
   }
@@ -517,7 +517,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDefocus"_ustr, CMP_NODE_DEFOCUS);
+  cmp_node_type_base(ntype, "CompositorNodeDefocus"_ustr, CMP_NODE_DEFOCUS);
   ntype.ui_name = "Defocus";
   ntype.ui_description = "Apply depth of field in 2D, using a Z depth map or mask";
   ntype.enum_name_legacy = "DEFOCUS";

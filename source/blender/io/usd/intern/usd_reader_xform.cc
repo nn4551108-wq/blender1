@@ -41,19 +41,19 @@ void USDXformReader::read_object_data(Main * /*bmain*/, const pxr::UsdTimeCode t
   read_matrix(transform_from_usd, time, settings_->scene_scale, &is_constant);
 
   if (!is_constant && settings_->get_cache_file) {
-    bConstraint *con = BKE_constraint_add_for_object(
+    bConstraint &con = BKE_constraint_add_for_object(
         object_, nullptr, CONSTRAINT_TYPE_TRANSFORM_CACHE);
-    bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con->data);
+    bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
 
     pxr::SdfPath object_path = use_parent_xform_ ? prim_.GetParent().GetPath() : this->prim_path();
 
-    STRNCPY(data->object_path, object_path.GetAsString().c_str());
+    STRNCPY(data.object_path, object_path.GetAsString().c_str());
 
-    data->cache_file = settings_->get_cache_file();
-    id_us_plus(&data->cache_file->id);
+    data.cache_file = settings_->get_cache_file();
+    id_us_plus(&data.cache_file->id);
   }
 
-  BKE_object_apply_mat4(object_, transform_from_usd.ptr(), true, false);
+  BKE_object_apply_mat4(*object_, transform_from_usd.ptr(), true, false);
 
   /* Make sure to collect custom attributes */
   set_props(use_parent_xform(), time);

@@ -71,10 +71,10 @@ static wmOperatorStatus bake_grease_pencil_animation_invoke(bContext *C,
   }
 
   return WM_operator_props_dialog_popup(
-      C, op, 250, IFACE_("Bake Object Transform to Grease Pencil"), IFACE_("Bake"));
+      *C, op, 250, IFACE_("Bake Object Transform to Grease Pencil"), IFACE_("Bake"));
 }
 
-static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph)
+static Vector<Object *> get_bake_targets(const bContext &C, Depsgraph &depsgraph)
 {
   Vector<Object *> bake_targets;
   Object *active_object = CTX_data_active_object(&C);
@@ -86,7 +86,7 @@ static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph)
   }
   else if (active_object->type == OB_EMPTY) {
     object_duplilist(&depsgraph, active_object, nullptr, duplilist);
-    for (DupliObject &duplicate_object : duplilist) {
+    for (const DupliObject &duplicate_object : duplilist) {
       if (duplicate_object.ob->type != OB_GREASE_PENCIL) {
         continue;
       }
@@ -106,7 +106,7 @@ static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph)
     }
     else if (object->type == OB_EMPTY) {
       object_duplilist(&depsgraph, active_object, nullptr, duplilist);
-      for (DupliObject &duplicate_object : duplilist) {
+      for (const DupliObject &duplicate_object : duplilist) {
         if (duplicate_object.ob->type != OB_GREASE_PENCIL) {
           continue;
         }
@@ -123,9 +123,9 @@ static Vector<Object *> get_bake_targets(bContext &C, Depsgraph &depsgraph)
 static Set<int> get_selected_object_keyframes(Span<Object *> bake_targets)
 {
   Set<int> keyframes;
-  for (Object *bake_target : bake_targets) {
+  for (const Object *bake_target : bake_targets) {
     AnimData *adt = BKE_animdata_from_id(&bake_target->id);
-    for (FCurve *fcurve : animrig::fcurves_for_assigned_action(adt)) {
+    for (const FCurve *fcurve : animrig::fcurves_for_assigned_action(adt)) {
       for (const int i : IndexRange(fcurve->totvert)) {
         BezTriple bezt = fcurve->bezt[i];
         if (bezt.f2 & SELECT) {
@@ -160,21 +160,21 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
   const int frame_offset = RNA_int_get(op->ptr, "frame_target") - frame_start;
   const ReprojectMode reproject_mode = RNA_enum_get<ReprojectMode>(op->ptr, "project_type");
 
-  View3D *v3d = CTX_wm_view3d(C);
-  ARegion *region = CTX_wm_region(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
   Vector<Object *> bake_targets = get_bake_targets(*C, depsgraph);
 
   uint8_t local_view_bits = (v3d && v3d->localvd) ? v3d->local_view_uid : 0;
-  Object *target_object = object::add_type(
+  Object &target_object = *object::add_type(
       C, OB_GREASE_PENCIL, nullptr, scene.cursor.location, float3(0), false, local_view_bits);
 
-  const float4x4 target_imat = math::invert(target_object->object_to_world());
+  const float4x4 target_imat = math::invert(target_object.object_to_world());
 
   WM_cursor_wait(true);
 
-  GreasePencil &target = *id_cast<GreasePencil *>(target_object->data);
-  Object *target_object_eval = DEG_get_evaluated(&depsgraph, target_object);
+  GreasePencil &target = *id_cast<GreasePencil *>(target_object.data);
+  const Object *target_object_eval = DEG_get_evaluated(&depsgraph, &target_object);
 
   std::optional<Set<int>> keyframes;
   if (only_selected) {
@@ -196,16 +196,17 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
     BKE_scene_graph_update_for_newframe(&depsgraph);
 
     for (Object *source_object : bake_targets) {
-      Object *source_object_eval = DEG_get_evaluated(&depsgraph, source_object);
-      GreasePencil &source_eval_grease_pencil = *id_cast<GreasePencil *>(source_object_eval->data);
+      Object &source_object_eval = *DEG_get_evaluated(&depsgraph, source_object);
+      const GreasePencil &source_eval_grease_pencil = *id_cast<GreasePencil *>(
+          source_object_eval.data);
       for (const Layer *source_layer : source_eval_grease_pencil.layers()) {
-        const float4x4 to_target = target_imat * source_layer->to_world_space(*source_object_eval);
+        const float4x4 to_target = target_imat * source_layer->to_world_space(source_object_eval);
         std::string layer_name = fmt::format(
             "{}_{}", source_object->id.name + 2, source_layer->name());
-        TreeNode *node = target.find_node_by_name(layer_name);
+        const TreeNode *node = target.find_node_by_name(layer_name);
         if (node == nullptr) {
           Layer &new_layer = target.add_layer(layer_name);
-          target.set_active_layer(&new_layer);
+          target.set_active_layer(new_layer);
         }
 
         Layer &target_layer = target.find_node_by_name(layer_name)->as_layer();
@@ -221,8 +222,8 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
         }
 
         const int target_frame_num = scene.r.cfra + frame_offset;
-        Drawing &source_drawing = *source_eval_grease_pencil.get_drawing_at(*source_layer,
-                                                                            scene.r.cfra);
+        const Drawing &source_drawing = *source_eval_grease_pencil.get_drawing_at(*source_layer,
+                                                                                  scene.r.cfra);
         Drawing &target_drawing = *target.insert_frame(target_layer, target_frame_num);
         target_drawing.strokes_for_write() = source_drawing.strokes();
 
@@ -240,8 +241,9 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
           BLI_assert(source_material != nullptr);
 
           bool found = false;
-          for (const int target_index : IndexRange(target_object->totcol)) {
-            Material *target_material = BKE_object_material_get(target_object, target_index + 1);
+          for (const int target_index : IndexRange(target_object.totcol)) {
+            const Material *target_material = BKE_object_material_get(&target_object,
+                                                                      target_index + 1);
             if (source_material == target_material) {
               found = true;
               break;
@@ -249,11 +251,11 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
           }
 
           if (!found) {
-            BKE_object_material_slot_add(&bmain, target_object);
+            BKE_object_material_slot_add(&bmain, &target_object);
             BKE_object_material_assign(&bmain,
-                                       target_object,
+                                       &target_object,
                                        source_material,
-                                       target_object->totcol,
+                                       target_object.totcol,
                                        BKE_MAT_ASSIGN_USERPREF);
           }
 
@@ -280,8 +282,8 @@ static wmOperatorStatus bake_grease_pencil_animation_exec(bContext *C, wmOperato
   DEG_relations_tag_update(&bmain);
   DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
   DEG_id_tag_update(&target.id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_OBJECT | NA_ADDED, nullptr);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, &scene);
+  WM_event_add_notifier(*C, NC_OBJECT | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, &scene);
 
   WM_cursor_wait(false);
   return OPERATOR_FINISHED;
@@ -299,7 +301,7 @@ static bool bake_grease_pencil_animation_poll(bContext *C)
   }
 
   /* Only if the current view is 3D View. */
-  const ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   return (area && area->spacetype);
 }
 
@@ -317,7 +319,7 @@ static void GREASE_PENCIL_OT_bake_grease_pencil_animation(wmOperatorType *ot)
 
   RNA_def_int(ot->srna, "frame_start", 1, 1, 100000, "Start Frame", "The start frame", 1, 100000);
 
-  PropertyRNA *prop = RNA_def_int(
+  PropertyRNA &prop = *RNA_def_int(
       ot->srna, "frame_end", 250, 1, 100000, "End Frame", "The end frame of animation", 1, 100000);
   RNA_def_property_update_runtime(prop, ensure_valid_frame_end);
 

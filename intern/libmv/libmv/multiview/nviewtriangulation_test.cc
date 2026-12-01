@@ -50,7 +50,7 @@ TEST(NViewTriangulate, FiveViews) {
       xs.col(j) = d.x[j].col(i);
     }
     Vec4 X;
-    NViewTriangulate(xs, Ps, &X);
+    NViewTriangulate(xs, Ps, X);
 
     // Check reprojection error. Should be nearly zero.
     for (int j = 0; j < nviews; ++j) {
@@ -80,7 +80,7 @@ TEST(NViewTriangulateAlgebraic, FiveViews) {
       xs.col(j) = d.x[j].col(i);
     }
     Vec4 X;
-    NViewTriangulate(xs, Ps, &X);
+    NViewTriangulate(xs, Ps, X);
 
     // Check reprojection error. Should be nearly zero.
     for (int j = 0; j < nviews; ++j) {

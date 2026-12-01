@@ -89,18 +89,18 @@ class ShaderOperation : public PixelOperation {
   /* Bind the uniform buffer of the GPU material as well as any color band textures needed by the
    * GPU material.  The compiled shader of the material is given as an argument and assumed to be
    * bound. */
-  void bind_material_resources(gpu::Shader *shader);
+  void bind_material_resources(const gpu::Shader *shader);
 
   /* Bind the input results of the operation to the appropriate textures in the GPU material. The
    * attributes stored in output_to_material_attribute_map_ have names that match the texture
    * samplers in the shader as well as the identifiers of the operation inputs that they correspond
    * to. The compiled shader of the material is given as an argument and assumed to be bound. */
-  void bind_inputs(gpu::Shader *shader);
+  void bind_inputs(gpu::Shader *shader) const;
 
   /* Bind the output results of the operation to the appropriate images in the GPU material. The
    * name of the images in the shader match the identifier of their corresponding outputs. The
    * compiled shader of the material is given as an argument and assumed to be bound. */
-  void bind_outputs(gpu::Shader *shader);
+  void bind_outputs(const gpu::Shader *shader);
 
   /* A static callback method of interface ConstructGPUMaterialFn that is passed to
    * GPU_material_from_callbacks to construct the GPU material graph. The thunk parameter will be a
@@ -115,7 +115,7 @@ class ShaderOperation : public PixelOperation {
    *   nodes.
    * - If any of the outputs of the node are linked to nodes that are not part of the shader
    *   operation, they are exposed as outputs to the shader operation itself. */
-  static void construct_material(void *thunk, GPUMaterial *material);
+  static void construct_material(void *thunk, GPUMaterial &material);
 
   /* Link the inputs of the node if needed. Unlinked inputs will be linked to constant values. If
    * the input is linked to a node that is not part of the shader operation, the input will be
@@ -190,7 +190,9 @@ class ShaderOperation : public PixelOperation {
    * This method first generates the necessary code to load the inputs and store the outputs. Then,
    * it creates a compute shader from the generated sources. Finally, it adds the necessary GPU
    * resources to the shader. */
-  static void generate_code(void *thunk, GPUMaterial *material, GPUCodegenOutput *code_generator);
+  static void generate_code(void *thunk,
+                            const GPUMaterial &material,
+                            GPUCodegenOutput &code_generator);
 
   /* Add an image in the shader for each of the declared outputs. Additionally, emit code to define
    * the storer functions that store the given value in the appropriate image identified by the
@@ -200,7 +202,7 @@ class ShaderOperation : public PixelOperation {
   /* Add a texture will in the shader for each of the declared inputs/attributes in the operation,
    * having the same name as the attribute. Additionally, emit code to initialize the attributes by
    * sampling their corresponding textures. */
-  std::string generate_code_for_inputs(GPUMaterial *material,
+  std::string generate_code_for_inputs(const GPUMaterial &material,
                                        gpu::shader::ShaderCreateInfo &shader_create_info);
 };
 

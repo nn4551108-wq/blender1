@@ -27,7 +27,7 @@ struct EnumPropertyItem;
  */
 [[nodiscard]] int pyrna_enum_value_from_id(const EnumPropertyItem *item,
                                            const char *identifier,
-                                           int *r_value,
+                                           int &r_value,
                                            const char *error_prefix);
 
 /**
@@ -50,7 +50,7 @@ struct EnumPropertyItem;
  */
 [[nodiscard]] int pyrna_enum_bitfield_from_set(const EnumPropertyItem *items,
                                                PyObject *value,
-                                               int *r_value,
+                                               int &r_value,
                                                const char *error_prefix);
 
 [[nodiscard]] PyObject *pyrna_enum_bitfield_as_set(const EnumPropertyItem *items, int value);

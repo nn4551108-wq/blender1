@@ -45,42 +45,42 @@ struct DriverDropper {
   /* TODO: new target? */
 };
 
-static bool driverdropper_init(bContext *C, wmOperator *op)
+static bool driverdropper_init(const bContext &C, wmOperator *op)
 {
-  DriverDropper *ddr = MEM_new<DriverDropper>(__func__);
+  DriverDropper &ddr = *MEM_new<DriverDropper>(__func__);
 
-  Button *but = context_active_but_prop_get(C, &ddr->ptr, &ddr->prop, &ddr->index);
+  const Button *but = context_active_but_prop_get(C, ddr.ptr, &ddr.prop, ddr.index);
 
-  if (!ddr->ptr || (ddr->prop == nullptr) ||
-      (RNA_property_driver_editable(&ddr->ptr, ddr->prop) == false) || (but->flag & BUT_DRIVEN))
+  if (!ddr.ptr || (ddr.prop == nullptr) ||
+      (RNA_property_driver_editable(ddr.ptr, ddr.prop) == false) || (but->flag & BUT_DRIVEN))
   {
-    MEM_delete(ddr);
+    MEM_delete(&ddr);
     return false;
   }
-  op->customdata = ddr;
+  op->customdata = &ddr;
 
-  ddr->is_undo = button_flag_is_set(but, BUT_UNDO);
+  ddr.is_undo = button_flag_is_set(*but, BUT_UNDO);
 
   return true;
 }
 
-static void driverdropper_exit(bContext *C, wmOperator *op)
+static void driverdropper_exit(const bContext &C, wmOperator &op)
 {
   WM_cursor_modal_restore(CTX_wm_window(C));
 
-  if (op->customdata) {
-    DriverDropper *ddr = static_cast<DriverDropper *>(op->customdata);
-    op->customdata = nullptr;
+  if (op.customdata) {
+    const DriverDropper *ddr = static_cast<DriverDropper *>(op.customdata);
+    op.customdata = nullptr;
     MEM_delete(ddr);
   }
 }
 
-static void driverdropper_sample(bContext *C, wmOperator *op, const wmEvent *event)
+static void driverdropper_sample(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  DriverDropper *ddr = static_cast<DriverDropper *>(op->customdata);
+  DriverDropper *ddr = static_cast<DriverDropper *>(op.customdata);
   Button *but = eyedropper_get_property_button_under_mouse(C, event);
 
-  const short mapping_type = RNA_enum_get(op->ptr, "mapping_type");
+  const short mapping_type = RNA_enum_get(op.ptr, "mapping_type");
   const short flag = 0;
 
   /* we can only add a driver if we know what RNA property it corresponds to */
@@ -88,7 +88,7 @@ static void driverdropper_sample(bContext *C, wmOperator *op, const wmEvent *eve
     return;
   }
   /* Get paths for the source. */
-  PointerRNA *target_ptr = &but->rnapoin;
+  PointerRNA &target_ptr = but->rnapoin;
   PropertyRNA *target_prop = but->rnaprop;
   const int target_index = but->rnaindex;
 
@@ -96,15 +96,15 @@ static void driverdropper_sample(bContext *C, wmOperator *op, const wmEvent *eve
                                                                               target_prop);
 
   /* Get paths for the destination. */
-  const std::optional<std::string> dst_path = RNA_path_from_ID_to_property(&ddr->ptr, ddr->prop);
+  const std::optional<std::string> dst_path = RNA_path_from_ID_to_property(ddr->ptr, ddr->prop);
 
   /* Now create driver(s) */
   if (target_path && dst_path) {
-    int success = ANIM_add_driver_with_target(op->reports,
+    int success = ANIM_add_driver_with_target(op.reports,
                                               ddr->ptr.owner_id,
                                               dst_path->c_str(),
                                               ddr->index,
-                                              target_ptr->owner_id,
+                                              target_ptr.owner_id,
                                               target_path->c_str(),
                                               target_index,
                                               flag,
@@ -114,7 +114,7 @@ static void driverdropper_sample(bContext *C, wmOperator *op, const wmEvent *eve
     if (success) {
       /* send updates */
       context_update_anim_flag(C);
-      DEG_relations_tag_update(CTX_data_main(C));
+      DEG_relations_tag_update(CTX_data_main(&C));
       DEG_id_tag_update(ddr->ptr.owner_id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
       WM_event_add_notifier(C, NC_ANIMATION | ND_FCURVES_ORDER, nullptr); /* XXX */
     }
@@ -123,13 +123,13 @@ static void driverdropper_sample(bContext *C, wmOperator *op, const wmEvent *eve
 
 static void driverdropper_cancel(bContext *C, wmOperator *op)
 {
-  driverdropper_exit(C, op);
+  driverdropper_exit(*C, *op);
 }
 
 /* main modal status check */
 static wmOperatorStatus driverdropper_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  DriverDropper *ddr = static_cast<DriverDropper *>(op->customdata);
+  const DriverDropper *ddr = static_cast<DriverDropper *>(op->customdata);
 
   /* handle modal keymap */
   if (event->type == EVT_MODAL_MAP) {
@@ -140,8 +140,8 @@ static wmOperatorStatus driverdropper_modal(bContext *C, wmOperator *op, const w
       }
       case EYE_MODAL_SAMPLE_CONFIRM: {
         const bool is_undo = ddr->is_undo;
-        driverdropper_sample(C, op, event);
-        driverdropper_exit(C, op);
+        driverdropper_sample(*C, *op, *event);
+        driverdropper_exit(*C, *op);
         /* Could support finished & undo-skip. */
         return is_undo ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
       }
@@ -157,10 +157,10 @@ static wmOperatorStatus driverdropper_invoke(bContext *C,
                                              const wmEvent * /*event*/)
 {
   /* init */
-  if (driverdropper_init(C, op)) {
-    wmWindow *win = CTX_wm_window(C);
+  if (driverdropper_init(*C, op)) {
+    wmWindow *win = CTX_wm_window(*C);
     /* Workaround for de-activating the button clearing the cursor, see #76794 */
-    context_active_but_clear(C, win, CTX_wm_region(C));
+    context_active_but_clear(C, win, CTX_wm_region(*C));
     WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
     /* add temp handler */
@@ -175,9 +175,9 @@ static wmOperatorStatus driverdropper_invoke(bContext *C,
 static wmOperatorStatus driverdropper_exec(bContext *C, wmOperator *op)
 {
   /* init */
-  if (driverdropper_init(C, op)) {
+  if (driverdropper_init(*C, op)) {
     /* cleanup */
-    driverdropper_exit(C, op);
+    driverdropper_exit(*C, *op);
 
     return OPERATOR_FINISHED;
   }
@@ -186,7 +186,7 @@ static wmOperatorStatus driverdropper_exec(bContext *C, wmOperator *op)
 
 static bool driverdropper_poll(bContext *C)
 {
-  if (!CTX_wm_window(C)) {
+  if (!CTX_wm_window(*C)) {
     return false;
   }
   return true;

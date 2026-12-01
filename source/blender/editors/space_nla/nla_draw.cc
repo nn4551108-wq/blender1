@@ -51,7 +51,7 @@ namespace blender {
 
 /* Action-Line ---------------------- */
 
-void nla_action_get_color(AnimData *adt, bAction *act, float color[4])
+void nla_action_get_color(const AnimData *adt, const bAction *act, float color[4])
 {
   if (adt && (adt->flag & ADT_NLA_EDIT_ON)) {
     /* greenish color (same as tweaking strip) */
@@ -77,18 +77,18 @@ void nla_action_get_color(AnimData *adt, bAction *act, float color[4])
 
 /* draw the keyframes in the specified Action */
 static void nla_action_draw_keyframes(
-    View2D *v2d, AnimData *adt, bAction *act, float y, float ymin, float ymax)
+    const View2D &v2d, AnimData *adt, bAction *act, float y, float ymin, float ymax)
 {
   if (act == nullptr) {
     return;
   }
 
   /* get a list of the keyframes with NLA-scaling applied */
-  AnimKeylist *keylist = ED_keylist_create();
-  action_to_keylist(adt, act, keylist, 0, {v2d->cur.xmin, v2d->cur.xmax});
+  AnimKeylist &keylist = ED_keylist_create();
+  action_to_keylist(adt, act, &keylist, 0, {v2d.cur.xmin, v2d.cur.xmax});
 
   if (ED_keylist_is_empty(keylist)) {
-    ED_keylist_free(keylist);
+    ED_keylist_free(&keylist);
     return;
   }
 
@@ -100,8 +100,8 @@ static void nla_action_draw_keyframes(
   nla_action_get_color(adt, act, color);
   color[3] = min_ff(0.7f, color[3] * 2.5f);
 
-  GPUVertFormat *format = immVertexFormat();
-  uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPUVertFormat *format = &immVertexFormat();
+  uint pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -117,30 +117,30 @@ static void nla_action_draw_keyframes(
   immUnbindProgram();
 
   /* Count keys before drawing. */
-  const ListBaseT<ActKeyColumn> *keys = ED_keylist_listbase(keylist);
-  uint key_len = keys->count();
+  const ListBaseT<ActKeyColumn> &keys = ED_keylist_listbase(keylist);
+  uint key_len = keys.count();
 
   if (key_len > 0) {
-    format = immVertexFormat();
+    format = &immVertexFormat();
     KeyframeShaderBindings sh_bindings;
-    sh_bindings.pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-    sh_bindings.size_id = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
+    sh_bindings.pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    sh_bindings.size_id = GPU_vertformat_attr_add(*format, "size", gpu::VertAttrType::SFLOAT_32);
     sh_bindings.color_id = GPU_vertformat_attr_add(
-        format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
+        *format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
     sh_bindings.outline_color_id = GPU_vertformat_attr_add(
-        format, "outlineColor", gpu::VertAttrType::UNORM_8_8_8_8);
-    sh_bindings.flags_id = GPU_vertformat_attr_add(format, "flags", gpu::VertAttrType::UINT_32);
+        *format, "outlineColor", gpu::VertAttrType::UNORM_8_8_8_8);
+    sh_bindings.flags_id = GPU_vertformat_attr_add(*format, "flags", gpu::VertAttrType::UINT_32);
 
     GPU_program_point_size(true);
     immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
     immUniform1f("outline_scale", 1.0f);
-    immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d->mask) + 1, BLI_rcti_size_y(&v2d->mask) + 1);
+    immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d.mask) + 1, BLI_rcti_size_y(v2d.mask) + 1);
     immBegin(GPU_PRIM_POINTS, key_len);
 
     /* - disregard the selection status of keyframes so they draw a certain way
      * - size is 6.0f which is smaller than the editable keyframes, so that there is a distinction
      */
-    for (const ActKeyColumn &ak : *keys) {
+    for (const ActKeyColumn &ak : keys) {
       draw_keyframe_shape(ak.cfra,
                           y,
                           6.0f,
@@ -148,7 +148,7 @@ static void nla_action_draw_keyframes(
                           ak.key_type,
                           KEYFRAME_SHAPE_FRAME,
                           1.0f,
-                          &sh_bindings,
+                          sh_bindings,
                           KEYFRAME_HANDLE_NONE,
                           KEYFRAME_EXTREME_NONE);
     }
@@ -159,16 +159,16 @@ static void nla_action_draw_keyframes(
   }
 
   /* free icons */
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
 /* Strip Markers ------------------------ */
 
 /* Markers inside an action strip */
 static void nla_actionclip_draw_markers(
-    NlaStrip *strip, float yminc, float ymaxc, int shade, const bool dashed)
+    NlaStrip &strip, float yminc, float ymaxc, int shade, const bool dashed)
 {
-  const bAction *act = strip->act;
+  const bAction *act = strip.act;
 
   if (ELEM(nullptr, act, act->markers.first_)) {
     return;
@@ -194,8 +194,8 @@ static void nla_actionclip_draw_markers(
   immUniformThemeColorShade(TH_STRIP_SELECT, shade);
 
   immBeginAtMost(GPU_PRIM_LINES, act->markers.count() * 2);
-  for (TimeMarker &marker : act->markers) {
-    if ((marker.frame > strip->actstart) && (marker.frame < strip->actend)) {
+  for (const TimeMarker &marker : act->markers) {
+    if ((marker.frame > strip.actstart) && (marker.frame < strip.actend)) {
       float frame = nlastrip_get_frame(strip, marker.frame, NLATIME_CONVERT_MAP);
 
       /* just a simple line for now */
@@ -210,24 +210,24 @@ static void nla_actionclip_draw_markers(
 }
 
 /* Markers inside a NLA-Strip */
-static void nla_strip_draw_markers(NlaStrip *strip, float yminc, float ymaxc)
+static void nla_strip_draw_markers(NlaStrip &strip, float yminc, float ymaxc)
 {
   GPU_line_width(2.0f);
 
-  if (strip->type == NLASTRIP_TYPE_CLIP) {
+  if (strip.type == NLASTRIP_TYPE_CLIP) {
     /* try not to be too conspicuous, while being visible enough when transforming */
-    int shade = (strip->flag & NLASTRIP_FLAG_SELECT) ? -60 : -40;
+    int shade = (strip.flag & NLASTRIP_FLAG_SELECT) ? -60 : -40;
 
     /* just draw the markers in this clip */
     nla_actionclip_draw_markers(strip, yminc, ymaxc, shade, true);
   }
-  else if (strip->flag & NLASTRIP_FLAG_TEMP_META) {
+  else if (strip.flag & NLASTRIP_FLAG_TEMP_META) {
     /* just a solid color, so that it is very easy to spot */
     int shade = 20;
     /* draw the markers in the first level of strips only (if they are actions) */
-    for (NlaStrip &nls : strip->strips) {
+    for (NlaStrip &nls : strip.strips) {
       if (nls.type == NLASTRIP_TYPE_CLIP) {
-        nla_actionclip_draw_markers(&nls, yminc, ymaxc, shade, false);
+        nla_actionclip_draw_markers(nls, yminc, ymaxc, shade, false);
       }
     }
   }
@@ -238,13 +238,13 @@ static void nla_strip_draw_markers(NlaStrip *strip, float yminc, float ymaxc)
 /* Strips (Proper) ---------------------- */
 
 /* Get colors for drawing NLA Strips. */
-static void nla_strip_get_color_inside(AnimData *adt, NlaStrip *strip, float color[3])
+static void nla_strip_get_color_inside(const AnimData *adt, const NlaStrip &strip, float color[3])
 {
-  const bool is_selected = strip->flag & NLASTRIP_FLAG_SELECT;
-  switch (strip->type) {
+  const bool is_selected = strip.flag & NLASTRIP_FLAG_SELECT;
+  switch (strip.type) {
     case NLASTRIP_TYPE_CLIP:
       /* Action Strip. */
-      if (adt && (adt->flag & ADT_NLA_EDIT_ON) && (adt->actstrip == strip)) {
+      if (adt && (adt->flag & ADT_NLA_EDIT_ON) && (adt->actstrip == &strip)) {
         /* Active strip tweak - tweak theme is applied only to active edit strip,
          * not linked-duplicates.
          */
@@ -252,14 +252,14 @@ static void nla_strip_get_color_inside(AnimData *adt, NlaStrip *strip, float col
         break;
       }
 
-      if (strip->flag & NLASTRIP_FLAG_TWEAKUSER) {
+      if (strip.flag & NLASTRIP_FLAG_TWEAKUSER) {
         /* Non-active strip tweak - display warning theme
          * for non active linked-duplicates.
          */
         ui::theme::get_color_3fv(TH_NLA_TWEAK_DUPLI, color);
         break;
       }
-      if (strip->flag & NLASTRIP_FLAG_SELECT) {
+      if (strip.flag & NLASTRIP_FLAG_SELECT) {
         /* selected. */
         ui::theme::get_color_3fv(TH_STRIP_SELECT, color);
         break;
@@ -290,7 +290,7 @@ static void nla_strip_get_color_inside(AnimData *adt, NlaStrip *strip, float col
 }
 
 /* helper call for drawing influence/time control curves for a given NLA-strip */
-static void nla_draw_strip_curves(NlaStrip *strip, float yminc, float ymaxc, uint pos)
+static void nla_draw_strip_curves(NlaStrip &strip, float yminc, float ymaxc, uint pos)
 {
   const float yheight = ymaxc - yminc;
 
@@ -299,7 +299,7 @@ static void nla_draw_strip_curves(NlaStrip *strip, float yminc, float ymaxc, uin
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* Fully opaque line on selected strips. */
-  if (strip->flag & NLASTRIP_FLAG_SELECT) {
+  if (strip.flag & NLASTRIP_FLAG_SELECT) {
     /* TODO: Use theme setting. */
     immUniformColor3f(1.0f, 1.0f, 1.0f);
   }
@@ -308,17 +308,17 @@ static void nla_draw_strip_curves(NlaStrip *strip, float yminc, float ymaxc, uin
   }
 
   /* influence -------------------------- */
-  if (strip->flag & NLASTRIP_FLAG_USR_INFLUENCE) {
-    const FCurve *fcu = BKE_fcurve_find(&strip->fcurves, "influence", 0);
+  if (strip.flag & NLASTRIP_FLAG_USR_INFLUENCE) {
+    const FCurve *fcu = BKE_fcurve_find(&strip.fcurves, "influence", 0);
 
     /* plot the curve (over the strip's main region) */
     if (fcu) {
-      immBegin(GPU_PRIM_LINE_STRIP, abs(int(strip->end - strip->start) + 1));
+      immBegin(GPU_PRIM_LINE_STRIP, abs(int(strip.end - strip.start) + 1));
 
       /* sample at 1 frame intervals, and draw
        * - min y-val is yminc, max is y-maxc, so clamp in those regions
        */
-      for (float cfra = strip->start; cfra <= strip->end; cfra += 1.0f) {
+      for (float cfra = strip.start; cfra <= strip.end; cfra += 1.0f) {
         float y = evaluate_fcurve(fcu, cfra); /* assume this to be in 0-1 range */
         CLAMP(y, 0.0f, 1.0f);
         immVertex2f(pos, cfra, ((y * yheight) + yminc));
@@ -329,26 +329,26 @@ static void nla_draw_strip_curves(NlaStrip *strip, float yminc, float ymaxc, uin
   }
   else {
     /* use blend in/out values only if both aren't zero */
-    if ((IS_EQF(strip->blendin, 0.0f) && IS_EQF(strip->blendout, 0.0f)) == 0) {
+    if ((IS_EQF(strip.blendin, 0.0f) && IS_EQF(strip.blendout, 0.0f)) == 0) {
       immBeginAtMost(GPU_PRIM_LINE_STRIP, 4);
 
       /* start of strip - if no blendin, start straight at 1,
        * otherwise from 0 to 1 over blendin frames */
-      if (IS_EQF(strip->blendin, 0.0f) == 0) {
-        immVertex2f(pos, strip->start, yminc);
-        immVertex2f(pos, strip->start + strip->blendin, ymaxc);
+      if (IS_EQF(strip.blendin, 0.0f) == 0) {
+        immVertex2f(pos, strip.start, yminc);
+        immVertex2f(pos, strip.start + strip.blendin, ymaxc);
       }
       else {
-        immVertex2f(pos, strip->start, ymaxc);
+        immVertex2f(pos, strip.start, ymaxc);
       }
 
       /* end of strip */
-      if (IS_EQF(strip->blendout, 0.0f) == 0) {
-        immVertex2f(pos, strip->end - strip->blendout, ymaxc);
-        immVertex2f(pos, strip->end, yminc);
+      if (IS_EQF(strip.blendout, 0.0f) == 0) {
+        immVertex2f(pos, strip.end - strip.blendout, ymaxc);
+        immVertex2f(pos, strip.end, yminc);
       }
       else {
-        immVertex2f(pos, strip->end, ymaxc);
+        immVertex2f(pos, strip.end, ymaxc);
       }
 
       immEnd();
@@ -395,7 +395,7 @@ static uint nla_draw_use_dashed_outlines(const float color[4], bool muted)
  * This check only accounts for the track's disabled flag and whether the strip is being tweaked.
  * It does not account for muting or soloing.
  */
-static bool is_nlastrip_enabled(AnimData *adt, NlaTrack *nlt, NlaStrip *strip)
+static bool is_nlastrip_enabled(AnimData *adt, const NlaTrack &nlt, const NlaStrip *strip)
 {
   /** This shouldn't happen. If passed nullptr, then just treat strip as enabled. */
   BLI_assert(adt);
@@ -403,7 +403,7 @@ static bool is_nlastrip_enabled(AnimData *adt, NlaTrack *nlt, NlaStrip *strip)
     return true;
   }
 
-  if ((nlt->flag & NLATRACK_DISABLED) == 0) {
+  if ((nlt.flag & NLATRACK_DISABLED) == 0) {
     return true;
   }
 
@@ -412,11 +412,11 @@ static bool is_nlastrip_enabled(AnimData *adt, NlaTrack *nlt, NlaStrip *strip)
 }
 
 /* main call for drawing a single NLA-strip */
-static void nla_draw_strip(SpaceNla *snla,
+static void nla_draw_strip(const SpaceNla &snla,
                            AnimData *adt,
-                           NlaTrack *nlt,
-                           NlaStrip *strip,
-                           View2D *v2d,
+                           const NlaTrack &nlt,
+                           NlaStrip &strip,
+                           const View2D &v2d,
                            float yminc,
                            float ymaxc)
 {
@@ -427,10 +427,10 @@ static void nla_draw_strip(SpaceNla *snla,
   }
 
   const bool adt_has_solo_track = (adt->flag & ADT_NLA_SOLO_TRACK);
-  const bool is_track_solo = (nlt->flag & NLATRACK_SOLO);
+  const bool is_track_solo = (nlt.flag & NLATRACK_SOLO);
   const bool is_other_track_soloed = adt_has_solo_track && !is_track_solo;
 
-  const bool muted = ((nlt->flag & NLATRACK_MUTED) || (strip->flag & NLASTRIP_FLAG_MUTED));
+  const bool muted = ((nlt.flag & NLATRACK_MUTED) || (strip.flag & NLASTRIP_FLAG_MUTED));
   float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   uint shdr_pos;
 
@@ -443,36 +443,36 @@ static void nla_draw_strip(SpaceNla *snla,
   /* draw extrapolation info first (as backdrop)
    * - but this should only be drawn if track has some contribution
    */
-  if ((strip->extendmode != NLASTRIP_EXTEND_NOTHING) && !is_other_track_soloed) {
+  if ((strip.extendmode != NLASTRIP_EXTEND_NOTHING) && !is_other_track_soloed) {
     /* enable transparency... */
     GPU_blend(GPU_BLEND_ALPHA);
 
-    switch (strip->extendmode) {
+    switch (strip.extendmode) {
       /* since this does both sides,
        * only do the 'before' side, and leave the rest to the next case */
       case NLASTRIP_EXTEND_HOLD:
         /* only need to draw here if there's no strip before since
          * it only applies in such a situation
          */
-        if (strip->prev == nullptr) {
+        if (strip.prev == nullptr) {
           /* set the drawing color to the color of the strip, but with very faint alpha */
           immUniformColor3fvAlpha(color, 0.15f);
 
           /* draw the rect to the edge of the screen */
-          immRectf(shdr_pos, v2d->cur.xmin, yminc, strip->start, ymaxc);
+          immRectf(shdr_pos, v2d.cur.xmin, yminc, strip.start, ymaxc);
         }
         ATTR_FALLTHROUGH;
 
       /* this only draws after the strip */
       case NLASTRIP_EXTEND_HOLD_FORWARD:
         /* only need to try and draw if the next strip doesn't occur immediately after */
-        if ((strip->next == nullptr) || (IS_EQF(strip->next->start, strip->end) == 0)) {
+        if ((strip.next == nullptr) || (IS_EQF(strip.next->start, strip.end) == 0)) {
           /* set the drawing color to the color of the strip, but this time less faint */
           immUniformColor3fvAlpha(color, 0.3f);
 
           /* draw the rect to the next strip or the edge of the screen */
-          float x2 = strip->next ? strip->next->start : v2d->cur.xmax;
-          immRectf(shdr_pos, strip->end, yminc, x2, ymaxc);
+          float x2 = strip.next ? strip.next->start : v2d.cur.xmax;
+          immRectf(shdr_pos, strip.end, yminc, x2, ymaxc);
         }
         break;
       case NLASTRIP_EXTEND_NOTHING:
@@ -483,18 +483,18 @@ static void nla_draw_strip(SpaceNla *snla,
   }
 
   /* draw 'inside' of strip itself */
-  const bool is_invalid_location = (strip->flag & NLASTRIP_FLAG_INVALID_LOCATION);
-  if (!is_other_track_soloed && is_nlastrip_enabled(adt, nlt, strip) && !is_invalid_location) {
+  const bool is_invalid_location = (strip.flag & NLASTRIP_FLAG_INVALID_LOCATION);
+  if (!is_other_track_soloed && is_nlastrip_enabled(adt, nlt, &strip) && !is_invalid_location) {
     immUnbindProgram();
 
     /* strip is in normal track */
     ui::draw_roundbox_corner_set(ui::CNR_ALL); /* all corners rounded */
     rctf rect;
-    rect.xmin = strip->start;
-    rect.xmax = strip->end;
+    rect.xmin = strip.start;
+    rect.xmax = strip.end;
     rect.ymin = yminc;
     rect.ymax = ymaxc;
-    ui::draw_roundbox_4fv(&rect, true, 0.0f, color);
+    ui::draw_roundbox_4fv(rect, true, 0.0f, color);
 
     /* restore current vertex format & program (roundbox trashes it) */
     shdr_pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -505,14 +505,14 @@ static void nla_draw_strip(SpaceNla *snla,
     immUniformColor3fvAlpha(color, 0.1f);
 
     GPU_blend(GPU_BLEND_ALPHA);
-    immRectf(shdr_pos, strip->start, yminc, strip->end, ymaxc);
+    immRectf(shdr_pos, strip.start, yminc, strip.end, ymaxc);
     GPU_blend(GPU_BLEND_NONE);
   }
 
   /* draw strip's control 'curves'
    * - only if user hasn't hidden them...
    */
-  if ((snla->flag & SNLA_NOSTRIPCURVES) == 0) {
+  if ((snla.flag & SNLA_NOSTRIPCURVES) == 0) {
     nla_draw_strip_curves(strip, yminc, ymaxc, shdr_pos);
   }
 
@@ -520,7 +520,7 @@ static void nla_draw_strip(SpaceNla *snla,
 
   /* draw markings indicating locations of local markers
    * (useful for lining up different actions) */
-  if ((snla->flag & SNLA_NOLOCALMARKERS) == 0) {
+  if ((snla.flag & SNLA_NOLOCALMARKERS) == 0) {
     nla_strip_draw_markers(strip, yminc, ymaxc);
   }
 
@@ -531,7 +531,7 @@ static void nla_draw_strip(SpaceNla *snla,
     color[0] = 1.0f;
     color[1] = color[2] = 0.15f;
   }
-  else if (strip->flag & NLASTRIP_FLAG_ACTIVE) {
+  else if (strip.flag & NLASTRIP_FLAG_ACTIVE) {
     /* strip should appear 'sunken', so draw a light border around it */
     color[0] = color[1] = color[2] = 1.0f; /* FIXME: hardcoded temp-hack colors */
   }
@@ -546,34 +546,34 @@ static void nla_draw_strip(SpaceNla *snla,
   if (muted) {
     /* muted - draw dotted, squarish outline (for simplicity) */
     shdr_pos = nla_draw_use_dashed_outlines(color, muted);
-    imm_draw_box_wire_2d(shdr_pos, strip->start, yminc, strip->end, ymaxc);
+    imm_draw_box_wire_2d(shdr_pos, strip.start, yminc, strip.end, ymaxc);
   }
   else {
     /* non-muted - draw solid, rounded outline */
     rctf rect;
-    rect.xmin = strip->start;
-    rect.xmax = strip->end;
+    rect.xmin = strip.start;
+    rect.xmax = strip.end;
     rect.ymin = yminc;
     rect.ymax = ymaxc;
-    ui::draw_roundbox_4fv(&rect, false, 0.0f, color);
+    ui::draw_roundbox_4fv(rect, false, 0.0f, color);
 
     /* restore current vertex format & program (roundbox trashes it) */
     shdr_pos = nla_draw_use_dashed_outlines(color, muted);
   }
 
   /* if action-clip strip, draw lines delimiting repeats too (in the same color as outline) */
-  if ((strip->type == NLASTRIP_TYPE_CLIP) && strip->repeat > 1.0f) {
-    float repeatLen = (strip->actend - strip->actstart) * strip->scale;
+  if ((strip.type == NLASTRIP_TYPE_CLIP) && strip.repeat > 1.0f) {
+    float repeatLen = (strip.actend - strip.actstart) * strip.scale;
 
     /* only draw lines for whole-numbered repeats, starting from the first full-repeat
      * up to the last full repeat (but not if it lies on the end of the strip)
      */
-    immBeginAtMost(GPU_PRIM_LINES, 2 * floorf(strip->repeat));
-    for (int i = 1; i < strip->repeat; i++) {
-      float repeatPos = strip->start + (repeatLen * i);
+    immBeginAtMost(GPU_PRIM_LINES, 2 * floorf(strip.repeat));
+    for (int i = 1; i < strip.repeat; i++) {
+      float repeatPos = strip.start + (repeatLen * i);
 
       /* don't draw if line would end up on or after the end of the strip */
-      if (repeatPos < strip->end) {
+      if (repeatPos < strip.end) {
         immVertex2f(shdr_pos, repeatPos, yminc + 4);
         immVertex2f(shdr_pos, repeatPos, ymaxc - 4);
       }
@@ -582,15 +582,14 @@ static void nla_draw_strip(SpaceNla *snla,
   }
   /* or if meta-strip, draw lines delimiting extents of sub-strips
    * (in same color as outline, if more than 1 exists) */
-  else if ((strip->type == NLASTRIP_TYPE_META) && (strip->strips.first() != strip->strips.last()))
-  {
+  else if ((strip.type == NLASTRIP_TYPE_META) && (strip.strips.first() != strip.strips.last())) {
     const float y = (ymaxc - yminc) * 0.5f + yminc;
 
     /* up to 2 lines per strip */
-    immBeginAtMost(GPU_PRIM_LINES, 4 * strip->strips.count());
+    immBeginAtMost(GPU_PRIM_LINES, 4 * strip.strips.count());
 
     /* only draw first-level of child-strips, but don't draw any lines on the endpoints */
-    for (NlaStrip &cs : strip->strips) {
+    for (const NlaStrip &cs : strip.strips) {
       /* draw start-line if not same as end of previous (and only if not the first strip)
        * - on upper half of strip
        */
@@ -615,32 +614,32 @@ static void nla_draw_strip(SpaceNla *snla,
 }
 
 /** Add the relevant text to the cache of text-strings to draw in pixel-space. */
-static void nla_draw_strip_text(AnimData *adt,
-                                NlaTrack *nlt,
-                                NlaStrip *strip,
-                                View2D *v2d,
+static void nla_draw_strip_text(const AnimData *adt,
+                                const NlaTrack &nlt,
+                                const NlaStrip &strip,
+                                const View2D *v2d,
                                 float xminc,
                                 float xmaxc,
                                 float yminc,
                                 float ymaxc)
 {
   const bool solo = !((adt && (adt->flag & ADT_NLA_SOLO_TRACK)) &&
-                      (nlt->flag & NLATRACK_SOLO) == 0);
+                      (nlt.flag & NLATRACK_SOLO) == 0);
 
   char str[256];
   size_t str_len;
   uchar col[4];
 
   /* just print the name and the range */
-  if (strip->flag & NLASTRIP_FLAG_TEMP_META) {
+  if (strip.flag & NLASTRIP_FLAG_TEMP_META) {
     str_len = STRNCPY_UTF8_RLEN(str, DATA_("Temp-Meta"));
   }
   else {
-    str_len = STRNCPY_UTF8_RLEN(str, strip->name);
+    str_len = STRNCPY_UTF8_RLEN(str, strip.name);
   }
 
   /* set text color - if colors (see above) are light, draw black text, otherwise draw white */
-  if (strip->flag & (NLASTRIP_FLAG_ACTIVE | NLASTRIP_FLAG_TWEAKUSER)) {
+  if (strip.flag & (NLASTRIP_FLAG_ACTIVE | NLASTRIP_FLAG_TWEAKUSER)) {
     col[0] = col[1] = col[2] = 0;
   }
   else {
@@ -673,8 +672,11 @@ static void nla_draw_strip_text(AnimData *adt,
  * Add frame extents to cache of text-strings to draw in pixel-space
  * for now, only used when transforming strips.
  */
-static void nla_draw_strip_frames_text(
-    NlaTrack * /*nlt*/, NlaStrip *strip, View2D *v2d, float /*yminc*/, float ymaxc)
+static void nla_draw_strip_frames_text(const NlaTrack & /*nlt*/,
+                                       const NlaStrip &strip,
+                                       const View2D *v2d,
+                                       float /*yminc*/,
+                                       float ymaxc)
 {
   const float ytol = 1.0f; /* small offset to vertical positioning of text, for legibility */
   const uchar col[4] = {220, 220, 220, 255}; /* light gray */
@@ -688,12 +690,12 @@ static void nla_draw_strip_frames_text(
    * while also preserving some accuracy, since we do use floats. */
 
   /* start frame */
-  numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%.1f", strip->start);
-  ui::view2d_text_cache_add(v2d, strip->start - 1.0f, ymaxc + ytol, numstr, numstr_len, col);
+  numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%.1f", strip.start);
+  ui::view2d_text_cache_add(v2d, strip.start - 1.0f, ymaxc + ytol, numstr, numstr_len, col);
 
   /* end frame */
-  numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%.1f", strip->end);
-  ui::view2d_text_cache_add(v2d, strip->end, ymaxc + ytol, numstr, numstr_len, col);
+  numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%.1f", strip.end);
+  ui::view2d_text_cache_add(v2d, strip.end, ymaxc + ytol, numstr, numstr_len, col);
 }
 
 /* ---------------------- */
@@ -703,9 +705,9 @@ static void nla_draw_strip_frames_text(
  * Note that this also includes tracks that might only be
  * visible because of their extendmode.
  */
-static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
+static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack &nlt, const View2D &v2d)
 {
-  if (nlt->strips.is_empty()) {
+  if (nlt.strips.is_empty()) {
     ListBaseT<NlaStrip> empty = {nullptr, nullptr};
     return empty;
   }
@@ -714,8 +716,8 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
   NlaStrip *last = nullptr;
 
   /* Find the first strip that is within the bounds of the view. */
-  for (NlaStrip &strip : nlt->strips) {
-    if (BKE_nlastrip_within_bounds(&strip, v2d->cur.xmin, v2d->cur.xmax)) {
+  for (NlaStrip &strip : nlt.strips) {
+    if (BKE_nlastrip_within_bounds(&strip, v2d.cur.xmin, v2d.cur.xmax)) {
       first = last = &strip;
       break;
     }
@@ -726,7 +728,7 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
   if (has_strips_within_bounds) {
     /* Find the last visible strip. */
     for (NlaStrip *strip = first->next; strip; strip = strip->next) {
-      if (!BKE_nlastrip_within_bounds(strip, v2d->cur.xmin, v2d->cur.xmax)) {
+      if (!BKE_nlastrip_within_bounds(strip, v2d.cur.xmin, v2d.cur.xmax)) {
         break;
       }
       last = strip;
@@ -746,9 +748,9 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
      * if the view is adjacent to a strip that should have its extendmode
      * rendered.
      */
-    NlaStrip *first_strip = nlt->strips.first();
-    NlaStrip *last_strip = nlt->strips.last();
-    if (first_strip && v2d->cur.xmax < first_strip->start &&
+    NlaStrip *first_strip = nlt.strips.first();
+    NlaStrip *last_strip = nlt.strips.last();
+    if (first_strip && v2d.cur.xmax < first_strip->start &&
         first_strip->extendmode == NLASTRIP_EXTEND_HOLD)
     {
       /* The view is to the left of all strips and the first strip has an
@@ -756,7 +758,7 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
        */
       first = last = first_strip;
     }
-    else if (last_strip && v2d->cur.xmin > last_strip->end &&
+    else if (last_strip && v2d.cur.xmin > last_strip->end &&
              last_strip->extendmode != NLASTRIP_EXTEND_NOTHING)
     {
       /* The view is to the right of all strips and the last strip has an
@@ -766,9 +768,9 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
     }
     else {
       /* The view is in the middle of two strips. */
-      for (NlaStrip &strip : nlt->strips) {
+      for (NlaStrip &strip : nlt.strips) {
         /* Find the strip to the left by finding the strip to the right and getting its prev. */
-        if (v2d->cur.xmax < strip.start) {
+        if (v2d.cur.xmax < strip.start) {
           /* If the strip to the left has an extendmode, set that as the only visible strip. */
           if (strip.prev && strip.prev->extendmode != NLASTRIP_EXTEND_NOTHING) {
             first = last = strip.prev;
@@ -783,10 +785,10 @@ static ListBaseT<NlaStrip> get_visible_nla_strips(NlaTrack *nlt, View2D *v2d)
   return visible_strips;
 }
 
-void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
+void draw_nla_main_data(bAnimContext *ac, const SpaceNla *snla, ARegion &region)
 {
-  View2D *v2d = &region->v2d;
-  const float pixelx = BLI_rctf_size_x(&v2d->cur) / BLI_rcti_size_x(&v2d->mask);
+  View2D &v2d = region.v2d;
+  const float pixelx = BLI_rctf_size_x(v2d.cur) / BLI_rcti_size_x(&v2d.mask);
   const float text_margin_x = (8 * UI_SCALE_FAC) * pixelx;
 
   /* build list of tracks to draw */
@@ -794,7 +796,7 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
   size_t items = ANIM_animdata_filter(
-      ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+      *ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
 
   /* Update max-extent of tracks here (taking into account scrollers):
    * - this is done to allow the track list to be scrollable, but must be done here
@@ -803,7 +805,7 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
    *   start of list offset, and the second is as a correction for the scrollers.
    */
   int height = NLATRACK_TOT_HEIGHT(ac, items);
-  v2d->tot.ymin = -height;
+  v2d.tot.ymin = -height;
 
   /* Loop through tracks, and set up drawing depending on their type. */
   float ymax = NLATRACK_FIRST_TOP(ac);
@@ -813,14 +815,12 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
     float ycenter = (ymax + ymin + 2 * NLATRACK_SKIP - 1) / 2.0f;
 
     /* check if visible */
-    if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-        IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
-    {
+    if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax)) {
       /* data to draw depends on the type of track */
       switch (ale->type) {
         case ANIMTYPE_NLATRACK: {
           AnimData *adt = ale->adt;
-          NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+          NlaTrack &nlt = *static_cast<NlaTrack *>(ale->data);
           ListBaseT<NlaStrip> visible_nla_strips = get_visible_nla_strips(nlt, v2d);
 
           /* Draw each visible strip in the track. */
@@ -829,28 +829,28 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
             const float xmaxc = strip.end - text_margin_x;
 
             /* draw the visualization of the strip */
-            nla_draw_strip(snla, adt, nlt, &strip, v2d, ymin, ymax);
+            nla_draw_strip(*snla, adt, nlt, strip, v2d, ymin, ymax);
 
             /* add the text for this strip to the cache */
             if (xminc < xmaxc) {
-              nla_draw_strip_text(adt, nlt, &strip, v2d, xminc, xmaxc, ymin, ymax);
+              nla_draw_strip_text(adt, nlt, strip, &v2d, xminc, xmaxc, ymin, ymax);
             }
 
             /* if transforming strips (only real reason for temp-metas currently),
              * add to the cache the frame numbers of the strip's extents
              */
             if (strip.flag & NLASTRIP_FLAG_TEMP_META) {
-              nla_draw_strip_frames_text(nlt, &strip, v2d, ymin, ymax);
+              nla_draw_strip_frames_text(nlt, strip, &v2d, ymin, ymax);
             }
           }
           break;
         }
         case ANIMTYPE_NLAACTION: {
-          AnimData *adt = ale->adt;
+          AnimData &adt = *ale->adt;
 
           /* Draw the manually set intended playback frame range highlight. */
           if (ale->data) {
-            ANIM_draw_action_framerange(adt, static_cast<bAction *>(ale->data), v2d, ymin, ymax);
+            ANIM_draw_action_framerange(&adt, *static_cast<bAction *>(ale->data), v2d, ymin, ymax);
           }
 
           uint pos = GPU_vertformat_attr_add(
@@ -865,19 +865,16 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
 
           /* get colors for drawing */
           float color[4];
-          nla_action_get_color(adt, static_cast<bAction *>(ale->data), color);
+          nla_action_get_color(&adt, static_cast<bAction *>(ale->data), color);
           immUniformColor4fv(color);
 
           /* draw slightly shifted up for greater separation from standard tracks,
            * but also slightly shorter for some more contrast when viewing the strips
            */
-          switch (adt->act_extendmode) {
+          switch (adt.act_extendmode) {
             case NLASTRIP_EXTEND_HOLD: {
-              immRectf(pos,
-                       v2d->cur.xmin,
-                       ymin + NLATRACK_SKIP,
-                       v2d->cur.xmax,
-                       ymax + NLATRACK_SKIP - 1);
+              immRectf(
+                  pos, v2d.cur.xmin, ymin + NLATRACK_SKIP, v2d.cur.xmax, ymax + NLATRACK_SKIP - 1);
               break;
             }
             case NLASTRIP_EXTEND_HOLD_FORWARD: {
@@ -888,10 +885,10 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
               }
               const animrig::Action &action = static_cast<bAction *>(ale->data)->wrap();
               float2 frame_range = action.get_frame_range();
-              BKE_nla_clip_length_ensure_nonzero(&frame_range[0], &frame_range[1]);
+              BKE_nla_clip_length_ensure_nonzero(frame_range[0], frame_range[1]);
 
               immRectf(
-                  pos, frame_range[1], ymin + NLATRACK_SKIP, v2d->cur.xmax, ymax - NLATRACK_SKIP);
+                  pos, frame_range[1], ymin + NLATRACK_SKIP, v2d.cur.xmax, ymax - NLATRACK_SKIP);
               break;
             }
             case NLASTRIP_EXTEND_NOTHING:
@@ -902,7 +899,7 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
 
           /* draw keyframes in the action */
           nla_action_draw_keyframes(v2d,
-                                    adt,
+                                    &adt,
                                     static_cast<bAction *>(ale->data),
                                     ycenter,
                                     ymin + NLATRACK_SKIP,
@@ -962,20 +959,20 @@ void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region)
   }
 
   /* Free temporary tracks. */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* *********************************************** */
 /* Track List */
 
-void draw_nla_track_list(const bContext *C,
+void draw_nla_track_list(const bContext &C,
                          bAnimContext *ac,
-                         ARegion *region,
+                         ARegion &region,
                          const ListBaseT<bAnimListElem> &anim_data)
 {
 
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac->sl);
-  View2D *v2d = &region->v2d;
+  const SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac->sl);
+  View2D &v2d = region.v2d;
 
   /* need to do a view-sync here, so that the keys area doesn't jump around
    * (it must copy this) */
@@ -992,16 +989,15 @@ void draw_nla_track_list(const bContext *C,
       float ymin = ymax - NLATRACK_HEIGHT(snla);
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all tracks using standard channel-drawing API */
-        ANIM_channel_draw(ac, ale, ymin, ymax, track_index);
+        ANIM_channel_draw(*ac, ale, ymin, ymax, track_index);
       }
     }
   }
   { /* second pass: UI widgets */
-    ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+    ui::Block &block = *block_begin(C, &region, __func__, ui::EmbossType::Emboss);
     size_t track_index = 0;
     float ymax = NLATRACK_FIRST_TOP(ac);
 
@@ -1015,13 +1011,12 @@ void draw_nla_track_list(const bContext *C,
       float ymin = ymax - NLATRACK_HEIGHT(snla);
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all tracks using standard channel-drawing API */
         rctf track_rect;
-        BLI_rctf_init(&track_rect, 0, v2d->cur.xmax, ymin, ymax);
-        ANIM_channel_draw_widgets(C, ac, ale, block, &track_rect, track_index);
+        BLI_rctf_init(track_rect, 0, v2d.cur.xmax, ymin, ymax);
+        ANIM_channel_draw_widgets(C, *ac, ale, &block, track_rect, track_index);
       }
     }
 

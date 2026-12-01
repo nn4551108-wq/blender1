@@ -54,15 +54,15 @@ class OCIOColorSpaceConversionShader : public CachedResource {
   std::shared_ptr<GPUShaderCreator> shader_creator_;
 
  public:
-  OCIOColorSpaceConversionShader(Context &context, std::string source, std::string target);
+  OCIOColorSpaceConversionShader(const Context &context, std::string source, std::string target);
 
   gpu::Shader *bind_shader_and_resources();
 
   void unbind_shader_and_resources();
 
-  const char *input_sampler_name();
+  const char *input_sampler_name() const;
 
-  const char *output_image_name();
+  const char *output_image_name() const;
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -79,7 +79,9 @@ class OCIOColorSpaceConversionShaderContainer : CachedResourceContainer {
    * parameters in the container, if one exists, return it, otherwise, return a newly created one
    * and add it to the container. In both cases, tag the cached resource as needed to keep it
    * cached for the next evaluation. */
-  OCIOColorSpaceConversionShader &get(Context &context, std::string source, std::string target);
+  OCIOColorSpaceConversionShader &get(const Context &context,
+                                      std::string source,
+                                      std::string target);
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -115,7 +117,7 @@ class OCIOToDisplayShader : public CachedResource {
   std::shared_ptr<GPUShaderCreator> shader_creator_;
 
  public:
-  OCIOToDisplayShader(Context &context,
+  OCIOToDisplayShader(const Context &context,
                       const ColorManagedDisplaySettings &display_settings,
                       const ColorManagedViewSettings &view_settings,
                       const bool inverse);
@@ -124,9 +126,9 @@ class OCIOToDisplayShader : public CachedResource {
 
   void unbind_shader_and_resources();
 
-  const char *input_sampler_name();
+  const char *input_sampler_name() const;
 
-  const char *output_image_name();
+  const char *output_image_name() const;
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -143,7 +145,7 @@ class OCIOToDisplayShaderContainer : CachedResourceContainer {
    * parameters in the container, if one exists, return it, otherwise, return a newly created one
    * and add it to the container. In both cases, tag the cached resource as needed to keep it
    * cached for the next evaluation. */
-  OCIOToDisplayShader &get(Context &context,
+  OCIOToDisplayShader &get(const Context &context,
                            const ColorManagedDisplaySettings &display_settings,
                            const ColorManagedViewSettings &view_settings,
                            const bool inverse);

@@ -46,9 +46,10 @@ bool assign_action(NlaStrip &strip, Action &action, ID &animated_id)
    * (Sybren) feel that it could be a bit more 'enthusiastic' in auto-picking a slot.
    */
   if (strip.action_slot_handle == Slot::unassigned && action.slots().size() == 1) {
-    Slot *first_slot = action.slot(0);
-    if (first_slot->is_suitable_for(animated_id)) {
-      const ActionSlotAssignmentResult result = assign_action_slot(strip, first_slot, animated_id);
+    Slot &first_slot = action.slot(0);
+    if (first_slot.is_suitable_for(animated_id)) {
+      const ActionSlotAssignmentResult result = assign_action_slot(
+          strip, &first_slot, animated_id);
       BLI_assert_msg(result == ActionSlotAssignmentResult::OK,
                      "Assigning a slot that we know is suitable should work");
       UNUSED_VARS_NDEBUG(result);
@@ -127,7 +128,7 @@ static void get_keyframe_values_create_reports(ReportList *reports,
     return;
   }
 
-  char *str_failed_indices = BLI_dynstr_get_cstring(ds_failed_indices);
+  const char *str_failed_indices = BLI_dynstr_get_cstring(ds_failed_indices);
   BLI_dynstr_free(ds_failed_indices);
 
   BKE_reportf(reports,
@@ -148,13 +149,13 @@ static BitVector<> nla_map_keyframe_values_and_generate_reports(
     PointerRNA &ptr,
     PropertyRNA &prop,
     NlaKeyframingContext *nla_context,
-    const AnimationEvalContext *anim_eval_context,
+    const AnimationEvalContext &anim_eval_context,
     ReportList *reports,
     bool *force_all)
 {
   BitVector<> successful_remaps(values.size(), false);
   BKE_animsys_nla_remap_keyframe_values(
-      nla_context, &ptr, &prop, values, index, anim_eval_context, force_all, successful_remaps);
+      nla_context, ptr, &prop, values, index, anim_eval_context, force_all, successful_remaps);
   get_keyframe_values_create_reports(
       reports, ptr, &prop, index, values.size(), false, successful_remaps);
   return successful_remaps;
@@ -164,7 +165,7 @@ bool insert_keyframe_direct(ReportList *reports,
                             PointerRNA ptr,
                             PropertyRNA *prop,
                             FCurve *fcu,
-                            const AnimationEvalContext *anim_eval_context,
+                            const AnimationEvalContext &anim_eval_context,
                             eBezTriple_KeyframeType keytype,
                             NlaKeyframingContext *nla_context,
                             eInsertKeyFlags flag)
@@ -188,7 +189,7 @@ bool insert_keyframe_direct(ReportList *reports,
   if (prop == nullptr) {
     PointerRNA tmp_ptr;
 
-    if (RNA_path_resolve_property(&ptr, fcu->rna_path_parsed(), &tmp_ptr, &prop) == false) {
+    if (RNA_path_resolve_property(&ptr, fcu->rna_path_parsed(), tmp_ptr, &prop) == false) {
       const char *idname = (ptr.owner_id) ? ptr.owner_id->name : RPT_("<No ID pointer>");
 
       BKE_reportf(reports,
@@ -205,11 +206,11 @@ bool insert_keyframe_direct(ReportList *reports,
   }
 
   /* Update F-Curve flags to ensure proper behavior for property type. */
-  update_autoflags_fcurve_direct(fcu, RNA_property_type(prop));
+  update_autoflags_fcurve_direct(*fcu, RNA_property_type(*prop));
 
   const int index = fcu->array_index;
   const bool visual_keyframing = flag & INSERTKEY_MATRIX;
-  Vector<float> values = get_property_values(&ptr, prop, visual_keyframing);
+  Vector<float> values = get_property_values(ptr, prop, visual_keyframing);
 
   BitVector<> successful_remaps = nla_map_keyframe_values_and_generate_reports(
       values.as_mutable_span(),
@@ -235,7 +236,7 @@ bool insert_keyframe_direct(ReportList *reports,
   settings.keyframe_type = keytype;
 
   const SingleKeyingResult result = insert_vert_fcurve(
-      fcu, {anim_eval_context->eval_time, current_value}, settings, flag);
+      fcu, {anim_eval_context.eval_time, current_value}, settings, flag);
 
   if (result != SingleKeyingResult::SUCCESS) {
     BKE_reportf(reports,

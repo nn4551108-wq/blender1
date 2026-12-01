@@ -228,7 +228,7 @@ extern const PyC_StringEnumItems pygpu_tex_format_items[];
 static bool pygpu_interface_info_get_args(BPyGPUStageInterfaceInfo *self,
                                           PyObject *args,
                                           const char *format,
-                                          Type *r_type,
+                                          Type &r_type,
                                           const char **r_name)
 {
   PyC_StringEnum pygpu_type = {pygpu_attrtype_items};
@@ -247,7 +247,7 @@ static bool pygpu_interface_info_get_args(BPyGPUStageInterfaceInfo *self,
   PyList_Append(self->references, py_name);
 #endif
 
-  *r_type = Type(pygpu_type.value_found);
+  r_type = Type(pygpu_type.value_found);
   *r_name = name;
   return true;
 }
@@ -273,14 +273,14 @@ static PyObject *pygpu_interface_info_smooth(BPyGPUStageInterfaceInfo *self, PyO
                                      "O&" /* `type` */
                                      "O"  /* `name` */
                                      ":smooth",
-                                     &type,
+                                     type,
                                      &name))
   {
     return nullptr;
   }
 
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(self->interface);
-  interface->smooth(type, name);
+  StageInterfaceInfo &interface = *reinterpret_cast<StageInterfaceInfo *>(self->interface);
+  interface.smooth(type, name);
   Py_RETURN_NONE;
 }
 
@@ -305,14 +305,14 @@ static PyObject *pygpu_interface_info_flat(BPyGPUStageInterfaceInfo *self, PyObj
                                      "O&" /* `type` */
                                      "O"  /* `name` */
                                      ":flat",
-                                     &type,
+                                     type,
                                      &name))
   {
     return nullptr;
   }
 
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(self->interface);
-  interface->flat(type, name);
+  StageInterfaceInfo &interface = *reinterpret_cast<StageInterfaceInfo *>(self->interface);
+  interface.flat(type, name);
   Py_RETURN_NONE;
 }
 
@@ -338,14 +338,14 @@ static PyObject *pygpu_interface_info_no_perspective(BPyGPUStageInterfaceInfo *s
                                      "O&" /* `type` */
                                      "O"  /* `name` */
                                      ":no_perspective",
-                                     &type,
+                                     type,
                                      &name))
   {
     return nullptr;
   }
 
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(self->interface);
-  interface->no_perspective(type, name);
+  StageInterfaceInfo &interface = *reinterpret_cast<StageInterfaceInfo *>(self->interface);
+  interface.no_perspective(type, name);
   Py_RETURN_NONE;
 }
 
@@ -379,8 +379,8 @@ PyDoc_STRVAR(
     ":type: str\n");
 static PyObject *pygpu_interface_info_name_get(BPyGPUStageInterfaceInfo *self, void * /*closure*/)
 {
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(self->interface);
-  return PyC_UnicodeFromStdStr(interface->name);
+  const StageInterfaceInfo &interface = *reinterpret_cast<StageInterfaceInfo *>(self->interface);
+  return PyC_UnicodeFromStdStr(interface.name);
 }
 
 static PyGetSetDef pygpu_interface_info__tp_getseters[] = {
@@ -416,8 +416,8 @@ static PyObject *pygpu_interface_info__tp_new(PyTypeObject * /*type*/,
     return nullptr;
   }
 
-  StageInterfaceInfo *interface = new StageInterfaceInfo(name, "");
-  GPUStageInterfaceInfo *interface_info = reinterpret_cast<GPUStageInterfaceInfo *>(interface);
+  StageInterfaceInfo &interface = *new StageInterfaceInfo(name, "");
+  GPUStageInterfaceInfo &interface_info = reinterpret_cast<GPUStageInterfaceInfo &>(interface);
 
   PyObject *self = BPyGPUStageInterfaceInfo_CreatePyObject(interface_info);
 
@@ -433,15 +433,15 @@ static PyObject *pygpu_interface_info__tp_new(PyTypeObject * /*type*/,
 
 static int pygpu_interface_info__tp_traverse(PyObject *self, visitproc visit, void *arg)
 {
-  BPyGPUStageInterfaceInfo *py_interface = reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
-  Py_VISIT(py_interface->references);
+  BPyGPUStageInterfaceInfo &py_interface = *reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
+  Py_VISIT(py_interface.references);
   return 0;
 }
 
 static int pygpu_interface_info__tp_clear(PyObject *self)
 {
-  BPyGPUStageInterfaceInfo *py_interface = reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
-  Py_CLEAR(py_interface->references);
+  BPyGPUStageInterfaceInfo &py_interface = *reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
+  Py_CLEAR(py_interface.references);
   return 0;
 }
 
@@ -449,15 +449,15 @@ static int pygpu_interface_info__tp_clear(PyObject *self)
 
 static void pygpu_interface_info__tp_dealloc(PyObject *self)
 {
-  BPyGPUStageInterfaceInfo *py_interface = reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(py_interface->interface);
+  BPyGPUStageInterfaceInfo &py_interface = *reinterpret_cast<BPyGPUStageInterfaceInfo *>(self);
+  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(py_interface.interface);
   delete interface;
 
 #ifdef USE_GPU_PY_REFERENCES
   PyObject_GC_UnTrack(self);
-  if (py_interface->references) {
+  if (py_interface.references) {
     pygpu_interface_info__tp_clear(self);
-    Py_CLEAR(py_interface->references);
+    Py_CLEAR(py_interface.references);
   }
 #endif
 
@@ -583,8 +583,8 @@ static PyObject *pygpu_shader_info_vertex_in(BPyGPUShaderCreateInfo *self, PyObj
   PyList_Append(self->references, py_name);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->vertex_in(slot, Type(pygpu_type.value_found), param);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.vertex_in(slot, Type(pygpu_type.value_found), param);
   Py_RETURN_NONE;
 }
 
@@ -609,9 +609,9 @@ static PyObject *pygpu_shader_info_vertex_out(BPyGPUShaderCreateInfo *self,
   PyList_Append(self->references, reinterpret_cast<PyObject *>(o));
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  StageInterfaceInfo *interface = reinterpret_cast<StageInterfaceInfo *>(o->interface);
-  info->vertex_out(*interface);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  StageInterfaceInfo &interface = *reinterpret_cast<StageInterfaceInfo *>(o->interface);
+  info.vertex_out(interface);
 
   Py_RETURN_NONE;
 }
@@ -673,8 +673,8 @@ static PyObject *pygpu_shader_info_fragment_out(BPyGPUShaderCreateInfo *self,
   PyList_Append(self->references, py_name);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->fragment_out(slot, Type(pygpu_type.value_found), name, DualBlend(blend_type.value_found));
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.fragment_out(slot, Type(pygpu_type.value_found), name, DualBlend(blend_type.value_found));
 
   Py_RETURN_NONE;
 }
@@ -714,8 +714,8 @@ static PyObject *pygpu_shader_info_depth_write(BPyGPUShaderCreateInfo *self, PyO
     return nullptr;
   }
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->depth_write(DepthWrite(depth_write.value_found));
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.depth_write(DepthWrite(depth_write.value_found));
 
   Py_RETURN_NONE;
 }
@@ -759,8 +759,8 @@ static PyObject *pygpu_shader_info_uniform_buf(BPyGPUShaderCreateInfo *self, PyO
   PyList_Append(self->references, PyTuple_GET_ITEM(args, 2)); /* name */
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->uniform_buf(slot, type_name, name);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.uniform_buf(slot, type_name, name);
 
   Py_RETURN_NONE;
 }
@@ -821,7 +821,7 @@ static PyObject *pygpu_shader_info_storage_buf(BPyGPUShaderCreateInfo *self,
 
   if (py_qualifiers && PyC_FlagSet_ToBitfield(pygpu_qualifiers,
                                               py_qualifiers,
-                                              reinterpret_cast<int *>(&qualifier),
+                                              reinterpret_cast<int &>(qualifier),
                                               "shader_info.storage_buf") == -1)
   {
     return nullptr;
@@ -832,8 +832,8 @@ static PyObject *pygpu_shader_info_storage_buf(BPyGPUShaderCreateInfo *self,
   PyList_Append(self->references, py_name);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->storage_buf(slot, qualifier, type_name, name);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.storage_buf(slot, qualifier, type_name, name);
 
   Py_RETURN_NONE;
 }
@@ -902,7 +902,7 @@ static PyObject *pygpu_shader_info_image(BPyGPUShaderCreateInfo *self,
 
   if (py_qualifiers && PyC_FlagSet_ToBitfield(pygpu_qualifiers,
                                               py_qualifiers,
-                                              reinterpret_cast<int *>(&qualifier),
+                                              reinterpret_cast<int &>(qualifier),
                                               "shader_info.image") == -1)
   {
     return nullptr;
@@ -924,12 +924,12 @@ static PyObject *pygpu_shader_info_image(BPyGPUShaderCreateInfo *self,
   PyList_Append(self->references, py_name);
 #  endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->image(slot,
-              gpu::TextureFormat(pygpu_texformat.value_found),
-              qualifier,
-              gpu::shader::ImageReadWriteType(pygpu_imagetype.value_found),
-              name);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.image(slot,
+             gpu::TextureFormat(pygpu_texformat.value_found),
+             qualifier,
+             gpu::shader::ImageReadWriteType(pygpu_imagetype.value_found),
+             name);
 
   Py_RETURN_NONE;
 }
@@ -972,8 +972,8 @@ static PyObject *pygpu_shader_info_sampler(BPyGPUShaderCreateInfo *self, PyObjec
   PyList_Append(self->references, PyTuple_GET_ITEM(args, 2)); /* name */
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->sampler(slot, ImageType(pygpu_samplertype.value_found), name);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.sampler(slot, ImageType(pygpu_samplertype.value_found), name);
 
   Py_RETURN_NONE;
 }
@@ -1037,11 +1037,11 @@ static int constant_type_size(Type type)
   return -1;
 }
 
-static int constants_calc_size(ShaderCreateInfo *info)
+static int constants_calc_size(const ShaderCreateInfo &info)
 {
   int size_prev = 0;
   int size_last = 0;
-  for (const ShaderCreateInfo::PushConst &uniform : info->push_constants_) {
+  for (const ShaderCreateInfo::PushConst &uniform : info.push_constants_) {
     int pad = 0;
     int size = constant_type_size(uniform.type);
     if (size_last && size_last != size) {
@@ -1112,8 +1112,8 @@ static PyObject *pygpu_shader_info_push_constant(BPyGPUShaderCreateInfo *self,
   PyList_Append(self->references, py_name);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->push_constant(Type(pygpu_type.value_found), name, array_size);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.push_constant(Type(pygpu_type.value_found), name, array_size);
 
 #define VULKAN_LIMIT 128
   int size = constants_calc_size(info);
@@ -1160,9 +1160,9 @@ static PyObject *pygpu_shader_info_vertex_source(BPyGPUShaderCreateInfo *self, P
   Py_INCREF(o);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->vertex_source("gpu_shader_python_base.glsl");
-  info->vertex_source_generated = vertex_source;
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.vertex_source("gpu_shader_python_base.glsl");
+  info.vertex_source_generated = vertex_source;
 
   Py_RETURN_NONE;
 }
@@ -1206,9 +1206,9 @@ static PyObject *pygpu_shader_info_compute_source(BPyGPUShaderCreateInfo *self, 
   Py_INCREF(o);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->compute_source("gpu_shader_python_base.glsl");
-  info->compute_source_generated = compute_source;
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.compute_source("gpu_shader_python_base.glsl");
+  info.compute_source_generated = compute_source;
 
   Py_RETURN_NONE;
 }
@@ -1248,9 +1248,9 @@ static PyObject *pygpu_shader_info_fragment_source(BPyGPUShaderCreateInfo *self,
   Py_INCREF(o);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->fragment_source("gpu_shader_python_base.glsl");
-  info->fragment_source_generated = fragment_source;
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.fragment_source("gpu_shader_python_base.glsl");
+  info.fragment_source_generated = fragment_source;
 
   Py_RETURN_NONE;
 }
@@ -1288,13 +1288,13 @@ static PyObject *pygpu_shader_info_typedef_source(BPyGPUShaderCreateInfo *self, 
   Py_INCREF(o);
 #endif
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
 #if 0
-  if (info->typedef_sources_.is_empty()) {
-    info->typedef_source("GPU_shader_shared_utils.hh");
+  if (info.typedef_sources_.is_empty()) {
+    info.typedef_source("GPU_shader_shared_utils.hh");
   }
 #endif
-  info->typedef_source_generated = typedef_source;
+  info.typedef_source_generated = typedef_source;
 
   Py_RETURN_NONE;
 }
@@ -1378,8 +1378,8 @@ static PyObject *pygpu_shader_info_local_group_size(BPyGPUShaderCreateInfo *self
     return nullptr;
   }
 
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(self->info);
-  info->local_group_size(x, y, z);
+  ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(self->info);
+  info.local_group_size(x, y, z);
 
   Py_RETURN_NONE;
 }
@@ -1463,8 +1463,8 @@ static PyObject *pygpu_shader_info__tp_new(PyTypeObject * /*type*/, PyObject *ar
     return nullptr;
   }
 
-  ShaderCreateInfo *info = new ShaderCreateInfo("pyGPU_Shader");
-  GPUShaderCreateInfo *shader_info = reinterpret_cast<GPUShaderCreateInfo *>(info);
+  ShaderCreateInfo &info = *new ShaderCreateInfo("pyGPU_Shader");
+  GPUShaderCreateInfo &shader_info = reinterpret_cast<GPUShaderCreateInfo &>(info);
 
   return BPyGPUShaderCreateInfo_CreatePyObject(shader_info);
 }
@@ -1473,23 +1473,23 @@ static PyObject *pygpu_shader_info__tp_new(PyTypeObject * /*type*/, PyObject *ar
 
 static int pygpu_shader_info__tp_traverse(PyObject *self, visitproc visit, void *arg)
 {
-  BPyGPUShaderCreateInfo *py_info = reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
-  Py_VISIT(py_info->vertex_source);
-  Py_VISIT(py_info->fragment_source);
-  Py_VISIT(py_info->compute_source);
-  Py_VISIT(py_info->typedef_source);
-  Py_VISIT(py_info->references);
+  BPyGPUShaderCreateInfo &py_info = *reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
+  Py_VISIT(py_info.vertex_source);
+  Py_VISIT(py_info.fragment_source);
+  Py_VISIT(py_info.compute_source);
+  Py_VISIT(py_info.typedef_source);
+  Py_VISIT(py_info.references);
   return 0;
 }
 
 static int pygpu_shader_info__tp_clear(PyObject *self)
 {
-  BPyGPUShaderCreateInfo *py_info = reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
-  Py_CLEAR(py_info->vertex_source);
-  Py_CLEAR(py_info->fragment_source);
-  Py_CLEAR(py_info->compute_source);
-  Py_CLEAR(py_info->typedef_source);
-  Py_CLEAR(py_info->references);
+  BPyGPUShaderCreateInfo &py_info = *reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
+  Py_CLEAR(py_info.vertex_source);
+  Py_CLEAR(py_info.fragment_source);
+  Py_CLEAR(py_info.compute_source);
+  Py_CLEAR(py_info.typedef_source);
+  Py_CLEAR(py_info.references);
   return 0;
 }
 
@@ -1497,8 +1497,8 @@ static int pygpu_shader_info__tp_clear(PyObject *self)
 
 static void pygpu_shader_info__tp_dealloc(PyObject *self)
 {
-  BPyGPUShaderCreateInfo *py_info = reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
-  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(py_info->info);
+  BPyGPUShaderCreateInfo &py_info = *reinterpret_cast<BPyGPUShaderCreateInfo *>(self);
+  ShaderCreateInfo *info = reinterpret_cast<ShaderCreateInfo *>(py_info.info);
   delete info;
 
 #ifdef USE_GPU_PY_REFERENCES
@@ -1585,7 +1585,7 @@ PyTypeObject BPyGPUShaderCreateInfo_Type = {
 /** \name Public API
  * \{ */
 
-PyObject *BPyGPUStageInterfaceInfo_CreatePyObject(GPUStageInterfaceInfo *interface)
+PyObject *BPyGPUStageInterfaceInfo_CreatePyObject(GPUStageInterfaceInfo &interface)
 {
   BPyGPUStageInterfaceInfo *self;
 
@@ -1597,12 +1597,12 @@ PyObject *BPyGPUStageInterfaceInfo_CreatePyObject(GPUStageInterfaceInfo *interfa
   self = PyObject_New(BPyGPUStageInterfaceInfo, &BPyGPUStageInterfaceInfo_Type);
 #endif
 
-  self->interface = interface;
+  self->interface = &interface;
 
   return reinterpret_cast<PyObject *>(self);
 }
 
-PyObject *BPyGPUShaderCreateInfo_CreatePyObject(GPUShaderCreateInfo *info)
+PyObject *BPyGPUShaderCreateInfo_CreatePyObject(GPUShaderCreateInfo &info)
 {
   BPyGPUShaderCreateInfo *self;
 
@@ -1618,7 +1618,7 @@ PyObject *BPyGPUShaderCreateInfo_CreatePyObject(GPUShaderCreateInfo *info)
   self = PyObject_New(BPyGPUShaderCreateInfo, &BPyGPUShaderCreateInfo_Type);
 #endif
 
-  self->info = info;
+  self->info = &info;
   self->constants_total_size = 0;
 
   return reinterpret_cast<PyObject *>(self);

@@ -48,8 +48,8 @@ void AS_asset_libraries_exit()
 AssetLibrary *AS_asset_library_load(const Main *bmain,
                                     const AssetLibraryReference &library_reference)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  return service->get_asset_library(bmain, library_reference);
+  AssetLibraryService &service = *AssetLibraryService::get();
+  return service.get_asset_library(bmain, library_reference);
 }
 
 AssetLibrary *AS_asset_library_load_from_directory(const char *name, const char *library_dirpath)
@@ -75,8 +75,8 @@ std::string AS_asset_library_resolve_path(StringRef path)
 
 bool AS_asset_library_has_any_unsaved_catalogs()
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  return service->has_any_unsaved_catalogs();
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  return service.has_any_unsaved_catalogs();
 }
 
 std::string AS_asset_library_root_path_from_library_ref(
@@ -87,7 +87,7 @@ std::string AS_asset_library_root_path_from_library_ref(
 
 std::string AS_asset_library_find_suitable_root_path_from_path(const StringRefNull input_path)
 {
-  if (bUserAssetLibrary *preferences_lib = BKE_preferences_asset_library_containing_path(
+  if (const bUserAssetLibrary *preferences_lib = BKE_preferences_asset_library_containing_path(
           &U, input_path.c_str()))
   {
     return preferences_lib->resolved_dirpath;
@@ -98,27 +98,27 @@ std::string AS_asset_library_find_suitable_root_path_from_path(const StringRefNu
   return buffer;
 }
 
-std::string AS_asset_library_find_suitable_root_path_from_main(const Main *bmain)
+std::string AS_asset_library_find_suitable_root_path_from_main(const Main &bmain)
 {
-  return AS_asset_library_find_suitable_root_path_from_path(bmain->filepath);
+  return AS_asset_library_find_suitable_root_path_from_path(bmain.filepath);
 }
 
 void AS_asset_library_remap_ids(const bke::id::IDRemapper &mappings)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  service->foreach_loaded_asset_library(
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  service.foreach_loaded_asset_library(
       [mappings](AssetLibrary &library) { library.remap_ids_and_remove_invalid(mappings); }, true);
 }
 
-void AS_asset_full_path_explode_from_weak_ref(const AssetWeakReference *asset_reference,
+void AS_asset_full_path_explode_from_weak_ref(const AssetWeakReference &asset_reference,
                                               char r_path_buffer[/*FILE_MAX_LIBEXTRA*/ 1282],
                                               char **r_dir,
                                               char **r_group,
                                               char **r_name)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
+  const AssetLibraryService &service = *AssetLibraryService::get();
   std::optional<AssetLibraryService::ExplodedPath> exploded =
-      service->resolve_asset_weak_reference_to_exploded_path(*asset_reference);
+      service.resolve_asset_weak_reference_to_exploded_path(asset_reference);
 
   if (!exploded) {
     if (r_dir) {
@@ -193,18 +193,18 @@ static void update_import_method_for_asset_browsers(Main &bmain)
         if (sl.spacetype != SPACE_FILE) {
           continue;
         }
-        SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-        if (!sfile->asset_params) {
+        SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+        if (!sfile.asset_params) {
           continue;
         }
         if (U.experimental.no_data_block_packing) {
-          if (sfile->asset_params->import_method == FILE_ASSET_IMPORT_PACK) {
-            sfile->asset_params->import_method = FILE_ASSET_IMPORT_APPEND_REUSE;
+          if (sfile.asset_params->import_method == FILE_ASSET_IMPORT_PACK) {
+            sfile.asset_params->import_method = FILE_ASSET_IMPORT_APPEND_REUSE;
           }
         }
         else {
-          if (sfile->asset_params->import_method == FILE_ASSET_IMPORT_APPEND_REUSE) {
-            sfile->asset_params->import_method = FILE_ASSET_IMPORT_PACK;
+          if (sfile.asset_params->import_method == FILE_ASSET_IMPORT_APPEND_REUSE) {
+            sfile.asset_params->import_method = FILE_ASSET_IMPORT_PACK;
           }
         }
       }
@@ -244,8 +244,8 @@ AssetLibrary::~AssetLibrary()
 void AssetLibrary::foreach_loaded(FunctionRef<void(AssetLibrary &)> fn,
                                   const bool include_all_library)
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  service->foreach_loaded_asset_library(fn, include_all_library);
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  service.foreach_loaded_asset_library(fn, include_all_library);
 }
 
 void AssetLibrary::force_remote_listing_download() const
@@ -439,9 +439,9 @@ void AssetLibrary::on_blend_save_handler_unregister()
   on_save_callback_store_.arg = nullptr;
 }
 
-void AssetLibrary::on_blend_save_post(Main *bmain,
+void AssetLibrary::on_blend_save_post(const Main *bmain,
                                       PointerRNA ** /*pointers*/,
-                                      const int /*num_pointers*/)
+                                      const int /*num_pointers*/) const
 {
   if (save_catalogs_when_file_is_saved && !this->catalog_service().is_read_only()) {
     this->catalog_service().write_to_disk(bmain->filepath);
@@ -449,25 +449,25 @@ void AssetLibrary::on_blend_save_post(Main *bmain,
 }
 
 std::string AssetLibrary::resolve_asset_weak_reference_to_full_path(
-    const AssetWeakReference &asset_reference)
+    const AssetWeakReference &asset_reference) const
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  return service->resolve_asset_weak_reference_to_full_path(asset_reference);
+  const AssetLibraryService &service = *AssetLibraryService::get();
+  return service.resolve_asset_weak_reference_to_full_path(asset_reference);
 }
 
-void AssetLibrary::refresh_catalog_simplename(AssetMetaData *asset_data)
+void AssetLibrary::refresh_catalog_simplename(AssetMetaData &asset_data) const
 {
-  if (BLI_uuid_is_nil(asset_data->catalog_id)) {
-    asset_data->catalog_simple_name[0] = '\0';
+  if (BLI_uuid_is_nil(asset_data.catalog_id)) {
+    asset_data.catalog_simple_name[0] = '\0';
     return;
   }
-  const AssetCatalog *catalog = this->catalog_service().find_catalog(asset_data->catalog_id);
+  const AssetCatalog *catalog = this->catalog_service().find_catalog(asset_data.catalog_id);
   if (catalog == nullptr) {
     /* No-op if the catalog cannot be found. This could be the kind of "the catalog definition file
      * is corrupt/lost" scenario that the simple name is meant to help recover from. */
     return;
   }
-  STRNCPY(asset_data->catalog_simple_name, catalog->simple_name.c_str());
+  STRNCPY(asset_data.catalog_simple_name, catalog->simple_name.c_str());
 }
 
 eAssetLibraryType AssetLibrary::library_type() const
@@ -560,14 +560,14 @@ AssetLibraryReference online_essentials_library_reference()
 
 void all_library_tag_catalogs_dirty()
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  service->tag_all_library_catalogs_dirty();
+  AssetLibraryService &service = *AssetLibraryService::get();
+  service.tag_all_library_catalogs_dirty();
 }
 
 void all_library_reload_catalogs_if_dirty()
 {
-  AssetLibraryService *service = AssetLibraryService::get();
-  service->reload_all_library_catalogs_if_dirty();
+  AssetLibraryService &service = *AssetLibraryService::get();
+  service.reload_all_library_catalogs_if_dirty();
 }
 
 bool is_or_contains_remote_libraries(const AssetLibraryReference &reference)
@@ -580,7 +580,7 @@ bool is_or_contains_remote_libraries(const AssetLibraryReference &reference)
     case ASSET_LIBRARY_ONLINE_ESSENTIALS:
       return true;
     case ASSET_LIBRARY_CUSTOM: {
-      if (bUserAssetLibrary *asset_library =
+      if (const bUserAssetLibrary *asset_library =
               AssetLibraryService::find_custom_asset_library_from_library_ref(reference))
       {
         if (asset_library->flag & ASSET_LIBRARY_USE_REMOTE_URL) {

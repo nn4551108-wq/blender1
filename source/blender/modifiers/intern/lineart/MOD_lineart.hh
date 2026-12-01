@@ -650,8 +650,8 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
                                          const double a2[2],
                                          const double b1[2],
                                          const double b2[2],
-                                         double *r_ratio,
-                                         bool *r_aligned)
+                                         double &r_ratio,
+                                         bool &r_aligned)
 {
 /* Legacy intersection math aligns better with occlusion function quirks. */
 // #define USE_VECTOR_LINE_INTERSECTION
@@ -675,27 +675,27 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
     double rr;
 
     if (fabs(a2[0] - a1[0]) > fabs(a2[1] - a1[1])) {
-      *r_ratio = ratiod(a1[0], a2[0], rx);
+      r_ratio = ratiod(a1[0], a2[0], rx);
       if (fabs(b2[0] - b1[0]) > fabs(b2[1] - b1[1])) {
         rr = ratiod(b1[0], b2[0], rx);
       }
       else {
         rr = ratiod(b1[1], b2[1], ry);
       }
-      if ((*r_ratio) > 0 && (*r_ratio) < 1 && rr > 0 && rr < 1) {
+      if ((r_ratio) > 0 && (r_ratio) < 1 && rr > 0 && rr < 1) {
         return 1;
       }
       return 0;
     }
 
-    *r_ratio = ratiod(a1[1], a2[1], ry);
+    r_ratio = ratiod(a1[1], a2[1], ry);
     if (fabs(b2[0] - b1[0]) > fabs(b2[1] - b1[1])) {
       rr = ratiod(b1[0], b2[0], rx);
     }
     else {
       rr = ratiod(b1[1], b2[1], ry);
     }
-    if ((*r_ratio) > 0 && (*r_ratio) < 1 && rr > 0 && rr < 1) {
+    if ((r_ratio) > 0 && (r_ratio) < 1 && rr > 0 && rr < 1) {
       return 1;
     }
     return 0;
@@ -710,7 +710,7 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
   double x_diff = (a2[0] - a1[0]);
   double x_diff2 = (b2[0] - b1[0]);
 
-  *r_aligned = false;
+  r_aligned = false;
 
   if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff, 0)) {
     if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff2, 0)) {
@@ -718,27 +718,27 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
       if ((LRT_DOUBLE_CLOSE_ENOUGH(a2[0], b1[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a2[1], b1[1])) ||
           (LRT_DOUBLE_CLOSE_ENOUGH(a2[0], b2[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a2[1], b2[1])))
       {
-        *r_aligned = true;
-        *r_ratio = 1;
+        r_aligned = true;
+        r_ratio = 1;
       }
       else if ((LRT_DOUBLE_CLOSE_ENOUGH(a1[0], b1[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a1[1], b1[1])) ||
                (LRT_DOUBLE_CLOSE_ENOUGH(a1[0], b2[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a1[1], b2[1])))
       {
-        *r_aligned = true;
-        *r_ratio = 0;
+        r_aligned = true;
+        r_ratio = 0;
       }
       return 0;
     }
     double r2 = ratiod(b1[0], b2[0], a1[0]);
     x = interpd(b2[0], b1[0], r2);
     y = interpd(b2[1], b1[1], r2);
-    *r_ratio = ratio = ratiod(a1[1], a2[1], y);
+    r_ratio = ratio = ratiod(a1[1], a2[1], y);
   }
   else {
     if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff2, 0)) {
       ratio = ratiod(a1[0], a2[0], b1[0]);
       x = interpd(a2[0], a1[0], ratio);
-      *r_ratio = ratio;
+      r_ratio = ratio;
     }
     else {
       double y_diff = a2[1] - a1[1], y_diff2 = b2[1] - b1[1];
@@ -751,15 +751,15 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
         if ((LRT_DOUBLE_CLOSE_ENOUGH(a2[0], b1[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a2[1], b1[1])) ||
             (LRT_DOUBLE_CLOSE_ENOUGH(a2[0], b2[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a2[1], b2[1])))
         {
-          *r_aligned = true;
-          *r_ratio = 1;
+          r_aligned = true;
+          r_ratio = 1;
         }
         else if ((LRT_DOUBLE_CLOSE_ENOUGH(a1[0], b1[0]) &&
                   LRT_DOUBLE_CLOSE_ENOUGH(a1[1], b1[1])) ||
                  (LRT_DOUBLE_CLOSE_ENOUGH(a1[0], b2[0]) && LRT_DOUBLE_CLOSE_ENOUGH(a1[1], b2[1])))
         {
-          *r_aligned = true;
-          *r_ratio = 0;
+          r_aligned = true;
+          r_ratio = 0;
         }
         return 0;
       }
@@ -768,7 +768,7 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
 
       ratio = (x - a1[0]) / x_diff;
 
-      *r_ratio = ratio;
+      r_ratio = ratio;
     }
   }
 
@@ -785,11 +785,11 @@ BLI_INLINE int lineart_intersect_seg_seg(const double a1[2],
     return 0;
   }
 
-  if (LRT_DOUBLE_CLOSE_ENOUGH_TRI(*r_ratio, 1)) {
-    *r_ratio = 1;
+  if (LRT_DOUBLE_CLOSE_ENOUGH_TRI(r_ratio, 1)) {
+    r_ratio = 1;
   }
-  else if (LRT_DOUBLE_CLOSE_ENOUGH_TRI(*r_ratio, 0)) {
-    *r_ratio = 0;
+  else if (LRT_DOUBLE_CLOSE_ENOUGH_TRI(r_ratio, 0)) {
+    r_ratio = 0;
   }
 
   return 1;
@@ -802,7 +802,7 @@ BLI_INLINE int lineart_line_isec_2d_ignore_line2pos(const double a1[2],
                                                     const double a2[2],
                                                     const double b1[2],
                                                     const double b2[2],
-                                                    double *r_a_ratio)
+                                                    double &r_a_ratio)
 {
   /* The define here is used to check how vector or slope method handles boundary cases. The result
    * of `lim(div->0)` and `lim(k->0)` could both produce some unwanted flickers in line art, the
@@ -828,15 +828,15 @@ BLI_INLINE int lineart_line_isec_2d_ignore_line2pos(const double a1[2],
     const double ry = ((s32[1] * u) - (s10[1] * v)) / div;
 
     if (fabs(a2[0] - a1[0]) > fabs(a2[1] - a1[1])) {
-      *r_a_ratio = ratiod(a1[0], a2[0], rx);
-      if ((*r_a_ratio) >= -DBL_EDGE_LIM && (*r_a_ratio) <= 1 + DBL_EDGE_LIM) {
+      r_a_ratio = ratiod(a1[0], a2[0], rx);
+      if ((r_a_ratio) >= -DBL_EDGE_LIM && (r_a_ratio) <= 1 + DBL_EDGE_LIM) {
         return 1;
       }
       return 0;
     }
 
-    *r_a_ratio = ratiod(a1[1], a2[1], ry);
-    if ((*r_a_ratio) >= -DBL_EDGE_LIM && (*r_a_ratio) <= 1 + DBL_EDGE_LIM) {
+    r_a_ratio = ratiod(a1[1], a2[1], ry);
+    if ((r_a_ratio) >= -DBL_EDGE_LIM && (r_a_ratio) <= 1 + DBL_EDGE_LIM) {
       return 1;
     }
     return 0;
@@ -853,19 +853,19 @@ BLI_INLINE int lineart_line_isec_2d_ignore_line2pos(const double a1[2],
 
   if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff, 0)) {
     if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff2, 0)) {
-      *r_a_ratio = 0;
+      r_a_ratio = 0;
       return 0;
     }
     double r2 = ratiod(b1[0], b2[0], a1[0]);
     x = interpd(b2[0], b1[0], r2);
     y = interpd(b2[1], b1[1], r2);
-    *r_a_ratio = ratio = ratiod(a1[1], a2[1], y);
+    r_a_ratio = ratio = ratiod(a1[1], a2[1], y);
   }
   else {
     if (LRT_DOUBLE_CLOSE_ENOUGH(x_diff2, 0)) {
       ratio = ratiod(a1[0], a2[0], b1[0]);
       x = interpd(a2[0], a1[0], ratio);
-      *r_a_ratio = ratio;
+      r_a_ratio = ratio;
     }
     else {
       k1 = (a2[1] - a1[1]) / x_diff;
@@ -878,7 +878,7 @@ BLI_INLINE int lineart_line_isec_2d_ignore_line2pos(const double a1[2],
 
       ratio = (x - a1[0]) / x_diff;
 
-      *r_a_ratio = ratio;
+      r_a_ratio = ratio;
     }
   }
 
@@ -896,30 +896,30 @@ struct GreasePencilLineartModifierData;
 struct LineartData;
 struct Scene;
 
-void MOD_lineart_destroy_render_data_v3(GreasePencilLineartModifierData *lmd);
+void MOD_lineart_destroy_render_data_v3(GreasePencilLineartModifierData &lmd);
 
 void MOD_lineart_chain_feature_lines(LineartData *ld);
-void MOD_lineart_chain_split_for_fixed_occlusion(LineartData *ld);
+void MOD_lineart_chain_split_for_fixed_occlusion(LineartData &ld);
 /**
  * This function only connects two different chains. It will not do any clean up or smart chaining.
  * So no: removing overlapping chains, removal of short isolated segments, and no loop reduction is
  * implemented yet.
  */
-void MOD_lineart_chain_connect(LineartData *ld);
-void MOD_lineart_chain_discard_unused(LineartData *ld, float threshold, uint8_t max_occlusion);
-void MOD_lineart_chain_clip_at_border(LineartData *ld);
+void MOD_lineart_chain_connect(LineartData &ld);
+void MOD_lineart_chain_discard_unused(LineartData &ld, float threshold, uint8_t max_occlusion);
+void MOD_lineart_chain_clip_at_border(LineartData &ld);
 /**
  * This should always be the last stage!, see the end of
  * #MOD_lineart_chain_split_for_fixed_occlusion().
  */
-void MOD_lineart_chain_split_angle(LineartData *ld, float angle_threshold_rad);
-void MOD_lineart_smooth_chains(LineartData *ld, float tolerance);
-void MOD_lineart_chain_offset_towards_camera(LineartData *ld, float dist, bool use_custom_camera);
-void MOD_lineart_chain_find_silhouette_backdrop_objects(LineartData *ld);
+void MOD_lineart_chain_split_angle(LineartData &ld, float angle_threshold_rad);
+void MOD_lineart_smooth_chains(LineartData &ld, float tolerance);
+void MOD_lineart_chain_offset_towards_camera(LineartData &ld, float dist, bool use_custom_camera);
+void MOD_lineart_chain_find_silhouette_backdrop_objects(LineartData &ld);
 
-int MOD_lineart_chain_count(const LineartEdgeChain *ec);
+int MOD_lineart_chain_count(const LineartEdgeChain &ec);
 void MOD_lineart_chain_clear_picked_flag(LineartCache *lc);
-void MOD_lineart_finalize_chains(LineartData *ld);
+void MOD_lineart_finalize_chains(LineartData &ld);
 
 /**
  * This is the entry point of all line art calculations.
@@ -934,19 +934,19 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
 /**
  * This only gets initial "biggest" tile.
  */
-LineartBoundingArea *MOD_lineart_get_parent_bounding_area(LineartData *ld, double x, double y);
+LineartBoundingArea *MOD_lineart_get_parent_bounding_area(LineartData &ld, double x, double y);
 
 /**
  * Wrapper for more convenience.
  */
-LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData *ld, double x, double y);
+LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData &ld, double x, double y);
 
 namespace bke::greasepencil {
 class Drawing;
 }
 void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
                                      const float4x4 &mat,
-                                     Depsgraph *depsgraph,
+                                     const Depsgraph *depsgraph,
                                      bke::greasepencil::Drawing &drawing,
                                      int8_t source_type,
                                      Object *source_object,
@@ -971,7 +971,7 @@ void MOD_lineart_gpencil_generate_v3(const LineartCache *cache,
 /**
  * Length is in image space.
  */
-float MOD_lineart_chain_compute_length(LineartEdgeChain *ec);
+float MOD_lineart_chain_compute_length(LineartEdgeChain &ec);
 
 LineartCache *MOD_lineart_init_cache();
 void MOD_lineart_clear_cache(LineartCache **lc);

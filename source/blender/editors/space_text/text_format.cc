@@ -27,46 +27,46 @@ namespace blender {
 
 /****************** flatten string **********************/
 
-static void flatten_string_append(FlattenString *fs, const char *c, int accum, int len)
+static void flatten_string_append(FlattenString &fs, const char *c, int accum, int len)
 {
   int i;
 
-  if (fs->pos + len > fs->len) {
+  if (fs.pos + len > fs.len) {
     char *nbuf;
     int *naccum;
-    fs->len *= 2;
+    fs.len *= 2;
 
-    nbuf = MEM_new_array_zeroed<char>(fs->len, "fs->buf");
-    memcpy(nbuf, fs->buf, sizeof(*fs->buf) * fs->pos);
+    nbuf = MEM_new_array_zeroed<char>(fs.len, "fs->buf");
+    memcpy(nbuf, fs.buf, sizeof(*fs.buf) * fs.pos);
 
-    naccum = MEM_new_array_zeroed<int>(fs->len, "fs->accum");
-    memcpy(naccum, fs->accum, sizeof(*fs->accum) * fs->pos);
+    naccum = MEM_new_array_zeroed<int>(fs.len, "fs->accum");
+    memcpy(naccum, fs.accum, sizeof(*fs.accum) * fs.pos);
 
-    if (fs->buf != fs->fixedbuf) {
-      MEM_delete(fs->buf);
-      MEM_delete(fs->accum);
+    if (fs.buf != fs.fixedbuf) {
+      MEM_delete(fs.buf);
+      MEM_delete(fs.accum);
     }
 
-    fs->buf = nbuf;
-    fs->accum = naccum;
+    fs.buf = nbuf;
+    fs.accum = naccum;
   }
 
   for (i = 0; i < len; i++) {
-    fs->buf[fs->pos + i] = c[i];
-    fs->accum[fs->pos + i] = accum;
+    fs.buf[fs.pos + i] = c[i];
+    fs.accum[fs.pos + i] = accum;
   }
 
-  fs->pos += len;
+  fs.pos += len;
 }
 
-int flatten_string(const SpaceText *st, FlattenString *fs, const char *in)
+int flatten_string(const SpaceText *st, FlattenString &fs, const char *in)
 {
   int r, i, total = 0;
 
-  memset(fs, 0, sizeof(FlattenString));
-  fs->buf = fs->fixedbuf;
-  fs->accum = fs->fixedaccum;
-  fs->len = sizeof(fs->fixedbuf);
+  memset(&fs, 0, sizeof(FlattenString));
+  fs.buf = fs.fixedbuf;
+  fs.accum = fs.fixedaccum;
+  fs.len = sizeof(fs.fixedbuf);
 
   for (r = 0, i = 0; *in; r++) {
     if (*in == '\t') {
@@ -92,37 +92,37 @@ int flatten_string(const SpaceText *st, FlattenString *fs, const char *in)
   return total;
 }
 
-void flatten_string_free(FlattenString *fs)
+void flatten_string_free(const FlattenString &fs)
 {
-  if (fs->buf != fs->fixedbuf) {
-    MEM_delete(fs->buf);
+  if (fs.buf != fs.fixedbuf) {
+    MEM_delete(fs.buf);
   }
-  if (fs->accum != fs->fixedaccum) {
-    MEM_delete(fs->accum);
+  if (fs.accum != fs.fixedaccum) {
+    MEM_delete(fs.accum);
   }
 }
 
-int flatten_string_strlen(FlattenString *fs, const char *str)
+int flatten_string_strlen(const FlattenString &fs, const char *str)
 {
-  const int len = (fs->pos - int(str - fs->buf)) - 1;
+  const int len = (fs.pos - int(str - fs.buf)) - 1;
   BLI_assert(strlen(str) == len);
   return len;
 }
 
-int text_check_format_len(TextLine *line, uint len)
+int text_check_format_len(TextLine &line, uint len)
 {
-  if (line->format) {
-    if (strlen(line->format) < len) {
-      MEM_delete(line->format);
-      line->format = MEM_new_array_uninitialized<char>(len + 2, "SyntaxFormat");
-      if (!line->format) {
+  if (line.format) {
+    if (strlen(line.format) < len) {
+      MEM_delete(line.format);
+      line.format = MEM_new_array_uninitialized<char>(len + 2, "SyntaxFormat");
+      if (!line.format) {
         return 0;
       }
     }
   }
   else {
-    line->format = MEM_new_array_uninitialized<char>(len + 2, "SyntaxFormat");
-    if (!line->format) {
+    line.format = MEM_new_array_uninitialized<char>(len + 2, "SyntaxFormat");
+    if (!line.format) {
       return 0;
     }
   }
@@ -205,8 +205,8 @@ TextFormatType *ED_text_format_get(Text *text)
 
 const char *ED_text_format_comment_line_prefix(Text *text)
 {
-  const TextFormatType *format = ED_text_format_get(text);
-  return format->comment_line;
+  const TextFormatType &format = *ED_text_format_get(text);
+  return format.comment_line;
 }
 
 bool ED_text_is_syntax_highlight_supported(Text *text)

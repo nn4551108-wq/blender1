@@ -44,18 +44,18 @@ struct ImageSaveOptions {
   int prev_imtype = false;
 };
 
-bool BKE_image_save_options_init(ImageSaveOptions *opts,
+bool BKE_image_save_options_init(ImageSaveOptions &opts,
                                  Main *bmain,
                                  Scene *scene,
-                                 Image *ima,
+                                 Image &ima,
                                  ImageUser *iuser,
                                  bool guess_path,
                                  bool save_as_render);
-void BKE_image_save_options_update(ImageSaveOptions *opts, const Image *image);
-void BKE_image_save_options_free(ImageSaveOptions *opts);
+void BKE_image_save_options_update(ImageSaveOptions &opts, const Image *image);
+void BKE_image_save_options_free(ImageSaveOptions &opts);
 
 bool BKE_image_save(
-    ReportList *reports, Main *bmain, Image *ima, ImageUser *iuser, const ImageSaveOptions *opts);
+    ReportList *reports, Main *bmain, Image &ima, ImageUser *iuser, const ImageSaveOptions &opts);
 
 /* Render saving. */
 
@@ -64,7 +64,7 @@ bool BKE_image_save(
  * Optionally saves only a specific view or layer.
  */
 bool BKE_image_render_write_exr(ReportList *reports,
-                                const RenderResult *rr,
+                                const RenderResult &rr,
                                 const char *filepath,
                                 const ImageFormatData *imf,
                                 bool save_as_render,
@@ -77,7 +77,7 @@ bool BKE_image_render_write_exr(ReportList *reports,
  */
 bool BKE_image_render_write(ReportList *reports,
                             RenderResult *rr,
-                            const Scene *scene,
+                            const Scene &scene,
                             bool stamp,
                             const char *filepath_basis,
                             const ImageFormatData *format = nullptr,

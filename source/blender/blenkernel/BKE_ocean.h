@@ -56,26 +56,26 @@ struct OceanCache {
   int baked;
 };
 
-struct Ocean *BKE_ocean_add();
+struct Ocean &BKE_ocean_add();
 void BKE_ocean_free_data(struct Ocean *oc);
 void BKE_ocean_free(struct Ocean *oc);
-bool BKE_ocean_ensure(struct OceanModifierData *omd, int resolution);
+bool BKE_ocean_ensure(struct OceanModifierData &omd, int resolution);
 /**
  * Return true if the ocean data is valid and can be used.
  */
-bool BKE_ocean_init_from_modifier(struct Ocean *ocean,
-                                  struct OceanModifierData const *omd,
+bool BKE_ocean_init_from_modifier(struct Ocean &ocean,
+                                  struct OceanModifierData const &omd,
                                   int resolution);
 
 /**
  * Return true if the ocean is valid and can be used.
  */
-bool BKE_ocean_is_valid(const struct Ocean *o);
+bool BKE_ocean_is_valid(const struct Ocean &o);
 
 /**
  * Return true if the ocean data is valid and can be used.
  */
-bool BKE_ocean_init(struct Ocean *o,
+bool BKE_ocean_init(struct Ocean &o,
                     int M,
                     int N,
                     float Lx,
@@ -97,7 +97,7 @@ bool BKE_ocean_init(struct Ocean *o,
                     short do_normals,
                     short do_jacobian,
                     int seed);
-void BKE_ocean_simulate(struct Ocean *o, float t, float scale, float chop_amount);
+void BKE_ocean_simulate(struct Ocean &o, float t, float scale, float chop_amount);
 
 float BKE_ocean_jminus_to_foam(float jminus, float coverage);
 /**
@@ -108,18 +108,18 @@ void BKE_ocean_eval_uv(struct Ocean *oc, struct OceanResult *ocr, float u, float
  * Use catmullrom interpolation rather than linear.
  */
 void BKE_ocean_eval_uv_catrom(struct Ocean *oc, struct OceanResult *ocr, float u, float v);
-void BKE_ocean_eval_xz(struct Ocean *oc, struct OceanResult *ocr, float x, float z);
-void BKE_ocean_eval_xz_catrom(struct Ocean *oc, struct OceanResult *ocr, float x, float z);
+void BKE_ocean_eval_xz(struct Ocean &oc, struct OceanResult *ocr, float x, float z);
+void BKE_ocean_eval_xz_catrom(struct Ocean &oc, struct OceanResult *ocr, float x, float z);
 /**
  * Note that this doesn't wrap properly for i, j < 0, but its not really meant for that being
  * just a way to get the raw data out to save in some image format.
  */
-void BKE_ocean_eval_ij(struct Ocean *oc, struct OceanResult *ocr, int i, int j);
+void BKE_ocean_eval_ij(struct Ocean &oc, struct OceanResult &ocr, int i, int j);
 
 /**
  * Ocean cache handling.
  */
-struct OceanCache *BKE_ocean_init_cache(const char *bakepath,
+struct OceanCache &BKE_ocean_init_cache(const char *bakepath,
                                         const char *relbase,
                                         int start,
                                         int end,
@@ -128,18 +128,19 @@ struct OceanCache *BKE_ocean_init_cache(const char *bakepath,
                                         float foam_coverage,
                                         float foam_fade,
                                         int resolution);
-void BKE_ocean_simulate_cache(struct OceanCache *och, int frame);
+void BKE_ocean_simulate_cache(struct OceanCache &och, int frame);
 
 void BKE_ocean_bake(struct Ocean *o,
                     struct OceanCache *och,
-                    void (*update_cb)(void *, float progress, int *cancel),
+                    void (*update_cb)(void *, float progress, int &cancel),
                     void *update_cb_data);
 void BKE_ocean_cache_eval_uv(
-    struct OceanCache *och, struct OceanResult *ocr, int f, float u, float v);
-void BKE_ocean_cache_eval_ij(struct OceanCache *och, struct OceanResult *ocr, int f, int i, int j);
+    const struct OceanCache &och, struct OceanResult &ocr, int f, float u, float v);
+void BKE_ocean_cache_eval_ij(
+    const struct OceanCache &och, struct OceanResult *ocr, int f, int i, int j);
 
 void BKE_ocean_free_cache(struct OceanCache *och);
-void BKE_ocean_free_modifier_cache(struct OceanModifierData *omd);
+void BKE_ocean_free_modifier_cache(struct OceanModifierData &omd);
 
 /* `ocean_spectrum.cc` */
 
@@ -148,12 +149,12 @@ void BKE_ocean_free_modifier_cache(struct OceanModifierData *omd);
  * Model is intended for large area 'fully developed' sea, where winds have been steadily blowing
  * for days over an area that includes hundreds of wavelengths on a side.
  */
-float BLI_ocean_spectrum_piersonmoskowitz(const struct Ocean *oc, float kx, float kz);
+float BLI_ocean_spectrum_piersonmoskowitz(const struct Ocean &oc, float kx, float kz);
 /**
  * TMA extends the JONSWAP spectrum.
  * This spectral model is best suited to shallow water.
  */
-float BLI_ocean_spectrum_texelmarsenarsloe(const struct Ocean *oc, float kx, float kz);
+float BLI_ocean_spectrum_texelmarsenarsloe(const struct Ocean &oc, float kx, float kz);
 /**
  * Hasselmann et al, 1973. This model extends the Pierson-Moskowitz model with a peak sharpening
  * function This enhancement is an artificial construct to address the problem that the wave
@@ -162,6 +163,6 @@ float BLI_ocean_spectrum_texelmarsenarsloe(const struct Ocean *oc, float kx, flo
  * The fetch parameter represents the distance from a lee shore,
  * called the fetch, or the distance over which the wind blows with constant velocity.
  */
-float BLI_ocean_spectrum_jonswap(const struct Ocean *oc, float kx, float kz);
+float BLI_ocean_spectrum_jonswap(const struct Ocean &oc, float kx, float kz);
 
 }  // namespace blender

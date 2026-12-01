@@ -13,7 +13,7 @@
 namespace blender::image_engine {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 
   static void free_static();
 };

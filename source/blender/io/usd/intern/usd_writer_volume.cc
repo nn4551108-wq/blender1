@@ -27,10 +27,10 @@
 
 namespace blender::io::usd {
 
-static bool has_varying_modifiers(const Object *ob)
+static bool has_varying_modifiers(const Object &ob)
 {
   /* These modifiers may vary the Volume either over time or by deformation/transformation. */
-  ModifierData *md = ob->modifiers.first();
+  const ModifierData *md = ob.modifiers.first();
   while (md) {
     if (ELEM(md->type,
              eModifierType_Nodes,
@@ -49,13 +49,13 @@ USDVolumeWriter::USDVolumeWriter(const USDExporterContext &ctx) : USDAbstractWri
 
 bool USDVolumeWriter::check_is_animated(const HierarchyContext &context) const
 {
-  const Volume *volume = id_cast<Volume *>(context.object->data);
-  return volume->is_sequence || has_varying_modifiers(context.object);
+  const Volume &volume = *id_cast<Volume *>(context.object->data);
+  return volume.is_sequence || has_varying_modifiers(*context.object);
 }
 
 void USDVolumeWriter::do_write(HierarchyContext &context)
 {
-  Volume *volume = id_cast<Volume *>(context.object->data);
+  Volume &volume = *id_cast<Volume *>(context.object->data);
   if (!BKE_volume_load(volume, usd_export_context_.bmain)) {
     return;
   }
@@ -65,13 +65,13 @@ void USDVolumeWriter::do_write(HierarchyContext &context)
     return;
   }
 
-  const bool has_modifiers = has_varying_modifiers(context.object);
+  const bool has_modifiers = has_varying_modifiers(*context.object);
   auto vdb_file_path = resolve_vdb_file(volume, has_modifiers);
   if (!vdb_file_path.has_value()) {
     BKE_reportf(reports(),
                 RPT_WARNING,
                 "USD Export: failed to resolve .vdb file for object: %s",
-                volume->id.name + 2);
+                volume.id.name + 2);
     return;
   }
 
@@ -93,8 +93,8 @@ void USDVolumeWriter::do_write(HierarchyContext &context)
   pxr::UsdVolVolume usd_volume = pxr::UsdVolVolume::Define(stage, volume_path);
 
   for (const int i : IndexRange(num_grids)) {
-    const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i);
-    const std::string grid_name = bke::volume_grid::get_name(*grid);
+    const bke::VolumeGridData &grid = *BKE_volume_grid_get(volume, i);
+    const std::string grid_name = bke::volume_grid::get_name(grid);
     const std::string grid_id = make_safe_name(grid_name,
                                                usd_export_context_.export_params.allow_unicode);
     const pxr::SdfPath grid_path = volume_path.AppendPath(pxr::SdfPath(grid_id));
@@ -117,17 +117,17 @@ void USDVolumeWriter::do_write(HierarchyContext &context)
     usd_volume.CreateFieldRelationship(pxr::TfToken(grid_id), grid_path);
   }
 
-  this->author_extent(usd_volume, BKE_volume_min_max(volume), time);
+  this->author_extent(usd_volume, BKE_volume_min_max(&volume), time);
 
-  BKE_volume_unload(volume);
+  BKE_volume_unload(&volume);
 }
 
-std::optional<std::string> USDVolumeWriter::resolve_vdb_file(const Volume *volume,
+std::optional<std::string> USDVolumeWriter::resolve_vdb_file(const Volume &volume,
                                                              bool has_modifiers) const
 {
   std::optional<std::string> vdb_file_path;
 
-  const bool needs_vdb_save = volume->filepath[0] == '\0' || has_modifiers;
+  const bool needs_vdb_save = volume.filepath[0] == '\0' || has_modifiers;
   if (needs_vdb_save) {
     /* Entering this section means that the Volume object contains OpenVDB data that is not
      * obtained solely from external `.vdb` files but is generated or modified inside of Blender.
@@ -151,7 +151,7 @@ std::optional<std::string> USDVolumeWriter::resolve_vdb_file(const Volume *volum
   return vdb_file_path;
 }
 
-std::optional<std::string> USDVolumeWriter::construct_vdb_file_path(const Volume *volume) const
+std::optional<std::string> USDVolumeWriter::construct_vdb_file_path(const Volume &volume) const
 {
   const std::string usd_file_path = get_export_file_path();
   if (usd_file_path.empty()) {
@@ -173,11 +173,11 @@ std::optional<std::string> USDVolumeWriter::construct_vdb_file_path(const Volume
   BLI_strncat(vdb_directory_path, vdb_directory_name);
   BLI_dir_create_recursive(vdb_directory_path);
 
-  const Scene *scene = DEG_get_input_scene(usd_export_context_.depsgraph);
-  const int max_frame_digits = std::max(2, integer_digits_i(abs(scene->r.efra)));
+  const Scene &scene = *DEG_get_input_scene(usd_export_context_.depsgraph);
+  const int max_frame_digits = std::max(2, integer_digits_i(abs(scene.r.efra)));
 
   char vdb_file_name[FILE_MAXFILE];
-  STRNCPY(vdb_file_name, volume->id.name + 2);
+  STRNCPY(vdb_file_name, volume.id.name + 2);
   const pxr::UsdTimeCode time = get_export_time_code();
   if (!time.IsDefault()) {
     const int frame = int(time.GetValue());

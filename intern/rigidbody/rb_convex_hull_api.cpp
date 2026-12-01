@@ -11,9 +11,9 @@
 
 plConvexHull plConvexHullCompute(float (*coords)[3], int count)
 {
-  btConvexHullComputer *computer = new btConvexHullComputer;
-  computer->compute(reinterpret_cast<float *>(coords), sizeof(*coords), count, 0, 0);
-  return reinterpret_cast<plConvexHull>(computer);
+  btConvexHullComputer &computer = *new btConvexHullComputer;
+  computer.compute(reinterpret_cast<float *>(coords), sizeof(*coords), count, 0, 0);
+  return reinterpret_cast<plConvexHull>(&computer);
 }
 
 void plConvexHullDelete(plConvexHull hull)
@@ -24,25 +24,25 @@ void plConvexHullDelete(plConvexHull hull)
 
 int plConvexHullNumVertices(plConvexHull hull)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   return computer->vertices.size();
 }
 
 int plConvexHullNumLoops(plConvexHull hull)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   return computer->edges.size();
 }
 
 int plConvexHullNumFaces(plConvexHull hull)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   return computer->faces.size();
 }
 
 void plConvexHullGetVertex(plConvexHull hull, int n, float coords[3], int *original_index)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   const btVector3 &v(computer->vertices[n]);
   coords[0] = v[0];
   coords[1] = v[1];
@@ -52,20 +52,20 @@ void plConvexHullGetVertex(plConvexHull hull, int n, float coords[3], int *origi
 
 void plConvexHullGetLoop(plConvexHull hull, int n, int *v_from, int *v_to)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   (*v_from) = computer->edges[n].getSourceVertex();
   (*v_to) = computer->edges[n].getTargetVertex();
 }
 
 int plConvexHullGetReversedLoopIndex(plConvexHull hull, int n)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   return computer->edges[n].getReverseEdge() - &computer->edges[0];
 }
 
 int plConvexHullGetFaceSize(plConvexHull hull, int n)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   const btConvexHullComputer::Edge *e_orig, *e;
   int count;
 
@@ -80,7 +80,7 @@ int plConvexHullGetFaceSize(plConvexHull hull, int n)
 
 void plConvexHullGetFaceLoops(plConvexHull hull, int n, int *loops)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   const btConvexHullComputer::Edge *e_orig, *e;
   int count;
 
@@ -94,7 +94,7 @@ void plConvexHullGetFaceLoops(plConvexHull hull, int n, int *loops)
 
 void plConvexHullGetFaceVertices(plConvexHull hull, int n, int *vertices)
 {
-  btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
+  const btConvexHullComputer *computer(reinterpret_cast<btConvexHullComputer *>(hull));
   const btConvexHullComputer::Edge *e_orig, *e;
   int count;
 

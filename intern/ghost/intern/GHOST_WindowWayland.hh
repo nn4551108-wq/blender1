@@ -106,7 +106,7 @@ class GHOST_WindowWayland : public GHOST_Window {
  public:
   GHOST_TSuccess hasCursorShape(GHOST_TStandardCursor cursor_shape) override;
 
-  GHOST_WindowWayland(GHOST_SystemWayland *system,
+  GHOST_WindowWayland(GHOST_SystemWayland &system,
                       const char *title,
                       int32_t left,
                       int32_t top,
@@ -137,7 +137,7 @@ class GHOST_WindowWayland : public GHOST_Window {
 
   GHOST_TSuccess setWindowCursorShape(GHOST_TStandardCursor shape) override;
 
-  GHOST_TSuccess setWindowCustomCursorGenerator(GHOST_CursorGenerator *cursor_generator) override;
+  GHOST_TSuccess setWindowCustomCursorGenerator(GHOST_CursorGenerator &cursor_generator) override;
 
   GHOST_TSuccess setWindowCustomCursorShape(const uint8_t *bitmap,
                                             const uint8_t *mask,
@@ -146,7 +146,7 @@ class GHOST_WindowWayland : public GHOST_Window {
                                             bool can_invert_color) override;
   bool getCursorGrabUseSoftwareDisplay() override;
 
-  GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef *bitmap) override;
+  GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef &bitmap) override;
 
   bool getValid() const override;
 
@@ -245,9 +245,9 @@ class GHOST_WindowWayland : public GHOST_Window {
 
 #ifdef WITH_GHOST_CSD
   struct xdg_toplevel *xdg_toplevel_get();
-  GHOST_TWindowState xdg_toplevel_state_get();
+  GHOST_TWindowState xdg_toplevel_state_get() const;
 
-  const GHOST_CSD_Elem *csd_layout(int *r_num);
+  const GHOST_CSD_Elem *csd_layout(int &r_num) const;
   /** Re-apply the desktop's button layout, use when it changes. */
   void csd_layout_refresh();
   GHOST_CSD_EventState &csd_eventstate_get();

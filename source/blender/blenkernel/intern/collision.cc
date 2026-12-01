@@ -59,7 +59,7 @@ struct SelfColDetectData {
 /** \name Collision modifier code start
  * \{ */
 
-void collision_move_object(CollisionModifierData *collmd,
+void collision_move_object(CollisionModifierData &collmd,
                            const float step,
                            const float prevstep,
                            const bool moving_bvh)
@@ -67,34 +67,34 @@ void collision_move_object(CollisionModifierData *collmd,
   uint i = 0;
 
   /* the collider doesn't move this frame */
-  if (collmd->is_static) {
-    for (i = 0; i < collmd->mvert_num; i++) {
-      zero_v3(collmd->current_v[i]);
+  if (collmd.is_static) {
+    for (i = 0; i < collmd.mvert_num; i++) {
+      zero_v3(collmd.current_v[i]);
     }
 
     return;
   }
 
-  for (i = 0; i < collmd->mvert_num; i++) {
-    interp_v3_v3v3(collmd->current_x[i], collmd->x[i], collmd->xnew[i], prevstep);
-    interp_v3_v3v3(collmd->current_xnew[i], collmd->x[i], collmd->xnew[i], step);
-    sub_v3_v3v3(collmd->current_v[i], collmd->current_xnew[i], collmd->current_x[i]);
+  for (i = 0; i < collmd.mvert_num; i++) {
+    interp_v3_v3v3(collmd.current_x[i], collmd.x[i], collmd.xnew[i], prevstep);
+    interp_v3_v3v3(collmd.current_xnew[i], collmd.x[i], collmd.xnew[i], step);
+    sub_v3_v3v3(collmd.current_v[i], collmd.current_xnew[i], collmd.current_x[i]);
   }
 
-  bvhtree_update_from_mvert(collmd->bvhtree,
-                            collmd->current_xnew,
-                            collmd->current_x,
-                            reinterpret_cast<const int3 *>(collmd->vert_tris),
-                            collmd->tri_num,
+  bvhtree_update_from_mvert(collmd.bvhtree,
+                            collmd.current_xnew,
+                            collmd.current_x,
+                            reinterpret_cast<const int3 *>(collmd.vert_tris),
+                            collmd.tri_num,
                             moving_bvh);
 }
 
-BVHTree *bvhtree_build_from_mvert(const float (*positions)[3],
+BVHTree &bvhtree_build_from_mvert(const float (*positions)[3],
                                   const int3 *vert_tris,
                                   int tri_num,
                                   float epsilon)
 {
-  BVHTree *tree = BLI_bvhtree_new(tri_num, epsilon, 4, 26);
+  BVHTree &tree = *BLI_bvhtree_new(tri_num, epsilon, 4, 26);
 
   /* fill tree */
   for (int i = 0; i < tri_num; i++) {
@@ -145,10 +145,10 @@ void bvhtree_update_from_mvert(BVHTree *bvhtree,
       copy_v3_v3(co_moving[1], positions_moving[vert_tris[i][1]]);
       copy_v3_v3(co_moving[2], positions_moving[vert_tris[i][2]]);
 
-      ret = BLI_bvhtree_update_node(bvhtree, i, &co[0][0], &co_moving[0][0], 3);
+      ret = BLI_bvhtree_update_node(*bvhtree, i, &co[0][0], &co_moving[0][0], 3);
     }
     else {
-      ret = BLI_bvhtree_update_node(bvhtree, i, &co[0][0], nullptr, 3);
+      ret = BLI_bvhtree_update_node(*bvhtree, i, &co[0][0], nullptr, 3);
     }
 
     /* check if tree is already full */
@@ -157,7 +157,7 @@ void bvhtree_update_from_mvert(BVHTree *bvhtree,
     }
   }
 
-  BLI_bvhtree_update_tree(bvhtree);
+  BLI_bvhtree_update_tree(*bvhtree);
 }
 
 /** \} */
@@ -198,8 +198,7 @@ static float compute_collision_point_tri_tri(const float a1[3],
 
   /* Find intersections. */
   int tri_a_edge_isect_count;
-  const bool is_intersecting = isect_tri_tri_v3_ex(
-      a, b, isect_a, isect_b, &tri_a_edge_isect_count);
+  const bool is_intersecting = isect_tri_tri_v3_ex(a, b, isect_a, isect_b, tri_a_edge_isect_count);
 
   /* Determine collision side. */
   if (culling) {
@@ -410,7 +409,7 @@ static float compute_collision_point_edge_tri(const float a1[3],
   normal_tri_v3(normal, b[0], b[1], b[2]);
 
   /* Find intersection. */
-  if (isect_line_segment_tri_v3(a[0], a[1], b[0], b[1], b[2], &tmp, nullptr)) {
+  if (isect_line_segment_tri_v3(a[0], a[1], b[0], b[1], b[2], tmp, nullptr)) {
     interp_v3_v3v3(isect_a, a[0], a[1], tmp);
     isect = true;
   }
@@ -617,7 +616,7 @@ DO_INLINE void collision_interpolateOnTriangle(float to[3],
 
 static void cloth_collision_impulse_vert(const float clamp_sq,
                                          const float impulse[3],
-                                         ClothVertex *vert)
+                                         ClothVertex &vert)
 {
   float impulse_len_sq = len_squared_v3(impulse);
 
@@ -625,36 +624,36 @@ static void cloth_collision_impulse_vert(const float clamp_sq,
     return;
   }
 
-  if (fabsf(vert->impulse[0]) < fabsf(impulse[0])) {
-    vert->impulse[0] = impulse[0];
+  if (fabsf(vert.impulse[0]) < fabsf(impulse[0])) {
+    vert.impulse[0] = impulse[0];
   }
 
-  if (fabsf(vert->impulse[1]) < fabsf(impulse[1])) {
-    vert->impulse[1] = impulse[1];
+  if (fabsf(vert.impulse[1]) < fabsf(impulse[1])) {
+    vert.impulse[1] = impulse[1];
   }
 
-  if (fabsf(vert->impulse[2]) < fabsf(impulse[2])) {
-    vert->impulse[2] = impulse[2];
+  if (fabsf(vert.impulse[2]) < fabsf(impulse[2])) {
+    vert.impulse[2] = impulse[2];
   }
 
-  vert->impulse_count++;
+  vert.impulse_count++;
 }
 
-static int cloth_collision_response_static(ClothModifierData *clmd,
-                                           CollisionModifierData *collmd,
-                                           Object *collob,
-                                           CollPair *collpair,
+static int cloth_collision_response_static(ClothModifierData &clmd,
+                                           const CollisionModifierData &collmd,
+                                           const Object &collob,
+                                           const CollPair *collpair,
                                            uint collision_count,
                                            const float dt)
 {
   int result = 0;
-  Cloth *cloth = clmd->clothObject;
-  const float clamp_sq = square_f(clmd->coll_parms->clamp * dt);
-  const float time_multiplier = 1.0f / (clmd->sim_parms->dt * clmd->sim_parms->timescale);
-  const float epsilon2 = BLI_bvhtree_get_epsilon(collmd->bvhtree);
-  const float min_distance = (clmd->coll_parms->epsilon + epsilon2) * (8.0f / 9.0f);
+  Cloth *cloth = clmd.clothObject;
+  const float clamp_sq = square_f(clmd.coll_parms->clamp * dt);
+  const float time_multiplier = 1.0f / (clmd.sim_parms->dt * clmd.sim_parms->timescale);
+  const float epsilon2 = BLI_bvhtree_get_epsilon(*collmd.bvhtree);
+  const float min_distance = (clmd.coll_parms->epsilon + epsilon2) * (8.0f / 9.0f);
 
-  const bool is_hair = (clmd->hairdata != nullptr);
+  const bool is_hair = (clmd.hairdata != nullptr);
   for (int i = 0; i < collision_count; i++, collpair++) {
     float i1[3], i2[3], i3[3];
     float v1[3], v2[3], relativeVelocity[3];
@@ -685,9 +684,9 @@ static int cloth_collision_response_static(ClothModifierData *clmd,
     }
 
     collision_interpolateOnTriangle(v2,
-                                    collmd->current_v[collpair->bp1],
-                                    collmd->current_v[collpair->bp2],
-                                    collmd->current_v[collpair->bp3],
+                                    collmd.current_v[collpair->bp1],
+                                    collmd.current_v[collpair->bp2],
+                                    collmd.current_v[collpair->bp3],
                                     u1,
                                     u2,
                                     u3);
@@ -715,7 +714,7 @@ static int cloth_collision_response_static(ClothModifierData *clmd,
       /* Decrease in magnitude of relative tangential velocity due to coulomb friction
        * in original formula "magrelVel" should be the
        * "change of relative velocity in normal direction". */
-      magtangent = min_ff(collob->pd->pdef_cfrict * 0.01f * magrelVel, len_v3(vrel_t_pre));
+      magtangent = min_ff(collob.pd->pdef_cfrict * 0.01f * magrelVel, len_v3(vrel_t_pre));
 
       /* Apply friction impulse. */
       if (magtangent > ALMOST_ZERO) {
@@ -777,10 +776,10 @@ static int cloth_collision_response_static(ClothModifierData *clmd,
     }
 
     if (result) {
-      cloth_collision_impulse_vert(clamp_sq, i1, &cloth->verts[collpair->ap1]);
-      cloth_collision_impulse_vert(clamp_sq, i2, &cloth->verts[collpair->ap2]);
+      cloth_collision_impulse_vert(clamp_sq, i1, cloth->verts[collpair->ap1]);
+      cloth_collision_impulse_vert(clamp_sq, i2, cloth->verts[collpair->ap2]);
       if (!is_hair) {
-        cloth_collision_impulse_vert(clamp_sq, i3, &cloth->verts[collpair->ap3]);
+        cloth_collision_impulse_vert(clamp_sq, i3, cloth->verts[collpair->ap3]);
       }
     }
   }
@@ -788,16 +787,16 @@ static int cloth_collision_response_static(ClothModifierData *clmd,
   return result;
 }
 
-static int cloth_selfcollision_response_static(ClothModifierData *clmd,
-                                               CollPair *collpair,
+static int cloth_selfcollision_response_static(ClothModifierData &clmd,
+                                               const CollPair *collpair,
                                                uint collision_count,
                                                const float dt)
 {
   int result = 0;
-  Cloth *cloth = clmd->clothObject;
-  const float clamp_sq = square_f(clmd->coll_parms->self_clamp * dt);
-  const float time_multiplier = 1.0f / (clmd->sim_parms->dt * clmd->sim_parms->timescale);
-  const float min_distance = (2.0f * clmd->coll_parms->selfepsilon) * (8.0f / 9.0f);
+  Cloth *cloth = clmd.clothObject;
+  const float clamp_sq = square_f(clmd.coll_parms->self_clamp * dt);
+  const float time_multiplier = 1.0f / (clmd.sim_parms->dt * clmd.sim_parms->timescale);
+  const float min_distance = (2.0f * clmd.coll_parms->selfepsilon) * (8.0f / 9.0f);
 
   for (int i = 0; i < collision_count; i++, collpair++) {
     float ia[3][3] = {{0.0f}};
@@ -856,7 +855,7 @@ static int cloth_selfcollision_response_static(ClothModifierData *clmd,
       /* Decrease in magnitude of relative tangential velocity due to coulomb friction
        * in original formula "magrelVel" should be the
        * "change of relative velocity in normal direction". */
-      magtangent = min_ff(clmd->coll_parms->self_friction * 0.01f * magrelVel, len_v3(vrel_t_pre));
+      magtangent = min_ff(clmd.coll_parms->self_friction * 0.01f * magrelVel, len_v3(vrel_t_pre));
 
       /* Apply friction impulse. */
       if (magtangent > ALMOST_ZERO) {
@@ -922,13 +921,13 @@ static int cloth_selfcollision_response_static(ClothModifierData *clmd,
     }
 
     if (result) {
-      cloth_collision_impulse_vert(clamp_sq, ia[0], &cloth->verts[collpair->ap1]);
-      cloth_collision_impulse_vert(clamp_sq, ia[1], &cloth->verts[collpair->ap2]);
-      cloth_collision_impulse_vert(clamp_sq, ia[2], &cloth->verts[collpair->ap3]);
+      cloth_collision_impulse_vert(clamp_sq, ia[0], cloth->verts[collpair->ap1]);
+      cloth_collision_impulse_vert(clamp_sq, ia[1], cloth->verts[collpair->ap2]);
+      cloth_collision_impulse_vert(clamp_sq, ia[2], cloth->verts[collpair->ap3]);
 
-      cloth_collision_impulse_vert(clamp_sq, ib[0], &cloth->verts[collpair->bp1]);
-      cloth_collision_impulse_vert(clamp_sq, ib[1], &cloth->verts[collpair->bp2]);
-      cloth_collision_impulse_vert(clamp_sq, ib[2], &cloth->verts[collpair->bp3]);
+      cloth_collision_impulse_vert(clamp_sq, ib[0], cloth->verts[collpair->bp1]);
+      cloth_collision_impulse_vert(clamp_sq, ib[1], cloth->verts[collpair->bp2]);
+      cloth_collision_impulse_vert(clamp_sq, ib[2], cloth->verts[collpair->bp3]);
     }
   }
 
@@ -939,11 +938,11 @@ static int cloth_selfcollision_response_static(ClothModifierData *clmd,
 #  pragma GCC diagnostic pop
 #endif
 
-static bool cloth_bvh_collision_is_active(const ClothModifierData * /*clmd*/,
-                                          const Cloth *cloth,
+static bool cloth_bvh_collision_is_active(const ClothModifierData & /*clmd*/,
+                                          const Cloth &cloth,
                                           const int3 vert_tri_a)
 {
-  const ClothVertex *verts = cloth->verts;
+  const ClothVertex *verts = cloth.verts;
 
   /* Fully pinned triangles don't need collision processing. */
   const int flags_a = verts[vert_tri_a[0]].flags & verts[vert_tri_a[1]].flags &
@@ -958,31 +957,31 @@ static bool cloth_bvh_collision_is_active(const ClothModifierData * /*clmd*/,
 
 static void cloth_collision(void *__restrict userdata,
                             const int index,
-                            const TaskParallelTLS *__restrict /*tls*/)
+                            const TaskParallelTLS & /*tls*/)
 {
-  ColDetectData *data = static_cast<ColDetectData *>(userdata);
+  ColDetectData &data = *static_cast<ColDetectData *>(userdata);
 
-  ClothModifierData *clmd = data->clmd;
-  CollisionModifierData *collmd = data->collmd;
-  CollPair *collpair = data->collisions;
-  ClothVertex *verts1 = clmd->clothObject->verts;
+  const ClothModifierData &clmd = *data.clmd;
+  const CollisionModifierData &collmd = *data.collmd;
+  CollPair *collpair = data.collisions;
+  const ClothVertex *verts1 = clmd.clothObject->verts;
   float distance = 0.0f;
-  float epsilon1 = clmd->coll_parms->epsilon;
-  float epsilon2 = BLI_bvhtree_get_epsilon(collmd->bvhtree);
+  float epsilon1 = clmd.coll_parms->epsilon;
+  float epsilon2 = BLI_bvhtree_get_epsilon(*collmd.bvhtree);
   float pa[3], pb[3], vect[3];
 
-  const int3 vert_tri_a = clmd->clothObject->vert_tris[data->overlap[index].indexA];
-  const int3 vert_tri_b = collmd->vert_tris[data->overlap[index].indexB];
+  const int3 vert_tri_a = clmd.clothObject->vert_tris[data.overlap[index].indexA];
+  const int3 vert_tri_b = collmd.vert_tris[data.overlap[index].indexB];
 
   /* Compute distance and normal. */
   distance = compute_collision_point_tri_tri(verts1[vert_tri_a[0]].tx,
                                              verts1[vert_tri_a[1]].tx,
                                              verts1[vert_tri_a[2]].tx,
-                                             collmd->current_xnew[vert_tri_b[0]],
-                                             collmd->current_xnew[vert_tri_b[1]],
-                                             collmd->current_xnew[vert_tri_b[2]],
-                                             data->culling,
-                                             data->use_normal,
+                                             collmd.current_xnew[vert_tri_b[0]],
+                                             collmd.current_xnew[vert_tri_b[1]],
+                                             collmd.current_xnew[vert_tri_b[2]],
+                                             data.culling,
+                                             data.use_normal,
                                              pa,
                                              pb,
                                              vect);
@@ -1005,7 +1004,7 @@ static void cloth_collision(void *__restrict userdata,
     collpair[index].distance = distance;
     collpair[index].flag = 0;
 
-    data->collided = true;
+    data.collided = true;
 
     /* Compute barycentric coordinates for both collision points. */
     collision_compute_barycentric(pa,
@@ -1017,9 +1016,9 @@ static void cloth_collision(void *__restrict userdata,
                                   &collpair[index].aw3);
 
     collision_compute_barycentric(pb,
-                                  collmd->current_xnew[vert_tri_b[0]],
-                                  collmd->current_xnew[vert_tri_b[1]],
-                                  collmd->current_xnew[vert_tri_b[2]],
+                                  collmd.current_xnew[vert_tri_b[0]],
+                                  collmd.current_xnew[vert_tri_b[1]],
+                                  collmd.current_xnew[vert_tri_b[2]],
                                   &collpair[index].bw1,
                                   &collpair[index].bw2,
                                   &collpair[index].bw3);
@@ -1029,12 +1028,12 @@ static void cloth_collision(void *__restrict userdata,
   }
 }
 
-static bool cloth_bvh_selfcollision_is_active(const ClothModifierData *clmd,
-                                              const Cloth *cloth,
+static bool cloth_bvh_selfcollision_is_active(const ClothModifierData &clmd,
+                                              const Cloth &cloth,
                                               const int3 vert_tri_a,
                                               const int3 vert_tri_b)
 {
-  const ClothVertex *verts = cloth->verts;
+  const ClothVertex *verts = cloth.verts;
 
   /* Skip when either triangle is excluded. */
   const int flags_a = verts[vert_tri_a[0]].flags & verts[vert_tri_a[1]].flags &
@@ -1052,7 +1051,7 @@ static bool cloth_bvh_selfcollision_is_active(const ClothModifierData *clmd,
   }
 
   /* Ignore overlap of neighboring triangles and triangles connected by a sewing edge. */
-  bool sewing_active = (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW);
+  bool sewing_active = (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW);
 
   for (uint i = 0; i < 3; i++) {
     for (uint j = 0; j < 3; j++) {
@@ -1061,7 +1060,7 @@ static bool cloth_bvh_selfcollision_is_active(const ClothModifierData *clmd,
       }
 
       if (sewing_active) {
-        if (cloth->sew_edge_graph.contains({vert_tri_a[i], vert_tri_b[j]})) {
+        if (cloth.sew_edge_graph.contains({vert_tri_a[i], vert_tri_b[j]})) {
           return false;
         }
       }
@@ -1073,28 +1072,28 @@ static bool cloth_bvh_selfcollision_is_active(const ClothModifierData *clmd,
 
 static void cloth_selfcollision(void *__restrict userdata,
                                 const int index,
-                                const TaskParallelTLS *__restrict /*tls*/)
+                                const TaskParallelTLS & /*tls*/)
 {
-  SelfColDetectData *data = static_cast<SelfColDetectData *>(userdata);
+  SelfColDetectData &data = *static_cast<SelfColDetectData *>(userdata);
 
-  ClothModifierData *clmd = data->clmd;
-  CollPair *collpair = data->collisions;
-  ClothVertex *verts1 = clmd->clothObject->verts;
+  ClothModifierData &clmd = *data.clmd;
+  CollPair *collpair = data.collisions;
+  const ClothVertex *verts1 = clmd.clothObject->verts;
   float distance = 0.0f;
-  float epsilon = clmd->coll_parms->selfepsilon;
+  float epsilon = clmd.coll_parms->selfepsilon;
   float pa[3], pb[3], vect[3];
 
   /* Collision math is currently not symmetric, so ensure a stable order for each pair. */
-  int indexA = data->overlap[index].indexA, indexB = data->overlap[index].indexB;
+  int indexA = data.overlap[index].indexA, indexB = data.overlap[index].indexB;
 
   if (indexA > indexB) {
     std::swap(indexA, indexB);
   }
 
-  const int3 vert_tri_a = clmd->clothObject->vert_tris[indexA];
-  const int3 vert_tri_b = clmd->clothObject->vert_tris[indexB];
+  const int3 vert_tri_a = clmd.clothObject->vert_tris[indexA];
+  const int3 vert_tri_b = clmd.clothObject->vert_tris[indexB];
 
-  BLI_assert(cloth_bvh_selfcollision_is_active(clmd, clmd->clothObject, vert_tri_a, vert_tri_b));
+  BLI_assert(cloth_bvh_selfcollision_is_active(clmd, *clmd.clothObject, vert_tri_a, vert_tri_b));
 
   /* Compute distance and normal. */
   distance = compute_collision_point_tri_tri(verts1[vert_tri_a[0]].tx,
@@ -1127,7 +1126,7 @@ static void cloth_selfcollision(void *__restrict userdata,
     collpair[index].distance = distance;
     collpair[index].flag = 0;
 
-    data->collided = true;
+    data.collided = true;
 
     /* Compute barycentric coordinates for both collision points. */
     collision_compute_barycentric(pa,
@@ -1153,33 +1152,33 @@ static void cloth_selfcollision(void *__restrict userdata,
 
 static void hair_collision(void *__restrict userdata,
                            const int index,
-                           const TaskParallelTLS *__restrict /*tls*/)
+                           const TaskParallelTLS & /*tls*/)
 {
-  ColDetectData *data = static_cast<ColDetectData *>(userdata);
+  ColDetectData &data = *static_cast<ColDetectData *>(userdata);
 
-  ClothModifierData *clmd = data->clmd;
-  CollisionModifierData *collmd = data->collmd;
-  CollPair *collpair = data->collisions;
-  ClothVertex *verts1 = clmd->clothObject->verts;
+  const ClothModifierData &clmd = *data.clmd;
+  const CollisionModifierData &collmd = *data.collmd;
+  CollPair *collpair = data.collisions;
+  const ClothVertex *verts1 = clmd.clothObject->verts;
   float distance = 0.0f;
-  float epsilon1 = clmd->coll_parms->epsilon;
-  float epsilon2 = BLI_bvhtree_get_epsilon(collmd->bvhtree);
+  float epsilon1 = clmd.coll_parms->epsilon;
+  float epsilon2 = BLI_bvhtree_get_epsilon(*collmd.bvhtree);
   float pa[3], pb[3], vect[3];
 
   /* TODO: This is not efficient. Might be wise to instead build an array before iterating, to
    * avoid walking the list every time. */
   const int2 &edge_coll = reinterpret_cast<const int2 *>(
-      clmd->clothObject->edges)[data->overlap[index].indexA];
-  const int3 tri_coll = collmd->vert_tris[data->overlap[index].indexB];
+      clmd.clothObject->edges)[data.overlap[index].indexA];
+  const int3 tri_coll = collmd.vert_tris[data.overlap[index].indexB];
 
   /* Compute distance and normal. */
   distance = compute_collision_point_edge_tri(verts1[edge_coll[0]].tx,
                                               verts1[edge_coll[1]].tx,
-                                              collmd->current_x[tri_coll[0]],
-                                              collmd->current_x[tri_coll[1]],
-                                              collmd->current_x[tri_coll[2]],
-                                              data->culling,
-                                              data->use_normal,
+                                              collmd.current_x[tri_coll[0]],
+                                              collmd.current_x[tri_coll[1]],
+                                              collmd.current_x[tri_coll[2]],
+                                              data.culling,
+                                              data.use_normal,
                                               pa,
                                               pb,
                                               vect);
@@ -1201,7 +1200,7 @@ static void hair_collision(void *__restrict userdata,
     collpair[index].distance = distance;
     collpair[index].flag = 0;
 
-    data->collided = true;
+    data.collided = true;
 
     /* Compute barycentric coordinates for the collision points. */
     collpair[index].aw2 = line_point_factor_v3(
@@ -1210,9 +1209,9 @@ static void hair_collision(void *__restrict userdata,
     collpair[index].aw1 = 1.0f - collpair[index].aw2;
 
     collision_compute_barycentric(pb,
-                                  collmd->current_xnew[tri_coll[0]],
-                                  collmd->current_xnew[tri_coll[1]],
-                                  collmd->current_xnew[tri_coll[2]],
+                                  collmd.current_xnew[tri_coll[0]],
+                                  collmd.current_xnew[tri_coll[1]],
+                                  collmd.current_xnew[tri_coll[2]],
                                   &collpair[index].bw1,
                                   &collpair[index].bw2,
                                   &collpair[index].bw3);
@@ -1223,34 +1222,34 @@ static void hair_collision(void *__restrict userdata,
 }
 
 static void add_collision_object(ListBaseT<CollisionRelation> *relations,
-                                 Object *ob,
+                                 Object &ob,
                                  int level,
                                  const ModifierType modifier_type)
 {
   /* only get objects with collision modifier */
-  ModifierData *cmd = BKE_modifiers_findby_type(ob, modifier_type);
+  const ModifierData *cmd = BKE_modifiers_findby_type(ob, modifier_type);
 
   if (cmd) {
-    CollisionRelation *relation = MEM_new_zeroed<CollisionRelation>(__func__);
-    relation->ob = ob;
-    BLI_addtail(relations, relation);
+    CollisionRelation &relation = *MEM_new_zeroed<CollisionRelation>(__func__);
+    relation.ob = &ob;
+    BLI_addtail(relations, &relation);
   }
 
   /* objects in dupli groups, one level only for now */
   /* TODO: this doesn't really work, we are not taking into account the
    * dupli transforms and can get objects in the list multiple times. */
-  if (ob->instance_collection && level == 0) {
-    Collection *collection = ob->instance_collection;
+  if (ob.instance_collection && level == 0) {
+    Collection &collection = *ob.instance_collection;
 
     /* add objects */
     FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, object) {
-      add_collision_object(relations, object, level + 1, modifier_type);
+      add_collision_object(relations, *object, level + 1, modifier_type);
     }
     FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
   }
 }
 
-ListBaseT<CollisionRelation> *BKE_collision_relations_create(Depsgraph *depsgraph,
+ListBaseT<CollisionRelation> *BKE_collision_relations_create(const Depsgraph *depsgraph,
                                                              Collection *collection,
                                                              uint modifier_type)
 {
@@ -1265,7 +1264,7 @@ ListBaseT<CollisionRelation> *BKE_collision_relations_create(Depsgraph *depsgrap
 
   for (; base; base = base->next) {
     if (base->flag & base_flag) {
-      add_collision_object(relations, base->object, 0, ModifierType(modifier_type));
+      add_collision_object(relations, *base->object, 0, ModifierType(modifier_type));
     }
   }
 
@@ -1280,17 +1279,17 @@ void BKE_collision_relations_free(ListBaseT<CollisionRelation> *relations)
   }
 }
 
-Object **BKE_collision_objects_create(Depsgraph *depsgraph,
-                                      Object *self,
+Object **BKE_collision_objects_create(const Depsgraph *depsgraph,
+                                      const Object *self,
                                       Collection *collection,
-                                      uint *numcollobj,
+                                      uint &numcollobj,
                                       uint modifier_type)
 {
   ListBaseT<CollisionRelation> *relations = DEG_get_collision_relations(
       depsgraph, collection, modifier_type);
 
   if (!relations) {
-    *numcollobj = 0;
+    numcollobj = 0;
     return nullptr;
   }
 
@@ -1317,7 +1316,7 @@ Object **BKE_collision_objects_create(Depsgraph *depsgraph,
     objects = nullptr;
   }
 
-  *numcollobj = num;
+  numcollobj = num;
   return objects;
 }
 
@@ -1328,8 +1327,8 @@ void BKE_collision_objects_free(Object **objects)
   }
 }
 
-ListBaseT<ColliderCache> *BKE_collider_cache_create(Depsgraph *depsgraph,
-                                                    Object *self,
+ListBaseT<ColliderCache> *BKE_collider_cache_create(const Depsgraph *depsgraph,
+                                                    const Object *self,
                                                     Collection *collection)
 {
   ListBaseT<CollisionRelation> *relations = DEG_get_collision_relations(
@@ -1349,18 +1348,18 @@ ListBaseT<ColliderCache> *BKE_collider_cache_create(Depsgraph *depsgraph,
     }
 
     CollisionModifierData *cmd = reinterpret_cast<CollisionModifierData *>(
-        BKE_modifiers_findby_type(ob, eModifierType_Collision));
+        BKE_modifiers_findby_type(*ob, eModifierType_Collision));
     if (cmd && cmd->bvhtree) {
       if (cache == nullptr) {
         cache = MEM_new_zeroed<ListBaseT<ColliderCache>>(__func__);
       }
 
-      ColliderCache *col = MEM_new_zeroed<ColliderCache>(__func__);
-      col->ob = ob;
-      col->collmd = cmd;
+      ColliderCache &col = *MEM_new_zeroed<ColliderCache>(__func__);
+      col.ob = ob;
+      col.collmd = cmd;
       /* make sure collider is properly set up */
-      collision_move_object(cmd, 1.0, 0.0, true);
-      BLI_addtail(cache, col);
+      collision_move_object(*cmd, 1.0, 0.0, true);
+      BLI_addtail(cache, &col);
     }
   }
 
@@ -1376,20 +1375,20 @@ void BKE_collider_cache_free(ListBaseT<ColliderCache> **colliders)
   }
 }
 
-static bool cloth_bvh_objcollisions_nearcheck(ClothModifierData *clmd,
-                                              CollisionModifierData *collmd,
+static bool cloth_bvh_objcollisions_nearcheck(ClothModifierData &clmd,
+                                              CollisionModifierData &collmd,
                                               CollPair **collisions,
                                               int numresult,
                                               BVHTreeOverlap *overlap,
                                               bool culling,
                                               bool use_normal)
 {
-  const bool is_hair = (clmd->hairdata != nullptr);
+  const bool is_hair = (clmd.hairdata != nullptr);
   *collisions = MEM_new_array_uninitialized<CollPair>(size_t(numresult), "collision array");
 
   ColDetectData data{};
-  data.clmd = clmd;
-  data.collmd = collmd;
+  data.clmd = &clmd;
+  data.collmd = &collmd;
   data.overlap = overlap;
   data.collisions = *collisions;
   data.culling = culling;
@@ -1397,48 +1396,48 @@ static bool cloth_bvh_objcollisions_nearcheck(ClothModifierData *clmd,
   data.collided = false;
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = true;
   BLI_task_parallel_range(
-      0, numresult, &data, is_hair ? hair_collision : cloth_collision, &settings);
+      0, numresult, &data, is_hair ? hair_collision : cloth_collision, settings);
 
   return data.collided;
 }
 
-static bool cloth_bvh_selfcollisions_nearcheck(ClothModifierData *clmd,
+static bool cloth_bvh_selfcollisions_nearcheck(ClothModifierData &clmd,
                                                CollPair *collisions,
                                                int numresult,
                                                BVHTreeOverlap *overlap)
 {
   SelfColDetectData data{};
-  data.clmd = clmd;
+  data.clmd = &clmd;
   data.overlap = overlap;
   data.collisions = collisions;
   data.collided = false;
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = true;
-  BLI_task_parallel_range(0, numresult, &data, cloth_selfcollision, &settings);
+  BLI_task_parallel_range(0, numresult, &data, cloth_selfcollision, settings);
 
   return data.collided;
 }
 
-static int cloth_bvh_objcollisions_resolve(ClothModifierData *clmd,
+static int cloth_bvh_objcollisions_resolve(ClothModifierData &clmd,
                                            Object **collobjs,
                                            CollPair **collisions,
-                                           uint *collision_counts,
+                                           const uint *collision_counts,
                                            const uint numcollobj,
                                            const float dt)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth &cloth = *clmd.clothObject;
   int i = 0, j = 0, mvert_num = 0;
   ClothVertex *verts = nullptr;
   int ret = 0;
   int result = 0;
 
-  mvert_num = clmd->clothObject->mvert_num;
-  verts = cloth->verts;
+  mvert_num = clmd.clothObject->mvert_num;
+  verts = cloth.verts;
 
   result = 1;
 
@@ -1446,11 +1445,11 @@ static int cloth_bvh_objcollisions_resolve(ClothModifierData *clmd,
     result = 0;
 
     for (i = 0; i < numcollobj; i++) {
-      Object *collob = collobjs[i];
-      CollisionModifierData *collmd = reinterpret_cast<CollisionModifierData *>(
+      const Object &collob = *collobjs[i];
+      const CollisionModifierData &collmd = *reinterpret_cast<CollisionModifierData *>(
           BKE_modifiers_findby_type(collob, eModifierType_Collision));
 
-      if (collmd->bvhtree) {
+      if (collmd.bvhtree) {
         result += cloth_collision_response_static(
             clmd, collmd, collob, collisions[i], collision_counts[i], dt);
       }
@@ -1477,19 +1476,19 @@ static int cloth_bvh_objcollisions_resolve(ClothModifierData *clmd,
   return ret;
 }
 
-static int cloth_bvh_selfcollisions_resolve(ClothModifierData *clmd,
-                                            CollPair *collisions,
+static int cloth_bvh_selfcollisions_resolve(ClothModifierData &clmd,
+                                            const CollPair *collisions,
                                             int collision_count,
                                             const float dt)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth &cloth = *clmd.clothObject;
   int i = 0, j = 0, mvert_num = 0;
   ClothVertex *verts = nullptr;
   int ret = 0;
   int result = 0;
 
-  mvert_num = clmd->clothObject->mvert_num;
-  verts = cloth->verts;
+  mvert_num = clmd.clothObject->mvert_num;
+  verts = cloth.verts;
 
   for (j = 0; j < 2; j++) {
     result = 0;
@@ -1520,9 +1519,9 @@ static int cloth_bvh_selfcollisions_resolve(ClothModifierData *clmd,
 
 static bool cloth_bvh_obj_overlap_cb(void *userdata, int index_a, int /*index_b*/, int /*thread*/)
 {
-  ClothModifierData *clmd = static_cast<ClothModifierData *>(userdata);
-  Cloth *clothObject = clmd->clothObject;
-  const int3 tri_a = clothObject->vert_tris[index_a];
+  const ClothModifierData &clmd = *static_cast<ClothModifierData *>(userdata);
+  const Cloth &clothObject = *clmd.clothObject;
+  const int3 tri_a = clothObject.vert_tris[index_a];
 
   return cloth_bvh_collision_is_active(clmd, clothObject, tri_a);
 }
@@ -1532,10 +1531,10 @@ static bool cloth_bvh_self_overlap_cb(void *userdata, int index_a, int index_b, 
   /* This shouldn't happen, but just in case. Note that equal combinations
    * (eg. (0,1) & (1,0)) would be filtered out by BLI_bvhtree_overlap_self. */
   if (index_a != index_b) {
-    ClothModifierData *clmd = static_cast<ClothModifierData *>(userdata);
-    Cloth *clothObject = clmd->clothObject;
-    const int3 tri_a = clothObject->vert_tris[index_a];
-    const int3 tri_b = clothObject->vert_tris[index_b];
+    const ClothModifierData &clmd = *static_cast<ClothModifierData *>(userdata);
+    const Cloth &clothObject = *clmd.clothObject;
+    const int3 tri_a = clothObject.vert_tris[index_a];
+    const int3 tri_b = clothObject.vert_tris[index_b];
 
     if (cloth_bvh_selfcollision_is_active(clmd, clothObject, tri_a, tri_b)) {
       return true;
@@ -1545,10 +1544,10 @@ static bool cloth_bvh_self_overlap_cb(void *userdata, int index_a, int index_b, 
 }
 
 int cloth_bvh_collision(
-    Depsgraph *depsgraph, Object *ob, ClothModifierData *clmd, float step, float dt)
+    const Depsgraph *depsgraph, const Object *ob, ClothModifierData &clmd, float step, float dt)
 {
-  Cloth *cloth = clmd->clothObject;
-  BVHTree *cloth_bvh = cloth->bvhtree;
+  Cloth &cloth = *clmd.clothObject;
+  const BVHTree *cloth_bvh = cloth.bvhtree;
   uint i = 0, mvert_num = 0;
   int rounds = 0;
   ClothVertex *verts = nullptr;
@@ -1561,24 +1560,24 @@ int cloth_bvh_collision(
   BVHTreeOverlap *overlap_self = nullptr;
   bool bvh_updated = false;
 
-  if ((clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_COLLOBJ) || cloth_bvh == nullptr) {
+  if ((clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_COLLOBJ) || cloth_bvh == nullptr) {
     return 0;
   }
 
-  verts = cloth->verts;
-  mvert_num = cloth->mvert_num;
+  verts = cloth.verts;
+  mvert_num = cloth.mvert_num;
 
-  if (clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) {
+  if (clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) {
     bvhtree_update_from_cloth(clmd, false, false);
     bvh_updated = true;
 
     /* Enable self collision if this is a hair sim */
-    const bool is_hair = (clmd->hairdata != nullptr);
+    const bool is_hair = (clmd.hairdata != nullptr);
 
     collobjs = BKE_collision_objects_create(depsgraph,
                                             is_hair ? nullptr : ob,
-                                            clmd->coll_parms->group,
-                                            &numcollobj,
+                                            clmd.coll_parms->group,
+                                            numcollobj,
                                             eModifierType_Collision);
 
     if (collobjs) {
@@ -1586,51 +1585,51 @@ int cloth_bvh_collision(
       overlap_obj = MEM_new_array_zeroed<BVHTreeOverlap *>(numcollobj, "BVHOverlap");
 
       for (i = 0; i < numcollobj; i++) {
-        Object *collob = collobjs[i];
-        CollisionModifierData *collmd = reinterpret_cast<CollisionModifierData *>(
+        const Object &collob = *collobjs[i];
+        CollisionModifierData &collmd = *reinterpret_cast<CollisionModifierData *>(
             BKE_modifiers_findby_type(collob, eModifierType_Collision));
 
-        if (!collmd->bvhtree) {
+        if (!collmd.bvhtree) {
           continue;
         }
 
         /* Move object to position (step) in time. */
         collision_move_object(collmd, step + dt, step, false);
 
-        overlap_obj[i] = BLI_bvhtree_overlap(cloth_bvh,
-                                             collmd->bvhtree,
+        overlap_obj[i] = BLI_bvhtree_overlap(*cloth_bvh,
+                                             collmd.bvhtree,
                                              &coll_counts_obj[i],
                                              is_hair ? nullptr : cloth_bvh_obj_overlap_cb,
-                                             clmd);
+                                             &clmd);
       }
     }
   }
 
-  if (clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) {
-    if (cloth->bvhselftree != cloth->bvhtree || !bvh_updated) {
+  if (clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) {
+    if (cloth.bvhselftree != cloth.bvhtree || !bvh_updated) {
       bvhtree_update_from_cloth(clmd, false, true);
     }
 
     overlap_self = BLI_bvhtree_overlap_self(
-        cloth->bvhselftree, &coll_count_self, cloth_bvh_self_overlap_cb, clmd);
+        *cloth.bvhselftree, &coll_count_self, cloth_bvh_self_overlap_cb, &clmd);
   }
 
   do {
     ret2 = 0;
 
     /* Object collisions. */
-    if ((clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) && collobjs) {
+    if ((clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) && collobjs) {
       CollPair **collisions;
       bool collided = false;
 
       collisions = MEM_new_array_zeroed<CollPair *>(numcollobj, "CollPair");
 
       for (i = 0; i < numcollobj; i++) {
-        Object *collob = collobjs[i];
-        CollisionModifierData *collmd = reinterpret_cast<CollisionModifierData *>(
+        const Object &collob = *collobjs[i];
+        CollisionModifierData &collmd = *reinterpret_cast<CollisionModifierData *>(
             BKE_modifiers_findby_type(collob, eModifierType_Collision));
 
-        if (!collmd->bvhtree) {
+        if (!collmd.bvhtree) {
           continue;
         }
 
@@ -1641,8 +1640,8 @@ int cloth_bvh_collision(
                          &collisions[i],
                          coll_counts_obj[i],
                          overlap_obj[i],
-                         (collob->pd->flag & PFIELD_CLOTH_USE_CULLING),
-                         (collob->pd->flag & PFIELD_CLOTH_USE_NORMAL)) ||
+                         (collob.pd->flag & PFIELD_CLOTH_USE_CULLING),
+                         (collob.pd->flag & PFIELD_CLOTH_USE_NORMAL)) ||
                      collided;
         }
       }
@@ -1661,13 +1660,13 @@ int cloth_bvh_collision(
     }
 
     /* Self collisions. */
-    if (clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) {
+    if (clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) {
       CollPair *collisions = nullptr;
 
-      verts = cloth->verts;
-      mvert_num = cloth->mvert_num;
+      verts = cloth.verts;
+      mvert_num = cloth.mvert_num;
 
-      if (cloth->bvhselftree) {
+      if (cloth.bvhselftree) {
         if (coll_count_self && overlap_self) {
           collisions = MEM_new_array_uninitialized<CollPair>(coll_count_self, "collision array");
 
@@ -1685,7 +1684,7 @@ int cloth_bvh_collision(
     /* Apply all collision resolution. */
     if (ret2) {
       for (i = 0; i < mvert_num; i++) {
-        if (clmd->sim_parms->vgroup_mass > 0) {
+        if (clmd.sim_parms->vgroup_mass > 0) {
           if (verts[i].flags & CLOTH_VERT_FLAG_PINNED) {
             continue;
           }
@@ -1696,7 +1695,7 @@ int cloth_bvh_collision(
     }
 
     rounds++;
-  } while (ret2 && (clmd->coll_parms->loop_count > rounds));
+  } while (ret2 && (clmd.coll_parms->loop_count > rounds));
 
   if (overlap_obj) {
     for (i = 0; i < numcollobj; i++) {
@@ -1724,24 +1723,24 @@ BLI_INLINE void max_v3_v3v3(float r[3], const float a[3], const float b[3])
 
 void collision_get_collider_velocity(float vel_old[3],
                                      float vel_new[3],
-                                     CollisionModifierData *collmd,
-                                     CollPair *collpair)
+                                     const CollisionModifierData &collmd,
+                                     const CollPair &collpair)
 {
   float u1, u2, u3;
 
   /* compute barycentric coordinates */
-  collision_compute_barycentric(collpair->pb,
-                                collmd->current_x[collpair->bp1],
-                                collmd->current_x[collpair->bp2],
-                                collmd->current_x[collpair->bp3],
+  collision_compute_barycentric(collpair.pb,
+                                collmd.current_x[collpair.bp1],
+                                collmd.current_x[collpair.bp2],
+                                collmd.current_x[collpair.bp3],
                                 &u1,
                                 &u2,
                                 &u3);
 
   collision_interpolateOnTriangle(vel_new,
-                                  collmd->current_v[collpair->bp1],
-                                  collmd->current_v[collpair->bp2],
-                                  collmd->current_v[collpair->bp3],
+                                  collmd.current_v[collpair.bp1],
+                                  collmd.current_v[collpair.bp2],
+                                  collmd.current_v[collpair.bp3],
                                   u1,
                                   u2,
                                   u3);

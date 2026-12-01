@@ -22,14 +22,14 @@ static void exec(void *data,
                  bNodeStack **in,
                  bNodeStack ** /*out*/)
 {
-  TexCallData *cdata = static_cast<TexCallData *>(data);
+  const TexCallData &cdata = *static_cast<TexCallData *>(data);
 
-  if (cdata->do_preview) {
+  if (cdata.do_preview) {
     TexParams params;
     float col[4];
-    params_from_cdata(&params, cdata);
+    params_from_cdata(params, cdata);
 
-    tex_input_rgba(col, in[0], &params, cdata->thread);
+    tex_input_rgba(col, *in[0], &params, cdata.thread);
   }
 }
 

@@ -33,7 +33,7 @@ class TreeElementShapeKeyBase final : public AbstractTreeElement {
     return &key.id;
   }
 
-  void expand(SpaceOutliner & /*space_outliner*/) const override;
+  void expand(const SpaceOutliner & /*space_outliner*/) const override;
   std::optional<BIFIconID> get_icon() const override
   {
     return ICON_SHAPEKEY_DATA;

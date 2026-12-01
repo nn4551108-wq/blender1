@@ -33,18 +33,18 @@ static void speaker_init_data(ID *id)
 
 static void speaker_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Speaker *speaker = id_cast<Speaker *>(id);
+  Speaker &speaker = *id_cast<Speaker *>(id);
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, speaker->sound, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, speaker.sound, IDWALK_CB_USER);
 }
 
 static void speaker_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Speaker *spk = id_cast<Speaker *>(id);
+  const Speaker &spk = *id_cast<Speaker *>(id);
 
   /* write LibData */
-  writer->write_id_struct(id_address, spk);
-  BKE_id_blend_write(writer, &spk->id);
+  writer->write_id_struct(id_address, &spk);
+  BKE_id_blend_write(*writer, spk.id);
 }
 
 IDTypeInfo IDType_ID_SPK = {

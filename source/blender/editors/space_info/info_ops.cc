@@ -50,7 +50,7 @@ namespace blender {
 
 static wmOperatorStatus pack_libraries_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   BKE_packedfile_pack_all_libraries(bmain, op->reports);
 
@@ -75,7 +75,7 @@ void FILE_OT_pack_libraries(wmOperatorType *ot)
 
 static wmOperatorStatus unpack_libraries_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   WM_cursor_wait(true);
   BKE_packedfile_unpack_all_libraries(bmain, op->reports);
@@ -94,7 +94,7 @@ static wmOperatorStatus unpack_libraries_invoke(bContext *C,
                                                 wmOperator *op,
                                                 const wmEvent * /*event*/)
 {
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Restore Packed Linked Data to Their Original Locations"),
                                 IFACE_("Will create directories so that all paths are valid."),
@@ -172,19 +172,19 @@ static wmOperatorStatus pack_all_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus pack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Image *ima;
 
   /* First check for dirty images. */
-  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (BKE_image_is_dirty(ima)) {
+  for (ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+    if (BKE_image_is_dirty(*ima)) {
       break;
     }
   }
 
   if (ima) {
     return WM_operator_confirm_ex(
-        C,
+        *C,
         op,
         IFACE_("Pack all used external files into this .blend file"),
         IFACE_("Warning: Some images are modified and these changes will be lost."),
@@ -247,7 +247,7 @@ static wmOperatorStatus unpack_all_exec(bContext *C, wmOperator *op)
 
   if (method != PF_KEEP) {
     WM_cursor_wait(true);
-    BKE_packedfile_unpack_all(bmain, op->reports, method); /* XXX PF_ASK can't work here */
+    BKE_packedfile_unpack_all(*bmain, op->reports, method); /* XXX PF_ASK can't work here */
     WM_cursor_wait(false);
   }
   G.fileflags &= ~G_FILE_AUTOPACK;
@@ -258,7 +258,7 @@ static wmOperatorStatus unpack_all_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus unpack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   const PackedFileCount count = BKE_packedfile_count_all(bmain);
 
@@ -271,13 +271,13 @@ static wmOperatorStatus unpack_all_invoke(bContext *C, wmOperator *op, const wmE
   const std::string title = fmt::format(
       fmt::runtime(IFACE_("Unpack - Files: {}, Bakes: {}")), count.individual_files, count.bakes);
 
-  ui::PopupMenu *pup = ui::popup_menu_begin(C, title.c_str(), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(C, title.c_str(), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
   layout.operator_context_set(wm::OpCallContext::ExecDefault);
   layout.op_enum("FILE_OT_unpack_all", "method");
 
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -367,7 +367,7 @@ static wmOperatorStatus unpack_item_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus unpack_item_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  ui::PopupMenu *pup = ui::popup_menu_begin(C, IFACE_("Unpack"), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(C, IFACE_("Unpack"), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
   layout.operator_context_set(wm::OpCallContext::ExecDefault);
@@ -377,7 +377,7 @@ static wmOperatorStatus unpack_item_invoke(bContext *C, wmOperator *op, const wm
                  wm::OpCallContext::ExecRegionWin,
                  UI_ITEM_NONE);
 
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -503,7 +503,7 @@ static wmOperatorStatus report_missing_files_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
 
   /* run the missing file check */
-  BKE_bpath_missing_files_check(bmain, op->reports);
+  BKE_bpath_missing_files_check(bmain, *op->reports);
   /* Redraw sequencer since media presence cache might have changed. */
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 
@@ -532,7 +532,7 @@ void FILE_OT_report_missing_files(wmOperatorType *ot)
 
 static wmOperatorStatus find_missing_files_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   const std::string searchpath = RNA_string_get(op->ptr, "directory");
   const bool find_all = RNA_boolean_get(op->ptr, "find_all");
 
@@ -541,7 +541,7 @@ static wmOperatorStatus find_missing_files_exec(bContext *C, wmOperator *op)
 
   if (summary.count_changed > 0) {
     /* Notify sequencers to clear media presence and image caches. */
-    for (Scene &scene : bmain->scenes) {
+    for (Scene &scene : bmain.scenes) {
       seq::relations_refresh_all(&scene);
     }
     WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
@@ -580,7 +580,7 @@ void FILE_OT_find_missing_files(wmOperatorType *ot)
                   "Find All",
                   "Find all files in the search path (not just missing)");
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  0,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -610,31 +610,31 @@ static wmOperatorStatus update_reports_display_invoke(bContext *C,
                                                       wmOperator * /*op*/,
                                                       const wmEvent *event)
 {
-  ReportList *reports = CTX_wm_reports(C);
-  Report *report;
+  ReportList &reports = *CTX_wm_reports(*C);
+  const Report *report;
 
   /* escape if not our timer */
-  if ((reports->reporttimer == nullptr) || (reports->reporttimer != event->customdata) ||
+  if ((reports.reporttimer == nullptr) || (reports.reporttimer != event->customdata) ||
       ((report = BKE_reports_last_displayable(reports)) == nullptr))
   {
     /* May have been deleted. */
     return OPERATOR_PASS_THROUGH;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  ReportTimerInfo *rti = static_cast<ReportTimerInfo *>(reports->reporttimer->customdata);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  ReportTimerInfo *rti = static_cast<ReportTimerInfo *>(reports.reporttimer->customdata);
   const float flash_timeout = FLASH_TIMEOUT;
   bool send_notifier = false;
 
   const float timeout = (report->type & RPT_ERROR_ALL) ? ERROR_TIMEOUT : INFO_TIMEOUT;
-  const float time_duration = float(reports->reporttimer->time_duration);
+  const float time_duration = float(reports.reporttimer->time_duration);
 
   /* clear the report display after timeout */
   if (time_duration > timeout) {
-    WM_event_timer_remove(wm, nullptr, reports->reporttimer);
-    reports->reporttimer = nullptr;
+    WM_event_timer_remove(*wm, nullptr, reports.reporttimer);
+    reports.reporttimer = nullptr;
 
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_INFO, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_INFO, nullptr);
 
     return (OPERATOR_FINISHED | OPERATOR_PASS_THROUGH);
   }
@@ -661,7 +661,7 @@ static wmOperatorStatus update_reports_display_invoke(bContext *C,
   }
 
   if (send_notifier) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_INFO, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_INFO, nullptr);
   }
 
   return (OPERATOR_FINISHED | OPERATOR_PASS_THROUGH);

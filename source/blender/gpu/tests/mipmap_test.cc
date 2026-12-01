@@ -95,7 +95,7 @@ static void test_mipmap_partial_matches_full(const TextureFormat format,
   }
 
   /* Generate full mip chain. */
-  GPU_texture_update(texture, data_format, mip0.data());
+  GPU_texture_update(*texture, data_format, mip0.data());
   GPU_texture_update_mipmap_chain(texture);
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
@@ -119,7 +119,7 @@ static void test_mipmap_partial_matches_full(const TextureFormat format,
   /* Upload the changed regions. */
   for (const ChangedRegion &c : changed) {
     const int w = BLI_rcti_size_x(&c.rect);
-    const int h = BLI_rcti_size_y(&c.rect);
+    const int h = BLI_rcti_size_y(c.rect);
     Array<T> patch(w * h);
     patch.fill(changed_value);
     GPU_texture_update_sub(

@@ -50,7 +50,7 @@ struct CompositorNodesSrnaContext {
 };
 
 static std::pair<const Strip *, const StripModifierData *>
-find_strip_and_modifier_data_from_system_property(const PointerRNA *ptr)
+find_strip_and_modifier_data_from_system_property(const PointerRNA &ptr)
 {
   if (const auto modifier = RNA_struct_search_closest_ancestor_by_type(ptr, RNA_StripModifier)) {
     if (const auto strip = RNA_struct_search_closest_ancestor_by_type(ptr, RNA_Strip)) {
@@ -58,14 +58,14 @@ find_strip_and_modifier_data_from_system_property(const PointerRNA *ptr)
               static_cast<const StripModifierData *>(modifier->data)};
     }
   }
-  const Scene *sequencer_scene = id_cast<const Scene *>(ptr->owner_id);
+  const Scene *sequencer_scene = id_cast<const Scene *>(ptr.owner_id);
   const Editing *ed = seq::editing_get(sequencer_scene);
   BLI_assert(ed);
-  for (Strip *strip : seq::query_all_strips_recursive(&ed->seqbase)) {
+  for (Strip *strip : seq::query_all_strips_recursive(ed->seqbase)) {
     for (StripModifierData &md : strip->modifiers) {
       bool found = false;
-      IDP_foreach_property(md.system_properties, {}, [&](IDProperty *id_prop) {
-        if (id_prop == ptr->data) {
+      IDP_foreach_property(md.system_properties, {}, [&](const IDProperty *id_prop) {
+        if (id_prop == ptr.data) {
           found = true;
         }
       });
@@ -77,22 +77,22 @@ find_strip_and_modifier_data_from_system_property(const PointerRNA *ptr)
   return {};
 }
 
-static const Strip *find_effect_strip_from_system_property(const PointerRNA *ptr)
+static const Strip *find_effect_strip_from_system_property(const PointerRNA &ptr)
 {
   if (const auto strip = RNA_struct_search_closest_ancestor_by_type(ptr, RNA_Strip)) {
     return static_cast<const Strip *>(strip->data);
   }
-  const Scene *sequencer_scene = id_cast<const Scene *>(ptr->owner_id);
+  const Scene *sequencer_scene = id_cast<const Scene *>(ptr.owner_id);
   const Editing *ed = seq::editing_get(sequencer_scene);
   BLI_assert(ed);
-  for (Strip *strip : seq::query_all_strips_recursive(&ed->seqbase)) {
+  for (const Strip *strip : seq::query_all_strips_recursive(ed->seqbase)) {
     if (strip->type != STRIP_TYPE_COMPOSITOR || strip->effectdata == nullptr) {
       continue;
     }
-    const auto *comp = static_cast<const CompositorEffectVars *>(strip->effectdata);
+    const auto &comp = *static_cast<const CompositorEffectVars *>(strip->effectdata);
     bool found = false;
-    IDP_foreach_property(comp->system_properties, {}, [&](IDProperty *id_prop) {
-      if (id_prop == ptr->data) {
+    IDP_foreach_property(comp.system_properties, {}, [&](const IDProperty *id_prop) {
+      if (id_prop == ptr.data) {
         found = true;
       }
     });
@@ -106,9 +106,9 @@ static const Strip *find_effect_strip_from_system_property(const PointerRNA *ptr
 static std::optional<std::string> rna_CompositorNodesModifierPropertyInput_path(
     const PointerRNA *ptr)
 {
-  StructRNA *srna = ptr->type;
+  const StructRNA *srna = ptr->type;
   const char *identifier = RNA_struct_identifier(srna);
-  const auto [strip, smd] = find_strip_and_modifier_data_from_system_property(ptr);
+  const auto [strip, smd] = find_strip_and_modifier_data_from_system_property(*ptr);
   BLI_assert(strip && smd);
   std::string strip_name_esc = BLI_str_escape(strip->name + 2);
   std::string modifier_name_esc = BLI_str_escape(smd->name);
@@ -121,16 +121,16 @@ static std::optional<std::string> rna_CompositorNodesModifierPropertyInput_path(
 static std::optional<std::string> rna_CompositorNodesEffectPropertyInput_path(
     const PointerRNA *ptr)
 {
-  StructRNA *srna = ptr->type;
+  const StructRNA *srna = ptr->type;
   const char *identifier = RNA_struct_identifier(srna);
-  const Strip *strip = find_effect_strip_from_system_property(ptr);
+  const Strip *strip = find_effect_strip_from_system_property(*ptr);
   BLI_assert(strip);
   std::string strip_name_esc = BLI_str_escape(strip->name + 2);
   return fmt::format(
       "sequence_editor.strips_all[\"{}\"].properties.inputs.{}", strip_name_esc, identifier);
 }
 
-static StructRNA *get_input_socket_struct_rna(const bNodeTree &tree,
+static StructRNA &get_input_socket_struct_rna(const bNodeTree &tree,
                                               const bNodeTreeInterfaceSocket &socket,
                                               const CompositorNodesSrnaContext &context,
                                               GeneratedTreeSrnaData &r_generated)
@@ -139,11 +139,11 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &tree,
   const StringRefNull srna_identifier = r_generated.scope.allocator().copy_string(
       socket.identifier);
 
-  StructRNA *srna = RNA_def_struct_ptr(
-      r_generated.generated_rna, srna_identifier.c_str(), RNA_PropertyGroup);
+  StructRNA &srna = *RNA_def_struct_ptr(
+      *r_generated.generated_rna, srna_identifier.c_str(), RNA_PropertyGroup);
   RNA_def_struct_path_func_runtime(srna, context.path_func);
   if (stype.make_compositor_nodes_input_srna) {
-    stype.make_compositor_nodes_input_srna(tree, *srna, socket, r_generated);
+    stype.make_compositor_nodes_input_srna(tree, srna, socket, r_generated);
   }
 
   return srna;
@@ -154,15 +154,15 @@ static StructRNA *create_inputs_srna(const bNodeTree &tree,
                                      GeneratedTreeSrnaData &r_generated)
 {
   StructRNA *srna = RNA_def_struct_ptr(
-      r_generated.generated_rna, "CompositorNodesInterfaceInputs", RNA_PropertyGroup);
+      *r_generated.generated_rna, "CompositorNodesInterfaceInputs", RNA_PropertyGroup);
 
   for (const bNodeTreeInterfaceSocket *socket : tree.interface_inputs()) {
-    StructRNA *socket_srna = get_input_socket_struct_rna(tree, *socket, context, r_generated);
+    StructRNA *socket_srna = &get_input_socket_struct_rna(tree, *socket, context, r_generated);
     if (!socket_srna) {
       continue;
     }
     const StringRefNull identifier = r_generated.scope.allocator().copy_string(socket->identifier);
-    RNA_def_pointer_runtime(srna, identifier.c_str(), socket_srna, socket->name().c_str(), "");
+    RNA_def_pointer_runtime(srna, identifier.c_str(), *socket_srna, socket->name().c_str(), "");
   }
 
   return srna;
@@ -171,7 +171,7 @@ static StructRNA *create_inputs_srna(const bNodeTree &tree,
 static StructRNA *create_panels_srna(const bNodeTree &tree, GeneratedTreeSrnaData &r_generated)
 {
   StructRNA *srna = RNA_def_struct_ptr(
-      r_generated.generated_rna, "CompositorNodesInterfacePanels", RNA_PropertyGroup);
+      *r_generated.generated_rna, "CompositorNodesInterfacePanels", RNA_PropertyGroup);
 
   LinearAllocator<> &allocator = r_generated.scope.allocator();
 
@@ -201,19 +201,19 @@ static std::shared_ptr<GeneratedTreeSrnaData> create_compositor_nodes_rna(
   tree.ensure_interface_cache();
 
   StructRNA *srna = RNA_def_struct_ptr(
-      generated->generated_rna, "CompositorNodesInterface", context.properties_struct);
+      *generated->generated_rna, "CompositorNodesInterface", context.properties_struct);
   generated->properties_struct = srna;
 
-  StructRNA *inputs_srna = create_inputs_srna(tree, context, *generated);
+  StructRNA &inputs_srna = *create_inputs_srna(tree, context, *generated);
   /* Note: We don't generate any srna for the outputs because they are unused by the compositor. */
-  StructRNA *panels_srna = create_panels_srna(tree, *generated);
+  StructRNA &panels_srna = *create_panels_srna(tree, *generated);
 
   PropertyRNA *prop;
   prop = RNA_def_pointer_runtime(
       srna, "inputs", inputs_srna, "Inputs", "Settings for input sockets");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   prop = RNA_def_pointer_runtime(srna, "panels", panels_srna, "Panels", "Settings for panels");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   return generated;
 }

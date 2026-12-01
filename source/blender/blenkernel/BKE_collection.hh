@@ -98,7 +98,7 @@ struct CollectionImportRuntime {
  * Add a collection to a collection ListBaseT and synchronize all render layers
  * The ListBaseT is NULL when the collection is to be added to the master collection
  */
-Collection *BKE_collection_add(Main *bmain,
+Collection &BKE_collection_add(Main &bmain,
                                Collection *collection_parent,
                                const char *name_custom);
 /**
@@ -107,7 +107,7 @@ Collection *BKE_collection_add(Main *bmain,
  *
  * Logic is very similar to #BKE_collection_object_add_from().
  */
-void BKE_collection_add_from_object(Main *bmain,
+void BKE_collection_add_from_object(const Main &bmain,
                                     Scene *scene,
                                     const Object *ob_src,
                                     Collection *collection_dst);
@@ -117,14 +117,14 @@ void BKE_collection_add_from_object(Main *bmain,
  *
  * Logic is very similar to #BKE_collection_object_add_from().
  */
-void BKE_collection_add_from_collection(Main *bmain,
+void BKE_collection_add_from_collection(const Main &bmain,
                                         Scene *scene,
-                                        Collection *collection_src,
+                                        const Collection *collection_src,
                                         Collection *collection_dst);
 /**
  * Free (or release) any data used by this collection (does not free the collection itself).
  */
-void BKE_collection_free_data(Collection *collection);
+void BKE_collection_free_data(Collection &collection);
 
 /**
  * Can the collection contents be modified. Returns an optional reason if the content is not
@@ -136,17 +136,19 @@ bool BKE_collection_is_content_editable(const Collection *collection,
 /**
  * Add a new collection importer to the collection.
  */
-CollectionImport *BKE_collection_importer_add(Collection *collection, const char *idname);
+CollectionImport *BKE_collection_importer_add(Collection &collection, const char *idname);
 
 /**
  * Add a new collection exporter to the collection.
  */
-CollectionExport *BKE_collection_exporter_add(Collection *collection, char *idname, char *label);
+CollectionExport &BKE_collection_exporter_add(Collection &collection,
+                                              const char *idname,
+                                              const char *label);
 
 /**
  * Remove a collection exporter from the collection.
  */
-void BKE_collection_exporter_remove(Collection *collection, CollectionExport *data);
+void BKE_collection_exporter_remove(Collection &collection, CollectionExport &data);
 
 /**
  * Move a collection exporter from one position to another.
@@ -163,14 +165,14 @@ void BKE_collection_exporter_name_set(const ListBaseT<CollectionExport> *exporte
 /**
  * Free all data owned by the collection importers/exporters.
  */
-void BKE_collection_importer_free_data(CollectionImport *data);
-void BKE_collection_exporter_free_data(CollectionExport *data);
+void BKE_collection_importer_free_data(CollectionImport &data);
+void BKE_collection_exporter_free_data(CollectionExport &data);
 
 /**
  * Remove a collection, optionally removing its child objects or moving
  * them to parent collections.
  */
-bool BKE_collection_delete(Main *bmain, Collection *collection, bool hierarchy);
+bool BKE_collection_delete(Main &bmain, Collection &collection, bool hierarchy);
 
 /**
  * Make a deep copy (aka duplicate) of the given collection and all of its children, recursively.
@@ -193,7 +195,7 @@ bool BKE_collection_delete(Main *bmain, Collection *collection, bool hierarchy);
  */
 Collection *BKE_collection_duplicate(Main *bmain,
                                      Collection *parent,
-                                     CollectionChild *child_old,
+                                     const CollectionChild *child_old,
                                      Collection *collection,
                                      eDupli_ID_Flags duplicate_flags,
                                      /*eLibIDDuplicateFlags*/ uint duplicate_options);
@@ -201,34 +203,34 @@ Collection *BKE_collection_duplicate(Main *bmain,
 /* Master Collection for Scene */
 
 #define BKE_SCENE_COLLECTION_NAME "Scene Collection"
-Collection *BKE_collection_master_add(Scene *scene);
+Collection &BKE_collection_master_add(Scene *scene);
 
 /**
  * Check if the collection contains any geometry that can be rendered. Otherwise there's nothing to
  * display in the preview, so don't generate one.
  * Objects and sub-collections hidden in the render will be skipped.
  */
-bool BKE_collection_contains_geometry_recursive(const Collection *collection);
+bool BKE_collection_contains_geometry_recursive(const Collection &collection);
 
 /* Collection Objects */
 
 bool BKE_collection_has_object(Collection *collection, const Object *ob);
-bool BKE_collection_has_object_recursive(Collection *collection, Object *ob);
-bool BKE_collection_has_object_recursive_instanced(Collection *collection, Object *ob);
+bool BKE_collection_has_object_recursive(Collection *collection, const Object *ob);
+bool BKE_collection_has_object_recursive_instanced(Collection *collection, const Object *ob);
 /**
  * Find whether an evaluated object's original ID is contained or instanced by any object in this
  * collection. The collection is expected to be an evaluated data-block too.
  */
-bool BKE_collection_has_object_recursive_instanced_orig_id(Collection *collection_eval,
+bool BKE_collection_has_object_recursive_instanced_orig_id(Collection &collection_eval,
                                                            Object *object_eval);
 Collection *BKE_collection_object_find(Main *bmain,
                                        Scene *scene,
                                        Collection *collection,
-                                       Object *ob);
+                                       const Object *ob);
 
-CollectionChild *BKE_collection_child_find(Collection *parent, Collection *collection);
+CollectionChild *BKE_collection_child_find(const Collection &parent, const Collection *collection);
 
-bool BKE_collection_is_empty(const Collection *collection);
+bool BKE_collection_is_empty(const Collection &collection);
 
 /**
  * Add object to given collection, ensuring this collection is 'editable' (i.e. local and not a
@@ -259,17 +261,23 @@ bool BKE_collection_object_add_notest(Main *bmain, Collection *collection, Objec
  *
  * Logic is very similar to #BKE_collection_add_from_object()
  */
-void BKE_collection_object_add_from(Main *bmain, Scene *scene, Object *ob_src, Object *ob_dst);
+void BKE_collection_object_add_from(Main &bmain,
+                                    Scene *scene,
+                                    const Object *ob_src,
+                                    Object *ob_dst);
 /**
  * Remove ob from collection.
  */
-bool BKE_collection_object_remove(Main *bmain, Collection *collection, Object *ob, bool free_us);
+bool BKE_collection_object_remove(Main *bmain,
+                                  Collection *collection,
+                                  const Object *ob,
+                                  bool free_us);
 /**
  * Replace one object with another in a collection (managing user counts).
  */
 bool BKE_collection_object_replace(Main *bmain,
-                                   Collection *collection,
-                                   Object *ob_old,
+                                   Collection &collection,
+                                   const Object *ob_old,
                                    Object *ob_new);
 
 /**
@@ -290,7 +298,7 @@ CollectionObject *BKE_collection_object_find_in(const Collection &collection, co
 /**
  *  Unsets the CollectionObject.parented_sort_index for the given \a object.
  */
-void BKE_collection_object_parented_sort_index_reset(Main &bmain, Object &ob);
+void BKE_collection_object_parented_sort_index_reset(Main &bmain, const Object &ob);
 
 /**
  * Unsets the CollectionObject.parented_sort_index for the given \a object.
@@ -299,12 +307,12 @@ void BKE_collection_object_parented_sort_index_reset(Main &bmain, Object &ob);
  * CollectionObject.sort_index for the given \a object. This should be called when an object is
  * unparented.
  */
-void BKE_collection_object_parent_clear_sort_index_reset(Main &bmain, Object &ob);
+void BKE_collection_object_parent_clear_sort_index_reset(Main &bmain, const Object &ob);
 
 /**
  * Remove object from all collections of scene
  */
-bool BKE_scene_collections_object_remove(Main *bmain, Scene *scene, Object *ob, bool free_us);
+bool BKE_scene_collections_object_remove(Main &bmain, Scene &scene, Object *ob, bool free_us);
 
 /**
  * Check all collections in \a bmain (including embedded ones in scenes) for invalid
@@ -313,7 +321,7 @@ bool BKE_scene_collections_object_remove(Main *bmain, Scene *scene, Object *ob, 
  * \note In case of duplicates, the first CollectionObject in the list is kept, all others are
  * removed.
  */
-void BKE_collections_object_remove_invalids(Main *bmain);
+void BKE_collections_object_remove_invalids(Main &bmain);
 
 /**
  * Remove all NULL children from parent collections of changed \a collection.
@@ -327,20 +335,20 @@ void BKE_collections_object_remove_invalids(Main *bmain);
  * \param child_collection: The collection that was remapped to another pointer. May be \a NULL,
  * in which case whole \a bmain database of collections is checked.
  */
-void BKE_collections_child_remove_nulls(Main *bmain,
+void BKE_collections_child_remove_nulls(Main &bmain,
                                         Collection *parent_collection,
                                         Collection *child_collection);
 
 /* Dependencies. */
 
-bool BKE_collection_is_in_scene(Collection *collection);
-void BKE_collections_after_lib_link(Main *bmain);
-bool BKE_collection_object_cyclic_check(Main *bmain, Object *object, Collection *collection);
+bool BKE_collection_is_in_scene(const Collection &collection);
+void BKE_collections_after_lib_link(const Main &bmain);
+bool BKE_collection_object_cyclic_check(Main &bmain, Object &object, const Collection *collection);
 
 /* Object list cache. */
 
-ListBaseT<Base> BKE_collection_object_cache_get(Collection *collection);
-ListBaseT<Base> BKE_collection_object_cache_instanced_get(Collection *collection);
+ListBaseT<Base> BKE_collection_object_cache_get(Collection &collection);
+ListBaseT<Base> BKE_collection_object_cache_instanced_get(Collection &collection);
 /**
  * Free the object cache of given `collection` and all of its ancestors (recursively).
  *
@@ -351,13 +359,13 @@ ListBaseT<Base> BKE_collection_object_cache_instanced_get(Collection *collection
  * (e.g. #LIB_ID_CREATE_NO_DEG_TAG would prevent depsgraph tagging).
  */
 void BKE_collection_object_cache_free(const Main *bmain,
-                                      Collection *collection,
+                                      Collection &collection,
                                       const int id_create_flag);
 /**
  * Free the object cache of all collections in given `bmain`, including master collections of
  * scenes.
  */
-void BKE_main_collections_object_cache_free(const Main *bmain);
+void BKE_main_collections_object_cache_free(const Main &bmain);
 
 Base *BKE_collection_or_layer_objects(const Main &bmain,
                                       const Scene *scene,
@@ -369,38 +377,38 @@ Base *BKE_collection_or_layer_objects(const Main &bmain,
 /**
  * Return Scene Collection for a given session_uid.
  */
-Collection *BKE_collection_from_session_uid(Scene *scene, uint64_t session_uid);
+Collection *BKE_collection_from_session_uid(Scene &scene, uint64_t session_uid);
 /**
  * Return Collection for a given session_uid and its owner Scene.
  */
-Collection *BKE_collection_from_session_uid(Main *bmain,
+Collection *BKE_collection_from_session_uid(Main &bmain,
                                             uint64_t session_uid,
                                             Scene **r_scene = nullptr);
 
 /**
  * The automatic/fallback name of a new collection.
  */
-void BKE_collection_new_name_get(Collection *collection_parent,
+void BKE_collection_new_name_get(const Collection *collection_parent,
                                  char r_name[/*MAX_ID_NAME - 2*/ 256]);
 /**
  * The name to show in the interface.
  */
-const char *BKE_collection_ui_name_get(Collection *collection);
+const char *BKE_collection_ui_name_get(const Collection &collection);
 
 /* Collection children */
 
-bool BKE_collection_child_add(Main *bmain, Collection *parent, Collection *child);
+bool BKE_collection_child_add(const Main *bmain, Collection &parent, Collection *child);
 
-bool BKE_collection_child_add_no_sync(Main *bmain, Collection *parent, Collection *child);
+bool BKE_collection_child_add_no_sync(const Main *bmain, Collection &parent, Collection *child);
 
-bool BKE_collection_child_remove(Main *bmain, Collection *parent, Collection *child);
+bool BKE_collection_child_remove(const Main *bmain, Collection &parent, Collection *child);
 
-bool BKE_collection_move(Main *bmain,
+bool BKE_collection_move(const Main *bmain,
                          Collection *to_parent,
                          Collection *from_parent,
-                         Collection *relative,
+                         const Collection *relative,
                          bool relative_after,
-                         Collection *collection);
+                         Collection &collection);
 
 /**
  * Find potential cycles in collections.
@@ -411,16 +419,16 @@ bool BKE_collection_move(Main *bmain,
  * may be NULL if we just want to ensure \a new_ancestor does not already have cycles.
  * \return true if a cycle is found.
  */
-bool BKE_collection_cycle_find(Collection *new_ancestor, Collection *collection);
+bool BKE_collection_cycle_find(const Collection *new_ancestor, const Collection *collection);
 /**
  * Find and fix potential cycles in collections.
  *
  * \param collection: The collection to check for existing cycles.
  * \return true if cycles are found and fixed.
  */
-bool BKE_collection_cycles_fix(Main *bmain, Collection *collection);
+bool BKE_collection_cycles_fix(const Main *bmain, Collection &collection);
 
-bool BKE_collection_has_collection(const Collection *parent, const Collection *collection);
+bool BKE_collection_has_collection(const Collection &parent, const Collection *collection);
 
 /**
  * Return parent collection which is not linked.
@@ -432,18 +440,18 @@ Collection *BKE_collection_parent_editable_find_recursive(const ViewLayer *view_
  *
  * \note Given collection is assumed to already have valid parents.
  */
-void BKE_collection_parent_relations_rebuild(Collection *collection);
+void BKE_collection_parent_relations_rebuild(Collection &collection);
 /**
  * Rebuild parent relationships from child ones, for all collections in given \a bmain.
  */
-void BKE_main_collections_parent_relations_rebuild(Main *bmain);
+void BKE_main_collections_parent_relations_rebuild(Main &bmain);
 
 /**
  * Perform some validation on integrity of the data of this collection.
  *
  * \return `true` if everything is OK, false if some errors are detected.
  */
-bool BKE_collection_validate(Collection *collection);
+bool BKE_collection_validate(Collection &collection);
 
 /* .blend file I/O */
 
@@ -451,13 +459,13 @@ bool BKE_collection_validate(Collection *collection);
  * Perform some pre-writing cleanup on the COllection data itself (_not_ in any sub-data
  * referenced by pointers). To be called before writing the Collection struct itself.
  */
-void BKE_collection_blend_write_prepare_nolib(BlendWriter *writer, Collection *collection);
-void BKE_collection_blend_write_nolib(BlendWriter *writer, Collection *collection);
+void BKE_collection_blend_write_prepare_nolib(const BlendWriter &writer, Collection &collection);
+void BKE_collection_blend_write_nolib(BlendWriter &writer, const Collection &collection);
 
 /* Iteration callbacks. */
 
-using BKE_scene_objects_Cb = void (*)(Object *ob, void *data);
-using BKE_scene_collections_Cb = void (*)(Collection *ob, void *data);
+using BKE_scene_objects_Cb = void (*)(const Object *ob, const void *data);
+using BKE_scene_collections_Cb = void (*)(Collection &ob, void *data);
 
 /* Iteration over objects in collection. */
 

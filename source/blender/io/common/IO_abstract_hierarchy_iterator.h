@@ -210,7 +210,7 @@ class ObjectIdentifier {
   static ObjectIdentifier for_graph_root();
   static ObjectIdentifier for_real_object(Object *object);
   static ObjectIdentifier for_hierarchy_context(const HierarchyContext *context);
-  static ObjectIdentifier for_duplicated_object(const DupliObject *dupli_object,
+  static ObjectIdentifier for_duplicated_object(const DupliObject &dupli_object,
                                                 Object *duplicated_by);
 
   bool is_root() const;
@@ -283,7 +283,7 @@ class AbstractHierarchyIterator {
   virtual std::string make_valid_name(const std::string &name) const;
 
   virtual std::string make_unique_name(const std::string &original_name,
-                                       Set<std::string> &used_names);
+                                       Set<std::string> &used_names) const;
 
   /* Return the name of this ID datablock that is valid for the exported file format. Overriding is
    * only necessary if make_valid_name(id->name+2) is not suitable for the exported file format.
@@ -293,7 +293,7 @@ class AbstractHierarchyIterator {
   /* Given a HierarchyContext of some Object *, return an export path that is valid for its
    * object->data. Overriding is necessary when the exported format does NOT expect the object's
    * data to be a child of the object. */
-  virtual std::string get_object_data_path(const HierarchyContext *context) const;
+  virtual std::string get_object_data_path(const HierarchyContext &context) const;
 
  private:
   void debug_print_export_graph(const ExportGraph &graph) const;
@@ -303,12 +303,12 @@ class AbstractHierarchyIterator {
   void export_graph_prune();
   void export_graph_clear();
 
-  void visit_object(Object *object, Object *export_parent, bool weak_export);
-  void visit_dupli_object(const DupliObject *dupli_object,
-                          Object *duplicator,
+  void visit_object(Object &object, Object *export_parent, bool weak_export);
+  void visit_dupli_object(const DupliObject &dupli_object,
+                          Object &duplicator,
                           const DupliParentFinder &dupli_parent_finder);
 
-  void context_update_for_graph_index(HierarchyContext *context,
+  void context_update_for_graph_index(HierarchyContext &context,
                                       const ObjectIdentifier &graph_index) const;
 
   void determine_export_paths(const HierarchyContext *parent_context);
@@ -317,17 +317,17 @@ class AbstractHierarchyIterator {
 
   /* These three functions create writers and call their write() method. */
   void make_writers(const HierarchyContext *parent_context);
-  void make_writer_object_data(const HierarchyContext *context);
-  void make_writers_particle_systems(const HierarchyContext *transform_context);
+  void make_writer_object_data(const HierarchyContext &context);
+  void make_writers_particle_systems(const HierarchyContext &transform_context);
 
   /* Return the appropriate HierarchyContext for the data of the object represented by
    * object_context. */
-  HierarchyContext context_for_object_data(const HierarchyContext *object_context) const;
+  HierarchyContext context_for_object_data(const HierarchyContext &object_context) const;
 
   /* Convenience wrappers around get_id_name(). */
-  std::string get_object_name(const Object *object) const;
-  std::string get_object_name(const Object *object, const Object *parent);
-  std::string get_object_data_name(const Object *object) const;
+  std::string get_object_name(const Object &object) const;
+  std::string get_object_name(const Object &object, const Object *parent);
+  std::string get_object_data_name(const Object &object) const;
 
   using create_writer_func =
       AbstractHierarchyWriter *(AbstractHierarchyIterator::*)(const HierarchyContext *);
@@ -335,7 +335,7 @@ class AbstractHierarchyIterator {
    *
    * The create_func function should be one of the create_XXXX_writer(context) functions declared
    * below. */
-  EnsuredWriter ensure_writer(const HierarchyContext *context, create_writer_func create_func);
+  EnsuredWriter ensure_writer(const HierarchyContext &context, create_writer_func create_func);
 
  protected:
   /* Construct a valid path for the export file format. This class concatenates by using '/' as a
@@ -358,14 +358,14 @@ class AbstractHierarchyIterator {
    */
   virtual bool mark_as_weak_export(const Object *object) const;
 
-  virtual bool should_visit_dupli_object(const DupliObject *dupli_object,
+  virtual bool should_visit_dupli_object(const DupliObject &dupli_object,
                                          const Object *duplicator) const;
 
-  virtual ObjectIdentifier determine_graph_index_object(const HierarchyContext *context);
+  virtual ObjectIdentifier determine_graph_index_object(const HierarchyContext &context) const;
   virtual ObjectIdentifier determine_graph_index_dupli(
-      const HierarchyContext *context,
-      const DupliObject *dupli_object,
-      const DupliParentFinder &dupli_parent_finder);
+      const HierarchyContext &context,
+      const DupliObject &dupli_object,
+      const DupliParentFinder &dupli_parent_finder) const;
 
   /* These functions should create an AbstractHierarchyWriter subclass instance, or return
    * nullptr if the object or its data should not be exported. Returning a nullptr for
@@ -382,7 +382,7 @@ class AbstractHierarchyIterator {
   virtual AbstractHierarchyWriter *create_particle_writer(const HierarchyContext *context) = 0;
 
   /* Called by release_writers() to free what the create_XXX_writer() functions allocated. */
-  virtual void release_writer(AbstractHierarchyWriter *writer) = 0;
+  virtual void release_writer(AbstractHierarchyWriter *writer) const = 0;
 
   /* Return true if data writers should be created for this context. */
   virtual bool include_data_writers(const HierarchyContext *) const

@@ -44,7 +44,7 @@ struct MeshCoerceForExport {
  */
 const Mesh *mesh_coerce_for_export_setup(MeshCoerceForExport &coerce,
                                          Depsgraph *depsgraph,
-                                         Object *obj_eval,
+                                         Object &obj_eval,
                                          bool apply_modifiers);
 
 }  // namespace io

@@ -32,7 +32,7 @@ BLI_STATIC_ASSERT(sizeof(TreeElement::index) == 2, "Index is no longer short!")
 /* -------------------------------------------------------------------- */
 /* Common functionality (#TreeElementRNACommon Base Class) */
 
-TreeElementRNACommon::TreeElementRNACommon(TreeElement &legacy_te, PointerRNA &rna_ptr)
+TreeElementRNACommon::TreeElementRNACommon(TreeElement &legacy_te, const PointerRNA &rna_ptr)
     : AbstractTreeElement(legacy_te), rna_ptr_(rna_ptr)
 {
   /* Create an empty tree-element. */
@@ -62,13 +62,13 @@ ID *TreeElementRNACommon::owner_id(PointerRNA &rna_ptr, int /*index*/)
   return owner_id(rna_ptr);
 }
 
-const void *TreeElementRNACommon::persistent_ptr(PointerRNA &rna_ptr)
+const void *TreeElementRNACommon::persistent_ptr(const PointerRNA &rna_ptr)
 {
   /* Not owned by an ID (e.g. a run-time only pointer), identify it by the data it points at. */
   return rna_ptr.data;
 }
 
-const void *TreeElementRNACommon::persistent_ptr(PointerRNA &rna_ptr, int /*index*/)
+const void *TreeElementRNACommon::persistent_ptr(const PointerRNA &rna_ptr, int /*index*/)
 {
   return persistent_ptr(rna_ptr);
 }
@@ -95,16 +95,16 @@ TreeElementRNAStruct::TreeElementRNAStruct(TreeElement &legacy_te, PointerRNA &r
     return;
   }
 
-  legacy_te_.name = RNA_struct_name_get_alloc(&rna_ptr, std::nullopt, nullptr);
+  legacy_te_.name = RNA_struct_name_get_alloc(rna_ptr, std::nullopt, nullptr);
   if (legacy_te_.name) {
     legacy_te_.flag |= TE_FREE_NAME;
   }
   else {
-    legacy_te_.name = RNA_struct_ui_name(rna_ptr.type);
+    legacy_te_.name = RNA_struct_ui_name(*rna_ptr.type);
   }
 }
 
-void TreeElementRNAStruct::expand(SpaceOutliner &space_outliner) const
+void TreeElementRNAStruct::expand(const SpaceOutliner &space_outliner) const
 {
   TreeStoreElem &tselem = *TREESTORE(&legacy_te_);
   PointerRNA ptr = rna_ptr_;
@@ -114,16 +114,17 @@ void TreeElementRNAStruct::expand(SpaceOutliner &space_outliner) const
     tselem.flag &= ~TSE_CHILDSEARCH;
   }
 
-  PropertyRNA *iterprop = RNA_struct_iterator_property(ptr.type);
-  int tot = RNA_property_collection_length(&ptr, iterprop);
+  PropertyRNA &iterprop = *RNA_struct_iterator_property(ptr.type);
+  int tot = RNA_property_collection_length(&ptr, &iterprop);
   CLAMP_MAX(tot, max_index);
 
-  TreeElementRNAProperty *parent_prop_te = legacy_te_.parent ?
-                                               tree_element_cast<TreeElementRNAProperty>(
-                                                   legacy_te_.parent) :
-                                               nullptr;
+  const TreeElementRNAProperty *parent_prop_te = legacy_te_.parent ?
+                                                     tree_element_cast<TreeElementRNAProperty>(
+                                                         legacy_te_.parent) :
+                                                     nullptr;
   /* auto open these cases */
-  if (!parent_prop_te || (RNA_property_type(parent_prop_te->get_property_rna()) == PROP_POINTER)) {
+  if (!parent_prop_te || (RNA_property_type(*parent_prop_te->get_property_rna()) == PROP_POINTER))
+  {
     if (!tselem.used) {
       tselem.flag &= ~TSE_CLOSED;
     }
@@ -132,8 +133,8 @@ void TreeElementRNAStruct::expand(SpaceOutliner &space_outliner) const
   if (TSELEM_OPEN(&tselem, &space_outliner)) {
     for (int index = 0; index < tot; index++) {
       PointerRNA propptr;
-      RNA_property_collection_lookup_int(&ptr, iterprop, index, &propptr);
-      if (!(RNA_property_flag(static_cast<PropertyRNA *>(propptr.data)) & PROP_HIDDEN)) {
+      RNA_property_collection_lookup_int(ptr, iterprop, index, propptr);
+      if (!(RNA_property_flag(*static_cast<PropertyRNA *>(propptr.data)) & PROP_HIDDEN)) {
         add_element<TreeElementRNAProperty>({.index = index}, ptr, index);
       }
     }
@@ -145,7 +146,7 @@ void TreeElementRNAStruct::expand(SpaceOutliner &space_outliner) const
 
 std::optional<BIFIconID> TreeElementRNAStruct::get_icon() const
 {
-  if (RNA_struct_is_ID(rna_ptr_.type)) {
+  if (RNA_struct_is_ID(*rna_ptr_.type)) {
     ID *id = static_cast<ID *>(rna_ptr_.data);
     if (id && GS(id->name) == ID_LI && id_cast<Library *>(id)->flag & LIBRARY_FLAG_IS_ARCHIVE) {
       return ICON_PACKAGE;
@@ -173,8 +174,8 @@ TreeElementRNAProperty::TreeElementRNAProperty(TreeElement &legacy_te,
   }
 
   PointerRNA propptr;
-  PropertyRNA *iterprop = RNA_struct_iterator_property(rna_ptr.type);
-  RNA_property_collection_lookup_int(&rna_ptr, iterprop, index, &propptr);
+  PropertyRNA &iterprop = *RNA_struct_iterator_property(rna_ptr.type);
+  RNA_property_collection_lookup_int(rna_ptr, iterprop, index, propptr);
 
   PropertyRNA *prop = static_cast<PropertyRNA *>(propptr.data);
 
@@ -182,11 +183,11 @@ TreeElementRNAProperty::TreeElementRNAProperty(TreeElement &legacy_te,
   rna_prop_ = prop;
 }
 
-void TreeElementRNAProperty::expand(SpaceOutliner &space_outliner) const
+void TreeElementRNAProperty::expand(const SpaceOutliner &space_outliner) const
 {
   TreeStoreElem &tselem = *TREESTORE(&legacy_te_);
   PointerRNA rna_ptr = rna_ptr_;
-  PropertyType proptype = RNA_property_type(rna_prop_);
+  PropertyType proptype = RNA_property_type(*rna_prop_);
 
   /* If searching don't expand RNA entries */
   if (SEARCHING_OUTLINER(&space_outliner) && BLI_strcasecmp("RNA", legacy_te_.name) == 0) {
@@ -212,7 +213,7 @@ void TreeElementRNAProperty::expand(SpaceOutliner &space_outliner) const
     if (TSELEM_OPEN(&tselem, &space_outliner)) {
       for (int index = 0; index < tot; index++) {
         PointerRNA pptr;
-        RNA_property_collection_lookup_int(&rna_ptr, rna_prop_, index, &pptr);
+        RNA_property_collection_lookup_int(rna_ptr, *rna_prop_, index, pptr);
         add_element<TreeElementRNAStruct>({.index = index}, pptr);
       }
     }
@@ -221,7 +222,7 @@ void TreeElementRNAProperty::expand(SpaceOutliner &space_outliner) const
     }
   }
   else if (ELEM(proptype, PROP_BOOLEAN, PROP_INT, PROP_FLOAT)) {
-    int tot = RNA_property_array_length(&rna_ptr, rna_prop_);
+    int tot = RNA_property_array_length(&rna_ptr, *rna_prop_);
     CLAMP_MAX(tot, max_index);
 
     if (TSELEM_OPEN(&tselem, &space_outliner)) {
@@ -244,7 +245,7 @@ PropertyRNA *TreeElementRNAProperty::get_property_rna() const
 /* RNA Array Element */
 
 TreeElementRNAArrayElement::TreeElementRNAArrayElement(TreeElement &legacy_te,
-                                                       PointerRNA &rna_ptr,
+                                                       const PointerRNA &rna_ptr,
                                                        const int index)
     : TreeElementRNACommon(legacy_te, rna_ptr)
 {
@@ -253,7 +254,7 @@ TreeElementRNAArrayElement::TreeElementRNAArrayElement(TreeElement &legacy_te,
   BLI_assert(legacy_te.parent && (legacy_te.parent->store_elem->type == TSE_RNA_PROPERTY));
   legacy_te_.index = index;
 
-  char c = RNA_property_array_item_char(TreeElementRNAArrayElement::get_property_rna(), index);
+  char c = RNA_property_array_item_char(*TreeElementRNAArrayElement::get_property_rna(), index);
 
   const size_t name_size = sizeof(char[20]);
   char *name = MEM_new_array_zeroed<char>(name_size, "OutlinerRNAArrayName");

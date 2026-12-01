@@ -22,7 +22,8 @@ class GPUPatchTable : private OpenSubdiv::Osd::NonCopyable<GPUPatchTable> {
  public:
   ~GPUPatchTable();
 
-  static GPUPatchTable *Create(PatchTable const *farPatchTable, void *deviceContext = nullptr);
+  static GPUPatchTable *Create(PatchTable const *farPatchTable,
+                               const void *deviceContext = nullptr);
 
   /// Returns the patch arrays for vertex index buffer data
   PatchArrayVector const &GetPatchArrays() const

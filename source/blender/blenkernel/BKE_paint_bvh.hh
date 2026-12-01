@@ -319,7 +319,7 @@ class Tree {
   void update_bounds_grids(Span<float3> positions, int grid_area);
   void update_bounds_bmesh(const BMesh &bm);
 
-  void update_normals(Object &object_orig, Object &object_eval);
+  void update_normals(Object &object_orig, const Object &object_eval);
 
   void update_visibility(const Object &object);
 
@@ -333,7 +333,7 @@ void build_pixels(const Depsgraph &depsgraph,
                   Object &object,
                   Image &image,
                   const ImageUser &image_user);
-void pixels_free(bke::pbvh::Tree *pbvh);
+void pixels_free(bke::pbvh::Tree &pbvh);
 
 /**
  * Ray-cast
@@ -376,19 +376,19 @@ bool node_raycast_mesh(const MeshNode &node,
                        Span<bool> hide_poly,
                        const float3 &ray_start,
                        const float3 &ray_normal,
-                       IsectRayPrecalc *isect_precalc,
-                       float *depth,
+                       const IsectRayPrecalc &isect_precalc,
+                       float &depth,
                        int &r_active_vertex,
                        int &r_active_face_index,
                        float3 &r_face_normal);
 
 bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
-                        GridsNode &node,
+                        const GridsNode &node,
                         Span<float3> node_positions,
                         const float3 &ray_start,
                         const float3 &ray_normal,
-                        const IsectRayPrecalc *isect_precalc,
-                        float *depth,
+                        const IsectRayPrecalc &isect_precalc,
+                        float &depth,
                         SubdivCCGCoord &r_active_vertex,
                         int &r_active_grid_index,
                         float3 &r_face_normal);
@@ -396,17 +396,17 @@ bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
 bool node_raycast_bmesh(BMeshNode &node,
                         const float3 &ray_start,
                         const float3 &ray_normal,
-                        const IsectRayPrecalc *isect_precalc,
-                        float *depth,
+                        const IsectRayPrecalc &isect_precalc,
+                        float &depth,
                         bool use_original,
                         BMVert **r_active_vertex,
                         float3 &r_face_normal);
 
 bool raycast_node_detail_bmesh(const BMeshNode &node,
                                const float3 &ray_start,
-                               const IsectRayPrecalc *isect_precalc,
-                               float *depth,
-                               float *r_edge_length);
+                               const IsectRayPrecalc &isect_precalc,
+                               float &depth,
+                               float &r_edge_length);
 
 /**
  * For orthographic cameras, project the far away ray segment points to the root node so
@@ -419,7 +419,7 @@ bool raycast_node_detail_bmesh(const BMeshNode &node,
  * clip_end's can easily lead to floating-point overflows.
  */
 void clip_ray_ortho(
-    Tree &pbvh, bool original, float ray_start[3], float ray_end[3], float ray_normal[3]);
+    Tree &pbvh, bool original, float ray_start[3], float ray_end[3], const float ray_normal[3]);
 
 void find_nearest_to_ray(Tree &pbvh,
                          const FunctionRef<void(Node &node, float *tmin)> fn,
@@ -427,7 +427,7 @@ void find_nearest_to_ray(Tree &pbvh,
                          const float3 &ray_normal,
                          bool original);
 
-bool find_nearest_to_ray_node(Tree &pbvh,
+bool find_nearest_to_ray_node(const Tree &pbvh,
                               Node &node,
                               Span<float3> node_positions,
                               bool use_origco,
@@ -439,8 +439,8 @@ bool find_nearest_to_ray_node(Tree &pbvh,
                               const SubdivCCG *subdiv_ccg,
                               const float ray_start[3],
                               const float ray_normal[3],
-                              float *depth,
-                              float *dist_sq);
+                              float &depth,
+                              float &dist_sq);
 
 /**
  * Get the Tree root's bounding box.
@@ -522,9 +522,9 @@ Span<int> node_face_indices_calc_grids(const SubdivCCG &subdiv_ccg,
 
 }  // namespace bke::pbvh
 
-const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_unique_verts(bke::pbvh::BMeshNode *node);
-const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_other_verts(bke::pbvh::BMeshNode *node);
-const Set<BMFace *, 0> &BKE_pbvh_bmesh_node_faces(bke::pbvh::BMeshNode *node);
+const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_unique_verts(const bke::pbvh::BMeshNode &node);
+const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_other_verts(const bke::pbvh::BMeshNode &node);
+const Set<BMFace *, 0> &BKE_pbvh_bmesh_node_faces(const bke::pbvh::BMeshNode &node);
 
 /**
  * In order to perform operations on the original node coordinates
@@ -533,8 +533,8 @@ const Set<BMFace *, 0> &BKE_pbvh_bmesh_node_faces(bke::pbvh::BMeshNode *node);
  * Skips triangles that are hidden.
  */
 void BKE_pbvh_bmesh_node_save_orig(BMesh *bm,
-                                   BMLog *log,
-                                   bke::pbvh::BMeshNode *node,
+                                   const BMLog *log,
+                                   bke::pbvh::BMeshNode &node,
                                    bool use_original);
 void BKE_pbvh_bmesh_after_stroke(BMesh &bm, bke::pbvh::Tree &pbvh);
 
@@ -601,7 +601,7 @@ Span<float3> face_normals_eval_from_eval(const Object &object_eval);
 
 }  // namespace bke::pbvh
 
-int BKE_pbvh_debug_draw_gen_get(bke::pbvh::Node &node);
+int BKE_pbvh_debug_draw_gen_get(const bke::pbvh::Node &node);
 
 namespace bke::pbvh {
 

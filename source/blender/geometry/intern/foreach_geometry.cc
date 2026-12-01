@@ -99,7 +99,7 @@ void foreach_real_geometry(bke::GeometrySet &geometry,
   });
 
   /* Reinsert modified geometries. */
-  for (GeometryWithPaths &geometry_with_paths : geometries_with_paths) {
+  for (const GeometryWithPaths &geometry_with_paths : geometries_with_paths) {
     for (const Span<int> path : geometry_with_paths.paths) {
       reinsert_modified_geometry_recursive(geometry, geometry_with_paths.geometry, path);
     }

@@ -22,7 +22,7 @@ TEST(stack, Empty)
 {
   BLI_Stack *stack;
 
-  stack = BLI_stack_new(sizeof(int), __func__);
+  stack = &BLI_stack_new(sizeof(int), __func__);
   EXPECT_TRUE(BLI_stack_is_empty(stack));
   EXPECT_EQ(BLI_stack_count(stack), 0);
   BLI_stack_free(stack);
@@ -33,7 +33,7 @@ TEST(stack, One)
   BLI_Stack *stack;
   uint in = -1, out = 1;
 
-  stack = BLI_stack_new(sizeof(in), __func__);
+  stack = &BLI_stack_new(sizeof(in), __func__);
 
   BLI_stack_push(stack, static_cast<void *>(&in));
   EXPECT_FALSE(BLI_stack_is_empty(stack));
@@ -51,7 +51,7 @@ TEST(stack, Range)
   BLI_Stack *stack;
   int in, out;
 
-  stack = BLI_stack_new(sizeof(in), __func__);
+  stack = &BLI_stack_new(sizeof(in), __func__);
 
   for (in = 0; in < tot; in++) {
     BLI_stack_push(stack, static_cast<void *>(&in));
@@ -76,7 +76,7 @@ TEST(stack, String)
   char in[] = "hello world!";
   char out[sizeof(in)];
 
-  stack = BLI_stack_new(sizeof(in), __func__);
+  stack = &BLI_stack_new(sizeof(in), __func__);
 
   for (i = 0; i < tot; i++) {
     *(reinterpret_cast<int *>(in)) = i;
@@ -102,15 +102,15 @@ TEST(stack, Peek)
   BLI_Stack *stack;
   const short in[] = {1, 10, 100, 1000};
 
-  stack = BLI_stack_new(sizeof(*in), __func__);
+  stack = &BLI_stack_new(sizeof(*in), __func__);
 
   for (i = 0; i < tot; i++) {
     BLI_stack_push(stack, &in[i % ARRAY_SIZE(in)]);
   }
 
   for (i = tot - 1; i >= 0; i--, BLI_stack_discard(stack)) {
-    short *ret = static_cast<short *>(BLI_stack_peek(stack));
-    EXPECT_EQ(*ret, in[i % ARRAY_SIZE(in)]);
+    short &ret = *static_cast<short *>(BLI_stack_peek(stack));
+    EXPECT_EQ(ret, in[i % ARRAY_SIZE(in)]);
   }
 
   EXPECT_TRUE(BLI_stack_is_empty(stack));
@@ -130,7 +130,7 @@ TEST(stack, Clear)
   int in, out;
 
   /* use a small chunk size to ensure we test */
-  stack = BLI_stack_new(sizeof(in), __func__);
+  stack = &BLI_stack_new(sizeof(in), __func__);
 
   for (rerun = 0; rerun < tot_rerun; rerun++) {
     for (in = 0; in < tot; in++) {
@@ -170,7 +170,7 @@ TEST(stack, Reuse)
 
   BLI_Stack *stack;
 
-  stack = BLI_stack_new(sizeof(i), __func__);
+  stack = &BLI_stack_new(sizeof(i), __func__);
 
   /* add a bunch of numbers, ensure we get same sum out */
   sum = 0;

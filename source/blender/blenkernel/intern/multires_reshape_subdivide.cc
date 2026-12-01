@@ -20,15 +20,15 @@
 
 namespace blender {
 
-static void multires_subdivide_create_object_space_linear_grids(Mesh *mesh)
+static void multires_subdivide_create_object_space_linear_grids(Mesh &mesh)
 {
   using namespace blender::bke;
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   MDisps *mdisps = static_cast<MDisps *>(
-      CustomData_get_layer_for_write(&mesh->corner_data, CD_MDISPS, mesh->corners_num));
+      CustomData_get_layer_for_write(mesh.corner_data, CD_MDISPS, mesh.corners_num));
   for (const int p : faces.index_range()) {
     const IndexRange face = faces[p];
     const float3 face_center = mesh::face_center_calc(positions, corner_verts.slice(face));
@@ -53,20 +53,20 @@ static void multires_subdivide_create_object_space_linear_grids(Mesh *mesh)
   }
 }
 
-void multires_subdivide_create_tangent_displacement_linear_grids(Object *object,
-                                                                 MultiresModifierData *mmd)
+void multires_subdivide_create_tangent_displacement_linear_grids(Object &object,
+                                                                 MultiresModifierData &mmd)
 {
-  Mesh *coarse_mesh = id_cast<Mesh *>(object->data);
-  multires_force_sculpt_rebuild(object);
+  Mesh &coarse_mesh = *id_cast<Mesh *>(object.data);
+  multires_force_sculpt_rebuild(&object);
 
   MultiresReshapeContext reshape_context;
 
-  const int new_top_level = mmd->totlvl + 1;
+  const int new_top_level = mmd.totlvl + 1;
 
-  const bool has_mdisps = CustomData_has_layer(&coarse_mesh->corner_data, CD_MDISPS);
+  const bool has_mdisps = CustomData_has_layer(coarse_mesh.corner_data, CD_MDISPS);
   if (!has_mdisps) {
     CustomData_add_layer(
-        &coarse_mesh->corner_data, CD_MDISPS, CD_SET_DEFAULT, coarse_mesh->corners_num);
+        coarse_mesh.corner_data, CD_MDISPS, CD_SET_DEFAULT, coarse_mesh.corners_num);
   }
 
   if (new_top_level == 1) {
@@ -78,13 +78,13 @@ void multires_subdivide_create_tangent_displacement_linear_grids(Object *object,
   /* Convert the new grids to tangent displacement. */
   multires_set_tot_level(object, mmd, new_top_level);
 
-  if (!multires_reshape_context_create_from_modifier(&reshape_context, object, mmd, new_top_level))
+  if (!multires_reshape_context_create_from_modifier(reshape_context, object, mmd, new_top_level))
   {
     return;
   }
 
-  multires_reshape_object_grids_to_tangent_displacement(&reshape_context);
-  multires_reshape_context_free(&reshape_context);
+  multires_reshape_object_grids_to_tangent_displacement(reshape_context);
+  multires_reshape_context_free(reshape_context);
 }
 
 }  // namespace blender

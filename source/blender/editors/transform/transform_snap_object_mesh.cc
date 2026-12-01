@@ -68,15 +68,15 @@ static void mesh_corner_tris_raycast_backface_culling_cb(void *userdata,
                                                          const BVHTreeRay *ray,
                                                          BVHTreeRayHit *hit)
 {
-  const bke::BVHTreeFromMesh *data = static_cast<bke::BVHTreeFromMesh *>(userdata);
-  const Span<float3> positions = data->vert_positions;
-  const int3 &tri = data->corner_tris[index];
+  const bke::BVHTreeFromMesh &data = *static_cast<bke::BVHTreeFromMesh *>(userdata);
+  const Span<float3> positions = data.vert_positions;
+  const int3 &tri = data.corner_tris[index];
   const float *vtri_co[3] = {
-      positions[data->corner_verts[tri[0]]],
-      positions[data->corner_verts[tri[1]]],
-      positions[data->corner_verts[tri[2]]],
+      positions[data.corner_verts[tri[0]]],
+      positions[data.corner_verts[tri[1]]],
+      positions[data.corner_verts[tri[2]]],
   };
-  float dist = bke::bvhtree_ray_tri_intersection(ray, hit->dist, UNPACK3(vtri_co));
+  float dist = bke::bvhtree_ray_tri_intersection(*ray, hit->dist, UNPACK3(vtri_co));
 
   if (dist >= 0 && dist < hit->dist) {
     float no[3];
@@ -89,37 +89,37 @@ static void mesh_corner_tris_raycast_backface_culling_cb(void *userdata,
   }
 }
 
-static bool raycastMesh(SnapObjectContext *sctx,
+static bool raycastMesh(SnapObjectContext &sctx,
                         const Object *ob_eval,
-                        const Mesh *mesh_eval,
+                        const Mesh &mesh_eval,
                         const float4x4 &obmat,
                         const uint ob_index,
                         SnapTargetTrees &trees)
 {
   bool retval = false;
 
-  if (mesh_eval->faces_num == 0) {
+  if (mesh_eval.faces_num == 0) {
     return retval;
   }
 
   float4x4 imat = math::invert(obmat);
-  float3 ray_start_local = math::transform_point(imat, sctx->runtime.ray_start);
-  float3 ray_normal_local = math::transform_direction(imat, sctx->runtime.ray_dir);
+  float3 ray_start_local = math::transform_point(imat, sctx.runtime.ray_start);
+  float3 ray_normal_local = math::transform_direction(imat, sctx.runtime.ray_dir);
   float local_scale, local_depth, len_diff = 0.0f;
 
   /* Local scale in normal direction. */
   ray_normal_local = math::normalize_and_get_length(ray_normal_local, local_scale);
 
-  const bool is_in_front = (sctx->runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
+  const bool is_in_front = (sctx.runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
                            (ob_eval->dtx & OB_DRAW_IN_FRONT);
-  const float depth_max = is_in_front ? sctx->ret.ray_depth_max_in_front : sctx->ret.ray_depth_max;
+  const float depth_max = is_in_front ? sctx.ret.ray_depth_max_in_front : sctx.ret.ray_depth_max;
   local_depth = depth_max;
   if (local_depth != BVH_RAYCAST_DIST_MAX) {
     local_depth *= local_scale;
   }
 
   /* Test bounding box. */
-  if (std::optional<Bounds<float3>> bounds = mesh_eval->bounds_min_max()) {
+  if (std::optional<Bounds<float3>> bounds = mesh_eval.bounds_min_max()) {
     /* Was #BKE_boundbox_ray_hit_check, see: cf6ca226fa58 */
     if (!isect_ray_aabb_v3_simple(
             ray_start_local, ray_normal_local, bounds->min, bounds->max, &len_diff, nullptr))
@@ -143,14 +143,14 @@ static bool raycastMesh(SnapObjectContext *sctx,
 
   bke::BVHTreeFromMesh &treedata = trees.corner_tris();
 
-  const Span<int> tri_faces = mesh_eval->corner_tri_faces();
+  const Span<int> tri_faces = mesh_eval.corner_tri_faces();
 
   if (treedata.tree == nullptr) {
     return retval;
   }
 
   BLI_assert(treedata.raycast_callback != nullptr);
-  if (sctx->runtime.hit_list) {
+  if (sctx.runtime.hit_list) {
     RayCastAll_Data data;
 
     data.bvhdata = &treedata;
@@ -159,11 +159,11 @@ static bool raycastMesh(SnapObjectContext *sctx,
     data.len_diff = len_diff;
     data.local_scale = local_scale;
     data.ob_uuid = ob_index;
-    data.hit_list = sctx->runtime.hit_list;
+    data.hit_list = sctx.runtime.hit_list;
 
-    void *hit_last_prev = data.hit_list->last();
+    const void *hit_last_prev = data.hit_list->last();
     BLI_bvhtree_ray_cast_all(
-        treedata.tree, ray_start_local, ray_normal_local, 0.0f, depth_max, raycast_all_cb, &data);
+        *treedata.tree, ray_start_local, ray_normal_local, 0.0f, depth_max, raycast_all_cb, &data);
 
     retval = hit_last_prev != data.hit_list->last();
   }
@@ -172,12 +172,12 @@ static bool raycastMesh(SnapObjectContext *sctx,
     hit.index = -1;
     hit.dist = local_depth;
 
-    if (BLI_bvhtree_ray_cast(treedata.tree,
+    if (BLI_bvhtree_ray_cast(*treedata.tree,
                              ray_start_local,
                              ray_normal_local,
                              0.0f,
                              &hit,
-                             sctx->runtime.params.use_backface_culling ?
+                             sctx.runtime.params.use_backface_culling ?
                                  mesh_corner_tris_raycast_backface_culling_cb :
                                  treedata.raycast_callback,
                              &treedata) != -1)
@@ -188,7 +188,7 @@ static bool raycastMesh(SnapObjectContext *sctx,
         hit.index = tri_faces[hit.index];
         retval = true;
       }
-      SnapData::register_result_raycast(sctx, ob_eval, &mesh_eval->id, obmat, &hit, is_in_front);
+      SnapData::register_result_raycast(sctx, ob_eval, mesh_eval.id, obmat, hit, is_in_front);
     }
   }
 
@@ -201,9 +201,9 @@ static bool raycastMesh(SnapObjectContext *sctx,
 /** \name Surface Snap Functions
  * \{ */
 
-static bool nearest_world_mesh(SnapObjectContext *sctx,
+static bool nearest_world_mesh(SnapObjectContext &sctx,
                                const Object *ob_eval,
-                               const Mesh *mesh_eval,
+                               const Mesh &mesh_eval,
                                const float4x4 &obmat,
                                SnapTargetTrees &trees)
 {
@@ -213,11 +213,11 @@ static bool nearest_world_mesh(SnapObjectContext *sctx,
   }
 
   BVHTreeNearest nearest{};
-  nearest.dist_sq = sctx->ret.dist_nearest_sq;
+  nearest.dist_sq = sctx.ret.dist_nearest_sq;
   if (nearest_world_tree(
-          sctx, treedata.tree, treedata.nearest_callback, obmat, &treedata, &nearest))
+          sctx, treedata.tree, treedata.nearest_callback, obmat, &treedata, nearest))
   {
-    SnapData::register_result(sctx, ob_eval, &mesh_eval->id, obmat, &nearest);
+    SnapData::register_result(sctx, ob_eval, &mesh_eval.id, obmat, nearest);
     return true;
   }
   return false;
@@ -243,40 +243,40 @@ class SnapData_Mesh : public SnapData {
   int verts_num;
   int corners_num;
 
-  SnapData_Mesh(SnapObjectContext *sctx, const Mesh *mesh_eval, const float4x4 &obmat)
+  SnapData_Mesh(SnapObjectContext &sctx, const Mesh &mesh_eval, const float4x4 &obmat)
       : SnapData(sctx, obmat)
   {
-    this->vert_positions = mesh_eval->vert_positions().data();
-    this->vert_normals = mesh_eval->vert_normals().data();
-    this->edges = mesh_eval->edges().data();
-    this->corner_verts = mesh_eval->corner_verts().data();
-    this->corner_edges = mesh_eval->corner_edges().data();
-    this->corner_tris = mesh_eval->corner_tris().data();
-    this->corner_tri_faces = mesh_eval->corner_tri_faces().data();
-    this->face_normals = mesh_eval->face_normals().data();
-    this->face_offsets = mesh_eval->face_offsets().data();
-    this->verts_num = mesh_eval->verts_num;
-    this->corners_num = mesh_eval->corners_num;
+    this->vert_positions = mesh_eval.vert_positions().data();
+    this->vert_normals = mesh_eval.vert_normals().data();
+    this->edges = mesh_eval.edges().data();
+    this->corner_verts = mesh_eval.corner_verts().data();
+    this->corner_edges = mesh_eval.corner_edges().data();
+    this->corner_tris = mesh_eval.corner_tris().data();
+    this->corner_tri_faces = mesh_eval.corner_tri_faces().data();
+    this->face_normals = mesh_eval.face_normals().data();
+    this->face_offsets = mesh_eval.face_offsets().data();
+    this->verts_num = mesh_eval.verts_num;
+    this->corners_num = mesh_eval.corners_num;
   };
 
-  void get_vert_co(const int index, const float **r_co) override
+  void get_vert_co(const int index, const float **r_co) const override
   {
     *r_co = this->vert_positions[index];
   }
 
-  void get_edge_verts_index(const int index, int r_v_index[2]) override
+  void get_edge_verts_index(const int index, int r_v_index[2]) const override
   {
     const int2 &edge = this->edges[index];
     r_v_index[0] = edge[0];
     r_v_index[1] = edge[1];
   }
 
-  void copy_vert_no(const int index, float r_no[3]) override
+  void copy_vert_no(const int index, float r_no[3]) const override
   {
     copy_v3_v3(r_no, this->vert_normals[index]);
   }
 
-  void get_face_center(const int face_index, float3 &r_center) override
+  void get_face_center(const int face_index, float3 &r_center) const override
   {
     const int start = this->face_offsets[face_index];
     const int end = this->face_offsets[face_index + 1];
@@ -288,7 +288,7 @@ class SnapData_Mesh : public SnapData {
     r_center = bke::mesh::face_center_calc(positions, face_verts);
   }
 
-  void copy_face_no(const int face_index, float r_no[3]) override
+  void copy_face_no(const int face_index, float r_no[3]) const override
   {
     copy_v3_v3(r_no, this->face_normals[face_index]);
   }
@@ -299,15 +299,15 @@ static void cb_snap_edge_verts(void *userdata,
                                const DistProjectedAABBPrecalc *precalc,
                                const float (*clip_plane)[4],
                                const int clip_plane_len,
-                               BVHTreeNearest *nearest)
+                               BVHTreeNearest &nearest)
 {
-  SnapData_Mesh *data = static_cast<SnapData_Mesh *>(userdata);
+  const SnapData_Mesh &data = *static_cast<SnapData_Mesh *>(userdata);
 
   int vindex[2];
-  data->get_edge_verts_index(index, vindex);
+  data.get_edge_verts_index(index, vindex);
 
   for (int i = 2; i--;) {
-    if (vindex[i] == nearest->index) {
+    if (vindex[i] == nearest.index) {
       continue;
     }
     cb_snap_vert(userdata, vindex[i], precalc, clip_plane, clip_plane_len, nearest);
@@ -319,19 +319,19 @@ static void cb_snap_tri_verts(void *userdata,
                               const DistProjectedAABBPrecalc *precalc,
                               const float (*clip_plane)[4],
                               const int clip_plane_len,
-                              BVHTreeNearest *nearest)
+                              BVHTreeNearest &nearest)
 {
-  SnapData_Mesh *data = static_cast<SnapData_Mesh *>(userdata);
+  const SnapData_Mesh &data = *static_cast<SnapData_Mesh *>(userdata);
 
   int vindex[3];
-  const int *corner_verts = data->corner_verts;
-  const int3 &tri = data->corner_tris[index];
+  const int *corner_verts = data.corner_verts;
+  const int3 &tri = data.corner_tris[index];
   vindex[0] = corner_verts[tri[0]];
   vindex[1] = corner_verts[tri[1]];
   vindex[2] = corner_verts[tri[2]];
 
-  if (data->use_backface_culling) {
-    const float3 *vert_positions = data->vert_positions;
+  if (data.use_backface_culling) {
+    const float3 *vert_positions = data.vert_positions;
     const float3 &t0 = vert_positions[vindex[0]];
     const float3 &t1 = vert_positions[vindex[1]];
     const float3 &t2 = vert_positions[vindex[2]];
@@ -342,7 +342,7 @@ static void cb_snap_tri_verts(void *userdata,
   }
 
   for (int i = 3; i--;) {
-    if (vindex[i] == nearest->index) {
+    if (vindex[i] == nearest.index) {
       continue;
     }
     cb_snap_vert(userdata, vindex[i], precalc, clip_plane, clip_plane_len, nearest);
@@ -354,14 +354,14 @@ static void cb_snap_tri_edges(void *userdata,
                               const DistProjectedAABBPrecalc *precalc,
                               const float (*clip_plane)[4],
                               const int clip_plane_len,
-                              BVHTreeNearest *nearest)
+                              BVHTreeNearest &nearest)
 {
-  SnapData_Mesh *data = static_cast<SnapData_Mesh *>(userdata);
-  const int *corner_verts = data->corner_verts;
-  const int3 &tri = data->corner_tris[index];
+  const SnapData_Mesh &data = *static_cast<SnapData_Mesh *>(userdata);
+  const int *corner_verts = data.corner_verts;
+  const int3 &tri = data.corner_tris[index];
 
-  if (data->use_backface_culling) {
-    const float3 *vert_positions = data->vert_positions;
+  if (data.use_backface_culling) {
+    const float3 *vert_positions = data.vert_positions;
     const float3 &t0 = vert_positions[corner_verts[tri[0]]];
     const float3 &t1 = vert_positions[corner_verts[tri[1]]];
     const float3 &t2 = vert_positions[corner_verts[tri[2]]];
@@ -371,14 +371,14 @@ static void cb_snap_tri_edges(void *userdata,
     }
   }
 
-  const int2 *edges = data->edges;
-  const int *corner_edges = data->corner_edges;
+  const int2 *edges = data.edges;
+  const int *corner_edges = data.corner_edges;
   for (int j = 2, j_next = 0; j_next < 3; j = j_next++) {
     int eindex = corner_edges[tri[j]];
     const int2 &edge = edges[eindex];
     const int2 tri_edge = {corner_verts[tri[j]], corner_verts[tri[j_next]]};
     if (ELEM(edge[0], tri_edge[0], tri_edge[1]) && ELEM(edge[1], tri_edge[0], tri_edge[1])) {
-      if (eindex == nearest->index) {
+      if (eindex == nearest.index) {
         continue;
       }
       cb_snap_edge(userdata, eindex, precalc, clip_plane, clip_plane_len, nearest);
@@ -391,15 +391,15 @@ static void cb_snap_tri_faces_midpoint(void *userdata,
                                        const DistProjectedAABBPrecalc *precalc,
                                        const float (*clip_plane)[4],
                                        const int clip_plane_len,
-                                       BVHTreeNearest *nearest)
+                                       BVHTreeNearest &nearest)
 {
-  SnapData_Mesh *data = static_cast<SnapData_Mesh *>(userdata);
+  const SnapData_Mesh &data = *static_cast<SnapData_Mesh *>(userdata);
 
-  const int *corner_verts = data->corner_verts;
-  const int3 &tri = data->corner_tris[tri_index];
+  const int *corner_verts = data.corner_verts;
+  const int3 &tri = data.corner_tris[tri_index];
 
-  if (data->use_backface_culling) {
-    const float3 *positions = data->vert_positions;
+  if (data.use_backface_culling) {
+    const float3 *positions = data.vert_positions;
     const float3 &t0 = positions[corner_verts[tri[0]]];
     const float3 &t1 = positions[corner_verts[tri[1]]];
     const float3 &t2 = positions[corner_verts[tri[2]]];
@@ -410,7 +410,7 @@ static void cb_snap_tri_faces_midpoint(void *userdata,
     }
   }
 
-  const int face_index = data->corner_tri_faces[tri_index];
+  const int face_index = data.corner_tri_faces[tri_index];
   cb_snap_face_midpoint(userdata, face_index, precalc, clip_plane, clip_plane_len, nearest);
 }
 
@@ -420,7 +420,7 @@ static void cb_snap_tri_faces_midpoint(void *userdata,
 /** \name Internal Object Snapping API
  * \{ */
 
-eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
+eSnapMode snap_polygon_mesh(SnapObjectContext &sctx,
                             const Object *ob_eval,
                             const ID *id,
                             const float4x4 &obmat,
@@ -429,16 +429,16 @@ eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
 {
   eSnapMode elem = SCE_SNAP_TO_NONE;
 
-  const Mesh *mesh_eval = reinterpret_cast<const Mesh *>(id);
+  const Mesh &mesh_eval = *reinterpret_cast<const Mesh *>(id);
 
   SnapData_Mesh nearest2d(sctx, mesh_eval, obmat);
   nearest2d.clip_planes_enable(sctx, ob_eval);
 
   BVHTreeNearest nearest{};
   nearest.index = -1;
-  nearest.dist_sq = sctx->ret.dist_px_sq;
+  nearest.dist_sq = sctx.ret.dist_px_sq;
 
-  const IndexRange face = mesh_eval->faces()[face_index];
+  const IndexRange face = mesh_eval.faces()[face_index];
 
   if (snap_to_flag &
       (SCE_SNAP_TO_EDGE | SCE_SNAP_TO_EDGE_MIDPOINT | SCE_SNAP_TO_EDGE_PERPENDICULAR))
@@ -455,7 +455,7 @@ eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
                    &nearest2d.nearest_precalc,
                    reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
                    nearest2d.clip_planes.size(),
-                   &nearest);
+                   nearest);
     }
   }
   else {
@@ -467,7 +467,7 @@ eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
                    &nearest2d.nearest_precalc,
                    reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
                    nearest2d.clip_planes.size(),
-                   &nearest);
+                   nearest);
     }
   }
 
@@ -480,14 +480,14 @@ eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
   return SCE_SNAP_TO_NONE;
 }
 
-eSnapMode snap_edge_points_mesh(SnapObjectContext *sctx,
+eSnapMode snap_edge_points_mesh(SnapObjectContext &sctx,
                                 const Object *ob_eval,
                                 const ID *id,
                                 const float4x4 &obmat,
                                 float dist_px_sq_orig,
                                 int edge_index)
 {
-  SnapData_Mesh nearest2d(sctx, reinterpret_cast<const Mesh *>(id), obmat);
+  SnapData_Mesh nearest2d(sctx, *reinterpret_cast<const Mesh *>(id), obmat);
   eSnapMode elem = nearest2d.snap_edge_points_impl(sctx, edge_index, dist_px_sq_orig);
   if (nearest2d.nearest_point.index != -2) {
     nearest2d.register_result(sctx, ob_eval, id);
@@ -495,26 +495,26 @@ eSnapMode snap_edge_points_mesh(SnapObjectContext *sctx,
   return elem;
 }
 
-static eSnapMode mesh_snap_mode_supported(const Mesh *mesh)
+static eSnapMode mesh_snap_mode_supported(const Mesh &mesh)
 {
   /* Whether anything can be snapped to with #SCE_SNAP_TO_POINT isn't known until
    * #SnapTargetTrees::loose_verts is built, and that doesn't directly correspond to
    * #Mesh::loose_verts(). */
   eSnapMode snap_mode_supported = SCE_SNAP_TO_POINT;
-  if (mesh->faces_num) {
+  if (mesh.faces_num) {
     snap_mode_supported |= SCE_SNAP_TO_FACE | SCE_SNAP_TO_FACE_MIDPOINT |
                            SCE_SNAP_INDIVIDUAL_NEAREST | SNAP_TO_EDGE_ELEMENTS;
   }
-  else if (mesh->edges_num) {
+  else if (mesh.edges_num) {
     snap_mode_supported |= SNAP_TO_EDGE_ELEMENTS;
   }
 
   return snap_mode_supported;
 }
 
-static eSnapMode snapMesh(SnapObjectContext *sctx,
+static eSnapMode snapMesh(SnapObjectContext &sctx,
                           const Object *ob_eval,
-                          const Mesh *mesh_eval,
+                          const Mesh &mesh_eval,
                           const float4x4 &obmat,
                           SnapTargetTrees &trees,
                           bool is_editmesh,
@@ -526,7 +526,7 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     nearest2d.use_backface_culling = false;
   }
 
-  if (std::optional<Bounds<float3>> bounds = mesh_eval->bounds_min_max()) {
+  if (std::optional<Bounds<float3>> bounds = mesh_eval.bounds_min_max()) {
     if (!nearest2d.snap_boundbox(bounds->min, bounds->max)) {
       return SCE_SNAP_TO_NONE;
     }
@@ -549,12 +549,12 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
   /* #XRAY_ENABLED can return false even with the XRAY flag enabled, this happens because the
    * alpha is 1.0 in this case. But even with the alpha being 1.0, the edit mesh is still not
    * occluded. */
-  const bool skip_occlusion_plane = is_editmesh && XRAY_FLAG_ENABLED(sctx->runtime.v3d);
+  const bool skip_occlusion_plane = is_editmesh && XRAY_FLAG_ENABLED(sctx.runtime.v3d);
   nearest2d.clip_planes_enable(sctx, ob_eval, skip_occlusion_plane);
 
   BVHTreeNearest nearest{};
   nearest.index = -1;
-  nearest.dist_sq = sctx->ret.dist_px_sq;
+  nearest.dist_sq = sctx.ret.dist_px_sq;
 
   int last_index = nearest.index;
   eSnapMode elem = SCE_SNAP_TO_NONE;
@@ -563,10 +563,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     BLI_assert(snap_to & SCE_SNAP_TO_POINT);
     /* Snap to loose verts. */
     BLI_bvhtree_find_nearest_projected(
-        bvhtree[1],
+        *bvhtree[1],
         nearest2d.pmat_local.ptr(),
-        sctx->runtime.win_size,
-        sctx->runtime.mval,
+        sctx.runtime.win_size,
+        sctx.runtime.mval,
         reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
         nearest2d.clip_planes.size(),
         &nearest,
@@ -582,10 +582,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
   if (snap_to & SCE_SNAP_TO_FACE_MIDPOINT) {
     if (treedata.tree) {
       BLI_bvhtree_find_nearest_projected(
-          treedata.tree,
+          *treedata.tree,
           nearest2d.pmat_local.ptr(),
-          sctx->runtime.win_size,
-          sctx->runtime.mval,
+          sctx.runtime.win_size,
+          sctx.runtime.mval,
           reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
           nearest2d.clip_planes.size(),
           &nearest,
@@ -602,10 +602,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     if (bvhtree[0]) {
       /* Snap to loose edges. */
       BLI_bvhtree_find_nearest_projected(
-          bvhtree[0],
+          *bvhtree[0],
           nearest2d.pmat_local.ptr(),
-          sctx->runtime.win_size,
-          sctx->runtime.mval,
+          sctx.runtime.win_size,
+          sctx.runtime.mval,
           reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
           nearest2d.clip_planes.size(),
           &nearest,
@@ -616,10 +616,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     if (treedata.tree) {
       /* Snap to corner_tris. */
       BLI_bvhtree_find_nearest_projected(
-          treedata.tree,
+          *treedata.tree,
           nearest2d.pmat_local.ptr(),
-          sctx->runtime.win_size,
-          sctx->runtime.mval,
+          sctx.runtime.win_size,
+          sctx.runtime.mval,
           reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
           nearest2d.clip_planes.size(),
           &nearest,
@@ -635,10 +635,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     if (bvhtree[0]) {
       /* Snap to loose edges verts. */
       BLI_bvhtree_find_nearest_projected(
-          bvhtree[0],
+          *bvhtree[0],
           nearest2d.pmat_local.ptr(),
-          sctx->runtime.win_size,
-          sctx->runtime.mval,
+          sctx.runtime.win_size,
+          sctx.runtime.mval,
           reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
           nearest2d.clip_planes.size(),
           &nearest,
@@ -649,10 +649,10 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
     if (treedata.tree) {
       /* Snap to corner_tris verts. */
       BLI_bvhtree_find_nearest_projected(
-          treedata.tree,
+          *treedata.tree,
           nearest2d.pmat_local.ptr(),
-          sctx->runtime.win_size,
-          sctx->runtime.mval,
+          sctx.runtime.win_size,
+          sctx.runtime.mval,
           reinterpret_cast<float (*)[4]>(nearest2d.clip_planes.data()),
           nearest2d.clip_planes.size(),
           &nearest,
@@ -667,7 +667,7 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
 
   if (nearest.index != -1) {
     nearest2d.nearest_point = nearest;
-    nearest2d.register_result(sctx, ob_eval, &mesh_eval->id);
+    nearest2d.register_result(sctx, ob_eval, &mesh_eval.id);
     return elem;
   }
 
@@ -676,16 +676,16 @@ static eSnapMode snapMesh(SnapObjectContext *sctx,
 
 /** \} */
 
-eSnapMode snap_object_mesh(SnapObjectContext *sctx,
+eSnapMode snap_object_mesh(SnapObjectContext &sctx,
                            const Object *ob_eval,
-                           const ID *id,
+                           const ID &id,
                            const float4x4 &obmat,
                            eSnapMode snap_to_flag,
                            SnapTargetTrees &trees,
                            bool is_editmesh)
 {
   eSnapMode elem = SCE_SNAP_TO_NONE;
-  const Mesh *mesh_eval = reinterpret_cast<const Mesh *>(id);
+  const Mesh &mesh_eval = reinterpret_cast<const Mesh &>(id);
 
   if (snap_to_flag & (SNAP_TO_EDGE_ELEMENTS | SCE_SNAP_TO_POINT | SCE_SNAP_TO_FACE_MIDPOINT)) {
     elem = snapMesh(sctx, ob_eval, mesh_eval, obmat, trees, is_editmesh, snap_to_flag);
@@ -695,7 +695,7 @@ eSnapMode snap_object_mesh(SnapObjectContext *sctx,
   }
 
   if (snap_to_flag & SCE_SNAP_TO_FACE) {
-    if (raycastMesh(sctx, ob_eval, mesh_eval, obmat, sctx->runtime.object_index++, trees)) {
+    if (raycastMesh(sctx, ob_eval, mesh_eval, obmat, sctx.runtime.object_index++, trees)) {
       return SCE_SNAP_TO_FACE;
     }
   }
@@ -709,7 +709,7 @@ eSnapMode snap_object_mesh(SnapObjectContext *sctx,
   return SCE_SNAP_TO_NONE;
 }
 
-eSnapMode snap_object_mesh(SnapObjectContext *sctx,
+eSnapMode snap_object_mesh(SnapObjectContext &sctx,
                            const Object *ob_eval,
                            const ID *id,
                            const float4x4 &obmat,
@@ -717,7 +717,7 @@ eSnapMode snap_object_mesh(SnapObjectContext *sctx,
                            const bool skip_hidden)
 {
   SnapTargetTreesMesh trees(*id_cast<const Mesh *>(id), skip_hidden);
-  return snap_object_mesh(sctx, ob_eval, id, obmat, snap_to_flag, trees, false);
+  return snap_object_mesh(sctx, ob_eval, *id, obmat, snap_to_flag, trees, false);
 }
 
 }  // namespace blender::ed::transform

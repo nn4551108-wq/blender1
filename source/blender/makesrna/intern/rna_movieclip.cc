@@ -39,30 +39,30 @@ namespace blender {
 
 static void rna_MovieClip_reload_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  MovieClip *clip = id_cast<MovieClip *>(ptr->owner_id);
+  MovieClip &clip = *id_cast<MovieClip *>(ptr->owner_id);
 
-  DEG_id_tag_update(&clip->id, ID_RECALC_SOURCE);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SOURCE);
 }
 
 static void rna_MovieClip_size_get(PointerRNA *ptr, int *values)
 {
-  MovieClip *clip = id_cast<MovieClip *>(ptr->owner_id);
+  const MovieClip &clip = *id_cast<MovieClip *>(ptr->owner_id);
 
-  values[0] = clip->lastsize[0];
-  values[1] = clip->lastsize[1];
+  values[0] = clip.lastsize[0];
+  values[1] = clip.lastsize[1];
 }
 
 static float rna_MovieClip_fps_get(PointerRNA *ptr)
 {
-  MovieClip *clip = id_cast<MovieClip *>(ptr->owner_id);
+  MovieClip &clip = *id_cast<MovieClip *>(ptr->owner_id);
   return BKE_movieclip_get_fps(clip);
 }
 
 static void rna_MovieClip_use_proxy_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  MovieClip *clip = id_cast<MovieClip *>(ptr->owner_id);
+  MovieClip &clip = *id_cast<MovieClip *>(ptr->owner_id);
   BKE_movieclip_clear_cache(clip);
-  seq::relations_invalidate_movieclip_strips(bmain, clip);
+  seq::relations_invalidate_movieclip_strips(*bmain, &clip);
 }
 
 static void rna_MovieClipUser_proxy_render_settings_update(Main *bmain,
@@ -70,28 +70,28 @@ static void rna_MovieClipUser_proxy_render_settings_update(Main *bmain,
                                                            PointerRNA *ptr)
 {
   ID *id = ptr->owner_id;
-  MovieClipUser *user = static_cast<MovieClipUser *>(ptr->data);
+  const MovieClipUser *user = static_cast<MovieClipUser *>(ptr->data);
 
   /* when changing render settings of space clip user
    * clear cache for clip, so all the memory is available
    * for new render settings
    */
   if (GS(id->name) == ID_SCR) {
-    bScreen *screen = id_cast<bScreen *>(id);
+    bScreen &screen = *id_cast<bScreen *>(id);
     ScrArea *area;
     SpaceLink *sl;
 
-    for (area = screen->areabase.first(); area; area = area->next) {
+    for (area = screen.areabase.first(); area; area = area->next) {
       for (sl = area->spacedata.first(); sl; sl = sl->next) {
         if (sl->spacetype == SPACE_CLIP) {
-          SpaceClip *sc = reinterpret_cast<SpaceClip *>(sl);
+          const SpaceClip &sc = *reinterpret_cast<SpaceClip *>(sl);
 
-          if (&sc->user == user) {
+          if (&sc.user == user) {
             MovieClip *clip = ED_space_clip_get_clip(sc);
 
             if (clip && (clip->flag & MCLIP_USE_PROXY)) {
-              BKE_movieclip_clear_cache(clip);
-              seq::relations_invalidate_movieclip_strips(bmain, clip);
+              BKE_movieclip_clear_cache(*clip);
+              seq::relations_invalidate_movieclip_strips(*bmain, clip);
             }
 
             break;
@@ -108,7 +108,7 @@ static PointerRNA rna_MovieClip_metadata_get(MovieClip *clip)
     return {};
   }
 
-  IDProperty *metadata = MOV_load_metadata(clip->anim);
+  IDProperty *metadata = MOV_load_metadata(*clip->anim);
   if (metadata == nullptr) {
     return {};
   }
@@ -124,7 +124,7 @@ static std::optional<std::string> rna_MovieClipUser_path(const PointerRNA *ptr)
 
     switch (GS(ptr->owner_id->name)) {
       case ID_CA:
-        return rna_CameraBackgroundImage_image_or_movieclip_user_path(ptr);
+        return rna_CameraBackgroundImage_image_or_movieclip_user_path(*ptr);
       default:
         break;
     }
@@ -145,7 +145,7 @@ static void rna_def_movieclip_proxy(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "MovieClipProxy", nullptr);
-  RNA_def_struct_ui_text(srna, "Movie Clip Proxy", "Proxy parameters for a movie clip");
+  RNA_def_struct_ui_text(*srna, "Movie Clip Proxy", "Proxy parameters for a movie clip");
   RNA_def_struct_sdna(srna, "MovieClipProxy");
 
   /* build proxy sized */
@@ -203,7 +203,7 @@ static void rna_def_movieclip_proxy(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "quality");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Quality", "JPEG quality of proxy images");
-  RNA_def_property_ui_range(prop, 1, 100, 1, -1);
+  RNA_def_property_ui_range(*prop, 1, 100, 1, -1);
 
   /* directory */
   prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
@@ -230,7 +230,7 @@ static void rna_def_movieclipUser(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MovieClipUser", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Movie Clip User",
       "Parameters defining how a MovieClip data-block is used by another data-block");
   RNA_def_struct_path_func(srna, "rna_MovieClipUser_path");
@@ -239,14 +239,14 @@ static void rna_def_movieclipUser(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "frame_current", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "framenr");
-  RNA_def_property_range(prop, MINAFRAME, MAXFRAME);
+  RNA_def_property_range(*prop, MINAFRAME, MAXFRAME);
   RNA_def_property_ui_text(
       prop, "Current Frame", "Current frame number in movie or image sequence");
 
   /* render size */
   prop = RNA_def_property(srna, "proxy_render_size", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "render_size");
-  RNA_def_property_enum_items(prop, clip_render_size_items);
+  RNA_def_property_enum_items(*prop, clip_render_size_items);
   RNA_def_property_ui_text(prop,
                            "Proxy Render Size",
                            "Display preview using full resolution or different proxy resolutions");
@@ -268,7 +268,7 @@ static void rna_def_movieClipScopes(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "MovieClipScopes", nullptr);
-  RNA_def_struct_ui_text(srna, "MovieClipScopes", "Scopes for statistical view of a movie clip");
+  RNA_def_struct_ui_text(*srna, "MovieClipScopes", "Scopes for statistical view of a movie clip");
 }
 
 static void rna_def_movieclip(BlenderRNA *brna)
@@ -286,8 +286,8 @@ static void rna_def_movieclip(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MovieClip", "ID");
   RNA_def_struct_ui_text(
-      srna, "MovieClip", "MovieClip data-block referencing an external movie file");
-  RNA_def_struct_ui_icon(srna, ICON_SEQUENCE);
+      *srna, "MovieClip", "MovieClip data-block referencing an external movie file");
+  RNA_def_struct_ui_icon(*srna, ICON_SEQUENCE);
 
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
   RNA_def_property_string_sdna(prop, nullptr, "filepath");
@@ -324,8 +324,8 @@ static void rna_def_movieclip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "display_aspect", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_float_sdna(prop, nullptr, "aspx");
   RNA_def_property_array(prop, 2);
-  RNA_def_property_range(prop, 0.1f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.1f, 5000.0f, 1, 2);
+  RNA_def_property_range(*prop, 0.1f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.1f, 5000.0f, 1, 2);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "Display Aspect", "Display Aspect for this clip, does not affect rendering");
@@ -333,7 +333,7 @@ static void rna_def_movieclip(BlenderRNA *brna)
 
   /* source */
   prop = RNA_def_property(srna, "source", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, clip_source_items);
+  RNA_def_property_enum_items(*prop, clip_source_items);
   RNA_def_property_ui_text(prop, "Source", "Where the clip comes from");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
@@ -396,13 +396,13 @@ static void rna_def_movieclip(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Color Space Settings", "Input color space settings");
 
   /* metadata */
-  func = RNA_def_function(srna, "metadata", "rna_MovieClip_metadata_get");
-  RNA_def_function_ui_description(func, "Retrieve metadata of the movie file");
+  func = RNA_def_function(*srna, "metadata", "rna_MovieClip_metadata_get");
+  RNA_def_function_ui_description(*func, "Retrieve metadata of the movie file");
   /* return type */
   parm = RNA_def_pointer(
       func, "metadata", "IDPropertyWrapPtr", "", "Dict-like object containing the metadata");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   rna_def_animdata_common(srna);
 }

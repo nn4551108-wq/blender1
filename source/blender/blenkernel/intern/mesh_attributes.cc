@@ -648,20 +648,20 @@ static GVArray adapt_mesh_attribute_domain(const Mesh &mesh,
 
 static void tag_positions_changed(void *owner)
 {
-  Mesh *mesh = static_cast<Mesh *>(owner);
-  mesh->tag_positions_changed();
+  Mesh &mesh = *static_cast<Mesh *>(owner);
+  mesh.tag_positions_changed();
 }
 
 static void tag_sharpness_changed(void *owner)
 {
-  Mesh *mesh = static_cast<Mesh *>(owner);
-  mesh->tag_sharpness_changed();
+  Mesh &mesh = *static_cast<Mesh *>(owner);
+  mesh.tag_sharpness_changed();
 }
 
 static void tag_material_index_changed(void *owner)
 {
-  Mesh *mesh = static_cast<Mesh *>(owner);
-  mesh->tag_material_index_changed();
+  Mesh &mesh = *static_cast<Mesh *>(owner);
+  mesh.tag_material_index_changed();
 }
 
 static void tag_visibility_changed(void *owner)

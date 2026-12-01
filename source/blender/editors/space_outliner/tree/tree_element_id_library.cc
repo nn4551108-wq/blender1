@@ -26,7 +26,7 @@ TreeElementIDLibrary::TreeElementIDLibrary(TreeElement &legacy_te, Library &libr
 
 StringRefNull TreeElementIDLibrary::get_warning() const
 {
-  Library &library = reinterpret_cast<Library &>(id_);
+  const Library &library = reinterpret_cast<Library &>(id_);
 
   if (library.runtime->tag & LIBRARY_TAG_RESYNC_REQUIRED) {
     return RPT_(

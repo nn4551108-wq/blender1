@@ -929,7 +929,7 @@ static void lex_angle(const std::string_view str,
                       const uint32_t *offsets,
                       const uint32_t *offsets_end,
                       uint32_t &cursor,
-                      TokenType &out_type)
+                      const TokenType &out_type)
 {
   /* If this is the very first token, it cannot be preceded by anything. */
   if (static_cast<const TokenType *>(&out_type) == types) {

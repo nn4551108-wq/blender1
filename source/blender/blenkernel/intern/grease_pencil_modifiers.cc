@@ -104,94 +104,95 @@ static size_t gpencil_modifier_struct_size(const GpencilModifierType type)
  * Free internal modifier data variables, this function should
  * not free the md variable itself.
  */
-static void gpencil_modifier_free_data(GpencilModifierData *md)
+static void gpencil_modifier_free_data(GpencilModifierData &md)
 {
-  switch (md->type) {
+  switch (md.type) {
     case eGpencilModifierType_Noise: {
-      NoiseGpencilModifierData *gpmd = reinterpret_cast<NoiseGpencilModifierData *>(md);
+      NoiseGpencilModifierData &gpmd = reinterpret_cast<NoiseGpencilModifierData &>(md);
 
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_free(gpmd->curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_free(gpmd.curve_intensity);
       }
       break;
     }
     case eGpencilModifierType_Thick: {
-      ThickGpencilModifierData *gpmd = reinterpret_cast<ThickGpencilModifierData *>(md);
+      ThickGpencilModifierData &gpmd = reinterpret_cast<ThickGpencilModifierData &>(md);
 
-      if (gpmd->curve_thickness) {
-        BKE_curvemapping_free(gpmd->curve_thickness);
+      if (gpmd.curve_thickness) {
+        BKE_curvemapping_free(gpmd.curve_thickness);
       }
       break;
     }
     case eGpencilModifierType_Tint: {
-      TintGpencilModifierData *mmd = reinterpret_cast<TintGpencilModifierData *>(md);
+      TintGpencilModifierData &mmd = reinterpret_cast<TintGpencilModifierData &>(md);
 
-      MEM_SAFE_DELETE(mmd->colorband);
-      if (mmd->curve_intensity) {
-        BKE_curvemapping_free(mmd->curve_intensity);
+      MEM_SAFE_DELETE(mmd.colorband);
+      if (mmd.curve_intensity) {
+        BKE_curvemapping_free(mmd.curve_intensity);
       }
       break;
     }
     case eGpencilModifierType_Opacity: {
-      OpacityGpencilModifierData *gpmd = reinterpret_cast<OpacityGpencilModifierData *>(md);
+      OpacityGpencilModifierData &gpmd = reinterpret_cast<OpacityGpencilModifierData &>(md);
 
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_free(gpmd->curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_free(gpmd.curve_intensity);
       }
       break;
     }
     case eGpencilModifierType_Color: {
-      ColorGpencilModifierData *gpmd = reinterpret_cast<ColorGpencilModifierData *>(md);
+      ColorGpencilModifierData &gpmd = reinterpret_cast<ColorGpencilModifierData &>(md);
 
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_free(gpmd->curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_free(gpmd.curve_intensity);
       }
       break;
     }
     case eGpencilModifierType_Lattice: {
-      LatticeGpencilModifierData *mmd = reinterpret_cast<LatticeGpencilModifierData *>(md);
-      LatticeDeformData *ldata = static_cast<LatticeDeformData *>(mmd->cache_data);
+      LatticeGpencilModifierData &mmd = reinterpret_cast<LatticeGpencilModifierData &>(md);
+      const LatticeDeformData *ldata = static_cast<LatticeDeformData *>(mmd.cache_data);
 
       /* free deform data */
       if (ldata) {
-        BKE_lattice_deform_data_destroy(ldata);
+        BKE_lattice_deform_data_destroy(*ldata);
       }
       break;
     }
     case eGpencilModifierType_Smooth: {
-      SmoothGpencilModifierData *gpmd = reinterpret_cast<SmoothGpencilModifierData *>(md);
+      SmoothGpencilModifierData &gpmd = reinterpret_cast<SmoothGpencilModifierData &>(md);
 
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_free(gpmd->curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_free(gpmd.curve_intensity);
       }
       break;
     }
     case eGpencilModifierType_Hook: {
-      HookGpencilModifierData *mmd = reinterpret_cast<HookGpencilModifierData *>(md);
+      HookGpencilModifierData &mmd = reinterpret_cast<HookGpencilModifierData &>(md);
 
-      if (mmd->curfalloff) {
-        BKE_curvemapping_free(mmd->curfalloff);
+      if (mmd.curfalloff) {
+        BKE_curvemapping_free(mmd.curfalloff);
       }
       break;
     }
     case eGpencilModifierType_Time: {
-      TimeGpencilModifierData *gpmd = reinterpret_cast<TimeGpencilModifierData *>(md);
+      TimeGpencilModifierData &gpmd = reinterpret_cast<TimeGpencilModifierData &>(md);
 
-      MEM_SAFE_DELETE(gpmd->segments);
+      MEM_SAFE_DELETE(gpmd.segments);
       break;
     }
     case eGpencilModifierType_Dash: {
-      DashGpencilModifierData *dmd = reinterpret_cast<DashGpencilModifierData *>(md);
+      DashGpencilModifierData &dmd = reinterpret_cast<DashGpencilModifierData &>(md);
 
-      MEM_SAFE_DELETE(dmd->segments);
+      MEM_SAFE_DELETE(dmd.segments);
       break;
     }
     case eGpencilModifierType_Shrinkwrap: {
-      ShrinkwrapGpencilModifierData *mmd = reinterpret_cast<ShrinkwrapGpencilModifierData *>(md);
+      const ShrinkwrapGpencilModifierData &mmd = reinterpret_cast<ShrinkwrapGpencilModifierData &>(
+          md);
 
-      if (mmd->cache_data) {
-        BKE_shrinkwrap_free_tree(mmd->cache_data);
-        MEM_delete(mmd->cache_data);
+      if (mmd.cache_data) {
+        BKE_shrinkwrap_free_tree(mmd.cache_data);
+        MEM_delete(mmd.cache_data);
       }
       break;
     }
@@ -225,184 +226,184 @@ static void gpencil_modifier_free_data(GpencilModifierData *md)
  * stores. This is used for linking on file load and for
  * unlinking data-blocks or forwarding data-block references.
  */
-static void gpencil_modifier_foreach_ID_link(GpencilModifierData *md,
+static void gpencil_modifier_foreach_ID_link(GpencilModifierData &md,
                                              Object *ob,
                                              GreasePencilIDWalkFunc walk,
                                              void *user_data)
 {
-  switch (md->type) {
+  switch (md.type) {
     case eGpencilModifierType_None: {
       break;
     }
     case eGpencilModifierType_Noise: {
-      NoiseGpencilModifierData *mmd = reinterpret_cast<NoiseGpencilModifierData *>(md);
+      NoiseGpencilModifierData &mmd = reinterpret_cast<NoiseGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Subdiv: {
-      SubdivGpencilModifierData *mmd = reinterpret_cast<SubdivGpencilModifierData *>(md);
+      SubdivGpencilModifierData &mmd = reinterpret_cast<SubdivGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Thick: {
-      ThickGpencilModifierData *mmd = reinterpret_cast<ThickGpencilModifierData *>(md);
+      ThickGpencilModifierData &mmd = reinterpret_cast<ThickGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Tint: {
-      TintGpencilModifierData *mmd = reinterpret_cast<TintGpencilModifierData *>(md);
+      TintGpencilModifierData &mmd = reinterpret_cast<TintGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Array: {
-      ArrayGpencilModifierData *mmd = reinterpret_cast<ArrayGpencilModifierData *>(md);
+      ArrayGpencilModifierData &mmd = reinterpret_cast<ArrayGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Build: {
-      BuildGpencilModifierData *mmd = reinterpret_cast<BuildGpencilModifierData *>(md);
+      BuildGpencilModifierData &mmd = reinterpret_cast<BuildGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Opacity: {
-      OpacityGpencilModifierData *mmd = reinterpret_cast<OpacityGpencilModifierData *>(md);
+      OpacityGpencilModifierData &mmd = reinterpret_cast<OpacityGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Color: {
-      ColorGpencilModifierData *mmd = reinterpret_cast<ColorGpencilModifierData *>(md);
+      ColorGpencilModifierData &mmd = reinterpret_cast<ColorGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Lattice: {
-      LatticeGpencilModifierData *mmd = reinterpret_cast<LatticeGpencilModifierData *>(md);
+      LatticeGpencilModifierData &mmd = reinterpret_cast<LatticeGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Simplify: {
-      SimplifyGpencilModifierData *mmd = reinterpret_cast<SimplifyGpencilModifierData *>(md);
+      SimplifyGpencilModifierData &mmd = reinterpret_cast<SimplifyGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Smooth: {
-      SmoothGpencilModifierData *mmd = reinterpret_cast<SmoothGpencilModifierData *>(md);
+      SmoothGpencilModifierData &mmd = reinterpret_cast<SmoothGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Hook: {
-      HookGpencilModifierData *mmd = reinterpret_cast<HookGpencilModifierData *>(md);
+      HookGpencilModifierData &mmd = reinterpret_cast<HookGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Offset: {
-      OffsetGpencilModifierData *mmd = reinterpret_cast<OffsetGpencilModifierData *>(md);
+      OffsetGpencilModifierData &mmd = reinterpret_cast<OffsetGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Mirror: {
-      MirrorGpencilModifierData *mmd = reinterpret_cast<MirrorGpencilModifierData *>(md);
+      MirrorGpencilModifierData &mmd = reinterpret_cast<MirrorGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Armature: {
-      ArmatureGpencilModifierData *mmd = reinterpret_cast<ArmatureGpencilModifierData *>(md);
+      ArmatureGpencilModifierData &mmd = reinterpret_cast<ArmatureGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Time: {
-      TimeGpencilModifierData *mmd = reinterpret_cast<TimeGpencilModifierData *>(md);
+      TimeGpencilModifierData &mmd = reinterpret_cast<TimeGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Multiply: {
-      MultiplyGpencilModifierData *mmd = reinterpret_cast<MultiplyGpencilModifierData *>(md);
+      MultiplyGpencilModifierData &mmd = reinterpret_cast<MultiplyGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Texture: {
-      TextureGpencilModifierData *mmd = reinterpret_cast<TextureGpencilModifierData *>(md);
+      TextureGpencilModifierData &mmd = reinterpret_cast<TextureGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Lineart: {
-      LineartGpencilModifierData *lmd = reinterpret_cast<LineartGpencilModifierData *>(md);
+      LineartGpencilModifierData &lmd = reinterpret_cast<LineartGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&lmd->target_material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_collection), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&lmd.target_material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_collection), IDWALK_CB_NOP);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_object), IDWALK_CB_NOP);
-      walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_camera), IDWALK_CB_NOP);
-      walk(user_data, ob, reinterpret_cast<ID **>(&lmd->light_contour_object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_camera), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&lmd.light_contour_object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Length: {
-      LengthGpencilModifierData *mmd = reinterpret_cast<LengthGpencilModifierData *>(md);
+      LengthGpencilModifierData &mmd = reinterpret_cast<LengthGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_WeightProximity: {
-      WeightProxGpencilModifierData *mmd = reinterpret_cast<WeightProxGpencilModifierData *>(md);
+      WeightProxGpencilModifierData &mmd = reinterpret_cast<WeightProxGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case eGpencilModifierType_Dash: {
-      DashGpencilModifierData *mmd = reinterpret_cast<DashGpencilModifierData *>(md);
+      DashGpencilModifierData &mmd = reinterpret_cast<DashGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_WeightAngle: {
-      WeightAngleGpencilModifierData *mmd = reinterpret_cast<WeightAngleGpencilModifierData *>(md);
+      WeightAngleGpencilModifierData &mmd = reinterpret_cast<WeightAngleGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Shrinkwrap: {
-      ShrinkwrapGpencilModifierData *mmd = reinterpret_cast<ShrinkwrapGpencilModifierData *>(md);
+      ShrinkwrapGpencilModifierData &mmd = reinterpret_cast<ShrinkwrapGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->target), IDWALK_CB_NOP);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->aux_target), IDWALK_CB_NOP);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.target), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.aux_target), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Envelope: {
-      EnvelopeGpencilModifierData *mmd = reinterpret_cast<EnvelopeGpencilModifierData *>(md);
+      EnvelopeGpencilModifierData &mmd = reinterpret_cast<EnvelopeGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
       break;
     }
     case eGpencilModifierType_Outline: {
-      OutlineGpencilModifierData *mmd = reinterpret_cast<OutlineGpencilModifierData *>(md);
+      OutlineGpencilModifierData &mmd = reinterpret_cast<OutlineGpencilModifierData &>(md);
 
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->outline_material), IDWALK_CB_USER);
-      walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.outline_material), IDWALK_CB_USER);
+      walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
       break;
     }
     case NUM_GREASEPENCIL_MODIFIER_TYPES:
@@ -425,46 +426,46 @@ static void modifier_free_data_id_us_cb(void * /*user_data*/,
   }
 }
 
-void BKE_grease_pencil_modifier_free_ex(GpencilModifierData *md, const int flag)
+void BKE_grease_pencil_modifier_free_ex(GpencilModifierData &md, const int flag)
 {
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
     gpencil_modifier_foreach_ID_link(md, nullptr, modifier_free_data_id_us_cb, nullptr);
   }
 
   gpencil_modifier_free_data(md);
-  if (md->error) {
-    MEM_delete(md->error);
+  if (md.error) {
+    MEM_delete(md.error);
   }
 
-  MEM_delete(md);
+  MEM_delete(&md);
 }
 
-void BKE_grease_pencil_modifier_free(GpencilModifierData *md)
+void BKE_grease_pencil_modifier_free(GpencilModifierData &md)
 {
   BKE_grease_pencil_modifier_free_ex(md, 0);
 }
 
-void BKE_grease_pencil_modifiers_foreach_ID_link(Object *ob,
+void BKE_grease_pencil_modifiers_foreach_ID_link(Object &ob,
                                                  GreasePencilIDWalkFunc walk,
                                                  void *user_data)
 {
-  GpencilModifierData *md = ob->greasepencil_modifiers.first();
+  GpencilModifierData *md = ob.greasepencil_modifiers.first();
 
   for (; md; md = md->next) {
-    gpencil_modifier_foreach_ID_link(md, ob, walk, user_data);
+    gpencil_modifier_foreach_ID_link(*md, &ob, walk, user_data);
   }
 }
 
-void BKE_grease_pencil_modifier_blend_read_data(BlendDataReader *reader,
-                                                ListBaseT<GpencilModifierData> *lb,
-                                                Object *ob)
+void BKE_grease_pencil_modifier_blend_read_data(BlendDataReader &reader,
+                                                ListBaseT<GpencilModifierData> &lb,
+                                                const Object *ob)
 {
   BLO_read_struct_list_with_type_size<GpencilModifierData>(
-      reader, lb, [](const GpencilModifierData &md) {
+      &reader, lb, [](const GpencilModifierData &md) {
         return gpencil_modifier_struct_size(md.type);
       });
 
-  for (GpencilModifierData &md : *lb) {
+  for (GpencilModifierData &md : lb) {
     md.error = nullptr;
 
     /* if modifiers disappear, or for upward compatibility */
@@ -478,87 +479,87 @@ void BKE_grease_pencil_modifier_blend_read_data(BlendDataReader *reader,
     }
 
     if (md.type == eGpencilModifierType_Lattice) {
-      LatticeGpencilModifierData *gpmd = reinterpret_cast<LatticeGpencilModifierData *>(&md);
-      gpmd->cache_data = nullptr;
+      LatticeGpencilModifierData &gpmd = reinterpret_cast<LatticeGpencilModifierData &>(md);
+      gpmd.cache_data = nullptr;
     }
     else if (md.type == eGpencilModifierType_Hook) {
-      HookGpencilModifierData *hmd = reinterpret_cast<HookGpencilModifierData *>(&md);
+      HookGpencilModifierData &hmd = reinterpret_cast<HookGpencilModifierData &>(md);
 
-      BLO_read_struct(reader, CurveMapping, &hmd->curfalloff);
-      if (hmd->curfalloff) {
-        BKE_curvemapping_blend_read(reader, hmd->curfalloff);
-        BKE_curvemapping_init(hmd->curfalloff);
+      BLO_read_struct(reader, CurveMapping, &hmd.curfalloff);
+      if (hmd.curfalloff) {
+        BKE_curvemapping_blend_read(&reader, *hmd.curfalloff);
+        BKE_curvemapping_init(hmd.curfalloff);
       }
     }
     else if (md.type == eGpencilModifierType_Noise) {
-      NoiseGpencilModifierData *gpmd = reinterpret_cast<NoiseGpencilModifierData *>(&md);
+      NoiseGpencilModifierData &gpmd = reinterpret_cast<NoiseGpencilModifierData &>(md);
 
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_intensity);
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_intensity);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_intensity);
         /* Initialize the curve. Maybe this could be moved to modifier logic. */
-        BKE_curvemapping_init(gpmd->curve_intensity);
+        BKE_curvemapping_init(gpmd.curve_intensity);
       }
     }
     else if (md.type == eGpencilModifierType_Thick) {
-      ThickGpencilModifierData *gpmd = reinterpret_cast<ThickGpencilModifierData *>(&md);
+      ThickGpencilModifierData &gpmd = reinterpret_cast<ThickGpencilModifierData &>(md);
 
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_thickness);
-      if (gpmd->curve_thickness) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_thickness);
-        BKE_curvemapping_init(gpmd->curve_thickness);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_thickness);
+      if (gpmd.curve_thickness) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_thickness);
+        BKE_curvemapping_init(gpmd.curve_thickness);
       }
     }
     else if (md.type == eGpencilModifierType_Tint) {
-      TintGpencilModifierData *gpmd = reinterpret_cast<TintGpencilModifierData *>(&md);
-      BLO_read_struct(reader, ColorBand, &gpmd->colorband);
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_intensity);
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_intensity);
-        BKE_curvemapping_init(gpmd->curve_intensity);
+      TintGpencilModifierData &gpmd = reinterpret_cast<TintGpencilModifierData &>(md);
+      BLO_read_struct(reader, ColorBand, &gpmd.colorband);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_intensity);
+        BKE_curvemapping_init(gpmd.curve_intensity);
       }
     }
     else if (md.type == eGpencilModifierType_Smooth) {
-      SmoothGpencilModifierData *gpmd = reinterpret_cast<SmoothGpencilModifierData *>(&md);
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_intensity);
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_intensity);
-        BKE_curvemapping_init(gpmd->curve_intensity);
+      SmoothGpencilModifierData &gpmd = reinterpret_cast<SmoothGpencilModifierData &>(md);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_intensity);
+        BKE_curvemapping_init(gpmd.curve_intensity);
       }
     }
     else if (md.type == eGpencilModifierType_Color) {
-      ColorGpencilModifierData *gpmd = reinterpret_cast<ColorGpencilModifierData *>(&md);
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_intensity);
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_intensity);
-        BKE_curvemapping_init(gpmd->curve_intensity);
+      ColorGpencilModifierData &gpmd = reinterpret_cast<ColorGpencilModifierData &>(md);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_intensity);
+        BKE_curvemapping_init(gpmd.curve_intensity);
       }
     }
     else if (md.type == eGpencilModifierType_Opacity) {
-      OpacityGpencilModifierData *gpmd = reinterpret_cast<OpacityGpencilModifierData *>(&md);
-      BLO_read_struct(reader, CurveMapping, &gpmd->curve_intensity);
-      if (gpmd->curve_intensity) {
-        BKE_curvemapping_blend_read(reader, gpmd->curve_intensity);
-        BKE_curvemapping_init(gpmd->curve_intensity);
+      OpacityGpencilModifierData &gpmd = reinterpret_cast<OpacityGpencilModifierData &>(md);
+      BLO_read_struct(reader, CurveMapping, &gpmd.curve_intensity);
+      if (gpmd.curve_intensity) {
+        BKE_curvemapping_blend_read(&reader, *gpmd.curve_intensity);
+        BKE_curvemapping_init(gpmd.curve_intensity);
       }
     }
     else if (md.type == eGpencilModifierType_Dash) {
-      DashGpencilModifierData *gpmd = reinterpret_cast<DashGpencilModifierData *>(&md);
-      BLO_read_array_and_validate_size(reader, &gpmd->segments, &gpmd->segments_len);
-      for (int i = 0; i < gpmd->segments_len; i++) {
-        gpmd->segments[i].dmd = gpmd;
+      DashGpencilModifierData &gpmd = reinterpret_cast<DashGpencilModifierData &>(md);
+      BLO_read_array_and_validate_size(&reader, &gpmd.segments, &gpmd.segments_len);
+      for (int i = 0; i < gpmd.segments_len; i++) {
+        gpmd.segments[i].dmd = &gpmd;
       }
     }
     else if (md.type == eGpencilModifierType_Time) {
-      TimeGpencilModifierData *gpmd = reinterpret_cast<TimeGpencilModifierData *>(&md);
-      BLO_read_array_and_validate_size(reader, &gpmd->segments, &gpmd->segments_len);
-      for (int i = 0; i < gpmd->segments_len; i++) {
-        gpmd->segments[i].gpmd = gpmd;
+      TimeGpencilModifierData &gpmd = reinterpret_cast<TimeGpencilModifierData &>(md);
+      BLO_read_array_and_validate_size(&reader, &gpmd.segments, &gpmd.segments_len);
+      for (int i = 0; i < gpmd.segments_len; i++) {
+        gpmd.segments[i].gpmd = &gpmd;
       }
     }
     if (md.type == eGpencilModifierType_Shrinkwrap) {
-      ShrinkwrapGpencilModifierData *gpmd = reinterpret_cast<ShrinkwrapGpencilModifierData *>(&md);
-      gpmd->cache_data = nullptr;
+      ShrinkwrapGpencilModifierData &gpmd = reinterpret_cast<ShrinkwrapGpencilModifierData &>(md);
+      gpmd.cache_data = nullptr;
     }
   }
 }

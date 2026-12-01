@@ -333,7 +333,7 @@ static void blf_glyph_metrics_scale(FT_Glyph_Metrics &m, const FT_Long num, cons
   m.vertAdvance = FT_MulDiv(m.vertAdvance, num, den);
 }
 
-static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF *font, uint charcode, bool use_fallback)
+static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF &font, uint charcode, bool use_fallback)
 {
   if (charcode < 32) {
     if (ELEM(charcode, 0x10, 0x13)) {
@@ -346,7 +346,7 @@ static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF *font, uint charcode, b
   }
 
   /* Glyph might not come from the initial font. */
-  FontBLF *font_with_glyph = font;
+  FontBLF *font_with_glyph = &font;
   FT_UInt glyph_index = use_fallback ? blf_glyph_index_from_charcode(&font_with_glyph, charcode) :
                                        blf_get_char_index(font_with_glyph, charcode);
 
@@ -354,17 +354,17 @@ static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF *font, uint charcode, b
     return nullptr;
   }
 
-  if (!blf_ensure_face(font_with_glyph)) {
+  if (!blf_ensure_face(*font_with_glyph)) {
     return nullptr;
   }
 
-  FT_GlyphSlot glyph = blf_glyph_render_outline(font, font_with_glyph, glyph_index, charcode, 0);
+  FT_GlyphSlot glyph = blf_glyph_render_outline(font, *font_with_glyph, glyph_index, charcode, 0);
 
-  if (font != font_with_glyph) {
+  if (&font != font_with_glyph) {
     if (!blf_ensure_face(font)) {
       return nullptr;
     }
-    const FT_Long num = FT_Long(font->face->units_per_EM);
+    const FT_Long num = FT_Long(font.face->units_per_EM);
     const FT_Long den = FT_Long(font_with_glyph->face->units_per_EM);
     const double ratio = double(num) / double(den);
     const FT_Matrix transform = {to_16dot16(ratio), 0, 0, to_16dot16(ratio)};
@@ -376,31 +376,31 @@ static FT_GlyphSlot blf_glyphslot_ensure_outline(FontBLF *font, uint charcode, b
   return glyph;
 }
 
-bool blf_character_to_curves(FontBLF *font,
+bool blf_character_to_curves(FontBLF &font,
                              uint unicode,
                              ListBaseT<Nurb> *nurbsbase,
                              const float scale,
                              bool use_fallback,
-                             float *r_advance,
-                             rctf *r_bounds)
+                             float &r_advance,
+                             rctf &r_bounds)
 {
   std::scoped_lock lock(ft_lib_mutex);
 
   FT_GlyphSlot glyph = blf_glyphslot_ensure_outline(font, unicode, use_fallback);
   if (!glyph) {
-    *r_advance = 0.0f;
-    *r_bounds = {0.0f, 0.0f, 0.0f, 0.0f};
+    r_advance = 0.0f;
+    r_bounds = {0.0f, 0.0f, 0.0f, 0.0f};
     return false;
   }
 
   blf_glyph_to_curves(glyph->outline, nurbsbase, scale);
-  *r_advance = float(glyph->advance.x) * scale;
+  r_advance = float(glyph->advance.x) * scale;
 
   const FT_Glyph_Metrics &m = glyph->metrics;
-  r_bounds->xmin = float(m.horiBearingX) * scale;
-  r_bounds->xmax = float(m.horiBearingX + m.width) * scale;
-  r_bounds->ymin = float(m.horiBearingY - m.height) * scale;
-  r_bounds->ymax = float(m.horiBearingY) * scale;
+  r_bounds.xmin = float(m.horiBearingX) * scale;
+  r_bounds.xmax = float(m.horiBearingX + m.width) * scale;
+  r_bounds.ymin = float(m.horiBearingY - m.height) * scale;
+  r_bounds.ymax = float(m.horiBearingY) * scale;
   return true;
 }
 

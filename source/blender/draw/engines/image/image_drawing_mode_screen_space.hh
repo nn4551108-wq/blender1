@@ -67,7 +67,7 @@ class OneTexture : public BaseTextureMethod {
     texture_info.tile_id = int2(0);
     texture_info.need_full_update = false;
     rctf new_clipping_uv_bounds;
-    BLI_rctf_init(&new_clipping_uv_bounds,
+    BLI_rctf_init(new_clipping_uv_bounds,
                   region_uv_min.x,
                   region_uv_max.x,
                   region_uv_min.y,
@@ -79,7 +79,7 @@ class OneTexture : public BaseTextureMethod {
     }
 
     rcti new_clipping_bounds;
-    BLI_rcti_init(&new_clipping_bounds, 0, region->winx, 0, region->winy);
+    BLI_rcti_init(new_clipping_bounds, 0, region->winx, 0, region->winy);
     if (memcmp(&new_clipping_bounds, &texture_info.clipping_bounds, sizeof(rcti))) {
       texture_info.clipping_bounds = new_clipping_bounds;
       texture_info.need_full_update = true;
@@ -90,7 +90,7 @@ class OneTexture : public BaseTextureMethod {
   {
     TextureInfo &texture_info = instance_data->texture_infos[0];
     int2 texture_size = int2(BLI_rcti_size_x(&texture_info.clipping_bounds),
-                             BLI_rcti_size_y(&texture_info.clipping_bounds));
+                             BLI_rcti_size_y(texture_info.clipping_bounds));
     texture_info.ensure_gpu_texture(texture_size);
   }
 };
@@ -151,7 +151,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
     /* Calculate the region bounds from the uv bounds. */
     rctf region_uv_bounds;
     BLI_rctf_init(
-        &region_uv_bounds, region_uv_min.x, region_uv_max.x, region_uv_min.y, region_uv_max.y);
+        region_uv_bounds, region_uv_min.x, region_uv_max.x, region_uv_min.y, region_uv_max.y);
     update_region_bounds_from_uv_bounds(region_uv_bounds, int2(region->winx, region->winy));
   }
 
@@ -174,7 +174,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
   }
 
  private:
-  Vector<TextureInfoBounds> create_uv_bounds(float2 region_uv_span, float2 region_uv_min)
+  Vector<TextureInfoBounds> create_uv_bounds(float2 region_uv_span, float2 region_uv_min) const
   {
     float2 uv_coords[VerticesPerDimension][VerticesPerDimension];
     float2 region_tile_uv_span = region_uv_span / float2(float(Divisions));
@@ -192,7 +192,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
       for (int y = 0; y < TexturesPerDimension; y++) {
         TextureInfoBounds texture_info_bounds;
         texture_info_bounds.tile_id = int2(x, y);
-        BLI_rctf_init(&texture_info_bounds.uv_bounds,
+        BLI_rctf_init(*&texture_info_bounds.uv_bounds,
                       uv_coords[x][y].x,
                       uv_coords[x + 1][y + 1].x,
                       uv_coords[x][y].y,
@@ -210,7 +210,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
       bool assigned = false;
       for (TextureInfoBounds &info_bound : info_bounds) {
         if (info_bound.info == nullptr &&
-            BLI_rctf_compare(&info_bound.uv_bounds, &info.clipping_uv_bounds, 0.001))
+            BLI_rctf_compare(*&info_bound.uv_bounds, info.clipping_uv_bounds, 0.001))
         {
           info_bound.info = &info;
           info.tile_id = info_bound.tile_id;
@@ -225,7 +225,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
   }
 
   void assign_unused_texture_infos(Vector<TextureInfoBounds> &info_bounds,
-                                   Vector<TextureInfo *> &unassigned_textures)
+                                   Vector<TextureInfo *> &unassigned_textures) const
   {
     for (TextureInfoBounds &info_bound : info_bounds) {
       if (info_bound.info == nullptr) {
@@ -240,9 +240,9 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
   void update_region_bounds_from_uv_bounds(const rctf &region_uv_bounds, const int2 region_size)
   {
     rctf region_bounds;
-    BLI_rctf_init(&region_bounds, 0.0, region_size.x, 0.0, region_size.y);
+    BLI_rctf_init(region_bounds, 0.0, region_size.x, 0.0, region_size.y);
     float4x4 uv_to_screen;
-    BLI_rctf_transform_calc_m4_pivot_min(&region_uv_bounds, &region_bounds, uv_to_screen.ptr());
+    BLI_rctf_transform_calc_m4_pivot_min(region_uv_bounds, region_bounds, uv_to_screen.ptr());
     int2 tile_origin(0);
     for (const TextureInfo &info : instance_data->texture_infos) {
       if (info.tile_id == int2(0)) {
@@ -257,7 +257,7 @@ template<size_t Divisions> class ScreenTileTextures : public BaseTextureMethod {
     for (TextureInfo &info : instance_data->texture_infos) {
       int2 bottom_left = tile_origin + texture_size * info.tile_id;
       int2 top_right = bottom_left + texture_size;
-      BLI_rcti_init(&info.clipping_bounds, bottom_left.x, top_right.x, bottom_left.y, top_right.y);
+      BLI_rcti_init(info.clipping_bounds, bottom_left.x, top_right.x, bottom_left.y, top_right.y);
     }
   }
 };
@@ -279,7 +279,7 @@ class ScreenSpaceDrawingMode : public AbstractDrawingMode {
    *
    * The depth is used to identify if the tile exist or transparent.
    */
-  void add_depth_shgroups(blender::Image *image, blender::ImageUser *image_user) const;
+  void add_depth_shgroups(blender::Image *image, const blender::ImageUser *image_user) const;
 
   /**
    * \brief Update GPUTextures for drawing the image.
@@ -287,16 +287,16 @@ class ScreenSpaceDrawingMode : public AbstractDrawingMode {
    * GPUTextures that are marked dirty are rebuild. GPUTextures that aren't marked dirty are
    * updated with changed region of the image.
    */
-  void update_textures(blender::Image *image, blender::ImageUser *image_user) const;
+  void update_textures(blender::Image &image, const blender::ImageUser *image_user) const;
 
   /**
    * Update the cached float buffer from \a src in the given changed \a region.
    */
-  void do_partial_update_float_buffer(ImBuf *float_buffer, ImBuf *src, const rcti &region) const;
+  void do_partial_update_float_buffer(ImBuf &float_buffer, ImBuf &src, const rcti &region) const;
   /**
    * Upload one changed \a region of a tile's \a src_buffer into the screen-space texture slots.
    */
-  void apply_partial_change(ImBuf *src_buffer,
+  void apply_partial_change(const ImBuf &src_buffer,
                             const ImageTileWrapper &image_tile,
                             const rcti &region) const;
   void do_full_update_for_dirty_textures(const blender::ImageUser *image_user) const;
@@ -312,7 +312,7 @@ class ScreenSpaceDrawingMode : public AbstractDrawingMode {
 
  public:
   void begin_sync() const override;
-  void image_sync(blender::Image *image, blender::ImageUser *iuser) const override;
+  void image_sync(blender::Image *image, const blender::ImageUser *iuser) const override;
   void draw_viewport() const override;
 };
 

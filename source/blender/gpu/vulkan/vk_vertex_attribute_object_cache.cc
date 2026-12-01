@@ -14,7 +14,7 @@
 namespace blender::gpu {
 
 const VKVertexAttributeObject &VKVertexAttributeObjectCache::get_or_create(
-    VKContext &context,
+    const VKContext &context,
     VKBatch &batch,
     VKShaderInterface::Key shader_key,
     VKVertexInputDescriptionPool &pool)

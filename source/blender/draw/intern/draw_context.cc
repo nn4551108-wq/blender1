@@ -141,9 +141,9 @@ DRWContext::DRWContext(Mode mode_,
 
   this->evil_C = C;
 
-  this->region = (region) ? region : ((C) ? CTX_wm_region(C) : nullptr);
-  this->space_data = (C) ? CTX_wm_space_data(C) : nullptr;
-  this->v3d = (v3d) ? v3d : ((C) ? CTX_wm_view3d(C) : nullptr);
+  this->region = (region) ? region : ((C) ? CTX_wm_region(*C) : nullptr);
+  this->space_data = (C) ? CTX_wm_space_data(*C) : nullptr;
+  this->v3d = (v3d) ? v3d : ((C) ? CTX_wm_view3d(*C) : nullptr);
   if (this->v3d != nullptr && this->region != nullptr) {
     this->rv3d = static_cast<RegionView3D *>(this->region->regiondata);
   }
@@ -165,7 +165,7 @@ DRWContext::DRWContext(Mode mode_,
   }
 
   if (C != nullptr) {
-    this->active_tool = WM_toolsystem_ref_from_context(C);
+    this->active_tool = WM_toolsystem_ref_from_context(*C);
   }
 
   /* View layer can be lazily synced. */
@@ -173,7 +173,7 @@ DRWContext::DRWContext(Mode mode_,
 
   /* fclem: Is this still needed ? */
   if (this->object_edit && rv3d) {
-    ED_view3d_init_mats_rv3d(this->object_edit, rv3d);
+    ED_view3d_init_mats_rv3d(*this->object_edit, *rv3d);
   }
 
   BLI_assert(g_context == nullptr);
@@ -182,21 +182,21 @@ DRWContext::DRWContext(Mode mode_,
 
 DRWContext::DRWContext(Mode mode_,
                        Depsgraph *depsgraph,
-                       GPUViewport *viewport,
+                       GPUViewport &viewport,
                        const bContext *C,
                        ARegion *region,
                        View3D *v3d)
     : DRWContext(mode_,
                  depsgraph,
-                 int2(GPU_texture_width(GPU_viewport_color_texture(viewport, 0)),
-                      GPU_texture_height(GPU_viewport_color_texture(viewport, 0))),
+                 int2(GPU_texture_width(*GPU_viewport_color_texture(viewport, 0)),
+                      GPU_texture_height(*GPU_viewport_color_texture(viewport, 0))),
                  C,
                  region,
                  v3d)
 {
-  this->viewport = viewport;
+  this->viewport = &viewport;
 
-  draw::color_management::viewport_color_management_set(*viewport, *this);
+  draw::color_management::viewport_color_management_set(viewport, *this);
 }
 
 DRWContext::~DRWContext()
@@ -224,13 +224,13 @@ static bool draw_show_annotation()
 {
   DRWContext &draw_ctx = drw_get();
   SpaceLink *space_data = draw_ctx.space_data;
-  View3D *v3d = draw_ctx.v3d;
+  const View3D *v3d = draw_ctx.v3d;
 
   if (space_data != nullptr) {
     switch (space_data->spacetype) {
       case SPACE_IMAGE: {
-        SpaceImage *sima = reinterpret_cast<SpaceImage *>(space_data);
-        return (sima->flag & SI_SHOW_GPENCIL) != 0;
+        const SpaceImage &sima = *reinterpret_cast<SpaceImage *>(space_data);
+        return (sima.flag & SI_SHOW_GPENCIL) != 0;
       }
       case SPACE_NODE:
         /* Don't draw the annotation for the node editor. Annotations are handled by space_image as
@@ -261,7 +261,7 @@ struct ExtractionGraph {
   {
     BLI_assert_msg(graph, "Trying to submit more than once");
 
-    BLI_task_graph_work_and_wait(graph);
+    BLI_task_graph_work_and_wait(*graph);
     BLI_task_graph_free(graph);
     graph = nullptr;
   }
@@ -273,19 +273,19 @@ struct ExtractionGraph {
 /** \name Settings
  * \{ */
 
-bool DRW_object_is_renderable(const Object *ob)
+bool DRW_object_is_renderable(const Object &ob)
 {
-  BLI_assert((ob->base_flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0);
+  BLI_assert((ob.base_flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0);
 
-  if (ob->type == OB_MESH) {
-    DRWContext &draw_ctx = drw_get();
+  if (ob.type == OB_MESH) {
+    const DRWContext &draw_ctx = drw_get();
     /* The evaluated object might be a mesh even though the original object has a different type.
      * Also make sure the original object is a mesh (see #140762). */
     if (draw_ctx.object_edit && draw_ctx.object_edit->type != OB_MESH) {
       /* Noop. */
     }
-    else if ((ob == draw_ctx.object_edit) || ob->mode == OB_MODE_EDIT) {
-      View3D *v3d = draw_ctx.v3d;
+    else if ((&ob == draw_ctx.object_edit) || ob.mode == OB_MODE_EDIT) {
+      const View3D *v3d = draw_ctx.v3d;
       if (v3d && ((v3d->flag2 & V3D_HIDE_OVERLAYS) == 0) && RETOPOLOGY_ENABLED(v3d)) {
         return false;
       }
@@ -295,11 +295,11 @@ bool DRW_object_is_renderable(const Object *ob)
   return true;
 }
 
-bool DRW_object_is_in_edit_mode(const Object *ob)
+bool DRW_object_is_in_edit_mode(const Object &ob)
 {
   if (BKE_object_is_in_editmode(ob)) {
-    if (ELEM(ob->type, OB_MESH, OB_CURVES)) {
-      if ((ob->mode & OB_MODE_EDIT) == 0) {
+    if (ELEM(ob.type, OB_MESH, OB_CURVES)) {
+      if ((ob.mode & OB_MODE_EDIT) == 0) {
         return false;
       }
     }
@@ -308,17 +308,17 @@ bool DRW_object_is_in_edit_mode(const Object *ob)
   return false;
 }
 
-int DRW_object_visibility_in_active_context(const Object *ob)
+int DRW_object_visibility_in_active_context(const Object &ob)
 {
   const eEvaluationMode mode = DRW_context_get()->is_scene_render() ? DAG_EVAL_RENDER :
                                                                       DAG_EVAL_VIEWPORT;
   return BKE_object_visibility(ob, mode);
 }
 
-bool DRW_object_use_hide_faces(const Object *ob)
+bool DRW_object_use_hide_faces(const Object &ob)
 {
-  if (ob->type == OB_MESH) {
-    switch (ob->mode) {
+  if (ob.type == OB_MESH) {
+    switch (ob.mode) {
       case OB_MODE_SCULPT:
       case OB_MODE_TEXTURE_PAINT:
       case OB_MODE_VERTEX_PAINT:
@@ -339,20 +339,20 @@ bool DRW_object_is_visible_psys_in_active_context(const Object *object, const Pa
    * reading, but is using some other functions which are more generic and
    * which are hard to make const-pointer. */
   if (!psys_check_enabled(
-          const_cast<Object *>(object), const_cast<ParticleSystem *>(psys), for_render))
+          const_cast<Object *>(object), *const_cast<ParticleSystem *>(psys), for_render))
   {
     return false;
   }
-  const DRWContext *draw_ctx = DRW_context_get();
-  const Scene *scene = draw_ctx->scene;
-  if (object == draw_ctx->object_edit) {
+  const DRWContext &draw_ctx = *DRW_context_get();
+  const Scene *scene = draw_ctx.scene;
+  if (object == draw_ctx.object_edit) {
     return false;
   }
   const ParticleSettings *part = psys->part;
-  const ParticleEditSettings *pset = &scene->toolsettings->particle;
+  const ParticleEditSettings &pset = scene->toolsettings->particle;
   if (object->mode == OB_MODE_PARTICLE_EDIT) {
-    if (psys_in_edit_mode(draw_ctx->depsgraph, psys)) {
-      if ((pset->flag & PE_DRAW_PART) == 0) {
+    if (psys_in_edit_mode(draw_ctx.depsgraph, psys)) {
+      if ((pset.flag & PE_DRAW_PART) == 0) {
         return false;
       }
       if ((part->childtype == 0) &&
@@ -369,12 +369,12 @@ const Mesh *DRW_object_get_editmesh_cage_for_drawing(const Object &object)
 {
   /* Same as DRW_object_get_data_for_drawing, but for the cage mesh. */
   BLI_assert(object.type == OB_MESH);
-  const Mesh *cage_mesh = BKE_object_get_editmesh_eval_cage(&object);
+  const Mesh *cage_mesh = BKE_object_get_editmesh_eval_cage(object);
   if (cage_mesh == nullptr) {
     return nullptr;
   }
 
-  if (BKE_subsurf_modifier_has_gpu_subdiv(cage_mesh)) {
+  if (BKE_subsurf_modifier_has_gpu_subdiv(*cage_mesh)) {
     return cage_mesh;
   }
   return BKE_mesh_wrapper_ensure_subdivision(cage_mesh);
@@ -386,14 +386,14 @@ const Mesh *DRW_object_get_editmesh_cage_for_drawing(const Object &object)
 /** \name Viewport (DRW_viewport)
  * \{ */
 
-DRWData *DRW_viewport_data_create()
+DRWData &DRW_viewport_data_create()
 {
-  DRWData *drw_data = MEM_new_zeroed<DRWData>("DRWData");
+  DRWData &drw_data = *MEM_new_zeroed<DRWData>("DRWData");
 
-  drw_data->default_view = new draw::View("DrawDefaultView");
+  drw_data.default_view = new draw::View("DrawDefaultView");
 
   for (int i = 0; i < 2; i++) {
-    drw_data->view_data[i] = new DRWViewData();
+    drw_data.view_data[i] = new DRWViewData();
   }
   return drw_data;
 }
@@ -410,36 +410,36 @@ void DRWData::modules_init()
 void DRWData::modules_begin_sync()
 {
   using namespace blender::draw;
-  DRW_curves_begin_sync(this);
-  DRW_smoke_begin_sync(this);
+  DRW_curves_begin_sync(*this);
+  DRW_smoke_begin_sync(*this);
   DRW_gsplat_begin_sync();
 }
 
 void DRWData::modules_exit()
 {
-  DRW_smoke_exit(this);
+  DRW_smoke_exit(*this);
 }
 
-void DRW_viewport_data_free(DRWData *drw_data)
+void DRW_viewport_data_free(DRWData &drw_data)
 {
   for (int i = 0; i < 2; i++) {
-    delete drw_data->view_data[i];
+    delete drw_data.view_data[i];
   }
-  DRW_volume_module_free(drw_data->volume_module);
-  DRW_pointcloud_module_free(drw_data->pointcloud_module);
-  DRW_gsplat_module_free(drw_data->gsplat_module);
-  DRW_curves_module_free(drw_data->curves_module);
-  delete drw_data->default_view;
-  MEM_delete(drw_data);
+  DRW_volume_module_free(drw_data.volume_module);
+  DRW_pointcloud_module_free(drw_data.pointcloud_module);
+  DRW_gsplat_module_free(drw_data.gsplat_module);
+  DRW_curves_module_free(drw_data.curves_module);
+  delete drw_data.default_view;
+  MEM_delete(&drw_data);
 }
 
-static DRWData *drw_viewport_data_ensure(GPUViewport *viewport)
+static DRWData *drw_viewport_data_ensure(GPUViewport &viewport)
 {
   DRWData **data_p = GPU_viewport_data_get(viewport);
   DRWData *data = *data_p;
 
   if (data == nullptr) {
-    *data_p = data = DRW_viewport_data_create();
+    *data_p = data = &DRW_viewport_data_create();
   }
   return data;
 }
@@ -458,19 +458,19 @@ void DRWContext::acquire_data()
     }
     else if (this->viewport) {
       /* Use viewport's persistent DRWData. */
-      this->data = drw_viewport_data_ensure(this->viewport);
+      this->data = drw_viewport_data_ensure(*this->viewport);
     }
     else {
       /* Create temporary DRWData. Freed in drw_manager_exit(). */
-      this->data = DRW_viewport_data_create();
+      this->data = &DRW_viewport_data_create();
     }
-    int view = (this->viewport) ? GPU_viewport_active_view_get(this->viewport) : 0;
+    int view = (this->viewport) ? GPU_viewport_active_view_get(*this->viewport) : 0;
     this->view_data_active = this->data->view_data[view];
 
     this->view_data_active->texture_list_size_validate(int2(this->size));
 
     if (this->viewport) {
-      DRW_view_data_default_lists_from_viewport(this->view_data_active, this->viewport);
+      DRW_view_data_default_lists_from_viewport(*this->view_data_active, *this->viewport);
     }
   }
   {
@@ -480,11 +480,11 @@ void DRWContext::acquire_data()
     }
     else if (this->region) {
       /* Assume that if rv3d is nullptr, we are drawing for a 2D area. */
-      View2D *v2d = &this->region->v2d;
+      const View2D &v2d = this->region->v2d;
       rctf region_space = {0.0f, 1.0f, 0.0f, 1.0f};
 
       float4x4 viewmat;
-      BLI_rctf_transform_calc_m4_pivot_min(&v2d->cur, &region_space, viewmat.ptr());
+      BLI_rctf_transform_calc_m4_pivot_min(v2d.cur, region_space, viewmat.ptr());
 
       float4x4 winmat = float4x4::identity();
       winmat[0][0] = winmat[1][1] = 2.0f;
@@ -512,10 +512,10 @@ void DRWContext::release_data()
   /* Reset drawing state to avoid to side-effects. */
   draw::command::StateSet::set();
 
-  DRW_view_data_reset(this->view_data_active);
+  DRW_view_data_reset(*this->view_data_active);
 
   if (this->data != nullptr && this->viewport == nullptr) {
-    DRW_viewport_data_free(this->data);
+    DRW_viewport_data_free(*this->data);
   }
   this->data = nullptr;
   this->viewport = nullptr;
@@ -535,7 +535,7 @@ bool DRW_viewport_pass_texture_exists(const char *pass_name)
 void DRW_viewport_request_redraw()
 {
   if (drw_get().viewport) {
-    GPU_viewport_tag_update(drw_get().viewport);
+    GPU_viewport_tag_update(*drw_get().viewport);
   }
 }
 
@@ -579,11 +579,11 @@ struct DupliCacheManager {
   Set<DupliKey> *dupli_set_ = nullptr;
 
  public:
-  void try_add(draw::ObjectRef &ob_ref);
-  void extract_all(ExtractionGraph &extraction);
+  void try_add(const draw::ObjectRef &ob_ref);
+  void extract_all(const ExtractionGraph &extraction);
 };
 
-void DupliCacheManager::try_add(draw::ObjectRef &ob_ref)
+void DupliCacheManager::try_add(const draw::ObjectRef &ob_ref)
 {
   if (ob_ref.is_dupli() == false) {
     return;
@@ -607,11 +607,11 @@ void DupliCacheManager::try_add(draw::ObjectRef &ob_ref)
      * object (e.g. Text evaluated as Mesh, Geometry node instance etc...).
      * In this case, key.ob is not going to have the same data type as ob_ref.object nor the same
      * data at all. */
-    draw::drw_batch_cache_validate(ob_ref.object);
+    draw::drw_batch_cache_validate(*ob_ref.object);
   }
 }
 
-void DupliCacheManager::extract_all(ExtractionGraph &extraction)
+void DupliCacheManager::extract_all(const ExtractionGraph &extraction)
 {
   /* Reset for next iter. */
   last_key_ = {};
@@ -640,12 +640,12 @@ void DupliCacheManager::extract_all(ExtractionGraph &extraction)
       /* Geometry instances shouldn't be rendered with edit mode overlays. */
       tmp_object.mode = OB_MODE_OBJECT;
       /* Do not modify the original bound-box. */
-      BKE_object_replace_data_on_shallow_copy(&tmp_object, key.ob_data);
+      BKE_object_replace_data_on_shallow_copy(tmp_object, *key.ob_data);
 
       ob = &tmp_object;
     }
 
-    draw::drw_batch_cache_generate_requested(ob, *extraction.graph);
+    draw::drw_batch_cache_generate_requested(*ob, *extraction.graph);
   }
 
   /* TODO(fclem): Could eventually keep the set allocated. */
@@ -723,16 +723,18 @@ ObjectRef::ObjectRef(Object &ob, Object *dupli_parent, const VectorList<DupliObj
 
 namespace draw {
 
-static bool supports_handle_ranges(DupliObject *dupli, Object *parent, const DRWContext &draw_ctx)
+static bool supports_handle_ranges(const DupliObject &dupli,
+                                   const Object *parent,
+                                   const DRWContext &draw_ctx)
 {
-  int ob_type = dupli->ob_data ? BKE_object_obdata_to_type(dupli->ob_data) : OB_EMPTY;
+  int ob_type = dupli.ob_data ? BKE_object_obdata_to_type(dupli.ob_data) : OB_EMPTY;
   if (!ELEM(ob_type, OB_MESH, OB_CURVES_LEGACY, OB_SURF, OB_FONT, OB_POINTCLOUD)) {
     /* TODO: Add Grease Pencil support. */
     return false;
   }
 
-  Object *ob = dupli->ob;
-  if (eDrawType(min(int(ob->dt), int(parent->dt))) == OB_BOUNDBOX) {
+  const Object &ob = *dupli.ob;
+  if (eDrawType(min(int(ob.dt), int(parent->dt))) == OB_BOUNDBOX) {
     return false;
   }
 
@@ -741,11 +743,11 @@ static bool supports_handle_ranges(DupliObject *dupli, Object *parent, const DRW
   }
 
   if (ob_type == OB_MESH) {
-    for (ParticleSystem &psys : ob->particlesystem) {
+    for (const ParticleSystem &psys : ob.particlesystem) {
       const int draw_as = (psys.part->draw_as == PART_DRAW_REND) ? psys.part->ren_as :
                                                                    psys.part->draw_as;
       if (!ELEM(draw_as, PART_DRAW_NOT, PART_DRAW_OB, PART_DRAW_GR) &&
-          DRW_object_is_visible_psys_in_active_context(ob, &psys))
+          DRW_object_is_visible_psys_in_active_context(&ob, &psys))
       {
         /* Particles don't support handle ranges.
          * Objects and Group particles are the only exceptions,
@@ -937,7 +939,7 @@ DrawFilter draw_filter_from_viewport_object_impl(const DRWContext &draw_ctx,
   }
 
   /* Only skips the object itself, a dupli may be visible when its instancer is not. */
-  if (!BKE_object_is_visible_in_viewport_ex(&v3d, &ob, ob_type)) {
+  if (!BKE_object_is_visible_in_viewport_ex(&v3d, ob, ob_type)) {
     return DrawFilter::Skip;
   }
 
@@ -1002,7 +1004,7 @@ static void foreach_obref_in_scene(
 
   Depsgraph *depsgraph = draw_ctx.depsgraph;
   eEvaluationMode eval_mode = DEG_get_mode(depsgraph);
-  View3D *v3d = draw_ctx.v3d;
+  const View3D *v3d = draw_ctx.v3d;
 
   const bool is_2d_view = draw_ctx.space_data && draw_ctx.space_data->spacetype == SPACE_IMAGE;
 
@@ -1016,11 +1018,11 @@ static void foreach_obref_in_scene(
 
   DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, ob) {
 
-    if (!DEG_iterator_object_is_visible(eval_mode, ob)) {
+    if (!DEG_iterator_object_is_visible(eval_mode, *ob)) {
       continue;
     }
 
-    const int visibility = BKE_object_visibility(ob, eval_mode);
+    const int visibility = BKE_object_visibility(*ob, eval_mode);
     const bool ob_visible = visibility & (OB_VISIBLE_SELF | OB_VISIBLE_PARTICLES);
     const bool instances_visible = (visibility & OB_VISIBLE_INSTANCES) && is_object_instancer(*ob);
     /* Don't create duplis from temporary preview objects, object_duplilist_preview already takes
@@ -1065,7 +1067,7 @@ static void foreach_obref_in_scene(
     dupli_set_2d.clear();
     for (DupliObject &dupli : duplilist) {
 
-      if (!DEG_iterator_dupli_is_visible(&dupli, eval_mode)) {
+      if (!DEG_iterator_dupli_is_visible(dupli, eval_mode)) {
         continue;
       }
 
@@ -1096,19 +1098,19 @@ static void foreach_obref_in_scene(
         continue;
       }
 
-      if (supports_handle_ranges(&dupli, ob, draw_ctx)) {
+      if (supports_handle_ranges(dupli, ob, draw_ctx)) {
         dupli_map.lookup_or_add_default(get_key()).append(&dupli);
         continue;
       }
 
       /* Otherwise, sync the dupli as a single object. */
       if (!evil::DEG_iterator_temp_object_from_dupli(
-              ob, &dupli, eval_mode, false, &tmp_object, &tmp_runtime) ||
+              *ob, dupli, eval_mode, false, tmp_object, tmp_runtime) ||
           !ELEM(should_draw_object_cb(tmp_object, &dupli),
                 DrawFilter::Draw,
                 DrawFilter::DrawNonRecursive))
       {
-        evil::DEG_iterator_temp_object_free_properties(&dupli, &tmp_object);
+        evil::DEG_iterator_temp_object_free_properties(dupli, tmp_object);
         continue;
       }
 
@@ -1120,22 +1122,22 @@ static void foreach_obref_in_scene(
       draw::ObjectRef ob_ref(&tmp_object, ob, &dupli);
       draw_object_cb(ob_ref);
 
-      evil::DEG_iterator_temp_object_free_properties(&dupli, &tmp_object);
+      evil::DEG_iterator_temp_object_free_properties(dupli, tmp_object);
     }
 
     for (const auto &[key, instances] : dupli_map.items()) {
-      DupliObject *first_dupli = instances.first();
+      DupliObject &first_dupli = *instances.first();
       if (!evil::DEG_iterator_temp_object_from_dupli(
-              ob, first_dupli, eval_mode, false, &tmp_object, &tmp_runtime) ||
-          !ELEM(should_draw_object_cb(tmp_object, first_dupli),
+              *ob, first_dupli, eval_mode, false, tmp_object, tmp_runtime) ||
+          !ELEM(should_draw_object_cb(tmp_object, &first_dupli),
                 DrawFilter::Draw,
                 DrawFilter::DrawNonRecursive))
       {
-        evil::DEG_iterator_temp_object_free_properties(first_dupli, &tmp_object);
+        evil::DEG_iterator_temp_object_free_properties(first_dupli, tmp_object);
         continue;
       }
 
-      tmp_object.light_linking = first_dupli->ob->light_linking;
+      tmp_object.light_linking = first_dupli.ob->light_linking;
       SET_FLAG_FROM_TEST(tmp_object.transflag,
                          flag_is_set(key.flags, InstancesFlags::IsNegativeScale),
                          OB_NEG_SCALE);
@@ -1149,7 +1151,7 @@ static void foreach_obref_in_scene(
       draw::ObjectRef ob_ref(tmp_object, ob, instances);
       draw_object_cb(ob_ref);
 
-      evil::DEG_iterator_temp_object_free_properties(first_dupli, &tmp_object);
+      evil::DEG_iterator_temp_object_free_properties(first_dupli, tmp_object);
     }
   }
   DEG_OBJECT_ITER_END;
@@ -1177,15 +1179,15 @@ void DRW_cache_free_old_batches(Main *bmain)
   lasttime = ctime;
 
   for (scene = bmain->scenes.first(); scene; scene = static_cast<Scene *>(scene->id.next)) {
-    for (ViewLayer &view_layer : scene->view_layers) {
-      Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, &view_layer);
+    for (const ViewLayer &view_layer : scene->view_layers) {
+      Depsgraph *depsgraph = BKE_scene_get_depsgraph(*scene, &view_layer);
       if (depsgraph == nullptr) {
         continue;
       }
       /* Skip depsgraphs that may still hold dangling IDs from before their last rebuild
        * (e.g. an inactive view layer), to avoid dereferencing freed data below. Pending ID
        * updates are fine, the evaluated copies stay valid until the next evaluation. */
-      if (DEG_relations_need_update(depsgraph)) {
+      if (DEG_relations_need_update(*depsgraph)) {
         continue;
       }
 
@@ -1195,7 +1197,7 @@ void DRW_cache_free_old_batches(Main *bmain)
       deg_iter_settings.depsgraph = depsgraph;
       deg_iter_settings.flags = DEG_OBJECT_ITER_FOR_RENDER_ENGINE_FLAGS;
       DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, ob) {
-        DRW_batch_cache_free_old(ob, ctime);
+        DRW_batch_cache_free_old(*ob, ctime);
       }
       DEG_OBJECT_ITER_END;
     }
@@ -1210,10 +1212,10 @@ void DRW_cache_free_old_batches(Main *bmain)
 
 static void drw_engines_cache_populate(draw::ObjectRef &ref,
                                        DupliCacheManager &dupli_cache,
-                                       ExtractionGraph &extraction)
+                                       const ExtractionGraph &extraction)
 {
   if (ref.is_dupli() == false) {
-    draw::drw_batch_cache_validate(ref.object);
+    draw::drw_batch_cache_validate(*ref.object);
   }
   else {
     dupli_cache.try_add(ref);
@@ -1226,7 +1228,7 @@ static void drw_engines_cache_populate(draw::ObjectRef &ref,
   /* TODO: in the future it would be nice to generate once for all viewports.
    * But we need threaded DRW manager first. */
   if (ref.is_dupli() == false) {
-    draw::drw_batch_cache_generate_requested(ref.object, *extraction.graph);
+    draw::drw_batch_cache_generate_requested(*ref.object, *extraction.graph);
   }
   /* Batch generation for duplis happens after iter_callback. */
 }
@@ -1244,7 +1246,7 @@ void DRWContext::sync(iter_callback_t iter_callback)
 
   dupli_handler.extract_all(extraction);
   for (Object *object : this->delayed_extraction) {
-    draw::drw_batch_cache_generate_requested_evaluated_mesh_or_curve(object, *extraction.graph);
+    draw::drw_batch_cache_generate_requested_evaluated_mesh_or_curve(*object, *extraction.graph);
   }
   this->delayed_extraction.clear();
 
@@ -1291,7 +1293,7 @@ static void drw_render_border_mask(const DRWContext &ctx)
 
   bool uses_render_border = false;
   ctx.view_data_active->foreach_enabled_engine(
-      [&](DrawEngine &instance) { uses_render_border |= instance.uses_render_border(); });
+      [&](const DrawEngine &instance) { uses_render_border |= instance.uses_render_border(); });
   if (!uses_render_border) {
     return;
   }
@@ -1300,10 +1302,10 @@ static void drw_render_border_mask(const DRWContext &ctx)
   if (!BKE_camera_view_render_border(ctx.scene,
                                      ctx.depsgraph,
                                      v3d,
-                                     rv3d,
+                                     *rv3d,
                                      int(ctx.size.x),
                                      int(ctx.size.y),
-                                     &border,
+                                     border,
                                      &unrolled_border))
   {
     return;
@@ -1326,11 +1328,11 @@ static void drw_render_border_mask(const DRWContext &ctx)
 
   GPU_debug_group_begin("RenderBorderMask");
 
-  gpu::FrameBuffer *previous_fb = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &previous_fb = *GPU_framebuffer_active_get();
 
-  DefaultFramebufferList *dfbl = ctx.viewport_framebuffer_list_get();
-  GPU_framebuffer_viewport_reset(dfbl->default_fb);
-  GPU_framebuffer_bind(dfbl->default_fb);
+  DefaultFramebufferList &dfbl = *ctx.viewport_framebuffer_list_get();
+  GPU_framebuffer_viewport_reset(*dfbl.default_fb);
+  GPU_framebuffer_bind(*dfbl.default_fb);
 
   GPU_matrix_push_projection();
   GPU_matrix_push();
@@ -1346,10 +1348,10 @@ static void drw_render_border_mask(const DRWContext &ctx)
   /* Scissor set to the expanded render border bounds. */
   rcti scissor;
   const rcti viewport_rect = {0, int(ctx.size.x), 0, int(ctx.size.y)};
-  BLI_rcti_rctf_copy_floor(&scissor, &border);
-  BLI_rcti_isect(&scissor, &viewport_rect, &scissor);
+  BLI_rcti_rctf_copy_floor(scissor, border);
+  BLI_rcti_isect(&scissor, viewport_rect, &scissor);
   GPU_scissor_test(true);
-  GPU_scissor(scissor.xmin, scissor.ymin, BLI_rcti_size_x(&scissor), BLI_rcti_size_y(&scissor));
+  GPU_scissor(scissor.xmin, scissor.ymin, BLI_rcti_size_x(&scissor), BLI_rcti_size_y(scissor));
 
   GPU_apply_state();
 
@@ -1435,30 +1437,31 @@ void DRWContext::engines_draw_scene()
   last_submission_time_ = float(BLI_time_now_seconds() - start_time);
 }
 
-void DRW_draw_region_engine_info(int xoffset, int *yoffset, int line_height)
+void DRW_draw_region_engine_info(int xoffset, int &yoffset, int line_height)
 {
   DRWContext &ctx = drw_get();
-  ctx.view_data_active->foreach_enabled_engine([&](DrawEngine &instance) {
+  ctx.view_data_active->foreach_enabled_engine([&](const DrawEngine &instance) {
     if (instance.info[0] != '\0') {
       const char *buf_step = IFACE_(instance.info);
       do {
         const char *buf = buf_step;
         buf_step = BLI_strchr_or_end(buf, '\n');
         const int buf_len = buf_step - buf;
-        *yoffset -= line_height;
-        BLF_draw_default(xoffset, *yoffset, 0.0f, buf, buf_len);
+        yoffset -= line_height;
+        BLF_draw_default(xoffset, yoffset, 0.0f, buf, buf_len);
       } while (*buf_step ? ((void)buf_step++, true) : false);
     }
   });
 }
 
-void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *render_engine_type)
+void DRWContext::enable_engines(bool gpencil_engine_needed,
+                                const RenderEngineType *render_engine_type)
 {
   DRWViewData &view_data = *this->view_data_active;
 
   SpaceLink *space_data = this->space_data;
   if (space_data && space_data->spacetype == SPACE_IMAGE) {
-    if (DRW_engine_external_acquire_for_image_editor(this)) {
+    if (DRW_engine_external_acquire_for_image_editor(*this)) {
       view_data.external.set_used(true);
     }
     else {
@@ -1470,8 +1473,8 @@ void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *re
 
   if (space_data && space_data->spacetype == SPACE_NODE) {
     /* Only enable when drawing the space image backdrop. */
-    SpaceNode *snode = reinterpret_cast<SpaceNode *>(space_data);
-    if ((snode->flag & SNODE_BACKDRAW) != 0) {
+    const SpaceNode &snode = *reinterpret_cast<SpaceNode *>(space_data);
+    if ((snode.flag & SNODE_BACKDRAW) != 0) {
       view_data.image.set_used(true);
       view_data.overlay.set_used(true);
     }
@@ -1542,10 +1545,10 @@ void DRWContext::enable_engines(bool gpencil_engine_needed, RenderEngineType *re
 
 void DRWContext::engines_data_validate()
 {
-  DRW_view_data_free_unused(this->view_data_active);
+  DRW_view_data_free_unused(*this->view_data_active);
 }
 
-static bool gpencil_object_is_excluded(View3D *v3d)
+static bool gpencil_object_is_excluded(const View3D *v3d)
 {
   if (v3d) {
     return ((v3d->object_type_exclude_viewport & (1 << OB_GREASE_PENCIL)) != 0);
@@ -1553,7 +1556,7 @@ static bool gpencil_object_is_excluded(View3D *v3d)
   return false;
 }
 
-static bool gpencil_any_exists(Depsgraph *depsgraph)
+static bool gpencil_any_exists(const Depsgraph *depsgraph)
 {
   return (DEG_id_type_any_exists(depsgraph, ID_GD_LEGACY) ||
           DEG_id_type_any_exists(depsgraph, ID_GP));
@@ -1566,23 +1569,23 @@ static bool gpencil_any_exists(Depsgraph *depsgraph)
  * \{ */
 
 #ifdef WITH_XR_OPENXR
-static void drw_callbacks_xr(DRWContext &draw_ctx, const int cb_type)
+static void drw_callbacks_xr(const DRWContext &draw_ctx, const int cb_type)
 {
   /* XR-specific callbacks (controllers and custom draw functions). */
-  const View3D *v3d = draw_ctx.v3d;
+  const View3D &v3d = *draw_ctx.v3d;
 
-  if ((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) {
+  if ((v3d.flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) {
     ARegionType *art = WM_xr_surface_controller_region_type_get();
     if (art) {
-      ED_region_surface_draw_cb_draw(draw_ctx.evil_C, art, cb_type);
+      ED_region_surface_draw_cb_draw(draw_ctx.evil_C, *art, cb_type);
     }
   }
-  if ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0) {
-    SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
+  if ((v3d.flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0) {
+    const SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
     if (st) {
-      ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
+      ARegionType *art = BKE_regiontype_from_id(*st, RGN_TYPE_XR);
       if (art) {
-        ED_region_surface_draw_cb_draw(draw_ctx.evil_C, art, cb_type);
+        ED_region_surface_draw_cb_draw(draw_ctx.evil_C, *art, cb_type);
       }
     }
   }
@@ -1595,17 +1598,17 @@ static void drw_callbacks_pre_scene(DRWContext &draw_ctx)
     return;
   }
 
-  const RegionView3D *rv3d = draw_ctx.rv3d;
+  const RegionView3D &rv3d = *draw_ctx.rv3d;
 
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
   draw::command::StateSet::set();
   DRW_submission_start();
 
   if (draw_ctx.mode != DRWContext::VIEWPORT_XR) {
     /* Regular View3D region pre-view callbacks. */
-    ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_PRE_VIEW);
+    ED_region_draw_cb_draw(draw_ctx.evil_C, *draw_ctx.region, REGION_DRAW_PRE_VIEW);
 
     /* View3D XR session mirror pre-view callbacks. */
 #ifdef WITH_XR_OPENXR
@@ -1628,26 +1631,26 @@ static void drw_callbacks_pre_scene(DRWContext &draw_ctx)
 
 static void drw_callbacks_post_scene_view3d(DRWContext &draw_ctx)
 {
-  Depsgraph *depsgraph = draw_ctx.depsgraph;
+  const Depsgraph *depsgraph = draw_ctx.depsgraph;
   ARegion *region = draw_ctx.region;
-  RegionView3D *rv3d = draw_ctx.rv3d;
-  View3D *v3d = draw_ctx.v3d;
+  const RegionView3D &rv3d = *draw_ctx.rv3d;
+  const View3D *v3d = draw_ctx.v3d;
 
   const bool do_annotations = draw_show_annotation();
 
-  DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
+  DefaultFramebufferList &dfbl = *DRW_context_get()->viewport_framebuffer_list_get();
 
-  GPU_framebuffer_bind(dfbl->overlay_fb);
+  GPU_framebuffer_bind(*dfbl.overlay_fb);
 
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
   /* annotations - temporary drawing buffer (3d space) */
   /* XXX: Or should we use a proper draw/overlay engine for this case? */
   if (do_annotations) {
     GPU_depth_test(GPU_DEPTH_NONE);
     /* XXX: as `scene->gpd` is not copied for copy-on-eval yet. */
-    ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
+    ED_annotation_draw_view3d(*DEG_get_input_scene(depsgraph), depsgraph, v3d, *region, true);
     GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
   }
 
@@ -1656,7 +1659,7 @@ static void drw_callbacks_post_scene_view3d(DRWContext &draw_ctx)
     /* Apply state for callbacks. */
     GPU_apply_state();
 
-    ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_POST_VIEW);
+    ED_region_draw_cb_draw(draw_ctx.evil_C, *draw_ctx.region, REGION_DRAW_POST_VIEW);
 
     /* View3D XR mirror view. */
 #ifdef WITH_XR_OPENXR
@@ -1672,25 +1675,25 @@ static void drw_callbacks_post_scene_view3d(DRWContext &draw_ctx)
     /* Needed so gizmo isn't occluded. */
     if ((v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0) {
       GPU_depth_test(GPU_DEPTH_NONE);
-      DRW_draw_gizmo_3d(draw_ctx.evil_C, region);
+      DRW_draw_gizmo_3d(draw_ctx.evil_C, *region);
     }
 
     GPU_depth_test(GPU_DEPTH_NONE);
-    DRW_draw_region_info(draw_ctx.evil_C, region);
+    DRW_draw_region_info(*draw_ctx.evil_C, *region);
 
     /* Annotations - temporary drawing buffer (screen-space). */
     /* XXX: Or should we use a proper draw/overlay engine for this case? */
     if (((v3d->flag2 & V3D_HIDE_OVERLAYS) == 0) && (do_annotations)) {
       GPU_depth_test(GPU_DEPTH_NONE);
       /* XXX: as `scene->gpd` is not copied for copy-on-eval yet */
-      ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, false);
+      ED_annotation_draw_view3d(*DEG_get_input_scene(depsgraph), depsgraph, v3d, *region, false);
     }
 
     if ((v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0) {
       /* Draw 2D after region info so we can draw on top of the camera passepartout overlay.
        * 'DRW_draw_region_info' sets the projection in pixel-space. */
       GPU_depth_test(GPU_DEPTH_NONE);
-      DRW_draw_gizmo_2d(draw_ctx.evil_C, region);
+      DRW_draw_gizmo_2d(draw_ctx.evil_C, *region);
     }
 
     GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
@@ -1700,26 +1703,26 @@ static void drw_callbacks_post_scene_view3d(DRWContext &draw_ctx)
 #ifdef WITH_XR_OPENXR
 static void drw_callbacks_post_scene_xr_surface(DRWContext &draw_ctx)
 {
-  Depsgraph *depsgraph = draw_ctx.depsgraph;
+  const Depsgraph *depsgraph = draw_ctx.depsgraph;
   ARegion *region = draw_ctx.region;
-  RegionView3D *rv3d = draw_ctx.rv3d;
-  View3D *v3d = draw_ctx.v3d;
+  const RegionView3D &rv3d = *draw_ctx.rv3d;
+  const View3D *v3d = draw_ctx.v3d;
 
   if (v3d && ((v3d->flag2 & V3D_SHOW_ANNOTATION) != 0)) {
     GPU_depth_test(GPU_DEPTH_NONE);
     /* XXX: as `scene->gpd` is not copied for copy-on-eval yet */
-    ED_annotation_draw_view3d(DEG_get_input_scene(depsgraph), depsgraph, v3d, region, true);
+    ED_annotation_draw_view3d(*DEG_get_input_scene(depsgraph), depsgraph, v3d, *region, true);
     GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
   }
 
-  DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
+  DefaultFramebufferList &dfbl = *DRW_context_get()->viewport_framebuffer_list_get();
 
   draw::command::StateSet::set();
 
-  GPU_framebuffer_bind(dfbl->overlay_fb);
+  GPU_framebuffer_bind(*dfbl.overlay_fb);
 
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
   if (((v3d->flag2 & V3D_XR_SHOW_CONTROLLERS) != 0) ||
       ((v3d->flag2 & V3D_XR_SHOW_CUSTOM_OVERLAYS) != 0))
@@ -1763,14 +1766,14 @@ static void drw_callbacks_pre_scene_2D(DRWContext &draw_ctx)
   if (draw_ctx.evil_C) {
     draw::command::StateSet::set();
     DRW_submission_start();
-    ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_PRE_VIEW);
+    ED_region_draw_cb_draw(draw_ctx.evil_C, *draw_ctx.region, REGION_DRAW_PRE_VIEW);
     DRW_submission_end();
   }
 
   /* State is reset later at the beginning of `draw_ctx.engines_draw_scene()`. */
 }
 
-static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
+static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, const View2D &v2d)
 {
   const bool do_annotations = draw_show_annotation();
   const bool do_draw_gizmos = (draw_ctx.space_data->spacetype != SPACE_IMAGE);
@@ -1779,9 +1782,9 @@ static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
 
   DRW_submission_start();
   if (draw_ctx.evil_C) {
-    DefaultFramebufferList *dfbl = DRW_context_get()->viewport_framebuffer_list_get();
+    DefaultFramebufferList &dfbl = *DRW_context_get()->viewport_framebuffer_list_get();
 
-    GPU_framebuffer_bind(dfbl->overlay_fb);
+    GPU_framebuffer_bind(*dfbl.overlay_fb);
 
     GPU_depth_test(GPU_DEPTH_NONE);
     GPU_matrix_push_projection();
@@ -1789,12 +1792,12 @@ static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
     wmOrtho2(v2d.cur.xmin, v2d.cur.xmax, v2d.cur.ymin, v2d.cur.ymax);
 
     if (do_annotations) {
-      ED_annotation_draw_view2d(draw_ctx.evil_C, true);
+      ED_annotation_draw_view2d(*draw_ctx.evil_C, true);
     }
 
     GPU_depth_test(GPU_DEPTH_NONE);
 
-    ED_region_draw_cb_draw(draw_ctx.evil_C, draw_ctx.region, REGION_DRAW_POST_VIEW);
+    ED_region_draw_cb_draw(draw_ctx.evil_C, *draw_ctx.region, REGION_DRAW_POST_VIEW);
 
     GPU_matrix_pop_projection();
     /* Callback can be nasty and do whatever they want with the state.
@@ -1804,15 +1807,15 @@ static void drw_callbacks_post_scene_2D(DRWContext &draw_ctx, View2D &v2d)
     GPU_depth_test(GPU_DEPTH_NONE);
 
     if (do_annotations) {
-      ED_annotation_draw_view2d(draw_ctx.evil_C, false);
+      ED_annotation_draw_view2d(*draw_ctx.evil_C, false);
     }
   }
 
-  ED_region_pixelspace(draw_ctx.region);
+  ED_region_pixelspace(*draw_ctx.region);
 
   if (do_draw_gizmos) {
     GPU_depth_test(GPU_DEPTH_NONE);
-    DRW_draw_gizmo_2d(draw_ctx.evil_C, draw_ctx.region);
+    DRW_draw_gizmo_2d(draw_ctx.evil_C, *draw_ctx.region);
   }
 
   DRW_submission_end();
@@ -1825,7 +1828,7 @@ DRWTextStore *DRW_text_cache_ensure()
   DRWContext &draw_ctx = drw_get();
   BLI_assert(draw_ctx.text_store_p);
   if (*draw_ctx.text_store_p == nullptr) {
-    *draw_ctx.text_store_p = DRW_text_cache_create();
+    *draw_ctx.text_store_p = &DRW_text_cache_create();
   }
   return *draw_ctx.text_store_p;
 }
@@ -1840,17 +1843,17 @@ DRWTextStore *DRW_text_cache_ensure()
  * Used for both regular and off-screen drawing.
  * The global `DRWContext` needs to be set before calling this function.
  */
-static void drw_draw_render_loop_3d(DRWContext &draw_ctx, RenderEngineType *engine_type)
+static void drw_draw_render_loop_3d(DRWContext &draw_ctx, const RenderEngineType &engine_type)
 {
   using namespace blender::draw;
-  Depsgraph *depsgraph = draw_ctx.depsgraph;
-  View3D *v3d = draw_ctx.v3d;
+  const Depsgraph *depsgraph = draw_ctx.depsgraph;
+  const View3D &v3d = *draw_ctx.v3d;
 
   /* Check if scene needs to perform the populate loop */
-  const bool internal_engine = (engine_type->flag & RE_INTERNAL) != 0;
-  const bool draw_type_render = v3d->shading.type == OB_RENDER;
-  const bool overlays_on = (v3d->flag2 & V3D_HIDE_OVERLAYS) == 0;
-  const bool gpencil_engine_needed = DRW_render_check_grease_pencil(depsgraph, v3d);
+  const bool internal_engine = (engine_type.flag & RE_INTERNAL) != 0;
+  const bool draw_type_render = v3d.shading.type == OB_RENDER;
+  const bool overlays_on = (v3d.flag2 & V3D_HIDE_OVERLAYS) == 0;
+  const bool gpencil_engine_needed = DRW_render_check_grease_pencil(depsgraph, &v3d);
   const bool do_populate_loop = internal_engine || overlays_on || !draw_type_render ||
                                 gpencil_engine_needed;
 
@@ -1858,27 +1861,28 @@ static void drw_draw_render_loop_3d(DRWContext &draw_ctx, RenderEngineType *engi
     return draw_filter_from_viewport_object_for_draw(draw_ctx, ob, dupli);
   };
 
-  draw_ctx.enable_engines(gpencil_engine_needed, engine_type);
+  draw_ctx.enable_engines(gpencil_engine_needed, &engine_type);
   draw_ctx.engines_data_validate();
-  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
-    /* Only iterate over objects for internal engines or when overlays are enabled */
-    if (do_populate_loop) {
-      foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
-        drw_engines_cache_populate(ob_ref, duplis, extraction);
+  draw_ctx.engines_init_and_sync(
+      [&](DupliCacheManager &duplis, const ExtractionGraph &extraction) {
+        /* Only iterate over objects for internal engines or when overlays are enabled */
+        if (do_populate_loop) {
+          foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
+            drw_engines_cache_populate(ob_ref, duplis, extraction);
+          });
+        }
       });
-    }
-  });
 
   /* No frame-buffer allowed before drawing. */
   BLI_assert(GPU_framebuffer_active_get() == GPU_framebuffer_back_get());
-  GPU_framebuffer_bind(draw_ctx.default_framebuffer());
-  GPU_framebuffer_clear_depth_stencil(draw_ctx.default_framebuffer(), 1.0f, 0xFF);
+  GPU_framebuffer_bind(*draw_ctx.default_framebuffer());
+  GPU_framebuffer_clear_depth_stencil(*draw_ctx.default_framebuffer(), 1.0f, 0xFF);
 
   drw_callbacks_pre_scene(draw_ctx);
   draw_ctx.engines_draw_scene();
   drw_callbacks_post_scene(draw_ctx);
 
-  if (WM_draw_region_get_bound_viewport(draw_ctx.region)) {
+  if (WM_draw_region_get_bound_viewport(*draw_ctx.region)) {
     /* Don't unbind the frame-buffer yet in this case and let
      * GPU_viewport_unbind do it, so that we can still do further
      * drawing of action zones on top. */
@@ -1892,29 +1896,30 @@ static void drw_draw_render_loop_2d(DRWContext &draw_ctx)
 {
   using namespace blender::draw;
 
-  ARegion *region = draw_ctx.region;
+  ARegion &region = *draw_ctx.region;
 
   bool do_populate_loop = false;
   if (draw_ctx.space_data->spacetype == SPACE_IMAGE) {
-    const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(draw_ctx.space_data);
-    const bool show_overlays = space_image->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS;
-    const bool space_mode_is_uv = space_image->mode == SI_MODE_UV;
-    const bool space_mode_is_paint = space_image->mode == SI_MODE_PAINT;
+    const SpaceImage &space_image = *reinterpret_cast<const SpaceImage *>(draw_ctx.space_data);
+    const bool show_overlays = space_image.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS;
+    const bool space_mode_is_uv = space_image.mode == SI_MODE_UV;
+    const bool space_mode_is_paint = space_image.mode == SI_MODE_PAINT;
     const bool show_paint_uv_guide = space_mode_is_paint &&
-                                     !(space_image->flag & SI_NO_DRAW_UV_GUIDE);
+                                     !(space_image.flag & SI_NO_DRAW_UV_GUIDE);
     do_populate_loop = show_overlays && (space_mode_is_uv || show_paint_uv_guide);
   }
 
   draw_ctx.enable_engines();
   draw_ctx.engines_data_validate();
-  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
+  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis,
+                                     const ExtractionGraph &extraction) {
     /* Only iterate over objects when overlay uses object data. */
     if (!do_populate_loop) {
       return;
     }
 
     /* Only selected and/or active objects can ever be drawn to 2D editors. */
-    auto should_draw_object = [&](Object &ob, const DupliObject * /*dupli*/) -> DrawFilter {
+    auto should_draw_object = [&](const Object &ob, const DupliObject * /*dupli*/) -> DrawFilter {
       if (ob.base_flag & BASE_SELECTED) {
         return DrawFilter::Draw;
       }
@@ -1931,12 +1936,12 @@ static void drw_draw_render_loop_2d(DRWContext &draw_ctx)
 
   /* No frame-buffer allowed before drawing. */
   BLI_assert(GPU_framebuffer_active_get() == GPU_framebuffer_back_get());
-  GPU_framebuffer_bind(draw_ctx.default_framebuffer());
-  GPU_framebuffer_clear_depth_stencil(draw_ctx.default_framebuffer(), 1.0f, 0xFF);
+  GPU_framebuffer_bind(*draw_ctx.default_framebuffer());
+  GPU_framebuffer_clear_depth_stencil(*draw_ctx.default_framebuffer(), 1.0f, 0xFF);
 
   drw_callbacks_pre_scene_2D(draw_ctx);
   draw_ctx.engines_draw_scene();
-  drw_callbacks_post_scene_2D(draw_ctx, region->v2d);
+  drw_callbacks_post_scene_2D(draw_ctx, region.v2d);
 
   if (WM_draw_region_get_bound_viewport(region)) {
     /* Don't unbind the frame-buffer yet in this case and let
@@ -1948,21 +1953,22 @@ static void drw_draw_render_loop_2d(DRWContext &draw_ctx)
   }
 }
 
-void DRW_draw_view(const bContext *C)
+void DRW_draw_view(const bContext &C)
 {
-  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  ARegion *region = CTX_wm_region(C);
+  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(&C);
+  ARegion &region = *CTX_wm_region(C);
   View3D *v3d = CTX_wm_view3d(C);
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
+  GPUViewport &viewport = *WM_draw_region_get_bound_viewport(region);
 
-  DRWContext draw_ctx(DRWContext::VIEWPORT, depsgraph, viewport, C);
+  DRWContext draw_ctx(DRWContext::VIEWPORT, depsgraph, viewport, &C);
   draw_ctx.acquire_data();
 
   if (draw_ctx.v3d) {
-    Scene *scene = DEG_get_evaluated_scene(depsgraph);
-    RenderEngineType *engine_type = ED_view3d_engine_type(scene, draw_ctx.v3d->shading.type);
+    const Scene &scene = *DEG_get_evaluated_scene(depsgraph);
+    const RenderEngineType &engine_type = *ED_view3d_engine_type(scene,
+                                                                 draw_ctx.v3d->shading.type);
 
-    draw_ctx.options.draw_background = (scene->r.alphamode == R_ADDSKY) ||
+    draw_ctx.options.draw_background = (scene.r.alphamode == R_ADDSKY) ||
                                        (draw_ctx.v3d->shading.type != OB_RENDER);
 
     drw_draw_render_loop_3d(draw_ctx, engine_type);
@@ -1978,25 +1984,25 @@ void DRW_draw_view(const bContext *C)
 }
 
 void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
-                                    RenderEngineType *engine_type,
+                                    const RenderEngineType &engine_type,
                                     ARegion *region,
-                                    View3D *v3d,
-                                    bContext *context,
+                                    View3D &v3d,
+                                    const bContext *context,
                                     const bool is_image_render,
                                     const bool draw_background,
                                     const bool do_color_management,
-                                    GPUOffScreen *ofs,
+                                    GPUOffScreen &ofs,
                                     GPUViewport *viewport)
 {
-  const bool is_xr_surface = ((v3d->flag & V3D_XR_SESSION_SURFACE) != 0);
+  const bool is_xr_surface = ((v3d.flag & V3D_XR_SESSION_SURFACE) != 0);
 
   /* Create temporary viewport if needed or update the existing viewport. */
   GPUViewport *render_viewport = viewport;
   if (viewport == nullptr) {
-    render_viewport = GPU_viewport_create();
+    render_viewport = &GPU_viewport_create();
   }
 
-  GPU_viewport_bind_from_offscreen(render_viewport, ofs, is_xr_surface);
+  GPU_viewport_bind_from_offscreen(*render_viewport, ofs, is_xr_surface);
 
   /* Just here to avoid an assert but shouldn't be required in practice. */
   GPU_framebuffer_restore();
@@ -2007,7 +2013,7 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
   UNUSED_VARS_NDEBUG(is_image_render);
   DRWContext::Mode mode = is_xr_surface ? DRWContext::VIEWPORT_XR : DRWContext::VIEWPORT_RENDER;
 
-  DRWContext draw_ctx(mode, depsgraph, render_viewport, context, region, v3d);
+  DRWContext draw_ctx(mode, depsgraph, *render_viewport, context, region, &v3d);
   draw_ctx.acquire_data();
   draw_ctx.options.draw_background = draw_background;
 
@@ -2027,13 +2033,13 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
 
   GPU_matrix_identity_set();
   GPU_matrix_identity_projection_set();
-  const bool do_overlays = (v3d->flag2 & V3D_HIDE_OVERLAYS) == 0 ||
-                           ELEM(v3d->shading.type, OB_WIRE, OB_SOLID) ||
-                           (ELEM(v3d->shading.type, OB_MATERIAL) &&
-                            (v3d->shading.flag & V3D_SHADING_SCENE_WORLD) == 0) ||
-                           (ELEM(v3d->shading.type, OB_RENDER) &&
-                            (v3d->shading.flag & V3D_SHADING_SCENE_WORLD_RENDER) == 0);
-  GPU_viewport_unbind_from_offscreen(render_viewport, ofs, do_color_management, do_overlays);
+  const bool do_overlays = (v3d.flag2 & V3D_HIDE_OVERLAYS) == 0 ||
+                           ELEM(v3d.shading.type, OB_WIRE, OB_SOLID) ||
+                           (ELEM(v3d.shading.type, OB_MATERIAL) &&
+                            (v3d.shading.flag & V3D_SHADING_SCENE_WORLD) == 0) ||
+                           (ELEM(v3d.shading.type, OB_RENDER) &&
+                            (v3d.shading.flag & V3D_SHADING_SCENE_WORLD_RENDER) == 0);
+  GPU_viewport_unbind_from_offscreen(*render_viewport, ofs, do_color_management, do_overlays);
 
   if (draw_background) {
     /* Reset default. */
@@ -2042,12 +2048,12 @@ void DRW_draw_render_loop_offscreen(Depsgraph *depsgraph,
 
   /* Free temporary viewport. */
   if (viewport == nullptr) {
-    GPU_viewport_free(render_viewport);
+    GPU_viewport_free(*render_viewport);
   }
 }
 
 static bool depsgraph_contains_visible_grease_pencil_geometry(
-    Depsgraph *depsgraph, const bool skip_grease_pencil_objects)
+    const Depsgraph *depsgraph, const bool skip_grease_pencil_objects)
 {
   using namespace blender::bke;
   bool found = false;
@@ -2061,7 +2067,7 @@ static bool depsgraph_contains_visible_grease_pencil_geometry(
       if (skip_grease_pencil_objects && ob->type == OB_GREASE_PENCIL) {
         return;
       }
-      const bool is_self_visible = BKE_object_visibility(ob, DAG_EVAL_RENDER) & OB_VISIBLE_SELF;
+      const bool is_self_visible = BKE_object_visibility(*ob, DAG_EVAL_RENDER) & OB_VISIBLE_SELF;
       const bool contains_grease_pencil_geometry =
           ob->runtime->contained_geometry_types &
           uint16_t(1 << size_t(GeometryComponent::Type::GreasePencil));
@@ -2073,7 +2079,7 @@ static bool depsgraph_contains_visible_grease_pencil_geometry(
   return found;
 }
 
-bool DRW_render_check_grease_pencil(Depsgraph *depsgraph, View3D *v3d)
+bool DRW_render_check_grease_pencil(const Depsgraph *depsgraph, const View3D *v3d)
 {
   if (v3d && gpencil_object_is_excluded(v3d)) {
     /* Grease pencil generated by other object types follows the visibility of their type,
@@ -2088,42 +2094,42 @@ bool DRW_render_check_grease_pencil(Depsgraph *depsgraph, View3D *v3d)
   return depsgraph_contains_visible_grease_pencil_geometry(depsgraph, false);
 }
 
-void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
+void DRW_render_gpencil(RenderEngine &engine, Depsgraph *depsgraph)
 {
   using namespace blender::draw;
   /* This function should only be called if there are grease pencil objects,
    * especially important to avoid failing in background renders without GPU context. */
   BLI_assert(DRW_render_check_grease_pencil(depsgraph));
 
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
-  ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
-  RenderResult *render_result = RE_engine_get_result(engine);
-  RenderLayer *render_layer = RE_GetRenderLayer(render_result, view_layer->name);
+  const Scene *scene = DEG_get_evaluated_scene(depsgraph);
+  const ViewLayer &view_layer = *DEG_get_evaluated_view_layer(depsgraph);
+  RenderResult *render_result = RE_engine_get_result(&engine);
+  RenderLayer *render_layer = RE_GetRenderLayer(render_result, view_layer.name);
   if (render_layer == nullptr) {
     return;
   }
 
-  Render *render = engine->re;
+  Render &render = *engine.re;
 
-  DRW_render_context_enable(render);
+  DRW_render_context_enable(&render);
 
-  DRWContext draw_ctx(DRWContext::RENDER, depsgraph, {engine->resolution_x, engine->resolution_y});
+  DRWContext draw_ctx(DRWContext::RENDER, depsgraph, {engine.resolution_x, engine.resolution_y});
   draw_ctx.acquire_data();
   draw_ctx.options.draw_background = scene->r.alphamode == R_ADDSKY;
 
   /* Main rendering. */
   rctf view_rect;
   rcti render_rect;
-  RE_GetViewPlane(render, &view_rect, &render_rect);
-  if (BLI_rcti_is_empty(&render_rect)) {
-    BLI_rcti_init(&render_rect, 0, draw_ctx.size[0], 0, draw_ctx.size[1]);
+  RE_GetViewPlane(render, view_rect, render_rect);
+  if (BLI_rcti_is_empty(render_rect)) {
+    BLI_rcti_init(render_rect, 0, draw_ctx.size[0], 0, draw_ctx.size[1]);
   }
 
-  for (RenderView *render_view = render_result->views.first(); render_view != nullptr;
+  for (const RenderView *render_view = render_result->views.first(); render_view != nullptr;
        render_view = render_view->next)
   {
     RE_SetActiveRenderView(render, render_view->name);
-    gpencil::Engine::render_to_image(engine, render_layer, render_rect);
+    gpencil::Engine::render_to_image(engine, *render_layer, render_rect);
   }
 
   command::StateSet::set();
@@ -2137,19 +2143,19 @@ void DRW_render_gpencil(RenderEngine *engine, Depsgraph *depsgraph)
   /* Restore Drawing area. */
   GPU_framebuffer_restore();
 
-  DRW_render_context_disable(render);
+  DRW_render_context_disable(&render);
 }
 
 void DRW_render_to_image(
-    RenderEngine *engine,
+    RenderEngine &engine,
     Depsgraph *depsgraph,
     std::function<void(RenderEngine *, RenderLayer *, const rcti)> render_view_cb,
     std::function<void(RenderResult *)> store_metadata_cb)
 {
   using namespace blender::draw;
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
-  ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
-  Render *render = engine->re;
+  const Scene &scene = *DEG_get_evaluated_scene(depsgraph);
+  const ViewLayer &view_layer = *DEG_get_evaluated_view_layer(depsgraph);
+  Render &render = *engine.re;
 
   /* IMPORTANT: We don't support immediate mode in render mode!
    * This shall remain in effect until immediate mode supports
@@ -2158,16 +2164,16 @@ void DRW_render_to_image(
   /* Begin GPU workload Boundary */
   GPU_render_begin();
 
-  DRWContext draw_ctx(DRWContext::RENDER, depsgraph, {engine->resolution_x, engine->resolution_y});
+  DRWContext draw_ctx(DRWContext::RENDER, depsgraph, {engine.resolution_x, engine.resolution_y});
   draw_ctx.acquire_data();
-  draw_ctx.options.draw_background = scene->r.alphamode == R_ADDSKY;
+  draw_ctx.options.draw_background = scene.r.alphamode == R_ADDSKY;
 
   /* Main rendering. */
   rctf view_rect;
   rcti render_rect;
-  RE_GetViewPlane(render, &view_rect, &render_rect);
-  if (BLI_rcti_is_empty(&render_rect)) {
-    BLI_rcti_init(&render_rect, 0, draw_ctx.size[0], 0, draw_ctx.size[1]);
+  RE_GetViewPlane(render, view_rect, render_rect);
+  if (BLI_rcti_is_empty(render_rect)) {
+    BLI_rcti_init(render_rect, 0, draw_ctx.size[0], 0, draw_ctx.size[1]);
   }
 
   /* Reset state before drawing */
@@ -2177,24 +2183,24 @@ void DRW_render_to_image(
   GPU_viewport(0, 0, draw_ctx.size[0], draw_ctx.size[1]);
 
   /* Init render result. */
-  RenderResult *render_result = RE_engine_begin_result(engine,
-                                                       0,
-                                                       0,
-                                                       draw_ctx.size[0],
-                                                       draw_ctx.size[1],
-                                                       view_layer->name,
-                                                       /*RR_ALL_VIEWS*/ nullptr);
-  RenderLayer *render_layer = render_result->layers.first();
-  for (RenderView *render_view = render_result->views.first(); render_view != nullptr;
+  RenderResult &render_result = *RE_engine_begin_result(&engine,
+                                                        0,
+                                                        0,
+                                                        draw_ctx.size[0],
+                                                        draw_ctx.size[1],
+                                                        view_layer.name,
+                                                        /*RR_ALL_VIEWS*/ nullptr);
+  RenderLayer *render_layer = render_result.layers.first();
+  for (const RenderView *render_view = render_result.views.first(); render_view != nullptr;
        render_view = render_view->next)
   {
     RE_SetActiveRenderView(render, render_view->name);
-    render_view_cb(engine, render_layer, render_rect);
+    render_view_cb(&engine, render_layer, render_rect);
   }
 
-  RE_engine_end_result(engine, render_result, false, false, false);
+  RE_engine_end_result(&engine, &render_result, false, false, false);
 
-  store_metadata_cb(RE_engine_get_result(engine));
+  store_metadata_cb(RE_engine_get_result(&engine));
 
   GPU_framebuffer_restore();
 
@@ -2217,7 +2223,8 @@ void DRW_render_object_iter(
   DRWContext &draw_ctx = drw_get();
 
   /* Without a viewport there are no viewport settings to hide objects, draw everything. */
-  auto should_draw_object_all = [](Object & /*ob*/, const DupliObject * /*dupli*/) -> DrawFilter {
+  auto should_draw_object_all = [](const Object & /*ob*/,
+                                   const DupliObject * /*dupli*/) -> DrawFilter {
     return DrawFilter::Draw;
   };
   auto should_draw_object_viewport = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
@@ -2229,24 +2236,24 @@ void DRW_render_object_iter(
     should_draw_object = should_draw_object_all;
   }
 
-  draw_ctx.sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
+  draw_ctx.sync([&](DupliCacheManager &duplis, const ExtractionGraph &extraction) {
     foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
       if (ob_ref.is_dupli() == false) {
-        draw::drw_batch_cache_validate(ob_ref.object);
+        draw::drw_batch_cache_validate(*ob_ref.object);
       }
       else {
         duplis.try_add(ob_ref);
       }
       callback(ob_ref, engine, depsgraph);
       if (ob_ref.is_dupli() == false) {
-        draw::drw_batch_cache_generate_requested(ob_ref.object, *extraction.graph);
+        draw::drw_batch_cache_generate_requested(*ob_ref.object, *extraction.graph);
       }
       /* Batch generation for duplis happens after iter_callback. */
     });
   });
 }
 
-void DRW_custom_pipeline_begin(DRWContext &draw_ctx, Depsgraph * /*depsgraph*/)
+void DRW_custom_pipeline_begin(DRWContext &draw_ctx, const Depsgraph * /*depsgraph*/)
 {
   draw_ctx.acquire_data();
   draw_ctx.data->modules_begin_sync();
@@ -2278,7 +2285,10 @@ void DRW_cache_restart()
   draw_ctx.data->modules_begin_sync();
 }
 
-void DRW_render_set_time(RenderEngine *engine, Depsgraph *depsgraph, int frame, float subframe)
+void DRW_render_set_time(RenderEngine &engine,
+                         const Depsgraph *depsgraph,
+                         int frame,
+                         float subframe)
 {
   DRWContext &draw_ctx = drw_get();
   RE_engine_frame_set(engine, frame, subframe);
@@ -2298,8 +2308,8 @@ static void draw_select_framebuffer_depth_only_setup(const int size[2])
   }
 
   if ((g_select_buffer.texture_depth != nullptr) &&
-      ((GPU_texture_width(g_select_buffer.texture_depth) != size[0]) ||
-       (GPU_texture_height(g_select_buffer.texture_depth) != size[1])))
+      ((GPU_texture_width(*g_select_buffer.texture_depth) != size[0]) ||
+       (GPU_texture_height(*g_select_buffer.texture_depth) != size[1])))
   {
     GPU_texture_free(g_select_buffer.texture_depth);
     g_select_buffer.texture_depth = nullptr;
@@ -2311,9 +2321,9 @@ static void draw_select_framebuffer_depth_only_setup(const int size[2])
         "select_depth", size[0], size[1], 1, gpu::TextureFormat::SFLOAT_32_DEPTH, usage, nullptr);
 
     GPU_framebuffer_texture_attach(
-        g_select_buffer.framebuffer_depth_only, g_select_buffer.texture_depth, 0, 0);
+        *g_select_buffer.framebuffer_depth_only, g_select_buffer.texture_depth, 0, 0);
 
-    GPU_framebuffer_check_valid(g_select_buffer.framebuffer_depth_only, nullptr);
+    GPU_framebuffer_check_valid(*g_select_buffer.framebuffer_depth_only, nullptr);
   }
 }
 
@@ -2323,14 +2333,14 @@ void DRW_draw_select_loop(Depsgraph *depsgraph,
                           bool draw_surface,
                           bool /*use_nearest*/,
                           const bool do_material_sub_selection,
-                          const rcti *rect,
+                          const rcti &rect,
                           DRW_SelectPassFn select_pass_fn,
                           void *select_pass_user_data,
                           DRW_ObjectFilterFn object_filter_fn,
                           void *object_filter_user_data)
 {
   using namespace blender::draw;
-  const int viewport_size[2] = {BLI_rcti_size_x(rect), BLI_rcti_size_y(rect)};
+  const int viewport_size[2] = {BLI_rcti_size_x(&rect), BLI_rcti_size_y(rect)};
 
   const bool use_gpencil = !draw_surface && DRW_render_check_grease_pencil(depsgraph, v3d);
 
@@ -2341,21 +2351,22 @@ void DRW_draw_select_loop(Depsgraph *depsgraph,
   draw_ctx.acquire_data();
   draw_ctx.enable_engines(use_gpencil);
   draw_ctx.engines_data_validate();
-  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
-    auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
-      return draw_filter_from_viewport_object_for_select(
-          draw_ctx, ob, dupli, object_filter_fn, object_filter_user_data);
-    };
+  draw_ctx.engines_init_and_sync(
+      [&](DupliCacheManager &duplis, const ExtractionGraph &extraction) {
+        auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+          return draw_filter_from_viewport_object_for_select(
+              draw_ctx, ob, dupli, object_filter_fn, object_filter_user_data);
+        };
 
-    foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
-      drw_engines_cache_populate(ob_ref, duplis, extraction);
-    });
-  });
+        foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
+          drw_engines_cache_populate(ob_ref, duplis, extraction);
+        });
+      });
 
   /* Setup frame-buffer. */
   draw_select_framebuffer_depth_only_setup(viewport_size);
-  GPU_framebuffer_bind(g_select_buffer.framebuffer_depth_only);
-  GPU_framebuffer_clear_depth(g_select_buffer.framebuffer_depth_only, 1.0f);
+  GPU_framebuffer_bind(*g_select_buffer.framebuffer_depth_only);
+  GPU_framebuffer_clear_depth(*g_select_buffer.framebuffer_depth_only, 1.0f);
 
   /* WORKAROUND: Needed for Select-Next for keeping the same code-flow as Overlay-Next. */
   /* TODO(pragma37): Some engines retrieve the depth texture before this point (See #132922).
@@ -2386,7 +2397,7 @@ void DRW_draw_select_loop(Depsgraph *depsgraph,
 void DRW_draw_depth_loop(Depsgraph *depsgraph,
                          ARegion *region,
                          View3D *v3d,
-                         GPUViewport *viewport,
+                         GPUViewport &viewport,
                          const bool use_gpencil,
                          const bool use_only_selected,
                          const bool use_only_active_object)
@@ -2401,7 +2412,8 @@ void DRW_draw_depth_loop(Depsgraph *depsgraph,
                       v3d);
   draw_ctx.acquire_data();
   draw_ctx.enable_engines(use_gpencil);
-  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
+  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis,
+                                     const ExtractionGraph &extraction) {
     auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
       if (const DrawFilter filter = draw_filter_from_viewport_object_for_draw(draw_ctx, ob, dupli);
           filter != DrawFilter::Draw)
@@ -2433,8 +2445,8 @@ void DRW_draw_depth_loop(Depsgraph *depsgraph,
                                     GPU_ATTACHMENT_TEXTURE(depth_tx),
                                     GPU_ATTACHMENT_NONE,
                                 });
-  GPU_framebuffer_bind(depth_fb);
-  GPU_framebuffer_clear_depth(depth_fb, 1.0f);
+  GPU_framebuffer_bind(*depth_fb);
+  GPU_framebuffer_clear_depth(*depth_fb, 1.0f);
 
   draw_ctx.engines_draw_scene();
 
@@ -2446,14 +2458,14 @@ void DRW_draw_depth_loop(Depsgraph *depsgraph,
   draw_ctx.release_data();
 }
 
-void DRW_draw_select_id(Depsgraph *depsgraph, ARegion *region, View3D *v3d)
+void DRW_draw_select_id(Depsgraph *depsgraph, ARegion &region, View3D *v3d)
 {
-  SELECTID_Context *sel_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &sel_ctx = DRW_select_engine_context_get();
   GPUViewport *viewport = WM_draw_region_get_viewport(region);
   if (!viewport) {
     /* Selection engine requires a viewport.
      * TODO(@germano): This should be done internally in the engine. */
-    sel_ctx->max_index_drawn_len = 1;
+    sel_ctx.max_index_drawn_len = 1;
     return;
   }
 
@@ -2462,40 +2474,41 @@ void DRW_draw_select_id(Depsgraph *depsgraph, ARegion *region, View3D *v3d)
   /* Make sure select engine gets the correct vertex size. */
   ui::theme::theme_set(SPACE_VIEW3D, RGN_TYPE_WINDOW);
 
-  DRWContext draw_ctx(DRWContext::SELECT_EDIT_MESH, depsgraph, viewport, nullptr, region, v3d);
+  DRWContext draw_ctx(DRWContext::SELECT_EDIT_MESH, depsgraph, *viewport, nullptr, &region, v3d);
   draw_ctx.acquire_data();
   draw_ctx.enable_engines();
-  draw_ctx.engines_init_and_sync([&](DupliCacheManager &duplis, ExtractionGraph &extraction) {
-    for (Object *obj_eval : sel_ctx->objects) {
-      draw::ObjectRef ob_ref(obj_eval);
-      drw_engines_cache_populate(ob_ref, duplis, extraction);
-    }
+  draw_ctx.engines_init_and_sync(
+      [&](DupliCacheManager &duplis, const ExtractionGraph &extraction) {
+        for (Object *obj_eval : sel_ctx.objects) {
+          draw::ObjectRef ob_ref(obj_eval);
+          drw_engines_cache_populate(ob_ref, duplis, extraction);
+        }
 
-    if (RETOPOLOGY_ENABLED(v3d) && !XRAY_ENABLED(v3d)) {
-      auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
-        if (const DrawFilter filter = draw_filter_from_viewport_object_for_draw(
-                draw_ctx, ob, dupli);
-            filter != DrawFilter::Draw)
-        {
-          return filter;
-        }
-        if (ob.type != OB_MESH) {
-          /* The iterator has evaluated meshes for all solid objects.
-           * It also has non-mesh objects however, which are not supported here. */
-          return DrawFilter::Skip;
-        }
-        if (DRW_object_is_in_edit_mode(&ob)) {
-          /* Only background (non-edit) objects are used for occlusion. */
-          return DrawFilter::Skip;
-        }
-        return DrawFilter::Draw;
-      };
+        if (RETOPOLOGY_ENABLED(v3d) && !XRAY_ENABLED(v3d)) {
+          auto should_draw_object = [&](Object &ob, const DupliObject *dupli) -> DrawFilter {
+            if (const DrawFilter filter = draw_filter_from_viewport_object_for_draw(
+                    draw_ctx, ob, dupli);
+                filter != DrawFilter::Draw)
+            {
+              return filter;
+            }
+            if (ob.type != OB_MESH) {
+              /* The iterator has evaluated meshes for all solid objects.
+               * It also has non-mesh objects however, which are not supported here. */
+              return DrawFilter::Skip;
+            }
+            if (DRW_object_is_in_edit_mode(ob)) {
+              /* Only background (non-edit) objects are used for occlusion. */
+              return DrawFilter::Skip;
+            }
+            return DrawFilter::Draw;
+          };
 
-      foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
-        drw_engines_cache_populate(ob_ref, duplis, extraction);
+          foreach_obref_in_scene(draw_ctx, should_draw_object, [&](ObjectRef &ob_ref) {
+            drw_engines_cache_populate(ob_ref, duplis, extraction);
+          });
+        }
       });
-    }
-  });
 
   draw_ctx.engines_draw_scene();
 
@@ -2521,7 +2534,7 @@ const DRWContext *DRW_context_get()
 bool DRWContext::is_playback() const
 {
   if (this->evil_C != nullptr) {
-    wmWindowManager *wm = CTX_wm_manager(this->evil_C);
+    const wmWindowManager &wm = *CTX_wm_manager(*this->evil_C);
     return ED_screen_animation_playing(wm) != nullptr;
   }
   return false;

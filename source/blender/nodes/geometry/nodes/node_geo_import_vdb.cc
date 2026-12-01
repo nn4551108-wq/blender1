@@ -42,14 +42,14 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  Volume *volume = static_cast<Volume *>(BKE_id_new_nomain(ID_VO, "Volume"));
-  BKE_volume_metadata_set(*volume, grids_from_file.file_meta_data);
-  for (bke::GVolumeGrid &grid : grids_from_file.grids) {
+  Volume &volume = *static_cast<Volume *>(BKE_id_new_nomain(ID_VO, "Volume"));
+  BKE_volume_metadata_set(volume, grids_from_file.file_meta_data);
+  for (const bke::GVolumeGrid &grid : grids_from_file.grids) {
     grid->add_user();
     BKE_volume_grid_add(volume, grid.get());
   }
 
-  params.set_output("Volume"_ustr, GeometrySet::from_volume(volume));
+  params.set_output("Volume"_ustr, GeometrySet::from_volume(&volume));
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
@@ -59,7 +59,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportVDB"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeImportVDB"_ustr);
   ntype.ui_name = "Import VDB";
   ntype.ui_description = "Import volume data from a .vdb file";
   ntype.nclass = NODE_CLASS_INPUT;

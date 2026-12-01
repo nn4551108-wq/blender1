@@ -26,7 +26,9 @@
 
 namespace blender::workbench {
 
-void ShadowPass::ShadowView::setup(View &view, float3 light_direction, bool force_fail_method)
+void ShadowPass::ShadowView::setup(const View &view,
+                                   float3 light_direction,
+                                   bool force_fail_method)
 {
   force_fail_method_ = force_fail_method;
   light_direction_ = light_direction;
@@ -178,7 +180,7 @@ void ShadowPass::ShadowView::setup(View &view, float3 light_direction, bool forc
 bool ShadowPass::ShadowView::debug_object_culling(Object *ob)
 {
   printf("Test %s\n", ob->id.name);
-  const Bounds<float3> bounds = *BKE_object_boundbox_get(ob);
+  const Bounds<float3> bounds = *BKE_object_boundbox_get(*ob);
   const std::array<float3, 8> corners = bounds::corners(bounds);
   for (int p : IndexRange(extruded_frustum_.planes_count)) {
     float4 plane = extruded_frustum_.planes[p];
@@ -225,9 +227,9 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
   if (current_pass_type_ == ShadowPass::PASS) {
     /* TODO(fclem): Resize to nearest pow2 to reduce fragmentation. */
     pass_visibility_buf_.resize(words_len);
-    GPU_storagebuf_clear(pass_visibility_buf_, data);
+    GPU_storagebuf_clear(*pass_visibility_buf_, data);
     fail_visibility_buf_.resize(words_len);
-    GPU_storagebuf_clear(fail_visibility_buf_, data);
+    GPU_storagebuf_clear(*fail_visibility_buf_, data);
   }
   else if (current_pass_type_ == ShadowPass::FAIL) {
     /* Already computed in the ShadowPass::PASS */
@@ -236,33 +238,34 @@ void ShadowPass::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
   }
   else {
     visibility_buf_.resize(words_len);
-    GPU_storagebuf_clear(visibility_buf_, data);
+    GPU_storagebuf_clear(*visibility_buf_, data);
   }
 
   if (do_visibility_) {
     /* TODO(@pragma37): Use regular culling for the caps pass. */
-    gpu::Shader *shader = current_pass_type_ == ShadowPass::FORCED_FAIL ?
-                              ShaderCache::get().shadow_visibility_static.get() :
-                              ShaderCache::get().shadow_visibility_dynamic.get();
-    GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
-    GPU_shader_uniform_1i(shader, "view_len", view_len_);
-    GPU_shader_uniform_1i(shader, "visibility_word_per_draw", word_per_draw);
-    GPU_shader_uniform_1b(shader, "force_fail_method", force_fail_method_);
-    GPU_shader_uniform_3fv(shader, "shadow_direction", light_direction_);
-    GPU_uniformbuf_bind(extruded_frustum_, GPU_shader_get_ubo_binding(shader, "extruded_frustum"));
-    GPU_storagebuf_bind(bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
+    gpu::Shader &shader = *(current_pass_type_ == ShadowPass::FORCED_FAIL ?
+                                ShaderCache::get().shadow_visibility_static.get() :
+                                ShaderCache::get().shadow_visibility_dynamic.get());
+    GPU_shader_bind(&shader);
+    GPU_shader_uniform_1i(&shader, "resource_len", resource_len);
+    GPU_shader_uniform_1i(&shader, "view_len", view_len_);
+    GPU_shader_uniform_1i(&shader, "visibility_word_per_draw", word_per_draw);
+    GPU_shader_uniform_1b(&shader, "force_fail_method", force_fail_method_);
+    GPU_shader_uniform_3fv(&shader, "shadow_direction", light_direction_);
+    GPU_uniformbuf_bind(*extruded_frustum_,
+                        GPU_shader_get_ubo_binding(&shader, "extruded_frustum"));
+    GPU_storagebuf_bind(*bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
     if (current_pass_type_ == ShadowPass::FORCED_FAIL) {
-      GPU_storagebuf_bind(visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
+      GPU_storagebuf_bind(*visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
     }
     else {
-      GPU_storagebuf_bind(pass_visibility_buf_,
+      GPU_storagebuf_bind(*pass_visibility_buf_,
                           GPU_shader_get_ssbo_binding(shader, "pass_visibility_buf"));
-      GPU_storagebuf_bind(fail_visibility_buf_,
+      GPU_storagebuf_bind(*fail_visibility_buf_,
                           GPU_shader_get_ssbo_binding(shader, "fail_visibility_buf"));
     }
-    GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    GPU_uniformbuf_bind(*data_, DRW_VIEW_UBO_SLOT);
+    GPU_compute_dispatch(&shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 
@@ -398,7 +401,7 @@ void ShadowPass::sync(SceneResources &resources)
   }
 }
 
-void ShadowPass::object_sync(SceneState &scene_state,
+void ShadowPass::object_sync(const SceneState &scene_state,
                              ObjectRef &ob_ref,
                              ResourceHandleRange handle,
                              const bool has_transp_mat)
@@ -410,7 +413,7 @@ void ShadowPass::object_sync(SceneState &scene_state,
   Object *ob = ob_ref.object;
   if (use_raytracing_) {
     if (needs_rt_update_) {
-      if (blender::gpu::BottomLevelAS *blas = DRW_cache_object_surface_blas_get(ob)) {
+      if (const blender::gpu::BottomLevelAS *blas = DRW_cache_object_surface_blas_get(*ob)) {
         for (int i : IndexRange(ob_ref.instances_count())) {
           shadow_as_->add_instance(*blas, ob_ref.object_to_world(i));
         }
@@ -420,7 +423,7 @@ void ShadowPass::object_sync(SceneState &scene_state,
   }
 
   bool is_manifold;
-  draw::Batch *geom_shadow = DRW_cache_object_edge_detection_get(ob, &is_manifold);
+  draw::Batch *geom_shadow = DRW_cache_object_edge_detection_get(*ob, &is_manifold);
   if (geom_shadow == nullptr) {
     return;
   }
@@ -450,7 +453,7 @@ void ShadowPass::object_sync(SceneState &scene_state,
     ps.draw_expand(geom_shadow, prim, tri_len, 1, handle);
   }
 
-  draw::Batch *geom_faces = DRW_cache_object_surface_get(ob);
+  draw::Batch *geom_faces = DRW_cache_object_surface_get(*ob);
   /* Caps. */
   get_pass_ptr(fail_type, is_manifold, true)->draw_expand(geom_faces, prim, 2, 1, handle);
   /* Sides extrusion. */
@@ -500,7 +503,7 @@ void ShadowPass::draw(Manager &manager,
   manager.submit(forced_fail_ps_, view_);
 }
 
-bool ShadowPass::is_debug()
+bool ShadowPass::is_debug() const
 {
   return DEBUG_SHADOW_VOLUME;
 }

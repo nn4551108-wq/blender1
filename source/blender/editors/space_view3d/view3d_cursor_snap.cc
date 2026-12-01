@@ -178,7 +178,7 @@ static void v3d_cursor_plane_draw_grid(const int resolution,
   GPU_line_smooth(true);
   GPU_line_width(1.0f);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint col_id = GPU_vertformat_attr_add(
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -259,16 +259,16 @@ static void v3d_cursor_plane_draw_grid(const int resolution,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void v3d_cursor_plane_draw(const RegionView3D *rv3d,
+static void v3d_cursor_plane_draw(const RegionView3D &rv3d,
                                   const int plane_axis,
                                   const float matrix[4][4])
 {
   /* Draw */
   float pixel_size;
 
-  if (rv3d->is_persp) {
+  if (rv3d.is_persp) {
     float center[3];
-    negate_v3_v3(center, rv3d->ofs);
+    negate_v3_v3(center, rv3d.ofs);
     pixel_size = ED_view3d_pixel_size(rv3d, center);
   }
   else {
@@ -279,7 +279,7 @@ static void v3d_cursor_plane_draw(const RegionView3D *rv3d,
 
     /* Arbitrary, 1.0 is a little too strong though. */
     float color_alpha = 0.75f;
-    if (rv3d->is_persp) {
+    if (rv3d.is_persp) {
       /* Scale down the alpha when this is drawn very small,
        * since the add shader causes the small size to show too dense & bright. */
       const float relative_pixel_scale = pixel_size / ED_view3d_pixel_size(rv3d, matrix[3]);
@@ -325,9 +325,9 @@ static void v3d_cursor_plane_draw(const RegionView3D *rv3d,
   }
 }
 
-static void cursor_box_draw(const float dimensions[3], uchar color[4])
+static void cursor_box_draw(const float dimensions[3], const uchar color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   GPU_blend(GPU_BLEND_ALPHA);
@@ -428,7 +428,7 @@ static void cursor_point_draw(
   GPU_matrix_pop();
 }
 
-void ED_view3d_cursor_snap_draw_util(RegionView3D *rv3d,
+void ED_view3d_cursor_snap_draw_util(const RegionView3D *rv3d,
                                      const float source_loc[3],
                                      const float target_loc[3],
                                      const eSnapMode source_type,
@@ -453,7 +453,7 @@ void ED_view3d_cursor_snap_draw_util(RegionView3D *rv3d,
   if (target_loc) {
     cursor_point_draw(pos,
                       target_loc,
-                      radius * ED_view3d_pixel_size(rv3d, target_loc),
+                      radius * ED_view3d_pixel_size(*rv3d, target_loc),
                       target_type,
                       target_color);
   }
@@ -461,7 +461,7 @@ void ED_view3d_cursor_snap_draw_util(RegionView3D *rv3d,
   if (source_loc) {
     cursor_point_draw(pos,
                       source_loc,
-                      radius * ED_view3d_pixel_size(rv3d, source_loc),
+                      radius * ED_view3d_pixel_size(*rv3d, source_loc),
                       source_type,
                       source_color);
 
@@ -496,18 +496,18 @@ void ED_view3d_cursor_snap_draw_util(RegionView3D *rv3d,
  * \{ */
 
 /* Checks if the current event is different from the one captured in the last update. */
-static bool v3d_cursor_eventstate_has_changed(SnapCursorDataIntern *data_intern,
-                                              V3DSnapCursorState *state,
+static bool v3d_cursor_eventstate_has_changed(const SnapCursorDataIntern &data_intern,
+                                              const V3DSnapCursorState *state,
                                               const int2 &mval,
                                               uint8_t event_modifier)
 {
-  if (mval != data_intern->last_eventstate.mval) {
+  if (mval != data_intern.last_eventstate.mval) {
     return true;
   }
 
 #ifdef USE_SNAP_DETECT_FROM_KEYMAP_HACK
   if (!(state && (state->flag & V3D_SNAPCURSOR_TOGGLE_ALWAYS_TRUE))) {
-    if (event_modifier != data_intern->last_eventstate.modifier) {
+    if (event_modifier != data_intern.last_eventstate.modifier) {
       return true;
     }
   }
@@ -517,39 +517,39 @@ static bool v3d_cursor_eventstate_has_changed(SnapCursorDataIntern *data_intern,
 }
 
 /* Copies the current eventstate. */
-static void v3d_cursor_eventstate_save_xy(SnapCursorDataIntern *cursor_snap, const int2 &mval)
+static void v3d_cursor_eventstate_save_xy(SnapCursorDataIntern &cursor_snap, const int2 &mval)
 {
-  cursor_snap->last_eventstate.mval = mval;
+  cursor_snap.last_eventstate.mval = mval;
 }
 
 #ifdef USE_SNAP_DETECT_FROM_KEYMAP_HACK
-static void v3d_cursor_eventstate_save_modifier(SnapCursorDataIntern *data_intern,
+static void v3d_cursor_eventstate_save_modifier(SnapCursorDataIntern &data_intern,
                                                 uint8_t event_modifier)
 {
-  data_intern->last_eventstate.modifier = event_modifier;
+  data_intern.last_eventstate.modifier = event_modifier;
 }
 
-static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern *data_intern, uint8_t event_modifier)
+static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern &data_intern, uint8_t event_modifier)
 {
-  if (event_modifier == data_intern->last_eventstate.modifier) {
+  if (event_modifier == data_intern.last_eventstate.modifier) {
     /* Nothing has changed. */
-    return data_intern->snap_data.is_snap_invert;
+    return data_intern.snap_data.is_snap_invert;
   }
 
   /* Save new eventstate. */
-  data_intern->last_eventstate.modifier = event_modifier;
+  data_intern.last_eventstate.modifier = event_modifier;
 
-  const int snap_on = data_intern->snap_on;
+  const int snap_on = data_intern.snap_on;
 
   const wmWindowManager *wm = G.main->wm.first();
-  wmKeyMap *keymap = WM_keymap_active(wm, data_intern->keymap);
-  for (const wmKeyMapItem &kmi : keymap->items) {
+  const wmKeyMap &keymap = *WM_keymap_active(wm, data_intern.keymap);
+  for (const wmKeyMapItem &kmi : keymap.items) {
     if (kmi.flag & KMI_INACTIVE) {
       continue;
     }
 
     if ((kmi.propvalue == snap_on) &&
-        WM_event_modifier_flag_match_kmi_press(wmEventModifierFlag(event_modifier), &kmi))
+        WM_event_modifier_flag_match_kmi_press(wmEventModifierFlag(event_modifier), kmi))
     {
       return true;
     }
@@ -564,37 +564,37 @@ static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern *data_intern, uint8_t
 /** \name Update
  * \{ */
 
-static eSnapMode v3d_cursor_snap_elements(ToolSettings *tool_settings)
+static eSnapMode v3d_cursor_snap_elements(const ToolSettings &tool_settings)
 {
-  if (tool_settings->snap_mode_tools == SCE_SNAP_TO_NONE) {
+  if (tool_settings.snap_mode_tools == SCE_SNAP_TO_NONE) {
     /* Use the snap modes defined in the scene instead. */
-    eSnapMode snap_mode = eSnapMode(tool_settings->snap_mode);
-    if ((snap_mode & SCE_SNAP_TO_INCREMENT) && (tool_settings->snap_flag & SCE_SNAP_ABS_GRID)) {
+    eSnapMode snap_mode = eSnapMode(tool_settings.snap_mode);
+    if ((snap_mode & SCE_SNAP_TO_INCREMENT) && (tool_settings.snap_flag & SCE_SNAP_ABS_GRID)) {
       /* Convert snap to increment to snap to grid. */
       snap_mode |= SCE_SNAP_TO_GRID;
     }
     return snap_mode;
   }
-  return eSnapMode(tool_settings->snap_mode_tools);
+  return eSnapMode(tool_settings.snap_mode_tools);
 }
 
-static void v3d_cursor_snap_context_ensure(Scene *scene)
+static void v3d_cursor_snap_context_ensure(const Scene *scene)
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  if (data_intern->snap_context_v3d && (data_intern->scene != scene)) {
-    ed::transform::snap_object_context_destroy(data_intern->snap_context_v3d);
-    data_intern->snap_context_v3d = nullptr;
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  if (data_intern.snap_context_v3d && (data_intern.scene != scene)) {
+    ed::transform::snap_object_context_destroy(data_intern.snap_context_v3d);
+    data_intern.snap_context_v3d = nullptr;
   }
-  if (data_intern->snap_context_v3d == nullptr) {
-    data_intern->snap_context_v3d = ed::transform::snap_object_context_create();
-    data_intern->scene = scene;
+  if (data_intern.snap_context_v3d == nullptr) {
+    data_intern.snap_context_v3d = &ed::transform::snap_object_context_create();
+    data_intern.scene = scene;
   }
 }
 
 static bool v3d_cursor_snap_calc_plane()
 {
   /* If any of the states require the plane, calculate the `plane_omat`. */
-  for (SnapStateIntern &state : g_data_intern.state_intern) {
+  for (const SnapStateIntern &state : g_data_intern.state_intern) {
     if (state.snap_state.draw_plane || state.snap_state.draw_box) {
       return true;
     }
@@ -602,41 +602,41 @@ static bool v3d_cursor_snap_calc_plane()
   return false;
 }
 
-static void v3d_cursor_snap_update(V3DSnapCursorState *state,
+static void v3d_cursor_snap_update(const V3DSnapCursorState &state,
                                    const bContext *C,
                                    Depsgraph *depsgraph,
-                                   Scene *scene,
+                                   Scene &scene,
                                    const ARegion *region,
-                                   View3D *v3d,
+                                   const View3D *v3d,
                                    const int2 &mval,
                                    uint8_t event_modifier)
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  V3DSnapCursorData *snap_data = &data_intern->snap_data;
-  ToolSettings *tool_settings = scene->toolsettings;
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  V3DSnapCursorData &snap_data = data_intern.snap_data;
+  const ToolSettings &tool_settings = *scene.toolsettings;
 
   eSnapMode snap_elements = v3d_cursor_snap_elements(tool_settings);
   const bool calc_plane_omat = v3d_cursor_snap_calc_plane();
 
-  snap_data->is_enabled = true;
-  if (!(state->flag & V3D_SNAPCURSOR_TOGGLE_ALWAYS_TRUE)) {
+  snap_data.is_enabled = true;
+  if (!(state.flag & V3D_SNAPCURSOR_TOGGLE_ALWAYS_TRUE)) {
 #ifdef USE_SNAP_DETECT_FROM_KEYMAP_HACK
-    snap_data->is_snap_invert = v3d_cursor_is_snap_invert(data_intern, event_modifier);
+    snap_data.is_snap_invert = v3d_cursor_is_snap_invert(data_intern, event_modifier);
 #endif
 
-    if (snap_data->is_snap_invert != ((tool_settings->snap_flag & SCE_SNAP) == 0)) {
-      snap_data->is_enabled = false;
+    if (snap_data.is_snap_invert != ((tool_settings.snap_flag & SCE_SNAP) == 0)) {
+      snap_data.is_enabled = false;
       if (!calc_plane_omat) {
-        snap_data->type_target = SCE_SNAP_TO_NONE;
+        snap_data.type_target = SCE_SNAP_TO_NONE;
         return;
       }
       snap_elements = SCE_SNAP_TO_NONE;
     }
   }
 
-  const bool use_surface_nor = tool_settings->plane_orient == V3D_PLACE_ORIENT_SURFACE;
-  const bool use_surface_co = snap_data->is_enabled ||
-                              tool_settings->plane_depth == V3D_PLACE_DEPTH_SURFACE;
+  const bool use_surface_nor = tool_settings.plane_orient == V3D_PLACE_ORIENT_SURFACE;
+  const bool use_surface_co = snap_data.is_enabled ||
+                              tool_settings.plane_depth == V3D_PLACE_DEPTH_SURFACE;
 
   float co[3], no[3], face_nor[3], obmat[4][4], omat[3][3];
   eSnapMode snap_elem = SCE_SNAP_TO_NONE;
@@ -649,42 +649,42 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
   unit_m3(omat);
 
   if (use_surface_nor || use_surface_co) {
-    v3d_cursor_snap_context_ensure(scene);
+    v3d_cursor_snap_context_ensure(&scene);
 
-    data_intern->snap_elem_hidden = SCE_SNAP_TO_NONE;
+    data_intern.snap_elem_hidden = SCE_SNAP_TO_NONE;
     if (calc_plane_omat && !(snap_elements & SCE_SNAP_TO_FACE)) {
-      data_intern->snap_elem_hidden = SCE_SNAP_TO_FACE;
+      data_intern.snap_elem_hidden = SCE_SNAP_TO_FACE;
       snap_elements |= SCE_SNAP_TO_FACE;
     }
 
     if (snap_elements & (SCE_SNAP_TO_GEOM | SCE_SNAP_TO_GRID)) {
       float prev_co[3] = {0.0f};
-      if (state->prevpoint) {
-        copy_v3_v3(prev_co, state->prevpoint);
+      if (state.prevpoint) {
+        copy_v3_v3(prev_co, state.prevpoint);
       }
       else {
         snap_elements &= ~SCE_SNAP_TO_EDGE_PERPENDICULAR;
       }
 
       ed::transform::eSnapEditType edit_mode_type =
-          (state->flag & V3D_SNAPCURSOR_SNAP_EDIT_GEOM_FINAL) ? ed::transform::SNAP_GEOM_FINAL :
-          (state->flag & V3D_SNAPCURSOR_SNAP_EDIT_GEOM_CAGE)  ? ed::transform::SNAP_GEOM_CAGE :
-                                                                ed::transform::SNAP_GEOM_EDIT;
+          (state.flag & V3D_SNAPCURSOR_SNAP_EDIT_GEOM_FINAL) ? ed::transform::SNAP_GEOM_FINAL :
+          (state.flag & V3D_SNAPCURSOR_SNAP_EDIT_GEOM_CAGE)  ? ed::transform::SNAP_GEOM_CAGE :
+                                                               ed::transform::SNAP_GEOM_EDIT;
 
       float dist_px = 12.0f * U.pixelsize;
 
       ed::transform::SnapObjectParams params{};
       params.snap_target_select = SCE_SNAP_TARGET_ALL;
       params.edit_mode_type = edit_mode_type;
-      params.occlusion_test = (state->flag & V3D_SNAPCURSOR_OCCLUSION_ALWAYS_TRUE) ?
+      params.occlusion_test = (state.flag & V3D_SNAPCURSOR_OCCLUSION_ALWAYS_TRUE) ?
                                   ed::transform::SNAP_OCCLUSION_ALWAYS :
                                   ed::transform::SNAP_OCCLUSION_AS_SEEM;
-      snap_elem = ed::transform::snap_object_project_view3d_ex(data_intern->snap_context_v3d,
+      snap_elem = ed::transform::snap_object_project_view3d_ex(*data_intern.snap_context_v3d,
                                                                depsgraph,
                                                                region,
                                                                v3d,
                                                                snap_elements,
-                                                               &params,
+                                                               params,
                                                                nullptr,
                                                                mval_fl,
                                                                prev_co,
@@ -695,15 +695,15 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
                                                                nullptr,
                                                                obmat,
                                                                face_nor);
-      if ((snap_elem & data_intern->snap_elem_hidden) && (snap_elements & SCE_SNAP_TO_GRID)) {
+      if ((snap_elem & data_intern.snap_elem_hidden) && (snap_elements & SCE_SNAP_TO_GRID)) {
         BLI_assert(snap_elem != SCE_SNAP_TO_GRID);
         params.occlusion_test = ed::transform::SNAP_OCCLUSION_NEVER;
-        snap_elem = ed::transform::snap_object_project_view3d(data_intern->snap_context_v3d,
+        snap_elem = ed::transform::snap_object_project_view3d(*data_intern.snap_context_v3d,
                                                               depsgraph,
                                                               region,
                                                               v3d,
                                                               SCE_SNAP_TO_GRID,
-                                                              &params,
+                                                              params,
                                                               co,
                                                               mval_fl,
                                                               prev_co,
@@ -720,23 +720,23 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
 #endif
 
   if (calc_plane_omat) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
     bool orient_surface = use_surface_nor && (snap_elem != SCE_SNAP_TO_NONE);
     if (orient_surface) {
       copy_m3_m4(omat, obmat);
     }
     else {
-      const Main *bmain = CTX_data_main(C);
+      const Main &bmain = *CTX_data_main(C);
       ViewLayer *view_layer = CTX_data_view_layer(C);
-      BKE_view_layer_synced_ensure(*bmain, CTX_data_scene(C), view_layer);
+      BKE_view_layer_synced_ensure(bmain, CTX_data_scene(C), view_layer);
       Object *ob = BKE_view_layer_active_object_get(view_layer);
       const int orient_index = BKE_scene_orientation_get_index(scene, SCE_ORIENT_DEFAULT);
-      const int pivot_point = scene->toolsettings->transform_pivot_point;
+      const int pivot_point = scene.toolsettings->transform_pivot_point;
       ed::transform::calc_orientation_from_type_ex(
-          *bmain, scene, view_layer, v3d, rv3d, ob, nullptr, orient_index, pivot_point, omat);
+          bmain, &scene, view_layer, v3d, rv3d, ob, nullptr, orient_index, pivot_point, omat);
 
-      if (tool_settings->use_plane_axis_auto) {
-        mat3_align_axis_to_v3(omat, tool_settings->plane_axis, rv3d->viewinv[2]);
+      if (tool_settings.use_plane_axis_auto) {
+        mat3_align_axis_to_v3(omat, tool_settings.plane_axis, rv3d->viewinv[2]);
       }
     }
 
@@ -744,7 +744,7 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
      *
      * While making orthogonal doesn't always work well (especially with gimbal orientation for
      * e.g.) it's a corner case, without better alternatives as objects don't support shear. */
-    orthogonalize_m3(omat, tool_settings->plane_axis);
+    orthogonalize_m3(omat, tool_settings.plane_axis);
 
     if (orient_surface) {
       if (!is_zero_v3(face_nor)) {
@@ -768,7 +768,7 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
         copy_v3_v3(face_nor, no);
       }
       else {
-        face_nor[tool_settings->plane_axis] = 1.0f;
+        face_nor[tool_settings.plane_axis] = 1.0f;
       }
       v3d_cursor_poject_surface_normal(face_nor, obmat, omat);
     }
@@ -778,23 +778,23 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
     snap_elem = SCE_SNAP_TO_NONE;
   }
 
-  float *co_depth = (snap_elem != SCE_SNAP_TO_NONE) ? co : scene->cursor.location;
-  snap_elem &= ~data_intern->snap_elem_hidden;
+  const float *co_depth = (snap_elem != SCE_SNAP_TO_NONE) ? co : scene.cursor.location;
+  snap_elem &= ~data_intern.snap_elem_hidden;
   if (snap_elem == SCE_SNAP_TO_NONE) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-    const float *plane_normal = omat[tool_settings->plane_axis];
-    bool do_plane_isect = (tool_settings->plane_depth != V3D_PLACE_DEPTH_CURSOR_VIEW) &&
+    const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    const float *plane_normal = omat[tool_settings.plane_axis];
+    bool do_plane_isect = (tool_settings.plane_depth != V3D_PLACE_DEPTH_CURSOR_VIEW) &&
                           (rv3d->is_persp ||
                            (fabsf(dot_v3v3(plane_normal, rv3d->viewinv[2])) > eps_view_align));
 
     if (do_plane_isect) {
       float plane[4];
       plane_from_point_normal_v3(plane, co_depth, plane_normal);
-      do_plane_isect = ED_view3d_win_to_3d_on_plane(region, plane, mval_fl, rv3d->is_persp, co);
+      do_plane_isect = ED_view3d_win_to_3d_on_plane(*region, plane, mval_fl, rv3d->is_persp, co);
     }
 
     if (!do_plane_isect) {
-      ED_view3d_win_to_3d(v3d, region, co_depth, mval_fl, co);
+      ED_view3d_win_to_3d(v3d, *region, co_depth, mval_fl, co);
     }
   }
   else if (snap_elem & SCE_SNAP_TO_VERTEX) {
@@ -809,13 +809,13 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
     snap_elem_index[2] = index;
   }
 
-  snap_data->type_target = snap_elem;
-  copy_v3_v3(snap_data->loc, co);
-  copy_v3_v3(snap_data->nor, no);
-  copy_m4_m4(snap_data->obmat, obmat);
-  copy_v3_v3_int(snap_data->elem_index, snap_elem_index);
+  snap_data.type_target = snap_elem;
+  copy_v3_v3(snap_data.loc, co);
+  copy_v3_v3(snap_data.nor, no);
+  copy_m4_m4(snap_data.obmat, obmat);
+  copy_v3_v3_int(snap_data.elem_index, snap_elem_index);
 
-  copy_m3_m3(snap_data->plane_omat, omat);
+  copy_m3_m3(snap_data.plane_omat, omat);
 
   v3d_cursor_eventstate_save_xy(data_intern, mval);
 }
@@ -832,48 +832,48 @@ static bool v3d_cursor_snap_poll_fn(bContext *C)
     return false;
   }
 
-  ScrArea *area = CTX_wm_area(C);
-  if (area->spacetype != SPACE_VIEW3D) {
+  const ScrArea &area = *CTX_wm_area(*C);
+  if (area.spacetype != SPACE_VIEW3D) {
     return false;
   }
 
-  ARegion *region = CTX_wm_region(C);
+  ARegion *region = CTX_wm_region(*C);
   if (region->regiontype != RGN_TYPE_WINDOW) {
     if (!region->overlap) {
       return false;
     }
     /* Sometimes the cursor may be on an invisible part of an overlapping region. */
-    wmWindow *win = CTX_wm_window(C);
-    const wmEvent *event = win->runtime->eventstate;
-    if (ED_region_overlap_isect_xy(region, event->xy)) {
+    const wmWindow &win = *CTX_wm_window(*C);
+    const wmEvent &event = *win.runtime->eventstate;
+    if (ED_region_overlap_isect_xy(*region, event.xy)) {
       return false;
     }
     /* Find the visible region under the cursor.
      * TODO(Germano): Shouldn't this be the region in context? */
-    region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+    region = BKE_area_find_region_type(&area, RGN_TYPE_WINDOW);
   }
 
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
+  if (rv3d.runtime->tags & bke::RV3D_TAG_NAVIGATING) {
     /* Don't draw the cursor while navigating. It can be distracting. */
     return false;
   };
 
   /* Call this callback last and don't reuse the `state` as the caller can free the cursor. */
-  V3DSnapCursorState *state = ED_view3d_cursor_snap_state_active_get();
-  if (state->poll && !state->poll(region, state->poll_data)) {
+  V3DSnapCursorState &state = ED_view3d_cursor_snap_state_active_get();
+  if (state.poll && !state.poll(*region, state.poll_data)) {
     return false;
   }
 
   return true;
 }
 
-static void v3d_cursor_snap_draw_fn(bContext *C,
+static void v3d_cursor_snap_draw_fn(bContext &C,
                                     const int2 &xy,
                                     const float2 & /*tilt*/,
                                     void * /*customdata*/)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
   if (region->alignment == RGN_ALIGN_QSPLIT) {
     /* Quad-View. */
@@ -885,55 +885,55 @@ static void v3d_cursor_snap_draw_fn(bContext *C,
 
   const int2 mval(xy.x - region->winrct.xmin, xy.y - region->winrct.ymin);
 
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  V3DSnapCursorState *state = ED_view3d_cursor_snap_state_active_get();
-  V3DSnapCursorData *snap_data = &data_intern->snap_data;
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const SnapCursorDataIntern &data_intern = g_data_intern;
+  const V3DSnapCursorState &state = ED_view3d_cursor_snap_state_active_get();
+  const V3DSnapCursorData &snap_data = data_intern.snap_data;
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   Scene *scene = DEG_get_input_scene(depsgraph);
 
-  const wmWindow *win = CTX_wm_window(C);
-  const wmEvent *event = win->runtime->eventstate;
-  if (event && v3d_cursor_eventstate_has_changed(data_intern, state, mval, event->modifier)) {
-    View3D *v3d = CTX_wm_view3d(C);
-    v3d_cursor_snap_update(state, C, depsgraph, scene, region, v3d, mval, event->modifier);
+  const wmWindow &win = *CTX_wm_window(C);
+  const wmEvent *event = win.runtime->eventstate;
+  if (event && v3d_cursor_eventstate_has_changed(data_intern, &state, mval, event->modifier)) {
+    const View3D *v3d = CTX_wm_view3d(C);
+    v3d_cursor_snap_update(state, &C, depsgraph, *scene, region, v3d, mval, event->modifier);
   }
 
-  const bool draw_plane = state->draw_plane || state->draw_box;
-  if (snap_data->type_target == SCE_SNAP_TO_NONE && !draw_plane) {
+  const bool draw_plane = state.draw_plane || state.draw_box;
+  if (snap_data.type_target == SCE_SNAP_TO_NONE && !draw_plane) {
     return;
   }
 
   /* Setup viewport & matrix. */
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  wmViewport(&region->winrct);
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
+  wmViewport(region->winrct);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
   float matrix[4][4];
   if (draw_plane) {
-    copy_m4_m3(matrix, snap_data->plane_omat);
-    copy_v3_v3(matrix[3], snap_data->loc);
+    copy_m4_m3(matrix, snap_data.plane_omat);
+    copy_v3_v3(matrix[3], snap_data.loc);
 
     v3d_cursor_plane_draw(rv3d, scene->toolsettings->plane_axis, matrix);
   }
 
-  if (snap_data->type_target != SCE_SNAP_TO_NONE && (state->draw_point || state->draw_box)) {
-    const float *source_loc = (snap_data->type_target & SCE_SNAP_TO_EDGE_PERPENDICULAR) ?
-                                  state->prevpoint :
+  if (snap_data.type_target != SCE_SNAP_TO_NONE && (state.draw_point || state.draw_box)) {
+    const float *source_loc = (snap_data.type_target & SCE_SNAP_TO_EDGE_PERPENDICULAR) ?
+                                  state.prevpoint :
                                   nullptr;
 
-    ED_view3d_cursor_snap_draw_util(rv3d,
+    ED_view3d_cursor_snap_draw_util(&rv3d,
                                     source_loc,
-                                    snap_data->loc,
-                                    snap_data->type_source,
-                                    snap_data->type_target,
-                                    state->source_color,
-                                    state->target_color);
+                                    snap_data.loc,
+                                    snap_data.type_source,
+                                    snap_data.type_target,
+                                    state.source_color,
+                                    state.target_color);
   }
 
-  if (state->draw_box) {
+  if (state.draw_box) {
     GPU_matrix_mul(matrix);
-    cursor_box_draw(state->box_dimensions, state->color_box);
+    cursor_box_draw(state.box_dimensions, state.color_box);
   }
 
   /* Restore matrix. */
@@ -942,13 +942,13 @@ static void v3d_cursor_snap_draw_fn(bContext *C,
 
 /** \} */
 
-V3DSnapCursorState *ED_view3d_cursor_snap_state_active_get()
+V3DSnapCursorState &ED_view3d_cursor_snap_state_active_get()
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  if (data_intern->state_intern.is_empty()) {
-    return &g_data_intern.state_default;
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  if (data_intern.state_intern.is_empty()) {
+    return g_data_intern.state_default;
   }
-  return &(data_intern->state_intern.last())->snap_state;
+  return (data_intern.state_intern.last())->snap_state;
 }
 
 void ED_view3d_cursor_snap_state_active_set(V3DSnapCursorState *state)
@@ -973,49 +973,49 @@ void ED_view3d_cursor_snap_state_active_set(V3DSnapCursorState *state)
 
 static void v3d_cursor_snap_activate()
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
+  SnapCursorDataIntern &data_intern = g_data_intern;
 
-  if (!data_intern->handle) {
-    if (!data_intern->is_initiated) {
+  if (!data_intern.handle) {
+    if (!data_intern.is_initiated) {
       /* Only initiate intern data once.
        * TODO: ED_view3d_cursor_snap_init */
 
 #ifdef USE_SNAP_DETECT_FROM_KEYMAP_HACK
-      wmKeyConfig *keyconf = (G.main->wm.first())->runtime->defaultconf;
+      wmKeyConfig &keyconf = *(G.main->wm.first())->runtime->defaultconf;
 
-      data_intern->keymap = WM_modalkeymap_find(keyconf, "Generic Gizmo Tweak Modal Map");
+      data_intern.keymap = WM_modalkeymap_find(keyconf, "Generic Gizmo Tweak Modal Map");
       RNA_enum_value_from_id(
-          static_cast<const EnumPropertyItem *>(data_intern->keymap->modal_items),
+          static_cast<const EnumPropertyItem *>(data_intern.keymap->modal_items),
           "SNAP_ON",
-          &data_intern->snap_on);
+          data_intern.snap_on);
 #endif
-      data_intern->is_initiated = true;
+      data_intern.is_initiated = true;
     }
 
-    wmCursorOverlay *pc = WM_cursor_overlay_activate(
+    wmCursorOverlay &pc = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, v3d_cursor_snap_poll_fn, v3d_cursor_snap_draw_fn, nullptr);
-    data_intern->handle = pc;
+    data_intern.handle = &pc;
   }
 }
 
 static void v3d_cursor_snap_free()
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  if (data_intern->handle) {
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  if (data_intern.handle) {
     if (G_MAIN->wm.first_) {
-      WM_cursor_overlay_end(data_intern->handle);
+      WM_cursor_overlay_end(data_intern.handle);
     }
-    data_intern->handle = nullptr;
+    data_intern.handle = nullptr;
   }
-  if (data_intern->snap_context_v3d) {
-    ed::transform::snap_object_context_destroy(data_intern->snap_context_v3d);
-    data_intern->snap_context_v3d = nullptr;
+  if (data_intern.snap_context_v3d) {
+    ed::transform::snap_object_context_destroy(data_intern.snap_context_v3d);
+    data_intern.snap_context_v3d = nullptr;
   }
 }
 
-void ED_view3d_cursor_snap_state_default_set(V3DSnapCursorState *state)
+void ED_view3d_cursor_snap_state_default_set(const V3DSnapCursorState &state)
 {
-  g_data_intern.state_default = *state;
+  g_data_intern.state_default = state;
 
   /* These values are temporarily set by the tool.
    * They are not convenient as default values.
@@ -1027,31 +1027,31 @@ void ED_view3d_cursor_snap_state_default_set(V3DSnapCursorState *state)
   g_data_intern.state_default.poll_data = nullptr;
 }
 
-V3DSnapCursorState *ED_view3d_cursor_snap_state_create()
+V3DSnapCursorState &ED_view3d_cursor_snap_state_create()
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  if (!data_intern->handle) {
+  const SnapCursorDataIntern &data_intern = g_data_intern;
+  if (!data_intern.handle) {
     v3d_cursor_snap_activate();
   }
 
-  SnapStateIntern *state_intern = MEM_new_uninitialized<SnapStateIntern>(__func__);
-  state_intern->snap_state = g_data_intern.state_default;
-  BLI_addtail(&g_data_intern.state_intern, state_intern);
+  SnapStateIntern &state_intern = *MEM_new_uninitialized<SnapStateIntern>(__func__);
+  state_intern.snap_state = g_data_intern.state_default;
+  BLI_addtail(&g_data_intern.state_intern, &state_intern);
 
-  return &state_intern->snap_state;
+  return state_intern.snap_state;
 }
 
 void ED_view3d_cursor_snap_state_free(V3DSnapCursorState *state)
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  if (data_intern->state_intern.is_empty()) {
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  if (data_intern.state_intern.is_empty()) {
     return;
   }
 
   SnapStateIntern *state_intern = STATE_INTERN_GET(state);
-  BLI_remlink(&data_intern->state_intern, state_intern);
+  BLI_remlink(&data_intern.state_intern, state_intern);
   MEM_delete(state_intern);
-  if (data_intern->state_intern.is_empty()) {
+  if (data_intern.state_intern.is_empty()) {
     v3d_cursor_snap_free();
   }
 }
@@ -1059,49 +1059,49 @@ void ED_view3d_cursor_snap_state_free(V3DSnapCursorState *state)
 void ED_view3d_cursor_snap_state_prevpoint_set(V3DSnapCursorState *state,
                                                const float prev_point[3])
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
+  SnapCursorDataIntern &data_intern = g_data_intern;
   if (!state) {
-    state = ED_view3d_cursor_snap_state_active_get();
+    state = &ED_view3d_cursor_snap_state_active_get();
   }
   if (prev_point) {
-    copy_v3_v3(data_intern->prevpoint_stack, prev_point);
-    state->prevpoint = data_intern->prevpoint_stack;
+    copy_v3_v3(data_intern.prevpoint_stack, prev_point);
+    state->prevpoint = data_intern.prevpoint_stack;
   }
   else {
     state->prevpoint = nullptr;
   }
 }
 
-void ED_view3d_cursor_snap_data_update(V3DSnapCursorState *state,
-                                       const bContext *C,
+void ED_view3d_cursor_snap_data_update(const V3DSnapCursorState *state,
+                                       const bContext &C,
                                        const ARegion *region,
                                        const int2 &mval)
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
+  const SnapCursorDataIntern &data_intern = g_data_intern;
   const wmEvent *event = CTX_wm_window(C)->runtime->eventstate;
   if (event && v3d_cursor_eventstate_has_changed(data_intern, state, mval, event->modifier)) {
-    Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    Scene *scene = DEG_get_input_scene(depsgraph);
-    View3D *v3d = CTX_wm_view3d(C);
+    Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+    Scene &scene = *DEG_get_input_scene(depsgraph);
+    const View3D *v3d = CTX_wm_view3d(C);
 
     if (!state) {
-      state = ED_view3d_cursor_snap_state_active_get();
+      state = &ED_view3d_cursor_snap_state_active_get();
     }
-    v3d_cursor_snap_update(state, C, depsgraph, scene, region, v3d, mval, event->modifier);
+    v3d_cursor_snap_update(*state, &C, depsgraph, scene, region, v3d, mval, event->modifier);
   }
 }
 
-V3DSnapCursorData *ED_view3d_cursor_snap_data_get()
+V3DSnapCursorData &ED_view3d_cursor_snap_data_get()
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
-  return &data_intern->snap_data;
+  SnapCursorDataIntern &data_intern = g_data_intern;
+  return data_intern.snap_data;
 }
 
-ed::transform::SnapObjectContext *ED_view3d_cursor_snap_context_ensure(Scene *scene)
+ed::transform::SnapObjectContext *ED_view3d_cursor_snap_context_ensure(const Scene *scene)
 {
-  SnapCursorDataIntern *data_intern = &g_data_intern;
+  SnapCursorDataIntern &data_intern = g_data_intern;
   v3d_cursor_snap_context_ensure(scene);
-  return data_intern->snap_context_v3d;
+  return data_intern.snap_context_v3d;
 }
 
 }  // namespace blender

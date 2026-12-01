@@ -65,7 +65,7 @@ static std::optional<float3> find_curves_brush_position(const CurvesGeometry &cu
   const float brush_inner_radius_re = std::min<float>(brush_radius_re, float(UI_UNIT_X) / 3.0f);
   const float brush_inner_radius_sq_re = pow2f(brush_inner_radius_re);
 
-  const float4x4 projection = ED_view3d_ob_project_mat_get(&rv3d, &object);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(rv3d, object);
   const float2 brush_pos_re = ED_view3d_project_float_v2_m4(&region, ray_start_cu, projection);
 
   const float max_depth_sq_cu = math::distance_squared(ray_start_cu, ray_end_cu);
@@ -184,22 +184,22 @@ std::optional<CurvesBrush3D> sample_curves_3d_brush(const Depsgraph &depsgraph,
   const Curves &curves_id = *id_cast<Curves *>(curves_object.data);
   const CurvesGeometry &curves = curves_id.geometry.wrap();
   Object *surface_object = curves_id.surface;
-  Object *surface_object_eval = DEG_get_evaluated(&depsgraph, surface_object);
+  const Object *surface_object_eval = DEG_get_evaluated(&depsgraph, surface_object);
 
   float3 center_ray_start_wo, center_ray_end_wo;
   ED_view3d_win_to_segment_clipped(
-      &depsgraph, &region, &v3d, brush_pos_re, center_ray_start_wo, center_ray_end_wo, true);
+      &depsgraph, region, &v3d, brush_pos_re, center_ray_start_wo, center_ray_end_wo, true);
 
   /* Shorten ray when the surface object is hit. */
-  const bool use_surface_object_clip = surface_object_eval &&
-                                       (BKE_object_visibility(surface_object_eval, deg_eval_mode) &
-                                        OB_VISIBLE_SELF);
+  const bool use_surface_object_clip =
+      surface_object_eval &&
+      (BKE_object_visibility(*surface_object_eval, deg_eval_mode) & OB_VISIBLE_SELF);
   if (use_surface_object_clip && !xray_enabled) {
     const float4x4 surface_to_world_mat(surface_object->object_to_world().ptr());
     const float4x4 world_to_surface_mat = math::invert(surface_to_world_mat);
 
-    Mesh *surface_eval = BKE_object_get_evaluated_mesh(surface_object_eval);
-    const bke::bvh::Tree &surface_bvh = surface_eval->bvh_tris();
+    const Mesh &surface_eval = *BKE_object_get_evaluated_mesh(*surface_object_eval);
+    const bke::bvh::Tree &surface_bvh = surface_eval.bvh_tris();
 
     const float3 center_ray_start_su = math::transform_point(world_to_surface_mat,
                                                              center_ray_start_wo);
@@ -247,7 +247,7 @@ std::optional<CurvesBrush3D> sample_curves_3d_brush(const Depsgraph &depsgraph,
   /* Determine the 3D brush radius. */
   float3 radius_ray_start_wo, radius_ray_end_wo;
   ED_view3d_win_to_segment_clipped(&depsgraph,
-                                   &region,
+                                   region,
                                    &v3d,
                                    brush_pos_re + float2(brush_radius_re, 0.0f),
                                    radius_ray_start_wo,
@@ -274,7 +274,7 @@ std::optional<CurvesBrush3D> sample_curves_surface_3d_brush(
 {
   float3 brush_ray_start_wo, brush_ray_end_wo;
   ED_view3d_win_to_segment_clipped(
-      &depsgraph, &region, &v3d, brush_pos_re, brush_ray_start_wo, brush_ray_end_wo, true);
+      &depsgraph, region, &v3d, brush_pos_re, brush_ray_start_wo, brush_ray_end_wo, true);
   const float3 brush_ray_start_su = math::transform_point(transforms.world_to_surface,
                                                           brush_ray_start_wo);
   const float3 brush_ray_end_su = math::transform_point(transforms.world_to_surface,
@@ -290,7 +290,7 @@ std::optional<CurvesBrush3D> sample_curves_surface_3d_brush(
 
   float3 brush_radius_ray_start_wo, brush_radius_ray_end_wo;
   ED_view3d_win_to_segment_clipped(&depsgraph,
-                                   &region,
+                                   region,
                                    &v3d,
                                    brush_pos_re + float2(brush_radius_re, 0),
                                    brush_radius_ray_start_wo,

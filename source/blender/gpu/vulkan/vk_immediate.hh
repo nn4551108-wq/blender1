@@ -44,7 +44,7 @@ class VKImmediate : public Immediate {
 
  private:
   VKBufferWithOffset active_buffer() const;
-  VkDeviceSize buffer_bytes_free();
+  VkDeviceSize buffer_bytes_free() const;
 
   VKBuffer &ensure_space(VkDeviceSize bytes_needed, VkDeviceSize offset_alignment);
 };

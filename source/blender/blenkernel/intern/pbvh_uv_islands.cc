@@ -41,7 +41,7 @@ static void uv_edge_append_to_uv_verts(UVIsland &island, const int uv_edge_i)
   }
 }
 
-static void uv_primitive_append_to_uv_edges(UVIsland &island, UVPrimitive &uv_primitive)
+static void uv_primitive_append_to_uv_edges(UVIsland &island, const UVPrimitive &uv_primitive)
 {
   for (const int uv_edge_i : uv_primitive.edges) {
     island.uv_edges[uv_edge_i].uv_primitive_indices.append_non_duplicates(
@@ -49,7 +49,7 @@ static void uv_primitive_append_to_uv_edges(UVIsland &island, UVPrimitive &uv_pr
   }
 }
 
-static void uv_primitive_append_to_uv_verts(UVIsland &island, UVPrimitive &uv_primitive)
+static void uv_primitive_append_to_uv_verts(UVIsland &island, const UVPrimitive &uv_primitive)
 {
   for (const int uv_edge_i : uv_primitive.edges) {
     uv_edge_append_to_uv_verts(island, uv_edge_i);
@@ -258,7 +258,7 @@ bool UVEdge::has_same_verts(const UVIsland &island, const int2 &edge) const
   return has_same_verts(island, edge[0], edge[1]);
 }
 
-int UVEdge::get_other_uv_vert(const UVIsland &island, const int vert)
+int UVEdge::get_other_uv_vert(const UVIsland &island, const int vert) const
 {
   if (island.uv_verts[verts[0]].vert == vert) {
     return verts[1];
@@ -307,8 +307,8 @@ int UVIsland::lookup(const UVEdge &edge)
   }
   const UVVert &found_vert = this->uv_verts[found_vert_i];
   for (const int uv_edge_i : found_vert.uv_edges) {
-    UVEdge *e = &this->uv_edges[uv_edge_i];
-    const int other_vert_i = e->get_other_uv_vert(*this, found_vert.vert);
+    const UVEdge &e = this->uv_edges[uv_edge_i];
+    const int other_vert_i = e.get_other_uv_vert(*this, found_vert.vert);
     const UVVert &other_vert = this->uv_verts[other_vert_i];
     if (other_vert.vert == edge_vert_1.vert && other_vert.uv == edge_vert_1.uv) {
       return uv_edge_i;
@@ -325,12 +325,12 @@ int UVIsland::lookup_or_create(const UVEdge &edge)
   }
 
   uv_edges.append(edge);
-  UVEdge *result = &uv_edges.last();
-  result->uv_primitive_indices.clear();
+  UVEdge &result = uv_edges.last();
+  result.uv_primitive_indices.clear();
   return uv_edges.size() - 1;
 }
 
-static UVPrimitive *add_primitive(const MeshData &mesh_data,
+static UVPrimitive &add_primitive(const MeshData &mesh_data,
                                   UVIsland &uv_island,
                                   const int primitive_i,
                                   const Span<bool> tri_corner_near_border)
@@ -338,7 +338,7 @@ static UVPrimitive *add_primitive(const MeshData &mesh_data,
   UVPrimitive uv_primitive(primitive_i);
   const int3 &tri = mesh_data.corner_tris[primitive_i];
   uv_island.uv_primitives.append(uv_primitive);
-  UVPrimitive *uv_primitive_ptr = &uv_island.uv_primitives.last();
+  UVPrimitive &uv_primitive_ptr = uv_island.uv_primitives.last();
   for (const int i : IndexRange(3)) {
     const int corner_1 = tri[i];
     const int corner_2 = tri[(i + 1) % 3];
@@ -347,9 +347,9 @@ static UVPrimitive *add_primitive(const MeshData &mesh_data,
     uv_edge_template.verts[0] = uv_island.lookup_or_create(UVVert(mesh_data, corner_1));
     uv_edge_template.verts[1] = uv_island.lookup_or_create(UVVert(mesh_data, corner_2));
     const int uv_edge_i = uv_island.lookup_or_create(uv_edge_template);
-    uv_primitive_ptr->edges[i] = uv_edge_i;
+    uv_primitive_ptr.edges[i] = uv_edge_i;
     uv_edge_append_to_uv_verts(uv_island, uv_edge_i);
-    uv_island.uv_edges[uv_edge_i].uv_primitive_indices.append(uv_primitive_ptr->primitive_i);
+    uv_island.uv_edges[uv_edge_i].uv_primitive_indices.append(uv_primitive_ptr.primitive_i);
   }
   return uv_primitive_ptr;
 }
@@ -578,7 +578,7 @@ struct Fan {
                             const int to_vert)
   {
     int current_vert = from_vert;
-    for (FanSegment *segment : path) {
+    for (const FanSegment *segment : path) {
       int v1 = mesh_data.corner_verts[segment->tri[segment->vert_order[1]]];
       int v2 = mesh_data.corner_verts[segment->tri[segment->vert_order[2]]];
       if (!ELEM(current_vert, v1, v2)) {
@@ -609,8 +609,8 @@ struct Fan {
     result.reserve(edge_order.size());
     int index = 0;
     while (true) {
-      FanSegment *segment = edge_order[index];
-      int v2 = mesh_data.corner_verts[segment->tri[segment->vert_order[from_vert_order]]];
+      const FanSegment &segment = *edge_order[index];
+      int v2 = mesh_data.corner_verts[segment.tri[segment.vert_order[from_vert_order]]];
       if (v2 == from_vert) {
         break;
       }
@@ -641,7 +641,7 @@ struct Fan {
   static int64_t score(const Span<FanSegment *> solution)
   {
     int64_t not_visited_steps = 0;
-    for (FanSegment *segment : solution) {
+    for (const FanSegment *segment : solution) {
       if (!segment->flags.found) {
         not_visited_steps++;
       }
@@ -748,7 +748,7 @@ static void add_uv_primitive_shared_uv_edge(const MeshData &mesh_data,
  */
 static int find_fill_primitive(const MeshData &mesh_data,
                                const UVIsland &island,
-                               UVBorderCorner &corner)
+                               const UVBorderCorner &corner)
 {
   if (corner.first->get_uv_vert(island, 1) != corner.second->get_uv_vert(island, 0)) {
     return -1;
@@ -873,20 +873,20 @@ static void extend_at_vert(const MeshData &mesh_data,
 
     /* Update border after adding the new geometry. */
     {
-      UVBorderEdge *border_edge = corner.first;
-      border_edge->uv_primitive = new_prim_1_i;
-      border_edge->uv_edge_i = island.uv_primitives[border_edge->uv_primitive].get_uv_edge(
+      UVBorderEdge &border_edge = *corner.first;
+      border_edge.uv_primitive = new_prim_1_i;
+      border_edge.uv_edge_i = island.uv_primitives[border_edge.uv_primitive].get_uv_edge(
           island, island.uv_verts[corner.first->get_uv_vert(island, 0)].uv, center_uv);
-      border_edge->reverse_order =
-          island.uv_verts[island.uv_edges[border_edge->uv_edge_i].verts[0]].uv == center_uv;
+      border_edge.reverse_order =
+          island.uv_verts[island.uv_edges[border_edge.uv_edge_i].verts[0]].uv == center_uv;
     }
     {
-      UVBorderEdge *border_edge = corner.second;
-      border_edge->uv_primitive = new_prim_2_i;
-      border_edge->uv_edge_i = island.uv_primitives[border_edge->uv_primitive].get_uv_edge(
+      UVBorderEdge &border_edge = *corner.second;
+      border_edge.uv_primitive = new_prim_2_i;
+      border_edge.uv_edge_i = island.uv_primitives[border_edge.uv_primitive].get_uv_edge(
           island, island.uv_verts[corner.second->get_uv_vert(island, 1)].uv, center_uv);
-      border_edge->reverse_order =
-          island.uv_verts[island.uv_edges[border_edge->uv_edge_i].verts[1]].uv == center_uv;
+      border_edge.reverse_order =
+          island.uv_verts[island.uv_edges[border_edge.uv_edge_i].verts[1]].uv == center_uv;
     }
 
     r_modified.append(corner.first);
@@ -909,7 +909,7 @@ static void extend_at_vert(const MeshData &mesh_data,
       float factor = (segment_index + 1.0f) / num_to_add;
       float2 new_uv = corner.uv(island, factor, min_uv_distance);
 
-      FanSegment &segment = *winding_solution[segment_index];
+      const FanSegment &segment = *winding_solution[segment_index];
 
       const int fill_primitive_i = segment.primitive_index;
       const int3 &tri_fill = mesh_data.corner_tris[fill_primitive_i];
@@ -942,7 +942,7 @@ static void extend_at_vert(const MeshData &mesh_data,
     corner.first->removed = true;
     corner.second->removed = true;
     UVBorderEdge *prev_edge = corner.first->prev;
-    for (UVBorderEdge &new_border : new_border_edges) {
+    for (const UVBorderEdge &new_border : new_border_edges) {
       border.edges_extend_border.append(new_border);
       UVBorderEdge *new_edge = &border.edges_extend_border.last();
       new_edge->border_index = border_index;
@@ -1027,23 +1027,23 @@ void UVIsland::extend_border(const MeshData &mesh_data,
   while (!queue.empty()) {
     const HeapEntry entry = queue.top();
     queue.pop();
-    UVBorderEdge *border_edge = entry.edge;
-    if (!border_edge->is_extendable(*this)) {
+    UVBorderEdge &border_edge = *entry.edge;
+    if (!border_edge.is_extendable(*this)) {
       continue;
     }
 
-    const int uv_vert_i = border_edge->get_uv_vert(*this, 0);
+    const int uv_vert_i = border_edge.get_uv_vert(*this, 0);
     float2 uv_vert_uv = uv_verts[uv_vert_i].uv;
-    UVBorder &border = borders[border_edge->border_index];
+    const UVBorder &border = borders[border_edge.border_index];
 
     /* If the angle changed, re-queue with new angle. */
-    const float angle = border.outside_angle(*this, *border_edge);
+    const float angle = border.outside_angle(*this, border_edge);
     if (angle != entry.angle) {
-      queue_edge(angle, *border_edge);
+      queue_edge(angle, border_edge);
       continue;
     }
 
-    UVBorderCorner extension_corner(border_edge->prev, border_edge, angle);
+    UVBorderCorner extension_corner(border_edge.prev, border_edge, angle);
 
     /* Found corner is outside the mask, the corner should not be considered for extension. */
     const UVIslandsMask::Tile *tile = mask.find_tile(uv_vert_uv);
@@ -1059,7 +1059,7 @@ void UVIsland::extend_border(const MeshData &mesh_data,
       /* Queue modified and newly generated edges. */
       for (UVBorderEdge *modified_edge : modified_edges) {
         if (modified_edge->is_extendable(*this)) {
-          UVBorder &modified_border = borders[modified_edge->border_index];
+          const UVBorder &modified_border = borders[modified_edge->border_index];
           const float angle = modified_border.outside_angle(*this, *modified_edge);
           queue_edge(angle, *modified_edge);
         }
@@ -1140,7 +1140,7 @@ std::optional<UVBorder> extract_border_from_edges(const UVIsland &island,
   if (!start_index) {
     return std::nullopt;
   }
-  UVBorderEdge &start_edge = edges[*start_index];
+  const UVBorderEdge &start_edge = edges[*start_index];
   UVBorder border;
   border.edges.append(start_edge);
   borders_used[*start_index].set();
@@ -1226,12 +1226,12 @@ void UVBorder::setup_links(const int64_t border_index)
 /** \name UVBorderCorner
  * \{ */
 
-UVBorderCorner::UVBorderCorner(UVBorderEdge *first, UVBorderEdge *second, float angle)
-    : first(first), second(second), angle(angle)
+UVBorderCorner::UVBorderCorner(UVBorderEdge *first, UVBorderEdge &second, float angle)
+    : first(first), second(&second), angle(angle)
 {
 }
 
-float2 UVBorderCorner::uv(const UVIsland &island, float factor, float min_uv_distance)
+float2 UVBorderCorner::uv(const UVIsland &island, float factor, float min_uv_distance) const
 {
   using namespace blender::math;
   float2 origin = island.uv_verts[first->get_uv_vert(island, 1)].uv;

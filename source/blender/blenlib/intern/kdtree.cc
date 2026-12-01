@@ -585,7 +585,7 @@ template<typename T> class TreeBuilder {
   int partition_points_in_blocks(const int start,
                                  const int end,
                                  const int dim,
-                                 const value_type split_value)
+                                 const value_type split_value) const
   {
     const MutableSpan<BuildPoint> points = build_points_;
     const int count = end - start;
@@ -744,9 +744,9 @@ LinearAllocator<> &KDTree<T>::make_allocator(const int points_num,
 
   void *buffer = MEM_new_uninitialized_aligned(size, alignof(LinearAllocator<>), __func__);
   r_owned = buffer;
-  LinearAllocator<> *allocator = new (buffer) LinearAllocator<>();
-  allocator->provide_buffer(static_cast<char *>(buffer) + sizeof(LinearAllocator<>), rest);
-  return *allocator;
+  LinearAllocator<> &allocator = *new (buffer) LinearAllocator<>();
+  allocator.provide_buffer(static_cast<char *>(buffer) + sizeof(LinearAllocator<>), rest);
+  return allocator;
 }
 
 template<typename T> KDTree<T>::~KDTree()

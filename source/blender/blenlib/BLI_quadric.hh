@@ -18,8 +18,8 @@ struct Quadric {
 
 /* Conversion. */
 
-void BLI_quadric_from_plane(Quadric *q, const double v[4]);
-void BLI_quadric_to_vector_v3(const Quadric *q, double v[3]);
+void BLI_quadric_from_plane(Quadric &q, const double v[4]);
+void BLI_quadric_to_vector_v3(const Quadric &q, double v[3]);
 
 void BLI_quadric_clear(Quadric *q);
 
@@ -31,7 +31,7 @@ void BLI_quadric_mul(Quadric *a, double scalar);
 
 /* Solve. */
 
-double BLI_quadric_evaluate(const Quadric *q, const double v[3]);
-bool BLI_quadric_optimize(const Quadric *q, double v[3], double epsilon);
+double BLI_quadric_evaluate(const Quadric &q, const double v[3]);
+bool BLI_quadric_optimize(const Quadric &q, double v[3], double epsilon);
 
 }  // namespace blender

@@ -38,7 +38,7 @@ class GroupOutputNodeParser : public GroupNodeParser {
   NodeItem compute_full() override;
 
  private:
-  static std::string out_name(const bNodeSocket *out_socket);
+  static std::string out_name(const bNodeSocket &out_socket);
 };
 
 class GroupInputNodeParser : public GroupNodeParser {

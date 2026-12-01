@@ -26,12 +26,12 @@ BHeadType BlenderHeader::bhead_type() const
   return BHeadType::LargeBHead8;
 }
 
-BlenderHeaderVariant BLO_readfile_blender_header_decode(FileReader *file)
+BlenderHeaderVariant BLO_readfile_blender_header_decode(FileReader &file)
 {
   char header_bytes[MAX_SIZEOFBLENDERHEADER];
   /* We read the minimal number of header bytes first. If necessary, the remaining bytes are read
    * below. */
-  int64_t readsize = file->read(file, header_bytes, MIN_SIZEOFBLENDERHEADER);
+  int64_t readsize = file.read(&file, header_bytes, MIN_SIZEOFBLENDERHEADER);
   if (readsize != MIN_SIZEOFBLENDERHEADER) {
     return BlenderHeaderInvalid{};
   }
@@ -92,7 +92,7 @@ BlenderHeaderVariant BLO_readfile_blender_header_decode(FileReader *file)
 
   /* Read remaining header bytes. */
   const int64_t remaining_bytes_to_read = header_size - MIN_SIZEOFBLENDERHEADER;
-  readsize = file->read(file, header_bytes + MIN_SIZEOFBLENDERHEADER, remaining_bytes_to_read);
+  readsize = file.read(&file, header_bytes + MIN_SIZEOFBLENDERHEADER, remaining_bytes_to_read);
   if (readsize != remaining_bytes_to_read) {
     return BlenderHeaderUnknown{};
   }

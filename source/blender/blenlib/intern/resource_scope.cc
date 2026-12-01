@@ -38,7 +38,7 @@ LinearAllocator<> &ResourceScope::create_own_allocator_in_buffer(ResourceDataLis
   /* Provide the initial buffer to the allocator. */
   const int64_t extra_size = size - sizeof(LinearAllocator<>);
   if (extra_size > 0) {
-    void *initial_data = static_cast<char *>(data) + sizeof(LinearAllocator<>);
+    const void *initial_data = static_cast<char *>(data) + sizeof(LinearAllocator<>);
     allocator->provide_buffer(initial_data, extra_size);
   }
 
@@ -48,16 +48,17 @@ LinearAllocator<> &ResourceScope::create_own_allocator_in_buffer(ResourceDataLis
 
   /* The allocator has to be destructed. However, the memory only has to be freed if it's actually
    * owned by the #ResourceScope. */
-  auto free_fn = free_on_destruct ?
-                     [](void *buffer) {
-                       LinearAllocator<> *allocator = static_cast<LinearAllocator<> *>(buffer);
-                       std::destroy_at(allocator);
-                       MEM_delete_void(buffer);
-                     } :
-                     [](void *buffer) {
-                       LinearAllocator<> *allocator = static_cast<LinearAllocator<> *>(buffer);
-                       std::destroy_at(allocator);
-                     };
+  auto free_fn =
+      free_on_destruct ?
+          [](void *buffer) {
+            const LinearAllocator<> *allocator = static_cast<LinearAllocator<> *>(buffer);
+            std::destroy_at(allocator);
+            MEM_delete_void(buffer);
+          } :
+          [](void *buffer) {
+            const LinearAllocator<> *allocator = static_cast<LinearAllocator<> *>(buffer);
+            std::destroy_at(allocator);
+          };
   r_resources.append(*allocator, ResourceData{allocator, free_fn});
 
   return *allocator;
@@ -79,7 +80,7 @@ ResourceScope::~ResourceScope()
 {
   /* Frees all resources in reverse order of construction. Note that #ChunkedList always iterates
    * in reverse order. */
-  LinearAllocator<> *used_allocator = &allocator_;
+  const LinearAllocator<> *used_allocator = &allocator_;
   for (ResourceData &resource : resources_) {
     void *data = resource.data;
     resource.free(data);

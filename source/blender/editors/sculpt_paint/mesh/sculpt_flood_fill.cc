@@ -60,7 +60,7 @@ void FillDataBMesh::add_initial(BMVert *vertex)
 void FillDataBMesh::add_initial(BMesh &bm, const Span<int> verts)
 {
   for (const int vert : verts) {
-    this->add_initial(BM_vert_at_index(&bm, vert));
+    this->add_initial(BM_vert_at_index(bm, vert));
   }
 }
 
@@ -86,7 +86,7 @@ void FillDataMesh::execute(Object &object,
                            const GroupedSpan<int> vert_to_face_map,
                            FunctionRef<bool(int from_v, int to_v)> func)
 {
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -122,7 +122,7 @@ void FillDataMesh::execute(Object &object,
 }
 
 void FillDataGrids::execute(
-    Object & /*object*/,
+    const Object & /*object*/,
     const SubdivCCG &subdiv_ccg,
     FunctionRef<bool(SubdivCCGCoord from_v, SubdivCCGCoord to_v, bool is_duplicate)> func)
 {
@@ -178,7 +178,7 @@ void FillDataBMesh::execute(Object &object, FunctionRef<bool(BMVert *from_v, BMV
     if (!this->fake_neighbors.is_empty() &&
         this->fake_neighbors[BM_elem_index_get(from_v)] != FAKE_NEIGHBOR_NONE)
     {
-      neighbors.append(BM_vert_at_index(bm, this->fake_neighbors[BM_elem_index_get(from_v)]));
+      neighbors.append(BM_vert_at_index(*bm, this->fake_neighbors[BM_elem_index_get(from_v)]));
     }
 
     for (BMVert *neighbor : vert_neighbors_get_bmesh(*from_v, neighbors)) {

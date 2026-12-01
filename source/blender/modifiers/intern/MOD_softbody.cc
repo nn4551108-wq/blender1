@@ -29,53 +29,53 @@
 namespace blender {
 
 static void deform_verts(ModifierData * /*md*/,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh * /*mesh*/,
                          MutableSpan<float3> positions)
 {
-  Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
-  sbObjectStep(ctx->depsgraph,
+  Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
+  sbObjectStep(ctx.depsgraph,
                scene,
-               ctx->object,
-               DEG_get_ctime(ctx->depsgraph),
+               *ctx.object,
+               DEG_get_ctime(ctx.depsgraph),
                reinterpret_cast<float (*)[3]>(positions.data()),
                positions.size());
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
 
-static void update_depsgraph(ModifierData * /*md*/, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData & /*md*/, const ModifierUpdateDepsgraphContext &ctx)
 {
-  if (ctx->object->soft) {
+  if (ctx.object->soft) {
     /* Actual code uses ccd_build_deflector_hash */
-    DEG_add_collision_relations(ctx->node,
-                                ctx->object,
-                                ctx->object->soft->collision_group,
+    DEG_add_collision_relations(ctx.node,
+                                ctx.object,
+                                ctx.object->soft->collision_group,
                                 eModifierType_Collision,
                                 nullptr,
                                 "Softbody Collision");
     DEG_add_forcefield_relations(
-        ctx->node, ctx->object, ctx->object->soft->effector_weights, true, 0, "Softbody Field");
+        ctx.node, ctx.object, *ctx.object->soft->effector_weights, true, 0, "Softbody Field");
   }
   /* We need our own transformation as well. */
-  DEG_add_depends_on_transform_relation(ctx->node, "SoftBody Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "SoftBody Modifier");
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.label(RPT_("Settings are inside the Physics tab"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Softbody, panel_draw);
 }

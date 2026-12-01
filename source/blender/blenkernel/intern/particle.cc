@@ -87,16 +87,16 @@
 
 namespace blender {
 
-static void fluid_free_settings(SPHFluidSettings *fluid);
+static void fluid_free_settings(const SPHFluidSettings *fluid);
 
 static void particle_settings_init(ID *id)
 {
   ParticleSettings *particle_settings = id_cast<ParticleSettings *>(id);
   INIT_DEFAULT_STRUCT_AFTER(particle_settings, id);
 
-  particle_settings->effector_weights = BKE_effector_add_weights(nullptr);
-  particle_settings->pd = BKE_partdeflect_new(PFIELD_NULL);
-  particle_settings->pd2 = BKE_partdeflect_new(PFIELD_NULL);
+  particle_settings->effector_weights = &BKE_effector_add_weights(nullptr);
+  particle_settings->pd = &BKE_partdeflect_new(PFIELD_NULL);
+  particle_settings->pd2 = &BKE_partdeflect_new(PFIELD_NULL);
 }
 
 static void particle_settings_copy_data(Main * /*bmain*/,
@@ -105,185 +105,185 @@ static void particle_settings_copy_data(Main * /*bmain*/,
                                         const ID *id_src,
                                         const int /*flag*/)
 {
-  ParticleSettings *particle_settings_dst = id_cast<ParticleSettings *>(id_dst);
-  const ParticleSettings *particle_settings_src = id_cast<const ParticleSettings *>(id_src);
+  ParticleSettings &particle_settings_dst = *id_cast<ParticleSettings *>(id_dst);
+  const ParticleSettings &particle_settings_src = *id_cast<const ParticleSettings *>(id_src);
 
-  particle_settings_dst->pd = BKE_partdeflect_copy(particle_settings_src->pd);
-  particle_settings_dst->pd2 = BKE_partdeflect_copy(particle_settings_src->pd2);
-  particle_settings_dst->effector_weights = static_cast<EffectorWeights *>(
-      MEM_dupalloc(particle_settings_src->effector_weights));
-  particle_settings_dst->fluid = static_cast<SPHFluidSettings *>(
-      MEM_dupalloc(particle_settings_src->fluid));
+  particle_settings_dst.pd = BKE_partdeflect_copy(particle_settings_src.pd);
+  particle_settings_dst.pd2 = BKE_partdeflect_copy(particle_settings_src.pd2);
+  particle_settings_dst.effector_weights = static_cast<EffectorWeights *>(
+      MEM_dupalloc(particle_settings_src.effector_weights));
+  particle_settings_dst.fluid = static_cast<SPHFluidSettings *>(
+      MEM_dupalloc(particle_settings_src.fluid));
 
-  if (particle_settings_src->clumpcurve) {
-    particle_settings_dst->clumpcurve = BKE_curvemapping_copy(particle_settings_src->clumpcurve);
+  if (particle_settings_src.clumpcurve) {
+    particle_settings_dst.clumpcurve = BKE_curvemapping_copy(particle_settings_src.clumpcurve);
   }
-  if (particle_settings_src->roughcurve) {
-    particle_settings_dst->roughcurve = BKE_curvemapping_copy(particle_settings_src->roughcurve);
+  if (particle_settings_src.roughcurve) {
+    particle_settings_dst.roughcurve = BKE_curvemapping_copy(particle_settings_src.roughcurve);
   }
-  if (particle_settings_src->twistcurve) {
-    particle_settings_dst->twistcurve = BKE_curvemapping_copy(particle_settings_src->twistcurve);
+  if (particle_settings_src.twistcurve) {
+    particle_settings_dst.twistcurve = BKE_curvemapping_copy(particle_settings_src.twistcurve);
   }
 
-  particle_settings_dst->boids = boid_copy_settings(particle_settings_src->boids);
+  particle_settings_dst.boids = boid_copy_settings(particle_settings_src.boids);
 
   for (int a = 0; a < MAX_MTEX; a++) {
-    if (particle_settings_src->mtex[a]) {
-      particle_settings_dst->mtex[a] = static_cast<MTex *>(
-          MEM_dupalloc(particle_settings_src->mtex[a]));
+    if (particle_settings_src.mtex[a]) {
+      particle_settings_dst.mtex[a] = static_cast<MTex *>(
+          MEM_dupalloc(particle_settings_src.mtex[a]));
     }
   }
 
-  BLI_duplicatelist(&particle_settings_dst->instance_weights,
-                    &particle_settings_src->instance_weights);
+  BLI_duplicatelist(&particle_settings_dst.instance_weights,
+                    &particle_settings_src.instance_weights);
 }
 
 static void particle_settings_free_data(ID *id)
 {
-  ParticleSettings *particle_settings = id_cast<ParticleSettings *>(id);
+  ParticleSettings &particle_settings = *id_cast<ParticleSettings *>(id);
 
   for (int a = 0; a < MAX_MTEX; a++) {
-    MEM_SAFE_DELETE(particle_settings->mtex[a]);
+    MEM_SAFE_DELETE(particle_settings.mtex[a]);
   }
 
-  if (particle_settings->clumpcurve) {
-    BKE_curvemapping_free(particle_settings->clumpcurve);
+  if (particle_settings.clumpcurve) {
+    BKE_curvemapping_free(particle_settings.clumpcurve);
   }
-  if (particle_settings->roughcurve) {
-    BKE_curvemapping_free(particle_settings->roughcurve);
+  if (particle_settings.roughcurve) {
+    BKE_curvemapping_free(particle_settings.roughcurve);
   }
-  if (particle_settings->twistcurve) {
-    BKE_curvemapping_free(particle_settings->twistcurve);
+  if (particle_settings.twistcurve) {
+    BKE_curvemapping_free(particle_settings.twistcurve);
   }
 
-  BKE_partdeflect_free(particle_settings->pd);
-  BKE_partdeflect_free(particle_settings->pd2);
+  BKE_partdeflect_free(particle_settings.pd);
+  BKE_partdeflect_free(particle_settings.pd2);
 
-  MEM_SAFE_DELETE(particle_settings->effector_weights);
+  MEM_SAFE_DELETE(particle_settings.effector_weights);
 
-  particle_settings->instance_weights.free_no_destruct();
+  particle_settings.instance_weights.free_no_destruct();
 
-  boid_free_settings(particle_settings->boids);
-  fluid_free_settings(particle_settings->fluid);
+  boid_free_settings(particle_settings.boids);
+  fluid_free_settings(particle_settings.fluid);
 }
 
 static void particle_settings_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  ParticleSettings *psett = reinterpret_cast<ParticleSettings *>(id);
-  const int flag = BKE_lib_query_foreachid_process_flags_get(data);
+  ParticleSettings &psett = *reinterpret_cast<ParticleSettings *>(id);
+  const int flag = BKE_lib_query_foreachid_process_flags_get(*data);
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->instance_collection, IDWALK_CB_USER);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->instance_object, IDWALK_CB_NOP);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->bb_ob, IDWALK_CB_NOP);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->collision_group, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.instance_collection, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.instance_object, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.bb_ob, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.collision_group, IDWALK_CB_NOP);
 
   for (int i = 0; i < MAX_MTEX; i++) {
-    if (psett->mtex[i]) {
+    if (psett.mtex[i]) {
       BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data,
-                                              BKE_texture_mtex_foreach_id(data, psett->mtex[i]));
+                                              BKE_texture_mtex_foreach_id(data, *psett.mtex[i]));
     }
   }
 
-  if (psett->effector_weights) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->effector_weights->group, IDWALK_CB_USER);
+  if (psett.effector_weights) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.effector_weights->group, IDWALK_CB_USER);
   }
 
-  if (psett->pd) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->pd->tex, IDWALK_CB_USER);
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->pd->f_source, IDWALK_CB_NOP);
+  if (psett.pd) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.pd->tex, IDWALK_CB_USER);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.pd->f_source, IDWALK_CB_NOP);
   }
-  if (psett->pd2) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->pd2->tex, IDWALK_CB_USER);
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->pd2->f_source, IDWALK_CB_NOP);
+  if (psett.pd2) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.pd2->tex, IDWALK_CB_USER);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.pd2->f_source, IDWALK_CB_NOP);
   }
 
-  if (psett->boids) {
-    for (BoidState &state : psett->boids->states) {
+  if (psett.boids) {
+    for (BoidState &state : psett.boids->states) {
       for (BoidRule &rule : state.rules) {
         if (ELEM(rule.type, eBoidRuleType_Avoid, eBoidRuleType_Goal)) {
-          BoidRuleGoalAvoid *gabr = reinterpret_cast<BoidRuleGoalAvoid *>(&rule);
-          BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, gabr->ob, IDWALK_CB_NOP);
+          BoidRuleGoalAvoid &gabr = reinterpret_cast<BoidRuleGoalAvoid &>(rule);
+          BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, gabr.ob, IDWALK_CB_NOP);
         }
         else if (rule.type == eBoidRuleType_FollowLeader) {
-          BoidRuleFollowLeader *flbr = reinterpret_cast<BoidRuleFollowLeader *>(&rule);
-          BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, flbr->ob, IDWALK_CB_NOP);
+          BoidRuleFollowLeader &flbr = reinterpret_cast<BoidRuleFollowLeader &>(rule);
+          BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, flbr.ob, IDWALK_CB_NOP);
         }
       }
     }
   }
 
-  for (ParticleDupliWeight &dw : psett->instance_weights) {
+  for (ParticleDupliWeight &dw : psett.instance_weights) {
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, dw.ob, IDWALK_CB_NOP);
   }
 
   if (flag & IDWALK_DO_DEPRECATED_POINTERS) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett->force_group, IDWALK_CB_NOP);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, psett.force_group, IDWALK_CB_NOP);
   }
 }
 
-static void write_boid_state(BlendWriter *writer, BoidState *state)
+static void write_boid_state(BlendWriter &writer, BoidState &state)
 {
-  writer->write_struct(state);
+  writer.write_struct(&state);
 
-  for (BoidRule &rule : state->rules) {
+  for (const BoidRule &rule : state.rules) {
     switch (rule.type) {
       case eBoidRuleType_Goal:
       case eBoidRuleType_Avoid:
-        writer->write_struct_cast<BoidRuleGoalAvoid>(&rule);
+        writer.write_struct_cast<BoidRuleGoalAvoid>(&rule);
         break;
       case eBoidRuleType_AvoidCollision:
-        writer->write_struct_cast<BoidRuleAvoidCollision>(&rule);
+        writer.write_struct_cast<BoidRuleAvoidCollision>(&rule);
         break;
       case eBoidRuleType_FollowLeader:
-        writer->write_struct_cast<BoidRuleFollowLeader>(&rule);
+        writer.write_struct_cast<BoidRuleFollowLeader>(&rule);
         break;
       case eBoidRuleType_AverageSpeed:
-        writer->write_struct_cast<BoidRuleAverageSpeed>(&rule);
+        writer.write_struct_cast<BoidRuleAverageSpeed>(&rule);
         break;
       case eBoidRuleType_Fight:
-        writer->write_struct_cast<BoidRuleFight>(&rule);
+        writer.write_struct_cast<BoidRuleFight>(&rule);
         break;
       default:
-        writer->write_struct(&rule);
+        writer.write_struct(&rule);
         break;
     }
   }
 #if 0
-  BoidCondition *cond = state->conditions.first();
+  BoidCondition *cond = state.conditions.first();
   for (; cond; cond = cond->next) {
-    writer->write_struct(cond);
+    writer.write_struct(cond);
   }
 #endif
 }
 
 static void particle_settings_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(id);
+  ParticleSettings &part = *id_cast<ParticleSettings *>(id);
 
   /* write LibData */
-  writer->write_id_struct(id_address, part);
-  BKE_id_blend_write(writer, &part->id);
+  writer->write_id_struct(id_address, &part);
+  BKE_id_blend_write(*writer, part.id);
 
-  writer->write_struct(part->pd);
-  writer->write_struct(part->pd2);
-  writer->write_struct(part->effector_weights);
+  writer->write_struct(part.pd);
+  writer->write_struct(part.pd2);
+  writer->write_struct(part.effector_weights);
 
-  if (part->clumpcurve) {
-    BKE_curvemapping_blend_write(writer, part->clumpcurve);
+  if (part.clumpcurve) {
+    BKE_curvemapping_blend_write(*writer, part.clumpcurve);
   }
-  if (part->roughcurve) {
-    BKE_curvemapping_blend_write(writer, part->roughcurve);
+  if (part.roughcurve) {
+    BKE_curvemapping_blend_write(*writer, part.roughcurve);
   }
-  if (part->twistcurve) {
-    BKE_curvemapping_blend_write(writer, part->twistcurve);
+  if (part.twistcurve) {
+    BKE_curvemapping_blend_write(*writer, part.twistcurve);
   }
 
-  for (ParticleDupliWeight &dw : part->instance_weights) {
+  for (ParticleDupliWeight &dw : part.instance_weights) {
     /* update indices, but only if dw->ob is set (can be nullptr after loading e.g.) */
     if (dw.ob != nullptr) {
       dw.index = 0;
-      if (part->instance_collection) { /* can be nullptr if lining fails or set to None */
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (part->instance_collection, object) {
+      if (part.instance_collection) { /* can be nullptr if lining fails or set to None */
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*part.instance_collection, object) {
           if (object == dw.ob) {
             break;
           }
@@ -295,25 +295,26 @@ static void particle_settings_blend_write(BlendWriter *writer, ID *id, const voi
     writer->write_struct(&dw);
   }
 
-  if (part->boids && part->phystype == PART_PHYS_BOIDS) {
-    writer->write_struct(part->boids);
+  if (part.boids && part.phystype == PART_PHYS_BOIDS) {
+    writer->write_struct(part.boids);
 
-    for (BoidState &state : part->boids->states) {
-      write_boid_state(writer, &state);
+    for (BoidState &state : part.boids->states) {
+      write_boid_state(*writer, state);
     }
   }
-  if (part->fluid && part->phystype == PART_PHYS_FLUID) {
-    writer->write_struct(part->fluid);
+  if (part.fluid && part.phystype == PART_PHYS_FLUID) {
+    writer->write_struct(part.fluid);
   }
 
   for (int a = 0; a < MAX_MTEX; a++) {
-    if (part->mtex[a]) {
-      writer->write_struct(part->mtex[a]);
+    if (part.mtex[a]) {
+      writer->write_struct(part.mtex[a]);
     }
   }
 }
 
-void BKE_particle_partdeflect_blend_read_data(BlendDataReader * /*reader*/, PartDeflect * /*pd*/)
+void BKE_particle_partdeflect_blend_read_data(const BlendDataReader & /*reader*/,
+                                              const PartDeflect * /*pd*/)
 {
 }
 
@@ -342,44 +343,43 @@ static size_t boid_rule_struct_size(const eBoidRuleType type)
 
 static void particle_settings_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  ParticleSettings *part = id_cast<ParticleSettings *>(id);
+  ParticleSettings &part = *id_cast<ParticleSettings *>(id);
 
-  BLO_read_struct(reader, PartDeflect, &part->pd);
-  BLO_read_struct(reader, PartDeflect, &part->pd2);
-  BKE_particle_partdeflect_blend_read_data(reader, part->pd);
-  BKE_particle_partdeflect_blend_read_data(reader, part->pd2);
+  BLO_read_struct(*reader, PartDeflect, &part.pd);
+  BLO_read_struct(*reader, PartDeflect, &part.pd2);
+  BKE_particle_partdeflect_blend_read_data(*reader, part.pd);
+  BKE_particle_partdeflect_blend_read_data(*reader, part.pd2);
 
-  BLO_read_struct(reader, CurveMapping, &part->clumpcurve);
-  if (part->clumpcurve) {
-    BKE_curvemapping_blend_read(reader, part->clumpcurve);
+  BLO_read_struct(*reader, CurveMapping, &part.clumpcurve);
+  if (part.clumpcurve) {
+    BKE_curvemapping_blend_read(reader, *part.clumpcurve);
   }
-  BLO_read_struct(reader, CurveMapping, &part->roughcurve);
-  if (part->roughcurve) {
-    BKE_curvemapping_blend_read(reader, part->roughcurve);
+  BLO_read_struct(*reader, CurveMapping, &part.roughcurve);
+  if (part.roughcurve) {
+    BKE_curvemapping_blend_read(reader, *part.roughcurve);
   }
-  BLO_read_struct(reader, CurveMapping, &part->twistcurve);
-  if (part->twistcurve) {
-    BKE_curvemapping_blend_read(reader, part->twistcurve);
-  }
-
-  BLO_read_struct(reader, EffectorWeights, &part->effector_weights);
-  if (!part->effector_weights) {
-    part->effector_weights = BKE_effector_add_weights(part->force_group);
+  BLO_read_struct(*reader, CurveMapping, &part.twistcurve);
+  if (part.twistcurve) {
+    BKE_curvemapping_blend_read(reader, *part.twistcurve);
   }
 
-  BLO_read_struct_list(reader, ParticleDupliWeight, &part->instance_weights);
+  BLO_read_struct(*reader, EffectorWeights, &part.effector_weights);
+  if (!part.effector_weights) {
+    part.effector_weights = &BKE_effector_add_weights(part.force_group);
+  }
 
-  BLO_read_struct(reader, BoidSettings, &part->boids);
-  BLO_read_struct(reader, SPHFluidSettings, &part->fluid);
+  BLO_read_struct_list(reader, ParticleDupliWeight, part.instance_weights);
 
-  if (part->boids) {
-    BLO_read_struct_list(reader, BoidState, &part->boids->states);
+  BLO_read_struct(*reader, BoidSettings, &part.boids);
+  BLO_read_struct(*reader, SPHFluidSettings, &part.fluid);
 
-    for (BoidState &state : part->boids->states) {
-      BLO_read_struct_list_with_type_size<BoidRule>(
-          reader, &state.rules, [](const BoidRule &rule) {
-            return std::max(boid_rule_struct_size(rule.type), sizeof(BoidRule));
-          });
+  if (part.boids) {
+    BLO_read_struct_list(reader, BoidState, part.boids->states);
+
+    for (BoidState &state : part.boids->states) {
+      BLO_read_struct_list_with_type_size<BoidRule>(reader, state.rules, [](const BoidRule &rule) {
+        return std::max(boid_rule_struct_size(rule.type), sizeof(BoidRule));
+      });
 
       /* Disable rules of unknown type, for upward compatibility. */
       for (BoidRule &rule : state.rules) {
@@ -395,19 +395,19 @@ static void particle_settings_blend_read_data(BlendDataReader *reader, ID *id)
     }
   }
   for (int a = 0; a < MAX_MTEX; a++) {
-    BLO_read_struct(reader, MTex, &part->mtex[a]);
+    BLO_read_struct(*reader, MTex, &part.mtex[a]);
   }
 
   /* Protect against integer overflow vulnerability. */
-  CLAMP(part->trail_count, 1, 100000);
+  CLAMP(part.trail_count, 1, 100000);
 }
 
 static void particle_settings_blend_read_after_liblink(BlendLibReader * /*reader*/, ID *id)
 {
-  ParticleSettings *part = reinterpret_cast<ParticleSettings *>(id);
+  ParticleSettings &part = *reinterpret_cast<ParticleSettings *>(id);
 
-  if (part->instance_weights.first() && !part->instance_collection) {
-    part->instance_weights.free_no_destruct();
+  if (part.instance_weights.first() && !part.instance_collection) {
+    part.instance_weights.free_no_destruct();
   }
 }
 
@@ -450,7 +450,7 @@ float PSYS_FRAND_BASE[PSYS_FRAND_COUNT];
 
 void BKE_particle_init_rng()
 {
-  RNG *rng = BLI_rng_new_srandom(5831); /* arbitrary */
+  RNG *rng = &BLI_rng_new_srandom(5831); /* arbitrary */
   for (int i = 0; i < PSYS_FRAND_COUNT; i++) {
     PSYS_FRAND_BASE[i] = BLI_rng_get_float(rng);
     PSYS_FRAND_SEED_OFFSET[i] = uint(BLI_rng_get_int(rng));
@@ -459,30 +459,30 @@ void BKE_particle_init_rng()
   BLI_rng_free(rng);
 }
 
-static void get_child_modifier_parameters(ParticleSettings *part,
-                                          ParticleThreadContext *ctx,
-                                          ChildParticle *cpa,
+static void get_child_modifier_parameters(ParticleSettings &part,
+                                          ParticleThreadContext &ctx,
+                                          const ChildParticle *cpa,
                                           short cpa_from,
                                           int cpa_num,
-                                          float *cpa_fuv,
-                                          float *orco,
-                                          ParticleTexture *ptex);
+                                          const float *cpa_fuv,
+                                          const float *orco,
+                                          ParticleTexture &ptex);
 static void get_cpa_texture(Mesh *mesh,
-                            ParticleSystem *psys,
-                            ParticleSettings *part,
-                            ParticleData *par,
+                            const ParticleSystem &psys,
+                            ParticleSettings &part,
+                            const ParticleData *par,
                             int child_index,
                             int face_index,
                             const float fw[4],
-                            float *orco,
-                            ParticleTexture *ptex,
+                            const float *orco,
+                            ParticleTexture &ptex,
                             int event,
                             float cfra);
 
-int count_particles(ParticleSystem *psys)
+int count_particles(const ParticleSystem *psys)
 {
-  ParticleSettings *part = psys->part;
-  PARTICLE_P;
+  const ParticleSettings *part = psys->part;
+  const PARTICLE_P;
   int tot = 0;
 
   LOOP_SHOWN_PARTICLES
@@ -497,10 +497,10 @@ int count_particles(ParticleSystem *psys)
   }
   return tot;
 }
-int count_particles_mod(ParticleSystem *psys, int totgr, int cur)
+int count_particles_mod(const ParticleSystem *psys, int totgr, int cur)
 {
-  ParticleSettings *part = psys->part;
-  PARTICLE_P;
+  const ParticleSettings *part = psys->part;
+  const PARTICLE_P;
   int tot = 0;
 
   LOOP_SHOWN_PARTICLES
@@ -520,9 +520,9 @@ int count_particles_mod(ParticleSystem *psys, int totgr, int cur)
 
 #define PATH_CACHE_BUF_SIZE 1024
 
-static ParticleCacheKey *pcache_key_segment_endpoint_safe(ParticleCacheKey *key)
+static ParticleCacheKey &pcache_key_segment_endpoint_safe(ParticleCacheKey *key)
 {
-  return (key->segments > 0) ? (key + (key->segments - 1)) : key;
+  return *((key->segments > 0) ? (key + (key->segments - 1)) : key);
 }
 
 static ParticleCacheKey **psys_alloc_path_cache_buffers(ListBaseT<LinkData> *bufs,
@@ -554,16 +554,16 @@ static ParticleCacheKey **psys_alloc_path_cache_buffers(ListBaseT<LinkData> *buf
   return cache;
 }
 
-static void psys_free_path_cache_buffers(ParticleCacheKey **cache, ListBaseT<LinkData> *bufs)
+static void psys_free_path_cache_buffers(ParticleCacheKey **cache, ListBaseT<LinkData> &bufs)
 {
   if (cache) {
     MEM_delete(cache);
   }
 
-  for (LinkData &buf : *bufs) {
+  for (LinkData &buf : bufs) {
     MEM_delete(static_cast<ParticleCacheKey *>(buf.data));
   }
-  bufs->free_no_destruct();
+  bufs.free_no_destruct();
 }
 
 /* -------------------------------------------------------------------- */
@@ -586,7 +586,7 @@ ParticleSystem *psys_get_current(Object *ob)
 }
 short psys_get_current_num(Object *ob)
 {
-  ParticleSystem *psys;
+  const ParticleSystem *psys;
   short i;
 
   if (ob == nullptr) {
@@ -620,83 +620,83 @@ void psys_set_current_num(Object *ob, int index)
   }
 }
 
-void psys_sim_data_init(ParticleSimulationData *sim)
+void psys_sim_data_init(ParticleSimulationData &sim)
 {
-  ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = psys->part;
+  ParticleSystem &psys = *sim.psys;
+  ParticleSettings &part = *psys.part;
 
   /* Prepare lattice deform. */
-  psys->lattice_deform_data = nullptr;
-  if (psys_in_edit_mode(sim->depsgraph, sim->psys) == 0) {
-    Object *lattice = nullptr;
-    ModifierData *md = reinterpret_cast<ModifierData *>(psys_get_modifier(sim->ob, sim->psys));
-    bool for_render = DEG_get_mode(sim->depsgraph) == DAG_EVAL_RENDER;
+  psys.lattice_deform_data = nullptr;
+  if (psys_in_edit_mode(sim.depsgraph, sim.psys) == 0) {
+    const Object *lattice = nullptr;
+    ModifierData *md = reinterpret_cast<ModifierData *>(psys_get_modifier(sim.ob, sim.psys));
+    bool for_render = DEG_get_mode(sim.depsgraph) == DAG_EVAL_RENDER;
     int mode = for_render ? eModifierMode_Render : eModifierMode_Realtime;
 
     for (; md; md = md->next) {
       if (md->type == eModifierType_Lattice) {
         if (md->mode & mode) {
-          LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(md);
-          lattice = lmd->object;
-          psys->lattice_strength = lmd->strength;
+          const LatticeModifierData &lmd = *reinterpret_cast<LatticeModifierData *>(md);
+          lattice = lmd.object;
+          psys.lattice_strength = lmd.strength;
         }
 
         break;
       }
     }
     if (lattice && lattice->type == OB_LATTICE) {
-      psys->lattice_deform_data = BKE_lattice_deform_data_create(lattice, nullptr);
+      psys.lattice_deform_data = BKE_lattice_deform_data_create(*lattice, nullptr);
     }
   }
 
   /* Prepare curvemapping tables. */
-  if ((part->child_flag & PART_CHILD_USE_CLUMP_CURVE) && part->clumpcurve) {
-    BKE_curvemapping_init(part->clumpcurve);
+  if ((part.child_flag & PART_CHILD_USE_CLUMP_CURVE) && part.clumpcurve) {
+    BKE_curvemapping_init(part.clumpcurve);
   }
-  if ((part->child_flag & PART_CHILD_USE_ROUGH_CURVE) && part->roughcurve) {
-    BKE_curvemapping_init(part->roughcurve);
+  if ((part.child_flag & PART_CHILD_USE_ROUGH_CURVE) && part.roughcurve) {
+    BKE_curvemapping_init(part.roughcurve);
   }
-  if ((part->child_flag & PART_CHILD_USE_TWIST_CURVE) && part->twistcurve) {
-    BKE_curvemapping_init(part->twistcurve);
-  }
-}
-
-void psys_sim_data_free(ParticleSimulationData *sim)
-{
-  ParticleSystem *psys = sim->psys;
-
-  if (psys->lattice_deform_data) {
-    BKE_lattice_deform_data_destroy(psys->lattice_deform_data);
-    psys->lattice_deform_data = nullptr;
+  if ((part.child_flag & PART_CHILD_USE_TWIST_CURVE) && part.twistcurve) {
+    BKE_curvemapping_init(part.twistcurve);
   }
 }
 
-void psys_disable_all(Object *ob)
+void psys_sim_data_free(ParticleSimulationData &sim)
 {
-  ParticleSystem *psys = ob->particlesystem.first();
+  ParticleSystem &psys = *sim.psys;
+
+  if (psys.lattice_deform_data) {
+    BKE_lattice_deform_data_destroy(*psys.lattice_deform_data);
+    psys.lattice_deform_data = nullptr;
+  }
+}
+
+void psys_disable_all(Object &ob)
+{
+  ParticleSystem *psys = ob.particlesystem.first();
 
   for (; psys; psys = psys->next) {
     psys->flag |= PSYS_DISABLED;
   }
 }
-void psys_enable_all(Object *ob)
+void psys_enable_all(Object &ob)
 {
-  ParticleSystem *psys = ob->particlesystem.first();
+  ParticleSystem *psys = ob.particlesystem.first();
 
   for (; psys; psys = psys->next) {
     psys->flag &= ~PSYS_DISABLED;
   }
 }
 
-ParticleSystem *psys_orig_get(ParticleSystem *psys)
+ParticleSystem *psys_orig_get(ParticleSystem &psys)
 {
-  if (psys->orig_psys == nullptr) {
-    return psys;
+  if (psys.orig_psys == nullptr) {
+    return &psys;
   }
-  return psys->orig_psys;
+  return psys.orig_psys;
 }
 
-ParticleSystem *psys_eval_get(Depsgraph *depsgraph, Object *object, ParticleSystem *psys)
+ParticleSystem *psys_eval_get(const Depsgraph *depsgraph, Object *object, ParticleSystem *psys)
 {
   Object *object_eval = DEG_get_evaluated(depsgraph, object);
   if (object_eval == object) {
@@ -712,15 +712,15 @@ ParticleSystem *psys_eval_get(Depsgraph *depsgraph, Object *object, ParticleSyst
   return psys_eval;
 }
 
-static PTCacheEdit *psys_orig_edit_get(ParticleSystem *psys)
+static PTCacheEdit *psys_orig_edit_get(ParticleSystem &psys)
 {
-  if (psys->orig_psys == nullptr) {
-    return psys->edit;
+  if (psys.orig_psys == nullptr) {
+    return psys.edit;
   }
-  return psys->orig_psys->edit;
+  return psys.orig_psys->edit;
 }
 
-bool psys_in_edit_mode(Depsgraph *depsgraph, const ParticleSystem *psys)
+bool psys_in_edit_mode(const Depsgraph *depsgraph, const ParticleSystem *psys)
 {
   const Scene *scene = DEG_get_input_scene(depsgraph);
   ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph);
@@ -734,19 +734,19 @@ bool psys_in_edit_mode(Depsgraph *depsgraph, const ParticleSystem *psys)
   if (object->mode != OB_MODE_PARTICLE_EDIT) {
     return false;
   }
-  const ParticleSystem *psys_orig = psys_orig_get(const_cast<ParticleSystem *>(psys));
-  return (psys_orig->edit || psys->pointcache->edit) && (use_render_params == false);
+  const ParticleSystem &psys_orig = *psys_orig_get(*const_cast<ParticleSystem *>(psys));
+  return (psys_orig.edit || psys->pointcache->edit) && (use_render_params == false);
 }
 
-bool psys_check_enabled(Object *ob, ParticleSystem *psys, const bool use_render_params)
+bool psys_check_enabled(Object *ob, const ParticleSystem &psys, const bool use_render_params)
 {
-  ParticleSystemModifierData *psmd;
+  const ParticleSystemModifierData *psmd;
 
-  if (psys->flag & PSYS_DISABLED || psys->flag & PSYS_DELETE || !psys->part) {
+  if (psys.flag & PSYS_DISABLED || psys.flag & PSYS_DELETE || !psys.part) {
     return false;
   }
 
-  psmd = psys_get_modifier(ob, psys);
+  psmd = psys_get_modifier(ob, &psys);
 
   if (!psmd) {
     return false;
@@ -764,27 +764,27 @@ bool psys_check_enabled(Object *ob, ParticleSystem *psys, const bool use_render_
   return true;
 }
 
-bool psys_check_edited(ParticleSystem *psys)
+bool psys_check_edited(const ParticleSystem &psys)
 {
-  if (psys->part && psys->part->type == PART_HAIR) {
-    return (psys->flag & PSYS_EDITED || (psys->edit && psys->edit->edited));
+  if (psys.part && psys.part->type == PART_HAIR) {
+    return (psys.flag & PSYS_EDITED || (psys.edit && psys.edit->edited));
   }
 
-  return (psys->pointcache->edit && psys->pointcache->edit->edited);
+  return (psys.pointcache->edit && psys.pointcache->edit->edited);
 }
 
-void psys_find_group_weights(ParticleSettings *part)
+void psys_find_group_weights(ParticleSettings &part)
 {
   /* Find object pointers based on index. If the collection is linked from
    * another library linking may not have the object pointers available on
    * file load, so we have to retrieve them later. See #49273. */
   ListBaseT<Base> instance_collection_objects = {nullptr, nullptr};
 
-  if (part->instance_collection) {
-    instance_collection_objects = BKE_collection_object_cache_get(part->instance_collection);
+  if (part.instance_collection) {
+    instance_collection_objects = BKE_collection_object_cache_get(*part.instance_collection);
   }
 
-  for (ParticleDupliWeight &dw : part->instance_weights) {
+  for (ParticleDupliWeight &dw : part.instance_weights) {
     if (dw.ob == nullptr) {
       Base *base = static_cast<Base *>(BLI_findlink(&instance_collection_objects, dw.index));
       if (base != nullptr) {
@@ -794,12 +794,12 @@ void psys_find_group_weights(ParticleSettings *part)
   }
 }
 
-void psys_check_group_weights(ParticleSettings *part)
+void psys_check_group_weights(ParticleSettings &part)
 {
   ParticleDupliWeight *dw, *tdw;
 
-  if (part->ren_as != PART_DRAW_GR || !part->instance_collection) {
-    part->instance_weights.free_no_destruct();
+  if (part.ren_as != PART_DRAW_GR || !part.instance_collection) {
+    part.instance_weights.free_no_destruct();
     return;
   }
 
@@ -807,13 +807,13 @@ void psys_check_group_weights(ParticleSettings *part)
   psys_find_group_weights(part);
 
   /* Remove nullptr objects, that were removed from the collection. */
-  dw = part->instance_weights.first();
+  dw = part.instance_weights.first();
   while (dw) {
     if (dw->ob == nullptr ||
-        !BKE_collection_has_object_recursive(part->instance_collection, dw->ob))
+        !BKE_collection_has_object_recursive(part.instance_collection, dw->ob))
     {
       tdw = dw->next;
-      BLI_freelinkN(&part->instance_weights, dw);
+      BLI_freelinkN(&part.instance_weights, dw);
       dw = tdw;
     }
     else {
@@ -823,8 +823,8 @@ void psys_check_group_weights(ParticleSettings *part)
 
   /* Add new objects in the collection. */
   int index = 0;
-  FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (part->instance_collection, object) {
-    dw = part->instance_weights.first();
+  FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*part.instance_collection, object) {
+    dw = part.instance_weights.first();
     while (dw && dw->ob != object) {
       dw = dw->next;
     }
@@ -833,7 +833,7 @@ void psys_check_group_weights(ParticleSettings *part)
       dw = MEM_new<ParticleDupliWeight>("ParticleDupliWeight");
       dw->ob = object;
       dw->count = 1;
-      BLI_addtail(&part->instance_weights, dw);
+      BLI_addtail(&part.instance_weights, dw);
     }
 
     dw->index = index++;
@@ -842,7 +842,7 @@ void psys_check_group_weights(ParticleSettings *part)
 
   /* Ensure there is an element marked as current. */
   int current = 0;
-  for (ParticleDupliWeight &dw : part->instance_weights) {
+  for (const ParticleDupliWeight &dw : part.instance_weights) {
     if (dw.flag & PART_DUPLIW_CURRENT) {
       current = 1;
       break;
@@ -850,17 +850,17 @@ void psys_check_group_weights(ParticleSettings *part)
   }
 
   if (!current) {
-    dw = part->instance_weights.first();
+    dw = part.instance_weights.first();
     if (dw) {
       dw->flag |= PART_DUPLIW_CURRENT;
     }
   }
 }
 
-int psys_uses_gravity(ParticleSimulationData *sim)
+int psys_uses_gravity(const ParticleSimulationData &sim)
 {
-  return sim->scene->physics_settings.flag & PHYS_GLOBAL_GRAVITY && sim->psys->part &&
-         sim->psys->part->effector_weights->global_gravity != 0.0f;
+  return sim.scene->physics_settings.flag & PHYS_GLOBAL_GRAVITY && sim.psys->part &&
+         sim.psys->part->effector_weights->global_gravity != 0.0f;
 }
 
 /** \} */
@@ -869,14 +869,14 @@ int psys_uses_gravity(ParticleSimulationData *sim)
 /** \name Freeing Stuff
  * \{ */
 
-static void fluid_free_settings(SPHFluidSettings *fluid)
+static void fluid_free_settings(const SPHFluidSettings *fluid)
 {
   if (fluid) {
     MEM_delete(fluid);
   }
 }
 
-void free_hair(Object *object, ParticleSystem *psys, int dynamics)
+void free_hair(Object &object, ParticleSystem *psys, int dynamics)
 {
   PARTICLE_P;
 
@@ -890,10 +890,10 @@ void free_hair(Object *object, ParticleSystem *psys, int dynamics)
 
   if (psys->clmd) {
     if (dynamics) {
-      BKE_modifier_free(reinterpret_cast<ModifierData *>(psys->clmd));
+      BKE_modifier_free(*reinterpret_cast<ModifierData *>(psys->clmd));
       psys->clmd = nullptr;
       PTCacheID pid;
-      BKE_ptcache_id_from_particles(&pid, object, psys);
+      BKE_ptcache_id_from_particles(pid, object, *psys);
       BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_ALL, 0);
     }
     else {
@@ -931,40 +931,40 @@ void free_keyed_keys(ParticleSystem *psys)
     }
   }
 }
-static void free_child_path_cache(ParticleSystem *psys)
+static void free_child_path_cache(ParticleSystem &psys)
 {
-  psys_free_path_cache_buffers(psys->childcache, &psys->childcachebufs);
-  psys->childcache = nullptr;
-  psys->totchildcache = 0;
+  psys_free_path_cache_buffers(psys.childcache, psys.childcachebufs);
+  psys.childcache = nullptr;
+  psys.totchildcache = 0;
 }
 void psys_free_path_cache(ParticleSystem *psys, PTCacheEdit *edit)
 {
   if (edit) {
-    psys_free_path_cache_buffers(edit->pathcache, &edit->pathcachebufs);
+    psys_free_path_cache_buffers(edit->pathcache, edit->pathcachebufs);
     edit->pathcache = nullptr;
     edit->totcached = 0;
   }
   if (psys) {
-    psys_free_path_cache_buffers(psys->pathcache, &psys->pathcachebufs);
+    psys_free_path_cache_buffers(psys->pathcache, psys->pathcachebufs);
     psys->pathcache = nullptr;
     psys->totcached = 0;
 
-    free_child_path_cache(psys);
+    free_child_path_cache(*psys);
   }
 }
-void psys_free_children(ParticleSystem *psys)
+void psys_free_children(ParticleSystem &psys)
 {
-  if (psys->child) {
-    MEM_delete(psys->child);
-    psys->child = nullptr;
-    psys->totchild = 0;
+  if (psys.child) {
+    MEM_delete(psys.child);
+    psys.child = nullptr;
+    psys.totchild = 0;
   }
 
   free_child_path_cache(psys);
 }
 void psys_free_particles(ParticleSystem *psys)
 {
-  PARTICLE_P;
+  const PARTICLE_P;
 
   if (psys->particles) {
     /* Even though psys->part should never be nullptr,
@@ -992,23 +992,23 @@ void psys_free_particles(ParticleSystem *psys)
     psys->totpart = 0;
   }
 }
-void psys_free_pdd(ParticleSystem *psys)
+void psys_free_pdd(ParticleSystem &psys)
 {
-  if (psys->pdd) {
-    MEM_SAFE_DELETE(psys->pdd->cdata);
+  if (psys.pdd) {
+    MEM_SAFE_DELETE(psys.pdd->cdata);
 
-    MEM_SAFE_DELETE(psys->pdd->vdata);
+    MEM_SAFE_DELETE(psys.pdd->vdata);
 
-    MEM_SAFE_DELETE(psys->pdd->ndata);
+    MEM_SAFE_DELETE(psys.pdd->ndata);
 
-    MEM_SAFE_DELETE(psys->pdd->vedata);
+    MEM_SAFE_DELETE(psys.pdd->vedata);
 
-    psys->pdd->totpoint = 0;
-    psys->pdd->totpart = 0;
-    psys->pdd->partsize = 0;
+    psys.pdd->totpoint = 0;
+    psys.pdd->totpart = 0;
+    psys.pdd->partsize = 0;
   }
 }
-void psys_free(Object *ob, ParticleSystem *psys)
+void psys_free(Object &ob, ParticleSystem *psys)
 {
   if (psys) {
     int nr = 0;
@@ -1028,7 +1028,7 @@ void psys_free(Object *ob, ParticleSystem *psys)
      */
     free_hair(ob, psys, 0);
     if (psys->clmd != nullptr) {
-      BKE_modifier_free(reinterpret_cast<ModifierData *>(psys->clmd));
+      BKE_modifier_free(*reinterpret_cast<ModifierData *>(psys->clmd));
     }
 
     psys_free_particles(psys);
@@ -1044,7 +1044,7 @@ void psys_free(Object *ob, ParticleSystem *psys)
     }
 
     /* check if we are last non-visible particle system */
-    for (ParticleSystem &tpsys : ob->particlesystem) {
+    for (const ParticleSystem &tpsys : ob.particlesystem) {
       if (tpsys.part) {
         if (ELEM(tpsys.part->ren_as, PART_DRAW_OB, PART_DRAW_GR)) {
           nr++;
@@ -1054,7 +1054,7 @@ void psys_free(Object *ob, ParticleSystem *psys)
     }
     /* clear do-not-draw-flag */
     if (!nr) {
-      ob->transflag &= ~OB_DUPLIPARTS;
+      ob.transflag &= ~OB_DUPLIPARTS;
     }
 
     psys->part = nullptr;
@@ -1076,31 +1076,31 @@ void psys_free(Object *ob, ParticleSystem *psys)
     BKE_effectors_free(psys->effectors);
 
     if (psys->pdd) {
-      psys_free_pdd(psys);
+      psys_free_pdd(*psys);
       MEM_delete(psys->pdd);
     }
 
-    BKE_particle_batch_cache_free(psys);
+    BKE_particle_batch_cache_free(*psys);
 
     MEM_delete(psys);
   }
 }
 
-void psys_copy_particles(ParticleSystem *psys_dst, ParticleSystem *psys_src)
+void psys_copy_particles(ParticleSystem &psys_dst, const ParticleSystem &psys_src)
 {
   /* Free existing particles. */
-  if (psys_dst->particles != psys_src->particles) {
-    psys_free_particles(psys_dst);
+  if (psys_dst.particles != psys_src.particles) {
+    psys_free_particles(&psys_dst);
   }
-  if (psys_dst->child != psys_src->child) {
+  if (psys_dst.child != psys_src.child) {
     psys_free_children(psys_dst);
   }
   /* Restore counters. */
-  psys_dst->totpart = psys_src->totpart;
-  psys_dst->totchild = psys_src->totchild;
+  psys_dst.totpart = psys_src.totpart;
+  psys_dst.totchild = psys_src.totchild;
   /* Copy particles and children. */
-  psys_dst->particles = MEM_dupalloc(psys_src->particles);
-  psys_dst->child = MEM_dupalloc(psys_src->child);
+  psys_dst.particles = MEM_dupalloc(psys_src.particles);
+  psys_dst.child = MEM_dupalloc(psys_src.child);
 
   /* Ideally this should only be performed if `(psys_dst->part->type == PART_HAIR)`.
    *
@@ -1124,13 +1124,13 @@ void psys_copy_particles(ParticleSystem *psys_dst, ParticleSystem *psys_src)
   {
     ParticleData *pa;
     int p;
-    for (p = 0, pa = psys_dst->particles; p < psys_dst->totpart; p++, pa++) {
+    for (p = 0, pa = psys_dst.particles; p < psys_dst.totpart; p++, pa++) {
       pa->hair = MEM_dupalloc(pa->hair);
     }
   }
-  if (psys_dst->particles && (psys_dst->particles->keys || psys_dst->particles->boid)) {
-    ParticleKey *key = psys_dst->particles->keys;
-    BoidParticle *boid = psys_dst->particles->boid;
+  if (psys_dst.particles && (psys_dst.particles->keys || psys_dst.particles->boid)) {
+    ParticleKey *key = psys_dst.particles->keys;
+    BoidParticle *boid = psys_dst.particles->boid;
     ParticleData *pa;
     int p;
     if (key != nullptr) {
@@ -1139,7 +1139,7 @@ void psys_copy_particles(ParticleSystem *psys_dst, ParticleSystem *psys_src)
     if (boid != nullptr) {
       boid = MEM_dupalloc(boid);
     }
-    for (p = 0, pa = psys_dst->particles; p < psys_dst->totpart; p++, pa++) {
+    for (p = 0, pa = psys_dst.particles; p < psys_dst.totpart; p++, pa++) {
       if (boid != nullptr) {
         pa->boid = boid++;
       }
@@ -1173,7 +1173,7 @@ static float interpolate_particle_value(
 }
 
 void psys_interpolate_particle(
-    short type, ParticleKey keys[4], float dt, ParticleKey *result, bool velocity)
+    short type, const ParticleKey keys[4], float dt, ParticleKey *result, bool velocity)
 {
   float t[4];
 
@@ -1228,7 +1228,7 @@ struct ParticleInterpolationData {
  * It uses #ParticleInterpolationData.pm to store the current memory cache frame
  * so it's thread safe.
  */
-static void get_pointcache_keys_for_time(Object * /*ob*/,
+static void get_pointcache_keys_for_time(const Object * /*ob*/,
                                          PointCache *cache,
                                          PTCacheMem **cur,
                                          int index,
@@ -1254,8 +1254,8 @@ static void get_pointcache_keys_for_time(Object * /*ob*/,
 
       pm = *cur;
 
-      index2 = BKE_ptcache_mem_index_find(pm, index);
-      index1 = BKE_ptcache_mem_index_find(pm->prev, index);
+      index2 = BKE_ptcache_mem_index_find(*pm, index);
+      index1 = BKE_ptcache_mem_index_find(*pm->prev, index);
       if (index2 < 0) {
         return;
       }
@@ -1270,7 +1270,7 @@ static void get_pointcache_keys_for_time(Object * /*ob*/,
     }
     else if (cache->mem_cache.first()) {
       pm = cache->mem_cache.first();
-      index2 = BKE_ptcache_mem_index_find(pm, index);
+      index2 = BKE_ptcache_mem_index_find(*pm, index);
       if (index2 < 0) {
         return;
       }
@@ -1279,25 +1279,25 @@ static void get_pointcache_keys_for_time(Object * /*ob*/,
     }
   }
 }
-static int get_pointcache_times_for_particle(PointCache *cache,
+static int get_pointcache_times_for_particle(PointCache &cache,
                                              int index,
-                                             float *r_start,
-                                             float *r_dietime)
+                                             float &r_start,
+                                             float &r_dietime)
 {
   int ret = 0;
 
-  for (PTCacheMem &pm : cache->mem_cache) {
-    if (BKE_ptcache_mem_index_find(&pm, index) >= 0) {
-      *r_start = pm.frame;
+  for (PTCacheMem &pm : cache.mem_cache) {
+    if (BKE_ptcache_mem_index_find(pm, index) >= 0) {
+      r_start = pm.frame;
       ret++;
       break;
     }
   }
 
-  for (PTCacheMem &pm : cache->mem_cache.items_reversed()) {
-    if (BKE_ptcache_mem_index_find(&pm, index) >= 0) {
+  for (PTCacheMem &pm : cache.mem_cache.items_reversed()) {
+    if (BKE_ptcache_mem_index_find(pm, index) >= 0) {
       /* Die *after* the last available frame. */
-      *r_dietime = pm.frame + 1;
+      r_dietime = pm.frame + 1;
       ret++;
       break;
     }
@@ -1306,12 +1306,12 @@ static int get_pointcache_times_for_particle(PointCache *cache,
   return ret == 2;
 }
 
-float psys_get_dietime_from_cache(PointCache *cache, int index)
+float psys_get_dietime_from_cache(PointCache &cache, int index)
 {
   int dietime = 10000000; /* some max value so that we can default to pa->time+lifetime */
 
-  for (PTCacheMem &pm : cache->mem_cache.items_reversed()) {
-    if (BKE_ptcache_mem_index_find(&pm, index) >= 0) {
+  for (PTCacheMem &pm : cache.mem_cache.items_reversed()) {
+    if (BKE_ptcache_mem_index_find(pm, index) >= 0) {
       /* Die *after* the last available frame. */
       dietime = pm.frame + 1;
       break;
@@ -1321,83 +1321,83 @@ float psys_get_dietime_from_cache(PointCache *cache, int index)
   return float(dietime);
 }
 
-static void init_particle_interpolation(Object *ob,
-                                        ParticleSystem *psys,
+static void init_particle_interpolation(const Object *ob,
+                                        const ParticleSystem *psys,
                                         ParticleData *pa,
-                                        ParticleInterpolationData *pind)
+                                        ParticleInterpolationData &pind)
 {
 
-  if (pind->epoint) {
-    PTCacheEditPoint *point = pind->epoint;
+  if (pind.epoint) {
+    PTCacheEditPoint &point = *pind.epoint;
 
-    pind->ekey[0] = point->keys;
-    pind->ekey[1] = point->totkey > 1 ? point->keys + 1 : nullptr;
+    pind.ekey[0] = point.keys;
+    pind.ekey[1] = point.totkey > 1 ? point.keys + 1 : nullptr;
 
-    pind->birthtime = *(point->keys->time);
-    pind->dietime = *((point->keys + point->totkey - 1)->time);
+    pind.birthtime = *(point.keys->time);
+    pind.dietime = *((point.keys + point.totkey - 1)->time);
   }
-  else if (pind->keyed) {
+  else if (pind.keyed) {
     ParticleKey *key = pa->keys;
-    pind->kkey[0] = key;
-    pind->kkey[1] = pa->totkey > 1 ? key + 1 : nullptr;
+    pind.kkey[0] = key;
+    pind.kkey[1] = pa->totkey > 1 ? key + 1 : nullptr;
 
-    pind->birthtime = key->time;
-    pind->dietime = (key + pa->totkey - 1)->time;
+    pind.birthtime = key->time;
+    pind.dietime = (key + pa->totkey - 1)->time;
   }
-  else if (pind->cache) {
+  else if (pind.cache) {
     float start = 0.0f, dietime = 0.0f;
-    get_pointcache_keys_for_time(ob, pind->cache, &pind->pm, -1, 0.0f, nullptr, nullptr);
-    pind->birthtime = pa ? pa->time : pind->cache->startframe;
-    pind->dietime = pa ? pa->dietime : (pind->cache->endframe + 1);
+    get_pointcache_keys_for_time(ob, pind.cache, &pind.pm, -1, 0.0f, nullptr, nullptr);
+    pind.birthtime = pa ? pa->time : pind.cache->startframe;
+    pind.dietime = pa ? pa->dietime : (pind.cache->endframe + 1);
 
-    if (get_pointcache_times_for_particle(pind->cache, pa - psys->particles, &start, &dietime)) {
-      pind->birthtime = std::max(pind->birthtime, start);
-      pind->dietime = std::min(pind->dietime, dietime);
+    if (get_pointcache_times_for_particle(*pind.cache, pa - psys->particles, start, dietime)) {
+      pind.birthtime = std::max(pind.birthtime, start);
+      pind.dietime = std::min(pind.dietime, dietime);
     }
   }
   else {
     HairKey *key = pa->hair;
-    pind->hkey[0] = key;
-    pind->hkey[1] = key + 1;
+    pind.hkey[0] = key;
+    pind.hkey[1] = key + 1;
 
-    pind->birthtime = key->time;
-    pind->dietime = (key + pa->totkey - 1)->time;
+    pind.birthtime = key->time;
+    pind.dietime = (key + pa->totkey - 1)->time;
 
-    if (pind->mesh) {
-      float3 *positions = pind->mesh->vert_positions_for_write().data();
-      pind->vert_positions[0] = &positions[pa->hair_index];
-      pind->vert_positions[1] = pind->vert_positions[0] + 1;
+    if (pind.mesh) {
+      float3 *positions = pind.mesh->vert_positions_for_write().data();
+      pind.vert_positions[0] = &positions[pa->hair_index];
+      pind.vert_positions[1] = pind.vert_positions[0] + 1;
     }
   }
 }
-static void edit_to_particle(ParticleKey *key, PTCacheEditKey *ekey)
+static void edit_to_particle(ParticleKey *key, const PTCacheEditKey &ekey)
 {
-  copy_v3_v3(key->co, ekey->co);
-  if (ekey->vel) {
-    copy_v3_v3(key->vel, ekey->vel);
+  copy_v3_v3(key->co, ekey.co);
+  if (ekey.vel) {
+    copy_v3_v3(key->vel, ekey.vel);
   }
-  key->time = *(ekey->time);
+  key->time = *(ekey.time);
 }
-static void hair_to_particle(ParticleKey *key, HairKey *hkey)
+static void hair_to_particle(ParticleKey *key, const HairKey &hkey)
 {
-  copy_v3_v3(key->co, hkey->co);
-  key->time = hkey->time;
+  copy_v3_v3(key->co, hkey.co);
+  key->time = hkey.time;
 }
 
-static void mvert_to_particle(ParticleKey *key, float3 *position, HairKey *hkey)
+static void mvert_to_particle(ParticleKey *key, float3 &position, const HairKey &hkey)
 {
-  copy_v3_v3(key->co, *position);
-  key->time = hkey->time;
+  copy_v3_v3(key->co, position);
+  key->time = hkey.time;
 }
 
 static void do_particle_interpolation(ParticleSystem *psys,
                                       int p,
-                                      ParticleData *pa,
+                                      const ParticleData *pa,
                                       float t,
-                                      ParticleInterpolationData *pind,
-                                      ParticleKey *result)
+                                      ParticleInterpolationData &pind,
+                                      ParticleKey &result)
 {
-  PTCacheEditPoint *point = pind->epoint;
+  const PTCacheEditPoint *point = pind.epoint;
   int point_vel = (point && point->keys->vel);
   float real_t, dfra, keytime, invdt = 1.0f;
 
@@ -1406,37 +1406,36 @@ static void do_particle_interpolation(ParticleSystem *psys,
 
   /* interpret timing and find keys */
   if (point) {
-    if (result->time < 0.0f) {
-      real_t = -result->time;
+    if (result.time < 0.0f) {
+      real_t = -result.time;
     }
     else {
-      real_t = *(pind->ekey[0]->time) +
-               t * (*(pind->ekey[0][point->totkey - 1].time) - *(pind->ekey[0]->time));
+      real_t = *(pind.ekey[0]->time) +
+               t * (*(pind.ekey[0][point->totkey - 1].time) - *(pind.ekey[0]->time));
     }
 
-    while (*(pind->ekey[1]->time) < real_t) {
-      pind->ekey[1]++;
+    while (*(pind.ekey[1]->time) < real_t) {
+      pind.ekey[1]++;
     }
 
-    pind->ekey[0] = pind->ekey[1] - 1;
+    pind.ekey[0] = pind.ekey[1] - 1;
   }
-  else if (pind->keyed) {
+  else if (pind.keyed) {
     /* we have only one key, so let's use that */
-    if (pind->kkey[1] == nullptr) {
-      copy_particle_key(result, pind->kkey[0], 1);
+    if (pind.kkey[1] == nullptr) {
+      copy_particle_key(&result, pind.kkey[0], 1);
       return;
     }
 
-    if (result->time < 0.0f) {
-      real_t = -result->time;
+    if (result.time < 0.0f) {
+      real_t = -result.time;
     }
     else {
-      real_t = pind->kkey[0]->time +
-               t * (pind->kkey[0][pa->totkey - 1].time - pind->kkey[0]->time);
+      real_t = pind.kkey[0]->time + t * (pind.kkey[0][pa->totkey - 1].time - pind.kkey[0]->time);
     }
 
     if (psys->part->phystype == PART_PHYS_KEYED && psys->flag & PSYS_KEYED_TIMING) {
-      ParticleTarget *pt = psys->targets.first();
+      const ParticleTarget *pt = psys->targets.first();
 
       pt = pt->next;
 
@@ -1458,110 +1457,109 @@ static void do_particle_interpolation(ParticleSystem *psys,
 
     CLAMP(real_t, pa->time, pa->dietime);
 
-    while (pind->kkey[1]->time < real_t) {
-      pind->kkey[1]++;
+    while (pind.kkey[1]->time < real_t) {
+      pind.kkey[1]++;
     }
 
-    pind->kkey[0] = pind->kkey[1] - 1;
+    pind.kkey[0] = pind.kkey[1] - 1;
   }
-  else if (pind->cache) {
-    if (result->time < 0.0f) { /* flag for time in frames */
-      real_t = -result->time;
+  else if (pind.cache) {
+    if (result.time < 0.0f) { /* flag for time in frames */
+      real_t = -result.time;
     }
     else {
       real_t = pa->time + t * (pa->dietime - pa->time);
     }
   }
   else {
-    if (result->time < 0.0f) {
-      real_t = -result->time;
+    if (result.time < 0.0f) {
+      real_t = -result.time;
     }
     else {
-      real_t = pind->hkey[0]->time +
-               t * (pind->hkey[0][pa->totkey - 1].time - pind->hkey[0]->time);
+      real_t = pind.hkey[0]->time + t * (pind.hkey[0][pa->totkey - 1].time - pind.hkey[0]->time);
     }
 
-    while (pind->hkey[1]->time < real_t) {
-      pind->hkey[1]++;
-      if (pind->mesh) {
-        pind->vert_positions[1]++;
+    while (pind.hkey[1]->time < real_t) {
+      pind.hkey[1]++;
+      if (pind.mesh) {
+        pind.vert_positions[1]++;
       }
     }
 
-    pind->hkey[0] = pind->hkey[1] - 1;
+    pind.hkey[0] = pind.hkey[1] - 1;
   }
 
   /* set actual interpolation keys */
   if (point) {
-    edit_to_particle(keys + 1, pind->ekey[0]);
-    edit_to_particle(keys + 2, pind->ekey[1]);
+    edit_to_particle(keys + 1, *pind.ekey[0]);
+    edit_to_particle(keys + 2, *pind.ekey[1]);
   }
-  else if (pind->mesh) {
-    pind->vert_positions[0] = pind->vert_positions[1] - 1;
-    mvert_to_particle(keys + 1, pind->vert_positions[0], pind->hkey[0]);
-    mvert_to_particle(keys + 2, pind->vert_positions[1], pind->hkey[1]);
+  else if (pind.mesh) {
+    pind.vert_positions[0] = pind.vert_positions[1] - 1;
+    mvert_to_particle(keys + 1, *pind.vert_positions[0], *pind.hkey[0]);
+    mvert_to_particle(keys + 2, *pind.vert_positions[1], *pind.hkey[1]);
   }
-  else if (pind->keyed) {
-    memcpy(keys + 1, pind->kkey[0], sizeof(ParticleKey));
-    memcpy(keys + 2, pind->kkey[1], sizeof(ParticleKey));
+  else if (pind.keyed) {
+    memcpy(keys + 1, pind.kkey[0], sizeof(ParticleKey));
+    memcpy(keys + 2, pind.kkey[1], sizeof(ParticleKey));
   }
-  else if (pind->cache) {
-    get_pointcache_keys_for_time(nullptr, pind->cache, &pind->pm, p, real_t, keys + 1, keys + 2);
+  else if (pind.cache) {
+    get_pointcache_keys_for_time(nullptr, pind.cache, &pind.pm, p, real_t, keys + 1, keys + 2);
   }
   else {
-    hair_to_particle(keys + 1, pind->hkey[0]);
-    hair_to_particle(keys + 2, pind->hkey[1]);
+    hair_to_particle(keys + 1, *pind.hkey[0]);
+    hair_to_particle(keys + 2, *pind.hkey[1]);
   }
 
   /* set secondary interpolation keys for hair */
-  if (!pind->keyed && !pind->cache && !point_vel) {
+  if (!pind.keyed && !pind.cache && !point_vel) {
     if (point) {
-      if (pind->ekey[0] != point->keys) {
-        edit_to_particle(keys, pind->ekey[0] - 1);
+      if (pind.ekey[0] != point->keys) {
+        edit_to_particle(keys, *(pind.ekey[0] - 1));
       }
       else {
-        edit_to_particle(keys, pind->ekey[0]);
+        edit_to_particle(keys, *pind.ekey[0]);
       }
     }
-    else if (pind->mesh) {
-      if (pind->hkey[0] != pa->hair) {
-        mvert_to_particle(keys, pind->vert_positions[0] - 1, pind->hkey[0] - 1);
+    else if (pind.mesh) {
+      if (pind.hkey[0] != pa->hair) {
+        mvert_to_particle(keys, *(pind.vert_positions[0] - 1), *(pind.hkey[0] - 1));
       }
       else {
-        mvert_to_particle(keys, pind->vert_positions[0], pind->hkey[0]);
+        mvert_to_particle(keys, *pind.vert_positions[0], *pind.hkey[0]);
       }
     }
     else {
-      if (pind->hkey[0] != pa->hair) {
-        hair_to_particle(keys, pind->hkey[0] - 1);
+      if (pind.hkey[0] != pa->hair) {
+        hair_to_particle(keys, *(pind.hkey[0] - 1));
       }
       else {
-        hair_to_particle(keys, pind->hkey[0]);
+        hair_to_particle(keys, *pind.hkey[0]);
       }
     }
 
     if (point) {
-      if (pind->ekey[1] != point->keys + point->totkey - 1) {
-        edit_to_particle(keys + 3, pind->ekey[1] + 1);
+      if (pind.ekey[1] != point->keys + point->totkey - 1) {
+        edit_to_particle(keys + 3, pind.ekey[1][1]);
       }
       else {
-        edit_to_particle(keys + 3, pind->ekey[1]);
+        edit_to_particle(keys + 3, *pind.ekey[1]);
       }
     }
-    else if (pind->mesh) {
-      if (pind->hkey[1] != pa->hair + pa->totkey - 1) {
-        mvert_to_particle(keys + 3, pind->vert_positions[1] + 1, pind->hkey[1] + 1);
+    else if (pind.mesh) {
+      if (pind.hkey[1] != pa->hair + pa->totkey - 1) {
+        mvert_to_particle(keys + 3, pind.vert_positions[1][1], pind.hkey[1][1]);
       }
       else {
-        mvert_to_particle(keys + 3, pind->vert_positions[1], pind->hkey[1]);
+        mvert_to_particle(keys + 3, *pind.vert_positions[1], *pind.hkey[1]);
       }
     }
     else {
-      if (pind->hkey[1] != pa->hair + pa->totkey - 1) {
-        hair_to_particle(keys + 3, pind->hkey[1] + 1);
+      if (pind.hkey[1] != pa->hair + pa->totkey - 1) {
+        hair_to_particle(keys + 3, pind.hkey[1][1]);
       }
       else {
-        hair_to_particle(keys + 3, pind->hkey[1]);
+        hair_to_particle(keys + 3, *pind.hkey[1]);
       }
     }
   }
@@ -1570,34 +1568,34 @@ static void do_particle_interpolation(ParticleSystem *psys,
   keytime = (real_t - keys[1].time) / dfra;
 
   /* Convert velocity to time-step size. */
-  if (pind->keyed || pind->cache || point_vel) {
+  if (pind.keyed || pind.cache || point_vel) {
     invdt = dfra * 0.04f * (psys ? psys->part->timetweak : 1.0f);
     mul_v3_fl(keys[1].vel, invdt);
     mul_v3_fl(keys[2].vel, invdt);
-    interp_qt_qtqt(result->rot, keys[1].rot, keys[2].rot, keytime);
+    interp_qt_qtqt(result.rot, keys[1].rot, keys[2].rot, keytime);
   }
 
   /* Now we should have in chronological order k1<=k2<=t<=k3<=k4 with key-time between
    * [0, 1]->[k2, k3] (k1 & k4 used for cardinal & b-spline interpolation). */
-  psys_interpolate_particle((pind->keyed || pind->cache || point_vel) ?
+  psys_interpolate_particle((pind.keyed || pind.cache || point_vel) ?
                                 -1 /* signal for cubic interpolation */
                                 :
-                                (pind->bspline ? KEY_BSPLINE : KEY_CARDINAL),
+                                (pind.bspline ? KEY_BSPLINE : KEY_CARDINAL),
                             keys,
                             keytime,
-                            result,
+                            &result,
                             true);
 
   /* the velocity needs to be converted back from cubic interpolation */
-  if (pind->keyed || pind->cache || point_vel) {
-    mul_v3_fl(result->vel, 1.0f / invdt);
+  if (pind.keyed || pind.cache || point_vel) {
+    mul_v3_fl(result.vel, 1.0f / invdt);
   }
 }
 
-static void interpolate_pathcache(ParticleCacheKey *first, float t, ParticleCacheKey *result)
+static void interpolate_pathcache(const ParticleCacheKey *first, float t, ParticleCacheKey &result)
 {
   int i = 0;
-  ParticleCacheKey *cur = first;
+  const ParticleCacheKey *cur = first;
 
   /* scale the requested time to fit the entire path even if the path is cut early */
   t *= (first + first->segments)->time;
@@ -1607,22 +1605,22 @@ static void interpolate_pathcache(ParticleCacheKey *first, float t, ParticleCach
   }
 
   if (cur->time == t) {
-    *result = *cur;
+    result = *cur;
   }
   else {
     float dt = (t - (cur - 1)->time) / (cur->time - (cur - 1)->time);
-    interp_v3_v3v3(result->co, (cur - 1)->co, cur->co, dt);
-    interp_v3_v3v3(result->vel, (cur - 1)->vel, cur->vel, dt);
-    interp_qt_qtqt(result->rot, (cur - 1)->rot, cur->rot, dt);
-    result->time = t;
+    interp_v3_v3v3(result.co, (cur - 1)->co, cur->co, dt);
+    interp_v3_v3v3(result.vel, (cur - 1)->vel, cur->vel, dt);
+    interp_qt_qtqt(result.rot, (cur - 1)->rot, cur->rot, dt);
+    result.time = t;
   }
 
   /* first is actual base rotation, others are incremental from first */
   if (cur == first || cur - 1 == first) {
-    copy_qt_qt(result->rot, first->rot);
+    copy_qt_qt(result.rot, first->rot);
   }
   else {
-    mul_qt_qtqt(result->rot, first->rot, result->rot);
+    mul_qt_qtqt(result.rot, first->rot, result.rot);
   }
 }
 
@@ -1635,10 +1633,10 @@ static void interpolate_pathcache(ParticleCacheKey *first, float t, ParticleCach
 void psys_interpolate_face(Mesh *mesh,
                            const float (*vert_positions)[3],
                            const float (*vert_normals)[3],
-                           const MFace *mface,
+                           const MFace &mface,
                            MTFace *tface,
                            const float (*orcodata)[3],
-                           float w[4],
+                           const float w[4],
                            float vec[3],
                            float nor[3],
                            float utan[3],
@@ -1652,22 +1650,22 @@ void psys_interpolate_face(Mesh *mesh,
   float tuv[4][2];
   const float *o1, *o2, *o3, *o4;
 
-  v1 = vert_positions[mface->v1];
-  v2 = vert_positions[mface->v2];
-  v3 = vert_positions[mface->v3];
+  v1 = vert_positions[mface.v1];
+  v2 = vert_positions[mface.v2];
+  v3 = vert_positions[mface.v3];
 
-  copy_v3_v3(n1, vert_normals[mface->v1]);
-  copy_v3_v3(n2, vert_normals[mface->v2]);
-  copy_v3_v3(n3, vert_normals[mface->v3]);
+  copy_v3_v3(n1, vert_normals[mface.v1]);
+  copy_v3_v3(n2, vert_normals[mface.v2]);
+  copy_v3_v3(n3, vert_normals[mface.v3]);
 
-  if (mface->v4) {
-    v4 = vert_positions[mface->v4];
-    copy_v3_v3(n4, vert_normals[mface->v4]);
+  if (mface.v4) {
+    v4 = vert_positions[mface.v4];
+    copy_v3_v3(n4, vert_normals[mface.v4]);
 
     interp_v3_v3v3v3v3(vec, v1, v2, v3, v4, w);
 
     if (nor) {
-      if (mface->flag & ME_SMOOTH) {
+      if (mface.flag & ME_SMOOTH) {
         interp_v3_v3v3v3v3(nor, n1, n2, n3, n4, w);
       }
       else {
@@ -1679,7 +1677,7 @@ void psys_interpolate_face(Mesh *mesh,
     interp_v3_v3v3v3(vec, v1, v2, v3, w);
 
     if (nor) {
-      if (mface->flag & ME_SMOOTH) {
+      if (mface.flag & ME_SMOOTH) {
         interp_v3_v3v3v3(nor, n1, n2, n3, w);
       }
       else {
@@ -1701,11 +1699,11 @@ void psys_interpolate_face(Mesh *mesh,
       uv2 = tuv[1];
       uv3 = tuv[2];
       uv4 = tuv[3];
-      map_to_sphere(uv1, uv1 + 1, v1[0], v1[1], v1[2]);
-      map_to_sphere(uv2, uv2 + 1, v2[0], v2[1], v2[2]);
-      map_to_sphere(uv3, uv3 + 1, v3[0], v3[1], v3[2]);
+      map_to_sphere(uv1, uv1[1], v1[0], v1[1], v1[2]);
+      map_to_sphere(uv2, uv2[1], v2[0], v2[1], v2[2]);
+      map_to_sphere(uv3, uv3[1], v3[0], v3[1], v3[2]);
       if (v4) {
-        map_to_sphere(uv4, uv4 + 1, v4[0], v4[1], v4[2]);
+        map_to_sphere(uv4, uv4[1], v4[0], v4[1], v4[2]);
       }
     }
 
@@ -1741,38 +1739,38 @@ void psys_interpolate_face(Mesh *mesh,
 
   if (orco) {
     if (orcodata) {
-      o1 = orcodata[mface->v1];
-      o2 = orcodata[mface->v2];
-      o3 = orcodata[mface->v3];
+      o1 = orcodata[mface.v1];
+      o2 = orcodata[mface.v2];
+      o3 = orcodata[mface.v3];
 
-      if (mface->v4) {
-        o4 = orcodata[mface->v4];
+      if (mface.v4) {
+        o4 = orcodata[mface.v4];
 
         interp_v3_v3v3v3v3(orco, o1, o2, o3, o4, w);
       }
       else {
         interp_v3_v3v3v3(orco, o1, o2, o3, w);
       }
-      BKE_mesh_orco_verts_transform(mesh, reinterpret_cast<float (*)[3]>(orco), 1, true);
+      BKE_mesh_orco_verts_transform(*mesh, reinterpret_cast<float (*)[3]>(orco), 1, true);
     }
     else {
       copy_v3_v3(orco, vec);
     }
   }
 }
-void psys_interpolate_uvs(const MTFace *tface, int quad, const float w[4], float r_uv[2])
+void psys_interpolate_uvs(const MTFace &tface, int quad, const float w[4], float r_uv[2])
 {
-  float v10 = tface->uv[0][0];
-  float v11 = tface->uv[0][1];
-  float v20 = tface->uv[1][0];
-  float v21 = tface->uv[1][1];
-  float v30 = tface->uv[2][0];
-  float v31 = tface->uv[2][1];
+  float v10 = tface.uv[0][0];
+  float v11 = tface.uv[0][1];
+  float v20 = tface.uv[1][0];
+  float v21 = tface.uv[1][1];
+  float v30 = tface.uv[2][0];
+  float v31 = tface.uv[2][1];
   float v40, v41;
 
   if (quad) {
-    v40 = tface->uv[3][0];
-    v41 = tface->uv[3][1];
+    v40 = tface.uv[3][0];
+    v41 = tface.uv[3][1];
 
     r_uv[0] = w[0] * v10 + w[1] * v20 + w[2] * v30 + w[3] * v40;
     r_uv[1] = w[0] * v11 + w[1] * v21 + w[2] * v31 + w[3] * v41;
@@ -1821,11 +1819,11 @@ static float psys_interpolate_value_from_verts(
       return values[index];
     case PART_FROM_FACE:
     case PART_FROM_VOLUME: {
-      MFace *mfaces = static_cast<MFace *>(
-          CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-      MFace *mf = &mfaces[index];
+      const MFace *mfaces = static_cast<MFace *>(
+          CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+      const MFace &mf = mfaces[index];
       return interpolate_particle_value(
-          values[mf->v1], values[mf->v2], values[mf->v3], values[mf->v4], fw, mf->v4);
+          values[mf.v1], values[mf.v2], values[mf.v3], values[mf.v4], fw, mf.v4);
     }
   }
   return 0.0f;
@@ -1839,26 +1837,29 @@ static void psys_w_to_origspace(const float w[4], float uv[2])
 }
 
 /* conversion of pa->fw to weights in face from origspace */
-static void psys_origspace_to_w(OrigSpaceFace *osface, int quad, const float w[4], float neww[4])
+static void psys_origspace_to_w(const OrigSpaceFace &osface,
+                                int quad,
+                                const float w[4],
+                                float neww[4])
 {
   float v[4][3], co[3];
 
-  v[0][0] = osface->uv[0][0];
-  v[0][1] = osface->uv[0][1];
+  v[0][0] = osface.uv[0][0];
+  v[0][1] = osface.uv[0][1];
   v[0][2] = 0.0f;
-  v[1][0] = osface->uv[1][0];
-  v[1][1] = osface->uv[1][1];
+  v[1][0] = osface.uv[1][0];
+  v[1][1] = osface.uv[1][1];
   v[1][2] = 0.0f;
-  v[2][0] = osface->uv[2][0];
-  v[2][1] = osface->uv[2][1];
+  v[2][0] = osface.uv[2][0];
+  v[2][1] = osface.uv[2][1];
   v[2][2] = 0.0f;
 
   psys_w_to_origspace(w, co);
   co[2] = 0.0f;
 
   if (quad) {
-    v[3][0] = osface->uv[3][0];
-    v[3][1] = osface->uv[3][1];
+    v[3][0] = osface.uv[3][0];
+    v[3][1] = osface.uv[3][1];
     v[3][2] = 0.0f;
     interp_weights_poly_v3(neww, v, 4, co);
   }
@@ -1868,13 +1869,13 @@ static void psys_origspace_to_w(OrigSpaceFace *osface, int quad, const float w[4
   }
 }
 
-int psys_particle_dm_face_lookup(Mesh *mesh_final,
-                                 Mesh *mesh_original,
+int psys_particle_dm_face_lookup(Mesh &mesh_final,
+                                 const Mesh *mesh_original,
                                  int findex_orig,
                                  const float fw[4],
                                  LinkNode **poly_nodes)
 {
-  MFace *mtessface_final;
+  const MFace *mtessface_final;
   const OrigSpaceFace *osface_final;
   int pindex_orig;
   float uv[2];
@@ -1884,7 +1885,7 @@ int psys_particle_dm_face_lookup(Mesh *mesh_final,
   const int *index_mf_to_mpoly = nullptr;
   const int *index_mp_to_orig = nullptr;
 
-  const int totface_final = mesh_final->totface_legacy;
+  const int totface_final = mesh_final.totface_legacy;
   const int totface_deformed = mesh_original ? mesh_original->totface_legacy : totface_final;
 
   if (ELEM(0, totface_final, totface_deformed)) {
@@ -1892,17 +1893,17 @@ int psys_particle_dm_face_lookup(Mesh *mesh_final,
   }
 
   index_mf_to_mpoly = static_cast<const int *>(
-      CustomData_get_layer(&mesh_final->fdata_legacy, CD_ORIGINDEX));
+      CustomData_get_layer(mesh_final.fdata_legacy, CD_ORIGINDEX));
   index_mp_to_orig = static_cast<const int *>(
-      CustomData_get_layer(&mesh_final->face_data, CD_ORIGINDEX));
+      CustomData_get_layer(mesh_final.face_data, CD_ORIGINDEX));
   BLI_assert(index_mf_to_mpoly);
 
   if (mesh_original) {
     index_mf_to_mpoly_deformed = static_cast<const int *>(
-        CustomData_get_layer(&mesh_original->fdata_legacy, CD_ORIGINDEX));
+        CustomData_get_layer(mesh_original->fdata_legacy, CD_ORIGINDEX));
   }
   else {
-    BLI_assert(mesh_final->runtime->deformed_only);
+    BLI_assert(mesh_final.runtime->deformed_only);
     index_mf_to_mpoly_deformed = index_mf_to_mpoly;
   }
   BLI_assert(index_mf_to_mpoly_deformed);
@@ -1910,15 +1911,15 @@ int psys_particle_dm_face_lookup(Mesh *mesh_final,
   pindex_orig = index_mf_to_mpoly_deformed[findex_orig];
 
   if (mesh_original == nullptr) {
-    mesh_original = mesh_final;
+    mesh_original = &mesh_final;
   }
 
   index_mf_to_mpoly_deformed = nullptr;
 
   mtessface_final = static_cast<MFace *>(CustomData_get_layer_for_write(
-      &mesh_final->fdata_legacy, CD_MFACE, mesh_final->totface_legacy));
+      mesh_final.fdata_legacy, CD_MFACE, mesh_final.totface_legacy));
   osface_final = static_cast<OrigSpaceFace *>(CustomData_get_layer_for_write(
-      &mesh_final->fdata_legacy, CD_ORIGSPACE, mesh_final->totface_legacy));
+      mesh_final.fdata_legacy, CD_ORIGSPACE, mesh_final.totface_legacy));
 
   if (osface_final == nullptr) {
     /* Assume we don't need osface_final data, and we get a direct 1-1 mapping... */
@@ -1938,7 +1939,7 @@ int psys_particle_dm_face_lookup(Mesh *mesh_final,
 
   if (poly_nodes) {
     /* we can have a restricted linked list of faces to check, faster! */
-    LinkNode *tessface_node = poly_nodes[pindex_orig];
+    const LinkNode *tessface_node = poly_nodes[pindex_orig];
 
     for (; tessface_node; tessface_node = tessface_node->next) {
       int findex_dst = POINTER_AS_INT(tessface_node->link);
@@ -1988,7 +1989,7 @@ static int psys_map_index_on_dm(Mesh *mesh,
                                 int index_dmcache,
                                 const float fw[4],
                                 float /*foffset*/,
-                                int *mapindex,
+                                int &mapindex,
                                 float mapfw[4])
 {
   if (index < 0) {
@@ -2003,14 +2004,14 @@ static int psys_map_index_on_dm(Mesh *mesh,
         return 0;
       }
 
-      *mapindex = index;
+      mapindex = index;
     }
     else { /* FROM_FACE/FROM_VOLUME */
       if (index >= mesh->totface_legacy) {
         return 0;
       }
 
-      *mapindex = index;
+      mapindex = index;
       copy_v4_v4(mapfw, fw);
     }
   }
@@ -2023,7 +2024,7 @@ static int psys_map_index_on_dm(Mesh *mesh,
         return 0;
       }
 
-      *mapindex = index_dmcache;
+      mapindex = index_dmcache;
     }
     else { /* FROM_FACE/FROM_VOLUME */
            /* find a face on the derived mesh that uses this face */
@@ -2033,21 +2034,21 @@ static int psys_map_index_on_dm(Mesh *mesh,
         return 0;
       }
 
-      *mapindex = i;
+      mapindex = i;
 
       /* modify the original weights to become
        * weights for the derived mesh face */
-      OrigSpaceFace *osface = static_cast<OrigSpaceFace *>(
-          CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_ORIGSPACE, mesh->totface_legacy));
+      const OrigSpaceFace *osface = static_cast<OrigSpaceFace *>(
+          CustomData_get_layer_for_write(mesh->fdata_legacy, CD_ORIGSPACE, mesh->totface_legacy));
       const MFace *mfaces = static_cast<const MFace *>(
-          CustomData_get_layer(&mesh->fdata_legacy, CD_MFACE));
-      const MFace *mface = &mfaces[i];
+          CustomData_get_layer(mesh->fdata_legacy, CD_MFACE));
+      const MFace &mface = mfaces[i];
 
       if (osface == nullptr) {
         mapfw[0] = mapfw[1] = mapfw[2] = mapfw[3] = 0.0f;
       }
       else {
-        psys_origspace_to_w(&osface[i], mface->v4, fw, mapfw);
+        psys_origspace_to_w(osface[i], mface.v4, fw, mapfw);
       }
     }
   }
@@ -2071,7 +2072,7 @@ void psys_particle_on_dm(Mesh *mesh_final,
   const float (*orcodata)[3];
   int mapindex;
 
-  if (!psys_map_index_on_dm(mesh_final, from, index, index_dmcache, fw, foffset, &mapindex, mapfw))
+  if (!psys_map_index_on_dm(mesh_final, from, index, index_dmcache, fw, foffset, mapindex, mapfw))
   {
     if (vec) {
       vec[0] = vec[1] = vec[2] = 0.0;
@@ -2093,8 +2094,7 @@ void psys_particle_on_dm(Mesh *mesh_final,
     return;
   }
 
-  orcodata = static_cast<const float (*)[3]>(
-      CustomData_get_layer(&mesh_final->vert_data, CD_ORCO));
+  orcodata = static_cast<const float (*)[3]>(CustomData_get_layer(mesh_final->vert_data, CD_ORCO));
   const Span<float3> vert_normals = mesh_final->vert_normals();
 
   if (from == PART_FROM_VERT) {
@@ -2108,7 +2108,7 @@ void psys_particle_on_dm(Mesh *mesh_final,
     if (orco) {
       if (orcodata) {
         copy_v3_v3(orco, orcodata[mapindex]);
-        BKE_mesh_orco_verts_transform(mesh_final, reinterpret_cast<float (*)[3]>(orco), 1, true);
+        BKE_mesh_orco_verts_transform(*mesh_final, reinterpret_cast<float (*)[3]>(orco), 1, true);
       }
       else {
         copy_v3_v3(orco, vec);
@@ -2121,15 +2121,15 @@ void psys_particle_on_dm(Mesh *mesh_final,
     }
   }
   else { /* PART_FROM_FACE / PART_FROM_VOLUME */
-    MFace *mface;
+    const MFace *mface;
     MTFace *mtface;
 
-    MFace *mfaces = static_cast<MFace *>(CustomData_get_layer_for_write(
-        &mesh_final->fdata_legacy, CD_MFACE, mesh_final->totface_legacy));
+    const MFace *mfaces = static_cast<MFace *>(CustomData_get_layer_for_write(
+        mesh_final->fdata_legacy, CD_MFACE, mesh_final->totface_legacy));
     mface = &mfaces[mapindex];
     const Span<float3> vert_positions = mesh_final->vert_positions();
     mtface = static_cast<MTFace *>(CustomData_get_layer_for_write(
-        &mesh_final->fdata_legacy, CD_MTFACE, mesh_final->totface_legacy));
+        mesh_final->fdata_legacy, CD_MTFACE, mesh_final->totface_legacy));
 
     if (mtface) {
       mtface += mapindex;
@@ -2139,7 +2139,7 @@ void psys_particle_on_dm(Mesh *mesh_final,
       psys_interpolate_face(mesh_final,
                             reinterpret_cast<const float (*)[3]>(vert_positions.data()),
                             reinterpret_cast<const float (*)[3]>(vert_normals.data()),
-                            mface,
+                            *mface,
                             mtface,
                             orcodata,
                             mapfw,
@@ -2162,7 +2162,7 @@ void psys_particle_on_dm(Mesh *mesh_final,
       psys_interpolate_face(mesh_final,
                             reinterpret_cast<const float (*)[3]>(vert_positions.data()),
                             reinterpret_cast<const float (*)[3]>(vert_normals.data()),
-                            mface,
+                            *mface,
                             mtface,
                             orcodata,
                             mapfw,
@@ -2175,13 +2175,16 @@ void psys_particle_on_dm(Mesh *mesh_final,
   }
 }
 
-float psys_particle_value_from_verts(Mesh *mesh, short from, ParticleData *pa, float *values)
+float psys_particle_value_from_verts(Mesh *mesh,
+                                     short from,
+                                     const ParticleData &pa,
+                                     const float *values)
 {
   float mapfw[4];
   int mapindex;
 
   if (!psys_map_index_on_dm(
-          mesh, from, pa->num, pa->num_dmcache, pa->fuv, pa->foffset, &mapindex, mapfw))
+          mesh, from, pa.num, pa.num_dmcache, pa.fuv, pa.foffset, mapindex, mapfw))
   {
     return 0.0f;
   }
@@ -2189,7 +2192,7 @@ float psys_particle_value_from_verts(Mesh *mesh, short from, ParticleData *pa, f
   return psys_interpolate_value_from_verts(mesh, from, mapindex, mapfw, values);
 }
 
-ParticleSystemModifierData *psys_get_modifier(Object *ob, ParticleSystem *psys)
+ParticleSystemModifierData *psys_get_modifier(Object *ob, const ParticleSystem *psys)
 {
   ParticleSystemModifierData *psmd;
 
@@ -2213,7 +2216,7 @@ ParticleSystemModifierData *psys_get_modifier(Object *ob, ParticleSystem *psys)
 /* ready for future use */
 static void psys_particle_on_shape(int /*distr*/,
                                    int /*index*/,
-                                   float * /*fuv*/,
+                                   const float * /*fuv*/,
                                    float vec[3],
                                    float nor[3],
                                    float utan[3],
@@ -2245,50 +2248,50 @@ static void psys_particle_on_shape(int /*distr*/,
 /** \name Particles on Emitter
  * \{ */
 
-void psys_emitter_customdata_mask(ParticleSystem *psys, CustomData_MeshMasks *r_cddata_masks)
+void psys_emitter_customdata_mask(const ParticleSystem &psys, CustomData_MeshMasks &r_cddata_masks)
 {
-  MTex *mtex;
+  const MTex *mtex;
   int i;
 
-  if (!psys->part) {
+  if (!psys.part) {
     return;
   }
 
   for (i = 0; i < MAX_MTEX; i++) {
-    mtex = psys->part->mtex[i];
+    mtex = psys.part->mtex[i];
     if (mtex && mtex->mapto && (mtex->texco & TEXCO_UV)) {
-      r_cddata_masks->fmask |= CD_MASK_MTFACE;
+      r_cddata_masks.fmask |= CD_MASK_MTFACE;
     }
   }
 
-  if (psys->part->tanfac != 0.0f) {
-    r_cddata_masks->fmask |= CD_MASK_MTFACE;
+  if (psys.part->tanfac != 0.0f) {
+    r_cddata_masks.fmask |= CD_MASK_MTFACE;
   }
 
   /* Ask for vertex-groups if we need them. */
   for (i = 0; i < PSYS_TOT_VG; i++) {
-    if (psys->vgroup[i]) {
-      r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+    if (psys.vgroup[i]) {
+      r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
       break;
     }
   }
 
   /* particles only need this if they are after a non deform modifier, and
    * the modifier stack will only create them in that case. */
-  r_cddata_masks->lmask |= CD_MASK_ORIGSPACE_MLOOP;
+  r_cddata_masks.lmask |= CD_MASK_ORIGSPACE_MLOOP;
   /* XXX Check we do need all those? */
-  r_cddata_masks->vmask |= CD_MASK_ORIGINDEX;
-  r_cddata_masks->emask |= CD_MASK_ORIGINDEX;
-  r_cddata_masks->pmask |= CD_MASK_ORIGINDEX;
+  r_cddata_masks.vmask |= CD_MASK_ORIGINDEX;
+  r_cddata_masks.emask |= CD_MASK_ORIGINDEX;
+  r_cddata_masks.pmask |= CD_MASK_ORIGINDEX;
 
-  r_cddata_masks->vmask |= CD_MASK_ORCO;
+  r_cddata_masks.vmask |= CD_MASK_ORCO;
 }
 
 void psys_particle_on_emitter(ParticleSystemModifierData *psmd,
                               int from,
                               int index,
                               int index_dmcache,
-                              float fuv[4],
+                              const float fuv[4],
                               float foffset,
                               float vec[3],
                               float nor[3],
@@ -2322,15 +2325,15 @@ void psys_particle_on_emitter(ParticleSystemModifierData *psmd,
 /** \name Path Cache
  * \{ */
 
-void precalc_guides(ParticleSimulationData *sim, ListBaseT<EffectorCache> *effectors)
+void precalc_guides(ParticleSimulationData &sim, ListBaseT<EffectorCache> *effectors)
 {
   EffectedPoint point;
   ParticleKey state;
   EffectorData efd;
-  ParticleSystem *psys = sim->psys;
-  EffectorWeights *weights = sim->psys->part->effector_weights;
+  const ParticleSystem *psys = sim.psys;
+  EffectorWeights *weights = sim.psys->part->effector_weights;
   GuideEffectorData *data;
-  PARTICLE_P;
+  const PARTICLE_P;
 
   if (!effectors) {
     return;
@@ -2338,8 +2341,8 @@ void precalc_guides(ParticleSimulationData *sim, ListBaseT<EffectorCache> *effec
 
   LOOP_PARTICLES
   {
-    psys_particle_on_emitter(sim->psmd,
-                             sim->psys->part->from,
+    psys_particle_on_emitter(sim.psmd,
+                             sim.psys->part->from,
                              pa->num,
                              pa->num_dmcache,
                              pa->fuv,
@@ -2350,10 +2353,10 @@ void precalc_guides(ParticleSimulationData *sim, ListBaseT<EffectorCache> *effec
                              nullptr,
                              nullptr);
 
-    mul_m4_v3(sim->ob->object_to_world().ptr(), state.co);
-    mul_mat3_m4_v3(sim->ob->object_to_world().ptr(), state.vel);
+    mul_m4_v3(sim.ob->object_to_world().ptr(), state.co);
+    mul_mat3_m4_v3(sim.ob->object_to_world().ptr(), state.vel);
 
-    pd_point_from_particle(sim, pa, &state, &point);
+    pd_point_from_particle(sim, pa, state, point);
 
     for (EffectorCache &eff : *effectors) {
       if (eff.pd->forcefield != PFIELD_GUIDE) {
@@ -2378,19 +2381,19 @@ void precalc_guides(ParticleSimulationData *sim, ListBaseT<EffectorCache> *effec
 }
 
 bool do_guides(Depsgraph *depsgraph,
-               ParticleSettings *part,
+               ParticleSettings &part,
                ListBaseT<EffectorCache> *effectors,
                ParticleKey *state,
                int index,
                float time)
 {
-  CurveMapping *clumpcurve = (part->child_flag & PART_CHILD_USE_CLUMP_CURVE) ? part->clumpcurve :
-                                                                               nullptr;
-  CurveMapping *roughcurve = (part->child_flag & PART_CHILD_USE_ROUGH_CURVE) ? part->roughcurve :
-                                                                               nullptr;
-  PartDeflect *pd;
+  CurveMapping *clumpcurve = (part.child_flag & PART_CHILD_USE_CLUMP_CURVE) ? part.clumpcurve :
+                                                                              nullptr;
+  CurveMapping *roughcurve = (part.child_flag & PART_CHILD_USE_ROUGH_CURVE) ? part.roughcurve :
+                                                                              nullptr;
+  const PartDeflect *pd;
   Curve *cu;
-  GuideEffectorData *data;
+  const GuideEffectorData *data;
 
   float effect[3] = {0.0f, 0.0f, 0.0f}, veffect[3] = {0.0f, 0.0f, 0.0f};
   float guidevec[4], guidedir[3], rot2[4], temp[3];
@@ -2502,15 +2505,15 @@ bool do_guides(Depsgraph *depsgraph,
                 pd->kink_axis,
                 nullptr,
                 0);
-        do_clump(&key,
+        do_clump(key,
                  par_co,
                  guidetime,
                  orco_offset,
                  pd->clump_fac,
                  pd->clump_pow,
                  1.0f,
-                 part->child_flag & PART_CHILD_USE_CLUMP_NOISE,
-                 part->clump_noise_size,
+                 part.child_flag & PART_CHILD_USE_CLUMP_NOISE,
+                 part.clump_noise_size,
                  clumpcurve);
         copy_v3_v3(vec_to_point, key.co);
       }
@@ -2544,16 +2547,16 @@ bool do_guides(Depsgraph *depsgraph,
   return false;
 }
 
-static void do_path_effectors(ParticleSimulationData *sim,
+static void do_path_effectors(ParticleSimulationData &sim,
                               int i,
                               ParticleCacheKey *ca,
                               int k,
                               int steps,
-                              float * /*rootco*/,
+                              const float * /*rootco*/,
                               float effector,
                               float /*dfra*/,
                               float /*cfra*/,
-                              float *length,
+                              float &length,
                               float *vec)
 {
   float force[3] = {0.0f, 0.0f, 0.0f};
@@ -2561,7 +2564,7 @@ static void do_path_effectors(ParticleSimulationData *sim,
   EffectedPoint epoint;
 
   /* Don't apply effectors for dynamic hair, otherwise the effectors don't get applied twice. */
-  if (sim->psys->flag & PSYS_HAIR_DYNAMICS) {
+  if (sim.psys->flag & PSYS_HAIR_DYNAMICS) {
     return;
   }
 
@@ -2569,17 +2572,17 @@ static void do_path_effectors(ParticleSimulationData *sim,
   copy_v3_v3(eff_key.vel, (ca - 1)->vel);
   copy_qt_qt(eff_key.rot, (ca - 1)->rot);
 
-  pd_point_from_particle(sim, sim->psys->particles + i, &eff_key, &epoint);
-  BKE_effectors_apply(sim->psys->effectors,
-                      sim->colliders,
-                      sim->psys->part->effector_weights,
-                      &epoint,
+  pd_point_from_particle(sim, sim.psys->particles + i, eff_key, epoint);
+  BKE_effectors_apply(sim.psys->effectors,
+                      sim.colliders,
+                      sim.psys->part->effector_weights,
+                      epoint,
                       force,
                       nullptr,
                       nullptr);
 
   mul_v3_fl(force,
-            effector * powf(float(k) / float(steps), 100.0f * sim->psys->part->eff_hair) /
+            effector * powf(float(k) / float(steps), 100.0f * sim.psys->part->eff_hair) /
                 float(steps));
 
   add_v3_v3(force, vec);
@@ -2590,37 +2593,37 @@ static void do_path_effectors(ParticleSimulationData *sim,
     sub_v3_v3v3(vec, (ca + 1)->co, ca->co);
   }
 
-  madd_v3_v3v3fl(ca->co, (ca - 1)->co, force, *length);
+  madd_v3_v3v3fl(ca->co, (ca - 1)->co, force, length);
 
   if (k < steps) {
-    *length = len_v3(vec);
+    length = len_v3(vec);
   }
 }
-static void offset_child(ChildParticle *cpa,
-                         ParticleKey *par,
-                         float *par_rot,
-                         ParticleKey *child,
+static void offset_child(const ChildParticle &cpa,
+                         const ParticleKey &par,
+                         const float *par_rot,
+                         ParticleKey &child,
                          float flat,
                          float radius)
 {
-  copy_v3_v3(child->co, cpa->fuv);
-  mul_v3_fl(child->co, radius);
+  copy_v3_v3(child.co, cpa.fuv);
+  mul_v3_fl(child.co, radius);
 
-  child->co[0] *= flat;
+  child.co[0] *= flat;
 
-  copy_v3_v3(child->vel, par->vel);
+  copy_v3_v3(child.vel, par.vel);
 
   if (par_rot) {
-    mul_qt_v3(par_rot, child->co);
-    copy_qt_qt(child->rot, par_rot);
+    mul_qt_v3(par_rot, child.co);
+    copy_qt_qt(child.rot, par_rot);
   }
   else {
-    unit_qt(child->rot);
+    unit_qt(child.rot);
   }
 
-  add_v3_v3(child->co, par->co);
+  add_v3_v3(child.co, par.co);
 }
-float *psys_cache_vgroup(Mesh *mesh, ParticleSystem *psys, int vgroup)
+float *psys_cache_vgroup(const Mesh *mesh, const ParticleSystem *psys, int vgroup)
 {
   float *vg = nullptr;
 
@@ -2646,29 +2649,29 @@ float *psys_cache_vgroup(Mesh *mesh, ParticleSystem *psys, int vgroup)
   }
   return vg;
 }
-void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params)
+void psys_find_parents(ParticleSimulationData &sim, const bool use_render_params)
 {
-  ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = sim->psys->part;
+  const ParticleSystem *psys = sim.psys;
+  ParticleSettings &part = *sim.psys->part;
   ChildParticle *cpa;
   ParticleTexture ptex;
-  int p, totparent, totchild = sim->psys->totchild;
+  int p, totparent, totchild = sim.psys->totchild;
   float co[3], orco[3];
   int from = PART_FROM_FACE;
-  totparent = int(totchild * part->parents * 0.3f);
+  totparent = int(totchild * part.parents * 0.3f);
 
-  if (use_render_params && part->child_percent && part->child_render_percent) {
-    totparent *= float(part->child_percent) / float(part->child_render_percent);
+  if (use_render_params && part.child_percent && part.child_render_percent) {
+    totparent *= float(part.child_percent) / float(part.child_render_percent);
   }
 
   /* hard limit, workaround for it being ignored above */
-  totparent = std::min(sim->psys->totpart, totparent);
+  totparent = std::min(sim.psys->totpart, totparent);
 
   Array<float3> parent_orcos(totparent);
   Vector<int> parents;
 
-  for (p = 0, cpa = sim->psys->child; p < totparent; p++, cpa++) {
-    psys_particle_on_emitter(sim->psmd,
+  for (p = 0, cpa = sim.psys->child; p < totparent; p++, cpa++) {
+    psys_particle_on_emitter(sim.psmd,
                              from,
                              cpa->num,
                              DMCACHE_ISCHILD,
@@ -2682,19 +2685,19 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
 
     /* Check if particle doesn't exist because of texture influence.
      * Insert only existing particles into kdtree. */
-    get_cpa_texture(sim->psmd->mesh_final,
-                    psys,
+    get_cpa_texture(sim.psmd->mesh_final,
+                    *psys,
                     part,
                     psys->particles + cpa->pa[0],
                     p,
                     cpa->num,
                     cpa->fuv,
                     orco,
-                    &ptex,
+                    ptex,
                     PAMAP_DENS | PAMAP_CHILD,
                     psys->cfra);
 
-    if (ptex.exist >= psys_frand(psys, p + 24)) {
+    if (ptex.exist >= psys_frand(*psys, p + 24)) {
       parent_orcos[p] = orco;
       parents.append(p);
     }
@@ -2703,7 +2706,7 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
   const KDTree<float3> tree(parent_orcos, parents);
 
   for (; p < totchild; p++, cpa++) {
-    psys_particle_on_emitter(sim->psmd,
+    psys_particle_on_emitter(sim.psmd,
                              from,
                              cpa->num,
                              DMCACHE_ISCHILD,
@@ -2718,39 +2721,39 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
   }
 }
 
-static bool psys_thread_context_init_path(ParticleThreadContext *ctx,
-                                          ParticleSimulationData *sim,
-                                          Scene *scene,
+static bool psys_thread_context_init_path(ParticleThreadContext &ctx,
+                                          ParticleSimulationData &sim,
+                                          const Scene *scene,
                                           float cfra,
                                           const bool editupdate,
                                           const bool use_render_params)
 {
-  ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = psys->part;
+  ParticleSystem &psys = *sim.psys;
+  const ParticleSettings &part = *psys.part;
   int totparent = 0, between = 0;
-  int segments = 1 << part->draw_step;
-  int totchild = psys->totchild;
+  int segments = 1 << part.draw_step;
+  int totchild = psys.totchild;
 
   psys_thread_context_init(ctx, sim);
 
   /*---start figuring out what is actually wanted---*/
-  if (psys_in_edit_mode(sim->depsgraph, psys)) {
-    ParticleEditSettings *pset = &scene->toolsettings->particle;
+  if (psys_in_edit_mode(sim.depsgraph, &psys)) {
+    const ParticleEditSettings &pset = scene->toolsettings->particle;
 
     if ((use_render_params == 0) &&
-        (psys_orig_edit_get(psys) == nullptr || pset->flag & PE_DRAW_PART) == 0)
+        (psys_orig_edit_get(psys) == nullptr || pset.flag & PE_DRAW_PART) == 0)
     {
       totchild = 0;
     }
 
-    segments = 1 << pset->draw_step;
+    segments = 1 << pset.draw_step;
   }
 
-  if (totchild && part->childtype == PART_CHILD_FACES) {
-    totparent = int(totchild * part->parents * 0.3f);
+  if (totchild && part.childtype == PART_CHILD_FACES) {
+    totparent = int(totchild * part.parents * 0.3f);
 
-    if (use_render_params && part->child_percent && part->child_render_percent) {
-      totparent *= float(part->child_percent) / float(part->child_render_percent);
+    if (use_render_params && part.child_percent && part.child_render_percent) {
+      totparent *= float(part.child_percent) / float(part.child_render_percent);
     }
 
     /* part->parents could still be 0 so we can't test with totparent */
@@ -2758,10 +2761,10 @@ static bool psys_thread_context_init_path(ParticleThreadContext *ctx,
   }
 
   if (use_render_params) {
-    segments = 1 << part->ren_step;
+    segments = 1 << part.ren_step;
   }
   else {
-    totchild = int(float(totchild) * float(part->disp) / 100.0f);
+    totchild = int(float(totchild) * float(part.disp) / 100.0f);
   }
 
   totparent = std::min(totparent, totchild);
@@ -2771,83 +2774,83 @@ static bool psys_thread_context_init_path(ParticleThreadContext *ctx,
   }
 
   /* fill context values */
-  ctx->between = between;
-  ctx->segments = segments;
-  if (ELEM(part->kink, PART_KINK_SPIRAL)) {
-    ctx->extra_segments = max_ii(part->kink_extra_steps, 1);
+  ctx.between = between;
+  ctx.segments = segments;
+  if (ELEM(part.kink, PART_KINK_SPIRAL)) {
+    ctx.extra_segments = max_ii(part.kink_extra_steps, 1);
   }
   else {
-    ctx->extra_segments = 0;
+    ctx.extra_segments = 0;
   }
-  ctx->totchild = totchild;
-  ctx->totparent = totparent;
-  ctx->parent_pass = 0;
-  ctx->cfra = cfra;
-  ctx->editupdate = editupdate;
+  ctx.totchild = totchild;
+  ctx.totparent = totparent;
+  ctx.parent_pass = 0;
+  ctx.cfra = cfra;
+  ctx.editupdate = editupdate;
 
-  psys_sim_data_init(&ctx->sim);
+  psys_sim_data_init(ctx.sim);
 
   /* cache all relevant vertex groups if they exist */
-  ctx->vg_length = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_LENGTH);
-  ctx->vg_clump = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_CLUMP);
-  ctx->vg_kink = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_KINK);
-  ctx->vg_rough1 = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_ROUGH1);
-  ctx->vg_rough2 = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_ROUGH2);
-  ctx->vg_roughe = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_ROUGHE);
-  ctx->vg_twist = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_TWIST);
-  if (psys->part->flag & PART_CHILD_EFFECT) {
-    ctx->vg_effector = psys_cache_vgroup(ctx->mesh, psys, PSYS_VG_EFFECTOR);
+  ctx.vg_length = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_LENGTH);
+  ctx.vg_clump = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_CLUMP);
+  ctx.vg_kink = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_KINK);
+  ctx.vg_rough1 = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_ROUGH1);
+  ctx.vg_rough2 = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_ROUGH2);
+  ctx.vg_roughe = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_ROUGHE);
+  ctx.vg_twist = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_TWIST);
+  if (psys.part->flag & PART_CHILD_EFFECT) {
+    ctx.vg_effector = psys_cache_vgroup(ctx.mesh, &psys, PSYS_VG_EFFECTOR);
   }
 
   /* prepare curvemapping tables */
-  if ((part->child_flag & PART_CHILD_USE_CLUMP_CURVE) && part->clumpcurve) {
-    ctx->clumpcurve = BKE_curvemapping_copy(part->clumpcurve);
-    BKE_curvemapping_changed_all(ctx->clumpcurve);
+  if ((part.child_flag & PART_CHILD_USE_CLUMP_CURVE) && part.clumpcurve) {
+    ctx.clumpcurve = BKE_curvemapping_copy(part.clumpcurve);
+    BKE_curvemapping_changed_all(ctx.clumpcurve);
   }
   else {
-    ctx->clumpcurve = nullptr;
+    ctx.clumpcurve = nullptr;
   }
-  if ((part->child_flag & PART_CHILD_USE_ROUGH_CURVE) && part->roughcurve) {
-    ctx->roughcurve = BKE_curvemapping_copy(part->roughcurve);
-    BKE_curvemapping_changed_all(ctx->roughcurve);
-  }
-  else {
-    ctx->roughcurve = nullptr;
-  }
-  if ((part->child_flag & PART_CHILD_USE_TWIST_CURVE) && part->twistcurve) {
-    ctx->twistcurve = BKE_curvemapping_copy(part->twistcurve);
-    BKE_curvemapping_changed_all(ctx->twistcurve);
+  if ((part.child_flag & PART_CHILD_USE_ROUGH_CURVE) && part.roughcurve) {
+    ctx.roughcurve = BKE_curvemapping_copy(part.roughcurve);
+    BKE_curvemapping_changed_all(ctx.roughcurve);
   }
   else {
-    ctx->twistcurve = nullptr;
+    ctx.roughcurve = nullptr;
+  }
+  if ((part.child_flag & PART_CHILD_USE_TWIST_CURVE) && part.twistcurve) {
+    ctx.twistcurve = BKE_curvemapping_copy(part.twistcurve);
+    BKE_curvemapping_changed_all(ctx.twistcurve);
+  }
+  else {
+    ctx.twistcurve = nullptr;
   }
 
   return true;
 }
 
-static void psys_task_init_path(ParticleTask *task, ParticleSimulationData *sim)
+static void psys_task_init_path(ParticleTask &task, const ParticleSimulationData &sim)
 {
   /* init random number generator */
-  int seed = 31415926 + sim->psys->seed;
+  int seed = 31415926 + sim.psys->seed;
 
-  task->rng_path = BLI_rng_new(seed);
+  task.rng_path = &BLI_rng_new(seed);
 }
 
 /* NOTE: this function must be thread safe, except for branching! */
-static void psys_thread_create_path(ParticleTask *task,
+static void psys_thread_create_path(ParticleTask &task,
                                     ChildParticle *cpa,
                                     ParticleCacheKey *child_keys,
                                     int i)
 {
-  ParticleThreadContext *ctx = task->ctx;
-  Object *ob = ctx->sim.ob;
-  ParticleSystem *psys = ctx->sim.psys;
-  ParticleSettings *part = psys->part;
-  ParticleCacheKey **cache = psys->childcache;
+  ParticleThreadContext &ctx = *task.ctx;
+  const Object *ob = ctx.sim.ob;
+  ParticleSystem &psys = *ctx.sim.psys;
+  ParticleSettings *part = psys.part;
+  ParticleCacheKey **cache = psys.childcache;
   PTCacheEdit *edit = psys_orig_edit_get(psys);
-  ParticleCacheKey **pcache = psys_in_edit_mode(ctx->sim.depsgraph, psys) && edit ?
+  ParticleCacheKey **pcache = psys_in_edit_mode(ctx.sim.depsgraph, &psys) && edit ?
                                   edit->pathcache :
-                                  psys->pathcache;
+                                  psys.pathcache;
   ParticleCacheKey *child, *key[4];
   ParticleTexture ptex;
   float *cpa_fuv = nullptr, *par_rot = nullptr, rot[4];
@@ -2860,8 +2863,8 @@ static void psys_thread_create_path(ParticleTask *task,
     return;
   }
 
-  if (ctx->between) {
-    ParticleData *pa = psys->particles + cpa->pa[0];
+  if (ctx.between) {
+    const ParticleData *pa = psys.particles + cpa->pa[0];
     int w, needupdate;
     float foffset, wsum = 0.0f;
     float co[3];
@@ -2870,7 +2873,7 @@ static void psys_thread_create_path(ParticleTask *task,
     /* Virtual parents don't work nicely with parting. */
     float p_fac = part->parents > 0.0f ? 0.0f : part->parting_fac;
 
-    if (ctx->editupdate) {
+    if (ctx.editupdate) {
       needupdate = 0;
       w = 0;
       while (w < 4 && cpa->pa[w] >= 0) {
@@ -2885,7 +2888,7 @@ static void psys_thread_create_path(ParticleTask *task,
         return;
       }
 
-      memset(child_keys, 0, sizeof(*child_keys) * (ctx->segments + 1));
+      memset(child_keys, 0, sizeof(*child_keys) * (ctx.segments + 1));
     }
 
     /* get parent paths */
@@ -2902,23 +2905,23 @@ static void psys_thread_create_path(ParticleTask *task,
 
     /* modify weights to create parting */
     if (p_fac > 0.0f) {
-      const ParticleCacheKey *key_0_last = pcache_key_segment_endpoint_safe(key[0]);
+      const ParticleCacheKey &key_0_last = pcache_key_segment_endpoint_safe(key[0]);
       for (w = 0; w < 4; w++) {
         if (w && (weight[w] > 0.0f)) {
-          const ParticleCacheKey *key_w_last = pcache_key_segment_endpoint_safe(key[w]);
+          const ParticleCacheKey &key_w_last = pcache_key_segment_endpoint_safe(key[w]);
           float d;
           if (part->flag & PART_CHILD_LONG_HAIR) {
             /* For long hair use tip distance/root distance as parting
              * factor instead of root to tip angle. */
             float d1 = len_v3v3(key[0]->co, key[w]->co);
-            float d2 = len_v3v3(key_0_last->co, key_w_last->co);
+            float d2 = len_v3v3(key_0_last.co, key_w_last.co);
 
             d = d1 > 0.0f ? d2 / d1 - 1.0f : 10000.0f;
           }
           else {
             float v1[3], v2[3];
-            sub_v3_v3v3(v1, key_0_last->co, key[0]->co);
-            sub_v3_v3v3(v2, key_w_last->co, key[w]->co);
+            sub_v3_v3v3(v1, key_0_last.co, key[0]->co);
+            sub_v3_v3v3(v2, key_w_last.co, key[w]->co);
             normalize_v3(v1);
             normalize_v3(v2);
 
@@ -2954,7 +2957,7 @@ static void psys_thread_create_path(ParticleTask *task,
     cpa_fuv = cpa->fuv;
     cpa_from = PART_FROM_FACE;
 
-    psys_particle_on_emitter(ctx->sim.psmd,
+    psys_particle_on_emitter(ctx.sim.psmd,
                              cpa_from,
                              cpa_num,
                              DMCACHE_ISCHILD,
@@ -2972,17 +2975,17 @@ static void psys_thread_create_path(ParticleTask *task,
       sub_v3_v3v3(off1[w], co, key[w]->co);
     }
 
-    psys_mat_hair_to_global(ob, ctx->sim.psmd->mesh_final, psys->part->from, pa, hairmat);
+    psys_mat_hair_to_global(*ob, ctx.sim.psmd->mesh_final, psys.part->from, pa, hairmat);
   }
   else {
-    ParticleData *pa = psys->particles + cpa->parent;
+    ParticleData *pa = psys.particles + cpa->parent;
     float co[3];
-    if (ctx->editupdate) {
+    if (ctx.editupdate) {
       if (!(edit->points[cpa->parent].flag & PEP_EDIT_RECALC)) {
         return;
       }
 
-      memset(child_keys, 0, sizeof(*child_keys) * (ctx->segments + 1));
+      memset(child_keys, 0, sizeof(*child_keys) * (ctx.segments + 1));
     }
 
     /* get the parent path */
@@ -3002,12 +3005,12 @@ static void psys_thread_create_path(ParticleTask *task,
     cpa_num = ELEM(pa->num_dmcache, DMCACHE_ISCHILD, DMCACHE_NOTFOUND) ? pa->num : pa->num_dmcache;
 
     /* XXX hack to avoid messed up particle num and subsequent crash (#40733) */
-    if (cpa_num > ctx->sim.psmd->mesh_final->totface_legacy) {
+    if (cpa_num > ctx.sim.psmd->mesh_final->totface_legacy) {
       cpa_num = 0;
     }
     cpa_fuv = pa->fuv;
 
-    psys_particle_on_emitter(ctx->sim.psmd,
+    psys_particle_on_emitter(ctx.sim.psmd,
                              cpa_from,
                              cpa_num,
                              DMCACHE_ISCHILD,
@@ -3019,13 +3022,13 @@ static void psys_thread_create_path(ParticleTask *task,
                              nullptr,
                              orco);
 
-    psys_mat_hair_to_global(ob, ctx->sim.psmd->mesh_final, psys->part->from, pa, hairmat);
+    psys_mat_hair_to_global(*ob, ctx.sim.psmd->mesh_final, psys.part->from, pa, hairmat);
   }
 
-  child_keys->segments = ctx->segments;
+  child_keys->segments = ctx.segments;
 
   /* get different child parameters from textures & vgroups */
-  get_child_modifier_parameters(part, ctx, cpa, cpa_from, cpa_num, cpa_fuv, orco, &ptex);
+  get_child_modifier_parameters(*part, ctx, cpa, cpa_from, cpa_num, cpa_fuv, orco, ptex);
 
   if (ptex.exist < psys_frand(psys, i + 24)) {
     child_keys->segments = -1;
@@ -3033,8 +3036,8 @@ static void psys_thread_create_path(ParticleTask *task,
   }
 
   /* create the child path */
-  for (k = 0, child = child_keys; k <= ctx->segments; k++, child++) {
-    if (ctx->between) {
+  for (k = 0, child = child_keys; k <= ctx.segments; k++, child++) {
+    if (ctx.between) {
       int w = 0;
 
       zero_v3(child->co);
@@ -3052,7 +3055,7 @@ static void psys_thread_create_path(ParticleTask *task,
 
           /* Fade the effect of rotation for even lengths in the end */
           project_v3_v3v3(dvec, off2[w], (key[w] + k)->vel);
-          madd_v3_v3fl(off2[w], dvec, -float(k) / float(ctx->segments));
+          madd_v3_v3fl(off2[w], dvec, -float(k) / float(ctx.segments));
         }
 
         add_v3_v3(off2[w], (key[w] + k)->co);
@@ -3078,31 +3081,31 @@ static void psys_thread_create_path(ParticleTask *task,
         par_rot = key[0]->rot;
       }
       /* offset the child from the parent position */
-      offset_child(cpa,
-                   reinterpret_cast<ParticleKey *>(key[0] + k),
+      offset_child(*cpa,
+                   *reinterpret_cast<ParticleKey *>(key[0] + k),
                    par_rot,
-                   reinterpret_cast<ParticleKey *>(child),
+                   *reinterpret_cast<ParticleKey *>(child),
                    part->childflat,
                    part->childrad);
     }
 
-    child->time = float(k) / float(ctx->segments);
+    child->time = float(k) / float(ctx.segments);
   }
 
   /* apply effectors */
   if (part->flag & PART_CHILD_EFFECT) {
-    for (k = 0, child = child_keys; k <= ctx->segments; k++, child++) {
+    for (k = 0, child = child_keys; k <= ctx.segments; k++, child++) {
       if (k) {
-        do_path_effectors(&ctx->sim,
+        do_path_effectors(ctx.sim,
                           cpa->pa[0],
                           child,
                           k,
-                          ctx->segments,
+                          ctx.segments,
                           child_keys->co,
                           ptex.effector,
                           0.0f,
-                          ctx->cfra,
-                          &eff_length,
+                          ctx.cfra,
+                          eff_length,
                           eff_vec);
       }
       else {
@@ -3113,28 +3116,28 @@ static void psys_thread_create_path(ParticleTask *task,
   }
 
   {
-    ParticleData *pa = nullptr;
+    const ParticleData *pa = nullptr;
     ParticleCacheKey *par = nullptr;
     float par_co[3];
     float par_orco[3];
 
-    if (ctx->totparent) {
-      if (i >= ctx->totparent) {
-        pa = &psys->particles[cpa->parent];
+    if (ctx.totparent) {
+      if (i >= ctx.totparent) {
+        pa = &psys.particles[cpa->parent];
         /* this is now threadsafe, virtual parents are calculated before rest of children */
-        BLI_assert(cpa->parent < psys->totchildcache);
+        BLI_assert(cpa->parent < psys.totchildcache);
         par = cache[cpa->parent];
       }
     }
     else if (cpa->parent >= 0) {
-      pa = &psys->particles[cpa->parent];
+      pa = &psys.particles[cpa->parent];
       par = pcache[cpa->parent];
 
       /* If particle is non-existing, try to pick a viable parent from particles
        * used for interpolation. */
       for (k = 0; k < 4 && pa && (pa->flag & PARS_UNEXIST); k++) {
         if (cpa->pa[k] >= 0) {
-          pa = &psys->particles[cpa->pa[k]];
+          pa = &psys.particles[cpa->pa[k]];
           par = pcache[cpa->pa[k]];
         }
       }
@@ -3148,7 +3151,7 @@ static void psys_thread_create_path(ParticleTask *task,
       ListBaseT<ModifierData> modifiers;
       modifiers.clear_no_delete();
 
-      psys_particle_on_emitter(ctx->sim.psmd,
+      psys_particle_on_emitter(ctx.sim.psmd,
                                part->from,
                                pa->num,
                                pa->num_dmcache,
@@ -3161,7 +3164,7 @@ static void psys_thread_create_path(ParticleTask *task,
                                par_orco);
 
       psys_apply_child_modifiers(
-          ctx, &modifiers, cpa, &ptex, orco, hairmat, child_keys, par, par_orco);
+          ctx, modifiers, cpa, ptex, orco, hairmat, child_keys, par, par_orco);
     }
     else {
       zero_v3(par_orco);
@@ -3169,88 +3172,88 @@ static void psys_thread_create_path(ParticleTask *task,
   }
 
   /* Hide virtual parents */
-  if (i < ctx->totparent) {
+  if (i < ctx.totparent) {
     child_keys->segments = -1;
   }
 }
 
 static void exec_child_path_cache(TaskPool *__restrict /*pool*/, void *taskdata)
 {
-  ParticleTask *task = static_cast<ParticleTask *>(taskdata);
-  ParticleThreadContext *ctx = task->ctx;
-  ParticleSystem *psys = ctx->sim.psys;
-  ParticleCacheKey **cache = psys->childcache;
+  ParticleTask &task = *static_cast<ParticleTask *>(taskdata);
+  ParticleThreadContext &ctx = *task.ctx;
+  ParticleSystem &psys = *ctx.sim.psys;
+  ParticleCacheKey **cache = psys.childcache;
   ChildParticle *cpa;
   int i;
 
-  cpa = psys->child + task->begin;
-  for (i = task->begin; i < task->end; i++, cpa++) {
-    BLI_assert(i < psys->totchildcache);
+  cpa = psys.child + task.begin;
+  for (i = task.begin; i < task.end; i++, cpa++) {
+    BLI_assert(i < psys.totchildcache);
     psys_thread_create_path(task, cpa, cache[i], i);
   }
 }
 
-void psys_cache_child_paths(ParticleSimulationData *sim,
+void psys_cache_child_paths(ParticleSimulationData &sim,
                             float cfra,
                             const bool editupdate,
                             const bool use_render_params)
 {
-  if (sim->psys->flag & PSYS_GLOBAL_HAIR) {
+  if (sim.psys->flag & PSYS_GLOBAL_HAIR) {
     return;
   }
 
   /* create a task pool for child path tasks */
   ParticleThreadContext ctx;
-  if (!psys_thread_context_init_path(&ctx, sim, sim->scene, cfra, editupdate, use_render_params)) {
+  if (!psys_thread_context_init_path(ctx, sim, sim.scene, cfra, editupdate, use_render_params)) {
     return;
   }
 
-  TaskPool *task_pool = BLI_task_pool_create(&ctx, TASK_PRIORITY_HIGH);
+  TaskPool &task_pool = *BLI_task_pool_create(&ctx, TASK_PRIORITY_HIGH);
   const int totchild = ctx.totchild;
   const int totparent = ctx.totparent;
 
-  if (editupdate && sim->psys->childcache && totchild == sim->psys->totchildcache) {
+  if (editupdate && sim.psys->childcache && totchild == sim.psys->totchildcache) {
     /* just overwrite the existing cache */
   }
   else {
     /* clear out old and create new empty path cache */
-    free_child_path_cache(sim->psys);
+    free_child_path_cache(*sim.psys);
 
-    sim->psys->childcache = psys_alloc_path_cache_buffers(
-        &sim->psys->childcachebufs, totchild, ctx.segments + ctx.extra_segments + 1);
-    sim->psys->totchildcache = totchild;
+    sim.psys->childcache = psys_alloc_path_cache_buffers(
+        &sim.psys->childcachebufs, totchild, ctx.segments + ctx.extra_segments + 1);
+    sim.psys->totchildcache = totchild;
   }
 
   /* cache parent paths */
   ctx.parent_pass = 1;
-  Vector<ParticleTask> tasks_parent = psys_tasks_create(&ctx, 0, totparent);
+  Vector<ParticleTask> tasks_parent = psys_tasks_create(ctx, 0, totparent);
   for (ParticleTask &task : tasks_parent) {
-    psys_task_init_path(&task, sim);
+    psys_task_init_path(task, sim);
     BLI_task_pool_push(task_pool, exec_child_path_cache, &task, false, nullptr);
   }
   BLI_task_pool_work_and_wait(task_pool);
 
   /* cache child paths */
   ctx.parent_pass = 0;
-  Vector<ParticleTask> tasks_child = psys_tasks_create(&ctx, totparent, totchild);
+  Vector<ParticleTask> tasks_child = psys_tasks_create(ctx, totparent, totchild);
   for (ParticleTask &task : tasks_child) {
-    psys_task_init_path(&task, sim);
+    psys_task_init_path(task, sim);
     BLI_task_pool_push(task_pool, exec_child_path_cache, &task, false, nullptr);
   }
   BLI_task_pool_work_and_wait(task_pool);
 
-  BLI_task_pool_free(task_pool);
+  BLI_task_pool_free(&task_pool);
 
   psys_tasks_free(tasks_parent);
   psys_tasks_free(tasks_child);
 
-  psys_thread_context_free(&ctx);
+  psys_thread_context_free(ctx);
 }
 
 /* figure out incremental rotations along path starting from unit quat */
-static void cache_key_incremental_rotation(ParticleCacheKey *key0,
+static void cache_key_incremental_rotation(const ParticleCacheKey *key0,
                                            ParticleCacheKey *key1,
-                                           ParticleCacheKey *key2,
+                                           const ParticleCacheKey *key2,
                                            float *prev_tangent,
                                            int i)
 {
@@ -3292,9 +3295,9 @@ static void cache_key_incremental_rotation(ParticleCacheKey *key0,
 void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_render_params)
 {
   PARTICLE_PSMD;
-  ParticleEditSettings *pset = &sim->scene->toolsettings->particle;
+  const ParticleEditSettings &pset = sim->scene->toolsettings->particle;
   ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = psys->part;
+  const ParticleSettings *part = psys->part;
   ParticleCacheKey *ca, **cache;
 
   Mesh *hair_mesh = (psys->part->type == PART_HAIR && psys->flag & PSYS_HAIR_DYNAMICS) ?
@@ -3303,7 +3306,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
 
   ParticleKey result;
 
-  Material *ma;
+  const Material *ma;
   ParticleInterpolationData pind;
   ParticleTexture ptex;
 
@@ -3318,7 +3321,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
   int segments = int(pow(2.0, double((use_render_params) ? part->ren_step : part->draw_step)));
   int totpart = psys->totpart;
   float length, vec[3];
-  float *vg_effector = nullptr;
+  const float *vg_effector = nullptr;
   float *vg_length = nullptr, pa_length = 1.0f;
   int keyed, baked;
 
@@ -3328,7 +3331,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
   }
 
   if (psys_in_edit_mode(sim->depsgraph, psys)) {
-    if ((psys->edit == nullptr || pset->flag & PE_DRAW_PART) == 0) {
+    if ((psys->edit == nullptr || pset.flag & PE_DRAW_PART) == 0) {
       return;
     }
   }
@@ -3341,7 +3344,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
   cache = psys->pathcache = psys_alloc_path_cache_buffers(
       &psys->pathcachebufs, totpart, segments + 1);
 
-  psys_sim_data_init(sim);
+  psys_sim_data_init(*sim);
   ma = BKE_object_material_get(sim->ob, psys->part->omat);
   if (ma && (psys->part->draw_col == PART_DRAW_COL_MAT)) {
     copy_v3_v3(col, &ma->r);
@@ -3359,17 +3362,17 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
 
   /* ensure we have tessfaces to be used for mapping */
   if (part->from != PART_FROM_VERT) {
-    BKE_mesh_tessface_ensure(psmd->mesh_final);
+    BKE_mesh_tessface_ensure(*psmd->mesh_final);
   }
 
   /*---first main loop: create all actual particles' paths---*/
   LOOP_PARTICLES
   {
     if (!psys->totchild) {
-      psys_get_texture(sim, pa, &ptex, PAMAP_LENGTH, 0.0f);
-      pa_length = ptex.length * (1.0f - part->randlength * psys_frand(psys, psys->seed + p));
+      psys_get_texture(*sim, pa, ptex, PAMAP_LENGTH, 0.0f);
+      pa_length = ptex.length * (1.0f - part->randlength * psys_frand(*psys, psys->seed + p));
       if (vg_length) {
-        pa_length *= psys_particle_value_from_verts(psmd->mesh_final, part->from, pa, vg_length);
+        pa_length *= psys_particle_value_from_verts(psmd->mesh_final, part->from, *pa, vg_length);
       }
     }
 
@@ -3384,10 +3387,10 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
     cache[p]->segments = segments;
 
     /*--get the first data points--*/
-    init_particle_interpolation(sim->ob, sim->psys, pa, &pind);
+    init_particle_interpolation(sim->ob, sim->psys, pa, pind);
 
     /* 'hairmat' is needed for non-hair particle too so we get proper rotations. */
-    psys_mat_hair_to_global(sim->ob, psmd->mesh_final, psys->part->from, pa, hairmat);
+    psys_mat_hair_to_global(*sim->ob, psmd->mesh_final, psys->part->from, pa, hairmat);
     copy_v3_v3(rotmat[0], hairmat[2]);
     copy_v3_v3(rotmat[1], hairmat[1]);
     copy_v3_v3(rotmat[2], hairmat[0]);
@@ -3414,7 +3417,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
       time = float(k) / float(segments);
       t = birthtime + time * (dietime - birthtime);
       result.time = -t;
-      do_particle_interpolation(psys, p, pa, t, &pind, &result);
+      do_particle_interpolation(psys, p, pa, t, pind, result);
       copy_v3_v3(ca->co, result.co);
 
       /* dynamic hair is in object space */
@@ -3445,7 +3448,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
         float effector = 1.0f;
         if (vg_effector) {
           effector *= psys_particle_value_from_verts(
-              psmd->mesh_final, psys->part->from, pa, vg_effector);
+              psmd->mesh_final, psys->part->from, *pa, vg_effector);
         }
 
         sub_v3_v3v3(vec, (cache[p] + 1)->co, cache[p]->co);
@@ -3453,7 +3456,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
 
         for (k = 1, ca = cache[p] + 1; k <= segments; k++, ca++) {
           do_path_effectors(
-              sim, p, ca, k, segments, cache[p]->co, effector, dfra, cfra, &length, vec);
+              *sim, p, ca, k, segments, cache[p]->co, effector, dfra, cfra, length, vec);
         }
       }
 
@@ -3462,7 +3465,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
         for (k = 0, ca = cache[p]; k <= segments; k++, ca++) {
           /* ca is safe to cast, since only co and vel are used */
           do_guides(sim->depsgraph,
-                    sim->psys->part,
+                    *sim->psys->part,
                     sim->psys->effectors,
                     reinterpret_cast<ParticleKey *>(ca),
                     p,
@@ -3475,7 +3478,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
       if (psys->lattice_deform_data) {
         for (k = 0, ca = cache[p]; k <= segments; k++, ca++) {
           BKE_lattice_deform_data_eval_co(
-              psys->lattice_deform_data, ca->co, psys->lattice_strength);
+              *psys->lattice_deform_data, ca->co, psys->lattice_strength);
         }
       }
     }
@@ -3509,7 +3512,7 @@ void psys_cache_paths(ParticleSimulationData *sim, float cfra, const bool use_re
 
   psys->totcached = totpart;
 
-  psys_sim_data_free(sim);
+  psys_sim_data_free(*sim);
 
   if (vg_effector) {
     MEM_delete(vg_effector);
@@ -3531,25 +3534,25 @@ struct CacheEditrPathsIterData {
 
 static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
                                        const int iter,
-                                       const TaskParallelTLS *__restrict /*tls*/)
+                                       const TaskParallelTLS & /*tls*/)
 {
-  CacheEditrPathsIterData *iter_data = static_cast<CacheEditrPathsIterData *>(iter_data_v);
-  PTCacheEdit *edit = iter_data->edit;
-  PTCacheEditPoint *point = &edit->points[iter];
-  if (edit->totcached && !(point->flag & PEP_EDIT_RECALC)) {
+  CacheEditrPathsIterData &iter_data = *static_cast<CacheEditrPathsIterData *>(iter_data_v);
+  PTCacheEdit &edit = *iter_data.edit;
+  PTCacheEditPoint &point = edit.points[iter];
+  if (edit.totcached && !(point.flag & PEP_EDIT_RECALC)) {
     return;
   }
-  if (point->totkey == 0) {
+  if (point.totkey == 0) {
     return;
   }
-  Object *ob = iter_data->object;
-  ParticleSystem *psys = edit->psys;
-  ParticleCacheKey **cache = edit->pathcache;
-  ParticleSystemModifierData *psmd = iter_data->psmd;
-  ParticleData *pa = iter_data->pa ? iter_data->pa + iter : nullptr;
-  PTCacheEditKey *ekey = point->keys;
-  const int segments = iter_data->segments;
-  const bool use_weight = iter_data->use_weight;
+  const Object *ob = iter_data.object;
+  ParticleSystem *psys = edit.psys;
+  ParticleCacheKey **cache = edit.pathcache;
+  ParticleSystemModifierData *psmd = iter_data.psmd;
+  ParticleData *pa = iter_data.pa ? iter_data.pa + iter : nullptr;
+  const PTCacheEditKey *ekey = point.keys;
+  const int segments = iter_data.segments;
+  const bool use_weight = iter_data.use_weight;
 
   float birthtime = 0.0f, dietime = 0.0f;
   float hairmat[4][4], rotmat[3][3], prev_tangent[3] = {0.0f, 0.0f, 0.0f};
@@ -3557,7 +3560,7 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
   ParticleInterpolationData pind;
   pind.keyed = 0;
   pind.cache = nullptr;
-  pind.epoint = point;
+  pind.epoint = &point;
   pind.bspline = psys ? (psys->part->flag & PART_HAIR_BSPLINE) : 0;
   pind.mesh = nullptr;
 
@@ -3574,10 +3577,10 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
   cache[iter]->segments = segments;
 
   /*--get the first data points--*/
-  init_particle_interpolation(ob, psys, pa, &pind);
+  init_particle_interpolation(ob, psys, pa, pind);
 
   if (psys) {
-    psys_mat_hair_to_global(ob, psmd->mesh_final, psys->part->from, pa, hairmat);
+    psys_mat_hair_to_global(*ob, psmd->mesh_final, psys->part->from, pa, hairmat);
     copy_v3_v3(rotmat[0], hairmat[2]);
     copy_v3_v3(rotmat[1], hairmat[1]);
     copy_v3_v3(rotmat[2], hairmat[0]);
@@ -3600,7 +3603,7 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
     t = birthtime + time * (dietime - birthtime);
     ParticleKey result;
     result.time = -t;
-    do_particle_interpolation(psys, iter, pa, t, &pind, &result);
+    do_particle_interpolation(psys, iter, pa, t, pind, result);
     copy_v3_v3(ca->co, result.co);
 
     /* non-hair points are already in global space */
@@ -3661,8 +3664,8 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
     else {
       /* HACK(fclem): Instead of setting the color we pass the select state in the red channel.
        * This is then picked up in DRW and the gpu shader will do the color interpolation. */
-      if ((ekey + (pind.ekey[0] - point->keys))->flag & PEK_SELECT) {
-        if ((ekey + (pind.ekey[1] - point->keys))->flag & PEK_SELECT) {
+      if ((ekey + (pind.ekey[0] - point.keys))->flag & PEK_SELECT) {
+        if ((ekey + (pind.ekey[1] - point.keys))->flag & PEK_SELECT) {
           ca->col[0] = 1.0f;
         }
         else {
@@ -3671,7 +3674,7 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
         }
       }
       else {
-        if ((ekey + (pind.ekey[1] - point->keys))->flag & PEK_SELECT) {
+        if ((ekey + (pind.ekey[1] - point.keys))->flag & PEK_SELECT) {
           keytime = (t - (*pind.ekey[0]->time)) / ((*pind.ekey[1]->time) - (*pind.ekey[0]->time));
           ca->col[0] = keytime;
         }
@@ -3696,75 +3699,75 @@ static void psys_cache_edit_paths_iter(void *__restrict iter_data_v,
 }
 
 void psys_cache_edit_paths(Depsgraph *depsgraph,
-                           Scene *scene,
+                           Scene &scene,
                            Object *ob,
-                           PTCacheEdit *edit,
+                           PTCacheEdit &edit,
                            float cfra,
                            const bool use_render_params)
 {
-  ParticleCacheKey **cache = edit->pathcache;
-  ParticleEditSettings *pset = &scene->toolsettings->particle;
+  ParticleCacheKey **cache = edit.pathcache;
+  const ParticleEditSettings &pset = scene.toolsettings->particle;
 
-  ParticleSystem *psys = edit->psys;
+  ParticleSystem *psys = edit.psys;
 
   ParticleData *pa = psys ? psys->particles : nullptr;
 
-  int segments = 1 << pset->draw_step;
-  int totpart = edit->totpoint, recalc_set = 0;
+  int segments = 1 << pset.draw_step;
+  int totpart = edit.totpoint, recalc_set = 0;
 
-  if (edit->psmd_eval == nullptr) {
+  if (edit.psmd_eval == nullptr) {
     return;
   }
 
   segments = std::max(segments, 4);
 
-  if (!cache || edit->totpoint != edit->totcached) {
+  if (!cache || edit.totpoint != edit.totcached) {
     /* Clear out old and create new empty path cache. */
-    psys_free_path_cache(edit->psys, edit);
-    cache = edit->pathcache = psys_alloc_path_cache_buffers(
-        &edit->pathcachebufs, totpart, segments + 1);
+    psys_free_path_cache(edit.psys, &edit);
+    cache = edit.pathcache = psys_alloc_path_cache_buffers(
+        &edit.pathcachebufs, totpart, segments + 1);
     /* Set flag for update (child particles check this too). */
     int i;
     PTCacheEditPoint *point;
-    for (i = 0, point = edit->points; i < totpart; i++, point++) {
+    for (i = 0, point = edit.points; i < totpart; i++, point++) {
       point->flag |= PEP_EDIT_RECALC;
     }
     recalc_set = 1;
   }
 
-  const bool use_weight = (pset->brushtype == PE_BRUSH_WEIGHT) && (psys != nullptr) &&
+  const bool use_weight = (pset.brushtype == PE_BRUSH_WEIGHT) && (psys != nullptr) &&
                           (psys->particles != nullptr);
 
   CacheEditrPathsIterData iter_data;
   iter_data.object = ob;
-  iter_data.edit = edit;
-  iter_data.psmd = edit->psmd_eval;
+  iter_data.edit = &edit;
+  iter_data.psmd = edit.psmd_eval;
   iter_data.pa = pa;
   iter_data.segments = segments;
   iter_data.use_weight = use_weight;
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  BLI_task_parallel_range(0, edit->totpoint, &iter_data, psys_cache_edit_paths_iter, &settings);
+  BLI_parallel_range_settings_defaults(settings);
+  BLI_task_parallel_range(0, edit.totpoint, &iter_data, psys_cache_edit_paths_iter, settings);
 
-  edit->totcached = totpart;
+  edit.totcached = totpart;
 
   if (psys) {
     ParticleSimulationData sim = {nullptr};
     sim.depsgraph = depsgraph;
-    sim.scene = scene;
+    sim.scene = &scene;
     sim.ob = ob;
     sim.psys = psys;
-    sim.psmd = edit->psmd_eval;
+    sim.psmd = edit.psmd_eval;
 
-    psys_cache_child_paths(&sim, cfra, true, use_render_params);
+    psys_cache_child_paths(sim, cfra, true, use_render_params);
   }
 
   /* clear recalc flag if set here */
   if (recalc_set) {
     PTCacheEditPoint *point;
     int i;
-    for (i = 0, point = edit->points; i < totpart; i++, point++) {
+    for (i = 0, point = edit.points; i < totpart; i++, point++) {
       point->flag &= ~PEP_EDIT_RECALC;
     }
   }
@@ -3776,7 +3779,7 @@ void psys_cache_edit_paths(Depsgraph *depsgraph,
 /** \name Particle Key Handling
  * \{ */
 
-void copy_particle_key(ParticleKey *to, ParticleKey *from, int time)
+void copy_particle_key(ParticleKey *to, const ParticleKey *from, int time)
 {
   if (time) {
     memcpy(to, from, sizeof(ParticleKey));
@@ -3787,7 +3790,8 @@ void copy_particle_key(ParticleKey *to, ParticleKey *from, int time)
     to->time = to_time;
   }
 }
-void psys_get_from_key(ParticleKey *key, float loc[3], float vel[3], float rot[4], float *time)
+void psys_get_from_key(
+    const ParticleKey *key, float loc[3], float vel[3], float rot[4], float *time)
 {
   if (loc) {
     copy_v3_v3(loc, key->co);
@@ -3803,7 +3807,8 @@ void psys_get_from_key(ParticleKey *key, float loc[3], float vel[3], float rot[4
   }
 }
 
-static void triatomat(float *v1, float *v2, float *v3, const float (*uv)[2], float mat[4][4])
+static void triatomat(
+    const float *v1, const float *v2, const float *v3, const float (*uv)[2], float mat[4][4])
 {
   float det, w1, w2, d1[2], d2[2];
 
@@ -3845,26 +3850,27 @@ static void triatomat(float *v1, float *v2, float *v3, const float (*uv)[2], flo
   cross_v3_v3v3(mat[0], mat[1], mat[2]);
 }
 
-static void psys_face_mat(Object *ob, Mesh *mesh, ParticleData *pa, float mat[4][4], int orco)
+static void psys_face_mat(
+    Object *ob, Mesh *mesh, const ParticleData &pa, float mat[4][4], int orco)
 {
   float v[3][3];
-  MFace *mface;
+  const MFace *mface;
   const float (*orcodata)[3];
 
-  int i = ELEM(pa->num_dmcache, DMCACHE_ISCHILD, DMCACHE_NOTFOUND) ? pa->num : pa->num_dmcache;
+  int i = ELEM(pa.num_dmcache, DMCACHE_ISCHILD, DMCACHE_NOTFOUND) ? pa.num : pa.num_dmcache;
   if (i == -1 || i >= mesh->totface_legacy) {
     unit_m4(mat);
     return;
   }
 
-  MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+  const MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
   mface = &mfaces[i];
   const OrigSpaceFace *osface = static_cast<const OrigSpaceFace *>(
-      CustomData_get_for_write(&mesh->fdata_legacy, i, CD_ORIGSPACE, mesh->totface_legacy));
+      CustomData_get_for_write(mesh->fdata_legacy, i, CD_ORIGSPACE, mesh->totface_legacy));
 
-  if (orco && (orcodata = static_cast<const float (*)[3]>(
-                   CustomData_get_layer(&mesh->vert_data, CD_ORCO))))
+  if (orco &&
+      (orcodata = static_cast<const float (*)[3]>(CustomData_get_layer(mesh->vert_data, CD_ORCO))))
   {
     copy_v3_v3(v[0], orcodata[mface->v1]);
     copy_v3_v3(v[1], orcodata[mface->v2]);
@@ -3872,8 +3878,8 @@ static void psys_face_mat(Object *ob, Mesh *mesh, ParticleData *pa, float mat[4]
 
     /* ugly hack to use non-transformed orcos, since only those
      * give symmetric results for mirroring in particle mode */
-    if (CustomData_get_layer(&mesh->vert_data, CD_ORIGINDEX)) {
-      BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), v, 3, true);
+    if (CustomData_get_layer(mesh->vert_data, CD_ORIGINDEX)) {
+      BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), v, 3, true);
     }
   }
   else {
@@ -3887,7 +3893,7 @@ static void psys_face_mat(Object *ob, Mesh *mesh, ParticleData *pa, float mat[4]
 }
 
 void psys_mat_hair_to_object(
-    Object * /*ob*/, Mesh *mesh, short from, ParticleData *pa, float hairmat[4][4])
+    const Object * /*ob*/, Mesh *mesh, short from, const ParticleData *pa, float hairmat[4][4])
 {
   float vec[3];
 
@@ -3897,7 +3903,7 @@ void psys_mat_hair_to_object(
     return;
   }
 
-  psys_face_mat(nullptr, mesh, pa, hairmat, 0);
+  psys_face_mat(nullptr, mesh, *pa, hairmat, 0);
   psys_particle_on_dm(mesh,
                       from,
                       pa->num,
@@ -3913,17 +3919,17 @@ void psys_mat_hair_to_object(
 }
 
 void psys_mat_hair_to_orco(
-    Object *ob, Mesh *mesh, short from, ParticleData *pa, float hairmat[4][4])
+    Object *ob, Mesh *mesh, short from, const ParticleData &pa, float hairmat[4][4])
 {
   float vec[3], orco[3];
 
   psys_face_mat(ob, mesh, pa, hairmat, 1);
   psys_particle_on_dm(mesh,
                       from,
-                      pa->num,
-                      pa->num_dmcache,
-                      pa->fuv,
-                      pa->foffset,
+                      pa.num,
+                      pa.num_dmcache,
+                      pa.fuv,
+                      pa.foffset,
                       vec,
                       nullptr,
                       nullptr,
@@ -3933,7 +3939,7 @@ void psys_mat_hair_to_orco(
   copy_v3_v3(hairmat[3], orco);
 }
 
-void psys_vec_rot_to_face(Mesh *mesh, ParticleData *pa, float vec[3])
+void psys_vec_rot_to_face(Mesh *mesh, const ParticleData &pa, float vec[3])
 {
   float mat[4][4];
 
@@ -3943,13 +3949,13 @@ void psys_vec_rot_to_face(Mesh *mesh, ParticleData *pa, float vec[3])
 }
 
 void psys_mat_hair_to_global(
-    Object *ob, Mesh *mesh, short from, ParticleData *pa, float hairmat[4][4])
+    const Object &ob, Mesh *mesh, short from, const ParticleData *pa, float hairmat[4][4])
 {
   float facemat[4][4];
 
-  psys_mat_hair_to_object(ob, mesh, from, pa, facemat);
+  psys_mat_hair_to_object(&ob, mesh, from, pa, facemat);
 
-  mul_m4_m4m4(hairmat, ob->object_to_world().ptr(), facemat);
+  mul_m4_m4m4(hairmat, ob.object_to_world().ptr(), facemat);
 }
 
 /** \} */
@@ -3981,7 +3987,7 @@ static ModifierData *object_add_or_copy_particle_system(
   }
 
   psys = MEM_new<ParticleSystem>("particle_system");
-  psys->pointcache = BKE_ptcache_add(&psys->ptcaches);
+  psys->pointcache = &BKE_ptcache_add(&psys->ptcaches);
   BLI_addtail(&ob->particlesystem, psys);
   psys_unique_name(ob, psys, name);
 
@@ -3992,21 +3998,21 @@ static ModifierData *object_add_or_copy_particle_system(
   else {
     psys->part = BKE_particlesettings_add(bmain, DATA_("ParticleSettings"));
   }
-  md = BKE_modifier_new(eModifierType_ParticleSystem);
+  md = &BKE_modifier_new(eModifierType_ParticleSystem);
   STRNCPY_UTF8(md->name, psys->name);
   BKE_modifier_unique_name(&ob->modifiers, md);
 
   psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
   psmd->psys = psys;
 
-  BKE_modifiers_add_at_end_if_possible(ob, md);
-  BKE_object_modifier_set_active(ob, md);
+  BKE_modifiers_add_at_end_if_possible(*ob, *md);
+  BKE_object_modifier_set_active(*ob, md);
   BKE_modifiers_persistent_uid_init(*ob, *md);
 
   psys->totpart = 0;
   psys->flag = PSYS_CURRENT;
   if (scene != nullptr) {
-    psys->cfra = BKE_scene_frame_to_ctime(scene, scene->r.cfra + 1);
+    psys->cfra = BKE_scene_frame_to_ctime(*scene, scene->r.cfra + 1);
   }
 
   if (bmain) {
@@ -4034,7 +4040,7 @@ ModifierData *object_copy_particle_system(Main *bmain,
 }
 
 void object_remove_particle_system(Main *bmain,
-                                   Scene * /*scene*/,
+                                   const Scene * /*scene*/,
                                    Object *ob,
                                    ParticleSystem *psys)
 {
@@ -4043,22 +4049,22 @@ void object_remove_particle_system(Main *bmain,
   }
 
   ParticleSystemModifierData *psmd;
-  ModifierData *md = BKE_modifiers_findby_type(ob, eModifierType_Fluid);
+  ModifierData *md = BKE_modifiers_findby_type(*ob, eModifierType_Fluid);
 
   /* Clear particle system in fluid modifier. */
   if (md) {
-    FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+    FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
 
     /* Clear particle system pointer in flow settings. */
-    if ((fmd->type == MOD_FLUID_TYPE_FLOW) && fmd->flow && fmd->flow->psys) {
-      if (fmd->flow->psys == psys) {
-        fmd->flow->psys = nullptr;
+    if ((fmd.type == MOD_FLUID_TYPE_FLOW) && fmd.flow && fmd.flow->psys) {
+      if (fmd.flow->psys == psys) {
+        fmd.flow->psys = nullptr;
       }
     }
     /* Clear particle flag in domain settings when removing particle system manually. */
-    if (fmd->type == MOD_FLUID_TYPE_DOMAIN) {
+    if (fmd.type == MOD_FLUID_TYPE_DOMAIN) {
       if (psys->part->type == PART_FLUID_FLIP) {
-        fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
+        fmd.domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
       }
       if (ELEM(psys->part->type,
                PART_FLUID_SPRAY,
@@ -4066,7 +4072,7 @@ void object_remove_particle_system(Main *bmain,
                PART_FLUID_SPRAYBUBBLE,
                PART_FLUID_SPRAYFOAMBUBBLE))
       {
-        fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_SPRAY;
+        fmd.domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_SPRAY;
       }
       if (ELEM(psys->part->type,
                PART_FLUID_FOAM,
@@ -4074,7 +4080,7 @@ void object_remove_particle_system(Main *bmain,
                PART_FLUID_FOAMBUBBLE,
                PART_FLUID_SPRAYFOAMBUBBLE))
       {
-        fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FOAM;
+        fmd.domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FOAM;
       }
       if (ELEM(psys->part->type,
                PART_FLUID_BUBBLE,
@@ -4082,10 +4088,10 @@ void object_remove_particle_system(Main *bmain,
                PART_FLUID_SPRAYBUBBLE,
                PART_FLUID_SPRAYFOAMBUBBLE))
       {
-        fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_BUBBLE;
+        fmd.domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_BUBBLE;
       }
       if (psys->part->type == PART_FLUID_TRACER) {
-        fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_TRACER;
+        fmd.domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_TRACER;
       }
 
       /* Disable combined export if combined particle system was deleted. */
@@ -4095,16 +4101,16 @@ void object_remove_particle_system(Main *bmain,
                PART_FLUID_FOAMBUBBLE,
                PART_FLUID_SPRAYFOAMBUBBLE))
       {
-        fmd->domain->sndparticle_combined_export = SNDPARTICLE_COMBINED_EXPORT_OFF;
+        fmd.domain->sndparticle_combined_export = SNDPARTICLE_COMBINED_EXPORT_OFF;
       }
     }
   }
 
-  if ((md = BKE_modifiers_findby_type(ob, eModifierType_DynamicPaint))) {
-    DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
-    if (pmd->brush && pmd->brush->psys) {
-      if (pmd->brush->psys == psys) {
-        pmd->brush->psys = nullptr;
+  if ((md = BKE_modifiers_findby_type(*ob, eModifierType_DynamicPaint))) {
+    DynamicPaintModifierData &pmd = *reinterpret_cast<DynamicPaintModifierData *>(md);
+    if (pmd.brush && pmd.brush->psys) {
+      if (pmd.brush->psys == psys) {
+        pmd.brush->psys = nullptr;
       }
     }
   }
@@ -4112,8 +4118,8 @@ void object_remove_particle_system(Main *bmain,
   /* Clear modifier, skip empty ones. */
   psmd = psys_get_modifier(ob, psys);
   if (psmd) {
-    BKE_modifier_remove_from_list(ob, reinterpret_cast<ModifierData *>(psmd));
-    BKE_modifier_free(reinterpret_cast<ModifierData *>(psmd));
+    BKE_modifier_remove_from_list(*ob, *reinterpret_cast<ModifierData *>(psmd));
+    BKE_modifier_free(*reinterpret_cast<ModifierData *>(psmd));
   }
 
   /* Clear particle system. */
@@ -4121,7 +4127,7 @@ void object_remove_particle_system(Main *bmain,
   if (psys->part) {
     id_us_min(&psys->part->id);
   }
-  psys_free(ob, psys);
+  psys_free(*ob, psys);
 
   if (ob->particlesystem.first()) {
     (ob->particlesystem.first())->flag |= PSYS_CURRENT;
@@ -4147,46 +4153,46 @@ ParticleSettings *BKE_particlesettings_add(Main *bmain, const char *name)
   return part;
 }
 
-void BKE_particlesettings_clump_curve_init(ParticleSettings *part)
+void BKE_particlesettings_clump_curve_init(ParticleSettings &part)
 {
-  CurveMapping *cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  CurveMapping &cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 
-  cumap->cm[0].curve[0].x = 0.0f;
-  cumap->cm[0].curve[0].y = 1.0f;
-  cumap->cm[0].curve[1].x = 1.0f;
-  cumap->cm[0].curve[1].y = 1.0f;
+  cumap.cm[0].curve[0].x = 0.0f;
+  cumap.cm[0].curve[0].y = 1.0f;
+  cumap.cm[0].curve[1].x = 1.0f;
+  cumap.cm[0].curve[1].y = 1.0f;
 
-  BKE_curvemapping_init(cumap);
+  BKE_curvemapping_init(&cumap);
 
-  part->clumpcurve = cumap;
+  part.clumpcurve = &cumap;
 }
 
-void BKE_particlesettings_rough_curve_init(ParticleSettings *part)
+void BKE_particlesettings_rough_curve_init(ParticleSettings &part)
 {
-  CurveMapping *cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  CurveMapping &cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 
-  cumap->cm[0].curve[0].x = 0.0f;
-  cumap->cm[0].curve[0].y = 1.0f;
-  cumap->cm[0].curve[1].x = 1.0f;
-  cumap->cm[0].curve[1].y = 1.0f;
+  cumap.cm[0].curve[0].x = 0.0f;
+  cumap.cm[0].curve[0].y = 1.0f;
+  cumap.cm[0].curve[1].x = 1.0f;
+  cumap.cm[0].curve[1].y = 1.0f;
 
-  BKE_curvemapping_init(cumap);
+  BKE_curvemapping_init(&cumap);
 
-  part->roughcurve = cumap;
+  part.roughcurve = &cumap;
 }
 
-void BKE_particlesettings_twist_curve_init(ParticleSettings *part)
+void BKE_particlesettings_twist_curve_init(ParticleSettings &part)
 {
-  CurveMapping *cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  CurveMapping &cumap = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 
-  cumap->cm[0].curve[0].x = 0.0f;
-  cumap->cm[0].curve[0].y = 1.0f;
-  cumap->cm[0].curve[1].x = 1.0f;
-  cumap->cm[0].curve[1].y = 1.0f;
+  cumap.cm[0].curve[0].x = 0.0f;
+  cumap.cm[0].curve[0].y = 1.0f;
+  cumap.cm[0].curve[1].x = 1.0f;
+  cumap.cm[0].curve[1].y = 1.0f;
 
-  BKE_curvemapping_init(cumap);
+  BKE_curvemapping_init(&cumap);
 
-  part->twistcurve = cumap;
+  part.twistcurve = &cumap;
 }
 
 /** \} */
@@ -4195,24 +4201,23 @@ void BKE_particlesettings_twist_curve_init(ParticleSettings *part)
 /** \name Textures
  * \{ */
 
-static int get_particle_uv(Mesh *mesh,
-                           ParticleData *pa,
+static int get_particle_uv(Mesh &mesh,
+                           const ParticleData *pa,
                            int index,
                            const float fuv[4],
                            const char *name,
                            float *texco,
                            bool from_vert)
 {
-  MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-  MFace *mf;
+  const MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
+  const MFace *mf;
   const MTFace *tf;
   int i;
 
-  tf = static_cast<const MTFace *>(
-      CustomData_get_layer_named(&mesh->fdata_legacy, CD_MTFACE, name));
+  tf = static_cast<const MTFace *>(CustomData_get_layer_named(mesh.fdata_legacy, CD_MTFACE, name));
   if (tf == nullptr) {
-    tf = static_cast<const MTFace *>(CustomData_get_layer(&mesh->fdata_legacy, CD_MTFACE));
+    tf = static_cast<const MTFace *>(CustomData_get_layer(mesh.fdata_legacy, CD_MTFACE));
   }
   if (tf == nullptr) {
     return 0;
@@ -4220,7 +4225,7 @@ static int get_particle_uv(Mesh *mesh,
 
   if (pa) {
     i = ELEM(pa->num_dmcache, DMCACHE_NOTFOUND, DMCACHE_ISCHILD) ? pa->num : pa->num_dmcache;
-    if ((!from_vert && i >= mesh->totface_legacy) || (from_vert && i >= mesh->verts_num)) {
+    if ((!from_vert && i >= mesh.totface_legacy) || (from_vert && i >= mesh.verts_num)) {
       i = -1;
     }
   }
@@ -4240,7 +4245,7 @@ static int get_particle_uv(Mesh *mesh,
       /* This finds the first face to contain the emitting vertex,
        * this is not ideal, but is mostly fine as UV seams generally
        * map to equal-colored parts of a texture */
-      for (int j = 0; j < mesh->totface_legacy; j++, mf++) {
+      for (int j = 0; j < mesh.totface_legacy; j++, mf++) {
         if (ELEM(i, mf->v1, mf->v2, mf->v3, mf->v4)) {
           i = j;
           break;
@@ -4251,7 +4256,7 @@ static int get_particle_uv(Mesh *mesh,
       mf = &mfaces[i];
     }
 
-    psys_interpolate_uvs(&tf[i], mf->v4, fuv, texco);
+    psys_interpolate_uvs(tf[i], mf->v4, fuv, texco);
 
     texco[0] = texco[0] * 2.0f - 1.0f;
     texco[1] = texco[1] * 2.0f - 1.0f;
@@ -4289,28 +4294,28 @@ static int get_particle_uv(Mesh *mesh,
   (void)0
 
 static void get_cpa_texture(Mesh *mesh,
-                            ParticleSystem *psys,
-                            ParticleSettings *part,
-                            ParticleData *par,
+                            const ParticleSystem &psys,
+                            ParticleSettings &part,
+                            const ParticleData *par,
                             int child_index,
                             int face_index,
                             const float fw[4],
-                            float *orco,
-                            ParticleTexture *ptex,
+                            const float *orco,
+                            ParticleTexture &ptex,
                             int event,
                             float cfra)
 {
-  MTex *mtex, **mtexp = part->mtex;
+  MTex *mtex, **mtexp = part.mtex;
   int m;
   float value, rgba[4], texvec[3];
 
-  ptex->ivel = ptex->life = ptex->exist = ptex->size = ptex->damp = ptex->gravity = ptex->field =
-      ptex->time = ptex->clump = ptex->kink_freq = ptex->kink_amp = ptex->effector = ptex->rough1 =
-          ptex->rough2 = ptex->roughe = 1.0f;
-  ptex->twist = 1.0f;
+  ptex.ivel = ptex.life = ptex.exist = ptex.size = ptex.damp = ptex.gravity = ptex.field =
+      ptex.time = ptex.clump = ptex.kink_freq = ptex.kink_amp = ptex.effector = ptex.rough1 =
+          ptex.rough2 = ptex.roughe = 1.0f;
+  ptex.twist = 1.0f;
 
-  ptex->length = 1.0f - part->randlength * psys_frand(psys, child_index + 26);
-  ptex->length *= part->clength_thres < psys_frand(psys, child_index + 27) ? part->clength : 1.0f;
+  ptex.length = 1.0f - part.randlength * psys_frand(psys, child_index + 26);
+  ptex.length *= part.clength_thres < psys_frand(psys, child_index + 27) ? part.clength : 1.0f;
 
   for (m = 0; m < MAX_MTEX; m++, mtexp++) {
     mtex = *mtexp;
@@ -4320,8 +4325,8 @@ static void get_cpa_texture(Mesh *mesh,
       short texco = mtex->texco;
 
       if (ELEM(texco, TEXCO_UV, TEXCO_ORCO) &&
-          (ELEM(part->from, PART_FROM_FACE, PART_FROM_VOLUME) == 0 ||
-           part->distr == PART_DISTR_GRID))
+          (ELEM(part.from, PART_FROM_FACE, PART_FROM_VOLUME) == 0 ||
+           part.distr == PART_DISTR_GRID))
       {
         texco = TEXCO_GLOB;
       }
@@ -4337,13 +4342,13 @@ static void get_cpa_texture(Mesh *mesh,
           }
           break;
         case TEXCO_UV:
-          if (fw && get_particle_uv(mesh,
+          if (fw && get_particle_uv(*mesh,
                                     nullptr,
                                     face_index,
                                     fw,
                                     mtex->uvname,
                                     texvec,
-                                    (part->from == PART_FROM_VERT)))
+                                    (part.from == PART_FROM_VERT)))
           {
             break;
           }
@@ -4363,45 +4368,48 @@ static void get_cpa_texture(Mesh *mesh,
       RE_texture_evaluate(mtex, texvec, 0, nullptr, false, false, &value, rgba);
 
       if ((event & mtex->mapto) & PAMAP_ROUGH) {
-        ptex->rough1 = ptex->rough2 = ptex->roughe = texture_value_blend(
-            def, ptex->rough1, value, mtex->roughfac, blend);
+        ptex.rough1 = ptex.rough2 = ptex.roughe = texture_value_blend(
+            def, ptex.rough1, value, mtex->roughfac, blend);
       }
 
-      SET_PARTICLE_TEXTURE(PAMAP_LENGTH, ptex->length, mtex->lengthfac);
-      SET_PARTICLE_TEXTURE(PAMAP_CLUMP, ptex->clump, mtex->clumpfac);
-      SET_PARTICLE_TEXTURE(PAMAP_KINK_AMP, ptex->kink_amp, mtex->kinkampfac);
-      SET_PARTICLE_TEXTURE(PAMAP_KINK_FREQ, ptex->kink_freq, mtex->kinkfac);
-      SET_PARTICLE_TEXTURE(PAMAP_DENS, ptex->exist, mtex->padensfac);
-      SET_PARTICLE_TEXTURE(PAMAP_TWIST, ptex->twist, mtex->twistfac);
+      SET_PARTICLE_TEXTURE(PAMAP_LENGTH, ptex.length, mtex->lengthfac);
+      SET_PARTICLE_TEXTURE(PAMAP_CLUMP, ptex.clump, mtex->clumpfac);
+      SET_PARTICLE_TEXTURE(PAMAP_KINK_AMP, ptex.kink_amp, mtex->kinkampfac);
+      SET_PARTICLE_TEXTURE(PAMAP_KINK_FREQ, ptex.kink_freq, mtex->kinkfac);
+      SET_PARTICLE_TEXTURE(PAMAP_DENS, ptex.exist, mtex->padensfac);
+      SET_PARTICLE_TEXTURE(PAMAP_TWIST, ptex.twist, mtex->twistfac);
     }
   }
 
-  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_LENGTH, ptex->length);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_CLUMP, ptex->clump);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_KINK_AMP, ptex->kink_amp);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_KINK_FREQ, ptex->kink_freq);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_ROUGH, ptex->rough1);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DENS, ptex->exist);
+  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_LENGTH, ptex.length);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_CLUMP, ptex.clump);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_KINK_AMP, ptex.kink_amp);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_KINK_FREQ, ptex.kink_freq);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_ROUGH, ptex.rough1);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DENS, ptex.exist);
 }
-void psys_get_texture(
-    ParticleSimulationData *sim, ParticleData *pa, ParticleTexture *ptex, int event, float cfra)
+void psys_get_texture(ParticleSimulationData &sim,
+                      const ParticleData *pa,
+                      ParticleTexture &ptex,
+                      int event,
+                      float cfra)
 {
-  Object *ob = sim->ob;
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  ParticleSettings *part = sim->psys->part;
-  MTex **mtexp = part->mtex;
-  MTex *mtex;
+  Object &ob = *sim.ob;
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  ParticleSettings &part = *sim.psys->part;
+  MTex **mtexp = part.mtex;
+  const MTex *mtex;
   int m;
   float value, rgba[4], co[3], texvec[3];
   int setvars = 0;
 
   /* initialize ptex */
-  ptex->ivel = ptex->life = ptex->exist = ptex->size = ptex->damp = ptex->gravity = ptex->field =
-      ptex->length = ptex->clump = ptex->kink_freq = ptex->kink_amp = ptex->effector =
-          ptex->rough1 = ptex->rough2 = ptex->roughe = 1.0f;
-  ptex->twist = 1.0f;
+  ptex.ivel = ptex.life = ptex.exist = ptex.size = ptex.damp = ptex.gravity = ptex.field =
+      ptex.length = ptex.clump = ptex.kink_freq = ptex.kink_amp = ptex.effector = ptex.rough1 =
+          ptex.rough2 = ptex.roughe = 1.0f;
+  ptex.twist = 1.0f;
 
-  ptex->time = float(pa - sim->psys->particles) / float(sim->psys->totpart);
+  ptex.time = float(pa - sim.psys->particles) / float(sim.psys->totpart);
 
   for (m = 0; m < MAX_MTEX; m++, mtexp++) {
     mtex = *mtexp;
@@ -4410,8 +4418,8 @@ void psys_get_texture(
       short blend = mtex->blendtype;
       short texco = mtex->texco;
 
-      if (texco == TEXCO_UV && (ELEM(part->from, PART_FROM_FACE, PART_FROM_VOLUME) == 0 ||
-                                part->distr == PART_DISTR_GRID))
+      if (texco == TEXCO_UV && (ELEM(part.from, PART_FROM_FACE, PART_FROM_VOLUME) == 0 ||
+                                part.distr == PART_DISTR_GRID))
       {
         texco = TEXCO_GLOB;
       }
@@ -4427,21 +4435,21 @@ void psys_get_texture(
           }
           break;
         case TEXCO_UV:
-          if (get_particle_uv(sim->psmd->mesh_final,
+          if (get_particle_uv(*sim.psmd->mesh_final,
                               pa,
                               0,
                               pa->fuv,
                               mtex->uvname,
                               texvec,
-                              (part->from == PART_FROM_VERT)))
+                              (part.from == PART_FROM_VERT)))
           {
             break;
           }
           /* no break, failed to get uv's, so let's try orco's */
           ATTR_FALLTHROUGH;
         case TEXCO_ORCO:
-          psys_particle_on_emitter(sim->psmd,
-                                   sim->psys->part->from,
+          psys_particle_on_emitter(sim.psmd,
+                                   sim.psys->part->from,
                                    pa->num,
                                    pa->num_dmcache,
                                    pa->fuv,
@@ -4452,7 +4460,7 @@ void psys_get_texture(
                                    nullptr,
                                    texvec);
 
-          BKE_mesh_texspace_ensure(mesh);
+          BKE_mesh_texspace_ensure(*mesh);
           sub_v3_v3(texvec, mesh->texspace_location);
           if (mesh->texspace_size[0] != 0.0f) {
             texvec[0] /= mesh->texspace_size[0];
@@ -4467,8 +4475,8 @@ void psys_get_texture(
         case TEXCO_PARTICLE:
           /* texture coordinates in range [-1, 1] */
           texvec[0] = 2.0f * (cfra - pa->time) / (pa->dietime - pa->time) - 1.0f;
-          if (sim->psys->totpart > 0) {
-            texvec[1] = 2.0f * float(pa - sim->psys->particles) / float(sim->psys->totpart) - 1.0f;
+          if (sim.psys->totpart > 0) {
+            texvec[1] = 2.0f * float(pa - sim.psys->particles) / float(sim.psys->totpart) - 1.0f;
           }
           else {
             texvec[1] = 0.0f;
@@ -4484,35 +4492,35 @@ void psys_get_texture(
         if ((setvars & PAMAP_TIME) == 0) {
           int flip = (mtex->timefac < 0.0f);
           float timefac = fabsf(mtex->timefac);
-          ptex->time *= 1.0f - timefac;
-          ptex->time += timefac * ((flip) ? 1.0f - value : value);
+          ptex.time *= 1.0f - timefac;
+          ptex.time += timefac * ((flip) ? 1.0f - value : value);
           setvars |= PAMAP_TIME;
         }
         else {
-          ptex->time = texture_value_blend(def, ptex->time, value, mtex->timefac, blend);
+          ptex.time = texture_value_blend(def, ptex.time, value, mtex->timefac, blend);
         }
       }
-      SET_PARTICLE_TEXTURE(PAMAP_LIFE, ptex->life, mtex->lifefac);
-      SET_PARTICLE_TEXTURE(PAMAP_DENS, ptex->exist, mtex->padensfac);
-      SET_PARTICLE_TEXTURE(PAMAP_SIZE, ptex->size, mtex->sizefac);
-      SET_PARTICLE_TEXTURE(PAMAP_IVEL, ptex->ivel, mtex->ivelfac);
-      SET_PARTICLE_TEXTURE(PAMAP_FIELD, ptex->field, mtex->fieldfac);
-      SET_PARTICLE_TEXTURE(PAMAP_GRAVITY, ptex->gravity, mtex->gravityfac);
-      SET_PARTICLE_TEXTURE(PAMAP_DAMP, ptex->damp, mtex->dampfac);
-      SET_PARTICLE_TEXTURE(PAMAP_LENGTH, ptex->length, mtex->lengthfac);
-      SET_PARTICLE_TEXTURE(PAMAP_TWIST, ptex->twist, mtex->twistfac);
+      SET_PARTICLE_TEXTURE(PAMAP_LIFE, ptex.life, mtex->lifefac);
+      SET_PARTICLE_TEXTURE(PAMAP_DENS, ptex.exist, mtex->padensfac);
+      SET_PARTICLE_TEXTURE(PAMAP_SIZE, ptex.size, mtex->sizefac);
+      SET_PARTICLE_TEXTURE(PAMAP_IVEL, ptex.ivel, mtex->ivelfac);
+      SET_PARTICLE_TEXTURE(PAMAP_FIELD, ptex.field, mtex->fieldfac);
+      SET_PARTICLE_TEXTURE(PAMAP_GRAVITY, ptex.gravity, mtex->gravityfac);
+      SET_PARTICLE_TEXTURE(PAMAP_DAMP, ptex.damp, mtex->dampfac);
+      SET_PARTICLE_TEXTURE(PAMAP_LENGTH, ptex.length, mtex->lengthfac);
+      SET_PARTICLE_TEXTURE(PAMAP_TWIST, ptex.twist, mtex->twistfac);
     }
   }
 
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_TIME, ptex->time);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_LIFE, ptex->life);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DENS, ptex->exist);
-  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_SIZE, ptex->size);
-  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_IVEL, ptex->ivel);
-  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_FIELD, ptex->field);
-  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_GRAVITY, ptex->gravity);
-  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DAMP, ptex->damp);
-  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_LENGTH, ptex->length);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_TIME, ptex.time);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_LIFE, ptex.life);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DENS, ptex.exist);
+  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_SIZE, ptex.size);
+  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_IVEL, ptex.ivel);
+  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_FIELD, ptex.field);
+  CLAMP_PARTICLE_TEXTURE_POSNEG(PAMAP_GRAVITY, ptex.gravity);
+  CLAMP_WARP_PARTICLE_TEXTURE_POS(PAMAP_DAMP, ptex.damp);
+  CLAMP_PARTICLE_TEXTURE_POS(PAMAP_LENGTH, ptex.length);
 }
 
 /** \} */
@@ -4521,31 +4529,34 @@ void psys_get_texture(
 /** \name Particle State
  * \{ */
 
-float psys_get_timestep(ParticleSimulationData *sim)
+float psys_get_timestep(const ParticleSimulationData &sim)
 {
-  return 0.04f * sim->psys->part->timetweak;
+  return 0.04f * sim.psys->part->timetweak;
 }
-float psys_get_child_time(
-    ParticleSystem *psys, ChildParticle *cpa, float cfra, float *birthtime, float *dietime)
+float psys_get_child_time(const ParticleSystem &psys,
+                          const ChildParticle *cpa,
+                          float cfra,
+                          float *birthtime,
+                          float *dietime)
 {
-  ParticleSettings *part = psys->part;
+  const ParticleSettings &part = *psys.part;
   float time, life;
 
-  if (part->childtype == PART_CHILD_FACES) {
+  if (part.childtype == PART_CHILD_FACES) {
     int w = 0;
     time = 0.0;
     while (w < 4 && cpa->pa[w] >= 0) {
-      time += cpa->w[w] * (psys->particles + cpa->pa[w])->time;
+      time += cpa->w[w] * (psys.particles + cpa->pa[w])->time;
       w++;
     }
 
-    life = part->lifetime * (1.0f - part->randlife * psys_frand(psys, cpa - psys->child + 25));
+    life = part.lifetime * (1.0f - part.randlife * psys_frand(psys, cpa - psys.child + 25));
   }
   else {
-    ParticleData *pa = psys->particles + cpa->parent;
+    const ParticleData &pa = psys.particles[cpa->parent];
 
-    time = pa->time;
-    life = pa->lifetime;
+    time = pa.time;
+    life = pa.lifetime;
   }
 
   if (birthtime) {
@@ -4557,93 +4568,93 @@ float psys_get_child_time(
 
   return (cfra - time) / life;
 }
-float psys_get_child_size(ParticleSystem *psys,
-                          ChildParticle *cpa,
+float psys_get_child_size(const ParticleSystem &psys,
+                          const ChildParticle *cpa,
                           float /*cfra*/,
-                          float * /*pa_time*/)
+                          const float * /*pa_time*/)
 {
-  ParticleSettings *part = psys->part;
+  const ParticleSettings &part = *psys.part;
   float size; /* time XXX */
 
-  if (part->childtype == PART_CHILD_FACES) {
+  if (part.childtype == PART_CHILD_FACES) {
     int w = 0;
     size = 0.0;
     while (w < 4 && cpa->pa[w] >= 0) {
-      size += cpa->w[w] * (psys->particles + cpa->pa[w])->size;
+      size += cpa->w[w] * (psys.particles + cpa->pa[w])->size;
       w++;
     }
   }
   else {
-    size = psys->particles[cpa->parent].size;
+    size = psys.particles[cpa->parent].size;
   }
 
-  size *= part->childsize;
+  size *= part.childsize;
 
-  if (part->childrandsize != 0.0f) {
-    size *= 1.0f - part->childrandsize * psys_frand(psys, cpa - psys->child + 26);
+  if (part.childrandsize != 0.0f) {
+    size *= 1.0f - part.childrandsize * psys_frand(psys, cpa - psys.child + 26);
   }
 
   return size;
 }
-static void get_child_modifier_parameters(ParticleSettings *part,
-                                          ParticleThreadContext *ctx,
-                                          ChildParticle *cpa,
+static void get_child_modifier_parameters(ParticleSettings &part,
+                                          ParticleThreadContext &ctx,
+                                          const ChildParticle *cpa,
                                           short cpa_from,
                                           int cpa_num,
-                                          float *cpa_fuv,
-                                          float *orco,
-                                          ParticleTexture *ptex)
+                                          const float *cpa_fuv,
+                                          const float *orco,
+                                          ParticleTexture &ptex)
 {
-  ParticleSystem *psys = ctx->sim.psys;
-  int i = cpa - psys->child;
+  const ParticleSystem &psys = *ctx.sim.psys;
+  int i = cpa - psys.child;
 
-  get_cpa_texture(ctx->mesh,
+  get_cpa_texture(ctx.mesh,
                   psys,
                   part,
-                  psys->particles + cpa->pa[0],
+                  psys.particles + cpa->pa[0],
                   i,
                   cpa_num,
                   cpa_fuv,
                   orco,
                   ptex,
                   PAMAP_DENS | PAMAP_CHILD,
-                  psys->cfra);
+                  psys.cfra);
 
-  if (ptex->exist < psys_frand(psys, i + 24)) {
+  if (ptex.exist < psys_frand(psys, i + 24)) {
     return;
   }
 
-  if (ctx->vg_length) {
-    ptex->length *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_length);
+  if (ctx.vg_length) {
+    ptex.length *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_length);
   }
-  if (ctx->vg_clump) {
-    ptex->clump *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_clump);
+  if (ctx.vg_clump) {
+    ptex.clump *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_clump);
   }
-  if (ctx->vg_kink) {
-    ptex->kink_freq *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_kink);
+  if (ctx.vg_kink) {
+    ptex.kink_freq *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_kink);
   }
-  if (ctx->vg_rough1) {
-    ptex->rough1 *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_rough1);
+  if (ctx.vg_rough1) {
+    ptex.rough1 *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_rough1);
   }
-  if (ctx->vg_rough2) {
-    ptex->rough2 *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_rough2);
+  if (ctx.vg_rough2) {
+    ptex.rough2 *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_rough2);
   }
-  if (ctx->vg_roughe) {
-    ptex->roughe *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_roughe);
+  if (ctx.vg_roughe) {
+    ptex.roughe *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_roughe);
   }
-  if (ctx->vg_effector) {
-    ptex->effector *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_effector);
+  if (ctx.vg_effector) {
+    ptex.effector *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_effector);
   }
-  if (ctx->vg_twist) {
-    ptex->twist *= psys_interpolate_value_from_verts(
-        ctx->mesh, cpa_from, cpa_num, cpa_fuv, ctx->vg_twist);
+  if (ctx.vg_twist) {
+    ptex.twist *= psys_interpolate_value_from_verts(
+        ctx.mesh, cpa_from, cpa_num, cpa_fuv, ctx.vg_twist);
   }
 }
 void psys_get_particle_on_path(ParticleSimulationData *sim,
@@ -4652,9 +4663,9 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
                                const bool vel)
 {
   PARTICLE_PSMD;
-  ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = sim->psys->part;
-  Material *ma = BKE_object_material_get(sim->ob, part->omat);
+  ParticleSystem &psys = *sim->psys;
+  ParticleSettings &part = *sim->psys->part;
+  Material *ma = BKE_object_material_get(sim->ob, part.omat);
   ParticleData *pa;
   ChildParticle *cpa;
   ParticleTexture ptex;
@@ -4665,14 +4676,14 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
   float t;
   float co[3], orco[3];
   float hairmat[4][4];
-  int totpart = psys->totpart;
-  int totchild = psys->totchild;
+  int totpart = psys.totpart;
+  int totchild = psys.totchild;
   short between = 0, edit = 0;
 
-  int keyed = part->phystype & PART_PHYS_KEYED && psys->flag & PSYS_KEYED;
-  int cached = !keyed && part->type != PART_HAIR;
+  int keyed = part.phystype & PART_PHYS_KEYED && psys.flag & PSYS_KEYED;
+  int cached = !keyed && part.type != PART_HAIR;
 
-  float *cpa_fuv;
+  const float *cpa_fuv;
   int cpa_num;
   short cpa_from;
 
@@ -4684,48 +4695,48 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
 
   if (p < totpart) {
     /* interpolate pathcache directly if it exist */
-    if (psys->pathcache) {
+    if (psys.pathcache) {
       ParticleCacheKey result;
-      interpolate_pathcache(psys->pathcache[p], t, &result);
+      interpolate_pathcache(psys.pathcache[p], t, result);
       copy_v3_v3(state->co, result.co);
       copy_v3_v3(state->vel, result.vel);
       copy_qt_qt(state->rot, result.rot);
     }
     /* otherwise interpolate with other means */
     else {
-      pa = psys->particles + p;
+      pa = psys.particles + p;
 
       pind.keyed = keyed;
-      pind.cache = cached ? psys->pointcache : nullptr;
+      pind.cache = cached ? psys.pointcache : nullptr;
       pind.epoint = nullptr;
-      pind.bspline = (psys->part->flag & PART_HAIR_BSPLINE);
+      pind.bspline = (psys.part->flag & PART_HAIR_BSPLINE);
       /* `pind.dm` disabled in edit-mode means we don't get effectors taken into
        * account when subdividing for instance. */
-      pind.mesh = psys_in_edit_mode(sim->depsgraph, psys) ?
+      pind.mesh = psys_in_edit_mode(sim->depsgraph, &psys) ?
                       nullptr :
-                      psys->hair_out_mesh; /* XXX(@sybren): EEK. */
-      init_particle_interpolation(sim->ob, psys, pa, &pind);
-      do_particle_interpolation(psys, p, pa, t, &pind, state);
+                      psys.hair_out_mesh; /* XXX(@sybren): EEK. */
+      init_particle_interpolation(sim->ob, &psys, pa, pind);
+      do_particle_interpolation(&psys, p, pa, t, pind, *state);
 
       if (pind.mesh) {
         mul_m4_v3(sim->ob->object_to_world().ptr(), state->co);
         mul_mat3_m4_v3(sim->ob->object_to_world().ptr(), state->vel);
       }
-      else if (!keyed && !cached && !(psys->flag & PSYS_GLOBAL_HAIR)) {
+      else if (!keyed && !cached && !(psys.flag & PSYS_GLOBAL_HAIR)) {
         if ((pa->flag & PARS_REKEY) == 0) {
-          psys_mat_hair_to_global(sim->ob, sim->psmd->mesh_final, part->from, pa, hairmat);
+          psys_mat_hair_to_global(*sim->ob, sim->psmd->mesh_final, part.from, pa, hairmat);
           mul_m4_v3(hairmat, state->co);
           mul_mat3_m4_v3(hairmat, state->vel);
 
-          if (sim->psys->effectors && (part->flag & PART_CHILD_GUIDE) == 0) {
+          if (sim->psys->effectors && (part.flag & PART_CHILD_GUIDE) == 0) {
             do_guides(
-                sim->depsgraph, sim->psys->part, sim->psys->effectors, state, p, state->time);
+                sim->depsgraph, *sim->psys->part, sim->psys->effectors, state, p, state->time);
             /* TODO: proper velocity handling */
           }
 
-          if (psys->lattice_deform_data && edit == 0) {
+          if (psys.lattice_deform_data && edit == 0) {
             BKE_lattice_deform_data_eval_co(
-                psys->lattice_deform_data, state->co, psys->lattice_strength);
+                *psys.lattice_deform_data, state->co, psys.lattice_strength);
           }
         }
       }
@@ -4735,9 +4746,9 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
     // invert_m4_m4(imat, ob->object_to_world().ptr());
 
     /* interpolate childcache directly if it exists */
-    if (psys->childcache) {
+    if (psys.childcache) {
       ParticleCacheKey result;
-      interpolate_pathcache(psys->childcache[p - totpart], t, &result);
+      interpolate_pathcache(psys.childcache[p - totpart], t, result);
       copy_v3_v3(state->co, result.co);
       copy_v3_v3(state->vel, result.vel);
       copy_qt_qt(state->rot, result.rot);
@@ -4745,13 +4756,13 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
     else {
       float par_co[3], par_orco[3];
 
-      cpa = psys->child + p - totpart;
+      cpa = psys.child + p - totpart;
 
       if (state->time < 0.0f) {
         t = psys_get_child_time(psys, cpa, -state->time, nullptr, nullptr);
       }
 
-      if (part->childtype == PART_CHILD_FACES) {
+      if (part.childtype == PART_CHILD_FACES) {
         /* part->parents could still be 0 so we can't test with totparent */
         between = 1;
       }
@@ -4791,10 +4802,10 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
 
         // mul_m4_v3(ob->object_to_world().ptr(), cpa_1st);
 
-        pa = psys->particles + cpa->parent;
+        pa = psys.particles + cpa->parent;
 
         psys_particle_on_emitter(psmd,
-                                 part->from,
+                                 part.from,
                                  pa->num,
                                  pa->num_dmcache,
                                  pa->fuv,
@@ -4804,8 +4815,8 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
                                  nullptr,
                                  nullptr,
                                  par_orco);
-        if (part->type == PART_HAIR) {
-          psys_mat_hair_to_global(sim->ob, sim->psmd->mesh_final, psys->part->from, pa, hairmat);
+        if (part.type == PART_HAIR) {
+          psys_mat_hair_to_global(*sim->ob, sim->psmd->mesh_final, psys.part->from, pa, hairmat);
         }
         else {
           unit_m4(hairmat);
@@ -4819,14 +4830,14 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
         psys_get_particle_on_path(sim, cpa->parent, keys, true);
 
         /* get the original coordinates (orco) for texture usage */
-        pa = psys->particles + cpa->parent;
+        pa = psys.particles + cpa->parent;
 
-        cpa_from = part->from;
+        cpa_from = part.from;
         cpa_num = pa->num;
         cpa_fuv = pa->fuv;
 
         psys_particle_on_emitter(psmd,
-                                 part->from,
+                                 part.from,
                                  pa->num,
                                  pa->num_dmcache,
                                  pa->fuv,
@@ -4836,7 +4847,7 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
                                  nullptr,
                                  nullptr,
                                  par_orco);
-        if (part->type == PART_HAIR) {
+        if (part.type == PART_HAIR) {
           psys_particle_on_emitter(psmd,
                                    cpa_from,
                                    cpa_num,
@@ -4848,7 +4859,7 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
                                    nullptr,
                                    nullptr,
                                    orco);
-          psys_mat_hair_to_global(sim->ob, sim->psmd->mesh_final, psys->part->from, pa, hairmat);
+          psys_mat_hair_to_global(*sim->ob, sim->psmd->mesh_final, psys.part->from, pa, hairmat);
         }
         else {
           copy_v3_v3(orco, cpa->fuv);
@@ -4862,7 +4873,7 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
       ctx.mesh = psmd->mesh_final;
       ctx.ma = ma;
       /* TODO: assign vertex groups */
-      get_child_modifier_parameters(part, &ctx, cpa, cpa_from, cpa_num, cpa_fuv, orco, &ptex);
+      get_child_modifier_parameters(part, ctx, cpa, cpa_from, cpa_num, cpa_fuv, orco, ptex);
 
       if (between) {
         int w = 0;
@@ -4886,7 +4897,7 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
       }
       else {
         /* offset the child from the parent position */
-        offset_child(cpa, keys, keys->rot, state, part->childflat, part->childrad);
+        offset_child(*cpa, *keys, keys->rot, *state, part.childflat, part.childrad);
       }
 
       par = keys;
@@ -4906,8 +4917,8 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
       modifier_ctx.par_vel = par->vel;
       modifier_ctx.par_rot = par->rot;
       modifier_ctx.par_orco = par_orco;
-      modifier_ctx.parent_keys = psys->childcache ? psys->childcache[p - totpart] : nullptr;
-      do_child_modifiers(&modifier_ctx, hairmat, state, t);
+      modifier_ctx.parent_keys = psys.childcache ? psys.childcache[p - totpart] : nullptr;
+      do_child_modifiers(modifier_ctx, hairmat, state, t);
 
       /* try to estimate correct velocity */
       if (vel) {
@@ -4933,56 +4944,56 @@ void psys_get_particle_on_path(ParticleSimulationData *sim,
   }
 }
 
-bool psys_get_particle_state(ParticleSimulationData *sim,
+bool psys_get_particle_state(ParticleSimulationData &sim,
                              int p,
-                             ParticleKey *state,
+                             ParticleKey &state,
                              const bool always)
 {
-  ParticleSystem *psys = sim->psys;
-  ParticleSettings *part = psys->part;
-  ParticleData *pa = nullptr;
+  ParticleSystem &psys = *sim.psys;
+  const ParticleSettings *part = psys.part;
+  const ParticleData *pa = nullptr;
   ChildParticle *cpa = nullptr;
   float cfra;
-  int totpart = psys->totpart;
+  int totpart = psys.totpart;
   float timestep = psys_get_timestep(sim);
 
   /* negative time means "use current time" */
-  cfra = state->time > 0 ? state->time : DEG_get_ctime(sim->depsgraph);
+  cfra = state.time > 0 ? state.time : DEG_get_ctime(sim.depsgraph);
 
   if (p >= totpart) {
-    if (!psys->totchild) {
+    if (!psys.totchild) {
       return false;
     }
 
     if (part->childtype == PART_CHILD_FACES) {
-      if (!(psys->flag & PSYS_KEYED)) {
+      if (!(psys.flag & PSYS_KEYED)) {
         return false;
       }
 
-      cpa = psys->child + p - totpart;
+      cpa = psys.child + p - totpart;
 
-      state->time = psys_get_child_time(psys, cpa, cfra, nullptr, nullptr);
+      state.time = psys_get_child_time(psys, cpa, cfra, nullptr, nullptr);
 
       if (!always) {
-        if ((state->time < 0.0f && !(part->flag & PART_UNBORN)) ||
-            (state->time > 1.0f && !(part->flag & PART_DIED)))
+        if ((state.time < 0.0f && !(part->flag & PART_UNBORN)) ||
+            (state.time > 1.0f && !(part->flag & PART_DIED)))
         {
           return false;
         }
       }
 
-      state->time = (cfra - (part->sta + (part->end - part->sta) * psys_frand(psys, p + 23))) /
-                    (part->lifetime * psys_frand(psys, p + 24));
+      state.time = (cfra - (part->sta + (part->end - part->sta) * psys_frand(psys, p + 23))) /
+                   (part->lifetime * psys_frand(psys, p + 24));
 
-      psys_get_particle_on_path(sim, p, state, true);
+      psys_get_particle_on_path(&sim, p, &state, true);
       return true;
     }
 
-    cpa = sim->psys->child + p - totpart;
-    pa = sim->psys->particles + cpa->parent;
+    cpa = sim.psys->child + p - totpart;
+    pa = sim.psys->particles + cpa->parent;
   }
   else {
-    pa = sim->psys->particles + p;
+    pa = sim.psys->particles + p;
   }
 
   if (pa) {
@@ -4997,27 +5008,27 @@ bool psys_get_particle_state(ParticleSimulationData *sim,
     cfra = std::min(cfra, pa->dietime);
   }
 
-  if (sim->psys->flag & PSYS_KEYED) {
-    state->time = -cfra;
-    psys_get_particle_on_path(sim, p, state, true);
+  if (sim.psys->flag & PSYS_KEYED) {
+    state.time = -cfra;
+    psys_get_particle_on_path(&sim, p, &state, true);
     return true;
   }
 
   if (cpa) {
     float mat[4][4];
-    ParticleKey *key1;
+    const ParticleKey *key1;
     float t = (cfra - pa->time) / pa->lifetime;
     const float par_orco[3] = {0.0f, 0.0f, 0.0f};
 
     key1 = &pa->state;
-    offset_child(cpa, key1, key1->rot, state, part->childflat, part->childrad);
+    offset_child(*cpa, *key1, key1->rot, state, part->childflat, part->childrad);
 
     CLAMP(t, 0.0f, 1.0f);
 
     unit_m4(mat);
     ParticleChildModifierContext modifier_ctx = {nullptr};
     modifier_ctx.thread_ctx = nullptr;
-    modifier_ctx.sim = sim;
+    modifier_ctx.sim = &sim;
     modifier_ctx.ptex = nullptr;
     modifier_ctx.cpa = cpa;
     modifier_ctx.orco = cpa->fuv;
@@ -5025,34 +5036,33 @@ bool psys_get_particle_state(ParticleSimulationData *sim,
     modifier_ctx.par_vel = key1->vel;
     modifier_ctx.par_rot = key1->rot;
     modifier_ctx.par_orco = par_orco;
-    modifier_ctx.parent_keys = psys->childcache ? psys->childcache[p - totpart] : nullptr;
+    modifier_ctx.parent_keys = psys.childcache ? psys.childcache[p - totpart] : nullptr;
 
-    do_child_modifiers(&modifier_ctx, mat, state, t);
+    do_child_modifiers(modifier_ctx, mat, &state, t);
 
-    if (psys->lattice_deform_data) {
-      BKE_lattice_deform_data_eval_co(
-          psys->lattice_deform_data, state->co, psys->lattice_strength);
+    if (psys.lattice_deform_data) {
+      BKE_lattice_deform_data_eval_co(*psys.lattice_deform_data, state.co, psys.lattice_strength);
     }
   }
   else {
     if (pa->state.time == cfra || ELEM(part->phystype, PART_PHYS_NO, PART_PHYS_KEYED)) {
-      copy_particle_key(state, &pa->state, 1);
+      copy_particle_key(&state, &pa->state, 1);
     }
     else if (pa->prev_state.time == cfra) {
-      copy_particle_key(state, &pa->prev_state, 1);
+      copy_particle_key(&state, &pa->prev_state, 1);
     }
     else {
-      float dfra, frs_sec = sim->scene->r.frs_sec;
+      float dfra, frs_sec = sim.scene->r.frs_sec;
       /* let's interpolate to try to be as accurate as possible */
-      if (pa->state.time + 2.0f >= state->time && pa->prev_state.time - 2.0f <= state->time) {
+      if (pa->state.time + 2.0f >= state.time && pa->prev_state.time - 2.0f <= state.time) {
         if (pa->prev_state.time >= pa->state.time || pa->prev_state.time < 0.0f) {
           /* prev_state is wrong so let's not use it,
            * this can happen at frames 1, 0 or particle birth. */
-          dfra = state->time - pa->state.time;
+          dfra = state.time - pa->state.time;
 
-          copy_particle_key(state, &pa->state, 1);
+          copy_particle_key(&state, &pa->state, 1);
 
-          madd_v3_v3v3fl(state->co, state->co, state->vel, dfra / frs_sec);
+          madd_v3_v3v3fl(state.co, state.co, state.vel, dfra / frs_sec);
         }
         else {
           ParticleKey keys[4];
@@ -5063,51 +5073,51 @@ bool psys_get_particle_state(ParticleSimulationData *sim,
 
           dfra = keys[2].time - keys[1].time;
 
-          keytime = (state->time - keys[1].time) / dfra;
+          keytime = (state.time - keys[1].time) / dfra;
 
           /* convert velocity to timestep size */
           mul_v3_fl(keys[1].vel, dfra * timestep);
           mul_v3_fl(keys[2].vel, dfra * timestep);
 
-          psys_interpolate_particle(-1, keys, keytime, state, true);
+          psys_interpolate_particle(-1, keys, keytime, &state, true);
 
           /* convert back to real velocity */
-          mul_v3_fl(state->vel, 1.0f / (dfra * timestep));
+          mul_v3_fl(state.vel, 1.0f / (dfra * timestep));
 
-          interp_v3_v3v3(state->ave, keys[1].ave, keys[2].ave, keytime);
-          interp_qt_qtqt(state->rot, keys[1].rot, keys[2].rot, keytime);
+          interp_v3_v3v3(state.ave, keys[1].ave, keys[2].ave, keytime);
+          interp_qt_qtqt(state.rot, keys[1].rot, keys[2].rot, keytime);
         }
       }
-      else if (pa->state.time + 1.0f >= state->time && pa->state.time - 1.0f <= state->time) {
+      else if (pa->state.time + 1.0f >= state.time && pa->state.time - 1.0f <= state.time) {
         /* linear interpolation using only pa->state */
 
-        dfra = state->time - pa->state.time;
+        dfra = state.time - pa->state.time;
 
-        copy_particle_key(state, &pa->state, 1);
+        copy_particle_key(&state, &pa->state, 1);
 
-        madd_v3_v3v3fl(state->co, state->co, state->vel, dfra / frs_sec);
+        madd_v3_v3v3fl(state.co, state.co, state.vel, dfra / frs_sec);
       }
       else {
         /* Extrapolating over big ranges is not accurate
          * so let's just give something close to reasonable back. */
-        copy_particle_key(state, &pa->state, 0);
+        copy_particle_key(&state, &pa->state, 0);
       }
     }
 
-    if (sim->psys->lattice_deform_data) {
+    if (sim.psys->lattice_deform_data) {
       BKE_lattice_deform_data_eval_co(
-          sim->psys->lattice_deform_data, state->co, psys->lattice_strength);
+          *sim.psys->lattice_deform_data, state.co, psys.lattice_strength);
     }
   }
 
   return true;
 }
 
-void psys_get_dupli_texture(ParticleSystem *psys,
-                            ParticleSettings *part,
+void psys_get_dupli_texture(const ParticleSystem &psys,
+                            const ParticleSettings &part,
                             ParticleSystemModifierData *psmd,
-                            ParticleData *pa,
-                            ChildParticle *cpa,
+                            const ParticleData *pa,
+                            const ChildParticle *cpa,
                             float uv[2],
                             float orco[3])
 {
@@ -5125,25 +5135,25 @@ void psys_get_dupli_texture(ParticleSystem *psys,
   uv[0] = uv[1] = 0.0f;
 
   /* Grid distribution doesn't support UV or emit from vertex mode */
-  bool is_grid = (part->distr == PART_DISTR_GRID && part->from != PART_FROM_VERT);
+  bool is_grid = (part.distr == PART_DISTR_GRID && part.from != PART_FROM_VERT);
 
   if (cpa) {
-    if ((part->childtype == PART_CHILD_FACES) && (psmd->mesh_final != nullptr)) {
+    if ((part.childtype == PART_CHILD_FACES) && (psmd->mesh_final != nullptr)) {
       if (!is_grid) {
-        CustomData *mtf_data = &psmd->mesh_final->fdata_legacy;
+        const CustomData &mtf_data = psmd->mesh_final->fdata_legacy;
         const int uv_idx = CustomData_get_render_layer(mtf_data, CD_MTFACE);
 
         if (uv_idx >= 0) {
           const MTFace *mtface = static_cast<const MTFace *>(
               CustomData_get_layer_n(mtf_data, CD_MTFACE, uv_idx));
           if (mtface != nullptr) {
-            const MFace *mface = static_cast<const MFace *>(
-                CustomData_get_for_write(&psmd->mesh_final->fdata_legacy,
+            const MFace &mface = *static_cast<const MFace *>(
+                CustomData_get_for_write(psmd->mesh_final->fdata_legacy,
                                          cpa->num,
                                          CD_MFACE,
                                          psmd->mesh_final->totface_legacy));
             mtface += cpa->num;
-            psys_interpolate_uvs(mtface, mface->v4, cpa->fuv, uv);
+            psys_interpolate_uvs(*mtface, mface.v4, cpa->fuv, uv);
           }
         }
       }
@@ -5162,10 +5172,10 @@ void psys_get_dupli_texture(ParticleSystem *psys,
       return;
     }
 
-    pa = psys->particles + cpa->pa[0];
+    pa = psys.particles + cpa->pa[0];
   }
 
-  if ((part->from == PART_FROM_FACE) && (psmd->mesh_final != nullptr) && !is_grid) {
+  if ((part.from == PART_FROM_FACE) && (psmd->mesh_final != nullptr) && !is_grid) {
     num = pa->num_dmcache;
 
     if (num == DMCACHE_NOTFOUND) {
@@ -5179,22 +5189,22 @@ void psys_get_dupli_texture(ParticleSystem *psys,
     }
 
     if (!ELEM(num, DMCACHE_NOTFOUND, DMCACHE_ISCHILD)) {
-      CustomData *mtf_data = &psmd->mesh_final->fdata_legacy;
+      const CustomData &mtf_data = psmd->mesh_final->fdata_legacy;
       const int uv_idx = CustomData_get_render_layer(mtf_data, CD_MTFACE);
 
       if (uv_idx >= 0) {
         const MTFace *mtface = static_cast<const MTFace *>(
             CustomData_get_layer_n(mtf_data, CD_MTFACE, uv_idx));
-        const MFace *mface = static_cast<const MFace *>(CustomData_get_for_write(
-            &psmd->mesh_final->fdata_legacy, num, CD_MFACE, psmd->mesh_final->totface_legacy));
+        const MFace &mface = *static_cast<const MFace *>(CustomData_get_for_write(
+            psmd->mesh_final->fdata_legacy, num, CD_MFACE, psmd->mesh_final->totface_legacy));
         mtface += num;
-        psys_interpolate_uvs(mtface, mface->v4, pa->fuv, uv);
+        psys_interpolate_uvs(*mtface, mface.v4, pa->fuv, uv);
       }
     }
   }
 
   psys_particle_on_emitter(psmd,
-                           part->from,
+                           part.from,
                            pa->num,
                            pa->num_dmcache,
                            pa->fuv,
@@ -5206,16 +5216,16 @@ void psys_get_dupli_texture(ParticleSystem *psys,
                            orco);
 }
 
-void psys_get_dupli_path_transform(ParticleSimulationData *sim,
-                                   ParticleData *pa,
-                                   ChildParticle *cpa,
-                                   ParticleCacheKey *cache,
+void psys_get_dupli_path_transform(ParticleSimulationData &sim,
+                                   const ParticleData *pa,
+                                   const ChildParticle *cpa,
+                                   const ParticleCacheKey *cache,
                                    float mat[4][4],
-                                   float *scale)
+                                   float &scale)
 {
-  Object *ob = sim->ob;
-  ParticleSystem *psys = sim->psys;
-  ParticleSystemModifierData *psmd = sim->psmd;
+  const Object *ob = sim.ob;
+  const ParticleSystem &psys = *sim.psys;
+  ParticleSystemModifierData *psmd = sim.psmd;
   float loc[3], nor[3], vec[3], side[3], len;
   float xvec[3] = {-1.0, 0.0, 0.0}, nmat[3][3];
 
@@ -5223,11 +5233,11 @@ void psys_get_dupli_path_transform(ParticleSimulationData *sim,
   len = normalize_v3(vec);
 
   if (pa == nullptr) {
-    pa = psys->particles + cpa->pa[0];
+    pa = psys.particles + cpa->pa[0];
   }
 
   psys_particle_on_emitter(psmd,
-                           sim->psys->part->from,
+                           sim.psys->part->from,
                            pa->num,
                            pa->num_dmcache,
                            pa->fuv,
@@ -5238,7 +5248,7 @@ void psys_get_dupli_path_transform(ParticleSimulationData *sim,
                            nullptr,
                            nullptr);
 
-  if (psys->part->rotmode == PART_ROT_VEL) {
+  if (psys.part->rotmode == PART_ROT_VEL) {
     transpose_m3_m4(nmat, ob->world_to_object().ptr());
     mul_m3_v3(nmat, nor);
     normalize_v3(nor);
@@ -5260,11 +5270,11 @@ void psys_get_dupli_path_transform(ParticleSimulationData *sim,
     normalize_v3(side);
 
     /* rotate side vector around vec */
-    if (psys->part->phasefac != 0) {
+    if (psys.part->phasefac != 0) {
       float q_phase[4];
-      float phasefac = psys->part->phasefac;
-      if (psys->part->randphasefac != 0.0f) {
-        phasefac += psys->part->randphasefac * psys_frand(psys, (pa - psys->particles) + 20);
+      float phasefac = psys.part->phasefac;
+      if (psys.part->randphasefac != 0.0f) {
+        phasefac += psys.part->randphasefac * psys_frand(psys, (pa - psys.particles) + 20);
       }
       axis_angle_to_quat(q_phase, vec, phasefac * float(M_PI));
 
@@ -5282,44 +5292,44 @@ void psys_get_dupli_path_transform(ParticleSimulationData *sim,
     quat_to_mat4(mat, pa->state.rot);
   }
 
-  *scale = len;
+  scale = len;
 }
 
-void psys_apply_hair_lattice(Depsgraph *depsgraph, Scene *scene, Object *ob, ParticleSystem *psys)
+void psys_apply_hair_lattice(Depsgraph *depsgraph, Scene *scene, Object &ob, ParticleSystem &psys)
 {
   ParticleSimulationData sim = {nullptr};
   sim.depsgraph = depsgraph;
   sim.scene = scene;
-  sim.ob = ob;
-  sim.psys = psys;
-  sim.psmd = psys_get_modifier(ob, psys);
+  sim.ob = &ob;
+  sim.psys = &psys;
+  sim.psmd = psys_get_modifier(&ob, &psys);
 
-  psys_sim_data_init(&sim);
+  psys_sim_data_init(sim);
 
-  if (psys->lattice_deform_data) {
-    ParticleData *pa = psys->particles;
+  if (psys.lattice_deform_data) {
+    ParticleData *pa = psys.particles;
     HairKey *hkey;
     int p, h;
     float hairmat[4][4], imat[4][4];
 
-    for (p = 0; p < psys->totpart; p++, pa++) {
-      psys_mat_hair_to_global(sim.ob, sim.psmd->mesh_final, psys->part->from, pa, hairmat);
+    for (p = 0; p < psys.totpart; p++, pa++) {
+      psys_mat_hair_to_global(*sim.ob, sim.psmd->mesh_final, psys.part->from, pa, hairmat);
       invert_m4_m4(imat, hairmat);
 
       hkey = pa->hair;
       for (h = 0; h < pa->totkey; h++, hkey++) {
         mul_m4_v3(hairmat, hkey->co);
         BKE_lattice_deform_data_eval_co(
-            psys->lattice_deform_data, hkey->co, psys->lattice_strength);
+            *psys.lattice_deform_data, hkey->co, psys.lattice_strength);
         mul_m4_v3(imat, hkey->co);
       }
     }
 
     /* protect the applied shape */
-    psys->flag |= PSYS_EDITED;
+    psys.flag |= PSYS_EDITED;
   }
 
-  psys_sim_data_free(&sim);
+  psys_sim_data_free(sim);
 }
 
 void BKE_particle_co_hair(const ParticleSystem *particlesystem,
@@ -5328,9 +5338,9 @@ void BKE_particle_co_hair(const ParticleSystem *particlesystem,
                           int step,
                           float n_co[3])
 {
-  ParticleSettings *part = nullptr;
-  ParticleData *pars = nullptr;
-  ParticleCacheKey *cache = nullptr;
+  const ParticleSettings *part = nullptr;
+  const ParticleData *pars = nullptr;
+  const ParticleCacheKey *cache = nullptr;
   int totchild = 0;
   int totpart;
   int max_k = 0;
@@ -5385,21 +5395,21 @@ void BKE_particle_co_hair(const ParticleSystem *particlesystem,
 
 /* return < 0 means invalid (no matching tessellated face could be found). */
 static int tessfaceidx_on_emitter(ParticleSystem *particlesystem,
-                                  ParticleSystemModifierData *modifier,
+                                  ParticleSystemModifierData &modifier,
                                   ParticleData *particle,
                                   int particle_no,
                                   float (**r_fuv)[4])
 {
-  ParticleSettings *part = nullptr;
+  const ParticleSettings *part = nullptr;
   int totpart;
   int totchild = 0;
   int totface;
   int totvert;
   int num = -1;
 
-  BKE_mesh_tessface_ensure(modifier->mesh_final); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYS */
-  totface = modifier->mesh_final->totface_legacy;
-  totvert = modifier->mesh_final->verts_num;
+  BKE_mesh_tessface_ensure(*modifier.mesh_final); /* BMESH - UNTIL MODIFIER IS UPDATED FOR POLYS */
+  totface = modifier.mesh_final->totface_legacy;
+  totvert = modifier.mesh_final->verts_num;
 
   /* 1. check that everything is ok & updated */
   if (!particlesystem || !totface) {
@@ -5435,7 +5445,7 @@ static int tessfaceidx_on_emitter(ParticleSystem *particlesystem,
     else if (part->from == PART_FROM_VERT) {
       if (num != DMCACHE_NOTFOUND && num < totvert) {
         const MFace *mface = static_cast<const MFace *>(
-            CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MFACE));
+            CustomData_get_layer(modifier.mesh_final->fdata_legacy, CD_MFACE));
 
         *r_fuv = &particle->fuv;
 
@@ -5451,37 +5461,37 @@ static int tessfaceidx_on_emitter(ParticleSystem *particlesystem,
     }
   }
   else {
-    ChildParticle *cpa = particlesystem->child + particle_no - totpart;
-    num = cpa->num;
+    ChildParticle &cpa = *(particlesystem->child + particle_no - totpart);
+    num = cpa.num;
 
     if (part->childtype == PART_CHILD_FACES) {
       if (ELEM(part->from, PART_FROM_FACE, PART_FROM_VOLUME, PART_FROM_VERT)) {
         if (num != DMCACHE_NOTFOUND && num < totface) {
-          *r_fuv = &cpa->fuv;
+          *r_fuv = &cpa.fuv;
           return num;
         }
       }
     }
     else {
-      ParticleData *parent = particlesystem->particles + cpa->parent;
-      num = parent->num_dmcache;
+      ParticleData &parent = particlesystem->particles[cpa.parent];
+      num = parent.num_dmcache;
 
       if (num == DMCACHE_NOTFOUND) {
-        num = parent->num;
+        num = parent.num;
       }
 
       if (ELEM(part->from, PART_FROM_FACE, PART_FROM_VOLUME)) {
         if (num != DMCACHE_NOTFOUND && num < totface) {
-          *r_fuv = &parent->fuv;
+          *r_fuv = &parent.fuv;
           return num;
         }
       }
       else if (part->from == PART_FROM_VERT) {
         if (num != DMCACHE_NOTFOUND && num < totvert) {
           const MFace *mface = static_cast<const MFace *>(
-              CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MFACE));
+              CustomData_get_layer(modifier.mesh_final->fdata_legacy, CD_MFACE));
 
-          *r_fuv = &parent->fuv;
+          *r_fuv = &parent.fuv;
 
           /* This finds the first face to contain the emitting vertex,
            * this is not ideal, but is mostly fine as UV seams generally
@@ -5521,7 +5531,7 @@ void BKE_particle_uv_on_emitter(ParticleSystem *particlesystem,
   {
     float (*fuv)[4];
     /* Note all sanity checks are done in this helper func. */
-    const int num = tessfaceidx_on_emitter(particlesystem, modifier, particle, particle_no, &fuv);
+    const int num = tessfaceidx_on_emitter(particlesystem, *modifier, particle, particle_no, &fuv);
 
     if (num < 0) {
       /* No matching face found. */
@@ -5529,12 +5539,12 @@ void BKE_particle_uv_on_emitter(ParticleSystem *particlesystem,
     }
     else {
       const MFace *mfaces = static_cast<const MFace *>(
-          CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MFACE));
-      const MFace *mface = &mfaces[num];
+          CustomData_get_layer(modifier->mesh_final->fdata_legacy, CD_MFACE));
+      const MFace &mface = mfaces[num];
       const MTFace *mtface = static_cast<const MTFace *>(
-          CustomData_get_layer_n(&modifier->mesh_final->fdata_legacy, CD_MTFACE, uv_no));
+          CustomData_get_layer_n(modifier->mesh_final->fdata_legacy, CD_MTFACE, uv_no));
 
-      psys_interpolate_uvs(&mtface[num], mface->v4, *fuv, r_uv);
+      psys_interpolate_uvs(mtface[num], mface.v4, *fuv, r_uv);
     }
   }
 }
@@ -5547,7 +5557,7 @@ void BKE_particle_mcol_on_emitter(ParticleSystem *particlesystem,
                                   int vcol_no,
                                   float r_mcol[3])
 {
-  if (!CustomData_has_layer(&modifier->mesh_final->fdata_legacy, CD_MCOL)) {
+  if (!CustomData_has_layer(modifier->mesh_final->fdata_legacy, CD_MCOL)) {
     BKE_report(reports, RPT_ERROR, "Mesh has no VCol data");
     zero_v3(r_mcol);
     return;
@@ -5556,7 +5566,7 @@ void BKE_particle_mcol_on_emitter(ParticleSystem *particlesystem,
   {
     float (*fuv)[4];
     /* Note all sanity checks are done in this helper func. */
-    const int num = tessfaceidx_on_emitter(particlesystem, modifier, particle, particle_no, &fuv);
+    const int num = tessfaceidx_on_emitter(particlesystem, *modifier, particle, particle_no, &fuv);
 
     if (num < 0) {
       /* No matching face found. */
@@ -5564,13 +5574,13 @@ void BKE_particle_mcol_on_emitter(ParticleSystem *particlesystem,
     }
     else {
       const MFace *mfaces = static_cast<const MFace *>(
-          CustomData_get_layer(&modifier->mesh_final->fdata_legacy, CD_MFACE));
-      const MFace *mface = &mfaces[num];
+          CustomData_get_layer(modifier->mesh_final->fdata_legacy, CD_MFACE));
+      const MFace &mface = mfaces[num];
       const MCol *mc = static_cast<const MCol *>(
-          CustomData_get_layer_n(&modifier->mesh_final->fdata_legacy, CD_MCOL, vcol_no));
+          CustomData_get_layer_n(modifier->mesh_final->fdata_legacy, CD_MCOL, vcol_no));
       MCol mcol;
 
-      psys_interpolate_mcol(&mc[num * 4], mface->v4, *fuv, &mcol);
+      psys_interpolate_mcol(&mc[num * 4], mface.v4, *fuv, &mcol);
       r_mcol[0] = float(mcol.b) / 255.0f;
       r_mcol[1] = float(mcol.g) / 255.0f;
       r_mcol[2] = float(mcol.r) / 255.0f;
@@ -5580,78 +5590,78 @@ void BKE_particle_mcol_on_emitter(ParticleSystem *particlesystem,
 
 /* Draw Engine */
 
-void (*BKE_particle_batch_cache_dirty_tag_cb)(ParticleSystem *psys, int mode) = nullptr;
-void (*BKE_particle_batch_cache_free_cb)(ParticleSystem *psys) = nullptr;
+void (*BKE_particle_batch_cache_dirty_tag_cb)(ParticleSystem &psys, int mode) = nullptr;
+void (*BKE_particle_batch_cache_free_cb)(ParticleSystem &psys) = nullptr;
 
-void BKE_particle_batch_cache_dirty_tag(ParticleSystem *psys, int mode)
+void BKE_particle_batch_cache_dirty_tag(ParticleSystem &psys, int mode)
 {
-  if (psys->batch_cache) {
+  if (psys.batch_cache) {
     BKE_particle_batch_cache_dirty_tag_cb(psys, mode);
   }
 }
-void BKE_particle_batch_cache_free(ParticleSystem *psys)
+void BKE_particle_batch_cache_free(ParticleSystem &psys)
 {
-  if (psys->batch_cache) {
+  if (psys.batch_cache) {
     BKE_particle_batch_cache_free_cb(psys);
   }
 }
 
-void BKE_particle_system_blend_write(BlendWriter *writer, ListBaseT<ParticleSystem> *particles)
+void BKE_particle_system_blend_write(BlendWriter &writer, ListBaseT<ParticleSystem> &particles)
 {
-  for (ParticleSystem &psys : *particles) {
-    writer->write_struct(&psys);
+  for (ParticleSystem &psys : particles) {
+    writer.write_struct(&psys);
 
     if (psys.particles) {
-      writer->write_struct_array(psys.totpart, psys.particles);
+      writer.write_struct_array(psys.totpart, psys.particles);
 
       if (psys.particles->hair) {
-        ParticleData *pa = psys.particles;
+        const ParticleData *pa = psys.particles;
 
         for (int a = 0; a < psys.totpart; a++, pa++) {
-          writer->write_struct_array(pa->totkey, pa->hair);
+          writer.write_struct_array(pa->totkey, pa->hair);
         }
       }
 
       if (psys.particles->boid && (psys.part->phystype == PART_PHYS_BOIDS)) {
-        writer->write_struct_array(psys.totpart, psys.particles->boid);
+        writer.write_struct_array(psys.totpart, psys.particles->boid);
       }
 
       if (psys.part->fluid && (psys.part->phystype == PART_PHYS_FLUID) &&
           (psys.part->fluid->flag & SPH_VISCOELASTIC_SPRINGS))
       {
-        writer->write_struct_array(psys.tot_fluidsprings, psys.fluid_springs);
+        writer.write_struct_array(psys.tot_fluidsprings, psys.fluid_springs);
       }
     }
-    for (ParticleTarget &pt : psys.targets) {
-      writer->write_struct(&pt);
+    for (const ParticleTarget &pt : psys.targets) {
+      writer.write_struct(&pt);
     }
 
     if (psys.child) {
-      writer->write_struct_array(psys.totchild, psys.child);
+      writer.write_struct_array(psys.totchild, psys.child);
     }
 
     if (psys.clmd) {
-      writer->write_struct(psys.clmd);
-      writer->write_struct(psys.clmd->sim_parms);
-      writer->write_struct(psys.clmd->coll_parms);
+      writer.write_struct(psys.clmd);
+      writer.write_struct(psys.clmd->sim_parms);
+      writer.write_struct(psys.clmd->coll_parms);
     }
 
-    BKE_ptcache_blend_write(writer, &psys.ptcaches);
+    BKE_ptcache_blend_write(writer, psys.ptcaches);
   }
 }
 
-void BKE_particle_system_blend_read_data(BlendDataReader *reader,
-                                         ListBaseT<ParticleSystem> *particles)
+void BKE_particle_system_blend_read_data(BlendDataReader &reader,
+                                         ListBaseT<ParticleSystem> &particles)
 {
   ParticleData *pa;
   int a;
 
-  for (ParticleSystem &psys : *particles) {
-    BLO_read_array_and_validate_size(reader, &psys.particles, &psys.totpart);
+  for (ParticleSystem &psys : particles) {
+    BLO_read_array_and_validate_size(&reader, &psys.particles, &psys.totpart);
 
     if (psys.particles && psys.particles->hair) {
       for (a = 0, pa = psys.particles; a < psys.totpart; a++, pa++) {
-        BLO_read_array_and_validate_size(reader, &pa->hair, &pa->totkey);
+        BLO_read_array_and_validate_size(&reader, &pa->hair, &pa->totkey);
       }
     }
 
@@ -5666,7 +5676,7 @@ void BKE_particle_system_blend_read_data(BlendDataReader *reader,
 
     if (psys.particles && psys.particles->boid) {
       pa = psys.particles;
-      BLO_read_array_and_validate_size(reader, &pa->boid, &psys.totpart);
+      BLO_read_array_and_validate_size(&reader, &pa->boid, &psys.totpart);
 
       if (pa->boid) {
         /* This is purely runtime data, but still can be an issue if left dangling. */
@@ -5684,12 +5694,12 @@ void BKE_particle_system_blend_read_data(BlendDataReader *reader,
       }
     }
 
-    BLO_read_array_and_validate_size(reader, &psys.fluid_springs, &psys.tot_fluidsprings);
+    BLO_read_array_and_validate_size(&reader, &psys.fluid_springs, &psys.tot_fluidsprings);
 
-    BLO_read_array_and_validate_size(reader, &psys.child, &psys.totchild);
+    BLO_read_array_and_validate_size(&reader, &psys.child, &psys.totchild);
     psys.effectors = nullptr;
 
-    BLO_read_struct_list(reader, ParticleTarget, &psys.targets);
+    BLO_read_struct_list(&reader, ParticleTarget, psys.targets);
 
     psys.edit = nullptr;
     psys.free_edit = nullptr;
@@ -5718,7 +5728,7 @@ void BKE_particle_system_blend_read_data(BlendDataReader *reader,
       psys.clmd->solver_result = nullptr;
     }
 
-    BKE_ptcache_blend_read_data(reader, &psys.ptcaches, &psys.pointcache, 0);
+    BKE_ptcache_blend_read_data(reader, psys.ptcaches, &psys.pointcache, 0);
     if (psys.clmd) {
       psys.clmd->point_cache = psys.pointcache;
     }
@@ -5731,12 +5741,12 @@ void BKE_particle_system_blend_read_data(BlendDataReader *reader,
   }
 }
 
-void BKE_particle_system_blend_read_after_liblink(BlendLibReader * /*reader*/,
-                                                  Object *ob,
-                                                  ID * /*id*/,
-                                                  ListBaseT<ParticleSystem> *particles)
+void BKE_particle_system_blend_read_after_liblink(const BlendLibReader & /*reader*/,
+                                                  Object &ob,
+                                                  const ID & /*id*/,
+                                                  ListBaseT<ParticleSystem> &particles)
 {
-  for (ParticleSystem &psys : particles->items_mutable()) {
+  for (ParticleSystem &psys : particles.items_mutable()) {
     if (psys.part) {
       if (psys.clmd) {
         /* XXX(@ideasman42): from reading existing code this seems correct but intended usage
@@ -5748,11 +5758,11 @@ void BKE_particle_system_blend_read_after_liblink(BlendLibReader * /*reader*/,
     }
     else {
       /* Particle modifier must be removed before particle system. */
-      ParticleSystemModifierData *psmd = psys_get_modifier(ob, &psys);
-      BKE_modifier_remove_from_list(ob, reinterpret_cast<ModifierData *>(psmd));
-      BKE_modifier_free(reinterpret_cast<ModifierData *>(psmd));
+      ParticleSystemModifierData *psmd = psys_get_modifier(&ob, &psys);
+      BKE_modifier_remove_from_list(ob, *reinterpret_cast<ModifierData *>(psmd));
+      BKE_modifier_free(*reinterpret_cast<ModifierData *>(psmd));
 
-      BLI_remlink(particles, &psys);
+      BLI_remlink(&particles, &psys);
       MEM_delete(&psys);
     }
   }

@@ -18,7 +18,7 @@
 namespace blender::ed::outliner {
 
 TreeElementViewCollectionBase::TreeElementViewCollectionBase(TreeElement &legacy_te,
-                                                             Scene & /*scene*/)
+                                                             const Scene & /*scene*/)
     : AbstractTreeElement(legacy_te) /* , scene_(scene) */
 {
   BLI_assert(legacy_te.store_elem->type == TSE_VIEW_COLLECTION_BASE);

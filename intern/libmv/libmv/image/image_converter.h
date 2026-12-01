@@ -43,18 +43,17 @@ inline unsigned char RGB2GRAY<unsigned char>(const unsigned char r,
 }*/
 
 template <class ImageIn, class ImageOut>
-void Rgb2Gray(const ImageIn& imaIn, ImageOut* imaOut) {
+void Rgb2Gray(const ImageIn& imaIn, ImageOut& imaOut) {
   // It is all fine to convert RGBA image here as well,
   // all the additional channels will be nicely ignored.
   assert(imaIn.Depth() >= 3);
 
-  imaOut->Resize(imaIn.Height(), imaIn.Width(), 1);
+  imaOut.Resize(imaIn.Height(), imaIn.Width(), 1);
   // Convert each RGB pixel into Gray value (luminance)
 
   for (int j = 0; j < imaIn.Height(); ++j) {
     for (int i = 0; i < imaIn.Width(); ++i) {
-      (*imaOut)(j, i) =
-          RGB2GRAY(imaIn(j, i, 0), imaIn(j, i, 1), imaIn(j, i, 2));
+      (imaOut)(j, i) = RGB2GRAY(imaIn(j, i, 0), imaIn(j, i, 1), imaIn(j, i, 2));
     }
   }
 }

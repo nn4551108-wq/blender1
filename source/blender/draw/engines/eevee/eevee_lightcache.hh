@@ -33,7 +33,7 @@ struct wmJobWorkerStatus;
  * The actual work will be done by `EEVEE_lightbake_job()`.
  * IMPORTANT: Must run on the main thread because of potential GPUContext creation.
  */
-wmJob *EEVEE_lightbake_job_create(wmWindowManager *wm,
+wmJob *EEVEE_lightbake_job_create(wmWindowManager &wm,
                                   wmWindow *win,
                                   Main *bmain,
                                   ViewLayer *view_layer,
@@ -75,7 +75,7 @@ void EEVEE_lightbake_update(/*EEVEE_LightBake*/ void *job_data);
  * Do the full light baking for all samples.
  * Will call `EEVEE_lightbake_update()` on finish.
  */
-void EEVEE_lightbake_job(/*EEVEE_LightBake*/ void *job_data, wmJobWorkerStatus *worker_status);
+void EEVEE_lightbake_job(/*EEVEE_LightBake*/ void *job_data, wmJobWorkerStatus &worker_status);
 
 /** \} */
 

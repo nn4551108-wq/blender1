@@ -48,8 +48,8 @@ struct AddEffectOp {
   float factor;
 };
 
-static SeqResult do_add_effect(const RenderData *context,
-                               SeqRenderState * /*state*/,
+static SeqResult do_add_effect(const RenderData &context,
+                               SeqRenderState & /*state*/,
                                Strip * /*strip*/,
                                float /*timeline_frame*/,
                                float fac,
@@ -96,8 +96,8 @@ struct SubEffectOp {
   float factor;
 };
 
-static SeqResult do_sub_effect(const RenderData *context,
-                               SeqRenderState * /*state*/,
+static SeqResult do_sub_effect(const RenderData &context,
+                               SeqRenderState & /*state*/,
                                Strip * /*strip*/,
                                float /*timeline_frame*/,
                                float fac,
@@ -144,8 +144,8 @@ struct MulEffectOp {
   float factor;
 };
 
-static SeqResult do_mul_effect(const RenderData *context,
-                               SeqRenderState * /*state*/,
+static SeqResult do_mul_effect(const RenderData &context,
+                               SeqRenderState & /*state*/,
                                Strip * /*strip*/,
                                float /*timeline_frame*/,
                                float fac,

@@ -67,13 +67,13 @@ bool input_has_attribute_toggle(const bNodeTree &node_tree, const int socket_ind
 }
 
 static bke::SocketValueVariant init_socket_cpp_value(const GeoNodesCallData *call_data,
-                                                     PointerRNA *input_props_ptr,
+                                                     PointerRNA &input_props_ptr,
                                                      const bNodeTree &ntree,
                                                      const bNodeTreeInterfaceSocket &io_socket)
 {
   const bke::bNodeSocketType &stype = io_socket.socket_typeinfo();
   if (stype.get_eval_value_from_rna_props__geometry_nodes) {
-    bke::GetSocketEvalValueParams params = {ntree, io_socket, call_data, *input_props_ptr};
+    bke::GetSocketEvalValueParams params = {ntree, io_socket, call_data, input_props_ptr};
     if (std::optional<bke::SocketValueVariant> value =
             stype.get_eval_value_from_rna_props__geometry_nodes(params))
     {
@@ -129,8 +129,8 @@ static MultiValueMap<bke::AttrDomain, OutputAttributeInfo> find_output_attribute
     bke::SocketValueVariant &value_variant = *output_values[index].get<bke::SocketValueVariant>();
     const fn::GField &field = value_variant.ensure_type<fn::GField>();
 
-    const bNodeTreeInterfaceSocket *interface_socket = tree.interface_outputs()[index];
-    const bke::AttrDomain domain = bke::AttrDomain(interface_socket->attribute_domain);
+    const bNodeTreeInterfaceSocket &interface_socket = *tree.interface_outputs()[index];
+    const bke::AttrDomain domain = bke::AttrDomain(interface_socket.attribute_domain);
     OutputAttributeInfo output_info{.field = std::move(field), .name = attribute_name};
     outputs_by_domain.add(domain, std::move(output_info));
   }
@@ -333,7 +333,7 @@ bke::GeometrySet execute_geometry_nodes_on_geometry(const bNodeTree &btree,
 
     PointerRNA input_props_ptr = RNA_pointer_get(&inputs_ptr, interface_socket.identifier);
     bke::SocketValueVariant value = init_socket_cpp_value(
-        &call_data, &input_props_ptr, btree, interface_socket);
+        &call_data, input_props_ptr, btree, interface_socket);
     param_inputs[function.inputs.main[i]] = &scope.construct<bke::SocketValueVariant>(
         std::move(value));
   }

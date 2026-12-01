@@ -55,7 +55,7 @@ namespace libmv {
 //
 void F_FromCorrespondance_2points(const Mat& x1,
                                   const Mat& x2,
-                                  vector<double>* fs);
+                                  vector<double>& fs);
 
 // Compute the 3x3 rotation matrix that fits two 3D point clouds in the least
 // square sense. The method is from:
@@ -94,7 +94,7 @@ void F_FromCorrespondance_2points(const Mat& x1,
 void GetR_FixedCameraCenter(const Mat& x1,
                             const Mat& x2,
                             const double focal,
-                            Mat3* R);
+                            Mat3& R);
 
 }  // namespace libmv
 

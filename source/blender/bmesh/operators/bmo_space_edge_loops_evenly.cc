@@ -83,7 +83,7 @@ static void get_space_input_chains(BMesh *bm, Vector<SpaceChainData> &r_chains)
       .use_vert_junction = true,
   };
   BM_mesh_edgeloops_find(
-      bm, &eloops, [](BMEdge *e) { return BM_elem_flag_test(e, BM_ELEM_TAG); }, &params);
+      bm, &eloops, [](const BMEdge *e) { return BM_elem_flag_test(e, BM_ELEM_TAG); }, &params);
 
   for (BMEdgeLoopStore &el_store : eloops) {
     SpaceChainData chain;

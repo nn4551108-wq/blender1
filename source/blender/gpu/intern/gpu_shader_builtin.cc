@@ -213,13 +213,13 @@ gpu::Shader *GPU_shader_get_builtin_shader_with_config(GPUBuiltinShader shader,
              GPU_SHADER_3D_POLYLINE_FLAT_COLOR,
              GPU_SHADER_3D_POLYLINE_SMOOTH_COLOR))
     {
-      gpu::Shader *sh = (*sh_p)->get();
+      gpu::Shader &sh = *(*sh_p)->get();
       /* Set a default value for `lineSmooth`.
        * Ideally this value should be set by the caller. */
-      GPU_shader_bind(sh);
-      GPU_shader_uniform_1i(sh, "lineSmooth", 1);
+      GPU_shader_bind(&sh);
+      GPU_shader_uniform_1i(&sh, "lineSmooth", 1);
       /* WORKAROUND: See is_polyline declaration. */
-      sh->is_polyline = true;
+      sh.is_polyline = true;
     }
   }
 

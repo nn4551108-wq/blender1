@@ -777,13 +777,13 @@ struct NodeErrorHandler {
   }
 
   /* Pipe error if existing. */
-  void error(std::optional<AstNodeException> &err)
+  void error(const std::optional<AstNodeException> &err)
   {
     if (err) {
       error(err->node, err->diag, err->param1, err->param2, err->param3);
     }
   }
-  void error(std::optional<TokenException> &err)
+  void error(const std::optional<TokenException> &err)
   {
     if (err) {
       error(err->tok, err->diag, err->param1, err->param2, err->param3);
@@ -848,7 +848,7 @@ template<typename T, typename ExceptionT = AstNodeException> struct Result {
   }
 
   /* Transfer error if not yet set. */
-  T unwrap(std::optional<AstNodeException> &other_err)
+  T unwrap(std::optional<AstNodeException> &other_err) const
   {
     if (!other_err) {
       other_err = err;

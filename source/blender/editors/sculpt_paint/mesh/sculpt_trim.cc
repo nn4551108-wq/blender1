@@ -150,34 +150,34 @@ struct TrimOperation {
 /* Recalculate the mesh normals for the generated trim mesh. */
 static void update_normals(gesture::GestureData &gesture_data)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  Mesh *trim_mesh = trim_operation->mesh;
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  Mesh *trim_mesh = trim_operation.mesh;
 
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(trim_mesh);
 
   BMeshCreateParams bm_create_params{};
   bm_create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &bm_create_params);
+  BMesh &bm = BM_mesh_create(allocsize, bm_create_params);
 
   BMeshFromMeshParams bm_from_me_params{};
   bm_from_me_params.calc_face_normal = true;
   bm_from_me_params.calc_vert_normal = true;
-  BM_mesh_bm_from_me(bm, trim_mesh, &bm_from_me_params);
+  BM_mesh_bm_from_me(&bm, trim_mesh, &bm_from_me_params);
 
-  BM_mesh_elem_hflag_enable_all(bm, BM_FACE, BM_ELEM_TAG, false);
-  BMO_op_callf(bm,
+  BM_mesh_elem_hflag_enable_all(&bm, BM_FACE, BM_ELEM_TAG, false);
+  BMO_op_callf(&bm,
                (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
                "recalc_face_normals faces=%hf",
                BM_ELEM_TAG);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
   BMeshToMeshParams convert_params{};
   convert_params.calc_object_remap = false;
-  Mesh *result = BKE_mesh_from_bmesh_nomain(bm, &convert_params, trim_mesh);
+  Mesh &result = BKE_mesh_from_bmesh_nomain(&bm, convert_params, *trim_mesh);
 
   BM_mesh_free(bm);
   BKE_id_free(nullptr, trim_mesh);
-  trim_operation->mesh = result;
+  trim_operation.mesh = &result;
 }
 
 /* Get the origin and normal that are going to be used for calculating the depth and position of
@@ -186,26 +186,26 @@ static void get_origin_and_normal(gesture::GestureData &gesture_data,
                                   float *r_origin,
                                   float *r_normal)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
   /* Use the view origin and normal in world space. The trimming mesh coordinates are
    * calculated in world space, aligned to the view, and then converted to object space to
    * store them in the final trimming mesh which is going to be used in the boolean operation.
    */
-  switch (trim_operation->orientation) {
+  switch (trim_operation.orientation) {
     case OrientationType::View:
       mul_v3_m4v3(r_origin,
                   gesture_data.vc.obact->object_to_world().ptr(),
-                  trim_operation->initial_location);
+                  trim_operation.initial_location);
       copy_v3_v3(r_normal, gesture_data.world_space_view_normal);
       negate_v3(r_normal);
       break;
     case OrientationType::Surface:
       mul_v3_m4v3(r_origin,
                   gesture_data.vc.obact->object_to_world().ptr(),
-                  trim_operation->initial_location);
+                  trim_operation.initial_location);
       /* Transforming the normal does not take non uniform scaling into account. Sculpt mode is not
        * expected to work on object with non uniform scaling. */
-      copy_v3_v3(r_normal, trim_operation->initial_normal);
+      copy_v3_v3(r_normal, trim_operation.initial_normal);
       mul_mat3_m4_v3(gesture_data.vc.obact->object_to_world().ptr(), r_normal);
       break;
   }
@@ -216,10 +216,10 @@ static void calculate_depth(gesture::GestureData &gesture_data,
                             float &r_depth_front,
                             float &r_depth_back)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
 
-  SculptSession &ss = *gesture_data.ss;
-  ViewContext &vc = gesture_data.vc;
+  const SculptSession &ss = *gesture_data.ss;
+  const ViewContext &vc = gesture_data.vc;
 
   float shape_plane[4];
   float shape_origin[3];
@@ -243,15 +243,15 @@ static void calculate_depth(gesture::GestureData &gesture_data,
     depth_back = std::max(dist, depth_back);
   }
 
-  if (trim_operation->use_cursor_depth) {
+  if (trim_operation.use_cursor_depth) {
     float world_space_gesture_initial_location[3];
     mul_v3_m4v3(world_space_gesture_initial_location,
                 object_to_world.ptr(),
-                trim_operation->initial_location);
+                trim_operation.initial_location);
 
     float mid_point_depth;
-    if (trim_operation->orientation == OrientationType::View) {
-      mid_point_depth = trim_operation->initial_hit ?
+    if (trim_operation.orientation == OrientationType::View) {
+      mid_point_depth = trim_operation.initial_hit ?
                             dist_signed_to_plane_v3(world_space_gesture_initial_location,
                                                     shape_plane) :
                             (depth_back + depth_front) * 0.5f;
@@ -260,12 +260,12 @@ static void calculate_depth(gesture::GestureData &gesture_data,
       /* When using normal orientation, if the stroke started over the mesh, position the mid point
        * at 0 distance from the shape plane. This positions the trimming shape half inside of the
        * surface. */
-      mid_point_depth = trim_operation->initial_hit ? 0.0f : (depth_back + depth_front) * 0.5f;
+      mid_point_depth = trim_operation.initial_hit ? 0.0f : (depth_back + depth_front) * 0.5f;
     }
 
     float depth_radius;
 
-    if (trim_operation->initial_hit) {
+    if (trim_operation.initial_hit) {
       depth_radius = ss.cursor_radius;
     }
     else {
@@ -275,7 +275,7 @@ static void calculate_depth(gesture::GestureData &gesture_data,
        */
 
       depth_radius = object_space_radius_get(
-          vc, *gesture_data.paint, *gesture_data.brush, trim_operation->initial_location);
+          vc, *gesture_data.paint, *gesture_data.brush, trim_operation.initial_location);
     }
 
     depth_front = mid_point_depth - depth_radius;
@@ -291,7 +291,7 @@ static void calculate_depth(gesture::GestureData &gesture_data,
  * its minimum and maximum corners) into a screen-space rectangle,
  * returns zero if the result is empty.
  */
-static bool paint_convert_bb_to_rect(rcti *rect,
+static bool paint_convert_bb_to_rect(rcti &rect,
                                      const float bb_min[3],
                                      const float bb_max[3],
                                      const ARegion &region,
@@ -307,7 +307,7 @@ static bool paint_convert_bb_to_rect(rcti *rect,
     return false;
   }
 
-  const float4x4 projection = ED_view3d_ob_project_mat_get(&rv3d, &ob);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(rv3d, ob);
 
   for (i = 0; i < 2; i++) {
     for (j = 0; j < 2; j++) {
@@ -331,19 +331,19 @@ static bool paint_convert_bb_to_rect(rcti *rect,
   }
 
   /* return false if the rectangle has non-positive area */
-  return rect->xmin < rect->xmax && rect->ymin < rect->ymax;
+  return rect.xmin < rect.xmax && rect.ymin < rect.ymax;
 }
 
 /* Calculates a scalar factor to use to ensure a drawn line gesture
  * encompasses the entire object to be acted on. */
 static float calc_expand_factor(const gesture::GestureData &gesture_data)
 {
-  Object &object = *gesture_data.vc.obact;
+  const Object &object = *gesture_data.vc.obact;
 
   rcti rect;
-  const Bounds<float3> bounds = *BKE_object_boundbox_get(&object);
+  const Bounds<float3> bounds = *BKE_object_boundbox_get(object);
   paint_convert_bb_to_rect(
-      &rect, bounds.min, bounds.max, *gesture_data.vc.region, *gesture_data.vc.rv3d, object);
+      rect, bounds.min, bounds.max, *gesture_data.vc.region, *gesture_data.vc.rv3d, object);
 
   const float2 min_corner(rect.xmin, rect.ymin);
   const float2 max_corner(rect.xmax, rect.ymax);
@@ -354,7 +354,7 @@ static float calc_expand_factor(const gesture::GestureData &gesture_data)
 }
 
 /* Converts a line gesture's points into usable screen points. */
-static Array<float2> gesture_to_screen_points(gesture::GestureData &gesture_data)
+static Array<float2> gesture_to_screen_points(const gesture::GestureData &gesture_data)
 {
   if (gesture_data.shape_type != gesture::ShapeType::Line) {
     return gesture_data.gesture_points;
@@ -386,18 +386,18 @@ static Array<float2> gesture_to_screen_points(gesture::GestureData &gesture_data
 
 static void generate_geometry(gesture::GestureData &gesture_data)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  ViewContext &vc = gesture_data.vc;
-  ARegion *region = vc.region;
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  const ViewContext &vc = gesture_data.vc;
+  const ARegion *region = vc.region;
 
   const Array<float2> screen_points = gesture_to_screen_points(gesture_data);
   BLI_assert(screen_points.size() > 1);
 
   const int trim_totverts = screen_points.size() * 2;
   const int trim_faces_nums = (2 * (screen_points.size() - 2)) + (2 * screen_points.size());
-  trim_operation->mesh = BKE_mesh_new_nomain(
+  trim_operation.mesh = &BKE_mesh_new_nomain(
       trim_totverts, 0, trim_faces_nums, trim_faces_nums * 3);
-  trim_operation->true_mesh_co = MEM_new_array_uninitialized<float[3]>(trim_totverts, "mesh orco");
+  trim_operation.true_mesh_co = MEM_new_array_uninitialized<float[3]>(trim_totverts, "mesh orco");
 
   float shape_origin[3];
   float shape_normal[3];
@@ -408,13 +408,13 @@ static void generate_geometry(gesture::GestureData &gesture_data)
   const float (*ob_imat)[4] = vc.obact->world_to_object().ptr();
 
   /* Write vertices coordinates OperationType::Difference for the front face. */
-  MutableSpan<float3> positions = trim_operation->mesh->vert_positions_for_write();
+  MutableSpan<float3> positions = trim_operation.mesh->vert_positions_for_write();
 
   float depth_front;
   float depth_back;
   calculate_depth(gesture_data, depth_front, depth_back);
 
-  if (!trim_operation->use_cursor_depth) {
+  if (!trim_operation.use_cursor_depth) {
     float pad_factor = (depth_back - depth_front) * 0.01f + 0.001f;
 
     /* When using cursor depth, don't modify the depth set by the cursor radius. If full depth is
@@ -430,7 +430,7 @@ static void generate_geometry(gesture::GestureData &gesture_data)
    * NOTE: for projection extrusion we add depth_front here
    * instead of in the loop.
    */
-  if (trim_operation->extrude_mode == ExtrudeMode::Fixed) {
+  if (trim_operation.extrude_mode == ExtrudeMode::Fixed) {
     copy_v3_v3(depth_point, shape_origin);
   }
   else {
@@ -439,16 +439,16 @@ static void generate_geometry(gesture::GestureData &gesture_data)
 
   for (const int i : screen_points.index_range()) {
     float new_point[3];
-    if (trim_operation->orientation == OrientationType::View) {
-      ED_view3d_win_to_3d(vc.v3d, region, depth_point, screen_points[i], new_point);
+    if (trim_operation.orientation == OrientationType::View) {
+      ED_view3d_win_to_3d(vc.v3d, *region, depth_point, screen_points[i], new_point);
 
       /* For fixed mode we add the shape normal here to avoid projection errors. */
-      if (trim_operation->extrude_mode == ExtrudeMode::Fixed) {
+      if (trim_operation.extrude_mode == ExtrudeMode::Fixed) {
         madd_v3_v3fl(new_point, shape_normal, depth_front);
       }
     }
     else {
-      ED_view3d_win_to_3d_on_plane(region, shape_plane, screen_points[i], false, new_point);
+      ED_view3d_win_to_3d_on_plane(*region, shape_plane, screen_points[i], false, new_point);
       madd_v3_v3fl(new_point, shape_normal, depth_front);
     }
 
@@ -460,12 +460,12 @@ static void generate_geometry(gesture::GestureData &gesture_data)
   for (const int i : screen_points.index_range()) {
     float new_point[3];
 
-    if (trim_operation->extrude_mode == ExtrudeMode::Project) {
-      if (trim_operation->orientation == OrientationType::View) {
-        ED_view3d_win_to_3d(vc.v3d, region, depth_point, screen_points[i], new_point);
+    if (trim_operation.extrude_mode == ExtrudeMode::Project) {
+      if (trim_operation.orientation == OrientationType::View) {
+        ED_view3d_win_to_3d(vc.v3d, *region, depth_point, screen_points[i], new_point);
       }
       else {
-        ED_view3d_win_to_3d_on_plane(region, shape_plane, screen_points[i], false, new_point);
+        ED_view3d_win_to_3d_on_plane(*region, shape_plane, screen_points[i], false, new_point);
         madd_v3_v3fl(new_point, shape_normal, depth_back);
       }
     }
@@ -485,7 +485,7 @@ static void generate_geometry(gesture::GestureData &gesture_data)
 
     copy_v3_v3(new_point, positions[i]);
     mul_v3_m4v3(positions[i], ob_imat, new_point);
-    mul_v3_m4v3(trim_operation->true_mesh_co[i], ob_imat, new_point);
+    mul_v3_m4v3(trim_operation.true_mesh_co[i], ob_imat, new_point);
   }
 
   /* Get the triangulation for the front/back poly. */
@@ -494,8 +494,8 @@ static void generate_geometry(gesture::GestureData &gesture_data)
   BLI_polyfill_calc(screen_points, 0, tris);
 
   /* Write the front face triangle indices. */
-  MutableSpan<int> face_offsets = trim_operation->mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = trim_operation->mesh->corner_verts_for_write();
+  MutableSpan<int> face_offsets = trim_operation.mesh->face_offsets_for_write();
+  MutableSpan<int> corner_verts = trim_operation.mesh->corner_verts_for_write();
   int face_index = 0;
   int corner = 0;
   for (const int i : tris.index_range()) {
@@ -546,21 +546,21 @@ static void generate_geometry(gesture::GestureData &gesture_data)
     corner += 3;
   }
 
-  bke::mesh_smooth_set(*trim_operation->mesh, false);
-  bke::mesh_calc_edges(*trim_operation->mesh, false, false);
+  bke::mesh_smooth_set(*trim_operation.mesh, false);
+  bke::mesh_calc_edges(*trim_operation.mesh, false, false);
   update_normals(gesture_data);
 }
 
 static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &gesture_data)
 {
   const Scene &scene = *CTX_data_scene(&C);
-  Object *object = gesture_data.vc.obact;
-  SculptSession &ss = *object->runtime->sculpt_session;
-  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*object);
+  Object &object = *gesture_data.vc.obact;
+  SculptSession &ss = *object.runtime->sculpt_session;
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh:
-      face_set::create_face_sets_mesh(*object);
+      face_set::create_face_sets_mesh(object);
       break;
     default:
       BLI_assert_unreachable();
@@ -568,7 +568,7 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 
   generate_geometry(gesture_data);
   islands::invalidate(ss);
-  undo::geometry_begin(scene, *gesture_data.vc.obact, &op);
+  undo::geometry_begin(scene, *gesture_data.vc.obact, op);
 }
 
 static void apply_join_operation(Object &object, Mesh &sculpt_mesh, Mesh &trim_mesh)
@@ -577,19 +577,19 @@ static void apply_join_operation(Object &object, Mesh &sculpt_mesh, Mesh &trim_m
       {bke::GeometrySet::from_mesh(&sculpt_mesh, bke::GeometryOwnershipType::ReadOnly),
        bke::GeometrySet::from_mesh(&trim_mesh, bke::GeometryOwnershipType::ReadOnly)},
       {});
-  Mesh *result = joined.get_component_for_write<bke::MeshComponent>().release();
+  Mesh &result = *joined.get_component_for_write<bke::MeshComponent>().release();
   BKE_mesh_nomain_to_mesh(result, &sculpt_mesh, &object);
 }
 
 static void apply_trim(gesture::GestureData &gesture_data)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  Object *object = gesture_data.vc.obact;
-  Mesh &sculpt_mesh = *id_cast<Mesh *>(object->data);
-  Mesh &trim_mesh = *trim_operation->mesh;
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  Object &object = *gesture_data.vc.obact;
+  Mesh &sculpt_mesh = *id_cast<Mesh *>(object.data);
+  Mesh &trim_mesh = *trim_operation.mesh;
 
   blender::geometry::boolean::Operation boolean_op;
-  switch (trim_operation->mode) {
+  switch (trim_operation.mode) {
     case OperationType::Intersect:
       boolean_op = blender::geometry::boolean::Operation::Intersect;
       break;
@@ -600,7 +600,7 @@ static void apply_trim(gesture::GestureData &gesture_data)
       boolean_op = blender::geometry::boolean::Operation::Union;
       break;
     case OperationType::Join:
-      apply_join_operation(*object, sculpt_mesh, trim_mesh);
+      apply_join_operation(object, sculpt_mesh, trim_mesh);
       return;
   }
 
@@ -615,38 +615,38 @@ static void apply_trim(gesture::GestureData &gesture_data)
       {float4x4::identity(), float4x4::identity()},
       {Array<short>(), Array<short>()},
       op_params,
-      trim_operation->solver_mode,
+      trim_operation.solver_mode,
       nullptr,
-      &error);
+      error);
   if (error.type == blender::geometry::boolean::BooleanErrorType::NonManifold) {
-    BKE_report(trim_operation->reports, RPT_ERROR, "Solver requires a manifold mesh");
+    BKE_report(trim_operation.reports, RPT_ERROR, "Solver requires a manifold mesh");
     return;
   }
   if (error.type == blender::geometry::boolean::BooleanErrorType::ResultTooBig) {
     BKE_report(
-        trim_operation->reports, RPT_ERROR, "Boolean result is too big for solver to handle");
+        trim_operation.reports, RPT_ERROR, "Boolean result is too big for solver to handle");
     return;
   }
   if (error.type == blender::geometry::boolean::BooleanErrorType::SolverNotAvailable) {
     BKE_report(
-        trim_operation->reports, RPT_ERROR, "Boolean solver not available (compiled without it)");
+        trim_operation.reports, RPT_ERROR, "Boolean solver not available (compiled without it)");
     return;
   }
   if (error.type == blender::geometry::boolean::BooleanErrorType::UnknownError) {
-    BKE_report(trim_operation->reports, RPT_ERROR, "Unknown boolean error");
+    BKE_report(trim_operation.reports, RPT_ERROR, "Unknown boolean error");
     return;
   }
 
-  BKE_mesh_nomain_to_mesh(result, &sculpt_mesh, object);
+  BKE_mesh_nomain_to_mesh(*result, &sculpt_mesh, &object);
 }
 
 static void gesture_apply_for_symmetry_pass(bContext & /*C*/, gesture::GestureData &gesture_data)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  Mesh *trim_mesh = trim_operation->mesh;
-  MutableSpan<float3> positions = trim_mesh->vert_positions_for_write();
-  for (int i = 0; i < trim_mesh->verts_num; i++) {
-    positions[i] = symmetry_flip(trim_operation->true_mesh_co[i], gesture_data.symmpass);
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  Mesh &trim_mesh = *trim_operation.mesh;
+  MutableSpan<float3> positions = trim_mesh.vert_positions_for_write();
+  for (int i = 0; i < trim_mesh.verts_num; i++) {
+    positions[i] = symmetry_flip(trim_operation.true_mesh_co[i], gesture_data.symmpass);
   }
   update_normals(gesture_data);
   apply_trim(gesture_data);
@@ -654,59 +654,59 @@ static void gesture_apply_for_symmetry_pass(bContext & /*C*/, gesture::GestureDa
 
 static void free_geometry(gesture::GestureData &gesture_data)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  BKE_id_free(nullptr, trim_operation->mesh);
-  MEM_delete(trim_operation->true_mesh_co);
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  BKE_id_free(nullptr, trim_operation.mesh);
+  MEM_delete(trim_operation.true_mesh_co);
 }
 
 static void gesture_end(bContext & /*C*/, gesture::GestureData &gesture_data)
 {
-  Object *object = gesture_data.vc.obact;
-  Mesh *mesh = id_cast<Mesh *>(object->data);
+  Object &object = *gesture_data.vc.obact;
+  Mesh &mesh = *id_cast<Mesh *>(object.data);
 
   /* Assign a new face set ID to the new faces created by the trim operation. */
-  const int next_face_set_id = face_set::find_next_available_id(*object);
+  const int next_face_set_id = face_set::find_next_available_id(object);
   face_set::initialize_none_to_id(mesh, next_face_set_id);
 
   free_geometry(gesture_data);
 
-  undo::geometry_end(*object);
-  BKE_sculptsession_free_pbvh(*object);
+  undo::geometry_end(object);
+  BKE_sculptsession_free_pbvh(object);
   BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
   DEG_id_tag_update(&gesture_data.vc.obact->id, ID_RECALC_GEOMETRY);
 }
 
 static void init_operation(gesture::GestureData &gesture_data, wmOperator &op)
 {
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  trim_operation->reports = op.reports;
-  trim_operation->op.begin = gesture_begin;
-  trim_operation->op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
-  trim_operation->op.end = gesture_end;
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  trim_operation.reports = op.reports;
+  trim_operation.op.begin = gesture_begin;
+  trim_operation.op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
+  trim_operation.op.end = gesture_end;
 
-  trim_operation->mode = RNA_enum_get<OperationType>(op.ptr, "trim_mode");
-  trim_operation->use_cursor_depth = RNA_boolean_get(op.ptr, "use_cursor_depth");
-  trim_operation->orientation = RNA_enum_get<OrientationType>(op.ptr, "trim_orientation");
-  trim_operation->extrude_mode = RNA_enum_get<ExtrudeMode>(op.ptr, "trim_extrude_mode");
-  trim_operation->solver_mode = RNA_enum_get<blender::geometry::boolean::Solver>(op.ptr,
-                                                                                 "trim_solver");
+  trim_operation.mode = RNA_enum_get<OperationType>(op.ptr, "trim_mode");
+  trim_operation.use_cursor_depth = RNA_boolean_get(op.ptr, "use_cursor_depth");
+  trim_operation.orientation = RNA_enum_get<OrientationType>(op.ptr, "trim_orientation");
+  trim_operation.extrude_mode = RNA_enum_get<ExtrudeMode>(op.ptr, "trim_extrude_mode");
+  trim_operation.solver_mode = RNA_enum_get<blender::geometry::boolean::Solver>(op.ptr,
+                                                                                "trim_solver");
 
   /* If the cursor was not over the mesh, force the orientation to view. */
-  if (!trim_operation->initial_hit) {
-    trim_operation->orientation = OrientationType::View;
+  if (!trim_operation.initial_hit) {
+    trim_operation.orientation = OrientationType::View;
   }
 
   if (gesture_data.shape_type == gesture::ShapeType::Line) {
     /* Line gestures only support Difference, no extrusion. */
-    trim_operation->mode = OperationType::Difference;
+    trim_operation.mode = OperationType::Difference;
   }
 }
 
-static void operator_properties(wmOperatorType *ot)
+static void operator_properties(wmOperatorType &ot)
 {
   PropertyRNA *prop;
 
-  prop = RNA_def_int_vector(ot->srna,
+  prop = RNA_def_int_vector(ot.srna,
                             "location",
                             2,
                             nullptr,
@@ -718,32 +718,28 @@ static void operator_properties(wmOperatorType *ot)
                             INT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
-  RNA_def_enum(ot->srna,
-               "trim_mode",
-               operation_types,
-               int(OperationType::Difference),
-               "Trim Mode",
-               nullptr);
+  RNA_def_enum(
+      ot.srna, "trim_mode", operation_types, int(OperationType::Difference), "Trim Mode", nullptr);
   RNA_def_boolean(
-      ot->srna,
+      ot.srna,
       "use_cursor_depth",
       false,
       "Use Cursor for Depth",
       "Use cursor location and radius for the dimensions and position of the trimming shape");
-  RNA_def_enum(ot->srna,
+  RNA_def_enum(ot.srna,
                "trim_orientation",
                orientation_types,
                int(OrientationType::View),
                "Shape Orientation",
                nullptr);
-  RNA_def_enum(ot->srna,
+  RNA_def_enum(ot.srna,
                "trim_extrude_mode",
                extrude_modes,
                int(ExtrudeMode::Fixed),
                "Extrude Mode",
                nullptr);
 
-  RNA_def_enum(ot->srna,
+  RNA_def_enum(ot.srna,
                "trim_solver",
                solver_items,
                int(blender::geometry::boolean::Solver::Manifold),
@@ -753,7 +749,7 @@ static void operator_properties(wmOperatorType *ot)
 
 static bool can_invoke(const bContext &C)
 {
-  const View3D &v3d = *CTX_wm_view3d(&C);
+  const View3D &v3d = *CTX_wm_view3d(C);
   const Base &base = *CTX_data_active_base(&C);
   if (!BKE_base_is_visible(&v3d, &base)) {
     return false;
@@ -793,7 +789,7 @@ static bool can_exec(const bContext &C, ReportList &reports)
   return true;
 }
 
-static void initialize_cursor_info(bContext &C,
+static void initialize_cursor_info(const bContext &C,
                                    const wmOperator &op,
                                    gesture::GestureData &gesture_data)
 {
@@ -806,13 +802,13 @@ static void initialize_cursor_info(bContext &C,
 
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
 
-  TrimOperation *trim_operation = reinterpret_cast<TrimOperation *>(gesture_data.operation);
-  const std::optional<CursorGeometryInfo> cgi = cursor_geometry_info_update(&C, mval_fl, false);
+  TrimOperation &trim_operation = *reinterpret_cast<TrimOperation *>(gesture_data.operation);
+  const std::optional<CursorGeometryInfo> cgi = cursor_geometry_info_update(C, mval_fl, false);
 
-  trim_operation->initial_hit = cgi.has_value();
-  if (trim_operation->initial_hit) {
-    copy_v3_v3(trim_operation->initial_location, cgi->location);
-    copy_v3_v3(trim_operation->initial_normal, cgi->normal);
+  trim_operation.initial_hit = cgi.has_value();
+  if (trim_operation.initial_hit) {
+    copy_v3_v3(trim_operation.initial_location, cgi->location);
+    copy_v3_v3(trim_operation.initial_normal, cgi->normal);
   }
 }
 
@@ -822,7 +818,7 @@ static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -853,7 +849,7 @@ static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -884,7 +880,7 @@ static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -915,7 +911,7 @@ static wmOperatorStatus gesture_polyline_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -955,10 +951,10 @@ void SCULPT_OT_trim_lasso_gesture(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* Properties. */
-  WM_operator_properties_gesture_lasso(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_lasso(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 
-  operator_properties(ot);
+  operator_properties(*ot);
 }
 
 void SCULPT_OT_trim_box_gesture(wmOperatorType *ot)
@@ -977,10 +973,10 @@ void SCULPT_OT_trim_box_gesture(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* Properties. */
-  WM_operator_properties_border(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Box);
+  WM_operator_properties_border(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Box);
 
-  operator_properties(ot);
+  operator_properties(*ot);
 }
 
 void SCULPT_OT_trim_line_gesture(wmOperatorType *ot)
@@ -998,10 +994,10 @@ void SCULPT_OT_trim_line_gesture(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* Properties. */
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
-  gesture::operator_properties(ot, gesture::ShapeType::Line);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
+  gesture::operator_properties(*ot, gesture::ShapeType::Line);
 
-  operator_properties(ot);
+  operator_properties(*ot);
 }
 
 void SCULPT_OT_trim_polyline_gesture(wmOperatorType *ot)
@@ -1020,9 +1016,9 @@ void SCULPT_OT_trim_polyline_gesture(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* Properties. */
-  WM_operator_properties_gesture_polyline(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_polyline(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 
-  operator_properties(ot);
+  operator_properties(*ot);
 }
 }  // namespace blender::ed::sculpt_paint::trim

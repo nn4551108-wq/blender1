@@ -18,14 +18,14 @@ void TimeSourceNode::tag_update(Depsgraph * /*graph*/, eUpdateSource /*source*/)
   tagged_for_update = true;
 }
 
-void TimeSourceNode::flush_update_tag(Depsgraph *graph)
+void TimeSourceNode::flush_update_tag(Depsgraph *graph) const
 {
   if (!tagged_for_update) {
     return;
   }
   for (Relation *rel : outlinks) {
-    Node *node = rel->to;
-    node->tag_update(graph, DEG_UPDATE_SOURCE_TIME);
+    Node &node = *rel->to;
+    node.tag_update(graph, DEG_UPDATE_SOURCE_TIME);
   }
 }
 

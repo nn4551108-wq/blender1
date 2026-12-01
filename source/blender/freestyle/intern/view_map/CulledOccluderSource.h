@@ -32,8 +32,8 @@ class CulledOccluderSource : public OccluderSource {
   void getOccluderProscenium(real proscenium[4]);
 
  private:
-  bool testCurrent();
-  void expandGridSpaceOccluderProscenium(FEdge *fe);
+  bool testCurrent() const;
+  void expandGridSpaceOccluderProscenium(const FEdge &fe);
 
   real occluderProscenium[4];
   real gridSpaceOccluderProscenium[4];

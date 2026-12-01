@@ -249,7 +249,7 @@ void blo_split_main(Main *bmain, bool do_split_packed_ids = true);
  */
 void blo_join_main(Main *bmain);
 
-BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath) ATTR_NONNULL(1, 2);
+BlendFileData &blo_read_file_internal(FileData *fd, const char *filepath) ATTR_NONNULL(1, 2);
 
 /**
  * On each new library added, it now checks for the current #FileData and expands relativeness
@@ -259,8 +259,8 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath) ATTR_N
 FileData *blo_filedata_from_file(const char *filepath, BlendFileReadReport *reports);
 FileData *blo_filedata_from_memory(const void *mem, int memsize, BlendFileReadReport *reports);
 FileData *blo_filedata_from_memfile(MemFile *memfile,
-                                    const BlendFileReadParams *params,
-                                    BlendFileReadReport *reports);
+                                    const BlendFileReadParams &params,
+                                    BlendFileReadReport &reports);
 
 /**
  * Build a #IDNameLib_Map of old main (we only care about local data here,
@@ -268,7 +268,7 @@ FileData *blo_filedata_from_memfile(MemFile *memfile,
  */
 void blo_make_old_idmap_from_main(FileData *fd, Main *bmain) ATTR_NONNULL(1, 2);
 
-BHead *blo_read_asset_data_block(FileData *fd, BHead *bhead, AssetMetaData **r_asset_data)
+BHead &blo_read_asset_data_block(FileData *fd, BHead *bhead, AssetMetaData **r_asset_data)
     ATTR_NONNULL(1, 2);
 
 void blo_cache_storage_init(FileData *fd, Main *bmain) ATTR_NONNULL(1, 2);
@@ -279,7 +279,7 @@ void blo_filedata_free(FileData *fd) ATTR_NONNULL(1);
 
 BHead *blo_bhead_first(FileData *fd) ATTR_NONNULL(1);
 BHead *blo_bhead_next(FileData *fd, BHead *thisblock) ATTR_NONNULL(1);
-BHead *blo_bhead_prev(FileData *fd, BHead *thisblock) ATTR_NONNULL(1, 2);
+BHead *blo_bhead_prev(const FileData *fd, BHead *thisblock) ATTR_NONNULL(1, 2);
 
 /**
  * Warning! Caller's responsibility to ensure given bhead **is** an ID one!
@@ -288,18 +288,18 @@ BHead *blo_bhead_prev(FileData *fd, BHead *thisblock) ATTR_NONNULL(1, 2);
  * it was saved in a version of Blender with higher MAX_ID_NAME value, or if the data block is too
  * small to contain it).
  */
-const char *blo_bhead_id_name(FileData *fd, const BHead *bhead);
+const char *blo_bhead_id_name(FileData &fd, const BHead &bhead);
 /**
  * Warning! It's the caller's responsibility to ensure that the given bhead **is** an ID one!
  *
  * Returns the ID flag value (or `0` if the blendfile is too old and the offset of the ID::flag
  * member could not be computed).
  */
-short blo_bhead_id_flag(const FileData *fd, const BHead *bhead);
+short blo_bhead_id_flag(const FileData &fd, const BHead &bhead);
 /**
  * Warning! Caller's responsibility to ensure given bhead **is** an ID one!
  */
-AssetMetaData *blo_bhead_id_asset_data_address(const FileData *fd, const BHead *bhead);
+AssetMetaData *blo_bhead_id_asset_data_address(const FileData &fd, const BHead &bhead);
 
 /**
  * Return the stored filepath (may be relative) of a library ID, or `nullptr` if the data block
@@ -307,13 +307,13 @@ AssetMetaData *blo_bhead_id_asset_data_address(const FileData *fd, const BHead *
  *
  * Warning! Caller's responsibility to ensure that the given bhead **is** a Library ID one!
  */
-const char *blo_bhead_library_filepath(const FileData *fd, const BHead *bhead);
+const char *blo_bhead_library_filepath(const FileData &fd, const BHead &bhead);
 /**
  * Return the stored flags of a library ID.
  *
  * Warning! Caller's responsibility to ensure that the given bhead **is** a Library ID one!
  */
-LibraryFlag blo_bhead_library_flag(const FileData *fd, const BHead *bhead);
+LibraryFlag blo_bhead_library_flag(const FileData &fd, const BHead &bhead);
 
 /* do versions stuff */
 
@@ -332,8 +332,8 @@ void blo_do_versions_oldnewmap_insert(OldNewMap *onm, const void *oldaddr, void 
 /**
  * Only library data.
  */
-void *blo_do_versions_newlibadr(FileData *fd,
-                                ID *self_id,
+void *blo_do_versions_newlibadr(FileData &fd,
+                                const ID *self_id,
                                 const bool is_linked_only,
                                 const void *adr);
 
@@ -341,54 +341,54 @@ void *blo_do_versions_newlibadr(FileData *fd,
  * \note this version patch is intended for versions < 2.52.2,
  * but was initially introduced in 2.27 already.
  */
-void blo_do_version_old_trackto_to_constraints(Object *ob);
-void blo_do_versions_key_uidgen(Key *key);
+void blo_do_version_old_trackto_to_constraints(Object &ob);
+void blo_do_versions_key_uidgen(Key &key);
 
 /**
  * Patching #UserDef struct and Themes.
  */
 void blo_do_versions_userdef(UserDef *userdef);
 
-void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_250(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_260(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_270(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_280(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_290(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_300(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_400(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_401(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_402(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_403(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_404(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_405(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_500(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_501(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_502(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_503(FileData *fd, Library *lib, Main *bmain);
-void blo_do_versions_504(FileData *fd, Library *lib, Main *bmain);
+void blo_do_versions_pre250(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_250(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_260(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_270(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_280(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_290(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_300(const FileData &fd, const Library *lib, Main *bmain);
+void blo_do_versions_400(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_401(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_402(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_403(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_404(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_405(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_500(FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_501(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_502(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_503(const FileData *fd, const Library *lib, Main *bmain);
+void blo_do_versions_504(const FileData *fd, const Library *lib, Main *bmain);
 
 void do_versions_after_linking_250(Main *bmain);
-void do_versions_after_linking_260(Main *bmain);
+void do_versions_after_linking_260(const Main &bmain);
 void do_versions_after_linking_270(Main *bmain);
 void do_versions_after_linking_280(FileData *fd, Main *bmain);
-void do_versions_after_linking_290(FileData *fd, Main *bmain);
-void do_versions_after_linking_300(FileData *fd, Main *bmain);
+void do_versions_after_linking_290(const FileData *fd, Main *bmain);
+void do_versions_after_linking_300(const FileData *fd, Main *bmain);
 void do_versions_after_linking_400(FileData *fd, Main *bmain);
-void do_versions_after_linking_401(FileData *fd, Main *bmain);
+void do_versions_after_linking_401(const FileData *fd, Main *bmain);
 void do_versions_after_linking_402(FileData *fd, Main *bmain);
-void do_versions_after_linking_403(FileData *fd, Main *bmain);
+void do_versions_after_linking_403(const FileData *fd, Main *bmain);
 void do_versions_after_linking_404(FileData *fd, Main *bmain);
-void do_versions_after_linking_405(FileData *fd, Main *bmain);
+void do_versions_after_linking_405(const FileData *fd, Main *bmain);
 void do_versions_after_linking_500(FileData *fd, Main *bmain);
 void do_versions_after_linking_501(FileData *fd, Main *bmain);
 void do_versions_after_linking_502(FileData *fd, Main *bmain);
-void do_versions_after_linking_503(FileData *fd, Main *bmain);
-void do_versions_after_linking_504(FileData *fd, Main *bmain);
+void do_versions_after_linking_503(const FileData *fd, Main *bmain);
+void do_versions_after_linking_504(const FileData *fd, const Main &bmain);
 
-void do_versions_after_setup(Main *new_bmain,
+void do_versions_after_setup(Main &new_bmain,
                              BlendfileLinkAppendContext *lapp_context,
-                             BlendFileReadReport *reports);
+                             BlendFileReadReport &reports);
 
 /**
  * Direct data-blocks with global linking.

@@ -19,13 +19,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("Shader"_ustr);
 }
 
-static int node_shader_gpu_add_shader(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_add_shader(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_add_shader", in, out);
+  return GPU_stack_link(mat, &node, "node_add_shader", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -64,7 +64,7 @@ void register_node_type_sh_add_shader()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeAddShader"_ustr, SH_NODE_ADD_SHADER);
+  sh_node_type_base(ntype, "ShaderNodeAddShader"_ustr, SH_NODE_ADD_SHADER);
   ntype.ui_name = "Add Shader";
   ntype.ui_description = "Add two Shaders together";
   ntype.enum_name_legacy = "ADD_SHADER";

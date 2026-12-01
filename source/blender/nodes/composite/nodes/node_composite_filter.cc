@@ -64,7 +64,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 class SocketSearchOp {
  public:
   CMPNodeFilterMethod filter_type = CMP_NODE_FILTER_SOFT;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("CompositorNodeFilter"_ustr);
     bNodeSocket &type_socket = *bke::node_find_socket(node, SOCK_IN, "Type"_ustr);
@@ -115,24 +115,24 @@ class FilterOperation : public NodeOperation {
 
   void execute_gpu()
   {
-    gpu::Shader *shader = context().get_shader(get_shader_name());
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *context().get_shader(get_shader_name());
+    GPU_shader_bind(&shader);
 
     GPU_shader_uniform_mat3_as_mat4(shader, "ukernel", get_filter_kernel().ptr());
 
     const Result &input_image = get_input("Image");
-    input_image.bind_as_texture(shader, "input_tx");
+    input_image.bind_as_texture(&shader, "input_tx");
 
     const Result &factor = get_input("Fac");
-    gpu::Texture *factor_texture = factor.bind_as_texture_or_single_value(shader, "factor_tx");
+    gpu::Texture *factor_texture = factor.bind_as_texture_or_single_value(&shader, "factor_tx");
 
     const Domain domain = compute_domain();
 
     Result &output_image = get_result("Image");
     output_image.allocate_texture(domain);
-    output_image.bind_as_image(shader, "output_img");
+    output_image.bind_as_image(&shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, domain.data_size);
+    compute_dispatch_threads_at_least(&shader, domain.data_size);
 
     input_image.unbind_as_texture();
     factor.unbind_as_texture_or_single_value(factor_texture);
@@ -140,7 +140,7 @@ class FilterOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  const char *get_shader_name()
+  const char *get_shader_name() const
   {
     if (this->is_edge_filter()) {
       return "compositor_edge_filter";
@@ -210,7 +210,7 @@ class FilterOperation : public NodeOperation {
     }
   }
 
-  bool is_edge_filter()
+  bool is_edge_filter() const
   {
     switch (this->get_type()) {
       case CMP_NODE_FILTER_LAPLACE:
@@ -227,7 +227,7 @@ class FilterOperation : public NodeOperation {
     return false;
   }
 
-  float3x3 get_filter_kernel()
+  float3x3 get_filter_kernel() const
   {
     /* Initialize the kernels as arrays of rows with the top row first. Edge detection kernels
      * return the kernel in the X direction, while the kernel in the Y direction will be computed
@@ -278,7 +278,7 @@ class FilterOperation : public NodeOperation {
     return float3x3(kernel);
   }
 
-  CMPNodeFilterMethod get_type()
+  CMPNodeFilterMethod get_type() const
   {
     return CMPNodeFilterMethod(
         this->get_input("Type").get_single_value_default<MenuValue>().value);
@@ -294,7 +294,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeFilter"_ustr, CMP_NODE_FILTER);
+  cmp_node_type_base(ntype, "CompositorNodeFilter"_ustr, CMP_NODE_FILTER);
   ntype.ui_name = "Filter";
   ntype.ui_description = "Apply common image enhancement filters";
   ntype.enum_name_legacy = "FILTER";

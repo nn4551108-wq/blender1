@@ -63,9 +63,9 @@ template<CoordSpace Space> struct Edge {
 static rcti get_bounds(const Edge<CoordSpace::Tile> &tile_edge)
 {
   rcti bounds;
-  BLI_rcti_init_minmax(&bounds);
-  BLI_rcti_do_minmax_v(&bounds, int2(tile_edge.vertex_1.coordinate));
-  BLI_rcti_do_minmax_v(&bounds, int2(tile_edge.vertex_2.coordinate));
+  BLI_rcti_init_minmax(bounds);
+  BLI_rcti_do_minmax_v(bounds, int2(tile_edge.vertex_1.coordinate));
+  BLI_rcti_do_minmax_v(bounds, int2(tile_edge.vertex_2.coordinate));
   return bounds;
 }
 
@@ -82,8 +82,8 @@ static void add_margin(rcti &bounds, int margin)
 static void clamp(rcti &bounds, int2 resolution)
 {
   rcti clamping_bounds;
-  BLI_rcti_init(&clamping_bounds, 0, resolution.x - 1, 0, resolution.y - 1);
-  BLI_rcti_isect(&bounds, &clamping_bounds, &bounds);
+  BLI_rcti_init(clamping_bounds, 0, resolution.x - 1, 0, resolution.y - 1);
+  BLI_rcti_isect(&bounds, clamping_bounds, &bounds);
 }
 
 static Vertex<CoordSpace::Tile> convert_coord_space(const Vertex<CoordSpace::UV> &uv_vertex,
@@ -315,10 +315,10 @@ struct Rows {
    * - The second source pixel must be the second closest pixel, or the first source
    *   when no second pixel could be found.
    */
-  int2 find_second_source(int2 destination, int2 first_source)
+  int2 find_second_source(int2 destination, int2 first_source) const
   {
     rcti search_bounds;
-    BLI_rcti_init(&search_bounds,
+    BLI_rcti_init(search_bounds,
                   max_ii(first_source.x - 1, 0),
                   min_ii(first_source.x + 1, resolution.x - 1),
                   max_ii(first_source.y - 1, 0),
@@ -327,7 +327,7 @@ struct Rows {
      * first_source. */
     int2 found_source = first_source;
     float found_distance = std::numeric_limits<float>::max();
-    for (int sy : IndexRange(search_bounds.ymin, BLI_rcti_size_y(&search_bounds) + 1)) {
+    for (int sy : IndexRange(search_bounds.ymin, BLI_rcti_size_y(search_bounds) + 1)) {
       for (int sx : IndexRange(search_bounds.xmin, BLI_rcti_size_x(&search_bounds) + 1)) {
         int2 source(sx, sy);
         /* Skip first source as it should be the closest and already selected. */
@@ -352,7 +352,7 @@ struct Rows {
   float determine_mix_factor(const int2 destination,
                              const int2 source_1,
                              const int2 source_2,
-                             const Edge<CoordSpace::Tile> &edge)
+                             const Edge<CoordSpace::Tile> &edge) const
   {
     /* Use stable result when both sources are the same. */
     if (source_1 == source_2) {
@@ -380,17 +380,17 @@ struct Rows {
     const int2 destination = coordinate_of(index);
 
     rcti bounds;
-    BLI_rcti_init(&bounds, destination.x, destination.x, destination.y, destination.y);
+    BLI_rcti_init(bounds, destination.x, destination.x, destination.y, destination.y);
     add_margin(bounds, margin);
     clamp(bounds, resolution);
 
     float found_distance = std::numeric_limits<float>::max();
     int2 found_source(0);
 
-    for (int sy : IndexRange(bounds.ymin, BLI_rcti_size_y(&bounds))) {
+    for (int sy : IndexRange(bounds.ymin, BLI_rcti_size_y(bounds))) {
       int pixel_index = sy * resolution.x;
       for (int sx : IndexRange(bounds.xmin, BLI_rcti_size_x(&bounds))) {
-        Pixel &source = pixels[pixel_index + sx];
+        const Pixel &source = pixels[pixel_index + sx];
         if (source.type != PixelType::Brush) {
           continue;
         }
@@ -437,7 +437,7 @@ struct Rows {
       add_margin(edge_bounds, margin);
       clamp(edge_bounds, resolution);
 
-      for (const int64_t sy : IndexRange(edge_bounds.ymin, BLI_rcti_size_y(&edge_bounds))) {
+      for (const int64_t sy : IndexRange(edge_bounds.ymin, BLI_rcti_size_y(edge_bounds))) {
         for (const int64_t sx : IndexRange(edge_bounds.xmin, BLI_rcti_size_x(&edge_bounds))) {
           const int64_t index = sy * resolution.x + sx;
           Pixel &pixel = pixels[index];
@@ -635,7 +635,7 @@ void copy_update(bke::pbvh::Tree &pbvh,
 
   ImageUser tile_user = image_user;
   for (ImageTile &tile : image.tiles) {
-    const image::ImageTileWrapper image_tile = image::ImageTileWrapper(&tile);
+    const image::ImageTileWrapper image_tile = image::ImageTileWrapper(tile);
     tile_user.tile = image_tile.get_tile_number();
 
     ImBuf *tile_buffer = BKE_image_acquire_ibuf(&image, &tile_user, nullptr);

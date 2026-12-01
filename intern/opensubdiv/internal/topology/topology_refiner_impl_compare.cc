@@ -16,13 +16,13 @@
 namespace blender::opensubdiv {
 
 static const OpenSubdiv::Far::TopologyRefiner *getOSDTopologyRefiner(
-    const TopologyRefinerImpl *topology_refiner_impl)
+    const TopologyRefinerImpl &topology_refiner_impl)
 {
-  return topology_refiner_impl->topology_refiner;
+  return topology_refiner_impl.topology_refiner;
 }
 
 static const OpenSubdiv::Far::TopologyLevel &getOSDTopologyBaseLevel(
-    const TopologyRefinerImpl *topology_refiner_impl)
+    const TopologyRefinerImpl &topology_refiner_impl)
 {
   return getOSDTopologyRefiner(topology_refiner_impl)->GetLevel(0);
 }
@@ -30,31 +30,30 @@ static const OpenSubdiv::Far::TopologyLevel &getOSDTopologyBaseLevel(
 ////////////////////////////////////////////////////////////////////////////////
 // Quick preliminary checks.
 
-static bool checkSchemeTypeMatches(const TopologyRefinerImpl *topology_refiner_impl,
-                                   const OpenSubdiv_Converter *converter)
+static bool checkSchemeTypeMatches(const TopologyRefinerImpl &topology_refiner_impl,
+                                   const OpenSubdiv_Converter &converter)
 {
   const OpenSubdiv::Sdc::SchemeType converter_scheme_type =
-      blender::opensubdiv::getSchemeTypeFromCAPI(converter->scheme_type);
+      blender::opensubdiv::getSchemeTypeFromCAPI(converter.scheme_type);
   return (converter_scheme_type == getOSDTopologyRefiner(topology_refiner_impl)->GetSchemeType());
 }
 
-static bool checkOptionsMatches(const TopologyRefinerImpl *topology_refiner_impl,
-                                const OpenSubdiv_Converter *converter)
+static bool checkOptionsMatches(const TopologyRefinerImpl &topology_refiner_impl,
+                                const OpenSubdiv_Converter &converter)
 {
   using Options = OpenSubdiv::Sdc::Options;
   const Options options = getOSDTopologyRefiner(topology_refiner_impl)->GetSchemeOptions();
   const Options::FVarLinearInterpolation fvar_interpolation = options.GetFVarLinearInterpolation();
   const Options::FVarLinearInterpolation converter_fvar_interpolation =
-      blender::opensubdiv::getFVarLinearInterpolationFromCAPI(
-          converter->fvar_linear_interpolation);
+      blender::opensubdiv::getFVarLinearInterpolationFromCAPI(converter.fvar_linear_interpolation);
   if (fvar_interpolation != converter_fvar_interpolation) {
     return false;
   }
   return true;
 }
 
-static bool checkPreliminaryMatches(const TopologyRefinerImpl *topology_refiner_impl,
-                                    const OpenSubdiv_Converter *converter)
+static bool checkPreliminaryMatches(const TopologyRefinerImpl &topology_refiner_impl,
+                                    const OpenSubdiv_Converter &converter)
 {
   return checkSchemeTypeMatches(topology_refiner_impl, converter) &&
          checkOptionsMatches(topology_refiner_impl, converter);
@@ -63,22 +62,22 @@ static bool checkPreliminaryMatches(const TopologyRefinerImpl *topology_refiner_
 ////////////////////////////////////////////////////////////////////////////////
 // Base mesh topology.
 
-static bool checkBaseMeshTopologyMatches(const TopologyRefinerImpl *topology_refiner_impl,
-                                         const OpenSubdiv_Converter *converter)
+static bool checkBaseMeshTopologyMatches(const TopologyRefinerImpl &topology_refiner_impl,
+                                         const OpenSubdiv_Converter &converter)
 {
-  if (topology_refiner_impl->base_verts_num != converter->verts_num) {
+  if (topology_refiner_impl.base_verts_num != converter.verts_num) {
     return false;
   }
-  if (!std::ranges::equal(converter->face_offsets, topology_refiner_impl->base_face_offsets)) {
+  if (!std::ranges::equal(converter.face_offsets, topology_refiner_impl.base_face_offsets)) {
     return false;
   }
-  if (!std::ranges::equal(converter->corner_verts, topology_refiner_impl->base_corner_verts)) {
+  if (!std::ranges::equal(converter.corner_verts, topology_refiner_impl.base_corner_verts)) {
     return false;
   }
-  if (!std::ranges::equal(converter->edge_sharpness, topology_refiner_impl->base_edge_sharpness)) {
+  if (!std::ranges::equal(converter.edge_sharpness, topology_refiner_impl.base_edge_sharpness)) {
     return false;
   }
-  if (!std::ranges::equal(converter->vert_sharpness, topology_refiner_impl->base_vert_sharpness)) {
+  if (!std::ranges::equal(converter.vert_sharpness, topology_refiner_impl.base_vert_sharpness)) {
     return false;
   }
 
@@ -86,12 +85,12 @@ static bool checkBaseMeshTopologyMatches(const TopologyRefinerImpl *topology_ref
   // be in the consistent state with the faces and face-vertices compared above. If that's not the
   // case the mesh is invalid and comparison can not happen reliably. For sharpness it is
   // important to know that the edges still connect the same pair of vertices though.
-  const std::vector<std::pair<int, int>> &base_edges = topology_refiner_impl->base_edges_sparse;
+  const std::vector<std::pair<int, int>> &base_edges = topology_refiner_impl.base_edges_sparse;
   for (size_t edge_index = 0; edge_index < base_edges.size(); edge_index++) {
-    if (topology_refiner_impl->base_edge_sharpness[edge_index] < 1e-6f) {
+    if (topology_refiner_impl.base_edge_sharpness[edge_index] < 1e-6f) {
       continue;
     }
-    if (base_edges[edge_index] != converter->edges[edge_index]) {
+    if (base_edges[edge_index] != converter.edges[edge_index]) {
       return false;
     }
   }
@@ -106,18 +105,18 @@ static bool checkBaseMeshTopologyMatches(const TopologyRefinerImpl *topology_ref
 // indexing and, possibly, move to mesh topology as well if winding affects
 // face-varyign as well.
 
-static bool checkUVLayersMatch(const TopologyRefinerImpl *topology_refiner_impl,
-                               const OpenSubdiv_Converter *converter)
+static bool checkUVLayersMatch(const TopologyRefinerImpl &topology_refiner_impl,
+                               const OpenSubdiv_Converter &converter)
 {
   using OpenSubdiv::Far::ConstIndexArray;
   using OpenSubdiv::Far::TopologyLevel;
-  const std::span<const OpenSubdiv_Converter::UVLayer> uv_layers = converter->uv_layers;
+  const std::span<const OpenSubdiv_Converter::UVLayer> uv_layers = converter.uv_layers;
   const TopologyLevel &base_level = getOSDTopologyBaseLevel(topology_refiner_impl);
   // Number of UV layers should match.
   if (base_level.GetNumFVarChannels() != int(uv_layers.size())) {
     return false;
   }
-  const std::span<const int> face_offsets = converter->face_offsets;
+  const std::span<const int> face_offsets = converter.face_offsets;
   const int num_faces = base_level.GetNumFaces();
   for (int channel = 0; channel < int(uv_layers.size()); ++channel) {
     const OpenSubdiv_Converter::UVLayer &uv_layer = uv_layers[channel];
@@ -139,25 +138,25 @@ static bool checkUVLayersMatch(const TopologyRefinerImpl *topology_refiner_impl,
   return true;
 }
 
-static bool checkTopologyAttributesMatch(const TopologyRefinerImpl *topology_refiner_impl,
-                                         const OpenSubdiv_Converter *converter)
+static bool checkTopologyAttributesMatch(const TopologyRefinerImpl &topology_refiner_impl,
+                                         const OpenSubdiv_Converter &converter)
 {
   return checkUVLayersMatch(topology_refiner_impl, converter);
 }
 
-bool TopologyRefinerImpl::isEqualToConverter(const OpenSubdiv_Converter *converter) const
+bool TopologyRefinerImpl::isEqualToConverter(const OpenSubdiv_Converter &converter) const
 {
-  if (!blender::opensubdiv::checkPreliminaryMatches(this, converter)) {
+  if (!blender::opensubdiv::checkPreliminaryMatches(*this, converter)) {
     return false;
   }
 
-  if (!checkBaseMeshTopologyMatches(this, converter)) {
+  if (!checkBaseMeshTopologyMatches(*this, converter)) {
     return false;
   }
 
   // NOTE: Do after geometry check, to be sure topology does match and all
   // indexing will go fine.
-  if (!blender::opensubdiv::checkTopologyAttributesMatch(this, converter)) {
+  if (!blender::opensubdiv::checkTopologyAttributesMatch(*this, converter)) {
     return false;
   }
 

@@ -45,20 +45,20 @@ void LoadMapCF(const char *iFileName, const char *iMapName, uint iNbLevels, floa
 
 float ReadMapPixelCF(const char *iMapName, int level, uint x, uint y)
 {
-  Canvas *canvas = Canvas::getInstance();
-  return canvas->readMapPixel(iMapName, level, x, y);
+  Canvas &canvas = *Canvas::getInstance();
+  return canvas.readMapPixel(iMapName, level, x, y);
 }
 
 float ReadCompleteViewMapPixelCF(int level, uint x, uint y)
 {
-  SteerableViewMap *svm = Canvas::getInstance()->getSteerableViewMap();
-  return svm->readCompleteViewMapPixel(level, x, y);
+  const SteerableViewMap &svm = *Canvas::getInstance()->getSteerableViewMap();
+  return svm.readCompleteViewMapPixel(level, x, y);
 }
 
 float ReadDirectionalViewMapPixelCF(int iOrientation, int level, uint x, uint y)
 {
-  SteerableViewMap *svm = Canvas::getInstance()->getSteerableViewMap();
-  return svm->readSteerableViewMapPixel(iOrientation, level, x, y);
+  const SteerableViewMap &svm = *Canvas::getInstance()->getSteerableViewMap();
+  return svm.readSteerableViewMapPixel(iOrientation, level, x, y);
 }
 
 FEdge *GetSelectedFEdgeCF()

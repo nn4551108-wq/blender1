@@ -1556,7 +1556,7 @@ void patch_create_info_atomic_workaround(std::unique_ptr<PatchedShaderCreateInfo
       patched_info = std::make_unique<PatchedShaderCreateInfo>(original_info);
       free_slots = available_buffer_slots(original_info);
     }
-    int slot = bitscan_forward_clear_uint(&free_slots);
+    int slot = bitscan_forward_clear_uint(free_slots);
     patched_info->names.append(std::make_unique<std::string>(name + "_buf_[]"));
     patched_info->info.storage_buf(
         slot, Qualifier::read_write, to_component_type(type), *patched_info->names.last());

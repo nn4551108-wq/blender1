@@ -109,9 +109,9 @@ namespace blender {
 
 static CLG_LogRef LOG = {"blend.doversion"};
 
-static IDProperty *idproperty_find_ui_container(IDProperty *idprop_group)
+static IDProperty *idproperty_find_ui_container(IDProperty &idprop_group)
 {
-  for (IDProperty &prop : idprop_group->data.group) {
+  for (IDProperty &prop : idprop_group.data.group) {
     if (prop.type == IDP_GROUP && STREQ(prop.name, "_RNA_UI")) {
       return &prop;
     }
@@ -122,29 +122,29 @@ static IDProperty *idproperty_find_ui_container(IDProperty *idprop_group)
 static void version_idproperty_move_data_int(IDPropertyUIDataInt *ui_data,
                                              const IDProperty *prop_ui_data)
 {
-  IDProperty *min = IDP_GetPropertyFromGroup(prop_ui_data, "min");
+  const IDProperty *min = IDP_GetPropertyFromGroup(prop_ui_data, "min");
   if (min != nullptr) {
-    ui_data->min = ui_data->soft_min = IDP_coerce_to_int_or_zero(min);
+    ui_data->min = ui_data->soft_min = IDP_coerce_to_int_or_zero(*min);
   }
-  IDProperty *max = IDP_GetPropertyFromGroup(prop_ui_data, "max");
+  const IDProperty *max = IDP_GetPropertyFromGroup(prop_ui_data, "max");
   if (max != nullptr) {
-    ui_data->max = ui_data->soft_max = IDP_coerce_to_int_or_zero(max);
+    ui_data->max = ui_data->soft_max = IDP_coerce_to_int_or_zero(*max);
   }
-  IDProperty *soft_min = IDP_GetPropertyFromGroup(prop_ui_data, "soft_min");
+  const IDProperty *soft_min = IDP_GetPropertyFromGroup(prop_ui_data, "soft_min");
   if (soft_min != nullptr) {
-    ui_data->soft_min = IDP_coerce_to_int_or_zero(soft_min);
+    ui_data->soft_min = IDP_coerce_to_int_or_zero(*soft_min);
     ui_data->soft_min = std::min(ui_data->soft_min, ui_data->min);
   }
-  IDProperty *soft_max = IDP_GetPropertyFromGroup(prop_ui_data, "soft_max");
+  const IDProperty *soft_max = IDP_GetPropertyFromGroup(prop_ui_data, "soft_max");
   if (soft_max != nullptr) {
-    ui_data->soft_max = IDP_coerce_to_int_or_zero(soft_max);
+    ui_data->soft_max = IDP_coerce_to_int_or_zero(*soft_max);
     ui_data->soft_max = std::max(ui_data->soft_max, ui_data->max);
   }
-  IDProperty *step = IDP_GetPropertyFromGroup(prop_ui_data, "step");
+  const IDProperty *step = IDP_GetPropertyFromGroup(prop_ui_data, "step");
   if (step != nullptr) {
-    ui_data->step = IDP_coerce_to_int_or_zero(soft_max);
+    ui_data->step = IDP_coerce_to_int_or_zero(*soft_max);
   }
-  IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
+  const IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
   if (default_value != nullptr) {
     if (default_value->type == IDP_ARRAY) {
       if (default_value->subtype == IDP_INT) {
@@ -157,7 +157,7 @@ static void version_idproperty_move_data_int(IDPropertyUIDataInt *ui_data,
       }
     }
     else if (default_value->type == IDP_INT) {
-      ui_data->default_value = IDP_coerce_to_int_or_zero(default_value);
+      ui_data->default_value = IDP_coerce_to_int_or_zero(*default_value);
     }
   }
 }
@@ -165,33 +165,33 @@ static void version_idproperty_move_data_int(IDPropertyUIDataInt *ui_data,
 static void version_idproperty_move_data_float(IDPropertyUIDataFloat *ui_data,
                                                const IDProperty *prop_ui_data)
 {
-  IDProperty *min = IDP_GetPropertyFromGroup(prop_ui_data, "min");
+  const IDProperty *min = IDP_GetPropertyFromGroup(prop_ui_data, "min");
   if (min != nullptr) {
-    ui_data->min = ui_data->soft_min = IDP_coerce_to_double_or_zero(min);
+    ui_data->min = ui_data->soft_min = IDP_coerce_to_double_or_zero(*min);
   }
-  IDProperty *max = IDP_GetPropertyFromGroup(prop_ui_data, "max");
+  const IDProperty *max = IDP_GetPropertyFromGroup(prop_ui_data, "max");
   if (max != nullptr) {
-    ui_data->max = ui_data->soft_max = IDP_coerce_to_double_or_zero(max);
+    ui_data->max = ui_data->soft_max = IDP_coerce_to_double_or_zero(*max);
   }
-  IDProperty *soft_min = IDP_GetPropertyFromGroup(prop_ui_data, "soft_min");
+  const IDProperty *soft_min = IDP_GetPropertyFromGroup(prop_ui_data, "soft_min");
   if (soft_min != nullptr) {
-    ui_data->soft_min = IDP_coerce_to_double_or_zero(soft_min);
+    ui_data->soft_min = IDP_coerce_to_double_or_zero(*soft_min);
     ui_data->soft_min = std::max(ui_data->soft_min, ui_data->min);
   }
-  IDProperty *soft_max = IDP_GetPropertyFromGroup(prop_ui_data, "soft_max");
+  const IDProperty *soft_max = IDP_GetPropertyFromGroup(prop_ui_data, "soft_max");
   if (soft_max != nullptr) {
-    ui_data->soft_max = IDP_coerce_to_double_or_zero(soft_max);
+    ui_data->soft_max = IDP_coerce_to_double_or_zero(*soft_max);
     ui_data->soft_max = std::min(ui_data->soft_max, ui_data->max);
   }
-  IDProperty *step = IDP_GetPropertyFromGroup(prop_ui_data, "step");
+  const IDProperty *step = IDP_GetPropertyFromGroup(prop_ui_data, "step");
   if (step != nullptr) {
-    ui_data->step = IDP_coerce_to_float_or_zero(step);
+    ui_data->step = IDP_coerce_to_float_or_zero(*step);
   }
-  IDProperty *precision = IDP_GetPropertyFromGroup(prop_ui_data, "precision");
+  const IDProperty *precision = IDP_GetPropertyFromGroup(prop_ui_data, "precision");
   if (precision != nullptr) {
-    ui_data->precision = IDP_coerce_to_int_or_zero(precision);
+    ui_data->precision = IDP_coerce_to_int_or_zero(*precision);
   }
-  IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
+  const IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
   if (default_value != nullptr) {
     if (default_value->type == IDP_ARRAY) {
       const int array_len = default_value->len;
@@ -211,7 +211,7 @@ static void version_idproperty_move_data_float(IDPropertyUIDataFloat *ui_data,
       }
     }
     else if (ELEM(default_value->type, IDP_DOUBLE, IDP_FLOAT)) {
-      ui_data->default_value = IDP_coerce_to_double_or_zero(default_value);
+      ui_data->default_value = IDP_coerce_to_double_or_zero(*default_value);
     }
   }
 }
@@ -219,7 +219,7 @@ static void version_idproperty_move_data_float(IDPropertyUIDataFloat *ui_data,
 static void version_idproperty_move_data_string(IDPropertyUIDataString *ui_data,
                                                 const IDProperty *prop_ui_data)
 {
-  IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
+  const IDProperty *default_value = IDP_GetPropertyFromGroup(prop_ui_data, "default");
   if (default_value != nullptr && default_value->type == IDP_STRING) {
     ui_data->default_value = BLI_strdup(IDP_string_get(default_value));
   }
@@ -232,7 +232,7 @@ static void version_idproperty_ui_data(IDProperty *idprop_group)
     return;
   }
 
-  IDProperty *ui_container = idproperty_find_ui_container(idprop_group);
+  IDProperty *ui_container = idproperty_find_ui_container(*idprop_group);
   if (ui_container == nullptr) {
     return;
   }
@@ -246,27 +246,27 @@ static void version_idproperty_ui_data(IDProperty *idprop_group)
       continue;
     }
 
-    if (!IDP_ui_data_supported(&prop)) {
+    if (!IDP_ui_data_supported(prop)) {
       continue;
     }
 
-    IDPropertyUIData *ui_data = IDP_ui_data_ensure(&prop);
+    IDPropertyUIData *ui_data = IDP_ui_data_ensure(prop);
 
-    IDProperty *subtype = IDP_GetPropertyFromGroup(prop_ui_data, "subtype");
+    const IDProperty *subtype = IDP_GetPropertyFromGroup(prop_ui_data, "subtype");
     if (subtype != nullptr && subtype->type == IDP_STRING) {
       const char *subtype_string = IDP_string_get(subtype);
       int result = PROP_NONE;
-      RNA_enum_value_from_id(rna_enum_property_subtype_items, subtype_string, &result);
+      RNA_enum_value_from_id(rna_enum_property_subtype_items, subtype_string, result);
       ui_data->rna_subtype = result;
     }
 
-    IDProperty *description = IDP_GetPropertyFromGroup(prop_ui_data, "description");
+    const IDProperty *description = IDP_GetPropertyFromGroup(prop_ui_data, "description");
     if (description != nullptr && description->type == IDP_STRING) {
       ui_data->description = BLI_strdup(IDP_string_get(description));
     }
 
     /* Type specific data. */
-    switch (IDP_ui_data_type(&prop)) {
+    switch (IDP_ui_data_type(prop)) {
       case IDP_UI_DATA_TYPE_STRING:
         version_idproperty_move_data_string(reinterpret_cast<IDPropertyUIDataString *>(ui_data),
                                             prop_ui_data);
@@ -293,20 +293,20 @@ static void version_idproperty_ui_data(IDProperty *idprop_group)
   IDP_FreeFromGroup(idprop_group, ui_container);
 }
 
-static void do_versions_idproperty_bones_recursive(Bone *bone)
+static void do_versions_idproperty_bones_recursive(Bone &bone)
 {
-  version_idproperty_ui_data(bone->prop);
-  for (Bone &child_bone : bone->childbase) {
-    do_versions_idproperty_bones_recursive(&child_bone);
+  version_idproperty_ui_data(bone.prop);
+  for (Bone &child_bone : bone.childbase) {
+    do_versions_idproperty_bones_recursive(child_bone);
   }
 }
 
-static void do_versions_idproperty_seq_recursive(ListBaseT<Strip> *seqbase)
+static void do_versions_idproperty_seq_recursive(ListBaseT<Strip> &seqbase)
 {
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     version_idproperty_ui_data(strip.prop);
     if (strip.type == STRIP_TYPE_META) {
-      do_versions_idproperty_seq_recursive(&strip.seqbase);
+      do_versions_idproperty_seq_recursive(strip.seqbase);
     }
   }
 }
@@ -333,7 +333,7 @@ static void do_versions_idproperty_ui_data(Main *bmain)
   /* Bones. */
   for (bArmature &armature : bmain->armatures) {
     for (Bone &bone : armature.bonebase) {
-      do_versions_idproperty_bones_recursive(&bone);
+      do_versions_idproperty_bones_recursive(bone);
     }
   }
 
@@ -355,8 +355,8 @@ static void do_versions_idproperty_ui_data(Main *bmain)
      * group, but the copying only runs when necessary, so we still need to version data here. */
     for (ModifierData &md : ob.modifiers) {
       if (md.type == eModifierType_Nodes) {
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-        version_idproperty_ui_data(nmd->settings_legacy.properties);
+        NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+        version_idproperty_ui_data(nmd.settings_legacy.properties);
       }
     }
 
@@ -371,7 +371,7 @@ static void do_versions_idproperty_ui_data(Main *bmain)
   /* Sequences. */
   for (Scene &scene : bmain->scenes) {
     if (scene.ed != nullptr) {
-      do_versions_idproperty_seq_recursive(&scene.ed->seqbase);
+      do_versions_idproperty_seq_recursive(scene.ed->seqbase);
     }
   }
 }
@@ -386,7 +386,7 @@ static void sort_linked_ids(Main *bmain)
       if (ID_IS_LINKED(&id)) {
         BLI_remlink(lb, &id);
         BLI_addtail(&temp_list, &id);
-        id_sort_by_name(&temp_list, &id, nullptr);
+        id_sort_by_name(temp_list, &id, nullptr);
       }
     }
     BLI_movelisttolist(lb, &temp_list);
@@ -413,78 +413,78 @@ static void assert_sorted_ids(Main *bmain)
 #endif
 }
 
-static void move_vertex_group_names_to_object_data(Main *bmain)
+static void move_vertex_group_names_to_object_data(Main &bmain)
 {
-  for (Object &object : bmain->objects) {
+  for (Object &object : bmain.objects) {
     if (ELEM(object.type, OB_MESH, OB_LATTICE, OB_GPENCIL_LEGACY)) {
-      ListBaseT<bDeformGroup> *new_defbase = BKE_object_defgroup_list_mutable(&object);
+      ListBaseT<bDeformGroup> &new_defbase = *BKE_object_defgroup_list_mutable(object);
 
       /* Choose the longest vertex group name list among all linked duplicates. */
-      if (object.defbase.count() < new_defbase->count()) {
+      if (object.defbase.count() < new_defbase.count()) {
         object.defbase.free_no_destruct();
       }
       else {
         /* Clear the list in case the it was already assigned from another object. */
-        new_defbase->free_no_destruct();
-        *new_defbase = object.defbase;
-        BKE_object_defgroup_active_index_set(&object, object.actdef);
+        new_defbase.free_no_destruct();
+        new_defbase = object.defbase;
+        BKE_object_defgroup_active_index_set(object, object.actdef);
       }
     }
   }
 }
 
-static void do_versions_sequencer_speed_effect_recursive(Scene *scene,
-                                                         const ListBaseT<Strip> *seqbase)
+static void do_versions_sequencer_speed_effect_recursive(Scene &scene,
+                                                         const ListBaseT<Strip> &seqbase)
 {
   /* Old SpeedControlVars->flags. */
 #define STRIP_SPEED_INTEGRATE (1 << 0)
 #define STRIP_SPEED_COMPRESS_IPO_Y (1 << 2)
 
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if (strip.type == STRIP_TYPE_SPEED) {
-      SpeedControlVars *v = static_cast<SpeedControlVars *>(strip.effectdata);
+      SpeedControlVars &v = *static_cast<SpeedControlVars *>(strip.effectdata);
       const char *substr = nullptr;
-      float globalSpeed_legacy = v->globalSpeed_legacy;
+      float globalSpeed_legacy = v.globalSpeed_legacy;
       if (strip.flag & SEQ_USE_EFFECT_DEFAULT_FADE) {
         if (globalSpeed_legacy == 1.0f) {
-          v->speed_control_type = SEQ_SPEED_STRETCH;
+          v.speed_control_type = SEQ_SPEED_STRETCH;
         }
         else {
-          v->speed_control_type = SEQ_SPEED_MULTIPLY;
-          v->speed_fader = globalSpeed_legacy *
-                           (float(strip.input1->len) /
-                            max_ff(float(strip.input1->right_handle(scene) - strip.input1->start),
-                                   1.0f));
+          v.speed_control_type = SEQ_SPEED_MULTIPLY;
+          v.speed_fader = globalSpeed_legacy *
+                          (float(strip.input1->len) /
+                           max_ff(float(strip.input1->right_handle(&scene) - strip.input1->start),
+                                  1.0f));
         }
       }
-      else if (v->flags & STRIP_SPEED_INTEGRATE) {
-        v->speed_control_type = SEQ_SPEED_MULTIPLY;
-        v->speed_fader = strip.speed_fader_legacy * globalSpeed_legacy;
+      else if (v.flags & STRIP_SPEED_INTEGRATE) {
+        v.speed_control_type = SEQ_SPEED_MULTIPLY;
+        v.speed_fader = strip.speed_fader_legacy * globalSpeed_legacy;
       }
-      else if (v->flags & STRIP_SPEED_COMPRESS_IPO_Y) {
+      else if (v.flags & STRIP_SPEED_COMPRESS_IPO_Y) {
         globalSpeed_legacy *= 100.0f;
-        v->speed_control_type = SEQ_SPEED_LENGTH;
-        v->speed_fader_length = strip.speed_fader_legacy * globalSpeed_legacy;
+        v.speed_control_type = SEQ_SPEED_LENGTH;
+        v.speed_fader_length = strip.speed_fader_legacy * globalSpeed_legacy;
         substr = "speed_length";
       }
       else {
-        v->speed_control_type = SEQ_SPEED_FRAME_NUMBER;
-        v->speed_fader_frame_number = int(strip.speed_fader_legacy * globalSpeed_legacy);
+        v.speed_control_type = SEQ_SPEED_FRAME_NUMBER;
+        v.speed_fader_frame_number = int(strip.speed_fader_legacy * globalSpeed_legacy);
         substr = "speed_frame_number";
       }
 
-      v->flags &= ~eEffectSpeedControlFlags(STRIP_SPEED_INTEGRATE | STRIP_SPEED_COMPRESS_IPO_Y);
+      v.flags &= ~eEffectSpeedControlFlags(STRIP_SPEED_INTEGRATE | STRIP_SPEED_COMPRESS_IPO_Y);
 
       if (substr || globalSpeed_legacy != 1.0f) {
         FCurve *fcu = id_data_find_fcurve(
-            &scene->id, &strip, RNA_Strip, "speed_factor", 0, nullptr);
+            &scene.id, &strip, RNA_Strip, "speed_factor", 0, nullptr);
         if (fcu) {
           if (globalSpeed_legacy != 1.0f) {
             for (int i = 0; i < fcu->totvert; i++) {
-              BezTriple *bezt = &fcu->bezt[i];
-              bezt->vec[0][1] *= globalSpeed_legacy;
-              bezt->vec[1][1] *= globalSpeed_legacy;
-              bezt->vec[2][1] *= globalSpeed_legacy;
+              BezTriple &bezt = fcu->bezt[i];
+              bezt.vec[0][1] *= globalSpeed_legacy;
+              bezt.vec[1][1] *= globalSpeed_legacy;
+              bezt.vec[2][1] *= globalSpeed_legacy;
             }
           }
           if (substr) {
@@ -495,7 +495,7 @@ static void do_versions_sequencer_speed_effect_recursive(Scene *scene,
       }
     }
     else if (strip.type == STRIP_TYPE_META) {
-      do_versions_sequencer_speed_effect_recursive(scene, &strip.seqbase);
+      do_versions_sequencer_speed_effect_recursive(scene, strip.seqbase);
     }
   }
 
@@ -513,12 +513,12 @@ static bool do_versions_sequencer_color_balance_sop(Strip *strip, void * /*user_
 {
   for (StripModifierData &smd : strip->modifiers) {
     if (smd.type == eSeqModifierType_ColorBalance) {
-      StripColorBalance *cb = &(reinterpret_cast<ColorBalanceModifierData *>(&smd))->color_balance;
-      cb->method = SEQ_COLOR_BALANCE_METHOD_LIFTGAMMAGAIN;
+      StripColorBalance &cb = (reinterpret_cast<ColorBalanceModifierData *>(&smd))->color_balance;
+      cb.method = SEQ_COLOR_BALANCE_METHOD_LIFTGAMMAGAIN;
       for (int i = 0; i < 3; i++) {
-        copy_v3_fl(cb->slope, 1.0f);
-        copy_v3_fl(cb->offset, 1.0f);
-        copy_v3_fl(cb->power, 1.0f);
+        copy_v3_fl(cb.slope, 1.0f);
+        copy_v3_fl(cb.offset, 1.0f);
+        copy_v3_fl(cb.power, 1.0f);
       }
     }
   }
@@ -530,9 +530,9 @@ static bool do_versions_sequencer_color_balance_sop(Strip *strip, void * /*user_
  * Instances" node in front of it to avoid changing behavior. Don't do this if the node will be
  * replaced anyway though.
  */
-static void version_geometry_nodes_add_realize_instance_nodes(bNodeTree *ntree)
+static void version_geometry_nodes_add_realize_instance_nodes(bNodeTree &ntree)
 {
-  for (bNode &node : ntree->nodes.items_mutable()) {
+  for (bNode &node : ntree.nodes.items_mutable()) {
     if (ELEM(node.type_legacy,
              GEO_NODE_CAPTURE_ATTRIBUTE,
              GEO_NODE_SEPARATE_COMPONENTS,
@@ -547,13 +547,13 @@ static void version_geometry_nodes_add_realize_instance_nodes(bNodeTree *ntree)
              GEO_NODE_SUBDIVIDE_MESH,
              GEO_NODE_TRIANGULATE))
     {
-      bNodeSocket *geometry_socket = node.inputs.first();
-      add_realize_instances_before_socket(ntree, &node, geometry_socket);
+      bNodeSocket &geometry_socket = *node.inputs.first();
+      add_realize_instances_before_socket(ntree, node, geometry_socket);
     }
     /* Also realize instances for the profile input of the curve to mesh node. */
     if (node.type_legacy == GEO_NODE_CURVE_TO_MESH) {
-      bNodeSocket *profile_socket = static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 1));
-      add_realize_instances_before_socket(ntree, &node, profile_socket);
+      bNodeSocket &profile_socket = *static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 1));
+      add_realize_instances_before_socket(ntree, node, profile_socket);
     }
   }
 }
@@ -563,61 +563,60 @@ static void version_geometry_nodes_add_realize_instance_nodes(bNodeTree *ntree)
  * is done with the realize instances node. It also used to convert meshes to point clouds
  * automatically, which is also now done with a specific node.
  */
-static bNodeTree *add_realize_node_tree(Main *bmain)
+static bNodeTree &add_realize_node_tree(Main *bmain)
 {
-  bNodeTree *node_tree = bke::node_tree_add_tree(
+  bNodeTree &node_tree = bke::node_tree_add_tree(
       bmain, "Realize Instances 2.93 Legacy", "GeometryNodeTree");
 
-  node_tree->tree_interface.add_socket(
+  node_tree.tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_OUTPUT, nullptr);
-  node_tree->tree_interface.add_socket(
+  node_tree.tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_INPUT, nullptr);
 
-  bNode *group_input = bke::node_add_static_node(nullptr, *node_tree, NODE_GROUP_INPUT);
-  group_input->locx_legacy = -400.0f;
-  bNode *group_output = bke::node_add_static_node(nullptr, *node_tree, NODE_GROUP_OUTPUT);
-  group_output->locx_legacy = 500.0f;
-  group_output->flag |= NODE_DO_OUTPUT;
+  bNode &group_input = *bke::node_add_static_node(nullptr, node_tree, NODE_GROUP_INPUT);
+  group_input.locx_legacy = -400.0f;
+  bNode &group_output = *bke::node_add_static_node(nullptr, node_tree, NODE_GROUP_OUTPUT);
+  group_output.locx_legacy = 500.0f;
+  group_output.flag |= NODE_DO_OUTPUT;
 
-  bNode *join = bke::node_add_static_node(nullptr, *node_tree, GEO_NODE_JOIN_GEOMETRY);
-  join->locx_legacy = group_output->locx_legacy - 175.0f;
-  join->locy_legacy = group_output->locy_legacy;
-  bNode *conv = bke::node_add_static_node(nullptr, *node_tree, GEO_NODE_POINTS_TO_VERTICES);
-  conv->locx_legacy = join->locx_legacy - 175.0f;
-  conv->locy_legacy = join->locy_legacy - 70.0;
-  bNode *separate = bke::node_add_static_node(nullptr, *node_tree, GEO_NODE_SEPARATE_COMPONENTS);
-  separate->locx_legacy = join->locx_legacy - 350.0f;
-  separate->locy_legacy = join->locy_legacy + 50.0f;
-  bNode *realize = bke::node_add_static_node(nullptr, *node_tree, GEO_NODE_REALIZE_INSTANCES);
-  realize->locx_legacy = separate->locx_legacy - 200.0f;
-  realize->locy_legacy = join->locy_legacy;
+  bNode &join = *bke::node_add_static_node(nullptr, node_tree, GEO_NODE_JOIN_GEOMETRY);
+  join.locx_legacy = group_output.locx_legacy - 175.0f;
+  join.locy_legacy = group_output.locy_legacy;
+  bNode &conv = *bke::node_add_static_node(nullptr, node_tree, GEO_NODE_POINTS_TO_VERTICES);
+  conv.locx_legacy = join.locx_legacy - 175.0f;
+  conv.locy_legacy = join.locy_legacy - 70.0;
+  bNode &separate = *bke::node_add_static_node(nullptr, node_tree, GEO_NODE_SEPARATE_COMPONENTS);
+  separate.locx_legacy = join.locx_legacy - 350.0f;
+  separate.locy_legacy = join.locy_legacy + 50.0f;
+  bNode &realize = *bke::node_add_static_node(nullptr, node_tree, GEO_NODE_REALIZE_INSTANCES);
+  realize.locx_legacy = separate.locx_legacy - 200.0f;
+  realize.locy_legacy = join.locy_legacy;
 
   bke::node_add_link(
-      *node_tree, *group_input, *group_input->outputs.first(), *realize, *realize->inputs.first());
+      node_tree, group_input, *group_input.outputs.first(), realize, *realize.inputs.first());
   bke::node_add_link(
-      *node_tree, *realize, *realize->outputs.first(), *separate, *separate->inputs.first());
-  bke::node_add_link(*node_tree, *conv, *conv->outputs.first(), *join, *join->inputs.first());
-  bke::node_add_link(*node_tree,
-                     *separate,
-                     *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 3)),
-                     *join,
-                     *join->inputs.first());
-  bke::node_add_link(*node_tree,
-                     *separate,
-                     *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 1)),
-                     *conv,
-                     *conv->inputs.first());
-  bke::node_add_link(*node_tree,
-                     *separate,
-                     *static_cast<bNodeSocket *>(BLI_findlink(&separate->outputs, 2)),
-                     *join,
-                     *join->inputs.first());
+      node_tree, realize, *realize.outputs.first(), separate, *separate.inputs.first());
+  bke::node_add_link(node_tree, conv, *conv.outputs.first(), join, *join.inputs.first());
+  bke::node_add_link(node_tree,
+                     separate,
+                     *static_cast<bNodeSocket *>(BLI_findlink(&separate.outputs, 3)),
+                     join,
+                     *join.inputs.first());
+  bke::node_add_link(node_tree,
+                     separate,
+                     *static_cast<bNodeSocket *>(BLI_findlink(&separate.outputs, 1)),
+                     conv,
+                     *conv.inputs.first());
+  bke::node_add_link(node_tree,
+                     separate,
+                     *static_cast<bNodeSocket *>(BLI_findlink(&separate.outputs, 2)),
+                     join,
+                     *join.inputs.first());
+  bke::node_add_link(node_tree, separate, *separate.outputs.first(), join, *join.inputs.first());
   bke::node_add_link(
-      *node_tree, *separate, *separate->outputs.first(), *join, *join->inputs.first());
-  bke::node_add_link(
-      *node_tree, *join, *join->outputs.first(), *group_output, *group_output->inputs.first());
+      node_tree, join, *join.outputs.first(), group_output, *group_output.inputs.first());
 
-  for (bNode &node : node_tree->nodes) {
+  for (bNode &node : node_tree.nodes) {
     bke::node_set_selected(node, false);
   }
 
@@ -625,11 +624,11 @@ static bNodeTree *add_realize_node_tree(Main *bmain)
   return node_tree;
 }
 
-static void strip_speed_factor_fix_rna_path(Strip *strip, ListBaseT<FCurve> *fcurves)
+static void strip_speed_factor_fix_rna_path(const Strip &strip, ListBaseT<FCurve> *fcurves)
 {
-  char name_esc[(sizeof(strip->name) - 2) * 2];
-  BLI_str_escape(name_esc, strip->name + 2);
-  char *path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].pitch", name_esc);
+  char name_esc[(sizeof(strip.name) - 2) * 2];
+  BLI_str_escape(name_esc, strip.name + 2);
+  const char *path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].pitch", name_esc);
   FCurve *fcu = BKE_fcurve_find(fcurves, path, 0);
   if (fcu != nullptr) {
     fcu->rna_path_set_move(
@@ -640,7 +639,7 @@ static void strip_speed_factor_fix_rna_path(Strip *strip, ListBaseT<FCurve> *fcu
 
 static bool version_fix_seq_meta_range(Strip *strip, void *user_data)
 {
-  Scene *scene = static_cast<Scene *>(user_data);
+  const Scene *scene = static_cast<Scene *>(user_data);
   if (strip->type == STRIP_TYPE_META) {
     seq::time_update_meta_strip_range(scene, strip);
   }
@@ -653,10 +652,10 @@ static bool strip_speed_factor_set(Strip *strip, void *user_data)
   if (strip->type == STRIP_TYPE_SOUND) {
     /* Move `pitch` animation to `speed_factor` */
     if (scene->adt && scene->adt->action) {
-      strip_speed_factor_fix_rna_path(strip, &scene->adt->action->curves);
+      strip_speed_factor_fix_rna_path(*strip, &scene->adt->action->curves);
     }
     if (scene->adt && !scene->adt->drivers.is_empty()) {
-      strip_speed_factor_fix_rna_path(strip, &scene->adt->drivers);
+      strip_speed_factor_fix_rna_path(*strip, &scene->adt->drivers);
     }
 
     /* Pitch value of 0 has been found in some files. This would cause problems. */
@@ -672,12 +671,12 @@ static bool strip_speed_factor_set(Strip *strip, void *user_data)
   return true;
 }
 
-static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree *ntree)
+static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree &ntree)
 {
   using namespace blender::bke;
   /* Otherwise `ntree->typeInfo` is null. */
-  bke::node_tree_set_type(*ntree);
-  for (bNode &node : ntree->nodes.items_mutable()) {
+  bke::node_tree_set_type(ntree);
+  for (bNode &node : ntree.nodes.items_mutable()) {
     if (node.type_legacy != GEO_NODE_TRANSFER_ATTRIBUTE_DEPRECATED) {
       continue;
     }
@@ -685,16 +684,16 @@ static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree *nt
       continue;
     }
     bNodeSocket *old_geometry_socket = bke::node_find_socket(node, SOCK_IN, "Source"_ustr);
-    const NodeGeometryTransferAttribute *storage =
-        static_cast<const NodeGeometryTransferAttribute *>(node.storage);
-    switch (storage->mode) {
+    const NodeGeometryTransferAttribute &storage =
+        *static_cast<const NodeGeometryTransferAttribute *>(node.storage);
+    switch (storage.mode) {
       case GEO_NODE_ATTRIBUTE_TRANSFER_NEAREST_FACE_INTERPOLATED: {
-        bNode *sample_nearest_surface = bke::node_add_static_node(
-            nullptr, *ntree, GEO_NODE_SAMPLE_NEAREST_SURFACE);
-        sample_nearest_surface->parent = node.parent;
-        sample_nearest_surface->custom1 = storage->data_type;
-        sample_nearest_surface->locx_legacy = node.locx_legacy;
-        sample_nearest_surface->locy_legacy = node.locy_legacy;
+        bNode &sample_nearest_surface = *bke::node_add_static_node(
+            nullptr, ntree, GEO_NODE_SAMPLE_NEAREST_SURFACE);
+        sample_nearest_surface.parent = node.parent;
+        sample_nearest_surface.custom1 = storage.data_type;
+        sample_nearest_surface.locx_legacy = node.locx_legacy;
+        sample_nearest_surface.locy_legacy = node.locy_legacy;
         static auto socket_remap = []() {
           Map<std::string, std::string> map;
           map.add_new("Attribute", "Value");
@@ -706,54 +705,54 @@ static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree *nt
           map.add_new("Source Position", "Sample Position");
           return map;
         }();
-        node_tree_relink_with_socket_id_map(*ntree, node, *sample_nearest_surface, socket_remap);
+        node_tree_relink_with_socket_id_map(ntree, node, sample_nearest_surface, socket_remap);
         break;
       }
       case GEO_NODE_ATTRIBUTE_TRANSFER_NEAREST: {
         /* These domains weren't supported by the index transfer mode, but were selectable. */
-        const AttrDomain domain = ELEM(AttrDomain(storage->domain),
+        const AttrDomain domain = ELEM(AttrDomain(storage.domain),
                                        AttrDomain::Instance,
                                        AttrDomain::Curve) ?
                                       AttrDomain::Point :
-                                      AttrDomain(storage->domain);
+                                      AttrDomain(storage.domain);
 
         /* Use a sample index node to retrieve the data with this node's index output. */
-        bNode *sample_index = bke::node_add_static_node(nullptr, *ntree, GEO_NODE_SAMPLE_INDEX);
-        NodeGeometrySampleIndex *sample_storage = static_cast<NodeGeometrySampleIndex *>(
-            sample_index->storage);
-        sample_storage->data_type = storage->data_type;
-        sample_storage->domain = int8_t(domain);
-        sample_index->parent = node.parent;
-        sample_index->locx_legacy = node.locx_legacy + 25.0f;
-        sample_index->locy_legacy = node.locy_legacy;
+        bNode &sample_index = *bke::node_add_static_node(nullptr, ntree, GEO_NODE_SAMPLE_INDEX);
+        NodeGeometrySampleIndex &sample_storage = *static_cast<NodeGeometrySampleIndex *>(
+            sample_index.storage);
+        sample_storage.data_type = storage.data_type;
+        sample_storage.domain = int8_t(domain);
+        sample_index.parent = node.parent;
+        sample_index.locx_legacy = node.locx_legacy + 25.0f;
+        sample_index.locy_legacy = node.locy_legacy;
         if (old_geometry_socket->link) {
-          bke::node_add_link(*ntree,
+          bke::node_add_link(ntree,
                              *old_geometry_socket->link->fromnode,
                              *old_geometry_socket->link->fromsock,
-                             *sample_index,
-                             *bke::node_find_socket(*sample_index, SOCK_IN, "Geometry"_ustr));
+                             sample_index,
+                             *bke::node_find_socket(sample_index, SOCK_IN, "Geometry"_ustr));
         }
 
-        bNode *sample_nearest = bke::node_add_static_node(
-            nullptr, *ntree, GEO_NODE_SAMPLE_NEAREST);
-        sample_nearest->parent = node.parent;
-        sample_nearest->custom1 = storage->data_type;
-        sample_nearest->custom2 = int8_t(domain);
-        sample_nearest->locx_legacy = node.locx_legacy - 25.0f;
-        sample_nearest->locy_legacy = node.locy_legacy;
+        bNode &sample_nearest = *bke::node_add_static_node(
+            nullptr, ntree, GEO_NODE_SAMPLE_NEAREST);
+        sample_nearest.parent = node.parent;
+        sample_nearest.custom1 = storage.data_type;
+        sample_nearest.custom2 = int8_t(domain);
+        sample_nearest.locx_legacy = node.locx_legacy - 25.0f;
+        sample_nearest.locy_legacy = node.locy_legacy;
         if (old_geometry_socket->link) {
-          bke::node_add_link(*ntree,
+          bke::node_add_link(ntree,
                              *old_geometry_socket->link->fromnode,
                              *old_geometry_socket->link->fromsock,
-                             *sample_nearest,
-                             *bke::node_find_socket(*sample_nearest, SOCK_IN, "Geometry"_ustr));
+                             sample_nearest,
+                             *bke::node_find_socket(sample_nearest, SOCK_IN, "Geometry"_ustr));
         }
         static auto sample_nearest_remap = []() {
           Map<std::string, std::string> map;
           map.add_new("Source Position", "Sample Position");
           return map;
         }();
-        node_tree_relink_with_socket_id_map(*ntree, node, *sample_nearest, sample_nearest_remap);
+        node_tree_relink_with_socket_id_map(ntree, node, sample_nearest, sample_nearest_remap);
 
         static auto sample_index_remap = []() {
           Map<std::string, std::string> map;
@@ -765,25 +764,25 @@ static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree *nt
           map.add_new("Source Position", "Sample Position");
           return map;
         }();
-        node_tree_relink_with_socket_id_map(*ntree, node, *sample_index, sample_index_remap);
+        node_tree_relink_with_socket_id_map(ntree, node, sample_index, sample_index_remap);
 
-        bke::node_add_link(*ntree,
-                           *sample_nearest,
-                           *bke::node_find_socket(*sample_nearest, SOCK_OUT, "Index"_ustr),
-                           *sample_index,
-                           *bke::node_find_socket(*sample_index, SOCK_IN, "Index"_ustr));
+        bke::node_add_link(ntree,
+                           sample_nearest,
+                           *bke::node_find_socket(sample_nearest, SOCK_OUT, "Index"_ustr),
+                           sample_index,
+                           *bke::node_find_socket(sample_index, SOCK_IN, "Index"_ustr));
         break;
       }
       case GEO_NODE_ATTRIBUTE_TRANSFER_INDEX: {
-        bNode *sample_index = bke::node_add_static_node(nullptr, *ntree, GEO_NODE_SAMPLE_INDEX);
-        NodeGeometrySampleIndex *sample_storage = static_cast<NodeGeometrySampleIndex *>(
-            sample_index->storage);
-        sample_storage->data_type = storage->data_type;
-        sample_storage->domain = storage->domain;
-        sample_storage->clamp = 1;
-        sample_index->parent = node.parent;
-        sample_index->locx_legacy = node.locx_legacy;
-        sample_index->locy_legacy = node.locy_legacy;
+        bNode &sample_index = *bke::node_add_static_node(nullptr, ntree, GEO_NODE_SAMPLE_INDEX);
+        NodeGeometrySampleIndex &sample_storage = *static_cast<NodeGeometrySampleIndex *>(
+            sample_index.storage);
+        sample_storage.data_type = storage.data_type;
+        sample_storage.domain = storage.domain;
+        sample_storage.clamp = 1;
+        sample_index.parent = node.parent;
+        sample_index.locx_legacy = node.locx_legacy;
+        sample_index.locy_legacy = node.locy_legacy;
         const bool index_was_linked = bke::node_find_socket(node, SOCK_IN, "Index"_ustr)->link !=
                                       nullptr;
         static auto socket_remap = []() {
@@ -797,26 +796,26 @@ static void version_geometry_nodes_replace_transfer_attribute_node(bNodeTree *nt
           map.add_new("Index", "Index");
           return map;
         }();
-        node_tree_relink_with_socket_id_map(*ntree, node, *sample_index, socket_remap);
+        node_tree_relink_with_socket_id_map(ntree, node, sample_index, socket_remap);
 
         if (!index_was_linked) {
           /* Add an index input node, since the new node doesn't use an implicit input. */
-          bNode *index = bke::node_add_static_node(nullptr, *ntree, GEO_NODE_INPUT_INDEX);
-          index->parent = node.parent;
-          index->locx_legacy = node.locx_legacy - 25.0f;
-          index->locy_legacy = node.locy_legacy - 25.0f;
-          bke::node_add_link(*ntree,
-                             *index,
-                             *bke::node_find_socket(*index, SOCK_OUT, "Index"_ustr),
-                             *sample_index,
-                             *bke::node_find_socket(*sample_index, SOCK_IN, "Index"_ustr));
+          bNode &index = *bke::node_add_static_node(nullptr, ntree, GEO_NODE_INPUT_INDEX);
+          index.parent = node.parent;
+          index.locx_legacy = node.locx_legacy - 25.0f;
+          index.locy_legacy = node.locy_legacy - 25.0f;
+          bke::node_add_link(ntree,
+                             index,
+                             *bke::node_find_socket(index, SOCK_OUT, "Index"_ustr),
+                             sample_index,
+                             *bke::node_find_socket(sample_index, SOCK_IN, "Index"_ustr));
         }
         break;
       }
     }
     /* The storage must be freed manually because the node type isn't defined anymore. */
-    MEM_delete(storage);
-    bke::node_remove_node(nullptr, *ntree, node, false);
+    MEM_delete(&storage);
+    bke::node_remove_node(nullptr, ntree, node, false);
   }
 }
 
@@ -883,11 +882,11 @@ static void version_geometry_nodes_primitive_uv_maps(bNodeTree &ntree)
       }
     }
 
-    bNodeSocketValueString *name_value = static_cast<bNodeSocketValueString *>(
+    bNodeSocketValueString &name_value = *static_cast<bNodeSocketValueString *>(
         store_attribute_name_input.default_value);
     const char *uv_map_name = node.type_legacy == GEO_NODE_MESH_PRIMITIVE_ICO_SPHERE ? "UVMap" :
                                                                                        "uv_map";
-    STRNCPY_UTF8(name_value->value, uv_map_name);
+    STRNCPY_UTF8(name_value.value, uv_map_name);
 
     version_node_add_link(ntree,
                           node,
@@ -961,7 +960,8 @@ static void version_geometry_nodes_extrude_smooth_propagation(bNodeTree &ntree)
       }
       bNodeSocket *capture_in_socket = bke::node_find_socket(
           *capture_node, SOCK_IN, "Value_003"_ustr);
-      bNodeLink *capture_in_link = in_links_per_socket.lookup_default(capture_in_socket, nullptr);
+      const bNodeLink *capture_in_link = in_links_per_socket.lookup_default(capture_in_socket,
+                                                                            nullptr);
       if (!capture_in_link) {
         return false;
       }
@@ -978,7 +978,8 @@ static void version_geometry_nodes_extrude_smooth_propagation(bNodeTree &ntree)
       bNode *set_smooth_node = geometry_out_link->tonode;
       bNodeSocket *smooth_in_socket = bke::node_find_socket(
           *set_smooth_node, SOCK_IN, "Shade Smooth"_ustr);
-      bNodeLink *connecting_link = in_links_per_socket.lookup_default(smooth_in_socket, nullptr);
+      const bNodeLink *connecting_link = in_links_per_socket.lookup_default(smooth_in_socket,
+                                                                            nullptr);
       if (!connecting_link) {
         return false;
       }
@@ -996,10 +997,10 @@ static void version_geometry_nodes_extrude_smooth_propagation(bNodeTree &ntree)
     capture_node.locx_legacy = node.locx_legacy - 25;
     capture_node.locy_legacy = node.locy_legacy;
     new_nodes.append(&capture_node);
-    auto *capture_node_storage = MEM_new<NodeGeometryAttributeCapture>(__func__);
-    capture_node.storage = capture_node_storage;
-    capture_node_storage->data_type_legacy = CD_PROP_BOOL;
-    capture_node_storage->domain = int8_t(bke::AttrDomain::Face);
+    auto &capture_node_storage = *MEM_new<NodeGeometryAttributeCapture>(__func__);
+    capture_node.storage = &capture_node_storage;
+    capture_node_storage.data_type_legacy = CD_PROP_BOOL;
+    capture_node_storage.domain = int8_t(bke::AttrDomain::Face);
     bNodeSocket &capture_node_geo_in = version_node_add_socket(
         ntree, capture_node, SOCK_IN, "NodeSocketGeometry", "Geometry");
     bNodeSocket &capture_node_geo_out = version_node_add_socket(
@@ -1073,14 +1074,14 @@ static void version_nla_action_strip_hold(Main *bmain)
       continue;
     }
 
-    if (BKE_nlatrack_has_strips(&adt->nla_tracks)) {
+    if (BKE_nlatrack_has_strips(adt->nla_tracks)) {
       adt->act_extendmode = NLASTRIP_EXTEND_HOLD;
     }
   }
   FOREACH_MAIN_ID_END;
 }
 
-void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
+void do_versions_after_linking_300(const FileData * /*fd*/, Main *bmain)
 {
   if (MAIN_VERSION_FILE_ATLEAST(bmain, 300, 0) && !MAIN_VERSION_FILE_ATLEAST(bmain, 300, 1)) {
     /* Set zero user text objects to have a fake user. */
@@ -1101,39 +1102,39 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 11)) {
-    move_vertex_group_names_to_object_data(bmain);
+    move_vertex_group_names_to_object_data(*bmain);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 13)) {
     for (Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        do_versions_sequencer_speed_effect_recursive(&scene, &scene.ed->seqbase);
+        do_versions_sequencer_speed_effect_recursive(scene, scene.ed->seqbase);
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 25)) {
-    version_node_socket_index_animdata(bmain, NTREE_SHADER, SH_NODE_BSDF_PRINCIPLED, 4, 2, 25);
+    version_node_socket_index_animdata(*bmain, NTREE_SHADER, SH_NODE_BSDF_PRINCIPLED, 4, 2, 25);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 26)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
-      ImagePaintSettings *imapaint = &tool_settings->imapaint;
-      if (imapaint->canvas != nullptr &&
-          ELEM(imapaint->canvas->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
+      ToolSettings &tool_settings = *scene.toolsettings;
+      ImagePaintSettings &imapaint = tool_settings.imapaint;
+      if (imapaint.canvas != nullptr &&
+          ELEM(imapaint.canvas->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
       {
-        imapaint->canvas = nullptr;
+        imapaint.canvas = nullptr;
       }
-      if (imapaint->stencil != nullptr &&
-          ELEM(imapaint->stencil->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
+      if (imapaint.stencil != nullptr &&
+          ELEM(imapaint.stencil->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
       {
-        imapaint->stencil = nullptr;
+        imapaint.stencil = nullptr;
       }
-      if (imapaint->clone != nullptr &&
-          ELEM(imapaint->clone->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
+      if (imapaint.clone != nullptr &&
+          ELEM(imapaint.clone->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
       {
-        imapaint->clone = nullptr;
+        imapaint.clone = nullptr;
       }
     }
   }
@@ -1141,7 +1142,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 28)) {
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
-        version_geometry_nodes_add_realize_instance_nodes(&ntree);
+        version_geometry_nodes_add_realize_instance_nodes(ntree);
       }
     }
   }
@@ -1160,10 +1161,10 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
       for (bNodeLink &link : ntree.links) {
         if (link.tonode->type_legacy == GEO_NODE_SWITCH) {
           if (STREQ(link.tosock->identifier, "Switch")) {
-            bNode *to_node = link.tonode;
+            bNode &to_node = *link.tonode;
 
-            if (version_node_ensure_storage_or_invalidate(*to_node)) {
-              uint8_t mode = (static_cast<NodeSwitch *>(to_node->storage))->input_type;
+            if (version_node_ensure_storage_or_invalidate(to_node)) {
+              uint8_t mode = (static_cast<NodeSwitch *>(to_node.storage))->input_type;
               if (ELEM(mode,
                        SOCK_GEOMETRY,
                        SOCK_OBJECT,
@@ -1182,11 +1183,11 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 33)) {
     /* This was missing from #move_vertex_group_names_to_object_data. */
-    for (Object &object : bmain->objects) {
+    for (const Object &object : bmain->objects) {
       if (ELEM(object.type, OB_MESH, OB_LATTICE, OB_GPENCIL_LEGACY)) {
         /* This uses the fact that the active vertex group index starts counting at 1. */
-        if (BKE_object_defgroup_active_index_get(&object) == 0) {
-          BKE_object_defgroup_active_index_set(&object, object.actdef);
+        if (BKE_object_defgroup_active_index_get(object) == 0) {
+          BKE_object_defgroup_active_index_set(object, object.actdef);
         }
       }
     }
@@ -1207,20 +1208,20 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
         if (md.next->type == eModifierType_Nodes) {
           continue;
         }
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-        if (nmd->node_group == nullptr || ID_MISSING(nmd->node_group)) {
+        const NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+        if (nmd.node_group == nullptr || ID_MISSING(nmd.node_group)) {
           continue;
         }
 
-        NodesModifierData *new_nmd = reinterpret_cast<NodesModifierData *>(
+        NodesModifierData &new_nmd = reinterpret_cast<NodesModifierData &>(
             BKE_modifier_new(eModifierType_Nodes));
-        STRNCPY_UTF8(new_nmd->modifier.name, "Realize Instances 2.93 Legacy");
-        BKE_modifier_unique_name(&ob.modifiers, &new_nmd->modifier);
-        BLI_insertlinkafter(&ob.modifiers, &md, new_nmd);
+        STRNCPY_UTF8(new_nmd.modifier.name, "Realize Instances 2.93 Legacy");
+        BKE_modifier_unique_name(&ob.modifiers, &new_nmd.modifier);
+        BLI_insertlinkafter(&ob.modifiers, &md, &new_nmd);
         if (realize_instances_node_tree == nullptr) {
-          realize_instances_node_tree = add_realize_node_tree(bmain);
+          realize_instances_node_tree = &add_realize_node_tree(bmain);
         }
-        new_nmd->node_group = realize_instances_node_tree;
+        new_nmd.node_group = realize_instances_node_tree;
       }
     }
   }
@@ -1230,8 +1231,8 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
       if (ntree.type == NTREE_GEOMETRY) {
         for (bNode &node : ntree.nodes.items_mutable()) {
           if (node.type_legacy == GEO_NODE_BOUNDING_BOX) {
-            bNodeSocket *geometry_socket = node.inputs.first();
-            add_realize_instances_before_socket(&ntree, &node, geometry_socket);
+            bNodeSocket &geometry_socket = *node.inputs.first();
+            add_realize_instances_before_socket(ntree, node, geometry_socket);
           }
         }
       }
@@ -1247,13 +1248,13 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
           continue;
         }
         for (FCurve &fcu : adt->drivers) {
-          ChannelDriver *driver = fcu.driver;
+          ChannelDriver &driver = *fcu.driver;
           /* Ensure the uniqueness front to back. Given a list of identically
            * named variables, the last one gets to keep its original name. This
            * matches the evaluation order, and thus shouldn't change the evaluated
            * value of the driver expression. */
-          for (DriverVar &dvar : driver->variables) {
-            BLI_uniquename(&driver->variables,
+          for (DriverVar &dvar : driver.variables) {
+            BLI_uniquename(&driver.variables,
                            &dvar,
                            dvar.name,
                            '_',
@@ -1281,12 +1282,12 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
           if (sl.spacetype != SPACE_SEQ) {
             continue;
           }
-          SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                            &sl.regionbase;
-          sseq->flag |= SEQ_CLAMP_VIEW;
+          SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+          const ListBaseT<ARegion> &regionbase = *(
+              (&sl == area.spacedata.first_) ? &area.regionbase : &sl.regionbase);
+          sseq.flag |= SEQ_CLAMP_VIEW;
 
-          if (ELEM(sseq->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW)) {
+          if (ELEM(sseq.view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW)) {
             continue;
           }
 
@@ -1310,8 +1311,8 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
       if (ed == nullptr) {
         continue;
       }
-      seq::foreach_strip(&ed->seqbase, strip_speed_factor_set, &scene);
-      seq::foreach_strip(&ed->seqbase, version_fix_seq_meta_range, &scene);
+      seq::foreach_strip(ed->seqbase, strip_speed_factor_set, &scene);
+      seq::foreach_strip(ed->seqbase, version_fix_seq_meta_range, &scene);
     }
   }
 
@@ -1325,13 +1326,14 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
           }
 
           /* Skip the timeline, it shouldn't get its Properties panel opened. */
-          SpaceAction *saction = reinterpret_cast<SpaceAction *>(&sl);
-          if (saction->mode == SACTCONT_TIMELINE) {
+          const SpaceAction &saction = reinterpret_cast<SpaceAction &>(sl);
+          if (saction.mode == SACTCONT_TIMELINE) {
             continue;
           }
 
           const bool is_first_space = &sl == area.spacedata.first_;
-          ListBaseT<ARegion> *regionbase = is_first_space ? &area.regionbase : &sl.regionbase;
+          const ListBaseT<ARegion> &regionbase = *(is_first_space ? &area.regionbase :
+                                                                    &sl.regionbase);
           ARegion *region = BKE_region_find_in_listbase_by_type(regionbase, RGN_TYPE_UI);
           if (region == nullptr) {
             continue;
@@ -1345,9 +1347,9 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 304, 1)) {
     /* Split the transfer attribute node into multiple smaller nodes. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_geometry_nodes_replace_transfer_attribute_node(ntree);
+        version_geometry_nodes_replace_transfer_attribute_node(*ntree);
       }
     }
     FOREACH_NODETREE_END;
@@ -1365,7 +1367,7 @@ void do_versions_after_linking_300(FileData * /*fd*/, Main *bmain)
    */
 }
 
-static void version_switch_node_input_prefix(Main *bmain)
+static void version_switch_node_input_prefix(Main &bmain)
 {
   FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
     if (ntree->type == NTREE_GEOMETRY) {
@@ -1428,11 +1430,11 @@ static char *replace_bbone_len_scale_rnapath(const char *old_path, int *p_index)
   return nullptr;
 }
 
-static void do_version_bbone_len_scale_fcurve_fix(FCurve *fcu)
+static void do_version_bbone_len_scale_fcurve_fix(FCurve &fcu)
 {
   /* Update driver variable paths. */
-  if (fcu->driver) {
-    for (DriverVar &dvar : fcu->driver->variables) {
+  if (fcu.driver) {
+    for (DriverVar &dvar : fcu.driver->variables) {
       DRIVER_TARGETS_LOOPER_BEGIN (&dvar) {
         if (char *new_path = replace_bbone_len_scale_rnapath(dtar->rna_path, nullptr)) {
           MEM_delete(dtar->rna_path);
@@ -1444,15 +1446,14 @@ static void do_version_bbone_len_scale_fcurve_fix(FCurve *fcu)
   }
 
   /* Update F-Curve's path. */
-  if (char *new_path = replace_bbone_len_scale_rnapath(fcu->rna_path().c_str(), &fcu->array_index))
-  {
-    fcu->rna_path_set_move(new_path);
+  if (char *new_path = replace_bbone_len_scale_rnapath(fcu.rna_path().c_str(), &fcu.array_index)) {
+    fcu.rna_path_set_move(new_path);
   }
 }
 
-static void do_version_bones_bbone_len_scale(ListBaseT<Bone> *lb)
+static void do_version_bones_bbone_len_scale(ListBaseT<Bone> &lb)
 {
-  for (Bone &bone : *lb) {
+  for (Bone &bone : lb) {
     if (bone.flag & BONE_ADD_PARENT_END_ROLL) {
       bone.bbone_flag |= BBONE_ADD_PARENT_END_ROLL;
     }
@@ -1460,41 +1461,41 @@ static void do_version_bones_bbone_len_scale(ListBaseT<Bone> *lb)
     copy_v3_fl3(bone.scale_in, bone.scale_in_x, 1.0f, bone.scale_in_z);
     copy_v3_fl3(bone.scale_out, bone.scale_out_x, 1.0f, bone.scale_out_z);
 
-    do_version_bones_bbone_len_scale(&bone.childbase);
+    do_version_bones_bbone_len_scale(bone.childbase);
   }
 }
 
-static void do_version_constraints_spline_ik_joint_bindings(ListBaseT<bConstraint> *lb)
+static void do_version_constraints_spline_ik_joint_bindings(ListBaseT<bConstraint> &lb)
 {
   /* Binding array data could be freed without properly resetting its size data. */
-  for (bConstraint &con : *lb) {
+  for (bConstraint &con : lb) {
     if (con.type == CONSTRAINT_TYPE_SPLINEIK) {
-      bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con.data);
-      if (data->points == nullptr) {
-        data->numpoints = 0;
+      bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con.data);
+      if (data.points == nullptr) {
+        data.numpoints = 0;
       }
     }
   }
 }
 
-static bNodeSocket *do_version_replace_float_size_with_vector(bNodeTree *ntree,
-                                                              bNode *node,
-                                                              bNodeSocket *socket)
+static bNodeSocket &do_version_replace_float_size_with_vector(bNodeTree &ntree,
+                                                              bNode &node,
+                                                              bNodeSocket &socket)
 {
-  const bNodeSocketValueFloat *socket_value = static_cast<const bNodeSocketValueFloat *>(
-      socket->default_value);
-  const float old_value = socket_value->value;
-  bke::node_remove_socket(*ntree, *node, *socket);
-  bNodeSocket *new_socket = bke::node_add_socket(
-      *ntree,
-      *node,
+  const bNodeSocketValueFloat &socket_value = *static_cast<const bNodeSocketValueFloat *>(
+      socket.default_value);
+  const float old_value = socket_value.value;
+  bke::node_remove_socket(ntree, node, socket);
+  bNodeSocket &new_socket = bke::node_add_socket(
+      ntree,
+      node,
       SOCK_IN,
       *bke::node_static_socket_type(SOCK_VECTOR, PROP_TRANSLATION),
       "Size",
       "Size");
-  bNodeSocketValueVector *value_vector = static_cast<bNodeSocketValueVector *>(
-      new_socket->default_value);
-  copy_v3_fl(value_vector->value, old_value);
+  bNodeSocketValueVector &value_vector = *static_cast<bNodeSocketValueVector *>(
+      new_socket.default_value);
+  copy_v3_fl(value_vector.value, old_value);
   return new_socket;
 }
 
@@ -1524,33 +1525,33 @@ static bool strip_meta_channels_ensure(Strip *strip, void * /*user_data*/)
   return true;
 }
 
-static void do_version_subsurface_methods(bNode *node)
+static void do_version_subsurface_methods(bNode &node)
 {
-  if (node->type_legacy == SH_NODE_SUBSURFACE_SCATTERING) {
-    if (!ELEM(node->custom1, SHD_SUBSURFACE_BURLEY, SHD_SUBSURFACE_RANDOM_WALK_SKIN)) {
-      node->custom1 = SHD_SUBSURFACE_RANDOM_WALK_LEGACY;
+  if (node.type_legacy == SH_NODE_SUBSURFACE_SCATTERING) {
+    if (!ELEM(node.custom1, SHD_SUBSURFACE_BURLEY, SHD_SUBSURFACE_RANDOM_WALK_SKIN)) {
+      node.custom1 = SHD_SUBSURFACE_RANDOM_WALK_LEGACY;
     }
   }
-  else if (node->type_legacy == SH_NODE_BSDF_PRINCIPLED) {
-    if (!ELEM(node->custom2, SHD_SUBSURFACE_BURLEY, SHD_SUBSURFACE_RANDOM_WALK_SKIN)) {
-      node->custom2 = SHD_SUBSURFACE_RANDOM_WALK_LEGACY;
+  else if (node.type_legacy == SH_NODE_BSDF_PRINCIPLED) {
+    if (!ELEM(node.custom2, SHD_SUBSURFACE_BURLEY, SHD_SUBSURFACE_RANDOM_WALK_SKIN)) {
+      node.custom2 = SHD_SUBSURFACE_RANDOM_WALK_LEGACY;
     }
   }
 }
 
-static void version_geometry_nodes_add_attribute_input_settings(NodesModifierData *nmd)
+static void version_geometry_nodes_add_attribute_input_settings(NodesModifierData &nmd)
 {
-  if (nmd->settings_legacy.properties == nullptr) {
+  if (nmd.settings_legacy.properties == nullptr) {
     return;
   }
   /* Before versioning the properties, make sure it hasn't been done already. */
-  for (const IDProperty &property : nmd->settings_legacy.properties->data.group) {
+  for (const IDProperty &property : nmd.settings_legacy.properties->data.group) {
     if (strstr(property.name, "_use_attribute") || strstr(property.name, "_attribute_name")) {
       return;
     }
   }
 
-  for (IDProperty &property : nmd->settings_legacy.properties->data.group.items_mutable()) {
+  for (IDProperty &property : nmd.settings_legacy.properties->data.group.items_mutable()) {
     if (!ELEM(property.type, IDP_FLOAT, IDP_INT, IDP_ARRAY)) {
       continue;
     }
@@ -1563,13 +1564,13 @@ static void version_geometry_nodes_add_attribute_input_settings(NodesModifierDat
     SNPRINTF(use_attribute_prop_name, "%s%s", property.name, "_use_attribute");
 
     IDProperty *use_attribute_prop = bke::idprop::create(use_attribute_prop_name, 0).release();
-    IDP_AddToGroup(nmd->settings_legacy.properties, use_attribute_prop);
+    IDP_AddToGroup(nmd.settings_legacy.properties, use_attribute_prop);
 
     char attribute_name_prop_name[MAX_IDPROP_NAME];
     SNPRINTF(attribute_name_prop_name, "%s%s", property.name, "_attribute_name");
 
     IDProperty *attribute_prop = bke::idprop::create(attribute_name_prop_name, "").release();
-    IDP_AddToGroup(nmd->settings_legacy.properties, attribute_prop);
+    IDP_AddToGroup(nmd.settings_legacy.properties, attribute_prop);
   }
 }
 
@@ -1636,7 +1637,7 @@ static void correct_bone_roll_value(const float head[3],
                                     const float tail[3],
                                     const float check_x_axis[3],
                                     const float check_y_axis[3],
-                                    float *r_roll)
+                                    float &r_roll)
 {
   const float SAFE_THRESHOLD = 1.0e-5f;
   float vec[3], bone_mat[3][3], vec2[3];
@@ -1650,39 +1651,39 @@ static void correct_bone_roll_value(const float head[3],
     /* Use the armature matrix to double-check if adjustment is needed.
      * This should minimize issues if the file is bounced back and forth between
      * 2.92 and 2.91, provided Edit Mode isn't entered on the armature in 2.91. */
-    vec_roll_to_mat3(vec, *r_roll, bone_mat);
+    vec_roll_to_mat3(vec, r_roll, bone_mat);
 
     UNUSED_VARS_NDEBUG(check_y_axis);
     BLI_assert(dot_v3v3(bone_mat[1], check_y_axis) > 0.999f);
 
     if (dot_v3v3(bone_mat[0], check_x_axis) < 0.999f) {
       /* Recompute roll using legacy code to interpret the old value. */
-      legacy_vec_roll_to_mat3_normalized(vec, *r_roll, bone_mat);
-      mat3_to_vec_roll(bone_mat, vec2, r_roll);
+      legacy_vec_roll_to_mat3_normalized(vec, r_roll, bone_mat);
+      mat3_to_vec_roll(bone_mat, vec2, &r_roll);
       BLI_assert(compare_v3v3(vec, vec2, 0.001f));
     }
   }
 }
 
 /* Update the armature Bone roll fields for bones very close to -Y direction. */
-static void do_version_bones_roll(ListBaseT<Bone> *lb)
+static void do_version_bones_roll(ListBaseT<Bone> &lb)
 {
-  for (Bone &bone : *lb) {
+  for (Bone &bone : lb) {
     /* Parent-relative orientation (used for posing). */
-    correct_bone_roll_value(bone.head, bone.tail, bone.bone_mat[0], bone.bone_mat[1], &bone.roll);
+    correct_bone_roll_value(bone.head, bone.tail, bone.bone_mat[0], bone.bone_mat[1], bone.roll);
 
     /* Absolute orientation (used for Edit mode). */
     correct_bone_roll_value(
-        bone.arm_head, bone.arm_tail, bone.arm_mat[0], bone.arm_mat[1], &bone.arm_roll);
+        bone.arm_head, bone.arm_tail, bone.arm_mat[0], bone.arm_mat[1], bone.arm_roll);
 
-    do_version_bones_roll(&bone.childbase);
+    do_version_bones_roll(bone.childbase);
   }
 }
 
-static void version_geometry_nodes_set_position_node_offset(bNodeTree *ntree)
+static void version_geometry_nodes_set_position_node_offset(bNodeTree &ntree)
 {
   /* Add the new Offset socket. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy != GEO_NODE_SET_POSITION) {
       continue;
     }
@@ -1690,55 +1691,55 @@ static void version_geometry_nodes_set_position_node_offset(bNodeTree *ntree)
       /* The offset socket didn't exist in the file yet. */
       return;
     }
-    bNodeSocket *old_offset_socket = static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 3));
-    if (old_offset_socket->type == SOCK_VECTOR) {
+    bNodeSocket &old_offset_socket = *static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 3));
+    if (old_offset_socket.type == SOCK_VECTOR) {
       /* Versioning happened already. */
       return;
     }
     /* Change identifier of old socket, so that there is no name collision. */
-    version_node_socket_identifier_set(*old_offset_socket, "Offset_old");
+    version_node_socket_identifier_set(old_offset_socket, "Offset_old");
     bke::node_add_static_socket(
-        *ntree, node, SOCK_IN, SOCK_VECTOR, PROP_TRANSLATION, "Offset", "Offset");
+        ntree, node, SOCK_IN, SOCK_VECTOR, PROP_TRANSLATION, "Offset", "Offset");
   }
 
   /* Relink links that were connected to Position while Offset was enabled. */
-  for (bNodeLink &link : ntree->links) {
+  for (bNodeLink &link : ntree.links) {
     if (link.tonode->type_legacy != GEO_NODE_SET_POSITION) {
       continue;
     }
     if (!STREQ(link.tosock->identifier, "Position")) {
       continue;
     }
-    bNodeSocket *old_offset_socket = static_cast<bNodeSocket *>(
+    bNodeSocket &old_offset_socket = *static_cast<bNodeSocket *>(
         BLI_findlink(&link.tonode->inputs, 3));
     /* This assumes that the offset is not linked to something else. That seems to be a reasonable
      * assumption, because the node is probably only ever used in one or the other mode. */
     const bool offset_enabled =
-        (static_cast<bNodeSocketValueBoolean *>(old_offset_socket->default_value))->value;
+        (static_cast<bNodeSocketValueBoolean *>(old_offset_socket.default_value))->value;
     if (offset_enabled) {
       /* Relink to new offset socket. */
-      link.tosock = old_offset_socket->next;
+      link.tosock = old_offset_socket.next;
     }
   }
 
   /* Remove old Offset socket. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy != GEO_NODE_SET_POSITION) {
       continue;
     }
-    bNodeSocket *old_offset_socket = static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 3));
-    bke::node_remove_socket(*ntree, node, *old_offset_socket);
+    bNodeSocket &old_offset_socket = *static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 3));
+    bke::node_remove_socket(ntree, node, old_offset_socket);
   }
 }
 
-static void version_node_tree_socket_id_delim(bNodeTree *ntree)
+static void version_node_tree_socket_id_delim(bNodeTree &ntree)
 {
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     for (bNodeSocket &socket : node.inputs) {
-      version_node_socket_id_delim(&socket);
+      version_node_socket_id_delim(socket);
     }
     for (bNodeSocket &socket : node.outputs) {
-      version_node_socket_id_delim(&socket);
+      version_node_socket_id_delim(socket);
     }
   }
 }
@@ -1767,7 +1768,7 @@ static bool version_seq_fix_broken_sound_strips(Strip *strip, void * /*user_data
   }
 
   strip->speed_factor = 1.0f;
-  seq::retiming_data_clear(strip);
+  seq::retiming_data_clear(*strip);
 
   /* Broken files do have negative start offset, which should not be present in sound strips. */
   if (strip->startofs < 0) {
@@ -1788,24 +1789,24 @@ static bool version_seq_fix_broken_sound_strips(Strip *strip, void * /*user_data
  */
 
 static void version_liboverride_rnacollections_insertion_object_constraints(
-    ListBaseT<bConstraint> *constraints, IDOverrideLibraryProperty *op)
+    ListBaseT<bConstraint> &constraints, IDOverrideLibraryProperty &op)
 {
-  for (IDOverrideLibraryPropertyOperation &opop : op->operations.items_mutable()) {
+  for (IDOverrideLibraryPropertyOperation &opop : op.operations.items_mutable()) {
     if (opop.operation != LIBOVERRIDE_OP_INSERT_AFTER) {
       continue;
     }
-    bConstraint *constraint_anchor = static_cast<bConstraint *>(
-        BLI_listbase_string_or_index_find(constraints,
+    const bConstraint *constraint_anchor = static_cast<bConstraint *>(
+        BLI_listbase_string_or_index_find(&constraints,
                                           opop.subitem_local_name,
                                           offsetof(bConstraint, name),
                                           opop.subitem_local_index));
-    bConstraint *constraint_src = constraint_anchor != nullptr ? constraint_anchor->next :
-                                                                 constraints->first();
+    const bConstraint *constraint_src = constraint_anchor != nullptr ? constraint_anchor->next :
+                                                                       constraints.first();
 
     if (constraint_src == nullptr) {
       /* Invalid case, just remove that override property operation. */
       CLOG_ERROR(&LOG, "Could not find source constraint in stored override data");
-      BKE_lib_override_library_property_operation_delete(op, &opop);
+      BKE_lib_override_library_property_operation_delete(op, opop);
       continue;
     }
 
@@ -1816,9 +1817,9 @@ static void version_liboverride_rnacollections_insertion_object_constraints(
   }
 }
 
-static void version_liboverride_rnacollections_insertion_object(Object *object)
+static void version_liboverride_rnacollections_insertion_object(Object &object)
 {
-  IDOverrideLibrary *liboverride = object->id.override_library;
+  IDOverrideLibrary &liboverride = *object.id.override_library;
   IDOverrideLibraryProperty *op;
 
   op = BKE_lib_override_library_property_find(liboverride, "modifiers");
@@ -1827,17 +1828,18 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
       if (opop.operation != LIBOVERRIDE_OP_INSERT_AFTER) {
         continue;
       }
-      ModifierData *mod_anchor = static_cast<ModifierData *>(
-          BLI_listbase_string_or_index_find(&object->modifiers,
+      const ModifierData *mod_anchor = static_cast<ModifierData *>(
+          BLI_listbase_string_or_index_find(&object.modifiers,
                                             opop.subitem_local_name,
                                             offsetof(ModifierData, name),
                                             opop.subitem_local_index));
-      ModifierData *mod_src = mod_anchor != nullptr ? mod_anchor->next : object->modifiers.first();
+      const ModifierData *mod_src = mod_anchor != nullptr ? mod_anchor->next :
+                                                            object.modifiers.first();
 
       if (mod_src == nullptr) {
         /* Invalid case, just remove that override property operation. */
         CLOG_ERROR(&LOG, "Could not find source modifier in stored override data");
-        BKE_lib_override_library_property_operation_delete(op, &opop);
+        BKE_lib_override_library_property_operation_delete(*op, opop);
         continue;
       }
 
@@ -1854,20 +1856,20 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
       if (opop.operation != LIBOVERRIDE_OP_INSERT_AFTER) {
         continue;
       }
-      GpencilModifierData *gp_mod_anchor = static_cast<GpencilModifierData *>(
-          BLI_listbase_string_or_index_find(&object->greasepencil_modifiers,
+      const GpencilModifierData *gp_mod_anchor = static_cast<GpencilModifierData *>(
+          BLI_listbase_string_or_index_find(&object.greasepencil_modifiers,
                                             opop.subitem_local_name,
                                             offsetof(GpencilModifierData, name),
                                             opop.subitem_local_index));
-      GpencilModifierData *gp_mod_src = gp_mod_anchor != nullptr ?
-                                            gp_mod_anchor->next :
-                                            static_cast<GpencilModifierData *>(
-                                                object->greasepencil_modifiers.first());
+      const GpencilModifierData *gp_mod_src = gp_mod_anchor != nullptr ?
+                                                  gp_mod_anchor->next :
+                                                  static_cast<GpencilModifierData *>(
+                                                      object.greasepencil_modifiers.first());
 
       if (gp_mod_src == nullptr) {
         /* Invalid case, just remove that override property operation. */
         CLOG_ERROR(&LOG, "Could not find source GP modifier in stored override data");
-        BKE_lib_override_library_property_operation_delete(op, &opop);
+        BKE_lib_override_library_property_operation_delete(*op, opop);
         continue;
       }
 
@@ -1880,18 +1882,18 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
 
   op = BKE_lib_override_library_property_find(liboverride, "constraints");
   if (op != nullptr) {
-    version_liboverride_rnacollections_insertion_object_constraints(&object->constraints, op);
+    version_liboverride_rnacollections_insertion_object_constraints(object.constraints, *op);
   }
 
-  if (object->pose != nullptr) {
-    for (bPoseChannel &pchan : object->pose->chanbase) {
+  if (object.pose != nullptr) {
+    for (bPoseChannel &pchan : object.pose->chanbase) {
       char rna_path[26 + (sizeof(pchan.name) * 2) + 1];
       char name_esc[sizeof(pchan.name) * 2];
       BLI_str_escape(name_esc, pchan.name);
       SNPRINTF_UTF8(rna_path, "pose.bones[\"%s\"].constraints", name_esc);
       op = BKE_lib_override_library_property_find(liboverride, rna_path);
       if (op != nullptr) {
-        version_liboverride_rnacollections_insertion_object_constraints(&pchan.constraints, op);
+        version_liboverride_rnacollections_insertion_object_constraints(pchan.constraints, *op);
       }
     }
   }
@@ -1899,12 +1901,12 @@ static void version_liboverride_rnacollections_insertion_object(Object *object)
 
 static void version_liboverride_rnacollections_insertion_animdata(ID *id)
 {
-  AnimData *anim_data = BKE_animdata_from_id(id);
+  const AnimData *anim_data = BKE_animdata_from_id(id);
   if (anim_data == nullptr) {
     return;
   }
 
-  IDOverrideLibrary *liboverride = id->override_library;
+  IDOverrideLibrary &liboverride = *id->override_library;
   IDOverrideLibraryProperty *op;
 
   op = BKE_lib_override_library_property_find(liboverride, "animation_data.nla_tracks");
@@ -1925,49 +1927,49 @@ static void version_liboverride_rnacollections_insertion_animdata(ID *id)
   }
 }
 
-static void versioning_replace_legacy_mix_rgb_node(bNodeTree *ntree)
+static void versioning_replace_legacy_mix_rgb_node(bNodeTree &ntree)
 {
   version_node_input_socket_name(ntree, SH_NODE_MIX_RGB_LEGACY, "Fac", "Factor_Float");
   version_node_input_socket_name(ntree, SH_NODE_MIX_RGB_LEGACY, "Color1", "A_Color");
   version_node_input_socket_name(ntree, SH_NODE_MIX_RGB_LEGACY, "Color2", "B_Color");
   version_node_output_socket_name(ntree, SH_NODE_MIX_RGB_LEGACY, "Color", "Result_Color");
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy == SH_NODE_MIX_RGB_LEGACY) {
       STRNCPY_UTF8(node.idname, "ShaderNodeMix");
       node.type_legacy = SH_NODE_MIX;
-      NodeShaderMix *data = MEM_new<NodeShaderMix>(__func__);
-      data->blend_type = node.custom1;
-      data->clamp_result = (node.custom2 & SHD_MIXRGB_CLAMP) ? 1 : 0;
-      data->clamp_factor = 1;
-      data->data_type = SOCK_RGBA;
-      data->factor_mode = NODE_MIX_MODE_UNIFORM;
-      node.storage = data;
+      NodeShaderMix &data = *MEM_new<NodeShaderMix>(__func__);
+      data.blend_type = node.custom1;
+      data.clamp_result = (node.custom2 & SHD_MIXRGB_CLAMP) ? 1 : 0;
+      data.clamp_factor = 1;
+      data.data_type = SOCK_RGBA;
+      data.factor_mode = NODE_MIX_MODE_UNIFORM;
+      node.storage = &data;
     }
   }
 }
 
-static void version_fix_image_format_copy(Main *bmain, ImageFormatData *format)
+static void version_fix_image_format_copy(const Main &bmain, ImageFormatData &format)
 {
   /* Fix bug where curves in image format were not properly copied to file output
    * node, incorrectly sharing a pointer with the scene settings. Copy the data
    * structure now as it should have been done in the first place. */
-  if (format->view_settings.curve_mapping) {
-    for (Scene &scene : bmain->scenes) {
-      if (format != &scene.r.im_format && ELEM(format->view_settings.curve_mapping,
-                                               scene.view_settings.curve_mapping,
-                                               scene.r.im_format.view_settings.curve_mapping))
+  if (format.view_settings.curve_mapping) {
+    for (const Scene &scene : bmain.scenes) {
+      if (&format != &scene.r.im_format && ELEM(format.view_settings.curve_mapping,
+                                                scene.view_settings.curve_mapping,
+                                                scene.r.im_format.view_settings.curve_mapping))
       {
-        format->view_settings.curve_mapping = BKE_curvemapping_copy(
-            format->view_settings.curve_mapping);
+        format.view_settings.curve_mapping = BKE_curvemapping_copy(
+            format.view_settings.curve_mapping);
         break;
       }
     }
 
     /* Remove any invalid curves with missing data. */
-    if (format->view_settings.curve_mapping->cm[0].curve == nullptr) {
-      BKE_curvemapping_free(format->view_settings.curve_mapping);
-      format->view_settings.curve_mapping = nullptr;
-      format->view_settings.flag &= ~COLORMANAGE_VIEW_USE_CURVES;
+    if (format.view_settings.curve_mapping->cm[0].curve == nullptr) {
+      BKE_curvemapping_free(format.view_settings.curve_mapping);
+      format.view_settings.curve_mapping = nullptr;
+      format.view_settings.flag &= ~COLORMANAGE_VIEW_USE_CURVES;
     }
   }
 }
@@ -1976,12 +1978,12 @@ static void version_fix_image_format_copy(Main *bmain, ImageFormatData *format)
  * Some editors would manually manage visibility of regions, or lazy create them based on
  * context. Ensure they are always there now, and use the new #ARegionType.poll().
  */
-static void version_ensure_missing_regions(ScrArea *area, SpaceLink *sl)
+static void version_ensure_missing_regions(ScrArea &area, SpaceLink &sl)
 {
-  ListBaseT<ARegion> *regionbase = (sl == area->spacedata.first_) ? &area->regionbase :
-                                                                    &sl->regionbase;
+  ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                      &sl.regionbase);
 
-  switch (sl->spacetype) {
+  switch (sl.spacetype) {
     case SPACE_FILE: {
       if (ARegion *ui_region = do_versions_add_region_if_not_found(
               regionbase, RGN_TYPE_UI, "versioning: UI region for file", RGN_TYPE_TOOLS))
@@ -2011,19 +2013,19 @@ static void version_ensure_missing_regions(ScrArea *area, SpaceLink *sl)
     case SPACE_CLIP: {
       ARegion *region;
 
-      region = do_versions_ensure_region(
+      region = &do_versions_ensure_region(
           regionbase, RGN_TYPE_UI, "versioning: properties region for clip", RGN_TYPE_HEADER);
       region->alignment = RGN_ALIGN_RIGHT;
       region->flag &= ~RGN_FLAG_HIDDEN;
 
-      region = do_versions_ensure_region(
+      region = &do_versions_ensure_region(
           regionbase, RGN_TYPE_CHANNELS, "versioning: channels region for clip", RGN_TYPE_UI);
       region->alignment = RGN_ALIGN_LEFT;
       region->flag &= ~RGN_FLAG_HIDDEN;
       region->v2d.scroll = V2D_SCROLL_BOTTOM;
       region->v2d.flag = V2D_VIEWSYNC_AREA_VERTICAL;
 
-      region = do_versions_ensure_region(
+      region = &do_versions_ensure_region(
           regionbase, RGN_TYPE_PREVIEW, "versioning: preview region for clip", RGN_TYPE_WINDOW);
       region->flag &= ~RGN_FLAG_HIDDEN;
 
@@ -2037,11 +2039,11 @@ static void version_ensure_missing_regions(ScrArea *area, SpaceLink *sl)
                                 "versioning: channels region for sequencer",
                                 RGN_TYPE_TOOLS);
 
-      region = do_versions_ensure_region(regionbase,
-                                         RGN_TYPE_PREVIEW,
-                                         "versioning: preview region for sequencer",
-                                         RGN_TYPE_CHANNELS);
-      sequencer_init_preview_region(region);
+      region = &do_versions_ensure_region(regionbase,
+                                          RGN_TYPE_PREVIEW,
+                                          "versioning: preview region for sequencer",
+                                          RGN_TYPE_CHANNELS);
+      sequencer_init_preview_region(*region);
 
       break;
     }
@@ -2052,9 +2054,9 @@ static void version_ensure_missing_regions(ScrArea *area, SpaceLink *sl)
  * Change override RNA path from `frame_{start,end}` to `frame_{start,end}_raw`.
  * See #102662.
  */
-static void version_liboverride_nla_strip_frame_start_end(IDOverrideLibrary *liboverride,
+static void version_liboverride_nla_strip_frame_start_end(IDOverrideLibrary &liboverride,
                                                           const char *parent_rna_path,
-                                                          NlaStrip *strip)
+                                                          const NlaStrip *strip)
 {
   if (!strip) {
     return;
@@ -2090,7 +2092,7 @@ static void version_liboverride_nla_strip_frame_start_end(IDOverrideLibrary *lib
   }
 
   /* Handle meta-strip contents. */
-  for (NlaStrip &substrip : strip->strips) {
+  for (const NlaStrip &substrip : strip->strips) {
     version_liboverride_nla_strip_frame_start_end(liboverride, rna_path_strip.c_str(), &substrip);
   }
 }
@@ -2104,10 +2106,10 @@ static void version_liboverride_nla_frame_start_end(ID *id, AnimData *adt)
   }
 
   for (const auto [track_index, track] : adt->nla_tracks.enumerate()) {
-    char *rna_path_track = BLI_sprintfN("animation_data.nla_tracks[%d]", track_index);
+    const char *rna_path_track = BLI_sprintfN("animation_data.nla_tracks[%d]", track_index);
 
-    for (NlaStrip &strip : track.strips) {
-      version_liboverride_nla_strip_frame_start_end(liboverride, rna_path_track, &strip);
+    for (const NlaStrip &strip : track.strips) {
+      version_liboverride_nla_strip_frame_start_end(*liboverride, rna_path_track, &strip);
     }
 
     MEM_delete(rna_path_track);
@@ -2115,7 +2117,7 @@ static void version_liboverride_nla_frame_start_end(ID *id, AnimData *adt)
 }
 
 /* NOLINTNEXTLINE: readability-function-size */
-void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
+void blo_do_versions_300(const FileData &fd, const Library * /*lib*/, Main *bmain)
 {
   /* The #SCE_SNAP_SEQ flag has been removed in favor of the #SCE_SNAP which can be used for each
    * snap_flag member individually. */
@@ -2123,20 +2125,20 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 1)) {
     /* Set default value for the new bisect_threshold parameter in the mirror modifier. */
-    if (!DNA_struct_member_exists(fd->filesdna, "MirrorModifierData", "float", "bisect_threshold"))
+    if (!DNA_struct_member_exists(*fd.filesdna, "MirrorModifierData", "float", "bisect_threshold"))
     {
       for (Object &ob : bmain->objects) {
         for (ModifierData &md : ob.modifiers) {
           if (md.type == eModifierType_Mirror) {
-            MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(&md);
+            MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
             /* This was the previous hard-coded value. */
-            mmd->bisect_threshold = 0.001f;
+            mmd.bisect_threshold = 0.001f;
           }
         }
       }
     }
     /* Grease Pencil: Set default value for dilate pixels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "BrushGpencilSettings", "int", "dilate_pixels")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "BrushGpencilSettings", "int", "dilate_pixels")) {
       for (Brush &brush : bmain->brushes) {
         if (brush.gpencil_settings) {
           brush.gpencil_settings->dilate_pixels = 1;
@@ -2146,9 +2148,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 2)) {
-    version_switch_node_input_prefix(bmain);
+    version_switch_node_input_prefix(*bmain);
 
-    if (!DNA_struct_member_exists(fd->filesdna, "bPoseChannel", "float", "custom_scale_xyz[3]")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "bPoseChannel", "float", "custom_scale_xyz[3]")) {
       for (Object &ob : bmain->objects) {
         if (ob.pose == nullptr) {
           continue;
@@ -2166,8 +2168,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
             ARegion *new_sidebar = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_UI, "sidebar for spreadsheet", RGN_TYPE_FOOTER);
             if (new_sidebar != nullptr) {
@@ -2184,29 +2186,29 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(&sl);
-            sspreadsheet->filter_flag |= SPREADSHEET_FILTER_ENABLE;
+            SpaceSpreadsheet &sspreadsheet = reinterpret_cast<SpaceSpreadsheet &>(sl);
+            sspreadsheet.filter_flag |= SPREADSHEET_FILTER_ENABLE;
           }
         }
       }
     }
 
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_node_socket_name(ntree, GEO_NODE_BOUNDING_BOX, "Mesh", "Bounding Box");
+        version_node_socket_name(*ntree, GEO_NODE_BOUNDING_BOX, "Mesh", "Bounding Box");
       }
     }
     FOREACH_NODETREE_END;
 
-    if (!DNA_struct_member_exists(fd->filesdna, "FileAssetSelectParams", "short", "import_method"))
+    if (!DNA_struct_member_exists(*fd.filesdna, "FileAssetSelectParams", "short", "import_method"))
     {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_FILE) {
-              SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-              if (sfile->asset_params) {
-                sfile->asset_params->import_method = FILE_ASSET_IMPORT_APPEND;
+              SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+              if (sfile.asset_params) {
+                sfile.asset_params->import_method = FILE_ASSET_IMPORT_APPEND;
               }
             }
           }
@@ -2215,10 +2217,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Initialize length-wise scale B-Bone settings. */
-    if (!DNA_struct_member_exists(fd->filesdna, "Bone", "int", "bbone_flag")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "Bone", "int", "bbone_flag")) {
       /* Update armature data and pose channels. */
       for (bArmature &arm : bmain->armatures) {
-        do_version_bones_bbone_len_scale(&arm.bonebase);
+        do_version_bones_bbone_len_scale(arm.bonebase);
       }
 
       for (Object &ob : bmain->objects) {
@@ -2233,13 +2235,13 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       /* Update action curves and drivers. */
       for (bAction &act : bmain->actions) {
         for (FCurve &fcu : act.curves.items_mutable()) {
-          do_version_bbone_len_scale_fcurve_fix(&fcu);
+          do_version_bbone_len_scale_fcurve_fix(fcu);
         }
       }
 
-      BKE_animdata_main_cb(bmain, [](ID * /*id*/, AnimData *adt) {
+      BKE_animdata_main_cb(*bmain, [](const ID * /*id*/, AnimData *adt) {
         for (FCurve &fcu : adt->drivers.items_mutable()) {
-          do_version_bbone_len_scale_fcurve_fix(&fcu);
+          do_version_bbone_len_scale_fcurve_fix(fcu);
         }
       });
     }
@@ -2251,8 +2253,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
             ARegion *spreadsheet_dataset_region = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_CHANNELS, "spreadsheet dataset region", RGN_TYPE_FOOTER);
 
@@ -2272,8 +2274,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &space : area.spacedata) {
           /* Disable View Layers filter. */
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            space_outliner->filter |= SO_FILTER_NO_VIEW_LAYERS;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            space_outliner.filter |= SO_FILTER_NO_VIEW_LAYERS;
           }
         }
       }
@@ -2282,37 +2284,37 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 7)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
-      tool_settings->snap_flag |= SCE_SNAP_SEQ;
-      short snap_mode = tool_settings->snap_mode;
-      short snap_node_mode = tool_settings->snap_node_mode;
-      short snap_uv_mode = tool_settings->snap_uv_mode;
-      tool_settings->snap_mode &= ~eSnapMode((1 << 4) | (1 << 5) | (1 << 6));
-      tool_settings->snap_node_mode &= ~((1 << 5) | (1 << 6));
-      tool_settings->snap_uv_mode &= ~eSnapMode(1 << 4);
+      ToolSettings &tool_settings = *scene.toolsettings;
+      tool_settings.snap_flag |= SCE_SNAP_SEQ;
+      short snap_mode = tool_settings.snap_mode;
+      short snap_node_mode = tool_settings.snap_node_mode;
+      short snap_uv_mode = tool_settings.snap_uv_mode;
+      tool_settings.snap_mode &= ~eSnapMode((1 << 4) | (1 << 5) | (1 << 6));
+      tool_settings.snap_node_mode &= ~((1 << 5) | (1 << 6));
+      tool_settings.snap_uv_mode &= ~eSnapMode(1 << 4);
       if (snap_mode & (1 << 4)) {
-        tool_settings->snap_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
+        tool_settings.snap_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
       }
       if (snap_mode & (1 << 5)) {
-        tool_settings->snap_mode |= eSnapMode(1 << 4); /* SCE_SNAP_TO_EDGE_MIDPOINT */
+        tool_settings.snap_mode |= eSnapMode(1 << 4); /* SCE_SNAP_TO_EDGE_MIDPOINT */
       }
       if (snap_mode & (1 << 6)) {
-        tool_settings->snap_mode |= eSnapMode(1 << 5); /* SCE_SNAP_TO_EDGE_PERPENDICULAR */
+        tool_settings.snap_mode |= eSnapMode(1 << 5); /* SCE_SNAP_TO_EDGE_PERPENDICULAR */
       }
       if (snap_node_mode & (1 << 5)) {
-        tool_settings->snap_node_mode |= (1 << 0); /* SCE_SNAP_TO_NODE_X */
+        tool_settings.snap_node_mode |= (1 << 0); /* SCE_SNAP_TO_NODE_X */
       }
       if (snap_node_mode & (1 << 6)) {
-        tool_settings->snap_node_mode |= (1 << 1); /* SCE_SNAP_TO_NODE_Y */
+        tool_settings.snap_node_mode |= (1 << 1); /* SCE_SNAP_TO_NODE_Y */
       }
       if (snap_uv_mode & (1 << 4)) {
-        tool_settings->snap_uv_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
+        tool_settings.snap_uv_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
       }
 
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->snap_mode = SEQ_SNAP_TO_STRIPS | SEQ_SNAP_TO_CURRENT_FRAME |
-                                           SEQ_SNAP_TO_STRIP_HOLD;
-      sequencer_tool_settings->snap_distance = 15;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.snap_mode = SEQ_SNAP_TO_STRIPS | SEQ_SNAP_TO_CURRENT_FRAME |
+                                          SEQ_SNAP_TO_STRIP_HOLD;
+      sequencer_tool_settings.snap_distance = 15;
     }
   }
 
@@ -2334,7 +2336,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       animrig::versioning::action_groups_reconstruct(&act);
     }
 
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == GEO_NODE_SUBDIVIDE_MESH) {
@@ -2348,10 +2350,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 10)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
-      if (tool_settings->snap_uv_mode & eSnapMode(1 << 4)) {
-        tool_settings->snap_uv_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
-        tool_settings->snap_uv_mode &= ~eSnapMode(1 << 4);
+      ToolSettings &tool_settings = *scene.toolsettings;
+      if (tool_settings.snap_uv_mode & eSnapMode(1 << 4)) {
+        tool_settings.snap_uv_mode |= eSnapMode(1 << 6); /* SCE_SNAP_TO_INCREMENT */
+        tool_settings.snap_uv_mode &= ~eSnapMode(1 << 4);
       }
     }
     for (Material &mat : bmain->materials) {
@@ -2364,17 +2366,17 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 13)) {
     /* Convert Surface Deform to sparse-capable bind structure. */
     if (!DNA_struct_member_exists(
-            fd->filesdna, "SurfaceDeformModifierData", "int", "mesh_verts_num"))
+            *fd.filesdna, "SurfaceDeformModifierData", "int", "mesh_verts_num"))
     {
       for (Object &ob : bmain->objects) {
         for (ModifierData &md : ob.modifiers) {
           if (md.type == eModifierType_SurfaceDeform) {
-            SurfaceDeformModifierData *smd = reinterpret_cast<SurfaceDeformModifierData *>(&md);
-            if (smd->bind_verts_num && smd->verts) {
-              smd->mesh_verts_num = smd->bind_verts_num;
+            SurfaceDeformModifierData &smd = reinterpret_cast<SurfaceDeformModifierData &>(md);
+            if (smd.bind_verts_num && smd.verts) {
+              smd.mesh_verts_num = smd.bind_verts_num;
 
-              for (uint i = 0; i < smd->bind_verts_num; i++) {
-                smd->verts[i].vertex_idx = i;
+              for (uint i = 0; i < smd.bind_verts_num; i++) {
+                smd.verts[i].vertex_idx = i;
               }
             }
           }
@@ -2382,10 +2384,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         if (ob.type == OB_GPENCIL_LEGACY) {
           for (GpencilModifierData &md : ob.greasepencil_modifiers) {
             if (md.type == eGpencilModifierType_Lineart) {
-              LineartGpencilModifierData *lmd = reinterpret_cast<LineartGpencilModifierData *>(
-                  &md);
-              lmd->flags |= MOD_LINEART_USE_CACHE;
-              lmd->chain_smooth_tolerance = 0.2f;
+              LineartGpencilModifierData &lmd = reinterpret_cast<LineartGpencilModifierData &>(md);
+              lmd.flags |= MOD_LINEART_USE_CACHE;
+              lmd.chain_smooth_tolerance = 0.2f;
             }
           }
         }
@@ -2393,25 +2394,25 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     if (!DNA_struct_member_exists(
-            fd->filesdna, "WorkSpace", "AssetLibraryReference", "asset_library"))
+            *fd.filesdna, "WorkSpace", "AssetLibraryReference", "asset_library"))
     {
       for (WorkSpace &workspace : bmain->workspaces) {
-        BKE_asset_library_reference_init_default(&workspace.asset_library_ref);
+        BKE_asset_library_reference_init_default(workspace.asset_library_ref);
       }
     }
 
     if (!DNA_struct_member_exists(
-            fd->filesdna, "FileAssetSelectParams", "AssetLibraryReference", "asset_library_ref"))
+            *fd.filesdna, "FileAssetSelectParams", "AssetLibraryReference", "asset_library_ref"))
     {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &space : area.spacedata) {
             if (space.spacetype == SPACE_FILE) {
-              SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&space);
-              if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+              SpaceFile &sfile = reinterpret_cast<SpaceFile &>(space);
+              if (sfile.browse_mode != FILE_BROWSE_MODE_ASSETS) {
                 continue;
               }
-              BKE_asset_library_reference_init_default(&sfile->asset_params->asset_library_ref);
+              BKE_asset_library_reference_init_default(sfile.asset_params->asset_library_ref);
             }
           }
         }
@@ -2420,15 +2421,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Set default 2D annotation placement. */
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *ts = scene.toolsettings;
-      ts->gpencil_v2d_align = GP_PROJECT_VIEWSPACE | GP_PROJECT_CURSOR;
+      ToolSettings &ts = *scene.toolsettings;
+      ts.gpencil_v2d_align = GP_PROJECT_VIEWSPACE | GP_PROJECT_CURSOR;
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 14)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
-      tool_settings->snap_flag &= ~SCE_SNAP_SEQ;
+      ToolSettings &tool_settings = *scene.toolsettings;
+      tool_settings.snap_flag &= ~SCE_SNAP_SEQ;
     }
   }
 
@@ -2437,8 +2438,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->flag |= eSpaceSeq_Flag(SEQ_TIMELINE_SHOW_GRID);
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.flag |= eSpaceSeq_Flag(SEQ_TIMELINE_SHOW_GRID);
           }
         }
       }
@@ -2447,20 +2448,20 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   /* Font names were copied directly into ID names, see: #90417. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 16)) {
-    ListBaseT<ID> *lb = which_libbase(bmain, ID_VF);
-    BKE_main_id_repair_duplicate_names_listbase(bmain, lb);
+    ListBaseT<ID> &lb = *which_libbase(bmain, ID_VF);
+    BKE_main_id_repair_duplicate_names_listbase(*bmain, lb);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 17)) {
     if (!DNA_struct_member_exists(
-            fd->filesdna, "View3DOverlay", "float", "normals_constant_screen_size"))
+            *fd.filesdna, "View3DOverlay", "float", "normals_constant_screen_size"))
     {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              v3d->overlay.normals_constant_screen_size = 7.0f;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              v3d.overlay.normals_constant_screen_size = 7.0f;
             }
           }
         }
@@ -2474,7 +2475,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
        * their constraints. */
       if (ob.pose) {
         for (bPoseChannel &pchan : ob.pose->chanbase) {
-          do_version_constraints_spline_ik_joint_bindings(&pchan.constraints);
+          do_version_constraints_spline_ik_joint_bindings(pchan.constraints);
         }
       }
     }
@@ -2483,7 +2484,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   /* Move visibility from Cycles to Blender. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 17)) {
     for (Object &object : bmain->objects) {
-      IDProperty *cvisibility = version_cycles_visibility_properties_from_ID(&object.id);
+      const IDProperty *cvisibility = version_cycles_visibility_properties_from_ID(&object.id);
       int flag = 0;
 
       if (cvisibility) {
@@ -2500,7 +2501,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         flag |= version_cycles_property_boolean(cvisibility, "shadow", true) ? 0 : OB_HIDE_SHADOW;
       }
 
-      IDProperty *cobject = version_cycles_properties_from_ID(&object.id);
+      const IDProperty *cobject = version_cycles_properties_from_ID(&object.id);
       if (cobject) {
         flag |= version_cycles_property_boolean(cobject, "is_holdout", false) ? OB_HOLDOUT : 0;
         flag |= version_cycles_property_boolean(cobject, "is_shadow_catcher", false) ?
@@ -2520,15 +2521,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 18)) {
     if (!DNA_struct_member_exists(
-            fd->filesdna, "WorkSpace", "AssetLibraryReference", "asset_library_ref"))
+            *fd.filesdna, "WorkSpace", "AssetLibraryReference", "asset_library_ref"))
     {
       for (WorkSpace &workspace : bmain->workspaces) {
-        BKE_asset_library_reference_init_default(&workspace.asset_library_ref);
+        BKE_asset_library_reference_init_default(workspace.asset_library_ref);
       }
     }
 
     if (!DNA_struct_member_exists(
-            fd->filesdna, "FileAssetSelectParams", "AssetLibraryReference", "asset_library_ref"))
+            *fd.filesdna, "FileAssetSelectParams", "AssetLibraryReference", "asset_library_ref"))
     {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
@@ -2537,11 +2538,11 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
               continue;
             }
 
-            SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&space);
-            if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+            SpaceFile &sfile = reinterpret_cast<SpaceFile &>(space);
+            if (sfile.browse_mode != FILE_BROWSE_MODE_ASSETS) {
               continue;
             }
-            BKE_asset_library_reference_init_default(&sfile->asset_params->asset_library_ref);
+            BKE_asset_library_reference_init_default(sfile.asset_params->asset_library_ref);
           }
         }
       }
@@ -2564,16 +2565,16 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->overlay.flag &= ~V3D_OVERLAY_FADE_INACTIVE;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.overlay.flag &= ~V3D_OVERLAY_FADE_INACTIVE;
           }
         }
       }
     }
 
     for (Scene &scene : bmain->scenes) {
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->overlap_mode = SEQ_OVERLAP_SHUFFLE;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.overlap_mode = SEQ_OVERLAP_SHUFFLE;
     }
   }
 
@@ -2588,14 +2589,14 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         if (link.tonode->type_legacy == GEO_NODE_MESH_PRIMITIVE_CUBE) {
           bNode *node = link.tonode;
           if (STREQ(link.tosock->identifier, "Size") && link.tosock->type == SOCK_FLOAT) {
-            bNode *link_fromnode = link.fromnode;
-            bNodeSocket *link_fromsock = link.fromsock;
+            bNode &link_fromnode = *link.fromnode;
+            bNodeSocket &link_fromsock = *link.fromsock;
             bNodeSocket *socket = link.tosock;
             BLI_assert(socket);
 
-            bNodeSocket *new_socket = do_version_replace_float_size_with_vector(
-                &ntree, node, socket);
-            bke::node_add_link(ntree, *link_fromnode, *link_fromsock, *node, *new_socket);
+            bNodeSocket &new_socket = do_version_replace_float_size_with_vector(
+                ntree, *node, *socket);
+            bke::node_add_link(ntree, link_fromnode, link_fromsock, *node, new_socket);
           }
         }
       }
@@ -2606,7 +2607,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         }
         for (bNodeSocket &socket : node.inputs) {
           if (STREQ(socket.identifier, "Size") && (socket.type == SOCK_FLOAT)) {
-            do_version_replace_float_size_with_vector(&ntree, &node, &socket);
+            do_version_replace_float_size_with_vector(ntree, node, socket);
             break;
           }
         }
@@ -2616,15 +2617,14 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 22)) {
     if (!DNA_struct_member_exists(
-            fd->filesdna, "LineartGpencilModifierData", "bool", "use_crease_on_smooth"))
+            *fd.filesdna, "LineartGpencilModifierData", "bool", "use_crease_on_smooth"))
     {
       for (Object &ob : bmain->objects) {
         if (ob.type == OB_GPENCIL_LEGACY) {
           for (GpencilModifierData &md : ob.greasepencil_modifiers) {
             if (md.type == eGpencilModifierType_Lineart) {
-              LineartGpencilModifierData *lmd = reinterpret_cast<LineartGpencilModifierData *>(
-                  &md);
-              lmd->calculation_flags |= MOD_LINEART_USE_CREASE_ON_SMOOTH_SURFACES;
+              LineartGpencilModifierData &lmd = reinterpret_cast<LineartGpencilModifierData &>(md);
+              lmd.calculation_flags |= MOD_LINEART_USE_CREASE_ON_SMOOTH_SURFACES;
             }
           }
         }
@@ -2637,9 +2637,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_FILE) {
-            SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-            if (sfile->asset_params) {
-              sfile->asset_params->base_params.recursion_level = FILE_SELECT_MAX_RECURSIONS;
+            SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+            if (sfile.asset_params) {
+              sfile.asset_params->base_params.recursion_level = FILE_SELECT_MAX_RECURSIONS;
             }
           }
         }
@@ -2650,9 +2650,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            const int sseq_flag = int(sseq->flag);
-            const int sseq_draw_flag = int(sseq->draw_flag);
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            const int sseq_flag = int(sseq.flag);
+            const int sseq_draw_flag = int(sseq.draw_flag);
             int seq_show_safe_margins = (sseq_flag & SEQ_PREVIEW_SHOW_SAFE_MARGINS);
             int seq_show_gpencil = (sseq_flag & SEQ_PREVIEW_SHOW_GPENCIL);
             int seq_show_fcurves = (sseq_flag & SEQ_TIMELINE_SHOW_FCURVES);
@@ -2663,10 +2663,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             int seq_show_strip_duration = (sseq_flag & SEQ_TIMELINE_SHOW_STRIP_DURATION);
             int seq_show_grid = (sseq_flag & SEQ_TIMELINE_SHOW_GRID);
             int show_strip_offset = (sseq_draw_flag & SEQ_TIMELINE_SHOW_STRIP_OFFSETS);
-            sseq->preview_overlay.flag = eSpaceSeq_SequencerPreviewOverlay_Flag(
+            sseq.preview_overlay.flag = eSpaceSeq_SequencerPreviewOverlay_Flag(
                 seq_show_safe_margins | seq_show_gpencil | seq_show_safe_center |
                 seq_show_metadata);
-            sseq->timeline_overlay.flag = eSpaceSeq_SequencerTimelineOverlay_Flag(
+            sseq.timeline_overlay.flag = eSpaceSeq_SequencerTimelineOverlay_Flag(
                 seq_show_fcurves | seq_show_strip_name | seq_show_strip_source |
                 seq_show_strip_duration | seq_show_grid | show_strip_offset);
           }
@@ -2677,19 +2677,19 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 24)) {
     for (Scene &scene : bmain->scenes) {
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->pivot_point = V3D_AROUND_CENTER_MEDIAN;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.pivot_point = V3D_AROUND_CENTER_MEDIAN;
 
       if (scene.ed != nullptr) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_transform_origin_set, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_transform_origin_set, nullptr);
       }
     }
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->preview_overlay.flag |= SEQ_PREVIEW_SHOW_OUTLINE_SELECTED;
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.preview_overlay.flag |= SEQ_PREVIEW_SHOW_OUTLINE_SELECTED;
           }
         }
       }
@@ -2699,9 +2699,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
-            for (ARegion &region : *regionbase) {
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.min[1] = 4.0f;
               }
@@ -2713,10 +2713,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 25)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_SHADER) {
         for (bNode &node : ntree->nodes) {
-          do_version_subsurface_methods(&node);
+          do_version_subsurface_methods(node);
         }
       }
     }
@@ -2754,7 +2754,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Nodes) {
           version_geometry_nodes_add_attribute_input_settings(
-              reinterpret_cast<NodesModifierData *>(&md));
+              reinterpret_cast<NodesModifierData &>(md));
         }
       }
     }
@@ -2764,15 +2764,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_FILE: {
-              SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-              if (sfile->params) {
-                sfile->params->flag &= ~(FILE_PARAMS_FLAG_UNUSED_1 | FILE_PARAMS_FLAG_UNUSED_2 |
-                                         FILE_PARAMS_FLAG_UNUSED_3 | FILE_PATH_TOKENS_ALLOW);
+              SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+              if (sfile.params) {
+                sfile.params->flag &= ~(FILE_PARAMS_FLAG_UNUSED_1 | FILE_PARAMS_FLAG_UNUSED_2 |
+                                        FILE_PARAMS_FLAG_UNUSED_3 | FILE_PATH_TOKENS_ALLOW);
               }
 
               /* New default import method: Append with reuse. */
-              if (sfile->asset_params) {
-                sfile->asset_params->import_method = FILE_ASSET_IMPORT_APPEND_REUSE;
+              if (sfile.asset_params) {
+                sfile.asset_params->import_method = FILE_ASSET_IMPORT_APPEND_REUSE;
               }
               break;
             }
@@ -2790,9 +2790,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_SEQ: {
-              ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                                &sl.regionbase;
-              for (ARegion &region : *regionbase) {
+              ListBaseT<ARegion> &regionbase = *(
+                  (&sl == area.spacedata.first_) ? &area.regionbase : &sl.regionbase);
+              for (ARegion &region : regionbase) {
                 if (region.regiontype == RGN_TYPE_WINDOW) {
                   region.v2d.max[1] = seq::MAX_CHANNELS;
                 }
@@ -2810,11 +2810,11 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                            &sl.regionbase;
+          ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase);
           ARegion *region_tool = nullptr, *region_head = nullptr;
           int region_tool_index = -1, region_head_index = -1;
-          for (const auto [i, region] : (regionbase)->enumerate()) {
+          for (const auto [i, region] : (regionbase).enumerate()) {
             if (region.regiontype == RGN_TYPE_TOOL_HEADER) {
               region_tool = &region;
               region_tool_index = i;
@@ -2825,7 +2825,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             }
           }
           if ((region_tool && region_head) && (region_head_index > region_tool_index)) {
-            BLI_listbase_swaplinks(regionbase, region_tool, region_head);
+            BLI_listbase_swaplinks(&regionbase, region_tool, region_head);
           }
         }
       }
@@ -2834,7 +2834,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     /* Set strip color tags to STRIP_COLOR_NONE. */
     for (Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        seq::foreach_strip(&scene.ed->seqbase, do_versions_sequencer_color_tags, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, do_versions_sequencer_color_tags, nullptr);
       }
     }
 
@@ -2843,8 +2843,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->timeline_overlay.flag |= SEQ_TIMELINE_SHOW_STRIP_COLOR_TAG;
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.timeline_overlay.flag |= SEQ_TIMELINE_SHOW_STRIP_COLOR_TAG;
           }
         }
       }
@@ -2853,7 +2853,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     /* Set defaults for new color balance modifier parameters. */
     for (Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        seq::foreach_strip(&scene.ed->seqbase, do_versions_sequencer_color_balance_sop, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, do_versions_sequencer_color_balance_sop, nullptr);
       }
     }
   }
@@ -2864,16 +2864,16 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_SEQ: {
-              SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
+              SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
               constexpr eSpaceSeq_RegionType SEQ_DRAW_SEQUENCE = eSpaceSeq_RegionType(0);
-              if (sseq->mainb == SEQ_DRAW_SEQUENCE) {
-                sseq->mainb = SEQ_DRAW_IMG_IMBUF;
+              if (sseq.mainb == SEQ_DRAW_SEQUENCE) {
+                sseq.mainb = SEQ_DRAW_IMG_IMBUF;
               }
               break;
             }
             case SPACE_TEXT: {
-              SpaceText *st = reinterpret_cast<SpaceText *>(&sl);
-              st->flags &= ~ST_FLAG_UNUSED_4;
+              SpaceText &st = reinterpret_cast<SpaceText &>(sl);
+              st.flags &= ~ST_FLAG_UNUSED_4;
               break;
             }
           }
@@ -2888,38 +2888,38 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ntree.type != NTREE_GEOMETRY) {
         continue;
       }
-      version_node_id(&ntree, FN_NODE_COMPARE, "FunctionNodeCompareFloats");
-      version_node_id(&ntree, GEO_NODE_CAPTURE_ATTRIBUTE, "GeometryNodeCaptureAttribute");
-      version_node_id(&ntree, GEO_NODE_MESH_BOOLEAN, "GeometryNodeMeshBoolean");
-      version_node_id(&ntree, GEO_NODE_FILL_CURVE, "GeometryNodeFillCurve");
-      version_node_id(&ntree, GEO_NODE_FILLET_CURVE, "GeometryNodeFilletCurve");
-      version_node_id(&ntree, GEO_NODE_REVERSE_CURVE, "GeometryNodeReverseCurve");
-      version_node_id(&ntree, GEO_NODE_SAMPLE_CURVE, "GeometryNodeSampleCurve");
-      version_node_id(&ntree, GEO_NODE_RESAMPLE_CURVE, "GeometryNodeResampleCurve");
-      version_node_id(&ntree, GEO_NODE_SUBDIVIDE_CURVE, "GeometryNodeSubdivideCurve");
-      version_node_id(&ntree, GEO_NODE_TRIM_CURVE, "GeometryNodeTrimCurve");
-      version_node_id(&ntree, GEO_NODE_REPLACE_MATERIAL, "GeometryNodeReplaceMaterial");
-      version_node_id(&ntree, GEO_NODE_SUBDIVIDE_MESH, "GeometryNodeSubdivideMesh");
-      version_node_id(&ntree, GEO_NODE_SET_MATERIAL, "GeometryNodeSetMaterial");
-      version_node_id(&ntree, GEO_NODE_SPLIT_EDGES, "GeometryNodeSplitEdges");
+      version_node_id(ntree, FN_NODE_COMPARE, "FunctionNodeCompareFloats");
+      version_node_id(ntree, GEO_NODE_CAPTURE_ATTRIBUTE, "GeometryNodeCaptureAttribute");
+      version_node_id(ntree, GEO_NODE_MESH_BOOLEAN, "GeometryNodeMeshBoolean");
+      version_node_id(ntree, GEO_NODE_FILL_CURVE, "GeometryNodeFillCurve");
+      version_node_id(ntree, GEO_NODE_FILLET_CURVE, "GeometryNodeFilletCurve");
+      version_node_id(ntree, GEO_NODE_REVERSE_CURVE, "GeometryNodeReverseCurve");
+      version_node_id(ntree, GEO_NODE_SAMPLE_CURVE, "GeometryNodeSampleCurve");
+      version_node_id(ntree, GEO_NODE_RESAMPLE_CURVE, "GeometryNodeResampleCurve");
+      version_node_id(ntree, GEO_NODE_SUBDIVIDE_CURVE, "GeometryNodeSubdivideCurve");
+      version_node_id(ntree, GEO_NODE_TRIM_CURVE, "GeometryNodeTrimCurve");
+      version_node_id(ntree, GEO_NODE_REPLACE_MATERIAL, "GeometryNodeReplaceMaterial");
+      version_node_id(ntree, GEO_NODE_SUBDIVIDE_MESH, "GeometryNodeSubdivideMesh");
+      version_node_id(ntree, GEO_NODE_SET_MATERIAL, "GeometryNodeSetMaterial");
+      version_node_id(ntree, GEO_NODE_SPLIT_EDGES, "GeometryNodeSplitEdges");
     }
 
     /* Update bone roll after a fix to vec_roll_to_mat3_normalized. */
     for (bArmature &arm : bmain->armatures) {
-      do_version_bones_roll(&arm.bonebase);
+      do_version_bones_roll(arm.bonebase);
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 37)) {
     /* Node Editor: toggle overlays on. */
-    if (!DNA_struct_exists(fd->filesdna, "SpaceNodeOverlay")) {
+    if (!DNA_struct_exists(*fd.filesdna, "SpaceNodeOverlay")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &space : area.spacedata) {
             if (space.spacetype == SPACE_NODE) {
-              SpaceNode *snode = reinterpret_cast<SpaceNode *>(&space);
-              snode->overlay.flag |= SN_OVERLAY_SHOW_OVERLAYS;
-              snode->overlay.flag |= SN_OVERLAY_SHOW_WIRE_COLORS;
+              SpaceNode &snode = reinterpret_cast<SpaceNode &>(space);
+              snode.overlay.flag |= SN_OVERLAY_SHOW_OVERLAYS;
+              snode.overlay.flag |= SN_OVERLAY_SHOW_WIRE_COLORS;
             }
           }
         }
@@ -2932,8 +2932,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_FILE) {
-            SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&space);
-            FileAssetSelectParams *asset_params = sfile->asset_params;
+            SpaceFile &sfile = reinterpret_cast<SpaceFile &>(space);
+            FileAssetSelectParams *asset_params = sfile.asset_params;
             if (asset_params) {
               asset_params->base_params.filter_id = FILTER_ID_ALL;
             }
@@ -2958,8 +2958,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ntree.type != NTREE_GEOMETRY) {
         continue;
       }
-      version_node_id(&ntree, FN_NODE_SLICE_STRING, "FunctionNodeSliceString");
-      version_geometry_nodes_set_position_node_offset(&ntree);
+      version_node_id(ntree, FN_NODE_SLICE_STRING, "FunctionNodeSliceString");
+      version_geometry_nodes_set_position_node_offset(ntree);
     }
 
     /* Add storage to viewer node. */
@@ -2970,9 +2970,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (bNode &node : ntree.nodes) {
         if (node.type_legacy == GEO_NODE_VIEWER) {
           if (node.storage == nullptr) {
-            NodeGeometryViewer *data = MEM_new<NodeGeometryViewer>(__func__);
-            data->data_type_legacy = CD_PROP_FLOAT;
-            node.storage = data;
+            NodeGeometryViewer &data = *MEM_new<NodeGeometryViewer>(__func__);
+            data.data_type_legacy = CD_PROP_FLOAT;
+            node.storage = &data;
           }
         }
       }
@@ -2981,36 +2981,35 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
         version_node_input_socket_name(
-            &ntree, GEO_NODE_DISTRIBUTE_POINTS_ON_FACES, "Geometry", "Mesh");
-        version_node_input_socket_name(&ntree, GEO_NODE_POINTS_TO_VOLUME, "Geometry", "Points");
-        version_node_output_socket_name(&ntree, GEO_NODE_POINTS_TO_VOLUME, "Geometry", "Volume");
-        version_node_socket_name(&ntree, GEO_NODE_SUBDIVISION_SURFACE, "Geometry", "Mesh");
-        version_node_socket_name(&ntree, GEO_NODE_RESAMPLE_CURVE, "Geometry", "Curve");
-        version_node_socket_name(&ntree, GEO_NODE_SUBDIVIDE_CURVE, "Geometry", "Curve");
-        version_node_socket_name(&ntree, GEO_NODE_SET_CURVE_RADIUS, "Geometry", "Curve");
-        version_node_socket_name(&ntree, GEO_NODE_SET_CURVE_TILT, "Geometry", "Curve");
-        version_node_socket_name(&ntree, GEO_NODE_SET_CURVE_HANDLES, "Geometry", "Curve");
-        version_node_socket_name(&ntree, GEO_NODE_TRANSLATE_INSTANCES, "Geometry", "Instances");
-        version_node_socket_name(&ntree, GEO_NODE_ROTATE_INSTANCES, "Geometry", "Instances");
-        version_node_socket_name(&ntree, GEO_NODE_SCALE_INSTANCES, "Geometry", "Instances");
-        version_node_output_socket_name(&ntree, GEO_NODE_MESH_BOOLEAN, "Geometry", "Mesh");
-        version_node_input_socket_name(&ntree, GEO_NODE_MESH_BOOLEAN, "Geometry 1", "Mesh 1");
-        version_node_input_socket_name(&ntree, GEO_NODE_MESH_BOOLEAN, "Geometry 2", "Mesh 2");
-        version_node_socket_name(&ntree, GEO_NODE_SUBDIVIDE_MESH, "Geometry", "Mesh");
-        version_node_socket_name(&ntree, GEO_NODE_TRIANGULATE, "Geometry", "Mesh");
-        version_node_output_socket_name(&ntree, GEO_NODE_MESH_PRIMITIVE_CONE, "Geometry", "Mesh");
-        version_node_output_socket_name(&ntree, GEO_NODE_MESH_PRIMITIVE_CUBE, "Geometry", "Mesh");
+            ntree, GEO_NODE_DISTRIBUTE_POINTS_ON_FACES, "Geometry", "Mesh");
+        version_node_input_socket_name(ntree, GEO_NODE_POINTS_TO_VOLUME, "Geometry", "Points");
+        version_node_output_socket_name(ntree, GEO_NODE_POINTS_TO_VOLUME, "Geometry", "Volume");
+        version_node_socket_name(ntree, GEO_NODE_SUBDIVISION_SURFACE, "Geometry", "Mesh");
+        version_node_socket_name(ntree, GEO_NODE_RESAMPLE_CURVE, "Geometry", "Curve");
+        version_node_socket_name(ntree, GEO_NODE_SUBDIVIDE_CURVE, "Geometry", "Curve");
+        version_node_socket_name(ntree, GEO_NODE_SET_CURVE_RADIUS, "Geometry", "Curve");
+        version_node_socket_name(ntree, GEO_NODE_SET_CURVE_TILT, "Geometry", "Curve");
+        version_node_socket_name(ntree, GEO_NODE_SET_CURVE_HANDLES, "Geometry", "Curve");
+        version_node_socket_name(ntree, GEO_NODE_TRANSLATE_INSTANCES, "Geometry", "Instances");
+        version_node_socket_name(ntree, GEO_NODE_ROTATE_INSTANCES, "Geometry", "Instances");
+        version_node_socket_name(ntree, GEO_NODE_SCALE_INSTANCES, "Geometry", "Instances");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_BOOLEAN, "Geometry", "Mesh");
+        version_node_input_socket_name(ntree, GEO_NODE_MESH_BOOLEAN, "Geometry 1", "Mesh 1");
+        version_node_input_socket_name(ntree, GEO_NODE_MESH_BOOLEAN, "Geometry 2", "Mesh 2");
+        version_node_socket_name(ntree, GEO_NODE_SUBDIVIDE_MESH, "Geometry", "Mesh");
+        version_node_socket_name(ntree, GEO_NODE_TRIANGULATE, "Geometry", "Mesh");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_CONE, "Geometry", "Mesh");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_CUBE, "Geometry", "Mesh");
         version_node_output_socket_name(
-            &ntree, GEO_NODE_MESH_PRIMITIVE_CYLINDER, "Geometry", "Mesh");
-        version_node_output_socket_name(&ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Geometry", "Mesh");
+            ntree, GEO_NODE_MESH_PRIMITIVE_CYLINDER, "Geometry", "Mesh");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Geometry", "Mesh");
         version_node_output_socket_name(
-            &ntree, GEO_NODE_MESH_PRIMITIVE_ICO_SPHERE, "Geometry", "Mesh");
+            ntree, GEO_NODE_MESH_PRIMITIVE_ICO_SPHERE, "Geometry", "Mesh");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_CIRCLE, "Geometry", "Mesh");
+        version_node_output_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_LINE, "Geometry", "Mesh");
         version_node_output_socket_name(
-            &ntree, GEO_NODE_MESH_PRIMITIVE_CIRCLE, "Geometry", "Mesh");
-        version_node_output_socket_name(&ntree, GEO_NODE_MESH_PRIMITIVE_LINE, "Geometry", "Mesh");
-        version_node_output_socket_name(
-            &ntree, GEO_NODE_MESH_PRIMITIVE_UV_SPHERE, "Geometry", "Mesh");
-        version_node_socket_name(&ntree, GEO_NODE_SET_POINT_RADIUS, "Geometry", "Points");
+            ntree, GEO_NODE_MESH_PRIMITIVE_UV_SPHERE, "Geometry", "Mesh");
+        version_node_socket_name(ntree, GEO_NODE_SET_POINT_RADIUS, "Geometry", "Points");
       }
     }
   }
@@ -3020,9 +3019,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
-            for (ARegion &region : *regionbase) {
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.min[1] = 1.0f;
               }
@@ -3037,9 +3036,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_NODE) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
-            for (ARegion &region : *regionbase) {
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.minzoom = std::min(region.v2d.minzoom, 0.05f);
               }
@@ -3062,7 +3061,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ID_IS_OVERRIDE_LIBRARY_REAL(id_iter)) {
         version_liboverride_rnacollections_insertion_animdata(id_iter);
         if (id_iter->id_type() == ID_OB) {
-          version_liboverride_rnacollections_insertion_object(id_cast<Object *>(id_iter));
+          version_liboverride_rnacollections_insertion_object(*id_cast<Object *>(id_iter));
         }
       }
     }
@@ -3072,9 +3071,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 300, 43)) {
     /* Use consistent socket identifiers for the math node.
      * The code to make unique identifiers from the names was inconsistent. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type != NTREE_CUSTOM) {
-        version_node_tree_socket_id_delim(ntree);
+        version_node_tree_socket_id_delim(*ntree);
       }
     }
     FOREACH_NODETREE_END;
@@ -3085,21 +3084,21 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ntree.type != NTREE_GEOMETRY) {
         continue;
       }
-      version_node_id(&ntree, GEO_NODE_CURVE_SPLINE_PARAMETER, "GeometryNodeSplineParameter");
+      version_node_id(ntree, GEO_NODE_CURVE_SPLINE_PARAMETER, "GeometryNodeSplineParameter");
       for (bNode &node : ntree.nodes) {
         if (node.type_legacy == GEO_NODE_CURVE_SPLINE_PARAMETER) {
           version_node_add_socket_if_not_exist(
-              &ntree, &node, SOCK_OUT, SOCK_INT, PROP_NONE, "Index", "Index");
+              ntree, node, SOCK_OUT, SOCK_INT, PROP_NONE, "Index", "Index");
         }
 
         /* Convert float compare into a more general compare node. */
         if (node.type_legacy == FN_NODE_COMPARE) {
           if (node.storage == nullptr) {
-            NodeFunctionCompare *data = MEM_new<NodeFunctionCompare>(__func__);
-            data->data_type = SOCK_FLOAT;
-            data->operation = NodeCompareOperation(node.custom1);
+            NodeFunctionCompare &data = *MEM_new<NodeFunctionCompare>(__func__);
+            data.data_type = SOCK_FLOAT;
+            data.operation = NodeCompareOperation(node.custom1);
             STRNCPY_UTF8(node.idname, "FunctionNodeCompare");
-            node.storage = data;
+            node.storage = &data;
           }
         }
       }
@@ -3110,8 +3109,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_NODE) {
-            SpaceNode *snode = reinterpret_cast<SpaceNode *>(&space);
-            snode->overlay.flag |= SN_OVERLAY_SHOW_PATH;
+            SpaceNode &snode = reinterpret_cast<SpaceNode &>(space);
+            snode.overlay.flag |= SN_OVERLAY_SHOW_PATH;
           }
         }
       }
@@ -3120,15 +3119,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 301, 6)) {
     /* Add node storage for map range node. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       for (bNode &node : ntree->nodes) {
         if (node.type_legacy == SH_NODE_MAP_RANGE) {
           if (node.storage == nullptr) {
-            NodeMapRange *data = MEM_new<NodeMapRange>(__func__);
-            data->clamp = node.custom1;
-            data->data_type = CD_PROP_FLOAT;
-            data->interpolation_type = node.custom2;
-            node.storage = data;
+            NodeMapRange &data = *MEM_new<NodeMapRange>(__func__);
+            data.clamp = node.custom1;
+            data.data_type = CD_PROP_FLOAT;
+            data.interpolation_type = node.custom2;
+            node.storage = &data;
           }
         }
       }
@@ -3140,9 +3139,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
-            for (ARegion &region : *regionbase) {
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_CHANNELS) {
                 region.regiontype = RGN_TYPE_TOOLS;
               }
@@ -3168,13 +3167,13 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Initialize the bone wireframe opacity setting. */
-    if (!DNA_struct_member_exists(fd->filesdna, "View3DOverlay", "float", "bone_wire_alpha")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "View3DOverlay", "float", "bone_wire_alpha")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              v3d->overlay.bone_wire_alpha = 1.0f;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              v3d.overlay.bone_wire_alpha = 1.0f;
             }
           }
         }
@@ -3185,13 +3184,13 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
         version_node_output_socket_name(
-            &ntree, GEO_NODE_STRING_TO_CURVES, "Curves", "Curve Instances");
+            ntree, GEO_NODE_STRING_TO_CURVES, "Curves", "Curve Instances");
         version_node_output_socket_name(
-            &ntree, GEO_NODE_INPUT_MESH_EDGE_ANGLE, "Angle", "Unsigned Angle");
+            ntree, GEO_NODE_INPUT_MESH_EDGE_ANGLE, "Angle", "Unsigned Angle");
         version_node_output_socket_name(
-            &ntree, GEO_NODE_INPUT_MESH_ISLAND, "Index", "Island Index");
+            ntree, GEO_NODE_INPUT_MESH_ISLAND, "Index", "Island Index");
         version_node_input_socket_name(
-            &ntree, GEO_NODE_TRANSFER_ATTRIBUTE_DEPRECATED, "Target", "Source");
+            ntree, GEO_NODE_TRANSFER_ATTRIBUTE_DEPRECATED, "Target", "Source");
       }
     }
   }
@@ -3203,10 +3202,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_WeightVGProximity) {
-          WeightVGProximityModifierData *wpmd = reinterpret_cast<WeightVGProximityModifierData *>(
-              &md);
-          if (wpmd->proximity_flags & MOD_WVG_PROXIMITY_INVERT_VGROUP_MASK) {
-            wpmd->proximity_flags |= MOD_WVG_PROXIMITY_WEIGHTS_NORMALIZE;
+          WeightVGProximityModifierData &wpmd = reinterpret_cast<WeightVGProximityModifierData &>(
+              md);
+          if (wpmd.proximity_flags & MOD_WVG_PROXIMITY_INVERT_VGROUP_MASK) {
+            wpmd.proximity_flags |= MOD_WVG_PROXIMITY_WEIGHTS_NORMALIZE;
           }
         }
       }
@@ -3216,22 +3215,22 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 302, 2)) {
     for (Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_transform_filter_set, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_transform_filter_set, nullptr);
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 302, 6)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
-      tool_settings->snap_flag_seq = tool_settings->snap_flag & ~(SCE_SNAP | SCE_SNAP_SEQ);
-      if (tool_settings->snap_flag & SCE_SNAP_SEQ) {
-        tool_settings->snap_flag_seq |= SCE_SNAP;
-        tool_settings->snap_flag &= ~SCE_SNAP_SEQ;
+      ToolSettings &tool_settings = *scene.toolsettings;
+      tool_settings.snap_flag_seq = tool_settings.snap_flag & ~(SCE_SNAP | SCE_SNAP_SEQ);
+      if (tool_settings.snap_flag & SCE_SNAP_SEQ) {
+        tool_settings.snap_flag_seq |= SCE_SNAP;
+        tool_settings.snap_flag &= ~SCE_SNAP_SEQ;
       }
 
-      tool_settings->snap_flag_node = tool_settings->snap_flag;
-      tool_settings->snap_uv_flag |= tool_settings->snap_flag & SCE_SNAP;
+      tool_settings.snap_flag_node = tool_settings.snap_flag;
+      tool_settings.snap_uv_flag |= tool_settings.snap_flag & SCE_SNAP;
     }
 
     /* Alter NURBS knot mode flags to fit new modes. */
@@ -3274,15 +3273,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (GpencilModifierData &md : ob.greasepencil_modifiers) {
         if (md.type == eGpencilModifierType_Smooth) {
-          SmoothGpencilModifierData *gpmd = reinterpret_cast<SmoothGpencilModifierData *>(&md);
-          if (gpmd->step == 1 && gpmd->factor <= 0.5f) {
-            gpmd->factor *= 2.0f;
+          SmoothGpencilModifierData &gpmd = reinterpret_cast<SmoothGpencilModifierData &>(md);
+          if (gpmd.step == 1 && gpmd.factor <= 0.5f) {
+            gpmd.factor *= 2.0f;
           }
           else {
-            gpmd->step = 1 + int(gpmd->factor * max_ff(0.0f,
-                                                       min_ff(5.1f * sqrtf(gpmd->step) - 3.0f,
-                                                              gpmd->step + 2.0f)));
-            gpmd->factor = 1.0f;
+            gpmd.step = 1 + int(gpmd.factor *
+                                max_ff(0.0f,
+                                       min_ff(5.1f * sqrtf(gpmd.step) - 3.0f, gpmd.step + 2.0f)));
+            gpmd.factor = 1.0f;
           }
         }
       }
@@ -3305,17 +3304,17 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
     for (Mesh &me : bmain->meshes) {
       for (int step = 0; step < 2; step++) {
-        CustomDataLayer *actlayer = nullptr;
+        const CustomDataLayer *actlayer = nullptr;
 
         int vact1, vact2;
 
         if (step) {
-          vact1 = CustomData_get_render_layer_index(&me.vert_data, CD_PROP_COLOR);
-          vact2 = CustomData_get_render_layer_index(&me.corner_data, CD_PROP_BYTE_COLOR);
+          vact1 = CustomData_get_render_layer_index(me.vert_data, CD_PROP_COLOR);
+          vact2 = CustomData_get_render_layer_index(me.corner_data, CD_PROP_BYTE_COLOR);
         }
         else {
-          vact1 = CustomData_get_active_layer_index(&me.vert_data, CD_PROP_COLOR);
-          vact2 = CustomData_get_active_layer_index(&me.corner_data, CD_PROP_BYTE_COLOR);
+          vact1 = CustomData_get_active_layer_index(me.vert_data, CD_PROP_COLOR);
+          vact2 = CustomData_get_active_layer_index(me.corner_data, CD_PROP_BYTE_COLOR);
         }
 
         if (vact1 != -1) {
@@ -3327,10 +3326,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
         if (actlayer) {
           if (step) {
-            BKE_id_attributes_default_color_set(&me.id, actlayer->name);
+            BKE_id_attributes_default_color_set(me.id, actlayer->name);
           }
           else {
-            BKE_id_attributes_active_color_set(&me.id, actlayer->name);
+            BKE_id_attributes_active_color_set(me.id, actlayer->name);
           }
         }
       }
@@ -3375,8 +3374,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&sl);
-            space_outliner->filter &= ~SO_FILTER_CLEARED_1;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(sl);
+            space_outliner.filter &= ~SO_FILTER_CLEARED_1;
           }
         }
       }
@@ -3395,15 +3394,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
 
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                            &sl.regionbase;
+          ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase);
           ARegion *region = BKE_region_find_in_listbase_by_type(regionbase, RGN_TYPE_CHANNELS);
           if (!region) {
             /* Find sequencer tools region. */
             ARegion *tools_region = BKE_region_find_in_listbase_by_type(regionbase,
                                                                         RGN_TYPE_TOOLS);
-            region = do_versions_add_region(RGN_TYPE_CHANNELS, "channels region");
-            BLI_insertlinkafter(regionbase, tools_region, region);
+            region = &do_versions_add_region(RGN_TYPE_CHANNELS, "channels region");
+            BLI_insertlinkafter(&regionbase, tools_region, region);
             region->alignment = RGN_ALIGN_LEFT;
             region->v2d.flag |= V2D_VIEWSYNC_AREA_VERTICAL;
           }
@@ -3424,7 +3423,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         continue;
       }
       seq::channels_ensure(&ed->channels);
-      seq::foreach_strip(&scene.ed->seqbase, strip_meta_channels_ensure, nullptr);
+      seq::foreach_strip(scene.ed->seqbase, strip_meta_channels_ensure, nullptr);
     }
   }
 
@@ -3435,11 +3434,11 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
           if (sl.spacetype != SPACE_FILE) {
             continue;
           }
-          SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-          if (sfile->browse_mode != FILE_BROWSE_MODE_ASSETS) {
+          SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+          if (sfile.browse_mode != FILE_BROWSE_MODE_ASSETS) {
             continue;
           }
-          sfile->asset_params->base_params.filter_id |= FILTER_ID_GR;
+          sfile.asset_params->base_params.filter_id |= FILTER_ID_GR;
         }
       }
     }
@@ -3460,17 +3459,17 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     /* Rebuild active/render color attribute references. */
     for (Mesh &me : bmain->meshes) {
       for (int step = 0; step < 2; step++) {
-        CustomDataLayer *actlayer = nullptr;
+        const CustomDataLayer *actlayer = nullptr;
 
         int vact1, vact2;
 
         if (step) {
-          vact1 = CustomData_get_render_layer_index(&me.vert_data, CD_PROP_COLOR);
-          vact2 = CustomData_get_render_layer_index(&me.corner_data, CD_PROP_BYTE_COLOR);
+          vact1 = CustomData_get_render_layer_index(me.vert_data, CD_PROP_COLOR);
+          vact2 = CustomData_get_render_layer_index(me.corner_data, CD_PROP_BYTE_COLOR);
         }
         else {
-          vact1 = CustomData_get_active_layer_index(&me.vert_data, CD_PROP_COLOR);
-          vact2 = CustomData_get_active_layer_index(&me.corner_data, CD_PROP_BYTE_COLOR);
+          vact1 = CustomData_get_active_layer_index(me.vert_data, CD_PROP_COLOR);
+          vact2 = CustomData_get_active_layer_index(me.corner_data, CD_PROP_BYTE_COLOR);
         }
 
         if (vact1 != -1) {
@@ -3482,10 +3481,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
         if (actlayer) {
           if (step) {
-            BKE_id_attributes_default_color_set(&me.id, actlayer->name);
+            BKE_id_attributes_default_color_set(me.id, actlayer->name);
           }
           else {
-            BKE_id_attributes_active_color_set(&me.id, actlayer->name);
+            BKE_id_attributes_active_color_set(me.id, actlayer->name);
           }
         }
       }
@@ -3495,15 +3494,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_DataTransfer) {
-          DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(&md);
+          DataTransferModifierData &dtmd = reinterpret_cast<DataTransferModifierData &>(md);
 
           for (int i = 0; i < DT_MULTILAYER_INDEX_MAX; i++) {
-            if (dtmd->layers_select_src[i] == 0) {
-              dtmd->layers_select_src[i] = DT_LAYERS_ALL_SRC;
+            if (dtmd.layers_select_src[i] == 0) {
+              dtmd.layers_select_src[i] = DT_LAYERS_ALL_SRC;
             }
 
-            if (dtmd->layers_select_dst[i] == 0) {
-              dtmd->layers_select_dst[i] = DT_LAYERS_NAME_DST;
+            if (dtmd.layers_select_dst[i] == 0) {
+              dtmd.layers_select_dst[i] = DT_LAYERS_NAME_DST;
             }
           }
         }
@@ -3517,22 +3516,22 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_IMAGE) {
-            SpaceImage *sima = reinterpret_cast<SpaceImage *>(&space);
-            sima->overlay.flag |= SI_OVERLAY_SHOW_GRID_BACKGROUND;
+            SpaceImage &sima = reinterpret_cast<SpaceImage &>(space);
+            sima.overlay.flag |= SI_OVERLAY_SHOW_GRID_BACKGROUND;
           }
         }
       }
     }
 
     /* Add node storage for the merge by distance node. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == GEO_NODE_MERGE_BY_DISTANCE) {
             if (node.storage == nullptr) {
-              NodeGeometryMergeByDistance *data = MEM_new<NodeGeometryMergeByDistance>(__func__);
-              data->mode = GEO_NODE_MERGE_BY_DISTANCE_MODE_ALL;
-              node.storage = data;
+              NodeGeometryMergeByDistance &data = *MEM_new<NodeGeometryMergeByDistance>(__func__);
+              data.mode = GEO_NODE_MERGE_BY_DISTANCE_MODE_ALL;
+              node.storage = &data;
             }
           }
         }
@@ -3543,7 +3542,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
         version_node_input_socket_name(
-            &ntree, GEO_NODE_SUBDIVISION_SURFACE, "Crease", "Edge Crease");
+            ntree, GEO_NODE_SUBDIVISION_SURFACE, "Crease", "Edge Crease");
       }
     }
   }
@@ -3554,8 +3553,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_NODE) {
-            SpaceNode *snode = reinterpret_cast<SpaceNode *>(&space);
-            snode->overlay.flag |= SN_OVERLAY_SHOW_NAMED_ATTRIBUTES;
+            SpaceNode &snode = reinterpret_cast<SpaceNode &>(space);
+            snode.overlay.flag |= SN_OVERLAY_SHOW_NAMED_ATTRIBUTES;
           }
         }
       }
@@ -3572,7 +3571,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
   }
 
-  if (!DNA_struct_member_exists(fd->filesdna, "Sculpt", "float", "automasking_cavity_factor")) {
+  if (!DNA_struct_member_exists(*fd.filesdna, "Sculpt", "float", "automasking_cavity_factor")) {
     for (Scene &scene : bmain->scenes) {
       if (scene.toolsettings && scene.toolsettings->sculpt) {
         scene.toolsettings->sculpt->automasking_cavity_factor = 0.5f;
@@ -3599,7 +3598,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* UDIM Packing. */
-    if (!DNA_struct_member_exists(fd->filesdna, "ImagePackedFile", "int", "tile_number")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "ImagePackedFile", "int", "tile_number")) {
       for (Image &ima : bmain->images) {
 
         for (const auto [view, imapf] : ima.packedfiles.enumerate()) {
@@ -3610,30 +3609,30 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Merge still offsets into start/end offsets. */
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed != nullptr) {
-        seq::foreach_strip(&ed->seqbase, version_merge_still_offsets, nullptr);
+        seq::foreach_strip(ed->seqbase, version_merge_still_offsets, nullptr);
       }
     }
 
     /* Use the curves type enum for the set spline type node, instead of a special one. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == GEO_NODE_CURVE_SPLINE_TYPE) {
             if (version_node_ensure_storage_or_invalidate(node)) {
-              NodeGeometryCurveSplineType *storage = static_cast<NodeGeometryCurveSplineType *>(
+              NodeGeometryCurveSplineType &storage = *static_cast<NodeGeometryCurveSplineType *>(
                   node.storage);
-              switch (storage->spline_type) {
+              switch (storage.spline_type) {
                 case 0: /* GEO_NODE_SPLINE_TYPE_BEZIER */
-                  storage->spline_type = CURVE_TYPE_BEZIER;
+                  storage.spline_type = CURVE_TYPE_BEZIER;
                   break;
                 case 1: /* GEO_NODE_SPLINE_TYPE_NURBS */
-                  storage->spline_type = CURVE_TYPE_NURBS;
+                  storage.spline_type = CURVE_TYPE_NURBS;
                   break;
                 case 2: /* GEO_NODE_SPLINE_TYPE_POLY */
-                  storage->spline_type = CURVE_TYPE_POLY;
+                  storage.spline_type = CURVE_TYPE_POLY;
                   break;
               }
             }
@@ -3646,10 +3645,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (GpencilModifierData &gpd : ob.greasepencil_modifiers) {
         if (gpd.type == eGpencilModifierType_Lineart) {
-          LineartGpencilModifierData *lmd = reinterpret_cast<LineartGpencilModifierData *>(&gpd);
-          lmd->shadow_camera_near = 0.1f;
-          lmd->shadow_camera_far = 200.0f;
-          lmd->shadow_camera_size = 200.0f;
+          LineartGpencilModifierData &lmd = reinterpret_cast<LineartGpencilModifierData &>(gpd);
+          lmd.shadow_camera_near = 0.1f;
+          lmd.shadow_camera_far = 200.0f;
+          lmd.shadow_camera_size = 200.0f;
         }
       }
     }
@@ -3682,34 +3681,34 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *tool_settings = scene.toolsettings;
+      ToolSettings &tool_settings = *scene.toolsettings;
       /* Zero isn't a valid value, use for versioning. */
-      if (tool_settings->snap_face_nearest_steps == 0) {
+      if (tool_settings.snap_face_nearest_steps == 0) {
         /* Minimum of snap steps for face nearest is 1. */
-        tool_settings->snap_face_nearest_steps = 1;
+        tool_settings.snap_face_nearest_steps = 1;
         /* Set snap to edited and non-edited as default. */
-        tool_settings->snap_flag |= SCE_SNAP_TO_INCLUDE_EDITED | SCE_SNAP_TO_INCLUDE_NONEDITED;
+        tool_settings.snap_flag |= SCE_SNAP_TO_INCLUDE_EDITED | SCE_SNAP_TO_INCLUDE_NONEDITED;
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 303, 4)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_COMPOSIT) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == CMP_NODE_OUTPUT_FILE) {
             for (bNodeSocket &sock : node.inputs) {
               if (sock.storage) {
-                NodeImageMultiFileSocket *sockdata = static_cast<NodeImageMultiFileSocket *>(
+                NodeImageMultiFileSocket &sockdata = *static_cast<NodeImageMultiFileSocket *>(
                     sock.storage);
-                version_fix_image_format_copy(bmain, &sockdata->format);
+                version_fix_image_format_copy(*bmain, sockdata.format);
               }
             }
 
             if (node.storage) {
-              NodeCompositorFileOutput *nimf = static_cast<NodeCompositorFileOutput *>(
+              NodeCompositorFileOutput &nimf = *static_cast<NodeCompositorFileOutput *>(
                   node.storage);
-              version_fix_image_format_copy(bmain, &nimf->format);
+              version_fix_image_format_copy(*bmain, nimf.format);
             }
           }
         }
@@ -3718,7 +3717,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     FOREACH_NODETREE_END;
 
     for (Scene &scene : bmain->scenes) {
-      version_fix_image_format_copy(bmain, &scene.r.im_format);
+      version_fix_image_format_copy(*bmain, scene.r.im_format);
     }
   }
 
@@ -3731,13 +3730,13 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
 
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                            &sl.regionbase;
+          ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase);
           ARegion *channels_region = BKE_region_find_in_listbase_by_type(regionbase,
                                                                          RGN_TYPE_CHANNELS);
           if (channels_region) {
             MEM_delete(channels_region->runtime);
-            BLI_freelinkN(regionbase, channels_region);
+            BLI_freelinkN(&regionbase, channels_region);
           }
         }
       }
@@ -3766,7 +3765,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 304, 1)) {
     /* Image generation information transferred to tiles. */
-    if (!DNA_struct_member_exists(fd->filesdna, "ImageTile", "int", "gen_x")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "ImageTile", "int", "gen_x")) {
       for (Image &ima : bmain->images) {
         for (ImageTile &tile : ima.tiles) {
           tile.gen_x = ima.gen_x;
@@ -3780,15 +3779,15 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Convert mix rgb node to new mix node and add storage. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
-      versioning_replace_legacy_mix_rgb_node(ntree);
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
+      versioning_replace_legacy_mix_rgb_node(*ntree);
     }
     FOREACH_NODETREE_END;
 
     /* Face sets no longer store whether the corresponding face is hidden. */
-    for (Mesh &mesh : bmain->meshes) {
+    for (const Mesh &mesh : bmain->meshes) {
       int *face_sets = static_cast<int *>(
-          const_cast<void *>(CustomData_get_layer(&mesh.face_data, CD_SCULPT_FACE_SETS)));
+          const_cast<void *>(CustomData_get_layer(mesh.face_data, CD_SCULPT_FACE_SETS)));
       if (face_sets) {
         for (int i = 0; i < mesh.faces_num; i++) {
           face_sets[i] = abs(face_sets[i]);
@@ -3802,9 +3801,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_IMAGE: {
-              SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-              sima->custom_grid_subdiv[0] = 10;
-              sima->custom_grid_subdiv[1] = 10;
+              SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+              sima.custom_grid_subdiv[0] = 10;
+              sima.custom_grid_subdiv[1] = 10;
               break;
             }
           }
@@ -3825,16 +3824,16 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->flag2 |= V3D_SHOW_VIEWER;
-            v3d->overlay.flag |= V3D_OVERLAY_VIEWER_ATTRIBUTE;
-            v3d->overlay.viewer_attribute_opacity = 1.0f;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.flag2 |= V3D_SHOW_VIEWER;
+            v3d.overlay.flag |= V3D_OVERLAY_VIEWER_ATTRIBUTE;
+            v3d.overlay.viewer_attribute_opacity = 1.0f;
           }
           if (sl.spacetype == SPACE_IMAGE) {
-            SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-            if (sima->flag & SI_FLAG_UNUSED_18) { /* Was #SI_CUSTOM_GRID. */
-              sima->grid_shape_source = SI_GRID_SHAPE_FIXED;
-              sima->flag &= ~SI_FLAG_UNUSED_18;
+            SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+            if (sima.flag & SI_FLAG_UNUSED_18) { /* Was #SI_CUSTOM_GRID. */
+              sima.grid_shape_source = SI_GRID_SHAPE_FIXED;
+              sima.flag &= ~SI_FLAG_UNUSED_18;
             }
           }
         }
@@ -3845,7 +3844,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ntree.type != NTREE_GEOMETRY) {
         continue;
       }
-      version_node_id(&ntree, GEO_NODE_OFFSET_POINT_IN_CURVE, "GeometryNodeOffsetPointInCurve");
+      version_node_id(ntree, GEO_NODE_OFFSET_POINT_IN_CURVE, "GeometryNodeOffsetPointInCurve");
     }
   }
 
@@ -3862,10 +3861,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                            &sl.regionbase;
+          ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase);
           if (sl.spacetype == SPACE_SEQ) {
-            for (ARegion &region : *regionbase) {
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_TOOLS) {
                 region.v2d.flag &= ~V2D_VIEWSYNC_AREA_VERTICAL;
               }
@@ -3891,10 +3890,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
         if (version_node_ensure_storage_or_invalidate(node)) {
           static_cast<NodeGeometryCurveSample *>(node.storage)->use_all_curves = true;
           static_cast<NodeGeometryCurveSample *>(node.storage)->data_type = CD_PROP_FLOAT;
-          bNodeSocket *curve_socket = bke::node_find_socket(node, SOCK_IN, "Curve"_ustr);
-          BLI_assert(curve_socket != nullptr);
-          STRNCPY_UTF8(curve_socket->name, "Curves");
-          version_node_socket_identifier_set(*curve_socket, "Curves");
+          bNodeSocket &curve_socket = *bke::node_find_socket(node, SOCK_IN, "Curve"_ustr);
+          STRNCPY_UTF8(curve_socket.name, "Curves");
+          version_node_socket_identifier_set(curve_socket, "Curves");
         }
       }
     }
@@ -3902,29 +3900,27 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 305, 2)) {
     for (MovieClip &clip : bmain->movieclips) {
-      MovieTracking *tracking = &clip.tracking;
+      MovieTracking &tracking = clip.tracking;
 
       const float frame_center_x = float(clip.lastsize[0]) / 2;
       const float frame_center_y = float(clip.lastsize[1]) / 2;
 
-      tracking->camera.principal_point[0] = (tracking->camera.principal_legacy[0] -
-                                             frame_center_x) /
-                                            frame_center_x;
-      tracking->camera.principal_point[1] = (tracking->camera.principal_legacy[1] -
-                                             frame_center_y) /
-                                            frame_center_y;
+      tracking.camera.principal_point[0] = (tracking.camera.principal_legacy[0] - frame_center_x) /
+                                           frame_center_x;
+      tracking.camera.principal_point[1] = (tracking.camera.principal_legacy[1] - frame_center_y) /
+                                           frame_center_y;
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 305, 4)) {
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
-        version_node_socket_name(&ntree, GEO_NODE_COLLECTION_INFO, "Geometry", "Instances");
+        version_node_socket_name(ntree, GEO_NODE_COLLECTION_INFO, "Geometry", "Instances");
       }
     }
 
     /* UVSeam fixing distance. */
-    if (!DNA_struct_member_exists(fd->filesdna, "Image", "short", "seam_margin")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "Image", "short", "seam_margin")) {
       for (Image &image : bmain->images) {
         image.seam_margin = 8;
       }
@@ -3942,8 +3938,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->overlay.flag |= V3D_OVERLAY_SCULPT_SHOW_MASK | V3D_OVERLAY_SCULPT_SHOW_FACE_SETS;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.overlay.flag |= V3D_OVERLAY_SCULPT_SHOW_MASK | V3D_OVERLAY_SCULPT_SHOW_FACE_SETS;
           }
         }
       }
@@ -3957,16 +3953,16 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     /* Grease Pencil Build modifier:
      * Set default value for new natural draw-speed factor and maximum gap. */
     if (!DNA_struct_member_exists(
-            fd->filesdna, "BuildGpencilModifierData", "float", "speed_fac") ||
+            *fd.filesdna, "BuildGpencilModifierData", "float", "speed_fac") ||
         !DNA_struct_member_exists(
-            fd->filesdna, "BuildGpencilModifierData", "float", "speed_maxgap"))
+            *fd.filesdna, "BuildGpencilModifierData", "float", "speed_maxgap"))
     {
       for (Object &ob : bmain->objects) {
         for (GpencilModifierData &md : ob.greasepencil_modifiers) {
           if (md.type == eGpencilModifierType_Build) {
-            BuildGpencilModifierData *mmd = reinterpret_cast<BuildGpencilModifierData *>(&md);
-            mmd->speed_fac = 1.2f;
-            mmd->speed_maxgap = 0.5f;
+            BuildGpencilModifierData &mmd = reinterpret_cast<BuildGpencilModifierData &>(md);
+            mmd.speed_fac = 1.2f;
+            mmd.speed_maxgap = 0.5f;
           }
         }
       }
@@ -3989,11 +3985,11 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       bool after_armature = false;
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Armature) {
-          ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(&md);
-          if (amd->multi) {
+          ArmatureModifierData &amd = reinterpret_cast<ArmatureModifierData &>(md);
+          if (amd.multi) {
             /* Toggle the invert vertex group flag on operational Multi Modifier entries. */
-            if (after_armature && amd->defgrp_name[0]) {
-              amd->deformflag ^= ARM_DEF_INVERT_VGROUP;
+            if (after_armature && amd.defgrp_name[0]) {
+              amd.deformflag ^= ARM_DEF_INVERT_VGROUP;
             }
           }
           else {
@@ -4038,21 +4034,21 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
           if (sl.spacetype != SPACE_FILE) {
             continue;
           }
-          SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-          if (!sfile->asset_params) {
+          SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+          if (!sfile.asset_params) {
             continue;
           }
 
           /* When an asset browser uses the default import method, make it follow the new
            * preference setting. This means no effective default behavior change. */
-          if (sfile->asset_params->import_method == FILE_ASSET_IMPORT_APPEND_REUSE) {
-            sfile->asset_params->import_method = FILE_ASSET_IMPORT_FOLLOW_PREFS;
+          if (sfile.asset_params->import_method == FILE_ASSET_IMPORT_APPEND_REUSE) {
+            sfile.asset_params->import_method = FILE_ASSET_IMPORT_FOLLOW_PREFS;
           }
         }
       }
     }
 
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "int", "shadow_pool_size")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "SceneEEVEE", "int", "shadow_pool_size")) {
       for (Scene &scene : bmain->scenes) {
         scene.eevee.flag |= SCE_EEVEE_SHADOW_ENABLED;
         scene.eevee.shadow_pool_size = 512;
@@ -4063,9 +4059,9 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->overlay.flag |= V3D_OVERLAY_SCULPT_CURVES_CAGE;
-            v3d->overlay.sculpt_curves_cage_opacity = 0.5f;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.overlay.flag |= V3D_OVERLAY_SCULPT_CURVES_CAGE;
+            v3d.overlay.sculpt_curves_cage_opacity = 0.5f;
           }
         }
       }
@@ -4074,7 +4070,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Brush &brush : bmain->brushes) {
       if (brush.ob_mode == OB_MODE_SCULPT_CURVES) {
         if (brush.curves_sculpt_settings->curve_parameter_falloff == nullptr) {
-          brush.curves_sculpt_settings->curve_parameter_falloff = BKE_curvemapping_add(
+          brush.curves_sculpt_settings->curve_parameter_falloff = &BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
         }
       }
@@ -4083,13 +4079,13 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 306, 3)) {
     /* Z bias for retopology overlay. */
-    if (!DNA_struct_member_exists(fd->filesdna, "View3DOverlay", "float", "retopology_offset")) {
+    if (!DNA_struct_member_exists(*fd.filesdna, "View3DOverlay", "float", "retopology_offset")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              v3d->overlay.retopology_offset = 0.2f;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              v3d.overlay.retopology_offset = 0.2f;
             }
           }
         }
@@ -4098,10 +4094,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Use `SEQ_SINGLE_FRAME_CONTENT` flag instead of weird function to check if strip has multiple
      * frames. */
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed != nullptr) {
-        seq::foreach_strip(&ed->seqbase, version_set_seq_single_frame_content, nullptr);
+        seq::foreach_strip(ed->seqbase, version_set_seq_single_frame_content, nullptr);
       }
     }
 
@@ -4118,27 +4114,26 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          version_ensure_missing_regions(&area, &sl);
+          version_ensure_missing_regions(area, sl);
 
           /* Ensure expected region state. Previously this was modified to hide/unhide regions. */
 
-          const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
-                                                     &area.regionbase :
-                                                     &sl.regionbase;
+          const ListBaseT<ARegion> &regionbase = *(
+              (&sl == area.spacedata.first_) ? &area.regionbase : &sl.regionbase);
           if (sl.spacetype == SPACE_SEQ) {
-            ARegion *region_main = BKE_region_find_in_listbase_by_type(regionbase,
-                                                                       RGN_TYPE_WINDOW);
-            region_main->flag &= ~RGN_FLAG_HIDDEN;
-            region_main->alignment = RGN_ALIGN_NONE;
+            ARegion &region_main = *BKE_region_find_in_listbase_by_type(regionbase,
+                                                                        RGN_TYPE_WINDOW);
+            region_main.flag &= ~RGN_FLAG_HIDDEN;
+            region_main.alignment = RGN_ALIGN_NONE;
 
-            ARegion *region_preview = BKE_region_find_in_listbase_by_type(regionbase,
-                                                                          RGN_TYPE_PREVIEW);
-            region_preview->flag &= ~RGN_FLAG_HIDDEN;
-            region_preview->alignment = RGN_ALIGN_NONE;
+            ARegion &region_preview = *BKE_region_find_in_listbase_by_type(regionbase,
+                                                                           RGN_TYPE_PREVIEW);
+            region_preview.flag &= ~RGN_FLAG_HIDDEN;
+            region_preview.alignment = RGN_ALIGN_NONE;
 
-            ARegion *region_channels = BKE_region_find_in_listbase_by_type(regionbase,
-                                                                           RGN_TYPE_CHANNELS);
-            region_channels->alignment = RGN_ALIGN_LEFT;
+            ARegion &region_channels = *BKE_region_find_in_listbase_by_type(regionbase,
+                                                                            RGN_TYPE_CHANNELS);
+            region_channels.alignment = RGN_ALIGN_LEFT;
           }
         }
       }
@@ -4168,7 +4163,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Rename Grease Pencil weight draw brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Weight", "Weight Draw");
+    do_versions_rename_id(*bmain, ID_BR, "Draw Weight", "Weight Draw");
   }
 
   /* `fcm->name` was never used to store modifier name so it has always been an empty string.
@@ -4179,7 +4174,7 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bAction &act : bmain->actions) {
       for (FCurve &fcu : act.curves) {
         for (FModifier &fcm : fcu.modifiers) {
-          BKE_fmodifier_name_set(&fcm, "");
+          BKE_fmodifier_name_set(fcm, "");
         }
       }
     }
@@ -4193,10 +4188,10 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 306, 9)) {
     /* Fix sound strips with speed factor set to 0. See #107289. */
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed != nullptr) {
-        seq::foreach_strip(&ed->seqbase, version_seq_fix_broken_sound_strips, nullptr);
+        seq::foreach_strip(ed->seqbase, version_seq_fix_broken_sound_strips, nullptr);
       }
     }
 
@@ -4204,8 +4199,8 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_ACTION) {
-            SpaceAction *saction = reinterpret_cast<SpaceAction *>(&sl);
-            saction->cache_display |= TIME_CACHE_SIMULATION_NODES;
+            SpaceAction &saction = reinterpret_cast<SpaceAction &>(sl);
+            saction.cache_display |= TIME_CACHE_SIMULATION_NODES;
           }
         }
       }
@@ -4217,12 +4212,12 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
       if (ob.type != OB_ARMATURE || ob.pose == nullptr) {
         continue;
       }
-      bPose *pose = ob.pose;
-      if (pose->iksolver != IKSOLVER_ITASC || pose->ikparam == nullptr) {
+      bPose &pose = *ob.pose;
+      if (pose.iksolver != IKSOLVER_ITASC || pose.ikparam == nullptr) {
         continue;
       }
-      bItasc *ikparam = static_cast<bItasc *>(pose->ikparam);
-      ikparam->flag |= ITASC_TRANSLATE_ROOT_BONES;
+      bItasc &ikparam = *static_cast<bItasc *>(pose.ikparam);
+      ikparam.flag |= ITASC_TRANSLATE_ROOT_BONES;
     }
   }
 
@@ -4236,33 +4231,32 @@ void blo_do_versions_300(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 306, 11)) {
-    BKE_animdata_main_cb(bmain, version_liboverride_nla_frame_start_end);
+    BKE_animdata_main_cb(*bmain, version_liboverride_nla_frame_start_end);
 
-    for (bScreen &screen : bmain->screens) {
-      for (ScrArea &area : screen.areabase) {
-        for (SpaceLink &sl : area.spacedata) {
+    for (const bScreen &screen : bmain->screens) {
+      for (const ScrArea &area : screen.areabase) {
+        for (const SpaceLink &sl : area.spacedata) {
           /* #107870: Movie Clip Editor hangs in "Clip" view */
           if (sl.spacetype == SPACE_CLIP) {
-            const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
-                                                       &area.regionbase :
-                                                       &sl.regionbase;
-            ARegion *region_main = BKE_region_find_in_listbase_by_type(regionbase,
-                                                                       RGN_TYPE_WINDOW);
-            region_main->flag &= ~RGN_FLAG_HIDDEN;
-            ARegion *region_tools = BKE_region_find_in_listbase_by_type(regionbase,
-                                                                        RGN_TYPE_TOOLS);
-            region_tools->alignment = RGN_ALIGN_LEFT;
-            if (!(region_tools->flag & RGN_FLAG_HIDDEN_BY_USER)) {
-              region_tools->flag &= ~RGN_FLAG_HIDDEN;
+            const ListBaseT<ARegion> &regionbase = *(
+                (&sl == area.spacedata.first_) ? &area.regionbase : &sl.regionbase);
+            ARegion &region_main = *BKE_region_find_in_listbase_by_type(regionbase,
+                                                                        RGN_TYPE_WINDOW);
+            region_main.flag &= ~RGN_FLAG_HIDDEN;
+            ARegion &region_tools = *BKE_region_find_in_listbase_by_type(regionbase,
+                                                                         RGN_TYPE_TOOLS);
+            region_tools.alignment = RGN_ALIGN_LEFT;
+            if (!(region_tools.flag & RGN_FLAG_HIDDEN_BY_USER)) {
+              region_tools.flag &= ~RGN_FLAG_HIDDEN;
             }
           }
         }
       }
     }
 
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_COMPOSIT) {
-        version_node_socket_name(ntree, CMP_NODE_LENSDIST, "Distort", "Distortion");
+        version_node_socket_name(*ntree, CMP_NODE_LENSDIST, "Distort", "Distortion");
       }
     }
     FOREACH_NODETREE_END;

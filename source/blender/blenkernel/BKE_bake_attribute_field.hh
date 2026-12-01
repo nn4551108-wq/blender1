@@ -29,7 +29,7 @@ class DeferredTypeAttributeFieldInput : public fn::FieldInput {
 
   GVArray get_varray_for_context(const fn::FieldContext & /*context*/,
                                  const IndexMask &mask,
-                                 ResourceScope & /*scope*/) const override
+                                 const ResourceScope & /*scope*/) const override
   {
     return VArray<DummyT>::from_single({}, mask.min_array_size());
   }

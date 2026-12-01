@@ -27,9 +27,9 @@ bool brush_use_accumulate(const VPaint &vp);
 void get_brush_alpha_data(const SculptSession &ss,
                           const Paint &paint,
                           const Brush &brush,
-                          float *r_brush_size_pressure,
-                          float *r_brush_alpha_value,
-                          float *r_brush_alpha_pressure);
+                          float &r_brush_size_pressure,
+                          float &r_brush_alpha_value,
+                          float &r_brush_alpha_pressure);
 
 void init_stroke(
     const wmOperator &op, Main &bmain, Paint &paint, Depsgraph &depsgraph, Object &ob);
@@ -43,8 +43,8 @@ void update_sculpt_normal(const Depsgraph &depsgraph,
 
 bool mode_toggle_poll_test(bContext *C);
 
-void smooth_brush_toggle_off(Paint *paint, StrokeCache *cache);
-void smooth_brush_toggle_on(Main *bmain, Paint *paint, StrokeToggleSettings &toggle_settings);
+void smooth_brush_toggle_off(Paint *paint, StrokeCache &cache);
+void smooth_brush_toggle_on(Main &bmain, Paint &paint, StrokeToggleSettings &toggle_settings);
 
 /** Initialize the stroke cache variants from operator properties. */
 void update_cache_variants(Depsgraph &depsgraph,
@@ -52,8 +52,11 @@ void update_cache_variants(Depsgraph &depsgraph,
                            VPaint &vp,
                            PaintMode paint_mode,
                            Object &ob,
-                           Base &base,
+                           const Base &base,
                            const PaintStroke::StrokeStep &ptr);
 /** Initialize the stroke cache invariants from operator properties. */
-void update_cache_invariants(VPaint &vp, SculptSession &ss, wmOperator *op, const float mval[2]);
+void update_cache_invariants(const VPaint &vp,
+                             SculptSession &ss,
+                             wmOperator &op,
+                             const float mval[2]);
 }  // namespace blender::ed::sculpt_paint::vwpaint

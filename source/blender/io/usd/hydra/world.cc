@@ -32,9 +32,9 @@
 namespace blender::io::hydra {
 
 pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
-                                                         Scene *scene,
+                                                         Scene &scene,
                                                          const View3D *view3d,
-                                                         pxr::GfMatrix4d *r_transform)
+                                                         pxr::GfMatrix4d &r_transform)
 {
   pxr::GfVec3f color(1.0f, 1.0f, 1.0f);
   float intensity = 1.0f;
@@ -44,7 +44,7 @@ pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
   const bool use_scene_world = !view3d || V3D_USES_SCENE_WORLD(view3d);
 
   if (use_scene_world) {
-    if (!scene->world) {
+    if (!scene.world) {
       return nullptr;
     }
 
@@ -52,7 +52,7 @@ pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
     usd::world_material_to_dome_light(scene, res);
 
     if (res.image) {
-      const std::string file_path = cache_or_get_image_file(bmain, scene, res.image, res.iuser);
+      const std::string file_path = cache_or_get_image_file(bmain, &scene, res.image, res.iuser);
       if (!file_path.empty()) {
         texture_file = pxr::SdfAssetPath(file_path, file_path);
       }
@@ -74,8 +74,8 @@ pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
     transform = res.transform;
   }
   else {
-    StudioLight *sl = BKE_studiolight_find(view3d->shading.lookdev_light,
-                                           STUDIOLIGHT_ORIENTATIONS_MATERIAL_MODE);
+    const StudioLight *sl = BKE_studiolight_find(view3d->shading.lookdev_light,
+                                                 STUDIOLIGHT_ORIENTATIONS_MATERIAL_MODE);
     if (sl != nullptr && sl->flag & STUDIOLIGHT_TYPE_WORLD) {
       texture_file = pxr::SdfAssetPath(sl->filepath, sl->filepath);
       /* Coefficient to follow Cycles result */
@@ -89,7 +89,7 @@ pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
         pxr::GfVec3d(0.0, 0.0, -1.0), RAD2DEGF(view3d->shading.studiolight_rot_z)));
   }
 
-  *r_transform = transform;
+  r_transform = transform;
 
   HdContainerBuilder b;
   b.add(pxr::UsdLuxTokens->orientToStageUpAxis, true);
@@ -102,13 +102,13 @@ pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
 
 void EmittedWorld::emit(PopulateContext &ctx,
                         Main *bmain,
-                        Scene *scene,
+                        Scene &scene,
                         const View3D *view3d,
                         const pxr::SdfPath &world_path,
                         const bool world_shading_changed)
 {
   Inputs inputs;
-  inputs.world = scene->world;
+  inputs.world = scene.world;
   inputs.use_scene_world = !view3d || V3D_USES_SCENE_WORLD(view3d);
   if (view3d) {
     inputs.shading_type = view3d->shading.type;
@@ -124,7 +124,7 @@ void EmittedWorld::emit(PopulateContext &ctx,
 
   pxr::GfMatrix4d world_transform(1.0);
   pxr::HdContainerDataSourceHandle world_params = build_world_data_source(
-      bmain, scene, view3d, &world_transform);
+      bmain, scene, view3d, world_transform);
   if (world_params) {
     pxr::HdContainerDataSourceHandle world_prim = build_light_prim_data_source(
         world_params, world_transform, true);

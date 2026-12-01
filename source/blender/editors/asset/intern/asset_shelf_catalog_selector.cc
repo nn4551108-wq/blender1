@@ -47,7 +47,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
  public:
   class Item;
 
-  AssetCatalogSelectorTree(asset_system::AssetLibrary &library, AssetShelf &shelf)
+  AssetCatalogSelectorTree(const asset_system::AssetLibrary &library, AssetShelf &shelf)
       : shelf_(shelf), shelf_settings_(shelf_.settings)
   {
     catalog_tree_ = build_filtered_catalog_tree(
@@ -102,7 +102,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
     char catalog_path_enabled_ = false;
 
    public:
-    Item(const asset_system::AssetCatalogTreeItem &catalog_item, AssetShelf &shelf)
+    Item(const asset_system::AssetCatalogTreeItem &catalog_item, const AssetShelf &shelf)
         : ui::BasicTreeViewItem(catalog_item.get_name()),
           catalog_item_(catalog_item),
           catalog_path_enabled_(
@@ -116,7 +116,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
       return catalog_path_enabled_ != 0;
     }
 
-    bool has_enabled_in_subtree()
+    bool has_enabled_in_subtree() const
     {
       bool has_enabled = false;
 
@@ -140,7 +140,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
     void build_row(ui::Layout &row) override
     {
       AssetCatalogSelectorTree &tree = dynamic_cast<AssetCatalogSelectorTree &>(get_tree_view());
-      ui::Block *block = row.block();
+      ui::Block &block = *row.block();
 
       row.emboss_set(ui::EmbossType::Emboss);
 
@@ -149,7 +149,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
       subrow.label(catalog_item_.get_name(), ICON_NONE);
       ui::block_layout_set_current(block, &row);
 
-      ui::Button *toggle_but = uiDefButV(block,
+      ui::Button &toggle_but = uiDefButV(&block,
                                          ui::ButtonType::Checkbox,
                                          "",
                                          0,
@@ -160,7 +160,7 @@ class AssetCatalogSelectorTree : public ui::AbstractTreeView {
                                          0,
                                          0,
                                          TIP_("Toggle catalog visibility in the asset shelf"));
-      button_func_set(toggle_but, [&tree](bContext &C) {
+      button_func_set(toggle_but, [&tree](const bContext &C) {
         tree.update_shelf_settings_from_enabled_catalogs();
         send_redraw_notifier(C);
       });
@@ -183,7 +183,7 @@ void AssetCatalogSelectorTree::update_shelf_settings_from_enabled_catalogs()
   });
 }
 
-void library_selector_draw(const bContext *C, ui::Layout &layout, AssetShelf &shelf)
+void library_selector_draw(const bContext &C, ui::Layout &layout, AssetShelf &shelf)
 {
   layout.operator_context_set(wm::OpCallContext::InvokeDefault);
 
@@ -209,24 +209,24 @@ static void catalog_selector_panel_draw(const bContext *C, Panel *panel)
 
   ui::Layout &layout = *panel->layout;
 
-  library_selector_draw(C, layout, *shelf);
+  library_selector_draw(*C, layout, *shelf);
 
-  asset_system::AssetLibrary *library = list::library_get_once_available(
+  const asset_system::AssetLibrary *library = list::library_get_once_available(
       shelf->settings.asset_library_reference);
   if (!library) {
     return;
   }
 
-  ui::Block *block = layout.block();
-  ui::AbstractTreeView *tree_view = block_add_view(
-      *block,
+  ui::Block &block = *layout.block();
+  ui::AbstractTreeView &tree_view = *block_add_view(
+      block,
       "asset catalog tree view",
       std::make_unique<AssetCatalogSelectorTree>(*library, *shelf));
-  tree_view->set_context_menu_title("Catalog");
-  ui::TreeViewBuilder::build_tree_view(*C, *tree_view, layout);
+  tree_view.set_context_menu_title("Catalog");
+  ui::TreeViewBuilder::build_tree_view(*C, tree_view, layout);
 }
 
-void catalog_selector_panel_register(ARegionType *region_type)
+void catalog_selector_panel_register(ARegionType &region_type)
 {
   /* Uses global paneltype registry to allow usage as popover. So only register this once (may be
    * called from multiple spaces). */
@@ -234,16 +234,16 @@ void catalog_selector_panel_register(ARegionType *region_type)
     return;
   }
 
-  PanelType *pt = MEM_new_zeroed<PanelType>(__func__);
-  STRNCPY_UTF8(pt->idname, "ASSETSHELF_PT_catalog_selector");
-  STRNCPY_UTF8(pt->label, N_("Catalog Selector"));
-  STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-  pt->description = N_(
+  PanelType &pt = *MEM_new_zeroed<PanelType>(__func__);
+  STRNCPY_UTF8(pt.idname, "ASSETSHELF_PT_catalog_selector");
+  STRNCPY_UTF8(pt.label, N_("Catalog Selector"));
+  STRNCPY_UTF8(pt.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  pt.description = N_(
       "Select the asset library and the contained catalogs to display in the asset shelf");
-  pt->draw = catalog_selector_panel_draw;
-  pt->listener = asset::list::asset_reading_region_listen_fn;
-  BLI_addtail(&region_type->paneltypes, pt);
-  WM_paneltype_add(pt);
+  pt.draw = catalog_selector_panel_draw;
+  pt.listener = asset::list::asset_reading_region_listen_fn;
+  BLI_addtail(&region_type.paneltypes, &pt);
+  WM_paneltype_add(&pt);
 }
 
 }  // namespace blender::ed::asset::shelf

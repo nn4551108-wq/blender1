@@ -80,7 +80,7 @@ ENUM_OPERATORS(PropertyFlagIntern)
  * \param ptr: The RNA pointer data to update.
  */
 using UpdateFunc = void (*)(Main *bmain, Scene *active_scene, PointerRNA *ptr);
-using ContextPropUpdateFunc = void (*)(bContext *C, PointerRNA *ptr, PropertyRNA *prop);
+using ContextPropUpdateFunc = void (*)(bContext &C, PointerRNA &ptr, PropertyRNA &prop);
 using ContextUpdateFunc = void (*)(bContext *C, PointerRNA *ptr);
 
 using EditableFunc = int (*)(const PointerRNA *ptr, const char **r_info);
@@ -121,9 +121,9 @@ using PropPointerGetFunc = PointerRNA (*)(PointerRNA *ptr);
 using PropPointerTypeFunc = StructRNA *(*)(PointerRNA * ptr);
 using PropPointerSetFunc = void (*)(PointerRNA *ptr, const PointerRNA value, ReportList *reports);
 using PropPointerPollFunc = bool (*)(PointerRNA *ptr, const PointerRNA value);
-using PropPointerPollFuncPy = bool (*)(PointerRNA *ptr,
+using PropPointerPollFuncPy = bool (*)(const PointerRNA &ptr,
                                        const PointerRNA value,
-                                       const PropertyRNA *prop);
+                                       const PropertyRNA &prop);
 using PropCollectionBeginFunc = void (*)(CollectionPropertyIterator *iter, PointerRNA *ptr);
 using PropCollectionNextFunc = void (*)(CollectionPropertyIterator *iter);
 using PropCollectionEndFunc = void (*)(CollectionPropertyIterator *iter);

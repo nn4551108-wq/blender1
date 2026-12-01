@@ -83,7 +83,7 @@ class GHOST_Window : public GHOST_IWindow {
   }
 
   /** \copydoc #GHOST_IWindow::getWindowDecorationStyleFlags */
-  GHOST_TWindowDecorationStyleFlags getWindowDecorationStyleFlags() override;
+  GHOST_TWindowDecorationStyleFlags getWindowDecorationStyleFlags() const override;
 
   /** \copydoc #GHOST_IWindow::setWindowDecorationStyleFlags */
   void setWindowDecorationStyleFlags(GHOST_TWindowDecorationStyleFlags style_flags) override;
@@ -117,9 +117,9 @@ class GHOST_Window : public GHOST_IWindow {
                                       bool can_invert_color) override;
 
   /** \copydoc #GHOST_IWindow::setCustomCursorGenerator */
-  GHOST_TSuccess setCustomCursorGenerator(GHOST_CursorGenerator *cursor_generator) override;
+  GHOST_TSuccess setCustomCursorGenerator(GHOST_CursorGenerator &cursor_generator) override;
 
-  GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef *bitmap) override;
+  GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef &bitmap) override;
 
   /** \copydoc #GHOST_IWindow::getCursorVisibility */
   inline bool getCursorVisibility() const override;
@@ -136,8 +136,8 @@ class GHOST_Window : public GHOST_IWindow {
   /** \copydoc #GHOST_IWindow::setCursorGrab */
   GHOST_TSuccess setCursorGrab(GHOST_TGrabCursorMode mode,
                                GHOST_TAxisFlag wrap_axis,
-                               GHOST_Rect *bounds,
-                               int32_t mouse_ungrab_xy[2]) override;
+                               const GHOST_Rect *bounds,
+                               const int32_t mouse_ungrab_xy[2]) override;
 
   void getCursorGrabState(GHOST_TGrabCursorMode &mode,
                           GHOST_TAxisFlag &wrap_axis,
@@ -168,7 +168,7 @@ class GHOST_Window : public GHOST_IWindow {
   GHOST_TSuccess setModifiedState(bool is_unsaved_changes) override;
 
   /** \copydoc #GHOST_IWindow::getDrawingContextType */
-  inline GHOST_TDrawingContextType getDrawingContextType() override;
+  inline GHOST_TDrawingContextType getDrawingContextType() const override;
 
   /**
    * \copydoc #GHOST_IWindow::setDrawingContextType
@@ -211,7 +211,7 @@ class GHOST_Window : public GHOST_IWindow {
 #ifdef WITH_VULKAN_BACKEND
   /** \copydoc #GHOST_IContext::getVulkanHandles */
   virtual GHOST_TSuccess getVulkanSwapChainFormat(
-      GHOST_VulkanSwapChainData *r_swap_chain_data) override;
+      GHOST_VulkanSwapChainData &r_swap_chain_data) const override;
 #endif
 
   /** \copydoc #GHOST_IWindow::getUserData */
@@ -227,7 +227,7 @@ class GHOST_Window : public GHOST_IWindow {
   }
 
   /** \copydoc #GHOST_IWindow::getNativePixelSize */
-  float getNativePixelSize() override
+  float getNativePixelSize() const override
   {
     if (native_pixel_size_ > 0.0f) {
       return native_pixel_size_;
@@ -242,7 +242,7 @@ class GHOST_Window : public GHOST_IWindow {
   }
 
   /** \copydoc #GHOST_IWindow::getHDRInfo */
-  GHOST_WindowHDRInfo getHDRInfo() override
+  GHOST_WindowHDRInfo getHDRInfo() const override
   {
     return hdr_info_;
   }
@@ -311,9 +311,9 @@ class GHOST_Window : public GHOST_IWindow {
                                                     const int hot_size[2],
                                                     bool can_invert_color) = 0;
   /** \copydoc #GHOST_IWindow::setWindowCustomCursorGenerator */
-  virtual GHOST_TSuccess setWindowCustomCursorGenerator(GHOST_CursorGenerator *cursor_generator)
+  virtual GHOST_TSuccess setWindowCustomCursorGenerator(GHOST_CursorGenerator &cursor_generator)
   {
-    cursor_generator->free_fn(cursor_generator);
+    cursor_generator.free_fn(&cursor_generator);
     return GHOST_kFailure;
   };
 
@@ -326,7 +326,7 @@ class GHOST_Window : public GHOST_IWindow {
    * Gets the window "modified" status, indicating unsaved changes.
    * \return True if there are unsaved changes
    */
-  virtual bool getModifiedState();
+  virtual bool getModifiedState() const;
 
   GHOST_TSuccess releaseNativeHandles();
 
@@ -390,7 +390,7 @@ class GHOST_Window : public GHOST_IWindow {
   GHOST_Context *context_;
 };
 
-inline GHOST_TDrawingContextType GHOST_Window::getDrawingContextType()
+inline GHOST_TDrawingContextType GHOST_Window::getDrawingContextType() const
 {
   return drawing_context_type_;
 }

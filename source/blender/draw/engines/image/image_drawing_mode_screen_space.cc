@@ -23,14 +23,14 @@ void ScreenSpaceDrawingMode::add_shgroups() const
   PassSimple &pass = instance_.state.image_ps;
   gpu::Shader *shader = ShaderModule::module_get().color.get();
   const ShaderParameters &sh_params = instance_.state.sh_params;
-  DefaultTextureList *dtxl = DRW_context_get()->viewport_texture_list_get();
+  DefaultTextureList &dtxl = *DRW_context_get()->viewport_texture_list_get();
 
   pass.shader_set(shader);
   pass.push_constant("far_near_distances", sh_params.far_near);
   pass.push_constant("shuffle", sh_params.shuffle);
   pass.push_constant("draw_flags", int32_t(sh_params.flags));
   pass.push_constant("is_image_premultiplied", sh_params.use_premul_alpha);
-  pass.bind_texture("depth_tx", dtxl->depth);
+  pass.bind_texture("depth_tx", dtxl.depth);
 
   float4x4 image_mat = float4x4::identity();
   ResourceHandleRange handle = instance_.manager->resource_handle(image_mat);
@@ -42,7 +42,8 @@ void ScreenSpaceDrawingMode::add_shgroups() const
   }
 }
 
-void ScreenSpaceDrawingMode::add_depth_shgroups(blender::Image *image, ImageUser *image_user) const
+void ScreenSpaceDrawingMode::add_depth_shgroups(blender::Image *image,
+                                                const ImageUser *image_user) const
 {
   PassSimple &pass = instance_.state.depth_ps;
   gpu::Shader *shader = ShaderModule::module_get().depth.get();
@@ -58,7 +59,7 @@ void ScreenSpaceDrawingMode::add_depth_shgroups(blender::Image *image, ImageUser
 
   for (const TextureInfo &info : instance_.state.texture_infos) {
     for (ImageTile &image_tile_ptr : image->tiles) {
-      const ImageTileWrapper image_tile(&image_tile_ptr);
+      const ImageTileWrapper image_tile(image_tile_ptr);
       const int tile_x = image_tile.get_tile_x_offset();
       const int tile_y = image_tile.get_tile_y_offset();
       tile_user.tile = image_tile.get_tile_number();
@@ -79,7 +80,8 @@ void ScreenSpaceDrawingMode::add_depth_shgroups(blender::Image *image, ImageUser
   }
 }
 
-void ScreenSpaceDrawingMode::update_textures(blender::Image *image, ImageUser *image_user) const
+void ScreenSpaceDrawingMode::update_textures(blender::Image &image,
+                                             const ImageUser *image_user) const
 {
   using namespace blender::imbuf::partial_update;
   State &state = instance_.state;
@@ -94,18 +96,18 @@ void ScreenSpaceDrawingMode::update_textures(blender::Image *image, ImageUser *i
   const imbuf::ChangesetID last_changset_id = state.partial_update.last_changeset_id;
 
   bool need_full_update = false;
-  for (ImageTile &image_tile_ptr : image->tiles) {
-    const ImageTileWrapper image_tile(&image_tile_ptr);
+  for (ImageTile &image_tile_ptr : image.tiles) {
+    const ImageTileWrapper image_tile(image_tile_ptr);
     tile_user.tile = image_tile.get_tile_number();
 
     void *lock;
-    ImBuf *tile_buffer = BKE_image_acquire_ibuf(image, &tile_user, &lock);
+    ImBuf *tile_buffer = BKE_image_acquire_ibuf(&image, &tile_user, &lock);
     if (tile_buffer == nullptr) {
-      BKE_image_release_ibuf(image, tile_buffer, lock);
+      BKE_image_release_ibuf(&image, tile_buffer, lock);
       continue;
     }
 
-    const Changes changes = IMB_partial_update_collect(tile_buffer, last_changset_id);
+    const Changes changes = IMB_partial_update_collect(*tile_buffer, last_changset_id);
     switch (changes.kind) {
       case Changes::Kind::Full:
       case Changes::Kind::Resized:
@@ -117,19 +119,19 @@ void ScreenSpaceDrawingMode::update_textures(blender::Image *image, ImageUser *i
           need_full_update = true;
         }
         else {
-          ImBuf *float_buffer = state.float_buffers.cached_float_buffer(tile_buffer);
+          ImBuf *float_buffer = state.float_buffers.cached_float_buffer(*tile_buffer);
           for (const rcti &region : changes.modified_regions()) {
             if (float_buffer != tile_buffer) {
-              do_partial_update_float_buffer(float_buffer, tile_buffer, region);
+              do_partial_update_float_buffer(*float_buffer, *tile_buffer, region);
             }
-            apply_partial_change(float_buffer, image_tile, region);
+            apply_partial_change(*float_buffer, image_tile, region);
           }
         }
         break;
       case Changes::Kind::None:
         break;
     }
-    BKE_image_release_ibuf(image, tile_buffer, lock);
+    BKE_image_release_ibuf(&image, tile_buffer, lock);
   }
 
   state.partial_update.last_changeset_id = new_changeset_id;
@@ -141,35 +143,35 @@ void ScreenSpaceDrawingMode::update_textures(blender::Image *image, ImageUser *i
   do_full_update_for_dirty_textures(image_user);
 }
 
-void ScreenSpaceDrawingMode::do_partial_update_float_buffer(ImBuf *float_buffer,
-                                                            ImBuf *src,
+void ScreenSpaceDrawingMode::do_partial_update_float_buffer(ImBuf &float_buffer,
+                                                            ImBuf &src,
                                                             const rcti &region) const
 {
-  BLI_assert(float_buffer->float_data() != nullptr);
-  BLI_assert(float_buffer->byte_data() == nullptr);
-  BLI_assert(src->float_data() == nullptr);
-  BLI_assert(src->byte_data() != nullptr);
+  BLI_assert(float_buffer.float_data() != nullptr);
+  BLI_assert(float_buffer.byte_data() == nullptr);
+  BLI_assert(src.float_data() == nullptr);
+  BLI_assert(src.byte_data() != nullptr);
 
   /* Calculate the overlap between the updated region and the buffer size. A region is
    * chunk-aligned (CHUNK_SIZE) and could lay partially outside the buffer when using different
    * resolutions. */
   rcti buffer_rect;
-  BLI_rcti_init(&buffer_rect, 0, float_buffer->x, 0, float_buffer->y);
+  BLI_rcti_init(buffer_rect, 0, float_buffer.x, 0, float_buffer.y);
   rcti clipped_update_region;
-  const bool has_overlap = BLI_rcti_isect(&buffer_rect, &region, &clipped_update_region);
+  const bool has_overlap = BLI_rcti_isect(&buffer_rect, region, &clipped_update_region);
   if (!has_overlap) {
     return;
   }
 
-  IMB_float_from_byte_ex(float_buffer, src, &clipped_update_region);
+  IMB_float_from_byte_ex(float_buffer, src, clipped_update_region);
 }
 
-void ScreenSpaceDrawingMode::apply_partial_change(ImBuf *src_buffer,
+void ScreenSpaceDrawingMode::apply_partial_change(const ImBuf &src_buffer,
                                                   const ImageTileWrapper &image_tile,
                                                   const rcti &region) const
 {
-  const float tile_width = float(src_buffer->x);
-  const float tile_height = float(src_buffer->y);
+  const float tile_width = float(src_buffer.x);
+  const float tile_height = float(src_buffer.y);
   const float tile_offset_x = float(image_tile.get_tile_x_offset());
   const float tile_offset_y = float(image_tile.get_tile_y_offset());
 
@@ -178,19 +180,19 @@ void ScreenSpaceDrawingMode::apply_partial_change(ImBuf *src_buffer,
     if (info.need_full_update) {
       continue;
     }
-    gpu::Texture *texture = info.texture;
+    gpu::Texture &texture = *info.texture;
     const float texture_width = GPU_texture_width(texture);
     const float texture_height = GPU_texture_height(texture);
     /* TODO: early bound check. */
     rctf changed_region_in_uv_space;
-    BLI_rctf_init(&changed_region_in_uv_space,
+    BLI_rctf_init(changed_region_in_uv_space,
                   float(region.xmin) / tile_width + tile_offset_x,
                   float(region.xmax) / tile_width + tile_offset_x,
                   float(region.ymin) / tile_height + tile_offset_y,
                   float(region.ymax) / tile_height + tile_offset_y);
     rctf changed_overlapping_region_in_uv_space;
-    const bool region_overlap = BLI_rctf_isect(&info.clipping_uv_bounds,
-                                               &changed_region_in_uv_space,
+    const bool region_overlap = BLI_rctf_isect(info.clipping_uv_bounds,
+                                               changed_region_in_uv_space,
                                                &changed_overlapping_region_in_uv_space);
     if (!region_overlap) {
       continue;
@@ -200,15 +202,15 @@ void ScreenSpaceDrawingMode::apply_partial_change(ImBuf *src_buffer,
      * space. But perhaps this isn't needed and we could use an extraction offset somehow. */
     rcti gpu_texture_region_to_update;
     BLI_rcti_init(
-        &gpu_texture_region_to_update,
+        gpu_texture_region_to_update,
         floor((changed_overlapping_region_in_uv_space.xmin - info.clipping_uv_bounds.xmin) *
-              texture_width / BLI_rctf_size_x(&info.clipping_uv_bounds)),
+              texture_width / BLI_rctf_size_x(info.clipping_uv_bounds)),
         floor((changed_overlapping_region_in_uv_space.xmax - info.clipping_uv_bounds.xmin) *
-              texture_width / BLI_rctf_size_x(&info.clipping_uv_bounds)),
+              texture_width / BLI_rctf_size_x(info.clipping_uv_bounds)),
         ceil((changed_overlapping_region_in_uv_space.ymin - info.clipping_uv_bounds.ymin) *
-             texture_height / BLI_rctf_size_y(&info.clipping_uv_bounds)),
+             texture_height / BLI_rctf_size_y(info.clipping_uv_bounds)),
         ceil((changed_overlapping_region_in_uv_space.ymax - info.clipping_uv_bounds.ymin) *
-             texture_height / BLI_rctf_size_y(&info.clipping_uv_bounds)));
+             texture_height / BLI_rctf_size_y(info.clipping_uv_bounds)));
     gpu_texture_region_to_update.xmax = min_ii(gpu_texture_region_to_update.xmax,
                                                info.clipping_bounds.xmax);
     gpu_texture_region_to_update.ymax = min_ii(gpu_texture_region_to_update.ymax,
@@ -217,11 +219,11 @@ void ScreenSpaceDrawingMode::apply_partial_change(ImBuf *src_buffer,
     /* Create an image buffer with a size.
      * Extract and scale into an imbuf. */
     const int texture_region_width = BLI_rcti_size_x(&gpu_texture_region_to_update);
-    const int texture_region_height = BLI_rcti_size_y(&gpu_texture_region_to_update);
+    const int texture_region_height = BLI_rcti_size_y(gpu_texture_region_to_update);
 
     ImBuf extracted_buffer;
     IMB_initImBuf(
-        &extracted_buffer, texture_region_width, texture_region_height, ImBufFlags::FloatData);
+        extracted_buffer, texture_region_width, texture_region_height, ImBufFlags::FloatData);
 
     int offset = 0;
     float *float_data = extracted_buffer.float_data_for_write();
@@ -234,13 +236,13 @@ void ScreenSpaceDrawingMode::apply_partial_change(ImBuf *src_buffer,
         float u = info.clipping_uv_bounds.xmax * xf + info.clipping_uv_bounds.xmin * (1.0 - xf) -
                   tile_offset_x;
         imbuf::interpolate_nearest_border_fl(
-            src_buffer, &float_data[offset * 4], u * src_buffer->x, v * src_buffer->y);
+            src_buffer, &float_data[offset * 4], u * src_buffer.x, v * src_buffer.y);
         offset++;
       }
     }
-    IMB_gpu_clamp_half_float(&extracted_buffer);
+    IMB_gpu_clamp_half_float(extracted_buffer);
 
-    GPU_texture_update_sub(texture,
+    GPU_texture_update_sub(&texture,
                            GPU_DATA_FLOAT,
                            float_data,
                            gpu_texture_region_to_update.xmin,
@@ -267,9 +269,9 @@ void ScreenSpaceDrawingMode::do_full_update_gpu_texture(TextureInfo &info,
                                                         const ImageUser *image_user) const
 {
   ImBuf texture_buffer;
-  const int texture_width = GPU_texture_width(info.texture);
-  const int texture_height = GPU_texture_height(info.texture);
-  IMB_initImBuf(&texture_buffer, texture_width, texture_height, ImBufFlags::FloatData);
+  const int texture_width = GPU_texture_width(*info.texture);
+  const int texture_height = GPU_texture_height(*info.texture);
+  IMB_initImBuf(texture_buffer, texture_width, texture_height, ImBufFlags::FloatData);
   ImageUser tile_user = {nullptr};
   if (image_user) {
     tile_user = *image_user;
@@ -277,19 +279,19 @@ void ScreenSpaceDrawingMode::do_full_update_gpu_texture(TextureInfo &info,
 
   void *lock;
 
-  blender::Image *image = instance_.state.image;
-  for (ImageTile &image_tile_ptr : image->tiles) {
-    const ImageTileWrapper image_tile(&image_tile_ptr);
+  blender::Image &image = *instance_.state.image;
+  for (ImageTile &image_tile_ptr : image.tiles) {
+    const ImageTileWrapper image_tile(image_tile_ptr);
     tile_user.tile = image_tile.get_tile_number();
 
-    ImBuf *tile_buffer = BKE_image_acquire_ibuf(image, &tile_user, &lock);
+    ImBuf *tile_buffer = BKE_image_acquire_ibuf(&image, &tile_user, &lock);
     if (tile_buffer != nullptr) {
       do_full_update_texture_slot(info, texture_buffer, *tile_buffer, image_tile);
     }
-    BKE_image_release_ibuf(image, tile_buffer, lock);
+    BKE_image_release_ibuf(&image, tile_buffer, lock);
   }
-  IMB_gpu_clamp_half_float(&texture_buffer);
-  GPU_texture_update(info.texture, GPU_DATA_FLOAT, texture_buffer.float_data());
+  IMB_gpu_clamp_half_float(texture_buffer);
+  GPU_texture_update(*info.texture, GPU_DATA_FLOAT, texture_buffer.float_data());
   IMB_free_all_data(&texture_buffer);
 }
 
@@ -300,7 +302,7 @@ void ScreenSpaceDrawingMode::do_full_update_texture_slot(const TextureInfo &text
 {
   const int texture_width = texture_buffer.x;
   const int texture_height = texture_buffer.y;
-  ImBuf *float_tile_buffer = instance_.state.float_buffers.cached_float_buffer(&tile_buffer);
+  const ImBuf *float_tile_buffer = instance_.state.float_buffers.cached_float_buffer(tile_buffer);
 
   /* IMB_transform works in a non-consistent space. This should be documented or fixed!.
    * Construct a variant of the info_uv_to_texture that adds the texel space
@@ -309,14 +311,14 @@ void ScreenSpaceDrawingMode::do_full_update_texture_slot(const TextureInfo &text
   rctf texture_area;
   rctf tile_area;
 
-  BLI_rctf_init(&texture_area, 0.0, texture_width, 0.0, texture_height);
+  BLI_rctf_init(texture_area, 0.0, texture_width, 0.0, texture_height);
   BLI_rctf_init(
-      &tile_area,
+      tile_area,
       tile_buffer.x * (texture_info.clipping_uv_bounds.xmin - image_tile.get_tile_x_offset()),
       tile_buffer.x * (texture_info.clipping_uv_bounds.xmax - image_tile.get_tile_x_offset()),
       tile_buffer.y * (texture_info.clipping_uv_bounds.ymin - image_tile.get_tile_y_offset()),
       tile_buffer.y * (texture_info.clipping_uv_bounds.ymax - image_tile.get_tile_y_offset()));
-  BLI_rctf_transform_calc_m3_pivot_min(&tile_area, &texture_area, uv_to_texel.ptr());
+  BLI_rctf_transform_calc_m3_pivot_min(tile_area, texture_area, uv_to_texel.ptr());
   uv_to_texel = math::invert(uv_to_texel);
 
   rctf crop_rect;
@@ -326,13 +328,13 @@ void ScreenSpaceDrawingMode::do_full_update_texture_slot(const TextureInfo &text
     transform_mode = IMB_TRANSFORM_MODE_WRAP_REPEAT;
   }
   else {
-    BLI_rctf_init(&crop_rect, 0.0, tile_buffer.x, 0.0, tile_buffer.y);
+    BLI_rctf_init(crop_rect, 0.0, tile_buffer.x, 0.0, tile_buffer.y);
     crop_rect_ptr = &crop_rect;
     transform_mode = IMB_TRANSFORM_MODE_CROP_SRC;
   }
 
   IMB_transform(float_tile_buffer,
-                &texture_buffer,
+                texture_buffer,
                 transform_mode,
                 IMB_FILTER_NEAREST,
                 uv_to_texel,
@@ -342,9 +344,9 @@ void ScreenSpaceDrawingMode::do_full_update_texture_slot(const TextureInfo &text
 void ScreenSpaceDrawingMode::begin_sync() const
 {
   {
-    DefaultTextureList *dtxl = DRW_context_get()->viewport_texture_list_get();
-    instance_.state.depth_fb.ensure(GPU_ATTACHMENT_TEXTURE(dtxl->depth));
-    instance_.state.color_fb.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(dtxl->color));
+    DefaultTextureList &dtxl = *DRW_context_get()->viewport_texture_list_get();
+    instance_.state.depth_fb.ensure(GPU_ATTACHMENT_TEXTURE(dtxl.depth));
+    instance_.state.color_fb.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(dtxl.color));
   }
   {
     PassSimple &pass = instance_.state.image_ps;
@@ -358,7 +360,7 @@ void ScreenSpaceDrawingMode::begin_sync() const
   }
 }
 
-void ScreenSpaceDrawingMode::image_sync(blender::Image *image, ImageUser *iuser) const
+void ScreenSpaceDrawingMode::image_sync(blender::Image *image, const ImageUser *iuser) const
 {
   State &state = instance_.state;
 
@@ -376,7 +378,7 @@ void ScreenSpaceDrawingMode::image_sync(blender::Image *image, ImageUser *iuser)
 
   /* Step: Update the GPU textures based on the changes in the image. */
   method.ensure_gpu_textures_allocation();
-  update_textures(image, iuser);
+  update_textures(*image, iuser);
 
   /* Step: Add the GPU textures to the shgroup. */
   state.update_batches();
@@ -389,12 +391,12 @@ void ScreenSpaceDrawingMode::image_sync(blender::Image *image, ImageUser *iuser)
 void ScreenSpaceDrawingMode::draw_viewport() const
 {
   float clear_depth = instance_.state.flags.do_tile_drawing ? 0.75 : 1.0f;
-  GPU_framebuffer_bind(instance_.state.depth_fb);
+  GPU_framebuffer_bind(*instance_.state.depth_fb);
   instance_.state.depth_fb.clear_depth(clear_depth);
   instance_.manager->submit(instance_.state.depth_ps, instance_.state.view);
 
-  GPU_framebuffer_bind(instance_.state.color_fb);
-  GPU_framebuffer_clear_color(instance_.state.color_fb, double4(0.0));
+  GPU_framebuffer_bind(*instance_.state.color_fb);
+  GPU_framebuffer_clear_color(*instance_.state.color_fb, double4(0.0));
   instance_.manager->submit(instance_.state.image_ps, instance_.state.view);
 }
 

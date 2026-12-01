@@ -56,12 +56,12 @@ namespace blender {
 /** \name Keyframes Stuff
  * \{ */
 
-static bAnimListElem *actkeys_find_list_element_at_position(bAnimContext *ac,
+static bAnimListElem *actkeys_find_list_element_at_position(bAnimContext &ac,
                                                             eAnimFilter_Flags filter,
                                                             float region_x,
                                                             float region_y)
 {
-  View2D *v2d = &ac->region->v2d;
+  const View2D *v2d = &ac.region->v2d;
 
   float view_x, view_y;
   int channel_index;
@@ -76,38 +76,38 @@ static bAnimListElem *actkeys_find_list_element_at_position(bAnimContext *ac,
                                    &channel_index);
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   bAnimListElem *ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, channel_index));
   if (ale != nullptr) {
     BLI_remlink(&anim_data, ale);
     ale->next = ale->prev = nullptr;
   }
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return ale;
 }
 
-static void actkeys_list_element_to_keylist(bAnimContext *ac,
+static void actkeys_list_element_to_keylist(bAnimContext &ac,
                                             AnimKeylist *keylist,
-                                            bAnimListElem *ale)
+                                            bAnimListElem &ale)
 {
   bDopeSheet *ads = nullptr;
-  if (ELEM(ac->datatype, ANIMCONT_DOPESHEET, ANIMCONT_TIMELINE)) {
-    ads = static_cast<bDopeSheet *>(ac->data);
+  if (ELEM(ac.datatype, ANIMCONT_DOPESHEET, ANIMCONT_TIMELINE)) {
+    ads = static_cast<bDopeSheet *>(ac.data);
   }
 
-  float2 range = {ac->region->v2d.cur.xmin, ac->region->v2d.cur.xmax};
+  float2 range = {ac.region->v2d.cur.xmin, ac.region->v2d.cur.xmax};
 
-  if (ale->key_data) {
-    switch (ale->datatype) {
+  if (ale.key_data) {
+    switch (ale.datatype) {
       case ALE_SCE: {
-        Scene *scene = static_cast<Scene *>(ale->key_data);
+        Scene *scene = static_cast<Scene *>(ale.key_data);
         scene_to_keylist(ads, scene, keylist, 0, range);
         break;
       }
       case ALE_OB: {
-        Object *ob = static_cast<Object *>(ale->key_data);
+        Object *ob = static_cast<Object *>(ale.key_data);
         ob_to_keylist(ads, ob, keylist, 0, range);
         break;
       }
@@ -120,30 +120,30 @@ static void actkeys_list_element_to_keylist(bAnimContext *ac,
          * Thus we use the same function as the `ALE_ACTION_SLOT` case below
          * because in practice the only distinction between these cases is where
          * they get the slot from. In this case, we get it from `elem`'s ADT. */
-        animrig::Action *action = static_cast<animrig::Action *>(ale->key_data);
+        animrig::Action *action = static_cast<animrig::Action *>(ale.key_data);
         BLI_assert(action);
-        BLI_assert(ale->adt);
+        BLI_assert(ale.adt);
         action_slot_summary_to_keylist(
-            ac, ale->id, *action, ale->adt->slot_handle, keylist, 0, range);
+            &ac, ale.id, *action, ale.adt->slot_handle, keylist, 0, range);
         break;
       }
       case ALE_ACTION_SLOT: {
-        animrig::Action *action = static_cast<animrig::Action *>(ale->key_data);
-        animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
+        animrig::Action *action = static_cast<animrig::Action *>(ale.key_data);
+        animrig::Slot *slot = static_cast<animrig::Slot *>(ale.data);
         BLI_assert(action);
         BLI_assert(slot);
-        action_slot_summary_to_keylist(ac, ale->id, *action, slot->handle, keylist, 0, range);
+        action_slot_summary_to_keylist(&ac, ale.id, *action, slot->handle, keylist, 0, range);
         break;
       }
       case ALE_ACT: {
         /* Legacy action. */
-        bAction *act = static_cast<bAction *>(ale->key_data);
-        action_to_keylist(ale->adt, act, keylist, 0, range);
+        bAction *act = static_cast<bAction *>(ale.key_data);
+        action_to_keylist(ale.adt, act, keylist, 0, range);
         break;
       }
       case ALE_FCURVE: {
-        FCurve *fcu = static_cast<FCurve *>(ale->key_data);
-        fcurve_to_keylist(ale->adt, fcu, keylist, 0, range, ANIM_nla_mapping_allowed(ale));
+        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        fcurve_to_keylist(ale.adt, fcu, keylist, 0, range, ANIM_nla_mapping_allowed(ale));
         break;
       }
       case ALE_NONE:
@@ -158,56 +158,56 @@ static void actkeys_list_element_to_keylist(bAnimContext *ac,
         break;
     }
   }
-  else if (ale->type == ANIMTYPE_SUMMARY) {
+  else if (ale.type == ANIMTYPE_SUMMARY) {
     /* Dope-sheet summary covers everything. */
-    summary_to_keylist(ac, keylist, 0, range);
+    summary_to_keylist(&ac, keylist, 0, range);
   }
-  else if (ale->type == ANIMTYPE_GROUP) {
+  else if (ale.type == ANIMTYPE_GROUP) {
     /* TODO: why don't we just give groups key_data too? */
-    bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
-    action_group_to_keylist(ale->adt, agrp, keylist, 0, range);
+    bActionGroup *agrp = static_cast<bActionGroup *>(ale.data);
+    action_group_to_keylist(ale.adt, agrp, keylist, 0, range);
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
     /* TODO: why don't we just give grease pencil layers key_data too? */
     grease_pencil_cels_to_keylist(
-        ale->adt, static_cast<const GreasePencilLayer *>(ale->data), keylist, 0);
+        ale.adt, *static_cast<const GreasePencilLayer *>(ale.data), keylist, 0);
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER_GROUP) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER_GROUP) {
     /* TODO: why don't we just give grease pencil layers key_data too? */
     grease_pencil_layer_group_to_keylist(
-        ale->adt, static_cast<const GreasePencilLayerTreeGroup *>(ale->data), keylist, 0);
+        ale.adt, static_cast<const GreasePencilLayerTreeGroup *>(ale.data), keylist, 0);
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_DATABLOCK) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_DATABLOCK) {
     /* TODO: why don't we just give grease pencil layers key_data too? */
     grease_pencil_data_block_to_keylist(
-        ale->adt, static_cast<const GreasePencil *>(ale->data), keylist, 0, false);
+        ale.adt, static_cast<const GreasePencil *>(ale.data), keylist, 0, false);
   }
-  else if (ale->type == ANIMTYPE_GPLAYER) {
+  else if (ale.type == ANIMTYPE_GPLAYER) {
     /* TODO: why don't we just give gplayers key_data too? */
-    bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+    bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
     gpl_to_keylist(ads, gpl, keylist);
   }
-  else if (ale->type == ANIMTYPE_MASKLAYER) {
+  else if (ale.type == ANIMTYPE_MASKLAYER) {
     /* TODO: why don't we just give masklayers key_data too? */
-    MaskLayer *masklay = static_cast<MaskLayer *>(ale->data);
+    MaskLayer *masklay = static_cast<MaskLayer *>(ale.data);
     mask_to_keylist(ads, masklay, keylist);
   }
 }
 
-static void actkeys_find_key_in_list_element(bAnimContext *ac,
-                                             bAnimListElem *ale,
+static void actkeys_find_key_in_list_element(bAnimContext &ac,
+                                             bAnimListElem &ale,
                                              float region_x,
-                                             float *r_selx,
-                                             float *r_frame,
-                                             bool *r_found,
-                                             bool *r_is_selected)
+                                             float &r_selx,
+                                             float &r_frame,
+                                             bool &r_found,
+                                             bool &r_is_selected)
 {
-  *r_found = false;
+  r_found = false;
 
-  View2D *v2d = &ac->region->v2d;
+  const View2D &v2d = ac.region->v2d;
 
-  AnimKeylist *keylist = ED_keylist_create();
-  actkeys_list_element_to_keylist(ac, keylist, ale);
+  AnimKeylist &keylist = ED_keylist_create();
+  actkeys_list_element_to_keylist(ac, &keylist, ale);
   ED_keylist_prepare_for_direct_access(keylist);
 
   /* standard channel height (to allow for some slop) */
@@ -226,37 +226,37 @@ static void actkeys_find_key_in_list_element(bAnimContext *ac,
      * so that the frame will get selected by the selection functions without
      * requiring to map each frame once again...
      */
-    *r_selx = ANIM_nla_tweakedit_remap(ale, ak->cfra, NLATIME_CONVERT_UNMAP);
-    *r_frame = ak->cfra;
-    *r_found = true;
-    *r_is_selected = (ak->sel & SELECT) != 0;
+    r_selx = ANIM_nla_tweakedit_remap(ale, ak->cfra, NLATIME_CONVERT_UNMAP);
+    r_frame = ak->cfra;
+    r_found = true;
+    r_is_selected = (ak->sel & SELECT) != 0;
   }
 
   /* cleanup temporary lists */
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
-static void actkeys_find_key_at_position(bAnimContext *ac,
+static void actkeys_find_key_at_position(bAnimContext &ac,
                                          eAnimFilter_Flags filter,
                                          float region_x,
                                          float region_y,
                                          bAnimListElem **r_ale,
-                                         float *r_selx,
-                                         float *r_frame,
-                                         bool *r_found,
-                                         bool *r_is_selected)
+                                         float &r_selx,
+                                         float &r_frame,
+                                         bool &r_found,
+                                         bool &r_is_selected)
 
 {
-  *r_found = false;
+  r_found = false;
   *r_ale = actkeys_find_list_element_at_position(ac, filter, region_x, region_y);
 
   if (*r_ale != nullptr) {
     actkeys_find_key_in_list_element(
-        ac, *r_ale, region_x, r_selx, r_frame, r_found, r_is_selected);
+        ac, **r_ale, region_x, r_selx, r_frame, r_found, r_is_selected);
   }
 }
 
-static bool actkeys_is_key_at_position(bAnimContext *ac, float region_x, float region_y)
+static bool actkeys_is_key_at_position(bAnimContext &ac, float region_x, float region_y)
 {
   bAnimListElem *ale;
   float selx, frame;
@@ -266,7 +266,7 @@ static bool actkeys_is_key_at_position(bAnimContext *ac, float region_x, float r
   eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                              ANIMFILTER_LIST_CHANNELS;
   actkeys_find_key_at_position(
-      ac, filter, region_x, region_y, &ale, &selx, &frame, &found, &is_selected);
+      ac, filter, region_x, region_y, &ale, selx, frame, found, is_selected);
 
   if (ale != nullptr) {
     MEM_delete(ale);
@@ -291,7 +291,7 @@ static bool actkeys_is_key_at_position(bAnimContext *ac, float region_x, float r
  * - test: check if select or deselect all
  * - sel: how to select keyframes (SELECT_*)
  */
-static void deselect_action_keys(bAnimContext *ac, short test, eEditKeyframes_Select sel)
+static void deselect_action_keys(bAnimContext &ac, short test, eEditKeyframes_Select sel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -303,7 +303,7 @@ static void deselect_action_keys(bAnimContext *ac, short test, eEditKeyframes_Se
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
 
   /* filter data */
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* init BezTriple looping data */
   test_cb = ANIM_editkeyframes_ok(BEZT_OK_SELECTED);
@@ -365,8 +365,8 @@ static void deselect_action_keys(bAnimContext *ac, short test, eEditKeyframes_Se
   }
 
   /* Cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -376,7 +376,7 @@ static wmOperatorStatus actkeys_deselectall_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -384,16 +384,16 @@ static wmOperatorStatus actkeys_deselectall_exec(bContext *C, wmOperator *op)
   const int action = RNA_enum_get(op->ptr, "action");
   switch (action) {
     case SEL_TOGGLE:
-      deselect_action_keys(&ac, 1, SELECT_ADD);
+      deselect_action_keys(ac, 1, SELECT_ADD);
       break;
     case SEL_SELECT:
-      deselect_action_keys(&ac, 0, SELECT_ADD);
+      deselect_action_keys(ac, 0, SELECT_ADD);
       break;
     case SEL_DESELECT:
-      deselect_action_keys(&ac, 0, SELECT_SUBTRACT);
+      deselect_action_keys(ac, 0, SELECT_SUBTRACT);
       break;
     case SEL_INVERT:
-      deselect_action_keys(&ac, 0, SELECT_INVERT);
+      deselect_action_keys(ac, 0, SELECT_INVERT);
       break;
     default:
       BLI_assert(0);
@@ -401,9 +401,9 @@ static wmOperatorStatus actkeys_deselectall_exec(bContext *C, wmOperator *op)
   }
 
   /* set notifier that keyframe selection have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(eAnimCont_Types(ac.datatype)))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -423,7 +423,7 @@ void ACTION_OT_select_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -455,46 +455,46 @@ struct BoxSelectData {
 };
 
 static void box_select_elem(
-    BoxSelectData *sel_data, bAnimListElem *ale, float xmin, float xmax, bool summary)
+    BoxSelectData &sel_data, bAnimListElem &ale, float xmin, float xmax, bool summary)
 {
-  bAnimContext *ac = sel_data->ac;
+  bAnimContext *ac = sel_data.ac;
 
-  switch (ale->type) {
+  switch (ale.type) {
     case ANIMTYPE_GREASE_PENCIL_DATABLOCK: {
-      GreasePencil *grease_pencil = static_cast<GreasePencil *>(ale->data);
-      for (bke::greasepencil::Layer *layer : grease_pencil->layers_for_write()) {
+      const GreasePencil &grease_pencil = *static_cast<GreasePencil *>(ale.data);
+      for (bke::greasepencil::Layer *layer : grease_pencil.layers_for_write()) {
         ed::greasepencil::select_frames_range(
-            layer->wrap().as_node(), xmin, xmax, sel_data->selectmode);
+            layer->wrap().as_node(), xmin, xmax, sel_data.selectmode);
       }
-      ale->update |= ANIM_UPDATE_DEPS;
+      ale.update |= ANIM_UPDATE_DEPS;
       break;
     }
     case ANIMTYPE_GREASE_PENCIL_LAYER_GROUP:
     case ANIMTYPE_GREASE_PENCIL_LAYER:
       ed::greasepencil::select_frames_range(
-          static_cast<GreasePencilLayerTreeNode *>(ale->data)->wrap(),
+          static_cast<GreasePencilLayerTreeNode *>(ale.data)->wrap(),
           xmin,
           xmax,
-          sel_data->selectmode);
-      ale->update |= ANIM_UPDATE_DEPS;
+          sel_data.selectmode);
+      ale.update |= ANIM_UPDATE_DEPS;
       break;
     case ANIMTYPE_GPLAYER: {
       ED_gpencil_layer_frames_select_box(
-          static_cast<bGPDlayer *>(ale->data), xmin, xmax, sel_data->selectmode);
-      ale->update |= ANIM_UPDATE_DEPS;
+          static_cast<bGPDlayer *>(ale.data), xmin, xmax, sel_data.selectmode);
+      ale.update |= ANIM_UPDATE_DEPS;
       break;
     }
     case ANIMTYPE_MASKDATABLOCK: {
-      Mask *mask = static_cast<Mask *>(ale->data);
+      Mask &mask = *static_cast<Mask *>(ale.data);
       MaskLayer *masklay;
-      for (masklay = mask->masklayers.first(); masklay; masklay = masklay->next) {
-        ED_masklayer_frames_select_box(masklay, xmin, xmax, sel_data->selectmode);
+      for (masklay = mask.masklayers.first(); masklay; masklay = masklay->next) {
+        ED_masklayer_frames_select_box(masklay, xmin, xmax, sel_data.selectmode);
       }
       break;
     }
     case ANIMTYPE_MASKLAYER: {
       ED_masklayer_frames_select_box(
-          static_cast<MaskLayer *>(ale->data), xmin, xmax, sel_data->selectmode);
+          static_cast<MaskLayer *>(ale.data), xmin, xmax, sel_data.selectmode);
       break;
     }
     default: {
@@ -502,28 +502,28 @@ static void box_select_elem(
         break;
       }
 
-      if (ale->type == ANIMTYPE_SUMMARY) {
+      if (ale.type == ANIMTYPE_SUMMARY) {
         ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
         ANIM_animdata_filter(
-            ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
+            *ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
 
         for (bAnimListElem &ale2 : anim_data) {
-          box_select_elem(sel_data, &ale2, xmin, xmax, true);
+          box_select_elem(sel_data, ale2, xmin, xmax, true);
         }
 
-        ANIM_animdata_update(ac, &anim_data);
-        ANIM_animdata_freelist(&anim_data);
+        ANIM_animdata_update(ac, anim_data);
+        ANIM_animdata_freelist(anim_data);
       }
 
       if (!ELEM(ac->datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
         ANIM_animchannel_keyframes_loop(
-            &sel_data->ked, ac->ads, ale, sel_data->ok_cb, sel_data->select_cb, nullptr);
+            &sel_data.ked, ac->ads, &ale, sel_data.ok_cb, sel_data.select_cb, nullptr);
       }
     }
   }
 }
 
-static void box_select_action(bAnimContext *ac,
+static void box_select_action(bAnimContext &ac,
                               const rcti rect,
                               short mode,
                               const eEditKeyframes_Select selectmode)
@@ -533,10 +533,10 @@ static void box_select_action(bAnimContext *ac,
   eAnimFilter_Flags filter;
 
   BoxSelectData sel_data{};
-  sel_data.ac = ac;
+  sel_data.ac = &ac;
   sel_data.selectmode = selectmode;
 
-  View2D *v2d = &ac->region->v2d;
+  const View2D *v2d = &ac.region->v2d;
   rctf rectf;
 
   /* Convert mouse coordinates to frame ranges and channel
@@ -546,7 +546,7 @@ static void box_select_action(bAnimContext *ac,
 
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_LIST_CHANNELS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Get beztriple editing/validation functions. */
   sel_data.select_cb = ANIM_editkeyframes_select(selectmode);
@@ -572,10 +572,10 @@ static void box_select_action(bAnimContext *ac,
     /* set horizontal range (if applicable) */
     if (ELEM(mode, ACTKEYS_BORDERSEL_FRAMERANGE, ACTKEYS_BORDERSEL_ALLKEYS)) {
       /* if channel is mapped in NLA, apply correction */
-      if (ANIM_nla_mapping_allowed(ale)) {
+      if (ANIM_nla_mapping_allowed(*ale)) {
         sel_data.ked.iterflags &= ~(KED_F1_NLA_UNMAP | KED_F2_NLA_UNMAP);
-        const float f1 = ANIM_nla_tweakedit_remap(ale, rectf.xmin, NLATIME_CONVERT_UNMAP);
-        const float f2 = ANIM_nla_tweakedit_remap(ale, rectf.xmax, NLATIME_CONVERT_UNMAP);
+        const float f1 = ANIM_nla_tweakedit_remap(*ale, rectf.xmin, NLATIME_CONVERT_UNMAP);
+        const float f2 = ANIM_nla_tweakedit_remap(*ale, rectf.xmax, NLATIME_CONVERT_UNMAP);
 
         /* Make sure f1 & f2 are in order (e.g. in case of NLASTRIP_FLAG_REVERSE). Note: will still
          * fail for the Summary (since that is excluded from NLA remapping). */
@@ -591,13 +591,13 @@ static void box_select_action(bAnimContext *ac,
 
     /* perform vertical suitability check (if applicable) */
     if ((mode == ACTKEYS_BORDERSEL_FRAMERANGE) || !((ymax < rectf.ymin) || (ymin > rectf.ymax))) {
-      box_select_elem(&sel_data, ale, rectf.xmin, rectf.xmax, false);
+      box_select_elem(sel_data, *ale, rectf.xmin, rectf.xmax, false);
     }
   }
 
   /* cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -607,15 +607,15 @@ static wmOperatorStatus actkeys_box_select_invoke(bContext *C,
                                                   const wmEvent *event)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   bool tweak = RNA_boolean_get(op->ptr, "tweak");
   if (tweak) {
     int mval[2];
-    WM_event_drag_start_mval(event, ac.region, mval);
-    if (actkeys_is_key_at_position(&ac, mval[0], mval[1])) {
+    WM_event_drag_start_mval(*event, *ac.region, mval);
+    if (actkeys_is_key_at_position(ac, mval[0], mval[1])) {
       return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
     }
   }
@@ -624,10 +624,10 @@ static wmOperatorStatus actkeys_box_select_invoke(bContext *C,
    * read-only...), so prevent panning past that. We shouldn't limit horizontal range to
    * `tot`, however, because for timelines it is the scene playback range. */
   const wmOperatorStatus opstatus = WM_gesture_box_invoke(C, op, event);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  if (gesture->edge_pan_data && ac.region) {
-    gesture->edge_pan_data->limit.ymin = ac.region->v2d.tot.ymin;
-    gesture->edge_pan_data->limit.ymax = ac.region->v2d.tot.ymax;
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  if (gesture.edge_pan_data && ac.region) {
+    gesture.edge_pan_data->limit.ymin = ac.region->v2d.tot.ymin;
+    gesture.edge_pan_data->limit.ymax = ac.region->v2d.tot.ymax;
   }
   return opstatus;
 }
@@ -639,18 +639,18 @@ static wmOperatorStatus actkeys_box_select_exec(bContext *C, wmOperator *op)
   short mode = 0;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_action_keys(&ac, 1, SELECT_SUBTRACT);
+    deselect_action_keys(ac, 1, SELECT_SUBTRACT);
   }
 
   /* get settings from operator */
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
   /* selection 'mode' depends on whether box_select region only matters on one axis */
   if (RNA_boolean_get(op->ptr, "axis_range")) {
@@ -661,7 +661,7 @@ static wmOperatorStatus actkeys_box_select_exec(bContext *C, wmOperator *op)
      *   as frame-range one is often used for tweaking timing when "blocking",
      *   while channels is not that useful...
      */
-    if (BLI_rcti_size_x(&rect) >= BLI_rcti_size_y(&rect)) {
+    if (BLI_rcti_size_x(&rect) >= BLI_rcti_size_y(rect)) {
       mode = ACTKEYS_BORDERSEL_FRAMERANGE;
     }
     else {
@@ -673,12 +673,12 @@ static wmOperatorStatus actkeys_box_select_exec(bContext *C, wmOperator *op)
   }
 
   /* apply box_select action */
-  box_select_action(&ac, rect, mode, selectmode);
+  box_select_action(ac, rect, mode, selectmode);
 
   /* set notifier that keyframe selection have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -705,8 +705,8 @@ void ACTION_OT_select_box(wmOperatorType *ot)
   ot->prop = RNA_def_boolean(ot->srna, "axis_range", false, "Axis Range", "");
 
   /* properties */
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 
   PropertyRNA *prop = RNA_def_boolean(
       ot->srna, "tweak", false, "Tweak", "Operator has been activated using a click-drag event");
@@ -732,58 +732,54 @@ struct RegionSelectData {
   KeyframeEditFunc ok_cb = nullptr, select_cb = nullptr;
 };
 
-static void region_select_elem(RegionSelectData *sel_data, bAnimListElem *ale, bool summary)
+static void region_select_elem(RegionSelectData &sel_data, bAnimListElem &ale, bool summary)
 {
-  bAnimContext *ac = sel_data->ac;
+  bAnimContext *ac = sel_data.ac;
 
-  switch (ale->type) {
+  switch (ale.type) {
     case ANIMTYPE_GPLAYER: {
-      ED_gpencil_layer_frames_select_region(&sel_data->ked,
-                                            static_cast<bGPDlayer *>(ale->data),
-                                            sel_data->mode,
-                                            sel_data->selectmode);
-      ale->update |= ANIM_UPDATE_DEPS;
+      ED_gpencil_layer_frames_select_region(
+          sel_data.ked, static_cast<bGPDlayer *>(ale.data), sel_data.mode, sel_data.selectmode);
+      ale.update |= ANIM_UPDATE_DEPS;
       break;
     }
     case ANIMTYPE_GREASE_PENCIL_LAYER_GROUP:
     case ANIMTYPE_GREASE_PENCIL_LAYER: {
       ed::greasepencil::select_frames_region(
-          &sel_data->ked,
-          static_cast<GreasePencilLayerTreeNode *>(ale->data)->wrap(),
-          sel_data->mode,
-          sel_data->selectmode);
-      ale->update |= ANIM_UPDATE_DEPS;
+          sel_data.ked,
+          static_cast<GreasePencilLayerTreeNode *>(ale.data)->wrap(),
+          sel_data.mode,
+          sel_data.selectmode);
+      ale.update |= ANIM_UPDATE_DEPS;
       break;
     }
     case ANIMTYPE_GREASE_PENCIL_DATABLOCK: {
       ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
       ANIM_animdata_filter(
-          ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
+          *ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
 
       for (bAnimListElem &ale2 : anim_data) {
-        if ((ale2.type == ANIMTYPE_GREASE_PENCIL_LAYER) && (ale2.id == ale->data)) {
-          region_select_elem(sel_data, &ale2, true);
+        if ((ale2.type == ANIMTYPE_GREASE_PENCIL_LAYER) && (ale2.id == ale.data)) {
+          region_select_elem(sel_data, ale2, true);
         }
       }
 
-      ANIM_animdata_update(ac, &anim_data);
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_update(ac, anim_data);
+      ANIM_animdata_freelist(anim_data);
       break;
     }
     case ANIMTYPE_MASKDATABLOCK: {
-      Mask *mask = static_cast<Mask *>(ale->data);
+      Mask &mask = *static_cast<Mask *>(ale.data);
       MaskLayer *masklay;
-      for (masklay = mask->masklayers.first(); masklay; masklay = masklay->next) {
+      for (masklay = mask.masklayers.first(); masklay; masklay = masklay->next) {
         ED_masklayer_frames_select_region(
-            &sel_data->ked, masklay, sel_data->mode, sel_data->selectmode);
+            sel_data.ked, masklay, sel_data.mode, sel_data.selectmode);
       }
       break;
     }
     case ANIMTYPE_MASKLAYER: {
-      ED_masklayer_frames_select_region(&sel_data->ked,
-                                        static_cast<MaskLayer *>(ale->data),
-                                        sel_data->mode,
-                                        sel_data->selectmode);
+      ED_masklayer_frames_select_region(
+          sel_data.ked, static_cast<MaskLayer *>(ale.data), sel_data.mode, sel_data.selectmode);
       break;
     }
     default: {
@@ -791,28 +787,28 @@ static void region_select_elem(RegionSelectData *sel_data, bAnimListElem *ale, b
         break;
       }
 
-      if (ale->type == ANIMTYPE_SUMMARY) {
+      if (ale.type == ANIMTYPE_SUMMARY) {
         ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
         ANIM_animdata_filter(
-            ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
+            *ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac->data, eAnimCont_Types(ac->datatype));
 
         for (bAnimListElem &ale2 : anim_data) {
-          region_select_elem(sel_data, &ale2, true);
+          region_select_elem(sel_data, ale2, true);
         }
 
-        ANIM_animdata_update(ac, &anim_data);
-        ANIM_animdata_freelist(&anim_data);
+        ANIM_animdata_update(ac, anim_data);
+        ANIM_animdata_freelist(anim_data);
       }
 
       if (!ELEM(ac->datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
         ANIM_animchannel_keyframes_loop(
-            &sel_data->ked, ac->ads, ale, sel_data->ok_cb, sel_data->select_cb, nullptr);
+            &sel_data.ked, ac->ads, &ale, sel_data.ok_cb, sel_data.select_cb, nullptr);
       }
     }
   }
 }
 
-static void region_select_action_keys(bAnimContext *ac,
+static void region_select_action_keys(bAnimContext &ac,
                                       const rctf *rectf_view,
                                       const eEditKeyframes_Validate mode,
                                       eEditKeyframes_Select selectmode,
@@ -823,10 +819,10 @@ static void region_select_action_keys(bAnimContext *ac,
   eAnimFilter_Flags filter;
 
   RegionSelectData sel_data{};
-  sel_data.ac = ac;
+  sel_data.ac = &ac;
   sel_data.mode = mode;
   sel_data.selectmode = selectmode;
-  View2D *v2d = &ac->region->v2d;
+  const View2D *v2d = &ac.region->v2d;
   rctf rectf, scaled_rectf;
 
   /* Convert mouse coordinates to frame ranges and channel
@@ -835,7 +831,7 @@ static void region_select_action_keys(bAnimContext *ac,
 
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_LIST_CHANNELS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Get beztriple editing/validation functions. */
   sel_data.select_cb = ANIM_editkeyframes_select(selectmode);
@@ -844,13 +840,13 @@ static void region_select_action_keys(bAnimContext *ac,
   /* init editing data */
   sel_data.ked = {};
   if (mode == BEZT_OK_CHANNEL_LASSO) {
-    KeyframeEdit_LassoData *data_lasso = static_cast<KeyframeEdit_LassoData *>(data);
-    data_lasso->rectf_scaled = &scaled_rectf;
-    sel_data.ked.data = data_lasso;
+    KeyframeEdit_LassoData &data_lasso = *static_cast<KeyframeEdit_LassoData *>(data);
+    data_lasso.rectf_scaled = &scaled_rectf;
+    sel_data.ked.data = &data_lasso;
   }
   else if (mode == BEZT_OK_CHANNEL_CIRCLE) {
-    KeyframeEdit_CircleData *data_circle = static_cast<KeyframeEdit_CircleData *>(data);
-    data_circle->rectf_scaled = &scaled_rectf;
+    KeyframeEdit_CircleData &data_circle = *static_cast<KeyframeEdit_CircleData *>(data);
+    data_circle.rectf_scaled = &scaled_rectf;
     sel_data.ked.data = data;
   }
   else {
@@ -874,10 +870,10 @@ static void region_select_action_keys(bAnimContext *ac,
      * - Save result to the scaled_rect, which is all that these operators
      *   will read from
      */
-    if (ANIM_nla_mapping_allowed(ale)) {
+    if (ANIM_nla_mapping_allowed(*ale)) {
       sel_data.ked.iterflags &= ~(KED_F1_NLA_UNMAP | KED_F2_NLA_UNMAP);
-      const float f1 = ANIM_nla_tweakedit_remap(ale, rectf.xmin, NLATIME_CONVERT_UNMAP);
-      const float f2 = ANIM_nla_tweakedit_remap(ale, rectf.xmax, NLATIME_CONVERT_UNMAP);
+      const float f1 = ANIM_nla_tweakedit_remap(*ale, rectf.xmin, NLATIME_CONVERT_UNMAP);
+      const float f2 = ANIM_nla_tweakedit_remap(*ale, rectf.xmax, NLATIME_CONVERT_UNMAP);
 
       /* Make sure f1 & f2 are in order (e.g. in case of NLASTRIP_FLAG_REVERSE). Note: will still
        * fail for the Summary (since that is excluded from NLA remapping). */
@@ -901,13 +897,13 @@ static void region_select_action_keys(bAnimContext *ac,
 
     /* perform vertical suitability check (if applicable) */
     if ((mode == BEZT_OK_FRAME) || !((ymax < rectf.ymin) || (ymin > rectf.ymax))) {
-      region_select_elem(&sel_data, ale, false);
+      region_select_elem(sel_data, *ale, false);
     }
   }
 
   /* cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ----------------------------------- */
@@ -921,12 +917,12 @@ static wmOperatorStatus actkeys_lassoselect_exec(bContext *C, wmOperator *op)
   rctf rect_fl;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   data_lasso.rectf_view = &rect_fl;
-  data_lasso.mcoords = WM_gesture_lasso_path_to_array(C, op);
+  data_lasso.mcoords = WM_gesture_lasso_path_to_array(C, *op);
   if (data_lasso.mcoords.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -934,20 +930,20 @@ static wmOperatorStatus actkeys_lassoselect_exec(bContext *C, wmOperator *op)
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_action_keys(&ac, 1, SELECT_SUBTRACT);
+    deselect_action_keys(ac, 1, SELECT_SUBTRACT);
   }
 
   /* get settings from operator */
-  BLI_lasso_boundbox(&rect, data_lasso.mcoords);
-  BLI_rctf_rcti_copy(&rect_fl, &rect);
+  BLI_lasso_boundbox(rect, data_lasso.mcoords);
+  BLI_rctf_rcti_copy(rect_fl, rect);
 
   /* apply box_select action */
-  region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_LASSO, selectmode, &data_lasso);
+  region_select_action_keys(ac, &rect_fl, BEZT_OK_CHANNEL_LASSO, selectmode, &data_lasso);
 
   /* send notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -970,8 +966,8 @@ void ACTION_OT_select_lasso(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  WM_operator_properties_gesture_lasso(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_lasso(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /* ------------------- */
@@ -988,7 +984,7 @@ static wmOperatorStatus action_circle_select_exec(bContext *C, wmOperator *op)
   float radius = RNA_int_get(op->ptr, "radius");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -997,7 +993,7 @@ static wmOperatorStatus action_circle_select_exec(bContext *C, wmOperator *op)
       WM_gesture_is_modal_first(static_cast<wmGesture *>(op->customdata)));
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_action_keys(&ac, 0, SELECT_SUBTRACT);
+    deselect_action_keys(ac, 0, SELECT_SUBTRACT);
   }
 
   data.mval[0] = x;
@@ -1011,12 +1007,12 @@ static wmOperatorStatus action_circle_select_exec(bContext *C, wmOperator *op)
   rect_fl.ymax = y + radius;
 
   /* apply region select action */
-  region_select_action_keys(&ac, &rect_fl, BEZT_OK_CHANNEL_CIRCLE, selectmode, &data);
+  region_select_action_keys(ac, &rect_fl, BEZT_OK_CHANNEL_CIRCLE, selectmode, &data);
 
   /* send notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -1038,8 +1034,8 @@ void ACTION_OT_select_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_circle(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_circle(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -1072,7 +1068,7 @@ static const EnumPropertyItem prop_column_select_types[] = {
 /* Selects all visible keyframes between the specified markers */
 /* TODO(@ideasman42): this is almost an _exact_ duplicate of a function of the same name in
  * `graph_select.cc` should de-duplicate. */
-static void markers_selectkeys_between(bAnimContext *ac)
+static void markers_selectkeys_between(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1082,7 +1078,7 @@ static void markers_selectkeys_between(bAnimContext *ac)
   float min, max;
 
   /* get extreme markers */
-  ED_markers_get_minmax(ac->markers, 1, &min, &max);
+  ED_markers_get_minmax(ac.markers, 1, min, max);
   min -= 0.5f;
   max += 0.5f;
 
@@ -1095,7 +1091,7 @@ static void markers_selectkeys_between(bAnimContext *ac)
 
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* select keys in-between */
   for (bAnimListElem &ale : anim_data) {
@@ -1118,9 +1114,9 @@ static void markers_selectkeys_between(bAnimContext *ac)
       case ANIMTYPE_FCURVE:
       case ANIMTYPE_NLACURVE: {
         FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, false, true);
         ANIM_fcurve_keyframes_loop(&ked, fcurve, ok_cb, select_cb, nullptr);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, true, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, true, true);
         break;
       }
 
@@ -1130,17 +1126,17 @@ static void markers_selectkeys_between(bAnimContext *ac)
   }
 
   /* Cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* Selects all visible keyframes in the same frames as the specified elements */
-static void columnselect_action_keys(bAnimContext *ac, short mode)
+static void columnselect_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  Scene *scene = ac->scene;
+  const Scene *scene = ac.scene;
   CfraElem *ce;
   KeyframeEditFunc select_cb, ok_cb;
   KeyframeEditData ked{};
@@ -1148,9 +1144,9 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
   /* build list of columns */
   switch (mode) {
     case ACTKEYS_COLUMNSEL_KEYS: /* list of selected keys */
-      if (ac->datatype == ANIMCONT_GPENCIL) {
+      if (ac.datatype == ANIMCONT_GPENCIL) {
         filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE);
-        ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+        ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
         for (bAnimListElem &ale : anim_data) {
           switch (ale.type) {
@@ -1160,7 +1156,7 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
               break;
             case ANIMTYPE_GREASE_PENCIL_LAYER:
               ed::greasepencil::create_keyframe_edit_data_selected_frames_list(
-                  &ked, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+                  ked, static_cast<GreasePencilLayer *>(ale.data)->wrap());
               break;
             default:
               /* Invalid channel type. */
@@ -1170,7 +1166,7 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
       }
       else {
         filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE);
-        ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+        ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
         for (bAnimListElem &ale : anim_data) {
           if (ale.datatype == ALE_GPFRAME) {
@@ -1184,7 +1180,7 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
           }
         }
       }
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_freelist(anim_data);
       break;
 
     case ACTKEYS_COLUMNSEL_CFRA: /* current frame */
@@ -1196,7 +1192,7 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
       break;
 
     case ACTKEYS_COLUMNSEL_MARKERS_COLUMN: /* list of selected markers */
-      ED_markers_make_cfra_list(ac->markers, &ked.cfra_elem_list, true);
+      ED_markers_make_cfra_list(ac.markers, &ked.cfra_elem_list, true);
       break;
 
     default: /* invalid option */
@@ -1211,15 +1207,15 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
    * based on the keys found to be selected above
    */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     /* loop over cfraelems (stored in the KeyframeEditData->list)
      * - we need to do this here, as we can apply fewer NLA-mapping conversions
      */
-    for (CfraElem &ce : ked.cfra_elem_list) {
+    for (const CfraElem &ce : ked.cfra_elem_list) {
       /* set frame for validation callback to refer to */
-      ked.f1 = ANIM_nla_tweakedit_remap(&ale, ce.cfra, NLATIME_CONVERT_UNMAP);
+      ked.f1 = ANIM_nla_tweakedit_remap(ale, ce.cfra, NLATIME_CONVERT_UNMAP);
 
       /* select elements with frame number matching cfraelem */
       if (ale.type == ANIMTYPE_GPLAYER) {
@@ -1245,8 +1241,8 @@ static void columnselect_action_keys(bAnimContext *ac, short mode)
   ked.cfra_elem_list.free_no_destruct();
   ked.time_marker_list.free_no_destruct();
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1257,7 +1253,7 @@ static wmOperatorStatus actkeys_columnselect_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1265,16 +1261,16 @@ static wmOperatorStatus actkeys_columnselect_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "mode");
 
   if (mode == ACTKEYS_COLUMNSEL_MARKERS_BETWEEN) {
-    markers_selectkeys_between(&ac);
+    markers_selectkeys_between(ac);
   }
   else {
-    columnselect_action_keys(&ac, mode);
+    columnselect_action_keys(ac, mode);
   }
 
   /* set notifier that keyframe selection have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -1315,14 +1311,14 @@ static wmOperatorStatus actkeys_select_linked_exec(bContext *C, wmOperator * /*o
   KeyframeEditFunc sel_cb = ANIM_editkeyframes_select(SELECT_ADD);
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* loop through all of the keys and select additional keyframes based on these */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
@@ -1335,12 +1331,12 @@ static wmOperatorStatus actkeys_select_linked_exec(bContext *C, wmOperator * /*o
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -1367,7 +1363,7 @@ void ACTION_OT_select_linked(wmOperatorType *ot)
  * \{ */
 
 /* Common code to perform selection */
-static void select_moreless_action_keys(bAnimContext *ac, short mode)
+static void select_moreless_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1381,7 +1377,7 @@ static void select_moreless_action_keys(bAnimContext *ac, short mode)
   /* loop through all of the keys and select additional keyframes based on these */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
 
@@ -1391,23 +1387,23 @@ static void select_moreless_action_keys(bAnimContext *ac, short mode)
     }
 
     /* only continue if F-Curve has keyframes */
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    if (fcu->bezt == nullptr) {
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    if (fcu.bezt == nullptr) {
       continue;
     }
 
     /* build up map of whether F-Curve's keyframes should be selected or not */
-    Array<char> selmap(fcu->totvert, 0);
+    Array<char> selmap(fcu.totvert, 0);
     ked.data = selmap.data();
-    ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, build_cb, nullptr);
+    ANIM_fcurve_keyframes_loop(&ked, &fcu, nullptr, build_cb, nullptr);
 
     /* based on this map, adjust the selection status of the keyframes */
-    ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, bezt_selmap_flush, nullptr);
+    ANIM_fcurve_keyframes_loop(&ked, &fcu, nullptr, bezt_selmap_flush, nullptr);
     ked.data = nullptr;
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ----------------- */
@@ -1417,17 +1413,17 @@ static wmOperatorStatus actkeys_select_more_exec(bContext *C, wmOperator * /*op*
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform select changes */
-  select_moreless_action_keys(&ac, SELMAP_MORE);
+  select_moreless_action_keys(ac, SELMAP_MORE);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -1454,17 +1450,17 @@ static wmOperatorStatus actkeys_select_less_exec(bContext *C, wmOperator * /*op*
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform select changes */
-  select_moreless_action_keys(&ac, SELMAP_LESS);
+  select_moreless_action_keys(ac, SELMAP_LESS);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
   if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -1502,7 +1498,7 @@ static const EnumPropertyItem prop_actkeys_leftright_select_types[] = {
 
 /* --------------------------------- */
 
-static void actkeys_select_leftright(bAnimContext *ac,
+static void actkeys_select_leftright(bAnimContext &ac,
                                      short leftright,
                                      eEditKeyframes_Select select_mode)
 {
@@ -1511,7 +1507,7 @@ static void actkeys_select_leftright(bAnimContext *ac,
 
   KeyframeEditFunc ok_cb, select_cb;
   KeyframeEditData ked{};
-  Scene *scene = ac->scene;
+  const Scene *scene = ac.scene;
 
   /* if select mode is replace, deselect all keyframes (and channels) first */
   if (select_mode == SELECT_REPLACE) {
@@ -1538,7 +1534,7 @@ static void actkeys_select_leftright(bAnimContext *ac,
 
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* select keys */
   for (bAnimListElem &ale : anim_data) {
@@ -1565,9 +1561,9 @@ static void actkeys_select_leftright(bAnimContext *ac,
       case ANIMTYPE_FCURVE:
       case ANIMTYPE_NLACURVE: {
         FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, false, true);
         ANIM_fcurve_keyframes_loop(&ked, fcurve, ok_cb, select_cb, nullptr);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, true, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, true, true);
         break;
       }
 
@@ -1578,10 +1574,10 @@ static void actkeys_select_leftright(bAnimContext *ac,
 
   /* Sync marker support */
   if (select_mode == SELECT_ADD) {
-    SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac->sl);
+    const SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac.sl);
 
-    if (saction && ac->markers && (saction->flag & SACTION_MARKERS_MOVE)) {
-      for (TimeMarker &marker : *ac->markers) {
+    if (saction && ac.markers && (saction->flag & SACTION_MARKERS_MOVE)) {
+      for (TimeMarker &marker : *ac.markers) {
         if (((leftright == ACTKEYS_LRSEL_LEFT) && (marker.frame < scene->r.cfra)) ||
             ((leftright == ACTKEYS_LRSEL_RIGHT) && (marker.frame >= scene->r.cfra)))
         {
@@ -1595,8 +1591,8 @@ static void actkeys_select_leftright(bAnimContext *ac,
   }
 
   /* Cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ----------------- */
@@ -1608,7 +1604,7 @@ static wmOperatorStatus actkeys_select_leftright_exec(bContext *C, wmOperator *o
   eEditKeyframes_Select selectmode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1626,11 +1622,11 @@ static wmOperatorStatus actkeys_select_leftright_exec(bContext *C, wmOperator *o
   }
 
   /* do the selecting now */
-  actkeys_select_leftright(&ac, leftright, selectmode);
+  actkeys_select_leftright(ac, leftright, selectmode);
 
   /* set notifier that keyframe selection (and channels too) have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1643,20 +1639,20 @@ static wmOperatorStatus actkeys_select_leftright_invoke(bContext *C,
   short leftright = RNA_enum_get(op->ptr, "mode");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* handle mode-based testing */
   if (leftright == ACTKEYS_LRSEL_TEST) {
-    Scene *scene = ac.scene;
-    ARegion *region = ac.region;
-    View2D *v2d = &region->v2d;
+    const Scene &scene = *ac.scene;
+    const ARegion &region = *ac.region;
+    const View2D &v2d = region.v2d;
     float x;
 
     /* determine which side of the current frame mouse is on */
     x = ui::view2d_region_to_view_x(v2d, event->mval[0]);
-    if (x < scene->r.cfra) {
+    if (x < scene.r.cfra) {
       RNA_enum_set(op->ptr, "mode", ACTKEYS_LRSEL_LEFT);
     }
     else {
@@ -1710,8 +1706,8 @@ void ACTION_OT_select_leftright(wmOperatorType *ot)
  * \{ */
 
 /* option 1) select keyframe directly under mouse */
-static void actkeys_mselect_single(bAnimContext *ac,
-                                   bAnimListElem *ale,
+static void actkeys_mselect_single(bAnimContext &ac,
+                                   bAnimListElem &ale,
                                    const eEditKeyframes_Select select_mode,
                                    float selx)
 {
@@ -1725,29 +1721,29 @@ static void actkeys_mselect_single(bAnimContext *ac,
   ked.iterflags |= KED_F1_NLA_UNMAP;
 
   /* select the nominated keyframe on the given frame */
-  if (ale->type == ANIMTYPE_GPLAYER) {
-    ED_gpencil_select_frame(static_cast<bGPDlayer *>(ale->data), selx, select_mode);
-    ale->update |= ANIM_UPDATE_DEPS;
+  if (ale.type == ANIMTYPE_GPLAYER) {
+    ED_gpencil_select_frame(static_cast<bGPDlayer *>(ale.data), selx, select_mode);
+    ale.update |= ANIM_UPDATE_DEPS;
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
     ed::greasepencil::select_frame_at(
-        static_cast<GreasePencilLayer *>(ale->data)->wrap(), selx, select_mode);
-    ale->update |= ANIM_UPDATE_DEPS;
+        static_cast<GreasePencilLayer *>(ale.data)->wrap(), selx, select_mode);
+    ale.update |= ANIM_UPDATE_DEPS;
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER_GROUP) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER_GROUP) {
     ed::greasepencil::select_frames_at(
-        static_cast<GreasePencilLayerTreeGroup *>(ale->data)->wrap(), selx, select_mode);
+        static_cast<GreasePencilLayerTreeGroup *>(ale.data)->wrap(), selx, select_mode);
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_DATABLOCK) {
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_DATABLOCK) {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
     eAnimFilter_Flags filter;
 
     filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-    ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+    ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
     /* Loop over all keys that are represented by this data-block key. */
     for (bAnimListElem &ale2 : anim_data) {
-      if ((ale2.type != ANIMTYPE_GREASE_PENCIL_LAYER) || (ale2.id != ale->data)) {
+      if ((ale2.type != ANIMTYPE_GREASE_PENCIL_LAYER) || (ale2.id != ale.data)) {
         continue;
       }
       ed::greasepencil::select_frame_at(
@@ -1755,16 +1751,16 @@ static void actkeys_mselect_single(bAnimContext *ac,
       ale2.update |= ANIM_UPDATE_DEPS;
     }
   }
-  else if (ale->type == ANIMTYPE_MASKLAYER) {
-    ED_mask_select_frame(static_cast<MaskLayer *>(ale->data), selx, select_mode);
+  else if (ale.type == ANIMTYPE_MASKLAYER) {
+    ED_mask_select_frame(static_cast<MaskLayer *>(ale.data), selx, select_mode);
   }
   else {
-    if (ale->type == ANIMTYPE_SUMMARY && ale->datatype == ALE_ALL) {
+    if (ale.type == ANIMTYPE_SUMMARY && ale.datatype == ALE_ALL) {
       ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
       eAnimFilter_Flags filter;
 
       filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-      ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+      ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
       /* Loop over all keys that are represented by this summary key. */
       for (bAnimListElem &ale2 : anim_data) {
@@ -1789,12 +1785,12 @@ static void actkeys_mselect_single(bAnimContext *ac,
         }
       }
 
-      ANIM_animdata_update(ac, &anim_data);
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_update(&ac, anim_data);
+      ANIM_animdata_freelist(anim_data);
     }
 
-    if (!ELEM(ac->datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
-      ANIM_animchannel_keyframes_loop(&ked, ac->ads, ale, ok_cb, select_cb, nullptr);
+    if (!ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+      ANIM_animchannel_keyframes_loop(&ked, ac.ads, &ale, ok_cb, select_cb, nullptr);
     }
   }
 }
@@ -1804,7 +1800,7 @@ static void actkeys_mselect_single(bAnimContext *ac,
 /* (see actkeys_select_leftright) */
 
 /* Option 3) Selects all visible keyframes in the same frame as the mouse click */
-static void actkeys_mselect_column(bAnimContext *ac, eEditKeyframes_Select select_mode, float selx)
+static void actkeys_mselect_column(bAnimContext &ac, eEditKeyframes_Select select_mode, float selx)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1820,7 +1816,7 @@ static void actkeys_mselect_column(bAnimContext *ac, eEditKeyframes_Select selec
    * based on the keys found to be selected above
    */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     /* select elements with frame number matching cfra */
@@ -1838,7 +1834,7 @@ static void actkeys_mselect_column(bAnimContext *ac, eEditKeyframes_Select selec
     }
     else {
       /* set frame for validation callback to refer to */
-      ked.f1 = ANIM_nla_tweakedit_remap(&ale, selx, NLATIME_CONVERT_UNMAP);
+      ked.f1 = ANIM_nla_tweakedit_remap(ale, selx, NLATIME_CONVERT_UNMAP);
 
       ANIM_fcurve_keyframes_loop(
           &ked, static_cast<FCurve *>(ale.key_data), ok_cb, select_cb, nullptr);
@@ -1849,13 +1845,13 @@ static void actkeys_mselect_column(bAnimContext *ac, eEditKeyframes_Select selec
   ked.cfra_elem_list.free_no_destruct();
   ked.time_marker_list.free_no_destruct();
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* option 4) select all keyframes in same channel */
-static void actkeys_mselect_channel_only(bAnimContext *ac,
-                                         bAnimListElem *ale,
+static void actkeys_mselect_channel_only(bAnimContext &ac,
+                                         bAnimListElem &ale,
                                          eEditKeyframes_Select select_mode)
 {
   KeyframeEditFunc select_cb;
@@ -1864,25 +1860,25 @@ static void actkeys_mselect_channel_only(bAnimContext *ac,
   select_cb = ANIM_editkeyframes_select(select_mode);
 
   /* select all keyframes in this channel */
-  if (ale->type == ANIMTYPE_GPLAYER) {
-    ED_gpencil_select_frames(static_cast<bGPDlayer *>(ale->data), select_mode);
-    ale->update = ANIM_UPDATE_DEPS;
+  if (ale.type == ANIMTYPE_GPLAYER) {
+    ED_gpencil_select_frames(static_cast<bGPDlayer *>(ale.data), select_mode);
+    ale.update = ANIM_UPDATE_DEPS;
   }
-  else if (ale->type == ANIMTYPE_MASKLAYER) {
-    ED_mask_select_frames(static_cast<MaskLayer *>(ale->data), select_mode);
+  else if (ale.type == ANIMTYPE_MASKLAYER) {
+    ED_mask_select_frames(static_cast<MaskLayer *>(ale.data), select_mode);
   }
-  else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-    ed::greasepencil::select_all_frames(static_cast<GreasePencilLayer *>(ale->data)->wrap(),
+  else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+    ed::greasepencil::select_all_frames(static_cast<GreasePencilLayer *>(ale.data)->wrap(),
                                         select_mode);
-    ale->update |= ANIM_UPDATE_DEPS;
+    ale.update |= ANIM_UPDATE_DEPS;
   }
   else {
-    if (ale->type == ANIMTYPE_SUMMARY && ale->datatype == ALE_ALL) {
+    if (ale.type == ANIMTYPE_SUMMARY && ale.datatype == ALE_ALL) {
       ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
       eAnimFilter_Flags filter;
 
       filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-      ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+      ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
       for (bAnimListElem &ale2 : anim_data) {
         if (ale2.type == ANIMTYPE_GPLAYER) {
@@ -1894,19 +1890,19 @@ static void actkeys_mselect_channel_only(bAnimContext *ac,
         }
       }
 
-      ANIM_animdata_update(ac, &anim_data);
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_update(&ac, anim_data);
+      ANIM_animdata_freelist(anim_data);
     }
 
-    if (!ELEM(ac->datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
-      ANIM_animchannel_keyframes_loop(nullptr, ac->ads, ale, nullptr, select_cb, nullptr);
+    if (!ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+      ANIM_animchannel_keyframes_loop(nullptr, ac.ads, &ale, nullptr, select_cb, nullptr);
     }
   }
 }
 
 /* ------------------- */
 
-static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
+static wmOperatorStatus mouse_action_keys(bAnimContext &ac,
                                           const int mval[2],
                                           eEditKeyframes_Select select_mode,
                                           const bool deselect_all,
@@ -1929,7 +1925,7 @@ static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
   wmOperatorStatus ret_value = OPERATOR_FINISHED;
 
   actkeys_find_key_at_position(
-      ac, filter, mval[0], mval[1], &ale, &selx, &frame, &found, &is_selected);
+      ac, filter, mval[0], mval[1], &ale, selx, frame, found, is_selected);
 
   if (select_mode != SELECT_REPLACE) {
     wait_to_deselect_others = false;
@@ -1953,47 +1949,47 @@ static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
       deselect_action_keys(ac, 0, SELECT_SUBTRACT);
 
       /* highlight channel clicked on */
-      if (ELEM(ac->datatype, ANIMCONT_ACTION, ANIMCONT_DOPESHEET, ANIMCONT_TIMELINE)) {
+      if (ELEM(ac.datatype, ANIMCONT_ACTION, ANIMCONT_DOPESHEET, ANIMCONT_TIMELINE)) {
         /* deselect all other channels first */
         ANIM_anim_channels_select_set(ac, ACHANNEL_SETFLAG_CLEAR);
 
         /* Highlight Action-Group or F-Curve? */
         if (ale != nullptr && ale->data) {
           if (ale->type == ANIMTYPE_GROUP) {
-            bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
+            bActionGroup &agrp = *static_cast<bActionGroup *>(ale->data);
 
-            agrp->flag |= AGRP_SELECTED;
+            agrp.flag |= AGRP_SELECTED;
             ANIM_set_active_channel(
-                ac, ac->data, eAnimCont_Types(ac->datatype), filter, agrp, ANIMTYPE_GROUP);
+                ac, ac.data, eAnimCont_Types(ac.datatype), filter, &agrp, ANIMTYPE_GROUP);
           }
           else if (ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
-            FCurve *fcu = static_cast<FCurve *>(ale->data);
+            FCurve &fcu = *static_cast<FCurve *>(ale->data);
 
-            fcu->flag |= FCURVE_SELECTED;
+            fcu.flag |= FCURVE_SELECTED;
             ANIM_set_active_channel(ac,
-                                    ac->data,
-                                    eAnimCont_Types(ac->datatype),
+                                    ac.data,
+                                    eAnimCont_Types(ac.datatype),
                                     filter,
-                                    fcu,
+                                    &fcu,
                                     eAnim_ChannelType(ale->type));
           }
           else if (ale->type == ANIMTYPE_GPLAYER) {
             bGPdata *gpd = id_cast<bGPdata *>(ale->id);
-            bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+            bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale->data);
 
             ED_gpencil_set_active_channel(gpd, gpl);
           }
           else if (ale->type == ANIMTYPE_ACTION_SLOT) {
             BLI_assert_msg(GS(ale->fcurve_owner_id->name) == ID_AC,
                            "fcurve_owner_id of an Action Slot should be an Action");
-            animrig::Action *action = reinterpret_cast<animrig::Action *>(ale->fcurve_owner_id);
-            animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
-            slot->set_selected(true);
-            action->slot_active_set(slot->handle);
+            animrig::Action &action = *reinterpret_cast<animrig::Action *>(ale->fcurve_owner_id);
+            animrig::Slot &slot = *static_cast<animrig::Slot *>(ale->data);
+            slot.set_selected(true);
+            action.slot_active_set(slot.handle);
           }
         }
       }
-      else if (ac->datatype == ANIMCONT_GPENCIL) {
+      else if (ac.datatype == ANIMCONT_GPENCIL) {
         /* Deselect all other channels first. */
         ANIM_anim_channels_select_set(ac, ACHANNEL_SETFLAG_CLEAR);
 
@@ -2007,19 +2003,19 @@ static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
         /* Highlight GPencil Layer (Legacy). */
         if (ale != nullptr && ale->data != nullptr && ale->type == ANIMTYPE_GPLAYER) {
           bGPdata *gpd = id_cast<bGPdata *>(ale->id);
-          bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+          bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale->data);
 
           ED_gpencil_set_active_channel(gpd, gpl);
         }
       }
-      else if (ac->datatype == ANIMCONT_MASK) {
+      else if (ac.datatype == ANIMCONT_MASK) {
         /* deselect all other channels first */
         ANIM_anim_channels_select_set(ac, ACHANNEL_SETFLAG_CLEAR);
 
         if (ale != nullptr && ale->data != nullptr && ale->type == ANIMTYPE_MASKLAYER) {
-          MaskLayer *masklay = static_cast<MaskLayer *>(ale->data);
+          MaskLayer &masklay = *static_cast<MaskLayer *>(ale->data);
 
-          masklay->flag |= MASK_LAYERFLAG_SELECT;
+          masklay.flag |= MASK_LAYERFLAG_SELECT;
         }
       }
     }
@@ -2038,11 +2034,11 @@ static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
       }
       else if (same_channel) {
         /* select all keyframes in the active channel */
-        actkeys_mselect_channel_only(ac, ale, select_mode);
+        actkeys_mselect_channel_only(ac, *ale, select_mode);
       }
       else {
         /* select the nominated keyframe on the given frame */
-        actkeys_mselect_single(ac, ale, select_mode, selx);
+        actkeys_mselect_single(ac, *ale, select_mode, selx);
       }
     }
 
@@ -2050,7 +2046,7 @@ static wmOperatorStatus mouse_action_keys(bAnimContext *ac,
      * NOTE: We temporarily add this channel back to the list so that this can happen
      */
     ListBaseT<bAnimListElem> anim_data = {ale, ale};
-    ANIM_animdata_update(ac, &anim_data);
+    ANIM_animdata_update(&ac, anim_data);
 
     /* free this channel */
     MEM_delete(ale);
@@ -2066,7 +2062,7 @@ static wmOperatorStatus actkeys_clickselect_exec(bContext *C, wmOperator *op)
   wmOperatorStatus ret_value;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2089,11 +2085,11 @@ static wmOperatorStatus actkeys_clickselect_exec(bContext *C, wmOperator *op)
 
   /* Select keyframe(s) based upon mouse position. */
   ret_value = mouse_action_keys(
-      &ac, mval, selectmode, deselect_all, column, channel, wait_to_deselect_others);
+      ac, mval, selectmode, deselect_all, column, channel, wait_to_deselect_others);
 
   /* set notifier that keyframe selection (and channels too) have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
 
   /* for tweak grab to work */
   return ret_value | OPERATOR_PASS_THROUGH;
@@ -2118,7 +2114,7 @@ void ACTION_OT_clickselect(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
   /* Key-map: Enable with `Shift`. */
   prop = RNA_def_boolean(
       ot->srna,
@@ -2163,7 +2159,7 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2171,16 +2167,16 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                     ANIMFILTER_NODUPLIS | ANIMFILTER_FOREDIT |
                                     ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
   const eBezTriple_KeyframeType key_type = RNA_enum_get<eBezTriple_KeyframeType>(op->ptr, "type");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   for (bAnimListElem &elem : anim_data) {
-    FCurve *fcurve = static_cast<FCurve *>(elem.data);
-    if (!fcurve->bezt) {
+    FCurve &fcurve = *static_cast<FCurve *>(elem.data);
+    if (!fcurve.bezt) {
       continue;
     }
-    for (int i = 0; i < fcurve->totvert; i++) {
-      BezTriple &key = fcurve->bezt[i];
+    for (int i = 0; i < fcurve.totvert; i++) {
+      BezTriple &key = fcurve.bezt[i];
       if (BEZKEYTYPE(&key) == key_type) {
         BEZT_SEL_ALL(&key);
       }
@@ -2190,8 +2186,8 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
     }
   }
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  ANIM_animdata_freelist(&anim_data);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  ANIM_animdata_freelist(anim_data);
 
   return OPERATOR_FINISHED;
 }

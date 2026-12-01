@@ -29,15 +29,15 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Object>("Objects"_ustr).structure_type(StructureType::List);
 }
 
-static void collection_children_recursive(Collection *collection,
+static void collection_children_recursive(Collection &collection,
                                           Vector<Collection *> &collections,
                                           Set<Collection *> &visited)
 {
-  for (CollectionChild &child : collection->children) {
+  for (CollectionChild &child : collection.children) {
     Collection *cc = child.collection;
     if (visited.add(cc)) {
       collections.append(cc);
-      collection_children_recursive(cc, collections, visited);
+      collection_children_recursive(*cc, collections, visited);
     }
   }
 }
@@ -55,10 +55,10 @@ static void node_geo_exec(GeoNodeExecParams params)
   Vector<Collection *> child_collections;
   if (recursive) {
     Set<Collection *> visited;
-    collection_children_recursive(collection, child_collections, visited);
+    collection_children_recursive(*collection, child_collections, visited);
   }
   else {
-    for (CollectionChild &child : collection->children) {
+    for (const CollectionChild &child : collection->children) {
       child_collections.append(child.collection);
     }
   }
@@ -82,8 +82,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   }
 
   Set<const Object *> obj_visited;
-  for (Collection *col : obj_collections) {
-    for (CollectionObject &cob : col->gobject) {
+  for (const Collection *col : obj_collections) {
+    for (const CollectionObject &cob : col->gobject) {
       if (obj_visited.add(cob.ob)) {
         child_objects.append(cob.ob);
       }
@@ -101,7 +101,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeCollectionChildren"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeCollectionChildren"_ustr);
   ntype.ui_name = "Collection Children";
   ntype.ui_description =
       "Retrieve a collection's object and collection children, in a name-based order";

@@ -42,11 +42,11 @@ void Instance::antialiasing_init()
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ;
     this->smaa_search_tx.ensure_2d(
         gpu::TextureFormat::UNORM_8, int2(SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT), usage);
-    GPU_texture_update(this->smaa_search_tx, GPU_DATA_UBYTE, searchTexBytes);
+    GPU_texture_update(*this->smaa_search_tx, GPU_DATA_UBYTE, searchTexBytes);
 
     this->smaa_area_tx.ensure_2d(
         gpu::TextureFormat::UNORM_8_8, int2(AREATEX_WIDTH, AREATEX_HEIGHT), usage);
-    GPU_texture_update(this->smaa_area_tx, GPU_DATA_UBYTE, areaTexBytes);
+    GPU_texture_update(*this->smaa_area_tx, GPU_DATA_UBYTE, areaTexBytes);
 
     GPU_texture_filter_mode(this->smaa_search_tx, true);
     GPU_texture_filter_mode(this->smaa_area_tx, true);
@@ -111,19 +111,19 @@ void Instance::antialiasing_init()
 void Instance::antialiasing_draw(Manager &manager)
 {
   if (!this->simplify_antialias) {
-    GPU_framebuffer_bind(this->smaa_edge_fb);
+    GPU_framebuffer_bind(*this->smaa_edge_fb);
     manager.submit(this->smaa_edge_ps);
 
-    GPU_framebuffer_bind(this->smaa_weight_fb);
+    GPU_framebuffer_bind(*this->smaa_weight_fb);
     manager.submit(this->smaa_weight_ps);
   }
 
-  GPU_framebuffer_bind(this->scene_fb);
+  GPU_framebuffer_bind(*this->scene_fb);
   manager.submit(this->smaa_resolve_ps);
 
   if (this->need_grease_pencil_pass) {
-    GPU_framebuffer_bind(this->gpencil_pass_fb);
-    GPU_framebuffer_clear(this->gpencil_pass_fb, GPU_COLOR_BIT, {0, 0, 0, 0}, 0, 0);
+    GPU_framebuffer_bind(*this->gpencil_pass_fb);
+    GPU_framebuffer_clear(*this->gpencil_pass_fb, GPU_COLOR_BIT, {0, 0, 0, 0}, 0, 0);
     manager.submit(this->smaa_resolve_ps);
   }
 
@@ -131,7 +131,7 @@ void Instance::antialiasing_draw(Manager &manager)
    * rendering grease pencil to it. */
   const bool combined_pass_exists = DRW_viewport_pass_texture_exists(RE_PASSNAME_COMBINED);
   if (this->need_combined_pass && combined_pass_exists) {
-    GPU_framebuffer_bind(this->combined_pass_fb);
+    GPU_framebuffer_bind(*this->combined_pass_fb);
     manager.submit(this->smaa_resolve_ps);
   }
 }
@@ -219,7 +219,7 @@ void Instance::antialiasing_accumulate(Manager &manager, const float alpha)
   }
 
   accumulation_fb.ensure(size);
-  GPU_framebuffer_bind(this->accumulation_fb);
+  GPU_framebuffer_bind(*this->accumulation_fb);
   manager.submit(this->accumulate_ps);
 }
 

@@ -72,14 +72,14 @@ static std::optional<PointCloud *> separate_pointcloud_selection(
     return nullptr;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(src_pointcloud.type, selection.size());
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(src_pointcloud.type, selection.size());
   bke::gather_attributes(src_pointcloud.attributes(),
                          AttrDomain::Point,
                          AttrDomain::Point,
                          attribute_filter,
                          selection,
-                         pointcloud->attributes_for_write());
-  return pointcloud;
+                         pointcloud.attributes_for_write());
+  return &pointcloud;
 }
 
 static void delete_selected_instances(bke::GeometrySet &geometry_set,
@@ -147,16 +147,16 @@ static std::optional<GreasePencil *> separate_grease_pencil_layer_selection(
 
   const int dst_layers_num = selection.size();
 
-  GreasePencil *dst_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(src_grease_pencil, *dst_grease_pencil);
-  dst_grease_pencil->add_layers_with_empty_drawings_for_eval(dst_layers_num);
+  GreasePencil &dst_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(src_grease_pencil, dst_grease_pencil);
+  dst_grease_pencil.add_layers_with_empty_drawings_for_eval(dst_layers_num);
 
   selection.foreach_index([&](const int src_layer_i, const int dst_layer_i) {
     const bke::greasepencil::Layer &src_layer = src_grease_pencil.layer(src_layer_i);
     const bke::greasepencil::Drawing *src_drawing = src_grease_pencil.get_eval_drawing(src_layer);
 
-    bke::greasepencil::Layer &dst_layer = dst_grease_pencil->layer(dst_layer_i);
-    bke::greasepencil::Drawing &dst_drawing = *dst_grease_pencil->get_eval_drawing(dst_layer);
+    bke::greasepencil::Layer &dst_layer = dst_grease_pencil.layer(dst_layer_i);
+    bke::greasepencil::Drawing &dst_drawing = *dst_grease_pencil.get_eval_drawing(dst_layer);
 
     BKE_grease_pencil_copy_layer_parameters(src_layer, dst_layer);
     dst_layer.set_name(src_layer.name());
@@ -171,9 +171,9 @@ static std::optional<GreasePencil *> separate_grease_pencil_layer_selection(
                          AttrDomain::Layer,
                          attribute_filter,
                          selection,
-                         dst_grease_pencil->attributes_for_write());
+                         dst_grease_pencil.attributes_for_write());
 
-  return dst_grease_pencil;
+  return &dst_grease_pencil;
 }
 
 void separate_geometry(bke::GeometrySet &geometry_set,
@@ -215,9 +215,9 @@ void separate_geometry(bke::GeometrySet &geometry_set,
           geometry_set.remove<bke::CurveComponent>();
         }
         else {
-          Curves *dst_curves_id = bke::curves_new_nomain(*dst_curves);
-          bke::curves_copy_parameters(*src_curves_id, *dst_curves_id);
-          geometry_set.replace_curves(dst_curves_id);
+          Curves &dst_curves_id = bke::curves_new_nomain(*dst_curves);
+          bke::curves_copy_parameters(*src_curves_id, dst_curves_id);
+          geometry_set.replace_curves(&dst_curves_id);
         }
       }
       some_valid_domain = true;

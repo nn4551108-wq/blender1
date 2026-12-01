@@ -63,7 +63,7 @@ std::optional<Mesh *> mesh_merge_by_distance_connected(
  * plus the target vertex) will have their custom data interpolated into the resulting vertex. If
  * false, only the custom data of the target vertex will remain.
  */
-Mesh *mesh_merge_verts(const Mesh &mesh,
+Mesh &mesh_merge_verts(const Mesh &mesh,
                        Span<int> vert_src_to_target,
                        int removed_verts_num,
                        bool do_mix_data);

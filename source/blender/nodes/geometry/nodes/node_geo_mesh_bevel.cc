@@ -303,7 +303,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshBevel"_ustr, std::nullopt);
+  geo_node_type_base(ntype, "GeometryNodeMeshBevel"_ustr, std::nullopt);
   ntype.ui_name = "Mesh Bevel";
   ntype.ui_description = "Bevel selected edges or vertices";
   ntype.nclass = NODE_CLASS_GEOMETRY;

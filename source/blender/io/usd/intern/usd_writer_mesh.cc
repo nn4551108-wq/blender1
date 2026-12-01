@@ -107,11 +107,11 @@ void USDGenericMeshWriter::do_write(HierarchyContext &context)
     BMeshFromMeshParams bmesh_from_mesh_params{};
     bmesh_from_mesh_params.calc_face_normal = true;
     bmesh_from_mesh_params.calc_vert_normal = true;
-    BMesh *bm = BKE_mesh_to_bmesh_ex(mesh, &bmesh_create_params, &bmesh_from_mesh_params);
+    BMesh &bm = BKE_mesh_to_bmesh_ex(mesh, bmesh_create_params, &bmesh_from_mesh_params);
 
     BM_mesh_triangulate(bm, quad_method, ngon_method, 4, tag_only, nullptr, nullptr, nullptr);
 
-    Mesh *triangulated_mesh = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, mesh);
+    Mesh *triangulated_mesh = &BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, *mesh);
     BM_mesh_free(bm);
 
     if (needsfree) {
@@ -126,7 +126,7 @@ void USDGenericMeshWriter::do_write(HierarchyContext &context)
     const SubsurfModifierData *subsurfData = get_last_subdiv_modifier(
         usd_export_context_.export_params.evaluation_mode, *object_eval);
 
-    write_mesh(context, mesh, subsurfData);
+    write_mesh(context, *mesh, subsurfData);
 
     auto prim = usd_export_context_.stage->GetPrimAtPath(usd_export_context_.usd_path);
     if (prim.IsValid()) {
@@ -148,12 +148,12 @@ void USDGenericMeshWriter::do_write(HierarchyContext &context)
 }
 
 void USDGenericMeshWriter::write_custom_data(const Object *obj,
-                                             const Mesh *mesh,
+                                             const Mesh &mesh,
                                              const pxr::UsdGeomMesh &usd_mesh)
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
-  const StringRef active_uvmap_name = mesh->default_uv_map_name();
+  const StringRef active_uvmap_name = mesh.default_uv_map_name();
 
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     /* Skip "internal" Blender properties and attributes processed elsewhere.
@@ -222,7 +222,7 @@ static std::optional<pxr::TfToken> convert_blender_domain_to_usd(
   }
 }
 
-void USDGenericMeshWriter::write_generic_data(const Mesh *mesh,
+void USDGenericMeshWriter::write_generic_data(const Mesh &mesh,
                                               const pxr::UsdGeomMesh &usd_mesh,
                                               const bke::AttributeIter &attr)
 {
@@ -237,7 +237,7 @@ void USDGenericMeshWriter::write_generic_data(const Mesh *mesh,
     BKE_reportf(reports(),
                 RPT_WARNING,
                 "Mesh '%s', Attribute '%s' (domain %d, type %d) cannot be converted to USD",
-                BKE_id_name(mesh->id),
+                BKE_id_name(mesh.id),
                 attr.name.c_str(),
                 int8_t(attr.domain),
                 int(attr.data_type));
@@ -257,7 +257,7 @@ void USDGenericMeshWriter::write_generic_data(const Mesh *mesh,
   copy_blender_attribute_to_primvar(attribute, attr.data_type, time, pv_attr, usd_value_writer_);
 }
 
-void USDGenericMeshWriter::write_uv_data(const Mesh *mesh,
+void USDGenericMeshWriter::write_uv_data(const Mesh &mesh,
                                          const pxr::UsdGeomMesh &usd_mesh,
                                          const bke::AttributeIter &attr,
                                          const StringRef active_uvmap_name)
@@ -278,9 +278,9 @@ void USDGenericMeshWriter::write_uv_data(const Mesh *mesh,
   const VArraySpan<float2> uv_data(buffer);
   pxr::VtIntArray indices(uv_data.size());
   const MutableSpan<int> corner_uv_indices(indices.data(), indices.size());
-  const int unique_uvs_num = bke::mesh::calc_uv_verts(mesh->faces(),
-                                                      mesh->corner_verts(),
-                                                      mesh->vert_to_corner_map(),
+  const int unique_uvs_num = bke::mesh::calc_uv_verts(mesh.faces(),
+                                                      mesh.corner_verts(),
+                                                      mesh.vert_to_corner_map(),
                                                       uv_data,
                                                       false,
                                                       corner_uv_indices);
@@ -310,7 +310,7 @@ void USDGenericMeshWriter::write_uv_data(const Mesh *mesh,
   usd_value_writer_.SetAttribute(attr_indices, pxr::VtValue(indices), time);
 }
 
-void USDGenericMeshWriter::free_export_mesh(Mesh *mesh)
+void USDGenericMeshWriter::free_export_mesh(Mesh *mesh) const
 {
   BKE_id_free(nullptr, mesh);
 }
@@ -344,8 +344,8 @@ struct USDMeshData {
   pxr::VtFloatArray corner_sharpnesses;
 };
 
-void USDGenericMeshWriter::write_mesh(HierarchyContext &context,
-                                      Mesh *mesh,
+void USDGenericMeshWriter::write_mesh(const HierarchyContext &context,
+                                      Mesh &mesh,
                                       const SubsurfModifierData *subsurfData)
 {
   pxr::UsdTimeCode time = get_export_time_code();
@@ -432,7 +432,7 @@ void USDGenericMeshWriter::write_mesh(HierarchyContext &context,
     write_normals(mesh, usd_mesh);
   }
 
-  this->author_extent(usd_mesh, mesh->bounds_min_max(), time);
+  this->author_extent(usd_mesh, mesh.bounds_min_max(), time);
 
   /* TODO(Sybren): figure out what happens when the face groups change. */
   if (frame_has_been_written_) {
@@ -448,7 +448,7 @@ void USDGenericMeshWriter::write_mesh(HierarchyContext &context,
   }
 }
 
-pxr::TfToken USDGenericMeshWriter::get_subdiv_scheme(const SubsurfModifierData *subsurfData)
+pxr::TfToken USDGenericMeshWriter::get_subdiv_scheme(const SubsurfModifierData *subsurfData) const
 {
   /* Default to setting the subdivision scheme to None. */
   pxr::TfToken subdiv_scheme = pxr::UsdGeomTokens->none;
@@ -475,7 +475,7 @@ pxr::TfToken USDGenericMeshWriter::get_subdiv_scheme(const SubsurfModifierData *
 
 void USDGenericMeshWriter::write_subdiv(const pxr::TfToken &subdiv_scheme,
                                         const pxr::UsdGeomMesh &usd_mesh,
-                                        const SubsurfModifierData *subsurfData)
+                                        const SubsurfModifierData *subsurfData) const
 {
   usd_mesh.CreateSubdivisionSchemeAttr().Set(subdiv_scheme);
   if (subdiv_scheme == pxr::UsdGeomTokens->catmullClark) {
@@ -522,47 +522,47 @@ void USDGenericMeshWriter::write_subdiv(const pxr::TfToken &subdiv_scheme,
   }
 }
 
-static void get_positions(const Mesh *mesh, USDMeshData &usd_mesh_data)
+static void get_positions(const Mesh &mesh, USDMeshData &usd_mesh_data)
 {
-  const Span<pxr::GfVec3f> positions = mesh->vert_positions().cast<pxr::GfVec3f>();
+  const Span<pxr::GfVec3f> positions = mesh.vert_positions().cast<pxr::GfVec3f>();
   usd_mesh_data.points = pxr::VtArray<pxr::GfVec3f>(positions.begin(), positions.end());
 }
 
-static void get_loops_polys(const Mesh *mesh, USDMeshData &usd_mesh_data)
+static void get_loops_polys(const Mesh &mesh, USDMeshData &usd_mesh_data)
 {
   /* Only construct face groups (a.k.a. geometry subsets) when we need them for material
    * assignments. */
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArray<int> material_indices = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Face, 0);
-  if (!material_indices.is_single() && mesh->totcol > 1) {
+  if (!material_indices.is_single() && mesh.totcol > 1) {
     const VArraySpan<int> indices_span(material_indices);
     for (const int i : indices_span.index_range()) {
       usd_mesh_data.face_groups.lookup_or_add_default(indices_span[i]).push_back(i);
     }
   }
 
-  usd_mesh_data.face_vertex_counts.resize(mesh->faces_num);
-  const OffsetIndices faces = mesh->faces();
+  usd_mesh_data.face_vertex_counts.resize(mesh.faces_num);
+  const OffsetIndices faces = mesh.faces();
   offset_indices::copy_group_sizes(
       faces,
       faces.index_range(),
-      MutableSpan(usd_mesh_data.face_vertex_counts.data(), mesh->faces_num));
+      MutableSpan(usd_mesh_data.face_vertex_counts.data(), mesh.faces_num));
 
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<int> corner_verts = mesh.corner_verts();
   usd_mesh_data.face_indices = pxr::VtIntArray(corner_verts.begin(), corner_verts.end());
 }
 
-static void get_edge_creases(const Mesh *mesh, USDMeshData &usd_mesh_data)
+static void get_edge_creases(const Mesh &mesh, USDMeshData &usd_mesh_data)
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const bke::AttributeReader attribute = attributes.lookup<float>("crease_edge",
                                                                   bke::AttrDomain::Edge);
   if (!attribute) {
     return;
   }
   const VArraySpan creases(*attribute);
-  const Span<int2> edges = mesh->edges();
+  const Span<int2> edges = mesh.edges();
   for (const int i : edges.index_range()) {
     const float crease = std::clamp(creases[i], 0.0f, 1.0f);
 
@@ -575,9 +575,9 @@ static void get_edge_creases(const Mesh *mesh, USDMeshData &usd_mesh_data)
   }
 }
 
-static void get_vert_creases(const Mesh *mesh, USDMeshData &usd_mesh_data)
+static void get_vert_creases(const Mesh &mesh, USDMeshData &usd_mesh_data)
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const bke::AttributeReader attribute = attributes.lookup<float>("crease_vert",
                                                                   bke::AttrDomain::Point);
   if (!attribute) {
@@ -594,7 +594,7 @@ static void get_vert_creases(const Mesh *mesh, USDMeshData &usd_mesh_data)
   }
 }
 
-void USDGenericMeshWriter::get_geometry_data(const Mesh *mesh, USDMeshData &usd_mesh_data)
+void USDGenericMeshWriter::get_geometry_data(const Mesh &mesh, USDMeshData &usd_mesh_data) const
 {
   get_positions(mesh, usd_mesh_data);
   get_loops_polys(mesh, usd_mesh_data);
@@ -604,9 +604,9 @@ void USDGenericMeshWriter::get_geometry_data(const Mesh *mesh, USDMeshData &usd_
 
 void USDGenericMeshWriter::assign_materials(const HierarchyContext &context,
                                             const pxr::UsdGeomMesh &usd_mesh,
-                                            const MaterialFaceGroups &usd_face_groups)
+                                            const MaterialFaceGroups &usd_face_groups) const
 {
-  const int totcol = BKE_object_material_count_eval(context.object);
+  const int totcol = BKE_object_material_count_eval(*context.object);
   if (totcol == 0) {
     return;
   }
@@ -618,12 +618,12 @@ void USDGenericMeshWriter::assign_materials(const HierarchyContext &context,
   auto mesh_prim = usd_mesh.GetPrim();
   pxr::UsdShadeMaterialBindingAPI material_binding_api(mesh_prim);
   for (int mat_num = 0; mat_num < totcol; mat_num++) {
-    Material *material = BKE_object_material_get_eval(context.object, mat_num + 1);
+    const Material *material = BKE_object_material_get_eval(*context.object, mat_num + 1);
     if (material == nullptr) {
       continue;
     }
 
-    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, material);
+    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, *material);
     material_binding_api.Bind(usd_material);
 
     /* USD seems to support neither per-material nor per-face-group double-sidedness, so we just
@@ -658,12 +658,12 @@ void USDGenericMeshWriter::assign_materials(const HierarchyContext &context,
     short material_number = face_group.key;
     const pxr::VtIntArray &face_indices = face_group.value;
 
-    Material *material = BKE_object_material_get_eval(context.object, material_number + 1);
+    const Material *material = BKE_object_material_get_eval(*context.object, material_number + 1);
     if (material == nullptr) {
       continue;
     }
 
-    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, material);
+    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, *material);
     pxr::TfToken material_name = usd_material.GetPath().GetNameToken();
 
     pxr::UsdGeomSubset usd_face_subset = material_binding_api.CreateMaterialBindSubset(
@@ -676,26 +676,26 @@ void USDGenericMeshWriter::assign_materials(const HierarchyContext &context,
   }
 }
 
-void USDGenericMeshWriter::write_normals(const Mesh *mesh, pxr::UsdGeomMesh &usd_mesh)
+void USDGenericMeshWriter::write_normals(const Mesh &mesh, pxr::UsdGeomMesh &usd_mesh)
 {
   pxr::UsdTimeCode time = get_export_time_code();
 
   Span<float3> src_normals;
   pxr::VtVec3fArray loop_normals;
   pxr::TfToken interpolation;
-  switch (mesh->normals_domain()) {
+  switch (mesh.normals_domain()) {
     case bke::MeshNormalDomain::Point: {
-      src_normals = mesh->vert_normals();
+      src_normals = mesh.vert_normals();
       interpolation = pxr::UsdGeomTokens->vertex;
       break;
     }
     case bke::MeshNormalDomain::Face: {
-      src_normals = mesh->face_normals();
+      src_normals = mesh.face_normals();
       interpolation = pxr::UsdGeomTokens->uniform;
       break;
     }
     case bke::MeshNormalDomain::Corner: {
-      src_normals = mesh->corner_normals();
+      src_normals = mesh.corner_normals();
       interpolation = pxr::UsdGeomTokens->faceVarying;
       break;
     }
@@ -712,13 +712,13 @@ void USDGenericMeshWriter::write_normals(const Mesh *mesh, pxr::UsdGeomMesh &usd
   usd_mesh.SetNormalsInterpolation(interpolation);
 }
 
-void USDGenericMeshWriter::write_surface_velocity(const Mesh *mesh,
+void USDGenericMeshWriter::write_surface_velocity(const Mesh &mesh,
                                                   const pxr::UsdGeomMesh &usd_mesh)
 {
   /* Export velocity attribute output by fluid sim, sequence cache modifier
    * and geometry nodes. */
-  const VArraySpan velocity = *mesh->attributes().lookup<float3>("velocity",
-                                                                 bke::AttrDomain::Point);
+  const VArraySpan velocity = *mesh.attributes().lookup<float3>("velocity",
+                                                                bke::AttrDomain::Point);
   if (velocity.is_empty()) {
     return;
   }
@@ -820,7 +820,7 @@ void USDMeshWriter::init_skinned_mesh(Object &object_eval)
   }
 }
 
-void USDMeshWriter::init_blend_shapes(const Object &object_eval)
+void USDMeshWriter::init_blend_shapes(const Object &object_eval) const
 {
   pxr::UsdStageRefPtr stage = usd_export_context_.stage;
 
@@ -882,7 +882,7 @@ Mesh *USDMeshWriter::get_export_mesh(Object *object_eval, bool &r_needsfree)
      * NURBS surfaces, ...) get one converted on demand. */
     MeshCoerceForExport coerce;
     const Mesh *mesh = mesh_coerce_for_export_setup(
-        coerce, usd_export_context_.depsgraph, object_eval, false);
+        coerce, usd_export_context_.depsgraph, *object_eval, false);
     r_needsfree = coerce.owned != nullptr;
     coerce.owned = nullptr;
     return const_cast<Mesh *>(mesh);
@@ -890,10 +890,10 @@ Mesh *USDMeshWriter::get_export_mesh(Object *object_eval, bool &r_needsfree)
 
   /* Return the fully evaluated mesh. */
   r_needsfree = false;
-  return BKE_object_get_evaluated_mesh(object_eval);
+  return BKE_object_get_evaluated_mesh(*object_eval);
 }
 
-void USDMeshWriter::add_shape_key_weights_sample(const Object &object_eval)
+void USDMeshWriter::add_shape_key_weights_sample(const Object &object_eval) const
 {
   const Key *key = get_mesh_shape_key(object_eval);
   if (!key) {

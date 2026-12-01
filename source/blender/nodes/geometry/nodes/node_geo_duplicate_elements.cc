@@ -59,9 +59,9 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryDuplicateElements *data = MEM_new<NodeGeometryDuplicateElements>(__func__);
-  data->domain = int8_t(AttrDomain::Point);
-  node->storage = data;
+  NodeGeometryDuplicateElements &data = *MEM_new<NodeGeometryDuplicateElements>(__func__);
+  data.domain = int8_t(AttrDomain::Point);
+  node->storage = &data;
 }
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -180,7 +180,7 @@ static void copy_curve_attributes_without_id(const bke::CurvesGeometry &src_curv
                                              const IndexMask &selection,
                                              const OffsetIndices<int> curve_offsets,
                                              const AttributeFilter &attribute_filter,
-                                             bke::CurvesGeometry &dst_curves)
+                                             const bke::CurvesGeometry &dst_curves)
 {
   const OffsetIndices src_points_by_curve = src_curves.points_by_curve();
   const OffsetIndices dst_points_by_curve = dst_curves.points_by_curve();
@@ -226,7 +226,7 @@ static void copy_curve_attributes_without_id(const bke::CurvesGeometry &src_curv
 static void copy_stable_id_curves(const bke::CurvesGeometry &src_curves,
                                   const IndexMask &selection,
                                   const OffsetIndices<int> offsets,
-                                  bke::CurvesGeometry &dst_curves)
+                                  const bke::CurvesGeometry &dst_curves)
 {
   GAttributeReader src_attribute = src_curves.attributes().lookup("id");
   if (!src_attribute) {
@@ -356,16 +356,16 @@ static void duplicate_curves(GeometrySet &geometry_set,
                                                                     selection_field,
                                                                     attribute_outputs,
                                                                     attribute_filter);
-    Curves *new_curves_id = bke::curves_new_nomain(std::move(new_curves));
-    bke::curves_copy_parameters(*curves_id, *new_curves_id);
-    geometry_set.replace_curves(new_curves_id);
+    Curves &new_curves_id = bke::curves_new_nomain(std::move(new_curves));
+    bke::curves_copy_parameters(*curves_id, new_curves_id);
+    geometry_set.replace_curves(&new_curves_id);
   }
   if (GreasePencil *grease_pencil = geometry_set.get_grease_pencil_for_write()) {
     using namespace bke::greasepencil;
     threading::parallel_for(
         grease_pencil->layers().index_range(), 16, [&](const IndexRange layers_range) {
           for (const int layer_i : layers_range) {
-            Layer &layer = grease_pencil->layer(layer_i);
+            const Layer &layer = grease_pencil->layer(layer_i);
             Drawing *drawing = grease_pencil->get_eval_drawing(layer);
             if (!drawing) {
               continue;
@@ -527,14 +527,14 @@ static void duplicate_faces(GeometrySet &geometry_set,
 
   const OffsetIndices<int> duplicates(offset_data);
 
-  Mesh *new_mesh = BKE_mesh_new_nomain(total_loops, total_loops, total_faces, total_loops);
-  BKE_mesh_copy_parameters_for_eval(new_mesh, &mesh);
-  MutableSpan<int2> new_edges = new_mesh->edges_for_write();
-  MutableSpan<int> new_face_offsets = new_mesh->face_offsets_for_write();
-  MutableSpan<int> new_corner_verts = new_mesh->corner_verts_for_write();
-  MutableSpan<int> new_corner_edges = new_mesh->corner_edges_for_write();
+  Mesh &new_mesh = BKE_mesh_new_nomain(total_loops, total_loops, total_faces, total_loops);
+  BKE_mesh_copy_parameters_for_eval(new_mesh, mesh);
+  MutableSpan<int2> new_edges = new_mesh.edges_for_write();
+  MutableSpan<int> new_face_offsets = new_mesh.face_offsets_for_write();
+  MutableSpan<int> new_corner_verts = new_mesh.corner_verts_for_write();
+  MutableSpan<int> new_corner_edges = new_mesh.corner_edges_for_write();
 
-  Array<int> vert_mapping(new_mesh->verts_num);
+  Array<int> vert_mapping(new_mesh.verts_num);
   Array<int> edge_mapping(new_edges.size());
   Array<int> loop_mapping(total_loops);
 
@@ -564,9 +564,9 @@ static void duplicate_faces(GeometrySet &geometry_set,
   array_utils::fill_index_range<int>(new_corner_verts);
   array_utils::fill_index_range<int>(new_corner_edges);
 
-  new_mesh->tag_loose_verts_none();
-  new_mesh->tag_loose_edges_none();
-  new_mesh->tag_overlapping_none();
+  new_mesh.tag_loose_verts_none();
+  new_mesh.tag_loose_edges_none();
+  new_mesh.tag_overlapping_none();
 
   copy_face_attributes_without_id(edge_mapping,
                                   vert_mapping,
@@ -575,32 +575,32 @@ static void duplicate_faces(GeometrySet &geometry_set,
                                   selection,
                                   attribute_filter,
                                   mesh.attributes(),
-                                  new_mesh->attributes_for_write());
+                                  new_mesh.attributes_for_write());
 
-  if (CustomData_has_layer(&mesh.vert_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.vert_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.vert_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.vert_data, CD_ORIGINDEX)),
                    mesh.verts_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->verts_num)),
-                    new_mesh->verts_num);
+                        new_mesh.vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.verts_num)),
+                    new_mesh.verts_num);
     array_utils::gather(src, vert_mapping.as_span(), dst);
   }
 
-  if (CustomData_has_layer(&mesh.edge_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.edge_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.edge_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.edge_data, CD_ORIGINDEX)),
                    mesh.edges_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->edges_num)),
-                    new_mesh->edges_num);
+                        new_mesh.edge_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.edges_num)),
+                    new_mesh.edges_num);
     array_utils::gather(src, edge_mapping.as_span(), dst);
   }
 
-  if (CustomData_has_layer(&mesh.face_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.face_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.face_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.face_data, CD_ORIGINDEX)),
                    mesh.faces_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->face_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->faces_num)),
-                    new_mesh->faces_num);
+                        new_mesh.face_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.faces_num)),
+                    new_mesh.faces_num);
     array_utils::gather_to_groups(duplicates, selection, src, dst);
   }
 
@@ -609,17 +609,17 @@ static void duplicate_faces(GeometrySet &geometry_set,
                        duplicates,
                        vert_mapping,
                        mesh.attributes(),
-                       new_mesh->attributes_for_write());
+                       new_mesh.attributes_for_write());
 
   if (attribute_outputs.duplicate_index) {
-    create_duplicate_index_attribute(new_mesh->attributes_for_write(),
+    create_duplicate_index_attribute(new_mesh.attributes_for_write(),
                                      AttrDomain::Face,
                                      selection,
                                      attribute_outputs,
                                      duplicates);
   }
 
-  geometry_set.replace_mesh(new_mesh);
+  geometry_set.replace_mesh(&new_mesh);
 }
 
 /** \} */
@@ -796,9 +796,9 @@ static void duplicate_edges(GeometrySet &geometry_set,
       selection, counts, offset_data);
   const int output_edges_num = duplicates.total_size();
 
-  Mesh *new_mesh = BKE_mesh_new_nomain(output_edges_num * 2, output_edges_num, 0, 0);
-  BKE_mesh_copy_parameters_for_eval(new_mesh, &mesh);
-  MutableSpan<int2> new_edges = new_mesh->edges_for_write();
+  Mesh &new_mesh = BKE_mesh_new_nomain(output_edges_num * 2, output_edges_num, 0, 0);
+  BKE_mesh_copy_parameters_for_eval(new_mesh, mesh);
+  MutableSpan<int2> new_edges = new_mesh.edges_for_write();
 
   Array<int> vert_orig_indices(output_edges_num * 2);
   selection.foreach_index(
@@ -831,7 +831,7 @@ static void duplicate_edges(GeometrySet &geometry_set,
                                   selection,
                                   attribute_filter,
                                   mesh.attributes(),
-                                  new_mesh->attributes_for_write());
+                                  new_mesh.attributes_for_write());
 
   copy_attributes_from_other_domains(mesh.attributes(),
                                      AttrDomain::Edge,
@@ -839,40 +839,40 @@ static void duplicate_edges(GeometrySet &geometry_set,
                                      duplicates,
                                      selection,
                                      attribute_filter,
-                                     new_mesh->attributes_for_write());
+                                     new_mesh.attributes_for_write());
 
-  if (CustomData_has_layer(&mesh.vert_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.vert_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.vert_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.vert_data, CD_ORIGINDEX)),
                    mesh.verts_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->verts_num)),
-                    new_mesh->verts_num);
+                        new_mesh.vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.verts_num)),
+                    new_mesh.verts_num);
     array_utils::gather(src, vert_orig_indices.as_span(), dst);
   }
 
-  if (CustomData_has_layer(&mesh.edge_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.edge_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.edge_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.edge_data, CD_ORIGINDEX)),
                    mesh.edges_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->edges_num)),
-                    new_mesh->edges_num);
+                        new_mesh.edge_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.edges_num)),
+                    new_mesh.edges_num);
     array_utils::gather_to_groups(duplicates, selection, src, dst);
   }
 
   copy_stable_id_edges(
-      mesh, selection, duplicates, mesh.attributes(), new_mesh->attributes_for_write());
+      mesh, selection, duplicates, mesh.attributes(), new_mesh.attributes_for_write());
 
   if (attribute_outputs.duplicate_index) {
-    create_duplicate_index_attribute(new_mesh->attributes_for_write(),
+    create_duplicate_index_attribute(new_mesh.attributes_for_write(),
                                      AttrDomain::Edge,
                                      selection,
                                      attribute_outputs,
                                      duplicates);
   }
 
-  new_mesh->tag_overlapping_none();
+  new_mesh.tag_overlapping_none();
 
-  geometry_set.replace_mesh(new_mesh);
+  geometry_set.replace_mesh(&new_mesh);
 }
 
 /** \} */
@@ -967,9 +967,9 @@ static void duplicate_points_curve(GeometrySet &geometry_set,
                                                                    attribute_outputs,
                                                                    attribute_filter);
 
-  Curves *new_curves_id = bke::curves_new_nomain(std::move(new_curves));
-  bke::curves_copy_parameters(src_curves_id, *new_curves_id);
-  geometry_set.replace_curves(new_curves_id);
+  Curves &new_curves_id = bke::curves_new_nomain(std::move(new_curves));
+  bke::curves_copy_parameters(src_curves_id, new_curves_id);
+  geometry_set.replace_curves(&new_curves_id);
 }
 
 /** \} */
@@ -989,7 +989,7 @@ static void duplicate_points_grease_pencil(GeometrySet &geometry_set,
   threading::parallel_for(
       grease_pencil.layers().index_range(), 16, [&](const IndexRange layers_range) {
         for (const int layer_i : layers_range) {
-          Layer &layer = grease_pencil.layer(layer_i);
+          const Layer &layer = grease_pencil.layer(layer_i);
           Drawing *drawing = grease_pencil.get_eval_drawing(layer);
           if (!drawing) {
             continue;
@@ -1034,8 +1034,8 @@ static void duplicate_points_mesh(GeometrySet &geometry_set,
   const OffsetIndices<int> duplicates = accumulate_counts_to_offsets(
       selection, counts, offset_data);
 
-  Mesh *new_mesh = BKE_mesh_new_nomain(duplicates.total_size(), 0, 0, 0);
-  BKE_mesh_copy_parameters_for_eval(new_mesh, &mesh);
+  Mesh &new_mesh = BKE_mesh_new_nomain(duplicates.total_size(), 0, 0, 0);
+  BKE_mesh_copy_parameters_for_eval(new_mesh, mesh);
 
   bke::gather_attributes_to_groups(mesh.attributes(),
                                    AttrDomain::Point,
@@ -1043,7 +1043,7 @@ static void duplicate_points_mesh(GeometrySet &geometry_set,
                                    bke::attribute_filter_with_skip_ref(attribute_filter, {"id"}),
                                    duplicates,
                                    selection,
-                                   new_mesh->attributes_for_write());
+                                   new_mesh.attributes_for_write());
 
   copy_attributes_from_other_domains(mesh.attributes(),
                                      AttrDomain::Point,
@@ -1051,30 +1051,30 @@ static void duplicate_points_mesh(GeometrySet &geometry_set,
                                      duplicates,
                                      selection,
                                      attribute_filter,
-                                     new_mesh->attributes_for_write());
+                                     new_mesh.attributes_for_write());
 
-  copy_stable_id_point(duplicates, mesh.attributes(), new_mesh->attributes_for_write());
+  copy_stable_id_point(duplicates, mesh.attributes(), new_mesh.attributes_for_write());
 
   if (attribute_outputs.duplicate_index) {
-    create_duplicate_index_attribute(new_mesh->attributes_for_write(),
+    create_duplicate_index_attribute(new_mesh.attributes_for_write(),
                                      AttrDomain::Point,
                                      selection,
                                      attribute_outputs,
                                      duplicates);
   }
 
-  if (CustomData_has_layer(&mesh.vert_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.vert_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.vert_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.vert_data, CD_ORIGINDEX)),
                    mesh.verts_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &new_mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh->verts_num)),
-                    new_mesh->verts_num);
+                        new_mesh.vert_data, CD_ORIGINDEX, CD_CONSTRUCT, new_mesh.verts_num)),
+                    new_mesh.verts_num);
     array_utils::gather_to_groups(duplicates, selection, src, dst);
   }
 
-  new_mesh->tag_overlapping_none();
+  new_mesh.tag_overlapping_none();
 
-  geometry_set.replace_mesh(new_mesh);
+  geometry_set.replace_mesh(&new_mesh);
 }
 
 /** \} */
@@ -1103,7 +1103,7 @@ static void duplicate_points_pointcloud(GeometrySet &geometry_set,
   const OffsetIndices<int> duplicates = accumulate_counts_to_offsets(
       selection, counts, offset_data);
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(src_points.type, duplicates.total_size());
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(src_points.type, duplicates.total_size());
 
   bke::gather_attributes_to_groups(src_points.attributes(),
                                    AttrDomain::Point,
@@ -1111,18 +1111,18 @@ static void duplicate_points_pointcloud(GeometrySet &geometry_set,
                                    bke::attribute_filter_with_skip_ref(attribute_filter, {"id"}),
                                    duplicates,
                                    selection,
-                                   pointcloud->attributes_for_write());
+                                   pointcloud.attributes_for_write());
 
-  copy_stable_id_point(duplicates, src_points.attributes(), pointcloud->attributes_for_write());
+  copy_stable_id_point(duplicates, src_points.attributes(), pointcloud.attributes_for_write());
 
   if (attribute_outputs.duplicate_index) {
-    create_duplicate_index_attribute(pointcloud->attributes_for_write(),
+    create_duplicate_index_attribute(pointcloud.attributes_for_write(),
                                      AttrDomain::Point,
                                      selection,
                                      attribute_outputs,
                                      duplicates);
   }
-  geometry_set.replace_pointcloud(pointcloud);
+  geometry_set.replace_pointcloud(&pointcloud);
 }
 
 /** \} */
@@ -1212,10 +1212,10 @@ static void duplicate_layers(GeometrySet &geometry_set,
     return;
   }
 
-  GreasePencil *new_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(src_grease_pencil, *new_grease_pencil);
+  GreasePencil &new_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(src_grease_pencil, new_grease_pencil);
 
-  new_grease_pencil->add_layers_with_empty_drawings_for_eval(new_layers_num);
+  new_grease_pencil.add_layers_with_empty_drawings_for_eval(new_layers_num);
   static bke::CurvesGeometry static_empty_curves;
   selection.foreach_index([&](const int src_layer_i, const int pos) {
     const IndexRange range = duplicates[pos];
@@ -1227,10 +1227,10 @@ static void duplicate_layers(GeometrySet &geometry_set,
     const bke::CurvesGeometry &src_curves = src_drawing ? src_drawing->strokes() :
                                                           static_empty_curves;
     const StringRefNull src_layer_name = src_layer.name();
-    for (Layer *new_layer : new_grease_pencil->layers_for_write().slice(range)) {
+    for (Layer *new_layer : new_grease_pencil.layers_for_write().slice(range)) {
       BKE_grease_pencil_copy_layer_parameters(src_layer, *new_layer);
       new_layer->set_name(src_layer_name);
-      Drawing *new_drawing = new_grease_pencil->get_eval_drawing(*new_layer);
+      Drawing *new_drawing = new_grease_pencil.get_eval_drawing(*new_layer);
       new_drawing->strokes_for_write() = src_curves;
     }
   });
@@ -1241,17 +1241,17 @@ static void duplicate_layers(GeometrySet &geometry_set,
                                    attribute_filter,
                                    duplicates,
                                    selection,
-                                   new_grease_pencil->attributes_for_write());
+                                   new_grease_pencil.attributes_for_write());
 
   if (attribute_outputs.duplicate_index) {
-    create_duplicate_index_attribute(new_grease_pencil->attributes_for_write(),
+    create_duplicate_index_attribute(new_grease_pencil.attributes_for_write(),
                                      AttrDomain::Layer,
                                      selection,
                                      attribute_outputs,
                                      duplicates);
   }
 
-  geometry_set.replace_grease_pencil(new_grease_pencil);
+  geometry_set.replace_grease_pencil(&new_grease_pencil);
 }
 
 /** \} */
@@ -1420,7 +1420,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeDuplicateElements"_ustr, GEO_NODE_DUPLICATE_ELEMENTS);
+  geo_node_type_base(ntype, "GeometryNodeDuplicateElements"_ustr, GEO_NODE_DUPLICATE_ELEMENTS);
   ntype.ui_name = "Duplicate Elements";
   ntype.ui_description = "Generate an arbitrary number copies of each selected input element";
   ntype.enum_name_legacy = "DUPLICATE_ELEMENTS";

@@ -152,8 +152,8 @@ class LazyFunctionForGeometryNode : public LazyFunction {
     }
     bool has_anonymous_attribute_output = false;
     for (const int output_i : node_decl.outputs.index_range()) {
-      const SocketDeclaration *socket_decl = node_decl.outputs[output_i];
-      if (socket_decl->is_anonymous_attribute_output) {
+      const SocketDeclaration &socket_decl = *node_decl.outputs[output_i];
+      if (socket_decl.is_anonymous_attribute_output) {
         const bNodeSocket &output = node.output_socket(output_i);
         has_anonymous_attribute_output = true;
         is_attribute_output_bsocket_[output_i] = true;
@@ -716,7 +716,7 @@ class LazyFunctionForMultiFunctionNode : public LazyFunction {
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
 
     Vector<SocketValueVariant *> input_values(inputs_.size());
     Vector<SocketValueVariant *> output_values(outputs_.size());
@@ -820,7 +820,7 @@ class LazyFunctionForImplicitSceneFrame : public LazyFunction {
       return;
     }
     const Scene *scene = DEG_get_input_scene(depsgraph);
-    const float scene_ctime = BKE_scene_ctime_get(scene);
+    const float scene_ctime = BKE_scene_ctime_get(*scene);
     params.set_output(0, SocketValueVariant(T(scene_ctime)));
   }
 };
@@ -902,15 +902,14 @@ class LazyFunctionForViewerInputUsage : public LazyFunction {
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
-    GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
-    BLI_assert(user_data != nullptr);
-    if (!user_data->call_data->side_effect_nodes) {
+    GeoNodesUserData &user_data = *dynamic_cast<GeoNodesUserData *>(context.user_data);
+    if (!user_data.call_data->side_effect_nodes) {
       params.set_output<bool>(0, false);
       return;
     }
-    const ComputeContextHash &context_hash = user_data->compute_context->hash();
+    const ComputeContextHash &context_hash = user_data.compute_context->hash();
     const Span<const lf::FunctionNode *> nodes_with_side_effects =
-        user_data->call_data->side_effect_nodes->nodes_by_context.lookup(context_hash);
+        user_data.call_data->side_effect_nodes->nodes_by_context.lookup(context_hash);
 
     const bool viewer_is_used = nodes_with_side_effects.contains(&lf_viewer_node_);
     params.set_output(0, viewer_is_used);
@@ -1048,7 +1047,7 @@ class LazyFunctionForSimulationInputsUsage : public LazyFunction {
       this->set_default_outputs(params);
       return;
     }
-    SimulationZoneBehavior *zone_behavior = call_data.simulation_params->get(found_id->id);
+    const SimulationZoneBehavior *zone_behavior = call_data.simulation_params->get(found_id->id);
     if (!zone_behavior) {
       this->set_default_outputs(params);
       return;
@@ -1103,7 +1102,7 @@ class LazyFunctionForBakeInputsUsage : public LazyFunction {
       this->set_default_outputs(params);
       return;
     }
-    BakeNodeBehavior *behavior = user_data.call_data->bake_params->get(found_id->id);
+    const BakeNodeBehavior *behavior = user_data.call_data->bake_params->get(found_id->id);
     if (!behavior) {
       this->set_default_outputs(params);
       return;
@@ -1185,13 +1184,11 @@ class LazyFunctionForGroupNode : public LazyFunction {
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
     const ScopedNodeTimer node_timer{context, group_node_};
-    GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
-    BLI_assert(user_data != nullptr);
+    GeoNodesUserData &user_data = *dynamic_cast<GeoNodesUserData *>(context.user_data);
     auto &local_user_data = *static_cast<GeoNodesLocalUserData *>(context.local_user_data);
 
-    if (user_data->is_stack_limit_reached()) {
-      if (eval_log::NodeTreeLogger *tree_logger = local_user_data.try_get_tree_logger(*user_data))
-      {
+    if (user_data.is_stack_limit_reached()) {
+      if (eval_log::NodeTreeLogger *tree_logger = local_user_data.try_get_tree_logger(user_data)) {
         tree_logger->node_warnings.append(
             *tree_logger->allocator,
             {group_node_.identifier,
@@ -1212,19 +1209,18 @@ class LazyFunctionForGroupNode : public LazyFunction {
       lazy_threading::send_hint();
     }
 
-    Storage *storage = static_cast<Storage *>(context.storage);
+    Storage &storage = *static_cast<Storage *>(context.storage);
 
     /* The compute context changes when entering a node group. */
     bke::GroupNodeComputeContext compute_context{
-        user_data->compute_context, group_node_.identifier, &group_node_.owner_tree()};
+        user_data.compute_context, group_node_.identifier, &group_node_.owner_tree()};
 
-    GeoNodesUserData group_user_data = *user_data;
+    GeoNodesUserData group_user_data = user_data;
     group_user_data.compute_context = &compute_context;
-    group_user_data.verbose_log = should_log_verbose_in_context(*user_data,
-                                                                compute_context.hash());
+    group_user_data.verbose_log = should_log_verbose_in_context(user_data, compute_context.hash());
 
     GeoNodesLocalUserData group_local_user_data{group_user_data};
-    lf::Context group_context{storage->group_storage, &group_user_data, &group_local_user_data};
+    lf::Context group_context{storage.group_storage, &group_user_data, &group_local_user_data};
 
     ScopedComputeContextTimer timer(group_context);
     group_lazy_function_.function->execute(params, group_context);
@@ -1232,16 +1228,16 @@ class LazyFunctionForGroupNode : public LazyFunction {
 
   void *init_storage(LinearAllocator<> &allocator) const override
   {
-    Storage *s = allocator.construct<Storage>().release();
-    s->group_storage = group_lazy_function_.function->init_storage(allocator);
-    return s;
+    Storage &s = *allocator.construct<Storage>().release();
+    s.group_storage = group_lazy_function_.function->init_storage(allocator);
+    return &s;
   }
 
   void destruct_storage(void *storage) const override
   {
-    Storage *s = static_cast<Storage *>(storage);
-    group_lazy_function_.function->destruct_storage(s->group_storage);
-    std::destroy_at(s);
+    Storage &s = *static_cast<Storage *>(storage);
+    group_lazy_function_.function->destruct_storage(s.group_storage);
+    std::destroy_at(&s);
   }
 
   std::string name() const override
@@ -1574,7 +1570,7 @@ class LazyFunctionForSimulationZone : public LazyFunction {
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
     ScopedNodeTimer node_timer{context, sim_output_bnode_};
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
 
     bke::SimulationZoneComputeContext compute_context{user_data.compute_context,
                                                       sim_output_bnode_};
@@ -1813,7 +1809,7 @@ class GeometryNodesLazyFunctionLogger : public lf::GraphExecutor::Logger {
 
   LoggingEnabledState get_logging_enabled_state(const lf::Context &context) const override
   {
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     return LoggingEnabledState{user_data.verbose_log};
   }
 
@@ -1821,7 +1817,7 @@ class GeometryNodesLazyFunctionLogger : public lf::GraphExecutor::Logger {
                         const GPointer value,
                         const lf::Context &context) const override
   {
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     if (!user_data.verbose_log) {
       return;
     }
@@ -1863,9 +1859,8 @@ class GeometryNodesLazyFunctionLogger : public lf::GraphExecutor::Logger {
   {
     std::lock_guard lock{dump_error_context_mutex};
 
-    GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
-    BLI_assert(user_data != nullptr);
-    user_data->compute_context->print_stack(std::cout, node.name());
+    GeoNodesUserData &user_data = *dynamic_cast<GeoNodesUserData *>(context.user_data);
+    user_data.compute_context->print_stack(std::cout, node.name());
     std::cout << "Missing outputs:\n";
     for (const lf::OutputSocket *socket : missing_sockets) {
       std::cout << "  " << socket->name() << "\n";
@@ -1882,9 +1877,8 @@ class GeometryNodesLazyFunctionLogger : public lf::GraphExecutor::Logger {
     ss << from_socket.node().name() << ":" << from_socket.name() << " -> "
        << target_socket.node().name() << ":" << target_socket.name();
 
-    GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
-    BLI_assert(user_data != nullptr);
-    user_data->compute_context->print_stack(std::cout, ss.str());
+    GeoNodesUserData &user_data = *dynamic_cast<GeoNodesUserData *>(context.user_data);
+    user_data.compute_context->print_stack(std::cout, ss.str());
   }
 
   void log_before_node_execute(const lf::FunctionNode &node,
@@ -1952,13 +1946,12 @@ class GeometryNodesLazyFunctionSideEffectProvider : public lf::GraphExecutor::Si
   Vector<const lf::FunctionNode *> get_nodes_with_side_effects(
       const lf::Context &context) const override
   {
-    GeoNodesUserData *user_data = dynamic_cast<GeoNodesUserData *>(context.user_data);
-    BLI_assert(user_data != nullptr);
-    const GeoNodesCallData &call_data = *user_data->call_data;
+    GeoNodesUserData &user_data = *dynamic_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesCallData &call_data = *user_data.call_data;
     if (!call_data.side_effect_nodes) {
       return {};
     }
-    const ComputeContextHash &context_hash = user_data->compute_context->hash();
+    const ComputeContextHash &context_hash = user_data.compute_context->hash();
     Vector<const lf::FunctionNode *> side_effect_nodes =
         call_data.side_effect_nodes->nodes_by_context.lookup(context_hash);
     side_effect_nodes.extend(local_side_effect_nodes_);
@@ -2093,7 +2086,7 @@ struct GeometryNodesLazyFunctionBuilder {
     }
   }
 
-  Array<int> compute_zone_build_order()
+  Array<int> compute_zone_build_order() const
   {
     /* Build nested zones first. */
     Array<int> zone_build_order(tree_zones_->zones.size());
@@ -2141,7 +2134,7 @@ struct GeometryNodesLazyFunctionBuilder {
     }
 
     lf::Node &lf_simulation_usage_node = [&]() -> lf::Node & {
-      auto &lazy_function = scope_.construct<LazyFunctionForSimulationInputsUsage>(
+      const auto &lazy_function = scope_.construct<LazyFunctionForSimulationInputsUsage>(
           *zone.output_node());
       lf::Node &lf_node = lf_graph.add_function(lazy_function);
 
@@ -2220,8 +2213,9 @@ struct GeometryNodesLazyFunctionBuilder {
 
     lf_graph.update_node_indices();
 
-    auto &logger = scope_.construct<GeometryNodesLazyFunctionLogger>(*lf_graph_info_);
-    auto &side_effect_provider = scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>();
+    const auto &logger = scope_.construct<GeometryNodesLazyFunctionLogger>(*lf_graph_info_);
+    const auto &side_effect_provider =
+        scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>();
 
     const auto &lf_graph_fn = scope_.construct<lf::GraphExecutor>(lf_graph,
                                                                   lf_zone_inputs.as_span(),
@@ -2244,10 +2238,11 @@ struct GeometryNodesLazyFunctionBuilder {
   {
     ZoneBuildInfo &zone_info = zone_build_infos_[zone.index];
     /* Build a function for the loop body. */
-    ZoneBodyFunction &body_fn = this->build_zone_body_function(
+    const ZoneBodyFunction &body_fn = this->build_zone_body_function(
         zone, "Repeat Body", &scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>());
     /* Wrap the loop body by another function that implements the repeat behavior. */
-    auto &zone_fn = build_repeat_zone_lazy_function(scope_, btree_, zone, zone_info, body_fn);
+    const auto &zone_fn = build_repeat_zone_lazy_function(
+        scope_, btree_, zone, zone_info, body_fn);
     zone_info.lazy_function = &zone_fn;
   }
 
@@ -2255,10 +2250,10 @@ struct GeometryNodesLazyFunctionBuilder {
   {
     ZoneBuildInfo &zone_info = zone_build_infos_[zone.index];
     /* Build a function for the loop body. */
-    ZoneBodyFunction &body_fn = this->build_zone_body_function(
+    const ZoneBodyFunction &body_fn = this->build_zone_body_function(
         zone, "Foreach Body", &scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>());
     /* Wrap the loop body in another function that implements the foreach behavior. */
-    auto &zone_fn = build_foreach_geometry_element_zone_lazy_function(
+    const auto &zone_fn = build_foreach_geometry_element_zone_lazy_function(
         scope_, btree_, zone, zone_info, body_fn);
     zone_info.lazy_function = &zone_fn;
   }
@@ -2267,9 +2262,9 @@ struct GeometryNodesLazyFunctionBuilder {
   {
     ZoneBuildInfo &zone_info = zone_build_infos_[zone.index];
     /* Build a function for the closure body. */
-    ZoneBodyFunction &body_fn = this->build_zone_body_function(
+    const ZoneBodyFunction &body_fn = this->build_zone_body_function(
         zone, "Closure Body", &scope_.construct<GeometryNodesLazyFunctionSideEffectProvider>());
-    auto &zone_fn = build_closure_zone_lazy_function(
+    const auto &zone_fn = build_closure_zone_lazy_function(
         scope_, btree_, zone, zone_info, body_fn, lf_graph_info_);
     zone_info.lazy_function = &zone_fn;
   }
@@ -2376,7 +2371,7 @@ struct GeometryNodesLazyFunctionBuilder {
 
     lf_body_graph.update_node_indices();
 
-    auto &logger = scope_.construct<GeometryNodesLazyFunctionLogger>(*lf_graph_info_);
+    const auto &logger = scope_.construct<GeometryNodesLazyFunctionLogger>(*lf_graph_info_);
 
     body_fn.function = &scope_.construct<lf::GraphExecutor>(lf_body_graph,
                                                             lf_body_inputs.as_span(),
@@ -2395,7 +2390,7 @@ struct GeometryNodesLazyFunctionBuilder {
   void build_zone_border_links_inputs(const bNodeTreeZone &zone,
                                       lf::Graph &lf_graph,
                                       Vector<lf::GraphInputSocket *> &r_lf_graph_inputs,
-                                      Vector<int> &r_indices)
+                                      Vector<int> &r_indices) const
   {
     for (const bNodeLink *border_link : zone.border_links) {
       r_indices.append(r_lf_graph_inputs.append_and_get_index(
@@ -2407,7 +2402,7 @@ struct GeometryNodesLazyFunctionBuilder {
   void build_zone_border_link_input_usages(const bNodeTreeZone &zone,
                                            lf::Graph &lf_graph,
                                            Vector<lf::GraphOutputSocket *> &r_lf_graph_outputs,
-                                           Vector<int> &r_indices)
+                                           Vector<int> &r_indices) const
   {
     for (const bNodeLink *border_link : zone.border_links) {
       r_indices.append(r_lf_graph_outputs.append_and_get_index(&lf_graph.add_output(
@@ -2565,9 +2560,9 @@ struct GeometryNodesLazyFunctionBuilder {
       }
       /* Add warning node as side-effect node so that it is always evaluated if the node group is
        * evaluated. */
-      const lf::Socket *lf_socket = root_graph_build_params_->lf_inputs_by_bsocket.lookup(
+      const lf::Socket &lf_socket = *root_graph_build_params_->lf_inputs_by_bsocket.lookup(
           &bnode->input_socket(0))[0];
-      const lf::FunctionNode &lf_node = static_cast<const lf::FunctionNode &>(lf_socket->node());
+      const lf::FunctionNode &lf_node = static_cast<const lf::FunctionNode &>(lf_socket.node());
       local_side_effect_nodes.append(&lf_node);
     }
 
@@ -2628,7 +2623,7 @@ struct GeometryNodesLazyFunctionBuilder {
 
   Vector<ReferenceSetIndex> find_all_required_reference_sets(
       const Map<const bNodeSocket *, lf::InputSocket *> &lf_reference_set_input_by_output,
-      const MultiValueMap<ReferenceSetIndex, lf::InputSocket *> &lf_reference_set_inputs)
+      const MultiValueMap<ReferenceSetIndex, lf::InputSocket *> &lf_reference_set_inputs) const
   {
     BitVector<> all_required_reference_sets(reference_lifetimes_.reference_sets.size(), false);
     for (const bNodeSocket *bsocket : lf_reference_set_input_by_output.keys()) {
@@ -2723,9 +2718,9 @@ struct GeometryNodesLazyFunctionBuilder {
                                           const Span<int> lf_border_link_input_indices,
                                           const Span<lf::GraphOutputSocket *> lf_usages,
                                           const Span<int> lf_border_link_usage_indices,
-                                          BuildGraphParams &graph_params)
+                                          BuildGraphParams &graph_params) const
   {
-    lf::Graph &lf_graph = graph_params.lf_graph;
+    const lf::Graph &lf_graph = graph_params.lf_graph;
     for (const int border_link_i : zone.border_links.index_range()) {
       const bNodeLink &border_link = *zone.border_links[border_link_i];
       lf::GraphInputSocket &lf_from = *lf_inputs[lf_border_link_input_indices[border_link_i]];
@@ -2752,7 +2747,7 @@ struct GeometryNodesLazyFunctionBuilder {
                                                 lf::OutputSocket *lf_usage_socket,
                                                 BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForExtractingReferenceSet>();
+    const auto &lazy_function = scope_.construct<LazyFunctionForExtractingReferenceSet>();
     lf::Node &lf_node = graph_params.lf_graph.add_function(lazy_function);
     lf::InputSocket &lf_use_input = lf_node.input(0);
     lf::InputSocket &lf_field_input = lf_node.input(1);
@@ -2994,7 +2989,7 @@ struct GeometryNodesLazyFunctionBuilder {
 
   void build_muted_node(const bNode &bnode, BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForMutedNode>(
+    const auto &lazy_function = scope_.construct<LazyFunctionForMutedNode>(
         bnode, mapping_->lf_index_by_bsocket);
     lf::Node &lf_node = graph_params.lf_graph.add_function(lazy_function);
     for (const bNodeSocket *bsocket : bnode.input_sockets()) {
@@ -3051,7 +3046,7 @@ struct GeometryNodesLazyFunctionBuilder {
       return;
     }
 
-    auto &lazy_function = scope_.construct<LazyFunctionForRerouteNode>();
+    const auto &lazy_function = scope_.construct<LazyFunctionForRerouteNode>();
     lf::Node &lf_node = graph_params.lf_graph.add_function(lazy_function);
 
     this->add_to_socket_map(graph_params, input_bsocket, lf_node.input(0));
@@ -3106,7 +3101,7 @@ struct GeometryNodesLazyFunctionBuilder {
     /* Take ownership of the nested group. */
     scope_.add(group_lf_graph_info);
 
-    auto &lazy_function = scope_.construct<LazyFunctionForGroupNode>(
+    const auto &lazy_function = scope_.construct<LazyFunctionForGroupNode>(
         bnode, *group_lf_graph_info, *lf_graph_info_);
     lf::FunctionNode &lf_node = graph_params.lf_graph.add_function(lazy_function);
 
@@ -3206,7 +3201,8 @@ struct GeometryNodesLazyFunctionBuilder {
 
   void build_geometry_node(const bNode &bnode, BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForGeometryNode>(bnode, *lf_graph_info_);
+    const auto &lazy_function = scope_.construct<LazyFunctionForGeometryNode>(bnode,
+                                                                              *lf_graph_info_);
     lf::Node &lf_node = graph_params.lf_graph.add_function(lazy_function);
 
     for (const bNodeSocket *bsocket : bnode.input_sockets()) {
@@ -3217,7 +3213,8 @@ struct GeometryNodesLazyFunctionBuilder {
       lf::InputSocket &lf_socket = lf_node.input(lf_index);
 
       if (bsocket->is_multi_input()) {
-        auto &multi_input_lazy_function = scope_.construct<LazyFunctionForMultiInput>(*bsocket);
+        const auto &multi_input_lazy_function = scope_.construct<LazyFunctionForMultiInput>(
+            *bsocket);
         lf::Node &lf_multi_input_node = graph_params.lf_graph.add_function(
             multi_input_lazy_function);
         graph_params.lf_graph.add_link(lf_multi_input_node.output(0), lf_socket);
@@ -3309,7 +3306,7 @@ struct GeometryNodesLazyFunctionBuilder {
                                  const NodeMultiFunctions::Item &fn_item,
                                  BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForMultiFunctionNode>(
+    const auto &lazy_function = scope_.construct<LazyFunctionForMultiFunctionNode>(
         bnode, fn_item, mapping_->lf_index_by_bsocket);
     lf::FunctionNode &lf_node = graph_params.lf_graph.add_function(lazy_function);
 
@@ -3334,7 +3331,7 @@ struct GeometryNodesLazyFunctionBuilder {
 
   void build_viewer_node(const bNode &bnode, BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForViewerNode>(
+    const auto &lazy_function = scope_.construct<LazyFunctionForViewerNode>(
         bnode, mapping_->lf_index_by_bsocket);
     lf::FunctionNode &lf_viewer_node = graph_params.lf_graph.add_function(lazy_function);
 
@@ -3346,7 +3343,7 @@ struct GeometryNodesLazyFunctionBuilder {
     mapping_->possible_side_effect_node_map.add(bnode.identifier, &lf_viewer_node);
 
     {
-      auto &usage_lazy_function = scope_.construct<LazyFunctionForViewerInputUsage>(
+      const auto &usage_lazy_function = scope_.construct<LazyFunctionForViewerInputUsage>(
           lf_viewer_node);
       lf::FunctionNode &lf_usage_node = graph_params.lf_graph.add_function(usage_lazy_function);
 
@@ -3397,9 +3394,9 @@ struct GeometryNodesLazyFunctionBuilder {
                                                  const bNode &bnode,
                                                  BuildGraphParams &graph_params)
   {
-    const NodeGeometrySimulationInput *storage = static_cast<const NodeGeometrySimulationInput *>(
+    const NodeGeometrySimulationInput &storage = *static_cast<const NodeGeometrySimulationInput *>(
         bnode.storage);
-    if (node_tree.node_by_id(storage->output_node_id) == nullptr) {
+    if (node_tree.node_by_id(storage.output_node_id) == nullptr) {
       return nullptr;
     }
 
@@ -3503,7 +3500,7 @@ struct GeometryNodesLazyFunctionBuilder {
     this->build_switch_node_socket_usage(bnode, graph_params);
   }
 
-  void build_switch_node_socket_usage(const bNode &bnode, BuildGraphParams &graph_params)
+  void build_switch_node_socket_usage(const bNode &bnode, BuildGraphParams &graph_params) const
   {
     const bNodeSocket &switch_input_bsocket = bnode.input_socket(0);
     const bNodeSocket &false_input_bsocket = bnode.input_socket(1);
@@ -3550,7 +3547,8 @@ struct GeometryNodesLazyFunctionBuilder {
     this->build_enable_output_node_socket_usage(bnode, graph_params);
   }
 
-  void build_enable_output_node_socket_usage(const bNode &bnode, BuildGraphParams &graph_params)
+  void build_enable_output_node_socket_usage(const bNode &bnode,
+                                             BuildGraphParams &graph_params) const
   {
     const bNodeSocket &enable_bsocket = *bnode.input_by_identifier("Enable"_ustr);
     const bNodeSocket &value_input_bsocket = *bnode.input_by_identifier("Value"_ustr);
@@ -3615,7 +3613,7 @@ struct GeometryNodesLazyFunctionBuilder {
   void build_warning_node(const bNode &bnode, BuildGraphParams &graph_params)
   {
     auto lazy_function_ptr = get_warning_node_lazy_function(bnode);
-    LazyFunction &lazy_function = *lazy_function_ptr;
+    const LazyFunction &lazy_function = *lazy_function_ptr;
     scope_.add(std::move(lazy_function_ptr));
 
     lf::Node &lf_node = graph_params.lf_graph.add_function(lazy_function);
@@ -3782,7 +3780,7 @@ struct GeometryNodesLazyFunctionBuilder {
 
   void build_undefined_node(const bNode &bnode, BuildGraphParams &graph_params)
   {
-    auto &lazy_function = scope_.construct<LazyFunctionForUndefinedNode>(
+    const auto &lazy_function = scope_.construct<LazyFunctionForUndefinedNode>(
         bnode, mapping_->lf_index_by_bsocket);
     lf::FunctionNode &lf_node = graph_params.lf_graph.add_function(lazy_function);
 
@@ -3859,7 +3857,7 @@ struct GeometryNodesLazyFunctionBuilder {
     }
   }
 
-  Vector<TypeWithLinks> group_link_targets_by_type(const bNodeSocket &from_bsocket)
+  Vector<TypeWithLinks> group_link_targets_by_type(const bNodeSocket &from_bsocket) const
   {
     const Span<const bNodeLink *> links_from_bsocket = from_bsocket.directly_linked_links();
     Vector<TypeWithLinks> types_with_links;
@@ -3888,7 +3886,7 @@ struct GeometryNodesLazyFunctionBuilder {
   }
 
   Vector<lf::InputSocket *> find_link_targets(const bNodeLink &link,
-                                              const BuildGraphParams &graph_params)
+                                              const BuildGraphParams &graph_params) const
   {
     if (lf::InputSocket *lf_input_socket = graph_params.lf_input_by_border_link.lookup_default(
             &link, nullptr))
@@ -3987,7 +3985,7 @@ struct GeometryNodesLazyFunctionBuilder {
     if (socket_decl->default_input_type == NODE_DEFAULT_INPUT_VALUE) {
       return false;
     }
-    lf::LazyFunction *lazy_function = nullptr;
+    const lf::LazyFunction *lazy_function = nullptr;
     if (std::optional<ImplicitInputValueFn> implicit_input_fn = get_implicit_input_value_fn(
             socket_decl->default_input_type))
     {
@@ -4062,7 +4060,7 @@ struct GeometryNodesLazyFunctionBuilder {
     std::ranges::sort(usages_sorted);
     return graph_params.socket_usages_combination_cache.lookup_or_add_cb(
         std::move(usages_sorted), [&]() {
-          auto &logical_or_fn = scope_.construct<LazyFunctionForLogicalOr>(usages.size());
+          const auto &logical_or_fn = scope_.construct<LazyFunctionForLogicalOr>(usages.size());
           lf::Node &logical_or_node = graph_params.lf_graph.add_function(logical_or_fn);
 
           for (const int i : usages_sorted.index_range()) {
@@ -4148,7 +4146,8 @@ struct GeometryNodesLazyFunctionBuilder {
    * first has to compute the points, but for that one has to know whether the normal information
    * has to be added to the points. The fix is to always add the normal information in this case.
    */
-  void fix_link_cycles(lf::Graph &lf_graph, const Set<lf::InputSocket *> &socket_usage_inputs)
+  void fix_link_cycles(lf::Graph &lf_graph,
+                       const Set<lf::InputSocket *> &socket_usage_inputs) const
   {
     lf_graph.update_socket_indices();
     const int sockets_num = lf_graph.socket_num();
@@ -4194,9 +4193,9 @@ struct GeometryNodesLazyFunctionBuilder {
         }
       }
       else {
-        lf::OutputSocket &lf_output_socket = lf_inout_socket->as_output();
+        const lf::OutputSocket &lf_output_socket = lf_inout_socket->as_output();
         if (lf_node.is_function()) {
-          lf::FunctionNode &lf_function_node = static_cast<lf::FunctionNode &>(lf_node);
+          const lf::FunctionNode &lf_function_node = static_cast<lf::FunctionNode &>(lf_node);
           const lf::LazyFunction &fn = lf_function_node.function();
           fn.possible_output_dependencies(
               lf_output_socket.index(), [&](const Span<int> input_indices) {
@@ -4354,7 +4353,7 @@ ensure_geometry_nodes_lazy_function_graph(const bNodeTree &btree)
   return btree.runtime->geometry_nodes_lazy_function_graph_info;
 }
 
-destruct_ptr<fn::LocalUserData> GeoNodesUserData::get_local(LinearAllocator<> &allocator)
+destruct_ptr<fn::LocalUserData> GeoNodesUserData::get_local(LinearAllocator<> &allocator) const
 {
   return allocator.construct<GeoNodesLocalUserData>(*this);
 }

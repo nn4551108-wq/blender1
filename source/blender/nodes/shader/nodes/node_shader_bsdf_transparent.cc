@@ -24,8 +24,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("BSDF"_ustr);
 }
 
-static int node_shader_gpu_bsdf_transparent(GPUMaterial *mat,
-                                            bNode *node,
+static int node_shader_gpu_bsdf_transparent(GPUMaterial &mat,
+                                            bNode &node,
                                             bNodeExecData * /*execdata*/,
                                             GPUNodeStack *in,
                                             GPUNodeStack *out)
@@ -38,7 +38,7 @@ static int node_shader_gpu_bsdf_transparent(GPUMaterial *mat,
     }
   }
   return GPU_stack_link(
-      mat, node, "node_bsdf_transparent", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_bsdf_transparent", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -72,7 +72,7 @@ void register_node_type_sh_bsdf_transparent()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfTransparent"_ustr, SH_NODE_BSDF_TRANSPARENT);
+  sh_node_type_base(ntype, "ShaderNodeBsdfTransparent"_ustr, SH_NODE_BSDF_TRANSPARENT);
   ntype.ui_name = "Transparent BSDF";
   ntype.ui_description =
       "Transparency without refraction, passing straight through the surface as if there were no "

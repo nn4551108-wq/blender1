@@ -52,6 +52,6 @@ struct OpenSubdiv_Converter {
   OpenSubdiv_VtxBoundaryInterpolation vtx_boundary_interpolation;
   OpenSubdiv_FVarLinearInterpolation fvar_linear_interpolation;
 
-  void (*freeUserData)(const OpenSubdiv_Converter *converter);
+  void (*freeUserData)(const OpenSubdiv_Converter &converter);
   void *user_data;
 };

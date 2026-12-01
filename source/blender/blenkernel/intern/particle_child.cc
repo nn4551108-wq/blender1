@@ -32,7 +32,7 @@ struct ParticlePathIterator {
   float parent_rotation[4];
 };
 
-static void psys_path_iter_get(ParticlePathIterator *iter,
+static void psys_path_iter_get(ParticlePathIterator &iter,
                                ParticleCacheKey *keys,
                                int totkeys,
                                ParticleCacheKey *parent,
@@ -40,28 +40,28 @@ static void psys_path_iter_get(ParticlePathIterator *iter,
 {
   BLI_assert(index >= 0 && index < totkeys);
 
-  iter->key = keys + index;
-  iter->index = index;
-  iter->time = float(index) / float(totkeys - 1);
+  iter.key = keys + index;
+  iter.index = index;
+  iter.time = float(index) / float(totkeys - 1);
 
   if (parent) {
-    iter->parent_key = parent + index;
+    iter.parent_key = parent + index;
     if (index > 0) {
-      mul_qt_qtqt(iter->parent_rotation, iter->parent_key->rot, parent->rot);
+      mul_qt_qtqt(iter.parent_rotation, iter.parent_key->rot, parent->rot);
     }
     else {
-      copy_qt_qt(iter->parent_rotation, parent->rot);
+      copy_qt_qt(iter.parent_rotation, parent->rot);
     }
   }
   else {
-    iter->parent_key = nullptr;
-    unit_qt(iter->parent_rotation);
+    iter.parent_key = nullptr;
+    unit_qt(iter.parent_rotation);
   }
 }
 
 /* ------------------------------------------------------------------------- */
 
-static void do_kink_spiral_deform(ParticleKey *state,
+static void do_kink_spiral_deform(ParticleKey &state,
                                   const float dir[3],
                                   const float kink[3],
                                   float time,
@@ -74,7 +74,7 @@ static void do_kink_spiral_deform(ParticleKey *state,
 
   CLAMP(time, 0.0f, 1.0f);
 
-  copy_v3_v3(result, state->co);
+  copy_v3_v3(result, state.co);
 
   {
     /* Creates a logarithmic spiral:
@@ -116,31 +116,31 @@ static void do_kink_spiral_deform(ParticleKey *state,
     add_v3_v3v3(result, spiral_start, vec);
   }
 
-  copy_v3_v3(state->co, result);
+  copy_v3_v3(state.co, result);
 }
 
-static void do_kink_spiral(ParticleThreadContext *ctx,
-                           ParticleTexture *ptex,
+static void do_kink_spiral(ParticleThreadContext &ctx,
+                           ParticleTexture &ptex,
                            const float parent_orco[3],
                            ChildParticle *cpa,
                            const float orco[3],
                            float hairmat[4][4],
                            ParticleCacheKey *keys,
                            ParticleCacheKey *parent_keys,
-                           int *r_totkeys,
-                           float *r_max_length)
+                           int &r_totkeys,
+                           float &r_max_length)
 {
-  ParticleSettings *part = ctx->sim.psys->part;
-  const int seed = ctx->sim.psys->child_seed + int(cpa - ctx->sim.psys->child);
-  const int totkeys = ctx->segments + 1;
-  const int extrakeys = ctx->extra_segments;
+  const ParticleSettings &part = *ctx.sim.psys->part;
+  const int seed = ctx.sim.psys->child_seed + int(cpa - ctx.sim.psys->child);
+  const int totkeys = ctx.segments + 1;
+  const int extrakeys = ctx.extra_segments;
 
-  float kink_amp_random = part->kink_amp_random;
-  float kink_amp = part->kink_amp *
-                   (1.0f - kink_amp_random * psys_frand(ctx->sim.psys, 93541 + seed));
-  float kink_freq = part->kink_freq;
-  float kink_shape = part->kink_shape;
-  float kink_axis_random = part->kink_axis_random;
+  float kink_amp_random = part.kink_amp_random;
+  float kink_amp = part.kink_amp *
+                   (1.0f - kink_amp_random * psys_frand(*ctx.sim.psys, 93541 + seed));
+  float kink_freq = part.kink_freq;
+  float kink_shape = part.kink_shape;
+  float kink_axis_random = part.kink_axis_random;
 
   ParticlePathIterator iter;
   ParticleCacheKey *key;
@@ -157,16 +157,16 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
   int start_index = 0, end_index = 0;
   float kink_base[3];
 
-  kink_amp *= ptex->kink_amp;
-  kink_freq *= ptex->kink_freq;
+  kink_amp *= ptex.kink_amp;
+  kink_freq *= ptex.kink_freq;
 
-  cut_time = (totkeys - 1) * ptex->length;
+  cut_time = (totkeys - 1) * ptex.length;
   zero_v3(spiral_start);
 
   for (k = 0, key = keys; k < totkeys - 1; k++, key++) {
     if (float(k + 1) >= cut_time) {
       float fac = cut_time - float(k);
-      ParticleCacheKey *par = parent_keys + k;
+      const ParticleCacheKey *par = parent_keys + k;
 
       start_index = k + 1;
       end_index = start_index + extrakeys;
@@ -185,14 +185,14 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
   zero_v3(dir);
 
   zero_v3(kink_base);
-  kink_base[part->kink_axis] = 1.0f;
-  mul_mat3_m4_v3(ctx->sim.ob->object_to_world().ptr(), kink_base);
+  kink_base[part.kink_axis] = 1.0f;
+  mul_mat3_m4_v3(ctx.sim.ob->object_to_world().ptr(), kink_base);
 
   /* Fill in invariant part of modifier context. */
   ParticleChildModifierContext modifier_ctx = {nullptr};
-  modifier_ctx.thread_ctx = ctx;
-  modifier_ctx.sim = &ctx->sim;
-  modifier_ctx.ptex = ptex;
+  modifier_ctx.thread_ctx = &ctx;
+  modifier_ctx.sim = &ctx.sim;
+  modifier_ctx.ptex = &ptex;
   modifier_ctx.cpa = cpa;
   modifier_ctx.orco = orco;
   modifier_ctx.parent_keys = parent_keys;
@@ -201,7 +201,7 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
     float par_time;
     float *par_co, *par_vel, *par_rot;
 
-    psys_path_iter_get(&iter, keys, end_index, nullptr, k);
+    psys_path_iter_get(iter, keys, end_index, nullptr, k);
     if (k < start_index) {
       sub_v3_v3v3(dir, (key + 1)->co, key->co);
       normalize_v3(dir);
@@ -226,7 +226,7 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
       normalize_v3(kink);
 
       if (kink_axis_random > 0.0f) {
-        float a = kink_axis_random * (psys_frand(ctx->sim.psys, 7112 + seed) * 2.0f - 1.0f) *
+        float a = kink_axis_random * (psys_frand(*ctx.sim.psys, 7112 + seed) * 2.0f - 1.0f) *
                   float(M_PI);
         float rot[3][3];
 
@@ -234,7 +234,7 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
         mul_m3_v3(rot, kink);
       }
 
-      do_kink_spiral_deform(reinterpret_cast<ParticleKey *>(key),
+      do_kink_spiral_deform(*reinterpret_cast<ParticleKey *>(key),
                             dir,
                             kink,
                             spiral_time,
@@ -251,7 +251,7 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
     modifier_ctx.par_orco = parent_orco;
 
     /* Apply different deformations to the child path/ */
-    do_child_modifiers(&modifier_ctx, hairmat, reinterpret_cast<ParticleKey *>(key), par_time);
+    do_child_modifiers(modifier_ctx, hairmat, reinterpret_cast<ParticleKey *>(key), par_time);
   }
 
   totlen = 0.0f;
@@ -259,8 +259,8 @@ static void do_kink_spiral(ParticleThreadContext *ctx,
     totlen += len_v3v3((key + 1)->co, key->co);
   }
 
-  *r_totkeys = end_index;
-  *r_max_length = totlen;
+  r_totkeys = end_index;
+  r_max_length = totlen;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -270,36 +270,36 @@ static bool check_path_length(int k,
                               ParticleCacheKey *key,
                               float max_length,
                               float step_length,
-                              float *cur_length,
+                              float &cur_length,
                               float dvec[3])
 {
-  if (*cur_length + step_length > max_length) {
+  if (cur_length + step_length > max_length) {
     sub_v3_v3v3(dvec, key->co, (key - 1)->co);
-    mul_v3_fl(dvec, (max_length - *cur_length) / step_length);
+    mul_v3_fl(dvec, (max_length - cur_length) / step_length);
     add_v3_v3v3(key->co, (key - 1)->co, dvec);
     keys->segments = k;
     /* something over the maximum step value */
     return false;
   }
 
-  *cur_length += step_length;
+  cur_length += step_length;
   return true;
 }
 
-void psys_apply_child_modifiers(ParticleThreadContext *ctx,
-                                ListBaseT<ModifierData> * /*modifiers*/,
+void psys_apply_child_modifiers(ParticleThreadContext &ctx,
+                                const ListBaseT<ModifierData> & /*modifiers*/,
                                 ChildParticle *cpa,
-                                ParticleTexture *ptex,
+                                ParticleTexture &ptex,
                                 const float orco[3],
                                 float hairmat[4][4],
                                 ParticleCacheKey *keys,
                                 ParticleCacheKey *parent_keys,
                                 const float parent_orco[3])
 {
-  ParticleSettings *part = ctx->sim.psys->part;
-  Material *ma = ctx->ma;
-  const bool draw_col_ma = (part->draw_col == PART_DRAW_COL_MAT);
-  const bool use_length_check = !ELEM(part->kink, PART_KINK_SPIRAL);
+  const ParticleSettings &part = *ctx.sim.psys->part;
+  const Material *ma = ctx.ma;
+  const bool draw_col_ma = (part.draw_col == PART_DRAW_COL_MAT);
+  const bool use_length_check = !ELEM(part.kink, PART_KINK_SPIRAL);
 
   ParticleCacheKey *key;
   int totkeys, k;
@@ -307,38 +307,38 @@ void psys_apply_child_modifiers(ParticleThreadContext *ctx,
 
   /* TODO: for the future: use true particle modifiers that work on the whole curve. */
 
-  if (part->kink == PART_KINK_SPIRAL) {
+  if (part.kink == PART_KINK_SPIRAL) {
     do_kink_spiral(
-        ctx, ptex, parent_orco, cpa, orco, hairmat, keys, parent_keys, &totkeys, &max_length);
+        ctx, ptex, parent_orco, cpa, orco, hairmat, keys, parent_keys, totkeys, max_length);
     keys->segments = totkeys - 1;
   }
   else {
     /* Fill in invariant part of modifier context. */
     ParticleChildModifierContext modifier_ctx = {nullptr};
-    modifier_ctx.thread_ctx = ctx;
-    modifier_ctx.sim = &ctx->sim;
-    modifier_ctx.ptex = ptex;
+    modifier_ctx.thread_ctx = &ctx;
+    modifier_ctx.sim = &ctx.sim;
+    modifier_ctx.ptex = &ptex;
     modifier_ctx.cpa = cpa;
     modifier_ctx.orco = orco;
     modifier_ctx.parent_keys = parent_keys;
 
-    totkeys = ctx->segments + 1;
-    max_length = ptex->length;
+    totkeys = ctx.segments + 1;
+    max_length = ptex.length;
 
     for (k = 0, key = keys; k < totkeys; k++, key++) {
       ParticlePathIterator iter;
-      psys_path_iter_get(&iter, keys, totkeys, parent_keys, k);
+      psys_path_iter_get(iter, keys, totkeys, parent_keys, k);
 
-      ParticleKey *par = reinterpret_cast<ParticleKey *>(iter.parent_key);
+      const ParticleKey &par = *reinterpret_cast<ParticleKey *>(iter.parent_key);
 
       /* Fill in variant part of modifier context. */
-      modifier_ctx.par_co = par->co;
-      modifier_ctx.par_vel = par->vel;
+      modifier_ctx.par_co = par.co;
+      modifier_ctx.par_vel = par.vel;
       modifier_ctx.par_rot = iter.parent_rotation;
       modifier_ctx.par_orco = parent_orco;
 
       /* Apply different deformations to the child path. */
-      do_child_modifiers(&modifier_ctx, hairmat, reinterpret_cast<ParticleKey *>(key), iter.time);
+      do_child_modifiers(modifier_ctx, hairmat, reinterpret_cast<ParticleKey *>(key), iter.time);
     }
   }
 
@@ -361,7 +361,7 @@ void psys_apply_child_modifiers(ParticleThreadContext *ctx,
       if (use_length_check && k > 0) {
         float dvec[3];
         /* check if path needs to be cut before actual end of data points */
-        if (!check_path_length(k, keys, key, max_length, step_length, &cur_length, dvec)) {
+        if (!check_path_length(k, keys, key, max_length, step_length, cur_length, dvec)) {
           /* last key */
           sub_v3_v3v3(key->vel, key->co, (key - 1)->co);
           if (ma && draw_col_ma) {
@@ -570,7 +570,7 @@ static float do_clump_level(float result[3],
 
   if (clumpcurve) {
     clump = pa_clump *
-            (1.0f - clamp_f(BKE_curvemapping_evaluateF(clumpcurve, 0, time), 0.0f, 1.0f));
+            (1.0f - clamp_f(BKE_curvemapping_evaluateF(*clumpcurve, 0, time), 0.0f, 1.0f));
 
     interp_v3_v3v3(result, co, par_co, clump);
   }
@@ -597,7 +597,7 @@ static float do_clump_level(float result[3],
   return clump;
 }
 
-float do_clump(ParticleKey *state,
+float do_clump(ParticleKey &state,
                const float par_co[3],
                float time,
                const float orco_offset[3],
@@ -619,11 +619,11 @@ float do_clump(ParticleKey *state,
     mul_v3_fl(&pa[0], clump_noise_size);
     add_v3_v3v3(center, par_co, &pa[0]);
 
-    do_clump_level(state->co, state->co, center, time, clumpfac, clumppow, pa_clump, clumpcurve);
+    do_clump_level(state.co, state.co, center, time, clumpfac, clumppow, pa_clump, clumpcurve);
   }
 
   clump = do_clump_level(
-      state->co, state->co, par_co, time, clumpfac, clumppow, pa_clump, clumpcurve);
+      state.co, state.co, par_co, time, clumpfac, clumppow, pa_clump, clumpcurve);
 
   return clump;
 }
@@ -660,7 +660,7 @@ static void do_rough(const float loc[3],
 }
 
 static void do_rough_end(
-    const float loc[3], const float mat[4][4], float t, float fac, float shape, ParticleKey *state)
+    const float loc[3], const float mat[4][4], float t, float fac, float shape, ParticleKey &state)
 {
   float rough[2];
   float roughfac;
@@ -671,8 +671,8 @@ static void do_rough_end(
   rough[1] = -1.0f + 2.0f * rough[1];
   mul_v2_fl(rough, roughfac);
 
-  madd_v3_v3fl(state->co, mat[0], rough[0]);
-  madd_v3_v3fl(state->co, mat[1], rough[1]);
+  madd_v3_v3fl(state.co, mat[0], rough[0]);
+  madd_v3_v3fl(state.co, mat[1], rough[1]);
 }
 
 static void do_rough_curve(const float loc[3],
@@ -680,7 +680,7 @@ static void do_rough_curve(const float loc[3],
                            float time,
                            float fac,
                            float size,
-                           CurveMapping *roughcurve,
+                           const CurveMapping *roughcurve,
                            ParticleKey *state)
 {
   float rough[3];
@@ -690,7 +690,7 @@ static void do_rough_curve(const float loc[3],
     return;
   }
 
-  fac *= clamp_f(BKE_curvemapping_evaluateF(roughcurve, 0, time), 0.0f, 1.0f);
+  fac *= clamp_f(BKE_curvemapping_evaluateF(*roughcurve, 0, time), 0.0f, 1.0f);
 
   copy_v3_v3(rco, loc);
   mul_v3_fl(rco, time);
@@ -706,13 +706,13 @@ static void do_rough_curve(const float loc[3],
   madd_v3_v3fl(state->co, mat[2], fac * rough[2]);
 }
 
-static int twist_num_segments(const ParticleChildModifierContext *modifier_ctx)
+static int twist_num_segments(const ParticleChildModifierContext &modifier_ctx)
 {
-  ParticleThreadContext *thread_ctx = modifier_ctx->thread_ctx;
-  return (thread_ctx != nullptr) ? thread_ctx->segments : modifier_ctx->sim->psys->part->draw_step;
+  const ParticleThreadContext *thread_ctx = modifier_ctx.thread_ctx;
+  return (thread_ctx != nullptr) ? thread_ctx->segments : modifier_ctx.sim->psys->part->draw_step;
 }
 
-static void twist_get_axis(const ParticleChildModifierContext *modifier_ctx,
+static void twist_get_axis(const ParticleChildModifierContext &modifier_ctx,
                            const float time,
                            float r_axis[3])
 {
@@ -720,11 +720,11 @@ static void twist_get_axis(const ParticleChildModifierContext *modifier_ctx,
   const int index = clamp_i(time * num_segments, 0, num_segments);
   if (index > 0) {
     sub_v3_v3v3(
-        r_axis, modifier_ctx->parent_keys[index].co, modifier_ctx->parent_keys[index - 1].co);
+        r_axis, modifier_ctx.parent_keys[index].co, modifier_ctx.parent_keys[index - 1].co);
   }
   else {
     sub_v3_v3v3(
-        r_axis, modifier_ctx->parent_keys[index + 1].co, modifier_ctx->parent_keys[index].co);
+        r_axis, modifier_ctx.parent_keys[index + 1].co, modifier_ctx.parent_keys[index].co);
   }
 }
 
@@ -736,7 +736,7 @@ static float BKE_curvemapping_integrate_clamped(const CurveMapping *curve,
   float integral = 0.0f;
   float x = start;
   while (x < end) {
-    float y = BKE_curvemapping_evaluateF(curve, 0, x);
+    float y = BKE_curvemapping_evaluateF(*curve, 0, x);
     y = clamp_f(y, 0.0f, 1.0f);
     /* TODO(sergey): Clamp last step to end. */
     integral += y * step;
@@ -745,16 +745,16 @@ static float BKE_curvemapping_integrate_clamped(const CurveMapping *curve,
   return integral;
 }
 
-static void do_twist(const ParticleChildModifierContext *modifier_ctx,
+static void do_twist(const ParticleChildModifierContext &modifier_ctx,
                      ParticleKey *state,
                      const float time)
 {
-  ParticleThreadContext *thread_ctx = modifier_ctx->thread_ctx;
-  ParticleSimulationData *sim = modifier_ctx->sim;
-  ParticleTexture *ptex = modifier_ctx->ptex;
-  ParticleSettings *part = sim->psys->part;
+  const ParticleThreadContext *thread_ctx = modifier_ctx.thread_ctx;
+  const ParticleSimulationData &sim = *modifier_ctx.sim;
+  const ParticleTexture *ptex = modifier_ctx.ptex;
+  const ParticleSettings *part = sim.psys->part;
   /* Early output checks. */
-  if (modifier_ctx->parent_keys == nullptr) {
+  if (modifier_ctx.parent_keys == nullptr) {
     /* Cannot get axis of rotation... */
     return;
   }
@@ -769,7 +769,7 @@ static void do_twist(const ParticleChildModifierContext *modifier_ctx,
   /* Dependent on whether it's threaded update or not, curve comes
    * from different places.
    */
-  CurveMapping *twist_curve = nullptr;
+  const CurveMapping *twist_curve = nullptr;
   if (part->child_flag & PART_CHILD_USE_TWIST_CURVE) {
     twist_curve = (thread_ctx != nullptr) ? thread_ctx->twistcurve : part->twistcurve;
   }
@@ -790,39 +790,39 @@ static void do_twist(const ParticleChildModifierContext *modifier_ctx,
   }
   /* Perform rotation around parent curve. */
   float vec[3];
-  sub_v3_v3v3(vec, state->co, modifier_ctx->par_co);
+  sub_v3_v3v3(vec, state->co, modifier_ctx.par_co);
   rotate_v3_v3v3fl(state->co, vec, axis, angle * 2.0f * M_PI);
-  add_v3_v3(state->co, modifier_ctx->par_co);
+  add_v3_v3(state->co, modifier_ctx.par_co);
 }
 
-void do_child_modifiers(const ParticleChildModifierContext *modifier_ctx,
+void do_child_modifiers(const ParticleChildModifierContext &modifier_ctx,
                         float mat[4][4],
                         ParticleKey *state,
                         float t)
 {
-  ParticleThreadContext *ctx = modifier_ctx->thread_ctx;
-  ParticleSimulationData *sim = modifier_ctx->sim;
-  ParticleTexture *ptex = modifier_ctx->ptex;
-  ChildParticle *cpa = modifier_ctx->cpa;
-  ParticleSettings *part = sim->psys->part;
+  ParticleThreadContext *ctx = modifier_ctx.thread_ctx;
+  ParticleSimulationData &sim = *modifier_ctx.sim;
+  const ParticleTexture *ptex = modifier_ctx.ptex;
+  const ChildParticle *cpa = modifier_ctx.cpa;
+  ParticleSettings &part = *sim.psys->part;
   CurveMapping *clumpcurve = nullptr, *roughcurve = nullptr;
-  int i = cpa - sim->psys->child;
+  int i = cpa - sim.psys->child;
   int guided = 0;
 
-  if (part->child_flag & PART_CHILD_USE_CLUMP_CURVE) {
-    clumpcurve = (ctx != nullptr) ? ctx->clumpcurve : part->clumpcurve;
+  if (part.child_flag & PART_CHILD_USE_CLUMP_CURVE) {
+    clumpcurve = (ctx != nullptr) ? ctx->clumpcurve : part.clumpcurve;
   }
-  if (part->child_flag & PART_CHILD_USE_ROUGH_CURVE) {
-    roughcurve = (ctx != nullptr) ? ctx->roughcurve : part->roughcurve;
+  if (part.child_flag & PART_CHILD_USE_ROUGH_CURVE) {
+    roughcurve = (ctx != nullptr) ? ctx->roughcurve : part.roughcurve;
   }
 
-  float kink_amp = part->kink_amp;
-  float kink_amp_clump = part->kink_amp_clump;
-  float kink_freq = part->kink_freq;
-  float rough1 = part->rough1;
-  float rough2 = part->rough2;
-  float rough_end = part->rough_end;
-  const bool smooth_start = (sim->psys->part->childtype == PART_CHILD_FACES);
+  float kink_amp = part.kink_amp;
+  float kink_amp_clump = part.kink_amp_clump;
+  float kink_freq = part.kink_freq;
+  float rough1 = part.rough1;
+  float rough2 = part.rough2;
+  float rough_end = part.rough_end;
+  const bool smooth_start = (sim.psys->part->childtype == PART_CHILD_FACES);
 
   if (ptex) {
     kink_amp *= ptex->kink_amp;
@@ -834,65 +834,64 @@ void do_child_modifiers(const ParticleChildModifierContext *modifier_ctx,
 
   do_twist(modifier_ctx, state, t);
 
-  if (part->flag & PART_CHILD_EFFECT) {
+  if (part.flag & PART_CHILD_EFFECT) {
     /* state is safe to cast, since only co and vel are used */
-    guided = do_guides(
-        sim->depsgraph, sim->psys->part, sim->psys->effectors, state, cpa->parent, t);
+    guided = do_guides(sim.depsgraph, *sim.psys->part, sim.psys->effectors, state, cpa->parent, t);
   }
 
   if (guided == 0) {
     float orco_offset[3];
     float clump;
 
-    sub_v3_v3v3(orco_offset, modifier_ctx->orco, modifier_ctx->par_orco);
-    clump = do_clump(state,
-                     modifier_ctx->par_co,
+    sub_v3_v3v3(orco_offset, modifier_ctx.orco, modifier_ctx.par_orco);
+    clump = do_clump(*state,
+                     modifier_ctx.par_co,
                      t,
                      orco_offset,
-                     part->clumpfac,
-                     part->clumppow,
+                     part.clumpfac,
+                     part.clumppow,
                      ptex ? ptex->clump : 1.0f,
-                     part->child_flag & PART_CHILD_USE_CLUMP_NOISE,
-                     part->clump_noise_size,
+                     part.child_flag & PART_CHILD_USE_CLUMP_NOISE,
+                     part.clump_noise_size,
                      clumpcurve);
 
     if (kink_freq != 0.0f) {
       kink_amp *= (1.0f - kink_amp_clump * clump);
 
       do_kink(state,
-              modifier_ctx->par_co,
-              modifier_ctx->par_vel,
-              modifier_ctx->par_rot,
+              modifier_ctx.par_co,
+              modifier_ctx.par_vel,
+              modifier_ctx.par_rot,
               t,
               kink_freq,
-              part->kink_shape,
+              part.kink_shape,
               kink_amp,
-              part->kink_flat,
-              part->kink,
-              part->kink_axis,
-              sim->ob->object_to_world().ptr(),
+              part.kink_flat,
+              part.kink,
+              part.kink_axis,
+              sim.ob->object_to_world().ptr(),
               smooth_start);
     }
   }
 
   if (roughcurve) {
-    do_rough_curve(modifier_ctx->orco, mat, t, rough1, part->rough1_size, roughcurve, state);
+    do_rough_curve(modifier_ctx.orco, mat, t, rough1, part.rough1_size, roughcurve, state);
   }
   else {
     if (rough1 > 0.0f) {
-      do_rough(modifier_ctx->orco, mat, t, rough1, part->rough1_size, 0.0, state);
+      do_rough(modifier_ctx.orco, mat, t, rough1, part.rough1_size, 0.0, state);
     }
 
     if (rough2 > 0.0f) {
       float vec[3];
-      psys_frand_vec(sim->psys, i + 27, vec);
-      do_rough(vec, mat, t, rough2, part->rough2_size, part->rough2_thres, state);
+      psys_frand_vec(*sim.psys, i + 27, vec);
+      do_rough(vec, mat, t, rough2, part.rough2_size, part.rough2_thres, state);
     }
 
     if (rough_end > 0.0f) {
       float vec[3];
-      psys_frand_vec(sim->psys, i + 27, vec);
-      do_rough_end(vec, mat, t, rough_end, part->rough_end_shape, state);
+      psys_frand_vec(*sim.psys, i + 27, vec);
+      do_rough_end(vec, mat, t, rough_end, part.rough_end_shape, *state);
     }
   }
 }

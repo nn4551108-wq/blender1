@@ -10,7 +10,7 @@ struct Mesh;
 
 namespace io::usd {
 
-void read_generic_mesh_primvar(Mesh *mesh,
+void read_generic_mesh_primvar(const Mesh *mesh,
                                const pxr::UsdGeomPrimvar &primvar,
                                pxr::UsdTimeCode time,
                                bool is_left_handed);

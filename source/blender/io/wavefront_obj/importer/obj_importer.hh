@@ -14,6 +14,6 @@ namespace blender::io::obj {
 
 void importer_geometry(const OBJImportParams &import_params, Vector<bke::GeometrySet> &geometries);
 
-void importer_main(bContext *C, const OBJImportParams &import_params);
+void importer_main(const bContext *C, const OBJImportParams &import_params);
 
 }  // namespace blender::io::obj

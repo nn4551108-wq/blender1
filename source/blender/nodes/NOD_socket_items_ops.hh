@@ -35,7 +35,7 @@
 
 namespace blender::nodes::socket_items::ops {
 
-inline PointerRNA get_active_node_to_operate_on(bContext *C,
+inline PointerRNA get_active_node_to_operate_on(const bContext &C,
                                                 wmOperator *op,
                                                 const StringRef node_idname)
 {
@@ -81,19 +81,19 @@ inline PointerRNA get_active_node_to_operate_on(bContext *C,
   return RNA_pointer_create_discrete(&snode->edittree->id, RNA_Node, node);
 }
 
-inline void update_after_node_change(bContext *C, const PointerRNA node_ptr)
+inline void update_after_node_change(const bContext *C, const PointerRNA node_ptr)
 {
-  bNode *node = static_cast<bNode *>(node_ptr.data);
-  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(node_ptr.owner_id);
+  bNode &node = *static_cast<bNode *>(node_ptr.data);
+  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(node_ptr.owner_id);
 
   BKE_ntree_update_tag_node_property(ntree, node);
-  BKE_main_ensure_invariants(*CTX_data_main(C), ntree->id);
-  WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
+  BKE_main_ensure_invariants(*CTX_data_main(C), ntree.id);
+  WM_main_add_notifier(NC_NODE | NA_EDITED, &ntree);
 }
 
 template<typename Accessor> inline bool editable_node_active_poll(bContext *C)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     return false;
   }
@@ -106,9 +106,9 @@ template<typename Accessor> inline bool editable_node_active_poll(bContext *C)
   return true;
 }
 
-inline void add_node_identifier_property(wmOperatorType *ot)
+inline void add_node_identifier_property(wmOperatorType &ot)
 {
-  RNA_def_int(ot->srna,
+  RNA_def_int(ot.srna,
               "node_identifier",
               0,
               0,
@@ -132,7 +132,7 @@ inline void remove_active_item(wmOperatorType *ot,
   ot->flag = OPTYPE_UNDO;
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    PointerRNA node_ptr = get_active_node_to_operate_on(C, op, Accessor::node_idname);
+    PointerRNA node_ptr = get_active_node_to_operate_on(*C, op, Accessor::node_idname);
     if (!node_ptr) {
       return OPERATOR_CANCELLED;
     }
@@ -146,7 +146,7 @@ inline void remove_active_item(wmOperatorType *ot,
     return OPERATOR_FINISHED;
   };
 
-  add_node_identifier_property(ot);
+  add_node_identifier_property(*ot);
 }
 
 template<typename Accessor>
@@ -162,7 +162,7 @@ inline void remove_item_by_index(wmOperatorType *ot,
   ot->flag = OPTYPE_UNDO;
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    PointerRNA node_ptr = get_active_node_to_operate_on(C, op, Accessor::node_idname);
+    PointerRNA node_ptr = get_active_node_to_operate_on(*C, op, Accessor::node_idname);
     if (!node_ptr) {
       return OPERATOR_CANCELLED;
     }
@@ -198,7 +198,7 @@ inline void add_item(wmOperatorType *ot,
     const bool show_dialog = RNA_boolean_get(op->ptr, "show_dialog");
     const bool needs_dialog = Accessor::has_type || Accessor::has_name;
     if (show_dialog && needs_dialog) {
-      return WM_operator_props_popup_confirm_ex(C, op, event, IFACE_("Add Item"));
+      return WM_operator_props_popup_confirm_ex(C, *op, event, IFACE_("Add Item"));
     }
     return op->type->exec(C, op);
   };
@@ -209,7 +209,7 @@ inline void add_item(wmOperatorType *ot,
       PropertyRNA *prop = RNA_struct_find_property(op->ptr, item_name_id);
       ui::Layout &row = layout.row(true);
       row.activate_init_set(true);
-      row.prop(op->ptr, prop, RNA_NO_INDEX, 0, UI_ITEM_NONE, "", ICON_NONE, IFACE_("Name"));
+      row.prop(*op->ptr, *prop, RNA_NO_INDEX, 0, UI_ITEM_NONE, "", ICON_NONE, IFACE_("Name"));
     }
     if constexpr (Accessor::has_type) {
       layout.prop(op->ptr, socket_type_id, UI_ITEM_NONE, "", ICON_NONE);
@@ -217,7 +217,7 @@ inline void add_item(wmOperatorType *ot,
   };
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    PointerRNA node_ptr = get_active_node_to_operate_on(C, op, Accessor::node_idname);
+    PointerRNA node_ptr = get_active_node_to_operate_on(*C, op, Accessor::node_idname);
     if (!node_ptr) {
       return OPERATOR_CANCELLED;
     }
@@ -287,7 +287,7 @@ inline void add_item(wmOperatorType *ot,
     return OPERATOR_FINISHED;
   };
 
-  add_node_identifier_property(ot);
+  add_node_identifier_property(*ot);
 
   PropertyRNA *prop;
   prop = RNA_def_boolean(ot->srna,
@@ -317,7 +317,7 @@ inline void add_item(wmOperatorType *ot,
         nullptr,
         nullptr,
         [](bContext *C, PointerRNA * /*ptr*/, PropertyRNA * /*prop*/, bool *r_free) {
-          SpaceNode *snode = C ? CTX_wm_space_node(C) : nullptr;
+          SpaceNode *snode = C ? CTX_wm_space_node(*C) : nullptr;
           if (!snode || !snode->edittree) {
             *r_free = false;
             return rna_enum_node_socket_data_type_items;
@@ -355,7 +355,7 @@ inline void move_active_item(wmOperatorType *ot,
   ot->flag = OPTYPE_UNDO;
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    PointerRNA node_ptr = get_active_node_to_operate_on(C, op, Accessor::node_idname);
+    PointerRNA node_ptr = get_active_node_to_operate_on(*C, op, Accessor::node_idname);
     if (!node_ptr) {
       return OPERATOR_CANCELLED;
     }
@@ -384,7 +384,7 @@ inline void move_active_item(wmOperatorType *ot,
   };
 
   RNA_def_enum(ot->srna, "direction", direction_items, 0, "Direction", "Move direction");
-  add_node_identifier_property(ot);
+  add_node_identifier_property(*ot);
 }
 
 /**

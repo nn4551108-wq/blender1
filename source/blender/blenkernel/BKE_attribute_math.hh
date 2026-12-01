@@ -667,9 +667,9 @@ class BooleanPropagationMixer {
   /**
    * Does not do anything, since the mixing is trivial.
    */
-  void finalize() {}
+  void finalize() const {}
 
-  void finalize(const IndexMask & /*mask*/) {}
+  void finalize(const IndexMask & /*mask*/) const {}
 };
 
 /**

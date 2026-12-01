@@ -177,16 +177,16 @@ class GHOST_XrGraphicsBindingOpenGL : public GHOST_IXrGraphicsBinding {
     else { /* `!is_ctx_egl` */
 #    if defined(WITH_GHOST_X11)
       GHOST_ContextGLX &ctx_glx = static_cast<GHOST_ContextGLX &>(ghost_ctx);
-      XVisualInfo *visual_info = glXGetVisualFromFBConfig(ctx_glx.display_, ctx_glx.fbconfig_);
+      XVisualInfo &visual_info = *glXGetVisualFromFBConfig(ctx_glx.display_, ctx_glx.fbconfig_);
 
       oxr_binding.glx.type = XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR;
       oxr_binding.glx.xDisplay = ctx_glx.display_;
       oxr_binding.glx.glxFBConfig = ctx_glx.fbconfig_;
       oxr_binding.glx.glxDrawable = ctx_glx.window_;
       oxr_binding.glx.glxContext = ctx_glx.context_;
-      oxr_binding.glx.visualid = visual_info->visualid;
+      oxr_binding.glx.visualid = visual_info.visualid;
 
-      XFree(visual_info);
+      XFree(&visual_info);
 #    else
       GHOST_ASSERT(false, "Unexpected State: built without X11 and no EGL context is available!");
 #    endif /* !WITH_GHOST_X11 */
@@ -272,8 +272,8 @@ class GHOST_XrGraphicsBindingOpenGL : public GHOST_IXrGraphicsBinding {
   void submitToSwapchainImage(XrSwapchainImageBaseHeader &swapchain_image,
                               const GHOST_XrDrawViewInfo &draw_info) override
   {
-    XrSwapchainImageOpenGLKHR &ogl_swapchain_image = reinterpret_cast<XrSwapchainImageOpenGLKHR &>(
-        swapchain_image);
+    const XrSwapchainImageOpenGLKHR &ogl_swapchain_image =
+        reinterpret_cast<XrSwapchainImageOpenGLKHR &>(swapchain_image);
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_);
 

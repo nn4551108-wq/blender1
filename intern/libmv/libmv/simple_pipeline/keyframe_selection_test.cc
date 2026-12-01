@@ -43,8 +43,8 @@ TEST(KeyframeSelection, SyntheticNeighborFrame) {
       double current_x = 10 + x * 40, current_y = 10 + y * 40;
       double next_x = current_x + 10, next_y = current_y + 10;
 
-      intrinsics.InvertIntrinsics(current_x, current_y, &current_x, &current_y);
-      intrinsics.InvertIntrinsics(next_x, next_y, &next_x, &next_y);
+      intrinsics.InvertIntrinsics(current_x, current_y, current_x, current_y);
+      intrinsics.InvertIntrinsics(next_x, next_y, next_x, next_y);
 
       tracks.Insert(1, y * markers_per_size + x, current_x, current_y);
       tracks.Insert(2, y * markers_per_size + x, next_x, next_y);
@@ -121,7 +121,7 @@ TEST(KeyframeSelection, FabrikEingangNeighborFrames) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 
@@ -172,7 +172,7 @@ TEST(KeyframeSelection, FabrikEingangFarFrames) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 
@@ -225,7 +225,7 @@ TEST(KeyframeSelection, CopterManualKeyFrames) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 
@@ -384,7 +384,7 @@ TEST(KeyframeSelection, ElevatorManualKeyframesFrames) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 
@@ -512,7 +512,7 @@ TEST(KeyframeSelection, ElevatorReconstructionVarianceTest) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 

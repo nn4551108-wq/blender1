@@ -25,48 +25,48 @@
 
 namespace blender {
 
-void BKE_colorband_init(ColorBand *coba, bool rangetype)
+void BKE_colorband_init(ColorBand &coba, bool rangetype)
 {
   int a;
 
-  coba->data[0].pos = 0.0;
-  coba->data[1].pos = 1.0;
+  coba.data[0].pos = 0.0;
+  coba.data[1].pos = 1.0;
 
   if (rangetype == 0) {
-    coba->data[0].r = 0.0;
-    coba->data[0].g = 0.0;
-    coba->data[0].b = 0.0;
-    coba->data[0].a = 0.0;
+    coba.data[0].r = 0.0;
+    coba.data[0].g = 0.0;
+    coba.data[0].b = 0.0;
+    coba.data[0].a = 0.0;
 
-    coba->data[1].r = 1.0;
-    coba->data[1].g = 1.0;
-    coba->data[1].b = 1.0;
-    coba->data[1].a = 1.0;
+    coba.data[1].r = 1.0;
+    coba.data[1].g = 1.0;
+    coba.data[1].b = 1.0;
+    coba.data[1].a = 1.0;
   }
   else {
-    coba->data[0].r = 0.0;
-    coba->data[0].g = 0.0;
-    coba->data[0].b = 0.0;
-    coba->data[0].a = 1.0;
+    coba.data[0].r = 0.0;
+    coba.data[0].g = 0.0;
+    coba.data[0].b = 0.0;
+    coba.data[0].a = 1.0;
 
-    coba->data[1].r = 1.0;
-    coba->data[1].g = 1.0;
-    coba->data[1].b = 1.0;
-    coba->data[1].a = 1.0;
+    coba.data[1].r = 1.0;
+    coba.data[1].g = 1.0;
+    coba.data[1].b = 1.0;
+    coba.data[1].a = 1.0;
   }
 
   for (a = 2; a < MAXCOLORBAND; a++) {
-    coba->data[a].r = 0.5;
-    coba->data[a].g = 0.5;
-    coba->data[a].b = 0.5;
-    coba->data[a].a = 1.0;
-    coba->data[a].pos = 0.5;
+    coba.data[a].r = 0.5;
+    coba.data[a].g = 0.5;
+    coba.data[a].b = 0.5;
+    coba.data[a].a = 1.0;
+    coba.data[a].pos = 0.5;
   }
 
-  coba->tot = 2;
-  coba->cur = 0;
-  coba->color_mode = COLBAND_BLEND_RGB;
-  coba->ipotype = COLBAND_INTERP_LINEAR;
+  coba.tot = 2;
+  coba.cur = 0;
+  coba.color_mode = COLBAND_BLEND_RGB;
+  coba.ipotype = COLBAND_INTERP_LINEAR;
 }
 
 static void colorband_init_from_table_rgba_simple(ColorBand *coba,
@@ -120,30 +120,30 @@ struct ColorResampleElem {
 /**
  * Measure the 'area' of each channel and combine to use as a cost for this samples removal.
  */
-static float color_sample_remove_cost(const ColorResampleElem *c)
+static float color_sample_remove_cost(const ColorResampleElem &c)
 {
-  if (c->next == nullptr || c->prev == nullptr) {
+  if (c.next == nullptr || c.prev == nullptr) {
     return -1.0f;
   }
   float area = 0.0f;
 #if 0
   float xy_prev[2], xy_curr[2], xy_next[2];
-  xy_prev[0] = c->prev->pos;
-  xy_curr[0] = c->pos;
-  xy_next[0] = c->next->pos;
+  xy_prev[0] = c.prev->pos;
+  xy_curr[0] = c.pos;
+  xy_next[0] = c.next->pos;
   for (int i = 0; i < 4; i++) {
-    xy_prev[1] = c->prev->rgba[i];
-    xy_curr[1] = c->rgba[i];
-    xy_next[1] = c->next->rgba[i];
+    xy_prev[1] = c.prev->rgba[i];
+    xy_curr[1] = c.rgba[i];
+    xy_next[1] = c.next->rgba[i];
     area += fabsf(cross_tri_v2(xy_prev, xy_curr, xy_next));
   }
 #else
   /* Above logic, optimized (p: previous, c: current, n: next). */
-  const float xpc = c->prev->pos - c->pos;
-  const float xnc = c->next->pos - c->pos;
+  const float xpc = c.prev->pos - c.pos;
+  const float xnc = c.next->pos - c.pos;
   for (int i = 0; i < 4; i++) {
-    const float ycn = c->rgba[i] - c->next->rgba[i];
-    const float ypc = c->prev->rgba[i] - c->rgba[i];
+    const float ycn = c.rgba[i] - c.next->rgba[i];
+    const float ypc = c.prev->rgba[i] - c.rgba[i];
     area += fabsf((xpc * ycn) + (ypc * xnc));
   }
 #endif
@@ -159,7 +159,7 @@ static float filter_gauss(float x)
   return 1.0f / sqrtf(float(M_PI) * two_gaussfac2) * expf(-x * x / two_gaussfac2);
 }
 
-static void colorband_init_from_table_rgba_resample(ColorBand *coba,
+static void colorband_init_from_table_rgba_resample(ColorBand &coba,
                                                     const float (*array)[4],
                                                     const int array_len,
                                                     bool filter_samples)
@@ -183,10 +183,10 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
   carr[array_len - 1].next = nullptr;
 
   /* -2 to remove endpoints. */
-  Heap *heap = BLI_heap_new_ex(array_len - 2);
+  Heap *heap = &BLI_heap_new_ex(array_len - 2);
   c = carr;
   for (int i = 0; i < array_len; i++, c++) {
-    float cost = color_sample_remove_cost(c);
+    float cost = color_sample_remove_cost(*c);
     if (cost != -1.0f) {
       c->node = BLI_heap_insert(heap, cost, c);
     }
@@ -208,15 +208,15 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
 
     /* Update adjacent */
     for (int i = 0; i < 2; i++) {
-      ColorResampleElem *c_other = i ? c_next : c_prev;
-      if (c_other->node != nullptr) {
+      ColorResampleElem &c_other = *(i ? c_next : c_prev);
+      if (c_other.node != nullptr) {
         const float cost = color_sample_remove_cost(c_other);
         if (cost != -1.0) {
-          BLI_heap_node_value_update(heap, c_other->node, cost);
+          BLI_heap_node_value_update(heap, c_other.node, cost);
         }
         else {
-          BLI_heap_remove(heap, c_other->node);
-          c_other->node = nullptr;
+          BLI_heap_remove(heap, c_other.node);
+          c_other.node = nullptr;
         }
       }
     }
@@ -229,9 +229,9 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
   BLI_assert(carr_len < MAXCOLORBAND);
   if (filter_samples == false) {
     for (c = carr; c != nullptr; c = c->next, i++) {
-      copy_v4_v4(&coba->data[i].r, c->rgba);
-      coba->data[i].pos = c->pos;
-      coba->data[i].cur = i;
+      copy_v4_v4(&coba.data[i].r, c->rgba);
+      coba.data[i].pos = c->pos;
+      coba.data[i].cur = i;
     }
   }
   else {
@@ -239,7 +239,7 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
       const int steps_prev = c->prev ? (c - c->prev) - 1 : 0;
       const int steps_next = c->next ? (c->next - c) - 1 : 0;
       if (steps_prev == 0 && steps_next == 0) {
-        copy_v4_v4(&coba->data[i].r, c->rgba);
+        copy_v4_v4(&coba.data[i].r, c->rgba);
       }
       else {
         float rgba[4];
@@ -249,7 +249,7 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
         if (steps_prev) {
           const float step_size = 1.0 / float(steps_prev + 1);
           int j = steps_prev;
-          for (ColorResampleElem *c_other = c - 1; c_other != c->prev; c_other--, j--) {
+          for (const ColorResampleElem *c_other = c - 1; c_other != c->prev; c_other--, j--) {
             const float step_pos = float(j) * step_size;
             BLI_assert(step_pos > 0.0f && step_pos < 1.0f);
             const float f = filter_gauss(step_pos);
@@ -260,7 +260,7 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
         if (steps_next) {
           const float step_size = 1.0 / float(steps_next + 1);
           int j = steps_next;
-          for (ColorResampleElem *c_other = c + 1; c_other != c->next; c_other++, j--) {
+          for (const ColorResampleElem *c_other = c + 1; c_other != c->next; c_other++, j--) {
             const float step_pos = float(j) * step_size;
             BLI_assert(step_pos > 0.0f && step_pos < 1.0f);
             const float f = filter_gauss(step_pos);
@@ -269,15 +269,15 @@ static void colorband_init_from_table_rgba_resample(ColorBand *coba,
           }
         }
 
-        mul_v4_v4fl(&coba->data[i].r, rgba, 1.0f / rgba_accum);
+        mul_v4_v4fl(&coba.data[i].r, rgba, 1.0f / rgba_accum);
       }
-      coba->data[i].pos = c->pos;
-      coba->data[i].cur = i;
+      coba.data[i].pos = c->pos;
+      coba.data[i].cur = i;
     }
   }
   BLI_assert(i == carr_len);
-  coba->tot = i;
-  coba->cur = 0;
+  coba.tot = i;
+  coba.cur = 0;
 
   MEM_delete(carr);
 }
@@ -295,20 +295,20 @@ void BKE_colorband_init_from_table_rgba(ColorBand *coba,
   }
   else {
     /* Re-sample */
-    colorband_init_from_table_rgba_resample(coba, array, array_len, filter_samples);
+    colorband_init_from_table_rgba_resample(*coba, array, array_len, filter_samples);
   }
 }
 
 /** \} */
 
-ColorBand *BKE_colorband_add(bool rangetype)
+ColorBand &BKE_colorband_add(bool rangetype)
 {
   ColorBand *coba;
 
   coba = MEM_new<ColorBand>("colorband");
-  BKE_colorband_init(coba, rangetype);
+  BKE_colorband_init(*coba, rangetype);
 
-  return coba;
+  return *coba;
 }
 
 ColorBand *BKE_colorband_copy_or_null(const ColorBand *coba)
@@ -319,10 +319,10 @@ ColorBand *BKE_colorband_copy_or_null(const ColorBand *coba)
   return MEM_new<ColorBand>(__func__, *coba);
 }
 
-void BKE_colorband_copy_data(ColorBand *dst, const ColorBand *src)
+void BKE_colorband_copy_data(ColorBand &dst, const ColorBand &src)
 {
   static_assert(std::is_trivially_copyable_v<ColorBand>);
-  *dst = *src;
+  dst = src;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -576,14 +576,14 @@ bool BKE_colorband_evaluate(const ColorBand *coba, float in, float out[4])
   return true; /* OK */
 }
 
-void BKE_colorband_evaluate_table_rgba(const ColorBand *coba, float **array, int *size)
+void BKE_colorband_evaluate_table_rgba(const ColorBand *coba, float **array, int &size)
 {
   int a;
 
-  *size = CM_TABLE + 1;
-  *array = MEM_new_array_zeroed<float>(4 * size_t(*size), "ColorBand");
+  size = CM_TABLE + 1;
+  *array = MEM_new_array_zeroed<float>(4 * size_t(size), "ColorBand");
 
-  for (a = 0; a < *size; a++) {
+  for (a = 0; a < size; a++) {
     BKE_colorband_evaluate(coba, float(a) / float(CM_TABLE), &(*array)[a * 4]);
   }
 }
@@ -601,78 +601,78 @@ static int vergcband(const void *a1, const void *a2)
   return 0;
 }
 
-void BKE_colorband_update_sort(ColorBand *coba)
+void BKE_colorband_update_sort(ColorBand &coba)
 {
   int a;
 
-  if (coba->tot < 2) {
+  if (coba.tot < 2) {
     return;
   }
 
-  for (a = 0; a < coba->tot; a++) {
-    coba->data[a].cur = a;
+  for (a = 0; a < coba.tot; a++) {
+    coba.data[a].cur = a;
   }
 
-  qsort(coba->data, coba->tot, sizeof(CBData), vergcband);
+  qsort(coba.data, coba.tot, sizeof(CBData), vergcband);
 
-  for (a = 0; a < coba->tot; a++) {
-    if (coba->data[a].cur == coba->cur) {
-      coba->cur = a;
+  for (a = 0; a < coba.tot; a++) {
+    if (coba.data[a].cur == coba.cur) {
+      coba.cur = a;
       break;
     }
   }
 }
 
-CBData *BKE_colorband_element_add(ColorBand *coba, float position)
+CBData *BKE_colorband_element_add(ColorBand &coba, float position)
 {
-  if (coba->tot == MAXCOLORBAND) {
+  if (coba.tot == MAXCOLORBAND) {
     return nullptr;
   }
 
   CBData *xnew;
 
-  xnew = &coba->data[coba->tot];
+  xnew = &coba.data[coba.tot];
   xnew->pos = position;
 
-  if (coba->tot != 0) {
-    BKE_colorband_evaluate(coba, position, &xnew->r);
+  if (coba.tot != 0) {
+    BKE_colorband_evaluate(&coba, position, &xnew->r);
   }
   else {
     zero_v4(&xnew->r);
   }
 
-  coba->tot++;
-  coba->cur = coba->tot - 1;
+  coba.tot++;
+  coba.cur = coba.tot - 1;
 
   BKE_colorband_update_sort(coba);
 
-  return coba->data + coba->cur;
+  return coba.data + coba.cur;
 }
 
-bool BKE_colorband_element_remove(ColorBand *coba, int index)
+bool BKE_colorband_element_remove(ColorBand &coba, int index)
 {
-  if (coba->tot < 2) {
+  if (coba.tot < 2) {
     return false;
   }
 
-  if (index < 0 || index >= coba->tot) {
+  if (index < 0 || index >= coba.tot) {
     return false;
   }
 
-  coba->tot--;
-  for (int a = index; a < coba->tot; a++) {
-    coba->data[a] = coba->data[a + 1];
+  coba.tot--;
+  for (int a = index; a < coba.tot; a++) {
+    coba.data[a] = coba.data[a + 1];
   }
-  if (coba->cur) {
-    coba->cur--;
+  if (coba.cur) {
+    coba.cur--;
   }
   return true;
 }
 
-bool BKE_colorband_equals(const ColorBand *a_ptr, const ColorBand *b_ptr)
+bool BKE_colorband_equals(const ColorBand &a_ptr, const ColorBand &b_ptr)
 {
-  const ColorBand &a = *a_ptr;
-  const ColorBand &b = *b_ptr;
+  const ColorBand &a = a_ptr;
+  const ColorBand &b = b_ptr;
   if (a.tot != b.tot) {
     return false;
   }
@@ -697,17 +697,17 @@ bool BKE_colorband_equals(const ColorBand *a_ptr, const ColorBand *b_ptr)
   return true;
 }
 
-void BKE_colorband_foreach_working_space_color(ColorBand *coba,
+void BKE_colorband_foreach_working_space_color(ColorBand &coba,
                                                const IDTypeForeachColorFunctionCallback &fn)
 {
-  for (int a = 0; a < coba->tot; a++) {
-    fn.single(&coba->data[a].r);
+  for (int a = 0; a < coba.tot; a++) {
+    fn.single(&coba.data[a].r);
   }
 }
 
 static void *idp_struct_colorband_create()
 {
-  return BKE_colorband_add(true);
+  return &BKE_colorband_add(true);
 }
 
 static void *idp_struct_colorband_copy(const void *src, const int /*flag*/)
@@ -727,13 +727,13 @@ static void idp_struct_colorband_blend_write(BlendWriter *writer, const void *da
 
 static void idp_struct_colorband_blend_read(BlendDataReader *reader, void **data_p)
 {
-  BLO_read_struct(reader, ColorBand, data_p);
+  BLO_read_struct(*reader, ColorBand, data_p);
 }
 
 static bool idp_struct_colorband_equals(const void *a, const void *b)
 {
-  return BKE_colorband_equals(static_cast<const ColorBand *>(a),
-                              static_cast<const ColorBand *>(b));
+  return BKE_colorband_equals(*static_cast<const ColorBand *>(a),
+                              *static_cast<const ColorBand *>(b));
 }
 
 static const IDPropertyStructTypeInfo idp_struct_type_colorband = {

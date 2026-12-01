@@ -99,7 +99,7 @@ void DepthOfField::sync()
                               clamp_f(camera_data->dof.aperture_ratio, 1e-5f, 1.0f)};
   data_.bokeh_anisotropic_scale = anisotropic_scale;
   data_.bokeh_rotation = camera_data->dof.aperture_rotation;
-  focus_distance_ = BKE_camera_object_dof_distance(camera_object_eval);
+  focus_distance_ = BKE_camera_object_dof_distance(*camera_object_eval);
   data_.bokeh_anisotropic_scale_inv = 1.0f / data_.bokeh_anisotropic_scale;
 
   float fstop = max_ff(camera_data->dof.aperture_fstop, 1e-5f);
@@ -178,14 +178,14 @@ void DepthOfField::sync()
   resolve_pass_sync();
 }
 
-void DepthOfField::jitter_apply(float4x4 &winmat, float4x4 &viewmat)
+void DepthOfField::jitter_apply(float4x4 &winmat, float4x4 &viewmat) const
 {
   if (jitter_radius_ == 0.0f) {
     return;
   }
 
   float radius, theta;
-  inst_.sampling.dof_disk_sample_get(&radius, &theta);
+  inst_.sampling.dof_disk_sample_get(radius, theta);
 
   if (data_.bokeh_blades >= 3.0f) {
     theta = circle_to_polygon_angle(data_.bokeh_blades, theta);
@@ -504,7 +504,7 @@ void DepthOfField::render(View &view,
 
   input_color_tx_ = *input_tx;
   output_color_tx_ = *output_tx;
-  extent_ = {GPU_texture_width(input_color_tx_), GPU_texture_height(input_color_tx_)};
+  extent_ = {GPU_texture_width(*input_color_tx_), GPU_texture_height(*input_color_tx_)};
 
   {
     const CameraData &cam_data = inst_.camera.data_get();
@@ -747,7 +747,7 @@ void DepthOfField::render(View &view,
       GPU_flush();
     }
 
-    GPU_framebuffer_bind(scatter_fb);
+    GPU_framebuffer_bind(*scatter_fb);
     drw.submit(scatter_ps, view);
 
     /* Used by scatter pass. */

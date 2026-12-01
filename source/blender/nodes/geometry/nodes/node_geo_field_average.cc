@@ -318,7 +318,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeFieldAverage"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeFieldAverage"_ustr);
   ntype.ui_name = "Field Average";
   ntype.ui_description = "Calculate the mean and median of a given field";
   ntype.nclass = NODE_CLASS_CONVERTER;

@@ -328,12 +328,12 @@ static ClosestElement find_closest_element(const PenToolOperation &ptd, const fl
   return closest_element;
 }
 
-static void pen_status_indicators(bContext *C, wmOperator *op)
+static void pen_status_indicators(const bContext &C, const wmOperator &op)
 {
   WorkspaceStatus status(C);
-  status.opmodal(IFACE_("Snap Angle"), op->type, int(PenModal::SnapAngle));
-  status.opmodal(IFACE_("Move Current Handle"), op->type, int(PenModal::MoveHandle));
-  status.opmodal(IFACE_("Move Entire Point"), op->type, int(PenModal::MoveEntire));
+  status.opmodal(IFACE_("Snap Angle"), *op.type, int(PenModal::SnapAngle));
+  status.opmodal(IFACE_("Move Current Handle"), *op.type, int(PenModal::MoveHandle));
+  status.opmodal(IFACE_("Move Entire Point"), *op.type, int(PenModal::MoveEntire));
 }
 
 /* Snaps to the closest diagonal, horizontal or vertical. */
@@ -623,7 +623,7 @@ static std::optional<bke::CurvesGeometry> extrude_curves(const PenToolOperation 
   }
 
   bke::CurvesGeometry dst(dst_to_src_points.size(), src.curves_num());
-  BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+  BKE_defgroup_copy_list(dst.vertex_group_names, src.vertex_group_names);
 
   /* Setup curve offsets, based on the number of points in each curve. */
   MutableSpan<int> new_curve_offsets = dst.offsets_for_write();
@@ -727,7 +727,7 @@ static void insert_point_to_curve(const PenToolOperation &ptd, bke::CurvesGeomet
   dst_curve_counts[curve_index]++;
 
   bke::CurvesGeometry dst(dst_to_src_points.size(), src.curves_num());
-  BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+  BKE_defgroup_copy_list(dst.vertex_group_names, src.vertex_group_names);
 
   /* Setup curve offsets, based on the number of points in each curve. */
   MutableSpan<int> new_curve_offsets = dst.offsets_for_write();
@@ -981,7 +981,10 @@ static float2 calculate_center_of_mass(const PenToolOperation &ptd, const bool e
   return pos / num;
 }
 
-static void invoke_curves(PenToolOperation &ptd, bContext *C, wmOperator *op, const wmEvent *event)
+static void invoke_curves(PenToolOperation &ptd,
+                          const bContext &C,
+                          wmOperator &op,
+                          const wmEvent &event)
 {
   ptd.center_of_mass_co = calculate_center_of_mass(ptd, true);
   ptd.closest_element = find_closest_element(ptd, ptd.mouse_co);
@@ -1049,7 +1052,7 @@ static void invoke_curves(PenToolOperation &ptd, bContext *C, wmOperator *op, co
       }
 
       if (curves_index != ptd.closest_element.drawing_index) {
-        if (event->val != KM_DBL_CLICK && !ptd.delete_point) {
+        if (event.val != KM_DBL_CLICK && !ptd.delete_point) {
           for (const StringRef selection_attribute_name :
                ed::curves::get_curves_selection_attribute_names(curves))
           {
@@ -1066,7 +1069,7 @@ static void invoke_curves(PenToolOperation &ptd, bContext *C, wmOperator *op, co
       const OffsetIndices<int> points_by_curve = curves.points_by_curve();
       const IndexRange points = points_by_curve[ptd.closest_element.curve_index];
 
-      if (event->val == KM_DBL_CLICK && ptd.cycle_handle_type) {
+      if (event.val == KM_DBL_CLICK && ptd.cycle_handle_type) {
         const int8_t handle_type = curves.handle_types_right()[ptd.closest_element.point_index];
         /* Cycle to the next type. */
         const int8_t new_handle_type = (handle_type + 1) % CURVE_HANDLE_TYPES_NUM;
@@ -1086,7 +1089,7 @@ static void invoke_curves(PenToolOperation &ptd, bContext *C, wmOperator *op, co
         continue;
       }
 
-      const bool clear_selection = event->val != KM_DBL_CLICK && !ptd.delete_point;
+      const bool clear_selection = event.val != KM_DBL_CLICK && !ptd.delete_point;
       if (close_curve_and_select(ptd, curves, points, clear_selection)) {
         ptd.tag_curve_changed(curves_index);
         add_single.store(false, std::memory_order_relaxed);
@@ -1117,7 +1120,7 @@ static void invoke_curves(PenToolOperation &ptd, bContext *C, wmOperator *op, co
 
   pen_status_indicators(C, op);
   if (changed) {
-    ptd.update_view(C);
+    ptd.update_view(&C);
   }
 }
 
@@ -1171,47 +1174,47 @@ float3 PenToolOperation::screen_to_layer(const float4x4 &layer_to_world,
 {
   const float3 depth_point = math::transform_point(layer_to_world, depth_point_layer);
   float3 proj_point;
-  ED_view3d_win_to_3d(vc.v3d, vc.region, depth_point, screen_co, proj_point);
+  ED_view3d_win_to_3d(vc.v3d, *vc.region, depth_point, screen_co, proj_point);
   return math::transform_point(math::invert(layer_to_world), proj_point);
 }
 
-wmOperatorStatus PenToolOperation::invoke(bContext *C, wmOperator *op, const wmEvent *event)
+wmOperatorStatus PenToolOperation::invoke(const bContext &C, wmOperator &op, const wmEvent &event)
 {
   /* If in tools region, wait till we get to the main (3D-space)
    * region before allowing drawing to take place. */
-  op->flag |= OP_IS_MODAL_CURSOR_REGION;
+  op.flag |= OP_IS_MODAL_CURSOR_REGION;
 
   wmWindow *win = CTX_wm_window(C);
   /* Set cursor to indicate modal. */
   WM_cursor_modal_set(win, WM_CURSOR_CROSS);
 
-  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(C));
+  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(&C));
 
   this->vc = vc;
-  this->projection = ED_view3d_ob_project_mat_get(this->vc.rv3d, this->vc.obact);
+  this->projection = ED_view3d_ob_project_mat_get(*this->vc.rv3d, *this->vc.obact);
 
   /* Distance threshold for mouse clicks to affect the spline or its points */
-  this->mouse_co = float2(event->mval);
+  this->mouse_co = float2(event.mval);
   this->threshold_distance = ED_view3d_select_dist_px() * selection_distance_factor;
   this->threshold_distance_edge = ED_view3d_select_dist_px() * selection_distance_factor_edge;
 
-  this->extrude_point = RNA_boolean_get(op->ptr, "extrude_point");
-  this->delete_point = RNA_boolean_get(op->ptr, "delete_point");
-  this->insert_point = RNA_boolean_get(op->ptr, "insert_point");
-  this->move_seg = RNA_boolean_get(op->ptr, "move_segment");
-  this->select_point = RNA_boolean_get(op->ptr, "select_point");
-  this->move_point = RNA_boolean_get(op->ptr, "move_point");
-  this->cycle_handle_type = RNA_boolean_get(op->ptr, "cycle_handle_type");
-  this->extrude_handle = RNA_enum_get(op->ptr, "extrude_handle");
+  this->extrude_point = RNA_boolean_get(op.ptr, "extrude_point");
+  this->delete_point = RNA_boolean_get(op.ptr, "delete_point");
+  this->insert_point = RNA_boolean_get(op.ptr, "insert_point");
+  this->move_seg = RNA_boolean_get(op.ptr, "move_segment");
+  this->select_point = RNA_boolean_get(op.ptr, "select_point");
+  this->move_point = RNA_boolean_get(op.ptr, "move_point");
+  this->cycle_handle_type = RNA_boolean_get(op.ptr, "cycle_handle_type");
+  this->extrude_handle = RNA_enum_get(op.ptr, "extrude_handle");
   /* Size is stored as the diameter. */
-  this->radius = RNA_float_get(op->ptr, "size") / 2.0f;
+  this->radius = RNA_float_get(op.ptr, "size") / 2.0f;
 
   this->move_entire = false;
   this->snap_angle = false;
 
   this->handle_moved = false;
 
-  if (!(ELEM(event->type, LEFTMOUSE) && ELEM(event->val, KM_PRESS, KM_DBL_CLICK))) {
+  if (!(ELEM(event.type, LEFTMOUSE) && ELEM(event.val, KM_PRESS, KM_DBL_CLICK))) {
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -1220,34 +1223,36 @@ wmOperatorStatus PenToolOperation::invoke(bContext *C, wmOperator *op, const wmE
   }
 
   /* Add a modal handler for this operator. */
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
 
   invoke_curves(*this, C, op, event);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-wmOperatorStatus PenToolOperation::modal(bContext *C, wmOperator *op, const wmEvent *event)
+wmOperatorStatus PenToolOperation::modal(const bContext *C,
+                                         const wmOperator *op,
+                                         const wmEvent &event)
 {
-  this->mouse_co = float2(event->mval);
-  this->xy = float2(event->xy);
-  this->prev_xy = float2(event->prev_xy);
+  this->mouse_co = float2(event.mval);
+  this->xy = float2(event.xy);
+  this->prev_xy = float2(event.prev_xy);
 
-  if (event->type == LEFTMOUSE && event->val == KM_RELEASE) {
+  if (event.type == LEFTMOUSE && event.val == KM_RELEASE) {
     return OPERATOR_FINISHED;
   }
   if (this->point_removed) {
     return OPERATOR_FINISHED;
   }
 
-  if (event->type == EVT_MODAL_MAP) {
-    if (event->val == int(PenModal::MoveEntire)) {
+  if (event.type == EVT_MODAL_MAP) {
+    if (event.val == int(PenModal::MoveEntire)) {
       this->move_entire = !this->move_entire;
     }
-    else if (event->val == int(PenModal::SnapAngle)) {
+    else if (event.val == int(PenModal::SnapAngle)) {
       this->snap_angle = !this->snap_angle;
     }
-    else if (event->val == int(PenModal::MoveHandle)) {
+    else if (event.val == int(PenModal::MoveHandle)) {
       this->move_handle = !this->move_handle;
 
       /* Record if handle has every been moved. */
@@ -1259,7 +1264,7 @@ wmOperatorStatus PenToolOperation::modal(bContext *C, wmOperator *op, const wmEv
 
   std::atomic<bool> changed = false;
   this->center_of_mass_co = calculate_center_of_mass(*this, false);
-  if (ELEM(event->type, MOUSEMOVE, INBETWEEN_MOUSEMOVE)) {
+  if (ELEM(event.type, MOUSEMOVE, INBETWEEN_MOUSEMOVE)) {
     if (this->move_seg && this->closest_element.element_mode == ElementMode::Edge) {
       const int curves_index = this->closest_element.drawing_index;
       const float4x4 &layer_to_world = this->layer_to_world_per_curves[curves_index];
@@ -1288,7 +1293,7 @@ wmOperatorStatus PenToolOperation::modal(bContext *C, wmOperator *op, const wmEv
     }
   }
 
-  pen_status_indicators(C, op);
+  pen_status_indicators(*C, *op);
   if (changed) {
     this->update_view(C);
   }
@@ -1309,38 +1314,38 @@ class CurvesPenToolOperation : public PenToolOperation {
 
   IndexMask all_selected_points(const int curves_index, IndexMaskMemory &memory) const override
   {
-    const Curves *curves_id = this->all_curves[curves_index];
-    const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    const Curves &curves_id = *this->all_curves[curves_index];
+    const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     return retrieve_all_selected_points(curves, this->vc.v3d->overlay.handle_display, memory);
   }
 
   IndexMask visible_bezier_handle_points(const int curves_index,
                                          IndexMaskMemory &memory) const override
   {
-    const Curves *curves_id = this->all_curves[curves_index];
-    const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    const Curves &curves_id = *this->all_curves[curves_index];
+    const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     return retrieve_visible_bezier_handle_points(
         curves, this->vc.v3d->overlay.handle_display, memory);
   }
 
   IndexMask editable_curves(const int curves_index, IndexMaskMemory & /*memory*/) const override
   {
-    const Curves *curves_id = this->all_curves[curves_index];
-    const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    const Curves &curves_id = *this->all_curves[curves_index];
+    const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     return curves.curves_range();
   }
 
   void tag_curve_changed(const int curves_index) const override
   {
-    Curves *curves_id = this->all_curves[curves_index];
-    bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    Curves &curves_id = *this->all_curves[curves_index];
+    bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     curves.tag_topology_changed();
   }
 
   bke::CurvesGeometry &get_curves(const int curves_index) const override
   {
-    Curves *curves_id = this->all_curves[curves_index];
-    return curves_id->geometry.wrap();
+    Curves &curves_id = *this->all_curves[curves_index];
+    return curves_id.geometry.wrap();
   }
 
   IndexRange curves_range() const override
@@ -1348,47 +1353,47 @@ class CurvesPenToolOperation : public PenToolOperation {
     return this->all_curves.index_range();
   }
 
-  void single_point_attributes(bke::CurvesGeometry & /*curves*/,
+  void single_point_attributes(const bke::CurvesGeometry & /*curves*/,
                                const int /*curves_index*/) const override
   {
   }
 
-  bool can_create_new_curve(wmOperator *op) const override
+  bool can_create_new_curve(wmOperator &op) const override
   {
     if (this->active_drawing_index == std::nullopt) {
-      BKE_report(op->reports, RPT_ERROR, "No active Curves Object");
+      BKE_report(op.reports, RPT_ERROR, "No active Curves Object");
       return false;
     }
 
     return true;
   }
 
-  void update_view(bContext *C) const override
+  void update_view(const bContext *C) const override
   {
     for (Curves *curves_id : this->all_curves) {
       DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
     }
     ED_region_tag_redraw(this->vc.region);
   }
 
-  std::optional<wmOperatorStatus> initialize(bContext *C,
-                                             wmOperator * /*op*/,
-                                             const wmEvent * /*event*/) override
+  std::optional<wmOperatorStatus> initialize(const bContext &C,
+                                             wmOperator & /*op*/,
+                                             const wmEvent & /*event*/) override
   {
     this->active_drawing_index = std::nullopt;
     VectorSet<Curves *> unique_curves;
 
-    const Main &bmain = *CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(&C);
 
-    Object *object = CTX_data_active_object(C);
+    Object *object = CTX_data_active_object(&C);
     if (object && object_has_editable_curves(bmain, *object)) {
       unique_curves.add_new(id_cast<Curves *>(object->data));
       this->layer_to_world_per_curves.append(object->object_to_world());
       this->active_drawing_index = 0;
     }
 
-    CTX_DATA_BEGIN (C, Object *, object, selected_objects) {
+    CTX_DATA_BEGIN (&C, Object *, object, selected_objects) {
       if (object_has_editable_curves(bmain, *object)) {
         if (unique_curves.add(id_cast<Curves *>(object->data))) {
           this->layer_to_world_per_curves.append(object->object_to_world());
@@ -1408,33 +1413,33 @@ class CurvesPenToolOperation : public PenToolOperation {
 };
 
 /* Exit and free memory. */
-static void curves_pen_exit(bContext *C, wmOperator *op)
+static void curves_pen_exit(bContext *C, wmOperator &op)
 {
-  CurvesPenToolOperation *ptd = static_cast<CurvesPenToolOperation *>(op->customdata);
+  CurvesPenToolOperation &ptd = *static_cast<CurvesPenToolOperation *>(op.customdata);
 
   /* Clear status message area. */
   ED_workspace_status_text(C, nullptr);
 
-  WM_cursor_modal_restore(ptd->vc.win);
+  WM_cursor_modal_restore(ptd.vc.win);
 
-  ptd->update_view(C);
+  ptd.update_view(C);
 
-  MEM_delete(ptd);
+  MEM_delete(&ptd);
   /* Clear pointer. */
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
 /* Invoke handler: Initialize the operator. */
 static wmOperatorStatus curves_pen_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   /* Allocate new data. */
-  CurvesPenToolOperation *ptd_pointer = MEM_new<CurvesPenToolOperation>(__func__);
-  op->customdata = ptd_pointer;
-  CurvesPenToolOperation &ptd = *ptd_pointer;
+  CurvesPenToolOperation &ptd_pointer = *MEM_new<CurvesPenToolOperation>(__func__);
+  op->customdata = &ptd_pointer;
+  CurvesPenToolOperation &ptd = ptd_pointer;
 
-  const wmOperatorStatus result = ptd.invoke(C, op, event);
+  const wmOperatorStatus result = ptd.invoke(*C, *op, *event);
   if (result != OPERATOR_RUNNING_MODAL) {
-    curves_pen_exit(C, op);
+    curves_pen_exit(C, *op);
   }
   return result;
 }
@@ -1444,46 +1449,45 @@ static wmOperatorStatus curves_pen_modal(bContext *C, wmOperator *op, const wmEv
 {
   CurvesPenToolOperation &ptd = *reinterpret_cast<CurvesPenToolOperation *>(op->customdata);
 
-  const wmOperatorStatus result = ptd.modal(C, op, event);
+  const wmOperatorStatus result = ptd.modal(C, op, *event);
   if (result != OPERATOR_RUNNING_MODAL) {
-    curves_pen_exit(C, op);
+    curves_pen_exit(C, *op);
   }
   return result;
 }
 
-void pen_tool_common_props(wmOperatorType *ot)
+void pen_tool_common_props(wmOperatorType &ot)
 {
   WM_operator_properties_mouse_select(ot);
 
-  RNA_def_boolean(ot->srna,
+  RNA_def_boolean(ot.srna,
                   "extrude_point",
                   false,
                   "Extrude Point",
                   "Add a point connected to the last selected point");
-  RNA_def_enum(ot->srna,
+  RNA_def_enum(ot.srna,
                "extrude_handle",
                prop_handle_types,
                BEZIER_HANDLE_VECTOR,
                "Extrude Handle Type",
                "Type of the extruded handle");
-  RNA_def_boolean(ot->srna, "delete_point", false, "Delete Point", "Delete an existing point");
+  RNA_def_boolean(ot.srna, "delete_point", false, "Delete Point", "Delete an existing point");
   RNA_def_boolean(
-      ot->srna, "insert_point", false, "Insert Point", "Insert Point into a curve segment");
+      ot.srna, "insert_point", false, "Insert Point", "Insert Point into a curve segment");
   RNA_def_boolean(
-      ot->srna, "move_segment", false, "Move Segment", "Move an existing curve segment");
-  RNA_def_boolean(
-      ot->srna, "select_point", false, "Select Point", "Select a point or its handles");
-  RNA_def_boolean(ot->srna, "move_point", false, "Move Point", "Move a point or its handles");
-  RNA_def_boolean(ot->srna,
+      ot.srna, "move_segment", false, "Move Segment", "Move an existing curve segment");
+  RNA_def_boolean(ot.srna, "select_point", false, "Select Point", "Select a point or its handles");
+  RNA_def_boolean(ot.srna, "move_point", false, "Move Point", "Move a point or its handles");
+  RNA_def_boolean(ot.srna,
                   "cycle_handle_type",
                   false,
                   "Cycle Handle Type",
                   "Cycle between all four handle types");
   RNA_def_float_distance(
-      ot->srna, "size", 0.01f, 0.0f, FLT_MAX, "Size", "Diameter of new points", 0.0f, 10.0f);
+      ot.srna, "size", 0.01f, 0.0f, FLT_MAX, "Size", "Diameter of new points", 0.0f, 10.0f);
 }
 
-wmKeyMap *ensure_keymap(wmKeyConfig *keyconf)
+wmKeyMap *ensure_keymap(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::curves::pen_tool;
   static const EnumPropertyItem modal_items[] = {
@@ -1513,7 +1517,7 @@ wmKeyMap *ensure_keymap(wmKeyConfig *keyconf)
     return keymap;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Pen Tool Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Pen Tool Modal Map", modal_items);
 
   return keymap;
 }
@@ -1535,7 +1539,7 @@ static void CURVES_OT_pen(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  pen_tool::pen_tool_common_props(ot);
+  pen_tool::pen_tool_common_props(*ot);
 }
 
 void ED_operatortypes_curves_pen()
@@ -1543,7 +1547,7 @@ void ED_operatortypes_curves_pen()
   WM_operatortype_append(CURVES_OT_pen);
 }
 
-void ED_curves_pentool_modal_keymap(wmKeyConfig *keyconf)
+void ED_curves_pentool_modal_keymap(wmKeyConfig &keyconf)
 {
   wmKeyMap *keymap = pen_tool::ensure_keymap(keyconf);
   WM_modalkeymap_assign(keymap, "CURVES_OT_pen");

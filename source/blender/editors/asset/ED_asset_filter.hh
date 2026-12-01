@@ -53,7 +53,7 @@ struct AssetFilterSettings {
  * \returns True if the asset should be visible with these filter settings (parameters match).
  * Otherwise returns false (mismatch).
  */
-bool filter_matches_asset(const AssetFilterSettings *filter,
+bool filter_matches_asset(const AssetFilterSettings &filter,
                           const asset_system::AssetRepresentation &asset);
 
 struct AssetItemTree {

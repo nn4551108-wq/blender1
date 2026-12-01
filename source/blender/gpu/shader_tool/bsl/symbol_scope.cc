@@ -280,7 +280,7 @@ T *SymbolScope::lookup_generic_nested(const SymbolTable &table,
     if (TemplateParamList list = id.template_params(); list.is_valid()) {
       LOOKUP_LOG("[Nested] Segment '" << id.str() << "' has template params. Checking classes.\n")
       if (auto it = classes.find(string(id.str())); it != classes.end()) {
-        if (SymbolClass *cls = it->second.second->as_class(); cls && cls->template_data) {
+        if (const SymbolClass *cls = it->second.second->as_class(); cls && cls->template_data) {
           if (auto [tmp, _, err] = cls->template_data->lookup_inst(list, *this, table);
               !tmp->is_error)
           {
@@ -415,7 +415,7 @@ bool SymbolScope::function_emplace(SymbolFunction *fn, bool builtin)
       functions.insert_override(fn);
     }
     else {
-      it.first->add_overload(fn);
+      it.first->add_overload(*fn);
       if (!builtin) {
         /* Add suffix to the function identifier to reduce chance of hitting an overload at
          * runtime. This way, the dead code eliminator can discard more functions. This suffix
@@ -441,9 +441,9 @@ bool SymbolScope::variable_emplace(string id, SymbolVariable *var)
   return !variables.emplace(id, var).second;
 }
 
-bool SymbolScope::variable_emplace(SymbolVariable *var)
+bool SymbolScope::variable_emplace(SymbolVariable &var)
 {
-  return !variables.emplace(var->identifier, var).second;
+  return !variables.emplace(var.identifier, &var).second;
 }
 
 bool SymbolScope::variable_override(string id, SymbolVariable *var)
@@ -451,9 +451,9 @@ bool SymbolScope::variable_override(string id, SymbolVariable *var)
   return !variables.insert_override(id, var).second;
 }
 
-bool SymbolScope::variable_override(SymbolVariable *var)
+bool SymbolScope::variable_override(SymbolVariable &var)
 {
-  return !variables.insert_override(var->identifier, var).second;
+  return !variables.insert_override(var.identifier, &var).second;
 }
 
 vector<SymbolVariable *> SymbolScope::non_static_variables_in_declaration_order() const

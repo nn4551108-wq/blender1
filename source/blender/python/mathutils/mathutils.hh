@@ -135,10 +135,10 @@ struct Mathutils_Callback {
 [[nodiscard]] int _BaseMathObject_ReadIndexCallback(BaseMathObject *self, int index);
 [[nodiscard]] int _BaseMathObject_WriteIndexCallback(BaseMathObject *self, int index);
 /** To implement #BaseMath_Prepare_ForResize. */
-[[nodiscard]] int _BaseMathObject_ResizeOkOrRaiseExc(BaseMathObject *self,
+[[nodiscard]] int _BaseMathObject_ResizeOkOrRaiseExc(const BaseMathObject *self,
                                                      const char *error_prefix);
 [[nodiscard]] int _BaseMathObject_RaiseBufferViewExc(BaseMathObject *self,
-                                                     Py_buffer *view,
+                                                     const Py_buffer *view,
                                                      int flags);
 
 void _BaseMathObject_RaiseFrozenExc(const BaseMathObject *self);
@@ -282,8 +282,8 @@ void _BaseMathObject_RaiseNotFrozenExc(const BaseMathObject *self);
  * \note Assume read callbacks have been done first.
  */
 [[nodiscard]] int column_vector_multiplication(float r_vec[4],
-                                               VectorObject *vec,
-                                               MatrixObject *mat);
+                                               const VectorObject &vec,
+                                               const MatrixObject *mat);
 
 #ifndef MATH_STANDALONE
 /* dynstr as python string utility functions, frees 'ds'! */

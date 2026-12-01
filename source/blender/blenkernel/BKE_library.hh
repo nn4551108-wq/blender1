@@ -87,7 +87,7 @@ struct LibraryRuntime {
 /**
  * Search for given absolute filepath in all libraries in given #ListBase.
  */
-Library *search_filepath_abs(ListBaseT<Library> *libraries, StringRef filepath_abs);
+Library *search_filepath_abs(ListBaseT<Library> &libraries, StringRef filepath_abs);
 
 /**
  * Pack given linked ID, and all the related hierarchy.
@@ -118,7 +118,7 @@ void main_cleanup_parent_archives(Main &bmain);
 Library *ensure_archive_library(
     Main &bmain, ID &id, Library &reference_library, const IDHash &id_deep_hash, bool &is_new);
 
-Library *create_external_archive_library(Main &bmain, Library &external_library);
+Library &create_external_archive_library(Main &bmain, Library &external_library);
 
 };  // namespace bke::library
 
@@ -143,7 +143,7 @@ enum eLibrary_Tag {
   LIBRARY_IS_ASSET_EDIT_FILE = 1 << 3,
 };
 
-void BKE_library_filepath_set(Main *bmain, Library *lib, const char *filepath);
+void BKE_library_filepath_set(const Main *bmain, Library &lib, const char *filepath);
 
 /**
  * Rebuild the hierarchy of libraries, after e.g. deleting or relocating one, often some indirectly

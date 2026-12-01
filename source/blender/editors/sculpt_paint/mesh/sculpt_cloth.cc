@@ -167,8 +167,8 @@ static GroupedSpan<int> calc_vert_neighbor_indices_bmesh(const BMesh &bm,
 
   for (const int i : verts.index_range()) {
     r_offset_data[i] = r_data.size();
-    BMVert *vert = BM_vert_at_index(&const_cast<BMesh &>(bm), verts[i]);
-    for (const BMVert *neighbor : vert_neighbors_get_bmesh(*vert, neighbors)) {
+    BMVert &vert = *BM_vert_at_index(const_cast<BMesh &>(bm), verts[i]);
+    for (const BMVert *neighbor : vert_neighbors_get_bmesh(vert, neighbors)) {
       r_data.append(BM_elem_index_get(neighbor));
     }
   }
@@ -456,7 +456,7 @@ static void add_constraints_for_verts(const Object &object,
           /* With radial falloff deformation constraints are created with different strengths and
            * only inside the radius of the brush. */
           const float fade = BKE_brush_curve_strength(
-              brush, std::sqrt(len_squared), ss.cache->radius);
+              *brush, std::sqrt(len_squared), ss.cache->radius);
           cloth_brush_add_deformation_constraint(
               cloth_sim, node_index, vert, fade * CLOTH_DEFORMATION_GRAB_STRENGTH);
         }
@@ -613,11 +613,11 @@ void ensure_nodes_constraints(const Sculpt &sd,
             const int node_index = cloth_sim.node_state_index.lookup(&nodes[i]);
             return cloth_sim.node_state[node_index] == SCULPT_CLOTH_NODE_UNINITIALIZED;
           });
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       vert_random_access_ensure(object);
       Vector<int> vert_indices;
       uninitialized_nodes.foreach_index([&](const int i) {
-        const Set<BMVert *, 0> &bm_verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+        const Set<BMVert *, 0> &bm_verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
         const Span<int> verts = calc_visible_vert_indices_bmesh(bm_verts, vert_indices);
         const GroupedSpan<int> neighbors = calc_vert_neighbor_indices_bmesh(
             bm, verts, neighbor_offsets, neighbor_data);
@@ -993,14 +993,14 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
                               const float3 &sim_location,
                               const float3 &gravity,
                               const std::optional<FalloffPlane> &falloff_plane,
-                              bke::pbvh::BMeshNode &node,
+                              const bke::pbvh::BMeshNode &node,
                               LocalData &tls)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   SimulationData &cloth_sim = *ss.cache->cloth_sim;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &bm_verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &bm_verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const Span<int> verts = calc_vert_indices_bmesh(bm_verts, tls.vert_indices);
 
   const MutableSpan positions = gather_bmesh_positions(bm_verts, tls.positions);
@@ -1094,7 +1094,7 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
   }
 }
 
-static Vector<ColliderCache> cloth_brush_collider_cache_create(Object &object,
+static Vector<ColliderCache> cloth_brush_collider_cache_create(const Object &object,
                                                                const Depsgraph &depsgraph)
 {
   Vector<ColliderCache> cache;
@@ -1108,7 +1108,7 @@ static Vector<ColliderCache> cloth_brush_collider_cache_create(Object &object,
     }
 
     CollisionModifierData *cmd = reinterpret_cast<CollisionModifierData *>(
-        BKE_modifiers_findby_type(ob, eModifierType_Collision));
+        BKE_modifiers_findby_type(*ob, eModifierType_Collision));
     if (!cmd) {
       continue;
     }
@@ -1120,7 +1120,7 @@ static Vector<ColliderCache> cloth_brush_collider_cache_create(Object &object,
     ColliderCache col{};
     col.ob = ob;
     col.collmd = cmd;
-    collision_move_object(cmd, 1.0, 0.0, true);
+    collision_move_object(*cmd, 1.0, 0.0, true);
     cache.append(col);
   }
   DEG_OBJECT_ITER_END;
@@ -1137,10 +1137,10 @@ static void cloth_brush_collision_cb(void *userdata,
                                      const BVHTreeRay *ray,
                                      BVHTreeRayHit *hit)
 {
-  ClothBrushCollision *col = static_cast<ClothBrushCollision *>(userdata);
-  CollisionModifierData *col_data = col->col_data;
-  const int3 vert_tri = col_data->vert_tris[index];
-  float (*positions)[3] = col_data->x;
+  ClothBrushCollision &col = *static_cast<ClothBrushCollision *>(userdata);
+  CollisionModifierData &col_data = *col.col_data;
+  const int3 vert_tri = col_data.vert_tris[index];
+  float (*positions)[3] = col_data.x;
   float *tri[3], no[3], co[3];
 
   tri[0] = positions[vert_tri[0]];
@@ -1149,7 +1149,7 @@ static void cloth_brush_collision_cb(void *userdata,
   float dist = 0.0f;
 
   bool tri_hit = isect_ray_tri_watertight_v3(
-      ray->origin, &col->isect_precalc, UNPACK3(tri), &dist, nullptr);
+      ray->origin, col.isect_precalc, UNPACK3(tri), &dist, nullptr);
   normal_tri_v3(no, UNPACK3(tri));
   madd_v3_v3v3fl(co, ray->origin, ray->direction, dist);
 
@@ -1183,11 +1183,11 @@ static void cloth_brush_solve_collision(const Object &object,
         pos_world_space - prev_pos_world_space, hit.dist);
 
     ClothBrushCollision col;
-    CollisionModifierData *collmd = collider_cache.collmd;
-    col.col_data = collmd;
-    isect_ray_tri_watertight_v3_precalc(&col.isect_precalc, ray_normal);
+    CollisionModifierData &collmd = *collider_cache.collmd;
+    col.col_data = &collmd;
+    isect_ray_tri_watertight_v3_precalc(col.isect_precalc, ray_normal);
 
-    BLI_bvhtree_ray_cast_ex(collmd->bvhtree,
+    BLI_bvhtree_ray_cast_ex(*collmd.bvhtree,
                             prev_pos_world_space,
                             ray_normal,
                             0.3f,
@@ -1339,7 +1339,7 @@ static void calc_constraint_factors(const Depsgraph &depsgraph,
           [&](const int i) {
             LocalData &tls = all_tls.local();
             const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-                const_cast<bke::pbvh::BMeshNode *>(&nodes[i]));
+                *const_cast<bke::pbvh::BMeshNode *>(&nodes[i]));
             tls.factors.resize(verts.size());
             const MutableSpan<float> factors = tls.factors;
             fill_factor_from_hide_and_mask(bm, verts, factors);
@@ -1456,7 +1456,7 @@ void do_simulation_step(const Depsgraph &depsgraph,
             const int node_index = cloth_sim.node_state_index.lookup(&nodes[i]);
             return cloth_sim.node_state[node_index] == SCULPT_CLOTH_NODE_ACTIVE;
           });
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       active_nodes.foreach_index(
@@ -1535,11 +1535,11 @@ void do_simulation_step(const Depsgraph &depsgraph,
             const int node_index = cloth_sim.node_state_index.lookup(&nodes[i]);
             return cloth_sim.node_state[node_index] == SCULPT_CLOTH_NODE_ACTIVE;
           });
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       active_nodes.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
 
             tls.factors.resize(verts.size());
             const MutableSpan<float> factors = tls.factors;
@@ -1866,10 +1866,10 @@ static void sculpt_cloth_ensure_constraints_in_simulation_area(const Sculpt &sd,
                                                                const IndexMask &node_mask)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
+  const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
   const float radius = ss.cache->initial_radius;
-  const float limit = radius + (radius * brush->cloth_sim_limit);
-  const float3 sim_location = cloth_brush_simulation_location_get(ss, brush);
+  const float limit = radius + (radius * brush.cloth_sim_limit);
+  const float3 sim_location = cloth_brush_simulation_location_get(ss, &brush);
   ensure_nodes_constraints(sd, ob, node_mask, *ss.cache->cloth_sim, sim_location, limit);
 }
 
@@ -1958,7 +1958,7 @@ void simulation_limits_draw(const uint gpuattr,
 }
 
 void plane_falloff_preview_draw(const uint gpuattr,
-                                Brush &brush,
+                                const Brush &brush,
                                 SculptSession &ss,
                                 const float outline_col[3],
                                 float outline_alpha)
@@ -2109,7 +2109,7 @@ static void apply_filter_forces_mesh(const Depsgraph &depsgraph,
                                      const GroupedSpan<int> vert_to_face_map,
                                      const MeshAttributeData &attribute_data,
                                      const bke::pbvh::MeshNode &node,
-                                     Object &object,
+                                     const Object &object,
                                      FilterLocalData &tls)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
@@ -2177,7 +2177,7 @@ static void apply_filter_forces_grids(const Depsgraph &depsgraph,
                                       const float filter_strength,
                                       const float3 &gravity,
                                       const bke::pbvh::GridsNode &node,
-                                      Object &object,
+                                      const Object &object,
                                       FilterLocalData &tls)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
@@ -2247,15 +2247,15 @@ static void apply_filter_forces_bmesh(const Depsgraph &depsgraph,
                                       const ClothFilterType filter_type,
                                       const float filter_strength,
                                       const float3 &gravity,
-                                      bke::pbvh::BMeshNode &node,
-                                      Object &object,
+                                      const bke::pbvh::BMeshNode &node,
+                                      const Object &object,
                                       FilterLocalData &tls)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   SimulationData &cloth_sim = *ss.filter_cache->cloth_sim;
   const BMesh &bm = *ss.bm;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.factors.resize(verts.size());
   const MutableSpan<float> factors = tls.factors;
@@ -2265,7 +2265,7 @@ static void apply_filter_forces_bmesh(const Depsgraph &depsgraph,
 
   if (ss.filter_cache->active_face_set != face_set_none_id) {
     const int face_set_offset = CustomData_get_offset_named(
-        &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+        bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
     int i = 0;
     for (const BMVert *vert : verts) {
       if (!face_set::vert_has_face_set(face_set_offset, *vert, ss.filter_cache->active_face_set)) {
@@ -2329,7 +2329,7 @@ static wmOperatorStatus sculpt_cloth_filter_modal(bContext *C,
     MEM_delete(ss.filter_cache);
     ss.filter_cache = nullptr;
     undo::push_end(object);
-    flush_update_done(C, object, UpdateType::Position);
+    flush_update_done(*C, object, UpdateType::Position);
     return OPERATOR_FINISHED;
   }
 
@@ -2342,7 +2342,7 @@ static wmOperatorStatus sculpt_cloth_filter_modal(bContext *C,
 
   vert_random_access_ensure(object);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(depsgraph, object, false);
 
   brush_store_simulation_state(*depsgraph, object, *ss.filter_cache->cloth_sim);
 
@@ -2439,7 +2439,7 @@ static wmOperatorStatus sculpt_cloth_filter_modal(bContext *C,
   /* Update and write the simulation to the nodes. */
   do_simulation_step(*depsgraph, sd, object, *ss.filter_cache->cloth_sim, node_mask);
 
-  flush_update_step(C, UpdateType::Position);
+  flush_update_step(*C, UpdateType::Position);
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -2453,7 +2453,7 @@ static wmOperatorStatus sculpt_cloth_filter_invoke(bContext *C,
   Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
   SculptSession &ss = *ob.runtime->sculpt_session;
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2463,16 +2463,16 @@ static wmOperatorStatus sculpt_cloth_filter_invoke(bContext *C,
 
   /* Update the active vertex */
   float2 mval_fl{float(event->mval[0]), float(event->mval[1])};
-  cursor_geometry_info_update(C, mval_fl, false);
+  cursor_geometry_info_update(*C, mval_fl, false);
 
   /* Needs mask data to be available as it is used when solving the constraints. */
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   if (!shape_key_check(ob, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
   filter::cache_init(C,
                      ob,
                      sd,
@@ -2534,7 +2534,7 @@ void SCULPT_OT_cloth_filter(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  filter::register_operator_props(ot);
+  filter::register_operator_props(*ot);
 
   ot->prop = RNA_def_enum(ot->srna,
                           "type",
@@ -2542,7 +2542,7 @@ void SCULPT_OT_cloth_filter(wmOperatorType *ot)
                           int(ClothFilterType::Gravity),
                           "Filter Type",
                           "Operation that is going to be applied to the mesh");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_enum_flag(ot->srna,
                     "force_axis",
                     prop_cloth_filter_force_axis_items,

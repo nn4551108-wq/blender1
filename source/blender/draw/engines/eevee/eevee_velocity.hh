@@ -184,7 +184,7 @@ class VelocityModule {
 
  private:
   bool object_has_velocity(const Object *ob);
-  bool object_is_deform(const Object *ob);
+  bool object_is_deform(const Object &ob) const;
 };
 
 /** \} */

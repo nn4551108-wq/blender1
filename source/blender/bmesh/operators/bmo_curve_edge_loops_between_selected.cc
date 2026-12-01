@@ -135,13 +135,13 @@ static void calculate_splines_axis(const Span<float> distances,
  * Starts at a specific edge and walks continuously in one direction along quad or wire edges
  * until it loops back into itself in a circle or hits the end of the edge loop.
  */
-static void traverse_edge_loop(BMVert *v_start,
+static void traverse_edge_loop(const BMVert *v_start,
                                BMEdge *e_start,
                                Set<BMEdge *> &visited_edges,
                                Vector<BMVert *> &r_loop,
                                bool &r_circular)
 {
-  BMVert *v_curr = v_start;
+  const BMVert *v_curr = v_start;
   BMEdge *e_curr = e_start;
 
   visited_edges.add(e_curr);
@@ -211,24 +211,24 @@ static void traverse_edge_loop(BMVert *v_start,
  * Runs `traverse_edge_loop` in both forward and backward direction from a specific
  * edge and combines them into CurveChainData.
  */
-static CurveChainData build_curve_chain_from_edge(BMEdge *e_start, Set<BMEdge *> &visited_edges)
+static CurveChainData build_curve_chain_from_edge(BMEdge &e_start, Set<BMEdge *> &visited_edges)
 {
   CurveChainData chain;
   chain.is_closed = false;
 
   Vector<BMVert *> forward_trace;
   bool is_forward_circular = false;
-  traverse_edge_loop(e_start->v1, e_start, visited_edges, forward_trace, is_forward_circular);
+  traverse_edge_loop(e_start.v1, &e_start, visited_edges, forward_trace, is_forward_circular);
 
   if (is_forward_circular) {
     chain.is_closed = true;
-    chain.verts.append(e_start->v1);
+    chain.verts.append(e_start.v1);
     chain.verts.extend(forward_trace);
   }
   else {
     Vector<BMVert *> backward_trace;
     bool is_backward_circular = false;
-    traverse_edge_loop(e_start->v2, e_start, visited_edges, backward_trace, is_backward_circular);
+    traverse_edge_loop(e_start.v2, &e_start, visited_edges, backward_trace, is_backward_circular);
 
     std::ranges::reverse(backward_trace);
     chain.verts.extend(backward_trace);
@@ -249,7 +249,7 @@ static void get_perpendicular_chains(const CurveChainData &chain,
       if (BM_elem_flag_test(e, BM_ELEM_HIDDEN) || visited_edges.contains(e)) {
         continue;
       }
-      CurveChainData perp_chain = build_curve_chain_from_edge(e, visited_edges);
+      CurveChainData perp_chain = build_curve_chain_from_edge(*e, visited_edges);
       r_chains.append(std::move(perp_chain));
     }
   }
@@ -279,14 +279,14 @@ static void calc_curve_input_chains_from_bm(BMesh *bm, Vector<CurveChainData> &r
         continue;
       }
 
-      CurveChainData chain = build_curve_chain_from_edge(e_start, visited_edges);
+      CurveChainData chain = build_curve_chain_from_edge(*e_start, visited_edges);
 
       if (chain.verts.size() < 3) {
         continue;
       }
 
       int tag_count = 0;
-      for (BMVert *v_chain : chain.verts) {
+      for (const BMVert *v_chain : chain.verts) {
         if (BM_elem_flag_test(v_chain, BM_ELEM_TAG)) {
           tag_count++;
         }
@@ -579,16 +579,16 @@ static void execute_curve_chain(const Span<BMVert *> input_chain,
 
   for (const int i : point_indices.index_range()) {
     const int v_index = point_indices[i];
-    BMVert *vert = verts[v_index];
+    BMVert &vert = *verts[v_index];
     float3 new_pos = new_positions[i];
 
-    const float3 old_pos(vert->co);
+    const float3 old_pos(vert.co);
     const float3 delta = new_pos - old_pos;
 
     /* Wire vertices have no face normal to clamp against. */
-    if ((clamp_elevation != CURVE_CLAMP_ELEVATION_NONE) && !BM_vert_is_wire(vert)) {
+    if ((clamp_elevation != CURVE_CLAMP_ELEVATION_NONE) && !BM_vert_is_wire(&vert)) {
       if (math::length_squared(delta) > math::square(CURVE_EPSILON)) {
-        const float3 normal(vert->no);
+        const float3 normal(vert.no);
         const float dot_val = math::dot(delta, normal);
 
         if (clamp_elevation == CURVE_CLAMP_ELEVATION_RAISE) {
@@ -615,7 +615,7 @@ static void execute_curve_chain(const Span<BMVert *> input_chain,
     }
 
     const float3 final_pos = math::interpolate(old_pos, new_pos, factor);
-    copy_v3_v3(vert->co, final_pos);
+    copy_v3_v3(vert.co, final_pos);
   }
 }
 

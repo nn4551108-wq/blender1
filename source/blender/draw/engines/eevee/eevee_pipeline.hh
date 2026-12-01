@@ -78,7 +78,7 @@ class WorldPipeline {
  public:
   WorldPipeline(Instance &inst) : inst_(inst) {};
 
-  void sync(GPUMaterial *gpumat);
+  void sync(GPUMaterial &gpumat);
   void render(View &view);
 
   /* NOTE: Is valid after WorldPipeline::sync. */
@@ -129,7 +129,8 @@ class ShadowPipeline {
  public:
   ShadowPipeline(Instance &inst) : inst_(inst) {};
 
-  PassMain::Sub *surface_material_add(blender::Material *material, GPUMaterial *gpumat);
+  PassMain::Sub &surface_material_add(const blender::Material &material,
+                                      const GPUMaterial &gpumat);
 
   void sync();
 
@@ -175,8 +176,8 @@ class Prepass {
             bool supports_raycast_visibility = true,
             FunctionRef<void(PassMain &pass)> pass_setup_cb = {});
 
-  PassMain::Sub *add(blender::Material *blender_mat,
-                     GPUMaterial *gpumat,
+  PassMain::Sub *add(const blender::Material *blender_mat,
+                     const GPUMaterial *gpumat,
                      bool has_motion,
                      bool hide_from_raycast);
 
@@ -205,10 +206,11 @@ class ForwardPipeline {
   PassMain opaque_ps_ = {"Shading"};
   PassMain::Sub *opaque_subpasses_[2 /*Raycast*/][2 /*Double-Sided*/] = {{nullptr}};
 
-  PassMain::Sub *get_opaque_subpass(blender::Material *blender_mat, GPUMaterial *gpumat)
+  PassMain::Sub *get_opaque_subpass(const blender::Material &blender_mat,
+                                    const GPUMaterial &gpumat)
   {
     const bool has_raycast = GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
-    const bool double_sided = !(blender_mat->blend_flag & MA_BL_CULL_BACKFACE);
+    const bool double_sided = !(blender_mat.blend_flag & MA_BL_CULL_BACKFACE);
 
     return opaque_subpasses_[has_raycast][double_sided];
   }
@@ -244,17 +246,17 @@ class ForwardPipeline {
   void sync();
   void end_sync();
 
-  PassMain::Sub *prepass_opaque_add(blender::Material *blender_mat,
-                                    GPUMaterial *gpumat,
+  PassMain::Sub &prepass_opaque_add(const blender::Material *blender_mat,
+                                    GPUMaterial &gpumat,
                                     bool has_motion);
-  PassMain::Sub *material_opaque_add(const Object *ob,
-                                     blender::Material *blender_mat,
-                                     GPUMaterial *gpumat);
+  PassMain::Sub &material_opaque_add(const Object &ob,
+                                     const blender::Material &blender_mat,
+                                     GPUMaterial &gpumat);
 
   void transparent_add(const Object *ob,
                        const float3 &ob_location,
-                       blender::Material *blender_mat,
-                       GPUMaterial *gpumat,
+                       const blender::Material &blender_mat,
+                       GPUMaterial &gpumat,
                        PassMain::Sub *&r_prepass_subpass,
                        PassMain::Sub *&r_material_subpass);
 
@@ -286,12 +288,13 @@ struct DeferredLayerBase {
 
   DeferredLayerBase(Instance &inst) : prepass_(inst) {};
 
-  PassMain::Sub *get_gbuffer_subpass(blender::Material *blender_mat, GPUMaterial *gpumat)
+  PassMain::Sub *get_gbuffer_subpass(const blender::Material &blender_mat,
+                                     const GPUMaterial &gpumat)
   {
     const bool is_hybrid = GPU_material_flag_get(gpumat, GPU_MATFLAG_SHADER_TO_RGBA) ||
                            GPU_material_flag_get(gpumat, GPU_MATFLAG_LIGHTING);
     const bool has_raycast = GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
-    const bool double_sided = !(blender_mat->blend_flag & MA_BL_CULL_BACKFACE);
+    const bool double_sided = !(blender_mat.blend_flag & MA_BL_CULL_BACKFACE);
 
     return gbuffer_subpasses_[is_hybrid][has_raycast][double_sided];
   }
@@ -417,11 +420,11 @@ class DeferredLayer : DeferredLayerBase {
   void begin_sync();
   void end_sync(bool is_first_pass, bool is_last_pass, bool next_layer_has_transmission);
 
-  PassMain::Sub *prepass_add(blender::Material *blender_mat,
-                             GPUMaterial *gpumat,
+  PassMain::Sub &prepass_add(const blender::Material *blender_mat,
+                             const GPUMaterial *gpumat,
                              bool has_motion,
                              bool hide_from_raycast);
-  PassMain::Sub *material_add(blender::Material *blender_mat, GPUMaterial *gpumat);
+  PassMain::Sub &material_add(const blender::Material &blender_mat, const GPUMaterial &gpumat);
 
   bool is_empty() const
   {
@@ -472,13 +475,13 @@ class DeferredPipeline {
   void begin_sync();
   void end_sync();
 
-  PassMain::Sub *prepass_add(blender::Material *blender_mat,
-                             GPUMaterial *gpumat,
+  PassMain::Sub &prepass_add(const blender::Material &blender_mat,
+                             const GPUMaterial *gpumat,
                              bool has_motion,
                              bool hide_from_raycast);
-  PassMain::Sub *material_add(blender::Material *blender_mat, GPUMaterial *gpumat);
+  PassMain::Sub &material_add(const blender::Material &blender_mat, const GPUMaterial &gpumat);
 
-  void render(View &main_view,
+  void render(const View &main_view,
               View &render_view,
               Framebuffer &prepass_fb,
               Framebuffer &prepass_hide_from_raycast_fb,
@@ -567,12 +570,12 @@ class VolumeLayer {
     this->sync();
   }
 
-  PassMain::Sub *occupancy_add(const Object *ob,
+  PassMain::Sub &occupancy_add(const Object &ob,
                                const blender::Material *blender_mat,
-                               GPUMaterial *gpumat);
-  PassMain::Sub *material_add(const Object *ob,
+                               GPUMaterial &gpumat);
+  PassMain::Sub &material_add(const Object &ob,
                               const blender::Material *blender_mat,
-                              GPUMaterial *gpumat);
+                              GPUMaterial &gpumat);
 
   /* Return true if the given bounds overlaps any of the contained object in this layer. */
   bool bounds_overlaps(const VolumeObjectBounds &object_bounds) const;
@@ -657,10 +660,10 @@ class DeferredProbePipeline {
   void begin_sync();
   void end_sync();
 
-  PassMain::Sub *prepass_add(blender::Material *blender_mat,
-                             GPUMaterial *gpumat,
+  PassMain::Sub &prepass_add(const blender::Material *blender_mat,
+                             const GPUMaterial *gpumat,
                              bool hide_from_raycast);
-  PassMain::Sub *material_add(blender::Material *blender_mat, GPUMaterial *gpumat);
+  PassMain::Sub &material_add(const blender::Material &blender_mat, const GPUMaterial &gpumat);
 
   void render(View &view,
               Framebuffer &prepass_fb,
@@ -715,10 +718,10 @@ class PlanarProbePipeline : DeferredLayerBase {
   void begin_sync();
   void end_sync();
 
-  PassMain::Sub *prepass_add(blender::Material *blender_mat,
-                             GPUMaterial *gpumat,
+  PassMain::Sub &prepass_add(const blender::Material *blender_mat,
+                             const GPUMaterial *gpumat,
                              bool hide_from_raycast);
-  PassMain::Sub *material_add(blender::Material *blender_mat, GPUMaterial *gpumat);
+  PassMain::Sub &material_add(const blender::Material &blender_mat, const GPUMaterial &gpumat);
 
   void render(View &view,
               gpu::Texture *depth_layer_tx,
@@ -745,9 +748,9 @@ class CapturePipeline {
  public:
   CapturePipeline(Instance &inst) : inst_(inst) {};
 
-  PassMain::Sub *surface_material_add(Object *ob,
-                                      blender::Material *blender_mat,
-                                      GPUMaterial *gpumat);
+  PassMain::Sub *surface_material_add(const Object &ob,
+                                      const blender::Material &blender_mat,
+                                      GPUMaterial &gpumat);
 
   void sync();
   void render(View &view);
@@ -848,7 +851,7 @@ class UtilityTexture : public Texture {
         }
       }
     }
-    GPU_texture_update_mipmap(*this, 0, GPU_DATA_FLOAT, data.data());
+    GPU_texture_update_mipmap(**this, 0, GPU_DATA_FLOAT, data.data());
   }
 
   ~UtilityTexture() = default;
@@ -916,23 +919,23 @@ class PipelineModule {
     forward.end_sync();
   }
 
-  PassMain::Sub *material_add(Object *ob,
-                              blender::Material *blender_mat,
-                              GPUMaterial *gpumat,
+  PassMain::Sub *material_add(const Object &ob,
+                              const blender::Material &blender_mat,
+                              GPUMaterial &gpumat,
                               eMaterialPipeline pipeline_type,
                               eMaterialProbe probe_capture)
   {
     if (GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST)) {
       has_raycast = true;
     }
-    const bool hide_from_raycast = ob->visibility_flag & OB_HIDE_RAYCAST;
+    const bool hide_from_raycast = ob.visibility_flag & OB_HIDE_RAYCAST;
 
     if (probe_capture == MAT_PROBE_REFLECTION) {
       switch (pipeline_type) {
         case MAT_PIPE_PREPASS_DEFERRED:
-          return probe.prepass_add(blender_mat, gpumat, hide_from_raycast);
+          return &probe.prepass_add(&blender_mat, &gpumat, hide_from_raycast);
         case MAT_PIPE_DEFERRED:
-          return probe.material_add(blender_mat, gpumat);
+          return &probe.material_add(blender_mat, gpumat);
         default:
           BLI_assert_unreachable();
           break;
@@ -941,9 +944,9 @@ class PipelineModule {
     if (probe_capture == MAT_PROBE_PLANAR) {
       switch (pipeline_type) {
         case MAT_PIPE_PREPASS_PLANAR:
-          return planar.prepass_add(blender_mat, gpumat, hide_from_raycast);
+          return &planar.prepass_add(&blender_mat, &gpumat, hide_from_raycast);
         case MAT_PIPE_DEFERRED:
-          return planar.material_add(blender_mat, gpumat);
+          return &planar.material_add(blender_mat, gpumat);
         default:
           BLI_assert_unreachable();
           break;
@@ -952,24 +955,24 @@ class PipelineModule {
 
     switch (pipeline_type) {
       case MAT_PIPE_PREPASS_DEFERRED:
-        return deferred.prepass_add(blender_mat, gpumat, false, hide_from_raycast);
+        return &deferred.prepass_add(blender_mat, &gpumat, false, hide_from_raycast);
       case MAT_PIPE_PREPASS_FORWARD:
-        return forward.prepass_opaque_add(blender_mat, gpumat, false);
+        return &forward.prepass_opaque_add(&blender_mat, gpumat, false);
       case MAT_PIPE_PREPASS_OVERLAP:
         BLI_assert_msg(0, "Overlap prepass should register to the forward pipeline directly.");
         return nullptr;
 
       case MAT_PIPE_PREPASS_DEFERRED_VELOCITY:
-        return deferred.prepass_add(blender_mat, gpumat, true, hide_from_raycast);
+        return &deferred.prepass_add(blender_mat, &gpumat, true, hide_from_raycast);
       case MAT_PIPE_PREPASS_FORWARD_VELOCITY:
-        return forward.prepass_opaque_add(blender_mat, gpumat, true);
+        return &forward.prepass_opaque_add(&blender_mat, gpumat, true);
 
       case MAT_PIPE_DEFERRED:
-        return deferred.material_add(blender_mat, gpumat);
+        return &deferred.material_add(blender_mat, gpumat);
       case MAT_PIPE_FORWARD:
-        return forward.material_opaque_add(ob, blender_mat, gpumat);
+        return &forward.material_opaque_add(ob, blender_mat, gpumat);
       case MAT_PIPE_SHADOW:
-        return shadow.surface_material_add(blender_mat, gpumat);
+        return &shadow.surface_material_add(blender_mat, gpumat);
       case MAT_PIPE_CAPTURE:
         return capture.surface_material_add(ob, blender_mat, gpumat);
 

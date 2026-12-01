@@ -102,7 +102,7 @@ void RenderBuffers::acquire(int2 extent, gpu::TextureFormat raycast_depth_format
   const bool do_motion_vectors_swizzle = vector_tx_format() == gpu::TextureFormat::SFLOAT_16_16;
   if (do_motion_vectors_swizzle) {
     /* Change texture swizzling to avoid complexity in shaders. */
-    GPU_texture_swizzle_set(vector_tx, "rgrg");
+    GPU_texture_swizzle_set(*vector_tx, "rgrg");
   }
 
   int color_len = data.color_len + data.aovs.color_len;
@@ -133,7 +133,7 @@ void RenderBuffers::release()
   const bool do_motion_vectors_swizzle = vector_tx_format() == gpu::TextureFormat::SFLOAT_16_16;
   if (do_motion_vectors_swizzle) {
     /* Reset swizzle since this texture might be reused in other places. */
-    GPU_texture_swizzle_set(vector_tx, "rgba");
+    GPU_texture_swizzle_set(*vector_tx, "rgba");
   }
   vector_tx.release();
   raycast_depth_tx.release();
@@ -146,7 +146,7 @@ void RenderBuffers::release()
   rp_value_tx.release();
 }
 
-gpu::TextureFormat RenderBuffers::vector_tx_format()
+gpu::TextureFormat RenderBuffers::vector_tx_format() const
 {
   const eViewLayerEEVEEPassType enabled_passes = inst_.film.enabled_passes_get();
   bool do_full_vector_render_pass = ((enabled_passes & EEVEE_RENDER_PASS_VECTOR) ||

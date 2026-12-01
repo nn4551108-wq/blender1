@@ -186,7 +186,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeClusterByDistance"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeClusterByDistance"_ustr);
   ntype.ui_name = "Cluster by Distance";
   ntype.ui_description = "Group elements into integer IDs based on proximity of vector values";
   ntype.nclass = NODE_CLASS_CONVERTER;

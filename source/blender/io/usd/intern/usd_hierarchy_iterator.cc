@@ -81,7 +81,7 @@ bool USDHierarchyIterator::mark_as_weak_export(const Object *object) const
   }
 }
 
-void USDHierarchyIterator::release_writer(AbstractHierarchyWriter *writer)
+void USDHierarchyIterator::release_writer(AbstractHierarchyWriter *writer) const
 {
   delete static_cast<USDAbstractWriter *>(writer);
 }

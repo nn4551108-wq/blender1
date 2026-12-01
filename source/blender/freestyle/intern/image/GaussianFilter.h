@@ -50,7 +50,7 @@ class GaussianFilter {
    * \param x: The abscissa of the pixel where we want to evaluate the gaussian blur.
    * \param y: The ordinate of the pixel where we want to evaluate the gaussian blur.
    */
-  template<class Map> float getSmoothedPixel(Map *map, int x, int y);
+  template<class Map> float getSmoothedPixel(Map &map, int x, int y) const;
 
   /** Compute the mask size and returns the REAL mask size ((2*_maskSize)-1)
    *  This method is provided for convenience.
@@ -68,7 +68,7 @@ class GaussianFilter {
     return _maskSize;
   }
 
-  inline int getBound()
+  inline int getBound() const
   {
     return _bound;
   }
@@ -101,12 +101,12 @@ class GaussianFilter {
  * #############################################
  */
 
-template<class Map> float GaussianFilter::getSmoothedPixel(Map *map, int x, int y)
+template<class Map> float GaussianFilter::getSmoothedPixel(Map &map, int x, int y) const
 {
   // float sum = 0.0f;
   float L = 0.0f;
-  int w = int(map->width());   // soc
-  int h = int(map->height());  // soc
+  int w = int(map.width());   // soc
+  int h = int(map.height());  // soc
 
   // Current pixel is x,y
   // Sum surrounding pixels L value:
@@ -119,7 +119,7 @@ template<class Map> float GaussianFilter::getSmoothedPixel(Map *map, int x, int 
         continue;
       }
 
-      float tmpL = map->pixel(x + j, y + i);
+      float tmpL = map.pixel(x + j, y + i);
       float m = _mask[abs(i) * _storedMaskSize + abs(j)];
       L += m * tmpL;
       // sum += m;

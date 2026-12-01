@@ -25,21 +25,21 @@ struct wmMsgBus {
 /**
  * \note #wmMsgBus.messages_tag_count isn't updated, caller must handle.
  */
-void wm_msg_subscribe_value_free(wmMsgSubscribeKey *msg_key, wmMsgSubscribeValueLink *msg_lnk);
+void wm_msg_subscribe_value_free(wmMsgSubscribeKey &msg_key, wmMsgSubscribeValueLink &msg_lnk);
 
 struct wmMsgSubscribeKey_Generic {
   wmMsgSubscribeKey head;
   wmMsg msg;
 };
 
-BLI_INLINE const wmMsg *wm_msg_subscribe_value_msg_cast(const wmMsgSubscribeKey *key)
+BLI_INLINE const wmMsg &wm_msg_subscribe_value_msg_cast(const wmMsgSubscribeKey *key)
 {
-  return &(reinterpret_cast<wmMsgSubscribeKey_Generic *>(const_cast<wmMsgSubscribeKey *>(key)))
-              ->msg;
+  return (reinterpret_cast<wmMsgSubscribeKey_Generic *>(const_cast<wmMsgSubscribeKey *>(key)))
+      ->msg;
 }
-BLI_INLINE wmMsg *wm_msg_subscribe_value_msg_cast_mut(wmMsgSubscribeKey *key)
+BLI_INLINE wmMsg &wm_msg_subscribe_value_msg_cast_mut(wmMsgSubscribeKey *key)
 {
-  return &(reinterpret_cast<wmMsgSubscribeKey_Generic *>(key))->msg;
+  return (reinterpret_cast<wmMsgSubscribeKey_Generic *>(key))->msg;
 }
 
 }  // namespace blender

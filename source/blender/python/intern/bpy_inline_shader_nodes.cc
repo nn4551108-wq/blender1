@@ -38,7 +38,7 @@ static BPy_InlineShaderNodes *create_from_shader_node_tree(const bNodeTree &tree
   if (!self) {
     return nullptr;
   }
-  self->inline_node_tree = bke::node_tree_add_tree(
+  self->inline_node_tree = &bke::node_tree_add_tree(
       nullptr, (StringRef(tree.id.name) + " Inlined").c_str(), tree.idname);
   nodes::InlineShaderNodeTreeParams params;
   nodes::inline_shader_node_tree(tree, *self->inline_node_tree, params);
@@ -81,12 +81,12 @@ static BPy_InlineShaderNodes *BPy_InlineShaderNodes_static_from_material(PyObjec
                  BKE_idtype_idcode_to_name(GS(material_id->name)));
     return nullptr;
   }
-  Material *material = id_cast<Material *>(material_id);
-  if (!material->nodetree) {
+  const Material &material = *id_cast<Material *>(material_id);
+  if (!material.nodetree) {
     PyErr_Format(PyExc_TypeError, "Material '%s' has no node tree", BKE_id_name(*material_id));
     return nullptr;
   }
-  return create_from_shader_node_tree(*material->nodetree);
+  return create_from_shader_node_tree(*material.nodetree);
 }
 
 PyDoc_STRVAR(
@@ -124,12 +124,12 @@ static BPy_InlineShaderNodes *BPy_InlineShaderNodes_static_from_light(PyObject *
                  BKE_idtype_idcode_to_name(GS(light_id->name)));
     return nullptr;
   }
-  Light *light = id_cast<Light *>(light_id);
-  if (!light->nodetree) {
+  const Light &light = *id_cast<Light *>(light_id);
+  if (!light.nodetree) {
     PyErr_Format(PyExc_TypeError, "Light '%s' has no node tree", BKE_id_name(*light_id));
     return nullptr;
   }
-  return create_from_shader_node_tree(*light->nodetree);
+  return create_from_shader_node_tree(*light.nodetree);
 }
 
 PyDoc_STRVAR(
@@ -167,12 +167,12 @@ static BPy_InlineShaderNodes *BPy_InlineShaderNodes_static_from_world(PyObject *
                  BKE_idtype_idcode_to_name(GS(world_id->name)));
     return nullptr;
   }
-  World *world = id_cast<World *>(world_id);
-  if (!world->nodetree) {
+  const World &world = *id_cast<World *>(world_id);
+  if (!world.nodetree) {
     PyErr_Format(PyExc_TypeError, "World '%s' has no node tree", BKE_id_name(*world_id));
     return nullptr;
   }
-  return create_from_shader_node_tree(*world->nodetree);
+  return create_from_shader_node_tree(*world.nodetree);
 }
 
 static void BPy_InlineShaderNodes_dealloc(BPy_InlineShaderNodes *self)

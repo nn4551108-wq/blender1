@@ -659,7 +659,7 @@ static PyObject *py_blf_bind_imbuf_exit(BPyBLFImBufContext *self, PyObject * /*a
     return nullptr;
   }
 
-  BLF_buffer_state_pop(self->buffer_state);
+  BLF_buffer_state_pop(*self->buffer_state);
   self->buffer_state = nullptr;
 
   Py_RETURN_NONE;
@@ -823,16 +823,16 @@ static PyObject *py_blf_bind_imbuf(PyObject * /*self*/, PyObject *args, PyObject
   /* Display name is ignored, it is only kept for backwards compatibility. This should
    * always have been the image buffer byte colorspace rather than a display. */
 
-  BPyBLFImBufContext *ret = PyObject_GC_New(BPyBLFImBufContext, &BPyBLFImBufContext_Type);
+  BPyBLFImBufContext &ret = *PyObject_GC_New(BPyBLFImBufContext, &BPyBLFImBufContext_Type);
 
-  ret->py_imbuf = Py_NewRef(py_imbuf);
+  ret.py_imbuf = Py_NewRef(py_imbuf);
 
-  ret->fontid = fontid;
-  ret->buffer_state = nullptr;
+  ret.fontid = fontid;
+  ret.buffer_state = nullptr;
 
-  PyObject_GC_Track(ret);
+  PyObject_GC_Track(&ret);
 
-  return reinterpret_cast<PyObject *>(ret);
+  return reinterpret_cast<PyObject *>(&ret);
 }
 
 /** \} */

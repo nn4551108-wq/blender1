@@ -31,69 +31,69 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *md)
+static void init_data(ShaderFxData &md)
 {
-  ShadowShaderFxData *gpfx = reinterpret_cast<ShadowShaderFxData *>(md);
-  gpfx->rotation = 0.0f;
-  ARRAY_SET_ITEMS(gpfx->offset, 15, 20);
-  ARRAY_SET_ITEMS(gpfx->scale, 1.0f, 1.0f);
-  ARRAY_SET_ITEMS(gpfx->shadow_rgba, 0.0f, 0.0f, 0.0f, 0.8f);
+  ShadowShaderFxData &gpfx = reinterpret_cast<ShadowShaderFxData &>(md);
+  gpfx.rotation = 0.0f;
+  ARRAY_SET_ITEMS(gpfx.offset, 15, 20);
+  ARRAY_SET_ITEMS(gpfx.scale, 1.0f, 1.0f);
+  ARRAY_SET_ITEMS(gpfx.shadow_rgba, 0.0f, 0.0f, 0.0f, 0.8f);
 
-  gpfx->amplitude = 10.0f;
-  gpfx->period = 20.0f;
-  gpfx->phase = 0.0f;
-  gpfx->orientation = 1;
+  gpfx.amplitude = 10.0f;
+  gpfx.period = 20.0f;
+  gpfx.phase = 0.0f;
+  gpfx.orientation = 1;
 
-  ARRAY_SET_ITEMS(gpfx->blur, 5, 5);
-  gpfx->samples = 2;
+  ARRAY_SET_ITEMS(gpfx.blur, 5, 5);
+  gpfx.samples = 2;
 
-  gpfx->object = nullptr;
+  gpfx.object = nullptr;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
 
-static void update_depsgraph(ShaderFxData *fx, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ShaderFxData &fx, const ModifierUpdateDepsgraphContext &ctx)
 {
-  ShadowShaderFxData *fxd = reinterpret_cast<ShadowShaderFxData *>(fx);
-  if (fxd->object != nullptr) {
-    DEG_add_object_relation(ctx->node, fxd->object, DEG_OB_COMP_TRANSFORM, "Shadow ShaderFx");
+  const ShadowShaderFxData &fxd = reinterpret_cast<ShadowShaderFxData &>(fx);
+  if (fxd.object != nullptr) {
+    DEG_add_object_relation(ctx.node, *fxd.object, DEG_OB_COMP_TRANSFORM, "Shadow ShaderFx");
   }
-  DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Shadow ShaderFx");
+  DEG_add_object_relation(ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Shadow ShaderFx");
 }
 
 static bool is_disabled(ShaderFxData *fx, bool /*use_render_params*/)
 {
-  ShadowShaderFxData *fxd = reinterpret_cast<ShadowShaderFxData *>(fx);
+  const ShadowShaderFxData &fxd = *reinterpret_cast<ShadowShaderFxData *>(fx);
 
-  return (!fxd->object) && (fxd->flag & FX_SHADOW_USE_OBJECT);
+  return (!fxd.object) && (fxd.flag & FX_SHADOW_USE_OBJECT);
 }
 
 static void foreach_ID_link(ShaderFxData *fx, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  ShadowShaderFxData *fxd = reinterpret_cast<ShadowShaderFxData *>(fx);
+  ShadowShaderFxData &fxd = *reinterpret_cast<ShadowShaderFxData *>(fx);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&fxd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&fxd.object), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "shadow_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "shadow_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &row = layout.row(true, IFACE_("Object Pivot"));
-  row.prop(ptr, "use_object", UI_ITEM_NONE, "", ICON_NONE);
-  row.prop(ptr, "object", UI_ITEM_NONE, "", ICON_NONE);
+  row.prop(&ptr, "use_object", UI_ITEM_NONE, "", ICON_NONE);
+  row.prop(&ptr, "object", UI_ITEM_NONE, "", ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
@@ -102,7 +102,7 @@ static void blur_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -114,7 +114,7 @@ static void wave_header_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_wave", UI_ITEM_NONE, IFACE_("Wave Effect"), ICON_NONE);
 }
@@ -123,7 +123,7 @@ static void wave_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -135,19 +135,19 @@ static void wave_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "phase", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = shaderfx_panel_register(region_type, eShaderFxType_Shadow, panel_draw);
+  PanelType &panel_type = shaderfx_panel_register(region_type, eShaderFxType_Shadow, panel_draw);
   shaderfx_subpanel_register(region_type, "blur", "Blur", nullptr, blur_panel_draw, panel_type);
   shaderfx_subpanel_register(
       region_type, "wave", "", wave_header_draw, wave_panel_draw, panel_type);
 }
 
-static void foreach_working_space_color(ShaderFxData *fx,
+static void foreach_working_space_color(ShaderFxData &fx,
                                         const IDTypeForeachColorFunctionCallback &fn)
 {
-  ShadowShaderFxData *fxd = reinterpret_cast<ShadowShaderFxData *>(fx);
-  fn.single(fxd->shadow_rgba);
+  ShadowShaderFxData &fxd = reinterpret_cast<ShadowShaderFxData &>(fx);
+  fn.single(fxd.shadow_rgba);
 }
 
 ShaderFxTypeInfo shaderfx_Type_Shadow = {

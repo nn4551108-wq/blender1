@@ -56,36 +56,36 @@ struct SpaceSpreadsheet_Runtime {
 };
 
 void spreadsheet_operatortypes();
-Object *spreadsheet_get_object_eval(const SpaceSpreadsheet *sspreadsheet,
+Object *spreadsheet_get_object_eval(const SpaceSpreadsheet &sspreadsheet,
                                     const Depsgraph *depsgraph);
 
 const nodes::eval_log::ViewerNodeLog *viewer_node_log_lookup(const SpaceSpreadsheet &sspreadsheet);
 
-bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet *sspreadsheet,
-                                              Object *object_eval);
-std::optional<bke::GeometrySet> root_geometry_set_get(const SpaceSpreadsheet *sspreadsheet,
-                                                      Object *object_eval);
+bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet &sspreadsheet,
+                                              Object &object_eval);
+std::optional<bke::GeometrySet> root_geometry_set_get(const SpaceSpreadsheet &sspreadsheet,
+                                                      Object &object_eval);
 
 void spreadsheet_data_set_region_panels_register(ARegionType &region_type);
 
 /** Find the column edge that the cursor is hovering in the header row. */
 SpreadsheetColumn *find_hovered_column_header_edge(SpaceSpreadsheet &sspreadsheet,
-                                                   ARegion &region,
+                                                   const ARegion &region,
                                                    const int2 &cursor_re);
 
 /** Find the column that the cursor is hovering in the header row. */
 SpreadsheetColumn *find_hovered_column_header(SpaceSpreadsheet &sspreadsheet,
-                                              ARegion &region,
+                                              const ARegion &region,
                                               const int2 &cursor_re);
 
 /** Find the column edge that the cursor is hovering. */
 SpreadsheetColumn *find_hovered_column_edge(SpaceSpreadsheet &sspreadsheet,
-                                            ARegion &region,
+                                            const ARegion &region,
                                             const int2 &cursor_re);
 
 /** Find the column that the cursor is hovering. */
 SpreadsheetColumn *find_hovered_column(SpaceSpreadsheet &sspreadsheet,
-                                       ARegion &region,
+                                       const ARegion &region,
                                        const int2 &cursor_re);
 
 /**
@@ -97,7 +97,7 @@ std::unique_ptr<DataSource> get_data_source(const bContext &C);
  * Get the ID of the table that should be displayed. This is used to look up the table from
  * #SpaceSpreadsheet::tables.
  */
-const SpreadsheetTableID *get_active_table_id(const SpaceSpreadsheet &sspreadsheet);
+const SpreadsheetTableID &get_active_table_id(const SpaceSpreadsheet &sspreadsheet);
 
 }  // namespace ed::spreadsheet
 }  // namespace blender

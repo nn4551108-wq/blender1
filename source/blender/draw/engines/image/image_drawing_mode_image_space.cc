@@ -19,9 +19,9 @@ ImageSpaceDrawingMode::ImageSpaceDrawingMode(Instance &instance,
     : instance_(instance), texture_(texture), tile_mapping_texture_(tile_mapping_texture)
 {
   if (!owned) {
-    GPU_texture_ref(texture_);
+    GPU_texture_ref(*texture_);
     if (tile_mapping_texture_) {
-      GPU_texture_ref(tile_mapping_texture_);
+      GPU_texture_ref(*tile_mapping_texture_);
     }
   }
 }
@@ -36,7 +36,10 @@ ImageSpaceDrawingMode::~ImageSpaceDrawingMode()
 
 void ImageSpaceDrawingMode::begin_sync() const {}
 
-void ImageSpaceDrawingMode::image_sync(blender::Image * /*image*/, ImageUser * /*iuser*/) const {}
+void ImageSpaceDrawingMode::image_sync(blender::Image * /*image*/,
+                                       const ImageUser * /*iuser*/) const
+{
+}
 
 void ImageSpaceDrawingMode::draw_viewport() const
 {

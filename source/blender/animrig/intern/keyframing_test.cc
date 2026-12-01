@@ -61,16 +61,16 @@ class KeyframingTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
 
     object = BKE_object_add_only_object(bmain, OB_EMPTY, "Empty");
     object_rna_pointer = RNA_id_pointer_create(&object->id);
 
-    Bone *bone = MEM_new<Bone>("BONE");
-    STRNCPY(bone->name, "Bone");
+    Bone &bone = *MEM_new<Bone>("BONE");
+    STRNCPY(bone.name, "Bone");
 
     armature = BKE_armature_add(bmain, "Armature");
-    BLI_addtail(&armature->bonebase, bone);
+    BLI_addtail(&armature->bonebase, &bone);
 
     armature_object = BKE_object_add_only_object(bmain, OB_ARMATURE, "Armature");
     armature_object->data = id_cast<ID *>(armature);
@@ -96,8 +96,8 @@ class KeyframingTest : public bke::BlenderGTestBase {
     nla_action = BKE_id_new<bAction>(bmain, "NLAAction");
     /* Set up an NLA system with a single NLA track with a single offset-in-time
      * NLA strip, and make that strip active and in tweak mode. */
-    AnimData *adt = BKE_animdata_ensure_id(&object_with_nla->id);
-    NlaTrack *track = BKE_nlatrack_new_head(&adt->nla_tracks, false);
+    AnimData &adt = *BKE_animdata_ensure_id(&object_with_nla->id);
+    NlaTrack *track = &BKE_nlatrack_new_head(adt.nla_tracks, false);
     ASSERT_NE(track, nullptr);
     NlaStrip *strip = BKE_nlastrip_new(nla_action, object_with_nla->id);
     BKE_nlatrack_add_strip(track, strip, false);
@@ -118,19 +118,19 @@ class KeyframingTest : public bke::BlenderGTestBase {
     BKE_main_free(bmain);
   }
 
-  Channelbag *get_channelbag_in_first_layer(Object &object)
+  Channelbag *get_channelbag_in_first_layer(Object &object) const
   {
     Action &action = object.adt->action->wrap();
     if (action.layer_array_num == 0) {
       return nullptr;
     }
-    Layer *layer = action.layer(0);
-    if (layer->strip_array_num == 0) {
+    Layer &layer = action.layer(0);
+    if (layer.strip_array_num == 0) {
       return nullptr;
     }
-    Strip *strip = layer->strip(0);
-    BLI_assert(strip->type() == Strip::Type::Keyframe);
-    StripKeyframeData &strip_data = strip->data<animrig::StripKeyframeData>(action);
+    Strip &strip = layer.strip(0);
+    BLI_assert(strip.type() == Strip::Type::Keyframe);
+    StripKeyframeData &strip_data = strip.data<animrig::StripKeyframeData>(action);
     return strip_data.channelbag_for_slot(object.adt->slot_handle);
   }
 };
@@ -154,7 +154,7 @@ TEST_F(KeyframingTest, insert_keyframes__non_array_property)
    */
   object->empty_drawsize = 42.0;
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"empty_display_size"}},
                                                          1.0,
@@ -169,21 +169,21 @@ TEST_F(KeyframingTest, insert_keyframes__non_array_property)
   /* The action has a slot, it's named properly, and it's correctly assigned
    * to the object. */
   ASSERT_EQ(1, action.slots().size());
-  Slot *slot = action.slot(0);
-  EXPECT_STREQ(object->id.name, slot->identifier);
-  EXPECT_STREQ(object->adt->last_slot_identifier, slot->identifier);
-  EXPECT_EQ(object->adt->slot_handle, slot->handle);
+  Slot &slot = action.slot(0);
+  EXPECT_STREQ(object->id.name, slot.identifier);
+  EXPECT_STREQ(object->adt->last_slot_identifier, slot.identifier);
+  EXPECT_EQ(object->adt->slot_handle, slot.handle);
 
   /* We have the default layer and strip. */
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  EXPECT_TRUE(strlen(action.layer(0)->name) > 0);
-  Strip *strip = action.layer(0)->strip(0);
-  ASSERT_TRUE(strip->is_infinite());
-  ASSERT_EQ(Strip::Type::Keyframe, strip->type());
-  StripKeyframeData *strip_data = &strip->data<StripKeyframeData>(action);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  EXPECT_TRUE(strlen(action.layer(0).name) > 0);
+  Strip &strip = action.layer(0).strip(0);
+  ASSERT_TRUE(strip.is_infinite());
+  ASSERT_EQ(Strip::Type::Keyframe, strip.type());
+  StripKeyframeData &strip_data = strip.data<StripKeyframeData>(action);
   /* We have a channel bag for the slot. */
-  Channelbag *channelbag = strip_data->channelbag_for_slot(*slot);
+  Channelbag *channelbag = strip_data.channelbag_for_slot(slot);
   ASSERT_NE(nullptr, channelbag);
 
   /* The fcurves in the channel bag are what we expect. */
@@ -199,7 +199,7 @@ TEST_F(KeyframingTest, insert_keyframes__non_array_property)
    * simply replace the key. */
   object->empty_drawsize = 86.0;
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"empty_display_size"}},
                                                          1.0,
@@ -214,7 +214,7 @@ TEST_F(KeyframingTest, insert_keyframes__non_array_property)
   /* Third time inserting on a different time should add a second key. */
   object->empty_drawsize = 7.0;
   const CombinedKeyingResult result_3 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"empty_display_size"}},
                                                          10.0,
@@ -234,7 +234,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse)
   AnimationEvalContext anim_eval_context = {nullptr, 1.0};
   CombinedKeyingResult result_ob;
   result_ob = insert_keyframes(bmain,
-                               &armature_object_rna_pointer,
+                               armature_object_rna_pointer,
                                std::nullopt,
                                {{"location"}},
                                10.0,
@@ -249,7 +249,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse)
   PointerRNA armature_rna_pointer = RNA_id_pointer_create(&armature->id);
 
   result_ob = insert_keyframes(bmain,
-                               &armature_rna_pointer,
+                               armature_rna_pointer,
                                std::nullopt,
                                {{"display_type"}},
                                10.0,
@@ -266,7 +266,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse)
   Action &action = armature->adt->action->wrap();
   /* Should have two slots now. */
   ASSERT_EQ(action.slot_array_num, 2);
-  for (Slot *slot : action.slots()) {
+  for (const Slot *slot : action.slots()) {
     ASSERT_TRUE(slot->idtype == ID_AR || slot->idtype == ID_OB);
   }
 }
@@ -277,7 +277,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_material)
   CombinedKeyingResult result_ob;
 
   result_ob = insert_keyframes(bmain,
-                               &material_rna_pointer,
+                               material_rna_pointer,
                                std::nullopt,
                                {{"pass_index"}},
                                1.0,
@@ -290,7 +290,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_material)
   ASSERT_TRUE(material->adt->action != nullptr);
 
   result_ob = insert_keyframes(bmain,
-                               &cube_rna_pointer,
+                               cube_rna_pointer,
                                std::nullopt,
                                {{"location"}},
                                1.0,
@@ -306,7 +306,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_material)
   ASSERT_NE(cube->adt->action, material->adt->action);
 
   result_ob = insert_keyframes(bmain,
-                               &cube_mesh_rna_pointer,
+                               cube_mesh_rna_pointer,
                                std::nullopt,
                                {{"remesh_voxel_size"}},
                                1.0,
@@ -330,7 +330,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_material)
   /* Material action should have only 1 slot. */
   ASSERT_EQ(material->adt->action->wrap().slot_array_num, 1);
 
-  for (Slot *slot : action.slots()) {
+  for (const Slot *slot : action.slots()) {
     ASSERT_TRUE(slot->idtype == ID_ME || slot->idtype == ID_OB);
     ASSERT_NE(slot->idtype, ID_MA);
   }
@@ -338,9 +338,9 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_material)
 
 TEST_F(KeyframingTest, insert_keyframes__action_reuse_multiuser)
 {
-  Object *another_object = BKE_object_add_only_object(bmain, OB_MESH, "another_object");
-  PointerRNA another_object_rna_pointer = RNA_id_pointer_create(&another_object->id);
-  BKE_mesh_assign_object(bmain, another_object, cube_mesh);
+  Object &another_object = *BKE_object_add_only_object(bmain, OB_MESH, "another_object");
+  PointerRNA another_object_rna_pointer = RNA_id_pointer_create(&another_object.id);
+  BKE_mesh_assign_object(bmain, &another_object, cube_mesh);
 
   ASSERT_EQ(ID_REFCOUNTING_USERS(&cube_mesh->id), 2);
 
@@ -348,7 +348,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_multiuser)
   CombinedKeyingResult result_ob;
 
   result_ob = insert_keyframes(bmain,
-                               &cube_rna_pointer,
+                               cube_rna_pointer,
                                std::nullopt,
                                {{"location"}},
                                1.0,
@@ -361,7 +361,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_multiuser)
   ASSERT_TRUE(cube->adt->action != nullptr);
 
   result_ob = insert_keyframes(bmain,
-                               &cube_mesh_rna_pointer,
+                               cube_mesh_rna_pointer,
                                std::nullopt,
                                {{"remesh_voxel_size"}},
                                1.0,
@@ -377,7 +377,7 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_multiuser)
   ASSERT_NE(cube->adt->action, cube_mesh->adt->action);
 
   result_ob = insert_keyframes(bmain,
-                               &another_object_rna_pointer,
+                               another_object_rna_pointer,
                                std::nullopt,
                                {{"location"}},
                                1.0,
@@ -386,12 +386,12 @@ TEST_F(KeyframingTest, insert_keyframes__action_reuse_multiuser)
                                INSERTKEY_NOFLAGS);
 
   ASSERT_EQ(result_ob.get_count(SingleKeyingResult::SUCCESS), 3);
-  ASSERT_TRUE(another_object->adt != nullptr);
-  ASSERT_TRUE(another_object->adt->action != nullptr);
+  ASSERT_TRUE(another_object.adt != nullptr);
+  ASSERT_TRUE(another_object.adt->action != nullptr);
 
   /* Given that those two objects are connected by a mesh (which due to this has two users) the
    * action shouldn't be reused between them. */
-  ASSERT_NE(cube->adt->action, another_object->adt->action);
+  ASSERT_NE(cube->adt->action, another_object.adt->action);
 }
 
 /* Keying a single element of an array property. */
@@ -400,7 +400,7 @@ TEST_F(KeyframingTest, insert_keyframes__single_element)
   AnimationEvalContext anim_eval_context = {nullptr, 1.0};
 
   const CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &object_rna_pointer,
+                                                       object_rna_pointer,
                                                        std::nullopt,
                                                        {{"rotation_euler", std::nullopt, 0}},
                                                        1.0,
@@ -414,13 +414,13 @@ TEST_F(KeyframingTest, insert_keyframes__single_element)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  EXPECT_EQ(1, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 0}));
+  EXPECT_EQ(1, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 0}));
 }
 
 /* Keying all elements of an array property. */
@@ -429,7 +429,7 @@ TEST_F(KeyframingTest, insert_keyframes__all_elements)
   AnimationEvalContext anim_eval_context = {nullptr, 1.0};
 
   const CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &object_rna_pointer,
+                                                       object_rna_pointer,
                                                        std::nullopt,
                                                        {{"rotation_euler"}},
                                                        1.0,
@@ -443,15 +443,15 @@ TEST_F(KeyframingTest, insert_keyframes__all_elements)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  EXPECT_EQ(3, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 0}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 1}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 2}));
+  EXPECT_EQ(3, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 0}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 1}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 2}));
 }
 
 /* Keying a pose bone from its own RNA pointer. */
@@ -463,7 +463,7 @@ TEST_F(KeyframingTest, insert_keyframes__pose_bone_rna_pointer)
       &armature_object->id, RNA_PoseBone, pchan);
 
   const CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &pose_bone_rna_pointer,
+                                                       pose_bone_rna_pointer,
                                                        std::nullopt,
                                                        {{"rotation_euler", std::nullopt, 0}},
                                                        1.0,
@@ -477,13 +477,13 @@ TEST_F(KeyframingTest, insert_keyframes__pose_bone_rna_pointer)
   Action &action = armature_object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  EXPECT_EQ(1, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"pose.bones[\"Bone\"].rotation_euler", 0}));
+  EXPECT_EQ(1, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"pose.bones[\"Bone\"].rotation_euler", 0}));
 }
 
 /* Keying a pose bone from its owning ID's RNA pointer. */
@@ -493,7 +493,7 @@ TEST_F(KeyframingTest, insert_keyframes__pose_bone_owner_id_pointer)
 
   const CombinedKeyingResult result = insert_keyframes(
       bmain,
-      &armature_object_rna_pointer,
+      armature_object_rna_pointer,
       std::nullopt,
       {{"pose.bones[\"Bone\"].rotation_euler", std::nullopt, 0}},
       1.0,
@@ -507,13 +507,13 @@ TEST_F(KeyframingTest, insert_keyframes__pose_bone_owner_id_pointer)
   Action &action = armature_object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  EXPECT_EQ(1, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"pose.bones[\"Bone\"].rotation_euler", 0}));
+  EXPECT_EQ(1, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"pose.bones[\"Bone\"].rotation_euler", 0}));
 }
 
 /* Keying multiple elements of multiple properties at once. */
@@ -522,7 +522,7 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_properties)
   AnimationEvalContext anim_eval_context = {nullptr, 1.0};
 
   const CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &object_rna_pointer,
+                                                       object_rna_pointer,
                                                        std::nullopt,
                                                        {
                                                            {"empty_display_size"},
@@ -541,18 +541,18 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_properties)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  EXPECT_EQ(6, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"empty_display_size", 0}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"location", 0}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"location", 1}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"location", 2}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 0}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 2}));
+  EXPECT_EQ(6, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"empty_display_size", 0}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"location", 0}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"location", 1}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"location", 2}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 0}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 2}));
 }
 
 /* Keying more than one ID on the same action. */
@@ -562,7 +562,7 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_ids)
 
   /* First object should crate the action and get a slot and channel bag. */
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"empty_display_size"}},
                                                          1.0,
@@ -583,12 +583,12 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_ids)
 
   /* Get the keyframe strip. */
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
 
   /* We have a single channel bag, and it's for the first object's slot. */
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag_1 = strip_data->channelbag_for_slot(*slot_1);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag *channelbag_1 = strip_data.channelbag_for_slot(*slot_1);
   ASSERT_NE(nullptr, channelbag_1);
 
   /* Assign the action to the second object, with no slot. */
@@ -598,7 +598,7 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_ids)
   /* Keying the second object should go into the same action, creating a new
    * slot and channel bag. */
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &armature_object_rna_pointer,
+                                                         armature_object_rna_pointer,
                                                          std::nullopt,
                                                          {{"empty_display_size"}},
                                                          1.0,
@@ -613,8 +613,8 @@ TEST_F(KeyframingTest, insert_keyframes__multiple_ids)
   EXPECT_STREQ(armature_object->id.name, slot_2->identifier);
   EXPECT_STREQ(armature_object->adt->last_slot_identifier, slot_2->identifier);
 
-  ASSERT_EQ(2, strip_data->channelbags().size());
-  Channelbag *channelbag_2 = strip_data->channelbag_for_slot(*slot_2);
+  ASSERT_EQ(2, strip_data.channelbags().size());
+  Channelbag *channelbag_2 = strip_data.channelbag_for_slot(*slot_2);
   ASSERT_NE(nullptr, channelbag_2);
 }
 
@@ -625,7 +625,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_available)
 
   /* First attempt should fail, because there are no fcurves yet. */
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          1.0,
@@ -646,7 +646,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_available)
   /* Insert a key on two of the elements without using the flag so that there
    * will be two fcurves. */
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {
                                                              {"rotation_euler", std::nullopt, 0},
@@ -662,18 +662,18 @@ TEST_F(KeyframingTest, insert_keyframes__only_available)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  EXPECT_EQ(object->adt->slot_handle, action.slot(0)->handle);
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  EXPECT_EQ(object->adt->slot_handle, action.slot(0).handle);
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
 
   EXPECT_EQ(2, result_2.get_count(SingleKeyingResult::SUCCESS));
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
   /* Second attempt should succeed with two keys, because two of the elements
    * now have fcurves. */
   const CombinedKeyingResult result_3 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          1.0,
@@ -682,9 +682,9 @@ TEST_F(KeyframingTest, insert_keyframes__only_available)
                                                          INSERTKEY_AVAILABLE);
 
   EXPECT_EQ(2, result_3.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(2, channelbag->fcurves().size());
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 0}));
-  EXPECT_NE(nullptr, channelbag->fcurve_find({"rotation_euler", 2}));
+  EXPECT_EQ(2, channelbag.fcurves().size());
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 0}));
+  EXPECT_NE(nullptr, channelbag.fcurve_find({"rotation_euler", 2}));
 }
 
 /* Keying with the "Only Replace" flag. */
@@ -697,7 +697,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
   object->rot[1] = 42.0;
   object->rot[2] = 42.0;
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          1.0,
@@ -709,7 +709,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
   /* Insert a key for two of the elements so that there will be two fcurves with
    * one key each. */
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {
                                                              {"rotation_euler", std::nullopt, 0},
@@ -725,20 +725,20 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  ASSERT_EQ(2, channelbag->fcurves().size());
-  const FCurve *fcurve_x = channelbag->fcurve_find({"rotation_euler", 0});
-  const FCurve *fcurve_z = channelbag->fcurve_find({"rotation_euler", 2});
-  EXPECT_EQ(1, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_z->totvert);
-  EXPECT_EQ(1.0, fcurve_x->bezt[0].vec[1][0]);
-  EXPECT_EQ(42.0, fcurve_x->bezt[0].vec[1][1]);
-  EXPECT_EQ(1.0, fcurve_z->bezt[0].vec[1][0]);
-  EXPECT_EQ(42.0, fcurve_z->bezt[0].vec[1][1]);
+  ASSERT_EQ(2, channelbag.fcurves().size());
+  const FCurve &fcurve_x = *channelbag.fcurve_find({"rotation_euler", 0});
+  const FCurve &fcurve_z = *channelbag.fcurve_find({"rotation_euler", 2});
+  EXPECT_EQ(1, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_z.totvert);
+  EXPECT_EQ(1.0, fcurve_x.bezt[0].vec[1][0]);
+  EXPECT_EQ(42.0, fcurve_x.bezt[0].vec[1][1]);
+  EXPECT_EQ(1.0, fcurve_z.bezt[0].vec[1][0]);
+  EXPECT_EQ(42.0, fcurve_z.bezt[0].vec[1][1]);
 
   /* Second attempt should also fail, because we insert on a different frame
    * than the two keys we just created. */
@@ -746,7 +746,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
   object->rot[1] = 86.0;
   object->rot[2] = 86.0;
   const CombinedKeyingResult result_3 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          5.0,
@@ -754,18 +754,18 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
                                                          BEZT_KEYTYPE_KEYFRAME,
                                                          INSERTKEY_REPLACE);
   EXPECT_EQ(0, result_3.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(2, channelbag->fcurves().size());
-  EXPECT_EQ(1, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_z->totvert);
-  EXPECT_EQ(1.0, fcurve_x->bezt[0].vec[1][0]);
-  EXPECT_EQ(42.0, fcurve_x->bezt[0].vec[1][1]);
-  EXPECT_EQ(1.0, fcurve_z->bezt[0].vec[1][0]);
-  EXPECT_EQ(42.0, fcurve_z->bezt[0].vec[1][1]);
+  EXPECT_EQ(2, channelbag.fcurves().size());
+  EXPECT_EQ(1, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_z.totvert);
+  EXPECT_EQ(1.0, fcurve_x.bezt[0].vec[1][0]);
+  EXPECT_EQ(42.0, fcurve_x.bezt[0].vec[1][1]);
+  EXPECT_EQ(1.0, fcurve_z.bezt[0].vec[1][0]);
+  EXPECT_EQ(42.0, fcurve_z.bezt[0].vec[1][1]);
 
   /* The third attempt, keying on the original frame, should succeed and replace
    * the existing key on each fcurve. */
   const CombinedKeyingResult result_4 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          1.0,
@@ -773,13 +773,13 @@ TEST_F(KeyframingTest, insert_keyframes__only_replace)
                                                          BEZT_KEYTYPE_KEYFRAME,
                                                          INSERTKEY_REPLACE);
   EXPECT_EQ(2, result_4.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(2, channelbag->fcurves().size());
-  EXPECT_EQ(1, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_z->totvert);
-  EXPECT_EQ(1.0, fcurve_x->bezt[0].vec[1][0]);
-  EXPECT_EQ(86.0, fcurve_x->bezt[0].vec[1][1]);
-  EXPECT_EQ(1.0, fcurve_z->bezt[0].vec[1][0]);
-  EXPECT_EQ(86.0, fcurve_z->bezt[0].vec[1][1]);
+  EXPECT_EQ(2, channelbag.fcurves().size());
+  EXPECT_EQ(1, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_z.totvert);
+  EXPECT_EQ(1.0, fcurve_x.bezt[0].vec[1][0]);
+  EXPECT_EQ(86.0, fcurve_x.bezt[0].vec[1][1]);
+  EXPECT_EQ(1.0, fcurve_z.bezt[0].vec[1][0]);
+  EXPECT_EQ(86.0, fcurve_z.bezt[0].vec[1][1]);
 }
 
 /* Keying with the "Only Insert Needed" flag. */
@@ -789,7 +789,7 @@ TEST_F(KeyframingTest, insert_keyframes__only_needed)
 
   /* First attempt should succeed, because there are no fcurves yet. */
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          1.0,
@@ -802,23 +802,23 @@ TEST_F(KeyframingTest, insert_keyframes__only_needed)
   Action &action = object->adt->action->wrap();
   ASSERT_EQ(1, action.slots().size());
   ASSERT_EQ(1, action.layers().size());
-  ASSERT_EQ(1, action.layer(0)->strips().size());
-  StripKeyframeData *strip_data = &action.layer(0)->strip(0)->data<StripKeyframeData>(action);
-  ASSERT_EQ(1, strip_data->channelbags().size());
-  Channelbag *channelbag = strip_data->channelbag(0);
+  ASSERT_EQ(1, action.layer(0).strips().size());
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
+  ASSERT_EQ(1, strip_data.channelbags().size());
+  Channelbag &channelbag = *strip_data.channelbag(0);
 
-  ASSERT_EQ(3, channelbag->fcurves().size());
-  const FCurve *fcurve_x = channelbag->fcurve_find({"rotation_euler", 0});
-  const FCurve *fcurve_y = channelbag->fcurve_find({"rotation_euler", 1});
-  const FCurve *fcurve_z = channelbag->fcurve_find({"rotation_euler", 2});
-  EXPECT_EQ(1, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_y->totvert);
-  EXPECT_EQ(1, fcurve_z->totvert);
+  ASSERT_EQ(3, channelbag.fcurves().size());
+  const FCurve &fcurve_x = *channelbag.fcurve_find({"rotation_euler", 0});
+  const FCurve &fcurve_y = *channelbag.fcurve_find({"rotation_euler", 1});
+  const FCurve &fcurve_z = *channelbag.fcurve_find({"rotation_euler", 2});
+  EXPECT_EQ(1, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_y.totvert);
+  EXPECT_EQ(1, fcurve_z.totvert);
 
   /* Second attempt should fail, because there is now an fcurve for the
    * property, but its value matches the current property value. */
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          10.0,
@@ -826,17 +826,17 @@ TEST_F(KeyframingTest, insert_keyframes__only_needed)
                                                          BEZT_KEYTYPE_KEYFRAME,
                                                          INSERTKEY_NEEDED);
   EXPECT_EQ(0, result_2.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(3, channelbag->fcurves().size());
-  EXPECT_EQ(1, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_y->totvert);
-  EXPECT_EQ(1, fcurve_z->totvert);
+  EXPECT_EQ(3, channelbag.fcurves().size());
+  EXPECT_EQ(1, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_y.totvert);
+  EXPECT_EQ(1, fcurve_z.totvert);
 
   /* Third attempt should succeed on two elements, because we change the value
    * of those elements to differ from the existing fcurves. */
   object->rot[0] = 123.0;
   object->rot[2] = 123.0;
   const CombinedKeyingResult result_3 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_euler"}},
                                                          10.0,
@@ -845,10 +845,10 @@ TEST_F(KeyframingTest, insert_keyframes__only_needed)
                                                          INSERTKEY_NEEDED);
 
   EXPECT_EQ(2, result_3.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(3, channelbag->fcurves().size());
-  EXPECT_EQ(2, fcurve_x->totvert);
-  EXPECT_EQ(1, fcurve_y->totvert);
-  EXPECT_EQ(2, fcurve_z->totvert);
+  EXPECT_EQ(3, channelbag.fcurves().size());
+  EXPECT_EQ(2, fcurve_x.totvert);
+  EXPECT_EQ(1, fcurve_y.totvert);
+  EXPECT_EQ(2, fcurve_z.totvert);
 }
 
 /* Passing the frame number explicitly vs not. */
@@ -860,7 +860,7 @@ TEST_F(KeyframingTest, insert_keyframes__optional_frame)
 
   object->rotmode = ROT_MODE_XYZ;
   const CombinedKeyingResult result_1 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_mode"}},
                                                          std::nullopt,
@@ -868,15 +868,15 @@ TEST_F(KeyframingTest, insert_keyframes__optional_frame)
                                                          BEZT_KEYTYPE_KEYFRAME,
                                                          INSERTKEY_NOFLAGS);
   EXPECT_EQ(1, result_1.get_count(SingleKeyingResult::SUCCESS));
-  Channelbag *channelbag = get_channelbag_in_first_layer(*object);
-  FCurve *fcurve = channelbag->fcurve_find({"rotation_mode", 0});
-  EXPECT_EQ(5.0, fcurve->bezt[0].vec[1][0]);
-  EXPECT_EQ(float(ROT_MODE_XYZ), fcurve->bezt[0].vec[1][1]);
+  Channelbag &channelbag = *get_channelbag_in_first_layer(*object);
+  FCurve &fcurve = *channelbag.fcurve_find({"rotation_mode", 0});
+  EXPECT_EQ(5.0, fcurve.bezt[0].vec[1][0]);
+  EXPECT_EQ(float(ROT_MODE_XYZ), fcurve.bezt[0].vec[1][1]);
 
   /* If the frame number *is* explicitly passed, it should be used. */
   object->rotmode = ROT_MODE_QUAT;
   const CombinedKeyingResult result_2 = insert_keyframes(bmain,
-                                                         &object_rna_pointer,
+                                                         object_rna_pointer,
                                                          std::nullopt,
                                                          {{"rotation_mode"}},
                                                          10.0,
@@ -884,10 +884,10 @@ TEST_F(KeyframingTest, insert_keyframes__optional_frame)
                                                          BEZT_KEYTYPE_KEYFRAME,
                                                          INSERTKEY_NOFLAGS);
   EXPECT_EQ(1, result_2.get_count(SingleKeyingResult::SUCCESS));
-  EXPECT_EQ(5.0, fcurve->bezt[0].vec[1][0]);
-  EXPECT_EQ(float(ROT_MODE_XYZ), fcurve->bezt[0].vec[1][1]);
-  EXPECT_EQ(10.0, fcurve->bezt[1].vec[1][0]);
-  EXPECT_EQ(float(ROT_MODE_QUAT), fcurve->bezt[1].vec[1][1]);
+  EXPECT_EQ(5.0, fcurve.bezt[0].vec[1][0]);
+  EXPECT_EQ(float(ROT_MODE_XYZ), fcurve.bezt[0].vec[1][1]);
+  EXPECT_EQ(10.0, fcurve.bezt[1].vec[1][0]);
+  EXPECT_EQ(float(ROT_MODE_QUAT), fcurve.bezt[1].vec[1][1]);
 }
 
 /* Passing the channel group explicitly vs not. */
@@ -898,7 +898,7 @@ TEST_F(KeyframingTest, insert_keyframes__optional_channel_group)
   /* If the channel group is not explicitly passed, the default should be used. */
   const CombinedKeyingResult result_1 = insert_keyframes(
       bmain,
-      &object_rna_pointer,
+      object_rna_pointer,
       std::nullopt,
       {{"location", std::nullopt, 0}, {"visible_shadow"}},
       1.0,
@@ -907,20 +907,20 @@ TEST_F(KeyframingTest, insert_keyframes__optional_channel_group)
       INSERTKEY_NOFLAGS);
   EXPECT_EQ(2, result_1.get_count(SingleKeyingResult::SUCCESS));
 
-  Channelbag *channelbag = get_channelbag_in_first_layer(*object);
+  Channelbag &channelbag = *get_channelbag_in_first_layer(*object);
   /* Location X should get the default transform group. */
-  FCurve *fcurve_location_x = channelbag->fcurve_find({"location", 0});
-  ASSERT_NE(nullptr, fcurve_location_x->grp);
-  EXPECT_EQ(0, strcmp("Object Transforms", fcurve_location_x->grp->name));
+  FCurve &fcurve_location_x = *channelbag.fcurve_find({"location", 0});
+  ASSERT_NE(nullptr, fcurve_location_x.grp);
+  EXPECT_EQ(0, strcmp("Object Transforms", fcurve_location_x.grp->name));
 
   /* Shadow visibility should get no group. */
-  FCurve *fcurve_visible_shadow = channelbag->fcurve_find({"visible_shadow", 0});
-  ASSERT_EQ(nullptr, fcurve_visible_shadow->grp);
+  FCurve &fcurve_visible_shadow = *channelbag.fcurve_find({"visible_shadow", 0});
+  ASSERT_EQ(nullptr, fcurve_visible_shadow.grp);
 
   /* If the channel group *is* explicitly passed, it should override the default. */
   const CombinedKeyingResult result_2 = insert_keyframes(
       bmain,
-      &object_rna_pointer,
+      object_rna_pointer,
       "Foo",
       {{"location", std::nullopt, 1}, {"hide_render"}},
       1.0,
@@ -930,12 +930,12 @@ TEST_F(KeyframingTest, insert_keyframes__optional_channel_group)
   EXPECT_EQ(2, result_2.get_count(SingleKeyingResult::SUCCESS));
 
   /* Both location Y and render visibility should get the "Foo" group. */
-  FCurve *fcurve_location_y = channelbag->fcurve_find({"location", 1});
-  ASSERT_NE(nullptr, fcurve_location_y->grp);
-  EXPECT_EQ(0, strcmp("Foo", fcurve_location_y->grp->name));
-  FCurve *fcurve_hide_render = channelbag->fcurve_find({"hide_render", 0});
-  ASSERT_NE(nullptr, fcurve_hide_render->grp);
-  EXPECT_EQ(0, strcmp("Foo", fcurve_hide_render->grp->name));
+  FCurve &fcurve_location_y = *channelbag.fcurve_find({"location", 1});
+  ASSERT_NE(nullptr, fcurve_location_y.grp);
+  EXPECT_EQ(0, strcmp("Foo", fcurve_location_y.grp->name));
+  FCurve &fcurve_hide_render = *channelbag.fcurve_find({"hide_render", 0});
+  ASSERT_NE(nullptr, fcurve_hide_render.grp);
+  EXPECT_EQ(0, strcmp("Foo", fcurve_hide_render.grp->name));
 }
 
 /* Inserting a key into an NLA strip that has a time offset should remap the
@@ -946,7 +946,7 @@ TEST_F(KeyframingTest, insert_keyframes__nla_time_remapping)
   AnimationEvalContext anim_eval_context = {nullptr, 1.0};
 
   const CombinedKeyingResult result = insert_keyframes(bmain,
-                                                       &object_with_nla_rna_pointer,
+                                                       object_with_nla_rna_pointer,
                                                        std::nullopt,
                                                        {{"location", std::nullopt, 0}},
                                                        1.0,
@@ -956,13 +956,13 @@ TEST_F(KeyframingTest, insert_keyframes__nla_time_remapping)
 
   EXPECT_EQ(1, result.get_count(SingleKeyingResult::SUCCESS));
   Action &act = nla_action->wrap();
-  Layer *layer = act.layer(0);
-  Strip *strip = layer->strip(0);
-  BLI_assert(strip->type() == Strip::Type::Keyframe);
-  StripKeyframeData &strip_data = strip->data<animrig::StripKeyframeData>(act);
-  Channelbag *channelbag = strip_data.channelbag_for_slot(nla_action->wrap().slots()[0]->handle);
-  EXPECT_EQ(1, channelbag->fcurve_array_num);
-  FCurve *fcurve = channelbag->fcurve_find({"location", 0});
+  Layer &layer = act.layer(0);
+  Strip &strip = layer.strip(0);
+  BLI_assert(strip.type() == Strip::Type::Keyframe);
+  StripKeyframeData &strip_data = strip.data<animrig::StripKeyframeData>(act);
+  Channelbag &channelbag = *strip_data.channelbag_for_slot(nla_action->wrap().slots()[0]->handle);
+  EXPECT_EQ(1, channelbag.fcurve_array_num);
+  FCurve *fcurve = channelbag.fcurve_find({"location", 0});
   ASSERT_NE(nullptr, fcurve);
   ASSERT_NE(nullptr, fcurve->bezt);
   EXPECT_EQ(1, fcurve->totvert);

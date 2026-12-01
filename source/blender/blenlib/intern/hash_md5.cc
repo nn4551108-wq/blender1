@@ -83,12 +83,12 @@ static const uchar fillbuf[64] = {0x80, 0 /* , 0, 0, ... */};
  * Initialize structure containing state of computation.
  * (RFC 1321, 3.3: Step 3)
  */
-static void md5_init_ctx(md5_ctx *ctx)
+static void md5_init_ctx(md5_ctx &ctx)
 {
-  ctx->A = 0x67452301;
-  ctx->B = 0xefcdab89;
-  ctx->C = 0x98badcfe;
-  ctx->D = 0x10325476;
+  ctx.A = 0x67452301;
+  ctx.B = 0xefcdab89;
+  ctx.C = 0x98badcfe;
+  ctx.D = 0x10325476;
 }
 
 /**
@@ -96,7 +96,7 @@ static void md5_init_ctx(md5_ctx *ctx)
  * this function updates the 'ctx' context for the next 'len' bytes starting at 'buffer'.
  * It is necessary that 'len' is a multiple of 64!!!
  */
-static void md5_process_block(const void *buffer, size_t len, md5_ctx *ctx)
+static void md5_process_block(const void *buffer, size_t len, md5_ctx &ctx)
 {
 /* These are the four functions used in the four steps of the MD5 algorithm and defined in the
  * RFC 1321. The first function is a little bit optimized
@@ -116,10 +116,10 @@ static void md5_process_block(const void *buffer, size_t len, md5_ctx *ctx)
   const md5_uint32 *words = static_cast<const md5_uint32 *>(buffer);
   size_t nwords = len / sizeof(md5_uint32);
   const md5_uint32 *endp = words + nwords;
-  md5_uint32 A = ctx->A;
-  md5_uint32 B = ctx->B;
-  md5_uint32 C = ctx->C;
-  md5_uint32 D = ctx->D;
+  md5_uint32 A = ctx.A;
+  md5_uint32 B = ctx.B;
+  md5_uint32 C = ctx.C;
+  md5_uint32 D = ctx.D;
 
   /* Process all bytes in the buffer with 64 bytes in each round of the loop. */
   while (words < endp) {
@@ -239,10 +239,10 @@ static void md5_process_block(const void *buffer, size_t len, md5_ctx *ctx)
   }
 
   /* Put checksum in context given as argument. */
-  ctx->A = A;
-  ctx->B = B;
-  ctx->C = C;
-  ctx->D = D;
+  ctx.A = A;
+  ctx.B = B;
+  ctx.C = C;
+  ctx.D = D;
 
 #undef FF
 #undef FG
@@ -256,13 +256,13 @@ static void md5_process_block(const void *buffer, size_t len, md5_ctx *ctx)
  * The result is always in little endian byte order,
  * so that a byte-wise output yields to the wanted ASCII representation of the message digest.
  */
-static void *md5_read_ctx(const md5_ctx *ctx, void *resbuf)
+static void *md5_read_ctx(const md5_ctx &ctx, void *resbuf)
 {
   md5_uint32 *digest = static_cast<md5_uint32 *>(resbuf);
-  digest[0] = SWAP(ctx->A);
-  digest[1] = SWAP(ctx->B);
-  digest[2] = SWAP(ctx->C);
-  digest[3] = SWAP(ctx->D);
+  digest[0] = SWAP(ctx.A);
+  digest[1] = SWAP(ctx.B);
+  digest[2] = SWAP(ctx.C);
+  digest[3] = SWAP(ctx.D);
 
   return resbuf;
 }
@@ -278,7 +278,7 @@ int BLI_hash_md5_stream(FILE *stream, void *resblock)
   size_t pad, sum;
 
   /* Initialize the computation context. */
-  md5_init_ctx(&ctx);
+  md5_init_ctx(ctx);
 
   len[0] = 0;
   len[1] = 0;
@@ -316,7 +316,7 @@ int BLI_hash_md5_stream(FILE *stream, void *resblock)
     }
 
     /* Process buffer with BLOCKSIZE bytes. Note that `BLOCKSIZE % 64 == 0`. */
-    md5_process_block(buffer, BLOCKSIZE, &ctx);
+    md5_process_block(buffer, BLOCKSIZE, ctx);
   }
 
   /* We can copy 64 bytes because the buffer is always big enough.
@@ -335,10 +335,10 @@ int BLI_hash_md5_stream(FILE *stream, void *resblock)
   *reinterpret_cast<md5_uint32 *>(&buffer[sum + pad + 4]) = SWAP((len[1] << 3) | (len[0] >> 29));
 
   /* Process last bytes. */
-  md5_process_block(buffer, sum + pad + 8, &ctx);
+  md5_process_block(buffer, sum + pad + 8, ctx);
 
   /* Construct result in desired memory. */
-  md5_read_ctx(&ctx, resblock);
+  md5_read_ctx(ctx, resblock);
   return 0;
 }
 
@@ -350,10 +350,10 @@ void *BLI_hash_md5_buffer(const char *buffer, size_t len, void *resblock)
   size_t pad, rest;
 
   /* Initialize the computation context. */
-  md5_init_ctx(&ctx);
+  md5_init_ctx(ctx);
 
   /* Process whole buffer but last len % 64 bytes. */
-  md5_process_block(buffer, blocks, &ctx);
+  md5_process_block(buffer, blocks, ctx);
 
   /* REST bytes are not processed yet. */
   rest = len - blocks;
@@ -372,10 +372,10 @@ void *BLI_hash_md5_buffer(const char *buffer, size_t len, void *resblock)
   *reinterpret_cast<md5_uint32 *>(&restbuf[rest + pad + 4]) = md5_uint32(SWAP(len >> 29));
 
   /* Process last bytes. */
-  md5_process_block(restbuf, rest + pad + 8, &ctx);
+  md5_process_block(restbuf, rest + pad + 8, ctx);
 
   /* Put result in desired memory area. */
-  return md5_read_ctx(&ctx, resblock);
+  return md5_read_ctx(ctx, resblock);
 }
 
 char *BLI_hash_md5_to_hexdigest(const void *resblock, char r_hex_digest[33])

@@ -52,22 +52,22 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurvePrimitiveBezierSegment *data = MEM_new<NodeGeometryCurvePrimitiveBezierSegment>(
-      __func__);
+  NodeGeometryCurvePrimitiveBezierSegment &data =
+      *MEM_new<NodeGeometryCurvePrimitiveBezierSegment>(__func__);
 
-  data->mode = GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT_POSITION;
-  node->storage = data;
+  data.mode = GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT_POSITION;
+  node->storage = &data;
 }
 
-static Curves *create_bezier_segment_curve(const float3 start,
+static Curves &create_bezier_segment_curve(const float3 start,
                                            const float3 start_handle_right,
                                            const float3 end,
                                            const float3 end_handle_left,
                                            const int resolution,
                                            const GeometryNodeCurvePrimitiveBezierSegmentMode mode)
 {
-  Curves *curves_id = bke::curves_new_nomain_single(2, CURVE_TYPE_BEZIER);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(2, CURVE_TYPE_BEZIER);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.resolution_for_write().fill(resolution);
 
   MutableSpan<float3> positions = curves.positions_for_write();
@@ -104,7 +104,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const GeometryNodeCurvePrimitiveBezierSegmentMode mode =
       GeometryNodeCurvePrimitiveBezierSegmentMode(storage.mode);
 
-  Curves *curves = create_bezier_segment_curve(
+  Curves *curves = &create_bezier_segment_curve(
       params.extract_input<float3>("Start"_ustr),
       params.extract_input<float3>("Start Handle"_ustr),
       params.extract_input<float3>("End"_ustr),
@@ -143,7 +143,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype,
+  geo_node_type_base(ntype,
                      "GeometryNodeCurvePrimitiveBezierSegment"_ustr,
                      GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT);
   ntype.ui_name = "Bézier Segment";

@@ -201,26 +201,28 @@ class Curves : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
-    blender::Curves &curves = DRW_object_get_data_for_drawing<blender::Curves>(*ob);
+    const Object &ob = *ob_ref.object;
+    blender::Curves &curves = DRW_object_get_data_for_drawing<blender::Curves>(ob);
     const bool show_points = bke::AttrDomain(curves.selection_domain) == bke::AttrDomain::Point;
 
     if (show_points) {
-      Batch *geom = DRW_curves_batch_cache_get_edit_points(&curves);
+      Batch *geom = DRW_curves_batch_cache_get_edit_points(curves);
       edit_curves_points_->draw(geom, manager.unique_handle(ob_ref));
     }
     {
-      Batch *geom = DRW_curves_batch_cache_get_edit_curves_handles(&curves);
+      Batch *geom = DRW_curves_batch_cache_get_edit_curves_handles(curves);
       edit_curves_handles_->draw_expand(geom, GPU_PRIM_TRIS, 8, 1, manager.unique_handle(ob_ref));
     }
     {
-      Batch *geom = DRW_curves_batch_cache_get_edit_curves_lines(&curves);
+      Batch *geom = DRW_curves_batch_cache_get_edit_curves_lines(curves);
       edit_curves_lines_->draw(geom, manager.unique_handle(ob_ref));
     }
   }
 
   /* Used for legacy curves. */
-  void edit_object_sync_legacy(Manager &manager, const ObjectRef &ob_ref, Resources & /*res*/)
+  void edit_object_sync_legacy(Manager &manager,
+                               const ObjectRef &ob_ref,
+                               const Resources & /*res*/)
   {
     if (!enabled_) {
       return;
@@ -228,10 +230,10 @@ class Curves : Overlay {
 
     ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
 
-    Object *ob = ob_ref.object;
-    blender::Curve &curve = DRW_object_get_data_for_drawing<blender::Curve>(*ob);
+    Object &ob = *ob_ref.object;
+    const blender::Curve &curve = DRW_object_get_data_for_drawing<blender::Curve>(ob);
 
-    if (ob->type == OB_CURVES_LEGACY) {
+    if (ob.type == OB_CURVES_LEGACY) {
       Batch *geom = DRW_cache_curve_edge_wire_get(ob);
       edit_legacy_curve_wires_->draw(geom, res_handle);
     }
@@ -241,7 +243,7 @@ class Curves : Overlay {
     }
     {
       Batch *geom = DRW_cache_curve_edge_overlay_get(ob);
-      if (ob->type == OB_CURVES_LEGACY) {
+      if (ob.type == OB_CURVES_LEGACY) {
         edit_legacy_curve_handles_->draw_expand(geom, GPU_PRIM_TRIS, 8, 1, res_handle);
       }
       else {
@@ -263,7 +265,7 @@ class Curves : Overlay {
 
     view_edit_cage.sync(view.viewmat(), offset_data_.winmat_polygon_offset(view.winmat(), 0.5f));
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_legacy_curve_ps_, view);
     manager.submit(edit_curves_ps_, view);
     manager.submit(edit_curves_handles_ps_, view_edit_cage);
@@ -278,7 +280,7 @@ class Curves : Overlay {
 
     view_edit_cage.sync(view.viewmat(), offset_data_.winmat_polygon_offset(view.winmat(), 0.5f));
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_legacy_curve_handles_ps_, view);
   }
 };

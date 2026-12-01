@@ -74,8 +74,8 @@ BVHTreeFromMesh bvhtree_from_mesh_corner_tris_ex(Span<float3> vert_positions,
  * Math functions used by callbacks
  */
 float bvhtree_ray_tri_intersection(
-    const BVHTreeRay *ray, float m_dist, const float v0[3], const float v1[3], const float v2[3]);
-float bvhtree_sphereray_tri_intersection(const BVHTreeRay *ray,
+    const BVHTreeRay &ray, float m_dist, const float v0[3], const float v1[3], const float v2[3]);
+float bvhtree_sphereray_tri_intersection(const BVHTreeRay &ray,
                                          float radius,
                                          float m_dist,
                                          const float v0[3],

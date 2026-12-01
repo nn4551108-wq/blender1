@@ -110,19 +110,19 @@ bool BKE_shrinkwrap_needs_normals(int shrinkType, int shrinkMode);
  * Initializes the mesh data structure from the given mesh and settings.
  */
 bool BKE_shrinkwrap_init_tree(
-    ShrinkwrapTreeData *data, Mesh *mesh, int shrinkType, int shrinkMode, bool force_normals);
+    ShrinkwrapTreeData &data, Mesh *mesh, int shrinkType, int shrinkMode, bool force_normals);
 
 /**
  * Frees the tree data if necessary.
  */
-void BKE_shrinkwrap_free_tree(ShrinkwrapTreeData *data);
+void BKE_shrinkwrap_free_tree(const ShrinkwrapTreeData *data);
 
 /**
  * Main shrink-wrap function (implementation of the shrink-wrap modifier).
  */
-void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
-                               const ModifierEvalContext *ctx,
-                               Scene *scene,
+void shrinkwrapModifier_deform(ShrinkwrapModifierData &smd,
+                               const ModifierEvalContext &ctx,
+                               const Scene *scene,
                                Object *ob,
                                Mesh *mesh,
                                const MDeformVert *dvert,
@@ -167,14 +167,14 @@ void shrinkwrapParams_deform(const ShrinkwrapParams &params,
  * Used in `sculpt_mask_extract.cc` to shrink-wrap the extracted mesh to the sculpt.
  */
 void BKE_shrinkwrap_mesh_nearest_surface_deform(Depsgraph *depsgraph,
-                                                Scene *scene,
+                                                const Scene *scene,
                                                 Object *ob_source,
-                                                Object *ob_target);
+                                                Object &ob_target);
 
 /**
  * Used in `object_remesh.cc` to preserve the details and volume in the voxel remesher.
  */
-void BKE_shrinkwrap_remesh_target_project(Mesh *src_me, Mesh *target_me, Object *ob_target);
+void BKE_shrinkwrap_remesh_target_project(Mesh &src_me, Mesh &target_me, Object *ob_target);
 
 /**
  * This function ray-cast a single vertex and updates the hit if the "hit" is considered valid.
@@ -197,15 +197,15 @@ bool BKE_shrinkwrap_project_normal(char options,
                                    const float vert[3],
                                    const float dir[3],
                                    const SpaceTransform *transf,
-                                   ShrinkwrapTreeData *tree,
-                                   BVHTreeRayHit *hit);
+                                   ShrinkwrapTreeData &tree,
+                                   BVHTreeRayHit &hit);
 
 /**
  * Maps the point to the nearest surface, either by simple nearest, or by target normal projection.
  */
-void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData *tree,
-                                         BVHTreeNearest *nearest,
-                                         float co[3],
+void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData &tree,
+                                         BVHTreeNearest &nearest,
+                                         const float co[3],
                                          int type);
 
 /**
@@ -215,7 +215,7 @@ void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData *tree,
  * \param transform: transform from the hit coordinate space to the object space; may be null.
  * \param r_no: output in hit coordinate space; may be shared with inputs.
  */
-void BKE_shrinkwrap_compute_smooth_normal(const ShrinkwrapTreeData *tree,
+void BKE_shrinkwrap_compute_smooth_normal(const ShrinkwrapTreeData &tree,
                                           const SpaceTransform *transform,
                                           int tri_idx,
                                           const float hit_co[3],

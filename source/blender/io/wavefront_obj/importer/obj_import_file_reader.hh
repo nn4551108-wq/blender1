@@ -75,6 +75,6 @@ class MTLParser {
   /**
    * Read MTL file(s) and add MTLMaterial instances to the given Map reference.
    */
-  void parse_and_store(Map<std::string, std::unique_ptr<MTLMaterial>> &r_materials);
+  void parse_and_store(Map<std::string, std::unique_ptr<MTLMaterial>> &r_materials) const;
 };
 }  // namespace blender::io::obj

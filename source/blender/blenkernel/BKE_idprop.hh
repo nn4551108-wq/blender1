@@ -59,28 +59,28 @@ union IDPropertyTemplate {
  * \note as a start to move away from the stupid #IDP_New function,
  * this type has its own allocation function.
  */
-IDProperty *IDP_NewIDPArray(StringRef name) ATTR_WARN_UNUSED_RESULT;
+IDProperty &IDP_NewIDPArray(StringRef name) ATTR_WARN_UNUSED_RESULT;
 /**
  * \param flag: the ID creation/copying flags (`LIB_ID_CREATE_...`), same as passed to
  * #BKE_id_copy_ex.
  */
-IDProperty *IDP_CopyIDPArray(const IDProperty *array, int flag) ATTR_WARN_UNUSED_RESULT
+IDProperty &IDP_CopyIDPArray(const IDProperty *array, int flag) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 
 /**
  * Shallow copies item.
  */
-void IDP_SetIndexArray(IDProperty *prop, int index, IDProperty *item) ATTR_NONNULL();
+void IDP_SetIndexArray(IDProperty *prop, int index, const IDProperty *item) ATTR_NONNULL();
 IDProperty *IDP_GetIndexArray(IDProperty *prop, int index) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
-void IDP_AppendArray(IDProperty *prop, IDProperty *item);
-void IDP_ResizeIDPArray(IDProperty *prop, int newlen);
+void IDP_AppendArray(IDProperty &prop, const IDProperty *item);
+void IDP_ResizeIDPArray(IDProperty &prop, int newlen);
 
 /* ----------- Numeric Array Type ----------- */
 
 /**
  * This function works for strings too!
  */
-void IDP_ResizeArray(IDProperty *prop, int newlen);
+void IDP_ResizeArray(IDProperty &prop, int newlen);
 
 /* ---------- String Type ------------ */
 /**
@@ -91,14 +91,14 @@ void IDP_ResizeArray(IDProperty *prop, int newlen);
  * \param name: The property name.
  * \return The new string property.
  */
-IDProperty *IDP_NewStringMaxSize(const char *st,
+IDProperty &IDP_NewStringMaxSize(const char *st,
                                  size_t st_maxncpy,
                                  StringRef name,
                                  eIDPropertyFlag flags = {}) ATTR_WARN_UNUSED_RESULT;
-IDProperty *IDP_NewString(const char *st,
+IDProperty &IDP_NewString(const char *st,
                           StringRef name,
                           eIDPropertyFlag flags = {}) ATTR_WARN_UNUSED_RESULT;
-IDProperty *IDP_NewString(blender::StringRef value,
+IDProperty &IDP_NewString(blender::StringRef value,
                           blender::StringRef name,
                           eIDPropertyFlag flags = {}) ATTR_WARN_UNUSED_RESULT;
 /**
@@ -113,7 +113,7 @@ void IDP_FreeString(IDProperty *prop) ATTR_NONNULL();
 
 /*-------- Enum Type -------*/
 
-const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty *prop);
+const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty &prop);
 
 bool IDP_EnumItemsValidate(const IDPropertyUIDataEnumItem *items,
                            int items_num,
@@ -124,13 +124,13 @@ void IDP_EnumItemsFree(IDPropertyUIDataEnumItem *items, int items_num);
 
 /*-------- ID Type -------*/
 
-using IDPWalkFunc = void (*)(void *user_data, IDProperty *idp);
+using IDPWalkFunc = void (*)(const void *user_data, const IDProperty *idp);
 
 /**
  * \param flag: the ID creation/copying flags (`LIB_ID_CREATE_...`), same as passed to
  * #BKE_id_copy_ex.
  */
-void IDP_AssignID(IDProperty *prop, ID *id, int flag);
+void IDP_AssignID(IDProperty &prop, ID *id, int flag);
 
 /*-------- Group Functions -------*/
 
@@ -154,7 +154,7 @@ void IDP_ReplaceInGroup(IDProperty *group, IDProperty *prop) ATTR_NONNULL();
  * \param flag: the ID creation/copying flags (`LIB_ID_CREATE_...`), same as passed to
  * #BKE_id_copy_ex.
  */
-void IDP_ReplaceInGroup_ex(IDProperty *group, IDProperty *prop, IDProperty *prop_exist, int flag);
+void IDP_ReplaceInGroup_ex(IDProperty &group, IDProperty *prop, IDProperty *prop_exist, int flag);
 /**
  * If a property is missing in \a dest, add it.
  * Do it recursively.
@@ -225,12 +225,12 @@ IDProperty *IDP_ID_system_properties_get(ID *id) ATTR_WARN_UNUSED_RESULT ATTR_NO
  */
 IDProperty *IDP_ID_system_properties_ensure(ID *id) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
 
-IDProperty *IDP_CopyProperty(const IDProperty *prop) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+IDProperty &IDP_CopyProperty(const IDProperty *prop) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * \param flag: the ID creation/copying flags (`LIB_ID_CREATE_...`), same as passed to
  * #BKE_id_copy_ex.
  */
-IDProperty *IDP_CopyProperty_ex(const IDProperty *prop, int flag) ATTR_WARN_UNUSED_RESULT
+IDProperty &IDP_CopyProperty_ex(const IDProperty *prop, int flag) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 /**
  * Copy content from source #IDProperty into destination one,
@@ -389,17 +389,17 @@ std::optional<Span<float>> IDP_group_lookup_float_array(const IDProperty &group,
  * Return an int from an #IDProperty with a compatible type. This should be avoided, but
  * it's sometimes necessary, for example when legacy files have incorrect property types.
  */
-int IDP_coerce_to_int_or_zero(const IDProperty *prop);
+int IDP_coerce_to_int_or_zero(const IDProperty &prop);
 /**
  * Return a float from an #IDProperty with a compatible type. This should be avoided, but
  * it's sometimes necessary, for example when legacy files have incorrect property types.
  */
-float IDP_coerce_to_float_or_zero(const IDProperty *prop);
+float IDP_coerce_to_float_or_zero(const IDProperty &prop);
 /**
  * Return a double from an #IDProperty with a compatible type. This should be avoided, but
  * it's sometimes necessary, for example when legacy files have incorrect property types.
  */
-double IDP_coerce_to_double_or_zero(const IDProperty *prop);
+double IDP_coerce_to_double_or_zero(const IDProperty &prop);
 
 /**
  * Loop through all ID properties in hierarchy of given \a id_property_root included.
@@ -415,16 +415,16 @@ void IDP_foreach_property(IDProperty *id_property_root,
                           FunctionRef<void(IDProperty *id_property)> callback);
 
 /* Format IDProperty as strings */
-[[nodiscard]] char *IDP_reprN(const IDProperty *prop, uint *r_len) ATTR_MALLOC;
-void IDP_repr_fn(const IDProperty *prop,
+[[nodiscard]] char *IDP_reprN(const IDProperty &prop, uint *r_len) ATTR_MALLOC;
+void IDP_repr_fn(const IDProperty &prop,
                  void (*str_append_fn)(void *user_data, const char *str, uint str_len),
                  void *user_data);
-void IDP_print(const IDProperty *prop);
+void IDP_print(const IDProperty &prop);
 
 const char *IDP_type_str(eIDPropertyType type, short sub_type);
-const char *IDP_type_str(const IDProperty *prop);
+const char *IDP_type_str(const IDProperty &prop);
 
-void IDP_BlendWrite(BlendWriter *writer, const IDProperty *prop);
+void IDP_BlendWrite(BlendWriter &writer, const IDProperty *prop);
 void IDP_BlendReadData_impl(BlendDataReader *reader,
                             IDProperty **prop,
                             const char *caller_func_id);
@@ -459,7 +459,7 @@ bool IDP_contains_struct_type(IDProperty *prop);
 /** Get the struct type info based on the rna identifier. */
 const IDPropertyStructTypeInfo *IDP_struct_type_find_by_rna_identifier(StringRef rna_identifier);
 
-[[nodiscard]] IDProperty *IDP_NewStruct(StringRef name,
+[[nodiscard]] IDProperty &IDP_NewStruct(StringRef name,
                                         const IDPropertyStructTypeInfo &type_info,
                                         eIDPropertyFlag flags = {});
 
@@ -478,19 +478,19 @@ enum eIDPropertyUIDataType {
   IDP_UI_DATA_TYPE_BOOLEAN = 4,
 };
 
-bool IDP_ui_data_supported(const IDProperty *prop);
-eIDPropertyUIDataType IDP_ui_data_type(const IDProperty *prop);
-void IDP_ui_data_free(IDProperty *prop);
+bool IDP_ui_data_supported(const IDProperty &prop);
+eIDPropertyUIDataType IDP_ui_data_type(const IDProperty &prop);
+void IDP_ui_data_free(IDProperty &prop);
 /**
  * Free allocated pointers in the UI data that isn't shared with the UI data in the `other`
  * argument. Useful for returning early on failure when updating UI data in place, or when
  * replacing a subset of the UI data's allocated pointers.
  */
-void IDP_ui_data_free_unique_contents(IDPropertyUIData *ui_data,
+void IDP_ui_data_free_unique_contents(IDPropertyUIData &ui_data,
                                       eIDPropertyUIDataType type,
-                                      const IDPropertyUIData *other);
-IDPropertyUIData *IDP_ui_data_ensure(IDProperty *prop);
-IDPropertyUIData *IDP_ui_data_copy(const IDProperty *prop);
+                                      const IDPropertyUIData &other);
+IDPropertyUIData *IDP_ui_data_ensure(IDProperty &prop);
+IDPropertyUIData &IDP_ui_data_copy(const IDProperty &prop);
 /**
  * Convert UI data like default arrays from the old type to the new type as possible.
  * Takes ownership of the input data; it can return it directly if the types match.
@@ -521,7 +521,7 @@ IDProperty *convert_from_serialize_value(const io::serialize::Value &value);
 
 class IDPropertyDeleter {
  public:
-  void operator()(IDProperty *id_prop)
+  void operator()(IDProperty *id_prop) const
   {
     IDP_FreeProperty(id_prop);
   }

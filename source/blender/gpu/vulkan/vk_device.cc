@@ -131,7 +131,7 @@ void VKDevice::deinit()
   mem_allocator_ = VK_NULL_HANDLE;
 
   while (!render_graphs_.is_empty()) {
-    render_graph::VKRenderGraph *render_graph = render_graphs_.pop_last();
+    const render_graph::VKRenderGraph *render_graph = render_graphs_.pop_last();
     MEM_delete<render_graph::VKRenderGraph>(render_graph);
   }
 
@@ -150,11 +150,11 @@ void VKDevice::deinit()
   is_initialized_ = false;
 }
 
-void VKDevice::init(GHOST_IContext *ghost_context)
+void VKDevice::init(const GHOST_IContext &ghost_context)
 {
   BLI_assert(!is_initialized());
   GHOST_VulkanHandles handles = {};
-  ghost_context->getVulkanHandles(handles);
+  ghost_context.getVulkanHandles(handles);
   vk_instance_ = handles.instance;
   vk_physical_device_ = handles.physical_device;
   vk_device_ = handles.device;
@@ -476,7 +476,7 @@ void VKDevice::context_unregister(VKContext &context)
                    "Unregistering a context that still has an unsubmitted render graph.");
     render_graph.reset();
     BLI_thread_queue_push(
-        unused_render_graphs_, &render_graph, BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
+        *unused_render_graphs_, &render_graph, BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL);
   }
   {
     std::scoped_lock lock(orphaned_data.mutex_get());
@@ -490,7 +490,7 @@ Span<std::reference_wrapper<VKContext>> VKDevice::contexts_get() const
   return contexts_;
 };
 
-void VKDevice::memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb) const
+void VKDevice::memory_statistics_get(int &r_total_mem_kb, int &r_free_mem_kb) const
 {
   VmaBudget budgets[VK_MAX_MEMORY_HEAPS];
   vmaGetHeapBudgets(mem_allocator_get(), budgets);
@@ -511,8 +511,8 @@ void VKDevice::memory_statistics_get(int *r_total_mem_kb, int *r_free_mem_kb) co
     used_mem += budget.usage;
   }
 
-  *r_total_mem_kb = int(total_mem / 1024);
-  *r_free_mem_kb = int((total_mem - used_mem) / 1024);
+  r_total_mem_kb = int(total_mem / 1024);
+  r_free_mem_kb = int((total_mem - used_mem) / 1024);
 }
 
 /** \} */
@@ -549,7 +549,7 @@ void VKDevice::debug_print() const
 
   int total_mem_kb;
   int free_mem_kb;
-  memory_statistics_get(&total_mem_kb, &free_mem_kb);
+  memory_statistics_get(total_mem_kb, free_mem_kb);
   os << "\nMemory: total=" << total_mem_kb << ", free=" << free_mem_kb << "\n";
 }
 

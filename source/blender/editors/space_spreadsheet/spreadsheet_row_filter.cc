@@ -461,9 +461,9 @@ IndexMask spreadsheet_filter_rows(const SpaceSpreadsheet &sspreadsheet,
   IndexMask mask(tot_rows);
 
   if (use_selection) {
-    const GeometryDataSource *geometry_data_source = dynamic_cast<const GeometryDataSource *>(
+    const GeometryDataSource &geometry_data_source = *dynamic_cast<const GeometryDataSource *>(
         &data_source);
-    mask = geometry_data_source->apply_selection_filter(scope.allocator());
+    mask = geometry_data_source.apply_selection_filter(scope.allocator());
   }
 
   if (use_filters) {
@@ -485,32 +485,32 @@ IndexMask spreadsheet_filter_rows(const SpaceSpreadsheet &sspreadsheet,
   return mask;
 }
 
-SpreadsheetRowFilter *spreadsheet_row_filter_new()
+SpreadsheetRowFilter &spreadsheet_row_filter_new()
 {
-  SpreadsheetRowFilter *row_filter = MEM_new<SpreadsheetRowFilter>(__func__);
-  row_filter->flag = (SPREADSHEET_ROW_FILTER_UI_EXPAND | SPREADSHEET_ROW_FILTER_ENABLED);
-  row_filter->operation = SPREADSHEET_ROW_FILTER_LESS;
-  row_filter->threshold = 0.01f;
-  row_filter->column_name[0] = '\0';
+  SpreadsheetRowFilter &row_filter = *MEM_new<SpreadsheetRowFilter>(__func__);
+  row_filter.flag = (SPREADSHEET_ROW_FILTER_UI_EXPAND | SPREADSHEET_ROW_FILTER_ENABLED);
+  row_filter.operation = SPREADSHEET_ROW_FILTER_LESS;
+  row_filter.threshold = 0.01f;
+  row_filter.column_name[0] = '\0';
 
   return row_filter;
 }
 
-SpreadsheetRowFilter *spreadsheet_row_filter_copy(const SpreadsheetRowFilter *src_row_filter)
+SpreadsheetRowFilter &spreadsheet_row_filter_copy(const SpreadsheetRowFilter *src_row_filter)
 {
-  SpreadsheetRowFilter *new_filter = spreadsheet_row_filter_new();
+  SpreadsheetRowFilter &new_filter = spreadsheet_row_filter_new();
 
-  memcpy(new_filter, src_row_filter, sizeof(SpreadsheetRowFilter));
-  new_filter->next = nullptr;
-  new_filter->prev = nullptr;
+  memcpy(&new_filter, src_row_filter, sizeof(SpreadsheetRowFilter));
+  new_filter.next = nullptr;
+  new_filter.prev = nullptr;
 
   return new_filter;
 }
 
-void spreadsheet_row_filter_free(SpreadsheetRowFilter *row_filter)
+void spreadsheet_row_filter_free(SpreadsheetRowFilter &row_filter)
 {
-  MEM_SAFE_DELETE(row_filter->value_string);
-  MEM_delete(row_filter);
+  MEM_SAFE_DELETE(row_filter.value_string);
+  MEM_delete(&row_filter);
 }
 
 }  // namespace blender::ed::spreadsheet

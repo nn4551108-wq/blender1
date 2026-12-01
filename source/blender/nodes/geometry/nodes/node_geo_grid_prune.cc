@@ -229,7 +229,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGridPrune"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridPrune"_ustr);
   ntype.ui_name = "Prune Grid";
   ntype.ui_description =
       "Make the storage of a volume grid more efficient by collapsing data into tiles or inner "

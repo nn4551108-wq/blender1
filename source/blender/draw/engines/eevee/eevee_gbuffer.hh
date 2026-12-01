@@ -196,21 +196,21 @@ struct GBuffer {
             GPU_DEVICE_ATI | GPU_DEVICE_INTEL | GPU_DEVICE_INTEL_UHD, GPU_OS_MAC, GPU_DRIVER_ANY))
     {
       header_tx.clear(uint4(0));
-      GPU_framebuffer_bind(gbuffer_fb);
+      GPU_framebuffer_bind(*gbuffer_fb);
       return;
     }
 
     if (!GPU_stencil_export_support()) {
       /* Clearing custom load-store frame-buffers is invalid,
        * clear the stencil as a regular frame-buffer first. */
-      GPU_framebuffer_bind(gbuffer_fb);
-      GPU_framebuffer_clear_stencil(gbuffer_fb, 0x0u);
+      GPU_framebuffer_bind(*gbuffer_fb);
+      GPU_framebuffer_clear_stencil(*gbuffer_fb, 0x0u);
     }
 
     GPULoadOp combined_load_action = clear_combined ? GPU_LOADACTION_CLEAR : GPU_LOADACTION_LOAD;
 
     GPU_framebuffer_bind_ex(
-        gbuffer_fb,
+        *gbuffer_fb,
         {
             {GPU_LOADACTION_LOAD, GPU_STOREACTION_STORE},       /* Depth. */
             {combined_load_action, GPU_STOREACTION_STORE, {0}}, /* Combined. */

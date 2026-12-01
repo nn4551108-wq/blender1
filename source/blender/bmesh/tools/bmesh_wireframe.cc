@@ -24,11 +24,11 @@
 
 namespace blender {
 
-static BMLoop *bm_edge_tag_faceloop(BMEdge *e)
+static BMLoop *bm_edge_tag_faceloop(BMEdge &e)
 {
   BMLoop *l, *l_first;
 
-  l = l_first = e->l;
+  l = l_first = e.l;
   do {
     if (BM_elem_flag_test(l->f, BM_ELEM_TAG)) {
       return l;
@@ -40,7 +40,7 @@ static BMLoop *bm_edge_tag_faceloop(BMEdge *e)
 }
 
 static void bm_vert_boundary_tangent(
-    BMVert *v, float r_no[3], float r_no_face[3], BMVert **r_va_other, BMVert **r_vb_other)
+    BMVert &v, float r_no[3], float r_no_face[3], BMVert **r_va_other, BMVert **r_vb_other)
 {
   BMIter iter;
   BMEdge *e_iter;
@@ -55,7 +55,7 @@ static void bm_vert_boundary_tangent(
 
   /* get 2 boundary edges, there should only _be_ 2,
    * in case there are more - results won't be valid of course */
-  BM_ITER_ELEM (e_iter, &iter, v, BM_EDGES_OF_VERT) {
+  BM_ITER_ELEM (e_iter, &iter, &v, BM_EDGES_OF_VERT) {
     if (BM_elem_flag_test(e_iter, BM_ELEM_TAG)) {
       if (e_a == nullptr) {
         e_a = e_iter;
@@ -69,19 +69,19 @@ static void bm_vert_boundary_tangent(
 
   if (e_a && e_b) {
     /* NOTE: with an incorrectly flushed selection this can crash. */
-    l_a = bm_edge_tag_faceloop(e_a);
-    l_b = bm_edge_tag_faceloop(e_b);
+    l_a = bm_edge_tag_faceloop(*e_a);
+    l_b = bm_edge_tag_faceloop(*e_b);
 
     /* average edge face normal */
     add_v3_v3v3(no_face, l_a->f->no, l_b->f->no);
     normalize_v3(no_face);
 
     /* average edge direction */
-    v_a = BM_edge_other_vert(e_a, v);
-    v_b = BM_edge_other_vert(e_b, v);
+    v_a = BM_edge_other_vert(e_a, &v);
+    v_b = BM_edge_other_vert(e_b, &v);
 
-    sub_v3_v3v3(tvec_a, v->co, v_a->co);
-    sub_v3_v3v3(tvec_b, v_b->co, v->co);
+    sub_v3_v3v3(tvec_a, v.co, v_a->co);
+    sub_v3_v3v3(tvec_b, v_b->co, v.co);
     normalize_v3(tvec_a);
     normalize_v3(tvec_b);
     add_v3_v3v3(no_edge, tvec_a, tvec_b); /* not unit length but this is ok */
@@ -97,15 +97,15 @@ static void bm_vert_boundary_tangent(
   else {
     /* degenerate case - vertex connects a boundary edged face to other faces,
      * so we have only one boundary face - only use it for calculations */
-    l_a = bm_edge_tag_faceloop(e_a);
+    l_a = bm_edge_tag_faceloop(*e_a);
 
     copy_v3_v3(no_face, l_a->f->no);
 
     /* edge direction */
-    v_a = BM_edge_other_vert(e_a, v);
+    v_a = BM_edge_other_vert(e_a, &v);
     v_b = nullptr;
 
-    sub_v3_v3v3(no_edge, v->co, v_a->co);
+    sub_v3_v3v3(no_edge, v.co, v_a->co);
 
     /* check are we flipped the right way */
     BM_edge_calc_face_tangent(e_a, l_a, tvec_a);
@@ -126,11 +126,11 @@ static void bm_vert_boundary_tangent(
 }
 
 /* check if we are the only tagged loop-face around this edge */
-static bool bm_loop_is_radial_boundary(BMLoop *l_first)
+static bool bm_loop_is_radial_boundary(const BMLoop &l_first)
 {
-  BMLoop *l = l_first->radial_next;
+  const BMLoop *l = l_first.radial_next;
 
-  if (l == l_first) {
+  if (l == &l_first) {
     return true; /* a real boundary */
   }
 
@@ -138,12 +138,12 @@ static bool bm_loop_is_radial_boundary(BMLoop *l_first)
     if (BM_elem_flag_test(l->f, BM_ELEM_TAG)) {
       return false;
     }
-  } while ((l = l->radial_next) != l_first);
+  } while ((l = l->radial_next) != &l_first);
 
   return true;
 }
 
-void BM_mesh_wireframe(BMesh *bm,
+void BM_mesh_wireframe(BMesh &bm,
                        const float offset,
                        const float offset_fac,
                        const float offset_fac_vg,
@@ -165,14 +165,14 @@ void BM_mesh_wireframe(BMesh *bm,
   const float ofs_mid = (ofs_orig + ofs_new) / 2.0f;
   const float inset = offset / 2.0f;
   int cd_edge_crease_offset = use_crease ? CustomData_get_offset_named(
-                                               &bm->edata, CD_PROP_FLOAT, "crease_edge") :
+                                               bm.edata, CD_PROP_FLOAT, "crease_edge") :
                                            -1;
   const int cd_dvert_offset = (defgrp_index != -1) ?
-                                  CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT) :
+                                  CustomData_get_offset(bm.vdata, CD_MDEFORMVERT) :
                                   -1;
   const float offset_fac_vg_inv = 1.0f - offset_fac_vg;
 
-  const int totvert_orig = bm->totvert;
+  const int totvert_orig = bm.totvert;
 
   BMIter iter;
   BMIter itersub;
@@ -206,21 +206,21 @@ void BM_mesh_wireframe(BMesh *bm,
   int i;
 
   if (use_crease && cd_edge_crease_offset == -1) {
-    BM_data_layer_add_named(bm, &bm->edata, CD_PROP_FLOAT, "crease_edge");
-    cd_edge_crease_offset = CustomData_get_offset_named(&bm->edata, CD_PROP_FLOAT, "crease_edge");
+    BM_data_layer_add_named(bm, bm.edata, CD_PROP_FLOAT, "crease_edge");
+    cd_edge_crease_offset = CustomData_get_offset_named(bm.edata, CD_PROP_FLOAT, "crease_edge");
   }
 
-  BM_ITER_MESH_INDEX (v_src, &iter, bm, BM_VERTS_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (v_src, &iter, &bm, BM_VERTS_OF_MESH, i) {
     BM_elem_index_set(v_src, i); /* set_inline */
 
     verts_src[i] = v_src;
     BM_elem_flag_disable(v_src, BM_ELEM_TAG);
   }
-  bm->elem_index_dirty &= ~BM_VERT;
+  bm.elem_index_dirty &= ~BM_VERT;
 
   /* setup tags, all faces and verts will be tagged which will be duplicated */
 
-  BM_ITER_MESH_INDEX (f_src, &iter, bm, BM_FACES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (f_src, &iter, &bm, BM_FACES_OF_MESH, i) {
     BM_elem_index_set(f_src, i); /* set_inline */
 
     if (use_tag) {
@@ -237,10 +237,10 @@ void BM_mesh_wireframe(BMesh *bm,
       BM_elem_flag_enable(l->v, BM_ELEM_TAG);
 
       /* also tag boundary edges */
-      BM_elem_flag_set(l->e, BM_ELEM_TAG, bm_loop_is_radial_boundary(l));
+      BM_elem_flag_set(l->e, BM_ELEM_TAG, bm_loop_is_radial_boundary(*l));
     }
   }
-  bm->elem_index_dirty &= ~BM_FACE;
+  bm.elem_index_dirty &= ~BM_FACE;
 
   /* duplicate tagged verts */
   for (i = 0; i < totvert_orig; i++) {
@@ -257,7 +257,7 @@ void BM_mesh_wireframe(BMesh *bm,
         }
 
         if (cd_dvert_offset != -1) {
-          MDeformVert *dvert = static_cast<MDeformVert *>(
+          const MDeformVert *dvert = static_cast<MDeformVert *>(
               BM_ELEM_CD_GET_VOID_P(v_src, cd_dvert_offset));
           float defgrp_fac = BKE_defvert_find_weight(dvert, defgrp_index);
 
@@ -275,8 +275,8 @@ void BM_mesh_wireframe(BMesh *bm,
         fac *= verts_relfac[i];
       }
 
-      verts_neg[i] = BM_vert_create(bm, nullptr, v_src, BM_CREATE_NOP);
-      verts_pos[i] = BM_vert_create(bm, nullptr, v_src, BM_CREATE_NOP);
+      verts_neg[i] = &BM_vert_create(bm, nullptr, v_src, BM_CREATE_NOP);
+      verts_pos[i] = &BM_vert_create(bm, nullptr, v_src, BM_CREATE_NOP);
 
       if (offset == 0.0f) {
         madd_v3_v3v3fl(verts_neg[i]->co, v_src->co, v_src->no, ofs_orig * fac);
@@ -302,13 +302,13 @@ void BM_mesh_wireframe(BMesh *bm,
   }
 
   if (use_relative_offset) {
-    BM_mesh_elem_hflag_disable_all(bm, BM_VERT, BM_ELEM_TAG, false);
+    BM_mesh_elem_hflag_disable_all(&bm, BM_VERT, BM_ELEM_TAG, false);
   }
 
   verts_loop = MEM_new_array_uninitialized<BMVert *>(verts_loop_tot, __func__);
   verts_loop_tot = 0; /* count up again */
 
-  BM_ITER_MESH (f_src, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f_src, &iter, &bm, BM_FACES_OF_MESH) {
 
     if (use_tag && !BM_elem_flag_test(f_src, BM_ELEM_TAG)) {
       continue;
@@ -318,7 +318,7 @@ void BM_mesh_wireframe(BMesh *bm,
       /* Because some faces might be skipped! */
       BM_elem_index_set(l, verts_loop_tot); /* set_dirty */
 
-      BM_loop_calc_face_tangent(l, tvec);
+      BM_loop_calc_face_tangent(*l, tvec);
 
       /* create offset vert */
       fac = 1.0f;
@@ -336,7 +336,7 @@ void BM_mesh_wireframe(BMesh *bm,
       if (offset != 0.0f) {
         madd_v3_v3fl(tvec, l->v->no, ofs_mid * fac);
       }
-      verts_loop[verts_loop_tot] = BM_vert_create(bm, tvec, l->v, BM_CREATE_NOP);
+      verts_loop[verts_loop_tot] = &BM_vert_create(bm, tvec, l->v, BM_CREATE_NOP);
 
       if (use_boundary) {
         if (BM_elem_flag_test(l->e, BM_ELEM_TAG)) { /* is this a boundary? */
@@ -352,7 +352,7 @@ void BM_mesh_wireframe(BMesh *bm,
 
               BM_elem_flag_enable(v_boundary, BM_ELEM_TAG);
 
-              bm_vert_boundary_tangent(v_boundary, tvec, no_face, &va_other, &vb_other);
+              bm_vert_boundary_tangent(*v_boundary, tvec, no_face, &va_other, &vb_other);
 
               /* create offset vert */
               /* similar to code above but different angle calc */
@@ -376,7 +376,7 @@ void BM_mesh_wireframe(BMesh *bm,
               if (offset != 0.0f) {
                 madd_v3_v3fl(tvec, v_boundary->no, ofs_mid * fac);
               }
-              verts_boundary[v_boundary_index] = BM_vert_create(
+              verts_boundary[v_boundary_index] = &BM_vert_create(
                   bm, tvec, v_boundary, BM_CREATE_NOP);
             }
           }
@@ -386,9 +386,9 @@ void BM_mesh_wireframe(BMesh *bm,
       verts_loop_tot++;
     }
   }
-  bm->elem_index_dirty |= BM_LOOP;
+  bm.elem_index_dirty |= BM_LOOP;
 
-  BM_ITER_MESH (f_src, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f_src, &iter, &bm, BM_FACES_OF_MESH) {
 
     /* skip recently added faces */
     if (BM_elem_index_get(f_src) == -1) {
@@ -404,12 +404,12 @@ void BM_mesh_wireframe(BMesh *bm,
     BM_ITER_ELEM (l, &itersub, f_src, BM_LOOPS_OF_FACE) {
       BMFace *f_new;
       BMLoop *l_new;
-      BMLoop *l_next = l->next;
+      const BMLoop *l_next = l->next;
       BMVert *v_l1 = verts_loop[BM_elem_index_get(l)];
       BMVert *v_l2 = verts_loop[BM_elem_index_get(l_next)];
 
-      BMVert *v_src_l1 = l->v;
-      BMVert *v_src_l2 = l_next->v;
+      const BMVert *v_src_l1 = l->v;
+      const BMVert *v_src_l2 = l_next->v;
 
       const int i_1 = BM_elem_index_get(v_src_l1);
       const int i_2 = BM_elem_index_get(v_src_l2);
@@ -420,19 +420,19 @@ void BM_mesh_wireframe(BMesh *bm,
       BMVert *v_pos1 = verts_pos[i_1];
       BMVert *v_pos2 = verts_pos[i_2];
 
-      f_new = BM_face_create_quad_tri(bm, v_l1, v_l2, v_neg2, v_neg1, f_src, BM_CREATE_NOP);
+      f_new = BM_face_create_quad_tri(&bm, v_l1, v_l2, v_neg2, v_neg1, f_src, BM_CREATE_NOP);
       if (mat_offset) {
         f_new->mat_nr = std::clamp(f_new->mat_nr + mat_offset, 0, mat_max);
       }
       BM_elem_flag_enable(f_new, BM_ELEM_TAG);
       l_new = BM_FACE_FIRST_LOOP(f_new);
 
-      BM_elem_attrs_copy(bm, l, l_new);
-      BM_elem_attrs_copy(bm, l, l_new->prev);
-      BM_elem_attrs_copy(bm, l_next, l_new->next);
-      BM_elem_attrs_copy(bm, l_next, l_new->next->next);
+      BM_elem_attrs_copy(bm, *l, l_new);
+      BM_elem_attrs_copy(bm, *l, l_new->prev);
+      BM_elem_attrs_copy(bm, *l_next, l_new->next);
+      BM_elem_attrs_copy(bm, *l_next, l_new->next->next);
 
-      f_new = BM_face_create_quad_tri(bm, v_l2, v_l1, v_pos1, v_pos2, f_src, BM_CREATE_NOP);
+      f_new = BM_face_create_quad_tri(&bm, v_l2, v_l1, v_pos1, v_pos2, f_src, BM_CREATE_NOP);
 
       if (mat_offset) {
         f_new->mat_nr = std::clamp(f_new->mat_nr + mat_offset, 0, mat_max);
@@ -440,10 +440,10 @@ void BM_mesh_wireframe(BMesh *bm,
       BM_elem_flag_enable(f_new, BM_ELEM_TAG);
       l_new = BM_FACE_FIRST_LOOP(f_new);
 
-      BM_elem_attrs_copy(bm, l_next, l_new);
-      BM_elem_attrs_copy(bm, l_next, l_new->prev);
-      BM_elem_attrs_copy(bm, l, l_new->next);
-      BM_elem_attrs_copy(bm, l, l_new->next->next);
+      BM_elem_attrs_copy(bm, *l_next, l_new);
+      BM_elem_attrs_copy(bm, *l_next, l_new->prev);
+      BM_elem_attrs_copy(bm, *l, l_new->next);
+      BM_elem_attrs_copy(bm, *l, l_new->next->next);
 
       if (use_boundary) {
         if (BM_elem_flag_test(l->e, BM_ELEM_TAG)) {
@@ -452,29 +452,29 @@ void BM_mesh_wireframe(BMesh *bm,
           BMVert *v_b1 = verts_boundary[i_1];
           BMVert *v_b2 = verts_boundary[i_2];
 
-          f_new = BM_face_create_quad_tri(bm, v_b2, v_b1, v_neg1, v_neg2, f_src, BM_CREATE_NOP);
+          f_new = BM_face_create_quad_tri(&bm, v_b2, v_b1, v_neg1, v_neg2, f_src, BM_CREATE_NOP);
           if (mat_offset) {
             f_new->mat_nr = std::clamp(f_new->mat_nr + mat_offset, 0, mat_max);
           }
           BM_elem_flag_enable(f_new, BM_ELEM_TAG);
           l_new = BM_FACE_FIRST_LOOP(f_new);
 
-          BM_elem_attrs_copy(bm, l_next, l_new);
-          BM_elem_attrs_copy(bm, l_next, l_new->prev);
-          BM_elem_attrs_copy(bm, l, l_new->next);
-          BM_elem_attrs_copy(bm, l, l_new->next->next);
+          BM_elem_attrs_copy(bm, *l_next, l_new);
+          BM_elem_attrs_copy(bm, *l_next, l_new->prev);
+          BM_elem_attrs_copy(bm, *l, l_new->next);
+          BM_elem_attrs_copy(bm, *l, l_new->next->next);
 
-          f_new = BM_face_create_quad_tri(bm, v_b1, v_b2, v_pos2, v_pos1, f_src, BM_CREATE_NOP);
+          f_new = BM_face_create_quad_tri(&bm, v_b1, v_b2, v_pos2, v_pos1, f_src, BM_CREATE_NOP);
           if (mat_offset) {
             f_new->mat_nr = std::clamp(f_new->mat_nr + mat_offset, 0, mat_max);
           }
           BM_elem_flag_enable(f_new, BM_ELEM_TAG);
           l_new = BM_FACE_FIRST_LOOP(f_new);
 
-          BM_elem_attrs_copy(bm, l, l_new);
-          BM_elem_attrs_copy(bm, l, l_new->prev);
-          BM_elem_attrs_copy(bm, l_next, l_new->next);
-          BM_elem_attrs_copy(bm, l_next, l_new->next->next);
+          BM_elem_attrs_copy(bm, *l, l_new);
+          BM_elem_attrs_copy(bm, *l, l_new->prev);
+          BM_elem_attrs_copy(bm, *l_next, l_new->next);
+          BM_elem_attrs_copy(bm, *l_next, l_new->next->next);
 
           if (use_crease) {
             BMEdge *e_new;
@@ -535,7 +535,7 @@ void BM_mesh_wireframe(BMesh *bm,
 
       /* first ensure we keep all verts which are used in faces that weren't
        * entirely made into wire. */
-      BM_ITER_MESH (f_src, &iter, bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (f_src, &iter, &bm, BM_FACES_OF_MESH) {
         int mix_flag = 0;
         BMLoop *l_iter, *l_first;
 
@@ -565,7 +565,7 @@ void BM_mesh_wireframe(BMesh *bm,
         v_src = verts_src[i];
         BLI_assert(i == BM_elem_index_get(v_src));
         if (VERT_DUPE_TEST(v_src)) {
-          BM_vert_kill(bm, v_src);
+          BM_vert_kill(bm, *v_src);
         }
       }
 
@@ -576,7 +576,7 @@ void BM_mesh_wireframe(BMesh *bm,
     else {
       /* simple case, no tags - replace all */
       for (i = 0; i < totvert_orig; i++) {
-        BM_vert_kill(bm, verts_src[i]);
+        BM_vert_kill(bm, *verts_src[i]);
       }
     }
   }

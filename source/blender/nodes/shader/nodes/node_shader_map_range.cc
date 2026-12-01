@@ -62,9 +62,9 @@ static void node_shader_buts_map_range(ui::Layout &layout, bContext * /*C*/, Poi
   }
 }
 
-static int node_shader_map_range_ui_class(const bNode *node)
+static int node_shader_map_range_ui_class(const bNode &node)
 {
-  const NodeMapRange &storage = node_storage(*node);
+  const NodeMapRange &storage = node_storage(node);
   const eCustomDataType data_type = eCustomDataType(storage.data_type);
   if (data_type == CD_PROP_FLOAT3) {
     return NODE_CLASS_OP_VECTOR;
@@ -107,13 +107,13 @@ static void node_shader_update_map_range(bNodeTree *ntree, bNode *node)
 
 static void node_shader_init_map_range(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeMapRange *data = MEM_new<NodeMapRange>(__func__);
-  data->clamp = 1;
-  data->data_type = CD_PROP_FLOAT;
-  data->interpolation_type = NODE_MAP_RANGE_LINEAR;
+  NodeMapRange &data = *MEM_new<NodeMapRange>(__func__);
+  data.clamp = 1;
+  data.data_type = CD_PROP_FLOAT;
+  data.interpolation_type = NODE_MAP_RANGE_LINEAR;
   node->custom1 = true;                  /* use_clamp */
   node->custom2 = NODE_MAP_RANGE_LINEAR; /* interpolation */
-  node->storage = data;
+  node->storage = &data;
 }
 
 class SocketSearchOp {
@@ -122,7 +122,7 @@ class SocketSearchOp {
   eCustomDataType data_type;
   int interpolation_type = NODE_MAP_RANGE_LINEAR;
 
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("ShaderNodeMapRange"_ustr);
     node_storage(node).data_type = data_type;
@@ -207,22 +207,22 @@ static const char *gpu_shader_get_name(int mode, bool use_vector)
   return nullptr;
 }
 
-static int gpu_shader_map_range(GPUMaterial *mat,
-                                bNode *node,
+static int gpu_shader_map_range(GPUMaterial &mat,
+                                bNode &node,
                                 bNodeExecData * /*execdata*/,
                                 GPUNodeStack *in,
                                 GPUNodeStack *out)
 {
-  const NodeMapRange &storage = node_storage(*node);
+  const NodeMapRange &storage = node_storage(node);
   bool use_vector = (storage.data_type == CD_PROP_FLOAT3);
   const char *name = gpu_shader_get_name(storage.interpolation_type, use_vector);
   float clamp = storage.clamp ? 1.0f : 0.0f;
   int ret = 0;
   if (name != nullptr) {
-    ret = GPU_stack_link(mat, node, name, in, out, GPU_constant(&clamp));
+    ret = GPU_stack_link(mat, &node, name, in, out, GPU_constant(&clamp));
   }
   else {
-    ret = GPU_stack_link(mat, node, "map_range_linear", in, out, GPU_constant(&clamp));
+    ret = GPU_stack_link(mat, &node, "map_range_linear", in, out, GPU_constant(&clamp));
   }
   if (ret && storage.clamp && !use_vector &&
       !ELEM(storage.interpolation_type, NODE_MAP_RANGE_SMOOTHSTEP, NODE_MAP_RANGE_SMOOTHERSTEP))
@@ -447,7 +447,7 @@ static void sh_node_map_range_build_multi_function(NodeMultiFunctionBuilder &bui
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
-  const NodeMapRange *map_range = static_cast<NodeMapRange *>(node_->storage);
+  const NodeMapRange &map_range = *static_cast<NodeMapRange *>(node_->storage);
   NodeItem::Type type;
   NodeItem value = empty();
   NodeItem from_min = empty();
@@ -455,7 +455,7 @@ NODE_SHADER_MATERIALX_BEGIN
   NodeItem to_min = empty();
   NodeItem to_max = empty();
   NodeItem steps = empty();
-  switch (map_range->data_type) {
+  switch (map_range.data_type) {
     case CD_PROP_FLOAT:
       type = NodeItem::Type::Float;
       value = get_input_value("Value", type);
@@ -463,7 +463,7 @@ NODE_SHADER_MATERIALX_BEGIN
       from_max = get_input_value(2, type);
       to_min = get_input_value(3, type);
       to_max = get_input_value(4, type);
-      if (map_range->interpolation_type == NODE_MAP_RANGE_STEPPED) {
+      if (map_range.interpolation_type == NODE_MAP_RANGE_STEPPED) {
         steps = get_input_value(5, type);
       }
       break;
@@ -474,7 +474,7 @@ NODE_SHADER_MATERIALX_BEGIN
       from_max = get_input_value(8, type);
       to_min = get_input_value(9, type);
       to_max = get_input_value(10, type);
-      if (map_range->interpolation_type == NODE_MAP_RANGE_STEPPED) {
+      if (map_range.interpolation_type == NODE_MAP_RANGE_STEPPED) {
         steps = get_input_value(11, type);
       }
       break;
@@ -483,7 +483,7 @@ NODE_SHADER_MATERIALX_BEGIN
   }
 
   NodeItem res = empty();
-  switch (map_range->interpolation_type) {
+  switch (map_range.interpolation_type) {
     case NODE_MAP_RANGE_LINEAR:
       res = create_node("remap",
                         type,
@@ -510,7 +510,7 @@ NODE_SHADER_MATERIALX_BEGIN
       BLI_assert_unreachable();
   }
 
-  if (map_range->clamp != 0) {
+  if (map_range.clamp != 0) {
     res = res.clamp(to_min, to_max);
   }
   return res;
@@ -526,7 +526,7 @@ void register_node_type_sh_map_range()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeMapRange"_ustr, SH_NODE_MAP_RANGE);
+  common_node_type_base(ntype, "ShaderNodeMapRange"_ustr, SH_NODE_MAP_RANGE);
   ntype.ui_name = "Map Range";
   ntype.ui_description = "Remap a value from a range to a target range";
   ntype.enum_name_legacy = "MAP_RANGE";

@@ -61,74 +61,74 @@ namespace blender {
  *
  * \{ */
 
-static void gesture_modal_end(bContext *C, wmOperator *op)
+static void gesture_modal_end(const bContext &C, wmOperator &op)
 {
-  wmWindow *win = CTX_wm_window(C);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  wmWindow &win = *CTX_wm_window(C);
+  wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
 
   WM_gesture_end(win, gesture); /* Frees gesture itself, and unregisters from window. */
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 
   ED_area_tag_redraw(CTX_wm_area(C));
 
-  if (RNA_struct_find_property(op->ptr, "cursor")) {
-    WM_cursor_modal_restore(win);
+  if (RNA_struct_find_property(op.ptr, "cursor")) {
+    WM_cursor_modal_restore(&win);
   }
 }
 
-static void gesture_modal_state_to_operator(wmOperator *op, int modal_state)
+static void gesture_modal_state_to_operator(wmOperator &op, int modal_state)
 {
   PropertyRNA *prop;
 
   switch (modal_state) {
     case GESTURE_MODAL_SELECT:
     case GESTURE_MODAL_DESELECT:
-      if ((prop = RNA_struct_find_property(op->ptr, "deselect"))) {
-        RNA_property_boolean_set(op->ptr, prop, (modal_state == GESTURE_MODAL_DESELECT));
+      if ((prop = RNA_struct_find_property(op.ptr, "deselect"))) {
+        RNA_property_boolean_set(op.ptr, prop, (modal_state == GESTURE_MODAL_DESELECT));
       }
-      if ((prop = RNA_struct_find_property(op->ptr, "mode"))) {
+      if ((prop = RNA_struct_find_property(op.ptr, "mode"))) {
         RNA_property_enum_set(
-            op->ptr, prop, (modal_state == GESTURE_MODAL_DESELECT) ? SEL_OP_SUB : SEL_OP_ADD);
+            op.ptr, prop, (modal_state == GESTURE_MODAL_DESELECT) ? SEL_OP_SUB : SEL_OP_ADD);
       }
       break;
     case GESTURE_MODAL_IN:
     case GESTURE_MODAL_OUT:
-      if ((prop = RNA_struct_find_property(op->ptr, "zoom_out"))) {
-        RNA_property_boolean_set(op->ptr, prop, (modal_state == GESTURE_MODAL_OUT));
+      if ((prop = RNA_struct_find_property(op.ptr, "zoom_out"))) {
+        RNA_property_boolean_set(op.ptr, prop, (modal_state == GESTURE_MODAL_OUT));
       }
       break;
   }
 }
 
-static void gesture_init_mval_set(wmGesture *gesture, const int2 mval)
+static void gesture_init_mval_set(wmGesture &gesture, const int2 mval)
 {
-  if (gesture->edge_pan_data == nullptr) {
+  if (gesture.edge_pan_data == nullptr) {
     return;
   }
-  const View2D *v2d = gesture->edge_pan_data->v2d;
-  gesture->init_mval_view = float2(ui::view2d_region_to_view_x(v2d, mval.x),
-                                   ui::view2d_region_to_view_y(v2d, mval.y));
+  const View2D &v2d = *gesture.edge_pan_data->v2d;
+  gesture.init_mval_view = float2(ui::view2d_region_to_view_x(v2d, mval.x),
+                                  ui::view2d_region_to_view_y(v2d, mval.y));
 }
 
-static int UNUSED_FUNCTION(gesture_modal_state_from_operator)(wmOperator *op)
+static int UNUSED_FUNCTION(gesture_modal_state_from_operator)(wmOperator &op)
 {
   PropertyRNA *prop;
 
-  if ((prop = RNA_struct_find_property(op->ptr, "deselect"))) {
-    if (RNA_property_is_set(op->ptr, prop)) {
-      return RNA_property_boolean_get(op->ptr, prop) ? GESTURE_MODAL_DESELECT :
-                                                       GESTURE_MODAL_SELECT;
+  if ((prop = RNA_struct_find_property(op.ptr, "deselect"))) {
+    if (RNA_property_is_set(op.ptr, prop)) {
+      return RNA_property_boolean_get(op.ptr, prop) ? GESTURE_MODAL_DESELECT :
+                                                      GESTURE_MODAL_SELECT;
     }
   }
-  if ((prop = RNA_struct_find_property(op->ptr, "mode"))) {
-    if (RNA_property_is_set(op->ptr, prop)) {
-      return RNA_property_enum_get(op->ptr, prop) == SEL_OP_SUB ? GESTURE_MODAL_DESELECT :
-                                                                  GESTURE_MODAL_SELECT;
+  if ((prop = RNA_struct_find_property(op.ptr, "mode"))) {
+    if (RNA_property_is_set(op.ptr, prop)) {
+      return RNA_property_enum_get(op.ptr, prop) == SEL_OP_SUB ? GESTURE_MODAL_DESELECT :
+                                                                 GESTURE_MODAL_SELECT;
     }
   }
-  if ((prop = RNA_struct_find_property(op->ptr, "zoom_out"))) {
-    if (RNA_property_is_set(op->ptr, prop)) {
-      return RNA_property_boolean_get(op->ptr, prop) ? GESTURE_MODAL_OUT : GESTURE_MODAL_IN;
+  if ((prop = RNA_struct_find_property(op.ptr, "zoom_out"))) {
+    if (RNA_property_is_set(op.ptr, prop)) {
+      return RNA_property_boolean_get(op.ptr, prop) ? GESTURE_MODAL_OUT : GESTURE_MODAL_IN;
     }
   }
   return GESTURE_MODAL_NOP;
@@ -147,27 +147,27 @@ static int UNUSED_FUNCTION(gesture_modal_state_from_operator)(wmOperator *op)
  *
  * \{ */
 
-static bool gesture_box_apply_rect(wmOperator *op)
+static bool gesture_box_apply_rect(wmOperator &op)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  const rcti *rect = static_cast<const rcti *>(gesture->customdata);
+  const wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
+  const rcti &rect = *static_cast<const rcti *>(gesture.customdata);
 
-  if (rect->xmin == rect->xmax || rect->ymin == rect->ymax) {
+  if (rect.xmin == rect.xmax || rect.ymin == rect.ymax) {
     return false;
   }
 
   /* Operator arguments and storage. */
-  RNA_int_set(op->ptr, "xmin", min_ii(rect->xmin, rect->xmax));
-  RNA_int_set(op->ptr, "ymin", min_ii(rect->ymin, rect->ymax));
-  RNA_int_set(op->ptr, "xmax", max_ii(rect->xmin, rect->xmax));
-  RNA_int_set(op->ptr, "ymax", max_ii(rect->ymin, rect->ymax));
+  RNA_int_set(op.ptr, "xmin", min_ii(rect.xmin, rect.xmax));
+  RNA_int_set(op.ptr, "ymin", min_ii(rect.ymin, rect.ymax));
+  RNA_int_set(op.ptr, "xmax", max_ii(rect.xmin, rect.xmax));
+  RNA_int_set(op.ptr, "ymax", max_ii(rect.ymin, rect.ymax));
 
   return true;
 }
 
-static bool gesture_box_apply(bContext *C, wmOperator *op)
+static bool gesture_box_apply(bContext *C, wmOperator &op)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  const wmGesture *gesture = static_cast<wmGesture *>(op.customdata);
 
   if (!gesture_box_apply_rect(op)) {
     return false;
@@ -177,7 +177,7 @@ static bool gesture_box_apply(bContext *C, wmOperator *op)
     gesture_modal_state_to_operator(op, gesture->modal_state);
   }
 
-  const wmOperatorStatus retval = op->type->exec(C, op);
+  const wmOperatorStatus retval = op.type->exec(C, &op);
   OPERATOR_RETVAL_CHECK(retval);
 
   return (retval & OPERATOR_FINISHED) ? true : false;
@@ -185,25 +185,25 @@ static bool gesture_box_apply(bContext *C, wmOperator *op)
 
 wmOperatorStatus WM_gesture_box_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const ARegion *region = CTX_wm_region(C);
-  const bool wait_for_input = !WM_event_is_mouse_drag_or_press(event) &&
+  wmWindow &win = *CTX_wm_window(*C);
+  const ARegion *region = CTX_wm_region(*C);
+  const bool wait_for_input = !WM_event_is_mouse_drag_or_press(*event) &&
                               RNA_boolean_get(op->ptr, "wait_for_input");
 
   if (wait_for_input) {
-    op->customdata = WM_gesture_new(win, region, event, WM_GESTURE_CROSS_RECT);
+    op->customdata = &WM_gesture_new(win, *region, *event, WM_GESTURE_CROSS_RECT);
   }
   else {
-    op->customdata = WM_gesture_new(win, region, event, WM_GESTURE_RECT);
+    op->customdata = &WM_gesture_new(win, *region, *event, WM_GESTURE_RECT);
   }
 
   {
-    wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-    gesture->wait_for_input = wait_for_input;
+    wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+    gesture.wait_for_input = wait_for_input;
     if (ui::view2d_edge_pan_poll(C)) {
-      gesture->edge_pan_data = MEM_new<ui::View2DEdgePanData>(__func__);
+      gesture.edge_pan_data = MEM_new<ui::View2DEdgePanData>(__func__);
       ui::view2d_edge_pan_init(C,
-                               gesture->edge_pan_data,
+                               gesture.edge_pan_data,
                                GESTURE_EDGE_PAN_INSIDE_PAD,
                                GESTURE_EDGE_PAN_OUTSIDE_PAD,
                                GESTURE_EDGE_PAN_SPEED_RAMP,
@@ -211,34 +211,34 @@ wmOperatorStatus WM_gesture_box_invoke(bContext *C, wmOperator *op, const wmEven
                                GESTURE_EDGE_PAN_DELAY,
                                GESTURE_EDGE_PAN_ZOOM_INFLUENCE);
 
-      const rcti *rect = static_cast<const rcti *>(gesture->customdata);
-      gesture_init_mval_set(gesture, int2(rect->xmin, rect->ymin));
+      const rcti &rect = *static_cast<const rcti *>(gesture.customdata);
+      gesture_init_mval_set(gesture, int2(rect.xmin, rect.ymin));
     }
   }
 
   /* Add modal handler. */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 wmOperatorStatus WM_gesture_box_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  rcti *rect = static_cast<rcti *>(gesture->customdata);
+  const wmWindow *win = CTX_wm_window(*C);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  rcti *rect = static_cast<rcti *>(gesture.customdata);
 
   if (event->type == EVT_MODAL_MAP) {
     switch (event->val) {
       case GESTURE_MODAL_MOVE: {
-        gesture->move = !gesture->move;
+        gesture.move = !gesture.move;
         break;
       }
       case GESTURE_MODAL_BEGIN: {
-        if (gesture->type == WM_GESTURE_CROSS_RECT && gesture->is_active == false) {
-          gesture->is_active = true;
+        if (gesture.type == WM_GESTURE_CROSS_RECT && gesture.is_active == false) {
+          gesture.is_active = true;
           wm_gesture_tag_redraw(win);
         }
         break;
@@ -247,18 +247,18 @@ wmOperatorStatus WM_gesture_box_modal(bContext *C, wmOperator *op, const wmEvent
       case GESTURE_MODAL_DESELECT:
       case GESTURE_MODAL_IN:
       case GESTURE_MODAL_OUT: {
-        if (gesture->wait_for_input) {
-          gesture->modal_state = event->val;
+        if (gesture.wait_for_input) {
+          gesture.modal_state = event->val;
         }
-        if (gesture_box_apply(C, op)) {
-          gesture_modal_end(C, op);
+        if (gesture_box_apply(C, *op)) {
+          gesture_modal_end(*C, *op);
           return OPERATOR_FINISHED;
         }
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
       case GESTURE_MODAL_CANCEL: {
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
     }
@@ -266,31 +266,31 @@ wmOperatorStatus WM_gesture_box_modal(bContext *C, wmOperator *op, const wmEvent
   else {
     switch (event->type) {
       case MOUSEMOVE: {
-        if (gesture->edge_pan_data) {
-          const View2D *v2d = gesture->edge_pan_data->v2d;
-          ui::view2d_edge_pan_apply_event(C, gesture->edge_pan_data, event);
-          if (!gesture->move) {
-            rect->xmin = ui::view2d_view_to_region_x(v2d, gesture->init_mval_view.x);
-            rect->ymin = ui::view2d_view_to_region_y(v2d, gesture->init_mval_view.y);
+        if (gesture.edge_pan_data) {
+          const View2D *v2d = gesture.edge_pan_data->v2d;
+          ui::view2d_edge_pan_apply_event(C, gesture.edge_pan_data, *event);
+          if (!gesture.move) {
+            rect->xmin = ui::view2d_view_to_region_x(*v2d, gesture.init_mval_view.x);
+            rect->ymin = ui::view2d_view_to_region_y(*v2d, gesture.init_mval_view.y);
           }
         }
 
-        if (gesture->type == WM_GESTURE_CROSS_RECT && gesture->is_active == false) {
-          rect->xmin = rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymin = rect->ymax = event->xy[1] - gesture->winrct.ymin;
+        if (gesture.type == WM_GESTURE_CROSS_RECT && gesture.is_active == false) {
+          rect->xmin = rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymin = rect->ymax = event->xy[1] - gesture.winrct.ymin;
           gesture_init_mval_set(gesture, int2(rect->xmin, rect->ymin));
         }
-        else if (gesture->move) {
-          BLI_rcti_translate(rect,
-                             (event->xy[0] - gesture->winrct.xmin) - rect->xmax,
-                             (event->xy[1] - gesture->winrct.ymin) - rect->ymax);
+        else if (gesture.move) {
+          BLI_rcti_translate(*rect,
+                             (event->xy[0] - gesture.winrct.xmin) - rect->xmax,
+                             (event->xy[1] - gesture.winrct.ymin) - rect->ymax);
           gesture_init_mval_set(gesture, int2(rect->xmin, rect->ymin));
         }
         else {
-          rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymax = event->xy[1] - gesture->winrct.ymin;
+          rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymax = event->xy[1] - gesture.winrct.ymin;
         }
-        gesture_box_apply_rect(op);
+        gesture_box_apply_rect(*op);
 
         wm_gesture_tag_redraw(win);
 
@@ -310,13 +310,13 @@ wmOperatorStatus WM_gesture_box_modal(bContext *C, wmOperator *op, const wmEvent
     }
   }
 
-  gesture->is_active_prev = gesture->is_active;
+  gesture.is_active_prev = gesture.is_active;
   return OPERATOR_RUNNING_MODAL;
 }
 
 void WM_gesture_box_cancel(bContext *C, wmOperator *op)
 {
-  gesture_modal_end(C, op);
+  gesture_modal_end(*C, *op);
 }
 
 /** \} */
@@ -330,81 +330,81 @@ void WM_gesture_box_cancel(bContext *C, wmOperator *op)
  *
  * \{ */
 
-static void gesture_circle_apply(bContext *C, wmOperator *op);
+static void gesture_circle_apply(bContext *C, wmOperator &op);
 
 wmOperatorStatus WM_gesture_circle_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const bool wait_for_input = !WM_event_is_mouse_drag_or_press(event) &&
+  wmWindow &win = *CTX_wm_window(*C);
+  const bool wait_for_input = !WM_event_is_mouse_drag_or_press(*event) &&
                               RNA_boolean_get(op->ptr, "wait_for_input");
 
-  op->customdata = WM_gesture_new(win, CTX_wm_region(C), event, WM_GESTURE_CIRCLE);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  rcti *rect = static_cast<rcti *>(gesture->customdata);
+  op->customdata = &WM_gesture_new(win, *CTX_wm_region(*C), *event, WM_GESTURE_CIRCLE);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  rcti &rect = *static_cast<rcti *>(gesture.customdata);
 
   /* Default or previously stored value. */
-  rect->xmax = RNA_int_get(op->ptr, "radius");
+  rect.xmax = RNA_int_get(op->ptr, "radius");
 
-  gesture->wait_for_input = wait_for_input;
+  gesture.wait_for_input = wait_for_input;
 
   /* Starting with the mode starts immediately,
    * like having 'wait_for_input' disabled (some tools use this). */
-  if (gesture->wait_for_input == false) {
-    gesture->is_active = true;
-    gesture_circle_apply(C, op);
-    gesture->is_active_prev = true;
+  if (gesture.wait_for_input == false) {
+    gesture.is_active = true;
+    gesture_circle_apply(C, *op);
+    gesture.is_active_prev = true;
   }
 
   /* Add modal handler. */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gesture_circle_apply(bContext *C, wmOperator *op)
+static void gesture_circle_apply(bContext *C, wmOperator &op)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  const rcti *rect = static_cast<const rcti *>(gesture->customdata);
+  const wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
+  const rcti *rect = static_cast<const rcti *>(gesture.customdata);
 
-  if (gesture->wait_for_input && (gesture->modal_state == GESTURE_MODAL_NOP)) {
+  if (gesture.wait_for_input && (gesture.modal_state == GESTURE_MODAL_NOP)) {
     return;
   }
 
   /* Operator arguments and storage. */
-  RNA_int_set(op->ptr, "x", rect->xmin);
-  RNA_int_set(op->ptr, "y", rect->ymin);
-  RNA_int_set(op->ptr, "radius", rect->xmax);
+  RNA_int_set(op.ptr, "x", rect->xmin);
+  RNA_int_set(op.ptr, "y", rect->ymin);
+  RNA_int_set(op.ptr, "radius", rect->xmax);
 
   /* When 'wait_for_input' is false,
    * use properties to get the selection state (typically tool settings).
    * This is done so executing as a mode can select & de-select, see: #58594. */
-  if (gesture->wait_for_input) {
-    gesture_modal_state_to_operator(op, gesture->modal_state);
+  if (gesture.wait_for_input) {
+    gesture_modal_state_to_operator(op, gesture.modal_state);
   }
 
-  if (op->type->exec) {
-    const wmOperatorStatus retval = op->type->exec(C, op);
+  if (op.type->exec) {
+    const wmOperatorStatus retval = op.type->exec(C, &op);
     OPERATOR_RETVAL_CHECK(retval);
   }
 }
 
 wmOperatorStatus WM_gesture_circle_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  rcti *rect = static_cast<rcti *>(gesture->customdata);
+  const wmWindow *win = CTX_wm_window(*C);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  rcti *rect = static_cast<rcti *>(gesture.customdata);
 
   if (event->type == MOUSEMOVE) {
 
-    rect->xmin = event->xy[0] - gesture->winrct.xmin;
-    rect->ymin = event->xy[1] - gesture->winrct.ymin;
+    rect->xmin = event->xy[0] - gesture.winrct.xmin;
+    rect->ymin = event->xy[1] - gesture.winrct.ymin;
 
     wm_gesture_tag_redraw(win);
 
-    if (gesture->is_active) {
-      gesture_circle_apply(C, op);
+    if (gesture.is_active) {
+      gesture_circle_apply(C, *op);
     }
   }
   else if (event->type == EVT_MODAL_MAP) {
@@ -436,19 +436,19 @@ wmOperatorStatus WM_gesture_circle_modal(bContext *C, wmOperator *op, const wmEv
       case GESTURE_MODAL_SELECT:
       case GESTURE_MODAL_DESELECT:
       case GESTURE_MODAL_NOP: {
-        if (gesture->wait_for_input) {
-          gesture->modal_state = event->val;
+        if (gesture.wait_for_input) {
+          gesture.modal_state = event->val;
         }
         if (event->val == GESTURE_MODAL_NOP) {
           /* Single action, click-drag & release to exit. */
-          if (gesture->wait_for_input == false) {
+          if (gesture.wait_for_input == false) {
             is_finished = true;
           }
         }
         else {
           /* Apply first click. */
-          gesture->is_active = true;
-          gesture_circle_apply(C, op);
+          gesture.is_active = true;
+          gesture_circle_apply(C, *op);
           wm_gesture_tag_redraw(win);
         }
         break;
@@ -459,7 +459,7 @@ wmOperatorStatus WM_gesture_circle_modal(bContext *C, wmOperator *op, const wmEv
     }
 
     if (is_finished) {
-      gesture_modal_end(C, op);
+      gesture_modal_end(*C, *op);
       return OPERATOR_FINISHED; /* Use finish or we don't get an undo. */
     }
 
@@ -486,13 +486,13 @@ wmOperatorStatus WM_gesture_circle_modal(bContext *C, wmOperator *op, const wmEv
   }
 #endif
 
-  gesture->is_active_prev = gesture->is_active;
+  gesture.is_active_prev = gesture.is_active;
   return OPERATOR_RUNNING_MODAL;
 }
 
 void WM_gesture_circle_cancel(bContext *C, wmOperator *op)
 {
-  gesture_modal_end(C, op);
+  gesture_modal_end(*C, *op);
 }
 
 #if 0
@@ -508,7 +508,7 @@ void WM_OT_circle_gesture(wmOperatorType *ot)
   ot->poll = WM_operator_winactive;
 
   /* Properties. */
-  WM_operator_properties_gesture_circle(ot);
+  WM_operator_properties_gesture_circle(*ot);
 }
 #endif
 
@@ -525,20 +525,20 @@ void WM_OT_circle_gesture(wmOperatorType *ot)
 
 wmOperatorStatus WM_gesture_lasso_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(*C);
   PropertyRNA *prop;
 
-  op->customdata = WM_gesture_new(win, CTX_wm_region(C), event, WM_GESTURE_LASSO);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  gesture->use_smooth = RNA_boolean_get(op->ptr, "use_smooth_stroke");
+  op->customdata = &WM_gesture_new(win, *CTX_wm_region(*C), *event, WM_GESTURE_LASSO);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  gesture.use_smooth = RNA_boolean_get(op->ptr, "use_smooth_stroke");
 
   /* Add modal handler. */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   if ((prop = RNA_struct_find_property(op->ptr, "cursor"))) {
-    WM_cursor_modal_set(win, RNA_property_int_get(op->ptr, prop));
+    WM_cursor_modal_set(&win, RNA_property_int_get(op->ptr, prop));
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -546,10 +546,10 @@ wmOperatorStatus WM_gesture_lasso_invoke(bContext *C, wmOperator *op, const wmEv
 
 wmOperatorStatus WM_gesture_lines_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(*C);
   PropertyRNA *prop;
 
-  op->customdata = WM_gesture_new(win, CTX_wm_region(C), event, WM_GESTURE_LINES);
+  op->customdata = &WM_gesture_new(win, *CTX_wm_region(*C), *event, WM_GESTURE_LINES);
   wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
   if ((prop = RNA_struct_find_property(op->ptr, "use_smooth_stroke"))) {
     gesture->use_smooth = RNA_property_boolean_get(op->ptr, prop);
@@ -558,33 +558,33 @@ wmOperatorStatus WM_gesture_lines_invoke(bContext *C, wmOperator *op, const wmEv
   /* Add modal handler. */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   if ((prop = RNA_struct_find_property(op->ptr, "cursor"))) {
-    WM_cursor_modal_set(win, RNA_property_int_get(op->ptr, prop));
+    WM_cursor_modal_set(&win, RNA_property_int_get(op->ptr, prop));
   }
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static wmOperatorStatus gesture_lasso_apply(bContext *C, wmOperator *op)
+static wmOperatorStatus gesture_lasso_apply(bContext &C, wmOperator &op)
 {
   wmOperatorStatus retval = OPERATOR_FINISHED;
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  const wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
   PointerRNA itemptr;
 
   /* Operator storage as path. */
 
-  RNA_collection_clear(op->ptr, "path");
-  for (const float2 &point : gesture->lasso_points) {
-    RNA_collection_add(op->ptr, "path", &itemptr);
+  RNA_collection_clear(op.ptr, "path");
+  for (const float2 &point : gesture.lasso_points) {
+    RNA_collection_add(op.ptr, "path", &itemptr);
     RNA_float_set_array(&itemptr, "loc", point);
   }
 
   gesture_modal_end(C, op);
 
-  if (op->type->exec) {
-    retval = op->type->exec(C, op);
+  if (op.type->exec) {
+    retval = op.type->exec(&C, &op);
     OPERATOR_RETVAL_CHECK(retval);
   }
 
@@ -593,14 +593,14 @@ static wmOperatorStatus gesture_lasso_apply(bContext *C, wmOperator *op)
 
 wmOperatorStatus WM_gesture_lasso_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  const float factor = gesture->use_smooth ? RNA_float_get(op->ptr, "smooth_stroke_factor") : 0.0f;
-  const int radius = gesture->use_smooth ? RNA_int_get(op->ptr, "smooth_stroke_radius") : 0;
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  const float factor = gesture.use_smooth ? RNA_float_get(op->ptr, "smooth_stroke_factor") : 0.0f;
+  const int radius = gesture.use_smooth ? RNA_int_get(op->ptr, "smooth_stroke_radius") : 0;
 
   if (event->type == EVT_MODAL_MAP) {
     switch (event->val) {
       case GESTURE_MODAL_MOVE: {
-        gesture->move = !gesture->move;
+        gesture.move = !gesture.move;
         break;
       }
     }
@@ -609,25 +609,25 @@ wmOperatorStatus WM_gesture_lasso_modal(bContext *C, wmOperator *op, const wmEve
     switch (event->type) {
       case MOUSEMOVE:
       case INBETWEEN_MOUSEMOVE: {
-        wm_gesture_tag_redraw(CTX_wm_window(C));
-        gesture->mval = int2((event->xy[0] - gesture->winrct.xmin),
-                             (event->xy[1] - gesture->winrct.ymin));
+        wm_gesture_tag_redraw(CTX_wm_window(*C));
+        gesture.mval = int2((event->xy[0] - gesture.winrct.xmin),
+                            (event->xy[1] - gesture.winrct.ymin));
 
         {
-          Vector<float2> &lasso = gesture->lasso_points;
-          const float2 current_mouse_position = float2(gesture->mval);
+          Vector<float2> &lasso = gesture.lasso_points;
+          const float2 current_mouse_position = float2(gesture.mval);
           const float2 last_position = lasso.last();
 
           const float2 delta = current_mouse_position - last_position;
           const float dist_squared = math::length_squared(delta);
 
           /* Move the lasso. */
-          if (gesture->move) {
+          if (gesture.move) {
             for (float2 &point : lasso) {
               point += delta;
             }
           }
-          else if (gesture->use_smooth) {
+          else if (gesture.use_smooth) {
             if (dist_squared > square_f(radius)) {
               lasso.append(math::interpolate(current_mouse_position, last_position, factor));
             }
@@ -644,12 +644,12 @@ wmOperatorStatus WM_gesture_lasso_modal(bContext *C, wmOperator *op, const wmEve
       case MIDDLEMOUSE:
       case RIGHTMOUSE: {
         if (event->val == KM_RELEASE) { /* Key release. */
-          return gesture_lasso_apply(C, op);
+          return gesture_lasso_apply(*C, *op);
         }
         break;
       }
       case EVT_ESCKEY: {
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
       default: {
@@ -658,7 +658,7 @@ wmOperatorStatus WM_gesture_lasso_modal(bContext *C, wmOperator *op, const wmEve
     }
   }
 
-  gesture->is_active_prev = gesture->is_active;
+  gesture.is_active_prev = gesture.is_active;
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -669,22 +669,22 @@ wmOperatorStatus WM_gesture_lines_modal(bContext *C, wmOperator *op, const wmEve
 
 void WM_gesture_lasso_cancel(bContext *C, wmOperator *op)
 {
-  gesture_modal_end(C, op);
+  gesture_modal_end(*C, *op);
 }
 
 void WM_gesture_lines_cancel(bContext *C, wmOperator *op)
 {
-  gesture_modal_end(C, op);
+  gesture_modal_end(*C, *op);
 }
 
-Array<int2> WM_gesture_lasso_path_to_array(bContext * /*C*/, wmOperator *op)
+Array<int2> WM_gesture_lasso_path_to_array(const bContext * /*C*/, wmOperator &op)
 {
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "path");
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "path");
   BLI_assert(prop != nullptr);
   if (!prop) {
     return {};
   }
-  const int len = RNA_property_collection_length(op->ptr, prop);
+  const int len = RNA_property_collection_length(op.ptr, prop);
   if (len == 0) {
     return {};
   }
@@ -692,7 +692,7 @@ Array<int2> WM_gesture_lasso_path_to_array(bContext * /*C*/, wmOperator *op)
   int i = 0;
   Array<int2> mcoords(len);
 
-  RNA_PROP_BEGIN (op->ptr, itemptr, prop) {
+  RNA_PROP_BEGIN (op.ptr, itemptr, prop) {
     float loc[2];
     RNA_float_get_array(&itemptr, "loc", loc);
     mcoords[i] = int2(loc[0], loc[1]);
@@ -736,7 +736,7 @@ void WM_OT_lasso_gesture(wmOperatorType *ot)
   ot->flag = OPTYPE_DEPENDS_ON_CURSOR;
 
   prop = RNA_def_property(ot->srna, "path", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_struct_runtime(ot->srna, prop, RNA_OperatorMousePath);
+  RNA_def_property_struct_runtime(ot->srna, *prop, RNA_OperatorMousePath);
 }
 #endif
 
@@ -751,18 +751,18 @@ void WM_OT_lasso_gesture(wmOperatorType *ot)
  * \{ */
 wmOperatorStatus WM_gesture_polyline_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(*C);
   PropertyRNA *prop;
 
-  op->customdata = WM_gesture_new(win, CTX_wm_region(C), event, WM_GESTURE_POLYLINE);
+  op->customdata = &WM_gesture_new(win, *CTX_wm_region(*C), *event, WM_GESTURE_POLYLINE);
 
   /* add modal handler */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   if ((prop = RNA_struct_find_property(op->ptr, "cursor"))) {
-    WM_cursor_modal_set(win, RNA_property_int_get(op->ptr, prop));
+    WM_cursor_modal_set(&win, RNA_property_int_get(op->ptr, prop));
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -806,36 +806,36 @@ static bool gesture_polyline_can_apply(const wmGesture &wmGesture, const bool is
   return true;
 }
 
-static wmOperatorStatus gesture_polyline_apply(bContext *C,
-                                               wmOperator *op,
+static wmOperatorStatus gesture_polyline_apply(bContext &C,
+                                               wmOperator &op,
                                                const bool is_click_submitted)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  BLI_assert(gesture_polyline_can_apply(*gesture, is_click_submitted));
+  wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
+  BLI_assert(gesture_polyline_can_apply(gesture, is_click_submitted));
 
-  const int valid_points = gesture_polyline_valid_points(*gesture, is_click_submitted);
+  const int valid_points = gesture_polyline_valid_points(gesture, is_click_submitted);
 
   PointerRNA itemptr;
   float loc[2];
-  RNA_collection_clear(op->ptr, "path");
-  for (const short2 &point : gesture->polyline_points) {
+  RNA_collection_clear(op.ptr, "path");
+  for (const short2 &point : gesture.polyline_points) {
     loc[0] = point.x;
     loc[1] = point.y;
-    RNA_collection_add(op->ptr, "path", &itemptr);
+    RNA_collection_add(op.ptr, "path", &itemptr);
     RNA_float_set_array(&itemptr, "loc", loc);
   }
-  if (valid_points > gesture->polyline_points.size()) {
-    loc[0] = gesture->mval.x;
-    loc[1] = gesture->mval.y;
-    RNA_collection_add(op->ptr, "path", &itemptr);
+  if (valid_points > gesture.polyline_points.size()) {
+    loc[0] = gesture.mval.x;
+    loc[1] = gesture.mval.y;
+    RNA_collection_add(op.ptr, "path", &itemptr);
     RNA_float_set_array(&itemptr, "loc", loc);
   }
 
   gesture_modal_end(C, op);
 
   wmOperatorStatus retval = OPERATOR_FINISHED;
-  if (op->type->exec) {
-    retval = op->type->exec(C, op);
+  if (op.type->exec) {
+    retval = op.type->exec(&C, &op);
     OPERATOR_RETVAL_CHECK(retval);
   }
 
@@ -852,7 +852,7 @@ wmOperatorStatus WM_gesture_polyline_modal(bContext *C, wmOperator *op, const wm
         gesture->move = !gesture->move;
         break;
       case GESTURE_MODAL_SELECT: {
-        wm_gesture_tag_redraw(CTX_wm_window(C));
+        wm_gesture_tag_redraw(CTX_wm_window(*C));
         Vector<short2> &border = gesture->polyline_points;
         const short2 prev = border.last();
 
@@ -868,7 +868,7 @@ wmOperatorStatus WM_gesture_polyline_modal(bContext *C, wmOperator *op, const wm
         if (dist < wm::gesture::POLYLINE_CLICK_RADIUS * UI_SCALE_FAC &&
             gesture_polyline_can_apply(*gesture, true))
         {
-          return gesture_polyline_apply(C, op, true);
+          return gesture_polyline_apply(*C, *op, true);
         }
 
         border.append(short2(gesture->mval));
@@ -876,11 +876,11 @@ wmOperatorStatus WM_gesture_polyline_modal(bContext *C, wmOperator *op, const wm
       }
       case GESTURE_MODAL_CONFIRM:
         if (gesture_polyline_can_apply(*gesture, false)) {
-          return gesture_polyline_apply(C, op, false);
+          return gesture_polyline_apply(*C, *op, false);
         }
         break;
       case GESTURE_MODAL_CANCEL:
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
     }
   }
@@ -888,7 +888,7 @@ wmOperatorStatus WM_gesture_polyline_modal(bContext *C, wmOperator *op, const wm
     switch (event->type) {
       case MOUSEMOVE:
       case INBETWEEN_MOUSEMOVE: {
-        wm_gesture_tag_redraw(CTX_wm_window(C));
+        wm_gesture_tag_redraw(CTX_wm_window(*C));
         gesture->mval = int2((event->xy[0] - gesture->winrct.xmin),
                              (event->xy[1] - gesture->winrct.ymin));
         Vector<short2> &border = gesture->polyline_points;
@@ -915,7 +915,7 @@ wmOperatorStatus WM_gesture_polyline_modal(bContext *C, wmOperator *op, const wm
   return OPERATOR_RUNNING_MODAL;
 }
 
-void WM_gesture_polyline_cancel(bContext *C, wmOperator *op)
+void WM_gesture_polyline_cancel(const bContext &C, wmOperator &op)
 {
   gesture_modal_end(C, op);
 }
@@ -949,7 +949,7 @@ void WM_OT_polyline_gesture(wmOperatorType *ot)
 
   ot->poll = WM_operator_winactive;
 
-  WM_operator_properties_gesture_polyline(ot);
+  WM_operator_properties_gesture_polyline(*ot);
 }
 #endif
 
@@ -988,24 +988,24 @@ static SnapAngle get_snap_angle(const ScrArea &area, const ToolSettings &tool_se
   return snap_angle;
 }
 
-static bool gesture_straightline_apply(bContext *C, wmOperator *op)
+static bool gesture_straightline_apply(bContext *C, wmOperator &op)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  const rcti *rect = static_cast<const rcti *>(gesture->customdata);
+  const wmGesture &gesture = *static_cast<wmGesture *>(op.customdata);
+  const rcti &rect = *static_cast<const rcti *>(gesture.customdata);
 
-  if (rect->xmin == rect->xmax && rect->ymin == rect->ymax) {
+  if (rect.xmin == rect.xmax && rect.ymin == rect.ymax) {
     return false;
   }
 
   /* Operator arguments and storage. */
-  RNA_int_set(op->ptr, "xstart", rect->xmin);
-  RNA_int_set(op->ptr, "ystart", rect->ymin);
-  RNA_int_set(op->ptr, "xend", rect->xmax);
-  RNA_int_set(op->ptr, "yend", rect->ymax);
-  RNA_boolean_set(op->ptr, "flip", gesture->use_flip);
+  RNA_int_set(op.ptr, "xstart", rect.xmin);
+  RNA_int_set(op.ptr, "ystart", rect.ymin);
+  RNA_int_set(op.ptr, "xend", rect.xmax);
+  RNA_int_set(op.ptr, "yend", rect.ymax);
+  RNA_boolean_set(op.ptr, "flip", gesture.use_flip);
 
-  if (op->type->exec) {
-    const wmOperatorStatus retval = op->type->exec(C, op);
+  if (op.type->exec) {
+    const wmOperatorStatus retval = op.type->exec(C, &op);
     OPERATOR_RETVAL_CHECK(retval);
   }
 
@@ -1014,23 +1014,23 @@ static bool gesture_straightline_apply(bContext *C, wmOperator *op)
 
 wmOperatorStatus WM_gesture_straightline_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(*C);
   PropertyRNA *prop;
 
-  op->customdata = WM_gesture_new(win, CTX_wm_region(C), event, WM_GESTURE_STRAIGHTLINE);
+  op->customdata = &WM_gesture_new(win, *CTX_wm_region(*C), *event, WM_GESTURE_STRAIGHTLINE);
 
-  if (WM_event_is_mouse_drag_or_press(event)) {
-    wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-    gesture->is_active = true;
+  if (WM_event_is_mouse_drag_or_press(*event)) {
+    wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+    gesture.is_active = true;
   }
 
   /* Add modal handler. */
   WM_event_add_modal_handler(C, op);
 
-  wm_gesture_tag_redraw(win);
+  wm_gesture_tag_redraw(&win);
 
   if ((prop = RNA_struct_find_property(op->ptr, "cursor"))) {
-    WM_cursor_modal_set(win, RNA_property_int_get(op->ptr, prop));
+    WM_cursor_modal_set(&win, RNA_property_int_get(op->ptr, prop));
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -1040,16 +1040,16 @@ wmOperatorStatus WM_gesture_straightline_active_side_invoke(bContext *C,
                                                             const wmEvent *event)
 {
   WM_gesture_straightline_invoke(C, op, event);
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  gesture->draw_active_side = true;
-  gesture->use_flip = false;
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  gesture.draw_active_side = true;
+  gesture.use_flip = false;
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void wm_gesture_straightline_do_angle_snap(rcti *rect, float snap_angle)
+static void wm_gesture_straightline_do_angle_snap(rcti &rect, float snap_angle)
 {
-  const float line_start[2] = {float(rect->xmin), float(rect->ymin)};
-  const float line_end[2] = {float(rect->xmax), float(rect->ymax)};
+  const float line_start[2] = {float(rect.xmin), float(rect.ymin)};
+  const float line_end[2] = {float(rect.xmax), float(rect.ymax)};
   const float x_axis[2] = {1.0f, 0.0f};
 
   float line_direction[2];
@@ -1065,8 +1065,8 @@ static void wm_gesture_straightline_do_angle_snap(rcti *rect, float snap_angle)
   mul_v2_fl(line_snapped_end, line_length);
   add_v2_v2(line_snapped_end, line_start);
 
-  rect->xmax = int(line_snapped_end[0]);
-  rect->ymax = int(line_snapped_end[1]);
+  rect.xmax = int(line_snapped_end[0]);
+  rect.ymax = int(line_snapped_end[1]);
 
   /* Check whether `angle_snapped` is a multiple of 45 degrees, if so ensure X and Y directions
    * are the same length (there could be an off-by-one due to rounding error). */
@@ -1076,60 +1076,60 @@ static void wm_gesture_straightline_do_angle_snap(rcti *rect, float snap_angle)
   if ((compare_ff(fract_45, 0.0f, 1e-6) || compare_ff(fabsf(fract_45), 1.0f, 1e-6)) &&
       !(compare_ff(fract_90, 0.0f, 1e-6) || compare_ff(fabsf(fract_90), 1.0f, 1e-6)))
   {
-    int xlen = abs(rect->xmax - rect->xmin);
-    int ylen = rect->ymax - rect->ymin;
+    int xlen = abs(rect.xmax - rect.xmin);
+    int ylen = rect.ymax - rect.ymin;
     if (abs(ylen) != xlen) {
       ylen = xlen * (ylen >= 0 ? 1 : -1);
-      rect->ymax = rect->ymin + ylen;
+      rect.ymax = rect.ymin + ylen;
     }
   }
 }
 
 wmOperatorStatus WM_gesture_straightline_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const Scene *scene = CTX_data_scene(C);
-  const ScrArea *area = CTX_wm_area(C);
-  const SnapAngle snap_angle = get_snap_angle(*area, *scene->toolsettings);
+  const Scene &scene = *CTX_data_scene(C);
+  const ScrArea &area = *CTX_wm_area(*C);
+  const SnapAngle snap_angle = get_snap_angle(area, *scene.toolsettings);
 
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  wmWindow *win = CTX_wm_window(C);
-  rcti *rect = static_cast<rcti *>(gesture->customdata);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  const wmWindow *win = CTX_wm_window(*C);
+  rcti *rect = static_cast<rcti *>(gesture.customdata);
 
   if (event->type == EVT_MODAL_MAP) {
     switch (event->val) {
       case GESTURE_MODAL_MOVE: {
-        gesture->move = !gesture->move;
+        gesture.move = !gesture.move;
         break;
       }
       case GESTURE_MODAL_BEGIN: {
-        if (gesture->is_active == false) {
-          gesture->is_active = true;
+        if (gesture.is_active == false) {
+          gesture.is_active = true;
           wm_gesture_tag_redraw(win);
         }
         break;
       }
       case GESTURE_MODAL_SNAP: {
         /* Toggle snapping on/off. */
-        gesture->use_snap = !gesture->use_snap;
+        gesture.use_snap = !gesture.use_snap;
         break;
       }
       case GESTURE_MODAL_FLIP: {
         /* Toggle flipping on/off. */
-        gesture->use_flip = !gesture->use_flip;
-        gesture_straightline_apply(C, op);
+        gesture.use_flip = !gesture.use_flip;
+        gesture_straightline_apply(C, *op);
         wm_gesture_tag_redraw(win);
         break;
       }
       case GESTURE_MODAL_SELECT: {
-        if (gesture_straightline_apply(C, op)) {
-          gesture_modal_end(C, op);
+        if (gesture_straightline_apply(C, *op)) {
+          gesture_modal_end(*C, *op);
           return OPERATOR_FINISHED;
         }
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
       case GESTURE_MODAL_CANCEL: {
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
     }
@@ -1137,25 +1137,25 @@ wmOperatorStatus WM_gesture_straightline_modal(bContext *C, wmOperator *op, cons
   else {
     switch (event->type) {
       case MOUSEMOVE: {
-        if (gesture->is_active == false) {
-          rect->xmin = rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymin = rect->ymax = event->xy[1] - gesture->winrct.ymin;
+        if (gesture.is_active == false) {
+          rect->xmin = rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymin = rect->ymax = event->xy[1] - gesture.winrct.ymin;
         }
-        else if (gesture->move) {
-          BLI_rcti_translate(rect,
-                             (event->xy[0] - gesture->winrct.xmin) - rect->xmax,
-                             (event->xy[1] - gesture->winrct.ymin) - rect->ymax);
-          gesture_straightline_apply(C, op);
+        else if (gesture.move) {
+          BLI_rcti_translate(*rect,
+                             (event->xy[0] - gesture.winrct.xmin) - rect->xmax,
+                             (event->xy[1] - gesture.winrct.ymin) - rect->ymax);
+          gesture_straightline_apply(C, *op);
         }
         else {
-          rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymax = event->xy[1] - gesture->winrct.ymin;
-          gesture_straightline_apply(C, op);
+          rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymax = event->xy[1] - gesture.winrct.ymin;
+          gesture_straightline_apply(C, *op);
         }
 
-        if (gesture->use_snap) {
-          wm_gesture_straightline_do_angle_snap(rect, snap_angle.increment);
-          gesture_straightline_apply(C, op);
+        if (gesture.use_snap) {
+          wm_gesture_straightline_do_angle_snap(*rect, snap_angle.increment);
+          gesture_straightline_apply(C, *op);
         }
 
         wm_gesture_tag_redraw(win);
@@ -1168,7 +1168,7 @@ wmOperatorStatus WM_gesture_straightline_modal(bContext *C, wmOperator *op, cons
     }
   }
 
-  gesture->is_active_prev = gesture->is_active;
+  gesture.is_active_prev = gesture.is_active;
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -1176,35 +1176,35 @@ wmOperatorStatus WM_gesture_straightline_oneshot_modal(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  const Scene *scene = CTX_data_scene(C);
-  const ScrArea *area = CTX_wm_area(C);
-  const SnapAngle snap_angle = get_snap_angle(*area, *scene->toolsettings);
+  const Scene &scene = *CTX_data_scene(C);
+  const ScrArea &area = *CTX_wm_area(*C);
+  const SnapAngle snap_angle = get_snap_angle(area, *scene.toolsettings);
 
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  wmWindow *win = CTX_wm_window(C);
-  rcti *rect = static_cast<rcti *>(gesture->customdata);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  const wmWindow *win = CTX_wm_window(*C);
+  rcti *rect = static_cast<rcti *>(gesture.customdata);
 
   if (event->type == EVT_MODAL_MAP) {
     switch (event->val) {
       case GESTURE_MODAL_MOVE: {
-        gesture->move = !gesture->move;
+        gesture.move = !gesture.move;
         break;
       }
       case GESTURE_MODAL_BEGIN: {
-        if (gesture->is_active == false) {
-          gesture->is_active = true;
+        if (gesture.is_active == false) {
+          gesture.is_active = true;
           wm_gesture_tag_redraw(win);
         }
         break;
       }
       case GESTURE_MODAL_SNAP: {
         /* Toggle snapping on/off. */
-        gesture->use_snap = !gesture->use_snap;
+        gesture.use_snap = !gesture.use_snap;
         break;
       }
       case GESTURE_MODAL_FLIP: {
         /* Toggle flip on/off. */
-        gesture->use_flip = !gesture->use_flip;
+        gesture.use_flip = !gesture.use_flip;
         wm_gesture_tag_redraw(win);
         break;
       }
@@ -1212,18 +1212,18 @@ wmOperatorStatus WM_gesture_straightline_oneshot_modal(bContext *C,
       case GESTURE_MODAL_DESELECT:
       case GESTURE_MODAL_IN:
       case GESTURE_MODAL_OUT: {
-        if (gesture->wait_for_input) {
-          gesture->modal_state = event->val;
+        if (gesture.wait_for_input) {
+          gesture.modal_state = event->val;
         }
-        if (gesture_straightline_apply(C, op)) {
-          gesture_modal_end(C, op);
+        if (gesture_straightline_apply(C, *op)) {
+          gesture_modal_end(*C, *op);
           return OPERATOR_FINISHED;
         }
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
       case GESTURE_MODAL_CANCEL: {
-        gesture_modal_end(C, op);
+        gesture_modal_end(*C, *op);
         return OPERATOR_CANCELLED;
       }
     }
@@ -1231,22 +1231,22 @@ wmOperatorStatus WM_gesture_straightline_oneshot_modal(bContext *C,
   else {
     switch (event->type) {
       case MOUSEMOVE: {
-        if (gesture->is_active == false) {
-          rect->xmin = rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymin = rect->ymax = event->xy[1] - gesture->winrct.ymin;
+        if (gesture.is_active == false) {
+          rect->xmin = rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymin = rect->ymax = event->xy[1] - gesture.winrct.ymin;
         }
-        else if (gesture->move) {
-          BLI_rcti_translate(rect,
-                             (event->xy[0] - gesture->winrct.xmin) - rect->xmax,
-                             (event->xy[1] - gesture->winrct.ymin) - rect->ymax);
+        else if (gesture.move) {
+          BLI_rcti_translate(*rect,
+                             (event->xy[0] - gesture.winrct.xmin) - rect->xmax,
+                             (event->xy[1] - gesture.winrct.ymin) - rect->ymax);
         }
         else {
-          rect->xmax = event->xy[0] - gesture->winrct.xmin;
-          rect->ymax = event->xy[1] - gesture->winrct.ymin;
+          rect->xmax = event->xy[0] - gesture.winrct.xmin;
+          rect->ymax = event->xy[1] - gesture.winrct.ymin;
         }
 
-        if (gesture->use_snap) {
-          wm_gesture_straightline_do_angle_snap(rect, snap_angle.increment);
+        if (gesture.use_snap) {
+          wm_gesture_straightline_do_angle_snap(*rect, snap_angle.increment);
         }
 
         wm_gesture_tag_redraw(win);
@@ -1259,13 +1259,13 @@ wmOperatorStatus WM_gesture_straightline_oneshot_modal(bContext *C,
     }
   }
 
-  gesture->is_active_prev = gesture->is_active;
+  gesture.is_active_prev = gesture.is_active;
   return OPERATOR_RUNNING_MODAL;
 }
 
 void WM_gesture_straightline_cancel(bContext *C, wmOperator *op)
 {
-  gesture_modal_end(C, op);
+  gesture_modal_end(*C, *op);
 }
 
 #if 0
@@ -1284,7 +1284,7 @@ void WM_OT_straightline_gesture(wmOperatorType *ot)
 
   ot->poll = WM_operator_winactive;
 
-  WM_operator_properties_gesture_straightline(ot, 0);
+  WM_operator_properties_gesture_straightline(*ot, 0);
 }
 #endif
 

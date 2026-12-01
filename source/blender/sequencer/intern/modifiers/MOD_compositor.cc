@@ -94,11 +94,11 @@ class CompositorModifierContext : public CompositorContext {
   CompositorModifierContext(const ModifierApplyContext &mod_context,
                             compositor::StaticCacheManager &cache_manager,
                             bke::ComputeContextCache &compute_context_cache,
-                            SequencerCompositorModifierData *modifier_data)
+                            SequencerCompositorModifierData &modifier_data)
       : CompositorContext(
             cache_manager, compute_context_cache, mod_context.render_data, mod_context.strip),
         mod_context_(mod_context),
-        modifier_data_(modifier_data),
+        modifier_data_(&modifier_data),
         image_buffer_(mod_context.result.image),
         mask_(*this, compositor::ResultType::Color, compositor::ResultPrecision::Full),
         timeline_frame_(mod_context.timeline_frame),
@@ -106,7 +106,7 @@ class CompositorModifierContext : public CompositorContext {
             *render_data_.scene, *modifier_data_->node_group, compute_context_cache))
   {
     PointerRNA ptr = RNA_pointer_create_discrete(
-        &mod_context.render_data.scene->id, RNA_SequencerCompositorModifierData, modifier_data);
+        &mod_context.render_data.scene->id, RNA_SequencerCompositorModifierData, &modifier_data);
     properties_ptr_ = RNA_pointer_get(&ptr, "properties");
   }
 
@@ -131,7 +131,7 @@ class CompositorModifierContext : public CompositorContext {
     return compositor::Domain(int2(image_buffer_->x, image_buffer_->y));
   }
 
-  void write_viewer(compositor::Result &viewer_result) override
+  void write_viewer(const compositor::Result &viewer_result) override
   {
     write_viewer_impl(viewer_result, *image_buffer_);
   }
@@ -162,20 +162,20 @@ class CompositorModifierContext : public CompositorContext {
       const bke::bNodeSocketType &typeinfo = input_socket->socket_typeinfo();
       const eNodeSocketDatatype socket_type = typeinfo.type;
       const bool valid_socket_type = node_group.typeinfo->valid_socket_type(node_group.typeinfo,
-                                                                            &typeinfo);
+                                                                            typeinfo);
       /* Fallback to ResultType::Float for invalid inputs. */
       const ResultType result_type = valid_socket_type ?
                                          compositor::get_node_interface_socket_result_type(
                                              *input_socket) :
                                          ResultType::Float;
-      Result *input_result = new Result(this->create_result(result_type, ResultPrecision::Full));
+      Result &input_result = *new Result(this->create_result(result_type, ResultPrecision::Full));
       if (input_socket == interface_inputs[0]) {
         if (socket_type == SOCK_RGBA) {
           /* First socket is the image input. */
-          create_result_from_input(*input_result, *image_buffer_);
+          create_result_from_input(input_result, *image_buffer_);
         }
         else {
-          input_result->allocate_invalid();
+          input_result.allocate_invalid();
         }
       }
       else if (is_mask_used && input_socket == interface_inputs[1]) {
@@ -183,30 +183,30 @@ class CompositorModifierContext : public CompositorContext {
           /* Second socket is the mask input. */
           render_mask_input(this->mod_context_, this->timeline_frame_);
           if (this->mask_.is_allocated()) {
-            input_result->set_type(this->mask_.type());
-            input_result->set_precision(this->mask_.precision());
-            input_result->share_data(this->mask_);
-            input_result->set_transformation(this->mod_context_.transform_comp_result);
+            input_result.set_type(this->mask_.type());
+            input_result.set_precision(this->mask_.precision());
+            input_result.share_data(this->mask_);
+            input_result.set_transformation(this->mod_context_.transform_comp_result);
           }
           else {
-            input_result->allocate_invalid();
+            input_result.allocate_invalid();
           }
         }
         else {
-          input_result->allocate_invalid();
+          input_result.allocate_invalid();
         }
       }
       else if (valid_socket_type) {
         /* Remaining inputs read their value from the exposed RNA property. */
-        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, *input_result);
+        set_input_result_from_rna(inputs_ptr, *input_socket, socket_type, input_result);
       }
       else {
         /* Unsupported sockets. */
-        input_result->allocate_invalid();
+        input_result.allocate_invalid();
       }
 
-      node_group_operation.map_input_to_result(input_socket->identifier, input_result);
-      inputs.append(std::unique_ptr<Result>(input_result));
+      node_group_operation.map_input_to_result(input_socket->identifier, &input_result);
+      inputs.append(std::unique_ptr<Result>(&input_result));
     }
 
     {
@@ -270,18 +270,18 @@ class CompositorModifierContext : public CompositorContext {
 
 static void compositor_modifier_init_data(StripModifierData *strip_modifier_data)
 {
-  SequencerCompositorModifierData *modifier_data =
-      reinterpret_cast<SequencerCompositorModifierData *>(strip_modifier_data);
-  modifier_data->node_group = nullptr;
+  SequencerCompositorModifierData &modifier_data =
+      *reinterpret_cast<SequencerCompositorModifierData *>(strip_modifier_data);
+  modifier_data.node_group = nullptr;
 }
 
 static void compositor_modifier_apply(ModifierApplyContext &context,
-                                      StripModifierData *strip_modifier_data)
+                                      StripModifierData &strip_modifier_data)
 {
   PRF_scope_with_name("SeqModCompositor", ProfileCategory::Draw);
-  SequencerCompositorModifierData *modifier_data =
-      reinterpret_cast<SequencerCompositorModifierData *>(strip_modifier_data);
-  if (!modifier_data->node_group) {
+  SequencerCompositorModifierData &modifier_data =
+      reinterpret_cast<SequencerCompositorModifierData &>(strip_modifier_data);
+  if (!modifier_data.node_group) {
     return;
   }
 
@@ -306,11 +306,11 @@ static void compositor_modifier_apply(ModifierApplyContext &context,
   context.result.translation += com_mod_context.get_result_translation();
 }
 
-static PointerRNA *modifier_panel_get_property_pointers(Panel *panel)
+static PointerRNA &modifier_panel_get_property_pointers(Panel &panel)
 {
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
-  BLI_assert(*ptr);
-  BLI_assert(RNA_struct_is_a(ptr->type, RNA_StripModifier));
+  PointerRNA &ptr = *ui::panel_custom_data_get(panel);
+  BLI_assert(ptr);
+  BLI_assert(RNA_struct_is_a(ptr.type, RNA_StripModifier));
   ui::panel_context_pointer_set(panel, "modifier", ptr);
   return ptr;
 }
@@ -318,11 +318,11 @@ static PointerRNA *modifier_panel_get_property_pointers(Panel *panel)
 static void compositor_modifier_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *modifier_ptr = modifier_panel_get_property_pointers(panel);
+  PointerRNA &modifier_ptr = modifier_panel_get_property_pointers(*panel);
   nodes::draw_compositor_nodes_modifier_ui(*C, modifier_ptr, layout);
 }
 
-static void compositor_modifier_register(ARegionType *region_type)
+static void compositor_modifier_register(ARegionType &region_type)
 {
   modifier_panel_register(
       region_type, eSeqModifierType_Compositor, compositor_modifier_panel_draw);

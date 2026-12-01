@@ -136,12 +136,12 @@ const char *ffmpeg_last_error()
   return ffmpeg_last_error_buffer;
 }
 
-static bool ffmpeg_container_has_real_video(const AVFormatContext *format_ctx)
+static bool ffmpeg_container_has_real_video(const AVFormatContext &format_ctx)
 {
-  for (int i = 0; i < format_ctx->nb_streams; i++) {
-    const AVStream *stream = format_ctx->streams[i];
-    if (stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
-        (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) == 0)
+  for (int i = 0; i < format_ctx.nb_streams; i++) {
+    const AVStream &stream = *format_ctx.streams[i];
+    if (stream.codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
+        (stream.disposition & AV_DISPOSITION_ATTACHED_PIC) == 0)
     {
       return true;
     }
@@ -149,15 +149,15 @@ static bool ffmpeg_container_has_real_video(const AVFormatContext *format_ctx)
   return false;
 }
 
-bool ffmpeg_stream_counts_as_video(const AVFormatContext *format_ctx, const AVStream *stream)
+bool ffmpeg_stream_counts_as_video(const AVFormatContext *format_ctx, const AVStream &stream)
 {
-  if (stream->codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
+  if (stream.codecpar->codec_type != AVMEDIA_TYPE_VIDEO) {
     return false;
   }
-  if ((stream->disposition & AV_DISPOSITION_ATTACHED_PIC) == 0) {
+  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) == 0) {
     return true;
   }
-  return !ffmpeg_container_has_real_video(format_ctx);
+  return !ffmpeg_container_has_real_video(*format_ctx);
 }
 
 static int isffmpeg(const char *filepath)
@@ -210,10 +210,10 @@ static int isffmpeg(const char *filepath)
     return 0;
   }
 
-  AVCodecParameters *codec_par = pFormatCtx->streams[videoStream]->codecpar;
+  const AVCodecParameters &codec_par = *pFormatCtx->streams[videoStream]->codecpar;
 
   /* Find the decoder for the video stream */
-  pCodec = avcodec_find_decoder(codec_par->codec_id);
+  pCodec = avcodec_find_decoder(codec_par.codec_id);
   if (pCodec == nullptr) {
     avformat_close_input(&pFormatCtx);
     return 0;
@@ -287,8 +287,12 @@ static inline void deinterlace_line(uint8_t *dst,
   }
 }
 
-static inline void deinterlace_line_inplace(
-    uint8_t *lum_m4, uint8_t *lum_m3, uint8_t *lum_m2, uint8_t *lum_m1, uint8_t *lum, int size)
+static inline void deinterlace_line_inplace(uint8_t *lum_m4,
+                                            const uint8_t *lum_m3,
+                                            uint8_t *lum_m2,
+                                            const uint8_t *lum_m1,
+                                            const uint8_t *lum,
+                                            int size)
 {
   const uint8_t *cm = ff_compat_crop_tab + MAX_NEG_CROP;
   int sum;
@@ -486,53 +490,53 @@ AVCodecID mov_av_codec_id_get(IMB_Ffmpeg_Codec_ID id)
   return AV_CODEC_ID_NONE;
 }
 
-static void ffmpeg_preset_set(RenderData *rd, int preset)
+static void ffmpeg_preset_set(RenderData &rd, int preset)
 {
-  bool is_ntsc = (rd->frs_sec != 25);
+  bool is_ntsc = (rd.frs_sec != 25);
 
   switch (preset) {
     case FFMPEG_PRESET_H264:
-      rd->ffcodecdata.type = FFMPEG_AVI;
-      rd->ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_H264);
-      rd->ffcodecdata.video_bitrate = 6000;
-      rd->ffcodecdata.gop_size = is_ntsc ? 18 : 15;
-      rd->ffcodecdata.rc_max_rate = 9000;
-      rd->ffcodecdata.rc_min_rate = 0;
-      rd->ffcodecdata.rc_buffer_size = 224 * 8;
-      rd->ffcodecdata.mux_packet_size = 2048;
-      rd->ffcodecdata.mux_rate = 10080000;
+      rd.ffcodecdata.type = FFMPEG_AVI;
+      rd.ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_H264);
+      rd.ffcodecdata.video_bitrate = 6000;
+      rd.ffcodecdata.gop_size = is_ntsc ? 18 : 15;
+      rd.ffcodecdata.rc_max_rate = 9000;
+      rd.ffcodecdata.rc_min_rate = 0;
+      rd.ffcodecdata.rc_buffer_size = 224 * 8;
+      rd.ffcodecdata.mux_packet_size = 2048;
+      rd.ffcodecdata.mux_rate = 10080000;
       break;
 
     case FFMPEG_PRESET_THEORA:
     case FFMPEG_PRESET_XVID:
       if (preset == FFMPEG_PRESET_XVID) {
-        rd->ffcodecdata.type = FFMPEG_AVI;
-        rd->ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_MPEG4);
+        rd.ffcodecdata.type = FFMPEG_AVI;
+        rd.ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_MPEG4);
       }
       else if (preset == FFMPEG_PRESET_THEORA) {
-        rd->ffcodecdata.type = FFMPEG_OGG; /* XXX broken */
-        rd->ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_THEORA);
+        rd.ffcodecdata.type = FFMPEG_OGG; /* XXX broken */
+        rd.ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_THEORA);
       }
 
-      rd->ffcodecdata.video_bitrate = 6000;
-      rd->ffcodecdata.gop_size = is_ntsc ? 18 : 15;
-      rd->ffcodecdata.rc_max_rate = 9000;
-      rd->ffcodecdata.rc_min_rate = 0;
-      rd->ffcodecdata.rc_buffer_size = 224 * 8;
-      rd->ffcodecdata.mux_packet_size = 2048;
-      rd->ffcodecdata.mux_rate = 10080000;
+      rd.ffcodecdata.video_bitrate = 6000;
+      rd.ffcodecdata.gop_size = is_ntsc ? 18 : 15;
+      rd.ffcodecdata.rc_max_rate = 9000;
+      rd.ffcodecdata.rc_min_rate = 0;
+      rd.ffcodecdata.rc_buffer_size = 224 * 8;
+      rd.ffcodecdata.mux_packet_size = 2048;
+      rd.ffcodecdata.mux_rate = 10080000;
       break;
 
     case FFMPEG_PRESET_AV1:
-      rd->ffcodecdata.type = FFMPEG_AV1;
-      rd->ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_AV1);
-      rd->ffcodecdata.video_bitrate = 6000;
-      rd->ffcodecdata.gop_size = is_ntsc ? 18 : 15;
-      rd->ffcodecdata.rc_max_rate = 9000;
-      rd->ffcodecdata.rc_min_rate = 0;
-      rd->ffcodecdata.rc_buffer_size = 224 * 8;
-      rd->ffcodecdata.mux_packet_size = 2048;
-      rd->ffcodecdata.mux_rate = 10080000;
+      rd.ffcodecdata.type = FFMPEG_AV1;
+      rd.ffcodecdata.codec_id_set(FFMPEG_CODEC_ID_AV1);
+      rd.ffcodecdata.video_bitrate = 6000;
+      rd.ffcodecdata.gop_size = is_ntsc ? 18 : 15;
+      rd.ffcodecdata.rc_max_rate = 9000;
+      rd.ffcodecdata.rc_min_rate = 0;
+      rd.ffcodecdata.rc_buffer_size = 224 * 8;
+      rd.ffcodecdata.mux_packet_size = 2048;
+      rd.ffcodecdata.mux_rate = 10080000;
       break;
   }
 }
@@ -793,7 +797,7 @@ bool MOV_hardware_encoder_available(const RenderData &rd)
 
   const int depth = rd.im_format.depth;
   int width, height;
-  BKE_render_resolution(&rd, false, &width, &height);
+  BKE_render_resolution(rd, false, width, height);
   if (ffmpeg_hw_encode_settings_unsupported_reason(codec_id,
                                                    crf,
                                                    rd.ffcodecdata.rc_min_rate,
@@ -865,25 +869,25 @@ void MOV_exit()
 #endif
 }
 
-void MOV_validate_output_settings(RenderData *rd, const ImageFormatData *imf)
+void MOV_validate_output_settings(RenderData &rd, const ImageFormatData &imf)
 {
 #ifdef WITH_FFMPEG
 
-  if (imf->imtype == R_IMF_IMTYPE_FFMPEG) {
-    if (rd->ffcodecdata.type <= 0 || rd->ffcodecdata.codec_id_get() <= 0 ||
-        rd->ffcodecdata.video_bitrate <= 1)
+  if (imf.imtype == R_IMF_IMTYPE_FFMPEG) {
+    if (rd.ffcodecdata.type <= 0 || rd.ffcodecdata.codec_id_get() <= 0 ||
+        rd.ffcodecdata.video_bitrate <= 1)
     {
       ffmpeg_preset_set(rd, FFMPEG_PRESET_H264);
-      rd->ffcodecdata.constant_rate_factor = FFM_CRF_MEDIUM;
-      rd->ffcodecdata.ffmpeg_preset = FFM_PRESET_GOOD;
-      rd->ffcodecdata.type = FFMPEG_MKV;
+      rd.ffcodecdata.constant_rate_factor = FFM_CRF_MEDIUM;
+      rd.ffcodecdata.ffmpeg_preset = FFM_PRESET_GOOD;
+      rd.ffcodecdata.type = FFMPEG_MKV;
     }
-    if (rd->ffcodecdata.type == FFMPEG_OGG) {
-      rd->ffcodecdata.type = FFMPEG_MPEG2;
+    if (rd.ffcodecdata.type == FFMPEG_OGG) {
+      rd.ffcodecdata.type = FFMPEG_MPEG2;
     }
   }
 #else
-  UNUSED_VARS(rd, imf);
+  UNUSED_VARS(&rd, &imf);
 #endif
 }
 

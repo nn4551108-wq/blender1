@@ -81,7 +81,7 @@ class PointsOfCurveInput final : public bke::GeometryFieldInput {
       }
     }
 
-    fn::FieldEvaluator evaluator{context, &mask};
+    fn::FieldEvaluator evaluator{context, mask};
     evaluator.add(curve_index_);
     evaluator.add(sort_index_);
     evaluator.evaluate();
@@ -212,7 +212,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodePointsOfCurve"_ustr, GEO_NODE_CURVE_TOPOLOGY_POINTS_OF_CURVE);
+      ntype, "GeometryNodePointsOfCurve"_ustr, GEO_NODE_CURVE_TOPOLOGY_POINTS_OF_CURVE);
   ntype.ui_name = "Points of Curve";
   ntype.ui_description = "Retrieve a point index within a curve";
   ntype.enum_name_legacy = "POINTS_OF_CURVE";

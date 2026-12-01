@@ -30,7 +30,7 @@ TEST(heap, SimpleEmpty)
 {
   HeapSimple *heap;
 
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
   EXPECT_TRUE(BLI_heapsimple_is_empty(heap));
   EXPECT_EQ(BLI_heapsimple_len(heap), 0);
   BLI_heapsimple_free(heap, nullptr);
@@ -41,7 +41,7 @@ TEST(heap, SimpleOne)
   HeapSimple *heap;
   const char *in = "test";
 
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
 
   BLI_heapsimple_insert(heap, 0.0f, const_cast<char *>(in));
   EXPECT_FALSE(BLI_heapsimple_is_empty(heap));
@@ -55,7 +55,7 @@ TEST(heap, SimpleOne)
 TEST(heap, SimpleRange)
 {
   const int items_total = SIZE;
-  HeapSimple *heap = BLI_heapsimple_new();
+  HeapSimple *heap = &BLI_heapsimple_new();
   for (int in = 0; in < items_total; in++) {
     BLI_heapsimple_insert(heap, float(in), POINTER_FROM_INT(in));
   }
@@ -69,7 +69,7 @@ TEST(heap, SimpleRange)
 TEST(heap, SimpleRangeReverse)
 {
   const int items_total = SIZE;
-  HeapSimple *heap = BLI_heapsimple_new();
+  HeapSimple *heap = &BLI_heapsimple_new();
   for (int in = 0; in < items_total; in++) {
     BLI_heapsimple_insert(heap, float(-in), POINTER_FROM_INT(-in));
   }
@@ -83,7 +83,7 @@ TEST(heap, SimpleRangeReverse)
 TEST(heap, SimpleDuplicates)
 {
   const int items_total = SIZE;
-  HeapSimple *heap = BLI_heapsimple_new();
+  HeapSimple *heap = &BLI_heapsimple_new();
   for (int in = 0; in < items_total; in++) {
     BLI_heapsimple_insert(heap, 1.0f, nullptr);
   }
@@ -96,7 +96,7 @@ TEST(heap, SimpleDuplicates)
 
 static void random_heapsimple_helper(const int items_total, const int random_seed)
 {
-  HeapSimple *heap = BLI_heapsimple_new();
+  HeapSimple *heap = &BLI_heapsimple_new();
   float *values = MEM_new_array_uninitialized<float>(size_t(items_total), __func__);
   range_fl(values, items_total);
   BLI_array_randomize(values, sizeof(float), items_total, random_seed);

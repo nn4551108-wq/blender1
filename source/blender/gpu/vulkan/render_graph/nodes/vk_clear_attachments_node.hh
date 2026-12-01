@@ -38,7 +38,7 @@ class VKClearAttachmentsNode : public VKNodeInfo<VKNodeType::CLEAR_ATTACHMENTS,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  void set_node_data(Node &node, Storage &storage, const CreateInfo &create_info)
+  void set_node_data(Node &node, Storage &storage, const CreateInfo &create_info) const
   {
     node.storage_index = storage.clear_attachments.append_and_get_index(create_info);
   }
@@ -48,7 +48,7 @@ class VKClearAttachmentsNode : public VKNodeInfo<VKNodeType::CLEAR_ATTACHMENTS,
    */
   void build_links(VKResourceStateTracker & /*resources*/,
                    VKRenderGraphLinks & /*links*/,
-                   const CreateInfo & /*create_info*/) override
+                   const CreateInfo & /*create_info*/) const override
   {
   }
 
@@ -58,7 +58,7 @@ class VKClearAttachmentsNode : public VKNodeInfo<VKNodeType::CLEAR_ATTACHMENTS,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.clear_attachments(
         data.attachment_count, data.attachments, 1, &data.vk_clear_rect);

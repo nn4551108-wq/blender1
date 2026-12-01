@@ -72,7 +72,7 @@ static float compute_voxel_size_from_amount(const float voxel_amount,
  * Initializes the VolumeComponent of a GeometrySet with a new Volume from points.
  * The grid class should be either openvdb::GRID_FOG_VOLUME or openvdb::GRID_LEVEL_SET.
  */
-static void initialize_volume_component_from_points(GeoNodeExecParams &params,
+static void initialize_volume_component_from_points(const GeoNodeExecParams &params,
                                                     GeometrySet &r_geometry_set)
 {
   Vector<float3> positions;
@@ -113,14 +113,14 @@ static void initialize_volume_component_from_points(GeoNodeExecParams &params,
     return;
   }
 
-  Volume *volume = BKE_id_new_nomain<Volume>(nullptr);
+  Volume &volume = *BKE_id_new_nomain<Volume>(nullptr);
 
   const float density = params.get_input<float>("Density"_ustr);
   geometry::fog_volume_grid_add_from_points(
       volume, "density", positions, radii, voxel_size, density);
 
   r_geometry_set.keep_only({GeometryComponent::Type::Volume, GeometryComponent::Type::Edit});
-  r_geometry_set.replace_volume(volume);
+  r_geometry_set.replace_volume(&volume);
 }
 
 #endif /* WITH_OPENVDB */
@@ -193,7 +193,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodePointsToVolume"_ustr, GEO_NODE_POINTS_TO_VOLUME);
+  geo_node_type_base(ntype, "GeometryNodePointsToVolume"_ustr, GEO_NODE_POINTS_TO_VOLUME);
   ntype.ui_name = "Points to Volume";
   ntype.ui_description = "Generate a fog volume sphere around every point";
   ntype.enum_name_legacy = "POINTS_TO_VOLUME";

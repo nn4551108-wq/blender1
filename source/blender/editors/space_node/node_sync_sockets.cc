@@ -33,9 +33,9 @@
 
 namespace blender::ed::space_node {
 
-static Vector<bNode *> get_nodes_to_sync(bContext &C, PointerRNA *ptr)
+static Vector<bNode *> get_nodes_to_sync(const bContext &C, PointerRNA *ptr)
 {
-  SpaceNode &snode = *CTX_wm_space_node(&C);
+  SpaceNode &snode = *CTX_wm_space_node(C);
   if (!snode.edittree) {
     return {};
   }
@@ -43,7 +43,7 @@ static Vector<bNode *> get_nodes_to_sync(bContext &C, PointerRNA *ptr)
   std::optional<std::string> node_name;
   PropertyRNA *node_name_prop = RNA_struct_find_property(ptr, "node_name");
   if (RNA_property_is_set(ptr, node_name_prop)) {
-    node_name = RNA_property_string_get(ptr, node_name_prop);
+    node_name = RNA_property_string_get(*ptr, node_name_prop);
   }
 
   Vector<bNode *> nodes_to_sync;
@@ -67,7 +67,7 @@ static Vector<bNode *> get_nodes_to_sync(bContext &C, PointerRNA *ptr)
 static wmOperatorStatus sockets_sync_exec(bContext *C, wmOperator *op)
 {
   Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   if (!snode.edittree) {
     return OPERATOR_CANCELLED;
   }
@@ -82,16 +82,16 @@ static wmOperatorStatus sockets_sync_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static std::string sockets_sync_get_description(bContext *C, wmOperatorType *ot, PointerRNA *ptr)
+static std::string sockets_sync_get_description(bContext *C, wmOperatorType &ot, PointerRNA *ptr)
 {
   Vector<bNode *> nodes_to_sync = get_nodes_to_sync(*C, ptr);
   if (nodes_to_sync.size() != 1) {
-    return TIP_(ot->description);
+    return TIP_(ot.description);
   }
   const bNode &node = *nodes_to_sync.first();
   std::string description = nodes::sync_node_description_get(*C, node);
   if (description.empty()) {
-    return TIP_(ot->description);
+    return TIP_(ot.description);
   }
   return description;
 }

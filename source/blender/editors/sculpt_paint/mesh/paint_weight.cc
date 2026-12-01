@@ -189,14 +189,14 @@ struct WPaintData : public PaintModeData {
   }
 };
 
-static MDeformVert *defweight_prev_init(MDeformVert *dvert_prev,
-                                        MDeformVert *dvert_curr,
+static MDeformVert &defweight_prev_init(MDeformVert *dvert_prev,
+                                        const MDeformVert *dvert_curr,
                                         int index)
 {
-  const MDeformVert *dv_curr = &dvert_curr[index];
-  MDeformVert *dv_prev = &dvert_prev[index];
-  if (dv_prev->flag == 1) {
-    dv_prev->flag = 0;
+  const MDeformVert &dv_curr = dvert_curr[index];
+  MDeformVert &dv_prev = dvert_prev[index];
+  if (dv_prev.flag == 1) {
+    dv_prev.flag = 0;
     BKE_defvert_copy(dv_prev, dv_curr);
   }
   return dv_prev;
@@ -286,7 +286,7 @@ static float wpaint_undo_lock_relative(
 
 /* ----------------------------------------------------- */
 
-static void do_weight_paint_normalize_all(MDeformVert *dvert,
+static void do_weight_paint_normalize_all(MDeformVert &dvert,
                                           const int defbase_tot,
                                           const bool *vgroup_validmap)
 {
@@ -294,7 +294,7 @@ static void do_weight_paint_normalize_all(MDeformVert *dvert,
   uint i, tot = 0;
   MDeformWeight *dw;
 
-  for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+  for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
     if (dw->def_nr < defbase_tot && vgroup_validmap[dw->def_nr]) {
       tot++;
       sum += dw->weight;
@@ -308,7 +308,7 @@ static void do_weight_paint_normalize_all(MDeformVert *dvert,
   if (sum != 0.0f) {
     fac = 1.0f / sum;
 
-    for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+    for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
       if (dw->def_nr < defbase_tot && vgroup_validmap[dw->def_nr]) {
         dw->weight *= fac;
       }
@@ -318,7 +318,7 @@ static void do_weight_paint_normalize_all(MDeformVert *dvert,
     /* hrmf, not a factor in this case */
     fac = 1.0f / tot;
 
-    for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+    for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
       if (dw->def_nr < defbase_tot && vgroup_validmap[dw->def_nr]) {
         dw->weight = fac;
       }
@@ -342,7 +342,7 @@ static bool do_weight_paint_normalize_all_locked(MDeformVert *dvert,
   MDeformWeight *dw;
 
   if (lock_flags == nullptr) {
-    do_weight_paint_normalize_all(dvert, defbase_tot, vgroup_validmap);
+    do_weight_paint_normalize_all(*dvert, defbase_tot, vgroup_validmap);
     return true;
   }
 
@@ -460,18 +460,18 @@ static bool has_unselected_unlocked_bone_group(int defbase_tot,
   return false;
 }
 #endif
-static void multipaint_clamp_change(MDeformVert *dvert,
+static void multipaint_clamp_change(const MDeformVert &dvert,
                                     const int defbase_tot,
                                     const bool *defbase_sel,
-                                    float *change_p)
+                                    float &change_p)
 {
   int i;
-  MDeformWeight *dw;
+  const MDeformWeight *dw;
   float val;
-  float change = *change_p;
+  float change = change_p;
 
   /* verify that the change does not cause values exceeding 1 and clamp it */
-  for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+  for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
     if (dw->def_nr < defbase_tot && defbase_sel[dw->def_nr]) {
       if (dw->weight) {
         val = dw->weight * change;
@@ -482,22 +482,22 @@ static void multipaint_clamp_change(MDeformVert *dvert,
     }
   }
 
-  *change_p = change;
+  change_p = change;
 }
 
-static bool multipaint_verify_change(MDeformVert *dvert,
+static bool multipaint_verify_change(const MDeformVert &dvert,
                                      const int defbase_tot,
                                      float change,
                                      const bool *defbase_sel)
 {
   int i;
-  MDeformWeight *dw;
+  const MDeformWeight *dw;
   float val;
 
   /* in case the change is reduced, you need to recheck
    * the earlier values to make sure they are not 0
    * (precision error) */
-  for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+  for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
     if (dw->def_nr < defbase_tot && defbase_sel[dw->def_nr]) {
       if (dw->weight) {
         val = dw->weight * change;
@@ -513,7 +513,7 @@ static bool multipaint_verify_change(MDeformVert *dvert,
   return true;
 }
 
-static void multipaint_apply_change(MDeformVert *dvert,
+static void multipaint_apply_change(MDeformVert &dvert,
                                     const int defbase_tot,
                                     float change,
                                     const bool *defbase_sel)
@@ -521,7 +521,7 @@ static void multipaint_apply_change(MDeformVert *dvert,
   int i;
   MDeformWeight *dw;
 
-  for (i = dvert->totweight, dw = dvert->dw; i != 0; i--, dw++) {
+  for (i = dvert.totweight, dw = dvert.dw; i != 0; i--, dw++) {
     if (dw->def_nr < defbase_tot && defbase_sel[dw->def_nr]) {
       if (dw->weight) {
         dw->weight = dw->weight * change;
@@ -540,8 +540,8 @@ static void do_weight_paint_vertex_single(const VPaint &wp,
                                           float paintweight,
                                           float automasking_factor)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
-  MDeformVert *dv = &wpi.dvert[index];
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
+  MDeformVert &dv = wpi.dvert[index];
   bool topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
   MDeformWeight *dw;
@@ -556,7 +556,7 @@ static void do_weight_paint_vertex_single(const VPaint &wp,
 
   /* Check if we should mirror vertex groups (X-axis). */
   if (ME_USING_MIRROR_X_VERTEX_GROUPS(mesh)) {
-    index_mirr = mesh_get_x_mirror_vert(&ob, nullptr, index, topology);
+    index_mirr = mesh_get_x_mirror_vert(ob, nullptr, index, topology);
     vgroup_mirr = wpi.mirror.index;
 
     /* another possible error - mirror group _and_ active group are the same (which is fine),
@@ -588,10 +588,10 @@ static void do_weight_paint_vertex_single(const VPaint &wp,
   }
 
   if (restrict_to_existing) {
-    dw = BKE_defvert_find_index(dv, wpi.active.index);
+    dw = BKE_defvert_find_index(&dv, wpi.active.index);
   }
   else {
-    dw = BKE_defvert_ensure_index(dv, wpi.active.index);
+    dw = BKE_defvert_ensure_index(&dv, wpi.active.index);
   }
 
   if (dw == nullptr) {
@@ -639,12 +639,12 @@ static void do_weight_paint_vertex_single(const VPaint &wp,
 
   if (!vwpaint::brush_use_accumulate(wp)) {
     MDeformVert *dvert_prev = wpd.dvert_prev.data();
-    MDeformVert *dv_prev = defweight_prev_init(dvert_prev, wpi.dvert.data(), index);
+    const MDeformVert &dv_prev = defweight_prev_init(dvert_prev, wpi.dvert.data(), index);
     if (index_mirr != -1) {
       defweight_prev_init(dvert_prev, wpi.dvert.data(), index_mirr);
     }
 
-    weight_prev = BKE_defvert_find_weight(dv_prev, wpi.active.index);
+    weight_prev = BKE_defvert_find_weight(&dv_prev, wpi.active.index);
 
     if (wpi.do_lock_relative) {
       weight_prev = BKE_defvert_lock_relative_weight(
@@ -706,7 +706,7 @@ static void do_weight_paint_vertex_single(const VPaint &wp,
        * - campbell
        */
       do_weight_paint_normalize_all_locked_try_active(
-          dv, wpi.defbase_tot, wpi.vgroup_validmap, wpi.lock_flags, wpi.active.lock);
+          &dv, wpi.defbase_tot, wpi.vgroup_validmap, wpi.lock_flags, wpi.active.lock);
 
       if (index_mirr != -1) {
         /* only normalize if this is not a center vertex,
@@ -747,8 +747,8 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
                                          float paintweight,
                                          float additional_factor)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
-  MDeformVert *dv = &wpi.dvert[index];
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
+  MDeformVert &dv = wpi.dvert[index];
   bool topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
 
   int index_mirr = -1;
@@ -759,7 +759,7 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
 
   /* Check if we should mirror vertex groups (X-axis). */
   if (ME_USING_MIRROR_X_VERTEX_GROUPS(mesh)) {
-    index_mirr = mesh_get_x_mirror_vert(&ob, nullptr, index, topology);
+    index_mirr = mesh_get_x_mirror_vert(ob, nullptr, index, topology);
 
     if (!ELEM(index_mirr, -1, index)) {
       dv_mirr = &wpi.dvert[index_mirr];
@@ -789,7 +789,7 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
 
   if (!vwpaint::brush_use_accumulate(wp)) {
     MDeformVert *dvert_prev = wpd.dvert_prev.data();
-    MDeformVert *dv_prev = defweight_prev_init(dvert_prev, wpi.dvert.data(), index);
+    const MDeformVert &dv_prev = defweight_prev_init(dvert_prev, wpi.dvert.data(), index);
     if (index_mirr != -1) {
       defweight_prev_init(dvert_prev, wpi.dvert.data(), index_mirr);
     }
@@ -817,11 +817,11 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
   change = neww / curw_real;
 
   /* verify for all groups that 0 < result <= 1 */
-  multipaint_clamp_change(dv, wpi.defbase_tot, wpi.defbase_sel, &change);
+  multipaint_clamp_change(dv, wpi.defbase_tot, wpi.defbase_sel, change);
 
   if (dv_mirr != nullptr) {
     curw_mirr = BKE_defvert_multipaint_collective_weight(
-        dv_mirr, wpi.defbase_tot, wpi.defbase_sel, wpi.defbase_tot_sel, wpi.is_normalized);
+        *dv_mirr, wpi.defbase_tot, wpi.defbase_sel, wpi.defbase_tot_sel, wpi.is_normalized);
 
     if (curw_mirr == 0.0f) {
       /* can't mirror into a zero weight vertex */
@@ -831,9 +831,9 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
       /* mirror is changed to achieve the same collective weight value */
       float orig = change_mirr = curw_real * change / curw_mirr;
 
-      multipaint_clamp_change(dv_mirr, wpi.defbase_tot, wpi.defbase_sel, &change_mirr);
+      multipaint_clamp_change(*dv_mirr, wpi.defbase_tot, wpi.defbase_sel, change_mirr);
 
-      if (!multipaint_verify_change(dv_mirr, wpi.defbase_tot, change_mirr, wpi.defbase_sel)) {
+      if (!multipaint_verify_change(*dv_mirr, wpi.defbase_tot, change_mirr, wpi.defbase_sel)) {
         return;
       }
 
@@ -849,12 +849,12 @@ static void do_weight_paint_vertex_multi(const VPaint &wp,
   multipaint_apply_change(dv, wpi.defbase_tot, change, wpi.defbase_sel);
 
   if (dv_mirr != nullptr) {
-    multipaint_apply_change(dv_mirr, wpi.defbase_tot, change_mirr, wpi.defbase_sel);
+    multipaint_apply_change(*dv_mirr, wpi.defbase_tot, change_mirr, wpi.defbase_sel);
   }
 
   if (wpi.do_auto_normalize) {
     do_weight_paint_normalize_all_locked_try_active(
-        dv, wpi.defbase_tot, wpi.vgroup_validmap, wpi.lock_flags, wpi.active.lock);
+        &dv, wpi.defbase_tot, wpi.vgroup_validmap, wpi.lock_flags, wpi.active.lock);
 
     if (dv_mirr != nullptr) {
       do_weight_paint_normalize_all_locked_try_active(
@@ -894,7 +894,7 @@ struct WeightPaintStroke final : public PaintStroke {
   Base *base_;
 
   WeightPaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::Weight)
+      : PaintStroke(*C, *op, event, PaintMode::Weight)
   {
     bmain_ = CTX_data_main(C);
     tool_settings_ = CTX_data_tool_settings(C);
@@ -905,7 +905,7 @@ struct WeightPaintStroke final : public PaintStroke {
   std::optional<float3> get_location(float2 mouse, bool force_original) override;
   bool test_start(wmOperator *op, float2 mouse) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void done(bool is_cancel, bool stroke_started) override;
 };
@@ -921,7 +921,7 @@ static void init_session_data(const VPaint &wpaint, Object &ob, WPaintData &wpd)
   BLI_assert(ob.mode == OB_MODE_WEIGHT_PAINT &&
              ob.runtime->sculpt_session->mode_type == OB_MODE_WEIGHT_PAINT);
 
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
 
   /* Create average brush arrays */
   if (!vwpaint::brush_use_accumulate(wpaint)) {
@@ -935,10 +935,10 @@ static void init_session_data(const VPaint &wpaint, Object &ob, WPaintData &wpd)
 
 bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
-  Scene &scene = *this->scene;
-  ToolSettings &ts = *scene.toolsettings;
+  const Scene &scene = *this->scene;
+  const ToolSettings &ts = *scene.toolsettings;
   Object &ob = *this->object;
-  Mesh &mesh = *BKE_mesh_from_object(&ob);
+  const Mesh &mesh = *BKE_mesh_from_object(&ob);
   WPaintVGroupIndex vgroup_index;
   int defbase_tot, defbase_tot_sel;
   bool *defbase_sel;
@@ -946,7 +946,7 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
   VPaint &wp = *weight_paint_;
 
   if (ED_wpaint_ensure_data(
-          this->evil_C, bmain_, this->object, op->reports, WPAINT_ENSURE_MIRROR, &vgroup_index) ==
+          this->evil_C, bmain_, *this->object, op->reports, WPAINT_ENSURE_MIRROR, &vgroup_index) ==
       false)
   {
     return false;
@@ -955,7 +955,7 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
   {
     /* check if we are attempting to paint onto a locked vertex group,
      * and other options disallow it from doing anything useful */
-    bDeformGroup *dg;
+    const bDeformGroup *dg;
     dg = static_cast<bDeformGroup *>(BLI_findlink(&mesh.vertex_group_names, vgroup_index.active));
     if (dg->flag & DG_LOCK_WEIGHT) {
       BKE_report(op->reports, RPT_WARNING, "Active group is locked, aborting");
@@ -973,15 +973,15 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
 
   /* check that multipaint groups are unlocked */
   defbase_tot = mesh.vertex_group_names.count();
-  defbase_sel = BKE_object_defgroup_selected_get(&ob, defbase_tot, &defbase_tot_sel);
+  defbase_sel = BKE_object_defgroup_selected_get(ob, defbase_tot, defbase_tot_sel);
 
   if (ts.multipaint && defbase_tot_sel > 1) {
     int i;
-    bDeformGroup *dg;
+    const bDeformGroup *dg;
 
     if (ME_USING_MIRROR_X_VERTEX_GROUPS(&mesh)) {
       BKE_object_defgroup_mirror_selection(
-          &ob, defbase_tot, defbase_sel, defbase_sel, &defbase_tot_sel);
+          ob, defbase_tot, defbase_sel, defbase_sel, defbase_tot_sel);
     }
 
     for (i = 0; i < defbase_tot; i++) {
@@ -1012,10 +1012,10 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
 
   /* set up auto-normalize, and generate map for detecting which
    * vgroups affect deform bones */
-  wpd->lock_flags = BKE_object_defgroup_lock_flags_get(&ob, wpd->defbase_tot);
+  wpd->lock_flags = BKE_object_defgroup_lock_flags_get(ob, wpd->defbase_tot);
   if (ts.auto_normalize || ts.multipaint || wpd->lock_flags != nullptr || ts.wpaint_lock_relative)
   {
-    wpd->vgroup_validmap = BKE_object_defgroup_validmap_get(&ob, wpd->defbase_tot);
+    wpd->vgroup_validmap = BKE_object_defgroup_validmap_get(ob, wpd->defbase_tot);
   }
 
   /* Compute the set of all locked deform groups when Lock Relative is active. */
@@ -1067,7 +1067,7 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
   }
 
   /* If not previously created, create vertex/weight paint mode session data */
-  vwpaint::update_cache_invariants(wp, ss, op, mouse);
+  vwpaint::update_cache_invariants(wp, ss, *op, mouse);
   init_session_data(wp, ob, *wpd);
 
   /* Brush may have changed after initialization. */
@@ -1082,7 +1082,7 @@ bool WeightPaintStroke::test_start(wmOperator *op, const float2 mouse)
 }
 
 void WeightPaintStroke::redraw(bool /*final*/) {}
-bool WeightPaintStroke::test_cancel()
+bool WeightPaintStroke::test_cancel() const
 {
   return false;
 }
@@ -1093,7 +1093,7 @@ static float wpaint_get_active_weight(const MDeformVert &dv, const WeightPaintIn
 
   if (wpi.do_multipaint) {
     weight = BKE_defvert_multipaint_collective_weight(
-        &dv, wpi.defbase_tot, wpi.defbase_sel, wpi.defbase_tot_sel, wpi.is_normalized);
+        dv, wpi.defbase_tot, wpi.defbase_sel, wpi.defbase_tot_sel, wpi.is_normalized);
   }
   else {
     weight = BKE_defvert_find_weight(&dv, wpi.active.index);
@@ -1101,15 +1101,18 @@ static float wpaint_get_active_weight(const MDeformVert &dv, const WeightPaintIn
 
   if (wpi.do_lock_relative) {
     weight = BKE_defvert_lock_relative_weight(
-        weight, &dv, wpi.defbase_tot, wpi.vgroup_locked, wpi.vgroup_unlocked);
+        weight, dv, wpi.defbase_tot, wpi.vgroup_locked, wpi.vgroup_unlocked);
   }
 
   CLAMP(weight, 0.0f, 1.0f);
   return weight;
 }
 
-static void precompute_weight_values(
-    Object &ob, const Brush &brush, WPaintData &wpd, WeightPaintInfo &wpi, Mesh &mesh)
+static void precompute_weight_values(const Object &ob,
+                                     const Brush &brush,
+                                     WPaintData &wpd,
+                                     const WeightPaintInfo &wpi,
+                                     const Mesh &mesh)
 {
   if (wpd.precomputed_weight_ready && !vwpaint::brush_use_accumulate_ex(brush, ob.mode)) {
     return;
@@ -1159,25 +1162,25 @@ static void filter_factors_with_selection(const Span<bool> select_vert,
 static void do_wpaint_brush_blur(const Depsgraph &depsgraph,
                                  Object &ob,
                                  const Brush &brush,
-                                 VPaint &vp,
+                                 const VPaint &vp,
                                  WPaintData &wpd,
                                  const WeightPaintInfo &wpi,
-                                 Mesh &mesh,
+                                 const Mesh &mesh,
                                  const IndexMask &node_mask)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   MutableSpan<bke::pbvh::MeshNode> nodes = bke::object::pbvh_get(ob)->nodes<bke::pbvh::MeshNode>();
   const StrokeCache &cache = *ss.cache;
   const GroupedSpan<int> vert_to_face = mesh.vert_to_face_map();
 
   float brush_size_pressure, brush_alpha_value, brush_alpha_pressure;
   vwpaint::get_brush_alpha_data(
-      ss, vp.paint, brush, &brush_size_pressure, &brush_alpha_value, &brush_alpha_pressure);
+      ss, vp.paint, brush, brush_size_pressure, brush_alpha_value, brush_alpha_pressure);
   const bool use_normal = vwpaint::use_normal(vp);
   const bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
   const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
 
-  const float *sculpt_normal_frontface = brush_frontface_normal_from_falloff_shape(
+  const float *sculpt_normal_frontface = &brush_frontface_normal_from_falloff_shape(
       ss, brush.falloff_shape);
 
   const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
@@ -1259,13 +1262,13 @@ static void do_wpaint_brush_blur(const Depsgraph &depsgraph,
 static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
                                   Object &ob,
                                   const Brush &brush,
-                                  VPaint &vp,
+                                  const VPaint &vp,
                                   WPaintData &wpd,
                                   const WeightPaintInfo &wpi,
-                                  Mesh &mesh,
+                                  const Mesh &mesh,
                                   const IndexMask &node_mask)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   MutableSpan<bke::pbvh::MeshNode> nodes = bke::object::pbvh_get(ob)->nodes<bke::pbvh::MeshNode>();
   const GroupedSpan<int> vert_to_face = mesh.vert_to_face_map();
   const StrokeCache &cache = *ss.cache;
@@ -1277,7 +1280,7 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
 
   float brush_size_pressure, brush_alpha_value, brush_alpha_pressure;
   vwpaint::get_brush_alpha_data(
-      ss, vp.paint, brush, &brush_size_pressure, &brush_alpha_value, &brush_alpha_pressure);
+      ss, vp.paint, brush, brush_size_pressure, brush_alpha_value, brush_alpha_pressure);
   const bool use_normal = vwpaint::use_normal(vp);
   const bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
   const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
@@ -1300,7 +1303,7 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
     select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
   }
 
-  const float *sculpt_normal_frontface = brush_frontface_normal_from_falloff_shape(
+  const float *sculpt_normal_frontface = &brush_frontface_normal_from_falloff_shape(
       ss, brush.falloff_shape);
 
   parallel_nodes_loop_with_mirror_check(mesh, node_mask, [&](const IndexRange range) {
@@ -1379,14 +1382,14 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
 static void do_wpaint_brush_draw(const Depsgraph &depsgraph,
                                  Object &ob,
                                  const Brush &brush,
-                                 VPaint &vp,
+                                 const VPaint &vp,
                                  WPaintData &wpd,
                                  const WeightPaintInfo &wpi,
-                                 Mesh &mesh,
+                                 const Mesh &mesh,
                                  const float strength,
                                  const IndexMask &node_mask)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   MutableSpan<bke::pbvh::MeshNode> nodes = bke::object::pbvh_get(ob)->nodes<bke::pbvh::MeshNode>();
 
   const StrokeCache &cache = *ss.cache;
@@ -1395,12 +1398,12 @@ static void do_wpaint_brush_draw(const Depsgraph &depsgraph,
   const float paintweight = strength;
   float brush_size_pressure, brush_alpha_value, brush_alpha_pressure;
   vwpaint::get_brush_alpha_data(
-      ss, vp.paint, brush, &brush_size_pressure, &brush_alpha_value, &brush_alpha_pressure);
+      ss, vp.paint, brush, brush_size_pressure, brush_alpha_value, brush_alpha_pressure);
   const bool use_normal = vwpaint::use_normal(vp);
   const bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
   const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
 
-  const float *sculpt_normal_frontface = brush_frontface_normal_from_falloff_shape(
+  const float *sculpt_normal_frontface = &brush_frontface_normal_from_falloff_shape(
       ss, brush.falloff_shape);
 
   const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
@@ -1472,10 +1475,10 @@ static float calculate_average_weight(const Depsgraph &depsgraph,
                                       const Mesh &mesh,
                                       const Brush &brush,
                                       const VPaint &vp,
-                                      WeightPaintInfo &wpi,
+                                      const WeightPaintInfo &wpi,
                                       const IndexMask &node_mask)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   MutableSpan<bke::pbvh::MeshNode> nodes = bke::object::pbvh_get(ob)->nodes<bke::pbvh::MeshNode>();
   const StrokeCache &cache = *ss.cache;
 
@@ -1483,7 +1486,7 @@ static float calculate_average_weight(const Depsgraph &depsgraph,
   const bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
   const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
 
-  const float *sculpt_normal_frontface = brush_frontface_normal_from_falloff_shape(
+  const float *sculpt_normal_frontface = &brush_frontface_normal_from_falloff_shape(
       ss, brush.falloff_shape);
 
   const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
@@ -1544,10 +1547,10 @@ static float calculate_average_weight(const Depsgraph &depsgraph,
 
 static void wpaint_paint_leaves(const Depsgraph &depsgraph,
                                 Object &ob,
-                                VPaint &vp,
+                                const VPaint &vp,
                                 WPaintData &wpd,
-                                WeightPaintInfo &wpi,
-                                Mesh &mesh,
+                                const WeightPaintInfo &wpi,
+                                const Mesh &mesh,
                                 const IndexMask &node_mask)
 {
   const Brush &brush = *ob.runtime->sculpt_session->cache->brush;
@@ -1580,7 +1583,7 @@ static void wpaint_paint_leaves(const Depsgraph &depsgraph,
                            wpd,
                            wpi,
                            mesh,
-                           BKE_brush_weight_get(&vp.paint, &brush),
+                           BKE_brush_weight_get(vp.paint, brush),
                            node_mask);
       break;
   }
@@ -1596,12 +1599,12 @@ void ED_object_wpaintmode_enter_ex(Main &bmain, Depsgraph &depsgraph, Scene &sce
   ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_WEIGHT_PAINT);
 
   ED_mesh_mirror_spatial_table_end(&ob);
-  ed::object::vgroup_sync_from_pose(&ob);
+  ed::object::vgroup_sync_from_pose(ob);
 
   /* Flush object mode. */
   DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
 }
-void ED_object_wpaintmode_enter(bContext *C, Depsgraph &depsgraph)
+void ED_object_wpaintmode_enter(const bContext *C, Depsgraph &depsgraph)
 {
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
@@ -1620,10 +1623,10 @@ void ED_object_wpaintmode_exit_ex(Scene &scene, Object &ob)
   ED_mesh_mirror_spatial_table_end(&ob);
   ED_mesh_mirror_topo_table_end(&ob);
 }
-void ED_object_wpaintmode_exit(bContext *C)
+void ED_object_wpaintmode_exit(const bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
-  ED_object_wpaintmode_exit_ex(*CTX_data_scene(C), *ob);
+  Object &ob = *CTX_data_active_object(C);
+  ED_object_wpaintmode_exit_ex(*CTX_data_scene(C), ob);
 }
 /** \} */
 
@@ -1643,16 +1646,16 @@ bool weight_paint_mode_region_view3d_poll(bContext *C)
   return weight_paint_mode_poll(C) && ED_operator_region_view3d_active(C);
 }
 
-static bool weight_paint_poll_ex(bContext *C, bool check_tool)
+static bool weight_paint_poll_ex(const bContext *C, bool check_tool)
 {
   const Object *ob = CTX_data_active_object(C);
   const ScrArea *area;
 
   if ((ob != nullptr) && (ob->mode & OB_MODE_WEIGHT_PAINT) &&
       (BKE_paint_brush(&CTX_data_tool_settings(C)->wpaint->paint) != nullptr) &&
-      (area = CTX_wm_area(C)) && (area->spacetype == SPACE_VIEW3D))
+      (area = CTX_wm_area(*C)) && (area->spacetype == SPACE_VIEW3D))
   {
-    const ARegion *region = CTX_wm_region(C);
+    const ARegion *region = CTX_wm_region(*C);
     if (region && ELEM(region->regiontype, RGN_TYPE_WINDOW, RGN_TYPE_HUD)) {
       if (!check_tool || WM_toolsystem_active_tool_is_brush(C)) {
         return true;
@@ -1678,19 +1681,19 @@ bool weight_paint_poll_ignore_tool(bContext *C)
 static wmOperatorStatus wpaint_mode_toggle_exec(bContext *C, wmOperator *op)
 {
   Main &bmain = *CTX_data_main(C);
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
   Object &ob = *CTX_data_active_object(C);
   const int mode_flag = OB_MODE_WEIGHT_PAINT;
   const bool is_mode_set = (ob.mode & mode_flag) != 0;
   Scene &scene = *CTX_data_scene(C);
 
   if (!is_mode_set) {
-    if (!ed::object::mode_compat_set(C, &ob, eObjectMode(mode_flag), op->reports)) {
+    if (!ed::object::mode_compat_set(C, ob, eObjectMode(mode_flag), op->reports)) {
       return OPERATOR_CANCELLED;
     }
   }
 
-  Mesh *mesh = BKE_mesh_from_object(&ob);
+  Mesh &mesh = *BKE_mesh_from_object(&ob);
 
   if (is_mode_set) {
     ED_object_wpaintmode_exit_ex(scene, ob);
@@ -1703,20 +1706,20 @@ static wmOperatorStatus wpaint_mode_toggle_exec(bContext *C, wmOperator *op)
     ED_object_wpaintmode_enter_ex(bmain, *depsgraph, scene, ob);
   }
 
-  ed::object::posemode_set_for_weight_paint(C, &bmain, &ob, is_mode_set);
+  ed::object::posemode_set_for_weight_paint(C, &bmain, ob, is_mode_set);
 
   /* Weight-paint works by overriding colors in mesh,
    * so need to make sure we recalculate on enter and
    * exit (exit needs doing regardless because we
    * should re-deform).
    */
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_MODE, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_MODE, &scene);
 
-  WM_msg_publish_rna_prop(mbus, &ob.id, &ob, Object, mode);
+  WM_msg_publish_rna_prop(*mbus, &ob.id, &ob, Object, mode);
 
-  WM_toolsystem_update_from_context_view3d(C);
+  WM_toolsystem_update_from_context_view3d(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1746,15 +1749,16 @@ static void wpaint_do_paint(const Depsgraph &depsgraph,
                             PaintModeData *mode_data)
 {
   WPaintData &wpd = *static_cast<WPaintData *>(mode_data);
-  VPaint &wp = *scene.toolsettings->wpaint;
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const VPaint &wp = *scene.toolsettings->wpaint;
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   IndexMaskMemory memory;
   const IndexMask node_mask = gather_brush_nodes(
       ob, brush, memory, BKE_pbvh_node_fully_hidden_get);
   vwpaint::update_sculpt_normal(depsgraph, ob, wp, brush, node_mask);
 
   if (auto_mask::is_enabled(wp.paint, ob, &brush)) {
-    auto_mask::Cache &cache = auto_mask::stroke_cache_ensure(depsgraph, wp.paint, &brush, ob);
+    const auto_mask::Cache &cache = auto_mask::stroke_cache_ensure(
+        depsgraph, wp.paint, &brush, ob);
     if (cache.settings.flags & BRUSH_AUTOMASKING_CAVITY_ALL) {
       cache.calc_cavity_factor(depsgraph, ob, node_mask);
     }
@@ -1769,16 +1773,16 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   const ToolSettings &ts = *tool_settings_;
   const Brush &brush = *BKE_paint_brush(&wp.paint);
   WPaintData *wpd = static_cast<WPaintData *>(mode_data_.get());
-  ViewContext *vc = &this->vc;
+  ViewContext &vc = this->vc;
   Object *ob = this->object;
 
   SculptSession &ss = *ob->runtime->sculpt_session;
   StrokeCache &cache = *ss.cache;
 
   vwpaint::update_cache_variants(
-      *this->depsgraph, *vc, wp, this->paint_mode, *ob, *this->base_, stroke_step);
+      *this->depsgraph, vc, wp, this->paint_mode, *ob, *this->base_, stroke_step);
 
-  const float brush_alpha_value = BKE_brush_alpha_get(&wp.paint, &brush);
+  const float brush_alpha_value = BKE_brush_alpha_get(wp.paint, &brush);
 
   if (wpd == nullptr) {
     /* XXX: force a redraw here, since even though we can't paint,
@@ -1787,7 +1791,7 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
     return;
   }
 
-  ob = vc->obact;
+  ob = vc.obact;
 
   Mesh &mesh = *id_cast<Mesh *>(ob->data);
 
@@ -1841,12 +1845,12 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   mul_v3_m4v3(loc_world, ob->object_to_world().ptr(), ss.cache->location);
   bke::paint::stroke_track_location(*this->paint, loc_world);
 
-  BKE_mesh_batch_cache_dirty_tag(&mesh, BKE_MESH_BATCH_DIRTY_ALL);
+  BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
 
   DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*this->evil_C, NC_OBJECT | ND_DRAW, ob);
 
-  ED_region_tag_redraw(vc->region);
+  ED_region_tag_redraw(vc.region);
 }
 
 void WeightPaintStroke::done(bool /*is_cancel*/, bool /*stroke_started*/)
@@ -1856,13 +1860,13 @@ void WeightPaintStroke::done(bool /*is_cancel*/, bool /*stroke_started*/)
   SculptSession &ss = *ob.runtime->sculpt_session;
 
   if (ss.cache->toggle_settings.alt_smooth) {
-    vwpaint::smooth_brush_toggle_off(this->paint, ss.cache);
+    vwpaint::smooth_brush_toggle_off(this->paint, *ss.cache);
   }
 
   if (ob.particlesystem.first_) {
     for (ParticleSystem &psys : ob.particlesystem) {
       for (int i = 0; i < PSYS_TOT_VG; i++) {
-        if (psys.vgroup[i] == BKE_object_defgroup_active_index_get(&ob)) {
+        if (psys.vgroup[i] == BKE_object_defgroup_active_index_get(ob)) {
           psys.recalc |= ID_RECALC_PSYS_RESET;
           break;
         }
@@ -1872,7 +1876,7 @@ void WeightPaintStroke::done(bool /*is_cancel*/, bool /*stroke_started*/)
 
   DEG_id_tag_update(ob.data, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, &ob);
+  WM_event_add_notifier(*this->evil_C, NC_OBJECT | ND_DRAW, &ob);
 
   MEM_delete(ob.runtime->sculpt_session->cache);
   ob.runtime->sculpt_session->cache = nullptr;
@@ -1881,12 +1885,12 @@ void WeightPaintStroke::done(bool /*is_cancel*/, bool /*stroke_started*/)
 static wmOperatorStatus wpaint_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (!G.background) {
-    view3d_operator_needs_gpu(C);
+    view3d_operator_needs_gpu(*C);
   }
 
-  WeightPaintStroke *stroke = MEM_new<WeightPaintStroke>(__func__, C, op, event);
-  op->customdata = stroke;
-  vwpaint::init_stroke(*op, *stroke->bmain_, *stroke->paint, *stroke->depsgraph, *stroke->object);
+  WeightPaintStroke &stroke = *MEM_new<WeightPaintStroke>(__func__, C, op, event);
+  op->customdata = &stroke;
+  vwpaint::init_stroke(*op, *stroke.bmain_, *stroke.paint, *stroke.depsgraph, *stroke.object);
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
@@ -1894,7 +1898,7 @@ static wmOperatorStatus wpaint_invoke(bContext *C, wmOperator *op, const wmEvent
   if (retval == OPERATOR_FINISHED) {
     WeightPaintStroke *stroke = static_cast<WeightPaintStroke *>(op->customdata);
     if (stroke) {
-      stroke->finish(C);
+      stroke->finish(*C);
       MEM_delete(stroke);
     }
     return OPERATOR_FINISHED;
@@ -1908,24 +1912,24 @@ static wmOperatorStatus wpaint_invoke(bContext *C, wmOperator *op, const wmEvent
 
 static wmOperatorStatus wpaint_exec(bContext *C, wmOperator *op)
 {
-  WeightPaintStroke *stroke = MEM_new<WeightPaintStroke>(__func__, C, op, nullptr);
-  op->customdata = stroke;
+  WeightPaintStroke &stroke = *MEM_new<WeightPaintStroke>(__func__, C, op, nullptr);
+  op->customdata = &stroke;
 
-  vwpaint::init_stroke(*op, *stroke->bmain_, *stroke->paint, *stroke->depsgraph, *stroke->object);
+  vwpaint::init_stroke(*op, *stroke.bmain_, *stroke.paint, *stroke.depsgraph, *stroke.object);
 
-  stroke->exec(C, op);
+  stroke.exec(*C, *op);
 
-  MEM_delete(stroke);
+  MEM_delete(&stroke);
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus wpaint_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  WeightPaintStroke *stroke = static_cast<WeightPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  WeightPaintStroke &stroke = *static_cast<WeightPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     op->customdata = nullptr;
   }
 
@@ -1945,7 +1949,7 @@ void PAINT_OT_weight_paint(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
   PropertyRNA *prop = RNA_def_boolean(
       ot->srna,
       "override_location",

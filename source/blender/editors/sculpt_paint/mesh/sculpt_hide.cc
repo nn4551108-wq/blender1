@@ -109,16 +109,16 @@ bool vert_all_faces_visible_get(const Span<bool> hide_poly,
   return hide_poly[face_index];
 }
 
-bool vert_all_faces_visible_get(BMVert *vert)
+bool vert_all_faces_visible_get(const BMVert *vert)
 {
-  BMEdge *edge = vert->e;
+  const BMEdge *edge = vert->e;
 
   if (!edge) {
     return true;
   }
 
   do {
-    BMLoop *loop = edge->l;
+    const BMLoop *loop = edge->l;
 
     if (!loop) {
       continue;

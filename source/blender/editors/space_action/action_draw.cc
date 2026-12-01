@@ -55,28 +55,27 @@ namespace blender {
 /** \name Channel List
  * \{ */
 
-void draw_channel_names(bContext *C,
-                        bAnimContext *ac,
-                        ARegion *region,
+void draw_channel_names(const bContext &C,
+                        bAnimContext &ac,
+                        ARegion &region,
                         const ListBaseT<bAnimListElem> &anim_data)
 {
   bAnimListElem *ale;
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region.v2d;
   /* need to do a view-sync here, so that the keys area doesn't jump around (it must copy this) */
-  ui::view2d_sync(nullptr, ac->area, v2d, V2D_LOCK_COPY);
+  ui::view2d_sync(nullptr, ac.area, v2d, V2D_LOCK_COPY);
 
   const float channel_step = ANIM_UI_get_channel_step();
   /* Loop through channels, and set up drawing depending on their type. */
   { /* first pass: just the standard GL-drawing for backdrop + text */
     size_t channel_index = 0;
-    float ymax = ANIM_UI_get_first_channel_top(v2d);
+    float ymax = ANIM_UI_get_first_channel_top(&v2d);
 
     for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step, channel_index++) {
       const float ymin = ymax - ANIM_UI_get_channel_height();
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all channels using standard channel-drawing API */
         ANIM_channel_draw(ac, ale, ymin, ymax, channel_index);
@@ -84,21 +83,20 @@ void draw_channel_names(bContext *C,
     }
   }
   { /* second pass: widgets */
-    ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+    ui::Block &block = *block_begin(C, &region, __func__, ui::EmbossType::Emboss);
     size_t channel_index = 0;
-    float ymax = ANIM_UI_get_first_channel_top(v2d);
+    float ymax = ANIM_UI_get_first_channel_top(&v2d);
 
     for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step, channel_index++) {
       const float ymin = ymax - ANIM_UI_get_channel_height();
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all channels using standard channel-drawing API */
         rctf channel_rect;
-        BLI_rctf_init(&channel_rect, 0, v2d->cur.xmax, ymin, ymax);
-        ANIM_channel_draw_widgets(C, ac, ale, block, &channel_rect, channel_index);
+        BLI_rctf_init(channel_rect, 0, v2d.cur.xmax, ymin, ymax);
+        ANIM_channel_draw_widgets(C, ac, ale, &block, channel_rect, channel_index);
       }
     }
 
@@ -117,29 +115,27 @@ void draw_channel_names(bContext *C,
 #define EXTRA_SCROLL_PAD 100.0f
 
 /* Draw manually set intended playback frame ranges for actions. */
-static void draw_channel_action_ranges(ListBaseT<bAnimListElem> *anim_data, View2D *v2d)
+static void draw_channel_action_ranges(ListBaseT<bAnimListElem> &anim_data, const View2D &v2d)
 {
   /* Variables for coalescing the Y region of one action. */
-  bAction *cur_action = nullptr;
+  const bAction *cur_action = nullptr;
   AnimData *cur_adt = nullptr;
   float cur_ymax;
 
   /* Walk through channels, grouping contiguous spans referencing the same action. */
-  float ymax = ANIM_UI_get_first_channel_top(v2d) + ANIM_UI_get_channel_skip() / 2;
+  float ymax = ANIM_UI_get_first_channel_top(&v2d) + ANIM_UI_get_channel_skip() / 2;
   const float ystep = ANIM_UI_get_channel_step();
   float ymin = ymax - ystep;
 
-  for (bAnimListElem *ale = anim_data->first(); ale; ale = ale->next, ymax = ymin, ymin -= ystep) {
-    bAction *action = nullptr;
+  for (bAnimListElem *ale = anim_data.first(); ale; ale = ale->next, ymax = ymin, ymin -= ystep) {
+    const bAction *action = nullptr;
     AnimData *adt = nullptr;
 
     /* check if visible */
-    if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-        IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
-    {
+    if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax)) {
       /* check if anything to show for this channel */
       if (ale->datatype != ALE_NONE) {
-        action = ANIM_channel_action_get(ale);
+        action = ANIM_channel_action_get(*ale);
 
         if (action) {
           adt = ale->adt;
@@ -150,7 +146,7 @@ static void draw_channel_action_ranges(ListBaseT<bAnimListElem> *anim_data, View
     /* Extend the current region, or flush and restart. */
     if (action != cur_action || adt != cur_adt) {
       if (cur_action) {
-        ANIM_draw_action_framerange(cur_adt, cur_action, v2d, ymax, cur_ymax);
+        ANIM_draw_action_framerange(cur_adt, *cur_action, v2d, ymax, cur_ymax);
       }
 
       cur_action = action;
@@ -161,13 +157,13 @@ static void draw_channel_action_ranges(ListBaseT<bAnimListElem> *anim_data, View
 
   /* Flush the last region. */
   if (cur_action) {
-    ANIM_draw_action_framerange(cur_adt, cur_action, v2d, ymax, cur_ymax);
+    ANIM_draw_action_framerange(cur_adt, *cur_action, v2d, ymax, cur_ymax);
   }
 }
 
-static void draw_backdrops(bAnimContext *ac,
+static void draw_backdrops(bAnimContext &ac,
                            ListBaseT<bAnimListElem> &anim_data,
-                           View2D *v2d,
+                           const View2D &v2d,
                            uint pos)
 {
   uchar col1[4], col2[4];
@@ -186,15 +182,15 @@ static void draw_backdrops(bAnimContext *ac,
   ui::theme::get_color_4ubv(TH_DOPESHEET_CHANNELOB, col1b);
   ui::theme::get_color_4ubv(TH_DOPESHEET_CHANNELSUBOB, col2b);
 
-  float ymax = ANIM_UI_get_first_channel_top(v2d);
+  float ymax = ANIM_UI_get_first_channel_top(&v2d);
   const float channel_step = ANIM_UI_get_channel_step();
   bAnimListElem *ale;
   for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step) {
     const float ymin = ymax - ANIM_UI_get_channel_height();
 
     /* check if visible */
-    if (!(IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax)))
+    if (!(IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) ||
+          IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax)))
     {
       continue;
     }
@@ -206,14 +202,14 @@ static void draw_backdrops(bAnimContext *ac,
       continue;
     }
     /* determine if channel is selected */
-    if (acf->has_setting(ac, ale, ACHANNEL_SETTING_SELECT)) {
-      sel = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_SELECT);
+    if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_SELECT)) {
+      sel = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_SELECT);
     }
 
-    if (ELEM(ac->datatype, ANIMCONT_ACTION, ANIMCONT_DOPESHEET, ANIMCONT_SHAPEKEY)) {
+    if (ELEM(ac.datatype, ANIMCONT_ACTION, ANIMCONT_DOPESHEET, ANIMCONT_SHAPEKEY)) {
       switch (ale->type) {
         case ANIMTYPE_SUMMARY: {
-          if (!ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_EXPAND)) {
+          if (!ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_EXPAND)) {
             /* Only draw the summary line backdrop when it is expanded. If the entire dope sheet is
              * just one line, there is no need for any distinction between lines, and the red-ish
              * color is only going to be a distraction. */
@@ -244,9 +240,9 @@ static void draw_backdrops(bAnimContext *ac,
       }
 
       /* draw region twice: firstly backdrop, then the current range */
-      immRectf(pos, v2d->cur.xmin, ymin, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymax);
+      immRectf(pos, v2d.cur.xmin, ymin, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymax);
     }
-    else if (ac->datatype == ANIMCONT_GPENCIL) {
+    else if (ac.datatype == ANIMCONT_GPENCIL) {
       uchar *color;
       switch (ale->type) {
         case ANIMTYPE_SUMMARY:
@@ -269,16 +265,16 @@ static void draw_backdrops(bAnimContext *ac,
 
       /* Color overlay on frames between the start/end frames. */
       immUniformColor4ubv(color);
-      immRectf(pos, ac->scene->r.sfra, ymin, ac->scene->r.efra, ymax);
+      immRectf(pos, ac.scene->r.sfra, ymin, ac.scene->r.efra, ymax);
 
       /* Color overlay outside the start/end frame range get a more transparent overlay. */
       immUniformColor3ubvAlpha(color, std::min(255, color[3] / 2));
-      immRectf(pos, v2d->cur.xmin, ymin, ac->scene->r.sfra, ymax);
-      immRectf(pos, ac->scene->r.efra, ymin, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymax);
+      immRectf(pos, v2d.cur.xmin, ymin, ac.scene->r.sfra, ymax);
+      immRectf(pos, ac.scene->r.efra, ymin, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymax);
     }
-    else if (ac->datatype == ANIMCONT_MASK) {
+    else if (ac.datatype == ANIMCONT_MASK) {
       /* TODO: this is a copy of gpencil. */
-      uchar *color;
+      const uchar *color;
       if (ale->type == ANIMTYPE_SUMMARY) {
         color = col_summary;
       }
@@ -288,29 +284,29 @@ static void draw_backdrops(bAnimContext *ac,
 
       /* Color overlay on frames between the start/end frames. */
       immUniformColor4ubv(color);
-      immRectf(pos, ac->scene->r.sfra, ymin, ac->scene->r.efra, ymax);
+      immRectf(pos, ac.scene->r.sfra, ymin, ac.scene->r.efra, ymax);
 
       /* Color overlay outside the start/end frame range get a more transparent overlay. */
       immUniformColor3ubvAlpha(color, std::min(255, color[3] / 2));
-      immRectf(pos, v2d->cur.xmin, ymin, ac->scene->r.sfra, ymax);
-      immRectf(pos, ac->scene->r.efra, ymin, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymax);
+      immRectf(pos, v2d.cur.xmin, ymin, ac.scene->r.sfra, ymax);
+      immRectf(pos, ac.scene->r.efra, ymin, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymax);
     }
 
     /* Alpha-over the channel color, if it's there. */
     {
       const bool show_group_colors = U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS;
       uint8_t color[3];
-      if (show_group_colors && acf->get_channel_color && acf->get_channel_color(ale, color)) {
+      if (show_group_colors && acf->get_channel_color && acf->get_channel_color(*ale, color)) {
         immUniformColor3ubvAlpha(color, 32);
-        immRectf(pos, v2d->cur.xmin, ymin, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymax);
+        immRectf(pos, v2d.cur.xmin, ymin, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymax);
       }
     }
   }
 }
 
-static void draw_keyframes(bAnimContext *ac,
-                           View2D *v2d,
-                           SpaceAction *saction,
+static void draw_keyframes(bAnimContext &ac,
+                           const View2D &v2d,
+                           SpaceAction &saction,
                            const ListBaseT<bAnimListElem> &anim_data)
 {
   /* Draw keyframes
@@ -318,17 +314,17 @@ static void draw_keyframes(bAnimContext *ac,
    *    This is to try to optimize this for heavier data sets
    * 2) Keyframes which are out of view horizontally are disregarded
    */
-  int action_flag = saction->flag;
-  bDopeSheet *ads = &saction->ads;
+  int action_flag = saction.flag;
+  bDopeSheet &ads = saction.ads;
 
-  if (saction->mode == SACTCONT_TIMELINE) {
+  if (saction.mode == SACTCONT_TIMELINE) {
     action_flag &= ~SACTION_SHOW_INTERPOLATION;
   }
 
   const float channel_step = ANIM_UI_get_channel_step();
-  float ymax = ANIM_UI_get_first_channel_top(v2d);
+  float ymax = ANIM_UI_get_first_channel_top(&v2d);
 
-  ChannelDrawList *draw_list = ED_channel_draw_list_create();
+  ChannelDrawList &draw_list = *ED_channel_draw_list_create();
 
   const float scale_factor = ANIM_UI_get_keyframe_scale_factor();
 
@@ -338,8 +334,8 @@ static void draw_keyframes(bAnimContext *ac,
     float ycenter = (ymin + ymax) / 2.0f;
 
     /* check if visible */
-    if (!(IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax)))
+    if (!(IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) ||
+          IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax)))
     {
       continue;
     }
@@ -374,7 +370,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_ACTION_LAYERED:
         ED_add_action_layered_channel(draw_list,
                                       ac,
-                                      ale,
+                                      *ale,
                                       static_cast<bAction *>(ale->key_data),
                                       ycenter,
                                       scale_factor,
@@ -383,7 +379,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_ACTION_SLOT:
         ED_add_action_slot_channel(draw_list,
                                    ac,
-                                   ale,
+                                   *ale,
                                    static_cast<bAction *>(ale->key_data)->wrap(),
                                    *static_cast<animrig::Slot *>(ale->data),
                                    ycenter,
@@ -395,16 +391,16 @@ static void draw_keyframes(bAnimContext *ac,
         break;
       case ALE_GROUP:
         ED_add_action_group_channel(draw_list,
-                                    ale,
-                                    static_cast<bActionGroup *>(ale->data),
+                                    *ale,
+                                    *static_cast<bActionGroup *>(ale->data),
                                     ycenter,
                                     scale_factor,
                                     action_flag);
         break;
       case ALE_FCURVE: {
         ED_add_fcurve_channel(draw_list,
-                              ale,
-                              static_cast<FCurve *>(ale->key_data),
+                              *ale,
+                              *static_cast<FCurve *>(ale->key_data),
                               ycenter,
                               scale_factor,
                               action_flag);
@@ -413,7 +409,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_GREASE_PENCIL_CEL:
         ED_add_grease_pencil_cels_channel(draw_list,
                                           ads,
-                                          static_cast<const GreasePencilLayer *>(ale->data),
+                                          *static_cast<const GreasePencilLayer *>(ale->data),
                                           ycenter,
                                           scale_factor,
                                           action_flag);
@@ -422,7 +418,7 @@ static void draw_keyframes(bAnimContext *ac,
         ED_add_grease_pencil_layer_group_channel(
             draw_list,
             ads,
-            static_cast<const GreasePencilLayerTreeGroup *>(ale->data),
+            *static_cast<const GreasePencilLayerTreeGroup *>(ale->data),
             ycenter,
             scale_factor,
             action_flag);
@@ -430,7 +426,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_GREASE_PENCIL_DATA:
         ED_add_grease_pencil_datablock_channel(draw_list,
                                                ac,
-                                               ale,
+                                               *ale,
                                                static_cast<const GreasePencil *>(ale->data),
                                                ycenter,
                                                scale_factor,
@@ -439,7 +435,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_GPFRAME:
         ED_add_grease_pencil_layer_legacy_channel(draw_list,
                                                   ads,
-                                                  static_cast<bGPDlayer *>(ale->data),
+                                                  *static_cast<bGPDlayer *>(ale->data),
                                                   ycenter,
                                                   scale_factor,
                                                   action_flag);
@@ -447,7 +443,7 @@ static void draw_keyframes(bAnimContext *ac,
       case ALE_MASKLAY:
         ED_add_mask_layer_channel(draw_list,
                                   ads,
-                                  static_cast<MaskLayer *>(ale->data),
+                                  *static_cast<MaskLayer *>(ale->data),
                                   ycenter,
                                   scale_factor,
                                   action_flag);
@@ -463,21 +459,21 @@ static void draw_keyframes(bAnimContext *ac,
   ED_channel_list_free(draw_list);
 }
 
-void draw_channel_strips(bAnimContext *ac,
-                         SpaceAction *saction,
-                         ARegion *region,
-                         ListBaseT<bAnimListElem> *anim_data)
+void draw_channel_strips(bAnimContext &ac,
+                         SpaceAction &saction,
+                         const ARegion &region,
+                         ListBaseT<bAnimListElem> &anim_data)
 {
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
 
   /* Draw the manual frame ranges for actions in the background of the dope-sheet.
    * The action editor has already drawn the range for its action so it's not needed. */
-  if (ac->datatype == ANIMCONT_DOPESHEET) {
+  if (ac.datatype == ANIMCONT_DOPESHEET) {
     draw_channel_action_ranges(anim_data, v2d);
   }
 
   /* Draw the background strips. */
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -485,22 +481,22 @@ void draw_channel_strips(bAnimContext *ac,
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* first backdrop strips */
-  draw_backdrops(ac, *anim_data, v2d, pos);
+  draw_backdrops(ac, anim_data, v2d, pos);
 
   GPU_blend(GPU_BLEND_NONE);
 
   /* black line marking 'current frame' for Time-Slide transform mode */
-  if (saction->flag & SACTION_MOVING) {
+  if (saction.flag & SACTION_MOVING) {
     immUniformColor3f(0.0f, 0.0f, 0.0f);
 
     immBegin(GPU_PRIM_LINES, 2);
-    immVertex2f(pos, saction->timeslide, v2d->cur.ymin - EXTRA_SCROLL_PAD);
-    immVertex2f(pos, saction->timeslide, v2d->cur.ymax);
+    immVertex2f(pos, saction.timeslide, v2d.cur.ymin - EXTRA_SCROLL_PAD);
+    immVertex2f(pos, saction.timeslide, v2d.cur.ymax);
     immEnd();
   }
   immUnbindProgram();
 
-  draw_keyframes(ac, v2d, saction, *anim_data);
+  draw_keyframes(ac, v2d, saction, anim_data);
 
   /* free temporary channels used for drawing */
   ANIM_animdata_freelist(anim_data);
@@ -512,37 +508,37 @@ void draw_channel_strips(bAnimContext *ac,
 /** \name Timeline - Caches
  * \{ */
 
-static bool timeline_cache_is_hidden_by_setting(const SpaceAction *saction, const PTCacheID *pid)
+static bool timeline_cache_is_hidden_by_setting(const SpaceAction &saction, const PTCacheID &pid)
 {
-  switch (pid->type) {
+  switch (pid.type) {
     case PTCACHE_TYPE_SOFTBODY:
-      if ((saction->cache_display & TIME_CACHE_SOFTBODY) == 0) {
+      if ((saction.cache_display & TIME_CACHE_SOFTBODY) == 0) {
         return true;
       }
       break;
     case PTCACHE_TYPE_PARTICLES:
-      if ((saction->cache_display & TIME_CACHE_PARTICLES) == 0) {
+      if ((saction.cache_display & TIME_CACHE_PARTICLES) == 0) {
         return true;
       }
       break;
     case PTCACHE_TYPE_CLOTH:
-      if ((saction->cache_display & TIME_CACHE_CLOTH) == 0) {
+      if ((saction.cache_display & TIME_CACHE_CLOTH) == 0) {
         return true;
       }
       break;
     case PTCACHE_TYPE_SMOKE_DOMAIN:
     case PTCACHE_TYPE_SMOKE_HIGHRES:
-      if ((saction->cache_display & TIME_CACHE_SMOKE) == 0) {
+      if ((saction.cache_display & TIME_CACHE_SMOKE) == 0) {
         return true;
       }
       break;
     case PTCACHE_TYPE_DYNAMICPAINT:
-      if ((saction->cache_display & TIME_CACHE_DYNAMICPAINT) == 0) {
+      if ((saction.cache_display & TIME_CACHE_DYNAMICPAINT) == 0) {
         return true;
       }
       break;
     case PTCACHE_TYPE_RIGIDBODY:
-      if ((saction->cache_display & TIME_CACHE_RIGIDBODY) == 0) {
+      if ((saction.cache_display & TIME_CACHE_RIGIDBODY) == 0) {
         return true;
       }
       break;
@@ -550,9 +546,9 @@ static bool timeline_cache_is_hidden_by_setting(const SpaceAction *saction, cons
   return false;
 }
 
-static void timeline_cache_color_get(PTCacheID *pid, float color[4])
+static void timeline_cache_color_get(const PTCacheID &pid, float color[4])
 {
-  switch (pid->type) {
+  switch (pid.type) {
     case PTCACHE_TYPE_SOFTBODY:
       color[0] = 1.0;
       color[1] = 0.4;
@@ -600,14 +596,14 @@ static void timeline_cache_color_get(PTCacheID *pid, float color[4])
   }
 }
 
-static void timeline_cache_modify_color_based_on_state(PointCache *cache,
+static void timeline_cache_modify_color_based_on_state(const PointCache &cache,
                                                        float color[4],
                                                        float color_state[4])
 {
-  if (cache->flag & PTCACHE_BAKED) {
+  if (cache.flag & PTCACHE_BAKED) {
     color[3] = color_state[3] = 1.0f;
   }
-  else if (cache->flag & PTCACHE_OUTDATED) {
+  else if (cache.flag & PTCACHE_OUTDATED) {
     color[3] = color_state[3] = 0.7f;
     mul_v3_fl(color_state, 0.5f);
   }
@@ -616,21 +612,21 @@ static void timeline_cache_modify_color_based_on_state(PointCache *cache,
   }
 }
 
-static bool timeline_cache_find_next_cached_segment(PointCache *cache,
+static bool timeline_cache_find_next_cached_segment(const PointCache &cache,
                                                     int search_start_frame,
-                                                    int *r_segment_start,
-                                                    int *r_segment_end)
+                                                    int &r_segment_start,
+                                                    int &r_segment_end)
 {
-  int offset = cache->startframe;
+  int offset = cache.startframe;
   int current = search_start_frame;
 
   /* Find segment start frame. */
   while (true) {
-    if (current > cache->endframe) {
+    if (current > cache.endframe) {
       return false;
     }
-    if (cache->cached_frames[current - offset]) {
-      *r_segment_start = current;
+    if (cache.cached_frames[current - offset]) {
+      r_segment_start = current;
       break;
     }
     current++;
@@ -638,26 +634,26 @@ static bool timeline_cache_find_next_cached_segment(PointCache *cache,
 
   /* Find segment end frame. */
   while (true) {
-    if (current > cache->endframe) {
-      *r_segment_end = current - 1;
+    if (current > cache.endframe) {
+      r_segment_end = current - 1;
       return true;
     }
-    if (!cache->cached_frames[current - offset]) {
-      *r_segment_end = current - 1;
+    if (!cache.cached_frames[current - offset]) {
+      r_segment_end = current - 1;
       return true;
     }
     current++;
   }
 }
 
-static uint timeline_cache_segments_count(PointCache *cache)
+static uint timeline_cache_segments_count(const PointCache &cache)
 {
   uint count = 0;
 
-  int current = cache->startframe;
+  int current = cache.startframe;
   int segment_start;
   int segment_end;
-  while (timeline_cache_find_next_cached_segment(cache, current, &segment_start, &segment_end)) {
+  while (timeline_cache_find_next_cached_segment(cache, current, segment_start, segment_end)) {
     count++;
     current = segment_end + 1;
   }
@@ -665,7 +661,7 @@ static uint timeline_cache_segments_count(PointCache *cache)
   return count;
 }
 
-static void timeline_cache_draw_cached_segments(PointCache *cache, uint pos_id)
+static void timeline_cache_draw_cached_segments(const PointCache &cache, uint pos_id)
 {
   uint segments_count = timeline_cache_segments_count(cache);
   if (segments_count == 0) {
@@ -674,10 +670,10 @@ static void timeline_cache_draw_cached_segments(PointCache *cache, uint pos_id)
 
   immBeginAtMost(GPU_PRIM_TRIS, segments_count * 6);
 
-  int current = cache->startframe;
+  int current = cache.startframe;
   int segment_start;
   int segment_end;
-  while (timeline_cache_find_next_cached_segment(cache, current, &segment_start, &segment_end)) {
+  while (timeline_cache_find_next_cached_segment(cache, current, segment_start, segment_end)) {
     immRectf_fast(pos_id, segment_start, 0, segment_end + 1.0f, 1.0f);
     current = segment_end + 1;
   }
@@ -685,7 +681,10 @@ static void timeline_cache_draw_cached_segments(PointCache *cache, uint pos_id)
   immEnd();
 }
 
-static void timeline_cache_draw_single(PTCacheID *pid, float y_offset, float height, uint pos_id)
+static void timeline_cache_draw_single(const PTCacheID &pid,
+                                       float y_offset,
+                                       float height,
+                                       uint pos_id)
 {
   GPU_matrix_push();
   GPU_matrix_translate_2f(0.0, float(V2D_SCROLL_HANDLE_HEIGHT) + y_offset);
@@ -703,18 +702,18 @@ static void timeline_cache_draw_single(PTCacheID *pid, float y_offset, float hei
   /* Highlight the frame range of the simulation. */
   immUniform4fv("color1", color);
   immUniform4fv("color2", color);
-  immRectf(pos_id, float(pid->cache->startframe), 0.0, float(pid->cache->endframe), 1.0);
+  immRectf(pos_id, float(pid.cache->startframe), 0.0, float(pid.cache->endframe), 1.0);
 
   /* Now show the cached frames on top. */
   ColorTheme4f color_state;
   copy_v4_v4(color_state, color);
 
-  timeline_cache_modify_color_based_on_state(pid->cache, color, color_state);
+  timeline_cache_modify_color_based_on_state(*pid.cache, color, color_state);
 
   immUniform4fv("color1", color);
   immUniform4fv("color2", color_state);
 
-  timeline_cache_draw_cached_segments(pid->cache, pos_id);
+  timeline_cache_draw_cached_segments(*pid.cache, pos_id);
 
   GPU_matrix_pop();
 }
@@ -726,7 +725,7 @@ struct CacheRange {
 
 static void timeline_cache_draw_geometry_nodes(const Span<CacheRange> cache_ranges,
                                                const bool all_simulations_baked,
-                                               float *y_offset,
+                                               float &y_offset,
                                                const float line_height,
                                                const uint pos_id)
 {
@@ -758,7 +757,7 @@ static void timeline_cache_draw_geometry_nodes(const Span<CacheRange> cache_rang
   const OffsetIndices<int> frame_ranges = status_change_frames.as_span();
 
   GPU_matrix_push();
-  GPU_matrix_translate_2f(0.0, float(V2D_SCROLL_HANDLE_HEIGHT) + *y_offset);
+  GPU_matrix_translate_2f(0.0, float(V2D_SCROLL_HANDLE_HEIGHT) + y_offset);
   GPU_matrix_scale_2f(1.0, line_height);
 
   ColorTheme4f base_color;
@@ -826,7 +825,7 @@ static void timeline_cache_draw_geometry_nodes(const Span<CacheRange> cache_rang
   }
   GPU_matrix_pop();
 
-  *y_offset += max_used_height * 2;
+  y_offset += max_used_height * 2;
 }
 
 /* Draw the interactive compositor playback cache markers. */
@@ -854,9 +853,9 @@ static void timeline_cache_draw_compositor(
   GPU_matrix_pop();
 }
 
-void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Scene *scene)
+void timeline_draw_cache(const SpaceAction &saction, const Object *ob, const Scene &scene)
 {
-  if (!flag_is_set(saction->cache_display, TIME_CACHE_DISPLAY)) {
+  if (!flag_is_set(saction.cache_display, TIME_CACHE_DISPLAY)) {
     return;
   }
 
@@ -874,9 +873,9 @@ void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Sce
   immUniform1i("size2", cache_draw_height);
 
   float y_offset = 0.0f;
-  if (saction->cache_display & TIME_CACHE_COMPOSITOR) {
+  if (saction.cache_display & TIME_CACHE_COMPOSITOR) {
     const Vector<bke::compositor::Cache::FrameRange> cached_frame_ranges =
-        scene->runtime->compositor.cache.compute_frame_ranges();
+        scene.runtime->compositor.cache.compute_frame_ranges();
     if (!cached_frame_ranges.is_empty()) {
       timeline_cache_draw_compositor(cached_frame_ranges, y_offset, cache_draw_height, pos_id);
       y_offset += cache_draw_height;
@@ -889,9 +888,9 @@ void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Sce
 
   /* Iterate over point-caches on the active object, and draw each one's range. */
   ListBaseT<PTCacheID> pidlist;
-  BKE_ptcache_ids_from_object(&pidlist, const_cast<Object *>(ob), const_cast<Scene *>(scene), 0);
-  for (PTCacheID &pid : pidlist) {
-    if (timeline_cache_is_hidden_by_setting(saction, &pid)) {
+  BKE_ptcache_ids_from_object(&pidlist, const_cast<Object *>(ob), const_cast<Scene *>(&scene), 0);
+  for (const PTCacheID &pid : pidlist) {
+    if (timeline_cache_is_hidden_by_setting(saction, pid)) {
       continue;
     }
 
@@ -899,31 +898,31 @@ void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Sce
       continue;
     }
 
-    timeline_cache_draw_single(&pid, y_offset, cache_draw_height, pos_id);
+    timeline_cache_draw_single(pid, y_offset, cache_draw_height, pos_id);
 
     y_offset += cache_draw_height;
   }
   pidlist.free_no_destruct();
 
-  if (saction->cache_display & TIME_CACHE_SIMULATION_NODES) {
+  if (saction.cache_display & TIME_CACHE_SIMULATION_NODES) {
     Vector<CacheRange> cache_ranges;
     bool all_simulations_baked = true;
     for (ModifierData &md : ob->modifiers) {
       if (md.type != eModifierType_Nodes) {
         continue;
       }
-      const NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-      if (nmd->node_group == nullptr || ID_MISSING(nmd->node_group)) {
+      const NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+      if (nmd.node_group == nullptr || ID_MISSING(nmd.node_group)) {
         continue;
       }
-      if (!nmd->runtime->cache) {
+      if (!nmd.runtime->cache) {
         continue;
       }
-      if (nmd->node_group->nested_node_refs_num == 0) {
+      if (nmd.node_group->nested_node_refs_num == 0) {
         /* Skip when there are no bake nodes or simulations. */
         continue;
       }
-      const bke::bake::ModifierCache &modifier_cache = *nmd->runtime->cache;
+      const bke::bake::ModifierCache &modifier_cache = *nmd.runtime->cache;
       {
         std::lock_guard lock{modifier_cache.mutex};
         for (const auto item : modifier_cache.simulation_cache_by_id.items()) {
@@ -938,7 +937,7 @@ void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Sce
           cache_ranges.append({node_cache.bake.frame_range(), node_cache.cache_status});
         }
         for (const auto item : modifier_cache.bake_cache_by_id.items()) {
-          const NodesModifierBake *bake = nmd->find_bake(item.key);
+          const NodesModifierBake *bake = nmd.find_bake(item.key);
           if (!bake) {
             continue;
           }
@@ -954,7 +953,7 @@ void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Sce
       }
     }
     timeline_cache_draw_geometry_nodes(
-        cache_ranges, all_simulations_baked, &y_offset, cache_draw_height, pos_id);
+        cache_ranges, all_simulations_baked, y_offset, cache_draw_height, pos_id);
   }
 }
 

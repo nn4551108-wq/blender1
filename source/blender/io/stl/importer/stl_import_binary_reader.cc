@@ -39,7 +39,7 @@ Mesh *read_stl_binary(FILE *file, const bool use_custom_normals)
   }
 
   if (num_tris == 0) {
-    return BKE_mesh_new_nomain(0, 0, 0, 0);
+    return &BKE_mesh_new_nomain(0, 0, 0, 0);
   }
 
   if (!validate::size_fits_in_int(int64_t(num_tris) * 3)) {
@@ -56,7 +56,7 @@ Mesh *read_stl_binary(FILE *file, const bool use_custom_normals)
     }
   }
 
-  return stl_mesh.to_mesh();
+  return &stl_mesh.to_mesh();
 }
 
 }  // namespace blender::io::stl

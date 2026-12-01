@@ -19,23 +19,23 @@
 
 namespace blender {
 
-bool BM_vert_dissolve(BMesh *bm, BMVert *v)
+bool BM_vert_dissolve(BMesh *bm, BMVert &v)
 {
   /* logic for 3 or more is identical */
-  const int len = BM_vert_edge_count_at_most(v, 3);
+  const int len = BM_vert_edge_count_at_most(&v, 3);
 
   if (len == 1) {
-    BM_vert_kill(bm, v); /* will kill edges too */
+    BM_vert_kill(*bm, v); /* will kill edges too */
     return true;
   }
-  if (!BM_vert_is_manifold(v)) {
-    if (!v->e) {
-      BM_vert_kill(bm, v);
+  if (!BM_vert_is_manifold(&v)) {
+    if (!v.e) {
+      BM_vert_kill(*bm, v);
       return true;
     }
-    if (!v->e->l) {
+    if (!v.e->l) {
       if (len == 2) {
-        return (BM_vert_collapse_edge(bm, v->e, v, true, true, true) != nullptr);
+        return (BM_vert_collapse_edge(*bm, *v.e, v, true, true, true) != nullptr);
       }
       /* used to kill the vertex here, but it may be connected to faces.
        * so better do nothing */
@@ -43,11 +43,11 @@ bool BM_vert_dissolve(BMesh *bm, BMVert *v)
     }
     return false;
   }
-  if (len == 2 && BM_vert_face_count_is_equal(v, 1)) {
+  if (len == 2 && BM_vert_face_count_is_equal(&v, 1)) {
     /* boundary vertex on a face */
-    return (BM_vert_collapse_edge(bm, v->e, v, true, true, true) != nullptr);
+    return (BM_vert_collapse_edge(*bm, *v.e, v, true, true, true) != nullptr);
   }
-  return BM_disk_dissolve(bm, v);
+  return BM_disk_dissolve(bm, &v);
 }
 
 bool BM_disk_dissolve(BMesh *bm, BMVert *v)
@@ -82,7 +82,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
     BMLoop *l_a = BM_face_vert_share_loop(e->l->f, v);
     BMLoop *l_b = (e->l->v == v) ? e->l->next : e->l;
 
-    if (!BM_face_split(bm, e->l->f, l_a, l_b, nullptr, nullptr, false)) {
+    if (!BM_face_split(*bm, e->l->f, *l_a, l_b, nullptr, nullptr, false)) {
       return false;
     }
 
@@ -92,7 +92,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
 #else
     BMFace *f_double;
 
-    if (!BM_faces_join_pair(bm, e->l, e->l->radial_next, true, &f_double)) [[unlikely]] {
+    if (!BM_faces_join_pair(*bm, *e->l, e->l->radial_next, true, &f_double)) [[unlikely]] {
       return false;
     }
 
@@ -100,7 +100,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
     BLI_assert_msg(f_double == nullptr,
                    "Doubled face detected at " AT ". Resulting mesh may be corrupt.");
 
-    if (!BM_vert_collapse_faces(bm, v->e, v, 1.0, true, false, true, true)) [[unlikely]] {
+    if (!BM_vert_collapse_faces(*bm, *v->e, *v, 1.0, true, false, true, true)) [[unlikely]] {
       return false;
     }
 #endif
@@ -108,7 +108,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
   }
   if (keepedge == nullptr && len == 2) {
     /* collapse the vertex */
-    e = BM_vert_collapse_faces(bm, v->e, v, 1.0, true, true, true, true);
+    e = BM_vert_collapse_faces(*bm, *v->e, *v, 1.0, true, true, true, true);
 
     if (!e) {
       return false;
@@ -118,7 +118,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
     if (e->l != e->l->radial_next) {
       BMFace *f_double;
 
-      if (!BM_faces_join_pair(bm, e->l, e->l->radial_next, true, &f_double)) {
+      if (!BM_faces_join_pair(*bm, *e->l, e->l->radial_next, true, &f_double)) {
         return false;
       }
 
@@ -137,11 +137,11 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
       done = true;
       e = v->e;
       do {
-        BMFace *f = nullptr;
+        const BMFace *f = nullptr;
         if (BM_edge_is_manifold(e) && (e != baseedge) && (e != keepedge)) {
           BMFace *f_double;
 
-          f = BM_faces_join_pair(bm, e->l, e->l->radial_next, true, &f_double);
+          f = BM_faces_join_pair(*bm, *e->l, e->l->radial_next, true, &f_double);
           /* return if couldn't join faces in manifold
            * conditions */
           /* !disabled for testing why bad things happen */
@@ -164,7 +164,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
     /* collapse the vertex */
     /* NOTE: the baseedge can be a boundary of manifold, use this as join_faces arg. */
     e = BM_vert_collapse_faces(
-        bm, baseedge, v, 1.0, true, !BM_edge_is_boundary(baseedge), true, true);
+        *bm, *baseedge, *v, 1.0, true, !BM_edge_is_boundary(baseedge), true, true);
 
     if (!e) {
       return false;
@@ -176,7 +176,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
         BMFace *f_double;
 
         /* join two remaining faces */
-        if (!BM_faces_join_pair(bm, e->l, e->l->radial_next, true, &f_double)) {
+        if (!BM_faces_join_pair(*bm, *e->l, e->l->radial_next, true, &f_double)) {
           return false;
         }
 
@@ -191,36 +191,36 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v)
 }
 
 BMFace *BM_faces_join_pair(
-    BMesh *bm, BMLoop *l_a, BMLoop *l_b, const bool do_del, BMFace **r_double)
+    BMesh &bm, BMLoop &l_a, BMLoop *l_b, const bool do_del, BMFace **r_double)
 {
-  BLI_assert((l_a != l_b) && (l_a->e == l_b->e));
+  BLI_assert((&l_a != l_b) && (l_a.e == l_b->e));
 
-  if (l_a->v == l_b->v) {
-    const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  if (l_a.v == l_b->v) {
+    const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
     bmesh_kernel_loop_reverse(bm, l_b->f, cd_loop_mdisp_offset, true);
   }
 
-  BMFace *faces[2] = {l_a->f, l_b->f};
+  BMFace *faces[2] = {l_a.f, l_b->f};
   return BM_faces_join(bm, faces, 2, do_del, r_double);
 }
 
-BMFace *BM_face_split(BMesh *bm,
+BMFace *BM_face_split(BMesh &bm,
                       BMFace *f,
-                      BMLoop *l_a,
+                      BMLoop &l_a,
                       BMLoop *l_b,
                       BMLoop **r_l,
                       BMEdge *example,
                       const bool no_double)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
   BMFace *f_new, *f_tmp;
 
-  BLI_assert(l_a != l_b);
-  BLI_assert(f == l_a->f && f == l_b->f);
-  BLI_assert(!BM_loop_is_adjacent(l_a, l_b));
+  BLI_assert(&l_a != l_b);
+  BLI_assert(f == l_a.f && f == l_b->f);
+  BLI_assert(!BM_loop_is_adjacent(&l_a, l_b));
 
   /* could be an assert */
-  if (UNLIKELY(BM_loop_is_adjacent(l_a, l_b)) || UNLIKELY(f != l_a->f || f != l_b->f)) {
+  if (UNLIKELY(BM_loop_is_adjacent(&l_a, l_b)) || UNLIKELY(f != l_a.f || f != l_b->f)) {
     if (r_l) {
       *r_l = nullptr;
     }
@@ -229,13 +229,13 @@ BMFace *BM_face_split(BMesh *bm,
 
   /* do we have a multires layer? */
   if (cd_loop_mdisp_offset != -1) {
-    f_tmp = BM_face_copy(bm, f, false, false);
+    f_tmp = &BM_face_copy(bm, f, false, false);
   }
 
 #ifdef USE_BMESH_HOLES
-  f_new = bmesh_kernel_split_face_make_edge(bm, f, l_a, l_b, r_l, nullptr, example, no_double);
+  f_new = bmesh_kernel_split_face_make_edge(&bm, f, &l_a, l_b, r_l, nullptr, example, no_double);
 #else
-  f_new = bmesh_kernel_split_face_make_edge(bm, f, l_a, l_b, r_l, example, no_double);
+  f_new = bmesh_kernel_split_face_make_edge(&bm, f, &l_a, l_b, r_l, example, no_double);
 #endif
 
   if (f_new) {
@@ -247,11 +247,11 @@ BMFace *BM_face_split(BMesh *bm,
       BM_face_calc_center_median(f_tmp, f_src_center);
 
       BM_face_calc_center_median(f, f_dst_center);
-      BM_face_interp_multires_ex(bm, f, f_tmp, f_dst_center, f_src_center, cd_loop_mdisp_offset);
+      BM_face_interp_multires_ex(&bm, f, f_tmp, f_dst_center, f_src_center, cd_loop_mdisp_offset);
 
       BM_face_calc_center_median(f_new, f_dst_center);
       BM_face_interp_multires_ex(
-          bm, f_new, f_tmp, f_dst_center, f_src_center, cd_loop_mdisp_offset);
+          &bm, f_new, f_tmp, f_dst_center, f_src_center, cd_loop_mdisp_offset);
 
 #if 0
       /* BM_face_multires_bounds_smooth doesn't flip displacement correct */
@@ -262,7 +262,7 @@ BMFace *BM_face_split(BMesh *bm,
   }
 
   if (cd_loop_mdisp_offset != -1) {
-    BM_face_kill(bm, f_tmp);
+    BM_face_kill(bm, *f_tmp);
   }
 
   return f_new;
@@ -270,7 +270,7 @@ BMFace *BM_face_split(BMesh *bm,
 
 BMFace *BM_face_split_n(BMesh *bm,
                         BMFace *f,
-                        BMLoop *l_a,
+                        BMLoop &l_a,
                         BMLoop *l_b,
                         float cos[][3],
                         int n,
@@ -285,24 +285,24 @@ BMFace *BM_face_split_n(BMesh *bm,
   BMVert *v_b = l_b->v;
   int i, j;
 
-  BLI_assert(l_a != l_b);
-  BLI_assert(f == l_a->f && f == l_b->f);
-  BLI_assert(!((n == 0) && BM_loop_is_adjacent(l_a, l_b)));
+  BLI_assert(&l_a != l_b);
+  BLI_assert(f == l_a.f && f == l_b->f);
+  BLI_assert(!((n == 0) && BM_loop_is_adjacent(&l_a, l_b)));
 
   /* could be an assert */
-  if (UNLIKELY((n == 0) && BM_loop_is_adjacent(l_a, l_b)) || UNLIKELY(l_a->f != l_b->f)) {
+  if (UNLIKELY((n == 0) && BM_loop_is_adjacent(&l_a, l_b)) || UNLIKELY(l_a.f != l_b->f)) {
     if (r_l) {
       *r_l = nullptr;
     }
     return nullptr;
   }
 
-  f_tmp = BM_face_copy(bm, f, true, true);
+  f_tmp = &BM_face_copy(*bm, f, true, true);
 
 #ifdef USE_BMESH_HOLES
-  f_new = bmesh_kernel_split_face_make_edge(bm, f, l_a, l_b, &l_new, nullptr, example, false);
+  f_new = bmesh_kernel_split_face_make_edge(bm, f, &l_a, l_b, &l_new, nullptr, example, false);
 #else
-  f_new = bmesh_kernel_split_face_make_edge(bm, f, l_a, l_b, &l_new, example, false);
+  f_new = bmesh_kernel_split_face_make_edge(bm, f, &l_a, l_b, &l_new, example, false);
 #endif
   /* bmesh_kernel_split_face_make_edge returns in 'l_new'
    * a Loop for f_new going from 'v_a' to 'v_b'.
@@ -311,7 +311,7 @@ BMFace *BM_face_split_n(BMesh *bm,
   if (f_new) {
     e = l_new->e;
     for (i = 0; i < n; i++) {
-      v_new = bmesh_kernel_split_edge_make_vert(bm, v_b, e, &e_new);
+      v_new = &bmesh_kernel_split_edge_make_vert(*bm, v_b, e, &e_new);
       BLI_assert(v_new != nullptr);
       /* bmesh_kernel_split_edge_make_vert returns in 'e_new'
        * the edge going from 'v_new' to 'v_b'. */
@@ -319,14 +319,14 @@ BMFace *BM_face_split_n(BMesh *bm,
 
       /* interpolate the loop data for the loops with (v == v_new), using orig face */
       for (j = 0; j < 2; j++) {
-        BMEdge *e_iter = (j == 0) ? e : e_new;
-        BMLoop *l_iter = e_iter->l;
+        BMEdge &e_iter = *((j == 0) ? e : e_new);
+        BMLoop *l_iter = e_iter.l;
         do {
           if (l_iter->v == v_new) {
             /* this interpolates both loop and vertex data */
-            BM_loop_interp_from_face(bm, l_iter, f_tmp, true, true);
+            BM_loop_interp_from_face(*bm, *l_iter, f_tmp, true, true);
           }
-        } while ((l_iter = l_iter->radial_next) != e_iter->l);
+        } while ((l_iter = l_iter->radial_next) != e_iter.l);
       }
       e = e_new;
     }
@@ -341,9 +341,9 @@ BMFace *BM_face_split_n(BMesh *bm,
   return f_new;
 }
 
-BMEdge *BM_vert_collapse_faces(BMesh *bm,
-                               BMEdge *e_kill,
-                               BMVert *v_kill,
+BMEdge *BM_vert_collapse_faces(BMesh &bm,
+                               BMEdge &e_kill,
+                               BMVert &v_kill,
                                float fac,
                                const bool do_del,
                                const bool join_faces,
@@ -351,46 +351,46 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
                                const bool kill_duplicate_faces)
 {
   BMEdge *e_new = nullptr;
-  BMVert *tv = BM_edge_other_vert(e_kill, v_kill);
+  const BMVert *tv = BM_edge_other_vert(&e_kill, &v_kill);
 
   BMEdge *e2;
-  BMVert *tv2;
+  const BMVert *tv2;
 
   /* Only intended to be called for 2-valence vertices */
   BLI_assert(bmesh_disk_count(v_kill) <= 2);
 
   /* first modify the face loop data */
 
-  if (e_kill->l) {
+  if (e_kill.l) {
     BMLoop *l_iter;
     const float w[2] = {1.0f - fac, fac};
 
-    l_iter = e_kill->l;
+    l_iter = e_kill.l;
     do {
-      if (l_iter->v == tv && l_iter->next->v == v_kill) {
+      if (l_iter->v == tv && l_iter->next->v == &v_kill) {
         const void *src[2];
-        BMLoop *tvloop = l_iter;
-        BMLoop *kvloop = l_iter->next;
+        const BMLoop &tvloop = *l_iter;
+        BMLoop &kvloop = *l_iter->next;
 
-        src[0] = kvloop->head.data;
-        src[1] = tvloop->head.data;
-        CustomData_bmesh_interp(&bm->ldata, src, w, 2, kvloop->head.data);
+        src[0] = kvloop.head.data;
+        src[1] = tvloop.head.data;
+        CustomData_bmesh_interp(bm.ldata, src, w, 2, kvloop.head.data);
       }
-    } while ((l_iter = l_iter->radial_next) != e_kill->l);
+    } while ((l_iter = l_iter->radial_next) != e_kill.l);
   }
 
   /* now interpolate the vertex data */
-  BM_data_interp_from_verts(bm, v_kill, tv, v_kill, fac);
+  BM_data_interp_from_verts(bm, &v_kill, tv, &v_kill, fac);
 
-  e2 = bmesh_disk_edge_next(e_kill, v_kill);
-  tv2 = BM_edge_other_vert(e2, v_kill);
+  e2 = bmesh_disk_edge_next(&e_kill, &v_kill);
+  tv2 = BM_edge_other_vert(e2, &v_kill);
 
   if (join_faces) {
     BMIter fiter;
     BMFace *f;
 
     Vector<BMFace *, BM_DEFAULT_ITER_STACK_SIZE> faces;
-    BM_ITER_ELEM (f, &fiter, v_kill, BM_FACES_OF_VERT) {
+    BM_ITER_ELEM (f, &fiter, &v_kill, BM_FACES_OF_VERT) {
       faces.append(f);
     }
 
@@ -398,7 +398,7 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
       BMFace *f_double;
       if (BMFace *f2 = BM_faces_join(bm, faces.data(), faces.size(), true, &f_double)) {
         if (kill_duplicate_faces && (f_double != nullptr)) {
-          BM_face_kill(bm, f_double);
+          BM_face_kill(bm, *f_double);
         }
 
         BMLoop *l_a, *l_b;
@@ -406,7 +406,7 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
         if ((l_a = BM_face_vert_share_loop(f2, tv)) && (l_b = BM_face_vert_share_loop(f2, tv2))) {
           BMLoop *l_new;
 
-          if (BM_face_split(bm, f2, l_a, l_b, &l_new, nullptr, false)) {
+          if (BM_face_split(bm, f2, *l_a, l_b, &l_new, nullptr, false)) {
             e_new = l_new->e;
           }
         }
@@ -418,7 +418,7 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
     /* same as BM_vert_collapse_edge() however we already
      * have vars to perform this operation so don't call. */
     e_new = bmesh_kernel_join_edge_kill_vert(
-        bm, e_kill, v_kill, do_del, true, kill_degenerate_faces, kill_duplicate_faces);
+        &bm, &e_kill, &v_kill, do_del, true, kill_degenerate_faces, kill_duplicate_faces);
 
     // e_new = BM_edge_exists(tv, tv2); /* Same as return above. */
   }
@@ -426,9 +426,9 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
   return e_new;
 }
 
-BMEdge *BM_vert_collapse_edge(BMesh *bm,
-                              BMEdge *e_kill,
-                              BMVert *v_kill,
+BMEdge *BM_vert_collapse_edge(BMesh &bm,
+                              BMEdge &e_kill,
+                              BMVert &v_kill,
                               const bool do_del,
                               const bool kill_degenerate_faces,
                               const bool kill_duplicate_faces)
@@ -442,15 +442,15 @@ BMEdge *BM_vert_collapse_edge(BMesh *bm,
 
   /* in this case we want to keep all faces and not join them,
    * rather just get rid of the vertex - see bug #28645. */
-  BMVert *tv = BM_edge_other_vert(e_kill, v_kill);
+  BMVert *tv = BM_edge_other_vert(&e_kill, &v_kill);
   if (tv) {
-    BMEdge *e2 = bmesh_disk_edge_next(e_kill, v_kill);
+    BMEdge *e2 = bmesh_disk_edge_next(&e_kill, &v_kill);
     if (e2) {
-      BMVert *tv2 = BM_edge_other_vert(e2, v_kill);
+      BMVert *tv2 = BM_edge_other_vert(e2, &v_kill);
       if (tv2) {
         /* only action, other calls here only get the edge to return */
         e_new = bmesh_kernel_join_edge_kill_vert(
-            bm, e_kill, v_kill, do_del, true, kill_degenerate_faces);
+            &bm, &e_kill, &v_kill, do_del, true, kill_degenerate_faces);
       }
     }
   }
@@ -466,21 +466,20 @@ BMEdge *BM_vert_collapse_edge(BMesh *bm,
 
 #undef DO_V_INTERP
 
-BMVert *BM_edge_collapse(
-    BMesh *bm, BMEdge *e_kill, BMVert *v_kill, const bool do_del, const bool kill_degenerate_faces)
+BMVert &BM_edge_collapse(
+    BMesh &bm, BMEdge &e_kill, BMVert *v_kill, const bool do_del, const bool kill_degenerate_faces)
 {
   return bmesh_kernel_join_vert_kill_edge(bm, e_kill, v_kill, do_del, true, kill_degenerate_faces);
 }
 
-BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
+BMVert *BM_edge_split(BMesh &bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
 {
   BMVert *v_new, *v_other;
   BMEdge *e_new;
 
   Vector<BMFace *, 32> oldfaces;
-  const int cd_loop_mdisp_offset = BM_edge_is_wire(e) ?
-                                       -1 :
-                                       CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = BM_edge_is_wire(e) ? -1 :
+                                                        CustomData_get_offset(bm.ldata, CD_MDISPS);
 
   BLI_assert(BM_vert_in_edge(e, v) == true);
 
@@ -495,13 +494,13 @@ BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
     /* flag existing faces so we can differentiate oldfaces from new faces */
     for (int64_t i = 0; i < oldfaces.size(); i++) {
       BM_ELEM_API_FLAG_ENABLE(oldfaces[i], _FLAG_OVERLAP);
-      oldfaces[i] = BM_face_copy(bm, oldfaces[i], true, true);
+      oldfaces[i] = &BM_face_copy(bm, oldfaces[i], true, true);
       BM_ELEM_API_FLAG_DISABLE(oldfaces[i], _FLAG_OVERLAP);
     }
   }
 
   v_other = BM_edge_other_vert(e, v);
-  v_new = bmesh_kernel_split_edge_make_vert(bm, v, e, &e_new);
+  v_new = &bmesh_kernel_split_edge_make_vert(bm, v, e, &e_new);
   if (r_e != nullptr) {
     *r_e = e_new;
   }
@@ -514,15 +513,15 @@ BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
   madd_v3_v3v3fl(v_new->co, v->co, v_new->co, fac);
 
   e_new->head.hflag = e->head.hflag;
-  BM_elem_attrs_copy(bm, e, e_new);
+  BM_elem_attrs_copy(bm, *e, e_new);
 
   /* v->v_new->v2 */
-  BM_data_interp_face_vert_edge(bm, v_other, v, v_new, e, fac);
+  BM_data_interp_face_vert_edge(bm, v_other, *v, v_new, *e, fac);
   BM_data_interp_from_verts(bm, v, v_other, v_new, fac);
 
   if (cd_loop_mdisp_offset != -1) {
     /* interpolate new/changed loop data from copied old faces */
-    for (BMFace *oldface : oldfaces) {
+    for (const BMFace *oldface : oldfaces) {
       float f_center_old[3];
 
       BM_face_calc_center_median(oldface, f_center_old);
@@ -543,7 +542,7 @@ BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
 
             BM_face_calc_center_median(l->f, f_center);
             BM_face_interp_multires_ex(
-                bm, l->f, oldface, f_center, f_center_old, cd_loop_mdisp_offset);
+                &bm, l->f, oldface, f_center, f_center_old, cd_loop_mdisp_offset);
           }
           l = l->radial_next;
         } while (l != e1->l);
@@ -552,7 +551,7 @@ BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
 
     /* destroy the old faces */
     for (BMFace *oldface : oldfaces) {
-      BM_face_verts_kill(bm, oldface);
+      BM_face_verts_kill(&bm, oldface);
     }
 
 /* fix boundaries a bit, doesn't work too well quite yet */
@@ -578,7 +577,7 @@ BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac)
   return v_new;
 }
 
-BMVert *BM_edge_split_n(BMesh *bm, BMEdge *e, int numcuts, BMVert **r_varr)
+BMVert *BM_edge_split_n(BMesh &bm, BMEdge &e, int numcuts, BMVert **r_varr)
 {
   int i;
   float percent;
@@ -586,7 +585,7 @@ BMVert *BM_edge_split_n(BMesh *bm, BMEdge *e, int numcuts, BMVert **r_varr)
 
   for (i = 0; i < numcuts; i++) {
     percent = 1.0f / float(numcuts + 1 - i);
-    v_new = BM_edge_split(bm, e, e->v2, nullptr, percent);
+    v_new = BM_edge_split(bm, &e, e.v2, nullptr, percent);
     if (r_varr) {
       /* fill in reverse order (v1 -> v2) */
       r_varr[numcuts - i - 1] = v_new;
@@ -595,13 +594,13 @@ BMVert *BM_edge_split_n(BMesh *bm, BMEdge *e, int numcuts, BMVert **r_varr)
   return v_new;
 }
 
-void BM_edge_verts_swap(BMEdge *e)
+void BM_edge_verts_swap(BMEdge &e)
 {
-  std::swap(e->v1, e->v2);
-  std::swap(e->v1_disk_link, e->v2_disk_link);
+  std::swap(e.v1, e.v2);
+  std::swap(e.v1_disk_link, e.v2_disk_link);
 }
 
-bool BM_edge_calc_rotate(BMEdge *e, const bool ccw, BMLoop **r_l1, BMLoop **r_l2)
+bool BM_edge_calc_rotate(BMEdge &e, const bool ccw, BMLoop **r_l1, BMLoop **r_l2)
 {
   BMVert *v1, *v2;
   BMFace *fa, *fb;
@@ -610,11 +609,11 @@ bool BM_edge_calc_rotate(BMEdge *e, const bool ccw, BMLoop **r_l1, BMLoop **r_l2
   BLI_assert(BM_edge_rotate_check(e) == true);
 
   /* we know this will work */
-  BM_edge_face_pair(e, &fa, &fb);
+  BM_edge_face_pair(&e, &fa, &fb);
 
   /* so we can use `ccw` variable correctly,
    * otherwise we could use the edges verts direct */
-  BM_edge_ordered_verts(e, &v1, &v2);
+  BM_edge_ordered_verts(&e, &v1, &v2);
 
   /* we could swap the verts _or_ the faces, swapping faces
    * gives more predictable results since that way the next vert
@@ -622,27 +621,27 @@ bool BM_edge_calc_rotate(BMEdge *e, const bool ccw, BMLoop **r_l1, BMLoop **r_l2
   if (!ccw) {
     std::swap(fa, fb);
   }
-  BMLoop *l1 = BM_face_other_vert_loop(fb, v2, v1);
-  BMLoop *l2 = BM_face_other_vert_loop(fa, v1, v2);
+  BMLoop &l1 = *BM_face_other_vert_loop(fb, v2, v1);
+  BMLoop &l2 = *BM_face_other_vert_loop(fa, v1, v2);
 
   /* This occurs when faces share multiple edges next to `e`.
    * While rare it's not an error, this rotation must be skipped. */
-  if (l1->v == l2->v) [[unlikely]] {
+  if (l1.v == l2.v) [[unlikely]] {
     return false;
   }
-  *r_l1 = l1;
-  *r_l2 = l2;
+  *r_l1 = &l1;
+  *r_l2 = &l2;
   return true;
 }
 
-bool BM_edge_rotate_check(BMEdge *e)
+bool BM_edge_rotate_check(BMEdge &e)
 {
   BMFace *fa, *fb;
-  if (BM_edge_face_pair(e, &fa, &fb)) {
+  if (BM_edge_face_pair(&e, &fa, &fb)) {
     BMLoop *la, *lb;
 
-    la = BM_face_other_vert_loop(fa, e->v2, e->v1);
-    lb = BM_face_other_vert_loop(fb, e->v2, e->v1);
+    la = BM_face_other_vert_loop(fa, e.v2, e.v1);
+    lb = BM_face_other_vert_loop(fb, e.v2, e.v1);
 
     /* check that the next vert in both faces isn't the same
      * (ie - the next edge doesn't share the same faces).
@@ -652,8 +651,8 @@ bool BM_edge_rotate_check(BMEdge *e)
     }
 
     /* mirror of the check above but in the opposite direction */
-    la = BM_face_other_vert_loop(fa, e->v1, e->v2);
-    lb = BM_face_other_vert_loop(fb, e->v1, e->v2);
+    la = BM_face_other_vert_loop(fa, e.v1, e.v2);
+    lb = BM_face_other_vert_loop(fb, e.v1, e.v2);
 
     if (la->v == lb->v) {
       return false;
@@ -664,7 +663,7 @@ bool BM_edge_rotate_check(BMEdge *e)
   return false;
 }
 
-bool BM_edge_rotate_check_degenerate(BMEdge *e, BMLoop *l1, BMLoop *l2)
+bool BM_edge_rotate_check_degenerate(BMEdge &e, BMLoop &l1, BMLoop &l2)
 {
   /* NOTE: for these vars 'old' just means initial edge state. */
 
@@ -693,14 +692,14 @@ bool BM_edge_rotate_check_degenerate(BMEdge *e, BMLoop *l1, BMLoop *l2)
   /* this should have already run */
   BLI_assert(BM_edge_rotate_check(e) == true);
 
-  BM_edge_ordered_verts(e, &v1_old, &v2_old);
+  BM_edge_ordered_verts(&e, &v1_old, &v2_old);
 
-  v1 = l1->v;
-  v2 = l2->v;
+  v1 = l1.v;
+  v2 = l2.v;
 
   /* get the next vert along */
-  v1_alt = BM_face_other_vert_loop(l1->f, v1_old, v1)->v;
-  v2_alt = BM_face_other_vert_loop(l2->f, v2_old, v2)->v;
+  v1_alt = BM_face_other_vert_loop(l1.f, v1_old, v1)->v;
+  v2_alt = BM_face_other_vert_loop(l2.f, v2_old, v2)->v;
 
   /* normalize all so comparisons are scale independent */
 
@@ -752,15 +751,15 @@ bool BM_edge_rotate_check_degenerate(BMEdge *e, BMLoop *l1, BMLoop *l2)
   return true;
 }
 
-bool BM_edge_rotate_check_beauty(BMEdge *e, BMLoop *l1, BMLoop *l2)
+bool BM_edge_rotate_check_beauty(const BMEdge &e, const BMLoop &l1, const BMLoop &l2)
 {
   /* Stupid check for now:
    * Could compare angles of surrounding edges
    * before & after, but this is OK. */
-  return (len_squared_v3v3(e->v1->co, e->v2->co) > len_squared_v3v3(l1->v->co, l2->v->co));
+  return (len_squared_v3v3(e.v1->co, e.v2->co) > len_squared_v3v3(l1.v->co, l2.v->co));
 }
 
-BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_flag)
+BMEdge *BM_edge_rotate(BMesh *bm, BMEdge &e, const bool ccw, const short check_flag)
 {
   BMVert *v1, *v2;
   BMLoop *l1, *l2;
@@ -786,7 +785,7 @@ BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_f
   /* Checking Code - make sure we can rotate */
 
   if (check_flag & BM_EDGEROT_CHECK_BEAUTY) {
-    if (!BM_edge_rotate_check_beauty(e, l1, l2)) {
+    if (!BM_edge_rotate_check_beauty(e, *l1, *l2)) {
       return nullptr;
     }
   }
@@ -800,7 +799,7 @@ BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_f
 
   /* slowest, check last */
   if (check_flag & BM_EDGEROT_CHECK_DEGENERATE) {
-    if (!BM_edge_rotate_check_degenerate(e, l1, l2)) {
+    if (!BM_edge_rotate_check_degenerate(e, *l1, *l2)) {
       return nullptr;
     }
   }
@@ -812,8 +811,12 @@ BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_f
 
   /* first create the new edge, this is so we can copy the customdata from the old one
    * if splice if disabled, always add in a new edge even if there's one there. */
-  e_new = BM_edge_create(
-      bm, v1, v2, e, (check_flag & BM_EDGEROT_CHECK_SPLICE) ? BM_CREATE_NO_DOUBLE : BM_CREATE_NOP);
+  e_new = BM_edge_create(bm,
+                         *v1,
+                         v2,
+                         &e,
+                         (check_flag & BM_EDGEROT_CHECK_SPLICE) ? BM_CREATE_NO_DOUBLE :
+                                                                  BM_CREATE_NOP);
 
   f_hflag_prev_1 = l1->f->head.hflag;
   f_hflag_prev_2 = l2->f->head.hflag;
@@ -826,13 +829,16 @@ BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_f
     f_active_prev = 2;
   }
 
-  const bool is_flipped = !BM_edge_is_contiguous(e);
+  const bool is_flipped = !BM_edge_is_contiguous(&e);
 
   BMFace *f_double;
 
   /* don't delete the edge, manually remove the edge after so we can copy its attributes */
-  f = BM_faces_join_pair(
-      bm, BM_face_edge_share_loop(l1->f, e), BM_face_edge_share_loop(l2->f, e), true, &f_double);
+  f = BM_faces_join_pair(*bm,
+                         *BM_face_edge_share_loop(l1->f, &e),
+                         BM_face_edge_share_loop(l2->f, &e),
+                         true,
+                         &f_double);
 
   if (f == nullptr) {
     return nullptr;
@@ -842,7 +848,7 @@ BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, const bool ccw, const short check_f
    * the #BM_edge_rotate_check will ensure this, but its possibly corrupt state or future edits
    * break this */
   if ((l1 = BM_face_vert_share_loop(f, v1)) && (l2 = BM_face_vert_share_loop(f, v2)) &&
-      BM_face_split(bm, f, l1, l2, nullptr, nullptr, true))
+      BM_face_split(*bm, f, *l1, l2, nullptr, nullptr, true))
   {
     /* we should really be able to know the faces some other way,
      * rather than fetching them back from the edge, but this is predictable
@@ -890,12 +896,12 @@ BMVert *BM_face_loop_separate(BMesh *bm, BMLoop *l_sep)
   return bmesh_kernel_unglue_region_make_vert(bm, l_sep);
 }
 
-BMVert *BM_face_loop_separate_multi_isolated(BMesh *bm, BMLoop *l_sep)
+BMVert &BM_face_loop_separate_multi_isolated(BMesh &bm, BMLoop &l_sep)
 {
   return bmesh_kernel_unglue_region_make_vert_multi_isolated(bm, l_sep);
 }
 
-BMVert *BM_face_loop_separate_multi(BMesh *bm, BMLoop **larr, int larr_len)
+BMVert &BM_face_loop_separate_multi(BMesh &bm, BMLoop **larr, int larr_len)
 {
   return bmesh_kernel_unglue_region_make_vert_multi(bm, larr, larr_len);
 }

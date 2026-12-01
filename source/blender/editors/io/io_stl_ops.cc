@@ -52,7 +52,7 @@ static wmOperatorStatus wm_stl_export_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".stl");
+  ED_fileselect_ensure_default_filepath(C, *op, ".stl");
 
   WM_event_add_fileselect(C, op);
   return OPERATOR_RUNNING_MODAL;
@@ -80,7 +80,7 @@ static wmOperatorStatus wm_stl_export_exec(bContext *C, wmOperator *op)
 
   export_params.reports = op->reports;
 
-  STL_export(C, &export_params);
+  STL_export(C, export_params);
 
   if (BKE_reports_contain(op->reports, RPT_ERROR)) {
     return OPERATOR_CANCELLED;
@@ -105,7 +105,7 @@ static void wm_stl_export_draw(bContext *C, wmOperator *op)
     sub->prop(ptr, "ascii_format", UI_ITEM_NONE, IFACE_("ASCII"), ICON_NONE);
 
     /* The Batch mode and Selection only options only make sense when using regular export. */
-    if (CTX_wm_space_file(C)) {
+    if (CTX_wm_space_file(*C)) {
       col.prop(ptr, "use_batch", UI_ITEM_NONE, IFACE_("Batch"), ICON_NONE);
 
       sub = &col.column(false, IFACE_("Include"));
@@ -161,7 +161,7 @@ void WM_OT_stl_export(wmOperatorType *ot)
 
   ot->flag = OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -198,10 +198,10 @@ void WM_OT_stl_export(wmOperatorType *ot)
                   "Apply current scene's unit (as defined by unit scale) to exported data");
 
   prop = RNA_def_enum(ot->srna, "forward_axis", io_transform_axis, IO_AXIS_Y, "Forward Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_forward_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_forward_axis_update);
 
   prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Z, "Up Axis", "");
-  RNA_def_property_update_runtime(prop, io_ui_up_axis_update);
+  RNA_def_property_update_runtime(*prop, io_ui_up_axis_update);
 
   RNA_def_boolean(
       ot->srna, "apply_modifiers", true, "Apply Modifiers", "Apply modifiers to exported meshes");
@@ -239,14 +239,14 @@ static wmOperatorStatus wm_stl_import_exec(bContext *C, wmOperator *op)
   }
   for (const auto &path : paths) {
     STRNCPY(params.filepath, path.c_str());
-    STL_import(C, &params);
+    STL_import(C, params);
   }
 
   Scene *scene = CTX_data_scene(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -264,12 +264,12 @@ static bool wm_stl_import_check(bContext * /*C*/, wmOperator *op)
   return false;
 }
 
-static void ui_stl_import_settings(const bContext *C, ui::Layout *layout, PointerRNA *ptr)
+static void ui_stl_import_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr)
 {
-  layout->use_property_split_set(true);
-  layout->use_property_decorate_set(false);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
-  if (ui::Layout *panel = layout->panel(C, "STL_import_general", false, IFACE_("General"))) {
+  if (ui::Layout *panel = layout.panel(C, "STL_import_general", false, IFACE_("General"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_scene_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -277,7 +277,7 @@ static void ui_stl_import_settings(const bContext *C, ui::Layout *layout, Pointe
     col.prop(ptr, "up_axis", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  if (ui::Layout *panel = layout->panel(C, "STL_import_options", false, IFACE_("Options"))) {
+  if (ui::Layout *panel = layout.panel(C, "STL_import_options", false, IFACE_("Options"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "use_facet_normal", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "use_mesh_validate", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -286,7 +286,7 @@ static void ui_stl_import_settings(const bContext *C, ui::Layout *layout, Pointe
 
 static void wm_stl_import_draw(bContext *C, wmOperator *op)
 {
-  ui_stl_import_settings(C, op->layout, op->ptr);
+  ui_stl_import_settings(C, *op->layout, op->ptr);
 }
 
 void WM_OT_stl_import(wmOperatorType *ot)
@@ -304,7 +304,7 @@ void WM_OT_stl_import(wmOperatorType *ot)
   ot->ui = wm_stl_import_draw;
   ot->flag = OPTYPE_UNDO | OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,

@@ -137,7 +137,7 @@ class AlignRotationToVectorFunction : public mf::MultiFunction {
       builder.single_output<math::Quaternion>("Rotation");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const final
@@ -192,28 +192,28 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
       math::Axis::from_int(node.custom1), NodeAlignEulerToVectorPivotAxis(node.custom2));
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const math::Axis main_axis_mode = math::Axis::from_int(node->custom1);
+  const math::Axis main_axis_mode = math::Axis::from_int(node.custom1);
   const NodeAlignEulerToVectorPivotAxis pivot_axis_mode = NodeAlignEulerToVectorPivotAxis(
-      node->custom2);
+      node.custom2);
 
   float3 local_main_axis = {0.0f, 0.0f, 0.0f};
   local_main_axis[main_axis_mode.as_int()] = 1.0f;
 
   if (pivot_axis_mode == FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_AUTO) {
     return GPU_stack_link(
-        mat, node, "align_rotation_to_vector_auto_pivot", in, out, GPU_constant(local_main_axis));
+        mat, &node, "align_rotation_to_vector_auto_pivot", in, out, GPU_constant(local_main_axis));
   }
 
   float3 local_pivot_axis = {0.0f, 0.0f, 0.0f};
   local_pivot_axis[pivot_axis_mode - 1] = 1.0f;
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "align_rotation_to_vector_fixed_pivot",
                         in,
                         out,
@@ -275,7 +275,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   fn_cmp_node_type_base(
-      &ntype, "FunctionNodeAlignRotationToVector"_ustr, FN_NODE_ALIGN_ROTATION_TO_VECTOR);
+      ntype, "FunctionNodeAlignRotationToVector"_ustr, FN_NODE_ALIGN_ROTATION_TO_VECTOR);
   ntype.ui_name = "Align Rotation to Vector";
   ntype.ui_description = "Orient a rotation along the given direction";
   ntype.enum_name_legacy = "ALIGN_ROTATION_TO_VECTOR";

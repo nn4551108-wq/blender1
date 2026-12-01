@@ -27,7 +27,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilOpacity"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilOpacity"_ustr);
   ntype.ui_name = "Grease Pencil Opacity";
   ntype.ui_description = "Retrieve the opacity of Grease Pencil points and fills";
   ntype.nclass = NODE_CLASS_INPUT;

@@ -42,23 +42,23 @@ MINLINE float area_squared_tri_v2(const float v1[2], const float v2[2], const fl
   return area * area;
 }
 
-MINLINE void axis_dominant_v3(int *r_axis_a, int *r_axis_b, const float axis[3])
+MINLINE void axis_dominant_v3(int &r_axis_a, int &r_axis_b, const float axis[3])
 {
   const float xn = fabsf(axis[0]);
   const float yn = fabsf(axis[1]);
   const float zn = fabsf(axis[2]);
 
   if (zn >= xn && zn >= yn) {
-    *r_axis_a = 0;
-    *r_axis_b = 1;
+    r_axis_a = 0;
+    r_axis_b = 1;
   }
   else if (yn >= xn && yn >= zn) {
-    *r_axis_a = 0;
-    *r_axis_b = 2;
+    r_axis_a = 0;
+    r_axis_b = 2;
   }
   else {
-    *r_axis_a = 1;
-    *r_axis_b = 2;
+    r_axis_a = 1;
+    r_axis_b = 2;
   }
 }
 

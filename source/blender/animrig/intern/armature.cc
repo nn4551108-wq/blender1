@@ -28,11 +28,11 @@ void pose_bone_descendent_iterator(Object &pose_ob,
   /* This is not using an std::deque because the implementation of that has issues on windows. */
   Vector<bPoseChannel *> descendants = {&pchan};
   while (i < descendants.size()) {
-    bPoseChannel *descendant = descendants[i];
+    bPoseChannel &descendant = *descendants[i];
     i++;
-    callback(*descendant);
-    Bone *descendant_bone = descendant->bone_get(pose_ob);
-    for (Bone &child_bone : descendant_bone->childbase) {
+    callback(descendant);
+    const Bone &descendant_bone = *descendant.bone_get(pose_ob);
+    for (const Bone &child_bone : descendant_bone.childbase) {
       bPoseChannel *child_pose_bone = BKE_pose_channel_find_name(pose_ob.pose, child_bone.name);
       if (!child_pose_bone) {
         /* Can happen if the pose is not rebuilt. */
@@ -44,7 +44,7 @@ void pose_bone_descendent_iterator(Object &pose_ob,
   }
 };
 
-static bool pose_depth_iterator_recursive(Object &pose_ob,
+static bool pose_depth_iterator_recursive(const Object &pose_ob,
                                           bke::PChanBone pchanbone,
                                           FunctionRef<bool(bPoseChannel &child_bone)> callback)
 {

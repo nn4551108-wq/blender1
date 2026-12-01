@@ -33,11 +33,11 @@ static bool file_banner_remote_asset_libraries_poll(const SpaceFile &sfile)
 
   /* Only show this banner when there are assets being displayed. If there are no assets, the asset
    * browser draws a larger "Internet Access Required" box instead. */
-  if (filelist_files_num_entries(sfile.files) < 1) {
+  if (filelist_files_num_entries(*sfile.files) < 1) {
     return false;
   }
 
-  const FileAssetSelectParams *asset_params = ED_fileselect_get_asset_params(&sfile);
+  const FileAssetSelectParams *asset_params = ED_fileselect_get_asset_params(sfile);
   if (!asset_params) {
     return false;
   }

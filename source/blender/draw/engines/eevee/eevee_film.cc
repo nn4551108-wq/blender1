@@ -87,7 +87,7 @@ void Film::init_aovs(const Set<std::string> &passes_used_by_viewport_compositor)
   /* Pack color AOV hashes first, then value AOV hashes. Value hashes are placed after
    * color hashes using the final color count as base, so the two must be packed in
    * separate passes to avoid collisions when a value AOV precedes a color AOV. */
-  for (ViewLayerAOV *aov : aovs) {
+  for (const ViewLayerAOV *aov : aovs) {
     if (aov->type == AOV_TYPE_VALUE) {
       continue;
     }
@@ -95,7 +95,7 @@ void Film::init_aovs(const Set<std::string> &passes_used_by_viewport_compositor)
     aovs_info.hash[index / 4][index % 4] = BLI_hash_string(aov->name);
     index++;
   }
-  for (ViewLayerAOV *aov : aovs) {
+  for (const ViewLayerAOV *aov : aovs) {
     if (aov->type == AOV_TYPE_COLOR) {
       continue;
     }
@@ -110,7 +110,7 @@ void Film::init_aovs(const Set<std::string> &passes_used_by_viewport_compositor)
   }
 }
 
-float *Film::read_aov(ViewLayerAOV *aov)
+float *Film::read_aov(const ViewLayerAOV &aov)
 {
   gpu::Texture *pass_tx = this->get_aov_texture(aov);
 
@@ -123,13 +123,13 @@ float *Film::read_aov(ViewLayerAOV *aov)
   return static_cast<float *>(GPU_texture_read(pass_tx, GPU_DATA_FLOAT, 0));
 }
 
-gpu::Texture *Film::get_aov_texture(ViewLayerAOV *aov)
+gpu::Texture *Film::get_aov_texture(const ViewLayerAOV &aov)
 {
-  bool is_value = (aov->type == AOV_TYPE_VALUE);
+  bool is_value = (aov.type == AOV_TYPE_VALUE);
   Texture &accum_tx = is_value ? value_accum_tx_ : color_accum_tx_;
 
   /* Find AOV index next, by searching for the matching hash. */
-  uint hash = BLI_hash_string(aov->name);
+  uint hash = BLI_hash_string(aov.name);
   int aov_index = -1;
 
   /* Hashes are packed in tuples of 4, and value hashes are placed after color hashes,
@@ -302,8 +302,8 @@ void Film::init(const int2 &extent, const rcti *output_rect)
 {
   using namespace math;
 
-  Sampling &sampling = inst_.sampling;
-  Scene &scene = *inst_.scene;
+  const Sampling &sampling = inst_.sampling;
+  const Scene &scene = *inst_.scene;
 
   if (inst_.is_viewport()) {
     /* Update detection of viewport setting. */
@@ -371,21 +371,21 @@ void Film::init(const int2 &extent, const rcti *output_rect)
   {
     data_.scaling_factor = 1;
     if (inst_.is_viewport()) {
-      data_.scaling_factor = BKE_render_preview_pixel_size(&inst_.scene->r);
+      data_.scaling_factor = BKE_render_preview_pixel_size(inst_.scene->r);
     }
     /* Sharpen the LODs (1.5x) to avoid TAA filtering causing over-blur (see #122941). */
     data_.texture_lod_bias = 1.0f / (data_.scaling_factor * 1.5f);
   }
   {
     rcti fallback_rect;
-    if (BLI_rcti_is_empty(output_rect)) {
-      BLI_rcti_init(&fallback_rect, 0, extent[0], 0, extent[1]);
+    if (BLI_rcti_is_empty(*output_rect)) {
+      BLI_rcti_init(fallback_rect, 0, extent[0], 0, extent[1]);
       output_rect = &fallback_rect;
     }
 
     display_extent = extent;
 
-    data_.extent = int2(BLI_rcti_size_x(output_rect), BLI_rcti_size_y(output_rect));
+    data_.extent = int2(BLI_rcti_size_x(output_rect), BLI_rcti_size_y(*output_rect));
     data_.offset = int2(output_rect->xmin, output_rect->ymin);
     data_.extent_inv = 1.0f / float2(data_.extent);
     data_.render_extent = divide_ceil(data_.extent, int2(data_.scaling_factor));
@@ -938,14 +938,14 @@ void Film::update_sample_table()
 void Film::accumulate(View &view, gpu::Texture *combined_final_tx)
 {
   if (inst_.is_viewport()) {
-    DefaultFramebufferList *dfbl = inst_.draw_ctx->viewport_framebuffer_list_get();
-    DefaultTextureList *dtxl = inst_.draw_ctx->viewport_texture_list_get();
-    GPU_framebuffer_bind(dfbl->default_fb);
+    DefaultFramebufferList &dfbl = *inst_.draw_ctx->viewport_framebuffer_list_get();
+    const DefaultTextureList &dtxl = *inst_.draw_ctx->viewport_texture_list_get();
+    GPU_framebuffer_bind(*dfbl.default_fb);
     /* Clear when using render borders. */
-    if (data_.extent != int2(GPU_texture_width(dtxl->color), GPU_texture_height(dtxl->color))) {
-      GPU_framebuffer_clear_color(dfbl->default_fb, double4(0.0));
+    if (data_.extent != int2(GPU_texture_width(*dtxl.color), GPU_texture_height(*dtxl.color))) {
+      GPU_framebuffer_clear_color(*dfbl.default_fb, double4(0.0));
     }
-    GPU_framebuffer_viewport_set(dfbl->default_fb, UNPACK2(data_.offset), UNPACK2(data_.extent));
+    GPU_framebuffer_viewport_set(*dfbl.default_fb, UNPACK2(data_.offset), UNPACK2(data_.extent));
   }
 
   combined_final_tx_ = combined_final_tx;
@@ -972,9 +972,9 @@ void Film::display()
   /* Acquire dummy render buffers for correct binding. They will not be used. */
   inst_.render_buffers.acquire(int2(1));
 
-  DefaultFramebufferList *dfbl = inst_.draw_ctx->viewport_framebuffer_list_get();
-  GPU_framebuffer_bind(dfbl->default_fb);
-  GPU_framebuffer_viewport_set(dfbl->default_fb, UNPACK2(data_.offset), UNPACK2(data_.extent));
+  DefaultFramebufferList &dfbl = *inst_.draw_ctx->viewport_framebuffer_list_get();
+  GPU_framebuffer_bind(*dfbl.default_fb);
+  GPU_framebuffer_viewport_set(*dfbl.default_fb, UNPACK2(data_.offset), UNPACK2(data_.extent));
 
   combined_final_tx_ = inst_.render_buffers.combined_tx;
 
@@ -995,11 +995,11 @@ void Film::cryptomatte_sort()
 
 float *Film::read_pass(eViewLayerEEVEEPassType pass_type, int layer_offset)
 {
-  gpu::Texture *pass_tx = this->get_pass_texture(pass_type, layer_offset);
+  gpu::Texture &pass_tx = *this->get_pass_texture(pass_type, layer_offset);
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
-  float *result = static_cast<float *>(GPU_texture_read(pass_tx, GPU_DATA_FLOAT, 0));
+  float *result = static_cast<float *>(GPU_texture_read(&pass_tx, GPU_DATA_FLOAT, 0));
 
   if (pass_is_float3(pass_type)) {
     /* Convert result in place as we cannot do this conversion on GPU. */
@@ -1063,9 +1063,9 @@ static eShaderType get_write_pass_shader_type(eViewLayerEEVEEPassType pass_type)
 }
 
 /* Gets the appropriate shader to write the given AOV pass. */
-static eShaderType get_aov_write_pass_shader_type(const ViewLayerAOV *aov)
+static eShaderType get_aov_write_pass_shader_type(const ViewLayerAOV &aov)
 {
-  switch (aov->type) {
+  switch (aov.type) {
     case AOV_TYPE_VALUE:
       return FILM_PASS_CONVERT_VALUE;
     case AOV_TYPE_COLOR:
@@ -1102,7 +1102,7 @@ void Film::write_viewport_compositor_passes()
        * all cases for now. */
       const char *pass_name = pass_names[pass_offset].c_str();
       draw::TextureFromPool &output_pass_texture = DRW_viewport_pass_texture_get(pass_name);
-      output_pass_texture.acquire_2d(this->display_extent, GPU_texture_format(pass_texture));
+      output_pass_texture.acquire_2d(this->display_extent, GPU_texture_format(*pass_texture));
 
       PassSimple write_pass_ps = {"Film.WriteViewportCompositorPass"};
       const eShaderType write_shader_type = get_write_pass_shader_type(pass_type);
@@ -1117,21 +1117,21 @@ void Film::write_viewport_compositor_passes()
   }
 
   /* Write AOV passes. */
-  for (ViewLayerAOV &aov : inst_.view_layer->aovs) {
+  for (const ViewLayerAOV &aov : inst_.view_layer->aovs) {
     if ((aov.flag & AOV_CONFLICT) != 0) {
       continue;
     }
-    gpu::Texture *pass_texture = this->get_aov_texture(&aov);
+    gpu::Texture *pass_texture = this->get_aov_texture(aov);
     if (!pass_texture) {
       continue;
     }
 
     /* See above comment regarding the allocation extent. */
     draw::TextureFromPool &output_pass_texture = DRW_viewport_pass_texture_get(aov.name);
-    output_pass_texture.acquire_2d(this->display_extent, GPU_texture_format(pass_texture));
+    output_pass_texture.acquire_2d(this->display_extent, GPU_texture_format(*pass_texture));
 
     PassSimple write_pass_ps = {"Film.WriteViewportCompositorPass"};
-    const eShaderType write_shader_type = get_aov_write_pass_shader_type(&aov);
+    const eShaderType write_shader_type = get_aov_write_pass_shader_type(aov);
     write_pass_ps.shader_set(inst_.shaders.static_shader_get(write_shader_type));
     write_pass_ps.push_constant("offset", data_.offset);
     write_pass_ps.bind_texture("input_tx", pass_texture);

@@ -453,15 +453,15 @@ class NodeTreeLog {
   NodeLog *find_node_log(int32_t identifier) const;
   NodeLog &lookup_or_add_node_log(const int32_t identifier);
 
-  ValueLog *find_socket_value_log(const bNodeSocket &query_socket);
+  ValueLog *find_socket_value_log(const bNodeSocket &query_socket) const;
   [[nodiscard]] bool try_convert_primitive_socket_value(const GenericValueLog &value_log,
                                                         const CPPType &dst_type,
-                                                        void *dst);
+                                                        void *dst) const;
 
   template<typename T>
   std::optional<T> find_primitive_socket_value(const bNodeSocket &query_socket)
   {
-    if (auto *value_log = dynamic_cast<GenericValueLog *>(
+    if (const auto *value_log = dynamic_cast<GenericValueLog *>(
             this->find_socket_value_log(query_socket)))
     {
       T value;

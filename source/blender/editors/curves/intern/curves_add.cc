@@ -50,30 +50,30 @@ static bool has_surface_deformation_node(const Object &curves_ob)
     if (md.type != eModifierType_Nodes) {
       continue;
     }
-    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(&md);
-    if (nmd->node_group == nullptr || ID_MISSING(nmd->node_group)) {
+    const NodesModifierData &nmd = reinterpret_cast<const NodesModifierData &>(md);
+    if (nmd.node_group == nullptr || ID_MISSING(nmd.node_group)) {
       continue;
     }
-    if (has_surface_deformation_node(*nmd->node_group)) {
+    if (has_surface_deformation_node(*nmd.node_group)) {
       return true;
     }
   }
   return false;
 }
 
-void ensure_surface_deformation_node_exists(bContext &C, Object &curves_ob)
+void ensure_surface_deformation_node_exists(const bContext &C, Object &curves_ob)
 {
   if (has_surface_deformation_node(curves_ob)) {
     return;
   }
 
-  Main *bmain = CTX_data_main(&C);
-  Scene *scene = CTX_data_scene(&C);
+  Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
 
   ModifierData *md = object::modifier_add(
-      nullptr, bmain, scene, &curves_ob, DATA_("Surface Deform"), eModifierType_Nodes);
+      nullptr, &bmain, scene, &curves_ob, DATA_("Surface Deform"), eModifierType_Nodes);
   NodesModifierData &nmd = *reinterpret_cast<NodesModifierData *>(md);
-  nmd.node_group = bke::node_tree_add_tree(bmain, DATA_("Surface Deform"), "GeometryNodeTree");
+  nmd.node_group = &bke::node_tree_add_tree(&bmain, DATA_("Surface Deform"), "GeometryNodeTree");
 
   if (!nmd.node_group->geometry_node_asset_traits) {
     nmd.node_group->geometry_node_asset_traits = MEM_new<GeometryNodeAssetTraits>(__func__);
@@ -81,33 +81,33 @@ void ensure_surface_deformation_node_exists(bContext &C, Object &curves_ob)
 
   nmd.node_group->geometry_node_asset_traits->flag |= GEO_NODE_ASSET_MODIFIER;
 
-  bNodeTree *ntree = nmd.node_group;
-  ntree->tree_interface.add_socket(
+  bNodeTree &ntree = *nmd.node_group;
+  ntree.tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_OUTPUT, nullptr);
-  ntree->tree_interface.add_socket(
+  ntree.tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_INPUT, nullptr);
-  bNode *group_input = bke::node_add_static_node(&C, *ntree, NODE_GROUP_INPUT);
-  bNode *group_output = bke::node_add_static_node(&C, *ntree, NODE_GROUP_OUTPUT);
-  bNode *deform_node = bke::node_add_static_node(&C, *ntree, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
+  bNode &group_input = *bke::node_add_static_node(&C, ntree, NODE_GROUP_INPUT);
+  bNode &group_output = *bke::node_add_static_node(&C, ntree, NODE_GROUP_OUTPUT);
+  bNode &deform_node = *bke::node_add_static_node(&C, ntree, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
 
-  BKE_main_ensure_invariants(*bmain, nmd.node_group->id);
+  BKE_main_ensure_invariants(bmain, nmd.node_group->id);
 
-  bke::node_add_link(*ntree,
-                     *group_input,
-                     *group_input->outputs.first(),
-                     *deform_node,
-                     *bke::node_find_socket(*deform_node, SOCK_IN, "Curves"_ustr));
-  bke::node_add_link(*ntree,
-                     *deform_node,
-                     *bke::node_find_socket(*deform_node, SOCK_OUT, "Curves"_ustr),
-                     *group_output,
-                     *group_output->inputs.first());
+  bke::node_add_link(ntree,
+                     group_input,
+                     *group_input.outputs.first(),
+                     deform_node,
+                     *bke::node_find_socket(deform_node, SOCK_IN, "Curves"_ustr));
+  bke::node_add_link(ntree,
+                     deform_node,
+                     *bke::node_find_socket(deform_node, SOCK_OUT, "Curves"_ustr),
+                     group_output,
+                     *group_output.inputs.first());
 
-  group_input->location[0] = -200;
-  group_output->location[0] = 200;
-  deform_node->location[0] = 0;
+  group_input.location[0] = -200;
+  group_output.location[0] = 200;
+  deform_node.location[0] = 0;
 
-  BKE_main_ensure_invariants(*bmain, nmd.node_group->id);
+  BKE_main_ensure_invariants(bmain, nmd.node_group->id);
 }
 
 bke::CurvesGeometry primitive_random_sphere(const int curves_size, const int points_per_curve)

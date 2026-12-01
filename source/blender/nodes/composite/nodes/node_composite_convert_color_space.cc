@@ -30,11 +30,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeConvertColorSpace *ncs = MEM_new<NodeConvertColorSpace>("node colorspace");
+  NodeConvertColorSpace &ncs = *MEM_new<NodeConvertColorSpace>("node colorspace");
   IMB_colormanagement_colorspace_name_set(
-      ncs->from_color_space, ncs->from_interop_id, "scene_linear");
-  IMB_colormanagement_colorspace_name_set(ncs->to_color_space, ncs->to_interop_id, "scene_linear");
-  node->storage = ncs;
+      ncs.from_color_space, ncs.from_interop_id, "scene_linear");
+  IMB_colormanagement_colorspace_name_set(ncs.to_color_space, ncs.to_interop_id, "scene_linear");
+  node->storage = &ncs;
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -125,7 +125,7 @@ class ConvertColorSpaceOperation : public NodeOperation {
     ColormanageProcessor color_processor = ColormanageProcessor::colorspace_processor_new(source,
                                                                                           target);
 
-    Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image");
 
     const Domain domain = compute_domain();
     Result &output_image = get_result("Image");
@@ -149,7 +149,7 @@ class ConvertColorSpaceOperation : public NodeOperation {
     ColormanageProcessor color_processor = ColormanageProcessor::colorspace_processor_new(source,
                                                                                           target);
 
-    Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image");
     Color color = input_image.get_single_value<Color>();
 
     color_processor.apply_pixel(color, 3);
@@ -200,7 +200,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeConvertColorSpace"_ustr, CMP_NODE_CONVERT_COLOR_SPACE);
+  cmp_node_type_base(ntype, "CompositorNodeConvertColorSpace"_ustr, CMP_NODE_CONVERT_COLOR_SPACE);
   ntype.ui_name = "Convert Colorspace";
   ntype.ui_description = "Convert between color spaces";
   ntype.enum_name_legacy = "CONVERT_COLORSPACE";

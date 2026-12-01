@@ -41,19 +41,19 @@ char *BM_mesh_debug_info(BMesh *bm)
   BLI_dynstr_appendf(dynstr, "    'totface': %d,\n", bm->totface);
 
   BLI_dynstr_append(dynstr, "    'vert_layers': (\n");
-  CustomData_debug_info_from_layers(&bm->vdata, indent8, dynstr);
+  CustomData_debug_info_from_layers(bm->vdata, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'edge_layers': (\n");
-  CustomData_debug_info_from_layers(&bm->edata, indent8, dynstr);
+  CustomData_debug_info_from_layers(bm->edata, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'loop_layers': (\n");
-  CustomData_debug_info_from_layers(&bm->ldata, indent8, dynstr);
+  CustomData_debug_info_from_layers(bm->ldata, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'poly_layers': (\n");
-  CustomData_debug_info_from_layers(&bm->pdata, indent8, dynstr);
+  CustomData_debug_info_from_layers(bm->pdata, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "}\n");
@@ -65,7 +65,7 @@ char *BM_mesh_debug_info(BMesh *bm)
 
 void BM_mesh_debug_print(BMesh *bm)
 {
-  char *str = BM_mesh_debug_info(bm);
+  const char *str = BM_mesh_debug_info(bm);
   puts(str);
   fflush(stdout);
   MEM_delete(str);

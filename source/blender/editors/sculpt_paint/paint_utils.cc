@@ -54,11 +54,11 @@
 
 namespace blender {
 
-static float3 paint_init_pivot_mesh(Object *ob)
+static float3 paint_init_pivot_mesh(const Object &ob)
 {
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob);
   if (!mesh_eval) {
-    mesh_eval = id_cast<const Mesh *>(ob->data);
+    mesh_eval = id_cast<const Mesh *>(ob.data);
   }
 
   const std::optional<Bounds<float3>> bounds = mesh_eval->bounds_min_max();
@@ -69,9 +69,9 @@ static float3 paint_init_pivot_mesh(Object *ob)
   return math::midpoint(bounds->min, bounds->max);
 }
 
-static float3 paint_init_pivot_curves(Object *ob)
+static float3 paint_init_pivot_curves(const Object &ob)
 {
-  const Curves &curves = *id_cast<const Curves *>(ob->data);
+  const Curves &curves = *id_cast<const Curves *>(ob.data);
   const std::optional<Bounds<float3>> bounds = curves.geometry.wrap().bounds_min_max();
   if (bounds.has_value()) {
     return math::midpoint(bounds->min, bounds->max);
@@ -79,9 +79,9 @@ static float3 paint_init_pivot_curves(Object *ob)
   return float3(0);
 }
 
-static float3 paint_init_pivot_grease_pencil(Object *ob, const int frame)
+static float3 paint_init_pivot_grease_pencil(const Object &ob, const int frame)
 {
-  const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(ob->data);
+  const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(ob.data);
   const std::optional<Bounds<float3>> bounds = grease_pencil.bounds_min_max(frame);
   if (bounds.has_value()) {
     return math::midpoint(bounds->min, bounds->max);
@@ -89,12 +89,12 @@ static float3 paint_init_pivot_grease_pencil(Object *ob, const int frame)
   return float3(0.0f);
 }
 
-void paint_init_pivot(Object *ob, Scene *scene, Paint *paint)
+void paint_init_pivot(const Object &ob, const Scene &scene, Paint &paint)
 {
-  bke::PaintRuntime &paint_runtime = *paint->runtime;
+  bke::PaintRuntime &paint_runtime = *paint.runtime;
 
   float3 location;
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_MESH:
       location = paint_init_pivot_mesh(ob);
       break;
@@ -102,7 +102,7 @@ void paint_init_pivot(Object *ob, Scene *scene, Paint *paint)
       location = paint_init_pivot_curves(ob);
       break;
     case OB_GREASE_PENCIL:
-      location = paint_init_pivot_grease_pencil(ob, scene->r.cfra);
+      location = paint_init_pivot_grease_pencil(ob, scene.r.cfra);
       break;
     default:
       BLI_assert_unreachable();
@@ -110,25 +110,25 @@ void paint_init_pivot(Object *ob, Scene *scene, Paint *paint)
       return;
   }
 
-  mul_m4_v3(ob->object_to_world().ptr(), location);
+  mul_m4_v3(ob.object_to_world().ptr(), location);
 
-  bke::paint::stroke_set_location(*paint, location);
+  bke::paint::stroke_set_location(paint, location);
 }
 
 float paint_calc_object_space_radius(const ViewContext &vc,
                                      const float3 &center,
                                      const float pixel_radius)
 {
-  Object *ob = vc.obact;
+  const Object &ob = *vc.obact;
   float delta[3], scale, loc[3];
   const float xy_delta[2] = {pixel_radius, 0.0f};
 
-  mul_v3_m4v3(loc, ob->object_to_world().ptr(), center);
+  mul_v3_m4v3(loc, ob.object_to_world().ptr(), center);
 
-  const float zfac = ED_view3d_calc_zfac(vc.rv3d, loc);
+  const float zfac = ED_view3d_calc_zfac(*vc.rv3d, loc);
   ED_view3d_win_to_delta(vc.region, xy_delta, zfac, delta);
 
-  scale = fabsf(mat4_to_scale(ob->object_to_world().ptr()));
+  scale = fabsf(mat4_to_scale(ob.object_to_world().ptr()));
   scale = (scale == 0.0f) ? 1.0f : scale;
 
   return len_v3(delta) / scale;
@@ -140,14 +140,14 @@ bool paint_get_tex_pixel(const MTex *mtex,
                          ImagePool *pool,
                          int thread,
                          /* Return arguments. */
-                         float *r_intensity,
+                         float &r_intensity,
                          float r_rgba[4])
 {
   const float co[3] = {u, v, 0.0f};
   float intensity;
   const bool has_rgb = RE_texture_evaluate(
       mtex, co, thread, pool, false, false, &intensity, r_rgba);
-  *r_intensity = intensity;
+  r_intensity = intensity;
 
   if (!has_rgb) {
     r_rgba[0] = intensity;
@@ -159,7 +159,7 @@ bool paint_get_tex_pixel(const MTex *mtex,
   return has_rgb;
 }
 
-void paint_stroke_operator_properties(wmOperatorType *ot)
+void paint_stroke_operator_properties(wmOperatorType &ot)
 {
   static const EnumPropertyItem stroke_mode_items[] = {
       {int(BrushStrokeMode::Normal), "NORMAL", 0, "Regular", "Apply brush normally"},
@@ -193,31 +193,31 @@ void paint_stroke_operator_properties(wmOperatorType *ot)
 
   PropertyRNA *prop;
 
-  prop = RNA_def_collection_runtime(ot->srna, "stroke", RNA_OperatorStrokeElement, "Stroke", "");
+  prop = RNA_def_collection_runtime(ot.srna, "stroke", RNA_OperatorStrokeElement, "Stroke", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
-  prop = RNA_def_enum(ot->srna,
+  prop = RNA_def_enum(ot.srna,
                       "mode",
                       stroke_mode_items,
                       int(BrushStrokeMode::Normal),
                       "Stroke Mode",
                       "Action taken when a paint stroke is made");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  prop = RNA_def_enum(ot->srna,
+  prop = RNA_def_enum(ot.srna,
                       "brush_toggle",
                       temporary_brush_toggle_items,
                       int(BrushSwitchMode::None),
                       "Temporary Brush Toggle Type",
                       "Brush to use for duration of stroke");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   /* TODO: Pen flip logic should likely be combined into the stroke mode logic instead of being
    * an entirely separate concept. */
   prop = RNA_def_boolean(
-      ot->srna, "pen_flip", false, "Pen Flip", "Whether a tablet's eraser mode is being used");
+      ot.srna, "pen_flip", false, "Pen Flip", "Whether a tablet's eraser mode is being used");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
@@ -226,7 +226,7 @@ static wmOperatorStatus paint_select_linked_exec(bContext *C, wmOperator * /*op*
 {
   paintface_select_linked(
       C, *CTX_data_ensure_evaluated_depsgraph(C), CTX_data_active_object(C), nullptr, true);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -247,10 +247,10 @@ static wmOperatorStatus paint_select_linked_pick_invoke(bContext *C,
                                                         const wmEvent *event)
 {
   const bool select = !RNA_boolean_get(op->ptr, "deselect");
-  view3d_operator_needs_gpu(C);
+  view3d_operator_needs_gpu(*C);
   paintface_select_linked(
       C, *CTX_data_ensure_evaluated_depsgraph(C), CTX_data_active_object(C), event->mval, select);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -274,7 +274,7 @@ static wmOperatorStatus face_select_all_exec(bContext *C, wmOperator *op)
   if (paintface_deselect_all_visible(
           *CTX_data_ensure_evaluated_depsgraph(C), ob, RNA_enum_get(op->ptr, "action"), true))
   {
-    ED_region_tag_redraw(CTX_wm_region(C));
+    ED_region_tag_redraw(CTX_wm_region(*C));
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -291,22 +291,22 @@ void PAINT_OT_face_select_all(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 static wmOperatorStatus paint_select_more_exec(bContext *C, wmOperator *op)
 {
   Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = BKE_mesh_from_object(ob);
+  const Mesh *mesh = BKE_mesh_from_object(ob);
   if (mesh == nullptr || mesh->faces_num == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const bool face_step = RNA_boolean_get(op->ptr, "face_step");
-  paintface_select_more(mesh, face_step);
+  paintface_select_more(*mesh, face_step);
   paintface_flush_flags(*CTX_data_ensure_evaluated_depsgraph(C), ob, true, false);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -328,16 +328,16 @@ void PAINT_OT_face_select_more(wmOperatorType *ot)
 static wmOperatorStatus paint_select_less_exec(bContext *C, wmOperator *op)
 {
   Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = BKE_mesh_from_object(ob);
+  const Mesh *mesh = BKE_mesh_from_object(ob);
   if (mesh == nullptr || mesh->faces_num == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const bool face_step = RNA_boolean_get(op->ptr, "face_step");
-  paintface_select_less(mesh, face_step);
+  paintface_select_less(*mesh, face_step);
   paintface_flush_flags(*CTX_data_ensure_evaluated_depsgraph(C), ob, true, false);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -366,9 +366,9 @@ static wmOperatorStatus paintface_select_loop_invoke(bContext *C,
   if (!extend) {
     paintface_deselect_all_visible(depsgraph, CTX_data_active_object(C), SEL_DESELECT, false);
   }
-  view3d_operator_needs_gpu(C);
-  paintface_select_loop(C, depsgraph, CTX_data_active_object(C), event->mval, select);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  view3d_operator_needs_gpu(*C);
+  paintface_select_loop(*C, depsgraph, CTX_data_active_object(C), event->mval, select);
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -396,9 +396,9 @@ static wmOperatorStatus paintvert_select_loop_invoke(bContext *C,
   if (!extend) {
     paintvert_deselect_all_visible(CTX_data_active_object(C), SEL_DESELECT, false);
   }
-  view3d_operator_needs_gpu(C);
-  paintvert_select_loop(C, CTX_data_active_object(C), event->mval, select);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  view3d_operator_needs_gpu(*C);
+  paintvert_select_loop(*C, CTX_data_active_object(C), event->mval, select);
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -419,10 +419,10 @@ void PAINT_OT_vert_select_loop(wmOperatorType *ot)
 
 static wmOperatorStatus vert_select_all_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  paintvert_deselect_all_visible(ob, RNA_enum_get(op->ptr, "action"), true);
+  Object &ob = *CTX_data_active_object(C);
+  paintvert_deselect_all_visible(&ob, RNA_enum_get(op->ptr, "action"), true);
   paintvert_tag_select_update(ob);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -437,22 +437,22 @@ void PAINT_OT_vert_select_all(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 static wmOperatorStatus vert_select_ungrouped_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Object &ob = *CTX_data_active_object(C);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
-  if (mesh->vertex_group_names.is_empty() || mesh->deform_verts().is_empty()) {
+  if (mesh.vertex_group_names.is_empty() || mesh.deform_verts().is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No weights/vertex groups on object");
     return OPERATOR_CANCELLED;
   }
 
   paintvert_select_ungrouped(ob, RNA_boolean_get(op->ptr, "extend"), true);
   paintvert_tag_select_update(ob);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -476,7 +476,7 @@ void PAINT_OT_vert_select_ungrouped(wmOperatorType *ot)
 static wmOperatorStatus paintvert_select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
   paintvert_select_linked(CTX_data_active_object(C));
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -497,10 +497,10 @@ static wmOperatorStatus paintvert_select_linked_pick_invoke(bContext *C,
                                                             const wmEvent *event)
 {
   const bool select = RNA_boolean_get(op->ptr, "select");
-  view3d_operator_needs_gpu(C);
+  view3d_operator_needs_gpu(*C);
 
-  paintvert_select_linked_pick(C, CTX_data_active_object(C), event->mval, select);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  paintvert_select_linked_pick(C, *CTX_data_active_object(C), event->mval, select);
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -525,17 +525,17 @@ void PAINT_OT_vert_select_linked_pick(wmOperatorType *ot)
 static wmOperatorStatus paintvert_select_more_exec(bContext *C, wmOperator *op)
 {
   Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = BKE_mesh_from_object(ob);
+  const Mesh *mesh = BKE_mesh_from_object(ob);
   if (mesh == nullptr || mesh->faces_num == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const bool face_step = RNA_boolean_get(op->ptr, "face_step");
-  paintvert_select_more(mesh, face_step);
+  paintvert_select_more(*mesh, face_step);
 
-  paintvert_flush_flags(ob);
-  paintvert_tag_select_update(ob);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  paintvert_flush_flags(*ob);
+  paintvert_tag_select_update(*ob);
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -558,17 +558,17 @@ void PAINT_OT_vert_select_more(wmOperatorType *ot)
 static wmOperatorStatus paintvert_select_less_exec(bContext *C, wmOperator *op)
 {
   Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = BKE_mesh_from_object(ob);
+  const Mesh *mesh = BKE_mesh_from_object(ob);
   if (mesh == nullptr || mesh->faces_num == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const bool face_step = RNA_boolean_get(op->ptr, "face_step");
-  paintvert_select_less(mesh, face_step);
+  paintvert_select_less(*mesh, face_step);
 
-  paintvert_flush_flags(ob);
-  paintvert_tag_select_update(ob);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  paintvert_flush_flags(*ob);
+  paintvert_tag_select_update(*ob);
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -593,7 +593,7 @@ static wmOperatorStatus face_select_hide_exec(bContext *C, wmOperator *op)
   const bool unselected = RNA_boolean_get(op->ptr, "unselected");
   Object *ob = CTX_data_active_object(C);
   paintface_hide(*CTX_data_ensure_evaluated_depsgraph(C), ob, unselected);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -617,7 +617,7 @@ static wmOperatorStatus vert_select_hide_exec(bContext *C, wmOperator *op)
   const bool unselected = RNA_boolean_get(op->ptr, "unselected");
   Object *ob = CTX_data_active_object(C);
   paintvert_hide(ob, unselected);
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
@@ -651,13 +651,13 @@ static wmOperatorStatus face_vert_reveal_exec(bContext *C, wmOperator *op)
     paintface_reveal(*CTX_data_ensure_evaluated_depsgraph(C), ob, select);
   }
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
   return OPERATOR_FINISHED;
 }
 
 static bool face_vert_reveal_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
 
   /* Allow using this operator when no selection is enabled but hiding is applied. */
   return BKE_paint_select_elem_test(ob) || BKE_paint_always_hide_test(ob);

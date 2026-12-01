@@ -76,31 +76,31 @@ static void drawArrow(const uint pos_id, const enum eArrowDirection dir)
 
 bool transform_draw_cursor_poll(bContext *C)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   return (region && ELEM(region->regiontype, RGN_TYPE_WINDOW, RGN_TYPE_PREVIEW)) ? true : false;
 }
 
-void transform_draw_cursor_draw(bContext *C,
+void transform_draw_cursor_draw(bContext &C,
                                 const int2 &xy,
                                 const float2 & /*tilt*/,
                                 void *customdata)
 {
-  TransInfo *t = static_cast<TransInfo *>(customdata);
+  TransInfo &t = *static_cast<TransInfo *>(customdata);
 
-  if (t->helpline == HLP_NONE) {
+  if (t.helpline == HLP_NONE) {
     return;
   }
 
   /* Offset the values for the area region. */
   const float2 offset = {
-      float(t->region->winrct.xmin),
-      float(t->region->winrct.ymin),
+      float(t.region->winrct.xmin),
+      float(t.region->winrct.ymin),
   };
 
   float2 cent;
-  float2 tmval = t->mval;
+  float2 tmval = t.mval;
 
-  projectFloatViewEx(t, t->center_global, cent, V3D_PROJ_TEST_CLIP_ZERO);
+  projectFloatViewEx(t, t.center_global, cent, V3D_PROJ_TEST_CLIP_ZERO);
 
   cent += offset;
   tmval += offset;
@@ -108,14 +108,14 @@ void transform_draw_cursor_draw(bContext *C,
   float viewport_size[4];
   GPU_viewport_size_get_f(viewport_size);
 
-  Scene *scene = CTX_data_scene(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene *scene = CTX_data_scene(&C);
+  const View3D *v3d = CTX_wm_view3d(C);
 
   float fg_color[4];
   float bg_color[4];
   if (v3d && scene) {
     /* Use overlay colors for 3D Viewport. */
-    ED_view3d_text_colors_get(scene, v3d, fg_color, bg_color);
+    ED_view3d_text_colors_get(scene, *v3d, fg_color, bg_color);
   }
   else {
     /* Otherwise editor foreground and background colors. */
@@ -131,7 +131,7 @@ void transform_draw_cursor_draw(bContext *C,
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* Dashed lines first. */
-  if (ELEM(t->helpline, HLP_SPRING, HLP_ANGLE, HLP_ERROR_DASH)) {
+  if (ELEM(t.helpline, HLP_SPRING, HLP_ANGLE, HLP_ERROR_DASH)) {
     GPU_line_width(DASH_WIDTH);
     immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
     immUniform2f("viewport_size", viewport_size[2], viewport_size[3]);
@@ -168,7 +168,7 @@ void transform_draw_cursor_draw(bContext *C,
   GPU_matrix_push();
   GPU_matrix_translate_3f(float(xy.x), float(xy.y), 0.0f);
 
-  switch (t->helpline) {
+  switch (t.helpline) {
     case HLP_SPRING:
       GPU_matrix_rotate_axis(-RAD2DEGF(atan2f(cent[0] - tmval[0], cent[1] - tmval[1])), 'Z');
       drawArrow(pos_id, UP);
@@ -196,7 +196,7 @@ void transform_draw_cursor_draw(bContext *C,
       break;
     case HLP_CARROW: {
       /* Draw arrow based on direction defined by custom-points. */
-      const int4 &data = t->mouse.custom_points;
+      const int4 &data = t.mouse.custom_points;
       const float angle = -atan2f(data[2] - data[0], data[3] - data[1]);
       GPU_matrix_rotate_axis(RAD2DEGF(angle), 'Z');
       drawArrow(pos_id, UP);

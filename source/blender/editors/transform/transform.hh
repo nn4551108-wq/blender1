@@ -576,7 +576,7 @@ struct TransSnap {
   ListBaseT<TransSnapPoint> points;
   TransSnapPoint *selectedPoint;
   double last;
-  void (*snap_target_fn)(TransInfo *, float *);
+  void (*snap_target_fn)(TransInfo &, float *);
   void (*snap_source_fn)(TransInfo *);
 
   /**
@@ -603,13 +603,13 @@ struct TransCon {
 
   /** Apply function pointer for linear vectorial transformation
    * The last three parameters are pointers to the in/out/printable vectors. */
-  void (*applyVec)(const TransInfo *t,
+  void (*applyVec)(const TransInfo &t,
                    const TransDataContainer *tc,
                    const TransData *td,
                    const float in[3],
                    float r_out[3]);
   /** Apply function pointer for size transformation. */
-  void (*applySize)(const TransInfo *t,
+  void (*applySize)(const TransInfo &t,
                     const TransDataContainer *tc,
                     const TransData *td,
                     float r_smat[3][3]);
@@ -622,7 +622,7 @@ struct TransCon {
 
 struct MouseInput {
   void (*apply)(TransInfo *t, MouseInput *mi, const double mval[2], float output[3]);
-  void (*post)(TransInfo *t, float values[3]);
+  void (*post)(TransInfo &t, float values[3]);
 
   /** Initial mouse position. */
   float2 imval;
@@ -1023,41 +1023,41 @@ struct TransInfo {
  * \warning \a event might be NULL (when tweaking from redo panel)
  * \see #saveTransform which writes these values back.
  */
-bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *event, int mode);
+bool initTransform(bContext &C, TransInfo *t, wmOperator &op, const wmEvent *event, int mode);
 /**
  * \see #initTransform which reads values from the operator.
  */
-void saveTransform(bContext *C, TransInfo *t, wmOperator *op);
-wmOperatorStatus transformEvent(TransInfo *t, wmOperator *op, const wmEvent *event);
-void transformApply(bContext *C, TransInfo *t);
+void saveTransform(const bContext *C, TransInfo &t, wmOperator &op);
+wmOperatorStatus transformEvent(TransInfo &t, wmOperator *op, const wmEvent *event);
+void transformApply(bContext *C, TransInfo &t);
 wmOperatorStatus transformEnd(bContext *C, TransInfo *t);
 
-void setTransformViewMatrices(TransInfo *t);
-void setTransformViewAspect(TransInfo *t, float r_aspect[3]);
-void convertViewVec(TransInfo *t, float r_vec[3], double dx, double dy);
+void setTransformViewMatrices(TransInfo &t);
+void setTransformViewAspect(TransInfo &t, float r_aspect[3]);
+void convertViewVec(TransInfo &t, float r_vec[3], double dx, double dy);
 /**
  * If viewport projection fails, calculate a usable fallback.
  */
-void projectFloatViewCenterFallback(TransInfo *t, float adr[2]);
-void projectIntViewEx(TransInfo *t, const float vec[3], int adr[2], eV3DProjTest flag);
-void projectIntView(TransInfo *t, const float vec[3], int adr[2]);
-void projectFloatViewEx(TransInfo *t, const float vec[3], float adr[2], eV3DProjTest flag);
-void projectFloatView(TransInfo *t, const float vec[3], float adr[2]);
+void projectFloatViewCenterFallback(TransInfo &t, float adr[2]);
+void projectIntViewEx(TransInfo &t, const float vec[3], int adr[2], eV3DProjTest flag);
+void projectIntView(TransInfo &t, const float vec[3], int adr[2]);
+void projectFloatViewEx(TransInfo &t, const float vec[3], float adr[2], eV3DProjTest flag);
+void projectFloatView(TransInfo &t, const float vec[3], float adr[2]);
 
-void applyAspectRatio(TransInfo *t, float vec[2]);
-void removeAspectRatio(TransInfo *t, float vec[2]);
+void applyAspectRatio(TransInfo &t, float vec[2]);
+void removeAspectRatio(TransInfo &t, float vec[2]);
 
 /**
  * Called in `transform_ops.cc`, on each regeneration of key-maps.
  */
-wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap &transform_modal_keymap(wmKeyConfig &keyconf);
 
 /**
  * Transform a single matrix using the current `t->final_values`.
  */
-bool transform_apply_matrix(TransInfo *t, float mat[4][4]);
-void transform_final_value_get(const TransInfo *t, float *value, int value_num);
-void view_vector_calc(const TransInfo *t, const float focus[3], float r_vec[3]);
+bool transform_apply_matrix(TransInfo &t, float mat[4][4]);
+void transform_final_value_get(const TransInfo &t, float *value, int value_num);
+void view_vector_calc(const TransInfo &t, const float focus[3], float r_vec[3]);
 
 /** \} */
 
@@ -1066,8 +1066,8 @@ void view_vector_calc(const TransInfo *t, const float focus[3], float r_vec[3]);
  * \{ */
 
 /** Calculates projection vector based on a location. */
-void transform_view_vector_calc(const TransInfo *t, const float focus[3], float r_vec[3]);
-bool transdata_check_local_islands(TransInfo *t, short around);
+void transform_view_vector_calc(const TransInfo &t, const float focus[3], float r_vec[3]);
+bool transdata_check_local_islands(const TransInfo &t, short around);
 
 /** \} */
 
@@ -1095,16 +1095,19 @@ enum MouseInputMode {
 };
 
 void initMouseInput(
-    TransInfo *t, MouseInput *mi, const float2 &center, const float2 &mval, bool precision);
-void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode);
-void applyMouseInput(TransInfo *t, MouseInput *mi, const float2 &mval, float output[3]);
-void transform_input_update(TransInfo *t, const float fac);
-void transform_input_virtual_mval_reset(TransInfo *t);
-void transform_input_reset(TransInfo *t, const float2 &mval);
+    TransInfo &t, MouseInput &mi, const float2 &center, const float2 &mval, bool precision);
+void initMouseInputMode(TransInfo &t, MouseInput &mi, MouseInputMode mode);
+void applyMouseInput(TransInfo &t, MouseInput &mi, const float2 &mval, float output[3]);
+void transform_input_update(TransInfo &t, const float fac);
+void transform_input_virtual_mval_reset(TransInfo &t);
+void transform_input_reset(TransInfo &t, const float2 &mval);
 
-void setCustomPoints(TransInfo *t, MouseInput *mi, const int mval_start[2], const int mval_end[2]);
-void setCustomPointsFromDirection(TransInfo *t, MouseInput *mi, const float2 &dir);
-void setInputPostFct(MouseInput *mi, void (*post)(TransInfo *t, float values[3]));
+void setCustomPoints(const TransInfo &t,
+                     MouseInput &mi,
+                     const int mval_start[2],
+                     const int mval_end[2]);
+void setCustomPointsFromDirection(const TransInfo &t, MouseInput &mi, const float2 &dir);
+void setInputPostFct(MouseInput &mi, void (*post)(TransInfo &t, float values[3]));
 
 /** \} */
 
@@ -1119,7 +1122,7 @@ void setInputPostFct(MouseInput *mi, void (*post)(TransInfo *t, float values[3])
  *
  * \see #saveTransform does the reverse.
  */
-void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *event);
+void initTransInfo(const bContext &C, TransInfo &t, wmOperator *op, const wmEvent *event);
 /**
  * Needed for mode switching.
  */
@@ -1128,31 +1131,31 @@ void freeTransCustomDataForMode(TransInfo *t);
  * Here I would suggest only #TransInfo related issues, like free data & reset variables.
  * Not redraws.
  */
-void postTrans(bContext *C, TransInfo *t);
+void postTrans(const bContext *C, TransInfo *t);
 /**
  * Free data before switching to another mode.
  */
 void resetTransModal(TransInfo *t);
-void resetTransRestrictions(TransInfo *t);
+void resetTransRestrictions(TransInfo &t);
 
 void restoreTransObjects(TransInfo *t);
 
-void calculateCenter2D(TransInfo *t);
+void calculateCenter2D(TransInfo &t);
 void calculateCenterLocal(TransInfo *t, const float center_global[3]);
 
-void calculateCenter(TransInfo *t);
+void calculateCenter(TransInfo &t);
 /**
  * Called every time the view changes due to navigation.
  * Adjusts the mouse position relative to the object.
  */
-void transformViewUpdate(TransInfo *t);
+void transformViewUpdate(TransInfo &t);
 
 /* API functions for getting center points. */
 void calculateCenterBound(TransInfo *t, float r_center[3]);
 void calculateCenterMedian(TransInfo *t, float r_center[3]);
-void calculateCenterCursor(TransInfo *t, float r_center[3]);
-void calculateCenterCursor2D(TransInfo *t, float r_center[2]);
-void calculateCenterCursorGraph2D(TransInfo *t, float r_center[2]);
+void calculateCenterCursor(TransInfo &t, float r_center[3]);
+void calculateCenterCursor2D(TransInfo &t, float r_center[2]);
+void calculateCenterCursorGraph2D(TransInfo &t, float r_center[2]);
 /**
  * \param select_only: only get active center from data being transformed.
  */
@@ -1165,20 +1168,20 @@ void calculatePropRatio(TransInfo *t);
  * (use for objects or pose-bones)
  * Similar to #ElementRotation.
  */
-void transform_data_ext_rotate(TransData *td,
-                               TransDataExtension *td_ext,
+void transform_data_ext_rotate(const TransData &td,
+                               TransDataExtension &td_ext,
                                float mat[3][3],
                                bool use_drot);
 
-Object *transform_object_deform_pose_armature_get(const TransInfo *t, Object *ob);
+Object *transform_object_deform_pose_armature_get(const TransInfo &t, Object &ob);
 
 void freeCustomNormalArray(TransInfo *t, TransDataContainer *tc, TransCustomData *custom_data);
 
 /* TODO: move to: `transform_query.c`. */
-bool checkUseAxisMatrix(TransInfo *t);
+bool checkUseAxisMatrix(const TransInfo &t);
 
 /** Converts 2D mouse movement to a normalized 3D direction in world space. */
-std::optional<float3> mouse_delta_to_world_dir(const TransInfo *t, const float2 &delta);
+std::optional<float3> mouse_delta_to_world_dir(const TransInfo &t, const float2 &delta);
 
 /** \} */
 

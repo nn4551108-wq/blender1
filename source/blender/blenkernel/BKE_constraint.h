@@ -58,7 +58,7 @@ struct bConstraintOb {
 /* ---------------------------------------------------------------------------- */
 
 /* Callback format for performing operations on ID-pointers for Constraints */
-typedef void (*ConstraintIDFunc)(struct bConstraint *con,
+typedef void (*ConstraintIDFunc)(const struct bConstraint &con,
                                  struct ID **idpoin,
                                  bool is_reference,
                                  void *userdata);
@@ -91,11 +91,11 @@ struct bConstraintTypeInfo {
 
   /* data management function pointers - special handling */
   /** free any data that is allocated separately (optional) */
-  void (*free_data)(struct bConstraint *con);
+  void (*free_data)(struct bConstraint &con);
   /** run the provided callback function on all the ID-blocks linked to the constraint */
-  void (*id_looper)(struct bConstraint *con, ConstraintIDFunc func, void *userdata);
+  void (*id_looper)(struct bConstraint &con, ConstraintIDFunc func, void *userdata);
   /** copy any special data that is allocated separately (optional) */
-  void (*copy_data)(struct bConstraint *con, struct bConstraint *src);
+  void (*copy_data)(struct bConstraint &con, struct bConstraint &src);
   /**
    * Set settings for data that will be used for #bConstraint.data
    * (memory already allocated using #MEM_new_zeroed).
@@ -136,7 +136,7 @@ struct bConstraintTypeInfo {
    * solved as separate loop.
    */
   void (*evaluate_constraint)(struct bConstraint *con,
-                              struct bConstraintOb *cob,
+                              struct bConstraintOb &cob,
                               ListBaseT<bConstraintTarget> *targets);
 };
 
@@ -146,7 +146,7 @@ struct bConstraintTypeInfo {
  * This function should always be used to get the appropriate type-info, as it
  * has checks which prevent segfaults in some weird cases.
  */
-const bConstraintTypeInfo *BKE_constraint_typeinfo_get(struct bConstraint *con);
+const bConstraintTypeInfo *BKE_constraint_typeinfo_get(const struct bConstraint *con);
 /**
  * This function should be used for getting the appropriate type-info when only
  * a constraint type is known.
@@ -160,12 +160,12 @@ const bConstraintTypeInfo *BKE_constraint_typeinfo_from_type(int type);
 /**
  * Find the first available, non-duplicate name for a given constraint.
  */
-void BKE_constraint_unique_name(struct bConstraint *con, ListBaseT<bConstraint> *list);
+void BKE_constraint_unique_name(struct bConstraint &con, const ListBaseT<bConstraint> *list);
 
 /**
  * Allocate and duplicate a single constraint, outside of any object/pose context.
  */
-struct bConstraint *BKE_constraint_duplicate_ex(struct bConstraint *src, int flag, bool do_extern);
+struct bConstraint &BKE_constraint_duplicate_ex(struct bConstraint *src, int flag, bool do_extern);
 
 /**
  * Add a copy of the given constraint for the given bone.
@@ -176,21 +176,21 @@ struct bConstraint *BKE_constraint_copy_for_pose(struct Object *ob,
 /**
  * Add a copy of the given constraint for the given object.
  */
-struct bConstraint *BKE_constraint_copy_for_object(struct Object *ob, struct bConstraint *src);
+struct bConstraint &BKE_constraint_copy_for_object(struct Object *ob, struct bConstraint *src);
 
-void BKE_constraints_free(ListBaseT<bConstraint> *list);
+void BKE_constraints_free(ListBaseT<bConstraint> &list);
 /**
  * Free all constraints from a constraint-stack.
  */
-void BKE_constraints_free_ex(ListBaseT<bConstraint> *list, bool do_id_user);
-void BKE_constraints_copy(ListBaseT<bConstraint> *dst,
-                          const ListBaseT<bConstraint> *src,
+void BKE_constraints_free_ex(ListBaseT<bConstraint> &list, bool do_id_user);
+void BKE_constraints_copy(ListBaseT<bConstraint> &dst,
+                          const ListBaseT<bConstraint> &src,
                           bool do_extern);
 /**
  * Duplicate all of the constraints in a constraint stack.
  */
-void BKE_constraints_copy_ex(ListBaseT<bConstraint> *dst,
-                             const ListBaseT<bConstraint> *src,
+void BKE_constraints_copy_ex(ListBaseT<bConstraint> &dst,
+                             const ListBaseT<bConstraint> &src,
                              int flag,
                              bool do_extern);
 /**
@@ -199,19 +199,20 @@ void BKE_constraints_copy_ex(ListBaseT<bConstraint> *dst,
  * \param flag: the `IDWALK_` flags controlling the behavior of the foreach_id code, see
  * `BKE_lib_query.hh`
  */
-void BKE_constraints_id_loop(ListBaseT<bConstraint> *list,
+void BKE_constraints_id_loop(ListBaseT<bConstraint> &list,
                              ConstraintIDFunc func,
                              const int flag,
                              void *userdata);
-void BKE_constraint_free_data(struct bConstraint *con);
+void BKE_constraint_free_data(struct bConstraint &con);
 /**
  * Free data of a specific constraint if it has any info.
  * Be sure to run #BIK_clear_data() when freeing an IK constraint,
  * unless #DAG_relations_tag_update is called.
  */
-void BKE_constraint_free_data_ex(struct bConstraint *con, bool do_id_user);
+void BKE_constraint_free_data_ex(struct bConstraint &con, bool do_id_user);
 
-bool BKE_constraint_target_uses_bbone(struct bConstraint *con, struct bConstraintTarget *ct);
+bool BKE_constraint_target_uses_bbone(const struct bConstraint &con,
+                                      const struct bConstraintTarget &ct);
 
 /* Constraint API function prototypes */
 
@@ -222,15 +223,16 @@ struct bConstraint *BKE_constraints_active_get(ListBaseT<bConstraint> *list);
 /**
  * Set the given constraint as the active one (clearing all the others).
  */
-void BKE_constraints_active_set(ListBaseT<bConstraint> *list, struct bConstraint *con);
-bool BKE_constraint_has_influence(const struct bConstraint *con);
-struct bConstraint *BKE_constraints_find_name(ListBaseT<bConstraint> *list, const char *name);
+void BKE_constraints_active_set(ListBaseT<bConstraint> *list, const struct bConstraint *con);
+bool BKE_constraint_has_influence(const struct bConstraint &con);
+struct bConstraint *BKE_constraints_find_name(const ListBaseT<bConstraint> *list,
+                                              const char *name);
 
 /**
  * Finds the constraint that owns the given target within the object.
  */
-struct bConstraint *BKE_constraint_find_from_target(struct Object *ob,
-                                                    struct bConstraintTarget *tgt,
+struct bConstraint *BKE_constraint_find_from_target(struct Object &ob,
+                                                    const struct bConstraintTarget *tgt,
                                                     struct bPoseChannel **r_pchan);
 
 /**
@@ -245,7 +247,7 @@ bool BKE_constraint_is_nonlocal_in_liboverride(const struct Object *ob,
 /**
  * Add new constraint for the given object.
  */
-struct bConstraint *BKE_constraint_add_for_object(struct Object *ob,
+struct bConstraint &BKE_constraint_add_for_object(struct Object *ob,
                                                   const char *name,
                                                   eBConstraint_Types type);
 /**
@@ -260,35 +262,35 @@ struct bConstraint *BKE_constraint_add_for_pose(struct Object *ob,
  * Remove the specified constraint from the given constraint stack.
  */
 bool BKE_constraint_remove_ex(ListBaseT<bConstraint> *list,
-                              struct Object *ob,
-                              struct bConstraint *con);
+                              struct Object &ob,
+                              struct bConstraint &con);
 
 /**
  * Apply the specified constraint in the given constraint stack.
  */
 bool BKE_constraint_apply_for_object(struct Depsgraph *depsgraph,
-                                     struct Scene *scene,
+                                     const struct Scene *scene,
                                      struct Object *ob,
-                                     struct bConstraint *con);
+                                     const struct bConstraint *con);
 bool BKE_constraint_apply_and_remove_for_object(struct Depsgraph *depsgraph,
-                                                struct Scene *scene,
+                                                const struct Scene *scene,
                                                 ListBaseT<bConstraint> *constraints,
                                                 struct Object *ob,
-                                                struct bConstraint *con);
+                                                struct bConstraint &con);
 
 bool BKE_constraint_apply_for_pose(struct Depsgraph *depsgraph,
-                                   struct Scene *scene,
+                                   const struct Scene *scene,
                                    struct Object *ob,
                                    struct bPoseChannel *pchan,
-                                   struct bConstraint *con);
+                                   const struct bConstraint *con);
 bool BKE_constraint_apply_and_remove_for_pose(struct Depsgraph *depsgraph,
-                                              struct Scene *scene,
+                                              const struct Scene *scene,
                                               ListBaseT<bConstraint> *constraints,
                                               struct Object *ob,
-                                              struct bConstraint *con,
+                                              struct bConstraint &con,
                                               struct bPoseChannel *pchan);
 
-void BKE_constraint_panel_expand(struct bConstraint *con);
+void BKE_constraint_panel_expand(struct bConstraint &con);
 
 /* Constraint Evaluation function prototypes */
 
@@ -348,7 +350,7 @@ void BKE_constraint_target_matrix_get(struct Depsgraph *depsgraph,
  * \param r_targets: Pointer to the list to be initialized with target data.
  * \returns the number of targets stored in the list.
  */
-int BKE_constraint_targets_get(struct bConstraint *con, ListBaseT<bConstraintTarget> *r_targets);
+int BKE_constraint_targets_get(struct bConstraint *con, ListBaseT<bConstraintTarget> &r_targets);
 
 /**
  * Copies changed data from the list produced by #BKE_constraint_targets_get back to the constraint
@@ -358,7 +360,7 @@ int BKE_constraint_targets_get(struct bConstraint *con, ListBaseT<bConstraintTar
  * \param no_copy: Only free memory without copying changes (read-only mode).
  */
 void BKE_constraint_targets_flush(struct bConstraint *con,
-                                  ListBaseT<bConstraintTarget> *targets,
+                                  ListBaseT<bConstraintTarget> &targets,
                                   bool no_copy);
 
 /**
@@ -367,7 +369,7 @@ void BKE_constraint_targets_flush(struct bConstraint *con,
 void BKE_constraint_targets_for_solving_get(struct Depsgraph *depsgraph,
                                             struct bConstraint *con,
                                             struct bConstraintOb *ob,
-                                            ListBaseT<bConstraintTarget> *targets,
+                                            ListBaseT<bConstraintTarget> &targets,
                                             float ctime);
 
 /**
@@ -386,13 +388,13 @@ void BKE_constraint_custom_object_space_init(struct bConstraintOb *cob, struct b
  * after running this function, to sort out cob.
  */
 void BKE_constraints_solve(struct Depsgraph *depsgraph,
-                           ListBaseT<bConstraint> *conlist,
+                           ListBaseT<bConstraint> &conlist,
                            struct bConstraintOb *cob,
                            float ctime);
 
-void BKE_constraint_blend_write(struct BlendWriter *writer, ListBaseT<bConstraint> *conlist);
-void BKE_constraint_blend_read_data(struct BlendDataReader *reader,
-                                    struct ID *id_owner,
-                                    ListBaseT<bConstraint> *lb);
+void BKE_constraint_blend_write(struct BlendWriter &writer, ListBaseT<bConstraint> &conlist);
+void BKE_constraint_blend_read_data(struct BlendDataReader &reader,
+                                    const struct ID *id_owner,
+                                    ListBaseT<bConstraint> &lb);
 
 }  // namespace blender

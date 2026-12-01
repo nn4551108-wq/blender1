@@ -46,7 +46,7 @@ namespace blender {
 /* ********************************************** */
 /* Helper API's for RigidBody Objects Editing */
 
-static bool operator_rigidbody_editable_poll(Scene *scene)
+static bool operator_rigidbody_editable_poll(const Scene *scene)
 {
   if (scene == nullptr || !ID_IS_EDITABLE(scene) || ID_IS_OVERRIDE_LIBRARY(scene) ||
       (scene->rigidbody_world != nullptr && scene->rigidbody_world->group != nullptr &&
@@ -60,13 +60,13 @@ static bool operator_rigidbody_editable_poll(Scene *scene)
 
 static bool operator_rigidbody_active_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   if (!operator_rigidbody_editable_poll(scene)) {
     return false;
   }
 
   if (ED_operator_object_active_editable(C)) {
-    Object *ob = ed::object::context_active_object(C);
+    const Object *ob = ed::object::context_active_object(C);
     return (ob && ob->rigidbody_object);
   }
 
@@ -75,13 +75,13 @@ static bool operator_rigidbody_active_poll(bContext *C)
 
 static bool operator_rigidbody_add_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   if (!operator_rigidbody_editable_poll(scene)) {
     return false;
   }
 
   if (ED_operator_object_active_editable(C)) {
-    Object *ob = ed::object::context_active_object(C);
+    const Object *ob = ed::object::context_active_object(C);
     return (ob && ob->type == OB_MESH);
   }
 
@@ -91,12 +91,12 @@ static bool operator_rigidbody_add_poll(bContext *C)
 /* ----------------- */
 
 bool ED_rigidbody_object_add(
-    Main *bmain, Scene *scene, Object *ob, eRigidBodyOb_Type type, ReportList *reports)
+    Main *bmain, Scene *scene, Object &ob, eRigidBodyOb_Type type, ReportList *reports)
 {
   return BKE_rigidbody_add_object(bmain, scene, ob, type, reports);
 }
 
-void ED_rigidbody_object_remove(Main *bmain, Scene *scene, Object *ob)
+void ED_rigidbody_object_remove(Main *bmain, Scene &scene, Object &ob)
 {
   BKE_rigidbody_remove_object(bmain, scene, ob, false);
 }
@@ -108,7 +108,7 @@ void ED_rigidbody_object_remove(Main *bmain, Scene *scene, Object *ob)
 
 static wmOperatorStatus rigidbody_object_add_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Object *ob = ed::object::context_active_object(C);
   eRigidBodyOb_Type type = RNA_enum_get<eRigidBodyOb_Type>(op->ptr, "type");
@@ -117,18 +117,18 @@ static wmOperatorStatus rigidbody_object_add_exec(bContext *C, wmOperator *op)
   BLI_assert(scene && ob);
 
   /* Pinned objects could be from another scene. */
-  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+  if (!BKE_scene_object_find(bmain, *scene, ob)) {
     BKE_report(op->reports, RPT_ERROR, "No object in the scene to add Rigid Body to");
     return OPERATOR_CANCELLED;
   }
 
   /* apply to active object */
-  changed = ED_rigidbody_object_add(bmain, scene, ob, type, op->reports);
+  changed = ED_rigidbody_object_add(&bmain, scene, *ob, type, op->reports);
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -163,7 +163,7 @@ void RIGIDBODY_OT_object_add(wmOperatorType *ot)
 
 static wmOperatorStatus rigidbody_object_remove_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Object *ob = ed::object::context_active_object(C);
   bool changed = false;
@@ -171,21 +171,21 @@ static wmOperatorStatus rigidbody_object_remove_exec(bContext *C, wmOperator *op
   BLI_assert(scene && ob && ob->rigidbody_object);
 
   /* Pinned objects could be from another scene. */
-  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+  if (!BKE_scene_object_find(bmain, *scene, ob)) {
     BKE_report(op->reports, RPT_ERROR, "No object in the scene to remove Rigid Body from");
     return OPERATOR_CANCELLED;
   }
 
   /* apply to active object */
   if (!ELEM(nullptr, ob, ob->rigidbody_object)) {
-    ED_rigidbody_object_remove(bmain, scene, ob);
+    ED_rigidbody_object_remove(&bmain, *scene, *ob);
     changed = true;
   }
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -224,14 +224,14 @@ static wmOperatorStatus rigidbody_objects_add_exec(bContext *C, wmOperator *op)
 
   /* create rigid body objects and add them to the world's group */
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    changed |= ED_rigidbody_object_add(bmain, scene, ob, type, op->reports);
+    changed |= ED_rigidbody_object_add(bmain, scene, *ob, type, op->reports);
   }
   CTX_DATA_END;
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -273,7 +273,7 @@ static wmOperatorStatus rigidbody_objects_remove_exec(bContext *C, wmOperator * 
   /* apply this to all selected objects... */
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
     if (ob->rigidbody_object) {
-      ED_rigidbody_object_remove(bmain, scene, ob);
+      ED_rigidbody_object_remove(bmain, *scene, *ob);
       changed = true;
     }
   }
@@ -281,8 +281,8 @@ static wmOperatorStatus rigidbody_objects_remove_exec(bContext *C, wmOperator * 
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -332,8 +332,8 @@ static wmOperatorStatus rigidbody_objects_shape_change_exec(bContext *C, wmOpera
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -446,12 +446,12 @@ static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
 
   /* add each preset to the list */
   for (i = 0; i < NUM_RB_MATERIAL_PRESETS; i++) {
-    rbMaterialDensityItem *preset = &RB_MATERIAL_DENSITY_TABLE[i];
+    const rbMaterialDensityItem &preset = RB_MATERIAL_DENSITY_TABLE[i];
 
-    item_tmp.identifier = preset->name;
-    item_tmp.name = IFACE_(preset->name);
+    item_tmp.identifier = preset.name;
+    item_tmp.name = IFACE_(preset.name);
     item_tmp.value = i;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    RNA_enum_item_add(&item, totitem, item_tmp);
   }
 
   /* add special "custom" entry to the end of the list */
@@ -459,10 +459,10 @@ static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
     item_tmp.identifier = "Custom";
     item_tmp.name = IFACE_("Custom");
     item_tmp.value = -1;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    RNA_enum_item_add(&item, totitem, item_tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -472,7 +472,7 @@ static const EnumPropertyItem *rigidbody_materials_itemf(bContext * /*C*/,
 
 static wmOperatorStatus rigidbody_objects_calc_mass_exec(bContext *C, wmOperator *op)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   int material = RNA_enum_get(op->ptr, "material");
   float density;
   bool changed = false;
@@ -501,7 +501,7 @@ static wmOperatorStatus rigidbody_objects_calc_mass_exec(bContext *C, wmOperator
       /* mass is calculated from the approximate volume of the object,
        * and the density of the material we're simulating
        */
-      Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+      Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
       BKE_rigidbody_calc_volume(ob_eval, &volume);
       mass = volume * density;
 
@@ -519,7 +519,7 @@ static wmOperatorStatus rigidbody_objects_calc_mass_exec(bContext *C, wmOperator
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -529,18 +529,18 @@ static wmOperatorStatus rigidbody_objects_calc_mass_exec(bContext *C, wmOperator
 
 static bool mass_calculate_poll_property(const bContext * /*C*/,
                                          wmOperator *op,
-                                         const PropertyRNA *prop)
+                                         const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   /* Disable density input when not using the 'Custom' preset. */
   if (STREQ(prop_id, "density")) {
     int material = RNA_enum_get(op->ptr, "material");
     if (material >= 0) {
-      RNA_def_property_clear_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      RNA_def_property_clear_flag(const_cast<PropertyRNA *>(&prop), PROP_EDITABLE);
     }
     else {
-      RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      RNA_def_property_flag(const_cast<PropertyRNA *>(&prop), PROP_EDITABLE);
     }
   }
 

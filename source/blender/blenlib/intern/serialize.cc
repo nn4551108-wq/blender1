@@ -367,7 +367,7 @@ std::shared_ptr<ArrayValue> DictionaryValue::append_array(std::string key)
   return value;
 }
 
-void JsonFormatter::serialize(std::ostream &os, const Value &value)
+void JsonFormatter::serialize(std::ostream &os, const Value &value) const
 {
   nlohmann::ordered_json j;
   convert_to_json(j, value);
@@ -379,7 +379,7 @@ void JsonFormatter::serialize(std::ostream &os, const Value &value)
   }
 }
 
-std::unique_ptr<Value> JsonFormatter::deserialize(std::istream &is)
+std::unique_ptr<Value> JsonFormatter::deserialize(std::istream &is) const
 {
   nlohmann::ordered_json j;
   try {

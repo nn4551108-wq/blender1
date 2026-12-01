@@ -71,13 +71,13 @@ const wmGizmoType *WM_gizmotype_find(const StringRef idname, bool quiet)
   return nullptr;
 }
 
-static wmGizmoType *wm_gizmotype_append__begin()
+static wmGizmoType &wm_gizmotype_append__begin()
 {
-  wmGizmoType *gzt = MEM_new_zeroed<wmGizmoType>("gizmotype");
-  gzt->srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), "", RNA_GizmoProperties);
+  wmGizmoType &gzt = *MEM_new_zeroed<wmGizmoType>("gizmotype");
+  gzt.srna = RNA_def_struct_ptr(RNA_blender_rna_get(), "", RNA_GizmoProperties);
 #if 0
   /* Set the default i18n context now, so that opfunc can redefine it if needed! */
-  RNA_def_struct_translation_context(ot->srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_struct_translation_context(*ot->srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   ot->translation_context = BLT_I18NCONTEXT_OPERATOR_DEFAULT;
 #endif
   return gzt;
@@ -86,50 +86,50 @@ static void wm_gizmotype_append__end(wmGizmoType *gzt)
 {
   BLI_assert(gzt->struct_size >= sizeof(wmGizmo));
 
-  RNA_def_struct_identifier(&RNA_blender_rna_get(), gzt->srna, gzt->idname);
+  RNA_def_struct_identifier(RNA_blender_rna_get(), gzt->srna, gzt->idname);
 
   get_gizmo_type_map().add(gzt);
 }
 
-void WM_gizmotype_append(void (*gtfunc)(wmGizmoType *))
+void WM_gizmotype_append(void (*gtfunc)(wmGizmoType &))
 {
-  wmGizmoType *gzt = wm_gizmotype_append__begin();
+  wmGizmoType &gzt = wm_gizmotype_append__begin();
   gtfunc(gzt);
-  wm_gizmotype_append__end(gzt);
+  wm_gizmotype_append__end(&gzt);
 }
 
-void WM_gizmotype_append_ptr(void (*gtfunc)(wmGizmoType *, void *), void *userdata)
+void WM_gizmotype_append_ptr(void (*gtfunc)(wmGizmoType &, void *), void *userdata)
 {
-  wmGizmoType *mt = wm_gizmotype_append__begin();
+  wmGizmoType &mt = wm_gizmotype_append__begin();
   gtfunc(mt, userdata);
-  wm_gizmotype_append__end(mt);
+  wm_gizmotype_append__end(&mt);
 }
 
-void WM_gizmotype_free_ptr(wmGizmoType *gzt)
+void WM_gizmotype_free_ptr(wmGizmoType &gzt)
 {
   /* Python gizmo, allocates its own string. */
-  if (gzt->rna_ext.srna) {
-    MEM_delete(gzt->idname);
+  if (gzt.rna_ext.srna) {
+    MEM_delete(gzt.idname);
   }
 
-  gzt->target_property_defs.free_no_destruct();
-  MEM_delete(gzt);
+  gzt.target_property_defs.free_no_destruct();
+  MEM_delete(&gzt);
 }
 
 /**
  * \param C: May be nullptr.
  */
-static void gizmotype_unlink(bContext *C, Main *bmain, wmGizmoType *gzt)
+static void gizmotype_unlink(bContext *C, Main &bmain, const wmGizmoType *gzt)
 {
   /* Free instances. */
-  for (bScreen *screen = bmain->screens.first(); screen;
+  for (bScreen *screen = bmain.screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
     for (ScrArea &area : screen->areabase) {
       for (SpaceLink &sl : area.spacedata) {
-        ListBaseT<ARegion> *lb = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                  &sl.regionbase;
-        for (ARegion &region : *lb) {
+        ListBaseT<ARegion> &lb = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                    &sl.regionbase);
+        for (ARegion &region : lb) {
           wmGizmoMap *gzmap = region.runtime->gizmo_map;
           if (gzmap) {
             for (wmGizmoGroup &gzgroup : gzmap->groups) {
@@ -137,7 +137,7 @@ static void gizmotype_unlink(bContext *C, Main *bmain, wmGizmoType *gzt)
                 gz_next = gz->next;
                 BLI_assert(gzgroup.parent_gzmap == gzmap);
                 if (gz->type == gzt) {
-                  WM_gizmo_unlink(&gzgroup.gizmos, gzgroup.parent_gzmap, gz, C);
+                  WM_gizmo_unlink(&gzgroup.gizmos, *gzgroup.parent_gzmap, gz, C);
                   ED_region_tag_redraw_editor_overlays(&region);
                 }
               }
@@ -149,7 +149,7 @@ static void gizmotype_unlink(bContext *C, Main *bmain, wmGizmoType *gzt)
   }
 }
 
-void WM_gizmotype_remove_ptr(bContext *C, Main *bmain, wmGizmoType *gzt)
+void WM_gizmotype_remove_ptr(bContext *C, Main &bmain, wmGizmoType *gzt)
 {
   BLI_assert(gzt == WM_gizmotype_find(gzt->idname, false));
 
@@ -165,7 +165,7 @@ bool WM_gizmotype_remove(bContext *C, Main *bmain, const StringRef idname)
     return false;
   }
 
-  WM_gizmotype_remove_ptr(C, bmain, *gzt);
+  WM_gizmotype_remove_ptr(C, *bmain, *gzt);
 
   return true;
 }
@@ -173,7 +173,7 @@ bool WM_gizmotype_remove(bContext *C, Main *bmain, const StringRef idname)
 void wm_gizmotype_free()
 {
   for (wmGizmoType *gzt : get_gizmo_type_map()) {
-    WM_gizmotype_free_ptr(gzt);
+    WM_gizmotype_free_ptr(*gzt);
   }
   get_gizmo_type_map().clear();
 }

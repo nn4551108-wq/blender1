@@ -68,20 +68,20 @@ void Instance::init()
   this->draw_ctx = DRW_context_get();
 
   Depsgraph *depsgraph = draw_ctx->depsgraph;
-  Scene *scene = draw_ctx->scene;
+  const Scene *scene = draw_ctx->scene;
   View3D *v3d = draw_ctx->v3d;
   ARegion *region = draw_ctx->region;
-  RegionView3D *rv3d = draw_ctx->rv3d;
+  const RegionView3D *rv3d = draw_ctx->rv3d;
 
-  DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
-  int2 size = int2(GPU_texture_width(dtxl->color), GPU_texture_height(dtxl->color));
+  const DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
+  int2 size = int2(GPU_texture_width(*dtxl.color), GPU_texture_height(*dtxl.color));
 
   draw::View &default_view = draw::View::default_get();
 
   Object *camera = nullptr;
   /* Get render borders. */
   rcti rect;
-  BLI_rcti_init(&rect, 0, size[0], 0, size[1]);
+  BLI_rcti_init(rect, 0, size[0], 0, size[1]);
   rcti visible_rect = rect;
   if (v3d) {
     if (rv3d && (rv3d->persp == RV3D_CAMOB)) {
@@ -114,9 +114,9 @@ void Instance::init()
       rctf border;
       if (rv3d && !is_panoramic_camera &&
           BKE_camera_view_render_border(
-              scene, depsgraph, v3d, rv3d, size[0], size[1], &border, nullptr))
+              scene, depsgraph, v3d, *rv3d, size[0], size[1], border, nullptr))
       {
-        BLI_rcti_rctf_copy_floor(&rect, &border);
+        BLI_rcti_rctf_copy_floor(rect, border);
       }
     }
     /* Clamp it to the viewport area. */
@@ -132,7 +132,7 @@ void Instance::init()
       visible_rect.xmin = visible_rect.ymin = 0;
     }
     else {
-      visible_rect = *ED_region_visible_rect(region);
+      visible_rect = ED_region_visible_rect(*region);
     }
   }
 
@@ -189,7 +189,7 @@ void Instance::init(const int2 &output_res,
     }
     if (output_rect) {
       int2 offset = int2(output_rect->xmin, output_rect->ymin);
-      int2 extent = int2(BLI_rcti_size_x(output_rect), BLI_rcti_size_y(output_rect));
+      int2 extent = int2(BLI_rcti_size_x(output_rect), BLI_rcti_size_y(*output_rect));
       if (offset != film.get_data().offset || extent != film.get_data().extent) {
         sampling.reset();
       }
@@ -216,16 +216,16 @@ void Instance::init(const int2 &output_res,
       !draw_ctx->is_viewport_image_render() && !draw_ctx->is_viewport_xr())
   {
     /* Anchor reference spheres to camera border. */
-    const rctf camera_border = BKE_camera_view_border(scene,
+    const rctf camera_border = BKE_camera_view_border(*scene,
                                                       depsgraph,
-                                                      v3d,
-                                                      rv3d,
+                                                      *v3d,
+                                                      *rv3d,
                                                       draw_ctx->region->winx,
                                                       draw_ctx->region->winy,
                                                       false,
                                                       false,
                                                       false);
-    BLI_rcti_rctf_copy(&lookdev_rect, &camera_border);
+    BLI_rcti_rctf_copy(lookdev_rect, camera_border);
   }
 
   anisotropic_filtering = GPU_anisotropic_filtering_flags(scene->r.anisotropic_filter);
@@ -247,7 +247,7 @@ void Instance::init(const int2 &output_res,
   sphere_probes.init();
   volume_probes.init();
   volume.init();
-  lookdev.init(&lookdev_rect);
+  lookdev.init(lookdev_rect);
 
   /* Request static shaders */
   ShaderGroups shader_request = DEFERRED_LIGHTING_SHADERS | SHADOW_SHADERS | FILM_SHADERS |
@@ -296,9 +296,9 @@ void Instance::init(const int2 &output_res,
   }
 }
 
-void Instance::init_light_bake(Depsgraph *depsgraph, draw::Manager *manager)
+void Instance::init_light_bake(Depsgraph &depsgraph, draw::Manager *manager)
 {
-  this->depsgraph = depsgraph;
+  this->depsgraph = &depsgraph;
   this->manager = manager;
   camera_orig_object = nullptr;
   render = nullptr;
@@ -331,7 +331,7 @@ void Instance::init_light_bake(Depsgraph *depsgraph, draw::Manager *manager)
   sphere_probes.init();
   volume_probes.init();
   volume.init();
-  lookdev.init(&empty_rect);
+  lookdev.init(empty_rect);
 
   needed_shaders = IRRADIANCE_BAKE_SHADERS | SHADOW_SHADERS | SURFEL_SHADERS;
   shaders.static_shaders_load_async(needed_shaders);
@@ -341,7 +341,7 @@ void Instance::init_light_bake(Depsgraph *depsgraph, draw::Manager *manager)
 void Instance::set_time(float time)
 {
   BLI_assert(render);
-  DRW_render_set_time(render, depsgraph, floorf(time), fractf(time));
+  DRW_render_set_time(*render, depsgraph, floorf(time), fractf(time));
   update_eval_members();
 }
 
@@ -415,8 +415,8 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
     return;
   }
 
-  Object *ob = ob_ref.object;
-  const bool is_renderable_type = ELEM(ob->type,
+  const Object &ob = *ob_ref.object;
+  const bool is_renderable_type = ELEM(ob.type,
                                        OB_CURVES,
                                        OB_GREASE_PENCIL,
                                        OB_MESH,
@@ -426,7 +426,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
                                        OB_LIGHTPROBE);
   const int ob_visibility = DRW_object_visibility_in_active_context(ob);
   const bool partsys_is_visible = (ob_visibility & OB_VISIBLE_PARTICLES) != 0 &&
-                                  (ob->type == OB_MESH);
+                                  (ob.type == OB_MESH);
   const bool object_is_visible = DRW_object_is_renderable(ob) &&
                                  (ob_visibility & OB_VISIBLE_SELF) != 0;
 
@@ -434,13 +434,13 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
     return;
   }
 
-  if (partsys_is_visible && ob != draw_ctx->object_edit) {
+  if (partsys_is_visible && &ob != draw_ctx->object_edit) {
     auto sync_hair = [&](const HairParticleInfo &info) { sync.sync_curves(ob_ref, &info); };
     foreach_hair_particle(*this, ob_ref, sync_hair);
   }
 
   if (object_is_visible) {
-    switch (ob->type) {
+    switch (ob.type) {
       case OB_LAMP:
         lights.sync_light(ob_ref);
         break;
@@ -516,7 +516,7 @@ void Instance::render_sync()
   begin_sync();
 
   DRW_render_object_iter(
-      render, depsgraph, [this](draw::ObjectRef &ob_ref, RenderEngine *, Depsgraph *) {
+      render, depsgraph, [this](draw::ObjectRef &ob_ref, const RenderEngine *, const Depsgraph *) {
         this->object_sync(ob_ref, *this->manager);
       });
 
@@ -616,11 +616,11 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
     Vector<std::string> pass_names = Film::pass_to_render_pass_names(pass_type, view_layer);
     for (int64_t pass_offset : IndexRange(pass_names.size())) {
       RenderPass *rp = RE_pass_find_by_name(
-          render_layer, pass_names[pass_offset].c_str(), view_name);
+          *render_layer, pass_names[pass_offset].c_str(), view_name);
       if (!rp) {
         continue;
       }
-      float *result = film.read_pass(pass_type, pass_offset);
+      const float *result = film.read_pass(pass_type, pass_offset);
 
       if (result) {
         BLI_mutex_lock(&render->update_render_passes_mutex);
@@ -628,22 +628,22 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
          * However, on some implementation, we need a buffer with a few extra bytes for the read to
          * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
         /* Avoid `memcpy()`, replace the pointer directly. */
-        RE_pass_set_buffer_data(rp, result);
+        RE_pass_set_buffer_data(*rp, result);
         BLI_mutex_unlock(&render->update_render_passes_mutex);
       }
     }
   }
 
   /* AOVs. */
-  for (ViewLayerAOV &aov : view_layer->aovs) {
+  for (const ViewLayerAOV &aov : view_layer->aovs) {
     if ((aov.flag & AOV_CONFLICT) != 0) {
       continue;
     }
-    RenderPass *rp = RE_pass_find_by_name(render_layer, aov.name, view_name);
+    RenderPass *rp = RE_pass_find_by_name(*render_layer, aov.name, view_name);
     if (!rp) {
       continue;
     }
-    float *result = film.read_aov(&aov);
+    const float *result = film.read_aov(aov);
 
     if (result) {
       BLI_mutex_lock(&render->update_render_passes_mutex);
@@ -651,7 +651,7 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
        * However, on some implementation, we need a buffer with a few extra bytes for the read to
        * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
       /* Avoid #memcpy(), replace the pointer directly. */
-      RE_pass_set_buffer_data(rp, result);
+      RE_pass_set_buffer_data(*rp, result);
       BLI_mutex_unlock(&render->update_render_passes_mutex);
     }
   }
@@ -662,7 +662,7 @@ void Instance::render_read_result(RenderLayer *render_layer, const char *view_na
          Film::pass_to_render_pass_names(EEVEE_RENDER_PASS_VECTOR, view_layer))
     {
       RenderPass *vector_rp = RE_pass_find_by_name(
-          render_layer, vector_pass_name.c_str(), view_name);
+          *render_layer, vector_pass_name.c_str(), view_name);
       if (vector_rp) {
         memset(vector_rp->ibuf->float_data_for_write(),
                0,
@@ -750,8 +750,8 @@ void Instance::render_frame(RenderEngine *engine, RenderLayer *render_layer, con
 void Instance::draw_viewport()
 {
   if (skip_render_ || !is_loaded(needed_shaders)) {
-    DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
-    GPU_framebuffer_clear_color_depth(dfbl->default_fb, double4(0.0), 1.0f);
+    DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
+    GPU_framebuffer_clear_color_depth(*dfbl.default_fb, double4(0.0), 1.0f);
     if (!is_loaded(needed_shaders & ~WORLD_SHADERS)) {
       info_append_i18n("Compiling EEVEE engine shaders");
       DRW_viewport_request_redraw();
@@ -833,11 +833,11 @@ void Instance::draw(Manager & /*manager*/)
     draw_viewport();
   }
   STRNCPY(info, info_get());
-  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
-  GPU_framebuffer_viewport_reset(dfbl->default_fb);
+  DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
+  GPU_framebuffer_viewport_reset(*dfbl.default_fb);
 }
 
-void Instance::store_metadata(RenderResult *render_result)
+void Instance::store_metadata(RenderResult *render_result) const
 {
   if (skip_render_) {
     return;
@@ -889,7 +889,7 @@ void Instance::update_passes(RenderEngine *engine, Scene *scene, ViewLayer *view
   CHECK_PASS_DENOISING(DENOISING_DIFFUSE_ALBEDO, SOCK_RGBA, 3, "RGB");
   CHECK_PASS_DENOISING(DENOISING_SPECULAR_ALBEDO, SOCK_RGBA, 3, "RGB");
 
-  for (ViewLayerAOV &aov : view_layer->aovs) {
+  for (const ViewLayerAOV &aov : view_layer->aovs) {
     if ((aov.flag & AOV_CONFLICT) != 0) {
       continue;
     }
@@ -925,7 +925,7 @@ void Instance::update_passes(RenderEngine *engine, Scene *scene, ViewLayer *view
 }
 
 void Instance::light_bake_irradiance(
-    Object &probe,
+    const Object &probe,
     FunctionRef<void()> context_enable,
     FunctionRef<void()> context_disable,
     FunctionRef<bool()> stop,
@@ -1044,14 +1044,14 @@ void Instance::light_bake_irradiance(
       time_per_sample_ms_smooth = interpolate(time_per_sample_ms_smooth, time_per_sample_ms, 0.7f);
 
       if (sampling.finished()) {
-        result_update(volume_probes.bake.read_result_packed(), 1.0f);
+        result_update(&volume_probes.bake.read_result_packed(), 1.0f);
       }
       else {
         double time_since_last_update_ms = BLI_time_now_seconds() - last_update_timestamp;
         /* Only readback every 1 second. This readback is relatively expensive. */
         if (time_since_last_update_ms > 1.0) {
           float progress = sampling.sample_index() / float(sampling.sample_count());
-          result_update(volume_probes.bake.read_result_unpacked(), progress);
+          result_update(&volume_probes.bake.read_result_unpacked(), progress);
           last_update_timestamp = BLI_time_now_seconds();
         }
       }

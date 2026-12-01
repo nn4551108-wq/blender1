@@ -34,11 +34,11 @@ void INFO_OT_reports_display_update(wmOperatorType *ot);
 /* `info_draw.cc` */
 
 void *info_text_pick(const SpaceInfo *sinfo,
-                     const ARegion *region,
+                     const ARegion &region,
                      const ReportList *reports,
                      int mouse_y);
-int info_textview_height(const SpaceInfo *sinfo, const ARegion *region, const ReportList *reports);
-void info_textview_main(const SpaceInfo *sinfo, const ARegion *region, const ReportList *reports);
+int info_textview_height(const SpaceInfo *sinfo, const ARegion &region, const ReportList *reports);
+void info_textview_main(const SpaceInfo *sinfo, const ARegion &region, const ReportList *reports);
 
 /* `info_report.cc` */
 

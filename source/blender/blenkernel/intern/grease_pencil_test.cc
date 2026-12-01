@@ -33,7 +33,7 @@ struct GreasePencilIDTestContext {
 
   GreasePencilIDTestContext()
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
   ~GreasePencilIDTestContext()
   {
@@ -67,8 +67,9 @@ TEST_F(GreasePencilTest, remove_drawings)
   GreasePencil &grease_pencil = *BKE_id_new<GreasePencil>(ctx.bmain, "GP");
   grease_pencil.add_empty_drawings(3);
 
-  GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(grease_pencil.drawing(1));
-  drawing->wrap().strokes_for_write().resize(0, 10);
+  GreasePencilDrawing &drawing = *reinterpret_cast<GreasePencilDrawing *>(
+      grease_pencil.drawing(1));
+  drawing.wrap().strokes_for_write().resize(0, 10);
 
   Layer &layer1 = grease_pencil.add_layer("Layer1");
   Layer &layer2 = grease_pencil.add_layer("Layer2");
@@ -78,7 +79,7 @@ TEST_F(GreasePencilTest, remove_drawings)
   layer1.add_frame(20)->drawing_index = 2;
 
   layer2.add_frame(0)->drawing_index = 1;
-  drawing->wrap().add_user();
+  drawing.wrap().add_user();
 
   grease_pencil.remove_frames(layer1, {10});
   grease_pencil.remove_frames(layer2, {0});
@@ -98,18 +99,18 @@ TEST_F(GreasePencilTest, remove_drawings)
 
 TEST_F(GreasePencilTest, remove_drawings_last_unused)
 {
-  GreasePencil *grease_pencil = BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
+  GreasePencil &grease_pencil = *BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
 
   /* Regression test for #129900: unused drawing at the end causes crash. */
 
-  grease_pencil->add_empty_drawings(2);
-  reinterpret_cast<const GreasePencilDrawing *>(grease_pencil->drawing(0))->wrap().remove_user();
-  reinterpret_cast<const GreasePencilDrawing *>(grease_pencil->drawing(1))->wrap().remove_user();
+  grease_pencil.add_empty_drawings(2);
+  reinterpret_cast<const GreasePencilDrawing *>(grease_pencil.drawing(0))->wrap().remove_user();
+  reinterpret_cast<const GreasePencilDrawing *>(grease_pencil.drawing(1))->wrap().remove_user();
 
-  Layer &layer_a = grease_pencil->add_layer("LayerA");
+  Layer &layer_a = grease_pencil.add_layer("LayerA");
   layer_a.add_frame(10)->drawing_index = 0;
-  const GreasePencilDrawingBase *used_drawing = grease_pencil->drawings()[0];
-  grease_pencil->update_drawing_users_for_layer(layer_a);
+  const GreasePencilDrawingBase *used_drawing = grease_pencil.drawings()[0];
+  grease_pencil.update_drawing_users_for_layer(layer_a);
 
   EXPECT_EQ(layer_a.frames().size(), 1);
   EXPECT_EQ(layer_a.frames().lookup(10).drawing_index, 0);
@@ -118,11 +119,11 @@ TEST_F(GreasePencilTest, remove_drawings_last_unused)
   EXPECT_EQ(layer_a.frames_storage.num, 1);
   EXPECT_EQ(layer_a.frames_storage.values[0].drawing_index, 0);
 
-  grease_pencil->remove_drawings_with_no_users();
-  EXPECT_EQ(grease_pencil->drawings().size(), 1);
-  EXPECT_EQ(grease_pencil->drawings()[0], used_drawing);
+  grease_pencil.remove_drawings_with_no_users();
+  EXPECT_EQ(grease_pencil.drawings().size(), 1);
+  EXPECT_EQ(grease_pencil.drawings()[0], used_drawing);
 
-  BKE_id_free(nullptr, grease_pencil);
+  BKE_id_free(nullptr, &grease_pencil);
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -493,12 +494,12 @@ TEST_F(GreasePencilTest, remove_frame_fixed_duration_overwrite_end)
 
 TEST_F(GreasePencilTest, remove_drawings_no_change)
 {
-  GreasePencil *grease_pencil = BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
+  GreasePencil &grease_pencil = *BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
 
-  grease_pencil->add_empty_drawings(3);
+  grease_pencil.add_empty_drawings(3);
 
-  Layer &layer_a = grease_pencil->add_layer("LayerA");
-  Layer &layer_b = grease_pencil->add_layer("LayerB");
+  Layer &layer_a = grease_pencil.add_layer("LayerA");
+  Layer &layer_b = grease_pencil.add_layer("LayerB");
   layer_b.add_frame(10)->drawing_index = 0;
   layer_b.add_frame(20)->drawing_index = 1;
   layer_b.add_frame(30)->drawing_index = 2;
@@ -517,7 +518,7 @@ TEST_F(GreasePencilTest, remove_drawings_no_change)
   EXPECT_EQ(layer_b.frames_storage.values[1].drawing_index, 1);
   EXPECT_EQ(layer_b.frames_storage.values[2].drawing_index, 2);
 
-  grease_pencil->remove_layer(layer_a);
+  grease_pencil.remove_layer(layer_a);
   EXPECT_EQ(layer_b.frames().size(), 3);
   EXPECT_EQ(layer_b.frames().lookup(10).drawing_index, 0);
   EXPECT_EQ(layer_b.frames().lookup(20).drawing_index, 1);
@@ -529,23 +530,23 @@ TEST_F(GreasePencilTest, remove_drawings_no_change)
   EXPECT_EQ(layer_b.frames_storage.values[1].drawing_index, 1);
   EXPECT_EQ(layer_b.frames_storage.values[2].drawing_index, 2);
 
-  BKE_id_free(nullptr, grease_pencil);
+  BKE_id_free(nullptr, &grease_pencil);
 }
 
 TEST_F(GreasePencilTest, remove_drawings_with_no_users)
 {
-  GreasePencil *grease_pencil = BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
+  GreasePencil &grease_pencil = *BKE_id_new_nomain<GreasePencil>("Grease Pencil test");
 
   /* Test drawing index correctness: Removing users from drawings should remove those drawings, and
    * all index references should get updated to match the changed drawing indices. */
 
-  grease_pencil->add_empty_drawings(5);
+  grease_pencil.add_empty_drawings(5);
 
-  Layer &layer_a = grease_pencil->add_layer("LayerA");
+  Layer &layer_a = grease_pencil.add_layer("LayerA");
   layer_a.add_frame(10)->drawing_index = 0;
   layer_a.add_frame(20)->drawing_index = 1;
   layer_a.add_frame(30)->drawing_index = 2;
-  Layer &layer_b = grease_pencil->add_layer("LayerB");
+  Layer &layer_b = grease_pencil.add_layer("LayerB");
   layer_b.add_frame(10)->drawing_index = 3;
   layer_b.add_frame(30)->drawing_index = 4;
 
@@ -568,7 +569,7 @@ TEST_F(GreasePencilTest, remove_drawings_with_no_users)
   EXPECT_EQ(layer_b.frames_storage.values[1].drawing_index, 4);
 
   /* Drawings 0,1,2 get removed, drawings 3,4 move up (order changes). */
-  grease_pencil->remove_layer(layer_a);
+  grease_pencil.remove_layer(layer_a);
   EXPECT_EQ(layer_b.frames().size(), 2);
   EXPECT_EQ(layer_b.frames().lookup(10).drawing_index, 1);
   EXPECT_EQ(layer_b.frames().lookup(30).drawing_index, 0);
@@ -578,7 +579,7 @@ TEST_F(GreasePencilTest, remove_drawings_with_no_users)
   EXPECT_EQ(layer_b.frames_storage.values[0].drawing_index, 1);
   EXPECT_EQ(layer_b.frames_storage.values[1].drawing_index, 0);
 
-  BKE_id_free(nullptr, grease_pencil);
+  BKE_id_free(nullptr, &grease_pencil);
 }
 
 TEST_F(GreasePencilTest, fill_cache)

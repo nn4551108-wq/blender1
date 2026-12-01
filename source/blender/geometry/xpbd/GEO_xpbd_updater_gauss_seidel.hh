@@ -39,11 +39,11 @@ class GaussSeidelUpdater {
     return total_error_count_;
   }
 
-  void update_position(const int geo_i, const int point_i, const float3 &offset)
+  void update_position(const int geo_i, const int point_i, const float3 &offset) const
   {
     geometry_refs_[geo_i].positions[point_i] += offset;
   }
-  void update_rotation(const int geo_i, const int point_i, const math::Quaternion &offset)
+  void update_rotation(const int geo_i, const int point_i, const math::Quaternion &offset) const
   {
     math::Quaternion &rotation = geometry_refs_[geo_i].rotations[point_i];
     rotation = apply_rotation_offset(rotation, float4(offset));

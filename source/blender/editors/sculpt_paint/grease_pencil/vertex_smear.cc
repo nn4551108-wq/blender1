@@ -70,7 +70,7 @@ void VertexSmearOperation::init_color_grid(const bContext &C, const float2 start
   Paint &paint = *BKE_paint_get_active_from_context(&C);
   const Brush &brush = *BKE_paint_brush(&paint);
   const bool use_selection_masking = ED_grease_pencil_any_vertex_mask_selection(
-      scene.toolsettings);
+      *scene.toolsettings);
   const float radius = brush_radius(paint, brush, 1.0f);
 
   /* Setup grid values. */
@@ -154,7 +154,7 @@ void VertexSmearOperation::on_stroke_extended(const bContext &C,
   const float radius = brush_radius(paint, brush, extension_sample.pressure);
 
   const bool use_selection_masking = ED_grease_pencil_any_vertex_mask_selection(
-      scene.toolsettings);
+      *scene.toolsettings);
 
   this->foreach_editable_drawing(
       C,

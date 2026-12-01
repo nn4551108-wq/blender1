@@ -44,7 +44,7 @@ namespace blender {
  */
 static bool modifier_ui_poll(const bContext *C, PanelType * /*pt*/)
 {
-  Object *ob = ed::object::context_active_object(C);
+  const Object *ob = ed::object::context_active_object(C);
   return ob != nullptr;
 }
 
@@ -55,31 +55,31 @@ static bool modifier_ui_poll(const bContext *C, PanelType * /*pt*/)
 /**
  * Move a modifier to the index it's moved to after a drag and drop.
  */
-static void modifier_reorder(bContext *C, Panel *panel, int new_index)
+static void modifier_reorder(bContext &C, const Panel &panel, int new_index)
 {
-  PointerRNA *md_ptr = ui::panel_custom_data_get(panel);
-  ModifierData *md = static_cast<ModifierData *>(md_ptr->data);
+  PointerRNA &md_ptr = *ui::panel_custom_data_get(panel);
+  const ModifierData &md = *static_cast<ModifierData *>(md_ptr.data);
 
-  wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_modifier_move_to_index", false);
+  wmOperatorType &ot = *WM_operatortype_find("OBJECT_OT_modifier_move_to_index", false);
   PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
-  RNA_string_set(&props_ptr, "modifier", md->name);
+  RNA_string_set(&props_ptr, "modifier", md.name);
   RNA_int_set(&props_ptr, "index", new_index);
   WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &props_ptr, nullptr);
-  WM_operator_properties_free(&props_ptr);
+  WM_operator_properties_free(props_ptr);
 }
 
-static short get_modifier_expand_flag(const bContext * /*C*/, Panel *panel)
+static short get_modifier_expand_flag(const bContext * /*C*/, const Panel &panel)
 {
-  PointerRNA *md_ptr = ui::panel_custom_data_get(panel);
-  ModifierData *md = static_cast<ModifierData *>(md_ptr->data);
-  return md->ui_expand_flag;
+  PointerRNA &md_ptr = *ui::panel_custom_data_get(panel);
+  const ModifierData &md = *static_cast<ModifierData *>(md_ptr.data);
+  return md.ui_expand_flag;
 }
 
-static void set_modifier_expand_flag(const bContext * /*C*/, Panel *panel, short expand_flag)
+static void set_modifier_expand_flag(const bContext & /*C*/, const Panel &panel, short expand_flag)
 {
-  PointerRNA *md_ptr = ui::panel_custom_data_get(panel);
-  ModifierData *md = static_cast<ModifierData *>(md_ptr->data);
-  md->ui_expand_flag = expand_flag;
+  PointerRNA &md_ptr = *ui::panel_custom_data_get(panel);
+  ModifierData &md = *static_cast<ModifierData *>(md_ptr.data);
+  md.ui_expand_flag = expand_flag;
 }
 
 /** \} */
@@ -87,12 +87,12 @@ static void set_modifier_expand_flag(const bContext * /*C*/, Panel *panel, short
 /* -------------------------------------------------------------------- */
 /** \name Modifier Panel Layouts
  * \{ */
-void modifier_error_message_draw(ui::Layout &layout, PointerRNA *ptr)
+void modifier_error_message_draw(ui::Layout &layout, PointerRNA &ptr)
 {
-  ModifierData *md = static_cast<ModifierData *>(ptr->data);
-  if (md->error) {
+  const ModifierData &md = *static_cast<ModifierData *>(ptr.data);
+  if (md.error) {
     ui::Layout &row = layout.row(false);
-    row.label_multiline(RPT_(md->error), ICON_STATUS_ERROR);
+    row.label_multiline(RPT_(md.error), ICON_STATUS_ERROR);
   }
 }
 
@@ -103,18 +103,18 @@ void modifier_error_message_draw(ui::Layout &layout, PointerRNA *ptr)
  * \note The modifier #PointerRNA is owned by the panel so we only need a pointer to it.
  */
 #define ERROR_LIBDATA_MESSAGE N_("External library data")
-PointerRNA *modifier_panel_get_property_pointers(Panel *panel, PointerRNA *r_ob_ptr)
+PointerRNA &modifier_panel_get_property_pointers(Panel &panel, PointerRNA *r_ob_ptr)
 {
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
-  BLI_assert(*ptr);
-  BLI_assert(RNA_struct_is_a(ptr->type, RNA_Modifier));
+  PointerRNA &ptr = *ui::panel_custom_data_get(panel);
+  BLI_assert(ptr);
+  BLI_assert(RNA_struct_is_a(ptr.type, RNA_Modifier));
 
   if (r_ob_ptr != nullptr) {
-    *r_ob_ptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_Object, ptr->owner_id);
+    *r_ob_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_Object, ptr.owner_id);
   }
 
-  ui::Block *block = panel->layout->block();
-  block_lock_set(block, !ID_IS_EDITABLE((Object *)ptr->owner_id), ERROR_LIBDATA_MESSAGE);
+  ui::Block *block = panel.layout->block();
+  block_lock_set(block, !ID_IS_EDITABLE((Object *)ptr.owner_id), ERROR_LIBDATA_MESSAGE);
 
   ui::panel_context_pointer_set(panel, "modifier", ptr);
 
@@ -140,33 +140,33 @@ void modifier_vgroup_ui(ui::Layout &layout,
   }
 }
 
-void modifier_grease_pencil_curve_header_draw(const bContext * /*C*/, Panel *panel)
+void modifier_grease_pencil_curve_header_draw(const bContext * /*C*/, Panel &panel)
 {
-  ui::Layout &layout = *panel->layout;
+  ui::Layout &layout = *panel.layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(panel, nullptr);
 
   layout.prop(ptr, "use_custom_curve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-void modifier_grease_pencil_curve_panel_draw(const bContext * /*C*/, Panel *panel)
+void modifier_grease_pencil_curve_panel_draw(const bContext * /*C*/, Panel &panel)
 {
-  ui::Layout &layout = *panel->layout;
+  ui::Layout &layout = *panel.layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(panel, nullptr);
 
   template_curve_mapping(
-      &layout, ptr, "curve", ui::CurveMappingLabels::None, false, false, false, false, false);
+      layout, ptr, "curve", ui::CurveMappingLabels::None, false, false, false, false, false);
 }
 
 /**
  * Check whether Modifier is a simulation or not. Used for switching to the
  * physics/particles context tab.
  */
-static int modifier_is_simulation(const ModifierData *md)
+static int modifier_is_simulation(const ModifierData &md)
 {
   /* Physic Tab */
-  if (ELEM(md->type,
+  if (ELEM(md.type,
            eModifierType_Cloth,
            eModifierType_Collision,
            eModifierType_Fluidsim,
@@ -178,18 +178,18 @@ static int modifier_is_simulation(const ModifierData *md)
     return 1;
   }
   /* Particle Tab */
-  if (md->type == eModifierType_ParticleSystem) {
+  if (md.type == eModifierType_ParticleSystem) {
     return 2;
   }
 
   return 0;
 }
 
-static bool modifier_can_delete(ModifierData *md)
+static bool modifier_can_delete(ModifierData &md)
 {
   /* fluid particle modifier can't be deleted here */
-  if (md->type == eModifierType_ParticleSystem) {
-    short particle_type = (reinterpret_cast<ParticleSystemModifierData *>(md))->psys->part->type;
+  if (md.type == eModifierType_ParticleSystem) {
+    short particle_type = (reinterpret_cast<ParticleSystemModifierData *>(&md))->psys->part->type;
     if (ELEM(particle_type,
              PART_FLUID,
              PART_FLUID_FLIP,
@@ -211,17 +211,17 @@ static bool modifier_can_delete(ModifierData *md)
 static void modifier_ops_extra_draw(bContext *C, ui::Layout *layout, void *md_v)
 {
   PointerRNA op_ptr;
-  ModifierData *md = static_cast<ModifierData *>(md_v);
+  ModifierData &md = *static_cast<ModifierData *>(md_v);
 
-  Object *ob = ed::object::context_active_object(C);
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
-  layout->context_ptr_set("modifier", &ptr);
+  Object &ob = *ed::object::context_active_object(C);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Modifier, &md);
+  layout->context_ptr_set("modifier", ptr);
   layout->operator_context_set(wm::OpCallContext::InvokeDefault);
 
   layout->ui_units_x_set(4.0f);
 
   /* Apply. */
-  if (ob->type == OB_GREASE_PENCIL) {
+  if (ob.type == OB_GREASE_PENCIL) {
     layout->op("OBJECT_OT_modifier_apply",
                CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Apply (Active Keyframe)"),
                ICON_CHECKMARK);
@@ -255,7 +255,7 @@ static void modifier_ops_extra_draw(bContext *C, ui::Layout *layout, void *md_v)
   }
 
   /* Duplicate. */
-  if (!ELEM(md->type,
+  if (!ELEM(md.type,
             eModifierType_Fluidsim,
             eModifierType_Softbody,
             eModifierType_ParticleSystem,
@@ -282,7 +282,7 @@ static void modifier_ops_extra_draw(bContext *C, ui::Layout *layout, void *md_v)
                     wm::OpCallContext::InvokeDefault,
                     UI_ITEM_NONE);
     RNA_int_set(&op_ptr, "index", 0);
-    row.enabled_set(md->prev != nullptr);
+    row.enabled_set(md.prev != nullptr);
   }
 
   /* Move to last. */
@@ -293,15 +293,15 @@ static void modifier_ops_extra_draw(bContext *C, ui::Layout *layout, void *md_v)
                     ICON_TRIA_DOWN,
                     wm::OpCallContext::InvokeDefault,
                     UI_ITEM_NONE);
-    RNA_int_set(&op_ptr, "index", ob->modifiers.count() - 1);
-    row.enabled_set(md->next != nullptr);
+    RNA_int_set(&op_ptr, "index", ob.modifiers.count() - 1);
+    row.enabled_set(md.next != nullptr);
   }
 
   layout->separator();
 
   layout->prop(&ptr, "use_pin_to_last", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  if (md->type == eModifierType_Nodes) {
+  if (md.type == eModifierType_Nodes) {
     layout->separator();
     op_ptr = layout->op("OBJECT_OT_geometry_nodes_move_to_nodes",
                         std::nullopt,
@@ -319,24 +319,24 @@ static void modifier_panel_header(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   /* Don't use #modifier_panel_get_property_pointers, we don't want to lock the header. */
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
-  ModifierData *md = static_cast<ModifierData *>(ptr->data);
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  PointerRNA &ptr = *ui::panel_custom_data_get(*panel);
+  ModifierData &md = *static_cast<ModifierData *>(ptr.data);
+  Object &ob = *id_cast<Object *>(ptr.owner_id);
 
-  ui::panel_context_pointer_set(panel, "modifier", ptr);
+  ui::panel_context_pointer_set(*panel, "modifier", ptr);
 
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
-  Scene *scene = CTX_data_scene(C);
-  int index = BLI_findindex(&ob->modifiers, md);
+  const ModifierTypeInfo &mti = *BKE_modifier_get_info(md.type);
+  const Scene *scene = CTX_data_scene(C);
+  int index = BLI_findindex(&ob.modifiers, &md);
 
   /* Modifier Icon. */
   sub = &layout.row(true);
   sub->emboss_set(ui::EmbossType::None);
-  if (mti->is_disabled && mti->is_disabled(scene, md, false)) {
+  if (mti.is_disabled && mti.is_disabled(scene, &md, false)) {
     sub->red_alert_set(true);
   }
-  PointerRNA op_ptr = sub->op("OBJECT_OT_modifier_set_active", "", RNA_struct_ui_icon(ptr->type));
-  RNA_string_set(&op_ptr, "modifier", md->name);
+  PointerRNA op_ptr = sub->op("OBJECT_OT_modifier_set_active", "", RNA_struct_ui_icon(ptr.type));
+  RNA_string_set(&op_ptr, "modifier", md.name);
 
   ui::Layout &row = layout.row(true);
 
@@ -346,85 +346,84 @@ static void modifier_panel_header(const bContext *C, Panel *panel)
   ui::Layout &name_row = row.row(true);
 
   /* Display mode switching buttons. */
-  if (ob->type == OB_MESH) {
+  if (ob.type == OB_MESH) {
     int last_cage_index;
-    int cage_index = BKE_modifiers_get_cage_index(scene, ob, &last_cage_index, false);
+    int cage_index = BKE_modifiers_get_cage_index(scene, &ob, &last_cage_index, false);
     if (BKE_modifier_supports_cage(scene, md) && (index <= last_cage_index)) {
       sub = &row.row(true);
       if (index < cage_index || !BKE_modifier_could_be_cage(scene, md)) {
         sub->active_set(false);
       }
-      sub->prop(ptr, "show_on_cage", UI_ITEM_NONE, "", ICON_NONE);
+      sub->prop(&ptr, "show_on_cage", UI_ITEM_NONE, "", ICON_NONE);
       buttons_number++;
     }
   } /* Tessellation point for curve-typed objects. */
-  else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF, OB_FONT)) {
+  else if (ELEM(ob.type, OB_CURVES_LEGACY, OB_SURF, OB_FONT)) {
     /* Smooth modifier can work with tessellated curves only (works on mesh edges explicitly). */
-    if (md->type == eModifierType_Smooth) {
+    if (md.type == eModifierType_Smooth) {
       /* Add button (appearing to be OFF) and add tip why this can't be changed. */
       sub = &row.row(true);
       ui::Block *block = sub->block();
       static int apply_on_spline_always_off_hack = 0;
-      ui::Button *but = uiDefIconButBit(block,
-                                        ui::ButtonType::Toggle,
-                                        eModifierMode_ApplyOnSpline,
-                                        ICON_SURFACE_DATA,
-                                        0,
-                                        0,
-                                        UI_UNIT_X - 2,
-                                        UI_UNIT_Y,
-                                        &apply_on_spline_always_off_hack,
-                                        0.0,
-                                        0.0,
-                                        RPT_("Apply on Spline"));
+      ui::Button &but = *uiDefIconButBit(block,
+                                         ui::ButtonType::Toggle,
+                                         eModifierMode_ApplyOnSpline,
+                                         ICON_SURFACE_DATA,
+                                         0,
+                                         0,
+                                         UI_UNIT_X - 2,
+                                         UI_UNIT_Y,
+                                         &apply_on_spline_always_off_hack,
+                                         0.0,
+                                         0.0,
+                                         RPT_("Apply on Spline"));
       button_disable(but,
                      "This modifier can only deform filled curve/surface, not the control points");
       buttons_number++;
     }
     /* Some modifiers can work with pre-tessellated curves only. */
-    else if (ELEM(md->type, eModifierType_Hook, eModifierType_Softbody, eModifierType_MeshDeform))
-    {
+    else if (ELEM(md.type, eModifierType_Hook, eModifierType_Softbody, eModifierType_MeshDeform)) {
       /* Add button (appearing to be ON) and add tip why this can't be changed. */
       sub = &row.row(true);
       ui::Block *block = sub->block();
       static int apply_on_spline_always_on_hack = eModifierMode_ApplyOnSpline;
-      ui::Button *but = uiDefIconButBit(block,
-                                        ui::ButtonType::Toggle,
-                                        eModifierMode_ApplyOnSpline,
-                                        ICON_SURFACE_DATA,
-                                        0,
-                                        0,
-                                        UI_UNIT_X - 2,
-                                        UI_UNIT_Y,
-                                        &apply_on_spline_always_on_hack,
-                                        0.0,
-                                        0.0,
-                                        RPT_("Apply on Spline"));
+      ui::Button &but = *uiDefIconButBit(block,
+                                         ui::ButtonType::Toggle,
+                                         eModifierMode_ApplyOnSpline,
+                                         ICON_SURFACE_DATA,
+                                         0,
+                                         0,
+                                         UI_UNIT_X - 2,
+                                         UI_UNIT_Y,
+                                         &apply_on_spline_always_on_hack,
+                                         0.0,
+                                         0.0,
+                                         RPT_("Apply on Spline"));
       button_disable(but,
                      "This modifier can only deform control points, not the filled curve/surface");
       buttons_number++;
     }
-    else if (mti->type != ModifierTypeType::Constructive) {
+    else if (mti.type != ModifierTypeType::Constructive) {
       /* Constructive modifiers tessellates curve before applying. */
-      row.prop(ptr, "use_apply_on_spline", UI_ITEM_NONE, "", ICON_NONE);
+      row.prop(&ptr, "use_apply_on_spline", UI_ITEM_NONE, "", ICON_NONE);
       buttons_number++;
     }
   }
   /* Collision and Surface are always enabled, hide buttons. */
-  if (!ELEM(md->type, eModifierType_Collision, eModifierType_Surface)) {
-    if (ob->type != OB_EMPTY && (mti->flags & eModifierTypeFlag_SupportsEditmode) != 0) {
+  if (!ELEM(md.type, eModifierType_Collision, eModifierType_Surface)) {
+    if (ob.type != OB_EMPTY && (mti.flags & eModifierTypeFlag_SupportsEditmode) != 0) {
       sub = &row.row(true);
-      sub->active_set(md->mode & eModifierMode_Realtime);
-      sub->prop(ptr, "show_in_editmode", UI_ITEM_NONE, "", ICON_NONE);
+      sub->active_set(md.mode & eModifierMode_Realtime);
+      sub->prop(&ptr, "show_in_editmode", UI_ITEM_NONE, "", ICON_NONE);
       buttons_number++;
     }
-    row.prop(ptr, "show_viewport", UI_ITEM_NONE, "", ICON_NONE);
-    row.prop(ptr, "show_render", UI_ITEM_NONE, "", ICON_NONE);
+    row.prop(&ptr, "show_viewport", UI_ITEM_NONE, "", ICON_NONE);
+    row.prop(&ptr, "show_render", UI_ITEM_NONE, "", ICON_NONE);
     buttons_number += 2;
   }
 
   /* Extra operators menu. */
-  row.menu_fn("", ICON_DOWNARROW_HLT, modifier_ops_extra_draw, md);
+  row.menu_fn("", ICON_DOWNARROW_HLT, modifier_ops_extra_draw, &md);
 
   /* Delete button. */
   if (modifier_can_delete(md) && !modifier_is_simulation(md)) {
@@ -452,7 +451,7 @@ static void modifier_panel_header(const bContext *C, Panel *panel)
 
   bool display_name = (panel->sizex / UI_UNIT_X - buttons_number > 5) || (panel->sizex == 0);
   if (display_name) {
-    name_row.prop(ptr, "name", UI_ITEM_NONE, "", ICON_NONE);
+    name_row.prop(&ptr, "name", UI_ITEM_NONE, "", ICON_NONE);
   }
   else {
     row.alignment_set(ui::LayoutAlign::Right);
@@ -468,58 +467,57 @@ static void modifier_panel_header(const bContext *C, Panel *panel)
 /** \name Modifier Registration Helpers
  * \{ */
 
-PanelType *modifier_panel_register(ARegionType *region_type, ModifierType type, PanelDrawFn draw)
+PanelType &modifier_panel_register(ARegionType &region_type, ModifierType type, PanelDrawFn draw)
 {
-  PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
+  PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
 
-  BKE_modifier_type_panel_id(type, panel_type->idname);
-  STRNCPY_UTF8(panel_type->label, "");
-  STRNCPY_UTF8(panel_type->context, "modifier");
-  STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-  STRNCPY_UTF8(panel_type->active_property, "is_active");
-  STRNCPY_UTF8(panel_type->pin_to_last_property, "use_pin_to_last");
+  BKE_modifier_type_panel_id(type, panel_type.idname);
+  STRNCPY_UTF8(panel_type.label, "");
+  STRNCPY_UTF8(panel_type.context, "modifier");
+  STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  STRNCPY_UTF8(panel_type.active_property, "is_active");
+  STRNCPY_UTF8(panel_type.pin_to_last_property, "use_pin_to_last");
 
-  panel_type->draw_header = modifier_panel_header;
-  panel_type->draw = draw;
-  panel_type->poll = modifier_ui_poll;
+  panel_type.draw_header = modifier_panel_header;
+  panel_type.draw = draw;
+  panel_type.poll = modifier_ui_poll;
 
   /* Give the panel the special flag that says it was built here and corresponds to a
    * modifier rather than a #PanelType. */
-  panel_type->flag = PANEL_TYPE_HEADER_EXPAND | PANEL_TYPE_INSTANCED;
-  panel_type->reorder = modifier_reorder;
-  panel_type->get_list_data_expand_flag = get_modifier_expand_flag;
-  panel_type->set_list_data_expand_flag = set_modifier_expand_flag;
+  panel_type.flag = PANEL_TYPE_HEADER_EXPAND | PANEL_TYPE_INSTANCED;
+  panel_type.reorder = modifier_reorder;
+  panel_type.get_list_data_expand_flag = get_modifier_expand_flag;
+  panel_type.set_list_data_expand_flag = set_modifier_expand_flag;
 
-  BLI_addtail(&region_type->paneltypes, panel_type);
+  BLI_addtail(&region_type.paneltypes, &panel_type);
 
   return panel_type;
 }
 
-PanelType *modifier_subpanel_register(ARegionType *region_type,
+PanelType &modifier_subpanel_register(ARegionType &region_type,
                                       const char *name,
                                       const char *label,
                                       PanelDrawFn draw_header,
                                       PanelDrawFn draw,
-                                      PanelType *parent)
+                                      PanelType &parent)
 {
-  PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
+  PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
 
-  BLI_assert(parent != nullptr);
-  SNPRINTF_UTF8(panel_type->idname, "%s_%s", parent->idname, name);
-  STRNCPY_UTF8(panel_type->label, label);
-  STRNCPY_UTF8(panel_type->context, "modifier");
-  STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-  STRNCPY_UTF8(panel_type->active_property, "is_active");
+  SNPRINTF_UTF8(panel_type.idname, "%s_%s", parent.idname, name);
+  STRNCPY_UTF8(panel_type.label, label);
+  STRNCPY_UTF8(panel_type.context, "modifier");
+  STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  STRNCPY_UTF8(panel_type.active_property, "is_active");
 
-  panel_type->draw_header = draw_header;
-  panel_type->draw = draw;
-  panel_type->poll = modifier_ui_poll;
-  panel_type->flag = PANEL_TYPE_DEFAULT_CLOSED;
+  panel_type.draw_header = draw_header;
+  panel_type.draw = draw;
+  panel_type.poll = modifier_ui_poll;
+  panel_type.flag = PANEL_TYPE_DEFAULT_CLOSED;
 
-  STRNCPY_UTF8(panel_type->parent_id, parent->idname);
-  panel_type->parent = parent;
-  BLI_addtail(&parent->children, BLI_genericNodeN(panel_type));
-  BLI_addtail(&region_type->paneltypes, panel_type);
+  STRNCPY_UTF8(panel_type.parent_id, parent.idname);
+  panel_type.parent = &parent;
+  BLI_addtail(&parent.children, BLI_genericNodeN(&panel_type));
+  BLI_addtail(&region_type.paneltypes, &panel_type);
 
   return panel_type;
 }

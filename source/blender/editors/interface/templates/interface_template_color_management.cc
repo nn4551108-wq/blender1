@@ -42,7 +42,7 @@ void template_colorspace_settings(Layout *layout, PointerRNA *ptr, const StringR
 }
 
 void template_colormanaged_view_settings(Layout *layout,
-                                         bContext * /*C*/,
+                                         const bContext * /*C*/,
                                          PointerRNA *ptr,
                                          const StringRefNull propname)
 {
@@ -57,7 +57,7 @@ void template_colormanaged_view_settings(Layout *layout,
   }
 
   PointerRNA view_transform_ptr = RNA_property_pointer_get(ptr, prop);
-  ColorManagedViewSettings *view_settings = static_cast<ColorManagedViewSettings *>(
+  const ColorManagedViewSettings &view_settings = *static_cast<ColorManagedViewSettings *>(
       view_transform_ptr.data);
 
   Layout *col = &layout->column(false);
@@ -70,8 +70,8 @@ void template_colormanaged_view_settings(Layout *layout,
 
   col = &layout->column(false);
   col->prop(&view_transform_ptr, "use_curve_mapping", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) {
-    template_curve_mapping(col,
+  if (view_settings.flag & COLORMANAGE_VIEW_USE_CURVES) {
+    template_curve_mapping(*col,
                            &view_transform_ptr,
                            "curve_mapping",
                            ui::CurveMappingLabels::CRGB,
@@ -84,7 +84,7 @@ void template_colormanaged_view_settings(Layout *layout,
 
   col = &layout->column(false);
   col->prop(&view_transform_ptr, "use_white_balance", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  if (view_settings->flag & COLORMANAGE_VIEW_USE_WHITE_BALANCE) {
+  if (view_settings.flag & COLORMANAGE_VIEW_USE_WHITE_BALANCE) {
     col->prop(
         &view_transform_ptr, "white_balance_temperature", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(&view_transform_ptr, "white_balance_tint", UI_ITEM_NONE, std::nullopt, ICON_NONE);

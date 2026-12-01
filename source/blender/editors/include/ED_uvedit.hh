@@ -45,14 +45,14 @@ struct wmTimer;
 
 void ED_operatortypes_uvedit();
 void ED_operatormacros_uvedit();
-void ED_keymap_uvedit(wmKeyConfig *keyconf);
+void ED_keymap_uvedit(wmKeyConfig &keyconf);
 
 /**
  * Be careful when using this, it bypasses all synchronization options.
  */
 void ED_uvedit_select_all(const ToolSettings *ts, BMesh *bm);
 
-void ED_uvedit_foreach_uv(const Scene *scene,
+void ED_uvedit_foreach_uv(const Scene &scene,
                           BMesh *bm,
                           const bool skip_invisible,
                           const bool selected,
@@ -72,8 +72,8 @@ bool ED_uvedit_center_multi(const Scene *scene,
                             char mode);
 
 bool ED_uvedit_center_from_pivot_ex(const Main &bmain,
-                                    const SpaceImage *sima,
-                                    Scene *scene,
+                                    const SpaceImage &sima,
+                                    const Scene *scene,
                                     ViewLayer *view_layer,
                                     float r_center[2],
                                     char mode,
@@ -87,7 +87,7 @@ bool ED_object_get_active_image(Object *ob,
                                 const bNodeTree **r_ntree);
 void ED_object_assign_active_image(Main *bmain, Object *ob, int mat_nr, Image *ima);
 
-bool ED_uvedit_test(Object *obedit);
+bool ED_uvedit_test(const Object *obedit);
 
 /* `uvedit_select.cc` */
 
@@ -147,44 +147,44 @@ class UVSyncSelectFromMesh : NonCopyable {
 
 }  // namespace ed::uv
 
-bool ED_uvedit_sync_uvselect_ignore(const ToolSettings *ts);
-bool ED_uvedit_sync_uvselect_is_valid_or_ignore(const ToolSettings *ts, const BMesh *bm);
-void ED_uvedit_sync_uvselect_ensure_if_needed(const ToolSettings *ts, BMesh *bm);
+bool ED_uvedit_sync_uvselect_ignore(const ToolSettings &ts);
+bool ED_uvedit_sync_uvselect_is_valid_or_ignore(const ToolSettings &ts, const BMesh &bm);
+void ED_uvedit_sync_uvselect_ensure_if_needed(const ToolSettings &ts, BMesh *bm);
 
 /* Visibility and selection tests. */
 
-bool uvedit_face_visible_test_ex(const ToolSettings *ts, const BMFace *efa);
-bool uvedit_face_select_test_ex(const ToolSettings *ts, const BMesh *bm, const BMFace *efa);
+bool uvedit_face_visible_test_ex(const ToolSettings &ts, const BMFace *efa);
+bool uvedit_face_select_test_ex(const ToolSettings &ts, const BMesh *bm, const BMFace *efa);
 
-bool uvedit_edge_select_test_ex(const ToolSettings *ts,
+bool uvedit_edge_select_test_ex(const ToolSettings &ts,
                                 const BMesh *bm,
                                 const BMLoop *l,
                                 const BMUVOffsets &offsets);
-bool uvedit_uv_select_test_ex(const ToolSettings *ts,
+bool uvedit_uv_select_test_ex(const ToolSettings &ts,
                               const BMesh *bm,
                               const BMLoop *l,
                               const BMUVOffsets &offsets);
 
-bool uvedit_face_visible_test(const Scene *scene, const BMFace *efa);
-bool uvedit_face_select_test(const Scene *scene, const BMesh *bm, const BMFace *efa);
-bool uvedit_edge_select_test(const Scene *scene,
+bool uvedit_face_visible_test(const Scene &scene, const BMFace *efa);
+bool uvedit_face_select_test(const Scene &scene, const BMesh *bm, const BMFace *efa);
+bool uvedit_edge_select_test(const Scene &scene,
                              const BMesh *bm,
                              const BMLoop *l,
                              const BMUVOffsets &offsets);
-bool uvedit_uv_select_test(const Scene *scene,
+bool uvedit_uv_select_test(const Scene &scene,
                            const BMesh *bm,
                            const BMLoop *l,
                            const BMUVOffsets &offsets);
 
 /* Low level loop selection, this ignores the selection modes. */
 
-bool uvedit_loop_vert_select_get(const ToolSettings *ts, const BMesh *bm, const BMLoop *l);
-bool uvedit_loop_edge_select_get(const ToolSettings *ts, const BMesh *bm, const BMLoop *l);
-void uvedit_loop_vert_select_set(const ToolSettings *ts,
+bool uvedit_loop_vert_select_get(const ToolSettings &ts, const BMesh *bm, const BMLoop *l);
+bool uvedit_loop_edge_select_get(const ToolSettings &ts, const BMesh *bm, const BMLoop *l);
+void uvedit_loop_vert_select_set(const ToolSettings &ts,
                                  const BMesh *bm,
                                  BMLoop *l,
                                  const bool select);
-void uvedit_loop_edge_select_set(const ToolSettings *ts,
+void uvedit_loop_edge_select_set(const ToolSettings &ts,
                                  const BMesh *bm,
                                  BMLoop *l,
                                  const bool select);
@@ -213,30 +213,30 @@ void uvedit_uv_select_set(const Scene *scene, BMesh *bm, BMLoop *l, bool select)
 /* Low level functions for (de)selecting individual UV elements. Ensure UV face visibility before
  * use. */
 
-void uvedit_face_select_enable(const Scene *scene, BMesh *bm, BMFace *efa);
-void uvedit_face_select_disable(const Scene *scene, BMesh *bm, BMFace *efa);
+void uvedit_face_select_enable(const Scene &scene, BMesh *bm, BMFace *efa);
+void uvedit_face_select_disable(const Scene &scene, BMesh *bm, BMFace *efa);
 
-void uvedit_edge_select_enable(const Scene *scene, BMesh *bm, BMLoop *l);
-void uvedit_edge_select_disable(const Scene *scene, BMesh *bm, BMLoop *l);
+void uvedit_edge_select_enable(const Scene &scene, BMesh *bm, BMLoop *l);
+void uvedit_edge_select_disable(const Scene &scene, BMesh *bm, BMLoop *l);
 
-void uvedit_uv_select_enable(const Scene *scene, BMesh *bm, BMLoop *l);
-void uvedit_uv_select_disable(const Scene *scene, BMesh *bm, BMLoop *l);
+void uvedit_uv_select_enable(const Scene &scene, BMesh *bm, BMLoop *l);
+void uvedit_uv_select_disable(const Scene &scene, BMesh *bm, BMLoop *l);
 
 /* Sticky mode UV element selection functions. */
 
 void uvedit_face_select_set_with_sticky(
-    const Scene *scene, BMesh *bm, BMFace *efa, bool select, const BMUVOffsets &offsets);
+    const Scene &scene, BMesh *bm, BMFace *efa, bool select, const BMUVOffsets &offsets);
 void uvedit_edge_select_set_with_sticky(
-    const Scene *scene, BMesh *bm, BMLoop *l, bool select, const BMUVOffsets &offsets);
+    const Scene &scene, BMesh *bm, BMLoop *l, bool select, const BMUVOffsets &offsets);
 
 void uvedit_uv_select_set_with_sticky(
-    const Scene *scene, BMesh *bm, BMLoop *l, bool select, const BMUVOffsets &offsets);
+    const Scene &scene, BMesh *bm, BMLoop *l, bool select, const BMUVOffsets &offsets);
 
 /* Low level functions for sticky element selection (sticky mode independent). Type of sticky
  * selection is specified explicitly (using sticky_flag, except for face selection). */
 
 void uvedit_face_select_shared_vert(
-    const Scene *scene, BMesh *bm, BMFace *efa, const bool select, const BMUVOffsets &offsets);
+    const Scene &scene, BMesh *bm, BMFace *efa, const bool select, const BMUVOffsets &offsets);
 /**
  * Selects UV edges and shared vertices according to sticky_flag.
  *
@@ -244,7 +244,7 @@ void uvedit_face_select_shared_vert(
  * - #UV_STICKY_LOCATION: selects all UV edges that share the same mesh vertices and UV coords.
  * - #UV_STICKY_VERT: selects all UV edges sharing the same mesh vertices.
  */
-void uvedit_edge_select_shared_vert(const Scene *scene,
+void uvedit_edge_select_shared_vert(const Scene &scene,
                                     BMesh *bm,
                                     BMLoop *l,
                                     const bool select,
@@ -257,9 +257,9 @@ void uvedit_edge_select_shared_vert(const Scene *scene,
  * - #UV_STICKY_LOCATION: selects all UVs sharing same mesh vertex and UV coords.
  * - #UV_STICKY_VERT: selects all UVs sharing same mesh vertex.
  */
-void uvedit_uv_select_shared_vert(const Scene *scene,
+void uvedit_uv_select_shared_vert(const Scene &scene,
                                   BMesh *bm,
-                                  BMLoop *l,
+                                  BMLoop &l,
                                   const bool select,
                                   const int sticky_flag,
                                   const BMUVOffsets &offsets);
@@ -267,7 +267,7 @@ void uvedit_uv_select_shared_vert(const Scene *scene,
 /**
  * Sets required UV edge flags as specified by the `sticky_flag`.
  */
-void uvedit_edge_select_set_noflush(const Scene *scene,
+void uvedit_edge_select_set_noflush(const Scene &scene,
                                     BMesh *bm,
                                     BMLoop *l,
                                     const bool select,
@@ -280,17 +280,17 @@ void uvedit_edge_select_set_noflush(const Scene *scene,
  * Updates selection state for UVs based on the select mode and sticky mode. Similar to
  * #EDBM_selectmode_set.
  */
-void ED_uvedit_selectmode_clean(const Scene *scene, Object *obedit);
-void ED_uvedit_selectmode_clean_multi(bContext *C);
-void ED_uvedit_select_sync_multi(bContext *C);
-void ED_uvedit_sticky_selectmode_update(bContext *C);
+void ED_uvedit_selectmode_clean(const Scene &scene, Object *obedit);
+void ED_uvedit_selectmode_clean_multi(const bContext *C);
+void ED_uvedit_select_sync_multi(const bContext *C);
+void ED_uvedit_sticky_selectmode_update(const bContext *C);
 
 /**
  * \brief UV Select Mode Flush
  *
  * Flushes selections upwards as dictated by the UV select mode.
  */
-void ED_uvedit_selectmode_flush(const Scene *scene, BMesh *bm);
+void ED_uvedit_selectmode_flush(const Scene &scene, BMesh &bm);
 
 /**
  * Mode independent UV selection/de-selection flush from vertices.
@@ -298,47 +298,47 @@ void ED_uvedit_selectmode_flush(const Scene *scene, BMesh *bm);
  * \param select: When true, flush the selection state to de-selected elements,
  * otherwise perform the opposite, flushing de-selection.
  */
-void uvedit_select_flush_from_verts(const Scene *scene, BMesh *bm, bool select);
+void uvedit_select_flush_from_verts(const Scene &scene, BMesh &bm, bool select);
 
-bool ED_uvedit_nearest_uv_multi(const View2D *v2d,
+bool ED_uvedit_nearest_uv_multi(const View2D &v2d,
                                 const Scene *scene,
                                 Span<Object *> objects,
                                 const float mval_fl[2],
                                 const bool ignore_selected,
-                                float *dist_sq,
+                                float &dist_sq,
                                 float r_uv[2]);
 
-Vector<BMFace *> ED_uvedit_selected_faces(const Scene *scene, BMesh *bm, int len_max);
-Vector<BMLoop *> ED_uvedit_selected_edges(const Scene *scene, BMesh *bm, int len_max);
-Vector<BMLoop *> ED_uvedit_selected_verts(const Scene *scene, BMesh *bm, int len_max);
+Vector<BMFace *> ED_uvedit_selected_faces(const Scene &scene, BMesh &bm, int len_max);
+Vector<BMLoop *> ED_uvedit_selected_edges(const Scene &scene, BMesh &bm, int len_max);
+Vector<BMLoop *> ED_uvedit_selected_verts(const Scene &scene, BMesh &bm, int len_max);
 
-void ED_uvedit_active_vert_loop_set(BMesh *bm, BMLoop *l);
-BMLoop *ED_uvedit_active_vert_loop_get(const ToolSettings *ts, BMesh *bm);
+void ED_uvedit_active_vert_loop_set(BMesh &bm, BMLoop &l);
+BMLoop *ED_uvedit_active_vert_loop_get(const ToolSettings &ts, BMesh &bm);
 
-void ED_uvedit_active_edge_loop_set(BMesh *bm, BMLoop *l);
-BMLoop *ED_uvedit_active_edge_loop_get(const ToolSettings *ts, BMesh *bm);
+void ED_uvedit_active_edge_loop_set(BMesh &bm, BMLoop &l);
+BMLoop *ED_uvedit_active_edge_loop_get(const ToolSettings &ts, BMesh &bm);
 
 /**
  * Intentionally don't return #UV_SELECT_ISLAND as it's not an element type.
  * In this case return #UV_SELECT_VERT as a fallback.
  */
-char ED_uvedit_select_mode_get(const Scene *scene);
-bool ED_uvedit_select_island_check(const ToolSettings *ts);
-void ED_uvedit_select_sync_flush(const ToolSettings *ts, BMesh *bm, bool select);
+char ED_uvedit_select_mode_get(const Scene &scene);
+bool ED_uvedit_select_island_check(const ToolSettings &ts);
+void ED_uvedit_select_sync_flush(const ToolSettings &ts, BMesh *bm, bool select);
 
 /* `uvedit_unwrap_ops.cc` */
 
-void ED_uvedit_deselect_all(const Scene *scene, Object *obedit, int action);
+void ED_uvedit_deselect_all(const Scene &scene, Object &obedit, int action);
 
-void ED_uvedit_get_aspect(Object *obedit, float *r_aspx, float *r_aspy);
+void ED_uvedit_get_aspect(Object &obedit, float *r_aspx, float *r_aspy);
 
 /**
  * Return the X / Y aspect (wider aspects are over 1, taller are below 1).
  * Apply this aspect by multiplying with the Y axis (X aspect is always 1 & unchanged).
  */
-float ED_uvedit_get_aspect_y(Object *obedit);
+float ED_uvedit_get_aspect_y(Object &obedit);
 
-void ED_uvedit_get_aspect_from_material(Object *ob,
+void ED_uvedit_get_aspect_from_material(Object &ob,
                                         const int material_index,
                                         float *r_aspx,
                                         float *r_aspy);
@@ -349,20 +349,20 @@ bool ED_uvedit_live_unwrap_timer_check(const wmTimer *timer);
 /**
  * \param win_modal: Support interactive (modal) unwrapping that updates with a timer.
  */
-void ED_uvedit_live_unwrap_begin(Scene *scene, Object *obedit, struct wmWindow *win_modal);
+void ED_uvedit_live_unwrap_begin(const Scene *scene, Object *obedit, struct wmWindow *win_modal);
 void ED_uvedit_live_unwrap_re_solve();
 void ED_uvedit_live_unwrap_end(bool cancel);
 
-void ED_uvedit_live_unwrap(const Scene *scene, Span<Object *> objects);
-void ED_uvedit_add_simple_uvs(Main *bmain, const Scene *scene, Object *ob);
+void ED_uvedit_live_unwrap(const Scene &scene, Span<Object *> objects);
+void ED_uvedit_add_simple_uvs(Main *bmain, const Scene &scene, Object *ob);
 
 /* `uvedit_draw.cc` */
 
-void ED_image_draw_cursor(ARegion *region, const float cursor[2]);
+void ED_image_draw_cursor(const ARegion &region, const float cursor[2]);
 
 /* `uvedit_buttons.cc` */
 
-void ED_uvedit_buttons_register(ARegionType *art);
+void ED_uvedit_buttons_register(ARegionType &art);
 
 /* `uvedit_islands.cc` */
 
@@ -383,7 +383,7 @@ struct FaceIsland {
  * Calculate islands and add them to \a island_list returning the number of items added.
  */
 int bm_mesh_calc_uv_islands(const Scene *scene,
-                            BMesh *bm,
+                            BMesh &bm,
                             ListBaseT<FaceIsland> *island_list,
                             const bool only_selected_faces,
                             const bool only_selected_uvs,

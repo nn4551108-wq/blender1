@@ -35,7 +35,7 @@ void rna_from_dictionary(Main *bmain,
                          const AnyDictionary &dictionary,
                          PointerRNA &ptr);
 
-void add_foreign_metadata(IDProperty *properties, SerializableObjectWithMetadata &object);
+void add_foreign_metadata(const IDProperty *properties, SerializableObjectWithMetadata &object);
 void store_foreign_metadata(const SerializableObjectWithMetadata &object, IDProperty *&properties);
 
 }  // namespace blender::io::otio

@@ -94,10 +94,10 @@ static wmOperatorStatus wm_fbx_import_exec(bContext *C, wmOperator *op)
   }
 
   Scene *scene = CTX_data_scene(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -172,7 +172,7 @@ void WM_OT_fbx_import(wmOperatorType *ot)
   ot->ui = wm_fbx_import_draw;
   ot->flag = OPTYPE_UNDO | OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -246,7 +246,7 @@ void WM_OT_fbx_import(wmOperatorType *ot)
                        "Offset to apply to animation timestamps, in frames",
                        -1e4f,
                        1e4f);
-  RNA_def_property_ui_range(prop, -1e4f, 1e4f, 100, 1);
+  RNA_def_property_ui_range(*prop, -1e4f, 1e4f, 100, 1);
 
   /* Only show `.fbx` files by default. */
   prop = RNA_def_string(ot->srna, "filter_glob", "*.fbx", 0, "Extension Filter", "");

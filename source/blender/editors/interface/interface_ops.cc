@@ -101,27 +101,27 @@ namespace ui {
  *
  * \{ */
 
-static void region_redraw_immediately(bContext *C, ARegion *region)
+static void region_redraw_immediately(bContext *C, ARegion &region)
 {
-  if (region->regiontype == RGN_TYPE_TEMPORARY) {
-    ARegion *old_region = CTX_wm_region_popup(C);
+  if (region.regiontype == RGN_TYPE_TEMPORARY) {
+    ARegion *old_region = CTX_wm_region_popup(*C);
 
-    ED_region_tag_refresh_ui(region);
-    CTX_wm_region_popup_set(C, region);
-    if (region->runtime->type->layout) {
-      wmViewport(&region->winrct);
-      region->runtime->type->layout(C, region);
+    ED_region_tag_refresh_ui(&region);
+    CTX_wm_region_popup_set(*C, &region);
+    if (region.runtime->type->layout) {
+      wmViewport(region.winrct);
+      region.runtime->type->layout(C, &region);
     }
 
-    CTX_wm_region_popup_set(C, old_region);
-    wmWindowViewport(CTX_wm_window(C));
+    CTX_wm_region_popup_set(*C, old_region);
+    wmWindowViewport(*CTX_wm_window(*C));
     return;
   }
-  ED_region_do_layout(C, region);
+  ED_region_do_layout(*C, region);
   WM_draw_region_viewport_bind(region);
-  ED_region_do_draw(C, region);
+  ED_region_do_draw(*C, region);
   WM_draw_region_viewport_unbind(region);
-  region->runtime->do_draw = 0;
+  region.runtime->do_draw = 0;
 }
 
 /** \} */
@@ -136,10 +136,10 @@ static bool copy_data_path_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   if (ptr && ptr.has_owner_id() && prop) {
-    if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
+    if (const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop)) {
       UNUSED_VARS(path);
       return true;
     }
@@ -158,24 +158,24 @@ static wmOperatorStatus copy_data_path_button_exec(bContext *C, wmOperator *op)
   const bool full_path = RNA_boolean_get(op->ptr, "full_path");
 
   /* try to create driver using property retrieved from UI */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   std::optional<std::string> path;
   if (ptr.has_owner_id()) {
     if (full_path) {
       if (prop) {
-        path = RNA_path_full_property_py_ex(&ptr, prop, index, true);
+        path = RNA_path_full_property_py_ex(ptr, prop, index, true);
       }
       else {
-        path = RNA_path_full_struct_py(&ptr);
+        path = RNA_path_full_struct_py(ptr);
       }
     }
     else {
-      const int index_dim = (index != -1 && RNA_property_array_check(prop)) ? 1 : 0;
-      path = RNA_path_from_real_ID_to_property_index(&ptr, prop, index_dim, index, &id);
+      const int index_dim = (index != -1 && RNA_property_array_check(*prop)) ? 1 : 0;
+      path = RNA_path_from_real_ID_to_property_index(ptr, prop, index_dim, index, &id);
 
       if (!path) {
-        path = RNA_path_from_ID_to_property_index(&ptr, prop, index_dim, index);
+        path = RNA_path_from_ID_to_property_index(ptr, prop, index_dim, index);
       }
     }
 
@@ -221,13 +221,13 @@ static bool copy_as_driver_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   if (ptr && ptr.has_owner_id() && prop &&
-      ELEM(RNA_property_type(prop), PROP_BOOLEAN, PROP_INT, PROP_FLOAT, PROP_ENUM) &&
-      (index >= 0 || !RNA_property_array_check(prop)))
+      ELEM(RNA_property_type(*prop), PROP_BOOLEAN, PROP_INT, PROP_FLOAT, PROP_ENUM) &&
+      (index >= 0 || !RNA_property_array_check(*prop)))
   {
-    if (const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop)) {
+    if (const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop)) {
       UNUSED_VARS(path);
       return true;
     }
@@ -243,15 +243,15 @@ static wmOperatorStatus copy_as_driver_button_exec(bContext *C, wmOperator *op)
   int index;
 
   /* try to create driver using property retrieved from UI */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   if (ptr && ptr.has_owner_id() && prop) {
     ID *id;
-    const int dim = RNA_property_array_dimension(&ptr, prop, nullptr);
+    const int dim = RNA_property_array_dimension(&ptr, *prop, nullptr);
     if (const std::optional<std::string> path = RNA_path_from_real_ID_to_property_index(
-            &ptr, prop, dim, index, &id))
+            ptr, prop, dim, index, &id))
     {
-      ANIM_copy_as_driver(id, path->c_str(), RNA_property_identifier(prop));
+      ANIM_copy_as_driver(*id, path->c_str(), RNA_property_identifier(prop));
       return OPERATOR_FINISHED;
     }
 
@@ -288,7 +288,7 @@ static void UI_OT_copy_as_driver_button(wmOperatorType *ot)
 
 static bool copy_python_command_button_poll(bContext *C)
 {
-  Button *but = context_active_but_get_respect_popup(C);
+  const Button *but = context_active_but_get_respect_popup(*C);
 
   if (but && (but->optype != nullptr)) {
     return true;
@@ -299,13 +299,13 @@ static bool copy_python_command_button_poll(bContext *C)
 
 static wmOperatorStatus copy_python_command_button_exec(bContext *C, wmOperator * /*op*/)
 {
-  Button *but = context_active_but_get_respect_popup(C);
+  Button *but = context_active_but_get_respect_popup(*C);
 
   if (but && (but->optype != nullptr)) {
     /* allocated when needed, the button owns it */
-    PointerRNA *opptr = button_operator_ptr_ensure(but);
+    PointerRNA *opptr = button_operator_ptr_ensure(*but);
 
-    std::string str = WM_operator_pystring_ex(C, nullptr, false, true, but->optype, opptr);
+    std::string str = WM_operator_pystring_ex(C, nullptr, false, true, *but->optype, opptr);
 
     WM_clipboard_text_set(str.c_str(), false);
 
@@ -336,15 +336,15 @@ static void UI_OT_copy_python_command_button(wmOperatorType *ot)
 /** \name Reset to Default Values Button Operator
  * \{ */
 
-static wmOperatorStatus operator_button_property_finish(bContext *C,
-                                                        PointerRNA *ptr,
+static wmOperatorStatus operator_button_property_finish(bContext &C,
+                                                        PointerRNA &ptr,
                                                         PropertyRNA *prop)
 {
   /* Assign before executing logic in the unlikely event the ID is freed. */
-  const bool is_undo = ptr->owner_id && ID_CHECK_UNDO(ptr->owner_id);
+  const bool is_undo = ptr.owner_id && ID_CHECK_UNDO(ptr.owner_id);
 
   /* perform updates required for this property */
-  RNA_property_update(C, ptr, prop);
+  RNA_property_update(&C, &ptr, prop);
 
   /* as if we pressed the button */
   context_active_but_prop_handle(C, false);
@@ -359,12 +359,12 @@ static wmOperatorStatus operator_button_property_finish(bContext *C,
   return OPERATOR_CANCELLED;
 }
 
-static wmOperatorStatus operator_button_property_finish_with_undo(bContext *C,
+static wmOperatorStatus operator_button_property_finish_with_undo(bContext &C,
                                                                   PointerRNA *ptr,
                                                                   PropertyRNA *prop)
 {
   /* Perform updates required for this property. */
-  RNA_property_update(C, ptr, prop);
+  RNA_property_update(&C, ptr, prop);
 
   /* As if we pressed the button. */
   context_active_but_prop_handle(C, true);
@@ -378,9 +378,9 @@ static bool reset_default_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
-  return (ptr && prop && RNA_property_editable(&ptr, prop));
+  return (ptr && prop && RNA_property_editable(ptr, *prop));
 }
 
 static wmOperatorStatus reset_default_button_exec(bContext *C, wmOperator *op)
@@ -392,18 +392,18 @@ static wmOperatorStatus reset_default_button_exec(bContext *C, wmOperator *op)
   const bool all = RNA_boolean_get(op->ptr, "all");
 
   /* try to reset the nominated setting to its default value */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   /* if there is a valid property that is editable... */
-  if (ptr && prop && RNA_property_editable(&ptr, prop)) {
+  if (ptr && prop && RNA_property_editable(ptr, *prop)) {
     const int array_index = (all) ? -1 : index;
-    if (RNA_property_reset(&bmain, &ptr, prop, array_index)) {
+    if (RNA_property_reset(&bmain, ptr, *prop, array_index)) {
 
       /* Apply auto keyframe when property is successfully reset. */
-      Scene *scene = CTX_data_scene(C);
-      animrig::autokeyframe_property(C, scene, &ptr, prop, array_index, scene->r.cfra, true);
+      const Scene &scene = *CTX_data_scene(C);
+      animrig::autokeyframe_property(C, &scene, ptr, prop, array_index, scene.r.cfra, true);
 
-      return operator_button_property_finish_with_undo(C, &ptr, prop);
+      return operator_button_property_finish_with_undo(*C, &ptr, prop);
     }
   }
 
@@ -443,12 +443,12 @@ static bool assign_default_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
-  if (ptr && prop && RNA_property_editable(&ptr, prop)) {
-    const PropertyType type = RNA_property_type(prop);
+  if (ptr && prop && RNA_property_editable(ptr, *prop)) {
+    const PropertyType type = RNA_property_type(*prop);
 
-    return RNA_property_is_idprop(prop) && !RNA_property_array_check(prop) &&
+    return RNA_property_is_idprop(*prop) && !RNA_property_array_check(*prop) &&
            ELEM(type, PROP_INT, PROP_FLOAT);
   }
 
@@ -462,12 +462,12 @@ static wmOperatorStatus assign_default_button_exec(bContext *C, wmOperator * /*o
   int index;
 
   /* try to reset the nominated setting to its default value */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   /* if there is a valid property that is editable... */
-  if (ptr && prop && RNA_property_editable(&ptr, prop)) {
-    if (RNA_property_assign_default(&ptr, prop)) {
-      return operator_button_property_finish(C, &ptr, prop);
+  if (ptr && prop && RNA_property_editable(ptr, *prop)) {
+    if (RNA_property_assign_default(&ptr, *prop)) {
+      return operator_button_property_finish(*C, ptr, prop);
     }
   }
 
@@ -502,15 +502,15 @@ static wmOperatorStatus unset_property_button_exec(bContext *C, wmOperator * /*o
   int index;
 
   /* try to unset the nominated property */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   /* if there is a valid property that is editable... */
-  if (ptr && prop && RNA_property_editable(&ptr, prop) &&
+  if (ptr && prop && RNA_property_editable(ptr, *prop) &&
       /* RNA_property_is_idprop(prop) && */
       RNA_property_is_set(&ptr, prop))
   {
     RNA_property_unset(&ptr, prop);
-    return operator_button_property_finish(C, &ptr, prop);
+    return operator_button_property_finish(*C, ptr, prop);
   }
 
   return OPERATOR_CANCELLED;
@@ -543,7 +543,7 @@ static bool override_add_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   const eRNAOverrideStatus override_status = RNA_property_override_library_status(
       CTX_data_main(C), &ptr, prop, index);
@@ -562,7 +562,7 @@ static wmOperatorStatus override_add_button_exec(bContext *C, wmOperator *op)
   const eID_OverrideLib_Op operation = LIBOVERRIDE_OP_REPLACE;
 
   /* try to reset the nominated setting to its default value */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   BLI_assert(ptr.has_owner_id());
 
@@ -571,7 +571,7 @@ static wmOperatorStatus override_add_button_exec(bContext *C, wmOperator *op)
   }
 
   IDOverrideLibraryPropertyOperation *opop = RNA_property_override_property_operation_get(
-      CTX_data_main(C), &ptr, prop, operation, index, true, nullptr, &created);
+      CTX_data_main(C), ptr, prop, operation, index, true, nullptr, &created);
 
   if (opop == nullptr) {
     /* Sometimes e.g. RNA cannot generate a path to the given property. */
@@ -586,7 +586,7 @@ static wmOperatorStatus override_add_button_exec(bContext *C, wmOperator *op)
   /* Outliner e.g. has to be aware of this change. */
   WM_main_add_notifier(NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
 
-  return operator_button_property_finish(C, &ptr, prop);
+  return operator_button_property_finish(*C, ptr, prop);
 }
 
 static void UI_OT_override_add_button(wmOperatorType *ot)
@@ -613,7 +613,7 @@ static bool override_remove_button_poll(bContext *C)
   PropertyRNA *prop;
   int index;
 
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   const eRNAOverrideStatus override_status = RNA_property_override_library_status(
       CTX_data_main(C), &ptr, prop, index);
@@ -631,17 +631,16 @@ static wmOperatorStatus override_remove_button_exec(bContext *C, wmOperator *op)
   const bool all = RNA_boolean_get(op->ptr, "all");
 
   /* try to reset the nominated setting to its default value */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(*C, ptr, &prop, index);
 
   ID *id = ptr.owner_id;
-  IDOverrideLibraryProperty *oprop = RNA_property_override_property_find(bmain, &ptr, prop, &id);
-  BLI_assert(oprop != nullptr);
+  IDOverrideLibraryProperty &oprop = *RNA_property_override_property_find(bmain, ptr, prop, &id);
   BLI_assert(id != nullptr && id->override_library != nullptr);
 
   /* The source (i.e. linked data) is required to restore values of deleted overrides. */
   PropertyRNA *src_prop;
   PointerRNA id_refptr = RNA_id_pointer_create(id->override_library->reference);
-  if (!RNA_path_resolve_property(&id_refptr, oprop->rna_path, &src, &src_prop)) {
+  if (!RNA_path_resolve_property(&id_refptr, oprop.rna_path, src, &src_prop)) {
     BLI_assert_msg(0, "Failed to create matching source (linked data) RNA pointer");
   }
 
@@ -649,36 +648,35 @@ static wmOperatorStatus override_remove_button_exec(bContext *C, wmOperator *op)
     bool is_strict_find;
     /* Remove override operation for given item,
      * add singular operations for the other items as needed. */
-    IDOverrideLibraryPropertyOperation *opop = BKE_lib_override_library_property_operation_find(
-        oprop, nullptr, nullptr, {}, {}, index, index, false, &is_strict_find);
-    BLI_assert(opop != nullptr);
+    IDOverrideLibraryPropertyOperation &opop = *BKE_lib_override_library_property_operation_find(
+        &oprop, nullptr, nullptr, {}, {}, index, index, false, &is_strict_find);
     if (!is_strict_find) {
       /* No specific override operation, we have to get generic one,
        * and create item-specific override operations for all but given index,
        * before removing generic one. */
-      for (int idx = RNA_property_array_length(&ptr, prop); idx--;) {
+      for (int idx = RNA_property_array_length(&ptr, *prop); idx--;) {
         if (idx != index) {
           BKE_lib_override_library_property_operation_get(
-              oprop, opop->operation, nullptr, nullptr, {}, {}, idx, idx, true, nullptr, nullptr);
+              &oprop, opop.operation, nullptr, nullptr, {}, {}, idx, idx, true, nullptr, nullptr);
         }
       }
     }
-    RNA_property_copy(bmain, &ptr, &src, prop, index, oprop, opop);
+    RNA_property_copy(bmain, ptr, src, prop, index, &oprop, &opop);
     BKE_lib_override_library_property_operation_delete(oprop, opop);
-    if (oprop->operations.is_empty()) {
-      BKE_lib_override_library_property_delete(id->override_library, oprop);
+    if (oprop.operations.is_empty()) {
+      BKE_lib_override_library_property_delete(*id->override_library, oprop);
     }
   }
   else {
     /* Just remove whole generic override operation of this property. */
-    RNA_property_copy(bmain, &ptr, &src, prop, -1, oprop);
-    BKE_lib_override_library_property_delete(id->override_library, oprop);
+    RNA_property_copy(bmain, ptr, src, prop, -1, &oprop);
+    BKE_lib_override_library_property_delete(*id->override_library, oprop);
   }
 
   /* Outliner e.g. has to be aware of this change. */
   WM_main_add_notifier(NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
 
-  return operator_button_property_finish(C, &ptr, prop);
+  return operator_button_property_finish(*C, ptr, prop);
 }
 
 static void UI_OT_override_remove_button(wmOperatorType *ot)
@@ -701,11 +699,11 @@ static void UI_OT_override_remove_button(wmOperatorType *ot)
 }
 
 static void override_idtemplate_ids_get(
-    bContext *C, ID **r_owner_id, ID **r_id, PointerRNA *r_owner_ptr, PropertyRNA **r_prop)
+    const bContext &C, ID **r_owner_id, ID **r_id, PointerRNA *r_owner_ptr, PropertyRNA **r_prop)
 {
   PointerRNA owner_ptr;
   PropertyRNA *prop;
-  context_active_but_prop_get_templateID(C, &owner_ptr, &prop);
+  context_active_but_prop_get_templateID(C, owner_ptr, &prop);
 
   if (!owner_ptr || prop == nullptr) {
     *r_owner_id = *r_id = nullptr;
@@ -729,7 +727,7 @@ static void override_idtemplate_ids_get(
   }
 }
 
-static bool override_idtemplate_poll(bContext *C, const bool is_create_op)
+static bool override_idtemplate_poll(const bContext &C, const bool is_create_op)
 {
   ID *owner_id, *id;
   override_idtemplate_ids_get(C, &owner_id, &id, nullptr, nullptr);
@@ -758,7 +756,7 @@ static bool override_idtemplate_poll(bContext *C, const bool is_create_op)
 
 static bool override_idtemplate_make_poll(bContext *C)
 {
-  return override_idtemplate_poll(C, true);
+  return override_idtemplate_poll(*C, true);
 }
 
 static wmOperatorStatus override_idtemplate_make_exec(bContext *C, wmOperator * /*op*/)
@@ -766,7 +764,7 @@ static wmOperatorStatus override_idtemplate_make_exec(bContext *C, wmOperator * 
   ID *owner_id, *id;
   PointerRNA owner_ptr;
   PropertyRNA *prop;
-  override_idtemplate_ids_get(C, &owner_id, &id, &owner_ptr, &prop);
+  override_idtemplate_ids_get(*C, &owner_id, &id, &owner_ptr, &prop);
   if (ELEM(nullptr, owner_id, id)) {
     return OPERATOR_CANCELLED;
   }
@@ -794,9 +792,9 @@ static wmOperatorStatus override_idtemplate_make_exec(bContext *C, wmOperator * 
   /* 'Security' extra tagging, since this process may also affect the owner ID and not only the
    * used ID, relying on the property update code only is not always enough. */
   DEG_id_tag_update(&CTX_data_scene(C)->id, ID_RECALC_BASE_FLAGS | ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -820,7 +818,7 @@ static void UI_OT_override_idtemplate_make(wmOperatorType *ot)
 
 static bool override_idtemplate_reset_poll(bContext *C)
 {
-  return override_idtemplate_poll(C, false);
+  return override_idtemplate_poll(*C, false);
 }
 
 static wmOperatorStatus override_idtemplate_reset_exec(bContext *C, wmOperator * /*op*/)
@@ -828,7 +826,7 @@ static wmOperatorStatus override_idtemplate_reset_exec(bContext *C, wmOperator *
   ID *owner_id, *id;
   PointerRNA owner_ptr;
   PropertyRNA *prop;
-  override_idtemplate_ids_get(C, &owner_id, &id, &owner_ptr, &prop);
+  override_idtemplate_ids_get(*C, &owner_id, &id, &owner_ptr, &prop);
   if (ELEM(nullptr, owner_id, id)) {
     return OPERATOR_CANCELLED;
   }
@@ -867,7 +865,7 @@ static void UI_OT_override_idtemplate_reset(wmOperatorType *ot)
 
 static bool override_idtemplate_clear_poll(bContext *C)
 {
-  return override_idtemplate_poll(C, false);
+  return override_idtemplate_poll(*C, false);
 }
 
 static wmOperatorStatus override_idtemplate_clear_exec(bContext *C, wmOperator * /*op*/)
@@ -875,7 +873,7 @@ static wmOperatorStatus override_idtemplate_clear_exec(bContext *C, wmOperator *
   ID *owner_id, *id;
   PointerRNA owner_ptr;
   PropertyRNA *prop;
-  override_idtemplate_ids_get(C, &owner_id, &id, &owner_ptr, &prop);
+  override_idtemplate_ids_get(*C, &owner_id, &id, &owner_ptr, &prop);
   if (ELEM(nullptr, owner_id, id)) {
     return OPERATOR_CANCELLED;
   }
@@ -886,13 +884,13 @@ static wmOperatorStatus override_idtemplate_clear_exec(bContext *C, wmOperator *
 
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   ID *id_new = id;
 
   if (BKE_lib_override_library_is_hierarchy_leaf(bmain, id)) {
     id_new = id->override_library->reference;
     bool do_remap_active = false;
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
     if (BKE_view_layer_active_object_get(view_layer) == id_cast<Object *>(id)) {
       BLI_assert(GS(id->name) == ID_OB);
       BLI_assert(GS(id_new->name) == ID_OB);
@@ -900,12 +898,12 @@ static wmOperatorStatus override_idtemplate_clear_exec(bContext *C, wmOperator *
     }
     BKE_libblock_remap(bmain, id, id_new, ID_REMAP_SKIP_INDIRECT_USAGE);
     if (do_remap_active) {
-      Object *ref_object = id_cast<Object *>(id_new);
-      Base *basact = BKE_view_layer_base_find(view_layer, ref_object);
+      const Object *ref_object = id_cast<Object *>(id_new);
+      Base *basact = BKE_view_layer_base_find(*view_layer, ref_object);
       if (basact != nullptr) {
         view_layer->basact = basact;
       }
-      DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
+      DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
     }
     BKE_id_delete(bmain, id);
   }
@@ -920,10 +918,10 @@ static wmOperatorStatus override_idtemplate_clear_exec(bContext *C, wmOperator *
 
   /* 'Security' extra tagging, since this process may also affect the owner ID and not only the
    * used ID, relying on the property update code only is not always enough. */
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS | ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS | ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -945,9 +943,9 @@ static void UI_OT_override_idtemplate_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 }
 
-static bool override_idtemplate_menu_poll(const bContext *C_const, MenuType * /*mt*/)
+static bool override_idtemplate_menu_poll(const bContext *C_const, MenuType & /*mt*/)
 {
-  bContext *C = const_cast<bContext *>(C_const);
+  const bContext &C = *const_cast<bContext *>(C_const);
   ID *owner_id, *id;
   override_idtemplate_ids_get(C, &owner_id, &id, nullptr, nullptr);
 
@@ -995,19 +993,19 @@ static void override_idtemplate_menu()
  */
 static PointerRNA rnapointer_pchan_to_bone(const PointerRNA &pchan_ptr)
 {
-  bPoseChannel *pchan = static_cast<bPoseChannel *>(pchan_ptr.data);
+  bPoseChannel &pchan = *static_cast<bPoseChannel *>(pchan_ptr.data);
 
   BLI_assert(GS(pchan_ptr.owner_id->name) == ID_OB);
-  Object *object = reinterpret_cast<Object *>(pchan_ptr.owner_id);
-  BKE_pose_ensure_bone_indices(*object);
+  Object &object = *reinterpret_cast<Object *>(pchan_ptr.owner_id);
+  BKE_pose_ensure_bone_indices(object);
 
-  BLI_assert(GS(object->data->name) == ID_AR);
-  bArmature *armature = id_cast<bArmature *>(object->data);
+  BLI_assert(GS(object.data->name) == ID_AR);
+  bArmature &armature = *id_cast<bArmature *>(object.data);
 
-  return RNA_pointer_create_discrete(&armature->id, RNA_Bone, pchan->bone_get(*object));
+  return RNA_pointer_create_discrete(&armature.id, RNA_Bone, pchan.bone_get(object));
 }
 
-static void context_selected_bones_via_pose(bContext *C, Vector<PointerRNA> *r_lb)
+static void context_selected_bones_via_pose(const bContext *C, Vector<PointerRNA> &r_lb)
 {
   Vector<PointerRNA> lb = CTX_data_collection_get(C, "selected_pose_bones");
 
@@ -1015,24 +1013,24 @@ static void context_selected_bones_via_pose(bContext *C, Vector<PointerRNA> *r_l
     ptr = rnapointer_pchan_to_bone(ptr);
   }
 
-  *r_lb = std::move(lb);
+  r_lb = std::move(lb);
 }
 
-static void context_fcurve_modifiers_via_fcurve(bContext *C,
-                                                Vector<PointerRNA> *r_lb,
-                                                FModifier *source)
+static void context_fcurve_modifiers_via_fcurve(const bContext *C,
+                                                Vector<PointerRNA> &r_lb,
+                                                const FModifier *source)
 {
   Vector<PointerRNA> fcurve_links;
   fcurve_links = CTX_data_collection_get(C, "selected_editable_fcurves");
   if (fcurve_links.is_empty()) {
     return;
   }
-  r_lb->clear();
+  r_lb.clear();
   for (const PointerRNA &ptr : fcurve_links) {
-    const FCurve *fcu = static_cast<const FCurve *>(ptr.data);
-    for (FModifier &mod : fcu->modifiers) {
+    const FCurve &fcu = *static_cast<const FCurve *>(ptr.data);
+    for (FModifier &mod : fcu.modifiers) {
       if (STREQ(mod.name, source->name) && mod.type == source->type) {
-        r_lb->append(RNA_pointer_create_discrete(ptr.owner_id, RNA_FModifier, &mod));
+        r_lb.append(RNA_pointer_create_discrete(ptr.owner_id, RNA_FModifier, &mod));
         /* Since names are unique it is safe to break here. */
         break;
       }
@@ -1040,25 +1038,25 @@ static void context_fcurve_modifiers_via_fcurve(bContext *C,
   }
 }
 
-static void context_selected_key_blocks(ID *owner_id_key, Vector<PointerRNA> *r_lb)
+static void context_selected_key_blocks(ID *owner_id_key, Vector<PointerRNA> &r_lb)
 {
   /* This function chooses to return the selected keyblocks of the owning Key ID.
    * The other option would be to return identically named keyblocks from selected objects. I
    * (christoph) think that the first case is more useful which is why the function works as it
    * does. */
-  Key *containing_key = reinterpret_cast<Key *>(owner_id_key);
-  for (KeyBlock &key_block : containing_key->block) {
+  Key &containing_key = *reinterpret_cast<Key *>(owner_id_key);
+  for (KeyBlock &key_block : containing_key.block) {
     /* This does not use the function `shape_key_is_selected` since that would include the active
      * shapekey which is not required for this function to work. */
     if (key_block.flag & KEYBLOCK_SEL) {
-      r_lb->append(RNA_pointer_create_discrete(owner_id_key, RNA_ShapeKey, &key_block));
+      r_lb.append(RNA_pointer_create_discrete(owner_id_key, RNA_ShapeKey, &key_block));
     }
   }
 }
 
 static bool tree_interface_item_can_set_prop(const bNodeTreeInterfaceItem &item,
                                              const bNodeTreeInterfaceItem &active_item,
-                                             PropertyRNA *prop)
+                                             const PropertyRNA *prop)
 {
   if (active_item.item_type != item.item_type) {
     return false;
@@ -1099,32 +1097,32 @@ static bool tree_interface_item_can_set_prop(const bNodeTreeInterfaceItem &item,
   return false;
 }
 
-static void ui_context_matched_tree_interface_items(PointerRNA *ptr,
-                                                    PropertyRNA *prop,
-                                                    Vector<PointerRNA> *r_lb)
+static void ui_context_matched_tree_interface_items(PointerRNA &ptr,
+                                                    const PropertyRNA *prop,
+                                                    Vector<PointerRNA> &r_lb)
 {
-  bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
-  bNodeTreeInterfaceItem *active_item = static_cast<bNodeTreeInterfaceItem *>(ptr->data);
+  bNodeTree *ntree = id_cast<bNodeTree *>(ptr.owner_id);
+  const bNodeTreeInterfaceItem *active_item = static_cast<bNodeTreeInterfaceItem *>(ptr.data);
   if (!active_item) {
     return;
   }
   ntree->tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
     if (tree_interface_item_can_set_prop(item, *active_item, prop)) {
-      r_lb->append(RNA_pointer_create_discrete(&ntree->id, RNA_NodeTreeInterfaceItem, &item));
+      r_lb.append(RNA_pointer_create_discrete(&ntree->id, RNA_NodeTreeInterfaceItem, &item));
     }
     return true;
   });
 }
 
-bool context_copy_to_selected_list(bContext *C,
-                                   PointerRNA *ptr,
-                                   PropertyRNA *prop,
-                                   Vector<PointerRNA> *r_lb,
-                                   bool *r_use_path_from_id,
-                                   std::optional<std::string> *r_path)
+bool context_copy_to_selected_list(const bContext *C,
+                                   PointerRNA &ptr,
+                                   PropertyRNA &prop,
+                                   Vector<PointerRNA> &r_lb,
+                                   bool &r_use_path_from_id,
+                                   std::optional<std::string> &r_path)
 {
-  *r_use_path_from_id = false;
-  *r_path = std::nullopt;
+  r_use_path_from_id = false;
+  r_path = std::nullopt;
   /* special case for bone constraints */
   const bool is_rna = !RNA_property_is_idprop(prop);
   /* Remove links from the collection list which don't contain 'prop'. */
@@ -1138,22 +1136,22 @@ bool context_copy_to_selected_list(bContext *C,
    *
    * Properties owned by the ID are handled by the 'if (ptr->owner_id)' case below.
    */
-  if (is_rna && RNA_struct_is_a(ptr->type, RNA_PropertyGroup)) {
+  if (is_rna && RNA_struct_is_a(ptr.type, RNA_PropertyGroup)) {
     PointerRNA owner_ptr;
     std::optional<std::string> idpath;
 
     /* First, check the active PoseBone and PoseBone->Bone. */
     owner_ptr = CTX_data_pointer_get_type(C, "active_pose_bone", RNA_PoseBone);
     if (owner_ptr) {
-      idpath = RNA_path_from_struct_to_idproperty(&owner_ptr,
-                                                  static_cast<const IDProperty *>(ptr->data));
+      idpath = RNA_path_from_struct_to_idproperty(owner_ptr,
+                                                  static_cast<const IDProperty *>(ptr.data));
       if (idpath) {
-        *r_lb = CTX_data_collection_get(C, "selected_pose_bones");
+        r_lb = CTX_data_collection_get(C, "selected_pose_bones");
       }
       else {
         PointerRNA bone_ptr = rnapointer_pchan_to_bone(owner_ptr);
-        idpath = RNA_path_from_struct_to_idproperty(&bone_ptr,
-                                                    static_cast<const IDProperty *>(ptr->data));
+        idpath = RNA_path_from_struct_to_idproperty(bone_ptr,
+                                                    static_cast<const IDProperty *>(ptr.data));
         if (idpath) {
           context_selected_bones_via_pose(C, r_lb);
         }
@@ -1164,10 +1162,10 @@ bool context_copy_to_selected_list(bContext *C,
       /* Check the active EditBone if in edit mode. */
       owner_ptr = CTX_data_pointer_get_type_silent(C, "active_bone", RNA_EditBone);
       if (owner_ptr) {
-        idpath = RNA_path_from_struct_to_idproperty(&owner_ptr,
-                                                    static_cast<const IDProperty *>(ptr->data));
+        idpath = RNA_path_from_struct_to_idproperty(owner_ptr,
+                                                    static_cast<const IDProperty *>(ptr.data));
         if (idpath) {
-          *r_lb = CTX_data_collection_get(C, "selected_editable_bones");
+          r_lb = CTX_data_collection_get(C, "selected_editable_bones");
         }
       }
 
@@ -1175,36 +1173,36 @@ bool context_copy_to_selected_list(bContext *C,
     }
 
     if (idpath) {
-      *r_path = fmt::format("{}.{}", *idpath, RNA_property_identifier(prop));
+      r_path = fmt::format("{}.{}", *idpath, RNA_property_identifier(&prop));
       return true;
     }
   }
 
-  if (RNA_struct_is_a(ptr->type, RNA_EditBone)) {
+  if (RNA_struct_is_a(ptr.type, RNA_EditBone)) {
     /* Special case when we do this for #edit_bone.lock.
      * (if the edit_bone is locked, it is not included in "selected_editable_bones"). */
-    const char *prop_id = RNA_property_identifier(prop);
+    const char *prop_id = RNA_property_identifier(&prop);
     if (STREQ(prop_id, "lock")) {
-      *r_lb = CTX_data_collection_get(C, "selected_bones");
+      r_lb = CTX_data_collection_get(C, "selected_bones");
     }
     else {
-      *r_lb = CTX_data_collection_get(C, "selected_editable_bones");
+      r_lb = CTX_data_collection_get(C, "selected_editable_bones");
     }
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_PoseBone)) {
-    *r_lb = CTX_data_collection_get(C, "selected_pose_bones");
+  else if (RNA_struct_is_a(ptr.type, RNA_PoseBone)) {
+    r_lb = CTX_data_collection_get(C, "selected_pose_bones");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_Bone)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_Bone)) {
     /* "selected_bones" or "selected_editable_bones" will only yield anything in Armature Edit
      * mode. In other modes, it'll be empty, and the only way to get the selected bones is via
      * "selected_pose_bones". */
     context_selected_bones_via_pose(C, r_lb);
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_BoneColor)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_BoneColor)) {
     /* Get the things that own the bone color (bones, pose bones, or edit bones). */
     /* First this will be bones, then gets remapped to colors. */
     Vector<PointerRNA> list_of_things = {};
-    switch (GS(ptr->owner_id->name)) {
+    switch (GS(ptr.owner_id->name)) {
       case ID_OB:
         list_of_things = CTX_data_collection_get(C, "selected_pose_bones");
         break;
@@ -1213,8 +1211,8 @@ bool context_copy_to_selected_list(bContext *C,
          * - Edit mode: visit selected edit bones.
          * - Pose mode: visit the armature bones of selected pose bones.
          */
-        const bArmature *arm = reinterpret_cast<bArmature *>(ptr->owner_id);
-        if (arm->edbo) {
+        const bArmature &arm = *reinterpret_cast<bArmature *>(ptr.owner_id);
+        if (arm.edbo) {
           list_of_things = CTX_data_collection_get(C, "selected_editable_bones");
         }
         else {
@@ -1225,8 +1223,8 @@ bool context_copy_to_selected_list(bContext *C,
       }
       default:
         printf("BoneColor is unexpectedly owned by %s '%s'\n",
-               BKE_idtype_idcode_to_name(GS(ptr->owner_id->name)),
-               ptr->owner_id->name + 2);
+               BKE_idtype_idcode_to_name(GS(ptr.owner_id->name)),
+               ptr.owner_id->name + 2);
         BLI_assert_msg(false,
                        "expected BoneColor to be owned by the Armature "
                        "(bone & edit bone) or the Object (pose bone)");
@@ -1239,17 +1237,17 @@ bool context_copy_to_selected_list(bContext *C,
      * code is suitable for all of them. */
     CTX_data_collection_remap_property(list_of_things, "color");
 
-    *r_lb = list_of_things;
+    r_lb = list_of_things;
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_Strip)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_Strip)) {
     /* Special case when we do this for 'Strip.lock'.
      * (if the strip is locked, it won't be in "selected_editable_strips"). */
-    const char *prop_id = RNA_property_identifier(prop);
+    const char *prop_id = RNA_property_identifier(&prop);
     if (STREQ(prop_id, "lock")) {
-      *r_lb = CTX_data_collection_get(C, "selected_strips");
+      r_lb = CTX_data_collection_get(C, "selected_strips");
     }
     else {
-      *r_lb = CTX_data_collection_get(C, "selected_editable_strips");
+      r_lb = CTX_data_collection_get(C, "selected_editable_strips");
     }
 
     if (is_rna) {
@@ -1257,46 +1255,46 @@ bool context_copy_to_selected_list(bContext *C,
       ensure_list_items_contain_prop = true;
     }
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_FCurve)) {
-    *r_lb = CTX_data_collection_get(C, "selected_editable_fcurves");
+  else if (RNA_struct_is_a(ptr.type, RNA_FCurve)) {
+    r_lb = CTX_data_collection_get(C, "selected_editable_fcurves");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_FModifier)) {
-    FModifier *mod = static_cast<FModifier *>(ptr->data);
+  else if (RNA_struct_is_a(ptr.type, RNA_FModifier)) {
+    const FModifier *mod = static_cast<FModifier *>(ptr.data);
     context_fcurve_modifiers_via_fcurve(C, r_lb, mod);
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_Keyframe)) {
-    *r_lb = CTX_data_collection_get(C, "selected_editable_keyframes");
+  else if (RNA_struct_is_a(ptr.type, RNA_Keyframe)) {
+    r_lb = CTX_data_collection_get(C, "selected_editable_keyframes");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_Action)) {
-    *r_lb = CTX_data_collection_get(C, "selected_editable_actions");
+  else if (RNA_struct_is_a(ptr.type, RNA_Action)) {
+    r_lb = CTX_data_collection_get(C, "selected_editable_actions");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_NlaStrip)) {
-    *r_lb = CTX_data_collection_get(C, "selected_nla_strips");
+  else if (RNA_struct_is_a(ptr.type, RNA_NlaStrip)) {
+    r_lb = CTX_data_collection_get(C, "selected_nla_strips");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_MovieTrackingTrack)) {
-    *r_lb = CTX_data_collection_get(C, "selected_movieclip_tracks");
+  else if (RNA_struct_is_a(ptr.type, RNA_MovieTrackingTrack)) {
+    r_lb = CTX_data_collection_get(C, "selected_movieclip_tracks");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_ShapeKey)) {
-    context_selected_key_blocks(ptr->owner_id, r_lb);
+  else if (RNA_struct_is_a(ptr.type, RNA_ShapeKey)) {
+    context_selected_key_blocks(ptr.owner_id, r_lb);
   }
   else if (const std::optional<std::string> path_from_bone =
-               RNA_path_resolve_from_type_to_property(ptr, prop, RNA_PoseBone);
-           RNA_struct_is_a(ptr->type, RNA_Constraint) && path_from_bone)
+               RNA_path_resolve_from_type_to_property(ptr, &prop, RNA_PoseBone);
+           RNA_struct_is_a(ptr.type, RNA_Constraint) && path_from_bone)
   {
-    *r_lb = CTX_data_collection_get(C, "selected_pose_bones");
-    *r_path = path_from_bone;
+    r_lb = CTX_data_collection_get(C, "selected_pose_bones");
+    r_path = path_from_bone;
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_Node) || RNA_struct_is_a(ptr->type, RNA_NodeSocket)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_Node) || RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
     Vector<PointerRNA> lb;
     std::optional<std::string> path;
-    bNode *node = nullptr;
+    const bNode *node = nullptr;
 
     /* Get the node we're editing */
-    if (RNA_struct_is_a(ptr->type, RNA_NodeSocket)) {
-      bNodeTree *ntree = id_cast<bNodeTree *>(ptr->owner_id);
-      bNodeSocket *sock = static_cast<bNodeSocket *>(ptr->data);
-      node = &bke::node_find_node(*ntree, *sock);
-      path = RNA_path_resolve_from_type_to_property(ptr, prop, RNA_Node);
+    if (RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
+      bNodeTree &ntree = *id_cast<bNodeTree *>(ptr.owner_id);
+      bNodeSocket &sock = *static_cast<bNodeSocket *>(ptr.data);
+      node = &bke::node_find_node(ntree, sock);
+      path = RNA_path_resolve_from_type_to_property(ptr, &prop, RNA_Node);
       if (path) {
         /* we're good! */
       }
@@ -1305,7 +1303,7 @@ bool context_copy_to_selected_list(bContext *C,
       }
     }
     else {
-      node = static_cast<bNode *>(ptr->data);
+      node = static_cast<bNode *>(ptr.data);
     }
 
     /* Now filter out non-matching nodes (by idname). */
@@ -1313,7 +1311,7 @@ bool context_copy_to_selected_list(bContext *C,
       const StringRef node_idname = node->idname;
       lb = CTX_data_collection_get(C, "selected_nodes");
       lb.remove_if([&](const PointerRNA &link) {
-        bNode *node_data = static_cast<bNode *>(link.data);
+        const bNode *node_data = static_cast<bNode *>(link.data);
         if (node_data->idname != node_idname) {
           return true;
         }
@@ -1321,58 +1319,58 @@ bool context_copy_to_selected_list(bContext *C,
       });
     }
 
-    *r_lb = lb;
-    *r_path = path;
+    r_lb = lb;
+    r_path = path;
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_NodeTreeInterfaceItem)) {
-    ui_context_matched_tree_interface_items(ptr, prop, r_lb);
+  else if (RNA_struct_is_a(ptr.type, RNA_NodeTreeInterfaceItem)) {
+    ui_context_matched_tree_interface_items(ptr, &prop, r_lb);
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_AssetMetaData)) {
+  else if (RNA_struct_is_a(ptr.type, RNA_AssetMetaData)) {
     /* Remap from #AssetRepresentation to #AssetMetaData. */
     Vector<PointerRNA> list_of_things = CTX_data_collection_get(C, "selected_assets");
     CTX_data_collection_remap_property(list_of_things, "metadata");
-    *r_lb = list_of_things;
+    r_lb = list_of_things;
   }
-  else if (CTX_wm_space_outliner(C)) {
-    const ID *id = ptr->owner_id;
+  else if (CTX_wm_space_outliner(*C)) {
+    const ID *id = ptr.owner_id;
     if (!(id && (GS(id->name) == ID_OB))) {
       return false;
     }
 
     ListBaseT<LinkData> selected_objects = {nullptr};
-    ED_outliner_selected_objects_get(C, &selected_objects);
+    ED_outliner_selected_objects_get(*C, &selected_objects);
     for (LinkData &link : selected_objects) {
-      Object *ob = static_cast<Object *>(link.data);
-      r_lb->append(RNA_id_pointer_create(&ob->id));
+      Object &ob = *static_cast<Object *>(link.data);
+      r_lb.append(RNA_id_pointer_create(&ob.id));
     }
   }
-  else if (ptr->owner_id) {
-    ID *id = ptr->owner_id;
+  else if (ptr.owner_id) {
+    const ID &id = *ptr.owner_id;
 
-    if (GS(id->name) == ID_OB) {
-      *r_lb = CTX_data_collection_get(C, "selected_editable_objects");
-      *r_use_path_from_id = true;
-      *r_path = RNA_path_from_ID_to_property(ptr, prop);
+    if (GS(id.name) == ID_OB) {
+      r_lb = CTX_data_collection_get(C, "selected_editable_objects");
+      r_use_path_from_id = true;
+      r_path = RNA_path_from_ID_to_property(ptr, &prop);
     }
-    else if (OB_DATA_SUPPORT_ID(GS(id->name))) {
+    else if (OB_DATA_SUPPORT_ID(GS(id.name))) {
       /* check we're using the active object */
-      const short id_code = GS(id->name);
+      const short id_code = GS(id.name);
       Vector<PointerRNA> lb = CTX_data_collection_get(C, "selected_editable_objects");
-      const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop);
+      const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, &prop);
 
       /* de-duplicate obdata */
       if (!lb.is_empty()) {
         for (const PointerRNA &ob_ptr : lb) {
-          Object *ob = id_cast<Object *>(ob_ptr.owner_id);
-          if (ID *id_data = ob->data) {
+          Object &ob = *id_cast<Object *>(ob_ptr.owner_id);
+          if (ID *id_data = ob.data) {
             id_data->tag |= ID_TAG_DOIT;
           }
         }
 
         Vector<PointerRNA> new_lb;
         for (const PointerRNA &link : lb) {
-          Object *ob = id_cast<Object *>(link.owner_id);
-          ID *id_data = ob->data;
+          Object &ob = *id_cast<Object *>(link.owner_id);
+          ID *id_data = ob.data;
           if ((id_data == nullptr) || (id_data->tag & ID_TAG_DOIT) == 0 ||
               !ID_IS_EDITABLE(id_data) || (GS(id_data->name) != id_code))
           {
@@ -1389,23 +1387,23 @@ bool context_copy_to_selected_list(bContext *C,
         lb = std::move(new_lb);
       }
 
-      *r_lb = lb;
-      *r_path = path;
+      r_lb = lb;
+      r_path = path;
     }
-    else if (GS(id->name) == ID_SCE) {
+    else if (GS(id.name) == ID_SCE) {
       /* Sequencer's ID is scene :/ */
       /* Try to recursively find an RNA_Strip ancestor,
        * to handle situations like #41062... */
-      *r_path = RNA_path_resolve_from_type_to_property(ptr, prop, RNA_Strip);
-      if (r_path->has_value()) {
+      r_path = RNA_path_resolve_from_type_to_property(ptr, &prop, RNA_Strip);
+      if (r_path.has_value()) {
         /* Special case when we do this for 'Strip.lock'.
          * (if the strip is locked, it won't be in "selected_editable_strips"). */
-        const char *prop_id = RNA_property_identifier(prop);
+        const char *prop_id = RNA_property_identifier(&prop);
         if (is_rna && STREQ(prop_id, "lock")) {
-          *r_lb = CTX_data_collection_get(C, "selected_strips");
+          r_lb = CTX_data_collection_get(C, "selected_strips");
         }
         else {
-          *r_lb = CTX_data_collection_get(C, "selected_editable_strips");
+          r_lb = CTX_data_collection_get(C, "selected_editable_strips");
         }
 
         if (is_rna) {
@@ -1414,16 +1412,16 @@ bool context_copy_to_selected_list(bContext *C,
         }
       }
     }
-    return r_path->has_value();
+    return r_path.has_value();
   }
   else {
     return false;
   }
 
   if (RNA_property_is_idprop(prop)) {
-    if (!r_path->has_value()) {
-      *r_path = RNA_path_from_ptr_to_property_index(ptr, prop, 0, -1);
-      BLI_assert(*r_path);
+    if (!r_path.has_value()) {
+      r_path = RNA_path_from_ptr_to_property_index(&ptr, prop, 0, -1);
+      BLI_assert(r_path);
     }
     /* Always resolve custom-properties because they can always exist per-item. */
     ensure_list_items_contain_prop = true;
@@ -1431,10 +1429,10 @@ bool context_copy_to_selected_list(bContext *C,
 
   if (ensure_list_items_contain_prop) {
     if (is_rna) {
-      const char *prop_id = RNA_property_identifier(prop);
-      r_lb->remove_if([&](const PointerRNA &link) {
-        if ((ptr->type != link.type) &&
-            (RNA_struct_type_find_property(link.type, prop_id) != prop))
+      const char *prop_id = RNA_property_identifier(&prop);
+      r_lb.remove_if([&](const PointerRNA &link) {
+        if ((ptr.type != link.type) &&
+            (RNA_struct_type_find_property(link.type, prop_id) != &prop))
         {
           return true;
         }
@@ -1443,27 +1441,27 @@ bool context_copy_to_selected_list(bContext *C,
     }
     else {
       const bool prop_is_array = RNA_property_array_check(prop);
-      const int prop_array_len = prop_is_array ? RNA_property_array_length(ptr, prop) : -1;
+      const int prop_array_len = prop_is_array ? RNA_property_array_length(&ptr, prop) : -1;
       const PropertyType prop_type = RNA_property_type(prop);
-      r_lb->remove_if([&](PointerRNA &link) {
+      r_lb.remove_if([&](PointerRNA &link) {
         PointerRNA lptr;
         PropertyRNA *lprop = nullptr;
         RNA_path_resolve_property(
-            &link, r_path->has_value() ? r_path->value().c_str() : nullptr, &lptr, &lprop);
+            &link, r_path.has_value() ? r_path.value().c_str() : nullptr, lptr, &lprop);
 
         if (lprop == nullptr) {
           return true;
         }
-        if (!RNA_property_is_idprop(lprop)) {
+        if (!RNA_property_is_idprop(*lprop)) {
           return true;
         }
-        if (prop_type != RNA_property_type(lprop)) {
+        if (prop_type != RNA_property_type(*lprop)) {
           return true;
         }
-        if (prop_is_array != RNA_property_array_check(lprop)) {
+        if (prop_is_array != RNA_property_array_check(*lprop)) {
           return true;
         }
-        if (prop_is_array && (prop_array_len != RNA_property_array_length(&link, lprop))) {
+        if (prop_is_array && (prop_array_len != RNA_property_array_length(&link, *lprop))) {
           return true;
         }
         return false;
@@ -1474,8 +1472,8 @@ bool context_copy_to_selected_list(bContext *C,
   return true;
 }
 
-bool context_copy_to_selected_check(PointerRNA *ptr,
-                                    PointerRNA *ptr_link,
+bool context_copy_to_selected_check(PointerRNA &ptr,
+                                    PointerRNA &ptr_link,
                                     PropertyRNA *prop,
                                     const char *path,
                                     bool use_path_from_id,
@@ -1485,28 +1483,28 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
   PropertyRNA *lprop;
   PointerRNA lptr;
 
-  if (ptr_link->data == ptr->data) {
+  if (ptr_link.data == ptr.data) {
     return false;
   }
 
   if (use_path_from_id) {
     /* Path relative to ID. */
     lprop = nullptr;
-    PointerRNA idptr = RNA_id_pointer_create(ptr_link->owner_id);
-    RNA_path_resolve_property(&idptr, path, &lptr, &lprop);
+    PointerRNA idptr = RNA_id_pointer_create(ptr_link.owner_id);
+    RNA_path_resolve_property(&idptr, path, lptr, &lprop);
   }
   else if (path) {
     /* Path relative to elements from list. */
     lprop = nullptr;
-    RNA_path_resolve_property(ptr_link, path, &lptr, &lprop);
+    RNA_path_resolve_property(&ptr_link, path, lptr, &lprop);
   }
   else {
-    BLI_assert(!RNA_property_is_idprop(prop));
-    lptr = *ptr_link;
+    BLI_assert(!RNA_property_is_idprop(*prop));
+    lptr = ptr_link;
     lprop = prop;
   }
 
-  if (lptr.data == ptr->data) {
+  if (lptr.data == ptr.data) {
     /* The source & destination are the same, so there is nothing to copy. */
     return false;
   }
@@ -1517,7 +1515,7 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
     return false;
   }
 
-  if (RNA_property_type(lprop) != RNA_property_type(prop)) {
+  if (RNA_property_type(*lprop) != RNA_property_type(*prop)) {
     return false;
   }
 
@@ -1535,15 +1533,15 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
    *   - (no special check, copying seems OK [even if type does not match -- does not do anything
    *      then])
    */
-  bool ignore_prop_eq = RNA_property_is_idprop(lprop) && RNA_property_is_idprop(prop);
+  bool ignore_prop_eq = RNA_property_is_idprop(*lprop) && RNA_property_is_idprop(*prop);
   if (RNA_struct_is_a(lptr.type, RNA_NodesModifier) &&
-      RNA_struct_is_a(ptr->type, RNA_NodesModifier))
+      RNA_struct_is_a(ptr.type, RNA_NodesModifier))
   {
     ignore_prop_eq = false;
 
-    NodesModifierData *nmd_link = static_cast<NodesModifierData *>(lptr.data);
-    NodesModifierData *nmd_src = static_cast<NodesModifierData *>(ptr->data);
-    if (nmd_link->node_group == nmd_src->node_group) {
+    const NodesModifierData &nmd_link = *static_cast<NodesModifierData *>(lptr.data);
+    const NodesModifierData &nmd_src = *static_cast<NodesModifierData *>(ptr.data);
+    if (nmd_link.node_group == nmd_src.node_group) {
       ignore_prop_eq = true;
     }
   }
@@ -1552,7 +1550,7 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
     return false;
   }
 
-  if (!RNA_property_editable(&lptr, lprop)) {
+  if (!RNA_property_editable(lptr, *lprop)) {
     return false;
   }
 
@@ -1573,15 +1571,15 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
  * however this is a special case, and for regular poll calls, getting
  * the context from the button will fail early.
  */
-static bool copy_to_selected_button(bContext *C, bool all, bool poll)
+static bool copy_to_selected_button(bContext &C, bool all, bool poll)
 {
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   PointerRNA ptr, lptr;
   PropertyRNA *prop, *lprop;
   int index;
 
   /* try to reset the nominated setting to its default value */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(C, ptr, &prop, index);
 
   /* if there is a valid property that is editable... */
   if (!ptr || prop == nullptr) {
@@ -1593,14 +1591,14 @@ static bool copy_to_selected_button(bContext *C, bool all, bool poll)
   bool use_path_from_id;
   Vector<PointerRNA> lb;
 
-  if (context_copy_to_selected_list(C, &ptr, prop, &lb, &use_path_from_id, &path)) {
+  if (context_copy_to_selected_list(&C, ptr, *prop, lb, use_path_from_id, path)) {
     for (PointerRNA &link : lb) {
       if (link.data == ptr.data) {
         continue;
       }
 
-      if (!context_copy_to_selected_check(&ptr,
-                                          &link,
+      if (!context_copy_to_selected_check(ptr,
+                                          link,
                                           prop,
                                           path.has_value() ? path->c_str() : nullptr,
                                           use_path_from_id,
@@ -1614,8 +1612,8 @@ static bool copy_to_selected_button(bContext *C, bool all, bool poll)
         success = true;
         break;
       }
-      if (RNA_property_copy(bmain, &lptr, &ptr, prop, (all) ? -1 : index)) {
-        RNA_property_update(C, &lptr, prop);
+      if (RNA_property_copy(bmain, lptr, ptr, prop, (all) ? -1 : index)) {
+        RNA_property_update(&C, &lptr, prop);
         success = true;
       }
     }
@@ -1626,7 +1624,7 @@ static bool copy_to_selected_button(bContext *C, bool all, bool poll)
 
 static bool copy_to_selected_button_poll(bContext *C)
 {
-  return copy_to_selected_button(C, false, true);
+  return copy_to_selected_button(*C, false, true);
 }
 
 static wmOperatorStatus copy_to_selected_button_exec(bContext *C, wmOperator *op)
@@ -1635,7 +1633,7 @@ static wmOperatorStatus copy_to_selected_button_exec(bContext *C, wmOperator *op
 
   const bool all = RNA_boolean_get(op->ptr, "all");
 
-  success = copy_to_selected_button(C, all, false);
+  success = copy_to_selected_button(*C, all, false);
 
   return (success) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -1676,7 +1674,7 @@ Vector<FCurve *> get_property_drivers(
 {
   BLI_assert(ptr && prop);
 
-  const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop);
+  const std::optional<std::string> path = RNA_path_from_ID_to_property(*ptr, prop);
   if (!path.has_value()) {
     return {};
   }
@@ -1687,7 +1685,7 @@ Vector<FCurve *> get_property_drivers(
   }
 
   Vector<FCurve *> drivers = {};
-  const bool is_array_prop = RNA_property_array_check(prop);
+  const bool is_array_prop = RNA_property_array_check(*prop);
   if (!is_array_prop) {
     /* NOTE: by convention Blender assigns 0 as the index for drivers of
      * non-array properties, which is why we search for it here.  Values > 0 are
@@ -1699,7 +1697,7 @@ Vector<FCurve *> get_property_drivers(
   else {
     /* For array properties, we always allocate space for all elements of an
      * array property, and the unused ones just remain null. */
-    drivers.resize(RNA_property_array_length(ptr, prop), nullptr);
+    drivers.resize(RNA_property_array_length(ptr, *prop), nullptr);
     for (int i = 0; i < drivers.size(); i++) {
       if (get_all || i == index) {
         drivers[i] = BKE_fcurve_find(&adt->drivers, path->c_str(), i);
@@ -1727,7 +1725,7 @@ Vector<FCurve *> get_property_drivers(
 
 int paste_property_drivers(Span<FCurve *> src_drivers,
                            const bool is_array_prop,
-                           PointerRNA *dst_ptr,
+                           PointerRNA &dst_ptr,
                            PropertyRNA *dst_prop)
 {
   BLI_assert(src_drivers.size() > 0);
@@ -1738,7 +1736,7 @@ int paste_property_drivers(Span<FCurve *> src_drivers,
   if (!dst_path.has_value()) {
     return 0;
   }
-  AnimData *dst_adt = BKE_animdata_ensure_id(dst_ptr->owner_id);
+  AnimData *dst_adt = BKE_animdata_ensure_id(dst_ptr.owner_id);
   if (!dst_adt) {
     return 0;
   }
@@ -1782,9 +1780,9 @@ int paste_property_drivers(Span<FCurve *> src_drivers,
     }
 
     /* Create the new driver. */
-    FCurve *new_driver = BKE_fcurve_copy(src_drivers[i]);
-    new_driver->rna_path_set(dst_path.value());
-    BLI_addtail(&dst_adt->drivers, new_driver);
+    FCurve &new_driver = *BKE_fcurve_copy(src_drivers[i]);
+    new_driver.rna_path_set(dst_path.value());
+    BLI_addtail(&dst_adt->drivers, &new_driver);
 
     paste_count++;
   }
@@ -1815,7 +1813,7 @@ int paste_property_drivers(Span<FCurve *> src_drivers,
  * otherwise.  Returns true in poll mode if a copy could be successfully made,
  * and false otherwise.
  */
-static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, const bool poll)
+static bool copy_driver_to_selected_button(bContext &C, bool copy_entire_array, const bool poll)
 {
   using namespace blender::ui::internal;
 
@@ -1824,7 +1822,7 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
   int index;
 
   /* Get the property of the clicked button. */
-  context_active_but_prop_get(C, &ptr, &prop, &index);
+  context_active_but_prop_get(C, ptr, &prop, index);
   if (!ptr.has_owner_id() || !ptr || !prop) {
     return false;
   }
@@ -1843,8 +1841,7 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
   std::optional<std::string> path;
   bool use_path_from_id;
   Vector<PointerRNA> target_properties;
-  if (!context_copy_to_selected_list(C, &ptr, prop, &target_properties, &use_path_from_id, &path))
-  {
+  if (!context_copy_to_selected_list(&C, ptr, *prop, target_properties, use_path_from_id, path)) {
     return false;
   }
 
@@ -1859,8 +1856,8 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
      * drivers. */
     PropertyRNA *dst_prop;
     PointerRNA dst_ptr;
-    if (!context_copy_to_selected_check(&ptr,
-                                        &target_prop,
+    if (!context_copy_to_selected_check(ptr,
+                                        target_prop,
                                         prop,
                                         path.has_value() ? path->c_str() : nullptr,
                                         use_path_from_id,
@@ -1869,7 +1866,7 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
     {
       continue;
     }
-    if (!RNA_property_driver_editable(&dst_ptr, dst_prop)) {
+    if (!RNA_property_driver_editable(dst_ptr, dst_prop)) {
       continue;
     }
 
@@ -1880,12 +1877,12 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
     }
 
     const int paste_count = paste_property_drivers(
-        src_drivers.as_span(), is_array_prop, &dst_ptr, dst_prop);
+        src_drivers.as_span(), is_array_prop, dst_ptr, dst_prop);
     if (paste_count == 0) {
       continue;
     }
 
-    RNA_property_update(C, &dst_ptr, dst_prop);
+    RNA_property_update(&C, &dst_ptr, dst_prop);
     total_copy_count += paste_count;
   }
 
@@ -1894,19 +1891,19 @@ static bool copy_driver_to_selected_button(bContext *C, bool copy_entire_array, 
 
 static bool copy_driver_to_selected_button_poll(bContext *C)
 {
-  return copy_driver_to_selected_button(C, false, true);
+  return copy_driver_to_selected_button(*C, false, true);
 }
 
 static wmOperatorStatus copy_driver_to_selected_button_exec(bContext *C, wmOperator *op)
 {
   const bool all = RNA_boolean_get(op->ptr, "all");
 
-  if (!copy_driver_to_selected_button(C, all, false)) {
+  if (!copy_driver_to_selected_button(*C, all, false)) {
     return OPERATOR_CANCELLED;
   }
 
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1938,7 +1935,7 @@ static void UI_OT_copy_driver_to_selected_button(wmOperatorType *ot)
  * \{ */
 
 /** Jump to the object or bone referenced by the pointer, or check if it is possible. */
-static bool jump_to_target_ptr(bContext *C, PointerRNA ptr, const bool poll)
+static bool jump_to_target_ptr(bContext &C, PointerRNA ptr, const bool poll)
 {
   if (!ptr) {
     return false;
@@ -1963,17 +1960,17 @@ static bool jump_to_target_ptr(bContext *C, PointerRNA ptr, const bool poll)
   }
 
   /* Find the containing Object. */
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main *bmain = CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
   Base *base = nullptr;
   const short id_type = GS(ptr.owner_id->name);
   if (id_type == ID_OB) {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    base = BKE_view_layer_base_find(view_layer, id_cast<Object *>(ptr.owner_id));
+    base = BKE_view_layer_base_find(*view_layer, id_cast<Object *>(ptr.owner_id));
   }
   else if (OB_DATA_SUPPORT_ID(id_type)) {
-    base = ed::object::find_first_by_data_id(*bmain, scene, view_layer, ptr.owner_id);
+    base = ed::object::find_first_by_data_id(*bmain, scene, view_layer, *ptr.owner_id);
   }
 
   bool ok = false;
@@ -2007,17 +2004,17 @@ static bool jump_to_target_ptr(bContext *C, PointerRNA ptr, const bool poll)
  * used as a right click menu item for certain UI field types, and
  * this will fail quickly if the context is completely unsuitable.
  */
-static bool jump_to_target_button(bContext *C, bool poll)
+static bool jump_to_target_button(bContext &C, bool poll)
 {
   PointerRNA ptr, target_ptr;
   PropertyRNA *prop;
   int index;
 
-  const Button *but = context_active_but_prop_get(C, &ptr, &prop, &index);
+  const Button *but = context_active_but_prop_get(C, ptr, &prop, index);
 
   /* If there is a valid property... */
   if (ptr && prop) {
-    const PropertyType type = RNA_property_type(prop);
+    const PropertyType type = RNA_property_type(*prop);
 
     /* For pointer properties, use their value directly. */
     if (type == PROP_POINTER) {
@@ -2032,17 +2029,17 @@ static bool jump_to_target_button(bContext *C, bool poll)
                                            nullptr;
 
       if (search_but && search_but->items_update_fn == rna_collection_search_update_fn) {
-        auto *coll_search = static_cast<RNACollectionSearch *>(search_but->arg.get());
+        auto &coll_search = *static_cast<RNACollectionSearch *>(search_but->arg.get());
 
         char str_buf[MAXBONENAME];
-        char *str_ptr = RNA_property_string_get_alloc(&ptr, prop, str_buf, nullptr);
+        const char *str_ptr = RNA_property_string_get_alloc(ptr, prop, str_buf, nullptr);
 
         bool found = false;
         /* Jump to target only works with search properties currently, not search callbacks yet.
          * See #button_configure_search. */
-        if (coll_search->search_prop != nullptr) {
+        if (coll_search.search_prop != nullptr) {
           found = RNA_property_collection_lookup_string(
-              &coll_search->search_ptr, coll_search->search_prop, str_ptr, &target_ptr);
+              coll_search.search_ptr, *coll_search.search_prop, str_ptr, target_ptr);
         }
 
         if (str_ptr != str_buf) {
@@ -2061,12 +2058,12 @@ static bool jump_to_target_button(bContext *C, bool poll)
 
 bool jump_to_target_button_poll(bContext *C)
 {
-  return jump_to_target_button(C, true);
+  return jump_to_target_button(*C, true);
 }
 
 static wmOperatorStatus jump_to_target_button_exec(bContext *C, wmOperator * /*op*/)
 {
-  const bool success = jump_to_target_button(C, false);
+  const bool success = jump_to_target_button(*C, false);
 
   return (success) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -2118,11 +2115,11 @@ bool editsource_enable_check()
   return (editsource_info != nullptr);
 }
 
-static void editsource_active_but_set(Button *but)
+static void editsource_active_but_set(const Button &but)
 {
   BLI_assert(editsource_info == nullptr);
 
-  editsource_info = MEM_new<EditSourceStore>(__func__, *but);
+  editsource_info = MEM_new<EditSourceStore>(__func__, but);
 }
 
 static void editsource_active_but_clear()
@@ -2131,18 +2128,18 @@ static void editsource_active_but_clear()
   editsource_info = nullptr;
 }
 
-static bool editsource_uibut_match(const Button *but_a, const Button *but_b)
+static bool editsource_uibut_match(const Button &but_a, const Button &but_b)
 {
 #  if 0
-  printf("matching buttons: '%s' == '%s'\n", but_a->drawstr, but_b->drawstr);
+  printf("matching buttons: '%s' == '%s'\n", but_a.drawstr, but_b.drawstr);
 #  endif
 
   /* this just needs to be a 'good-enough' comparison so we can know beyond
    * reasonable doubt that these buttons are the same between redraws.
    * if this fails it only means edit-source fails - campbell */
-  if (BLI_rctf_compare(&but_a->rect, &but_b->rect, FLT_EPSILON) && (but_a->type == but_b->type) &&
-      (but_a->rnaprop == but_b->rnaprop) && (but_a->optype == but_b->optype) &&
-      (but_a->unit_type == but_b->unit_type) && but_a->drawstr == but_b->drawstr)
+  if (BLI_rctf_compare(but_a.rect, but_b.rect, FLT_EPSILON) && (but_a.type == but_b.type) &&
+      (but_a.rnaprop == but_b.rnaprop) && (but_a.optype == but_b.optype) &&
+      (but_a.unit_type == but_b.unit_type) && but_a.drawstr == but_b.drawstr)
   {
     return true;
   }
@@ -2174,12 +2171,12 @@ void editsource_active_but_test(Button *but)
   editsource_info->hash.add(but, std::move(but_store));
 }
 
-static wmOperatorStatus editsource_text_edit(bContext *C,
-                                             wmOperator * /*op*/,
+static wmOperatorStatus editsource_text_edit(bContext &C,
+                                             const wmOperator * /*op*/,
                                              const char filepath[FILE_MAX],
                                              const int line)
 {
-  wmOperatorType *ot = WM_operatortype_find("TEXT_OT_jump_to_file_at_point", true);
+  wmOperatorType &ot = *WM_operatortype_find("TEXT_OT_jump_to_file_at_point", true);
 
   PointerRNA op_props = WM_operator_properties_create_ptr(ot);
   RNA_string_set(&op_props, "filepath", filepath);
@@ -2188,7 +2185,7 @@ static wmOperatorStatus editsource_text_edit(bContext *C,
 
   wmOperatorStatus result = WM_operator_name_call_ptr(
       C, ot, wm::OpCallContext::ExecDefault, &op_props, nullptr);
-  WM_operator_properties_free(&op_props);
+  WM_operator_properties_free(op_props);
   return result;
 }
 
@@ -2199,13 +2196,13 @@ static wmOperatorStatus editsource_exec(bContext *C, wmOperator *op)
   Button *but = nullptr;
 
   {
-    const bContextStore *ctx_store = CTX_store_get(C);
+    const bContextStore *ctx_store = CTX_store_get(*C);
     const PointerRNA *region_ptr = ctx_store ? CTX_store_ptr_lookup(
-                                                   ctx_store, "popup_region", RNA_Region) :
+                                                   *ctx_store, "popup_region", RNA_Region) :
                                                nullptr;
     if (region_ptr && region_ptr->has_data()) {
       region = region_ptr->data_as<ARegion>();
-      but = region_find_active_but(region);
+      but = region_find_active_but(*region);
       if (region->regiontype == RGN_TYPE_TEMPORARY && !but->block->handle->can_refresh) {
         BKE_report(op->reports,
                    RPT_ERROR,
@@ -2214,8 +2211,8 @@ static wmOperatorStatus editsource_exec(bContext *C, wmOperator *op)
       }
     }
     else {
-      but = context_active_but_get(C);
-      region = CTX_wm_region(C);
+      but = context_active_but_get(*C);
+      region = CTX_wm_region(*C);
     }
   }
 
@@ -2225,27 +2222,27 @@ static wmOperatorStatus editsource_exec(bContext *C, wmOperator *op)
     // printf("%s: begin\n", __func__);
 
     /* take care not to return before calling editsource_active_but_clear */
-    editsource_active_but_set(but);
+    editsource_active_but_set(*but);
 
     /* Needed so the active button does not get updated. */
-    button_active_free(C, but);
+    button_active_free(C, *but);
 
     /* redraw and get active button python info */
-    region_redraw_immediately(C, region);
+    region_redraw_immediately(C, *region);
 
     /* It's possible the key button referenced in `editsource_info` has been freed.
      * This typically happens with popovers but could happen in other situations, see: #140439. */
     Set<const Button *> valid_buttons_in_region;
     for (Block &block_base : region->runtime->uiblocks) {
       Block *block_pair[2] = {&block_base, block_base.oldblock};
-      for (Block *block : Span(block_pair, block_pair[1] ? 2 : 1)) {
-        for (Button &but : block->buttons()) {
+      for (const Block *block : Span(block_pair, block_pair[1] ? 2 : 1)) {
+        for (const Button &but : block->buttons()) {
           valid_buttons_in_region.add(&but);
         }
       }
     }
 
-    EditSourceButStore *but_store = nullptr;
+    const EditSourceButStore *but_store = nullptr;
     for (const auto &item : editsource_info->hash.items()) {
       const Button *but_key = item.key;
       if (but_key == nullptr) {
@@ -2256,7 +2253,7 @@ static wmOperatorStatus editsource_exec(bContext *C, wmOperator *op)
         continue;
       }
 
-      if (editsource_uibut_match(&editsource_info->but_orig, but_key)) {
+      if (editsource_uibut_match(editsource_info->but_orig, *but_key)) {
         but_store = item.value.get();
         break;
       }
@@ -2264,7 +2261,7 @@ static wmOperatorStatus editsource_exec(bContext *C, wmOperator *op)
 
     if (but_store) {
       if (but_store->py_dbg_line_number != -1) {
-        ret = editsource_text_edit(C, op, but_store->py_dbg_fn, but_store->py_dbg_line_number);
+        ret = editsource_text_edit(*C, op, but_store->py_dbg_fn, but_store->py_dbg_line_number);
       }
       else {
         BKE_report(
@@ -2335,9 +2332,9 @@ static void UI_OT_reloadtranslation(wmOperatorType *ot)
 
 static wmOperatorStatus button_press_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  const bScreen *screen = CTX_wm_screen(*C);
   const bool skip_depressed = RNA_boolean_get(op->ptr, "skip_depressed");
-  ARegion *region_prev = CTX_wm_region(C);
+  ARegion *region_prev = CTX_wm_region(*C);
   ARegion *region = screen ? BKE_screen_find_region_xy(screen, RGN_TYPE_ANY, event->xy) : nullptr;
 
   if (region == nullptr) {
@@ -2348,9 +2345,9 @@ static wmOperatorStatus button_press_invoke(bContext *C, wmOperator *op, const w
     return OPERATOR_PASS_THROUGH;
   }
 
-  CTX_wm_region_set(C, region);
-  Button *but = context_active_but_get(C);
-  CTX_wm_region_set(C, region_prev);
+  CTX_wm_region_set(*C, region);
+  Button *but = context_active_but_get(*C);
+  CTX_wm_region_set(*C, region_prev);
 
   if (but == nullptr) {
     return OPERATOR_PASS_THROUGH;
@@ -2363,11 +2360,11 @@ static wmOperatorStatus button_press_invoke(bContext *C, wmOperator *op, const w
    * having this avoids a minor drawing glitch. */
   void *but_optype = but->optype;
 
-  button_execute(C, region, but);
+  button_execute(C, *region, *but);
 
   but->optype = static_cast<wmOperatorType *>(but_optype);
 
-  WM_event_add_mousemove(CTX_wm_window(C));
+  WM_event_add_mousemove(*CTX_wm_window(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -2392,7 +2389,7 @@ static void UI_OT_button_execute(wmOperatorType *ot)
 
 static wmOperatorStatus button_string_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Button *but = context_active_but_get_respect_popup(C);
+  Button *but = context_active_but_get_respect_popup(*C);
 
   if (but) {
     button_active_string_clear_and_exit(C, but);
@@ -2418,13 +2415,13 @@ static void UI_OT_button_string_clear(wmOperatorType *ot)
 /** \name Drop Color Operator
  * \{ */
 
-bool drop_color_poll(bContext *C, wmDrag *drag, const wmEvent * /*event*/)
+bool drop_color_poll(const bContext &C, wmDrag &drag, const wmEvent * /*event*/)
 {
   /* should only return true for regions that include buttons, for now
    * return true always */
-  if (drag->type == WM_DRAG_COLOR) {
-    SpaceImage *sima = CTX_wm_space_image(C);
-    ARegion *region = CTX_wm_region(C);
+  if (drag.type == WM_DRAG_COLOR) {
+    const SpaceImage *sima = CTX_wm_space_image(C);
+    const ARegion *region = CTX_wm_region(C);
 
     if (button_active_drop_color(C)) {
       return true;
@@ -2440,18 +2437,18 @@ bool drop_color_poll(bContext *C, wmDrag *drag, const wmEvent * /*event*/)
   return false;
 }
 
-void drop_color_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *drop)
+void drop_color_copy(bContext & /*C*/, wmDrag &drag, wmDropBox &drop)
 {
-  DragColorHandle *drag_info = static_cast<DragColorHandle *>(drag->poin);
+  const DragColorHandle &drag_info = *static_cast<DragColorHandle *>(drag.poin);
 
-  RNA_float_set_array(drop->ptr, "color", drag_info->color);
-  RNA_boolean_set(drop->ptr, "gamma", drag_info->gamma_corrected);
-  RNA_boolean_set(drop->ptr, "has_alpha", drag_info->has_alpha);
+  RNA_float_set_array(drop.ptr, "color", drag_info.color);
+  RNA_boolean_set(drop.ptr, "gamma", drag_info.gamma_corrected);
+  RNA_boolean_set(drop.ptr, "has_alpha", drag_info.has_alpha);
 }
 
 static wmOperatorStatus drop_color_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   Button *but = nullptr;
 
   float color[4];
@@ -2469,23 +2466,23 @@ static wmOperatorStatus drop_color_invoke(bContext *C, wmOperator *op, const wmE
       color[3] = 1.0f;
     }
 
-    if (RNA_property_subtype(but->rnaprop) == PROP_COLOR_GAMMA) {
+    if (RNA_property_subtype(*but->rnaprop) == PROP_COLOR_GAMMA) {
       if (!gamma) {
         IMB_colormanagement_scene_linear_to_srgb_v3(color, color);
       }
-      RNA_property_float_set_array_at_most(&but->rnapoin, but->rnaprop, color, ARRAY_SIZE(color));
+      RNA_property_float_set_array_at_most(but->rnapoin, *but->rnaprop, color, ARRAY_SIZE(color));
       RNA_property_update(C, &but->rnapoin, but->rnaprop);
     }
-    else if (RNA_property_subtype(but->rnaprop) == PROP_COLOR) {
+    else if (RNA_property_subtype(*but->rnaprop) == PROP_COLOR) {
       if (gamma) {
         IMB_colormanagement_srgb_to_scene_linear_v3(color, color);
       }
-      RNA_property_float_set_array_at_most(&but->rnapoin, but->rnaprop, color, ARRAY_SIZE(color));
+      RNA_property_float_set_array_at_most(but->rnapoin, *but->rnaprop, color, ARRAY_SIZE(color));
       RNA_property_update(C, &but->rnapoin, but->rnaprop);
     }
 
-    if (button_flag_is_set(but, BUT_UNDO)) {
-      ED_undo_push(C, RNA_property_ui_name(but->rnaprop));
+    if (button_flag_is_set(*but, BUT_UNDO)) {
+      ED_undo_push(*C, RNA_property_ui_name(but->rnaprop));
     }
   }
   else {
@@ -2493,10 +2490,10 @@ static wmOperatorStatus drop_color_invoke(bContext *C, wmOperator *op, const wmE
       srgb_to_linearrgb_v3_v3(color, color);
     }
 
-    ED_imapaint_bucket_fill(C, color, op, event->mval);
+    ED_imapaint_bucket_fill(*C, color, op, event->mval);
   }
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -2532,7 +2529,7 @@ static bool drop_name_poll(bContext *C)
     return false;
   }
 
-  const Button *but = button_active_drop_name_button(C);
+  const Button *but = button_active_drop_name_button(*C);
   if (!but) {
     return false;
   }
@@ -2546,7 +2543,7 @@ static bool drop_name_poll(bContext *C)
 
 static wmOperatorStatus drop_name_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Button *but = button_active_drop_name_button(C);
+  Button &but = *button_active_drop_name_button(*C);
   std::string str = RNA_string_get(op->ptr, "string");
 
   button_set_string_interactive(C, but, str.c_str());
@@ -2576,12 +2573,12 @@ static void UI_OT_drop_name(wmOperatorType *ot)
 
 static bool uilist_focused_poll(bContext *C)
 {
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!region) {
     return false;
   }
-  const wmWindow *win = CTX_wm_window(C);
-  const uiList *list = uilist_find_mouse_over(region, win->runtime->eventstate);
+  const wmWindow &win = *CTX_wm_window(*C);
+  const uiList *list = uilist_find_mouse_over(region, win.runtime->eventstate);
 
   return list != nullptr;
 }
@@ -2590,14 +2587,14 @@ static bool uilist_focused_poll(bContext *C)
  * Ensure the filter options are set to be visible in the UI list.
  * \return if the visibility changed, requiring a redraw.
  */
-static bool uilist_unhide_filter_options(uiList *list)
+static bool uilist_unhide_filter_options(uiList &list)
 {
-  if (list->filter_flag & UILST_FLT_SHOW) {
+  if (list.filter_flag & UILST_FLT_SHOW) {
     /* Nothing to be done. */
     return false;
   }
 
-  list->filter_flag |= UILST_FLT_SHOW;
+  list.filter_flag |= UILST_FLT_SHOW;
   return true;
 }
 
@@ -2605,15 +2602,14 @@ static wmOperatorStatus uilist_start_filter_invoke(bContext *C,
                                                    wmOperator * /*op*/,
                                                    const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  uiList *list = uilist_find_mouse_over(region, event);
+  ARegion &region = *CTX_wm_region(*C);
+  uiList &list = *uilist_find_mouse_over(&region, event);
   /* Poll should check. */
-  BLI_assert(list != nullptr);
 
   if (uilist_unhide_filter_options(list)) {
-    ED_region_tag_redraw(region);
+    ED_region_tag_redraw(&region);
   }
-  ED_region_activate_rna_prop(C, region, list, "filter_name");
+  ED_region_activate_rna_prop(C, region, &list, "filter_name");
 
   return OPERATOR_FINISHED;
 }
@@ -2634,7 +2630,7 @@ static void UI_OT_list_start_filter(wmOperatorType *ot)
 /** \name UI View Start Filter Operator
  * \{ */
 
-static AbstractView *get_view_focused(bContext *C)
+static AbstractView *get_view_focused(const bContext &C)
 {
   const wmWindow *win = CTX_wm_window(C);
   if (!(win && win->runtime->eventstate)) {
@@ -2646,12 +2642,12 @@ static AbstractView *get_view_focused(bContext *C)
   if (!region) {
     return nullptr;
   }
-  return region_view_find_at(region, win->runtime->eventstate->xy, 0);
+  return region_view_find_at(*region, win->runtime->eventstate->xy, 0);
 }
 
 static bool view_focused_poll(bContext *C)
 {
-  const AbstractView *view = get_view_focused(C);
+  const AbstractView *view = get_view_focused(*C);
   return view != nullptr;
 }
 
@@ -2659,10 +2655,10 @@ static wmOperatorStatus view_start_filter_invoke(bContext *C,
                                                  wmOperator * /*op*/,
                                                  const wmEvent *event)
 {
-  const ARegion *region = CTX_wm_region(C);
-  const AbstractView *hovered_view = region_view_find_at(region, event->xy, 0);
+  const ARegion &region = *CTX_wm_region(*C);
+  const AbstractView &hovered_view = *region_view_find_at(region, event->xy, 0);
 
-  if (!hovered_view->begin_filtering(*C)) {
+  if (!hovered_view.begin_filtering(*C)) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
@@ -2689,15 +2685,15 @@ static void UI_OT_view_start_filter(wmOperatorType *ot)
 
 static bool view_drop_poll(bContext *C)
 {
-  const wmWindow *win = CTX_wm_window(C);
+  const wmWindow *win = CTX_wm_window(*C);
   if (!(win && win->runtime->eventstate)) {
     return false;
   }
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (region == nullptr) {
     return false;
   }
-  return region_views_find_drop_target_at(region, win->runtime->eventstate->xy) != nullptr;
+  return region_views_find_drop_target_at(*region, win->runtime->eventstate->xy) != nullptr;
 }
 
 static wmOperatorStatus view_drop_invoke(bContext *C, wmOperator * /*op*/, const wmEvent *event)
@@ -2706,12 +2702,12 @@ static wmOperatorStatus view_drop_invoke(bContext *C, wmOperator * /*op*/, const
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   std::unique_ptr<DropTargetInterface> drop_target = region_views_find_drop_target_at(region,
                                                                                       event->xy);
 
   if (!drop_target_apply_drop(*C,
-                              *region,
+                              region,
                               *event,
                               *drop_target,
                               *static_cast<const ListBaseT<wmDrag> *>(event->customdata)))
@@ -2719,7 +2715,7 @@ static wmOperatorStatus view_drop_invoke(bContext *C, wmOperator * /*op*/, const
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
   return OPERATOR_FINISHED;
 }
 
@@ -2743,7 +2739,7 @@ static void UI_OT_view_drop(wmOperatorType *ot)
 
 static bool view_scroll_poll(bContext *C)
 {
-  const AbstractView *view = get_view_focused(C);
+  const AbstractView *view = get_view_focused(*C);
   if (!view) {
     return false;
   }
@@ -2753,13 +2749,13 @@ static bool view_scroll_poll(bContext *C)
 
 static wmOperatorStatus view_scroll_invoke(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  ARegion *region = CTX_wm_region(*C);
   int type = event->type;
   bool invert_direction = false;
 
   if (type == MOUSEPAN) {
     int dummy_val;
-    pan_to_scroll(event, &type, &dummy_val);
+    pan_to_scroll(*event, type, dummy_val);
 
     /* 'pan_to_scroll' gives the absolute direction. */
     if (event->flag & WM_EVENT_SCROLL_INVERT) {
@@ -2767,7 +2763,7 @@ static wmOperatorStatus view_scroll_invoke(bContext *C, wmOperator * /*op*/, con
     }
   }
 
-  AbstractView *view = get_view_focused(C);
+  AbstractView *view = get_view_focused(*C);
   std::optional<ViewScrollDirection> direction =
       [type, invert_direction]() -> std::optional<ViewScrollDirection> {
     switch (type) {
@@ -2817,7 +2813,7 @@ static void UI_OT_view_scroll(wmOperatorType *ot)
  *
  * \{ */
 
-static AbstractViewItem *find_active_view_item(bContext *C)
+static AbstractViewItem *find_active_view_item(const bContext &C)
 {
   const AbstractView *view = get_view_focused(C);
   if (!view) {
@@ -2834,25 +2830,25 @@ static AbstractViewItem *find_active_view_item(bContext *C)
 
 static bool view_item_rename_poll(bContext *C)
 {
-  const AbstractView *view = get_view_focused(C);
+  const AbstractView *view = get_view_focused(*C);
   if (view == nullptr) {
     return false;
   }
-  const AbstractViewItem *active_item = find_active_view_item(C);
+  const AbstractViewItem *active_item = find_active_view_item(*C);
   return active_item != nullptr && view_item_can_rename(*active_item);
 }
 
 static wmOperatorStatus view_item_rename_exec(bContext *C, wmOperator * /*op*/)
 {
-  ARegion *region = CTX_wm_region(C);
-  AbstractViewItem *active_item = find_active_view_item(C);
+  ARegion *region = CTX_wm_region(*C);
+  AbstractViewItem &active_item = *find_active_view_item(*C);
 
-  if (AbstractTreeView *tree_view = dynamic_cast<AbstractTreeView *>(&active_item->get_view())) {
+  if (AbstractTreeView *tree_view = dynamic_cast<AbstractTreeView *>(&active_item.get_view())) {
     /* In tree views, ensure the active item is visible when renaming starts. */
     tree_view->scroll_active_into_view(C, true);
   }
 
-  view_item_begin_rename(*active_item);
+  view_item_begin_rename(active_item);
   ED_region_tag_redraw(region);
 
   return OPERATOR_FINISHED;
@@ -2943,10 +2939,10 @@ static std::pair<AbstractView *, AbstractViewItem *> select_operator_view_and_it
     int region_xy[2];
     region_xy[0] = RNA_int_get(op.ptr, "mouse_x");
     region_xy[1] = RNA_int_get(op.ptr, "mouse_y");
-    region_to_window(&region, region_xy[0], region_xy[1], &window_xy[0], &window_xy[1]);
+    region_to_window(region, region_xy[0], region_xy[1], window_xy[0], window_xy[1]);
   }
 
-  AbstractView *view = region_view_find_at(&region, window_xy, 0);
+  AbstractView *view = region_view_find_at(region, window_xy, 0);
   AbstractViewItem *item = region_views_find_item_at(region, window_xy);
   BLI_assert(!item || &item->get_view() == view);
 
@@ -2955,7 +2951,7 @@ static std::pair<AbstractView *, AbstractViewItem *> select_operator_view_and_it
 
 static wmOperatorStatus view_item_select_exec(bContext *C, wmOperator *op)
 {
-  ARegion &region = *CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   auto [view, clicked_item] = select_operator_view_and_item_find_xy(region, *op);
 
   if (!view) {
@@ -2977,7 +2973,7 @@ static wmOperatorStatus view_item_select_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus view_item_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const ARegion &region = *CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   const AbstractViewItem *clicked_item = region_views_find_item_at(region, event->xy);
 
   /* Wait with selecting to see if there's a click or drag event, if requested by the view item. */
@@ -3001,7 +2997,7 @@ static void UI_OT_view_item_select(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
   PropertyRNA *prop = RNA_def_boolean(ot->srna, "extend", false, "extend", "Extend Selection");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(ot->srna,
@@ -3023,9 +3019,9 @@ static wmOperatorStatus view_item_delete_invoke(bContext *C,
                                                 wmOperator * /*op*/,
                                                 const wmEvent * /*event*/)
 {
-  AbstractView *view = get_view_focused(C);
+  const AbstractView &view = *get_view_focused(*C);
 
-  view->foreach_view_item([&](AbstractViewItem &item) {
+  view.foreach_view_item([&](AbstractViewItem &item) {
     if (!item.is_filtered_visible()) {
       return;
     }
@@ -3068,34 +3064,34 @@ static wmOperatorStatus ui_view_item_navigate_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent * /*event*/)
 {
-  ARegion &region = *CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   const Direction direction = RNA_enum_get<Direction>(op->ptr, "direction");
-  AbstractView *view = get_view_focused(C);
+  AbstractView &view = *get_view_focused(*C);
 
-  AbstractViewItem *from = view->find_active_or_visible_item();
+  AbstractViewItem *from = view.find_active_or_visible_item();
   AbstractViewItem *next_item = nullptr;
   switch (direction) {
     case Direction::UP: {
-      next_item = view->navigate_up(from);
+      next_item = view.navigate_up(from);
       break;
     }
     case Direction::Down: {
-      next_item = view->navigate_down(from);
+      next_item = view.navigate_down(from);
       break;
     }
     case Direction::LEFT: {
-      next_item = view->navigate_left(from);
+      next_item = view.navigate_left(from);
       break;
     }
     case Direction::RIGHT: {
-      next_item = view->navigate_right(from);
+      next_item = view.navigate_right(from);
       break;
     }
   }
 
   if (next_item) {
-    view_item_click_select(*C, next_item, *view, false, false, false);
-    view->scroll_active_into_view(C);
+    view_item_click_select(*C, next_item, view, false, false, false);
+    view.scroll_active_into_view(C);
   }
 
   ED_region_tag_redraw(&region);
@@ -3149,10 +3145,10 @@ static wmOperatorStatus ui_view_item_focus_invoke(bContext *C,
                                                   wmOperator * /*op*/,
                                                   const wmEvent * /*event*/)
 {
-  ARegion *region = CTX_wm_region(C);
-  AbstractView *view = get_view_focused(C);
+  ARegion *region = CTX_wm_region(*C);
+  AbstractView &view = *get_view_focused(*C);
 
-  view->scroll_active_into_view(C, true);
+  view.scroll_active_into_view(C, true);
   ED_region_tag_redraw(region);
 
   return OPERATOR_FINISHED;
@@ -3182,12 +3178,12 @@ static wmOperatorStatus ui_view_item_scroll_page_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent * /*event*/)
 {
-  ARegion &region = *CTX_wm_region(C);
-  AbstractView *view = get_view_focused(C);
+  ARegion &region = *CTX_wm_region(*C);
+  AbstractView &view = *get_view_focused(*C);
   const PageScrollDirection direction = RNA_enum_get<PageScrollDirection>(op->ptr,
                                                                           "scroll_direction");
 
-  view->page_scroll(C, direction);
+  view.page_scroll(C, direction);
 
   ED_region_tag_redraw(&region);
   return OPERATOR_FINISHED;
@@ -3265,9 +3261,9 @@ static wmOperatorStatus drop_material_exec(bContext *C, wmOperator *op)
 
   BKE_object_material_assign(bmain, ob, ma, target_slot, BKE_MAT_ASSIGN_USERPREF);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, ob);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_LINKS, ma);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, ob);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_LINKS, ma);
   DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
 
   return OPERATOR_FINISHED;
@@ -3283,7 +3279,7 @@ static void UI_OT_drop_material(wmOperatorType *ot)
   ot->exec = drop_material_exec;
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  WM_operator_properties_id_lookup(ot, false);
+  WM_operator_properties_id_lookup(*ot, false);
 }
 
 /** \} */
@@ -3295,22 +3291,22 @@ static void UI_OT_drop_material(wmOperatorType *ot)
 
 static wmOperatorStatus region_start_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  ARegion *region = CTX_wm_region(C);
-  if (!(region->flag & RGN_FLAG_SEARCH_FILTER_SHOW)) {
-    region->flag |= RGN_FLAG_SEARCH_FILTER_SHOW;
+  ARegion &region = *CTX_wm_region(*C);
+  if (!(region.flag & RGN_FLAG_SEARCH_FILTER_SHOW)) {
+    region.flag |= RGN_FLAG_SEARCH_FILTER_SHOW;
     region_panels_sort_for_search_filter_visibility_change(C, region);
   }
   if (ui::panel_region_visible_width_ensure(region)) {
-    WM_event_add_notifier(C, NC_SCREEN | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_SCREEN | NA_EDITED, nullptr);
   }
-  ED_region_activate_rna_prop(C, region, region, "search_filter");
+  ED_region_activate_rna_prop(C, region, &region, "search_filter");
   return OPERATOR_FINISHED;
 }
 
 static bool region_start_filter_poll(blender::bContext *C)
 {
-  ARegion *region = CTX_wm_region(C);
-  return region && BKE_regiontype_uses_panel_categories_search(region->runtime->type);
+  const ARegion *region = CTX_wm_region(*C);
+  return region && BKE_regiontype_uses_panel_categories_search(*region->runtime->type);
 }
 
 static void UI_OT_region_start_filter(wmOperatorType *ot)
@@ -3324,20 +3320,20 @@ static void UI_OT_region_start_filter(wmOperatorType *ot)
 
 static wmOperatorStatus region_clear_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  ARegion *region = CTX_wm_region(C);
-  region->runtime->search_filter.clear();
-  region->runtime->categories_search_match.clear();
-  ED_region_search_filter_update(CTX_wm_area(C), region);
-  ED_region_tag_redraw(region);
-  region->flag &= ~RGN_FLAG_SEARCH_FILTER_SHOW;
+  ARegion &region = *CTX_wm_region(*C);
+  region.runtime->search_filter.clear();
+  region.runtime->categories_search_match.clear();
+  ED_region_search_filter_update(CTX_wm_area(*C), region);
+  ED_region_tag_redraw(&region);
+  region.flag &= ~RGN_FLAG_SEARCH_FILTER_SHOW;
   region_panels_sort_for_search_filter_visibility_change(C, region);
   return OPERATOR_FINISHED;
 }
 
 static bool region_clear_filter_poll(blender::bContext *C)
 {
-  ARegion *region = CTX_wm_region(C);
-  return region && BKE_region_panel_categories_search_filter_visible(region);
+  const ARegion *region = CTX_wm_region(*C);
+  return region && BKE_region_panel_categories_search_filter_visible(*region);
 }
 
 static void UI_OT_region_clear_filter(wmOperatorType *ot)
@@ -3407,10 +3403,10 @@ void operatortypes_ui()
   WM_operatortype_append(UI_OT_region_start_filter);
   WM_operatortype_append(UI_OT_region_clear_filter);
 
-  WM_menutype_add(UI_MT_color_space_select());
+  WM_menutype_add(&UI_MT_color_space_select());
 }
 
-void keymap_ui(wmKeyConfig *keyconf)
+void keymap_ui(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "User Interface", SPACE_EMPTY, RGN_TYPE_WINDOW);
 

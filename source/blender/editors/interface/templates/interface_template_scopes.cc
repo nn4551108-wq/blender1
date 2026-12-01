@@ -26,7 +26,7 @@ void template_histogram(Layout *layout, PointerRNA *ptr, const StringRefNull pro
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     return;
   }
 
@@ -34,19 +34,19 @@ void template_histogram(Layout *layout, PointerRNA *ptr, const StringRefNull pro
   if (!cptr || !RNA_struct_is_a(cptr.type, RNA_Histogram)) {
     return;
   }
-  Histogram *hist = static_cast<Histogram *>(cptr.data);
+  Histogram &hist = *static_cast<Histogram *>(cptr.data);
 
-  if (hist->height < UI_UNIT_Y) {
-    hist->height = UI_UNIT_Y;
+  if (hist.height < UI_UNIT_Y) {
+    hist.height = UI_UNIT_Y;
   }
-  else if (hist->height > UI_UNIT_Y * 20) {
-    hist->height = UI_UNIT_Y * 20;
+  else if (hist.height > UI_UNIT_Y * 20) {
+    hist.height = UI_UNIT_Y * 20;
   }
 
   Layout &col = layout->column(true);
   Block *block = col.block();
 
-  uiDefBut(block, ButtonType::Histogram, "", 0, 0, UI_UNIT_X * 10, hist->height, hist, 0, 0, "");
+  uiDefBut(block, ButtonType::Histogram, "", 0, 0, UI_UNIT_X * 10, hist.height, &hist, 0, 0, "");
 
   /* Resize grip. */
   uiDefIconButV(block,
@@ -56,7 +56,7 @@ void template_histogram(Layout *layout, PointerRNA *ptr, const StringRefNull pro
                 0,
                 UI_UNIT_X * 10,
                 short(UI_UNIT_Y * 0.3f),
-                &hist->height,
+                &hist.height,
                 UI_UNIT_Y,
                 UI_UNIT_Y * 20.0f,
                 "");
@@ -72,7 +72,7 @@ void template_waveform(Layout *layout, PointerRNA *ptr, const StringRefNull prop
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     return;
   }
 
@@ -80,16 +80,16 @@ void template_waveform(Layout *layout, PointerRNA *ptr, const StringRefNull prop
   if (!cptr || !RNA_struct_is_a(cptr.type, RNA_Scopes)) {
     return;
   }
-  Scopes *scopes = static_cast<Scopes *>(cptr.data);
+  Scopes &scopes = *static_cast<Scopes *>(cptr.data);
 
   Layout &col = layout->column(true);
   Block *block = col.block();
 
-  if (scopes->wavefrm_height < UI_UNIT_Y) {
-    scopes->wavefrm_height = UI_UNIT_Y;
+  if (scopes.wavefrm_height < UI_UNIT_Y) {
+    scopes.wavefrm_height = UI_UNIT_Y;
   }
-  else if (scopes->wavefrm_height > UI_UNIT_Y * 20) {
-    scopes->wavefrm_height = UI_UNIT_Y * 20;
+  else if (scopes.wavefrm_height > UI_UNIT_Y * 20) {
+    scopes.wavefrm_height = UI_UNIT_Y * 20;
   }
 
   uiDefBut(block,
@@ -98,8 +98,8 @@ void template_waveform(Layout *layout, PointerRNA *ptr, const StringRefNull prop
            0,
            0,
            UI_UNIT_X * 10,
-           scopes->wavefrm_height,
-           scopes,
+           scopes.wavefrm_height,
+           &scopes,
            0,
            0,
            "");
@@ -112,7 +112,7 @@ void template_waveform(Layout *layout, PointerRNA *ptr, const StringRefNull prop
                 0,
                 UI_UNIT_X * 10,
                 short(UI_UNIT_Y * 0.3f),
-                &scopes->wavefrm_height,
+                &scopes.wavefrm_height,
                 UI_UNIT_Y,
                 UI_UNIT_Y * 20.0f,
                 "");
@@ -128,7 +128,7 @@ void template_vectorscope(Layout *layout, PointerRNA *ptr, const StringRefNull p
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     return;
   }
 
@@ -136,13 +136,13 @@ void template_vectorscope(Layout *layout, PointerRNA *ptr, const StringRefNull p
   if (!cptr || !RNA_struct_is_a(cptr.type, RNA_Scopes)) {
     return;
   }
-  Scopes *scopes = static_cast<Scopes *>(cptr.data);
+  Scopes &scopes = *static_cast<Scopes *>(cptr.data);
 
-  if (scopes->vecscope_height < UI_UNIT_Y) {
-    scopes->vecscope_height = UI_UNIT_Y;
+  if (scopes.vecscope_height < UI_UNIT_Y) {
+    scopes.vecscope_height = UI_UNIT_Y;
   }
-  else if (scopes->vecscope_height > UI_UNIT_Y * 20) {
-    scopes->vecscope_height = UI_UNIT_Y * 20;
+  else if (scopes.vecscope_height > UI_UNIT_Y * 20) {
+    scopes.vecscope_height = UI_UNIT_Y * 20;
   }
 
   Layout &col = layout->column(true);
@@ -154,8 +154,8 @@ void template_vectorscope(Layout *layout, PointerRNA *ptr, const StringRefNull p
            0,
            0,
            UI_UNIT_X * 10,
-           scopes->vecscope_height,
-           scopes,
+           scopes.vecscope_height,
+           &scopes,
            0,
            0,
            "");
@@ -168,7 +168,7 @@ void template_vectorscope(Layout *layout, PointerRNA *ptr, const StringRefNull p
                 0,
                 UI_UNIT_X * 10,
                 short(UI_UNIT_Y * 0.3f),
-                &scopes->vecscope_height,
+                &scopes.vecscope_height,
                 UI_UNIT_Y,
                 UI_UNIT_Y * 20.0f,
                 "");

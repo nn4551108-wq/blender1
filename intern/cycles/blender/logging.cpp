@@ -45,8 +45,8 @@ void CCL_log_init()
       });
 
   /* Map log level from CLOG. */
-  const CLG_LogType *log_type = CLOG_ENSURE(&LOG);
-  switch (log_type->level) {
+  const CLG_LogType &log_type = *CLOG_ENSURE(&LOG);
+  switch (log_type.level) {
     case CLG_LEVEL_FATAL:
       ccl::log_level_set(ccl::LOG_LEVEL_FATAL);
       break;

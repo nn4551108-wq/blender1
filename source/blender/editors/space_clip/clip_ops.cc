@@ -71,80 +71,80 @@ namespace blender {
 /** \name View Navigation Utilities
  * \{ */
 
-static void sclip_zoom_set(const bContext *C,
+static void sclip_zoom_set(const bContext &C,
                            float zoom,
                            const float location[2],
                            const bool zoom_to_pos)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceClip &sc = *CTX_wm_space_clip(C);
+  const ARegion *region = CTX_wm_region(C);
 
-  float oldzoom = sc->zoom;
+  float oldzoom = sc.zoom;
   int width, height;
 
-  sc->zoom = zoom;
+  sc.zoom = zoom;
 
-  if (sc->zoom < 0.1f || sc->zoom > 4.0f) {
+  if (sc.zoom < 0.1f || sc.zoom > 4.0f) {
     /* check zoom limits */
-    ED_space_clip_get_size(sc, &width, &height);
+    ED_space_clip_get_size(sc, width, height);
 
-    width *= sc->zoom;
-    height *= sc->zoom;
+    width *= sc.zoom;
+    height *= sc.zoom;
 
-    if ((width < 4) && (height < 4) && sc->zoom < oldzoom) {
-      sc->zoom = oldzoom;
+    if ((width < 4) && (height < 4) && sc.zoom < oldzoom) {
+      sc.zoom = oldzoom;
     }
-    else if (BLI_rcti_size_x(&region->winrct) <= sc->zoom) {
-      sc->zoom = oldzoom;
+    else if (BLI_rcti_size_x(&region->winrct) <= sc.zoom) {
+      sc.zoom = oldzoom;
     }
-    else if (BLI_rcti_size_y(&region->winrct) <= sc->zoom) {
-      sc->zoom = oldzoom;
+    else if (BLI_rcti_size_y(region->winrct) <= sc.zoom) {
+      sc.zoom = oldzoom;
     }
   }
 
   if (zoom_to_pos && location) {
     float aspx, aspy, w, h, dx, dy;
 
-    ED_space_clip_get_size(sc, &width, &height);
-    ED_space_clip_get_aspect(sc, &aspx, &aspy);
+    ED_space_clip_get_size(sc, width, height);
+    ED_space_clip_get_aspect(sc, aspx, aspy);
 
     w = width * aspx;
     h = height * aspy;
 
-    dx = ((location[0] - 0.5f) * w - sc->xof) * (sc->zoom - oldzoom) / sc->zoom;
-    dy = ((location[1] - 0.5f) * h - sc->yof) * (sc->zoom - oldzoom) / sc->zoom;
+    dx = ((location[0] - 0.5f) * w - sc.xof) * (sc.zoom - oldzoom) / sc.zoom;
+    dy = ((location[1] - 0.5f) * h - sc.yof) * (sc.zoom - oldzoom) / sc.zoom;
 
     if (clip_view_has_locked_selection(C)) {
-      sc->xlockof += dx;
-      sc->ylockof += dy;
+      sc.xlockof += dx;
+      sc.ylockof += dy;
     }
     else {
-      sc->xof += dx;
-      sc->yof += dy;
+      sc.xof += dx;
+      sc.yof += dy;
     }
   }
 }
 
-static void sclip_zoom_set_factor(const bContext *C,
+static void sclip_zoom_set_factor(const bContext &C,
                                   float zoomfac,
                                   const float location[2],
                                   const bool zoom_to_pos)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
 
-  sclip_zoom_set(C, sc->zoom * zoomfac, location, zoom_to_pos);
+  sclip_zoom_set(C, sc.zoom * zoomfac, location, zoom_to_pos);
 }
 
-static void sclip_zoom_set_factor_exec(bContext *C, const wmEvent *event, float factor)
+static void sclip_zoom_set_factor_exec(const bContext &C, const wmEvent *event, float factor)
 {
   ARegion *region = CTX_wm_region(C);
 
   float location[2], *mpos = nullptr;
 
   if (event) {
-    SpaceClip *sc = CTX_wm_space_clip(C);
+    const SpaceClip &sc = *CTX_wm_space_clip(C);
 
-    ED_clip_mouse_pos(sc, region, event->mval, location);
+    ED_clip_mouse_pos(sc, *region, event->mval, location);
     mpos = location;
   }
 
@@ -159,25 +159,25 @@ static void sclip_zoom_set_factor_exec(bContext *C, const wmEvent *event, float 
 /** \name Open Clip Operator
  * \{ */
 
-static void clip_filesel(bContext *C, wmOperator *op, const char *dirpath)
+static void clip_filesel(bContext *C, wmOperator &op, const char *dirpath)
 {
-  RNA_string_set(op->ptr, "directory", dirpath);
+  RNA_string_set(op.ptr, "directory", dirpath);
 
-  WM_event_add_fileselect(C, op);
+  WM_event_add_fileselect(C, &op);
 }
 
-static void open_init(bContext *C, wmOperator *op)
+static void open_init(const bContext &C, wmOperator &op)
 {
   PropertyPointerRNA *pprop;
 
-  op->customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
-  ui::context_active_but_prop_get_templateID(C, &pprop->ptr, &pprop->prop);
+  op.customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
+  ui::context_active_but_prop_get_templateID(C, pprop->ptr, &pprop->prop);
 }
 
 static void open_cancel(bContext * /*C*/, wmOperator *op)
 {
   if (op->customdata) {
-    PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
+    const PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
     op->customdata = nullptr;
     MEM_delete(pprop);
   }
@@ -185,8 +185,8 @@ static void open_cancel(bContext * /*C*/, wmOperator *op)
 
 static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  bScreen *screen = CTX_wm_screen(C);
+  SpaceClip *sc = CTX_wm_space_clip(*C);
+  bScreen *screen = CTX_wm_screen(*C);
   Main *bmain = CTX_data_main(C);
   PropertyPointerRNA *pprop;
   MovieClip *clip = nullptr;
@@ -204,7 +204,7 @@ static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
     }
 
     prop = RNA_struct_find_property(op->ptr, "files");
-    RNA_property_collection_lookup_int(op->ptr, prop, 0, &fileptr);
+    RNA_property_collection_lookup_int(*op->ptr, *prop, 0, fileptr);
     RNA_string_get(&fileptr, "name", file_only);
 
     BLI_path_join(filepath, dir_only, file_only);
@@ -238,7 +238,7 @@ static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
   }
 
   if (!op->customdata) {
-    open_init(C, op);
+    open_init(*C, *op);
   }
 
   /* hook into UI */
@@ -254,10 +254,10 @@ static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
     RNA_property_update(C, &pprop->ptr, pprop->prop);
   }
   else if (sc) {
-    ED_space_clip_set_clip(C, screen, sc, clip);
+    ED_space_clip_set_clip(C, screen, *sc, clip);
   }
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_ADDED, clip);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_ADDED, clip);
 
   DEG_relations_tag_update(bmain);
   op->customdata = nullptr;
@@ -268,12 +268,12 @@ static wmOperatorStatus open_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
   char dirpath[FILE_MAX];
-  MovieClip *clip = nullptr;
+  const MovieClip *clip = nullptr;
 
   if (sc) {
-    clip = ED_space_clip_get_clip(sc);
+    clip = ED_space_clip_get_clip(*sc);
   }
 
   if (clip) {
@@ -294,9 +294,9 @@ static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent *
     RNA_boolean_set(op->ptr, "relative_path", (U.flag & USER_RELPATHS) != 0);
   }
 
-  open_init(C, op);
+  open_init(*C, *op);
 
-  clip_filesel(C, op, dirpath);
+  clip_filesel(C, *op, dirpath);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -317,7 +317,7 @@ void CLIP_OT_open(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE | FILE_TYPE_MOVIE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -340,10 +340,10 @@ static wmOperatorStatus reload_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  WM_jobs_kill_type(CTX_wm_manager(C), nullptr, WM_JOB_TYPE_CLIP_PREFETCH);
+  WM_jobs_kill_type(*CTX_wm_manager(*C), nullptr, WM_JOB_TYPE_CLIP_PREFETCH);
   DEG_id_tag_update(&clip->id, ID_RECALC_SOURCE);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, clip);
 
   return OPERATOR_FINISHED;
 }
@@ -377,22 +377,22 @@ struct ViewPanData {
 
 }  // namespace
 
-static void view_pan_init(bContext *C, wmOperator *op, const wmEvent *event)
+static void view_pan_init(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow &win = *CTX_wm_window(C);
   SpaceClip *sc = CTX_wm_space_clip(C);
   ViewPanData *vpd;
 
-  op->customdata = vpd = MEM_new_zeroed<ViewPanData>("ClipViewPanData");
+  op.customdata = vpd = MEM_new_zeroed<ViewPanData>("ClipViewPanData");
 
   /* Grab will be set when running from gizmo. */
   vpd->own_cursor = WM_cursor_modal_is_set_ok(win);
   if (vpd->own_cursor) {
-    WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
+    WM_cursor_modal_set(&win, WM_CURSOR_NSEW_SCROLL);
   }
 
-  vpd->x = event->xy[0];
-  vpd->y = event->xy[1];
+  vpd->x = event.xy[0];
+  vpd->y = event.xy[1];
 
   if (clip_view_has_locked_selection(C)) {
     vpd->vec = &sc->xlockof;
@@ -404,35 +404,35 @@ static void view_pan_init(bContext *C, wmOperator *op, const wmEvent *event)
   copy_v2_v2(&vpd->xof, vpd->vec);
   copy_v2_v2(&vpd->xorig, &vpd->xof);
 
-  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event.type);
 
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
 }
 
-static void view_pan_exit(bContext *C, wmOperator *op, bool cancel)
+static void view_pan_exit(const bContext *C, wmOperator &op, bool cancel)
 {
-  ViewPanData *vpd = static_cast<ViewPanData *>(op->customdata);
+  ViewPanData &vpd = *static_cast<ViewPanData *>(op.customdata);
 
   if (cancel) {
-    copy_v2_v2(vpd->vec, &vpd->xorig);
+    copy_v2_v2(vpd.vec, &vpd.xorig);
 
-    ED_region_tag_redraw(CTX_wm_region(C));
+    ED_region_tag_redraw(CTX_wm_region(*C));
   }
 
-  if (vpd->own_cursor) {
-    WM_cursor_modal_restore(CTX_wm_window(C));
+  if (vpd.own_cursor) {
+    WM_cursor_modal_restore(CTX_wm_window(*C));
   }
-  MEM_delete(vpd);
+  MEM_delete(&vpd);
 }
 
 static wmOperatorStatus view_pan_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  SpaceClip *sc = CTX_wm_space_clip(*C);
   float offset[2];
 
   RNA_float_get_array(op->ptr, "offset", offset);
 
-  if (clip_view_has_locked_selection(C)) {
+  if (clip_view_has_locked_selection(*C)) {
     sc->xlockof += offset[0];
     sc->ylockof += offset[1];
   }
@@ -441,7 +441,7 @@ static wmOperatorStatus view_pan_exec(bContext *C, wmOperator *op)
     sc->yof += offset[1];
   }
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -449,11 +449,11 @@ static wmOperatorStatus view_pan_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus view_pan_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (event->type == MOUSEPAN) {
-    SpaceClip *sc = CTX_wm_space_clip(C);
+    const SpaceClip &sc = *CTX_wm_space_clip(*C);
     float offset[2];
 
-    offset[0] = (event->prev_xy[0] - event->xy[0]) / sc->zoom;
-    offset[1] = (event->prev_xy[1] - event->xy[1]) / sc->zoom;
+    offset[0] = (event->prev_xy[0] - event->xy[0]) / sc.zoom;
+    offset[1] = (event->prev_xy[1] - event->xy[1]) / sc.zoom;
 
     RNA_float_set_array(op->ptr, "offset", offset);
 
@@ -462,14 +462,14 @@ static wmOperatorStatus view_pan_invoke(bContext *C, wmOperator *op, const wmEve
     return OPERATOR_FINISHED;
   }
 
-  view_pan_init(C, op, event);
+  view_pan_init(*C, *op, *event);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 static wmOperatorStatus view_pan_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
   ViewPanData *vpd = static_cast<ViewPanData *>(op->customdata);
   float offset[2];
 
@@ -482,16 +482,16 @@ static wmOperatorStatus view_pan_modal(bContext *C, wmOperator *op, const wmEven
       view_pan_exec(C, op);
       break;
     case EVT_ESCKEY:
-      view_pan_exit(C, op, true);
+      view_pan_exit(C, *op, true);
 
       return OPERATOR_CANCELLED;
     case EVT_SPACEKEY:
-      view_pan_exit(C, op, false);
+      view_pan_exit(C, *op, false);
 
       return OPERATOR_FINISHED;
     default:
       if (event->type == vpd->launch_event && event->val == KM_RELEASE) {
-        view_pan_exit(C, op, false);
+        view_pan_exit(C, *op, false);
 
         return OPERATOR_FINISHED;
       }
@@ -503,7 +503,7 @@ static wmOperatorStatus view_pan_modal(bContext *C, wmOperator *op, const wmEven
 
 static void view_pan_cancel(bContext *C, wmOperator *op)
 {
-  view_pan_exit(C, op, true);
+  view_pan_exit(C, *op, true);
 }
 
 void CLIP_OT_view_pan(wmOperatorType *ot)
@@ -556,62 +556,62 @@ struct ViewZoomData {
 
 }  // namespace
 
-static void view_zoom_init(bContext *C, wmOperator *op, const wmEvent *event)
+static void view_zoom_init(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  wmWindow &win = *CTX_wm_window(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const ARegion &region = *CTX_wm_region(C);
   ViewZoomData *vpd;
 
-  op->customdata = vpd = MEM_new_zeroed<ViewZoomData>("ClipViewZoomData");
+  op.customdata = vpd = MEM_new_zeroed<ViewZoomData>("ClipViewZoomData");
 
   /* Grab will be set when running from gizmo. */
   vpd->own_cursor = WM_cursor_modal_is_set_ok(win);
   if (vpd->own_cursor) {
-    WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
+    WM_cursor_modal_set(&win, WM_CURSOR_NSEW_SCROLL);
   }
 
   if (U.viewzoom == USER_ZOOM_CONTINUE) {
     /* needs a timer to continue redrawing */
-    vpd->timer = WM_event_timer_add(CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.01f);
+    vpd->timer = &WM_event_timer_add(*CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.01f);
     vpd->timer_lastdraw = BLI_time_now_seconds();
   }
 
-  vpd->x = event->xy[0];
-  vpd->y = event->xy[1];
-  vpd->zoom = sc->zoom;
-  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  vpd->x = event.xy[0];
+  vpd->y = event.xy[1];
+  vpd->zoom = sc.zoom;
+  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event.type);
 
-  ED_clip_mouse_pos(sc, region, event->mval, vpd->location);
+  ED_clip_mouse_pos(sc, region, event.mval, vpd->location);
 
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
 }
 
-static void view_zoom_exit(bContext *C, wmOperator *op, bool cancel)
+static void view_zoom_exit(const bContext &C, wmOperator &op, bool cancel)
 {
   SpaceClip *sc = CTX_wm_space_clip(C);
-  ViewZoomData *vpd = static_cast<ViewZoomData *>(op->customdata);
+  ViewZoomData &vpd = *static_cast<ViewZoomData *>(op.customdata);
 
   if (cancel) {
-    sc->zoom = vpd->zoom;
+    sc->zoom = vpd.zoom;
     ED_region_tag_redraw(CTX_wm_region(C));
   }
 
-  if (vpd->timer) {
-    WM_event_timer_remove(CTX_wm_manager(C), vpd->timer->win, vpd->timer);
+  if (vpd.timer) {
+    WM_event_timer_remove(*CTX_wm_manager(C), vpd.timer->win, vpd.timer);
   }
 
-  if (vpd->own_cursor) {
+  if (vpd.own_cursor) {
     WM_cursor_modal_restore(CTX_wm_window(C));
   }
-  MEM_delete(vpd);
+  MEM_delete(&vpd);
 }
 
 static wmOperatorStatus view_zoom_exec(bContext *C, wmOperator *op)
 {
-  sclip_zoom_set_factor(C, RNA_float_get(op->ptr, "factor"), nullptr, false);
+  sclip_zoom_set_factor(*C, RNA_float_get(op->ptr, "factor"), nullptr, false);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -630,32 +630,35 @@ static wmOperatorStatus view_zoom_invoke(bContext *C, wmOperator *op, const wmEv
     factor = 1.0f + delta / 300.0f;
     RNA_float_set(op->ptr, "factor", factor);
 
-    sclip_zoom_set_factor_exec(C, event, factor);
+    sclip_zoom_set_factor_exec(*C, event, factor);
 
     return OPERATOR_FINISHED;
   }
 
-  view_zoom_init(C, op, event);
+  view_zoom_init(*C, *op, *event);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void view_zoom_apply(
-    bContext *C, ViewZoomData *vpd, wmOperator *op, const wmEvent *event, const bool zoom_to_pos)
+static void view_zoom_apply(const bContext &C,
+                            ViewZoomData &vpd,
+                            wmOperator &op,
+                            const wmEvent *event,
+                            const bool zoom_to_pos)
 {
   float factor;
   float delta;
 
   if (U.viewzoom != USER_ZOOM_SCALE) {
     if (U.uiflag & USER_ZOOM_HORIZ) {
-      delta = float(event->xy[0] - vpd->x);
+      delta = float(event->xy[0] - vpd.x);
     }
     else {
-      delta = float(event->xy[1] - vpd->y);
+      delta = float(event->xy[1] - vpd.y);
     }
   }
   else {
-    delta = event->xy[0] - vpd->x + event->xy[1] - vpd->y;
+    delta = event->xy[0] - vpd.x + event->xy[1] - vpd.y;
   }
 
   delta /= U.pixelsize;
@@ -665,21 +668,21 @@ static void view_zoom_apply(
   }
 
   if (U.viewzoom == USER_ZOOM_CONTINUE) {
-    SpaceClip *sclip = CTX_wm_space_clip(C);
+    const SpaceClip &sclip = *CTX_wm_space_clip(C);
     double time = BLI_time_now_seconds();
-    float time_step = float(time - vpd->timer_lastdraw);
+    float time_step = float(time - vpd.timer_lastdraw);
     float zfac;
 
     zfac = 1.0f + ((delta / 20.0f) * time_step);
-    vpd->timer_lastdraw = time;
-    factor = (sclip->zoom * zfac) / vpd->zoom;
+    vpd.timer_lastdraw = time;
+    factor = (sclip.zoom * zfac) / vpd.zoom;
   }
   else {
     factor = 1.0f + delta / 300.0f;
   }
 
-  RNA_float_set(op->ptr, "factor", factor);
-  sclip_zoom_set(C, vpd->zoom * factor, vpd->location, zoom_to_pos);
+  RNA_float_set(op.ptr, "factor", factor);
+  sclip_zoom_set(C, vpd.zoom * factor, vpd.location, zoom_to_pos);
   ED_region_tag_redraw(CTX_wm_region(C));
 }
 
@@ -690,15 +693,16 @@ static wmOperatorStatus view_zoom_modal(bContext *C, wmOperator *op, const wmEve
   switch (event->type) {
     case TIMER:
       if (event->customdata == vpd->timer) {
-        view_zoom_apply(C, vpd, op, event, use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS));
+        view_zoom_apply(
+            *C, *vpd, *op, event, use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS));
       }
       break;
     case MOUSEMOVE:
-      view_zoom_apply(C, vpd, op, event, use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS));
+      view_zoom_apply(*C, *vpd, *op, event, use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS));
       break;
     default:
       if (event->type == vpd->launch_event && event->val == KM_RELEASE) {
-        view_zoom_exit(C, op, false);
+        view_zoom_exit(*C, *op, false);
 
         return OPERATOR_FINISHED;
       }
@@ -710,7 +714,7 @@ static wmOperatorStatus view_zoom_modal(bContext *C, wmOperator *op, const wmEve
 
 static void view_zoom_cancel(bContext *C, wmOperator *op)
 {
-  view_zoom_exit(C, op, true);
+  view_zoom_exit(*C, *op, true);
 }
 
 void CLIP_OT_view_zoom(wmOperatorType *ot)
@@ -744,7 +748,7 @@ void CLIP_OT_view_zoom(wmOperatorType *ot)
                        FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
 
-  WM_operator_properties_use_cursor_init(ot);
+  WM_operator_properties_use_cursor_init(*ot);
 }
 
 /** \} */
@@ -759,17 +763,17 @@ static wmOperatorStatus view_zoom_in_exec(bContext *C, wmOperator *op)
 
   RNA_float_get_array(op->ptr, "location", location);
 
-  sclip_zoom_set_factor(C, powf(2.0f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
+  sclip_zoom_set_factor(*C, powf(2.0f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus view_zoom_in_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   float location[2];
 
@@ -816,17 +820,17 @@ static wmOperatorStatus view_zoom_out_exec(bContext *C, wmOperator *op)
 
   RNA_float_get_array(op->ptr, "location", location);
 
-  sclip_zoom_set_factor(C, powf(0.5f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
+  sclip_zoom_set_factor(*C, powf(0.5f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus view_zoom_out_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   float location[2];
 
@@ -875,15 +879,15 @@ void CLIP_OT_view_zoom_out(wmOperatorType *ot)
 
 static wmOperatorStatus view_zoom_ratio_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  SpaceClip &sc = *CTX_wm_space_clip(*C);
 
-  sclip_zoom_set(C, RNA_float_get(op->ptr, "ratio"), nullptr, false);
+  sclip_zoom_set(*C, RNA_float_get(op->ptr, "ratio"), nullptr, false);
 
   /* ensure pixel exact locations for draw */
-  sc->xof = int(sc->xof);
-  sc->yof = int(sc->yof);
+  sc.xof = int(sc.xof);
+  sc.yof = int(sc.yof);
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -930,18 +934,18 @@ static wmOperatorStatus view_all_exec(bContext *C, wmOperator *op)
   float zoomx, zoomy;
 
   /* retrieve state */
-  sc = CTX_wm_space_clip(C);
-  region = CTX_wm_region(C);
+  sc = CTX_wm_space_clip(*C);
+  region = CTX_wm_region(*C);
 
-  ED_space_clip_get_size(sc, &w, &h);
-  ED_space_clip_get_aspect(sc, &aspx, &aspy);
+  ED_space_clip_get_size(*sc, w, h);
+  ED_space_clip_get_aspect(*sc, aspx, aspy);
 
   w = w * aspx;
   h = h * aspy;
 
   /* check if the image will fit in the image with zoom == 1 */
   width = BLI_rcti_size_x(&region->winrct) + 1;
-  height = BLI_rcti_size_y(&region->winrct) + 1;
+  height = BLI_rcti_size_y(region->winrct) + 1;
 
   if (fit_view) {
     const int margin = 5; /* margin from border */
@@ -949,7 +953,7 @@ static wmOperatorStatus view_all_exec(bContext *C, wmOperator *op)
     zoomx = float(width) / (w + 2 * margin);
     zoomy = float(height) / (h + 2 * margin);
 
-    sclip_zoom_set(C, min_ff(zoomx, zoomy), nullptr, false);
+    sclip_zoom_set(*C, min_ff(zoomx, zoomy), nullptr, false);
   }
   else {
     if ((w >= width || h >= height) && (width > 0 && height > 0)) {
@@ -957,10 +961,10 @@ static wmOperatorStatus view_all_exec(bContext *C, wmOperator *op)
       zoomy = float(height) / h;
 
       /* find the zoom value that will fit the image in the image space */
-      sclip_zoom_set(C, 1.0f / power_of_2(1.0f / min_ff(zoomx, zoomy)), nullptr, false);
+      sclip_zoom_set(*C, 1.0f / power_of_2(1.0f / min_ff(zoomx, zoomy)), nullptr, false);
     }
     else {
-      sclip_zoom_set(C, 1.0f, nullptr, false);
+      sclip_zoom_set(*C, 1.0f, nullptr, false);
     }
   }
 
@@ -1000,10 +1004,10 @@ void CLIP_OT_view_all(wmOperatorType *ot)
 
 static wmOperatorStatus view_center_cursor_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceClip &sc = *CTX_wm_space_clip(*C);
+  ARegion *region = CTX_wm_region(*C);
 
-  clip_view_center_to_point(sc, sc->cursor[0], sc->cursor[1]);
+  clip_view_center_to_point(sc, sc.cursor[0], sc.cursor[1]);
 
   ED_region_tag_redraw(region);
 
@@ -1030,13 +1034,13 @@ void CLIP_OT_view_center_cursor(wmOperatorType *ot)
 
 static wmOperatorStatus view_selected_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceClip &sc = *CTX_wm_space_clip(*C);
+  ARegion *region = CTX_wm_region(*C);
 
-  sc->xlockof = 0.0f;
-  sc->ylockof = 0.0f;
+  sc.xlockof = 0.0f;
+  sc.ylockof = 0.0f;
 
-  ED_clip_view_selection(C, region, true);
+  ED_clip_view_selection(*C, region, true);
   ED_region_tag_redraw(region);
 
   return OPERATOR_FINISHED;
@@ -1069,46 +1073,46 @@ static bool change_frame_poll(bContext *C)
   if (G.is_rendering) {
     return false;
   }
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(*C);
   return space_clip != nullptr;
 }
 
-static void change_frame_apply(bContext *C, wmOperator *op)
+static void change_frame_apply(const bContext &C, wmOperator &op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(&C);
 
   /* set the new frame number */
-  scene->r.cfra = RNA_int_get(op->ptr, "frame");
-  FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
-  scene->r.subframe = 0.0f;
+  scene.r.cfra = RNA_int_get(op.ptr, "frame");
+  FRAMENUMBER_MIN_CLAMP(scene.r.cfra);
+  scene.r.subframe = 0.0f;
 
   /* do updates */
-  DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_FRAME_CHANGE);
+  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, &scene);
 }
 
 static wmOperatorStatus change_frame_exec(bContext *C, wmOperator *op)
 {
-  change_frame_apply(C, op);
+  change_frame_apply(*C, *op);
 
   return OPERATOR_FINISHED;
 }
 
-static int frame_from_event(bContext *C, const wmEvent *event)
+static int frame_from_event(const bContext &C, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  const ARegion &region = *CTX_wm_region(C);
+  const Scene *scene = CTX_data_scene(&C);
   int framenr = 0;
 
-  if (region->regiontype == RGN_TYPE_WINDOW) {
-    float sfra = scene->r.sfra, efra = scene->r.efra, framelen = region->winx / (efra - sfra + 1);
+  if (region.regiontype == RGN_TYPE_WINDOW) {
+    float sfra = scene->r.sfra, efra = scene->r.efra, framelen = region.winx / (efra - sfra + 1);
 
     framenr = sfra + event->mval[0] / framelen;
   }
   else {
     float viewx, viewy;
 
-    ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &viewx, &viewy);
+    ui::view2d_region_to_view(&region.v2d, event->mval[0], event->mval[1], &viewx, &viewy);
 
     framenr = round_fl_to_int(viewx);
   }
@@ -1118,17 +1122,17 @@ static int frame_from_event(bContext *C, const wmEvent *event)
 
 static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
 
-  if (region->regiontype == RGN_TYPE_WINDOW) {
+  if (region.regiontype == RGN_TYPE_WINDOW) {
     if (event->mval[1] > 16 * UI_SCALE_FAC) {
       return OPERATOR_PASS_THROUGH;
     }
   }
 
-  RNA_int_set(op->ptr, "frame", frame_from_event(C, event));
+  RNA_int_set(op->ptr, "frame", frame_from_event(*C, event));
 
-  change_frame_apply(C, op);
+  change_frame_apply(*C, *op);
 
   /* add temp handler */
   WM_event_add_modal_handler(C, op);
@@ -1143,8 +1147,8 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
       return OPERATOR_FINISHED;
 
     case MOUSEMOVE:
-      RNA_int_set(op->ptr, "frame", frame_from_event(C, event));
-      change_frame_apply(C, op);
+      RNA_int_set(op->ptr, "frame", frame_from_event(*C, event));
+      change_frame_apply(*C, *op);
       break;
 
     case LEFTMOUSE:
@@ -1198,7 +1202,7 @@ struct ProxyJob {
 
 static void proxy_freejob(void *pjv)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
+  const ProxyJob *pj = static_cast<ProxyJob *>(pjv);
   MEM_delete(pj);
 }
 
@@ -1234,27 +1238,27 @@ static int proxy_bitflag_to_array(int size_flag, int build_sizes[4], int undisto
 
 /* simple case for movies -- handle frame-by-frame, do threading within single frame */
 static void do_movie_proxy(void *pjv,
-                           int * /*build_sizes*/,
+                           const int * /*build_sizes*/,
                            int /*build_count*/,
                            const int *build_undistort_sizes,
                            int build_undistort_count,
-                           const bool *stop,
-                           bool *do_update,
-                           float *progress)
+                           const bool &stop,
+                           bool &do_update,
+                           float &progress)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
-  MovieClip *clip = pj->clip;
+  ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
+  MovieClip *clip = pj.clip;
   MovieDistortion *distortion = nullptr;
 
-  if (pj->proxy_builder) {
-    MOV_proxy_builder_process(pj->proxy_builder, stop, do_update, [&](const float new_progress) {
-      *progress = new_progress;
+  if (pj.proxy_builder) {
+    MOV_proxy_builder_process(pj.proxy_builder, &stop, &do_update, [&](const float new_progress) {
+      progress = new_progress;
     });
   }
 
   if (!build_undistort_count) {
-    if (*stop) {
-      pj->stop = true;
+    if (stop) {
+      pj.stop = true;
     }
 
     return;
@@ -1266,29 +1270,29 @@ static void do_movie_proxy(void *pjv,
   if (build_undistort_count) {
     int width, height;
 
-    BKE_movieclip_get_size(clip, nullptr, &width, &height);
+    BKE_movieclip_get_size(*clip, nullptr, &width, &height);
 
-    distortion = BKE_tracking_distortion_new(&clip->tracking, width, height);
+    distortion = BKE_tracking_distortion_new(clip->tracking, width, height);
   }
 
   for (int cfra = sfra; cfra <= efra; cfra++) {
     BKE_movieclip_build_proxy_frame(
-        clip, pj->clip_flag, distortion, cfra, build_undistort_sizes, build_undistort_count, true);
+        clip, pj.clip_flag, distortion, cfra, build_undistort_sizes, build_undistort_count, true);
 
-    if (*stop || G.is_break) {
+    if (stop || G.is_break) {
       break;
     }
 
-    *do_update = true;
-    *progress = (float(cfra) - sfra) / (efra - sfra);
+    do_update = true;
+    progress = (float(cfra) - sfra) / (efra - sfra);
   }
 
   if (distortion) {
-    BKE_tracking_distortion_free(distortion);
+    BKE_tracking_distortion_free(*distortion);
   }
 
-  if (*stop) {
-    pj->stop = true;
+  if (stop) {
+    pj.stop = true;
   }
 }
 
@@ -1316,22 +1320,22 @@ struct ProxyThread {
   int *build_undistort_sizes, build_undistort_count;
 };
 
-static uchar *proxy_thread_next_frame(ProxyQueue *queue,
-                                      MovieClip *clip,
-                                      size_t *r_size,
-                                      int *r_cfra)
+static uchar *proxy_thread_next_frame(ProxyQueue &queue,
+                                      const MovieClip *clip,
+                                      size_t &r_size,
+                                      int &r_cfra)
 {
   uchar *mem = nullptr;
 
-  std::lock_guard lock(queue->mutex);
-  if (!*queue->stop && queue->cfra <= queue->efra) {
+  std::lock_guard lock(queue.mutex);
+  if (!*queue.stop && queue.cfra <= queue.efra) {
     MovieClipUser user = {};
     char filepath[FILE_MAX];
     int file;
 
-    user.framenr = queue->cfra;
+    user.framenr = queue.cfra;
 
-    BKE_movieclip_filepath_for_frame(clip, &user, filepath);
+    BKE_movieclip_filepath_for_frame(*clip, user, filepath);
 
     file = BLI_open(filepath, O_BINARY | O_RDONLY, 0);
     if (file < 0) {
@@ -1352,27 +1356,27 @@ static uchar *proxy_thread_next_frame(ProxyQueue *queue,
       return nullptr;
     }
 
-    *r_size = size;
-    *r_cfra = queue->cfra;
+    r_size = size;
+    r_cfra = queue.cfra;
 
-    queue->cfra++;
+    queue.cfra++;
     close(file);
 
-    *queue->do_update = true;
-    *queue->progress = float(queue->cfra - queue->sfra) / (queue->efra - queue->sfra);
+    *queue.do_update = true;
+    *queue.progress = float(queue.cfra - queue.sfra) / (queue.efra - queue.sfra);
   }
   return mem;
 }
 
 static void proxy_task_func(TaskPool *__restrict pool, void *task_data)
 {
-  ProxyThread *data = static_cast<ProxyThread *>(task_data);
-  ProxyQueue *queue = static_cast<ProxyQueue *>(BLI_task_pool_user_data(pool));
-  uchar *mem;
+  ProxyThread &data = *static_cast<ProxyThread *>(task_data);
+  ProxyQueue &queue = *static_cast<ProxyQueue *>(BLI_task_pool_user_data(*pool));
+  const uchar *mem;
   size_t size;
   int cfra;
 
-  while ((mem = proxy_thread_next_frame(queue, data->clip, &size, &cfra))) {
+  while ((mem = proxy_thread_next_frame(queue, data.clip, size, cfra))) {
     ImBuf *ibuf;
 
     ibuf = IMB_load_image_from_memory(mem,
@@ -1380,17 +1384,17 @@ static void proxy_task_func(TaskPool *__restrict pool, void *task_data)
                                       ImBufFlags::ByteData | ImBufFlags::AlphaDetect,
                                       "proxy frame",
                                       nullptr,
-                                      &data->clip->colorspace_settings);
+                                      &data.clip->colorspace_settings);
 
     BKE_movieclip_build_proxy_frame_for_ibuf(
-        data->clip, ibuf, nullptr, cfra, data->build_sizes, data->build_count, false);
+        data.clip, ibuf, nullptr, cfra, data.build_sizes, data.build_count, false);
 
-    BKE_movieclip_build_proxy_frame_for_ibuf(data->clip,
+    BKE_movieclip_build_proxy_frame_for_ibuf(data.clip,
                                              ibuf,
-                                             data->distortion,
+                                             data.distortion,
                                              cfra,
-                                             data->build_undistort_sizes,
-                                             data->build_undistort_count,
+                                             data.build_undistort_sizes,
+                                             data.build_undistort_count,
                                              true);
 
     IMB_freeImBuf(ibuf);
@@ -1406,86 +1410,86 @@ static void do_sequence_proxy(void *pjv,
                               int build_undistort_count,
                               /* Cannot be const, because it is assigned to a non-const variable.
                                * NOLINTNEXTLINE: readability-non-const-parameter. */
-                              bool *stop,
-                              bool *do_update,
-                              float *progress)
+                              const bool &stop,
+                              bool &do_update,
+                              float &progress)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
-  MovieClip *clip = pj->clip;
-  Scene *scene = pj->scene;
-  int sfra = scene->r.sfra, efra = scene->r.efra;
+  ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
+  MovieClip *clip = pj.clip;
+  const Scene &scene = *pj.scene;
+  int sfra = scene.r.sfra, efra = scene.r.efra;
   ProxyThread *handles;
   int tot_thread = BLI_task_scheduler_num_threads();
   int width, height;
 
   if (build_undistort_count) {
-    BKE_movieclip_get_size(clip, nullptr, &width, &height);
+    BKE_movieclip_get_size(*clip, nullptr, &width, &height);
   }
 
   ProxyQueue queue;
   queue.cfra = sfra;
   queue.sfra = sfra;
   queue.efra = efra;
-  queue.stop = stop;
-  queue.do_update = do_update;
-  queue.progress = progress;
+  queue.stop = &stop;
+  queue.do_update = &do_update;
+  queue.progress = &progress;
 
-  TaskPool *task_pool = BLI_task_pool_create(&queue, TASK_PRIORITY_LOW);
+  TaskPool &task_pool = *BLI_task_pool_create(&queue, TASK_PRIORITY_LOW);
   handles = MEM_new_array_zeroed<ProxyThread>(tot_thread, "proxy threaded handles");
   for (int i = 0; i < tot_thread; i++) {
-    ProxyThread *handle = &handles[i];
+    ProxyThread &handle = handles[i];
 
-    handle->clip = clip;
+    handle.clip = clip;
 
-    handle->build_count = build_count;
-    handle->build_sizes = build_sizes;
+    handle.build_count = build_count;
+    handle.build_sizes = build_sizes;
 
-    handle->build_undistort_count = build_undistort_count;
-    handle->build_undistort_sizes = build_undistort_sizes;
+    handle.build_undistort_count = build_undistort_count;
+    handle.build_undistort_sizes = build_undistort_sizes;
 
     if (build_undistort_count) {
-      handle->distortion = BKE_tracking_distortion_new(&clip->tracking, width, height);
+      handle.distortion = BKE_tracking_distortion_new(clip->tracking, width, height);
     }
 
-    BLI_task_pool_push(task_pool, proxy_task_func, handle, false, nullptr);
+    BLI_task_pool_push(task_pool, proxy_task_func, &handle, false, nullptr);
   }
 
   BLI_task_pool_work_and_wait(task_pool);
-  BLI_task_pool_free(task_pool);
+  BLI_task_pool_free(&task_pool);
 
   if (build_undistort_count) {
     for (int i = 0; i < tot_thread; i++) {
-      ProxyThread *handle = &handles[i];
-      BKE_tracking_distortion_free(handle->distortion);
+      ProxyThread &handle = handles[i];
+      BKE_tracking_distortion_free(*handle.distortion);
     }
   }
 
   MEM_delete(handles);
 }
 
-static void proxy_startjob(void *pjv, wmJobWorkerStatus *worker_status)
+static void proxy_startjob(void *pjv, wmJobWorkerStatus &worker_status)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
-  MovieClip *clip = pj->clip;
+  const ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
+  const MovieClip &clip = *pj.clip;
 
   short size_flag;
   int build_sizes[4], build_count = 0;
   int build_undistort_sizes[4], build_undistort_count = 0;
 
-  size_flag = clip->proxy.build_size_flag;
+  size_flag = clip.proxy.build_size_flag;
 
   build_count = proxy_bitflag_to_array(size_flag, build_sizes, 0);
   build_undistort_count = proxy_bitflag_to_array(size_flag, build_undistort_sizes, 1);
 
-  if (clip->source == MCLIP_SRC_MOVIE) {
+  if (clip.source == MCLIP_SRC_MOVIE) {
     do_movie_proxy(pjv,
                    build_sizes,
                    build_count,
                    build_undistort_sizes,
                    build_undistort_count,
-                   &worker_status->stop,
-                   &worker_status->do_update,
-                   &worker_status->progress);
+                   worker_status.stop,
+                   worker_status.do_update,
+                   worker_status.progress);
   }
   else {
     do_sequence_proxy(pjv,
@@ -1493,35 +1497,35 @@ static void proxy_startjob(void *pjv, wmJobWorkerStatus *worker_status)
                       build_count,
                       build_undistort_sizes,
                       build_undistort_count,
-                      &worker_status->stop,
-                      &worker_status->do_update,
-                      &worker_status->progress);
+                      worker_status.stop,
+                      worker_status.do_update,
+                      worker_status.progress);
   }
 }
 
 static void proxy_endjob(void *pjv)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
+  ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
 
-  if (pj->clip->anim) {
-    MOV_close_proxies(pj->clip->anim);
+  if (pj.clip->anim) {
+    MOV_close_proxies(pj.clip->anim);
   }
 
-  if (pj->proxy_builder) {
-    MOV_proxy_builder_finish(pj->proxy_builder, pj->stop);
-    pj->proxy_builder = nullptr;
+  if (pj.proxy_builder) {
+    MOV_proxy_builder_finish(pj.proxy_builder, pj.stop);
+    pj.proxy_builder = nullptr;
   }
 
-  if (pj->clip->source == MCLIP_SRC_MOVIE) {
+  if (pj.clip->source == MCLIP_SRC_MOVIE) {
     /* Time-code might have changed, so do a full reload to deal with this. */
-    DEG_id_tag_update(&pj->clip->id, ID_RECALC_SOURCE);
+    DEG_id_tag_update(&pj.clip->id, ID_RECALC_SOURCE);
   }
   else {
     /* For image sequences we'll preserve original cache. */
-    BKE_movieclip_clear_proxy_cache(pj->clip);
+    BKE_movieclip_clear_proxy_cache(*pj.clip);
   }
 
-  WM_main_add_notifier(NC_MOVIECLIP | ND_DISPLAY, pj->clip);
+  WM_main_add_notifier(NC_MOVIECLIP | ND_DISPLAY, pj.clip);
 }
 
 static wmOperatorStatus clip_rebuild_proxy_exec(bContext *C, wmOperator * /*op*/)
@@ -1529,42 +1533,42 @@ static wmOperatorStatus clip_rebuild_proxy_exec(bContext *C, wmOperator * /*op*/
   wmJob *wm_job;
   ProxyJob *pj;
   Scene *scene = CTX_data_scene(C);
-  ScrArea *area = CTX_wm_area(C);
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  ScrArea *area = CTX_wm_area(*C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
 
-  if ((clip->flag & MCLIP_USE_PROXY) == 0) {
+  if ((clip.flag & MCLIP_USE_PROXY) == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  wm_job = WM_jobs_get(CTX_wm_manager(C),
-                       CTX_wm_window(C),
-                       scene,
-                       "Building proxies...",
-                       WM_JOB_PROGRESS,
-                       WM_JOB_TYPE_CLIP_BUILD_PROXY);
+  wm_job = &WM_jobs_get(CTX_wm_manager(*C),
+                        CTX_wm_window(*C),
+                        scene,
+                        "Building proxies...",
+                        WM_JOB_PROGRESS,
+                        WM_JOB_TYPE_CLIP_BUILD_PROXY);
 
   pj = MEM_new<ProxyJob>("proxy rebuild job");
   pj->scene = scene;
   pj->main = CTX_data_main(C);
-  pj->clip = clip;
-  pj->clip_flag = MovieClipFlag(clip->flag & MCLIP_PROXY_FLAGS);
+  pj->clip = &clip;
+  pj->clip_flag = MovieClipFlag(clip.flag & MCLIP_PROXY_FLAGS);
 
-  if (clip->anim) {
-    pj->proxy_builder = MOV_proxy_builder_start(clip->anim,
-                                                IMB_Proxy_Size(clip->proxy.build_size_flag),
-                                                clip->proxy.quality,
+  if (clip.anim) {
+    pj->proxy_builder = MOV_proxy_builder_start(clip.anim,
+                                                IMB_Proxy_Size(clip.proxy.build_size_flag),
+                                                clip.proxy.quality,
                                                 true,
                                                 nullptr,
                                                 false);
   }
 
-  WM_jobs_customdata_set(wm_job, pj, proxy_freejob);
-  WM_jobs_timer(wm_job, 0.2, NC_MOVIECLIP | ND_DISPLAY, 0);
-  WM_jobs_callbacks(wm_job, proxy_startjob, nullptr, nullptr, proxy_endjob);
+  WM_jobs_customdata_set(*wm_job, pj, proxy_freejob);
+  WM_jobs_timer(*wm_job, 0.2, NC_MOVIECLIP | ND_DISPLAY, 0);
+  WM_jobs_callbacks(*wm_job, proxy_startjob, nullptr, nullptr, proxy_endjob);
 
   G.is_break = false;
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
+  WM_jobs_start(CTX_wm_manager(*C), *wm_job);
 
   ED_area_tag_redraw(area);
 
@@ -1594,17 +1598,17 @@ void CLIP_OT_rebuild_proxy(wmOperatorType *ot)
 
 static wmOperatorStatus mode_set_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  SpaceClip &sc = *CTX_wm_space_clip(*C);
   const eSpaceClip_Mode mode = RNA_enum_get<eSpaceClip_Mode>(op->ptr, "mode");
 
-  sc->mode = mode;
+  sc.mode = mode;
 
-  if (sc->mode == SC_MODE_MASKEDIT && sc->view != SC_VIEW_CLIP) {
+  if (sc.mode == SC_MODE_MASKEDIT && sc.view != SC_VIEW_CLIP) {
     /* Make sure we are in the right view for mask editing */
-    sc->view = SC_VIEW_CLIP;
+    sc.view = SC_VIEW_CLIP;
   }
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_CLIP, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_CLIP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1624,7 +1628,7 @@ void CLIP_OT_mode_set(wmOperatorType *ot)
   /* properties */
   ot->prop = RNA_def_enum(
       ot->srna, "mode", rna_enum_clip_editor_mode_items, SC_MODE_TRACKING, "Mode", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
 }
 
 /** \} */
@@ -1649,18 +1653,18 @@ static wmOperatorStatus clip_view_ndof_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceClip &sc = *CTX_wm_space_clip(*C);
+  ARegion *region = CTX_wm_region(*C);
 
   const wmNDOFMotionData &ndof = *static_cast<wmNDOFMotionData *>(event->customdata);
   const float pan_speed = NDOF_PIXELS_PER_SECOND;
 
   float3 pan_vec = ndof.time_delta * WM_event_ndof_translation_get_for_navigation(ndof);
-  mul_v2_fl(pan_vec, pan_speed / sc->zoom);
+  mul_v2_fl(pan_vec, pan_speed / sc.zoom);
 
-  sclip_zoom_set_factor(C, max_ff(0.0f, 1.0f - pan_vec[2]), nullptr, false);
-  sc->xof += pan_vec[0];
-  sc->yof += pan_vec[1];
+  sclip_zoom_set_factor(*C, max_ff(0.0f, 1.0f - pan_vec[2]), nullptr, false);
+  sc.xof += pan_vec[0];
+  sc.yof += pan_vec[1];
 
   ED_region_tag_redraw(region);
 
@@ -1693,7 +1697,7 @@ void CLIP_OT_view_ndof(wmOperatorType *ot)
 static wmOperatorStatus clip_prefetch_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* no running blender, remove handler and pass through */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_PREFETCH)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_PREFETCH)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -1713,7 +1717,7 @@ static wmOperatorStatus clip_prefetch_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*_event*/)
 {
-  clip_start_prefetch_job(C);
+  clip_start_prefetch_job(*C);
 
   /* add modal handler for ESC */
   WM_event_add_modal_handler(C, op);
@@ -1750,14 +1754,14 @@ static wmOperatorStatus clip_set_scene_frames_exec(bContext *C, wmOperator * /*o
     return OPERATOR_CANCELLED;
   }
 
-  clip_length = BKE_movieclip_get_duration(clip);
+  clip_length = BKE_movieclip_get_duration(*clip);
 
   scene->r.sfra = clip->start_frame;
   scene->r.efra = scene->r.sfra + clip_length - 1;
 
   scene->r.efra = max_ii(scene->r.sfra, scene->r.efra);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1782,19 +1786,19 @@ void CLIP_OT_set_scene_frames(wmOperatorType *ot)
 
 static wmOperatorStatus clip_set_2d_cursor_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sclip = CTX_wm_space_clip(C);
+  SpaceClip &sclip = *CTX_wm_space_clip(*C);
   bool show_cursor = false;
 
-  show_cursor |= sclip->mode == SC_MODE_MASKEDIT;
-  show_cursor |= sclip->around == V3D_AROUND_CURSOR;
+  show_cursor |= sclip.mode == SC_MODE_MASKEDIT;
+  show_cursor |= sclip.around == V3D_AROUND_CURSOR;
 
   if (!show_cursor) {
     return OPERATOR_CANCELLED;
   }
 
-  RNA_float_get_array(op->ptr, "location", sclip->cursor);
+  RNA_float_get_array(op->ptr, "location", sclip.cursor);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_CLIP, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_CLIP, nullptr);
 
   /* Use pass-through to allow click-drag to transform the cursor. */
   return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
@@ -1804,8 +1808,8 @@ static wmOperatorStatus clip_set_2d_cursor_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceClip *sclip = CTX_wm_space_clip(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const SpaceClip &sclip = *CTX_wm_space_clip(*C);
   float location[2];
 
   ED_clip_mouse_pos(sclip, region, event->mval, location);
@@ -1850,16 +1854,16 @@ void CLIP_OT_cursor_set(wmOperatorType *ot)
 
 static wmOperatorStatus lock_selection_toggle_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  SpaceClip &space_clip = *CTX_wm_space_clip(*C);
 
   ClipViewLockState lock_state;
-  ED_clip_view_lock_state_store(C, &lock_state);
+  ED_clip_view_lock_state_store(*C, lock_state);
 
-  space_clip->flag ^= SC_LOCK_SELECTION;
+  space_clip.flag ^= SC_LOCK_SELECTION;
 
-  ED_clip_view_lock_state_restore_no_jump(C, &lock_state);
+  ED_clip_view_lock_state_restore_no_jump(*C, lock_state);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_CLIP, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_CLIP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1894,17 +1898,17 @@ void ED_operatormacros_clip()
                                     "Add Marker and Move",
                                     "Add new marker and move it on movie",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CLIP_OT_add_marker");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
-  RNA_struct_system_idprops_unset(otmacro->ptr, "release_confirm");
+  WM_operatortype_macro_define(*ot, "CLIP_OT_add_marker");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
+  RNA_struct_system_idprops_unset(*otmacro->ptr, "release_confirm");
 
   ot = WM_operatortype_append_macro(
       "CLIP_OT_add_marker_slide",
       "Add Marker and Slide",
       "Add new marker and slide it with mouse until mouse button release",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CLIP_OT_add_marker");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "CLIP_OT_add_marker");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "release_confirm", true);
 }
 

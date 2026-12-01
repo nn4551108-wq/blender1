@@ -358,21 +358,21 @@ struct Instance final : public DrawEngine {
   static float2 antialiasing_sample_get(int sample_index, int sample_count);
 
  private:
-  tObject *object_sync_do(Object *ob, ResourceHandleRange res_handle);
+  tObject &object_sync_do(Object &ob, ResourceHandleRange res_handle);
 
   /* Check if the passed in layer is used by any other layer as a mask (in the viewlayer). */
   bool is_used_as_layer_mask_in_viewlayer(const GreasePencil &grease_pencil,
                                           const bke::greasepencil::Layer &mask_layer,
-                                          const ViewLayer &view_layer);
+                                          const ViewLayer &view_layer) const;
 
   /* Returns true if this layer should be rendered (as part of the viewlayer). */
   bool use_layer_in_render(const GreasePencil &grease_pencil,
                            const bke::greasepencil::Layer &layer,
                            const ViewLayer &view_layer,
-                           bool &r_is_used_as_mask);
+                           bool &r_is_used_as_mask) const;
 
-  void draw_mask(View &view, tObject *ob, tLayer *layer);
-  void draw_object(View &view, tObject *ob);
+  void draw_mask(View &view, tObject &ob, const tLayer *layer);
+  void draw_object(View &view, tObject &ob);
 
   void antialiasing_init();
   void antialiasing_draw(Manager &manager);
@@ -389,31 +389,31 @@ struct Instance final : public DrawEngine {
   PassSimple &vfx_pass_create(const char *name,
                               DRWState state,
                               gpu::Shader *sh,
-                              tObject *tgp_ob,
+                              tObject &tgp_ob,
                               GPUSamplerState sampler = GPUSamplerState::internal_sampler());
 
-  void vfx_blur_sync(BlurShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_colorize_sync(ColorizeShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_flip_sync(FlipShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_rim_sync(RimShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_pixelize_sync(PixelShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_shadow_sync(ShadowShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_glow_sync(GlowShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_wave_sync(WaveShaderFxData *fx, Object *ob, tObject *tgp_ob);
-  void vfx_swirl_sync(SwirlShaderFxData *fx, Object *ob, tObject *tgp_ob);
+  void vfx_blur_sync(BlurShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_colorize_sync(const ColorizeShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_flip_sync(const FlipShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_rim_sync(const RimShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_pixelize_sync(const PixelShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_shadow_sync(const ShadowShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_glow_sync(const GlowShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_wave_sync(const WaveShaderFxData &fx, const Object &ob, tObject &tgp_ob);
+  void vfx_swirl_sync(const SwirlShaderFxData &fx, const Object &ob, tObject &tgp_ob);
 
-  void vfx_sync(Object *ob, tObject *tgp_ob);
+  void vfx_sync(Object &ob, tObject &tgp_ob);
 
   static void material_pool_free(void *storage)
   {
-    MaterialPool *matpool = static_cast<MaterialPool *>(storage);
-    GPU_UBO_FREE_SAFE(matpool->ubo);
+    MaterialPool &matpool = *static_cast<MaterialPool *>(storage);
+    GPU_UBO_FREE_SAFE(matpool.ubo);
   }
 
   static void light_pool_free(void *storage)
   {
-    LightPool *lightpool = static_cast<LightPool *>(storage);
-    GPU_UBO_FREE_SAFE(lightpool->ubo);
+    LightPool &lightpool = *static_cast<LightPool *>(storage);
+    GPU_UBO_FREE_SAFE(lightpool.ubo);
   }
 };
 
@@ -427,28 +427,28 @@ struct GPENCIL_Data {
 /* geometry batch cache functions */
 struct GpencilBatchCache *gpencil_batch_cache_get(struct Object *ob, int cfra);
 
-tObject *gpencil_object_cache_add(Instance *inst,
-                                  Object *ob,
+tObject &gpencil_object_cache_add(Instance &inst,
+                                  Object &ob,
                                   bool is_stroke_order_3d,
                                   Bounds<float3> bounds);
-void gpencil_object_cache_sort(Instance *inst);
+void gpencil_object_cache_sort(Instance &inst);
 
-tLayer *grease_pencil_layer_cache_get(tObject *tgp_ob, int layer_id, bool skip_onion);
+tLayer *grease_pencil_layer_cache_get(tObject &tgp_ob, int layer_id, bool skip_onion);
 
-tLayer *grease_pencil_layer_cache_add(Instance *inst,
-                                      const Object *ob,
+tLayer &grease_pencil_layer_cache_add(Instance &inst,
+                                      const Object &ob,
                                       const bke::greasepencil::Layer &layer,
                                       int onion_id,
                                       bool is_used_as_mask,
-                                      tObject *tgp_ob);
+                                      tObject &tgp_ob);
 /**
  * Creates a linked list of material pool containing all materials assigned for a given object.
  * We merge the material pools together if object does not contain a huge amount of materials.
  * Also return an offset to the first material of the object in the UBO.
  */
-MaterialPool *gpencil_material_pool_create(Instance *inst,
-                                           Object *ob,
-                                           int *ofs,
+MaterialPool *gpencil_material_pool_create(Instance &inst,
+                                           Object &ob,
+                                           int &ofs,
                                            bool is_vertex_mode);
 void gpencil_material_resources_get(MaterialPool *first_pool,
                                     int mat_id,
@@ -456,13 +456,13 @@ void gpencil_material_resources_get(MaterialPool *first_pool,
                                     gpu::Texture **r_tex_fill,
                                     gpu::UniformBuf **r_ubo_mat);
 
-void gpencil_light_ambient_add(LightPool *lightpool, const float color[3]);
-void gpencil_light_pool_populate(LightPool *lightpool, Object *ob);
-LightPool *gpencil_light_pool_add(Instance *inst);
+void gpencil_light_ambient_add(LightPool &lightpool, const float color[3]);
+void gpencil_light_pool_populate(LightPool &lightpool, const Object &ob);
+LightPool &gpencil_light_pool_add(Instance &inst);
 /**
  * Creates a single pool containing all lights assigned (light linked) for a given object.
  */
-LightPool *gpencil_light_pool_create(Instance *inst, Object *ob);
+LightPool *gpencil_light_pool_create(Instance &inst, const Object *ob);
 
 }  // namespace draw::gpencil
 }  // namespace blender

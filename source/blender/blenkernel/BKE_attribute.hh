@@ -232,7 +232,7 @@ template<typename T> struct AttributeWriter {
   /**
    * Has to be called after the attribute has been modified.
    */
-  void finish()
+  void finish() const
   {
     if (this->tag_modified_fn) {
       this->tag_modified_fn();
@@ -336,7 +336,7 @@ struct GAttributeWriter {
     return this->varray;
   }
 
-  void finish()
+  void finish() const
   {
     if (this->tag_modified_fn) {
       this->tag_modified_fn();
@@ -708,7 +708,7 @@ class AttributeAccessor {
  */
 class MutableAttributeAccessor : public AttributeAccessor {
  public:
-  MutableAttributeAccessor(void *owner, const AttributeAccessorFunctions &fn)
+  MutableAttributeAccessor(const void *owner, const AttributeAccessorFunctions &fn)
       : AttributeAccessor(owner, fn)
   {
   }

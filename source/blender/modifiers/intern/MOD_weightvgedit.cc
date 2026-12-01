@@ -61,112 +61,112 @@ static void init_data(ModifierData *md)
   WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 
-  wmd->cmap_curve = BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
+  wmd->cmap_curve = &BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
   BKE_curvemapping_init(wmd->cmap_curve);
 }
 
 static void free_data(ModifierData *md)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
-  BKE_curvemapping_free(wmd->cmap_curve);
+  WeightVGEditModifierData &wmd = *reinterpret_cast<WeightVGEditModifierData *>(md);
+  BKE_curvemapping_free(wmd.cmap_curve);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const WeightVGEditModifierData *wmd = reinterpret_cast<const WeightVGEditModifierData *>(md);
-  WeightVGEditModifierData *twmd = reinterpret_cast<WeightVGEditModifierData *>(target);
+  const WeightVGEditModifierData &wmd = *reinterpret_cast<const WeightVGEditModifierData *>(md);
+  WeightVGEditModifierData &twmd = reinterpret_cast<WeightVGEditModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
-  twmd->cmap_curve = BKE_curvemapping_copy(wmd->cmap_curve);
+  twmd.cmap_curve = BKE_curvemapping_copy(wmd.cmap_curve);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  const WeightVGEditModifierData &wmd = *reinterpret_cast<WeightVGEditModifierData *>(md);
 
   /* We need vertex groups! */
-  r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
 
   /* Ask for UV coordinates if we need them. */
-  if (wmd->mask_tex_mapping == MOD_DISP_MAP_UV) {
-    r_cddata_masks->fmask |= CD_MASK_MTFACE;
+  if (wmd.mask_tex_mapping == MOD_DISP_MAP_UV) {
+    r_cddata_masks.fmask |= CD_MASK_MTFACE;
   }
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData &md)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  const WeightVGEditModifierData &wmd = reinterpret_cast<WeightVGEditModifierData &>(md);
 
-  if (wmd->mask_texture) {
-    return BKE_texture_dependsOnTime(wmd->mask_texture);
+  if (wmd.mask_texture) {
+    return BKE_texture_dependsOnTime(*wmd.mask_texture);
   }
   return false;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  WeightVGEditModifierData &wmd = reinterpret_cast<WeightVGEditModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_texture), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_tex_map_obj), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_tex_map_obj), IDWALK_CB_NOP);
 }
 
-static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
+static void foreach_tex_link(ModifierData &md, Object &ob, TexWalkFunc walk, void *user_data)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Modifier, &md);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "mask_texture");
-  walk(user_data, ob, md, &ptr, prop);
+  walk(user_data, ob, md, ptr, prop);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  const WeightVGEditModifierData &wmd = reinterpret_cast<WeightVGEditModifierData &>(md);
   bool need_transform_relation = false;
 
-  if (wmd->mask_texture != nullptr) {
-    DEG_add_generic_id_relation(ctx->node, &wmd->mask_texture->id, "WeightVGEdit Modifier");
+  if (wmd.mask_texture != nullptr) {
+    DEG_add_generic_id_relation(ctx.node, &wmd.mask_texture->id, "WeightVGEdit Modifier");
 
-    if (wmd->mask_tex_map_obj != nullptr && wmd->mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
+    if (wmd.mask_tex_map_obj != nullptr && wmd.mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
       MOD_depsgraph_update_object_bone_relation(
-          ctx->node, wmd->mask_tex_map_obj, wmd->mask_tex_map_bone, "WeightVGEdit Modifier");
+          ctx.node, wmd.mask_tex_map_obj, wmd.mask_tex_map_bone, "WeightVGEdit Modifier");
       need_transform_relation = true;
     }
-    else if (wmd->mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
+    else if (wmd.mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
       need_transform_relation = true;
     }
   }
 
   if (need_transform_relation) {
-    DEG_add_depends_on_transform_relation(ctx->node, "WeightVGEdit Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "WeightVGEdit Modifier");
   }
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  const WeightVGEditModifierData &wmd = *reinterpret_cast<WeightVGEditModifierData *>(md);
   /* If no vertex group, bypass. */
-  return (wmd->defgrp_name[0] == '\0');
+  return (wmd.defgrp_name[0] == '\0');
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   BLI_assert(mesh != nullptr);
 
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  WeightVGEditModifierData &wmd = *reinterpret_cast<WeightVGEditModifierData *>(md);
 
   MDeformWeight **dw = nullptr;
   float *org_w; /* Array original weights. */
   float *new_w; /* Array new weights. */
   int i;
-  const bool invert_vgroup_mask = (wmd->edit_flags & MOD_WVG_EDIT_INVERT_VGROUP_MASK) != 0;
+  const bool invert_vgroup_mask = (wmd.edit_flags & MOD_WVG_EDIT_INVERT_VGROUP_MASK) != 0;
 
   /* Flags. */
-  const bool do_add = (wmd->edit_flags & MOD_WVG_EDIT_ADD2VG) != 0;
-  const bool do_rem = (wmd->edit_flags & MOD_WVG_EDIT_REMFVG) != 0;
+  const bool do_add = (wmd.edit_flags & MOD_WVG_EDIT_ADD2VG) != 0;
+  const bool do_rem = (wmd.edit_flags & MOD_WVG_EDIT_REMFVG) != 0;
   /* Only do weight-preview in Object, Sculpt and Pose modes! */
 #if 0
-  const bool do_prev = (wmd->modifier.mode & eModifierMode_DoWeightPreview);
+  const bool do_prev = (wmd.modifier.mode & eModifierMode_DoWeightPreview);
 #endif
 
   /* Get number of verts. */
@@ -180,7 +180,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Get vgroup idx from its name. */
-  const int defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd->defgrp_name);
+  const int defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd.defgrp_name);
   if (defgrp_index == -1) {
     return mesh;
   }
@@ -211,21 +211,21 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
       org_w[i] = new_w[i] = dw[i]->weight;
     }
     else {
-      org_w[i] = new_w[i] = wmd->default_weight;
+      org_w[i] = new_w[i] = wmd.default_weight;
     }
   }
 
   /* Do mapping. */
-  const bool do_invert_mapping = (wmd->edit_flags & MOD_WVG_INVERT_FALLOFF) != 0;
-  const bool do_normalize = (wmd->edit_flags & MOD_WVG_EDIT_WEIGHTS_NORMALIZE) != 0;
-  if (do_invert_mapping || wmd->falloff_type != MOD_WVG_MAPPING_NONE) {
+  const bool do_invert_mapping = (wmd.edit_flags & MOD_WVG_INVERT_FALLOFF) != 0;
+  const bool do_normalize = (wmd.edit_flags & MOD_WVG_EDIT_WEIGHTS_NORMALIZE) != 0;
+  if (do_invert_mapping || wmd.falloff_type != MOD_WVG_MAPPING_NONE) {
     RNG *rng = nullptr;
 
-    if (wmd->falloff_type == MOD_WVG_MAPPING_RANDOM) {
-      rng = BLI_rng_new_srandom(BLI_ghashutil_strhash(ctx->object->id.name + 2));
+    if (wmd.falloff_type == MOD_WVG_MAPPING_RANDOM) {
+      rng = &BLI_rng_new_srandom(BLI_ghashutil_strhash(ctx->object->id.name + 2));
     }
 
-    weightvg_do_map(verts_num, new_w, wmd->falloff_type, do_invert_mapping, wmd->cmap_curve, rng);
+    weightvg_do_map(verts_num, new_w, wmd.falloff_type, do_invert_mapping, wmd.cmap_curve, rng);
 
     if (rng) {
       BLI_rng_free(rng);
@@ -233,7 +233,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Do masking. */
-  Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
+  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   weightvg_do_mask(ctx,
                    verts_num,
                    nullptr,
@@ -241,15 +241,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                    new_w,
                    ctx->object,
                    mesh,
-                   wmd->mask_constant,
-                   wmd->mask_defgrp_name,
+                   wmd.mask_constant,
+                   wmd.mask_defgrp_name,
                    scene,
-                   wmd->mask_texture,
-                   wmd->mask_tex_use_channel,
-                   wmd->mask_tex_mapping,
-                   wmd->mask_tex_map_obj,
-                   wmd->mask_tex_map_bone,
-                   wmd->mask_tex_uvlayer_name,
+                   wmd.mask_texture,
+                   wmd.mask_tex_use_channel,
+                   wmd.mask_tex_mapping,
+                   wmd.mask_tex_map_obj,
+                   wmd.mask_tex_map_bone,
+                   wmd.mask_tex_uvlayer_name,
                    invert_vgroup_mask);
 
   /* Update/add/remove from vgroup. */
@@ -260,9 +260,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                      nullptr,
                      org_w,
                      do_add,
-                     wmd->add_threshold,
+                     wmd.add_threshold,
                      do_rem,
-                     wmd->rem_threshold,
+                     wmd.rem_threshold,
                      do_normalize);
 
   /* If weight preview enabled... */
@@ -289,38 +289,39 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   col = &layout.column(true);
-  col->prop_search(ptr, "vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_GROUP_VERTEX);
+  col->prop_search(
+      &ptr, "vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_GROUP_VERTEX);
 
-  layout.prop(ptr, "default_weight", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "default_weight", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
   col = &layout.column(false, IFACE_("Group Add"));
   row = &col->row(true);
   row->use_property_decorate_set(false);
   sub = &row->row(true);
-  sub->prop(ptr, "use_add", UI_ITEM_NONE, "", ICON_NONE);
+  sub->prop(&ptr, "use_add", UI_ITEM_NONE, "", ICON_NONE);
   sub = &sub->row(true);
-  sub->active_set(RNA_boolean_get(ptr, "use_add"));
+  sub->active_set(RNA_boolean_get(&ptr, "use_add"));
   sub->use_property_split_set(false);
-  sub->prop(ptr, "add_threshold", ui::ITEM_R_SLIDER, IFACE_("Threshold"), ICON_NONE);
-  row->decorator(ptr, "add_threshold", 0);
+  sub->prop(&ptr, "add_threshold", ui::ITEM_R_SLIDER, IFACE_("Threshold"), ICON_NONE);
+  row->decorator(&ptr, "add_threshold", 0);
 
   col = &layout.column(false, IFACE_("Group Remove"));
   row = &col->row(true);
   row->use_property_decorate_set(false);
   sub = &row->row(true);
-  sub->prop(ptr, "use_remove", UI_ITEM_NONE, "", ICON_NONE);
+  sub->prop(&ptr, "use_remove", UI_ITEM_NONE, "", ICON_NONE);
   sub = &sub->row(true);
-  sub->active_set(RNA_boolean_get(ptr, "use_remove"));
+  sub->active_set(RNA_boolean_get(&ptr, "use_remove"));
   sub->use_property_split_set(false);
-  sub->prop(ptr, "remove_threshold", ui::ITEM_R_SLIDER, IFACE_("Threshold"), ICON_NONE);
-  row->decorator(ptr, "remove_threshold", 0);
+  sub->prop(&ptr, "remove_threshold", ui::ITEM_R_SLIDER, IFACE_("Threshold"), ICON_NONE);
+  row->decorator(&ptr, "remove_threshold", 0);
 
-  layout.prop(ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -330,7 +331,7 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -340,15 +341,8 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   sub.use_property_split_set(false);
   row.prop(ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   if (RNA_enum_get(ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
-    template_curve_mapping(&layout,
-                           ptr,
-                           "map_curve",
-                           ui::CurveMappingLabels::None,
-                           false,
-                           false,
-                           false,
-                           false,
-                           false);
+    template_curve_mapping(
+        layout, ptr, "map_curve", ui::CurveMappingLabels::None, false, false, false, false, false);
   }
 }
 
@@ -357,14 +351,14 @@ static void influence_panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   weightvg_ui_common(C, &ob_ptr, ptr, layout);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_WeightVGEdit, panel_draw);
   modifier_subpanel_register(
       region_type, "falloff", "Falloff", nullptr, falloff_panel_draw, panel_type);
@@ -372,24 +366,24 @@ static void panel_register(ARegionType *region_type)
       region_type, "influence", "Influence", nullptr, influence_panel_draw, panel_type);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const WeightVGEditModifierData *wmd = reinterpret_cast<const WeightVGEditModifierData *>(md);
+  const WeightVGEditModifierData &wmd = reinterpret_cast<const WeightVGEditModifierData &>(md);
 
-  writer->write_struct(wmd);
+  writer.write_struct(&wmd);
 
-  if (wmd->cmap_curve) {
-    BKE_curvemapping_blend_write(writer, wmd->cmap_curve);
+  if (wmd.cmap_curve) {
+    BKE_curvemapping_blend_write(writer, wmd.cmap_curve);
   }
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  WeightVGEditModifierData *wmd = reinterpret_cast<WeightVGEditModifierData *>(md);
+  WeightVGEditModifierData &wmd = reinterpret_cast<WeightVGEditModifierData &>(md);
 
-  BLO_read_struct(reader, CurveMapping, &wmd->cmap_curve);
-  if (wmd->cmap_curve) {
-    BKE_curvemapping_blend_read(reader, wmd->cmap_curve);
+  BLO_read_struct(reader, CurveMapping, &wmd.cmap_curve);
+  if (wmd.cmap_curve) {
+    BKE_curvemapping_blend_read(&reader, *wmd.cmap_curve);
   }
 }
 

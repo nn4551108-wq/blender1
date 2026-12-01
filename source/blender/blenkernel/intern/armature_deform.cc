@@ -144,7 +144,7 @@ template<bool full_deform> struct BoneDeformLinearMixer {
                 float total,
                 float armature_weight,
                 float3 &r_delta_co,
-                float3x3 &r_deform_mat)
+                float3x3 &r_deform_mat) const
   {
     const float scale_factor = armature_weight / total;
     r_delta_co = position_delta * scale_factor;
@@ -163,7 +163,7 @@ template<bool full_deform> struct BoneDeformDualQuaternionMixer {
   {
     const DualQuat &deform_quat = pchan.runtime.deform_dual_quat;
 
-    add_weighted_dq_dq_pivot(&dq, &deform_quat, co, weight, full_deform);
+    add_weighted_dq_dq_pivot(dq, deform_quat, co, weight, full_deform);
   }
 
   void accumulate_bbone(const bPoseChannel &pchan,
@@ -175,7 +175,7 @@ template<bool full_deform> struct BoneDeformDualQuaternionMixer {
                                   pchan.runtime.bbone_segments + 1};
     const DualQuat &deform_quat = quats[index];
 
-    add_weighted_dq_dq_pivot(&dq, &deform_quat, co, weight, full_deform);
+    add_weighted_dq_dq_pivot(dq, deform_quat, co, weight, full_deform);
   }
 
   void finalize(const float3 &co,
@@ -184,10 +184,10 @@ template<bool full_deform> struct BoneDeformDualQuaternionMixer {
                 float3 &r_delta_co,
                 float3x3 &r_deform_mat)
   {
-    normalize_dq(&dq, total);
+    normalize_dq(dq, total);
     float3 dco = co;
     float3x3 dmat;
-    mul_v3m3_dq(dco, dmat.ptr(), &dq);
+    mul_v3m3_dq(dco, dmat.ptr(), dq);
     r_delta_co = (dco - co) * armature_weight;
     /* Quaternion already is scale corrected. */
     r_deform_mat = dmat;
@@ -311,7 +311,7 @@ static ArmatureDeformParams get_armature_deform_params(
     StringRefNull defgrp_name,
     const bool try_use_dverts)
 {
-  const bool dverts_supported = BKE_object_supports_vertex_groups(&ob_target);
+  const bool dverts_supported = BKE_object_supports_vertex_groups(ob_target);
 
   /* TODO(Sybren): call the still-to-be-written function to assert that the pose is up to date. The
    * armature deform code doesn't use pchan->bone_get(object) but rather takes the armature (for
@@ -553,7 +553,7 @@ struct ArmatureEditMeshUserdata {
 template<bool use_dvert>
 static void armature_vert_task_editmesh(void *__restrict userdata,
                                         MempoolIterData *iter,
-                                        const TaskParallelTLS *__restrict /*tls*/)
+                                        const TaskParallelTLS & /*tls*/)
 {
   const ArmatureEditMeshUserdata &data = *static_cast<const ArmatureEditMeshUserdata *>(userdata);
   BMVert *v = reinterpret_cast<BMVert *>(iter);
@@ -590,28 +590,28 @@ static void armature_deform_editmesh(const Object &ob_arm,
   data.cd_dvert_offset = cd_dvert_offset;
   data.deform_params = std::move(deform_params);
 
-  BMesh *bm = const_cast<BMesh *>(&bm_target);
+  BMesh &bm = *const_cast<BMesh *>(&bm_target);
 
   /* While this could cause an extra loop over mesh data, in most cases this will
    * have already been properly set. */
   BM_mesh_elem_index_ensure(bm, BM_VERT);
 
   TaskParallelSettings settings;
-  BLI_parallel_mempool_settings_defaults(&settings);
+  BLI_parallel_mempool_settings_defaults(settings);
 
   if (data.deform_params.use_dverts) {
-    BLI_task_parallel_mempool(bm->vpool, &data, armature_vert_task_editmesh<true>, &settings);
+    BLI_task_parallel_mempool(bm.vpool, &data, armature_vert_task_editmesh<true>, settings);
   }
   else {
-    BLI_task_parallel_mempool(bm->vpool, &data, armature_vert_task_editmesh<false>, &settings);
+    BLI_task_parallel_mempool(bm.vpool, &data, armature_vert_task_editmesh<false>, settings);
   }
 }
 
 static bool verify_armature_deform_valid(const Object &ob_arm)
 {
   /* Not supported in armature edit mode or without pose data. */
-  const bArmature *arm = id_cast<const bArmature *>(ob_arm.data);
-  if (arm->edbo || (ob_arm.pose == nullptr)) {
+  const bArmature &arm = *id_cast<const bArmature *>(ob_arm.data);
+  if (arm.edbo || (ob_arm.pose == nullptr)) {
     return false;
   }
   if ((ob_arm.pose->flag & POSE_RECALC) != 0) {
@@ -689,9 +689,9 @@ void BKE_armature_deform_coords_with_mesh(const Object &ob_arm,
     dverts = me_target->deform_verts();
   }
   else if (ob_target.type == OB_LATTICE) {
-    const Lattice *lt = id_cast<const Lattice *>(ob_target.data);
-    if (lt->dvert != nullptr) {
-      dverts = Span<MDeformVert>(lt->dvert, lt->pntsu * lt->pntsv * lt->pntsw);
+    const Lattice &lt = *id_cast<const Lattice *>(ob_target.data);
+    if (lt.dvert != nullptr) {
+      dverts = Span<MDeformVert>(lt.dvert, lt.pntsu * lt.pntsv * lt.pntsw);
     }
   }
 
@@ -729,7 +729,7 @@ void BKE_armature_deform_coords_with_editmesh(
 
   const ListBaseT<bDeformGroup> *defbase = BKE_id_defgroup_list_get(
       static_cast<const ID *>(ob_target.data));
-  const int cd_dvert_offset = CustomData_get_offset(&bm_target.vdata, CD_MDEFORMVERT);
+  const int cd_dvert_offset = CustomData_get_offset(bm_target.vdata, CD_MDEFORMVERT);
   bke::armature_deform_editmesh(ob_arm,
                                 ob_target,
                                 defbase,

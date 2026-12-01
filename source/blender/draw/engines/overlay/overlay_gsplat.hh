@@ -50,7 +50,7 @@ class GSplats : Overlay {
     ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
     {
       draw::gsplat_sub_pass_setup(ps_, ob_ref, res_handle, nullptr);
-      Batch *geom = DRW_cache_gsplat_vert_overlay_get(ob_ref.object);
+      Batch *geom = DRW_cache_gsplat_vert_overlay_get(*ob_ref.object);
       ps_.draw(geom, res_handle, res.select_id(ob_ref).get());
     }
   }
@@ -70,7 +70,7 @@ class GSplats : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(ps_, view);
   }
 };

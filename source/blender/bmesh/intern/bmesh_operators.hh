@@ -221,7 +221,7 @@ extern const int bmo_opdefines_total;
 
 /*------specific operator helper functions-------*/
 
-void BM_mesh_esubdivide(BMesh *bm,
+void BM_mesh_esubdivide(BMesh &bm,
                         char edge_hflag,
                         float smooth,
                         short smooth_falloff,
@@ -291,7 +291,7 @@ void BM_mesh_calc_uvs_cone(BMesh *bm,
  * \param bm: The BMesh to operate on.
  * \param oflag: The flag to check faces with.
  */
-void BM_mesh_calc_uvs_cube(BMesh *bm, short oflag);
+void BM_mesh_calc_uvs_cube(BMesh &bm, short oflag);
 
 }  // namespace blender
 

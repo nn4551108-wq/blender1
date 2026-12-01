@@ -98,7 +98,7 @@ struct PuffOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
     brush_pos_re_ = stroke_extension.mouse_position;
@@ -182,7 +182,7 @@ struct PuffOperationExecutor {
   {
     const float4x4 brush_transform_inv = math::invert(brush_transform);
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -213,7 +213,7 @@ struct PuffOperationExecutor {
 
             const float dist_to_brush_re = std::sqrt(dist_to_brush_sq_re);
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, dist_to_brush_re, brush_radius_re);
+                *brush_, dist_to_brush_re, brush_radius_re);
             math::max_inplace(max_weight, radius_falloff);
           }
           math::max_inplace(r_curve_weights[curve_i], max_weight);
@@ -226,7 +226,7 @@ struct PuffOperationExecutor {
     float3 brush_pos_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_pos_wo);
@@ -243,7 +243,7 @@ struct PuffOperationExecutor {
 
   void find_curves_weights_spherical(const float3 &brush_pos_cu,
                                      const float brush_radius_cu,
-                                     MutableSpan<float> r_curve_weights)
+                                     MutableSpan<float> r_curve_weights) const
   {
     const float brush_radius_sq_cu = pow2f(brush_radius_cu);
 
@@ -266,7 +266,7 @@ struct PuffOperationExecutor {
 
             const float dist_to_brush_cu = std::sqrt(dist_to_brush_sq_cu);
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, dist_to_brush_cu, brush_radius_cu);
+                *brush_, dist_to_brush_cu, brush_radius_cu);
             math::max_inplace(max_weight, radius_falloff);
           }
           math::max_inplace(r_curve_weights[curve_i], max_weight);

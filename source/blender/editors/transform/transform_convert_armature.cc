@@ -65,42 +65,42 @@ struct BoneInitData {
 
 /* Return if we need to update motion paths, only if they already exist,
  * and we will insert a keyframe at the end of transform. */
-static bool motionpath_need_update_pose(Scene *scene, Object *ob)
+static bool motionpath_need_update_pose(const Scene *scene, Object &ob)
 {
-  if (animrig::autokeyframe_cfra_can_key(scene, &ob->id)) {
-    return (ob->pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
+  if (animrig::autokeyframe_cfra_can_key(scene, &ob.id)) {
+    return (ob.pose->avs.path_bakeflag & MOTIONPATH_BAKE_HAS_PATHS) != 0;
   }
 
   return false;
 }
 
-static bConstraint *add_temporary_ik_constraint(bPoseChannel *pchan,
-                                                bKinematicConstraint *targetless_con)
+static bConstraint &add_temporary_ik_constraint(bPoseChannel &pchan,
+                                                const bKinematicConstraint *targetless_con)
 {
-  bConstraint *con = BKE_constraint_add_for_pose(
-      nullptr, pchan, "TempConstraint", CONSTRAINT_TYPE_KINEMATIC);
+  bConstraint &con = *BKE_constraint_add_for_pose(
+      nullptr, &pchan, "TempConstraint", CONSTRAINT_TYPE_KINEMATIC);
 
   /* For draw, but also for detecting while pose solving. */
-  pchan->constflag |= (PCHAN_HAS_IK | PCHAN_HAS_NO_TARGET);
+  pchan.constflag |= (PCHAN_HAS_IK | PCHAN_HAS_NO_TARGET);
 
-  bKinematicConstraint *temp_con_data = static_cast<bKinematicConstraint *>(con->data);
+  bKinematicConstraint &temp_con_data = *static_cast<bKinematicConstraint *>(con.data);
 
   if (targetless_con) {
     /* If exists, use values from last targetless (but disabled) IK-constraint as base. */
-    *temp_con_data = *targetless_con;
+    temp_con_data = *targetless_con;
   }
   else {
-    temp_con_data->flag = CONSTRAINT_IK_TIP;
+    temp_con_data.flag = CONSTRAINT_IK_TIP;
   }
 
-  temp_con_data->flag |= CONSTRAINT_IK_TEMP | CONSTRAINT_IK_AUTO | CONSTRAINT_IK_POS;
+  temp_con_data.flag |= CONSTRAINT_IK_TEMP | CONSTRAINT_IK_AUTO | CONSTRAINT_IK_POS;
 
   return con;
 }
 
-static void update_deg_with_temporary_ik(Main *bmain, Object *ob)
+static void update_deg_with_temporary_ik(Main *bmain, Object &ob)
 {
-  BIK_clear_data(ob->pose);
+  BIK_clear_data(ob.pose);
   /* TODO(sergey): Consider doing partial update only. */
   DEG_relations_tag_update(bmain);
 }
@@ -109,21 +109,21 @@ static void update_deg_with_temporary_ik(Main *bmain, Object *ob)
 /** \name Pose Auto-IK
  * \{ */
 
-static bKinematicConstraint *has_targetless_ik(bPoseChannel *pchan)
+static bKinematicConstraint *has_targetless_ik(bPoseChannel &pchan)
 {
-  bConstraint *con = pchan->constraints.first();
+  bConstraint *con = pchan.constraints.first();
 
   for (; con; con = con->next) {
     if (con->type == CONSTRAINT_TYPE_KINEMATIC && (con->flag & CONSTRAINT_OFF) == 0 &&
         (con->enforce != 0.0f))
     {
-      bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
+      bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con->data);
 
-      if (data->tar == nullptr) {
-        return data;
+      if (data.tar == nullptr) {
+        return &data;
       }
-      if (data->tar->type == OB_ARMATURE && data->subtarget[0] == 0) {
-        return data;
+      if (data.tar->type == OB_ARMATURE && data.subtarget[0] == 0) {
+        return &data;
       }
     }
   }
@@ -136,7 +136,7 @@ static bKinematicConstraint *has_targetless_ik(bPoseChannel *pchan)
 static short pose_grab_with_ik_add(Object &ob, bke::PChanBone pchanbone)
 {
   bPoseChannel *pchan = pchanbone.pchan;
-  bKinematicConstraint *targetless = nullptr;
+  const bKinematicConstraint *targetless = nullptr;
   bKinematicConstraint *data;
 
   /* Sanity check. */
@@ -189,7 +189,7 @@ static short pose_grab_with_ik_add(Object &ob, bke::PChanBone pchanbone)
     }
   }
 
-  data = static_cast<bKinematicConstraint *>(add_temporary_ik_constraint(pchan, targetless)->data);
+  data = static_cast<bKinematicConstraint *>(add_temporary_ik_constraint(*pchan, targetless).data);
 
   copy_v3_v3(data->grabtarget, pchan->pose_tail);
 
@@ -215,9 +215,9 @@ static short pose_grab_with_ik_add(Object &ob, bke::PChanBone pchanbone)
     data->rootbone++;
 
     /* We modify the pchan pointer below so we also have to get the corresponding bone pointer. */
-    Bone *bone = pchan->bone_get(ob);
+    const Bone &bone = *pchan->bone_get(ob);
     /* Continue to parent, but only if we're connected to it. */
-    if (bone->flag & BONE_CONNECTED) {
+    if (bone.flag & BONE_CONNECTED) {
       pchan = pchan->parent;
     }
     else {
@@ -234,21 +234,21 @@ static short pose_grab_with_ik_add(Object &ob, bke::PChanBone pchanbone)
 /**
  * Bone is a candidate to get IK, but we don't do it if it has children connected.
  */
-static short pose_grab_with_ik_children(Object &ob, Bone *bone)
+static short pose_grab_with_ik_children(Object &ob, Bone &bone)
 {
   short wentdeeper = 0, added = 0;
 
   /* Go deeper if children & children are connected. */
-  for (Bone &bonec : bone->childbase) {
+  for (Bone &bonec : bone.childbase) {
     if (bonec.flag & BONE_CONNECTED) {
       wentdeeper = 1;
-      added += pose_grab_with_ik_children(ob, &bonec);
+      added += pose_grab_with_ik_children(ob, bonec);
     }
   }
   if (wentdeeper == 0) {
-    bPoseChannel *pchan = BKE_pose_channel_find_name(ob.pose, bone->name);
+    bPoseChannel *pchan = BKE_pose_channel_find_name(ob.pose, bone.name);
     if (pchan) {
-      added += pose_grab_with_ik_add(ob, {pchan, bone});
+      added += pose_grab_with_ik_add(ob, {pchan, &bone});
     }
   }
 
@@ -258,8 +258,8 @@ static short pose_grab_with_ik_children(Object &ob, Bone *bone)
 /* Main call which adds temporal IK chains. */
 static short pose_grab_with_ik(Main *bmain, Object *ob)
 {
-  bArmature *arm;
-  Bone *bonec;
+  const bArmature *arm;
+  const Bone *bonec;
   short tot_ik = 0;
 
   if ((ob == nullptr) || (ob->pose == nullptr) || (ob->mode & OB_MODE_POSE) == 0) {
@@ -273,7 +273,7 @@ static short pose_grab_with_ik(Main *bmain, Object *ob)
   for (bPoseChannel &pchan : ob->pose->chanbase) {
     Bone *pchan_bone = pchan.bone_get(*ob);
 
-    if (BKE_pose_is_bonecoll_visible(arm, &pchan)) {
+    if (BKE_pose_is_bonecoll_visible(*arm, pchan)) {
       if ((pchan.flag & POSE_SELECTED) || (pchan_bone->flag & BONE_TRANSFORM_MIRROR)) {
         /* Rule: no IK for solitary (unconnected) bones. */
         for (bonec = pchan_bone->childbase.first(); bonec; bonec = bonec->next) {
@@ -302,7 +302,7 @@ static short pose_grab_with_ik(Main *bmain, Object *ob)
         }
         else {
           /* Rule: go over the children and add IK to the tips. */
-          tot_ik += pose_grab_with_ik_children(*ob, pchan_bone);
+          tot_ik += pose_grab_with_ik_children(*ob, *pchan_bone);
         }
       }
     }
@@ -310,7 +310,7 @@ static short pose_grab_with_ik(Main *bmain, Object *ob)
 
   /* `ITaSC` needs clear for new IK constraints. */
   if (tot_ik) {
-    update_deg_with_temporary_ik(bmain, ob);
+    update_deg_with_temporary_ik(bmain, *ob);
   }
 
   return (tot_ik) ? 1 : 0;
@@ -346,29 +346,29 @@ struct PoseInitData_Mirror {
   float offset_mtx[4][4];
 };
 
-static void pose_mirror_info_init(PoseInitData_Mirror *pid,
+static void pose_mirror_info_init(PoseInitData_Mirror &pid,
                                   bke::PChanBone pchanbone,
                                   bke::PChanBoneConst pchanbone_orig,
                                   bool is_mirror_relative)
 {
-  bPoseChannel *pchan = pchanbone.pchan;
-  pid->pchan = pchan;
-  copy_v3_v3(pid->orig.loc, pchan->loc);
-  copy_v3_v3(pid->orig.scale, pchan->scale);
-  pid->orig.curve_in_x = pchan->curve_in_x;
-  pid->orig.curve_out_x = pchan->curve_out_x;
-  pid->orig.roll1 = pchan->roll1;
-  pid->orig.roll2 = pchan->roll2;
+  bPoseChannel &pchan = *pchanbone.pchan;
+  pid.pchan = &pchan;
+  copy_v3_v3(pid.orig.loc, pchan.loc);
+  copy_v3_v3(pid.orig.scale, pchan.scale);
+  pid.orig.curve_in_x = pchan.curve_in_x;
+  pid.orig.curve_out_x = pchan.curve_out_x;
+  pid.orig.roll1 = pchan.roll1;
+  pid.orig.roll2 = pchan.roll2;
 
-  if (pchan->rotmode > 0) {
-    copy_v3_v3(pid->orig.eul, pchan->eul);
+  if (pchan.rotmode > 0) {
+    copy_v3_v3(pid.orig.eul, pchan.eul);
   }
-  else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-    copy_v3_v3(pid->orig.axis_angle, pchan->rotAxis);
-    pid->orig.axis_angle[3] = pchan->rotAngle;
+  else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
+    copy_v3_v3(pid.orig.axis_angle, pchan.rotAxis);
+    pid.orig.axis_angle[3] = pchan.rotAngle;
   }
   else {
-    copy_qt_qt(pid->orig.quat, pchan->quat);
+    copy_qt_qt(pid.orig.quat, pchan.quat);
   }
 
   if (is_mirror_relative) {
@@ -386,10 +386,10 @@ static void pose_mirror_info_init(PoseInitData_Mirror *pid,
     mul_m4_m4m4(pchan_mtx_mirror, flip_mtx, pchan_mtx_mirror);
 
     invert_m4(pchan_mtx_mirror);
-    mul_m4_m4m4(pid->offset_mtx, pchan_mtx, pchan_mtx_mirror);
+    mul_m4_m4m4(pid.offset_mtx, pchan_mtx, pchan_mtx_mirror);
   }
   else {
-    unit_m4(pid->offset_mtx);
+    unit_m4(pid.offset_mtx);
   }
 }
 
@@ -400,69 +400,69 @@ static void pose_mirror_info_init(PoseInitData_Mirror *pid,
  * \{ */
 
 static void add_pose_transdata(
-    TransInfo *t, bPoseChannel *pchan, Object *ob, TransData *td, TransDataExtension *td_ext)
+    const TransInfo &t, bPoseChannel *pchan, Object &ob, TransData &td, TransDataExtension &td_ext)
 {
-  Bone *bone = pchan->bone_get(*ob);
+  Bone *bone = pchan->bone_get(ob);
   float pmat[3][3], omat[3][3];
   float cmat[3][3], tmat[3][3];
 
-  const bArmature *arm = id_cast<bArmature *>(ob->data);
-  BKE_pose_channel_transform_location(arm, pchan, td->center);
+  const bArmature &arm = *id_cast<bArmature *>(ob.data);
+  BKE_pose_channel_transform_location(arm, *pchan, td.center);
   if (pchan->flag & POSE_TRANSFORM_AROUND_CUSTOM_TX) {
-    copy_v3_v3(td_ext->center_no_override, pchan->pose_mat[3]);
+    copy_v3_v3(td_ext.center_no_override, pchan->pose_mat[3]);
   }
   else {
-    copy_v3_v3(td_ext->center_no_override, td->center);
+    copy_v3_v3(td_ext.center_no_override, td.center);
   }
 
-  td->flag = TD_SELECTED;
+  td.flag = TD_SELECTED;
   if (pchan->runtime.flag & POSE_RUNTIME_HINGE_CHILD_TRANSFORM) {
-    td->flag |= TD_NOCENTER;
+    td.flag |= TD_NOCENTER;
   }
 
   if (pchan->runtime.flag & POSE_RUNTIME_TRANSFORM_CHILD) {
-    td->flag |= TD_NOCENTER;
-    td->flag |= TD_NO_LOC;
+    td.flag |= TD_NOCENTER;
+    td.flag |= TD_NO_LOC;
   }
 
-  td->extra = MEM_new<bke::PChanBone>(__func__, pchan, bone);
-  td->protectflag = pchan->protectflag;
+  td.extra = MEM_new<bke::PChanBone>(__func__, pchan, bone);
+  td.protectflag = pchan->protectflag;
 
-  td->loc = pchan->loc;
-  copy_v3_v3(td->iloc, pchan->loc);
+  td.loc = pchan->loc;
+  copy_v3_v3(td.iloc, pchan->loc);
 
-  td_ext->scale = pchan->scale;
-  copy_v3_v3(td_ext->iscale, pchan->scale);
+  td_ext.scale = pchan->scale;
+  copy_v3_v3(td_ext.iscale, pchan->scale);
 
   if (pchan->rotmode > 0) {
-    td_ext->rot = pchan->eul;
-    td_ext->rotAxis = nullptr;
-    td_ext->rotAngle = nullptr;
-    td_ext->quat = nullptr;
+    td_ext.rot = pchan->eul;
+    td_ext.rotAxis = nullptr;
+    td_ext.rotAngle = nullptr;
+    td_ext.quat = nullptr;
 
-    copy_v3_v3(td_ext->irot, pchan->eul);
+    copy_v3_v3(td_ext.irot, pchan->eul);
   }
   else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-    td_ext->rot = nullptr;
-    td_ext->rotAxis = pchan->rotAxis;
-    td_ext->rotAngle = &pchan->rotAngle;
-    td_ext->quat = nullptr;
+    td_ext.rot = nullptr;
+    td_ext.rotAxis = pchan->rotAxis;
+    td_ext.rotAngle = &pchan->rotAngle;
+    td_ext.quat = nullptr;
 
-    td_ext->irotAngle = pchan->rotAngle;
-    copy_v3_v3(td_ext->irotAxis, pchan->rotAxis);
+    td_ext.irotAngle = pchan->rotAngle;
+    copy_v3_v3(td_ext.irotAxis, pchan->rotAxis);
   }
   else {
-    td_ext->rot = nullptr;
-    td_ext->rotAxis = nullptr;
-    td_ext->rotAngle = nullptr;
-    td_ext->quat = pchan->quat;
+    td_ext.rot = nullptr;
+    td_ext.rotAxis = nullptr;
+    td_ext.rotAngle = nullptr;
+    td_ext.quat = pchan->quat;
 
-    copy_qt_qt(td_ext->iquat, pchan->quat);
+    copy_qt_qt(td_ext.iquat, pchan->quat);
   }
-  td_ext->rotOrder = pchan->rotmode;
+  td_ext.rotOrder = pchan->rotmode;
 
   /* Proper way to get parent transform + our own transform + constraints transform. */
-  copy_m3_m4(omat, ob->object_to_world().ptr());
+  copy_m3_m4(omat, ob.object_to_world().ptr());
 
   {
     BoneParentTransform bpt;
@@ -470,8 +470,8 @@ static void add_pose_transdata(
 
     /* Not using the `pchan->custom_tx` here because we need the transformation to be
      * relative to the actual bone being modified, not it's visual representation. */
-    BKE_bone_parent_transform_calc_from_pchan({pchan, bone}, &bpt);
-    if (t->mode == TFM_TRANSLATION) {
+    BKE_bone_parent_transform_calc_from_pchan({pchan, bone}, bpt);
+    if (t.mode == TFM_TRANSLATION) {
       copy_m3_m4(pmat, bpt.loc_mat);
     }
     else {
@@ -487,59 +487,59 @@ static void add_pose_transdata(
     if (constraints_list_needinv(t, &pchan->constraints)) {
       copy_m3_m4(tmat, pchan->constinv);
       invert_m3_m3(cmat, tmat);
-      mul_m3_series(td->mtx, cmat, omat, pmat);
-      mul_m3_series(td_ext->r_mtx, cmat, omat, rpmat);
+      mul_m3_series(td.mtx, cmat, omat, pmat);
+      mul_m3_series(td_ext.r_mtx, cmat, omat, rpmat);
     }
     else {
-      mul_m3_series(td->mtx, omat, pmat);
-      mul_m3_series(td_ext->r_mtx, omat, rpmat);
+      mul_m3_series(td.mtx, omat, pmat);
+      mul_m3_series(td_ext.r_mtx, omat, rpmat);
     }
-    invert_m3_m3(td_ext->r_smtx, td_ext->r_mtx);
+    invert_m3_m3(td_ext.r_smtx, td_ext.r_mtx);
   }
 
-  pseudoinverse_m3_m3(td->smtx, td->mtx, PSEUDOINVERSE_EPSILON);
+  pseudoinverse_m3_m3(td.smtx, td.mtx, PSEUDOINVERSE_EPSILON);
 
   /* Exceptional case: rotate the pose bone which also applies transformation
    * when a parentless bone has #BONE_NO_LOCAL_LOCATION []. */
-  if (!ELEM(t->mode, TFM_TRANSLATION, TFM_RESIZE) &&
-      (pchan->bone_get(*ob)->flag & BONE_NO_LOCAL_LOCATION))
+  if (!ELEM(t.mode, TFM_TRANSLATION, TFM_RESIZE) &&
+      (pchan->bone_get(ob)->flag & BONE_NO_LOCAL_LOCATION))
   {
     if (pchan->parent) {
       /* Same as `td->smtx` but without `pchan->bone_get(*ob)->bone_mat`. */
-      td->flag |= TD_PBONE_LOCAL_MTX_C;
-      mul_m3_m3m3(td_ext->l_smtx, pchan->bone_get(*ob)->bone_mat, td->smtx);
+      td.flag |= TD_PBONE_LOCAL_MTX_C;
+      mul_m3_m3m3(td_ext.l_smtx, pchan->bone_get(ob)->bone_mat, td.smtx);
     }
     else {
-      td->flag |= TD_PBONE_LOCAL_MTX_P;
+      td.flag |= TD_PBONE_LOCAL_MTX_P;
     }
   }
 
   /* For `axismtx` we use the bone's own transform. */
   BKE_pose_channel_transform_orientation(arm, pchan, pmat);
-  mul_m3_m3m3(td->axismtx, omat, pmat);
-  normalize_m3(td->axismtx);
+  mul_m3_m3m3(td.axismtx, omat, pmat);
+  normalize_m3(td.axismtx);
 
-  if (t->orient_type_mask & (1 << V3D_ORIENT_GIMBAL)) {
-    if (!gimbal_axis_pose(ob, pchan, td_ext->axismtx_gimbal)) {
-      copy_m3_m3(td_ext->axismtx_gimbal, td->axismtx);
+  if (t.orient_type_mask & (1 << V3D_ORIENT_GIMBAL)) {
+    if (!gimbal_axis_pose(ob, *pchan, td_ext.axismtx_gimbal)) {
+      copy_m3_m3(td_ext.axismtx_gimbal, td.axismtx);
     }
   }
 
-  if (t->mode == TFM_BONE_ENVELOPE_DIST) {
-    td->loc = nullptr;
-    td->val = &bone->dist;
-    td->ival = bone->dist;
+  if (t.mode == TFM_BONE_ENVELOPE_DIST) {
+    td.loc = nullptr;
+    td.val = &bone->dist;
+    td.ival = bone->dist;
   }
-  else if (t->mode == TFM_BONESIZE) {
+  else if (t.mode == TFM_BONESIZE) {
     /* Abusive storage of scale in the loc pointer :). */
-    td->loc = &bone->xwidth;
-    copy_v3_v3(td->iloc, td->loc);
-    td->val = nullptr;
+    td.loc = &bone->xwidth;
+    copy_v3_v3(td.iloc, td.loc);
+    td.val = nullptr;
   }
 
   /* In this case we can do target-less IK grabbing. */
-  if (t->mode == TFM_TRANSLATION) {
-    bKinematicConstraint *data = has_targetless_ik(pchan);
+  if (t.mode == TFM_TRANSLATION) {
+    bKinematicConstraint *data = has_targetless_ik(*pchan);
     if (data) {
       if (data->flag & CONSTRAINT_IK_TIP) {
         copy_v3_v3(data->grabtarget, pchan->pose_tail);
@@ -547,8 +547,8 @@ static void add_pose_transdata(
       else {
         copy_v3_v3(data->grabtarget, pchan->pose_head);
       }
-      td->loc = data->grabtarget;
-      copy_v3_v3(td->iloc, td->loc);
+      td.loc = data->grabtarget;
+      copy_v3_v3(td.iloc, td.loc);
 
       data->flag |= CONSTRAINT_IK_AUTO;
 
@@ -558,19 +558,19 @@ static void add_pose_transdata(
        * Only do this for targetless IK though, AutoIK already added a constraint in
        * pose_grab_with_ik_add() beforehand. */
       if ((data->flag & CONSTRAINT_IK_TEMP) == 0) {
-        add_temporary_ik_constraint(pchan, data);
-        Main *bmain = CTX_data_main(t->context);
+        add_temporary_ik_constraint(*pchan, data);
+        Main *bmain = CTX_data_main(t.context);
         update_deg_with_temporary_ik(bmain, ob);
       }
 
       /* Only object matrix correction. */
-      copy_m3_m3(td->mtx, omat);
-      pseudoinverse_m3_m3(td->smtx, td->mtx, PSEUDOINVERSE_EPSILON);
+      copy_m3_m3(td.mtx, omat);
+      pseudoinverse_m3_m3(td.smtx, td.mtx, PSEUDOINVERSE_EPSILON);
     }
   }
 
   /* Store reference to first constraint. */
-  td->con = pchan->constraints.first();
+  td.con = pchan->constraints.first();
 }
 
 static void free_pose_transdata(TransInfo *t, TransDataContainer *tc, TransCustomData *custom_data)
@@ -589,7 +589,7 @@ static void free_pose_transdata(TransInfo *t, TransDataContainer *tc, TransCusto
         continue;
       }
 
-      bke::PChanBone *pchanbone = static_cast<bke::PChanBone *>(td.extra);
+      const bke::PChanBone *pchanbone = static_cast<bke::PChanBone *>(td.extra);
       MEM_delete(pchanbone);
     }
   }
@@ -605,13 +605,13 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
   bool *has_translate_rotate = (t->mode == TFM_TRANSLATION) ? has_translate_rotate_buf : nullptr;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    Object *ob = tc->poseobj;
-    bPose *pose = ob->pose;
+    Object &ob = *tc->poseobj;
+    const bPose *pose = ob.pose;
 
-    bArmature *arm;
+    const bArmature *arm;
 
     /* Check validity of state. */
-    arm = BKE_armature_from_object(tc->poseobj);
+    arm = BKE_armature_from_object(*tc->poseobj);
     if ((arm == nullptr) || (pose == nullptr)) {
       continue;
     }
@@ -624,11 +624,11 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     /* Check if we're doing auto-IK or switching from translate to rotate.
      * Also collect needed information (such as bone count)
      * and clear flags from previous runs that can interfere. */
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
-      Bone *bone = pchan.bone_get(*ob);
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
+      Bone &bone = *pchan.bone_get(ob);
 
       /* Clear the MIRROR flag from previous runs. */
-      bone->flag &= ~BONE_TRANSFORM_MIRROR;
+      bone.flag &= ~BONE_TRANSFORM_MIRROR;
 
       if (!(pchan.runtime.flag & POSE_RUNTIME_TRANSFORM)) {
         continue;
@@ -641,8 +641,8 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
           continue;
         }
 
-        if (has_targetless_ik(&pchan) == nullptr) {
-          if (pchan.parent && (bone->flag & BONE_CONNECTED)) {
+        if (has_targetless_ik(pchan) == nullptr) {
+          if (pchan.parent && (bone.flag & BONE_CONNECTED)) {
             if (pchan.runtime.flag & POSE_RUNTIME_HINGE_CHILD_TRANSFORM) {
               has_translate_rotate[0] = true;
             }
@@ -676,9 +676,9 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
 
     if (mirror) {
       int total_mirrored = 0;
-      for (bPoseChannel &pchan : ob->pose->chanbase) {
+      for (const bPoseChannel &pchan : ob.pose->chanbase) {
         if ((pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) &&
-            BKE_pose_channel_get_mirrored(ob->pose, pchan.name))
+            BKE_pose_channel_get_mirrored(ob.pose, pchan.name))
         {
           total_mirrored++;
         }
@@ -699,13 +699,13 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     if (tc->data_len == 0) {
       continue;
     }
-    Object *ob = tc->poseobj;
+    Object &ob = *tc->poseobj;
     TransData *td;
     TransDataExtension *tdx;
 
     PoseInitData_Mirror *pid = static_cast<PoseInitData_Mirror *>(tc->custom.type.data);
     int pid_index = 0;
-    bPose *pose = ob->pose;
+    bPose *pose = ob.pose;
 
     if (pose == nullptr) {
       continue;
@@ -715,7 +715,7 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     const bool is_mirror_relative = ((pose->flag & POSE_MIRROR_RELATIVE) != 0);
 
     /* We also allow non-active objects to be transformed, in weight-paint. */
-    tc->poseobj = ob;
+    tc->poseobj = &ob;
 
     /* Initialize trans data. */
     td = tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransPoseBone");
@@ -725,13 +725,13 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     if (mirror) {
       for (bPoseChannel &pchan : pose->chanbase) {
         if (pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) {
-          bPoseChannel *pchan_mirror = BKE_pose_channel_get_mirrored(ob->pose, pchan.name);
+          bPoseChannel *pchan_mirror = BKE_pose_channel_get_mirrored(ob.pose, pchan.name);
           if (pchan_mirror) {
-            Bone *bone = pchan.bone_get(*ob);
-            Bone *bone_mirror = pchan_mirror->bone_get(*ob);
-            bone_mirror->flag |= BONE_TRANSFORM_MIRROR;
+            const Bone *bone = pchan.bone_get(ob);
+            Bone &bone_mirror = *pchan_mirror->bone_get(ob);
+            bone_mirror.flag |= BONE_TRANSFORM_MIRROR;
             pose_mirror_info_init(
-                &pid[pid_index], {pchan_mirror, bone_mirror}, {&pchan, bone}, is_mirror_relative);
+                pid[pid_index], {pchan_mirror, &bone_mirror}, {&pchan, bone}, is_mirror_relative);
             pid_index++;
           }
         }
@@ -740,7 +740,7 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
 
     /* Do we need to add temporal IK chains? */
     if ((pose->flag & POSE_AUTO_IK) && t->mode == TFM_TRANSLATION) {
-      if (pose_grab_with_ik(bmain, ob)) {
+      if (pose_grab_with_ik(bmain, &ob)) {
         t->flag |= T_AUTOIK;
         has_translate_rotate[0] = true;
       }
@@ -752,9 +752,9 @@ static void createTransPose(bContext * /*C*/, TransInfo *t)
     tdx->center_no_override[0] = 0;
     tdx->center_no_override[1] = 0;
     tdx->center_no_override[2] = 0;
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
       if (pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) {
-        add_pose_transdata(t, &pchan, ob, td++, tdx++);
+        add_pose_transdata(*t, &pchan, ob, *td++, *tdx++);
       }
     }
     tc->custom.type.free_cb = free_pose_transdata;
@@ -795,16 +795,16 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
   t->data_len_all = 0;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    bArmature *arm = id_cast<bArmature *>(tc->obedit->data);
-    ListBaseT<EditBone> *edbo = arm->edbo;
-    bool mirror = ((arm->flag & ARM_MIRROR_EDIT) != 0);
+    const bArmature &arm = *id_cast<bArmature *>(tc->obedit->data);
+    const ListBaseT<EditBone> &edbo = *arm.edbo;
+    bool mirror = ((arm.flag & ARM_MIRROR_EDIT) != 0);
     int total_mirrored = 0;
 
     tc->data_len = 0;
-    for (EditBone &ebo : *edbo) {
+    for (const EditBone &ebo : edbo) {
       const int data_len_prev = tc->data_len;
 
-      if (animrig::bone_is_visible(arm, &ebo) && !(ebo.flag & BONE_EDITMODE_LOCKED)) {
+      if (animrig::bone_is_visible(&arm, &ebo) && !(ebo.flag & BONE_EDITMODE_LOCKED)) {
         if (ELEM(t->mode, TFM_BONESIZE, TFM_BONE_ENVELOPE_DIST)) {
           if (ebo.flag & BONE_SELECTED) {
             tc->data_len++;
@@ -826,7 +826,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
       }
 
       if (mirror && (data_len_prev < tc->data_len)) {
-        EditBone *eboflip = ED_armature_ebone_get_mirrored(arm->edbo, &ebo);
+        const EditBone *eboflip = ED_armature_ebone_get_mirrored(arm.edbo, &ebo);
         if (eboflip) {
           total_mirrored++;
         }
@@ -837,17 +837,17 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
     }
 
     if (mirror) {
-      Vector<BoneInitData> *bid = MEM_new<Vector<BoneInitData>>(__func__);
-      bid->reserve(total_mirrored);
+      Vector<BoneInitData> &bid = *MEM_new<Vector<BoneInitData>>(__func__);
+      bid.reserve(total_mirrored);
 
-      tc->custom.type.data = bid;
+      tc->custom.type.data = &bid;
       tc->custom.type.free_cb = free_bone_init_data;
       tc->custom.type.use_free = true;
     }
     t->data_len_all += tc->data_len;
   }
 
-  transform_around_single_fallback(t);
+  transform_around_single_fallback(*t);
   t->data_len_all = -1;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
@@ -855,11 +855,11 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
       continue;
     }
 
-    bArmature *arm = id_cast<bArmature *>(tc->obedit->data);
-    ListBaseT<EditBone> *edbo = arm->edbo;
+    bArmature &arm = *id_cast<bArmature *>(tc->obedit->data);
+    ListBaseT<EditBone> &edbo = *arm.edbo;
     TransData *td, *td_old;
     float mtx[3][3], smtx[3][3], bonemat[3][3];
-    bool mirror = ((arm->flag & ARM_MIRROR_EDIT) != 0);
+    bool mirror = ((arm.flag & ARM_MIRROR_EDIT) != 0);
     /* Only allocated when mirroring, may be null. */
     Vector<BoneInitData> *bid = static_cast<Vector<BoneInitData> *>(tc->custom.type.data);
 
@@ -868,13 +868,13 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
 
     td = tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransEditBone");
 
-    for (EditBone &ebo : *edbo) {
+    for (EditBone &ebo : edbo) {
       td_old = td;
 
       /* (length == 0.0) on extrude, used for scaling radius of bone points. */
       ebo.oldlength = ebo.length;
 
-      if (animrig::bone_is_visible(arm, &ebo) && !(ebo.flag & BONE_EDITMODE_LOCKED)) {
+      if (animrig::bone_is_visible(&arm, &ebo) && !(ebo.flag & BONE_EDITMODE_LOCKED)) {
         if (t->mode == TFM_BONE_ENVELOPE) {
           if (ebo.flag & BONE_ROOTSEL) {
             td->val = &ebo.rad_head;
@@ -921,7 +921,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             td->flag = TD_SELECTED;
 
             /* Use local bone matrix. */
-            ED_armature_ebone_to_mat3(&ebo, bonemat);
+            ED_armature_ebone_to_mat3(ebo, bonemat);
             mul_m3_m3m3(td->mtx, mtx, bonemat);
             invert_m3_m3(td->smtx, td->mtx);
 
@@ -969,7 +969,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             copy_m3_m3(td->smtx, smtx);
             copy_m3_m3(td->mtx, mtx);
 
-            ED_armature_ebone_to_mat3(&ebo, td->axismtx);
+            ED_armature_ebone_to_mat3(ebo, td->axismtx);
 
             if ((ebo.flag & BONE_ROOTSEL) == 0) {
               td->extra = &ebo;
@@ -992,7 +992,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
             copy_m3_m3(td->smtx, smtx);
             copy_m3_m3(td->mtx, mtx);
 
-            ED_armature_ebone_to_mat3(&ebo, td->axismtx);
+            ED_armature_ebone_to_mat3(ebo, td->axismtx);
 
             td->extra = &ebo; /* To fix roll. */
             td->ival = ebo.roll;
@@ -1005,7 +1005,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
       }
 
       if (mirror && (td_old != td)) {
-        EditBone *eboflip = ED_armature_ebone_get_mirrored(arm->edbo, &ebo);
+        EditBone *eboflip = ED_armature_ebone_get_mirrored(arm.edbo, &ebo);
         if (eboflip) {
           BoneInitData bone_data{};
           bone_data.bone = eboflip;
@@ -1030,45 +1030,45 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
 /** \name Recalc Data Edit Armature
  * \{ */
 
-static void restoreBones(TransDataContainer *tc)
+static void restoreBones(TransDataContainer &tc)
 {
   bArmature *arm;
-  auto &bid = *static_cast<Vector<BoneInitData> *>(tc->custom.type.data);
+  const auto &bid = *static_cast<Vector<BoneInitData> *>(tc.custom.type.data);
 
-  if (tc->obedit) {
-    arm = id_cast<bArmature *>(tc->obedit->data);
+  if (tc.obedit) {
+    arm = id_cast<bArmature *>(tc.obedit->data);
   }
   else {
-    BLI_assert(tc->poseobj != nullptr);
-    arm = id_cast<bArmature *>(tc->poseobj->data);
+    BLI_assert(tc.poseobj != nullptr);
+    arm = id_cast<bArmature *>(tc.poseobj->data);
   }
 
   for (const BoneInitData &init : bid) {
-    EditBone *ebo = init.bone;
+    EditBone &ebo = *init.bone;
 
-    ebo->dist = init.dist;
-    ebo->rad_head = init.rad_head;
-    ebo->rad_tail = init.rad_tail;
-    ebo->roll = init.roll;
-    ebo->xwidth = init.xwidth;
-    ebo->zwidth = init.zwidth;
-    copy_v3_v3(ebo->head, init.head);
-    copy_v3_v3(ebo->tail, init.tail);
+    ebo.dist = init.dist;
+    ebo.rad_head = init.rad_head;
+    ebo.rad_tail = init.rad_tail;
+    ebo.roll = init.roll;
+    ebo.xwidth = init.xwidth;
+    ebo.zwidth = init.zwidth;
+    copy_v3_v3(ebo.head, init.head);
+    copy_v3_v3(ebo.tail, init.tail);
 
     if (arm->flag & ARM_MIRROR_EDIT) {
       /* Also move connected ebo_child, in case ebo_child's name aren't mirrored properly. */
       for (EditBone &ebo_child : *arm->edbo) {
-        if ((ebo_child.flag & BONE_CONNECTED) && (ebo_child.parent == ebo)) {
-          copy_v3_v3(ebo_child.head, ebo->tail);
-          ebo_child.rad_head = ebo->rad_tail;
+        if ((ebo_child.flag & BONE_CONNECTED) && (ebo_child.parent == &ebo)) {
+          copy_v3_v3(ebo_child.head, ebo.tail);
+          ebo_child.rad_head = ebo.rad_tail;
         }
       }
 
       /* Also move connected parent, in case parent's name isn't mirrored properly. */
-      if ((ebo->flag & BONE_CONNECTED) && ebo->parent) {
-        EditBone *parent = ebo->parent;
-        copy_v3_v3(parent->tail, ebo->head);
-        parent->rad_tail = ebo->rad_head;
+      if ((ebo.flag & BONE_CONNECTED) && ebo.parent) {
+        EditBone &parent = *ebo.parent;
+        copy_v3_v3(parent.tail, ebo.head);
+        parent.rad_tail = ebo.rad_head;
       }
     }
   }
@@ -1081,19 +1081,19 @@ static void recalcData_edit_armature(TransInfo *t)
   }
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    bArmature *arm = id_cast<bArmature *>(tc->obedit->data);
-    ListBaseT<EditBone> *edbo = arm->edbo;
+    bArmature &arm = *id_cast<bArmature *>(tc->obedit->data);
+    ListBaseT<EditBone> &edbo = *arm.edbo;
     EditBone *ebo, *ebo_parent;
     TransData *td = tc->data;
     int i;
 
     /* Ensure all bones are correctly adjusted. */
-    for (EditBone &ebo : *edbo) {
+    for (EditBone &ebo : edbo) {
       ebo_parent = (ebo.flag & BONE_CONNECTED) ? ebo.parent : nullptr;
 
       if (ebo_parent) {
         /* If this bone has a parent tip that has been moved. */
-        if (animrig::bone_is_visible(arm, ebo_parent) && (ebo_parent->flag & BONE_TIPSEL)) {
+        if (animrig::bone_is_visible(&arm, ebo_parent) && (ebo_parent->flag & BONE_TIPSEL)) {
           copy_v3_v3(ebo.head, ebo_parent->tail);
           if (t->mode == TFM_BONE_ENVELOPE) {
             ebo.rad_head = ebo_parent->rad_tail;
@@ -1154,19 +1154,19 @@ static void recalcData_edit_armature(TransInfo *t)
             mul_qt_v3(qrot, up_axis);
 
             /* Roll has a tendency to flip in certain orientations - #34283, #33974. */
-            roll = ED_armature_ebone_roll_to_vector(ebo, up_axis, false);
+            roll = ED_armature_ebone_roll_to_vector(*ebo, up_axis, false);
             ebo->roll = angle_compat_rad(roll, td->ival);
           }
         }
       }
     }
 
-    if (arm->flag & ARM_MIRROR_EDIT) {
+    if (arm.flag & ARM_MIRROR_EDIT) {
       if (t->state != TRANS_CANCEL) {
-        ED_armature_edit_transform_mirror_update(tc->obedit);
+        ED_armature_edit_transform_mirror_update(*tc->obedit);
       }
       else {
-        restoreBones(tc);
+        restoreBones(*tc);
       }
     }
   }
@@ -1182,34 +1182,34 @@ static void recalcData_edit_armature(TransInfo *t)
  * if pose bone (partial) selected, copy data.
  * context; pose-mode armature, with mirror editing enabled.
  */
-static void pose_transform_mirror_update(TransInfo *t, TransDataContainer *tc, Object *ob)
+static void pose_transform_mirror_update(const TransInfo &t, TransDataContainer &tc, Object &ob)
 {
   float flip_mtx[4][4];
   unit_m4(flip_mtx);
   flip_mtx[0][0] = -1;
 
-  for (bPoseChannel &pchan_orig : ob->pose->chanbase) {
+  for (bPoseChannel &pchan_orig : ob.pose->chanbase) {
     /* Clear the MIRROR flag from previous runs. */
-    pchan_orig.bone_get(*ob)->flag &= ~BONE_TRANSFORM_MIRROR;
+    pchan_orig.bone_get(ob)->flag &= ~BONE_TRANSFORM_MIRROR;
   }
 
-  bPose *pose = ob->pose;
-  PoseInitData_Mirror *pid = nullptr;
-  if ((t->mode != TFM_BONESIZE) && (pose->flag & POSE_MIRROR_RELATIVE)) {
-    pid = static_cast<PoseInitData_Mirror *>(tc->custom.type.data);
+  const bPose *pose = ob.pose;
+  const PoseInitData_Mirror *pid = nullptr;
+  if ((t.mode != TFM_BONESIZE) && (pose->flag & POSE_MIRROR_RELATIVE)) {
+    pid = static_cast<PoseInitData_Mirror *>(tc.custom.type.data);
   }
 
-  TransData *td = tc->data;
-  for (int i = tc->data_len; i--; td++) {
+  TransData *td = tc.data;
+  for (int i = tc.data_len; i--; td++) {
     /* I (Sybren) am not sure how the multi-object transforming works, so there is no assumption
      * that the pchan in td->extra belongs to the 'ob' parameter given to this function. That's why
      * the bone lookup happens when td->extra gets its value, and not here. */
-    bke::PChanBoneConst *pchanbone_orig = static_cast<bke::PChanBoneConst *>(td->extra);
-    const bPoseChannel *pchan_orig = pchanbone_orig->pchan;
-    const Bone *bone_orig = pchanbone_orig->bone;
+    const bke::PChanBoneConst &pchanbone_orig = *static_cast<bke::PChanBoneConst *>(td->extra);
+    const bPoseChannel &pchan_orig = *pchanbone_orig.pchan;
+    const Bone &bone_orig = *pchanbone_orig.bone;
 
-    BLI_assert(pchan_orig->runtime.flag & POSE_RUNTIME_TRANSFORM);
-    if (bone_orig->flag & BONE_TRANSFORM_MIRROR) {
+    BLI_assert(pchan_orig.runtime.flag & POSE_RUNTIME_TRANSFORM);
+    if (bone_orig.flag & BONE_TRANSFORM_MIRROR) {
       /* If the bone already has the flag set it was already visited by its mirror bone which may
        * also be selected. To avoid double transformations, ignore in this case. See #95396.  */
       if (pid) {
@@ -1218,24 +1218,24 @@ static void pose_transform_mirror_update(TransInfo *t, TransDataContainer *tc, O
       continue;
     }
     /* No layer check, correct mirror is more important. */
-    bPoseChannel *pchan = BKE_pose_channel_get_mirrored(pose, pchan_orig->name);
+    bPoseChannel *pchan = BKE_pose_channel_get_mirrored(pose, pchan_orig.name);
     if (pchan == nullptr) {
       continue;
     }
-    Bone *pchan_bone = pchan->bone_get(*ob);
+    Bone &pchan_bone = *pchan->bone_get(ob);
 
     /* Also do bbone scaling. */
-    pchan_bone->xwidth = bone_orig->xwidth;
-    pchan_bone->zwidth = bone_orig->zwidth;
+    pchan_bone.xwidth = bone_orig.xwidth;
+    pchan_bone.zwidth = bone_orig.zwidth;
 
     /* We assume X-axis flipping for now. */
-    pchan->curve_in_x = pchan_orig->curve_in_x * -1;
-    pchan->curve_out_x = pchan_orig->curve_out_x * -1;
-    pchan->roll1 = pchan_orig->roll1 * -1; /* XXX? */
-    pchan->roll2 = pchan_orig->roll2 * -1; /* XXX? */
+    pchan->curve_in_x = pchan_orig.curve_in_x * -1;
+    pchan->curve_out_x = pchan_orig.curve_out_x * -1;
+    pchan->roll1 = pchan_orig.roll1 * -1; /* XXX? */
+    pchan->roll2 = pchan_orig.roll2 * -1; /* XXX? */
 
     float pchan_mtx_final[4][4];
-    BKE_pchan_to_mat4(*pchanbone_orig, pchan_mtx_final);
+    BKE_pchan_to_mat4(pchanbone_orig, pchan_mtx_final);
     mul_m4_m4m4(pchan_mtx_final, pchan_mtx_final, flip_mtx);
     mul_m4_m4m4(pchan_mtx_final, flip_mtx, pchan_mtx_final);
     if (pid) {
@@ -1243,16 +1243,16 @@ static void pose_transform_mirror_update(TransInfo *t, TransDataContainer *tc, O
     }
     float loc[3], rot[3][3], scale[3];
     mat4_to_loc_rot_size(loc, rot, scale, pchan_mtx_final);
-    BKE_pchan_protected_location_set(pchan, loc);
-    BKE_pchan_protected_rotation_set(pchan, rot);
-    BKE_pchan_protected_scale_set(pchan, scale);
+    BKE_pchan_protected_location_set(*pchan, loc);
+    BKE_pchan_protected_rotation_set(*pchan, rot);
+    BKE_pchan_protected_scale_set(*pchan, scale);
 
     /* Set flag to let auto key-frame know to key-frame the mirrored bone. */
-    pchan_bone->flag |= BONE_TRANSFORM_MIRROR;
+    pchan_bone.flag |= BONE_TRANSFORM_MIRROR;
 
     /* In this case we can do target-less IK grabbing. */
-    if (t->mode == TFM_TRANSLATION) {
-      bKinematicConstraint *data = has_targetless_ik(pchan);
+    if (t.mode == TFM_TRANSLATION) {
+      bKinematicConstraint *data = has_targetless_ik(*pchan);
       if (data == nullptr) {
         continue;
       }
@@ -1267,8 +1267,8 @@ static void pose_transform_mirror_update(TransInfo *t, TransDataContainer *tc, O
        * Only do this for targetless IK though, AutoIK already added a constraint in
        * pose_grab_with_ik_add() beforehand. */
       if ((data->flag & CONSTRAINT_IK_TEMP) == 0) {
-        add_temporary_ik_constraint(pchan, data);
-        Main *bmain = CTX_data_main(t->context);
+        add_temporary_ik_constraint(*pchan, data);
+        Main *bmain = CTX_data_main(t.context);
         update_deg_with_temporary_ik(bmain, ob);
       }
     }
@@ -1279,41 +1279,41 @@ static void pose_transform_mirror_update(TransInfo *t, TransDataContainer *tc, O
   }
 }
 
-static void pose_mirror_info_restore(const PoseInitData_Mirror *pid)
+static void pose_mirror_info_restore(const PoseInitData_Mirror &pid)
 {
-  bPoseChannel *pchan = pid->pchan;
-  copy_v3_v3(pchan->loc, pid->orig.loc);
-  copy_v3_v3(pchan->scale, pid->orig.scale);
-  pchan->curve_in_x = pid->orig.curve_in_x;
-  pchan->curve_out_x = pid->orig.curve_out_x;
-  pchan->roll1 = pid->orig.roll1;
-  pchan->roll2 = pid->orig.roll2;
+  bPoseChannel &pchan = *pid.pchan;
+  copy_v3_v3(pchan.loc, pid.orig.loc);
+  copy_v3_v3(pchan.scale, pid.orig.scale);
+  pchan.curve_in_x = pid.orig.curve_in_x;
+  pchan.curve_out_x = pid.orig.curve_out_x;
+  pchan.roll1 = pid.orig.roll1;
+  pchan.roll2 = pid.orig.roll2;
 
-  if (pchan->rotmode > 0) {
-    copy_v3_v3(pchan->eul, pid->orig.eul);
+  if (pchan.rotmode > 0) {
+    copy_v3_v3(pchan.eul, pid.orig.eul);
   }
-  else if (pchan->rotmode == ROT_MODE_AXISANGLE) {
-    copy_v3_v3(pchan->rotAxis, pid->orig.axis_angle);
-    pchan->rotAngle = pid->orig.axis_angle[3];
+  else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
+    copy_v3_v3(pchan.rotAxis, pid.orig.axis_angle);
+    pchan.rotAngle = pid.orig.axis_angle[3];
   }
   else {
-    copy_qt_qt(pchan->quat, pid->orig.quat);
+    copy_qt_qt(pchan.quat, pid.orig.quat);
   }
 }
 
-static void restoreMirrorPoseBones(TransDataContainer *tc)
+static void restoreMirrorPoseBones(TransDataContainer &tc)
 {
-  bPose *pose = tc->poseobj->pose;
+  const bPose &pose = *tc.poseobj->pose;
 
-  if (!(pose->flag & POSE_MIRROR_EDIT)) {
+  if (!(pose.flag & POSE_MIRROR_EDIT)) {
     return;
   }
 
-  for (PoseInitData_Mirror *pid = static_cast<PoseInitData_Mirror *>(tc->custom.type.data);
+  for (const PoseInitData_Mirror *pid = static_cast<PoseInitData_Mirror *>(tc.custom.type.data);
        pid->pchan;
        pid++)
   {
-    pose_mirror_info_restore(pid);
+    pose_mirror_info_restore(*pid);
   }
 }
 
@@ -1321,7 +1321,7 @@ static void restoreMirrorPoseBones(TransDataContainer *tc)
  * that transformation. */
 static Vector<RNAPath> get_affected_rna_paths_from_transform_mode(
     const eTfmMode tmode,
-    ToolSettings *toolsettings,
+    const ToolSettings *toolsettings,
     const StringRef rotation_path,
     const bool targetless_ik,
     const bool is_connected,
@@ -1394,17 +1394,17 @@ static Vector<RNAPath> get_affected_rna_paths_from_transform_mode(
 
 static void autokeyframe_pose(bContext *C,
                               Scene *scene,
-                              Object *ob,
+                              Object &ob,
                               short targetless_ik,
                               const eTfmMode tmode,
                               const bool transforming_more_than_one_bone)
 {
 
-  bPose *pose = ob->pose;
-  for (bPoseChannel &pchan : pose->chanbase) {
-    Bone *pchan_bone = pchan.bone_get(*ob);
+  bPose &pose = *ob.pose;
+  for (bPoseChannel &pchan : pose.chanbase) {
+    const Bone *pchan_bone = pchan.bone_get(ob);
     if ((pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) == 0 &&
-        !((pose->flag & POSE_MIRROR_EDIT) && (pchan_bone->flag & BONE_TRANSFORM_MIRROR)))
+        !((pose.flag & POSE_MIRROR_EDIT) && (pchan_bone->flag & BONE_TRANSFORM_MIRROR)))
     {
       continue;
     }
@@ -1438,24 +1438,24 @@ static void recalcData_pose(TransInfo *t)
      * in pose mode (to use bone orientation matrix),
      * in that case we have to do mirroring as well. */
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-      Object *ob = tc->poseobj;
-      bArmature *arm = id_cast<bArmature *>(ob->data);
-      if (ob->mode == OB_MODE_EDIT) {
+      Object &ob = *tc->poseobj;
+      const bArmature *arm = id_cast<bArmature *>(ob.data);
+      if (ob.mode == OB_MODE_EDIT) {
         if (arm->flag & ARM_MIRROR_EDIT) {
           if (t->state != TRANS_CANCEL) {
             ED_armature_edit_transform_mirror_update(ob);
           }
           else {
-            restoreBones(tc);
+            restoreBones(*tc);
           }
         }
       }
-      else if (ob->mode == OB_MODE_POSE) {
+      else if (ob.mode == OB_MODE_POSE) {
         /* Actually support #TFM_BONESIZE in pose-mode as well. */
-        DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-        bPose *pose = ob->pose;
+        DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+        const bPose *pose = ob.pose;
         if (arm->flag & ARM_MIRROR_EDIT || pose->flag & POSE_MIRROR_EDIT) {
-          pose_transform_mirror_update(t, tc, ob);
+          pose_transform_mirror_update(*t, *tc, ob);
         }
       }
     }
@@ -1464,14 +1464,14 @@ static void recalcData_pose(TransInfo *t)
     Set<Object *> motionpath_updates;
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
       Object *ob = tc->poseobj;
-      bPose *pose = ob->pose;
+      const bPose &pose = *ob->pose;
 
-      if (pose->flag & POSE_MIRROR_EDIT) {
+      if (pose.flag & POSE_MIRROR_EDIT) {
         if (t->state != TRANS_CANCEL) {
-          pose_transform_mirror_update(t, tc, ob);
+          pose_transform_mirror_update(*t, *tc, *ob);
         }
         else {
-          restoreMirrorPoseBones(tc);
+          restoreMirrorPoseBones(*tc);
         }
       }
 
@@ -1489,11 +1489,11 @@ static void recalcData_pose(TransInfo *t)
         /* XXX: this currently doesn't work, since flags aren't set yet! */
         int targetless_ik = (t->flag & T_AUTOIK);
 
-        animrecord_check_state(t, &ob->id);
-        autokeyframe_pose(t->context, t->scene, ob, targetless_ik, t->mode, t->data_len_all > 1);
+        animrecord_check_state(*t, &ob->id);
+        autokeyframe_pose(t->context, t->scene, *ob, targetless_ik, t->mode, t->data_len_all > 1);
       }
 
-      if (motionpath_need_update_pose(t->scene, ob)) {
+      if (motionpath_need_update_pose(t->scene, *ob)) {
         motionpath_updates.add(ob);
         /* We have to tag the pose for recalc so `animviz_build_motionpath_targets` will gather the
          * targets. */
@@ -1503,12 +1503,12 @@ static void recalcData_pose(TransInfo *t)
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
     }
     if (!motionpath_updates.is_empty()) {
-      Depsgraph *evaluated_dg = CTX_data_ensure_evaluated_depsgraph(t->context);
+      const Depsgraph &evaluated_dg = *CTX_data_ensure_evaluated_depsgraph(t->context);
       Vector<MPathTarget> targets;
       for (Object *ob : motionpath_updates) {
-        animviz_build_motionpath_targets(ob, targets);
+        animviz_build_motionpath_targets(*ob, targets);
       }
-      animviz_update_motionpath_preview(*evaluated_dg, targets);
+      animviz_update_motionpath_preview(evaluated_dg, targets);
     }
   }
 }
@@ -1528,7 +1528,7 @@ static void pose_channel_children_clear_transflag(Object &pose_ob,
     if (&pchan == &child) {
       return;
     }
-    Bone *bone = child.bone_get(pose_ob);
+    const Bone *bone = child.bone_get(pose_ob);
     if ((bone->flag & BONE_HINGE) && (bone->flag & BONE_CONNECTED)) {
       child.runtime.flag |= POSE_RUNTIME_HINGE_CHILD_TRANSFORM;
     }
@@ -1543,12 +1543,12 @@ static void pose_channel_children_clear_transflag(Object &pose_ob,
   });
 }
 
-void transform_convert_pose_transflags_update(Object *ob, const int mode, const short around)
+void transform_convert_pose_transflags_update(Object &ob, const int mode, const short around)
 {
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  const bArmature *arm = id_cast<bArmature *>(ob.data);
 
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
-    if (animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(*ob)})) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
+    if (animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(ob)})) {
       if (pchan.flag & POSE_SELECTED) {
         pchan.runtime.flag |= POSE_RUNTIME_TRANSFORM;
       }
@@ -1566,15 +1566,15 @@ void transform_convert_pose_transflags_update(Object *ob, const int mode, const 
 
   /* Make sure no bone can be transformed when a parent is transformed. */
   if (!ELEM(mode, TFM_BONESIZE, TFM_BONE_ENVELOPE_DIST)) {
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
       if (pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) {
-        pose_channel_children_clear_transflag(*ob, pchan, mode, around);
+        pose_channel_children_clear_transflag(ob, pchan, mode, around);
       }
     }
   }
 }
 
-static short apply_targetless_ik(Object *ob)
+static short apply_targetless_ik(Object &ob)
 {
   bPoseChannel *chanlist[256];
   bKinematicConstraint *data;
@@ -1584,8 +1584,8 @@ static short apply_targetless_ik(Object *ob)
    * target-less IK pchans, and apply transformation to the all
    * pchans that were in the chain. */
 
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
-    data = has_targetless_ik(&pchan);
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
+    data = has_targetless_ik(pchan);
     if (data && (data->flag & CONSTRAINT_IK_AUTO)) {
 
       /* Fill the array with the bones of the chain (`armature.cc` does same, keep it synced). */
@@ -1615,7 +1615,7 @@ static short apply_targetless_ik(Object *ob)
         /* Ensures it gets an auto key inserted. */
         parchan->runtime.flag |= POSE_RUNTIME_TRANSFORM;
 
-        BKE_armature_mat_pose_to_bone({parchan, parchan->bone_get(*ob)}, parchan->pose_mat, mat);
+        BKE_armature_mat_pose_to_bone({parchan, parchan->bone_get(ob)}, parchan->pose_mat, mat);
         /* Apply and decompose, doesn't work for constraints or non-uniform scale well. */
         {
           float rmat3[3][3], scale[3];
@@ -1629,7 +1629,7 @@ static short apply_targetless_ik(Object *ob)
            * the solving process leads to locked-axis values changing. However, we cannot modify
            * the values here, or else there are huge discrepancies between IK-solver (interactive)
            * and applied poses. */
-          BKE_pchan_mat3_to_rot(parchan, rmat3, false);
+          BKE_pchan_mat3_to_rot(*parchan, rmat3, false);
 
           /* Scale causes problems with some constraints (so apply only if needed). */
           if (data->flag & CONSTRAINT_IK_STRETCH) {
@@ -1651,13 +1651,13 @@ static short apply_targetless_ik(Object *ob)
 }
 
 /** Frees temporal IKs. */
-static void pose_grab_with_ik_clear(Main *bmain, Object *ob)
+static void pose_grab_with_ik_clear(Main *bmain, Object &ob)
 {
-  bKinematicConstraint *data;
+  const bKinematicConstraint *data;
   bConstraint *con, *next;
   bool relations_changed = false;
 
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
     /* Clear all temporary lock flags. */
     pchan.ikflag &= ~(BONE_IK_NO_XDOF_TEMP | BONE_IK_NO_YDOF_TEMP | BONE_IK_NO_ZDOF_TEMP);
 
@@ -1672,7 +1672,7 @@ static void pose_grab_with_ik_clear(Main *bmain, Object *ob)
           relations_changed = true;
 
           /* `iTaSC` needs clear for removed constraints. */
-          BIK_clear_data(ob->pose);
+          BIK_clear_data(ob.pose);
 
           BLI_remlink(&pchan.constraints, con);
           MEM_delete(static_cast<bKinematicConstraint *>(con->data));
@@ -1710,7 +1710,7 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
     const bool canceled = (t->state == TRANS_CANCEL);
 
     if (animrig::is_autokey_on(t->scene) && !canceled) {
-      ANIM_deselect_keys_in_animation_editors(C);
+      ANIM_deselect_keys_in_animation_editors(*C);
     }
 
     Set<Object *> motionpath_updates;
@@ -1724,23 +1724,23 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
         /* When running transform non-interactively (operator exec),
          * we need to update the pose otherwise no updates get called during
          * transform and the auto-IK is not applied. see #26164. */
-        Object *pose_ob = tc->poseobj;
+        Object &pose_ob = *tc->poseobj;
         BKE_pose_where_is(t->depsgraph, t->scene, pose_ob);
       }
 
       /* Set POSE_RUNTIME_TRANSFORM flags for auto-key, gizmo draw might have changed them. */
       if (!canceled && (t->mode != TFM_DUMMY)) {
-        transform_convert_pose_transflags_update(ob, t->mode, t->around);
+        transform_convert_pose_transflags_update(*ob, t->mode, t->around);
       }
 
       /* If target-less IK grabbing, we calculate the pchan transforms and clear flag. */
       if (!canceled && t->mode == TFM_TRANSLATION) {
-        targetless_ik = apply_targetless_ik(ob);
+        targetless_ik = apply_targetless_ik(*ob);
       }
       else {
         /* Not forget to clear the auto flag. */
         for (bPoseChannel &pchan : ob->pose->chanbase) {
-          bKinematicConstraint *data = has_targetless_ik(&pchan);
+          bKinematicConstraint *data = has_targetless_ik(pchan);
           if (data) {
             data->flag &= ~CONSTRAINT_IK_AUTO;
           }
@@ -1749,20 +1749,20 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
 
       if (t->mode == TFM_TRANSLATION) {
         Main *bmain = CTX_data_main(t->context);
-        pose_grab_with_ik_clear(bmain, ob);
+        pose_grab_with_ik_clear(bmain, *ob);
       }
 
       /* Automatic inserting of keys and unkeyed tagging -
        * only if transform wasn't canceled (or #TFM_DUMMY). */
       if (!canceled && (t->mode != TFM_DUMMY)) {
-        autokeyframe_pose(C, t->scene, ob, targetless_ik, t->mode, t->data_len_all > 1);
+        autokeyframe_pose(C, t->scene, *ob, targetless_ik, t->mode, t->data_len_all > 1);
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
       }
       else {
         DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
       }
 
-      if (t->mode != TFM_DUMMY && motionpath_need_update_pose(t->scene, ob)) {
+      if (t->mode != TFM_DUMMY && motionpath_need_update_pose(t->scene, *ob)) {
         motionpath_updates.add(ob);
         ob->pose->avs.recalc |= ANIMVIZ_RECALC_PATHS;
       }
@@ -1772,7 +1772,7 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
      * targets. */
     Vector<MPathTarget> targets;
     for (Object *ob : motionpath_updates) {
-      animviz_build_motionpath_targets(ob, targets);
+      animviz_build_motionpath_targets(*ob, targets);
     }
     animviz_clear_motionpath_preview(targets);
 

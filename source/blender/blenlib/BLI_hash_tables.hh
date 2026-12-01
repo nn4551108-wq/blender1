@@ -84,8 +84,8 @@ class LoadFactor {
 
   constexpr void compute_total_and_usable_slots(int64_t min_total_slots,
                                                 int64_t min_usable_slots,
-                                                int64_t *r_total_slots,
-                                                int64_t *r_usable_slots) const
+                                                int64_t &r_total_slots,
+                                                int64_t &r_usable_slots) const
   {
     BLI_assert(is_power_of_2(int(min_total_slots)));
 
@@ -95,8 +95,8 @@ class LoadFactor {
         total_slots, numerator_, denominator_);
     BLI_assert(min_usable_slots <= usable_slots);
 
-    *r_total_slots = total_slots;
-    *r_usable_slots = usable_slots;
+    r_total_slots = total_slots;
+    r_usable_slots = usable_slots;
   }
 
   static constexpr int64_t compute_total_slots(int64_t min_usable_slots,

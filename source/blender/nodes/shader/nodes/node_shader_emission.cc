@@ -27,15 +27,15 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("Emission"_ustr);
 }
 
-static int node_shader_gpu_emission(GPUMaterial *mat,
-                                    bNode *node,
+static int node_shader_gpu_emission(GPUMaterial &mat,
+                                    bNode &node,
                                     bNodeExecData * /*execdata*/,
                                     GPUNodeStack *in,
                                     GPUNodeStack *out)
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_EMISSION);
   return GPU_stack_link(
-      mat, node, "node_emission", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_emission", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -62,7 +62,7 @@ void register_node_type_sh_emission()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeEmission"_ustr, SH_NODE_EMISSION);
+  sh_node_type_base(ntype, "ShaderNodeEmission"_ustr, SH_NODE_EMISSION);
   ntype.ui_name = "Emission";
   ntype.ui_description = "Lambertian emission shader";
   ntype.enum_name_legacy = "EMISSION";

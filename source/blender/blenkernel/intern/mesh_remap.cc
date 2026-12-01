@@ -54,74 +54,74 @@ static CLG_LogRef LOG = {"geom.mesh"};
 static bool mesh_remap_bvh_query_nearest(const bke::bvh::Tree &tree,
                                          const float3 &co,
                                          const float max_dist,
-                                         int *r_index,
-                                         float *r_hit_dist)
+                                         int &r_index,
+                                         float &r_hit_dist)
 {
   const std::optional<bke::bvh::ClosestPointResult> nearest = tree.closest_point(co, max_dist);
   if (!nearest) {
     return false;
   }
-  *r_index = int(nearest->index);
-  *r_hit_dist = math::distance(co, nearest->position);
+  r_index = int(nearest->index);
+  r_hit_dist = math::distance(co, nearest->position);
   return true;
 }
 
-static bool mesh_remap_bvhtree_query_nearest(bke::BVHTreeFromMesh *treedata,
-                                             BVHTreeNearest *nearest,
+static bool mesh_remap_bvhtree_query_nearest(bke::BVHTreeFromMesh &treedata,
+                                             BVHTreeNearest &nearest,
                                              const float co[3],
                                              const float max_dist_sq,
-                                             float *r_hit_dist)
+                                             float &r_hit_dist)
 {
   /* Use local proximity heuristics (to reduce the nearest search). */
-  if (nearest->index != -1) {
-    nearest->dist_sq = len_squared_v3v3(co, nearest->co);
-    if (nearest->dist_sq > max_dist_sq) {
+  if (nearest.index != -1) {
+    nearest.dist_sq = len_squared_v3v3(co, nearest.co);
+    if (nearest.dist_sq > max_dist_sq) {
       /* The previous valid index is too far away and not valid for this check. */
-      nearest->dist_sq = max_dist_sq;
-      nearest->index = -1;
+      nearest.dist_sq = max_dist_sq;
+      nearest.index = -1;
     }
   }
   else {
-    nearest->dist_sq = max_dist_sq;
+    nearest.dist_sq = max_dist_sq;
   }
   /* Compute and store result. If invalid (-1 index), keep FLT_MAX dist. */
-  BLI_bvhtree_find_nearest(treedata->tree, co, nearest, treedata->nearest_callback, treedata);
+  BLI_bvhtree_find_nearest(*treedata.tree, co, &nearest, treedata.nearest_callback, &treedata);
 
-  if ((nearest->index != -1) && (nearest->dist_sq <= max_dist_sq)) {
-    *r_hit_dist = sqrtf(nearest->dist_sq);
+  if ((nearest.index != -1) && (nearest.dist_sq <= max_dist_sq)) {
+    r_hit_dist = sqrtf(nearest.dist_sq);
     return true;
   }
 
   return false;
 }
 
-static bool mesh_remap_bvhtree_query_raycast(bke::BVHTreeFromMesh *treedata,
-                                             BVHTreeRayHit *rayhit,
+static bool mesh_remap_bvhtree_query_raycast(bke::BVHTreeFromMesh &treedata,
+                                             BVHTreeRayHit &rayhit,
                                              const float co[3],
                                              const float no[3],
                                              const float radius,
                                              const float max_dist,
-                                             float *r_hit_dist)
+                                             float &r_hit_dist)
 {
   BVHTreeRayHit rayhit_tmp;
   float inv_no[3];
 
-  rayhit->index = -1;
-  rayhit->dist = max_dist;
+  rayhit.index = -1;
+  rayhit.dist = max_dist;
   BLI_bvhtree_ray_cast(
-      treedata->tree, co, no, radius, rayhit, treedata->raycast_callback, treedata);
+      *treedata.tree, co, no, radius, &rayhit, treedata.raycast_callback, &treedata);
 
   /* Also cast in the other direction! */
-  rayhit_tmp = *rayhit;
+  rayhit_tmp = rayhit;
   negate_v3_v3(inv_no, no);
   BLI_bvhtree_ray_cast(
-      treedata->tree, co, inv_no, radius, &rayhit_tmp, treedata->raycast_callback, treedata);
-  if (rayhit_tmp.dist < rayhit->dist) {
-    *rayhit = rayhit_tmp;
+      *treedata.tree, co, inv_no, radius, &rayhit_tmp, treedata.raycast_callback, &treedata);
+  if (rayhit_tmp.dist < rayhit.dist) {
+    rayhit = rayhit_tmp;
   }
 
-  if ((rayhit->index != -1) && (rayhit->dist <= max_dist)) {
-    *r_hit_dist = rayhit->dist;
+  if ((rayhit.index != -1) && (rayhit.dist <= max_dist)) {
+    r_hit_dist = rayhit.dist;
     return true;
   }
 
@@ -138,14 +138,14 @@ static bool mesh_remap_bvhtree_query_raycast(bke::BVHTreeFromMesh *treedata,
 
 float BKE_mesh_remap_calc_difference_from_mesh(const SpaceTransform *space_transform,
                                                const Span<float3> vert_positions_dst,
-                                               const Mesh *me_src)
+                                               const Mesh &me_src)
 {
   float hit_dist;
 
   float result = 0.0f;
   int i;
 
-  const bke::bvh::Tree &tree = me_src->bvh_verts();
+  const bke::bvh::Tree &tree = me_src.bvh_verts();
 
   for (i = 0; i < vert_positions_dst.size(); i++) {
     float3 tmp_co = vert_positions_dst[i];
@@ -156,7 +156,7 @@ float BKE_mesh_remap_calc_difference_from_mesh(const SpaceTransform *space_trans
     }
 
     int index;
-    if (mesh_remap_bvh_query_nearest(tree, tmp_co, FLT_MAX, &index, &hit_dist)) {
+    if (mesh_remap_bvh_query_nearest(tree, tmp_co, FLT_MAX, index, hit_dist)) {
       result += 1.0f / (hit_dist + 1.0f);
     }
     else {
@@ -250,8 +250,8 @@ static void mesh_calc_eigen_matrix(const Span<float3> positions, float r_mat[4][
 }
 
 void BKE_mesh_remap_find_best_match_from_mesh(const Span<float3> vert_positions_dst,
-                                              const Mesh *me_src,
-                                              SpaceTransform *r_space_transform)
+                                              const Mesh &me_src,
+                                              SpaceTransform &r_space_transform)
 {
   /* Note that those are done so that we successively get actual mirror matrix
    * (by multiplication of columns). */
@@ -270,12 +270,12 @@ void BKE_mesh_remap_find_best_match_from_mesh(const Span<float3> vert_positions_
   float mat_src[4][4], mat_dst[4][4], best_mat_dst[4][4];
   float best_match = FLT_MAX, match;
 
-  const Span<float3> positions_src = me_src->vert_positions();
+  const Span<float3> positions_src = me_src.vert_positions();
   mesh_calc_eigen_matrix(positions_src, mat_src);
   mesh_calc_eigen_matrix(vert_positions_dst, mat_dst);
 
   BLI_space_transform_global_from_matrices(r_space_transform, mat_dst, mat_src);
-  match = BKE_mesh_remap_calc_difference_from_mesh(r_space_transform, vert_positions_dst, me_src);
+  match = BKE_mesh_remap_calc_difference_from_mesh(&r_space_transform, vert_positions_dst, me_src);
   best_match = match;
   copy_m4_m4(best_mat_dst, mat_dst);
 
@@ -287,7 +287,7 @@ void BKE_mesh_remap_find_best_match_from_mesh(const Span<float3> vert_positions_
 
     BLI_space_transform_global_from_matrices(r_space_transform, mat_dst, mat_src);
     match = BKE_mesh_remap_calc_difference_from_mesh(
-        r_space_transform, vert_positions_dst, me_src);
+        &r_space_transform, vert_positions_dst, me_src);
     if (match < best_match) {
       best_match = match;
       copy_m4_m4(best_mat_dst, mat_dst);
@@ -303,31 +303,31 @@ void BKE_mesh_remap_find_best_match_from_mesh(const Span<float3> vert_positions_
 /** \name Mesh to Mesh Mapping
  * \{ */
 
-void BKE_mesh_remap_init(MeshPairRemap *map, const int items_num)
+void BKE_mesh_remap_init(MeshPairRemap &map, const int items_num)
 {
-  MemArena *mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
+  MemArena &mem = *BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
 
   BKE_mesh_remap_free(map);
 
-  map->items = static_cast<MeshPairRemapItem *>(
-      BLI_memarena_alloc(mem, sizeof(*map->items) * size_t(items_num)));
-  map->items_num = items_num;
+  map.items = static_cast<MeshPairRemapItem *>(
+      BLI_memarena_alloc(&mem, sizeof(*map.items) * size_t(items_num)));
+  map.items_num = items_num;
 
-  map->mem = mem;
+  map.mem = &mem;
 }
 
-void BKE_mesh_remap_free(MeshPairRemap *map)
+void BKE_mesh_remap_free(MeshPairRemap &map)
 {
-  if (map->mem) {
-    BLI_memarena_free(map->mem);
+  if (map.mem) {
+    BLI_memarena_free(map.mem);
   }
 
-  map->items_num = 0;
-  map->items = nullptr;
-  map->mem = nullptr;
+  map.items_num = 0;
+  map.items = nullptr;
+  map.mem = nullptr;
 }
 
-static void mesh_remap_item_define(MeshPairRemap *map,
+static void mesh_remap_item_define(MeshPairRemap &map,
                                    const int index,
                                    const float /*hit_dist*/,
                                    const int island,
@@ -335,28 +335,28 @@ static void mesh_remap_item_define(MeshPairRemap *map,
                                    const int *indices_src,
                                    const float *weights_src)
 {
-  MeshPairRemapItem *mapit = &map->items[index];
-  MemArena *mem = map->mem;
+  MeshPairRemapItem &mapit = map.items[index];
+  MemArena *mem = map.mem;
 
   if (sources_num) {
-    mapit->sources_num = sources_num;
-    mapit->indices_src = static_cast<int *>(
-        BLI_memarena_alloc(mem, sizeof(*mapit->indices_src) * size_t(sources_num)));
-    memcpy(mapit->indices_src, indices_src, sizeof(*mapit->indices_src) * size_t(sources_num));
-    mapit->weights_src = static_cast<float *>(
-        BLI_memarena_alloc(mem, sizeof(*mapit->weights_src) * size_t(sources_num)));
-    memcpy(mapit->weights_src, weights_src, sizeof(*mapit->weights_src) * size_t(sources_num));
+    mapit.sources_num = sources_num;
+    mapit.indices_src = static_cast<int *>(
+        BLI_memarena_alloc(mem, sizeof(*mapit.indices_src) * size_t(sources_num)));
+    memcpy(mapit.indices_src, indices_src, sizeof(*mapit.indices_src) * size_t(sources_num));
+    mapit.weights_src = static_cast<float *>(
+        BLI_memarena_alloc(mem, sizeof(*mapit.weights_src) * size_t(sources_num)));
+    memcpy(mapit.weights_src, weights_src, sizeof(*mapit.weights_src) * size_t(sources_num));
   }
   else {
-    mapit->sources_num = 0;
-    mapit->indices_src = nullptr;
-    mapit->weights_src = nullptr;
+    mapit.sources_num = 0;
+    mapit.indices_src = nullptr;
+    mapit.weights_src = nullptr;
   }
   // mapit->hit_dist = hit_dist;
-  mapit->island = island;
+  mapit.island = island;
 }
 
-void BKE_mesh_remap_item_define_invalid(MeshPairRemap *map, const int index)
+void BKE_mesh_remap_item_define_invalid(MeshPairRemap &map, const int index)
 {
   mesh_remap_item_define(map, index, FLT_MAX, 0, 0, nullptr, nullptr);
 }
@@ -448,8 +448,8 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
                                          const float ray_radius,
                                          const Span<float3> vert_positions_dst,
                                          const Mesh *me_src,
-                                         Mesh *me_dst,
-                                         MeshPairRemap *r_map)
+                                         const Mesh *me_dst,
+                                         MeshPairRemap &r_map)
 {
   const float full_weight = 1.0f;
   const float max_dist_sq = max_dist * max_dist;
@@ -484,7 +484,7 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
         }
 
         int index;
-        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, &index, &hit_dist)) {
+        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, index, hit_dist)) {
           mesh_remap_item_define(r_map, i, hit_dist, 0, 1, &index, &full_weight);
         }
         else {
@@ -508,7 +508,7 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
         }
 
         int edge_index;
-        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, &edge_index, &hit_dist)) {
+        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, edge_index, hit_dist)) {
           const int2 &edge = edges_src[edge_index];
           const float *v1cos = positions_src[edge[0]];
           const float *v2cos = positions_src[edge[1]];
@@ -569,7 +569,7 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
           }
 
           if (mesh_remap_bvhtree_query_raycast(
-                  &treedata, &rayhit, tmp_co, tmp_no, ray_radius, max_dist, &hit_dist))
+                  treedata, rayhit, tmp_co, tmp_no, ray_radius, max_dist, hit_dist))
           {
             const int face_index = tri_faces[rayhit.index];
             const int sources_num = mesh_remap_interp_face_data_get(faces_src[face_index],
@@ -603,9 +603,7 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
             BLI_space_transform_apply(space_transform, tmp_co);
           }
 
-          if (mesh_remap_bvhtree_query_nearest(
-                  &treedata, &nearest, tmp_co, max_dist_sq, &hit_dist))
-          {
+          if (mesh_remap_bvhtree_query_nearest(treedata, nearest, tmp_co, max_dist_sq, hit_dist)) {
             const int face_index = tri_faces[nearest.index];
 
             if (mode == MREMAP_MODE_VERT_FACE_NEAREST) {
@@ -648,7 +646,7 @@ void BKE_mesh_remap_calc_verts_from_mesh(const int mode,
     }
     else {
       CLOG_WARN(&LOG, "Unsupported mesh-to-mesh vertex mapping mode (%d)!", mode);
-      memset(r_map->items, 0, sizeof(*r_map->items) * size_t(vert_positions_dst.size()));
+      memset(r_map.items, 0, sizeof(*r_map.items) * size_t(vert_positions_dst.size()));
     }
   }
 }
@@ -660,8 +658,8 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
                                          const Span<float3> vert_positions_dst,
                                          const Span<int2> edges_dst,
                                          const Mesh *me_src,
-                                         Mesh *me_dst,
-                                         MeshPairRemap *r_map)
+                                         const Mesh *me_dst,
+                                         MeshPairRemap &r_map)
 {
   const float full_weight = 1.0f;
   const float max_dist_sq = max_dist * max_dist;
@@ -726,7 +724,7 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
             }
 
             int index;
-            if (mesh_remap_bvh_query_nearest(tree, co, max_dist, &index, &hit_dist)) {
+            if (mesh_remap_bvh_query_nearest(tree, co, max_dist, index, hit_dist)) {
               v_dst_to_src_map[vidx_dst].hit_dist = hit_dist;
               v_dst_to_src_map[vidx_dst].index = index;
             }
@@ -818,7 +816,7 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
         }
 
         int index;
-        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, &index, &hit_dist)) {
+        if (mesh_remap_bvh_query_nearest(tree, co, max_dist, index, hit_dist)) {
           mesh_remap_item_define(r_map, i, hit_dist, 0, 1, &index, &full_weight);
         }
         else {
@@ -847,8 +845,7 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
           BLI_space_transform_apply(space_transform, tmp_co);
         }
 
-        if (mesh_remap_bvhtree_query_nearest(&treedata, &nearest, tmp_co, max_dist_sq, &hit_dist))
-        {
+        if (mesh_remap_bvhtree_query_nearest(treedata, nearest, tmp_co, max_dist_sq, hit_dist)) {
           const int face_index = tri_faces[nearest.index];
           const IndexRange face_src = faces_src[face_index];
           const int *corner_edge_src = &corner_edges_src[face_src.start()];
@@ -949,7 +946,7 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
 
           while (n--) {
             if (mesh_remap_bvhtree_query_raycast(
-                    &treedata, &rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, &hit_dist))
+                    treedata, rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, hit_dist))
             {
               weights[rayhit.index] += w;
               totweights += w;
@@ -986,7 +983,7 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
     }
     else {
       CLOG_WARN(&LOG, "Unsupported mesh-to-mesh edge mapping mode (%d)!", mode);
-      memset(r_map->items, 0, sizeof(*r_map->items) * size_t(edges_dst.size()));
+      memset(r_map.items, 0, sizeof(*r_map.items) * size_t(edges_dst.size()));
     }
   }
 }
@@ -995,9 +992,9 @@ void BKE_mesh_remap_calc_edges_from_mesh(const int mode,
 #define POLY_CENTER_INIT 1
 #define POLY_COMPLETE 2
 
-static void mesh_island_to_astar_graph_edge_process(MeshIslandStore *islands,
+static void mesh_island_to_astar_graph_edge_process(const MeshIslandStore *islands,
                                                     const int island_index,
-                                                    BLI_AStarGraph *as_graph,
+                                                    BLI_AStarGraph &as_graph,
                                                     const Span<float3> positions,
                                                     const OffsetIndices<int> faces,
                                                     const Span<int> corner_verts,
@@ -1054,7 +1051,7 @@ static void mesh_island_to_astar_graph_edge_process(MeshIslandStore *islands,
   BLI_BITMAP_ENABLE(done_edges, edge_idx);
 }
 
-static void mesh_island_to_astar_graph(MeshIslandStore *islands,
+static void mesh_island_to_astar_graph(const MeshIslandStore *islands,
                                        const int island_index,
                                        const Span<float3> positions,
                                        const GroupedSpan<int> edge_to_face_map,
@@ -1062,10 +1059,10 @@ static void mesh_island_to_astar_graph(MeshIslandStore *islands,
                                        const OffsetIndices<int> faces,
                                        const Span<int> corner_verts,
                                        const Span<int> corner_edges,
-                                       BLI_AStarGraph *r_as_graph)
+                                       BLI_AStarGraph &r_as_graph)
 {
-  MeshElemMap *island_face_map = islands ? islands->islands[island_index] : nullptr;
-  MeshElemMap *island_einnercut_map = islands ? islands->innercuts[island_index] : nullptr;
+  const MeshElemMap *island_face_map = islands ? islands->islands[island_index] : nullptr;
+  const MeshElemMap *island_einnercut_map = islands ? islands->innercuts[island_index] : nullptr;
 
   int *face_island_index_map = nullptr;
   BLI_bitmap *done_edges = BLI_BITMAP_NEW(numedges, __func__);
@@ -1080,17 +1077,17 @@ static void mesh_island_to_astar_graph(MeshIslandStore *islands,
   BLI_astar_graph_init(r_as_graph, node_num, nullptr);
   /* face_centers is owned by graph memarena. */
   face_centers = static_cast<float (*)[3]>(
-      BLI_memarena_calloc(r_as_graph->mem, sizeof(*face_centers) * size_t(node_num)));
+      BLI_memarena_calloc(r_as_graph.mem, sizeof(*face_centers) * size_t(node_num)));
 
   if (islands) {
     /* face_island_index_map is owned by graph memarena. */
     face_island_index_map = static_cast<int *>(BLI_memarena_calloc(
-        r_as_graph->mem, sizeof(*face_island_index_map) * size_t(faces.size())));
+        r_as_graph.mem, sizeof(*face_island_index_map) * size_t(faces.size())));
     for (i = island_face_map->count; i--;) {
       face_island_index_map[island_face_map->indices[i]] = i;
     }
 
-    r_as_graph->custom_data = face_island_index_map;
+    r_as_graph.custom_data = face_island_index_map;
 
     for (i = island_einnercut_map->count; i--;) {
       mesh_island_to_astar_graph_edge_process(islands,
@@ -1149,9 +1146,9 @@ static void mesh_island_to_astar_graph(MeshIslandStore *islands,
 /* Our 'f_cost' callback func, to find shortest face-path between two remapped-loops.
  * Note we do not want to make innercuts 'walls' here,
  * just detect when the shortest path goes by those. */
-static float mesh_remap_calc_loops_astar_f_cost(BLI_AStarGraph *as_graph,
-                                                BLI_AStarSolution *as_solution,
-                                                BLI_AStarGNLink *link,
+static float mesh_remap_calc_loops_astar_f_cost(BLI_AStarGraph &as_graph,
+                                                BLI_AStarSolution &as_solution,
+                                                const BLI_AStarGNLink *link,
                                                 const int node_idx_curr,
                                                 const int node_idx_next,
                                                 const int node_idx_dst)
@@ -1162,17 +1159,17 @@ static float mesh_remap_calc_loops_astar_f_cost(BLI_AStarGraph *as_graph,
     /* An innercut edge... We tag our solution as potentially crossing innercuts.
      * Note it might not be the case in the end (AStar will explore around optimal path), but helps
      * trimming off some processing later... */
-    if (!POINTER_AS_INT(as_solution->custom_data)) {
-      as_solution->custom_data = POINTER_FROM_INT(true);
+    if (!POINTER_AS_INT(as_solution.custom_data)) {
+      as_solution.custom_data = POINTER_FROM_INT(true);
     }
   }
 
   /* Our heuristic part of current f_cost is distance from next node to destination one.
    * It is guaranteed to be less than (or equal to)
    * actual shortest face-path between next node and destination one. */
-  co_next = static_cast<float *>(as_graph->nodes[node_idx_next].custom_data);
-  co_dest = static_cast<float *>(as_graph->nodes[node_idx_dst].custom_data);
-  return (link ? (as_solution->g_costs[node_idx_curr] + link->cost) : 0.0f) +
+  co_next = static_cast<float *>(as_graph.nodes[node_idx_next].custom_data);
+  co_dest = static_cast<float *>(as_graph.nodes[node_idx_dst].custom_data);
+  return (link ? (as_solution.g_costs[node_idx_curr] + link->cost) : 0.0f) +
          len_v3v3(co_next, co_dest);
 }
 
@@ -1189,7 +1186,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                                          const Mesh *me_src,
                                          MeshRemapIslandsCalc gen_islands_src,
                                          const float islands_precision_src,
-                                         MeshPairRemap *r_map)
+                                         MeshPairRemap &r_map)
 {
   const float full_weight = 1.0f;
   const float max_dist_sq = max_dist * max_dist;
@@ -1329,7 +1326,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                                     faces_src,
                                     corner_verts_src,
                                     corner_edges_src,
-                                    &island_store);
+                                    island_store);
 
       num_trees = use_islands ? island_store.islands_num : 1;
       treedata.reinitialize(num_trees);
@@ -1365,7 +1362,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                                    faces_src,
                                    corner_verts_src,
                                    corner_edges_src,
-                                   &as_graphdata[tindex]);
+                                   as_graphdata[tindex]);
       }
     }
 
@@ -1377,10 +1374,10 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
         BitVector<> verts_active(num_verts_src);
 
         for (tindex = 0; tindex < num_trees; tindex++) {
-          MeshElemMap *isld = island_store.islands[tindex];
+          const MeshElemMap &isld = *island_store.islands[tindex];
           verts_active.fill(false);
-          for (int i = 0; i < isld->count; i++) {
-            for (const int vidx_src : corner_verts_src.slice(faces_src[isld->indices[i]])) {
+          for (int i = 0; i < isld.count; i++) {
+            for (const int vidx_src : corner_verts_src.slice(faces_src[isld.indices[i]])) {
               if (!verts_active[vidx_src]) {
                 verts_active[vidx_src].set();
               }
@@ -1451,7 +1448,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
       }
 
       for (tindex = 0; tindex < num_trees; tindex++) {
-        bke::BVHTreeFromMesh *tdata = &treedata[tindex];
+        bke::BVHTreeFromMesh &tdata = treedata[tindex];
 
         for (plidx_dst = 0; plidx_dst < face_dst.size(); plidx_dst++) {
           const int vert_dst = corner_verts_dst[face_dst.start() + plidx_dst];
@@ -1467,7 +1464,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
 
             int nearest_vert_src;
             if (mesh_remap_bvh_query_nearest(
-                    *vert_trees[tindex], co, max_dist, &nearest_vert_src, &hit_dist))
+                    *vert_trees[tindex], co, max_dist, nearest_vert_src, hit_dist))
             {
               float (*nor_dst)[3];
               Span<float3> nors_src;
@@ -1513,7 +1510,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                 if (dot > best_nor_dot - 1e-6f) {
                   /* We need something as fallback decision in case dest normal matches several
                    * source normals (see #44522), using distance between faces' centers here. */
-                  float *pcent_src;
+                  const float *pcent_src;
                   float sqdist;
 
                   if (!pcent_dst_valid) {
@@ -1575,7 +1572,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
 
             while (n--) {
               if (mesh_remap_bvhtree_query_raycast(
-                      tdata, &rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, &hit_dist))
+                      tdata, rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, hit_dist))
               {
                 islands_res[tindex][plidx_dst].factor = (hit_dist ? (1.0f / hit_dist) : 1e18f) * w;
                 islands_res[tindex][plidx_dst].hit_dist = hit_dist;
@@ -1605,8 +1602,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                * in 'best island' decision! */
               islands_res[tindex][plidx_dst].factor = 0.0f;
 
-              if (mesh_remap_bvhtree_query_nearest(
-                      tdata, &nearest, tmp_co, max_dist_sq, &hit_dist))
+              if (mesh_remap_bvhtree_query_nearest(tdata, nearest, tmp_co, max_dist_sq, hit_dist))
               {
                 islands_res[tindex][plidx_dst].hit_dist = hit_dist;
                 islands_res[tindex][plidx_dst].index_src = tri_faces[nearest.index];
@@ -1628,8 +1624,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
               BLI_space_transform_apply(space_transform, tmp_co);
             }
 
-            if (mesh_remap_bvhtree_query_nearest(tdata, &nearest, tmp_co, max_dist_sq, &hit_dist))
-            {
+            if (mesh_remap_bvhtree_query_nearest(tdata, nearest, tmp_co, max_dist_sq, hit_dist)) {
               islands_res[tindex][plidx_dst].factor = hit_dist ? (1.0f / hit_dist) : 1e18f;
               islands_res[tindex][plidx_dst].hit_dist = hit_dist;
               islands_res[tindex][plidx_dst].index_src = tri_faces[nearest.index];
@@ -1659,10 +1654,10 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
        *     Not worth sending all that through parameters (for now at least). */
       {
         BLI_AStarGraph *as_graph = nullptr;
-        int *face_island_index_map = nullptr;
+        const int *face_island_index_map = nullptr;
         int pidx_src_prev = -1;
 
-        MeshElemMap *best_island = nullptr;
+        const MeshElemMap *best_island = nullptr;
         float best_island_fac = 0.0f;
         int best_island_index = -1;
 
@@ -1684,7 +1679,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
           best_island = use_islands ? island_store.islands[best_island_index] : nullptr;
           as_graph = &as_graphdata[best_island_index];
           face_island_index_map = static_cast<int *>(as_graph->custom_data);
-          BLI_astar_solution_init(as_graph, &as_solution, nullptr);
+          BLI_astar_solution_init(*as_graph, as_solution, nullptr);
         }
 
         for (plidx_dst = 0; plidx_dst < face_dst.size(); plidx_dst++) {
@@ -1717,11 +1712,11 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                   pidx_isld_src_prev = pidx_src_prev;
                 }
 
-                BLI_astar_graph_solve(as_graph,
+                BLI_astar_graph_solve(*as_graph,
                                       pidx_isld_src_prev,
                                       pidx_isld_src,
                                       mesh_remap_calc_loops_astar_f_cost,
-                                      &as_solution,
+                                      as_solution,
                                       isld_steps_src);
                 if (POINTER_AS_INT(as_solution.custom_data) && (as_solution.steps > 0)) {
                   /* Find first 'cutting edge' on path, and bring back lidx_src on face just
@@ -1734,8 +1729,8 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                   int last_valid_pidx_isld_src = -1;
                   /* Note we go backward here, from dest to src face. */
                   for (int i = as_solution.steps - 1; i--;) {
-                    BLI_AStarGNLink *as_link = as_solution.prev_links[pidx_isld_src];
-                    const int eidx = POINTER_AS_INT(as_link->custom_data);
+                    const BLI_AStarGNLink &as_link = *as_solution.prev_links[pidx_isld_src];
+                    const int eidx = POINTER_AS_INT(as_link.custom_data);
                     pidx_isld_src = as_solution.prev_nodes[pidx_isld_src];
                     BLI_assert(pidx_isld_src != -1);
                     if (eidx != -1) {
@@ -1807,11 +1802,11 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                   pidx_isld_src_prev = pidx_src_prev;
                 }
 
-                BLI_astar_graph_solve(as_graph,
+                BLI_astar_graph_solve(*as_graph,
                                       pidx_isld_src_prev,
                                       pidx_isld_src,
                                       mesh_remap_calc_loops_astar_f_cost,
-                                      &as_solution,
+                                      as_solution,
                                       isld_steps_src);
                 if (POINTER_AS_INT(as_solution.custom_data) && (as_solution.steps > 0)) {
                   /* Find first 'cutting edge' on path, and bring back lidx_src on face just
@@ -1824,8 +1819,8 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
                   int last_valid_pidx_isld_src = -1;
                   /* Note we go backward here, from dest to src face. */
                   for (int i = as_solution.steps - 1; i--;) {
-                    BLI_AStarGNLink *as_link = as_solution.prev_links[pidx_isld_src];
-                    int eidx = POINTER_AS_INT(as_link->custom_data);
+                    const BLI_AStarGNLink &as_link = *as_solution.prev_links[pidx_isld_src];
+                    int eidx = POINTER_AS_INT(as_link.custom_data);
 
                     pidx_isld_src = as_solution.prev_nodes[pidx_isld_src];
                     BLI_assert(pidx_isld_src != -1);
@@ -1935,19 +1930,19 @@ void BKE_mesh_remap_calc_loops_from_mesh(const int mode,
           }
         }
 
-        BLI_astar_solution_clear(&as_solution);
+        BLI_astar_solution_clear(as_solution);
       }
     }
 
     for (tindex = 0; tindex < num_trees; tindex++) {
       if (isld_steps_src) {
-        BLI_astar_graph_free(&as_graphdata[tindex]);
+        BLI_astar_graph_free(as_graphdata[tindex]);
       }
     }
-    BKE_mesh_loop_islands_free(&island_store);
+    BKE_mesh_loop_islands_free(island_store);
     if (isld_steps_src) {
       MEM_delete(as_graphdata);
-      BLI_astar_solution_free(&as_solution);
+      BLI_astar_solution_free(as_solution);
     }
 
     if (face_to_corner_tri_map_src) {
@@ -1968,7 +1963,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
                                          const Span<int> corner_verts_dst,
                                          const OffsetIndices<int> faces_dst,
                                          const Mesh *me_src,
-                                         MeshPairRemap *r_map)
+                                         MeshPairRemap &r_map)
 {
   const float full_weight = 1.0f;
   const float max_dist_sq = max_dist * max_dist;
@@ -2010,8 +2005,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
           BLI_space_transform_apply(space_transform, tmp_co);
         }
 
-        if (mesh_remap_bvhtree_query_nearest(&treedata, &nearest, tmp_co, max_dist_sq, &hit_dist))
-        {
+        if (mesh_remap_bvhtree_query_nearest(treedata, nearest, tmp_co, max_dist_sq, hit_dist)) {
           const int face_index = tri_faces[nearest.index];
           mesh_remap_item_define(r_map, int(i), hit_dist, 0, 1, &face_index, &full_weight);
         }
@@ -2035,7 +2029,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
         }
 
         if (mesh_remap_bvhtree_query_raycast(
-                &treedata, &rayhit, tmp_co, tmp_no, ray_radius, max_dist, &hit_dist))
+                treedata, rayhit, tmp_co, tmp_no, ray_radius, max_dist, hit_dist))
         {
           const int face_index = tri_faces[rayhit.index];
           mesh_remap_item_define(r_map, int(i), hit_dist, 0, 1, &face_index, &full_weight);
@@ -2050,7 +2044,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
       /* We cast our rays randomly, with a pseudo-even distribution
        * (since we spread across tessellated triangles,
        * with additional weighting based on each triangle's relative area). */
-      RNG *rng = BLI_rng_new(0);
+      RNG *rng = &BLI_rng_new(0);
 
       const size_t numfaces_src = size_t(me_src->faces_num);
 
@@ -2171,7 +2165,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
             /* At this point, tmp_co is a point on our face surface, in mesh_src space! */
             while (n--) {
               if (mesh_remap_bvhtree_query_raycast(
-                      &treedata, &rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, &hit_dist))
+                      treedata, rayhit, tmp_co, tmp_no, ray_radius / w, max_dist, hit_dist))
               {
                 const int face_index = tri_faces[rayhit.index];
                 weights[face_index] += w;
@@ -2210,7 +2204,7 @@ void BKE_mesh_remap_calc_faces_from_mesh(const int mode,
     }
     else {
       CLOG_WARN(&LOG, "Unsupported mesh-to-mesh face mapping mode (%d)!", mode);
-      memset(r_map->items, 0, sizeof(*r_map->items) * size_t(faces_dst.size()));
+      memset(r_map.items, 0, sizeof(*r_map.items) * size_t(faces_dst.size()));
     }
   }
 }

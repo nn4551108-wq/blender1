@@ -236,7 +236,7 @@ bke::GAttributeReader active_color_attribute(const Mesh &mesh)
   return colors;
 }
 
-bke::GSpanAttributeWriter active_color_attribute_for_write(Mesh &mesh)
+bke::GSpanAttributeWriter active_color_attribute_for_write(const Mesh &mesh)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const StringRef name = mesh.active_color_attribute;
@@ -276,7 +276,7 @@ static void do_color_smooth_task(const Depsgraph &depsgraph,
                                  const float4x4 &mat,
                                  const bke::pbvh::MeshNode &node,
                                  ColorPaintLocalData &tls,
-                                 bke::GSpanAttributeWriter &color_attribute)
+                                 const bke::GSpanAttributeWriter &color_attribute)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
@@ -358,7 +358,7 @@ static void do_color_smooth_task(const Depsgraph &depsgraph,
 }
 
 static void do_paint_brush_task(const Depsgraph &depsgraph,
-                                Object &object,
+                                const Object &object,
                                 const Span<float3> vert_positions,
                                 const Span<float3> vert_normals,
                                 const OffsetIndices<int> faces,
@@ -369,16 +369,16 @@ static void do_paint_brush_task(const Depsgraph &depsgraph,
                                 const Brush &brush,
                                 const float4x4 &mat,
                                 const float4 wet_mix_sampled_color,
-                                bke::pbvh::MeshNode &node,
+                                const bke::pbvh::MeshNode &node,
                                 ColorPaintLocalData &tls,
                                 const MutableSpan<float4> mix_colors,
-                                bke::GSpanAttributeWriter &color_attribute)
+                                const bke::GSpanAttributeWriter &color_attribute)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const float bstrength = fabsf(ss.cache->bstrength);
-  const float alpha = BKE_brush_alpha_get(&paint, &brush);
+  const float alpha = BKE_brush_alpha_get(paint, &brush);
 
   const Span<int> verts = node.verts();
 
@@ -626,7 +626,7 @@ void do_paint_brush(const Depsgraph &depsgraph,
     }
   }
 
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
   const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, ob);
   const OffsetIndices<int> faces = mesh.faces();
@@ -719,7 +719,7 @@ void do_paint_brush(const Depsgraph &depsgraph,
 }
 
 static void do_smear_brush_task(const Depsgraph &depsgraph,
-                                Object &object,
+                                const Object &object,
                                 const Span<float3> vert_positions,
                                 const Span<float3> vert_normals,
                                 const OffsetIndices<int> faces,
@@ -728,9 +728,9 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
                                 const MeshAttributeData &attribute_data,
                                 const Brush &brush,
                                 const float4x4 &mat,
-                                bke::pbvh::MeshNode &node,
+                                const bke::pbvh::MeshNode &node,
                                 ColorPaintLocalData &tls,
-                                bke::GSpanAttributeWriter &color_attribute)
+                                const bke::GSpanAttributeWriter &color_attribute)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const float strength = ss.cache->bstrength;
@@ -898,7 +898,7 @@ void do_smear_brush(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   if (ss.cache->bstrength == 0.0f) {
     return;
   }
@@ -983,7 +983,7 @@ void do_blur_brush(const Depsgraph &depsgraph,
     ss.cache->paint_brush.density_seed = BLI_hash_int_01(ss.cache->location_symm[0] * 1000);
   }
 
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
   const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, ob);
   const OffsetIndices<int> faces = mesh.faces();

@@ -52,12 +52,12 @@ struct ArmatureImportContext {
 
   float3 calc_child_bone_local_pos(const ufbx_node *child, const ufbx_matrix &world_to_arm) const;
   float3 calc_bone_incoming_dir(const ufbx_node *node, const ufbx_matrix &world_to_arm) const;
-  void calc_bone_orientations(const ufbx_node *arm_node,
+  void calc_bone_orientations(const ufbx_node &arm_node,
                               const Set<const ufbx_node *> &bone_nodes,
                               const ufbx_matrix &world_to_arm);
   void gather_node_transform_anims();
   bool is_translation_animated(const ufbx_node *node) const;
-  Object *create_armature_for_node(const ufbx_node *node);
+  Object &create_armature_for_node(const ufbx_node *node);
   void create_armature_bones(const ufbx_node *node,
                              Object *arm_obj,
                              const Set<const ufbx_node *> &bone_nodes,
@@ -76,7 +76,7 @@ float3 ArmatureImportContext::calc_child_bone_local_pos(const ufbx_node *child,
    * is skinned/posed, then use the posed transform. */
   ufbx_vec3 pos = child->local_transform.translation;
   if (this->mapping.bone_to_bind_matrix.contains(child)) {
-    ufbx_matrix local_mtx = this->mapping.calc_local_bind_matrix(child, world_to_arm);
+    ufbx_matrix local_mtx = this->mapping.calc_local_bind_matrix(*child, world_to_arm);
     pos = local_mtx.cols[3];
   }
   return float3(pos.x, pos.y, pos.z);
@@ -88,7 +88,7 @@ float3 ArmatureImportContext::calc_bone_incoming_dir(const ufbx_node *node,
   /* Direction from parent joint towards this joint, in the local space of this joint. */
   ufbx_matrix local_mtx;
   if (this->mapping.bone_to_bind_matrix.contains(node)) {
-    local_mtx = this->mapping.calc_local_bind_matrix(node, world_to_arm);
+    local_mtx = this->mapping.calc_local_bind_matrix(*node, world_to_arm);
   }
   else {
     local_mtx = ufbx_transform_to_matrix(&node->local_transform);
@@ -147,7 +147,7 @@ static ufbx_matrix make_bone_correction_matrix(int axis, float sign)
  *
  * The correction is always rotation by multiples of 90 degrees, so that non-uniform bone scaling
  * stays representable. */
-void ArmatureImportContext::calc_bone_orientations(const ufbx_node *arm_node,
+void ArmatureImportContext::calc_bone_orientations(const ufbx_node &arm_node,
                                                    const Set<const ufbx_node *> &bone_nodes,
                                                    const ufbx_matrix &world_to_arm)
 {
@@ -226,7 +226,7 @@ void ArmatureImportContext::calc_bone_orientations(const ufbx_node *arm_node,
 #ifdef FBX_DEBUG_PRINT
   fprintf(g_debug_file,
           "auto bone orientation for %s: votes X %i Y %i Z %i, axis %i\n",
-          arm_node->name.data,
+          arm_node.name.data,
           votes[0],
           votes[1],
           votes[2],
@@ -235,7 +235,7 @@ void ArmatureImportContext::calc_bone_orientations(const ufbx_node *arm_node,
 
   /* Pick sign for each bone, going down the hierarchy from the root bones. */
   Stack<std::pair<const ufbx_node *, float>> stack;
-  for (const ufbx_node *fchild : arm_node->children) {
+  for (const ufbx_node *fchild : arm_node.children) {
     if (bone_nodes.contains(fchild)) {
       stack.push({fchild, 1.0f});
     }
@@ -349,7 +349,7 @@ bool ArmatureImportContext::is_translation_animated(const ufbx_node *node) const
   return false;
 }
 
-Object *ArmatureImportContext::create_armature_for_node(const ufbx_node *node)
+Object &ArmatureImportContext::create_armature_for_node(const ufbx_node *node)
 {
   BLI_assert_msg(node != nullptr, "fbx: node for armature creation should not be null");
 
@@ -369,7 +369,7 @@ Object *ArmatureImportContext::create_armature_for_node(const ufbx_node *node)
     if (this->params.use_custom_props) {
       read_custom_properties(node->props, obj->id, this->params.props_enum_as_string);
     }
-    node_matrix_to_obj(node, obj, this->mapping);
+    node_matrix_to_obj(node, *obj, this->mapping);
 
     /* Record world to fbx node matrix for the armature object. */
     ufbx_matrix world_to_arm = ufbx_matrix_invert(&node->node_to_world);
@@ -389,12 +389,12 @@ Object *ArmatureImportContext::create_armature_for_node(const ufbx_node *node)
   else {
     /* For armatures created at root, make them have the same rotation/scale
      * as done by ufbx for all regular nodes. */
-    ufbx_matrix_to_obj(this->mapping.global_conv_matrix, obj);
+    ufbx_matrix_to_obj(this->mapping.global_conv_matrix, *obj);
     ufbx_matrix world_to_arm = ufbx_matrix_invert(&this->mapping.global_conv_matrix);
     this->mapping.armature_world_to_arm_pose_matrix.add(obj, world_to_arm);
     this->mapping.armature_world_to_arm_node_matrix.add(obj, world_to_arm);
   }
-  return obj;
+  return *obj;
 }
 
 void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
@@ -406,7 +406,7 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
                                                   const float parent_bone_size)
 {
   BLI_assert(node != nullptr && !node->is_root);
-  bArmature *arm = id_cast<bArmature *>(arm_obj->data);
+  bArmature &arm = *id_cast<bArmature *>(arm_obj->data);
 
   /* Create an EditBone. */
   std::string name;
@@ -417,14 +417,14 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
   else {
     name = get_fbx_name(node->name, "Bone");
   }
-  EditBone *bone = ED_armature_ebone_add(arm, name.c_str());
-  this->mapping.node_to_name.add(node, bone->name);
+  EditBone &bone = ED_armature_ebone_add(arm, name.c_str());
+  this->mapping.node_to_name.add(node, bone.name);
   this->mapping.node_is_blender_bone.add(node);
   this->mapping.bone_to_armature.add(node, arm_obj);
-  bone->flag |= BONE_SELECTED;
-  bone->parent = parent_bone;
+  bone.flag |= BONE_SELECTED;
+  bone.parent = parent_bone;
   if (node->inherit_mode == UFBX_INHERIT_MODE_IGNORE_PARENT_SCALE) {
-    bone->inherit_scale_mode = BONE_INHERIT_SCALE_NONE;
+    bone.inherit_scale_mode = BONE_INHERIT_SCALE_NONE;
   }
 #ifdef FBX_DEBUG_PRINT
   fprintf(g_debug_file,
@@ -483,9 +483,9 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
   bone_size = math::max(bone_size, 0.01f);
   this->mapping.bone_to_length.add(node, bone_size);
 
-  bone->tail[0] = 0.0f;
-  bone->tail[1] = bone_size;
-  bone->tail[2] = 0.0f;
+  bone.tail[0] = 0.0f;
+  bone.tail[1] = bone_size;
+  bone.tail[2] = 0.0f;
   /* Set bone matrix. Note: the uncorrected `bone_mtx` is what gets passed to the children. */
   const ufbx_matrix *correction = this->mapping.find_bone_correction(node);
   float bone_matrix[4][4];
@@ -502,12 +502,12 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
   fprintf(g_debug_file,
           "  length %.3f head (%.3f %.3f %.3f) tail (%.3f %.3f %.3f)\n",
           adjf(bone_size),
-          adjf(bone->head[0]),
-          adjf(bone->head[1]),
-          adjf(bone->head[2]),
-          adjf(bone->tail[0]),
-          adjf(bone->tail[1]),
-          adjf(bone->tail[2]));
+          adjf(bone.head[0]),
+          adjf(bone.head[1]),
+          adjf(bone.head[2]),
+          adjf(bone.tail[0]),
+          adjf(bone.tail[1]),
+          adjf(bone.tail[2]));
 #endif
 
   /* Mark bone as connected to parent if head approximately in the same place as parent tail, in
@@ -515,7 +515,7 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
    * Connected bones ignore their pose translation, so do not connect bones that have
    * translation animation. */
   if (parent_bone != nullptr) {
-    float3 self_head_rest(bone->head);
+    float3 self_head_rest(bone.head);
     float3 par_tail_rest(parent_bone->tail);
     const float connect_dist = 1.0e-4f;
     const float connect_dist_sq = connect_dist * connect_dist;
@@ -536,7 +536,7 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
       float dist_sq_cur = math::distance_squared(self_head_cur, par_tail_cur);
 
       if (dist_sq_cur < connect_dist_sq && !this->is_translation_animated(node)) {
-        bone->flag |= BONE_CONNECTED;
+        bone.flag |= BONE_CONNECTED;
       }
     }
   }
@@ -560,18 +560,18 @@ void ArmatureImportContext::create_armature_bones(const ufbx_node *node,
     }
 
     if (!skip_child) {
-      create_armature_bones(fchild, arm_obj, bone_nodes, bone, bone_mtx, world_to_arm, bone_size);
+      create_armature_bones(fchild, arm_obj, bone_nodes, &bone, bone_mtx, world_to_arm, bone_size);
     }
   }
 }
 
 /* Need to create armature if we are root bone, or any child is a non-root bone. */
-static bool need_create_armature_for_node(const ufbx_node *node)
+static bool need_create_armature_for_node(const ufbx_node &node)
 {
-  if (node->bone && node->bone->is_root) {
+  if (node.bone && node.bone->is_root) {
     return true;
   }
-  for (const ufbx_node *fchild : node->children) {
+  for (const ufbx_node *fchild : node.children) {
     if (fchild->bone && !fchild->bone->is_root) {
       return true;
     }
@@ -625,21 +625,21 @@ static Set<const ufbx_node *> find_all_bones(const ufbx_node *root_node)
 
 void ArmatureImportContext::find_armatures(const ufbx_node *node)
 {
-  const bool needs_arm = need_create_armature_for_node(node);
+  const bool needs_arm = need_create_armature_for_node(*node);
   if (needs_arm) {
     /* Create armature. */
-    Object *arm_obj = this->create_armature_for_node(node);
+    Object *arm_obj = &this->create_armature_for_node(node);
     ufbx_matrix world_to_arm = this->mapping.armature_world_to_arm_pose_matrix.lookup_default(
         arm_obj, ufbx_identity_matrix);
 
     Set<const ufbx_node *> bone_nodes = find_all_bones(node);
 
     if (this->params.auto_bone_orientation) {
-      this->calc_bone_orientations(node, bone_nodes, world_to_arm);
+      this->calc_bone_orientations(*node, bone_nodes, world_to_arm);
     }
 
     /* Create bones in edit mode. */
-    bArmature *arm = id_cast<bArmature *>(arm_obj->data);
+    bArmature &arm = *id_cast<bArmature *>(arm_obj->data);
     ED_armature_to_edit(arm);
     this->mapping.node_to_name.add(node, BKE_id_name(arm_obj->id));
     for (const ufbx_node *fchild : node->children) {
@@ -649,7 +649,7 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
       }
     }
 
-    ED_armature_from_edit(&this->bmain, arm);
+    ED_armature_from_edit(this->bmain, &arm);
     ED_armature_edit_free(arm);
 
     /* Setup pose on the object, and custom properties on the bone pose channels. */
@@ -667,7 +667,7 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
       /* For bones that have rest/bind information, put their current transform into
        * the current pose. */
       if (this->mapping.bone_to_bind_matrix.contains(fbone)) {
-        ufbx_matrix bind_local_mtx = this->mapping.calc_local_bind_matrix(fbone, world_to_arm);
+        ufbx_matrix bind_local_mtx = this->mapping.calc_local_bind_matrix(*fbone, world_to_arm);
         ufbx_matrix bind_local_mtx_inv = ufbx_matrix_invert(&bind_local_mtx);
         ufbx_transform xform = fbone->local_transform;
         if (fbone->node_depth <= 1) {
@@ -679,7 +679,7 @@ void ArmatureImportContext::find_armatures(const ufbx_node *node)
 
         float pchan_matrix[4][4];
         matrix_to_m44(pose_mtx, pchan_matrix);
-        BKE_pchan_apply_mat4(pchan, pchan_matrix, false);
+        BKE_pchan_apply_mat4(*pchan, pchan_matrix, false);
 
 #ifdef FBX_DEBUG_PRINT
         fprintf(g_debug_file, "set POSE matrix of %s matrix_basis:\n", fbone->name.data);

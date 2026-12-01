@@ -68,7 +68,7 @@ struct Depsgraph {
   /* Check whether two nodes are connected by relation with given
    * description. Description might be nullptr to check ANY relation between
    * given nodes. */
-  Relation *check_nodes_connected(const Node *from, const Node *to, const char *description);
+  Relation *check_nodes_connected(const Node *from, const Node *to, const char *description) const;
 
   /* Tag a specific node as needing updates. */
   void add_entry_tag(OperationNode *node);

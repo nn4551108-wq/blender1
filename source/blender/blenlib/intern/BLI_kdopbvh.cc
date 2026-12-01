@@ -226,12 +226,12 @@ MINLINE axis_t max_axis(axis_t a, axis_t b)
  * and he derived it from the SUN STL
  */
 
-static void node_minmax_init(const BVHTree *tree, BVHNode *node)
+static void node_minmax_init(const BVHTree &tree, BVHNode &node)
 {
   axis_t axis_iter;
-  float (*bv)[2] = reinterpret_cast<float (*)[2]>(node->bv);
+  float (*bv)[2] = reinterpret_cast<float (*)[2]>(node.bv);
 
-  for (axis_iter = tree->start_axis; axis_iter != tree->stop_axis; axis_iter++) {
+  for (axis_iter = tree.start_axis; axis_iter != tree.stop_axis; axis_iter++) {
     bv[axis_iter][0] = FLT_MAX;
     bv[axis_iter][1] = -FLT_MAX;
   }
@@ -261,15 +261,15 @@ static void bvh_insertionsort(BVHNode **a, int lo, int hi, int axis)
   }
 }
 
-static int bvh_partition(BVHNode **a, int lo, int hi, const BVHNode *x, int axis)
+static int bvh_partition(BVHNode **a, int lo, int hi, const BVHNode &x, int axis)
 {
   int i = lo, j = hi;
   while (true) {
-    while (a[i]->bv[axis] < x->bv[axis]) {
+    while (a[i]->bv[axis] < x.bv[axis]) {
       i++;
     }
     j--;
-    while (x->bv[axis] < a[j]->bv[axis]) {
+    while (x.bv[axis] < a[j]->bv[axis]) {
       j--;
     }
     if (!(i < j)) {
@@ -311,7 +311,7 @@ static void partition_nth_element(BVHNode **a, int begin, int end, const int n, 
 {
   while (end - begin > 3) {
     const int cut = bvh_partition(
-        a, begin, end, bvh_medianof3(a, begin, (begin + end) / 2, end - 1, axis), axis);
+        a, begin, end, *bvh_medianof3(a, begin, (begin + end) / 2, end - 1, axis), axis);
     if (cut <= n) {
       begin = cut;
     }
@@ -347,10 +347,10 @@ static void build_skip_links(BVHTree *tree, BVHNode *node, BVHNode *left, BVHNod
  * BVHTree bounding volumes functions
  */
 static void create_kdop_hull(
-    const BVHTree *tree, BVHNode *node, const float *co, int numpoints, int moving)
+    const BVHTree &tree, BVHNode &node, const float *co, int numpoints, int moving)
 {
   float newminmax;
-  float *bv = node->bv;
+  float *bv = node.bv;
   int k;
   axis_t axis_iter;
 
@@ -361,7 +361,7 @@ static void create_kdop_hull(
 
   for (k = 0; k < numpoints; k++) {
     /* for all Axes. */
-    for (axis_iter = tree->start_axis; axis_iter < tree->stop_axis; axis_iter++) {
+    for (axis_iter = tree.start_axis; axis_iter < tree.stop_axis; axis_iter++) {
       newminmax = dot_v3v3(&co[k * 3], bvhtree_kdop_axes[axis_iter]);
       bv[2 * axis_iter] = std::min(newminmax, bv[2 * axis_iter]);
       bv[(2 * axis_iter) + 1] = std::max(newminmax, bv[(2 * axis_iter) + 1]);
@@ -372,20 +372,20 @@ static void create_kdop_hull(
 /**
  * \note depends on the fact that the BVH's for each face is already built
  */
-static void refit_kdop_hull(const BVHTree *tree, BVHNode *node, int start, int end)
+static void refit_kdop_hull(const BVHTree &tree, BVHNode &node, int start, int end)
 {
   float newmin, newmax;
-  float *__restrict bv = node->bv;
+  float *__restrict bv = node.bv;
   int j;
   axis_t axis_iter;
 
   node_minmax_init(tree, node);
 
   for (j = start; j < end; j++) {
-    const float *__restrict node_bv = tree->nodes[j]->bv;
+    const float *__restrict node_bv = tree.nodes[j]->bv;
 
     /* for all Axes. */
-    for (axis_iter = tree->start_axis; axis_iter < tree->stop_axis; axis_iter++) {
+    for (axis_iter = tree.start_axis; axis_iter < tree.stop_axis; axis_iter++) {
       newmin = node_bv[(2 * axis_iter)];
       bv[(2 * axis_iter)] = std::min(newmin, bv[(2 * axis_iter)]);
 
@@ -422,23 +422,23 @@ static char get_largest_axis(const float *bv)
  * bottom-up update of bvh node BV
  * join the children on the parent BV.
  */
-static void node_join(BVHTree *tree, BVHNode *node)
+static void node_join(const BVHTree &tree, BVHNode &node)
 {
   int i;
   axis_t axis_iter;
 
   node_minmax_init(tree, node);
 
-  for (i = 0; i < tree->tree_type; i++) {
-    if (node->children[i]) {
-      for (axis_iter = tree->start_axis; axis_iter < tree->stop_axis; axis_iter++) {
+  for (i = 0; i < tree.tree_type; i++) {
+    if (node.children[i]) {
+      for (axis_iter = tree.start_axis; axis_iter < tree.stop_axis; axis_iter++) {
         /* update minimum */
-        node->bv[(2 * axis_iter)] = std::min(node->children[i]->bv[(2 * axis_iter)],
-                                             node->bv[(2 * axis_iter)]);
+        node.bv[(2 * axis_iter)] = std::min(node.children[i]->bv[(2 * axis_iter)],
+                                            node.bv[(2 * axis_iter)]);
 
         /* update maximum */
-        node->bv[(2 * axis_iter) + 1] = std::max(node->children[i]->bv[(2 * axis_iter) + 1],
-                                                 node->bv[(2 * axis_iter) + 1]);
+        node.bv[(2 * axis_iter) + 1] = std::max(node.children[i]->bv[(2 * axis_iter) + 1],
+                                                node.bv[(2 * axis_iter) + 1]);
       }
     }
     else {
@@ -577,48 +577,48 @@ struct BVHBuildHelper {
   int remain_leafs;
 };
 
-static void build_implicit_tree_helper(const BVHTree *tree, BVHBuildHelper *data)
+static void build_implicit_tree_helper(const BVHTree &tree, BVHBuildHelper &data)
 {
   int depth = 0;
   int remain;
   int nnodes;
 
-  data->leafs_num = tree->leaf_num;
-  data->tree_type = tree->tree_type;
+  data.leafs_num = tree.leaf_num;
+  data.tree_type = tree.tree_type;
 
   /* Calculate the smallest tree_type^n such that tree_type^n >= leafs_num */
-  for (data->leafs_per_child[0] = 1; data->leafs_per_child[0] < data->leafs_num;
-       data->leafs_per_child[0] *= data->tree_type)
+  for (data.leafs_per_child[0] = 1; data.leafs_per_child[0] < data.leafs_num;
+       data.leafs_per_child[0] *= data.tree_type)
   {
     /* pass */
   }
 
-  data->branches_on_level[0] = 1;
+  data.branches_on_level[0] = 1;
 
-  for (depth = 1; (depth < 32) && data->leafs_per_child[depth - 1]; depth++) {
-    data->branches_on_level[depth] = data->branches_on_level[depth - 1] * data->tree_type;
-    data->leafs_per_child[depth] = data->leafs_per_child[depth - 1] / data->tree_type;
+  for (depth = 1; (depth < 32) && data.leafs_per_child[depth - 1]; depth++) {
+    data.branches_on_level[depth] = data.branches_on_level[depth - 1] * data.tree_type;
+    data.leafs_per_child[depth] = data.leafs_per_child[depth - 1] / data.tree_type;
   }
 
-  remain = data->leafs_num - data->leafs_per_child[1];
-  nnodes = (remain + data->tree_type - 2) / (data->tree_type - 1);
-  data->remain_leafs = remain + nnodes;
+  remain = data.leafs_num - data.leafs_per_child[1];
+  nnodes = (remain + data.tree_type - 2) / (data.tree_type - 1);
+  data.remain_leafs = remain + nnodes;
 }
 
 /**
  * Return the min index of all the leafs achievable with the given branch.
  */
-static int implicit_leafs_index(const BVHBuildHelper *data, const int depth, const int child_index)
+static int implicit_leafs_index(const BVHBuildHelper &data, const int depth, const int child_index)
 {
-  int min_leaf_index = child_index * data->leafs_per_child[depth - 1];
-  if (min_leaf_index <= data->remain_leafs) {
+  int min_leaf_index = child_index * data.leafs_per_child[depth - 1];
+  if (min_leaf_index <= data.remain_leafs) {
     return min_leaf_index;
   }
-  if (data->leafs_per_child[depth]) {
-    return data->leafs_num -
-           (data->branches_on_level[depth - 1] - child_index) * data->leafs_per_child[depth];
+  if (data.leafs_per_child[depth]) {
+    return data.leafs_num -
+           (data.branches_on_level[depth - 1] - child_index) * data.leafs_per_child[depth];
   }
-  return data->remain_leafs;
+  return data.remain_leafs;
 }
 
 /**
@@ -700,68 +700,68 @@ struct BVHDivNodesData {
 
 static void non_recursive_bvh_div_nodes_task_cb(void *__restrict userdata,
                                                 const int j,
-                                                const TaskParallelTLS *__restrict /*tls*/)
+                                                const TaskParallelTLS & /*tls*/)
 {
-  BVHDivNodesData *data = static_cast<BVHDivNodesData *>(userdata);
+  BVHDivNodesData &data = *static_cast<BVHDivNodesData *>(userdata);
 
   int k;
-  const int parent_level_index = j - data->i;
-  BVHNode *parent = &data->branches_array[j];
+  const int parent_level_index = j - data.i;
+  BVHNode &parent = data.branches_array[j];
   int nth_positions[MAX_TREETYPE + 1];
   char split_axis;
 
-  int parent_leafs_begin = implicit_leafs_index(data->data, data->depth, parent_level_index);
-  int parent_leafs_end = implicit_leafs_index(data->data, data->depth, parent_level_index + 1);
+  int parent_leafs_begin = implicit_leafs_index(*data.data, data.depth, parent_level_index);
+  int parent_leafs_end = implicit_leafs_index(*data.data, data.depth, parent_level_index + 1);
 
   /* This calculates the bounding box of this branch
    * and chooses the largest axis as the axis to divide leafs */
-  refit_kdop_hull(data->tree, parent, parent_leafs_begin, parent_leafs_end);
-  split_axis = get_largest_axis(parent->bv);
+  refit_kdop_hull(*data.tree, parent, parent_leafs_begin, parent_leafs_end);
+  split_axis = get_largest_axis(parent.bv);
 
   /* Save split axis (this can be used on ray-tracing to speedup the query time) */
-  parent->main_axis = split_axis / 2;
+  parent.main_axis = split_axis / 2;
 
   /* Split the children along the split_axis, NOTE: its not needed to sort the whole leafs array
    * Only to assure that the elements are partitioned on a way that each child takes the elements
    * it would take in case the whole array was sorted.
    * Split_leafs takes care of that "sort" problem. */
   nth_positions[0] = parent_leafs_begin;
-  nth_positions[data->tree_type] = parent_leafs_end;
-  for (k = 1; k < data->tree_type; k++) {
-    const int child_index = j * data->tree_type + data->tree_offset + k;
+  nth_positions[data.tree_type] = parent_leafs_end;
+  for (k = 1; k < data.tree_type; k++) {
+    const int child_index = j * data.tree_type + data.tree_offset + k;
     /* child level index */
-    const int child_level_index = child_index - data->first_of_next_level;
-    nth_positions[k] = implicit_leafs_index(data->data, data->depth + 1, child_level_index);
+    const int child_level_index = child_index - data.first_of_next_level;
+    nth_positions[k] = implicit_leafs_index(*data.data, data.depth + 1, child_level_index);
   }
 
-  split_leafs(data->leafs_array, nth_positions, data->tree_type, split_axis);
+  split_leafs(data.leafs_array, nth_positions, data.tree_type, split_axis);
 
   /* Setup `children` and `node_num` counters
    * Not really needed but currently most of BVH code
    * relies on having an explicit children structure */
-  for (k = 0; k < data->tree_type; k++) {
-    const int child_index = j * data->tree_type + data->tree_offset + k;
+  for (k = 0; k < data.tree_type; k++) {
+    const int child_index = j * data.tree_type + data.tree_offset + k;
     /* child level index */
-    const int child_level_index = child_index - data->first_of_next_level;
+    const int child_level_index = child_index - data.first_of_next_level;
 
     const int child_leafs_begin = implicit_leafs_index(
-        data->data, data->depth + 1, child_level_index);
+        *data.data, data.depth + 1, child_level_index);
     const int child_leafs_end = implicit_leafs_index(
-        data->data, data->depth + 1, child_level_index + 1);
+        *data.data, data.depth + 1, child_level_index + 1);
 
     if (child_leafs_end - child_leafs_begin > 1) {
-      parent->children[k] = &data->branches_array[child_index];
-      parent->children[k]->parent = parent;
+      parent.children[k] = &data.branches_array[child_index];
+      parent.children[k]->parent = &parent;
     }
     else if (child_leafs_end - child_leafs_begin == 1) {
-      parent->children[k] = data->leafs_array[child_leafs_begin];
-      parent->children[k]->parent = parent;
+      parent.children[k] = data.leafs_array[child_leafs_begin];
+      parent.children[k]->parent = &parent;
     }
     else {
       break;
     }
   }
-  parent->node_num = char(k);
+  parent.node_num = char(k);
 }
 
 /**
@@ -782,16 +782,16 @@ static void non_recursive_bvh_div_nodes_task_cb(void *__restrict userdata,
  * #BVHBuildHelper, #implicit_needed_branches and #implicit_leafs_index
  * are auxiliary functions to solve that "optimal-split".
  */
-static void non_recursive_bvh_div_nodes(const BVHTree *tree,
+static void non_recursive_bvh_div_nodes(const BVHTree &tree,
                                         BVHNode *branches_array,
                                         BVHNode **leafs_array,
                                         int leafs_num)
 {
   int i;
 
-  const int tree_type = tree->tree_type;
+  const int tree_type = tree.tree_type;
   /* this value is 0 (on binary trees) and negative on the others */
-  const int tree_offset = 2 - tree->tree_type;
+  const int tree_offset = 2 - tree.tree_type;
 
   const int branches_num = implicit_needed_branches(tree_type, leafs_num);
 
@@ -800,25 +800,25 @@ static void non_recursive_bvh_div_nodes(const BVHTree *tree,
 
   {
     /* set parent from root node to nullptr */
-    BVHNode *root = &branches_array[1];
-    root->parent = nullptr;
+    BVHNode &root = branches_array[1];
+    root.parent = nullptr;
 
     /* Most of bvhtree code relies on 1-leaf trees having at least one branch
      * We handle that special case here */
     if (leafs_num == 1) {
       refit_kdop_hull(tree, root, 0, leafs_num);
-      root->main_axis = get_largest_axis(root->bv) / 2;
-      root->node_num = 1;
-      root->children[0] = leafs_array[0];
-      root->children[0]->parent = root;
+      root.main_axis = get_largest_axis(root.bv) / 2;
+      root.node_num = 1;
+      root.children[0] = leafs_array[0];
+      root.children[0]->parent = &root;
       return;
     }
   }
 
-  build_implicit_tree_helper(tree, &data);
+  build_implicit_tree_helper(tree, data);
 
   BVHDivNodesData cb_data{};
-  cb_data.tree = tree;
+  cb_data.tree = &tree;
   cb_data.branches_array = branches_array;
   cb_data.leafs_array = leafs_array;
   cb_data.tree_type = tree_type;
@@ -841,15 +841,15 @@ static void non_recursive_bvh_div_nodes(const BVHTree *tree,
 
     if (true) {
       TaskParallelSettings settings;
-      BLI_parallel_range_settings_defaults(&settings);
+      BLI_parallel_range_settings_defaults(settings);
       settings.use_threading = (leafs_num > KDOPBVH_THREAD_LEAF_THRESHOLD);
-      BLI_task_parallel_range(i, i_stop, &cb_data, non_recursive_bvh_div_nodes_task_cb, &settings);
+      BLI_task_parallel_range(i, i_stop, &cb_data, non_recursive_bvh_div_nodes_task_cb, settings);
     }
     else {
       /* Less hassle for debugging. */
       TaskParallelTLS tls = {nullptr};
       for (int i_task = i; i_task < i_stop; i_task++) {
-        non_recursive_bvh_div_nodes_task_cb(&cb_data, i_task, &tls);
+        non_recursive_bvh_div_nodes_task_cb(&cb_data, i_task, tls);
       }
     }
   }
@@ -943,121 +943,121 @@ void BLI_bvhtree_free(BVHTree *tree)
   }
 }
 
-void BLI_bvhtree_balance(BVHTree *tree)
+void BLI_bvhtree_balance(BVHTree &tree)
 {
-  BVHNode **leafs_array = tree->nodes;
+  BVHNode **leafs_array = tree.nodes;
 
   /* This function should only be called once
    * (some big bug goes here if its being called more than once per tree) */
-  BLI_assert(tree->branch_num == 0);
+  BLI_assert(tree.branch_num == 0);
 
   /* Build the implicit tree */
   non_recursive_bvh_div_nodes(
-      tree, tree->nodearray + (tree->leaf_num - 1), leafs_array, tree->leaf_num);
+      tree, tree.nodearray + (tree.leaf_num - 1), leafs_array, tree.leaf_num);
 
   /* current code expects the branches to be linked to the nodes array
    * we perform that linkage here */
-  tree->branch_num = implicit_needed_branches(tree->tree_type, tree->leaf_num);
-  for (int i = 0; i < tree->branch_num; i++) {
-    tree->nodes[tree->leaf_num + i] = &tree->nodearray[tree->leaf_num + i];
+  tree.branch_num = implicit_needed_branches(tree.tree_type, tree.leaf_num);
+  for (int i = 0; i < tree.branch_num; i++) {
+    tree.nodes[tree.leaf_num + i] = &tree.nodearray[tree.leaf_num + i];
   }
 
 #ifdef USE_SKIP_LINKS
-  build_skip_links(tree, tree->nodes[tree->leaf_num], nullptr, nullptr);
+  build_skip_links(&tree, tree.nodes[tree.leaf_num], nullptr, nullptr);
 #endif
 
 #ifdef USE_VERIFY_TREE
-  bvhtree_verify(tree);
+  bvhtree_verify(&tree);
 #endif
 
 #ifdef USE_PRINT_TREE
-  bvhtree_info(tree);
+  bvhtree_info(&tree);
 #endif
 }
 
-static void bvhtree_node_inflate(const BVHTree *tree, BVHNode *node, const float dist)
+static void bvhtree_node_inflate(const BVHTree &tree, BVHNode *node, const float dist)
 {
   axis_t axis_iter;
-  for (axis_iter = tree->start_axis; axis_iter < tree->stop_axis; axis_iter++) {
+  for (axis_iter = tree.start_axis; axis_iter < tree.stop_axis; axis_iter++) {
     float dist_corrected = dist * bvhtree_kdop_axes_length[axis_iter];
     node->bv[(2 * axis_iter)] -= dist_corrected;     /* minimum */
     node->bv[(2 * axis_iter) + 1] += dist_corrected; /* maximum */
   }
 }
 
-void BLI_bvhtree_insert(BVHTree *tree, int index, const float co[3], int numpoints)
+void BLI_bvhtree_insert(BVHTree &tree, int index, const float co[3], int numpoints)
 {
   BVHNode *node = nullptr;
 
   /* insert should only possible as long as tree->branch_num is 0 */
-  BLI_assert(tree->branch_num <= 0);
-  BLI_assert(tree->leaf_num < tree->nodes_num_alloc);
+  BLI_assert(tree.branch_num <= 0);
+  BLI_assert(tree.leaf_num < tree.nodes_num_alloc);
 
-  node = tree->nodes[tree->leaf_num] = &(tree->nodearray[tree->leaf_num]);
-  tree->leaf_num++;
+  node = tree.nodes[tree.leaf_num] = &(tree.nodearray[tree.leaf_num]);
+  tree.leaf_num++;
 
-  create_kdop_hull(tree, node, co, numpoints, 0);
+  create_kdop_hull(tree, *node, co, numpoints, 0);
   node->index = index;
 
   /* inflate the bv with some epsilon */
-  bvhtree_node_inflate(tree, node, tree->epsilon);
+  bvhtree_node_inflate(tree, node, tree.epsilon);
 }
 
 bool BLI_bvhtree_update_node(
-    BVHTree *tree, int index, const float co[3], const float co_moving[3], int numpoints)
+    BVHTree &tree, int index, const float co[3], const float co_moving[3], int numpoints)
 {
   BVHNode *node = nullptr;
 
   /* check if index exists */
-  if (index > tree->leaf_num) {
+  if (index > tree.leaf_num) {
     return false;
   }
 
-  node = tree->nodearray + index;
+  node = tree.nodearray + index;
 
-  create_kdop_hull(tree, node, co, numpoints, 0);
+  create_kdop_hull(tree, *node, co, numpoints, 0);
 
   if (co_moving) {
-    create_kdop_hull(tree, node, co_moving, numpoints, 1);
+    create_kdop_hull(tree, *node, co_moving, numpoints, 1);
   }
 
   /* inflate the bv with some epsilon */
-  bvhtree_node_inflate(tree, node, tree->epsilon);
+  bvhtree_node_inflate(tree, node, tree.epsilon);
 
   return true;
 }
 
-void BLI_bvhtree_update_tree(BVHTree *tree)
+void BLI_bvhtree_update_tree(BVHTree &tree)
 {
   /* Update bottom=>top
    * TRICKY: the way we build the tree all the children have an index greater than the parent
    * This allows us todo a bottom up update by starting on the bigger numbered branch. */
 
-  BVHNode **root = tree->nodes + tree->leaf_num;
-  BVHNode **index = tree->nodes + tree->leaf_num + tree->branch_num - 1;
+  BVHNode **root = tree.nodes + tree.leaf_num;
+  BVHNode **index = tree.nodes + tree.leaf_num + tree.branch_num - 1;
 
   for (; index >= root; index--) {
-    node_join(tree, *index);
+    node_join(tree, **index);
   }
 }
-int BLI_bvhtree_get_len(const BVHTree *tree)
+int BLI_bvhtree_get_len(const BVHTree &tree)
 {
-  return tree->leaf_num;
+  return tree.leaf_num;
 }
 
-int BLI_bvhtree_get_tree_type(const BVHTree *tree)
+int BLI_bvhtree_get_tree_type(const BVHTree &tree)
 {
-  return tree->tree_type;
+  return tree.tree_type;
 }
 
-float BLI_bvhtree_get_epsilon(const BVHTree *tree)
+float BLI_bvhtree_get_epsilon(const BVHTree &tree)
 {
-  return tree->epsilon;
+  return tree.epsilon;
 }
 
-void BLI_bvhtree_get_bounding_box(const BVHTree *tree, float r_bb_min[3], float r_bb_max[3])
+void BLI_bvhtree_get_bounding_box(const BVHTree &tree, float r_bb_min[3], float r_bb_max[3])
 {
-  const BVHNode *root = tree->nodes[tree->leaf_num];
+  const BVHNode *root = tree.nodes[tree.leaf_num];
   if (root != nullptr) {
     const float bb_min[3] = {root->bv[0], root->bv[2], root->bv[4]};
     const float bb_max[3] = {root->bv[1], root->bv[3], root->bv[5]};
@@ -1080,14 +1080,14 @@ void BLI_bvhtree_get_bounding_box(const BVHTree *tree, float r_bb_min[3], float 
 /**
  * overlap - is it possible for 2 bv's to collide ?
  */
-static bool tree_overlap_test(const BVHNode *node1,
-                              const BVHNode *node2,
+static bool tree_overlap_test(const BVHNode &node1,
+                              const BVHNode &node2,
                               axis_t start_axis,
                               axis_t stop_axis)
 {
-  const float *bv1 = node1->bv + (start_axis << 1);
-  const float *bv2 = node2->bv + (start_axis << 1);
-  const float *bv1_end = node1->bv + (stop_axis << 1);
+  const float *bv1 = node1.bv + (start_axis << 1);
+  const float *bv2 = node2.bv + (start_axis << 1);
+  const float *bv1_end = node1.bv + (stop_axis << 1);
 
   /* test all axis if min + max overlap */
   for (; bv1 != bv1_end; bv1 += 2, bv2 += 2) {
@@ -1099,41 +1099,41 @@ static bool tree_overlap_test(const BVHNode *node1,
   return true;
 }
 
-static void tree_overlap_traverse(BVHOverlapData_Thread *data_thread,
-                                  const BVHNode *node1,
-                                  const BVHNode *node2)
+static void tree_overlap_traverse(BVHOverlapData_Thread &data_thread,
+                                  const BVHNode &node1,
+                                  const BVHNode &node2)
 {
-  const BVHOverlapData_Shared *data = data_thread->shared;
+  const BVHOverlapData_Shared &data = *data_thread.shared;
   int j;
 
-  if (tree_overlap_test(node1, node2, data->start_axis, data->stop_axis)) {
+  if (tree_overlap_test(node1, node2, data.start_axis, data.stop_axis)) {
     /* check if node1 is a leaf */
-    if (!node1->node_num) {
+    if (!node1.node_num) {
       /* check if node2 is a leaf */
-      if (!node2->node_num) {
+      if (!node2.node_num) {
         BVHTreeOverlap *overlap;
 
-        if (node1 == node2) [[unlikely]] {
+        if (&node1 == &node2) [[unlikely]] {
           return;
         }
 
         /* both leafs, insert overlap! */
-        overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread->overlap));
-        overlap->indexA = node1->index;
-        overlap->indexB = node2->index;
+        overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread.overlap));
+        overlap->indexA = node1.index;
+        overlap->indexB = node2.index;
       }
       else {
-        for (j = 0; j < data->tree2->tree_type; j++) {
-          if (node2->children[j]) {
-            tree_overlap_traverse(data_thread, node1, node2->children[j]);
+        for (j = 0; j < data.tree2->tree_type; j++) {
+          if (node2.children[j]) {
+            tree_overlap_traverse(data_thread, node1, *node2.children[j]);
           }
         }
       }
     }
     else {
-      for (j = 0; j < data->tree1->tree_type; j++) {
-        if (node1->children[j]) {
-          tree_overlap_traverse(data_thread, node1->children[j], node2);
+      for (j = 0; j < data.tree1->tree_type; j++) {
+        if (node1.children[j]) {
+          tree_overlap_traverse(data_thread, *node1.children[j], node2);
         }
       }
     }
@@ -1143,44 +1143,44 @@ static void tree_overlap_traverse(BVHOverlapData_Thread *data_thread,
 /**
  * a version of #tree_overlap_traverse that runs a callback to check if the nodes really intersect.
  */
-static void tree_overlap_traverse_cb(BVHOverlapData_Thread *data_thread,
-                                     const BVHNode *node1,
-                                     const BVHNode *node2)
+static void tree_overlap_traverse_cb(BVHOverlapData_Thread &data_thread,
+                                     const BVHNode &node1,
+                                     const BVHNode &node2)
 {
-  BVHOverlapData_Shared *data = data_thread->shared;
+  BVHOverlapData_Shared &data = *data_thread.shared;
   int j;
 
-  if (tree_overlap_test(node1, node2, data->start_axis, data->stop_axis)) {
+  if (tree_overlap_test(node1, node2, data.start_axis, data.stop_axis)) {
     /* check if node1 is a leaf */
-    if (!node1->node_num) {
+    if (!node1.node_num) {
       /* check if node2 is a leaf */
-      if (!node2->node_num) {
+      if (!node2.node_num) {
         BVHTreeOverlap *overlap;
 
-        if (node1 == node2) [[unlikely]] {
+        if (&node1 == &node2) [[unlikely]] {
           return;
         }
 
         /* only difference to tree_overlap_traverse! */
-        if (data->callback(data->userdata, node1->index, node2->index, data_thread->thread)) {
+        if (data.callback(data.userdata, node1.index, node2.index, data_thread.thread)) {
           /* both leafs, insert overlap! */
-          overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread->overlap));
-          overlap->indexA = node1->index;
-          overlap->indexB = node2->index;
+          overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread.overlap));
+          overlap->indexA = node1.index;
+          overlap->indexB = node2.index;
         }
       }
       else {
-        for (j = 0; j < data->tree2->tree_type; j++) {
-          if (node2->children[j]) {
-            tree_overlap_traverse_cb(data_thread, node1, node2->children[j]);
+        for (j = 0; j < data.tree2->tree_type; j++) {
+          if (node2.children[j]) {
+            tree_overlap_traverse_cb(data_thread, node1, *node2.children[j]);
           }
         }
       }
     }
     else {
-      for (j = 0; j < data->tree1->tree_type; j++) {
-        if (node1->children[j]) {
-          tree_overlap_traverse_cb(data_thread, node1->children[j], node2);
+      for (j = 0; j < data.tree1->tree_type; j++) {
+        if (node1.children[j]) {
+          tree_overlap_traverse_cb(data_thread, *node1.children[j], node2);
         }
       }
     }
@@ -1190,50 +1190,50 @@ static void tree_overlap_traverse_cb(BVHOverlapData_Thread *data_thread,
 /**
  * a version of #tree_overlap_traverse_cb that break on first true return.
  */
-static bool tree_overlap_traverse_num(BVHOverlapData_Thread *data_thread,
-                                      const BVHNode *node1,
-                                      const BVHNode *node2)
+static bool tree_overlap_traverse_num(BVHOverlapData_Thread &data_thread,
+                                      const BVHNode &node1,
+                                      const BVHNode &node2)
 {
-  BVHOverlapData_Shared *data = data_thread->shared;
+  BVHOverlapData_Shared &data = *data_thread.shared;
   int j;
 
-  if (tree_overlap_test(node1, node2, data->start_axis, data->stop_axis)) {
+  if (tree_overlap_test(node1, node2, data.start_axis, data.stop_axis)) {
     /* check if node1 is a leaf */
-    if (!node1->node_num) {
+    if (!node1.node_num) {
       /* check if node2 is a leaf */
-      if (!node2->node_num) {
+      if (!node2.node_num) {
         BVHTreeOverlap *overlap;
 
-        if (node1 == node2) [[unlikely]] {
+        if (&node1 == &node2) [[unlikely]] {
           return false;
         }
 
         /* only difference to tree_overlap_traverse! */
-        if (!data->callback ||
-            data->callback(data->userdata, node1->index, node2->index, data_thread->thread))
+        if (!data.callback ||
+            data.callback(data.userdata, node1.index, node2.index, data_thread.thread))
         {
           /* both leafs, insert overlap! */
-          if (data_thread->overlap) {
-            overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread->overlap));
-            overlap->indexA = node1->index;
-            overlap->indexB = node2->index;
+          if (data_thread.overlap) {
+            overlap = static_cast<BVHTreeOverlap *>(BLI_stack_push_r(data_thread.overlap));
+            overlap->indexA = node1.index;
+            overlap->indexB = node2.index;
           }
-          return (--data_thread->max_interactions) == 0;
+          return (--data_thread.max_interactions) == 0;
         }
       }
       else {
-        for (j = 0; j < node2->node_num; j++) {
-          if (tree_overlap_traverse_num(data_thread, node1, node2->children[j])) {
+        for (j = 0; j < node2.node_num; j++) {
+          if (tree_overlap_traverse_num(data_thread, node1, *node2.children[j])) {
             return true;
           }
         }
       }
     }
     else {
-      const uint max_interactions = data_thread->max_interactions;
-      for (j = 0; j < node1->node_num; j++) {
-        if (tree_overlap_traverse_num(data_thread, node1->children[j], node2)) {
-          data_thread->max_interactions = max_interactions;
+      const uint max_interactions = data_thread.max_interactions;
+      for (j = 0; j < node1.node_num; j++) {
+        if (tree_overlap_traverse_num(data_thread, *node1.children[j], node2)) {
+          data_thread.max_interactions = max_interactions;
         }
       }
     }
@@ -1242,76 +1242,76 @@ static bool tree_overlap_traverse_num(BVHOverlapData_Thread *data_thread,
 }
 
 /** Calls the appropriate recursive overlap traversal function. */
-static void tree_overlap_invoke_traverse(BVHOverlapData_Thread *data,
+static void tree_overlap_invoke_traverse(BVHOverlapData_Thread &data,
                                          const BVHNode *node1,
                                          const BVHNode *node2)
 {
-  if (data->max_interactions) {
-    tree_overlap_traverse_num(data, node1, node2);
+  if (data.max_interactions) {
+    tree_overlap_traverse_num(data, *node1, *node2);
   }
-  else if (data->shared->callback) {
-    tree_overlap_traverse_cb(data, node1, node2);
+  else if (data.shared->callback) {
+    tree_overlap_traverse_cb(data, *node1, *node2);
   }
   else {
-    tree_overlap_traverse(data, node1, node2);
+    tree_overlap_traverse(data, *node1, *node2);
   }
 }
 
 /** Self-overlap traversal with callback. */
-static void tree_overlap_traverse_self_cb(BVHOverlapData_Thread *data_thread, const BVHNode *node)
+static void tree_overlap_traverse_self_cb(BVHOverlapData_Thread &data_thread, const BVHNode &node)
 {
-  for (int i = 0; i < node->node_num; i++) {
+  for (int i = 0; i < node.node_num; i++) {
     /* Recursively compute self-overlap within each child. */
-    tree_overlap_traverse_self_cb(data_thread, node->children[i]);
+    tree_overlap_traverse_self_cb(data_thread, *node.children[i]);
 
     /* Compute overlap of pairs of children, testing each one only once (assume symmetry). */
-    for (int j = i + 1; j < node->node_num; j++) {
-      tree_overlap_traverse_cb(data_thread, node->children[i], node->children[j]);
+    for (int j = i + 1; j < node.node_num; j++) {
+      tree_overlap_traverse_cb(data_thread, *node.children[i], *node.children[j]);
     }
   }
 }
 
 /** Self-overlap traversal without callback. */
-static void tree_overlap_traverse_self(BVHOverlapData_Thread *data_thread, const BVHNode *node)
+static void tree_overlap_traverse_self(BVHOverlapData_Thread &data_thread, const BVHNode &node)
 {
-  for (int i = 0; i < node->node_num; i++) {
+  for (int i = 0; i < node.node_num; i++) {
     /* Recursively compute self-overlap within each child. */
-    tree_overlap_traverse_self(data_thread, node->children[i]);
+    tree_overlap_traverse_self(data_thread, *node.children[i]);
 
     /* Compute overlap of pairs of children, testing each one only once (assume symmetry). */
-    for (int j = i + 1; j < node->node_num; j++) {
-      tree_overlap_traverse(data_thread, node->children[i], node->children[j]);
+    for (int j = i + 1; j < node.node_num; j++) {
+      tree_overlap_traverse(data_thread, *node.children[i], *node.children[j]);
     }
   }
 }
 
 /** Calls the appropriate recursive self-overlap traversal. */
-static void tree_overlap_invoke_traverse_self(BVHOverlapData_Thread *data_thread,
+static void tree_overlap_invoke_traverse_self(BVHOverlapData_Thread &data_thread,
                                               const BVHNode *node)
 {
-  if (data_thread->shared->callback) {
-    tree_overlap_traverse_self_cb(data_thread, node);
+  if (data_thread.shared->callback) {
+    tree_overlap_traverse_self_cb(data_thread, *node);
   }
   else {
-    tree_overlap_traverse_self(data_thread, node);
+    tree_overlap_traverse_self(data_thread, *node);
   }
 }
 
-int BLI_bvhtree_overlap_thread_num(const BVHTree *tree)
+int BLI_bvhtree_overlap_thread_num(const BVHTree &tree)
 {
-  return std::min<int>(tree->tree_type, tree->nodes[tree->leaf_num]->node_num);
+  return std::min<int>(tree.tree_type, tree.nodes[tree.leaf_num]->node_num);
 }
 
 static void bvhtree_overlap_task_cb(void *__restrict userdata,
                                     const int j,
-                                    const TaskParallelTLS *__restrict /*tls*/)
+                                    const TaskParallelTLS & /*tls*/)
 {
-  BVHOverlapData_Thread *data = &(static_cast<BVHOverlapData_Thread *>(userdata))[j];
-  BVHOverlapData_Shared *data_shared = data->shared;
+  BVHOverlapData_Thread &data = (static_cast<BVHOverlapData_Thread *>(userdata))[j];
+  const BVHOverlapData_Shared &data_shared = *data.shared;
 
-  const BVHNode *root1 = data_shared->tree1->nodes[data_shared->tree1->leaf_num];
+  const BVHNode *root1 = data_shared.tree1->nodes[data_shared.tree1->leaf_num];
 
-  if (data_shared->use_self) {
+  if (data_shared.use_self) {
     /* This code matches one outer loop iteration within traverse_self. */
     tree_overlap_invoke_traverse_self(data, root1->children[j]);
 
@@ -1320,14 +1320,14 @@ static void bvhtree_overlap_task_cb(void *__restrict userdata,
     }
   }
   else {
-    const BVHNode *root2 = data_shared->tree2->nodes[data_shared->tree2->leaf_num];
+    const BVHNode *root2 = data_shared.tree2->nodes[data_shared.tree2->leaf_num];
 
     tree_overlap_invoke_traverse(data, root1->children[j], root2);
   }
 }
 
 BVHTreeOverlap *BLI_bvhtree_overlap_ex(
-    const BVHTree *tree1,
+    const BVHTree &tree1,
     const BVHTree *tree2,
     uint *r_overlap_num,
     /* optional callback to test the overlap before adding (must be thread-safe!) */
@@ -1338,13 +1338,13 @@ BVHTreeOverlap *BLI_bvhtree_overlap_ex(
 {
   bool overlap_pairs = (flag & BVH_OVERLAP_RETURN_PAIRS) != 0;
   bool use_threading = (flag & BVH_OVERLAP_USE_THREADING) != 0 &&
-                       (tree1->leaf_num > KDOPBVH_THREAD_LEAF_THRESHOLD);
+                       (tree1.leaf_num > KDOPBVH_THREAD_LEAF_THRESHOLD);
   bool use_self = (flag & BVH_OVERLAP_SELF) != 0;
 
   /* 'RETURN_PAIRS' was not implemented without 'max_interactions'. */
   BLI_assert(overlap_pairs || max_interactions);
   /* Self-overlap does not support max interactions (it's not symmetrical). */
-  BLI_assert(!use_self || (tree1 == tree2 && !max_interactions));
+  BLI_assert(!use_self || (&tree1 == tree2 && !max_interactions));
 
   const int root_node_len = BLI_bvhtree_overlap_thread_num(tree1);
   const int thread_num = use_threading ? root_node_len : 1;
@@ -1356,29 +1356,29 @@ BVHTreeOverlap *BLI_bvhtree_overlap_ex(
   axis_t start_axis, stop_axis;
 
   /* check for compatibility of both trees (can't compare 14-DOP with 18-DOP) */
-  if ((tree1->axis != tree2->axis) && (tree1->axis == 14 || tree2->axis == 14) &&
-      (tree1->axis == 18 || tree2->axis == 18)) [[unlikely]]
+  if ((tree1.axis != tree2->axis) && (tree1.axis == 14 || tree2->axis == 14) &&
+      (tree1.axis == 18 || tree2->axis == 18)) [[unlikely]]
   {
     BLI_assert(0);
     return nullptr;
   }
 
-  if (use_self && tree1 != tree2) [[unlikely]] {
+  if (use_self && &tree1 != tree2) [[unlikely]] {
     use_self = false;
   }
 
-  const BVHNode *root1 = tree1->nodes[tree1->leaf_num];
-  const BVHNode *root2 = tree2->nodes[tree2->leaf_num];
+  const BVHNode &root1 = *tree1.nodes[tree1.leaf_num];
+  const BVHNode &root2 = *tree2->nodes[tree2->leaf_num];
 
-  start_axis = min_axis(tree1->start_axis, tree2->start_axis);
-  stop_axis = min_axis(tree1->stop_axis, tree2->stop_axis);
+  start_axis = min_axis(tree1.start_axis, tree2->start_axis);
+  stop_axis = min_axis(tree1.stop_axis, tree2->stop_axis);
 
   /* fast check root nodes for collision before doing big splitting + traversal */
   if (!tree_overlap_test(root1, root2, start_axis, stop_axis)) {
     return nullptr;
   }
 
-  data_shared.tree1 = tree1;
+  data_shared.tree1 = &tree1;
   data_shared.tree2 = tree2;
   data_shared.start_axis = start_axis;
   data_shared.stop_axis = stop_axis;
@@ -1391,7 +1391,7 @@ BVHTreeOverlap *BLI_bvhtree_overlap_ex(
   for (j = 0; j < thread_num; j++) {
     /* init BVHOverlapData_Thread */
     data[j].shared = &data_shared;
-    data[j].overlap = overlap_pairs ? BLI_stack_new(sizeof(BVHTreeOverlap), __func__) : nullptr;
+    data[j].overlap = overlap_pairs ? &BLI_stack_new(sizeof(BVHTreeOverlap), __func__) : nullptr;
     data[j].max_interactions = use_self ? 0 : max_interactions;
 
     /* for callback */
@@ -1400,15 +1400,15 @@ BVHTreeOverlap *BLI_bvhtree_overlap_ex(
 
   if (use_threading) {
     TaskParallelSettings settings;
-    BLI_parallel_range_settings_defaults(&settings);
+    BLI_parallel_range_settings_defaults(settings);
     settings.min_iter_per_thread = 1;
-    BLI_task_parallel_range(0, root_node_len, data, bvhtree_overlap_task_cb, &settings);
+    BLI_task_parallel_range(0, root_node_len, data, bvhtree_overlap_task_cb, settings);
   }
   else if (use_self) {
-    tree_overlap_invoke_traverse_self(data, root1);
+    tree_overlap_invoke_traverse_self(*data, &root1);
   }
   else {
-    tree_overlap_invoke_traverse(data, root1, root2);
+    tree_overlap_invoke_traverse(*data, &root1, &root2);
   }
 
   if (overlap_pairs) {
@@ -1431,7 +1431,7 @@ BVHTreeOverlap *BLI_bvhtree_overlap_ex(
 }
 
 BVHTreeOverlap *BLI_bvhtree_overlap(
-    const BVHTree *tree1,
+    const BVHTree &tree1,
     const BVHTree *tree2,
     uint *r_overlap_num,
     /* optional callback to test the overlap before adding (must be thread-safe!) */
@@ -1448,14 +1448,14 @@ BVHTreeOverlap *BLI_bvhtree_overlap(
 }
 
 BVHTreeOverlap *BLI_bvhtree_overlap_self(
-    const BVHTree *tree,
+    const BVHTree &tree,
     uint *r_overlap_num,
     /* optional callback to test the overlap before adding (must be thread-safe!) */
     BVHTree_OverlapCallback callback,
     void *userdata)
 {
   return BLI_bvhtree_overlap_ex(tree,
-                                tree,
+                                &tree,
                                 r_overlap_num,
                                 callback,
                                 userdata,
@@ -1485,38 +1485,37 @@ static bool tree_intersect_plane_test(const float *bv, const float plane[4])
   return false;
 }
 
-static void bvhtree_intersect_plane_dfs_recursive(BVHIntersectPlaneData *__restrict data,
-                                                  const BVHNode *node)
+static void bvhtree_intersect_plane_dfs_recursive(BVHIntersectPlaneData &data, const BVHNode &node)
 {
-  if (tree_intersect_plane_test(node->bv, data->plane)) {
+  if (tree_intersect_plane_test(node.bv, data.plane)) {
     /* check if node is a leaf */
-    if (!node->node_num) {
-      int *intersect = static_cast<int *>(BLI_stack_push_r(data->intersect));
-      *intersect = node->index;
+    if (!node.node_num) {
+      int &intersect = *static_cast<int *>(BLI_stack_push_r(data.intersect));
+      intersect = node.index;
     }
     else {
-      for (int j = 0; j < data->tree->tree_type; j++) {
-        if (node->children[j]) {
-          bvhtree_intersect_plane_dfs_recursive(data, node->children[j]);
+      for (int j = 0; j < data.tree->tree_type; j++) {
+        if (node.children[j]) {
+          bvhtree_intersect_plane_dfs_recursive(data, *node.children[j]);
         }
       }
     }
   }
 }
 
-int *BLI_bvhtree_intersect_plane(const BVHTree *tree, float plane[4], uint *r_intersect_num)
+int *BLI_bvhtree_intersect_plane(const BVHTree &tree, const float plane[4], uint &r_intersect_num)
 {
   int *intersect = nullptr;
   size_t total = 0;
 
-  if (tree->leaf_num) {
+  if (tree.leaf_num) {
     BVHIntersectPlaneData data;
-    data.tree = tree;
+    data.tree = &tree;
     copy_v4_v4(data.plane, plane);
-    data.intersect = BLI_stack_new(sizeof(int), __func__);
+    data.intersect = &BLI_stack_new(sizeof(int), __func__);
 
-    const BVHNode *root = tree->nodes[tree->leaf_num];
-    bvhtree_intersect_plane_dfs_recursive(&data, root);
+    const BVHNode &root = *tree.nodes[tree.leaf_num];
+    bvhtree_intersect_plane_dfs_recursive(data, root);
 
     total = BLI_stack_count(data.intersect);
     if (total) {
@@ -1525,7 +1524,7 @@ int *BLI_bvhtree_intersect_plane(const BVHTree *tree, float plane[4], uint *r_in
     }
     BLI_stack_free(data.intersect);
   }
-  *r_intersect_num = uint(total);
+  r_intersect_num = uint(total);
   return intersect;
 }
 
@@ -1537,10 +1536,10 @@ int *BLI_bvhtree_intersect_plane(const BVHTree *tree, float plane[4], uint *r_in
 
 /* Determines the nearest point of the given node BV.
  * Returns the squared distance to that point. */
-static float calc_nearest_point_squared(const float proj[3], BVHNode *node, float nearest[3])
+static float calc_nearest_point_squared(const float proj[3], const BVHNode &node, float nearest[3])
 {
   int i;
-  const float *bv = node->bv;
+  const float *bv = node.bv;
 
   /* nearest on AABB hull */
   for (i = 0; i != 3; i++, bv += 2) {
@@ -1554,15 +1553,15 @@ static float calc_nearest_point_squared(const float proj[3], BVHNode *node, floa
 }
 
 /* Depth first search method */
-static void dfs_find_nearest_dfs(BVHNearestData *data, BVHNode *node)
+static void dfs_find_nearest_dfs(BVHNearestData &data, const BVHNode &node)
 {
-  if (node->node_num == 0) {
-    if (data->callback) {
-      data->callback(data->userdata, node->index, data->co, &data->nearest);
+  if (node.node_num == 0) {
+    if (data.callback) {
+      data.callback(data.userdata, node.index, data.co, &data.nearest);
     }
     else {
-      data->nearest.index = node->index;
-      data->nearest.dist_sq = calc_nearest_point_squared(data->proj, node, data->nearest.co);
+      data.nearest.index = node.index;
+      data.nearest.dist_sq = calc_nearest_point_squared(data.proj, node, data.nearest.co);
     }
   }
   else {
@@ -1570,79 +1569,78 @@ static void dfs_find_nearest_dfs(BVHNearestData *data, BVHNode *node)
     int i;
     float nearest[3];
 
-    if (data->proj[node->main_axis] <= node->children[0]->bv[node->main_axis * 2 + 1]) {
+    if (data.proj[node.main_axis] <= node.children[0]->bv[node.main_axis * 2 + 1]) {
 
-      for (i = 0; i != node->node_num; i++) {
-        if (calc_nearest_point_squared(data->proj, node->children[i], nearest) >=
-            data->nearest.dist_sq)
+      for (i = 0; i != node.node_num; i++) {
+        if (calc_nearest_point_squared(data.proj, *node.children[i], nearest) >=
+            data.nearest.dist_sq)
         {
           continue;
         }
-        dfs_find_nearest_dfs(data, node->children[i]);
+        dfs_find_nearest_dfs(data, *node.children[i]);
       }
     }
     else {
-      for (i = node->node_num - 1; i >= 0; i--) {
-        if (calc_nearest_point_squared(data->proj, node->children[i], nearest) >=
-            data->nearest.dist_sq)
+      for (i = node.node_num - 1; i >= 0; i--) {
+        if (calc_nearest_point_squared(data.proj, *node.children[i], nearest) >=
+            data.nearest.dist_sq)
         {
           continue;
         }
-        dfs_find_nearest_dfs(data, node->children[i]);
+        dfs_find_nearest_dfs(data, *node.children[i]);
       }
     }
   }
 }
 
-static void dfs_find_nearest_begin(BVHNearestData *data, BVHNode *node)
+static void dfs_find_nearest_begin(BVHNearestData &data, const BVHNode &node)
 {
   float nearest[3], dist_sq;
-  dist_sq = calc_nearest_point_squared(data->proj, node, nearest);
-  if (dist_sq >= data->nearest.dist_sq) {
+  dist_sq = calc_nearest_point_squared(data.proj, node, nearest);
+  if (dist_sq >= data.nearest.dist_sq) {
     return;
   }
   dfs_find_nearest_dfs(data, node);
 }
 
 /* Priority queue method */
-static void heap_find_nearest_inner(BVHNearestData *data, HeapSimple *heap, BVHNode *node)
+static void heap_find_nearest_inner(BVHNearestData &data, HeapSimple *heap, BVHNode &node)
 {
-  if (node->node_num == 0) {
-    if (data->callback) {
-      data->callback(data->userdata, node->index, data->co, &data->nearest);
+  if (node.node_num == 0) {
+    if (data.callback) {
+      data.callback(data.userdata, node.index, data.co, &data.nearest);
     }
     else {
-      data->nearest.index = node->index;
-      data->nearest.dist_sq = calc_nearest_point_squared(data->proj, node, data->nearest.co);
+      data.nearest.index = node.index;
+      data.nearest.dist_sq = calc_nearest_point_squared(data.proj, node, data.nearest.co);
     }
   }
   else {
     float nearest[3];
 
-    for (int i = 0; i != node->node_num; i++) {
-      float dist_sq = calc_nearest_point_squared(data->proj, node->children[i], nearest);
+    for (int i = 0; i != node.node_num; i++) {
+      float dist_sq = calc_nearest_point_squared(data.proj, *node.children[i], nearest);
 
-      if (dist_sq < data->nearest.dist_sq) {
-        BLI_heapsimple_insert(heap, dist_sq, node->children[i]);
+      if (dist_sq < data.nearest.dist_sq) {
+        BLI_heapsimple_insert(heap, dist_sq, node.children[i]);
       }
     }
   }
 }
 
-static void heap_find_nearest_begin(BVHNearestData *data, BVHNode *root)
+static void heap_find_nearest_begin(BVHNearestData &data, BVHNode &root)
 {
   float nearest[3];
-  float dist_sq = calc_nearest_point_squared(data->proj, root, nearest);
+  float dist_sq = calc_nearest_point_squared(data.proj, root, nearest);
 
-  if (dist_sq < data->nearest.dist_sq) {
-    HeapSimple *heap = BLI_heapsimple_new_ex(32);
+  if (dist_sq < data.nearest.dist_sq) {
+    HeapSimple *heap = &BLI_heapsimple_new_ex(32);
 
     heap_find_nearest_inner(data, heap, root);
 
-    while (!BLI_heapsimple_is_empty(heap) &&
-           BLI_heapsimple_top_value(heap) < data->nearest.dist_sq)
+    while (!BLI_heapsimple_is_empty(heap) && BLI_heapsimple_top_value(heap) < data.nearest.dist_sq)
     {
-      BVHNode *node = static_cast<BVHNode *>(BLI_heapsimple_pop_min(heap));
+      BVHNode &node = *static_cast<BVHNode *>(BLI_heapsimple_pop_min(heap));
       heap_find_nearest_inner(data, heap, node);
     }
 
@@ -1650,7 +1648,7 @@ static void heap_find_nearest_begin(BVHNearestData *data, BVHNode *root)
   }
 }
 
-int BLI_bvhtree_find_nearest_ex(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_ex(const BVHTree &tree,
                                 const float co[3],
                                 BVHTreeNearest *nearest,
                                 BVHTree_NearestPointCallback callback,
@@ -1660,10 +1658,10 @@ int BLI_bvhtree_find_nearest_ex(const BVHTree *tree,
   axis_t axis_iter;
 
   BVHNearestData data;
-  BVHNode *root = tree->nodes[tree->leaf_num];
+  BVHNode *root = tree.nodes[tree.leaf_num];
 
   /* init data to search */
-  data.tree = tree;
+  data.tree = &tree;
   data.co = co;
 
   data.callback = callback;
@@ -1684,10 +1682,10 @@ int BLI_bvhtree_find_nearest_ex(const BVHTree *tree,
   /* dfs search */
   if (root) {
     if (flag & BVH_NEAREST_OPTIMAL_ORDER) {
-      heap_find_nearest_begin(&data, root);
+      heap_find_nearest_begin(data, *root);
     }
     else {
-      dfs_find_nearest_begin(&data, root);
+      dfs_find_nearest_begin(data, *root);
     }
   }
 
@@ -1699,7 +1697,7 @@ int BLI_bvhtree_find_nearest_ex(const BVHTree *tree,
   return data.nearest.index;
 }
 
-int BLI_bvhtree_find_nearest(const BVHTree *tree,
+int BLI_bvhtree_find_nearest(const BVHTree &tree,
                              const float co[3],
                              BVHTreeNearest *nearest,
                              BVHTree_NearestPointCallback callback,
@@ -1714,9 +1712,9 @@ int BLI_bvhtree_find_nearest(const BVHTree *tree,
 /** \name BLI_bvhtree_find_nearest_first
  * \{ */
 
-static bool isect_aabb_v3(BVHNode *node, const float co[3])
+static bool isect_aabb_v3(const BVHNode &node, const float co[3])
 {
-  const BVHTreeAxisRange *bv = reinterpret_cast<const BVHTreeAxisRange *>(node->bv);
+  const BVHTreeAxisRange *bv = reinterpret_cast<const BVHTreeAxisRange *>(node.bv);
 
   if (co[0] > bv[0].min && co[0] < bv[0].max && co[1] > bv[1].min && co[1] < bv[1].max &&
       co[2] > bv[2].min && co[2] < bv[2].max)
@@ -1727,16 +1725,16 @@ static bool isect_aabb_v3(BVHNode *node, const float co[3])
   return false;
 }
 
-static bool dfs_find_duplicate_fast_dfs(BVHNearestData *data, BVHNode *node)
+static bool dfs_find_duplicate_fast_dfs(BVHNearestData &data, const BVHNode &node)
 {
-  if (node->node_num == 0) {
-    if (isect_aabb_v3(node, data->co)) {
-      if (data->callback) {
-        const float dist_sq = data->nearest.dist_sq;
-        data->callback(data->userdata, node->index, data->co, &data->nearest);
-        return (data->nearest.dist_sq < dist_sq);
+  if (node.node_num == 0) {
+    if (isect_aabb_v3(node, data.co)) {
+      if (data.callback) {
+        const float dist_sq = data.nearest.dist_sq;
+        data.callback(data.userdata, node.index, data.co, &data.nearest);
+        return (data.nearest.dist_sq < dist_sq);
       }
-      data->nearest.index = node->index;
+      data.nearest.index = node.index;
       return true;
     }
   }
@@ -1744,19 +1742,19 @@ static bool dfs_find_duplicate_fast_dfs(BVHNearestData *data, BVHNode *node)
     /* Better heuristic to pick the closest node to dive on */
     int i;
 
-    if (data->proj[node->main_axis] <= node->children[0]->bv[node->main_axis * 2 + 1]) {
-      for (i = 0; i != node->node_num; i++) {
-        if (isect_aabb_v3(node->children[i], data->co)) {
-          if (dfs_find_duplicate_fast_dfs(data, node->children[i])) {
+    if (data.proj[node.main_axis] <= node.children[0]->bv[node.main_axis * 2 + 1]) {
+      for (i = 0; i != node.node_num; i++) {
+        if (isect_aabb_v3(*node.children[i], data.co)) {
+          if (dfs_find_duplicate_fast_dfs(data, *node.children[i])) {
             return true;
           }
         }
       }
     }
     else {
-      for (i = node->node_num; i--;) {
-        if (isect_aabb_v3(node->children[i], data->co)) {
-          if (dfs_find_duplicate_fast_dfs(data, node->children[i])) {
+      for (i = node.node_num; i--;) {
+        if (isect_aabb_v3(*node.children[i], data.co)) {
+          if (dfs_find_duplicate_fast_dfs(data, *node.children[i])) {
             return true;
           }
         }
@@ -1766,17 +1764,17 @@ static bool dfs_find_duplicate_fast_dfs(BVHNearestData *data, BVHNode *node)
   return false;
 }
 
-int BLI_bvhtree_find_nearest_first(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_first(const BVHTree &tree,
                                    const float co[3],
                                    const float dist_sq,
                                    BVHTree_NearestPointCallback callback,
                                    void *userdata)
 {
   BVHNearestData data;
-  BVHNode *root = tree->nodes[tree->leaf_num];
+  const BVHNode *root = tree.nodes[tree.leaf_num];
 
   /* init data to search */
-  data.tree = tree;
+  data.tree = &tree;
   data.co = co;
 
   data.callback = callback;
@@ -1786,7 +1784,7 @@ int BLI_bvhtree_find_nearest_first(const BVHTree *tree,
 
   /* dfs search */
   if (root) {
-    dfs_find_duplicate_fast_dfs(&data, root);
+    dfs_find_duplicate_fast_dfs(data, *root);
   }
 
   return data.nearest.index;
@@ -1802,26 +1800,26 @@ int BLI_bvhtree_find_nearest_first(const BVHTree *tree,
  * \{ */
 
 /* Determines the distance that the ray must travel to hit the bounding volume of the given node */
-static float ray_nearest_hit(const BVHRayCastData *data, const float bv[6])
+static float ray_nearest_hit(const BVHRayCastData &data, const float bv[6])
 {
   int i;
 
-  float low = 0, upper = data->hit.dist;
+  float low = 0, upper = data.hit.dist;
 
   for (i = 0; i != 3; i++, bv += 2) {
-    if (data->ray_dot_axis[i] == 0.0f) {
+    if (data.ray_dot_axis[i] == 0.0f) {
       /* axis aligned ray */
-      if (data->ray.origin[i] < bv[0] - data->ray.radius ||
-          data->ray.origin[i] > bv[1] + data->ray.radius)
+      if (data.ray.origin[i] < bv[0] - data.ray.radius ||
+          data.ray.origin[i] > bv[1] + data.ray.radius)
       {
         return FLT_MAX;
       }
     }
     else {
-      float ll = (bv[0] - data->ray.radius - data->ray.origin[i]) / data->ray_dot_axis[i];
-      float lu = (bv[1] + data->ray.radius - data->ray.origin[i]) / data->ray_dot_axis[i];
+      float ll = (bv[0] - data.ray.radius - data.ray.origin[i]) / data.ray_dot_axis[i];
+      float lu = (bv[1] + data.ray.radius - data.ray.origin[i]) / data.ray_dot_axis[i];
 
-      if (data->ray_dot_axis[i] > 0.0f) {
+      if (data.ray_dot_axis[i] > 0.0f) {
         low = std::max(ll, low);
         upper = std::min(lu, upper);
       }
@@ -1845,52 +1843,52 @@ static float ray_nearest_hit(const BVHRayCastData *data, const float bv[6])
  *
  * TODO: this doesn't take data->ray.radius into consideration.
  */
-static float fast_ray_nearest_hit(const BVHRayCastData *data, const BVHNode *node)
+static float fast_ray_nearest_hit(const BVHRayCastData &data, const BVHNode &node)
 {
-  const float *bv = node->bv;
+  const float *bv = node.bv;
 
-  float t1x = (bv[data->index[0]] - data->ray.origin[0]) * data->idot_axis[0];
-  float t2x = (bv[data->index[1]] - data->ray.origin[0]) * data->idot_axis[0];
-  float t1y = (bv[data->index[2]] - data->ray.origin[1]) * data->idot_axis[1];
-  float t2y = (bv[data->index[3]] - data->ray.origin[1]) * data->idot_axis[1];
-  float t1z = (bv[data->index[4]] - data->ray.origin[2]) * data->idot_axis[2];
-  float t2z = (bv[data->index[5]] - data->ray.origin[2]) * data->idot_axis[2];
+  float t1x = (bv[data.index[0]] - data.ray.origin[0]) * data.idot_axis[0];
+  float t2x = (bv[data.index[1]] - data.ray.origin[0]) * data.idot_axis[0];
+  float t1y = (bv[data.index[2]] - data.ray.origin[1]) * data.idot_axis[1];
+  float t2y = (bv[data.index[3]] - data.ray.origin[1]) * data.idot_axis[1];
+  float t1z = (bv[data.index[4]] - data.ray.origin[2]) * data.idot_axis[2];
+  float t2z = (bv[data.index[5]] - data.ray.origin[2]) * data.idot_axis[2];
 
   if ((t1x > t2y || t2x < t1y || t1x > t2z || t2x < t1z || t1y > t2z || t2y < t1z) ||
       (t2x < 0.0f || t2y < 0.0f || t2z < 0.0f) ||
-      (t1x > data->hit.dist || t1y > data->hit.dist || t1z > data->hit.dist))
+      (t1x > data.hit.dist || t1y > data.hit.dist || t1z > data.hit.dist))
   {
     return FLT_MAX;
   }
   return std::max({t1x, t1y, t1z});
 }
 
-static void dfs_raycast(BVHRayCastData *data, BVHNode *node)
+static void dfs_raycast(BVHRayCastData &data, const BVHNode *node)
 {
   int i;
 
   /* ray-bv is really fast.. and simple tests revealed its worth to test it
    * before calling the ray-primitive functions */
   /* XXX: temporary solution for particles until fast_ray_nearest_hit supports ray.radius */
-  float dist = (data->ray.radius == 0.0f) ? fast_ray_nearest_hit(data, node) :
-                                            ray_nearest_hit(data, node->bv);
-  if (dist >= data->hit.dist) {
+  float dist = (data.ray.radius == 0.0f) ? fast_ray_nearest_hit(data, *node) :
+                                           ray_nearest_hit(data, node->bv);
+  if (dist >= data.hit.dist) {
     return;
   }
 
   if (node->node_num == 0) {
-    if (data->callback) {
-      data->callback(data->userdata, node->index, &data->ray, &data->hit);
+    if (data.callback) {
+      data.callback(data.userdata, node->index, &data.ray, &data.hit);
     }
     else {
-      data->hit.index = node->index;
-      data->hit.dist = dist;
-      madd_v3_v3v3fl(data->hit.co, data->ray.origin, data->ray.direction, dist);
+      data.hit.index = node->index;
+      data.hit.dist = dist;
+      madd_v3_v3v3fl(data.hit.co, data.ray.origin, data.ray.direction, dist);
     }
   }
   else {
     /* pick loop direction to dive into the tree (based on ray direction and split axis) */
-    if (data->ray_dot_axis[node->main_axis] > 0.0f) {
+    if (data.ray_dot_axis[node->main_axis] > 0.0f) {
       for (i = 0; i != node->node_num; i++) {
         dfs_raycast(data, node->children[i]);
       }
@@ -1906,29 +1904,29 @@ static void dfs_raycast(BVHRayCastData *data, BVHNode *node)
 /**
  * A version of #dfs_raycast with minor changes to reset the index & dist each ray cast.
  */
-static void dfs_raycast_all(BVHRayCastData *data, BVHNode *node)
+static void dfs_raycast_all(BVHRayCastData &data, const BVHNode *node)
 {
   int i;
 
   /* ray-bv is really fast.. and simple tests revealed its worth to test it
    * before calling the ray-primitive functions */
   /* XXX: temporary solution for particles until fast_ray_nearest_hit supports ray.radius */
-  float dist = (data->ray.radius == 0.0f) ? fast_ray_nearest_hit(data, node) :
-                                            ray_nearest_hit(data, node->bv);
-  if (dist >= data->hit.dist) {
+  float dist = (data.ray.radius == 0.0f) ? fast_ray_nearest_hit(data, *node) :
+                                           ray_nearest_hit(data, node->bv);
+  if (dist >= data.hit.dist) {
     return;
   }
 
   if (node->node_num == 0) {
     /* no need to check for 'data->callback' (using 'all' only makes sense with a callback). */
-    dist = data->hit.dist;
-    data->callback(data->userdata, node->index, &data->ray, &data->hit);
-    data->hit.index = -1;
-    data->hit.dist = dist;
+    dist = data.hit.dist;
+    data.callback(data.userdata, node->index, &data.ray, &data.hit);
+    data.hit.index = -1;
+    data.hit.dist = dist;
   }
   else {
     /* pick loop direction to dive into the tree (based on ray direction and split axis) */
-    if (data->ray_dot_axis[node->main_axis] > 0.0f) {
+    if (data.ray_dot_axis[node->main_axis] > 0.0f) {
       for (i = 0; i != node->node_num; i++) {
         dfs_raycast_all(data, node->children[i]);
       }
@@ -1941,42 +1939,42 @@ static void dfs_raycast_all(BVHRayCastData *data, BVHNode *node)
   }
 }
 
-static void bvhtree_ray_cast_data_precalc(BVHRayCastData *data, int flag)
+static void bvhtree_ray_cast_data_precalc(BVHRayCastData &data, int flag)
 {
   int i;
 
   for (i = 0; i < 3; i++) {
-    data->ray_dot_axis[i] = dot_v3v3(data->ray.direction, bvhtree_kdop_axes[i]);
+    data.ray_dot_axis[i] = dot_v3v3(data.ray.direction, bvhtree_kdop_axes[i]);
 
-    if (fabsf(data->ray_dot_axis[i]) < FLT_EPSILON) {
-      data->ray_dot_axis[i] = 0.0f;
+    if (fabsf(data.ray_dot_axis[i]) < FLT_EPSILON) {
+      data.ray_dot_axis[i] = 0.0f;
       /* Sign is not important in this case, `data->index` is adjusted anyway. */
-      data->idot_axis[i] = FLT_MAX;
+      data.idot_axis[i] = FLT_MAX;
     }
     else {
-      data->idot_axis[i] = 1.0f / data->ray_dot_axis[i];
+      data.idot_axis[i] = 1.0f / data.ray_dot_axis[i];
     }
 
-    data->index[2 * i] = data->idot_axis[i] < 0.0f ? 1 : 0;
-    data->index[2 * i + 1] = 1 - data->index[2 * i];
-    data->index[2 * i] += 2 * i;
-    data->index[2 * i + 1] += 2 * i;
+    data.index[2 * i] = data.idot_axis[i] < 0.0f ? 1 : 0;
+    data.index[2 * i + 1] = 1 - data.index[2 * i];
+    data.index[2 * i] += 2 * i;
+    data.index[2 * i + 1] += 2 * i;
   }
 
 #ifdef USE_KDOPBVH_WATERTIGHT
   if (flag & BVH_RAYCAST_WATERTIGHT) {
-    isect_ray_tri_watertight_v3_precalc(&data->isect_precalc, data->ray.direction);
-    data->ray.isect_precalc = &data->isect_precalc;
+    isect_ray_tri_watertight_v3_precalc(data.isect_precalc, data.ray.direction);
+    data.ray.isect_precalc = &data.isect_precalc;
   }
   else {
-    data->ray.isect_precalc = nullptr;
+    data.ray.isect_precalc = nullptr;
   }
 #else
   UNUSED_VARS(flag);
 #endif
 }
 
-int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
+int BLI_bvhtree_ray_cast_ex(const BVHTree &tree,
                             const float co[3],
                             const float dir[3],
                             float radius,
@@ -1986,11 +1984,11 @@ int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
                             int flag)
 {
   BVHRayCastData data;
-  BVHNode *root = tree->nodes[tree->leaf_num];
+  const BVHNode *root = tree.nodes[tree.leaf_num];
 
   BLI_ASSERT_UNIT_V3(dir);
 
-  data.tree = tree;
+  data.tree = &tree;
 
   data.callback = callback;
   data.userdata = userdata;
@@ -1999,7 +1997,7 @@ int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
   copy_v3_v3(data.ray.direction, dir);
   data.ray.radius = radius;
 
-  bvhtree_ray_cast_data_precalc(&data, flag);
+  bvhtree_ray_cast_data_precalc(data, flag);
 
   if (hit) {
     memcpy(&data.hit, hit, sizeof(*hit));
@@ -2010,7 +2008,7 @@ int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
   }
 
   if (root) {
-    dfs_raycast(&data, root);
+    dfs_raycast(data, root);
     //      iterative_raycast(&data, root);
   }
 
@@ -2021,7 +2019,7 @@ int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
   return data.hit.index;
 }
 
-int BLI_bvhtree_ray_cast(const BVHTree *tree,
+int BLI_bvhtree_ray_cast(const BVHTree &tree,
                          const float co[3],
                          const float dir[3],
                          float radius,
@@ -2053,14 +2051,14 @@ float BLI_bvhtree_bb_raycast(const float bv[6],
   normalize_v3(data.ray.direction);
   copy_v3_v3(data.ray_dot_axis, data.ray.direction);
 
-  dist = ray_nearest_hit(&data, bv);
+  dist = ray_nearest_hit(data, bv);
 
   madd_v3_v3v3fl(pos, light_start, data.ray.direction, dist);
 
   return dist;
 }
 
-void BLI_bvhtree_ray_cast_all_ex(const BVHTree *tree,
+void BLI_bvhtree_ray_cast_all_ex(const BVHTree &tree,
                                  const float co[3],
                                  const float dir[3],
                                  float radius,
@@ -2070,12 +2068,12 @@ void BLI_bvhtree_ray_cast_all_ex(const BVHTree *tree,
                                  int flag)
 {
   BVHRayCastData data;
-  BVHNode *root = tree->nodes[tree->leaf_num];
+  const BVHNode *root = tree.nodes[tree.leaf_num];
 
   BLI_ASSERT_UNIT_V3(dir);
   BLI_assert(callback != nullptr);
 
-  data.tree = tree;
+  data.tree = &tree;
 
   data.callback = callback;
   data.userdata = userdata;
@@ -2084,17 +2082,17 @@ void BLI_bvhtree_ray_cast_all_ex(const BVHTree *tree,
   copy_v3_v3(data.ray.direction, dir);
   data.ray.radius = radius;
 
-  bvhtree_ray_cast_data_precalc(&data, flag);
+  bvhtree_ray_cast_data_precalc(data, flag);
 
   data.hit.index = -1;
   data.hit.dist = hit_dist;
 
   if (root) {
-    dfs_raycast_all(&data, root);
+    dfs_raycast_all(data, root);
   }
 }
 
-void BLI_bvhtree_ray_cast_all(const BVHTree *tree,
+void BLI_bvhtree_ray_cast_all(const BVHTree &tree,
                               const float co[3],
                               const float dir[3],
                               float radius,
@@ -2128,47 +2126,47 @@ struct RangeQueryData {
   void *userdata;
 };
 
-static void dfs_range_query(RangeQueryData *data, BVHNode *node)
+static void dfs_range_query(RangeQueryData &data, BVHNode &node)
 {
-  if (node->node_num == 0) {
+  if (node.node_num == 0) {
 #if 0 /*UNUSED*/
     /* Calculate the node min-coords
      * (if the node was a point then this is the point coordinates) */
     float co[3];
-    co[0] = node->bv[0];
-    co[1] = node->bv[2];
-    co[2] = node->bv[4];
+    co[0] = node.bv[0];
+    co[1] = node.bv[2];
+    co[2] = node.bv[4];
 #endif
   }
   else {
     int i;
-    for (i = 0; i != node->node_num; i++) {
+    for (i = 0; i != node.node_num; i++) {
       float nearest[3];
-      float dist_sq = calc_nearest_point_squared(data->center, node->children[i], nearest);
-      if (dist_sq < data->radius_sq) {
+      float dist_sq = calc_nearest_point_squared(data.center, *node.children[i], nearest);
+      if (dist_sq < data.radius_sq) {
         /* Its a leaf.. call the callback */
-        if (node->children[i]->node_num == 0) {
-          data->hits++;
-          data->callback(data->userdata, node->children[i]->index, data->center, dist_sq);
+        if (node.children[i]->node_num == 0) {
+          data.hits++;
+          data.callback(data.userdata, node.children[i]->index, data.center, dist_sq);
         }
         else {
-          dfs_range_query(data, node->children[i]);
+          dfs_range_query(data, *node.children[i]);
         }
       }
     }
   }
 }
 
-int BLI_bvhtree_range_query(const BVHTree *tree,
+int BLI_bvhtree_range_query(const BVHTree &tree,
                             const float co[3],
                             float radius,
                             BVHTree_RangeQuery callback,
                             void *userdata)
 {
-  BVHNode *root = tree->nodes[tree->leaf_num];
+  BVHNode *root = tree.nodes[tree.leaf_num];
 
   RangeQueryData data;
-  data.tree = tree;
+  data.tree = &tree;
   data.center = co;
   data.radius_sq = radius * radius;
   data.hits = 0;
@@ -2178,7 +2176,7 @@ int BLI_bvhtree_range_query(const BVHTree *tree,
 
   if (root != nullptr) {
     float nearest[3];
-    float dist_sq = calc_nearest_point_squared(data.center, root, nearest);
+    float dist_sq = calc_nearest_point_squared(data.center, *root, nearest);
     if (dist_sq < data.radius_sq) {
       /* Its a leaf.. call the callback */
       if (root->node_num == 0) {
@@ -2186,7 +2184,7 @@ int BLI_bvhtree_range_query(const BVHTree *tree,
         data.callback(data.userdata, root->index, co, dist_sq);
       }
       else {
-        dfs_range_query(&data, root);
+        dfs_range_query(data, *root);
       }
     }
   }
@@ -2200,47 +2198,47 @@ int BLI_bvhtree_range_query(const BVHTree *tree,
 /** \name BLI_bvhtree_nearest_projected
  * \{ */
 
-static void bvhtree_nearest_projected_dfs_recursive(BVHNearestProjectedData *__restrict data,
-                                                    const BVHNode *node)
+static void bvhtree_nearest_projected_dfs_recursive(BVHNearestProjectedData &data,
+                                                    const BVHNode &node)
 {
-  if (node->node_num == 0) {
-    if (data->callback) {
-      data->callback(data->userdata, node->index, &data->precalc, nullptr, 0, &data->nearest);
+  if (node.node_num == 0) {
+    if (data.callback) {
+      data.callback(data.userdata, node.index, &data.precalc, nullptr, 0, data.nearest);
     }
     else {
-      data->nearest.index = node->index;
-      data->nearest.dist_sq = dist_squared_to_projected_aabb(
-          &data->precalc,
-          float3{node->bv[0], node->bv[2], node->bv[4]},
-          float3{node->bv[1], node->bv[3], node->bv[5]},
-          data->closest_axis);
+      data.nearest.index = node.index;
+      data.nearest.dist_sq = dist_squared_to_projected_aabb(
+          data.precalc,
+          float3{node.bv[0], node.bv[2], node.bv[4]},
+          float3{node.bv[1], node.bv[3], node.bv[5]},
+          data.closest_axis);
     }
   }
   else {
     /* First pick the closest node to recurse into */
-    if (data->closest_axis[node->main_axis]) {
-      for (int i = 0; i != node->node_num; i++) {
-        const float *bv = node->children[i]->bv;
+    if (data.closest_axis[node.main_axis]) {
+      for (int i = 0; i != node.node_num; i++) {
+        const float *bv = node.children[i]->bv;
 
-        if (dist_squared_to_projected_aabb(&data->precalc,
+        if (dist_squared_to_projected_aabb(data.precalc,
                                            float3{bv[0], bv[2], bv[4]},
                                            float3{bv[1], bv[3], bv[5]},
-                                           data->closest_axis) <= data->nearest.dist_sq)
+                                           data.closest_axis) <= data.nearest.dist_sq)
         {
-          bvhtree_nearest_projected_dfs_recursive(data, node->children[i]);
+          bvhtree_nearest_projected_dfs_recursive(data, *node.children[i]);
         }
       }
     }
     else {
-      for (int i = node->node_num; i--;) {
-        const float *bv = node->children[i]->bv;
+      for (int i = node.node_num; i--;) {
+        const float *bv = node.children[i]->bv;
 
-        if (dist_squared_to_projected_aabb(&data->precalc,
+        if (dist_squared_to_projected_aabb(data.precalc,
                                            float3{bv[0], bv[2], bv[4]},
                                            float3{bv[1], bv[3], bv[5]},
-                                           data->closest_axis) <= data->nearest.dist_sq)
+                                           data.closest_axis) <= data.nearest.dist_sq)
         {
-          bvhtree_nearest_projected_dfs_recursive(data, node->children[i]);
+          bvhtree_nearest_projected_dfs_recursive(data, *node.children[i]);
         }
       }
     }
@@ -2248,70 +2246,70 @@ static void bvhtree_nearest_projected_dfs_recursive(BVHNearestProjectedData *__r
 }
 
 static void bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(
-    BVHNearestProjectedData *__restrict data, const BVHNode *node)
+    BVHNearestProjectedData &data, const BVHNode &node)
 {
-  if (node->node_num == 0) {
-    if (data->callback) {
-      data->callback(data->userdata,
-                     node->index,
-                     &data->precalc,
-                     data->clip_plane,
-                     data->clip_plane_len,
-                     &data->nearest);
+  if (node.node_num == 0) {
+    if (data.callback) {
+      data.callback(data.userdata,
+                    node.index,
+                    &data.precalc,
+                    data.clip_plane,
+                    data.clip_plane_len,
+                    data.nearest);
     }
     else {
-      data->nearest.index = node->index;
-      data->nearest.dist_sq = dist_squared_to_projected_aabb(
-          &data->precalc,
-          float3{node->bv[0], node->bv[2], node->bv[4]},
-          float3{node->bv[1], node->bv[3], node->bv[5]},
-          data->closest_axis);
+      data.nearest.index = node.index;
+      data.nearest.dist_sq = dist_squared_to_projected_aabb(
+          data.precalc,
+          float3{node.bv[0], node.bv[2], node.bv[4]},
+          float3{node.bv[1], node.bv[3], node.bv[5]},
+          data.closest_axis);
     }
   }
   else {
     /* First pick the closest node to recurse into */
-    if (data->closest_axis[node->main_axis]) {
-      for (int i = 0; i != node->node_num; i++) {
-        const float *bv = node->children[i]->bv;
+    if (data.closest_axis[node.main_axis]) {
+      for (int i = 0; i != node.node_num; i++) {
+        const float *bv = node.children[i]->bv;
         const float bb_min[3] = {bv[0], bv[2], bv[4]};
         const float bb_max[3] = {bv[1], bv[3], bv[5]};
 
         int isect_type = isect_aabb_planes_v3(
-            data->clip_plane, data->clip_plane_len, bb_min, bb_max);
+            data.clip_plane, data.clip_plane_len, bb_min, bb_max);
 
         if ((isect_type != ISECT_AABB_PLANE_BEHIND_ANY) &&
-            dist_squared_to_projected_aabb(&data->precalc, bb_min, bb_max, data->closest_axis) <=
-                data->nearest.dist_sq)
+            dist_squared_to_projected_aabb(data.precalc, bb_min, bb_max, data.closest_axis) <=
+                data.nearest.dist_sq)
         {
           if (isect_type == ISECT_AABB_PLANE_CROSS_ANY) {
-            bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, node->children[i]);
+            bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, *node.children[i]);
           }
           else {
             /* ISECT_AABB_PLANE_IN_FRONT_ALL */
-            bvhtree_nearest_projected_dfs_recursive(data, node->children[i]);
+            bvhtree_nearest_projected_dfs_recursive(data, *node.children[i]);
           }
         }
       }
     }
     else {
-      for (int i = node->node_num; i--;) {
-        const float *bv = node->children[i]->bv;
+      for (int i = node.node_num; i--;) {
+        const float *bv = node.children[i]->bv;
         const float bb_min[3] = {bv[0], bv[2], bv[4]};
         const float bb_max[3] = {bv[1], bv[3], bv[5]};
 
         int isect_type = isect_aabb_planes_v3(
-            data->clip_plane, data->clip_plane_len, bb_min, bb_max);
+            data.clip_plane, data.clip_plane_len, bb_min, bb_max);
 
         if (isect_type != ISECT_AABB_PLANE_BEHIND_ANY &&
-            dist_squared_to_projected_aabb(&data->precalc, bb_min, bb_max, data->closest_axis) <=
-                data->nearest.dist_sq)
+            dist_squared_to_projected_aabb(data.precalc, bb_min, bb_max, data.closest_axis) <=
+                data.nearest.dist_sq)
         {
           if (isect_type == ISECT_AABB_PLANE_CROSS_ANY) {
-            bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, node->children[i]);
+            bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, *node.children[i]);
           }
           else {
             /* ISECT_AABB_PLANE_IN_FRONT_ALL */
-            bvhtree_nearest_projected_dfs_recursive(data, node->children[i]);
+            bvhtree_nearest_projected_dfs_recursive(data, *node.children[i]);
           }
         }
       }
@@ -2319,77 +2317,76 @@ static void bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(
   }
 }
 
-int BLI_bvhtree_find_nearest_projected(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_projected(const BVHTree &tree,
                                        float projmat[4][4],
-                                       float winsize[2],
-                                       float mval[2],
+                                       const float winsize[2],
+                                       const float mval[2],
                                        float (*clip_plane)[4],
                                        int clip_plane_len,
                                        BVHTreeNearest *nearest,
                                        BVHTree_NearestProjectedCallback callback,
                                        void *userdata)
 {
-  const BVHNode *root = tree->nodes[tree->leaf_num];
+  const BVHNode *root = tree.nodes[tree.leaf_num];
   if (root != nullptr) {
-    BVHNearestProjectedData *data = static_cast<BVHNearestProjectedData *>(
-        alloca(sizeof(*data) + (sizeof(*clip_plane) * size_t(max_ii(1, clip_plane_len)))));
+    BVHNearestProjectedData &data = *static_cast<BVHNearestProjectedData *>(
+        alloca(sizeof(data) + (sizeof(*clip_plane) * size_t(max_ii(1, clip_plane_len)))));
 
-    dist_squared_to_projected_aabb_precalc(&data->precalc, projmat, winsize, mval);
+    dist_squared_to_projected_aabb_precalc(data.precalc, projmat, winsize, mval);
 
-    data->callback = callback;
-    data->userdata = userdata;
+    data.callback = callback;
+    data.userdata = userdata;
 
 #ifdef __GNUC__ /* Invalid `data->clip_plane` warning with GCC 14.2.1. */
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Warray-bounds"
 #endif
     if (clip_plane) {
-      data->clip_plane_len = clip_plane_len;
+      data.clip_plane_len = clip_plane_len;
       for (int i = 0; i < clip_plane_len; i++) {
-        copy_v4_v4(data->clip_plane[i], clip_plane[i]);
+        copy_v4_v4(data.clip_plane[i], clip_plane[i]);
       }
     }
     else {
-      data->clip_plane_len = 1;
+      data.clip_plane_len = 1;
       planes_from_projmat(
-          projmat, nullptr, nullptr, nullptr, nullptr, data->clip_plane[0], nullptr);
+          projmat, nullptr, nullptr, nullptr, nullptr, data.clip_plane[0], nullptr);
     }
 #ifdef __GNUC__
 #  pragma GCC diagnostic pop
 #endif
 
     if (nearest) {
-      memcpy(&data->nearest, nearest, sizeof(*nearest));
+      memcpy(&data.nearest, nearest, sizeof(*nearest));
     }
     else {
-      data->nearest.index = -1;
-      data->nearest.dist_sq = FLT_MAX;
+      data.nearest.index = -1;
+      data.nearest.dist_sq = FLT_MAX;
     }
     {
       const float bb_min[3] = {root->bv[0], root->bv[2], root->bv[4]};
       const float bb_max[3] = {root->bv[1], root->bv[3], root->bv[5]};
 
-      int isect_type = isect_aabb_planes_v3(
-          data->clip_plane, data->clip_plane_len, bb_min, bb_max);
+      int isect_type = isect_aabb_planes_v3(data.clip_plane, data.clip_plane_len, bb_min, bb_max);
 
       if (isect_type != 0 &&
-          dist_squared_to_projected_aabb(&data->precalc, bb_min, bb_max, data->closest_axis) <=
-              data->nearest.dist_sq)
+          dist_squared_to_projected_aabb(data.precalc, bb_min, bb_max, data.closest_axis) <=
+              data.nearest.dist_sq)
       {
         if (isect_type == 1) {
-          bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, root);
+          bvhtree_nearest_projected_with_clipplane_test_dfs_recursive(data, *root);
         }
         else {
-          bvhtree_nearest_projected_dfs_recursive(data, root);
+          bvhtree_nearest_projected_dfs_recursive(data, *root);
         }
       }
     }
 
     if (nearest) {
-      memcpy(nearest, &data->nearest, sizeof(*nearest));
+      memcpy(nearest, &data.nearest, sizeof(*nearest));
     }
 
-    return data->nearest.index;
+    return data.nearest.index;
   }
   return -1;
 }

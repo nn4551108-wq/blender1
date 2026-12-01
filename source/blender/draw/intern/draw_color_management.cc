@@ -48,7 +48,7 @@ static eDRWColorManagementType drw_color_management_type_for_v3d(const Scene &sc
                                                                  const View3D &v3d)
 {
 
-  const bool use_workbench = BKE_scene_uses_blender_workbench(&scene);
+  const bool use_workbench = BKE_scene_uses_blender_workbench(scene);
   const bool use_scene_lights = V3D_USES_SCENE_LIGHTS(&v3d);
   const bool use_scene_world = V3D_USES_SCENE_WORLD(&v3d);
 
@@ -80,10 +80,10 @@ static eDRWColorManagementType drw_color_management_type_for_space_image(const S
 static eDRWColorManagementType drw_color_management_type_for_space_node(Main &bmain,
                                                                         const SpaceNode &snode)
 {
-  if ((snode.flag & SNODE_BACKDRAW) && ED_node_is_compositor(&snode)) {
-    const blender::Image *image = BKE_image_ensure_viewer(
-        &bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
-    if ((image->flag & IMA_VIEW_AS_RENDER) == 0) {
+  if ((snode.flag & SNODE_BACKDRAW) && ED_node_is_compositor(snode)) {
+    const blender::Image &image = *BKE_image_ensure_viewer(
+        bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+    if ((image.flag & IMA_VIEW_AS_RENDER) == 0) {
       return eDRWColorManagementType::ViewTransform;
     }
   }
@@ -107,12 +107,12 @@ static eDRWColorManagementType drw_color_management_type_get(Main *bmain,
   if (space_data) {
     switch (space_data->spacetype) {
       case SPACE_IMAGE: {
-        const SpaceImage *sima = reinterpret_cast<const SpaceImage *>(space_data);
-        return drw_color_management_type_for_space_image(*sima);
+        const SpaceImage &sima = *reinterpret_cast<const SpaceImage *>(space_data);
+        return drw_color_management_type_for_space_image(sima);
       }
       case SPACE_NODE: {
-        const SpaceNode *snode = reinterpret_cast<const SpaceNode *>(space_data);
-        return drw_color_management_type_for_space_node(*bmain, *snode);
+        const SpaceNode &snode = *reinterpret_cast<const SpaceNode *>(space_data);
+        return drw_color_management_type_for_space_node(*bmain, snode);
       }
     }
   }
@@ -123,20 +123,20 @@ static void viewport_settings_apply(GPUViewport &viewport,
                                     const Scene &scene,
                                     const eDRWColorManagementType color_management_type)
 {
-  const ColorManagedDisplaySettings *display_settings = &scene.display_settings;
+  const ColorManagedDisplaySettings &display_settings = scene.display_settings;
   ColorManagedViewSettings view_settings;
 
   switch (color_management_type) {
     case eDRWColorManagementType::ViewTransform: {
       /* For workbench use only default view transform in configuration,
        * using no scene settings. */
-      BKE_color_managed_view_settings_init(&view_settings, display_settings, nullptr);
+      BKE_color_managed_view_settings_init(view_settings, display_settings, nullptr);
       break;
     }
     case eDRWColorManagementType::ViewTransformAndLook: {
       /* Use only view transform + look and nothing else for lookdev without
        * scene lighting, as exposure depends on scene light intensity. */
-      BKE_color_managed_view_settings_init(&view_settings, display_settings, nullptr);
+      BKE_color_managed_view_settings_init(view_settings, display_settings, nullptr);
       STRNCPY_UTF8(view_settings.view_transform, scene.view_settings.view_transform);
       STRNCPY_UTF8(view_settings.look, scene.view_settings.look);
       break;
@@ -149,10 +149,10 @@ static void viewport_settings_apply(GPUViewport &viewport,
   }
 
   const float dither = dither_get(color_management_type, scene);
-  GPU_viewport_colorspace_set(&viewport, &view_settings, display_settings, dither);
+  GPU_viewport_colorspace_set(viewport, view_settings, display_settings, dither);
 }
 
-void viewport_color_management_set(GPUViewport &viewport, DRWContext &draw_ctx)
+void viewport_color_management_set(GPUViewport &viewport, const DRWContext &draw_ctx)
 {
   const Depsgraph *depsgraph = draw_ctx.depsgraph;
   Main *bmain = DEG_get_bmain(depsgraph);

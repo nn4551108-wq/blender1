@@ -51,7 +51,7 @@ static wmOperatorStatus wm_otio_export_invoke(bContext *C,
                                               wmOperator *op,
                                               const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".otio");
+  ED_fileselect_ensure_default_filepath(C, *op, ".otio");
 
   WM_event_add_fileselect(C, op);
 
@@ -65,8 +65,8 @@ static wmOperatorStatus wm_otio_export_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *editing = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Editing *editing = seq::editing_get(scene);
 
   if (!scene || !editing) {
     BKE_report(op->reports, RPT_ERROR, "No sequencer scene found");
@@ -103,15 +103,15 @@ static bool wm_otio_export_poll(bContext *C)
     return false;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *editing = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Editing *editing = seq::editing_get(scene);
 
   if (!scene) {
-    CTX_wm_operator_poll_msg_set(C, "No sequencer scene");
+    CTX_wm_operator_poll_msg_set(*C, "No sequencer scene");
     return false;
   }
-  if (!editing || BLI_listbase_is_empty(&editing->seqbase)) {
-    CTX_wm_operator_poll_msg_set(C, "Sequencer scene has no strips");
+  if (!editing || BLI_listbase_is_empty(editing->seqbase)) {
+    CTX_wm_operator_poll_msg_set(*C, "Sequencer scene has no strips");
     return false;
   }
 
@@ -129,7 +129,7 @@ void WM_OT_otio_export(wmOperatorType *ot)
   ot->poll = wm_otio_export_poll;
   ot->check = wm_otio_export_check;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -174,9 +174,9 @@ static wmOperatorStatus wm_otio_import_exec(bContext *C, wmOperator *op)
   }
 
   if (scene) {
-    wmWindow *win = CTX_wm_window(C);
-    WorkSpace *workspace = CTX_wm_workspace(C);
-    if (win && workspace && CTX_wm_space_seq(C)) {
+    wmWindow *win = CTX_wm_window(*C);
+    WorkSpace *workspace = CTX_wm_workspace(*C);
+    if (win && workspace && CTX_wm_space_seq(*C)) {
       if (scene != workspace->sequencer_scene) {
         workspace->sequencer_scene = scene;
         WM_window_set_active_scene(CTX_data_main(C), C, win, scene);
@@ -190,7 +190,7 @@ static wmOperatorStatus wm_otio_import_exec(bContext *C, wmOperator *op)
                   scene->id.name + 2);
     }
   }
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -206,7 +206,7 @@ void WM_OT_otio_import(wmOperatorType *ot)
   ot->poll = WM_operator_winactive;
   ot->flag = OPTYPE_UNDO;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -219,9 +219,9 @@ void WM_OT_otio_import(wmOperatorType *ot)
 }
 
 namespace ed::io {
-static bool otio_poll_drop(const bContext *C, bke::FileHandlerType * /*fh*/)
+static bool otio_poll_drop(const bContext *C, bke::FileHandlerType & /*fh*/)
 {
-  return CTX_wm_space_seq(C) != nullptr;
+  return CTX_wm_space_seq(*C) != nullptr;
 }
 
 void otio_file_handler_add()

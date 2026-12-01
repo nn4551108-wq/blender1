@@ -53,7 +53,7 @@ void rna_generic_action_slot_handle_set(animrig::slot_handle_t slot_handle_to_as
  * "rna_iterator_array_end", "rna_iterator_array_dereference_get".
  */
 void rna_iterator_generic_action_suitable_slots_begin(CollectionPropertyIterator *iter,
-                                                      PointerRNA *owner_ptr,
+                                                      const PointerRNA *owner_ptr,
                                                       bAction *assigned_action);
 
 /**

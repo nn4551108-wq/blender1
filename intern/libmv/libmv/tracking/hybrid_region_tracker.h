@@ -41,8 +41,8 @@ class HybridRegionTracker : public RegionTracker {
                      const FloatImage& image2,
                      double x1,
                      double y1,
-                     double* x2,
-                     double* y2) const;
+                     double& x2,
+                     double& y2) const;
 
   scoped_ptr<RegionTracker> coarse_tracker_;
   scoped_ptr<RegionTracker> fine_tracker_;

@@ -45,7 +45,7 @@ namespace blender {
 
 /* ***************** operations on full struct ************* */
 
-void BKE_curvemapping_set_defaults(CurveMapping *cumap,
+void BKE_curvemapping_set_defaults(CurveMapping &cumap,
                                    int tot,
                                    float minx,
                                    float miny,
@@ -56,9 +56,9 @@ void BKE_curvemapping_set_defaults(CurveMapping *cumap,
   int a;
   float clipminx, clipminy, clipmaxx, clipmaxy;
 
-  cumap->flag = CUMA_DO_CLIP | CUMA_EXTEND_EXTRAPOLATE;
+  cumap.flag = CUMA_DO_CLIP | CUMA_EXTEND_EXTRAPOLATE;
   if (tot == 4) {
-    cumap->cur = 3; /* rhms, hack for 'col' curve? */
+    cumap.cur = 3; /* rhms, hack for 'col' curve? */
   }
 
   clipminx = min_ff(minx, maxx);
@@ -66,61 +66,61 @@ void BKE_curvemapping_set_defaults(CurveMapping *cumap,
   clipmaxx = max_ff(minx, maxx);
   clipmaxy = max_ff(miny, maxy);
 
-  BLI_rctf_init(&cumap->curr, clipminx, clipmaxx, clipminy, clipmaxy);
-  cumap->clipr = cumap->curr;
+  BLI_rctf_init(cumap.curr, clipminx, clipmaxx, clipminy, clipmaxy);
+  cumap.clipr = cumap.curr;
 
-  cumap->white[0] = cumap->white[1] = cumap->white[2] = 1.0f;
-  cumap->bwmul[0] = cumap->bwmul[1] = cumap->bwmul[2] = 1.0f;
+  cumap.white[0] = cumap.white[1] = cumap.white[2] = 1.0f;
+  cumap.bwmul[0] = cumap.bwmul[1] = cumap.bwmul[2] = 1.0f;
 
   for (a = 0; a < tot; a++) {
     if (default_handle_type == HD_VECT) {
-      cumap->cm[a].default_handle_type = CUMA_HANDLE_VECTOR;
+      cumap.cm[a].default_handle_type = CUMA_HANDLE_VECTOR;
     }
     else if (default_handle_type == HD_AUTO_ANIM) {
-      cumap->cm[a].default_handle_type = CUMA_HANDLE_AUTO_ANIM;
+      cumap.cm[a].default_handle_type = CUMA_HANDLE_AUTO_ANIM;
     }
     else {
-      cumap->cm[a].default_handle_type = {};
+      cumap.cm[a].default_handle_type = {};
     }
 
-    cumap->cm[a].totpoint = 2;
-    cumap->cm[a].curve = MEM_new_array<CurveMapPoint>(2, "curve points");
+    cumap.cm[a].totpoint = 2;
+    cumap.cm[a].curve = MEM_new_array<CurveMapPoint>(2, "curve points");
 
-    cumap->cm[a].curve[0].x = minx;
-    cumap->cm[a].curve[0].y = miny;
-    cumap->cm[a].curve[0].flag |= cumap->cm[a].default_handle_type;
-    cumap->cm[a].curve[1].x = maxx;
-    cumap->cm[a].curve[1].y = maxy;
-    cumap->cm[a].curve[1].flag |= cumap->cm[a].default_handle_type;
+    cumap.cm[a].curve[0].x = minx;
+    cumap.cm[a].curve[0].y = miny;
+    cumap.cm[a].curve[0].flag |= cumap.cm[a].default_handle_type;
+    cumap.cm[a].curve[1].x = maxx;
+    cumap.cm[a].curve[1].y = maxy;
+    cumap.cm[a].curve[1].flag |= cumap.cm[a].default_handle_type;
   }
 
-  cumap->changed_timestamp = 0;
+  cumap.changed_timestamp = 0;
 }
 
-CurveMapping *BKE_curvemapping_add(int tot, float minx, float miny, float maxx, float maxy)
+CurveMapping &BKE_curvemapping_add(int tot, float minx, float miny, float maxx, float maxy)
 {
   CurveMapping *cumap;
 
   cumap = MEM_new<CurveMapping>("new curvemap");
 
-  BKE_curvemapping_set_defaults(cumap, tot, minx, miny, maxx, maxy, HD_AUTO);
+  BKE_curvemapping_set_defaults(*cumap, tot, minx, miny, maxx, maxy, HD_AUTO);
 
-  return cumap;
+  return *cumap;
 }
 
-void BKE_curvemapping_free_data_single(CurveMapping *cumap, int index)
+void BKE_curvemapping_free_data_single(CurveMapping &cumap, int index)
 {
-  if (cumap->cm[index].curve) {
-    MEM_delete(cumap->cm[index].curve);
-    cumap->cm[index].curve = nullptr;
+  if (cumap.cm[index].curve) {
+    MEM_delete(cumap.cm[index].curve);
+    cumap.cm[index].curve = nullptr;
   }
-  if (cumap->cm[index].table) {
-    MEM_delete(cumap->cm[index].table);
-    cumap->cm[index].table = nullptr;
+  if (cumap.cm[index].table) {
+    MEM_delete(cumap.cm[index].table);
+    cumap.cm[index].table = nullptr;
   }
-  if (cumap->cm[index].premultable) {
-    MEM_delete(cumap->cm[index].premultable);
-    cumap->cm[index].premultable = nullptr;
+  if (cumap.cm[index].premultable) {
+    MEM_delete(cumap.cm[index].premultable);
+    cumap.cm[index].premultable = nullptr;
   }
 }
 
@@ -129,7 +129,7 @@ void BKE_curvemapping_free_data(CurveMapping *cumap)
   int a;
 
   for (a = 0; a < CM_TOT; a++) {
-    BKE_curvemapping_free_data_single(cumap, a);
+    BKE_curvemapping_free_data_single(*cumap, a);
   }
 }
 
@@ -142,31 +142,29 @@ void BKE_curvemapping_free(CurveMapping *cumap)
 }
 
 void BKE_curvemapping_copy_data_single(
-    CurveMapping *target, const CurveMapping *cumap, int to_idx, int from_idx, bool make_copy)
+    CurveMapping &target, const CurveMapping &cumap, int to_idx, int from_idx, bool make_copy)
 {
   if (make_copy) {
-    target->cm[to_idx] = dna::shallow_copy(cumap->cm[from_idx]);
+    target.cm[to_idx] = dna::shallow_copy(cumap.cm[from_idx]);
   }
 
-  if (cumap->cm[from_idx].curve) {
-    target->cm[to_idx].curve = static_cast<CurveMapPoint *>(
-        MEM_dupalloc(cumap->cm[from_idx].curve));
+  if (cumap.cm[from_idx].curve) {
+    target.cm[to_idx].curve = static_cast<CurveMapPoint *>(MEM_dupalloc(cumap.cm[from_idx].curve));
   }
-  if (cumap->cm[from_idx].table) {
-    target->cm[to_idx].table = static_cast<CurveMapPoint *>(
-        MEM_dupalloc(cumap->cm[from_idx].table));
+  if (cumap.cm[from_idx].table) {
+    target.cm[to_idx].table = static_cast<CurveMapPoint *>(MEM_dupalloc(cumap.cm[from_idx].table));
   }
-  if (cumap->cm[from_idx].premultable) {
-    target->cm[to_idx].premultable = static_cast<CurveMapPoint *>(
-        MEM_dupalloc(cumap->cm[from_idx].premultable));
+  if (cumap.cm[from_idx].premultable) {
+    target.cm[to_idx].premultable = static_cast<CurveMapPoint *>(
+        MEM_dupalloc(cumap.cm[from_idx].premultable));
   }
 }
 
-void BKE_curvemapping_copy_data(CurveMapping *target, const CurveMapping *cumap)
+void BKE_curvemapping_copy_data(CurveMapping &target, const CurveMapping &cumap)
 {
   int a;
 
-  *target = dna::shallow_copy(*cumap);
+  target = dna::shallow_copy(cumap);
 
   for (a = 0; a < CM_TOT; a++) {
     BKE_curvemapping_copy_data_single(target, cumap, a, a, false);
@@ -176,9 +174,9 @@ void BKE_curvemapping_copy_data(CurveMapping *target, const CurveMapping *cumap)
 CurveMapping *BKE_curvemapping_copy(const CurveMapping *cumap)
 {
   if (cumap) {
-    CurveMapping *cumapn = MEM_dupalloc(cumap);
-    BKE_curvemapping_copy_data(cumapn, cumap);
-    return cumapn;
+    CurveMapping &cumapn = *MEM_dupalloc(cumap);
+    BKE_curvemapping_copy_data(cumapn, *cumap);
+    return &cumapn;
   }
   return nullptr;
 }
@@ -195,40 +193,40 @@ void BKE_curvemapping_set_black_white_ex(const float black[3],
   }
 }
 
-void BKE_curvemapping_set_black_white(CurveMapping *cumap,
+void BKE_curvemapping_set_black_white(CurveMapping &cumap,
                                       const float black[3],
                                       const float white[3])
 {
   if (white) {
-    copy_v3_v3(cumap->white, white);
+    copy_v3_v3(cumap.white, white);
   }
   if (black) {
-    copy_v3_v3(cumap->black, black);
+    copy_v3_v3(cumap.black, black);
   }
 
-  BKE_curvemapping_set_black_white_ex(cumap->black, cumap->white, cumap->bwmul);
-  cumap->changed_timestamp++;
+  BKE_curvemapping_set_black_white_ex(cumap.black, cumap.white, cumap.bwmul);
+  cumap.changed_timestamp++;
 }
 
 /* ***************** operations on single curve ************* */
 /* ********** NOTE: requires BKE_curvemapping_changed() call after ******** */
 
-bool BKE_curvemap_remove_point(CurveMap *cuma, CurveMapPoint *point)
+bool BKE_curvemap_remove_point(CurveMap &cuma, const CurveMapPoint *point)
 {
   CurveMapPoint *cmp;
   int a, b, removed = 0;
 
   /* must have 2 points minimum */
-  if (cuma->totpoint <= 2) {
+  if (cuma.totpoint <= 2) {
     return false;
   }
 
-  cmp = MEM_new_array<CurveMapPoint>(size_t(cuma->totpoint), "curve points");
+  cmp = MEM_new_array<CurveMapPoint>(size_t(cuma.totpoint), "curve points");
 
   /* well, lets keep the two outer points! */
-  for (a = 0, b = 0; a < cuma->totpoint; a++) {
-    if (&cuma->curve[a] != point) {
-      cmp[b] = cuma->curve[a];
+  for (a = 0, b = 0; a < cuma.totpoint; a++) {
+    if (&cuma.curve[a] != point) {
+      cmp[b] = cuma.curve[a];
       b++;
     }
     else {
@@ -236,9 +234,9 @@ bool BKE_curvemap_remove_point(CurveMap *cuma, CurveMapPoint *point)
     }
   }
 
-  MEM_delete(cuma->curve);
-  cuma->curve = cmp;
-  cuma->totpoint -= removed;
+  MEM_delete(cuma.curve);
+  cuma.curve = cmp;
+  cuma.totpoint -= removed;
   return (removed != 0);
 }
 
@@ -299,7 +297,7 @@ CurveMapPoint *BKE_curvemap_insert(CurveMap *cuma, float x, float y)
   return new_pt;
 }
 
-void BKE_curvemap_reset(CurveMap *cuma, const rctf *clipr, int preset, CurveMapSlopeType slope)
+void BKE_curvemap_reset(CurveMap *cuma, const rctf &clipr, int preset, CurveMapSlopeType slope)
 {
   if (cuma->curve) {
     MEM_delete(cuma->curve);
@@ -344,10 +342,10 @@ void BKE_curvemap_reset(CurveMap *cuma, const rctf *clipr, int preset, CurveMapS
 
   switch (preset) {
     case CURVE_PRESET_LINE:
-      cuma->curve[0].x = clipr->xmin;
-      cuma->curve[0].y = clipr->ymax;
-      cuma->curve[1].x = clipr->xmax;
-      cuma->curve[1].y = clipr->ymin;
+      cuma->curve[0].x = clipr.xmin;
+      cuma->curve[0].y = clipr.ymax;
+      cuma->curve[1].x = clipr.xmax;
+      cuma->curve[1].y = clipr.ymin;
       if (slope == CurveMapSlopeType::PositiveNegative) {
         cuma->curve[0].flag &= ~CUMA_HANDLE_AUTO_ANIM;
         cuma->curve[1].flag &= ~CUMA_HANDLE_AUTO_ANIM;
@@ -356,10 +354,10 @@ void BKE_curvemap_reset(CurveMap *cuma, const rctf *clipr, int preset, CurveMapS
       }
       break;
     case CURVE_PRESET_CONSTANT_MEDIAN:
-      cuma->curve[0].x = clipr->xmin;
-      cuma->curve[0].y = (clipr->ymin + clipr->ymax) / 2.0f;
-      cuma->curve[1].x = clipr->xmax;
-      cuma->curve[1].y = (clipr->ymin + clipr->ymax) / 2.0f;
+      cuma->curve[0].x = clipr.xmin;
+      cuma->curve[0].y = (clipr.ymin + clipr.ymax) / 2.0f;
+      cuma->curve[1].x = clipr.xmax;
+      cuma->curve[1].y = (clipr.ymin + clipr.ymax) / 2.0f;
       break;
     case CURVE_PRESET_SHARP:
       cuma->curve[0].x = 0;
@@ -524,15 +522,15 @@ void BKE_curvemap_reset(CurveMap *cuma, const rctf *clipr, int preset, CurveMapS
   }
 }
 
-void BKE_curvemap_activate_nearest_point(CurveMap *cuma, const int i_last)
+void BKE_curvemap_activate_nearest_point(CurveMap &cuma, const int i_last)
 {
-  CurveMapPoint *pts = cuma->curve;
+  CurveMapPoint *pts = cuma.curve;
   for (int i = 1;; i++) {
     int k = (i + 1) / 2;
     int idx = (i & 1) ? (i_last - k) : (i_last + k);
 
-    if (idx < 0 || idx >= cuma->totpoint) {
-      if (i_last - k < 0 && i_last + k >= cuma->totpoint) {
+    if (idx < 0 || idx >= cuma.totpoint) {
+      if (i_last - k < 0 && i_last + k >= cuma.totpoint) {
         return;
       }
       continue;
@@ -545,18 +543,18 @@ void BKE_curvemap_activate_nearest_point(CurveMap *cuma, const int i_last)
   }
 }
 
-void BKE_curvemap_handle_set(CurveMap *cuma, int type)
+void BKE_curvemap_handle_set(CurveMap &cuma, int type)
 {
   int a;
 
-  for (a = 0; a < cuma->totpoint; a++) {
-    if (cuma->curve[a].flag & CUMA_SELECT) {
-      cuma->curve[a].flag &= ~(CUMA_HANDLE_VECTOR | CUMA_HANDLE_AUTO_ANIM);
+  for (a = 0; a < cuma.totpoint; a++) {
+    if (cuma.curve[a].flag & CUMA_SELECT) {
+      cuma.curve[a].flag &= ~(CUMA_HANDLE_VECTOR | CUMA_HANDLE_AUTO_ANIM);
       if (type == HD_VECT) {
-        cuma->curve[a].flag |= CUMA_HANDLE_VECTOR;
+        cuma.curve[a].flag |= CUMA_HANDLE_VECTOR;
       }
       else if (type == HD_AUTO_ANIM) {
-        cuma->curve[a].flag |= CUMA_HANDLE_AUTO_ANIM;
+        cuma.curve[a].flag |= CUMA_HANDLE_AUTO_ANIM;
       }
       else {
         /* pass */
@@ -570,7 +568,7 @@ void BKE_curvemap_handle_set(CurveMap *cuma, int type)
 /**
  * Reduced copy of #calchandleNurb_intern code in `curve.cc`.
  */
-static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const BezTriple *next)
+static void calchandle_curvemap(BezTriple &bezt, const BezTriple *prev, const BezTriple *next)
 {
 /* defines to avoid confusion */
 #define p2_h1 ((p2) - 3)
@@ -582,11 +580,11 @@ static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const Be
   float len, len_a, len_b;
   float dvec_a[2], dvec_b[2];
 
-  if (bezt->h1 == 0 && bezt->h2 == 0) {
+  if (bezt.h1 == 0 && bezt.h2 == 0) {
     return;
   }
 
-  p2 = bezt->vec[1];
+  p2 = bezt.vec[1];
 
   if (prev == nullptr) {
     p3 = next->vec[1];
@@ -621,7 +619,7 @@ static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const Be
     len_b = 1.0f;
   }
 
-  if (ELEM(bezt->h1, HD_AUTO, HD_AUTO_ANIM) || ELEM(bezt->h2, HD_AUTO, HD_AUTO_ANIM)) { /* auto */
+  if (ELEM(bezt.h1, HD_AUTO, HD_AUTO_ANIM) || ELEM(bezt.h2, HD_AUTO, HD_AUTO_ANIM)) { /* auto */
     float tvec[2];
     tvec[0] = dvec_b[0] / len_b + dvec_a[0] / len_a;
     tvec[1] = dvec_b[1] / len_b + dvec_a[1] / len_a;
@@ -629,42 +627,42 @@ static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const Be
     len = len_v2(tvec) * 2.5614f;
     if (len != 0.0f) {
 
-      if (ELEM(bezt->h1, HD_AUTO, HD_AUTO_ANIM)) {
+      if (ELEM(bezt.h1, HD_AUTO, HD_AUTO_ANIM)) {
         len_a /= len;
         madd_v2_v2v2fl(p2_h1, p2, tvec, -len_a);
 
-        if ((bezt->h1 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
-          const float ydiff1 = prev->vec[1][1] - bezt->vec[1][1];
-          const float ydiff2 = next->vec[1][1] - bezt->vec[1][1];
+        if ((bezt.h1 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
+          const float ydiff1 = prev->vec[1][1] - bezt.vec[1][1];
+          const float ydiff2 = next->vec[1][1] - bezt.vec[1][1];
           if ((ydiff1 <= 0.0f && ydiff2 <= 0.0f) || (ydiff1 >= 0.0f && ydiff2 >= 0.0f)) {
-            bezt->vec[0][1] = bezt->vec[1][1];
+            bezt.vec[0][1] = bezt.vec[1][1];
           }
           else { /* handles should not be beyond y coord of two others */
             if (ydiff1 <= 0.0f) {
-              bezt->vec[0][1] = std::max(prev->vec[1][1], bezt->vec[0][1]);
+              bezt.vec[0][1] = std::max(prev->vec[1][1], bezt.vec[0][1]);
             }
             else {
-              bezt->vec[0][1] = std::min(prev->vec[1][1], bezt->vec[0][1]);
+              bezt.vec[0][1] = std::min(prev->vec[1][1], bezt.vec[0][1]);
             }
           }
         }
       }
-      if (ELEM(bezt->h2, HD_AUTO, HD_AUTO_ANIM)) {
+      if (ELEM(bezt.h2, HD_AUTO, HD_AUTO_ANIM)) {
         len_b /= len;
         madd_v2_v2v2fl(p2_h2, p2, tvec, len_b);
 
-        if ((bezt->h2 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
-          const float ydiff1 = prev->vec[1][1] - bezt->vec[1][1];
-          const float ydiff2 = next->vec[1][1] - bezt->vec[1][1];
+        if ((bezt.h2 == HD_AUTO_ANIM) && next && prev) { /* keep horizontal if extrema */
+          const float ydiff1 = prev->vec[1][1] - bezt.vec[1][1];
+          const float ydiff2 = next->vec[1][1] - bezt.vec[1][1];
           if ((ydiff1 <= 0.0f && ydiff2 <= 0.0f) || (ydiff1 >= 0.0f && ydiff2 >= 0.0f)) {
-            bezt->vec[2][1] = bezt->vec[1][1];
+            bezt.vec[2][1] = bezt.vec[1][1];
           }
           else { /* handles should not be beyond y coord of two others */
             if (ydiff1 <= 0.0f) {
-              bezt->vec[2][1] = std::min(next->vec[1][1], bezt->vec[2][1]);
+              bezt.vec[2][1] = std::min(next->vec[1][1], bezt.vec[2][1]);
             }
             else {
-              bezt->vec[2][1] = std::max(next->vec[1][1], bezt->vec[2][1]);
+              bezt.vec[2][1] = std::max(next->vec[1][1], bezt.vec[2][1]);
             }
           }
         }
@@ -672,10 +670,10 @@ static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const Be
     }
   }
 
-  if (bezt->h1 == HD_VECT) { /* vector */
+  if (bezt.h1 == HD_VECT) { /* vector */
     madd_v2_v2v2fl(p2_h1, p2, dvec_a, -1.0f / 3.0f);
   }
-  if (bezt->h2 == HD_VECT) {
+  if (bezt.h2 == HD_VECT) {
     madd_v2_v2v2fl(p2_h2, p2, dvec_b, 1.0f / 3.0f);
   }
 
@@ -685,35 +683,35 @@ static void calchandle_curvemap(BezTriple *bezt, const BezTriple *prev, const Be
 
 /* in X, out Y.
  * X is presumed to be outside first or last */
-static float curvemap_calc_extend(const CurveMapping *cumap,
-                                  const CurveMap *cuma,
+static float curvemap_calc_extend(const CurveMapping &cumap,
+                                  const CurveMap &cuma,
                                   float x,
                                   const float first[2],
                                   const float last[2])
 {
   if (x <= first[0]) {
-    if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
       /* extrapolate horizontally */
       return first[1];
     }
 
-    if (cuma->ext_in[0] == 0.0f) {
-      return first[1] + cuma->ext_in[1] * 10000.0f;
+    if (cuma.ext_in[0] == 0.0f) {
+      return first[1] + cuma.ext_in[1] * 10000.0f;
     }
 
-    return first[1] + cuma->ext_in[1] * (x - first[0]) / cuma->ext_in[0];
+    return first[1] + cuma.ext_in[1] * (x - first[0]) / cuma.ext_in[0];
   }
   if (x >= last[0]) {
-    if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
       /* extrapolate horizontally */
       return last[1];
     }
 
-    if (cuma->ext_out[0] == 0.0f) {
-      return last[1] - cuma->ext_out[1] * 10000.0f;
+    if (cuma.ext_out[0] == 0.0f) {
+      return last[1] - cuma.ext_out[1] * 10000.0f;
     }
 
-    return last[1] + cuma->ext_out[1] * (x - last[0]) / cuma->ext_out[0];
+    return last[1] + cuma.ext_out[1] * (x - last[0]) / cuma.ext_out[0];
   }
   return 0.0f;
 }
@@ -730,24 +728,24 @@ static void curve_eval_bezier_point(float start[3][3], float end[3][3], float *p
 }
 
 /* only creates a table for a single channel in CurveMapping */
-static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
+static void curvemap_make_table(const CurveMapping &cumap, CurveMap *cuma)
 {
-  const rctf *clipr = &cumap->clipr;
+  const rctf &clipr = cumap.clipr;
 
   /* Wrapping ensures that the heights of the first and last points are the same. It adds two
    * virtual points, which are copies of the first and last points, and moves them to the opposite
    * side of the curve offset by the table range. The handles of these points are calculated, as if
    * they were between the last and first real points. */
 
-  const bool use_wrapping = cumap->flag & CUMA_USE_WRAPPING;
+  const bool use_wrapping = cumap.flag & CUMA_USE_WRAPPING;
 
   if (cuma->curve == nullptr) {
     return;
   }
 
   /* default rect also is table range */
-  cuma->mintable = clipr->xmin;
-  cuma->maxtable = clipr->xmax;
+  cuma->mintable = clipr.xmin;
+  cuma->maxtable = clipr.xmax;
   const int bezt_totpoint = max_ii(cuma->totpoint, 2);
 
   /* Rely on Blender interpolation for bezier curves, support extra functionality here as well. */
@@ -755,7 +753,7 @@ static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
 
   /* Valid curve has at least 2 points. */
   if (cuma->totpoint >= 2) {
-    CurveMapPoint *cmp = cuma->curve;
+    const CurveMapPoint *cmp = cuma->curve;
 
     for (int a = 0; a < bezt_totpoint; a++) {
       cuma->mintable = min_ff(cuma->mintable, cmp[a].x);
@@ -792,7 +790,7 @@ static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
   BezTriple bezt_pre = bezt[bezt_totpoint - 1];
   BezTriple bezt_post = bezt[0];
 
-  BezTriple *bezt_post_ptr;
+  const BezTriple *bezt_post_ptr;
 
   float table_range = cuma->maxtable - cuma->mintable;
   if (use_wrapping) {
@@ -816,7 +814,7 @@ static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
   /* Process middle elements */
   for (int a = 0; a < bezt_totpoint; a++) {
     bezt_next = (a != bezt_totpoint - 1) ? &bezt[a + 1] : bezt_post_ptr;
-    calchandle_curvemap(&bezt[a], bezt_prev, bezt_next);
+    calchandle_curvemap(bezt[a], bezt_prev, bezt_next);
     bezt_prev = &bezt[a];
   }
 
@@ -930,8 +928,8 @@ static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
   cuma->range = (range != 0.0f) ? 1.0f / range : 0.0f;
 
   /* now make a table with CM_TABLE equal x distances */
-  float *firstpoint = allpoints;
-  float *lastpoint = allpoints + 2 * (totpoint - 1);
+  const float *firstpoint = allpoints;
+  const float *lastpoint = allpoints + 2 * (totpoint - 1);
   point = allpoints;
 
   CurveMapPoint *cmp = MEM_new_array<CurveMapPoint>(CM_TABLE + 1, "dist table");
@@ -953,7 +951,7 @@ static void curvemap_make_table(const CurveMapping *cumap, CurveMap *cuma)
       }
       else {
         /* Extrapolate values that lie outside the start and end point. */
-        cmp[a].y = curvemap_calc_extend(cumap, cuma, cur_x, firstpoint, lastpoint);
+        cmp[a].y = curvemap_calc_extend(cumap, *cuma, cur_x, firstpoint, lastpoint);
       }
     }
     else {
@@ -1000,7 +998,7 @@ void BKE_curvemapping_premultiply(CurveMapping *cumap, bool restore)
       /* verify and copy */
       for (a = 0; a < 3; a++) {
         if (cumap->cm[a].table == nullptr) {
-          curvemap_make_table(cumap, cumap->cm + a);
+          curvemap_make_table(*cumap, cumap->cm + a);
         }
         cumap->cm[a].premultable = cumap->cm[a].table;
         cumap->cm[a].table = MEM_new_array<CurveMapPoint>(CM_TABLE + 1, "premul table");
@@ -1009,7 +1007,7 @@ void BKE_curvemapping_premultiply(CurveMapping *cumap, bool restore)
       }
 
       if (cumap->cm[3].table == nullptr) {
-        curvemap_make_table(cumap, cumap->cm + 3);
+        curvemap_make_table(*cumap, cumap->cm + 3);
       }
 
       /* premul */
@@ -1017,7 +1015,7 @@ void BKE_curvemapping_premultiply(CurveMapping *cumap, bool restore)
         int b;
         for (b = 0; b <= CM_TABLE; b++) {
           cumap->cm[a].table[b].y = BKE_curvemap_evaluateF(
-              cumap, cumap->cm + 3, cumap->cm[a].table[b].y);
+              *cumap, cumap->cm + 3, cumap->cm[a].table[b].y);
         }
 
         copy_v2_v2(cumap->cm[a].premul_ext_in, cumap->cm[a].ext_in);
@@ -1032,14 +1030,14 @@ void BKE_curvemapping_premultiply(CurveMapping *cumap, bool restore)
 }
 
 /* ************************ more CurveMapping calls *************** */
-CurveMapPoint *BKE_curvemap_active_get(CurveMap *cuma)
+CurveMapPoint *BKE_curvemap_active_get(CurveMap &cuma)
 {
   CurveMapPoint *active_pt = nullptr;
-  for (int i = 0; i < cuma->totpoint; i++) {
-    CurveMapPoint *pt = &cuma->curve[i];
-    if (pt->flag & CUMA_SELECT) {
-      active_pt = pt;
-      if (pt->flag & CUMA_ACTIVE) {
+  for (int i = 0; i < cuma.totpoint; i++) {
+    CurveMapPoint &pt = cuma.curve[i];
+    if (pt.flag & CUMA_SELECT) {
+      active_pt = &pt;
+      if (pt.flag & CUMA_ACTIVE) {
         break;
       }
     }
@@ -1047,43 +1045,43 @@ CurveMapPoint *BKE_curvemap_active_get(CurveMap *cuma)
   return active_pt;
 }
 
-void BKE_curvemap_translate_selection(CurveMap *cuma, const blender::float2 &offset)
+void BKE_curvemap_translate_selection(CurveMap &cuma, const blender::float2 &offset)
 {
-  for (int i = 0; i < cuma->totpoint; i++) {
-    CurveMapPoint *pt = &cuma->curve[i];
-    if (pt->flag & CUMA_SELECT) {
-      pt->x += offset.x;
-      pt->y += offset.y;
+  for (int i = 0; i < cuma.totpoint; i++) {
+    CurveMapPoint &pt = cuma.curve[i];
+    if (pt.flag & CUMA_SELECT) {
+      pt.x += offset.x;
+      pt.y += offset.y;
     }
   }
 }
 
-void BKE_curvemapping_changed(CurveMapping *cumap, const bool rem_doubles)
+void BKE_curvemapping_changed(CurveMapping &cumap, const bool rem_doubles)
 {
-  CurveMap *cuma = cumap->cm + cumap->cur;
+  CurveMap *cuma = cumap.cm + cumap.cur;
   CurveMapPoint *cmp = cuma->curve;
-  const rctf *clipr = &cumap->clipr;
+  const rctf &clipr = cumap.clipr;
   float thresh = 0.01f * BLI_rctf_size_x(clipr);
   float dx = 0.0f, dy = 0.0f;
   int a;
 
-  cumap->changed_timestamp++;
+  cumap.changed_timestamp++;
 
   /* clamp with clip */
-  if (cumap->flag & CUMA_DO_CLIP) {
+  if (cumap.flag & CUMA_DO_CLIP) {
     for (a = 0; a < cuma->totpoint; a++) {
       if (cmp[a].flag & CUMA_SELECT) {
-        if (cmp[a].x < clipr->xmin) {
-          dx = min_ff(dx, cmp[a].x - clipr->xmin);
+        if (cmp[a].x < clipr.xmin) {
+          dx = min_ff(dx, cmp[a].x - clipr.xmin);
         }
-        else if (cmp[a].x > clipr->xmax) {
-          dx = max_ff(dx, cmp[a].x - clipr->xmax);
+        else if (cmp[a].x > clipr.xmax) {
+          dx = max_ff(dx, cmp[a].x - clipr.xmax);
         }
-        if (cmp[a].y < clipr->ymin) {
-          dy = min_ff(dy, cmp[a].y - clipr->ymin);
+        if (cmp[a].y < clipr.ymin) {
+          dy = min_ff(dy, cmp[a].y - clipr.ymin);
         }
-        else if (cmp[a].y > clipr->ymax) {
-          dy = max_ff(dy, cmp[a].y - clipr->ymax);
+        else if (cmp[a].y > clipr.ymax) {
+          dy = max_ff(dy, cmp[a].y - clipr.ymax);
         }
       }
     }
@@ -1095,13 +1093,13 @@ void BKE_curvemapping_changed(CurveMapping *cumap, const bool rem_doubles)
     }
 
     /* ensure zoom-level respects clipping */
-    if (BLI_rctf_size_x(&cumap->curr) > BLI_rctf_size_x(&cumap->clipr)) {
-      cumap->curr.xmin = cumap->clipr.xmin;
-      cumap->curr.xmax = cumap->clipr.xmax;
+    if (BLI_rctf_size_x(cumap.curr) > BLI_rctf_size_x(cumap.clipr)) {
+      cumap.curr.xmin = cumap.clipr.xmin;
+      cumap.curr.xmax = cumap.clipr.xmax;
     }
-    if (BLI_rctf_size_y(&cumap->curr) > BLI_rctf_size_y(&cumap->clipr)) {
-      cumap->curr.ymin = cumap->clipr.ymin;
-      cumap->curr.ymax = cumap->clipr.ymax;
+    if (BLI_rctf_size_y(cumap.curr) > BLI_rctf_size_y(cumap.clipr)) {
+      cumap.curr.ymin = cumap.clipr.ymin;
+      cumap.curr.ymax = cumap.clipr.ymax;
     }
   }
 
@@ -1150,7 +1148,7 @@ void BKE_curvemapping_changed_all(CurveMapping *cumap)
   for (a = 0; a < CM_TOT; a++) {
     if (cumap->cm[a].curve) {
       cumap->cur = a;
-      BKE_curvemapping_changed(cumap, false);
+      BKE_curvemapping_changed(*cumap, false);
     }
   }
 
@@ -1162,7 +1160,7 @@ void BKE_curvemapping_reset_view(CurveMapping *cumap)
   cumap->curr = cumap->clipr;
 }
 
-float BKE_curvemap_evaluateF(const CurveMapping *cumap, const CurveMap *cuma, float value)
+float BKE_curvemap_evaluateF(const CurveMapping &cumap, const CurveMap *cuma, float value)
 {
   BLI_assert_msg(cuma->table, "Table must be initialized, see 'BKE_curvemapping_init'");
 
@@ -1172,7 +1170,7 @@ float BKE_curvemap_evaluateF(const CurveMapping *cumap, const CurveMap *cuma, fl
 
   /* fi is table float index and should check against table range i.e. [0.0 CM_TABLE] */
   if (fi < 0.0f || fi > CM_TABLE) {
-    return curvemap_calc_extend(cumap, cuma, value, &cuma->table[0].x, &cuma->table[CM_TABLE].x);
+    return curvemap_calc_extend(cumap, *cuma, value, &cuma->table[0].x, &cuma->table[CM_TABLE].x);
   }
 
   if (i < 0) {
@@ -1186,41 +1184,41 @@ float BKE_curvemap_evaluateF(const CurveMapping *cumap, const CurveMap *cuma, fl
   return (1.0f - fi) * cuma->table[i].y + (fi)*cuma->table[i + 1].y;
 }
 
-float BKE_curvemapping_evaluateF(const CurveMapping *cumap, int cur, float value)
+float BKE_curvemapping_evaluateF(const CurveMapping &cumap, int cur, float value)
 {
-  const CurveMap *cuma = cumap->cm + cur;
+  const CurveMap *cuma = cumap.cm + cur;
   float val = BKE_curvemap_evaluateF(cumap, cuma, value);
 
   /* account for clipping */
-  if (cumap->flag & CUMA_DO_CLIP) {
-    if (val < cumap->clipr.ymin) {
-      val = cumap->clipr.ymin;
+  if (cumap.flag & CUMA_DO_CLIP) {
+    if (val < cumap.clipr.ymin) {
+      val = cumap.clipr.ymin;
     }
-    else if (val > cumap->clipr.ymax) {
-      val = cumap->clipr.ymax;
+    else if (val > cumap.clipr.ymax) {
+      val = cumap.clipr.ymax;
     }
   }
 
   return val;
 }
 
-void BKE_curvemapping_evaluate3F(const CurveMapping *cumap, float vecout[3], const float vecin[3])
+void BKE_curvemapping_evaluate3F(const CurveMapping &cumap, float vecout[3], const float vecin[3])
 {
-  vecout[0] = BKE_curvemap_evaluateF(cumap, &cumap->cm[0], vecin[0]);
-  vecout[1] = BKE_curvemap_evaluateF(cumap, &cumap->cm[1], vecin[1]);
-  vecout[2] = BKE_curvemap_evaluateF(cumap, &cumap->cm[2], vecin[2]);
+  vecout[0] = BKE_curvemap_evaluateF(cumap, &cumap.cm[0], vecin[0]);
+  vecout[1] = BKE_curvemap_evaluateF(cumap, &cumap.cm[1], vecin[1]);
+  vecout[2] = BKE_curvemap_evaluateF(cumap, &cumap.cm[2], vecin[2]);
 }
 
-void BKE_curvemapping_evaluateRGBF(const CurveMapping *cumap,
+void BKE_curvemapping_evaluateRGBF(const CurveMapping &cumap,
                                    float vecout[3],
                                    const float vecin[3])
 {
   vecout[0] = BKE_curvemap_evaluateF(
-      cumap, &cumap->cm[0], BKE_curvemap_evaluateF(cumap, &cumap->cm[3], vecin[0]));
+      cumap, &cumap.cm[0], BKE_curvemap_evaluateF(cumap, &cumap.cm[3], vecin[0]));
   vecout[1] = BKE_curvemap_evaluateF(
-      cumap, &cumap->cm[1], BKE_curvemap_evaluateF(cumap, &cumap->cm[3], vecin[1]));
+      cumap, &cumap.cm[1], BKE_curvemap_evaluateF(cumap, &cumap.cm[3], vecin[1]));
   vecout[2] = BKE_curvemap_evaluateF(
-      cumap, &cumap->cm[2], BKE_curvemap_evaluateF(cumap, &cumap->cm[3], vecin[2]));
+      cumap, &cumap.cm[2], BKE_curvemap_evaluateF(cumap, &cumap.cm[3], vecin[2]));
 }
 
 /* Contrary to standard tone curve implementations, the film-like implementation tries to preserve
@@ -1254,10 +1252,10 @@ void BKE_curvemapping_evaluateRGBF(const CurveMapping *cumap,
  * change in the distance from the minimum to the maximum. Finally, each of the new minimum,
  * maximum, and median values are written to the color channel that they were originally extracted
  * from. */
-static float3 evaluate_film_like(const CurveMapping *curve_mapping, float3 input)
+static float3 evaluate_film_like(const CurveMapping &curve_mapping, float3 input)
 {
   /* Film-like curves are only evaluated on the combined curve, which is the fourth curve map. */
-  const CurveMap *curve_map = curve_mapping->cm + 3;
+  const CurveMap *curve_map = curve_mapping.cm + 3;
 
   /* Find the maximum, minimum, and median of the color channels. */
   const float minimum = math::reduce_min(input);
@@ -1281,7 +1279,7 @@ static float3 evaluate_film_like(const CurveMapping *curve_mapping, float3 input
                 input.z == maximum ? new_max : median_or_min.z);
 }
 
-void BKE_curvemapping_evaluate_premulRGBF_ex(const CurveMapping *cumap,
+void BKE_curvemapping_evaluate_premulRGBF_ex(const CurveMapping &cumap,
                                              float vecout[3],
                                              const float vecin[3],
                                              const float black[3],
@@ -1292,12 +1290,12 @@ void BKE_curvemapping_evaluate_premulRGBF_ex(const CurveMapping *cumap,
   const float b = (vecin[2] - black[2]) * bwmul[2];
   const float balanced_color[3] = {r, g, b};
 
-  switch (cumap->tone) {
+  switch (cumap.tone) {
     default:
     case CURVE_TONE_STANDARD: {
-      vecout[0] = BKE_curvemap_evaluateF(cumap, &cumap->cm[0], r);
-      vecout[1] = BKE_curvemap_evaluateF(cumap, &cumap->cm[1], g);
-      vecout[2] = BKE_curvemap_evaluateF(cumap, &cumap->cm[2], b);
+      vecout[0] = BKE_curvemap_evaluateF(cumap, &cumap.cm[0], r);
+      vecout[1] = BKE_curvemap_evaluateF(cumap, &cumap.cm[1], g);
+      vecout[2] = BKE_curvemap_evaluateF(cumap, &cumap.cm[2], b);
       break;
     }
     case CURVE_TONE_FILMLIKE: {
@@ -1308,14 +1306,14 @@ void BKE_curvemapping_evaluate_premulRGBF_ex(const CurveMapping *cumap,
   }
 }
 
-void BKE_curvemapping_evaluate_premulRGBF(const CurveMapping *cumap,
+void BKE_curvemapping_evaluate_premulRGBF(const CurveMapping &cumap,
                                           float vecout[3],
                                           const float vecin[3])
 {
-  BKE_curvemapping_evaluate_premulRGBF_ex(cumap, vecout, vecin, cumap->black, cumap->bwmul);
+  BKE_curvemapping_evaluate_premulRGBF_ex(cumap, vecout, vecin, cumap.black, cumap.bwmul);
 }
 
-void BKE_curvemapping_evaluate_premulRGB(const CurveMapping *cumap,
+void BKE_curvemapping_evaluate_premulRGB(const CurveMapping &cumap,
                                          uchar vecout_byte[3],
                                          const uchar vecin_byte[3])
 {
@@ -1332,43 +1330,43 @@ void BKE_curvemapping_evaluate_premulRGB(const CurveMapping *cumap,
   vecout_byte[2] = unit_float_to_uchar_clamp(vecout[2]);
 }
 
-bool BKE_curvemapping_RGBA_does_something(const CurveMapping *cumap)
+bool BKE_curvemapping_RGBA_does_something(const CurveMapping &cumap)
 {
-  if (cumap->black[0] != 0.0f) {
+  if (cumap.black[0] != 0.0f) {
     return true;
   }
-  if (cumap->black[1] != 0.0f) {
+  if (cumap.black[1] != 0.0f) {
     return true;
   }
-  if (cumap->black[2] != 0.0f) {
+  if (cumap.black[2] != 0.0f) {
     return true;
   }
-  if (cumap->white[0] != 1.0f) {
+  if (cumap.white[0] != 1.0f) {
     return true;
   }
-  if (cumap->white[1] != 1.0f) {
+  if (cumap.white[1] != 1.0f) {
     return true;
   }
-  if (cumap->white[2] != 1.0f) {
+  if (cumap.white[2] != 1.0f) {
     return true;
   }
 
   for (int a = 0; a < CM_TOT; a++) {
-    if (cumap->cm[a].curve) {
-      if (cumap->cm[a].totpoint != 2) {
+    if (cumap.cm[a].curve) {
+      if (cumap.cm[a].totpoint != 2) {
         return true;
       }
 
-      if (cumap->cm[a].curve[0].x != 0.0f) {
+      if (cumap.cm[a].curve[0].x != 0.0f) {
         return true;
       }
-      if (cumap->cm[a].curve[0].y != 0.0f) {
+      if (cumap.cm[a].curve[0].y != 0.0f) {
         return true;
       }
-      if (cumap->cm[a].curve[1].x != 1.0f) {
+      if (cumap.cm[a].curve[1].x != 1.0f) {
         return true;
       }
-      if (cumap->cm[a].curve[1].y != 1.0f) {
+      if (cumap.cm[a].curve[1].y != 1.0f) {
         return true;
       }
     }
@@ -1387,8 +1385,8 @@ void BKE_curvemapping_compute_range_dividers(const CurveMapping *curve_mapping,
                                              float dividers[CM_TOT])
 {
   for (int i = 0; i < CM_TOT; i++) {
-    const CurveMap *curve_map = &curve_mapping->cm[i];
-    dividers[i] = 1.0f / max_ff(1e-8f, curve_map->maxtable - curve_map->mintable);
+    const CurveMap &curve_map = curve_mapping->cm[i];
+    dividers[i] = 1.0f / max_ff(1e-8f, curve_map.maxtable - curve_map.mintable);
   }
 }
 
@@ -1399,7 +1397,7 @@ void BKE_curvemapping_compute_slopes(const CurveMapping *curve_mapping,
   float range_dividers[CM_TOT];
   BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
   for (int i = 0; i < CM_TOT; i++) {
-    const CurveMap *curve_map = &curve_mapping->cm[i];
+    const CurveMap &curve_map = curve_mapping->cm[i];
     /* If extrapolation is not enabled, the slopes are horizontal. */
     if (!(curve_mapping->flag & CUMA_EXTEND_EXTRAPOLATE)) {
       start_slopes[i] = 0.0f;
@@ -1407,15 +1405,15 @@ void BKE_curvemapping_compute_slopes(const CurveMapping *curve_mapping,
       continue;
     }
 
-    if (curve_map->ext_in[0] != 0.0f) {
-      start_slopes[i] = curve_map->ext_in[1] / (curve_map->ext_in[0] * range_dividers[i]);
+    if (curve_map.ext_in[0] != 0.0f) {
+      start_slopes[i] = curve_map.ext_in[1] / (curve_map.ext_in[0] * range_dividers[i]);
     }
     else {
       start_slopes[i] = 1e8f;
     }
 
-    if (curve_map->ext_out[0] != 0.0f) {
-      end_slopes[i] = curve_map->ext_out[1] / (curve_map->ext_out[0] * range_dividers[i]);
+    if (curve_map.ext_out[0] != 0.0f) {
+      end_slopes[i] = curve_map.ext_out[1] / (curve_map.ext_out[0] * range_dividers[i]);
     }
     else {
       end_slopes[i] = 1e8f;
@@ -1423,28 +1421,28 @@ void BKE_curvemapping_compute_slopes(const CurveMapping *curve_mapping,
   }
 }
 
-bool BKE_curvemapping_is_map_identity(const CurveMapping *curve_mapping, int index)
+bool BKE_curvemapping_is_map_identity(const CurveMapping &curve_mapping, int index)
 {
-  if (!(curve_mapping->flag & CUMA_EXTEND_EXTRAPOLATE)) {
+  if (!(curve_mapping.flag & CUMA_EXTEND_EXTRAPOLATE)) {
     return false;
   }
-  const CurveMap *curve_map = &curve_mapping->cm[index];
-  if (curve_map->maxtable - curve_map->mintable != 1.0f) {
+  const CurveMap &curve_map = curve_mapping.cm[index];
+  if (curve_map.maxtable - curve_map.mintable != 1.0f) {
     return false;
   }
-  if (curve_map->ext_in[0] != curve_map->ext_in[1]) {
+  if (curve_map.ext_in[0] != curve_map.ext_in[1]) {
     return false;
   }
-  if (curve_map->ext_out[0] != curve_map->ext_out[1]) {
+  if (curve_map.ext_out[0] != curve_map.ext_out[1]) {
     return false;
   }
-  if (curve_map->totpoint != 2) {
+  if (curve_map.totpoint != 2) {
     return false;
   }
-  if (curve_map->curve[0].x != 0 || curve_map->curve[0].y != 0) {
+  if (curve_map.curve[0].x != 0 || curve_map.curve[0].y != 0) {
     return false;
   }
-  if (curve_map->curve[1].x != 0 || curve_map->curve[1].y != 0) {
+  if (curve_map.curve[1].x != 0 || curve_map.curve[1].y != 0) {
     return false;
   }
   return true;
@@ -1460,33 +1458,33 @@ void BKE_curvemapping_init(CurveMapping *cumap)
 
   for (a = 0; a < CM_TOT; a++) {
     if (cumap->cm[a].table == nullptr) {
-      curvemap_make_table(cumap, cumap->cm + a);
+      curvemap_make_table(*cumap, cumap->cm + a);
     }
   }
 }
 
-void BKE_curvemapping_table_F(const CurveMapping *cumap, float **array, int *size)
+void BKE_curvemapping_table_F(const CurveMapping *cumap, float **array, int &size)
 {
   int a;
 
-  *size = CM_TABLE + 1;
-  *array = MEM_new_array_zeroed<float>(4 * size_t(*size), "CurveMapping");
+  size = CM_TABLE + 1;
+  *array = MEM_new_array_zeroed<float>(4 * size_t(size), "CurveMapping");
 
-  for (a = 0; a < *size; a++) {
+  for (a = 0; a < size; a++) {
     if (cumap->cm[0].table) {
       (*array)[a * 4 + 0] = cumap->cm[0].table[a].y;
     }
   }
 }
 
-void BKE_curvemapping_table_RGBA(const CurveMapping *cumap, float **array, int *size)
+void BKE_curvemapping_table_RGBA(const CurveMapping *cumap, float **array, int &size)
 {
   int a;
 
-  *size = CM_TABLE + 1;
-  *array = MEM_new_array_zeroed<float>(4 * size_t(*size), "CurveMapping");
+  size = CM_TABLE + 1;
+  *array = MEM_new_array_zeroed<float>(4 * size_t(size), "CurveMapping");
 
-  for (a = 0; a < *size; a++) {
+  for (a = 0; a < size; a++) {
     if (cumap->cm[0].table) {
       (*array)[a * 4 + 0] = cumap->cm[0].table[a].y;
     }
@@ -1502,26 +1500,26 @@ void BKE_curvemapping_table_RGBA(const CurveMapping *cumap, float **array, int *
   }
 }
 
-int BKE_curvemapping_num_channels(const CurveMapping *cumap)
+int BKE_curvemapping_num_channels(const CurveMapping &cumap)
 {
-  if (cumap->cm[3].totpoint > 0) {
+  if (cumap.cm[3].totpoint > 0) {
     return 4;
   }
-  if (cumap->cm[2].totpoint > 0) {
+  if (cumap.cm[2].totpoint > 0) {
     return 3;
   }
-  if (cumap->cm[1].totpoint > 0) {
+  if (cumap.cm[1].totpoint > 0) {
     return 2;
   }
 
   return 1;
 }
 
-void BKE_curvemapping_blend_write(BlendWriter *writer, const CurveMapping *cumap)
+void BKE_curvemapping_blend_write(BlendWriter &writer, const CurveMapping *cumap)
 {
-  writer->write_struct(cumap, [writer](BlendStructWriter<CurveMapping> &struct_writer) {
+  writer.write_struct(cumap, [&writer](BlendStructWriter<CurveMapping> &struct_writer) {
     CurveMapping &shallow_cumap = struct_writer.shallow_data;
-    if (!writer->is_undo()) {
+    if (!writer.is_undo()) {
       shallow_cumap.changed_timestamp = 0;
     }
     for (const int i : IndexRange(CM_TOT)) {
@@ -1539,22 +1537,22 @@ void BKE_curvemapping_blend_write(BlendWriter *writer, const CurveMapping *cumap
   BKE_curvemapping_curves_blend_write(writer, cumap);
 }
 
-void BKE_curvemapping_curves_blend_write(BlendWriter *writer, const CurveMapping *cumap)
+void BKE_curvemapping_curves_blend_write(BlendWriter &writer, const CurveMapping *cumap)
 {
   for (int a = 0; a < CM_TOT; a++) {
-    writer->write_struct_array(cumap->cm[a].totpoint, cumap->cm[a].curve);
+    writer.write_struct_array(cumap->cm[a].totpoint, cumap->cm[a].curve);
   }
 }
 
-void BKE_curvemapping_blend_read(BlendDataReader *reader, CurveMapping *cumap)
+void BKE_curvemapping_blend_read(BlendDataReader *reader, CurveMapping &cumap)
 {
   /* flag seems to be able to hang? Maybe old files... not bad to clear anyway */
-  cumap->flag &= ~CUMA_PREMULLED;
+  cumap.flag &= ~CUMA_PREMULLED;
 
   for (int a = 0; a < CM_TOT; a++) {
-    BLO_read_array_and_validate_size(reader, &cumap->cm[a].curve, &cumap->cm[a].totpoint);
-    cumap->cm[a].table = nullptr;
-    cumap->cm[a].premultable = nullptr;
+    BLO_read_array_and_validate_size(reader, &cumap.cm[a].curve, &cumap.cm[a].totpoint);
+    cumap.cm[a].table = nullptr;
+    cumap.cm[a].premultable = nullptr;
   }
 }
 
@@ -1572,8 +1570,8 @@ BLI_INLINE int get_bin_float(float f)
   return bin;
 }
 
-static void save_sample_line(Scopes *scopes,
-                             ColormanageProcessor *cm_processor_colors,
+static void save_sample_line(Scopes &scopes,
+                             const ColormanageProcessor *cm_processor_colors,
                              const float3x3 &yuv_matrix,
                              const int idx,
                              const float fx,
@@ -1585,8 +1583,8 @@ static void save_sample_line(Scopes *scopes,
                                 std::min(position_rgb[1], 1.0f),
                                 std::min(position_rgb[2], 1.0f));
   const float3 yuv = yuv_matrix * clamped;
-  scopes->vecscope[idx + 0] = yuv.y;
-  scopes->vecscope[idx + 1] = yuv.z;
+  scopes.vecscope[idx + 0] = yuv.y;
+  scopes.vecscope[idx + 1] = yuv.z;
 
   int color_idx = (idx / 2) * 3;
   float hsv[3];
@@ -1596,66 +1594,66 @@ static void save_sample_line(Scopes *scopes,
   hsv_to_rgb(hsv[0],
              hsv[1],
              hsv[2],
-             &scopes->vecscope_rgb[color_idx + 0],
-             &scopes->vecscope_rgb[color_idx + 1],
-             &scopes->vecscope_rgb[color_idx + 2]);
+             &scopes.vecscope_rgb[color_idx + 0],
+             &scopes.vecscope_rgb[color_idx + 1],
+             &scopes.vecscope_rgb[color_idx + 2]);
 
   /* Compute color in frame-buffer color-space. */
   if (cm_processor_colors) {
-    cm_processor_colors->apply_v3(&scopes->vecscope_rgb[color_idx + 0]);
+    cm_processor_colors->apply_v3(&scopes.vecscope_rgb[color_idx + 0]);
   }
 
-  switch (scopes->wavefrm_mode) {
+  switch (scopes.wavefrm_mode) {
     case SCOPES_WAVEFRM_RGB:
     case SCOPES_WAVEFRM_RGB_PARADE:
-      scopes->waveform_1[idx + 0] = fx;
-      scopes->waveform_1[idx + 1] = std::min(position_rgb[0], 1.0f);
-      scopes->waveform_2[idx + 0] = fx;
-      scopes->waveform_2[idx + 1] = std::min(position_rgb[1], 1.0f);
-      scopes->waveform_3[idx + 0] = fx;
-      scopes->waveform_3[idx + 1] = std::min(position_rgb[2], 1.0f);
+      scopes.waveform_1[idx + 0] = fx;
+      scopes.waveform_1[idx + 1] = std::min(position_rgb[0], 1.0f);
+      scopes.waveform_2[idx + 0] = fx;
+      scopes.waveform_2[idx + 1] = std::min(position_rgb[1], 1.0f);
+      scopes.waveform_3[idx + 0] = fx;
+      scopes.waveform_3[idx + 1] = std::min(position_rgb[2], 1.0f);
       break;
     case SCOPES_WAVEFRM_LUMA:
-      scopes->waveform_1[idx + 0] = fx;
-      scopes->waveform_1[idx + 1] = std::min(position_ycc[0], 1.0f);
+      scopes.waveform_1[idx + 0] = fx;
+      scopes.waveform_1[idx + 1] = std::min(position_ycc[0], 1.0f);
       break;
     case SCOPES_WAVEFRM_YCC_JPEG:
     case SCOPES_WAVEFRM_YCC_709:
     case SCOPES_WAVEFRM_YCC_601:
-      scopes->waveform_1[idx + 0] = fx;
-      scopes->waveform_1[idx + 1] = std::min(position_ycc[0], 1.0f);
-      scopes->waveform_2[idx + 0] = fx;
-      scopes->waveform_2[idx + 1] = std::min(position_ycc[1], 1.0f);
-      scopes->waveform_3[idx + 0] = fx;
-      scopes->waveform_3[idx + 1] = std::min(position_ycc[2], 1.0f);
+      scopes.waveform_1[idx + 0] = fx;
+      scopes.waveform_1[idx + 1] = std::min(position_ycc[0], 1.0f);
+      scopes.waveform_2[idx + 0] = fx;
+      scopes.waveform_2[idx + 1] = std::min(position_ycc[1], 1.0f);
+      scopes.waveform_3[idx + 0] = fx;
+      scopes.waveform_3[idx + 1] = std::min(position_ycc[2], 1.0f);
       break;
   }
 }
 
-void BKE_histogram_update_sample_line(Histogram *hist,
-                                      ImBuf *ibuf,
+void BKE_histogram_update_sample_line(Histogram &hist,
+                                      ImBuf &ibuf,
                                       const ColorManagedViewSettings *view_settings,
-                                      const ColorManagedDisplaySettings *display_settings)
+                                      const ColorManagedDisplaySettings &display_settings)
 {
   int i, x, y;
 
-  int x1 = roundf(hist->co[0][0] * ibuf->x);
-  int x2 = roundf(hist->co[1][0] * ibuf->x);
-  int y1 = roundf(hist->co[0][1] * ibuf->y);
-  int y2 = roundf(hist->co[1][1] * ibuf->y);
+  int x1 = roundf(hist.co[0][0] * ibuf.x);
+  int x2 = roundf(hist.co[1][0] * ibuf.x);
+  int y1 = roundf(hist.co[0][1] * ibuf.y);
+  int y2 = roundf(hist.co[1][1] * ibuf.y);
 
   std::optional<ColormanageProcessor> cm_processor;
 
-  hist->channels = 3;
-  hist->x_resolution = 256;
-  hist->xmax = 1.0f;
+  hist.channels = 3;
+  hist.x_resolution = 256;
+  hist.xmax = 1.0f;
   // hist->ymax = 1.0f; /* now do this on the operator _only_ */
 
-  if (ibuf->byte_data() == nullptr && ibuf->float_data() == nullptr) {
+  if (ibuf.byte_data() == nullptr && ibuf.float_data() == nullptr) {
     return;
   }
 
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     cm_processor = ColormanageProcessor::display_processor_new(
         view_settings, display_settings, DISPLAY_SPACE_SCOPE);
   }
@@ -1664,16 +1662,15 @@ void BKE_histogram_update_sample_line(Histogram *hist,
     x = int(0.5f + x1 + float(i) * (x2 - x1) / 255.0f);
     y = int(0.5f + y1 + float(i) * (y2 - y1) / 255.0f);
 
-    if (x < 0 || y < 0 || x >= ibuf->x || y >= ibuf->y) {
-      hist->data_luma[i] = hist->data_r[i] = hist->data_g[i] = hist->data_b[i] = hist->data_a[i] =
-          0.0f;
+    if (x < 0 || y < 0 || x >= ibuf.x || y >= ibuf.y) {
+      hist.data_luma[i] = hist.data_r[i] = hist.data_g[i] = hist.data_b[i] = hist.data_a[i] = 0.0f;
     }
     else {
-      if (float *fp = ibuf->float_data_for_write()) {
+      if (const float *fp = ibuf.float_data_for_write()) {
         float rgba[4];
-        fp = (fp + (ibuf->channels) * (y * ibuf->x + x));
+        fp = (fp + (ibuf.channels) * (y * ibuf.x + x));
 
-        switch (ibuf->channels) {
+        switch (ibuf.channels) {
           case 4:
             copy_v4_v4(rgba, fp);
             cm_processor->apply_v4(rgba);
@@ -1695,19 +1692,19 @@ void BKE_histogram_update_sample_line(Histogram *hist,
             BLI_assert_unreachable();
         }
 
-        hist->data_luma[i] = IMB_colormanagement_get_luminance(rgba);
-        hist->data_r[i] = rgba[0];
-        hist->data_g[i] = rgba[1];
-        hist->data_b[i] = rgba[2];
-        hist->data_a[i] = rgba[3];
+        hist.data_luma[i] = IMB_colormanagement_get_luminance(rgba);
+        hist.data_r[i] = rgba[0];
+        hist.data_g[i] = rgba[1];
+        hist.data_b[i] = rgba[2];
+        hist.data_a[i] = rgba[3];
       }
-      else if (uchar *cp = ibuf->byte_data_for_write()) {
-        cp = cp + 4 * (y * ibuf->x + x);
-        hist->data_luma[i] = float(IMB_colormanagement_get_luminance_byte(cp)) / 255.0f;
-        hist->data_r[i] = float(cp[0]) / 255.0f;
-        hist->data_g[i] = float(cp[1]) / 255.0f;
-        hist->data_b[i] = float(cp[2]) / 255.0f;
-        hist->data_a[i] = float(cp[3]) / 255.0f;
+      else if (const uchar *cp = ibuf.byte_data_for_write()) {
+        cp = cp + 4 * (y * ibuf.x + x);
+        hist.data_luma[i] = float(IMB_colormanagement_get_luminance_byte(cp)) / 255.0f;
+        hist.data_r[i] = float(cp[0]) / 255.0f;
+        hist.data_g[i] = float(cp[1]) / 255.0f;
+        hist.data_b[i] = float(cp[2]) / 255.0f;
+        hist.data_a[i] = float(cp[3]) / 255.0f;
       }
     }
   }
@@ -1738,47 +1735,45 @@ struct ScopesUpdateDataChunk {
   float min[3], max[3];
 };
 
-static void scopes_update_cb(void *__restrict userdata,
-                             const int y,
-                             const TaskParallelTLS *__restrict tls)
+static void scopes_update_cb(void *__restrict userdata, const int y, const TaskParallelTLS &tls)
 {
-  const ScopesUpdateData *data = static_cast<const ScopesUpdateData *>(userdata);
+  const ScopesUpdateData &data = *static_cast<const ScopesUpdateData *>(userdata);
 
-  Scopes *scopes = data->scopes;
-  const ImBuf *ibuf = data->ibuf;
-  ColormanageProcessor *cm_processor_positions = data->cm_processor_positions;
-  ColormanageProcessor *cm_processor_colors = data->cm_processor_colors;
-  const int ycc_mode = data->ycc_mode;
+  Scopes &scopes = *data.scopes;
+  const ImBuf &ibuf = *data.ibuf;
+  const ColormanageProcessor *cm_processor_positions = data.cm_processor_positions;
+  const ColormanageProcessor *cm_processor_colors = data.cm_processor_colors;
+  const int ycc_mode = data.ycc_mode;
 
-  ScopesUpdateDataChunk *data_chunk = static_cast<ScopesUpdateDataChunk *>(tls->userdata_chunk);
-  uint *bin_lum = data_chunk->bin_lum;
-  uint *bin_r = data_chunk->bin_r;
-  uint *bin_g = data_chunk->bin_g;
-  uint *bin_b = data_chunk->bin_b;
-  uint *bin_a = data_chunk->bin_a;
-  float *min = data_chunk->min;
-  float *max = data_chunk->max;
+  ScopesUpdateDataChunk &data_chunk = *static_cast<ScopesUpdateDataChunk *>(tls.userdata_chunk);
+  uint *bin_lum = data_chunk.bin_lum;
+  uint *bin_r = data_chunk.bin_r;
+  uint *bin_g = data_chunk.bin_g;
+  uint *bin_b = data_chunk.bin_b;
+  uint *bin_a = data_chunk.bin_a;
+  float *min = data_chunk.min;
+  float *max = data_chunk.max;
 
   const float *rf = nullptr;
   const uchar *rc = nullptr;
-  const int rows_per_sample_line = ibuf->y / scopes->sample_lines;
+  const int rows_per_sample_line = ibuf.y / scopes.sample_lines;
   const int savedlines = y / rows_per_sample_line;
-  const bool do_sample_line = (savedlines < scopes->sample_lines) &&
+  const bool do_sample_line = (savedlines < scopes.sample_lines) &&
                               (y % rows_per_sample_line) == 0;
-  const int channels = (data->float_data) ? ibuf->channels : 4;
+  const int channels = (data.float_data) ? ibuf.channels : 4;
 
-  if (data->float_data) {
-    rf = data->float_data + size_t(y) * ibuf->x * channels;
+  if (data.float_data) {
+    rf = data.float_data + size_t(y) * ibuf.x * channels;
   }
   else {
-    rc = data->byte_data + size_t(y) * ibuf->x * channels;
+    rc = data.byte_data + size_t(y) * ibuf.x * channels;
   }
 
-  for (int x = 0; x < ibuf->x; x++) {
+  for (int x = 0; x < ibuf.x; x++) {
     float rgba[4], luma;
 
-    if (data->float_data) {
-      switch (ibuf->channels) {
+    if (data.float_data) {
+      switch (ibuf.channels) {
         case 4:
           copy_v4_v4(rgba, rf);
           break;
@@ -1812,7 +1807,7 @@ static void scopes_update_cb(void *__restrict userdata,
     }
 
     /* we still need luma for histogram */
-    luma = math::dot(data->luma_coefficients, float3(position_rgba));
+    luma = math::dot(data.luma_coefficients, float3(position_rgba));
 
     /* check for min max */
     float position_ycc[3];
@@ -1823,9 +1818,9 @@ static void scopes_update_cb(void *__restrict userdata,
       rgb_to_ycc(position_rgba[0],
                  position_rgba[1],
                  position_rgba[2],
-                 &position_ycc[0],
-                 &position_ycc[1],
-                 &position_ycc[2],
+                 position_ycc[0],
+                 position_ycc[1],
+                 position_ycc[2],
                  ycc_mode);
       mul_v3_fl(position_ycc, INV_255);
       minmax_v3v3_v3(min, max, position_ycc);
@@ -1839,12 +1834,12 @@ static void scopes_update_cb(void *__restrict userdata,
 
     /* save sample if needed */
     if (do_sample_line) {
-      const float fx = float(x) / float(ibuf->x);
-      const int idx = 2 * (ibuf->x * savedlines + x);
+      const float fx = float(x) / float(ibuf.x);
+      const int idx = 2 * (ibuf.x * savedlines + x);
 
       save_sample_line(scopes,
                        cm_processor_colors,
-                       data->yuv_matrix,
+                       data.yuv_matrix,
                        idx,
                        fx,
                        position_rgba,
@@ -1858,22 +1853,22 @@ static void scopes_update_reduce(const void *__restrict /*userdata*/,
                                  void *__restrict chunk_join,
                                  void *__restrict chunk)
 {
-  ScopesUpdateDataChunk *join_chunk = static_cast<ScopesUpdateDataChunk *>(chunk_join);
-  const ScopesUpdateDataChunk *data_chunk = static_cast<const ScopesUpdateDataChunk *>(chunk);
+  ScopesUpdateDataChunk &join_chunk = *static_cast<ScopesUpdateDataChunk *>(chunk_join);
+  const ScopesUpdateDataChunk &data_chunk = *static_cast<const ScopesUpdateDataChunk *>(chunk);
 
-  uint *bin_lum = join_chunk->bin_lum;
-  uint *bin_r = join_chunk->bin_r;
-  uint *bin_g = join_chunk->bin_g;
-  uint *bin_b = join_chunk->bin_b;
-  uint *bin_a = join_chunk->bin_a;
-  const uint *bin_lum_c = data_chunk->bin_lum;
-  const uint *bin_r_c = data_chunk->bin_r;
-  const uint *bin_g_c = data_chunk->bin_g;
-  const uint *bin_b_c = data_chunk->bin_b;
-  const uint *bin_a_c = data_chunk->bin_a;
+  uint *bin_lum = join_chunk.bin_lum;
+  uint *bin_r = join_chunk.bin_r;
+  uint *bin_g = join_chunk.bin_g;
+  uint *bin_b = join_chunk.bin_b;
+  uint *bin_a = join_chunk.bin_a;
+  const uint *bin_lum_c = data_chunk.bin_lum;
+  const uint *bin_r_c = data_chunk.bin_r;
+  const uint *bin_g_c = data_chunk.bin_g;
+  const uint *bin_b_c = data_chunk.bin_b;
+  const uint *bin_a_c = data_chunk.bin_a;
 
-  const float *min = data_chunk->min;
-  const float *max = data_chunk->max;
+  const float *min = data_chunk.min;
+  const float *max = data_chunk.max;
 
   for (int b = 256; b--;) {
     bin_lum[b] += bin_lum_c[b];
@@ -1884,15 +1879,15 @@ static void scopes_update_reduce(const void *__restrict /*userdata*/,
   }
 
   for (int c = 3; c--;) {
-    join_chunk->min[c] = std::min(min[c], join_chunk->min[c]);
-    join_chunk->max[c] = std::max(max[c], join_chunk->max[c]);
+    join_chunk.min[c] = std::min(min[c], join_chunk.min[c]);
+    join_chunk.max[c] = std::max(max[c], join_chunk.max[c]);
   }
 }
 
-void BKE_scopes_update(Scopes *scopes,
-                       ImBuf *ibuf,
+void BKE_scopes_update(Scopes &scopes,
+                       const ImBuf &ibuf,
                        const ColorManagedViewSettings *view_settings,
-                       const ColorManagedDisplaySettings *display_settings)
+                       const ColorManagedDisplaySettings &display_settings)
 {
   int a;
   uint nl, na, nr, ng, nb;
@@ -1901,27 +1896,27 @@ void BKE_scopes_update(Scopes *scopes,
   std::optional<ColormanageProcessor> cm_processor_positions;
   std::optional<ColormanageProcessor> cm_processor_colors;
 
-  if (!ibuf->byte_data() && !ibuf->float_data()) {
+  if (!ibuf.byte_data() && !ibuf.float_data()) {
     return;
   }
 
-  if (scopes->ok == 1) {
+  if (scopes.ok == 1) {
     return;
   }
 
-  if (scopes->hist.ymax == 0.0f) {
-    scopes->hist.ymax = 1.0f;
+  if (scopes.hist.ymax == 0.0f) {
+    scopes.hist.ymax = 1.0f;
   }
 
   /* hmmmm */
-  if (!ELEM(ibuf->channels, 3, 4)) {
+  if (!ELEM(ibuf.channels, 3, 4)) {
     return;
   }
 
-  scopes->hist.channels = 3;
-  scopes->hist.x_resolution = 256;
+  scopes.hist.channels = 3;
+  scopes.hist.x_resolution = 256;
 
-  switch (scopes->wavefrm_mode) {
+  switch (scopes.wavefrm_mode) {
     case SCOPES_WAVEFRM_RGB:
     /* fall-through */
     case SCOPES_WAVEFRM_RGB_PARADE:
@@ -1940,47 +1935,47 @@ void BKE_scopes_update(Scopes *scopes,
   }
 
   /* convert to number of lines with logarithmic scale */
-  scopes->sample_lines = (scopes->accuracy * 0.01f) * (scopes->accuracy * 0.01f) * ibuf->y;
-  CLAMP_MIN(scopes->sample_lines, 1);
+  scopes.sample_lines = (scopes.accuracy * 0.01f) * (scopes.accuracy * 0.01f) * ibuf.y;
+  CLAMP_MIN(scopes.sample_lines, 1);
 
-  if (scopes->sample_full) {
-    scopes->sample_lines = ibuf->y;
+  if (scopes.sample_full) {
+    scopes.sample_lines = ibuf.y;
   }
 
   /* scan the image */
   for (a = 0; a < 3; a++) {
-    scopes->minmax[a][0] = 25500.0f;
-    scopes->minmax[a][1] = -25500.0f;
+    scopes.minmax[a][0] = 25500.0f;
+    scopes.minmax[a][1] = -25500.0f;
   }
 
-  scopes->waveform_tot = ibuf->x * scopes->sample_lines;
+  scopes.waveform_tot = ibuf.x * scopes.sample_lines;
 
-  if (scopes->waveform_1) {
-    MEM_delete(scopes->waveform_1);
+  if (scopes.waveform_1) {
+    MEM_delete(scopes.waveform_1);
   }
-  if (scopes->waveform_2) {
-    MEM_delete(scopes->waveform_2);
+  if (scopes.waveform_2) {
+    MEM_delete(scopes.waveform_2);
   }
-  if (scopes->waveform_3) {
-    MEM_delete(scopes->waveform_3);
+  if (scopes.waveform_3) {
+    MEM_delete(scopes.waveform_3);
   }
-  if (scopes->vecscope) {
-    MEM_delete(scopes->vecscope);
+  if (scopes.vecscope) {
+    MEM_delete(scopes.vecscope);
   }
-  if (scopes->vecscope_rgb) {
-    MEM_delete(scopes->vecscope_rgb);
+  if (scopes.vecscope_rgb) {
+    MEM_delete(scopes.vecscope_rgb);
   }
 
-  scopes->waveform_1 = MEM_new_array_zeroed<float>(2 * size_t(scopes->waveform_tot),
-                                                   "waveform point channel 1");
-  scopes->waveform_2 = MEM_new_array_zeroed<float>(2 * size_t(scopes->waveform_tot),
-                                                   "waveform point channel 2");
-  scopes->waveform_3 = MEM_new_array_zeroed<float>(2 * size_t(scopes->waveform_tot),
-                                                   "waveform point channel 3");
-  scopes->vecscope = MEM_new_array_zeroed<float>(2 * size_t(scopes->waveform_tot),
-                                                 "vectorscope point channel");
-  scopes->vecscope_rgb = MEM_new_array_zeroed<float>(3 * size_t(scopes->waveform_tot),
-                                                     "vectorscope color channel");
+  scopes.waveform_1 = MEM_new_array_zeroed<float>(2 * size_t(scopes.waveform_tot),
+                                                  "waveform point channel 1");
+  scopes.waveform_2 = MEM_new_array_zeroed<float>(2 * size_t(scopes.waveform_tot),
+                                                  "waveform point channel 2");
+  scopes.waveform_3 = MEM_new_array_zeroed<float>(2 * size_t(scopes.waveform_tot),
+                                                  "waveform point channel 3");
+  scopes.vecscope = MEM_new_array_zeroed<float>(2 * size_t(scopes.waveform_tot),
+                                                "vectorscope point channel");
+  scopes.vecscope_rgb = MEM_new_array_zeroed<float>(3 * size_t(scopes.waveform_tot),
+                                                    "vectorscope color channel");
 
   cm_processor_positions = ColormanageProcessor::display_processor_for_imbuf(
       ibuf, view_settings, display_settings, DISPLAY_SPACE_SCOPE);
@@ -1992,27 +1987,27 @@ void BKE_scopes_update(Scopes *scopes,
 
   /* Keep number of threads in sync with the merge parts below. */
   ScopesUpdateData data{};
-  data.scopes = scopes;
-  data.ibuf = ibuf;
+  data.scopes = &scopes;
+  data.ibuf = &ibuf;
   data.cm_processor_positions = (cm_processor_positions) ? &cm_processor_positions.value() :
                                                            nullptr;
   data.cm_processor_colors = (cm_processor_colors) ? &cm_processor_colors.value() : nullptr;
   data.luma_coefficients = scope_info.luma_coefficients;
   data.yuv_matrix = scope_info.yuv_matrix;
-  data.float_data = ibuf->float_data();
-  data.byte_data = ibuf->byte_data();
+  data.float_data = ibuf.float_data();
+  data.byte_data = ibuf.byte_data();
   data.ycc_mode = ycc_mode;
 
   ScopesUpdateDataChunk data_chunk = {{0}};
   INIT_MINMAX(data_chunk.min, data_chunk.max);
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (ibuf->y > 256);
+  BLI_parallel_range_settings_defaults(settings);
+  settings.use_threading = (ibuf.y > 256);
   settings.userdata_chunk = &data_chunk;
   settings.userdata_chunk_size = sizeof(data_chunk);
   settings.func_reduce = scopes_update_reduce;
-  BLI_task_parallel_range(0, ibuf->y, &data, scopes_update_cb, &settings);
+  BLI_task_parallel_range(0, ibuf.y, &data, scopes_update_cb, settings);
 
   /* convert hist data to float (proportional to max count) */
   nl = na = nr = nb = ng = 0;
@@ -2030,161 +2025,161 @@ void BKE_scopes_update(Scopes *scopes,
   divb = nb ? 1.0 / double(nb) : 1.0;
 
   for (a = 0; a < 256; a++) {
-    scopes->hist.data_luma[a] = data_chunk.bin_lum[a] * divl;
-    scopes->hist.data_r[a] = data_chunk.bin_r[a] * divr;
-    scopes->hist.data_g[a] = data_chunk.bin_g[a] * divg;
-    scopes->hist.data_b[a] = data_chunk.bin_b[a] * divb;
-    scopes->hist.data_a[a] = data_chunk.bin_a[a] * diva;
+    scopes.hist.data_luma[a] = data_chunk.bin_lum[a] * divl;
+    scopes.hist.data_r[a] = data_chunk.bin_r[a] * divr;
+    scopes.hist.data_g[a] = data_chunk.bin_g[a] * divg;
+    scopes.hist.data_b[a] = data_chunk.bin_b[a] * divb;
+    scopes.hist.data_a[a] = data_chunk.bin_a[a] * diva;
   }
 
-  scopes->ok = 1;
+  scopes.ok = 1;
 }
 
-void BKE_scopes_free(Scopes *scopes)
+void BKE_scopes_free(Scopes &scopes)
 {
-  MEM_SAFE_DELETE(scopes->waveform_1);
-  MEM_SAFE_DELETE(scopes->waveform_2);
-  MEM_SAFE_DELETE(scopes->waveform_3);
-  MEM_SAFE_DELETE(scopes->vecscope);
-  MEM_SAFE_DELETE(scopes->vecscope_rgb);
+  MEM_SAFE_DELETE(scopes.waveform_1);
+  MEM_SAFE_DELETE(scopes.waveform_2);
+  MEM_SAFE_DELETE(scopes.waveform_3);
+  MEM_SAFE_DELETE(scopes.vecscope);
+  MEM_SAFE_DELETE(scopes.vecscope_rgb);
 }
 
-void BKE_scopes_new(Scopes *scopes)
+void BKE_scopes_new(Scopes &scopes)
 {
-  scopes->accuracy = 30.0;
-  scopes->hist.mode = HISTO_MODE_RGB;
-  scopes->wavefrm_alpha = 0.3;
-  scopes->vecscope_alpha = 0.3;
-  scopes->wavefrm_height = 100;
-  scopes->vecscope_height = 100;
-  scopes->hist.height = 100;
-  scopes->ok = 0;
-  scopes->waveform_1 = nullptr;
-  scopes->waveform_2 = nullptr;
-  scopes->waveform_3 = nullptr;
-  scopes->vecscope = nullptr;
-  scopes->vecscope_rgb = nullptr;
+  scopes.accuracy = 30.0;
+  scopes.hist.mode = HISTO_MODE_RGB;
+  scopes.wavefrm_alpha = 0.3;
+  scopes.vecscope_alpha = 0.3;
+  scopes.wavefrm_height = 100;
+  scopes.vecscope_height = 100;
+  scopes.hist.height = 100;
+  scopes.ok = 0;
+  scopes.waveform_1 = nullptr;
+  scopes.waveform_2 = nullptr;
+  scopes.waveform_3 = nullptr;
+  scopes.vecscope = nullptr;
+  scopes.vecscope_rgb = nullptr;
 }
 
-void BKE_color_managed_display_settings_init(ColorManagedDisplaySettings *settings)
+void BKE_color_managed_display_settings_init(ColorManagedDisplaySettings &settings)
 {
   const char *display_name = IMB_colormanagement_display_get_default_name();
 
-  STRNCPY_UTF8(settings->display_device, display_name);
-  settings->emulation = COLORMANAGE_DISPLAY_EMULATION_AUTO;
+  STRNCPY_UTF8(settings.display_device, display_name);
+  settings.emulation = COLORMANAGE_DISPLAY_EMULATION_AUTO;
 }
 
-void BKE_color_managed_display_settings_copy(ColorManagedDisplaySettings *new_settings,
-                                             const ColorManagedDisplaySettings *settings)
+void BKE_color_managed_display_settings_copy(ColorManagedDisplaySettings &new_settings,
+                                             const ColorManagedDisplaySettings &settings)
 {
-  STRNCPY_UTF8(new_settings->display_device, settings->display_device);
-  new_settings->emulation = settings->emulation;
+  STRNCPY_UTF8(new_settings.display_device, settings.display_device);
+  new_settings.emulation = settings.emulation;
 }
 
-void BKE_color_managed_view_settings_init(ColorManagedViewSettings *view_settings,
-                                          const ColorManagedDisplaySettings *display_settings,
+void BKE_color_managed_view_settings_init(ColorManagedViewSettings &view_settings,
+                                          const ColorManagedDisplaySettings &display_settings,
                                           const char *view_transform)
 {
   const ColorManagedDisplay *display = IMB_colormanagement_display_get_named(
-      display_settings->display_device);
+      display_settings.display_device);
   BLI_assert(display);
 
   if (!view_transform) {
-    view_transform = IMB_colormanagement_display_get_default_view_transform_name(display);
+    view_transform = IMB_colormanagement_display_get_default_view_transform_name(*display);
   }
 
   /* TODO(sergey): Find a way to make look query more reliable with non
    * default configuration. */
-  STRNCPY_UTF8(view_settings->view_transform, view_transform);
-  STRNCPY_UTF8(view_settings->look, "None");
+  STRNCPY_UTF8(view_settings.view_transform, view_transform);
+  STRNCPY_UTF8(view_settings.look, "None");
 
-  view_settings->flag = eColorManageView_Flag{};
-  view_settings->gamma = 1.0f;
-  view_settings->exposure = 0.0f;
-  view_settings->temperature = 6500.0f;
-  view_settings->tint = 10.0f;
-  view_settings->curve_mapping = nullptr;
+  view_settings.flag = eColorManageView_Flag{};
+  view_settings.gamma = 1.0f;
+  view_settings.exposure = 0.0f;
+  view_settings.temperature = 6500.0f;
+  view_settings.tint = 10.0f;
+  view_settings.curve_mapping = nullptr;
 
   IMB_colormanagement_validate_settings(display_settings, view_settings);
 }
 
-void BKE_color_managed_view_settings_copy(ColorManagedViewSettings *new_settings,
-                                          const ColorManagedViewSettings *settings)
+void BKE_color_managed_view_settings_copy(ColorManagedViewSettings &new_settings,
+                                          const ColorManagedViewSettings &settings)
 {
   BKE_color_managed_view_settings_copy_keep_curve_mapping(new_settings, settings);
 
-  if (settings->curve_mapping) {
-    new_settings->curve_mapping = BKE_curvemapping_copy(settings->curve_mapping);
+  if (settings.curve_mapping) {
+    new_settings.curve_mapping = BKE_curvemapping_copy(settings.curve_mapping);
   }
   else {
-    new_settings->curve_mapping = nullptr;
+    new_settings.curve_mapping = nullptr;
   }
 }
 
 void BKE_color_managed_view_settings_copy_keep_curve_mapping(
-    ColorManagedViewSettings *new_settings, const ColorManagedViewSettings *settings)
+    ColorManagedViewSettings &new_settings, const ColorManagedViewSettings &settings)
 {
-  STRNCPY_UTF8(new_settings->look, settings->look);
-  STRNCPY_UTF8(new_settings->view_transform, settings->view_transform);
+  STRNCPY_UTF8(new_settings.look, settings.look);
+  STRNCPY_UTF8(new_settings.view_transform, settings.view_transform);
 
-  new_settings->flag = settings->flag;
-  new_settings->exposure = settings->exposure;
-  new_settings->gamma = settings->gamma;
-  new_settings->temperature = settings->temperature;
-  new_settings->tint = settings->tint;
+  new_settings.flag = settings.flag;
+  new_settings.exposure = settings.exposure;
+  new_settings.gamma = settings.gamma;
+  new_settings.temperature = settings.temperature;
+  new_settings.tint = settings.tint;
 }
 
-void BKE_color_managed_view_settings_free(ColorManagedViewSettings *settings)
+void BKE_color_managed_view_settings_free(ColorManagedViewSettings &settings)
 {
-  if (settings->curve_mapping) {
-    BKE_curvemapping_free(settings->curve_mapping);
-    settings->curve_mapping = nullptr;
+  if (settings.curve_mapping) {
+    BKE_curvemapping_free(settings.curve_mapping);
+    settings.curve_mapping = nullptr;
   }
 }
 
-void BKE_color_managed_view_settings_blend_write(BlendWriter *writer,
-                                                 const ColorManagedViewSettings *settings)
+void BKE_color_managed_view_settings_blend_write(BlendWriter &writer,
+                                                 const ColorManagedViewSettings &settings)
 {
-  if (settings->curve_mapping) {
-    BKE_curvemapping_blend_write(writer, settings->curve_mapping);
+  if (settings.curve_mapping) {
+    BKE_curvemapping_blend_write(writer, settings.curve_mapping);
   }
 }
 
-void BKE_color_managed_view_settings_blend_read_data(BlendDataReader *reader,
-                                                     ColorManagedViewSettings *settings)
+void BKE_color_managed_view_settings_blend_read_data(BlendDataReader &reader,
+                                                     ColorManagedViewSettings &settings)
 {
-  BLO_read_struct(reader, CurveMapping, &settings->curve_mapping);
+  BLO_read_struct(reader, CurveMapping, &settings.curve_mapping);
 
-  if (settings->curve_mapping) {
-    BKE_curvemapping_blend_read(reader, settings->curve_mapping);
+  if (settings.curve_mapping) {
+    BKE_curvemapping_blend_read(&reader, *settings.curve_mapping);
   }
 }
 
 void BKE_color_managed_colorspace_settings_init(
-    ColorManagedColorspaceSettings *colorspace_settings)
+    ColorManagedColorspaceSettings &colorspace_settings)
 {
-  STRNCPY_UTF8(colorspace_settings->name, "");
-  STRNCPY_UTF8(colorspace_settings->interop_id, "");
+  STRNCPY_UTF8(colorspace_settings.name, "");
+  STRNCPY_UTF8(colorspace_settings.interop_id, "");
 }
 
 void BKE_color_managed_colorspace_settings_copy(
-    ColorManagedColorspaceSettings *colorspace_settings,
-    const ColorManagedColorspaceSettings *settings)
+    ColorManagedColorspaceSettings &colorspace_settings,
+    const ColorManagedColorspaceSettings &settings)
 {
-  STRNCPY_UTF8(colorspace_settings->name, settings->name);
-  STRNCPY_UTF8(colorspace_settings->interop_id, settings->interop_id);
+  STRNCPY_UTF8(colorspace_settings.name, settings.name);
+  STRNCPY_UTF8(colorspace_settings.interop_id, settings.interop_id);
 }
 
-bool BKE_color_managed_colorspace_settings_equals(const ColorManagedColorspaceSettings *settings1,
-                                                  const ColorManagedColorspaceSettings *settings2)
+bool BKE_color_managed_colorspace_settings_equals(const ColorManagedColorspaceSettings &settings1,
+                                                  const ColorManagedColorspaceSettings &settings2)
 {
-  return STREQ(settings1->name, settings2->name);
+  return STREQ(settings1.name, settings2.name);
 }
 
-bool BKE_curvemapping_equals(const CurveMapping *a_ptr, const CurveMapping *b_ptr)
+bool BKE_curvemapping_equals(const CurveMapping &a_ptr, const CurveMapping &b_ptr)
 {
-  const CurveMapping &a = *a_ptr;
-  const CurveMapping &b = *b_ptr;
+  const CurveMapping &a = a_ptr;
+  const CurveMapping &b = b_ptr;
   /* CUMA_PREMULLED is ignored because it's a runtime flag. */
   if ((a.flag & ~CUMA_PREMULLED) != (b.flag & ~CUMA_PREMULLED) || a.tone != b.tone ||
       a.preset != b.preset)
@@ -2229,7 +2224,7 @@ bool BKE_curvemapping_equals(const CurveMapping *a_ptr, const CurveMapping *b_pt
 
 static void *idp_struct_curvemapping_create()
 {
-  return BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
+  return &BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 static void *idp_struct_curvemapping_copy(const void *src, const int /*flag*/)
@@ -2244,22 +2239,22 @@ static void idp_struct_curvemapping_free(void *data)
 
 static void idp_struct_curvemapping_blend_write(BlendWriter *writer, const void *data)
 {
-  BKE_curvemapping_blend_write(writer, static_cast<const CurveMapping *>(data));
+  BKE_curvemapping_blend_write(*writer, static_cast<const CurveMapping *>(data));
 }
 
 static void idp_struct_curvemapping_blend_read(BlendDataReader *reader, void **data_p)
 {
   CurveMapping **cm = reinterpret_cast<CurveMapping **>(data_p);
-  BLO_read_struct(reader, CurveMapping, cm);
+  BLO_read_struct(*reader, CurveMapping, cm);
   if (*cm) {
-    BKE_curvemapping_blend_read(reader, *cm);
+    BKE_curvemapping_blend_read(reader, **cm);
   }
 }
 
 static bool idp_struct_curvemapping_equals(const void *a, const void *b)
 {
-  return BKE_curvemapping_equals(static_cast<const CurveMapping *>(a),
-                                 static_cast<const CurveMapping *>(b));
+  return BKE_curvemapping_equals(*static_cast<const CurveMapping *>(a),
+                                 *static_cast<const CurveMapping *>(b));
 }
 
 static const IDPropertyStructTypeInfo idp_struct_type_curvemapping = {

@@ -25,12 +25,12 @@ VolumeComponent::~VolumeComponent()
 
 GeometryComponentPtr VolumeComponent::copy() const
 {
-  VolumeComponent *new_component = new VolumeComponent();
+  VolumeComponent &new_component = *new VolumeComponent();
   if (volume_ != nullptr) {
-    new_component->volume_ = BKE_volume_copy_for_eval(volume_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.volume_ = BKE_volume_copy_for_eval(*volume_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void VolumeComponent::clear()
@@ -49,11 +49,11 @@ bool VolumeComponent::has_volume() const
   return volume_ != nullptr;
 }
 
-void VolumeComponent::replace(Volume *volume, GeometryOwnershipType ownership)
+void VolumeComponent::replace(Volume &volume, GeometryOwnershipType ownership)
 {
   BLI_assert(this->is_mutable());
   this->clear();
-  volume_ = volume;
+  volume_ = &volume;
   ownership_ = ownership;
 }
 
@@ -74,7 +74,7 @@ Volume *VolumeComponent::get_for_write()
 {
   BLI_assert(this->is_mutable());
   if (ownership_ == GeometryOwnershipType::ReadOnly) {
-    volume_ = BKE_volume_copy_for_eval(volume_);
+    volume_ = BKE_volume_copy_for_eval(*volume_);
     ownership_ = GeometryOwnershipType::Owned;
   }
   return volume_;
@@ -90,7 +90,7 @@ void VolumeComponent::ensure_owns_direct_data()
   BLI_assert(this->is_mutable());
   if (ownership_ != GeometryOwnershipType::Owned) {
     if (volume_) {
-      volume_ = BKE_volume_copy_for_eval(volume_);
+      volume_ = BKE_volume_copy_for_eval(*volume_);
     }
     ownership_ = GeometryOwnershipType::Owned;
   }

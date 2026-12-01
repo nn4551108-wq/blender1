@@ -38,14 +38,14 @@ namespace blender {
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_base(IDPropertyUIData *ui_data,
+static bool idprop_ui_data_update_base(IDPropertyUIData &ui_data,
                                        const char *rna_subtype,
                                        const char *description)
 {
   if (rna_subtype != nullptr) {
     if (pyrna_enum_value_from_id(rna_enum_property_subtype_items,
                                  rna_subtype,
-                                 &ui_data->rna_subtype,
+                                 ui_data.rna_subtype,
                                  "IDPropertyUIManager.update") == -1)
     {
       return false;
@@ -53,17 +53,17 @@ static bool idprop_ui_data_update_base(IDPropertyUIData *ui_data,
   }
 
   if (description != nullptr) {
-    ui_data->description = BLI_strdup(description);
+    ui_data.description = BLI_strdup(description);
   }
 
   return true;
 }
 
 /* Utility function for parsing ints in an if statement. */
-static bool py_long_as_int(PyObject *py_long, int *r_int)
+static bool py_long_as_int(PyObject *py_long, int &r_int)
 {
   if (PyLong_CheckExact(py_long)) {
-    *r_int = int(PyLong_AS_LONG(py_long));
+    r_int = int(PyLong_AS_LONG(py_long));
     return true;
   }
   return false;
@@ -100,18 +100,18 @@ static bool try_parse_enum_item(PyObject *py_item, const int index, IDPropertyUI
     item.value = index;
   }
   else if (item_size == 4) {
-    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 3), &item.value)) {
+    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 3), item.value)) {
       return false;
     }
   }
   else if (item_size == 5) {
     /* Must have icon value or name. */
-    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 3), &item.icon) &&
+    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 3), item.icon) &&
         !(icon_name = PyUnicode_AsUTF8(PyTuple_GET_ITEM(py_item, 3))))
     {
       return false;
     }
-    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 4), &item.value)) {
+    if (!py_long_as_int(PyTuple_GET_ITEM(py_item, 4), item.value)) {
       return false;
     }
   }
@@ -120,7 +120,7 @@ static bool try_parse_enum_item(PyObject *py_item, const int index, IDPropertyUI
   item.name = BLI_strdup(name);
   item.description = BLI_strdup_null(description);
   if (icon_name) {
-    RNA_enum_value_from_identifier(rna_enum_icon_items, icon_name, &item.icon);
+    RNA_enum_value_from_identifier(rna_enum_icon_items, icon_name, item.icon);
   }
   return true;
 }
@@ -162,12 +162,12 @@ static IDPropertyUIDataEnumItem *idprop_enum_items_from_py(PyObject *seq_fast, i
  * \note The default value needs special handling because for array IDProperties it can
  * be a single value or an array, but for non-array properties it can only be a value.
  */
-static bool idprop_ui_data_update_int_default(IDProperty *idprop,
-                                              IDPropertyUIDataInt *ui_data,
+static bool idprop_ui_data_update_int_default(const IDProperty &idprop,
+                                              IDPropertyUIDataInt &ui_data,
                                               PyObject *default_value)
 {
   if (PySequence_Check(default_value)) {
-    if (idprop->type != IDP_ARRAY) {
+    if (idprop.type != IDP_ARRAY) {
       PyErr_SetString(PyExc_TypeError, "Only array properties can have array default values");
       return false;
     }
@@ -182,8 +182,8 @@ static bool idprop_ui_data_update_int_default(IDProperty *idprop,
       return false;
     }
 
-    ui_data->default_array_len = len;
-    ui_data->default_array = new_default_array;
+    ui_data.default_array_len = len;
+    ui_data.default_array = new_default_array;
   }
   else {
     const int value = PyC_Long_AsI32(default_value);
@@ -193,10 +193,10 @@ static bool idprop_ui_data_update_int_default(IDProperty *idprop,
     }
 
     /* Use the non-array default, even for arrays, also prevent dangling pointer, see #127952. */
-    ui_data->default_array = nullptr;
-    ui_data->default_array_len = 0;
+    ui_data.default_array = nullptr;
+    ui_data.default_array_len = 0;
 
-    ui_data->default_value = value;
+    ui_data.default_value = value;
   }
 
   return true;
@@ -205,7 +205,7 @@ static bool idprop_ui_data_update_int_default(IDProperty *idprop,
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObject *kwargs)
+static bool idprop_ui_data_update_int(IDProperty &idprop, PyObject *args, PyObject *kwargs)
 {
   const char *rna_subtype = nullptr;
   const char *description = nullptr;
@@ -262,11 +262,11 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
   }
 
   /* Write to a temporary copy of the UI data in case some part of the parsing fails. */
-  IDPropertyUIDataInt *ui_data_orig = reinterpret_cast<IDPropertyUIDataInt *>(idprop->ui_data);
-  IDPropertyUIDataInt ui_data = *ui_data_orig;
+  IDPropertyUIDataInt &ui_data_orig = *reinterpret_cast<IDPropertyUIDataInt *>(idprop.ui_data);
+  IDPropertyUIDataInt ui_data = ui_data_orig;
 
-  if (!idprop_ui_data_update_base(&ui_data.base, rna_subtype, description)) {
-    IDP_ui_data_free_unique_contents(&ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+  if (!idprop_ui_data_update_base(ui_data.base, rna_subtype, description)) {
+    IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
     return false;
   }
 
@@ -295,9 +295,8 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
   }
 
   if (!ELEM(default_value, nullptr, Py_None)) {
-    if (!idprop_ui_data_update_int_default(idprop, &ui_data, default_value)) {
-      IDP_ui_data_free_unique_contents(
-          &ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+    if (!idprop_ui_data_update_int_default(idprop, ui_data, default_value)) {
+      IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
       return false;
     }
   }
@@ -306,8 +305,7 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
     PyObject *items_fast;
     if (!(items_fast = PySequence_Fast(items, "expected a sequence of tuples for the enum items")))
     {
-      IDP_ui_data_free_unique_contents(
-          &ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+      IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
       return false;
     }
 
@@ -330,8 +328,7 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
     }
 
     if (has_error) {
-      IDP_ui_data_free_unique_contents(
-          &ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+      IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
       return false;
     }
   }
@@ -341,8 +338,8 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
   }
 
   /* Write back to the property's UI data. */
-  IDP_ui_data_free_unique_contents(&ui_data_orig->base, IDP_ui_data_type(idprop), &ui_data.base);
-  *ui_data_orig = ui_data;
+  IDP_ui_data_free_unique_contents(ui_data_orig.base, IDP_ui_data_type(idprop), ui_data.base);
+  ui_data_orig = ui_data;
   return true;
 }
 
@@ -350,12 +347,12 @@ static bool idprop_ui_data_update_int(IDProperty *idprop, PyObject *args, PyObje
  * \note The default value needs special handling because for array IDProperties it can
  * be a single value or an array, but for non-array properties it can only be a value.
  */
-static bool idprop_ui_data_update_bool_default(IDProperty *idprop,
-                                               IDPropertyUIDataBool *ui_data,
+static bool idprop_ui_data_update_bool_default(const IDProperty &idprop,
+                                               IDPropertyUIDataBool &ui_data,
                                                PyObject *default_value)
 {
   if (PySequence_Check(default_value)) {
-    if (idprop->type != IDP_ARRAY) {
+    if (idprop.type != IDP_ARRAY) {
       PyErr_SetString(PyExc_TypeError, "Only array properties can have array default values");
       return false;
     }
@@ -373,8 +370,8 @@ static bool idprop_ui_data_update_bool_default(IDProperty *idprop,
       return false;
     }
 
-    ui_data->default_array_len = len;
-    ui_data->default_array = new_default_array;
+    ui_data.default_array_len = len;
+    ui_data.default_array = new_default_array;
   }
   else {
     const int value = PyC_Long_AsBool(default_value);
@@ -384,10 +381,10 @@ static bool idprop_ui_data_update_bool_default(IDProperty *idprop,
     }
 
     /* Use the non-array default, even for arrays, also prevent dangling pointer, see #127952. */
-    ui_data->default_array_len = 0;
-    ui_data->default_array = nullptr;
+    ui_data.default_array_len = 0;
+    ui_data.default_array = nullptr;
 
-    ui_data->default_value = (value != 0);
+    ui_data.default_value = (value != 0);
   }
 
   return true;
@@ -396,7 +393,7 @@ static bool idprop_ui_data_update_bool_default(IDProperty *idprop,
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_bool(IDProperty *idprop, PyObject *args, PyObject *kwargs)
+static bool idprop_ui_data_update_bool(IDProperty &idprop, PyObject *args, PyObject *kwargs)
 {
   const char *rna_subtype = nullptr;
   const char *description = nullptr;
@@ -418,25 +415,24 @@ static bool idprop_ui_data_update_bool(IDProperty *idprop, PyObject *args, PyObj
   }
 
   /* Write to a temporary copy of the UI data in case some part of the parsing fails. */
-  IDPropertyUIDataBool *ui_data_orig = reinterpret_cast<IDPropertyUIDataBool *>(idprop->ui_data);
-  IDPropertyUIDataBool ui_data = *ui_data_orig;
+  IDPropertyUIDataBool &ui_data_orig = *reinterpret_cast<IDPropertyUIDataBool *>(idprop.ui_data);
+  IDPropertyUIDataBool ui_data = ui_data_orig;
 
-  if (!idprop_ui_data_update_base(&ui_data.base, rna_subtype, description)) {
-    IDP_ui_data_free_unique_contents(&ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+  if (!idprop_ui_data_update_base(ui_data.base, rna_subtype, description)) {
+    IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
     return false;
   }
 
   if (!ELEM(default_value, nullptr, Py_None)) {
-    if (!idprop_ui_data_update_bool_default(idprop, &ui_data, default_value)) {
-      IDP_ui_data_free_unique_contents(
-          &ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+    if (!idprop_ui_data_update_bool_default(idprop, ui_data, default_value)) {
+      IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
       return false;
     }
   }
 
   /* Write back to the property's UI data. */
-  IDP_ui_data_free_unique_contents(&ui_data_orig->base, IDP_ui_data_type(idprop), &ui_data.base);
-  *ui_data_orig = ui_data;
+  IDP_ui_data_free_unique_contents(ui_data_orig.base, IDP_ui_data_type(idprop), ui_data.base);
+  ui_data_orig = ui_data;
   return true;
 }
 
@@ -444,12 +440,12 @@ static bool idprop_ui_data_update_bool(IDProperty *idprop, PyObject *args, PyObj
  * \note The default value needs special handling because for array IDProperties it can
  * be a single value or an array, but for non-array properties it can only be a value.
  */
-static bool idprop_ui_data_update_float_default(IDProperty *idprop,
-                                                IDPropertyUIDataFloat *ui_data,
+static bool idprop_ui_data_update_float_default(const IDProperty &idprop,
+                                                IDPropertyUIDataFloat &ui_data,
                                                 PyObject *default_value)
 {
   if (PySequence_Check(default_value)) {
-    if (idprop->type != IDP_ARRAY) {
+    if (idprop.type != IDP_ARRAY) {
       PyErr_SetString(PyExc_TypeError, "Only array properties can have array default values");
       return false;
     }
@@ -467,8 +463,8 @@ static bool idprop_ui_data_update_float_default(IDProperty *idprop,
       return false;
     }
 
-    ui_data->default_array_len = len;
-    ui_data->default_array = new_default_array;
+    ui_data.default_array_len = len;
+    ui_data.default_array = new_default_array;
   }
   else {
     const double value = PyFloat_AsDouble(default_value);
@@ -478,10 +474,10 @@ static bool idprop_ui_data_update_float_default(IDProperty *idprop,
     }
 
     /* Use the non-array default, even for arrays, also prevent dangling pointer, see #127952. */
-    ui_data->default_array_len = 0;
-    ui_data->default_array = nullptr;
+    ui_data.default_array_len = 0;
+    ui_data.default_array = nullptr;
 
-    ui_data->default_value = value;
+    ui_data.default_value = value;
   }
 
   return true;
@@ -490,7 +486,7 @@ static bool idprop_ui_data_update_float_default(IDProperty *idprop,
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_float(IDProperty *idprop, PyObject *args, PyObject *kwargs)
+static bool idprop_ui_data_update_float(IDProperty &idprop, PyObject *args, PyObject *kwargs)
 {
   const char *rna_subtype = nullptr;
   const char *description = nullptr;
@@ -548,11 +544,11 @@ static bool idprop_ui_data_update_float(IDProperty *idprop, PyObject *args, PyOb
   }
 
   /* Write to a temporary copy of the UI data in case some part of the parsing fails. */
-  IDPropertyUIDataFloat *ui_data_orig = reinterpret_cast<IDPropertyUIDataFloat *>(idprop->ui_data);
-  IDPropertyUIDataFloat ui_data = *ui_data_orig;
+  IDPropertyUIDataFloat &ui_data_orig = *reinterpret_cast<IDPropertyUIDataFloat *>(idprop.ui_data);
+  IDPropertyUIDataFloat ui_data = ui_data_orig;
 
-  if (!idprop_ui_data_update_base(&ui_data.base, rna_subtype, description)) {
-    IDP_ui_data_free_unique_contents(&ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+  if (!idprop_ui_data_update_base(ui_data.base, rna_subtype, description)) {
+    IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
     return false;
   }
 
@@ -584,23 +580,22 @@ static bool idprop_ui_data_update_float(IDProperty *idprop, PyObject *args, PyOb
   }
 
   if (!ELEM(default_value, nullptr, Py_None)) {
-    if (!idprop_ui_data_update_float_default(idprop, &ui_data, default_value)) {
-      IDP_ui_data_free_unique_contents(
-          &ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+    if (!idprop_ui_data_update_float_default(idprop, ui_data, default_value)) {
+      IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
       return false;
     }
   }
 
   /* Write back to the property's UI data. */
-  IDP_ui_data_free_unique_contents(&ui_data_orig->base, IDP_ui_data_type(idprop), &ui_data.base);
-  *ui_data_orig = ui_data;
+  IDP_ui_data_free_unique_contents(ui_data_orig.base, IDP_ui_data_type(idprop), ui_data.base);
+  ui_data_orig = ui_data;
   return true;
 }
 
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_string(IDProperty *idprop, PyObject *args, PyObject *kwargs)
+static bool idprop_ui_data_update_string(IDProperty &idprop, PyObject *args, PyObject *kwargs)
 {
   const char *rna_subtype = nullptr;
   const char *description = nullptr;
@@ -622,12 +617,12 @@ static bool idprop_ui_data_update_string(IDProperty *idprop, PyObject *args, PyO
   }
 
   /* Write to a temporary copy of the UI data in case some part of the parsing fails. */
-  IDPropertyUIDataString *ui_data_orig = reinterpret_cast<IDPropertyUIDataString *>(
-      idprop->ui_data);
-  IDPropertyUIDataString ui_data = *ui_data_orig;
+  IDPropertyUIDataString &ui_data_orig = *reinterpret_cast<IDPropertyUIDataString *>(
+      idprop.ui_data);
+  IDPropertyUIDataString ui_data = ui_data_orig;
 
-  if (!idprop_ui_data_update_base(&ui_data.base, rna_subtype, description)) {
-    IDP_ui_data_free_unique_contents(&ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+  if (!idprop_ui_data_update_base(ui_data.base, rna_subtype, description)) {
+    IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
     return false;
   }
 
@@ -636,15 +631,15 @@ static bool idprop_ui_data_update_string(IDProperty *idprop, PyObject *args, PyO
   }
 
   /* Write back to the property's UI data. */
-  IDP_ui_data_free_unique_contents(&ui_data_orig->base, IDP_ui_data_type(idprop), &ui_data.base);
-  *ui_data_orig = ui_data;
+  IDP_ui_data_free_unique_contents(ui_data_orig.base, IDP_ui_data_type(idprop), ui_data.base);
+  ui_data_orig = ui_data;
   return true;
 }
 
 /**
  * \return False when parsing fails, in which case caller should return nullptr.
  */
-static bool idprop_ui_data_update_id(IDProperty *idprop, PyObject *args, PyObject *kwargs)
+static bool idprop_ui_data_update_id(IDProperty &idprop, PyObject *args, PyObject *kwargs)
 {
   const char *rna_subtype = nullptr;
   const char *description = nullptr;
@@ -666,18 +661,18 @@ static bool idprop_ui_data_update_id(IDProperty *idprop, PyObject *args, PyObjec
   }
 
   /* Write to a temporary copy of the UI data in case some part of the parsing fails. */
-  IDPropertyUIDataID *ui_data_orig = reinterpret_cast<IDPropertyUIDataID *>(idprop->ui_data);
-  IDPropertyUIDataID ui_data = *ui_data_orig;
+  IDPropertyUIDataID &ui_data_orig = *reinterpret_cast<IDPropertyUIDataID *>(idprop.ui_data);
+  IDPropertyUIDataID ui_data = ui_data_orig;
 
-  if (!idprop_ui_data_update_base(&ui_data.base, rna_subtype, description)) {
-    IDP_ui_data_free_unique_contents(&ui_data.base, IDP_ui_data_type(idprop), &ui_data_orig->base);
+  if (!idprop_ui_data_update_base(ui_data.base, rna_subtype, description)) {
+    IDP_ui_data_free_unique_contents(ui_data.base, IDP_ui_data_type(idprop), ui_data_orig.base);
     return false;
   }
 
   if (id_type != nullptr) {
     int id_type_tmp;
     if (pyrna_enum_value_from_id(
-            rna_enum_id_type_items, id_type, &id_type_tmp, "IDPropertyUIManager.update") == -1)
+            rna_enum_id_type_items, id_type, id_type_tmp, "IDPropertyUIManager.update") == -1)
     {
       return false;
     }
@@ -686,8 +681,8 @@ static bool idprop_ui_data_update_id(IDProperty *idprop, PyObject *args, PyObjec
   }
 
   /* Write back to the property's UI data. */
-  IDP_ui_data_free_unique_contents(&ui_data_orig->base, IDP_ui_data_type(idprop), &ui_data.base);
-  *ui_data_orig = ui_data;
+  IDP_ui_data_free_unique_contents(ui_data_orig.base, IDP_ui_data_type(idprop), ui_data.base);
+  ui_data_orig = ui_data;
   return true;
 }
 
@@ -743,7 +738,7 @@ static PyObject *BPy_IDPropertyUIManager_update(BPy_IDPropertyUIManager *self,
                                                 PyObject *args,
                                                 PyObject *kwargs)
 {
-  IDProperty *property = self->property;
+  IDProperty &property = *self->property;
   BLI_assert(IDP_ui_data_supported(property));
 
   switch (IDP_ui_data_type(property)) {
@@ -778,7 +773,7 @@ static PyObject *BPy_IDPropertyUIManager_update(BPy_IDPropertyUIManager *self,
       }
       Py_RETURN_NONE;
     case IDP_UI_DATA_TYPE_UNSUPPORTED:
-      PyErr_Format(PyExc_TypeError, "IDProperty \"%s\" does not support RNA data", property->name);
+      PyErr_Format(PyExc_TypeError, "IDProperty \"%s\" does not support RNA data", property.name);
       return nullptr;
   }
 
@@ -792,38 +787,38 @@ static PyObject *BPy_IDPropertyUIManager_update(BPy_IDPropertyUIManager *self,
 /** \name UI Data As Dictionary
  * \{ */
 
-static void idprop_ui_data_to_dict_int(IDProperty *property, PyObject *dict)
+static void idprop_ui_data_to_dict_int(IDProperty &property, PyObject *dict)
 {
-  IDPropertyUIDataInt *ui_data = reinterpret_cast<IDPropertyUIDataInt *>(property->ui_data);
+  const IDPropertyUIDataInt &ui_data = *reinterpret_cast<IDPropertyUIDataInt *>(property.ui_data);
   PyObject *item;
 
-  PyDict_SetItemString(dict, "min", item = PyLong_FromLong(ui_data->min));
+  PyDict_SetItemString(dict, "min", item = PyLong_FromLong(ui_data.min));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "max", item = PyLong_FromLong(ui_data->max));
+  PyDict_SetItemString(dict, "max", item = PyLong_FromLong(ui_data.max));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "soft_min", item = PyLong_FromLong(ui_data->soft_min));
+  PyDict_SetItemString(dict, "soft_min", item = PyLong_FromLong(ui_data.soft_min));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "soft_max", item = PyLong_FromLong(ui_data->soft_max));
+  PyDict_SetItemString(dict, "soft_max", item = PyLong_FromLong(ui_data.soft_max));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "step", item = PyLong_FromLong(ui_data->step));
+  PyDict_SetItemString(dict, "step", item = PyLong_FromLong(ui_data.step));
   Py_DECREF(item);
-  if ((property->type == IDP_ARRAY) && ui_data->default_array) {
-    PyObject *list = PyList_New(ui_data->default_array_len);
-    for (int i = 0; i < ui_data->default_array_len; i++) {
-      PyList_SET_ITEM(list, i, PyLong_FromLong(ui_data->default_array[i]));
+  if ((property.type == IDP_ARRAY) && ui_data.default_array) {
+    PyObject *list = PyList_New(ui_data.default_array_len);
+    for (int i = 0; i < ui_data.default_array_len; i++) {
+      PyList_SET_ITEM(list, i, PyLong_FromLong(ui_data.default_array[i]));
     }
     PyDict_SetItemString(dict, "default", list);
     Py_DECREF(list);
   }
   else {
-    PyDict_SetItemString(dict, "default", item = PyLong_FromLong(ui_data->default_value));
+    PyDict_SetItemString(dict, "default", item = PyLong_FromLong(ui_data.default_value));
     Py_DECREF(item);
   }
 
-  if (ui_data->enum_items_num > 0) {
-    PyObject *items_list = PyList_New(ui_data->enum_items_num);
-    for (int i = 0; i < ui_data->enum_items_num; ++i) {
-      const IDPropertyUIDataEnumItem &item = ui_data->enum_items[i];
+  if (ui_data.enum_items_num > 0) {
+    PyObject *items_list = PyList_New(ui_data.enum_items_num);
+    for (int i = 0; i < ui_data.enum_items_num; ++i) {
+      const IDPropertyUIDataEnumItem &item = ui_data.enum_items[i];
       BLI_assert(item.identifier != nullptr);
       BLI_assert(item.name != nullptr);
 
@@ -842,12 +837,12 @@ static void idprop_ui_data_to_dict_int(IDProperty *property, PyObject *dict)
   }
 }
 
-static void idprop_ui_data_to_dict_bool(IDProperty *property, PyObject *dict)
+static void idprop_ui_data_to_dict_bool(IDProperty &property, PyObject *dict)
 {
-  IDPropertyUIDataBool *ui_data = reinterpret_cast<IDPropertyUIDataBool *>(property->ui_data);
+  const IDPropertyUIDataBool *ui_data = reinterpret_cast<IDPropertyUIDataBool *>(property.ui_data);
   PyObject *item;
 
-  if ((property->type == IDP_ARRAY) && ui_data->default_array) {
+  if ((property.type == IDP_ARRAY) && ui_data->default_array) {
     PyObject *list = PyList_New(ui_data->default_array_len);
     for (int i = 0; i < ui_data->default_array_len; i++) {
       PyList_SET_ITEM(list, i, PyBool_FromLong(ui_data->default_array[i]));
@@ -861,58 +856,60 @@ static void idprop_ui_data_to_dict_bool(IDProperty *property, PyObject *dict)
   }
 }
 
-static void idprop_ui_data_to_dict_float(IDProperty *property, PyObject *dict)
+static void idprop_ui_data_to_dict_float(IDProperty &property, PyObject *dict)
 {
-  IDPropertyUIDataFloat *ui_data = reinterpret_cast<IDPropertyUIDataFloat *>(property->ui_data);
+  const IDPropertyUIDataFloat &ui_data = *reinterpret_cast<IDPropertyUIDataFloat *>(
+      property.ui_data);
   PyObject *item;
 
-  PyDict_SetItemString(dict, "min", item = PyFloat_FromDouble(ui_data->min));
+  PyDict_SetItemString(dict, "min", item = PyFloat_FromDouble(ui_data.min));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "max", item = PyFloat_FromDouble(ui_data->max));
+  PyDict_SetItemString(dict, "max", item = PyFloat_FromDouble(ui_data.max));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "soft_min", item = PyFloat_FromDouble(ui_data->soft_min));
+  PyDict_SetItemString(dict, "soft_min", item = PyFloat_FromDouble(ui_data.soft_min));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "soft_max", item = PyFloat_FromDouble(ui_data->soft_max));
+  PyDict_SetItemString(dict, "soft_max", item = PyFloat_FromDouble(ui_data.soft_max));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "step", item = PyFloat_FromDouble(double(ui_data->step)));
+  PyDict_SetItemString(dict, "step", item = PyFloat_FromDouble(double(ui_data.step)));
   Py_DECREF(item);
-  PyDict_SetItemString(dict, "precision", item = PyLong_FromDouble(double(ui_data->precision)));
+  PyDict_SetItemString(dict, "precision", item = PyLong_FromDouble(double(ui_data.precision)));
   Py_DECREF(item);
-  if ((property->type == IDP_ARRAY) && ui_data->default_array) {
-    PyObject *list = PyList_New(ui_data->default_array_len);
-    for (int i = 0; i < ui_data->default_array_len; i++) {
-      PyList_SET_ITEM(list, i, PyFloat_FromDouble(ui_data->default_array[i]));
+  if ((property.type == IDP_ARRAY) && ui_data.default_array) {
+    PyObject *list = PyList_New(ui_data.default_array_len);
+    for (int i = 0; i < ui_data.default_array_len; i++) {
+      PyList_SET_ITEM(list, i, PyFloat_FromDouble(ui_data.default_array[i]));
     }
     PyDict_SetItemString(dict, "default", list);
     Py_DECREF(list);
   }
   else {
-    PyDict_SetItemString(dict, "default", item = PyFloat_FromDouble(ui_data->default_value));
+    PyDict_SetItemString(dict, "default", item = PyFloat_FromDouble(ui_data.default_value));
     Py_DECREF(item);
   }
 }
 
-static void idprop_ui_data_to_dict_string(IDProperty *property, PyObject *dict)
+static void idprop_ui_data_to_dict_string(IDProperty &property, PyObject *dict)
 {
-  IDPropertyUIDataString *ui_data = reinterpret_cast<IDPropertyUIDataString *>(property->ui_data);
+  const IDPropertyUIDataString &ui_data = *reinterpret_cast<IDPropertyUIDataString *>(
+      property.ui_data);
   PyObject *item;
 
-  const char *default_value = (ui_data->default_value == nullptr) ? "" : ui_data->default_value;
+  const char *default_value = (ui_data.default_value == nullptr) ? "" : ui_data.default_value;
 
   PyDict_SetItemString(dict, "default", item = PyUnicode_FromString(default_value));
   Py_DECREF(item);
 }
 
-static void idprop_ui_data_to_dict_id(IDProperty *property, PyObject *dict)
+static void idprop_ui_data_to_dict_id(IDProperty &property, PyObject *dict)
 {
-  IDPropertyUIDataID *ui_data = reinterpret_cast<IDPropertyUIDataID *>(property->ui_data);
+  const IDPropertyUIDataID &ui_data = *reinterpret_cast<IDPropertyUIDataID *>(property.ui_data);
 
-  short id_type_value = ui_data->id_type;
+  short id_type_value = ui_data.id_type;
   if (id_type_value == 0) {
     /* While UI exposed custom properties do not allow the 'all ID types' `0` value, in
      * py-defined IDProperties it is accepted. So force defining a valid id_type value when this
      * function is called. */
-    ID *id = IDP_ID_get(property);
+    const ID *id = IDP_ID_get(&property);
     id_type_value = id ? GS(id->name) : ID_OB;
   }
 
@@ -939,17 +936,17 @@ PyDoc_STRVAR(
     "   :rtype: dict[str, Any]\n");
 static PyObject *BPy_IDIDPropertyUIManager_as_dict(BPy_IDPropertyUIManager *self)
 {
-  IDProperty *property = self->property;
+  IDProperty &property = *self->property;
   BLI_assert(IDP_ui_data_supported(property));
 
-  IDPropertyUIData *ui_data = IDP_ui_data_ensure(property);
+  const IDPropertyUIData &ui_data = *IDP_ui_data_ensure(property);
 
   PyObject *dict = PyDict_New();
 
   /* RNA subtype. */
   {
     const char *subtype_id = nullptr;
-    if (!RNA_enum_identifier(rna_enum_property_subtype_items, ui_data->rna_subtype, &subtype_id)) {
+    if (!RNA_enum_identifier(rna_enum_property_subtype_items, ui_data.rna_subtype, &subtype_id)) {
       /* An unknown subtype (from a future version of Blender e.g.). */
       RNA_enum_identifier(rna_enum_property_subtype_items, PROP_NONE, &subtype_id);
     }
@@ -959,8 +956,8 @@ static PyObject *BPy_IDIDPropertyUIManager_as_dict(BPy_IDPropertyUIManager *self
   }
 
   /* Description. */
-  if (ui_data->description != nullptr) {
-    PyObject *item = PyUnicode_FromString(ui_data->description);
+  if (ui_data.description != nullptr) {
+    PyObject *item = PyUnicode_FromString(ui_data.description);
     PyDict_SetItemString(dict, "description", item);
     Py_DECREF(item);
   }
@@ -1005,7 +1002,7 @@ PyDoc_STRVAR(
 static PyObject *BPy_IDPropertyUIManager_clear(BPy_IDPropertyUIManager *self)
 {
   IDProperty *property = self->property;
-  BLI_assert(IDP_ui_data_supported(property));
+  BLI_assert(IDP_ui_data_supported(*property));
 
   if (property == nullptr) {
     PyErr_SetString(PyExc_RuntimeError, "IDPropertyUIManager missing property");
@@ -1014,7 +1011,7 @@ static PyObject *BPy_IDPropertyUIManager_clear(BPy_IDPropertyUIManager *self)
   }
 
   if (property->ui_data != nullptr) {
-    IDP_ui_data_free(property);
+    IDP_ui_data_free(*property);
   }
 
   Py_RETURN_NONE;
@@ -1039,7 +1036,7 @@ PyDoc_STRVAR(
     "   :raises TypeError: If the types of the two properties don't match.\n");
 static PyObject *BPy_IDPropertyUIManager_update_from(BPy_IDPropertyUIManager *self, PyObject *args)
 {
-  IDProperty *property = self->property;
+  IDProperty &property = *self->property;
   BLI_assert(IDP_ui_data_supported(property));
 
   BPy_IDPropertyUIManager *ui_manager_src;
@@ -1052,18 +1049,18 @@ static PyObject *BPy_IDPropertyUIManager_update_from(BPy_IDPropertyUIManager *se
     return nullptr;
   }
 
-  IDProperty *src_prop = ui_manager_src->property;
-  if ((property->type != src_prop->type) || property->subtype != src_prop->subtype) {
+  const IDProperty &src_prop = *ui_manager_src->property;
+  if ((property.type != src_prop.type) || property.subtype != src_prop.subtype) {
     PyErr_SetString(PyExc_TypeError, "Properties type does not match.");
     return nullptr;
   }
 
-  if (property->ui_data != nullptr) {
+  if (property.ui_data != nullptr) {
     IDP_ui_data_free(property);
   }
 
   if (ui_manager_src->property && ui_manager_src->property->ui_data) {
-    property->ui_data = IDP_ui_data_copy(src_prop);
+    property.ui_data = &IDP_ui_data_copy(src_prop);
   }
 
   Py_RETURN_NONE;

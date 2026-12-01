@@ -37,34 +37,34 @@ namespace blender {
  * Binding in an XR action map item, that maps an action to an XR input.
  * \{ */
 
-XrActionMapBinding *WM_xr_actionmap_binding_new(XrActionMapItem *ami,
+XrActionMapBinding &WM_xr_actionmap_binding_new(XrActionMapItem &ami,
                                                 const char *name,
                                                 bool replace_existing)
 {
   XrActionMapBinding *amb_prev = WM_xr_actionmap_binding_find(ami, name);
   if (amb_prev && replace_existing) {
-    return amb_prev;
+    return *amb_prev;
   }
 
-  XrActionMapBinding *amb = MEM_new<XrActionMapBinding>(__func__);
-  STRNCPY_UTF8(amb->name, name);
+  XrActionMapBinding &amb = *MEM_new<XrActionMapBinding>(__func__);
+  STRNCPY_UTF8(amb.name, name);
   if (amb_prev) {
     WM_xr_actionmap_binding_ensure_unique(ami, amb);
   }
 
-  BLI_addtail(&ami->bindings, amb);
+  BLI_addtail(&ami.bindings, &amb);
 
   /* Set non-zero threshold by default. */
-  amb->float_threshold = 0.3f;
+  amb.float_threshold = 0.3f;
 
   return amb;
 }
 
-static XrActionMapBinding *wm_xr_actionmap_binding_find_except(XrActionMapItem *ami,
+static XrActionMapBinding *wm_xr_actionmap_binding_find_except(XrActionMapItem &ami,
                                                                const char *name,
-                                                               XrActionMapBinding *ambexcept)
+                                                               const XrActionMapBinding *ambexcept)
 {
-  for (XrActionMapBinding &amb : ami->bindings) {
+  for (XrActionMapBinding &amb : ami.bindings) {
     if (STREQLEN(name, amb.name, MAX_NAME) && (&amb != ambexcept)) {
       return &amb;
     }
@@ -72,17 +72,17 @@ static XrActionMapBinding *wm_xr_actionmap_binding_find_except(XrActionMapItem *
   return nullptr;
 }
 
-void WM_xr_actionmap_binding_ensure_unique(XrActionMapItem *ami, XrActionMapBinding *amb)
+void WM_xr_actionmap_binding_ensure_unique(XrActionMapItem &ami, XrActionMapBinding &amb)
 {
   char name[MAX_NAME];
   char *suffix;
   size_t baselen;
   size_t idx = 0;
 
-  baselen = STRNCPY_UTF8_RLEN(name, amb->name);
+  baselen = STRNCPY_UTF8_RLEN(name, amb.name);
   suffix = &name[baselen];
 
-  while (wm_xr_actionmap_binding_find_except(ami, name, amb)) {
+  while (wm_xr_actionmap_binding_find_except(ami, name, &amb)) {
     if ((baselen + 1) + (log10(++idx) + 1) > MAX_NAME) {
       /* Use default base name. */
       baselen = STRNCPY_UTF8_RLEN(name, WM_XR_ACTIONMAP_BINDING_STR_DEFAULT);
@@ -94,51 +94,51 @@ void WM_xr_actionmap_binding_ensure_unique(XrActionMapItem *ami, XrActionMapBind
     }
   }
 
-  STRNCPY_UTF8(amb->name, name);
+  STRNCPY_UTF8(amb.name, name);
 }
 
-static XrActionMapBinding *wm_xr_actionmap_binding_copy(XrActionMapBinding *amb_src)
+static XrActionMapBinding &wm_xr_actionmap_binding_copy(const XrActionMapBinding &amb_src)
 {
-  XrActionMapBinding *amb_dst = MEM_dupalloc(amb_src);
-  amb_dst->prev = amb_dst->next = nullptr;
+  XrActionMapBinding &amb_dst = *MEM_dupalloc(&amb_src);
+  amb_dst.prev = amb_dst.next = nullptr;
 
-  amb_dst->component_paths.clear_no_delete();
-  for (XrComponentPath &path : amb_src->component_paths) {
+  amb_dst.component_paths.clear_no_delete();
+  for (const XrComponentPath &path : amb_src.component_paths) {
     XrComponentPath *path_new = MEM_dupalloc(&path);
-    BLI_addtail(&amb_dst->component_paths, path_new);
+    BLI_addtail(&amb_dst.component_paths, path_new);
   }
 
   return amb_dst;
 }
 
-XrActionMapBinding *WM_xr_actionmap_binding_add_copy(XrActionMapItem *ami,
-                                                     XrActionMapBinding *amb_src)
+XrActionMapBinding &WM_xr_actionmap_binding_add_copy(XrActionMapItem &ami,
+                                                     const XrActionMapBinding &amb_src)
 {
-  XrActionMapBinding *amb_dst = wm_xr_actionmap_binding_copy(amb_src);
+  XrActionMapBinding &amb_dst = wm_xr_actionmap_binding_copy(amb_src);
 
   WM_xr_actionmap_binding_ensure_unique(ami, amb_dst);
 
-  BLI_addtail(&ami->bindings, amb_dst);
+  BLI_addtail(&ami.bindings, &amb_dst);
 
   return amb_dst;
 }
 
-static void wm_xr_actionmap_binding_clear(XrActionMapBinding *amb)
+static void wm_xr_actionmap_binding_clear(XrActionMapBinding &amb)
 {
-  amb->component_paths.free_no_destruct();
+  amb.component_paths.free_no_destruct();
 }
 
-bool WM_xr_actionmap_binding_remove(XrActionMapItem *ami, XrActionMapBinding *amb)
+bool WM_xr_actionmap_binding_remove(XrActionMapItem &ami, XrActionMapBinding *amb)
 {
-  int idx = BLI_findindex(&ami->bindings, amb);
+  int idx = BLI_findindex(&ami.bindings, amb);
 
   if (idx != -1) {
-    wm_xr_actionmap_binding_clear(amb);
-    BLI_freelinkN(&ami->bindings, amb);
+    wm_xr_actionmap_binding_clear(*amb);
+    BLI_freelinkN(&ami.bindings, amb);
 
-    if (idx <= ami->selbinding) {
-      if (--ami->selbinding < 0) {
-        ami->selbinding = 0;
+    if (idx <= ami.selbinding) {
+      if (--ami.selbinding < 0) {
+        ami.selbinding = 0;
       }
     }
 
@@ -148,9 +148,9 @@ bool WM_xr_actionmap_binding_remove(XrActionMapItem *ami, XrActionMapBinding *am
   return false;
 }
 
-XrActionMapBinding *WM_xr_actionmap_binding_find(XrActionMapItem *ami, const char *name)
+XrActionMapBinding *WM_xr_actionmap_binding_find(XrActionMapItem &ami, const char *name)
 {
-  for (XrActionMapBinding &amb : ami->bindings) {
+  for (XrActionMapBinding &amb : ami.bindings) {
     if (STREQLEN(name, amb.name, MAX_NAME)) {
       return &amb;
     }
@@ -166,41 +166,41 @@ XrActionMapBinding *WM_xr_actionmap_binding_find(XrActionMapItem *ami, const cha
  * Item in an XR action map, that maps an XR event to an operator, pose, or haptic output.
  * \{ */
 
-static void wm_xr_actionmap_item_properties_set(XrActionMapItem *ami)
+static void wm_xr_actionmap_item_properties_set(XrActionMapItem &ami)
 {
-  WM_operator_properties_alloc(&(ami->op_properties_ptr), &(ami->op_properties), ami->op);
-  WM_operator_properties_sanitize(ami->op_properties_ptr, true);
+  WM_operator_properties_alloc(&(ami.op_properties_ptr), &(ami.op_properties), ami.op);
+  WM_operator_properties_sanitize(ami.op_properties_ptr, true);
 }
 
-static void wm_xr_actionmap_item_properties_free(XrActionMapItem *ami)
+static void wm_xr_actionmap_item_properties_free(XrActionMapItem &ami)
 {
-  if (ami->op_properties_ptr) {
-    WM_operator_properties_free(ami->op_properties_ptr);
-    MEM_delete(ami->op_properties_ptr);
-    ami->op_properties_ptr = nullptr;
-    ami->op_properties = nullptr;
+  if (ami.op_properties_ptr) {
+    WM_operator_properties_free(*ami.op_properties_ptr);
+    MEM_delete(ami.op_properties_ptr);
+    ami.op_properties_ptr = nullptr;
+    ami.op_properties = nullptr;
   }
   else {
-    BLI_assert(ami->op_properties == nullptr);
+    BLI_assert(ami.op_properties == nullptr);
   }
 }
 
-static void wm_xr_actionmap_item_clear(XrActionMapItem *ami)
+static void wm_xr_actionmap_item_clear(XrActionMapItem &ami)
 {
-  for (XrActionMapBinding &amb : ami->bindings) {
-    wm_xr_actionmap_binding_clear(&amb);
+  for (XrActionMapBinding &amb : ami.bindings) {
+    wm_xr_actionmap_binding_clear(amb);
   }
-  ami->bindings.free_no_destruct();
-  ami->selbinding = 0;
+  ami.bindings.free_no_destruct();
+  ami.selbinding = 0;
 
   wm_xr_actionmap_item_properties_free(ami);
 
-  ami->user_paths.free_no_destruct();
+  ami.user_paths.free_no_destruct();
 }
 
-void WM_xr_actionmap_item_properties_update_ot(XrActionMapItem *ami)
+void WM_xr_actionmap_item_properties_update_ot(XrActionMapItem &ami)
 {
-  switch (ami->type) {
+  switch (ami.type) {
     case XR_BOOLEAN_INPUT:
     case XR_FLOAT_INPUT:
     case XR_VECTOR2F_INPUT:
@@ -208,28 +208,28 @@ void WM_xr_actionmap_item_properties_update_ot(XrActionMapItem *ami)
     case XR_POSE_INPUT:
     case XR_VIBRATION_OUTPUT:
       wm_xr_actionmap_item_properties_free(ami);
-      memset(ami->op, 0, sizeof(ami->op));
+      memset(ami.op, 0, sizeof(ami.op));
       return;
   }
 
-  if (ami->op[0] == 0) {
+  if (ami.op[0] == 0) {
     wm_xr_actionmap_item_properties_free(ami);
     return;
   }
 
-  if (ami->op_properties_ptr == nullptr) {
+  if (ami.op_properties_ptr == nullptr) {
     wm_xr_actionmap_item_properties_set(ami);
   }
   else {
-    wmOperatorType *ot = WM_operatortype_find(ami->op, false);
+    wmOperatorType *ot = WM_operatortype_find(ami.op, false);
     if (ot) {
-      if (ot->srna != ami->op_properties_ptr->type) {
+      if (ot->srna != ami.op_properties_ptr->type) {
         /* Matches wm_xr_actionmap_item_properties_set() but doesn't alloc new ptr. */
-        *ami->op_properties_ptr = WM_operator_properties_create_ptr(ot);
-        if (ami->op_properties) {
-          ami->op_properties_ptr->data = ami->op_properties;
+        *ami.op_properties_ptr = WM_operator_properties_create_ptr(*ot);
+        if (ami.op_properties) {
+          ami.op_properties_ptr->data = ami.op_properties;
         }
-        WM_operator_properties_sanitize(ami->op_properties_ptr, true);
+        WM_operator_properties_sanitize(ami.op_properties_ptr, true);
       }
     }
     else {
@@ -238,35 +238,35 @@ void WM_xr_actionmap_item_properties_update_ot(XrActionMapItem *ami)
   }
 }
 
-XrActionMapItem *WM_xr_actionmap_item_new(XrActionMap *actionmap,
+XrActionMapItem &WM_xr_actionmap_item_new(XrActionMap &actionmap,
                                           const char *name,
                                           bool replace_existing)
 {
   XrActionMapItem *ami_prev = WM_xr_actionmap_item_find(actionmap, name);
   if (ami_prev && replace_existing) {
-    wm_xr_actionmap_item_properties_free(ami_prev);
-    return ami_prev;
+    wm_xr_actionmap_item_properties_free(*ami_prev);
+    return *ami_prev;
   }
 
-  XrActionMapItem *ami = MEM_new<XrActionMapItem>(__func__);
-  STRNCPY_UTF8(ami->name, name);
+  XrActionMapItem &ami = *MEM_new<XrActionMapItem>(__func__);
+  STRNCPY_UTF8(ami.name, name);
   if (ami_prev) {
     WM_xr_actionmap_item_ensure_unique(actionmap, ami);
   }
 
-  BLI_addtail(&actionmap->items, ami);
+  BLI_addtail(&actionmap.items, &ami);
 
   /* Set type to float (button) input by default. */
-  ami->type = XR_FLOAT_INPUT;
+  ami.type = XR_FLOAT_INPUT;
 
   return ami;
 }
 
-static XrActionMapItem *wm_xr_actionmap_item_find_except(XrActionMap *actionmap,
+static XrActionMapItem *wm_xr_actionmap_item_find_except(XrActionMap &actionmap,
                                                          const char *name,
                                                          const XrActionMapItem *amiexcept)
 {
-  for (XrActionMapItem &ami : actionmap->items) {
+  for (XrActionMapItem &ami : actionmap.items) {
     if (STREQLEN(name, ami.name, MAX_NAME) && (&ami != amiexcept)) {
       return &ami;
     }
@@ -274,17 +274,17 @@ static XrActionMapItem *wm_xr_actionmap_item_find_except(XrActionMap *actionmap,
   return nullptr;
 }
 
-void WM_xr_actionmap_item_ensure_unique(XrActionMap *actionmap, XrActionMapItem *ami)
+void WM_xr_actionmap_item_ensure_unique(XrActionMap &actionmap, XrActionMapItem &ami)
 {
   char name[MAX_NAME];
   char *suffix;
   size_t baselen;
   size_t idx = 0;
 
-  baselen = STRNCPY_UTF8_RLEN(name, ami->name);
+  baselen = STRNCPY_UTF8_RLEN(name, ami.name);
   suffix = &name[baselen];
 
-  while (wm_xr_actionmap_item_find_except(actionmap, name, ami)) {
+  while (wm_xr_actionmap_item_find_except(actionmap, name, &ami)) {
     if ((baselen + 1) + (log10(++idx) + 1) > MAX_NAME) {
       /* Use default base name. */
       baselen = STRNCPY_UTF8_RLEN(name, WM_XR_ACTIONMAP_ITEM_STR_DEFAULT);
@@ -296,62 +296,63 @@ void WM_xr_actionmap_item_ensure_unique(XrActionMap *actionmap, XrActionMapItem 
     }
   }
 
-  STRNCPY_UTF8(ami->name, name);
+  STRNCPY_UTF8(ami.name, name);
 }
 
-static XrActionMapItem *wm_xr_actionmap_item_copy(XrActionMapItem *ami_src)
+static XrActionMapItem &wm_xr_actionmap_item_copy(const XrActionMapItem &ami_src)
 {
-  XrActionMapItem *ami_dst = MEM_dupalloc(ami_src);
-  ami_dst->prev = ami_dst->next = nullptr;
+  XrActionMapItem &ami_dst = *MEM_dupalloc(&ami_src);
+  ami_dst.prev = ami_dst.next = nullptr;
 
-  ami_dst->bindings.clear_no_delete();
-  for (XrActionMapBinding &amb : ami_src->bindings) {
-    XrActionMapBinding *amb_new = wm_xr_actionmap_binding_copy(&amb);
-    BLI_addtail(&ami_dst->bindings, amb_new);
+  ami_dst.bindings.clear_no_delete();
+  for (const XrActionMapBinding &amb : ami_src.bindings) {
+    XrActionMapBinding *amb_new = &wm_xr_actionmap_binding_copy(amb);
+    BLI_addtail(&ami_dst.bindings, amb_new);
   }
 
-  if (ami_dst->op_properties) {
-    ami_dst->op_properties_ptr = MEM_new<PointerRNA>("wmOpItemPtr");
-    *ami_dst->op_properties_ptr = WM_operator_properties_create(ami_dst->op);
-    ami_dst->op_properties = IDP_CopyProperty(ami_src->op_properties);
-    ami_dst->op_properties_ptr->data = ami_dst->op_properties;
+  if (ami_dst.op_properties) {
+    ami_dst.op_properties_ptr = MEM_new<PointerRNA>("wmOpItemPtr");
+    *ami_dst.op_properties_ptr = WM_operator_properties_create(ami_dst.op);
+    ami_dst.op_properties = &IDP_CopyProperty(ami_src.op_properties);
+    ami_dst.op_properties_ptr->data = ami_dst.op_properties;
   }
   else {
-    ami_dst->op_properties = nullptr;
-    ami_dst->op_properties_ptr = nullptr;
+    ami_dst.op_properties = nullptr;
+    ami_dst.op_properties_ptr = nullptr;
   }
 
-  ami_dst->user_paths.clear_no_delete();
-  for (XrUserPath &path : ami_src->user_paths) {
+  ami_dst.user_paths.clear_no_delete();
+  for (const XrUserPath &path : ami_src.user_paths) {
     XrUserPath *path_new = MEM_dupalloc(&path);
-    BLI_addtail(&ami_dst->user_paths, path_new);
+    BLI_addtail(&ami_dst.user_paths, path_new);
   }
 
   return ami_dst;
 }
 
-XrActionMapItem *WM_xr_actionmap_item_add_copy(XrActionMap *actionmap, XrActionMapItem *ami_src)
+XrActionMapItem &WM_xr_actionmap_item_add_copy(XrActionMap &actionmap,
+                                               const XrActionMapItem &ami_src)
 {
-  XrActionMapItem *ami_dst = wm_xr_actionmap_item_copy(ami_src);
+  XrActionMapItem &ami_dst = wm_xr_actionmap_item_copy(ami_src);
 
   WM_xr_actionmap_item_ensure_unique(actionmap, ami_dst);
 
-  BLI_addtail(&actionmap->items, ami_dst);
+  BLI_addtail(&actionmap.items, &ami_dst);
 
   return ami_dst;
 }
 
-bool WM_xr_actionmap_item_remove(XrActionMap *actionmap, XrActionMapItem *ami)
+bool WM_xr_actionmap_item_remove(XrActionMap &actionmap, XrActionMapItem *ami)
 {
-  int idx = BLI_findindex(&actionmap->items, ami);
+  int idx = BLI_findindex(&actionmap.items, ami);
 
   if (idx != -1) {
-    wm_xr_actionmap_item_clear(ami);
-    BLI_freelinkN(&actionmap->items, ami);
+    wm_xr_actionmap_item_clear(*ami);
+    BLI_freelinkN(&actionmap.items, ami);
 
-    if (idx <= actionmap->selitem) {
-      if (--actionmap->selitem < 0) {
-        actionmap->selitem = 0;
+    if (idx <= actionmap.selitem) {
+      if (--actionmap.selitem < 0) {
+        actionmap.selitem = 0;
       }
     }
 
@@ -361,9 +362,9 @@ bool WM_xr_actionmap_item_remove(XrActionMap *actionmap, XrActionMapItem *ami)
   return false;
 }
 
-XrActionMapItem *WM_xr_actionmap_item_find(XrActionMap *actionmap, const char *name)
+XrActionMapItem *WM_xr_actionmap_item_find(XrActionMap &actionmap, const char *name)
 {
-  for (XrActionMapItem &ami : actionmap->items) {
+  for (XrActionMapItem &ami : actionmap.items) {
     if (STREQLEN(name, ami.name, MAX_NAME)) {
       return &ami;
     }
@@ -379,30 +380,30 @@ XrActionMapItem *WM_xr_actionmap_item_find(XrActionMap *actionmap, const char *n
  * List of XR action map items.
  * \{ */
 
-XrActionMap *WM_xr_actionmap_new(wmXrRuntimeData *runtime, const char *name, bool replace_existing)
+XrActionMap &WM_xr_actionmap_new(wmXrRuntimeData &runtime, const char *name, bool replace_existing)
 {
   XrActionMap *am_prev = WM_xr_actionmap_find(runtime, name);
   if (am_prev && replace_existing) {
-    WM_xr_actionmap_clear(am_prev);
-    return am_prev;
+    WM_xr_actionmap_clear(*am_prev);
+    return *am_prev;
   }
 
-  XrActionMap *am = MEM_new<XrActionMap>(__func__);
-  STRNCPY_UTF8(am->name, name);
+  XrActionMap &am = *MEM_new<XrActionMap>(__func__);
+  STRNCPY_UTF8(am.name, name);
   if (am_prev) {
     WM_xr_actionmap_ensure_unique(runtime, am);
   }
 
-  BLI_addtail(&runtime->actionmaps, am);
+  BLI_addtail(&runtime.actionmaps, &am);
 
   return am;
 }
 
-static XrActionMap *wm_xr_actionmap_find_except(wmXrRuntimeData *runtime,
+static XrActionMap *wm_xr_actionmap_find_except(wmXrRuntimeData &runtime,
                                                 const char *name,
                                                 const XrActionMap *am_except)
 {
-  for (XrActionMap &am : runtime->actionmaps) {
+  for (XrActionMap &am : runtime.actionmaps) {
     if (STREQLEN(name, am.name, MAX_NAME) && (&am != am_except)) {
       return &am;
     }
@@ -411,17 +412,17 @@ static XrActionMap *wm_xr_actionmap_find_except(wmXrRuntimeData *runtime,
   return nullptr;
 }
 
-void WM_xr_actionmap_ensure_unique(wmXrRuntimeData *runtime, XrActionMap *actionmap)
+void WM_xr_actionmap_ensure_unique(wmXrRuntimeData &runtime, XrActionMap &actionmap)
 {
   char name[MAX_NAME];
   char *suffix;
   size_t baselen;
   size_t idx = 0;
 
-  baselen = STRNCPY_UTF8_RLEN(name, actionmap->name);
+  baselen = STRNCPY_UTF8_RLEN(name, actionmap.name);
   suffix = &name[baselen];
 
-  while (wm_xr_actionmap_find_except(runtime, name, actionmap)) {
+  while (wm_xr_actionmap_find_except(runtime, name, &actionmap)) {
     if ((baselen + 1) + (log10(++idx) + 1) > MAX_NAME) {
       /* Use default base name. */
       baselen = STRNCPY_UTF8_RLEN(name, WM_XR_ACTIONMAP_STR_DEFAULT);
@@ -433,50 +434,50 @@ void WM_xr_actionmap_ensure_unique(wmXrRuntimeData *runtime, XrActionMap *action
     }
   }
 
-  STRNCPY_UTF8(actionmap->name, name);
+  STRNCPY_UTF8(actionmap.name, name);
 }
 
-static XrActionMap *wm_xr_actionmap_copy(XrActionMap *am_src)
+static XrActionMap &wm_xr_actionmap_copy(const XrActionMap &am_src)
 {
-  XrActionMap *am_dst = MEM_dupalloc(am_src);
-  am_dst->prev = am_dst->next = nullptr;
+  XrActionMap &am_dst = *MEM_dupalloc(&am_src);
+  am_dst.prev = am_dst.next = nullptr;
 
-  am_dst->items.clear_no_delete();
-  for (XrActionMapItem &ami : am_src->items) {
-    XrActionMapItem *ami_new = wm_xr_actionmap_item_copy(&ami);
-    BLI_addtail(&am_dst->items, ami_new);
+  am_dst.items.clear_no_delete();
+  for (const XrActionMapItem &ami : am_src.items) {
+    XrActionMapItem *ami_new = &wm_xr_actionmap_item_copy(ami);
+    BLI_addtail(&am_dst.items, ami_new);
   }
 
   return am_dst;
 }
 
-XrActionMap *WM_xr_actionmap_add_copy(wmXrRuntimeData *runtime, XrActionMap *am_src)
+XrActionMap &WM_xr_actionmap_add_copy(wmXrRuntimeData &runtime, const XrActionMap &am_src)
 {
-  XrActionMap *am_dst = wm_xr_actionmap_copy(am_src);
+  XrActionMap &am_dst = wm_xr_actionmap_copy(am_src);
 
   WM_xr_actionmap_ensure_unique(runtime, am_dst);
 
-  BLI_addtail(&runtime->actionmaps, am_dst);
+  BLI_addtail(&runtime.actionmaps, &am_dst);
 
   return am_dst;
 }
 
-bool WM_xr_actionmap_remove(wmXrRuntimeData *runtime, XrActionMap *actionmap)
+bool WM_xr_actionmap_remove(wmXrRuntimeData &runtime, XrActionMap *actionmap)
 {
-  int idx = BLI_findindex(&runtime->actionmaps, actionmap);
+  int idx = BLI_findindex(&runtime.actionmaps, actionmap);
 
   if (idx != -1) {
-    WM_xr_actionmap_clear(actionmap);
-    BLI_freelinkN(&runtime->actionmaps, actionmap);
+    WM_xr_actionmap_clear(*actionmap);
+    BLI_freelinkN(&runtime.actionmaps, actionmap);
 
-    if (idx <= runtime->actactionmap) {
-      if (--runtime->actactionmap < 0) {
-        runtime->actactionmap = 0;
+    if (idx <= runtime.actactionmap) {
+      if (--runtime.actactionmap < 0) {
+        runtime.actactionmap = 0;
       }
     }
-    if (idx <= runtime->selactionmap) {
-      if (--runtime->selactionmap < 0) {
-        runtime->selactionmap = 0;
+    if (idx <= runtime.selactionmap) {
+      if (--runtime.selactionmap < 0) {
+        runtime.selactionmap = 0;
       }
     }
 
@@ -486,9 +487,9 @@ bool WM_xr_actionmap_remove(wmXrRuntimeData *runtime, XrActionMap *actionmap)
   return false;
 }
 
-XrActionMap *WM_xr_actionmap_find(wmXrRuntimeData *runtime, const char *name)
+XrActionMap *WM_xr_actionmap_find(wmXrRuntimeData &runtime, const char *name)
 {
-  for (XrActionMap &am : runtime->actionmaps) {
+  for (XrActionMap &am : runtime.actionmaps) {
     if (STREQLEN(name, am.name, MAX_NAME)) {
       return &am;
     }
@@ -496,47 +497,47 @@ XrActionMap *WM_xr_actionmap_find(wmXrRuntimeData *runtime, const char *name)
   return nullptr;
 }
 
-void WM_xr_actionmap_clear(XrActionMap *actionmap)
+void WM_xr_actionmap_clear(XrActionMap &actionmap)
 {
-  for (XrActionMapItem &ami : actionmap->items) {
-    wm_xr_actionmap_item_clear(&ami);
+  for (XrActionMapItem &ami : actionmap.items) {
+    wm_xr_actionmap_item_clear(ami);
   }
-  actionmap->items.free_no_destruct();
-  actionmap->selitem = 0;
+  actionmap.items.free_no_destruct();
+  actionmap.selitem = 0;
 }
 
-void WM_xr_actionmaps_clear(wmXrRuntimeData *runtime)
+void WM_xr_actionmaps_clear(wmXrRuntimeData &runtime)
 {
-  for (XrActionMap &am : runtime->actionmaps) {
-    WM_xr_actionmap_clear(&am);
+  for (XrActionMap &am : runtime.actionmaps) {
+    WM_xr_actionmap_clear(am);
   }
-  runtime->actionmaps.free_no_destruct();
-  runtime->actactionmap = runtime->selactionmap = 0;
+  runtime.actionmaps.free_no_destruct();
+  runtime.actactionmap = runtime.selactionmap = 0;
 }
 
-ListBaseT<XrActionMap> *WM_xr_actionmaps_get(wmXrRuntimeData *runtime)
+ListBaseT<XrActionMap> &WM_xr_actionmaps_get(wmXrRuntimeData &runtime)
 {
-  return &runtime->actionmaps;
+  return runtime.actionmaps;
 }
 
-short WM_xr_actionmap_active_index_get(const wmXrRuntimeData *runtime)
+short WM_xr_actionmap_active_index_get(const wmXrRuntimeData &runtime)
 {
-  return runtime->actactionmap;
+  return runtime.actactionmap;
 }
 
-void WM_xr_actionmap_active_index_set(wmXrRuntimeData *runtime, short idx)
+void WM_xr_actionmap_active_index_set(wmXrRuntimeData &runtime, short idx)
 {
-  runtime->actactionmap = idx;
+  runtime.actactionmap = idx;
 }
 
-short WM_xr_actionmap_selected_index_get(const wmXrRuntimeData *runtime)
+short WM_xr_actionmap_selected_index_get(const wmXrRuntimeData &runtime)
 {
-  return runtime->selactionmap;
+  return runtime.selactionmap;
 }
 
-void WM_xr_actionmap_selected_index_set(wmXrRuntimeData *runtime, short idx)
+void WM_xr_actionmap_selected_index_set(wmXrRuntimeData &runtime, short idx)
 {
-  runtime->selactionmap = idx;
+  runtime.selactionmap = idx;
 }
 
 /** \} */

@@ -61,7 +61,7 @@ static void extract_edit_flags_bmesh(const MeshRenderData &mr, MutableSpan<int> 
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const IndexRange face_range(BM_elem_index_get(BM_FACE_FIRST_LOOP(&face)), face.len);
       flags.slice(face_range).fill(BM_elem_flag_test(&face, BM_ELEM_HIDDEN) ? -1 : 0);
     }
@@ -79,7 +79,7 @@ gpu::VertBufPtr extract_paint_overlay_flags(const MeshRenderData &mr)
 {
   const int size = mr.corners_num + mr.loose_indices_num;
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_with_format(get_paint_overlay_flag_format()));
+      &GPU_vertbuf_create_with_format(get_paint_overlay_flag_format()));
   GPU_vertbuf_data_alloc(*vbo, size);
   MutableSpan vbo_data = vbo->data<int>();
   MutableSpan corners_data = vbo_data.take_front(mr.corners_num);
@@ -104,7 +104,7 @@ static void update_loose_flags(const MeshRenderData &mr,
   const int loose_geom_start = subdiv_cache.num_subdiv_loops;
 
   /* Push VBO content to the GPU and bind the VBO so that #GPU_vertbuf_update_sub can work. */
-  GPU_vertbuf_use(&flags);
+  GPU_vertbuf_use(flags);
 
   /* Default to zeroed attribute. The overlay shader should expect this and render engines should
    * never draw loose geometry. */
@@ -112,14 +112,14 @@ static void update_loose_flags(const MeshRenderData &mr,
   for (const int i : IndexRange::from_begin_end(loose_geom_start, vbo_size)) {
     /* TODO(fclem): This has HORRENDOUS performance. Prefer clearing the buffer on device with
      * something like glClearBufferSubData. */
-    GPU_vertbuf_update_sub(&flags, i * sizeof(int), sizeof(int), &default_value);
+    GPU_vertbuf_update_sub(flags, i * sizeof(int), sizeof(int), &default_value);
   }
 }
 
 gpu::VertBufPtr extract_paint_overlay_flags_subdiv(const MeshRenderData &mr,
                                                    const DRWSubdivCache &subdiv_cache)
 {
-  gpu::VertBufPtr flags = gpu::VertBufPtr(GPU_vertbuf_create_on_device(
+  gpu::VertBufPtr flags = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(
       get_paint_overlay_flag_format(), subdiv_full_vbo_size(mr, subdiv_cache)));
 
   draw_subdiv_build_paint_overlay_flag_buffer(subdiv_cache, *flags);

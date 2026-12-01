@@ -75,30 +75,30 @@ struct MutableString {
   MutableString &operator=(MutableString &&other) = default;
 
   /* Access internal string without applying pending mutations. */
-  std::string substr_range_inclusive(size_t start, size_t end)
+  std::string substr_range_inclusive(size_t start, size_t end) const
   {
     return str_.substr(start, end - start + 1);
   }
   /* Access internal string without applying pending mutations. */
-  std::string substr_range_inclusive(Token start, Token end)
+  std::string substr_range_inclusive(Token start, Token end) const
   {
     return substr_range_inclusive(start.str_index_start(), end.str_index_last());
   }
 
   /* Access internal string without applying pending mutations. */
-  std::string_view substr_range_inclusive_view(size_t start, size_t end)
+  std::string_view substr_range_inclusive_view(size_t start, size_t end) const
   {
     return std::string_view(str_).substr(start, end - start + 1);
   }
   /* Access internal string without applying pending mutations. */
-  std::string_view substr_range_inclusive_view(Token start, Token end)
+  std::string_view substr_range_inclusive_view(Token start, Token end) const
   {
     return substr_range_inclusive_view(start.str_index_start(), end.str_index_last());
   }
 
   std::string last_substitution_failure;
 
-  bool report_failure()
+  bool report_failure() const
   {
     std::cerr << last_substitution_failure << std::endl;
     return false;
@@ -335,7 +335,7 @@ struct MutableString {
   bool apply_mutations(LexerBase &lexer, const bool all_mutation_ordered = false);
 
   /* Get internal string. Does not apply pending mutation. */
-  const std::string &str()
+  const std::string &str() const
   {
     return str_;
   }

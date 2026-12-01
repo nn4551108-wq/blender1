@@ -23,7 +23,7 @@ class ABCPointsWriter : public ABCAbstractWriter {
 
   void create_alembic_objects(const HierarchyContext *context) override;
   Alembic::Abc::OObject get_alembic_object() const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 
   bool is_supported(const HierarchyContext *context) const override;
 
@@ -43,13 +43,13 @@ class ABCPointCloudWriter : public ABCAbstractWriter {
 
   virtual void create_alembic_objects(const HierarchyContext *context) override;
   virtual Alembic::Abc::OObject get_alembic_object() const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 
  protected:
   virtual void do_write(HierarchyContext &context) override;
 
  private:
-  void write_arb_geo_params(const PointCloud *pointcloud,
+  void write_arb_geo_params(const PointCloud &pointcloud,
                             const Object &object,
                             const size_t num_geom_samples);
 

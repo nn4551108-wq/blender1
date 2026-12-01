@@ -28,7 +28,7 @@ class ClosureSignature {
   };
 
   struct ItemKeyGetter {
-    std::string operator()(const Item &item)
+    std::string operator()(const Item &item) const
     {
       return item.key;
     }
@@ -49,7 +49,7 @@ class ClosureSignature {
                                                      bool allow_auto_structure_type);
   static ClosureSignature from_closure_to_list_node(const bNode &node);
 
-  void set_auto_structure_types();
+  void set_auto_structure_types() const;
 };
 
 /**

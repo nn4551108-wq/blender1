@@ -188,7 +188,7 @@ struct PlanarProbe : public LightProbe, PlanarProbeData {
    * reflections. The transform does not need to be normalized but is expected to be orthogonal.
    * \note Only works after `set_view` was called.
    */
-  float4 reflection_clip_plane_get()
+  float4 reflection_clip_plane_get() const
   {
     return float4(-normal, math::dot(normal, plane_to_world.location()) - clipping_offset);
   }
@@ -237,7 +237,7 @@ class LightProbeModule {
 
   void begin_sync();
   void sync_probe(const ObjectRef &ob_ref);
-  void sync_world(const blender::World *world, bool has_update);
+  void sync_world(const blender::World &world, bool has_update);
   void end_sync();
 
  private:

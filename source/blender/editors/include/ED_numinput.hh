@@ -89,17 +89,17 @@ enum {
  * (so do not use a common call to #hasNumInput() to do both in the same time!).
  */
 
-void initNumInput(NumInput *n);
+void initNumInput(NumInput &n);
 /**
  * \param str: Must be NUM_STR_REP_LEN * (idx_max + 1) length.
  */
-void outputNumInput(NumInput *n, char *str, const UnitSettings &unit_settings);
-bool hasNumInput(const NumInput *n);
+void outputNumInput(const NumInput &n, char *str, const UnitSettings &unit_settings);
+bool hasNumInput(const NumInput &n);
 /**
  * \warning \a vec must be set beforehand otherwise we risk uninitialized vars.
  */
-bool applyNumInput(NumInput *n, float *vec);
-bool handleNumInput(bContext *C, NumInput *n, const wmEvent *event);
+bool applyNumInput(NumInput &n, float *vec);
+bool handleNumInput(bContext *C, NumInput &n, const wmEvent &event);
 
 /** Share with `TFM_MODAL_CANCEL` in `transform.h`. */
 #define NUM_MODAL_INCREMENT_UP 18
@@ -114,7 +114,7 @@ bool user_string_to_number(bContext *C,
                            const char *str,
                            const UnitSettings &unit,
                            int type,
-                           double *r_value,
+                           double &r_value,
                            double *r_value_no_units,
                            bool use_single_line_error,
                            char **r_error);

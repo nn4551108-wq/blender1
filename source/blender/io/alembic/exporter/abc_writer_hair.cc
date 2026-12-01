@@ -53,7 +53,7 @@ Alembic::Abc::OObject ABCHairWriter::get_alembic_object() const
   return abc_curves_;
 }
 
-Alembic::Abc::OCompoundProperty ABCHairWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCHairWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props(abc_curves_schema_);
 }
@@ -66,30 +66,30 @@ bool ABCHairWriter::check_is_animated(const HierarchyContext & /*context*/) cons
 
 void ABCHairWriter::do_write(HierarchyContext &context)
 {
-  const Mesh *mesh = BKE_object_get_evaluated_mesh(context.object);
+  const Mesh *mesh = BKE_object_get_evaluated_mesh(*context.object);
   if (!mesh) {
     return;
   }
-  BKE_mesh_tessface_ensure(const_cast<Mesh *>(mesh));
+  BKE_mesh_tessface_ensure(*const_cast<Mesh *>(mesh));
 
   std::vector<Imath::V3f> verts;
   std::vector<int32_t> hvertices;
   std::vector<Imath::V2f> uv_values;
   std::vector<Imath::V3f> norm_values;
 
-  ParticleSystem *psys = context.particle_system;
-  if (psys->pathcache) {
-    ParticleSettings *part = psys->part;
-    bool export_children = psys->childcache && part->childtype != 0;
+  const ParticleSystem &psys = *context.particle_system;
+  if (psys.pathcache) {
+    const ParticleSettings *part = psys.part;
+    bool export_children = psys.childcache && part->childtype != 0;
 
     if (!export_children || part->draw & PART_DRAW_PARENT) {
       write_hair_sample(
-          context, const_cast<Mesh *>(mesh), verts, norm_values, uv_values, hvertices);
+          context, *const_cast<Mesh *>(mesh), verts, norm_values, uv_values, hvertices);
     }
 
     if (export_children) {
       write_hair_child_sample(
-          context, const_cast<Mesh *>(mesh), verts, norm_values, uv_values, hvertices);
+          context, *const_cast<Mesh *>(mesh), verts, norm_values, uv_values, hvertices);
     }
   }
 
@@ -111,13 +111,13 @@ void ABCHairWriter::do_write(HierarchyContext &context)
     sample.setNormals(norm_smp);
   }
 
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   sample.setSelfBounds(bounding_box_);
   abc_curves_schema_.set(sample);
 }
 
 void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
-                                      Mesh *mesh,
+                                      Mesh &mesh,
                                       std::vector<Imath::V3f> &verts,
                                       std::vector<Imath::V3f> &norm_values,
                                       std::vector<Imath::V2f> &uv_values,
@@ -128,28 +128,28 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
   invert_m4_m4_safe(inv_mat, context.object->object_to_world().ptr());
 
   MTFace *mtface = static_cast<MTFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MTFACE, mesh->totface_legacy));
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MTFACE, mesh.totface_legacy));
   const MFace *mface = static_cast<const MFace *>(
-      CustomData_get_layer(&mesh->fdata_legacy, CD_MFACE));
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<float3> vert_normals = mesh->vert_normals();
+      CustomData_get_layer(mesh.fdata_legacy, CD_MFACE));
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<float3> vert_normals = mesh.vert_normals();
 
   if ((!mtface || !mface) && !uv_warning_shown_) {
     CLOG_WARN(&LOG, "No UV set found for underlying geometry of %s", context.object->id.name + 2);
     uv_warning_shown_ = true;
   }
 
-  ParticleSystem *psys = context.particle_system;
-  ParticleSettings *part = psys->part;
-  ParticleData *pa = psys->particles;
+  ParticleSystem &psys = *context.particle_system;
+  const ParticleSettings *part = psys.part;
+  const ParticleData *pa = psys.particles;
   int k;
 
-  ParticleCacheKey **cache = psys->pathcache;
-  ParticleCacheKey *path;
+  ParticleCacheKey **cache = psys.pathcache;
+  const ParticleCacheKey *path;
   float normal[3];
   Imath::V3f tmp_nor;
 
-  for (int p = 0; p < psys->totpart; p++, pa++) {
+  for (int p = 0; p < psys.totpart; p++, pa++) {
     /* underlying info for faces-only emission */
     path = cache[p];
 
@@ -157,7 +157,7 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
     if (part->from == PART_FROM_FACE && mtface) {
       const int num = pa->num_dmcache >= 0 ? pa->num_dmcache : pa->num;
 
-      if (num < mesh->totface_legacy) {
+      if (num < mesh.totface_legacy) {
         /* TODO(Sybren): check whether the null check here and if(mface) are actually required
          */
         const MFace *face = mface == nullptr ? nullptr : &mface[num];
@@ -166,13 +166,13 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
         if (mface) {
           float uv[2], mapfw[4], vec[3];
 
-          psys_interpolate_uvs(tface, face->v4, pa->fuv, uv);
+          psys_interpolate_uvs(*tface, face->v4, pa->fuv, uv);
           uv_values.emplace_back(uv[0], uv[1]);
 
-          psys_interpolate_face(mesh,
+          psys_interpolate_face(&mesh,
                                 reinterpret_cast<const float (*)[3]>(positions.data()),
                                 reinterpret_cast<const float (*)[3]>(vert_normals.data()),
-                                face,
+                                *face,
                                 tface,
                                 nullptr,
                                 mapfw,
@@ -187,7 +187,7 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
         }
       }
       else {
-        CLOG_WARN(&LOG, "Particle to faces overflow (%d/%d)", num, mesh->totface_legacy);
+        CLOG_WARN(&LOG, "Particle to faces overflow (%d/%d)", num, mesh.totface_legacy);
       }
     }
     else if (part->from == PART_FROM_VERT && mtface) {
@@ -195,14 +195,14 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
       const int num = (pa->num_dmcache >= 0) ? pa->num_dmcache : pa->num;
 
       /* iterate over all faces to find a corresponding underlying UV */
-      for (int n = 0; n < mesh->totface_legacy; n++) {
-        const MFace *face = &mface[n];
+      for (int n = 0; n < mesh.totface_legacy; n++) {
+        const MFace &face = mface[n];
         const MTFace *tface = mtface + n;
         uint vtx[4];
-        vtx[0] = face->v1;
-        vtx[1] = face->v2;
-        vtx[2] = face->v3;
-        vtx[3] = face->v4;
+        vtx[0] = face.v1;
+        vtx[1] = face.v2;
+        vtx[2] = face.v3;
+        vtx[3] = face.v4;
         bool found = false;
 
         for (int o = 0; o < 4; o++) {
@@ -241,31 +241,31 @@ void ABCHairWriter::write_hair_sample(const HierarchyContext &context,
 }
 
 void ABCHairWriter::write_hair_child_sample(const HierarchyContext &context,
-                                            Mesh *mesh,
+                                            Mesh &mesh,
                                             std::vector<Imath::V3f> &verts,
                                             std::vector<Imath::V3f> &norm_values,
                                             std::vector<Imath::V2f> &uv_values,
-                                            std::vector<int32_t> &hvertices)
+                                            std::vector<int32_t> &hvertices) const
 {
   /* Get untransformed vertices, there's a xform under the hair. */
   float inv_mat[4][4];
   invert_m4_m4_safe(inv_mat, context.object->object_to_world().ptr());
 
   const MFace *mface = static_cast<const MFace *>(
-      CustomData_get_layer(&mesh->fdata_legacy, CD_MFACE));
+      CustomData_get_layer(mesh.fdata_legacy, CD_MFACE));
   MTFace *mtface = static_cast<MTFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MTFACE, mesh->totface_legacy));
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<float3> vert_normals = mesh->vert_normals();
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MTFACE, mesh.totface_legacy));
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<float3> vert_normals = mesh.vert_normals();
 
-  ParticleSystem *psys = context.particle_system;
-  ParticleSettings *part = psys->part;
-  ParticleCacheKey **cache = psys->childcache;
-  ParticleCacheKey *path;
+  ParticleSystem &psys = *context.particle_system;
+  const ParticleSettings *part = psys.part;
+  ParticleCacheKey **cache = psys.childcache;
+  const ParticleCacheKey *path;
 
-  ChildParticle *pc = psys->child;
+  const ChildParticle *pc = psys.child;
 
-  for (int p = 0; p < psys->totchild; p++, pc++) {
+  for (int p = 0; p < psys.totchild; p++, pc++) {
     path = cache[p];
 
     if (part->from == PART_FROM_FACE && part->childtype != PART_CHILD_PARTICLES && mtface) {
@@ -275,24 +275,24 @@ void ABCHairWriter::write_hair_child_sample(const HierarchyContext &context,
             &LOG,
             "Child particle of hair system %s has unknown face index of geometry of %s, skipping "
             "child hair.",
-            psys->name,
+            psys.name,
             context.object->id.name + 2);
         continue;
       }
 
-      const MFace *face = &mface[num];
-      MTFace *tface = mtface + num;
+      const MFace &face = mface[num];
+      MTFace &tface = mtface[num];
 
       float uv[2], tmpnor[3], mapfw[4], vec[3];
 
-      psys_interpolate_uvs(tface, face->v4, pc->fuv, uv);
+      psys_interpolate_uvs(tface, face.v4, pc->fuv, uv);
       uv_values.emplace_back(uv[0], uv[1]);
 
-      psys_interpolate_face(mesh,
+      psys_interpolate_face(&mesh,
                             reinterpret_cast<const float (*)[3]>(positions.data()),
                             reinterpret_cast<const float (*)[3]>(vert_normals.data()),
                             face,
-                            tface,
+                            &tface,
                             nullptr,
                             mapfw,
                             vec,

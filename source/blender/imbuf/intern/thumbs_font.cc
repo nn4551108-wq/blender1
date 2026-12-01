@@ -21,13 +21,13 @@ namespace blender {
 /* Only change if we need to update the previews in the on-disk cache. */
 #define FONT_THUMB_VERSION "1.0.1"
 
-ImBuf *IMB_thumb_load_font(const char *filepath, uint x, uint y)
+ImBuf &IMB_thumb_load_font(const char *filepath, uint x, uint y)
 {
   ImBuf *ibuf = IMB_allocImBuf(x, y, ImBufFlags::ByteData | ImBufFlags::Metadata);
 
   /* fill with white and zero alpha */
   const float col[4] = {1.0f, 1.0f, 1.0f, 0.0f};
-  IMB_rectfill(ibuf, col);
+  IMB_rectfill(*ibuf, col);
 
   if (!BLF_thumb_preview(filepath, ibuf->byte_data_for_write(), ibuf->x, ibuf->y, ibuf->channels))
   {
@@ -35,7 +35,7 @@ ImBuf *IMB_thumb_load_font(const char *filepath, uint x, uint y)
     ibuf = nullptr;
   }
 
-  return ibuf;
+  return *ibuf;
 }
 
 bool IMB_thumb_load_font_get_hash(char *r_hash)
@@ -72,12 +72,12 @@ ImBuf *IMB_font_preview(const char *filepath,
   name_h *= scale;
 
   const int height = int(name_h * 1.8f);
-  ImBuf *ibuf = IMB_allocImBuf(width, height, ImBufFlags::ByteData);
+  ImBuf &ibuf = *IMB_allocImBuf(width, height, ImBufFlags::ByteData);
   /* fill with white and zero alpha */
   const float col[4] = {1.0f, 1.0f, 1.0f, 0.0f};
   IMB_rectfill(ibuf, col);
 
-  BLF_buffer(font_id, nullptr, ibuf->byte_data_for_write(), width, height, 4, nullptr);
+  BLF_buffer(font_id, nullptr, ibuf.byte_data_for_write(), width, height, 4, nullptr);
 
   BLF_position(font_id, 0.0f, height * 0.3f, 0.0f);
   BLF_draw_buffer(font_id, sample, 1024);
@@ -88,7 +88,7 @@ ImBuf *IMB_font_preview(const char *filepath,
     BLF_unload_id(font_id);
   }
 
-  return ibuf;
+  return &ibuf;
 }
 
 }  // namespace blender

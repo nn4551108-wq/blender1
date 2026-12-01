@@ -38,7 +38,7 @@ namespace blender {
 
 static bool make_regular_poll(bContext *C)
 {
-  Object *ob;
+  const Object *ob;
 
   if (ED_operator_editlattice(C)) {
     return true;
@@ -53,27 +53,27 @@ static wmOperatorStatus make_regular_exec(bContext *C, wmOperator *op)
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const bool is_editmode = CTX_data_edit_object(C) != nullptr;
 
   if (is_editmode) {
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, CTX_wm_view3d(C));
+        *bmain, scene, view_layer, CTX_wm_view3d(*C));
     for (Object *ob : objects) {
-      Lattice *lt = id_cast<Lattice *>(ob->data);
+      Lattice &lt = *id_cast<Lattice *>(ob->data);
 
-      if (lt->editlatt->latt == nullptr) {
+      if (lt.editlatt->latt == nullptr) {
         continue;
       }
 
-      if (ed::object::shape_key_report_if_locked(ob, op->reports)) {
+      if (ed::object::shape_key_report_if_locked(*ob, op->reports)) {
         continue;
       }
 
-      BKE_lattice_resize(lt->editlatt->latt, lt->pntsu, lt->pntsv, lt->pntsw, nullptr);
+      BKE_lattice_resize(*lt.editlatt->latt, lt.pntsu, lt.pntsv, lt.pntsw, nullptr);
 
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob->data);
     }
   }
   else {
@@ -82,11 +82,11 @@ static wmOperatorStatus make_regular_exec(bContext *C, wmOperator *op)
         continue;
       }
 
-      Lattice *lt = id_cast<Lattice *>(ob->data);
-      BKE_lattice_resize(lt, lt->pntsu, lt->pntsv, lt->pntsw, nullptr);
+      Lattice &lt = *id_cast<Lattice *>(ob->data);
+      BKE_lattice_resize(lt, lt.pntsu, lt.pntsv, lt.pntsw, nullptr);
 
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob->data);
     }
     FOREACH_SELECTED_OBJECT_END;
   }
@@ -127,13 +127,13 @@ enum eLattice_FlipAxes {
  * - Helper for #lattice_flip_exec()
  */
 static void lattice_flip_point_value(
-    Lattice *lt, int u, int v, int w, float mid, eLattice_FlipAxes axis)
+    Lattice &lt, int u, int v, int w, float mid, eLattice_FlipAxes axis)
 {
   BPoint *bp;
   float diff;
 
   /* just the point in the middle (unpaired) */
-  bp = &lt->def[BKE_lattice_index_from_uvw(lt, u, v, w)];
+  bp = &lt.def[BKE_lattice_index_from_uvw(lt, u, v, w)];
 
   /* flip over axis */
   diff = mid - bp->vec[axis];
@@ -145,13 +145,13 @@ static void lattice_flip_point_value(
  * - Helper for #lattice_flip_exec()
  */
 static void lattice_swap_point_pairs(
-    Lattice *lt, int u, int v, int w, float mid, eLattice_FlipAxes axis)
+    Lattice &lt, int u, int v, int w, float mid, eLattice_FlipAxes axis)
 {
   BPoint *bpA, *bpB;
 
-  int numU = lt->pntsu;
-  int numV = lt->pntsv;
-  int numW = lt->pntsw;
+  int numU = lt.pntsu;
+  int numV = lt.pntsv;
+  int numW = lt.pntsw;
 
   int u0 = u, u1 = u;
   int v0 = v, v1 = v;
@@ -173,8 +173,8 @@ static void lattice_swap_point_pairs(
   }
 
   /* get points to operate on */
-  bpA = &lt->def[BKE_lattice_index_from_uvw(lt, u0, v0, w0)];
-  bpB = &lt->def[BKE_lattice_index_from_uvw(lt, u1, v1, w1)];
+  bpA = &lt.def[BKE_lattice_index_from_uvw(lt, u0, v0, w0)];
+  bpB = &lt.def[BKE_lattice_index_from_uvw(lt, u1, v1, w1)];
 
   /* Swap all coordinates, so that flipped coordinates belong to
    * the indices on the correct side of the lattice.
@@ -199,14 +199,14 @@ static void lattice_swap_point_pairs(
 
 static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   bool changed = false;
   const eLattice_FlipAxes axis = RNA_enum_get<eLattice_FlipAxes>(op->ptr, "axis");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
     Lattice *lt;
 
@@ -220,7 +220,7 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
     lt = id_cast<Lattice *>(obedit->data);
     lt = lt->editlatt->latt;
 
-    if (ed::object::shape_key_report_if_locked(obedit, op->reports)) {
+    if (ed::object::shape_key_report_if_locked(*obedit, op->reports)) {
       continue;
     }
 
@@ -248,7 +248,7 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
     }
 
     if (isOdd) {
-      BPoint *bp;
+      const BPoint *bp;
       float avgInv = 1.0f / float(totP);
       int i;
 
@@ -268,13 +268,13 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
           for (v = 0; v < numV; v++) {
             /* swap coordinates of pairs of vertices on u */
             for (u = 0; u < (numU / 2); u++) {
-              lattice_swap_point_pairs(lt, u, v, w, mid, axis);
+              lattice_swap_point_pairs(*lt, u, v, w, mid, axis);
             }
 
             /* flip u-coordinate of midpoint (i.e. unpaired point on u) */
             if (isOdd) {
               u = (numU / 2);
-              lattice_flip_point_value(lt, u, v, w, mid, axis);
+              lattice_flip_point_value(*lt, u, v, w, mid, axis);
             }
           }
         }
@@ -288,13 +288,13 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
           for (u = 0; u < numU; u++) {
             /* swap coordinates of pairs of vertices on v */
             for (v = 0; v < (numV / 2); v++) {
-              lattice_swap_point_pairs(lt, u, v, w, mid, axis);
+              lattice_swap_point_pairs(*lt, u, v, w, mid, axis);
             }
 
             /* flip v-coordinate of midpoint (i.e. unpaired point on v) */
             if (isOdd) {
               v = (numV / 2);
-              lattice_flip_point_value(lt, u, v, w, mid, axis);
+              lattice_flip_point_value(*lt, u, v, w, mid, axis);
             }
           }
         }
@@ -307,13 +307,13 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
           for (u = 0; u < numU; u++) {
             /* swap coordinates of pairs of vertices on w */
             for (w = 0; w < (numW / 2); w++) {
-              lattice_swap_point_pairs(lt, u, v, w, mid, axis);
+              lattice_swap_point_pairs(*lt, u, v, w, mid, axis);
             }
 
             /* flip w-coordinate of midpoint (i.e. unpaired point on w) */
             if (isOdd) {
               w = (numW / 2);
-              lattice_flip_point_value(lt, u, v, w, mid, axis);
+              lattice_flip_point_value(*lt, u, v, w, mid, axis);
             }
           }
         }
@@ -325,7 +325,7 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
 
     /* updates */
     DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit->data);
     changed = true;
   }
 

@@ -108,14 +108,14 @@ class lVector3f : public Eigen::VectorXf {
     return *this;
   }
 
-  float *v3(int vertex)
+  float &v3(int vertex)
   {
-    return &coeffRef(3 * vertex);
+    return coeffRef(3 * vertex);
   }
 
-  const float *v3(int vertex) const
+  const float &v3(int vertex) const
   {
-    return &coeffRef(3 * vertex);
+    return coeffRef(3 * vertex);
   }
 };
 

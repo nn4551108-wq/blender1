@@ -54,7 +54,7 @@ class USDPointInstancerReader : public USDGeomReader {
    * \param bmain: Pointer to Main
    * \param coll: The collection to set
    */
-  void set_collection(Main *bmain, Collection &coll);
+  void set_collection(Main *bmain, Collection &coll) const;
 
   /* Return true if the USD data may be time varying. */
   bool is_animated() const;

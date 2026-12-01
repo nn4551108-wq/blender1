@@ -148,7 +148,7 @@ void sequencer_operatortypes()
   sequencer_strip_modifier_add_asset_register();
 }
 
-void sequencer_keymap(wmKeyConfig *keyconf)
+void sequencer_keymap(wmKeyConfig &keyconf)
 {
   /* Common items ------------------------------------------------------------------ */
   WM_keymap_ensure(keyconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
@@ -174,46 +174,46 @@ void ED_operatormacros_sequencer()
                                     "Duplicate Strips",
                                     "Duplicate selected strips and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "SEQUENCER_OT_duplicate");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_seq_slide");
+  WM_operatortype_macro_define(*ot, "SEQUENCER_OT_duplicate");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_seq_slide");
 
   ot = WM_operatortype_append_macro("SEQUENCER_OT_duplicate_move_linked",
                                     "Duplicate Strips",
                                     "Duplicate selected strips, but not their data, and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "SEQUENCER_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "SEQUENCER_OT_duplicate");
   RNA_boolean_set(otmacro->ptr, "linked", true);
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_seq_slide");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_seq_slide");
 
   ot = WM_operatortype_append_macro("SEQUENCER_OT_preview_duplicate_move",
                                     "Duplicate Strips",
                                     "Duplicate selected strips and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "SEQUENCER_OT_duplicate");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "SEQUENCER_OT_duplicate");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
 
   ot = WM_operatortype_append_macro("SEQUENCER_OT_preview_duplicate_move_linked",
                                     "Duplicate Strips",
                                     "Duplicate selected strips, but not their data, and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "SEQUENCER_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "SEQUENCER_OT_duplicate");
   RNA_boolean_set(otmacro->ptr, "linked", true);
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
 
   ot = WM_operatortype_append_macro("SEQUENCER_OT_retiming_add_freeze_frame_slide",
                                     "Add Freeze Frame And Slide",
                                     "Add freeze frame and move it",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "SEQUENCER_OT_retiming_freeze_frame_add");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_seq_slide");
+  WM_operatortype_macro_define(*ot, "SEQUENCER_OT_retiming_freeze_frame_add");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_seq_slide");
 
   ot = WM_operatortype_append_macro(
       "SEQUENCER_OT_retiming_add_transition_slide",
       "Add Speed Transition And Slide",
       "Add smooth transition between 2 retimed segments and change its duration",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "SEQUENCER_OT_retiming_transition_add");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_seq_slide");
+  WM_operatortype_macro_define(*ot, "SEQUENCER_OT_retiming_transition_add");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_seq_slide");
 }
 
 }  // namespace blender::ed::vse

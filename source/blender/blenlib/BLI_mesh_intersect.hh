@@ -325,7 +325,7 @@ class IMesh {
    * The caller may want to use remove_null_faces if any face
    * was removed, to avoid the need to check for null faces later.
    */
-  bool erase_face_positions(int f_index, Span<bool> face_pos_erase, IMeshArena *arena);
+  bool erase_face_positions(int f_index, Span<bool> face_pos_erase, IMeshArena &arena);
 
   void remove_null_faces();
 };
@@ -385,13 +385,13 @@ bool bbs_might_intersect(const BoundingBox &bb_a, const BoundingBox &bb_b);
  * The orig structure of the output #IMesh gives the originals for vertices and edges.
  * \note if the input tm_in has a non-empty orig structure, then it is ignored.
  */
-IMesh trimesh_self_intersect(const IMesh &tm_in, IMeshArena *arena);
+IMesh trimesh_self_intersect(const IMesh &tm_in, IMeshArena &arena);
 
 IMesh trimesh_nary_intersect(const IMesh &tm_in,
                              int nshapes,
                              FunctionRef<int(int)> shape_fn,
                              bool use_self,
-                             IMeshArena *arena);
+                             IMeshArena &arena);
 
 /**
  * Return an #IMesh that is a triangulation of a mesh with general
@@ -399,7 +399,7 @@ IMesh trimesh_nary_intersect(const IMesh &tm_in,
  * Added diagonals will be distinguishable by having edge original
  * indices of #NO_INDEX.
  */
-IMesh triangulate_polymesh(IMesh &imesh, IMeshArena *arena);
+IMesh triangulate_polymesh(IMesh &imesh, IMeshArena &arena);
 
 /**
  * Writing the obj_mesh has the side effect of populating verts in the #IMesh.

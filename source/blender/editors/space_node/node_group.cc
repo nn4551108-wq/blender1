@@ -68,12 +68,12 @@ namespace blender::ed::space_node {
 static bool node_group_operator_active_poll(bContext *C)
 {
   if (ED_operator_node_active(C)) {
-    SpaceNode *snode = CTX_wm_space_node(C);
+    const SpaceNode &snode = *CTX_wm_space_node(*C);
 
     /* Group operators only defined for standard node tree types.
      * Disabled otherwise to allow python-nodes define their own operators
      * with same key-map. */
-    if (STR_ELEM(snode->tree_idname,
+    if (STR_ELEM(snode.tree_idname,
                  "ShaderNodeTree",
                  "CompositorNodeTree",
                  "TextureNodeTree",
@@ -88,7 +88,7 @@ static bool node_group_operator_active_poll(bContext *C)
 static bool node_group_operator_editable(bContext *C)
 {
   if (ED_operator_node_editable(C)) {
-    SpaceNode *snode = CTX_wm_space_node(C);
+    const SpaceNode &snode = *CTX_wm_space_node(*C);
 
     /* Group operators only defined for standard node tree types.
      * Disabled otherwise to allow python-nodes define their own operators
@@ -102,15 +102,15 @@ static bool node_group_operator_editable(bContext *C)
   return false;
 }
 
-static StringRef group_ntree_idname(bContext *C)
+static StringRef group_ntree_idname(const bContext &C)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  return snode->tree_idname;
+  const SpaceNode &snode = *CTX_wm_space_node(C);
+  return snode.tree_idname;
 }
 
-UString node_group_idname(const bContext *C)
+UString node_group_idname(const bContext &C)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode &snode = *CTX_wm_space_node(C);
 
   if (ED_node_is_shader(snode)) {
     return ntreeType_Shader->group_idname;
@@ -128,10 +128,10 @@ UString node_group_idname(const bContext *C)
   return ""_ustr;
 }
 
-static bNode *node_group_get_active(bContext *C, const UString node_idname)
+static bNode *node_group_get_active(const bContext &C, const UString node_idname)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  bNode *node = bke::node_get_active(*snode->edittree);
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  bNode *node = bke::node_get_active(*snode.edittree);
 
   if (node && node->idname == node_idname) {
     return node;
@@ -147,28 +147,28 @@ static bNode *node_group_get_active(bContext *C, const UString node_idname)
 
 static wmOperatorStatus node_group_edit_exec(bContext *C, wmOperator *op)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
-  const UString node_idname = node_group_idname(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
+  ARegion *region = CTX_wm_region(*C);
+  const UString node_idname = node_group_idname(*C);
   const bool exit = RNA_boolean_get(op->ptr, "exit");
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
-  bNode *gnode = node_group_get_active(C, node_idname);
+  bNode *gnode = node_group_get_active(*C, node_idname);
 
   if (gnode && !exit) {
     bNodeTree *ngroup = id_cast<bNodeTree *>(gnode->id);
 
     if (ngroup) {
-      ED_node_tree_push(region, snode, ngroup, gnode);
+      ED_node_tree_push(region, *snode, *ngroup, gnode);
     }
   }
   else {
-    ED_node_tree_pop(region, snode);
+    ED_node_tree_pop(region, *snode);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_NODES, nullptr);
-  WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_NODES, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | ND_NODE_GIZMO, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -201,11 +201,11 @@ static wmOperatorStatus node_group_enter_exit_invoke(bContext *C,
                                                      wmOperator * /*op*/,
                                                      const wmEvent *event)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  ARegion &region = *CTX_wm_region(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
   /* Don't interfere when the mouse is interacting with some button. See #147282. */
-  if (ISMOUSE_BUTTON(event->type) && ui::but_find_mouse_over(&region, event)) {
+  if (ISMOUSE_BUTTON(event->type) && ui::but_find_mouse_over(&region, *event)) {
     return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
   }
 
@@ -214,7 +214,7 @@ static wmOperatorStatus node_group_enter_exit_invoke(bContext *C,
   bNode *node = node_under_mouse_get(snode, cursor);
 
   if (!node || node->is_frame()) {
-    ED_node_tree_pop(&region, &snode);
+    ED_node_tree_pop(&region, snode);
     return OPERATOR_FINISHED;
   }
   if (!node->is_group()) {
@@ -227,7 +227,7 @@ static wmOperatorStatus node_group_enter_exit_invoke(bContext *C,
   if (!group || ID_MISSING(group)) {
     return OPERATOR_PASS_THROUGH;
   }
-  ED_node_tree_push(&region, &snode, group, node);
+  ED_node_tree_push(&region, snode, *group, node);
   return OPERATOR_FINISHED;
 }
 
@@ -252,7 +252,7 @@ void NODE_OT_group_enter_exit(wmOperatorType *ot)
 /**
  * \return True if successful.
  */
-static void node_group_ungroup(bContext &C, bNodeTree &ntree, bNode &group_node)
+static void node_group_ungroup(const bContext &C, bNodeTree &ntree, bNode &group_node)
 {
   Main &bmain = *CTX_data_main(&C);
   NodeSetInterfaceParams params;
@@ -312,14 +312,14 @@ static void node_group_ungroup(bContext &C, bNodeTree &ntree, bNode &group_node)
 
 static wmOperatorStatus node_group_ungroup_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  const UString node_idname = node_group_idname(C);
+  const Main *bmain = CTX_data_main(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const UString node_idname = node_group_idname(*C);
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), bmain);
 
   Vector<bNode *> nodes_to_ungroup;
-  for (bNode *node : snode->edittree->all_nodes()) {
+  for (bNode *node : snode.edittree->all_nodes()) {
     if (node->is_selected()) {
       if (node->idname == node_idname) {
         if (node->id != nullptr) {
@@ -332,9 +332,9 @@ static wmOperatorStatus node_group_ungroup_exec(bContext *C, wmOperator * /*op*/
     return OPERATOR_CANCELLED;
   }
 
-  node_deselect_all(*snode->edittree);
+  node_deselect_all(*snode.edittree);
   for (bNode *node : nodes_to_ungroup) {
-    node_group_ungroup(*C, *snode->edittree, *node);
+    node_group_ungroup(*C, *snode.edittree, *node);
   }
   WM_event_handling_break(*C);
   BKE_main_ensure_invariants(*CTX_data_main(C));
@@ -406,21 +406,21 @@ static const EnumPropertyItem node_group_separate_types[] = {
 static wmOperatorStatus node_group_separate_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
+  ARegion *region = CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   int type = RNA_enum_get(op->ptr, "type");
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), bmain);
 
   /* are we inside of a group? */
-  bNodeTree *ngroup = snode->edittree;
+  bNodeTree *ngroup = snode.edittree;
   bNodeTree *nparent = ED_node_tree_get(snode, 1);
   if (!nparent) {
     BKE_report(op->reports, RPT_WARNING, "Not inside node group");
     return OPERATOR_CANCELLED;
   }
   /* get node tree offset */
-  const float2 offset = space_node_group_offset(*snode);
+  const float2 offset = space_node_group_offset(snode);
 
   switch (type) {
     case NODE_GS_COPY:
@@ -449,17 +449,17 @@ static wmOperatorStatus node_group_separate_invoke(bContext *C,
                                                    wmOperator * /*op*/,
                                                    const wmEvent * /*event*/)
 {
-  ui::PopupMenu *pup = ui::popup_menu_begin(
+  ui::PopupMenu &pup = ui::popup_menu_begin(
       C, CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Separate"), ICON_NONE);
-  ui::Layout *layout = popup_menu_layout(pup);
+  ui::Layout &layout = *popup_menu_layout(pup);
 
-  layout->operator_context_set(wm::OpCallContext::ExecDefault);
-  PointerRNA op_ptr = layout->op("NODE_OT_group_separate", IFACE_("Copy"), ICON_NONE);
+  layout.operator_context_set(wm::OpCallContext::ExecDefault);
+  PointerRNA op_ptr = layout.op("NODE_OT_group_separate", IFACE_("Copy"), ICON_NONE);
   RNA_enum_set(&op_ptr, "type", NODE_GS_COPY);
-  op_ptr = layout->op("NODE_OT_group_separate", IFACE_("Move"), ICON_NONE);
+  op_ptr = layout.op("NODE_OT_group_separate", IFACE_("Move"), ICON_NONE);
   RNA_enum_set(&op_ptr, "type", NODE_GS_MOVE);
 
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -492,7 +492,7 @@ static VectorSet<bNode *> get_nodes_to_group(bNodeTree &node_tree, bNode *group_
 {
   VectorSet<bNode *> nodes_to_group = get_selected_nodes(node_tree);
   nodes_to_group.remove_if(
-      [](bNode *node) { return node->is_group_input() || node->is_group_output(); });
+      [](const bNode *node) { return node->is_group_input() || node->is_group_output(); });
   nodes_to_group.remove(group_node);
   return nodes_to_group;
 }
@@ -506,17 +506,17 @@ static bool node_group_make_test_selected(bNodeTree &ntree,
     return false;
   }
   /* make a local pseudo node tree to pass to the node poll functions */
-  bNodeTree *ngroup = bke::node_tree_add_tree(nullptr, "Pseudo Node Group", ntree_idname);
+  bNodeTree &ngroup = bke::node_tree_add_tree(nullptr, "Pseudo Node Group", ntree_idname);
   BLI_SCOPED_DEFER([&]() {
-    bke::node_tree_free_tree(*ngroup);
-    MEM_delete(ngroup);
+    bke::node_tree_free_tree(ngroup);
+    MEM_delete(&ngroup);
   });
 
   /* check poll functions for selected nodes */
   for (bNode *node : nodes_to_group) {
     const char *disabled_hint = nullptr;
     if (node->typeinfo->poll_instance &&
-        !node->typeinfo->poll_instance(node, ngroup, &disabled_hint))
+        !node->typeinfo->poll_instance(*node, &ngroup, &disabled_hint))
     {
       if (disabled_hint) {
         BKE_reportf(&reports,
@@ -587,11 +587,11 @@ static bool node_group_make_test_selected(bNodeTree &ntree,
 
 static void node_group_make_insert_selected(const bContext &C,
                                             bNodeTree &ntree,
-                                            bNode *gnode,
+                                            bNode &gnode,
                                             const Span<bNode *> nodes)
 {
   Main &bmain = *CTX_data_main(&C);
-  bNodeTree &group = *reinterpret_cast<bNodeTree *>(gnode->id);
+  bNodeTree &group = *reinterpret_cast<bNodeTree *>(gnode.id);
 
   NodeSetInterfaceParams params;
   /* TODO This is inconsistent with the single-node wrapper case, which does expose hidden
@@ -611,11 +611,11 @@ static void node_group_make_insert_selected(const bContext &C,
   /* Connect exposed sockets to group input/output nodes. */
   connect_copied_nodes_to_interface(C, copied_nodes, io_mapping);
 
-  update_nested_node_refs_after_moving_nodes_into_group(ntree, *gnode, copied_nodes);
+  update_nested_node_refs_after_moving_nodes_into_group(ntree, gnode, copied_nodes);
   BKE_main_ensure_invariants(bmain, Span<ID *>{&group.id});
 
   /* Connect the group node to external sockets. */
-  connect_group_node_to_external_sockets(*gnode, io_mapping);
+  connect_group_node_to_external_sockets(gnode, io_mapping);
 
   /* Remove original nodes from the tree, everything has been copied to the group. */
   for (bNode *node : nodes) {
@@ -625,28 +625,28 @@ static void node_group_make_insert_selected(const bContext &C,
   BKE_main_ensure_invariants(bmain);
 }
 
-static bNode *node_group_make_from_nodes(const bContext &C,
+static bNode &node_group_make_from_nodes(const bContext &C,
                                          bNodeTree &ntree,
                                          const Span<bNode *> nodes_to_group,
                                          const UString ntype,
                                          const StringRef ntreetype)
 {
-  Main *bmain = CTX_data_main(&C);
+  Main &bmain = *CTX_data_main(&C);
 
   /* New node-tree. */
-  bNodeTree *ngroup = bke::node_tree_add_tree(bmain, "NodeGroup", ntreetype);
-  BKE_id_move_to_same_lib(*bmain, ngroup->id, ntree.id);
+  bNodeTree *ngroup = &bke::node_tree_add_tree(&bmain, "NodeGroup", ntreetype);
+  BKE_id_move_to_same_lib(bmain, ngroup->id, ntree.id);
 
   /* make group node */
-  bNode *gnode = bke::node_add_node(&C, ntree, ntype);
-  gnode->id = id_cast<ID *>(ngroup);
+  bNode &gnode = bke::node_add_node(&C, ntree, ntype);
+  gnode.id = id_cast<ID *>(ngroup);
 
   if (const std::optional<Bounds<float2>> bounds = node_location_bounds(nodes_to_group)) {
-    gnode->location[0] = nearest_node_grid_coord(bounds->center()[0]);
-    gnode->location[1] = nearest_node_grid_coord(bounds->center()[1]);
+    gnode.location[0] = nearest_node_grid_coord(bounds->center()[0]);
+    gnode.location[1] = nearest_node_grid_coord(bounds->center()[1]);
   }
   if (bNode *parent = ed::space_node::find_common_parent_node(nodes_to_group)) {
-    gnode->parent = parent;
+    gnode.parent = parent;
   }
 
   node_group_make_insert_selected(C, ntree, gnode, nodes_to_group);
@@ -654,18 +654,18 @@ static bNode *node_group_make_from_nodes(const bContext &C,
   return gnode;
 }
 
-static bNode *node_group_make_from_node_declaration(bContext &C,
+static bNode &node_group_make_from_node_declaration(const bContext &C,
                                                     bNodeTree &ntree,
                                                     bNode &src_node,
                                                     const UString node_idname)
 {
   Main &bmain = *CTX_data_main(&C);
 
-  bNodeTree *wrapper_group = bke::node_tree_add_tree(
+  bNodeTree &wrapper_group = bke::node_tree_add_tree(
       &bmain, bke::node_label(ntree, src_node), ntree.idname);
-  wrapper_group->color_tag = int(bke::node_color_tag(src_node));
+  wrapper_group.color_tag = int(bke::node_color_tag(src_node));
   if (!src_node.is_reroute()) {
-    wrapper_group->default_group_node_width = src_node.width;
+    wrapper_group.default_group_node_width = src_node.width;
   }
 
   NodeSetInterfaceParams params;
@@ -674,61 +674,61 @@ static bNode *node_group_make_from_node_declaration(bContext &C,
   /* Expose all sockets even if unconnected. */
   params.skip_unconnected = false;
   const NodeTreeInterfaceMapping io_mapping = build_node_declaration_interface(
-      params, src_node, *wrapper_group);
+      params, src_node, wrapper_group);
 
   const NodeSetCopy copied_nodes = NodeSetCopy::from_nodes(
-      bmain, ntree, {&src_node}, *wrapper_group);
+      bmain, ntree, {&src_node}, wrapper_group);
   connect_copied_nodes_to_interface(C, copied_nodes, io_mapping);
 
-  BKE_main_ensure_invariants(bmain, wrapper_group->id);
+  BKE_main_ensure_invariants(bmain, wrapper_group.id);
 
   /* Create a group node. */
-  bNode *gnode = bke::node_add_node(&C, ntree, node_idname);
-  STRNCPY_UTF8(gnode->name, BKE_id_name(wrapper_group->id));
-  bke::node_unique_name(ntree, *gnode);
+  bNode &gnode = bke::node_add_node(&C, ntree, node_idname);
+  STRNCPY_UTF8(gnode.name, BKE_id_name(wrapper_group.id));
+  bke::node_unique_name(ntree, gnode);
 
   /* Assign the newly created wrapper group to the new group node. */
-  gnode->id = &wrapper_group->id;
+  gnode.id = &wrapper_group.id;
 
   /* Position node exactly where the old node was. */
-  gnode->parent = src_node.parent;
+  gnode.parent = src_node.parent;
 
   if (!src_node.is_reroute()) {
-    gnode->width = std::max<float>(src_node.width, bke::NodeWidth::GroupMin);
+    gnode.width = std::max<float>(src_node.width, bke::NodeWidth::GroupMin);
   }
-  copy_v2_v2(gnode->location, src_node.location);
+  copy_v2_v2(gnode.location, src_node.location);
 
   BKE_main_ensure_invariants(bmain);
   ntree.ensure_topology_cache();
 
-  connect_group_node_to_external_sockets(*gnode, io_mapping);
+  connect_group_node_to_external_sockets(gnode, io_mapping);
 
   /* Remove the old node because it has been replaced. Use the name of the removed node for the
    * new group node. This also keeps animation data working. */
   std::string old_node_name = src_node.name;
   bke::node_remove_node(&bmain, ntree, src_node, true, false);
-  STRNCPY_UTF8(gnode->name, old_node_name.c_str());
+  STRNCPY_UTF8(gnode.name, old_node_name.c_str());
 
   /* Clear already created nested node refs to create new stable ones below. */
-  MEM_SAFE_DELETE(wrapper_group->nested_node_refs);
-  wrapper_group->nested_node_refs_num = 0;
-  update_nested_node_refs_after_moving_nodes_into_group(ntree, *gnode, copied_nodes);
+  MEM_SAFE_DELETE(wrapper_group.nested_node_refs);
+  wrapper_group.nested_node_refs_num = 0;
+  update_nested_node_refs_after_moving_nodes_into_group(ntree, gnode, copied_nodes);
 
-  BKE_ntree_update_tag_node_property(&ntree, gnode);
+  BKE_ntree_update_tag_node_property(ntree, gnode);
   BKE_main_ensure_invariants(bmain);
   return gnode;
 }
 
 static wmOperatorStatus node_group_make_exec(bContext *C, wmOperator *op)
 {
-  ARegion &region = *CTX_wm_region(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  ARegion &region = *CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
-  const StringRef ntree_idname = group_ntree_idname(C);
-  const UString node_idname = node_group_idname(C);
+  const StringRef ntree_idname = group_ntree_idname(*C);
+  const UString node_idname = node_group_idname(*C);
   Main *bmain = CTX_data_main(C);
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   VectorSet<bNode *> nodes_to_group = get_nodes_to_group(ntree, nullptr);
   if (!node_group_make_test_selected(ntree, nodes_to_group, ntree_idname, *op->reports)) {
@@ -737,10 +737,10 @@ static wmOperatorStatus node_group_make_exec(bContext *C, wmOperator *op)
 
   bNode *gnode = nullptr;
   if (nodes_to_group.size() == 1 && nodes_to_group[0]->declaration()) {
-    gnode = node_group_make_from_node_declaration(*C, ntree, *nodes_to_group[0], node_idname);
+    gnode = &node_group_make_from_node_declaration(*C, ntree, *nodes_to_group[0], node_idname);
   }
   else {
-    gnode = node_group_make_from_nodes(
+    gnode = &node_group_make_from_nodes(
         *C, ntree, std::move(nodes_to_group), node_idname, ntree_idname);
   }
 
@@ -749,11 +749,11 @@ static wmOperatorStatus node_group_make_exec(bContext *C, wmOperator *op)
 
     bke::node_set_active(ntree, *gnode);
     if (ngroup) {
-      ED_node_tree_push(&region, &snode, ngroup, gnode);
+      ED_node_tree_push(&region, snode, *ngroup, gnode);
     }
   }
 
-  WM_event_add_notifier(C, NC_NODE | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | NA_ADDED, nullptr);
   WM_event_handling_break(*C);
   /* We broke relations in node tree, need to rebuild them in the graphs. */
   DEG_relations_tag_update(bmain);
@@ -784,14 +784,14 @@ void NODE_OT_group_make(wmOperatorType *ot)
 
 static wmOperatorStatus node_group_insert_exec(bContext *C, wmOperator *op)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
-  bNodeTree *ntree = snode->edittree;
-  const UString node_idname = node_group_idname(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  ARegion *region = CTX_wm_region(*C);
+  bNodeTree *ntree = snode.edittree;
+  const UString node_idname = node_group_idname(*C);
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
-  bNode *gnode = node_group_get_active(C, node_idname);
+  bNode *gnode = node_group_get_active(*C, node_idname);
   if (!gnode || !gnode->id) {
     return OPERATOR_CANCELLED;
   }
@@ -815,10 +815,10 @@ static wmOperatorStatus node_group_insert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  node_group_make_insert_selected(*C, *ntree, gnode, nodes_to_group);
+  node_group_make_insert_selected(*C, *ntree, *gnode, nodes_to_group);
 
   bke::node_set_active(*ntree, *gnode);
-  ED_node_tree_push(region, snode, ngroup, gnode);
+  ED_node_tree_push(region, snode, *ngroup, gnode);
 
   return OPERATOR_FINISHED;
 }
@@ -846,11 +846,11 @@ void NODE_OT_group_insert(wmOperatorType *ot)
 
 static bool node_default_group_width_set_poll(bContext *C)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     return false;
   }
-  bNodeTree *ntree = snode->edittree;
+  const bNodeTree *ntree = snode->edittree;
   if (!ntree) {
     return false;
   }
@@ -859,7 +859,7 @@ static bool node_default_group_width_set_poll(bContext *C)
   }
   if (snode->nodetree == snode->edittree) {
     /* Top-level node group does not have enough context to set the node width. */
-    CTX_wm_operator_poll_msg_set(C, "There is no parent group node in this context");
+    CTX_wm_operator_poll_msg_set(*C, "There is no parent group node in this context");
     return false;
   }
   return true;
@@ -867,25 +867,25 @@ static bool node_default_group_width_set_poll(bContext *C)
 
 static wmOperatorStatus node_default_group_width_set_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  bNodeTree *ntree = snode->edittree;
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  bNodeTree *ntree = snode.edittree;
 
-  bNodeTreePath *last_path_item = snode->treepath.last();
-  bNodeTreePath *parent_path_item = last_path_item->prev;
+  const bNodeTreePath &last_path_item = *snode.treepath.last();
+  const bNodeTreePath *parent_path_item = last_path_item.prev;
   if (!parent_path_item) {
     return OPERATOR_CANCELLED;
   }
-  bNodeTree *parent_ntree = parent_path_item->nodetree;
+  const bNodeTree *parent_ntree = parent_path_item->nodetree;
   if (!parent_ntree) {
     return OPERATOR_CANCELLED;
   }
   parent_ntree->ensure_topology_cache();
-  bNode *parent_node = bke::node_find_node_by_name(*parent_ntree, last_path_item->node_name);
+  const bNode *parent_node = bke::node_find_node_by_name(*parent_ntree, last_path_item.node_name);
   if (!parent_node) {
     return OPERATOR_CANCELLED;
   }
   ntree->default_group_node_width = parent_node->width;
-  WM_event_add_notifier(C, NC_NODE | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | NA_EDITED, nullptr);
   return OPERATOR_CANCELLED;
 }
 

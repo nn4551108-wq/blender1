@@ -333,7 +333,7 @@ struct BMOpDefine {
    * Optional initialize function.
    * Can be used for setting defaults.
    */
-  void (*init)(BMOperator *op);
+  void (*init)(BMOperator &op);
   void (*exec)(BMesh *bm, BMOperator *op);
   BMOpTypeFlag type_flag;
 };
@@ -361,7 +361,7 @@ void BMO_op_init(BMesh *bm, BMOperator *op, int flag, const char *opname);
  * layers and starting/stopping the modeling loop.
  * Can be called from other operators exec callbacks as well.
  */
-void BMO_op_exec(BMesh *bm, BMOperator *op);
+void BMO_op_exec(BMesh &bm, BMOperator &op);
 
 /**
  * \brief BMESH OPSTACK FINISH OP
@@ -370,7 +370,7 @@ void BMO_op_exec(BMesh *bm, BMOperator *op);
  *
  * \note the operator's tool flag is removed after it finishes executing in #BMO_op_exec.
  */
-void BMO_op_finish(BMesh *bm, BMOperator *op);
+void BMO_op_finish(BMesh *bm, BMOperator &op);
 
 /**
  * Count the number of elements with the specified flag enabled.
@@ -389,7 +389,7 @@ int BMO_mesh_disabled_flag_count(BMesh *bm, char htype, short oflag);
  *
  * Pushes the operator-stack down one level and allocates a new flag layer if appropriate.
  */
-void BMO_push(BMesh *bm, BMOperator *op);
+void BMO_push(BMesh &bm, const BMOperator *op);
 /**
  * \brief BMESH OPSTACK POP
  *
@@ -397,7 +397,7 @@ void BMO_push(BMesh *bm, BMOperator *op);
  *
  * BMESH_TODO: investigate NOT freeing flag layers.
  */
-void BMO_pop(BMesh *bm);
+void BMO_pop(BMesh &bm);
 
 /** \} */
 
@@ -488,7 +488,7 @@ bool BMO_op_vinitf(BMesh *bm, BMOperator *op, int flag, const char *fmt, va_list
  *
  * \return Success if the slot if found.
  */
-bool BMO_slot_exists(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *identifier);
+bool BMO_slot_exists(const BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *identifier);
 
 /* get a pointer to a slot.  this may be removed layer on from the public API. */
 /**
@@ -550,8 +550,8 @@ enum BMO_Delimit {
 };
 ENUM_OPERATORS(BMO_Delimit)
 
-void BMO_op_flag_enable(BMesh *bm, BMOperator *op, int op_flag);
-void BMO_op_flag_disable(BMesh *bm, BMOperator *op, int op_flag);
+void BMO_op_flag_enable(const BMesh *bm, BMOperator &op, int op_flag);
+void BMO_op_flag_disable(const BMesh *bm, BMOperator &op, int op_flag);
 
 /* -------------------------------------------------------------------- */
 /** \name BMesh Operator Slot Get/Set
@@ -566,7 +566,7 @@ bool BMO_slot_bool_get(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_na
 /**
  * Return a copy of the element buffer.
  */
-void *BMO_slot_as_arrayN(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_name, int *len);
+void *BMO_slot_as_arrayN(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_name, int &len);
 
 /**
  * Don't pass in arrays that are supposed to map to elements this way.
@@ -587,7 +587,7 @@ void BMO_slot_vec_get(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_nam
  *
  * \note the matrix is stored in 4x4 form, and it's safe to call whichever function you want.
  */
-void BMO_slot_mat_set(BMOperator *op,
+void BMO_slot_mat_set(BMOperator &op,
                       BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                       const char *slot_name,
                       const float *mat,
@@ -601,9 +601,9 @@ void BMO_slot_mat3_get(BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
 
 /** \} */
 
-void BMO_mesh_flag_disable_all(BMesh *bm, BMOperator *op, char htype, short oflag);
+void BMO_mesh_flag_disable_all(BMesh *bm, const BMOperator *op, char htype, short oflag);
 
-void BMO_mesh_selected_remap(BMesh *bm,
+void BMO_mesh_selected_remap(BMesh &bm,
                              BMOpSlot *slot_vert_map,
                              BMOpSlot *slot_edge_map,
                              BMOpSlot *slot_face_map,
@@ -629,7 +629,7 @@ void _bmo_slot_buffer_append(BMOpSlot slot_args_dst[BMO_OP_MAX_SLOTS],
  * Puts every element of type 'type' (which is a bit-mask) with tool flag 'flag', into a slot.
  */
 void BMO_slot_buffer_from_enabled_flag(BMesh *bm,
-                                       BMOperator *op,
+                                       BMOperator &op,
                                        BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                                        const char *slot_name,
                                        char htype,
@@ -639,7 +639,7 @@ void BMO_slot_buffer_from_enabled_flag(BMesh *bm,
  * Puts every element of type 'type' (which is a bit-mask) without tool flag 'flag', into a slot.
  */
 void BMO_slot_buffer_from_disabled_flag(BMesh *bm,
-                                        BMOperator *op,
+                                        BMOperator &op,
                                         BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                                         const char *slot_name,
                                         char htype,
@@ -706,7 +706,7 @@ void BMO_slot_buffer_from_enabled_hflag(BMesh *bm,
  * \note ignores hidden elements (e.g. elements with header flag BM_ELEM_HIDDEN set).
  */
 void BMO_slot_buffer_from_disabled_hflag(BMesh *bm,
-                                         BMOperator *op,
+                                         BMOperator &op,
                                          BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                                          const char *slot_name,
                                          char htype,
@@ -717,8 +717,8 @@ void BMO_slot_buffer_from_array(BMOperator *op,
                                 BMHeader **ele_buffer,
                                 int ele_buffer_len);
 
-void BMO_slot_buffer_from_single(BMOperator *op, BMOpSlot *slot, BMHeader *ele);
-void *BMO_slot_buffer_get_single(BMOpSlot *slot);
+void BMO_slot_buffer_from_single(BMOperator *op, BMOpSlot *slot, BMHeader &ele);
+void *BMO_slot_buffer_get_single(BMOpSlot &slot);
 
 /** Return the number of elements inside a slot array. */
 int BMO_slot_buffer_len(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_name);
@@ -729,7 +729,10 @@ int BMO_slot_map_len(BMOpSlot slot_args[BMO_OP_MAX_SLOTS], const char *slot_name
  * Inserts a key/value mapping into a mapping slot.  note that it copies the
  * value, it doesn't store a reference to it.
  */
-void BMO_slot_map_insert(BMOperator *op, BMOpSlot *slot, const void *element, const void *data);
+void BMO_slot_map_insert(const BMOperator *op,
+                         BMOpSlot *slot,
+                         const void *element,
+                         const void *data);
 
 /**
  * Flags all elements in a mapping.
@@ -741,7 +744,7 @@ void BMO_slot_map_to_flag(BMesh *bm,
                           char htype,
                           short oflag);
 
-void *BMO_slot_buffer_alloc(BMOperator *op,
+void *BMO_slot_buffer_alloc(BMOperator &op,
                             BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                             const char *slot_name,
                             int len);
@@ -752,7 +755,7 @@ void *BMO_slot_buffer_alloc(BMOperator *op,
  * Copies all elements of a certain type into an operator slot.
  */
 void BMO_slot_buffer_from_all(BMesh *bm,
-                              BMOperator *op,
+                              BMOperator &op,
                               BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                               const char *slot_name,
                               char htype);
@@ -822,12 +825,12 @@ void *BMO_iter_step(BMOIter *iter);
  * Returns a pointer to the key-value when iterating over mappings.
  * remember for pointer maps this will be a pointer to a pointer.
  */
-void **BMO_iter_map_value_p(BMOIter *iter);
-void *BMO_iter_map_value_ptr(BMOIter *iter);
+void **BMO_iter_map_value_p(BMOIter &iter);
+void *BMO_iter_map_value_ptr(BMOIter &iter);
 
-float BMO_iter_map_value_float(BMOIter *iter);
-int BMO_iter_map_value_int(BMOIter *iter);
-bool BMO_iter_map_value_bool(BMOIter *iter);
+float BMO_iter_map_value_float(BMOIter &iter);
+int BMO_iter_map_value_int(BMOIter &iter);
+bool BMO_iter_map_value_bool(BMOIter &iter);
 
 #define BMO_ITER(ele, iter, slot_args, slot_name, restrict_flag) \
   for (BM_CHECK_TYPE_ELEM_ASSIGN(ele) = BMO_iter_new(iter, slot_args, slot_name, restrict_flag); \

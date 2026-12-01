@@ -88,7 +88,7 @@ BLI_NOINLINE static void build_mesh_leaf_nodes(const int verts_num,
   threading::parallel_for(nodes.index_range(), 8, [&](const IndexRange range) {
     Set<int> verts;
     for (const int i : range) {
-      MeshNode &node = nodes[i];
+      const MeshNode &node = nodes[i];
 
       verts.clear();
       int corners_count = 0;
@@ -608,7 +608,7 @@ template<> MutableSpan<BMeshNode> Tree::nodes()
 
 Tree::~Tree()
 {
-  pixels_free(this);
+  pixels_free(*this);
 }
 
 void Tree::tag_positions_changed(const IndexMask &node_mask)
@@ -682,11 +682,11 @@ struct PBVHIter {
   Stack<StackItem, 100> stack;
 };
 
-static void pbvh_iter_begin(PBVHIter *iter, Tree &pbvh, FunctionRef<bool(Node &)> scb)
+static void pbvh_iter_begin(PBVHIter &iter, Tree &pbvh, FunctionRef<bool(Node &)> scb)
 {
-  iter->pbvh = &pbvh;
-  iter->scb = scb;
-  iter->stack.push({&first_node(pbvh), false});
+  iter.pbvh = &pbvh;
+  iter.scb = scb;
+  iter.stack.push({&first_node(pbvh), false});
 }
 
 static Node *pbvh_iter_next(PBVHIter *iter, Node::Flags leaf_flag)
@@ -813,7 +813,7 @@ static PositionSourceResult cache_source_get(const Object &object_orig, const Ob
   const Mesh &mesh_orig = *id_cast<const Mesh *>(object_orig.data);
   BLI_assert(bke::object::pbvh_get(object_orig)->type() == Type::Mesh);
   if (object_orig.mode & (OB_MODE_VERTEX_PAINT | OB_MODE_WEIGHT_PAINT)) {
-    if (const Mesh *mesh_eval = BKE_object_get_evaluated_mesh_no_subsurf(&object_eval)) {
+    if (const Mesh *mesh_eval = BKE_object_get_evaluated_mesh_no_subsurf(object_eval)) {
       if (mesh_topology_count_matches(*mesh_eval, mesh_orig)) {
         return {PositionSource::Eval, mesh_eval};
       }
@@ -822,7 +822,7 @@ static PositionSourceResult cache_source_get(const Object &object_orig, const Ob
       BLI_assert(ss.deform_cos.size() == mesh_orig.verts_num);
       return {PositionSource::RuntimeDeform, nullptr};
     }
-    if (const Mesh *mesh_eval = BKE_object_get_mesh_deform_eval(&object_eval)) {
+    if (const Mesh *mesh_eval = BKE_object_get_mesh_deform_eval(object_eval)) {
       return {PositionSource::EvalDeform, mesh_eval};
     }
   }
@@ -856,8 +856,8 @@ static const SharedCache<Vector<float3>> &vert_normals_cache_eval(const Object &
   BLI_assert_unreachable();
   return mesh_orig.runtime->vert_normals_true_cache;
 }
-static SharedCache<Vector<float3>> &vert_normals_cache_eval_for_write(Object &object_orig,
-                                                                      Object &object_eval)
+static SharedCache<Vector<float3>> &vert_normals_cache_eval_for_write(const Object &object_orig,
+                                                                      const Object &object_eval)
 {
   return const_cast<SharedCache<Vector<float3>> &>(
       vert_normals_cache_eval(object_orig, object_eval));
@@ -883,8 +883,8 @@ static const SharedCache<Vector<float3>> &face_normals_cache_eval(const Object &
   BLI_assert_unreachable();
   return mesh_orig.runtime->face_normals_true_cache;
 }
-static SharedCache<Vector<float3>> &face_normals_cache_eval_for_write(Object &object_orig,
-                                                                      Object &object_eval)
+static SharedCache<Vector<float3>> &face_normals_cache_eval_for_write(const Object &object_orig,
+                                                                      const Object &object_eval)
 {
   return const_cast<SharedCache<Vector<float3>> &>(
       face_normals_cache_eval(object_orig, object_eval));
@@ -1077,7 +1077,7 @@ static Vector<int> gather_shared_verts(const Span<MeshNode> nodes,
 }
 
 static void update_normals_mesh(Object &object_orig,
-                                Object &object_eval,
+                                const Object &object_eval,
                                 const Span<MeshNode> nodes,
                                 const IndexMask &nodes_to_update)
 {
@@ -1099,7 +1099,7 @@ static void update_normals_mesh(Object &object_orig,
    * recalculated for each node, which skips the vertices owned by a different node. That owner may
    * not be tagged, since it doesn't necessarily contain a face touching a moved vertex. So the
    * shared vertices of the tagged nodes are gathered and updated separately. */
-  Mesh &mesh = *id_cast<Mesh *>(object_orig.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object_orig.data);
   const Span<float3> positions = bke::pbvh::vert_positions_eval_from_eval(object_eval);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
@@ -1147,7 +1147,7 @@ static void update_normals_mesh(Object &object_orig,
   }
 }
 
-void Tree::update_normals(Object &object_orig, Object &object_eval)
+void Tree::update_normals(Object &object_orig, const Object &object_eval)
 {
   PRF_scope(ProfileCategory::Core);
   IndexMaskMemory memory;
@@ -1179,7 +1179,7 @@ void Tree::update_normals(Object &object_orig, Object &object_eval)
 void update_normals(const Depsgraph &depsgraph, Object &object_orig, Tree &pbvh)
 {
   BLI_assert(DEG_is_original(&object_orig));
-  Object &object_eval = *DEG_get_evaluated(&depsgraph, &object_orig);
+  const Object &object_eval = *DEG_get_evaluated(&depsgraph, &object_orig);
   pbvh.update_normals(object_orig, object_eval);
 }
 
@@ -1421,7 +1421,7 @@ void node_update_mask_bmesh(const int mask_offset, BMeshNode &node)
 void update_mask_bmesh(const BMesh &bm, const IndexMask &node_mask, Tree &pbvh)
 {
   const MutableSpan<BMeshNode> nodes = pbvh.nodes<BMeshNode>();
-  const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   if (offset == -1) {
     node_mask.foreach_index([&](const int i) {
       nodes[i].flag_ &= ~Node::FullyMasked;
@@ -1703,7 +1703,7 @@ static std::optional<float> ray_aabb_intersect(const Node &node, const RaycastDa
 {
   const Bounds<float3> &bounds = rcd.original ? node.bounds_orig_ : node.bounds_;
   float distance;
-  if (!isect_ray_aabb_v3(&rcd.ray, bounds.min, bounds.max, &distance)) {
+  if (!isect_ray_aabb_v3(rcd.ray, bounds.min, bounds.max, &distance)) {
     return std::nullopt;
   }
   return distance;
@@ -1718,7 +1718,7 @@ void raycast(Tree &pbvh,
   PRF_scope(ProfileCategory::Core);
   RaycastData rcd;
 
-  isect_ray_aabb_v3_precalc(&rcd.ray, ray_start, ray_normal);
+  isect_ray_aabb_v3_precalc(rcd.ray, ray_start, ray_normal);
   rcd.original = original;
 
   search_callback_occluded(
@@ -1726,21 +1726,21 @@ void raycast(Tree &pbvh,
 }
 
 bool ray_face_intersection_quad(const float3 &ray_start,
-                                const IsectRayPrecalc *isect_precalc,
+                                const IsectRayPrecalc &isect_precalc,
                                 const float3 &t0,
                                 const float3 &t1,
                                 const float3 &t2,
                                 const float3 &t3,
-                                float *depth)
+                                float &depth)
 {
   float depth_test;
 
   if ((isect_ray_tri_watertight_v3(ray_start, isect_precalc, t0, t1, t2, &depth_test, nullptr) &&
-       (depth_test < *depth)) ||
+       (depth_test < depth)) ||
       (isect_ray_tri_watertight_v3(ray_start, isect_precalc, t0, t2, t3, &depth_test, nullptr) &&
-       (depth_test < *depth)))
+       (depth_test < depth)))
   {
-    *depth = depth_test;
+    depth = depth_test;
     return true;
   }
 
@@ -1748,17 +1748,17 @@ bool ray_face_intersection_quad(const float3 &ray_start,
 }
 
 bool ray_face_intersection_tri(const float3 &ray_start,
-                               const IsectRayPrecalc *isect_precalc,
+                               const IsectRayPrecalc &isect_precalc,
                                const float3 &t0,
                                const float3 &t1,
                                const float3 &t2,
-                               float *depth)
+                               float &depth)
 {
   float depth_test;
   if (isect_ray_tri_watertight_v3(ray_start, isect_precalc, t0, t1, t2, &depth_test, nullptr) &&
-      (depth_test < *depth))
+      (depth_test < depth))
   {
-    *depth = depth_test;
+    depth = depth_test;
     return true;
   }
 
@@ -1773,7 +1773,7 @@ static float dist_squared_ray_to_tri_v3_fast(const float3 &ray_origin,
                                              const float3 &v1,
                                              const float3 &v2,
                                              float3 &r_point,
-                                             float *r_depth)
+                                             float &r_depth)
 {
   const float *tri[3] = {v0, v1, v2};
   float dist_sq_best = FLT_MAX;
@@ -1784,7 +1784,7 @@ static float dist_squared_ray_to_tri_v3_fast(const float3 &ray_origin,
         ray_origin, ray_direction, tri[i], tri[j], point_test, &depth_test);
     if (dist_sq_test < dist_sq_best || i == 0) {
       copy_v3_v3(r_point, point_test);
-      *r_depth = depth_test;
+      r_depth = depth_test;
       dist_sq_best = dist_sq_test;
     }
   }
@@ -1797,23 +1797,23 @@ bool ray_face_nearest_quad(const float3 &ray_start,
                            const float3 &t1,
                            const float3 &t2,
                            const float3 &t3,
-                           float *r_depth,
-                           float *dist_sq)
+                           float &r_depth,
+                           float &dist_sq)
 {
   float dist_sq_test;
   float3 co;
   float depth_test;
 
   if ((dist_sq_test = dist_squared_ray_to_tri_v3_fast(
-           ray_start, ray_normal, t0, t1, t2, co, &depth_test)) < *dist_sq)
+           ray_start, ray_normal, t0, t1, t2, co, depth_test)) < dist_sq)
   {
-    *dist_sq = dist_sq_test;
-    *r_depth = depth_test;
+    dist_sq = dist_sq_test;
+    r_depth = depth_test;
     if ((dist_sq_test = dist_squared_ray_to_tri_v3_fast(
-             ray_start, ray_normal, t0, t2, t3, co, &depth_test)) < *dist_sq)
+             ray_start, ray_normal, t0, t2, t3, co, depth_test)) < dist_sq)
     {
-      *dist_sq = dist_sq_test;
-      *r_depth = depth_test;
+      dist_sq = dist_sq_test;
+      r_depth = depth_test;
     }
     return true;
   }
@@ -1826,18 +1826,18 @@ bool ray_face_nearest_tri(const float3 &ray_start,
                           const float3 &t0,
                           const float3 &t1,
                           const float3 &t2,
-                          float *r_depth,
-                          float *dist_sq)
+                          float &r_depth,
+                          float &dist_sq)
 {
   float dist_sq_test;
   float3 co;
   float depth_test;
 
   if ((dist_sq_test = dist_squared_ray_to_tri_v3_fast(
-           ray_start, ray_normal, t0, t1, t2, co, &depth_test)) < *dist_sq)
+           ray_start, ray_normal, t0, t1, t2, co, depth_test)) < dist_sq)
   {
-    *dist_sq = dist_sq_test;
-    *r_depth = depth_test;
+    dist_sq = dist_sq_test;
+    r_depth = depth_test;
     return true;
   }
 
@@ -1884,8 +1884,8 @@ bool node_raycast_mesh(const MeshNode &node,
                        const Span<bool> hide_poly,
                        const float3 &ray_start,
                        const float3 &ray_normal,
-                       IsectRayPrecalc *isect_precalc,
-                       float *depth,
+                       const IsectRayPrecalc &isect_precalc,
+                       float &depth,
                        int &r_active_vertex,
                        int &r_active_face_index,
                        float3 &r_face_normal)
@@ -1914,7 +1914,7 @@ bool node_raycast_mesh(const MeshNode &node,
                                    face_i,
                                    tri_i,
                                    co,
-                                   *depth,
+                                   depth,
                                    r_active_vertex,
                                    r_active_face_index,
                                    r_face_normal);
@@ -1945,7 +1945,7 @@ bool node_raycast_mesh(const MeshNode &node,
                                    face_i,
                                    tri_i,
                                    co,
-                                   *depth,
+                                   depth,
                                    r_active_vertex,
                                    r_active_face_index,
                                    r_face_normal);
@@ -1992,12 +1992,12 @@ static void calc_grids_intersect_data(const float3 &ray_start,
 }
 
 bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
-                        GridsNode &node,
+                        const GridsNode &node,
                         const Span<float3> node_positions,
                         const float3 &ray_start,
                         const float3 &ray_normal,
-                        const IsectRayPrecalc *isect_precalc,
-                        float *depth,
+                        const IsectRayPrecalc &isect_precalc,
+                        float &depth,
                         SubdivCCGCoord &r_active_vertex,
                         int &r_active_grid_index,
                         float3 &r_face_normal)
@@ -2034,7 +2034,7 @@ bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
                                       x,
                                       y,
                                       co,
-                                      *depth,
+                                      depth,
                                       r_active_vertex,
                                       r_active_grid_index,
                                       r_face_normal);
@@ -2068,7 +2068,7 @@ bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
                                       x,
                                       y,
                                       co,
-                                      *depth,
+                                      depth,
                                       r_active_vertex,
                                       r_active_grid_index,
                                       r_face_normal);
@@ -2082,7 +2082,7 @@ bool node_raycast_grids(const SubdivCCG &subdiv_ccg,
 }
 
 void clip_ray_ortho(
-    Tree &pbvh, bool original, float ray_start[3], float ray_end[3], float ray_normal[3])
+    Tree &pbvh, bool original, float ray_start[3], float ray_end[3], const float ray_normal[3])
 {
   if (tree_is_empty(pbvh)) {
     return;
@@ -2138,16 +2138,16 @@ void clip_ray_ortho(
   madd_v3_v3v3fl(bb_root.min, bb_center, bb_diff, -offset);
 
   /* Final projection of start ray. */
-  isect_ray_aabb_v3_precalc(&ray, ray_start, ray_normal);
-  if (!isect_ray_aabb_v3(&ray, bb_root.min, bb_root.max, &rootmin_start)) {
+  isect_ray_aabb_v3_precalc(ray, ray_start, ray_normal);
+  if (!isect_ray_aabb_v3(ray, bb_root.min, bb_root.max, &rootmin_start)) {
     return;
   }
 
   /* Final projection of end ray. */
   mul_v3_v3fl(ray_normal_inv, ray_normal, -1.0);
-  isect_ray_aabb_v3_precalc(&ray, ray_end, ray_normal_inv);
+  isect_ray_aabb_v3_precalc(ray, ray_end, ray_normal_inv);
   /* Unlikely to fail exiting if entering succeeded, still keep this here. */
-  if (!isect_ray_aabb_v3(&ray, bb_root.min, bb_root.max, &rootmin_end)) {
+  if (!isect_ray_aabb_v3(ray, bb_root.min, bb_root.max, &rootmin_end)) {
     return;
   }
 
@@ -2177,7 +2177,7 @@ static std::optional<float> nearest_to_ray_aabb_dist_sq(
 
   float co_dummy[3], depth;
   const float distance = dist_squared_ray_to_aabb_v3(
-      &dist_ray_to_aabb_precalc, bounds.min, bounds.max, co_dummy, &depth);
+      dist_ray_to_aabb_precalc, bounds.min, bounds.max, co_dummy, &depth);
   /* Ideally we would skip distances outside the range. */
   if (depth <= 0.0f) {
     return std::nullopt;
@@ -2211,8 +2211,8 @@ static bool pbvh_faces_node_nearest_to_ray(const MeshNode &node,
                                            const Span<bool> hide_poly,
                                            const float3 &ray_start,
                                            const float3 &ray_normal,
-                                           float *r_depth,
-                                           float *dist_sq)
+                                           float &r_depth,
+                                           float &dist_sq)
 {
   const Span<int> face_indices = node.faces();
 
@@ -2261,12 +2261,12 @@ static bool pbvh_faces_node_nearest_to_ray(const MeshNode &node,
 }
 
 static bool pbvh_grids_node_nearest_to_ray(const SubdivCCG &subdiv_ccg,
-                                           GridsNode &node,
+                                           const GridsNode &node,
                                            const Span<float3> node_positions,
                                            const float ray_start[3],
                                            const float ray_normal[3],
-                                           float *r_depth,
-                                           float *dist_sq)
+                                           float &r_depth,
+                                           float &dist_sq)
 {
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
   const Span<int> grids = node.grids();
@@ -2325,7 +2325,7 @@ static bool pbvh_grids_node_nearest_to_ray(const SubdivCCG &subdiv_ccg,
   return hit;
 }
 
-bool find_nearest_to_ray_node(Tree &pbvh,
+bool find_nearest_to_ray_node(const Tree &pbvh,
                               Node &node,
                               const Span<float3> node_positions,
                               bool use_origco,
@@ -2337,8 +2337,8 @@ bool find_nearest_to_ray_node(Tree &pbvh,
                               const SubdivCCG *subdiv_ccg,
                               const float ray_start[3],
                               const float ray_normal[3],
-                              float *depth,
-                              float *dist_sq)
+                              float &depth,
+                              float &dist_sq)
 {
   if (node.flag_ & Node::FullyHidden) {
     return false;
@@ -2433,7 +2433,7 @@ void BKE_pbvh_vert_coords_apply(bke::pbvh::Tree &pbvh, const Span<float3> vert_p
   store_bounds_orig(pbvh);
 }
 
-int BKE_pbvh_debug_draw_gen_get(bke::pbvh::Node &node)
+int BKE_pbvh_debug_draw_gen_get(const bke::pbvh::Node &node)
 {
   return node.debug_draw_gen_;
 }
@@ -2444,7 +2444,7 @@ void BKE_pbvh_sync_visibility_from_verts(Object &object)
   const SculptSession &ss = *object.runtime->sculpt_session;
   switch (object::pbvh_get(object)->type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       mesh_hide_vert_flush(mesh);
       break;
     }
@@ -2478,7 +2478,7 @@ void BKE_pbvh_sync_visibility_from_verts(Object &object)
       break;
     }
     case bke::pbvh::Type::Grids: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
       const BitGroupVector<> &grid_hidden = subdiv_ccg.grid_hidden;
       const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
@@ -2541,7 +2541,7 @@ static Vector<Node *> search_gather(Tree &pbvh,
   PBVHIter iter;
   Vector<Node *> nodes;
 
-  pbvh_iter_begin(&iter, pbvh, scb);
+  pbvh_iter_begin(iter, pbvh, scb);
 
   Node *node;
   while ((node = pbvh_iter_next(&iter, leaf_flag))) {
@@ -2558,7 +2558,7 @@ IndexMask search_nodes(const Tree &pbvh,
                        FunctionRef<bool(const Node &)> filter_fn)
 {
   Vector<Node *> nodes = search_gather(
-      const_cast<Tree &>(pbvh), [&](Node &node) { return filter_fn(node); }, Node::Leaf);
+      const_cast<Tree &>(pbvh), [&](const Node &node) { return filter_fn(node); }, Node::Leaf);
   Array<int> indices(nodes.size());
   std::visit(
       [&](const auto &pbvh_nodes) {

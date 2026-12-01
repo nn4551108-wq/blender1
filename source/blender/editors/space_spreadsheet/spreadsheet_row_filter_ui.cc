@@ -153,14 +153,14 @@ static const SpreadsheetColumn *lookup_visible_column_for_filter(
 static void spreadsheet_filter_panel_draw_header(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  PointerRNA *filter_ptr = ui::panel_custom_data_get(panel);
-  const SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr->data);
-  const StringRef column_name = filter->column_name;
-  const eSpreadsheetFilterOperation operation = eSpreadsheetFilterOperation(filter->operation);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
+  PointerRNA &filter_ptr = *ui::panel_custom_data_get(*panel);
+  const SpreadsheetRowFilter &filter = *static_cast<SpreadsheetRowFilter *>(filter_ptr.data);
+  const StringRef column_name = filter.column_name;
+  const eSpreadsheetFilterOperation operation = eSpreadsheetFilterOperation(filter.operation);
 
-  const SpreadsheetColumn *column = lookup_visible_column_for_filter(*sspreadsheet, column_name);
-  if (!(sspreadsheet->filter_flag & SPREADSHEET_FILTER_ENABLE) ||
+  const SpreadsheetColumn *column = lookup_visible_column_for_filter(sspreadsheet, column_name);
+  if (!(sspreadsheet.filter_flag & SPREADSHEET_FILTER_ENABLE) ||
       (column == nullptr && !column_name.is_empty()))
   {
     layout.active_set(false);
@@ -168,7 +168,7 @@ static void spreadsheet_filter_panel_draw_header(const bContext *C, Panel *panel
 
   ui::Layout *row = &layout.row(true);
   row->emboss_set(ui::EmbossType::None);
-  row->prop(filter_ptr, "enabled", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
+  row->prop(&filter_ptr, "enabled", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
 
   if (column_name.is_empty()) {
     row->label(IFACE_("Filter"), ICON_NONE);
@@ -183,13 +183,13 @@ static void spreadsheet_filter_panel_draw_header(const bContext *C, Panel *panel
     ss << " ";
     ss << operation_string(data_type, operation);
     ss << " ";
-    ss << value_string(*filter, data_type);
+    ss << value_string(filter, data_type);
     row->label(ss.str(), ICON_NONE);
   }
 
   row = &layout.row(true);
   row->emboss_set(ui::EmbossType::None);
-  const int current_index = BLI_findindex(&sspreadsheet->row_filters, filter);
+  const int current_index = BLI_findindex(&sspreadsheet.row_filters, &filter);
   PointerRNA op_ptr = row->op("SPREADSHEET_OT_remove_row_filter_rule", "", ICON_X);
   RNA_int_set(&op_ptr, "index", current_index);
   /* Some padding so the X isn't too close to the drag icon. */
@@ -199,15 +199,15 @@ static void spreadsheet_filter_panel_draw_header(const bContext *C, Panel *panel
 static void spreadsheet_filter_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  PointerRNA *filter_ptr = ui::panel_custom_data_get(panel);
-  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr->data);
-  const StringRef column_name = filter->column_name;
-  const eSpreadsheetFilterOperation operation = eSpreadsheetFilterOperation(filter->operation);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
+  PointerRNA &filter_ptr = *ui::panel_custom_data_get(*panel);
+  const SpreadsheetRowFilter &filter = *static_cast<SpreadsheetRowFilter *>(filter_ptr.data);
+  const StringRef column_name = filter.column_name;
+  const eSpreadsheetFilterOperation operation = eSpreadsheetFilterOperation(filter.operation);
 
-  const SpreadsheetColumn *column = lookup_visible_column_for_filter(*sspreadsheet, column_name);
-  if (!(sspreadsheet->filter_flag & SPREADSHEET_FILTER_ENABLE) ||
-      !(filter->flag & SPREADSHEET_ROW_FILTER_ENABLED) ||
+  const SpreadsheetColumn *column = lookup_visible_column_for_filter(sspreadsheet, column_name);
+  if (!(sspreadsheet.filter_flag & SPREADSHEET_FILTER_ENABLE) ||
+      !(filter.flag & SPREADSHEET_ROW_FILTER_ENABLED) ||
       (column == nullptr && !column_name.is_empty()))
   {
     layout.active_set(false);
@@ -216,7 +216,7 @@ static void spreadsheet_filter_panel_draw(const bContext *C, Panel *panel)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  layout.prop(filter_ptr, "column_name", UI_ITEM_NONE, IFACE_("Column"), ICON_NONE);
+  layout.prop(&filter_ptr, "column_name", UI_ITEM_NONE, IFACE_("Column"), ICON_NONE);
 
   /* Don't draw settings for filters with no corresponding visible column. */
   if (column == nullptr || column_name.is_empty()) {
@@ -225,66 +225,66 @@ static void spreadsheet_filter_panel_draw(const bContext *C, Panel *panel)
 
   switch (static_cast<eSpreadsheetColumnValueType>(column->data_type)) {
     case SPREADSHEET_VALUE_TYPE_INT8:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_int8", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_int8", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_INT32:
     case SPREADSHEET_VALUE_TYPE_INT64:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_int", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_int", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_INT32_2D:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_int2", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_int2", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_INT32_3D:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_int3", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_int3", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_FLOAT:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_float", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_float", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       if (operation == SPREADSHEET_ROW_FILTER_EQUAL) {
-        layout.prop(filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case SPREADSHEET_VALUE_TYPE_FLOAT2:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_float2", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_float2", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       if (operation == SPREADSHEET_ROW_FILTER_EQUAL) {
-        layout.prop(filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case SPREADSHEET_VALUE_TYPE_FLOAT3:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_float3", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_float3", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       if (operation == SPREADSHEET_ROW_FILTER_EQUAL) {
-        layout.prop(filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case SPREADSHEET_VALUE_TYPE_FLOAT4:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_float4", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_float4", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       if (operation == SPREADSHEET_ROW_FILTER_EQUAL) {
-        layout.prop(filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case SPREADSHEET_VALUE_TYPE_BOOL:
-      layout.prop(filter_ptr, "value_boolean", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "value_boolean", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_INSTANCES:
-      layout.prop(filter_ptr, "value_string", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "value_string", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_COLOR:
     case SPREADSHEET_VALUE_TYPE_BYTE_COLOR:
-      layout.prop(filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(filter_ptr, "value_color", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "operation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&filter_ptr, "value_color", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       if (operation == SPREADSHEET_ROW_FILTER_EQUAL) {
-        layout.prop(filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&filter_ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case SPREADSHEET_VALUE_TYPE_STRING:
-      layout.prop(filter_ptr, "value_string", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
+      layout.prop(&filter_ptr, "value_string", UI_ITEM_NONE, IFACE_("Value"), ICON_NONE);
       break;
     case SPREADSHEET_VALUE_TYPE_UNKNOWN:
     case SPREADSHEET_VALUE_TYPE_QUATERNION:
@@ -298,36 +298,35 @@ static void spreadsheet_filter_panel_draw(const bContext *C, Panel *panel)
 static void spreadsheet_row_filters_layout(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  ARegion *region = CTX_wm_region(C);
-  bScreen *screen = CTX_wm_screen(C);
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  ListBaseT<SpreadsheetRowFilter> *row_filters = &sspreadsheet->row_filters;
+  ARegion &region = *CTX_wm_region(*C);
+  bScreen *screen = CTX_wm_screen(*C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
+  ListBaseT<SpreadsheetRowFilter> &row_filters = sspreadsheet.row_filters;
 
-  if (!(sspreadsheet->filter_flag & SPREADSHEET_FILTER_ENABLE)) {
+  if (!(sspreadsheet.filter_flag & SPREADSHEET_FILTER_ENABLE)) {
     layout.active_set(false);
   }
 
   layout.op("SPREADSHEET_OT_add_row_filter_rule", std::nullopt, ICON_ADD);
 
-  const bool panels_match = ui::panel_list_matches_data(region, row_filters, filter_panel_id_fn);
+  const bool panels_match = ui::panel_list_matches_data(region, &row_filters, filter_panel_id_fn);
 
   if (!panels_match) {
     ui::panels_free_instanced(C, region);
-    for (SpreadsheetRowFilter &row_filter : *row_filters) {
+    for (SpreadsheetRowFilter &row_filter : row_filters) {
       char panel_idname[MAX_NAME];
       filter_panel_id_fn(&row_filter, panel_idname);
 
-      PointerRNA *filter_ptr = MEM_new<PointerRNA>("panel customdata");
-      *filter_ptr = RNA_pointer_create_discrete(
-          &screen->id, RNA_SpreadsheetRowFilter, &row_filter);
+      PointerRNA &filter_ptr = *MEM_new<PointerRNA>("panel customdata");
+      filter_ptr = RNA_pointer_create_discrete(&screen->id, RNA_SpreadsheetRowFilter, &row_filter);
 
-      ui::panel_add_instanced(C, region, &region->panels, panel_idname, filter_ptr);
+      ui::panel_add_instanced(C, region, region.panels, panel_idname, filter_ptr);
     }
   }
   else {
     /* Assuming there's only one group of instanced panels, update the custom data pointers. */
-    Panel *panel_iter = region->panels.first();
-    for (SpreadsheetRowFilter &row_filter : *row_filters) {
+    Panel *panel_iter = region.panels.first();
+    for (SpreadsheetRowFilter &row_filter : row_filters) {
 
       /* Move to the next instanced panel corresponding to the next filter. */
       while ((panel_iter->type == nullptr) || !(panel_iter->type->flag & PANEL_TYPE_INSTANCED)) {
@@ -335,22 +334,21 @@ static void spreadsheet_row_filters_layout(const bContext *C, Panel *panel)
         BLI_assert(panel_iter != nullptr); /* There shouldn't be fewer panels than filters. */
       }
 
-      PointerRNA *filter_ptr = MEM_new<PointerRNA>("panel customdata");
-      *filter_ptr = RNA_pointer_create_discrete(
-          &screen->id, RNA_SpreadsheetRowFilter, &row_filter);
-      ui::panel_custom_data_set(panel_iter, filter_ptr);
+      PointerRNA &filter_ptr = *MEM_new<PointerRNA>("panel customdata");
+      filter_ptr = RNA_pointer_create_discrete(&screen->id, RNA_SpreadsheetRowFilter, &row_filter);
+      ui::panel_custom_data_set(*panel_iter, filter_ptr);
 
       panel_iter = panel_iter->next;
     }
   }
 }
 
-static void filter_reorder(bContext *C, Panel *panel, int new_index)
+static void filter_reorder(bContext &C, const Panel &panel, int new_index)
 {
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  ListBaseT<SpreadsheetRowFilter> *row_filters = &sspreadsheet->row_filters;
-  PointerRNA *filter_ptr = ui::panel_custom_data_get(panel);
-  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr->data);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
+  ListBaseT<SpreadsheetRowFilter> *row_filters = &sspreadsheet.row_filters;
+  PointerRNA &filter_ptr = *ui::panel_custom_data_get(panel);
+  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr.data);
 
   int current_index = BLI_findindex(row_filters, filter);
   BLI_assert(current_index >= 0);
@@ -359,18 +357,18 @@ static void filter_reorder(bContext *C, Panel *panel, int new_index)
   BLI_listbase_link_move(row_filters, filter, new_index - current_index);
 }
 
-static short get_filter_expand_flag(const bContext * /*C*/, Panel *panel)
+static short get_filter_expand_flag(const bContext * /*C*/, const Panel &panel)
 {
-  PointerRNA *filter_ptr = ui::panel_custom_data_get(panel);
-  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr->data);
+  PointerRNA &filter_ptr = *ui::panel_custom_data_get(panel);
+  const SpreadsheetRowFilter &filter = *static_cast<SpreadsheetRowFilter *>(filter_ptr.data);
 
-  return short(filter->flag) & SPREADSHEET_ROW_FILTER_UI_EXPAND;
+  return short(filter.flag) & SPREADSHEET_ROW_FILTER_UI_EXPAND;
 }
 
-static void set_filter_expand_flag(const bContext * /*C*/, Panel *panel, short expand_flag)
+static void set_filter_expand_flag(const bContext & /*C*/, const Panel &panel, short expand_flag)
 {
-  PointerRNA *filter_ptr = ui::panel_custom_data_get(panel);
-  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr->data);
+  PointerRNA &filter_ptr = *ui::panel_custom_data_get(panel);
+  SpreadsheetRowFilter *filter = static_cast<SpreadsheetRowFilter *>(filter_ptr.data);
 
   SET_FLAG_FROM_TEST(filter->flag,
                      expand_flag & SPREADSHEET_ROW_FILTER_UI_EXPAND,
@@ -380,29 +378,29 @@ static void set_filter_expand_flag(const bContext * /*C*/, Panel *panel, short e
 void register_row_filter_panels(ARegionType &region_type)
 {
   {
-    PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
-    STRNCPY_UTF8(panel_type->idname, "SPREADSHEET_PT_row_filters");
-    STRNCPY_UTF8(panel_type->label, N_("Filters"));
-    STRNCPY_UTF8(panel_type->category, "Filters");
-    STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-    panel_type->flag = PANEL_TYPE_NO_HEADER;
-    panel_type->draw = spreadsheet_row_filters_layout;
-    BLI_addtail(&region_type.paneltypes, panel_type);
+    PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
+    STRNCPY_UTF8(panel_type.idname, "SPREADSHEET_PT_row_filters");
+    STRNCPY_UTF8(panel_type.label, N_("Filters"));
+    STRNCPY_UTF8(panel_type.category, "Filters");
+    STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+    panel_type.flag = PANEL_TYPE_NO_HEADER;
+    panel_type.draw = spreadsheet_row_filters_layout;
+    BLI_addtail(&region_type.paneltypes, &panel_type);
   }
 
   {
-    PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
-    STRNCPY_UTF8(panel_type->idname, "SPREADSHEET_PT_filter");
-    STRNCPY_UTF8(panel_type->label, "");
-    STRNCPY_UTF8(panel_type->category, "Filters");
-    STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-    panel_type->flag = PANEL_TYPE_INSTANCED | PANEL_TYPE_HEADER_EXPAND;
-    panel_type->draw_header = spreadsheet_filter_panel_draw_header;
-    panel_type->draw = spreadsheet_filter_panel_draw;
-    panel_type->get_list_data_expand_flag = get_filter_expand_flag;
-    panel_type->set_list_data_expand_flag = set_filter_expand_flag;
-    panel_type->reorder = filter_reorder;
-    BLI_addtail(&region_type.paneltypes, panel_type);
+    PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
+    STRNCPY_UTF8(panel_type.idname, "SPREADSHEET_PT_filter");
+    STRNCPY_UTF8(panel_type.label, "");
+    STRNCPY_UTF8(panel_type.category, "Filters");
+    STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+    panel_type.flag = PANEL_TYPE_INSTANCED | PANEL_TYPE_HEADER_EXPAND;
+    panel_type.draw_header = spreadsheet_filter_panel_draw_header;
+    panel_type.draw = spreadsheet_filter_panel_draw;
+    panel_type.get_list_data_expand_flag = get_filter_expand_flag;
+    panel_type.set_list_data_expand_flag = set_filter_expand_flag;
+    panel_type.reorder = filter_reorder;
+    BLI_addtail(&region_type.paneltypes, &panel_type);
   }
 }
 

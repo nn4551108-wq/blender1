@@ -106,7 +106,7 @@ namespace blender {
 /* Draw Backdrop ---------------------------------- */
 
 /* get backdrop color for top-level widgets (Scene, Object and ActionSlot only) */
-static void acf_generic_root_color(bAnimContext * /*ac*/,
+static void acf_generic_root_color(bAnimContext & /*ac*/,
                                    bAnimListElem * /*ale*/,
                                    float r_color[3])
 {
@@ -115,19 +115,19 @@ static void acf_generic_root_color(bAnimContext * /*ac*/,
 }
 
 /* backdrop for top-level widgets (Scene and Object only) */
-static void acf_generic_root_backdrop(bAnimContext *ac,
+static void acf_generic_root_backdrop(bAnimContext &ac,
                                       bAnimListElem *ale,
                                       float yminc,
                                       float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  short expanded = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  short expanded = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[3];
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
   ui::draw_roundbox_corner_set((expanded) ? ui::CNR_TOP_LEFT :
@@ -135,14 +135,14 @@ static void acf_generic_root_backdrop(bAnimContext *ac,
 
   rctf box;
   box.xmin = offset;
-  box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
+  box.xmax = v2d.cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(box, true, 8, color, 1.0f);
 }
 
 /* get backdrop color for data expanders under top-level Scene/Object */
-static void acf_generic_dataexpand_color(bAnimContext * /*ac*/,
+static void acf_generic_dataexpand_color(bAnimContext & /*ac*/,
                                          bAnimListElem * /*ale*/,
                                          float r_color[3])
 {
@@ -151,26 +151,26 @@ static void acf_generic_dataexpand_color(bAnimContext * /*ac*/,
 }
 
 /* backdrop for data expanders under top-level Scene/Object */
-static void acf_generic_dataexpand_backdrop(bAnimContext *ac,
+static void acf_generic_dataexpand_backdrop(bAnimContext &ac,
                                             bAnimListElem *ale,
                                             float yminc,
                                             float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[3];
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformColor3fv(color);
 
   /* no rounded corner - just rectangular box */
-  immRectf(pos, offset, yminc, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymaxc);
+  immRectf(pos, offset, yminc, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymaxc);
 
   immUnbindProgram();
 }
@@ -182,10 +182,10 @@ static bool acf_show_channel_colors()
 }
 
 /* get backdrop color for generic channels */
-static void acf_generic_channel_color(bAnimContext *ac, bAnimListElem *ale, float r_color[3])
+static void acf_generic_channel_color(bAnimContext &ac, bAnimListElem *ale, float r_color[3])
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  short indent = (acf->get_indent_level) ? acf->get_indent_level(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  short indent = (acf.get_indent_level) ? acf.get_indent_level(ac, ale) : 0;
 
   /* FIXME: what happens when the indentation is 1 greater than what it should be
    * (due to grouping)? */
@@ -194,26 +194,26 @@ static void acf_generic_channel_color(bAnimContext *ac, bAnimListElem *ale, floa
 }
 
 /* backdrop for generic channels */
-static void acf_generic_channel_backdrop(bAnimContext *ac,
+static void acf_generic_channel_backdrop(bAnimContext &ac,
                                          bAnimListElem *ale,
                                          float yminc,
                                          float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[3];
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformColor3fv(color);
 
   /* no rounded corners - just rectangular box */
-  immRectf(pos, offset, yminc, v2d->cur.xmax + EXTRA_SCROLL_PAD, ymaxc);
+  immRectf(pos, offset, yminc, v2d.cur.xmax + EXTRA_SCROLL_PAD, ymaxc);
 
   immUnbindProgram();
 }
@@ -221,11 +221,11 @@ static void acf_generic_channel_backdrop(bAnimContext *ac,
 /* Indentation + Offset ------------------------------------------- */
 
 /* indentation level is always the value in the name */
-static short acf_generic_indentation_0(bAnimContext * /*ac*/, bAnimListElem * /*ale*/)
+static short acf_generic_indentation_0(const bAnimContext & /*ac*/, bAnimListElem * /*ale*/)
 {
   return 0;
 }
-static short acf_generic_indentation_1(bAnimContext * /*ac*/, bAnimListElem * /*ale*/)
+static short acf_generic_indentation_1(const bAnimContext & /*ac*/, bAnimListElem * /*ale*/)
 {
   return 1;
 }
@@ -237,15 +237,15 @@ static short acf_generic_indentation_2(bAnimContext *ac, bAnimListElem *ale)
 #endif
 
 /* indentation which varies with the grouping status */
-static short acf_generic_indentation_flexible(bAnimContext * /*ac*/, bAnimListElem *ale)
+static short acf_generic_indentation_flexible(const bAnimContext & /*ac*/, bAnimListElem *ale)
 {
   if (ale->type != ANIMTYPE_FCURVE) {
     return 0;
   }
 
   /* Grouped F-Curves need extra level of indentation. */
-  const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-  if (fcu->grp) {
+  const FCurve &fcu = *static_cast<const FCurve *>(ale->data);
+  if (fcu.grp) {
     return 1;
   }
 
@@ -253,7 +253,7 @@ static short acf_generic_indentation_flexible(bAnimContext * /*ac*/, bAnimListEl
 }
 
 /* basic offset for channels derived from indentation */
-static short acf_generic_basic_offset(bAnimContext *ac, bAnimListElem *ale)
+static short acf_generic_basic_offset(const bAnimContext &ac, bAnimListElem *ale)
 {
   const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
 
@@ -264,7 +264,7 @@ static short acf_generic_basic_offset(bAnimContext *ac, bAnimListElem *ale)
 }
 
 /* offset based on nodetree type */
-static short acf_nodetree_rootType_offset(bNodeTree *ntree)
+static short acf_nodetree_rootType_offset(const bNodeTree *ntree)
 {
   if (ntree) {
     switch (ntree->type) {
@@ -294,14 +294,14 @@ static short acf_nodetree_rootType_offset(bNodeTree *ntree)
 }
 
 /* offset for groups + grouped entities */
-static short acf_generic_group_offset(bAnimContext *ac, bAnimListElem *ale)
+static short acf_generic_group_offset(const bAnimContext &ac, bAnimListElem *ale)
 {
   short offset = acf_generic_basic_offset(ac, ale);
 
   if (ale->id) {
 
     /* Action Editor. */
-    if (ac->datatype == ANIMCONT_ACTION) {
+    if (ac.datatype == ANIMCONT_ACTION) {
       /* For Action Editor mode, we have a limited set of channel types we need
        * to account for, so we can handle them very simply here in one place. */
       switch (ale->type) {
@@ -355,7 +355,7 @@ static short acf_generic_group_offset(bAnimContext *ac, bAnimListElem *ale)
 /* name for ID block entries */
 static void acf_generic_idblock_name(bAnimListElem *ale, char *name)
 {
-  ID *id = static_cast<ID *>(ale->data); /* data pointed to should be an ID block */
+  const ID *id = static_cast<ID *>(ale->data); /* data pointed to should be an ID block */
 
   /* just copy the name... */
   if (id && name) {
@@ -364,24 +364,24 @@ static void acf_generic_idblock_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for ID block entries */
-static bool acf_generic_idblock_name_prop(bAnimListElem *ale,
-                                          PointerRNA *r_ptr,
+static bool acf_generic_idblock_name_prop(bAnimListElem &ale,
+                                          PointerRNA &r_ptr,
                                           PropertyRNA **r_prop)
 {
-  *r_ptr = RNA_id_pointer_create(static_cast<ID *>(ale->data));
-  *r_prop = RNA_struct_name_property(r_ptr->type);
+  r_ptr = RNA_id_pointer_create(static_cast<ID *>(ale.data));
+  *r_prop = RNA_struct_name_property(*r_ptr.type);
 
   return (*r_prop != nullptr);
 }
 
 /* name property for ID block entries which are just subheading "fillers" */
-static bool acf_generic_idfill_name_prop(bAnimListElem *ale,
-                                         PointerRNA *r_ptr,
+static bool acf_generic_idfill_name_prop(bAnimListElem &ale,
+                                         PointerRNA &r_ptr,
                                          PropertyRNA **r_prop)
 {
   /* actual ID we're representing is stored in ale->data not ale->id, as id gives the owner */
-  *r_ptr = RNA_id_pointer_create(static_cast<ID *>(ale->data));
-  *r_prop = RNA_struct_name_property(r_ptr->type);
+  r_ptr = RNA_id_pointer_create(static_cast<ID *>(ale.data));
+  *r_prop = RNA_struct_name_property(*r_ptr.type);
 
   return (*r_prop != nullptr);
 }
@@ -389,7 +389,7 @@ static bool acf_generic_idfill_name_prop(bAnimListElem *ale,
 /* Settings ------------------------------------------- */
 
 /* check if some setting exists for this object-based data-expander (datablock only) */
-static bool acf_generic_dataexpand_setting_valid(bAnimContext *ac,
+static bool acf_generic_dataexpand_setting_valid(const bAnimContext *ac,
                                                  bAnimListElem * /*ale*/,
                                                  eAnimChannel_Settings setting)
 {
@@ -421,24 +421,24 @@ static bool acf_generic_dataexpand_setting_valid(bAnimContext *ac,
 /* Animation Summary ----------------------------------- */
 
 /* get backdrop color for summary widget */
-static void acf_summary_color(bAnimContext *ac, bAnimListElem *ale, float r_color[3])
+static void acf_summary_color(bAnimContext &ac, bAnimListElem *ale, float r_color[3])
 {
   /* Only draw the summary line backdrop when it is expanded. If the entire dope sheet is
    * just one line, there is no need for any distinction between lines, and the red-ish
    * color is only going to be a distraction. */
-  const bool is_expanded = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_EXPAND);
+  const bool is_expanded = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_EXPAND);
   ui::theme::get_color_3fv(is_expanded ? TH_ANIM_ACTIVE : TH_HEADER, r_color);
 }
 
 /* backdrop for summary widget */
-static void acf_summary_backdrop(bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc)
+static void acf_summary_backdrop(bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
   float color[3];
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only
    * - top and bottom
@@ -448,10 +448,10 @@ static void acf_summary_backdrop(bAnimContext *ac, bAnimListElem *ale, float ymi
 
   rctf box;
   box.xmin = 0;
-  box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
+  box.xmax = v2d.cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc - 2;
   box.ymax = ymaxc;
-  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(box, true, 8, color, 1.0f);
 }
 
 /* name for summary entries */
@@ -463,7 +463,7 @@ static void acf_summary_name(bAnimListElem * /*ale*/, char *name)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_summary_setting_valid(bAnimContext * /*ac*/,
+static bool acf_summary_setting_valid(const bAnimContext * /*ac*/,
                                       bAnimListElem * /*ale*/,
                                       eAnimChannel_Settings setting)
 {
@@ -474,34 +474,34 @@ static bool acf_summary_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_summary_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   if (setting == ACHANNEL_SETTING_EXPAND) {
     /* expanded */
-    *r_neg = true;
+    r_neg = true;
     return ADS_FLAG_SUMMARY_COLLAPSED;
   }
 
   /* unsupported */
-  *r_neg = false;
+  r_neg = false;
   return 0;
 }
 
 /* get pointer to the setting */
-static void *acf_summary_setting_ptr(bAnimListElem *ale,
+static void *acf_summary_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings setting,
                                      short *r_type)
 {
-  bAnimContext *ac = static_cast<bAnimContext *>(ale->data);
+  bAnimContext &ac = *static_cast<bAnimContext *>(ale.data);
 
   /* If data is valid, return pointer to active dope-sheet's relevant flag
    * - this is restricted to DopeSheet/Action Editor only. */
-  if ((ac->sl) && (ac->spacetype == SPACE_ACTION) && (setting == ACHANNEL_SETTING_EXPAND)) {
-    SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac->sl);
-    bDopeSheet *ads = &saction->ads;
+  if ((ac.sl) && (ac.spacetype == SPACE_ACTION) && (setting == ACHANNEL_SETTING_EXPAND)) {
+    SpaceAction &saction = *reinterpret_cast<SpaceAction *>(ac.sl);
+    bDopeSheet &ads = saction.ads;
 
     /* return pointer to DopeSheet's flag */
-    return GET_ACF_FLAG_PTR(ads->flag, r_type);
+    return GET_ACF_FLAG_PTR(ads.flag, r_type);
   }
 
   /* can't return anything useful - unsupported */
@@ -539,7 +539,7 @@ static int acf_scene_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_scene_setting_valid(bAnimContext *ac,
+static bool acf_scene_setting_valid(const bAnimContext *ac,
                                     bAnimListElem * /*ale*/,
                                     eAnimChannel_Settings setting)
 {
@@ -568,24 +568,24 @@ static bool acf_scene_setting_valid(bAnimContext *ac,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_scene_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
       return SCE_DS_SELECTED;
 
     case ACHANNEL_SETTING_EXPAND: /* expanded */
-      *r_neg = true;
+      r_neg = true;
       return SCE_DS_COLLAPSED;
 
     case ACHANNEL_SETTING_MUTE: /* mute (only in NLA) */
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     default: /* unsupported */
@@ -594,11 +594,11 @@ static int acf_scene_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_scene_setting_ptr(bAnimListElem *ale,
+static void *acf_scene_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Scene *scene = static_cast<Scene *>(ale->data);
+  Scene *scene = static_cast<Scene *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -647,11 +647,11 @@ static bAnimChannelType ACF_SCENE = {
 
 static int acf_object_icon(bAnimListElem *ale)
 {
-  Base *base = static_cast<Base *>(ale->data);
-  Object *ob = base->object;
+  const Base &base = *static_cast<Base *>(ale->data);
+  const Object &ob = *base.object;
 
   /* icon depends on object-type */
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_LAMP:
       return ICON_OUTLINER_OB_LIGHT;
     case OB_MESH:
@@ -692,8 +692,8 @@ static int acf_object_icon(bAnimListElem *ale)
 /* name for object */
 static void acf_object_name(bAnimListElem *ale, char *name)
 {
-  Base *base = static_cast<Base *>(ale->data);
-  Object *ob = base->object;
+  const Base &base = *static_cast<Base *>(ale->data);
+  const Object *ob = base.object;
 
   /* just copy the name... */
   if (ob && name) {
@@ -702,21 +702,21 @@ static void acf_object_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for object */
-static bool acf_object_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_object_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  *r_ptr = RNA_id_pointer_create(ale->id);
-  *r_prop = RNA_struct_name_property(r_ptr->type);
+  r_ptr = RNA_id_pointer_create(ale.id);
+  *r_prop = RNA_struct_name_property(*r_ptr.type);
 
   return (*r_prop != nullptr);
 }
 
 /* check if some setting exists for this channel */
-static bool acf_object_setting_valid(bAnimContext *ac,
+static bool acf_object_setting_valid(const bAnimContext *ac,
                                      bAnimListElem *ale,
                                      eAnimChannel_Settings setting)
 {
-  Base *base = static_cast<Base *>(ale->data);
-  Object *ob = base->object;
+  const Base &base = *static_cast<Base *>(ale->data);
+  const Object *ob = base.object;
 
   switch (setting) {
     /* muted only in NLA */
@@ -743,24 +743,24 @@ static bool acf_object_setting_valid(bAnimContext *ac,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_object_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
       return BASE_SELECTED;
 
     case ACHANNEL_SETTING_EXPAND: /* expanded */
-      *r_neg = true;
+      r_neg = true;
       return OB_ADS_COLLAPSED;
 
     case ACHANNEL_SETTING_MUTE: /* mute (only in NLA) */
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_ALWAYS_VISIBLE: /* pin */
@@ -772,19 +772,19 @@ static int acf_object_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_object_setting_ptr(bAnimListElem *ale,
+static void *acf_object_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings setting,
                                     short *r_type)
 {
-  Base *base = static_cast<Base *>(ale->data);
-  Object *ob = base->object;
+  Base &base = *static_cast<Base *>(ale.data);
+  Object *ob = base.object;
 
   /* Clear extra return data first. */
   *r_type = 0;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
-      return GET_ACF_FLAG_PTR(base->flag, r_type);
+      return GET_ACF_FLAG_PTR(base.flag, r_type);
 
     case ACHANNEL_SETTING_EXPAND:                   /* expanded */
       return GET_ACF_FLAG_PTR(ob->nlaflag, r_type); /* XXX */
@@ -826,7 +826,7 @@ static bAnimChannelType ACF_OBJECT = {
 /* Group ------------------------------------------- */
 
 /* get backdrop color for group widget */
-static void acf_group_color(bAnimContext * /*ac*/, bAnimListElem *ale, float r_color[3])
+static void acf_group_color(bAnimContext & /*ac*/, bAnimListElem *ale, float r_color[3])
 {
   if (ale->flag & AGRP_ACTIVE) {
     ui::theme::get_color_3fv(TH_GROUP_ACTIVE, r_color);
@@ -837,16 +837,16 @@ static void acf_group_color(bAnimContext * /*ac*/, bAnimListElem *ale, float r_c
 }
 
 /* backdrop for group widget */
-static void acf_group_backdrop(bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc)
+static void acf_group_backdrop(bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  short expanded = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  short expanded = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[3];
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
   ui::draw_roundbox_corner_set(expanded ? ui::CNR_TOP_LEFT :
@@ -854,16 +854,16 @@ static void acf_group_backdrop(bAnimContext *ac, bAnimListElem *ale, float yminc
 
   rctf box;
   box.xmin = offset;
-  box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
+  box.xmax = v2d.cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  ui::draw_roundbox_3fv_alpha(&box, true, 8, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(box, true, 8, color, 1.0f);
 }
 
 /* name for group entries */
 static void acf_group_name(bAnimListElem *ale, char *name)
 {
-  bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
+  const bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
 
   /* just copy the name... */
   if (agrp && name) {
@@ -872,16 +872,16 @@ static void acf_group_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for group entries */
-static bool acf_group_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_group_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_ActionGroup, ale->data);
-  *r_prop = RNA_struct_name_property(r_ptr->type);
+  r_ptr = RNA_pointer_create_discrete(ale.fcurve_owner_id, RNA_ActionGroup, ale.data);
+  *r_prop = RNA_struct_name_property(*r_ptr.type);
 
   return (*r_prop != nullptr);
 }
 
 /* check if some setting exists for this channel */
-static bool acf_group_setting_valid(bAnimContext *ac,
+static bool acf_group_setting_valid(const bAnimContext *ac,
                                     bAnimListElem * /*ale*/,
                                     eAnimChannel_Settings setting)
 {
@@ -905,10 +905,10 @@ static bool acf_group_setting_valid(bAnimContext *ac,
 }
 
 /* Get the appropriate flag(s) for the setting when it is valid. */
-static int acf_group_setting_flag(bAnimContext *ac, eAnimChannel_Settings setting, bool *r_neg)
+static int acf_group_setting_flag(bAnimContext *ac, eAnimChannel_Settings setting, bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -928,14 +928,14 @@ static int acf_group_setting_flag(bAnimContext *ac, eAnimChannel_Settings settin
       return AGRP_MUTED;
 
     case ACHANNEL_SETTING_MOD_OFF: /* muted */
-      *r_neg = true;
+      r_neg = true;
       return AGRP_MODIFIERS_OFF;
 
     case ACHANNEL_SETTING_PROTECT: /* protected */
       return AGRP_PROTECTED;
 
     case ACHANNEL_SETTING_VISIBLE: /* visibility - graph editor */
-      *r_neg = true;
+      r_neg = true;
       return AGRP_NOTVISIBLE;
 
     case ACHANNEL_SETTING_ALWAYS_VISIBLE: /* pin */
@@ -948,14 +948,14 @@ static int acf_group_setting_flag(bAnimContext *ac, eAnimChannel_Settings settin
 }
 
 /* get pointer to the setting */
-static void *acf_group_setting_ptr(bAnimListElem *ale,
+static void *acf_group_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings /*setting*/,
                                    short *r_type)
 {
-  bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
+  bActionGroup &agrp = *static_cast<bActionGroup *>(ale.data);
 
   /* all flags are just in agrp->flag for now... */
-  return GET_ACF_FLAG_PTR(agrp->flag, r_type);
+  return GET_ACF_FLAG_PTR(agrp.flag, r_type);
 }
 
 static bool get_actiongroup_color(const bActionGroup *agrp, uint8_t r_color[3])
@@ -974,8 +974,8 @@ static bool get_actiongroup_color(const bActionGroup *agrp, uint8_t r_color[3])
     wire_color = &agrp->cs;
   }
   else {
-    const bTheme *btheme = ui::theme::theme_get();
-    wire_color = &btheme->tarm[(color_index - 1)];
+    const bTheme &btheme = *ui::theme::theme_get();
+    wire_color = &btheme.tarm[(color_index - 1)];
   }
 
   r_color[0] = wire_color->solid[0];
@@ -984,9 +984,9 @@ static bool get_actiongroup_color(const bActionGroup *agrp, uint8_t r_color[3])
   return true;
 }
 
-static bool acf_group_channel_color(const bAnimListElem *ale, uint8_t r_color[3])
+static bool acf_group_channel_color(const bAnimListElem &ale, uint8_t r_color[3])
 {
-  const bActionGroup *agrp = static_cast<const bActionGroup *>(ale->data);
+  const bActionGroup *agrp = static_cast<const bActionGroup *>(ale.data);
   return get_actiongroup_color(agrp, r_color);
 }
 
@@ -1018,10 +1018,10 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
 {
   using namespace blender::animrig;
 
-  FCurve *fcurve = static_cast<FCurve *>(ale->data);
+  FCurve &fcurve = *static_cast<FCurve *>(ale->data);
 
   /* Clear the error flag. It'll be set again when an error situation is detected. */
-  fcurve->flag &= ~FCURVE_DISABLED;
+  fcurve.flag &= ~FCURVE_DISABLED;
 
   if (ale->fcurve_owner_id && GS(ale->fcurve_owner_id->name) == ID_AC &&
       ale->slot_handle != Slot::unassigned)
@@ -1035,7 +1035,7 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
     if (!slot) {
       /* Defer to the default F-Curve resolution, but without the animated ID
        * pointer, as it's likely to be wrong anyway. */
-      getname_anim_fcurve(name, nullptr, fcurve);
+      getname_anim_fcurve(name, nullptr, &fcurve);
       return;
     }
 
@@ -1048,34 +1048,34 @@ static void acf_fcurve_name(bAnimListElem *ale, char *name)
       PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
       PointerRNA ptr;
       PropertyRNA *prop;
-      if (!RNA_path_resolve_property(&id_ptr, fcurve->rna_path_parsed(), &ptr, &prop)) {
-        fcurve->flag |= FCURVE_DISABLED;
+      if (!RNA_path_resolve_property(&id_ptr, fcurve.rna_path_parsed(), ptr, &prop)) {
+        fcurve.flag |= FCURVE_DISABLED;
       }
     }
 
     BLI_assert(ale->bmain);
-    const std::string fcurve_name = getname_anim_fcurve_for_slot(*ale->bmain, *slot, *fcurve);
+    const std::string fcurve_name = getname_anim_fcurve_for_slot(*ale->bmain, *slot, fcurve);
     const size_t num_chars_copied = fcurve_name.copy(name, std::string::npos);
     name[num_chars_copied] = '\0';
 
     return;
   }
 
-  getname_anim_fcurve(name, ale->id, fcurve);
+  getname_anim_fcurve(name, ale->id, &fcurve);
 }
 
 /* "name" property for fcurve entries */
-static bool acf_fcurve_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_fcurve_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
+  const FCurve &fcu = *static_cast<FCurve *>(ale.data);
 
   /* Ctrl-Click Usability Convenience Hack:
    * For disabled F-Curves, allow access to the RNA Path
    * as our "name" so that user can perform quick fixes
    */
-  if (fcu->flag & FCURVE_DISABLED) {
-    *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_FCurve, ale->data);
-    *r_prop = RNA_struct_find_property(r_ptr, "data_path");
+  if (fcu.flag & FCURVE_DISABLED) {
+    r_ptr = RNA_pointer_create_discrete(ale.fcurve_owner_id, RNA_FCurve, ale.data);
+    *r_prop = RNA_struct_find_property(&r_ptr, "data_path");
   }
   else {
     /* for "normal" F-Curves - no editable name, but *prop may not be set properly yet... */
@@ -1086,7 +1086,7 @@ static bool acf_fcurve_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Property
 }
 
 /* check if some setting exists for this channel */
-static bool acf_fcurve_setting_valid(bAnimContext *ac,
+static bool acf_fcurve_setting_valid(const bAnimContext *ac,
                                      bAnimListElem * /*ale*/,
                                      eAnimChannel_Settings setting)
 {
@@ -1112,10 +1112,10 @@ static bool acf_fcurve_setting_valid(bAnimContext *ac,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_fcurve_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -1131,7 +1131,7 @@ static int acf_fcurve_setting_flag(bAnimContext * /*ac*/,
       return FCURVE_VISIBLE;
 
     case ACHANNEL_SETTING_MOD_OFF:
-      *r_neg = true;
+      r_neg = true;
       return FCURVE_MOD_OFF;
 
     default: /* unsupported */
@@ -1140,20 +1140,20 @@ static int acf_fcurve_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_fcurve_setting_ptr(bAnimListElem *ale,
+static void *acf_fcurve_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings /*setting*/,
                                     short *r_type)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
+  FCurve &fcu = *static_cast<FCurve *>(ale.data);
 
   /* all flags are just in agrp->flag for now... */
-  return GET_ACF_FLAG_PTR(fcu->flag, r_type);
+  return GET_ACF_FLAG_PTR(fcu.flag, r_type);
 }
 
-static bool acf_fcurve_channel_color(const bAnimListElem *ale, uint8_t r_color[3])
+static bool acf_fcurve_channel_color(const bAnimListElem &ale, uint8_t r_color[3])
 {
-  const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-  return get_actiongroup_color(fcu->grp, r_color);
+  const FCurve &fcu = *static_cast<const FCurve *>(ale.data);
+  return get_actiongroup_color(fcu.grp, r_color);
 }
 
 /** F-Curve type define. */
@@ -1181,7 +1181,7 @@ static bAnimChannelType ACF_FCURVE = {
 /* NLA Control FCurves Expander ----------------------- */
 
 /* get backdrop color for nla controls widget */
-static void acf_nla_controls_color(bAnimContext * /*ac*/,
+static void acf_nla_controls_color(bAnimContext & /*ac*/,
                                    bAnimListElem * /*ale*/,
                                    float r_color[3])
 {
@@ -1190,19 +1190,19 @@ static void acf_nla_controls_color(bAnimContext * /*ac*/,
 }
 
 /* backdrop for nla controls expander widget */
-static void acf_nla_controls_backdrop(bAnimContext *ac,
+static void acf_nla_controls_backdrop(bAnimContext &ac,
                                       bAnimListElem *ale,
                                       float yminc,
                                       float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  short expanded = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  short expanded = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_EXPAND) != 0;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[3];
 
   /* set backdrop drawing color */
-  acf->get_backdrop_color(ac, ale, color);
+  acf.get_backdrop_color(ac, ale, color);
 
   /* rounded corners on LHS only - top only when expanded, but bottom too when collapsed */
   ui::draw_roundbox_corner_set(expanded ? ui::CNR_TOP_LEFT :
@@ -1210,10 +1210,10 @@ static void acf_nla_controls_backdrop(bAnimContext *ac,
 
   rctf box;
   box.xmin = offset;
-  box.xmax = v2d->cur.xmax + EXTRA_SCROLL_PAD;
+  box.xmax = v2d.cur.xmax + EXTRA_SCROLL_PAD;
   box.ymin = yminc;
   box.ymax = ymaxc;
-  ui::draw_roundbox_3fv_alpha(&box, true, 5, color, 1.0f);
+  ui::draw_roundbox_3fv_alpha(box, true, 5, color, 1.0f);
 }
 
 /* name for nla controls expander entries */
@@ -1223,7 +1223,7 @@ static void acf_nla_controls_name(bAnimListElem * /*ale*/, char *name)
 }
 
 /* check if some setting exists for this track */
-static bool acf_nla_controls_setting_valid(bAnimContext * /*ac*/,
+static bool acf_nla_controls_setting_valid(const bAnimContext * /*ac*/,
                                            bAnimListElem * /*ale*/,
                                            eAnimChannel_Settings setting)
 {
@@ -1243,14 +1243,14 @@ static bool acf_nla_controls_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_nla_controls_setting_flag(bAnimContext * /*ac*/,
                                          eAnimChannel_Settings setting,
-                                         bool *r_neg)
+                                         bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
-      *r_neg = true;
+      r_neg = true;
       return ADT_NLA_SKEYS_COLLAPSED;
 
     default:
@@ -1260,14 +1260,14 @@ static int acf_nla_controls_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_nla_controls_setting_ptr(bAnimListElem *ale,
+static void *acf_nla_controls_setting_ptr(bAnimListElem &ale,
                                           eAnimChannel_Settings /*setting*/,
                                           short *r_type)
 {
-  AnimData *adt = static_cast<AnimData *>(ale->data);
+  AnimData &adt = *static_cast<AnimData *>(ale.data);
 
   /* all flags are just in adt->flag for now... */
-  return GET_ACF_FLAG_PTR(adt->flag, r_type);
+  return GET_ACF_FLAG_PTR(adt.flag, r_type);
 }
 
 static int acf_nla_controls_icon(bAnimListElem * /*ale*/)
@@ -1301,12 +1301,12 @@ static bAnimChannelType ACF_NLACONTROLS = {
 /* name for nla control fcurve entries */
 static void acf_nla_curve_name(bAnimListElem *ale, char *name)
 {
-  NlaStrip *strip = static_cast<NlaStrip *>(ale->owner);
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
-  PropertyRNA *prop;
+  const NlaStrip *strip = static_cast<NlaStrip *>(ale->owner);
+  const FCurve &fcu = *static_cast<FCurve *>(ale->data);
+  const PropertyRNA *prop;
 
   /* try to get RNA property that this shortened path (relative to the strip) refers to */
-  prop = RNA_struct_type_find_property(RNA_NlaStrip, fcu->rna_path().c_str());
+  prop = RNA_struct_type_find_property(RNA_NlaStrip, fcu.rna_path().c_str());
   if (prop) {
     /* "name" of this strip displays the UI identifier + the name of the NlaStrip */
     BLI_snprintf_utf8(
@@ -1315,7 +1315,7 @@ static void acf_nla_curve_name(bAnimListElem *ale, char *name)
   else {
     /* unknown property... */
     BLI_snprintf_utf8(
-        name, ANIM_CHAN_NAME_SIZE, "%s[%d]", fcu->rna_path().c_str(), fcu->array_index);
+        name, ANIM_CHAN_NAME_SIZE, "%s[%d]", fcu.rna_path().c_str(), fcu.array_index);
   }
 }
 
@@ -1349,7 +1349,7 @@ static int acf_fillanim_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_fillanim_setting_valid(bAnimContext * /*ac*/,
+static bool acf_fillanim_setting_valid(const bAnimContext * /*ac*/,
                                        bAnimListElem * /*ale*/,
                                        eAnimChannel_Settings setting)
 {
@@ -1366,9 +1366,9 @@ static bool acf_fillanim_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_fillanim_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *r_neg)
+                                     bool &r_neg)
 {
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT:
@@ -1383,11 +1383,11 @@ static int acf_fillanim_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_fillanim_setting_ptr(bAnimListElem *ale,
+static void *acf_fillanim_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings setting,
                                       short *r_type)
 {
-  AnimData *adt = ale->adt;
+  AnimData *adt = ale.adt;
   BLI_assert(adt);
 
   *r_type = 0;
@@ -1453,13 +1453,13 @@ static void acf_action_slot_name(bAnimListElem *ale, char *r_name)
       break;
   }
 }
-static bool acf_action_slot_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_action_slot_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
-  BLI_assert(GS(ale->fcurve_owner_id->name) == ID_AC);
+  animrig::Slot *slot = static_cast<animrig::Slot *>(ale.data);
+  BLI_assert(GS(ale.fcurve_owner_id->name) == ID_AC);
 
-  *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_ActionSlot, slot);
-  *r_prop = RNA_struct_find_property(r_ptr, "name_display");
+  r_ptr = RNA_pointer_create_discrete(ale.fcurve_owner_id, RNA_ActionSlot, slot);
+  *r_prop = RNA_struct_find_property(&r_ptr, "name_display");
 
   return (*r_prop != nullptr);
 }
@@ -1469,13 +1469,13 @@ static int acf_action_slot_icon(bAnimListElem * /*ale*/)
   return ICON_ACTION_SLOT;
 }
 
-static int acf_action_slot_idtype_icon(bAnimListElem *ale)
+static int acf_action_slot_idtype_icon(bAnimListElem &ale)
 {
-  animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
-  return ui::icon_from_idcode(slot->idtype);
+  const animrig::Slot &slot = *static_cast<animrig::Slot *>(ale.data);
+  return ui::icon_from_idcode(slot.idtype);
 }
 
-static bool acf_action_slot_setting_valid(bAnimContext * /*ac*/,
+static bool acf_action_slot_setting_valid(const bAnimContext * /*ac*/,
                                           bAnimListElem * /*ale*/,
                                           const eAnimChannel_Settings setting)
 {
@@ -1491,9 +1491,9 @@ static bool acf_action_slot_setting_valid(bAnimContext * /*ac*/,
 
 static int acf_action_slot_setting_flag(bAnimContext * /*ac*/,
                                         eAnimChannel_Settings setting,
-                                        bool *r_neg)
+                                        bool &r_neg)
 {
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT:
@@ -1504,12 +1504,12 @@ static int acf_action_slot_setting_flag(bAnimContext * /*ac*/,
       return 0;
   }
 }
-static void *acf_action_slot_setting_ptr(bAnimListElem *ale,
+static void *acf_action_slot_setting_ptr(bAnimListElem &ale,
                                          eAnimChannel_Settings /*setting*/,
                                          short *r_type)
 {
-  animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
-  return GET_ACF_FLAG_PTR(slot->slot_flags, r_type);
+  animrig::Slot &slot = *static_cast<animrig::Slot *>(ale.data);
+  return GET_ACF_FLAG_PTR(slot.slot_flags, r_type);
 }
 
 static bAnimChannelType ACF_ACTION_SLOT = {
@@ -1541,7 +1541,7 @@ static int acf_fillactd_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_fillactd_setting_valid(bAnimContext * /*ac*/,
+static bool acf_fillactd_setting_valid(const bAnimContext * /*ac*/,
                                        bAnimListElem * /*ale*/,
                                        eAnimChannel_Settings setting)
 {
@@ -1559,17 +1559,17 @@ static bool acf_fillactd_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_fillactd_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *r_neg)
+                                     bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
       return ADT_UI_SELECTED;
 
     case ACHANNEL_SETTING_EXPAND: /* expanded */
-      *r_neg = true;
+      r_neg = true;
       return ACT_COLLAPSED;
 
     default: /* unsupported */
@@ -1578,12 +1578,12 @@ static int acf_fillactd_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_fillactd_setting_ptr(bAnimListElem *ale,
+static void *acf_fillactd_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings setting,
                                       short *r_type)
 {
-  bAction *act = static_cast<bAction *>(ale->data);
-  AnimData *adt = ale->adt;
+  bAction *act = static_cast<bAction *>(ale.data);
+  AnimData *adt = ale.adt;
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -1639,7 +1639,7 @@ static void acf_filldrivers_name(bAnimListElem * /*ale*/, char *name)
 
 /* check if some setting exists for this channel */
 /* TODO: this could be made more generic */
-static bool acf_filldrivers_setting_valid(bAnimContext * /*ac*/,
+static bool acf_filldrivers_setting_valid(const bAnimContext * /*ac*/,
                                           bAnimListElem * /*ale*/,
                                           eAnimChannel_Settings setting)
 {
@@ -1656,14 +1656,14 @@ static bool acf_filldrivers_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_filldrivers_setting_flag(bAnimContext * /*ac*/,
                                         eAnimChannel_Settings setting,
-                                        bool *r_neg)
+                                        bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
-      *r_neg = true;
+      r_neg = true;
       return ADT_DRIVERS_COLLAPSED;
 
     default: /* unsupported */
@@ -1672,11 +1672,11 @@ static int acf_filldrivers_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_filldrivers_setting_ptr(bAnimListElem *ale,
+static void *acf_filldrivers_setting_ptr(bAnimListElem &ale,
                                          eAnimChannel_Settings setting,
                                          short *r_type)
 {
-  AnimData *adt = static_cast<AnimData *>(ale->data);
+  AnimData *adt = static_cast<AnimData *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -1722,10 +1722,10 @@ static int acf_dsmat_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsmat_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -1735,7 +1735,7 @@ static int acf_dsmat_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -1747,11 +1747,11 @@ static int acf_dsmat_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsmat_setting_ptr(bAnimListElem *ale,
+static void *acf_dsmat_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Material *ma = static_cast<Material *>(ale->data);
+  Material *ma = static_cast<Material *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -1805,10 +1805,10 @@ static int acf_dslight_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dslight_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -1818,7 +1818,7 @@ static int acf_dslight_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -1833,11 +1833,11 @@ static int acf_dslight_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dslight_setting_ptr(bAnimListElem *ale,
+static void *acf_dslight_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings setting,
                                      short *r_type)
 {
-  Light *la = static_cast<Light *>(ale->data);
+  Light *la = static_cast<Light *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -1891,7 +1891,7 @@ static int acf_dstex_icon(bAnimListElem * /*ale*/)
 
 /* offset for texture expanders */
 /* FIXME: soon to be obsolete? */
-static short acf_dstex_offset(bAnimContext * /*ac*/, bAnimListElem * /*ale*/)
+static short acf_dstex_offset(const bAnimContext & /*ac*/, bAnimListElem * /*ale*/)
 {
   return 14; /* XXX: simply include this in indentation instead? */
 }
@@ -1899,10 +1899,10 @@ static short acf_dstex_offset(bAnimContext * /*ac*/, bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dstex_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -1912,7 +1912,7 @@ static int acf_dstex_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -1924,11 +1924,11 @@ static int acf_dstex_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dstex_setting_ptr(bAnimListElem *ale,
+static void *acf_dstex_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Tex *tex = static_cast<Tex *>(ale->data);
+  Tex *tex = static_cast<Tex *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -1983,10 +1983,10 @@ static int acf_dscachefile_icon(bAnimListElem *ale)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dscachefile_setting_flag(bAnimContext *ac,
                                         eAnimChannel_Settings setting,
-                                        bool *r_neg)
+                                        bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -1996,7 +1996,7 @@ static int acf_dscachefile_setting_flag(bAnimContext *ac,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2010,11 +2010,11 @@ static int acf_dscachefile_setting_flag(bAnimContext *ac,
 }
 
 /* get pointer to the setting */
-static void *acf_dscachefile_setting_ptr(bAnimListElem *ale,
+static void *acf_dscachefile_setting_ptr(bAnimListElem &ale,
                                          eAnimChannel_Settings setting,
                                          short *r_type)
 {
-  CacheFile *cache_file = static_cast<CacheFile *>(ale->data);
+  CacheFile *cache_file = static_cast<CacheFile *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2069,10 +2069,10 @@ static int acf_dscam_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dscam_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2082,7 +2082,7 @@ static int acf_dscam_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2097,11 +2097,11 @@ static int acf_dscam_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dscam_setting_ptr(bAnimListElem *ale,
+static void *acf_dscam_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Camera *ca = static_cast<Camera *>(ale->data);
+  Camera *ca = static_cast<Camera *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2150,8 +2150,8 @@ static bAnimChannelType ACF_DSCAM = {
 /* TODO: just get this from RNA? */
 static int acf_dscur_icon(bAnimListElem *ale)
 {
-  Curve *cu = static_cast<Curve *>(ale->data);
-  switch (cu->ob_type) {
+  const Curve &cu = *static_cast<Curve *>(ale->data);
+  switch (cu.ob_type) {
     case OB_FONT:
       return ICON_FONT_DATA;
     case OB_SURF:
@@ -2164,10 +2164,10 @@ static int acf_dscur_icon(bAnimListElem *ale)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dscur_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2177,7 +2177,7 @@ static int acf_dscur_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2192,11 +2192,11 @@ static int acf_dscur_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dscur_setting_ptr(bAnimListElem *ale,
+static void *acf_dscur_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Curve *cu = static_cast<Curve *>(ale->data);
+  Curve *cu = static_cast<Curve *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2249,7 +2249,7 @@ static int acf_dsskey_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_dsskey_setting_valid(bAnimContext *ac,
+static bool acf_dsskey_setting_valid(const bAnimContext *ac,
                                      bAnimListElem * /*ale*/,
                                      eAnimChannel_Settings setting)
 {
@@ -2270,10 +2270,10 @@ static bool acf_dsskey_setting_valid(bAnimContext *ac,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsskey_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2283,7 +2283,7 @@ static int acf_dsskey_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2295,11 +2295,11 @@ static int acf_dsskey_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsskey_setting_ptr(bAnimListElem *ale,
+static void *acf_dsskey_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings setting,
                                     short *r_type)
 {
-  Key *key = static_cast<Key *>(ale->data);
+  Key *key = static_cast<Key *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2353,10 +2353,10 @@ static int acf_dswor_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dswor_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2366,7 +2366,7 @@ static int acf_dswor_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2378,11 +2378,11 @@ static int acf_dswor_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dswor_setting_ptr(bAnimListElem *ale,
+static void *acf_dswor_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  World *wo = static_cast<World *>(ale->data);
+  World *wo = static_cast<World *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2436,10 +2436,10 @@ static int acf_dspart_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dspart_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2449,7 +2449,7 @@ static int acf_dspart_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2461,11 +2461,11 @@ static int acf_dspart_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dspart_setting_ptr(bAnimListElem *ale,
+static void *acf_dspart_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings setting,
                                     short *r_type)
 {
-  ParticleSettings *part = static_cast<ParticleSettings *>(ale->data);
+  ParticleSettings *part = static_cast<ParticleSettings *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2519,10 +2519,10 @@ static int acf_dsmball_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsmball_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2532,7 +2532,7 @@ static int acf_dsmball_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2547,11 +2547,11 @@ static int acf_dsmball_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsmball_setting_ptr(bAnimListElem *ale,
+static void *acf_dsmball_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings setting,
                                      short *r_type)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ale->data);
+  MetaBall *mb = static_cast<MetaBall *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2606,10 +2606,10 @@ static int acf_dsarm_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsarm_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2619,7 +2619,7 @@ static int acf_dsarm_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2634,11 +2634,11 @@ static int acf_dsarm_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsarm_setting_ptr(bAnimListElem *ale,
+static void *acf_dsarm_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  bArmature *arm = static_cast<bArmature *>(ale->data);
+  bArmature *arm = static_cast<bArmature *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2691,9 +2691,9 @@ static int acf_dsntree_icon(bAnimListElem * /*ale*/)
 }
 
 /* offset for nodetree expanders */
-static short acf_dsntree_offset(bAnimContext *ac, bAnimListElem *ale)
+static short acf_dsntree_offset(const bAnimContext &ac, bAnimListElem *ale)
 {
-  bNodeTree *ntree = static_cast<bNodeTree *>(ale->data);
+  const bNodeTree *ntree = static_cast<bNodeTree *>(ale->data);
   short offset = acf_generic_basic_offset(ac, ale);
 
   offset += acf_nodetree_rootType_offset(ntree);
@@ -2704,10 +2704,10 @@ static short acf_dsntree_offset(bAnimContext *ac, bAnimListElem *ale)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsntree_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2717,7 +2717,7 @@ static int acf_dsntree_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2729,11 +2729,11 @@ static int acf_dsntree_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsntree_setting_ptr(bAnimListElem *ale,
+static void *acf_dsntree_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings setting,
                                      short *r_type)
 {
-  bNodeTree *ntree = static_cast<bNodeTree *>(ale->data);
+  bNodeTree *ntree = static_cast<bNodeTree *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2787,10 +2787,10 @@ static int acf_dslinestyle_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dslinestyle_setting_flag(bAnimContext * /*ac*/,
                                         eAnimChannel_Settings setting,
-                                        bool *r_neg)
+                                        bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2800,7 +2800,7 @@ static int acf_dslinestyle_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2812,11 +2812,11 @@ static int acf_dslinestyle_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dslinestyle_setting_ptr(bAnimListElem *ale,
+static void *acf_dslinestyle_setting_ptr(bAnimListElem &ale,
                                          eAnimChannel_Settings setting,
                                          short *r_type)
 {
-  FreestyleLineStyle *linestyle = static_cast<FreestyleLineStyle *>(ale->data);
+  FreestyleLineStyle *linestyle = static_cast<FreestyleLineStyle *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2870,10 +2870,10 @@ static int acf_dsmesh_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsmesh_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2883,7 +2883,7 @@ static int acf_dsmesh_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2898,11 +2898,11 @@ static int acf_dsmesh_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsmesh_setting_ptr(bAnimListElem *ale,
+static void *acf_dsmesh_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings setting,
                                     short *r_type)
 {
-  Mesh *mesh = static_cast<Mesh *>(ale->data);
+  Mesh *mesh = static_cast<Mesh *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -2958,10 +2958,10 @@ static int acf_dslat_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dslat_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -2971,7 +2971,7 @@ static int acf_dslat_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -2986,11 +2986,11 @@ static int acf_dslat_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dslat_setting_ptr(bAnimListElem *ale,
+static void *acf_dslat_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Lattice *lt = static_cast<Lattice *>(ale->data);
+  Lattice *lt = static_cast<Lattice *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3046,10 +3046,10 @@ static int acf_dsspk_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsspk_setting_flag(bAnimContext * /*ac*/,
                                   eAnimChannel_Settings setting,
-                                  bool *r_neg)
+                                  bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3059,7 +3059,7 @@ static int acf_dsspk_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3071,11 +3071,11 @@ static int acf_dsspk_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsspk_setting_ptr(bAnimListElem *ale,
+static void *acf_dsspk_setting_ptr(bAnimListElem &ale,
                                    eAnimChannel_Settings setting,
                                    short *r_type)
 {
-  Speaker *spk = static_cast<Speaker *>(ale->data);
+  Speaker *spk = static_cast<Speaker *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3129,10 +3129,10 @@ static int acf_dscurves_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dscurves_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *r_neg)
+                                     bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3142,7 +3142,7 @@ static int acf_dscurves_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3157,11 +3157,11 @@ static int acf_dscurves_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dscurves_setting_ptr(bAnimListElem *ale,
+static void *acf_dscurves_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings setting,
                                       short *r_type)
 {
-  Curves *curves = static_cast<Curves *>(ale->data);
+  Curves *curves = static_cast<Curves *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3216,10 +3216,10 @@ static int acf_dspointcloud_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dspointcloud_setting_flag(bAnimContext * /*ac*/,
                                          eAnimChannel_Settings setting,
-                                         bool *r_neg)
+                                         bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3229,7 +3229,7 @@ static int acf_dspointcloud_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3244,11 +3244,11 @@ static int acf_dspointcloud_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dspointcloud_setting_ptr(bAnimListElem *ale,
+static void *acf_dspointcloud_setting_ptr(bAnimListElem &ale,
                                           eAnimChannel_Settings setting,
                                           short *r_type)
 {
-  PointCloud *pointcloud = static_cast<PointCloud *>(ale->data);
+  PointCloud *pointcloud = static_cast<PointCloud *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3303,10 +3303,10 @@ static int acf_dsvolume_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsvolume_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *r_neg)
+                                     bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3316,7 +3316,7 @@ static int acf_dsvolume_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3331,11 +3331,11 @@ static int acf_dsvolume_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsvolume_setting_ptr(bAnimListElem *ale,
+static void *acf_dsvolume_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings setting,
                                       short *r_type)
 {
-  Volume *volume = static_cast<Volume *>(ale->data);
+  Volume *volume = static_cast<Volume *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3384,8 +3384,8 @@ static bAnimChannelType ACF_DSVOLUME = {
 /* TODO: just get this from RNA? */
 static int acf_dslightprobe_icon(bAnimListElem *ale)
 {
-  const LightProbe *probe = static_cast<LightProbe *>(ale->data);
-  switch (probe->type) {
+  const LightProbe &probe = *static_cast<LightProbe *>(ale->data);
+  switch (probe.type) {
     case LIGHTPROBE_TYPE_SPHERE:
       return ICON_LIGHTPROBE_SPHERE;
     case LIGHTPROBE_TYPE_PLANE:
@@ -3400,10 +3400,10 @@ static int acf_dslightprobe_icon(bAnimListElem *ale)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dslightprobe_setting_flag(bAnimContext * /*ac*/,
                                          eAnimChannel_Settings setting,
-                                         bool *r_neg)
+                                         bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3413,7 +3413,7 @@ static int acf_dslightprobe_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3428,11 +3428,11 @@ static int acf_dslightprobe_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dslightprobe_setting_ptr(bAnimListElem *ale,
+static void *acf_dslightprobe_setting_ptr(bAnimListElem &ale,
                                           eAnimChannel_Settings setting,
                                           short *r_type)
 {
-  LightProbe *probe = static_cast<LightProbe *>(ale->data);
+  LightProbe *probe = static_cast<LightProbe *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3487,10 +3487,10 @@ static int acf_dsgpencil_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsgpencil_setting_flag(bAnimContext * /*ac*/,
                                       eAnimChannel_Settings setting,
-                                      bool *r_neg)
+                                      bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3500,7 +3500,7 @@ static int acf_dsgpencil_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3512,11 +3512,11 @@ static int acf_dsgpencil_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsgpencil_setting_ptr(bAnimListElem *ale,
+static void *acf_dsgpencil_setting_ptr(bAnimListElem &ale,
                                        eAnimChannel_Settings setting,
                                        short *r_type)
 {
-  bGPdata *gpd = static_cast<bGPdata *>(ale->data);
+  bGPdata *gpd = static_cast<bGPdata *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3570,10 +3570,10 @@ static int acf_dsmclip_icon(bAnimListElem * /*ale*/)
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_dsmclip_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_EXPAND: /* expanded */
@@ -3583,7 +3583,7 @@ static int acf_dsmclip_setting_flag(bAnimContext * /*ac*/,
       return ADT_NLA_EVAL_OFF;
 
     case ACHANNEL_SETTING_VISIBLE: /* visible (only in Graph Editor) */
-      *r_neg = true;
+      r_neg = true;
       return ADT_CURVES_NOT_VISIBLE;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3595,11 +3595,11 @@ static int acf_dsmclip_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_dsmclip_setting_ptr(bAnimListElem *ale,
+static void *acf_dsmclip_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings setting,
                                      short *r_type)
 {
-  MovieClip *clip = static_cast<MovieClip *>(ale->data);
+  MovieClip *clip = static_cast<MovieClip *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3647,7 +3647,7 @@ static bAnimChannelType ACF_DSMCLIP = {
 /* name for ShapeKey */
 static void acf_shapekey_name(bAnimListElem *ale, char *name)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
+  const KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
 
   /* just copy the name... */
   if (kb && name) {
@@ -3662,14 +3662,14 @@ static void acf_shapekey_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for ShapeKey entries */
-static bool acf_shapekey_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_shapekey_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
+  KeyBlock *kb = static_cast<KeyBlock *>(ale.data);
 
   /* if the KeyBlock had a name, use it, otherwise use the index */
   if (kb && kb->name[0]) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_ShapeKey, kb);
-    *r_prop = RNA_struct_name_property(r_ptr->type);
+    r_ptr = RNA_pointer_create_discrete(ale.id, RNA_ShapeKey, kb);
+    *r_prop = RNA_struct_name_property(*r_ptr.type);
 
     return (*r_prop != nullptr);
   }
@@ -3678,7 +3678,7 @@ static bool acf_shapekey_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Proper
 }
 
 /* check if some setting exists for this channel */
-static bool acf_shapekey_setting_valid(bAnimContext * /*ac*/,
+static bool acf_shapekey_setting_valid(const bAnimContext * /*ac*/,
                                        bAnimListElem * /*ale*/,
                                        eAnimChannel_Settings setting)
 {
@@ -3697,10 +3697,10 @@ static bool acf_shapekey_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_shapekey_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *r_neg)
+                                     bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_MUTE: /* mute */
@@ -3718,11 +3718,11 @@ static int acf_shapekey_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_shapekey_setting_ptr(bAnimListElem *ale,
+static void *acf_shapekey_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings setting,
                                       short *r_type)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
+  KeyBlock *kb = static_cast<KeyBlock *>(ale.data);
 
   /* Clear extra return data first. */
   *r_type = 0;
@@ -3768,7 +3768,7 @@ static int acf_gpd_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_gpd_setting_valid(bAnimContext * /*ac*/,
+static bool acf_gpd_setting_valid(const bAnimContext * /*ac*/,
                                   bAnimListElem * /*ale*/,
                                   eAnimChannel_Settings setting)
 {
@@ -3788,7 +3788,7 @@ static bool acf_gpd_setting_valid(bAnimContext * /*ac*/,
 /* name for grease pencil layer entries */
 static void acf_gpl_name_legacy(bAnimListElem *ale, char *name)
 {
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+  const bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
 
   if (gpl && name) {
     BLI_strncpy_utf8(name, gpl->info, ANIM_CHAN_NAME_SIZE);
@@ -3796,11 +3796,11 @@ static void acf_gpl_name_legacy(bAnimListElem *ale, char *name)
 }
 
 /* name property for grease pencil layer entries */
-static bool acf_gpl_name_prop_legacy(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_gpl_name_prop_legacy(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_AnnotationLayer, ale->data);
-    *r_prop = RNA_struct_name_property(r_ptr->type);
+  if (ale.data) {
+    r_ptr = RNA_pointer_create_discrete(ale.id, RNA_AnnotationLayer, ale.data);
+    *r_prop = RNA_struct_name_property(*r_ptr.type);
 
     return (*r_prop != nullptr);
   }
@@ -3809,7 +3809,7 @@ static bool acf_gpl_name_prop_legacy(bAnimListElem *ale, PointerRNA *r_ptr, Prop
 }
 
 /* check if some setting exists for this channel */
-static bool acf_gpl_setting_valid_legacy(bAnimContext * /*ac*/,
+static bool acf_gpl_setting_valid_legacy(const bAnimContext * /*ac*/,
                                          bAnimListElem * /*ale*/,
                                          eAnimChannel_Settings setting)
 {
@@ -3830,10 +3830,10 @@ static bool acf_gpl_setting_valid_legacy(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_gpl_setting_flag_legacy(bAnimContext * /*ac*/,
                                        eAnimChannel_Settings setting,
-                                       bool *r_neg)
+                                       bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -3843,7 +3843,7 @@ static int acf_gpl_setting_flag_legacy(bAnimContext * /*ac*/,
       return GP_LAYER_FRAMELOCK;
 
     case ACHANNEL_SETTING_VISIBLE: /* visibility of the layers (NOT muting) */
-      *r_neg = true;
+      r_neg = true;
       return GP_LAYER_HIDE;
 
     case ACHANNEL_SETTING_PROTECT: /* protected */
@@ -3854,22 +3854,22 @@ static int acf_gpl_setting_flag_legacy(bAnimContext * /*ac*/,
   }
 }
 
-static bool acf_gpl_channel_color(const bAnimListElem *ale, uint8_t r_color[3])
+static bool acf_gpl_channel_color(const bAnimListElem &ale, uint8_t r_color[3])
 {
-  const bGPDlayer *gpl = static_cast<const bGPDlayer *>(ale->data);
-  rgb_float_to_uchar(r_color, gpl->color);
+  const bGPDlayer &gpl = *static_cast<const bGPDlayer *>(ale.data);
+  rgb_float_to_uchar(r_color, gpl.color);
   return true;
 }
 
 /* get pointer to the setting */
-static void *acf_gpl_setting_ptr_legacy(bAnimListElem *ale,
+static void *acf_gpl_setting_ptr_legacy(bAnimListElem &ale,
                                         eAnimChannel_Settings /*setting*/,
                                         short *r_type)
 {
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+  bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale.data);
 
   /* all flags are just in gpl->flag for now... */
-  return GET_ACF_FLAG_PTR(gpl->flag, r_type);
+  return GET_ACF_FLAG_PTR(gpl.flag, r_type);
 }
 
 /** Grease-pencil layer type define. */
@@ -3898,17 +3898,17 @@ static bAnimChannelType ACF_GPL_LEGACY = {
 namespace ed::animation::greasepencil {
 
 /* Get pointer to the setting */
-static void *data_block_setting_ptr(bAnimListElem *ale,
+static void *data_block_setting_ptr(bAnimListElem &ale,
                                     eAnimChannel_Settings /*setting*/,
                                     short *r_type)
 {
-  GreasePencil *grease_pencil = static_cast<GreasePencil *>(ale->data);
+  GreasePencil &grease_pencil = *static_cast<GreasePencil *>(ale.data);
 
-  return GET_ACF_FLAG_PTR(grease_pencil->flag, r_type);
+  return GET_ACF_FLAG_PTR(grease_pencil.flag, r_type);
 }
-static void datablock_color(bAnimContext *ac, bAnimListElem * /*ale*/, float r_color[3])
+static void datablock_color(bAnimContext &ac, bAnimListElem * /*ale*/, float r_color[3])
 {
-  if (ac->datatype == ANIMCONT_GPENCIL) {
+  if (ac.datatype == ANIMCONT_GPENCIL) {
     ui::theme::get_color_shade_3fv(TH_DOPESHEET_CHANNELSUBOB, 20, r_color);
   }
   else {
@@ -3919,10 +3919,10 @@ static void datablock_color(bAnimContext *ac, bAnimListElem * /*ale*/, float r_c
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int data_block_setting_flag(bAnimContext * /*ac*/,
                                    eAnimChannel_Settings setting,
-                                   bool *r_neg)
+                                   bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* Selected */
@@ -3939,12 +3939,12 @@ static int data_block_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* Offset of the channel, defined by its depth in the tree hierarchy. */
-static short layer_offset(bAnimContext *ac, bAnimListElem *ale)
+static short layer_offset(const bAnimContext &ac, bAnimListElem *ale)
 {
-  GreasePencilLayerTreeNode *node = static_cast<GreasePencilLayerTreeNode *>(ale->data);
+  const GreasePencilLayerTreeNode &node = *static_cast<GreasePencilLayerTreeNode *>(ale->data);
 
   short offset = acf_generic_basic_offset(ac, ale);
-  offset += node->wrap().depth() * short(0.7f * U.widget_unit);
+  offset += node.wrap().depth() * short(0.7f * U.widget_unit);
 
   return offset;
 }
@@ -3952,7 +3952,7 @@ static short layer_offset(bAnimContext *ac, bAnimListElem *ale)
 /* Name for grease pencil layer entries. */
 static void layer_name(bAnimListElem *ale, char *name)
 {
-  GreasePencilLayer *layer = static_cast<GreasePencilLayer *>(ale->data);
+  const GreasePencilLayer *layer = static_cast<GreasePencilLayer *>(ale->data);
 
   if (layer && name) {
     BLI_strncpy_utf8(name, layer->wrap().name().c_str(), ANIM_CHAN_NAME_SIZE);
@@ -3962,19 +3962,19 @@ static void layer_name(bAnimListElem *ale, char *name)
 /* Name property for grease pencil layer entries.
  * Common for layers & layer groups.
  */
-static bool layer_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool layer_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  if (ale->data == nullptr) {
+  if (ale.data == nullptr) {
     return false;
   }
 
-  *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_GreasePencilLayer, ale->data);
-  *r_prop = RNA_struct_name_property(r_ptr->type);
+  r_ptr = RNA_pointer_create_discrete(ale.id, RNA_GreasePencilLayer, ale.data);
+  *r_prop = RNA_struct_name_property(*r_ptr.type);
 
   return (*r_prop != nullptr);
 }
 
-static bool layer_setting_valid(bAnimContext * /*ac*/,
+static bool layer_setting_valid(const bAnimContext * /*ac*/,
                                 bAnimListElem * /*ale*/,
                                 eAnimChannel_Settings setting)
 {
@@ -3993,10 +3993,10 @@ static bool layer_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid.
  * Common for layers & layer groups.
  */
-static int layer_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setting, bool *r_neg)
+static int layer_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setting, bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* Layer selected. */
@@ -4006,7 +4006,7 @@ static int layer_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setti
       return GP_LAYER_TREE_NODE_MUTE;
 
     case ACHANNEL_SETTING_VISIBLE: /* Visibility of the layers. */
-      *r_neg = true;
+      r_neg = true;
       return GP_LAYER_TREE_NODE_HIDE;
 
     case ACHANNEL_SETTING_PROTECT: /* Layer locked. */
@@ -4020,18 +4020,18 @@ static int layer_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setti
   }
 }
 /* Get pointer to the setting. */
-static void *layer_setting_ptr(bAnimListElem *ale,
+static void *layer_setting_ptr(bAnimListElem &ale,
                                eAnimChannel_Settings /*setting*/,
                                short *r_type)
 {
-  GreasePencilLayer *layer = static_cast<GreasePencilLayer *>(ale->data);
-  return GET_ACF_FLAG_PTR(layer->base.flag, r_type);
+  GreasePencilLayer &layer = *static_cast<GreasePencilLayer *>(ale.data);
+  return GET_ACF_FLAG_PTR(layer.base.flag, r_type);
 }
 
-static bool layer_channel_color(const bAnimListElem *ale, uint8_t r_color[3])
+static bool layer_channel_color(const bAnimListElem &ale, uint8_t r_color[3])
 {
   using namespace bke::greasepencil;
-  GreasePencilLayerTreeNode &node = *static_cast<GreasePencilLayerTreeNode *>(ale->data);
+  const GreasePencilLayerTreeNode &node = *static_cast<GreasePencilLayerTreeNode *>(ale.data);
   rgb_float_to_uchar(r_color, node.color);
   return true;
 }
@@ -4047,7 +4047,7 @@ static int layer_group_icon(bAnimListElem *ale)
   return icon;
 }
 
-static void layer_group_color(bAnimContext * /*ac*/, bAnimListElem * /*ale*/, float r_color[3])
+static void layer_group_color(bAnimContext & /*ac*/, bAnimListElem * /*ale*/, float r_color[3])
 {
   ui::theme::get_color_3fv(TH_GROUP, r_color);
 }
@@ -4055,7 +4055,8 @@ static void layer_group_color(bAnimContext * /*ac*/, bAnimListElem * /*ale*/, fl
 /* Name for grease pencil layer entries */
 static void layer_group_name(bAnimListElem *ale, char *name)
 {
-  GreasePencilLayerTreeGroup *layer_group = static_cast<GreasePencilLayerTreeGroup *>(ale->data);
+  const GreasePencilLayerTreeGroup *layer_group = static_cast<GreasePencilLayerTreeGroup *>(
+      ale->data);
 
   if (layer_group && name) {
     BLI_strncpy_utf8(name, layer_group->wrap().name().c_str(), ANIM_CHAN_NAME_SIZE);
@@ -4063,16 +4064,16 @@ static void layer_group_name(bAnimListElem *ale, char *name)
 }
 
 /* Get pointer to the setting. */
-static void *layer_group_setting_ptr(bAnimListElem *ale,
+static void *layer_group_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings /*setting*/,
                                      short *r_type)
 {
-  GreasePencilLayerTreeGroup *layer_group = static_cast<GreasePencilLayerTreeGroup *>(ale->data);
-  return GET_ACF_FLAG_PTR(layer_group->base.flag, r_type);
+  GreasePencilLayerTreeGroup &layer_group = *static_cast<GreasePencilLayerTreeGroup *>(ale.data);
+  return GET_ACF_FLAG_PTR(layer_group.base.flag, r_type);
 }
 
 /* Check if some setting exists for this channel. */
-static bool layer_group_setting_valid(bAnimContext * /*ac*/,
+static bool layer_group_setting_valid(const bAnimContext * /*ac*/,
                                       bAnimListElem * /*ale*/,
                                       eAnimChannel_Settings setting)
 {
@@ -4158,7 +4159,7 @@ static bAnimChannelType ACF_GPLGROUP = {
 /* Mask Datablock ------------------------------------------- */
 
 /* get backdrop color for mask datablock widget */
-static void acf_mask_color(bAnimContext * /*ac*/, bAnimListElem * /*ale*/, float r_color[3])
+static void acf_mask_color(bAnimContext & /*ac*/, bAnimListElem * /*ale*/, float r_color[3])
 {
   /* these are ID-blocks, but not exactly standalone... */
   ui::theme::get_color_shade_3fv(TH_DOPESHEET_CHANNELSUBOB, 20, r_color);
@@ -4171,7 +4172,7 @@ static int acf_mask_icon(bAnimListElem * /*ale*/)
 }
 
 /* check if some setting exists for this channel */
-static bool acf_mask_setting_valid(bAnimContext * /*ac*/,
+static bool acf_mask_setting_valid(const bAnimContext * /*ac*/,
                                    bAnimListElem * /*ale*/,
                                    eAnimChannel_Settings setting)
 {
@@ -4187,10 +4188,10 @@ static bool acf_mask_setting_valid(bAnimContext * /*ac*/,
 }
 
 /* Get the appropriate flag(s) for the setting when it is valid. */
-static int acf_mask_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setting, bool *r_neg)
+static int acf_mask_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings setting, bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -4206,14 +4207,14 @@ static int acf_mask_setting_flag(bAnimContext * /*ac*/, eAnimChannel_Settings se
 }
 
 /* get pointer to the setting */
-static void *acf_mask_setting_ptr(bAnimListElem *ale,
+static void *acf_mask_setting_ptr(bAnimListElem &ale,
                                   eAnimChannel_Settings /*setting*/,
                                   short *r_type)
 {
-  Mask *mask = static_cast<Mask *>(ale->data);
+  Mask &mask = *static_cast<Mask *>(ale.data);
 
   /* all flags are just in mask->flag for now... */
-  return GET_ACF_FLAG_PTR(mask->flag, r_type);
+  return GET_ACF_FLAG_PTR(mask.flag, r_type);
 }
 
 /** Mask data-block type define. */
@@ -4242,7 +4243,7 @@ static bAnimChannelType ACF_MASKDATA = {
 /* name for grease pencil layer entries */
 static void acf_masklay_name(bAnimListElem *ale, char *name)
 {
-  MaskLayer *masklay = static_cast<MaskLayer *>(ale->data);
+  const MaskLayer *masklay = static_cast<MaskLayer *>(ale->data);
 
   if (masklay && name) {
     BLI_strncpy_utf8(name, masklay->name, ANIM_CHAN_NAME_SIZE);
@@ -4250,11 +4251,11 @@ static void acf_masklay_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for grease pencil layer entries */
-static bool acf_masklay_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_masklay_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_MaskLayer, ale->data);
-    *r_prop = RNA_struct_name_property(r_ptr->type);
+  if (ale.data) {
+    r_ptr = RNA_pointer_create_discrete(ale.id, RNA_MaskLayer, ale.data);
+    *r_prop = RNA_struct_name_property(*r_ptr.type);
 
     return (*r_prop != nullptr);
   }
@@ -4263,7 +4264,7 @@ static bool acf_masklay_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Propert
 }
 
 /* check if some setting exists for this channel */
-static bool acf_masklay_setting_valid(bAnimContext * /*ac*/,
+static bool acf_masklay_setting_valid(const bAnimContext * /*ac*/,
                                       bAnimListElem * /*ale*/,
                                       eAnimChannel_Settings setting)
 {
@@ -4286,10 +4287,10 @@ static bool acf_masklay_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_masklay_setting_flag(bAnimContext * /*ac*/,
                                     eAnimChannel_Settings setting,
-                                    bool *r_neg)
+                                    bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -4304,14 +4305,14 @@ static int acf_masklay_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_masklay_setting_ptr(bAnimListElem *ale,
+static void *acf_masklay_setting_ptr(bAnimListElem &ale,
                                      eAnimChannel_Settings /*setting*/,
                                      short *r_type)
 {
-  MaskLayer *masklay = static_cast<MaskLayer *>(ale->data);
+  MaskLayer &masklay = *static_cast<MaskLayer *>(ale.data);
 
   /* all flags are just in masklay->flag for now... */
-  return GET_ACF_FLAG_PTR(masklay->flag, r_type);
+  return GET_ACF_FLAG_PTR(masklay.flag, r_type);
 }
 
 /** Mask layer type define. */
@@ -4338,10 +4339,10 @@ static bAnimChannelType ACF_MASKLAYER = {
 /* NLA Track ----------------------------------------------- */
 
 /* get backdrop color for nla track channels */
-static void acf_nlatrack_color(bAnimContext * /*ac*/, bAnimListElem *ale, float r_color[3])
+static void acf_nlatrack_color(bAnimContext & /*ac*/, bAnimListElem *ale, float r_color[3])
 {
-  NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
-  AnimData *adt = ale->adt;
+  const NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  const AnimData *adt = ale->adt;
   bool nonSolo = false;
 
   /* is track enabled for solo drawing? */
@@ -4359,7 +4360,7 @@ static void acf_nlatrack_color(bAnimContext * /*ac*/, bAnimListElem *ale, float 
 /* name for nla track entries */
 static void acf_nlatrack_name(bAnimListElem *ale, char *name)
 {
-  NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  const NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
 
   if (nlt && name) {
     BLI_strncpy_utf8(name, nlt->name, ANIM_CHAN_NAME_SIZE);
@@ -4367,11 +4368,11 @@ static void acf_nlatrack_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for nla track entries */
-static bool acf_nlatrack_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_nlatrack_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->id, RNA_NlaTrack, ale->data);
-    *r_prop = RNA_struct_name_property(r_ptr->type);
+  if (ale.data) {
+    r_ptr = RNA_pointer_create_discrete(ale.id, RNA_NlaTrack, ale.data);
+    *r_prop = RNA_struct_name_property(*r_ptr.type);
 
     return (*r_prop != nullptr);
   }
@@ -4380,12 +4381,12 @@ static bool acf_nlatrack_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Proper
 }
 
 /* check if some setting exists for this channel */
-static bool acf_nlatrack_setting_valid(bAnimContext * /*ac*/,
+static bool acf_nlatrack_setting_valid(const bAnimContext * /*ac*/,
                                        bAnimListElem *ale,
                                        eAnimChannel_Settings setting)
 {
-  NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
-  AnimData *adt = ale->adt;
+  const NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  const AnimData *adt = ale->adt;
 
   /* visibility of settings depends on various states... */
   switch (setting) {
@@ -4424,10 +4425,10 @@ static bool acf_nlatrack_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_nlatrack_setting_flag(bAnimContext * /*ac*/,
                                      eAnimChannel_Settings setting,
-                                     bool *neg)
+                                     bool &neg)
 {
   /* Clear extra return data first. */
-  *neg = false;
+  neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -4448,12 +4449,12 @@ static int acf_nlatrack_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_nlatrack_setting_ptr(bAnimListElem *ale,
+static void *acf_nlatrack_setting_ptr(bAnimListElem &ale,
                                       eAnimChannel_Settings /*setting*/,
                                       short *r_type)
 {
-  NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
-  return GET_ACF_FLAG_PTR(nlt->flag, r_type);
+  NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
+  return GET_ACF_FLAG_PTR(nlt.flag, r_type);
 }
 
 static void acf_nlatrack_setting_post_update(Main &bmain,
@@ -4504,7 +4505,7 @@ static bAnimChannelType ACF_NLATRACK = {
 /* icon for action depends on whether it's in tweaking mode */
 static int acf_nlaaction_icon(bAnimListElem *ale)
 {
-  AnimData *adt = ale->adt;
+  const AnimData *adt = ale->adt;
 
   /* indicate tweaking-action state by changing the icon... */
   if ((adt) && (adt->flag & ADT_NLA_EDIT_ON)) {
@@ -4518,7 +4519,7 @@ static int acf_nlaaction_icon(bAnimListElem *ale)
  * Although this can't be used directly for NLA Action drawing,
  * it is still needed for use behind the RHS toggles
  */
-static void acf_nlaaction_color(bAnimContext * /*ac*/, bAnimListElem *ale, float r_color[3])
+static void acf_nlaaction_color(bAnimContext & /*ac*/, bAnimListElem *ale, float r_color[3])
 {
   float color[4];
 
@@ -4537,12 +4538,12 @@ static void acf_nlaaction_color(bAnimContext * /*ac*/, bAnimListElem *ale, float
 }
 
 /* backdrop for nla action track */
-static void acf_nlaaction_backdrop(bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc)
+static void acf_nlaaction_backdrop(bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc)
 {
-  const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
-  AnimData *adt = ale->adt;
-  short offset = (acf->get_offset) ? acf->get_offset(ac, ale) : 0;
+  const bAnimChannelType &acf = *ANIM_channel_get_typeinfo(ale);
+  const View2D &v2d = ac.region->v2d;
+  const AnimData *adt = ale->adt;
+  short offset = (acf.get_offset) ? acf.get_offset(ac, ale) : 0;
   float color[4];
 
   /* Action Line
@@ -4569,16 +4570,16 @@ static void acf_nlaaction_backdrop(bAnimContext *ac, bAnimListElem *ale, float y
    */
   rctf box;
   box.xmin = offset;
-  box.xmax = v2d->cur.xmax;
+  box.xmax = v2d.cur.xmax;
   box.ymin = yminc + NLATRACK_SKIP;
   box.ymax = ymaxc + NLATRACK_SKIP - 1;
-  ui::draw_roundbox_4fv(&box, true, 8, color);
+  ui::draw_roundbox_4fv(box, true, 8, color);
 }
 
 /* name for nla action entries */
 static void acf_nlaaction_name(bAnimListElem *ale, char *name)
 {
-  bAction *act = static_cast<bAction *>(ale->data);
+  const bAction *act = static_cast<bAction *>(ale->data);
 
   if (name) {
     if (act) {
@@ -4592,11 +4593,11 @@ static void acf_nlaaction_name(bAnimListElem *ale, char *name)
 }
 
 /* name property for nla action entries */
-static bool acf_nlaaction_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop)
+static bool acf_nlaaction_name_prop(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop)
 {
-  if (ale->data) {
-    *r_ptr = RNA_pointer_create_discrete(ale->fcurve_owner_id, RNA_Action, ale->data);
-    *r_prop = RNA_struct_name_property(r_ptr->type);
+  if (ale.data) {
+    r_ptr = RNA_pointer_create_discrete(ale.fcurve_owner_id, RNA_Action, ale.data);
+    *r_prop = RNA_struct_name_property(*r_ptr.type);
 
     return (*r_prop != nullptr);
   }
@@ -4605,11 +4606,11 @@ static bool acf_nlaaction_name_prop(bAnimListElem *ale, PointerRNA *r_ptr, Prope
 }
 
 /* check if some setting exists for this track */
-static bool acf_nlaaction_setting_valid(bAnimContext * /*ac*/,
+static bool acf_nlaaction_setting_valid(const bAnimContext * /*ac*/,
                                         bAnimListElem *ale,
                                         eAnimChannel_Settings setting)
 {
-  AnimData *adt = ale->adt;
+  const AnimData *adt = ale->adt;
 
   /* visibility of settings depends on various states... */
   switch (setting) {
@@ -4634,14 +4635,14 @@ static bool acf_nlaaction_setting_valid(bAnimContext * /*ac*/,
 /* Get the appropriate flag(s) for the setting when it is valid. */
 static int acf_nlaaction_setting_flag(bAnimContext * /*ac*/,
                                       eAnimChannel_Settings setting,
-                                      bool *r_neg)
+                                      bool &r_neg)
 {
   /* Clear extra return data first. */
-  *r_neg = false;
+  r_neg = false;
 
   switch (setting) {
     case ACHANNEL_SETTING_PINNED: /* pinned - map/unmap */
-      *r_neg = true;              /* XXX */
+      r_neg = true;               /* XXX */
       return ADT_NLA_EDIT_NOMAP;
 
     case ACHANNEL_SETTING_SELECT: /* selected */
@@ -4653,12 +4654,12 @@ static int acf_nlaaction_setting_flag(bAnimContext * /*ac*/,
 }
 
 /* get pointer to the setting */
-static void *acf_nlaaction_setting_ptr(bAnimListElem *ale,
+static void *acf_nlaaction_setting_ptr(bAnimListElem &ale,
                                        eAnimChannel_Settings /*setting*/,
                                        short *r_type)
 {
-  AnimData *adt = ale->adt;
-  return GET_ACF_FLAG_PTR(adt->flag, r_type);
+  AnimData &adt = *ale.adt;
+  return GET_ACF_FLAG_PTR(adt.flag, r_type);
 }
 
 /* nla action type define */
@@ -4860,10 +4861,10 @@ void ANIM_channel_debug_print_info(bAnimContext &ac, bAnimListElem *ale, short i
     }
 
     bool is_neg = false;
-    const int setting_flag = acf->setting_flag(&ac, setting, &is_neg);
+    const int setting_flag = acf->setting_flag(&ac, setting, is_neg);
 
     short setting_type = 0;
-    const void *setting_ptr = acf->setting_ptr(ale, setting, &setting_type);
+    const void *setting_ptr = acf->setting_ptr(*ale, setting, &setting_type);
     if (setting_ptr == nullptr) {
       continue;
     }
@@ -4893,14 +4894,14 @@ void ANIM_channel_debug_print_info(bAnimContext &ac, bAnimListElem *ale, short i
   printf("\n");
 }
 
-bAction *ANIM_channel_action_get(const bAnimListElem *ale)
+bAction *ANIM_channel_action_get(const bAnimListElem &ale)
 {
-  if (ale->datatype == ALE_ACT) {
-    return static_cast<bAction *>(ale->key_data);
+  if (ale.datatype == ALE_ACT) {
+    return static_cast<bAction *>(ale.key_data);
   }
 
-  if (ELEM(ale->type, ANIMTYPE_GROUP, ANIMTYPE_FCURVE)) {
-    ID *owner = ale->fcurve_owner_id;
+  if (ELEM(ale.type, ANIMTYPE_GROUP, ANIMTYPE_FCURVE)) {
+    ID *owner = ale.fcurve_owner_id;
 
     if (owner && GS(owner->name) == ID_AC) {
       return reinterpret_cast<bAction *>(owner);
@@ -4924,8 +4925,8 @@ short ANIM_channel_setting_get(bAnimContext *ac, bAnimListElem *ale, eAnimChanne
     int flag;
     void *ptr;
 
-    flag = acf->setting_flag(ac, setting, &negflag);
-    ptr = acf->setting_ptr(ale, setting, &ptrsize);
+    flag = acf->setting_flag(ac, setting, negflag);
+    ptr = acf->setting_ptr(*ale, setting, &ptrsize);
 
     /* check if flag is enabled */
     if (ptr && flag) {
@@ -4994,7 +4995,7 @@ short ANIM_channel_setting_get(bAnimContext *ac, bAnimListElem *ale, eAnimChanne
   } \
   (void)0
 
-void ANIM_channel_setting_set(bAnimContext *ac,
+void ANIM_channel_setting_set(bAnimContext &ac,
                               bAnimListElem *ale,
                               eAnimChannel_Settings setting,
                               eAnimChannels_SetFlag mode)
@@ -5002,15 +5003,15 @@ void ANIM_channel_setting_set(bAnimContext *ac,
   const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
 
   /* 1) check that the setting exists for the current context */
-  if ((acf) && (!acf->has_setting || acf->has_setting(ac, ale, setting))) {
+  if ((acf) && (!acf->has_setting || acf->has_setting(&ac, ale, setting))) {
     /* 2) get pointer to check for flag in, and the flag to check for */
     short ptrsize;
     bool negflag;
     int flag;
     void *ptr;
 
-    flag = acf->setting_flag(ac, setting, &negflag);
-    ptr = acf->setting_ptr(ale, setting, &ptrsize);
+    flag = acf->setting_flag(&ac, setting, negflag);
+    ptr = acf->setting_ptr(*ale, setting, &ptrsize);
 
     /* check if flag is enabled */
     if (ptr && flag) {
@@ -5037,8 +5038,8 @@ void ANIM_channel_setting_set(bAnimContext *ac,
 
       if (acf->setting_post_update) {
         BLI_assert(ale);
-        BLI_assert(ac->bmain);
-        acf->setting_post_update(*ac->bmain, *ale, setting);
+        BLI_assert(ac.bmain);
+        acf->setting_post_update(*ac.bmain, *ale, setting);
       }
     }
   }
@@ -5061,13 +5062,13 @@ void ANIM_channel_setting_set(bAnimContext *ac,
 #define CHANNEL_COLOR_RECT_MARGIN (2.0f * UI_SCALE_FAC)
 
 /* Helper - Check if a channel needs renaming */
-static bool achannel_is_being_renamed(const bAnimContext *ac,
-                                      const bAnimChannelType *acf,
+static bool achannel_is_being_renamed(const bAnimContext &ac,
+                                      const bAnimChannelType &acf,
                                       size_t channel_index)
 {
-  if (acf->name_prop && ac->ads) {
+  if (acf.name_prop && ac.ads) {
     /* if rename index matches, this channel is being renamed */
-    if (ac->ads->renameIndex == channel_index + 1) {
+    if (ac.ads->renameIndex == channel_index + 1) {
       return true;
     }
   }
@@ -5080,35 +5081,35 @@ static bool achannel_is_being_renamed(const bAnimContext *ac,
  * Check if the animation channel is an item that either is or belongs to a
  * disconnected action slot.
  */
-static bool achannel_is_part_of_disconnected_slot(const bAnimListElem *ale)
+static bool achannel_is_part_of_disconnected_slot(const bAnimListElem &ale)
 {
-  BLI_assert(ale->bmain != nullptr);
-  if (ale->bmain == nullptr) {
+  BLI_assert(ale.bmain != nullptr);
+  if (ale.bmain == nullptr) {
     return false;
   }
 
-  switch (ale->type) {
+  switch (ale.type) {
     case ANIMTYPE_ACTION_SLOT: {
-      const animrig::Slot &slot = static_cast<const ActionSlot *>(ale->data)->wrap();
+      const animrig::Slot &slot = static_cast<const ActionSlot *>(ale.data)->wrap();
 
-      return slot.users(*ale->bmain).is_empty();
+      return slot.users(*ale.bmain).is_empty();
     }
 
     case ANIMTYPE_GROUP:
     case ANIMTYPE_FCURVE: {
-      if (ale->fcurve_owner_id == nullptr || GS(ale->fcurve_owner_id->name) != ID_AC) {
+      if (ale.fcurve_owner_id == nullptr || GS(ale.fcurve_owner_id->name) != ID_AC) {
         return false;
       }
 
       const animrig::Action &action =
-          reinterpret_cast<const bAction *>(ale->fcurve_owner_id)->wrap();
+          reinterpret_cast<const bAction *>(ale.fcurve_owner_id)->wrap();
 
-      const animrig::Slot *slot = action.slot_for_handle(ale->slot_handle);
+      const animrig::Slot *slot = action.slot_for_handle(ale.slot_handle);
       if (slot == nullptr) {
         return false;
       }
 
-      return slot->users(*ale->bmain).is_empty();
+      return slot->users(*ale.bmain).is_empty();
     }
 
     /* No other types are currently drawn as children of action slots. */
@@ -5118,16 +5119,16 @@ static bool achannel_is_part_of_disconnected_slot(const bAnimListElem *ale)
 }
 
 /** Check if the animation channel name should be underlined in red due to errors. */
-static bool achannel_is_broken(const bAnimListElem *ale)
+static bool achannel_is_broken(const bAnimListElem &ale)
 {
-  switch (ale->type) {
+  switch (ale.type) {
     case ANIMTYPE_FCURVE:
     case ANIMTYPE_NLACURVE: {
-      const FCurve *fcu = static_cast<const FCurve *>(ale->data);
+      const FCurve &fcu = *static_cast<const FCurve *>(ale.data);
 
       /* The channel is disabled (has a bad rna path), or it's a driver that failed to evaluate. */
-      return (fcu->flag & FCURVE_DISABLED) ||
-             (fcu->driver != nullptr && (fcu->driver->flag & DRIVER_FLAG_INVALID));
+      return (fcu.flag & FCURVE_DISABLED) ||
+             (fcu.driver != nullptr && (fcu.driver->flag & DRIVER_FLAG_INVALID));
     }
     default:
       return false;
@@ -5136,8 +5137,8 @@ static bool achannel_is_broken(const bAnimListElem *ale)
 
 float ANIM_UI_get_keyframe_scale_factor()
 {
-  const bTheme *btheme = ui::theme::theme_get();
-  const float yscale_fac = btheme->space_action.keyframe_scale_fac;
+  const bTheme &btheme = *ui::theme::theme_get();
+  const float yscale_fac = btheme.space_action.keyframe_scale_fac;
 
   /* clamp to avoid problems with uninitialized values... */
   if (yscale_fac < 0.1f) {
@@ -5156,7 +5157,7 @@ float ANIM_UI_get_channel_skip()
   return 0.1f * U.widget_unit;
 }
 
-float ANIM_UI_get_first_channel_top(View2D *v2d)
+float ANIM_UI_get_first_channel_top(const View2D *v2d)
 {
   return ui::view2d_scale_get_y(v2d) * -UI_TIME_SCRUB_MARGIN_Y - ANIM_UI_get_channel_skip();
 }
@@ -5166,7 +5167,7 @@ float ANIM_UI_get_channel_step()
   return ANIM_UI_get_channel_height() + ANIM_UI_get_channel_skip();
 }
 
-float ANIM_UI_get_channels_total_height(View2D *v2d, const int item_count)
+float ANIM_UI_get_channels_total_height(const View2D *v2d, const int item_count)
 {
   return -ANIM_UI_get_first_channel_top(v2d) + ANIM_UI_get_channel_step() * (item_count + 1);
 }
@@ -5182,10 +5183,10 @@ float ANIM_UI_get_channel_button_width()
 }
 
 void ANIM_channel_draw(
-    bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc, size_t channel_index)
+    bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc, size_t channel_index)
 {
   const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
+  const View2D *v2d = &ac.region->v2d;
   short selected, offset;
   float y, ymid, ytext;
 
@@ -5210,8 +5211,8 @@ void ANIM_channel_draw(
   ytext = y - 0.2f * U.widget_unit;
 
   /* check if channel is selected */
-  if (acf->has_setting(ac, ale, ACHANNEL_SETTING_SELECT)) {
-    selected = ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_SELECT);
+  if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_SELECT)) {
+    selected = ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_SELECT);
   }
   else {
     selected = 0;
@@ -5226,7 +5227,7 @@ void ANIM_channel_draw(
   }
 
   /* step 2) draw expand widget ....................................... */
-  if (acf->has_setting(ac, ale, ACHANNEL_SETTING_EXPAND)) {
+  if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_EXPAND)) {
     /* just skip - drawn as widget now */
     offset += ICON_WIDTH;
   }
@@ -5246,10 +5247,10 @@ void ANIM_channel_draw(
    * - in NLA Editor, glowing dots for solo/not solo...
    * - in Grease Pencil mode, color swatches for layer color
    */
-  if (ac->sl) {
-    if (ELEM(ac->spacetype, SPACE_ACTION, SPACE_GRAPH) &&
-        (acf->has_setting(ac, ale, ACHANNEL_SETTING_VISIBLE) ||
-         acf->has_setting(ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) &&
+  if (ac.sl) {
+    if (ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH) &&
+        (acf->has_setting(&ac, ale, ACHANNEL_SETTING_VISIBLE) ||
+         acf->has_setting(&ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) &&
         !ELEM(ale->type,
               ANIMTYPE_GPLAYER,
               ANIMTYPE_DSGPENCIL,
@@ -5258,7 +5259,7 @@ void ANIM_channel_draw(
     {
       /* for F-Curves, draw color-preview of curve left to the visibility icon */
       if (ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
-        FCurve *fcu = static_cast<FCurve *>(ale->data);
+        const FCurve &fcu = *static_cast<FCurve *>(ale->data);
         uint pos = GPU_vertformat_attr_add(
             immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -5269,8 +5270,8 @@ void ANIM_channel_draw(
          */
 
         /* If the curve is hidden, make the rect less opaque. */
-        float rect_alpha = (fcu->flag & FCURVE_VISIBLE) ? 1 : 0.3f;
-        immUniformColor3fvAlpha(fcu->color, rect_alpha);
+        float rect_alpha = (fcu.flag & FCURVE_VISIBLE) ? 1 : 0.3f;
+        immUniformColor3fvAlpha(fcu.color, rect_alpha);
 
         immRectf(pos, offset, yminc, offset + GRAPH_COLOR_BAND_WIDTH, ymaxc);
         immUnbindProgram();
@@ -5280,7 +5281,7 @@ void ANIM_channel_draw(
       GPU_blend(GPU_BLEND_NONE);
 
       /* icon is drawn as widget now... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_VISIBLE)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_VISIBLE)) {
         if (ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
           offset += ICON_WIDTH + GRAPH_ICON_VISIBILITY_OFFSET;
         }
@@ -5288,7 +5289,7 @@ void ANIM_channel_draw(
           offset += ICON_WIDTH;
         }
       }
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) {
         offset += ICON_WIDTH;
       }
     }
@@ -5296,8 +5297,8 @@ void ANIM_channel_draw(
 
   /* step 5) draw name ............................................... */
   /* Don't draw this if renaming... */
-  if (acf->name && !achannel_is_being_renamed(ac, acf, channel_index)) {
-    const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+  if (acf->name && !achannel_is_being_renamed(ac, *acf, channel_index)) {
+    const uiFontStyle &fstyle = *UI_FSTYLE_WIDGET;
     char name[ANIM_CHAN_NAME_SIZE]; /* hopefully this will be enough! */
     uchar col[4];
 
@@ -5312,7 +5313,7 @@ void ANIM_channel_draw(
     }
 
     /* Gray out disconnected action slots and their children. */
-    if (!selected && achannel_is_part_of_disconnected_slot(ale)) {
+    if (!selected && achannel_is_part_of_disconnected_slot(*ale)) {
       col[3] = col[3] / 3 * 2;
     }
 
@@ -5323,7 +5324,7 @@ void ANIM_channel_draw(
     ui::fontstyle_draw_simple(fstyle, offset, ytext, name, col);
 
     /* draw red underline if channel is disabled */
-    if (achannel_is_broken(ale)) {
+    if (achannel_is_broken(*ale)) {
       uint pos = GPU_vertformat_attr_add(
           immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -5347,7 +5348,7 @@ void ANIM_channel_draw(
   /*  - Reset offset - now goes from RHS of panel.
    *  - Exception for graph editor, which needs extra space for the scroll bar.
    */
-  if (ac->spacetype == SPACE_GRAPH &&
+  if (ac.spacetype == SPACE_GRAPH &&
       ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE, ANIMTYPE_GROUP))
   {
     offset = V2D_SCROLL_WIDTH;
@@ -5371,16 +5372,16 @@ void ANIM_channel_draw(
     immUniformColor3fv(color);
 
     /* check if we need to show the sliders */
-    if ((ac->sl) && ELEM(ac->spacetype, SPACE_ACTION, SPACE_GRAPH)) {
-      switch (ac->spacetype) {
+    if ((ac.sl) && ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH)) {
+      switch (ac.spacetype) {
         case SPACE_ACTION: {
-          SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac->sl);
-          draw_sliders = (saction->flag & SACTION_SLIDERS);
+          const SpaceAction &saction = *reinterpret_cast<SpaceAction *>(ac.sl);
+          draw_sliders = (saction.flag & SACTION_SLIDERS);
           break;
         }
         case SPACE_GRAPH: {
-          SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
-          draw_sliders = (sipo->flag & SIPO_SLIDERS);
+          const SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(ac.sl);
+          draw_sliders = (sipo.flag & SIPO_SLIDERS);
           break;
         }
         default:
@@ -5400,18 +5401,18 @@ void ANIM_channel_draw(
       }
 
       /* solo... */
-      if ((ac->spacetype == SPACE_NLA) && acf->has_setting(ac, ale, ACHANNEL_SETTING_SOLO)) {
+      if ((ac.spacetype == SPACE_NLA) && acf->has_setting(&ac, ale, ACHANNEL_SETTING_SOLO)) {
         /* A touch of padding because the star icon is so wide. */
         offset += short(1.2f * ICON_WIDTH);
       }
 
       /* protect... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_PROTECT)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_PROTECT)) {
         offset += ICON_WIDTH;
       }
 
       /* mute... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_MUTE)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_MUTE)) {
         offset += ICON_WIDTH;
       }
 
@@ -5425,12 +5426,12 @@ void ANIM_channel_draw(
       }
 
       /* modifiers toggle... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_MOD_OFF)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_MOD_OFF)) {
         offset += ICON_WIDTH;
       }
 
       /* pinned... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_PINNED)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_PINNED)) {
         offset += ICON_WIDTH;
       }
 
@@ -5481,7 +5482,7 @@ void ANIM_channel_draw(
 /* callback for (normal) widget settings - send notifiers */
 static void achannel_setting_widget_cb(bContext *C, void *ale_npoin, void *setting_wrap)
 {
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
 
   const bAnimListElem *ale_setting = static_cast<bAnimListElem *>(ale_npoin);
   const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale_setting);
@@ -5511,42 +5512,42 @@ static void achannel_setting_widget_cb(bContext *C, void *ale_npoin, void *setti
  * Determine if element pointed by `iter` belongs to the same "isolate visibility path" WRT to
  * `target`.
  */
-static bool anim_list_el_is_visibility_related_or_self(const bAnimListElem *target,
-                                                       const bAnimListElem *iter)
+static bool anim_list_el_is_visibility_related_or_self(const bAnimListElem &target,
+                                                       const bAnimListElem &iter)
 {
   /* 1. Self */
-  if (target->data == iter->data) {
+  if (target.data == iter.data) {
     return true;
   }
 
   /* 2. Hierarchy Roots (Summary/Scene) - Always keep structure visible */
-  if (ELEM(iter->type, ANIMTYPE_SUMMARY, ANIMTYPE_SCENE)) {
+  if (ELEM(iter.type, ANIMTYPE_SUMMARY, ANIMTYPE_SCENE)) {
     return true;
   }
 
   /* 3. Parent Containers
    * If the iterator is an Expander (like Object, Material) and shares the ID of the target,
    * it is the parent container. Keep it visible. */
-  const bAnimChannelType *acf_iter = ANIM_channel_get_typeinfo(iter);
+  const bAnimChannelType *acf_iter = ANIM_channel_get_typeinfo(&iter);
   if (acf_iter && acf_iter->channel_role == ACHANNEL_ROLE_EXPANDER) {
     /* Check if they belong to the same ID */
-    if (target->id && iter->id && target->id == iter->id) {
+    if (target.id && iter.id && target.id == iter.id) {
       return true;
     }
   }
 
   /* 4. Group / F-Curve Relationships
    * Target is FCurve, Iter is its Parent Group */
-  if (target->type == ANIMTYPE_FCURVE && iter->type == ANIMTYPE_GROUP) {
-    const FCurve *fcu = static_cast<const FCurve *>(target->data);
-    if (fcu->grp == iter->data) {
+  if (target.type == ANIMTYPE_FCURVE && iter.type == ANIMTYPE_GROUP) {
+    const FCurve &fcu = *static_cast<const FCurve *>(target.data);
+    if (fcu.grp == iter.data) {
       return true;
     }
   }
   /* Target is Group, Iter is its Child FCurve */
-  if (target->type == ANIMTYPE_GROUP && iter->type == ANIMTYPE_FCURVE) {
-    const FCurve *fcu = static_cast<const FCurve *>(iter->data);
-    if (fcu->grp == target->data) {
+  if (target.type == ANIMTYPE_GROUP && iter.type == ANIMTYPE_FCURVE) {
+    const FCurve &fcu = *static_cast<const FCurve *>(iter.data);
+    if (fcu.grp == target.data) {
       return true;
     }
   }
@@ -5554,20 +5555,20 @@ static bool anim_list_el_is_visibility_related_or_self(const bAnimListElem *targ
   return false;
 }
 
-static void anim_channels_toggle_isolate(bAnimContext &ac, bAnimListElem *ale_setting)
+static void anim_channels_toggle_isolate(bAnimContext &ac, const bAnimListElem &ale_setting)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   bool any_unrelated_visible = false;
 
   /* 1. Get List of all channels. */
   ANIM_animdata_filter(
-      &ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
+      ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
 
   /* 2. Pass 1: Check the state of UNRELATED channels.
    * If we find visible unrelated items, we want to ISOLATE (hide them).
    * If we find NO visible unrelated items, we are already isolated, so UN-ISOLATE (show them). */
   for (bAnimListElem &ale_it : anim_data) {
-    if (anim_list_el_is_visibility_related_or_self(ale_setting, &ale_it)) {
+    if (anim_list_el_is_visibility_related_or_self(ale_setting, ale_it)) {
       continue;
     }
 
@@ -5583,12 +5584,12 @@ static void anim_channels_toggle_isolate(bAnimContext &ac, bAnimListElem *ale_se
   for (bAnimListElem &ale_it : anim_data) {
     /* Parents/Children/Self are ALWAYS forced visible.
      * Unrelated items are toggled depending on `any_unrelated_visible`. */
-    const bool is_related = anim_list_el_is_visibility_related_or_self(ale_setting, &ale_it);
+    const bool is_related = anim_list_el_is_visibility_related_or_self(ale_setting, ale_it);
     const eAnimChannels_SetFlag setflag = is_related ? ACHANNEL_SETFLAG_ADD : unrelated_setflag;
-    ANIM_channel_setting_set(&ac, &ale_it, ACHANNEL_SETTING_VISIBLE, setflag);
+    ANIM_channel_setting_set(ac, &ale_it, ACHANNEL_SETTING_VISIBLE, setflag);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* callback for widget settings that need flushing */
@@ -5608,18 +5609,18 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
     return;
   }
   if (ELEM(ale_setting->type, ANIMTYPE_GREASE_PENCIL_LAYER, ANIMTYPE_GREASE_PENCIL_LAYER_GROUP)) {
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   if (ale_setting->type == ANIMTYPE_GPLAYER) {
     /* draw cache updates for settings that affect the visible strokes */
     if (setting == ACHANNEL_SETTING_VISIBLE) {
-      bGPdata *gpd = reinterpret_cast<bGPdata *>(ale_setting->id);
-      DEG_id_tag_update(&gpd->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
+      bGPdata &gpd = *reinterpret_cast<bGPdata *>(ale_setting->id);
+      DEG_id_tag_update(&gpd.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
     }
 
     /* UI updates */
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   /* Tag for full animation update, so that the settings will have an effect. */
@@ -5632,7 +5633,7 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
   }
 
   /* verify animation context */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return;
   }
 
@@ -5641,10 +5642,10 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
     return;
   }
 
-  wmWindow *win = CTX_wm_window(C);
+  const wmWindow *win = CTX_wm_window(*C);
   /* Handle Ctrl+Click to 'Isolate'-toggle visibility of graph editor channels. */
   if (setting == ACHANNEL_SETTING_VISIBLE && (win->runtime->eventstate->modifier & KM_CTRL)) {
-    anim_channels_toggle_isolate(ac, ale_setting);
+    anim_channels_toggle_isolate(ac, *ale_setting);
     return;
   }
 
@@ -5658,22 +5659,22 @@ static void achannel_setting_flush_widget_cb(bContext *C, void *ale_npoin, void 
 
   /* get all channels that can possibly be chosen - but ignore hierarchy */
   ANIM_animdata_filter(
-      &ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
+      ac, &anim_data, ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS, ac.data, ac.datatype);
 
   /* call API method to flush the setting */
   ANIM_flush_setting_anim_channels(
-      &ac, &anim_data, ale_setting, eAnimChannel_Settings(setting), eAnimChannels_SetFlag(on));
+      ac, &anim_data, *ale_setting, eAnimChannel_Settings(setting), eAnimChannels_SetFlag(on));
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* callback for wrapping NLA Track "solo" toggle logic */
 static void achannel_nlatrack_solo_widget_cb(bContext *C, void *ale_poin, void *setting_wrap)
 {
-  bAnimListElem *ale = static_cast<bAnimListElem *>(ale_poin);
-  AnimData *adt = ale->adt;
-  NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  bAnimListElem &ale = *static_cast<bAnimListElem *>(ale_poin);
+  AnimData *adt = ale.adt;
+  NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
   /* Before the special handling, just do the regular notification & callback. */
   achannel_setting_widget_cb(C, ale_poin, setting_wrap);
@@ -5685,10 +5686,10 @@ static void achannel_nlatrack_solo_widget_cb(bContext *C, void *ale_poin, void *
    *   before the API call gets to it, otherwise it will end up clearing the result
    *   again!
    */
-  nlt->flag ^= NLATRACK_SOLO;
-  BKE_nlatrack_solo_toggle(adt, nlt);
+  nlt.flag ^= NLATRACK_SOLO;
+  BKE_nlatrack_solo_toggle(adt, &nlt);
 
-  DEG_id_tag_update(ale->id, ID_RECALC_ANIMATION);
+  DEG_id_tag_update(ale.id, ID_RECALC_ANIMATION);
 }
 
 /* callback for widget sliders - insert keyframes */
@@ -5696,12 +5697,12 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
 {
   ID *id = static_cast<ID *>(id_poin);
   AnimData *adt = BKE_animdata_from_id(id);
-  FCurve *fcu = static_cast<FCurve *>(fcu_poin);
+  FCurve &fcu = *static_cast<FCurve *>(fcu_poin);
 
-  ReportList *reports = CTX_wm_reports(C);
-  Scene *scene = CTX_data_scene(C);
+  ReportList *reports = CTX_wm_reports(*C);
+  const Scene &scene = *CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  ToolSettings *ts = scene->toolsettings;
+  const ToolSettings *ts = scene.toolsettings;
   ListBaseT<NlaKeyframingContext> nla_cache = {nullptr, nullptr};
   PointerRNA ptr;
   PropertyRNA *prop;
@@ -5714,20 +5715,20 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
 
   /* Get NLA context for value remapping */
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      depsgraph, float(scene->r.cfra));
+      depsgraph, float(scene.r.cfra));
   NlaKeyframingContext *nla_context = BKE_animsys_get_nla_keyframing_context(
-      &nla_cache, &id_ptr, adt, &anim_eval_context);
+      &nla_cache, id_ptr, adt, anim_eval_context);
 
   /* get current frame and apply NLA-mapping to it (if applicable) */
-  cfra = BKE_nla_tweakedit_remap(adt, float(scene->r.cfra), NLATIME_CONVERT_UNMAP);
+  cfra = BKE_nla_tweakedit_remap(adt, float(scene.r.cfra), NLATIME_CONVERT_UNMAP);
 
   /* Get flags for keyframing. */
-  flag = animrig::get_keyframing_flags(scene);
+  flag = animrig::get_keyframing_flags(&scene);
 
   /* try to resolve the path stored in the F-Curve */
-  if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+  if (RNA_path_resolve_property(&id_ptr, fcu.rna_path_parsed(), ptr, &prop)) {
     /* set the special 'replace' flag if on a keyframe */
-    if (animrig::fcurve_frame_has_keyframe(fcu, cfra)) {
+    if (animrig::fcurve_frame_has_keyframe(&fcu, cfra)) {
       flag |= INSERTKEY_REPLACE;
     }
 
@@ -5735,8 +5736,8 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
     done = animrig::nla::insert_keyframe_direct(reports,
                                                 ptr,
                                                 prop,
-                                                fcu,
-                                                &anim_eval_context,
+                                                &fcu,
+                                                anim_eval_context,
                                                 eBezTriple_KeyframeType(ts->keyframe_type),
                                                 nla_context,
                                                 flag);
@@ -5746,24 +5747,24 @@ static void achannel_setting_slider_cb(bContext *C, void *id_poin, void *fcu_poi
         DEG_id_tag_update(&adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
       }
       DEG_id_tag_update(id, ID_RECALC_ANIMATION_NO_FLUSH);
-      WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
     }
   }
 
-  BKE_animsys_free_nla_keyframing_context_cache(&nla_cache);
+  BKE_animsys_free_nla_keyframing_context_cache(nla_cache);
 }
 
 /* callback for shapekey widget sliders - insert keyframes */
 static void achannel_setting_slider_shapekey_cb(bContext *C, void *key_poin, void *kb_poin)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      depsgraph, float(scene->r.cfra));
+      depsgraph, float(scene.r.cfra));
 
   Key *key = static_cast<Key *>(key_poin);
-  KeyBlock *kb = static_cast<KeyBlock *>(kb_poin);
+  const KeyBlock *kb = static_cast<KeyBlock *>(kb_poin);
   PointerRNA id_ptr = RNA_id_pointer_create(reinterpret_cast<ID *>(key));
   std::optional<std::string> rna_path = BKE_keyblock_curval_rnapath_get(key, kb);
 
@@ -5779,12 +5780,12 @@ static void achannel_setting_slider_shapekey_cb(bContext *C, void *key_poin, voi
   eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
 
   animrig::insert_keyframes(bmain,
-                            &id_ptr,
+                            id_ptr,
                             std::nullopt,
                             {{*rna_path}},
                             std::nullopt,
                             anim_eval_context,
-                            eBezTriple_KeyframeType(scene->toolsettings->keyframe_type),
+                            eBezTriple_KeyframeType(scene.toolsettings->keyframe_type),
                             flag);
 }
 
@@ -5797,18 +5798,18 @@ static void achannel_setting_slider_nla_curve_cb(bContext *C, void * /*id_poin*/
   PropertyRNA *prop;
   int index;
 
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *ts = scene->toolsettings;
+  const Scene &scene = *CTX_data_scene(C);
+  const ToolSettings *ts = scene.toolsettings;
 
   /* get current frame - *no* NLA mapping should be done */
-  const float cfra = float(scene->r.cfra);
+  const float cfra = float(scene.r.cfra);
 
   /* get flags for keyframing */
-  eInsertKeyFlags flag = animrig::get_keyframing_flags(scene);
+  eInsertKeyFlags flag = animrig::get_keyframing_flags(&scene);
 
   /* Get pointer and property from the slider -
    * this should all match up with the NlaStrip required. */
-  ui::context_active_but_prop_get(C, &ptr, &prop, &index);
+  ui::context_active_but_prop_get(*C, ptr, &prop, index);
 
   if (fcu && prop) {
     /* set the special 'replace' flag if on a keyframe */
@@ -5820,10 +5821,10 @@ static void achannel_setting_slider_nla_curve_cb(bContext *C, void * /*id_poin*/
     const animrig::SingleKeyingResult result = animrig::insert_keyframe_direct(
         ptr, *prop, *fcu, cfra, eBezTriple_KeyframeType(ts->keyframe_type), flag);
     if (result == animrig::SingleKeyingResult::SUCCESS) {
-      WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
     }
     else {
-      ReportList *reports = CTX_wm_reports(C);
+      ReportList *reports = CTX_wm_reports(*C);
       generate_single_keying_result_report(result, reports);
     }
   }
@@ -5832,7 +5833,7 @@ static void achannel_setting_slider_nla_curve_cb(bContext *C, void * /*id_poin*/
 /* Draw a widget for some setting */
 static void draw_setting_widget(bAnimContext *ac,
                                 bAnimListElem *ale,
-                                const bAnimChannelType *acf,
+                                const bAnimChannelType &acf,
                                 ui::Block *block,
                                 const int xpos,
                                 const int ypos,
@@ -5844,10 +5845,10 @@ static void draw_setting_widget(bAnimContext *ac,
 
   /* get the flag and the pointer to that flag */
   bool negflag;
-  const int flag = acf->setting_flag(ac, setting, &negflag);
+  const int flag = acf.setting_flag(ac, setting, negflag);
 
   short ptrsize;
-  void *ptr = acf->setting_ptr(ale, setting, &ptrsize);
+  void *ptr = acf.setting_ptr(*ale, setting, &ptrsize);
 
   if (!ptr || !flag) {
     return;
@@ -6056,7 +6057,7 @@ static void draw_setting_widget(bAnimContext *ac,
        !BKE_id_is_editable(ac->bmain, ale->id)))
   {
     if (setting != ACHANNEL_SETTING_EXPAND) {
-      button_disable(but, "Cannot edit this property from a linked data-block");
+      button_disable(*but, "Cannot edit this property from a linked data-block");
     }
   }
 
@@ -6065,9 +6066,9 @@ static void draw_setting_widget(bAnimContext *ac,
     case ACHANNEL_SETTING_MOD_OFF:
       /* Deactivate the button when there are no FCurve modifiers. */
       if (ale->datatype == ALE_FCURVE) {
-        const FCurve *fcu = static_cast<const FCurve *>(ale->key_data);
-        if (fcu->modifiers.is_empty()) {
-          button_flag_enable(but, ui::BUT_INACTIVE);
+        const FCurve &fcu = *static_cast<const FCurve *>(ale->key_data);
+        if (fcu.modifiers.is_empty()) {
+          button_flag_enable(*but, ui::BUT_INACTIVE);
         }
       }
       break;
@@ -6077,15 +6078,15 @@ static void draw_setting_widget(bAnimContext *ac,
   }
 }
 
-static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
-                                             ui::Block *block,
-                                             const rctf *rect,
+static void draw_grease_pencil_layer_widgets(bAnimListElem &ale,
+                                             ui::Block &block,
+                                             const rctf &rect,
                                              short &offset,
                                              const short channel_height,
                                              const int array_index)
 {
   using namespace blender::bke::greasepencil;
-  Layer *layer = static_cast<Layer *>(ale->data);
+  const Layer *layer = static_cast<Layer *>(ale.data);
 
   if (layer == nullptr) {
     return;
@@ -6095,8 +6096,8 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   offset += SLIDER_WIDTH;
 
   /* Create the RNA pointers. */
-  PointerRNA ptr = RNA_pointer_create_discrete(ale->id, RNA_GreasePencilLayer, ale->data);
-  PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
+  PointerRNA ptr = RNA_pointer_create_discrete(ale.id, RNA_GreasePencilLayer, ale.data);
+  PointerRNA id_ptr = RNA_id_pointer_create(ale.id);
 
   /* Layer onion skinning switch. */
   offset -= ICON_WIDTH;
@@ -6104,18 +6105,18 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   PropertyRNA *onion_skinning_prop = RNA_struct_find_property(&ptr, "use_onion_skinning");
 
   const std::optional<std::string> onion_skinning_rna_path = RNA_path_from_ID_to_property(
-      &ptr, onion_skinning_prop);
+      ptr, onion_skinning_prop);
   if (RNA_path_resolve_property(
-          &id_ptr, onion_skinning_rna_path->c_str(), &ptr, &onion_skinning_prop))
+          &id_ptr, onion_skinning_rna_path->c_str(), ptr, &onion_skinning_prop))
   {
-    uiDefAutoButR(block,
+    uiDefAutoButR(&block,
                   &ptr,
-                  onion_skinning_prop,
+                  *onion_skinning_prop,
                   array_index,
                   "",
                   ICON_ONIONSKIN_OFF,
                   offset,
-                  rect->ymin,
+                  rect.ymin,
                   ICON_WIDTH,
                   channel_height);
   }
@@ -6126,16 +6127,16 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   PropertyRNA *layer_mask_prop = RNA_struct_find_property(&ptr, "use_masks");
 
   const std::optional<std::string> layer_mask_rna_path = RNA_path_from_ID_to_property(
-      &ptr, layer_mask_prop);
-  if (RNA_path_resolve_property(&id_ptr, layer_mask_rna_path->c_str(), &ptr, &layer_mask_prop)) {
-    uiDefAutoButR(block,
+      ptr, layer_mask_prop);
+  if (RNA_path_resolve_property(&id_ptr, layer_mask_rna_path->c_str(), ptr, &layer_mask_prop)) {
+    uiDefAutoButR(&block,
                   &ptr,
-                  layer_mask_prop,
+                  *layer_mask_prop,
                   array_index,
                   "",
                   ICON_CLIPUV_HLT,
                   offset,
-                  rect->ymin,
+                  rect.ymin,
                   ICON_WIDTH,
                   channel_height);
   }
@@ -6145,34 +6146,34 @@ static void draw_grease_pencil_layer_widgets(bAnimListElem *ale,
   offset -= width;
   block_emboss_set(block, ui::EmbossType::Emboss);
   PropertyRNA *opacity_prop = RNA_struct_find_property(&ptr, "opacity");
-  const std::optional<std::string> opacity_rna_path = RNA_path_from_ID_to_property(&ptr,
+  const std::optional<std::string> opacity_rna_path = RNA_path_from_ID_to_property(ptr,
                                                                                    opacity_prop);
-  if (RNA_path_resolve_property(&id_ptr, opacity_rna_path->c_str(), &ptr, &opacity_prop)) {
-    uiDefAutoButR(block,
+  if (RNA_path_resolve_property(&id_ptr, opacity_rna_path->c_str(), ptr, &opacity_prop)) {
+    uiDefAutoButR(&block,
                   &ptr,
-                  opacity_prop,
+                  *opacity_prop,
                   array_index,
                   "",
                   ICON_NONE,
                   offset,
-                  rect->ymin,
+                  rect.ymin,
                   width,
                   channel_height);
   }
 }
 
-void ANIM_channel_draw_widgets(const bContext *C,
-                               bAnimContext *ac,
+void ANIM_channel_draw_widgets(const bContext &C,
+                               bAnimContext &ac,
                                bAnimListElem *ale,
                                ui::Block *block,
-                               const rctf *rect,
+                               const rctf &rect,
                                size_t channel_index)
 {
   const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
-  View2D *v2d = &ac->region->v2d;
+  const View2D &v2d = ac.region->v2d;
   float ymid;
   const short channel_height = round_fl_to_int(BLI_rctf_size_y(rect));
-  const bool is_being_renamed = achannel_is_being_renamed(ac, acf, channel_index);
+  const bool is_being_renamed = achannel_is_being_renamed(ac, *acf, channel_index);
 
   /* sanity checks - don't draw anything */
   if (ELEM(nullptr, acf, ale, block)) {
@@ -6180,7 +6181,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
   }
 
   /* get initial offset */
-  short offset = rect->xmin;
+  short offset = rect.xmin;
   if (acf->get_offset) {
     offset += acf->get_offset(ac, ale);
   }
@@ -6189,11 +6190,11 @@ void ANIM_channel_draw_widgets(const bContext *C,
   ymid = BLI_rctf_cent_y(rect) - (0.5f * ICON_WIDTH) - 1;
 
   /* no button backdrop behind icons */
-  block_emboss_set(block, ui::EmbossType::None);
+  block_emboss_set(*block, ui::EmbossType::None);
 
   /* step 1) draw expand widget ....................................... */
-  if (acf->has_setting(ac, ale, ACHANNEL_SETTING_EXPAND)) {
-    draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_EXPAND);
+  if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_EXPAND)) {
+    draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_EXPAND);
     offset += ICON_WIDTH;
   }
 
@@ -6208,27 +6209,27 @@ void ANIM_channel_draw_widgets(const bContext *C,
    * - in NLA Editor, glowing dots for solo/not solo...
    * - in Grease Pencil mode, color swatches for layer color
    */
-  if (ac->sl) {
-    if (ELEM(ac->spacetype, SPACE_ACTION, SPACE_GRAPH) &&
-        (acf->has_setting(ac, ale, ACHANNEL_SETTING_VISIBLE) ||
-         acf->has_setting(ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) &&
+  if (ac.sl) {
+    if (ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH) &&
+        (acf->has_setting(&ac, ale, ACHANNEL_SETTING_VISIBLE) ||
+         acf->has_setting(&ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) &&
         !ELEM(ale->type,
               ANIMTYPE_GPLAYER,
               ANIMTYPE_GREASE_PENCIL_LAYER,
               ANIMTYPE_GREASE_PENCIL_LAYER_GROUP))
     {
       /* Pin toggle. */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) {
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_ALWAYS_VISIBLE);
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_ALWAYS_VISIBLE)) {
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_ALWAYS_VISIBLE);
         offset += ICON_WIDTH;
       }
       /* Visibility toggle. */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_VISIBLE)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_VISIBLE)) {
         /* For F-Curves, add the extra space for the color bands. */
         if (ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
           offset += GRAPH_ICON_VISIBILITY_OFFSET;
         }
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_VISIBLE);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_VISIBLE);
         offset += ICON_WIDTH;
       }
     }
@@ -6243,65 +6244,65 @@ void ANIM_channel_draw_widgets(const bContext *C,
      * NOTE: property may only be available in some cases, even if we have
      *       a callback available (e.g. broken F-Curve rename)
      */
-    if (acf->name_prop(ale, &ptr, &prop)) {
+    if (acf->name_prop(*ale, ptr, &prop)) {
       const short margin_x = 3 * round_fl_to_int(UI_SCALE_FAC);
-      const short width = ac->region->winx - offset - (margin_x * 2);
+      const short width = ac.region->winx - offset - (margin_x * 2);
       ui::Button *but;
 
-      block_emboss_set(block, ui::EmbossType::Emboss);
+      block_emboss_set(*block, ui::EmbossType::Emboss);
 
-      but = uiDefButR(block,
-                      ui::ButtonType::Text,
-                      "",
-                      offset + margin_x,
-                      rect->ymin,
-                      std::max(width, RENAME_TEXT_MIN_WIDTH),
-                      channel_height,
-                      &ptr,
-                      RNA_property_identifier(prop),
-                      -1,
-                      0,
-                      0,
-                      std::nullopt);
+      but = &uiDefButR(block,
+                       ui::ButtonType::Text,
+                       "",
+                       offset + margin_x,
+                       rect.ymin,
+                       std::max(width, RENAME_TEXT_MIN_WIDTH),
+                       channel_height,
+                       &ptr,
+                       RNA_property_identifier(prop),
+                       -1,
+                       0,
+                       0,
+                       std::nullopt);
 
       /* copy what outliner does here, see outliner_buttons */
-      if (button_active_only(C, ac->region, block, but) == false) {
-        ac->ads->renameIndex = 0;
+      if (button_active_only(&C, ac.region, *block, but) == false) {
+        ac.ads->renameIndex = 0;
 
         /* send notifiers */
         WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_RENAME, nullptr);
       }
 
-      block_emboss_set(block, ui::EmbossType::None);
+      block_emboss_set(*block, ui::EmbossType::None);
     }
     else {
       /* Cannot get property/cannot or rename for some reason, so clear rename index
        * so that this doesn't hang around, and the name can be drawn normally - #47492
        */
-      ac->ads->renameIndex = 0;
+      ac.ads->renameIndex = 0;
       WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
     }
   }
 
   /* step 5) draw mute+protection toggles + (sliders) ....................... */
   /* reset offset - now goes from RHS of panel */
-  offset = int(rect->xmax);
+  offset = int(rect.xmax);
 
   /* TODO: when drawing sliders, make those draw instead of these toggles if not enough space. */
   if (!is_being_renamed) {
     short draw_sliders = 0;
 
     /* check if we need to show the sliders */
-    if ((ac->sl) && ELEM(ac->spacetype, SPACE_ACTION, SPACE_GRAPH)) {
-      switch (ac->spacetype) {
+    if ((ac.sl) && ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH)) {
+      switch (ac.spacetype) {
         case SPACE_ACTION: {
-          SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac->sl);
-          draw_sliders = (saction->flag & SACTION_SLIDERS);
+          const SpaceAction &saction = *reinterpret_cast<SpaceAction *>(ac.sl);
+          draw_sliders = (saction.flag & SACTION_SLIDERS);
           break;
         }
         case SPACE_GRAPH: {
-          SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
-          draw_sliders = (sipo->flag & SIPO_SLIDERS);
+          const SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(ac.sl);
+          draw_sliders = (sipo.flag & SIPO_SLIDERS);
           break;
         }
         default:
@@ -6310,8 +6311,7 @@ void ANIM_channel_draw_widgets(const bContext *C,
     }
 
     /* check if there's enough space for the toggles if the sliders are drawn too */
-    if (!(draw_sliders) || (BLI_rcti_size_x(&v2d->mask) > ANIM_UI_get_channel_button_width() / 2))
-    {
+    if (!(draw_sliders) || (BLI_rcti_size_x(&v2d.mask) > ANIM_UI_get_channel_button_width() / 2)) {
       /* NOTE: The comments here match the comments in ANIM_channel_draw(), as that
        * function and this one are strongly coupled. */
 
@@ -6321,17 +6321,17 @@ void ANIM_channel_draw_widgets(const bContext *C,
         const float rect_width = CHANNEL_COLOR_RECT_WIDTH;
         const float rect_margin = CHANNEL_COLOR_RECT_MARGIN;
         uint8_t color[3];
-        if (acf->get_channel_color && acf->get_channel_color(ale, color)) {
+        if (acf->get_channel_color && acf->get_channel_color(*ale, color)) {
           immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
           immUniformColor3ubv(color);
 
           GPUVertFormat format = {0};
-          uint pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+          uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
           immRectf(pos,
-                   rect->xmax - rect_width - rect_margin,
-                   rect->ymin + rect_margin,
-                   rect->xmax - rect_margin,
-                   rect->ymax - rect_margin);
+                   rect.xmax - rect_width - rect_margin,
+                   rect.ymin + rect_margin,
+                   rect.xmax - rect_margin,
+                   rect.ymax - rect_margin);
 
           immUnbindProgram();
         }
@@ -6339,31 +6339,31 @@ void ANIM_channel_draw_widgets(const bContext *C,
       }
 
       /* solo... */
-      if ((ac->spacetype == SPACE_NLA) && acf->has_setting(ac, ale, ACHANNEL_SETTING_SOLO)) {
+      if ((ac.spacetype == SPACE_NLA) && acf->has_setting(&ac, ale, ACHANNEL_SETTING_SOLO)) {
         offset -= ICON_WIDTH;
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_SOLO);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_SOLO);
         /* A touch of padding because the star icon is so wide. */
         offset -= short(0.2f * ICON_WIDTH);
       }
       /* protect... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_PROTECT)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_PROTECT)) {
         offset -= ICON_WIDTH;
         if (ale->type == ANIMTYPE_FCURVE) {
-          FCurve *fcu = static_cast<FCurve *>(ale->data);
+          const FCurve &fcu = *static_cast<FCurve *>(ale->data);
           /* Don't draw lock icon when curve is baked.
            * Still using the offset so icons are aligned. */
-          if (fcu->bezt) {
-            draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_PROTECT);
+          if (fcu.bezt) {
+            draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_PROTECT);
           }
         }
         else {
-          draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_PROTECT);
+          draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_PROTECT);
         }
       }
       /* mute... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_MUTE)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_MUTE)) {
         offset -= ICON_WIDTH;
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_MUTE);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_MUTE);
       }
       if (ELEM(ale->type,
                ANIMTYPE_GPLAYER,
@@ -6373,21 +6373,21 @@ void ANIM_channel_draw_widgets(const bContext *C,
         /* Not technically "mute"
          * (in terms of anim channels, but this sets layer visibility instead). */
         offset -= ICON_WIDTH;
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_VISIBLE);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_VISIBLE);
       }
 
       /* modifiers disable */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_MOD_OFF)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_MOD_OFF)) {
         offset -= ICON_WIDTH;
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_MOD_OFF);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_MOD_OFF);
       }
 
       /* ----------- */
 
       /* pinned... */
-      if (acf->has_setting(ac, ale, ACHANNEL_SETTING_PINNED)) {
+      if (acf->has_setting(&ac, ale, ACHANNEL_SETTING_PINNED)) {
         offset -= ICON_WIDTH;
-        draw_setting_widget(ac, ale, acf, block, offset, ymid, ACHANNEL_SETTING_PINNED);
+        draw_setting_widget(&ac, ale, *acf, block, offset, ymid, ACHANNEL_SETTING_PINNED);
       }
 
       /* NLA Action "pushdown" */
@@ -6397,30 +6397,30 @@ void ANIM_channel_draw_widgets(const bContext *C,
         ui::Button *but;
         PointerRNA *opptr_b;
 
-        block_emboss_set(block, ui::EmbossType::Emboss);
+        block_emboss_set(*block, ui::EmbossType::Emboss);
 
         offset -= UI_UNIT_X;
-        but = uiDefIconButO(block,
-                            ui::ButtonType::But,
-                            "NLA_OT_action_pushdown",
-                            wm::OpCallContext::InvokeDefault,
-                            ICON_NLA_PUSHDOWN,
-                            offset,
-                            ymid,
-                            UI_UNIT_X,
-                            UI_UNIT_X,
-                            std::nullopt);
+        but = &uiDefIconButO(block,
+                             ui::ButtonType::But,
+                             "NLA_OT_action_pushdown",
+                             wm::OpCallContext::InvokeDefault,
+                             ICON_NLA_PUSHDOWN,
+                             offset,
+                             ymid,
+                             UI_UNIT_X,
+                             UI_UNIT_X,
+                             std::nullopt);
 
-        opptr_b = button_operator_ptr_ensure(but);
+        opptr_b = button_operator_ptr_ensure(*but);
         RNA_int_set(opptr_b, "track_index", channel_index);
 
-        block_emboss_set(block, ui::EmbossType::None);
+        block_emboss_set(*block, ui::EmbossType::None);
       }
 
       /* Slot ID type indicator. */
       if (ale->type == ANIMTYPE_ACTION_SLOT) {
         offset -= ICON_WIDTH;
-        ui::icon_draw(offset, ymid, acf_action_slot_idtype_icon(ale));
+        ui::icon_draw(offset, ymid, acf_action_slot_idtype_icon(*ale));
       }
     }
 
@@ -6451,17 +6451,17 @@ void ANIM_channel_draw_widgets(const bContext *C,
       offset -= SLIDER_WIDTH;
 
       /* need backdrop behind sliders... */
-      block_emboss_set(block, ui::EmbossType::Emboss);
+      block_emboss_set(*block, ui::EmbossType::Emboss);
 
       if (ale->owner) { /* Slider using custom RNA Access ---------- */
         if (ale->type == ANIMTYPE_NLACURVE) {
           NlaStrip *strip = static_cast<NlaStrip *>(ale->owner);
-          FCurve *fcu = static_cast<FCurve *>(ale->data);
+          const FCurve &fcu = *static_cast<FCurve *>(ale->data);
           PropertyRNA *prop;
 
           /* create RNA pointers */
           PointerRNA ptr = RNA_pointer_create_discrete(ale->id, RNA_NlaStrip, strip);
-          prop = RNA_struct_find_property(&ptr, fcu->rna_path().c_str());
+          prop = RNA_struct_find_property(&ptr, fcu.rna_path().c_str());
 
           /* create property slider */
           if (prop) {
@@ -6471,15 +6471,15 @@ void ANIM_channel_draw_widgets(const bContext *C,
              * and assign relevant callback to ensure keyframes are inserted. */
             but = uiDefAutoButR(block,
                                 &ptr,
-                                prop,
-                                fcu->array_index,
+                                *prop,
+                                fcu.array_index,
                                 "",
                                 ICON_NONE,
                                 offset,
-                                rect->ymin,
+                                rect.ymin,
                                 SLIDER_WIDTH,
                                 channel_height);
-            button_func_set(but, achannel_setting_slider_nla_curve_cb, ale->id, ale->data);
+            button_func_set(*but, achannel_setting_slider_nla_curve_cb, ale->id, ale->data);
           }
         }
       }
@@ -6491,25 +6491,25 @@ void ANIM_channel_draw_widgets(const bContext *C,
 
         /* get destination info */
         if (ale->type == ANIMTYPE_FCURVE) {
-          FCurve *fcu = static_cast<FCurve *>(ale->data);
+          const FCurve &fcu = *static_cast<FCurve *>(ale->data);
 
-          rna_path = fcu->rna_path();
-          array_index = fcu->array_index;
+          rna_path = fcu.rna_path();
+          array_index = fcu.array_index;
         }
         else if (ale->type == ANIMTYPE_SHAPEKEY) {
-          KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
-          Key *key = reinterpret_cast<Key *>(ale->id);
+          const KeyBlock *kb = static_cast<KeyBlock *>(ale->data);
+          const Key *key = reinterpret_cast<Key *>(ale->id);
 
           rna_path = BKE_keyblock_curval_rnapath_get(key, kb);
         }
         /* Special for Grease Pencil Layer. */
         else if (ale->type == ANIMTYPE_GPLAYER) {
-          bGPdata *gpd = reinterpret_cast<bGPdata *>(ale->id);
-          if ((gpd->flag & GP_DATA_ANNOTATIONS) == 0) {
+          const bGPdata &gpd = *reinterpret_cast<bGPdata *>(ale->id);
+          if ((gpd.flag & GP_DATA_ANNOTATIONS) == 0) {
             /* Reset slider offset, in order to add special gp icons. */
             offset += SLIDER_WIDTH;
 
-            bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+            const bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
 
             /* Create the RNA pointers. */
             ptr = RNA_pointer_create_discrete(ale->id, RNA_AnnotationLayer, ale->data);
@@ -6518,22 +6518,22 @@ void ANIM_channel_draw_widgets(const bContext *C,
 
             /* Layer onion skinning switch. */
             offset -= ICON_WIDTH;
-            block_emboss_set(block, ui::EmbossType::None);
+            block_emboss_set(*block, ui::EmbossType::None);
             prop = RNA_struct_find_property(&ptr, "use_annotation_onion_skinning");
-            if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(&ptr,
+            if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(ptr,
                                                                                             prop))
             {
-              if (RNA_path_resolve_property(&id_ptr, gp_rna_path->c_str(), &ptr, &prop)) {
+              if (RNA_path_resolve_property(&id_ptr, gp_rna_path->c_str(), ptr, &prop)) {
                 icon = (gpl->onion_flag & GP_LAYER_ONIONSKIN) ? ICON_ONIONSKIN_ON :
                                                                 ICON_ONIONSKIN_OFF;
                 uiDefAutoButR(block,
                               &ptr,
-                              prop,
+                              *prop,
                               array_index,
                               "",
                               icon,
                               offset,
-                              rect->ymin,
+                              rect.ymin,
                               ICON_WIDTH,
                               channel_height);
               }
@@ -6542,20 +6542,20 @@ void ANIM_channel_draw_widgets(const bContext *C,
             /* Layer opacity. */
             const short width = SLIDER_WIDTH * 0.6;
             offset -= width;
-            block_emboss_set(block, ui::EmbossType::Emboss);
+            block_emboss_set(*block, ui::EmbossType::Emboss);
             prop = RNA_struct_find_property(&ptr, "annotation_opacity");
-            if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(&ptr,
+            if (const std::optional<std::string> gp_rna_path = RNA_path_from_ID_to_property(ptr,
                                                                                             prop))
             {
-              if (RNA_path_resolve_property(&id_ptr, gp_rna_path->c_str(), &ptr, &prop)) {
+              if (RNA_path_resolve_property(&id_ptr, gp_rna_path->c_str(), ptr, &prop)) {
                 uiDefAutoButR(block,
                               &ptr,
-                              prop,
+                              *prop,
                               array_index,
                               "",
                               ICON_NONE,
                               offset,
-                              rect->ymin,
+                              rect.ymin,
                               width,
                               channel_height);
               }
@@ -6563,7 +6563,8 @@ void ANIM_channel_draw_widgets(const bContext *C,
           }
         }
         else if (ale->type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-          draw_grease_pencil_layer_widgets(ale, block, rect, offset, channel_height, array_index);
+          draw_grease_pencil_layer_widgets(
+              *ale, *block, rect, offset, channel_height, array_index);
         }
 
         /* Only if RNA-Path found. */
@@ -6572,29 +6573,29 @@ void ANIM_channel_draw_widgets(const bContext *C,
           PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
 
           /* try to resolve the path */
-          if (RNA_path_resolve_property(&id_ptr, rna_path->c_str(), &ptr, &prop)) {
+          if (RNA_path_resolve_property(&id_ptr, rna_path->c_str(), ptr, &prop)) {
             ui::Button *but;
 
             /* Create the slider button,
              * and assign relevant callback to ensure keyframes are inserted. */
             but = uiDefAutoButR(block,
                                 &ptr,
-                                prop,
+                                *prop,
                                 array_index,
-                                RNA_property_type(prop) == PROP_ENUM ? std::nullopt :
-                                                                       std::optional(""),
+                                RNA_property_type(*prop) == PROP_ENUM ? std::nullopt :
+                                                                        std::optional(""),
                                 ICON_NONE,
                                 offset,
-                                rect->ymin,
+                                rect.ymin,
                                 SLIDER_WIDTH,
                                 channel_height);
 
             /* assign keyframing function according to slider type */
             if (ale->type == ANIMTYPE_SHAPEKEY) {
-              button_func_set(but, achannel_setting_slider_shapekey_cb, ale->id, ale->data);
+              button_func_set(*but, achannel_setting_slider_shapekey_cb, ale->id, ale->data);
             }
             else {
-              button_func_set(but, achannel_setting_slider_cb, ale->id, ale->data);
+              button_func_set(*but, achannel_setting_slider_cb, ale->id, ale->data);
             }
           }
         }

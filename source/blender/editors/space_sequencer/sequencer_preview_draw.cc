@@ -94,15 +94,15 @@ Strip *special_preview_get()
   return special_seq_update;
 }
 
-void special_preview_set(bContext *C, const int mval[2])
+void special_preview_set(const bContext &C, const int mval[2])
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
   if (!seq::editing_get(scene)) {
     return;
   }
 
-  ARegion *region = CTX_wm_region(C);
-  Strip *strip = strip_under_mouse_get(scene, &region->v2d, mval);
+  const ARegion &region = *CTX_wm_region(C);
+  Strip *strip = strip_under_mouse_get(scene, &region.v2d, mval);
   if (strip != nullptr && strip->type != STRIP_TYPE_SOUND) {
     sequencer_special_update_set(strip);
   }
@@ -113,20 +113,19 @@ void special_preview_clear()
   sequencer_special_update_set(nullptr);
 }
 
-ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const char *viewname)
+ImBuf *sequencer_ibuf_get(const bContext &C, const int timeline_frame, const char *viewname)
 {
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   ARegion *region = CTX_wm_region(C);
-  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  bScreen *screen = CTX_wm_screen(C);
+  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(&C);
+  Scene *scene = CTX_data_sequencer_scene(&C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
+  const bScreen *screen = CTX_wm_screen(C);
 
   seq::RenderData context = {nullptr};
   ImBuf *ibuf;
   short is_break = G.is_break;
-  const eSpaceSeq_Proxy_RenderSize render_size_mode = eSpaceSeq_Proxy_RenderSize(
-      sseq->render_size);
+  const eSpaceSeq_Proxy_RenderSize render_size_mode = eSpaceSeq_Proxy_RenderSize(sseq.render_size);
   if (render_size_mode == SEQ_RENDER_SIZE_NONE) {
     return nullptr;
   }
@@ -136,9 +135,9 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
   int recty = roundf(render_scale * scene->r.ysch);
 
   seq::render_new_render_data(
-      bmain, depsgraph, scene, rectx, recty, render_size_mode, nullptr, &context);
+      bmain, depsgraph, scene, rectx, recty, render_size_mode, nullptr, context);
   context.view_id = BKE_scene_multiview_view_id_get(&scene->r, viewname);
-  context.use_proxies = (sseq->flag & SEQ_USE_PROXIES) != 0;
+  context.use_proxies = (sseq.flag & SEQ_USE_PROXIES) != 0;
   context.is_playing = screen->animtimer != nullptr;
   context.is_scrubbing = screen->scrubbing;
 
@@ -146,7 +145,7 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
    * canceled by Escape pressed somewhere in the past. */
   G.is_break = false;
 
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(*region);
   gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
   if (viewport) {
     /* Unbind viewport to release the DRW context. */
@@ -158,20 +157,20 @@ ImBuf *sequencer_ibuf_get(const bContext *C, const int timeline_frame, const cha
   }
 
   if (special_preview_get()) {
-    ibuf = seq::render_give_ibuf_direct(&context, timeline_frame, special_preview_get());
+    ibuf = seq::render_give_ibuf_direct(context, timeline_frame, special_preview_get());
   }
   else {
-    ibuf = seq::render_give_ibuf(&context, timeline_frame, sseq->chanshown);
+    ibuf = seq::render_give_ibuf(context, timeline_frame, sseq.chanshown);
   }
 
   if (viewport) {
     /* Follows same logic as wm_draw_window_offscreen to make sure to restore the same
      * viewport. */
-    int view = (sseq->multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
-    GPU_viewport_bind(viewport, view, &region->winrct);
+    int view = (sseq.multiview_eye == STEREO_RIGHT_ID) ? 1 : 0;
+    GPU_viewport_bind(*viewport, view, region->winrct);
   }
   else if (fb) {
-    GPU_framebuffer_bind(fb);
+    GPU_framebuffer_bind(*fb);
   }
 
   /* Restore state so real rendering would be canceled if needed. */
@@ -188,7 +187,7 @@ static void sequencer_display_size(const RenderData &render_data, float r_viewre
   r_viewrect[0] *= render_data.xasp / render_data.yasp;
 }
 
-static void sequencer_draw_gpencil_overlay(const bContext *C)
+static void sequencer_draw_gpencil_overlay(const bContext &C)
 {
   /* Draw grease-pencil (image aligned). */
   ED_annotation_draw_2dimage(C);
@@ -205,7 +204,7 @@ static void sequencer_draw_gpencil_overlay(const bContext *C)
  */
 static void sequencer_draw_borders_overlay(const SpaceSeq &sseq,
                                            const View2D &v2d,
-                                           const Scene *scene)
+                                           const Scene &scene)
 {
   const float x1 = v2d.tot.xmin;
   const float y1 = v2d.tot.ymin;
@@ -240,11 +239,11 @@ static void sequencer_draw_borders_overlay(const SpaceSeq &sseq,
   /* Draw safety border. */
   if (sseq.preview_overlay.flag & SEQ_PREVIEW_SHOW_SAFE_MARGINS) {
     immUniformThemeColorBlend(TH_VIEW_OVERLAY, TH_BACK, 0.25f);
-    ui::draw_safe_areas(shdr_pos, &rect, scene->safe_areas.title, scene->safe_areas.action);
+    ui::draw_safe_areas(shdr_pos, rect, scene.safe_areas.title, scene.safe_areas.action);
 
     if (sseq.preview_overlay.flag & SEQ_PREVIEW_SHOW_SAFE_CENTER) {
       ui::draw_safe_areas(
-          shdr_pos, &rect, scene->safe_areas.title_center, scene->safe_areas.action_center);
+          shdr_pos, rect, scene.safe_areas.title_center, scene.safe_areas.action_center);
     }
   }
 
@@ -252,7 +251,7 @@ static void sequencer_draw_borders_overlay(const SpaceSeq &sseq,
   if (sseq.preview_overlay.flag & SEQ_PREVIEW_SHOW_COMPOSITION_GUIDES) {
     ED_draw_composition_guides(shdr_pos,
                                sseq.preview_overlay.composition_guide_flags,
-                               &rect,
+                               rect,
                                sseq.preview_overlay.composition_guide_color);
   }
 
@@ -275,7 +274,7 @@ void sequencer_draw_maskedit(const bContext *C, Scene *scene, ARegion *region, S
       // ED_mask_get_size(C, &width, &height);
 
       // Scene *scene = CTX_data_sequencer_scene(C);
-      BKE_render_resolution(&scene->r, false, &width, &height);
+      BKE_render_resolution(scene->r, false, width, height);
 
       ED_mask_draw_region(mask,
                           region,
@@ -297,23 +296,23 @@ void sequencer_draw_maskedit(const bContext *C, Scene *scene, ARegion *region, S
 #endif
 
 /* Force redraw, when prefetching and using cache view. */
-static void seq_prefetch_wm_notify(const bContext *C, Scene *scene)
+static void seq_prefetch_wm_notify(const bContext &C, Scene *scene)
 {
   if (seq::prefetch_need_redraw(C, scene)) {
     WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER_PREFETCH, nullptr);
   }
 }
 
-static void sequencer_stop_running_jobs(const bContext *C, Scene *scene)
+static void sequencer_stop_running_jobs(const bContext *C, const Scene *scene)
 {
   if (G.is_rendering == false && (scene->r.seq_prev_type) == OB_RENDER) {
     /* Stop all running jobs, except screen one. Currently previews frustrate Render.
      * Need to make so sequencers rendering doesn't conflict with compositor. */
-    WM_jobs_kill_type(CTX_wm_manager(C), nullptr, WM_JOB_TYPE_COMPOSITE);
+    WM_jobs_kill_type(*CTX_wm_manager(*C), nullptr, WM_JOB_TYPE_COMPOSITE);
 
     /* In case of final rendering used for preview, kill all previews,
      * otherwise threading conflict will happen in rendering module. */
-    WM_jobs_kill_type(CTX_wm_manager(C), nullptr, WM_JOB_TYPE_RENDER_PREVIEW);
+    WM_jobs_kill_type(*CTX_wm_manager(*C), nullptr, WM_JOB_TYPE_RENDER_PREVIEW);
   }
 }
 
@@ -334,7 +333,7 @@ static rctf preview_get_full_position(const ARegion &region)
 static rctf preview_get_full_texture_coord()
 {
   rctf texture_coord;
-  BLI_rctf_init(&texture_coord, 0.0f, 1.0f, 0.0f, 1.0f);
+  BLI_rctf_init(texture_coord, 0.0f, 1.0f, 0.0f, 1.0f);
   return texture_coord;
 }
 
@@ -364,8 +363,8 @@ static rctf preview_get_reference_position(const SpaceSeq &space_sequencer,
     const float xmin = v2d.tot.xmin;
     const float ymin = v2d.tot.ymin;
 
-    const float width = BLI_rctf_size_x(&v2d.tot);
-    const float height = BLI_rctf_size_y(&v2d.tot);
+    const float width = BLI_rctf_size_x(v2d.tot);
+    const float height = BLI_rctf_size_y(v2d.tot);
 
     position.xmax = xmin + width * editing.overlay_frame_rect.xmax;
     position.xmin = xmin + width * editing.overlay_frame_rect.xmin;
@@ -397,17 +396,17 @@ static rctf preview_get_reference_texture_coord(const SpaceSeq &space_sequencer,
   }
 
   rctf texture_coord;
-  BLI_rctf_init(&texture_coord, 0.0f, 1.0f, 0.0f, 1.0f);
+  BLI_rctf_init(texture_coord, 0.0f, 1.0f, 0.0f, 1.0f);
 
   return texture_coord;
 }
 
-static void draw_histogram(ARegion &region,
+static void draw_histogram(const ARegion &region,
                            const ScopeHistogram &hist,
                            SeqQuadsBatch &quads,
                            const rctf &area,
                            const ColorManagedViewSettings *view_settings,
-                           const ColorManagedDisplaySettings *display_settings)
+                           const ColorManagedDisplaySettings &display_settings)
 {
   if (hist.data.is_empty()) {
     return;
@@ -424,7 +423,7 @@ static void draw_histogram(ARegion &region,
    * measurements are accurate. */
   const int font_id = BLF_set_default();
   float text_scale_x, text_scale_y;
-  ui::view2d_pixel_size_get(&region.v2d, &text_scale_x, &text_scale_y);
+  ui::view2d_pixel_size_get(region.v2d, &text_scale_x, &text_scale_y);
 
   float prev_label_right = -FLT_MAX;
 
@@ -487,7 +486,7 @@ static void draw_histogram(ARegion &region,
   quads.draw();
   GPU_blend(GPU_BLEND_ALPHA);
 
-  ui::view2d_text_cache_draw(&region);
+  ui::view2d_text_cache_draw(region);
 }
 
 static float2 rgb_to_cbcr(const float3x3 &yuv_matrix, const float3 &rgb)
@@ -496,11 +495,11 @@ static float2 rgb_to_cbcr(const float3x3 &yuv_matrix, const float3 &rgb)
   return float2(yuv.y, yuv.z);
 }
 
-static void draw_waveform_graticule(ARegion *region,
+static void draw_waveform_graticule(const ARegion &region,
                                     SeqQuadsBatch &quads,
                                     const rctf &area,
                                     const ColorManagedViewSettings *view_settings,
-                                    const ColorManagedDisplaySettings *display_settings)
+                                    const ColorManagedDisplaySettings &display_settings)
 {
   const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(display_settings,
                                                                         view_settings);
@@ -512,7 +511,7 @@ static void draw_waveform_graticule(ARegion *region,
 
   const int font_id = BLF_set_default();
   float text_scale_x, text_scale_y;
-  ui::view2d_pixel_size_get(&region->v2d, &text_scale_x, &text_scale_y);
+  ui::view2d_pixel_size_get(region.v2d, &text_scale_x, &text_scale_y);
 
   float prev_label_top = -FLT_MAX;
 
@@ -531,7 +530,7 @@ static void draw_waveform_graticule(ARegion *region,
 
     quads.add_line(x0 + gap, y, x1, y, col_grid);
     if (show_label) {
-      ui::view2d_text_cache_add(&region->v2d,
+      ui::view2d_text_cache_add(&region.v2d,
                                 x0 + (gap - text_width) * 0.5f,
                                 y - text_height * 0.5f,
                                 graticule.label,
@@ -545,16 +544,16 @@ static void draw_waveform_graticule(ARegion *region,
   ui::view2d_text_cache_draw(region);
 }
 
-static void draw_vectorscope_graticule(ARegion *region,
+static void draw_vectorscope_graticule(const ARegion &region,
                                        SeqQuadsBatch &quads,
                                        const rctf &area,
                                        const ocio::ScopeInfo &scope_info)
 {
   const float skin_rad = DEG2RADF(123.0f); /* angle in radians of the skin tone line */
 
-  const float w = BLI_rctf_size_x(&area);
-  const float h = BLI_rctf_size_y(&area);
-  const float2 center{BLI_rctf_cent_x(&area), BLI_rctf_cent_y(&area)};
+  const float w = BLI_rctf_size_x(area);
+  const float h = BLI_rctf_size_y(area);
+  const float2 center{BLI_rctf_cent_x(area), BLI_rctf_cent_y(area)};
   const float radius = ((w < h) ? w : h) * 0.5f;
 
   const float3x3 &yuv_matrix = scope_info.yuv_matrix;
@@ -671,7 +670,7 @@ static void draw_vectorscope_graticule(ARegion *region,
   /* Calculate size of single text letter. */
   char buf[2] = {'M', 0};
   float text_scale_x, text_scale_y;
-  ui::view2d_pixel_size_get(&region->v2d, &text_scale_x, &text_scale_y);
+  ui::view2d_pixel_size_get(region.v2d, &text_scale_x, &text_scale_y);
   float text_width, text_height;
   BLF_width_and_height(BLF_default(), buf, 1, &text_width, &text_height);
   text_width *= text_scale_x;
@@ -685,7 +684,7 @@ static void draw_vectorscope_graticule(ARegion *region,
     quads.add_wire_quad(pos.x - delta, pos.y - delta, pos.x + delta, pos.y + delta, col_target);
 
     buf[0] = names[i];
-    ui::view2d_text_cache_add(&region->v2d,
+    ui::view2d_text_cache_add(&region.v2d,
                               pos.x + delta * 1.2f + text_width / 4,
                               pos.y - text_height / 2,
                               buf,
@@ -723,11 +722,11 @@ static const char *get_scope_debug_name(eSpaceSeq_RegionType type)
   }
 }
 
-static void sequencer_draw_scopes(Scene *scene,
+static void sequencer_draw_scopes(Scene &scene,
                                   const SpaceSeq &space_sequencer,
                                   const ColorManagedViewSettings &view_settings,
                                   const ColorManagedDisplaySettings &display_settings,
-                                  ARegion &region,
+                                  const ARegion &region,
                                   int timeline_frame,
                                   int image_width,
                                   int image_height,
@@ -738,9 +737,9 @@ static void sequencer_draw_scopes(Scene *scene,
   /* Get display-space texture for scope values (positions, histogram bins).
    * Falls back to the raw input texture if no color management is needed. */
   gpu::Texture *scope_texture = seq::preview_cache_get_gpu_scope_texture(
-      scene, timeline_frame, space_sequencer.multiview_eye, 0, image_width, image_height);
+      &scene, timeline_frame, space_sequencer.multiview_eye, 0, image_width, image_height);
   if (scope_texture == nullptr) {
-    scope_texture = seq::preview_cache_get_gpu_texture(scene,
+    scope_texture = seq::preview_cache_get_gpu_texture(&scene,
                                                        timeline_frame,
                                                        space_sequencer.multiview_eye,
                                                        space_sequencer.chanshown,
@@ -749,7 +748,7 @@ static void sequencer_draw_scopes(Scene *scene,
   }
 
   SeqQuadsBatch quads;
-  const SeqScopes *scopes = &space_sequencer.runtime->scopes;
+  const SeqScopes &scopes = space_sequencer.runtime->scopes;
 
   bool use_blend = (space_sequencer.mainb == SEQ_DRAW_IMG_IMBUF &&
                     space_sequencer.flag & SEQ_USE_ALPHA) ||
@@ -776,7 +775,7 @@ static void sequencer_draw_scopes(Scene *scene,
     if (space_sequencer.mainb == SEQ_DRAW_IMG_IMBUF) {
       /* Draw overexposed overlay. */
       GPU_blend(GPU_BLEND_NONE);
-      GPUVertFormat *imm_format = immVertexFormat();
+      GPUVertFormat &imm_format = immVertexFormat();
       const uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
       const uint tex_coord = GPU_vertformat_attr_add(
           imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
@@ -787,7 +786,7 @@ static void sequencer_draw_scopes(Scene *scene,
 
       GPU_texture_bind(scope_texture, 0);
       rctf uv;
-      BLI_rctf_init(&uv, 0.0f, 1.0f, 0.0f, 1.0f);
+      BLI_rctf_init(uv, 0.0f, 1.0f, 0.0f, 1.0f);
       immRectf_with_texco(pos, tex_coord, preview, uv);
       GPU_texture_unbind(scope_texture);
       immUnbindProgram();
@@ -801,9 +800,9 @@ static void sequencer_draw_scopes(Scene *scene,
        * a screen size buffer, then a fragment shader resolve pass outputs the
        * final colors. */
       const float point_size = (BLI_rcti_size_x(&region.v2d.mask) + 1) /
-                               BLI_rctf_size_x(&region.v2d.cur);
+                               BLI_rctf_size_x(region.v2d.cur);
 
-      const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(&display_settings,
+      const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(display_settings,
                                                                             &view_settings);
 
       int viewport_size_i[4];
@@ -812,13 +811,13 @@ static void sequencer_draw_scopes(Scene *scene,
       const int2 image_size = int2(image_width, image_height);
       const eSpaceSeq_Proxy_RenderSize render_size_mode = eSpaceSeq_Proxy_RenderSize(
           space_sequencer.render_size);
-      const float render_scale = seq::get_render_scale_factor(render_size_mode, scene->r.size);
+      const float render_scale = seq::get_render_scale_factor(render_size_mode, scene.r.size);
 
-      gpu::StorageBuf *raster_ssbo = GPU_storagebuf_create_ex(viewport_size.x * viewport_size.y *
-                                                                  sizeof(SeqScopeRasterData),
-                                                              nullptr,
-                                                              GPU_USAGE_DEVICE_ONLY,
-                                                              "Scopes Raster");
+      gpu::StorageBuf &raster_ssbo = *GPU_storagebuf_create_ex(viewport_size.x * viewport_size.y *
+                                                                   sizeof(SeqScopeRasterData),
+                                                               nullptr,
+                                                               GPU_USAGE_DEVICE_ONLY,
+                                                               "Scopes Raster");
       GPU_storagebuf_clear_to_zero(raster_ssbo);
       /* Compute shader rasterization. */
       {
@@ -826,7 +825,7 @@ static void sequencer_draw_scopes(Scene *scene,
         BLI_assert(shader);
         GPU_shader_bind(shader);
 
-        const int raster_ssbo_location = GPU_shader_get_ssbo_binding(shader, "raster_buf");
+        const int raster_ssbo_location = GPU_shader_get_ssbo_binding(*shader, "raster_buf");
         GPU_storagebuf_bind(raster_ssbo, raster_ssbo_location);
         const int image_location = GPU_shader_get_sampler_binding(shader, "image");
         GPU_texture_bind(scope_texture, image_location);
@@ -835,8 +834,8 @@ static void sequencer_draw_scopes(Scene *scene,
         GPU_shader_uniform_1i(shader, "view_height", viewport_size.y);
         GPU_shader_uniform_3fv(shader, "scope_luma_coeffs", scope_info.luma_coefficients);
         GPU_shader_uniform_mat3(
-            shader, "scope_gamut_to_rec709", scope_info.scope_gamut_to_rec709.ptr());
-        GPU_shader_uniform_mat3(shader, "scope_yuv_matrix", scope_info.yuv_matrix.ptr());
+            *shader, "scope_gamut_to_rec709", scope_info.scope_gamut_to_rec709.ptr());
+        GPU_shader_uniform_mat3(*shader, "scope_yuv_matrix", scope_info.yuv_matrix.ptr());
         GPU_shader_uniform_1b(shader, "scope_is_hdr", scope_info.is_hdr);
         GPU_shader_uniform_1f(shader, "scope_point_size", point_size);
         GPU_shader_uniform_1b(shader, "img_premultiplied", premultiplied);
@@ -871,22 +870,22 @@ static void sequencer_draw_scopes(Scene *scene,
         gpu::Shader *shader = GPU_shader_get_builtin_shader(GPU_SHADER_SEQUENCER_SCOPE_RESOLVE);
         BLI_assert(shader);
 
-        const int raster_ssbo_location = GPU_shader_get_ssbo_binding(shader, "raster_buf");
+        const int raster_ssbo_location = GPU_shader_get_ssbo_binding(*shader, "raster_buf");
         GPU_storagebuf_bind(raster_ssbo, raster_ssbo_location);
 
-        gpu::Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
+        gpu::Batch *batch = &GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
 
         GPU_batch_set_shader(batch, shader);
         GPU_batch_uniform_1i(batch, "view_width", viewport_size.x);
         GPU_batch_uniform_1i(batch, "view_height", viewport_size.y);
         GPU_batch_uniform_1f(batch, "alpha_exponent", exponent);
-        GPU_batch_draw(batch);
+        GPU_batch_draw(*batch);
 
         GPU_batch_discard(batch);
         GPU_storagebuf_unbind(raster_ssbo);
       }
 
-      GPU_storagebuf_free(raster_ssbo);
+      GPU_storagebuf_free(&raster_ssbo);
     }
   }
 
@@ -896,23 +895,18 @@ static void sequencer_draw_scopes(Scene *scene,
   }
 
   if (space_sequencer.mainb == SEQ_DRAW_IMG_HISTOGRAM) {
-    draw_histogram(region,
-                   scopes->histogram,
-                   quads,
-                   preview,
-                   &scene->view_settings,
-                   &scene->display_settings);
+    draw_histogram(
+        region, scopes.histogram, quads, preview, &scene.view_settings, scene.display_settings);
   }
   if (ELEM(space_sequencer.mainb, SEQ_DRAW_IMG_WAVEFORM, SEQ_DRAW_IMG_RGBPARADE)) {
     use_blend = true;
-    draw_waveform_graticule(
-        &region, quads, preview, &scene->view_settings, &scene->display_settings);
+    draw_waveform_graticule(region, quads, preview, &scene.view_settings, scene.display_settings);
   }
   if (space_sequencer.mainb == SEQ_DRAW_IMG_VECTORSCOPE) {
     use_blend = true;
-    const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(&display_settings,
+    const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(display_settings,
                                                                           &view_settings);
-    draw_vectorscope_graticule(&region, quads, preview, scope_info);
+    draw_vectorscope_graticule(region, quads, preview, scope_info);
   }
 
   quads.draw();
@@ -935,8 +929,8 @@ static void update_gpu_scopes(const ImBuf *input_ibuf,
   BLI_assert(input_ibuf && input_texture);
 
   /* Display space GPU texture is already calculated. */
-  const int width = GPU_texture_width(input_texture);
-  const int height = GPU_texture_height(input_texture);
+  const int width = GPU_texture_width(*input_texture);
+  const int height = GPU_texture_height(*input_texture);
   gpu::Texture *scope_texture = seq::preview_cache_get_gpu_scope_texture(
       scene,
       timeline_frame,
@@ -965,9 +959,9 @@ static void update_gpu_scopes(const ImBuf *input_ibuf,
 
   gpu::FrameBuffer *fb = nullptr;
   GPU_framebuffer_ensure_config(&fb, {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(scope_texture)});
-  GPU_framebuffer_bind(fb);
+  GPU_framebuffer_bind(*fb);
 
-  GPUVertFormat *imm_format = immVertexFormat();
+  GPUVertFormat &imm_format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint tex_coord = GPU_vertformat_attr_add(
       imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
@@ -978,7 +972,7 @@ static void update_gpu_scopes(const ImBuf *input_ibuf,
   const bool predivide = input_ibuf->float_data() != nullptr && input_ibuf->can_contain_alpha() &&
                          IMB_alpha_affects_rgb(input_ibuf);
   if (IMB_colormanagement_setup_glsl_draw_from_space(&view_settings,
-                                                     &display_settings,
+                                                     display_settings,
                                                      input_colorspace,
                                                      0.0f,
                                                      predivide,
@@ -1022,27 +1016,27 @@ static void update_cpu_scopes(const SpaceSeq &space_sequencer,
 
   scopes.cleanup();
   if (space_sequencer.mainb == SEQ_DRAW_IMG_HISTOGRAM) {
-    scopes.histogram.calc_from_ibuf(&ibuf, view_settings, display_settings);
+    scopes.histogram.calc_from_ibuf(ibuf, view_settings, display_settings);
   }
   scopes.last_ibuf = &ibuf;
   scopes.last_timeline_frame = timeline_frame;
 }
 
 static void strip_draw_image_origin_and_outline(const bContext *C,
-                                                Strip *strip,
+                                                const Strip &strip,
                                                 bool is_active_seq)
 {
 
-  if ((strip->flag & SEQ_SELECT) == 0) {
+  if ((strip.flag & SEQ_SELECT) == 0) {
     return;
   }
 
-  const float2 origin = seq::image_transform_origin_preview_offset_get(CTX_data_sequencer_scene(C),
-                                                                       strip);
+  const float2 origin = seq::image_transform_origin_preview_offset_get(
+      *CTX_data_sequencer_scene(C), strip);
 
   /* Origin. */
   GPU_program_point_size(true);
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_OUTLINE_AA);
   immUniform1f("outlineWidth", 1.5f);
@@ -1056,8 +1050,8 @@ static void strip_draw_image_origin_and_outline(const bContext *C,
   GPU_program_point_size(false);
 
   /* Outline. */
-  const Array<float2> strip_image_quad = seq::image_transform_quad_get(CTX_data_sequencer_scene(C),
-                                                                       strip);
+  const Array<float2> strip_image_quad = seq::image_transform_quad_get(
+      *CTX_data_sequencer_scene(C), strip);
 
   GPU_line_smooth(true);
   GPU_blend(GPU_BLEND_ALPHA);
@@ -1084,19 +1078,19 @@ static void strip_draw_image_origin_and_outline(const bContext *C,
   GPU_line_smooth(false);
 }
 
-static void text_selection_draw(const bContext *C, const Strip *strip, uint pos)
+static void text_selection_draw(const bContext *C, const Strip &strip, uint pos)
 {
-  const TextVars *data = static_cast<TextVars *>(strip->effectdata);
-  const seq::TextVarsRuntime *runtime = data->runtime;
+  const TextVars &data = *static_cast<TextVars *>(strip.effectdata);
+  const seq::TextVarsRuntime *runtime = data.runtime;
   const Scene *scene = CTX_data_sequencer_scene(C);
 
-  if (data->selection_start_offset == -1 || strip_text_selection_range_get(data).is_empty()) {
+  if (data.selection_start_offset == -1 || strip_text_selection_range_get(data).is_empty()) {
     return;
   }
 
   const IndexRange sel_range = strip_text_selection_range_get(data);
-  const int2 selection_start = strip_text_cursor_offset_to_position(runtime, sel_range.first());
-  const int2 selection_end = strip_text_cursor_offset_to_position(runtime, sel_range.last());
+  const int2 selection_start = strip_text_cursor_offset_to_position(*runtime, sel_range.first());
+  const int2 selection_end = strip_text_cursor_offset_to_position(*runtime, sel_range.last());
   const int line_start = selection_start.y;
   const int line_end = selection_end.y;
 
@@ -1115,7 +1109,7 @@ static void text_selection_draw(const bContext *C, const Strip *strip, uint pos)
     const float line_y = character_start.position.y + runtime->font_descender;
 
     const float2 view_offs{-scene->r.xsch / 2.0f, -scene->r.ysch / 2.0f};
-    float3x3 transform_mat = seq::image_transform_matrix_get(scene, strip);
+    float3x3 transform_mat = seq::image_transform_matrix_get(*scene, strip);
     float2 selection_quad[4] = {
         {character_start.position.x, line_y},
         {character_start.position.x, line_y + runtime->line_height},
@@ -1150,21 +1144,21 @@ static float2 coords_region_view_align(const View2D *v2d, const float2 coords)
   return coords_region_aligned;
 }
 
-static void text_edit_draw_cursor(const bContext *C, const Strip *strip, uint pos)
+static void text_edit_draw_cursor(const bContext &C, const Strip &strip, uint pos)
 {
-  const TextVars *data = static_cast<TextVars *>(strip->effectdata);
-  const seq::TextVarsRuntime *runtime = data->runtime;
-  const Scene *scene = CTX_data_sequencer_scene(C);
+  const TextVars &data = *static_cast<TextVars *>(strip.effectdata);
+  const seq::TextVarsRuntime &runtime = *data.runtime;
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
 
-  const float2 view_offs{-scene->r.xsch / 2.0f, -scene->r.ysch / 2.0f};
+  const float2 view_offs{-scene.r.xsch / 2.0f, -scene.r.ysch / 2.0f};
   float3x3 transform_mat = seq::image_transform_matrix_get(scene, strip);
-  const int2 cursor_position = strip_text_cursor_offset_to_position(runtime, data->cursor_offset);
+  const int2 cursor_position = strip_text_cursor_offset_to_position(runtime, data.cursor_offset);
   const float cursor_width = 10;
-  float2 cursor_coords = runtime->lines[cursor_position.y].characters[cursor_position.x].position;
+  float2 cursor_coords = runtime.lines[cursor_position.y].characters[cursor_position.x].position;
   /* Clamp cursor coords to be inside of text boundbox. Compensate for cursor width, but also line
    * width hardcoded in shader. */
-  const float bound_left = float(runtime->text_boundbox.xmin) + U.pixelsize;
-  const float bound_right = float(runtime->text_boundbox.xmax) - (cursor_width + U.pixelsize);
+  const float bound_left = float(runtime.text_boundbox.xmin) + U.pixelsize;
+  const float bound_right = float(runtime.text_boundbox.xmax) - (cursor_width + U.pixelsize);
   /* Note: do not use std::clamp since due to math above left can become larger than right. */
   cursor_coords.x = std::max(cursor_coords.x, bound_left);
   cursor_coords.x = std::min(cursor_coords.x, bound_right);
@@ -1173,11 +1167,11 @@ static void text_edit_draw_cursor(const bContext *C, const Strip *strip, uint po
 
   float2 cursor_quad[4] = {
       {cursor_coords.x, cursor_coords.y},
-      {cursor_coords.x, cursor_coords.y + runtime->line_height},
-      {cursor_coords.x + cursor_width, cursor_coords.y + runtime->line_height},
+      {cursor_coords.x, cursor_coords.y + runtime.line_height},
+      {cursor_coords.x + cursor_width, cursor_coords.y + runtime.line_height},
       {cursor_coords.x + cursor_width, cursor_coords.y},
   };
-  const float2 descender_offs{0.0f, float(runtime->font_descender)};
+  const float2 descender_offs{0.0f, float(runtime.font_descender)};
 
   immBegin(GPU_PRIM_TRIS, 6);
   immUniformThemeColor(TH_SEQ_TEXT_CURSOR);
@@ -1193,24 +1187,24 @@ static void text_edit_draw_cursor(const bContext *C, const Strip *strip, uint po
   immEnd();
 }
 
-static void text_edit_draw(const bContext *C)
+static void text_edit_draw(const bContext &C)
 {
-  if (!sequencer_text_editing_active_poll(const_cast<bContext *>(C))) {
+  if (!sequencer_text_editing_active_poll(const_cast<bContext *>(&C))) {
     return;
   }
-  const Strip *strip = seq::select_active_get(CTX_data_sequencer_scene(C));
+  const Strip &strip = *seq::select_active_get(CTX_data_sequencer_scene(&C));
   if (!seq::effects_can_render_text(strip)) {
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   GPU_line_smooth(true);
   GPU_blend(GPU_BLEND_ALPHA);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   std::scoped_lock runtime_lock(seq::text_runtime_mutex_get());
-  text_selection_draw(C, strip, pos);
+  text_selection_draw(&C, strip, pos);
   text_edit_draw_cursor(C, strip, pos);
 
   immUnbindProgram();
@@ -1224,10 +1218,10 @@ static void text_edit_draw(const bContext *C)
  * Used in cases when there is no editing, or when the display is set to NONE. */
 static void sequencer_preview_draw_empty(ARegion &region)
 {
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
   BLI_assert(viewport);
 
-  gpu::FrameBuffer *overlay_fb = GPU_viewport_framebuffer_overlay_get(viewport);
+  gpu::FrameBuffer &overlay_fb = *GPU_viewport_framebuffer_overlay_get(*viewport);
   GPU_framebuffer_bind_no_srgb(overlay_fb);
 
   sequencer_preview_clear();
@@ -1246,13 +1240,13 @@ static void preview_draw_begin(const bContext *C,
 {
   sequencer_stop_running_jobs(C, CTX_data_sequencer_scene(C));
 
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
   BLI_assert(viewport);
 
   /* Configure color space used by the viewport.
    * This also checks for HDR support and enables it for the viewport when found and needed. */
   GPU_viewport_colorspace_set(
-      viewport, &view_settings, &display_settings, render_data.dither_intensity);
+      *viewport, view_settings, display_settings, render_data.dither_intensity);
 
   GPU_depth_test(GPU_DEPTH_NONE);
 
@@ -1267,24 +1261,24 @@ static void preview_draw_begin(const bContext *C,
     v2d.keepzoom |= V2D_KEEPASPECT | V2D_KEEPZOOM;
   }
   sequencer_display_size(render_data, viewrect);
-  ui::view2d_totRect_set(&v2d, roundf(viewrect[0]), roundf(viewrect[1]));
-  ui::view2d_curRect_validate(&v2d);
-  ui::view2d_view_ortho(&v2d);
+  ui::view2d_totRect_set(v2d, roundf(viewrect[0]), roundf(viewrect[1]));
+  ui::view2d_curRect_validate(v2d);
+  ui::view2d_view_ortho(v2d);
 }
 
-static void preview_draw_end(const bContext *C)
+static void preview_draw_end(const bContext &C)
 {
   ui::view2d_view_restore(C);
-  seq_prefetch_wm_notify(C, CTX_data_sequencer_scene(C));
+  seq_prefetch_wm_notify(C, CTX_data_sequencer_scene(&C));
 }
 
 /* Configure current GPU state to draw on the color render frame-buffer of the viewport. */
 static void preview_draw_color_render_begin(ARegion &region)
 {
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
   BLI_assert(viewport);
 
-  gpu::FrameBuffer *render_fb = GPU_viewport_framebuffer_render_get(viewport);
+  gpu::FrameBuffer &render_fb = *GPU_viewport_framebuffer_render_get(*viewport);
   GPU_framebuffer_bind(render_fb);
 
   GPU_framebuffer_clear_color(render_fb, double4(0.0));
@@ -1293,10 +1287,10 @@ static void preview_draw_color_render_begin(ARegion &region)
 /* Configure current GPU state to draw on the overlay frame-buffer of the viewport. */
 static void preview_draw_overlay_begin(ARegion &region)
 {
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
   BLI_assert(viewport);
 
-  gpu::FrameBuffer *overlay_fb = GPU_viewport_framebuffer_overlay_get(viewport);
+  gpu::FrameBuffer &overlay_fb = *GPU_viewport_framebuffer_overlay_get(*viewport);
   GPU_framebuffer_bind_no_srgb(overlay_fb);
 
   sequencer_preview_clear();
@@ -1312,7 +1306,7 @@ static void preview_draw_texture_simple(gpu::Texture &texture,
                                         const rctf &position,
                                         const rctf &texture_coord)
 {
-  GPUVertFormat *imm_format = immVertexFormat();
+  GPUVertFormat &imm_format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint tex_coord = GPU_vertformat_attr_add(
       imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
@@ -1340,7 +1334,7 @@ static void preview_draw_texture_to_linear(gpu::Texture &texture,
                                            const rctf &position,
                                            const rctf &texture_coord)
 {
-  GPUVertFormat *imm_format = immVertexFormat();
+  GPUVertFormat &imm_format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint tex_coord = GPU_vertformat_attr_add(
       imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
@@ -1364,18 +1358,18 @@ static void preview_draw_texture_to_linear(gpu::Texture &texture,
 }
 
 /* Draw overlays for the currently displayed images in the preview. */
-static void preview_draw_all_image_overlays(const bContext *C,
+static void preview_draw_all_image_overlays(const bContext &C,
                                             const Scene *scene,
                                             const Editing &editing,
                                             const int timeline_frame)
 {
   /* do strip independent checks only once */
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  const ARegion *region = CTX_wm_region(C);
-  if (region->regiontype == RGN_TYPE_PREVIEW && !sequencer_view_preview_only_poll(C)) {
+  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const ARegion &region = *CTX_wm_region(C);
+  if (region.regiontype == RGN_TYPE_PREVIEW && !sequencer_view_preview_only_poll(&C)) {
     return;
   }
-  if (ED_screen_animation_no_scrub(CTX_wm_manager(C))) {
+  if (ED_screen_animation_no_scrub(*CTX_wm_manager(C))) {
     return;
   }
   if ((sseq->flag & SEQ_SHOW_OVERLAY) == 0 ||
@@ -1392,13 +1386,13 @@ static void preview_draw_all_image_overlays(const bContext *C,
     return;
   }
 
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(&editing);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(&editing);
   VectorSet strips = seq::query_rendered_strips(
-      scene, channels, editing.current_strips(), timeline_frame, 0);
-  Strip *active_seq = seq::select_active_get(scene);
+      scene, channels, *editing.current_strips(), timeline_frame, 0);
+  const Strip *active_seq = seq::select_active_get(scene);
 
-  for (Strip *strip : strips) {
-    strip_draw_image_origin_and_outline(C, strip, strip == active_seq);
+  for (const Strip *strip : strips) {
+    strip_draw_image_origin_and_outline(&C, *strip, strip == active_seq);
   }
   text_edit_draw(C);
 }
@@ -1420,10 +1414,10 @@ static bool is_cursor_visible(const SpaceSeq &sseq)
 /**
  * We may want to move this into a more general location.
  */
-static void draw_cursor_2d(const ARegion *region, const float2 &cursor)
+static void draw_cursor_2d(const ARegion &region, const float2 &cursor)
 {
   int co[2];
-  ui::view2d_view_to_region(&region->v2d, cursor[0], cursor[1], &co[0], &co[1]);
+  ui::view2d_view_to_region(&region.v2d, cursor[0], cursor[1], &co[0], &co[1]);
 
   /* Draw nice Anti Aliased cursor. */
   GPU_blend(GPU_BLEND_ALPHA);
@@ -1439,7 +1433,7 @@ static void draw_cursor_2d(const ARegion *region, const float2 &cursor)
   float viewport[4];
   GPU_viewport_size_get_f(viewport);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   struct {
     uint pos, col;
   } attr_id{};
@@ -1545,7 +1539,7 @@ static gpu::Texture *create_texture(const ImBuf &ibuf)
     texture = GPU_texture_create_2d(
         "seq_display_buf", ibuf.x, ibuf.y, 1, texture_format, texture_usage, nullptr);
     if (texture) {
-      GPU_texture_update(texture, GPU_DATA_FLOAT, ibuf.float_data());
+      GPU_texture_update(*texture, GPU_DATA_FLOAT, ibuf.float_data());
     }
   }
   else if (ibuf.byte_data()) {
@@ -1557,7 +1551,7 @@ static gpu::Texture *create_texture(const ImBuf &ibuf)
                                     texture_usage,
                                     nullptr);
     if (texture) {
-      GPU_texture_update(texture, GPU_DATA_UBYTE, ibuf.byte_data());
+      GPU_texture_update(*texture, GPU_DATA_UBYTE, ibuf.byte_data());
     }
   }
 
@@ -1578,11 +1572,11 @@ static gpu::Texture *create_texture(const ImBuf &ibuf)
 static const char *get_texture_colorspace_name(const ImBuf &ibuf)
 {
   if (ibuf.float_data()) {
-    return IMB_colormanagement_get_float_colorspace(&ibuf);
+    return IMB_colormanagement_get_float_colorspace(ibuf);
   }
 
   if (ibuf.byte_data()) {
-    return IMB_colormanagement_get_byte_colorspace(&ibuf);
+    return IMB_colormanagement_get_byte_colorspace(ibuf);
   }
 
   /* Fail-safe fallback. */
@@ -1628,13 +1622,13 @@ static void sequencer_preview_draw_color_render(const SpaceSeq &space_sequencer,
 
 static void draw_registered_callbacks(const bContext *C, ARegion &region)
 {
-  GPUViewport *viewport = WM_draw_region_get_bound_viewport(&region);
+  GPUViewport *viewport = WM_draw_region_get_bound_viewport(region);
   BLI_assert(viewport);
 
-  gpu::FrameBuffer *overlay_fb = GPU_viewport_framebuffer_overlay_get(viewport);
+  gpu::FrameBuffer &overlay_fb = *GPU_viewport_framebuffer_overlay_get(*viewport);
 
   GPU_framebuffer_bind(overlay_fb);
-  ED_region_draw_cb_draw(C, &region, REGION_DRAW_POST_VIEW);
+  ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_VIEW);
   GPU_framebuffer_bind_no_srgb(overlay_fb);
 }
 
@@ -1646,9 +1640,9 @@ static bool check_scope_needs_input_texture(const SpaceSeq &sseq)
 
 /* Part of the sequencer preview region drawing which renders information overlays to the
  * viewport's overlay frame-buffer. */
-static void sequencer_preview_draw_overlays(const bContext *C,
+static void sequencer_preview_draw_overlays(const bContext &C,
                                             const wmWindowManager &wm,
-                                            Scene *scene,
+                                            Scene &scene,
                                             const SpaceSeq &space_sequencer,
                                             const Editing &editing,
                                             const ColorManagedViewSettings &view_settings,
@@ -1660,7 +1654,7 @@ static void sequencer_preview_draw_overlays(const bContext *C,
                                             gpu::Texture *input_texture,
                                             const int timeline_frame)
 {
-  const bool is_playing = ED_screen_animation_playing(&wm);
+  const bool is_playing = ED_screen_animation_playing(wm);
   const bool show_preview_image = space_sequencer.mainb == SEQ_DRAW_IMG_IMBUF;
   const bool has_cpu_scope = input_ibuf && space_sequencer.mainb == SEQ_DRAW_IMG_HISTOGRAM;
   const bool has_gpu_scope = input_ibuf && input_texture &&
@@ -1681,7 +1675,7 @@ static void sequencer_preview_draw_overlays(const bContext *C,
                       view_settings,
                       display_settings,
                       space_sequencer,
-                      scene,
+                      &scene,
                       timeline_frame);
   }
 
@@ -1725,7 +1719,7 @@ static void sequencer_preview_draw_overlays(const bContext *C,
 
     const rctf position = preview_get_full_position(region);
 
-    GPUVertFormat *imm_format = immVertexFormat();
+    GPUVertFormat &imm_format = immVertexFormat();
     const uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
     GPU_blend(GPU_BLEND_OVERLAY_MASK_FROM_ALPHA);
@@ -1744,7 +1738,7 @@ static void sequencer_preview_draw_overlays(const bContext *C,
         (space_sequencer.flag & SEQ_SHOW_OVERLAY))
     {
       const View2D &v2d = region.v2d;
-      ED_region_image_metadata_draw(0.0, 0.0, input_ibuf, &v2d.tot, 1.0, 1.0);
+      ED_region_image_metadata_draw(0.0, 0.0, *input_ibuf, v2d.tot, 1.0, 1.0);
     }
   }
 
@@ -1752,14 +1746,14 @@ static void sequencer_preview_draw_overlays(const bContext *C,
     sequencer_draw_borders_overlay(space_sequencer, region.v2d, scene);
 
     /* Various overlays like strip selection and text editing. */
-    preview_draw_all_image_overlays(C, scene, editing, timeline_frame);
+    preview_draw_all_image_overlays(C, &scene, editing, timeline_frame);
 
     if ((space_sequencer.preview_overlay.flag & SEQ_PREVIEW_SHOW_GPENCIL) && space_sequencer.gpd) {
       sequencer_draw_gpencil_overlay(C);
     }
   }
 
-  draw_registered_callbacks(C, region);
+  draw_registered_callbacks(&C, region);
 
   ui::view2d_view_restore(C);
 
@@ -1770,21 +1764,21 @@ static void sequencer_preview_draw_overlays(const bContext *C,
     GPU_depth_test(GPU_DEPTH_NONE);
 
     const float2 cursor_pixel = seq::image_preview_unit_to_px(scene, space_sequencer.cursor);
-    draw_cursor_2d(&region, cursor_pixel);
+    draw_cursor_2d(region, cursor_pixel);
   }
 
   /* Gizmos. */
   if ((is_playing == false) && (space_sequencer.gizmo_flag & SEQ_GIZMO_HIDE) == 0) {
-    WM_gizmomap_draw(region.runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D);
+    WM_gizmomap_draw(region.runtime->gizmo_map, &C, WM_GIZMOMAP_DRAWSTEP_2D);
   }
 
   /* FPS counter. */
   if ((U.uiflag & USER_SHOW_FPS) && (space_sequencer.flag & SEQ_SHOW_OVERLAY) &&
-      (CTX_wm_screen(C)->state != SCREENFULL) && ED_screen_animation_no_scrub(&wm))
+      (CTX_wm_screen(C)->state != SCREENFULL) && ED_screen_animation_no_scrub(wm))
   {
-    const rcti *rect = ED_region_visible_rect(&region);
-    int xoffset = rect->xmin + U.widget_unit;
-    int yoffset = rect->ymax;
+    const rcti &rect = ED_region_visible_rect(region);
+    int xoffset = rect.xmin + U.widget_unit;
+    int yoffset = rect.ymax;
 
     /* #ED_scene_draw_fps does not set text/shadow colors, except when frame-rate is too low, then
      * it sets text color to red. Make sure the "normal case" also has legible colors. */
@@ -1795,7 +1789,7 @@ static void sequencer_preview_draw_overlays(const bContext *C,
     BLF_shadow_offset(font_id, 0, 0);
     BLF_shadow(font_id, FontShadowType::Outline, shadow_color);
 
-    ED_scene_draw_fps(scene, xoffset, &yoffset);
+    ED_scene_draw_fps(&scene, xoffset, yoffset);
 
     BLF_disable(font_id, BLF_SHADOW);
   }
@@ -1803,9 +1797,9 @@ static void sequencer_preview_draw_overlays(const bContext *C,
 
 void sequencer_preview_region_draw(const bContext *C, ARegion *region)
 {
-  const wmWindowManager *wm = CTX_wm_manager(C);
-  const ScrArea *area = CTX_wm_area(C);
-  const SpaceSeq &space_sequencer = *area->spacedata.first_as<SpaceSeq>();
+  const wmWindowManager *wm = CTX_wm_manager(*C);
+  const ScrArea &area = *CTX_wm_area(*C);
+  const SpaceSeq &space_sequencer = *area.spacedata.first_as<SpaceSeq>();
   Scene *scene = CTX_data_sequencer_scene(C);
 
   /* Check if preview needs to be drawn at all. Note: do not draw preview region when
@@ -1841,7 +1835,7 @@ void sequencer_preview_region_draw(const bContext *C, ARegion *region)
                                                               SEQ_OVERLAY_FRAME_TYPE_CURRENT;
 
   const bool show_edit_point = (space_sequencer.draw_flag & SEQ_DRAW_EDIT_POINT_PREVIEW) &&
-                               !ED_screen_animation_playing(wm);
+                               !ED_screen_animation_playing(*wm);
   const int timeline_frame = show_edit_point ? editing.edit_point().value_or(render_data.cfra) :
                                                render_data.cfra;
 
@@ -1861,14 +1855,14 @@ void sequencer_preview_region_draw(const bContext *C, ARegion *region)
   if (need_reference_frame) {
     const int offset = get_reference_frame_offset(editing, render_data);
     reference_ibuf = sequencer_ibuf_get(
-        C, timeline_frame + offset, view_names[space_sequencer.multiview_eye]);
+        *C, timeline_frame + offset, view_names[space_sequencer.multiview_eye]);
     if (use_gpu_texture && reference_ibuf) {
       reference_texture = create_texture(*reference_ibuf);
     }
   }
   if (need_current_frame) {
     current_ibuf = sequencer_ibuf_get(
-        C, timeline_frame, view_names[space_sequencer.multiview_eye]);
+        *C, timeline_frame, view_names[space_sequencer.multiview_eye]);
     if (use_gpu_texture && current_ibuf) {
       current_texture = seq::preview_cache_get_gpu_texture(scene,
                                                            timeline_frame,
@@ -1888,7 +1882,7 @@ void sequencer_preview_region_draw(const bContext *C, ARegion *region)
   }
 
   /* Image buffer and texture used for overlays: scopes, metadata etc. */
-  ImBuf *overlay_ibuf = need_current_frame ? current_ibuf : reference_ibuf;
+  const ImBuf *overlay_ibuf = need_current_frame ? current_ibuf : reference_ibuf;
   gpu::Texture *overlay_texture = need_current_frame ? current_texture : reference_texture;
 
   /* Draw parts of the preview region to the corresponding frame buffers. */
@@ -1899,9 +1893,9 @@ void sequencer_preview_region_draw(const bContext *C, ARegion *region)
                                       show_imbuf ? current_texture : nullptr,
                                       reference_ibuf,
                                       show_imbuf ? reference_texture : nullptr);
-  sequencer_preview_draw_overlays(C,
-                                  *CTX_wm_manager(C),
-                                  scene,
+  sequencer_preview_draw_overlays(*C,
+                                  *CTX_wm_manager(*C),
+                                  *scene,
                                   space_sequencer,
                                   editing,
                                   scene->view_settings,
@@ -1927,17 +1921,17 @@ void sequencer_preview_region_draw(const bContext *C, ARegion *region)
   IMB_freeImBuf(current_ibuf);
   IMB_freeImBuf(reference_ibuf);
 
-  preview_draw_end(C);
+  preview_draw_end(*C);
 }
 
 void sequencer_scrubbing_region_draw(const bContext *C, ARegion *region)
 {
-  const Scene *scene = CTX_data_sequencer_scene(C);
-  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const Scene &scene = *CTX_data_sequencer_scene(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(*C);
 
-  const int fps = round_db_to_int(scene->frames_per_second());
-  ED_time_scrub_draw(region, scene, !(sseq->flag & SEQ_DRAWFRAMES), true, fps);
-  ED_time_scrub_draw_current_frame(region, scene, !(sseq->flag & SEQ_DRAWFRAMES), false, true);
+  const int fps = round_db_to_int(scene.frames_per_second());
+  ED_time_scrub_draw(*region, &scene, !(sseq.flag & SEQ_DRAWFRAMES), true, fps);
+  ED_time_scrub_draw_current_frame(*region, scene, !(sseq.flag & SEQ_DRAWFRAMES), false, true);
 }
 
 }  // namespace blender::ed::vse

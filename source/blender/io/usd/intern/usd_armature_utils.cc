@@ -37,10 +37,10 @@ FCurve *create_fcurve(animrig::Channelbag &channelbag,
 }
 
 /* Utility: fill in a single fcurve sample at the provided index. */
-void set_fcurve_sample(FCurve *fcu, int64_t sample_index, const float frame, const float value)
+void set_fcurve_sample(FCurve &fcu, int64_t sample_index, const float frame, const float value)
 {
-  BLI_assert(sample_index >= 0 && sample_index < fcu->totvert);
-  BezTriple &bez = fcu->bezt[sample_index];
+  BLI_assert(sample_index >= 0 && sample_index < fcu.totvert);
+  BezTriple &bez = fcu.bezt[sample_index];
   bez.vec[1][0] = frame;
   bez.vec[1][1] = value;
   bez.ipo = BEZT_IPO_LIN;
@@ -68,7 +68,7 @@ const ModifierData *get_enabled_modifier(const Object &obj,
   const eEvaluationMode mode = DEG_get_mode(depsgraph);
 
   for (ModifierData &md : obj.modifiers) {
-    if (md.type == type && BKE_modifier_is_enabled(scene, &md, mode)) {
+    if (md.type == type && BKE_modifier_is_enabled(scene, md, mode)) {
       return &md;
     }
   }
@@ -91,8 +91,8 @@ void visit_bones(const Object &ob_arm, FunctionRef<void(const Bone &)> visitor)
     return;
   }
 
-  const bArmature *armature = id_cast<bArmature *>(ob_arm.data);
-  for (const Bone &bone : armature->bonebase) {
+  const bArmature &armature = *id_cast<bArmature *>(ob_arm.data);
+  for (const Bone &bone : armature.bonebase) {
     visit_bones(bone, visitor);
   }
 }
@@ -131,7 +131,7 @@ pxr::TfToken build_usd_joint_path(const Bone &bone, bool allow_unicode)
   return pxr::TfToken(path);
 }
 
-void create_pose_joints(pxr::UsdSkelAnimation &skel_anim,
+void create_pose_joints(const pxr::UsdSkelAnimation &skel_anim,
                         const Object &obj,
                         const Map<StringRef, const Bone *> *deform_map,
                         bool allow_unicode)
@@ -140,11 +140,11 @@ void create_pose_joints(pxr::UsdSkelAnimation &skel_anim,
 
   pxr::VtTokenArray joints;
 
-  const bPose *pose = obj.pose;
+  const bPose &pose = *obj.pose;
   const bArmature &arm = *id_cast<bArmature *>(obj.data);
   BKE_pose_ensure_bone_indices(obj);
 
-  for (const bPoseChannel &pchan : pose->chanbase) {
+  for (const bPoseChannel &pchan : pose.chanbase) {
     const Bone *pchan_bone = pchan.bone_get(arm);
     if (pchan_bone) {
       if (deform_map && !deform_map->contains(pchan.name)) {

@@ -24,7 +24,7 @@ TreeElementIDLineStyle::TreeElementIDLineStyle(TreeElement &legacy_te,
 {
 }
 
-void TreeElementIDLineStyle::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDLineStyle::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(linestyle_.adt);
 

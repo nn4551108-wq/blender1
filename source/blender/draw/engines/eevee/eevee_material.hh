@@ -143,7 +143,7 @@ enum eClosureBits : uint32_t {
 };
 ENUM_OPERATORS(eClosureBits)
 
-static inline eClosureBits shader_closure_bits_from_flag(const GPUMaterial *gpumat)
+static inline eClosureBits shader_closure_bits_from_flag(const GPUMaterial &gpumat)
 {
   eClosureBits closure_bits = eClosureBits(0);
   if (GPU_material_flag_get(gpumat, GPU_MATFLAG_DIFFUSE)) {
@@ -214,16 +214,16 @@ static inline int to_gbuffer_bin_count(const eClosureBits closure_bits)
   return count_bits_i(closure_data_slots);
 };
 
-static inline eMaterialGeometry to_pointcloud_material_geometry(const Object *ob)
+static inline eMaterialGeometry to_pointcloud_material_geometry(const Object &ob)
 {
-  BLI_assert(ob->type == OB_POINTCLOUD);
-  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+  BLI_assert(ob.type == OB_POINTCLOUD);
+  const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(ob);
   return pointcloud.type == PointCloudType::GSplat ? MAT_GEOM_GSPLAT : MAT_GEOM_POINTCLOUD;
 }
 
-static inline eMaterialGeometry to_material_geometry(const Object *ob)
+static inline eMaterialGeometry to_material_geometry(const Object &ob)
 {
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_CURVES:
       return MAT_GEOM_CURVES;
     case OB_VOLUME:
@@ -244,17 +244,17 @@ struct MaterialKey {
   blender::Material *mat;
   uint64_t options;
 
-  MaterialKey(blender::Material *mat_,
+  MaterialKey(blender::Material &mat_,
               eMaterialGeometry geometry,
               eMaterialPipeline pipeline,
               short visibility_flags)
-      : mat(mat_)
+      : mat(&mat_)
   {
     options = shader_uuid_from_material_type(pipeline,
                                              geometry,
-                                             to_displacement_type(mat_->displacement_method),
-                                             to_thickness_type(mat_->thickness_mode),
-                                             mat_->blend_flag);
+                                             to_displacement_type(mat_.displacement_method),
+                                             to_thickness_type(mat_.thickness_mode),
+                                             mat_.blend_flag);
     options = (options << 1) | (visibility_flags & OB_HIDE_CAMERA ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_HIDE_SHADOW ? 0 : 1);
     options = (options << 1) | (visibility_flags & OB_HIDE_PROBE_CUBEMAP ? 0 : 1);
@@ -290,14 +290,14 @@ struct ShaderKey {
   gpu::Shader *shader;
   uint64_t options;
 
-  ShaderKey(GPUMaterial *gpumat,
-            blender::Material *blender_mat,
+  ShaderKey(GPUMaterial &gpumat,
+            const blender::Material &blender_mat,
             eMaterialProbe probe_capture,
             bool hide_from_raycast)
   {
     shader = GPU_material_get_shader(gpumat);
     options = uint64_t(shader_closure_bits_from_flag(gpumat));
-    options = (options << 8) | blender_mat->blend_flag;
+    options = (options << 8) | blender_mat.blend_flag;
     options = (options << 2) | uint64_t(probe_capture);
     options = (options << 1) | (hide_from_raycast ? 1 : 0);
   }
@@ -418,9 +418,9 @@ class MaterialModule {
                           bool has_motion);
 
   /** Return correct material or empty default material if slot is empty. */
-  blender::Material *material_from_slot(Object *ob, int slot);
-  MaterialPass material_pass_get(Object *ob,
-                                 blender::Material *blender_mat,
+  blender::Material *material_from_slot(const Object &ob, int slot) const;
+  MaterialPass material_pass_get(const Object &ob,
+                                 blender::Material &blender_mat,
                                  eMaterialPipeline pipeline_type,
                                  eMaterialGeometry geometry_type,
                                  eMaterialProbe probe_capture = MAT_PROBE_NONE);

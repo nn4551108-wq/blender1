@@ -124,7 +124,7 @@ void VectorAcc::ReverseSign() {
     dv.ReverseSign();
 }
 
-doubleAcc VectorAcc::Norm() {
+doubleAcc VectorAcc::Norm() const {
     doubleAcc res;
     res.t  = p.Norm();
     res.d  = dot(p,v)/res.t;
@@ -441,7 +441,7 @@ void TwistAcc::ReverseSign()
     rot.ReverseSign();
 }
 
-TwistAcc TwistAcc::RefPoint(const VectorAcc& v_base_AB)
+TwistAcc TwistAcc::RefPoint(const VectorAcc& v_base_AB) const
      // Changes the reference point of the TwistAcc.
      // The RVector v_base_AB is expressed in the same base as the TwistAcc
      // The RVector v_base_AB is a RVector from the old point to

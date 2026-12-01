@@ -77,14 +77,14 @@ static SpaceLink *buttons_create(const ScrArea * /*area*/, const Scene * /*scene
   sbuts->visible_tabs = uint(-1); /* 0xFFFFFFFF - All tabs visible by default. */
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sbuts->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* navigation bar */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sbuts->regionbase, region);
   region->regiontype = RGN_TYPE_NAV_BAR;
@@ -99,7 +99,7 @@ static SpaceLink *buttons_create(const ScrArea * /*area*/, const Scene * /*scene
 #endif
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sbuts->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -110,55 +110,55 @@ static SpaceLink *buttons_create(const ScrArea * /*area*/, const Scene * /*scene
 /* Doesn't free the space-link itself. */
 static void buttons_free(SpaceLink *sl)
 {
-  SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(sl);
+  SpaceProperties &sbuts = *reinterpret_cast<SpaceProperties *>(sl);
 
-  if (sbuts->path) {
-    MEM_delete(static_cast<ButsContextPath *>(sbuts->path));
+  if (sbuts.path) {
+    MEM_delete(static_cast<ButsContextPath *>(sbuts.path));
   }
 
-  if (sbuts->texuser) {
-    ButsContextTexture *ct = static_cast<ButsContextTexture *>(sbuts->texuser);
-    for (ButsTextureUser &user : ct->users.items_mutable()) {
+  if (sbuts.texuser) {
+    ButsContextTexture &ct = *static_cast<ButsContextTexture *>(sbuts.texuser);
+    for (const ButsTextureUser &user : ct.users.items_mutable()) {
       MEM_delete(&user);
     }
-    ct->users.clear_no_delete();
-    MEM_delete(ct);
+    ct.users.clear_no_delete();
+    MEM_delete(&ct);
   }
 
-  MEM_SAFE_DELETE(sbuts->runtime->tab_search_results);
-  MEM_delete(sbuts->runtime);
+  MEM_SAFE_DELETE(sbuts.runtime->tab_search_results);
+  MEM_delete(sbuts.runtime);
 }
 
 /* spacetype; init callback */
-static void buttons_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void buttons_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *buttons_duplicate(SpaceLink *sl)
+static SpaceLink *buttons_duplicate(SpaceLink &sl)
 {
-  SpaceProperties *sfile_old = reinterpret_cast<SpaceProperties *>(sl);
-  SpaceProperties *sbutsn = MEM_dupalloc(reinterpret_cast<SpaceProperties *>(sl));
+  const SpaceProperties &sfile_old = reinterpret_cast<SpaceProperties &>(sl);
+  SpaceProperties &sbutsn = *MEM_dupalloc(reinterpret_cast<SpaceProperties *>(&sl));
 
   /* clear or remove stuff from old */
-  sbutsn->path = nullptr;
-  sbutsn->texuser = nullptr;
-  sbutsn->runtime = MEM_new<SpaceProperties_Runtime>(__func__, *sfile_old->runtime);
-  sbutsn->runtime->search_string[0] = '\0';
-  sbutsn->runtime->tab_search_results = BLI_BITMAP_NEW(BCONTEXT_TOT, __func__);
+  sbutsn.path = nullptr;
+  sbutsn.texuser = nullptr;
+  sbutsn.runtime = MEM_new<SpaceProperties_Runtime>(__func__, *sfile_old.runtime);
+  sbutsn.runtime->search_string[0] = '\0';
+  sbutsn.runtime->tab_search_results = BLI_BITMAP_NEW(BCONTEXT_TOT, __func__);
 
-  return reinterpret_cast<SpaceLink *>(sbutsn);
+  return reinterpret_cast<SpaceLink *>(&sbutsn);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void buttons_main_region_init(wmWindowManager *wm, ARegion *region)
+static void buttons_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   ED_region_panels_init(wm, region);
 
-  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
+  region.flag |= RGN_FLAG_INDICATE_OVERFLOW;
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Property Editor", SPACE_PROPERTIES, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Property Editor", SPACE_PROPERTIES, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 /** \} */
@@ -170,7 +170,7 @@ static void buttons_main_region_init(wmWindowManager *wm, ARegion *region)
 void ED_buttons_visible_tabs_menu(bContext *C, ui::Layout *layout, void * /*arg*/)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(
-      reinterpret_cast<ID *>(CTX_wm_screen(C)), RNA_SpaceProperties, CTX_wm_space_properties(C));
+      reinterpret_cast<ID *>(CTX_wm_screen(*C)), RNA_SpaceProperties, CTX_wm_space_properties(*C));
 
   /* These can be reordered freely. */
   constexpr std::array<StringRefNull, BCONTEXT_TOT> filter_items = {
@@ -204,15 +204,15 @@ void ED_buttons_visible_tabs_menu(bContext *C, ui::Layout *layout, void * /*arg*
 
 void ED_buttons_navbar_menu(bContext *C, ui::Layout *layout, void * /*arg*/)
 {
-  ED_screens_region_flip_menu_create(C, layout, nullptr);
+  ED_screens_region_flip_menu_create(*C, *layout, nullptr);
   layout->operator_context_set(wm::OpCallContext::InvokeDefault);
   layout->op("SCREEN_OT_region_toggle", IFACE_("Hide"), ICON_NONE);
 }
 
-Vector<eSpaceButtons_Context> ED_buttons_tabs_list(const SpaceProperties *sbuts, bool apply_filter)
+Vector<eSpaceButtons_Context> ED_buttons_tabs_list(const SpaceProperties &sbuts, bool apply_filter)
 {
   Vector<eSpaceButtons_Context> tabs;
-  const int filter = sbuts->visible_tabs;
+  const int filter = sbuts.visible_tabs;
 
   auto add_spacer = [&]() {
     if (!tabs.is_empty() && tabs.last() != BCONTEXT_SEPARATOR) {
@@ -221,7 +221,7 @@ Vector<eSpaceButtons_Context> ED_buttons_tabs_list(const SpaceProperties *sbuts,
   };
 
   auto add_tab = [&](eSpaceButtons_Context tab) {
-    if (sbuts->pathflag & (1 << tab) && (!apply_filter || filter & (1 << tab))) {
+    if (sbuts.pathflag & (1 << tab) && (!apply_filter || filter & (1 << tab))) {
       tabs.append(tab);
     }
   };
@@ -318,17 +318,17 @@ static const char *buttons_main_region_context_string(const short mainb)
   return "";
 }
 
-static void buttons_main_region_layout_properties(const bContext *C,
-                                                  SpaceProperties *sbuts,
-                                                  ARegion *region)
+static void buttons_main_region_layout_properties(const bContext &C,
+                                                  SpaceProperties &sbuts,
+                                                  ARegion &region)
 {
   buttons_context_compute(C, sbuts);
 
-  const char *contexts[2] = {buttons_main_region_context_string(sbuts->mainb), nullptr};
+  const char *contexts[2] = {buttons_main_region_context_string(sbuts.mainb), nullptr};
 
   ED_region_panels_layout_ex(C,
                              region,
-                             &region->runtime->type->paneltypes,
+                             region.runtime->type->paneltypes,
                              wm::OpCallContext::InvokeRegionWin,
                              contexts,
                              nullptr);
@@ -340,24 +340,24 @@ static void buttons_main_region_layout_properties(const bContext *C,
 /** \name Property Search Access API
  * \{ */
 
-const char *ED_buttons_search_string_get(SpaceProperties *sbuts)
+const char *ED_buttons_search_string_get(const SpaceProperties &sbuts)
 {
-  return (sbuts->runtime) ? sbuts->runtime->search_string : "";
+  return (sbuts.runtime) ? sbuts.runtime->search_string : "";
 }
 
-int ED_buttons_search_string_length(SpaceProperties *sbuts)
+int ED_buttons_search_string_length(SpaceProperties &sbuts)
 {
-  return (sbuts->runtime) ? STRNLEN(sbuts->runtime->search_string) : 0;
+  return (sbuts.runtime) ? STRNLEN(sbuts.runtime->search_string) : 0;
 }
 
-void ED_buttons_search_string_set(SpaceProperties *sbuts, const char *value)
+void ED_buttons_search_string_set(SpaceProperties &sbuts, const char *value)
 {
-  STRNCPY_UTF8(sbuts->runtime->search_string, value);
+  STRNCPY_UTF8(sbuts.runtime->search_string, value);
 }
 
-bool ED_buttons_tab_has_search_result(SpaceProperties *sbuts, const int index)
+bool ED_buttons_tab_has_search_result(const SpaceProperties &sbuts, const int index)
 {
-  return BLI_BITMAP_TEST(sbuts->runtime->tab_search_results, index);
+  return BLI_BITMAP_TEST(sbuts.runtime->tab_search_results, index);
 }
 
 /** \} */
@@ -366,30 +366,29 @@ bool ED_buttons_tab_has_search_result(SpaceProperties *sbuts, const int index)
 /** \name "Off Screen" Layout Generation for Property Search
  * \{ */
 
-static bool property_search_for_context(const bContext *C, ARegion *region, SpaceProperties *sbuts)
+static bool property_search_for_context(const bContext &C, ARegion &region, SpaceProperties &sbuts)
 {
-  const char *contexts[2] = {buttons_main_region_context_string(sbuts->mainb), nullptr};
+  const char *contexts[2] = {buttons_main_region_context_string(sbuts.mainb), nullptr};
 
-  if (sbuts->mainb == BCONTEXT_TOOL) {
+  if (sbuts.mainb == BCONTEXT_TOOL) {
     return false;
   }
 
   buttons_context_compute(C, sbuts);
-  return ED_region_property_search(
-      C, region, &region->runtime->type->paneltypes, contexts, nullptr);
+  return ED_region_property_search(C, region, region.runtime->type->paneltypes, contexts, nullptr);
 }
 
 static void property_search_move_to_next_tab_with_results(
-    SpaceProperties *sbuts, Span<eSpaceButtons_Context> context_tabs_array)
+    SpaceProperties &sbuts, Span<eSpaceButtons_Context> context_tabs_array)
 {
   /* As long as all-tab search in the tool is disabled in the tool context, don't move from it. */
-  if (sbuts->mainb == BCONTEXT_TOOL) {
+  if (sbuts.mainb == BCONTEXT_TOOL) {
     return;
   }
 
   int current_tab_index = 0;
   for (int i = 0; i < context_tabs_array.size(); i++) {
-    if (sbuts->mainb == context_tabs_array[i]) {
+    if (sbuts.mainb == context_tabs_array[i]) {
       current_tab_index = i;
       break;
     }
@@ -397,41 +396,41 @@ static void property_search_move_to_next_tab_with_results(
 
   /* Try the tabs after the current tab. */
   for (int i = current_tab_index; i < context_tabs_array.size(); i++) {
-    if (BLI_BITMAP_TEST(sbuts->runtime->tab_search_results, i)) {
-      sbuts->mainbuser = context_tabs_array[i];
+    if (BLI_BITMAP_TEST(sbuts.runtime->tab_search_results, i)) {
+      sbuts.mainbuser = context_tabs_array[i];
       return;
     }
   }
 
   /* Try the tabs before the current tab. */
   for (int i = 0; i < current_tab_index; i++) {
-    if (BLI_BITMAP_TEST(sbuts->runtime->tab_search_results, i)) {
-      sbuts->mainbuser = context_tabs_array[i];
+    if (BLI_BITMAP_TEST(sbuts.runtime->tab_search_results, i)) {
+      sbuts.mainbuser = context_tabs_array[i];
       return;
     }
   }
 }
 
-static void property_search_all_tabs(const bContext *C,
-                                     SpaceProperties *sbuts,
-                                     ARegion *region_original,
+static void property_search_all_tabs(const bContext &C,
+                                     SpaceProperties &sbuts,
+                                     ARegion &region_original,
                                      Span<eSpaceButtons_Context> context_tabs_array)
 {
   /* Use local copies of the area and duplicate the region as a mainly-paranoid protection
    * against changing any of the space / region data while running the search. */
-  ScrArea *area_original = CTX_wm_area(C);
-  ScrArea area_copy = dna::shallow_copy(*area_original);
-  ARegion *region_copy = BKE_area_region_copy(area_copy.type, region_original);
+  ScrArea &area_original = *CTX_wm_area(C);
+  ScrArea area_copy = dna::shallow_copy(area_original);
+  ARegion &region_copy = BKE_area_region_copy(area_copy.type, region_original);
   /* Set the region visible field. Otherwise some layout code thinks we're drawing in a popup.
    * This likely isn't necessary, but it's nice to emulate a "real" region where possible. */
-  region_copy->runtime->visible = true;
-  CTX_wm_area_set(const_cast<bContext *>(C), &area_copy);
-  CTX_wm_region_set(const_cast<bContext *>(C), region_copy);
+  region_copy.runtime->visible = true;
+  CTX_wm_area_set(*const_cast<bContext *>(&C), &area_copy);
+  CTX_wm_region_set(*const_cast<bContext *>(&C), &region_copy);
 
-  SpaceProperties sbuts_copy = dna::shallow_copy(*sbuts);
+  SpaceProperties sbuts_copy = dna::shallow_copy(sbuts);
   sbuts_copy.path = nullptr;
   sbuts_copy.texuser = nullptr;
-  sbuts_copy.runtime = MEM_new<SpaceProperties_Runtime>(__func__, *sbuts->runtime);
+  sbuts_copy.runtime = MEM_new<SpaceProperties_Runtime>(__func__, *sbuts.runtime);
   sbuts_copy.runtime->tab_search_results = nullptr;
   area_copy.spacedata.clear_no_delete();
   BLI_addtail(&area_copy.spacedata, &sbuts_copy);
@@ -444,35 +443,35 @@ static void property_search_all_tabs(const bContext *C,
     }
 
     /* Handle search for the current tab in the normal layout pass. */
-    if (context_tabs_array[i] == sbuts->mainb) {
+    if (context_tabs_array[i] == sbuts.mainb) {
       continue;
     }
 
     sbuts_copy.mainb = sbuts_copy.mainbo = sbuts_copy.mainbuser = context_tabs_array[i];
 
     /* Actually do the search and store the result in the bitmap. */
-    BLI_BITMAP_SET(sbuts->runtime->tab_search_results,
+    BLI_BITMAP_SET(sbuts.runtime->tab_search_results,
                    i,
-                   property_search_for_context(C, region_copy, &sbuts_copy));
+                   property_search_for_context(C, region_copy, sbuts_copy));
 
-    ui::blocklist_free(C, region_copy);
+    ui::blocklist_free(&C, region_copy);
   }
 
   BKE_area_region_free(area_copy.type, region_copy);
-  MEM_delete(region_copy);
+  MEM_delete(&region_copy);
   buttons_free(reinterpret_cast<SpaceLink *>(&sbuts_copy));
 
-  CTX_wm_area_set(const_cast<bContext *>(C), area_original);
-  CTX_wm_region_set(const_cast<bContext *>(C), region_original);
+  CTX_wm_area_set(*const_cast<bContext *>(&C), &area_original);
+  CTX_wm_region_set(*const_cast<bContext *>(&C), &region_original);
 }
 
 /**
  * Handle property search for the layout pass, including finding which tabs have
  * search results and switching if the current tab doesn't have a result.
  */
-static void buttons_main_region_property_search(const bContext *C,
-                                                SpaceProperties *sbuts,
-                                                ARegion *region)
+static void buttons_main_region_property_search(const bContext &C,
+                                                SpaceProperties &sbuts,
+                                                ARegion &region)
 {
   /* Theoretical maximum of every context shown with a spacer between every tab. */
   const Vector<eSpaceButtons_Context> context_tabs_array = ED_buttons_tabs_list(sbuts);
@@ -481,8 +480,8 @@ static void buttons_main_region_property_search(const bContext *C,
 
   /* Check whether the current tab has a search match. */
   bool current_tab_has_search_match = false;
-  for (Panel &panel : region->panels) {
-    if (ui::panel_is_active(&panel) && ui::panel_matches_search_filter(&panel)) {
+  for (const Panel &panel : region.panels) {
+    if (ui::panel_is_active(panel) && ui::panel_matches_search_filter(panel)) {
       current_tab_has_search_match = true;
     }
   }
@@ -490,7 +489,7 @@ static void buttons_main_region_property_search(const bContext *C,
   /* Find which index in the list the current tab corresponds to. */
   int current_tab_index = -1;
   for (const int i : context_tabs_array.index_range()) {
-    if (context_tabs_array[i] == sbuts->mainb) {
+    if (context_tabs_array[i] == sbuts.mainb) {
       current_tab_index = i;
     }
   }
@@ -498,11 +497,11 @@ static void buttons_main_region_property_search(const bContext *C,
 
   /* Update the tab search match flag for the current tab. */
   BLI_BITMAP_SET(
-      sbuts->runtime->tab_search_results, current_tab_index, current_tab_has_search_match);
+      sbuts.runtime->tab_search_results, current_tab_index, current_tab_has_search_match);
 
   /* Move to the next tab with a result */
   if (!current_tab_has_search_match) {
-    if (region->flag & RGN_FLAG_SEARCH_FILTER_UPDATE) {
+    if (region.flag & RGN_FLAG_SEARCH_FILTER_UPDATE) {
       property_search_move_to_next_tab_with_results(sbuts, context_tabs_array);
     }
   }
@@ -514,12 +513,12 @@ static void buttons_main_region_property_search(const bContext *C,
 /** \name Main Region Layout and Listener
  * \{ */
 
-static eSpaceButtons_Context find_new_properties_tab(const SpaceProperties *sbuts, int iter_step)
+static eSpaceButtons_Context find_new_properties_tab(const SpaceProperties &sbuts, int iter_step)
 {
   const Vector<eSpaceButtons_Context> tabs_array_no_filter = ED_buttons_tabs_list(sbuts, false);
   const Vector<eSpaceButtons_Context> tabs_array = ED_buttons_tabs_list(sbuts);
 
-  const int old_index = tabs_array_no_filter.first_index_of(eSpaceButtons_Context(sbuts->mainb));
+  const int old_index = tabs_array_no_filter.first_index_of(eSpaceButtons_Context(sbuts.mainb));
 
   /* Try to find next tab to switch to. */
   eSpaceButtons_Context new_tab = BCONTEXT_SEPARATOR;
@@ -542,9 +541,9 @@ static eSpaceButtons_Context find_new_properties_tab(const SpaceProperties *sbut
 }
 
 /* Change active tab, if it was hidden. */
-static void buttons_apply_filter(SpaceProperties *sbuts)
+static void buttons_apply_filter(SpaceProperties &sbuts)
 {
-  const bool tab_was_hidden = ((1 << sbuts->mainb) & sbuts->visible_tabs) == 0;
+  const bool tab_was_hidden = ((1 << sbuts.mainb) & sbuts.visible_tabs) == 0;
   if (!tab_was_hidden) {
     return;
   }
@@ -561,49 +560,49 @@ static void buttons_apply_filter(SpaceProperties *sbuts)
     BLI_assert_unreachable();
   }
 
-  sbuts->mainb = new_tab;
-  sbuts->mainbuser = new_tab;
+  sbuts.mainb = new_tab;
+  sbuts.mainbuser = new_tab;
 }
 
 static void buttons_main_region_layout(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceProperties *sbuts = CTX_wm_space_properties(C);
+  SpaceProperties &sbuts = *CTX_wm_space_properties(*C);
 
   /* Needed for RNA to get the good values! */
-  buttons_context_compute(C, sbuts);
+  buttons_context_compute(*C, sbuts);
 
   if (ED_buttons_tabs_list(sbuts).is_empty()) {
-    View2D *v2d = ui::view2d_fromcontext(C);
-    v2d->scroll &= ~V2D_SCROLL_VERTICAL;
+    View2D &v2d = *ui::view2d_fromcontext(*C);
+    v2d.scroll &= ~V2D_SCROLL_VERTICAL;
     return;
   }
 
   buttons_apply_filter(sbuts);
 
-  if (sbuts->mainb == BCONTEXT_TOOL) {
-    ED_view3d_buttons_region_layout_ex(C, region, "Tool");
+  if (sbuts.mainb == BCONTEXT_TOOL) {
+    ED_view3d_buttons_region_layout_ex(*C, *region, "Tool");
   }
   else {
-    buttons_main_region_layout_properties(C, sbuts, region);
+    buttons_main_region_layout_properties(*C, sbuts, *region);
   }
 
   if (region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE) {
-    buttons_main_region_property_search(C, sbuts, region);
+    buttons_main_region_property_search(*C, sbuts, *region);
   }
 
-  sbuts->mainbo = sbuts->mainb;
+  sbuts.mainbo = sbuts.mainb;
 }
 
-static void buttons_main_region_listener(const wmRegionListenerParams *params)
+static void buttons_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER)) {
+      if (ELEM(wmn.data, ND_LAYER)) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -620,7 +619,7 @@ static void buttons_operatortypes()
   WM_operatortype_append(BUTTONS_OT_directory_browse);
 }
 
-static void buttons_keymap(wmKeyConfig *keyconf)
+static void buttons_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Property Editor", SPACE_PROPERTIES, RGN_TYPE_WINDOW);
 }
@@ -632,27 +631,27 @@ static void buttons_keymap(wmKeyConfig *keyconf)
  * \{ */
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void buttons_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void buttons_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
 
 static void buttons_header_region_draw(const bContext *C, ARegion *region)
 {
-  SpaceProperties *sbuts = CTX_wm_space_properties(C);
+  SpaceProperties &sbuts = *CTX_wm_space_properties(*C);
 
   /* Needed for RNA to get the good values! */
-  buttons_context_compute(C, sbuts);
+  buttons_context_compute(*C, sbuts);
 
   ED_region_header(C, region);
 }
 
-static void buttons_header_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void buttons_header_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ScrArea *area = params->area;
-  ARegion *region = params->region;
-  SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
+  wmMsgBus &mbus = *params.message_bus;
+  ScrArea &area = *params.area;
+  ARegion *region = params.region;
+  const SpaceProperties &sbuts = *area.spacedata.first_as<SpaceProperties>();
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -661,14 +660,14 @@ static void buttons_header_region_message_subscribe(const wmRegionMessageSubscri
 
   /* Don't check for SpaceProperties.mainb here, we may toggle between view-layers
    * where one has no active object, so that available contexts changes. */
-  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, msg_sub_value_region_tag_redraw);
 
-  if (!ELEM(sbuts->mainb, BCONTEXT_RENDER, BCONTEXT_OUTPUT, BCONTEXT_SCENE, BCONTEXT_WORLD)) {
-    WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, &msg_sub_value_region_tag_redraw);
+  if (!ELEM(sbuts.mainb, BCONTEXT_RENDER, BCONTEXT_OUTPUT, BCONTEXT_SCENE, BCONTEXT_WORLD)) {
+    WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, msg_sub_value_region_tag_redraw);
   }
 
-  if (sbuts->mainb == BCONTEXT_TOOL) {
-    WM_msg_subscribe_rna_anon_prop(mbus, WorkSpace, tools, &msg_sub_value_region_tag_redraw);
+  if (sbuts.mainb == BCONTEXT_TOOL) {
+    WM_msg_subscribe_rna_anon_prop(mbus, WorkSpace, tools, msg_sub_value_region_tag_redraw);
   }
 }
 
@@ -678,18 +677,18 @@ static void buttons_header_region_message_subscribe(const wmRegionMessageSubscri
 /** \name Navigation Region Callbacks
  * \{ */
 
-static void buttons_navigation_bar_region_init(wmWindowManager *wm, ARegion *region)
+static void buttons_navigation_bar_region_init(wmWindowManager *wm, ARegion &region)
 {
-  region->flag |= RGN_FLAG_NO_USER_RESIZE | RGN_FLAG_INDICATE_OVERFLOW;
+  region.flag |= RGN_FLAG_NO_USER_RESIZE | RGN_FLAG_INDICATE_OVERFLOW;
 
   ED_region_panels_init(wm, region);
-  region->v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
+  region.v2d.keepzoom |= V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y;
 }
 
 static void buttons_navigation_bar_region_draw(const bContext *C, ARegion *region)
 {
-  SpaceProperties *sbuts = CTX_wm_space_properties(C);
-  buttons_context_compute(C, sbuts);
+  SpaceProperties &sbuts = *CTX_wm_space_properties(*C);
+  buttons_context_compute(*C, sbuts);
 
   for (PanelType &pt : region->runtime->type->paneltypes) {
     pt.flag |= PANEL_TYPE_LAYOUT_VERT_BAR;
@@ -702,32 +701,31 @@ static void buttons_navigation_bar_region_draw(const bContext *C, ARegion *regio
 }
 
 static void buttons_navigation_bar_region_message_subscribe(
-    const wmRegionMessageSubscribeParams *params)
+    const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus &mbus = *params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
   msg_sub_value_region_tag_redraw.user_data = region;
   msg_sub_value_region_tag_redraw.notify = ED_region_do_msg_notify_tag_redraw;
 
-  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, msg_sub_value_region_tag_redraw);
   /* Redraw when image editor mode changes, texture tab needs to be added when switching to "Paint"
    * mode. */
-  WM_msg_subscribe_rna_anon_prop(
-      mbus, SpaceImageEditor, ui_mode, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, SpaceImageEditor, ui_mode, msg_sub_value_region_tag_redraw);
 }
 
 /* draw a certain button set only if properties area is currently
  * showing that button set, to reduce unnecessary drawing. */
-static void buttons_area_redraw(ScrArea *area, short buttons)
+static void buttons_area_redraw(ScrArea &area, short buttons)
 {
-  SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
+  const SpaceProperties &sbuts = *area.spacedata.first_as<SpaceProperties>();
 
   /* if the area's current button set is equal to the one to redraw */
-  if (sbuts->mainb == buttons) {
-    ED_area_tag_redraw(area);
+  if (sbuts.mainb == buttons) {
+    ED_area_tag_redraw(&area);
   }
 }
 
@@ -738,16 +736,16 @@ static void buttons_area_redraw(ScrArea *area, short buttons)
  * \{ */
 
 /* reused! */
-static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
+static void buttons_area_listener(const wmSpaceTypeListenerParams &params)
 {
-  ScrArea *area = params->area;
-  const wmNotifier *wmn = params->notifier;
-  SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
+  ScrArea &area = *params.area;
+  const wmNotifier &wmn = *params.notifier;
+  SpaceProperties *sbuts = area.spacedata.first_as<SpaceProperties>();
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_RENDER_OPTIONS:
           buttons_area_redraw(area, BCONTEXT_RENDER);
           buttons_area_redraw(area, BCONTEXT_OUTPUT);
@@ -759,11 +757,11 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
           break;
         case ND_FRAME:
           /* any buttons area can have animated properties so redraw all */
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           sbuts->preview = 1;
           break;
         case ND_OB_ACTIVE:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           sbuts->preview = 1;
           break;
         case ND_KEYINGSET:
@@ -776,7 +774,7 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
           buttons_area_redraw(area, BCONTEXT_STRIP_MODIFIER);
           break;
         case ND_SEQUENCER:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_COMPO_RESULT:
           buttons_area_redraw(area, BCONTEXT_COMPOSITOR);
@@ -784,12 +782,12 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
         case ND_MODE:
         case ND_LAYER:
         default:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_TRANSFORM:
           buttons_area_redraw(area, BCONTEXT_OBJECT);
           buttons_area_redraw(area, BCONTEXT_DATA); /* Auto-texture-space flag. */
@@ -803,8 +801,8 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
           buttons_area_redraw(area, BCONTEXT_DATA);
           break;
         case ND_MODIFIER:
-          if (wmn->action == NA_RENAME) {
-            ED_area_tag_redraw(area);
+          if (wmn.action == NA_RENAME) {
+            ED_area_tag_redraw(&area);
           }
           else {
             buttons_area_redraw(area, BCONTEXT_MODIFIER);
@@ -819,7 +817,7 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
           buttons_area_redraw(area, BCONTEXT_SHADERFX);
           break;
         case ND_PARTICLE:
-          if (wmn->action == NA_EDITED) {
+          if (wmn.action == NA_EDITED) {
             buttons_area_redraw(area, BCONTEXT_PARTICLE);
           }
           sbuts->preview = 1;
@@ -838,22 +836,22 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
           break;
         default:
           /* Not all object RNA props have a ND_ notifier (yet) */
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     case NC_GEOM:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_SELECT:
         case ND_DATA:
         case ND_VERTEX_GROUP:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     case NC_MATERIAL:
-      ED_area_tag_redraw(area);
-      switch (wmn->data) {
+      ED_area_tag_redraw(&area);
+      switch (wmn.data) {
         case ND_SHADING:
         case ND_SHADING_DRAW:
         case ND_SHADING_LINKS:
@@ -881,8 +879,8 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
       break;
     case NC_TEXTURE:
     case NC_IMAGE:
-      if (wmn->action != NA_PAINTING) {
-        ED_area_tag_redraw(area);
+      if (wmn.action != NA_PAINTING) {
+        ED_area_tag_redraw(&area);
         sbuts->preview = 1;
       }
       break;
@@ -890,50 +888,50 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
       buttons_area_redraw(area, BCONTEXT_TOOL);
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_PROPERTIES) {
-        ED_area_tag_redraw(area);
+      if (wmn.data == ND_SPACE_PROPERTIES) {
+        ED_area_tag_redraw(&area);
       }
-      else if (wmn->data == ND_SPACE_CHANGED) {
-        ED_area_tag_redraw(area);
+      else if (wmn.data == ND_SPACE_CHANGED) {
+        ED_area_tag_redraw(&area);
         sbuts->preview = 1;
       }
       break;
     case NC_ID:
-      if (ELEM(wmn->action, NA_RENAME, NA_EDITED)) {
-        ED_area_tag_redraw(area);
+      if (ELEM(wmn.action, NA_RENAME, NA_EDITED)) {
+        ED_area_tag_redraw(&area);
       }
       break;
     case NC_ANIMATION:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_KEYFRAME_PROP:
         case ND_NLA_ACTCHANGE:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_KEYFRAME:
-          if (ELEM(wmn->action, NA_EDITED, NA_ADDED, NA_REMOVED)) {
-            ED_area_tag_redraw(area);
+          if (ELEM(wmn.action, NA_EDITED, NA_ADDED, NA_REMOVED)) {
+            ED_area_tag_redraw(&area);
           }
           break;
         case ND_ANIMCHAN:
-          if (wmn->action == NA_SELECTED) {
-            ED_area_tag_redraw(area);
+          if (wmn.action == NA_SELECTED) {
+            ED_area_tag_redraw(&area);
           }
           break;
       }
       break;
     case NC_GPENCIL:
-      if (wmn->data == ND_DATA) {
-        if (ELEM(wmn->action, NA_EDITED, NA_ADDED, NA_REMOVED, NA_SELECTED, NA_RENAME)) {
-          ED_area_tag_redraw(area);
+      if (wmn.data == ND_DATA) {
+        if (ELEM(wmn.action, NA_EDITED, NA_ADDED, NA_REMOVED, NA_SELECTED, NA_RENAME)) {
+          ED_area_tag_redraw(&area);
         }
       }
-      else if (wmn->action == NA_EDITED) {
-        ED_area_tag_redraw(area);
+      else if (wmn.action == NA_EDITED) {
+        ED_area_tag_redraw(&area);
       }
       break;
     case NC_NODE:
-      if (wmn->action == NA_SELECTED) {
-        ED_area_tag_redraw(area);
+      if (wmn.action == NA_SELECTED) {
+        ED_area_tag_redraw(&area);
         /* new active node, update texture preview */
         if (sbuts->mainb == BCONTEXT_TEXTURE) {
           sbuts->preview = 1;
@@ -942,64 +940,64 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
       break;
     /* Listener for preview render, when doing an global undo. */
     case NC_WM:
-      if (wmn->data == ND_UNDO) {
-        ED_area_tag_redraw(area);
+      if (wmn.data == ND_UNDO) {
+        ED_area_tag_redraw(&area);
         sbuts->preview = 1;
       }
       break;
     case NC_SCREEN:
-      if (wmn->data == ND_LAYOUTSET) {
-        ED_area_tag_redraw(area);
+      if (wmn.data == ND_LAYOUTSET) {
+        ED_area_tag_redraw(&area);
         sbuts->preview = 1;
       }
       break;
 #ifdef WITH_FREESTYLE
     case NC_LINESTYLE:
-      ED_area_tag_redraw(area);
+      ED_area_tag_redraw(&area);
       sbuts->preview = 1;
       break;
 #endif
   }
 
-  if (wmn->data == ND_KEYS) {
-    ED_area_tag_redraw(area);
+  if (wmn.data == ND_KEYS) {
+    ED_area_tag_redraw(&area);
   }
 }
 
 static void buttons_id_remap(ScrArea * /*area*/,
-                             SpaceLink *slink,
+                             SpaceLink &slink,
                              const bke::id::IDRemapper &mappings)
 {
-  SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(slink);
+  SpaceProperties &sbuts = reinterpret_cast<SpaceProperties &>(slink);
 
-  if (mappings.apply(&sbuts->pinid, ID_REMAP_APPLY_DEFAULT) == ID_REMAP_RESULT_SOURCE_UNASSIGNED) {
-    sbuts->flag &= ~SB_PIN_CONTEXT;
+  if (mappings.apply(&sbuts.pinid, ID_REMAP_APPLY_DEFAULT) == ID_REMAP_RESULT_SOURCE_UNASSIGNED) {
+    sbuts.flag &= ~SB_PIN_CONTEXT;
   }
 
-  if (sbuts->path) {
-    ButsContextPath *path = static_cast<ButsContextPath *>(sbuts->path);
-    for (int i = 0; i < path->len; i++) {
-      switch (mappings.apply(&path->ptr[i].owner_id, ID_REMAP_APPLY_DEFAULT)) {
+  if (sbuts.path) {
+    ButsContextPath &path = *static_cast<ButsContextPath *>(sbuts.path);
+    for (int i = 0; i < path.len; i++) {
+      switch (mappings.apply(&path.ptr[i].owner_id, ID_REMAP_APPLY_DEFAULT)) {
         case ID_REMAP_RESULT_SOURCE_UNASSIGNED: {
-          path->len = i;
+          path.len = i;
           if (i != 0) {
             /* If the first item in the path is cleared, the whole path is cleared, so no need to
              * clear further items here, see also at the end of this block. */
-            for (int j = i; j < path->len; j++) {
-              path->ptr[j] = {};
+            for (int j = i; j < path.len; j++) {
+              path.ptr[j] = {};
             }
           }
           break;
         }
         case ID_REMAP_RESULT_SOURCE_REMAPPED: {
-          path->ptr[i] = RNA_id_pointer_create(path->ptr[i].owner_id);
+          path.ptr[i] = RNA_id_pointer_create(path.ptr[i].owner_id);
           /* There is no easy way to check/make path downwards valid, just nullify it.
            * Next redraw will rebuild this anyway. */
           i++;
-          for (int j = i; j < path->len; j++) {
-            path->ptr[j] = {};
+          for (int j = i; j < path.len; j++) {
+            path.ptr[j] = {};
           }
-          path->len = i;
+          path.len = i;
           break;
         }
 
@@ -1010,84 +1008,84 @@ static void buttons_id_remap(ScrArea * /*area*/,
         }
       }
     }
-    if (path->len == 0 && sbuts->path) {
-      MEM_delete(static_cast<ButsContextPath *>(sbuts->path));
-      sbuts->path = nullptr;
+    if (path.len == 0 && sbuts.path) {
+      MEM_delete(static_cast<ButsContextPath *>(sbuts.path));
+      sbuts.path = nullptr;
     }
   }
 
-  if (sbuts->texuser) {
-    ButsContextTexture *ct = static_cast<ButsContextTexture *>(sbuts->texuser);
-    mappings.apply(reinterpret_cast<ID **>(&ct->texture), ID_REMAP_APPLY_DEFAULT);
-    for (ButsTextureUser &user : ct->users.items_mutable()) {
+  if (sbuts.texuser) {
+    ButsContextTexture &ct = *static_cast<ButsContextTexture *>(sbuts.texuser);
+    mappings.apply(reinterpret_cast<ID **>(&ct.texture), ID_REMAP_APPLY_DEFAULT);
+    for (const ButsTextureUser &user : ct.users.items_mutable()) {
       MEM_delete(&user);
     }
-    ct->users.clear_no_delete();
-    ct->user = nullptr;
+    ct.users.clear_no_delete();
+    ct.user = nullptr;
   }
 }
 
-static void buttons_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void buttons_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(space_link);
-  const int data_flags = BKE_lib_query_foreachid_process_flags_get(data);
+  SpaceProperties &sbuts = reinterpret_cast<SpaceProperties &>(space_link);
+  const int data_flags = BKE_lib_query_foreachid_process_flags_get(*data);
   const bool is_readonly = (data_flags & IDWALK_READONLY) != 0;
 
-  BKE_LIB_FOREACHID_PROCESS_ID(data, sbuts->pinid, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_ID(data, sbuts.pinid, IDWALK_CB_DIRECT_WEAK_LINK);
   if (!is_readonly) {
-    if (sbuts->pinid == nullptr) {
-      sbuts->flag &= ~SB_PIN_CONTEXT;
+    if (sbuts.pinid == nullptr) {
+      sbuts.flag &= ~SB_PIN_CONTEXT;
     }
     /* NOTE: Restoring path pointers is complicated, if not impossible, because this contains
      * data pointers too, not just ID ones. See #40046. */
-    if (sbuts->path) {
-      MEM_delete(static_cast<ButsContextPath *>(sbuts->path));
-      sbuts->path = nullptr;
+    if (sbuts.path) {
+      MEM_delete(static_cast<ButsContextPath *>(sbuts.path));
+      sbuts.path = nullptr;
     }
   }
 
-  if (sbuts->texuser) {
-    ButsContextTexture *ct = static_cast<ButsContextTexture *>(sbuts->texuser);
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, ct->texture, IDWALK_CB_DIRECT_WEAK_LINK);
+  if (sbuts.texuser) {
+    ButsContextTexture &ct = *static_cast<ButsContextTexture *>(sbuts.texuser);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, ct.texture, IDWALK_CB_DIRECT_WEAK_LINK);
 
     if (!is_readonly) {
-      for (ButsTextureUser &user : ct->users.items_mutable()) {
+      for (const ButsTextureUser &user : ct.users.items_mutable()) {
         MEM_delete(&user);
       }
-      ct->users.clear_no_delete();
-      ct->user = nullptr;
+      ct.users.clear_no_delete();
+      ct.user = nullptr;
     }
   }
 }
 
-static void buttons_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
+static void buttons_space_blend_read_data(BlendDataReader & /*reader*/, SpaceLink &sl)
 {
-  SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(sl);
-  sbuts->runtime = MEM_new<SpaceProperties_Runtime>(__func__);
-  sbuts->runtime->search_string[0] = '\0';
-  sbuts->runtime->tab_search_results = BLI_BITMAP_NEW(BCONTEXT_TOT * 2, __func__);
+  SpaceProperties &sbuts = reinterpret_cast<SpaceProperties &>(sl);
+  sbuts.runtime = MEM_new<SpaceProperties_Runtime>(__func__);
+  sbuts.runtime->search_string[0] = '\0';
+  sbuts.runtime->tab_search_results = BLI_BITMAP_NEW(BCONTEXT_TOT * 2, __func__);
 
-  sbuts->path = nullptr;
-  sbuts->texuser = nullptr;
-  sbuts->mainbo = sbuts->mainb;
-  sbuts->mainbuser = sbuts->mainb;
+  sbuts.path = nullptr;
+  sbuts.texuser = nullptr;
+  sbuts.mainbo = sbuts.mainb;
+  sbuts.mainbuser = sbuts.mainb;
 }
 
-static void buttons_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
-                                                   ID * /*parent_id*/,
-                                                   SpaceLink *sl)
+static void buttons_space_blend_read_after_liblink(const BlendLibReader * /*reader*/,
+                                                   const ID * /*parent_id*/,
+                                                   SpaceLink &sl)
 {
-  SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(sl);
+  SpaceProperties &sbuts = reinterpret_cast<SpaceProperties &>(sl);
 
-  if (sbuts->pinid == nullptr) {
-    sbuts->flag &= ~SB_PIN_CONTEXT;
+  if (sbuts.pinid == nullptr) {
+    sbuts.flag &= ~SB_PIN_CONTEXT;
   }
 }
 
-static void buttons_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void buttons_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
   screen_writer.writer->write_struct_cast<SpaceProperties>(
-      sl, [](BlendStructWriter<SpaceProperties> &struct_writer) {
+      &sl, [](BlendStructWriter<SpaceProperties> &struct_writer) {
         SpaceProperties &shallow_sbuts = struct_writer.shallow_data;
         shallow_sbuts.path = nullptr;
         shallow_sbuts.texuser = nullptr;
@@ -1133,7 +1131,7 @@ void ED_spacetype_buttons()
   art->listener = buttons_main_region_listener;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->lock = REGION_DRAW_LOCK_ALL;
-  buttons_context_register(art);
+  buttons_context_register(*art);
   BLI_addhead(&st->regiontypes, art);
 
   /* Register the panel types from modifiers. The actual panels are built per modifier rather
@@ -1141,7 +1139,7 @@ void ED_spacetype_buttons()
   for (int i = 0; i < NUM_MODIFIER_TYPES; i++) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(i));
     if (mti != nullptr && mti->panel_register != nullptr) {
-      mti->panel_register(art);
+      mti->panel_register(*art);
     }
   }
   for (int i = 0; i < NUM_SHADER_FX_TYPES; i++) {
@@ -1150,7 +1148,7 @@ void ED_spacetype_buttons()
     }
     const ShaderFxTypeInfo *fxti = BKE_shaderfx_get_info(ShaderFxType(i));
     if (fxti != nullptr && fxti->panel_register != nullptr) {
-      fxti->panel_register(art);
+      fxti->panel_register(*art);
     }
   }
   /* Register the panel types from strip modifiers. The actual panels are built per strip modifier
@@ -1158,11 +1156,11 @@ void ED_spacetype_buttons()
   for (int i = 0; i < NUM_STRIP_MODIFIER_TYPES; i++) {
     const seq::StripModifierTypeInfo *mti = seq::modifier_type_info_get(eStripModifierType(i));
     if (mti != nullptr && mti->panel_register != nullptr) {
-      mti->panel_register(art);
+      mti->panel_register(*art);
     }
   }
 
-  ui::register_scene_compositor_effects_panel(art);
+  ui::register_scene_compositor_effects_panel(*art);
 
   /* regions: header */
   art = MEM_new_zeroed<ARegionType>("spacetype buttons region");

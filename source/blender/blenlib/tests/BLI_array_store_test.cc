@@ -33,8 +33,8 @@ namespace blender {
 #ifdef DEBUG_PRINT
 static void print_mem_saved(const char *id, const BArrayStore *bs)
 {
-  const double size_real = BLI_array_store_calc_size_compacted_get(bs);
-  const double size_expand = BLI_array_store_calc_size_expanded_get(bs);
+  const double size_real = BLI_array_store_calc_size_compacted_get(*bs);
+  const double size_expand = BLI_array_store_calc_size_expanded_get(*bs);
   const double percent = size_expand ? ((size_real / size_expand) * 100.0) : -1.0;
   printf("%s: %.8f%%\n", id, percent);
 }
@@ -49,12 +49,12 @@ struct TestChunk {
   size_t data_len;
 };
 
-static TestChunk *testchunk_list_add(ListBaseT<TestChunk> *lb, const void *data, size_t data_len)
+static TestChunk &testchunk_list_add(ListBaseT<TestChunk> *lb, const void *data, size_t data_len)
 {
-  TestChunk *tc = MEM_new_uninitialized<TestChunk>(__func__);
-  tc->data = data;
-  tc->data_len = data_len;
-  BLI_addtail(lb, tc);
+  TestChunk &tc = *MEM_new_uninitialized<TestChunk>(__func__);
+  tc.data = data;
+  tc.data_len = data_len;
+  BLI_addtail(lb, &tc);
 
   return tc;
 }
@@ -68,14 +68,14 @@ static TestChunk *testchunk_list_add_copydata(ListBaseT<TestChunk> *lb, const vo
 }
 #endif
 
-static void testchunk_list_free(ListBaseT<TestChunk> *lb)
+static void testchunk_list_free(ListBaseT<TestChunk> &lb)
 {
-  for (TestChunk *tc = lb->first(), *tb_next; tc; tc = tb_next) {
+  for (TestChunk *tc = lb.first(), *tb_next; tc; tc = tb_next) {
     tb_next = tc->next;
     MEM_delete_void(const_cast<void *>(tc->data));
     MEM_delete(tc);
   }
-  lb->clear_no_delete();
+  lb.clear_no_delete();
 }
 
 #if 0
@@ -108,9 +108,9 @@ static char *testchunk_as_data_array(TestChunk **tc_array, int tc_array_len, siz
   char *data = MEM_new_array_uninitialized<char>(data_len, __func__);
   size_t i = 0;
   for (int tc_index = 0; tc_index < tc_array_len; tc_index++) {
-    TestChunk *tc = tc_array[tc_index];
-    memcpy(&data[i], tc->data, tc->data_len);
-    i += tc->data_len;
+    const TestChunk &tc = *tc_array[tc_index];
+    memcpy(&data[i], tc.data, tc.data_len);
+    i += tc.data_len;
   }
   if (r_data_len) {
     *r_data_len = i;
@@ -131,19 +131,19 @@ struct TestBuffer {
   BArrayState *state;
 };
 
-static TestBuffer *testbuffer_list_add(ListBaseT<TestBuffer> *lb,
+static TestBuffer &testbuffer_list_add(ListBaseT<TestBuffer> *lb,
                                        const void *data,
                                        size_t data_len)
 {
-  TestBuffer *tb = MEM_new_uninitialized<TestBuffer>(__func__);
-  tb->data = data;
-  tb->data_len = data_len;
-  tb->state = nullptr;
-  BLI_addtail(lb, tb);
+  TestBuffer &tb = *MEM_new_uninitialized<TestBuffer>(__func__);
+  tb.data = data;
+  tb.data_len = data_len;
+  tb.state = nullptr;
+  BLI_addtail(lb, &tb);
   return tb;
 }
 
-static TestBuffer *testbuffer_list_add_copydata(ListBaseT<TestBuffer> *lb,
+static TestBuffer &testbuffer_list_add_copydata(ListBaseT<TestBuffer> *lb,
                                                 const void *data,
                                                 size_t data_len)
 {
@@ -215,25 +215,25 @@ static void testbuffer_list_state_from_data__stride_expand(ListBaseT<TestBuffer>
   } \
   ((void)0)
 
-static bool testbuffer_item_validate(TestBuffer *tb)
+static bool testbuffer_item_validate(const TestBuffer &tb)
 {
   size_t data_state_len;
   bool ok = true;
-  void *data_state = BLI_array_store_state_data_get_alloc(tb->state, &data_state_len);
-  if (tb->data_len != data_state_len) {
+  void *data_state = BLI_array_store_state_data_get_alloc(tb.state, &data_state_len);
+  if (tb.data_len != data_state_len) {
     ok = false;
   }
-  else if (memcmp(data_state, tb->data, data_state_len) != 0) {
+  else if (memcmp(data_state, tb.data, data_state_len) != 0) {
     ok = false;
   }
   MEM_delete_void(data_state);
   return ok;
 }
 
-static bool testbuffer_list_validate(const ListBaseT<TestBuffer> *lb)
+static bool testbuffer_list_validate(const ListBaseT<TestBuffer> &lb)
 {
-  for (TestBuffer &tb : *lb) {
-    if (!testbuffer_item_validate(&tb)) {
+  for (const TestBuffer &tb : lb) {
+    if (!testbuffer_item_validate(tb)) {
       return false;
     }
   }
@@ -241,24 +241,24 @@ static bool testbuffer_list_validate(const ListBaseT<TestBuffer> *lb)
   return true;
 }
 
-static void testbuffer_list_data_randomize(ListBaseT<TestBuffer> *lb, uint random_seed)
+static void testbuffer_list_data_randomize(const ListBaseT<TestBuffer> &lb, uint random_seed)
 {
-  for (TestBuffer &tb : *lb) {
+  for (const TestBuffer &tb : lb) {
     BLI_array_randomize((void *)tb.data, 1, tb.data_len, random_seed++);
   }
 }
 
-static void testbuffer_list_store_populate(BArrayStore *bs, ListBaseT<TestBuffer> *lb)
+static void testbuffer_list_store_populate(BArrayStore *bs, ListBaseT<TestBuffer> &lb)
 {
-  for (TestBuffer *tb = lb->first(), *tb_prev = nullptr; tb; tb_prev = tb, tb = tb->next) {
+  for (TestBuffer *tb = lb.first(), *tb_prev = nullptr; tb; tb_prev = tb, tb = tb->next) {
     tb->state = BLI_array_store_state_add(
         bs, tb->data, tb->data_len, (tb_prev ? tb_prev->state : nullptr));
   }
 }
 
-static void testbuffer_list_store_clear(BArrayStore *bs, ListBaseT<TestBuffer> *lb)
+static void testbuffer_list_store_clear(BArrayStore *bs, ListBaseT<TestBuffer> &lb)
 {
-  for (TestBuffer &tb : *lb) {
+  for (TestBuffer &tb : lb) {
     BLI_array_store_state_remove(bs, tb.state);
     tb.state = nullptr;
   }
@@ -274,36 +274,36 @@ static void testbuffer_list_free(ListBaseT<TestBuffer> *lb)
   lb->clear_no_delete();
 }
 
-static void testbuffer_run_tests_single(BArrayStore *bs, ListBaseT<TestBuffer> *lb)
+static void testbuffer_run_tests_single(BArrayStore &bs, ListBaseT<TestBuffer> &lb)
 {
-  testbuffer_list_store_populate(bs, lb);
+  testbuffer_list_store_populate(&bs, lb);
   EXPECT_TRUE(testbuffer_list_validate(lb));
   EXPECT_TRUE(BLI_array_store_is_valid(bs));
 #ifdef DEBUG_PRINT
-  print_mem_saved("data", bs);
+  print_mem_saved("data", &bs);
 #endif
 }
 
 /* avoid copy-paste code to run tests */
-static void testbuffer_run_tests(BArrayStore *bs, ListBaseT<TestBuffer> *lb)
+static void testbuffer_run_tests(BArrayStore &bs, ListBaseT<TestBuffer> &lb)
 {
   /* forwards */
   testbuffer_run_tests_single(bs, lb);
-  testbuffer_list_store_clear(bs, lb);
+  testbuffer_list_store_clear(&bs, lb);
 
-  BLI_listbase_reverse(lb);
+  BLI_listbase_reverse(&lb);
 
   /* backwards */
   testbuffer_run_tests_single(bs, lb);
-  testbuffer_list_store_clear(bs, lb);
+  testbuffer_list_store_clear(&bs, lb);
 }
 
 static void testbuffer_run_tests_simple(ListBaseT<TestBuffer> *lb,
                                         const int stride,
                                         const int chunk_count)
 {
-  BArrayStore *bs = BLI_array_store_create(stride, chunk_count);
-  testbuffer_run_tests(bs, lb);
+  BArrayStore &bs = BLI_array_store_create(stride, chunk_count);
+  testbuffer_run_tests(bs, *lb);
   BLI_array_store_destroy(bs);
 }
 
@@ -312,26 +312,26 @@ static void testbuffer_run_tests_simple(ListBaseT<TestBuffer> *lb,
 
 TEST(array_store, Nop)
 {
-  BArrayStore *bs = BLI_array_store_create(1, 32);
+  BArrayStore &bs = BLI_array_store_create(1, 32);
   BLI_array_store_destroy(bs);
 }
 
 TEST(array_store, NopState)
 {
-  BArrayStore *bs = BLI_array_store_create(1, 32);
+  BArrayStore &bs = BLI_array_store_create(1, 32);
   const uchar data[] = "test";
-  BArrayState *state = BLI_array_store_state_add(bs, data, sizeof(data) - 1, nullptr);
+  BArrayState &state = *BLI_array_store_state_add(&bs, data, sizeof(data) - 1, nullptr);
   EXPECT_EQ(BLI_array_store_state_size_get(state), sizeof(data) - 1);
-  BLI_array_store_state_remove(bs, state);
+  BLI_array_store_state_remove(&bs, &state);
   BLI_array_store_destroy(bs);
 }
 
 TEST(array_store, Single)
 {
-  BArrayStore *bs = BLI_array_store_create(1, 32);
+  BArrayStore &bs = BLI_array_store_create(1, 32);
   const char data_src[] = "test";
   const char *data_dst;
-  BArrayState *state = BLI_array_store_state_add(bs, data_src, sizeof(data_src), nullptr);
+  const BArrayState *state = BLI_array_store_state_add(&bs, data_src, sizeof(data_src), nullptr);
   size_t data_dst_len;
   data_dst = static_cast<char *>(BLI_array_store_state_data_get_alloc(state, &data_dst_len));
   EXPECT_STREQ(data_src, data_dst);
@@ -342,12 +342,12 @@ TEST(array_store, Single)
 
 TEST(array_store, DoubleNop)
 {
-  BArrayStore *bs = BLI_array_store_create(1, 32);
+  BArrayStore &bs = BLI_array_store_create(1, 32);
   const char data_src[] = "test";
   const char *data_dst;
 
-  BArrayState *state_a = BLI_array_store_state_add(bs, data_src, sizeof(data_src), nullptr);
-  BArrayState *state_b = BLI_array_store_state_add(bs, data_src, sizeof(data_src), state_a);
+  const BArrayState *state_a = BLI_array_store_state_add(&bs, data_src, sizeof(data_src), nullptr);
+  const BArrayState *state_b = BLI_array_store_state_add(&bs, data_src, sizeof(data_src), state_a);
 
   EXPECT_EQ(BLI_array_store_calc_size_compacted_get(bs), sizeof(data_src));
   EXPECT_EQ(BLI_array_store_calc_size_expanded_get(bs), sizeof(data_src) * 2);
@@ -368,13 +368,15 @@ TEST(array_store, DoubleNop)
 
 TEST(array_store, DoubleDiff)
 {
-  BArrayStore *bs = BLI_array_store_create(1, 32);
+  BArrayStore &bs = BLI_array_store_create(1, 32);
   const char data_src_a[] = "test";
   const char data_src_b[] = "####";
   const char *data_dst;
 
-  BArrayState *state_a = BLI_array_store_state_add(bs, data_src_a, sizeof(data_src_a), nullptr);
-  BArrayState *state_b = BLI_array_store_state_add(bs, data_src_b, sizeof(data_src_b), state_a);
+  const BArrayState *state_a = BLI_array_store_state_add(
+      &bs, data_src_a, sizeof(data_src_a), nullptr);
+  const BArrayState *state_b = BLI_array_store_state_add(
+      &bs, data_src_b, sizeof(data_src_b), state_a);
   size_t data_dst_len;
 
   EXPECT_EQ(BLI_array_store_calc_size_compacted_get(bs), sizeof(data_src_a) * 2);
@@ -408,20 +410,20 @@ TEST(array_store, TextDupeIncreaseDecrease)
 #define D "#1#2#3#4"
   TESTBUFFER_STRINGS_CREATE(&lb, D, D D, D D D, D D D D, );
 
-  BArrayStore *bs = BLI_array_store_create(1, 8);
+  BArrayStore &bs = BLI_array_store_create(1, 8);
 
   /* forward */
-  testbuffer_list_store_populate(bs, &lb);
-  EXPECT_TRUE(testbuffer_list_validate(&lb));
+  testbuffer_list_store_populate(&bs, lb);
+  EXPECT_TRUE(testbuffer_list_validate(lb));
   EXPECT_TRUE(BLI_array_store_is_valid(bs));
   EXPECT_EQ(BLI_array_store_calc_size_compacted_get(bs), strlen(D));
 
-  testbuffer_list_store_clear(bs, &lb);
+  testbuffer_list_store_clear(&bs, lb);
   BLI_listbase_reverse(&lb);
 
   /* backwards */
-  testbuffer_list_store_populate(bs, &lb);
-  EXPECT_TRUE(testbuffer_list_validate(&lb));
+  testbuffer_list_store_populate(&bs, lb);
+  EXPECT_TRUE(testbuffer_list_validate(lb));
   EXPECT_TRUE(BLI_array_store_is_valid(bs));
   /* larger since first block doesn't de-duplicate */
   EXPECT_EQ(BLI_array_store_calc_size_compacted_get(bs), strlen(D) * 4);
@@ -460,7 +462,7 @@ static void plain_text_helper(const char *words,
   }
 
   if (random_seed) {
-    testbuffer_list_data_randomize(&lb, random_seed);
+    testbuffer_list_data_randomize(lb, random_seed);
   }
 
   testbuffer_run_tests_simple(&lb, stride, chunk_count);
@@ -587,7 +589,7 @@ static uint rand_range_i(RNG *rng, uint min_i, uint max_i, uint step)
   return min_i + value;
 }
 
-static void testbuffer_list_state_random_data(ListBaseT<TestBuffer> *lb,
+static void testbuffer_list_state_random_data(ListBaseT<TestBuffer> &lb,
                                               const size_t stride,
                                               const size_t data_min_len,
                                               const size_t data_max_len,
@@ -598,17 +600,17 @@ static void testbuffer_list_state_random_data(ListBaseT<TestBuffer> *lb,
   size_t data_len = rand_range_i(rng, data_min_len, data_max_len + stride, stride);
   char *data = MEM_new_array_uninitialized<char>(data_len, __func__);
 
-  if (lb->last_ == nullptr) {
+  if (lb.last_ == nullptr) {
     BLI_rng_get_char_n(rng, data, data_len);
   }
   else {
-    TestBuffer *tb_last = static_cast<TestBuffer *>(lb->last_);
-    if (tb_last->data_len >= data_len) {
-      memcpy(data, tb_last->data, data_len);
+    const TestBuffer &tb_last = *static_cast<TestBuffer *>(lb.last_);
+    if (tb_last.data_len >= data_len) {
+      memcpy(data, tb_last.data, data_len);
     }
     else {
-      memcpy(data, tb_last->data, tb_last->data_len);
-      BLI_rng_get_char_n(rng, &data[tb_last->data_len], data_len - tb_last->data_len);
+      memcpy(data, tb_last.data, tb_last.data_len);
+      BLI_rng_get_char_n(rng, &data[tb_last.data_len], data_len - tb_last.data_len);
     }
 
     /* perform multiple small mutations to the array. */
@@ -667,7 +669,7 @@ static void testbuffer_list_state_random_data(ListBaseT<TestBuffer> *lb,
     }
   }
 
-  testbuffer_list_add(lb, static_cast<const void *>(data), data_len);
+  testbuffer_list_add(&lb, static_cast<const void *>(data), data_len);
 }
 
 static void random_data_mutate_helper(const int items_size_min,
@@ -686,9 +688,9 @@ static void random_data_mutate_helper(const int items_size_min,
   const size_t data_max_len = items_size_max * stride;
 
   {
-    RNG *rng = BLI_rng_new(random_seed);
+    RNG *rng = &BLI_rng_new(random_seed);
     for (int i = 0; i < items_total; i++) {
-      testbuffer_list_state_random_data(&lb, stride, data_min_len, data_max_len, mutate, rng);
+      testbuffer_list_state_random_data(lb, stride, data_min_len, data_max_len, mutate, rng);
     }
     BLI_rng_free(rng);
   }
@@ -728,7 +730,7 @@ static void random_chunk_generate(ListBaseT<TestChunk> *lb,
                                   const int chunk_count,
                                   const int random_seed)
 {
-  RNG *rng = BLI_rng_new(random_seed);
+  RNG *rng = &BLI_rng_new(random_seed);
   const size_t chunk_size_bytes = stride * chunk_count;
   for (int i = 0; i < chunks_per_buffer; i++) {
     char *data_chunk = MEM_new_array_uninitialized<char>(chunk_size_bytes, __func__);
@@ -766,22 +768,22 @@ static void random_chunk_mutate_helper(const int chunks_per_buffer,
   lb.clear_no_delete();
 
   {
-    RNG *rng = BLI_rng_new(random_seed);
+    RNG *rng = &BLI_rng_new(random_seed);
     for (int i = 0; i < items_total; i++) {
       BLI_rng_shuffle_array(rng, chunks_array, sizeof(TestChunk *), chunks_per_buffer);
       size_t data_len;
-      char *data = testchunk_as_data_array(chunks_array, chunks_per_buffer, &data_len);
+      const char *data = testchunk_as_data_array(chunks_array, chunks_per_buffer, &data_len);
       BLI_assert(data_len == chunks_per_buffer * chunk_count * stride);
       testbuffer_list_add(&lb, static_cast<const void *>(data), data_len);
     }
     BLI_rng_free(rng);
   }
 
-  testchunk_list_free(&random_chunks);
+  testchunk_list_free(random_chunks);
   MEM_delete(chunks_array);
 
-  BArrayStore *bs = BLI_array_store_create(stride, chunk_count);
-  testbuffer_run_tests_single(bs, &lb);
+  BArrayStore &bs = BLI_array_store_create(stride, chunk_count);
+  testbuffer_run_tests_single(bs, lb);
 
   size_t expected_size = chunks_per_buffer * chunk_count * stride;
   EXPECT_EQ(BLI_array_store_calc_size_compacted_get(bs), expected_size);
@@ -817,12 +819,12 @@ static bool rle_encode_decode_test(const uint8_t *data_dec,
                                    size_t *r_data_enc_len)
 {
   size_t data_enc_len;
-  uint8_t *data_enc;
+  const uint8_t *data_enc;
 
 #ifdef DEBUG_TIME
   TIMEIT_START(encode);
 #endif
-  data_enc = BLI_array_store_rle_encode(data_dec, data_dec_len, 0, &data_enc_len);
+  data_enc = BLI_array_store_rle_encode(data_dec, data_dec_len, 0, data_enc_len);
 #ifdef DEBUG_TIME
   TIMEIT_END(encode);
 #endif
@@ -855,7 +857,7 @@ static void array_store_test_random_span_rle_encode(const size_t data_size,
 {
   BLI_assert(data_size > span_size);
 
-  RNG *rng = BLI_rng_new(1);
+  RNG *rng = &BLI_rng_new(1);
   uint8_t *data = MEM_new_array_uninitialized<uint8_t>(data_size, __func__);
   uint8_t *data_pattern = MEM_new_array_uninitialized<uint8_t>(data_size, __func__);
 
@@ -906,7 +908,7 @@ static void array_store_test_random_data_rle_encode(const size_t data_size,
                                                     const size_t data_ratio_size,
                                                     const int permitations)
 {
-  RNG *rng = BLI_rng_new(1);
+  RNG *rng = &BLI_rng_new(1);
   uint8_t *data = MEM_new_array_uninitialized<uint8_t>(data_size, __func__);
 
   for (int mutaiton = 0; mutaiton < permitations; mutaiton++) {
@@ -1132,26 +1134,26 @@ TEST(array_store, PlainTextFiles)
   }
 
   /* forwards */
-  testbuffer_list_store_populate(bs, &lb);
-  EXPECT_TRUE(testbuffer_list_validate(&lb));
-  EXPECT_TRUE(BLI_array_store_is_valid(bs));
+  testbuffer_list_store_populate(bs, lb);
+  EXPECT_TRUE(testbuffer_list_validate(lb));
+  EXPECT_TRUE(BLI_array_store_is_valid(*bs));
 #  ifdef DEBUG_PRINT
   print_mem_saved("source code forward", bs);
 #  endif
 
-  testbuffer_list_store_clear(bs, &lb);
+  testbuffer_list_store_clear(bs, lb);
   BLI_listbase_reverse(&lb);
 
   /* backwards */
-  testbuffer_list_store_populate(bs, &lb);
-  EXPECT_TRUE(testbuffer_list_validate(&lb));
-  EXPECT_TRUE(BLI_array_store_is_valid(bs));
+  testbuffer_list_store_populate(bs, lb);
+  EXPECT_TRUE(testbuffer_list_validate(lb));
+  EXPECT_TRUE(BLI_array_store_is_valid(*bs));
 #  ifdef DEBUG_PRINT
   print_mem_saved("source code backwards", bs);
 #  endif
 
   testbuffer_list_free(&lb);
-  BLI_array_store_destroy(bs);
+  BLI_array_store_destroy(*bs);
 }
 
 /** \} */

@@ -28,7 +28,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Bool>("Cyclic"_ustr).evaluated_geometry_field();
 }
 
-static void set_curve_cyclic(bke::CurvesGeometry &curves,
+static void set_curve_cyclic(const bke::CurvesGeometry &curves,
                              const fn::FieldContext &field_context,
                              const Field<bool> &selection,
                              const Field<bool> &cyclic)
@@ -66,8 +66,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<bool> cyclic = params.extract_input<Field<bool>>("Cyclic"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       const bke::CurvesFieldContext field_context{*curves_id, AttrDomain::Curve};
       set_curve_cyclic(curves, field_context, selection, cyclic);
     }
@@ -83,7 +83,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetSplineCyclic"_ustr, GEO_NODE_SET_SPLINE_CYCLIC);
+  geo_node_type_base(ntype, "GeometryNodeSetSplineCyclic"_ustr, GEO_NODE_SET_SPLINE_CYCLIC);
   ntype.ui_name = "Set Spline Cyclic";
   ntype.ui_description =
       "Control whether each spline loops back on itself by changing the \"cyclic\" attribute";

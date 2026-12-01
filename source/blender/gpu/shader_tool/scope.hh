@@ -60,7 +60,7 @@ struct Scope {
     return index_ >= parser_->scope_types.size();
   }
 
-  Token operator[](int i)
+  Token operator[](int i) const
   {
     return is_invalid() ? Token(*parser_) : Token(*parser_, range().start + i);
   }
@@ -99,7 +99,7 @@ struct Scope {
 
   /* WORKAROUND: Only used for semantic tagging of scopes after parsing pass.
    * The type is only retained until the next parsing pass. */
-  void set_type(ScopeType type)
+  void set_type(ScopeType type) const
   {
     const_cast<ParserBase *>(parser_)->scope_types[index_] = type;
   }

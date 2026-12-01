@@ -37,7 +37,7 @@ struct rcti;
  * `re->winx`, `re->winy` is coordinate space of entire image, `partrct` the part within.
  */
 struct RenderResult *render_result_new(struct Render *re,
-                                       const struct rcti *partrct,
+                                       const struct rcti &partrct,
                                        const char *layername,
                                        const char *viewname);
 
@@ -47,11 +47,11 @@ void render_result_passes_allocated_ensure(struct RenderResult *rr);
  * From `imbuf`, if a handle was returned and
  * it's not a single-layer multi-view we convert this to render result.
  */
-struct RenderResult *render_result_new_from_exr(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
+struct RenderResult &render_result_new_from_exr(
+    ExrReadHandle &exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
 
-void render_result_view_new(struct RenderResult *rr, const char *viewname);
-void render_result_views_new(struct RenderResult *rr, const struct RenderData *rd);
+void render_result_view_new(struct RenderResult &rr, const char *viewname);
+void render_result_views_new(struct RenderResult &rr, const struct RenderData &rd);
 
 /* Merge */
 
@@ -60,11 +60,13 @@ void render_result_views_new(struct RenderResult *rr, const struct RenderData *r
  * no test happens here if it fits... we also assume layers are in sync.
  * \note Is used within threads.
  */
-void render_result_merge(struct RenderResult *rr, struct RenderResult *rrpart);
+void render_result_merge(struct RenderResult &rr, const struct RenderResult &rrpart);
 
 /* Add Passes */
 
-void render_result_clone_passes(struct Render *re, struct RenderResult *rr, const char *viewname);
+void render_result_clone_passes(const struct Render &re,
+                                struct RenderResult &rr,
+                                const char *viewname);
 
 /* Free */
 
@@ -76,17 +78,17 @@ void render_result_free_list(ListBaseT<RenderResult> *lb, struct RenderResult *r
 
 /* Single Layer Render */
 
-void render_result_single_layer_begin(struct Render *re);
+void render_result_single_layer_begin(struct Render &re);
 /**
  * If #RenderData.scemode is #R_SINGLE_LAYER, at end of rendering, merge the both render results.
  */
-void render_result_single_layer_end(struct Render *re);
+void render_result_single_layer_end(struct Render &re);
 
 /**
  * Render pass wrapper for grease-pencil.
  */
-struct RenderPass *render_layer_add_pass(struct RenderResult *rr,
-                                         struct RenderLayer *rl,
+struct RenderPass &render_layer_add_pass(struct RenderResult &rr,
+                                         struct RenderLayer &rl,
                                          int channels,
                                          const char *name,
                                          const char *viewname,
@@ -96,18 +98,18 @@ struct RenderPass *render_layer_add_pass(struct RenderResult *rr,
 /**
  * Called for reading temp files, and for external engines.
  */
-bool render_result_exr_file_read_path(struct RenderResult *rr,
+bool render_result_exr_file_read_path(const struct RenderResult *rr,
                                       struct RenderLayer *rl_single,
                                       struct ReportList *reports,
                                       const char *filepath);
 
 /* EXR cache */
 
-void render_result_exr_file_cache_write(struct Render *re);
+void render_result_exr_file_cache_write(struct Render &re);
 /**
  * For cache, makes exact copy of render result.
  */
-bool render_result_exr_file_cache_read(struct Render *re);
+bool render_result_exr_file_cache_read(struct Render &re);
 
 /* Combined Pixel Rect */
 
@@ -115,13 +117,13 @@ struct ImBuf *render_result_rect_to_ibuf(struct RenderResult *rr,
                                          const struct RenderData *rd,
                                          int view_id);
 
-void render_result_rect_fill_zero(struct RenderResult *rr, int view_id);
-void render_result_rect_get_pixels(struct RenderResult *rr,
+void render_result_rect_fill_zero(struct RenderResult &rr, int view_id);
+void render_result_rect_get_pixels(struct RenderResult &rr,
                                    uint8_t *rect,
                                    int rectx,
                                    int recty,
                                    const struct ColorManagedViewSettings *view_settings,
-                                   const struct ColorManagedDisplaySettings *display_settings,
+                                   const struct ColorManagedDisplaySettings &display_settings,
                                    int view_id);
 
 /**
@@ -136,7 +138,7 @@ void render_result_views_shallowdelete(struct RenderResult *rr);
 /**
  * Free GPU texture caches to reduce memory usage.
  */
-void render_result_free_gpu_texture_caches(struct RenderResult *rr);
+void render_result_free_gpu_texture_caches(struct RenderResult &rr);
 
 #define FOREACH_VIEW_LAYER_TO_RENDER_BEGIN(re_, iter_) \
   { \

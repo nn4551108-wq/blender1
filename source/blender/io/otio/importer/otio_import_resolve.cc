@@ -272,14 +272,14 @@ std::optional<StripType> resolve_generator_type(const GeneratorReference &genera
 static Vector<const AnyDictionary *> resolve_effects(SerializableObjectWithMetadata &object)
 {
   Vector<const AnyDictionary *> effects;
-  if (auto *item = dynamic_cast<Item *>(&object)) {
+  if (const auto *item = dynamic_cast<Item *>(&object)) {
     for (const SerializableObject::Retainer<otio::Effect> &effect : item->effects()) {
       if (const AnyDictionary *resolve = resolve_metadata(*effect)) {
         effects.append(resolve);
       }
     }
   }
-  if (auto *clip = dynamic_cast<Clip *>(&object)) {
+  if (const auto *clip = dynamic_cast<Clip *>(&object)) {
     if (auto *generator = dynamic_cast<GeneratorReference *>(clip->media_reference())) {
       if (const AnyVector *list = find<AnyVector>(generator->parameters(), "Resolve_OTIO")) {
         for (const std::any &item : *list) {

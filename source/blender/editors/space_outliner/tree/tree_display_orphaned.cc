@@ -45,7 +45,7 @@ ListBaseT<TreeElement> TreeDisplayIDOrphans::build_tree(const TreeSourceData &so
   }
 
   for (int a = 0; a < lbarray.size(); a++) {
-    if (BLI_listbase_is_empty(lbarray[a])) {
+    if (BLI_listbase_is_empty(*lbarray[a])) {
       continue;
     }
     if (!datablock_has_orphans(*lbarray[a])) {
@@ -55,9 +55,9 @@ ListBaseT<TreeElement> TreeDisplayIDOrphans::build_tree(const TreeSourceData &so
     /* Header for this type of data-block. */
     TreeElement *te = nullptr;
     if (!filter_id_type) {
-      ID *id = lbarray[a]->first();
+      const ID &id = *lbarray[a]->first();
       te = add_element<TreeElementIDBase>({.lb = &tree, .persistent_ptr = lbarray[a]});
-      te->name = outliner_idcode_to_plural(GS(id->name));
+      te->name = outliner_idcode_to_plural(GS(id.name));
     }
 
     /* Add the orphaned data-blocks - these will not be added with any subtrees attached. */
@@ -76,13 +76,13 @@ bool TreeDisplayIDOrphans::datablock_has_orphans(ListBaseT<ID> &lb) const
   if (lb.is_empty()) {
     return false;
   }
-  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(lb.first());
-  if (id_type->flags & IDTYPE_FLAGS_NEVER_UNUSED) {
+  const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(lb.first());
+  if (id_type.flags & IDTYPE_FLAGS_NEVER_UNUSED) {
     /* These ID types are never unused. */
     return false;
   }
 
-  for (ID *id : List<ID>(lb)) {
+  for (const ID *id : List<ID>(lb)) {
     if (ID_REFCOUNTING_USERS(id) <= 0) {
       return true;
     }

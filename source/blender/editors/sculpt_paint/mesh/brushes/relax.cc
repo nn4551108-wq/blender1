@@ -55,11 +55,11 @@ struct BMeshLocalData {
 
 static void apply_positions_faces(const Sculpt &sd,
                                   const Span<int> verts,
-                                  Object &object,
+                                  const Object &object,
                                   const MutableSpan<float3> translations,
                                   const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   clip_and_lock_translations(sd, ss, position_data.eval, verts, translations);
   position_data.deform(translations, verts);
 }
@@ -79,12 +79,12 @@ static void apply_positions_grids(const Sculpt &sd,
 
 static void apply_positions_bmesh(const Sculpt &sd,
                                   const Set<BMVert *, 0> verts,
-                                  Object &object,
+                                  const Object &object,
                                   const MutableSpan<float3> translations,
                                   const Span<float3> positions)
 
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   clip_and_lock_translations(sd, ss, positions, translations);
   apply_translations(translations, verts);
@@ -162,7 +162,7 @@ static void do_relax_face_sets_brush_mesh(const Depsgraph &depsgraph,
   const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -239,12 +239,12 @@ BLI_NOINLINE static void calc_factors_grids(const Depsgraph &depsgraph,
                                             const bke::pbvh::GridsNode &node,
                                             const float strength,
                                             const bool relax_face_sets,
-                                            Object &object,
+                                            const Object &object,
                                             GridLocalData &tls,
                                             const MutableSpan<float3> positions,
                                             const MutableSpan<float> factors)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
   const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
@@ -298,7 +298,7 @@ static void do_relax_face_sets_brush_grids(const Depsgraph &depsgraph,
   MutableSpan<float3> positions = subdiv_ccg.positions;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -366,20 +366,20 @@ static void do_relax_face_sets_brush_grids(const Depsgraph &depsgraph,
 }
 
 static void calc_factors_bmesh(const Depsgraph &depsgraph,
-                               Object &object,
+                               const Object &object,
                                const Brush &brush,
                                const int face_set_offset,
-                               bke::pbvh::BMeshNode &node,
+                               const bke::pbvh::BMeshNode &node,
                                const float strength,
                                const bool relax_face_sets,
                                BMeshLocalData &tls,
                                MutableSpan<float3> positions,
                                MutableSpan<float> factors)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   gather_bmesh_positions(verts, positions);
 
@@ -420,7 +420,7 @@ static void do_relax_face_sets_brush_bmesh(const Depsgraph &depsgraph,
       nodes, node_mask, node_offset_data);
 
   const int face_set_offset = CustomData_get_offset_named(
-      &object.runtime->sculpt_session->bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+      object.runtime->sculpt_session->bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
 
   Array<float3> current_positions(node_vert_offsets.total_size());
   Array<float3> translations(node_vert_offsets.total_size());
@@ -446,7 +446,7 @@ static void do_relax_face_sets_brush_bmesh(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i, const int pos) {
         smooth::calc_relaxed_translations_bmesh(
-            BKE_pbvh_bmesh_node_unique_verts(&nodes[i]),
+            BKE_pbvh_bmesh_node_unique_verts(nodes[i]),
             current_positions.as_mutable_span().slice(node_vert_offsets[pos]),
             face_set_offset,
             relax_face_sets,
@@ -458,7 +458,7 @@ static void do_relax_face_sets_brush_bmesh(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i, const int pos) {
         apply_positions_bmesh(sd,
-                              BKE_pbvh_bmesh_node_unique_verts(&nodes[i]),
+                              BKE_pbvh_bmesh_node_unique_verts(nodes[i]),
                               object,
                               translations.as_mutable_span().slice(node_vert_offsets[pos]),
                               current_positions.as_span().slice(node_vert_offsets[pos]));
@@ -529,7 +529,7 @@ static void do_topology_relax_brush_mesh(const Depsgraph &depsgraph,
   const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -658,7 +658,7 @@ static void do_topology_relax_brush_grids(const Depsgraph &depsgraph,
   MutableSpan<float3> positions = subdiv_ccg.positions;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -723,18 +723,18 @@ static void do_topology_relax_brush_grids(const Depsgraph &depsgraph,
 }
 
 static void calc_topology_relax_factors_bmesh(const Depsgraph &depsgraph,
-                                              Object &object,
+                                              const Object &object,
                                               const Brush &brush,
                                               const float4x4 &mat,
-                                              bke::pbvh::BMeshNode &node,
+                                              const bke::pbvh::BMeshNode &node,
                                               const float strength,
                                               BMeshLocalData &tls,
                                               MutableSpan<float3> positions,
                                               MutableSpan<float> factors)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
@@ -777,7 +777,7 @@ static void do_topology_relax_brush_bmesh(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
   const int face_set_offset = CustomData_get_offset_named(
-      &object.runtime->sculpt_session->bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+      object.runtime->sculpt_session->bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
 
   Array<int> node_offset_data;
   const OffsetIndices<int> node_vert_offsets = create_node_vert_offsets_bmesh(
@@ -807,7 +807,7 @@ static void do_topology_relax_brush_bmesh(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i, const int pos) {
         smooth::calc_relaxed_translations_bmesh(
-            BKE_pbvh_bmesh_node_unique_verts(&nodes[i]),
+            BKE_pbvh_bmesh_node_unique_verts(nodes[i]),
             current_positions.as_mutable_span().slice(node_vert_offsets[pos]),
             face_set_offset,
             false,
@@ -819,7 +819,7 @@ static void do_topology_relax_brush_bmesh(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i, const int pos) {
         apply_positions_bmesh(sd,
-                              BKE_pbvh_bmesh_node_unique_verts(&nodes[i]),
+                              BKE_pbvh_bmesh_node_unique_verts(nodes[i]),
                               object,
                               translations.as_mutable_span().slice(node_vert_offsets[pos]),
                               current_positions.as_span().slice(node_vert_offsets[pos]));

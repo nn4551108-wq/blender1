@@ -83,7 +83,7 @@ Canvas::~Canvas()
   delete _steerableViewMap;
 }
 
-void Canvas::preDraw() {}
+void Canvas::preDraw() const {}
 
 void Canvas::Draw()
 {
@@ -91,7 +91,7 @@ void Canvas::Draw()
     return;
   }
   preDraw();
-  TimeStamp *timestamp = TimeStamp::instance();
+  TimeStamp &timestamp = *TimeStamp::instance();
 
   for (uint i = 0; i < _StyleModules.size(); ++i) {
     _current_sm = _StyleModules[i];
@@ -107,7 +107,7 @@ void Canvas::Draw()
 
     stroke_count += _Layers[i]->strokes_size();
 
-    timestamp->increment();
+    timestamp.increment();
   }
   postDraw();
 }
@@ -271,7 +271,7 @@ void Canvas::resetModified(bool iMod /* = false */)
   }
 }
 
-void Canvas::causalStyleModules(vector<uint> &vec, uint index)
+void Canvas::causalStyleModules(vector<uint> &vec, uint index) const
 {
   uint size = _StyleModules.size();
 
@@ -282,7 +282,7 @@ void Canvas::causalStyleModules(vector<uint> &vec, uint index)
   }
 }
 
-void Canvas::Render(const StrokeRenderer *iRenderer)
+void Canvas::Render(const StrokeRenderer &iRenderer)
 {
   for (uint i = 0; i < _StyleModules.size(); ++i) {
     if (!_StyleModules[i]->getDisplayed() || !_Layers[i]) {
@@ -467,7 +467,7 @@ float Canvas::readMapPixel(const char *iMapName, int level, int x, int y)
     }
     return -1;
   }
-  ImagePyramid *pyramid = (*m).second;
+  const ImagePyramid *pyramid = (*m).second;
   if ((x < 0) || (x >= pyramid->width()) || (y < 0) || (y >= pyramid->height())) {
     return 0;
   }

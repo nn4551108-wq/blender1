@@ -68,7 +68,7 @@ class CachedImage : public CachedResource {
                                       const ImageUser &image_user);
 
   /* Populates the meta data of the image. */
-  void populate_meta_data(const ImBuf *image_buffer);
+  void populate_meta_data(const ImBuf &image_buffer);
 };
 
 /* ------------------------------------------------------------------------------------------------

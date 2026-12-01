@@ -35,7 +35,7 @@ namespace blender::ui {
  *
  * \return the bounding boxes in region space.
  */
-static Vector<rcti> button_section_bounds_calc(const ARegion *region, const bool add_padding)
+static Vector<rcti> button_section_bounds_calc(const ARegion &region, const bool add_padding)
 {
   Vector<rcti> section_bounds;
 
@@ -55,22 +55,22 @@ static Vector<rcti> button_section_bounds_calc(const ARegion *region, const bool
     if (last_bounds.xmin <= UI_BUTTON_SECTION_MERGE_DISTANCE) {
       last_bounds.xmin = 0;
     }
-    if (last_bounds.xmax >= (region->winx - UI_BUTTON_SECTION_MERGE_DISTANCE)) {
-      last_bounds.xmax = region->winx;
+    if (last_bounds.xmax >= (region.winx - UI_BUTTON_SECTION_MERGE_DISTANCE)) {
+      last_bounds.xmax = region.winx;
     }
   };
 
   {
     bool has_section_content = false;
     rcti cur_section_bounds;
-    BLI_rcti_init_minmax(&cur_section_bounds);
+    BLI_rcti_init_minmax(cur_section_bounds);
 
     /* A bit annoying, but this function is called for both drawing and event handling. When
      * drawing, we need to exclude inactive blocks since they mess with the result. However, this
      * active state is only useful during drawing and must be ignored for handling (at which point
      * #Block::active is false for all blocks). */
-    const bool is_drawing = region->runtime->do_draw & RGN_DRAWING;
-    for (Block &block : region->runtime->uiblocks) {
+    const bool is_drawing = region.runtime->do_draw & RGN_DRAWING;
+    for (const Block &block : region.runtime->uiblocks) {
       if (is_drawing && !block.active) {
         continue;
       }
@@ -82,15 +82,15 @@ static Vector<rcti> button_section_bounds_calc(const ARegion *region, const bool
             finish_section_fn(cur_section_bounds);
 
             /* Reset for next section. */
-            BLI_rcti_init_minmax(&cur_section_bounds);
+            BLI_rcti_init_minmax(cur_section_bounds);
             has_section_content = false;
           }
           continue;
         }
 
         rcti but_pixelrect;
-        button_to_pixelrect(&but_pixelrect, region, &block, &but);
-        BLI_rcti_do_minmax_rcti(&cur_section_bounds, &but_pixelrect);
+        button_to_pixelrect(but_pixelrect, region, block, &but);
+        BLI_rcti_do_minmax_rcti(cur_section_bounds, but_pixelrect);
         has_section_content = true;
       }
     }
@@ -102,26 +102,26 @@ static Vector<rcti> button_section_bounds_calc(const ARegion *region, const bool
   }
 
   if (add_padding) {
-    const uiStyle *style = style_get_dpi();
-    const int pad_x = style->buttonspacex;
+    const uiStyle &style = *style_get_dpi();
+    const int pad_x = style.buttonspacex;
     /* Making this based on the header size since this feature is typically used in headers, and
      * this way we are more likely to pad the bounds all the way to the region edge. */
     const int pad_y = ceil((HEADER_PADDING_Y * UI_SCALE_FAC) / 2.0f);
 
     for (rcti &bounds : section_bounds) {
-      BLI_rcti_pad(&bounds, pad_x, pad_y);
+      BLI_rcti_pad(bounds, pad_x, pad_y);
       /* Clamp, important for the rounded-corners to draw correct. */
       CLAMP_MIN(bounds.xmin, 0);
-      CLAMP_MAX(bounds.xmax, region->winx);
+      CLAMP_MAX(bounds.xmax, region.winx);
       CLAMP_MIN(bounds.ymin, 0);
-      CLAMP_MAX(bounds.ymax, region->winy);
+      CLAMP_MAX(bounds.ymax, region.winy);
     }
   }
 
   return section_bounds;
 }
 
-static void draw_button_sections_background(const ARegion *region,
+static void draw_button_sections_background(const ARegion &region,
                                             const Span<rcti> section_bounds,
                                             const ThemeColorID colorid,
                                             const ButtonSectionsAlign align,
@@ -147,13 +147,13 @@ static void draw_button_sections_background(const ARegion *region,
     if (bounds.xmin == 0) {
       roundbox_corners &= ~(CNR_TOP_LEFT | CNR_BOTTOM_LEFT);
     }
-    if (bounds.xmax >= region->winx) {
+    if (bounds.xmax >= region.winx) {
       roundbox_corners &= ~(CNR_TOP_RIGHT | CNR_BOTTOM_RIGHT);
     }
 
     rctf bounds_float;
-    BLI_rctf_rcti_copy(&bounds_float, &bounds);
-    if (region->regiontype == RGN_TYPE_ASSET_SHELF_HEADER) {
+    BLI_rctf_rcti_copy(bounds_float, bounds);
+    if (region.regiontype == RGN_TYPE_ASSET_SHELF_HEADER) {
       /* Make space for the separator line. */
       if (align == ButtonSectionsAlign::Top) {
         bounds_float.ymax -= UI_BUTTON_SECTION_SEPERATOR_LINE_WITH;
@@ -163,17 +163,17 @@ static void draw_button_sections_background(const ARegion *region,
       }
     }
     draw_roundbox_corner_set(roundbox_corners);
-    draw_roundbox_4fv(&bounds_float, true, corner_radius, bg_color);
+    draw_roundbox_4fv(bounds_float, true, corner_radius, bg_color);
   }
 }
 
-static void draw_button_sections_alignment_separator(const ARegion *region,
+static void draw_button_sections_alignment_separator(const ARegion &region,
                                                      const Span<rcti> section_bounds,
                                                      const ThemeColorID colorid,
                                                      const ButtonSectionsAlign align,
                                                      const float corner_radius)
 {
-  const int separator_line_width = region->regiontype == RGN_TYPE_ASSET_SHELF_HEADER ?
+  const int separator_line_width = region.regiontype == RGN_TYPE_ASSET_SHELF_HEADER ?
                                        UI_BUTTON_SECTION_SEPERATOR_LINE_WITH :
                                        0;
   float bg_color[4];
@@ -182,17 +182,17 @@ static void draw_button_sections_alignment_separator(const ARegion *region,
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* Separator line. */
-  if (region->regiontype == RGN_TYPE_ASSET_SHELF_HEADER) {
-    GPUVertFormat *format = immVertexFormat();
+  if (region.regiontype == RGN_TYPE_ASSET_SHELF_HEADER) {
+    GPUVertFormat &format = immVertexFormat();
     const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformColor4fv(bg_color);
 
     if (align == ButtonSectionsAlign::Top) {
-      immRectf(pos, 0, region->winy - separator_line_width, region->winx, region->winy);
+      immRectf(pos, 0, region.winy - separator_line_width, region.winx, region.winy);
     }
     else if (align == ButtonSectionsAlign::Bottom) {
-      immRectf(pos, 0, 0, region->winx, separator_line_width);
+      immRectf(pos, 0, 0, region.winx, separator_line_width);
     }
     else {
       BLI_assert_unreachable();
@@ -204,7 +204,7 @@ static void draw_button_sections_alignment_separator(const ARegion *region,
   for (const rcti &bounds : section_bounds) {
     if (prev_xmax != 0) {
       const rcti rounded_corner_rect = {
-          prev_xmax, bounds.xmin, separator_line_width, region->winy - separator_line_width};
+          prev_xmax, bounds.xmin, separator_line_width, region.winy - separator_line_width};
 
       draw_roundbox_corner_set(align == ButtonSectionsAlign::Top ?
                                    (CNR_TOP_LEFT | CNR_TOP_RIGHT) :
@@ -218,12 +218,11 @@ static void draw_button_sections_alignment_separator(const ARegion *region,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-void region_button_sections_draw(const ARegion *region,
+void region_button_sections_draw(const ARegion &region,
                                  const int /*ThemeColorID*/ colorid,
                                  const ButtonSectionsAlign align)
 {
-  const float aspect = BLI_rctf_size_x(&region->v2d.cur) /
-                       (BLI_rcti_size_x(&region->v2d.mask) + 1);
+  const float aspect = BLI_rctf_size_x(region.v2d.cur) / (BLI_rcti_size_x(&region.v2d.mask) + 1);
   const float corner_radius = 4.0f * UI_SCALE_FAC / aspect;
 
   const Vector<rcti> section_bounds = button_section_bounds_calc(region, true);
@@ -240,12 +239,12 @@ void region_button_sections_draw(const ARegion *region,
   }
 }
 
-bool region_button_sections_is_inside_x(const ARegion *region, const int mval_x)
+bool region_button_sections_is_inside_x(const ARegion &region, const int mval_x)
 {
   const Vector<rcti> section_bounds = button_section_bounds_calc(region, true);
 
   for (const rcti &bounds : section_bounds) {
-    if (BLI_rcti_isect_x(&bounds, mval_x)) {
+    if (BLI_rcti_isect_x(bounds, mval_x)) {
       return true;
     }
   }

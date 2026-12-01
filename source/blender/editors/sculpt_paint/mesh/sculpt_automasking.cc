@@ -510,10 +510,10 @@ static void calc_blurred_cavity_bmesh(const Cache &automasking,
     const CavityBlurVert blurvert = queue.front();
     queue.pop();
 
-    BMVert *current_vert = blurvert.vertex;
+    BMVert &current_vert = *blurvert.vertex;
 
-    const float3 blur_vert_position = current_vert->co;
-    const float3 blur_vert_normal = current_vert->no;
+    const float3 blur_vert_position = current_vert.co;
+    const float3 blur_vert_normal = current_vert.no;
 
     const float dist_to_start = math::distance(blur_vert_position, starting_position);
 
@@ -533,7 +533,7 @@ static void calc_blurred_cavity_bmesh(const Cache &automasking,
       continue;
     }
 
-    for (BMVert *neighbor : vert_neighbors_get_bmesh(*current_vert, neighbors)) {
+    for (BMVert *neighbor : vert_neighbors_get_bmesh(current_vert, neighbors)) {
       const int neighbor_idx = BM_elem_index_get(neighbor);
       if (visited_verts.contains(neighbor_idx)) {
         continue;
@@ -579,7 +579,7 @@ static float process_cavity_factor(const Cache &automasking, float factor)
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_CAVITY_USE_CURVE))
   {
     factor = inverted ? 1.0f - factor : factor;
-    factor = BKE_curvemapping_evaluateF(automasking.settings.cavity_curve, 0, factor);
+    factor = BKE_curvemapping_evaluateF(*automasking.settings.cavity_curve, 0, factor);
     factor = inverted ? 1.0f - factor : factor;
   }
 
@@ -1060,10 +1060,10 @@ void calc_vert_factors(const Depsgraph &depsgraph,
                        const MutableSpan<float> factors)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
-  BMesh &bm = *ss.bm;
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  const BMesh &bm = *ss.bm;
   const int face_set_offset = CustomData_get_offset_named(
-      &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+      bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
 
   Array<float3> orig_normals;
   if (flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_BRUSH_NORMAL) ||
@@ -1077,7 +1077,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
    * initialized for the whole mesh when the stroke starts. */
   if (!automasking.factor.is_empty()) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       factors[i] *= automasking.factor[BM_elem_index_get(vert)];
       i++;
     }
@@ -1087,7 +1087,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
                       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_VIEW_NORMAL);
   if (do_occlusion) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       const bool occluded = calc_view_occlusion_factor(
           depsgraph, const_cast<Cache &>(automasking), object, BM_elem_index_get(vert), vert->co);
       if (occluded) {
@@ -1104,7 +1104,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_TOPOLOGY))
   {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       if (islands::vert_id_get(ss, BM_elem_index_get(vert)) !=
           automasking.settings.initial_island_nr[current_symmetry_pass])
       {
@@ -1116,7 +1116,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   if (flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_FACE_SETS)) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       if (automasking.settings.initial_face_set != face_set_none_id &&
           !face_set::vert_has_face_set(
               face_set_offset, *vert, automasking.settings.initial_face_set))
@@ -1129,7 +1129,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   if (flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_BOUNDARY_EDGES)) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       if (boundary::vert_is_boundary(vert)) {
         factors[i] = 0.0f;
       }
@@ -1139,7 +1139,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   if (flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_BOUNDARY_FACE_SETS)) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       bool ignore = ss.cache && ss.cache->brush &&
                     ss.cache->brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW_FACE_SETS &&
                     (automasking.settings.initial_face_set == face_set_none_id ||
@@ -1158,7 +1158,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
   {
 
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       const float3 normal = orig_normals.is_empty() ? float3(vert->no) : orig_normals[i];
       factors[i] *= calc_brush_normal_factor(automasking, object, normal);
       i++;
@@ -1169,7 +1169,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_VIEW_NORMAL))
   {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       const float3 normal = orig_normals.is_empty() ? float3(vert->no) : orig_normals[i];
       factors[i] *= calc_view_normal_factor(automasking, object, normal);
       i++;
@@ -1178,7 +1178,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   if (flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_CAVITY_ALL)) {
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       const int vert_i = BM_elem_index_get(vert);
       BLI_assert(automasking.cavity_factor[vert_i] != -1.0f);
       factors[i] *= process_cavity_factor(automasking, automasking.cavity_factor[vert_i]);
@@ -1192,7 +1192,7 @@ static void fill_constrained_topology_automasking_factors_mesh(const Depsgraph &
                                                                const Span<float3> vert_positions,
                                                                MutableSpan<float> factors)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
 
@@ -1213,12 +1213,12 @@ static void fill_constrained_topology_automasking_factors_mesh(const Depsgraph &
   });
 }
 
-static void fill_constrained_topology_automasking_factors_grids(Object &ob,
+static void fill_constrained_topology_automasking_factors_grids(const Object &ob,
                                                                 const SubdivCCG &subdiv_ccg,
                                                                 MutableSpan<float> factors)
 
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   const float radius = ss.cache->radius;
   const int active_vert = ss.active_vert_index();
@@ -1244,13 +1244,13 @@ static void fill_constrained_topology_automasking_factors_grids(Object &ob,
 }
 
 static void fill_constrained_topology_automasking_factors_bmesh(Object &ob,
-                                                                BMesh &bm,
+                                                                const BMesh &bm,
                                                                 MutableSpan<float> factors)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
 
   const float radius = ss.cache->radius;
-  BMVert *active_vert = std::get<BMVert *>(ss.active_vert());
+  const BMVert *active_vert = std::get<BMVert *>(ss.active_vert());
   const int num_verts = BM_mesh_elem_count(&bm, BM_VERT);
   flood_fill::FillDataBMesh flood = flood_fill::FillDataBMesh(num_verts);
 
@@ -1260,7 +1260,7 @@ static void fill_constrained_topology_automasking_factors_bmesh(Object &ob,
 
   float3 location = active_vert->co;
 
-  flood.execute(ob, [&](BMVert *from_v, BMVert *to_v) {
+  flood.execute(ob, [&](const BMVert *from_v, const BMVert *to_v) {
     factors[BM_elem_index_get(from_v)] = 1.0f;
     factors[BM_elem_index_get(to_v)] = 1.0f;
     return is_vertex_inside_brush_radius_symm(to_v->co, location, radius, symm);
@@ -1274,7 +1274,7 @@ static void fill_constrained_topology_automasking_factors(const Depsgraph &depsg
   PRF_scope(ProfileCategory::Editor);
   /* TODO: This method is to be removed when more of the automasking code handles the different
    * pbvh types. */
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   if (std::holds_alternative<std::monostate>(ss.active_vert())) {
     /* If we don't have an active vertex (i.e. the cursor is not over the mesh), we cannot
      * accurately calculate the topology automasking factor as it may be ambiguous which island the
@@ -1309,8 +1309,8 @@ static void init_boundary_masking_mesh(Object &object,
                                        const int propagation_steps,
                                        MutableSpan<float> factors)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
 
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
@@ -1373,9 +1373,9 @@ static void init_boundary_masking_grids(Object &object,
                                         const int propagation_steps,
                                         MutableSpan<float> factors)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
 
   const Span<float3> positions = subdiv_ccg.positions;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
@@ -1450,13 +1450,13 @@ static void init_boundary_masking_bmesh(Object &object,
   SculptSession &ss = *object.runtime->sculpt_session;
   BMesh &bm = *ss.bm;
   const int face_set_offset = CustomData_get_offset_named(
-      &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+      bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
   const int num_verts = BM_mesh_elem_count(&bm, BM_VERT);
 
   Array<int> edge_distance(num_verts, EDGE_DISTANCE_INF);
 
   for (const int i : IndexRange(num_verts)) {
-    BMVert *vert = BM_vert_at_index(&bm, i);
+    const BMVert *vert = BM_vert_at_index(bm, i);
     switch (mode) {
       case BoundaryAutomaskMode::Edges:
         if (boundary::vert_is_boundary(vert)) {
@@ -1477,8 +1477,8 @@ static void init_boundary_masking_bmesh(Object &object,
         continue;
       }
 
-      BMVert *vert = BM_vert_at_index(&bm, i);
-      for (BMVert *neighbor : vert_neighbors_get_bmesh(*vert, neighbors)) {
+      BMVert &vert = *BM_vert_at_index(bm, i);
+      for (const BMVert *neighbor : vert_neighbors_get_bmesh(vert, neighbors)) {
         const int neighbor_idx = BM_elem_index_get(neighbor);
 
         if (edge_distance[neighbor_idx] == propagation_it) {
@@ -1522,7 +1522,7 @@ static void init_boundary_masking(Object &object,
 
 /* Updates the cached values, preferring brush settings over tool-level settings. */
 static void cache_settings_update(Cache &automasking,
-                                  Object &object,
+                                  const Object &object,
                                   const Paint &paint,
                                   const Brush *brush)
 {
@@ -1572,7 +1572,7 @@ std::unique_ptr<Cache> cache_init(const Depsgraph &depsgraph,
                                   const Brush *brush,
                                   Object &ob)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   if (!is_enabled(paint, ob, brush)) {
     return nullptr;
@@ -1688,7 +1688,7 @@ Cache &stroke_cache_ensure(const Depsgraph &depsgraph,
 
 void Cache::calc_cavity_factor(const Depsgraph &depsgraph,
                                const Object &object,
-                               const IndexMask &node_mask)
+                               const IndexMask &node_mask) const
 {
   if (!flag_is_set(this->settings.flags, BRUSH_AUTOMASKING_CAVITY_ALL)) {
     return;

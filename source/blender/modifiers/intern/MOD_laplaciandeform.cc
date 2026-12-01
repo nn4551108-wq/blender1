@@ -92,45 +92,45 @@ struct LaplacianSystem {
 
 };  // namespace
 
-static LaplacianSystem *newLaplacianSystem()
+static LaplacianSystem &newLaplacianSystem()
 {
-  LaplacianSystem *sys = MEM_new_zeroed<LaplacianSystem>(__func__);
+  LaplacianSystem &sys = *MEM_new_zeroed<LaplacianSystem>(__func__);
 
-  sys->is_matrix_computed = false;
-  sys->has_solution = false;
-  sys->verts_num = 0;
-  sys->edges_num = 0;
-  sys->anchors_num = 0;
-  sys->tris_num = 0;
-  sys->repeat = 1;
-  sys->anchor_grp_name[0] = '\0';
+  sys.is_matrix_computed = false;
+  sys.has_solution = false;
+  sys.verts_num = 0;
+  sys.edges_num = 0;
+  sys.anchors_num = 0;
+  sys.tris_num = 0;
+  sys.repeat = 1;
+  sys.anchor_grp_name[0] = '\0';
 
   return sys;
 }
 
-static LaplacianSystem *initLaplacianSystem(int verts_num,
+static LaplacianSystem &initLaplacianSystem(int verts_num,
                                             int edges_num,
                                             int tris_num,
                                             int anchors_num,
                                             const char defgrpName[64],
                                             int iterations)
 {
-  LaplacianSystem *sys = newLaplacianSystem();
+  LaplacianSystem &sys = newLaplacianSystem();
 
-  sys->is_matrix_computed = false;
-  sys->has_solution = false;
-  sys->verts_num = verts_num;
-  sys->edges_num = edges_num;
-  sys->tris_num = tris_num;
-  sys->anchors_num = anchors_num;
-  sys->repeat = iterations;
-  STRNCPY(sys->anchor_grp_name, defgrpName);
-  sys->co = MEM_new_array_uninitialized<float[3]>(size_t(verts_num), __func__);
-  sys->no = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
-  sys->delta = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
-  sys->tris = MEM_new_array_uninitialized<uint[3]>(size_t(tris_num), __func__);
-  sys->index_anchors = MEM_new_array_uninitialized<int>(size_t(anchors_num), __func__);
-  sys->unit_verts = MEM_new_array_zeroed<int>(verts_num, __func__);
+  sys.is_matrix_computed = false;
+  sys.has_solution = false;
+  sys.verts_num = verts_num;
+  sys.edges_num = edges_num;
+  sys.tris_num = tris_num;
+  sys.anchors_num = anchors_num;
+  sys.repeat = iterations;
+  STRNCPY(sys.anchor_grp_name, defgrpName);
+  sys.co = MEM_new_array_uninitialized<float[3]>(size_t(verts_num), __func__);
+  sys.no = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
+  sys.delta = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
+  sys.tris = MEM_new_array_uninitialized<uint[3]>(size_t(tris_num), __func__);
+  sys.index_anchors = MEM_new_array_uninitialized<int>(size_t(anchors_num), __func__);
+  sys.unit_verts = MEM_new_array_zeroed<int>(verts_num, __func__);
   return sys;
 }
 
@@ -257,25 +257,25 @@ static void createVertRingMap(const int mvert_tot,
  * Proceedings of the EUROGRAPHICS/ACM SIGGRAPH Symposium on Geometry Processing,
  * 2004. p. 179-188.
  */
-static void initLaplacianMatrix(LaplacianSystem *sys)
+static void initLaplacianMatrix(LaplacianSystem &sys)
 {
   float no[3];
   float w2, w3;
   int i = 3, j, ti;
   int idv[3];
 
-  for (ti = 0; ti < sys->tris_num; ti++) {
-    const uint *vidt = sys->tris[ti];
+  for (ti = 0; ti < sys.tris_num; ti++) {
+    const uint *vidt = sys.tris[ti];
     const float *co[3];
 
-    co[0] = sys->co[vidt[0]];
-    co[1] = sys->co[vidt[1]];
-    co[2] = sys->co[vidt[2]];
+    co[0] = sys.co[vidt[0]];
+    co[1] = sys.co[vidt[1]];
+    co[2] = sys.co[vidt[2]];
 
     normal_tri_v3(no, UNPACK3(co));
-    add_v3_v3(sys->no[vidt[0]], no);
-    add_v3_v3(sys->no[vidt[1]], no);
-    add_v3_v3(sys->no[vidt[2]], no);
+    add_v3_v3(sys.no[vidt[0]], no);
+    add_v3_v3(sys.no[vidt[1]], no);
+    add_v3_v3(sys.no[vidt[2]], no);
 
     for (j = 0; j < 3; j++) {
       const float *v1, *v2, *v3;
@@ -284,94 +284,94 @@ static void initLaplacianMatrix(LaplacianSystem *sys)
       idv[1] = vidt[(j + 1) % i];
       idv[2] = vidt[(j + 2) % i];
 
-      v1 = sys->co[idv[0]];
-      v2 = sys->co[idv[1]];
-      v3 = sys->co[idv[2]];
+      v1 = sys.co[idv[0]];
+      v2 = sys.co[idv[1]];
+      v3 = sys.co[idv[2]];
 
       w2 = cotangent_tri_weight_v3(v3, v1, v2);
       w3 = cotangent_tri_weight_v3(v2, v3, v1);
 
-      sys->delta[idv[0]][0] += v1[0] * (w2 + w3);
-      sys->delta[idv[0]][1] += v1[1] * (w2 + w3);
-      sys->delta[idv[0]][2] += v1[2] * (w2 + w3);
+      sys.delta[idv[0]][0] += v1[0] * (w2 + w3);
+      sys.delta[idv[0]][1] += v1[1] * (w2 + w3);
+      sys.delta[idv[0]][2] += v1[2] * (w2 + w3);
 
-      sys->delta[idv[0]][0] -= v2[0] * w2;
-      sys->delta[idv[0]][1] -= v2[1] * w2;
-      sys->delta[idv[0]][2] -= v2[2] * w2;
+      sys.delta[idv[0]][0] -= v2[0] * w2;
+      sys.delta[idv[0]][1] -= v2[1] * w2;
+      sys.delta[idv[0]][2] -= v2[2] * w2;
 
-      sys->delta[idv[0]][0] -= v3[0] * w3;
-      sys->delta[idv[0]][1] -= v3[1] * w3;
-      sys->delta[idv[0]][2] -= v3[2] * w3;
+      sys.delta[idv[0]][0] -= v3[0] * w3;
+      sys.delta[idv[0]][1] -= v3[1] * w3;
+      sys.delta[idv[0]][2] -= v3[2] * w3;
 
-      EIG_linear_solver_matrix_add(sys->context, idv[0], idv[1], -w2);
-      EIG_linear_solver_matrix_add(sys->context, idv[0], idv[2], -w3);
-      EIG_linear_solver_matrix_add(sys->context, idv[0], idv[0], w2 + w3);
+      EIG_linear_solver_matrix_add(sys.context, idv[0], idv[1], -w2);
+      EIG_linear_solver_matrix_add(sys.context, idv[0], idv[2], -w3);
+      EIG_linear_solver_matrix_add(sys.context, idv[0], idv[0], w2 + w3);
     }
   }
 }
 
-static void computeImplictRotations(LaplacianSystem *sys)
+static void computeImplictRotations(LaplacianSystem &sys)
 {
   int vid, *vidn = nullptr;
   float minj, mjt, qj[3], vj[3];
   int i, j, ln;
 
-  for (i = 0; i < sys->verts_num; i++) {
-    normalize_v3(sys->no[i]);
-    vidn = sys->ringv_map[i].indices;
-    ln = sys->ringv_map[i].count;
+  for (i = 0; i < sys.verts_num; i++) {
+    normalize_v3(sys.no[i]);
+    vidn = sys.ringv_map[i].indices;
+    ln = sys.ringv_map[i].count;
     minj = 1000000.0f;
     for (j = 0; j < ln; j++) {
       vid = vidn[j];
-      copy_v3_v3(qj, sys->co[vid]);
-      sub_v3_v3v3(vj, qj, sys->co[i]);
+      copy_v3_v3(qj, sys.co[vid]);
+      sub_v3_v3v3(vj, qj, sys.co[i]);
       normalize_v3(vj);
-      mjt = fabsf(dot_v3v3(vj, sys->no[i]));
+      mjt = fabsf(dot_v3v3(vj, sys.no[i]));
       if (mjt < minj) {
         minj = mjt;
-        sys->unit_verts[i] = vidn[j];
+        sys.unit_verts[i] = vidn[j];
       }
     }
   }
 }
 
-static void rotateDifferentialCoordinates(LaplacianSystem *sys)
+static void rotateDifferentialCoordinates(LaplacianSystem &sys)
 {
   float alpha, beta, gamma;
   float pj[3], ni[3], di[3];
   float uij[3], dun[3], e2[3], pi[3], fni[3], vn[3][3];
   int i, j, fidn_num, k, fi;
-  int *fidn;
+  const int *fidn;
 
-  for (i = 0; i < sys->verts_num; i++) {
-    copy_v3_v3(pi, sys->co[i]);
-    copy_v3_v3(ni, sys->no[i]);
-    k = sys->unit_verts[i];
-    copy_v3_v3(pj, sys->co[k]);
+  for (i = 0; i < sys.verts_num; i++) {
+    copy_v3_v3(pi, sys.co[i]);
+    copy_v3_v3(ni, sys.no[i]);
+    k = sys.unit_verts[i];
+    copy_v3_v3(pj, sys.co[k]);
     sub_v3_v3v3(uij, pj, pi);
     mul_v3_v3fl(dun, ni, dot_v3v3(uij, ni));
     sub_v3_v3(uij, dun);
     normalize_v3(uij);
     cross_v3_v3v3(e2, ni, uij);
-    copy_v3_v3(di, sys->delta[i]);
+    copy_v3_v3(di, sys.delta[i]);
     alpha = dot_v3v3(ni, di);
     beta = dot_v3v3(uij, di);
     gamma = dot_v3v3(e2, di);
 
-    pi[0] = EIG_linear_solver_variable_get(sys->context, 0, i);
-    pi[1] = EIG_linear_solver_variable_get(sys->context, 1, i);
-    pi[2] = EIG_linear_solver_variable_get(sys->context, 2, i);
+    pi[0] = EIG_linear_solver_variable_get(sys.context, 0, i);
+    pi[1] = EIG_linear_solver_variable_get(sys.context, 1, i);
+    pi[2] = EIG_linear_solver_variable_get(sys.context, 2, i);
     zero_v3(ni);
-    fidn_num = sys->ringf_map[i].count;
+    fidn_num = sys.ringf_map[i].count;
     for (fi = 0; fi < fidn_num; fi++) {
       const uint *vin;
-      fidn = sys->ringf_map[i].indices;
-      vin = sys->tris[fidn[fi]];
+      fidn = sys.ringf_map[i].indices;
+      vin = sys.tris[fidn[fi]];
       for (j = 0; j < 3; j++) {
-        vn[j][0] = EIG_linear_solver_variable_get(sys->context, 0, vin[j]);
-        vn[j][1] = EIG_linear_solver_variable_get(sys->context, 1, vin[j]);
-        vn[j][2] = EIG_linear_solver_variable_get(sys->context, 2, vin[j]);
-        if (vin[j] == sys->unit_verts[i]) {
+        vn[j][0] = EIG_linear_solver_variable_get(sys.context, 0, vin[j]);
+        vn[j][1] = EIG_linear_solver_variable_get(sys.context, 1, vin[j]);
+        vn[j][2] = EIG_linear_solver_variable_get(sys.context, 2, vin[j]);
+        if (vin[j] == sys.unit_verts[i]) {
           copy_v3_v3(pj, vn[j]);
         }
       }
@@ -391,147 +391,152 @@ static void rotateDifferentialCoordinates(LaplacianSystem *sys)
     fni[2] = alpha * ni[2] + beta * uij[2] + gamma * e2[2];
 
     if (len_squared_v3(fni) > FLT_EPSILON) {
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, i, fni[0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, i, fni[1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, i, fni[2]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, i, fni[0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, i, fni[1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, i, fni[2]);
     }
     else {
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, i, sys->delta[i][0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, i, sys->delta[i][1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, i, sys->delta[i][2]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, i, sys.delta[i][0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, i, sys.delta[i][1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, i, sys.delta[i][2]);
     }
   }
 }
 
-static void laplacianDeformPreview(LaplacianSystem *sys, float (*vertexCos)[3])
+static void laplacianDeformPreview(LaplacianSystem &sys, float (*vertexCos)[3])
 {
   int vid, i, j, n, na;
-  n = sys->verts_num;
-  na = sys->anchors_num;
+  n = sys.verts_num;
+  na = sys.anchors_num;
 
-  if (!sys->is_matrix_computed) {
-    sys->context = EIG_linear_least_squares_solver_new(n + na, n, 3);
+  if (!sys.is_matrix_computed) {
+    sys.context = EIG_linear_least_squares_solver_new(n + na, n, 3);
 
     for (i = 0; i < n; i++) {
-      EIG_linear_solver_variable_set(sys->context, 0, i, sys->co[i][0]);
-      EIG_linear_solver_variable_set(sys->context, 1, i, sys->co[i][1]);
-      EIG_linear_solver_variable_set(sys->context, 2, i, sys->co[i][2]);
+      EIG_linear_solver_variable_set(sys.context, 0, i, sys.co[i][0]);
+      EIG_linear_solver_variable_set(sys.context, 1, i, sys.co[i][1]);
+      EIG_linear_solver_variable_set(sys.context, 2, i, sys.co[i][2]);
     }
     for (i = 0; i < na; i++) {
-      vid = sys->index_anchors[i];
-      EIG_linear_solver_variable_set(sys->context, 0, vid, vertexCos[vid][0]);
-      EIG_linear_solver_variable_set(sys->context, 1, vid, vertexCos[vid][1]);
-      EIG_linear_solver_variable_set(sys->context, 2, vid, vertexCos[vid][2]);
+      vid = sys.index_anchors[i];
+      EIG_linear_solver_variable_set(sys.context, 0, vid, vertexCos[vid][0]);
+      EIG_linear_solver_variable_set(sys.context, 1, vid, vertexCos[vid][1]);
+      EIG_linear_solver_variable_set(sys.context, 2, vid, vertexCos[vid][2]);
     }
 
     initLaplacianMatrix(sys);
     computeImplictRotations(sys);
 
     for (i = 0; i < n; i++) {
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, i, sys->delta[i][0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, i, sys->delta[i][1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, i, sys->delta[i][2]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, i, sys.delta[i][0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, i, sys.delta[i][1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, i, sys.delta[i][2]);
     }
     for (i = 0; i < na; i++) {
-      vid = sys->index_anchors[i];
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, n + i, vertexCos[vid][0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, n + i, vertexCos[vid][1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, n + i, vertexCos[vid][2]);
-      EIG_linear_solver_matrix_add(sys->context, n + i, vid, 1.0f);
+      vid = sys.index_anchors[i];
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, n + i, vertexCos[vid][0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, n + i, vertexCos[vid][1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, n + i, vertexCos[vid][2]);
+      EIG_linear_solver_matrix_add(sys.context, n + i, vid, 1.0f);
     }
-    if (EIG_linear_solver_solve(sys->context)) {
-      sys->has_solution = true;
+    if (EIG_linear_solver_solve(sys.context)) {
+      sys.has_solution = true;
 
-      for (j = 1; j <= sys->repeat; j++) {
+      for (j = 1; j <= sys.repeat; j++) {
         rotateDifferentialCoordinates(sys);
 
         for (i = 0; i < na; i++) {
-          vid = sys->index_anchors[i];
-          EIG_linear_solver_right_hand_side_add(sys->context, 0, n + i, vertexCos[vid][0]);
-          EIG_linear_solver_right_hand_side_add(sys->context, 1, n + i, vertexCos[vid][1]);
-          EIG_linear_solver_right_hand_side_add(sys->context, 2, n + i, vertexCos[vid][2]);
+          vid = sys.index_anchors[i];
+          EIG_linear_solver_right_hand_side_add(sys.context, 0, n + i, vertexCos[vid][0]);
+          EIG_linear_solver_right_hand_side_add(sys.context, 1, n + i, vertexCos[vid][1]);
+          EIG_linear_solver_right_hand_side_add(sys.context, 2, n + i, vertexCos[vid][2]);
         }
 
-        if (!EIG_linear_solver_solve(sys->context)) {
-          sys->has_solution = false;
+        if (!EIG_linear_solver_solve(sys.context)) {
+          sys.has_solution = false;
           break;
         }
       }
-      if (sys->has_solution) {
-        for (vid = 0; vid < sys->verts_num; vid++) {
-          vertexCos[vid][0] = EIG_linear_solver_variable_get(sys->context, 0, vid);
-          vertexCos[vid][1] = EIG_linear_solver_variable_get(sys->context, 1, vid);
-          vertexCos[vid][2] = EIG_linear_solver_variable_get(sys->context, 2, vid);
+      if (sys.has_solution) {
+        for (vid = 0; vid < sys.verts_num; vid++) {
+          vertexCos[vid][0] = EIG_linear_solver_variable_get(sys.context, 0, vid);
+          vertexCos[vid][1] = EIG_linear_solver_variable_get(sys.context, 1, vid);
+          vertexCos[vid][2] = EIG_linear_solver_variable_get(sys.context, 2, vid);
         }
       }
       else {
-        sys->has_solution = false;
+        sys.has_solution = false;
       }
     }
     else {
-      sys->has_solution = false;
+      sys.has_solution = false;
     }
-    sys->is_matrix_computed = true;
+    sys.is_matrix_computed = true;
   }
-  else if (sys->has_solution) {
+  else if (sys.has_solution) {
     for (i = 0; i < n; i++) {
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, i, sys->delta[i][0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, i, sys->delta[i][1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, i, sys->delta[i][2]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, i, sys.delta[i][0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, i, sys.delta[i][1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, i, sys.delta[i][2]);
     }
     for (i = 0; i < na; i++) {
-      vid = sys->index_anchors[i];
-      EIG_linear_solver_right_hand_side_add(sys->context, 0, n + i, vertexCos[vid][0]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 1, n + i, vertexCos[vid][1]);
-      EIG_linear_solver_right_hand_side_add(sys->context, 2, n + i, vertexCos[vid][2]);
-      EIG_linear_solver_matrix_add(sys->context, n + i, vid, 1.0f);
+      vid = sys.index_anchors[i];
+      EIG_linear_solver_right_hand_side_add(sys.context, 0, n + i, vertexCos[vid][0]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 1, n + i, vertexCos[vid][1]);
+      EIG_linear_solver_right_hand_side_add(sys.context, 2, n + i, vertexCos[vid][2]);
+      EIG_linear_solver_matrix_add(sys.context, n + i, vid, 1.0f);
     }
 
-    if (EIG_linear_solver_solve(sys->context)) {
-      sys->has_solution = true;
-      for (j = 1; j <= sys->repeat; j++) {
+    if (EIG_linear_solver_solve(sys.context)) {
+      sys.has_solution = true;
+      for (j = 1; j <= sys.repeat; j++) {
         rotateDifferentialCoordinates(sys);
 
         for (i = 0; i < na; i++) {
-          vid = sys->index_anchors[i];
-          EIG_linear_solver_right_hand_side_add(sys->context, 0, n + i, vertexCos[vid][0]);
-          EIG_linear_solver_right_hand_side_add(sys->context, 1, n + i, vertexCos[vid][1]);
-          EIG_linear_solver_right_hand_side_add(sys->context, 2, n + i, vertexCos[vid][2]);
+          vid = sys.index_anchors[i];
+          EIG_linear_solver_right_hand_side_add(sys.context, 0, n + i, vertexCos[vid][0]);
+          EIG_linear_solver_right_hand_side_add(sys.context, 1, n + i, vertexCos[vid][1]);
+          EIG_linear_solver_right_hand_side_add(sys.context, 2, n + i, vertexCos[vid][2]);
         }
-        if (!EIG_linear_solver_solve(sys->context)) {
-          sys->has_solution = false;
+        if (!EIG_linear_solver_solve(sys.context)) {
+          sys.has_solution = false;
           break;
         }
       }
-      if (sys->has_solution) {
-        for (vid = 0; vid < sys->verts_num; vid++) {
-          vertexCos[vid][0] = EIG_linear_solver_variable_get(sys->context, 0, vid);
-          vertexCos[vid][1] = EIG_linear_solver_variable_get(sys->context, 1, vid);
-          vertexCos[vid][2] = EIG_linear_solver_variable_get(sys->context, 2, vid);
+      if (sys.has_solution) {
+        for (vid = 0; vid < sys.verts_num; vid++) {
+          vertexCos[vid][0] = EIG_linear_solver_variable_get(sys.context, 0, vid);
+          vertexCos[vid][1] = EIG_linear_solver_variable_get(sys.context, 1, vid);
+          vertexCos[vid][2] = EIG_linear_solver_variable_get(sys.context, 2, vid);
         }
       }
       else {
-        sys->has_solution = false;
+        sys.has_solution = false;
       }
     }
     else {
-      sys->has_solution = false;
+      sys.has_solution = false;
     }
   }
 }
 
-static bool isValidVertexGroup(LaplacianDeformModifierData *lmd, Object *ob, Mesh *mesh)
+static bool isValidVertexGroup(const LaplacianDeformModifierData &lmd,
+                               const Object *ob,
+                               const Mesh *mesh)
 {
   int defgrp_index;
   const MDeformVert *dvert = nullptr;
 
-  MOD_get_vgroup(ob, mesh, lmd->anchor_grp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ob, mesh, lmd.anchor_grp_name, &dvert, defgrp_index);
 
   return (dvert != nullptr);
 }
 
-static void initSystem(
-    LaplacianDeformModifierData *lmd, Object *ob, Mesh *mesh, float (*vertexCos)[3], int verts_num)
+static void initSystem(LaplacianDeformModifierData &lmd,
+                       const Object *ob,
+                       const Mesh *mesh,
+                       float (*vertexCos)[3],
+                       int verts_num)
 {
   int i;
   int defgrp_index;
@@ -540,7 +545,7 @@ static void initSystem(
   const MDeformVert *dvert = nullptr;
   const MDeformVert *dv = nullptr;
   LaplacianSystem *sys;
-  const bool invert_vgroup = (lmd->flag & MOD_LAPLACIANDEFORM_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (lmd.flag & MOD_LAPLACIANDEFORM_INVERT_VGROUP) != 0;
 
   if (isValidVertexGroup(lmd, ob, mesh)) {
     int *index_anchors = MEM_new_array_uninitialized<int>(size_t(verts_num),
@@ -550,7 +555,7 @@ static void initSystem(
 
     STACK_INIT(index_anchors, verts_num);
 
-    MOD_get_vgroup(ob, mesh, lmd->anchor_grp_name, &dvert, &defgrp_index);
+    MOD_get_vgroup(ob, mesh, lmd.anchor_grp_name, &dvert, defgrp_index);
     BLI_assert(dvert != nullptr);
     dv = dvert;
     for (i = 0; i < verts_num; i++) {
@@ -567,20 +572,16 @@ static void initSystem(
     const Span<int3> corner_tris = mesh->corner_tris();
 
     anchors_num = STACK_SIZE(index_anchors);
-    lmd->cache_system = initLaplacianSystem(verts_num,
-                                            edges.size(),
-                                            corner_tris.size(),
-                                            anchors_num,
-                                            lmd->anchor_grp_name,
-                                            lmd->repeat);
-    sys = static_cast<LaplacianSystem *>(lmd->cache_system);
+    lmd.cache_system = &initLaplacianSystem(
+        verts_num, edges.size(), corner_tris.size(), anchors_num, lmd.anchor_grp_name, lmd.repeat);
+    sys = static_cast<LaplacianSystem *>(lmd.cache_system);
     memcpy(sys->index_anchors, index_anchors, sizeof(int) * anchors_num);
     memcpy(sys->co, vertexCos, sizeof(float[3]) * verts_num);
     MEM_delete(index_anchors);
-    lmd->vertexco = MEM_new_array_uninitialized<float>(3 * size_t(verts_num), __func__);
-    lmd->vertexco_sharing_info = implicit_sharing::info_for_mem_free(lmd->vertexco);
-    memcpy(lmd->vertexco, vertexCos, sizeof(float[3]) * verts_num);
-    lmd->verts_num = verts_num;
+    lmd.vertexco = MEM_new_array_uninitialized<float>(3 * size_t(verts_num), __func__);
+    lmd.vertexco_sharing_info = &implicit_sharing::info_for_mem_free(lmd.vertexco);
+    memcpy(lmd.vertexco, vertexCos, sizeof(float[3]) * verts_num);
+    lmd.verts_num = verts_num;
 
     createFaceRingMap(
         mesh->verts_num, corner_tris, corner_verts, &sys->ringf_map, &sys->ringf_indices);
@@ -594,9 +595,9 @@ static void initSystem(
   }
 }
 
-static int isSystemDifferent(LaplacianDeformModifierData *lmd,
-                             Object *ob,
-                             Mesh *mesh,
+static int isSystemDifferent(LaplacianDeformModifierData &lmd,
+                             const Object *ob,
+                             const Mesh *mesh,
                              int verts_num)
 {
   int i;
@@ -605,19 +606,19 @@ static int isSystemDifferent(LaplacianDeformModifierData *lmd,
   float wpaint;
   const MDeformVert *dvert = nullptr;
   const MDeformVert *dv = nullptr;
-  LaplacianSystem *sys = static_cast<LaplacianSystem *>(lmd->cache_system);
-  const bool invert_vgroup = (lmd->flag & MOD_LAPLACIANDEFORM_INVERT_VGROUP) != 0;
+  const LaplacianSystem &sys = *static_cast<LaplacianSystem *>(lmd.cache_system);
+  const bool invert_vgroup = (lmd.flag & MOD_LAPLACIANDEFORM_INVERT_VGROUP) != 0;
 
-  if (sys->verts_num != verts_num) {
+  if (sys.verts_num != verts_num) {
     return LAPDEFORM_SYSTEM_CHANGE_VERTEXES;
   }
-  if (sys->edges_num != mesh->edges_num) {
+  if (sys.edges_num != mesh->edges_num) {
     return LAPDEFORM_SYSTEM_CHANGE_EDGES;
   }
-  if (!STREQ(lmd->anchor_grp_name, sys->anchor_grp_name)) {
+  if (!STREQ(lmd.anchor_grp_name, sys.anchor_grp_name)) {
     return LAPDEFORM_SYSTEM_ONLY_CHANGE_GROUP;
   }
-  MOD_get_vgroup(ob, mesh, lmd->anchor_grp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ob, mesh, lmd.anchor_grp_name, &dvert, defgrp_index);
   if (!dvert) {
     return LAPDEFORM_SYSTEM_CHANGE_NOT_VALID_GROUP;
   }
@@ -630,97 +631,98 @@ static int isSystemDifferent(LaplacianDeformModifierData *lmd,
       anchors_num++;
     }
   }
-  if (sys->anchors_num != anchors_num) {
+  if (sys.anchors_num != anchors_num) {
     return LAPDEFORM_SYSTEM_ONLY_CHANGE_ANCHORS;
   }
 
   return LAPDEFORM_SYSTEM_NOT_CHANGE;
 }
 
-static void LaplacianDeformModifier_do(
-    LaplacianDeformModifierData *lmd, Object *ob, Mesh *mesh, float (*vertexCos)[3], int verts_num)
+static void LaplacianDeformModifier_do(LaplacianDeformModifierData &lmd,
+                                       const Object *ob,
+                                       const Mesh *mesh,
+                                       float (*vertexCos)[3],
+                                       int verts_num)
 {
   float (*filevertexCos)[3];
   int sysdif;
   LaplacianSystem *sys = nullptr;
   filevertexCos = nullptr;
-  if (!(lmd->flag & MOD_LAPLACIANDEFORM_BIND)) {
-    if (lmd->cache_system) {
-      sys = static_cast<LaplacianSystem *>(lmd->cache_system);
+  if (!(lmd.flag & MOD_LAPLACIANDEFORM_BIND)) {
+    if (lmd.cache_system) {
+      sys = static_cast<LaplacianSystem *>(lmd.cache_system);
       deleteLaplacianSystem(sys);
-      lmd->cache_system = nullptr;
+      lmd.cache_system = nullptr;
     }
-    lmd->verts_num = 0;
-    implicit_sharing::free_shared_data(&lmd->vertexco, &lmd->vertexco_sharing_info);
+    lmd.verts_num = 0;
+    implicit_sharing::free_shared_data(&lmd.vertexco, &lmd.vertexco_sharing_info);
     return;
   }
-  if (lmd->cache_system) {
+  if (lmd.cache_system) {
     sysdif = isSystemDifferent(lmd, ob, mesh, verts_num);
-    sys = static_cast<LaplacianSystem *>(lmd->cache_system);
+    sys = static_cast<LaplacianSystem *>(lmd.cache_system);
     if (sysdif) {
       if (ELEM(sysdif, LAPDEFORM_SYSTEM_ONLY_CHANGE_ANCHORS, LAPDEFORM_SYSTEM_ONLY_CHANGE_GROUP)) {
         filevertexCos = MEM_new_array_uninitialized<float[3]>(size_t(verts_num), __func__);
-        memcpy(filevertexCos, lmd->vertexco, sizeof(float[3]) * verts_num);
-        implicit_sharing::free_shared_data(&lmd->vertexco, &lmd->vertexco_sharing_info);
-        lmd->verts_num = 0;
+        memcpy(filevertexCos, lmd.vertexco, sizeof(float[3]) * verts_num);
+        implicit_sharing::free_shared_data(&lmd.vertexco, &lmd.vertexco_sharing_info);
+        lmd.verts_num = 0;
         deleteLaplacianSystem(sys);
-        lmd->cache_system = nullptr;
+        lmd.cache_system = nullptr;
         initSystem(lmd, ob, mesh, filevertexCos, verts_num);
-        sys = static_cast<LaplacianSystem *>(lmd->cache_system); /* may have been reallocated */
+        sys = static_cast<LaplacianSystem *>(lmd.cache_system); /* may have been reallocated */
         MEM_SAFE_DELETE(filevertexCos);
         if (sys) {
-          laplacianDeformPreview(sys, vertexCos);
+          laplacianDeformPreview(*sys, vertexCos);
         }
       }
       else {
         if (sysdif == LAPDEFORM_SYSTEM_CHANGE_VERTEXES) {
           BKE_modifier_set_error(
-              ob, &lmd->modifier, "Vertices changed from %d to %d", lmd->verts_num, verts_num);
+              ob, lmd.modifier, "Vertices changed from %d to %d", lmd.verts_num, verts_num);
         }
         else if (sysdif == LAPDEFORM_SYSTEM_CHANGE_EDGES) {
           BKE_modifier_set_error(
-              ob, &lmd->modifier, "Edges changed from %d to %d", sys->edges_num, mesh->edges_num);
+              ob, lmd.modifier, "Edges changed from %d to %d", sys->edges_num, mesh->edges_num);
         }
         else if (sysdif == LAPDEFORM_SYSTEM_CHANGE_NOT_VALID_GROUP) {
           BKE_modifier_set_error(ob,
-                                 &lmd->modifier,
+                                 lmd.modifier,
                                  "Vertex group '%s' is not valid, or maybe empty",
                                  sys->anchor_grp_name);
         }
       }
     }
     else {
-      sys->repeat = lmd->repeat;
-      laplacianDeformPreview(sys, vertexCos);
+      sys->repeat = lmd.repeat;
+      laplacianDeformPreview(*sys, vertexCos);
     }
   }
   else {
     if (!isValidVertexGroup(lmd, ob, mesh)) {
-      BKE_modifier_set_error(ob,
-                             &lmd->modifier,
-                             "Vertex group '%s' is not valid, or maybe empty",
-                             lmd->anchor_grp_name);
-      lmd->flag &= ~MOD_LAPLACIANDEFORM_BIND;
+      BKE_modifier_set_error(
+          ob, lmd.modifier, "Vertex group '%s' is not valid, or maybe empty", lmd.anchor_grp_name);
+      lmd.flag &= ~MOD_LAPLACIANDEFORM_BIND;
     }
-    else if (lmd->verts_num > 0 && lmd->verts_num == verts_num) {
+    else if (lmd.verts_num > 0 && lmd.verts_num == verts_num) {
       filevertexCos = MEM_new_array_uninitialized<float[3]>(size_t(verts_num),
                                                             "TempDeformCoordinates");
-      memcpy(filevertexCos, lmd->vertexco, sizeof(float[3]) * verts_num);
-      implicit_sharing::free_shared_data(&lmd->vertexco, &lmd->vertexco_sharing_info);
-      lmd->verts_num = 0;
+      memcpy(filevertexCos, lmd.vertexco, sizeof(float[3]) * verts_num);
+      implicit_sharing::free_shared_data(&lmd.vertexco, &lmd.vertexco_sharing_info);
+      lmd.verts_num = 0;
       initSystem(lmd, ob, mesh, filevertexCos, verts_num);
-      sys = static_cast<LaplacianSystem *>(lmd->cache_system);
+      sys = static_cast<LaplacianSystem *>(lmd.cache_system);
       MEM_SAFE_DELETE(filevertexCos);
-      laplacianDeformPreview(sys, vertexCos);
+      laplacianDeformPreview(*sys, vertexCos);
     }
     else {
       initSystem(lmd, ob, mesh, vertexCos, verts_num);
-      sys = static_cast<LaplacianSystem *>(lmd->cache_system);
-      laplacianDeformPreview(sys, vertexCos);
+      sys = static_cast<LaplacianSystem *>(lmd.cache_system);
+      laplacianDeformPreview(*sys, vertexCos);
     }
   }
   if (sys && sys->is_matrix_computed && !sys->has_solution) {
-    BKE_modifier_set_error(ob, &lmd->modifier, "The system did not find a solution");
+    BKE_modifier_set_error(ob, lmd.modifier, "The system did not find a solution");
   }
 }
 
@@ -730,44 +732,44 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(lmd, modifier);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const LaplacianDeformModifierData *lmd = reinterpret_cast<const LaplacianDeformModifierData *>(
+  const LaplacianDeformModifierData &lmd = *reinterpret_cast<const LaplacianDeformModifierData *>(
       md);
-  LaplacianDeformModifierData *tlmd = reinterpret_cast<LaplacianDeformModifierData *>(target);
+  LaplacianDeformModifierData &tlmd = reinterpret_cast<LaplacianDeformModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
   implicit_sharing::copy_shared_pointer(
-      lmd->vertexco, lmd->vertexco_sharing_info, &tlmd->vertexco, &tlmd->vertexco_sharing_info);
-  tlmd->cache_system = nullptr;
+      lmd.vertexco, lmd.vertexco_sharing_info, &tlmd.vertexco, &tlmd.vertexco_sharing_info);
+  tlmd.cache_system = nullptr;
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  LaplacianDeformModifierData *lmd = reinterpret_cast<LaplacianDeformModifierData *>(md);
-  if (lmd->anchor_grp_name[0]) {
+  const LaplacianDeformModifierData &lmd = *reinterpret_cast<LaplacianDeformModifierData *>(md);
+  if (lmd.anchor_grp_name[0]) {
     return false;
   }
   return true;
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  LaplacianDeformModifierData *lmd = reinterpret_cast<LaplacianDeformModifierData *>(md);
+  const LaplacianDeformModifierData &lmd = *reinterpret_cast<LaplacianDeformModifierData *>(md);
 
-  if (lmd->anchor_grp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (lmd.anchor_grp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  LaplacianDeformModifier_do(reinterpret_cast<LaplacianDeformModifierData *>(md),
-                             ctx->object,
+  LaplacianDeformModifier_do(*reinterpret_cast<LaplacianDeformModifierData *>(md),
+                             ctx.object,
                              mesh,
                              reinterpret_cast<float (*)[3]>(positions.data()),
                              positions.size());
@@ -775,13 +777,13 @@ static void deform_verts(ModifierData *md,
 
 static void free_data(ModifierData *md)
 {
-  LaplacianDeformModifierData *lmd = reinterpret_cast<LaplacianDeformModifierData *>(md);
-  LaplacianSystem *sys = static_cast<LaplacianSystem *>(lmd->cache_system);
+  LaplacianDeformModifierData &lmd = *reinterpret_cast<LaplacianDeformModifierData *>(md);
+  LaplacianSystem *sys = static_cast<LaplacianSystem *>(lmd.cache_system);
   if (sys) {
     deleteLaplacianSystem(sys);
   }
-  implicit_sharing::free_shared_data(&lmd->vertexco, &lmd->vertexco_sharing_info);
-  lmd->verts_num = 0;
+  implicit_sharing::free_shared_data(&lmd.vertexco, &lmd.vertexco_sharing_info);
+  lmd.verts_num = 0;
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -789,16 +791,16 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  bool is_bind = RNA_boolean_get(ptr, "is_bind");
-  bool has_vertex_group = RNA_string_length(ptr, "vertex_group") != 0;
+  bool is_bind = RNA_boolean_get(&ptr, "is_bind");
+  bool has_vertex_group = RNA_string_length(&ptr, "vertex_group") != 0;
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   layout.separator();
 
@@ -809,23 +811,23 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_LaplacianDeform, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID *id_owner, const ModifierData &md)
 {
-  const LaplacianDeformModifierData *lmd = reinterpret_cast<const LaplacianDeformModifierData *>(
+  const LaplacianDeformModifierData &lmd = reinterpret_cast<const LaplacianDeformModifierData &>(
       md);
-  const bool is_undo = writer->is_undo();
+  const bool is_undo = writer.is_undo();
   const bool without_bind_data = ID_IS_OVERRIDE_LIBRARY(id_owner) && !is_undo &&
-                                 (md->flag & eModifierFlag_OverrideLibrary_Local) == 0;
+                                 (md.flag & eModifierFlag_OverrideLibrary_Local) == 0;
   if (without_bind_data) {
     /* Modifier coming from linked data cannot be bound from an override, so we can remove all
      * binding data, can save a significant amount of memory. */
     BLI_assert(!ID_IS_LINKED(id_owner));
-    writer->write_struct(lmd, [](BlendStructWriter<LaplacianDeformModifierData> &struct_writer) {
+    writer.write_struct(&lmd, [](BlendStructWriter<LaplacianDeformModifierData> &struct_writer) {
       struct_writer.shallow_data.verts_num = 0;
       struct_writer.shallow_data.vertexco = nullptr;
       struct_writer.shallow_data.vertexco_sharing_info = nullptr;
@@ -833,27 +835,27 @@ static void blend_write(BlendWriter *writer, const ID *id_owner, const ModifierD
     return;
   }
 
-  if (lmd->vertexco != nullptr) {
-    writer->write_shared(lmd->vertexco,
-                         sizeof(float[3]) * lmd->verts_num,
-                         lmd->vertexco_sharing_info,
-                         [&]() { writer->write_float3_array(lmd->verts_num, lmd->vertexco); });
+  if (lmd.vertexco != nullptr) {
+    writer.write_shared(lmd.vertexco,
+                        sizeof(float[3]) * lmd.verts_num,
+                        lmd.vertexco_sharing_info,
+                        [&]() { writer.write_float3_array(lmd.verts_num, lmd.vertexco); });
   }
 
-  writer->write_struct(lmd);
+  writer.write_struct(&lmd);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  LaplacianDeformModifierData *lmd = reinterpret_cast<LaplacianDeformModifierData *>(md);
+  LaplacianDeformModifierData &lmd = reinterpret_cast<LaplacianDeformModifierData &>(md);
 
-  if (lmd->vertexco) {
-    lmd->vertexco_sharing_info = BLO_read_shared(reader, &lmd->vertexco, [&]() {
-      BLO_read_array_and_validate_size(reader, &lmd->vertexco, &lmd->verts_num, 3);
-      return lmd->vertexco ? implicit_sharing::info_for_mem_free(lmd->vertexco) : nullptr;
+  if (lmd.vertexco) {
+    lmd.vertexco_sharing_info = BLO_read_shared(reader, &lmd.vertexco, [&]() {
+      BLO_read_array_and_validate_size(&reader, &lmd.vertexco, &lmd.verts_num, 3);
+      return lmd.vertexco ? &implicit_sharing::info_for_mem_free(lmd.vertexco) : nullptr;
     });
   }
-  lmd->cache_system = nullptr;
+  lmd.cache_system = nullptr;
 }
 
 ModifierTypeInfo modifierType_LaplacianDeform = {

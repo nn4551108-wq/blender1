@@ -20,10 +20,10 @@ NODE_STORAGE_FUNCS(NodeCMPCombSepColor)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeCMPCombSepColor *data = MEM_new<NodeCMPCombSepColor>(__func__);
-  data->mode = CMP_NODE_COMBSEP_COLOR_RGB;
-  data->ycc_mode = BLI_YCC_ITU_BT709;
-  node->storage = data;
+  NodeCMPCombSepColor &data = *MEM_new<NodeCMPCombSepColor>(__func__);
+  data.mode = CMP_NODE_COMBSEP_COLOR_RGB;
+  data.ycc_mode = BLI_YCC_ITU_BT709;
+  node->storage = &data;
 }
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -96,33 +96,33 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  switch (node_storage(*node).mode) {
+  switch (node_storage(node).mode) {
     case CMP_NODE_COMBSEP_COLOR_RGB:
-      return GPU_stack_link(material, node, "node_composite_combine_rgba", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_combine_rgba", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_HSV:
-      return GPU_stack_link(material, node, "node_composite_combine_hsva", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_combine_hsva", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_HSL:
-      return GPU_stack_link(material, node, "node_composite_combine_hsla", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_combine_hsla", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_YUV:
       return GPU_stack_link(
-          material, node, "node_composite_combine_yuva_itu_709", inputs, outputs);
+          material, &node, "node_composite_combine_yuva_itu_709", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_YCC:
-      switch (node_storage(*node).ycc_mode) {
+      switch (node_storage(node).ycc_mode) {
         case BLI_YCC_ITU_BT601:
           return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_itu_601", inputs, outputs);
+              material, &node, "node_composite_combine_ycca_itu_601", inputs, outputs);
         case BLI_YCC_ITU_BT709:
           return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_itu_709", inputs, outputs);
+              material, &node, "node_composite_combine_ycca_itu_709", inputs, outputs);
         case BLI_YCC_JFIF_0_255:
           return GPU_stack_link(
-              material, node, "node_composite_combine_ycca_jpeg", inputs, outputs);
+              material, &node, "node_composite_combine_ycca_jpeg", inputs, outputs);
       }
   }
 
@@ -164,7 +164,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
       "Combine Color YUVA",
       [](const float y, const float u, const float v, const float a) -> Color {
         Color result;
-        yuv_to_rgb(y, u, v, &result.r, &result.g, &result.b, BLI_YUV_ITU_BT709);
+        yuv_to_rgb(y, u, v, result.r, result.g, result.b, BLI_YUV_ITU_BT709);
         result.a = a;
         return result;
       },
@@ -174,13 +174,8 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
       "Combine Color YCCA ITU 601",
       [](const float y, const float cb, const float cr, const float a) -> Color {
         Color result;
-        ycc_to_rgb(y * 255.0f,
-                   cb * 255.0f,
-                   cr * 255.0f,
-                   &result.r,
-                   &result.g,
-                   &result.b,
-                   BLI_YCC_ITU_BT601);
+        ycc_to_rgb(
+            y * 255.0f, cb * 255.0f, cr * 255.0f, result.r, result.g, result.b, BLI_YCC_ITU_BT601);
         result.a = a;
         return result;
       },
@@ -190,13 +185,8 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
       "Combine Color YCCA ITU 709",
       [](const float y, const float cb, const float cr, const float a) -> Color {
         Color result;
-        ycc_to_rgb(y * 255.0f,
-                   cb * 255.0f,
-                   cr * 255.0f,
-                   &result.r,
-                   &result.g,
-                   &result.b,
-                   BLI_YCC_ITU_BT709);
+        ycc_to_rgb(
+            y * 255.0f, cb * 255.0f, cr * 255.0f, result.r, result.g, result.b, BLI_YCC_ITU_BT709);
         result.a = a;
         return result;
       },
@@ -209,9 +199,9 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
         ycc_to_rgb(y * 255.0f,
                    cb * 255.0f,
                    cr * 255.0f,
-                   &result.r,
-                   &result.g,
-                   &result.b,
+                   result.r,
+                   result.g,
+                   result.b,
                    BLI_YCC_JFIF_0_255);
         result.a = a;
         return result;
@@ -250,7 +240,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeCombineColor"_ustr, CMP_NODE_COMBINE_COLOR);
+  cmp_node_type_base(ntype, "CompositorNodeCombineColor"_ustr, CMP_NODE_COMBINE_COLOR);
   ntype.ui_name = "Combine Color";
   ntype.ui_description = "Combine an image from its composite color channels";
   ntype.enum_name_legacy = "COMBINE_COLOR";

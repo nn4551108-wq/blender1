@@ -32,20 +32,20 @@ struct GPUSelectNextState {
 static GPUSelectNextState g_state = {};
 
 void gpu_select_next_begin(GPUSelectBuffer *buffer,
-                           const rcti *input,
+                           const rcti &input,
                            const int radius,
                            GPUSelectMode mode)
 
 {
   g_state.buffer = buffer;
-  g_state.rect = *input;
+  g_state.rect = input;
   g_state.mode = mode;
   g_state.radius = radius;
 }
 
 int2 gpu_select_next_get_pick_area_center()
 {
-  return int2(BLI_rcti_size_x(&g_state.rect) / 2, BLI_rcti_size_y(&g_state.rect) / 2);
+  return int2(BLI_rcti_size_x(&g_state.rect) / 2, BLI_rcti_size_y(g_state.rect) / 2);
 }
 
 GPUSelectMode gpu_select_next_get_mode()
@@ -58,7 +58,7 @@ int gpu_select_next_get_radius()
   return g_state.radius;
 }
 
-void gpu_select_next_set_result(GPUSelectResult *hit_buf, uint hit_len)
+void gpu_select_next_set_result(const GPUSelectResult *hit_buf, uint hit_len)
 {
   const int old_size = g_state.buffer->storage.size();
   g_state.buffer->storage.resize(old_size + hit_len);

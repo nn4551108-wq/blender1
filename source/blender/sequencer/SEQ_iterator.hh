@@ -32,10 +32,10 @@ using ForEachFunc = bool (*)(Strip *strip, void *user_data);
  *
  * \param callback: Return false to stop iterating.
  */
-void foreach_strip(ListBaseT<Strip> *seqbase, ForEachFunc callback, void *user_data);
+void foreach_strip(ListBaseT<Strip> &seqbase, ForEachFunc callback, void *user_data);
 
 /** Same as above, but using a more modern FunctionRef as callback. */
-void foreach_strip(ListBaseT<Strip> *seqbase, FunctionRef<bool(Strip *)> callback);
+void foreach_strip(ListBaseT<Strip> &seqbase, FunctionRef<bool(Strip *)> callback);
 
 /* -------------------------------------------------------------------- */
 /** \name Expand Strips
@@ -84,25 +84,25 @@ void expand_strips(Editing *ed, VectorSet<Strip *> &strips, StripRelation includ
 /**
  * Query all selected strips in seqbase.
  */
-VectorSet<Strip *> query_selected_strips(ListBaseT<Strip> *seqbase);
+VectorSet<Strip *> query_selected_strips(ListBaseT<Strip> &seqbase);
 /**
  * Query all unselected strips in seqbase.
  */
-VectorSet<Strip *> query_unselected_strips(ListBaseT<Strip> *seqbase);
+VectorSet<Strip *> query_unselected_strips(ListBaseT<Strip> &seqbase);
 /**
  * Query all strips in seqbase. This does not include strips nested in meta strips.
  */
-VectorSet<Strip *> query_all_strips(ListBaseT<Strip> *seqbase);
+VectorSet<Strip *> query_all_strips(ListBaseT<Strip> &seqbase);
 /**
  * Query all strips in seqbase and nested meta strips.
  */
-VectorSet<Strip *> query_all_strips_recursive(const ListBaseT<Strip> *seqbase);
+VectorSet<Strip *> query_all_strips_recursive(const ListBaseT<Strip> &seqbase);
 
 /**
  * Query strips at \a timeline_frame in seqbase and nested meta strips.
  */
 VectorSet<Strip *> query_strips_recursive_at_frame(const Scene *scene,
-                                                   const ListBaseT<Strip> *seqbase,
+                                                   const ListBaseT<Strip> &seqbase,
                                                    int timeline_frame);
 
 /**
@@ -116,8 +116,8 @@ VectorSet<Strip *> query_strips_recursive_at_frame(const Scene *scene,
  * \note Pass \a displayed_channel of 0 to consider all channels.
  */
 VectorSet<Strip *> query_rendered_strips(const Scene *scene,
-                                         ListBaseT<SeqTimelineChannel> *channels,
-                                         ListBaseT<Strip> *seqbase,
+                                         const ListBaseT<SeqTimelineChannel> *channels,
+                                         ListBaseT<Strip> &seqbase,
                                          int timeline_frame,
                                          int displayed_channel);
 
@@ -126,8 +126,8 @@ VectorSet<Strip *> query_rendered_strips(const Scene *scene,
  * \copydoc #query_rendered_strips
  */
 Vector<Strip *> query_rendered_strips_sorted(const Scene *scene,
-                                             ListBaseT<SeqTimelineChannel> *channels,
-                                             ListBaseT<Strip> *seqbase,
+                                             const ListBaseT<SeqTimelineChannel> *channels,
+                                             ListBaseT<Strip> &seqbase,
                                              int timeline_frame,
                                              int chanshown);
 
@@ -139,7 +139,7 @@ Vector<Strip *> query_rendered_strips_sorted(const Scene *scene,
  *
  * \note Take care when changing the logic of this function since order matters.
  */
-bool must_render_strip(const VectorSet<Strip *> &strip_stack, Strip *target_strip);
+bool must_render_strip(const VectorSet<Strip *> &strip_stack, const Strip *target_strip);
 
 /** \} */
 

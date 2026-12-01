@@ -109,7 +109,7 @@ struct ExprPyLike_Parsed {
 /** \name Public API
  * \{ */
 
-void BLI_expr_pylike_free(ExprPyLike_Parsed *expr)
+void BLI_expr_pylike_free(const ExprPyLike_Parsed *expr)
 {
   MEM_delete(expr);
 }
@@ -150,9 +150,9 @@ bool BLI_expr_pylike_is_using_param(const ExprPyLike_Parsed *expr, int index)
 eExprPyLike_EvalStatus BLI_expr_pylike_eval(ExprPyLike_Parsed *expr,
                                             const double *param_values,
                                             int param_values_len,
-                                            double *r_result)
+                                            double &r_result)
 {
-  *r_result = 0.0;
+  r_result = 0.0;
 
   if (!BLI_expr_pylike_is_valid(expr)) {
     return EXPR_PYLIKE_INVALID;
@@ -258,7 +258,7 @@ eExprPyLike_EvalStatus BLI_expr_pylike_eval(ExprPyLike_Parsed *expr,
 
 #undef FAIL_IF
 
-  *r_result = stack[0];
+  r_result = stack[0];
 
   /* Detect floating point evaluation errors. */
   int flags = fetestexcept(FE_DIVBYZERO | FE_INVALID);
@@ -387,7 +387,7 @@ struct BuiltinOpDef {
   std::variant<UnaryOpFunc, BinaryOpFunc, TernaryOpFunc> funcptr;
 
   /* Returns the required argument count of the given function call code. */
-  int arg_count()
+  int arg_count() const
   {
     if (std::holds_alternative<UnaryOpFunc>(funcptr)) {
       return 1;
@@ -509,39 +509,39 @@ struct ExprParseState {
 };
 
 /* Add one operation and track stack usage. */
-static ExprOp *parse_add_op(ExprParseState *state, eOpCode code, int stack_delta)
+static ExprOp &parse_add_op(ExprParseState &state, eOpCode code, int stack_delta)
 {
   /* track evaluation stack depth */
-  state->stack_ptr += stack_delta;
-  CLAMP_MIN(state->stack_ptr, 0);
-  CLAMP_MIN(state->max_stack, state->stack_ptr);
+  state.stack_ptr += stack_delta;
+  CLAMP_MIN(state.stack_ptr, 0);
+  CLAMP_MIN(state.max_stack, state.stack_ptr);
 
   /* allocate the new instruction */
   ExprOp op{code};
-  state->ops.append(op);
-  return &state->ops.last();
+  state.ops.append(op);
+  return state.ops.last();
 }
 
 /* Add one jump operation and return an index for parse_set_jump. */
-static int parse_add_jump(ExprParseState *state, eOpCode code)
+static int parse_add_jump(ExprParseState &state, eOpCode code)
 {
   parse_add_op(state, code, -1);
-  return state->last_jmp = state->ops.size();
+  return state.last_jmp = state.ops.size();
 }
 
 /* Set the jump offset in a previously added jump operation. */
-static void parse_set_jump(ExprParseState *state, int jump)
+static void parse_set_jump(ExprParseState &state, int jump)
 {
-  state->last_jmp = state->ops.size();
-  state->ops[jump - 1].jmp_offset = state->ops.size() - jump;
+  state.last_jmp = state.ops.size();
+  state.ops[jump - 1].jmp_offset = state.ops.size() - jump;
 }
 
 /* Add a function call operation, applying constant folding when possible. */
-static bool parse_add_func(ExprParseState *state,
+static bool parse_add_func(ExprParseState &state,
                            std::variant<UnaryOpFunc, BinaryOpFunc, TernaryOpFunc> funcptr)
 {
-  ExprOp *prev_ops = state->ops.end();
-  int jmp_gap = state->ops.size() - state->last_jmp;
+  ExprOp *prev_ops = state.ops.end();
+  int jmp_gap = state.ops.size() - state.last_jmp;
 
   feclearexcept(FE_ALL_EXCEPT);
 
@@ -559,7 +559,7 @@ static bool parse_add_func(ExprParseState *state,
       }
     }
 
-    parse_add_op(state, OPCODE_FUNC1, 0)->arg.func1 = func;
+    parse_add_op(state, OPCODE_FUNC1, 0).arg.func1 = func;
   }
   else if (std::holds_alternative<BinaryOpFunc>(funcptr)) {
     BinaryOpFunc func = std::get<BinaryOpFunc>(funcptr);
@@ -572,13 +572,13 @@ static bool parse_add_func(ExprParseState *state,
 
       if (fetestexcept(FE_DIVBYZERO | FE_INVALID) == 0) {
         prev_ops[-2].arg.dval = result;
-        state->ops.resize(state->ops.size() - 1);
-        state->stack_ptr--;
+        state.ops.resize(state.ops.size() - 1);
+        state.stack_ptr--;
         return true;
       }
     }
 
-    parse_add_op(state, OPCODE_FUNC2, -1)->arg.func2 = func;
+    parse_add_op(state, OPCODE_FUNC2, -1).arg.func2 = func;
   }
   else if (std::holds_alternative<TernaryOpFunc>(funcptr)) {
     TernaryOpFunc func = std::get<TernaryOpFunc>(funcptr);
@@ -593,13 +593,13 @@ static bool parse_add_func(ExprParseState *state,
 
       if (fetestexcept(FE_DIVBYZERO | FE_INVALID) == 0) {
         prev_ops[-3].arg.dval = result;
-        state->ops.resize(state->ops.size() - 2);
-        state->stack_ptr -= 2;
+        state.ops.resize(state.ops.size() - 2);
+        state.stack_ptr -= 2;
         return true;
       }
     }
 
-    parse_add_op(state, OPCODE_FUNC3, -2)->arg.func3 = func;
+    parse_add_op(state, OPCODE_FUNC3, -2).arg.func3 = func;
   }
   else {
     BLI_assert(false);
@@ -610,99 +610,99 @@ static bool parse_add_func(ExprParseState *state,
 }
 
 /* Extract the next token from raw characters. */
-static bool parse_next_token(ExprParseState *state)
+static bool parse_next_token(ExprParseState &state)
 {
   /* Skip white-space. */
-  while (isspace(*state->cur)) {
-    state->cur++;
+  while (isspace(*state.cur)) {
+    state.cur++;
   }
 
   /* End of string. */
-  if (*state->cur == 0) {
-    state->token = 0;
+  if (*state.cur == 0) {
+    state.token = 0;
     return true;
   }
 
   /* Floating point numbers. */
-  if (isdigit(*state->cur) || (state->cur[0] == '.' && isdigit(state->cur[1]))) {
-    char *end, *out = state->tokenbuf.data();
+  if (isdigit(*state.cur) || (state.cur[0] == '.' && isdigit(state.cur[1]))) {
+    char *end, *out = state.tokenbuf.data();
     bool is_float = false;
 
-    while (isdigit(*state->cur)) {
-      *out++ = *state->cur++;
+    while (isdigit(*state.cur)) {
+      *out++ = *state.cur++;
     }
 
-    if (*state->cur == '.') {
+    if (*state.cur == '.') {
       is_float = true;
-      *out++ = *state->cur++;
+      *out++ = *state.cur++;
 
-      while (isdigit(*state->cur)) {
-        *out++ = *state->cur++;
+      while (isdigit(*state.cur)) {
+        *out++ = *state.cur++;
       }
     }
 
-    if (ELEM(*state->cur, 'e', 'E')) {
+    if (ELEM(*state.cur, 'e', 'E')) {
       is_float = true;
-      *out++ = *state->cur++;
+      *out++ = *state.cur++;
 
-      if (ELEM(*state->cur, '+', '-')) {
-        *out++ = *state->cur++;
+      if (ELEM(*state.cur, '+', '-')) {
+        *out++ = *state.cur++;
       }
 
-      CHECK_ERROR(isdigit(*state->cur));
+      CHECK_ERROR(isdigit(*state.cur));
 
-      while (isdigit(*state->cur)) {
-        *out++ = *state->cur++;
+      while (isdigit(*state.cur)) {
+        *out++ = *state.cur++;
       }
     }
 
     *out = 0;
 
     /* Forbid C-style octal constants. */
-    if (!is_float && state->tokenbuf[0] == '0') {
-      for (char *p = state->tokenbuf.data() + 1; *p; p++) {
+    if (!is_float && state.tokenbuf[0] == '0') {
+      for (const char *p = state.tokenbuf.data() + 1; *p; p++) {
         if (*p != '0') {
           return false;
         }
       }
     }
 
-    state->token = TOKEN_NUMBER;
-    state->tokenval = strtod(state->tokenbuf.data(), &end);
+    state.token = TOKEN_NUMBER;
+    state.tokenval = strtod(state.tokenbuf.data(), &end);
     return (end == out);
   }
 
   /* ?= tokens */
-  if (state->cur[1] == '=' && strchr(token_eq_characters, state->cur[0])) {
-    state->token = MAKE_CHAR2(state->cur[0], state->cur[1]);
-    state->cur += 2;
+  if (state.cur[1] == '=' && strchr(token_eq_characters, state.cur[0])) {
+    state.token = MAKE_CHAR2(state.cur[0], state.cur[1]);
+    state.cur += 2;
     return true;
   }
 
   /* Special characters (single character tokens) */
-  if (strchr(token_characters, *state->cur)) {
-    state->token = *state->cur++;
+  if (strchr(token_characters, *state.cur)) {
+    state.token = *state.cur++;
     return true;
   }
 
   /* Identifiers */
-  if (isalpha(*state->cur) || ELEM(*state->cur, '_')) {
-    char *out = state->tokenbuf.data();
+  if (isalpha(*state.cur) || ELEM(*state.cur, '_')) {
+    char *out = state.tokenbuf.data();
 
-    while (isalnum(*state->cur) || ELEM(*state->cur, '_')) {
-      *out++ = *state->cur++;
+    while (isalnum(*state.cur) || ELEM(*state.cur, '_')) {
+      *out++ = *state.cur++;
     }
 
     *out = 0;
 
     for (int i = 0; keyword_list[i].name; i++) {
-      if (STREQ(state->tokenbuf.data(), keyword_list[i].name)) {
-        state->token = keyword_list[i].token;
+      if (STREQ(state.tokenbuf.data(), keyword_list[i].name)) {
+        state.token = keyword_list[i].token;
         return true;
       }
     }
 
-    state->token = TOKEN_ID;
+    state.token = TOKEN_ID;
     return true;
   }
 
@@ -715,11 +715,11 @@ static bool parse_next_token(ExprParseState *state)
 /** \name Recursive Descent Parser
  * \{ */
 
-static bool parse_expr(ExprParseState *state);
+static bool parse_expr(ExprParseState &state);
 
-static int parse_function_args(ExprParseState *state)
+static int parse_function_args(ExprParseState &state)
 {
-  if (!parse_next_token(state) || state->token != '(' || !parse_next_token(state)) {
+  if (!parse_next_token(state) || state.token != '(' || !parse_next_token(state)) {
     return -1;
   }
 
@@ -732,7 +732,7 @@ static int parse_function_args(ExprParseState *state)
 
     arg_count++;
 
-    switch (state->token) {
+    switch (state.token) {
       case ',':
         if (!parse_next_token(state)) {
           return -1;
@@ -751,11 +751,11 @@ static int parse_function_args(ExprParseState *state)
   }
 }
 
-static bool parse_unary(ExprParseState *state)
+static bool parse_unary(ExprParseState &state)
 {
   int i;
 
-  switch (state->token) {
+  switch (state.token) {
     case '+':
       return parse_next_token(state) && parse_unary(state);
 
@@ -765,34 +765,34 @@ static bool parse_unary(ExprParseState *state)
       return true;
 
     case '(':
-      return parse_next_token(state) && parse_expr(state) && state->token == ')' &&
+      return parse_next_token(state) && parse_expr(state) && state.token == ')' &&
              parse_next_token(state);
 
     case TOKEN_NUMBER:
-      parse_add_op(state, OPCODE_CONST, 1)->arg.dval = state->tokenval;
+      parse_add_op(state, OPCODE_CONST, 1).arg.dval = state.tokenval;
       return parse_next_token(state);
 
     case TOKEN_ID:
       /* Parameters: search in reverse order in case of duplicate names -
        * the last one should win. */
-      for (i = state->param_names_len - 1; i >= 0; i--) {
-        if (STREQ(state->tokenbuf.data(), state->param_names[i])) {
-          parse_add_op(state, OPCODE_PARAMETER, 1)->arg.ival = i;
+      for (i = state.param_names_len - 1; i >= 0; i--) {
+        if (STREQ(state.tokenbuf.data(), state.param_names[i])) {
+          parse_add_op(state, OPCODE_PARAMETER, 1).arg.ival = i;
           return parse_next_token(state);
         }
       }
 
       /* Ordinary builtin constants. */
       for (i = 0; builtin_consts[i].name; i++) {
-        if (STREQ(state->tokenbuf.data(), builtin_consts[i].name)) {
-          parse_add_op(state, OPCODE_CONST, 1)->arg.dval = builtin_consts[i].value;
+        if (STREQ(state.tokenbuf.data(), builtin_consts[i].name)) {
+          parse_add_op(state, OPCODE_CONST, 1).arg.dval = builtin_consts[i].value;
           return parse_next_token(state);
         }
       }
 
       /* Ordinary builtin functions. */
       for (i = 0; builtin_ops[i].name; i++) {
-        if (STREQ(state->tokenbuf.data(), builtin_ops[i].name)) {
+        if (STREQ(state.tokenbuf.data(), builtin_ops[i].name)) {
           int args = parse_function_args(state);
 
           /* Search for other arg count versions if necessary. */
@@ -814,19 +814,19 @@ static bool parse_unary(ExprParseState *state)
       }
 
       /* Specially supported functions. */
-      if (STREQ(state->tokenbuf.data(), "min")) {
+      if (STREQ(state.tokenbuf.data(), "min")) {
         int count = parse_function_args(state);
         CHECK_ERROR(count > 0);
 
-        parse_add_op(state, OPCODE_MIN, 1 - count)->arg.ival = count;
+        parse_add_op(state, OPCODE_MIN, 1 - count).arg.ival = count;
         return true;
       }
 
-      if (STREQ(state->tokenbuf.data(), "max")) {
+      if (STREQ(state.tokenbuf.data(), "max")) {
         int count = parse_function_args(state);
         CHECK_ERROR(count > 0);
 
-        parse_add_op(state, OPCODE_MAX, 1 - count)->arg.ival = count;
+        parse_add_op(state, OPCODE_MAX, 1 - count).arg.ival = count;
         return true;
       }
 
@@ -837,12 +837,12 @@ static bool parse_unary(ExprParseState *state)
   }
 }
 
-static bool parse_mul(ExprParseState *state)
+static bool parse_mul(ExprParseState &state)
 {
   CHECK_ERROR(parse_unary(state));
 
   for (;;) {
-    switch (state->token) {
+    switch (state.token) {
       case '*':
         CHECK_ERROR(parse_next_token(state) && parse_unary(state));
         parse_add_func(state, op_mul);
@@ -859,12 +859,12 @@ static bool parse_mul(ExprParseState *state)
   }
 }
 
-static bool parse_add(ExprParseState *state)
+static bool parse_add(ExprParseState &state)
 {
   CHECK_ERROR(parse_mul(state));
 
   for (;;) {
-    switch (state->token) {
+    switch (state.token) {
       case '+':
         CHECK_ERROR(parse_next_token(state) && parse_mul(state));
         parse_add_func(state, op_add);
@@ -901,13 +901,13 @@ static BinaryOpFunc parse_get_cmp_func(short token)
   }
 }
 
-static bool parse_cmp_chain(ExprParseState *state, BinaryOpFunc cur_func)
+static bool parse_cmp_chain(ExprParseState &state, BinaryOpFunc cur_func)
 {
-  BinaryOpFunc next_func = parse_get_cmp_func(state->token);
+  BinaryOpFunc next_func = parse_get_cmp_func(state.token);
 
   if (next_func) {
-    parse_add_op(state, OPCODE_CMP_CHAIN, -1)->arg.func2 = cur_func;
-    int jump = state->last_jmp = state->ops.size();
+    parse_add_op(state, OPCODE_CMP_CHAIN, -1).arg.func2 = cur_func;
+    int jump = state.last_jmp = state.ops.size();
 
     CHECK_ERROR(parse_next_token(state) && parse_add(state));
     CHECK_ERROR(parse_cmp_chain(state, next_func));
@@ -921,11 +921,11 @@ static bool parse_cmp_chain(ExprParseState *state, BinaryOpFunc cur_func)
   return true;
 }
 
-static bool parse_cmp(ExprParseState *state)
+static bool parse_cmp(ExprParseState &state)
 {
   CHECK_ERROR(parse_add(state));
 
-  BinaryOpFunc func = parse_get_cmp_func(state->token);
+  BinaryOpFunc func = parse_get_cmp_func(state.token);
 
   if (func) {
     CHECK_ERROR(parse_next_token(state) && parse_add(state));
@@ -936,9 +936,9 @@ static bool parse_cmp(ExprParseState *state)
   return true;
 }
 
-static bool parse_not(ExprParseState *state)
+static bool parse_not(ExprParseState &state)
 {
-  if (state->token == TOKEN_NOT) {
+  if (state.token == TOKEN_NOT) {
     CHECK_ERROR(parse_next_token(state) && parse_not(state));
     parse_add_func(state, op_not);
     return true;
@@ -947,11 +947,11 @@ static bool parse_not(ExprParseState *state)
   return parse_cmp(state);
 }
 
-static bool parse_and(ExprParseState *state)
+static bool parse_and(ExprParseState &state)
 {
   CHECK_ERROR(parse_not(state));
 
-  if (state->token == TOKEN_AND) {
+  if (state.token == TOKEN_AND) {
     int jump = parse_add_jump(state, OPCODE_JMP_AND);
 
     CHECK_ERROR(parse_next_token(state) && parse_and(state));
@@ -962,11 +962,11 @@ static bool parse_and(ExprParseState *state)
   return true;
 }
 
-static bool parse_or(ExprParseState *state)
+static bool parse_or(ExprParseState &state)
 {
   CHECK_ERROR(parse_and(state));
 
-  if (state->token == TOKEN_OR) {
+  if (state.token == TOKEN_OR) {
     int jump = parse_add_jump(state, OPCODE_JMP_OR);
 
     CHECK_ERROR(parse_next_token(state) && parse_or(state));
@@ -977,28 +977,28 @@ static bool parse_or(ExprParseState *state)
   return true;
 }
 
-static bool parse_expr(ExprParseState *state)
+static bool parse_expr(ExprParseState &state)
 {
   /* Temporarily set the constant expression evaluation barrier */
-  int prev_last_jmp = state->last_jmp;
-  int start = state->last_jmp = state->ops.size();
+  int prev_last_jmp = state.last_jmp;
+  int start = state.last_jmp = state.ops.size();
 
   CHECK_ERROR(parse_or(state));
 
-  if (state->token == TOKEN_IF) {
+  if (state.token == TOKEN_IF) {
     /* Ternary IF expression in python requires swapping the
      * main body with condition, so stash the body opcodes. */
-    const int size = state->ops.size() - start;
+    const int size = state.ops.size() - start;
 
     Vector<ExprOp> body(size);
-    std::copy_n(state->ops.data() + start, size, body.data());
+    std::copy_n(state.ops.data() + start, size, body.data());
 
-    state->ops.resize(start);
-    state->last_jmp = start;
-    state->stack_ptr--;
+    state.ops.resize(start);
+    state.last_jmp = start;
+    state.stack_ptr--;
 
     /* Parse condition. */
-    if (!parse_next_token(state) || !parse_or(state) || state->token != TOKEN_ELSE ||
+    if (!parse_next_token(state) || !parse_or(state) || state.token != TOKEN_ELSE ||
         !parse_next_token(state))
     {
       return false;
@@ -1007,12 +1007,12 @@ static bool parse_expr(ExprParseState *state)
     int jmp_else = parse_add_jump(state, OPCODE_JMP_ELSE);
 
     /* Add body back. */
-    const size_t body_offset = state->ops.size();
-    state->ops.resize(body_offset + size);
-    std::copy_n(body.data(), size, state->ops.data() + body_offset);
+    const size_t body_offset = state.ops.size();
+    state.ops.resize(body_offset + size);
+    std::copy_n(body.data(), size, state.ops.data() + body_offset);
     body.clear_and_shrink();
 
-    state->stack_ptr++;
+    state.stack_ptr++;
 
     int jmp_end = parse_add_jump(state, OPCODE_JMP);
 
@@ -1024,8 +1024,8 @@ static bool parse_expr(ExprParseState *state)
     parse_set_jump(state, jmp_end);
   }
   /* If no actual jumps happened, restore previous barrier */
-  else if (state->last_jmp == start) {
-    state->last_jmp = prev_last_jmp;
+  else if (state.last_jmp == start) {
+    state.last_jmp = prev_last_jmp;
   }
 
   return true;
@@ -1037,7 +1037,7 @@ static bool parse_expr(ExprParseState *state)
 /** \name Main Parsing Function
  * \{ */
 
-ExprPyLike_Parsed *BLI_expr_pylike_parse(const char *expression,
+ExprPyLike_Parsed &BLI_expr_pylike_parse(const char *expression,
                                          const char **param_names,
                                          int param_names_len)
 {
@@ -1052,13 +1052,13 @@ ExprPyLike_Parsed *BLI_expr_pylike_parse(const char *expression,
   state.tokenbuf.resize(strlen(expression) + 1);
 
   /* Parse the expression. */
-  ExprPyLike_Parsed *expr = MEM_new<ExprPyLike_Parsed>("ExprPyLike_Parsed(empty)");
+  ExprPyLike_Parsed &expr = *MEM_new<ExprPyLike_Parsed>("ExprPyLike_Parsed(empty)");
 
-  if (parse_next_token(&state) && parse_expr(&state) && state.token == 0) {
+  if (parse_next_token(state) && parse_expr(state) && state.token == 0) {
     BLI_assert(state.stack_ptr == 1);
 
-    expr->max_stack = state.max_stack;
-    expr->ops = std::move(state.ops);
+    expr.max_stack = state.max_stack;
+    expr.ops = std::move(state.ops);
   }
   else {
     /* Always return a non-nullptr object so that parse failure can be cached. */

@@ -75,7 +75,7 @@ static GHash *fsmenu_xdg_user_dirs_parse(const char *home)
     }
   }
   /* By default there are 8 paths. */
-  GHash *xdg_map = BLI_ghash_str_new_ex(__func__, 8);
+  GHash &xdg_map = BLI_ghash_str_new_ex(__func__, 8);
   while (fgets(l, sizeof(l), fp) != nullptr) { /* read a line */
 
     /* Avoid inserting invalid values. */
@@ -92,7 +92,7 @@ static GHash *fsmenu_xdg_user_dirs_parse(const char *home)
           l_value++;
 
           char l_value_expanded[FILE_MAX];
-          char *l_value_final = l_value;
+          const char *l_value_final = l_value;
 
           /* This is currently the only variable used.
            * Based on the 'user-dirs.dirs' man page,
@@ -109,13 +109,13 @@ static GHash *fsmenu_xdg_user_dirs_parse(const char *home)
   }
   fclose(fp);
 
-  return xdg_map;
+  return &xdg_map;
 }
 
 static void fsmenu_xdg_user_dirs_free(GHash *xdg_map)
 {
   if (xdg_map != nullptr) {
-    BLI_ghash_free(xdg_map, MEM_delete_void, MEM_delete_void);
+    BLI_ghash_free(*xdg_map, MEM_delete_void, MEM_delete_void);
   }
 }
 
@@ -127,7 +127,7 @@ static void fsmenu_xdg_user_dirs_free(GHash *xdg_map)
  * \param key: Use `user-dirs.dirs` format "XDG_EXAMPLE_DIR"
  * \param default_path: Directory name to check in $HOME, also used for the menu entry name.
  */
-static void fsmenu_xdg_insert_entry(GHash *xdg_map,
+static void fsmenu_xdg_insert_entry(const GHash *xdg_map,
                                     FSMenu *fsmenu,
                                     const char *key,
                                     const char *default_path,
@@ -135,7 +135,7 @@ static void fsmenu_xdg_insert_entry(GHash *xdg_map,
                                     const char *home)
 {
   char xdg_path_buf[FILE_MAXDIR];
-  const char *xdg_path = static_cast<const char *>(xdg_map ? BLI_ghash_lookup(xdg_map, key) :
+  const char *xdg_path = static_cast<const char *>(xdg_map ? BLI_ghash_lookup(*xdg_map, key) :
                                                              nullptr);
   if (xdg_path == nullptr) {
     BLI_path_join(xdg_path_buf, home, default_path);
@@ -183,7 +183,7 @@ void fsmenu_read_system(FSMenu *fsmenu, int read_bookmarks)
     bool found = false;
 #ifdef __linux__
     /* loop over mount points */
-    mntent *mnt;
+    const mntent *mnt;
     FILE *fp;
 
     fp = setmntent(MOUNTED, "r");

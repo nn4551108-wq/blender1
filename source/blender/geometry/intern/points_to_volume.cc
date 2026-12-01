@@ -139,7 +139,7 @@ bke::VolumeGrid<float> points_to_sdf_grid(const Span<float3> positions,
   return bke::VolumeGrid<float>(points_to_sdf_grid_impl(positions, radii, voxel_size));
 }
 
-bke::VolumeGridData *fog_volume_grid_add_from_points(Volume *volume,
+bke::VolumeGridData *fog_volume_grid_add_from_points(Volume &volume,
                                                      const StringRefNull name,
                                                      const Span<float3> positions,
                                                      const Span<float> radii,
@@ -159,7 +159,7 @@ bke::VolumeGridData *fog_volume_grid_add_from_points(Volume *volume,
                             iter.modifyValue([&](float &value) { value *= density; });
                           });
 
-  return BKE_volume_grid_add_vdb(*volume, name, std::move(new_grid));
+  return &BKE_volume_grid_add_vdb(volume, name, std::move(new_grid));
 }
 
 bool is_point_attribute_grid_supported(const CPPType &cpp_type)

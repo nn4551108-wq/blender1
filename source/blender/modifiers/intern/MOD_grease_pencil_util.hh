@@ -30,23 +30,23 @@ struct Layout;
 }  // namespace ui
 namespace modifier::greasepencil {
 
-void init_influence_data(GreasePencilModifierInfluenceData *influence_data, bool has_custom_curve);
-void copy_influence_data(const GreasePencilModifierInfluenceData *influence_data_src,
-                         GreasePencilModifierInfluenceData *influence_data_dst,
+void init_influence_data(GreasePencilModifierInfluenceData &influence_data, bool has_custom_curve);
+void copy_influence_data(const GreasePencilModifierInfluenceData &influence_data_src,
+                         GreasePencilModifierInfluenceData &influence_data_dst,
                          int flag);
-void free_influence_data(GreasePencilModifierInfluenceData *influence_data);
-void foreach_influence_ID_link(GreasePencilModifierInfluenceData *influence_data,
+void free_influence_data(GreasePencilModifierInfluenceData &influence_data);
+void foreach_influence_ID_link(GreasePencilModifierInfluenceData &influence_data,
                                Object *ob,
                                IDWalkFunc walk,
                                void *user_data);
-void write_influence_data(BlendWriter *writer,
-                          const GreasePencilModifierInfluenceData *influence_data);
-void read_influence_data(BlendDataReader *reader,
-                         GreasePencilModifierInfluenceData *influence_data);
+void write_influence_data(BlendWriter &writer,
+                          const GreasePencilModifierInfluenceData &influence_data);
+void read_influence_data(BlendDataReader &reader,
+                         GreasePencilModifierInfluenceData &influence_data);
 
-void draw_layer_filter_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr);
-void draw_material_filter_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr);
-void draw_vertex_group_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr);
+void draw_layer_filter_settings(const bContext *C, ui::Layout &layout, PointerRNA &ptr);
+void draw_material_filter_settings(const bContext *C, ui::Layout &layout, PointerRNA &ptr);
+void draw_vertex_group_settings(const bContext *C, ui::Layout &layout, PointerRNA &ptr);
 void draw_custom_curve_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr);
 
 IndexMask get_filtered_layer_mask(const GreasePencil &grease_pencil,

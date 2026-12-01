@@ -67,16 +67,16 @@ static bool lattice_deselect_all_multi(const Span<Base *> bases)
 {
   bool changed_multi = false;
   for (Base *base : bases) {
-    Object *ob_iter = base->object;
+    Object &ob_iter = *base->object;
     changed_multi |= ED_lattice_flags_set(ob_iter, 0);
-    DEG_id_tag_update(ob_iter->data, ID_RECALC_SELECT);
+    DEG_id_tag_update(ob_iter.data, ID_RECALC_SELECT);
   }
   return changed_multi;
 }
 
-bool ED_lattice_deselect_all_multi(bContext *C)
+bool ED_lattice_deselect_all_multi(const bContext &C)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
@@ -93,27 +93,27 @@ static wmOperatorStatus lattice_select_random_exec(bContext *C, wmOperator *op)
 {
   const bool select = (RNA_enum_get(op->ptr, "action") == SEL_SELECT);
   const float randfac = RNA_float_get(op->ptr, "ratio");
-  const int seed = WM_operator_properties_select_random_seed_increment_get(op);
+  const int seed = WM_operator_properties_select_random_seed_increment_get(*op);
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (const int ob_index : objects.index_range()) {
-    Object *obedit = objects[ob_index];
-    Lattice *lt = (id_cast<Lattice *>(obedit->data))->editlatt->latt;
+    Object &obedit = *objects[ob_index];
+    Lattice &lt = *(id_cast<Lattice *>(obedit.data))->editlatt->latt;
     int seed_iter = seed;
 
     /* This gives a consistent result regardless of object order. */
     if (ob_index) {
-      seed_iter += BLI_ghashutil_strhash_p(obedit->id.name);
+      seed_iter += BLI_ghashutil_strhash_p(obedit.id.name);
     }
 
-    int a = lt->pntsu * lt->pntsv * lt->pntsw;
+    int a = lt.pntsu * lt.pntsv * lt.pntsw;
     int elem_map_len = 0;
     BPoint **elem_map = MEM_new_array_uninitialized<BPoint *>(a, __func__);
-    BPoint *bp = lt->def;
+    BPoint *bp = lt.def;
 
     while (a--) {
       if (!bp->hide) {
@@ -130,11 +130,11 @@ static wmOperatorStatus lattice_select_random_exec(bContext *C, wmOperator *op)
     MEM_delete(elem_map);
 
     if (select == false) {
-      lt->actbp = LT_ACTBP_NONE;
+      lt.actbp = LT_ACTBP_NONE;
     }
 
-    DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    DEG_id_tag_update(obedit.data, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
   }
 
   return OPERATOR_FINISHED;
@@ -155,7 +155,7 @@ void LATTICE_OT_select_random(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  WM_operator_properties_select_random(ot);
+  WM_operator_properties_select_random(*ot);
 }
 
 /** \} */
@@ -164,16 +164,16 @@ void LATTICE_OT_select_random(wmOperatorType *ot)
 /** \name Select Mirror Operator
  * \{ */
 
-static void ed_lattice_select_mirrored(Lattice *lt, const int axis, const bool extend)
+static void ed_lattice_select_mirrored(Lattice &lt, const int axis, const bool extend)
 {
-  const int tot = lt->pntsu * lt->pntsv * lt->pntsw;
+  const int tot = lt.pntsu * lt.pntsv * lt.pntsw;
 
   bool flip_uvw[3] = {false};
   flip_uvw[axis] = true;
 
   /* we could flip this too */
   if (!extend) {
-    lt->actbp = LT_ACTBP_NONE;
+    lt.actbp = LT_ACTBP_NONE;
   }
 
   /* store "original" selection */
@@ -183,14 +183,14 @@ static void ed_lattice_select_mirrored(Lattice *lt, const int axis, const bool e
   /* actual (de)selection */
   for (int i = 0; i < tot; i++) {
     const int i_flip = BKE_lattice_index_flip(lt, i, flip_uvw[0], flip_uvw[1], flip_uvw[2]);
-    BPoint *bp = &lt->def[i];
-    if (!bp->hide) {
+    BPoint &bp = lt.def[i];
+    if (!bp.hide) {
       if (BLI_BITMAP_TEST(selpoints, i_flip)) {
-        bp->f1 |= SELECT;
+        bp.f1 |= SELECT;
       }
       else {
         if (!extend) {
-          bp->f1 &= ~SELECT;
+          bp.f1 &= ~SELECT;
         }
       }
     }
@@ -204,24 +204,24 @@ static wmOperatorStatus lattice_select_mirror_exec(bContext *C, wmOperator *op)
   const int axis_flag = RNA_enum_get(op->ptr, "axis");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
     Lattice *lt = (id_cast<Lattice *>(obedit->data))->editlatt->latt;
 
     for (int axis = 0; axis < 3; axis++) {
       if ((1 << axis) & axis_flag) {
-        ed_lattice_select_mirrored(lt, axis, extend);
+        ed_lattice_select_mirrored(*lt, axis, extend);
       }
     }
 
     /* TODO: only notify changes. */
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
 
   return OPERATOR_FINISHED;
@@ -254,44 +254,44 @@ void LATTICE_OT_select_mirror(wmOperatorType *ot)
  * \{ */
 
 static bool lattice_test_bitmap_uvw(
-    const Lattice *lt, const BLI_bitmap *selpoints, int u, int v, int w, const bool selected)
+    const Lattice &lt, const BLI_bitmap *selpoints, int u, int v, int w, const bool selected)
 {
-  if ((u < 0 || u >= lt->pntsu) || (v < 0 || v >= lt->pntsv) || (w < 0 || w >= lt->pntsw)) {
+  if ((u < 0 || u >= lt.pntsu) || (v < 0 || v >= lt.pntsv) || (w < 0 || w >= lt.pntsw)) {
     return false;
   }
 
   int i = BKE_lattice_index_from_uvw(lt, u, v, w);
-  if (lt->def[i].hide == 0) {
+  if (lt.def[i].hide == 0) {
     return (BLI_BITMAP_TEST(selpoints, i) != 0) == selected;
   }
   return false;
 }
 
-static wmOperatorStatus lattice_select_more_less(bContext *C, const bool select)
+static wmOperatorStatus lattice_select_more_less(const bContext &C, const bool select)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
   bool changed = false;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(C));
   for (Object *obedit : objects) {
-    Lattice *lt = (id_cast<Lattice *>(obedit->data))->editlatt->latt;
+    Lattice &lt = *(id_cast<Lattice *>(obedit->data))->editlatt->latt;
     BPoint *bp;
-    const int tot = lt->pntsu * lt->pntsv * lt->pntsw;
+    const int tot = lt.pntsu * lt.pntsv * lt.pntsw;
     int u, v, w;
     BLI_bitmap *selpoints;
 
-    lt->actbp = LT_ACTBP_NONE;
+    lt.actbp = LT_ACTBP_NONE;
 
     selpoints = BLI_BITMAP_NEW(tot, __func__);
     BKE_lattice_bitmap_from_flag(lt, selpoints, SELECT, false, false);
 
-    bp = lt->def;
-    for (w = 0; w < lt->pntsw; w++) {
-      for (v = 0; v < lt->pntsv; v++) {
-        for (u = 0; u < lt->pntsu; u++) {
+    bp = lt.def;
+    for (w = 0; w < lt.pntsw; w++) {
+      for (v = 0; v < lt.pntsv; v++) {
+        for (u = 0; u < lt.pntsu; u++) {
           if ((bp->hide == 0) && (((bp->f1 & SELECT) == 0) == select)) {
             if (lattice_test_bitmap_uvw(lt, selpoints, u + 1, v, w, select) ||
                 lattice_test_bitmap_uvw(lt, selpoints, u - 1, v, w, select) ||
@@ -320,12 +320,12 @@ static wmOperatorStatus lattice_select_more_less(bContext *C, const bool select)
 
 static wmOperatorStatus lattice_select_more_exec(bContext *C, wmOperator * /*op*/)
 {
-  return lattice_select_more_less(C, true);
+  return lattice_select_more_less(*C, true);
 }
 
 static wmOperatorStatus lattice_select_less_exec(bContext *C, wmOperator * /*op*/)
 {
-  return lattice_select_more_less(C, false);
+  return lattice_select_more_less(*C, false);
 }
 
 void LATTICE_OT_select_more(wmOperatorType *ot)
@@ -364,19 +364,19 @@ void LATTICE_OT_select_less(wmOperatorType *ot)
 /** \name Select All Operator
  * \{ */
 
-bool ED_lattice_flags_set(Object *obedit, int flag)
+bool ED_lattice_flags_set(Object &obedit, int flag)
 {
-  Lattice *lt = id_cast<Lattice *>(obedit->data);
+  Lattice &lt = *id_cast<Lattice *>(obedit.data);
   BPoint *bp;
   int a;
   bool changed = false;
 
-  bp = lt->editlatt->latt->def;
+  bp = lt.editlatt->latt->def;
 
-  a = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv * lt->editlatt->latt->pntsw;
+  a = lt.editlatt->latt->pntsu * lt.editlatt->latt->pntsv * lt.editlatt->latt->pntsw;
 
-  if (lt->editlatt->latt->actbp != LT_ACTBP_NONE) {
-    lt->editlatt->latt->actbp = LT_ACTBP_NONE;
+  if (lt.editlatt->latt->actbp != LT_ACTBP_NONE) {
+    lt.editlatt->latt->actbp = LT_ACTBP_NONE;
     changed = true;
   }
 
@@ -394,19 +394,19 @@ bool ED_lattice_flags_set(Object *obedit, int flag)
 
 static wmOperatorStatus lattice_select_all_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   int action = RNA_enum_get(op->ptr, "action");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   if (action == SEL_TOGGLE) {
     action = SEL_SELECT;
     for (Object *obedit : objects) {
-      Lattice *lt = id_cast<Lattice *>(obedit->data);
-      if (BKE_lattice_is_any_selected(lt->editlatt->latt)) {
+      const Lattice &lt = *id_cast<Lattice *>(obedit->data);
+      if (BKE_lattice_is_any_selected(*lt.editlatt->latt)) {
         action = SEL_DESELECT;
         break;
       }
@@ -422,10 +422,10 @@ static wmOperatorStatus lattice_select_all_exec(bContext *C, wmOperator *op)
 
     switch (action) {
       case SEL_SELECT:
-        changed = ED_lattice_flags_set(obedit, 1);
+        changed = ED_lattice_flags_set(*obedit, 1);
         break;
       case SEL_DESELECT:
-        changed = ED_lattice_flags_set(obedit, 0);
+        changed = ED_lattice_flags_set(*obedit, 0);
         break;
       case SEL_INVERT:
         lt = id_cast<Lattice *>(obedit->data);
@@ -445,7 +445,7 @@ static wmOperatorStatus lattice_select_all_exec(bContext *C, wmOperator *op)
     if (changed) {
       changed_multi = true;
       DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
     }
   }
 
@@ -469,7 +469,7 @@ void LATTICE_OT_select_all(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -480,32 +480,32 @@ void LATTICE_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus lattice_select_ungrouped_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const bool is_extend = RNA_boolean_get(op->ptr, "extend");
   bool changed = false;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    Lattice *lt = (id_cast<Lattice *>(obedit->data))->editlatt->latt;
-    MDeformVert *dv;
+    Lattice &lt = *(id_cast<Lattice *>(obedit->data))->editlatt->latt;
+    const MDeformVert *dv;
     BPoint *bp;
     int a, tot;
 
-    if (lt->vertex_group_names.is_empty() || lt->dvert == nullptr) {
+    if (lt.vertex_group_names.is_empty() || lt.dvert == nullptr) {
       continue;
     }
 
     if (!is_extend) {
-      ED_lattice_flags_set(obedit, 0);
+      ED_lattice_flags_set(*obedit, 0);
     }
 
-    dv = lt->dvert;
-    tot = lt->pntsu * lt->pntsv * lt->pntsw;
+    dv = lt.dvert;
+    tot = lt.pntsu * lt.pntsv * lt.pntsw;
 
-    for (a = 0, bp = lt->def; a < tot; a++, bp++, dv++) {
+    for (a = 0, bp = lt.def; a < tot; a++, bp++, dv++) {
       if (bp->hide == 0) {
         if (dv->dw == nullptr) {
           bp->f1 |= SELECT;
@@ -515,7 +515,7 @@ static wmOperatorStatus lattice_select_ungrouped_exec(bContext *C, wmOperator *o
 
     changed = true;
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
 
   if (!changed) {
@@ -562,36 +562,36 @@ struct NearestLatticeVert_UserData {
 
 static void findnearestLattvert__doClosest(void *user_data, BPoint *bp, const float screen_co[2])
 {
-  NearestLatticeVert_UserData *data = static_cast<NearestLatticeVert_UserData *>(user_data);
-  float dist_test = len_manhattan_v2v2(data->mval_fl, screen_co);
+  NearestLatticeVert_UserData &data = *static_cast<NearestLatticeVert_UserData *>(user_data);
+  float dist_test = len_manhattan_v2v2(data.mval_fl, screen_co);
 
-  if ((bp->f1 & SELECT) && data->select) {
+  if ((bp->f1 & SELECT) && data.select) {
     dist_test += 5.0f;
   }
 
-  if (dist_test < data->dist) {
-    data->dist = dist_test;
-    data->bp = bp;
-    data->is_changed = true;
+  if (dist_test < data.dist) {
+    data.dist = dist_test;
+    data.bp = bp;
+    data.is_changed = true;
   }
 }
 
-static BPoint *findnearestLattvert(ViewContext *vc, bool select, Base **r_base)
+static BPoint *findnearestLattvert(ViewContext &vc, bool select, Base **r_base)
 {
   NearestLatticeVert_UserData data = {nullptr};
 
   data.dist = ED_view3d_select_dist_px();
   data.select = select;
-  data.mval_fl[0] = vc->mval[0];
-  data.mval_fl[1] = vc->mval[1];
+  data.mval_fl[0] = vc.mval[0];
+  data.mval_fl[1] = vc.mval[1];
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      *vc->bmain, vc->scene, vc->view_layer, vc->v3d);
+      *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
   for (Base *base : bases) {
     data.is_changed = false;
 
     ED_view3d_viewcontext_init_object(vc, base->object);
-    ED_view3d_init_mats_rv3d(base->object, vc->rv3d);
+    ED_view3d_init_mats_rv3d(*base->object, *vc.rv3d);
     lattice_foreachScreenVert(
         vc, findnearestLattvert__doClosest, &data, V3D_PROJ_TEST_CLIP_DEFAULT);
 
@@ -602,9 +602,9 @@ static BPoint *findnearestLattvert(ViewContext *vc, bool select, Base **r_base)
   return data.bp;
 }
 
-bool ED_lattice_select_pick(bContext *C, const int mval[2], const SelectPick_Params &params)
+bool ED_lattice_select_pick(const bContext &C, const int mval[2], const SelectPick_Params &params)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   BPoint *bp = nullptr;
   Base *basact = nullptr;
   bool changed = false;
@@ -613,7 +613,7 @@ bool ED_lattice_select_pick(bContext *C, const int mval[2], const SelectPick_Par
   vc.mval[0] = mval[0];
   vc.mval[1] = mval[1];
 
-  bp = findnearestLattvert(&vc, true, &basact);
+  bp = findnearestLattvert(vc, true, &basact);
   bool found = (bp != nullptr);
 
   if (params.sel_op == SEL_OP_SET) {
@@ -625,7 +625,7 @@ bool ED_lattice_select_pick(bContext *C, const int mval[2], const SelectPick_Par
       Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
           *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
       for (Object *ob : objects) {
-        if (ED_lattice_flags_set(ob, 0)) {
+        if (ED_lattice_flags_set(*ob, 0)) {
           DEG_id_tag_update(ob->data, ID_RECALC_SELECT);
           WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob->data);
         }
@@ -635,7 +635,7 @@ bool ED_lattice_select_pick(bContext *C, const int mval[2], const SelectPick_Par
   }
 
   if (found) {
-    ED_view3d_viewcontext_init_object(&vc, basact->object);
+    ED_view3d_viewcontext_init_object(vc, basact->object);
     Lattice *lt = (id_cast<Lattice *>(vc.obedit->data))->editlatt->latt;
 
     switch (params.sel_op) {
@@ -670,7 +670,7 @@ bool ED_lattice_select_pick(bContext *C, const int mval[2], const SelectPick_Par
 
     BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
     if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
-      ed::object::base_activate(C, basact);
+      ed::object::base_activate(&C, basact);
     }
 
     DEG_id_tag_update(vc.obedit->data, ID_RECALC_SELECT);

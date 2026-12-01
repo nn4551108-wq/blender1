@@ -120,11 +120,11 @@ static PyObject *bpy_lib_write(BPy_PropertyRNA *self, PyObject *args, PyObject *
     return nullptr;
   }
 
-  Main *bmain_src = static_cast<Main *>(self->ptr->data); /* Typically #G_MAIN */
+  Main &bmain_src = *static_cast<Main *>(self->ptr->data); /* Typically #G_MAIN */
 
   /* Ensure invariants before writing, or writing process may fail. See e.g. #165588. */
   BKE_main_view_layers_synced_ensure(bmain_src);
-  BKE_main_ensure_invariants(*bmain_src);
+  BKE_main_ensure_invariants(bmain_src);
 
   int write_flags = 0;
 
@@ -142,7 +142,7 @@ static PyObject *bpy_lib_write(BPy_PropertyRNA *self, PyObject *args, PyObject *
     BLI_path_abs_from_cwd(filepath_abs);
   }
 
-  PartialWriteContext partial_write_ctx{*bmain_src};
+  PartialWriteContext partial_write_ctx{bmain_src};
   const PartialWriteContext::IDAddOptions add_options{
       (PartialWriteContext::IDAddOperations::ADD_DEPENDENCIES |
        PartialWriteContext::IDAddOperations(

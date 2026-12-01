@@ -53,7 +53,7 @@ bool AssetLibraryListItemCommon::rename(const bContext &C, StringRefNull new_nam
   PointerRNA ptr = RNA_pointer_create_discrete(
       nullptr, RNA_UserAssetLibrary, library.user_library);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "name");
-  RNA_property_string_set(&ptr, prop, new_name.c_str());
+  RNA_property_string_set(ptr, prop, new_name.c_str());
   RNA_property_update(&const_cast<bContext &>(C), &ptr, prop);
   return true;
 }
@@ -84,8 +84,8 @@ void draw_active_library_settings(const bContext *C,
         row.red_alert_set(!library.user_library->remote_url[0]);
         /* The URL is defined by the extension. */
         row.enabled_set(!library.user_library->extension_id[0]);
-        row.prop(&library_ptr,
-                 RNA_struct_find_property(&library_ptr, "remote_url"),
+        row.prop(library_ptr,
+                 *RNA_struct_find_property(&library_ptr, "remote_url"),
                  RNA_NO_INDEX,
                  0,
                  UI_ITEM_NONE,
@@ -121,8 +121,8 @@ void draw_active_library_settings(const bContext *C,
           col.enabled_set(false);
           col.prop(&repo_ptr, "use_access_token", UI_ITEM_NONE, std::nullopt, ICON_NONE);
           if (repo->flag & USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN) {
-            col.prop(&repo_ptr,
-                     RNA_struct_find_property(&repo_ptr, "access_token"),
+            col.prop(repo_ptr,
+                     *RNA_struct_find_property(&repo_ptr, "access_token"),
                      RNA_NO_INDEX,
                      0,
                      UI_ITEM_NONE,
@@ -140,8 +140,8 @@ void draw_active_library_settings(const bContext *C,
             if (!library.user_library->auth_token) {
               col.red_alert_set(true);
             }
-            col.prop(&library_ptr,
-                     RNA_struct_find_property(&library_ptr, "auth_token"),
+            col.prop(library_ptr,
+                     *RNA_struct_find_property(&library_ptr, "auth_token"),
                      RNA_NO_INDEX,
                      0,
                      UI_ITEM_NONE,
@@ -165,7 +165,7 @@ void draw_active_library_settings(const bContext *C,
         ui::Layout &row2 = row.row(false);
         row2.alignment_set(ui::LayoutAlign::Left);
         row2.red_alert_set(false);
-        row2.button("Regenerate UUID", 0, [library](blender::bContext & /*C*/) {
+        row2.button("Regenerate UUID", 0, [library](const blender::bContext & /*C*/) {
           MEM_delete(library.user_library->invalid_uuid);
           library.user_library->invalid_uuid = nullptr;
         });

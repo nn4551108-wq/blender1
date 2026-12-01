@@ -30,35 +30,34 @@ namespace blender {
 
 void DEG_debug_flags_set(Depsgraph *depsgraph, int flags)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->debug.flags = flags;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.debug.flags = flags;
 }
 
 int DEG_debug_flags_get(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->debug.flags;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.debug.flags;
 }
 
 void DEG_debug_name_set(Depsgraph *depsgraph, const char *name)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->debug.name = name;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.debug.name = name;
 }
 
-const char *DEG_debug_name_get(Depsgraph *depsgraph)
+const char *DEG_debug_name_get(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->debug.name.c_str();
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.debug.name.c_str();
 }
 
-bool DEG_debug_compare(const Depsgraph *graph1, const Depsgraph *graph2)
+bool DEG_debug_compare(const Depsgraph &graph1, const Depsgraph *graph2)
 {
-  BLI_assert(graph1 != nullptr);
   BLI_assert(graph2 != nullptr);
-  const deg::Depsgraph *deg_graph1 = reinterpret_cast<const deg::Depsgraph *>(graph1);
-  const deg::Depsgraph *deg_graph2 = reinterpret_cast<const deg::Depsgraph *>(graph2);
-  if (deg_graph1->operations.size() != deg_graph2->operations.size()) {
+  const deg::Depsgraph &deg_graph1 = reinterpret_cast<const deg::Depsgraph &>(graph1);
+  const deg::Depsgraph &deg_graph2 = *reinterpret_cast<const deg::Depsgraph *>(graph2);
+  if (deg_graph1.operations.size() != deg_graph2.operations.size()) {
     return false;
   }
   /* TODO(sergey): Currently we only do real stupid check,
@@ -70,37 +69,37 @@ bool DEG_debug_compare(const Depsgraph *graph1, const Depsgraph *graph2)
   return true;
 }
 
-bool DEG_debug_graph_relations_validate(Depsgraph *graph,
+bool DEG_debug_graph_relations_validate(const Depsgraph *graph,
                                         Main *bmain,
                                         Scene *scene,
                                         ViewLayer *view_layer)
 {
-  Depsgraph *temp_depsgraph = DEG_graph_new(bmain, scene, view_layer, DEG_get_mode(graph));
+  Depsgraph &temp_depsgraph = DEG_graph_new(bmain, scene, view_layer, DEG_get_mode(graph));
   bool valid = true;
-  DEG_graph_build_from_view_layer(temp_depsgraph);
+  DEG_graph_build_from_view_layer(&temp_depsgraph);
   if (!DEG_debug_compare(temp_depsgraph, graph)) {
     fprintf(stderr, "ERROR! Depsgraph wasn't tagged for update when it should have!\n");
     BLI_assert_msg(0, "This should not happen!");
     valid = false;
   }
-  DEG_graph_free(temp_depsgraph);
+  DEG_graph_free(&temp_depsgraph);
   return valid;
 }
 
-bool DEG_debug_consistency_check(Depsgraph *graph)
+bool DEG_debug_consistency_check(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
   /* Validate links exists in both directions. */
-  for (deg::OperationNode *node : deg_graph->operations) {
-    for (deg::Relation *rel : node->outlinks) {
+  for (const deg::OperationNode *node : deg_graph.operations) {
+    for (const deg::Relation *rel : node->outlinks) {
       int counter1 = 0;
-      for (deg::Relation *tmp_rel : node->outlinks) {
+      for (const deg::Relation *tmp_rel : node->outlinks) {
         if (tmp_rel == rel) {
           counter1++;
         }
       }
       int counter2 = 0;
-      for (deg::Relation *tmp_rel : rel->to->inlinks) {
+      for (const deg::Relation *tmp_rel : rel->to->inlinks) {
         if (tmp_rel == rel) {
           counter2++;
         }
@@ -116,16 +115,16 @@ bool DEG_debug_consistency_check(Depsgraph *graph)
     }
   }
 
-  for (deg::OperationNode *node : deg_graph->operations) {
-    for (deg::Relation *rel : node->inlinks) {
+  for (const deg::OperationNode *node : deg_graph.operations) {
+    for (const deg::Relation *rel : node->inlinks) {
       int counter1 = 0;
-      for (deg::Relation *tmp_rel : node->inlinks) {
+      for (const deg::Relation *tmp_rel : node->inlinks) {
         if (tmp_rel == rel) {
           counter1++;
         }
       }
       int counter2 = 0;
-      for (deg::Relation *tmp_rel : rel->from->outlinks) {
+      for (const deg::Relation *tmp_rel : rel->from->outlinks) {
         if (tmp_rel == rel) {
           counter2++;
         }
@@ -139,29 +138,29 @@ bool DEG_debug_consistency_check(Depsgraph *graph)
   }
 
   /* Validate node valency calculated in both directions. */
-  for (deg::OperationNode *node : deg_graph->operations) {
+  for (deg::OperationNode *node : deg_graph.operations) {
     node->num_links_pending = 0;
     node->custom_flags = 0;
   }
 
-  for (deg::OperationNode *node : deg_graph->operations) {
+  for (deg::OperationNode *node : deg_graph.operations) {
     if (node->custom_flags) {
       printf("Node %s is twice in the operations!\n", node->identifier().c_str());
       return false;
     }
     for (deg::Relation *rel : node->outlinks) {
       if (rel->to->type == deg::NodeType::OPERATION) {
-        deg::OperationNode *to = static_cast<deg::OperationNode *>(rel->to);
-        BLI_assert(to->num_links_pending < to->inlinks.size());
-        ++to->num_links_pending;
+        deg::OperationNode &to = *static_cast<deg::OperationNode *>(rel->to);
+        BLI_assert(to.num_links_pending < to.inlinks.size());
+        ++to.num_links_pending;
       }
     }
     node->custom_flags = 1;
   }
 
-  for (deg::OperationNode *node : deg_graph->operations) {
+  for (const deg::OperationNode *node : deg_graph.operations) {
     int num_links_pending = 0;
-    for (deg::Relation *rel : node->inlinks) {
+    for (const deg::Relation *rel : node->inlinks) {
       if (rel->from->type == deg::NodeType::OPERATION) {
         num_links_pending++;
       }
@@ -201,15 +200,15 @@ void DEG_stats_simple(const Depsgraph *graph,
 
     for (deg::IDNode *id_node : deg_graph->id_nodes) {
       tot_outer++;
-      for (deg::ComponentNode *comp_node : id_node->components.values()) {
+      for (const deg::ComponentNode *comp_node : id_node->components.values()) {
         tot_outer++;
-        for (deg::OperationNode *op_node : comp_node->operations) {
+        for (const deg::OperationNode *op_node : comp_node->operations) {
           tot_rels += op_node->inlinks.size();
         }
       }
     }
 
-    deg::TimeSourceNode *time_source = deg_graph->find_time_source();
+    const deg::TimeSourceNode *time_source = deg_graph->find_time_source();
     if (time_source != nullptr) {
       tot_rels += time_source->inlinks.size();
     }
@@ -223,7 +222,7 @@ void DEG_stats_simple(const Depsgraph *graph,
   }
 }
 
-static std::string depsgraph_name_for_logging(Depsgraph *depsgraph)
+static std::string depsgraph_name_for_logging(const Depsgraph *depsgraph)
 {
   const char *name = DEG_debug_name_get(depsgraph);
   if (name[0] == '\0') {
@@ -232,12 +231,12 @@ static std::string depsgraph_name_for_logging(Depsgraph *depsgraph)
   return "[" + std::string(name) + "]: ";
 }
 
-void DEG_debug_print_begin(Depsgraph *depsgraph)
+void DEG_debug_print_begin(const Depsgraph *depsgraph)
 {
   fprintf(stdout, "%s", depsgraph_name_for_logging(depsgraph).c_str());
 }
 
-void DEG_debug_print_eval(Depsgraph *depsgraph,
+void DEG_debug_print_eval(const Depsgraph *depsgraph,
                           const char *function_name,
                           const char *object_name,
                           const void *object_address)
@@ -256,7 +255,7 @@ void DEG_debug_print_eval(Depsgraph *depsgraph,
   fflush(stdout);
 }
 
-void DEG_debug_print_eval_subdata(Depsgraph *depsgraph,
+void DEG_debug_print_eval_subdata(const Depsgraph *depsgraph,
                                   const char *function_name,
                                   const char *object_name,
                                   const void *object_address,
@@ -283,7 +282,7 @@ void DEG_debug_print_eval_subdata(Depsgraph *depsgraph,
   fflush(stdout);
 }
 
-void DEG_debug_print_eval_subdata_index(Depsgraph *depsgraph,
+void DEG_debug_print_eval_subdata_index(const Depsgraph *depsgraph,
                                         const char *function_name,
                                         const char *object_name,
                                         const void *object_address,
@@ -312,7 +311,7 @@ void DEG_debug_print_eval_subdata_index(Depsgraph *depsgraph,
   fflush(stdout);
 }
 
-void DEG_debug_print_eval_parent_typed(Depsgraph *depsgraph,
+void DEG_debug_print_eval_parent_typed(const Depsgraph *depsgraph,
                                        const char *function_name,
                                        const char *object_name,
                                        const void *object_address,
@@ -339,7 +338,7 @@ void DEG_debug_print_eval_parent_typed(Depsgraph *depsgraph,
   fflush(stdout);
 }
 
-void DEG_debug_print_eval_time(Depsgraph *depsgraph,
+void DEG_debug_print_eval_time(const Depsgraph *depsgraph,
                                const char *function_name,
                                const char *object_name,
                                const void *object_address,
@@ -387,7 +386,7 @@ std::string DEG_stringify_recalc_flags(uint flags)
   }
   /* Handle all the rest of the flags. */
   while (current_flag != 0) {
-    IDRecalcFlag tag = IDRecalcFlag(1 << bitscan_forward_clear_uint(&current_flag));
+    IDRecalcFlag tag = IDRecalcFlag(1 << bitscan_forward_clear_uint(current_flag));
     result = stringify_append_bit(result, tag);
   }
   return result;

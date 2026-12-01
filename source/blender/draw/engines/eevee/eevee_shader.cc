@@ -33,9 +33,9 @@ namespace blender::eevee {
  *
  * \{ */
 
-ShaderModule *ShaderModule::module_get()
+ShaderModule &ShaderModule::module_get()
 {
-  return &get_static_cache().get();
+  return get_static_cache().get();
 }
 
 void ShaderModule::module_free()
@@ -294,10 +294,10 @@ bool ShaderModule::request_specializations(bool block_until_ready,
           ShaderSpecialization specialization;
           specialization.shader = shader;
           gpu::shader::SpecializationConstants &constants = specialization.constants;
-          constants = GPU_shader_get_default_constant_state(shader);
+          constants = GPU_shader_get_default_constant_state(*shader);
 
           auto set_value = [&](const char *name, auto value) {
-            constants.set_value(GPU_shader_get_constant(shader, name), value);
+            constants.set_value(GPU_shader_get_constant(*shader, name), value);
           };
 
           for (bool use_transmission : {false, true}) {
@@ -329,7 +329,7 @@ bool ShaderModule::request_specializations(bool block_until_ready,
   return is_ready;
 }
 
-const char *ShaderModule::static_shader_create_info_name_get(eShaderType shader_type)
+const char *ShaderModule::static_shader_create_info_name_get(eShaderType shader_type) const
 {
   switch (shader_type) {
     case AMBIENT_OCCLUSION_PASS:
@@ -664,7 +664,7 @@ class SlotAllocator {
   }
 
  public:
-  void reserve_slots(gpu::shader::ShaderCreateInfo &info)
+  void reserve_slots(const gpu::shader::ShaderCreateInfo &info)
   {
     /* NOTE: Passing info.compilation_constants_ directly assumes that *all* compilation constant
      * that are set are set on the base info and not inside its additional infos. This is valid
@@ -699,7 +699,7 @@ class SlotAllocator {
   int get_next_sampler()
   {
     int next_sampler = available_samplers_ == 0 ? total_requested_samplers_ :
-                                                  bitscan_forward_clear_uint(&available_samplers_);
+                                                  bitscan_forward_clear_uint(available_samplers_);
     total_requested_samplers_++;
     if (next_sampler >= GPU_max_textures()) {
       /* Should result in compilation failure. */
@@ -1003,7 +1003,8 @@ static SlotAllocator add_pipeline_create_info(gpu::shader::ShaderCreateInfo &inf
   return available_slots;
 }
 
-void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOutput *codegen_)
+void ShaderModule::material_create_info_amend(const GPUMaterial &gpumat,
+                                              GPUCodegenOutput &codegen_) const
 {
   using namespace blender::gpu::shader;
 
@@ -1023,7 +1024,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
                                  thickness_type,
                                  transparent_shadows);
 
-  GPUCodegenOutput &codegen = *codegen_;
+  GPUCodegenOutput &codegen = codegen_;
   ShaderCreateInfo &info = *reinterpret_cast<ShaderCreateInfo *>(codegen.create_info);
 
   /* WORKAROUND: Add new ob attr buffer. */
@@ -1031,7 +1032,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
       GPU_material_flag_get(gpumat, GPU_MATFLAG_LIGHT_ATTRIBUTE))
   {
     /* Search and remove the old object attribute UBO which would creating bind point collision. */
-    for (auto &resource_info : info.batch_resources_) {
+    for (const auto &resource_info : info.batch_resources_) {
       if (resource_info.bind_type == ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER &&
           resource_info.uniformbuf.name == GPU_ATTRIBUTE_UBO_BLOCK_NAME "[512]")
       {
@@ -1045,7 +1046,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
 
   /* WORKAROUND: Remove nodetree decl from the codegen. It is already defined in BSL. */
   {
-    for (auto &resource_info : info.batch_resources_) {
+    for (const auto &resource_info : info.batch_resources_) {
       if (resource_info.bind_type == ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER &&
           resource_info.uniformbuf.name == GPU_UBO_BLOCK_NAME)
       {
@@ -1219,7 +1220,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
          * attribute for displacement. */
         /* TODO(fclem): Eventually, we could add support for loading both. For now, remove the
          * vertex inputs after conversion (avoid name collision). */
-        for (auto &input : vertex_inputs) {
+        for (const auto &input : vertex_inputs) {
           info.sampler(slots.get_next_sampler(), ImageType::Float3D, input.name, Frequency::BATCH);
         }
         vertex_inputs.clear();
@@ -1233,7 +1234,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
       ATTR_FALLTHROUGH;
     case MAT_GEOM_CURVES:
       /** Hair attributes come from sampler buffer. Transfer attributes to sampler. */
-      for (auto &input : vertex_inputs) {
+      for (const auto &input : vertex_inputs) {
         if (input.name == "orco") {
           /** NOTE: Orco is generated from strand position for now. */
           global_vars << input.type << " " << input.name << ";\n";
@@ -1249,7 +1250,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
       if (pipeline_type == MAT_PIPE_VOLUME_MATERIAL) {
         /* Even if world do not have grid attributes, we use dummy texture binds to pass correct
          * defaults. So we have to replace all attributes as samplers. */
-        for (auto &input : vertex_inputs) {
+        for (const auto &input : vertex_inputs) {
           info.sampler(slots.get_next_sampler(), ImageType::Float3D, input.name, Frequency::BATCH);
         }
         vertex_inputs.clear();
@@ -1258,21 +1259,21 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
        * Only orco layer is supported by world and it is procedurally generated. These are here to
        * make the attribs_load function calls valid.
        */
-      for (auto &input : vertex_inputs) {
+      for (const auto &input : vertex_inputs) {
         global_vars << input.type << " " << input.name << ";\n";
       }
       vertex_inputs.clear();
       break;
     case MAT_GEOM_VOLUME:
       /** Volume grid attributes come from 3D textures. Transfer attributes to samplers. */
-      for (auto &input : vertex_inputs) {
+      for (const auto &input : vertex_inputs) {
         info.sampler(slots.get_next_sampler(), ImageType::Float3D, input.name, Frequency::BATCH);
       }
       vertex_inputs.clear();
       break;
   }
 
-  for (auto &vert_in : vertex_inputs) {
+  for (const auto &vert_in : vertex_inputs) {
     slots.set_vertex_input(vert_in.index);
     info.vertex_in(vert_in.index, vert_in.type, vert_in.name);
   }
@@ -1515,13 +1516,13 @@ struct CallbackThunk {
 
 /* WATCH: This can be called from another thread! Needs to not touch the shader module in any
  * thread unsafe manner. */
-static void codegen_callback(void *void_thunk, GPUMaterial *mat, GPUCodegenOutput *codegen)
+static void codegen_callback(void *void_thunk, const GPUMaterial &mat, GPUCodegenOutput &codegen)
 {
-  CallbackThunk *thunk = static_cast<CallbackThunk *>(void_thunk);
-  thunk->shader_module->material_create_info_amend(mat, codegen);
+  const CallbackThunk &thunk = *static_cast<CallbackThunk *>(void_thunk);
+  thunk.shader_module->material_create_info_amend(mat, codegen);
 }
 
-static GPUPass *pass_replacement_cb(void *void_thunk, GPUMaterial *mat)
+static GPUPass *pass_replacement_cb(void *void_thunk, GPUMaterial &mat)
 {
   using namespace blender::gpu::shader;
 
@@ -1565,21 +1566,21 @@ static GPUPass *pass_replacement_cb(void *void_thunk, GPUMaterial *mat)
                          (is_prepass && (!has_vertex_displacement && !has_transparency &&
                                          !has_raytraced_transmission && !has_raycast));
   if (can_use_default) {
-    GPUMaterial *mat = thunk->shader_module->material_shader_get(thunk->default_mat,
-                                                                 thunk->default_mat->nodetree,
-                                                                 pipeline_type,
-                                                                 geometry_type,
-                                                                 false,
-                                                                 nullptr);
+    GPUMaterial &mat = *thunk->shader_module->material_shader_get(*thunk->default_mat,
+                                                                  thunk->default_mat->nodetree,
+                                                                  pipeline_type,
+                                                                  geometry_type,
+                                                                  false,
+                                                                  nullptr);
     return GPU_material_get_pass(mat);
   }
 
   return nullptr;
 }
 
-static void store_node_tree_errors(GPUMaterialFromNodeTreeResult &material_from_tree)
+static void store_node_tree_errors(const GPUMaterialFromNodeTreeResult &material_from_tree)
 {
-  Depsgraph *depsgraph = DRW_context_get()->depsgraph;
+  const Depsgraph *depsgraph = DRW_context_get()->depsgraph;
   if (!depsgraph) {
     return;
   }
@@ -1596,31 +1597,31 @@ static void store_node_tree_errors(GPUMaterialFromNodeTreeResult &material_from_
   }
 }
 
-GPUMaterial *ShaderModule::material_shader_get(blender::Material *blender_mat,
-                                               bNodeTree *nodetree,
+GPUMaterial *ShaderModule::material_shader_get(blender::Material &blender_mat,
+                                               const bNodeTree *nodetree,
                                                eMaterialPipeline pipeline_type,
                                                eMaterialGeometry geometry_type,
                                                bool deferred_compilation,
                                                blender::Material *default_mat)
 {
-  eMaterialDisplacement displacement_type = to_displacement_type(blender_mat->displacement_method);
-  eMaterialThickness thickness_type = to_thickness_type(blender_mat->thickness_mode);
+  eMaterialDisplacement displacement_type = to_displacement_type(blender_mat.displacement_method);
+  eMaterialThickness thickness_type = to_thickness_type(blender_mat.thickness_mode);
 
   uint64_t shader_uuid = shader_uuid_from_material_type(
-      pipeline_type, geometry_type, displacement_type, thickness_type, blender_mat->blend_flag);
+      pipeline_type, geometry_type, displacement_type, thickness_type, blender_mat.blend_flag);
 
   /* GSplats require transparency independent of the material type; default material must
    * be replaced for e.g. transmittance to be present. */
   bool is_default_material = default_mat == nullptr && geometry_type != MAT_GEOM_GSPLAT;
-  BLI_assert(blender_mat != default_mat);
+  BLI_assert(&blender_mat != default_mat);
 
   CallbackThunk thunk = {this, default_mat};
 
   GPUMaterialFromNodeTreeResult material_from_tree = GPU_material_from_nodetree(
-      blender_mat,
+      &blender_mat,
       nodetree,
-      &blender_mat->gpumaterial,
-      blender_mat->id.name,
+      blender_mat.gpumaterial,
+      blender_mat.id.name,
       GPU_MAT_EEVEE,
       shader_uuid,
       deferred_compilation,
@@ -1631,8 +1632,8 @@ GPUMaterial *ShaderModule::material_shader_get(blender::Material *blender_mat,
   return material_from_tree.material;
 }
 
-GPUMaterial *ShaderModule::world_shader_get(blender::World *blender_world,
-                                            bNodeTree *nodetree,
+GPUMaterial *ShaderModule::world_shader_get(blender::World &blender_world,
+                                            const bNodeTree *nodetree,
                                             eMaterialPipeline pipeline_type,
                                             bool deferred_compilation)
 {
@@ -1643,8 +1644,8 @@ GPUMaterial *ShaderModule::world_shader_get(blender::World *blender_world,
   GPUMaterialFromNodeTreeResult material_from_tree = GPU_material_from_nodetree(
       nullptr,
       nodetree,
-      &blender_world->gpumaterial,
-      blender_world->id.name,
+      blender_world.gpumaterial,
+      blender_world.id.name,
       GPU_MAT_EEVEE,
       shader_uuid,
       deferred_compilation,
@@ -1661,9 +1662,10 @@ GPUMaterial *ShaderModule::world_shader_get(blender::World *blender_world,
  *
  * \{ */
 
-void ShaderModule::material_create_info_pipelines_amend(eMaterialGeometry geometry_type,
-                                                        eMaterialPipeline pipeline_type,
-                                                        gpu::shader::ShaderCreateInfo &r_info)
+void ShaderModule::material_create_info_pipelines_amend(
+    eMaterialGeometry geometry_type,
+    eMaterialPipeline pipeline_type,
+    gpu::shader::ShaderCreateInfo &r_info) const
 {
   /* Pipeline states to compile during shader compilation. */
   if (geometry_type == MAT_GEOM_WORLD) {

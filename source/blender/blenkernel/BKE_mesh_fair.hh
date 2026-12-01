@@ -30,7 +30,7 @@ enum eMeshFairingDepth {
  * This function can optionally use the vertex coordinates of deform_mverts to read and write the
  * fairing result. When NULL, the function will use mesh positions directly.
  */
-void BKE_mesh_prefair_and_fair_verts(Mesh *mesh,
+void BKE_mesh_prefair_and_fair_verts(Mesh &mesh,
                                      MutableSpan<float3> deform_vert_positions,
                                      const bool affected_verts[],
                                      eMeshFairingDepth depth);

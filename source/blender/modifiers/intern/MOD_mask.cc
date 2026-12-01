@@ -50,43 +50,43 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(mmd, modifier);
 }
 
-static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks &r_cddata_masks)
 {
-  r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  MaskModifierData *mmd = reinterpret_cast<MaskModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->ob_arm), IDWALK_CB_NOP);
+  MaskModifierData &mmd = reinterpret_cast<MaskModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.ob_arm), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  MaskModifierData *mmd = reinterpret_cast<MaskModifierData *>(md);
-  if (mmd->ob_arm) {
-    bArmature *arm = id_cast<bArmature *>(mmd->ob_arm->data);
+  MaskModifierData &mmd = reinterpret_cast<MaskModifierData &>(md);
+  if (mmd.ob_arm) {
+    bArmature &arm = *id_cast<bArmature *>(mmd.ob_arm->data);
     /* Tag relationship in depsgraph, but also on the armature. */
     /* TODO(sergey): Is it a proper relation here? */
-    DEG_add_object_relation(ctx->node, mmd->ob_arm, DEG_OB_COMP_TRANSFORM, "Mask Modifier");
-    arm->flag |= ARM_HAS_VIZ_DEPS;
-    DEG_add_depends_on_transform_relation(ctx->node, "Mask Modifier");
+    DEG_add_object_relation(ctx.node, *mmd.ob_arm, DEG_OB_COMP_TRANSFORM, "Mask Modifier");
+    arm.flag |= ARM_HAS_VIZ_DEPS;
+    DEG_add_depends_on_transform_relation(ctx.node, "Mask Modifier");
   }
 }
 
 /* A vertex will be in the mask if a selected bone influences it more than a certain threshold. */
 static void compute_vertex_mask__armature_mode(const MDeformVert *dvert,
-                                               Mesh *mesh,
-                                               Object *armature_ob,
+                                               const Mesh &mesh,
+                                               Object &armature_ob,
                                                float threshold,
                                                MutableSpan<bool> r_vertex_mask)
 {
   /* Element i is true if there is a selected bone that uses vertex group i. */
   Vector<bool> selected_bone_uses_group;
 
-  for (bDeformGroup &def : mesh->vertex_group_names) {
-    bPoseChannel *pchan = BKE_pose_channel_find_name(armature_ob->pose, def.name);
-    const bool bone_for_group_exists = pchan && pchan->bone_get(*armature_ob) &&
+  for (const bDeformGroup &def : mesh.vertex_group_names) {
+    bPoseChannel *pchan = BKE_pose_channel_find_name(armature_ob.pose, def.name);
+    const bool bone_for_group_exists = pchan && pchan->bone_get(armature_ob) &&
                                        (pchan->flag & POSE_SELECTED);
     selected_bone_uses_group.append(bone_for_group_exists);
   }
@@ -125,7 +125,7 @@ static void compute_vertex_mask__vertex_group_mode(const MDeformVert *dvert,
 
 static void compute_masked_verts(Span<bool> vertex_mask,
                                  MutableSpan<int> r_vertex_map,
-                                 uint *r_verts_masked_num)
+                                 uint &r_verts_masked_num)
 {
   BLI_assert(vertex_mask.size() == r_vertex_map.size());
 
@@ -140,19 +140,19 @@ static void compute_masked_verts(Span<bool> vertex_mask,
     }
   }
 
-  *r_verts_masked_num = verts_masked_num;
+  r_verts_masked_num = verts_masked_num;
 }
 
-static void computed_masked_edges(const Mesh *mesh,
+static void computed_masked_edges(const Mesh &mesh,
                                   Span<bool> vertex_mask,
                                   MutableSpan<int> r_edge_map,
-                                  uint *r_edges_masked_num)
+                                  uint &r_edges_masked_num)
 {
-  BLI_assert(mesh->edges_num == r_edge_map.size());
-  const Span<int2> edges = mesh->edges();
+  BLI_assert(mesh.edges_num == r_edge_map.size());
+  const Span<int2> edges = mesh.edges();
 
   uint edges_masked_num = 0;
-  for (int i : IndexRange(mesh->edges_num)) {
+  for (int i : IndexRange(mesh.edges_num)) {
     const int2 &edge = edges[i];
 
     /* only add if both verts will be in new mesh */
@@ -165,21 +165,21 @@ static void computed_masked_edges(const Mesh *mesh,
     }
   }
 
-  *r_edges_masked_num = edges_masked_num;
+  r_edges_masked_num = edges_masked_num;
 }
 
-static void computed_masked_edges_smooth(const Mesh *mesh,
+static void computed_masked_edges_smooth(const Mesh &mesh,
                                          Span<bool> vertex_mask,
                                          MutableSpan<int> r_edge_map,
-                                         uint *r_edges_masked_num,
-                                         uint *r_verts_add_num)
+                                         uint &r_edges_masked_num,
+                                         uint &r_verts_add_num)
 {
-  BLI_assert(mesh->edges_num == r_edge_map.size());
-  const Span<int2> edges = mesh->edges();
+  BLI_assert(mesh.edges_num == r_edge_map.size());
+  const Span<int2> edges = mesh.edges();
 
   uint edges_masked_num = 0;
   uint verts_add_num = 0;
-  for (int i : IndexRange(mesh->edges_num)) {
+  for (int i : IndexRange(mesh.edges_num)) {
     const int2 &edge = edges[i];
 
     /* only add if both verts will be in new mesh */
@@ -199,26 +199,26 @@ static void computed_masked_edges_smooth(const Mesh *mesh,
   }
 
   edges_masked_num += verts_add_num;
-  *r_edges_masked_num = edges_masked_num;
-  *r_verts_add_num = verts_add_num;
+  r_edges_masked_num = edges_masked_num;
+  r_verts_add_num = verts_add_num;
 }
 
-static void computed_masked_faces(const Mesh *mesh,
+static void computed_masked_faces(const Mesh &mesh,
                                   Span<bool> vertex_mask,
                                   Vector<int> &r_masked_face_indices,
                                   Vector<int> &r_loop_starts,
-                                  uint *r_faces_masked_num,
-                                  uint *r_loops_masked_num)
+                                  uint &r_faces_masked_num,
+                                  uint &r_loops_masked_num)
 {
-  BLI_assert(mesh->verts_num == vertex_mask.size());
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  BLI_assert(mesh.verts_num == vertex_mask.size());
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
-  r_masked_face_indices.reserve(mesh->faces_num);
-  r_loop_starts.reserve(mesh->faces_num);
+  r_masked_face_indices.reserve(mesh.faces_num);
+  r_loop_starts.reserve(mesh.faces_num);
 
   uint loops_masked_num = 0;
-  for (int i : IndexRange(mesh->faces_num)) {
+  for (int i : IndexRange(mesh.faces_num)) {
     const IndexRange face = faces[i];
 
     bool all_verts_in_mask = true;
@@ -236,33 +236,33 @@ static void computed_masked_faces(const Mesh *mesh,
     }
   }
 
-  *r_faces_masked_num = r_masked_face_indices.size();
-  *r_loops_masked_num = loops_masked_num;
+  r_faces_masked_num = r_masked_face_indices.size();
+  r_loops_masked_num = loops_masked_num;
 }
 
-static void compute_interpolated_faces(const Mesh *mesh,
+static void compute_interpolated_faces(const Mesh &mesh,
                                        Span<bool> vertex_mask,
                                        uint verts_add_num,
                                        uint loops_masked_num,
                                        Vector<int> &r_masked_face_indices,
                                        Vector<int> &r_loop_starts,
-                                       uint *r_edges_add_num,
-                                       uint *r_faces_add_num,
-                                       uint *r_loops_add_num)
+                                       uint &r_edges_add_num,
+                                       uint &r_faces_add_num,
+                                       uint &r_loops_add_num)
 {
-  BLI_assert(mesh->verts_num == vertex_mask.size());
+  BLI_assert(mesh.verts_num == vertex_mask.size());
 
   /* Can't really know ahead of time how much space to use exactly. Estimate limit instead. */
   /* NOTE: this reserve can only lift the capacity if there are ngons, which get split. */
   r_masked_face_indices.reserve(r_masked_face_indices.size() + verts_add_num);
   r_loop_starts.reserve(r_loop_starts.size() + verts_add_num);
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   uint edges_add_num = 0;
   uint faces_add_num = 0;
   uint loops_add_num = 0;
-  for (int i : IndexRange(mesh->faces_num)) {
+  for (int i : IndexRange(mesh.faces_num)) {
     const IndexRange face_src = faces[i];
 
     int in_count = 0;
@@ -307,9 +307,9 @@ static void compute_interpolated_faces(const Mesh *mesh,
     }
   }
 
-  *r_edges_add_num = edges_add_num;
-  *r_faces_add_num = faces_add_num;
-  *r_loops_add_num = loops_add_num;
+  r_edges_add_num = edges_add_num;
+  r_faces_add_num = faces_add_num;
+  r_loops_add_num = loops_add_num;
 }
 
 static void copy_masked_verts_to_new_mesh(const Mesh &src_mesh,
@@ -589,19 +589,18 @@ static void add_interpolated_faces_to_new_mesh(const Mesh &src_mesh,
  */
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, Mesh *mesh)
 {
-  MaskModifierData *mmd = reinterpret_cast<MaskModifierData *>(md);
-  const bool invert_mask = mmd->flag & MOD_MASK_INV;
-  const bool use_interpolation = mmd->mode == MOD_MASK_MODE_VGROUP &&
-                                 (mmd->flag & MOD_MASK_SMOOTH);
+  MaskModifierData &mmd = *reinterpret_cast<MaskModifierData *>(md);
+  const bool invert_mask = mmd.flag & MOD_MASK_INV;
+  const bool use_interpolation = mmd.mode == MOD_MASK_MODE_VGROUP && (mmd.flag & MOD_MASK_SMOOTH);
 
   /* Return empty or input mesh when there are no vertex groups. */
   const Span<MDeformVert> dverts = mesh->deform_verts();
   if (dverts.is_empty()) {
-    return invert_mask ? mesh : BKE_mesh_new_nomain_from_template(mesh, 0, 0, 0, 0);
+    return invert_mask ? mesh : &BKE_mesh_new_nomain_from_template(*mesh, 0, 0, 0, 0);
   }
 
   /* Quick test to see if we can return early. */
-  if (!ELEM(mmd->mode, MOD_MASK_MODE_ARM, MOD_MASK_MODE_VGROUP) || (mesh->verts_num == 0) ||
+  if (!ELEM(mmd.mode, MOD_MASK_MODE_ARM, MOD_MASK_MODE_VGROUP) || (mesh->verts_num == 0) ||
       mesh->vertex_group_names.is_empty())
   {
     return mesh;
@@ -610,8 +609,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, 
   int defgrp_index = -1;
 
   Array<bool> vertex_mask;
-  if (mmd->mode == MOD_MASK_MODE_ARM) {
-    Object *armature_ob = mmd->ob_arm;
+  if (mmd.mode == MOD_MASK_MODE_ARM) {
+    Object *armature_ob = mmd.ob_arm;
 
     /* Return input mesh if there is no armature with bones. */
     if (ELEM(nullptr, armature_ob, armature_ob->pose)) {
@@ -620,11 +619,11 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, 
 
     vertex_mask = Array<bool>(mesh->verts_num);
     compute_vertex_mask__armature_mode(
-        dverts.data(), mesh, armature_ob, mmd->threshold, vertex_mask);
+        dverts.data(), *mesh, *armature_ob, mmd.threshold, vertex_mask);
   }
   else {
-    BLI_assert(mmd->mode == MOD_MASK_MODE_VGROUP);
-    defgrp_index = BKE_id_defgroup_name_index(&mesh->id, mmd->vgroup);
+    BLI_assert(mmd.mode == MOD_MASK_MODE_VGROUP);
+    defgrp_index = BKE_id_defgroup_name_index(&mesh->id, mmd.vgroup);
 
     /* Return input mesh if the vertex group does not exist. */
     if (defgrp_index == -1) {
@@ -633,7 +632,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, 
 
     vertex_mask = Array<bool>(mesh->verts_num);
     compute_vertex_mask__vertex_group_mode(
-        dverts.data(), defgrp_index, mmd->threshold, vertex_mask);
+        dverts.data(), defgrp_index, mmd.threshold, vertex_mask);
   }
 
   if (invert_mask) {
@@ -642,16 +641,16 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, 
 
   Array<int> vertex_map(mesh->verts_num);
   uint verts_masked_num;
-  compute_masked_verts(vertex_mask, vertex_map, &verts_masked_num);
+  compute_masked_verts(vertex_mask, vertex_map, verts_masked_num);
 
   Array<int> edge_map(mesh->edges_num);
   uint edges_masked_num;
   uint verts_add_num;
   if (use_interpolation) {
-    computed_masked_edges_smooth(mesh, vertex_mask, edge_map, &edges_masked_num, &verts_add_num);
+    computed_masked_edges_smooth(*mesh, vertex_mask, edge_map, edges_masked_num, verts_add_num);
   }
   else {
-    computed_masked_edges(mesh, vertex_mask, edge_map, &edges_masked_num);
+    computed_masked_edges(*mesh, vertex_mask, edge_map, edges_masked_num);
     verts_add_num = 0;
   }
 
@@ -659,85 +658,80 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, 
   Vector<int> new_loop_starts;
   uint faces_masked_num;
   uint loops_masked_num;
-  computed_masked_faces(mesh,
+  computed_masked_faces(*mesh,
                         vertex_mask,
                         masked_face_indices,
                         new_loop_starts,
-                        &faces_masked_num,
-                        &loops_masked_num);
+                        faces_masked_num,
+                        loops_masked_num);
 
   uint edges_add_num = 0;
   uint faces_add_num = 0;
   uint loops_add_num = 0;
   if (use_interpolation) {
-    compute_interpolated_faces(mesh,
+    compute_interpolated_faces(*mesh,
                                vertex_mask,
                                verts_add_num,
                                loops_masked_num,
                                masked_face_indices,
                                new_loop_starts,
-                               &edges_add_num,
-                               &faces_add_num,
-                               &loops_add_num);
+                               edges_add_num,
+                               faces_add_num,
+                               loops_add_num);
   }
 
-  Mesh *result = BKE_mesh_new_nomain_from_template(mesh,
+  Mesh &result = BKE_mesh_new_nomain_from_template(*mesh,
                                                    verts_masked_num + verts_add_num,
                                                    edges_masked_num + edges_add_num,
                                                    faces_masked_num + faces_add_num,
                                                    loops_masked_num + loops_add_num);
 
-  copy_masked_verts_to_new_mesh(*mesh, *result, vertex_map);
+  copy_masked_verts_to_new_mesh(*mesh, result, vertex_map);
   if (use_interpolation) {
     add_interp_verts_copy_edges_to_new_mesh(*mesh,
-                                            *result,
+                                            result,
                                             vertex_mask,
                                             vertex_map,
                                             dverts.data(),
                                             defgrp_index,
-                                            mmd->threshold,
+                                            mmd.threshold,
                                             edges_masked_num,
                                             verts_add_num,
                                             edge_map);
   }
   else {
-    copy_masked_edges_to_new_mesh(*mesh, *result, vertex_map, edge_map);
+    copy_masked_edges_to_new_mesh(*mesh, result, vertex_map, edge_map);
   }
-  copy_masked_faces_to_new_mesh(*mesh,
-                                *result,
-                                vertex_map,
-                                edge_map,
-                                masked_face_indices,
-                                new_loop_starts,
-                                faces_masked_num);
+  copy_masked_faces_to_new_mesh(
+      *mesh, result, vertex_map, edge_map, masked_face_indices, new_loop_starts, faces_masked_num);
   if (use_interpolation) {
     add_interpolated_faces_to_new_mesh(*mesh,
-                                       *result,
+                                       result,
                                        vertex_mask,
                                        vertex_map,
                                        edge_map,
                                        dverts.data(),
                                        defgrp_index,
-                                       mmd->threshold,
+                                       mmd.threshold,
                                        masked_face_indices,
                                        new_loop_starts,
                                        faces_masked_num,
                                        edges_add_num);
   }
 
-  return result;
+  return &result;
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  MaskModifierData *mmd = reinterpret_cast<MaskModifierData *>(md);
+  const MaskModifierData &mmd = *reinterpret_cast<MaskModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the armature is missing).
    *
    * In other cases it should be impossible to have a type mismatch.
    */
-  return mmd->ob_arm && mmd->ob_arm->type != OB_ARMATURE;
+  return mmd.ob_arm && mmd.ob_arm->type != OB_ARMATURE;
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -745,32 +739,32 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  int mode = RNA_enum_get(ptr, "mode");
+  int mode = RNA_enum_get(&ptr, "mode");
 
-  layout.prop(ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 
   layout.use_property_split_set(true);
 
   if (mode == MOD_MASK_MODE_ARM) {
     ui::Layout &row = layout.row(true);
-    row.prop(ptr, "armature", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "armature", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     ui::Layout &sub = row.row(true);
     sub.use_property_decorate_set(false);
-    sub.prop(ptr, "invert_vertex_group", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+    sub.prop(&ptr, "invert_vertex_group", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   }
   else if (mode == MOD_MASK_MODE_VGROUP) {
-    modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
-    layout.prop(ptr, "use_smooth", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+    layout.prop(&ptr, "use_smooth", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  layout.prop(ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Mask, panel_draw);
 }

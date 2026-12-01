@@ -223,7 +223,7 @@ bke::VolumeGridData *fog_volume_grid_add_from_mesh(Volume *volume,
                                                                 voxel_size,
                                                                 interior_band_width,
                                                                 density);
-  return mesh_grid ? BKE_volume_grid_add_vdb(*volume, name, std::move(mesh_grid)) : nullptr;
+  return mesh_grid ? &BKE_volume_grid_add_vdb(*volume, name, std::move(mesh_grid)) : nullptr;
 }
 
 }  // namespace blender::geometry

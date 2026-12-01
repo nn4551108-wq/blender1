@@ -335,9 +335,9 @@ const ImFileType *IMB_file_type_from_ftype(eImbFileType ftype)
   return nullptr;
 }
 
-const ImFileType *IMB_file_type_from_ibuf(const ImBuf *ibuf)
+const ImFileType *IMB_file_type_from_ibuf(const ImBuf &ibuf)
 {
-  return IMB_file_type_from_ftype(ibuf->ftype);
+  return IMB_file_type_from_ftype(ibuf.ftype);
 }
 
 bool IMB_ftype_is_supported(eImbFileType ftype)

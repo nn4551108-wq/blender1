@@ -50,60 +50,60 @@ const EnumPropertyItem rna_enum_pointcloud_type_items[] = {
 
 namespace blender {
 
-static PointCloud *rna_pointcloud(const PointerRNA *ptr)
+static PointCloud *rna_pointcloud(const PointerRNA &ptr)
 {
-  return id_cast<PointCloud *>(ptr->owner_id);
+  return id_cast<PointCloud *>(ptr.owner_id);
 }
 
-static float3 *get_pointcloud_positions(PointCloud *pointcloud)
+static float3 *get_pointcloud_positions(PointCloud &pointcloud)
 {
-  return pointcloud->positions_for_write().data();
+  return pointcloud.positions_for_write().data();
 }
 
-static const float3 *get_pointcloud_positions_const(const PointCloud *pointcloud)
+static const float3 *get_pointcloud_positions_const(const PointCloud &pointcloud)
 {
-  return pointcloud->positions().data();
+  return pointcloud.positions().data();
 }
 
-static int rna_Point_index_get_const(const PointerRNA *ptr)
+static int rna_Point_index_get_const(const PointerRNA &ptr)
 {
-  const PointCloud *pointcloud = rna_pointcloud(ptr);
-  const float3 *co = static_cast<const float3 *>(ptr->data);
+  const PointCloud &pointcloud = *rna_pointcloud(ptr);
+  const float3 *co = static_cast<const float3 *>(ptr.data);
   const float3 *positions = get_pointcloud_positions_const(pointcloud);
   return int(co - positions);
 }
 
 static int rna_Point_index_get(PointerRNA *ptr)
 {
-  return rna_Point_index_get_const(ptr);
+  return rna_Point_index_get_const(*ptr);
 }
 
 static int rna_PointCloud_points_length(PointerRNA *ptr)
 {
-  const PointCloud *pointcloud = rna_pointcloud(ptr);
-  return pointcloud->totpoint;
+  const PointCloud &pointcloud = *rna_pointcloud(*ptr);
+  return pointcloud.totpoint;
 }
 
 static void rna_PointCloud_points_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  PointCloud *pointcloud = rna_pointcloud(ptr);
+  PointCloud &pointcloud = *rna_pointcloud(*ptr);
   rna_iterator_array_begin(iter,
                            ptr,
                            get_pointcloud_positions(pointcloud),
                            sizeof(float3),
-                           pointcloud->totpoint,
+                           pointcloud.totpoint,
                            false,
                            nullptr);
 }
 
 bool rna_PointCloud_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  PointCloud *pointcloud = rna_pointcloud(ptr);
+  PointCloud *pointcloud = rna_pointcloud(*ptr);
   if (index < 0 || index >= pointcloud->totpoint) {
     return false;
   }
   rna_pointer_create_with_ancestors(
-      *ptr, RNA_Point, &get_pointcloud_positions(pointcloud)[index], *r_ptr);
+      *ptr, RNA_Point, &get_pointcloud_positions(*pointcloud)[index], *r_ptr);
   return true;
 }
 
@@ -119,29 +119,29 @@ static void rna_Point_location_set(PointerRNA *ptr, const float value[3])
 
 static float rna_Point_radius_get(PointerRNA *ptr)
 {
-  const PointCloud *pointcloud = rna_pointcloud(ptr);
-  return pointcloud->radius().get(rna_Point_index_get_const(ptr));
+  const PointCloud &pointcloud = *rna_pointcloud(*ptr);
+  return pointcloud.radius().get(rna_Point_index_get_const(*ptr));
 }
 
 static void rna_Point_radius_set(PointerRNA *ptr, float value)
 {
-  PointCloud *pointcloud = rna_pointcloud(ptr);
-  pointcloud->radius_for_write()[rna_Point_index_get_const(ptr)] = value;
+  PointCloud &pointcloud = *rna_pointcloud(*ptr);
+  pointcloud.radius_for_write()[rna_Point_index_get_const(*ptr)] = value;
 }
 
 static std::optional<std::string> rna_Point_path(const PointerRNA *ptr)
 {
-  return fmt::format("points[{}]", rna_Point_index_get_const(ptr));
+  return fmt::format("points[{}]", rna_Point_index_get_const(*ptr));
 }
 
 static void rna_PointCloud_update_data(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  ID &id = *ptr->owner_id;
 
   /* cheating way for importers to avoid slow updates */
-  if (id->us > 0) {
-    DEG_id_tag_update(id, 0);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  if (id.us > 0) {
+    DEG_id_tag_update(&id, 0);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
   }
 }
 
@@ -162,7 +162,7 @@ static void rna_def_point(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Point", nullptr);
-  RNA_def_struct_ui_text(srna, "Point", "Point in a point cloud");
+  RNA_def_struct_ui_text(*srna, "Point", "Point in a point cloud");
   RNA_def_struct_path_func(srna, "rna_Point_path");
 
   prop = RNA_def_property(srna, "co", PROP_FLOAT, PROP_TRANSLATION);
@@ -190,13 +190,13 @@ static void rna_def_pointcloud(BlenderRNA *brna)
   PropertyRNA *parm;
 
   srna = RNA_def_struct(brna, "PointCloud", "ID");
-  RNA_def_struct_ui_text(srna, "Point Cloud", "Point cloud data-block");
-  RNA_def_struct_ui_icon(srna, ICON_POINTCLOUD_DATA);
+  RNA_def_struct_ui_text(*srna, "Point Cloud", "Point cloud data-block");
+  RNA_def_struct_ui_icon(*srna, ICON_POINTCLOUD_DATA);
 
   /* geometry */
   prop = RNA_def_property(srna, "points", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Point");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_PointCloud_points_begin",
                                     "rna_iterator_array_next",
@@ -207,9 +207,9 @@ static void rna_def_pointcloud(BlenderRNA *brna)
                                     nullptr,
                                     nullptr);
   RNA_def_property_ui_text(prop, "Points", "");
-  func = RNA_def_function(srna, "resize", "rna_PointCloud_resize");
+  func = RNA_def_function(*srna, "resize", "rna_PointCloud_resize");
   parm = RNA_def_int(func, "size", 0, 0, INT_MAX, "Size", "New number of points", 0, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* materials */
   prop = RNA_def_property(srna, "materials", PROP_COLLECTION, PROP_NONE);
@@ -231,7 +231,7 @@ static void rna_def_pointcloud(BlenderRNA *brna)
 
   /* Type. */
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_pointcloud_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_pointcloud_type_items);
   RNA_def_property_ui_text(prop, "Type", "Representation type of the pointcloud");
   RNA_def_property_update(prop, 0, "rna_PointCloud_update_data");
 

@@ -31,15 +31,15 @@ static void rng_v3_round(float *coords, int coords_len, RNG *rng, int round, flo
 
 TEST(kdopbvh, Empty)
 {
-  BVHTree *tree = BLI_bvhtree_new(0, 0.0, 8, 8);
+  BVHTree &tree = *BLI_bvhtree_new(0, 0.0, 8, 8);
   BLI_bvhtree_balance(tree);
   EXPECT_EQ(0, BLI_bvhtree_get_len(tree));
-  BLI_bvhtree_free(tree);
+  BLI_bvhtree_free(&tree);
 }
 
 TEST(kdopbvh, Single)
 {
-  BVHTree *tree = BLI_bvhtree_new(1, 0.0, 8, 8);
+  BVHTree &tree = *BLI_bvhtree_new(1, 0.0, 8, 8);
   {
     float co[3] = {0};
     BLI_bvhtree_insert(tree, 0, co, 1);
@@ -48,7 +48,7 @@ TEST(kdopbvh, Single)
   EXPECT_EQ(BLI_bvhtree_get_len(tree), 1);
 
   BLI_bvhtree_balance(tree);
-  BLI_bvhtree_free(tree);
+  BLI_bvhtree_free(&tree);
 }
 
 static void optimal_check_callback(void *userdata,
@@ -73,8 +73,8 @@ static void optimal_check_callback(void *userdata,
 static void find_nearest_points_test(
     int points_len, float scale, int round, int random_seed, bool optimal = false)
 {
-  RNG *rng = BLI_rng_new(random_seed);
-  BVHTree *tree = BLI_bvhtree_new(points_len, 0.0, 8, 8);
+  RNG *rng = &BLI_rng_new(random_seed);
+  BVHTree &tree = *BLI_bvhtree_new(points_len, 0.0, 8, 8);
 
   void *mem = MEM_new_array_uninitialized<float[3]>(size_t(points_len), __func__);
   float (*points)[3] = static_cast<float (*)[3]>(mem);
@@ -106,7 +106,7 @@ static void find_nearest_points_test(
       EXPECT_EQ_ARRAY(points[i], points[j], 3);
     }
   }
-  BLI_bvhtree_free(tree);
+  BLI_bvhtree_free(&tree);
   BLI_rng_free(rng);
   MEM_delete(points);
 }

@@ -115,17 +115,17 @@ AssetWeakReference AssetWeakReference::make_reference(const asset_system::AssetL
   return weak_ref;
 }
 
-void BKE_asset_weak_reference_write(BlendWriter *writer, const AssetWeakReference *weak_ref)
+void BKE_asset_weak_reference_write(BlendWriter &writer, const AssetWeakReference &weak_ref)
 {
-  writer->write_struct(weak_ref);
-  writer->write_string(weak_ref->asset_library_identifier);
-  writer->write_string(weak_ref->relative_asset_identifier);
+  writer.write_struct(&weak_ref);
+  writer.write_string(weak_ref.asset_library_identifier);
+  writer.write_string(weak_ref.relative_asset_identifier);
 }
 
-void BKE_asset_weak_reference_read(BlendDataReader *reader, AssetWeakReference *weak_ref)
+void BKE_asset_weak_reference_read(BlendDataReader *reader, AssetWeakReference &weak_ref)
 {
-  BLO_read_string(reader, &weak_ref->asset_library_identifier);
-  BLO_read_string(reader, &weak_ref->relative_asset_identifier);
+  BLO_read_string(reader, &weak_ref.asset_library_identifier);
+  BLO_read_string(reader, &weak_ref.relative_asset_identifier);
 }
 
 void BKE_asset_weak_reference_foreach_main(Main &bmain,
@@ -133,9 +133,9 @@ void BKE_asset_weak_reference_foreach_main(Main &bmain,
 {
   ID *id;
   FOREACH_MAIN_ID_BEGIN (&bmain, id) {
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-    if (id_type->foreach_asset_weak_reference) {
-      id_type->foreach_asset_weak_reference(id, fn);
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+    if (id_type.foreach_asset_weak_reference) {
+      id_type.foreach_asset_weak_reference(id, fn);
     }
   }
   FOREACH_MAIN_ID_END;
@@ -155,29 +155,29 @@ ListBaseT<AssetCatalogPathLink> BKE_asset_catalog_path_list_duplicate(
 {
   ListBaseT<AssetCatalogPathLink> duplicated_list = {nullptr};
 
-  for (AssetCatalogPathLink &catalog_path : catalog_path_list) {
-    AssetCatalogPathLink *copied_path = MEM_new<AssetCatalogPathLink>(__func__);
-    copied_path->path = BLI_strdup(catalog_path.path);
+  for (const AssetCatalogPathLink &catalog_path : catalog_path_list) {
+    AssetCatalogPathLink &copied_path = *MEM_new<AssetCatalogPathLink>(__func__);
+    copied_path.path = BLI_strdup(catalog_path.path);
 
-    BLI_addtail(&duplicated_list, copied_path);
+    BLI_addtail(&duplicated_list, &copied_path);
   }
 
   return duplicated_list;
 }
 
 void BKE_asset_catalog_path_list_blend_write(
-    BlendWriter *writer, const ListBaseT<AssetCatalogPathLink> &catalog_path_list)
+    BlendWriter &writer, const ListBaseT<AssetCatalogPathLink> &catalog_path_list)
 {
   for (const AssetCatalogPathLink &catalog_path : catalog_path_list) {
-    writer->write_struct(&catalog_path);
-    writer->write_string(catalog_path.path);
+    writer.write_struct(&catalog_path);
+    writer.write_string(catalog_path.path);
   }
 }
 
 void BKE_asset_catalog_path_list_blend_read_data(
     BlendDataReader *reader, ListBaseT<AssetCatalogPathLink> &catalog_path_list)
 {
-  BLO_read_struct_list(reader, AssetCatalogPathLink, &catalog_path_list);
+  BLO_read_struct_list(reader, AssetCatalogPathLink, catalog_path_list);
   for (AssetCatalogPathLink &catalog_path : catalog_path_list) {
     BLO_read_string(reader, &catalog_path.path);
   }
@@ -193,9 +193,9 @@ bool BKE_asset_catalog_path_list_has_path(const ListBaseT<AssetCatalogPathLink> 
 void BKE_asset_catalog_path_list_add_path(ListBaseT<AssetCatalogPathLink> &catalog_path_list,
                                           const char *catalog_path)
 {
-  AssetCatalogPathLink *new_path = MEM_new<AssetCatalogPathLink>(__func__);
-  new_path->path = BLI_strdup(catalog_path);
-  BLI_addtail(&catalog_path_list, new_path);
+  AssetCatalogPathLink &new_path = *MEM_new<AssetCatalogPathLink>(__func__);
+  new_path.path = BLI_strdup(catalog_path);
+  BLI_addtail(&catalog_path_list, &new_path);
 }
 
 bool BKE_asset_catalog_path_list_remove_path(ListBaseT<AssetCatalogPathLink> &catalog_path_list,

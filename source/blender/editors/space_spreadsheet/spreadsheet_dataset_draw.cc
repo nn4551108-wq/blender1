@@ -218,8 +218,8 @@ class GeometryInstancesTreeView : public ui::AbstractTreeView {
  public:
   GeometryInstancesTreeView(bke::GeometrySet geometry_set, const bContext &C)
       : root_geometry_set_(std::move(geometry_set)),
-        sspreadsheet_(*CTX_wm_space_spreadsheet(&C)),
-        screen_(*CTX_wm_screen(&C))
+        sspreadsheet_(*CTX_wm_space_spreadsheet(C)),
+        screen_(*CTX_wm_screen(C))
   {
   }
 
@@ -516,7 +516,7 @@ class VolumeGridsViewItem : public DataSetViewItem {
     }
     row.label(label_, ICON_VOLUME_DATA);
     if (volume_) {
-      draw_count(*this, BKE_volume_num_grids(volume_));
+      draw_count(*this, BKE_volume_num_grids(*volume_));
     }
   }
 };
@@ -639,8 +639,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
  public:
   GeometryDataSetTreeView(bke::GeometrySet geometry_set, const bContext &C)
       : geometry_set_(std::move(geometry_set)),
-        sspreadsheet_(*CTX_wm_space_spreadsheet(&C)),
-        screen_(*CTX_wm_screen(&C))
+        sspreadsheet_(*CTX_wm_space_spreadsheet(C)),
+        screen_(*CTX_wm_screen(C))
   {
   }
 
@@ -649,7 +649,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     this->build_tree_for_geometry(geometry_set_, *this);
   }
 
-  void build_tree_for_geometry(const bke::GeometrySet &geometry, ui::TreeViewItemContainer &parent)
+  void build_tree_for_geometry(const bke::GeometrySet &geometry,
+                               ui::TreeViewItemContainer &parent) const
   {
     const Mesh *mesh = geometry.get_mesh();
     this->build_tree_for_mesh(mesh, parent);
@@ -673,7 +674,7 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     this->build_tree_for_bundle(bundle, parent);
   }
 
-  void build_tree_for_mesh(const Mesh *mesh, ui::TreeViewItemContainer &parent)
+  void build_tree_for_mesh(const Mesh *mesh, ui::TreeViewItemContainer &parent) const
   {
     auto &mesh_item = parent.add_tree_item<MeshViewItem>(mesh != nullptr);
     mesh_item.uncollapse_by_default();
@@ -687,7 +688,7 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     mesh_item.add_tree_item<MeshDomainViewItem>(mesh, bke::AttrDomain::Corner);
   }
 
-  void build_tree_for_curves(const Curves *curves, ui::TreeViewItemContainer &parent)
+  void build_tree_for_curves(const Curves *curves, ui::TreeViewItemContainer &parent) const
   {
     auto &curves_item = parent.add_tree_item<CurvesViewItem>(curves != nullptr);
     curves_item.uncollapse_by_default();
@@ -700,7 +701,7 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
   }
 
   void build_tree_for_grease_pencil(const GreasePencil *grease_pencil,
-                                    ui::TreeViewItemContainer &parent)
+                                    ui::TreeViewItemContainer &parent) const
   {
     auto &grease_pencil_item = parent.add_tree_item<GreasePencilViewItem>(grease_pencil !=
                                                                           nullptr);
@@ -722,7 +723,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_tree_for_pointcloud(const PointCloud *pointcloud, ui::TreeViewItemContainer &parent)
+  void build_tree_for_pointcloud(const PointCloud *pointcloud,
+                                 ui::TreeViewItemContainer &parent) const
   {
     auto &pointcloud_item = parent.add_tree_item<PointCloudViewItem>(pointcloud != nullptr);
     pointcloud_item.uncollapse_by_default();
@@ -733,17 +735,18 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     pointcloud_item.add_tree_item<PointsViewItem>(pointcloud);
   }
 
-  void build_tree_for_volume(const Volume *volume, ui::TreeViewItemContainer &parent)
+  void build_tree_for_volume(const Volume *volume, ui::TreeViewItemContainer &parent) const
   {
     parent.add_tree_item<VolumeGridsViewItem>(volume);
   }
 
-  void build_tree_for_instances(const bke::Instances *instances, ui::TreeViewItemContainer &parent)
+  void build_tree_for_instances(const bke::Instances *instances,
+                                ui::TreeViewItemContainer &parent) const
   {
     parent.add_tree_item<InstancesViewItem>(instances);
   }
 
-  void build_tree_for_bundle(const nodes::Bundle *bundle, ui::TreeViewItemContainer &parent)
+  void build_tree_for_bundle(const nodes::Bundle *bundle, ui::TreeViewItemContainer &parent) const
   {
     const bool has_bundle_items = bundle && !bundle->is_empty();
     auto &bundle_view_item = parent.add_tree_item<GeometryBundleViewItem>(has_bundle_items);
@@ -753,7 +756,7 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     this->build_bundle_children(*bundle, bundle_view_item);
   }
 
-  void build_bundle_children(const nodes::Bundle &bundle, ui::TreeViewItemContainer &parent)
+  void build_bundle_children(const nodes::Bundle &bundle, ui::TreeViewItemContainer &parent) const
   {
     for (const auto &item : bundle.items()) {
       auto &child_item = parent.add_tree_item<GeometryBundleItemViewItem>(item.key);
@@ -765,7 +768,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_closure_children(const nodes::Closure &closure, ui::TreeViewItemContainer &parent)
+  void build_closure_children(const nodes::Closure &closure,
+                              ui::TreeViewItemContainer &parent) const
   {
     const nodes::ClosureSignature &signature = closure.signature();
     if (!signature.inputs.is_empty()) {
@@ -776,7 +780,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_socket_value(const bke::SocketValueVariant &value, ui::TreeViewItemContainer &parent)
+  void build_socket_value(const bke::SocketValueVariant &value,
+                          ui::TreeViewItemContainer &parent) const
   {
     if (!value.is_single()) {
       return;
@@ -823,8 +828,8 @@ void InstancesTreeViewItem::get_parent_instance_ids(
 
 std::optional<bool> InstancesTreeViewItem::should_be_active() const
 {
-  GeometryInstancesTreeView &tree_view = this->get_tree();
-  SpaceSpreadsheet &sspreadsheet = tree_view.sspreadsheet_;
+  const GeometryInstancesTreeView &tree_view = this->get_tree();
+  const SpaceSpreadsheet &sspreadsheet = tree_view.sspreadsheet_;
 
   Vector<SpreadsheetInstanceID> instance_ids;
   this->get_parent_instance_ids(instance_ids);
@@ -846,7 +851,7 @@ void InstancesTreeViewItem::on_activate(bContext &C)
   Vector<SpreadsheetInstanceID> instance_ids;
   this->get_parent_instance_ids(instance_ids);
 
-  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(&C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
 
   MEM_SAFE_DELETE(sspreadsheet.geometry_id.instance_ids);
   sspreadsheet.geometry_id.instance_ids = MEM_new_array<SpreadsheetInstanceID>(instance_ids.size(),
@@ -875,8 +880,8 @@ void DataSetViewItem::on_activate(bContext &C)
     }
   }
 
-  bScreen &screen = *CTX_wm_screen(&C);
-  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(&C);
+  bScreen &screen = *CTX_wm_screen(C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
   PointerRNA ptr = RNA_pointer_create_discrete(&screen.id, RNA_SpaceSpreadsheet, &sspreadsheet);
 
   if (const auto *domain_data_id = std::get_if<GeometryDomainDataId>(&data_id->id)) {
@@ -906,8 +911,8 @@ void DataSetViewItem::on_activate(bContext &C)
 
 std::optional<bool> DataSetViewItem::should_be_active() const
 {
-  GeometryDataSetTreeView &tree_view = this->get_tree();
-  SpaceSpreadsheet &sspreadsheet = tree_view.sspreadsheet_;
+  const GeometryDataSetTreeView &tree_view = this->get_tree();
+  const SpaceSpreadsheet &sspreadsheet = tree_view.sspreadsheet_;
 
   const std::optional<GeometryDataIdentifier> data_id = this->get_geometry_data_id();
   if (!data_id) {
@@ -1121,7 +1126,7 @@ class ViewerPathTreeView : public ui::AbstractTreeView {
 
  public:
   ViewerPathTreeView(const bContext &C)
-      : sspreadsheet_(*CTX_wm_space_spreadsheet(&C)), screen_(*CTX_wm_screen(&C))
+      : sspreadsheet_(*CTX_wm_space_spreadsheet(C)), screen_(*CTX_wm_screen(C))
   {
     /* This tree view contains only a flat list of items without. */
     is_flat_ = true;
@@ -1189,7 +1194,7 @@ class ViewerPathTreeView : public ui::AbstractTreeView {
 
 void ViewerPathTreeViewItem::on_activate(bContext &C)
 {
-  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(&C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
   sspreadsheet.active_viewer_path_index = viewer_path_index_;
   WM_main_add_notifier(NC_SPACE | ND_SPACE_SPREADSHEET, nullptr);
 }
@@ -1243,7 +1248,7 @@ struct ViewerDataPath {
 
   explicit ViewerDataPath(const Span<const ViewerDataTreeItem *> tree_items);
 
-  void store(SpreadsheetTableIDGeometry &table_id)
+  void store(SpreadsheetTableIDGeometry &table_id) const
   {
     table_id.viewer_item_identifier = this->viewer_item;
     spreadsheet_bundle_path_init_from(
@@ -1328,7 +1333,7 @@ class ViewerDataTreeView : public ui::AbstractTreeView {
   friend ViewerDataTreeItem;
 
  public:
-  ViewerDataTreeView(const bContext &C) : sspreadsheet_(*CTX_wm_space_spreadsheet(&C)) {}
+  ViewerDataTreeView(const bContext &C) : sspreadsheet_(*CTX_wm_space_spreadsheet(C)) {}
 
   void build_tree() override
   {
@@ -1343,7 +1348,7 @@ class ViewerDataTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_value(ui::AbstractTreeViewItem &parent, const bke::SocketValueVariant &value)
+  void build_value(ui::AbstractTreeViewItem &parent, const bke::SocketValueVariant &value) const
   {
     if (!value.is_single()) {
       return;
@@ -1363,7 +1368,7 @@ class ViewerDataTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_bundle_children(ui::AbstractTreeViewItem &parent, const nodes::Bundle &bundle)
+  void build_bundle_children(ui::AbstractTreeViewItem &parent, const nodes::Bundle &bundle) const
   {
     for (const auto &item : bundle.items()) {
       auto &child_item = parent.add_tree_item<BundleViewerTreeItem>(item.key);
@@ -1375,7 +1380,8 @@ class ViewerDataTreeView : public ui::AbstractTreeView {
     }
   }
 
-  void build_closure_children(ui::AbstractTreeViewItem &parent, const nodes::ClosurePtr &closure)
+  void build_closure_children(ui::AbstractTreeViewItem &parent,
+                              const nodes::ClosurePtr &closure) const
   {
     const nodes::ClosureSignature &signature = closure->signature();
     if (!signature.inputs.is_empty()) {
@@ -1420,29 +1426,29 @@ static bool viewer_path_ends_with_viewer_node(const ViewerPath &viewer_path)
 
 static void draw_viewer_path_panel(const bContext &C, ui::Layout &layout)
 {
-  ui::Block *block = layout.block();
-  ui::AbstractTreeView *tree_view = block_add_view(
-      *block, "Viewer Path", std::make_unique<ViewerPathTreeView>(C));
-  tree_view->set_context_menu_title("Viewer Path");
-  ui::TreeViewBuilder::build_tree_view(C, *tree_view, layout, true);
+  ui::Block &block = *layout.block();
+  ui::AbstractTreeView &tree_view = *block_add_view(
+      block, "Viewer Path", std::make_unique<ViewerPathTreeView>(C));
+  tree_view.set_context_menu_title("Viewer Path");
+  ui::TreeViewBuilder::build_tree_view(C, tree_view, layout, true);
 }
 
 static void draw_viewer_data_panel(const bContext &C, ui::Layout &layout)
 {
-  ui::Block *block = layout.block();
-  ui::AbstractTreeView *tree_view = block_add_view(
-      *block, "Viewer Data", std::make_unique<ViewerDataTreeView>(C));
-  tree_view->set_context_menu_title("Viewer Data");
-  ui::TreeViewBuilder::build_tree_view(C, *tree_view, layout, false);
+  ui::Block &block = *layout.block();
+  ui::AbstractTreeView &tree_view = *block_add_view(
+      block, "Viewer Data", std::make_unique<ViewerDataTreeView>(C));
+  tree_view.set_context_menu_title("Viewer Data");
+  ui::TreeViewBuilder::build_tree_view(C, tree_view, layout, false);
 }
 
 static void draw_context_panel_content(const bContext &C, ui::Layout &layout)
 {
-  bScreen &screen = *CTX_wm_screen(&C);
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(&C);
+  bScreen &screen = *CTX_wm_screen(C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
 
-  ViewerPath &viewer_path = sspreadsheet->geometry_id.viewer_path;
-  ID *root_id = get_current_id(sspreadsheet);
+  const ViewerPath &viewer_path = sspreadsheet.geometry_id.viewer_path;
+  const ID *root_id = get_current_id(sspreadsheet);
   if (!root_id) {
     draw_context_panel_without_context(layout);
     return;
@@ -1453,11 +1459,11 @@ static void draw_context_panel_content(const bContext &C, ui::Layout &layout)
   }
 
   PointerRNA sspreadsheet_ptr = RNA_pointer_create_discrete(
-      &screen.id, RNA_SpaceSpreadsheet, sspreadsheet);
+      &screen.id, RNA_SpaceSpreadsheet, &sspreadsheet);
 
   layout.prop(&sspreadsheet_ptr, "object_eval_state", UI_ITEM_NONE, "", ICON_NONE);
 
-  if (sspreadsheet->geometry_id.object_eval_state == SPREADSHEET_OBJECT_EVAL_STATE_VIEWER_NODE &&
+  if (sspreadsheet.geometry_id.object_eval_state == SPREADSHEET_OBJECT_EVAL_STATE_VIEWER_NODE &&
       viewer_path_ends_with_viewer_node(viewer_path))
   {
     if (ui::Layout *panel = layout.panel(&C, "viewer path", true, IFACE_("Viewer Path"))) {
@@ -1471,11 +1477,11 @@ static void draw_context_panel_content(const bContext &C, ui::Layout &layout)
 
 static void draw_context_panel(const bContext &C, ui::Layout &layout)
 {
-  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(&C);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
 
   ui::PanelLayout context_panel = layout.panel(&C, "context", false);
   context_panel.header->emboss_set(ui::EmbossType::None);
-  if (ID *root_id = get_current_id(&sspreadsheet)) {
+  if (ID *root_id = get_current_id(sspreadsheet)) {
     std::string label = BKE_id_name(*root_id);
     if (!context_panel.body) {
       switch (sspreadsheet.geometry_id.object_eval_state) {
@@ -1506,10 +1512,10 @@ static void draw_context_panel(const bContext &C, ui::Layout &layout)
 
 void spreadsheet_data_set_panel_draw(const bContext *C, Panel *panel)
 {
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
 
   ui::Layout &layout = *panel->layout;
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   ui::block_layout_set_current(block, &layout);
 
   draw_context_panel(*C, layout);
@@ -1520,27 +1526,27 @@ void spreadsheet_data_set_panel_draw(const bContext *C, Panel *panel)
   }
 
   if (const std::optional<bke::GeometrySet> root_geometry = root_geometry_set_get(sspreadsheet,
-                                                                                  object))
+                                                                                  *object))
   {
     if (ui::Layout *panel = layout.panel(C, "instance tree", false, IFACE_("Geometry"))) {
-      ui::AbstractTreeView *tree_view = block_add_view(
-          *block,
+      ui::AbstractTreeView &tree_view = *block_add_view(
+          block,
           "Instances Tree View",
           std::make_unique<GeometryInstancesTreeView>(*root_geometry, *C));
-      tree_view->set_context_menu_title("Instance");
-      ui::TreeViewBuilder::build_tree_view(*C, *tree_view, *panel, false);
+      tree_view.set_context_menu_title("Instance");
+      ui::TreeViewBuilder::build_tree_view(*C, tree_view, *panel, false);
     }
     if (ui::Layout *panel = layout.panel(C, "geometry_domain_tree_view", false, IFACE_("Domain")))
     {
       bke::GeometrySet instance_geometry = get_geometry_set_for_instance_ids(
           *root_geometry,
-          {sspreadsheet->geometry_id.instance_ids, sspreadsheet->geometry_id.instance_ids_num});
-      ui::AbstractTreeView *tree_view = block_add_view(
-          *block,
+          {sspreadsheet.geometry_id.instance_ids, sspreadsheet.geometry_id.instance_ids_num});
+      ui::AbstractTreeView &tree_view = *block_add_view(
+          block,
           "Data Set Tree View",
           std::make_unique<GeometryDataSetTreeView>(std::move(instance_geometry), *C));
-      tree_view->set_context_menu_title("Domain");
-      ui::TreeViewBuilder::build_tree_view(*C, *tree_view, *panel, false);
+      tree_view.set_context_menu_title("Domain");
+      ui::TreeViewBuilder::build_tree_view(*C, tree_view, *panel, false);
     }
   }
 }

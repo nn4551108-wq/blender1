@@ -42,45 +42,46 @@ RegionAssetShelf *RegionAssetShelf::ensure_from_asset_shelf_region(ARegion &regi
 
 namespace ed::asset::shelf {
 
-RegionAssetShelf *regiondata_duplicate(const RegionAssetShelf *shelf_regiondata)
+RegionAssetShelf &regiondata_duplicate(const RegionAssetShelf &shelf_regiondata)
 {
   static_assert(
       std::is_trivially_copyable_v<RegionAssetShelf>,
       "RegionAssetShelf needs to be trivially copyable to allow freeing with MEM_delete()");
-  RegionAssetShelf *new_shelf_regiondata = MEM_new<RegionAssetShelf>(__func__);
-  *new_shelf_regiondata = *shelf_regiondata;
+  RegionAssetShelf &new_shelf_regiondata = *MEM_new<RegionAssetShelf>(__func__);
+  new_shelf_regiondata = shelf_regiondata;
 
-  new_shelf_regiondata->shelves.clear_no_delete();
-  for (const AssetShelf &shelf : shelf_regiondata->shelves) {
-    AssetShelf *new_shelf = MEM_new<AssetShelf>("duplicate asset shelf", dna::shallow_copy(shelf));
-    new_shelf->settings = shelf.settings;
-    BLI_addtail(&new_shelf_regiondata->shelves, new_shelf);
-    if (shelf_regiondata->active_shelf == &shelf) {
-      new_shelf_regiondata->active_shelf = new_shelf;
+  new_shelf_regiondata.shelves.clear_no_delete();
+  for (const AssetShelf &shelf : shelf_regiondata.shelves) {
+    AssetShelf &new_shelf = *MEM_new<AssetShelf>("duplicate asset shelf",
+                                                 dna::shallow_copy(shelf));
+    new_shelf.settings = shelf.settings;
+    BLI_addtail(&new_shelf_regiondata.shelves, &new_shelf);
+    if (shelf_regiondata.active_shelf == &shelf) {
+      new_shelf_regiondata.active_shelf = &new_shelf;
     }
   }
 
   return new_shelf_regiondata;
 }
 
-void regiondata_free(RegionAssetShelf *shelf_regiondata)
+void regiondata_free(RegionAssetShelf &shelf_regiondata)
 {
-  for (AssetShelf &shelf : shelf_regiondata->shelves.items_mutable()) {
+  for (const AssetShelf &shelf : shelf_regiondata.shelves.items_mutable()) {
     MEM_delete(&shelf);
   }
-  MEM_delete(shelf_regiondata);
+  MEM_delete(&shelf_regiondata);
 }
 
-void regiondata_blend_write(BlendWriter *writer, const RegionAssetShelf *shelf_regiondata)
+void regiondata_blend_write(BlendWriter &writer, const RegionAssetShelf &shelf_regiondata)
 {
-  writer->write_struct(shelf_regiondata);
-  for (const AssetShelf &shelf : shelf_regiondata->shelves) {
-    writer->write_struct(&shelf);
+  writer.write_struct(&shelf_regiondata);
+  for (const AssetShelf &shelf : shelf_regiondata.shelves) {
+    writer.write_struct(&shelf);
     settings_blend_write(writer, shelf.settings);
   }
 }
 
-void regiondata_blend_read_data(BlendDataReader *reader, RegionAssetShelf **shelf_regiondata)
+void regiondata_blend_read_data(BlendDataReader &reader, RegionAssetShelf **shelf_regiondata)
 {
   if (!BLO_read_struct_nonnull(reader, RegionAssetShelf, shelf_regiondata)) {
     return;
@@ -89,10 +90,10 @@ void regiondata_blend_read_data(BlendDataReader *reader, RegionAssetShelf **shel
     BLO_read_struct_nonnull(reader, AssetShelf, &(*shelf_regiondata)->active_shelf);
   }
 
-  BLO_read_struct_list(reader, AssetShelf, &(*shelf_regiondata)->shelves);
+  BLO_read_struct_list(&reader, AssetShelf, (*shelf_regiondata)->shelves);
   for (AssetShelf &shelf : (*shelf_regiondata)->shelves) {
     shelf.type = nullptr;
-    settings_blend_read_data(reader, shelf.settings);
+    settings_blend_read_data(&reader, shelf.settings);
   }
 }
 

@@ -203,7 +203,7 @@ void AbstractViewItem::end_renaming()
 void AbstractViewItem::add_rename_button(Block &block)
 {
   AbstractView &view = this->get_view();
-  Button *rename_but = uiDefBut(&block,
+  Button &rename_but = uiDefBut(&block,
                                 ButtonType::Text,
                                 "",
                                 0,
@@ -217,16 +217,17 @@ void AbstractViewItem::add_rename_button(Block &block)
 
   /* Gotta be careful with what's passed to the `arg1` here. Any view data will be freed once the
    * callback is executed. */
-  text_button_func_rename_set(
-      rename_but,
-      [item = this](bContext &C, StringRefNull /*oldname*/) -> void { item->rename_apply(C); });
+  text_button_func_rename_set(rename_but,
+                              [item = this](const bContext &C, StringRefNull /*oldname*/) -> void {
+                                item->rename_apply(C);
+                              });
   button_flag_disable(rename_but, BUT_UNDO);
 
-  const bContext *evil_C = reinterpret_cast<bContext *>(block.evil_C);
+  const bContext &evil_C = *reinterpret_cast<bContext *>(block.evil_C);
   ARegion *region = CTX_wm_region_popup(evil_C) ? CTX_wm_region_popup(evil_C) :
                                                   CTX_wm_region(evil_C);
   /* Returns false if the button was removed. */
-  if (button_active_only(evil_C, region, &block, rename_but) == false) {
+  if (button_active_only(&evil_C, region, block, &rename_but) == false) {
     end_renaming();
   }
 }
@@ -236,7 +237,7 @@ void AbstractViewItem::delete_item(bContext * /*C*/)
   /* No deletion by default. Needs type specific implementation. */
 }
 
-void AbstractViewItem::on_filter()
+void AbstractViewItem::on_filter() const
 {
   /* No action by default. Needs type specific implementation. */
 }
@@ -449,7 +450,7 @@ bool view_item_drag_start(bContext &C, AbstractViewItem &item)
 
   if (const std::optional<eWM_DragDataType> drag_type = drag_controller->get_drag_type()) {
     WM_event_start_drag(
-        &C, ICON_NONE, *drag_type, drag_controller->create_drag_data(), WM_DRAG_FREE_DATA);
+        C, ICON_NONE, *drag_type, drag_controller->create_drag_data(), WM_DRAG_FREE_DATA);
   }
   drag_controller->on_drag_start(C, item);
 

@@ -42,7 +42,7 @@ void ViewEdgeXBuilder::Init(ViewShape *oVShape)
   }
 }
 
-void ViewEdgeXBuilder::BuildViewEdges(WXShape *iWShape,
+void ViewEdgeXBuilder::BuildViewEdges(WXShape &iWShape,
                                       ViewShape *oVShape,
                                       vector<ViewEdge *> &ioVEdges,
                                       vector<ViewVertex *> &ioVVertices,
@@ -57,7 +57,7 @@ void ViewEdgeXBuilder::BuildViewEdges(WXShape *iWShape,
   // Let us build the smooth stuff
   //----------------------------------------
   // We parse all faces to find the ones that contain smooth edges
-  vector<WFace *> &wfaces = iWShape->GetFaceList();
+  vector<WFace *> &wfaces = iWShape.GetFaceList();
   vector<WFace *>::iterator wf, wfend;
   WXFace *wxf;
   for (wf = wfaces.begin(), wfend = wfaces.end(); wf != wfend; wf++) {
@@ -90,7 +90,7 @@ void ViewEdgeXBuilder::BuildViewEdges(WXShape *iWShape,
   // iWShape->ResetUserData();
 
   WXEdge *wxe;
-  vector<WEdge *> &wedges = iWShape->getEdgeList();
+  vector<WEdge *> &wedges = iWShape.getEdgeList();
   //------------------------------
   for (vector<WEdge *>::iterator we = wedges.begin(), weend = wedges.end(); we != weend; we++) {
     wxe = dynamic_cast<WXEdge *>(*we);
@@ -109,7 +109,7 @@ void ViewEdgeXBuilder::BuildViewEdges(WXShape *iWShape,
 
   // Reset all userdata for WXEdge structure
   //----------------------------------------
-  iWShape->ResetUserData();
+  iWShape.ResetUserData();
 
   // Add all these new edges to the scene's feature edges list:
   //-----------------------------------------------------------
@@ -161,11 +161,11 @@ ViewEdge *ViewEdgeXBuilder::BuildSmoothViewEdge(const OWXFaceLayer &iFaceLayer)
   }
 
   // Start a new chain edges
-  ViewEdge *newVEdge = new ViewEdge;
-  newVEdge->setId(_currentViewId);
+  ViewEdge &newVEdge = *new ViewEdge;
+  newVEdge.setId(_currentViewId);
   ++_currentViewId;
 
-  _pCurrentVShape->AddEdge(newVEdge);
+  _pCurrentVShape->AddEdge(&newVEdge);
 
   // build FEdges
   FEdge *feprevious = nullptr;
@@ -178,7 +178,7 @@ ViewEdge *ViewEdgeXBuilder::BuildSmoothViewEdge(const OWXFaceLayer &iFaceLayer)
     if (feprevious && fe == feprevious) {
       continue;
     }
-    fe->setViewEdge(newVEdge);
+    fe->setViewEdge(&newVEdge);
     if (!fefirst) {
       fefirst = fe;
     }
@@ -186,40 +186,40 @@ ViewEdge *ViewEdgeXBuilder::BuildSmoothViewEdge(const OWXFaceLayer &iFaceLayer)
   }
   // Store the chain starting edge:
   _pCurrentSShape->AddChain(fefirst);
-  newVEdge->setNature(iFaceLayer.fl->nature());
-  newVEdge->setFEdgeA(fefirst);
-  newVEdge->setFEdgeB(fe);
+  newVEdge.setNature(iFaceLayer.fl->nature());
+  newVEdge.setFEdgeA(fefirst);
+  newVEdge.setFEdgeB(fe);
 
   // is it a closed loop ?
   if ((first == end) && (size != 1)) {
     fefirst->setPreviousEdge(fe);
     fe->setNextEdge(fefirst);
-    newVEdge->setA(nullptr);
-    newVEdge->setB(nullptr);
+    newVEdge.setA(nullptr);
+    newVEdge.setB(nullptr);
   }
   else {
-    ViewVertex *vva = MakeViewVertex(fefirst->vertexA());
-    ViewVertex *vvb = MakeViewVertex(fe->vertexB());
+    ViewVertex *vva = MakeViewVertex(*fefirst->vertexA());
+    ViewVertex *vvb = MakeViewVertex(*fe->vertexB());
 
-    ((NonTVertex *)vva)->AddOutgoingViewEdge(newVEdge);
-    ((NonTVertex *)vvb)->AddIncomingViewEdge(newVEdge);
+    ((NonTVertex *)vva)->AddOutgoingViewEdge(&newVEdge);
+    ((NonTVertex *)vvb)->AddIncomingViewEdge(&newVEdge);
 
-    newVEdge->setA(vva);
-    newVEdge->setB(vvb);
+    newVEdge.setA(vva);
+    newVEdge.setB(vvb);
   }
 
-  return newVEdge;
+  return &newVEdge;
 }
 
-ViewEdge *ViewEdgeXBuilder::BuildSharpViewEdge(const OWXEdge &iWEdge)
+ViewEdge &ViewEdgeXBuilder::BuildSharpViewEdge(const OWXEdge &iWEdge)
 {
   // Start a new sharp chain edges
-  ViewEdge *newVEdge = new ViewEdge;
-  newVEdge->setId(_currentViewId);
+  ViewEdge &newVEdge = *new ViewEdge;
+  newVEdge.setId(_currentViewId);
   ++_currentViewId;
   uint size = 0;
 
-  _pCurrentVShape->AddEdge(newVEdge);
+  _pCurrentVShape->AddEdge(&newVEdge);
 
   // Find first edge:
   OWXEdge firstWEdge = iWEdge;
@@ -261,8 +261,8 @@ ViewEdge *ViewEdgeXBuilder::BuildSharpViewEdge(const OWXEdge &iWEdge)
   for (list<OWXEdge>::iterator we = edgesChain.begin(), weend = edgesChain.end(); we != weend;
        ++we)
   {
-    fe = BuildSharpFEdge(feprevious, (*we));
-    fe->setViewEdge(newVEdge);
+    fe = &BuildSharpFEdge(feprevious, (*we));
+    fe->setViewEdge(&newVEdge);
     if (!fefirst) {
       fefirst = fe;
     }
@@ -270,32 +270,32 @@ ViewEdge *ViewEdgeXBuilder::BuildSharpViewEdge(const OWXEdge &iWEdge)
   }
   // Store the chain starting edge:
   _pCurrentSShape->AddChain(fefirst);
-  newVEdge->setNature(iWEdge.e->nature());
-  newVEdge->setFEdgeA(fefirst);
-  newVEdge->setFEdgeB(fe);
+  newVEdge.setNature(iWEdge.e->nature());
+  newVEdge.setFEdgeA(fefirst);
+  newVEdge.setFEdgeB(fe);
 
   // is it a closed loop ?
   if ((firstWEdge == endWEdge) && (size != 1)) {
     fefirst->setPreviousEdge(fe);
     fe->setNextEdge(fefirst);
-    newVEdge->setA(nullptr);
-    newVEdge->setB(nullptr);
+    newVEdge.setA(nullptr);
+    newVEdge.setB(nullptr);
   }
   else {
-    ViewVertex *vva = MakeViewVertex(fefirst->vertexA());
-    ViewVertex *vvb = MakeViewVertex(fe->vertexB());
+    ViewVertex *vva = MakeViewVertex(*fefirst->vertexA());
+    ViewVertex *vvb = MakeViewVertex(*fe->vertexB());
 
-    ((NonTVertex *)vva)->AddOutgoingViewEdge(newVEdge);
-    ((NonTVertex *)vvb)->AddIncomingViewEdge(newVEdge);
+    ((NonTVertex *)vva)->AddOutgoingViewEdge(&newVEdge);
+    ((NonTVertex *)vvb)->AddIncomingViewEdge(&newVEdge);
 
-    newVEdge->setA(vva);
-    newVEdge->setB(vvb);
+    newVEdge.setA(vva);
+    newVEdge.setB(vvb);
   }
 
   return newVEdge;
 }
 
-OWXFaceLayer ViewEdgeXBuilder::FindNextFaceLayer(const OWXFaceLayer &iFaceLayer)
+OWXFaceLayer ViewEdgeXBuilder::FindNextFaceLayer(const OWXFaceLayer &iFaceLayer) const
 {
   WXFace *nextFace = nullptr;
   WOEdge *woeend;
@@ -330,23 +330,23 @@ OWXFaceLayer ViewEdgeXBuilder::FindNextFaceLayer(const OWXFaceLayer &iFaceLayer)
         nextFace->retrieveSmoothEdgesLayers(iFaceLayer.fl->nature(), sameNatureLayers);
         // don't know... Maybe should test whether this face has also a vertex_edge configuration.
         if (sameNatureLayers.size() == 1) {
-          WXFaceLayer *winner = sameNatureLayers[0];
+          WXFaceLayer &winner = *sameNatureLayers[0];
           // check face mark continuity
-          if (winner->getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
+          if (winner.getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
             return OWXFaceLayer(nullptr, true);
           }
-          if (woeend == winner->getSmoothEdge()->woea()->twin()) {
-            return OWXFaceLayer(winner, true);
+          if (woeend == winner.getSmoothEdge()->woea()->twin()) {
+            return OWXFaceLayer(&winner, true);
           }
 
-          return OWXFaceLayer(winner, false);
+          return OWXFaceLayer(&winner, false);
         }
       }
       ++f;
     }
   }
   else {
-    nextFace = dynamic_cast<WXFace *>(iFaceLayer.fl->getFace()->GetBordingFace(woeend));
+    nextFace = dynamic_cast<WXFace *>(iFaceLayer.fl->getFace()->GetBordingFace(*woeend));
     if (!nextFace) {
       return OWXFaceLayer(nullptr, true);
     }
@@ -362,21 +362,21 @@ OWXFaceLayer ViewEdgeXBuilder::FindNextFaceLayer(const OWXFaceLayer &iFaceLayer)
       return OWXFaceLayer(nullptr, true);
     }
 
-    WXFaceLayer *winner = sameNatureLayers[0];
+    WXFaceLayer &winner = *sameNatureLayers[0];
     // check face mark continuity
-    if (winner->getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
+    if (winner.getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
       return OWXFaceLayer(nullptr, true);
     }
-    if (woeend == winner->getSmoothEdge()->woea()->twin()) {
-      return OWXFaceLayer(winner, true);
+    if (woeend == winner.getSmoothEdge()->woea()->twin()) {
+      return OWXFaceLayer(&winner, true);
     }
 
-    return OWXFaceLayer(winner, false);
+    return OWXFaceLayer(&winner, false);
   }
   return OWXFaceLayer(nullptr, true);
 }
 
-OWXFaceLayer ViewEdgeXBuilder::FindPreviousFaceLayer(const OWXFaceLayer &iFaceLayer)
+OWXFaceLayer ViewEdgeXBuilder::FindPreviousFaceLayer(const OWXFaceLayer &iFaceLayer) const
 {
   WXFace *previousFace = nullptr;
   WOEdge *woebegin;
@@ -412,22 +412,22 @@ OWXFaceLayer ViewEdgeXBuilder::FindPreviousFaceLayer(const OWXFaceLayer &iFaceLa
         previousFace->retrieveSmoothEdgesLayers(iFaceLayer.fl->nature(), sameNatureLayers);
         // don't know... Maybe should test whether this face has also a vertex_edge configuration
         if (sameNatureLayers.size() == 1) {
-          WXFaceLayer *winner = sameNatureLayers[0];
+          WXFaceLayer &winner = *sameNatureLayers[0];
           // check face mark continuity
-          if (winner->getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
+          if (winner.getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
             return OWXFaceLayer(nullptr, true);
           }
-          if (woebegin == winner->getSmoothEdge()->woeb()->twin()) {
-            return OWXFaceLayer(winner, true);
+          if (woebegin == winner.getSmoothEdge()->woeb()->twin()) {
+            return OWXFaceLayer(&winner, true);
           }
 
-          return OWXFaceLayer(winner, false);
+          return OWXFaceLayer(&winner, false);
         }
       }
     }
   }
   else {
-    previousFace = dynamic_cast<WXFace *>(iFaceLayer.fl->getFace()->GetBordingFace(woebegin));
+    previousFace = dynamic_cast<WXFace *>(iFaceLayer.fl->getFace()->GetBordingFace(*woebegin));
     if (nullptr == previousFace) {
       return OWXFaceLayer(nullptr, true);
     }
@@ -443,16 +443,16 @@ OWXFaceLayer ViewEdgeXBuilder::FindPreviousFaceLayer(const OWXFaceLayer &iFaceLa
       return OWXFaceLayer(nullptr, true);
     }
 
-    WXFaceLayer *winner = sameNatureLayers[0];
+    WXFaceLayer &winner = *sameNatureLayers[0];
     // check face mark continuity
-    if (winner->getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
+    if (winner.getFace()->GetMark() != iFaceLayer.fl->getFace()->GetMark()) {
       return OWXFaceLayer(nullptr, true);
     }
-    if (woebegin == winner->getSmoothEdge()->woeb()->twin()) {
-      return OWXFaceLayer(winner, true);
+    if (woebegin == winner.getSmoothEdge()->woeb()->twin()) {
+      return OWXFaceLayer(&winner, true);
     }
 
-    return OWXFaceLayer(winner, false);
+    return OWXFaceLayer(&winner, false);
   }
   return OWXFaceLayer(nullptr, true);
 }
@@ -498,7 +498,7 @@ FEdge *ViewEdgeXBuilder::BuildSmoothFEdge(FEdge *feprevious, const OWXFaceLayer 
     normal = na;
 
     // Set CurvatureInfo
-    CurvatureInfo *curvature_info_a = new CurvatureInfo(
+    CurvatureInfo &curvature_info_a = *new CurvatureInfo(
         *(dynamic_cast<WXVertex *>(woea->GetaVertex())->curvatures()),
         *(dynamic_cast<WXVertex *>(woea->GetbVertex())->curvatures()),
         ta);
@@ -526,7 +526,7 @@ FEdge *ViewEdgeXBuilder::BuildSmoothFEdge(FEdge *feprevious, const OWXFaceLayer 
   vb->AddNormal(nb);
 
   // Set CurvatureInfo
-  CurvatureInfo *curvature_info_b = new CurvatureInfo(
+  CurvatureInfo &curvature_info_b = *new CurvatureInfo(
       *(dynamic_cast<WXVertex *>(woeb->GetaVertex())->curvatures()),
       *(dynamic_cast<WXVertex *>(woeb->GetbVertex())->curvatures()),
       tb);
@@ -556,7 +556,7 @@ FEdge *ViewEdgeXBuilder::BuildSmoothFEdge(FEdge *feprevious, const OWXFaceLayer 
   return fe;
 }
 
-bool ViewEdgeXBuilder::stopSmoothViewEdge(WXFaceLayer *iFaceLayer)
+bool ViewEdgeXBuilder::stopSmoothViewEdge(const WXFaceLayer *iFaceLayer) const
 {
   if (nullptr == iFaceLayer) {
     return true;
@@ -567,10 +567,10 @@ bool ViewEdgeXBuilder::stopSmoothViewEdge(WXFaceLayer *iFaceLayer)
   return true;
 }
 
-int ViewEdgeXBuilder::retrieveFaceMarks(WXEdge *iEdge)
+int ViewEdgeXBuilder::retrieveFaceMarks(WXEdge &iEdge) const
 {
-  WFace *aFace = iEdge->GetaFace();
-  WFace *bFace = iEdge->GetbFace();
+  const WFace *aFace = iEdge.GetaFace();
+  const WFace *bFace = iEdge.GetbFace();
   int result = 0;
   if (aFace && aFace->GetMark()) {
     result += 1;
@@ -581,7 +581,7 @@ int ViewEdgeXBuilder::retrieveFaceMarks(WXEdge *iEdge)
   return result;
 }
 
-OWXEdge ViewEdgeXBuilder::FindNextWEdge(const OWXEdge &iEdge)
+OWXEdge ViewEdgeXBuilder::FindNextWEdge(const OWXEdge &iEdge) const
 {
   if (Nature::NO_FEATURE == iEdge.e->nature()) {
     return OWXEdge(nullptr, true);
@@ -599,7 +599,7 @@ OWXEdge ViewEdgeXBuilder::FindNextWEdge(const OWXEdge &iEdge)
     return nullptr; /* XXX eeek? nullptr? OWXEdge(nullptr, true/false)? */
   }
 
-  int faceMarks = retrieveFaceMarks(iEdge.e);
+  int faceMarks = retrieveFaceMarks(*iEdge.e);
   vector<WEdge *> &vEdges = (v)->GetEdges();
   for (vector<WEdge *>::iterator ve = vEdges.begin(), veend = vEdges.end(); ve != veend; ve++) {
     WXEdge *wxe = dynamic_cast<WXEdge *>(*ve);
@@ -612,7 +612,7 @@ OWXEdge ViewEdgeXBuilder::FindNextWEdge(const OWXEdge &iEdge)
     }
 
     // check face mark continuity
-    if (retrieveFaceMarks(wxe) != faceMarks) {
+    if (retrieveFaceMarks(*wxe) != faceMarks) {
       continue;
     }
 
@@ -630,7 +630,7 @@ OWXEdge ViewEdgeXBuilder::FindNextWEdge(const OWXEdge &iEdge)
   return OWXEdge(nullptr, true);
 }
 
-OWXEdge ViewEdgeXBuilder::FindPreviousWEdge(const OWXEdge &iEdge)
+OWXEdge ViewEdgeXBuilder::FindPreviousWEdge(const OWXEdge &iEdge) const
 {
   if (Nature::NO_FEATURE == iEdge.e->nature()) {
     return OWXEdge(nullptr, true);
@@ -648,7 +648,7 @@ OWXEdge ViewEdgeXBuilder::FindPreviousWEdge(const OWXEdge &iEdge)
     return nullptr;
   }
 
-  int faceMarks = retrieveFaceMarks(iEdge.e);
+  int faceMarks = retrieveFaceMarks(*iEdge.e);
   vector<WEdge *> &vEdges = (v)->GetEdges();
   for (vector<WEdge *>::iterator ve = vEdges.begin(), veend = vEdges.end(); ve != veend; ve++) {
     WXEdge *wxe = dynamic_cast<WXEdge *>(*ve);
@@ -661,7 +661,7 @@ OWXEdge ViewEdgeXBuilder::FindPreviousWEdge(const OWXEdge &iEdge)
     }
 
     // check face mark continuity
-    if (retrieveFaceMarks(wxe) != faceMarks) {
+    if (retrieveFaceMarks(*wxe) != faceMarks) {
       continue;
     }
 
@@ -675,7 +675,7 @@ OWXEdge ViewEdgeXBuilder::FindPreviousWEdge(const OWXEdge &iEdge)
   return OWXEdge(nullptr, true);
 }
 
-FEdge *ViewEdgeXBuilder::BuildSharpFEdge(FEdge *feprevious, const OWXEdge &iwe)
+FEdge &ViewEdgeXBuilder::BuildSharpFEdge(FEdge *feprevious, const OWXEdge &iwe)
 {
   SVertex *va, *vb;
   FEdgeSharp *fe;
@@ -741,10 +741,10 @@ FEdge *ViewEdgeXBuilder::BuildSharpFEdge(FEdge *feprevious, const OWXEdge &iwe)
 
   ++_currentFId;
   iwe.e->userdata = fe;
-  return fe;
+  return *fe;
 }
 
-bool ViewEdgeXBuilder::stopSharpViewEdge(WXEdge *iEdge)
+bool ViewEdgeXBuilder::stopSharpViewEdge(const WXEdge *iEdge) const
 {
   if (nullptr == iEdge) {
     return true;
@@ -755,21 +755,21 @@ bool ViewEdgeXBuilder::stopSharpViewEdge(WXEdge *iEdge)
   return true;
 }
 
-SVertex *ViewEdgeXBuilder::MakeSVertex(Vec3r &iPoint)
+SVertex &ViewEdgeXBuilder::MakeSVertex(const Vec3r &iPoint)
 {
-  SVertex *va = new SVertex(iPoint, _currentSVertexId);
+  SVertex &va = *new SVertex(iPoint, _currentSVertexId);
   SilhouetteGeomEngine::ProjectSilhouette(va);
   ++_currentSVertexId;
   // Add the svertex to the SShape svertex list:
-  _pCurrentSShape->AddNewVertex(va);
+  _pCurrentSShape->AddNewVertex(&va);
   return va;
 }
 
-SVertex *ViewEdgeXBuilder::MakeSVertex(Vec3r &iPoint, bool shared)
+SVertex *ViewEdgeXBuilder::MakeSVertex(const Vec3r &iPoint, bool shared)
 {
   SVertex *va;
   if (!shared) {
-    va = MakeSVertex(iPoint);
+    va = &MakeSVertex(iPoint);
   }
   else {
     // Check whether the iPoint is already in the table
@@ -778,7 +778,7 @@ SVertex *ViewEdgeXBuilder::MakeSVertex(Vec3r &iPoint, bool shared)
       va = (*found).second;
     }
     else {
-      va = MakeSVertex(iPoint);
+      va = &MakeSVertex(iPoint);
       // Add the svertex into the table using iPoint as the key
       _SVertexMap[iPoint] = va;
     }
@@ -786,13 +786,13 @@ SVertex *ViewEdgeXBuilder::MakeSVertex(Vec3r &iPoint, bool shared)
   return va;
 }
 
-ViewVertex *ViewEdgeXBuilder::MakeViewVertex(SVertex *iSVertex)
+ViewVertex *ViewEdgeXBuilder::MakeViewVertex(SVertex &iSVertex)
 {
-  ViewVertex *vva = iSVertex->viewvertex();
+  ViewVertex *vva = iSVertex.viewvertex();
   if (vva) {
     return vva;
   }
-  vva = new NonTVertex(iSVertex);
+  vva = new NonTVertex(&iSVertex);
   // Add the view vertex to the ViewShape svertex list:
   _pCurrentVShape->AddVertex(vva);
   return vva;

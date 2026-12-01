@@ -49,16 +49,16 @@ TwoViewDataSet TwoRealisticCameras(bool same_K) {
   d.R2 = RotationAroundX(-0.1);
   d.t1 << 1, 1, 10;
   d.t2 << -2, -1, 10;
-  P_From_KRt(d.K1, d.R1, d.t1, &d.P1);
-  P_From_KRt(d.K2, d.R2, d.t2, &d.P2);
+  P_From_KRt(d.K1, d.R1, d.t1, d.P1);
+  P_From_KRt(d.K2, d.R2, d.t2, d.P2);
 
-  FundamentalFromProjections(d.P1, d.P2, &d.F);
+  FundamentalFromProjections(d.P1, d.P2, d.F);
 
   d.X.resize(3, 30);
   d.X.setRandom();
 
-  Project(d.P1, d.X, &d.x1);
-  Project(d.P2, d.X, &d.x2);
+  Project(d.P1, d.X, d.x1);
+  Project(d.P2, d.X, d.x2);
 
   return d;
 }

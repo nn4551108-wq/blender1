@@ -28,9 +28,9 @@
 
 namespace blender::ui {
 
-void template_project_splash(Layout *layout, bContext *C)
+void template_project_splash(Layout *layout, const bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   PointerRNA project_ptr = BKE_blender_project_write_callback(
       bmain, [](bke::BlenderProject *project) {
         return RNA_pointer_create_discrete(nullptr, RNA_BlenderProject, project);
@@ -53,9 +53,9 @@ void template_project_splash(Layout *layout, bContext *C)
   Layout &row = layout->row(true);
   Layout &path_row = row.row(true);
   path_row.enabled_set(false);
-  Block *block = layout->block();
+  Block &block = *layout->block();
   block_layout_set_current(block, &path_row);
-  uiDefButR(block,
+  uiDefButR(&block,
             ButtonType::Text,
             "",
             0,

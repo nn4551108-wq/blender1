@@ -51,14 +51,14 @@ static void world_free_data(ID *id)
 
   /* is no lib link block, but world extension */
   if (wrld->nodetree) {
-    bke::node_tree_free_embedded_tree(wrld->nodetree);
+    bke::node_tree_free_embedded_tree(*wrld->nodetree);
     MEM_delete(wrld->nodetree);
     wrld->nodetree = nullptr;
   }
 
-  GPU_material_free(&wrld->gpumaterial);
+  GPU_material_free(wrld->gpumaterial);
 
-  BKE_icon_id_delete(id_cast<ID *>(wrld));
+  BKE_icon_id_delete(*id_cast<ID *>(wrld));
   BKE_previewimg_id_free(&wrld->id);
 
   MEM_SAFE_DELETE(wrld->lightgroup);
@@ -69,7 +69,7 @@ static void world_init_data(ID *id)
   World *wrld = id_cast<World *>(id);
   INIT_DEFAULT_STRUCT_AFTER(wrld, id);
 
-  wrld->nodetree = bke::node_tree_add_tree_embedded(
+  wrld->nodetree = &bke::node_tree_add_tree_embedded(
       nullptr, &wrld->id, "World Nodetree", ntreeType_Shader->idname.ref());
 }
 
@@ -89,8 +89,8 @@ static void world_copy_data(Main *bmain,
                             const ID *id_src,
                             const int flag)
 {
-  World *wrld_dst = id_cast<World *>(id_dst);
-  const World *wrld_src = id_cast<const World *>(id_src);
+  World &wrld_dst = *id_cast<World *>(id_dst);
+  const World &wrld_src = *id_cast<const World *>(id_src);
 
   const bool is_localized = (flag & LIB_ID_CREATE_LOCAL) != 0;
   /* Never handle user-count here for own sub-data. */
@@ -98,92 +98,92 @@ static void world_copy_data(Main *bmain,
   /* Always need allocation of the embedded ID data. */
   const int flag_embedded_id_data = flag_subdata & ~LIB_ID_CREATE_NO_ALLOCATE;
 
-  if (wrld_src->nodetree) {
+  if (wrld_src.nodetree) {
     if (is_localized) {
-      wrld_dst->nodetree = bke::node_tree_localize(wrld_src->nodetree, &wrld_dst->id);
+      wrld_dst.nodetree = bke::node_tree_localize(wrld_src.nodetree, &wrld_dst.id);
     }
     else {
       BKE_id_copy_in_lib(bmain,
                          owner_library,
-                         &wrld_src->nodetree->id,
-                         &wrld_dst->id,
-                         reinterpret_cast<ID **>(&wrld_dst->nodetree),
+                         &wrld_src.nodetree->id,
+                         &wrld_dst.id,
+                         reinterpret_cast<ID **>(&wrld_dst.nodetree),
                          flag_embedded_id_data);
     }
   }
 
-  wrld_dst->gpumaterial.clear_no_delete();
+  wrld_dst.gpumaterial.clear_no_delete();
 
   if ((flag & LIB_ID_COPY_NO_PREVIEW) == 0) {
-    BKE_previewimg_id_copy(&wrld_dst->id, &wrld_src->id);
+    BKE_previewimg_id_copy(wrld_dst.id, &wrld_src.id);
   }
   else {
-    wrld_dst->preview = nullptr;
+    wrld_dst.preview = nullptr;
   }
 
-  if (wrld_src->lightgroup) {
-    wrld_dst->lightgroup = MEM_dupalloc(wrld_src->lightgroup);
+  if (wrld_src.lightgroup) {
+    wrld_dst.lightgroup = MEM_dupalloc(wrld_src.lightgroup);
   }
 }
 
 static void world_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  World *world = reinterpret_cast<World *>(id);
+  World &world = *reinterpret_cast<World *>(id);
 
-  if (world->nodetree) {
+  if (world.nodetree) {
     /* nodetree **are owned by IDs**, treat them as mere sub-data and not real ID! */
     BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(
-        data, BKE_library_foreach_ID_embedded(data, (ID **)&world->nodetree));
+        data, BKE_library_foreach_ID_embedded(data, (ID **)&world.nodetree));
   }
 }
 
 static void world_foreach_working_space_color(ID *id, const IDTypeForeachColorFunctionCallback &fn)
 {
-  World *world = reinterpret_cast<World *>(id);
+  World &world = *reinterpret_cast<World *>(id);
 
-  fn.single(&world->horr);
+  fn.single(&world.horr);
 }
 
 static void world_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  World *wrld = id_cast<World *>(id);
+  World &wrld = *id_cast<World *>(id);
 
   /* Clean up runtime data, important in undo case to reduce false detection of changed
    * datablocks. */
-  wrld->gpumaterial.clear_no_delete();
-  wrld->last_update = 0;
+  wrld.gpumaterial.clear_no_delete();
+  wrld.last_update = 0;
 
   /* Set deprecated #use_nodes for forward compatibility. */
-  wrld->use_nodes = true;
+  wrld.use_nodes = true;
 
   /* write LibData */
-  writer->write_id_struct(id_address, wrld);
-  BKE_id_blend_write(writer, &wrld->id);
+  writer->write_id_struct(id_address, &wrld);
+  BKE_id_blend_write(*writer, wrld.id);
 
   /* nodetree is integral part of world, no libdata */
-  if (wrld->nodetree) {
-    BLO_Write_IDBuffer temp_embedded_id_buffer{wrld->nodetree->id, writer};
-    bNodeTree *temp_ntree = reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
-    writer->write_embedded_id_struct(wrld->nodetree, temp_ntree);
-    bke::node_tree_blend_write(writer, temp_ntree);
+  if (wrld.nodetree) {
+    BLO_Write_IDBuffer temp_embedded_id_buffer{wrld.nodetree->id, *writer};
+    bNodeTree &temp_ntree = *reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
+    writer->write_embedded_id_struct(wrld.nodetree, &temp_ntree);
+    bke::node_tree_blend_write(*writer, temp_ntree);
   }
 
-  BKE_previewimg_blend_write(writer, wrld->preview);
+  BKE_previewimg_blend_write(*writer, wrld.preview);
 
-  if (wrld->lightgroup) {
-    writer->write_struct(wrld->lightgroup);
+  if (wrld.lightgroup) {
+    writer->write_struct(wrld.lightgroup);
   }
 }
 
 static void world_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  World *wrld = id_cast<World *>(id);
+  World &wrld = *id_cast<World *>(id);
 
-  BLO_read_struct(reader, PreviewImage, &wrld->preview);
-  BKE_previewimg_blend_read(reader, wrld->preview);
-  wrld->gpumaterial.clear_no_delete();
+  BLO_read_struct(*reader, PreviewImage, &wrld.preview);
+  BKE_previewimg_blend_read(*reader, wrld.preview);
+  wrld.gpumaterial.clear_no_delete();
 
-  BLO_read_struct(reader, LightgroupMembership, &wrld->lightgroup);
+  BLO_read_struct(*reader, LightgroupMembership, &wrld.lightgroup);
 }
 
 IDTypeInfo IDType_ID_WO = {
@@ -228,11 +228,11 @@ World *BKE_world_add(Main *bmain, const char *name)
   return wrld;
 }
 
-void BKE_world_eval(Depsgraph *depsgraph, World *world)
+void BKE_world_eval(const Depsgraph *depsgraph, World &world)
 {
-  DEG_debug_print_eval(depsgraph, __func__, world->id.name, world);
-  GPU_material_free(&world->gpumaterial);
-  world->last_update = DEG_get_update_count(depsgraph);
+  DEG_debug_print_eval(depsgraph, __func__, world.id.name, &world);
+  GPU_material_free(world.gpumaterial);
+  world.last_update = DEG_get_update_count(depsgraph);
 }
 
 }  // namespace blender

@@ -75,7 +75,7 @@ struct RecordingState {
     }
   }
 
-  void cleanup()
+  void cleanup() const
   {
     if (front_facing == false) {
       GPU_front_facing(false);
@@ -89,7 +89,7 @@ struct RecordingState {
     }
   }
 
-  const gpu::shader::SpecializationConstants *specialization_constants_get()
+  const gpu::shader::SpecializationConstants *specialization_constants_get() const
   {
     return shader_use_specialization ? &specialization_constants : nullptr;
   }
@@ -583,7 +583,7 @@ class DrawCommandBuf {
                    ResourceIDRange id_range,
                    uint custom_id,
                    GPUPrimType expanded_prim_type,
-                   uint16_t expanded_prim_len)
+                   uint16_t expanded_prim_len) const
   {
     BLI_assert(batch != nullptr);
     vertex_first = vertex_first != -1 ? vertex_first : 0;
@@ -605,14 +605,14 @@ class DrawCommandBuf {
     }
   }
 
-  void generate_commands(Vector<Header, 0> &headers,
+  void generate_commands(const Vector<Header, 0> &headers,
                          Vector<Undetermined, 0> &commands,
                          SubPassVector &sub_passes);
 
-  void bind(RecordingState &state);
+  void bind(const RecordingState &state);
 
  private:
-  static void finalize_commands(Vector<Header, 0> &headers,
+  static void finalize_commands(const Vector<Header, 0> &headers,
                                 Vector<Undetermined, 0> &commands,
                                 SubPassVector &sub_passes,
                                 uint &resource_id_count,
@@ -778,14 +778,14 @@ class DrawMultiBuf {
     }
   }
 
-  void generate_commands(Vector<Header, 0> &headers,
-                         Vector<Undetermined, 0> &commands,
+  void generate_commands(const Vector<Header, 0> &headers,
+                         const Vector<Undetermined, 0> &commands,
                          VisibilityBuf &visibility_buf,
                          int visibility_word_per_draw,
                          int view_len,
                          bool use_custom_ids);
 
-  void bind(RecordingState &state);
+  void bind(const RecordingState &state);
 };
 
 /** \} */

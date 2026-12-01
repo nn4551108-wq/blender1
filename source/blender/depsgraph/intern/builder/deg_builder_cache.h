@@ -32,8 +32,8 @@ class AnimatedPropertyID {
   AnimatedPropertyID();
   AnimatedPropertyID(const PointerRNA *pointer_rna, const PropertyRNA *property_rna);
   AnimatedPropertyID(const PointerRNA &pointer_rna, const PropertyRNA *property_rna);
-  AnimatedPropertyID(const ID *id, StructRNA *type, const char *property_name);
-  AnimatedPropertyID(const ID *id, StructRNA *type, void *data, const char *property_name);
+  AnimatedPropertyID(const ID &id, StructRNA *type, const char *property_name);
+  AnimatedPropertyID(const ID &id, StructRNA *type, const void *data, const char *property_name);
 
   uint64_t hash() const;
   friend bool operator==(const AnimatedPropertyID &a, const AnimatedPropertyID &b);
@@ -49,15 +49,15 @@ class AnimatedPropertyStorage {
  public:
   AnimatedPropertyStorage();
 
-  void initializeFromID(DepsgraphBuilderCache *builder_cache, const ID *id);
+  void initializeFromID(DepsgraphBuilderCache &builder_cache, const ID *id);
 
   void tagPropertyAsAnimated(const AnimatedPropertyID &property_id);
   void tagPropertyAsAnimated(const PointerRNA *pointer_rna, const PropertyRNA *property_rna);
 
-  bool isPropertyAnimated(const AnimatedPropertyID &property_id);
-  bool isPropertyAnimated(const PointerRNA *pointer_rna, const PropertyRNA *property_rna);
+  bool isPropertyAnimated(const AnimatedPropertyID &property_id) const;
+  bool isPropertyAnimated(const PointerRNA *pointer_rna, const PropertyRNA *property_rna) const;
 
-  bool isAnyPropertyAnimated(const PointerRNA *pointer_rna);
+  bool isAnyPropertyAnimated(const PointerRNA &pointer_rna) const;
 
   /* The storage is fully initialized from all F-Curves from corresponding ID. */
   bool is_fully_initialized;
@@ -76,7 +76,7 @@ class DepsgraphBuilderCache {
 
   /* Makes sure storage for animated properties exists and initialized for the given ID. */
   AnimatedPropertyStorage *ensureAnimatedPropertyStorage(const ID *id);
-  AnimatedPropertyStorage *ensureInitializedAnimatedPropertyStorage(const ID *id);
+  AnimatedPropertyStorage &ensureInitializedAnimatedPropertyStorage(const ID *id);
 
   /* Shortcuts to go through ensureInitializedAnimatedPropertyStorage and its
    * isPropertyAnimated.
@@ -88,16 +88,16 @@ class DepsgraphBuilderCache {
    * the better name? */
   template<typename... Args> bool isPropertyAnimated(const ID *id, Args... args)
   {
-    AnimatedPropertyStorage *animated_property_storage = ensureInitializedAnimatedPropertyStorage(
+    AnimatedPropertyStorage &animated_property_storage = ensureInitializedAnimatedPropertyStorage(
         id);
-    return animated_property_storage->isPropertyAnimated(args...);
+    return animated_property_storage.isPropertyAnimated(args...);
   }
 
-  bool isAnyPropertyAnimated(const PointerRNA *ptr)
+  bool isAnyPropertyAnimated(const PointerRNA &ptr)
   {
-    AnimatedPropertyStorage *animated_property_storage = ensureInitializedAnimatedPropertyStorage(
-        ptr->owner_id);
-    return animated_property_storage->isAnyPropertyAnimated(ptr);
+    const AnimatedPropertyStorage &animated_property_storage =
+        ensureInitializedAnimatedPropertyStorage(ptr.owner_id);
+    return animated_property_storage.isAnyPropertyAnimated(ptr);
   }
 
   Map<const ID *, AnimatedPropertyStorage *> animated_property_storage_map_;

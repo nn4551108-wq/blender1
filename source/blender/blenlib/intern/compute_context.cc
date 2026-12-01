@@ -40,10 +40,10 @@ void ComputeContext::print_stack(std::ostream &stream, StringRef name) const
   }
   stream << "Context Stack: " << name << "\n";
   while (!stack.is_empty()) {
-    const ComputeContext *current = stack.pop();
+    const ComputeContext &current = *stack.pop();
     stream << "-> ";
-    current->print_current_in_line(stream);
-    const ComputeContextHash &current_hash = current->hash_;
+    current.print_current_in_line(stream);
+    const ComputeContextHash &current_hash = current.hash_;
     stream << " \t(hash: " << current_hash << ")\n";
   }
 }

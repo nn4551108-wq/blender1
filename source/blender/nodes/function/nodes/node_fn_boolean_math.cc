@@ -43,10 +43,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
   layout.prop(ptr, "operation", UI_ITEM_NONE, "", ICON_NONE);
 }
 
-static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*tree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_boolean_math_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_boolean_math_items, node.custom1, &name);
   if (!enum_label) {
     name = N_("Unknown");
   }
@@ -164,19 +164,19 @@ static const char *gpu_shader_get_name(const NodeBooleanMathOperation operation)
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(NodeBooleanMathOperation(node->custom1));
+  const char *name = gpu_shader_get_name(NodeBooleanMathOperation(node.custom1));
 
   if (name == nullptr) {
     return 0;
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
@@ -209,7 +209,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeBooleanMath"_ustr, FN_NODE_BOOLEAN_MATH);
+  common_node_type_base(ntype, "FunctionNodeBooleanMath"_ustr, FN_NODE_BOOLEAN_MATH);
   ntype.ui_name = "Boolean Math";
   ntype.ui_description = "Perform a logical operation on the given boolean inputs";
   ntype.enum_name_legacy = "BOOLEAN_MATH";

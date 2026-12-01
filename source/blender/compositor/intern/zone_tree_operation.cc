@@ -25,11 +25,11 @@ ZoneTreeOperation::ZoneTreeOperation(Context &context,
 {
   /* Declare inputs. */
   for (const bNodeSocket *output : zone_.input_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
+    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(*output),
                                                              InputRealizationMode::None};
     this->declare_input_descriptor(output->identifier, input_descriptor);
   }
@@ -47,7 +47,7 @@ ZoneTreeOperation::ZoneTreeOperation(Context &context,
     }
     outputs_already_considered.add_new(output);
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
+    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(*output),
                                                              InputRealizationMode::None};
     const std::string input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
     this->declare_input_descriptor(input_identifier, input_descriptor);
@@ -55,11 +55,11 @@ ZoneTreeOperation::ZoneTreeOperation(Context &context,
 
   /* Declare outputs. */
   for (const bNodeSocket *input : zone_.output_node()->input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 
-    this->populate_result(input->identifier, get_node_socket_result_type(input));
+    this->populate_result(input->identifier, get_node_socket_result_type(*input));
   }
 }
 

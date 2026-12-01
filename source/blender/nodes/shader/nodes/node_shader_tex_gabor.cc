@@ -88,17 +88,17 @@ static void node_shader_buts_tex_gabor(ui::Layout &layout, bContext * /*C*/, Poi
 
 static void node_shader_init_tex_gabor(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexGabor *storage = MEM_new<NodeTexGabor>(__func__);
-  BKE_texture_mapping_default(&storage->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&storage->base.color_mapping);
+  NodeTexGabor &storage = *MEM_new<NodeTexGabor>(__func__);
+  BKE_texture_mapping_default(storage.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(storage.base.color_mapping);
 
-  storage->type = SHD_GABOR_TYPE_2D;
+  storage.type = SHD_GABOR_TYPE_2D;
 
-  node->storage = storage;
+  node->storage = &storage;
 }
 
-static int node_shader_gpu_tex_gabor(GPUMaterial *material,
-                                     bNode *node,
+static int node_shader_gpu_tex_gabor(GPUMaterial &material,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
@@ -106,8 +106,8 @@ static int node_shader_gpu_tex_gabor(GPUMaterial *material,
   node_shader_gpu_default_tex_coord(material, node, &in[0].link);
   node_shader_gpu_tex_mapping(material, node, in, out);
 
-  const float type = float(node_storage(*node).type);
-  return GPU_stack_link(material, node, "node_tex_gabor", in, out, GPU_constant(&type));
+  const float type = float(node_storage(node).type);
+  return GPU_stack_link(material, &node, "node_tex_gabor", in, out, GPU_constant(&type));
 }
 
 class GaborNoiseFunction : public mf::MultiFunction {
@@ -121,7 +121,7 @@ class GaborNoiseFunction : public mf::MultiFunction {
         create_signature(SHD_GABOR_TYPE_2D),
         create_signature(SHD_GABOR_TYPE_3D),
     };
-    this->set_signature(&signatures[type]);
+    this->set_signature(signatures[type]);
   }
 
   static mf::Signature create_signature(const NodeGaborType type)
@@ -222,7 +222,7 @@ void register_node_type_sh_tex_gabor()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexGabor"_ustr, SH_NODE_TEX_GABOR);
+  common_node_type_base(ntype, "ShaderNodeTexGabor"_ustr, SH_NODE_TEX_GABOR);
   ntype.ui_name = "Gabor Texture";
   ntype.ui_description = "Generate Gabor noise";
   ntype.enum_name_legacy = "TEX_GABOR";

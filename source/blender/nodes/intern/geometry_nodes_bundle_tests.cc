@@ -103,8 +103,8 @@ TEST_F(BundleTest, LookupPtr)
   bundle.add_path("a/b", 3);
   EXPECT_EQ(bundle.lookup_path_ptr<int>("a/a"), nullptr);
   EXPECT_EQ(*bundle.lookup_path<int>("a/b"), 3);
-  int *value = bundle.lookup_path_for_write_ptr<int>("a/b");
-  *value = 10;
+  int &value = *bundle.lookup_path_for_write_ptr<int>("a/b");
+  value = 10;
   EXPECT_EQ(bundle.lookup_path<int>("a/b"), 10);
 }
 

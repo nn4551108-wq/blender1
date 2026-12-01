@@ -55,8 +55,8 @@ namespace blender {
 
 static bool annotation_actframe_delete_poll(bContext *C)
 {
-  bGPdata *gpd = ED_annotation_data_get_active(C);
-  bGPDlayer *gpl = BKE_annotations_layer_active_get(gpd);
+  bGPdata *gpd = ED_annotation_data_get_active(*C);
+  const bGPDlayer *gpl = BKE_annotations_layer_active_get(gpd);
 
   /* only if there's an active layer with an active frame */
   return (gpl && gpl->actframe);
@@ -65,12 +65,12 @@ static bool annotation_actframe_delete_poll(bContext *C)
 /* delete active frame - wrapper around API calls */
 static wmOperatorStatus gpencil_actframe_delete_exec(bContext *C, wmOperator *op)
 {
-  bGPdata *gpd = ED_annotation_data_get_active(C);
+  bGPdata *gpd = ED_annotation_data_get_active(*C);
   bGPDlayer *gpl = BKE_annotations_layer_active_get(gpd);
 
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
 
-  bGPDframe *gpf = BKE_annotations_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_USE_PREV);
+  bGPDframe *gpf = BKE_annotations_layer_frame_get(gpl, scene.r.cfra, GP_GETFRAME_USE_PREV);
 
   /* if there's no existing Grease-Pencil data there, add some */
   if (gpd == nullptr) {
@@ -87,7 +87,7 @@ static wmOperatorStatus gpencil_actframe_delete_exec(bContext *C, wmOperator *op
 
   /* notifiers */
   DEG_id_tag_update(&gpd->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }

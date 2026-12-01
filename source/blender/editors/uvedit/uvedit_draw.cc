@@ -23,11 +23,11 @@ namespace blender {
 
 /* ------------------------- */
 
-void ED_image_draw_cursor(ARegion *region, const float cursor[2])
+void ED_image_draw_cursor(const ARegion &region, const float cursor[2])
 {
   float zoom[2], x_fac, y_fac;
 
-  ui::view2d_pixel_size_get(&region->v2d, &zoom[0], &zoom[1]);
+  ui::view2d_pixel_size_get(region.v2d, &zoom[0], &zoom[1]);
 
   mul_v2_fl(zoom, 256.0f * UI_SCALE_FAC);
   x_fac = zoom[0];

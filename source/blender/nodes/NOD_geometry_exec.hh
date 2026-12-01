@@ -297,12 +297,12 @@ class GeoNodeExecParams {
 
   void set_default_remaining_outputs();
 
-  void used_named_attribute(StringRef attribute_name, NamedAttributeUsage usage);
+  void used_named_attribute(StringRef attribute_name, NamedAttributeUsage usage) const;
 
   /**
    * Return true when the anonymous attribute referenced by the given output should be created.
    */
-  bool anonymous_attribute_output_is_required(const UString output_identifier)
+  bool anonymous_attribute_output_is_required(const UString output_identifier) const
   {
     const int lf_index =
         lf_input_for_output_bsocket_usage_[node_.output_by_identifier(UString(output_identifier))
@@ -315,7 +315,7 @@ class GeoNodeExecParams {
    * attribute is not needed.
    */
   std::optional<std::string> get_output_anonymous_attribute_id_if_needed(
-      const UString output_identifier, const bool force_create = false)
+      const UString output_identifier, const bool force_create = false) const
   {
     if (!this->anonymous_attribute_output_is_required(output_identifier) && !force_create) {
       return std::nullopt;

@@ -81,34 +81,34 @@ static Key *rna_ShapeKey_find_key(ID *id)
 
 static void rna_ShapeKey_name_set(PointerRNA *ptr, const char *value)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
 
   BLI_assert(ptr->owner_id);
   /* make sure the name is truly unique */
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  BKE_keyblock_rename(*key->id.owner_bmain_for_write(), key, kb, value);
+  Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  BKE_keyblock_rename(*key.id.owner_bmain_for_write(), key, kb, value);
 }
 
 static float rna_ShapeKey_frame_get(PointerRNA *ptr)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  return kb->pos * 100.0f; /* Because pos is ctime/100... */
+  const KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  return kb.pos * 100.0f; /* Because pos is ctime/100... */
 }
 
 static void rna_ShapeKey_value_set(PointerRNA *ptr, float value)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
-  CLAMP(value, data->slidermin, data->slidermax);
-  data->curval = value;
+  KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
+  CLAMP(value, data.slidermin, data.slidermax);
+  data.curval = value;
 }
 
 static void rna_ShapeKey_value_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
+  const KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
 
-  *min = data->slidermin;
-  *max = data->slidermax;
+  *min = data.slidermin;
+  *max = data.slidermax;
 }
 
 /* epsilon for how close one end of shapekey range can get to the other */
@@ -117,39 +117,39 @@ static void rna_ShapeKey_value_range(
 static void rna_ShapeKey_slider_min_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
+  const KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
 
   *min = -10.0f;
-  *max = data->slidermax - SHAPEKEY_SLIDER_TOL;
+  *max = data.slidermax - SHAPEKEY_SLIDER_TOL;
 }
 
 static void rna_ShapeKey_slider_min_set(PointerRNA *ptr, float value)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
+  KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
   float min, max, softmin, softmax;
 
   rna_ShapeKey_slider_min_range(ptr, &min, &max, &softmin, &softmax);
   CLAMP(value, min, max);
-  data->slidermin = value;
+  data.slidermin = value;
 }
 
 static void rna_ShapeKey_slider_max_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
+  const KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
 
-  *min = data->slidermin + SHAPEKEY_SLIDER_TOL;
+  *min = data.slidermin + SHAPEKEY_SLIDER_TOL;
   *max = 10.0f;
 }
 
 static void rna_ShapeKey_slider_max_set(PointerRNA *ptr, float value)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
+  KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
   float min, max, softmin, softmax;
 
   rna_ShapeKey_slider_max_range(ptr, &min, &max, &softmin, &softmax);
   CLAMP(value, min, max);
-  data->slidermax = value;
+  data.slidermax = value;
 }
 
 #  undef SHAPEKEY_SLIDER_TOL
@@ -170,9 +170,9 @@ static Mesh *rna_KeyBlock_normals_get_mesh(const PointerRNA *ptr, ID *id)
       case ID_ME:
         return id_cast<Mesh *>(id);
       case ID_OB: {
-        Object *ob = id_cast<Object *>(id);
-        if (ob->type == OB_MESH) {
-          return id_cast<Mesh *>(ob->data);
+        Object &ob = *id_cast<Object *>(id);
+        if (ob.type == OB_MESH) {
+          return id_cast<Mesh *>(ob.data);
         }
       }
       default:
@@ -199,7 +199,7 @@ static void rna_KeyBlock_normals_vert_calc(ID *id,
                                            float **normals,
                                            int *normals_num)
 {
-  Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
+  const Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
 
   *normals_num = (mesh ? mesh->verts_num : 0) * 3;
 
@@ -211,7 +211,7 @@ static void rna_KeyBlock_normals_vert_calc(ID *id,
   *normals = MEM_new_array_uninitialized<float>(size_t(*normals_num), __func__);
 
   BKE_keyblock_mesh_calc_normals(
-      data, mesh, reinterpret_cast<float (*)[3]>(*normals), nullptr, nullptr);
+      data, *mesh, reinterpret_cast<float (*)[3]>(*normals), nullptr, nullptr);
 }
 
 static int rna_KeyBlock_normals_poly_len(const PointerRNA *ptr,
@@ -230,7 +230,7 @@ static void rna_KeyBlock_normals_poly_calc(ID *id,
                                            float **normals,
                                            int *normals_num)
 {
-  Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
+  const Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
 
   *normals_num = (mesh ? mesh->faces_num : 0) * 3;
 
@@ -242,7 +242,7 @@ static void rna_KeyBlock_normals_poly_calc(ID *id,
   *normals = MEM_new_array_uninitialized<float>(size_t(*normals_num), __func__);
 
   BKE_keyblock_mesh_calc_normals(
-      data, mesh, nullptr, reinterpret_cast<float (*)[3]>(*normals), nullptr);
+      data, *mesh, nullptr, reinterpret_cast<float (*)[3]>(*normals), nullptr);
 }
 
 static int rna_KeyBlock_normals_loop_len(const PointerRNA *ptr,
@@ -261,7 +261,7 @@ static void rna_KeyBlock_normals_loop_calc(ID *id,
                                            float **normals,
                                            int *normals_num)
 {
-  Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
+  const Mesh *mesh = rna_KeyBlock_normals_get_mesh(nullptr, id);
 
   *normals_num = (mesh ? mesh->corners_num : 0) * 3;
 
@@ -273,12 +273,12 @@ static void rna_KeyBlock_normals_loop_calc(ID *id,
   *normals = MEM_new_array_uninitialized<float>(size_t(*normals_num), __func__);
 
   BKE_keyblock_mesh_calc_normals(
-      data, mesh, nullptr, nullptr, reinterpret_cast<float (*)[3]>(*normals));
+      data, *mesh, nullptr, nullptr, reinterpret_cast<float (*)[3]>(*normals));
 }
 
 PointerRNA rna_object_shapekey_index_get(ID *id, int value)
 {
-  Key *key = rna_ShapeKey_find_key(id);
+  const Key *key = rna_ShapeKey_find_key(id);
   KeyBlock *kb = nullptr;
 
   if (key && value < key->totkey) {
@@ -291,7 +291,7 @@ PointerRNA rna_object_shapekey_index_get(ID *id, int value)
 
 int rna_object_shapekey_index_set(ID *id, PointerRNA value, int current)
 {
-  Key *key = rna_ShapeKey_find_key(id);
+  const Key *key = rna_ShapeKey_find_key(id);
 
   if (key) {
     int a = BLI_findindex(&key->block, value.data);
@@ -305,23 +305,23 @@ int rna_object_shapekey_index_set(ID *id, PointerRNA value, int current)
 
 static PointerRNA rna_ShapeKey_relative_key_get(PointerRNA *ptr)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
+  const KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
 
-  return rna_object_shapekey_index_get(ptr->owner_id, kb->relative);
+  return rna_object_shapekey_index_get(ptr->owner_id, kb.relative);
 }
 
 static void rna_ShapeKey_relative_key_set(PointerRNA *ptr,
                                           PointerRNA value,
                                           ReportList * /*reports*/)
 {
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
 
-  kb->relative = rna_object_shapekey_index_set(ptr->owner_id, value, kb->relative);
+  kb.relative = rna_object_shapekey_index_set(ptr->owner_id, value, kb.relative);
 }
 
 static void rna_ShapeKeyPoint_co_get(PointerRNA *ptr, float *values)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
 
   values[0] = vec[0];
   values[1] = vec[1];
@@ -339,7 +339,7 @@ static void rna_ShapeKeyPoint_co_set(PointerRNA *ptr, const float *values)
 
 static float rna_ShapeKeyCurvePoint_tilt_get(PointerRNA *ptr)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
   return vec[3];
 }
 
@@ -351,7 +351,7 @@ static void rna_ShapeKeyCurvePoint_tilt_set(PointerRNA *ptr, float value)
 
 static float rna_ShapeKeyCurvePoint_radius_get(PointerRNA *ptr)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
   return vec[4];
 }
 
@@ -364,7 +364,7 @@ static void rna_ShapeKeyCurvePoint_radius_set(PointerRNA *ptr, float value)
 
 static void rna_ShapeKeyBezierPoint_co_get(PointerRNA *ptr, float *values)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
 
   values[0] = vec[0 + 3];
   values[1] = vec[1 + 3];
@@ -382,7 +382,7 @@ static void rna_ShapeKeyBezierPoint_co_set(PointerRNA *ptr, const float *values)
 
 static void rna_ShapeKeyBezierPoint_handle_1_co_get(PointerRNA *ptr, float *values)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
 
   values[0] = vec[0];
   values[1] = vec[1];
@@ -400,7 +400,7 @@ static void rna_ShapeKeyBezierPoint_handle_1_co_set(PointerRNA *ptr, const float
 
 static void rna_ShapeKeyBezierPoint_handle_2_co_get(PointerRNA *ptr, float *values)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
 
   values[0] = vec[6 + 0];
   values[1] = vec[6 + 1];
@@ -418,7 +418,7 @@ static void rna_ShapeKeyBezierPoint_handle_2_co_set(PointerRNA *ptr, const float
 
 static float rna_ShapeKeyBezierPoint_tilt_get(PointerRNA *ptr)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
   return vec[9];
 }
 
@@ -430,7 +430,7 @@ static void rna_ShapeKeyBezierPoint_tilt_set(PointerRNA *ptr, float value)
 
 static float rna_ShapeKeyBezierPoint_radius_get(PointerRNA *ptr)
 {
-  float *vec = static_cast<float *>(ptr->data);
+  const float *vec = static_cast<float *>(ptr->data);
   return vec[10];
 }
 
@@ -453,66 +453,66 @@ struct NurbInfo {
   int item_index, elem_index;
 };
 
-StructRNA *rna_ShapeKey_curve_point_type(Nurb *nu)
+StructRNA *rna_ShapeKey_curve_point_type(const Nurb &nu)
 {
-  if (nu->bezt) {
+  if (nu.bezt) {
     return RNA_ShapeKeyBezierPoint;
   }
   return RNA_ShapeKeyCurvePoint;
 }
 
-static void rna_ShapeKey_NurbInfo_init(NurbInfo *r_info, Nurb *nu)
+static void rna_ShapeKey_NurbInfo_init(NurbInfo &r_info, Nurb &nu)
 {
-  r_info->nu = nu;
+  r_info.nu = &nu;
 
-  if (nu->bezt) {
-    r_info->nurb_size = nu->pntsu;
-    r_info->nurb_elem_step = KEYELEM_ELEM_LEN_BEZTRIPLE;
+  if (nu.bezt) {
+    r_info.nurb_size = nu.pntsu;
+    r_info.nurb_elem_step = KEYELEM_ELEM_LEN_BEZTRIPLE;
   }
   else {
-    r_info->nurb_size = nu->pntsu * nu->pntsv;
-    r_info->nurb_elem_step = KEYELEM_ELEM_LEN_BPOINT;
+    r_info.nurb_size = nu.pntsu * nu.pntsv;
+    r_info.nurb_elem_step = KEYELEM_ELEM_LEN_BPOINT;
   }
 }
 
-static void rna_ShapeKey_NurbInfo_step(NurbInfo *r_info,
-                                       Nurb *nu,
-                                       int *p_raw_index,
+static void rna_ShapeKey_NurbInfo_step(NurbInfo &r_info,
+                                       Nurb &nu,
+                                       int &p_raw_index,
                                        bool input_elem)
 {
   rna_ShapeKey_NurbInfo_init(r_info, nu);
 
   if (input_elem) {
-    r_info->nurb_index = std::min(r_info->nurb_size, *p_raw_index / r_info->nurb_elem_step);
-    *p_raw_index -= r_info->nurb_size * r_info->nurb_elem_step;
+    r_info.nurb_index = std::min(r_info.nurb_size, p_raw_index / r_info.nurb_elem_step);
+    p_raw_index -= r_info.nurb_size * r_info.nurb_elem_step;
   }
   else {
-    r_info->nurb_index = std::min(r_info->nurb_size, *p_raw_index);
-    *p_raw_index -= r_info->nurb_size;
+    r_info.nurb_index = std::min(r_info.nurb_size, p_raw_index);
+    p_raw_index -= r_info.nurb_size;
   }
 
-  r_info->item_index += r_info->nurb_index;
-  r_info->elem_index += r_info->nurb_index * r_info->nurb_elem_step;
+  r_info.item_index += r_info.nurb_index;
+  r_info.elem_index += r_info.nurb_index * r_info.nurb_elem_step;
 }
 
-static void rna_ShapeKey_NurbInfo_find_index(Key *key,
+static void rna_ShapeKey_NurbInfo_find_index(Key &key,
                                              int raw_index,
                                              bool input_elem,
-                                             NurbInfo *r_info)
+                                             NurbInfo &r_info)
 {
-  Curve *cu = id_cast<Curve *>(key->from);
+  Curve &cu = *id_cast<Curve *>(key.from);
 
-  memset(r_info, 0, sizeof(*r_info));
+  memset(&r_info, 0, sizeof(r_info));
 
-  for (Nurb *nu = cu->nurb.first(); nu && raw_index >= 0; nu = nu->next) {
-    rna_ShapeKey_NurbInfo_step(r_info, nu, &raw_index, input_elem);
+  for (Nurb *nu = cu.nurb.first(); nu && raw_index >= 0; nu = nu->next) {
+    rna_ShapeKey_NurbInfo_step(r_info, *nu, raw_index, input_elem);
   }
 }
 
-static int rna_ShapeKey_curve_find_index(Key *key, int elem_index)
+static int rna_ShapeKey_curve_find_index(Key &key, int elem_index)
 {
   NurbInfo info;
-  rna_ShapeKey_NurbInfo_find_index(key, elem_index, true, &info);
+  rna_ShapeKey_NurbInfo_find_index(key, elem_index, true, info);
   return info.item_index;
 }
 
@@ -523,28 +523,28 @@ struct ShapeKeyCurvePoint {
 
 /* Build a mapping array for Curve objects with mixed sub-curve types. */
 static void rna_ShapeKey_data_begin_mixed(
-    CollectionPropertyIterator *iter, PointerRNA *ptr, Key *key, KeyBlock *kb, Curve *cu)
+    CollectionPropertyIterator *iter, const PointerRNA *ptr, Key &key, KeyBlock &kb, Curve &cu)
 {
-  int point_count = rna_ShapeKey_curve_find_index(key, kb->totelem);
+  int point_count = rna_ShapeKey_curve_find_index(key, kb.totelem);
 
   ShapeKeyCurvePoint *points = MEM_new_array_uninitialized<ShapeKeyCurvePoint>(size_t(point_count),
                                                                                __func__);
 
-  char *databuf = static_cast<char *>(kb->data);
+  char *databuf = static_cast<char *>(kb.data);
   int items_left = point_count;
   NurbInfo info = {nullptr};
 
-  for (Nurb *nu = cu->nurb.first(); nu && items_left > 0; nu = nu->next) {
+  for (Nurb *nu = cu.nurb.first(); nu && items_left > 0; nu = nu->next) {
     ShapeKeyCurvePoint *nurb_points = points + info.item_index;
-    char *nurb_data = databuf + info.elem_index * key->elemsize;
+    char *nurb_data = databuf + info.elem_index * key.elemsize;
 
-    rna_ShapeKey_NurbInfo_step(&info, nu, &items_left, false);
+    rna_ShapeKey_NurbInfo_step(info, *nu, items_left, false);
 
-    StructRNA *type = rna_ShapeKey_curve_point_type(nu);
+    StructRNA *type = rna_ShapeKey_curve_point_type(*nu);
 
     for (int i = 0; i < info.nurb_index; i++) {
       nurb_points[i].type = type;
-      nurb_points[i].data = nurb_data + i * info.nurb_elem_step * key->elemsize;
+      nurb_points[i].data = nurb_data + i * info.nurb_elem_step * key.elemsize;
     }
   }
 
@@ -553,22 +553,22 @@ static void rna_ShapeKey_data_begin_mixed(
 
 static void rna_ShapeKey_data_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int tot = kb->totelem, size = key->elemsize;
+  Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int tot = kb.totelem, size = key.elemsize;
 
-  if (GS(key->from->name) == ID_CU_LEGACY && tot > 0) {
-    Curve *cu = id_cast<Curve *>(key->from);
-    StructRNA *type = nullptr;
+  if (GS(key.from->name) == ID_CU_LEGACY && tot > 0) {
+    Curve &cu = *id_cast<Curve *>(key.from);
+    const StructRNA *type = nullptr;
     NurbInfo info = {nullptr};
 
     /* Check if all sub-curves have the same type. */
-    for (Nurb &nu : cu->nurb) {
+    for (Nurb &nu : cu.nurb) {
       if (type == nullptr) {
-        type = rna_ShapeKey_curve_point_type(&nu);
-        rna_ShapeKey_NurbInfo_init(&info, &nu);
+        type = rna_ShapeKey_curve_point_type(nu);
+        rna_ShapeKey_NurbInfo_init(info, nu);
       }
-      else if (type != rna_ShapeKey_curve_point_type(&nu)) {
+      else if (type != rna_ShapeKey_curve_point_type(nu)) {
         type = nullptr;
         break;
       }
@@ -583,16 +583,16 @@ static void rna_ShapeKey_data_begin(CollectionPropertyIterator *iter, PointerRNA
     size *= info.nurb_elem_step;
   }
 
-  rna_iterator_array_begin(iter, ptr, kb->data, size, tot, false, nullptr);
+  rna_iterator_array_begin(iter, ptr, kb.data, size, tot, false, nullptr);
 }
 
 static int rna_ShapeKey_data_length(PointerRNA *ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int tot = kb->totelem;
+  Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  const KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int tot = kb.totelem;
 
-  if (GS(key->from->name) == ID_CU_LEGACY) {
+  if (GS(key.from->name) == ID_CU_LEGACY) {
     tot = rna_ShapeKey_curve_find_index(key, tot);
   }
 
@@ -607,15 +607,15 @@ static PointerRNA rna_ShapeKey_data_get(CollectionPropertyIterator *iter)
 
   /* If data_begin allocated a mapping array, access it. */
   if (iter->internal.array.free_ptr) {
-    ShapeKeyCurvePoint *point = static_cast<ShapeKeyCurvePoint *>(ptr);
+    ShapeKeyCurvePoint &point = *static_cast<ShapeKeyCurvePoint *>(ptr);
 
-    return RNA_pointer_create_with_parent(iter->parent, point->type, point->data);
+    return RNA_pointer_create_with_parent(iter->parent, point.type, point.data);
   }
 
   if (GS(key->from->name) == ID_CU_LEGACY) {
-    Curve *cu = id_cast<Curve *>(key->from);
+    Curve &cu = *id_cast<Curve *>(key->from);
 
-    type = rna_ShapeKey_curve_point_type(cu->nurb.first());
+    type = rna_ShapeKey_curve_point_type(*cu.nurb.first());
   }
 
   return RNA_pointer_create_with_parent(iter->parent, type, ptr);
@@ -623,10 +623,10 @@ static PointerRNA rna_ShapeKey_data_get(CollectionPropertyIterator *iter)
 
 bool rna_ShapeKey_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int elemsize = key->elemsize;
-  char *databuf = static_cast<char *>(kb->data);
+  Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int elemsize = key.elemsize;
+  char *databuf = static_cast<char *>(kb.data);
 
   *r_ptr = {};
 
@@ -634,19 +634,19 @@ bool rna_ShapeKey_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
     return false;
   }
 
-  if (GS(key->from->name) == ID_CU_LEGACY) {
+  if (GS(key.from->name) == ID_CU_LEGACY) {
     NurbInfo info;
-    rna_ShapeKey_NurbInfo_find_index(key, index, false, &info);
+    rna_ShapeKey_NurbInfo_find_index(key, index, false, info);
 
     if (info.nu && info.nurb_index < info.nurb_size) {
-      StructRNA *type = rna_ShapeKey_curve_point_type(info.nu);
+      StructRNA *type = rna_ShapeKey_curve_point_type(*info.nu);
 
       rna_pointer_create_with_ancestors(*ptr, type, databuf + elemsize * info.elem_index, *r_ptr);
       return true;
     }
   }
   else {
-    if (index < kb->totelem) {
+    if (index < kb.totelem) {
       rna_pointer_create_with_ancestors(
           *ptr, RNA_ShapeKeyPoint, databuf + elemsize * index, *r_ptr);
       return true;
@@ -658,24 +658,24 @@ bool rna_ShapeKey_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 
 static void rna_ShapeKey_points_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int tot = kb->totelem;
+  const Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int tot = kb.totelem;
 
-  if (GS(key->from->name) == ID_CU_LEGACY) {
+  if (GS(key.from->name) == ID_CU_LEGACY) {
     /* Legacy curves have only curve points and bezier points. */
     tot = 0;
   }
-  rna_iterator_array_begin(iter, ptr, kb->data, key->elemsize, tot, false, nullptr);
+  rna_iterator_array_begin(iter, ptr, kb.data, key.elemsize, tot, false, nullptr);
 }
 
 static int rna_ShapeKey_points_length(PointerRNA *ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int tot = kb->totelem;
+  const Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  const KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int tot = kb.totelem;
 
-  if (GS(key->from->name) == ID_CU_LEGACY) {
+  if (GS(key.from->name) == ID_CU_LEGACY) {
     /* Legacy curves have only curve points and bezier points. */
     tot = 0;
   }
@@ -685,10 +685,10 @@ static int rna_ShapeKey_points_length(PointerRNA *ptr)
 
 bool rna_ShapeKey_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
-  int elemsize = key->elemsize;
-  char *databuf = static_cast<char *>(kb->data);
+  const Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
+  int elemsize = key.elemsize;
+  char *databuf = static_cast<char *>(kb.data);
 
   *r_ptr = {};
 
@@ -696,12 +696,12 @@ bool rna_ShapeKey_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_pt
     return false;
   }
 
-  if (GS(key->from->name) == ID_CU_LEGACY) {
+  if (GS(key.from->name) == ID_CU_LEGACY) {
     /* Legacy curves have only curve points and bezier points. */
     return false;
   }
   else {
-    if (index < kb->totelem) {
+    if (index < kb.totelem) {
       rna_pointer_create_with_ancestors(
           *ptr, RNA_ShapeKeyPoint, databuf + elemsize * index, *r_ptr);
       return true;
@@ -713,11 +713,11 @@ bool rna_ShapeKey_points_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_pt
 
 static std::optional<std::string> rna_ShapeKey_path(const PointerRNA *ptr)
 {
-  const KeyBlock *kb = static_cast<KeyBlock *>(ptr->data);
+  const KeyBlock &kb = *static_cast<KeyBlock *>(ptr->data);
   const ID *id = ptr->owner_id;
-  char name_esc[sizeof(kb->name) * 2];
+  char name_esc[sizeof(kb.name) * 2];
 
-  BLI_str_escape(name_esc, kb->name);
+  BLI_str_escape(name_esc, kb.name);
 
   if ((id) && (GS(id->name) != ID_KE)) {
     return fmt::format("shape_keys.key_blocks[\"{}\"]", name_esc);
@@ -727,7 +727,7 @@ static std::optional<std::string> rna_ShapeKey_path(const PointerRNA *ptr)
 
 static void rna_Key_update_data(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Key *key = id_cast<Key *>(ptr->owner_id);
+  const Key *key = id_cast<Key *>(ptr->owner_id);
   Object *ob;
 
   for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
@@ -740,11 +740,11 @@ static void rna_Key_update_data(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 
 static void rna_ShapeKey_update_minmax(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  KeyBlock *data = static_cast<KeyBlock *>(ptr->data);
-  if (IN_RANGE_INCL(data->curval, data->slidermin, data->slidermax)) {
+  KeyBlock &data = *static_cast<KeyBlock *>(ptr->data);
+  if (IN_RANGE_INCL(data.curval, data.slidermin, data.slidermax)) {
     return;
   }
-  CLAMP(data->curval, data->slidermin, data->slidermax);
+  CLAMP(data.curval, data.slidermin, data.slidermax);
   rna_Key_update_data(bmain, scene, ptr);
 }
 
@@ -762,7 +762,7 @@ static KeyBlock *rna_ShapeKeyData_find_keyblock(Key *key, const float *point)
   for (kb = key->block.first(); kb; kb = kb->next) {
     if (kb->data) {
       float *start = static_cast<float *>(kb->data);
-      float *end;
+      const float *end;
 
       /* easy cases first */
       if ((start == nullptr) || (start > point)) {
@@ -792,21 +792,21 @@ static KeyBlock *rna_ShapeKeyData_find_keyblock(Key *key, const float *point)
   return nullptr;
 }
 
-static int rna_ShapeKeyPoint_get_index(Key *key, KeyBlock *kb, float *point)
+static int rna_ShapeKeyPoint_get_index(const Key &key, KeyBlock &kb, float *point)
 {
   /* if we frame the data array and point pointers as (char *), then the difference between
    * them will be in bytes. Thus, dividing through by key->elemsize (number of bytes per point)
    * gives us the offset of point from start of array.
    */
-  char *start = static_cast<char *>(kb->data);
-  char *pt = reinterpret_cast<char *>(point);
+  const char *start = static_cast<char *>(kb.data);
+  const char *pt = reinterpret_cast<char *>(point);
 
-  return int(pt - start) / key->elemsize;
+  return int(pt - start) / key.elemsize;
 }
 
 static std::optional<std::string> rna_ShapeKeyPoint_path(const PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  const ID *id = ptr->owner_id;
   Key *key = rna_ShapeKey_find_key(ptr->owner_id);
   KeyBlock *kb;
   float *point = static_cast<float *>(ptr->data);
@@ -818,10 +818,10 @@ static std::optional<std::string> rna_ShapeKeyPoint_path(const PointerRNA *ptr)
     char name_esc_kb[sizeof(kb->name) * 2];
     int index;
 
-    index = rna_ShapeKeyPoint_get_index(key, kb, point);
+    index = rna_ShapeKeyPoint_get_index(*key, *kb, point);
 
     if (ELEM(ptr->type, RNA_ShapeKeyBezierPoint, RNA_ShapeKeyCurvePoint)) {
-      index = rna_ShapeKey_curve_find_index(key, index);
+      index = rna_ShapeKey_curve_find_index(*key, index);
     }
 
     BLI_str_escape(name_esc_kb, kb->name);
@@ -838,8 +838,8 @@ static std::optional<std::string> rna_ShapeKeyPoint_path(const PointerRNA *ptr)
  * which is a performance issue. */
 static bool rna_KeyBlock_lookup_string(PointerRNA *ptr, const char *name, PointerRNA *r_ptr)
 {
-  Key *key = rna_ShapeKey_find_key(ptr->owner_id);
-  for (KeyBlock &kb : key->block) {
+  Key &key = *rna_ShapeKey_find_key(ptr->owner_id);
+  for (KeyBlock &kb : key.block) {
     if (!STREQ(kb.name, name)) {
       continue;
     }
@@ -864,7 +864,7 @@ static void rna_def_keydata(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ShapeKeyPoint", nullptr);
   RNA_def_struct_sdna(srna, "vec3f");
-  RNA_def_struct_ui_text(srna, "Shape Key Point", "Point in a shape key");
+  RNA_def_struct_ui_text(*srna, "Shape Key Point", "Point in a shape key");
   RNA_def_struct_path_func(srna, "rna_ShapeKeyPoint_path");
 
   prop = RNA_def_property(srna, "co", PROP_FLOAT, PROP_TRANSLATION);
@@ -874,7 +874,7 @@ static void rna_def_keydata(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   srna = RNA_def_struct(brna, "ShapeKeyCurvePoint", nullptr);
-  RNA_def_struct_ui_text(srna, "Shape Key Curve Point", "Point in a shape key for curves");
+  RNA_def_struct_ui_text(*srna, "Shape Key Curve Point", "Point in a shape key for curves");
   /* there's nothing type specific here, so this is fine for now */
   RNA_def_struct_path_func(srna, "rna_ShapeKeyPoint_path");
 
@@ -888,20 +888,21 @@ static void rna_def_keydata(BlenderRNA *brna)
   prop = RNA_def_property(srna, "tilt", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_funcs(
       prop, "rna_ShapeKeyCurvePoint_tilt_get", "rna_ShapeKeyCurvePoint_tilt_set", nullptr);
-  RNA_def_property_range(prop, -tilt_limit, tilt_limit);
-  RNA_def_property_ui_range(prop, -tilt_limit, tilt_limit, 10, 3);
+  RNA_def_property_range(*prop, -tilt_limit, tilt_limit);
+  RNA_def_property_ui_range(*prop, -tilt_limit, tilt_limit, 10, 3);
   RNA_def_property_ui_text(prop, "Tilt", "Tilt in 3D View");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_funcs(
       prop, "rna_ShapeKeyCurvePoint_radius_get", "rna_ShapeKeyCurvePoint_radius_set", nullptr);
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_ui_text(prop, "Radius", "Radius for beveling");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   srna = RNA_def_struct(brna, "ShapeKeyBezierPoint", nullptr);
-  RNA_def_struct_ui_text(srna, "Shape Key Bézier Point", "Point in a shape key for Bézier curves");
+  RNA_def_struct_ui_text(
+      *srna, "Shape Key Bézier Point", "Point in a shape key for Bézier curves");
   /* there's nothing type specific here, so this is fine for now */
   RNA_def_struct_path_func(srna, "rna_ShapeKeyPoint_path");
 
@@ -933,15 +934,15 @@ static void rna_def_keydata(BlenderRNA *brna)
   prop = RNA_def_property(srna, "tilt", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_funcs(
       prop, "rna_ShapeKeyBezierPoint_tilt_get", "rna_ShapeKeyBezierPoint_tilt_set", nullptr);
-  RNA_def_property_range(prop, -tilt_limit, tilt_limit);
-  RNA_def_property_ui_range(prop, -tilt_limit, tilt_limit, 10, 3);
+  RNA_def_property_range(*prop, -tilt_limit, tilt_limit);
+  RNA_def_property_ui_range(*prop, -tilt_limit, tilt_limit, 10, 3);
   RNA_def_property_ui_text(prop, "Tilt", "Tilt in 3D View");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_funcs(
       prop, "rna_ShapeKeyBezierPoint_radius_get", "rna_ShapeKeyBezierPoint_radius_set", nullptr);
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_ui_text(prop, "Radius", "Radius for beveling");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 }
@@ -953,10 +954,10 @@ static void rna_def_keyblock(BlenderRNA *brna)
   FunctionRNA *func;
 
   srna = RNA_def_struct(brna, "ShapeKey", nullptr);
-  RNA_def_struct_ui_text(srna, "Shape Key", "Shape key in a shape keys data-block");
+  RNA_def_struct_ui_text(*srna, "Shape Key", "Shape key in a shape keys data-block");
   RNA_def_struct_sdna(srna, "KeyBlock");
   RNA_def_struct_path_func(srna, "rna_ShapeKey_path");
-  RNA_def_struct_ui_icon(srna, ICON_SHAPEKEY_DATA);
+  RNA_def_struct_ui_icon(*srna, ICON_SHAPEKEY_DATA);
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Name of Shape Key");
@@ -981,17 +982,17 @@ static void rna_def_keyblock(BlenderRNA *brna)
    * (to test results) */
   prop = RNA_def_property(srna, "value", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "curval");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
-  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_float_default(*prop, 0.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_ShapeKey_value_set", "rna_ShapeKey_value_range");
-  RNA_def_property_ui_range(prop, -10.0f, 10.0f, 10, 3);
+  RNA_def_property_ui_range(*prop, -10.0f, 10.0f, 10, 3);
   RNA_def_property_ui_text(prop, "Value", "Value of shape key at the current frame");
   RNA_def_property_update(prop, ND_KEYS, "rna_Key_update_data");
 
   prop = RNA_def_property(srna, "interpolation", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, rna_enum_keyblock_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keyblock_type_items);
   RNA_def_property_ui_text(prop, "Interpolation", "Interpolation type for absolute shape keys");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
@@ -1010,21 +1011,21 @@ static void rna_def_keyblock(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mute", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", KEYBLOCK_MUTE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Mute", "Toggle the effect of the shape key");
-  RNA_def_property_ui_icon(prop, ICON_CHECKBOX_HLT, -1);
+  RNA_def_property_ui_icon(*prop, ICON_CHECKBOX_HLT, -1);
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   prop = RNA_def_property(srna, "lock_shape", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", KEYBLOCK_LOCKED_SHAPE);
   RNA_def_property_ui_text(
       prop, "Lock Shape", "Protect the shape key from accidental sculpting and editing");
-  RNA_def_property_ui_icon(prop, ICON_UNLOCKED, 1);
+  RNA_def_property_ui_icon(*prop, ICON_UNLOCKED, 1);
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 
   prop = RNA_def_property(srna, "slider_min", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "slidermin");
-  RNA_def_property_range(prop, -10.0f, 10.0f);
+  RNA_def_property_range(*prop, -10.0f, 10.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_ShapeKey_slider_min_set", "rna_ShapeKey_slider_min_range");
   RNA_def_property_ui_text(prop, "Slider Min", "Lowest value allowed by the shape key slider");
@@ -1032,8 +1033,8 @@ static void rna_def_keyblock(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "slider_max", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "slidermax");
-  RNA_def_property_range(prop, -10.0f, 10.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, -10.0f, 10.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_ShapeKey_slider_max_set", "rna_ShapeKey_slider_max_range");
   RNA_def_property_ui_text(prop, "Slider Max", "Highest value allowed by the shape key slider");
@@ -1042,7 +1043,7 @@ static void rna_def_keyblock(BlenderRNA *brna)
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "data", "totelem");
   RNA_def_property_struct_type(prop, "UnknownType");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_ui_text(prop, "Data", "");
   RNA_def_property_collection_funcs(prop,
                                     "rna_ShapeKey_data_begin",
@@ -1057,7 +1058,7 @@ static void rna_def_keyblock(BlenderRNA *brna)
   prop = RNA_def_property(srna, "points", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "data", nullptr);
   RNA_def_property_struct_type(prop, "ShapeKeyPoint");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_ui_text(prop,
                            "Points",
                            "Optimized access to shape keys point data, when using "
@@ -1076,33 +1077,33 @@ static void rna_def_keyblock(BlenderRNA *brna)
   /* XXX multi-dim dynamic arrays are very badly supported by (py)rna currently,
    *     those are defined for the day it works better, for now user will get a 1D tuple.
    */
-  func = RNA_def_function(srna, "normals_vertex_get", "rna_KeyBlock_normals_vert_calc");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "normals_vertex_get", "rna_KeyBlock_normals_vert_calc");
+  RNA_def_function_ui_description(*func,
                                   "Compute local space vertices' normals for this shape key");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_OUTPUT);
   RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
+  RNA_def_property_range(*parm, -1.0f, 1.0f);
   RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_vert_len");
 
-  func = RNA_def_function(srna, "normals_polygon_get", "rna_KeyBlock_normals_poly_calc");
-  RNA_def_function_ui_description(func, "Compute local space faces' normals for this shape key");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  func = RNA_def_function(*srna, "normals_polygon_get", "rna_KeyBlock_normals_poly_calc");
+  RNA_def_function_ui_description(*func, "Compute local space faces' normals for this shape key");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_OUTPUT);
   RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
+  RNA_def_property_range(*parm, -1.0f, 1.0f);
   RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_poly_len");
 
-  func = RNA_def_function(srna, "normals_split_get", "rna_KeyBlock_normals_loop_calc");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "normals_split_get", "rna_KeyBlock_normals_loop_calc");
+  RNA_def_function_ui_description(*func,
                                   "Compute local space face corners' normals for this shape key");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_OUTPUT);
   RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
+  RNA_def_property_range(*parm, -1.0f, 1.0f);
   RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_loop_len");
 }
 
@@ -1113,8 +1114,8 @@ static void rna_def_key(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Key", "ID");
   RNA_def_struct_ui_text(
-      srna, "Key", "Shape keys data-block containing different shapes of geometric data-blocks");
-  RNA_def_struct_ui_icon(srna, ICON_SHAPEKEY_DATA);
+      *srna, "Key", "Shape keys data-block containing different shapes of geometric data-blocks");
+  RNA_def_struct_ui_icon(*srna, ICON_SHAPEKEY_DATA);
 
   prop = RNA_def_property(srna, "reference_key", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -1124,7 +1125,7 @@ static void rna_def_key(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "key_blocks", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "block", nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_struct_type(prop, "ShapeKey");
   RNA_def_property_ui_text(prop, "Key Blocks", "Shape keys");
   RNA_def_property_collection_funcs(prop,
@@ -1141,7 +1142,7 @@ static void rna_def_key(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "user", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_pointer_sdna(prop, nullptr, "from");
   RNA_def_property_ui_text(prop, "User", "Data-block using these shape keys");
 
@@ -1156,8 +1157,8 @@ static void rna_def_key(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "eval_time", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "ctime");
-  RNA_def_property_range(prop, MINFRAME, MAXFRAME);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_range(*prop, MINFRAME, MAXFRAME);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Evaluation Time", "Evaluation time for absolute shape keys");
   RNA_def_property_update(prop, 0, "rna_Key_update_data");
 }

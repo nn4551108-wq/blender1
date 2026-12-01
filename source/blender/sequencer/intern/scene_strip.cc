@@ -27,20 +27,20 @@
 
 namespace blender::seq {
 
-const Strip *scene_strip_for_time_sync_get(const Scene *sequencer_scene)
+const Strip *scene_strip_for_time_sync_get(const Scene &sequencer_scene)
 {
-  const Editing *ed = editing_get(sequencer_scene);
+  const Editing *ed = editing_get(&sequencer_scene);
   if (!ed) {
     return nullptr;
   }
-  ListBaseT<Strip> *seqbase = active_seqbase_get(ed);
+  const ListBaseT<Strip> &seqbase = *active_seqbase_get(ed);
   const ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(ed);
   VectorSet<Strip *> query_strips = query_strips_recursive_at_frame(
-      sequencer_scene, seqbase, sequencer_scene->r.cfra);
+      &sequencer_scene, seqbase, sequencer_scene.r.cfra);
   /* Ignore effect strips, sound strips and muted strips. */
   query_strips.remove_if([&](const Strip *strip) {
     return strip->is_effect() || strip->type == STRIP_TYPE_SOUND ||
-           render_is_muted(channels, strip);
+           render_is_muted(channels, *strip);
   });
   Vector<Strip *> strips = query_strips.extract_vector();
   /* Sort strips by channel. */
@@ -55,7 +55,7 @@ const Strip *scene_strip_for_time_sync_get(const Scene *sequencer_scene)
   return nullptr;
 }
 
-std::optional<ScenePlaybackRange> scene_strip_frame_range_get(const Scene *sequencer_scene)
+std::optional<ScenePlaybackRange> scene_strip_frame_range_get(const Scene &sequencer_scene)
 {
   const Strip *scene_strip = scene_strip_for_time_sync_get(sequencer_scene);
   if (!scene_strip || !scene_strip->scene) {
@@ -66,10 +66,10 @@ std::optional<ScenePlaybackRange> scene_strip_frame_range_get(const Scene *seque
    * the strip is not visible any more. The last visible frame of the strip is actually on
    * (right_handle-1), hence the -1 when computing the end_frame. */
   const float left_handle = scene_strip->left_handle();
-  const float right_handle = scene_strip->right_handle(sequencer_scene);
-  float start_frame = give_frame_index(sequencer_scene, scene_strip, left_handle) +
+  const float right_handle = scene_strip->right_handle(&sequencer_scene);
+  float start_frame = give_frame_index(&sequencer_scene, *scene_strip, left_handle) +
                       scene_strip->scene->r.sfra + scene_strip->anim_startofs;
-  float end_frame = give_frame_index(sequencer_scene, scene_strip, right_handle - 1) +
+  float end_frame = give_frame_index(&sequencer_scene, *scene_strip, right_handle - 1) +
                     scene_strip->scene->r.sfra + scene_strip->anim_startofs;
 
   /* This can happen when the strip time is reversed. */
@@ -80,10 +80,10 @@ std::optional<ScenePlaybackRange> scene_strip_frame_range_get(const Scene *seque
   return ScenePlaybackRange{int(start_frame), int(end_frame)};
 }
 
-ScenePlaybackRange scene_playback_range_get(const Scene *sequencer_scene)
+ScenePlaybackRange scene_playback_range_get(const Scene &sequencer_scene)
 {
-  if ((sequencer_scene->r.flag & SCER_PRV_RANGE) == 0 && sequencer_scene->ed &&
-      sequencer_scene->ed->runtime && sequencer_scene->ed->runtime->use_scene_strip_range)
+  if ((sequencer_scene.r.flag & SCER_PRV_RANGE) == 0 && sequencer_scene.ed &&
+      sequencer_scene.ed->runtime && sequencer_scene.ed->runtime->use_scene_strip_range)
   {
     if (const std::optional<ScenePlaybackRange> range = scene_strip_frame_range_get(
             sequencer_scene))

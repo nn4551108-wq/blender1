@@ -64,36 +64,36 @@ struct ReconstructProgressData {
 };
 
 /* Create new libmv Tracks structure from blender's tracks list. */
-static libmv_Tracks *libmv_tracks_new(MovieClip *clip,
-                                      ListBaseT<MovieTrackingTrack> *tracksbase,
+static libmv_Tracks &libmv_tracks_new(MovieClip &clip,
+                                      ListBaseT<MovieTrackingTrack> &tracksbase,
                                       int width,
                                       int height)
 {
   int tracknr = 0;
   MovieTrackingTrack *track;
-  libmv_Tracks *tracks = libmv_tracksNew();
+  libmv_Tracks &tracks = *libmv_tracksNew();
 
-  track = tracksbase->first();
+  track = tracksbase.first();
   while (track) {
     const FCurve *weight_fcurve = id_data_find_fcurve(
-        &clip->id, track, RNA_MovieTrackingTrack, "weight", 0, nullptr);
+        &clip.id, track, RNA_MovieTrackingTrack, "weight", 0, nullptr);
 
     for (int a = 0; a < track->markersnr; a++) {
-      MovieTrackingMarker *marker = &track->markers[a];
+      const MovieTrackingMarker &marker = track->markers[a];
 
-      if ((marker->flag & MARKER_DISABLED) == 0) {
+      if ((marker.flag & MARKER_DISABLED) == 0) {
         float weight = track->weight;
 
         if (weight_fcurve) {
-          int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(clip, marker->framenr);
+          int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(clip, marker.framenr);
           weight = evaluate_fcurve(weight_fcurve, scene_framenr);
         }
 
-        libmv_tracksInsert(tracks,
-                           marker->framenr,
+        libmv_tracksInsert(&tracks,
+                           marker.framenr,
                            tracknr,
-                           (marker->pos[0] + track->offset[0]) * width,
-                           (marker->pos[1] + track->offset[1]) * height,
+                           (marker.pos[0] + track->offset[0]) * width,
+                           (marker.pos[1] + track->offset[1]) * height,
                            weight);
       }
     }
@@ -106,41 +106,41 @@ static libmv_Tracks *libmv_tracks_new(MovieClip *clip,
 }
 
 /* Retrieve refined camera intrinsics from libmv to blender. */
-static void reconstruct_retrieve_libmv_intrinsics(MovieReconstructContext *context,
-                                                  MovieTracking *tracking)
+static void reconstruct_retrieve_libmv_intrinsics(MovieReconstructContext &context,
+                                                  MovieTracking &tracking)
 {
-  libmv_Reconstruction *libmv_reconstruction = context->reconstruction;
-  libmv_CameraIntrinsics *libmv_intrinsics = libmv_reconstructionExtractIntrinsics(
+  libmv_Reconstruction *libmv_reconstruction = context.reconstruction;
+  const libmv_CameraIntrinsics *libmv_intrinsics = libmv_reconstructionExtractIntrinsics(
       libmv_reconstruction);
 
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
   libmv_cameraIntrinsicsExtractOptions(libmv_intrinsics, &camera_intrinsics_options);
 
-  tracking_trackingCameraFromIntrinsicsOptions(tracking, &camera_intrinsics_options);
+  tracking_trackingCameraFromIntrinsicsOptions(tracking, camera_intrinsics_options);
 }
 
 /* Retrieve reconstructed tracks from libmv to blender.
  * Actually, this also copies reconstructed cameras
  * from libmv to movie clip datablock.
  */
-static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
-                                              MovieTracking *tracking)
+static bool reconstruct_retrieve_libmv_tracks(const MovieReconstructContext &context,
+                                              MovieTracking &tracking)
 {
-  libmv_Reconstruction *libmv_reconstruction = context->reconstruction;
+  const libmv_Reconstruction *libmv_reconstruction = context.reconstruction;
   bool ok = true;
   bool origin_set = false;
-  int sfra = context->sfra, efra = context->efra;
+  int sfra = context.sfra, efra = context.efra;
   float imat[4][4];
 
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_named(tracking,
-                                                                       context->object_name);
-  MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_named(tracking,
+                                                                        context.object_name);
+  MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
 
   unit_m4(imat);
 
   {
 
-    for (const auto [track_index, track] : tracking_object->tracks.enumerate()) {
+    for (const auto [track_index, track] : tracking_object.tracks.enumerate()) {
       double pos[3];
 
       if (libmv_reprojectionPointForTrack(libmv_reconstruction, track_index, pos)) {
@@ -160,12 +160,12 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
     }
   }
 
-  if (reconstruction->cameras) {
-    MEM_delete(reconstruction->cameras);
+  if (reconstruction.cameras) {
+    MEM_delete(reconstruction.cameras);
   }
 
-  reconstruction->camnr = 0;
-  reconstruction->cameras = nullptr;
+  reconstruction.camnr = 0;
+  reconstruction.cameras = nullptr;
 
   MovieReconstructedCamera *reconstructed_cameras = MEM_new_array<MovieReconstructedCamera>(
       (efra - sfra + 1), "temp reconstructed camera");
@@ -203,12 +203,11 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
         mul_m4_m4m4(mat, imat, mat);
       }
 
-      MovieReconstructedCamera *reconstructed_camera =
-          &reconstructed_cameras[reconstruction->camnr];
-      copy_m4_m4(reconstructed_camera->mat, mat);
-      reconstructed_camera->framenr = a;
-      reconstructed_camera->error = error;
-      reconstruction->camnr++;
+      MovieReconstructedCamera &reconstructed_camera = reconstructed_cameras[reconstruction.camnr];
+      copy_m4_m4(reconstructed_camera.mat, mat);
+      reconstructed_camera.framenr = a;
+      reconstructed_camera.error = error;
+      reconstruction.camnr++;
     }
     else {
       ok = false;
@@ -216,15 +215,15 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
     }
   }
 
-  if (reconstruction->camnr) {
-    const size_t size = reconstruction->camnr * sizeof(MovieReconstructedCamera);
-    reconstruction->cameras = MEM_new_array<MovieReconstructedCamera>(reconstruction->camnr,
-                                                                      "reconstructed camera");
-    memcpy(reconstruction->cameras, reconstructed_cameras, size);
+  if (reconstruction.camnr) {
+    const size_t size = reconstruction.camnr * sizeof(MovieReconstructedCamera);
+    reconstruction.cameras = MEM_new_array<MovieReconstructedCamera>(reconstruction.camnr,
+                                                                     "reconstructed camera");
+    memcpy(reconstruction.cameras, reconstructed_cameras, size);
   }
 
   if (origin_set) {
-    for (MovieTrackingTrack &track : tracking_object->tracks) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
       if (track.flag & TRACK_HAS_BUNDLE) {
         mul_v3_m4v3(track.bundle_pos, imat, track.bundle_pos);
       }
@@ -237,7 +236,7 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
 }
 
 /* Retrieve all the libmv data from context to blender's side data blocks. */
-static int reconstruct_retrieve_libmv(MovieReconstructContext *context, MovieTracking *tracking)
+static int reconstruct_retrieve_libmv(MovieReconstructContext &context, MovieTracking &tracking)
 {
   /* take the intrinsics back from libmv */
   reconstruct_retrieve_libmv_intrinsics(context, tracking);
@@ -246,14 +245,14 @@ static int reconstruct_retrieve_libmv(MovieReconstructContext *context, MovieTra
 }
 
 /* Convert blender's refinement flags to libmv's. */
-static int reconstruct_refine_intrinsics_get_flags(MovieTracking *tracking,
-                                                   MovieTrackingObject *tracking_object)
+static int reconstruct_refine_intrinsics_get_flags(const MovieTracking &tracking,
+                                                   const MovieTrackingObject &tracking_object)
 {
   const TrackingRefineCameraFlag refine = TrackingRefineCameraFlag(
-      tracking->settings.refine_camera_intrinsics);
+      tracking.settings.refine_camera_intrinsics);
   int flags = 0;
 
-  if ((tracking_object->flag & TRACKING_OBJECT_CAMERA) == 0) {
+  if ((tracking_object.flag & TRACKING_OBJECT_CAMERA) == 0) {
     return 0;
   }
 
@@ -277,14 +276,14 @@ static int reconstruct_refine_intrinsics_get_flags(MovieTracking *tracking,
 }
 
 /* Count tracks which has markers at both of keyframes. */
-static int reconstruct_count_tracks_on_both_keyframes(MovieTrackingObject *tracking_object)
+static int reconstruct_count_tracks_on_both_keyframes(MovieTrackingObject &tracking_object)
 {
-  const int frame1 = tracking_object->keyframe1, frame2 = tracking_object->keyframe2;
+  const int frame1 = tracking_object.keyframe1, frame2 = tracking_object.keyframe2;
 
   int tot = 0;
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
-    if (BKE_tracking_track_has_enabled_marker_at_frame(&track, frame1)) {
-      if (BKE_tracking_track_has_enabled_marker_at_frame(&track, frame2)) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
+    if (BKE_tracking_track_has_enabled_marker_at_frame(track, frame1)) {
+      if (BKE_tracking_track_has_enabled_marker_at_frame(track, frame2)) {
         tot++;
       }
     }
@@ -293,17 +292,17 @@ static int reconstruct_count_tracks_on_both_keyframes(MovieTrackingObject *track
   return tot;
 }
 
-bool BKE_tracking_reconstruction_check(MovieTracking *tracking,
+bool BKE_tracking_reconstruction_check(const MovieTracking &tracking,
                                        MovieTrackingObject *tracking_object,
                                        MutableCStr error_msg)
 {
-  if (tracking->settings.motion_flag & TRACKING_MOTION_MODAL) {
+  if (tracking.settings.motion_flag & TRACKING_MOTION_MODAL) {
     /* TODO: check for number of tracks? */
     return true;
   }
-  if ((tracking->settings.reconstruction_flag & TRACKING_USE_KEYFRAME_SELECTION) == 0) {
+  if ((tracking.settings.reconstruction_flag & TRACKING_USE_KEYFRAME_SELECTION) == 0) {
     /* automatic keyframe selection does not require any pre-process checks */
-    if (reconstruct_count_tracks_on_both_keyframes(tracking_object) < 8) {
+    if (reconstruct_count_tracks_on_both_keyframes(*tracking_object) < 8) {
       STRNCPY_UTF8(error_msg,
                    N_("At least 8 common tracks on both keyframes are needed for reconstruction"));
 
@@ -319,36 +318,36 @@ bool BKE_tracking_reconstruction_check(MovieTracking *tracking,
   return true;
 }
 
-MovieReconstructContext *BKE_tracking_reconstruction_context_new(
-    MovieClip *clip,
-    MovieTrackingObject *tracking_object,
+MovieReconstructContext &BKE_tracking_reconstruction_context_new(
+    MovieClip &clip,
+    MovieTrackingObject &tracking_object,
     int keyframe1,
     int keyframe2,
     int width,
     int height)
 {
-  MovieTracking *tracking = &clip->tracking;
-  MovieReconstructContext *context = MEM_new_zeroed<MovieReconstructContext>(
+  const MovieTracking &tracking = clip.tracking;
+  MovieReconstructContext &context = *MEM_new_zeroed<MovieReconstructContext>(
       "MovieReconstructContext data");
-  const float aspy = 1.0f / tracking->camera.pixel_aspect;
-  const int num_tracks = tracking_object->tracks.count();
+  const float aspy = 1.0f / tracking.camera.pixel_aspect;
+  const int num_tracks = tracking_object.tracks.count();
   int sfra = INT_MAX, efra = INT_MIN;
 
-  STRNCPY_UTF8(context->object_name, tracking_object->name);
-  context->motion_flag = TrackingMotionFlag(tracking->settings.motion_flag);
+  STRNCPY_UTF8(context.object_name, tracking_object.name);
+  context.motion_flag = TrackingMotionFlag(tracking.settings.motion_flag);
 
-  context->select_keyframes = (tracking->settings.reconstruction_flag &
-                               TRACKING_USE_KEYFRAME_SELECTION) != 0;
+  context.select_keyframes = (tracking.settings.reconstruction_flag &
+                              TRACKING_USE_KEYFRAME_SELECTION) != 0;
 
   tracking_cameraIntrinsicsOptionsFromTracking(
-      tracking, width, height, &context->camera_intrinsics_options);
+      tracking, width, height, context.camera_intrinsics_options);
 
-  context->tracks_map = tracks_map_new(context->object_name, num_tracks);
+  context.tracks_map = &tracks_map_new(context.object_name, num_tracks);
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     int first = 0, last = track.markersnr - 1;
-    MovieTrackingMarker *first_marker = &track.markers[0];
-    MovieTrackingMarker *last_marker = &track.markers[track.markersnr - 1];
+    const MovieTrackingMarker *first_marker = &track.markers[0];
+    const MovieTrackingMarker *last_marker = &track.markers[track.markersnr - 1];
 
     /* find first not-disabled marker */
     while (first <= track.markersnr - 1 && first_marker->flag & MARKER_DISABLED) {
@@ -370,80 +369,80 @@ MovieReconstructContext *BKE_tracking_reconstruction_context_new(
       efra = max_ii(efra, last_marker->framenr);
     }
 
-    tracks_map_insert(context->tracks_map, &track);
+    tracks_map_insert(*context.tracks_map, &track);
   }
 
-  context->sfra = sfra;
-  context->efra = efra;
+  context.sfra = sfra;
+  context.efra = efra;
 
-  context->tracks = libmv_tracks_new(clip, &tracking_object->tracks, width, height * aspy);
-  context->keyframe1 = keyframe1;
-  context->keyframe2 = keyframe2;
-  context->refine_flags = reconstruct_refine_intrinsics_get_flags(tracking, tracking_object);
+  context.tracks = &libmv_tracks_new(clip, tracking_object.tracks, width, height * aspy);
+  context.keyframe1 = keyframe1;
+  context.keyframe2 = keyframe2;
+  context.refine_flags = reconstruct_refine_intrinsics_get_flags(tracking, tracking_object);
 
-  context->error_message[0] = '\0';
+  context.error_message[0] = '\0';
 
   return context;
 }
 
-void BKE_tracking_reconstruction_report_error_message(MovieReconstructContext *context,
+void BKE_tracking_reconstruction_report_error_message(MovieReconstructContext &context,
                                                       const char *error_message)
 {
-  if (context->error_message[0]) {
+  if (context.error_message[0]) {
     /* Only keep initial error message, the rest are inducted ones. */
     return;
   }
-  STRNCPY_UTF8(context->error_message, error_message);
+  STRNCPY_UTF8(context.error_message, error_message);
 }
 
-const char *BKE_tracking_reconstruction_error_message_get(const MovieReconstructContext *context)
+const char *BKE_tracking_reconstruction_error_message_get(const MovieReconstructContext &context)
 {
-  return context->error_message;
+  return context.error_message;
 }
 
-void BKE_tracking_reconstruction_context_free(MovieReconstructContext *context)
+void BKE_tracking_reconstruction_context_free(MovieReconstructContext &context)
 {
-  if (context->reconstruction) {
-    libmv_reconstructionDestroy(context->reconstruction);
+  if (context.reconstruction) {
+    libmv_reconstructionDestroy(context.reconstruction);
   }
 
-  libmv_tracksDestroy(context->tracks);
+  libmv_tracksDestroy(context.tracks);
 
-  tracks_map_free(context->tracks_map);
+  tracks_map_free(*context.tracks_map);
 
-  MEM_delete(context);
+  MEM_delete(&context);
 }
 
 /* Callback which is called from libmv side to update progress in the interface. */
 static void reconstruct_update_solve_cb(void *customdata, double progress, const char *message)
 {
-  ReconstructProgressData *progressdata = static_cast<ReconstructProgressData *>(customdata);
+  ReconstructProgressData &progressdata = *static_cast<ReconstructProgressData *>(customdata);
 
-  if (progressdata->progress) {
-    *progressdata->progress = progress;
-    *progressdata->do_update = true;
+  if (progressdata.progress) {
+    *progressdata.progress = progress;
+    *progressdata.do_update = true;
   }
 
   BLI_snprintf_utf8(
-      progressdata->stats_message, progressdata->message_size, "Solving camera | %s", message);
+      progressdata.stats_message, progressdata.message_size, "Solving camera | %s", message);
 }
 
 /* Fill in reconstruction options structure from reconstruction context. */
-static void reconstructionOptionsFromContext(libmv_ReconstructionOptions *reconstruction_options,
-                                             MovieReconstructContext *context)
+static void reconstructionOptionsFromContext(libmv_ReconstructionOptions &reconstruction_options,
+                                             const MovieReconstructContext &context)
 {
-  reconstruction_options->select_keyframes = context->select_keyframes;
+  reconstruction_options.select_keyframes = context.select_keyframes;
 
-  reconstruction_options->keyframe1 = context->keyframe1;
-  reconstruction_options->keyframe2 = context->keyframe2;
+  reconstruction_options.keyframe1 = context.keyframe1;
+  reconstruction_options.keyframe2 = context.keyframe2;
 
-  reconstruction_options->refine_intrinsics = context->refine_flags;
+  reconstruction_options.refine_intrinsics = context.refine_flags;
 }
 
-void BKE_tracking_reconstruction_solve(MovieReconstructContext *context,
-                                       bool *stop,
-                                       bool *do_update,
-                                       float *progress,
+void BKE_tracking_reconstruction_solve(MovieReconstructContext &context,
+                                       bool &stop,
+                                       bool &do_update,
+                                       float &progress,
                                        MutableCStr stats_message)
 {
   float error;
@@ -452,63 +451,63 @@ void BKE_tracking_reconstruction_solve(MovieReconstructContext *context,
 
   libmv_ReconstructionOptions reconstruction_options;
 
-  progressdata.stop = stop;
-  progressdata.do_update = do_update;
-  progressdata.progress = progress;
+  progressdata.stop = &stop;
+  progressdata.do_update = &do_update;
+  progressdata.progress = &progress;
   progressdata.stats_message = stats_message.data();
   progressdata.message_size = stats_message.size();
 
-  reconstructionOptionsFromContext(&reconstruction_options, context);
+  reconstructionOptionsFromContext(reconstruction_options, context);
 
-  if (context->motion_flag & TRACKING_MOTION_MODAL) {
-    context->reconstruction = libmv_solveModal(context->tracks,
-                                               &context->camera_intrinsics_options,
-                                               &reconstruction_options,
-                                               reconstruct_update_solve_cb,
-                                               &progressdata);
+  if (context.motion_flag & TRACKING_MOTION_MODAL) {
+    context.reconstruction = libmv_solveModal(context.tracks,
+                                              &context.camera_intrinsics_options,
+                                              &reconstruction_options,
+                                              reconstruct_update_solve_cb,
+                                              &progressdata);
   }
   else {
-    context->reconstruction = libmv_solveReconstruction(context->tracks,
-                                                        &context->camera_intrinsics_options,
-                                                        &reconstruction_options,
-                                                        reconstruct_update_solve_cb,
-                                                        &progressdata);
+    context.reconstruction = libmv_solveReconstruction(context.tracks,
+                                                       &context.camera_intrinsics_options,
+                                                       &reconstruction_options,
+                                                       reconstruct_update_solve_cb,
+                                                       &progressdata);
 
-    if (context->select_keyframes) {
+    if (context.select_keyframes) {
       /* store actual keyframes used for reconstruction to update them in the interface later */
-      context->keyframe1 = reconstruction_options.keyframe1;
-      context->keyframe2 = reconstruction_options.keyframe2;
+      context.keyframe1 = reconstruction_options.keyframe1;
+      context.keyframe2 = reconstruction_options.keyframe2;
     }
   }
 
-  error = libmv_reprojectionError(context->reconstruction);
+  error = libmv_reprojectionError(context.reconstruction);
 
-  context->reprojection_error = error;
+  context.reprojection_error = error;
 }
 
-bool BKE_tracking_reconstruction_finish(MovieReconstructContext *context, MovieTracking *tracking)
+bool BKE_tracking_reconstruction_finish(MovieReconstructContext &context, MovieTracking &tracking)
 {
-  if (!libmv_reconstructionIsValid(context->reconstruction)) {
+  if (!libmv_reconstructionIsValid(context.reconstruction)) {
     BKE_tracking_reconstruction_report_error_message(
         context, "Failed to solve the motion: most likely there are no good keyframes");
     return false;
   }
 
-  tracks_map_merge(context->tracks_map, tracking);
+  tracks_map_merge(*context.tracks_map, tracking);
   BKE_tracking_dopesheet_tag_update(tracking);
 
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_named(tracking,
-                                                                       context->object_name);
-  MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_named(tracking,
+                                                                        context.object_name);
+  MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
 
   /* update keyframe in the interface */
-  if (context->select_keyframes) {
-    tracking_object->keyframe1 = context->keyframe1;
-    tracking_object->keyframe2 = context->keyframe2;
+  if (context.select_keyframes) {
+    tracking_object.keyframe1 = context.keyframe1;
+    tracking_object.keyframe2 = context.keyframe2;
   }
 
-  reconstruction->error = context->reprojection_error;
-  reconstruction->flag |= TRACKING_RECONSTRUCTED;
+  reconstruction.error = context.reprojection_error;
+  reconstruction.flag |= TRACKING_RECONSTRUCTED;
 
   if (!reconstruct_retrieve_libmv(context, tracking)) {
     return false;
@@ -517,23 +516,23 @@ bool BKE_tracking_reconstruction_finish(MovieReconstructContext *context, MovieT
   return true;
 }
 
-static void tracking_scale_reconstruction(ListBaseT<MovieTrackingTrack> *tracksbase,
-                                          MovieTrackingReconstruction *reconstruction,
+static void tracking_scale_reconstruction(ListBaseT<MovieTrackingTrack> &tracksbase,
+                                          MovieTrackingReconstruction &reconstruction,
                                           const float scale[3])
 {
   float first_camera_delta[3] = {0.0f, 0.0f, 0.0f};
 
-  if (reconstruction->camnr > 0) {
-    mul_v3_v3v3(first_camera_delta, reconstruction->cameras[0].mat[3], scale);
+  if (reconstruction.camnr > 0) {
+    mul_v3_v3v3(first_camera_delta, reconstruction.cameras[0].mat[3], scale);
   }
 
-  for (int i = 0; i < reconstruction->camnr; i++) {
-    MovieReconstructedCamera *camera = &reconstruction->cameras[i];
-    mul_v3_v3(camera->mat[3], scale);
-    sub_v3_v3(camera->mat[3], first_camera_delta);
+  for (int i = 0; i < reconstruction.camnr; i++) {
+    MovieReconstructedCamera &camera = reconstruction.cameras[i];
+    mul_v3_v3(camera.mat[3], scale);
+    sub_v3_v3(camera.mat[3], first_camera_delta);
   }
 
-  for (MovieTrackingTrack &track : *tracksbase) {
+  for (MovieTrackingTrack &track : tracksbase) {
     if (track.flag & TRACK_HAS_BUNDLE) {
       mul_v3_v3(track.bundle_pos, scale);
       sub_v3_v3(track.bundle_pos, first_camera_delta);
@@ -541,10 +540,10 @@ static void tracking_scale_reconstruction(ListBaseT<MovieTrackingTrack> *tracksb
   }
 }
 
-void BKE_tracking_reconstruction_scale(MovieTracking *tracking, float scale[3])
+void BKE_tracking_reconstruction_scale(MovieTracking &tracking, const float scale[3])
 {
-  for (MovieTrackingObject &object : tracking->objects) {
-    tracking_scale_reconstruction(&object.tracks, &object.reconstruction, scale);
+  for (MovieTrackingObject &object : tracking.objects) {
+    tracking_scale_reconstruction(object.tracks, object.reconstruction, scale);
   }
 }
 

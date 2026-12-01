@@ -42,7 +42,7 @@ VKStagingBuffer::VKStagingBuffer(const VKBuffer &device_buffer,
       region_size_, usage, vma_memory_usage, vma_allocation_flags, 0.4f, false, "StagingBuffer");
 }
 
-void VKStagingBuffer::copy_to_device(VKContext &context)
+void VKStagingBuffer::copy_to_device(VKContext &context) const
 {
   BLI_assert(host_buffer_.is_allocated() && host_buffer_.is_mapped());
   render_graph::VKCopyBufferNode::CreateInfo copy_buffer = {};
@@ -54,7 +54,7 @@ void VKStagingBuffer::copy_to_device(VKContext &context)
   context.render_graph().add_node(copy_buffer);
 }
 
-void VKStagingBuffer::copy_from_device(VKContext &context)
+void VKStagingBuffer::copy_from_device(VKContext &context) const
 {
   BLI_assert(host_buffer_.is_allocated() && host_buffer_.is_mapped());
   render_graph::VKCopyBufferNode::CreateInfo copy_buffer = {};

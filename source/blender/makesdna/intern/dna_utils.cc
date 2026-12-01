@@ -101,14 +101,14 @@ StringRef DNA_member_id_string_ref(const StringRef member_full)
 
 bool DNA_member_id_match(const StringRef member_id,
                          const StringRef member_full,
-                         uint *r_member_full_offset)
+                         uint &r_member_full_offset)
 {
   const uint elem_full_offset = DNA_member_id_offset_start(member_full);
   const StringRef elem_full_trim = member_full.drop_prefix(elem_full_offset);
   if (elem_full_trim.startswith(member_id)) {
     const int64_t next = member_id.size();
     if (next == elem_full_trim.size() || !is_identifier(elem_full_trim[next])) {
-      *r_member_full_offset = elem_full_offset;
+      r_member_full_offset = elem_full_offset;
       return true;
     }
   }

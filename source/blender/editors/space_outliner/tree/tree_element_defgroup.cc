@@ -34,18 +34,18 @@ ID *TreeElementDeformGroupBase::owner_id(Object &object)
   return &object.id;
 }
 
-void TreeElementDeformGroupBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementDeformGroupBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
-  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(&object_);
+  const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(object_);
 
-  for (auto [index, defgroup] : (defbase)->enumerate()) {
+  for (auto [index, defgroup] : (defbase).enumerate()) {
     add_element<TreeElementDeformGroup>(
         {.index = index}, object_, const_cast<bDeformGroup &>(defgroup));
   }
 }
 
 TreeElementDeformGroup::TreeElementDeformGroup(TreeElement &legacy_te,
-                                               Object & /*object*/,
+                                               const Object & /*object*/,
                                                bDeformGroup &defgroup)
     : AbstractTreeElement(legacy_te), /* object_(object), */ defgroup_(defgroup)
 {
@@ -54,7 +54,7 @@ TreeElementDeformGroup::TreeElementDeformGroup(TreeElement &legacy_te,
   legacy_te.directdata = &defgroup_;
 }
 
-ID *TreeElementDeformGroup::owner_id(Object &object, bDeformGroup & /*defgroup*/)
+ID *TreeElementDeformGroup::owner_id(Object &object, const bDeformGroup & /*defgroup*/)
 {
   return &object.id;
 }

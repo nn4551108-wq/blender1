@@ -153,18 +153,18 @@ inline void ObjectInfos::sync(const draw::ObjectRef ref,
     }
     case ID_ME: {
       BKE_mesh_texspace_get(
-          &DRW_object_get_data_for_drawing<Mesh>(*ref.object), orco_add, orco_mul);
+          DRW_object_get_data_for_drawing<Mesh>(*ref.object), orco_add, orco_mul);
       break;
     }
     case ID_CU_LEGACY: {
       Curve &cu = DRW_object_get_data_for_drawing<Curve>(*ref.object);
-      BKE_curve_texspace_ensure(&cu);
+      BKE_curve_texspace_ensure(cu);
       orco_add = cu.texspace_location;
       orco_mul = cu.texspace_size;
       break;
     }
     case ID_MB: {
-      MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(*ref.object);
+      const MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(*ref.object);
       orco_add = mb.texspace_location;
       orco_mul = mb.texspace_size;
       break;
@@ -213,7 +213,7 @@ inline void ObjectBounds::sync()
 
 inline void ObjectBounds::sync(const Object &ob, float inflate_bounds)
 {
-  const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(&ob);
+  const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(ob);
   if (!bounds) {
 #ifndef NDEBUG
     /* Initialize to NaN for easier debugging of uninitialized data usage. */

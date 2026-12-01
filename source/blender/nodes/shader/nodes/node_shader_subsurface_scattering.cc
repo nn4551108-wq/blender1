@@ -71,14 +71,14 @@ static void node_shader_init_subsurface_scattering(bNodeTree * /*ntree*/, bNode 
   node->custom2 = true;
 }
 
-static int node_shader_gpu_subsurface_scattering(GPUMaterial *mat,
-                                                 bNode *node,
+static int node_shader_gpu_subsurface_scattering(GPUMaterial &mat,
+                                                 bNode &node,
                                                  bNodeExecData * /*execdata*/,
                                                  GPUNodeStack *in,
                                                  GPUNodeStack *out)
 {
   if (!in[6].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[6].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[6].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_DIFFUSE | GPU_MATFLAG_SUBSURFACE);
@@ -87,19 +87,19 @@ static int node_shader_gpu_subsurface_scattering(GPUMaterial *mat,
    * 1/(4pi) (e.g., SHD_SUBSURFACE_RANDOM_WALK_LEGACY) */
   GPUNodeLink *random_walk_radius_scale = nullptr;
   float random_walk_scale = 1.0f;
-  if (node->custom1 == SHD_SUBSURFACE_RANDOM_WALK) {
+  if (node.custom1 == SHD_SUBSURFACE_RANDOM_WALK) {
     random_walk_scale = 4.0f * M_PI;
   }
   random_walk_radius_scale = GPU_constant(&random_walk_scale);
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_subsurface_scattering",
                         in,
                         out,
                         random_walk_radius_scale,
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 static void node_shader_update_subsurface_scattering(bNodeTree *ntree, bNode *node)
@@ -156,7 +156,7 @@ void register_node_type_sh_subsurface_scattering()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeSubsurfaceScattering"_ustr, SH_NODE_SUBSURFACE_SCATTERING);
+  sh_node_type_base(ntype, "ShaderNodeSubsurfaceScattering"_ustr, SH_NODE_SUBSURFACE_SCATTERING);
   ntype.ui_name = "Subsurface Scattering";
   ntype.ui_description =
       "Subsurface multiple scattering shader to simulate light entering the surface and bouncing "

@@ -55,7 +55,7 @@ void USDShapeReader::read_object_data(Main *bmain, pxr::UsdTimeCode time)
   Mesh *read_mesh = this->read_mesh(mesh, params, nullptr);
 
   if (read_mesh != mesh) {
-    BKE_mesh_nomain_to_mesh(read_mesh, mesh, object_);
+    BKE_mesh_nomain_to_mesh(*read_mesh, mesh, object_);
     if (is_time_varying()) {
       USDGeomReader::add_cache_modifier();
     }
@@ -131,7 +131,7 @@ bool USDShapeReader::read_mesh_values(pxr::UsdTimeCode time,
 
 Mesh *USDShapeReader::read_mesh(Mesh *existing_mesh,
                                 const USDMeshReadParams params,
-                                const char ** /*r_err_str*/)
+                                const char ** /*r_err_str*/) const
 {
   if (!prim_) {
     return existing_mesh;
@@ -147,7 +147,7 @@ Mesh *USDShapeReader::read_mesh(Mesh *existing_mesh,
   }
 
   /* Build or update the existing mesh. */
-  Mesh *active_mesh = mesh_from_prim(
+  Mesh *active_mesh = &mesh_from_prim(
       existing_mesh, params, usd_positions, usd_face_indices, usd_face_counts);
 
   return active_mesh;
@@ -209,16 +209,16 @@ void USDShapeReader::apply_primvars_to_mesh(Mesh *mesh, const pxr::UsdTimeCode t
   }
 
   if (!active_color_name.IsEmpty()) {
-    BKE_id_attributes_default_color_set(&mesh->id, active_color_name.GetText());
-    BKE_id_attributes_active_color_set(&mesh->id, active_color_name.GetText());
+    BKE_id_attributes_default_color_set(mesh->id, active_color_name.GetText());
+    BKE_id_attributes_active_color_set(mesh->id, active_color_name.GetText());
   }
 }
 
-Mesh *USDShapeReader::mesh_from_prim(Mesh *existing_mesh,
+Mesh &USDShapeReader::mesh_from_prim(Mesh *existing_mesh,
                                      const USDMeshReadParams params,
-                                     pxr::VtVec3fArray &usd_positions,
-                                     pxr::VtIntArray &usd_face_indices,
-                                     pxr::VtIntArray &usd_face_counts) const
+                                     const pxr::VtVec3fArray &usd_positions,
+                                     const pxr::VtIntArray &usd_face_indices,
+                                     const pxr::VtIntArray &usd_face_counts) const
 {
   Span<int> face_indices = Span(usd_face_indices.cdata(), usd_face_indices.size());
   Span<int> face_counts = Span(usd_face_counts.cdata(), usd_face_counts.size());
@@ -231,8 +231,8 @@ Mesh *USDShapeReader::mesh_from_prim(Mesh *existing_mesh,
 
   Mesh *active_mesh = nullptr;
   if (!position_counts_match || !poly_counts_match) {
-    active_mesh = BKE_mesh_new_nomain_from_template(
-        existing_mesh, positions.size(), 0, face_counts.size(), face_indices.size());
+    active_mesh = &BKE_mesh_new_nomain_from_template(
+        *existing_mesh, positions.size(), 0, face_counts.size(), face_indices.size());
   }
   else {
     active_mesh = existing_mesh;
@@ -261,10 +261,10 @@ Mesh *USDShapeReader::mesh_from_prim(Mesh *existing_mesh,
     apply_primvars_to_mesh(active_mesh, params.motion_sample_time);
   }
 
-  return active_mesh;
+  return *active_mesh;
 }
 
-bool USDShapeReader::is_time_varying()
+bool USDShapeReader::is_time_varying() const
 {
   for (const bool animating_flag : primvar_time_varying_map_.values()) {
     if (animating_flag) {

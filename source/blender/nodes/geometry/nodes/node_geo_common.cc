@@ -30,7 +30,7 @@ static void register_node_type_geo_group()
   ntype.ui_description_fn = node_group_ui_description;
   ntype.rna_ext.srna = RNA_struct_find("GeometryNodeGroup");
   BLI_assert(ntype.rna_ext.srna != nullptr);
-  RNA_struct_blender_type_set(ntype.rna_ext.srna, &ntype);
+  RNA_struct_blender_type_set(*ntype.rna_ext.srna, &ntype);
 
   ntype.minwidth = bke::NodeWidth::GroupMin;
   ntype.labelfunc = node_group_label;
@@ -42,16 +42,16 @@ NOD_REGISTER_NODE(register_node_type_geo_group)
 
 }  // namespace nodes
 
-void register_node_type_geo_custom_group(bke::bNodeType *ntype)
+void register_node_type_geo_custom_group(bke::bNodeType &ntype)
 {
   /* These methods can be overridden but need a default implementation otherwise. */
-  if (ntype->poll == nullptr) {
-    ntype->poll = geo_node_poll_default;
+  if (ntype.poll == nullptr) {
+    ntype.poll = geo_node_poll_default;
   }
-  if (ntype->insert_link == nullptr) {
-    ntype->insert_link = node_insert_link_default;
+  if (ntype.insert_link == nullptr) {
+    ntype.insert_link = node_insert_link_default;
   }
-  ntype->declare = nodes::node_group_declare;
+  ntype.declare = nodes::node_group_declare;
 }
 
 }  // namespace blender

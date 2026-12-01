@@ -47,47 +47,47 @@ static void init_data(ModifierData *md)
   auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
 
   INIT_DEFAULT_STRUCT_AFTER(dmd, modifier);
-  modifier::greasepencil::init_influence_data(&dmd->influence, false);
+  modifier::greasepencil::init_influence_data(dmd->influence, false);
 
-  GreasePencilDashModifierSegment *ds = MEM_new<GreasePencilDashModifierSegment>(__func__);
-  STRNCPY_UTF8(ds->name, DATA_("Segment"));
-  dmd->segments_array = ds;
+  GreasePencilDashModifierSegment &ds = *MEM_new<GreasePencilDashModifierSegment>(__func__);
+  STRNCPY_UTF8(ds.name, DATA_("Segment"));
+  dmd->segments_array = &ds;
   dmd->segments_num = 1;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *dmd = reinterpret_cast<const GreasePencilDashModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilDashModifierData *>(target);
+  const auto &dmd = *reinterpret_cast<const GreasePencilDashModifierData *>(md);
+  auto &tmmd = reinterpret_cast<GreasePencilDashModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
+  modifier::greasepencil::free_influence_data(tmmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&dmd->influence, &tmmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(dmd.influence, tmmd.influence, flag);
 
-  tmmd->segments_array = static_cast<GreasePencilDashModifierSegment *>(
-      MEM_dupalloc(dmd->segments_array));
+  tmmd.segments_array = static_cast<GreasePencilDashModifierSegment *>(
+      MEM_dupalloc(dmd.segments_array));
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&dmd->influence);
+  auto &dmd = *reinterpret_cast<GreasePencilDashModifierData *>(md);
+  modifier::greasepencil::free_influence_data(dmd.influence);
 
-  MEM_SAFE_DELETE(dmd->segments_array);
+  MEM_SAFE_DELETE(dmd.segments_array);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&dmd->influence, ob, walk, user_data);
+  auto &dmd = reinterpret_cast<GreasePencilDashModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(dmd.influence, ob, walk, user_data);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  const auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
+  const auto &dmd = *reinterpret_cast<GreasePencilDashModifierData *>(md);
   /* Enable if at least one segment has non-zero length. */
-  for (const GreasePencilDashModifierSegment &dash_segment : dmd->segments()) {
+  for (const GreasePencilDashModifierSegment &dash_segment : dmd.segments()) {
     if (dash_segment.dash + dash_segment.gap - 1 > 0) {
       return false;
     }
@@ -365,8 +365,8 @@ static void modify_drawing(const GreasePencilDashModifierData &dmd,
 
   bke::CurvesGeometry dashed_curves = create_dashes(pattern_info, src_curves, curves_mask);
 
-  Curves *masked_curves_id = bke::curves_new_nomain(dashed_curves);
-  Curves *unselected_curves_id = bke::curves_new_nomain(unselected_curves);
+  Curves *masked_curves_id = &bke::curves_new_nomain(dashed_curves);
+  Curves *unselected_curves_id = &bke::curves_new_nomain(unselected_curves);
   bke::GeometrySet masked_geo = bke::GeometrySet::from_curves(masked_curves_id);
   bke::GeometrySet unselected_geo = bke::GeometrySet::from_curves(unselected_curves_id);
   bke::GeometrySet joined_geo = geometry::join_geometries({unselected_geo, masked_geo}, {});
@@ -382,16 +382,16 @@ static void modify_drawing(const GreasePencilDashModifierData &dmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
 
-  auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
+  const auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   const PatternInfo pattern_info = get_pattern_info(*dmd);
@@ -411,12 +411,12 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  auto *dmd = static_cast<GreasePencilDashModifierData *>(ptr->data);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  auto &dmd = *static_cast<GreasePencilDashModifierData *>(ptr.data);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "dash_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "dash_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &row = layout.row(false);
   row.use_property_split_set(false);
@@ -425,9 +425,9 @@ static void panel_draw(const bContext *C, Panel *panel)
                   const_cast<bContext *>(C),
                   "MOD_UL_grease_pencil_dash_modifier_segments",
                   "",
-                  ptr,
+                  &ptr,
                   "segments",
-                  ptr,
+                  &ptr,
                   "segment_active_index",
                   nullptr,
                   3,
@@ -447,10 +447,10 @@ static void panel_draw(const bContext *C, Panel *panel)
   op_ptr = sub->op("OBJECT_OT_grease_pencil_dash_modifier_segment_move", "", ICON_TRIA_DOWN);
   RNA_enum_set(&op_ptr, "type", /* ed::object::DashSegmentMoveDirection::Down */ 1);
 
-  if (dmd->segment_active_index >= 0 && dmd->segment_active_index < dmd->segments_num) {
-    PointerRNA ds_ptr = RNA_pointer_create_discrete(ptr->owner_id,
+  if (dmd.segment_active_index >= 0 && dmd.segment_active_index < dmd.segments_num) {
+    PointerRNA ds_ptr = RNA_pointer_create_discrete(ptr.owner_id,
                                                     RNA_GreasePencilDashModifierSegment,
-                                                    &dmd->segments()[dmd->segment_active_index]);
+                                                    &dmd.segments()[dmd.segment_active_index]);
 
     sub = &layout.column(true);
     sub->prop(&ds_ptr, "dash", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -464,7 +464,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -488,33 +488,33 @@ static void segment_list_item_draw(uiList * /*ui_list*/,
   row.prop(itemptr, "name", ui::ITEM_R_NO_BG, "", ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilDash, panel_draw);
 
-  uiListType *list_type = MEM_new_zeroed<uiListType>("Grease Pencil Dash modifier segments");
-  STRNCPY(list_type->idname, "MOD_UL_grease_pencil_dash_modifier_segments");
-  list_type->draw_item = segment_list_item_draw;
-  WM_uilisttype_add(list_type);
+  uiListType &list_type = *MEM_new_zeroed<uiListType>("Grease Pencil Dash modifier segments");
+  STRNCPY(list_type.idname, "MOD_UL_grease_pencil_dash_modifier_segments");
+  list_type.draw_item = segment_list_item_draw;
+  WM_uilisttype_add(&list_type);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *dmd = reinterpret_cast<const GreasePencilDashModifierData *>(md);
+  const auto &dmd = reinterpret_cast<const GreasePencilDashModifierData &>(md);
 
-  writer->write_struct(dmd);
-  modifier::greasepencil::write_influence_data(writer, &dmd->influence);
+  writer.write_struct(&dmd);
+  modifier::greasepencil::write_influence_data(writer, dmd.influence);
 
-  writer->write_struct_array(dmd->segments_num, dmd->segments_array);
+  writer.write_struct_array(dmd.segments_num, dmd.segments_array);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
+  auto &dmd = reinterpret_cast<GreasePencilDashModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &dmd->influence);
+  modifier::greasepencil::read_influence_data(reader, dmd.influence);
 
-  BLO_read_array_and_validate_size(reader, &dmd->segments_array, &dmd->segments_num);
+  BLO_read_array_and_validate_size(&reader, &dmd.segments_array, &dmd.segments_num);
 }
 
 ModifierTypeInfo modifierType_GreasePencilDash = {

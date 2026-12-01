@@ -96,7 +96,7 @@ class CompositorContext : public compositor::Context {
                      compositor::NodeGroupOperation &node_group_operation,
                      ImBuf &output_image);
   void set_output_refcount(const bNodeTree &node_group,
-                           compositor::NodeGroupOperation &node_group_operation);
+                           compositor::NodeGroupOperation &node_group_operation) const;
 };
 
 }  // namespace blender::seq

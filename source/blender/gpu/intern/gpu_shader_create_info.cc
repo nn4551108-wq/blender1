@@ -510,7 +510,7 @@ std::string ShaderCreateInfo::check_error() const
   return error;
 }
 
-void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
+void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info) const
 {
   /* Check same bind-points usage in OGL. */
   Set<int> images, samplers, ubos, ssbos, acceleration_structures;
@@ -567,26 +567,26 @@ void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
     }
   };
 
-  for (auto &res : batch_resources_) {
+  for (const auto &res : batch_resources_) {
     if (register_resource(res) == false) {
       print_error_msg(res, resources_get_all_());
     }
   }
 
-  for (auto &res : pass_resources_) {
+  for (const auto &res : pass_resources_) {
     if (register_resource(res) == false) {
       print_error_msg(res, resources_get_all_());
     }
   }
 
-  for (auto &res : geometry_resources_) {
+  for (const auto &res : geometry_resources_) {
     if (register_resource(res) == false) {
       print_error_msg(res, resources_get_all_());
     }
   }
 }
 
-void ShaderCreateInfo::validate_vertex_attributes(const ShaderCreateInfo *other_info)
+void ShaderCreateInfo::validate_vertex_attributes(const ShaderCreateInfo *other_info) const
 {
   uint32_t attr_bits = 0;
   for (const int attr_index : vertex_inputs_.index_range()) {
@@ -958,7 +958,7 @@ const GPUShaderCreateInfo *gpu_shader_create_info_get(const char *info_name)
     printf("Error: Cannot find shader create info named \"%s\"\n", info_name);
     return nullptr;
   }
-  ShaderCreateInfo *info = g_create_infos->lookup(info_name);
+  const ShaderCreateInfo *info = g_create_infos->lookup(info_name);
   return reinterpret_cast<const GPUShaderCreateInfo *>(info);
 }
 

@@ -30,7 +30,7 @@ namespace blender {
  * which avoids #RegionView3D.dist approaching zero.
  * \{ */
 
-void viewdolly_modal_keymap(wmKeyConfig *keyconf)
+void viewdolly_modal_keymap(wmKeyConfig &keyconf)
 {
   /* NOTE: This is an exact copy of #viewzoom_modal_keymap. */
 
@@ -51,16 +51,16 @@ void viewdolly_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Dolly Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Dolly Modal", modal_items);
 
   /* assign map to operators */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_dolly");
 }
 
-static bool viewdolly_offset_lock_check(bContext *C, wmOperator *op)
+static bool viewdolly_offset_lock_check(const bContext &C, wmOperator *op)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   if (ED_view3d_offset_lock_check(v3d, rv3d)) {
     BKE_report(op->reports, RPT_WARNING, "Cannot dolly when the view offset is locked");
     return true;
@@ -68,16 +68,16 @@ static bool viewdolly_offset_lock_check(bContext *C, wmOperator *op)
   return false;
 }
 
-static void view_dolly_to_vector_3d(ARegion *region,
+static void view_dolly_to_vector_3d(ARegion &region,
                                     const float orig_ofs[3],
                                     const float dvec[3],
                                     float dfac)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  madd_v3_v3v3fl(rv3d->ofs, orig_ofs, dvec, -(1.0f - dfac));
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  madd_v3_v3v3fl(rv3d.ofs, orig_ofs, dvec, -(1.0f - dfac));
 }
 
-static void viewdolly_apply(ViewOpsData *vod, const int xy[2], const bool zoom_invert)
+static void viewdolly_apply(ViewOpsData &vod, const int xy[2], const bool zoom_invert)
 {
   float zfac = 1.0;
 
@@ -85,31 +85,31 @@ static void viewdolly_apply(ViewOpsData *vod, const int xy[2], const bool zoom_i
     float len1, len2;
 
     if (U.uiflag & USER_ZOOM_HORIZ) {
-      len1 = (vod->region->winrct.xmax - xy[0]) + 5;
-      len2 = (vod->region->winrct.xmax - vod->init.event_xy[0]) + 5;
+      len1 = (vod.region->winrct.xmax - xy[0]) + 5;
+      len2 = (vod.region->winrct.xmax - vod.init.event_xy[0]) + 5;
     }
     else {
-      len1 = (vod->region->winrct.ymax - xy[1]) + 5;
-      len2 = (vod->region->winrct.ymax - vod->init.event_xy[1]) + 5;
+      len1 = (vod.region->winrct.ymax - xy[1]) + 5;
+      len2 = (vod.region->winrct.ymax - vod.init.event_xy[1]) + 5;
     }
     if (zoom_invert) {
       std::swap(len1, len2);
     }
 
-    zfac = 1.0f + ((len1 - len2) * 0.01f * vod->rv3d->dist);
+    zfac = 1.0f + ((len1 - len2) * 0.01f * vod.rv3d->dist);
   }
 
   if (zfac != 1.0f) {
-    view_dolly_to_vector_3d(vod->region, vod->init.ofs, vod->init.mousevec, zfac);
+    view_dolly_to_vector_3d(*vod.region, vod.init.ofs, vod.init.mousevec, zfac);
   }
 
-  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
-    view3d_boxview_sync(vod->area, vod->region);
+  if (bke::region_view3d_lock_flags_get(*vod.rv3d) & RV3D_BOXVIEW) {
+    view3d_boxview_sync(*vod.area, *vod.region);
   }
 
-  ED_view3d_camera_lock_sync(vod->depsgraph, vod->v3d, vod->rv3d);
+  ED_view3d_camera_lock_sync(vod.depsgraph, *vod.v3d, vod.rv3d);
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 }
 
 static wmOperatorStatus viewdolly_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -155,8 +155,8 @@ static wmOperatorStatus viewdolly_modal(bContext *C, wmOperator *op, const wmEve
 
   switch (event_code) {
     case VIEW_APPLY: {
-      viewdolly_apply(vod, event->xy, (U.uiflag & USER_ZOOM_INVERT) != 0);
-      if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+      viewdolly_apply(*vod, event->xy, (U.uiflag & USER_ZOOM_INVERT) != 0);
+      if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
         use_autokey = true;
       }
       break;
@@ -174,12 +174,12 @@ static wmOperatorStatus viewdolly_modal(bContext *C, wmOperator *op, const wmEve
   }
 
   if (use_autokey) {
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, false, true);
+    ED_view3d_camera_lock_autokey(*vod->v3d, vod->rv3d, C, false, true);
   }
 
   if ((ret & OPERATOR_RUNNING_MODAL) == 0) {
     if (ret & OPERATOR_FINISHED) {
-      ED_view3d_camera_lock_undo_push(op->type->name, vod->v3d, vod->rv3d, C);
+      ED_view3d_camera_lock_undo_push(op->type->name, *vod->v3d, vod->rv3d, C);
     }
     viewops_data_free(C, vod);
     op->customdata = nullptr;
@@ -191,7 +191,7 @@ static wmOperatorStatus viewdolly_modal(bContext *C, wmOperator *op, const wmEve
 static wmOperatorStatus viewdolly_exec(bContext *C, wmOperator *op)
 {
   View3D *v3d;
-  RegionView3D *rv3d;
+  const RegionView3D *rv3d;
   ScrArea *area;
   ARegion *region;
   float mousevec[3];
@@ -199,15 +199,15 @@ static wmOperatorStatus viewdolly_exec(bContext *C, wmOperator *op)
   const int delta = RNA_int_get(op->ptr, "delta");
 
   if (op->customdata) {
-    ViewOpsData *vod = static_cast<ViewOpsData *>(op->customdata);
+    ViewOpsData &vod = *static_cast<ViewOpsData *>(op->customdata);
 
-    area = vod->area;
-    region = vod->region;
-    copy_v3_v3(mousevec, vod->init.mousevec);
+    area = vod.area;
+    region = vod.region;
+    copy_v3_v3(mousevec, vod.init.mousevec);
   }
   else {
-    area = CTX_wm_area(C);
-    region = CTX_wm_region(C);
+    area = CTX_wm_area(*C);
+    region = CTX_wm_region(*C);
     negate_v3_v3(mousevec, static_cast<RegionView3D *>(region->regiondata)->viewinv[2]);
     normalize_v3(mousevec);
   }
@@ -223,13 +223,13 @@ static wmOperatorStatus viewdolly_exec(bContext *C, wmOperator *op)
     negate_v3(mousevec);
   }
 
-  view_dolly_to_vector_3d(region, rv3d->ofs, mousevec, delta < 0 ? 1.8f : 0.2f);
+  view_dolly_to_vector_3d(*region, rv3d->ofs, mousevec, delta < 0 ? 1.8f : 0.2f);
 
-  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXVIEW) {
-    view3d_boxview_sync(area, region);
+  if (bke::region_view3d_lock_flags_get(*rv3d) & RV3D_BOXVIEW) {
+    view3d_boxview_sync(*area, *region);
   }
 
-  ED_view3d_camera_lock_sync(CTX_data_ensure_evaluated_depsgraph(C), v3d, rv3d);
+  ED_view3d_camera_lock_sync(CTX_data_ensure_evaluated_depsgraph(C), *v3d, rv3d);
 
   ED_region_tag_redraw(region);
 
@@ -245,16 +245,16 @@ static wmOperatorStatus viewdolly_invoke(bContext *C, wmOperator *op, const wmEv
 
   ViewOpsData *vod;
 
-  if (viewdolly_offset_lock_check(C, op)) {
+  if (viewdolly_offset_lock_check(*C, op)) {
     return OPERATOR_CANCELLED;
   }
 
   const bool use_cursor_init = RNA_boolean_get(op->ptr, "use_cursor_init");
 
-  vod = viewops_data_create(C, event, &ViewOpsType_dolly, use_cursor_init);
+  vod = &viewops_data_create(*C, event, ViewOpsType_dolly, use_cursor_init);
   op->customdata = vod;
 
-  ED_view3d_smooth_view_force_finish(C, vod->v3d, vod->region);
+  ED_view3d_smooth_view_force_finish(C, vod->v3d, *vod->region);
 
   /* Rationale for enforcing a perspective projection:
    *
@@ -279,7 +279,7 @@ static wmOperatorStatus viewdolly_invoke(bContext *C, wmOperator *op, const wmEv
     if (vod->rv3d->persp == RV3D_CAMOB) {
       /* ignore rv3d->lpersp because dolly only makes sense in perspective mode */
       const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-      ED_view3d_persp_switch_from_camera(depsgraph, vod->v3d, vod->rv3d, RV3D_PERSP);
+      ED_view3d_persp_switch_from_camera(depsgraph, *vod->v3d, *vod->rv3d, RV3D_PERSP);
     }
     else {
       vod->rv3d->persp = RV3D_PERSP;
@@ -314,7 +314,7 @@ static wmOperatorStatus viewdolly_invoke(bContext *C, wmOperator *op, const wmEv
         vod->init.event_xy[1] = vod->prev.event_xy[1] = vod->init.event_xy[1] + event->xy[0] -
                                                         event->prev_xy[0];
       }
-      viewdolly_apply(vod, event->prev_xy, (U.uiflag & USER_ZOOM_INVERT) == 0);
+      viewdolly_apply(*vod, event->prev_xy, (U.uiflag & USER_ZOOM_INVERT) == 0);
 
       viewops_data_free(C, static_cast<ViewOpsData *>(op->customdata));
       op->customdata = nullptr;
@@ -349,7 +349,7 @@ void VIEW3D_OT_dolly(wmOperatorType *ot)
 
   /* properties */
   view3d_operator_properties_common(
-      ot, V3D_OP_PROP_DELTA | V3D_OP_PROP_MOUSE_CO | V3D_OP_PROP_USE_MOUSE_INIT);
+      *ot, V3D_OP_PROP_DELTA | V3D_OP_PROP_MOUSE_CO | V3D_OP_PROP_USE_MOUSE_INIT);
 }
 
 /** \} */

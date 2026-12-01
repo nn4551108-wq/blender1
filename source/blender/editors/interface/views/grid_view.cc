@@ -132,7 +132,7 @@ static std::optional<int> find_filtered_item_index(const AbstractGridViewItem &i
   std::optional<int> index;
 
   int i = 0;
-  view.foreach_filtered_item([&](AbstractGridViewItem &iter_item) {
+  view.foreach_filtered_item([&](const AbstractGridViewItem &iter_item) {
     if (&item == &iter_item) {
       index = i;
     }
@@ -157,7 +157,7 @@ AbstractViewItem *AbstractGridView::find_active_or_visible_item() const
   return active_item ? active_item : first_visible_item;
 }
 
-AbstractViewItem *AbstractGridView::navigate_left(AbstractViewItem *from)
+AbstractViewItem *AbstractGridView::navigate_left(AbstractViewItem *from) const
 {
   AbstractViewItem *next_item = nullptr;
   bool found_active = false;
@@ -171,7 +171,7 @@ AbstractViewItem *AbstractGridView::navigate_left(AbstractViewItem *from)
   return found_active ? next_item : from;
 }
 
-AbstractViewItem *AbstractGridView::navigate_right(AbstractViewItem *from)
+AbstractViewItem *AbstractGridView::navigate_right(AbstractViewItem *from) const
 {
   AbstractViewItem *next_item = nullptr;
   bool found_active = false;
@@ -187,7 +187,7 @@ AbstractViewItem *AbstractGridView::navigate_right(AbstractViewItem *from)
   return next_item ? next_item : from;
 }
 
-AbstractViewItem *AbstractGridView::navigate_up(AbstractViewItem *from)
+AbstractViewItem *AbstractGridView::navigate_up(AbstractViewItem *from) const
 {
   const std::optional<int> from_index = find_filtered_item_index(
       dynamic_cast<const AbstractGridViewItem &>(*from));
@@ -206,7 +206,7 @@ AbstractViewItem *AbstractGridView::navigate_up(AbstractViewItem *from)
   return next_item ? next_item : from;
 }
 
-AbstractViewItem *AbstractGridView::navigate_down(AbstractViewItem *from)
+AbstractViewItem *AbstractGridView::navigate_down(AbstractViewItem *from) const
 {
   const std::optional<int> from_index = find_filtered_item_index(
       dynamic_cast<const AbstractGridViewItem &>(*from));
@@ -226,17 +226,17 @@ AbstractViewItem *AbstractGridView::navigate_down(AbstractViewItem *from)
   return next_item ? next_item : from;
 }
 
-void AbstractGridView::page_scroll(bContext *C, PageScrollDirection direction)
+void AbstractGridView::page_scroll(const bContext *C, PageScrollDirection direction)
 {
-  ARegion *region = CTX_wm_region(C);
-  View2D &v2d = region->v2d;
+  ARegion &region = *CTX_wm_region(*C);
+  View2D &v2d = region.v2d;
 
   const IndexRange &visible_range = this->get_visible_range(v2d, nullptr);
   const int first_idx_in_view = visible_range.first();
 
-  const int cur_height = BLI_rctf_size_y(&v2d.cur);
-  const int view_height = BLI_rcti_size_y(&v2d.mask);
-  const int tot_height = BLI_rctf_size_y(&v2d.tot);
+  const int cur_height = BLI_rctf_size_y(v2d.cur);
+  const int view_height = BLI_rcti_size_y(v2d.mask);
+  const int tot_height = BLI_rctf_size_y(v2d.tot);
   const int count_rows_in_view = std::max(view_height / style_.tile_height, 1);
   const int tot_rows = std::max(tot_height / style_.tile_height, 1);
 
@@ -281,7 +281,7 @@ IndexRange AbstractGridView::get_visible_range(
     first_idx_in_view = scrolled_away_rows * cols_per_row_;
   }
 
-  const int view_height = BLI_rcti_size_y(&v2d.mask);
+  const int view_height = BLI_rcti_size_y(v2d.mask);
   const int count_rows_in_view = std::max(view_height / style_.tile_height, 1);
   const int max_items_in_view = (count_rows_in_view + 1) * cols_per_row_;
   BLI_assert(max_items_in_view > 0);
@@ -301,18 +301,18 @@ IndexRange AbstractGridView::get_visible_range(
   return visible_items;
 }
 
-void AbstractGridView::scroll_active_into_view(bContext *C, bool scroll_active_to_center)
+void AbstractGridView::scroll_active_into_view(const bContext *C, bool scroll_active_to_center)
 {
   int index = 0;
   this->foreach_filtered_item([&](AbstractViewItem &item) {
     if (item.is_active()) {
-      Button *but = reinterpret_cast<Button *>(item.view_item_button());
-      ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
+      const Button *but = reinterpret_cast<Button *>(item.view_item_button());
+      ARegion *region = CTX_wm_region_popup(*C) ? CTX_wm_region_popup(*C) : CTX_wm_region(*C);
       rctf rect;
       View2D &v2d = region->v2d;
       if (but) {
         rctf region_rect;
-        block_to_region_rctf(region, but->block, &region_rect, &but->rect);
+        block_to_region_rctf(*region, *but->block, region_rect, but->rect);
 
         view2d_region_to_view_rctf(&v2d, &region_rect, &rect);
       }
@@ -328,20 +328,20 @@ void AbstractGridView::scroll_active_into_view(bContext *C, bool scroll_active_t
         last_idx_in_view -= rect.ymin < v2d.cur.ymin ? cols_per_row_ : 0;
       }
 
-      const int view_height = BLI_rcti_size_y(&v2d.mask);
+      const int view_height = BLI_rcti_size_y(v2d.mask);
       const int count_rows_in_view = std::max(view_height / style_.tile_height, 1);
 
       if (index < first_idx_in_view) {
         int target_row = index / cols_per_row_;
         target_row -= scroll_active_to_center ? count_rows_in_view / 2 : 0;
-        const int cur_height = BLI_rctf_size_y(&v2d.cur);
+        const int cur_height = BLI_rctf_size_y(v2d.cur);
         v2d.cur.ymax = v2d.tot.ymax - target_row * style_.tile_height;
         v2d.cur.ymin = v2d.cur.ymax - cur_height;
       }
       else if (index >= last_idx_in_view) {
         int target_row = (index / cols_per_row_) + 1;
         target_row += scroll_active_to_center ? count_rows_in_view / 2 : 0;
-        const int cur_height = BLI_rctf_size_y(&v2d.cur);
+        const int cur_height = BLI_rctf_size_y(v2d.cur);
         v2d.cur.ymin = v2d.tot.ymax - target_row * style_.tile_height - 2 * U.pixelsize;
         v2d.cur.ymax = v2d.cur.ymin + cur_height;
       }
@@ -365,17 +365,17 @@ bool AbstractGridViewItem::matches(const AbstractViewItem &other) const
 void AbstractGridViewItem::add_grid_tile_button(Block &block)
 {
   const GridViewStyle &style = this->get_view().get_style();
-  view_item_but_ = static_cast<ButtonViewItem *>(uiDefBut(&block,
-                                                          ButtonType::ViewItem,
-                                                          "",
-                                                          0,
-                                                          0,
-                                                          style.tile_width,
-                                                          style.tile_height,
-                                                          nullptr,
-                                                          0,
-                                                          0,
-                                                          ""));
+  view_item_but_ = static_cast<ButtonViewItem *>(&uiDefBut(&block,
+                                                           ButtonType::ViewItem,
+                                                           "",
+                                                           0,
+                                                           0,
+                                                           style.tile_width,
+                                                           style.tile_height,
+                                                           nullptr,
+                                                           0,
+                                                           0,
+                                                           ""));
 
   view_item_but_->view_item = this;
 }
@@ -401,7 +401,7 @@ std::unique_ptr<DropTargetInterface> AbstractGridViewItem::create_item_drop_targ
   return create_drop_target();
 }
 
-std::unique_ptr<GridViewItemDropTarget> AbstractGridViewItem::create_drop_target()
+std::unique_ptr<GridViewItemDropTarget> AbstractGridViewItem::create_drop_target() const
 {
   return nullptr;
 }
@@ -603,7 +603,7 @@ void GridViewLayoutBuilder::build_from_view(const bContext &C,
     item_idx++;
   });
 
-  block_layout_set_current(&block_, &parent_layout);
+  block_layout_set_current(block_, &parent_layout);
 
   build_visible_helper.fill_layout_after_visible(block_);
 }
@@ -615,17 +615,17 @@ Layout &GridViewLayoutBuilder::current_layout() const
 
 /* ---------------------------------------------------------------------- */
 
-GridViewBuilder::GridViewBuilder(Block & /*block*/) {}
+GridViewBuilder::GridViewBuilder(const Block & /*block*/) {}
 
 void GridViewBuilder::build_grid_view(const bContext &C,
                                       AbstractGridView &grid_view,
                                       Layout &layout,
-                                      std::optional<StringRef> search_string)
+                                      std::optional<StringRef> search_string) const
 {
   Block &block = *layout.block();
 
-  const ARegion *region = CTX_wm_region_popup(&C) ? CTX_wm_region_popup(&C) : CTX_wm_region(&C);
-  block_view_persistent_state_restore(*region, block, grid_view);
+  const ARegion &region = *(CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C));
+  block_view_persistent_state_restore(region, block, grid_view);
 
   grid_view.build_items();
   grid_view.update_from_old(block);
@@ -640,10 +640,10 @@ void GridViewBuilder::build_grid_view(const bContext &C,
   }
 
   /* Ensure the given layout is actually active. */
-  block_layout_set_current(&block, &layout);
+  block_layout_set_current(block, &layout);
 
   GridViewLayoutBuilder builder(layout);
-  builder.build_from_view(C, grid_view, region->v2d);
+  builder.build_from_view(C, grid_view, region.v2d);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -659,10 +659,10 @@ void PreviewGridItem::build_grid_tile_button(Layout &layout,
   const GridViewStyle &style = this->get_view().get_style();
   Block *block = layout.block();
 
-  button_func_quick_tooltip_set(this->view_item_button(),
+  button_func_quick_tooltip_set(*this->view_item_button(),
                                 [this](const Button * /*but*/) { return label; });
 
-  Button *but = uiDefBut(block,
+  Button &but = uiDefBut(block,
                          ButtonType::PreviewTile,
                          hide_label_ ? "" : label,
                          0,
@@ -680,7 +680,7 @@ void PreviewGridItem::build_grid_tile_button(Layout &layout,
                icon_id,
                /* NOLINTNEXTLINE: bugprone-suspicious-enum-usage */
                UI_HAS_ICON | BUT_ICON_PREVIEW);
-  but->emboss = EmbossType::None;
+  but.emboss = EmbossType::None;
 }
 
 void PreviewGridItem::build_grid_tile(const bContext & /*C*/, Layout &layout) const

@@ -88,16 +88,16 @@ static void rna_Main_use_autopack_set(PointerRNA * /*ptr*/, bool value)
 
 static bool rna_Main_is_saved_get(PointerRNA *ptr)
 {
-  const Main *bmain = static_cast<Main *>(ptr->data);
-  return (bmain->filepath[0] != '\0');
+  const Main &bmain = *static_cast<Main *>(ptr->data);
+  return (bmain.filepath[0] != '\0');
 }
 
 static bool rna_Main_is_dirty_get(PointerRNA *ptr)
 {
   /* XXX, not totally nice to do it this way, should store in main ? */
-  Main *bmain = static_cast<Main *>(ptr->data);
-  wmWindowManager *wm;
-  if ((wm = bmain->wm.first())) {
+  Main &bmain = *static_cast<Main *>(ptr->data);
+  const wmWindowManager *wm;
+  if ((wm = bmain.wm.first())) {
     return !wm->file_saved;
   }
 
@@ -106,14 +106,14 @@ static bool rna_Main_is_dirty_get(PointerRNA *ptr)
 
 static void rna_Main_filepath_get(PointerRNA *ptr, char *value)
 {
-  Main *bmain = static_cast<Main *>(ptr->data);
-  strcpy(value, bmain->filepath);
+  const Main &bmain = *static_cast<Main *>(ptr->data);
+  strcpy(value, bmain.filepath);
 }
 
 static int rna_Main_filepath_length(PointerRNA *ptr)
 {
-  Main *bmain = static_cast<Main *>(ptr->data);
-  return strlen(bmain->filepath);
+  const Main &bmain = *static_cast<Main *>(ptr->data);
+  return strlen(bmain.filepath);
 }
 
 #  if 0
@@ -126,8 +126,8 @@ static void rna_Main_filepath_set(PointerRNA *ptr, const char *value)
 
 static PointerRNA rna_Main_colorspace_get(PointerRNA *ptr)
 {
-  Main *bmain = static_cast<Main *>(ptr->data);
-  return PointerRNA(nullptr, RNA_BlendFileColorspace, &bmain->colorspace);
+  Main &bmain = *static_cast<Main *>(ptr->data);
+  return PointerRNA(nullptr, RNA_BlendFileColorspace, &bmain.colorspace);
 }
 
 static void rna_MainColorspace_ocio_config_path_get(PointerRNA * /*ptr*/, char *value)
@@ -147,8 +147,8 @@ static int rna_MainColorspace_ocio_config_source_get(PointerRNA * /*ptr*/)
 
 static int rna_MainColorspace_working_space_get(PointerRNA *ptr)
 {
-  MainColorspace *colorspace = ptr->data_as<MainColorspace>();
-  return IMB_colormanagement_working_space_get_named_index(colorspace->scene_linear_name);
+  const MainColorspace &colorspace = *ptr->data_as<MainColorspace>();
+  return IMB_colormanagement_working_space_get_named_index(colorspace.scene_linear_name);
 }
 
 static const EnumPropertyItem *rna_MainColorspace_working_space_itemf(bContext * /*C*/,
@@ -159,8 +159,8 @@ static const EnumPropertyItem *rna_MainColorspace_working_space_itemf(bContext *
   EnumPropertyItem *items = nullptr;
   int totitem = 0;
 
-  IMB_colormanagement_working_space_items_add(&items, &totitem);
-  RNA_enum_item_end(&items, &totitem);
+  IMB_colormanagement_working_space_items_add(&items, totitem);
+  RNA_enum_item_end(&items, totitem);
 
   *r_free = true;
 
@@ -169,37 +169,39 @@ static const EnumPropertyItem *rna_MainColorspace_working_space_itemf(bContext *
 
 static void rna_MainColorspace_working_space_interop_id_get(PointerRNA *ptr, char *value)
 {
-  MainColorspace *main_colorspace = ptr->data_as<MainColorspace>();
+  const MainColorspace &main_colorspace = *ptr->data_as<MainColorspace>();
   const ColorSpace *colorspace = IMB_colormanagement_space_get_named(
-      main_colorspace->scene_linear_name);
-  const auto interop_id = (colorspace) ? IMB_colormanagement_space_get_interop_id(colorspace) : "";
+      main_colorspace.scene_linear_name);
+  const auto interop_id = (colorspace) ? IMB_colormanagement_space_get_interop_id(*colorspace) :
+                                         "";
   strcpy(value, interop_id.c_str());
 }
 
 static int rna_MainColorspace_working_space_interop_id_length(PointerRNA *ptr)
 {
-  MainColorspace *main_colorspace = ptr->data_as<MainColorspace>();
+  const MainColorspace &main_colorspace = *ptr->data_as<MainColorspace>();
   const ColorSpace *colorspace = IMB_colormanagement_space_get_named(
-      main_colorspace->scene_linear_name);
-  const auto interop_id = (colorspace) ? IMB_colormanagement_space_get_interop_id(colorspace) : "";
+      main_colorspace.scene_linear_name);
+  const auto interop_id = (colorspace) ? IMB_colormanagement_space_get_interop_id(*colorspace) :
+                                         "";
   return interop_id.size();
 }
 
 static bool rna_MainColorspace_is_missing_opencolorio_config_get(PointerRNA *ptr)
 {
-  MainColorspace *colorspace = ptr->data_as<MainColorspace>();
-  return colorspace->is_missing_opencolorio_config;
+  const MainColorspace &colorspace = *ptr->data_as<MainColorspace>();
+  return colorspace.is_missing_opencolorio_config;
 }
 
 static bool rna_MainColorspace_is_failed_opencolorio_config_get(PointerRNA *ptr)
 {
-  MainColorspace *colorspace = ptr->data_as<MainColorspace>();
-  return colorspace->is_failed_opencolorio_config;
+  const MainColorspace &colorspace = *ptr->data_as<MainColorspace>();
+  return colorspace.is_failed_opencolorio_config;
 }
 
 static PointerRNA rna_Main_blender_project_get(PointerRNA *ptr)
 {
-  Main *bmain = reinterpret_cast<Main *>(ptr->data);
+  const Main *bmain = reinterpret_cast<Main *>(ptr->data);
 
   /* Needs to be the `write_callback` variant instead of `read_callback` because
    * `RNA_pointer_create_discrete()` expects a non-const pointer. */
@@ -259,10 +261,10 @@ RNA_MAIN_LISTBASE_FUNCS_DEF(worlds)
 
 static void rna_Main_version_get(PointerRNA *ptr, int *value)
 {
-  Main *bmain = static_cast<Main *>(ptr->data);
-  value[0] = bmain->versionfile / 100;
-  value[1] = bmain->versionfile % 100;
-  value[2] = bmain->subversionfile;
+  const Main &bmain = *static_cast<Main *>(ptr->data);
+  value[0] = bmain.versionfile / 100;
+  value[1] = bmain.versionfile % 100;
+  value[2] = bmain.subversionfile;
 }
 
 static int rna_iterator_BlendData_all_ids_length(PointerRNA *ptr)
@@ -278,29 +280,30 @@ static void rna_iterator_BlendData_all_ids_begin(CollectionPropertyIterator *ite
   Main &bmain = *static_cast<Main *>(ptr->data);
 
   iter->parent = *ptr;
-  MainAllIDsIterator *internal_iter = MEM_new<MainAllIDsIterator>(__func__, bmain);
-  iter->internal.custom = internal_iter;
-  iter->valid = (*internal_iter != internal_iter->end());
+  MainAllIDsIterator &internal_iter = *MEM_new<MainAllIDsIterator>(__func__, bmain);
+  iter->internal.custom = &internal_iter;
+  iter->valid = (internal_iter != internal_iter.end());
 }
 
 static void rna_iterator_BlendData_all_ids_next(CollectionPropertyIterator *iter)
 {
-  MainAllIDsIterator *internal_iter = static_cast<MainAllIDsIterator *>(iter->internal.custom);
-  (*internal_iter)++;
-  iter->valid = (*internal_iter != internal_iter->end());
+  MainAllIDsIterator &internal_iter = *static_cast<MainAllIDsIterator *>(iter->internal.custom);
+  (internal_iter)++;
+  iter->valid = (internal_iter != internal_iter.end());
 }
 
 static void rna_iterator_BlendData_all_ids_end(CollectionPropertyIterator *iter)
 {
-  MainAllIDsIterator *internal_iter = static_cast<MainAllIDsIterator *>(iter->internal.custom);
+  const MainAllIDsIterator *internal_iter = static_cast<MainAllIDsIterator *>(
+      iter->internal.custom);
   MEM_delete(internal_iter);
   iter->internal.custom = nullptr;
 }
 
 static PointerRNA rna_iterator_BlendData_all_ids_get(CollectionPropertyIterator *iter)
 {
-  MainAllIDsIterator *internal_iter = static_cast<MainAllIDsIterator *>(iter->internal.custom);
-  ID &id = **internal_iter;
+  MainAllIDsIterator &internal_iter = *static_cast<MainAllIDsIterator *>(iter->internal.custom);
+  ID &id = *internal_iter;
   return RNA_id_pointer_create(&id);
 }
 
@@ -340,19 +343,19 @@ static void rna_def_main_colorspace(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "BlendFileColorspace", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Blend-File Color Space",
                          "Information about the color space used for data-blocks in a blend file");
 
   prop = RNA_def_property(srna, "working_space", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_dummy_NULL_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_NULL_items);
   RNA_def_property_ui_text(prop,
                            "Working Space",
                            "Color space used for all scene linear colors in this file, and "
                            "for compositing, shader and geometry nodes processing");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR_MANAGEMENT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_COLOR_MANAGEMENT);
   RNA_def_property_enum_funcs(prop,
                               "rna_MainColorspace_working_space_get",
                               nullptr,
@@ -387,7 +390,7 @@ static void rna_def_main_colorspace(BlenderRNA *brna)
       prop, "Failed OpenColorIO Configuration", "The requested OpenColorIO config failed to load");
 
   prop = RNA_def_property(srna, "ocio_config_path", PROP_STRING, PROP_FILEPATH);
-  RNA_def_property_string_maxlength(prop, FILE_MAX);
+  RNA_def_property_string_maxlength(*prop, FILE_MAX);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_string_funcs(prop,
                                 "rna_MainColorspace_ocio_config_path_get",
@@ -399,11 +402,11 @@ static void rna_def_main_colorspace(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "ocio_config_source", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_ocio_config_source_items);
+  RNA_def_property_enum_items(*prop, rna_enum_ocio_config_source_items);
   RNA_def_property_enum_funcs(prop, "rna_MainColorspace_ocio_config_source_get", nullptr, nullptr);
   RNA_def_property_ui_text(
       prop, "OpenColorIO Configuration Source", "Where the OpenColorIO configuration came from");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_PREFERENCES);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_PREFERENCES);
 }
 
 void RNA_def_main(BlenderRNA *brna)
@@ -647,13 +650,13 @@ void RNA_def_main(BlenderRNA *brna)
   int i;
 
   srna = RNA_def_struct(brna, "BlendData", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Blend-File Data",
                          "Main data structure representing a .blend file and all its data-blocks");
-  RNA_def_struct_ui_icon(srna, ICON_BLENDER);
+  RNA_def_struct_ui_icon(*srna, ICON_BLENDER);
 
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
-  RNA_def_property_string_maxlength(prop, FILE_MAX);
+  RNA_def_property_string_maxlength(*prop, FILE_MAX);
   RNA_def_property_string_funcs(
       prop, "rna_Main_filepath_get", "rna_Main_filepath_length", nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -724,7 +727,7 @@ void RNA_def_main(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "all_ids", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_clear_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_clear_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_struct_type(prop, "ID");
   RNA_def_property_collection_funcs(prop,
                                     "rna_iterator_BlendData_all_ids_begin",
@@ -746,9 +749,9 @@ void RNA_def_main(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "BlenderProject");
   RNA_def_property_pointer_funcs(prop, "rna_Main_blender_project_get", nullptr, nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Project", "The currently active Blender project, if any");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_PREFERENCES);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_PREFERENCES);
 
-  RNA_api_main(srna);
+  RNA_api_main(*srna);
 
 #  ifdef UNIT_TEST
 

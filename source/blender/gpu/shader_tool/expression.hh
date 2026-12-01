@@ -63,18 +63,18 @@ class ExpressionParser : public Parser<ExpressionLexer, NullParser> {
    public:
     EvalContext(Token tok) : tok(tok) {}
 
-    int64_t identifier(const Token & /*t*/)
+    int64_t identifier(const Token & /*t*/) const
     {
       /* Undefined identifier (not macro substituted). Evaluate to 0. */
       return 0;
     }
 
-    int64_t number_literal(const Token &t)
+    int64_t number_literal(const Token &t) const
     {
       return int64_t(std::stoull(std::string(t.str()), nullptr, 0));
     }
 
-    int64_t string_literal(const Token & /*t*/)
+    int64_t string_literal(const Token & /*t*/) const
     {
       throw std::runtime_error("Invalid expression: strings not supported");
     }
@@ -109,27 +109,27 @@ class ExpressionParser : public Parser<ExpressionLexer, NullParser> {
       return v;
     }
 
-    int64_t member(int64_t /*left*/, const Token & /*t*/)
+    int64_t member(int64_t /*left*/, const Token & /*t*/) const
     {
       throw std::runtime_error("Invalid operator: member access not supported");
     }
 
-    int64_t function_call(int64_t /*left*/, const Token & /*t*/)
+    int64_t function_call(int64_t /*left*/, const Token & /*t*/) const
     {
       throw std::runtime_error("Invalid expression: function call not supported");
     }
 
-    int64_t subscript(int64_t /*left*/, const Token & /*t*/)
+    int64_t subscript(int64_t /*left*/, const Token & /*t*/) const
     {
       throw std::runtime_error("Invalid operator: subscript not supported");
     }
 
-    int64_t suffix(int64_t /*left*/, const Token & /*t*/)
+    int64_t suffix(int64_t /*left*/, const Token & /*t*/) const
     {
       throw std::runtime_error("Invalid operator: suffix not supported");
     }
 
-    int64_t comma(int64_t /*left*/, const Token & /*t*/, BindingPower /*p*/)
+    int64_t comma(int64_t /*left*/, const Token & /*t*/, BindingPower /*p*/) const
     {
       throw std::runtime_error("Invalid operator: comma not supported");
     }
@@ -204,7 +204,7 @@ class ExpressionParser : public Parser<ExpressionLexer, NullParser> {
       return left ? tval : fval;
     }
 
-    int64_t error(ErrorType err, lexit::TokenType type)
+    int64_t error(ErrorType err, lexit::TokenType type) const
     {
       switch (err) {
         case ErrorType::ExpectedParenthesis:

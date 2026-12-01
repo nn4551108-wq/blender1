@@ -27,7 +27,7 @@ namespace blender {
 
 static void rna_VectorFont_pack(VFont *vfont, Main *bmain, ReportList *reports)
 {
-  BKE_vfont_packfile_ensure(bmain, vfont, reports);
+  BKE_vfont_packfile_ensure(bmain, *vfont, reports);
 }
 
 static void rna_VectorFont_unpack(VFont *vfont, Main *bmain, ReportList *reports, int method)
@@ -52,17 +52,17 @@ static void rna_VectorFont_unpack(VFont *vfont, Main *bmain, ReportList *reports
 
 namespace blender {
 
-void RNA_api_vfont(StructRNA *srna)
+void RNA_api_vfont(StructRNA &srna)
 {
   FunctionRNA *func;
 
   func = RNA_def_function(srna, "pack", "rna_VectorFont_pack");
-  RNA_def_function_ui_description(func, "Pack the font into the current blend file");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Pack the font into the current blend file");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
 
   func = RNA_def_function(srna, "unpack", "rna_VectorFont_unpack");
-  RNA_def_function_ui_description(func, "Unpack the font to the samples filename");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Unpack the font to the samples filename");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
   RNA_def_enum(
       func, "method", rna_enum_unpack_method_items, PF_USE_LOCAL, "method", "How to unpack");
 }

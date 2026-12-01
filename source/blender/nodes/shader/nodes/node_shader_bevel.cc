@@ -32,17 +32,17 @@ static void node_shader_init_bevel(bNodeTree * /*ntree*/, bNode *node)
   node->custom1 = 4; /* samples */
 }
 
-static int gpu_shader_bevel(GPUMaterial *mat,
-                            bNode *node,
+static int gpu_shader_bevel(GPUMaterial &mat,
+                            bNode &node,
                             bNodeExecData * /*execdata*/,
                             GPUNodeStack *in,
                             GPUNodeStack *out)
 {
   if (!in[1].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[1].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[1].link);
   }
 
-  return GPU_stack_link(mat, node, "node_bevel", in, out);
+  return GPU_stack_link(mat, &node, "node_bevel", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -63,7 +63,7 @@ void register_node_type_sh_bevel()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBevel"_ustr, SH_NODE_BEVEL);
+  sh_node_type_base(ntype, "ShaderNodeBevel"_ustr, SH_NODE_BEVEL);
   ntype.ui_name = "Bevel";
   ntype.ui_description =
       "Generates normals with round corners.\nNote: only supported in Cycles, and may slow down "

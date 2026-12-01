@@ -79,26 +79,26 @@ static void node_link_item_init(NodeLinkItem &item)
  * item must be for the same node type!
  * XXX should become a node type callback
  */
-static bool node_link_item_compare(bNode *node, NodeLinkItem *item)
+static bool node_link_item_compare(const bNode &node, NodeLinkItem &item)
 {
-  if (node->is_group()) {
-    return (node->id == id_cast<ID *>(item->ngroup));
+  if (node.is_group()) {
+    return (node.id == id_cast<ID *>(item.ngroup));
   }
   return true;
 }
 
-static void node_link_item_apply(bNodeTree *ntree, bNode *node, NodeLinkItem *item)
+static void node_link_item_apply(bNodeTree &ntree, bNode &node, NodeLinkItem &item)
 {
-  if (node->is_group()) {
-    node->id = id_cast<ID *>(item->ngroup);
+  if (node.is_group()) {
+    node.id = id_cast<ID *>(item.ngroup);
     BKE_ntree_update_tag_node_property(ntree, node);
   }
   else {
     /* nothing to do for now */
   }
 
-  if (node->id) {
-    id_us_plus(node->id);
+  if (node.id) {
+    id_us_plus(node.id);
   }
 }
 
@@ -172,54 +172,54 @@ static void node_remove_linked(Main *bmain, bNodeTree *ntree, bNode *rem_node)
 static void node_socket_disconnect(Main *bmain,
                                    bNodeTree *ntree,
                                    bNode *node_to,
-                                   bNodeSocket *sock_to)
+                                   bNodeSocket &sock_to)
 {
-  if (!sock_to->link) {
+  if (!sock_to.link) {
     return;
   }
 
-  bke::node_remove_link(ntree, *sock_to->link);
-  sock_to->flag |= SOCK_COLLAPSED;
+  bke::node_remove_link(ntree, *sock_to.link);
+  sock_to.flag |= SOCK_COLLAPSED;
 
-  BKE_ntree_update_tag_node_property(ntree, node_to);
+  BKE_ntree_update_tag_node_property(*ntree, *node_to);
   BKE_main_ensure_invariants(*bmain, ntree->id);
 }
 
 /* remove all nodes connected to this socket, if they aren't connected to other nodes */
-static void node_socket_remove(Main *bmain, bNodeTree *ntree, bNode *node_to, bNodeSocket *sock_to)
+static void node_socket_remove(Main *bmain, bNodeTree *ntree, bNode *node_to, bNodeSocket &sock_to)
 {
-  if (!sock_to->link) {
+  if (!sock_to.link) {
     return;
   }
 
-  node_remove_linked(bmain, ntree, sock_to->link->fromnode);
-  sock_to->flag |= SOCK_COLLAPSED;
+  node_remove_linked(bmain, ntree, sock_to.link->fromnode);
+  sock_to.flag |= SOCK_COLLAPSED;
 
-  BKE_ntree_update_tag_node_property(ntree, node_to);
+  BKE_ntree_update_tag_node_property(*ntree, *node_to);
   BKE_main_ensure_invariants(*bmain, ntree->id);
 }
 
 /* add new node connected to this socket, or replace an existing one */
 static void node_socket_add_replace(const bContext *C,
-                                    bNodeTree *ntree,
-                                    bNode *node_to,
-                                    bNodeSocket *sock_to,
+                                    bNodeTree &ntree,
+                                    bNode &node_to,
+                                    bNodeSocket &sock_to,
                                     int type,
-                                    NodeLinkItem *item)
+                                    NodeLinkItem &item)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   bNode *node_from;
   bNodeSocket *sock_from_tmp;
   bNode *node_prev = nullptr;
 
   /* unlink existing node */
-  if (sock_to->link) {
-    node_prev = sock_to->link->fromnode;
-    bke::node_remove_link(ntree, *sock_to->link);
+  if (sock_to.link) {
+    node_prev = sock_to.link->fromnode;
+    bke::node_remove_link(&ntree, *sock_to.link);
   }
 
   /* find existing node that we can use */
-  for (node_from = ntree->nodes.first(); node_from; node_from = node_from->next) {
+  for (node_from = ntree.nodes.first(); node_from; node_from = node_from->next) {
     if (node_from->type_legacy == type) {
       break;
     }
@@ -233,12 +233,12 @@ static void node_socket_add_replace(const bContext *C,
     }
   }
 
-  if (node_prev && node_prev->type_legacy == type && node_link_item_compare(node_prev, item)) {
+  if (node_prev && node_prev->type_legacy == type && node_link_item_compare(*node_prev, item)) {
     /* keep the previous node if it's the same type */
     node_from = node_prev;
   }
   else if (!node_from) {
-    node_from = bke::node_add_static_node(C, *ntree, type);
+    node_from = bke::node_add_static_node(C, ntree, type);
     if (node_prev != nullptr) {
       /* If we're replacing existing node, use its location. */
       node_from->location[0] = node_prev->location[0];
@@ -246,27 +246,26 @@ static void node_socket_add_replace(const bContext *C,
     }
     else {
       sock_from_tmp = static_cast<bNodeSocket *>(
-          BLI_findlink(&node_from->outputs, item->socket_index));
-      bke::node_position_relative(*node_from, *node_to, sock_from_tmp, *sock_to);
+          BLI_findlink(&node_from->outputs, item.socket_index));
+      bke::node_position_relative(*node_from, node_to, sock_from_tmp, sock_to);
     }
 
-    node_link_item_apply(ntree, node_from, item);
-    BKE_main_ensure_invariants(*bmain, ntree->id);
+    node_link_item_apply(ntree, *node_from, item);
+    BKE_main_ensure_invariants(bmain, ntree.id);
   }
 
-  bke::node_set_active(*ntree, *node_from);
+  bke::node_set_active(ntree, *node_from);
 
   /* add link */
-  sock_from_tmp = static_cast<bNodeSocket *>(
-      BLI_findlink(&node_from->outputs, item->socket_index));
-  bke::node_add_link(*ntree, *node_from, *sock_from_tmp, *node_to, *sock_to);
-  sock_to->flag &= ~SOCK_COLLAPSED;
+  sock_from_tmp = static_cast<bNodeSocket *>(BLI_findlink(&node_from->outputs, item.socket_index));
+  bke::node_add_link(ntree, *node_from, *sock_from_tmp, node_to, sock_to);
+  sock_to.flag &= ~SOCK_COLLAPSED;
 
   /* copy input sockets from previous node */
   if (node_prev && node_from != node_prev) {
     for (bNodeSocket &sock_prev : node_prev->inputs) {
       for (bNodeSocket &sock_from : node_from->inputs) {
-        if (bke::node_count_socket_links(*ntree, sock_from) >=
+        if (bke::node_count_socket_links(ntree, sock_from) >=
             bke::node_socket_link_limit(sock_from))
         {
           continue;
@@ -277,8 +276,8 @@ static void node_socket_add_replace(const bContext *C,
           bNodeLink *link = sock_prev.link;
 
           if (link && link->fromnode) {
-            bke::node_add_link(*ntree, *link->fromnode, *link->fromsock, *node_from, sock_from);
-            bke::node_remove_link(ntree, *link);
+            bke::node_add_link(ntree, *link->fromnode, *link->fromsock, *node_from, sock_from);
+            bke::node_remove_link(&ntree, *link);
           }
           bke::socket_value_copy_content(
               sock_from.type, sock_from.default_value, sock_prev.default_value, true);
@@ -296,12 +295,12 @@ static void node_socket_add_replace(const bContext *C,
     }
 
     /* remove node */
-    node_remove_linked(bmain, ntree, node_prev);
+    node_remove_linked(&bmain, &ntree, node_prev);
   }
 
-  BKE_ntree_update_tag_node_property(ntree, node_from);
+  BKE_ntree_update_tag_node_property(ntree, *node_from);
   BKE_ntree_update_tag_node_property(ntree, node_to);
-  BKE_main_ensure_invariants(*bmain, ntree->id);
+  BKE_main_ensure_invariants(bmain, ntree.id);
 }
 
 /****************************** Node Link Menu *******************************/
@@ -323,22 +322,22 @@ struct NodeLinkArg {
   ui::Layout *layout;
 };
 
-static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
+static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg &arg,
                                                int in_out,
                                                std::optional<NodeDeclaration> &r_node_decl)
 {
   Vector<NodeLinkItem> items;
 
-  if (arg->node_type->type_legacy == NODE_GROUP) {
-    for (bNodeTree &ngroup : arg->bmain->nodetrees) {
+  if (arg.node_type->type_legacy == NODE_GROUP) {
+    for (bNodeTree &ngroup : arg.bmain->nodetrees) {
       if (BKE_id_name(ngroup.id)[0] == '.') {
         /* Don't display hidden node groups, just like the add menu. */
         continue;
       }
 
       const char *disabled_hint;
-      if ((ngroup.type != arg->ntree->type) ||
-          !bke::node_group_poll(arg->ntree, &ngroup, &disabled_hint))
+      if ((ngroup.type != arg.ntree->type) ||
+          !bke::node_group_poll(arg.ntree, &ngroup, &disabled_hint))
       {
         continue;
       }
@@ -348,15 +347,15 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
                                                         ngroup.interface_inputs() :
                                                         ngroup.interface_outputs());
       for (const int index : iosockets.index_range()) {
-        bNodeTreeInterfaceSocket *iosock = iosockets[index];
+        const bNodeTreeInterfaceSocket &iosock = *iosockets[index];
         NodeLinkItem item;
         node_link_item_init(item);
         item.socket_index = index;
         /* NOTE: int stemp->type is not fully reliable, not used for node group
          * interface sockets. use the typeinfo->type instead.
          */
-        item.socket_type = iosock->socket_typeinfo().type;
-        item.socket_name = iosock->name().c_str();
+        item.socket_type = iosock.socket_typeinfo().type;
+        item.socket_name = iosock.name().c_str();
         item.node_name = ngroup.id.name + 2;
         item.ngroup = &ngroup;
 
@@ -364,11 +363,11 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
       }
     }
   }
-  else if (arg->node_type->declare != nullptr) {
+  else if (arg.node_type->declare != nullptr) {
     using namespace blender::nodes;
 
     r_node_decl.emplace(NodeDeclaration());
-    nodes::build_node_declaration(*arg->node_type, *r_node_decl, nullptr, nullptr);
+    nodes::build_node_declaration(*arg.node_type, *r_node_decl, nullptr, nullptr);
     Span<SocketDeclaration *> socket_decls = (in_out == SOCK_IN) ? r_node_decl->inputs :
                                                                    r_node_decl->outputs;
     int index = 0;
@@ -379,14 +378,15 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
       item.socket_index = index++;
       item.socket_type = socket_decl.socket_type;
       item.socket_name = socket_decl.name.c_str();
-      item.node_name = arg->node_type->ui_name.c_str();
+      item.node_name = arg.node_type->ui_name.c_str();
       items.append(item);
     }
   }
   else {
-    bke::bNodeSocketTemplate *socket_templates = (in_out == SOCK_IN ? arg->node_type->inputs :
-                                                                      arg->node_type->outputs);
-    bke::bNodeSocketTemplate *stemp;
+    const bke::bNodeSocketTemplate *socket_templates = (in_out == SOCK_IN ?
+                                                            arg.node_type->inputs :
+                                                            arg.node_type->outputs);
+    const bke::bNodeSocketTemplate *stemp;
     int i;
 
     i = 0;
@@ -396,7 +396,7 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
       item.socket_index = i;
       item.socket_type = stemp->type;
       item.socket_name = stemp->name;
-      item.node_name = arg->node_type->ui_name.c_str();
+      item.node_name = arg.node_type->ui_name.c_str();
       items.append(item);
     }
   }
@@ -406,46 +406,46 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
 
 static void ui_node_link(bContext *C, void *arg_p, void *event_p)
 {
-  NodeLinkArg *arg = static_cast<NodeLinkArg *>(arg_p);
-  Main *bmain = arg->bmain;
-  bNode *node_to = arg->node;
-  bNodeSocket *sock_to = arg->sock;
-  bNodeTree *ntree = arg->ntree;
+  NodeLinkArg &arg = *static_cast<NodeLinkArg *>(arg_p);
+  Main *bmain = arg.bmain;
+  bNode *node_to = arg.node;
+  bNodeSocket *sock_to = arg.sock;
+  bNodeTree *ntree = arg.ntree;
   int event = POINTER_AS_INT(event_p);
 
   if (event == UI_NODE_LINK_DISCONNECT) {
-    node_socket_disconnect(bmain, ntree, node_to, sock_to);
+    node_socket_disconnect(bmain, ntree, node_to, *sock_to);
   }
   else if (event == UI_NODE_LINK_REMOVE) {
-    node_socket_remove(bmain, ntree, node_to, sock_to);
+    node_socket_remove(bmain, ntree, node_to, *sock_to);
   }
   else {
-    node_socket_add_replace(C, ntree, node_to, sock_to, arg->node_type->type_legacy, &arg->item);
+    node_socket_add_replace(C, *ntree, *node_to, *sock_to, arg.node_type->type_legacy, arg.item);
   }
 
-  ED_undo_push(C, "Node input modify");
+  ED_undo_push(*C, "Node input modify");
 }
 
-static void ui_node_sock_name(const bNodeTree *ntree,
-                              bNodeSocket *sock,
+static void ui_node_sock_name(const bNodeTree &ntree,
+                              bNodeSocket &sock,
                               char name[UI_MAX_NAME_STR])
 {
-  if (sock->link && sock->link->fromnode) {
-    bNode *node = sock->link->fromnode;
-    const std::string node_name = bke::node_label(*ntree, *node);
+  if (sock.link && sock.link->fromnode) {
+    bNode &node = *sock.link->fromnode;
+    const std::string node_name = bke::node_label(ntree, node);
 
-    if (node->inputs.is_empty() && node->outputs.first() != node->outputs.last()) {
+    if (node.inputs.is_empty() && node.outputs.first() != node.outputs.last()) {
       BLI_snprintf_utf8(name,
                         UI_MAX_NAME_STR,
                         "%s | %s",
                         IFACE_(node_name.c_str()),
-                        IFACE_(sock->link->fromsock->name));
+                        IFACE_(sock.link->fromsock->name));
     }
     else {
       BLI_strncpy_utf8(name, IFACE_(node_name.c_str()), UI_MAX_NAME_STR);
     }
   }
-  else if (sock->type == SOCK_SHADER) {
+  else if (sock.type == SOCK_SHADER) {
     BLI_strncpy_utf8(name, IFACE_("None"), UI_MAX_NAME_STR);
   }
   else {
@@ -460,14 +460,14 @@ static int ui_compatible_sockets(int typeA, int typeB)
 
 static int ui_node_item_name_compare(const void *a, const void *b)
 {
-  const bke::bNodeType *type_a = *static_cast<const bke::bNodeType **>(const_cast<void *>(a));
-  const bke::bNodeType *type_b = *static_cast<const bke::bNodeType **>(const_cast<void *>(b));
-  return BLI_strcasecmp_natural(type_a->ui_name.c_str(), type_b->ui_name.c_str());
+  const bke::bNodeType &type_a = **static_cast<const bke::bNodeType **>(const_cast<void *>(a));
+  const bke::bNodeType &type_b = **static_cast<const bke::bNodeType **>(const_cast<void *>(b));
+  return BLI_strcasecmp_natural(type_a.ui_name.c_str(), type_b.ui_name.c_str());
 }
 
-static bool ui_node_item_special_poll(const bNodeTree * /*ntree*/, const bke::bNodeType *ntype)
+static bool ui_node_item_special_poll(const bNodeTree * /*ntree*/, const bke::bNodeType &ntype)
 {
-  if (ntype->is_type("ShaderNodeUVAlongStroke"_ustr)) {
+  if (ntype.is_type("ShaderNodeUVAlongStroke"_ustr)) {
     /* TODO(sergey): Currently we don't have Freestyle nodes edited from
      * the buttons context, so can ignore its nodes completely.
      *
@@ -478,13 +478,13 @@ static bool ui_node_item_special_poll(const bNodeTree * /*ntree*/, const bke::bN
   return true;
 }
 
-static void ui_node_menu_column(NodeLinkArg *arg, int nclass, const char *cname)
+static void ui_node_menu_column(NodeLinkArg &arg, int nclass, const char *cname)
 {
-  bNodeTree *ntree = arg->ntree;
-  bNodeSocket *sock = arg->sock;
-  ui::Layout *layout = arg->layout;
+  const bNodeTree *ntree = arg.ntree;
+  const bNodeSocket *sock = arg.sock;
+  ui::Layout &layout = *arg.layout;
   ui::Layout *column = nullptr;
-  ui::Block *block = layout->block();
+  ui::Block *block = layout.block();
   NodeLinkArg *argN;
   int first = 1;
 
@@ -501,7 +501,7 @@ static void ui_node_menu_column(NodeLinkArg *arg, int nclass, const char *cname)
       continue;
     }
 
-    if (!ui_node_item_special_poll(ntree, ntype)) {
+    if (!ui_node_item_special_poll(ntree, *ntype)) {
       continue;
     }
 
@@ -521,7 +521,7 @@ static void ui_node_menu_column(NodeLinkArg *arg, int nclass, const char *cname)
     int num = 0;
     int icon = ICON_NONE;
 
-    arg->node_type = ntype;
+    arg.node_type = ntype;
 
     std::optional<nodes::NodeDeclaration> node_decl;
     Vector<NodeLinkItem> items = ui_node_link_items(arg, SOCK_OUT, node_decl);
@@ -538,8 +538,8 @@ static void ui_node_menu_column(NodeLinkArg *arg, int nclass, const char *cname)
       }
 
       if (first) {
-        column = &layout->column(false);
-        ui::block_layout_set_current(block, column);
+        column = &layout.column(false);
+        ui::block_layout_set_current(*block, column);
 
         column->label(IFACE_(cname), ICON_NODE);
         first = 0;
@@ -582,7 +582,7 @@ static void ui_node_menu_column(NodeLinkArg *arg, int nclass, const char *cname)
                                          nullptr,
                                          TIP_("Add node to input"));
 
-      argN = MEM_dupalloc(arg);
+      argN = MEM_dupalloc(&arg);
       argN->item = item;
       button_funcN_set(but, ui_node_link, argN, nullptr);
     }
@@ -594,7 +594,7 @@ static void node_menu_column_foreach_cb(void *calldata, int nclass, const String
   NodeLinkArg *arg = static_cast<NodeLinkArg *>(calldata);
 
   if (!ELEM(nclass, NODE_CLASS_GROUP, NODE_CLASS_LAYOUT)) {
-    ui_node_menu_column(arg, nclass, name.c_str());
+    ui_node_menu_column(*arg, nclass, name.c_str());
   }
 }
 
@@ -602,56 +602,56 @@ static void ui_template_node_link_menu(bContext *C, ui::Layout *layout, void *bu
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ui::Block *block = layout->block();
-  ui::Button *but = static_cast<ui::Button *>(but_p);
+  ui::Block &block = *layout->block();
+  const ui::Button &but = *static_cast<ui::Button *>(but_p);
   ui::Layout *split, *column;
-  NodeLinkArg *arg = static_cast<NodeLinkArg *>(ui::button_func_argN_get(but));
-  bNodeSocket *sock = arg->sock;
-  bke::bNodeTreeType *ntreetype = arg->ntree->typeinfo;
+  NodeLinkArg &arg = *static_cast<NodeLinkArg *>(ui::button_func_argN_get(but));
+  const bNodeSocket &sock = *arg.sock;
+  bke::bNodeTreeType *ntreetype = arg.ntree->typeinfo;
 
   ui::block_layout_set_current(block, layout);
   split = &layout->split(0.0f, false);
 
-  arg->bmain = bmain;
-  arg->scene = scene;
-  arg->layout = split;
+  arg.bmain = bmain;
+  arg.scene = scene;
+  arg.layout = split;
 
   if (ntreetype && ntreetype->foreach_nodeclass) {
-    ntreetype->foreach_nodeclass(arg, node_menu_column_foreach_cb);
+    ntreetype->foreach_nodeclass(&arg, node_menu_column_foreach_cb);
   }
 
   column = &split->column(false);
   ui::block_layout_set_current(block, column);
 
-  if (sock->link) {
+  if (sock.link) {
     column->label(IFACE_("Link"), ICON_NONE);
 
-    ui::Button *but = uiDefBut(block,
-                               ui::ButtonType::But,
-                               CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove"),
-                               0,
-                               0,
-                               UI_UNIT_X * 4,
-                               UI_UNIT_Y,
-                               nullptr,
-                               0.0,
-                               0.0,
-                               TIP_("Remove nodes connected to the input"));
-    button_funcN_set(but, ui_node_link, MEM_dupalloc(arg), POINTER_FROM_INT(UI_NODE_LINK_REMOVE));
+    ui::Button *but = &uiDefBut(&block,
+                                ui::ButtonType::But,
+                                CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Remove"),
+                                0,
+                                0,
+                                UI_UNIT_X * 4,
+                                UI_UNIT_Y,
+                                nullptr,
+                                0.0,
+                                0.0,
+                                TIP_("Remove nodes connected to the input"));
+    button_funcN_set(but, ui_node_link, MEM_dupalloc(&arg), POINTER_FROM_INT(UI_NODE_LINK_REMOVE));
 
-    but = uiDefBut(block,
-                   ui::ButtonType::But,
-                   IFACE_("Disconnect"),
-                   0,
-                   0,
-                   UI_UNIT_X * 4,
-                   UI_UNIT_Y,
-                   nullptr,
-                   0.0,
-                   0.0,
-                   TIP_("Disconnect nodes connected to the input"));
+    but = &uiDefBut(&block,
+                    ui::ButtonType::But,
+                    IFACE_("Disconnect"),
+                    0,
+                    0,
+                    UI_UNIT_X * 4,
+                    UI_UNIT_Y,
+                    nullptr,
+                    0.0,
+                    0.0,
+                    TIP_("Disconnect nodes connected to the input"));
     button_funcN_set(
-        but, ui_node_link, MEM_dupalloc(arg), POINTER_FROM_INT(UI_NODE_LINK_DISCONNECT));
+        but, ui_node_link, MEM_dupalloc(&arg), POINTER_FROM_INT(UI_NODE_LINK_DISCONNECT));
   }
 
   ui_node_menu_column(arg, NODE_CLASS_GROUP, N_("Group"));
@@ -666,7 +666,7 @@ void uiTemplateNodeLink(
 
   layout->active_set(!input->is_inactive());
 
-  ui::Block *block = layout->block();
+  ui::Block &block = *layout->block();
   NodeLinkArg *arg;
   ui::Button *but;
   float socket_col[4];
@@ -686,30 +686,30 @@ void uiTemplateNodeLink(
       (input->type == SOCK_SHADER || (input->flag & SOCK_HIDE_VALUE)))
   {
     char name[UI_MAX_NAME_STR];
-    ui_node_sock_name(ntree, input, name);
-    but = uiDefMenuBut(
-        block, ui_template_node_link_menu, nullptr, name, 0, 0, UI_UNIT_X * 4, UI_UNIT_Y, "");
+    ui_node_sock_name(*ntree, *input, name);
+    but = &uiDefMenuBut(
+        &block, ui_template_node_link_menu, nullptr, name, 0, 0, UI_UNIT_X * 4, UI_UNIT_Y, "");
   }
   else {
-    but = uiDefIconMenuBut(
-        block, ui_template_node_link_menu, nullptr, ICON_NONE, 0, 0, UI_UNIT_X, UI_UNIT_Y, "");
+    but = &uiDefIconMenuBut(
+        &block, ui_template_node_link_menu, nullptr, ICON_NONE, 0, 0, UI_UNIT_X, UI_UNIT_Y, "");
   }
 
-  button_type_set_menu_from_pulldown(but);
-  button_node_link_set(but, input, socket_col);
-  button_drawflag_enable(but, ui::BUT_ICON_LEFT);
+  button_type_set_menu_from_pulldown(*but);
+  button_node_link_set(*but, *input, socket_col);
+  button_drawflag_enable(*but, ui::BUT_ICON_LEFT);
 
   ui::button_poin_menu_argN_set(
-      but, but, arg, ui::but_func_argN_free<NodeLinkArg>, ui::but_func_argN_copy<NodeLinkArg>);
+      *but, but, arg, ui::but_func_argN_free<NodeLinkArg>, ui::but_func_argN_copy<NodeLinkArg>);
 
   if (input->link && input->link->fromnode) {
     if (input->link->fromnode->flag & NODE_ACTIVE_TEXTURE) {
-      ui::button_flag_enable(but, ui::BUT_NODE_ACTIVE);
+      ui::button_flag_enable(*but, ui::BUT_NODE_ACTIVE);
     }
   }
 
   if (!ID_IS_EDITABLE(ntree)) {
-    button_disable(but, "Cannot edit linked node tree");
+    button_disable(*but, "Cannot edit linked node tree");
   }
 }
 
@@ -878,7 +878,7 @@ static void ui_node_draw_input(ui::Layout &layout,
 
   row = &layout.row(true);
 
-  ui::PropertySplitWrapper split_wrapper = uiItemPropertySplitWrapperCreate(row);
+  ui::PropertySplitWrapper split_wrapper = uiItemPropertySplitWrapperCreate(*row);
   /* Decorations are added manually here. */
   row->use_property_decorate_set(false);
   /* Empty decorator item for alignment. */
@@ -888,7 +888,7 @@ static void ui_node_draw_input(ui::Layout &layout,
     ui::Layout *sub = &split_wrapper.label_column->row(true);
 
     if (depth > 0) {
-      block_emboss_set(block, ui::EmbossType::None);
+      block_emboss_set(*block, ui::EmbossType::None);
 
       if (lnode) {
         /* Input linked to a node, we can expand/collapse if
@@ -919,12 +919,12 @@ static void ui_node_draw_input(ui::Layout &layout,
         }
       }
 
-      block_emboss_set(block, ui::EmbossType::Emboss);
+      block_emboss_set(*block, ui::EmbossType::Emboss);
     }
 
     sub = &sub->row(true);
     sub->alignment_set(ui::LayoutAlign::Right);
-    sub->label(node_socket_get_label(&input, panel_label), ICON_NONE);
+    sub->label(node_socket_get_label(input, panel_label), ICON_NONE);
   }
 
   if (dependency_loop) {
@@ -971,9 +971,9 @@ static void ui_node_draw_input(ui::Layout &layout,
           }
           break;
         case SOCK_STRING: {
-          const bNodeTree *node_tree = id_cast<const bNodeTree *>(nodeptr.owner_id);
-          SpaceNode *snode = CTX_wm_space_node(&C);
-          if (node_tree->type == NTREE_GEOMETRY && snode != nullptr) {
+          const bNodeTree &node_tree = *id_cast<const bNodeTree *>(nodeptr.owner_id);
+          const SpaceNode *snode = CTX_wm_space_node(C);
+          if (node_tree.type == NTREE_GEOMETRY && snode != nullptr) {
             /* Only add the attribute search in the node editor, in other places there is not
              * enough context. */
             node_geometry_add_attribute_search_button(C, node, inputptr, *sub);
@@ -987,7 +987,7 @@ static void ui_node_draw_input(ui::Layout &layout,
           break;
         }
         case SOCK_CUSTOM:
-          input.typeinfo->draw(&C, sub, &inputptr, &nodeptr, input.name);
+          input.typeinfo->draw(&C, sub, inputptr, &nodeptr, input.name);
           break;
         default:
           add_dummy_decorator = true;

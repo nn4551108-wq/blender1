@@ -31,11 +31,11 @@ namespace blender {
  * a version of #BM_face_triangulate that maps to #BMOpSlot
  */
 static void bm_face_triangulate_mapping(BMesh *bm,
-                                        BMFace *face,
+                                        BMFace &face,
                                         const int quad_method,
                                         const int ngon_method,
                                         const bool use_tag,
-                                        BMOperator *op,
+                                        const BMOperator *op,
                                         BMOpSlot *slot_facemap_out,
                                         BMOpSlot *slot_facemap_double_out,
 
@@ -43,13 +43,13 @@ static void bm_face_triangulate_mapping(BMesh *bm,
                                         /* use for MOD_TRIANGULATE_NGON_BEAUTY only! */
                                         Heap *pf_heap)
 {
-  int faces_array_tot = face->len - 3;
+  int faces_array_tot = face.len - 3;
   Array<BMFace *, BM_DEFAULT_NGON_STACK_SIZE> faces_array(faces_array_tot);
   LinkNode *faces_double = nullptr;
-  BLI_assert(face->len > 3);
+  BLI_assert(face.len > 3);
 
   BM_face_triangulate(bm,
-                      face,
+                      &face,
                       faces_array.data(),
                       &faces_array_tot,
                       nullptr,
@@ -63,26 +63,26 @@ static void bm_face_triangulate_mapping(BMesh *bm,
 
   if (faces_array_tot) {
     int i;
-    BMO_slot_map_elem_insert(op, slot_facemap_out, face, face);
+    BMO_slot_map_elem_insert(op, slot_facemap_out, &face, &face);
     for (i = 0; i < faces_array_tot; i++) {
-      BMO_slot_map_elem_insert(op, slot_facemap_out, faces_array[i], face);
+      BMO_slot_map_elem_insert(op, slot_facemap_out, faces_array[i], &face);
     }
 
     while (faces_double) {
       LinkNode *next = faces_double->next;
-      BMO_slot_map_elem_insert(op, slot_facemap_double_out, faces_double->link, face);
+      BMO_slot_map_elem_insert(op, slot_facemap_double_out, faces_double->link, &face);
       MEM_delete(faces_double);
       faces_double = next;
     }
   }
 }
 
-void BM_mesh_triangulate(BMesh *bm,
+void BM_mesh_triangulate(BMesh &bm,
                          const int quad_method,
                          const int ngon_method,
                          const int min_vertices,
                          const bool tag_only,
-                         BMOperator *op,
+                         const BMOperator *op,
                          BMOpSlot *slot_facemap_out,
                          BMOpSlot *slot_facemap_double_out)
 {
@@ -94,7 +94,7 @@ void BM_mesh_triangulate(BMesh *bm,
   pf_arena = BLI_memarena_new(BLI_POLYFILL_ARENA_SIZE, __func__);
 
   if (ngon_method == MOD_TRIANGULATE_NGON_BEAUTY) {
-    pf_heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
+    pf_heap = &BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
   }
   else {
     pf_heap = nullptr;
@@ -102,11 +102,11 @@ void BM_mesh_triangulate(BMesh *bm,
 
   if (slot_facemap_out) {
     /* same as below but call: bm_face_triangulate_mapping() */
-    BM_ITER_MESH (face, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (face, &iter, &bm, BM_FACES_OF_MESH) {
       if (face->len >= min_vertices) {
         if (tag_only == false || BM_elem_flag_test(face, BM_ELEM_TAG)) {
-          bm_face_triangulate_mapping(bm,
-                                      face,
+          bm_face_triangulate_mapping(&bm,
+                                      *face,
                                       quad_method,
                                       ngon_method,
                                       tag_only,
@@ -122,10 +122,10 @@ void BM_mesh_triangulate(BMesh *bm,
   else {
     LinkNode *faces_double = nullptr;
 
-    BM_ITER_MESH (face, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (face, &iter, &bm, BM_FACES_OF_MESH) {
       if (face->len >= min_vertices) {
         if (tag_only == false || BM_elem_flag_test(face, BM_ELEM_TAG)) {
-          BM_face_triangulate(bm,
+          BM_face_triangulate(&bm,
                               face,
                               nullptr,
                               nullptr,
@@ -143,7 +143,7 @@ void BM_mesh_triangulate(BMesh *bm,
 
     while (faces_double) {
       LinkNode *next = faces_double->next;
-      BM_face_kill(bm, static_cast<BMFace *>(faces_double->link));
+      BM_face_kill(bm, *static_cast<BMFace *>(faces_double->link));
       MEM_delete(faces_double);
       faces_double = next;
     }

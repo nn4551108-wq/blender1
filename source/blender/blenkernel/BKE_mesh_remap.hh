@@ -39,10 +39,10 @@ struct MeshPairRemap {
 };
 
 /* Helpers! */
-void BKE_mesh_remap_init(MeshPairRemap *map, int items_num);
-void BKE_mesh_remap_free(MeshPairRemap *map);
+void BKE_mesh_remap_init(MeshPairRemap &map, int items_num);
+void BKE_mesh_remap_free(MeshPairRemap &map);
 
-void BKE_mesh_remap_item_define_invalid(MeshPairRemap *map, int index);
+void BKE_mesh_remap_item_define_invalid(MeshPairRemap &map, int index);
 
 /**
  * Compute a value of the difference between both given meshes.
@@ -56,14 +56,14 @@ void BKE_mesh_remap_item_define_invalid(MeshPairRemap *map, int index);
  */
 float BKE_mesh_remap_calc_difference_from_mesh(const SpaceTransform *space_transform,
                                                Span<float3> vert_positions_dst,
-                                               const Mesh *me_src);
+                                               const Mesh &me_src);
 
 /**
  * Set r_space_transform so that best bbox of dst matches best bbox of src.
  */
 void BKE_mesh_remap_find_best_match_from_mesh(Span<float3> vert_positions_dst,
-                                              const Mesh *me_src,
-                                              SpaceTransform *r_space_transform);
+                                              const Mesh &me_src,
+                                              SpaceTransform &r_space_transform);
 
 void BKE_mesh_remap_calc_verts_from_mesh(int mode,
                                          const SpaceTransform *space_transform,
@@ -71,8 +71,8 @@ void BKE_mesh_remap_calc_verts_from_mesh(int mode,
                                          float ray_radius,
                                          Span<float3> vert_positions_dst,
                                          const Mesh *me_src,
-                                         Mesh *me_dst,
-                                         MeshPairRemap *r_map);
+                                         const Mesh *me_dst,
+                                         MeshPairRemap &r_map);
 
 void BKE_mesh_remap_calc_edges_from_mesh(int mode,
                                          const SpaceTransform *space_transform,
@@ -81,8 +81,8 @@ void BKE_mesh_remap_calc_edges_from_mesh(int mode,
                                          Span<float3> vert_positions_dst,
                                          Span<int2> edges_dst,
                                          const Mesh *me_src,
-                                         Mesh *me_dst,
-                                         MeshPairRemap *r_map);
+                                         const Mesh *me_dst,
+                                         MeshPairRemap &r_map);
 
 void BKE_mesh_remap_calc_loops_from_mesh(int mode,
                                          const SpaceTransform *space_transform,
@@ -95,7 +95,7 @@ void BKE_mesh_remap_calc_loops_from_mesh(int mode,
                                          const Mesh *me_src,
                                          MeshRemapIslandsCalc gen_islands_src,
                                          float islands_precision_src,
-                                         MeshPairRemap *r_map);
+                                         MeshPairRemap &r_map);
 
 void BKE_mesh_remap_calc_faces_from_mesh(int mode,
                                          const SpaceTransform *space_transform,
@@ -106,6 +106,6 @@ void BKE_mesh_remap_calc_faces_from_mesh(int mode,
                                          Span<int> corner_verts,
                                          const OffsetIndices<int> faces_dst,
                                          const Mesh *me_src,
-                                         MeshPairRemap *r_map);
+                                         MeshPairRemap &r_map);
 
 }  // namespace blender

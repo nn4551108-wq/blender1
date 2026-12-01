@@ -154,7 +154,7 @@ Mesh *read_stl_ascii(const char *filepath, const bool use_custom_normals)
     }
   }
 
-  return stl_mesh.to_mesh();
+  return &stl_mesh.to_mesh();
 }
 
 }  // namespace io::stl

@@ -59,8 +59,8 @@ static gpu::Texture *create_base_texture(TextureFormat format,
     /* Bind the texture as attachment to a temporary framebuffer, and clear to black. */
     gpu::FrameBuffer *fbo = nullptr;
     GPU_framebuffer_ensure_config(&fbo, {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(base)});
-    GPU_framebuffer_bind(fbo);
-    GPU_framebuffer_clear(fbo, GPUFrameBufferBits::GPU_COLOR_BIT, {0.0, 0.0, 0.0, 0.0}, 0.0f, 0u);
+    GPU_framebuffer_bind(*fbo);
+    GPU_framebuffer_clear(*fbo, GPUFrameBufferBits::GPU_COLOR_BIT, {0.0, 0.0, 0.0, 0.0}, 0.0f, 0u);
     GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
     GPU_framebuffer_free(fbo);
   }
@@ -69,14 +69,14 @@ static gpu::Texture *create_base_texture(TextureFormat format,
 }
 
 /* Create a view texture of compatible aliasing format. */
-static gpu::Texture *create_view_texture(TextureFormat format,
-                                         gpu::Texture *base,
+static gpu::Texture &create_view_texture(TextureFormat format,
+                                         gpu::Texture &base,
                                          int mip = 0,
                                          int layer = 0)
 {
-  gpu::Texture *view = GPU_texture_create_view(
+  gpu::Texture &view = GPU_texture_create_view(
       "view", base, format, mip, 1, layer, 1, false, false);
-  GPU_texture_mipmap_mode(view, false, false);
+  GPU_texture_mipmap_mode(&view, false, false);
   GPU_memory_barrier(GPU_BARRIER_FRAMEBUFFER);
   return view;
 }
@@ -110,7 +110,7 @@ static void texture_view_create_format_test()
   constexpr float tolerance = 1e5f;
 
   gpu::Texture *base = create_base_texture(FormatA, texture_size);
-  gpu::Texture *view = create_view_texture(FormatB, base);
+  gpu::Texture *view = &create_view_texture(FormatB, *base);
 
   /* First check; the view texture should be all zeroes. */
   float4 zero(0.0f, 0.0f, 0.0f, 0.0f);
@@ -138,13 +138,13 @@ static void texture_view_create_format_test()
   /* Create FBO with view as color attachment 0. */
   gpu::FrameBuffer *fbo = nullptr;
   GPU_framebuffer_ensure_config(&fbo, {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(view)});
-  GPU_framebuffer_bind(fbo);
+  GPU_framebuffer_bind(*fbo);
 
   /* Clear FBO to specific color with a different value on each channel. */
   float4 colr = (ELEM(to_texture_data_format(FormatB), GPU_DATA_FLOAT, GPU_DATA_10_11_11_REV)) ?
                     float4(0.75f, 0.5f, 0.25f, 0.0f) :
                     float4(127.0f, 31.0f, 14.0f, 15.0f);
-  GPU_framebuffer_clear(fbo, GPUFrameBufferBits::GPU_COLOR_BIT, double4(colr), 0.0f, 0u);
+  GPU_framebuffer_clear(*fbo, GPUFrameBufferBits::GPU_COLOR_BIT, double4(colr), 0.0f, 0u);
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
   /* Second check; the view texture should read back this color. */
@@ -276,10 +276,10 @@ static void test_texture_view_mip_layer_test()
     return repeat_data(uint4(layer, layer == 0 ? 0 : mip, 0, 0), size.x * size.y, 2);
   };
 
-  gpu::Texture *base = create_base_texture(format, texture_size, 3, 3);
+  gpu::Texture &base = *create_base_texture(format, texture_size, 3, 3);
 
   /* Clear everything. Layer 0 will be kept like this. */
-  base->clear(double4(0, 0, 0, 0));
+  base.clear(double4(0, 0, 0, 0));
 
   for (int mip : IndexRange(3)) {
     /* Upload to layer 1 through base texture */
@@ -288,22 +288,22 @@ static void test_texture_view_mip_layer_test()
        * > Updating texture layers other than mip=0 when data is mismatched is not possible in
        * > METAL on macOS using texture->write.
        * Use a clear instead. :/ */
-      gpu::Texture *layer_1_view = create_view_texture(format, base, mip, 1);
-      layer_1_view->clear(double4(1, mip, 0, 0));
-      GPU_texture_free(layer_1_view);
+      gpu::Texture &layer_1_view = create_view_texture(format, base, mip, 1);
+      layer_1_view.clear(double4(1, mip, 0, 0));
+      GPU_texture_free(&layer_1_view);
     }
     else {
-      base->update_sub(mip,
-                       int3(0, 0, 1),
-                       mip_size(mip),
-                       eGPUDataFormat::GPU_DATA_UINT,
-                       layer_mip_data(1, mip).data());
+      base.update_sub(mip,
+                      int3(0, 0, 1),
+                      mip_size(mip),
+                      eGPUDataFormat::GPU_DATA_UINT,
+                      layer_mip_data(1, mip).data());
     }
 
     /* Clear layer 2 using a layer and mip view. */
-    gpu::Texture *layer_2_view = create_view_texture(format, base, mip, 2);
-    layer_2_view->clear(double4(2, mip, 0, 0));
-    GPU_texture_free(layer_2_view);
+    gpu::Texture &layer_2_view = create_view_texture(format, base, mip, 2);
+    layer_2_view.clear(double4(2, mip, 0, 0));
+    GPU_texture_free(&layer_2_view);
   }
 
   gpu::Texture *copy = create_base_texture(format, texture_size, 3, 4);
@@ -312,12 +312,12 @@ static void test_texture_view_mip_layer_test()
     for (int mip : IndexRange(3)) {
       auto expected_data = layer_mip_data(layer, mip);
 
-      gpu::Texture *base_view = create_view_texture(format, base, mip, layer);
+      gpu::Texture *base_view = &create_view_texture(format, base, mip, layer);
       auto base_readback = read_texture<uint>(base_view, GPU_DATA_UINT, 0);
 
       EXPECT_EQ(expected_data, base_readback);
 
-      gpu::Texture *copy_view = create_view_texture(format, copy, mip, 3 - layer);
+      gpu::Texture *copy_view = &create_view_texture(format, *copy, mip, 3 - layer);
       GPU_texture_copy(copy_view, base_view);
       auto copy_readback = read_texture<uint>(copy_view, GPU_DATA_UINT, 0);
 
@@ -328,7 +328,7 @@ static void test_texture_view_mip_layer_test()
     }
   }
 
-  GPU_texture_free(base);
+  GPU_texture_free(&base);
   GPU_texture_free(copy);
 
   GPU_render_end();

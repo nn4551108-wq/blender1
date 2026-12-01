@@ -32,7 +32,7 @@ void bmo_wireframe_exec(BMesh *bm, BMOperator *op)
   BM_mesh_elem_hflag_disable_all(bm, BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   BMO_slot_buffer_hflag_enable(bm, op->slots_in, "faces", BM_FACE, BM_ELEM_TAG, false);
 
-  BM_mesh_wireframe(bm,
+  BM_mesh_wireframe(*bm,
                     offset,
                     offset_fac,
                     0.0f,

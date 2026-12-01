@@ -46,23 +46,23 @@ MINLINE int bitscan_forward_i(int a)
   return int(bitscan_forward_uint(static_cast<unsigned int>(a)));
 }
 
-MINLINE unsigned int bitscan_forward_clear_uint(unsigned int *a)
+MINLINE unsigned int bitscan_forward_clear_uint(unsigned int &a)
 {
-  unsigned int i = bitscan_forward_uint(*a);
-  *a &= (*a) - 1;
+  unsigned int i = bitscan_forward_uint(a);
+  a &= (a)-1;
   return i;
 }
 
-MINLINE unsigned int bitscan_forward_clear_uint64(uint64_t *a)
+MINLINE unsigned int bitscan_forward_clear_uint64(uint64_t &a)
 {
-  unsigned int i = bitscan_forward_uint64(*a);
-  *a &= (*a) - 1;
+  unsigned int i = bitscan_forward_uint64(a);
+  a &= (a)-1;
   return i;
 }
 
 MINLINE int bitscan_forward_clear_i(int *a)
 {
-  return int(bitscan_forward_clear_uint(reinterpret_cast<unsigned int *>(a)));
+  return int(bitscan_forward_clear_uint(*reinterpret_cast<unsigned int *>(a)));
 }
 
 MINLINE unsigned int bitscan_reverse_uint(unsigned int a)
@@ -94,16 +94,16 @@ MINLINE int bitscan_reverse_i(int a)
   return int(bitscan_reverse_uint(static_cast<unsigned int>(a)));
 }
 
-MINLINE unsigned int bitscan_reverse_clear_uint(unsigned int *a)
+MINLINE unsigned int bitscan_reverse_clear_uint(unsigned int &a)
 {
-  unsigned int i = bitscan_reverse_uint(*a);
-  *a &= ~(0x80000000 >> i);
+  unsigned int i = bitscan_reverse_uint(a);
+  a &= ~(0x80000000 >> i);
   return i;
 }
 
 MINLINE int bitscan_reverse_clear_i(int *a)
 {
-  return int(bitscan_reverse_clear_uint(reinterpret_cast<unsigned int *>(a)));
+  return int(bitscan_reverse_clear_uint(*reinterpret_cast<unsigned int *>(a)));
 }
 
 MINLINE unsigned int highest_order_bit_uint(unsigned int n)

@@ -40,7 +40,7 @@ struct ShaderSpecializationConst {
 
     this->init_shader(info_name);
 
-    GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(shader, "data_out"));
+    GPU_storagebuf_bind(*ssbo, GPU_shader_get_ssbo_binding(*shader, "data_out"));
 
     /* Test values. */
     float_in = 52;
@@ -48,12 +48,12 @@ struct ShaderSpecializationConst {
     int_in = 455;
     bool_in = false;
 
-    int float_in_loc = GPU_shader_get_constant(shader, "float_in");
-    int uint_in_loc = GPU_shader_get_constant(shader, "uint_in");
-    int int_in_loc = GPU_shader_get_constant(shader, "int_in");
-    int bool_in_loc = GPU_shader_get_constant(shader, "bool_in");
+    int float_in_loc = GPU_shader_get_constant(*shader, "float_in");
+    int uint_in_loc = GPU_shader_get_constant(*shader, "uint_in");
+    int int_in_loc = GPU_shader_get_constant(*shader, "int_in");
+    int bool_in_loc = GPU_shader_get_constant(*shader, "bool_in");
 
-    shader::SpecializationConstants constants = GPU_shader_get_default_constant_state(shader);
+    shader::SpecializationConstants constants = GPU_shader_get_default_constant_state(*shader);
     constants.set_value(float_in_loc, float_in);
     constants.set_value(uint_in_loc, uint_in);
     constants.set_value(int_in_loc, int_in);
@@ -90,20 +90,20 @@ struct ShaderSpecializationConst {
     EXPECT_NE(shader, nullptr);
   }
 
-  void validate(shader::SpecializationConstants &constants)
+  void validate(const shader::SpecializationConstants &constants)
   {
     if (is_graphic) {
-      gpu::FrameBuffer *fb = GPU_framebuffer_create("test_fb");
+      gpu::FrameBuffer &fb = *GPU_framebuffer_create("test_fb");
       GPU_framebuffer_default_size(fb, 1, 1);
       GPU_framebuffer_bind(fb);
 
-      Batch *batch = GPU_batch_create_procedural(GPU_PRIM_POINTS, 1);
+      Batch *batch = &GPU_batch_create_procedural(GPU_PRIM_POINTS, 1);
 
       GPU_batch_set_shader(batch, shader, &constants);
       GPU_batch_draw_advanced(batch, 0, 1, 0, 1);
       GPU_batch_discard(batch);
 
-      GPU_framebuffer_free(fb);
+      GPU_framebuffer_free(&fb);
     }
     else {
       GPU_compute_dispatch(shader, 1, 1, 1, &constants);
@@ -111,7 +111,7 @@ struct ShaderSpecializationConst {
 
     GPU_finish();
     GPU_memory_barrier(GPU_BARRIER_BUFFER_UPDATE);
-    GPU_storagebuf_read(ssbo, data.data());
+    GPU_storagebuf_read(*ssbo, data.data());
 
     EXPECT_EQ(data[0], int(float_in));
     EXPECT_EQ(data[1], int(uint_in));

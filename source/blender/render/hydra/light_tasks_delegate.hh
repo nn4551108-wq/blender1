@@ -46,8 +46,8 @@ class LightTasksDelegate {
                      pxr::HdRetainedSceneIndexRefPtr task_scene_index,
                      pxr::SdfPath const &base_id);
 
-  pxr::HdTaskSharedPtr simple_task();
-  pxr::HdTaskSharedPtr skydome_task();
+  pxr::HdTaskSharedPtr simple_task() const;
+  pxr::HdTaskSharedPtr skydome_task() const;
   void set_camera(pxr::SdfPath const &camera_id);
   void set_viewport(pxr::GfVec4d const &viewport);
 

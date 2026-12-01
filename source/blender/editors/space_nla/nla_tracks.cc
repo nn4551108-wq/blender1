@@ -58,8 +58,8 @@ namespace blender {
  * --> Most tracks are now selection only.
  */
 
-static int mouse_nla_tracks(bContext *C,
-                            bAnimContext *ac,
+static int mouse_nla_tracks(const bContext *C,
+                            bAnimContext &ac,
                             const int track_index,
                             const eEditKeyframes_Select selectmode)
 {
@@ -71,7 +71,7 @@ static int mouse_nla_tracks(bContext *C,
   /* filter tracks */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* get track from index */
   bAnimListElem *ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, track_index));
@@ -81,7 +81,7 @@ static int mouse_nla_tracks(bContext *C,
       printf("Error: animation track (index = %d) not found in mouse_nla_tracks()\n", track_index);
     }
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
     return 0;
   }
 
@@ -89,19 +89,19 @@ static int mouse_nla_tracks(bContext *C,
   /* WARNING: must keep this in sync with the equivalent function in `anim_channels_edit.cc`. */
   switch (ale->type) {
     case ANIMTYPE_SCENE: {
-      Scene *sce = static_cast<Scene *>(ale->data);
-      AnimData *adt = sce->adt;
+      Scene &sce = *static_cast<Scene *>(ale->data);
+      AnimData *adt = sce.adt;
 
       /* set selection status */
       if (selectmode == SELECT_INVERT) {
         /* swap select */
-        sce->flag ^= SCE_DS_SELECTED;
+        sce.flag ^= SCE_DS_SELECTED;
         if (adt) {
           adt->flag ^= ADT_UI_SELECTED;
         }
       }
       else {
-        sce->flag |= SCE_DS_SELECTED;
+        sce.flag |= SCE_DS_SELECTED;
         if (adt) {
           adt->flag |= ADT_UI_SELECTED;
         }
@@ -111,16 +111,16 @@ static int mouse_nla_tracks(bContext *C,
       break;
     }
     case ANIMTYPE_OBJECT: {
-      ViewLayer *view_layer = ac->view_layer;
-      Base *base = static_cast<Base *>(ale->data);
-      Object *ob = base->object;
-      AnimData *adt = ob->adt;
+      ViewLayer *view_layer = ac.view_layer;
+      Base &base = *static_cast<Base *>(ale->data);
+      Object &ob = *base.object;
+      AnimData *adt = ob.adt;
 
-      if (nlaedit_is_tweakmode_on(ac) == 0 && (base->flag & BASE_SELECTABLE)) {
+      if (nlaedit_is_tweakmode_on(&ac) == 0 && (base.flag & BASE_SELECTABLE)) {
         /* set selection status */
         if (selectmode == SELECT_INVERT) {
           /* swap select */
-          ed::object::base_select(base, ed::object::BA_INVERT);
+          ed::object::base_select(&base, ed::object::BA_INVERT);
 
           if (adt) {
             adt->flag ^= ADT_UI_SELECTED;
@@ -129,7 +129,7 @@ static int mouse_nla_tracks(bContext *C,
         else {
           /* deselect all */
           /* TODO: should this deselect all other types of tracks too? */
-          BKE_view_layer_synced_ensure(*ac->bmain, ac->scene, view_layer);
+          BKE_view_layer_synced_ensure(*ac.bmain, ac.scene, view_layer);
           for (Base &b : *BKE_view_layer_object_bases_get(view_layer)) {
             ed::object::base_select(&b, ed::object::BA_DESELECT);
             if (b.object->adt) {
@@ -138,14 +138,14 @@ static int mouse_nla_tracks(bContext *C,
           }
 
           /* select object now */
-          ed::object::base_select(base, ed::object::BA_SELECT);
+          ed::object::base_select(&base, ed::object::BA_SELECT);
           if (adt) {
             adt->flag |= ADT_UI_SELECTED;
           }
         }
 
         /* change active object - regardless of whether it is now selected [#37883] */
-        ed::object::base_activate_with_mode_exit_if_needed(C, base); /* adds notifier */
+        ed::object::base_activate_with_mode_exit_if_needed(C, &base); /* adds notifier */
 
         if ((adt) && (adt->flag & ADT_UI_SELECTED)) {
           adt->flag |= ADT_UI_ACTIVE;
@@ -204,7 +204,7 @@ static int mouse_nla_tracks(bContext *C,
     case ANIMTYPE_NLATRACK: {
       NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
 
-      if (nlaedit_is_tweakmode_on(ac) == 0) {
+      if (nlaedit_is_tweakmode_on(&ac) == 0) {
         /* set selection */
         if (selectmode == SELECT_INVERT) {
           /* inverse selection status of this F-Curve only */
@@ -220,7 +220,7 @@ static int mouse_nla_tracks(bContext *C,
          * make NLA-Track the 'active' one in the visible list */
         if (nlt->flag & NLATRACK_SELECTED) {
           ANIM_set_active_channel(
-              ac, ac->data, eAnimCont_Types(ac->datatype), filter, nlt, ANIMTYPE_NLATRACK);
+              ac, ac.data, eAnimCont_Types(ac.datatype), filter, nlt, ANIMTYPE_NLATRACK);
         }
 
         /* notifier flags - track was selected */
@@ -239,7 +239,7 @@ static int mouse_nla_tracks(bContext *C,
        * - we disable "solo" flags too, to make it easier to work with stashed actions
        *   with less trouble
        */
-      if (nlaedit_is_tweakmode_on(ac)) {
+      if (nlaedit_is_tweakmode_on(&ac)) {
         /* Exit tweak-mode immediately. */
         nlaedit_disable_tweakmode(ac, true);
 
@@ -280,8 +280,8 @@ static int mouse_nla_tracks(bContext *C,
   }
 
   /* free tracks */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* return the notifier-flags set */
   return notifierFlags;
@@ -295,20 +295,20 @@ static wmOperatorStatus nlatracks_mouseclick_invoke(bContext *C,
                                                     const wmEvent *event)
 {
   bAnimContext ac;
-  ARegion *region;
-  View2D *v2d;
+  const ARegion *region;
+  const View2D *v2d;
   int track_index;
   int notifierFlags = 0;
   eEditKeyframes_Select selectmode;
   float x, y;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get useful pointers from animation context data */
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac.sl);
+  const SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac.sl);
   region = ac.region;
   v2d = &region->v2d;
 
@@ -332,10 +332,10 @@ static wmOperatorStatus nlatracks_mouseclick_invoke(bContext *C,
                                    &track_index);
 
   /* handle mouse-click in the relevant track then */
-  notifierFlags = mouse_nla_tracks(C, &ac, track_index, selectmode);
+  notifierFlags = mouse_nla_tracks(C, ac, track_index, selectmode);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | notifierFlags, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | notifierFlags, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -374,7 +374,7 @@ static wmOperatorStatus nlatracks_pushdown_exec(bContext *C, wmOperator *op)
   int track_index = RNA_int_get(op->ptr, "track_index");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -402,13 +402,13 @@ static wmOperatorStatus nlatracks_pushdown_exec(bContext *C, wmOperator *op)
     /* filter tracks */
     eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                 ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
-    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+    ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
     /* get track from index */
     bAnimListElem *ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, track_index));
     if (ale == nullptr) {
       BKE_reportf(op->reports, RPT_ERROR, "No animation track found at index %d", track_index);
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_freelist(anim_data);
       return OPERATOR_CANCELLED;
     }
     if (ale->type != ANIMTYPE_NLAACTION) {
@@ -416,7 +416,7 @@ static wmOperatorStatus nlatracks_pushdown_exec(bContext *C, wmOperator *op)
                   RPT_ERROR,
                   "Animation track at index %d is not a NLA 'Active Action' track",
                   track_index);
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_freelist(anim_data);
       return OPERATOR_CANCELLED;
     }
 
@@ -425,7 +425,7 @@ static wmOperatorStatus nlatracks_pushdown_exec(bContext *C, wmOperator *op)
     id = ale->id;
 
     /* we don't need anything here anymore, so free it all */
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 
   /* double-check that we are free to push down here... */
@@ -457,7 +457,7 @@ static wmOperatorStatus nlatracks_pushdown_exec(bContext *C, wmOperator *op)
   DEG_id_tag_update_ex(bmain, &action_to_push_down->id, ID_RECALC_ANIMATION);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -519,7 +519,7 @@ static wmOperatorStatus nla_action_unlink_exec(bContext *C, wmOperator *op)
   /* do unlinking */
   if (adt->action) {
     bool force_delete = RNA_boolean_get(op->ptr, "force_delete");
-    ED_animedit_unlink_action(C, adt_ptr.owner_id, adt, adt->action, op->reports, force_delete);
+    ED_animedit_unlink_action(C, adt_ptr.owner_id, adt, *adt->action, op->reports, force_delete);
   }
 
   return OPERATOR_FINISHED;
@@ -559,16 +559,16 @@ void NLA_OT_action_unlink(wmOperatorType *ot)
 /* ******************** Add Tracks Operator ***************************** */
 /* Add NLA Tracks to the same AnimData block as a selected track, or above the selected tracks */
 
-bool nlaedit_add_tracks_existing(bAnimContext *ac, bool above_sel)
+bool nlaedit_add_tracks_existing(bAnimContext &ac, bool above_sel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  AnimData *lastAdt = nullptr;
+  const AnimData *lastAdt = nullptr;
   bool added = false;
 
   /* get a list of the (selected) NLA Tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_SEL |
                               ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* add tracks... */
   for (bAnimListElem &ale : anim_data) {
@@ -584,7 +584,7 @@ bool nlaedit_add_tracks_existing(bAnimContext *ac, bool above_sel)
        */
       if (above_sel) {
         /* just add a new one above this one */
-        new_track = BKE_nlatrack_new_after(&adt->nla_tracks, nlt, is_liboverride);
+        new_track = &BKE_nlatrack_new_after(&adt->nla_tracks, nlt, is_liboverride);
         BKE_nlatrack_set_active(&adt->nla_tracks, new_track);
         ale.update = ANIM_UPDATE_DEPS;
         added = true;
@@ -592,7 +592,7 @@ bool nlaedit_add_tracks_existing(bAnimContext *ac, bool above_sel)
       else if ((lastAdt == nullptr) || (adt != lastAdt)) {
         /* add one track to the top of the owning AnimData's stack,
          * then don't add anymore to this stack */
-        new_track = BKE_nlatrack_new_tail(&adt->nla_tracks, is_liboverride);
+        new_track = &BKE_nlatrack_new_tail(adt->nla_tracks, is_liboverride);
         BKE_nlatrack_set_active(&adt->nla_tracks, new_track);
         lastAdt = adt;
         ale.update = ANIM_UPDATE_DEPS;
@@ -602,13 +602,13 @@ bool nlaedit_add_tracks_existing(bAnimContext *ac, bool above_sel)
   }
 
   /* free temp data */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return added;
 }
 
-bool nlaedit_add_tracks_empty(bAnimContext *ac)
+bool nlaedit_add_tracks_empty(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
@@ -618,29 +618,29 @@ bool nlaedit_add_tracks_empty(bAnimContext *ac)
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_ANIMDATA | ANIMFILTER_SEL | ANIMFILTER_NODUPLIS |
                               ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* check if selected AnimData blocks are empty, and add tracks if so... */
   for (bAnimListElem &ale : anim_data) {
-    AnimData *adt = ale.adt;
+    AnimData &adt = *ale.adt;
     NlaTrack *new_track;
 
     /* sanity check */
-    BLI_assert(adt->flag & ADT_UI_SELECTED);
+    BLI_assert(adt.flag & ADT_UI_SELECTED);
 
     /* ensure it is empty */
-    if (adt->nla_tracks.is_empty()) {
+    if (adt.nla_tracks.is_empty()) {
       /* add new track to this AnimData block then */
-      new_track = BKE_nlatrack_new_tail(&adt->nla_tracks, ID_IS_OVERRIDE_LIBRARY(ale.id));
-      BKE_nlatrack_set_active(&adt->nla_tracks, new_track);
+      new_track = &BKE_nlatrack_new_tail(adt.nla_tracks, ID_IS_OVERRIDE_LIBRARY(ale.id));
+      BKE_nlatrack_set_active(&adt.nla_tracks, new_track);
       ale.update = ANIM_UPDATE_DEPS;
       added = true;
     }
   }
 
   /* cleanup */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return added;
 }
@@ -654,20 +654,20 @@ static wmOperatorStatus nlaedit_add_tracks_exec(bContext *C, wmOperator *op)
   bool op_done = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform adding in two passes - existing first so that we don't double up for empty */
-  op_done |= nlaedit_add_tracks_existing(&ac, above_sel);
-  op_done |= nlaedit_add_tracks_empty(&ac);
+  op_done |= nlaedit_add_tracks_existing(ac, above_sel);
+  op_done |= nlaedit_add_tracks_empty(ac);
 
   /* done? */
   if (op_done) {
     DEG_relations_tag_update(CTX_data_main(C));
 
     /* set notifier that things have changed */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -713,14 +713,14 @@ static wmOperatorStatus nlaedit_delete_tracks_exec(bContext *C, wmOperator * /*o
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the AnimData blocks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_SEL |
                               ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* delete tracks */
   for (bAnimListElem &ale : anim_data) {
@@ -747,13 +747,13 @@ static wmOperatorStatus nlaedit_delete_tracks_exec(bContext *C, wmOperator * /*o
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   DEG_relations_tag_update(ac.bmain);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -790,7 +790,7 @@ static wmOperatorStatus nlaedit_objects_add_exec(bContext *C, wmOperator * /*op*
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -808,7 +808,7 @@ static wmOperatorStatus nlaedit_objects_add_exec(bContext *C, wmOperator * /*op*
   CTX_DATA_END;
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;

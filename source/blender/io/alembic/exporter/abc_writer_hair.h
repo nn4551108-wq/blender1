@@ -29,22 +29,22 @@ class ABCHairWriter : public ABCAbstractWriter {
  protected:
   void do_write(HierarchyContext &context) override;
   bool check_is_animated(const HierarchyContext &context) const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 
  private:
   void write_hair_sample(const HierarchyContext &context,
-                         struct Mesh *mesh,
+                         struct Mesh &mesh,
                          std::vector<Imath::V3f> &verts,
                          std::vector<Imath::V3f> &norm_values,
                          std::vector<Imath::V2f> &uv_values,
                          std::vector<int32_t> &hvertices);
 
   void write_hair_child_sample(const HierarchyContext &context,
-                               struct Mesh *mesh,
+                               struct Mesh &mesh,
                                std::vector<Imath::V3f> &verts,
                                std::vector<Imath::V3f> &norm_values,
                                std::vector<Imath::V2f> &uv_values,
-                               std::vector<int32_t> &hvertices);
+                               std::vector<int32_t> &hvertices) const;
 };
 
 }  // namespace blender::io::alembic

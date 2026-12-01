@@ -79,10 +79,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode &node = *static_cast<bNode *>(ptr->data);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *static_cast<bNode *>(ptr->data);
   if (ui::Layout *panel = layout.panel(C, "field_to_grid_items", false, IFACE_("Fields"))) {
-    socket_items::ui::draw_items_list_with_operators<ItemsAccessor>(C, panel, tree, node);
+    socket_items::ui::draw_items_list_with_operators<ItemsAccessor>(C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<ItemsAccessor>(tree, node, [&](PointerRNA *item_ptr) {
       panel->use_property_split_set(true);
       panel->use_property_decorate_set(false);
@@ -191,22 +191,22 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  GeometryNodeFieldToGrid *data = MEM_new<GeometryNodeFieldToGrid>(__func__);
-  data->data_type = SOCK_FLOAT;
-  node->storage = data;
+  GeometryNodeFieldToGrid &data = *MEM_new<GeometryNodeFieldToGrid>(__func__);
+  data.data_type = SOCK_FLOAT;
+  node->storage = &data;
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<ItemsAccessor>(*node);
-  MEM_delete(static_cast<GeometryNodeFieldToGrid *>(node->storage));
+  socket_items::destruct_array<ItemsAccessor>(node);
+  MEM_delete(static_cast<GeometryNodeFieldToGrid *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const GeometryNodeFieldToGrid &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<GeometryNodeFieldToGrid>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<GeometryNodeFieldToGrid>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<ItemsAccessor>(*src_node, *dst_node);
 }
@@ -224,10 +224,10 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<ItemsAccessor>(&writer, node);
+  socket_items::blend_write<ItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<ItemsAccessor>(&reader, node);
 }
@@ -243,7 +243,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeFieldToGrid"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeFieldToGrid"_ustr);
   ntype.ui_name = "Field to Grid";
   ntype.ui_description =
       "Create new grids by evaluating new values on an existing volume grid topology";

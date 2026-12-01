@@ -27,11 +27,11 @@ class TreeElementBone final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_BONE;
 
-  TreeElementBone(TreeElement &legacy_te, ID &armature_id, Bone &bone);
+  TreeElementBone(TreeElement &legacy_te, const ID &armature_id, Bone &bone);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(ID &armature_id, Bone & /*bone*/)
+  static ID *owner_id(ID &armature_id, const Bone & /*bone*/)
   {
     return &armature_id;
   }

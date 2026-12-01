@@ -24,16 +24,16 @@ struct EnumPropertyItem;
 
 /* Key Configuration. */
 
-void WM_keyconfig_init(bContext *C);
-void WM_keyconfig_reload(bContext *C);
+void WM_keyconfig_init(bContext &C);
+void WM_keyconfig_reload(bContext &C);
 
-wmKeyConfig *WM_keyconfig_new(wmWindowManager *wm, const char *idname, bool user_defined);
-wmKeyConfig *WM_keyconfig_ensure(wmWindowManager *wm, const char *idname, bool user_defined);
-void WM_keyconfig_remove(wmWindowManager *wm, wmKeyConfig *keyconf);
-void WM_keyconfig_clear(wmKeyConfig *keyconf);
-void WM_keyconfig_free(wmKeyConfig *keyconf);
+wmKeyConfig &WM_keyconfig_new(wmWindowManager &wm, const char *idname, bool user_defined);
+wmKeyConfig &WM_keyconfig_ensure(wmWindowManager &wm, const char *idname, bool user_defined);
+void WM_keyconfig_remove(wmWindowManager *wm, wmKeyConfig &keyconf);
+void WM_keyconfig_clear(wmKeyConfig &keyconf);
+void WM_keyconfig_free(wmKeyConfig &keyconf);
 
-void WM_keyconfig_set_active(wmWindowManager *wm, const char *idname);
+void WM_keyconfig_set_active(wmWindowManager &wm, const char *idname);
 
 /**
  * \param keep_properties: When true, the properties for operators which cannot be found are kept.
@@ -90,39 +90,39 @@ struct KeyMapItem_Params {
  */
 #define KMI_PARAMS_MOD_FROM_ANY(mod) ((mod) >> 8)
 
-void WM_keymap_clear(wmKeyMap *keymap);
+void WM_keymap_clear(wmKeyMap &keymap);
 
 /**
  * Always add item.
  */
-wmKeyMapItem *WM_keymap_add_item(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_item(wmKeyMap &keymap,
                                  const char *idname,
-                                 const KeyMapItem_Params *params);
-wmKeyMapItem *WM_keymap_add_item_copy(wmKeyMap *keymap, const wmKeyMapItem *kmi_src);
+                                 const KeyMapItem_Params &params);
+wmKeyMapItem &WM_keymap_add_item_copy(wmKeyMap &keymap, const wmKeyMapItem *kmi_src);
 
-void WM_keymap_remove_item(wmKeyMap *keymap, wmKeyMapItem *kmi);
-std::optional<std::string> WM_keymap_item_to_string(const wmKeyMapItem *kmi, bool compact);
+void WM_keymap_remove_item(wmKeyMap &keymap, wmKeyMapItem &kmi);
+std::optional<std::string> WM_keymap_item_to_string(const wmKeyMapItem &kmi, bool compact);
 
-wmKeyMap *WM_keymap_list_find(ListBaseT<wmKeyMap> *lb,
+wmKeyMap *WM_keymap_list_find(ListBaseT<wmKeyMap> &lb,
                               const char *idname,
                               int spaceid,
                               int regionid);
-wmKeyMap *WM_keymap_list_find_spaceid_or_empty(ListBaseT<wmKeyMap> *lb,
+wmKeyMap *WM_keymap_list_find_spaceid_or_empty(ListBaseT<wmKeyMap> &lb,
                                                const char *idname,
                                                int spaceid,
                                                int regionid);
-wmKeyMap *WM_keymap_ensure(wmKeyConfig *keyconf, const char *idname, int spaceid, int regionid);
-wmKeyMap *WM_keymap_find_all(wmWindowManager *wm, const char *idname, int spaceid, int regionid);
-wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager *wm,
+wmKeyMap *WM_keymap_ensure(wmKeyConfig &keyconf, const char *idname, int spaceid, int regionid);
+wmKeyMap *WM_keymap_find_all(wmWindowManager &wm, const char *idname, int spaceid, int regionid);
+wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager &wm,
                                               const char *idname,
                                               int spaceid,
                                               int regionid);
 wmKeyMap *WM_keymap_active(const wmWindowManager *wm, wmKeyMap *keymap);
-void WM_keymap_remove(wmKeyConfig *keyconf, wmKeyMap *keymap);
-bool WM_keymap_poll(bContext *C, wmKeyMap *keymap);
+void WM_keymap_remove(wmKeyConfig &keyconf, wmKeyMap &keymap);
+bool WM_keymap_poll(bContext &C, wmKeyMap &keymap);
 
 wmKeyMapItem *WM_keymap_item_find_id(wmKeyMap *keymap, int id);
-bool WM_keymap_item_compare(const wmKeyMapItem *k1, const wmKeyMapItem *k2);
+bool WM_keymap_item_compare(const wmKeyMapItem &k1, const wmKeyMapItem *k2);
 
 /**
  * Return the user key-map item from `km_base` based on `km_match` & `kmi_match`,
@@ -130,7 +130,7 @@ bool WM_keymap_item_compare(const wmKeyMapItem *k1, const wmKeyMapItem *k2);
  * Other lookups may be supported.
  */
 wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
-                                        wmKeyMap *km_match,
+                                        const wmKeyMap *km_match,
                                         const wmKeyMapItem *kmi_match,
                                         ReportList *reports);
 
@@ -141,38 +141,38 @@ wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
 /**
  * Menu wrapper for #WM_keymap_add_item.
  */
-wmKeyMapItem *WM_keymap_add_menu(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_menu(wmKeyMap &keymap,
                                  const char *idname,
-                                 const KeyMapItem_Params *params);
+                                 const KeyMapItem_Params &params);
 /**
  * Pie-menu wrapper for #WM_keymap_add_item.
  */
-wmKeyMapItem *WM_keymap_add_menu_pie(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_menu_pie(wmKeyMap &keymap,
                                      const char *idname,
-                                     const KeyMapItem_Params *params);
+                                     const KeyMapItem_Params &params);
 /**
  * Panel (popover) wrapper for #WM_keymap_add_item.
  */
-wmKeyMapItem *WM_keymap_add_panel(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_panel(wmKeyMap &keymap,
                                   const char *idname,
-                                  const KeyMapItem_Params *params);
+                                  const KeyMapItem_Params &params);
 /**
  * Tool wrapper for #WM_keymap_add_item.
  */
-wmKeyMapItem *WM_keymap_add_tool(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_tool(wmKeyMap &keymap,
                                  const char *idname,
-                                 const KeyMapItem_Params *params);
+                                 const KeyMapItem_Params &params);
 
-wmKeyMap *WM_keymap_guess_from_context(const bContext *C);
+wmKeyMap *WM_keymap_guess_from_context(const bContext &C);
 
 /**
  * Guess an appropriate key-map from the operator name.
  *
  * \note Needs to be kept up to date with Key-map and Operator naming.
  */
-wmKeyMap *WM_keymap_guess_opname(const bContext *C, const char *opname);
+wmKeyMap *WM_keymap_guess_opname(const bContext &C, const char *opname);
 
-bool WM_keymap_uses_event_modifier(const wmKeyMap *keymap, int event_modifier);
+bool WM_keymap_uses_event_modifier(const wmKeyMap &keymap, int event_modifier);
 
 void WM_keymap_fix_linking();
 
@@ -181,30 +181,30 @@ void WM_keymap_fix_linking();
 std::optional<std::string> WM_modalkeymap_items_to_string(const wmKeyMap *km,
                                                           int propvalue,
                                                           bool compact);
-std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorType *ot,
+std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorType &ot,
                                                                    int propvalue,
                                                                    bool compact);
 
-wmKeyMap *WM_modalkeymap_ensure(wmKeyConfig *keyconf,
+wmKeyMap &WM_modalkeymap_ensure(wmKeyConfig &keyconf,
                                 const char *idname,
                                 const EnumPropertyItem *items);
-wmKeyMap *WM_modalkeymap_find(wmKeyConfig *keyconf, const char *idname);
-wmKeyMapItem *WM_modalkeymap_add_item(wmKeyMap *km, const KeyMapItem_Params *params, int value);
-wmKeyMapItem *WM_modalkeymap_add_item_str(wmKeyMap *km,
-                                          const KeyMapItem_Params *params,
+wmKeyMap *WM_modalkeymap_find(wmKeyConfig &keyconf, const char *idname);
+wmKeyMapItem &WM_modalkeymap_add_item(wmKeyMap &km, const KeyMapItem_Params &params, int value);
+wmKeyMapItem &WM_modalkeymap_add_item_str(wmKeyMap &km,
+                                          const KeyMapItem_Params &params,
                                           const char *value);
-const wmKeyMapItem *WM_modalkeymap_find_propvalue(const wmKeyMap *km, int propvalue);
+const wmKeyMapItem *WM_modalkeymap_find_propvalue(const wmKeyMap &km, int propvalue);
 void WM_modalkeymap_assign(wmKeyMap *km, const char *opname);
 
 /* Keymap Editor. */
 
-void WM_keymap_restore_to_default(wmKeyMap *keymap, wmWindowManager *wm);
+void WM_keymap_restore_to_default(const wmKeyMap &keymap, wmWindowManager *wm);
 /**
  * Properties can be NULL, otherwise the arg passed is used and ownership is given to the `kmi`.
  */
-void WM_keymap_item_properties_reset(wmKeyMapItem *kmi, IDProperty *properties);
+void WM_keymap_item_properties_reset(wmKeyMapItem &kmi, IDProperty *properties);
 void WM_keymap_item_restore_to_default(wmWindowManager *wm, wmKeyMap *keymap, wmKeyMapItem *kmi);
-int WM_keymap_item_map_type_get(const wmKeyMapItem *kmi);
+int WM_keymap_item_map_type_get(const wmKeyMapItem &kmi);
 
 /* Key Event. */
 
@@ -222,22 +222,22 @@ std::optional<std::string> WM_keymap_item_raw_to_string(int8_t shift,
  * \param include_mask: Event types to include when looking up keys (#eEventType_Mask).
  * \param exclude_mask: Event types to exclude when looking up keys (#eEventType_Mask).
  */
-wmKeyMapItem *WM_key_event_operator(const bContext *C,
+wmKeyMapItem *WM_key_event_operator(const bContext &C,
                                     const char *opname,
                                     wm::OpCallContext opcontext,
-                                    IDProperty *properties,
+                                    const IDProperty *properties,
                                     short include_mask,
                                     short exclude_mask,
                                     wmKeyMap **r_keymap);
-std::optional<std::string> WM_key_event_operator_string(const bContext *C,
+std::optional<std::string> WM_key_event_operator_string(const bContext &C,
                                                         const char *opname,
                                                         wm::OpCallContext opcontext,
-                                                        IDProperty *properties,
+                                                        const IDProperty *properties,
                                                         bool is_strict);
 
-wmKeyMapItem *WM_key_event_operator_from_keymap(wmKeyMap *keymap,
+wmKeyMapItem *WM_key_event_operator_from_keymap(wmKeyMap &keymap,
                                                 const char *opname,
-                                                IDProperty *properties,
+                                                const IDProperty *properties,
                                                 short include_mask,
                                                 short exclude_mask);
 

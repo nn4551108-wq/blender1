@@ -21,7 +21,7 @@ NodeGroup *ViewMapTesselator::Tesselate(ViewMap *iViewMap)
   return Tesselate(viewedges.begin(), viewedges.end());
 }
 
-NodeGroup *ViewMapTesselator::Tesselate(WShape * /*iWShape*/)
+NodeGroup *ViewMapTesselator::Tesselate(const WShape * /*iWShape*/) const
 {
   return nullptr;
 }

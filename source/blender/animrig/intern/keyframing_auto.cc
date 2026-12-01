@@ -85,7 +85,7 @@ bool autokeyframe_cfra_can_key(const Scene *scene, ID *id)
      * For whole block, only key if there's a keyframe on that frame already
      * This is a valid assumption when we're blocking + tweaking
      */
-    const float cfra = BKE_scene_frame_get(scene);
+    const float cfra = BKE_scene_frame_get(*scene);
     return id_frame_has_keyframe(id, cfra);
   }
 
@@ -99,22 +99,21 @@ bool autokeyframe_cfra_can_key(const Scene *scene, ID *id)
   return true;
 }
 
-void autokeyframe_object(bContext *C, const Scene *scene, Object *ob, Span<RNAPath> rna_paths)
+void autokeyframe_object(bContext *C, const Scene *scene, Object &ob, Span<RNAPath> rna_paths)
 {
-  BLI_assert(ob != nullptr);
   BLI_assert(scene != nullptr);
   BLI_assert(C != nullptr);
 
-  ID *id = &ob->id;
+  ID *id = &ob.id;
   if (!autokeyframe_cfra_can_key(scene, id)) {
     return;
   }
 
-  ReportList *reports = CTX_wm_reports(C);
+  ReportList *reports = CTX_wm_reports(*C);
   KeyingSet *active_ks = scene_get_active_keyingset(scene);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      depsgraph, BKE_scene_frame_get(scene));
+      depsgraph, BKE_scene_frame_get(*scene));
 
   /* Get flags used for inserting keyframes. */
   const eInsertKeyFlags flag = get_autokey_flags(scene);
@@ -132,14 +131,14 @@ void autokeyframe_object(bContext *C, const Scene *scene, Object *ob, Span<RNAPa
     return;
   }
 
-  const float scene_frame = BKE_scene_frame_get(scene);
+  const float scene_frame = BKE_scene_frame_get(*scene);
   Main *bmain = CTX_data_main(C);
 
   CombinedKeyingResult combined_result;
   for (PointerRNA ptr : sources) {
     const CombinedKeyingResult result = insert_keyframes(
         bmain,
-        &ptr,
+        ptr,
         std::nullopt,
         rna_paths,
         scene_frame,
@@ -154,9 +153,9 @@ void autokeyframe_object(bContext *C, const Scene *scene, Object *ob, Span<RNAPa
   }
 }
 
-bool autokeyframe_object(bContext *C, Scene *scene, Object *ob, KeyingSet *ks)
+bool autokeyframe_object(bContext *C, Scene *scene, Object &ob, KeyingSet *ks)
 {
-  if (!autokeyframe_cfra_can_key(scene, &ob->id)) {
+  if (!autokeyframe_cfra_can_key(scene, &ob.id)) {
     return false;
   }
 
@@ -166,15 +165,16 @@ bool autokeyframe_object(bContext *C, Scene *scene, Object *ob, KeyingSet *ks)
    * 3) Free the extra info.
    */
   Vector<PointerRNA> sources;
-  relative_keyingset_add_source(sources, &ob->id);
-  apply_keyingset(C, &sources, ks, ModifyKeyMode::INSERT, BKE_scene_frame_get(scene));
+  relative_keyingset_add_source(sources, &ob.id);
+  apply_keyingset(C, &sources, ks, ModifyKeyMode::INSERT, BKE_scene_frame_get(*scene));
 
   return true;
 }
 
-bool autokeyframe_pchan(bContext *C, Scene *scene, Object *ob, bPoseChannel *pchan, KeyingSet *ks)
+bool autokeyframe_pchan(
+    bContext *C, const Scene *scene, Object &ob, bPoseChannel *pchan, KeyingSet *ks)
 {
-  if (!autokeyframe_cfra_can_key(scene, &ob->id)) {
+  if (!autokeyframe_cfra_can_key(scene, &ob.id)) {
     return false;
   }
 
@@ -184,35 +184,34 @@ bool autokeyframe_pchan(bContext *C, Scene *scene, Object *ob, bPoseChannel *pch
    * 3) Free the extra info.
    */
   Vector<PointerRNA> sources;
-  relative_keyingset_add_source(sources, &ob->id, RNA_PoseBone, pchan);
-  apply_keyingset(C, &sources, ks, ModifyKeyMode::INSERT, BKE_scene_frame_get(scene));
+  relative_keyingset_add_source(sources, &ob.id, RNA_PoseBone, pchan);
+  apply_keyingset(C, &sources, ks, ModifyKeyMode::INSERT, BKE_scene_frame_get(*scene));
 
   return true;
 }
 
 void autokeyframe_pose_channel(bContext *C,
                                Scene *scene,
-                               Object *ob,
+                               Object &ob,
                                bPoseChannel *pose_channel,
                                Span<RNAPath> rna_paths,
                                short targetless_ik)
 {
   BLI_assert(C != nullptr);
   BLI_assert(scene != nullptr);
-  BLI_assert(ob != nullptr);
   BLI_assert(pose_channel != nullptr);
 
   Main *bmain = CTX_data_main(C);
-  ID *id = &ob->id;
+  ID *id = &ob.id;
 
   if (!animrig::autokeyframe_cfra_can_key(scene, id)) {
     return;
   }
 
-  ReportList *reports = CTX_wm_reports(C);
+  ReportList *reports = CTX_wm_reports(*C);
   KeyingSet *active_ks = scene_get_active_keyingset(scene);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  const float scene_frame = BKE_scene_frame_get(scene);
+  const float scene_frame = BKE_scene_frame_get(*scene);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph,
                                                                                     scene_frame);
 
@@ -242,7 +241,7 @@ void autokeyframe_pose_channel(bContext *C,
   for (PointerRNA &ptr : sources) {
     const CombinedKeyingResult result = insert_keyframes(
         bmain,
-        &ptr,
+        ptr,
         std::nullopt,
         rna_paths,
         scene_frame,
@@ -257,9 +256,9 @@ void autokeyframe_pose_channel(bContext *C,
   }
 }
 
-bool autokeyframe_property(bContext *C,
-                           Scene *scene,
-                           PointerRNA *ptr,
+bool autokeyframe_property(const bContext *C,
+                           const Scene *scene,
+                           PointerRNA &ptr,
                            PropertyRNA *prop,
                            const int rnaindex,
                            const float cfra,
@@ -293,30 +292,30 @@ bool autokeyframe_property(bContext *C,
   if (special) {
     /* NLA Strip property. */
     if (is_autokey_on(scene)) {
-      ReportList *reports = CTX_wm_reports(C);
-      ToolSettings *ts = scene->toolsettings;
+      ReportList *reports = CTX_wm_reports(*C);
+      const ToolSettings &ts = *scene->toolsettings;
 
       const SingleKeyingResult result = insert_keyframe_direct(
-          *ptr,
+          ptr,
           *prop,
           *fcu,
           anim_eval_context.eval_time,
-          eBezTriple_KeyframeType(ts->keyframe_type),
+          eBezTriple_KeyframeType(ts.keyframe_type),
           eInsertKeyFlags(0));
       changed = result == SingleKeyingResult::SUCCESS;
       if (result != SingleKeyingResult::SUCCESS) {
         generate_single_keying_result_report(result, reports);
       }
-      WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
     }
   }
   else {
-    ID *id = ptr->owner_id;
+    ID *id = ptr.owner_id;
     Main *bmain = CTX_data_main(C);
 
     /* TODO: this should probably respect the keyingset only option for anim */
     if (autokeyframe_cfra_can_key(scene, id)) {
-      ToolSettings *ts = scene->toolsettings;
+      const ToolSettings &ts = *scene->toolsettings;
       const eInsertKeyFlags flag = get_autokey_flags(scene);
 
       if (only_if_property_keyed) {
@@ -334,18 +333,19 @@ bool autokeyframe_property(bContext *C,
        * all elements" or "not an array property". */
       const std::optional<int> array_index = rnaindex < 0 ? std::nullopt : std::optional(rnaindex);
 
-      PointerRNA id_pointer = RNA_id_pointer_create(ptr->owner_id);
+      PointerRNA id_pointer = RNA_id_pointer_create(ptr.owner_id);
       CombinedKeyingResult result = insert_keyframes(bmain,
-                                                     &id_pointer,
+                                                     id_pointer,
                                                      group,
                                                      {{path, {}, array_index}},
                                                      std::nullopt,
                                                      anim_eval_context,
-                                                     eBezTriple_KeyframeType(ts->keyframe_type),
+                                                     eBezTriple_KeyframeType(ts.keyframe_type),
                                                      flag);
       changed = result.get_count(SingleKeyingResult::SUCCESS) != 0;
       /* Without an existing F-Curve, keying can create new animation data. */
-      WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | (fcu ? NA_EDITED : NA_ADDED), nullptr);
+      WM_event_add_notifier(
+          *C, NC_ANIMATION | ND_KEYFRAME | (fcu ? NA_EDITED : NA_ADDED), nullptr);
     }
   }
   return changed;

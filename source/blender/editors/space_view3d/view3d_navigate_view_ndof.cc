@@ -27,9 +27,9 @@
 namespace blender {
 
 #ifdef WITH_INPUT_NDOF
-static bool ndof_orbit_center_is_valid(const RegionView3D *rv3d, const float3 &center);
+static bool ndof_orbit_center_is_valid(const RegionView3D &rv3d, const float3 &center);
 static bool ndof_orbit_center_is_used_no_viewport();
-static bool ndof_orbit_center_is_used(const View3D *v3d, const RegionView3D *rv3d);
+static bool ndof_orbit_center_is_used(const View3D &v3d, const RegionView3D &rv3d);
 #endif
 
 /* -------------------------------------------------------------------- */
@@ -56,19 +56,19 @@ enum {
 
 static bool ndof_has_translate(const wmNDOFMotionData &ndof,
                                const View3D *v3d,
-                               const RegionView3D *rv3d)
+                               const RegionView3D &rv3d)
 {
   return !is_zero_v3(ndof.tvec) && !ED_view3d_offset_lock_check(v3d, rv3d);
 }
 
 static bool ndof_has_translate_pan(const wmNDOFMotionData &ndof,
                                    const View3D *v3d,
-                                   const RegionView3D *rv3d)
+                                   const RegionView3D &rv3d)
 {
   return WM_event_ndof_translation_has_pan(ndof) && !ED_view3d_offset_lock_check(v3d, rv3d);
 }
 
-static bool ndof_has_rotate(const wmNDOFMotionData &ndof, const RegionView3D *rv3d)
+static bool ndof_has_rotate(const wmNDOFMotionData &ndof, const RegionView3D &rv3d)
 {
   return !is_zero_v3(ndof.rvec) &&
          ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) == 0);
@@ -77,18 +77,18 @@ static bool ndof_has_rotate(const wmNDOFMotionData &ndof, const RegionView3D *rv
 /**
  * \param depth_pt: A point to calculate the depth (in perspective mode)
  */
-static float view3d_ndof_pan_speed_calc_ex(RegionView3D *rv3d, const float depth_pt[3])
+static float view3d_ndof_pan_speed_calc_ex(const RegionView3D &rv3d, const float depth_pt[3])
 {
-  float speed = rv3d->pixsize * NDOF_PIXELS_PER_SECOND;
+  float speed = rv3d.pixsize * NDOF_PIXELS_PER_SECOND;
 
-  if (rv3d->is_persp) {
+  if (rv3d.is_persp) {
     speed *= ED_view3d_calc_zfac(rv3d, depth_pt);
   }
 
   return speed;
 }
 
-static float view3d_ndof_pan_speed_calc_from_dist(RegionView3D *rv3d, const float dist)
+static float view3d_ndof_pan_speed_calc_from_dist(RegionView3D &rv3d, const float dist)
 {
   float viewinv[4];
   float tvec[3];
@@ -98,23 +98,23 @@ static float view3d_ndof_pan_speed_calc_from_dist(RegionView3D *rv3d, const floa
   copy_v3_fl3(tvec, 0.0f, 0.0f, dist);
   /* rv3d->viewinv isn't always valid */
 #  if 0
-  mul_mat3_m4_v3(rv3d->viewinv, tvec);
+  mul_mat3_m4_v3(rv3d.viewinv, tvec);
 #  else
-  invert_qt_qt_normalized(viewinv, rv3d->viewquat);
+  invert_qt_qt_normalized(viewinv, rv3d.viewquat);
   mul_qt_v3(viewinv, tvec);
 #  endif
 
   return view3d_ndof_pan_speed_calc_ex(rv3d, tvec);
 }
 
-static float view3d_ndof_pan_speed_calc(RegionView3D *rv3d)
+static float view3d_ndof_pan_speed_calc(const RegionView3D &rv3d)
 {
   float tvec[3];
-  if ((rv3d->ndof_flag & RV3D_NDOF_OFS_IS_VALID) && ndof_orbit_center_is_used_no_viewport()) {
-    negate_v3_v3(tvec, rv3d->ndof_ofs);
+  if ((rv3d.ndof_flag & RV3D_NDOF_OFS_IS_VALID) && ndof_orbit_center_is_used_no_viewport()) {
+    negate_v3_v3(tvec, rv3d.ndof_ofs);
   }
   else {
-    negate_v3_v3(tvec, rv3d->ofs);
+    negate_v3_v3(tvec, rv3d.ofs);
   }
 
   return view3d_ndof_pan_speed_calc_ex(rv3d, tvec);
@@ -128,11 +128,11 @@ static float view3d_ndof_pan_speed_calc(RegionView3D *rv3d)
  */
 static void view3d_ndof_pan_zoom(const wmNDOFMotionData &ndof,
                                  ScrArea *area,
-                                 ARegion *region,
+                                 ARegion &region,
                                  const bool has_translate,
                                  const bool has_zoom)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
   if (has_translate == false && has_zoom == false) {
     return;
@@ -160,7 +160,7 @@ static void view3d_ndof_pan_zoom(const wmNDOFMotionData &ndof,
 
     /* all callers must check */
     if (has_translate) {
-      BLI_assert(ED_view3d_offset_lock_check((View3D *)area->spacedata.first_, rv3d) == false);
+      BLI_assert(ED_view3d_offset_lock_check((View3D *)area->spacedata.first_, *rv3d) == false);
     }
   }
 
@@ -207,7 +207,7 @@ static void view3d_ndof_pan_zoom(const wmNDOFMotionData &ndof,
       mul_qt_v3(view_inv, pan_vec);
     }
 
-    const float speed = view3d_ndof_pan_speed_calc(rv3d);
+    const float speed = view3d_ndof_pan_speed_calc(*rv3d);
     pan_vec *= speed * ndof.time_delta;
 
     /* Move center of view opposite of hand motion (this is camera mode, not object mode). */
@@ -218,31 +218,31 @@ static void view3d_ndof_pan_zoom(const wmNDOFMotionData &ndof,
       sub_v3_v3(rv3d->ndof_ofs, pan_vec);
     }
 
-    if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXVIEW) {
-      view3d_boxview_sync(area, region);
+    if (bke::region_view3d_lock_flags_get(*rv3d) & RV3D_BOXVIEW) {
+      view3d_boxview_sync(*area, region);
     }
   }
 }
 
 static void view3d_ndof_orbit(const wmNDOFMotionData &ndof,
-                              ScrArea *area,
-                              ARegion *region,
-                              ViewOpsData *vod,
+                              ScrArea &area,
+                              ARegion &region,
+                              ViewOpsData &vod,
                               const bool apply_dyn_ofs)
 {
 
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  View3D &v3d = *area.spacedata.first_as<View3D>();
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   float view_inv[4];
 
   BLI_assert((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) == 0);
 
-  ED_view3d_persp_ensure(vod->depsgraph, v3d, region);
+  ED_view3d_persp_ensure(vod.depsgraph, v3d, region);
 
-  rv3d->view = RV3D_VIEW_USER;
+  rv3d.view = RV3D_VIEW_USER;
 
-  invert_qt_qt_normalized(view_inv, rv3d->viewquat);
+  invert_qt_qt_normalized(view_inv, rv3d.viewquat);
 
   if (NDOF_IS_HORIZON_LOCKED(&U)) {
     /* Turntable view code adapted for 3D mouse use. */
@@ -261,12 +261,12 @@ static void view3d_ndof_orbit(const wmNDOFMotionData &ndof,
     /* Level the view to a "horizon plane", an upside down view is kept that way,
      * the turn-table direction is flipped below. */
     const float horizon_plane[3] = {0.0f, 0.0f, 1.0f};
-    view3d_horizon_correct_quat(rv3d->viewquat, horizon_plane, true, nullptr, 0.0f, 1.0f);
+    view3d_horizon_correct_quat(rv3d.viewquat, horizon_plane, true, nullptr, 0.0f, 1.0f);
 
     /* Perform the up/down rotation */
     angle = ndof.time_delta * rot[0];
     axis_angle_to_quat(quat, xvec, angle);
-    mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, quat);
+    mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, quat);
 
     /* Perform the Z rotation. */
     angle = ndof.time_delta * rot[1];
@@ -277,13 +277,13 @@ static void view3d_ndof_orbit(const wmNDOFMotionData &ndof,
     }
 
     /* Update the onscreen axis-angle indicator. */
-    rv3d->runtime->ndof_rot_angle = angle;
-    rv3d->runtime->ndof_rot_axis[0] = 0;
-    rv3d->runtime->ndof_rot_axis[1] = 0;
-    rv3d->runtime->ndof_rot_axis[2] = 1;
+    rv3d.runtime->ndof_rot_angle = angle;
+    rv3d.runtime->ndof_rot_axis[0] = 0;
+    rv3d.runtime->ndof_rot_axis[1] = 0;
+    rv3d.runtime->ndof_rot_axis[2] = 1;
 
     axis_angle_to_quat_single(quat, 'Z', angle);
-    mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, quat);
+    mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, quat);
   }
   else {
     float quat[4];
@@ -295,47 +295,47 @@ static void view3d_ndof_orbit(const wmNDOFMotionData &ndof,
     mul_qt_v3(view_inv, axis);
 
     /* Update the onscreen axis-angle indicator. */
-    rv3d->runtime->ndof_rot_angle = angle;
-    copy_v3_v3(rv3d->runtime->ndof_rot_axis, axis);
+    rv3d.runtime->ndof_rot_angle = angle;
+    copy_v3_v3(rv3d.runtime->ndof_rot_axis, axis);
 
     axis_angle_to_quat(quat, axis, angle);
 
     /* apply rotation */
-    mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, quat);
+    mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, quat);
   }
 
   if (apply_dyn_ofs) {
     /* Use NDOF center as a dynamic offset. */
     if (ndof_orbit_center_is_used(v3d, rv3d)) {
-      if (rv3d->ndof_flag & RV3D_NDOF_OFS_IS_VALID) {
-        if (ndof_orbit_center_is_valid(vod->rv3d, -float3(rv3d->ndof_ofs))) {
-          vod->use_dyn_ofs = true;
-          copy_v3_v3(vod->dyn_ofs, rv3d->ndof_ofs);
+      if (rv3d.ndof_flag & RV3D_NDOF_OFS_IS_VALID) {
+        if (ndof_orbit_center_is_valid(*vod.rv3d, -float3(rv3d.ndof_ofs))) {
+          vod.use_dyn_ofs = true;
+          copy_v3_v3(vod.dyn_ofs, rv3d.ndof_ofs);
         }
         else {
-          rv3d->ndof_flag &= ~RV3D_NDOF_OFS_IS_VALID;
+          rv3d.ndof_flag &= ~RV3D_NDOF_OFS_IS_VALID;
         }
       }
     }
-    viewrotate_apply_dyn_ofs(vod, rv3d->viewquat);
+    viewrotate_apply_dyn_ofs(vod, rv3d.viewquat);
   }
 }
 
 void view3d_ndof_fly(const wmNDOFMotionData &ndof,
-                     View3D *v3d,
-                     RegionView3D *rv3d,
+                     const View3D *v3d,
+                     RegionView3D &rv3d,
                      const bool use_precision,
                      const short protectflag,
-                     bool *r_has_translate,
-                     bool *r_has_rotate)
+                     bool &r_has_translate,
+                     bool &r_has_rotate)
 {
   bool has_translate = ndof_has_translate(ndof, v3d, rv3d);
   bool has_rotate = ndof_has_rotate(ndof, rv3d);
 
   float view_inv[4];
-  invert_qt_qt_normalized(view_inv, rv3d->viewquat);
+  invert_qt_qt_normalized(view_inv, rv3d.viewquat);
 
-  rv3d->runtime->ndof_rot_angle = 0.0f; /* Disable onscreen rotation indicator. */
+  rv3d.runtime->ndof_rot_angle = 0.0f; /* Disable onscreen rotation indicator. */
 
   if (has_translate) {
     /* ignore real 'dist' since fly has its own speed settings,
@@ -362,7 +362,7 @@ void view3d_ndof_fly(const wmNDOFMotionData &ndof,
       trans[2] = trans_orig_y;
     }
 
-    if (rv3d->persp == RV3D_CAMOB) {
+    if (rv3d.persp == RV3D_CAMOB) {
       /* respect camera position locks */
       if (protectflag & OB_LOCK_LOCX) {
         trans[0] = 0.0f;
@@ -378,7 +378,7 @@ void view3d_ndof_fly(const wmNDOFMotionData &ndof,
     if (!is_zero_v3(trans)) {
       /* move center of view opposite of hand motion
        * (this is camera mode, not object mode) */
-      sub_v3_v3(rv3d->ofs, trans);
+      sub_v3_v3(rv3d.ofs, trans);
       has_translate = true;
     }
     else {
@@ -403,24 +403,24 @@ void view3d_ndof_fly(const wmNDOFMotionData &ndof,
 
       /* apply rotation to view */
       axis_angle_to_quat(rotation, axis, angle);
-      mul_qt_qtqt(rv3d->viewquat, rv3d->viewquat, rotation);
+      mul_qt_qtqt(rv3d.viewquat, rv3d.viewquat, rotation);
 
       if (NDOF_IS_HORIZON_LOCKED(&U)) {
         /* force an upright viewpoint
          * TODO: make this less... sudden */
         const float horizon_plane[3] = {0.0f, 0.0f, 1.0f};
-        view3d_horizon_correct_quat_ease_out(rv3d->viewquat, horizon_plane, false, 1.0f);
+        view3d_horizon_correct_quat_ease_out(rv3d.viewquat, horizon_plane, false, 1.0f);
       }
 
-      rv3d->view = RV3D_VIEW_USER;
+      rv3d.view = RV3D_VIEW_USER;
     }
     else {
       has_rotate = false;
     }
   }
 
-  *r_has_translate = has_translate;
-  *r_has_rotate = has_rotate;
+  r_has_translate = has_translate;
+  r_has_rotate = has_rotate;
 }
 
 /** \} */
@@ -444,18 +444,18 @@ static bool ndof_orbit_center_is_used_no_viewport()
   return true;
 }
 
-static bool ndof_orbit_center_is_used(const View3D *v3d, const RegionView3D *rv3d)
+static bool ndof_orbit_center_is_used(const View3D &v3d, const RegionView3D &rv3d)
 {
   if (!ndof_orbit_center_is_used_no_viewport()) {
     return false;
   }
-  if (v3d->ob_center_cursor || v3d->ob_center) {
+  if (v3d.ob_center_cursor || v3d.ob_center) {
     return false;
   }
 
   /* Check the caller is not calculating auto-center when there is no reason to do so. */
   BLI_assert_msg(
-      !((rv3d->persp == RV3D_CAMOB) && (v3d->flag2 & V3D_LOCK_CAMERA) == 0),
+      !((rv3d.persp == RV3D_CAMOB) && (v3d.flag2 & V3D_LOCK_CAMERA) == 0),
       "This test should not run from a camera view unless the camera is locked to the viewport");
   UNUSED_VARS_NDEBUG(rv3d);
 
@@ -465,7 +465,7 @@ static bool ndof_orbit_center_is_used(const View3D *v3d, const RegionView3D *rv3
 /**
  * Return true when `center` should not be used.
  */
-static bool ndof_orbit_center_is_valid(const RegionView3D *rv3d, const float3 &center)
+static bool ndof_orbit_center_is_valid(const RegionView3D &rv3d, const float3 &center)
 {
   /* NOTE: this is a fairly arbitrary check mainly to avoid obvious problems
    * where the orbit center is going to seem buggy/unusable.
@@ -478,8 +478,8 @@ static bool ndof_orbit_center_is_valid(const RegionView3D *rv3d, const float3 &c
    * returns false the #RegionView3D::ofs is used instead, so it's not necessary
    * to go to great lengths to attempt to use the value.
    */
-  if (rv3d->is_persp) {
-    const float zfac = mul_project_m4_v3_zfac(rv3d->persmat, center);
+  if (rv3d.is_persp) {
+    const float zfac = mul_project_m4_v3_zfac(rv3d.persmat, center);
     if (zfac <= 0.0f) {
       return false;
     }
@@ -496,19 +496,19 @@ static std::optional<float3> ndof_orbit_center_calc_from_bounds(Depsgraph *depsg
 
   if ((U.ndof_flag & NDOF_ORBIT_CENTER_SELECTED) && NDOF_IS_ORBIT_AROUND_CENTER_MODE(&U)) {
     bool do_zoom = false;
-    bounding_box = view3d_calc_minmax_selected(depsgraph, area, region, false, false, &do_zoom);
+    bounding_box = view3d_calc_minmax_selected(depsgraph, *area, *region, false, false, do_zoom);
   }
   else {
-    bounding_box = view3d_calc_minmax_visible(depsgraph, area, region, false, false);
+    bounding_box = view3d_calc_minmax_visible(depsgraph, *area, *region, false, false);
   }
 
   if (bounding_box.has_value()) {
-    const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
 
     /* Scale down the bounding box to provide some offset */
     bounding_box->scale_from_center(float3(0.8));
 
-    if (is_bounding_box_in_frustum(rv3d->persmat, *bounding_box)) {
+    if (is_bounding_box_in_frustum(rv3d.persmat, *bounding_box)) {
       /* TODO: for perspective views it would be good to clip the bounds by the
        * view-point's plane, so the only the portion of the bounds in front of the
        * view-point is taken into account when calculating the center. */
@@ -521,21 +521,21 @@ static std::optional<float3> ndof_orbit_center_calc_from_bounds(Depsgraph *depsg
   return std::nullopt;
 }
 
-static float ndof_read_zbuf_rect(ARegion *region, const rcti &rect, int r_xy[2])
+static float ndof_read_zbuf_rect(ARegion &region, const rcti &rect, int r_xy[2])
 {
   /* Avoid allocating the whole depth buffer. */
   ViewDepths depth_temp = {0};
   rcti rect_clip = rect;
-  view3d_depths_rect_create(region, &rect_clip, &depth_temp);
+  view3d_depths_rect_create(region, rect_clip, depth_temp);
 
   /* Find the closest Z pixel. */
   float depth_near;
 
   if (r_xy) {
-    depth_near = view3d_depth_near_ex(&depth_temp, r_xy);
+    depth_near = view3d_depth_near_ex(depth_temp, r_xy);
   }
   else {
-    depth_near = view3d_depth_near(&depth_temp);
+    depth_near = view3d_depth_near(depth_temp);
   }
 
   MEM_SAFE_DELETE(depth_temp.depths);
@@ -549,7 +549,7 @@ static float ndof_read_zbuf_rect(ARegion *region, const rcti &rect, int r_xy[2])
  * - X, Y components: region space X, Y coordinate of the sample.
  * - Z component: depth of the sample (the nearest value).
  */
-static std::optional<float3> ndof_get_min_depth_pt(ARegion *region, const rcti &rect)
+static std::optional<float3> ndof_get_min_depth_pt(ARegion &region, const rcti &rect)
 {
   int xy[2] = {0, 0};
   const float depth_near = ndof_read_zbuf_rect(region, rect, xy);
@@ -562,20 +562,20 @@ static std::optional<float3> ndof_get_min_depth_pt(ARegion *region, const rcti &
 
 static std::optional<float3> ndof_orbit_center_calc_from_zbuf(Depsgraph *depsgraph,
                                                               ScrArea *area,
-                                                              ARegion *region)
+                                                              ARegion &region)
 {
   rcti sample_rect;
 
   if (!NDOF_IS_ORBIT_AROUND_CENTER_MODE(&U)) {
     /* Move the region to the bottom to enhance navigation in architectural-visualization. */
-    sample_rect.xmin = 0.3f * region->winx;
-    sample_rect.xmax = 0.7f * region->winx;
-    sample_rect.ymin = 0.2f * region->winy;
-    sample_rect.ymax = 0.6f * region->winy;
+    sample_rect.xmin = 0.3f * region.winx;
+    sample_rect.xmax = 0.7f * region.winx;
+    sample_rect.ymin = 0.2f * region.winy;
+    sample_rect.ymax = 0.6f * region.winy;
   }
   else {
-    int view_center[2] = {region->winx / 2, region->winy / 2};
-    BLI_rcti_init_pt_radius(&sample_rect, view_center, 0.05f * region->winx);
+    int view_center[2] = {region.winx / 2, region.winy / 2};
+    BLI_rcti_init_pt_radius(sample_rect, view_center, 0.05f * region.winx);
   }
 
   const std::optional<float3> min_depth_pt = ndof_get_min_depth_pt(region, sample_rect);
@@ -603,17 +603,17 @@ static std::optional<float3> ndof_orbit_center_calc_from_zbuf(Depsgraph *depsgra
     return zbuf_center;
   }
 
-  Scene *scene = DEG_get_input_scene(depsgraph);
-  ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph);
+  const Scene *scene = DEG_get_input_scene(depsgraph);
+  ViewLayer &view_layer = *DEG_get_evaluated_view_layer(depsgraph);
 
   if (!BKE_layer_collection_has_selected_objects(
-          *DEG_get_bmain(depsgraph), scene, view_layer, view_layer->active_collection))
+          *DEG_get_bmain(depsgraph), scene, &view_layer, *view_layer.active_collection))
   {
     return zbuf_center;
   }
 
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  if (view3d_calc_point_in_selected_bounds(depsgraph, view_layer, v3d, zbuf_center, scale_margin))
+  const View3D *v3d = area->spacedata.first_as<View3D>();
+  if (view3d_calc_point_in_selected_bounds(depsgraph, &view_layer, v3d, zbuf_center, scale_margin))
   {
     return zbuf_center;
   }
@@ -642,7 +642,7 @@ static std::optional<float3> ndof_orbit_center_calc(Depsgraph *depsgraph,
 
   std::optional<float3> center_test = ndof_orbit_center_calc_from_bounds(depsgraph, area, region);
   if (!center_test.has_value()) {
-    center_test = ndof_orbit_center_calc_from_zbuf(depsgraph, area, region);
+    center_test = ndof_orbit_center_calc_from_zbuf(depsgraph, area, *region);
   }
   return center_test;
 }
@@ -657,14 +657,14 @@ static std::optional<float3> ndof_orbit_center_calc(Depsgraph *depsgraph,
  * 2D orthographic style NDOF navigation within the camera view.
  * Support navigating the camera view instead of leaving the camera-view and navigating in 3D.
  */
-static wmOperatorStatus view3d_ndof_cameraview_pan_zoom(ViewOpsData *vod,
+static wmOperatorStatus view3d_ndof_cameraview_pan_zoom(ViewOpsData &vod,
                                                         const wmNDOFMotionData &ndof)
 {
-  View3D *v3d = vod->v3d;
-  ARegion *region = vod->region;
-  RegionView3D *rv3d = vod->rv3d;
+  const View3D &v3d = *vod.v3d;
+  ARegion *region = vod.region;
+  RegionView3D *rv3d = vod.rv3d;
 
-  if (v3d->camera && (rv3d->persp == RV3D_CAMOB) && (v3d->flag2 & V3D_LOCK_CAMERA) == 0) {
+  if (v3d.camera && (rv3d->persp == RV3D_CAMOB) && (v3d.flag2 & V3D_LOCK_CAMERA) == 0) {
     /* pass */
   }
   else {
@@ -697,13 +697,13 @@ static wmOperatorStatus view3d_ndof_cameraview_pan_zoom(ViewOpsData *vod,
 
   if (has_translate) {
     /* Use the X & Y of `pan_vec`. */
-    if (ED_view3d_camera_view_pan(region, pan_vec)) {
+    if (ED_view3d_camera_view_pan(*region, pan_vec)) {
       changed = true;
     }
   }
 
   if (has_zoom) {
-    if (ED_view3d_camera_view_zoom_scale(rv3d, max_ff(0.0f, 1.0f - pan_vec[2]))) {
+    if (ED_view3d_camera_view_zoom_scale(*rv3d, max_ff(0.0f, 1.0f - pan_vec[2]))) {
       changed = true;
     }
   }
@@ -722,7 +722,7 @@ static wmOperatorStatus view3d_ndof_cameraview_pan_zoom(ViewOpsData *vod,
  * \{ */
 
 static wmOperatorStatus ndof_orbit_invoke_impl(bContext *C,
-                                               ViewOpsData *vod,
+                                               ViewOpsData &vod,
                                                const wmEvent *event,
                                                PointerRNA * /*ptr*/)
 {
@@ -730,41 +730,41 @@ static wmOperatorStatus ndof_orbit_invoke_impl(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  const Depsgraph *depsgraph = vod->depsgraph;
-  View3D *v3d = vod->v3d;
-  RegionView3D *rv3d = vod->rv3d;
+  const Depsgraph *depsgraph = vod.depsgraph;
+  View3D &v3d = *vod.v3d;
+  RegionView3D &rv3d = *vod.rv3d;
   char xform_flag = 0;
 
   const wmNDOFMotionData &ndof = *static_cast<const wmNDOFMotionData *>(event->customdata);
 
   /* off by default, until changed later this function */
-  rv3d->runtime->ndof_rot_angle = 0.0f;
+  rv3d.runtime->ndof_rot_angle = 0.0f;
 
   if (ndof.progress != P_FINISHING) {
     const bool has_rotation = ndof_has_rotate(ndof, rv3d);
     /* if we can't rotate, fall back to translate (locked axis views) */
     const bool has_translate = (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) &&
-                               ndof_has_translate(ndof, v3d, rv3d);
-    const bool has_zoom = (rv3d->is_persp == false) && WM_event_ndof_translation_has_zoom(ndof);
+                               ndof_has_translate(ndof, &v3d, rv3d);
+    const bool has_zoom = (rv3d.is_persp == false) && WM_event_ndof_translation_has_zoom(ndof);
 
     if (has_translate || has_zoom) {
-      view3d_ndof_pan_zoom(ndof, vod->area, vod->region, has_translate, has_zoom);
+      view3d_ndof_pan_zoom(ndof, vod.area, *vod.region, has_translate, has_zoom);
       xform_flag |= HAS_TRANSLATE;
     }
 
     if (has_rotation) {
-      view3d_ndof_orbit(ndof, vod->area, vod->region, vod, true);
+      view3d_ndof_orbit(ndof, *vod.area, *vod.region, vod, true);
       xform_flag |= HAS_ROTATE;
     }
   }
 
-  ED_view3d_camera_lock_sync(depsgraph, v3d, rv3d);
+  ED_view3d_camera_lock_sync(depsgraph, v3d, &rv3d);
   if (xform_flag) {
     ED_view3d_camera_lock_autokey(
-        v3d, rv3d, C, xform_flag & HAS_ROTATE, xform_flag & HAS_TRANSLATE);
+        v3d, &rv3d, C, xform_flag & HAS_ROTATE, xform_flag & HAS_TRANSLATE);
   }
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 
   return OPERATOR_FINISHED;
 }
@@ -775,7 +775,7 @@ static wmOperatorStatus ndof_orbit_invoke(bContext *C, wmOperator *op, const wmE
     return OPERATOR_CANCELLED;
   }
 
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_ndof_orbit);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_ndof_orbit);
 }
 
 void VIEW3D_OT_ndof_orbit(wmOperatorType *ot)
@@ -800,7 +800,7 @@ void VIEW3D_OT_ndof_orbit(wmOperatorType *ot)
  * \{ */
 
 static wmOperatorStatus ndof_orbit_zoom_invoke_impl(bContext *C,
-                                                    ViewOpsData *vod,
+                                                    ViewOpsData &vod,
                                                     const wmEvent *event,
                                                     PointerRNA * /*ptr*/)
 {
@@ -817,12 +817,12 @@ static wmOperatorStatus ndof_orbit_zoom_invoke_impl(bContext *C,
     }
   }
 
-  View3D *v3d = vod->v3d;
-  RegionView3D *rv3d = vod->rv3d;
+  View3D &v3d = *vod.v3d;
+  RegionView3D &rv3d = *vod.rv3d;
   char xform_flag = 0;
 
   /* off by default, until changed later this function */
-  rv3d->runtime->ndof_rot_angle = 0.0f;
+  rv3d.runtime->ndof_rot_angle = 0.0f;
 
   if (ndof.progress == P_FINISHING) {
     /* pass */
@@ -831,29 +831,29 @@ static wmOperatorStatus ndof_orbit_zoom_invoke_impl(bContext *C,
     if (ndof_orbit_center_is_used(v3d, rv3d)) {
       /* If center was recalculated then update the point location for drawing. */
       if (std::optional<float3> center_test = ndof_orbit_center_calc(
-              vod->depsgraph, vod->area, vod->region))
+              vod.depsgraph, vod.area, vod.region))
       {
-        negate_v3_v3(rv3d->ndof_ofs, center_test.value());
+        negate_v3_v3(rv3d.ndof_ofs, center_test.value());
         /* When `ndof_ofs` is set `rv3d->dist` should be set based on distance to `ndof_ofs`.
          * Without this the user is unable to zoom to the `ndof_ofs` point. See: #134732. */
-        if (rv3d->is_persp) {
+        if (rv3d.is_persp) {
           const float dist_min = ED_view3d_dist_soft_min_get(v3d, true);
           if (!ED_view3d_distance_set_from_location(rv3d, center_test.value(), dist_min)) {
             ED_view3d_distance_set(rv3d, dist_min);
           }
         }
-        rv3d->ndof_flag |= RV3D_NDOF_OFS_IS_VALID;
+        rv3d.ndof_flag |= RV3D_NDOF_OFS_IS_VALID;
       }
     }
   }
-  else if ((rv3d->persp == RV3D_ORTHO) && RV3D_VIEW_IS_AXIS(rv3d->view)) {
+  else if ((rv3d.persp == RV3D_ORTHO) && RV3D_VIEW_IS_AXIS(rv3d.view)) {
     /* if we can't rotate, fall back to translate (locked axis views) */
-    const bool has_translate = ndof_has_translate(ndof, v3d, rv3d);
+    const bool has_translate = ndof_has_translate(ndof, &v3d, rv3d);
     const bool has_zoom = WM_event_ndof_translation_has_zoom(ndof) &&
-                          ED_view3d_offset_lock_check(v3d, rv3d);
+                          ED_view3d_offset_lock_check(&v3d, rv3d);
 
     if (has_translate || has_zoom) {
-      view3d_ndof_pan_zoom(ndof, vod->area, vod->region, has_translate, true);
+      view3d_ndof_pan_zoom(ndof, vod.area, *vod.region, has_translate, true);
       xform_flag |= HAS_TRANSLATE;
     }
   }
@@ -862,28 +862,28 @@ static wmOperatorStatus ndof_orbit_zoom_invoke_impl(bContext *C,
      * It's arguable that orbit shouldn't pan (since we have a pan only operator),
      * so if there are users who like to separate orbit/pan operations - it can be a preference. */
     const bool is_orbit_around_pivot = NDOF_IS_ORBIT_AROUND_CENTER_MODE(&U) ||
-                                       ED_view3d_offset_lock_check(v3d, rv3d);
+                                       ED_view3d_offset_lock_check(&v3d, rv3d);
     const bool has_rotation = ndof_has_rotate(ndof, rv3d);
     bool has_translate, has_zoom;
 
     if (is_orbit_around_pivot) {
       /* Orbit preference or forced lock (Z zooms). */
-      has_translate = ndof_has_translate_pan(ndof, v3d, rv3d);
+      has_translate = ndof_has_translate_pan(ndof, &v3d, rv3d);
       has_zoom = WM_event_ndof_translation_has_zoom(ndof);
     }
     else {
       /* Free preference (Z translates). */
-      has_translate = ndof_has_translate(ndof, v3d, rv3d);
+      has_translate = ndof_has_translate(ndof, &v3d, rv3d);
       has_zoom = false;
     }
 
     /* Rotation first because dynamic offset resets offset otherwise (and disables panning). */
     if (has_rotation) {
-      const float dist_backup = rv3d->dist;
+      const float dist_backup = rv3d.dist;
       if (!is_orbit_around_pivot) {
         ED_view3d_distance_set(rv3d, 0.0f);
       }
-      view3d_ndof_orbit(ndof, vod->area, vod->region, vod, is_orbit_around_pivot);
+      view3d_ndof_orbit(ndof, *vod.area, *vod.region, vod, is_orbit_around_pivot);
       xform_flag |= HAS_ROTATE;
       if (!is_orbit_around_pivot) {
         ED_view3d_distance_set(rv3d, dist_backup);
@@ -891,18 +891,18 @@ static wmOperatorStatus ndof_orbit_zoom_invoke_impl(bContext *C,
     }
 
     if (has_translate || has_zoom) {
-      view3d_ndof_pan_zoom(ndof, vod->area, vod->region, has_translate, has_zoom);
+      view3d_ndof_pan_zoom(ndof, vod.area, *vod.region, has_translate, has_zoom);
       xform_flag |= HAS_TRANSLATE;
     }
   }
 
-  ED_view3d_camera_lock_sync(vod->depsgraph, v3d, rv3d);
+  ED_view3d_camera_lock_sync(vod.depsgraph, v3d, &rv3d);
   if (xform_flag) {
     ED_view3d_camera_lock_autokey(
-        v3d, rv3d, C, xform_flag & HAS_ROTATE, xform_flag & HAS_TRANSLATE);
+        v3d, &rv3d, C, xform_flag & HAS_ROTATE, xform_flag & HAS_TRANSLATE);
   }
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 
   return OPERATOR_FINISHED;
 }
@@ -913,7 +913,7 @@ static wmOperatorStatus ndof_orbit_zoom_invoke(bContext *C, wmOperator *op, cons
     return OPERATOR_CANCELLED;
   }
 
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_ndof_orbit_zoom);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_ndof_orbit_zoom);
 }
 
 void VIEW3D_OT_ndof_orbit_zoom(wmOperatorType *ot)
@@ -938,7 +938,7 @@ void VIEW3D_OT_ndof_orbit_zoom(wmOperatorType *ot)
  * \{ */
 
 static wmOperatorStatus ndof_pan_invoke_impl(bContext *C,
-                                             ViewOpsData *vod,
+                                             ViewOpsData &vod,
                                              const wmEvent *event,
                                              PointerRNA * /*ptr*/)
 {
@@ -955,36 +955,36 @@ static wmOperatorStatus ndof_pan_invoke_impl(bContext *C,
     }
   }
 
-  const Depsgraph *depsgraph = vod->depsgraph;
-  View3D *v3d = vod->v3d;
-  RegionView3D *rv3d = vod->rv3d;
-  ARegion *region = vod->region;
+  const Depsgraph *depsgraph = vod.depsgraph;
+  View3D *v3d = vod.v3d;
+  RegionView3D &rv3d = *vod.rv3d;
+  ARegion *region = vod.region;
   char xform_flag = 0;
 
   const bool has_translate = ndof_has_translate(ndof, v3d, rv3d);
-  const bool has_zoom = (rv3d->is_persp == false) && WM_event_ndof_translation_has_zoom(ndof);
+  const bool has_zoom = (rv3d.is_persp == false) && WM_event_ndof_translation_has_zoom(ndof);
 
   /* we're panning here! so erase any leftover rotation from other operators */
-  rv3d->runtime->ndof_rot_angle = 0.0f;
+  rv3d.runtime->ndof_rot_angle = 0.0f;
 
   if (!(has_translate || has_zoom)) {
     return OPERATOR_CANCELLED;
   }
 
-  ED_view3d_camera_lock_init_ex(depsgraph, v3d, rv3d, false);
+  ED_view3d_camera_lock_init_ex(depsgraph, *v3d, &rv3d, false);
 
   if (ndof.progress != P_FINISHING) {
-    ScrArea *area = vod->area;
+    ScrArea *area = vod.area;
 
     if (has_translate || has_zoom) {
-      view3d_ndof_pan_zoom(ndof, area, region, has_translate, has_zoom);
+      view3d_ndof_pan_zoom(ndof, area, *region, has_translate, has_zoom);
       xform_flag |= HAS_TRANSLATE;
     }
   }
 
-  ED_view3d_camera_lock_sync(depsgraph, v3d, rv3d);
+  ED_view3d_camera_lock_sync(depsgraph, *v3d, &rv3d);
   if (xform_flag) {
-    ED_view3d_camera_lock_autokey(v3d, rv3d, C, false, xform_flag & HAS_TRANSLATE);
+    ED_view3d_camera_lock_autokey(*v3d, &rv3d, C, false, xform_flag & HAS_TRANSLATE);
   }
 
   ED_region_tag_redraw(region);
@@ -998,7 +998,7 @@ static wmOperatorStatus ndof_pan_invoke(bContext *C, wmOperator *op, const wmEve
     return OPERATOR_CANCELLED;
   }
 
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_ndof_pan);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_ndof_pan);
 }
 
 void VIEW3D_OT_ndof_pan(wmOperatorType *ot)
@@ -1026,7 +1026,7 @@ void VIEW3D_OT_ndof_pan(wmOperatorType *ot)
  * wraps #ndof_orbit_zoom but never restrict to orbit.
  */
 static wmOperatorStatus ndof_all_invoke_impl(bContext *C,
-                                             ViewOpsData *vod,
+                                             ViewOpsData &vod,
                                              const wmEvent *event,
                                              PointerRNA * /*ptr*/)
 {
@@ -1050,7 +1050,7 @@ static wmOperatorStatus ndof_all_invoke(bContext *C, wmOperator *op, const wmEve
     return OPERATOR_CANCELLED;
   }
 
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_ndof_all);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_ndof_all);
 }
 
 void VIEW3D_OT_ndof_all(wmOperatorType *ot)

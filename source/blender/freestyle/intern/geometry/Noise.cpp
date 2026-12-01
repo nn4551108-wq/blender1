@@ -73,7 +73,7 @@ static void normalize3(float v[3])
   v[2] = v[2] / s;
 }
 
-float Noise::turbulence1(float arg, float freq, float amp, uint oct)
+float Noise::turbulence1(float arg, float freq, float amp, uint oct) const
 {
   float t;
   float vec;
@@ -113,7 +113,7 @@ float Noise::turbulence3(Vec3f &v, float freq, float amp, uint oct)
 }
 
 // Noise functions over 1, 2, and 3 dimensions
-float Noise::smoothNoise1(float arg)
+float Noise::smoothNoise1(float arg) const
 {
   int bx0, bx1;
   float rx0, rx1, sx, t, u, v, vec;
@@ -228,7 +228,7 @@ float Noise::smoothNoise3(Vec3f &vec)
 Noise::Noise(long seed)
 {
   /* Use Blender RNG for repeatable results across platforms. */
-  blender::RNG *rng = blender::BLI_rng_new(seed);
+  blender::RNG *rng = &blender::BLI_rng_new(seed);
   int i, j, k;
 
   for (i = 0; i < _NOISE_B; i++) {

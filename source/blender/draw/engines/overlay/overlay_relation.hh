@@ -62,84 +62,84 @@ class Relations : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    Object &ob = *ob_ref.object;
     const float4 &relation_color = res.theme.colors.wire;
     /* TODO (not_mark): pick literally anything else that's sensible. */
     const float4 &constraint_color = res.theme.colors.grid_axis_z; /* ? */
 
-    if (ob->parent && (DRW_object_visibility_in_active_context(ob->parent) & OB_VISIBLE_SELF)) {
-      const float3 &parent_pos = ob->runtime->parent_display_origin;
+    if (ob.parent && (DRW_object_visibility_in_active_context(*ob.parent) & OB_VISIBLE_SELF)) {
+      const float3 &parent_pos = ob.runtime->parent_display_origin;
       /* Reverse order to have less stipple overlap. */
-      relations_buf_.append(ob->object_to_world().location(), parent_pos, relation_color);
+      relations_buf_.append(ob.object_to_world().location(), parent_pos, relation_color);
     }
 
     /* Drawing the hook lines. */
-    for (ModifierData *md : ListBaseWrapper<ModifierData>(&ob->modifiers)) {
+    for (ModifierData *md : ListBaseWrapper<ModifierData>(&ob.modifiers)) {
       if (md->type == eModifierType_Hook) {
-        HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
-        const float3 center = math::transform_point(ob->object_to_world(), float3(hmd->cent));
-        if (hmd->object) {
-          relations_buf_.append(hmd->object->object_to_world().location(), center, relation_color);
+        const HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
+        const float3 center = math::transform_point(ob.object_to_world(), float3(hmd.cent));
+        if (hmd.object) {
+          relations_buf_.append(hmd.object->object_to_world().location(), center, relation_color);
         }
         points_buf_.append(center, relation_color);
       }
     }
 
-    for (GpencilModifierData *md :
-         ListBaseWrapper<GpencilModifierData>(ob->greasepencil_modifiers))
+    for (GpencilModifierData *md : ListBaseWrapper<GpencilModifierData>(ob.greasepencil_modifiers))
     {
       if (md->type == eGpencilModifierType_Hook) {
-        HookGpencilModifierData *hmd = reinterpret_cast<HookGpencilModifierData *>(md);
-        const float3 center = math::transform_point(ob->object_to_world(), float3(hmd->cent));
-        if (hmd->object) {
-          relations_buf_.append(hmd->object->object_to_world().location(), center, relation_color);
+        const HookGpencilModifierData &hmd = *reinterpret_cast<HookGpencilModifierData *>(md);
+        const float3 center = math::transform_point(ob.object_to_world(), float3(hmd.cent));
+        if (hmd.object) {
+          relations_buf_.append(hmd.object->object_to_world().location(), center, relation_color);
         }
         points_buf_.append(center, relation_color);
       }
     }
 
-    if (ob->rigidbody_constraint) {
-      Object *rbc_ob1 = ob->rigidbody_constraint->ob1;
-      Object *rbc_ob2 = ob->rigidbody_constraint->ob2;
-      if (rbc_ob1 && (DRW_object_visibility_in_active_context(rbc_ob1) & OB_VISIBLE_SELF)) {
+    if (ob.rigidbody_constraint) {
+      const Object *rbc_ob1 = ob.rigidbody_constraint->ob1;
+      const Object *rbc_ob2 = ob.rigidbody_constraint->ob2;
+      if (rbc_ob1 && (DRW_object_visibility_in_active_context(*rbc_ob1) & OB_VISIBLE_SELF)) {
 
         relations_buf_.append(rbc_ob1->object_to_world().location(),
-                              ob->object_to_world().location(),
+                              ob.object_to_world().location(),
                               relation_color);
       }
-      if (rbc_ob2 && (DRW_object_visibility_in_active_context(rbc_ob2) & OB_VISIBLE_SELF)) {
+      if (rbc_ob2 && (DRW_object_visibility_in_active_context(*rbc_ob2) & OB_VISIBLE_SELF)) {
         relations_buf_.append(rbc_ob2->object_to_world().location(),
-                              ob->object_to_world().location(),
+                              ob.object_to_world().location(),
                               relation_color);
       }
     }
 
     /* Drawing the constraint lines */
-    if (!ob->constraints.is_empty()) {
+    if (!ob.constraints.is_empty()) {
       Scene *scene = const_cast<Scene *>(state.scene);
       bConstraintOb *cob = BKE_constraints_make_evalob(
-          state.depsgraph, scene, ob, nullptr, CONSTRAINT_OBTYPE_OBJECT);
+          state.depsgraph, scene, &ob, nullptr, CONSTRAINT_OBTYPE_OBJECT);
 
-      for (bConstraint *constraint : ListBaseWrapper<bConstraint>(ob->constraints)) {
+      for (bConstraint *constraint : ListBaseWrapper<bConstraint>(ob.constraints)) {
         if (ELEM(constraint->type, CONSTRAINT_TYPE_FOLLOWTRACK, CONSTRAINT_TYPE_OBJECTSOLVER)) {
           /* special case for object solver and follow track constraints because they don't fill
            * constraint targets properly (design limitation -- scene is needed for their target
            * but it can't be accessed from get_targets callback) */
-          Object *camob = nullptr;
+          const Object *camob = nullptr;
 
           if (constraint->type == CONSTRAINT_TYPE_FOLLOWTRACK) {
-            bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(constraint->data);
-            camob = data->camera ? data->camera : scene->camera;
+            const bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(
+                constraint->data);
+            camob = data.camera ? data.camera : scene->camera;
           }
           else if (constraint->type == CONSTRAINT_TYPE_OBJECTSOLVER) {
-            bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(
+            const bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(
                 constraint->data);
-            camob = data->camera ? data->camera : scene->camera;
+            camob = data.camera ? data.camera : scene->camera;
           }
 
           if (camob) {
             relations_buf_.append(camob->object_to_world().location(),
-                                  ob->object_to_world().location(),
+                                  ob.object_to_world().location(),
                                   constraint_color);
           }
         }
@@ -148,7 +148,7 @@ class Relations : Overlay {
           ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
           if ((constraint->ui_expand_flag & (1 << 0)) &&
-              BKE_constraint_targets_get(constraint, &targets))
+              BKE_constraint_targets_get(constraint, targets))
           {
             BKE_constraint_custom_object_space_init(cob, constraint);
 
@@ -176,11 +176,11 @@ class Relations : Overlay {
                  * would always draw to the world origin, which is visually rather noisy and not
                  * that useful. */
                 relations_buf_.append(
-                    target_pos, ob->object_to_world().location(), constraint_color);
+                    target_pos, ob.object_to_world().location(), constraint_color);
               }
             }
 
-            BKE_constraint_targets_flush(constraint, &targets, true);
+            BKE_constraint_targets_flush(constraint, targets, true);
           }
         }
       }
@@ -224,7 +224,7 @@ class Relations : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 };

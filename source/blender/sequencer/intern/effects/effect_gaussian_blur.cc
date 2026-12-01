@@ -21,24 +21,24 @@
 
 namespace blender::seq {
 
-static void init_gaussian_blur_effect(Strip *strip)
+static void init_gaussian_blur_effect(Strip &strip)
 {
-  strip->effectdata = MEM_new<GaussianBlurVars>("gaussianblurvars");
+  strip.effectdata = MEM_new<GaussianBlurVars>("gaussianblurvars");
 }
 
-static void free_gaussian_blur_effect(Strip *strip, const bool /*do_id_user*/)
+static void free_gaussian_blur_effect(Strip &strip, const bool /*do_id_user*/)
 {
-  if (strip->effectdata) {
-    GaussianBlurVars *data = static_cast<GaussianBlurVars *>(strip->effectdata);
+  if (strip.effectdata) {
+    const GaussianBlurVars *data = static_cast<GaussianBlurVars *>(strip.effectdata);
     MEM_delete(data);
-    strip->effectdata = nullptr;
+    strip.effectdata = nullptr;
   }
 }
 
-static StripEarlyOut early_out_gaussian_blur(const Strip *strip, float /*fac*/)
+static StripEarlyOut early_out_gaussian_blur(const Strip &strip, float /*fac*/)
 {
-  GaussianBlurVars *data = static_cast<GaussianBlurVars *>(strip->effectdata);
-  if (data->size_x == 0.0f && data->size_y == 0) {
+  const GaussianBlurVars &data = *static_cast<GaussianBlurVars *>(strip.effectdata);
+  if (data.size_x == 0.0f && data.size_y == 0) {
     return StripEarlyOut::UseInput1;
   }
   return StripEarlyOut::DoEffect;
@@ -127,8 +127,8 @@ static void gaussian_blur_y(const Span<float> gaussian,
   }
 }
 
-static SeqResult do_gaussian_blur_effect(const RenderData *context,
-                                         SeqRenderState * /*state*/,
+static SeqResult do_gaussian_blur_effect(const RenderData &context,
+                                         SeqRenderState & /*state*/,
                                          Strip *strip,
                                          float /*timeline_frame*/,
                                          float /*fac*/,
@@ -137,19 +137,19 @@ static SeqResult do_gaussian_blur_effect(const RenderData *context,
 {
   PRF_scope_with_name("SeqFxBlur", ProfileCategory::Draw);
   /* Create blur kernel weights. */
-  const GaussianBlurVars *data = static_cast<const GaussianBlurVars *>(strip->effectdata);
+  const GaussianBlurVars &data = *static_cast<const GaussianBlurVars *>(strip->effectdata);
 
-  const float size_scale = seq::get_render_scale_factor(*context);
-  const float size_x = data->size_x * size_scale;
-  const float size_y = data->size_y * size_scale;
+  const float size_scale = seq::get_render_scale_factor(context);
+  const float size_x = data.size_x * size_scale;
+  const float size_y = data.size_y * size_scale;
 
   const int half_size_x = int(size_x + 0.5f);
   const int half_size_y = int(size_y + 0.5f);
   Array<float> gaussian_x = make_gaussian_blur_kernel(size_x, half_size_x);
   Array<float> gaussian_y = make_gaussian_blur_kernel(size_y, half_size_y);
 
-  const int width = context->rectx;
-  const int height = context->recty;
+  const int width = context.rectx;
+  const int height = context.recty;
 
   /* Horizontal blur: create output, blur ibuf1 into it. */
   SeqResult out = prepare_effect_imbufs(context, ibuf1, {});
@@ -158,7 +158,7 @@ static SeqResult do_gaussian_blur_effect(const RenderData *context,
     const bool is_float = out.image->float_data();
     float *out_float = out.image->float_data_for_write();
     uint8_t *out_byte = out.image->byte_data_for_write();
-    threading::parallel_for(IndexRange(context->recty), 32, [&](const IndexRange y_range) {
+    threading::parallel_for(IndexRange(context.recty), 32, [&](const IndexRange y_range) {
       const int y_first = y_range.first();
       const int y_size = y_range.size();
       if (is_float) {
@@ -190,7 +190,7 @@ static SeqResult do_gaussian_blur_effect(const RenderData *context,
     const bool is_float = out.image->float_data();
     float *out_float = out.image->float_data_for_write();
     uint8_t *out_byte = out.image->byte_data_for_write();
-    threading::parallel_for(IndexRange(context->recty), 32, [&](const IndexRange y_range) {
+    threading::parallel_for(IndexRange(context.recty), 32, [&](const IndexRange y_range) {
       const int y_first = y_range.first();
       const int y_size = y_range.size();
       if (is_float) {

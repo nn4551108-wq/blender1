@@ -117,10 +117,10 @@ static float horizontal_rule_padding = 0.25f;
 
 };  // namespace md_style
 
-bool button_label_is_markdown(const Button *button)
+bool button_label_is_markdown(const Button &button)
 {
-  return button->type == ButtonType::Label &&
-         static_cast<const ButtonLabel *>(button)->label_type == ButtonLabelType::Markdown;
+  return button.type == ButtonType::Label &&
+         static_cast<const ButtonLabel *>(&button)->label_type == ButtonLabelType::Markdown;
 }
 
 static void markdown_apply_font(const int fontid,
@@ -276,7 +276,7 @@ class MarkdownLayouter {
   FontConfig make_font_config(const int fontid,
                               const float default_size,
                               const int default_weight,
-                              const int bold_weight)
+                              const int bold_weight) const
   {
     FontConfig config;
     config.fontid = fontid;
@@ -342,7 +342,7 @@ class MarkdownLayouter {
     pending_spacing_ = 0.0f;
   }
 
-  void md_enter_block(const MD_BLOCKTYPE block_type, void *detail)
+  void md_enter_block(const MD_BLOCKTYPE block_type, const void *detail)
   {
     switch (block_type) {
       case MD_BLOCK_QUOTE: {
@@ -350,16 +350,16 @@ class MarkdownLayouter {
         break;
       }
       case MD_BLOCK_UL: {
-        const auto *ul_detail = static_cast<const MD_BLOCK_UL_DETAIL *>(detail);
-        block_stack_.append(UnorderedListBlock{bool(ul_detail->is_tight)});
+        const auto &ul_detail = *static_cast<const MD_BLOCK_UL_DETAIL *>(detail);
+        block_stack_.append(UnorderedListBlock{bool(ul_detail.is_tight)});
         break;
       }
       case MD_BLOCK_OL: {
-        const auto *ol_detail = static_cast<const MD_BLOCK_OL_DETAIL *>(detail);
-        block_stack_.append(OrderedListBlock{bool(ol_detail->is_tight),
+        const auto &ol_detail = *static_cast<const MD_BLOCK_OL_DETAIL *>(detail);
+        block_stack_.append(OrderedListBlock{bool(ol_detail.is_tight),
                                              false,
-                                             int(ol_detail->start),
-                                             char(ol_detail->mark_delimiter)});
+                                             int(ol_detail.start),
+                                             char(ol_detail.mark_delimiter)});
         break;
       }
       case MD_BLOCK_LI: {
@@ -385,13 +385,13 @@ class MarkdownLayouter {
         break;
       }
       case MD_BLOCK_H: {
-        const auto *h_detail = static_cast<const MD_BLOCK_H_DETAIL *>(detail);
-        block_stack_.append(HeaderBlock{std::clamp<int>(h_detail->level, 1, 6)});
+        const auto &h_detail = *static_cast<const MD_BLOCK_H_DETAIL *>(detail);
+        block_stack_.append(HeaderBlock{std::clamp<int>(h_detail.level, 1, 6)});
         break;
       }
       case MD_BLOCK_CODE: {
         CodeBlock code_block;
-        BLI_rctf_init_minmax(&code_block.bounds);
+        BLI_rctf_init_minmax(code_block.bounds);
         block_stack_.append(code_block);
         break;
       }
@@ -635,14 +635,14 @@ class MarkdownLayouter {
     if (this->is_in_fenced_code_block()) {
       for (MdBlock &md_block : block_stack_) {
         if (auto *code_block = std::get_if<CodeBlock>(&md_block)) {
-          BLI_rctf_union(&code_block->bounds, &part);
+          BLI_rctf_union(code_block->bounds, part);
         }
       }
     }
 
     if (item.code_context == MarkdownItemText::CodeContext::CodeSpan) {
       if (CodeSpan *code_span = this->mutable_current_code_span()) {
-        BLI_rctf_union(&code_span->current_bounds, &part);
+        BLI_rctf_union(code_span->current_bounds, part);
       }
     }
   }
@@ -660,11 +660,11 @@ class MarkdownLayouter {
   void finalize_code_span_line_bounds()
   {
     CodeSpan *code_span = this->mutable_current_code_span();
-    if (!code_span || BLI_rctf_is_empty(&code_span->current_bounds)) {
+    if (!code_span || BLI_rctf_is_empty(code_span->current_bounds)) {
       return;
     }
     code_span->line_bounds.append(code_span->current_bounds);
-    BLI_rctf_init_minmax(&code_span->current_bounds);
+    BLI_rctf_init_minmax(code_span->current_bounds);
   }
 
   void append_code_span_boxes(const CodeSpan &code_span)
@@ -673,7 +673,7 @@ class MarkdownLayouter {
     const float padding_y = this->code_span_padding_y_px();
 
     for (const rctf &bounds : code_span.line_bounds) {
-      if (BLI_rctf_is_empty(&bounds)) {
+      if (BLI_rctf_is_empty(bounds)) {
         continue;
       }
 
@@ -689,7 +689,7 @@ class MarkdownLayouter {
 
   void extend_flow_bottom_for_code_block(const CodeBlock &code_block)
   {
-    if (BLI_rctf_is_empty(&code_block.bounds)) {
+    if (BLI_rctf_is_empty(code_block.bounds)) {
       return;
     }
 
@@ -704,7 +704,7 @@ class MarkdownLayouter {
   void append_code_block_box()
   {
     const auto *code_block = std::get_if<CodeBlock>(&block_stack_.last());
-    if (!code_block || BLI_rctf_is_empty(&code_block->bounds)) {
+    if (!code_block || BLI_rctf_is_empty(code_block->bounds)) {
       return;
     }
 
@@ -854,7 +854,7 @@ class MarkdownLayouter {
     return 0.0f;
   }
 
-  void md_leave_block(const MD_BLOCKTYPE block_type, void * /*detail*/)
+  void md_leave_block(const MD_BLOCKTYPE block_type, const void * /*detail*/)
   {
     const MdBlock &md_block = block_stack_.last();
     if (const auto *list_item = std::get_if<ListItemBlock>(&md_block);
@@ -928,7 +928,7 @@ class MarkdownLayouter {
     block_stack_.pop_last();
   }
 
-  void md_enter_span(const MD_SPANTYPE span_type, void *detail)
+  void md_enter_span(const MD_SPANTYPE span_type, const void *detail)
   {
     switch (span_type) {
       case MD_SPAN_EM: {
@@ -940,14 +940,14 @@ class MarkdownLayouter {
         break;
       }
       case MD_SPAN_A: {
-        const auto *a_detail = static_cast<const MD_SPAN_A_DETAIL *>(detail);
+        const auto &a_detail = *static_cast<const MD_SPAN_A_DETAIL *>(detail);
         span_stack_.append(LinkSpan{cache_.scope.allocator().copy_string(
-            StringRef(a_detail->href.text, a_detail->href.size))});
+            StringRef(a_detail.href.text, a_detail.href.size))});
         break;
       }
       case MD_SPAN_CODE: {
         CodeSpan code_span;
-        BLI_rctf_init_minmax(&code_span.current_bounds);
+        BLI_rctf_init_minmax(code_span.current_bounds);
         span_stack_.append(code_span);
         break;
       }
@@ -964,7 +964,7 @@ class MarkdownLayouter {
     }
   }
 
-  void md_leave_span(const MD_SPANTYPE span_type, void * /*detail*/)
+  void md_leave_span(const MD_SPANTYPE span_type, const void * /*detail*/)
   {
     const MdSpan &md_span = span_stack_.last();
     switch (span_type) {
@@ -1258,18 +1258,18 @@ class MarkdownLayouter {
   }
 };
 
-static void create_link_buttons_for_label(ButtonLabel *button)
+static void create_link_buttons_for_label(ButtonLabel &button)
 {
-  if (!button->markdown_cache) {
+  if (!button.markdown_cache) {
     return;
   }
-  const MarkdownLayoutCache &cache = *button->markdown_cache;
+  const MarkdownLayoutCache &cache = *button.markdown_cache;
   if (cache.md_layout.items.is_empty()) {
     return;
   }
 
-  Block *block = button->block;
-  const float aspect = block->aspect;
+  Block &block = *button.block;
+  const float aspect = block.aspect;
   wmOperatorType *ot = WM_operatortype_find("WM_OT_url_open", false);
   if (!ot) {
     return;
@@ -1290,12 +1290,12 @@ static void create_link_buttons_for_label(ButtonLabel *button)
     const float font_height = (ascender_px - descender_px) * aspect;
     const float width = BLF_width(text_item.fontid, text.data(), text.size()) * aspect;
 
-    const float x = button->rect.xmin + text_item.x * aspect;
-    const float y = button->rect.ymax + (text_item.y + descender_px) * aspect;
+    const float x = button.rect.xmin + text_item.x * aspect;
+    const float y = button.rect.ymax + (text_item.y + descender_px) * aspect;
 
     const EmbossType previous_emboss = block_emboss_get(block);
     block_emboss_set(block, EmbossType::None);
-    Button *but = uiDefIconBut(block,
+    Button &but = uiDefIconBut(&block,
                                ButtonType::But,
                                ICON_NONE,
                                x,
@@ -1308,9 +1308,9 @@ static void create_link_buttons_for_label(ButtonLabel *button)
                                std::nullopt);
     block_emboss_set(block, previous_emboss);
 
-    static_cast<ButtonPush *>(but)->draw_as_link = true;
+    static_cast<ButtonPush *>(&but)->draw_as_link = true;
 
-    PointerRNA props = WM_operator_properties_create_ptr(ot);
+    PointerRNA props = WM_operator_properties_create_ptr(*ot);
     RNA_string_set(&props, "url", std::string(*text_item.url).c_str());
     button_operator_set(but, ot, wm::OpCallContext::InvokeDefault, &props);
 
@@ -1332,16 +1332,16 @@ static void create_link_buttons_for_label(ButtonLabel *button)
   }
 }
 
-void label_markdown_create_link_buttons(Block *block)
+void label_markdown_create_link_buttons(const Block &block)
 {
   Vector<ButtonLabel *> markdown_labels;
-  for (Button &but : block->buttons()) {
-    if (button_label_is_markdown(&but)) {
+  for (Button &but : block.buttons()) {
+    if (button_label_is_markdown(but)) {
       markdown_labels.append(static_cast<ButtonLabel *>(&but));
     }
   }
   for (ButtonLabel *label : markdown_labels) {
-    create_link_buttons_for_label(label);
+    create_link_buttons_for_label(*label);
   }
 }
 
@@ -1350,7 +1350,7 @@ static MarkdownLayoutCacheKey markdown_layout_key_for_button(const ButtonLabel &
   const float aspect = button.block->aspect;
   MarkdownLayoutCacheKey key;
   key.text = button.str;
-  key.wrap_width_px = std::max<int>(std::ceil(BLI_rctf_size_x(&button.rect) / aspect), 0);
+  key.wrap_width_px = std::max<int>(std::ceil(BLI_rctf_size_x(button.rect) / aspect), 0);
   key.pixels_per_point = UI_SCALE_FAC / aspect;
   key.markdown_layout_generation = markdown_layout_generation;
   return key;
@@ -1362,52 +1362,52 @@ static void markdown_apply_button_height(ButtonLabel &button)
                      button.markdown_cache->md_layout.content_height * button.block->aspect;
 }
 
-void label_markdown_resolve(ButtonLabel *button)
+void label_markdown_resolve(ButtonLabel &button)
 {
-  const MarkdownLayoutCacheKey cache_lookup_key = markdown_layout_key_for_button(*button);
+  const MarkdownLayoutCacheKey cache_lookup_key = markdown_layout_key_for_button(button);
   {
     /* Try to reuse an already attached cache. */
-    if (button->markdown_cache) {
-      const MarkdownLayoutCache &cache = *button->markdown_cache;
+    if (button.markdown_cache) {
+      const MarkdownLayoutCache &cache = *button.markdown_cache;
       if (cache.key != cache_lookup_key) {
-        button->markdown_cache.reset();
+        button.markdown_cache.reset();
       }
     }
     /* Try to take a matching cache from the previous block. */
-    if (!button->markdown_cache && button->block->oldblock) {
+    if (!button.markdown_cache && button.block->oldblock) {
       int i = 0;
-      for (std::shared_ptr<MarkdownLayoutCache> &cache_ptr :
-           button->block->oldblock->markdown_layout_cache)
+      for (const std::shared_ptr<MarkdownLayoutCache> &cache_ptr :
+           button.block->oldblock->markdown_layout_cache)
       {
-        MarkdownLayoutCache &cache = *cache_ptr;
+        const MarkdownLayoutCache &cache = *cache_ptr;
         if (cache.key == cache_lookup_key) {
-          button->markdown_cache = cache_ptr;
+          button.markdown_cache = cache_ptr;
           break;
         }
         i++;
       }
-      if (button->markdown_cache) {
-        button->block->oldblock->markdown_layout_cache.remove(i);
+      if (button.markdown_cache) {
+        button.block->oldblock->markdown_layout_cache.remove(i);
       }
     }
-    if (button->markdown_cache) {
-      button->block->markdown_layout_cache.append(button->markdown_cache);
-      markdown_apply_button_height(*button);
+    if (button.markdown_cache) {
+      button.block->markdown_layout_cache.append(button.markdown_cache);
+      markdown_apply_button_height(button);
       return;
     }
   }
 
-  button->markdown_cache = std::make_shared<MarkdownLayoutCache>();
-  MarkdownLayoutCache &cache = *button->markdown_cache;
+  button.markdown_cache = std::make_shared<MarkdownLayoutCache>();
+  MarkdownLayoutCache &cache = *button.markdown_cache;
   cache.key = cache_lookup_key;
   /* Copy the string to the cache so that references into it can be preserved. */
   cache.key.text = cache.scope.allocator().copy_string(cache.key.text);
-  button->block->markdown_layout_cache.append(button->markdown_cache);
+  button.block->markdown_layout_cache.append(button.markdown_cache);
 
   MarkdownLayouter layouter(cache);
   layouter.compute_layout();
 
-  markdown_apply_button_height(*button);
+  markdown_apply_button_height(button);
 }
 
 struct MarkdownDrawColors {
@@ -1437,10 +1437,10 @@ static MarkdownDrawColors markdown_draw_colors_init(const uchar color[4])
   constexpr float quote_dimmed_blend = 0.3f;
   constexpr float code_span_fill_blend = 0.20f;
 
-  const bTheme *btheme = theme::theme_get();
-  const uchar *code_box_fill_color = btheme->tui.wcol_box.inner;
-  const uchar *code_box_border_color = btheme->tui.wcol_box.outline;
-  const uchar *code_box_text_color = btheme->tui.wcol_box.text;
+  const bTheme &btheme = *theme::theme_get();
+  const uchar *code_box_fill_color = btheme.tui.wcol_box.inner;
+  const uchar *code_box_border_color = btheme.tui.wcol_box.outline;
+  const uchar *code_box_text_color = btheme.tui.wcol_box.text;
 
   theme::get_color_blend_shade_3ubv(color, back_color, quote_dimmed_blend, 0, colors.quote_dimmed);
   colors.quote_dimmed.a = color[3];
@@ -1471,17 +1471,17 @@ static MarkdownDrawColors markdown_draw_colors_init(const uchar color[4])
   return colors;
 }
 
-void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const rcti *rect)
+void label_markdown_draw(const ButtonLabel &button, const uchar color[4], const rcti &rect)
 {
-  if (!button->markdown_cache || button->markdown_cache->md_layout.items.is_empty()) {
+  if (!button.markdown_cache || button.markdown_cache->md_layout.items.is_empty()) {
     return;
   }
 
-  const MarkdownLayoutCache &cache = *button->markdown_cache;
+  const MarkdownLayoutCache &cache = *button.markdown_cache;
   const MarkdownDrawColors colors = [&]() {
     MarkdownDrawColors colors = markdown_draw_colors_init(color);
 
-    if (button->flag & BUT_REDALERT) {
+    if (button.flag & BUT_REDALERT) {
       ColorTheme4b alert_color;
       theme::get_color_4ubv(TH_REDALERT, alert_color);
       const float red_alpha = float(alert_color[3]) / 255.0f;
@@ -1496,9 +1496,8 @@ void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const 
     return colors;
   }();
 
-  const bTheme *btheme = theme::theme_get();
-  const float corner_radius = btheme->tui.wcol_box.roundness * U.widget_unit /
-                              button->block->aspect;
+  const bTheme &btheme = *theme::theme_get();
+  const float corner_radius = btheme.tui.wcol_box.roundness * U.widget_unit / button.block->aspect;
 
   for (const MarkdownItem &item : cache.md_layout.items) {
     const auto *code_box = std::get_if<MarkdownItemCodeBox>(&item);
@@ -1507,14 +1506,14 @@ void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const 
     }
 
     rctf box_rect = code_box->rect;
-    box_rect.xmin += rect->xmin;
-    box_rect.xmax += rect->xmin;
-    box_rect.ymax += rect->ymax;
-    box_rect.ymin += rect->ymax;
+    box_rect.xmin += rect.xmin;
+    box_rect.xmax += rect.xmin;
+    box_rect.ymax += rect.ymax;
+    box_rect.ymin += rect.ymax;
 
     draw_roundbox_corner_set(CNR_ALL);
     if (code_box->kind == MarkdownItemCodeBox::Kind::Block) {
-      draw_roundbox_4fv_ex(&box_rect,
+      draw_roundbox_4fv_ex(box_rect,
                            colors.code_box_fill,
                            nullptr,
                            1.0f,
@@ -1524,7 +1523,7 @@ void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const 
     }
     else {
       draw_roundbox_4fv_ex(
-          &box_rect, colors.code_span_fill, nullptr, 1.0f, nullptr, 0.0f, corner_radius);
+          box_rect, colors.code_span_fill, nullptr, 1.0f, nullptr, 0.0f, corner_radius);
     }
   }
 
@@ -1556,14 +1555,14 @@ void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const 
           BLF_color4ubv(text_item->fontid, color);
         }
       }
-      const float x = rect->xmin + text_item->x;
-      const float y = rect->ymax + text_item->y;
+      const float x = rect.xmin + text_item->x;
+      const float y = rect.ymax + text_item->y;
       BLF_position(text_item->fontid, x, y, 0.0f);
       BLF_draw(text_item->fontid, text_item->text.data(), text_item->text.size());
       markdown_disable_item_font(*text_item);
     }
     else if (const auto *rule_item = std::get_if<MarkdownItemHorizontalRule>(&item)) {
-      const float y = rect->ymax + rule_item->y;
+      const float y = rect.ymax + rule_item->y;
       const float half_width = 0.5f * std::max(1.0f, std::round(cache.key.pixels_per_point));
 
       const uint pos = GPU_vertformat_attr_add(
@@ -1571,13 +1570,13 @@ void label_markdown_draw(const ButtonLabel *button, const uchar color[4], const 
       immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
       GPU_blend(GPU_BLEND_ALPHA);
       immUniformColor4ubv(colors.horizontal_rule);
-      immRectf(pos, rect->xmin, y - half_width, rect->xmax, y + half_width);
+      immRectf(pos, rect.xmin, y - half_width, rect.xmax, y + half_width);
       GPU_blend(GPU_BLEND_NONE);
       immUnbindProgram();
     }
     else if (const auto *quote_line = std::get_if<MarkdownItemQuoteLine>(&item)) {
-      const float x = rect->xmin + quote_line->x;
-      const float y_top = rect->ymax + quote_line->y;
+      const float x = rect.xmin + quote_line->x;
+      const float y_top = rect.ymax + quote_line->y;
       const float y_bottom = y_top - quote_line->height;
       const float half_width = std::max(1.0f, std::round(cache.key.pixels_per_point));
 
@@ -1692,17 +1691,17 @@ static short md_dev_config_detail_label_width()
   return short(5.0f * UI_UNIT_X);
 }
 
-static void label_markdown_dev_config_col_label(Block *block,
+static void label_markdown_dev_config_col_label(Block &block,
                                                 Layout &col,
                                                 const StringRef label,
                                                 const short width)
 {
   block_layout_set_current(block, &col);
   uiDefBut(
-      block, ButtonType::Label, label, 0, 0, width, UI_UNIT_Y, nullptr, 0.0f, 0.0f, std::nullopt);
+      &block, ButtonType::Label, label, 0, 0, width, UI_UNIT_Y, nullptr, 0.0f, 0.0f, std::nullopt);
 }
 
-static void label_markdown_dev_config_num(Block *block,
+static void label_markdown_dev_config_num(Block &block,
                                           Layout &col,
                                           float *value,
                                           const float min,
@@ -1712,7 +1711,7 @@ static void label_markdown_dev_config_num(Block *block,
                                           const StringRef tip)
 {
   block_layout_set_current(block, &col);
-  Button *but = uiDefButV(block,
+  Button &but = uiDefButV(&block,
                           ButtonType::Num,
                           "",
                           0,
@@ -1728,7 +1727,7 @@ static void label_markdown_dev_config_num(Block *block,
   button_func_set(but, label_markdown_dev_config_update);
 }
 
-static void label_markdown_dev_config_int(Block *block,
+static void label_markdown_dev_config_int(Block &block,
                                           Layout &col,
                                           int *value,
                                           const float min,
@@ -1738,7 +1737,7 @@ static void label_markdown_dev_config_int(Block *block,
                                           const StringRef tip)
 {
   block_layout_set_current(block, &col);
-  Button *but = uiDefButV(block,
+  Button &but = uiDefButV(&block,
                           ButtonType::Num,
                           "",
                           0,
@@ -1754,18 +1753,18 @@ static void label_markdown_dev_config_int(Block *block,
   button_func_set(but, label_markdown_dev_config_update);
 }
 
-static void label_markdown_dev_config_checkbox(Block *block,
+static void label_markdown_dev_config_checkbox(Block &block,
                                                Layout &col,
                                                bool *value,
                                                const StringRef tip)
 {
   block_layout_set_current(block, &col);
-  Button *but = uiDefButV(
-      block, ButtonType::Checkbox, "", 0, 0, UI_UNIT_X, UI_UNIT_Y, value, 0, 0, tip);
+  Button &but = uiDefButV(
+      &block, ButtonType::Checkbox, "", 0, 0, UI_UNIT_X, UI_UNIT_Y, value, 0, 0, tip);
   button_func_set(but, label_markdown_dev_config_update);
 }
 
-static void label_markdown_dev_config_headers_table(Block *block, Layout &panel_col)
+static void label_markdown_dev_config_headers_table(Block &block, Layout &panel_col)
 {
   Layout &table = panel_col.row(false);
   table.alignment_set(LayoutAlign::Expand);
@@ -1820,7 +1819,7 @@ static void label_markdown_dev_config_headers_table(Block *block, Layout &panel_
   }
 }
 
-static void label_markdown_dev_config_block_margins_table(Block *block, Layout &panel_col)
+static void label_markdown_dev_config_block_margins_table(Block &block, Layout &panel_col)
 {
   Layout &table = panel_col.row(false);
   table.alignment_set(LayoutAlign::Expand);
@@ -1873,7 +1872,7 @@ static void label_markdown_dev_config_block_margins_table(Block *block, Layout &
   }
 }
 
-static void label_markdown_dev_config_list_spacing_table(Block *block, Layout &panel_col)
+static void label_markdown_dev_config_list_spacing_table(Block &block, Layout &panel_col)
 {
   Layout &table = panel_col.row(false);
   table.alignment_set(LayoutAlign::Expand);
@@ -1928,7 +1927,7 @@ struct MarkdownDevConfigDetailColumn {
 };
 
 static void label_markdown_dev_config_details_row(
-    Block *block, Layout &panel_col, const Span<MarkdownDevConfigDetailColumn> columns)
+    Block &block, Layout &panel_col, const Span<MarkdownDevConfigDetailColumn> columns)
 {
   Layout &table = panel_col.row(false);
   table.alignment_set(LayoutAlign::Expand);
@@ -1948,7 +1947,7 @@ static void label_markdown_dev_config_details_row(
   }
 }
 
-static void label_markdown_dev_config_details_table(Block *block, Layout &panel_col)
+static void label_markdown_dev_config_details_table(Block &block, Layout &panel_col)
 {
   const MarkdownDevConfigDetailColumn general_columns[] = {
       {IFACE_("Quote Bar"),
@@ -2025,8 +2024,8 @@ static void label_markdown_dev_config_details_table(Block *block, Layout &panel_
 
 void label_markdown_dev_config(Layout &layout)
 {
-  Block *block = layout.block();
-  bContext *C = static_cast<bContext *>(block->evil_C);
+  Block &block = *layout.block();
+  const bContext *C = static_cast<bContext *>(block.evil_C);
   if (!C) {
     return;
   }
@@ -2053,7 +2052,7 @@ void label_markdown_dev_config(Layout &layout)
   col.separator();
   Layout &copy_row = col.row(false);
   block_layout_set_current(block, &copy_row);
-  Button *copy_but = uiDefBut(block,
+  Button &copy_but = uiDefBut(&block,
                               ButtonType::But,
                               IFACE_("Copy Style to Clipboard"),
                               0,

@@ -99,12 +99,12 @@ ProjectVariable::ProjectVariable(StringRef name, ProjectVariableType type)
     }
 
     case ProjectVariableType::STRING: {
-      tmp_property = IDP_NewString("", name, eIDPropertyFlag(0));
+      tmp_property = &IDP_NewString("", name, eIDPropertyFlag(0));
       break;
     }
   }
 
-  IDP_ui_data_ensure(tmp_property);
+  IDP_ui_data_ensure(*tmp_property);
   tmp_property->ui_data->description = BLI_strdup("");
 
   this->prop() = *tmp_property;
@@ -252,7 +252,7 @@ StringRefNull BlenderProject::get_splash_image_path() const
   return StringRefNull(this->splash_image_path_);
 }
 
-int BlenderProject::find_variable_index(ProjectVariable *var)
+int BlenderProject::find_variable_index(ProjectVariable *var) const
 {
   BLI_assert(var != nullptr);
   if (var == nullptr) {
@@ -476,7 +476,7 @@ bool BKE_blender_project_init(StringRef name, StringRef root_path)
   return true;
 }
 
-void BKE_blender_project_refresh(Main *bmain, const char *filepath)
+void BKE_blender_project_refresh(const Main *bmain, const char *filepath)
 {
   if (!bmain || !filepath[0]) {
     return;
@@ -489,7 +489,7 @@ void BKE_blender_project_refresh(Main *bmain, const char *filepath)
     return;
   }
 
-  bke::BlenderProject *project = BKE_blender_project_get(bmain);
+  const bke::BlenderProject *project = BKE_blender_project_get(bmain);
   if (project != nullptr && new_root_path == project->get_root_path()) {
     /* Same project as before, do nothing. */
     return;

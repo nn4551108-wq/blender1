@@ -257,9 +257,9 @@ bool BKE_lib_query_foreachid_iter_stop(const LibraryForeachIDData *data);
 void BKE_lib_query_foreachid_process(LibraryForeachIDData *data,
                                      ID **id_pp,
                                      LibraryForeachIDCallbackFlag cb_flag);
-LibraryForeachIDFlag BKE_lib_query_foreachid_process_flags_get(const LibraryForeachIDData *data);
-Main *BKE_lib_query_foreachid_process_main_get(const LibraryForeachIDData *data);
-int BKE_lib_query_foreachid_process_callback_flag_override(LibraryForeachIDData *data,
+LibraryForeachIDFlag BKE_lib_query_foreachid_process_flags_get(const LibraryForeachIDData &data);
+Main *BKE_lib_query_foreachid_process_main_get(const LibraryForeachIDData &data);
+int BKE_lib_query_foreachid_process_callback_flag_override(LibraryForeachIDData &data,
                                                            LibraryForeachIDCallbackFlag cb_flag,
                                                            bool do_replace);
 
@@ -312,7 +312,7 @@ int BKE_lib_query_foreachid_process_callback_flag_override(LibraryForeachIDData 
  * cases they still behave as regular IDs.
  */
 void BKE_library_foreach_ID_embedded(LibraryForeachIDData *data, ID **id_pp);
-void BKE_lib_query_idpropertiesForeachIDLink_callback(IDProperty *id_prop, void *user_data);
+void BKE_lib_query_idpropertiesForeachIDLink_callback(IDProperty &id_prop, void *user_data);
 
 /**
  * Loop over all of the ID's this data-block links to.
@@ -361,8 +361,8 @@ void BKE_library_foreach_ID_link(Main *bmain,
  */
 void BKE_library_foreach_subdata_id(
     Main *bmain,
-    ID *owner_id,
-    ID *self_id,
+    ID &owner_id,
+    ID &self_id,
     FunctionRef<void(LibraryForeachIDData *data)> subdata_foreach_id,
     FunctionRef<LibraryIDLinkCallback> callback,
     void *user_data,
@@ -391,7 +391,7 @@ int BKE_library_ID_use_ID(ID *id_user, ID *id_used);
  * This is a 'simplified' abstract version of #BKE_library_foreach_ID_link() above,
  * quite useful to reduce useless iterations in some cases.
  */
-bool BKE_library_id_can_use_idtype(ID *owner_id, short id_type_used);
+bool BKE_library_id_can_use_idtype(const ID *owner_id, short id_type_used);
 
 /**
  * Given the owner_id return the type of id_types it can use as a filter_id.
@@ -403,19 +403,19 @@ uint64_t BKE_library_id_can_use_filter_id(const ID *owner_id,
 /**
  * Check whether given ID is used locally (i.e. by another non-linked ID).
  */
-bool BKE_library_ID_is_locally_used(Main *bmain, void *idv);
+bool BKE_library_ID_is_locally_used(Main &bmain, void *idv);
 /**
  * Check whether given ID is used indirectly (i.e. by another linked ID).
  */
-bool BKE_library_ID_is_indirectly_used(Main *bmain, void *idv);
+bool BKE_library_ID_is_indirectly_used(Main &bmain, void *idv);
 /**
  * Combine #BKE_library_ID_is_locally_used() and #BKE_library_ID_is_indirectly_used()
  * in a single call.
  */
-void BKE_library_ID_test_usages(Main *bmain,
+void BKE_library_ID_test_usages(Main &bmain,
                                 void *idv,
-                                bool *r_is_used_local,
-                                bool *r_is_used_linked);
+                                bool &r_is_used_local,
+                                bool &r_is_used_linked);
 
 /** Parameters and result data structure for the 'unused IDs' functions below. */
 struct LibQueryUnusedIDsData {
@@ -479,7 +479,7 @@ struct LibQueryUnusedIDsData {
  *
  * \param parameters: Input options and return values.
  */
-void BKE_lib_query_unused_ids_amounts(Main *bmain, LibQueryUnusedIDsData &parameters);
+void BKE_lib_query_unused_ids_amounts(Main &bmain, LibQueryUnusedIDsData &parameters);
 /**
  * Tag all unused IDs (a.k.a 'orphaned').
  *
@@ -493,7 +493,7 @@ void BKE_lib_query_unused_ids_amounts(Main *bmain, LibQueryUnusedIDsData &parame
  *
  * \param tag: the ID tag to use to mark the ID as unused. Should never be `0`.
  */
-void BKE_lib_query_unused_ids_tag(Main *bmain, int tag, LibQueryUnusedIDsData &parameters);
+void BKE_lib_query_unused_ids_tag(Main &bmain, int tag, LibQueryUnusedIDsData &parameters);
 
 /**
  * Detect orphaned linked data blocks (i.e. linked data not used (directly or indirectly)

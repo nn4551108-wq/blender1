@@ -84,6 +84,6 @@ class RegionView3DRuntime : NonCopyable, NonMovable {
 /**
  * Get both the lock flags of the region view 3D and its runtime.
  */
-eRegionView3D_ViewLock region_view3d_lock_flags_get(const RegionView3D *rv3d);
+eRegionView3D_ViewLock region_view3d_lock_flags_get(const RegionView3D &rv3d);
 
 }  // namespace blender::bke

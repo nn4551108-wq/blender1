@@ -183,7 +183,7 @@ struct PChart {
   bool skip_flush;
 };
 
-static float p_chart_minimum_area_angle(PChart *chart);
+static float p_chart_minimum_area_angle(PChart &chart);
 
 /* PHash
  * - special purpose hash that keeps all its elements in a single linked list.
@@ -200,19 +200,19 @@ static int PHashSizes[] = {
 #define PHASH_hash(ph, item) (uintptr_t(item) % uint((ph)->cursize))
 #define PHASH_edge(v1, v2) (((v1) < (v2)) ? ((v1) * 39) ^ ((v2) * 31) : ((v1) * 31) ^ ((v2) * 39))
 
-static PHash *phash_new(PHashLink **list, int sizehint)
+static PHash &phash_new(PHashLink **list, int sizehint)
 {
-  PHash *ph = MEM_new_zeroed<PHash>("PHash");
-  ph->size = 0;
-  ph->cursize_id = 0;
-  ph->list = list;
+  PHash &ph = *MEM_new_zeroed<PHash>("PHash");
+  ph.size = 0;
+  ph.cursize_id = 0;
+  ph.list = list;
 
-  while (PHashSizes[ph->cursize_id] < sizehint) {
-    ph->cursize_id++;
+  while (PHashSizes[ph.cursize_id] < sizehint) {
+    ph.cursize_id++;
   }
 
-  ph->cursize = PHashSizes[ph->cursize_id];
-  ph->buckets = MEM_new_array_zeroed<PHashLink *>(ph->cursize, "PHashBuckets");
+  ph.cursize = PHashSizes[ph.cursize_id];
+  ph.buckets = MEM_new_array_zeroed<PHashLink *>(ph.cursize, "PHashBuckets");
 
   return ph;
 }
@@ -227,9 +227,9 @@ static void phash_safe_delete(PHash **pph)
   *pph = nullptr;
 }
 
-static int phash_size(PHash *ph)
+static int phash_size(const PHash &ph)
 {
-  return ph->size;
+  return ph.size;
 }
 
 static void phash_insert(PHash *ph, PHashLink *link)
@@ -285,7 +285,7 @@ static PHashLink *phash_lookup(PHash *ph, PHashKey key)
   return link;
 }
 
-static PHashLink *phash_next(PHash *ph, PHashKey key, PHashLink *link)
+static PHashLink *phash_next(const PHash *ph, PHashKey key, PHashLink *link)
 {
   uintptr_t hash = PHASH_hash(ph, key);
 
@@ -308,12 +308,12 @@ static PHashLink *phash_next(PHash *ph, PHashKey key, PHashLink *link)
 static void fix_large_angle(const float v_fix[3],
                             const float v1[3],
                             const float v2[3],
-                            double *r_fix,
-                            double *r_a1,
-                            double *r_a2)
+                            double &r_fix,
+                            double &r_a1,
+                            double &r_a2)
 {
   const double max_angle = DEG2RAD(179.0);
-  const double fix_amount = *r_fix - max_angle;
+  const double fix_amount = r_fix - max_angle;
   if (fix_amount < 0.0f) {
     return; /* angle is reasonable, i.e. less than 179 degrees. */
   }
@@ -343,21 +343,21 @@ static void fix_large_angle(const float v_fix[3],
   const double weight = (sum > 1e-20f) ? dist_v2 / sum : 0.5f;
 
   /* Ensure sum of angles in triangle is unchanged. */
-  *r_fix -= fix_amount;
-  *r_a1 += fix_amount * weight;
-  *r_a2 += fix_amount * (1.0f - weight);
+  r_fix -= fix_amount;
+  r_a1 += fix_amount * weight;
+  r_a2 += fix_amount * (1.0f - weight);
 }
 
 static void p_triangle_angles(const float v1[3],
                               const float v2[3],
                               const float v3[3],
-                              double *r_a1,
-                              double *r_a2,
-                              double *r_a3)
+                              double &r_a1,
+                              double &r_a2,
+                              double &r_a3)
 {
-  *r_a1 = angle_v3v3v3(v3, v1, v2);
-  *r_a2 = angle_v3v3v3(v1, v2, v3);
-  *r_a3 = angle_v3v3v3(v2, v3, v1);
+  r_a1 = angle_v3v3v3(v3, v1, v2);
+  r_a2 = angle_v3v3v3(v1, v2, v3);
+  r_a3 = angle_v3v3v3(v2, v3, v1);
 
   /* Fix for degenerate geometry e.g. v1 = sum(v2 + v3). See #100874 */
   fix_large_angle(v1, v2, v3, r_a1, r_a2, r_a3);
@@ -365,14 +365,14 @@ static void p_triangle_angles(const float v1[3],
   fix_large_angle(v3, v1, v2, r_a3, r_a1, r_a2);
 
   /* Workaround for degenerate geometry, e.g. v1 == v2 == v3. */
-  *r_a1 = max_dd(*r_a1, 0.001f);
-  *r_a2 = max_dd(*r_a2, 0.001f);
-  *r_a3 = max_dd(*r_a3, 0.001f);
+  r_a1 = max_dd(r_a1, 0.001f);
+  r_a2 = max_dd(r_a2, 0.001f);
+  r_a3 = max_dd(r_a3, 0.001f);
 }
 
-static void p_face_angles(PFace *f, double *r_a1, double *r_a2, double *r_a3)
+static void p_face_angles(PFace &f, double &r_a1, double &r_a2, double &r_a3)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
   p_triangle_angles(v1->co, v2->co, v3->co, r_a1, r_a2, r_a3);
@@ -395,17 +395,17 @@ static void p_triangle_cos(const float v1[3],
   *r_cos3 = p_vec_cos(v2, v3, v1);
 }
 
-static void UNUSED_FUNCTION(p_face_cos)(PFace *f, float *r_cos1, float *r_cos2, float *r_cos3)
+static void UNUSED_FUNCTION(p_face_cos)(PFace &f, float *r_cos1, float *r_cos2, float *r_cos3)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
   p_triangle_cos(v1->co, v2->co, v3->co, r_cos1, r_cos2, r_cos3);
 }
 
-static float p_face_area(PFace *f)
+static float p_face_area(PFace &f)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
   return area_tri_v3(v1->co, v2->co, v3->co);
@@ -416,47 +416,47 @@ static float p_area_signed(const float v1[2], const float v2[2], const float v3[
   return 0.5f * (((v2[0] - v1[0]) * (v3[1] - v1[1])) - ((v3[0] - v1[0]) * (v2[1] - v1[1])));
 }
 
-static float p_face_uv_area_signed(PFace *f)
+static float p_face_uv_area_signed(PFace &f)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
   return 0.5f * (((v2->uv[0] - v1->uv[0]) * (v3->uv[1] - v1->uv[1])) -
                  ((v3->uv[0] - v1->uv[0]) * (v2->uv[1] - v1->uv[1])));
 }
 
-static float p_edge_length(PEdge *e)
+static float p_edge_length(const PEdge &e)
 {
-  return len_v3v3(e->vert->co, e->next->vert->co);
+  return len_v3v3(e.vert->co, e.next->vert->co);
 }
 
-static float p_edge_length_squared(PEdge *e)
+static float p_edge_length_squared(const PEdge &e)
 {
-  return len_squared_v3v3(e->vert->co, e->next->vert->co);
+  return len_squared_v3v3(e.vert->co, e.next->vert->co);
 }
 
-static float p_edge_uv_length(PEdge *e)
+static float p_edge_uv_length(const PEdge &e)
 {
-  return len_v2v2(e->vert->uv, e->next->vert->uv);
+  return len_v2v2(e.vert->uv, e.next->vert->uv);
 }
 
-static void p_chart_uv_bbox(PChart *chart, float minv[2], float maxv[2])
+static void p_chart_uv_bbox(const PChart &chart, float minv[2], float maxv[2])
 {
-  PVert *v;
+  const PVert *v;
 
   INIT_MINMAX2(minv, maxv);
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     minmax_v2v2_v2(minv, maxv, v->uv);
   }
 }
 
-static float p_chart_uv_area(PChart *chart)
+static float p_chart_uv_area(PChart &chart)
 {
   float area = 0.0f;
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
-    area += fabsf(p_face_uv_area_signed(f));
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
+    area += fabsf(p_face_uv_area_signed(*f));
   }
 
   return area;
@@ -474,59 +474,59 @@ static void p_chart_uv_scale(PChart *chart, const float scale)
   }
 }
 
-static void uv_parametrizer_scale_x(ParamHandle *phandle, const float scale_x)
+static void uv_parametrizer_scale_x(ParamHandle &phandle, const float scale_x)
 {
   if (scale_x == 1.0f) {
     return; /* Identity transform. */
   }
 
   /* Scale every chart. */
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
       v->uv[0] *= scale_x; /* Only scale x axis. */
     }
   }
 }
 
-static void p_chart_uv_rotate(PChart *chart, float angle)
+static void p_chart_uv_rotate(PChart &chart, float angle)
 {
   if (angle == 0.0f) {
     return;
   }
   const float cos_angle = cosf(angle);
   const float sin_angle = sinf(angle);
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
-    float x = v->uv[0] - chart->origin[0];
-    float y = v->uv[1] - chart->origin[1];
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
+    float x = v->uv[0] - chart.origin[0];
+    float y = v->uv[1] - chart.origin[1];
     float x_rot = cos_angle * x - sin_angle * y;
     float y_rot = sin_angle * x + cos_angle * y;
-    v->uv[0] = x_rot + chart->origin[0];
-    v->uv[1] = y_rot + chart->origin[1];
+    v->uv[0] = x_rot + chart.origin[0];
+    v->uv[1] = y_rot + chart.origin[1];
   }
 }
 
-static void p_chart_uv_translate(PChart *chart, const float trans[2])
+static void p_chart_uv_translate(PChart &chart, const float trans[2])
 {
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     v->uv[0] += trans[0];
     v->uv[1] += trans[1];
   }
 }
 
-static void p_chart_uv_transform(PChart *chart, const float mat[2][2])
+static void p_chart_uv_transform(PChart &chart, const float mat[2][2])
 {
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     mul_m2_v2(mat, v->uv);
   }
 }
 
-static void p_chart_uv_to_array(PChart *chart, MutableSpan<float2> points)
+static void p_chart_uv_to_array(const PChart &chart, MutableSpan<float2> points)
 {
-  PVert *v;
+  const PVert *v;
   uint i = 0;
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     copy_v2_v2(points[i++], v->uv);
   }
 }
@@ -554,24 +554,24 @@ static bool p_intersect_line_2d_dir(const float v1[2],
 
 /* Topological Utilities */
 
-static PEdge *p_wheel_edge_next(PEdge *e)
+static PEdge *p_wheel_edge_next(PEdge &e)
 {
-  return e->next->next->pair;
+  return e.next->next->pair;
 }
 
-static const PEdge *p_wheel_edge_next(const PEdge *e)
+static const PEdge *p_wheel_edge_next(const PEdge &e)
 {
-  return e->next->next->pair;
+  return e.next->next->pair;
 }
 
-static PEdge *p_wheel_edge_prev(PEdge *e)
+static PEdge *p_wheel_edge_prev(PEdge &e)
 {
-  return (e->pair) ? e->pair->next : nullptr;
+  return (e.pair) ? e.pair->next : nullptr;
 }
 
-static PEdge *p_boundary_edge_next(PEdge *e)
+static PEdge *p_boundary_edge_next(PEdge &e)
 {
-  return e->next->vert->edge;
+  return e.next->vert->edge;
 }
 
 static PEdge *p_boundary_edge_prev(PEdge *e)
@@ -580,20 +580,20 @@ static PEdge *p_boundary_edge_prev(PEdge *e)
 
   do {
     last = we;
-    we = p_wheel_edge_next(we);
+    we = p_wheel_edge_next(*we);
   } while (we && (we != e));
 
   return last->next->next;
 }
 
-static bool p_vert_interior(PVert *v)
+static bool p_vert_interior(const PVert &v)
 {
-  return v->edge->pair;
+  return v.edge->pair;
 }
 
-static void p_face_flip(PFace *f)
+static void p_face_flip(PFace &f)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
   int f1 = e1->flag, f2 = e2->flag, f3 = e3->flag;
   float *orig_uv1 = e1->orig_uv, *orig_uv2 = e2->orig_uv, *orig_uv3 = e3->orig_uv;
@@ -636,66 +636,66 @@ static void p_chart_topological_sanity_check(PChart *chart)
 
 /* Loading / Flushing */
 
-static void p_vert_load_pin_select_uvs(ParamHandle *handle, PVert *v)
+static void p_vert_load_pin_select_uvs(const ParamHandle &handle, PVert &v)
 {
   PEdge *e;
   int nedges = 0, npins = 0;
   float pinuv[2];
 
-  v->uv[0] = v->uv[1] = 0.0f;
+  v.uv[0] = v.uv[1] = 0.0f;
   pinuv[0] = pinuv[1] = 0.0f;
-  e = v->edge;
+  e = v.edge;
   do {
     if (e->orig_uv) {
       if (e->flag & PEDGE_SELECT) {
-        v->flag |= PVERT_SELECT;
+        v.flag |= PVERT_SELECT;
       }
 
       if (e->flag & PEDGE_PIN) {
-        pinuv[0] += e->orig_uv[0] * handle->aspect_y;
+        pinuv[0] += e->orig_uv[0] * handle.aspect_y;
         pinuv[1] += e->orig_uv[1];
         npins++;
       }
       else {
-        v->uv[0] += e->orig_uv[0] * handle->aspect_y;
-        v->uv[1] += e->orig_uv[1];
+        v.uv[0] += e->orig_uv[0] * handle.aspect_y;
+        v.uv[1] += e->orig_uv[1];
       }
 
       nedges++;
     }
 
-    e = p_wheel_edge_next(e);
-  } while (e && e != (v->edge));
+    e = p_wheel_edge_next(*e);
+  } while (e && e != (v.edge));
 
   if (npins > 0) {
-    v->uv[0] = pinuv[0] / npins;
-    v->uv[1] = pinuv[1] / npins;
-    v->flag |= PVERT_PIN;
+    v.uv[0] = pinuv[0] / npins;
+    v.uv[1] = pinuv[1] / npins;
+    v.flag |= PVERT_PIN;
   }
   else if (nedges > 0) {
-    v->uv[0] /= nedges;
-    v->uv[1] /= nedges;
+    v.uv[0] /= nedges;
+    v.uv[1] /= nedges;
   }
 }
 
-static void p_chart_flush_collapsed_uvs(PChart *chart);
+static void p_chart_flush_collapsed_uvs(PChart &chart);
 
-static void p_flush_uvs(ParamHandle *handle, PChart *chart)
+static void p_flush_uvs(const ParamHandle &handle, PChart &chart)
 {
-  const float blend = handle->blend;
+  const float blend = handle.blend;
   const float invblend = 1.0f - blend;
-  const float invblend_x = invblend / handle->aspect_y;
-  for (PEdge *e = chart->edges; e; e = e->nextlink) {
+  const float invblend_x = invblend / handle.aspect_y;
+  for (PEdge *e = chart.edges; e; e = e->nextlink) {
     if (e->orig_uv) {
       e->orig_uv[0] = blend * e->old_uv[0] + invblend_x * e->vert->uv[0];
       e->orig_uv[1] = blend * e->old_uv[1] + invblend * e->vert->uv[1];
     }
   }
 
-  if (chart->collapsed_edges) {
+  if (chart.collapsed_edges) {
     p_chart_flush_collapsed_uvs(chart);
 
-    for (PEdge *e = chart->collapsed_edges; e; e = e->nextlink) {
+    for (PEdge *e = chart.collapsed_edges; e; e = e->nextlink) {
       if (e->orig_uv) {
         e->orig_uv[0] = blend * e->old_uv[0] + invblend_x * e->vert->uv[0];
         e->orig_uv[1] = blend * e->old_uv[1] + invblend * e->vert->uv[1];
@@ -704,9 +704,9 @@ static void p_flush_uvs(ParamHandle *handle, PChart *chart)
   }
 }
 
-static void p_face_backup_uvs(PFace *f)
+static void p_face_backup_uvs(PFace &f)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
 
   if (e1->orig_uv) {
     e1->old_uv[0] = e1->orig_uv[0];
@@ -722,9 +722,9 @@ static void p_face_backup_uvs(PFace *f)
   }
 }
 
-static void p_face_restore_uvs(PFace *f)
+static void p_face_restore_uvs(PFace &f)
 {
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
 
   if (e1->orig_uv) {
     e1->orig_uv[0] = e1->old_uv[0];
@@ -742,68 +742,68 @@ static void p_face_restore_uvs(PFace *f)
 
 /* Construction (use only during construction, relies on `u.key` being set). */
 
-static PVert *p_vert_add(
-    ParamHandle *handle, PHashKey key, const float co[3], const float weight, PEdge *e)
+static PVert &p_vert_add(
+    ParamHandle &handle, PHashKey key, const float co[3], const float weight, PEdge *e)
 {
-  PVert *v = static_cast<PVert *>(BLI_memarena_alloc(handle->arena, sizeof(*v)));
-  copy_v3_v3(v->co, co);
-  v->weight = weight;
+  PVert &v = *static_cast<PVert *>(BLI_memarena_alloc(handle.arena, sizeof(v)));
+  copy_v3_v3(v.co, co);
+  v.weight = weight;
 
   /* Sanity check, a single nan/inf point causes the entire result to be invalid.
    * Note that values within the calculation may _become_ non-finite,
    * so the rest of the code still needs to take this possibility into account. */
   for (int i = 0; i < 3; i++) {
-    if (!isfinite(v->co[i])) [[unlikely]] {
-      v->co[i] = 0.0f;
+    if (!isfinite(v.co[i])) [[unlikely]] {
+      v.co[i] = 0.0f;
     }
   }
 
-  v->u.key = key;
-  v->edge = e;
-  v->flag = 0;
+  v.u.key = key;
+  v.edge = e;
+  v.flag = 0;
 
   /* Unused, prevent uninitialized memory access on duplication. */
-  v->on_boundary_flag = false;
-  v->slim_id = 0;
+  v.on_boundary_flag = false;
+  v.slim_id = 0;
 
-  phash_insert(handle->hash_verts, reinterpret_cast<PHashLink *>(v));
+  phash_insert(handle.hash_verts, reinterpret_cast<PHashLink *>(&v));
 
   return v;
 }
 
-static PVert *p_vert_lookup(
-    ParamHandle *handle, PHashKey key, const float co[3], const float weight, PEdge *e)
+static PVert &p_vert_lookup(
+    ParamHandle &handle, PHashKey key, const float co[3], const float weight, PEdge *e)
 {
-  PVert *v = reinterpret_cast<PVert *>(phash_lookup(handle->hash_verts, key));
+  PVert *v = reinterpret_cast<PVert *>(phash_lookup(handle.hash_verts, key));
 
   if (v) {
-    return v;
+    return *v;
   }
   return p_vert_add(handle, key, co, weight, e);
 }
 
-static PVert *p_vert_copy(ParamHandle *handle, PVert *v)
+static PVert &p_vert_copy(ParamHandle &handle, PVert &v)
 {
-  PVert *nv = static_cast<PVert *>(BLI_memarena_alloc(handle->arena, sizeof(*nv)));
+  PVert &nv = *static_cast<PVert *>(BLI_memarena_alloc(handle.arena, sizeof(nv)));
 
-  copy_v3_v3(nv->co, v->co);
-  nv->uv[0] = v->uv[0];
-  nv->uv[1] = v->uv[1];
-  nv->u.key = v->u.key;
-  nv->edge = v->edge;
-  nv->flag = v->flag;
+  copy_v3_v3(nv.co, v.co);
+  nv.uv[0] = v.uv[0];
+  nv.uv[1] = v.uv[1];
+  nv.u.key = v.u.key;
+  nv.edge = v.edge;
+  nv.flag = v.flag;
 
-  nv->weight = v->weight;
-  nv->on_boundary_flag = v->on_boundary_flag;
-  nv->slim_id = v->slim_id;
+  nv.weight = v.weight;
+  nv.on_boundary_flag = v.on_boundary_flag;
+  nv.slim_id = v.slim_id;
 
   return nv;
 }
 
-static PEdge *p_edge_lookup(ParamHandle *handle, const PHashKey *vkeys)
+static PEdge *p_edge_lookup(ParamHandle &handle, const PHashKey *vkeys)
 {
   PHashKey key = PHASH_edge(vkeys[0], vkeys[1]);
-  PEdge *e = reinterpret_cast<PEdge *>(phash_lookup(handle->hash_edges, key));
+  PEdge *e = reinterpret_cast<PEdge *>(phash_lookup(handle.hash_edges, key));
 
   while (e) {
     if ((e->vert->u.key == vkeys[0]) && (e->next->vert->u.key == vkeys[1])) {
@@ -814,17 +814,17 @@ static PEdge *p_edge_lookup(ParamHandle *handle, const PHashKey *vkeys)
     }
 
     e = reinterpret_cast<PEdge *>(
-        phash_next(handle->hash_edges, key, reinterpret_cast<PHashLink *>(e)));
+        phash_next(handle.hash_edges, key, reinterpret_cast<PHashLink *>(e)));
   }
 
   return nullptr;
 }
 
-static int p_face_exists(ParamHandle *handle, const ParamKey *pvkeys, int i1, int i2, int i3)
+static int p_face_exists(ParamHandle &handle, const ParamKey *pvkeys, int i1, int i2, int i3)
 {
-  PHashKey *vkeys = const_cast<PHashKey *>(pvkeys);
+  const PHashKey *vkeys = const_cast<PHashKey *>(pvkeys);
   PHashKey key = PHASH_edge(vkeys[i1], vkeys[i2]);
-  PEdge *e = reinterpret_cast<PEdge *>(phash_lookup(handle->hash_edges, key));
+  PEdge *e = reinterpret_cast<PEdge *>(phash_lookup(handle.hash_edges, key));
 
   while (e) {
     if ((e->vert->u.key == vkeys[i1]) && (e->next->vert->u.key == vkeys[i2])) {
@@ -839,13 +839,13 @@ static int p_face_exists(ParamHandle *handle, const ParamKey *pvkeys, int i1, in
     }
 
     e = reinterpret_cast<PEdge *>(
-        phash_next(handle->hash_edges, key, reinterpret_cast<PHashLink *>(e)));
+        phash_next(handle.hash_edges, key, reinterpret_cast<PHashLink *>(e)));
   }
 
   return false;
 }
 
-static bool p_edge_implicit_seam(PEdge *e, PEdge *ep)
+static bool p_edge_implicit_seam(PEdge &e, PEdge &ep)
 {
   const float *uv1, *uv2, *uvp1, *uvp2;
   float limit[2];
@@ -853,50 +853,50 @@ static bool p_edge_implicit_seam(PEdge *e, PEdge *ep)
   limit[0] = 0.00001;
   limit[1] = 0.00001;
 
-  uv1 = e->orig_uv;
-  uv2 = e->next->orig_uv;
+  uv1 = e.orig_uv;
+  uv2 = e.next->orig_uv;
 
-  if (e->vert->u.key == ep->vert->u.key) {
-    uvp1 = ep->orig_uv;
-    uvp2 = ep->next->orig_uv;
+  if (e.vert->u.key == ep.vert->u.key) {
+    uvp1 = ep.orig_uv;
+    uvp2 = ep.next->orig_uv;
   }
   else {
-    uvp1 = ep->next->orig_uv;
-    uvp2 = ep->orig_uv;
+    uvp1 = ep.next->orig_uv;
+    uvp2 = ep.orig_uv;
   }
 
   if ((fabsf(uv1[0] - uvp1[0]) > limit[0]) || (fabsf(uv1[1] - uvp1[1]) > limit[1])) {
-    e->flag |= PEDGE_SEAM;
-    ep->flag |= PEDGE_SEAM;
+    e.flag |= PEDGE_SEAM;
+    ep.flag |= PEDGE_SEAM;
     return true;
   }
   if ((fabsf(uv2[0] - uvp2[0]) > limit[0]) || (fabsf(uv2[1] - uvp2[1]) > limit[1])) {
-    e->flag |= PEDGE_SEAM;
-    ep->flag |= PEDGE_SEAM;
+    e.flag |= PEDGE_SEAM;
+    ep.flag |= PEDGE_SEAM;
     return true;
   }
 
   return false;
 }
 
-static bool p_edge_has_pair(ParamHandle *handle, PEdge *e, bool topology_from_uvs, PEdge **r_pair)
+static bool p_edge_has_pair(ParamHandle &handle, PEdge &e, bool topology_from_uvs, PEdge **r_pair)
 {
   PHashKey key;
   PEdge *pe;
   const PVert *v1, *v2;
-  PHashKey key1 = e->vert->u.key;
-  PHashKey key2 = e->next->vert->u.key;
+  PHashKey key1 = e.vert->u.key;
+  PHashKey key2 = e.next->vert->u.key;
 
-  if (e->flag & PEDGE_SEAM) {
+  if (e.flag & PEDGE_SEAM) {
     return false;
   }
 
   key = PHASH_edge(key1, key2);
-  pe = reinterpret_cast<PEdge *>(phash_lookup(handle->hash_edges, key));
+  pe = reinterpret_cast<PEdge *>(phash_lookup(handle.hash_edges, key));
   *r_pair = nullptr;
 
   while (pe) {
-    if (pe != e) {
+    if (pe != &e) {
       v1 = pe->vert;
       v2 = pe->next->vert;
 
@@ -906,7 +906,7 @@ static bool p_edge_has_pair(ParamHandle *handle, PEdge *e, bool topology_from_uv
 
         /* don't connect seams and t-junctions */
         if ((pe->flag & PEDGE_SEAM) || *r_pair ||
-            (topology_from_uvs && p_edge_implicit_seam(e, pe)))
+            (topology_from_uvs && p_edge_implicit_seam(e, *pe)))
         {
           *r_pair = nullptr;
           return false;
@@ -917,10 +917,10 @@ static bool p_edge_has_pair(ParamHandle *handle, PEdge *e, bool topology_from_uv
     }
 
     pe = reinterpret_cast<PEdge *>(
-        phash_next(handle->hash_edges, key, reinterpret_cast<PHashLink *>(pe)));
+        phash_next(handle.hash_edges, key, reinterpret_cast<PHashLink *>(pe)));
   }
 
-  if (*r_pair && (e->vert == (*r_pair)->vert)) {
+  if (*r_pair && (e.vert == (*r_pair)->vert)) {
     if ((*r_pair)->next->pair || (*r_pair)->next->next->pair) {
       /* non unfoldable, maybe mobius ring or klein bottle */
       *r_pair = nullptr;
@@ -931,20 +931,20 @@ static bool p_edge_has_pair(ParamHandle *handle, PEdge *e, bool topology_from_uv
   return (*r_pair != nullptr);
 }
 
-static bool p_edge_connect_pair(ParamHandle *handle,
-                                PEdge *e,
+static bool p_edge_connect_pair(ParamHandle &handle,
+                                PEdge &e,
                                 bool topology_from_uvs,
                                 PEdge ***stack)
 {
   PEdge *pair = nullptr;
 
-  if (!e->pair && p_edge_has_pair(handle, e, topology_from_uvs, &pair)) {
-    if (e->vert == pair->vert) {
-      p_face_flip(pair->face);
+  if (!e.pair && p_edge_has_pair(handle, e, topology_from_uvs, &pair)) {
+    if (e.vert == pair->vert) {
+      p_face_flip(*pair->face);
     }
 
-    e->pair = pair;
-    pair->pair = e;
+    e.pair = pair;
+    pair->pair = &e;
 
     if (!(pair->face->flag & PFACE_CONNECTED)) {
       **stack = pair;
@@ -952,21 +952,21 @@ static bool p_edge_connect_pair(ParamHandle *handle,
     }
   }
 
-  return (e->pair != nullptr);
+  return (e.pair != nullptr);
 }
 
-static int p_connect_pairs(ParamHandle *handle, bool topology_from_uvs)
+static int p_connect_pairs(ParamHandle &handle, bool topology_from_uvs)
 {
-  PEdge **stackbase = MEM_new_array_uninitialized<PEdge *>(size_t(phash_size(handle->hash_faces)),
+  PEdge **stackbase = MEM_new_array_uninitialized<PEdge *>(size_t(phash_size(*handle.hash_faces)),
                                                            "Pstackbase");
   PEdge **stack = stackbase;
   PFace *f, *first;
   PEdge *e, *e1, *e2;
-  PChart *chart = handle->construction_chart;
+  PChart &chart = *handle.construction_chart;
   int ncharts = 0;
 
   /* Connect pairs, count edges, set vertex-edge pointer to a pair-less edge. */
-  for (first = chart->faces; first; first = first->nextlink) {
+  for (first = chart.faces; first; first = first->nextlink) {
     if (first->flag & PFACE_CONNECTED) {
       continue;
     }
@@ -986,13 +986,13 @@ static int p_connect_pairs(ParamHandle *handle, bool topology_from_uvs)
       /* assign verts to charts so we can sort them later */
       f->u.chart = ncharts;
 
-      if (!p_edge_connect_pair(handle, e, topology_from_uvs, &stack)) {
+      if (!p_edge_connect_pair(handle, *e, topology_from_uvs, &stack)) {
         e->vert->edge = e;
       }
-      if (!p_edge_connect_pair(handle, e1, topology_from_uvs, &stack)) {
+      if (!p_edge_connect_pair(handle, *e1, topology_from_uvs, &stack)) {
         e1->vert->edge = e1;
       }
-      if (!p_edge_connect_pair(handle, e2, topology_from_uvs, &stack)) {
+      if (!p_edge_connect_pair(handle, *e2, topology_from_uvs, &stack)) {
         e2->vert->edge = e2;
       }
     }
@@ -1005,28 +1005,28 @@ static int p_connect_pairs(ParamHandle *handle, bool topology_from_uvs)
   return ncharts;
 }
 
-static void p_split_vert(ParamHandle *handle, PChart *chart, PEdge *e)
+static void p_split_vert(ParamHandle &handle, PChart &chart, PEdge &e)
 {
   PEdge *we, *lastwe = nullptr;
-  PVert *v = e->vert;
+  PVert *v = e.vert;
   bool copy = true;
 
-  if (e->flag & PEDGE_PIN) {
-    chart->has_pins = true;
+  if (e.flag & PEDGE_PIN) {
+    chart.has_pins = true;
   }
 
-  if (e->flag & PEDGE_VERTEX_SPLIT) {
+  if (e.flag & PEDGE_VERTEX_SPLIT) {
     return;
   }
 
   /* rewind to start */
-  lastwe = e;
-  for (we = p_wheel_edge_prev(e); we && (we != e); we = p_wheel_edge_prev(we)) {
+  lastwe = &e;
+  for (we = p_wheel_edge_prev(e); we && (we != &e); we = p_wheel_edge_prev(*we)) {
     lastwe = we;
   }
 
   /* go over all edges in wheel */
-  for (we = lastwe; we; we = p_wheel_edge_next(we)) {
+  for (we = lastwe; we; we = p_wheel_edge_next(*we)) {
     if (we->flag & PEDGE_VERTEX_SPLIT) {
       break;
     }
@@ -1036,33 +1036,33 @@ static void p_split_vert(ParamHandle *handle, PChart *chart, PEdge *e)
     if (we == v->edge) {
       /* found it, no need to copy */
       copy = false;
-      v->nextlink = chart->verts;
-      chart->verts = v;
-      chart->nverts++;
+      v->nextlink = chart.verts;
+      chart.verts = v;
+      chart.nverts++;
     }
   }
 
   if (copy) {
     /* not found, copying */
     v->flag |= PVERT_SPLIT;
-    v = p_vert_copy(handle, v);
+    v = &p_vert_copy(handle, *v);
     v->flag |= PVERT_SPLIT;
 
-    v->nextlink = chart->verts;
-    chart->verts = v;
-    chart->nverts++;
+    v->nextlink = chart.verts;
+    chart.verts = v;
+    chart.nverts++;
 
     v->edge = lastwe;
 
     we = lastwe;
     do {
       we->vert = v;
-      we = p_wheel_edge_next(we);
+      we = p_wheel_edge_next(*we);
     } while (we && (we != lastwe));
   }
 }
 
-static PChart **p_split_charts(ParamHandle *handle, PChart *chart, int ncharts)
+static PChart **p_split_charts(ParamHandle &handle, PChart &chart, int ncharts)
 {
   PChart **charts = MEM_new_array_zeroed<PChart *>(ncharts, "PCharts");
 
@@ -1070,28 +1070,28 @@ static PChart **p_split_charts(ParamHandle *handle, PChart *chart, int ncharts)
     charts[i] = MEM_new_zeroed<PChart>("PChart");
   }
 
-  PFace *f = chart->faces;
+  PFace *f = chart.faces;
   while (f) {
     PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
     PFace *nextf = f->nextlink;
 
-    PChart *nchart = charts[f->u.chart];
+    PChart &nchart = *charts[f->u.chart];
 
-    f->nextlink = nchart->faces;
-    nchart->faces = f;
-    e1->nextlink = nchart->edges;
-    nchart->edges = e1;
-    e2->nextlink = nchart->edges;
-    nchart->edges = e2;
-    e3->nextlink = nchart->edges;
-    nchart->edges = e3;
+    f->nextlink = nchart.faces;
+    nchart.faces = f;
+    e1->nextlink = nchart.edges;
+    nchart.edges = e1;
+    e2->nextlink = nchart.edges;
+    nchart.edges = e2;
+    e3->nextlink = nchart.edges;
+    nchart.edges = e3;
 
-    nchart->nfaces++;
-    nchart->nedges += 3;
+    nchart.nfaces++;
+    nchart.nedges += 3;
 
-    p_split_vert(handle, nchart, e1);
-    p_split_vert(handle, nchart, e2);
-    p_split_vert(handle, nchart, e3);
+    p_split_vert(handle, nchart, *e1);
+    p_split_vert(handle, nchart, *e2);
+    p_split_vert(handle, nchart, *e3);
 
     f = nextf;
   }
@@ -1099,30 +1099,30 @@ static PChart **p_split_charts(ParamHandle *handle, PChart *chart, int ncharts)
   return charts;
 }
 
-static PFace *p_face_add(ParamHandle *handle)
+static PFace *p_face_add(ParamHandle &handle)
 {
   PFace *f;
 
   /* allocate */
-  f = static_cast<PFace *>(BLI_memarena_alloc(handle->arena, sizeof(*f)));
+  f = static_cast<PFace *>(BLI_memarena_alloc(handle.arena, sizeof(*f)));
   f->flag = 0;
 
-  PEdge *e1 = static_cast<PEdge *>(BLI_memarena_calloc(handle->arena, sizeof(*e1)));
-  PEdge *e2 = static_cast<PEdge *>(BLI_memarena_calloc(handle->arena, sizeof(*e2)));
-  PEdge *e3 = static_cast<PEdge *>(BLI_memarena_calloc(handle->arena, sizeof(*e3)));
+  PEdge &e1 = *static_cast<PEdge *>(BLI_memarena_calloc(handle.arena, sizeof(e1)));
+  PEdge &e2 = *static_cast<PEdge *>(BLI_memarena_calloc(handle.arena, sizeof(e2)));
+  PEdge &e3 = *static_cast<PEdge *>(BLI_memarena_calloc(handle.arena, sizeof(e3)));
 
   /* set up edges */
-  f->edge = e1;
-  e1->face = e2->face = e3->face = f;
+  f->edge = &e1;
+  e1.face = e2.face = e3.face = f;
 
-  e1->next = e2;
-  e2->next = e3;
-  e3->next = e1;
+  e1.next = &e2;
+  e2.next = &e3;
+  e3.next = &e1;
 
   return f;
 }
 
-static PFace *p_face_add_construct(ParamHandle *handle,
+static PFace &p_face_add_construct(ParamHandle &handle,
                                    ParamKey key,
                                    const ParamKey *vkeys,
                                    const float **co,
@@ -1134,8 +1134,8 @@ static PFace *p_face_add_construct(ParamHandle *handle,
                                    const bool *pin,
                                    const bool *select)
 {
-  PFace *f = p_face_add(handle);
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PFace &f = *p_face_add(handle);
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
 
   float weight1, weight2, weight3;
   if (weight) {
@@ -1149,9 +1149,9 @@ static PFace *p_face_add_construct(ParamHandle *handle,
     weight3 = 1.0f;
   }
 
-  e1->vert = p_vert_lookup(handle, vkeys[i1], co[i1], weight1, e1);
-  e2->vert = p_vert_lookup(handle, vkeys[i2], co[i2], weight2, e2);
-  e3->vert = p_vert_lookup(handle, vkeys[i3], co[i3], weight3, e3);
+  e1->vert = &p_vert_lookup(handle, vkeys[i1], co[i1], weight1, e1);
+  e2->vert = &p_vert_lookup(handle, vkeys[i2], co[i2], weight2, e2);
+  e3->vert = &p_vert_lookup(handle, vkeys[i3], co[i3], weight3, e3);
 
   e1->orig_uv = uv[i1];
   e2->orig_uv = uv[i2];
@@ -1181,24 +1181,24 @@ static PFace *p_face_add_construct(ParamHandle *handle,
     }
   }
 
-  f->u.key = key;
-  phash_insert(handle->hash_faces, reinterpret_cast<PHashLink *>(f));
+  f.u.key = key;
+  phash_insert(handle.hash_faces, reinterpret_cast<PHashLink *>(&f));
 
   e1->u.key = PHASH_edge(vkeys[i1], vkeys[i2]);
   e2->u.key = PHASH_edge(vkeys[i2], vkeys[i3]);
   e3->u.key = PHASH_edge(vkeys[i3], vkeys[i1]);
 
-  phash_insert(handle->hash_edges, reinterpret_cast<PHashLink *>(e1));
-  phash_insert(handle->hash_edges, reinterpret_cast<PHashLink *>(e2));
-  phash_insert(handle->hash_edges, reinterpret_cast<PHashLink *>(e3));
+  phash_insert(handle.hash_edges, reinterpret_cast<PHashLink *>(e1));
+  phash_insert(handle.hash_edges, reinterpret_cast<PHashLink *>(e2));
+  phash_insert(handle.hash_edges, reinterpret_cast<PHashLink *>(e3));
 
   return f;
 }
 
-static PFace *p_face_add_fill(ParamHandle *handle, PChart *chart, PVert *v1, PVert *v2, PVert *v3)
+static PFace &p_face_add_fill(ParamHandle &handle, PChart &chart, PVert *v1, PVert *v2, PVert *v3)
 {
-  PFace *f = p_face_add(handle);
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PFace &f = *p_face_add(handle);
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
 
   e1->vert = v1;
   e2->vert = v2;
@@ -1206,46 +1206,46 @@ static PFace *p_face_add_fill(ParamHandle *handle, PChart *chart, PVert *v1, PVe
 
   e1->orig_uv = e2->orig_uv = e3->orig_uv = nullptr;
 
-  f->nextlink = chart->faces;
-  chart->faces = f;
-  e1->nextlink = chart->edges;
-  chart->edges = e1;
-  e2->nextlink = chart->edges;
-  chart->edges = e2;
-  e3->nextlink = chart->edges;
-  chart->edges = e3;
+  f.nextlink = chart.faces;
+  chart.faces = &f;
+  e1->nextlink = chart.edges;
+  chart.edges = e1;
+  e2->nextlink = chart.edges;
+  chart.edges = e2;
+  e3->nextlink = chart.edges;
+  chart.edges = e3;
 
-  chart->nfaces++;
-  chart->nedges += 3;
+  chart.nfaces++;
+  chart.nedges += 3;
 
   return f;
 }
 
 /* Construction: boundary filling */
 
-static void p_chart_boundaries(PChart *chart, PEdge **r_outer)
+static void p_chart_boundaries(PChart &chart, PEdge **r_outer)
 {
   PEdge *e, *be;
   float len, maxlen = -1.0;
 
-  chart->nboundaries = 0;
+  chart.nboundaries = 0;
   if (r_outer) {
     *r_outer = nullptr;
   }
 
-  for (e = chart->edges; e; e = e->nextlink) {
+  for (e = chart.edges; e; e = e->nextlink) {
     if (e->pair || (e->flag & PEDGE_DONE)) {
       continue;
     }
 
-    chart->nboundaries++;
+    chart.nboundaries++;
 
     len = 0.0f;
 
     be = e;
     do {
       be->flag |= PEDGE_DONE;
-      len += p_edge_length(be);
+      len += p_edge_length(*be);
       be = be->next->vert->edge;
     } while (be != e);
 
@@ -1255,12 +1255,12 @@ static void p_chart_boundaries(PChart *chart, PEdge **r_outer)
     }
   }
 
-  for (e = chart->edges; e; e = e->nextlink) {
+  for (e = chart.edges; e; e = e->nextlink) {
     e->flag &= ~PEDGE_DONE;
   }
 }
 
-static void p_polygon_calc_tris(ParamHandle *handle,
+static void p_polygon_calc_tris(ParamHandle &handle,
                                 const float **co,
                                 uint (**r_tris)[3],
                                 uint nverts)
@@ -1269,8 +1269,8 @@ static void p_polygon_calc_tris(ParamHandle *handle,
    * Allocate memory for polyfill.
    * NOTE: Call `BLI_memarena_clear(handle->polyfill_arena)` after use.
    */
-  MemArena *arena = handle->polyfill_arena;
-  Heap *heap = handle->polyfill_heap;
+  MemArena *arena = handle.polyfill_arena;
+  Heap *heap = handle.polyfill_heap;
   uint nfilltri = nverts - 2;
   *r_tris = static_cast<uint(*)[3]>(
       BLI_memarena_alloc(arena, sizeof(**r_tris) * size_t(nfilltri)));
@@ -1303,8 +1303,8 @@ static void p_polygon_calc_tris(ParamHandle *handle,
   BLI_polyfill_beautify(projverts, nverts, *r_tris, arena, heap);
 }
 
-static void p_chart_fill_boundary(ParamHandle *handle,
-                                  PChart *chart,
+static void p_chart_fill_boundary(ParamHandle &handle,
+                                  PChart &chart,
                                   MutableSpan<PEdge *> border_edges,
                                   const float **co)
 {
@@ -1327,47 +1327,47 @@ static void p_chart_fill_boundary(ParamHandle *handle,
       uint i3 = tris[tris_idx][2];
 
       for (int i = 0; i < 3; i++) {
-        PEdge *inner_edge = border_edges[i2];
+        PEdge &inner_edge = *border_edges[i2];
 
-        PEdge *prev_bound_edge = p_boundary_edge_prev(inner_edge);
+        PEdge &prev_bound_edge = *p_boundary_edge_prev(&inner_edge);
         PEdge *next_bound_edge = p_boundary_edge_next(inner_edge);
 
-        if ((prev_bound_edge->vert->u.id != i1) || (next_bound_edge->vert->u.id != i3)) {
+        if ((prev_bound_edge.vert->u.id != i1) || (next_bound_edge->vert->u.id != i3)) {
           SHIFT3(uint, i3, i1, i2);
           continue;
         }
 
-        inner_edge->flag |= PEDGE_FILLED;
-        prev_bound_edge->flag |= PEDGE_FILLED;
+        inner_edge.flag |= PEDGE_FILLED;
+        prev_bound_edge.flag |= PEDGE_FILLED;
 
-        PFace *f = p_face_add_fill(
-            handle, chart, inner_edge->vert, prev_bound_edge->vert, next_bound_edge->vert);
-        f->flag |= PFACE_FILLED;
+        PFace &f = p_face_add_fill(
+            handle, chart, inner_edge.vert, prev_bound_edge.vert, next_bound_edge->vert);
+        f.flag |= PFACE_FILLED;
 
-        PEdge *new_inner_edge = f->edge->next->next;
-        PEdge *new_next_edge = f->edge;
-        PEdge *new_prev_edge = f->edge->next;
+        PEdge &new_inner_edge = *f.edge->next->next;
+        PEdge &new_next_edge = *f.edge;
+        PEdge &new_prev_edge = *f.edge->next;
 
-        new_inner_edge->flag = new_next_edge->flag = new_prev_edge->flag = PEDGE_FILLED;
+        new_inner_edge.flag = new_next_edge.flag = new_prev_edge.flag = PEDGE_FILLED;
 
-        inner_edge->pair = new_inner_edge;
-        new_inner_edge->pair = inner_edge;
-        prev_bound_edge->pair = new_next_edge;
-        new_next_edge->pair = prev_bound_edge;
+        inner_edge.pair = &new_inner_edge;
+        new_inner_edge.pair = &inner_edge;
+        prev_bound_edge.pair = &new_next_edge;
+        new_next_edge.pair = &prev_bound_edge;
 
-        new_inner_edge->vert = next_bound_edge->vert;
-        new_next_edge->vert = inner_edge->vert;
-        new_prev_edge->vert = prev_bound_edge->vert;
+        new_inner_edge.vert = next_bound_edge->vert;
+        new_next_edge.vert = inner_edge.vert;
+        new_prev_edge.vert = prev_bound_edge.vert;
 
         if (nedges == 3) {
-          next_bound_edge->pair = new_prev_edge;
-          new_prev_edge->pair = next_bound_edge;
+          next_bound_edge->pair = &new_prev_edge;
+          new_prev_edge.pair = next_bound_edge;
         }
         else {
           filled_indices[tris_idx] = true;
-          new_prev_edge->vert->edge = new_prev_edge;
+          new_prev_edge.vert->edge = &new_prev_edge;
 
-          border_edges[new_prev_edge->vert->u.id] = new_prev_edge;
+          border_edges[new_prev_edge.vert->u.id] = &new_prev_edge;
           border_edges[next_bound_edge->vert->u.id] = next_bound_edge;
         }
 
@@ -1376,13 +1376,13 @@ static void p_chart_fill_boundary(ParamHandle *handle,
       }
     }
   }
-  BLI_memarena_clear(handle->polyfill_arena);
+  BLI_memarena_clear(handle.polyfill_arena);
 }
-static void p_chart_fill_boundaries(ParamHandle *handle, PChart *chart, const PEdge *outer)
+static void p_chart_fill_boundaries(ParamHandle &handle, PChart &chart, const PEdge *outer)
 {
   PEdge *e; /* *enext - as yet unused */
 
-  for (e = chart->edges; e; e = e->nextlink) {
+  for (e = chart.edges; e; e = e->nextlink) {
     /* enext = e->nextlink; - as yet unused */
 
     if (e->pair || (e->flag & PEDGE_FILLED)) {
@@ -1412,10 +1412,10 @@ static void p_chart_fill_boundaries(ParamHandle *handle, PChart *chart, const PE
       Array<const float *, P_NGON_STACK_NUM> co(nedges);
       Array<PHashKey, P_NGON_STACK_NUM> stored_indexes(nedges);
       for (int i = 0; i < nedges; i++) {
-        PVert *bv = border_edges[i]->vert;
-        co[i] = bv->co;
-        stored_indexes[i] = bv->u.key;
-        bv->u.id = i;
+        PVert &bv = *border_edges[i]->vert;
+        co[i] = bv.co;
+        stored_indexes[i] = bv.u.key;
+        bv.u.id = i;
       }
 
       p_chart_fill_boundary(handle, chart, border_edges, co.data());
@@ -1583,11 +1583,11 @@ static bool p_vert_flipped_wheel_triangle(PVert *v)
   PEdge *e = v->edge;
 
   do {
-    if (p_face_uv_area_signed(e->face) < 0.0f) {
+    if (p_face_uv_area_signed(*e->face) < 0.0f) {
       return true;
     }
 
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != v->edge));
 
   return false;
@@ -1600,7 +1600,7 @@ static bool p_vert_map_harmonic_weights(PVert *v)
   weightsum = 0.0f;
   positionsum[0] = positionsum[1] = 0.0f;
 
-  if (p_vert_interior(v)) {
+  if (p_vert_interior(*v)) {
     PEdge *e = v->edge;
 
     do {
@@ -1620,7 +1620,7 @@ static bool p_vert_map_harmonic_weights(PVert *v)
       positionsum[0] += weight * e->pair->vert->uv[0];
       positionsum[1] += weight * e->pair->vert->uv[1];
 
-      e = p_wheel_edge_next(e);
+      e = p_wheel_edge_next(*e);
     } while (e && (e != v->edge));
   }
   else {
@@ -1640,7 +1640,7 @@ static bool p_vert_map_harmonic_weights(PVert *v)
       positionsum[0] += (v2->uv[1] - v1->uv[1]) + (t1 * v2->uv[0] + t2 * v1->uv[0]);
       positionsum[1] += (v1->uv[0] - v2->uv[0]) + (t1 * v2->uv[1] + t2 * v1->uv[1]);
 
-      e = p_wheel_edge_next(e);
+      e = p_wheel_edge_next(*e);
     } while (e && (e != v->edge));
   }
 
@@ -1680,7 +1680,7 @@ static void p_vert_harmonic_insert(PVert *v)
     e = v->edge;
     do {
       npoints++;
-      e = p_wheel_edge_next(e);
+      e = p_wheel_edge_next(*e);
     } while (e && (e != v->edge));
 
     if (e == nullptr) {
@@ -1692,7 +1692,7 @@ static void p_vert_harmonic_insert(PVert *v)
     e = v->edge;
     i = 0;
     do {
-      PEdge *nexte = p_wheel_edge_next(e);
+      PEdge *nexte = p_wheel_edge_next(*e);
 
       points[i][0] = e->next->vert->uv[0];
       points[i][1] = e->next->vert->uv[1];
@@ -1718,22 +1718,22 @@ static void p_vert_harmonic_insert(PVert *v)
     if (!(e->next->vert->flag & PVERT_PIN)) {
       p_vert_map_harmonic_weights(e->next->vert);
     }
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != v->edge));
 
   p_vert_map_harmonic_weights(v);
 }
 #endif
 
-static void p_vert_fix_edge_pointer(PVert *v)
+static void p_vert_fix_edge_pointer(PVert &v)
 {
-  PEdge *start = v->edge;
+  const PEdge *start = v.edge;
 
   /* set v->edge pointer to the edge with no pair, if there is one */
-  while (v->edge->pair) {
-    v->edge = p_wheel_edge_prev(v->edge);
+  while (v.edge->pair) {
+    v.edge = p_wheel_edge_prev(*v.edge);
 
-    if (v->edge == start) {
+    if (v.edge == start) {
       break;
     }
   }
@@ -1766,7 +1766,7 @@ static void p_collapse_edge(PEdge *edge, PEdge *pair)
       e->vert = keepv;
     }
 
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != oldv->edge));
 
   /* set keepv->edge pointer */
@@ -1795,13 +1795,13 @@ static void p_collapse_edge(PEdge *edge, PEdge *pair)
 
     if (e2->pair) {
       e2->pair->pair = e1->pair;
-      e2->vert->edge = p_wheel_edge_prev(e2);
+      e2->vert->edge = p_wheel_edge_prev(*e2);
     }
     else {
-      e2->vert->edge = p_wheel_edge_next(e2);
+      e2->vert->edge = p_wheel_edge_next(*e2);
     }
 
-    p_vert_fix_edge_pointer(e2->vert);
+    p_vert_fix_edge_pointer(*e2->vert);
   }
 
   if (pair) {
@@ -1813,35 +1813,35 @@ static void p_collapse_edge(PEdge *edge, PEdge *pair)
 
     if (e2->pair) {
       e2->pair->pair = e1->pair;
-      e2->vert->edge = p_wheel_edge_prev(e2);
+      e2->vert->edge = p_wheel_edge_prev(*e2);
     }
     else {
-      e2->vert->edge = p_wheel_edge_next(e2);
+      e2->vert->edge = p_wheel_edge_next(*e2);
     }
 
-    p_vert_fix_edge_pointer(e2->vert);
+    p_vert_fix_edge_pointer(*e2->vert);
   }
 
-  p_vert_fix_edge_pointer(keepv);
+  p_vert_fix_edge_pointer(*keepv);
 
   /* mark for move to collapsed list later */
   oldv->flag |= PVERT_COLLAPSE;
 
   if (edge) {
-    PFace *f = edge->face;
+    PFace &f = *edge->face;
     PEdge *e1 = edge->next, *e2 = e1->next;
 
-    f->flag |= PFACE_COLLAPSE;
+    f.flag |= PFACE_COLLAPSE;
     edge->flag |= PEDGE_COLLAPSE;
     e1->flag |= PEDGE_COLLAPSE;
     e2->flag |= PEDGE_COLLAPSE;
   }
 
   if (pair) {
-    PFace *f = pair->face;
+    PFace &f = *pair->face;
     PEdge *e1 = pair->next, *e2 = e1->next;
 
-    f->flag |= PFACE_COLLAPSE;
+    f.flag |= PFACE_COLLAPSE;
     pair->flag |= PEDGE_COLLAPSE;
     e1->flag |= PEDGE_COLLAPSE;
     e2->flag |= PEDGE_COLLAPSE;
@@ -1868,7 +1868,7 @@ static void p_split_vertex(PEdge *edge, PEdge *pair)
     }
 
     e2->vert->edge = e2;
-    p_vert_fix_edge_pointer(e2->vert);
+    p_vert_fix_edge_pointer(*e2->vert);
     keepv->edge = e1;
   }
 
@@ -1883,17 +1883,17 @@ static void p_split_vertex(PEdge *edge, PEdge *pair)
     }
 
     e2->vert->edge = e2;
-    p_vert_fix_edge_pointer(e2->vert);
+    p_vert_fix_edge_pointer(*e2->vert);
     keepv->edge = pair;
   }
 
-  p_vert_fix_edge_pointer(keepv);
+  p_vert_fix_edge_pointer(*keepv);
 
   /* set e->vert pointers to restored vertex */
   e = newv->edge;
   do {
     e->vert = newv;
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != newv->edge));
 }
 #endif
@@ -1916,7 +1916,7 @@ static bool p_collapse_allowed_topologic(PEdge *edge, PEdge *pair)
   }
   /* avoid merging two boundaries (oldv and keepv are on the 'other side' of
    * the chart) */
-  else if (!p_vert_interior(oldv) && !p_vert_interior(keepv)) {
+  else if (!p_vert_interior(*oldv) && !p_vert_interior(*keepv)) {
     return false;
   }
 
@@ -1961,7 +1961,7 @@ static bool p_collapse_allowed_geometric(PEdge *edge, PEdge *pair)
 
     /* skip collapsing faces */
     if (v1 == keepv || v2 == keepv) {
-      e = p_wheel_edge_next(e);
+      e = p_wheel_edge_next(*e);
       continue;
     }
 
@@ -1990,21 +1990,21 @@ static bool p_collapse_allowed_geometric(PEdge *edge, PEdge *pair)
       }
     }
 
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != oldv->edge));
 
-  if (p_vert_interior(oldv)) {
+  if (p_vert_interior(*oldv)) {
     /* HLSCM criterion: angular defect smaller than threshold. */
     if (fabsf(angulardefect) > DEG2RADF(30.0)) {
       return false;
     }
   }
   else {
-    PVert *v1 = p_boundary_edge_next(oldv->edge)->vert;
+    PVert *v1 = p_boundary_edge_next(*oldv->edge)->vert;
     PVert *v2 = p_boundary_edge_prev(oldv->edge)->vert;
 
     /* ABF++ criterion 2: avoid collapsing verts inwards. */
-    if (p_vert_interior(keepv)) {
+    if (p_vert_interior(*keepv)) {
       return false;
     }
 
@@ -2067,12 +2067,12 @@ static float p_collapse_cost(PEdge *edge, PEdge *pair)
 #  if 0
       shapecost += dot_v3v3(co1, keepv->co);
 
-      if (p_wheel_edge_next(e) == nullptr) {
+      if (p_wheel_edge_next(*e) == nullptr) {
         shapecost += dot_v3v3(co2, keepv->co);
       }
 #  endif
 
-      p_triangle_angles(oldv->co, co1, co2, &a1, &a2, &a3);
+      p_triangle_angles(oldv->co, co1, co2, a1, a2, a3);
       a1 = a1 - M_PI / 3.0;
       a2 = a2 - M_PI / 3.0;
       a3 = a3 - M_PI / 3.0;
@@ -2081,7 +2081,7 @@ static float p_collapse_cost(PEdge *edge, PEdge *pair)
       nshapeold++;
     }
     else {
-      p_triangle_angles(keepv->co, co1, co2, &a1, &a2, &a3);
+      p_triangle_angles(keepv->co, co1, co2, a1, a2, a3);
       a1 = a1 - M_PI / 3.0;
       a2 = a2 - M_PI / 3.0;
       a3 = a3 - M_PI / 3.0;
@@ -2090,12 +2090,12 @@ static float p_collapse_cost(PEdge *edge, PEdge *pair)
       nshapenew++;
     }
 
-    e = p_wheel_edge_next(e);
+    e = p_wheel_edge_next(*e);
   } while (e && (e != oldv->edge));
 
-  if (!p_vert_interior(oldv)) {
+  if (!p_vert_interior(*oldv)) {
     PVert *v1 = p_boundary_edge_prev(oldv->edge)->vert;
-    PVert *v2 = p_boundary_edge_next(oldv->edge)->vert;
+    PVert *v2 = p_boundary_edge_next(*oldv->edge)->vert;
 
     areacost = area_tri_v3(oldv->co, v1->co, v2->co);
   }
@@ -2118,8 +2118,8 @@ static float p_collapse_cost(PEdge *edge, PEdge *pair)
 #endif
 
 static void p_collapse_cost_vertex(
-    PVert *vert,
-    float *r_mincost,
+    PVert &vert,
+    float &r_mincost,
     PEdge **r_mine,
     const std::function<float(PEdge *, PEdge *)> &collapse_cost_fn,
     const std::function<float(PEdge *, PEdge *)> &collapse_allowed_fn)
@@ -2127,19 +2127,19 @@ static void p_collapse_cost_vertex(
   PEdge *e, *enext, *pair;
 
   *r_mine = nullptr;
-  *r_mincost = 0.0f;
-  e = vert->edge;
+  r_mincost = 0.0f;
+  e = vert.edge;
   do {
     if (collapse_allowed_fn(e, e->pair)) {
       float cost = collapse_cost_fn(e, e->pair);
 
-      if ((*r_mine == nullptr) || (cost < *r_mincost)) {
-        *r_mincost = cost;
+      if ((*r_mine == nullptr) || (cost < r_mincost)) {
+        r_mincost = cost;
         *r_mine = e;
       }
     }
 
-    enext = p_wheel_edge_next(e);
+    enext = p_wheel_edge_next(*e);
 
     if (enext == nullptr) {
       /* The other boundary edge, where we only have the pair half-edge. */
@@ -2148,8 +2148,8 @@ static void p_collapse_cost_vertex(
       if (collapse_allowed_fn(nullptr, pair)) {
         float cost = collapse_cost_fn(nullptr, pair);
 
-        if ((*r_mine == nullptr) || (cost < *r_mincost)) {
-          *r_mincost = cost;
+        if ((*r_mine == nullptr) || (cost < r_mincost)) {
+          r_mincost = cost;
           *r_mine = pair;
         }
       }
@@ -2158,34 +2158,34 @@ static void p_collapse_cost_vertex(
     }
 
     e = enext;
-  } while (e != vert->edge);
+  } while (e != vert.edge);
 }
 
-static void p_chart_post_collapse_flush(PChart *chart, PEdge *collapsed)
+static void p_chart_post_collapse_flush(PChart &chart, PEdge *collapsed)
 {
   /* Move to `collapsed_*`. */
 
-  PVert *v, *nextv = nullptr, *verts = chart->verts;
-  PEdge *e, *nexte = nullptr, *edges = chart->edges, *laste = nullptr;
-  PFace *f, *nextf = nullptr, *faces = chart->faces;
+  PVert *v, *nextv = nullptr, *verts = chart.verts;
+  PEdge *e, *nexte = nullptr, *edges = chart.edges, *laste = nullptr;
+  PFace *f, *nextf = nullptr, *faces = chart.faces;
 
-  chart->verts = chart->collapsed_verts = nullptr;
-  chart->edges = chart->collapsed_edges = nullptr;
-  chart->faces = chart->collapsed_faces = nullptr;
+  chart.verts = chart.collapsed_verts = nullptr;
+  chart.edges = chart.collapsed_edges = nullptr;
+  chart.faces = chart.collapsed_faces = nullptr;
 
-  chart->nverts = chart->nedges = chart->nfaces = 0;
+  chart.nverts = chart.nedges = chart.nfaces = 0;
 
   for (v = verts; v; v = nextv) {
     nextv = v->nextlink;
 
     if (v->flag & PVERT_COLLAPSE) {
-      v->nextlink = chart->collapsed_verts;
-      chart->collapsed_verts = v;
+      v->nextlink = chart.collapsed_verts;
+      chart.collapsed_verts = v;
     }
     else {
-      v->nextlink = chart->verts;
-      chart->verts = v;
-      chart->nverts++;
+      v->nextlink = chart.verts;
+      chart.verts = v;
+      chart.nverts++;
     }
   }
 
@@ -2194,13 +2194,13 @@ static void p_chart_post_collapse_flush(PChart *chart, PEdge *collapsed)
 
     if (!collapsed || !(e->flag & PEDGE_COLLAPSE_EDGE)) {
       if (e->flag & PEDGE_COLLAPSE) {
-        e->nextlink = chart->collapsed_edges;
-        chart->collapsed_edges = e;
+        e->nextlink = chart.collapsed_edges;
+        chart.collapsed_edges = e;
       }
       else {
-        e->nextlink = chart->edges;
-        chart->edges = e;
-        chart->nedges++;
+        e->nextlink = chart.edges;
+        chart.edges = e;
+        chart.nedges++;
       }
     }
   }
@@ -2212,26 +2212,26 @@ static void p_chart_post_collapse_flush(PChart *chart, PEdge *collapsed)
     laste = e;
   }
   if (laste) {
-    laste->nextlink = chart->collapsed_edges;
-    chart->collapsed_edges = collapsed;
+    laste->nextlink = chart.collapsed_edges;
+    chart.collapsed_edges = collapsed;
   }
 
   for (f = faces; f; f = nextf) {
     nextf = f->nextlink;
 
     if (f->flag & PFACE_COLLAPSE) {
-      f->nextlink = chart->collapsed_faces;
-      chart->collapsed_faces = f;
+      f->nextlink = chart.collapsed_faces;
+      chart.collapsed_faces = f;
     }
     else {
-      f->nextlink = chart->faces;
-      chart->faces = f;
-      chart->nfaces++;
+      f->nextlink = chart.faces;
+      chart.faces = f;
+      chart.nfaces++;
     }
   }
 }
 
-static void p_chart_simplify_compute(PChart *chart,
+static void p_chart_simplify_compute(PChart &chart,
                                      std::function<float(PEdge *, PEdge *)> collapse_cost_fn,
                                      std::function<float(PEdge *, PEdge *)> collapse_allowed_fn)
 {
@@ -2243,18 +2243,18 @@ static void p_chart_simplify_compute(PChart *chart,
    * collapsed may then be view as stacks, where the next collapse/split
    * is at the top of the respective lists. */
 
-  Heap *heap = BLI_heap_new();
+  Heap *heap = &BLI_heap_new();
   PEdge *collapsededges = nullptr;
   int ncollapsed = 0;
   Vector<PVert *> wheelverts;
   wheelverts.reserve(16);
 
   /* insert all potential collapses into heap */
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     float cost;
     PEdge *e = nullptr;
 
-    p_collapse_cost_vertex(v, &cost, &e, collapse_cost_fn, collapse_allowed_fn);
+    p_collapse_cost_vertex(*v, cost, &e, collapse_cost_fn, collapse_allowed_fn);
 
     if (e) {
       v->u.heaplink = BLI_heap_insert(heap, cost, e);
@@ -2264,7 +2264,7 @@ static void p_chart_simplify_compute(PChart *chart,
     }
   }
 
-  for (PEdge *e = chart->edges; e; e = e->nextlink) {
+  for (PEdge *e = chart.edges; e; e = e->nextlink) {
     e->u.nextcollapse = nullptr;
   }
 
@@ -2274,7 +2274,7 @@ static void p_chart_simplify_compute(PChart *chart,
       break;
     }
 
-    HeapNode *link = BLI_heap_top(heap);
+    const HeapNode *link = BLI_heap_top(heap);
     PEdge *edge = static_cast<PEdge *>(BLI_heap_pop_min(heap)), *pair = edge->pair;
     PVert *oldv, *keepv;
     PEdge *wheele, *nexte;
@@ -2301,7 +2301,7 @@ static void p_chart_simplify_compute(PChart *chart,
 
     do {
       wheelverts.append(wheele->next->vert);
-      nexte = p_wheel_edge_next(wheele);
+      nexte = p_wheel_edge_next(*wheele);
 
       if (nexte == nullptr) {
         wheelverts.append(wheele->next->next->vert);
@@ -2322,7 +2322,7 @@ static void p_chart_simplify_compute(PChart *chart,
         v->u.heaplink = nullptr;
       }
 
-      p_collapse_cost_vertex(v, &cost, &collapse, collapse_cost_fn, collapse_allowed_fn);
+      p_collapse_cost_vertex(*v, cost, &collapse, collapse_cost_fn, collapse_allowed_fn);
 
       if (collapse) {
         v->u.heaplink = BLI_heap_insert(heap, cost, collapse);
@@ -2437,47 +2437,47 @@ struct PAbfSystem {
   Array<float> dstar;
 };
 
-static void p_abf_setup_system(PAbfSystem *sys)
+static void p_abf_setup_system(PAbfSystem &sys)
 {
-  sys->alpha.reinitialize(sys->nangles);
-  sys->beta.reinitialize(sys->nangles);
-  sys->sine.reinitialize(sys->nangles);
-  sys->cosine.reinitialize(sys->nangles);
-  sys->weight.reinitialize(sys->nangles);
+  sys.alpha.reinitialize(sys.nangles);
+  sys.beta.reinitialize(sys.nangles);
+  sys.sine.reinitialize(sys.nangles);
+  sys.cosine.reinitialize(sys.nangles);
+  sys.weight.reinitialize(sys.nangles);
 
-  sys->bAlpha.reinitialize(sys->nangles);
-  sys->bTriangle.reinitialize(sys->nfaces);
-  sys->bInterior.reinitialize(2 * size_t(sys->ninterior));
+  sys.bAlpha.reinitialize(sys.nangles);
+  sys.bTriangle.reinitialize(sys.nfaces);
+  sys.bInterior.reinitialize(2 * size_t(sys.ninterior));
 
-  sys->lambdaTriangle.reinitialize(sys->nfaces);
-  sys->lambdaTriangle.as_mutable_span().fill(0.0f);
-  sys->lambdaPlanar.reinitialize(sys->ninterior);
-  sys->lambdaPlanar.as_mutable_span().fill(0.0f);
-  sys->lambdaLength.reinitialize(sys->ninterior);
-  sys->lambdaLength.as_mutable_span().fill(1.0f);
+  sys.lambdaTriangle.reinitialize(sys.nfaces);
+  sys.lambdaTriangle.as_mutable_span().fill(0.0f);
+  sys.lambdaPlanar.reinitialize(sys.ninterior);
+  sys.lambdaPlanar.as_mutable_span().fill(0.0f);
+  sys.lambdaLength.reinitialize(sys.ninterior);
+  sys.lambdaLength.as_mutable_span().fill(1.0f);
 
-  sys->J2dt.reinitialize(sys->nangles);
-  sys->bstar.reinitialize(sys->nfaces);
-  sys->dstar.reinitialize(sys->nfaces);
+  sys.J2dt.reinitialize(sys.nangles);
+  sys.bstar.reinitialize(sys.nfaces);
+  sys.dstar.reinitialize(sys.nfaces);
 }
 
-static void p_abf_compute_sines(PAbfSystem *sys)
+static void p_abf_compute_sines(PAbfSystem &sys)
 {
-  for (int i = 0; i < sys->nangles; i++) {
-    const double angle = sys->alpha[i];
-    sys->sine[i] = sin(angle);
-    sys->cosine[i] = cos(angle);
+  for (int i = 0; i < sys.nangles; i++) {
+    const double angle = sys.alpha[i];
+    sys.sine[i] = sin(angle);
+    sys.cosine[i] = cos(angle);
   }
 }
 
-static float p_abf_compute_sin_product(PAbfSystem *sys, PVert *v, int aid)
+static float p_abf_compute_sin_product(const PAbfSystem &sys, PVert &v, int aid)
 {
   PEdge *e, *e1, *e2;
   float sin1, sin2;
 
   sin1 = sin2 = 1.0;
 
-  e = v->edge;
+  e = v.edge;
   do {
     e1 = e->next;
     e2 = e->next->next;
@@ -2485,94 +2485,94 @@ static float p_abf_compute_sin_product(PAbfSystem *sys, PVert *v, int aid)
     if (aid == e1->u.id) {
       /* we are computing a derivative for this angle,
        * so we use cos and drop the other part */
-      sin1 *= sys->cosine[e1->u.id];
+      sin1 *= sys.cosine[e1->u.id];
       sin2 = 0.0;
     }
     else {
-      sin1 *= sys->sine[e1->u.id];
+      sin1 *= sys.sine[e1->u.id];
     }
 
     if (aid == e2->u.id) {
       /* see above */
       sin1 = 0.0;
-      sin2 *= sys->cosine[e2->u.id];
+      sin2 *= sys.cosine[e2->u.id];
     }
     else {
-      sin2 *= sys->sine[e2->u.id];
+      sin2 *= sys.sine[e2->u.id];
     }
 
     e = e->next->next->pair;
-  } while (e && (e != v->edge));
+  } while (e && (e != v.edge));
 
   return (sin1 - sin2);
 }
 
-static float p_abf_compute_grad_alpha(PAbfSystem *sys, PFace *f, PEdge *e)
+static float p_abf_compute_grad_alpha(const PAbfSystem &sys, const PFace &f, PEdge &e)
 {
-  PVert *v = e->vert, *v1 = e->next->vert, *v2 = e->next->next->vert;
+  PVert *v = e.vert, *v1 = e.next->vert, *v2 = e.next->next->vert;
   float deriv;
 
-  deriv = (sys->alpha[e->u.id] - sys->beta[e->u.id]) * sys->weight[e->u.id];
-  deriv += sys->lambdaTriangle[f->u.id];
+  deriv = (sys.alpha[e.u.id] - sys.beta[e.u.id]) * sys.weight[e.u.id];
+  deriv += sys.lambdaTriangle[f.u.id];
 
   if (v->flag & PVERT_INTERIOR) {
-    deriv += sys->lambdaPlanar[v->u.id];
+    deriv += sys.lambdaPlanar[v->u.id];
   }
 
   if (v1->flag & PVERT_INTERIOR) {
-    float product = p_abf_compute_sin_product(sys, v1, e->u.id);
-    deriv += sys->lambdaLength[v1->u.id] * product;
+    float product = p_abf_compute_sin_product(sys, *v1, e.u.id);
+    deriv += sys.lambdaLength[v1->u.id] * product;
   }
 
   if (v2->flag & PVERT_INTERIOR) {
-    float product = p_abf_compute_sin_product(sys, v2, e->u.id);
-    deriv += sys->lambdaLength[v2->u.id] * product;
+    float product = p_abf_compute_sin_product(sys, *v2, e.u.id);
+    deriv += sys.lambdaLength[v2->u.id] * product;
   }
 
   return deriv;
 }
 
-static float p_abf_compute_gradient(PAbfSystem *sys, PChart *chart)
+static float p_abf_compute_gradient(PAbfSystem &sys, PChart &chart)
 {
   PFace *f;
-  PEdge *e;
+  const PEdge *e;
   PVert *v;
   float norm = 0.0;
 
-  for (f = chart->faces; f; f = f->nextlink) {
+  for (f = chart.faces; f; f = f->nextlink) {
     PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
     float gtriangle, galpha1, galpha2, galpha3;
 
-    galpha1 = p_abf_compute_grad_alpha(sys, f, e1);
-    galpha2 = p_abf_compute_grad_alpha(sys, f, e2);
-    galpha3 = p_abf_compute_grad_alpha(sys, f, e3);
+    galpha1 = p_abf_compute_grad_alpha(sys, *f, *e1);
+    galpha2 = p_abf_compute_grad_alpha(sys, *f, *e2);
+    galpha3 = p_abf_compute_grad_alpha(sys, *f, *e3);
 
-    sys->bAlpha[e1->u.id] = -galpha1;
-    sys->bAlpha[e2->u.id] = -galpha2;
-    sys->bAlpha[e3->u.id] = -galpha3;
+    sys.bAlpha[e1->u.id] = -galpha1;
+    sys.bAlpha[e2->u.id] = -galpha2;
+    sys.bAlpha[e3->u.id] = -galpha3;
 
     norm += galpha1 * galpha1 + galpha2 * galpha2 + galpha3 * galpha3;
 
-    gtriangle = sys->alpha[e1->u.id] + sys->alpha[e2->u.id] + sys->alpha[e3->u.id] - float(M_PI);
-    sys->bTriangle[f->u.id] = -gtriangle;
+    gtriangle = sys.alpha[e1->u.id] + sys.alpha[e2->u.id] + sys.alpha[e3->u.id] - float(M_PI);
+    sys.bTriangle[f->u.id] = -gtriangle;
     norm += gtriangle * gtriangle;
   }
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     if (v->flag & PVERT_INTERIOR) {
       float gplanar = -2 * M_PI, glength;
 
       e = v->edge;
       do {
-        gplanar += sys->alpha[e->u.id];
+        gplanar += sys.alpha[e->u.id];
         e = e->next->next->pair;
       } while (e && (e != v->edge));
 
-      sys->bInterior[v->u.id] = -gplanar;
+      sys.bInterior[v->u.id] = -gplanar;
       norm += gplanar * gplanar;
 
-      glength = p_abf_compute_sin_product(sys, v, -1);
-      sys->bInterior[sys->ninterior + v->u.id] = -glength;
+      glength = p_abf_compute_sin_product(sys, *v, -1);
+      sys.bInterior[sys.ninterior + v->u.id] = -glength;
       norm += glength * glength;
     }
   }
@@ -2580,66 +2580,66 @@ static float p_abf_compute_gradient(PAbfSystem *sys, PChart *chart)
   return norm;
 }
 
-static void p_abf_adjust_alpha(PAbfSystem *sys,
+static void p_abf_adjust_alpha(PAbfSystem &sys,
                                const int id,
                                const float dlambda1,
                                const float pre)
 {
-  float alpha = sys->alpha[id];
-  const float dalpha = (sys->bAlpha[id] - dlambda1);
-  alpha += dalpha / sys->weight[id] - pre;
-  sys->alpha[id] = clamp_f(alpha, 0.0f, float(M_PI));
+  float alpha = sys.alpha[id];
+  const float dalpha = (sys.bAlpha[id] - dlambda1);
+  alpha += dalpha / sys.weight[id] - pre;
+  sys.alpha[id] = clamp_f(alpha, 0.0f, float(M_PI));
 }
 
-static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
+static bool p_abf_matrix_invert(PAbfSystem &sys, PChart &chart)
 {
-  int ninterior = sys->ninterior;
+  int ninterior = sys.ninterior;
   int nvar = 2 * ninterior;
   LinearSolver *context = EIG_linear_solver_new(0, nvar, 1);
 
   for (int i = 0; i < nvar; i++) {
-    EIG_linear_solver_right_hand_side_add(context, 0, i, sys->bInterior[i]);
+    EIG_linear_solver_right_hand_side_add(context, 0, i, sys.bInterior[i]);
   }
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
     float wi1, wi2, wi3, b, si, beta[3], j2[3][3], W[3][3];
     float row1[6], row2[6], row3[6];
     int vid[6];
     PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
     PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
-    wi1 = 1.0f / sys->weight[e1->u.id];
-    wi2 = 1.0f / sys->weight[e2->u.id];
-    wi3 = 1.0f / sys->weight[e3->u.id];
+    wi1 = 1.0f / sys.weight[e1->u.id];
+    wi2 = 1.0f / sys.weight[e2->u.id];
+    wi3 = 1.0f / sys.weight[e3->u.id];
 
     /* bstar1 = (J1*dInv*bAlpha - bTriangle) */
-    b = sys->bAlpha[e1->u.id] * wi1;
-    b += sys->bAlpha[e2->u.id] * wi2;
-    b += sys->bAlpha[e3->u.id] * wi3;
-    b -= sys->bTriangle[f->u.id];
+    b = sys.bAlpha[e1->u.id] * wi1;
+    b += sys.bAlpha[e2->u.id] * wi2;
+    b += sys.bAlpha[e3->u.id] * wi3;
+    b -= sys.bTriangle[f->u.id];
 
     /* si = J1*d*J1t */
     si = 1.0f / (wi1 + wi2 + wi3);
 
     /* J1t*si*bstar1 - bAlpha */
-    beta[0] = b * si - sys->bAlpha[e1->u.id];
-    beta[1] = b * si - sys->bAlpha[e2->u.id];
-    beta[2] = b * si - sys->bAlpha[e3->u.id];
+    beta[0] = b * si - sys.bAlpha[e1->u.id];
+    beta[1] = b * si - sys.bAlpha[e2->u.id];
+    beta[2] = b * si - sys.bAlpha[e3->u.id];
 
     /* use this later for computing other lambda's */
-    sys->bstar[f->u.id] = b;
-    sys->dstar[f->u.id] = si;
+    sys.bstar[f->u.id] = b;
+    sys.dstar[f->u.id] = si;
 
     /* set matrix */
-    W[0][0] = si - sys->weight[e1->u.id];
+    W[0][0] = si - sys.weight[e1->u.id];
     W[0][1] = si;
     W[0][2] = si;
     W[1][0] = si;
-    W[1][1] = si - sys->weight[e2->u.id];
+    W[1][1] = si - sys.weight[e2->u.id];
     W[1][2] = si;
     W[2][0] = si;
     W[2][1] = si;
-    W[2][2] = si - sys->weight[e3->u.id];
+    W[2][2] = si - sys.weight[e3->u.id];
 
     vid[0] = vid[1] = vid[2] = vid[3] = vid[4] = vid[5] = -1;
 
@@ -2647,9 +2647,9 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
       vid[0] = v1->u.id;
       vid[3] = ninterior + v1->u.id;
 
-      sys->J2dt[e1->u.id][0] = j2[0][0] = 1.0f * wi1;
-      sys->J2dt[e2->u.id][0] = j2[1][0] = p_abf_compute_sin_product(sys, v1, e2->u.id) * wi2;
-      sys->J2dt[e3->u.id][0] = j2[2][0] = p_abf_compute_sin_product(sys, v1, e3->u.id) * wi3;
+      sys.J2dt[e1->u.id][0] = j2[0][0] = 1.0f * wi1;
+      sys.J2dt[e2->u.id][0] = j2[1][0] = p_abf_compute_sin_product(sys, *v1, e2->u.id) * wi2;
+      sys.J2dt[e3->u.id][0] = j2[2][0] = p_abf_compute_sin_product(sys, *v1, e3->u.id) * wi3;
 
       EIG_linear_solver_right_hand_side_add(context, 0, v1->u.id, j2[0][0] * beta[0]);
       EIG_linear_solver_right_hand_side_add(
@@ -2668,9 +2668,9 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
       vid[1] = v2->u.id;
       vid[4] = ninterior + v2->u.id;
 
-      sys->J2dt[e1->u.id][1] = j2[0][1] = p_abf_compute_sin_product(sys, v2, e1->u.id) * wi1;
-      sys->J2dt[e2->u.id][1] = j2[1][1] = 1.0f * wi2;
-      sys->J2dt[e3->u.id][1] = j2[2][1] = p_abf_compute_sin_product(sys, v2, e3->u.id) * wi3;
+      sys.J2dt[e1->u.id][1] = j2[0][1] = p_abf_compute_sin_product(sys, *v2, e1->u.id) * wi1;
+      sys.J2dt[e2->u.id][1] = j2[1][1] = 1.0f * wi2;
+      sys.J2dt[e3->u.id][1] = j2[2][1] = p_abf_compute_sin_product(sys, *v2, e3->u.id) * wi3;
 
       EIG_linear_solver_right_hand_side_add(context, 0, v2->u.id, j2[1][1] * beta[1]);
       EIG_linear_solver_right_hand_side_add(
@@ -2689,9 +2689,9 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
       vid[2] = v3->u.id;
       vid[5] = ninterior + v3->u.id;
 
-      sys->J2dt[e1->u.id][2] = j2[0][2] = p_abf_compute_sin_product(sys, v3, e1->u.id) * wi1;
-      sys->J2dt[e2->u.id][2] = j2[1][2] = p_abf_compute_sin_product(sys, v3, e2->u.id) * wi2;
-      sys->J2dt[e3->u.id][2] = j2[2][2] = 1.0f * wi3;
+      sys.J2dt[e1->u.id][2] = j2[0][2] = p_abf_compute_sin_product(sys, *v3, e1->u.id) * wi1;
+      sys.J2dt[e2->u.id][2] = j2[1][2] = p_abf_compute_sin_product(sys, *v3, e2->u.id) * wi2;
+      sys.J2dt[e3->u.id][2] = j2[2][2] = 1.0f * wi3;
 
       EIG_linear_solver_right_hand_side_add(context, 0, v3->u.id, j2[2][2] * beta[2]);
       EIG_linear_solver_right_hand_side_add(
@@ -2747,7 +2747,7 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
   bool success = EIG_linear_solver_solve(context);
 
   if (success) {
-    for (PFace *f = chart->faces; f; f = f->nextlink) {
+    for (PFace *f = chart.faces; f; f = f->nextlink) {
       float pre[3];
       PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
       PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
@@ -2757,31 +2757,31 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
       if (v1->flag & PVERT_INTERIOR) {
         float x = EIG_linear_solver_variable_get(context, 0, v1->u.id);
         float x2 = EIG_linear_solver_variable_get(context, 0, ninterior + v1->u.id);
-        pre[0] += sys->J2dt[e1->u.id][0] * x;
-        pre[1] += sys->J2dt[e2->u.id][0] * x2;
-        pre[2] += sys->J2dt[e3->u.id][0] * x2;
+        pre[0] += sys.J2dt[e1->u.id][0] * x;
+        pre[1] += sys.J2dt[e2->u.id][0] * x2;
+        pre[2] += sys.J2dt[e3->u.id][0] * x2;
       }
 
       if (v2->flag & PVERT_INTERIOR) {
         float x = EIG_linear_solver_variable_get(context, 0, v2->u.id);
         float x2 = EIG_linear_solver_variable_get(context, 0, ninterior + v2->u.id);
-        pre[0] += sys->J2dt[e1->u.id][1] * x2;
-        pre[1] += sys->J2dt[e2->u.id][1] * x;
-        pre[2] += sys->J2dt[e3->u.id][1] * x2;
+        pre[0] += sys.J2dt[e1->u.id][1] * x2;
+        pre[1] += sys.J2dt[e2->u.id][1] * x;
+        pre[2] += sys.J2dt[e3->u.id][1] * x2;
       }
 
       if (v3->flag & PVERT_INTERIOR) {
         float x = EIG_linear_solver_variable_get(context, 0, v3->u.id);
         float x2 = EIG_linear_solver_variable_get(context, 0, ninterior + v3->u.id);
-        pre[0] += sys->J2dt[e1->u.id][2] * x2;
-        pre[1] += sys->J2dt[e2->u.id][2] * x2;
-        pre[2] += sys->J2dt[e3->u.id][2] * x;
+        pre[0] += sys.J2dt[e1->u.id][2] * x2;
+        pre[1] += sys.J2dt[e2->u.id][2] * x2;
+        pre[2] += sys.J2dt[e3->u.id][2] * x;
       }
 
       float dlambda1 = pre[0] + pre[1] + pre[2];
-      dlambda1 = sys->dstar[f->u.id] * (sys->bstar[f->u.id] - dlambda1);
+      dlambda1 = sys.dstar[f->u.id] * (sys.bstar[f->u.id] - dlambda1);
 
-      sys->lambdaTriangle[f->u.id] += dlambda1;
+      sys.lambdaTriangle[f->u.id] += dlambda1;
 
       p_abf_adjust_alpha(sys, e1->u.id, dlambda1, pre[0]);
       p_abf_adjust_alpha(sys, e2->u.id, dlambda1, pre[1]);
@@ -2789,8 +2789,8 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
     }
 
     for (int i = 0; i < ninterior; i++) {
-      sys->lambdaPlanar[i] += float(EIG_linear_solver_variable_get(context, 0, i));
-      sys->lambdaLength[i] += float(EIG_linear_solver_variable_get(context, 0, ninterior + i));
+      sys.lambdaPlanar[i] += float(EIG_linear_solver_variable_get(context, 0, i));
+      sys.lambdaLength[i] += float(EIG_linear_solver_variable_get(context, 0, ninterior + i));
     }
   }
 
@@ -2799,20 +2799,20 @@ static bool p_abf_matrix_invert(PAbfSystem *sys, PChart *chart)
   return success;
 }
 
-static bool p_chart_abf_solve(PChart *chart)
+static bool p_chart_abf_solve(PChart &chart)
 {
   PVert *v;
   PFace *f;
   PEdge *e, *e1, *e2, *e3;
   PAbfSystem sys;
   int i;
-  float /* lastnorm, */ /* UNUSED */ limit = (chart->nfaces > 100) ? 1.0f : 0.001f;
+  float /* lastnorm, */ /* UNUSED */ limit = (chart.nfaces > 100) ? 1.0f : 0.001f;
 
   /* setup id's */
   sys.ninterior = sys.nfaces = sys.nangles = 0;
 
-  for (v = chart->verts; v; v = v->nextlink) {
-    if (p_vert_interior(v)) {
+  for (v = chart.verts; v; v = v->nextlink) {
+    if (p_vert_interior(*v)) {
       v->flag |= PVERT_INTERIOR;
       v->u.id = sys.ninterior++;
     }
@@ -2821,7 +2821,7 @@ static bool p_chart_abf_solve(PChart *chart)
     }
   }
 
-  for (f = chart->faces; f; f = f->nextlink) {
+  for (f = chart.faces; f; f = f->nextlink) {
     e1 = f->edge;
     e2 = e1->next;
     e3 = e2->next;
@@ -2833,16 +2833,16 @@ static bool p_chart_abf_solve(PChart *chart)
     e3->u.id = sys.nangles++;
   }
 
-  p_abf_setup_system(&sys);
+  p_abf_setup_system(sys);
 
   /* compute initial angles */
-  for (f = chart->faces; f; f = f->nextlink) {
+  for (f = chart.faces; f; f = f->nextlink) {
     double a1, a2, a3;
 
     e1 = f->edge;
     e2 = e1->next;
     e3 = e2->next;
-    p_face_angles(f, &a1, &a2, &a3);
+    p_face_angles(*f, a1, a2, a3);
 
     sys.alpha[e1->u.id] = sys.beta[e1->u.id] = a1;
     sys.alpha[e2->u.id] = sys.beta[e2->u.id] = a2;
@@ -2853,7 +2853,7 @@ static bool p_chart_abf_solve(PChart *chart)
     sys.weight[e3->u.id] = 2.0f / (a3 * a3);
   }
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     if (v->flag & PVERT_INTERIOR) {
       float anglesum = 0.0, scale;
 
@@ -2874,13 +2874,13 @@ static bool p_chart_abf_solve(PChart *chart)
   }
 
   if (sys.ninterior > 0) {
-    p_abf_compute_sines(&sys);
+    p_abf_compute_sines(sys);
 
     /* iteration */
     // lastnorm = 1e10; /* UNUSED. */
 
     for (i = 0; i < ABF_MAX_ITER; i++) {
-      float norm = p_abf_compute_gradient(&sys, chart);
+      float norm = p_abf_compute_gradient(sys, chart);
 
       // lastnorm = norm; /* UNUSED. */
 
@@ -2888,12 +2888,12 @@ static bool p_chart_abf_solve(PChart *chart)
         break;
       }
 
-      if (!p_abf_matrix_invert(&sys, chart)) {
+      if (!p_abf_matrix_invert(sys, chart)) {
         param_warning("ABF failed to invert matrix");
         return false;
       }
 
-      p_abf_compute_sines(&sys);
+      p_abf_compute_sines(sys);
     }
 
     if (i == ABF_MAX_ITER) {
@@ -2902,21 +2902,21 @@ static bool p_chart_abf_solve(PChart *chart)
     }
   }
 
-  chart->abf_alpha = MEM_new_array_uninitialized<float>(sys.alpha.size(), __func__);
-  MutableSpan<float>(chart->abf_alpha, sys.alpha.size()).copy_from(sys.alpha);
+  chart.abf_alpha = MEM_new_array_uninitialized<float>(sys.alpha.size(), __func__);
+  MutableSpan<float>(chart.abf_alpha, sys.alpha.size()).copy_from(sys.alpha);
 
   return true;
 }
 
 /* Least Squares Conformal Maps */
 
-static void p_chart_pin_positions(PChart *chart, PVert **pin1, PVert **pin2)
+static void p_chart_pin_positions(PChart &chart, PVert **pin1, PVert **pin2)
 {
   if (!*pin1 || !*pin2 || *pin1 == *pin2) {
     /* degenerate case */
-    PFace *f = chart->faces;
-    *pin1 = f->edge->vert;
-    *pin2 = f->edge->next->vert;
+    PFace &f = *chart.faces;
+    *pin1 = f.edge->vert;
+    *pin2 = f.edge->next->vert;
 
     (*pin1)->uv[0] = 0.0f;
     (*pin1)->uv[1] = 0.5f;
@@ -2961,7 +2961,7 @@ static void p_chart_pin_positions(PChart *chart, PVert **pin1, PVert **pin2)
   }
 }
 
-static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVert **pin2)
+static bool p_chart_symmetry_pins(PChart &chart, PEdge *outer, PVert **pin1, PVert **pin2)
 {
   PEdge *be, *lastbe = nullptr, *maxe1 = nullptr, *maxe2 = nullptr, *be1, *be2;
   PEdge *cure = nullptr, *firste1 = nullptr, *firste2 = nullptr, *nextbe;
@@ -2973,10 +2973,10 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
   be = outer;
   lastbe = p_boundary_edge_prev(be);
   do {
-    float len = p_edge_length(be);
+    float len = p_edge_length(*be);
     totlen += len;
 
-    nextbe = p_boundary_edge_next(be);
+    nextbe = p_boundary_edge_next(*be);
 
     if ((be->vert->flag & PVERT_SPLIT) || (lastbe->vert->flag & nextbe->vert->flag & PVERT_SPLIT))
     {
@@ -2987,7 +2987,7 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
         cure = be;
       }
       else {
-        curlen += p_edge_length(lastbe);
+        curlen += p_edge_length(*lastbe);
       }
     }
     else if (cure) {
@@ -3012,7 +3012,7 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
 
   /* make sure we also count a series of splits over the starting point */
   if (cure && (cure != outer)) {
-    firstlen += curlen + p_edge_length(be);
+    firstlen += curlen + p_edge_length(*be);
 
     if (firstlen > maxlen) {
       maxlen = firstlen;
@@ -3033,12 +3033,12 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
 
   do {
     if (len1 < len2) {
-      len1 += p_edge_length(be1);
-      be1 = p_boundary_edge_next(be1);
+      len1 += p_edge_length(*be1);
+      be1 = p_boundary_edge_next(*be1);
     }
     else {
       be2 = p_boundary_edge_prev(be2);
-      len2 += p_edge_length(be2);
+      len2 += p_edge_length(*be2);
     }
   } while (be1 != be2);
 
@@ -3053,11 +3053,11 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
   do {
     if (len1 < len2) {
       be1 = p_boundary_edge_prev(be1);
-      len1 += p_edge_length(be1);
+      len1 += p_edge_length(*be1);
     }
     else {
-      len2 += p_edge_length(be2);
-      be2 = p_boundary_edge_next(be2);
+      len2 += p_edge_length(*be2);
+      be2 = p_boundary_edge_next(*be2);
     }
   } while (be1 != be2);
 
@@ -3068,7 +3068,7 @@ static bool p_chart_symmetry_pins(PChart *chart, PEdge *outer, PVert **pin1, PVe
   return !equals_v3v3((*pin1)->co, (*pin2)->co);
 }
 
-static void p_chart_extrema_verts(PChart *chart, PVert **pin1, PVert **pin2)
+static void p_chart_extrema_verts(PChart &chart, PVert **pin1, PVert **pin2)
 {
   float minv[3], maxv[3], dirlen;
   PVert *v, *minvert[3], *maxvert[3];
@@ -3081,7 +3081,7 @@ static void p_chart_extrema_verts(PChart *chart, PVert **pin1, PVert **pin2)
   minvert[0] = minvert[1] = minvert[2] = nullptr;
   maxvert[0] = maxvert[1] = maxvert[2] = nullptr;
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     for (i = 0; i < 3; i++) {
       if (v->co[i] < minv[i]) {
         minv[i] = v->co[i];
@@ -3115,16 +3115,16 @@ static void p_chart_extrema_verts(PChart *chart, PVert **pin1, PVert **pin2)
  * Store the chart's current orientation and bounds so the unwrapped result can
  * be fit back into them, see #uv_parametrizer_original_bounds.
  */
-static void p_chart_orig_bounds_init(PChart *chart)
+static void p_chart_orig_bounds_init(PChart &chart)
 {
-  chart->orig_bounds = MEM_new<PChartOrigBounds>("PChartOrigBounds");
-  chart->orig_bounds->angle = p_chart_minimum_area_angle(chart);
-  p_chart_uv_bbox(chart, chart->orig_bounds->bounds.min, chart->orig_bounds->bounds.max);
+  chart.orig_bounds = MEM_new<PChartOrigBounds>("PChartOrigBounds");
+  chart.orig_bounds->angle = p_chart_minimum_area_angle(chart);
+  p_chart_uv_bbox(chart, chart.orig_bounds->bounds.min, chart.orig_bounds->bounds.max);
 }
 
-static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool use_original_bounds)
+static void p_chart_lscm_begin(PChart &chart, bool live, bool abf, const bool use_original_bounds)
 {
-  BLI_assert(chart->context == nullptr);
+  BLI_assert(chart.context == nullptr);
 
   bool select = false;
   bool deselect = false;
@@ -3133,7 +3133,7 @@ static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool us
     p_chart_orig_bounds_init(chart);
   }
   /* Give vertices matrix indices, count pins and check selections. */
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (const PVert *v = chart.verts; v; v = v->nextlink) {
     if (v->flag & PVERT_PIN) {
       npins++;
       if (v->flag & PVERT_SELECT) {
@@ -3147,19 +3147,19 @@ static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool us
   }
 
   if (live && (!select || !deselect)) {
-    chart->skip_flush = true;
+    chart.skip_flush = true;
     return;
   }
 #if 0
   p_chart_simplify_compute(chart, p_collapse_cost, p_collapse_allowed);
-  p_chart_topological_sanity_check(chart);
+  p_chart_topological_sanity_check(&chart);
 #endif
 
   if (npins == 1) {
-    chart->area_uv = p_chart_uv_area(chart);
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    chart.area_uv = p_chart_uv_area(chart);
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
       if (v->flag & PVERT_PIN) {
-        chart->single_pin = v;
+        chart.single_pin = v;
         break;
       }
     }
@@ -3174,7 +3174,7 @@ static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool us
   /* ABF uses these indices for it's internal references.
    * Set the indices afterwards. */
   int id = 0;
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     v->u.id = id++;
   }
 
@@ -3189,44 +3189,44 @@ static void p_chart_lscm_begin(PChart *chart, bool live, bool abf, const bool us
       p_chart_extrema_verts(chart, &pin1, &pin2);
     }
 
-    chart->pin1 = pin1;
-    chart->pin2 = pin2;
+    chart.pin1 = pin1;
+    chart.pin2 = pin2;
   }
 
-  chart->context = EIG_linear_least_squares_solver_new(2 * chart->nfaces, 2 * chart->nverts, 1);
+  chart.context = EIG_linear_least_squares_solver_new(2 * chart.nfaces, 2 * chart.nverts, 1);
 }
 
-static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
+static bool p_chart_lscm_solve(const ParamHandle &handle, PChart &chart)
 {
-  LinearSolver *context = chart->context;
+  LinearSolver *context = chart.context;
 
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     if (v->flag & PVERT_PIN) {
-      p_vert_load_pin_select_uvs(handle, v); /* Reload for Live Unwrap. */
+      p_vert_load_pin_select_uvs(handle, *v); /* Reload for Live Unwrap. */
     }
   }
 
-  if (chart->single_pin) {
+  if (chart.single_pin) {
     /* If only one pin, save location as origin. */
-    copy_v2_v2(chart->origin, chart->single_pin->uv);
+    copy_v2_v2(chart.origin, chart.single_pin->uv);
   }
 
-  if (chart->pin1) {
-    PVert *pin1 = chart->pin1;
-    PVert *pin2 = chart->pin2;
-    EIG_linear_solver_variable_lock(context, 2 * pin1->u.id);
-    EIG_linear_solver_variable_lock(context, 2 * pin1->u.id + 1);
-    EIG_linear_solver_variable_lock(context, 2 * pin2->u.id);
-    EIG_linear_solver_variable_lock(context, 2 * pin2->u.id + 1);
+  if (chart.pin1) {
+    const PVert &pin1 = *chart.pin1;
+    const PVert &pin2 = *chart.pin2;
+    EIG_linear_solver_variable_lock(context, 2 * pin1.u.id);
+    EIG_linear_solver_variable_lock(context, 2 * pin1.u.id + 1);
+    EIG_linear_solver_variable_lock(context, 2 * pin2.u.id);
+    EIG_linear_solver_variable_lock(context, 2 * pin2.u.id + 1);
 
-    EIG_linear_solver_variable_set(context, 0, 2 * pin1->u.id, pin1->uv[0]);
-    EIG_linear_solver_variable_set(context, 0, 2 * pin1->u.id + 1, pin1->uv[1]);
-    EIG_linear_solver_variable_set(context, 0, 2 * pin2->u.id, pin2->uv[0]);
-    EIG_linear_solver_variable_set(context, 0, 2 * pin2->u.id + 1, pin2->uv[1]);
+    EIG_linear_solver_variable_set(context, 0, 2 * pin1.u.id, pin1.uv[0]);
+    EIG_linear_solver_variable_set(context, 0, 2 * pin1.u.id + 1, pin1.uv[1]);
+    EIG_linear_solver_variable_set(context, 0, 2 * pin2.u.id, pin2.uv[0]);
+    EIG_linear_solver_variable_set(context, 0, 2 * pin2.u.id + 1, pin2.uv[1]);
   }
   else {
     /* Set and lock the pins. */
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (const PVert *v = chart.verts; v; v = v->nextlink) {
       if (v->flag & PVERT_PIN) {
         EIG_linear_solver_variable_lock(context, 2 * v->u.id);
         EIG_linear_solver_variable_lock(context, 2 * v->u.id + 1);
@@ -3241,12 +3241,12 @@ static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
   float area_pinned_up = 0.0f;
   float area_pinned_down = 0.0f;
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
     PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
     PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
     if ((v1->flag & PVERT_PIN) && (v2->flag & PVERT_PIN) && (v3->flag & PVERT_PIN)) {
-      const float area = p_face_uv_area_signed(f);
+      const float area = p_face_uv_area_signed(*f);
 
       if (area > 0.0f) {
         area_pinned_up += area;
@@ -3260,9 +3260,9 @@ static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
   const bool flip_faces = (area_pinned_down > area_pinned_up);
 
   /* Construct matrix. */
-  const float *alpha = chart->abf_alpha;
+  const float *alpha = chart.abf_alpha;
   int row = 0;
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
     PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
     PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
     double a1, a2, a3;
@@ -3274,7 +3274,7 @@ static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
       a3 = *(alpha++);
     }
     else {
-      p_face_angles(f, &a1, &a2, &a3);
+      p_face_angles(*f, a1, a2, a3);
     }
 
     if (flip_faces) {
@@ -3323,14 +3323,14 @@ static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
   }
 
   if (EIG_linear_solver_solve(context)) {
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
       v->uv[0] = EIG_linear_solver_variable_get(context, 0, 2 * v->u.id);
       v->uv[1] = EIG_linear_solver_variable_get(context, 0, 2 * v->u.id + 1);
     }
     return true;
   }
 
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     v->uv[0] = 0.0f;
     v->uv[1] = 0.0f;
   }
@@ -3338,46 +3338,46 @@ static bool p_chart_lscm_solve(ParamHandle *handle, PChart *chart)
   return false;
 }
 
-static void p_chart_lscm_transform_single_pin(PChart *chart)
+static void p_chart_lscm_transform_single_pin(PChart &chart)
 {
-  PVert *pin = chart->single_pin;
+  const PVert &pin = *chart.single_pin;
 
   /* If only one pin, keep UV area the same. */
   const float new_area = p_chart_uv_area(chart);
   if (new_area > 0.0f) {
-    const float scale = chart->area_uv / new_area;
+    const float scale = chart.area_uv / new_area;
     if (scale > 0.0f) {
-      p_chart_uv_scale(chart, sqrtf(scale));
+      p_chart_uv_scale(&chart, sqrtf(scale));
     }
   }
 
   /* Translate to keep the pinned UV in place. */
   float offset[2];
-  sub_v2_v2v2(offset, chart->origin, pin->uv);
+  sub_v2_v2v2(offset, chart.origin, pin.uv);
   p_chart_uv_translate(chart, offset);
 }
 
-static void p_chart_lscm_end(PChart *chart)
+static void p_chart_lscm_end(PChart &chart)
 {
-  EIG_linear_solver_delete(chart->context);
-  chart->context = nullptr;
+  EIG_linear_solver_delete(chart.context);
+  chart.context = nullptr;
 
-  MEM_SAFE_DELETE(chart->abf_alpha);
+  MEM_SAFE_DELETE(chart.abf_alpha);
 
-  chart->pin1 = nullptr;
-  chart->pin2 = nullptr;
-  chart->single_pin = nullptr;
+  chart.pin1 = nullptr;
+  chart.pin2 = nullptr;
+  chart.single_pin = nullptr;
 }
 
 /* Stretch */
 
 #define P_STRETCH_ITER 20
 
-static void p_stretch_pin_boundary(PChart *chart)
+static void p_stretch_pin_boundary(PChart &chart)
 {
   PVert *v;
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     if (v->edge->pair == nullptr) {
       v->flag |= PVERT_PIN;
     }
@@ -3387,12 +3387,12 @@ static void p_stretch_pin_boundary(PChart *chart)
   }
 }
 
-static float p_face_stretch(PFace *f)
+static float p_face_stretch(PFace &f)
 {
   float T, w, tmp[3];
   float Ps[3], Pt[3];
   float a, c, area;
-  PEdge *e1 = f->edge, *e2 = e1->next, *e3 = e2->next;
+  PEdge *e1 = f.edge, *e2 = e1->next, *e3 = e2->next;
   PVert *v1 = e1->vert, *v2 = e2->vert, *v3 = e3->vert;
 
   area = p_face_uv_area_signed(f);
@@ -3400,7 +3400,7 @@ static float p_face_stretch(PFace *f)
   if (area <= 0.0f) {
     /* When a face is flipped, provide a large penalty.
      * Add on a slight gradient to unflip the face, see also: #99781. */
-    return 1e8f * (1.0f + p_edge_uv_length(e1) + p_edge_uv_length(e2) + p_edge_uv_length(e3));
+    return 1e8f * (1.0f + p_edge_uv_length(*e1) + p_edge_uv_length(*e2) + p_edge_uv_length(*e3));
   }
 
   w = 1.0f / (2.0f * area);
@@ -3437,27 +3437,27 @@ static float p_face_stretch(PFace *f)
   c = dot_v3v3(Pt, Pt);
 
   T = sqrtf(0.5f * (a + c));
-  if (f->flag & PFACE_FILLED) {
+  if (f.flag & PFACE_FILLED) {
     T *= 0.2f;
   }
 
   return T;
 }
 
-static float p_stretch_compute_vertex(PVert *v)
+static float p_stretch_compute_vertex(PVert &v)
 {
-  PEdge *e = v->edge;
+  PEdge *e = v.edge;
   float sum = 0.0f;
 
   do {
-    sum += p_face_stretch(e->face);
-    e = p_wheel_edge_next(e);
-  } while (e && e != (v->edge));
+    sum += p_face_stretch(*e->face);
+    e = p_wheel_edge_next(*e);
+  } while (e && e != (v.edge));
 
   return sum;
 }
 
-static void p_chart_stretch_minimize(PChart *chart, RNG *rng)
+static void p_chart_stretch_minimize(PChart &chart, RNG *rng)
 {
   PVert *v;
   PEdge *e;
@@ -3465,12 +3465,12 @@ static void p_chart_stretch_minimize(PChart *chart, RNG *rng)
   float orig_stretch, low, stretch_low, high, stretch_high, mid, stretch;
   float orig_uv[2], dir[2], random_angle, trusted_radius;
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     if ((v->flag & PVERT_PIN) || !(v->flag & PVERT_SELECT)) {
       continue;
     }
 
-    orig_stretch = p_stretch_compute_vertex(v);
+    orig_stretch = p_stretch_compute_vertex(*v);
     orig_uv[0] = v->uv[0];
     orig_uv[1] = v->uv[1];
 
@@ -3480,10 +3480,10 @@ static void p_chart_stretch_minimize(PChart *chart, RNG *rng)
     e = v->edge;
 
     do {
-      trusted_radius += p_edge_uv_length(e);
+      trusted_radius += p_edge_uv_length(*e);
       nedges++;
 
-      e = p_wheel_edge_next(e);
+      e = p_wheel_edge_next(*e);
     } while (e && e != (v->edge));
 
     trusted_radius /= 2 * nedges;
@@ -3498,14 +3498,14 @@ static void p_chart_stretch_minimize(PChart *chart, RNG *rng)
 
     add_v2_v2v2(v->uv, orig_uv, dir);
     high = 1;
-    stretch = stretch_high = p_stretch_compute_vertex(v);
+    stretch = stretch_high = p_stretch_compute_vertex(*v);
 
     /* binary search for lowest stretch position */
     for (j = 0; j < P_STRETCH_ITER; j++) {
       mid = 0.5f * (low + high);
       v->uv[0] = orig_uv[0] + mid * dir[0];
       v->uv[1] = orig_uv[1] + mid * dir[1];
-      stretch = p_stretch_compute_vertex(v);
+      stretch = p_stretch_compute_vertex(*v);
 
       if (stretch_low < stretch_high) {
         high = mid;
@@ -3528,17 +3528,17 @@ static void p_chart_stretch_minimize(PChart *chart, RNG *rng)
 
 static int p_compare_geometric_uv(const void *a, const void *b)
 {
-  const PVert *v1 = *static_cast<const PVert *const *>(a);
-  const PVert *v2 = *static_cast<const PVert *const *>(b);
+  const PVert &v1 = **static_cast<const PVert *const *>(a);
+  const PVert &v2 = **static_cast<const PVert *const *>(b);
 
-  if (v1->uv[0] < v2->uv[0]) {
+  if (v1.uv[0] < v2.uv[0]) {
     return -1;
   }
-  if (v1->uv[0] == v2->uv[0]) {
-    if (v1->uv[1] < v2->uv[1]) {
+  if (v1.uv[0] == v2.uv[0]) {
+    if (v1.uv[1] < v2.uv[1]) {
       return -1;
     }
-    if (v1->uv[1] == v2->uv[1]) {
+    if (v1.uv[1] == v2.uv[1]) {
       return 0;
     }
     return 1;
@@ -3546,7 +3546,7 @@ static int p_compare_geometric_uv(const void *a, const void *b)
   return 1;
 }
 
-static bool p_chart_convex_hull(PChart *chart, PVert ***r_verts, int *r_nverts, int *r_right)
+static bool p_chart_convex_hull(PChart &chart, PVert ***r_verts, int &r_nverts, int &r_right)
 {
   /* Graham algorithm, taken from:
    * http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/117225 */
@@ -3564,7 +3564,7 @@ static bool p_chart_convex_hull(PChart *chart, PVert ***r_verts, int *r_nverts, 
   e = be;
   do {
     npoints++;
-    e = p_boundary_edge_next(e);
+    e = p_boundary_edge_next(*e);
   } while (e != be);
 
   p = points = MEM_new_array_uninitialized<PVert *>(2 * size_t(npoints), "PCHullpoints");
@@ -3575,7 +3575,7 @@ static bool p_chart_convex_hull(PChart *chart, PVert ***r_verts, int *r_nverts, 
   do {
     *p = e->vert;
     p++;
-    e = p_boundary_edge_next(e);
+    e = p_boundary_edge_next(*e);
   } while (e != be);
 
   qsort(points, npoints, sizeof(PVert *), p_compare_geometric_uv);
@@ -3606,8 +3606,8 @@ static bool p_chart_convex_hull(PChart *chart, PVert ***r_verts, int *r_nverts, 
   }
 
   *r_verts = points;
-  *r_nverts = npoints;
-  *r_right = ulen - 1;
+  r_nverts = npoints;
+  r_right = ulen - 1;
 
   MEM_delete(U);
   MEM_delete(L);
@@ -3615,7 +3615,8 @@ static bool p_chart_convex_hull(PChart *chart, PVert ***r_verts, int *r_nverts, 
   return true;
 }
 
-static float p_rectangle_area(float *p1, float *dir, float *p2, float *p3, float *p4)
+static float p_rectangle_area(
+    const float *p1, const float *dir, const float *p2, const float *p3, const float *p4)
 {
   /* given 4 points on the rectangle edges and the direction of on edge,
    * compute the area of the rectangle */
@@ -3640,7 +3641,7 @@ static float p_rectangle_area(float *p1, float *dir, float *p2, float *p3, float
   return len_v2v2(corner1, corner2) * len_v2v2(corner2, corner3);
 }
 
-static float p_chart_minimum_area_angle(PChart *chart)
+static float p_chart_minimum_area_angle(PChart &chart)
 {
   /* minimum area enclosing rectangle with rotating calipers, info:
    * http://cgm.cs.mcgill.ca/~orm/maer.html */
@@ -3651,7 +3652,7 @@ static float p_chart_minimum_area_angle(PChart *chart)
   PVert **points, *p1, *p2, *p3, *p4, *p1n;
 
   /* compute convex hull */
-  if (!p_chart_convex_hull(chart, &points, &npoints, &right)) {
+  if (!p_chart_convex_hull(chart, &points, npoints, right)) {
     return 0.0;
   }
 
@@ -3764,23 +3765,23 @@ static float p_chart_minimum_area_angle(PChart *chart)
   return minangle;
 }
 
-static void p_chart_rotate_minimum_area(PChart *chart)
+static void p_chart_rotate_minimum_area(PChart &chart)
 {
   float angle = p_chart_minimum_area_angle(chart);
   float sine = sinf(angle);
   float cosine = cosf(angle);
   PVert *v;
 
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     float oldu = v->uv[0], oldv = v->uv[1];
     v->uv[0] = cosine * oldu - sine * oldv;
     v->uv[1] = sine * oldu + cosine * oldv;
   }
 }
 
-static void p_chart_rotate_fit_aabb(PChart *chart)
+static void p_chart_rotate_fit_aabb(PChart &chart)
 {
-  Array<float2> points(chart->nverts);
+  Array<float2> points(chart.nverts);
 
   p_chart_uv_to_array(chart, points);
 
@@ -3797,13 +3798,13 @@ ParamHandle::ParamHandle()
 {
   arena = BLI_memarena_new(MEM_SIZE_OPTIMAL(1 << 16), "param construct arena");
   polyfill_arena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, "param polyfill arena");
-  polyfill_heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
+  polyfill_heap = &BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
 
   construction_chart = MEM_new_zeroed<PChart>("PChart");
 
-  hash_verts = phash_new(reinterpret_cast<PHashLink **>(&construction_chart->verts), 1);
-  hash_edges = phash_new(reinterpret_cast<PHashLink **>(&construction_chart->edges), 1);
-  hash_faces = phash_new(reinterpret_cast<PHashLink **>(&construction_chart->faces), 1);
+  hash_verts = &phash_new(reinterpret_cast<PHashLink **>(&construction_chart->verts), 1);
+  hash_edges = &phash_new(reinterpret_cast<PHashLink **>(&construction_chart->edges), 1);
+  hash_faces = &phash_new(reinterpret_cast<PHashLink **>(&construction_chart->faces), 1);
 }
 
 ParamHandle::~ParamHandle()
@@ -3822,7 +3823,7 @@ ParamHandle::~ParamHandle()
   phash_safe_delete(&hash_faces);
 
   if (pin_hash) {
-    BLI_ghash_free(pin_hash, nullptr, nullptr);
+    BLI_ghash_free(*pin_hash, nullptr, nullptr);
     pin_hash = nullptr;
   }
 
@@ -3838,10 +3839,10 @@ ParamHandle::~ParamHandle()
   }
 }
 
-void uv_parametrizer_aspect_ratio(ParamHandle *phandle, const float aspect_y)
+void uv_parametrizer_aspect_ratio(ParamHandle &phandle, const float aspect_y)
 {
   BLI_assert(aspect_y > 0.0f);
-  phandle->aspect_y = aspect_y;
+  phandle.aspect_y = aspect_y;
 }
 
 struct GeoUVPinIndex {
@@ -3850,14 +3851,14 @@ struct GeoUVPinIndex {
   ParamKey reindex;
 };
 
-ParamKey uv_find_pin_index(ParamHandle *handle, const int bmvertindex, const float uv[2])
+ParamKey uv_find_pin_index(const ParamHandle &handle, const int bmvertindex, const float uv[2])
 {
-  if (!handle->pin_hash) {
+  if (!handle.pin_hash) {
     return bmvertindex; /* No verts pinned. */
   }
 
   const GeoUVPinIndex *pinuvlist = static_cast<const GeoUVPinIndex *>(
-      BLI_ghash_lookup(handle->pin_hash, POINTER_FROM_INT(bmvertindex)));
+      BLI_ghash_lookup(*handle.pin_hash, POINTER_FROM_INT(bmvertindex)));
   if (!pinuvlist) {
     return bmvertindex; /* Vert not pinned. */
   }
@@ -3877,27 +3878,27 @@ ParamKey uv_find_pin_index(ParamHandle *handle, const int bmvertindex, const flo
   return bestkey;
 }
 
-static GeoUVPinIndex *new_geo_uv_pinindex(ParamHandle *handle, const float uv[2])
+static GeoUVPinIndex &new_geo_uv_pinindex(ParamHandle &handle, const float uv[2])
 {
-  GeoUVPinIndex *pinuv = static_cast<GeoUVPinIndex *>(
-      BLI_memarena_alloc(handle->arena, sizeof(*pinuv)));
-  pinuv->next = nullptr;
-  copy_v2_v2(pinuv->uv, uv);
-  pinuv->reindex = PARAM_KEY_MAX - (handle->unique_pin_count++);
+  GeoUVPinIndex &pinuv = *static_cast<GeoUVPinIndex *>(
+      BLI_memarena_alloc(handle.arena, sizeof(pinuv)));
+  pinuv.next = nullptr;
+  copy_v2_v2(pinuv.uv, uv);
+  pinuv.reindex = PARAM_KEY_MAX - (handle.unique_pin_count++);
   return pinuv;
 }
 
-void uv_prepare_pin_index(ParamHandle *handle, const int bmvertindex, const float uv[2])
+void uv_prepare_pin_index(ParamHandle &handle, const int bmvertindex, const float uv[2])
 {
-  if (!handle->pin_hash) {
-    handle->pin_hash = BLI_ghash_int_new("uv pin reindex");
+  if (!handle.pin_hash) {
+    handle.pin_hash = &BLI_ghash_int_new("uv pin reindex");
   }
 
   GeoUVPinIndex *pinuvlist = static_cast<GeoUVPinIndex *>(
-      BLI_ghash_lookup(handle->pin_hash, POINTER_FROM_INT(bmvertindex)));
+      BLI_ghash_lookup(*handle.pin_hash, POINTER_FROM_INT(bmvertindex)));
   if (!pinuvlist) {
     BLI_ghash_insert(
-        handle->pin_hash, POINTER_FROM_INT(bmvertindex), new_geo_uv_pinindex(handle, uv));
+        *handle.pin_hash, POINTER_FROM_INT(bmvertindex), &new_geo_uv_pinindex(handle, uv));
     return;
   }
 
@@ -3906,14 +3907,14 @@ void uv_prepare_pin_index(ParamHandle *handle, const int bmvertindex, const floa
       return;
     }
     if (!pinuvlist->next) {
-      pinuvlist->next = new_geo_uv_pinindex(handle, uv);
+      pinuvlist->next = &new_geo_uv_pinindex(handle, uv);
       return;
     }
     pinuvlist = pinuvlist->next;
   }
 }
 
-static void p_add_ngon(ParamHandle *handle,
+static void p_add_ngon(ParamHandle &handle,
                        const ParamKey key,
                        const int nverts,
                        const ParamKey *vkeys,
@@ -3930,7 +3931,7 @@ static void p_add_ngon(ParamHandle *handle,
 
   /* Add triangles. */
   for (uint j = 0; j < nfilltri; j++) {
-    uint *tri = tris[j];
+    const uint *tri = tris[j];
     uint v0 = tri[0];
     uint v1 = tri[1];
     uint v2 = tri[2];
@@ -3956,10 +3957,10 @@ static void p_add_ngon(ParamHandle *handle,
         handle, key, 3, tri_vkeys, tri_co, tri_uv, tri_weight, tri_pin, tri_select);
   }
 
-  BLI_memarena_clear(handle->polyfill_arena);
+  BLI_memarena_clear(handle.polyfill_arena);
 }
 
-void uv_parametrizer_face_add(ParamHandle *phandle,
+void uv_parametrizer_face_add(ParamHandle &phandle,
                               const ParamKey key,
                               const int nverts,
                               const ParamKey *vkeys,
@@ -3970,7 +3971,7 @@ void uv_parametrizer_face_add(ParamHandle *phandle,
                               const bool *select)
 {
   BLI_assert(nverts >= 3);
-  BLI_assert(phandle->state == PHANDLE_STATE_ALLOCATED);
+  BLI_assert(phandle.state == PHANDLE_STATE_ALLOCATED);
 
   if (nverts > 3) {
     /* Protect against (manifold) geometry which has a non-manifold triangulation.
@@ -4053,9 +4054,9 @@ void uv_parametrizer_face_add(ParamHandle *phandle,
   }
 }
 
-void uv_parametrizer_edge_set_seam(ParamHandle *phandle, const ParamKey *vkeys)
+void uv_parametrizer_edge_set_seam(ParamHandle &phandle, const ParamKey *vkeys)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_ALLOCATED);
+  BLI_assert(phandle.state == PHANDLE_STATE_ALLOCATED);
 
   PEdge *e = p_edge_lookup(phandle, vkeys);
   if (e) {
@@ -4063,93 +4064,93 @@ void uv_parametrizer_edge_set_seam(ParamHandle *phandle, const ParamKey *vkeys)
   }
 }
 
-void uv_parametrizer_construct_end(ParamHandle *phandle,
+void uv_parametrizer_construct_end(ParamHandle &phandle,
                                    bool fill_holes,
                                    bool topology_from_uvs,
                                    int *r_count_failed)
 {
   int i, j;
 
-  BLI_assert(phandle->state == PHANDLE_STATE_ALLOCATED);
+  BLI_assert(phandle.state == PHANDLE_STATE_ALLOCATED);
 
-  phandle->ncharts = p_connect_pairs(phandle, topology_from_uvs);
-  phandle->charts = p_split_charts(phandle, phandle->construction_chart, phandle->ncharts);
+  phandle.ncharts = p_connect_pairs(phandle, topology_from_uvs);
+  phandle.charts = p_split_charts(phandle, *phandle.construction_chart, phandle.ncharts);
 
-  MEM_delete(phandle->construction_chart);
-  phandle->construction_chart = nullptr;
+  MEM_delete(phandle.construction_chart);
+  phandle.construction_chart = nullptr;
 
-  phash_safe_delete(&phandle->hash_verts);
-  phash_safe_delete(&phandle->hash_edges);
-  phash_safe_delete(&phandle->hash_faces);
+  phash_safe_delete(&phandle.hash_verts);
+  phash_safe_delete(&phandle.hash_edges);
+  phash_safe_delete(&phandle.hash_faces);
 
-  for (i = j = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (i = j = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
 
     PEdge *outer;
     p_chart_boundaries(chart, &outer);
 
-    if (!topology_from_uvs && chart->nboundaries == 0) {
-      MEM_delete(chart);
+    if (!topology_from_uvs && chart.nboundaries == 0) {
+      MEM_delete(&chart);
       if (r_count_failed) {
         *r_count_failed += 1;
       }
       continue;
     }
 
-    phandle->charts[j++] = chart;
+    phandle.charts[j++] = &chart;
 
-    if (fill_holes && chart->nboundaries > 1) {
+    if (fill_holes && chart.nboundaries > 1) {
       p_chart_fill_boundaries(phandle, chart, outer);
     }
 
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
-      p_vert_load_pin_select_uvs(phandle, v);
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
+      p_vert_load_pin_select_uvs(phandle, *v);
     }
   }
 
-  phandle->ncharts = j;
+  phandle.ncharts = j;
 
-  phandle->state = PHANDLE_STATE_CONSTRUCTED;
+  phandle.state = PHANDLE_STATE_CONSTRUCTED;
 }
 
-void uv_parametrizer_lscm_begin(ParamHandle *phandle,
+void uv_parametrizer_lscm_begin(ParamHandle &phandle,
                                 bool live,
                                 bool abf,
                                 const bool use_original_bounds)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_CONSTRUCTED);
-  phandle->state = PHANDLE_STATE_LSCM;
+  BLI_assert(phandle.state == PHANDLE_STATE_CONSTRUCTED);
+  phandle.state = PHANDLE_STATE_LSCM;
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    for (PFace *f = phandle->charts[i]->faces; f; f = f->nextlink) {
-      p_face_backup_uvs(f);
+  for (int i = 0; i < phandle.ncharts; i++) {
+    for (PFace *f = phandle.charts[i]->faces; f; f = f->nextlink) {
+      p_face_backup_uvs(*f);
     }
-    p_chart_lscm_begin(phandle->charts[i], live, abf, use_original_bounds);
+    p_chart_lscm_begin(*phandle.charts[i], live, abf, use_original_bounds);
   }
 }
 
-void uv_parametrizer_lscm_solve(ParamHandle *phandle, int *count_changed, int *count_failed)
+void uv_parametrizer_lscm_solve(ParamHandle &phandle, int *count_changed, int *count_failed)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_LSCM);
+  BLI_assert(phandle.state == PHANDLE_STATE_LSCM);
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
 
-    if (!chart->context) {
+    if (!chart.context) {
       continue;
     }
     const bool result = p_chart_lscm_solve(phandle, chart);
 
-    if (result && !chart->has_pins) {
+    if (result && !chart.has_pins) {
       /* Every call to LSCM will eventually call uv_pack, so rotating here might be redundant. */
       p_chart_rotate_minimum_area(chart);
     }
-    else if (result && chart->single_pin) {
+    else if (result && chart.single_pin) {
       p_chart_rotate_fit_aabb(chart);
       p_chart_lscm_transform_single_pin(chart);
     }
 
-    if (!result || !chart->has_pins) {
+    if (!result || !chart.has_pins) {
       p_chart_lscm_end(chart);
     }
 
@@ -4166,90 +4167,90 @@ void uv_parametrizer_lscm_solve(ParamHandle *phandle, int *count_changed, int *c
   }
 }
 
-void uv_parametrizer_lscm_end(ParamHandle *phandle)
+void uv_parametrizer_lscm_end(ParamHandle &phandle)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_LSCM);
+  BLI_assert(phandle.state == PHANDLE_STATE_LSCM);
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    p_chart_lscm_end(phandle->charts[i]);
+  for (int i = 0; i < phandle.ncharts; i++) {
+    p_chart_lscm_end(*phandle.charts[i]);
 #if 0
-    p_chart_complexify(phandle->charts[i]);
+    p_chart_complexify(phandle.charts[i]);
 #endif
   }
 
-  phandle->state = PHANDLE_STATE_CONSTRUCTED;
+  phandle.state = PHANDLE_STATE_CONSTRUCTED;
 }
 
-void uv_parametrizer_stretch_begin(ParamHandle *phandle)
+void uv_parametrizer_stretch_begin(ParamHandle &phandle)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_CONSTRUCTED);
-  phandle->state = PHANDLE_STATE_STRETCH;
+  BLI_assert(phandle.state == PHANDLE_STATE_CONSTRUCTED);
+  phandle.state = PHANDLE_STATE_STRETCH;
 
-  phandle->rng = BLI_rng_new(31415926);
-  phandle->blend = 0.0f;
+  phandle.rng = &BLI_rng_new(31415926);
+  phandle.blend = 0.0f;
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
 
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
       v->flag &= ~PVERT_PIN; /* don't use user-defined pins */
     }
 
     p_stretch_pin_boundary(chart);
 
-    for (PFace *f = chart->faces; f; f = f->nextlink) {
-      p_face_backup_uvs(f);
-      f->u.area3d = p_face_area(f);
+    for (PFace *f = chart.faces; f; f = f->nextlink) {
+      p_face_backup_uvs(*f);
+      f->u.area3d = p_face_area(*f);
     }
   }
 }
 
-void uv_parametrizer_stretch_blend(ParamHandle *phandle, float blend)
+void uv_parametrizer_stretch_blend(ParamHandle &phandle, float blend)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_STRETCH);
-  phandle->blend = blend;
+  BLI_assert(phandle.state == PHANDLE_STATE_STRETCH);
+  phandle.blend = blend;
 }
 
-void uv_parametrizer_stretch_iter(ParamHandle *phandle)
+void uv_parametrizer_stretch_iter(ParamHandle &phandle)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_STRETCH);
-  for (int i = 0; i < phandle->ncharts; i++) {
-    p_chart_stretch_minimize(phandle->charts[i], phandle->rng);
+  BLI_assert(phandle.state == PHANDLE_STATE_STRETCH);
+  for (int i = 0; i < phandle.ncharts; i++) {
+    p_chart_stretch_minimize(*phandle.charts[i], phandle.rng);
   }
 }
 
-void uv_parametrizer_stretch_end(ParamHandle *phandle)
+void uv_parametrizer_stretch_end(ParamHandle &phandle)
 {
-  BLI_assert(phandle->state == PHANDLE_STATE_STRETCH);
-  phandle->state = PHANDLE_STATE_CONSTRUCTED;
+  BLI_assert(phandle.state == PHANDLE_STATE_STRETCH);
+  phandle.state = PHANDLE_STATE_CONSTRUCTED;
 }
 
-void uv_parametrizer_pack(ParamHandle *handle, const UVPackIsland_Params &params)
+void uv_parametrizer_pack(ParamHandle &handle, const UVPackIsland_Params &params)
 {
-  if (handle->ncharts == 0) {
+  if (handle.ncharts == 0) {
     return;
   }
 
-  uv_parametrizer_scale_x(handle, 1.0f / handle->aspect_y);
+  uv_parametrizer_scale_x(handle, 1.0f / handle.aspect_y);
 
   Vector<PackIsland *> pack_island_vector;
 
-  for (int i = 0; i < handle->ncharts; i++) {
-    PChart *chart = handle->charts[i];
+  for (int i = 0; i < handle.ncharts; i++) {
+    const PChart *chart = handle.charts[i];
     if (params.pin_method == ED_UVPACK_PIN_NONE && chart->has_pins) {
       continue;
     }
 
     geometry::PackIsland *pack_island = new geometry::PackIsland();
     pack_island->caller_index = i;
-    pack_island->aspect_y = handle->aspect_y;
+    pack_island->aspect_y = handle.aspect_y;
     pack_island->pinned = chart->has_pins;
 
-    for (PFace *f = chart->faces; f; f = f->nextlink) {
-      PVert *v0 = f->edge->vert;
-      PVert *v1 = f->edge->next->vert;
-      PVert *v2 = f->edge->next->next->vert;
-      pack_island->add_triangle(v0->uv, v1->uv, v2->uv);
+    for (const PFace *f = chart->faces; f; f = f->nextlink) {
+      const PVert &v0 = *f->edge->vert;
+      const PVert &v1 = *f->edge->next->vert;
+      const PVert &v2 = *f->edge->next->next->vert;
+      pack_island->add_triangle(v0.uv, v1.uv, v2.uv);
     }
 
     pack_island_vector.append(pack_island);
@@ -4260,11 +4261,11 @@ void uv_parametrizer_pack(ParamHandle *handle, const UVPackIsland_Params &params
   for (const int64_t i : pack_island_vector.index_range()) {
     PackIsland *pack_island = pack_island_vector[i];
     const float island_scale = pack_island->can_scale_(params) ? scale : 1.0f;
-    PChart *chart = handle->charts[pack_island->caller_index];
+    PChart &chart = *handle.charts[pack_island->caller_index];
 
     float matrix[2][2];
     pack_island->build_transformation(island_scale, pack_island->angle, matrix);
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (PVert *v = chart.verts; v; v = v->nextlink) {
       geometry::mul_v2_m2_add_v2v2(v->uv, matrix, v->uv, pack_island->pre_translate);
     }
     geometry::p_chart_uv_translate(chart, params.udim_base_offset);
@@ -4273,18 +4274,18 @@ void uv_parametrizer_pack(ParamHandle *handle, const UVPackIsland_Params &params
     delete pack_island;
   }
 
-  uv_parametrizer_scale_x(handle, handle->aspect_y);
+  uv_parametrizer_scale_x(handle, handle.aspect_y);
 }
 
-void uv_parametrizer_original_bounds(ParamHandle *phandle)
+void uv_parametrizer_original_bounds(ParamHandle &phandle)
 {
   /* Already in aspect-corrected space (necessary for rotation). */
   float trans[2], minv[2], maxv[2], new_size[2];
-  for (int index = 0; index < phandle->ncharts; index++) {
+  for (int index = 0; index < phandle.ncharts; index++) {
 
-    PChart *chart = phandle->charts[index];
+    PChart &chart = *phandle.charts[index];
     bool all_verts_selected = true;
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (const PVert *v = chart.verts; v; v = v->nextlink) {
       if (!(v->flag & PVERT_SELECT)) {
         all_verts_selected = false;
         break;
@@ -4294,44 +4295,44 @@ void uv_parametrizer_original_bounds(ParamHandle *phandle)
       continue;
     }
     /* Allocated when unwrapping with `use_original_bounds`. */
-    BLI_assert(chart->orig_bounds != nullptr);
+    BLI_assert(chart.orig_bounds != nullptr);
     float new_angle = p_chart_minimum_area_angle(chart);
-    p_chart_uv_rotate(chart, chart->orig_bounds->angle - new_angle);
+    p_chart_uv_rotate(chart, chart.orig_bounds->angle - new_angle);
 
     p_chart_uv_bbox(chart, minv, maxv);
     sub_v2_v2v2(new_size, maxv, minv);
-    const float2 orig_size = chart->orig_bounds->bounds.size();
+    const float2 orig_size = chart.orig_bounds->bounds.size();
     const float size = std::max(orig_size.x, orig_size.y);
     float scale = safe_divide(size, std::max(new_size[0], new_size[1]));
-    p_chart_uv_scale(chart, scale);
+    p_chart_uv_scale(&chart, scale);
     p_chart_uv_bbox(chart, minv, maxv);
 
     mid_v2_v2v2(trans, minv, maxv);
-    sub_v2_v2v2(trans, chart->orig_bounds->bounds.center(), trans);
+    sub_v2_v2v2(trans, chart.orig_bounds->bounds.center(), trans);
     p_chart_uv_translate(chart, trans);
   }
 }
 
-void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scale_uv, bool shear)
+void uv_parametrizer_average(ParamHandle &phandle, bool ignore_pinned, bool scale_uv, bool shear)
 {
   int i;
   float tot_area_3d = 0.0f;
   float tot_area_uv = 0.0f;
   float minv[2], maxv[2], trans[2];
 
-  if (phandle->ncharts == 0) {
+  if (phandle.ncharts == 0) {
     return;
   }
 
-  for (i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (i = 0; i < phandle.ncharts; i++) {
+    PChart *chart = phandle.charts[i];
 
     if (ignore_pinned && chart->has_pins) {
       continue;
     }
 
     /* Store original bounding box midpoint. */
-    p_chart_uv_bbox(chart, minv, maxv);
+    p_chart_uv_bbox(*chart, minv, maxv);
     mid_v2_v2v2(chart->origin, minv, maxv);
 
     if (scale_uv || shear) {
@@ -4349,13 +4350,13 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
         double weight_sum = 0;
         for (PFace *f = chart->faces; f; f = f->nextlink) {
           float m[2][2], s[2][2];
-          PVert *va = f->edge->vert;
-          PVert *vb = f->edge->next->vert;
-          PVert *vc = f->edge->next->next->vert;
-          s[0][0] = va->uv[0] - vc->uv[0];
-          s[0][1] = va->uv[1] - vc->uv[1];
-          s[1][0] = vb->uv[0] - vc->uv[0];
-          s[1][1] = vb->uv[1] - vc->uv[1];
+          const PVert &va = *f->edge->vert;
+          const PVert &vb = *f->edge->next->vert;
+          const PVert &vc = *f->edge->next->next->vert;
+          s[0][0] = va.uv[0] - vc.uv[0];
+          s[0][1] = va.uv[1] - vc.uv[1];
+          s[1][0] = vb.uv[0] - vc.uv[0];
+          s[1][1] = vb.uv[1] - vc.uv[1];
           /* Find the "U" axis and "V" axis in triangle coordinates. Normally this would require
            * SVD, but in 2D we can use a cheaper matrix inversion instead. */
           if (!invert_m2_m2(m, s)) {
@@ -4363,10 +4364,10 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
           }
           float cou[3], cov[3]; /* i.e. Texture "U" and texture "V" in 3D co-ordinates. */
           for (int k = 0; k < 3; k++) {
-            cou[k] = m[0][0] * (va->co[k] - vc->co[k]) + m[0][1] * (vb->co[k] - vc->co[k]);
-            cov[k] = m[1][0] * (va->co[k] - vc->co[k]) + m[1][1] * (vb->co[k] - vc->co[k]);
+            cou[k] = m[0][0] * (va.co[k] - vc.co[k]) + m[0][1] * (vb.co[k] - vc.co[k]);
+            cov[k] = m[1][0] * (va.co[k] - vc.co[k]) + m[1][1] * (vb.co[k] - vc.co[k]);
           }
-          const float weight = p_face_area(f);
+          const float weight = p_face_area(*f);
           scale_cou += len_v3(cou) * weight;
           scale_cov += len_v3(cov) * weight;
           if (shear) {
@@ -4394,7 +4395,7 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
         t[1][1] = 1.0f / scale_factor_u;
 
         /* Apply the correction. */
-        p_chart_uv_transform(chart, t);
+        p_chart_uv_transform(*chart, t);
 
         /* How far from the identity transform are we? [[1,0],[0,1]] */
         const float err = fabsf(t[0][0] - 1.0f) + fabsf(t[1][0]) + fabsf(t[0][1]) +
@@ -4412,8 +4413,8 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
     chart->area_uv = 0.0f;
 
     for (PFace *f = chart->faces; f; f = f->nextlink) {
-      chart->area_3d += p_face_area(f);
-      chart->area_uv += fabsf(p_face_uv_area_signed(f));
+      chart->area_3d += p_face_area(*f);
+      chart->area_uv += fabsf(p_face_uv_area_signed(*f));
     }
 
     tot_area_3d += chart->area_3d;
@@ -4427,8 +4428,8 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
 
   const float tot_fac = tot_area_3d / tot_area_uv;
 
-  for (i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (i = 0; i < phandle.ncharts; i++) {
+    PChart *chart = phandle.charts[i];
 
     if (ignore_pinned && chart->has_pins) {
       continue;
@@ -4441,22 +4442,22 @@ void uv_parametrizer_average(ParamHandle *phandle, bool ignore_pinned, bool scal
       p_chart_uv_scale(chart, sqrtf(fac / tot_fac));
 
       /* Get the current island bounding box. */
-      p_chart_uv_bbox(chart, minv, maxv);
+      p_chart_uv_bbox(*chart, minv, maxv);
 
       /* Move back to original midpoint. */
       mid_v2_v2v2(trans, minv, maxv);
       sub_v2_v2v2(trans, chart->origin, trans);
 
-      p_chart_uv_translate(chart, trans);
+      p_chart_uv_translate(*chart, trans);
     }
   }
 }
 
-void uv_parametrizer_flush(ParamHandle *phandle)
+void uv_parametrizer_flush(ParamHandle &phandle)
 {
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
-    if (chart->skip_flush) {
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
+    if (chart.skip_flush) {
       continue;
     }
 
@@ -4464,12 +4465,12 @@ void uv_parametrizer_flush(ParamHandle *phandle)
   }
 }
 
-void uv_parametrizer_flush_restore(ParamHandle *phandle)
+void uv_parametrizer_flush_restore(ParamHandle &phandle)
 {
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
-    for (PFace *f = chart->faces; f; f = f->nextlink) {
-      p_face_restore_uvs(f);
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
+    for (PFace *f = chart.faces; f; f = f->nextlink) {
+      p_face_restore_uvs(*f);
     }
   }
 }
@@ -4494,17 +4495,17 @@ static bool p_collapse_doubles_allowed(PEdge *edge, PEdge *pair, float threshold
     return false;
   }
 
-  PEdge *collapse_e = edge ? edge : pair;
+  const PEdge &collapse_e = *(edge ? edge : pair);
   return p_edge_length_squared(collapse_e) < threshold_squared;
 }
 
 static float p_collapse_doubles_cost(PEdge *edge, PEdge *pair)
 {
-  PEdge *collapse_e = edge ? edge : pair;
+  const PEdge &collapse_e = *(edge ? edge : pair);
   return p_edge_length_squared(collapse_e);
 }
 
-static void UNUSED_FUNCTION(p_chart_collapse_doubles)(PChart *chart, const float threshold)
+static void UNUSED_FUNCTION(p_chart_collapse_doubles)(PChart &chart, const float threshold)
 {
   const float threshold_squared = threshold * threshold;
 
@@ -4513,12 +4514,12 @@ static void UNUSED_FUNCTION(p_chart_collapse_doubles)(PChart *chart, const float
   });
 }
 
-static void p_chart_flush_collapsed_uvs(PChart *chart)
+static void p_chart_flush_collapsed_uvs(PChart &chart)
 {
   PEdge *e, *pair, *edge;
   PVert *newv, *keepv;
 
-  for (e = chart->collapsed_edges; e; e = e->nextlink) {
+  for (e = chart.collapsed_edges; e; e = e->nextlink) {
     if (!(e->flag & PEDGE_COLLAPSE_EDGE)) {
       break;
     }
@@ -4536,7 +4537,7 @@ static void p_chart_flush_collapsed_uvs(PChart *chart)
   }
 }
 
-static bool p_validate_corrected_coords_point(const PEdge *corr_e,
+static bool p_validate_corrected_coords_point(const PEdge &corr_e,
                                               const float corr_co1[3],
                                               const float corr_co2[3],
                                               const float min_area,
@@ -4545,13 +4546,13 @@ static bool p_validate_corrected_coords_point(const PEdge *corr_e,
   /* Check whether the given corrected coordinates don't result in any other triangle with area
    * lower than min_area. */
 
-  const PVert *corr_v = corr_e->vert;
-  const PEdge *e = corr_v->edge;
+  const PVert &corr_v = *corr_e.vert;
+  const PEdge *e = corr_v.edge;
 
   do {
     float area;
 
-    if (e == corr_e) {
+    if (e == &corr_e) {
       continue;
     }
 
@@ -4559,14 +4560,14 @@ static bool p_validate_corrected_coords_point(const PEdge *corr_e,
       continue;
     }
 
-    if (e->next->next == corr_e->pair) {
-      PVert *other_v = e->next->next->vert;
-      area = area_tri_v3(corr_co1, corr_co2, other_v->co);
+    if (e->next->next == corr_e.pair) {
+      const PVert &other_v = *e->next->next->vert;
+      area = area_tri_v3(corr_co1, corr_co2, other_v.co);
     }
     else {
-      const PVert *other_v1 = e->next->vert;
-      const PVert *other_v2 = e->next->next->vert;
-      area = area_tri_v3(corr_co1, other_v1->co, other_v2->co);
+      const PVert &other_v1 = *e->next->vert;
+      const PVert &other_v2 = *e->next->next->vert;
+      area = area_tri_v3(corr_co1, other_v1.co, other_v2.co);
     }
 
     if (area < min_area) {
@@ -4575,14 +4576,14 @@ static bool p_validate_corrected_coords_point(const PEdge *corr_e,
 
     float f_cos[3];
 
-    if (e->next->next == corr_e->pair) {
-      PVert *other_v = e->next->next->vert;
-      p_triangle_cos(corr_co1, corr_co2, other_v->co, f_cos, f_cos + 1, f_cos + 2);
+    if (e->next->next == corr_e.pair) {
+      const PVert &other_v = *e->next->next->vert;
+      p_triangle_cos(corr_co1, corr_co2, other_v.co, f_cos, f_cos + 1, f_cos + 2);
     }
     else {
-      const PVert *other_v1 = e->next->vert;
-      const PVert *other_v2 = e->next->next->vert;
-      p_triangle_cos(corr_co1, other_v1->co, other_v2->co, f_cos, f_cos + 1, f_cos + 2);
+      const PVert &other_v1 = *e->next->vert;
+      const PVert &other_v2 = *e->next->next->vert;
+      p_triangle_cos(corr_co1, other_v1.co, other_v2.co, f_cos, f_cos + 1, f_cos + 2);
     }
 
     for (int i = 0; i < 3; i++) {
@@ -4591,12 +4592,12 @@ static bool p_validate_corrected_coords_point(const PEdge *corr_e,
       }
     }
 
-  } while ((e = p_wheel_edge_next(e)) && (e != corr_v->edge));
+  } while ((e = p_wheel_edge_next(*e)) && (e != corr_v.edge));
 
   return true;
 }
 
-static bool p_validate_corrected_coords(const PEdge *corr_e,
+static bool p_validate_corrected_coords(const PEdge &corr_e,
                                         const float corr_co[3],
                                         float min_area,
                                         float min_angle_cos)
@@ -4604,25 +4605,25 @@ static bool p_validate_corrected_coords(const PEdge *corr_e,
   /* Check whether the given corrected coordinates don't result in any other triangle with area
    * lower than min_area. */
 
-  const PVert *corr_v = corr_e->vert;
-  const PEdge *e = corr_v->edge;
+  const PVert &corr_v = *corr_e.vert;
+  const PEdge *e = corr_v.edge;
 
   do {
-    if (!(e->face->flag & PFACE_DONE) && (e != corr_e)) {
+    if (!(e->face->flag & PFACE_DONE) && (e != &corr_e)) {
       continue;
     }
 
-    const PVert *other_v1 = e->next->vert;
-    const PVert *other_v2 = e->next->next->vert;
+    const PVert &other_v1 = *e->next->vert;
+    const PVert &other_v2 = *e->next->next->vert;
 
-    const float area = area_tri_v3(corr_co, other_v1->co, other_v2->co);
+    const float area = area_tri_v3(corr_co, other_v1.co, other_v2.co);
 
     if (area < min_area) {
       return false;
     }
 
     float f_cos[3];
-    p_triangle_cos(corr_co, other_v1->co, other_v2->co, f_cos, f_cos + 1, f_cos + 2);
+    p_triangle_cos(corr_co, other_v1.co, other_v2.co, f_cos, f_cos + 1, f_cos + 2);
 
     for (int i = 0; i < 3; i++) {
       if (f_cos[i] > min_angle_cos) {
@@ -4630,7 +4631,7 @@ static bool p_validate_corrected_coords(const PEdge *corr_e,
       }
     }
 
-  } while ((e = p_wheel_edge_next(e)) && (e != corr_v->edge));
+  } while ((e = p_wheel_edge_next(*e)) && (e != corr_v.edge));
 
   return true;
 }
@@ -4683,11 +4684,11 @@ static bool p_edge_matrix(float R[3][3], const float edge_dir[3])
   return true;
 }
 
-static bool p_edge_matrix(float R[3][3], const PEdge *e)
+static bool p_edge_matrix(float R[3][3], const PEdge &e)
 {
   float edge_dir[3];
-  copy_v3_v3(edge_dir, e->next->vert->co);
-  sub_v3_v3(edge_dir, e->vert->co);
+  copy_v3_v3(edge_dir, e.next->vert->co);
+  sub_v3_v3(edge_dir, e.vert->co);
 
   return p_edge_matrix(R, edge_dir);
 }
@@ -4748,7 +4749,7 @@ static bool p_chart_correct_degenerate_triangle_point(PFace *f,
       e = f->edge;
       for (int i = 0; i < 3; i++) {
         if (!p_validate_corrected_coords_point(
-                e, corr_co[i], corr_co[(i + 1) % 3], min_area, min_angle_cos))
+                *e, corr_co[i], corr_co[(i + 1) % 3], min_area, min_angle_cos))
         {
           return false;
         }
@@ -4779,19 +4780,19 @@ static bool p_chart_correct_degenerate_triangle_point(PFace *f,
   return true;
 }
 
-static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area, float min_angle)
+static bool p_chart_correct_degenerate_triangles2(PChart &chart, float min_area, float min_angle)
 {
   static const float eps = 1.0e-6;
 
   float min_angle_cos = std::cos(min_angle);
   float min_angle_sin = std::sin(min_angle + CORR_ZERO_AREA_EPS);
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
     if (f->flag & PFACE_DONE) {
       continue;
     }
 
-    float face_area = p_face_area(f);
+    float face_area = p_face_area(*f);
 
     PEdge *max_edge = nullptr;
     float max_edge_len = -std::numeric_limits<float>::infinity();
@@ -4803,7 +4804,7 @@ static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area,
 
     PEdge *e = f->edge;
     do {
-      float len = p_edge_length(e);
+      float len = p_edge_length(*e);
 
       if (len > max_edge_len) {
         max_edge = e;
@@ -4843,7 +4844,7 @@ static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area,
     BLI_assert(middle_edge != min_edge);
 
     float M[3][3];
-    if (!p_edge_matrix(M, max_edge)) {
+    if (!p_edge_matrix(M, *max_edge)) {
       continue;
     }
 
@@ -4853,7 +4854,7 @@ static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area,
             p_vec_cos(max_edge->vert->co, middle_edge->vert->co, min_edge->vert->co);
 
     float angle_corr_len = max_face_cos > min_angle_cos ?
-                               p_edge_length(middle_edge) * min_angle_sin :
+                               p_edge_length(*middle_edge) * min_angle_sin :
                                0.0f;
 
     if ((face_area > min_area) && (angle_corr_len == 0.0f)) {
@@ -4864,8 +4865,8 @@ static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area,
     float corr_len = (min_area + CORR_ZERO_AREA_EPS) * 2.0f / max_edge_len;
     corr_len = std::max(corr_len, angle_corr_len);
 
-    PEdge *corr_e = max_edge->next->next;
-    PVert *corr_v = corr_e->vert;
+    PEdge &corr_e = *max_edge->next->next;
+    PVert *corr_v = corr_e.vert;
 
     /* Check 4 distinct directions. */
     static const constexpr int DIR_COUNT = 16;
@@ -4910,13 +4911,13 @@ static bool p_chart_correct_degenerate_triangles2(PChart *chart, float min_area,
 
 #ifndef NDEBUG
 
-static bool p_validate_triangle_angles(const PVert *vert1,
-                                       const PVert *vert2,
-                                       const PVert *vert3,
+static bool p_validate_triangle_angles(const PVert &vert1,
+                                       const PVert &vert2,
+                                       const PVert &vert3,
                                        const float min_angle_cos)
 {
   float t_cos[3];
-  p_triangle_cos(vert1->co, vert2->co, vert3->co, t_cos, t_cos + 1, t_cos + 2);
+  p_triangle_cos(vert1.co, vert2.co, vert3.co, t_cos, t_cos + 1, t_cos + 2);
 
   for (int i = 0; i < 3; i++) {
     if (t_cos[i] > min_angle_cos) {
@@ -4929,7 +4930,7 @@ static bool p_validate_triangle_angles(const PVert *vert1,
 
 #endif
 
-static bool UNUSED_FUNCTION_NO_SLIM(p_chart_correct_degenerate_triangles)(PChart *chart,
+static bool UNUSED_FUNCTION_NO_SLIM(p_chart_correct_degenerate_triangles)(PChart &chart,
                                                                           const float min_area,
                                                                           const float min_angle)
 {
@@ -4946,18 +4947,18 @@ static bool UNUSED_FUNCTION_NO_SLIM(p_chart_correct_degenerate_triangles)(PChart
   float min_angle_cos = std::cos(min_angle - CORR_ZERO_AREA_EPS);
 #endif
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
+  for (PFace *f = chart.faces; f; f = f->nextlink) {
     if (!(f->flag & PFACE_DONE)) {
       ret = false;
     }
     else {
 #ifndef NDEBUG
-      float f_area = p_face_area(f);
+      float f_area = p_face_area(*f);
       BLI_assert(f_area > (min_area - CORR_ZERO_AREA_EPS));
 
-      PVert *vert1 = f->edge->vert;
-      PVert *vert2 = f->edge->next->vert;
-      PVert *vert3 = f->edge->next->next->vert;
+      PVert &vert1 = *f->edge->vert;
+      PVert &vert2 = *f->edge->next->vert;
+      PVert &vert3 = *f->edge->next->next->vert;
 
       BLI_assert(p_validate_triangle_angles(vert1, vert2, vert3, min_angle_cos));
 #endif
@@ -4980,15 +4981,15 @@ static bool UNUSED_FUNCTION_NO_SLIM(p_chart_correct_degenerate_triangles)(PChart
 /**
  * Get SLIM parameters from the scene.
  */
-static slim::MatrixTransfer *slim_matrix_transfer(const ParamSlimOptions *slim_options)
+static slim::MatrixTransfer &slim_matrix_transfer(const ParamSlimOptions &slim_options)
 {
-  slim::MatrixTransfer *mt = new slim::MatrixTransfer();
+  slim::MatrixTransfer &mt = *new slim::MatrixTransfer();
 
-  mt->use_weights = slim_options->weight_influence > 0.0f;
-  mt->weight_influence = slim_options->weight_influence;
-  mt->n_iterations = slim_options->iterations;
-  mt->reflection_mode = slim_options->no_flip;
-  mt->skip_initialization = slim_options->skip_init;
+  mt.use_weights = slim_options.weight_influence > 0.0f;
+  mt.weight_influence = slim_options.weight_influence;
+  mt.n_iterations = slim_options.iterations;
+  mt.reflection_mode = slim_options.no_flip;
+  mt.skip_initialization = slim_options.skip_init;
 
   return mt;
 }
@@ -4997,33 +4998,33 @@ static slim::MatrixTransfer *slim_matrix_transfer(const ParamSlimOptions *slim_o
  * For one chart, allocate memory. If no accurate estimate
  * (e.g. for number of pinned vertices) overestimate and correct later.
  */
-static void slim_allocate_matrices(const PChart *chart, slim::MatrixTransferChart *mt_chart)
+static void slim_allocate_matrices(const PChart &chart, slim::MatrixTransferChart &mt_chart)
 {
-  mt_chart->verts_num = chart->nverts;
-  mt_chart->faces_num = chart->nfaces;
-  mt_chart->edges_num = chart->nedges;
+  mt_chart.verts_num = chart.nverts;
+  mt_chart.faces_num = chart.nfaces;
+  mt_chart.edges_num = chart.nedges;
 
-  mt_chart->v_matrices.resize(mt_chart->verts_num * 3);
-  mt_chart->uv_matrices.resize(mt_chart->verts_num * 2);
-  mt_chart->pp_matrices.resize(mt_chart->verts_num * 2);
+  mt_chart.v_matrices.resize(mt_chart.verts_num * 3);
+  mt_chart.uv_matrices.resize(mt_chart.verts_num * 2);
+  mt_chart.pp_matrices.resize(mt_chart.verts_num * 2);
 
-  mt_chart->f_matrices.resize(mt_chart->faces_num * 3);
-  mt_chart->p_matrices.resize(mt_chart->verts_num);
-  mt_chart->b_vectors.resize(mt_chart->verts_num);
+  mt_chart.f_matrices.resize(mt_chart.faces_num * 3);
+  mt_chart.p_matrices.resize(mt_chart.verts_num);
+  mt_chart.b_vectors.resize(mt_chart.verts_num);
   /* Also clear memory for weight vectors, hence 'new' followed by `()`. */
-  mt_chart->w_vectors.resize(mt_chart->verts_num, 0.0);
+  mt_chart.w_vectors.resize(mt_chart.verts_num, 0.0);
 
-  mt_chart->e_matrices.resize(mt_chart->edges_num * 2 * 2);
-  mt_chart->el_vectors.resize(mt_chart->edges_num * 2);
+  mt_chart.e_matrices.resize(mt_chart.edges_num * 2 * 2);
+  mt_chart.el_vectors.resize(mt_chart.edges_num * 2);
 }
 
 /**
  * Transfer edges and edge lengths.
  */
-static void slim_transfer_edges(PChart *chart, slim::MatrixTransferChart *mt_chart)
+static void slim_transfer_edges(PChart &chart, slim::MatrixTransferChart &mt_chart)
 {
-  std::vector<int> &E = mt_chart->e_matrices;
-  std::vector<double> &EL = mt_chart->el_vectors;
+  std::vector<int> &E = mt_chart.e_matrices;
+  std::vector<double> &EL = mt_chart.el_vectors;
 
   PEdge *outer;
   p_chart_boundaries(chart, &outer);
@@ -5035,33 +5036,33 @@ static void slim_transfer_edges(PChart *chart, slim::MatrixTransferChart *mt_cha
 
   do {
     E[eid] = be->vert->slim_id;
-    const float edge_len = p_edge_length(be);
+    const float edge_len = p_edge_length(*be);
     EL[eid] = edge_len;
 
     /* Temporary solution : SLIM doesn't support doubled vertices for now. */
     if (edge_len < DOUBLED_VERT_THRESHOLD) {
-      mt_chart->succeeded = false;
+      mt_chart.succeeded = false;
     }
 
-    be = p_boundary_edge_next(be);
-    E[eid + mt_chart->edges_num + mt_chart->boundary_vertices_num] = be->vert->slim_id;
+    be = p_boundary_edge_next(*be);
+    E[eid + mt_chart.edges_num + mt_chart.boundary_vertices_num] = be->vert->slim_id;
     eid++;
 
   } while (be != outer);
 
-  for (PEdge *e = chart->edges; e; e = e->nextlink) {
-    PEdge *e1 = e->next;
+  for (const PEdge *e = chart.edges; e; e = e->nextlink) {
+    const PEdge &e1 = *e->next;
 
     E[eid] = e->vert->slim_id;
-    const float edge_len = p_edge_length(e);
+    const float edge_len = p_edge_length(*e);
     EL[eid] = edge_len;
 
     /* Temporary solution : SLIM doesn't support doubled vertices for now. */
     if (edge_len < DOUBLED_VERT_THRESHOLD) {
-      mt_chart->succeeded = false;
+      mt_chart.succeeded = false;
     }
 
-    E[eid + mt_chart->edges_num + mt_chart->boundary_vertices_num] = e1->vert->slim_id;
+    E[eid + mt_chart.edges_num + mt_chart.boundary_vertices_num] = e1.vert->slim_id;
     eid++;
   }
 }
@@ -5069,24 +5070,24 @@ static void slim_transfer_edges(PChart *chart, slim::MatrixTransferChart *mt_cha
 /**
  * Transfer vertices and pinned information.
  */
-static void slim_transfer_vertices(const PChart *chart,
-                                   slim::MatrixTransferChart *mt_chart,
-                                   slim::MatrixTransfer *mt)
+static void slim_transfer_vertices(const PChart &chart,
+                                   slim::MatrixTransferChart &mt_chart,
+                                   const slim::MatrixTransfer &mt)
 {
-  int r = mt_chart->verts_num;
-  std::vector<double> &v_mat = mt_chart->v_matrices;
-  std::vector<double> &uv_mat = mt_chart->uv_matrices;
-  std::vector<int> &p_mat = mt_chart->p_matrices;
-  std::vector<double> &pp_mat = mt_chart->pp_matrices;
-  std::vector<float> &w_vec = mt_chart->w_vectors;
+  int r = mt_chart.verts_num;
+  std::vector<double> &v_mat = mt_chart.v_matrices;
+  std::vector<double> &uv_mat = mt_chart.uv_matrices;
+  std::vector<int> &p_mat = mt_chart.p_matrices;
+  std::vector<double> &pp_mat = mt_chart.pp_matrices;
+  std::vector<float> &w_vec = mt_chart.w_vectors;
 
   int p_vid = 0;
-  int vid = mt_chart->boundary_vertices_num;
+  int vid = mt_chart.boundary_vertices_num;
 
   /* For every vertex, fill up V matrix and P matrix (pinned vertices) */
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     if (!v->on_boundary_flag) {
-      if (mt->use_weights) {
+      if (mt.use_weights) {
         w_vec[vid] = v->weight;
       }
 
@@ -5101,8 +5102,8 @@ static void slim_transfer_vertices(const PChart *chart,
     uv_mat[v->slim_id] = v->uv[0];
     uv_mat[r + v->slim_id] = v->uv[1];
 
-    if (v->flag & PVERT_PIN || (mt->is_minimize_stretch && !(v->flag & PVERT_SELECT))) {
-      mt_chart->pinned_vertices_num += 1;
+    if (v->flag & PVERT_PIN || (mt.is_minimize_stretch && !(v->flag & PVERT_SELECT))) {
+      mt_chart.pinned_vertices_num += 1;
 
       p_mat[p_vid] = v->slim_id;
       pp_mat[2 * p_vid] = double(v->uv[0]);
@@ -5115,15 +5116,15 @@ static void slim_transfer_vertices(const PChart *chart,
 /**
  * Transfer boundary vertices.
  */
-static void slim_transfer_boundary_vertices(PChart *chart,
-                                            slim::MatrixTransferChart *mt_chart,
-                                            const slim::MatrixTransfer *mt)
+static void slim_transfer_boundary_vertices(PChart &chart,
+                                            slim::MatrixTransferChart &mt_chart,
+                                            const slim::MatrixTransfer &mt)
 {
-  std::vector<int> &b_vec = mt_chart->b_vectors;
-  std::vector<float> &w_vec = mt_chart->w_vectors;
+  std::vector<int> &b_vec = mt_chart.b_vectors;
+  std::vector<float> &w_vec = mt_chart.w_vectors;
 
   /* For every vertex, set slim_flag to 0 */
-  for (PVert *v = chart->verts; v; v = v->nextlink) {
+  for (PVert *v = chart.verts; v; v = v->nextlink) {
     v->on_boundary_flag = false;
   }
 
@@ -5135,17 +5136,17 @@ static void slim_transfer_boundary_vertices(PChart *chart,
   int vid = 0;
 
   do {
-    if (mt->use_weights) {
+    if (mt.use_weights) {
       w_vec[vid] = be->vert->weight;
     }
 
-    mt_chart->boundary_vertices_num += 1;
+    mt_chart.boundary_vertices_num += 1;
     be->vert->slim_id = vid;
     be->vert->on_boundary_flag = true;
     b_vec[vid] = vid;
 
     vid += 1;
-    be = p_boundary_edge_next(be);
+    be = p_boundary_edge_next(*be);
 
   } while (be != outer);
 }
@@ -5153,21 +5154,21 @@ static void slim_transfer_boundary_vertices(PChart *chart,
 /**
  * Transfer faces.
  */
-static void slim_transfer_faces(const PChart *chart, slim::MatrixTransferChart *mt_chart)
+static void slim_transfer_faces(const PChart &chart, slim::MatrixTransferChart &mt_chart)
 {
   int fid = 0;
 
-  for (PFace *f = chart->faces; f; f = f->nextlink) {
-    PEdge *e = f->edge;
-    PEdge *e1 = e->next;
-    PEdge *e2 = e1->next;
+  for (const PFace *f = chart.faces; f; f = f->nextlink) {
+    const PEdge &e = *f->edge;
+    const PEdge &e1 = *e.next;
+    const PEdge &e2 = *e1.next;
 
-    int r = mt_chart->faces_num;
-    std::vector<int> &F = mt_chart->f_matrices;
+    int r = mt_chart.faces_num;
+    std::vector<int> &F = mt_chart.f_matrices;
 
-    F[fid] = e->vert->slim_id;
-    F[r + fid] = e1->vert->slim_id;
-    F[2 * r + fid] = e2->vert->slim_id;
+    F[fid] = e.vert->slim_id;
+    F[r + fid] = e1.vert->slim_id;
+    F[2 * r + fid] = e2.vert->slim_id;
     fid++;
   }
 }
@@ -5175,27 +5176,27 @@ static void slim_transfer_faces(const PChart *chart, slim::MatrixTransferChart *
 /**
  * Conversion Function to build matrix for SLIM Parametrization.
  */
-static void slim_convert_blender(ParamHandle *phandle,
-                                 slim::MatrixTransfer *mt,
+static void slim_convert_blender(ParamHandle &phandle,
+                                 slim::MatrixTransfer &mt,
                                  const bool use_original_bounds)
 {
   static const float SLIM_CORR_MIN_AREA = 1.0e-8;
   static const float SLIM_CORR_MIN_ANGLE = DEG2RADF(1.0f);
 
-  mt->charts.resize(phandle->ncharts);
+  mt.charts.resize(phandle.ncharts);
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
     if (use_original_bounds) {
       p_chart_orig_bounds_init(chart);
     }
-    slim::MatrixTransferChart *mt_chart = &mt->charts[i];
+    slim::MatrixTransferChart &mt_chart = mt.charts[i];
 
     p_chart_correct_degenerate_triangles(chart, SLIM_CORR_MIN_AREA, SLIM_CORR_MIN_ANGLE);
 
-    mt_chart->succeeded = true;
-    mt_chart->pinned_vertices_num = 0;
-    mt_chart->boundary_vertices_num = 0;
+    mt_chart.succeeded = true;
+    mt_chart.pinned_vertices_num = 0;
+    mt_chart.boundary_vertices_num = 0;
 
     /* Allocate memory for matrices of Vertices,Faces etc. for each chart. */
     slim_allocate_matrices(chart, mt_chart);
@@ -5206,35 +5207,35 @@ static void slim_convert_blender(ParamHandle *phandle,
     slim_transfer_edges(chart, mt_chart);
     slim_transfer_faces(chart, mt_chart);
 
-    mt_chart->pp_matrices.resize(mt_chart->pinned_vertices_num * 2);
-    mt_chart->pp_matrices.shrink_to_fit();
+    mt_chart.pp_matrices.resize(mt_chart.pinned_vertices_num * 2);
+    mt_chart.pp_matrices.shrink_to_fit();
 
-    mt_chart->p_matrices.resize(mt_chart->pinned_vertices_num);
-    mt_chart->p_matrices.shrink_to_fit();
+    mt_chart.p_matrices.resize(mt_chart.pinned_vertices_num);
+    mt_chart.p_matrices.shrink_to_fit();
 
-    mt_chart->b_vectors.resize(mt_chart->boundary_vertices_num);
-    mt_chart->b_vectors.shrink_to_fit();
+    mt_chart.b_vectors.resize(mt_chart.boundary_vertices_num);
+    mt_chart.b_vectors.shrink_to_fit();
 
-    mt_chart->e_matrices.resize((mt_chart->edges_num + mt_chart->boundary_vertices_num) * 2);
-    mt_chart->e_matrices.shrink_to_fit();
+    mt_chart.e_matrices.resize((mt_chart.edges_num + mt_chart.boundary_vertices_num) * 2);
+    mt_chart.e_matrices.shrink_to_fit();
   }
 }
 
-static void slim_transfer_data_to_slim(ParamHandle *phandle,
-                                       const ParamSlimOptions *slim_options,
+static void slim_transfer_data_to_slim(ParamHandle &phandle,
+                                       const ParamSlimOptions &slim_options,
                                        const bool use_original_bounds)
 {
-  slim::MatrixTransfer *mt = slim_matrix_transfer(slim_options);
+  slim::MatrixTransfer &mt = slim_matrix_transfer(slim_options);
 
   slim_convert_blender(phandle, mt, use_original_bounds);
-  phandle->slim_mt = mt;
+  phandle.slim_mt = &mt;
 }
 
 /**
  * Set UV on each vertex after SLIM parametrization, for each chart.
  */
-static void slim_flush_uvs(ParamHandle *phandle,
-                           slim::MatrixTransfer *mt,
+static void slim_flush_uvs(ParamHandle &phandle,
+                           const slim::MatrixTransfer *mt,
                            int *count_changed,
                            int *count_failed,
                            bool live = false)
@@ -5242,16 +5243,16 @@ static void slim_flush_uvs(ParamHandle *phandle,
   int vid;
   PVert *v;
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
-    slim::MatrixTransferChart *mt_chart = &mt->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart *chart = phandle.charts[i];
+    const slim::MatrixTransferChart &mt_chart = mt->charts[i];
 
-    if (mt_chart->succeeded) {
+    if (mt_chart.succeeded) {
       if (count_changed) {
         (*count_changed)++;
       }
 
-      const std::vector<double> &UV = mt_chart->uv_matrices;
+      const std::vector<double> &UV = mt_chart.uv_matrices;
       for (v = chart->verts; v; v = v->nextlink) {
         if (v->flag & PVERT_PIN) {
           continue;
@@ -5259,7 +5260,7 @@ static void slim_flush_uvs(ParamHandle *phandle,
 
         vid = v->slim_id;
         v->uv[0] = UV[vid];
-        v->uv[1] = UV[mt_chart->verts_num + vid];
+        v->uv[1] = UV[mt_chart.verts_num + vid];
       }
     }
     else {
@@ -5280,14 +5281,14 @@ static void slim_flush_uvs(ParamHandle *phandle,
 /**
  * Cleanup memory.
  */
-static void slim_free_matrix_transfer(ParamHandle *phandle)
+static void slim_free_matrix_transfer(ParamHandle &phandle)
 {
-  delete phandle->slim_mt;
-  phandle->slim_mt = nullptr;
+  delete phandle.slim_mt;
+  phandle.slim_mt = nullptr;
 }
 
-static void slim_get_pinned_vertex_data(ParamHandle *phandle,
-                                        PChart *chart,
+static void slim_get_pinned_vertex_data(const ParamHandle &phandle,
+                                        PChart &chart,
                                         slim::MatrixTransferChart &mt_chart,
                                         slim::PinnedVertexData &pinned_vertex_data)
 {
@@ -5306,7 +5307,7 @@ static void slim_get_pinned_vertex_data(ParamHandle *phandle,
   do {
     if (be->vert->flag & PVERT_PIN) {
       /* Reload vertex position. */
-      p_vert_load_pin_select_uvs(phandle, be->vert);
+      p_vert_load_pin_select_uvs(phandle, *be->vert);
 
       if (be->vert->flag & PVERT_SELECT) {
         selected_pins.push_back(be->vert->slim_id);
@@ -5316,14 +5317,14 @@ static void slim_get_pinned_vertex_data(ParamHandle *phandle,
       pinned_vertex_positions_2D.push_back(be->vert->uv[0]);
       pinned_vertex_positions_2D.push_back(be->vert->uv[1]);
     }
-    be = p_boundary_edge_next(be);
+    be = p_boundary_edge_next(*be);
   } while (be != outer);
 
   PVert *v;
-  for (v = chart->verts; v; v = v->nextlink) {
+  for (v = chart.verts; v; v = v->nextlink) {
     if (!v->on_boundary_flag && (v->flag & PVERT_PIN)) {
       /* Reload `v`. */
-      p_vert_load_pin_select_uvs(phandle, v);
+      p_vert_load_pin_select_uvs(phandle, *v);
 
       if (v->flag & PVERT_SELECT) {
         selected_pins.push_back(v->slim_id);
@@ -5345,45 +5346,45 @@ static void slim_get_pinned_vertex_data(ParamHandle *phandle,
 /** \name SLIM Integration (Public API)
  * \{ */
 
-void uv_parametrizer_slim_solve(ParamHandle *phandle,
-                                const ParamSlimOptions *slim_options,
+void uv_parametrizer_slim_solve(ParamHandle &phandle,
+                                const ParamSlimOptions &slim_options,
                                 bool use_original_bounds,
                                 int *count_changed,
                                 int *count_failed)
 {
 #ifdef WITH_UV_SLIM
   slim_transfer_data_to_slim(phandle, slim_options, use_original_bounds);
-  slim::MatrixTransfer *mt = phandle->slim_mt;
+  slim::MatrixTransfer &mt = *phandle.slim_mt;
 
-  mt->parametrize();
+  mt.parametrize();
 
-  slim_flush_uvs(phandle, mt, count_changed, count_failed);
+  slim_flush_uvs(phandle, &mt, count_changed, count_failed);
   slim_free_matrix_transfer(phandle);
 #else
-  UNUSED_VARS(phandle, slim_options, use_original_bounds, count_changed, count_failed);
+  UNUSED_VARS(&phandle, &slim_options, use_original_bounds, count_changed, count_failed);
 #endif /* !WITH_UV_SLIM */
 }
 
-void uv_parametrizer_slim_live_begin(ParamHandle *phandle, const ParamSlimOptions *slim_options)
+void uv_parametrizer_slim_live_begin(ParamHandle &phandle, const ParamSlimOptions &slim_options)
 {
 #ifdef WITH_UV_SLIM
   slim_transfer_data_to_slim(phandle, slim_options, false);
-  slim::MatrixTransfer *mt = phandle->slim_mt;
+  slim::MatrixTransfer *mt = phandle.slim_mt;
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    for (PFace *f = phandle->charts[i]->faces; f; f = f->nextlink) {
-      p_face_backup_uvs(f);
+  for (int i = 0; i < phandle.ncharts; i++) {
+    for (PFace *f = phandle.charts[i]->faces; f; f = f->nextlink) {
+      p_face_backup_uvs(*f);
     }
   }
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart &chart = *phandle.charts[i];
     slim::MatrixTransferChart &mt_chart = mt->charts[i];
 
     bool select = false, deselect = false;
 
     /* Give vertices matrix indices and count pins. */
-    for (PVert *v = chart->verts; v; v = v->nextlink) {
+    for (const PVert *v = chart.verts; v; v = v->nextlink) {
       if (v->flag & PVERT_PIN) {
         if (v->flag & PVERT_SELECT) {
           select = true;
@@ -5396,7 +5397,7 @@ void uv_parametrizer_slim_live_begin(ParamHandle *phandle, const ParamSlimOption
     }
 
     if (!select || !deselect) {
-      chart->skip_flush = true;
+      chart.skip_flush = true;
       mt_chart.succeeded = false;
       continue;
     }
@@ -5404,17 +5405,17 @@ void uv_parametrizer_slim_live_begin(ParamHandle *phandle, const ParamSlimOption
     mt->setup_slim_data(mt_chart);
   }
 #else
-  UNUSED_VARS(phandle, slim_options);
+  UNUSED_VARS(&phandle, &slim_options);
 #endif /* !WITH_UV_SLIM */
 }
 
-void uv_parametrizer_slim_stretch_iteration(ParamHandle *phandle, const float blend)
+void uv_parametrizer_slim_stretch_iteration(ParamHandle &phandle, const float blend)
 {
 #ifdef WITH_UV_SLIM
-  slim::MatrixTransfer *mt = phandle->slim_mt;
+  slim::MatrixTransfer *mt = phandle.slim_mt;
 
   /* Do one iteration and transfer UVs. */
-  for (int i = 0; i < phandle->ncharts; i++) {
+  for (int i = 0; i < phandle.ncharts; i++) {
     mt->charts[i].parametrize_single_iteration();
     mt->charts[i].transfer_uvs_blended(blend);
   }
@@ -5422,25 +5423,25 @@ void uv_parametrizer_slim_stretch_iteration(ParamHandle *phandle, const float bl
   /* Assign new UVs back to each vertex. */
   slim_flush_uvs(phandle, mt, nullptr, nullptr);
 #else
-  UNUSED_VARS(phandle, blend);
+  UNUSED_VARS(&phandle, blend);
 #endif /* !WITH_UV_SLIM */
 }
 
-void uv_parametrizer_slim_live_solve_iteration(ParamHandle *phandle)
+void uv_parametrizer_slim_live_solve_iteration(ParamHandle &phandle)
 {
 #ifdef WITH_UV_SLIM
-  slim::MatrixTransfer *mt = phandle->slim_mt;
+  slim::MatrixTransfer *mt = phandle.slim_mt;
 
   /* Do one iteration and transfer UVs */
-  for (int i = 0; i < phandle->ncharts; i++) {
-    PChart *chart = phandle->charts[i];
+  for (int i = 0; i < phandle.ncharts; i++) {
+    PChart *chart = phandle.charts[i];
     slim::MatrixTransferChart &mt_chart = mt->charts[i];
 
     if (!mt_chart.data) {
       continue;
     }
 
-    slim_get_pinned_vertex_data(phandle, chart, mt_chart, mt->pinned_vertex_data);
+    slim_get_pinned_vertex_data(phandle, *chart, mt_chart, mt->pinned_vertex_data);
 
     mt->parametrize_live(mt_chart, mt->pinned_vertex_data);
   }
@@ -5449,32 +5450,32 @@ void uv_parametrizer_slim_live_solve_iteration(ParamHandle *phandle)
   const bool live = true;
   slim_flush_uvs(phandle, mt, nullptr, nullptr, live);
 #else
-  UNUSED_VARS(phandle);
+  UNUSED_VARS(&phandle);
 #endif /* !WITH_UV_SLIM */
 }
 
-void uv_parametrizer_slim_live_end(ParamHandle *phandle)
+void uv_parametrizer_slim_live_end(ParamHandle &phandle)
 {
 #ifdef WITH_UV_SLIM
-  slim::MatrixTransfer *mt = phandle->slim_mt;
+  slim::MatrixTransfer *mt = phandle.slim_mt;
 
-  for (int i = 0; i < phandle->ncharts; i++) {
-    slim::MatrixTransferChart *mt_chart = &mt->charts[i];
-    mt_chart->free_slim_data();
+  for (int i = 0; i < phandle.ncharts; i++) {
+    slim::MatrixTransferChart &mt_chart = mt->charts[i];
+    mt_chart.free_slim_data();
   }
 
   slim_free_matrix_transfer(phandle);
 #else
-  UNUSED_VARS(phandle);
+  UNUSED_VARS(&phandle);
 #endif /* WITH_UV_SLIM */
 }
 
-bool uv_parametrizer_is_slim(const ParamHandle *phandle)
+bool uv_parametrizer_is_slim(const ParamHandle &phandle)
 {
 #ifdef WITH_UV_SLIM
-  return phandle->slim_mt != nullptr;
+  return phandle.slim_mt != nullptr;
 #else
-  UNUSED_VARS(phandle);
+  UNUSED_VARS(&phandle);
   return false;
 #endif
 }

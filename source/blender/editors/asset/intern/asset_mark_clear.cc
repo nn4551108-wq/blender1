@@ -31,22 +31,22 @@
 
 namespace blender::ed::asset {
 
-bool mark_id(ID *id)
+bool mark_id(ID &id)
 {
-  if (id->asset_data) {
+  if (id.asset_data) {
     return false;
   }
-  if (!BKE_id_can_be_asset(id)) {
+  if (!BKE_id_can_be_asset(&id)) {
     return false;
   }
 
-  id_fake_user_set(id);
+  id_fake_user_set(&id);
 
-  const IDTypeInfo *id_type_info = BKE_idtype_get_info_from_id(id);
-  id->asset_data = BKE_asset_metadata_create();
-  if (AssetTypeInfo *type_info = id_type_info->asset_type_info) {
-    id->asset_data->local_type_info = type_info;
-    type_info->on_mark_asset_fn(id, id->asset_data);
+  const IDTypeInfo &id_type_info = *BKE_idtype_get_info_from_id(&id);
+  id.asset_data = &BKE_asset_metadata_create();
+  if (AssetTypeInfo *type_info = id_type_info.asset_type_info) {
+    id.asset_data->local_type_info = type_info;
+    type_info->on_mark_asset_fn(&id, id.asset_data);
   }
 
   /* Important for asset storage to update properly! */
@@ -61,7 +61,7 @@ void generate_preview(const bContext *C, ID *id)
     return;
   }
 
-  ED_preview_kill_jobs_for_id(CTX_wm_manager(C), id);
+  ED_preview_kill_jobs_for_id(CTX_wm_manager(*C), id);
 
   PreviewImage *preview = BKE_previewimg_id_get(id);
   if (preview) {
@@ -71,21 +71,21 @@ void generate_preview(const bContext *C, ID *id)
   ui::icon_render_id(C, nullptr, id, ICON_SIZE_PREVIEW, !G.background);
 }
 
-bool clear_id(ID *id)
+bool clear_id(ID &id)
 {
-  if (!id->asset_data) {
+  if (!id.asset_data) {
     return false;
   }
 
-  const IDTypeInfo *id_type_info = BKE_idtype_get_info_from_id(id);
-  if (AssetTypeInfo *type_info = id_type_info->asset_type_info) {
+  const IDTypeInfo &id_type_info = *BKE_idtype_get_info_from_id(&id);
+  if (AssetTypeInfo *type_info = id_type_info.asset_type_info) {
     if (type_info->on_clear_asset_fn) {
-      type_info->on_clear_asset_fn(id, id->asset_data);
+      type_info->on_clear_asset_fn(&id, id.asset_data);
     }
   }
 
-  BKE_asset_metadata_free(&id->asset_data);
-  id_fake_user_clear(id);
+  BKE_asset_metadata_free(&id.asset_data);
+  id_fake_user_clear(&id);
 
   /* Important for asset storage to update properly! */
   list::storage_tag_main_data_dirty();
@@ -119,16 +119,16 @@ bool can_mark_single_from_context(const bContext *C)
   return id_type_is_supported(id);
 }
 
-bool copy_to_id(const AssetMetaData *asset_data, ID *destination)
+bool copy_to_id(const AssetMetaData &asset_data, ID &destination)
 {
-  if (!BKE_id_can_be_asset(destination)) {
+  if (!BKE_id_can_be_asset(&destination)) {
     return false;
   }
 
-  if (destination->asset_data) {
-    BKE_asset_metadata_free(&destination->asset_data);
+  if (destination.asset_data) {
+    BKE_asset_metadata_free(&destination.asset_data);
   }
-  destination->asset_data = BKE_asset_metadata_copy(asset_data);
+  destination.asset_data = &BKE_asset_metadata_copy(asset_data);
   return true;
 }
 

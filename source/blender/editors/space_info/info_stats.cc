@@ -161,12 +161,12 @@ static bool stats_mesheval(const Mesh *mesh_eval, bool is_selected, SceneStats *
   return true;
 }
 
-static void stats_object(Object *ob,
+static void stats_object(Object &ob,
                          const View3D *v3d_local,
                          SceneStats *stats,
                          Set<const Mesh *> &objects_gset)
 {
-  if ((ob->base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) == 0) {
+  if ((ob.base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) == 0) {
     return;
   }
 
@@ -174,14 +174,14 @@ static void stats_object(Object *ob,
     return;
   }
 
-  const bool is_selected = (ob->base_flag & BASE_SELECTED) != 0;
+  const bool is_selected = (ob.base_flag & BASE_SELECTED) != 0;
 
   stats->totobj++;
   if (is_selected) {
     stats->totobjsel++;
   }
 
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_MESH: {
       /* we assume evaluated mesh is already built, this strictly does stats now. */
       const Mesh *mesh_eval = BKE_object_get_evaluated_mesh_no_subsurf(ob);
@@ -202,26 +202,26 @@ static void stats_object(Object *ob,
         break;
       }
 
-      const GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob->data);
+      const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
 
-      for (const GreasePencilDrawingBase *drawing_base : grease_pencil->drawings()) {
-        const GreasePencilDrawing *drawing = reinterpret_cast<const GreasePencilDrawing *>(
+      for (const GreasePencilDrawingBase *drawing_base : grease_pencil.drawings()) {
+        const GreasePencilDrawing &drawing = *reinterpret_cast<const GreasePencilDrawing *>(
             drawing_base);
-        const bke::CurvesGeometry &curves = drawing->wrap().strokes();
+        const bke::CurvesGeometry &curves = drawing.wrap().strokes();
 
         stats->totpoints += curves.points_num();
         stats->totgpstroke += curves.curves_num();
       }
 
-      for (const bke::greasepencil::Layer *layer : grease_pencil->layers()) {
+      for (const bke::greasepencil::Layer *layer : grease_pencil.layers()) {
         stats->totgpframe += layer->frames().size();
       }
 
-      stats->totgplayer += grease_pencil->layers().size();
+      stats->totgplayer += grease_pencil.layers().size();
       break;
     }
     case OB_CURVES: {
-      const Curves &curves_id = *id_cast<Curves *>(ob->data);
+      const Curves &curves_id = *id_cast<Curves *>(ob.data);
       const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       stats->totpoints += curves.points_num();
       break;
@@ -235,27 +235,27 @@ static void stats_object(Object *ob,
   }
 }
 
-static void stats_object_edit(Object *obedit, SceneStats *stats)
+static void stats_object_edit(Object &obedit, SceneStats *stats)
 {
-  if (obedit->type == OB_MESH) {
-    const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
+  if (obedit.type == OB_MESH) {
+    const BMesh &bm = *BKE_editmesh_bmesh_get(obedit);
 
-    stats->totvert += bm->totvert;
-    stats->totedge += bm->totedge;
-    stats->totface += bm->totface;
-    stats->tottri += poly_to_tri_count(bm->totface, bm->totloop);
+    stats->totvert += bm.totvert;
+    stats->totedge += bm.totedge;
+    stats->totface += bm.totface;
+    stats->tottri += poly_to_tri_count(bm.totface, bm.totloop);
 
     int selected[3];
-    BKE_mesh_count_selected_items(id_cast<const Mesh *>(obedit->data), selected);
+    BKE_mesh_count_selected_items(*id_cast<const Mesh *>(obedit.data), selected);
     stats->totvertsel += selected[0];
     stats->totedgesel += selected[1];
     stats->totfacesel += selected[2];
   }
-  else if (obedit->type == OB_ARMATURE) {
+  else if (obedit.type == OB_ARMATURE) {
     /* Armature Edit */
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
+    const bArmature &arm = *id_cast<bArmature *>(obedit.data);
 
-    for (EditBone &ebo : *arm->edbo) {
+    for (const EditBone &ebo : *arm.edbo) {
       stats->totbone++;
 
       if ((ebo.flag & BONE_CONNECTED) && ebo.parent) {
@@ -283,15 +283,15 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
       stats->totvert += 2;
     }
   }
-  else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) { /* OB_FONT has no cu->editnurb */
+  else if (ELEM(obedit.type, OB_CURVES_LEGACY, OB_SURF)) { /* OB_FONT has no cu->editnurb */
     /* Curve Edit */
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    BezTriple *bezt;
-    BPoint *bp;
+    Curve &cu = *id_cast<Curve *>(obedit.data);
+    const BezTriple *bezt;
+    const BPoint *bp;
     int a;
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+    const ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
 
-    for (Nurb &nu : *nurbs) {
+    for (const Nurb &nu : nurbs) {
       int selection_count = stats->totpointsel;
       if (nu.type == CU_BEZIER) {
         bezt = nu.bezt;
@@ -327,27 +327,27 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
       stats->totcurvesel += selection_count;
     }
   }
-  else if (obedit->type == OB_MBALL) {
+  else if (obedit.type == OB_MBALL) {
     /* MetaBall Edit */
-    MetaBall *mball = id_cast<MetaBall *>(obedit->data);
+    const MetaBall &mball = *id_cast<MetaBall *>(obedit.data);
 
-    for (MetaElem &ml : *mball->editelems) {
+    for (const MetaElem &ml : *mball.editelems) {
       stats->totvert++;
       if (ml.flag & SELECT) {
         stats->totvertsel++;
       }
     }
   }
-  else if (obedit->type == OB_LATTICE) {
+  else if (obedit.type == OB_LATTICE) {
     /* Lattice Edit */
-    Lattice *lt = id_cast<Lattice *>(obedit->data);
-    Lattice *editlatt = lt->editlatt->latt;
-    BPoint *bp;
+    const Lattice &lt = *id_cast<Lattice *>(obedit.data);
+    const Lattice &editlatt = *lt.editlatt->latt;
+    const BPoint *bp;
     int a;
 
-    bp = editlatt->def;
+    bp = editlatt.def;
 
-    a = editlatt->pntsu * editlatt->pntsv * editlatt->pntsw;
+    a = editlatt.pntsu * editlatt.pntsv * editlatt.pntsw;
     while (a--) {
       stats->totvert++;
       if (bp->f1 & SELECT) {
@@ -356,8 +356,8 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
       bp++;
     }
   }
-  else if (obedit->type == OB_CURVES) {
-    const Curves &curves_id = *id_cast<Curves *>(obedit->data);
+  else if (obedit.type == OB_CURVES) {
+    const Curves &curves_id = *id_cast<Curves *>(obedit.data);
     const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     if (const bke::AttributeReader selection = curves.attributes().lookup<bool>(".selection")) {
       const OffsetIndices points_by_curve = curves.points_by_curve();
@@ -399,8 +399,8 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
     stats->totpoints += curves.points_num();
     stats->totcurves += curves.curves_num();
   }
-  else if (obedit->type == OB_POINTCLOUD) {
-    PointCloud &pointcloud = *id_cast<PointCloud *>(obedit->data);
+  else if (obedit.type == OB_POINTCLOUD) {
+    const PointCloud &pointcloud = *id_cast<PointCloud *>(obedit.data);
     const VArray<bool> selection = *pointcloud.attributes().lookup_or_default<bool>(
         ".selection", bke::AttrDomain::Point, true);
     stats->totvertsel = array_utils::count_booleans(selection);
@@ -408,15 +408,15 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
   }
 }
 
-static void stats_object_pose(const Object *ob, SceneStats *stats)
+static void stats_object_pose(const Object &ob, SceneStats *stats)
 {
-  if (ob->pose) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+  if (ob.pose) {
+    const bArmature *arm = id_cast<bArmature *>(ob.data);
 
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
+    for (const bPoseChannel &pchan : ob.pose->chanbase) {
       stats->totbone++;
       if ((pchan.flag & POSE_SELECTED)) {
-        if (BKE_pose_is_bonecoll_visible(arm, &pchan)) {
+        if (BKE_pose_is_bonecoll_visible(*arm, pchan)) {
           stats->totbonesel++;
         }
       }
@@ -424,47 +424,47 @@ static void stats_object_pose(const Object *ob, SceneStats *stats)
   }
 }
 
-static bool stats_is_object_dynamic_topology_sculpt(const Object *ob)
+static bool stats_is_object_dynamic_topology_sculpt(const Object &ob)
 {
-  return (ob->mode == OB_MODE_SCULPT && ob->runtime->sculpt_session &&
-          ob->runtime->sculpt_session->bm);
+  return (ob.mode == OB_MODE_SCULPT && ob.runtime->sculpt_session &&
+          ob.runtime->sculpt_session->bm);
 }
 
-static void stats_object_mesh_paint(const Object *ob, SceneStats *stats)
+static void stats_object_mesh_paint(const Object &ob, SceneStats *stats)
 {
-  const SculptSession *ss = ob->runtime->sculpt_session;
-  const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(*ob);
+  const SculptSession *ss = ob.runtime->sculpt_session;
+  const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
   if (ss == nullptr || pbvh == nullptr) {
     return;
   }
 
   switch (pbvh->type()) {
     case bke::pbvh::Type::Mesh: {
-      const Mesh &mesh = *id_cast<const Mesh *>(ob->data);
+      const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
       stats->totvertactive = mesh.verts_num;
       stats->totfaceactive = mesh.faces_num;
       break;
     }
     case bke::pbvh::Type::BMesh:
-      stats->totvertactive = ob->runtime->sculpt_session->bm->totvert;
-      stats->tottriactive = ob->runtime->sculpt_session->bm->totface;
+      stats->totvertactive = ob.runtime->sculpt_session->bm->totvert;
+      stats->tottriactive = ob.runtime->sculpt_session->bm->totface;
       break;
     case bke::pbvh::Type::Grids:
-      stats->totvertactive = BKE_sculpt_get_grid_num_verts(*ob);
-      stats->totfaceactive = BKE_sculpt_get_grid_num_faces(*ob);
+      stats->totvertactive = BKE_sculpt_get_grid_num_verts(ob);
+      stats->totfaceactive = BKE_sculpt_get_grid_num_faces(ob);
       break;
   }
 }
 
 /* Statistics displayed in info header. Called regularly on scene changes. */
-static void stats_update(const Main *bmain,
+static void stats_update(const Main &bmain,
                          Depsgraph *depsgraph,
                          const Scene *scene,
                          ViewLayer *view_layer,
-                         View3D *v3d_local,
+                         const View3D *v3d_local,
                          SceneStats *stats)
 {
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   const Object *ob = BKE_view_layer_active_object_get(view_layer);
   const Object *obedit = BKE_view_layer_edit_object_get(view_layer);
 
@@ -472,16 +472,16 @@ static void stats_update(const Main *bmain,
 
   if (obedit && (ob->type != OB_GREASE_PENCIL)) {
     /* Edit Mode. */
-    FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob_iter) {
+    FOREACH_OBJECT_BEGIN (&bmain, scene, view_layer, ob_iter) {
       if (ob_iter->base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) {
         if (ob_iter->mode & OB_MODE_EDIT) {
-          stats_object_edit(ob_iter, stats);
+          stats_object_edit(*ob_iter, stats);
           stats->totobjsel++;
         }
         else {
           /* Skip hidden objects in local view that are not in edit-mode,
            * an exception for edit-mode, in most other modes these would be considered hidden. */
-          if (v3d_local && !BKE_object_is_visible_in_viewport(v3d_local, ob_iter)) {
+          if (v3d_local && !BKE_object_is_visible_in_viewport(v3d_local, *ob_iter)) {
             continue;
           }
         }
@@ -492,15 +492,15 @@ static void stats_update(const Main *bmain,
   }
   else if (ob && (ob->mode & OB_MODE_POSE)) {
     /* Pose Mode. */
-    FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob_iter) {
+    FOREACH_OBJECT_BEGIN (&bmain, scene, view_layer, ob_iter) {
       if (ob_iter->base_flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) {
         if (ob_iter->mode & OB_MODE_POSE) {
-          stats_object_pose(ob_iter, stats);
+          stats_object_pose(*ob_iter, stats);
           stats->totobjsel++;
         }
         else {
           /* See comment for edit-mode. */
-          if (v3d_local && !BKE_object_is_visible_in_viewport(v3d_local, ob_iter)) {
+          if (v3d_local && !BKE_object_is_visible_in_viewport(v3d_local, *ob_iter)) {
             continue;
           }
         }
@@ -510,7 +510,7 @@ static void stats_update(const Main *bmain,
     FOREACH_OBJECT_END;
   }
   else if (ob && BKE_object_use_sculptsession(ob->mode)) {
-    stats_object_mesh_paint(ob, stats);
+    stats_object_mesh_paint(*ob, stats);
   }
   else if (ob && ob->mode == OB_MODE_SCULPT_CURVES) {
     const Curves &curves_id = *id_cast<Curves *>(ob->data);
@@ -524,26 +524,26 @@ static void stats_update(const Main *bmain,
     deg_iter_settings.depsgraph = depsgraph;
     deg_iter_settings.flags = DEG_OBJECT_ITER_FOR_RENDER_ENGINE_FLAGS;
     DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, ob_iter) {
-      stats_object(ob_iter, v3d_local, stats, objects_gset);
+      stats_object(*ob_iter, v3d_local, stats, objects_gset);
     }
     DEG_OBJECT_ITER_END;
   }
 }
 
-void ED_info_stats_clear(wmWindowManager *wm, ViewLayer *view_layer)
+void ED_info_stats_clear(const wmWindowManager &wm, ViewLayer &view_layer)
 {
-  MEM_SAFE_DELETE(view_layer->stats);
+  MEM_SAFE_DELETE(view_layer.stats);
 
-  for (wmWindow &win : wm->windows) {
-    ViewLayer *view_layer_test = WM_window_get_active_view_layer(&win);
-    if (view_layer != view_layer_test) {
+  for (const wmWindow &win : wm.windows) {
+    const ViewLayer *view_layer_test = WM_window_get_active_view_layer(&win);
+    if (&view_layer != view_layer_test) {
       continue;
     }
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen.areabase) {
       if (area.spacetype == SPACE_VIEW3D) {
-        View3D *v3d = area.spacedata.first_as<View3D>();
-        if (v3d->localvd) {
+        View3D &v3d = *area.spacedata.first_as<View3D>();
+        if (v3d.localvd) {
           ED_view3d_local_stats_free(v3d);
         }
       }
@@ -551,9 +551,9 @@ void ED_info_stats_clear(wmWindowManager *wm, ViewLayer *view_layer)
   }
 }
 
-void ED_view3d_local_stats_free(View3D *v3d)
+void ED_view3d_local_stats_free(View3D &v3d)
 {
-  MEM_SAFE_DELETE(v3d->runtime.local_stats);
+  MEM_SAFE_DELETE(v3d.runtime.local_stats);
 }
 
 static bool format_stats(
@@ -563,16 +563,16 @@ static bool format_stats(
   SceneStats **stats_p = (v3d_local) ? &v3d_local->runtime.local_stats : &view_layer->stats;
   if (*stats_p == nullptr) {
     /* Don't access dependency graph if interface is marked as locked. */
-    wmWindowManager *wm = bmain->wm.first();
-    if (wm->runtime->is_interface_locked) {
+    const wmWindowManager &wm = *bmain->wm.first();
+    if (wm.runtime->is_interface_locked) {
       return false;
     }
-    Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
+    Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, *scene, view_layer);
     *stats_p = MEM_new_uninitialized<SceneStats>(__func__);
-    stats_update(bmain, depsgraph, scene, view_layer, v3d_local, *stats_p);
+    stats_update(*bmain, depsgraph, scene, view_layer, v3d_local, *stats_p);
   }
 
-  SceneStats *stats = *stats_p;
+  const SceneStats *stats = *stats_p;
 
   /* Generate formatted numbers. */
 #define SCENE_STATS_FMT_INT(_id) BLI_str_format_uint64_grouped(stats_fmt->_id, stats->_id)
@@ -616,134 +616,129 @@ static bool format_stats(
 
 static void get_stats_string(char *info,
                              int len,
-                             size_t *ofs,
+                             size_t &ofs,
                              const Main &bmain,
                              const Scene *scene,
-                             ViewLayer *view_layer,
-                             SceneStatsFmt *stats_fmt)
+                             ViewLayer &view_layer,
+                             const SceneStatsFmt &stats_fmt)
 {
-  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  Object *ob = BKE_view_layer_active_object_get(&view_layer);
   eObjectMode object_mode = ob ? ob->mode : OB_MODE_OBJECT;
-  LayerCollection *layer_collection = BKE_view_layer_active_collection_get(view_layer);
+  const LayerCollection *layer_collection = BKE_view_layer_active_collection_get(view_layer);
 
   if (object_mode == OB_MODE_OBJECT) {
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                   len - *ofs,
-                                   "%s | ",
-                                   BKE_collection_ui_name_get(layer_collection->collection));
+    ofs += BLI_snprintf_utf8_rlen(
+        info + ofs, len - ofs, "%s | ", BKE_collection_ui_name_get(*layer_collection->collection));
   }
 
   if (ob) {
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs, len - *ofs, "%s | ", ob->id.name + 2);
+    ofs += BLI_snprintf_utf8_rlen(info + ofs, len - ofs, "%s | ", ob->id.name + 2);
   }
 
   if ((ob) && (ob->type == OB_GREASE_PENCIL)) {
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                   len - *ofs,
+    ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                  len - ofs,
 
-                                   IFACE_("Layers:%s | Frames:%s | Strokes:%s | Points:%s"),
-                                   stats_fmt->totgplayer,
-                                   stats_fmt->totgpframe,
-                                   stats_fmt->totgpstroke,
-                                   stats_fmt->totpoints);
+                                  IFACE_("Layers:%s | Frames:%s | Strokes:%s | Points:%s"),
+                                  stats_fmt.totgplayer,
+                                  stats_fmt.totgpframe,
+                                  stats_fmt.totgpstroke,
+                                  stats_fmt.totpoints);
     return;
   }
 
   if (ob && ob->mode == OB_MODE_EDIT) {
-    if (BKE_keyblock_from_object(ob)) {
-      *ofs += BLI_strncpy_utf8_rlen(info + *ofs, IFACE_("(Key) "), len - *ofs);
+    if (BKE_keyblock_from_object(*ob)) {
+      ofs += BLI_strncpy_utf8_rlen(info + ofs, IFACE_("(Key) "), len - ofs);
     }
 
     if (ob->type == OB_MESH) {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
 
-                                     IFACE_("Verts:%s/%s | Edges:%s/%s | Faces:%s/%s | Tris:%s"),
-                                     stats_fmt->totvertsel,
-                                     stats_fmt->totvert,
-                                     stats_fmt->totedgesel,
-                                     stats_fmt->totedge,
-                                     stats_fmt->totfacesel,
-                                     stats_fmt->totface,
-                                     stats_fmt->tottri);
+                                    IFACE_("Verts:%s/%s | Edges:%s/%s | Faces:%s/%s | Tris:%s"),
+                                    stats_fmt.totvertsel,
+                                    stats_fmt.totvert,
+                                    stats_fmt.totedgesel,
+                                    stats_fmt.totedge,
+                                    stats_fmt.totfacesel,
+                                    stats_fmt.totface,
+                                    stats_fmt.tottri);
     }
     else if (ob->type == OB_ARMATURE) {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
 
-                                     IFACE_("Joints:%s/%s | Bones:%s/%s"),
-                                     stats_fmt->totvertsel,
-                                     stats_fmt->totvert,
-                                     stats_fmt->totbonesel,
-                                     stats_fmt->totbone);
+                                    IFACE_("Joints:%s/%s | Bones:%s/%s"),
+                                    stats_fmt.totvertsel,
+                                    stats_fmt.totvert,
+                                    stats_fmt.totbonesel,
+                                    stats_fmt.totbone);
     }
     else if (ob->type == OB_CURVES) {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
-                                     IFACE_("Points:%s/%s"),
-                                     stats_fmt->totvertsel,
-                                     stats_fmt->totpoints);
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
+                                    IFACE_("Points:%s/%s"),
+                                    stats_fmt.totvertsel,
+                                    stats_fmt.totpoints);
     }
     else if (ob->type == OB_POINTCLOUD) {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
-                                     IFACE_("Points:%s/%s"),
-                                     stats_fmt->totvertsel,
-                                     stats_fmt->totpoints);
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
+                                    IFACE_("Points:%s/%s"),
+                                    stats_fmt.totvertsel,
+                                    stats_fmt.totpoints);
     }
     else {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
-                                     IFACE_("Verts:%s/%s"),
-                                     stats_fmt->totvertsel,
-                                     stats_fmt->totvert);
+      ofs += BLI_snprintf_utf8_rlen(
+          info + ofs, len - ofs, IFACE_("Verts:%s/%s"), stats_fmt.totvertsel, stats_fmt.totvert);
     }
   }
   else if (ob && (object_mode & OB_MODE_POSE)) {
-    *ofs += BLI_snprintf_utf8_rlen(
-        info + *ofs, len - *ofs, IFACE_("Bones:%s/%s"), stats_fmt->totbonesel, stats_fmt->totbone);
+    ofs += BLI_snprintf_utf8_rlen(
+        info + ofs, len - ofs, IFACE_("Bones:%s/%s"), stats_fmt.totbonesel, stats_fmt.totbone);
   }
   else if (ob && (ob->type == OB_CURVES)) {
-    const char *count = (object_mode == OB_MODE_SCULPT_CURVES) ? stats_fmt->totvertactive :
-                                                                 stats_fmt->totpoints;
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs, len - *ofs, IFACE_("Points:%s"), count);
+    const char *count = (object_mode == OB_MODE_SCULPT_CURVES) ? stats_fmt.totvertactive :
+                                                                 stats_fmt.totpoints;
+    ofs += BLI_snprintf_utf8_rlen(info + ofs, len - ofs, IFACE_("Points:%s"), count);
   }
   else if (ob && BKE_object_use_sculptsession(ob->mode)) {
-    if (stats_is_object_dynamic_topology_sculpt(ob)) {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
+    if (stats_is_object_dynamic_topology_sculpt(*ob)) {
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
 
-                                     IFACE_("Verts:%s | Tris:%s"),
-                                     stats_fmt->totvertactive,
-                                     stats_fmt->tottriactive);
+                                    IFACE_("Verts:%s | Tris:%s"),
+                                    stats_fmt.totvertactive,
+                                    stats_fmt.tottriactive);
     }
     else {
-      *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                     len - *ofs,
+      ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                    len - ofs,
 
-                                     IFACE_("Verts:%s | Faces:%s"),
-                                     stats_fmt->totvertactive,
-                                     stats_fmt->totfaceactive);
+                                    IFACE_("Verts:%s | Faces:%s"),
+                                    stats_fmt.totvertactive,
+                                    stats_fmt.totfaceactive);
     }
   }
   else {
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                   len - *ofs,
+    ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                  len - ofs,
 
-                                   IFACE_("Verts:%s | Faces:%s | Tris:%s"),
-                                   stats_fmt->totvert,
-                                   stats_fmt->totface,
-                                   stats_fmt->tottri);
+                                  IFACE_("Verts:%s | Faces:%s | Tris:%s"),
+                                  stats_fmt.totvert,
+                                  stats_fmt.totface,
+                                  stats_fmt.tottri);
   }
 
-  if (!STREQ(&stats_fmt->totobj[0], "0")) {
-    *ofs += BLI_snprintf_utf8_rlen(info + *ofs,
-                                   len - *ofs,
+  if (!STREQ(&stats_fmt.totobj[0], "0")) {
+    ofs += BLI_snprintf_utf8_rlen(info + ofs,
+                                  len - ofs,
 
-                                   IFACE_(" | Objects:%s/%s"),
-                                   stats_fmt->totobjsel,
-                                   stats_fmt->totobj);
+                                  IFACE_(" | Objects:%s/%s"),
+                                  stats_fmt.totobjsel,
+                                  stats_fmt.totobj);
   }
 }
 
@@ -763,7 +758,7 @@ const char *ED_info_statusbar_string_ex(Main *bmain,
   if (statusbar_flag & STATUSBAR_SHOW_STATS) {
     SceneStatsFmt stats_fmt;
     if (format_stats(bmain, scene, view_layer, nullptr, &stats_fmt)) {
-      get_stats_string(info + ofs, len, &ofs, *bmain, scene, view_layer, &stats_fmt);
+      get_stats_string(info + ofs, len, ofs, *bmain, scene, *view_layer, stats_fmt);
     }
   }
 
@@ -851,18 +846,18 @@ static void stats_row(int col1,
                       int col2,
                       const char *value1,
                       const char *value2,
-                      int *y,
+                      int &y,
                       int height)
 {
-  *y -= height;
-  BLF_draw_default(col1, *y, 0.0f, key, 128);
+  y -= height;
+  BLF_draw_default(col1, y, 0.0f, key, 128);
   char values[128];
   SNPRINTF_UTF8(values, (value2) ? "%s / %s" : "%s", value1, value2);
-  BLF_draw_default(col2, *y, 0.0f, values, sizeof(values));
+  BLF_draw_default(col2, y, 0.0f, values, sizeof(values));
 }
 
 void ED_info_draw_stats(
-    Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d_local, int x, int *y, int height)
+    Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d_local, int x, int &y, int height)
 {
   BLI_assert(v3d_local == nullptr || v3d_local->localvd != nullptr);
   SceneStatsFmt stats_fmt;
@@ -871,7 +866,7 @@ void ED_info_draw_stats(
   }
 
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(view_layer);
   eObjectMode object_mode = ob ? ob->mode : OB_MODE_OBJECT;
   const int font_id = BLF_default();
 
@@ -917,7 +912,7 @@ void ED_info_draw_stats(
   int col2 = x + longest_label + (0.5f * U.widget_unit);
 
   /* Add some extra margin above this section. */
-  *y -= (0.6f * height);
+  y -= (0.6f * height);
 
   bool any_objects = !STREQ(&stats_fmt.totobj[0], "0");
   bool any_selected = !STREQ(&stats_fmt.totobjsel[0], "0");
@@ -969,7 +964,7 @@ void ED_info_draw_stats(
     }
   }
   else if (ob && BKE_object_use_sculptsession(object_mode)) {
-    if (stats_is_object_dynamic_topology_sculpt(ob)) {
+    if (stats_is_object_dynamic_topology_sculpt(*ob)) {
       stats_row(col1, labels[VERTS], col2, stats_fmt.totvertactive, nullptr, y, height);
       stats_row(col1, labels[TRIS], col2, stats_fmt.tottriactive, nullptr, y, height);
     }

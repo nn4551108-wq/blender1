@@ -41,34 +41,34 @@ DynStr *BLI_dynstr_new()
   return MEM_new_zeroed<DynStr>("DynStr");
 }
 
-DynStr *BLI_dynstr_new_memarena()
+DynStr &BLI_dynstr_new_memarena()
 {
-  DynStr *ds = MEM_new_zeroed<DynStr>("DynStr");
-  ds->memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
+  DynStr &ds = *MEM_new_zeroed<DynStr>("DynStr");
+  ds.memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
 
   return ds;
 }
 
-template<typename T> inline T *dynstr_alloc(DynStr *__restrict ds, size_t num = 1)
+template<typename T> inline T *dynstr_alloc(const DynStr &ds, size_t num = 1)
 {
-  return ds->memarena ? BLI_memarena_alloc<T>(ds->memarena, num) :
-                        static_cast<T *>(malloc(num * sizeof(T)));
+  return ds.memarena ? BLI_memarena_alloc<T>(ds.memarena, num) :
+                       static_cast<T *>(malloc(num * sizeof(T)));
 }
 
 void BLI_dynstr_append(DynStr *__restrict ds, const char *cstr)
 {
-  DynStrElem *dse = dynstr_alloc<DynStrElem>(ds);
+  DynStrElem &dse = *dynstr_alloc<DynStrElem>(*ds);
   int cstrlen = strlen(cstr);
 
-  dse->str = dynstr_alloc<char>(ds, cstrlen + 1);
-  memcpy(dse->str, cstr, cstrlen + 1);
-  dse->next = nullptr;
+  dse.str = dynstr_alloc<char>(*ds, cstrlen + 1);
+  memcpy(dse.str, cstr, cstrlen + 1);
+  dse.next = nullptr;
 
   if (!ds->last) {
-    ds->last = ds->elems = dse;
+    ds->last = ds->elems = &dse;
   }
   else {
-    ds->last = ds->last->next = dse;
+    ds->last = ds->last->next = &dse;
   }
 
   ds->curlen += cstrlen;
@@ -76,19 +76,19 @@ void BLI_dynstr_append(DynStr *__restrict ds, const char *cstr)
 
 void BLI_dynstr_nappend(DynStr *__restrict ds, const char *cstr, int len)
 {
-  DynStrElem *dse = dynstr_alloc<DynStrElem>(ds);
+  DynStrElem &dse = *dynstr_alloc<DynStrElem>(*ds);
   int cstrlen = BLI_strnlen(cstr, len);
 
-  dse->str = dynstr_alloc<char>(ds, cstrlen + 1);
-  memcpy(dse->str, cstr, cstrlen);
-  dse->str[cstrlen] = '\0';
-  dse->next = nullptr;
+  dse.str = dynstr_alloc<char>(*ds, cstrlen + 1);
+  memcpy(dse.str, cstr, cstrlen);
+  dse.str[cstrlen] = '\0';
+  dse.next = nullptr;
 
   if (!ds->last) {
-    ds->last = ds->elems = dse;
+    ds->last = ds->elems = &dse;
   }
   else {
-    ds->last = ds->last->next = dse;
+    ds->last = ds->last->next = &dse;
   }
 
   ds->curlen += cstrlen;

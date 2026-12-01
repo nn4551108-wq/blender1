@@ -60,32 +60,32 @@ namespace blender {
 /** \name Edit Mode Functions
  * \{ */
 
-void ED_mball_editmball_free(Object *obedit)
+void ED_mball_editmball_free(Object &obedit)
 {
-  MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+  MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
 
-  mb->editelems = nullptr;
-  mb->lastelem = nullptr;
+  mb.editelems = nullptr;
+  mb.lastelem = nullptr;
 }
 
-void ED_mball_editmball_make(Object *obedit)
+void ED_mball_editmball_make(Object &obedit)
 {
-  MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+  MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
   MetaElem *ml; /*, *newml;*/
 
-  ml = mb->elems.first();
+  ml = mb.elems.first();
 
   while (ml) {
     if (ml->flag & SELECT) {
-      mb->lastelem = ml;
+      mb.lastelem = ml;
     }
     ml = ml->next;
   }
 
-  mb->editelems = &mb->elems;
+  mb.editelems = &mb.elems;
 }
 
-void ED_mball_editmball_load(Object * /*obedit*/) {}
+void ED_mball_editmball_load(const Object & /*obedit*/) {}
 
 /** \} */
 
@@ -93,9 +93,9 @@ void ED_mball_editmball_load(Object * /*obedit*/) {}
 /** \name Selection
  * \{ */
 
-bool ED_mball_deselect_all_multi(bContext *C)
+bool ED_mball_deselect_all_multi(const bContext &C)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
@@ -108,25 +108,29 @@ bool ED_mball_deselect_all_multi(bContext *C)
 /** \name Add Meta Primitive Utility
  * \{ */
 
-MetaElem *ED_mball_add_primitive(
-    bContext * /*C*/, Object *obedit, bool obedit_is_new, float mat[4][4], float dia, int type)
+MetaElem *ED_mball_add_primitive(const bContext * /*C*/,
+                                 Object &obedit,
+                                 bool obedit_is_new,
+                                 float mat[4][4],
+                                 float dia,
+                                 int type)
 {
-  MetaBall *mball = id_cast<MetaBall *>(obedit->data);
+  MetaBall &mball = *id_cast<MetaBall *>(obedit.data);
   MetaElem *ml;
 
   /* Deselect all existing metaelems */
-  ml = mball->editelems->first();
+  ml = mball.editelems->first();
   while (ml) {
     ml->flag &= ~MB_SELECT;
     ml = ml->next;
   }
 
-  ml = BKE_mball_element_add(mball, type);
+  ml = &BKE_mball_element_add(mball, type);
   ml->rad *= dia;
 
   if (obedit_is_new) {
-    mball->wiresize *= dia;
-    mball->rendersize *= dia;
+    mball.wiresize *= dia;
+    mball.rendersize *= dia;
   }
   copy_v3_v3(&ml->x, mat[3]);
   /* MB_ELLIPSOID works differently (intentional?). Whatever the case,
@@ -136,7 +140,7 @@ MetaElem *ED_mball_add_primitive(
   }
 
   ml->flag |= MB_SELECT;
-  mball->lastelem = ml;
+  mball.lastelem = ml;
   return ml;
 }
 
@@ -151,11 +155,11 @@ static wmOperatorStatus mball_select_all_exec(bContext *C, wmOperator *op)
 {
   int action = RNA_enum_get(op->ptr, "action");
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   if (action == SEL_TOGGLE) {
     action = BKE_mball_is_any_selected_multi(bases) ? SEL_DESELECT : SEL_SELECT;
@@ -174,10 +178,10 @@ static wmOperatorStatus mball_select_all_exec(bContext *C, wmOperator *op)
   }
 
   for (Base *base : bases) {
-    Object *obedit = base->object;
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
-    DEG_id_tag_update(&mb->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, mb);
+    Object &obedit = *base->object;
+    MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
+    DEG_id_tag_update(&mb.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, &mb);
   }
 
   return OPERATOR_FINISHED;
@@ -197,7 +201,7 @@ void MBALL_OT_select_all(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -221,15 +225,15 @@ static const EnumPropertyItem prop_similar_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void mball_select_similar_type_get(Object *obedit,
-                                          MetaBall *mb,
+static void mball_select_similar_type_get(const Object &obedit,
+                                          const MetaBall &mb,
                                           int type,
                                           Map<float, int> &points_1d,
                                           Map<float3, int> &points_3d)
 {
   float tree_entry[3] = {0.0f, 0.0f, 0.0f};
   int tree_index = 0;
-  for (MetaElem &ml : *mb->editelems) {
+  for (const MetaElem &ml : *mb.editelems) {
     if (ml.flag & SELECT) {
       switch (type) {
         case SIMMBALL_RADIUS: {
@@ -271,15 +275,15 @@ static void mball_select_similar_type_get(Object *obedit,
   }
 }
 
-static bool mball_select_similar_type(Object *obedit,
-                                      MetaBall *mb,
+static bool mball_select_similar_type(const Object &obedit,
+                                      MetaBall &mb,
                                       int type,
                                       const KDTree<float> *tree_1d,
                                       const KDTree<float3> *tree_3d,
                                       const float thresh)
 {
   bool changed = false;
-  for (MetaElem &ml : *mb->editelems) {
+  for (MetaElem &ml : *mb.editelems) {
     bool select = false;
     switch (type) {
       case SIMMBALL_RADIUS: {
@@ -339,11 +343,11 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
   const int type = RNA_enum_get(op->ptr, "type");
   const float thresh = RNA_float_get(op->ptr, "threshold");
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   Map<float, int> points_1d;
   Map<float3, int> points_3d;
@@ -352,12 +356,12 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
 
   /* Get type of selected MetaBall */
   for (Base *base : bases) {
-    Object *obedit = base->object;
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+    Object &obedit = *base->object;
+    const MetaBall *mb = id_cast<MetaBall *>(obedit.data);
 
     switch (type) {
       case SIMMBALL_TYPE: {
-        for (MetaElem &ml : *mb->editelems) {
+        for (const MetaElem &ml : *mb->editelems) {
           if (ml.flag & SELECT) {
             short mball_type = 1 << (ml.type + 1);
             type_ref |= mball_type;
@@ -368,7 +372,7 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
       case SIMMBALL_RADIUS:
       case SIMMBALL_STIFFNESS:
       case SIMMBALL_ROTATION:
-        mball_select_similar_type_get(obedit, mb, type, points_1d, points_3d);
+        mball_select_similar_type_get(obedit, *mb, type, points_1d, points_3d);
         break;
       default:
         BLI_assert(0);
@@ -397,8 +401,8 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
 
   /* Select MetaBalls with desired type. */
   for (Base *base : bases) {
-    Object *obedit = base->object;
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+    Object &obedit = *base->object;
+    MetaBall *mb = id_cast<MetaBall *>(obedit.data);
     bool changed = false;
 
     switch (type) {
@@ -416,7 +420,7 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
       case SIMMBALL_STIFFNESS:
       case SIMMBALL_ROTATION:
         changed = mball_select_similar_type(obedit,
-                                            mb,
+                                            *mb,
                                             type,
                                             tree_1d ? &*tree_1d : nullptr,
                                             tree_3d ? &*tree_3d : nullptr,
@@ -429,7 +433,7 @@ static wmOperatorStatus mball_select_similar_exec(bContext *C, wmOperator *op)
 
     if (changed) {
       DEG_id_tag_update(&mb->id, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, mb);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, mb);
     }
   }
 
@@ -453,7 +457,7 @@ void MBALL_OT_select_similar(wmOperatorType *ot)
 
   /* properties */
   ot->prop = RNA_def_enum(ot->srna, "type", prop_similar_types, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_METABALL);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_METABALL);
 
   RNA_def_float(ot->srna, "threshold", 0.1, 0.0, FLT_MAX, "Threshold", "", 0.01, 1.0);
 }
@@ -468,16 +472,16 @@ static wmOperatorStatus select_random_metaelems_exec(bContext *C, wmOperator *op
 {
   const bool select = (RNA_enum_get(op->ptr, "action") == SEL_SELECT);
   const float randfac = RNA_float_get(op->ptr, "ratio");
-  const int seed = WM_operator_properties_select_random_seed_increment_get(op);
+  const int seed = WM_operator_properties_select_random_seed_increment_get(*op);
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (const int ob_index : objects.index_range()) {
-    Object *obedit = objects[ob_index];
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+    Object &obedit = *objects[ob_index];
+    MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
     if (!BKE_mball_is_any_unselected(mb)) {
       continue;
     }
@@ -485,12 +489,12 @@ static wmOperatorStatus select_random_metaelems_exec(bContext *C, wmOperator *op
 
     /* This gives a consistent result regardless of object order. */
     if (ob_index) {
-      seed_iter += BLI_ghashutil_strhash_p(obedit->id.name);
+      seed_iter += BLI_ghashutil_strhash_p(obedit.id.name);
     }
 
-    RNG *rng = BLI_rng_new_srandom(seed_iter);
+    RNG *rng = &BLI_rng_new_srandom(seed_iter);
 
-    for (MetaElem &ml : *mb->editelems) {
+    for (MetaElem &ml : *mb.editelems) {
       if (BLI_rng_get_float(rng) < randfac) {
         if (select) {
           ml.flag |= MB_SELECT;
@@ -503,8 +507,8 @@ static wmOperatorStatus select_random_metaelems_exec(bContext *C, wmOperator *op
 
     BLI_rng_free(rng);
 
-    DEG_id_tag_update(&mb->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, mb);
+    DEG_id_tag_update(&mb.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, &mb);
   }
   return OPERATOR_FINISHED;
 }
@@ -524,7 +528,7 @@ void MBALL_OT_select_random_metaelems(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_random(ot);
+  WM_operator_properties_select_random(*ot);
 }
 
 /** \} */
@@ -536,31 +540,31 @@ void MBALL_OT_select_random_metaelems(wmOperatorType *ot)
 /* Duplicate selected MetaElements */
 static wmOperatorStatus duplicate_metaelems_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+    MetaBall &mb = *id_cast<MetaBall *>(obedit->data);
     MetaElem *ml, *newml;
 
     if (!BKE_mball_is_any_selected(mb)) {
       continue;
     }
 
-    ml = mb->editelems->last();
+    ml = mb.editelems->last();
     if (ml) {
       while (ml) {
         if (ml->flag & SELECT) {
           newml = MEM_dupalloc(ml);
-          BLI_addtail(mb->editelems, newml);
-          mb->lastelem = newml;
+          BLI_addtail(mb.editelems, newml);
+          mb.lastelem = newml;
           ml->flag &= ~MB_SELECT;
         }
         ml = ml->prev;
       }
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, mb);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mb);
       DEG_id_tag_update(obedit->data, 0);
     }
   }
@@ -592,33 +596,33 @@ void MBALL_OT_duplicate_metaelems(wmOperatorType *ot)
 
 static wmOperatorStatus delete_metaelems_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+    MetaBall &mb = *id_cast<MetaBall *>(obedit->data);
     MetaElem *ml, *next;
 
     if (!BKE_mball_is_any_selected(mb)) {
       continue;
     }
 
-    ml = mb->editelems->first();
+    ml = mb.editelems->first();
     if (ml) {
       while (ml) {
         next = ml->next;
         if (ml->flag & SELECT) {
-          if (mb->lastelem == ml) {
-            mb->lastelem = nullptr;
+          if (mb.lastelem == ml) {
+            mb.lastelem = nullptr;
           }
-          BLI_remlink(mb->editelems, ml);
+          BLI_remlink(mb.editelems, ml);
           MEM_delete(ml);
         }
         ml = next;
       }
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, mb);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mb);
       DEG_id_tag_update(obedit->data, 0);
     }
   }
@@ -630,7 +634,7 @@ static wmOperatorStatus delete_metaelems_invoke(bContext *C,
                                                 const wmEvent * /*event*/)
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Delete selected metaball elements?"),
                                   nullptr,
@@ -655,7 +659,7 @@ void MBALL_OT_delete_metaelems(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 /** \} */
@@ -666,12 +670,12 @@ void MBALL_OT_delete_metaelems(wmOperatorType *ot)
 
 static wmOperatorStatus hide_metaelems_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+  Object &obedit = *CTX_data_edit_object(C);
+  MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
   MetaElem *ml;
   const bool invert = RNA_boolean_get(op->ptr, "unselected") ? SELECT : false;
 
-  ml = mb->editelems->first();
+  ml = mb.editelems->first();
 
   if (ml) {
     while (ml) {
@@ -680,8 +684,8 @@ static wmOperatorStatus hide_metaelems_exec(bContext *C, wmOperator *op)
       }
       ml = ml->next;
     }
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, mb);
-    DEG_id_tag_update(obedit->data, 0);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mb);
+    DEG_id_tag_update(obedit.data, 0);
   }
 
   return OPERATOR_FINISHED;
@@ -714,12 +718,12 @@ void MBALL_OT_hide_metaelems(wmOperatorType *ot)
 
 static wmOperatorStatus reveal_metaelems_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  MetaBall *mb = id_cast<MetaBall *>(obedit->data);
+  Object &obedit = *CTX_data_edit_object(C);
+  MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
   const bool select = RNA_boolean_get(op->ptr, "select");
   bool changed = false;
 
-  for (MetaElem &ml : *mb->editelems) {
+  for (MetaElem &ml : *mb.editelems) {
     if (ml.flag & MB_HIDE) {
       SET_FLAG_FROM_TEST(ml.flag, select, MB_SELECT);
       ml.flag &= ~MB_HIDE;
@@ -727,8 +731,8 @@ static wmOperatorStatus reveal_metaelems_exec(bContext *C, wmOperator *op)
     }
   }
   if (changed) {
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, mb);
-    DEG_id_tag_update(obedit->data, 0);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mb);
+    DEG_id_tag_update(obedit.data, 0);
   }
 
   return OPERATOR_FINISHED;
@@ -774,21 +778,21 @@ Base *ED_mball_base_and_elem_from_select_buffer(const Span<Base *> bases,
   }
   if (base != nullptr) {
     const uint hit_elem = (select_id & ~MBALLSEL_ANY) >> 16;
-    MetaBall *mb = id_cast<MetaBall *>(base->object->data);
-    ml = static_cast<MetaElem *>(BLI_findlink(mb->editelems, hit_elem));
+    const MetaBall &mb = *id_cast<MetaBall *>(base->object->data);
+    ml = static_cast<MetaElem *>(BLI_findlink(mb.editelems, hit_elem));
   }
   *r_ml = ml;
   return base;
 }
 
-static bool ed_mball_findnearest_metaelem(bContext *C,
+static bool ed_mball_findnearest_metaelem(const bContext &C,
                                           const int mval[2],
                                           bool use_cycle,
                                           Base **r_base,
                                           MetaElem **r_ml,
-                                          uint *r_selmask)
+                                          uint &r_selmask)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   int a, hits;
   GPUSelectBuffer buffer;
   rcti rect;
@@ -796,11 +800,11 @@ static bool ed_mball_findnearest_metaelem(bContext *C,
 
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
-  BLI_rcti_init_pt_radius(&rect, mval, 12);
+  BLI_rcti_init_pt_radius(rect, mval, 12);
 
-  hits = view3d_gpu_select(&vc,
-                           &buffer,
-                           &rect,
+  hits = view3d_gpu_select(vc,
+                           buffer,
+                           rect,
                            use_cycle ? VIEW3D_SELECT_PICK_ALL : VIEW3D_SELECT_PICK_NEAREST,
                            VIEW3D_SELECT_FILTER_OBJECT_MODE_LOCK_SAME_TYPE,
                            eV3DSelectShape::BOX);
@@ -816,10 +820,10 @@ static bool ed_mball_findnearest_metaelem(bContext *C,
   if (use_cycle) {
     /* When cycling, use the hit directly after the current active meta-element (when set). */
     const int base_index = vc.obact->runtime->select_id;
-    MetaBall *mb = id_cast<MetaBall *>(vc.obact->data);
-    MetaElem *ml = mb->lastelem;
+    const MetaBall &mb = *id_cast<MetaBall *>(vc.obact->data);
+    const MetaElem *ml = mb.lastelem;
     if (ml && (ml->flag & SELECT)) {
-      const int ml_index = BLI_findindex(mb->editelems, ml);
+      const int ml_index = BLI_findindex(mb.editelems, ml);
       BLI_assert(ml_index != -1);
 
       /* Count backwards in case the active meta-element has multiple entries,
@@ -855,7 +859,7 @@ static bool ed_mball_findnearest_metaelem(bContext *C,
     }
     *r_base = base;
     *r_ml = ml;
-    *r_selmask = select_id & MBALLSEL_ANY;
+    r_selmask = select_id & MBALLSEL_ANY;
     found = true;
     break;
   }
@@ -863,7 +867,7 @@ static bool ed_mball_findnearest_metaelem(bContext *C,
   return found;
 }
 
-bool ED_mball_select_pick(bContext *C, const int mval[2], const SelectPick_Params &params)
+bool ED_mball_select_pick(const bContext &C, const int mval[2], const SelectPick_Params &params)
 {
   Base *base = nullptr;
   MetaElem *ml = nullptr;
@@ -871,7 +875,7 @@ bool ED_mball_select_pick(bContext *C, const int mval[2], const SelectPick_Param
 
   bool changed = false;
 
-  bool found = ed_mball_findnearest_metaelem(C, mval, true, &base, &ml, &selmask);
+  bool found = ed_mball_findnearest_metaelem(C, mval, true, &base, &ml, selmask);
 
   if (params.sel_op == SEL_OP_SET) {
     if ((found && params.select_passthrough) && (ml->flag & SELECT)) {
@@ -919,18 +923,18 @@ bool ED_mball_select_pick(bContext *C, const int mval[2], const SelectPick_Param
         break;
       }
     }
-    const Main *bmain = CTX_data_main(C);
-    const Scene *scene = CTX_data_scene(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    MetaBall *mb = id_cast<MetaBall *>(base->object->data);
-    mb->lastelem = ml;
+    const Main &bmain = *CTX_data_main(&C);
+    const Scene *scene = CTX_data_scene(&C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
+    MetaBall &mb = *id_cast<MetaBall *>(base->object->data);
+    mb.lastelem = ml;
 
-    DEG_id_tag_update(&mb->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, mb);
+    DEG_id_tag_update(&mb.id, ID_RECALC_SELECT);
+    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, &mb);
 
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
     if (BKE_view_layer_active_base_get(view_layer) != base) {
-      ed::object::base_activate(C, base);
+      ed::object::base_activate(&C, base);
     }
 
     changed = true;

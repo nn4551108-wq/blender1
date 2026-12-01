@@ -83,24 +83,24 @@ struct FModifierTypeInfo {
 
   /* data management function pointers - special handling */
   /** Free any data that is allocated separately (optional). */
-  void (*free_data)(FModifier *fcm);
+  void (*free_data)(FModifier &fcm);
   /** Copy any special data that is allocated separately (optional). */
-  void (*copy_data)(FModifier *fcm, const FModifier *src);
+  void (*copy_data)(FModifier &fcm, const FModifier &src);
   /**
    * Set settings for data that will be used for FCuModifier.data
    * (memory already allocated using #MEM_new_zeroed).
    */
   void (*new_data)(void *mdata);
   /** Verifies that the modifier settings are valid */
-  void (*verify_data)(FModifier *fcm);
+  void (*verify_data)(FModifier &fcm);
 
   /* evaluation */
   /** Evaluate time that the modifier requires the F-Curve to be evaluated at */
   float (*evaluate_modifier_time)(
-      const FCurve *fcu, const FModifier *fcm, float cvalue, float evaltime, void *storage);
+      const FCurve *fcu, const FModifier &fcm, float cvalue, float evaltime, void *storage);
   /** Evaluate the modifier for the given time and 'accumulated' value */
   void (*evaluate_modifier)(
-      const FCurve *fcu, const FModifier *fcm, float *cvalue, float evaltime, void *storage);
+      const FCurve *fcu, const FModifier *fcm, float &cvalue, float evaltime, void *storage);
 };
 
 /* Values which describe the behavior of a FModifier Type */
@@ -200,7 +200,7 @@ uint evaluate_fmodifiers_storage_size_per_modifier(const ListBaseT<FModifier> *m
  *
  * \param fcu: Can be NULL.
  */
-float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
+float evaluate_time_fmodifiers(FModifiersStackStorage &storage,
                                const ListBaseT<FModifier> *modifiers,
                                const FCurve *fcu,
                                float cvalue,
@@ -209,10 +209,10 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
  * Evaluates the given set of F-Curve Modifiers using the given data
  * Should only be called after evaluate_time_fmodifiers() has been called.
  */
-void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
+void evaluate_value_fmodifiers(FModifiersStackStorage &storage,
                                const ListBaseT<FModifier> *modifiers,
                                const FCurve *fcu,
-                               float *cvalue,
+                               float &cvalue,
                                float evaltime);
 
 /**
@@ -221,10 +221,10 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
  */
 void fcurve_bake_modifiers(FCurve *fcu, int start, int end);
 
-int BKE_fcm_envelope_find_index(FCM_EnvelopeData *array,
+int BKE_fcm_envelope_find_index(const FCM_EnvelopeData *array,
                                 float frame,
                                 int arraylen,
-                                bool *r_exists);
+                                bool &r_exists);
 
 /* ************** F-Curves API ******************** */
 
@@ -233,7 +233,7 @@ int BKE_fcm_envelope_find_index(FCM_EnvelopeData *array,
 #define BEZT_BINARYSEARCH_THRESH 0.01f /* was 0.00001, but giving errors */
 
 /* -------- Data Management  -------- */
-FCurve *BKE_fcurve_create();
+FCurve &BKE_fcurve_create();
 /**
  * Frees the F-Curve itself too, so make sure #BLI_remlink is called before calling this.
  */
@@ -249,16 +249,16 @@ void BKE_fcurves_free(ListBaseT<FCurve> *list);
 /**
  * Duplicate a list of F-Curves.
  */
-void BKE_fcurves_copy(ListBaseT<FCurve> *dst, ListBaseT<FCurve> *src);
+void BKE_fcurves_copy(ListBaseT<FCurve> *dst, const ListBaseT<FCurve> *src);
 
 /* Set fcurve modifier name and ensure uniqueness.
  * Pass new name string when it's been edited otherwise pass empty string. */
-void BKE_fmodifier_name_set(FModifier *fcm, const char *name);
+void BKE_fmodifier_name_set(FModifier &fcm, const char *name);
 
 /**
  * Disable modifiers that requires original data and are not first in the stack.
  */
-void BKE_fmodifier_ensure_flag(ListBaseT<FModifier> *modifiers);
+void BKE_fmodifier_ensure_flag(ListBaseT<FModifier> &modifiers);
 /**
  * Callback used by lib_query to walk over all ID usages
  * (mimics `foreach_id` callback of #IDTypeInfo structure).
@@ -266,7 +266,7 @@ void BKE_fmodifier_ensure_flag(ListBaseT<FModifier> *modifiers);
  * Note that this is only relevant when the F-Curve is a driver. Otherwise it
  * won't refer to any other ID.
  */
-void BKE_fcurve_foreach_id(FCurve *fcu, LibraryForeachIDData *data);
+void BKE_fcurve_foreach_id(FCurve &fcu, LibraryForeachIDData *data);
 
 /**
  * Find the F-Curve affecting the given RNA-access path + index,
@@ -321,7 +321,7 @@ FCurve *id_data_find_fcurve(
  * property, what is returned is a best-effort guess. The topmost layer has priority, and it is
  * assumed that when it has a strip, it's infinite.
  */
-FCurve *BKE_animadata_fcurve_find_by_rna_path(AnimData *animdata,
+FCurve *BKE_animadata_fcurve_find_by_rna_path(AnimData &animdata,
                                               const char *rna_path,
                                               const int rna_index,
                                               bAction **r_action,
@@ -330,7 +330,7 @@ FCurve *BKE_animadata_fcurve_find_by_rna_path(AnimData *animdata,
 /**
  * Find an f-curve based on an rna property.
  */
-FCurve *BKE_fcurve_find_by_rna(PointerRNA *ptr,
+FCurve *BKE_fcurve_find_by_rna(const PointerRNA &ptr,
                                PropertyRNA *prop,
                                int rnaindex,
                                AnimData **r_adt,
@@ -344,8 +344,8 @@ FCurve *BKE_fcurve_find_by_rna(PointerRNA *ptr,
  * \param r_special: Optional, ignored when NULL. Set to `true` if the given RNA `ptr` is a NLA
  * strip, and the returned F-curve comes from this NLA strip.
  */
-FCurve *BKE_fcurve_find_by_rna_context_ui(bContext *C,
-                                          const PointerRNA *ptr,
+FCurve *BKE_fcurve_find_by_rna_context_ui(const bContext *C,
+                                          const PointerRNA &ptr,
                                           PropertyRNA *prop,
                                           int rnaindex,
                                           AnimData **r_animdata,
@@ -360,13 +360,13 @@ FCurve *BKE_fcurve_find_by_rna_context_ui(bContext *C,
 int BKE_fcurve_bezt_binarysearch_index(const BezTriple array[],
                                        float frame,
                                        int arraylen,
-                                       bool *r_replace);
+                                       bool &r_replace);
 
 /**
  * Calculate the x range of the given F-Curve's data.
  * \return true if a range has been found.
  */
-bool BKE_fcurve_calc_range(const FCurve *fcu, float *r_min, float *r_max, bool selected_keys_only);
+bool BKE_fcurve_calc_range(const FCurve &fcu, float *r_min, float *r_max, bool selected_keys_only);
 
 /**
  * Calculate the x and y extents of F-Curve's data.
@@ -379,11 +379,11 @@ bool BKE_fcurve_calc_range(const FCurve *fcu, float *r_min, float *r_max, bool s
  *
  * \return true if the bounds have been found.
  */
-bool BKE_fcurve_calc_bounds(const FCurve *fcu,
+bool BKE_fcurve_calc_bounds(const FCurve &fcu,
                             bool selected_keys_only,
                             bool include_handles,
                             const float frame_range[2],
-                            rctf *r_bounds);
+                            rctf &r_bounds);
 
 /**
  * Return an array of keyed frames, rounded to `interval`.
@@ -404,14 +404,14 @@ void BKE_fcurve_active_keyframe_set(FCurve *fcu, const BezTriple *active_bezt);
 /**
  * Get the active keyframe index, with sanity checks for point bounds.
  */
-int BKE_fcurve_active_keyframe_index(const FCurve *fcu);
+int BKE_fcurve_active_keyframe_index(const FCurve &fcu);
 
 /**
  * Move the indexed keyframe to the given value,
  * and move the handles with it to ensure the slope remains the same.
  */
-void BKE_fcurve_keyframe_move_time_with_handles(BezTriple *keyframe, const float new_time);
-void BKE_fcurve_keyframe_move_value_with_handles(BezTriple *keyframe, float new_value);
+void BKE_fcurve_keyframe_move_time_with_handles(BezTriple &keyframe, const float new_time);
+void BKE_fcurve_keyframe_move_value_with_handles(BezTriple &keyframe, float new_value);
 
 /* .............. */
 
@@ -467,10 +467,10 @@ eFCU_Cycle_Type BKE_fcurve_get_cycle_type(const FCurve &fcu);
  * position.
  * \return Whether the split was successful.
  */
-bool BKE_fcurve_bezt_subdivide_handles(BezTriple *bezt,
-                                       BezTriple *prev,
-                                       BezTriple *next,
-                                       float *r_pdelta);
+bool BKE_fcurve_bezt_subdivide_handles(BezTriple &bezt,
+                                       BezTriple &prev,
+                                       BezTriple &next,
+                                       float &r_pdelta);
 
 /**
  * Resize the FCurve 'bezt' array to fit the given length.
@@ -495,7 +495,7 @@ void BKE_fcurve_bezt_resize(FCurve &fcu, int new_totvert);
  * \return The merged BezTriple array of length `r_merged_size`.
  */
 BezTriple *BKE_bezier_array_merge(
-    const BezTriple *a, int size_a, const BezTriple *b, int size_b, int *r_merged_size);
+    const BezTriple *a, int size_a, const BezTriple *b, int size_b, int &r_merged_size);
 
 /**
  * Delete a keyframe from an F-curve at a specific index.
@@ -529,7 +529,7 @@ void BKE_fcurve_delete_keys_all(FCurve &fcu);
  *                  but may want to use a different one at times (if caller does not operate on
  *                  selection).
  */
-void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool use_handle);
+void BKE_fcurve_merge_duplicate_keys(FCurve &fcu, const int sel_flag, const bool use_handle);
 
 /**
  * Ensure the FCurve is a proper function, such that every X-coordinate of the
@@ -544,7 +544,7 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
  *
  * After deduplication, call `BKE_fcurve_handles_recalc(fcu);`
  */
-void BKE_fcurve_deduplicate_keys(FCurve *fcu);
+void BKE_fcurve_deduplicate_keys(FCurve &fcu);
 
 /* -------- Curve Sanity -------- */
 
@@ -600,7 +600,7 @@ void sort_time_fcurve(FCurve &fcu);
 /**
  * This function tests if any BezTriples are out of order, thus requiring a sort.
  */
-bool test_time_fcurve(FCurve &fcu);
+bool test_time_fcurve(const FCurve &fcu);
 
 /**
  * The length of each handle is not allowed to be more
@@ -622,25 +622,25 @@ float evaluate_fcurve(const FCurve *fcu, float evaltime);
  * Evaluate the F-Curve; if this is a driver, that aspect is ignored and only its F-Curve is
  * evaluated.
  */
-float evaluate_fcurve_only_curve(const FCurve *fcu, float evaltime);
+float evaluate_fcurve_only_curve(const FCurve &fcu, float evaltime);
 /**
  * Evaluate a non-driver F-Curve, without applying its modifiers.
  */
-float evaluate_fcurve_unmodified(const FCurve *fcu, float evaltime);
-float evaluate_fcurve_driver(PathResolvedRNA *anim_rna,
-                             FCurve *fcu,
+float evaluate_fcurve_unmodified(const FCurve &fcu, float evaltime);
+float evaluate_fcurve_driver(PathResolvedRNA &anim_rna,
+                             FCurve &fcu,
                              ChannelDriver *driver_orig,
-                             const AnimationEvalContext *anim_eval_context);
+                             const AnimationEvalContext &anim_eval_context);
 /**
  * Checks if the curve has valid keys, drivers or modifiers that produce an actual curve.
  */
-bool BKE_fcurve_is_empty(const FCurve *fcu);
+bool BKE_fcurve_is_empty(const FCurve &fcu);
 /**
  * Calculate the value of the given F-Curve at the given frame,
  * and store it's value in #FCurve.curval.
  */
-float calculate_fcurve(PathResolvedRNA *anim_rna,
-                       FCurve *fcu,
+float calculate_fcurve(PathResolvedRNA &anim_rna,
+                       FCurve &fcu,
                        const AnimationEvalContext *anim_eval_context);
 
 /* ************* F-Curve Samples API ******************** */
@@ -653,7 +653,7 @@ float calculate_fcurve(PathResolvedRNA *anim_rna,
  * \param fcu: the F-Curve being operated on.
  * \param data: pointer to some specific data that may be used by one of the callbacks.
  */
-typedef float (*FcuSampleFunc)(FCurve *fcu, void *data, float evaltime);
+typedef float (*FcuSampleFunc)(const FCurve &fcu, void *data, float evaltime);
 
 /* ----- Sampling Callbacks ------ */
 
@@ -661,7 +661,7 @@ typedef float (*FcuSampleFunc)(FCurve *fcu, void *data, float evaltime);
  * Basic sampling callback which acts as a wrapper for #evaluate_fcurve()
  * 'data' arg here is unneeded here.
  */
-float fcurve_samplingcb_evalcurve(FCurve *fcu, void *data, float evaltime);
+float fcurve_samplingcb_evalcurve(const FCurve &fcu, void *data, float evaltime);
 
 /* -------- Main Methods -------- */
 
@@ -678,9 +678,9 @@ void fcurve_samples_to_keyframes(FCurve *fcu, int start, int end);
 
 /* ************* F-Curve .blend file API ******************** */
 
-void BKE_fmodifiers_blend_write(BlendWriter *writer, ListBaseT<FModifier> *fmodifiers);
-void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
-                                    ListBaseT<FModifier> *fmodifiers,
+void BKE_fmodifiers_blend_write(BlendWriter &writer, ListBaseT<FModifier> &fmodifiers);
+void BKE_fmodifiers_blend_read_data(BlendDataReader &reader,
+                                    ListBaseT<FModifier> &fmodifiers,
                                     FCurve *curve);
 
 /**
@@ -688,9 +688,9 @@ void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
  * If this is used to write an FCurve, be sure to call `writer->write_struct(fcurve);`
  * before calling this function.
  */
-void BKE_fcurve_blend_write_data(BlendWriter *writer, FCurve *fcu);
-void BKE_fcurve_blend_write_listbase(BlendWriter *writer, ListBaseT<FCurve> *fcurves);
-void BKE_fcurve_blend_read_data(BlendDataReader *reader, FCurve *fcu);
-void BKE_fcurve_blend_read_data_listbase(BlendDataReader *reader, ListBaseT<FCurve> *fcurves);
+void BKE_fcurve_blend_write_data(BlendWriter &writer, FCurve &fcu);
+void BKE_fcurve_blend_write_listbase(BlendWriter &writer, ListBaseT<FCurve> &fcurves);
+void BKE_fcurve_blend_read_data(BlendDataReader &reader, FCurve &fcu);
+void BKE_fcurve_blend_read_data_listbase(BlendDataReader &reader, ListBaseT<FCurve> &fcurves);
 
 }  // namespace blender

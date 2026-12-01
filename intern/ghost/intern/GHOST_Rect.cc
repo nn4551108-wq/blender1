@@ -39,7 +39,7 @@ void GHOST_Rect::inset(int32_t i)
   }
 }
 
-GHOST_TVisibility GHOST_Rect::getVisibility(GHOST_Rect &r) const
+GHOST_TVisibility GHOST_Rect::getVisibility(const GHOST_Rect &r) const
 {
   bool lt = isInside(r.l_, r.t_);
   bool rt = isInside(r.r_, r.t_);

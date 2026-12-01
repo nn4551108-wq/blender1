@@ -37,7 +37,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   eNodeSocketDatatype socket_type;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("GeometryNodeListLength"_ustr);
     node.custom1 = socket_type;
@@ -84,8 +84,9 @@ static void node_rna(StructRNA *srna)
         bke::bNodeTreeType *ntree_type = ntree.typeinfo;
         return enum_items_filter(
             rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-              bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-              return ntree_type->valid_socket_type(ntree_type, socket_type);
+              const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(
+                  item.value);
+              return ntree_type->valid_socket_type(ntree_type, *socket_type);
             });
       });
 }
@@ -93,7 +94,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeListLength"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeListLength"_ustr);
   ntype.ui_name = "List Length";
   ntype.ui_description = "Count how many items are in a given list";
   ntype.nclass = NODE_CLASS_CONVERTER;

@@ -46,12 +46,12 @@ struct DRW_MeshCDMask {
   }
 };
 
-void drw_attributes_merge(VectorSet<std::string> *dst, const VectorSet<std::string> *src);
+void drw_attributes_merge(VectorSet<std::string> &dst, const VectorSet<std::string> &src);
 
 /* Return true if all requests in b are in a. */
-bool drw_attributes_overlap(const VectorSet<std::string> *a, const VectorSet<std::string> *b);
+bool drw_attributes_overlap(const VectorSet<std::string> &a, const VectorSet<std::string> &b);
 
-void drw_attributes_add_request(VectorSet<std::string> *attrs, StringRef name);
+void drw_attributes_add_request(VectorSet<std::string> &attrs, StringRef name);
 
 }  // namespace draw
 }  // namespace blender

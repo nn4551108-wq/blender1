@@ -113,28 +113,28 @@ static CLG_LogRef LOG = {"outliner.tools"};
  * \{ */
 
 static void get_element_operation_type(
-    const TreeElement *te, int *scenelevel, int *objectlevel, int *idlevel, int *datalevel)
+    const TreeElement *te, int &scenelevel, int &objectlevel, int &idlevel, int &datalevel)
 {
-  *scenelevel = *objectlevel = *idlevel = *datalevel = 0;
+  scenelevel = objectlevel = idlevel = datalevel = 0;
 
-  const TreeStoreElem *tselem = TREESTORE(te);
-  if ((tselem->flag & TSE_SELECTED) == 0) {
+  const TreeStoreElem &tselem = *TREESTORE(te);
+  if ((tselem.flag & TSE_SELECTED) == 0) {
     return;
   }
 
   /* Layer collection points to collection ID. */
-  if (!ELEM(tselem->type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
-    *datalevel = tselem->type;
+  if (!ELEM(tselem.type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
+    datalevel = tselem.type;
   }
   else {
-    const ID_Type idcode = tselem->id->id_type();
+    const ID_Type idcode = tselem.id->id_type();
     bool is_standard_id = false;
     switch (idcode) {
       case ID_SCE:
-        *scenelevel = 1;
+        scenelevel = 1;
         break;
       case ID_OB:
-        *objectlevel = 1;
+        objectlevel = 1;
         break;
 
       case ID_ME:
@@ -188,22 +188,22 @@ static void get_element_operation_type(
     }
 
     if (is_standard_id) {
-      *idlevel = idcode;
+      idlevel = idcode;
     }
   }
 
   /* Return values are exclusive, only one may be non-null. */
-  BLI_assert(((*scenelevel != 0) && (*objectlevel == 0) && (*idlevel == 0) && (*datalevel == 0)) ||
-             ((*scenelevel == 0) && (*objectlevel != 0) && (*idlevel == 0) && (*datalevel == 0)) ||
-             ((*scenelevel == 0) && (*objectlevel == 0) && (*idlevel != 0) && (*datalevel == 0)) ||
-             ((*scenelevel == 0) && (*objectlevel == 0) && (*idlevel == 0) && (*datalevel != 0)) ||
+  BLI_assert(((scenelevel != 0) && (objectlevel == 0) && (idlevel == 0) && (datalevel == 0)) ||
+             ((scenelevel == 0) && (objectlevel != 0) && (idlevel == 0) && (datalevel == 0)) ||
+             ((scenelevel == 0) && (objectlevel == 0) && (idlevel != 0) && (datalevel == 0)) ||
+             ((scenelevel == 0) && (objectlevel == 0) && (idlevel == 0) && (datalevel != 0)) ||
              /* All null. */
-             ((*scenelevel == 0) && (*objectlevel == 0) && (*idlevel == 0) && (*datalevel == 0)));
+             ((scenelevel == 0) && (objectlevel == 0) && (idlevel == 0) && (datalevel == 0)));
 }
 
-static TreeElement *get_target_element(const SpaceOutliner *space_outliner)
+static TreeElement *get_target_element(const SpaceOutliner &space_outliner)
 {
-  TreeElement *te = outliner_find_element_with_flag(&space_outliner->runtime->tree, TSE_ACTIVE);
+  TreeElement *te = outliner_find_element_with_flag(space_outliner.runtime->tree, TSE_ACTIVE);
 
   return te;
 }
@@ -213,8 +213,8 @@ static bool outliner_operation_tree_element_poll(bContext *C)
   if (!ED_operator_outliner_active(C)) {
     return false;
   }
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  TreeElement *te = get_target_element(space_outliner);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  const TreeElement *te = get_target_element(space_outliner);
   if (te == nullptr) {
     return false;
   }
@@ -242,7 +242,7 @@ static void unlink_action_fn(bContext *C,
   }
 
   /* just set action to nullptr */
-  BKE_animdata_set_action(CTX_wm_reports(C), tsep->id, nullptr);
+  BKE_animdata_set_action(CTX_wm_reports(*C), tsep->id, nullptr);
 }
 
 static void unlink_material_fn(bContext * /*C*/,
@@ -285,45 +285,45 @@ static void unlink_material_fn(bContext * /*C*/,
 
   switch (tsep->id->id_type()) {
     case ID_OB: {
-      Object *ob = id_cast<Object *>(tsep->id);
-      totcol = ob->totcol;
-      matar = ob->mat;
+      Object &ob = *id_cast<Object *>(tsep->id);
+      totcol = ob.totcol;
+      matar = ob.mat;
       break;
     }
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(tsep->id);
-      totcol = mesh->totcol;
-      matar = mesh->mat;
+      Mesh &mesh = *id_cast<Mesh *>(tsep->id);
+      totcol = mesh.totcol;
+      matar = mesh.mat;
       break;
     }
     case ID_CU_LEGACY: {
-      Curve *cu = id_cast<Curve *>(tsep->id);
-      totcol = cu->totcol;
-      matar = cu->mat;
+      Curve &cu = *id_cast<Curve *>(tsep->id);
+      totcol = cu.totcol;
+      matar = cu.mat;
       break;
     }
     case ID_MB: {
-      MetaBall *mb = id_cast<MetaBall *>(tsep->id);
-      totcol = mb->totcol;
-      matar = mb->mat;
+      MetaBall &mb = *id_cast<MetaBall *>(tsep->id);
+      totcol = mb.totcol;
+      matar = mb.mat;
       break;
     }
     case ID_CV: {
-      Curves *curves = id_cast<Curves *>(tsep->id);
-      totcol = curves->totcol;
-      matar = curves->mat;
+      Curves &curves = *id_cast<Curves *>(tsep->id);
+      totcol = curves.totcol;
+      matar = curves.mat;
       break;
     }
     case ID_PT: {
-      PointCloud *pointcloud = id_cast<PointCloud *>(tsep->id);
-      totcol = pointcloud->totcol;
-      matar = pointcloud->mat;
+      PointCloud &pointcloud = *id_cast<PointCloud *>(tsep->id);
+      totcol = pointcloud.totcol;
+      matar = pointcloud.mat;
       break;
     }
     case ID_VO: {
-      Volume *volume = id_cast<Volume *>(tsep->id);
-      totcol = volume->totcol;
-      matar = volume->mat;
+      Volume &volume = *id_cast<Volume *>(tsep->id);
+      totcol = volume.totcol;
+      matar = volume.mat;
       break;
     }
     default:
@@ -362,8 +362,8 @@ static void unlink_texture_fn(bContext * /*C*/,
   int a;
 
   if (tsep->id->id_type() == ID_LS) {
-    FreestyleLineStyle *ls = id_cast<FreestyleLineStyle *>(tsep->id);
-    mtex = ls->mtex;
+    FreestyleLineStyle &ls = *id_cast<FreestyleLineStyle *>(tsep->id);
+    mtex = ls.mtex;
   }
   else {
     return;
@@ -412,24 +412,24 @@ static void unlink_collection_fn(bContext *C,
 
   if (tsep) {
     if (tsep->id->id_type() == ID_OB) {
-      Object *ob = id_cast<Object *>(tsep->id);
-      ob->instance_collection = nullptr;
-      DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_HIERARCHY);
+      Object &ob = *id_cast<Object *>(tsep->id);
+      ob.instance_collection = nullptr;
+      DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM | ID_RECALC_HIERARCHY);
       DEG_relations_tag_update(bmain);
     }
     else if (tsep->id->id_type() == ID_GR) {
-      Collection *parent = id_cast<Collection *>(tsep->id);
+      Collection &parent = *id_cast<Collection *>(tsep->id);
       id_fake_user_set(&collection->id);
       BKE_collection_child_remove(bmain, parent, collection);
-      DEG_id_tag_update(&parent->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
+      DEG_id_tag_update(&parent.id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
       DEG_relations_tag_update(bmain);
     }
     else if (tsep->id->id_type() == ID_SCE) {
-      Scene *scene = id_cast<Scene *>(tsep->id);
-      Collection *parent = scene->master_collection;
+      Scene &scene = *id_cast<Scene *>(tsep->id);
+      Collection &parent = *scene.master_collection;
       id_fake_user_set(&collection->id);
       BKE_collection_child_remove(bmain, parent, collection);
-      DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
+      DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
       DEG_relations_tag_update(bmain);
     }
   }
@@ -452,9 +452,9 @@ static void unlink_object_fn(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  Object *ob = id_cast<Object *>(tselem->id);
+  const Object *ob = id_cast<Object *>(tselem->id);
   const eSpaceOutliner_Mode outliner_mode = eSpaceOutliner_Mode(
-      CTX_wm_space_outliner(C)->outlinevis);
+      CTX_wm_space_outliner(*C)->outlinevis);
 
   if (tsep->id->id_type() == ID_OB) {
     /* Parented objects need to find which collection to unlink from. */
@@ -484,9 +484,9 @@ static void unlink_object_fn(bContext *C,
     }
     switch (tsep->id->id_type()) {
       case ID_GR: {
-        Collection *parent = id_cast<Collection *>(tsep->id);
-        BKE_collection_object_remove(bmain, parent, ob, true);
-        DEG_id_tag_update(&parent->id, ID_RECALC_SYNC_TO_EVAL);
+        Collection &parent = *id_cast<Collection *>(tsep->id);
+        BKE_collection_object_remove(bmain, &parent, ob, true);
+        DEG_id_tag_update(&parent.id, ID_RECALC_SYNC_TO_EVAL);
         break;
       }
       case ID_SCE: {
@@ -504,9 +504,9 @@ static void unlink_object_fn(bContext *C,
         }
         /* Otherwise, remove the object from the scene's main collection. */
         else {
-          Collection *parent = scene->master_collection;
-          BKE_collection_object_remove(bmain, parent, ob, true);
-          DEG_id_tag_update(&parent->id, ID_RECALC_SYNC_TO_EVAL);
+          Collection &parent = *scene->master_collection;
+          BKE_collection_object_remove(bmain, &parent, ob, true);
+          DEG_id_tag_update(&parent.id, ID_RECALC_SYNC_TO_EVAL);
         }
         break;
       }
@@ -544,21 +544,21 @@ static void unlink_world_fn(bContext * /*C*/,
     return;
   }
 
-  Scene *parscene = id_cast<Scene *>(tsep->id);
-  World *wo = id_cast<World *>(tselem->id);
+  Scene &parscene = *id_cast<Scene *>(tsep->id);
+  World &wo = *id_cast<World *>(tselem->id);
 
   /* need to use parent scene not just scene, otherwise may end up getting wrong one */
-  id_us_min(&wo->id);
-  parscene->world = nullptr;
+  id_us_min(&wo.id);
+  parscene.world = nullptr;
 }
 
 static void outliner_do_libdata_operation(bContext *C,
                                           ReportList *reports,
                                           Scene *scene,
-                                          SpaceOutliner *space_outliner,
+                                          SpaceOutliner &space_outliner,
                                           outliner_operation_fn operation_fn)
 {
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
     TreeStoreElem *tselem = TREESTORE(te);
     if (tselem->flag & TSE_SELECTED) {
       if (((tselem->type == TSE_SOME_ID) && (te->idcode != 0)) ||
@@ -604,8 +604,8 @@ static bool outliner_do_libdata_operation_selection_set_element(
     bContext *C,
     ReportList *reports,
     Scene *scene,
-    TreeElement *element,
-    TreeStoreElem *tselem,
+    TreeElement &element,
+    TreeStoreElem &tselem,
     const bool has_parent_selected,
     outliner_operation_fn operation_fn,
     eOutlinerLibOpSelectionSet selection_set)
@@ -617,13 +617,13 @@ static bool outliner_do_libdata_operation_selection_set_element(
                                OUTLINER_LIB_LIB_SELECTIONSET_CONTENT,
                                OUTLINER_LIB_LIB_SELECTIONSET_SELECTED_AND_CONTENT);
 
-  const bool is_selected = tselem->flag & TSE_SELECTED;
+  const bool is_selected = tselem.flag & TSE_SELECTED;
   if ((is_selected && do_selected) || (has_parent_selected && do_content)) {
-    if (((tselem->type == TSE_SOME_ID) && (element->idcode != 0)) ||
-        tselem->type == TSE_LAYER_COLLECTION)
+    if (((tselem.type == TSE_SOME_ID) && (element.idcode != 0)) ||
+        tselem.type == TSE_LAYER_COLLECTION)
     {
-      TreeStoreElem *tsep = element->parent ? TREESTORE(element->parent) : nullptr;
-      operation_fn(C, reports, scene, element, tsep, tselem);
+      TreeStoreElem *tsep = element.parent ? TREESTORE(element.parent) : nullptr;
+      operation_fn(C, reports, scene, &element, tsep, &tselem);
     }
   }
   return is_selected;
@@ -632,7 +632,7 @@ static bool outliner_do_libdata_operation_selection_set_element(
 static void outliner_do_libdata_operation_selection_set(bContext *C,
                                                         ReportList *reports,
                                                         Scene *scene,
-                                                        SpaceOutliner *space_outliner,
+                                                        const SpaceOutliner *space_outliner,
                                                         ListBaseT<TreeElement> &subtree,
                                                         const bool has_parent_selected,
                                                         outliner_operation_fn operation_fn,
@@ -640,11 +640,11 @@ static void outliner_do_libdata_operation_selection_set(bContext *C,
 {
   for (TreeElement &element : subtree.items_mutable()) {
     /* Get needed data out in case element gets freed. */
-    TreeStoreElem *tselem = TREESTORE(&element);
+    TreeStoreElem &tselem = *TREESTORE(&element);
     ListBaseT<TreeElement> subtree = element.subtree;
 
     const bool is_selected = outliner_do_libdata_operation_selection_set_element(
-        C, reports, scene, &element, tselem, has_parent_selected, operation_fn, selection_set);
+        C, reports, scene, element, tselem, has_parent_selected, operation_fn, selection_set);
 
     /* Don't access element from now on, it may be freed. Note that the open/collapsed state may
      * also have been changed in the visitor callback. */
@@ -662,7 +662,7 @@ static void outliner_do_libdata_operation_selection_set(bContext *C,
 static void outliner_do_libdata_operation_selection_set(bContext *C,
                                                         ReportList *reports,
                                                         Scene *scene,
-                                                        SpaceOutliner *space_outliner,
+                                                        SpaceOutliner &space_outliner,
                                                         outliner_operation_fn operation_fn,
                                                         eOutlinerLibOpSelectionSet selection_set,
                                                         const bool do_active_element_first)
@@ -670,24 +670,24 @@ static void outliner_do_libdata_operation_selection_set(bContext *C,
   if (do_active_element_first) {
     TreeElement *active_element = get_target_element(space_outliner);
     if (active_element != nullptr) {
-      TreeStoreElem *tselem = TREESTORE(active_element);
+      TreeStoreElem &tselem = *TREESTORE(active_element);
       ListBaseT<TreeElement> subtree = active_element->subtree;
 
       const bool is_selected = outliner_do_libdata_operation_selection_set_element(
-          C, reports, scene, active_element, tselem, false, operation_fn, selection_set);
+          C, reports, scene, *active_element, tselem, false, operation_fn, selection_set);
 
       /* Don't access element from now on, it may be freed. Note that the open/collapsed state may
        * also have been changed in the visitor callback. */
       outliner_do_libdata_operation_selection_set(
-          C, reports, scene, space_outliner, subtree, is_selected, operation_fn, selection_set);
+          C, reports, scene, &space_outliner, subtree, is_selected, operation_fn, selection_set);
     }
   }
 
   outliner_do_libdata_operation_selection_set(C,
                                               reports,
                                               scene,
-                                              space_outliner,
-                                              space_outliner->runtime->tree,
+                                              &space_outliner,
+                                              space_outliner.runtime->tree,
                                               false,
                                               operation_fn,
                                               selection_set);
@@ -710,17 +710,17 @@ static const EnumPropertyItem prop_scene_op_types[] = {
 
 static bool outliner_do_scene_operation(
     bContext *C,
-    SpaceOutliner *space_outliner,
+    SpaceOutliner &space_outliner,
     eOutliner_PropSceneOps event,
-    bool (*operation_fn)(bContext *, eOutliner_PropSceneOps, TreeElement *, TreeStoreElem *))
+    bool (*operation_fn)(bContext *, eOutliner_PropSceneOps, const TreeElement *, TreeStoreElem &))
 {
   bool success = false;
 
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
     TreeStoreElem *tselem = TREESTORE(te);
     if (tselem->flag & TSE_SELECTED) {
       if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_SCE)) {
-        if (operation_fn(C, event, te, tselem)) {
+        if (operation_fn(C, event, te, *tselem)) {
           success = true;
         }
       }
@@ -732,14 +732,14 @@ static bool outliner_do_scene_operation(
 
 static bool scene_fn(bContext *C,
                      eOutliner_PropSceneOps event,
-                     TreeElement * /*te*/,
-                     TreeStoreElem *tselem)
+                     const TreeElement * /*te*/,
+                     TreeStoreElem &tselem)
 {
-  Scene *scene = id_cast<Scene *>(tselem->id);
+  Scene *scene = id_cast<Scene *>(tselem.id);
 
   if (event == OL_SCENE_OP_DELETE) {
     if (ED_scene_delete(C, CTX_data_main(C), scene)) {
-      WM_event_add_notifier(C, NC_SCENE | NA_REMOVED, scene);
+      WM_event_add_notifier(*C, NC_SCENE | NA_REMOVED, scene);
     }
     else {
       return false;
@@ -751,7 +751,7 @@ static bool scene_fn(bContext *C,
 
 static wmOperatorStatus outliner_scene_operation_exec(bContext *C, wmOperator *op)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const eOutliner_PropSceneOps event = RNA_enum_get<eOutliner_PropSceneOps>(op->ptr, "type");
 
   if (outliner_do_scene_operation(C, space_outliner, event, scene_fn) == false) {
@@ -760,7 +760,7 @@ static wmOperatorStatus outliner_scene_operation_exec(bContext *C, wmOperator *o
 
   if (event == OL_SCENE_OP_DELETE) {
     outliner_cleanup_tree(space_outliner);
-    ED_undo_push(C, "Delete Scene(s)");
+    ED_undo_push(*C, "Delete Scene(s)");
   }
   else {
     BLI_assert_unreachable();
@@ -803,23 +803,23 @@ struct MergedSearchData {
   TreeElement *select_element;
 };
 
-static void merged_element_search_fn_recursive(const ListBaseT<TreeElement> *tree,
+static void merged_element_search_fn_recursive(const ListBaseT<TreeElement> &tree,
                                                short tselem_type,
                                                short type,
                                                const char *str,
-                                               ui::SearchItems *items)
+                                               ui::SearchItems &items)
 {
   char name[64];
   int iconid;
 
-  for (TreeElement &te : *tree) {
+  for (TreeElement &te : tree) {
     TreeStoreElem *tselem = TREESTORE(&te);
 
     if (tree_element_id_type_to_index(&te) == type && tselem_type == tselem->type) {
       if (BLI_strcasestr(te.name, str)) {
         STRNCPY_UTF8(name, te.name);
 
-        iconid = tree_element_get_icon(tselem, &te).icon;
+        iconid = tree_element_get_icon(*tselem, te).icon;
         if (outliner_is_collection_tree_element(&te)) {
           const Collection &collection = *outliner_collection_from_tree_element(&te);
           if (collection.color_tag != COLLECTION_COLOR_NONE) {
@@ -836,7 +836,7 @@ static void merged_element_search_fn_recursive(const ListBaseT<TreeElement> *tre
       }
     }
 
-    merged_element_search_fn_recursive(&te.subtree, tselem_type, type, str, items);
+    merged_element_search_fn_recursive(te.subtree, tselem_type, type, str, items);
   }
 }
 
@@ -847,22 +847,22 @@ static void merged_element_search_update_fn(const bContext * /*C*/,
                                             ui::SearchItems *items,
                                             const bool /*is_first*/)
 {
-  MergedSearchData *search_data = static_cast<MergedSearchData *>(data);
-  TreeElement *parent = search_data->parent_element;
-  TreeElement *te = search_data->select_element;
+  MergedSearchData &search_data = *static_cast<MergedSearchData *>(data);
+  const TreeElement &parent = *search_data.parent_element;
+  TreeElement *te = search_data.select_element;
 
   int type = tree_element_id_type_to_index(te);
 
-  merged_element_search_fn_recursive(&parent->subtree, TREESTORE(te)->type, type, str, items);
+  merged_element_search_fn_recursive(parent.subtree, TREESTORE(te)->type, type, str, *items);
 }
 
 /* Activate an element from the merged element search menu */
 static void merged_element_search_exec_fn(bContext *C, void * /*arg1*/, void *element)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   TreeElement *te = static_cast<TreeElement *>(element);
 
-  outliner_item_select(C, space_outliner, te, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
+  outliner_item_select(C, &space_outliner, te, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
 
   ED_outliner_select_sync_from_outliner(C, space_outliner);
 }
@@ -880,13 +880,13 @@ static ui::Block *merged_element_search_menu(bContext *C, ARegion *region, void 
   /* Clear search on each menu creation */
   *search = '\0';
 
-  block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
-  block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
-  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
+  block = block_begin(*C, region, __func__, ui::EmbossType::Emboss);
+  block_flag_enable(*block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
+  block_theme_style_set(*block, ui::BLOCK_THEME_STYLE_POPUP);
 
   short menu_width = 10 * UI_UNIT_X;
-  but = uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, menu_width, UI_UNIT_Y, "");
-  button_func_search_set(but,
+  but = &uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, menu_width, UI_UNIT_Y, "");
+  button_func_search_set(*but,
                          nullptr,
                          merged_element_search_update_fn,
                          data,
@@ -894,7 +894,7 @@ static ui::Block *merged_element_search_menu(bContext *C, ARegion *region, void 
                          nullptr,
                          merged_element_search_exec_fn,
                          nullptr);
-  button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
+  button_flag_enable(*but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button to hold space for search items */
   const int height = ui::searchbox_size_y() - UI_SEARCHBOX_BOUNDS;
@@ -912,21 +912,21 @@ static ui::Block *merged_element_search_menu(bContext *C, ARegion *region, void 
 
   /* Center the menu on the cursor */
   const int offset[2] = {-(menu_width / 2), 0};
-  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, offset);
+  block_bounds_set_popup(*block, UI_SEARCHBOX_BOUNDS, offset);
 
   return block;
 }
 
-void merged_element_search_menu_invoke(bContext *C,
+void merged_element_search_menu_invoke(bContext &C,
                                        TreeElement *parent_te,
                                        TreeElement *activate_te)
 {
-  MergedSearchData *select_data = MEM_new_zeroed<MergedSearchData>("merge_search_data");
-  select_data->parent_element = parent_te;
-  select_data->select_element = activate_te;
+  MergedSearchData &select_data = *MEM_new_zeroed<MergedSearchData>("merge_search_data");
+  select_data.parent_element = parent_te;
+  select_data.select_element = activate_te;
 
   popup_block_invoke(
-      C, merged_element_search_menu, select_data, ui::but_func_argN_free<MergedSearchData>);
+      C, merged_element_search_menu, &select_data, ui::but_func_argN_free<MergedSearchData>);
 }
 
 static void object_select_fn(bContext *C,
@@ -936,11 +936,11 @@ static void object_select_fn(bContext *C,
                              TreeStoreElem * /*tsep*/,
                              TreeStoreElem *tselem)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob = id_cast<Object *>(tselem->id);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  const Object *ob = id_cast<Object *>(tselem->id);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
   Base *base = BKE_view_layer_base_find(view_layer, ob);
 
   if (base) {
@@ -963,7 +963,7 @@ static void object_select_hierarchy_fn(bContext *C,
 {
   /* Don't extend because this toggles, which is nice for Ctrl-Click but not for a menu item.
    * it's especially confusing when multiple items are selected since some toggle on/off. */
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   outliner_item_select(
       C, space_outliner, te, OL_ITEM_SELECT | OL_ITEM_ACTIVATE | OL_ITEM_RECURSIVE);
 }
@@ -975,11 +975,11 @@ static void object_deselect_fn(bContext *C,
                                TreeStoreElem * /*tsep*/,
                                TreeStoreElem *tselem)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob = id_cast<Object *>(tselem->id);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  const Object *ob = id_cast<Object *>(tselem->id);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
   Base *base = BKE_view_layer_base_find(view_layer, ob);
 
   if (base) {
@@ -987,7 +987,10 @@ static void object_deselect_fn(bContext *C,
   }
 }
 
-static void outliner_object_delete_fn(bContext *C, ReportList *reports, Scene *scene, Object *ob)
+static void outliner_object_delete_fn(const bContext *C,
+                                      ReportList *reports,
+                                      Scene &scene,
+                                      Object *ob)
 {
   if (ob) {
     Main *bmain = CTX_data_main(C);
@@ -997,20 +1000,20 @@ static void outliner_object_delete_fn(bContext *C, ReportList *reports, Scene *s
       return;
     }
     if (ID_REAL_USERS(ob) <= 1 && ID_EXTRA_USERS(ob) == 0 &&
-        BKE_library_ID_is_indirectly_used(bmain, ob))
+        BKE_library_ID_is_indirectly_used(*bmain, ob))
     {
       BKE_reportf(reports,
                   RPT_WARNING,
                   "Cannot delete object '%s' from scene '%s', indirectly used objects need at "
                   "least one user",
                   ob->id.name + 2,
-                  scene->id.name + 2);
+                  scene.id.name + 2);
       return;
     }
 
     /* Check also library later. */
-    if ((ob->mode & OB_MODE_EDIT) && BKE_object_is_in_editmode(ob)) {
-      object::editmode_exit_ex(bmain, scene, ob, object::EM_FREEDATA);
+    if ((ob->mode & OB_MODE_EDIT) && BKE_object_is_in_editmode(*ob)) {
+      object::editmode_exit_ex(bmain, &scene, ob, object::EM_FREEDATA);
     }
     BKE_id_delete(bmain, ob);
   }
@@ -1026,7 +1029,7 @@ static void id_local_fn(bContext *C,
   if (ID_IS_LINKED(tselem->id) && (tselem->id->tag & ID_TAG_EXTERN)) {
     Main *bmain = CTX_data_main(C);
     if (BKE_lib_id_make_local(bmain, tselem->id, LIB_ID_MAKELOCAL_ASSET_DATA_CLEAR)) {
-      BKE_id_newptr_and_tag_clear(tselem->id);
+      BKE_id_newptr_and_tag_clear(*tselem->id);
 
       /* Fix an edge case where a data pointer can be invalid during drawing after a grease
        * pencil data block is made local. See
@@ -1087,12 +1090,12 @@ struct OutlinerLibOverrideData {
   Set<uint> id_hierarchy_roots_uid;
 
   void id_root_add(ID *id_hierarchy_root_reference,
-                   ID *id_root_reference,
+                   ID &id_root_reference,
                    ID *id_instance_hint,
                    const bool is_override_instancing_object)
   {
     OutlinerLiboverrideDataIDRoot id_root_data;
-    id_root_data.id_root_reference = id_root_reference;
+    id_root_data.id_root_reference = &id_root_reference;
     id_root_data.id_hierarchy_root_override = nullptr;
     id_root_data.id_instance_hint = id_instance_hint;
     id_root_data.is_override_instancing_object = is_override_instancing_object;
@@ -1119,8 +1122,8 @@ struct OutlinerLibOverrideData {
 
 /* Store 'UUID' of IDs of selected elements in the Outliner tree, before generating the override
  * hierarchy. */
-static void id_override_library_create_hierarchy_pre_process(bContext *C,
-                                                             OutlinerLibOverrideData *data,
+static void id_override_library_create_hierarchy_pre_process(const bContext *C,
+                                                             OutlinerLibOverrideData &data,
                                                              ReportList *reports,
                                                              TreeElement *te,
                                                              TreeStoreElem *tsep,
@@ -1128,7 +1131,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
 {
   BLI_assert(TSE_IS_REAL_ID(tselem));
 
-  const bool do_hierarchy = data->do_hierarchy;
+  const bool do_hierarchy = data.do_hierarchy;
   ID *id_root_reference = tselem->id;
 
   if (!BKE_idtype_idcode_is_linkable(id_root_reference->id_type()) ||
@@ -1140,10 +1143,10 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
 
   /* Only process a given ID once. Otherwise, all kind of weird things can happen if e.g. a
    * selected sub-collection is part of more than one override hierarchies. */
-  if (data->selected_id_uid.contains(id_root_reference->session_uid)) {
+  if (data.selected_id_uid.contains(id_root_reference->session_uid)) {
     return;
   }
-  data->selected_id_uid.add(id_root_reference->session_uid);
+  data.selected_id_uid.add(id_root_reference->session_uid);
 
   if (ID_IS_OVERRIDE_LIBRARY_REAL(id_root_reference) && !ID_IS_LINKED(id_root_reference)) {
     id_root_reference->override_library->flag &= ~LIBOVERRIDE_FLAG_SYSTEM_DEFINED;
@@ -1169,10 +1172,10 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
   if (id_root_reference->id_type() == ID_GR && (tselem->flag & TSE_CLOSED) != 0) {
     /* If selected element is a (closed) collection, check all of its objects recursively, and also
      * consider the armature ones as 'selected' (i.e. to not become system overrides). */
-    Collection *root_collection = reinterpret_cast<Collection *>(id_root_reference);
+    Collection &root_collection = *reinterpret_cast<Collection *>(id_root_reference);
     FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (root_collection, object_iter) {
       if (id_root_reference->lib == object_iter->id.lib && object_iter->type == OB_ARMATURE) {
-        data->selected_id_uid.add(object_iter->id.session_uid);
+        data.selected_id_uid.add(object_iter->id.session_uid);
       }
     }
     FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
@@ -1183,8 +1186,8 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
   if (tsep != nullptr && tsep->type == TSE_SOME_ID && tsep->id != nullptr &&
       tsep->id->id_type() == ID_OB && !ID_IS_OVERRIDE_LIBRARY(tsep->id))
   {
-    Object *ob = reinterpret_cast<Object *>(tsep->id);
-    if (ob->type == OB_EMPTY && &ob->instance_collection->id == id_root_reference) {
+    const Object &ob = *reinterpret_cast<Object *>(tsep->id);
+    if (ob.type == OB_EMPTY && &ob.instance_collection->id == id_root_reference) {
       BLI_assert(GS(id_root_reference->name) == ID_GR);
       /* Empty instantiating the collection we override, we need to pass it to BKE overriding code
        * for proper handling. */
@@ -1236,7 +1239,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
         if (ID_IS_LINKED(id_current_hierarchy_root)) {
           /* No local 'anchor' was found for the hierarchy to override, do not proceed, as this
            * would most likely generate invisible/confusing/hard to use and manage overrides. */
-          BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+          BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
           BKE_reportf(reports,
                       RPT_WARNING,
                       "Invalid anchor ('%s') found, needed to create library override from "
@@ -1255,7 +1258,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
       /* If some element in the tree needs to be overridden, but its ID is not overridable,
        * abort. */
       if (!ID_IS_OVERRIDABLE_LIBRARY_HIERARCHY(id_current_hierarchy_root)) {
-        BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+        BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
         BKE_reportf(reports,
                     RPT_WARNING,
                     "Could not create library override from data-block '%s', one of its parents "
@@ -1277,7 +1280,7 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
            id_hierarchy_root_reference->override_library->reference->lib ==
                id_root_reference->lib)))
     {
-      BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+      BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
       BKE_reportf(reports,
                   RPT_WARNING,
                   "Invalid hierarchy root ('%s') found, needed to create library override from "
@@ -1294,18 +1297,18 @@ static void id_override_library_create_hierarchy_pre_process(bContext *C,
      * the system override flag is supported for non-selected items for now.
      */
     const bool is_selected = tselem->flag & TSE_SELECTED;
-    if (!is_selected && data->id_hierarchy_roots.contains(id_hierarchy_root_reference)) {
+    if (!is_selected && data.id_hierarchy_roots.contains(id_hierarchy_root_reference)) {
       return;
     }
 
-    data->id_root_add(id_hierarchy_root_reference,
-                      id_root_reference,
-                      id_instance_hint,
-                      is_override_instancing_object);
+    data.id_root_add(id_hierarchy_root_reference,
+                     *id_root_reference,
+                     id_instance_hint,
+                     is_override_instancing_object);
   }
   else if (ID_IS_OVERRIDABLE_LIBRARY(id_root_reference)) {
-    data->id_root_add(
-        id_root_reference, id_root_reference, id_instance_hint, is_override_instancing_object);
+    data.id_root_add(
+        id_root_reference, *id_root_reference, id_instance_hint, is_override_instancing_object);
   }
 }
 
@@ -1343,11 +1346,11 @@ static void id_override_library_create_hierarchy(
     bool success = false;
     if (do_hierarchy) {
       ID *id_root_override = nullptr;
-      success = BKE_lib_override_library_create(&bmain,
+      success = BKE_lib_override_library_create(bmain,
                                                 scene,
                                                 view_layer,
                                                 nullptr,
-                                                data_idroot.id_root_reference,
+                                                *data_idroot.id_root_reference,
                                                 id_hierarchy_root_reference,
                                                 data_idroot.id_instance_hint,
                                                 &id_root_override,
@@ -1376,7 +1379,7 @@ static void id_override_library_create_hierarchy(
       }
     }
     else if (ID_IS_OVERRIDABLE_LIBRARY(data_idroot.id_root_reference)) {
-      ID *id_root_override = BKE_lib_override_library_create_from_id(
+      ID *id_root_override = &BKE_lib_override_library_create_from_id(
           &bmain, data_idroot.id_root_reference, true);
 
       success = id_root_override != nullptr;
@@ -1386,7 +1389,7 @@ static void id_override_library_create_hierarchy(
       }
       /* Cleanup. */
       BKE_main_id_newptr_and_tag_clear(&bmain);
-      BKE_main_id_tag_all(&bmain, ID_TAG_DOIT, false);
+      BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
     }
     else {
       BLI_assert_unreachable();
@@ -1406,7 +1409,7 @@ static void id_override_library_create_hierarchy(
 
 /* Clear system override flag from newly created overrides which linked reference were previously
  * selected in the Outliner tree. */
-static void id_override_library_create_hierarchy_process(bContext *C,
+static void id_override_library_create_hierarchy_process(const bContext *C,
                                                          ReportList *reports,
                                                          OutlinerLibOverrideData &data)
 {
@@ -1451,13 +1454,13 @@ static void id_override_library_create_hierarchy_process(bContext *C,
   FOREACH_MAIN_ID_END;
 }
 
-static void id_override_library_reset(bContext *C,
-                                      OutlinerLibOverrideData *data,
+static void id_override_library_reset(const bContext *C,
+                                      const OutlinerLibOverrideData &data,
                                       TreeStoreElem *tselem)
 {
   BLI_assert(TSE_IS_REAL_ID(tselem));
   ID *id_root = tselem->id;
-  const bool do_hierarchy = data->do_hierarchy;
+  const bool do_hierarchy = data.do_hierarchy;
 
   if (!ID_IS_OVERRIDE_LIBRARY_REAL(id_root) || ID_IS_LINKED(id_root)) {
     CLOG_WARN(&LOG, "Could not reset library override of data block '%s'", id_root->name);
@@ -1474,13 +1477,13 @@ static void id_override_library_reset(bContext *C,
   }
 }
 
-static void id_override_library_clear_single_process(bContext *C,
-                                                     ReportList * /*reports*/,
+static void id_override_library_clear_single_process(const bContext *C,
+                                                     const ReportList * /*reports*/,
                                                      OutlinerLibOverrideData &data)
 {
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   /* TODO: At some point this likely needs to be re-written as a BKE function instead, with better
    * handling of hierarchies among other things. */
@@ -1498,7 +1501,7 @@ static void id_override_library_clear_single_process(bContext *C,
            * delete it and remap its usages to its linked reference. Otherwise, keep it as a reset
            * system override. */
           bool do_remap_active = false;
-          BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+          BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
           if (BKE_view_layer_active_object_get(view_layer) == reinterpret_cast<Object *>(id)) {
             BLI_assert(GS(id->name) == ID_OB);
             do_remap_active = true;
@@ -1506,13 +1509,13 @@ static void id_override_library_clear_single_process(bContext *C,
           BKE_libblock_remap(
               bmain, id, id->override_library->reference, ID_REMAP_SKIP_INDIRECT_USAGE);
           if (do_remap_active) {
-            BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-            Object *ref_object = reinterpret_cast<Object *>(id->override_library->reference);
-            Base *basact = BKE_view_layer_base_find(view_layer, ref_object);
+            BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
+            const Object *ref_object = reinterpret_cast<Object *>(id->override_library->reference);
+            Base *basact = BKE_view_layer_base_find(*view_layer, ref_object);
             if (basact != nullptr) {
               view_layer->basact = basact;
             }
-            DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
+            DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
           }
 
           BKE_id_delete(bmain, id);
@@ -1529,10 +1532,10 @@ static void id_override_library_clear_single_process(bContext *C,
 
     do_process_leaves = has_found_leaves;
   }
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS | ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS | ID_RECALC_SYNC_TO_EVAL);
 }
 
-static void id_override_library_clear_single(OutlinerLibOverrideData *data,
+static void id_override_library_clear_single(OutlinerLibOverrideData &data,
                                              ReportList *reports,
                                              TreeStoreElem *tselem)
 {
@@ -1559,10 +1562,10 @@ static void id_override_library_clear_single(OutlinerLibOverrideData *data,
     return;
   }
 
-  data->id_root_set(id);
+  data.id_root_set(id);
 }
 
-static void id_override_library_resync(OutlinerLibOverrideData *data, TreeStoreElem *tselem)
+static void id_override_library_resync(OutlinerLibOverrideData &data, TreeStoreElem *tselem)
 {
   BLI_assert(TSE_IS_REAL_ID(tselem));
   ID *id_root = tselem->id;
@@ -1576,16 +1579,16 @@ static void id_override_library_resync(OutlinerLibOverrideData *data, TreeStoreE
     id_root = id_root->override_library->hierarchy_root;
   }
 
-  data->id_root_set(id_root);
+  data.id_root_set(id_root);
 }
 
 /* Resync a hierarchy of library overrides. */
-static void id_override_library_resync_hierarchy_process(bContext *C,
+static void id_override_library_resync_hierarchy_process(const bContext &C,
                                                          ReportList *reports,
-                                                         OutlinerLibOverrideData &data)
+                                                         const OutlinerLibOverrideData &data)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Main &bmain = *CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
   const bool do_hierarchy_enforce = data.do_resync_hierarchy_enforce;
 
   BlendFileReadReport report{};
@@ -1601,13 +1604,13 @@ static void id_override_library_resync_hierarchy_process(bContext *C,
    * `singularity/pro/shots/090_ignite/090_0040/090_0040-fx.blend`, rev. 1651 ,
    * `FX-creature_blob` liboverride collection, several objects lost their hierarchy data,
    * e.g. `RIG-creature_blob`, `GEO-creature_blob-curve`, and the three `WGT` rigging widgets. */
-  BKE_lib_override_library_main_hierarchy_root_ensure(bmain);
+  BKE_lib_override_library_main_hierarchy_root_ensure(&bmain);
 
   for (auto &&id_hierarchy_root : data.id_hierarchy_roots.keys()) {
     BKE_lib_override_library_resync(bmain,
                                     scene,
-                                    CTX_data_view_layer(C),
-                                    id_hierarchy_root,
+                                    CTX_data_view_layer(&C),
+                                    *id_hierarchy_root,
                                     nullptr,
                                     do_hierarchy_enforce,
                                     &report);
@@ -1616,7 +1619,7 @@ static void id_override_library_resync_hierarchy_process(bContext *C,
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
 }
 
-static void id_override_library_delete_hierarchy(OutlinerLibOverrideData *data,
+static void id_override_library_delete_hierarchy(OutlinerLibOverrideData &data,
                                                  TreeStoreElem *tselem)
 {
   BLI_assert(TSE_IS_REAL_ID(tselem));
@@ -1631,13 +1634,13 @@ static void id_override_library_delete_hierarchy(OutlinerLibOverrideData *data,
     id_root = id_root->override_library->hierarchy_root;
   }
 
-  data->id_root_set(id_root);
+  data.id_root_set(id_root);
 }
 
 /* Clear (delete) a hierarchy of library overrides. */
-static void id_override_library_delete_hierarchy_process(bContext *C,
-                                                         ReportList * /*reports*/,
-                                                         OutlinerLibOverrideData &data)
+static void id_override_library_delete_hierarchy_process(const bContext *C,
+                                                         const ReportList * /*reports*/,
+                                                         const OutlinerLibOverrideData &data)
 {
   Main *bmain = CTX_data_main(C);
 
@@ -1708,16 +1711,16 @@ static void singleuser_action_fn(bContext *C,
     return;
   }
 
-  ID *id = tselem->id;
+  const ID *id = tselem->id;
 
   if (id) {
-    IdAdtTemplate *iat = (IdAdtTemplate *)tsep->id;
+    IdAdtTemplate &iat = *(IdAdtTemplate *)tsep->id;
     PropertyRNA *prop;
 
-    PointerRNA ptr = RNA_pointer_create_discrete(&iat->id, RNA_AnimData, iat->adt);
+    PointerRNA ptr = RNA_pointer_create_discrete(&iat.id, RNA_AnimData, iat.adt);
     prop = RNA_struct_find_property(&ptr, "action");
 
-    id_single_user(C, id, &ptr, prop);
+    id_single_user(C, id, ptr, prop);
   }
 }
 
@@ -1728,29 +1731,29 @@ static void singleuser_world_fn(bContext *C,
                                 TreeStoreElem *tsep,
                                 TreeStoreElem *tselem)
 {
-  ID *id = tselem->id;
+  const ID *id = tselem->id;
 
   /* need to use parent scene not just scene, otherwise may end up getting wrong one */
   if (id) {
-    Scene *parscene = id_cast<Scene *>(tsep->id);
+    Scene &parscene = *id_cast<Scene *>(tsep->id);
     PropertyRNA *prop;
 
-    PointerRNA ptr = RNA_id_pointer_create(&parscene->id);
+    PointerRNA ptr = RNA_id_pointer_create(&parscene.id);
     prop = RNA_struct_find_property(&ptr, "world");
 
-    id_single_user(C, id, &ptr, prop);
+    id_single_user(C, id, ptr, prop);
   }
 }
 
 void outliner_do_object_operation_ex(bContext *C,
                                      ReportList *reports,
                                      Scene *scene_act,
-                                     SpaceOutliner *space_outliner,
-                                     ListBaseT<TreeElement> *lb,
+                                     const SpaceOutliner *space_outliner,
+                                     ListBaseT<TreeElement> &lb,
                                      outliner_operation_fn operation_fn,
                                      bool recurse_selected)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     TreeStoreElem *tselem = TREESTORE(&te);
     bool select_handled = false;
     if (tselem->flag & TSE_SELECTED) {
@@ -1758,7 +1761,7 @@ void outliner_do_object_operation_ex(bContext *C,
         /* When objects selected in other scenes, don't know if that should be allowed. */
         Scene *scene_owner = id_cast<Scene *>(outliner_search_back(&te, ID_SCE));
         if (scene_owner && scene_act != scene_owner) {
-          WM_window_set_active_scene(CTX_data_main(C), C, CTX_wm_window(C), scene_owner);
+          WM_window_set_active_scene(CTX_data_main(C), C, CTX_wm_window(*C), scene_owner);
         }
         /* Important to use 'scene_owner' not scene_act else deleting objects can crash.
          * only use 'scene_act' when 'scene_owner' is nullptr, which can happen when the
@@ -1770,7 +1773,7 @@ void outliner_do_object_operation_ex(bContext *C,
     if (TSELEM_OPEN(tselem, space_outliner)) {
       if ((select_handled == false) || recurse_selected) {
         outliner_do_object_operation_ex(
-            C, reports, scene_act, space_outliner, &te.subtree, operation_fn, recurse_selected);
+            C, reports, scene_act, space_outliner, te.subtree, operation_fn, recurse_selected);
       }
     }
   }
@@ -1779,8 +1782,8 @@ void outliner_do_object_operation_ex(bContext *C,
 void outliner_do_object_operation(bContext *C,
                                   ReportList *reports,
                                   Scene *scene_act,
-                                  SpaceOutliner *space_outliner,
-                                  ListBaseT<TreeElement> *lb,
+                                  const SpaceOutliner *space_outliner,
+                                  ListBaseT<TreeElement> &lb,
                                   outliner_operation_fn operation_fn)
 {
   outliner_do_object_operation_ex(C, reports, scene_act, space_outliner, lb, operation_fn, true);
@@ -1815,10 +1818,10 @@ static void cleardrivers_animdata_fn(int /*event*/,
                                      TreeStoreElem *tselem,
                                      void * /*arg*/)
 {
-  IdAdtTemplate *iat = (IdAdtTemplate *)tselem->id;
+  IdAdtTemplate &iat = *(IdAdtTemplate *)tselem->id;
 
   /* just free drivers - stored as a list of F-Curves */
-  BKE_fcurves_free(&iat->adt->drivers);
+  BKE_fcurves_free(&iat.adt->drivers);
   DEG_id_tag_update(tselem->id, ID_RECALC_ANIMATION);
 }
 
@@ -1827,11 +1830,11 @@ static void refreshdrivers_animdata_fn(int /*event*/,
                                        TreeStoreElem *tselem,
                                        void * /*arg*/)
 {
-  IdAdtTemplate *iat = (IdAdtTemplate *)tselem->id;
+  IdAdtTemplate &iat = *(IdAdtTemplate *)tselem->id;
 
   /* Loop over drivers, performing refresh
    * (i.e. check `graph_buttons.cc` and `rna_fcurve.cc` for details). */
-  for (FCurve &fcu : iat->adt->drivers) {
+  for (FCurve &fcu : iat.adt->drivers) {
     fcu.flag &= ~FCURVE_DISABLED;
 
     if (fcu.driver) {
@@ -1914,7 +1917,7 @@ static bool outliner_liboverride_operation_poll(bContext *C)
 static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
 
   /* check for invalid states */
   if (space_outliner == nullptr) {
@@ -1935,22 +1938,22 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext *C,
+          *space_outliner,
+          [&](const bContext *C,
               ReportList *reports,
-              Scene * /*scene*/,
+              const Scene * /*scene*/,
               TreeElement *te,
               TreeStoreElem *tsep,
               TreeStoreElem *tselem) {
             id_override_library_create_hierarchy_pre_process(
-                C, &override_data, reports, te, tsep, tselem);
+                C, override_data, reports, te, tsep, tselem);
           },
           selection_set,
           true);
 
       id_override_library_create_hierarchy_process(C, op->reports, override_data);
 
-      ED_undo_push(C, "Overridden Data Hierarchy");
+      ED_undo_push(*C, "Overridden Data Hierarchy");
       break;
     }
     case OUTLINER_LIBOVERRIDE_OP_RESET: {
@@ -1959,16 +1962,16 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext *C,
-              ReportList * /*reports*/,
-              Scene * /*scene*/,
-              TreeElement * /*te*/,
-              TreeStoreElem * /*tsep*/,
-              TreeStoreElem *tselem) { id_override_library_reset(C, &override_data, tselem); },
+          *space_outliner,
+          [&](const bContext *C,
+              const ReportList * /*reports*/,
+              const Scene * /*scene*/,
+              const TreeElement * /*te*/,
+              const TreeStoreElem * /*tsep*/,
+              TreeStoreElem *tselem) { id_override_library_reset(C, override_data, tselem); },
           selection_set,
           false);
-      ED_undo_push(C, "Reset Overridden Data");
+      ED_undo_push(*C, "Reset Overridden Data");
       break;
     }
     case OUTLINER_LIBOVERRIDE_OP_CLEAR_SINGLE: {
@@ -1980,21 +1983,21 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext * /*C*/,
+          *space_outliner,
+          [&](const bContext * /*C*/,
               ReportList *reports,
-              Scene * /*scene*/,
-              TreeElement * /*te*/,
-              TreeStoreElem * /*tsep*/,
+              const Scene * /*scene*/,
+              const TreeElement * /*te*/,
+              const TreeStoreElem * /*tsep*/,
               TreeStoreElem *tselem) {
-            id_override_library_clear_single(&override_data, reports, tselem);
+            id_override_library_clear_single(override_data, reports, tselem);
           },
           selection_set,
           false);
 
       id_override_library_clear_single_process(C, op->reports, override_data);
 
-      ED_undo_push(C, "Clear Overridden Data");
+      ED_undo_push(*C, "Clear Overridden Data");
       break;
     }
 
@@ -2005,19 +2008,19 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext * /*C*/,
-              ReportList * /*reports*/,
-              Scene * /*scene*/,
-              TreeElement * /*te*/,
-              TreeStoreElem * /*tsep*/,
-              TreeStoreElem *tselem) { id_override_library_resync(&override_data, tselem); },
+          *space_outliner,
+          [&](const bContext * /*C*/,
+              const ReportList * /*reports*/,
+              const Scene * /*scene*/,
+              const TreeElement * /*te*/,
+              const TreeStoreElem * /*tsep*/,
+              TreeStoreElem *tselem) { id_override_library_resync(override_data, tselem); },
           OUTLINER_LIB_SELECTIONSET_SELECTED,
           false);
 
-      id_override_library_resync_hierarchy_process(C, op->reports, override_data);
+      id_override_library_resync_hierarchy_process(*C, op->reports, override_data);
 
-      ED_undo_push(C, "Resync Overridden Data Hierarchy");
+      ED_undo_push(*C, "Resync Overridden Data Hierarchy");
       break;
     }
     case OUTLINER_LIBOVERRIDE_OP_RESYNC_HIERARCHY_ENFORCE: {
@@ -2028,19 +2031,19 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext * /*C*/,
-              ReportList * /*reports*/,
-              Scene * /*scene*/,
-              TreeElement * /*te*/,
-              TreeStoreElem * /*tsep*/,
-              TreeStoreElem *tselem) { id_override_library_resync(&override_data, tselem); },
+          *space_outliner,
+          [&](const bContext * /*C*/,
+              const ReportList * /*reports*/,
+              const Scene * /*scene*/,
+              const TreeElement * /*te*/,
+              const TreeStoreElem * /*tsep*/,
+              TreeStoreElem *tselem) { id_override_library_resync(override_data, tselem); },
           OUTLINER_LIB_SELECTIONSET_SELECTED,
           false);
 
-      id_override_library_resync_hierarchy_process(C, op->reports, override_data);
+      id_override_library_resync_hierarchy_process(*C, op->reports, override_data);
 
-      ED_undo_push(C, "Resync Overridden Data Hierarchy Enforce");
+      ED_undo_push(*C, "Resync Overridden Data Hierarchy Enforce");
       break;
     }
     case OUTLINER_LIBOVERRIDE_OP_DELETE_HIERARCHY: {
@@ -2050,21 +2053,21 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
           C,
           op->reports,
           scene,
-          space_outliner,
-          [&](bContext * /*C*/,
-              ReportList * /*reports*/,
-              Scene * /*scene*/,
-              TreeElement * /*te*/,
-              TreeStoreElem * /*tsep*/,
+          *space_outliner,
+          [&](const bContext * /*C*/,
+              const ReportList * /*reports*/,
+              const Scene * /*scene*/,
+              const TreeElement * /*te*/,
+              const TreeStoreElem * /*tsep*/,
               TreeStoreElem *tselem) {
-            id_override_library_delete_hierarchy(&override_data, tselem);
+            id_override_library_delete_hierarchy(override_data, tselem);
           },
           OUTLINER_LIB_SELECTIONSET_SELECTED,
           false);
 
       id_override_library_delete_hierarchy_process(C, op->reports, override_data);
 
-      ED_undo_push(C, "Delete Overridden Data Hierarchy");
+      ED_undo_push(*C, "Delete Overridden Data Hierarchy");
       break;
     }
     default:
@@ -2072,9 +2075,9 @@ static wmOperatorStatus outliner_liboverride_operation_exec(bContext *C, wmOpera
       break;
   }
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2139,14 +2142,14 @@ static void outliner_do_liboverride_property_selection_set(bContext *C,
 {
   for (TreeElement &element : subtree.items_mutable()) {
     /* Get needed data out in case element gets freed. */
-    TreeStoreElem *tselem = TREESTORE(&element);
+    TreeStoreElem &tselem = *TREESTORE(&element);
     ListBaseT<TreeElement> subtree = element.subtree;
 
-    const bool is_selected = (tselem->flag & TSE_SELECTED) || has_parent_selected;
+    const bool is_selected = (tselem.flag & TSE_SELECTED) || has_parent_selected;
     if (is_selected) {
-      if (ELEM(tselem->type, TSE_LIBRARY_OVERRIDE, TSE_LIBRARY_OVERRIDE_OPERATION)) {
+      if (ELEM(tselem.type, TSE_LIBRARY_OVERRIDE, TSE_LIBRARY_OVERRIDE_OPERATION)) {
         TreeStoreElem *tsep = element.parent ? TREESTORE(element.parent) : nullptr;
-        operation_fn(C, reports, scene, &element, tsep, tselem);
+        operation_fn(C, reports, scene, &element, tsep, &tselem);
       }
     }
     /* Don't access element from now on, it may be freed. Note that the open/collapsed state may
@@ -2162,11 +2165,11 @@ static bool outliner_liboverride_property_remove_poll(bContext *C)
   if (!outliner_operation_tree_element_poll(C)) {
     return false;
   }
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  TreeElement *te = get_target_element(space_outliner);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  const TreeElement *te = get_target_element(space_outliner);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
-  return (space_outliner->outlinevis == SO_OVERRIDES_LIBRARY &&
+  return (space_outliner.outlinevis == SO_OVERRIDES_LIBRARY &&
           ELEM(tselem->type,
                TSE_GENERIC_LABEL,
                TSE_LIBRARY_OVERRIDE_BASE,
@@ -2237,7 +2240,7 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
   PointerRNA id_refptr = RNA_id_pointer_create(current_id->override_library->reference);
   PointerRNA reference_rna_ptr;
   if (!RNA_path_resolve_property(
-          &id_refptr, liboverride_property->rna_path, &reference_rna_ptr, &reference_rna_prop))
+          &id_refptr, liboverride_property->rna_path, reference_rna_ptr, &reference_rna_prop))
   {
     BKE_reportf(reports,
                 RPT_ERROR,
@@ -2252,8 +2255,8 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
   }
 
   RNA_property_copy(&bmain,
-                    const_cast<PointerRNA *>(&override_elem.override_rna_ptr),
-                    &reference_rna_ptr,
+                    *const_cast<PointerRNA *>(&override_elem.override_rna_ptr),
+                    reference_rna_ptr,
                     &override_elem.override_rna_prop,
                     liboverride_property_operation ?
                         liboverride_property_operation->subitem_reference_index :
@@ -2261,14 +2264,15 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
                     liboverride_property,
                     liboverride_property_operation);
   if (liboverride_property_operation) {
-    BKE_lib_override_library_property_operation_delete(liboverride_property,
-                                                       liboverride_property_operation);
-    if (BLI_listbase_is_empty(&liboverride_property->operations)) {
-      BKE_lib_override_library_property_delete(current_id->override_library, liboverride_property);
+    BKE_lib_override_library_property_operation_delete(*liboverride_property,
+                                                       *liboverride_property_operation);
+    if (BLI_listbase_is_empty(liboverride_property->operations)) {
+      BKE_lib_override_library_property_delete(*current_id->override_library,
+                                               *liboverride_property);
     }
   }
   else {
-    BKE_lib_override_library_property_delete(current_id->override_library, liboverride_property);
+    BKE_lib_override_library_property_delete(*current_id->override_library, *liboverride_property);
   }
 
   /* Perform updates required for this property. */
@@ -2283,7 +2287,7 @@ static wmOperatorStatus outliner_liboverride_property_remove_exec(bContext *C, w
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
 
   /* check for invalid states */
   if (space_outliner == nullptr) {
@@ -2293,9 +2297,9 @@ static wmOperatorStatus outliner_liboverride_property_remove_exec(bContext *C, w
   bool has_changes = false;
   auto property_remove_cb = [bmain, &has_changes](bContext *C,
                                                   ReportList *reports,
-                                                  Scene * /*scene*/,
-                                                  TreeElement *te,
-                                                  TreeStoreElem * /*tsep*/,
+                                                  const Scene * /*scene*/,
+                                                  const TreeElement *te,
+                                                  const TreeStoreElem * /*tsep*/,
                                                   TreeStoreElem *tselem) -> void {
     switch (tselem->type) {
       case TSE_LIBRARY_OVERRIDE_BASE:
@@ -2334,9 +2338,9 @@ static wmOperatorStatus outliner_liboverride_property_remove_exec(bContext *C, w
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2389,14 +2393,14 @@ static void pchan_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, voi
   bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
 
   if (event == OL_DOP_SELECT) {
-    animrig::bone_select(pchan);
+    animrig::bone_select(*pchan);
   }
   else if (event == OL_DOP_DESELECT) {
-    animrig::bone_deselect(pchan);
+    animrig::bone_deselect(*pchan);
   }
   else if (event == OL_DOP_HIDE) {
     pchan->drawflag |= PCHAN_DRAW_HIDDEN;
-    animrig::bone_deselect(pchan);
+    animrig::bone_deselect(*pchan);
   }
   else if (event == OL_DOP_UNHIDE) {
     pchan->drawflag &= ~PCHAN_DRAW_HIDDEN;
@@ -2443,27 +2447,27 @@ static void ebone_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, voi
 
 static void sequence_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, void *scene_ptr)
 {
-  TreeElementStrip *te_strip = tree_element_cast<TreeElementStrip>(te);
-  Strip *strip = &te_strip->get_strip();
+  const TreeElementStrip &te_strip = *tree_element_cast<TreeElementStrip>(te);
+  Strip &strip = te_strip.get_strip();
   Scene *scene = static_cast<Scene *>(scene_ptr);
-  Editing *ed = seq::editing_get(scene);
-  if (BLI_findindex(ed->current_strips(), strip) != -1) {
+  Editing &ed = *seq::editing_get(scene);
+  if (BLI_findindex(ed.current_strips(), &strip) != -1) {
     if (event == OL_DOP_SELECT) {
       vse::select_strip_single(scene, strip, true);
     }
     else if (event == OL_DOP_DESELECT) {
-      strip->flag &= ~SEQ_SELECT;
+      strip.flag &= ~SEQ_SELECT;
     }
     else if (event == OL_DOP_HIDE) {
-      if (!(strip->flag & SEQ_MUTE)) {
-        strip->flag |= SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, strip);
+      if (!(strip.flag & SEQ_MUTE)) {
+        strip.flag |= SEQ_MUTE;
+        seq::relations_invalidate_cache(*scene, strip);
       }
     }
     else if (event == OL_DOP_UNHIDE) {
-      if (strip->flag & SEQ_MUTE) {
-        strip->flag &= ~SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, strip);
+      if (strip.flag & SEQ_MUTE) {
+        strip.flag &= ~SEQ_MUTE;
+        seq::relations_invalidate_cache(*scene, strip);
       }
     }
   }
@@ -2523,8 +2527,8 @@ static void data_select_linked_fn(int event,
 
   if (event == OL_DOP_SELECT_LINKED) {
     const PointerRNA &ptr = te_rna_struct->get_pointer_rna();
-    if (RNA_struct_is_ID(ptr.type)) {
-      bContext *C = static_cast<bContext *>(C_v);
+    if (RNA_struct_is_ID(*ptr.type)) {
+      const bContext *C = static_cast<bContext *>(C_v);
       ID *id = static_cast<ID *>(ptr.data);
 
       object::select_linked_by_id(C, id);
@@ -2534,20 +2538,20 @@ static void data_select_linked_fn(int event,
 
 static void constraint_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, void *C_v)
 {
-  bContext *C = static_cast<bContext *>(C_v);
-  Main *bmain = CTX_data_main(C);
+  const bContext *C = static_cast<bContext *>(C_v);
+  const Main *bmain = CTX_data_main(C);
   bConstraint *constraint = static_cast<bConstraint *>(te->directdata);
   Object *ob = id_cast<Object *>(outliner_search_back(te, ID_OB));
 
   if (event == OL_CONSTRAINTOP_ENABLE) {
     constraint->flag &= ~CONSTRAINT_OFF;
-    object::constraint_update(bmain, ob);
-    WM_event_add_notifier(C, NC_OBJECT | ND_CONSTRAINT, ob);
+    object::constraint_update(bmain, *ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_CONSTRAINT, ob);
   }
   else if (event == OL_CONSTRAINTOP_DISABLE) {
     constraint->flag |= CONSTRAINT_OFF;
-    object::constraint_update(bmain, ob);
-    WM_event_add_notifier(C, NC_OBJECT | ND_CONSTRAINT, ob);
+    object::constraint_update(bmain, *ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_CONSTRAINT, ob);
   }
   else if (event == OL_CONSTRAINTOP_DELETE) {
     ListBaseT<bConstraint> *lb = nullptr;
@@ -2559,14 +2563,14 @@ static void constraint_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/
       lb = &ob->constraints;
     }
 
-    if (BKE_constraint_remove_ex(lb, ob, constraint)) {
+    if (BKE_constraint_remove_ex(lb, *ob, *constraint)) {
       /* there's no active constraint now, so make sure this is the case */
       BKE_constraints_active_set(&ob->constraints, nullptr);
 
       /* Needed to set the flags on pose-bones correctly. */
-      object::constraint_update(bmain, ob);
+      object::constraint_update(bmain, *ob);
 
-      WM_event_add_notifier(C, NC_OBJECT | ND_CONSTRAINT | NA_REMOVED, ob);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_CONSTRAINT | NA_REMOVED, ob);
       te->store_elem->flag &= ~TSE_SELECTED;
     }
   }
@@ -2579,8 +2583,8 @@ struct ModifierFnArgs {
 
 static void modifier_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, void *arg)
 {
-  ModifierFnArgs *data = static_cast<ModifierFnArgs *>(arg);
-  bContext *C = data->C;
+  ModifierFnArgs &data = *static_cast<ModifierFnArgs *>(arg);
+  const bContext *C = data.C;
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
@@ -2590,36 +2594,36 @@ static void modifier_fn(int event, TreeElement *te, TreeStoreElem * /*tselem*/, 
   if (event == OL_MODIFIER_OP_TOGVIS) {
     md->mode ^= eModifierMode_Realtime;
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, ob);
   }
   else if (event == OL_MODIFIER_OP_TOGREN) {
     md->mode ^= eModifierMode_Render;
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, ob);
   }
   else if (event == OL_MODIFIER_OP_DELETE) {
-    object::modifier_remove(data->reports, bmain, scene, ob, md);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER | NA_REMOVED, ob);
+    object::modifier_remove(data.reports, bmain, scene, *ob, md);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER | NA_REMOVED, ob);
     te->store_elem->flag &= ~TSE_SELECTED;
   }
   else if (event == OL_MODIFIER_OP_APPLY) {
     object::modifier_apply(
-        bmain, data->reports, depsgraph, scene, ob, md, object::MODIFIER_APPLY_DATA, false, false);
+        bmain, data.reports, depsgraph, scene, *ob, md, object::MODIFIER_APPLY_DATA, false, false);
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
     DEG_relations_tag_update(bmain);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, ob);
     te->store_elem->flag &= ~TSE_SELECTED;
   }
 }
 
 static void outliner_do_data_operation(
-    SpaceOutliner *space_outliner,
+    SpaceOutliner &space_outliner,
     int type,
     int event,
     void (*operation_fn)(int, TreeElement *, TreeStoreElem *, void *),
     void *arg)
 {
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
     TreeStoreElem *tselem = TREESTORE(te);
     if (tselem->flag & TSE_SELECTED) {
       if (tselem->type == type) {
@@ -2631,7 +2635,7 @@ static void outliner_do_data_operation(
 
 static void outliner_batch_delete_object_tag(ReportList *reports,
                                              Main *bmain,
-                                             Scene *scene,
+                                             const Scene &scene,
                                              Object *object)
 {
   if (object->id.tag & ID_TAG_INDIRECT) {
@@ -2642,14 +2646,14 @@ static void outliner_batch_delete_object_tag(ReportList *reports,
   /* FIXME: This code checking object user-count won't work as expected if a same object belongs to
    * more than one collection in the scene. */
   if (ID_REAL_USERS(object) <= 1 && ID_EXTRA_USERS(object) == 0 &&
-      BKE_library_ID_is_indirectly_used(bmain, object))
+      BKE_library_ID_is_indirectly_used(*bmain, object))
   {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Cannot delete object '%s' from scene '%s', indirectly used objects need at least "
                 "one user",
                 object->id.name + 2,
-                scene->id.name + 2);
+                scene.id.name + 2);
     BLI_assert((object->id.tag & ID_TAG_DOIT) == 0);
   }
 
@@ -2657,9 +2661,9 @@ static void outliner_batch_delete_object_tag(ReportList *reports,
 }
 
 static void outliner_batch_delete_object_hierarchy_tag(
-    ReportList *reports, Main *bmain, ViewLayer *view_layer, Scene *scene, Base *base)
+    ReportList *reports, Main *bmain, ViewLayer *view_layer, const Scene &scene, Base &base)
 {
-  Object *object = base->object;
+  Object *object = base.object;
   BLI_assert(object != nullptr);
 
   outliner_batch_delete_object_tag(reports, bmain, scene, object);
@@ -2696,25 +2700,25 @@ static void outliner_batch_delete_object_hierarchy_tag(
   }
 }
 
-static void object_batch_delete_hierarchy_tag_fn(bContext *C,
+static void object_batch_delete_hierarchy_tag_fn(const bContext *C,
                                                  ReportList *reports,
-                                                 Scene *scene,
+                                                 Scene &scene,
                                                  Object *ob)
 {
   if (ob->id.tag & ID_TAG_DOIT) {
     /* Object has already been processed and tagged for removal as part of another parenting
      * hierarchy. */
 #ifndef NDEBUG
-    const Main *bmain = CTX_data_main(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    const Main &bmain = *CTX_data_main(C);
+    ViewLayer &view_layer = *CTX_data_view_layer(C);
+    BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
     BLI_assert(BKE_view_layer_base_find(view_layer, ob) == nullptr);
 #endif
     return;
   }
 
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *obedit = CTX_data_edit_object(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  const Object *obedit = CTX_data_edit_object(C);
 
   Base *base = BKE_view_layer_base_find(view_layer, ob);
 
@@ -2731,12 +2735,12 @@ static void object_batch_delete_hierarchy_tag_fn(bContext *C,
   }
 
   Main *bmain = CTX_data_main(C);
-  outliner_batch_delete_object_hierarchy_tag(reports, bmain, view_layer, scene, base);
+  outliner_batch_delete_object_hierarchy_tag(reports, bmain, &view_layer, scene, *base);
 }
 
-static void outliner_batch_delete_object_hierarchy(Main *bmain, Scene *scene)
+static void outliner_batch_delete_object_hierarchy(Main &bmain, Scene &scene)
 {
-  for (Object &ob_iter : bmain->objects) {
+  for (Object &ob_iter : bmain.objects) {
     if ((ob_iter.id.tag & ID_TAG_DOIT) == 0) {
       continue;
     }
@@ -2748,11 +2752,11 @@ static void outliner_batch_delete_object_hierarchy(Main *bmain, Scene *scene)
      */
     if (ob_iter.id.us != 0) {
       ob_iter.id.tag &= ~ID_TAG_DOIT;
-      DEG_id_tag_update_ex(bmain, &ob_iter.id, ID_RECALC_BASE_FLAGS);
+      DEG_id_tag_update_ex(&bmain, &ob_iter.id, ID_RECALC_BASE_FLAGS);
     }
   }
 
-  BKE_id_multi_tagged_delete(bmain);
+  BKE_id_multi_tagged_delete(&bmain);
 }
 
 /** \} */
@@ -2786,8 +2790,8 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  wmWindow *win = CTX_wm_window(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  wmWindow *win = CTX_wm_window(*C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   int event;
   const char *str = nullptr;
   bool selection_changed = false;
@@ -2803,7 +2807,7 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
     case OL_OP_SELECT: {
       Scene *sce = scene; /* To be able to delete, scenes are set... */
       outliner_do_object_operation(
-          C, op->reports, scene, space_outliner, &space_outliner->runtime->tree, object_select_fn);
+          C, op->reports, scene, space_outliner, space_outliner->runtime->tree, object_select_fn);
       /* FIXME: This is most certainly broken, maybe check should rather be
        * `if (CTX_data_scene(C) != scene)` ? */
       if (scene != sce) {
@@ -2820,7 +2824,7 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
                                       op->reports,
                                       scene,
                                       space_outliner,
-                                      &space_outliner->runtime->tree,
+                                      space_outliner->runtime->tree,
                                       object_select_hierarchy_fn,
                                       false);
       /* FIXME: This is most certainly broken, maybe check should rather be
@@ -2837,15 +2841,15 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
                                    op->reports,
                                    scene,
                                    space_outliner,
-                                   &space_outliner->runtime->tree,
+                                   space_outliner->runtime->tree,
                                    object_deselect_fn);
       str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Deselect Objects");
       selection_changed = true;
       break;
     case OL_OP_REMAP: {
-      TreeElement *active_elem = get_target_element(space_outliner);
+      TreeElement *active_elem = get_target_element(*space_outliner);
       if (active_elem) {
-        id_remap_fn(C, TREESTORE(active_elem));
+        id_remap_fn(*C, *TREESTORE(active_elem));
       }
       /* No undo push here, operator does it itself (since it's a modal one, the op_undo_depth
        * trick does not work here). */
@@ -2853,7 +2857,7 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
     }
     case OL_OP_RENAME:
       outliner_do_object_operation(
-          C, op->reports, scene, space_outliner, &space_outliner->runtime->tree, item_rename_fn);
+          C, op->reports, scene, space_outliner, space_outliner->runtime->tree, item_rename_fn);
       str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Object");
       break;
     default:
@@ -2863,12 +2867,12 @@ static wmOperatorStatus outliner_object_operation_exec(bContext *C, wmOperator *
 
   if (selection_changed) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-    ED_outliner_select_sync_from_object_tag(C);
+    WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+    ED_outliner_select_sync_from_object_tag(*C);
   }
 
   if (str != nullptr) {
-    ED_undo_push(C, str);
+    ED_undo_push(*C, str);
   }
 
   return OPERATOR_FINISHED;
@@ -2896,7 +2900,10 @@ void OUTLINER_OT_object_operation(wmOperatorType *ot)
 /** \name Delete Object/Collection Operator
  * \{ */
 
-using OutlinerDeleteFn = void (*)(bContext *C, ReportList *reports, Scene *scene, Object *ob);
+using OutlinerDeleteFn = void (*)(const bContext *C,
+                                  ReportList *reports,
+                                  Scene &scene,
+                                  Object *ob);
 
 struct ObjectEditData {
   Set<Object *> objects_set;
@@ -2904,9 +2911,9 @@ struct ObjectEditData {
   bool is_liboverride_hierarchy_root_allowed;
 };
 
-static void outliner_do_object_delete(bContext *C,
+static void outliner_do_object_delete(const bContext *C,
                                       ReportList *reports,
-                                      Scene *scene,
+                                      Scene &scene,
                                       const Set<Object *> &objects_to_delete,
                                       OutlinerDeleteFn delete_fn)
 {
@@ -2930,10 +2937,10 @@ static TreeTraversalAction outliner_collect_objects_to_delete(TreeElement *te, v
   }
 
   /* Do not allow to delete children objects of an override collection. */
-  TreeElement *te_parent = te->parent;
+  const TreeElement *te_parent = te->parent;
   if (te_parent != nullptr && outliner_is_collection_tree_element(te_parent)) {
-    TreeStoreElem *tselem_parent = TREESTORE(te_parent);
-    ID *id_parent = tselem_parent->id;
+    const TreeStoreElem &tselem_parent = *TREESTORE(te_parent);
+    const ID *id_parent = tselem_parent.id;
     /* It's not possible to remove an object from an overridden collection (and potentially scene,
      * through the master collection). */
     if (ELEM(id_parent->id_type(), ID_GR, ID_SCE)) {
@@ -2965,12 +2972,12 @@ static TreeTraversalAction outliner_collect_objects_to_delete(TreeElement *te, v
 
 static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   const Base *basact_prev = BKE_view_layer_active_base_get(view_layer);
 
   const bool delete_hierarchy = RNA_boolean_get(op->ptr, "hierarchy");
@@ -2980,8 +2987,8 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
   ObjectEditData object_delete_data = {};
   object_delete_data.is_liboverride_allowed = false;
   object_delete_data.is_liboverride_hierarchy_root_allowed = delete_hierarchy;
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_collect_objects_to_delete,
@@ -2990,7 +2997,7 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
   if (delete_hierarchy) {
     BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
 
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
 
     /* #object_batch_delete_hierarchy_fn callback will only remove objects from collections and tag
      * them for deletion. */
@@ -3007,7 +3014,7 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
         C, op->reports, scene, object_delete_data.objects_set, outliner_object_delete_fn);
   }
 
-  outliner_collection_delete(C, bmain, scene, op->reports, delete_hierarchy);
+  outliner_collection_delete(*C, bmain, scene, op->reports, delete_hierarchy);
 
   /* Tree management normally happens from draw_outliner(), but when
    * you're clicking too fast on Delete object from context menu in
@@ -3016,21 +3023,21 @@ static wmOperatorStatus outliner_delete_exec(bContext *C, wmOperator *op)
    * cleanup tree here to prevent such cases. */
   outliner_cleanup_tree(space_outliner);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
-  DEG_relations_tag_update(bmain);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_HIERARCHY);
+  DEG_relations_tag_update(&bmain);
 
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   if (basact_prev != BKE_view_layer_active_base_get(view_layer)) {
-    WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-    WM_msg_publish_rna_prop(mbus, &scene->id, view_layer, LayerObjects, active);
+    WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, &scene);
+    WM_msg_publish_rna_prop(*mbus, &scene.id, view_layer, LayerObjects, active);
   }
 
-  BKE_main_ensure_invariants(*bmain);
+  BKE_main_ensure_invariants(bmain);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, &scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -3059,22 +3066,22 @@ void OUTLINER_OT_delete(wmOperatorType *ot)
 
 static wmOperatorStatus outliner_pack_data_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   Vector<PointerRNA> selected_idptrs = ED_operator_get_ids_from_context_as_vec(C);
   int count = 0;
 
   for (PointerRNA &idptr : selected_idptrs) {
-    ID *id = static_cast<ID *>(idptr.data);
-    if (id->id_type() == ID_IM) {
-      Image *image = reinterpret_cast<Image *>(id);
-      BKE_image_packfile_ensure(bmain, image, op->reports, nullptr, 0);
+    ID &id = *static_cast<ID *>(idptr.data);
+    if (id.id_type() == ID_IM) {
+      Image &image = reinterpret_cast<Image &>(id);
+      BKE_image_packfile_ensure(bmain, &image, op->reports, nullptr, 0);
       count += BKE_image_has_packedfile(image);
     }
   }
 
   if (count > 0) {
     BKE_reportf(op->reports, RPT_INFO, "Packed %d images into the .blend file", count);
-    WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, nullptr);
     return OPERATOR_FINISHED;
   }
 
@@ -3148,25 +3155,25 @@ static const EnumPropertyItem prop_id_op_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static bool outliner_id_operation_item_poll(bContext *C,
-                                            PointerRNA * /*ptr*/,
-                                            PropertyRNA * /*prop*/,
+static bool outliner_id_operation_item_poll(bContext &C,
+                                            const PointerRNA * /*ptr*/,
+                                            const PropertyRNA * /*prop*/,
                                             const int enum_value)
 {
-  if (!outliner_operation_tree_element_poll(C)) {
+  if (!outliner_operation_tree_element_poll(&C)) {
     return false;
   }
 
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  TreeElement *te = get_target_element(space_outliner);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
+  const TreeElement *te = get_target_element(space_outliner);
+  const TreeStoreElem *tselem = TREESTORE(te);
   if (!TSE_IS_REAL_ID(tselem)) {
     return false;
   }
 
   switch (enum_value) {
     case OUTLINER_IDOP_SINGLE:
-      if (ELEM(space_outliner->outlinevis, SO_SCENES, SO_VIEW_LAYER)) {
+      if (ELEM(space_outliner.outlinevis, SO_SCENES, SO_VIEW_LAYER)) {
         return true;
       }
       /* TODO(dalai): enable in the few cases where this can be supported
@@ -3189,21 +3196,21 @@ static const EnumPropertyItem *outliner_id_operation_itemf(bContext *C,
     return prop_id_op_types;
   }
   for (const EnumPropertyItem *it = prop_id_op_types; it->identifier != nullptr; it++) {
-    if (!outliner_id_operation_item_poll(C, ptr, prop, it->value)) {
+    if (!outliner_id_operation_item_poll(*C, ptr, prop, it->value)) {
       continue;
     }
     if (it->value == OUTLINER_IDOP_PACK) {
       /* Include Pack operation in context menu just for tree elements that represent image IDs. */
-      const SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+      const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
       const TreeElement *te = get_target_element(space_outliner);
       const TreeStoreElem *tselem = TREESTORE(te);
       if (TSE_IS_REAL_ID(tselem) && tselem->id && (tselem->id->id_type() != ID_IM)) {
         continue;
       }
     }
-    RNA_enum_item_add(&items, &totitem, it);
+    RNA_enum_item_add(&items, totitem, *it);
   }
-  RNA_enum_item_end(&items, &totitem);
+  RNA_enum_item_end(&items, totitem);
   *r_free = true;
 
   return items;
@@ -3212,9 +3219,9 @@ static const EnumPropertyItem *outliner_id_operation_itemf(bContext *C,
 static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
   Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
 
   /* check for invalid states */
@@ -3222,52 +3229,53 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  TreeElement *te = get_target_element(space_outliner);
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  TreeElement *te = get_target_element(*space_outliner);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
 
   eOutlinerIdOpTypes event = RNA_enum_get<eOutlinerIdOpTypes>(op->ptr, "type");
   switch (event) {
     case OUTLINER_IDOP_UNLINK: {
       /* unlink datablock from its parent */
       if (objectlevel) {
-        outliner_do_libdata_operation(C, op->reports, scene, space_outliner, unlink_object_fn);
+        outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, unlink_object_fn);
 
-        WM_event_add_notifier(C, NC_SCENE | ND_LAYER, nullptr);
-        ED_undo_push(C, "Unlink Object");
+        WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, nullptr);
+        ED_undo_push(*C, "Unlink Object");
         break;
       }
 
       switch (idlevel) {
         case ID_AC:
-          outliner_do_libdata_operation(C, op->reports, scene, space_outliner, unlink_action_fn);
+          outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, unlink_action_fn);
 
-          WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
-          ED_undo_push(C, "Unlink action");
+          WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+          ED_undo_push(*C, "Unlink action");
           break;
         case ID_MA:
-          outliner_do_libdata_operation(C, op->reports, scene, space_outliner, unlink_material_fn);
+          outliner_do_libdata_operation(
+              C, op->reports, scene, *space_outliner, unlink_material_fn);
 
-          WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, nullptr);
-          ED_undo_push(C, "Unlink material");
+          WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, nullptr);
+          ED_undo_push(*C, "Unlink material");
           break;
         case ID_TE:
-          outliner_do_libdata_operation(C, op->reports, scene, space_outliner, unlink_texture_fn);
+          outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, unlink_texture_fn);
 
-          WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, nullptr);
-          ED_undo_push(C, "Unlink texture");
+          WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, nullptr);
+          ED_undo_push(*C, "Unlink texture");
           break;
         case ID_WO:
-          outliner_do_libdata_operation(C, op->reports, scene, space_outliner, unlink_world_fn);
+          outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, unlink_world_fn);
 
-          WM_event_add_notifier(C, NC_SCENE | ND_WORLD, nullptr);
-          ED_undo_push(C, "Unlink world");
+          WM_event_add_notifier(*C, NC_SCENE | ND_WORLD, nullptr);
+          ED_undo_push(*C, "Unlink world");
           break;
         case ID_GR:
           outliner_do_libdata_operation(
-              C, op->reports, scene, space_outliner, unlink_collection_fn);
+              C, op->reports, scene, *space_outliner, unlink_collection_fn);
 
-          WM_event_add_notifier(C, NC_SCENE | ND_LAYER, nullptr);
-          ED_undo_push(C, "Unlink Collection");
+          WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, nullptr);
+          ED_undo_push(*C, "Unlink Collection");
           break;
         default:
           BKE_report(op->reports, RPT_WARNING, "Not yet implemented");
@@ -3277,8 +3285,8 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
     }
     case OUTLINER_IDOP_LOCAL: {
       /* make local */
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_local_fn);
-      ED_undo_push(C, "Localized Data");
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_local_fn);
+      ED_undo_push(*C, "Localized Data");
       break;
     }
     case OUTLINER_IDOP_SINGLE: {
@@ -3286,18 +3294,18 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
       switch (idlevel) {
         case ID_AC:
           outliner_do_libdata_operation(
-              C, op->reports, scene, space_outliner, singleuser_action_fn);
+              C, op->reports, scene, *space_outliner, singleuser_action_fn);
 
-          WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
-          ED_undo_push(C, "Single-User Action");
+          WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+          ED_undo_push(*C, "Single-User Action");
           break;
 
         case ID_WO:
           outliner_do_libdata_operation(
-              C, op->reports, scene, space_outliner, singleuser_world_fn);
+              C, op->reports, scene, *space_outliner, singleuser_world_fn);
 
-          WM_event_add_notifier(C, NC_SCENE | ND_WORLD, nullptr);
-          ED_undo_push(C, "Single-User World");
+          WM_event_add_notifier(*C, NC_SCENE | ND_WORLD, nullptr);
+          ED_undo_push(*C, "Single-User World");
           break;
 
         default:
@@ -3308,11 +3316,11 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
     }
     case OUTLINER_IDOP_DELETE: {
       if (idlevel > 0) {
-        BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
-        outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_delete_tag_fn);
+        BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
+        outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_delete_tag_fn);
         BKE_id_multi_tagged_delete(bmain);
-        WM_event_add_notifier(C, NC_OBJECT, nullptr);
-        ED_undo_push(C, "Delete");
+        WM_event_add_notifier(*C, NC_OBJECT, nullptr);
+        ED_undo_push(*C, "Delete");
       }
       break;
     }
@@ -3321,7 +3329,7 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
         /* Only work on the active element. Working on selection would spawn multiple popup
          * windows. See #93814. */
         if (te) {
-          id_remap_fn(C, TREESTORE(te));
+          id_remap_fn(*C, *TREESTORE(te));
         }
         /* No undo push here, operator does it itself (since it's a modal one, the op_undo_depth
          * trick does not work here). */
@@ -3341,37 +3349,37 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
       WM_operator_name_call(
           C, "OUTLINER_OT_id_paste", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
       wm->op_undo_depth--;
-      ED_outliner_select_sync_from_all_tag(C);
-      ED_undo_push(C, "Paste");
+      ED_outliner_select_sync_from_all_tag(*C);
+      ED_undo_push(*C, "Paste");
       break;
     }
     case OUTLINER_IDOP_FAKE_ADD: {
       /* set fake user */
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_fake_user_set_fn);
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_fake_user_set_fn);
 
-      WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
-      ED_undo_push(C, "Add Fake User");
+      WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
+      ED_undo_push(*C, "Add Fake User");
       break;
     }
     case OUTLINER_IDOP_FAKE_CLEAR: {
       /* clear fake user */
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_fake_user_clear_fn);
-      WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
-      ED_undo_push(C, "Clear Fake User");
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_fake_user_clear_fn);
+      WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
+      ED_undo_push(*C, "Clear Fake User");
       break;
     }
     case OUTLINER_IDOP_RENAME: {
       /* rename */
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, item_rename_fn);
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, item_rename_fn);
 
-      WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
-      ED_undo_push(C, "Rename");
+      WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
+      ED_undo_push(*C, "Rename");
       break;
     }
     case OUTLINER_IDOP_SELECT_LINKED:
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_select_linked_fn);
-      ED_outliner_select_sync_from_all_tag(C);
-      ED_undo_push(C, "Select");
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_select_linked_fn);
+      ED_outliner_select_sync_from_all_tag(*C);
+      ED_undo_push(*C, "Select");
       break;
     case OUTLINER_IDOP_PACK:
       if (idlevel == ID_IM) {
@@ -3386,10 +3394,10 @@ static wmOperatorStatus outliner_id_operation_exec(bContext *C, wmOperator *op)
   BKE_main_ensure_invariants(*bmain);
 
   /* wrong notifier still... */
-  WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
 
   /* XXX: this is just so that outliner is always up to date. */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3441,7 +3449,7 @@ static wmOperatorStatus outliner_lib_operation_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
 
   /* check for invalid states */
   if (space_outliner == nullptr) {
@@ -3451,20 +3459,20 @@ static wmOperatorStatus outliner_lib_operation_exec(bContext *C, wmOperator *op)
   eOutlinerLibOpTypes event = RNA_enum_get<eOutlinerLibOpTypes>(op->ptr, "type");
   switch (event) {
     case OL_LIB_DELETE: {
-      BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, id_delete_tag_fn);
+      BKE_main_id_tag_all(*bmain, ID_TAG_DOIT, false);
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, id_delete_tag_fn);
       BKE_id_multi_tagged_delete(bmain);
-      ED_undo_push(C, "Delete Library");
+      ED_undo_push(*C, "Delete Library");
       break;
     }
     case OL_LIB_RELOCATE: {
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, lib_relocate_fn);
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, lib_relocate_fn);
       /* No undo push here, operator does it itself (since it's a modal one, the op_undo_depth
        * trick does not work here). */
       break;
     }
     case OL_LIB_RELOAD: {
-      outliner_do_libdata_operation(C, op->reports, scene, space_outliner, lib_reload_fn);
+      outliner_do_libdata_operation(C, op->reports, scene, *space_outliner, lib_reload_fn);
       /* No undo push here, operator does it itself (since it's a modal one, the op_undo_depth
        * trick does not work here). */
       break;
@@ -3477,10 +3485,10 @@ static wmOperatorStatus outliner_lib_operation_exec(bContext *C, wmOperator *op)
   BKE_main_ensure_invariants(*bmain);
 
   /* wrong notifier still... */
-  WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
 
   /* XXX: this is just so that outliner is always up to date */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3507,32 +3515,32 @@ void OUTLINER_OT_lib_operation(wmOperatorType *ot)
  * \{ */
 
 static void outliner_do_id_set_operation(
-    SpaceOutliner *space_outliner,
+    SpaceOutliner &space_outliner,
     int type,
     ID *newid,
-    void (*operation_fn)(TreeElement *, TreeStoreElem *, TreeStoreElem *, ID *))
+    void (*operation_fn)(const TreeElement *, TreeStoreElem &, TreeStoreElem *, ID *))
 {
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
     TreeStoreElem *tselem = TREESTORE(te);
     if (tselem->flag & TSE_SELECTED) {
       if (tselem->type == type) {
         TreeStoreElem *tsep = te->parent ? TREESTORE(te->parent) : nullptr;
-        operation_fn(te, tselem, tsep, newid);
+        operation_fn(te, *tselem, tsep, newid);
       }
     }
   });
 }
 
-static void actionset_id_fn(TreeElement * /*te*/,
-                            TreeStoreElem *tselem,
+static void actionset_id_fn(const TreeElement * /*te*/,
+                            TreeStoreElem &tselem,
                             TreeStoreElem *tsep,
                             ID *actId)
 {
   bAction *act = id_cast<bAction *>(actId);
 
-  if (tselem->type == TSE_ANIM_DATA) {
+  if (tselem.type == TSE_ANIM_DATA) {
     /* "animation" entries - action is child of this */
-    BKE_animdata_set_action(nullptr, tselem->id, act);
+    BKE_animdata_set_action(nullptr, tselem.id, act);
   }
   /* TODO: if any other "expander" channels which own actions need to support this menu,
    * add: tselem->type = ...
@@ -3546,16 +3554,16 @@ static void actionset_id_fn(TreeElement * /*te*/,
 
 static wmOperatorStatus outliner_action_set_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const Main &bmain = *CTX_data_main(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
   bAction *act;
 
-  TreeElement *te = get_target_element(space_outliner);
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  const TreeElement *te = get_target_element(space_outliner);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
 
   /* get action to use */
-  act = static_cast<bAction *>(BLI_findlink(&bmain->actions, RNA_enum_get(op->ptr, "action")));
+  act = static_cast<bAction *>(BLI_findlink(&bmain.actions, RNA_enum_get(op->ptr, "action")));
 
   if (act == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "No valid action to add");
@@ -3575,8 +3583,8 @@ static wmOperatorStatus outliner_action_set_exec(bContext *C, wmOperator *op)
 
   /* set notifier that things have changed */
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
-  ED_undo_push(C, "Set action");
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  ED_undo_push(*C, "Set action");
 
   /* done */
   return OPERATOR_FINISHED;
@@ -3640,11 +3648,11 @@ static const EnumPropertyItem prop_animdata_op_types[] = {
 
 static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
-  TreeElement *te = get_target_element(space_outliner);
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  const TreeElement *te = get_target_element(space_outliner);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
 
   if (datalevel != TSE_ANIM_DATA) {
     return OPERATOR_CANCELLED;
@@ -3657,8 +3665,8 @@ static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator
       /* Remove Animation Data - this may remove the active action, in some cases... */
       outliner_do_data_operation(space_outliner, datalevel, event, clear_animdata_fn, nullptr);
 
-      WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
-      ED_undo_push(C, "Clear Animation Data");
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+      ED_undo_push(*C, "Clear Animation Data");
       break;
 
     case OUTLINER_ANIMOP_SET_ACT:
@@ -3667,22 +3675,22 @@ static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator
       WM_operator_name_call(
           C, "OUTLINER_OT_action_set", wm::OpCallContext::InvokeRegionWin, nullptr, nullptr);
       wm->op_undo_depth--;
-      ED_undo_push(C, "Set active action");
+      ED_undo_push(*C, "Set active action");
       break;
 
     case OUTLINER_ANIMOP_CLEAR_ACT:
       /* clear active action - using standard rules */
       outliner_do_data_operation(space_outliner, datalevel, event, unlinkact_animdata_fn, nullptr);
 
-      WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
-      ED_undo_push(C, "Unlink action");
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+      ED_undo_push(*C, "Unlink action");
       break;
 
     case OUTLINER_ANIMOP_REFRESH_DRV:
       outliner_do_data_operation(
           space_outliner, datalevel, event, refreshdrivers_animdata_fn, nullptr);
 
-      WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
       // ED_undo_push(C, "Refresh Drivers"); /* No undo needed - shouldn't have any impact? */
       break;
 
@@ -3690,8 +3698,8 @@ static wmOperatorStatus outliner_animdata_operation_exec(bContext *C, wmOperator
       outliner_do_data_operation(
           space_outliner, datalevel, event, cleardrivers_animdata_fn, nullptr);
 
-      WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
-      ED_undo_push(C, "Clear Drivers");
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN, nullptr);
+      ED_undo_push(*C, "Clear Drivers");
       break;
 
     default: /* Invalid. */
@@ -3735,7 +3743,7 @@ static const EnumPropertyItem prop_constraint_op_types[] = {
 
 static wmOperatorStatus outliner_constraint_operation_exec(bContext *C, wmOperator *op)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   eOutliner_PropConstraintOps event = RNA_enum_get<eOutliner_PropConstraintOps>(op->ptr, "type");
 
   outliner_do_data_operation(space_outliner, TSE_CONSTRAINT, event, constraint_fn, C);
@@ -3744,7 +3752,7 @@ static wmOperatorStatus outliner_constraint_operation_exec(bContext *C, wmOperat
     outliner_cleanup_tree(space_outliner);
   }
 
-  ED_undo_push(C, "Constraint operation");
+  ED_undo_push(*C, "Constraint operation");
 
   return OPERATOR_FINISHED;
 }
@@ -3783,7 +3791,7 @@ static const EnumPropertyItem prop_modifier_op_types[] = {
 
 static wmOperatorStatus outliner_modifier_operation_exec(bContext *C, wmOperator *op)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   eOutliner_PropModifierOps event = RNA_enum_get<eOutliner_PropModifierOps>(op->ptr, "type");
 
   ModifierFnArgs args{};
@@ -3796,7 +3804,7 @@ static wmOperatorStatus outliner_modifier_operation_exec(bContext *C, wmOperator
     outliner_cleanup_tree(space_outliner);
   }
 
-  ED_undo_push(C, "Modifier operation");
+  ED_undo_push(*C, "Modifier operation");
 
   return OPERATOR_FINISHED;
 }
@@ -3828,7 +3836,7 @@ static bool outliner_data_operation_poll(bContext *C)
   if (!ED_operator_outliner_active(C)) {
     return false;
   }
-  const SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const TreeElement *te = get_target_element(space_outliner);
 
   if (te == nullptr) {
@@ -3836,60 +3844,60 @@ static bool outliner_data_operation_poll(bContext *C)
   }
 
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
   return ELEM(
       datalevel, TSE_POSE_CHANNEL, TSE_BONE, TSE_EBONE, TSE_STRIP, TSE_GP_LAYER, TSE_RNA_STRUCT);
 }
 
 static wmOperatorStatus outliner_data_operation_exec(bContext *C, wmOperator *op)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
-  TreeElement *te = get_target_element(space_outliner);
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  const TreeElement *te = get_target_element(space_outliner);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
 
   eOutliner_PropDataOps event = RNA_enum_get<eOutliner_PropDataOps>(op->ptr, "type");
   switch (datalevel) {
     case TSE_POSE_CHANNEL: {
       outliner_do_data_operation(space_outliner, datalevel, event, pchan_fn, nullptr);
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
-      ED_undo_push(C, "PoseChannel operation");
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+      ED_undo_push(*C, "PoseChannel operation");
 
       break;
     }
     case TSE_BONE: {
       outliner_do_data_operation(space_outliner, datalevel, event, bone_fn, nullptr);
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
-      ED_undo_push(C, "Bone operation");
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+      ED_undo_push(*C, "Bone operation");
 
       break;
     }
     case TSE_EBONE: {
       outliner_do_data_operation(space_outliner, datalevel, event, ebone_fn, nullptr);
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
-      ED_undo_push(C, "EditBone operation");
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+      ED_undo_push(*C, "EditBone operation");
 
       break;
     }
     case TSE_STRIP: {
       Scene *sequencer_scene = CTX_data_sequencer_scene(C);
       outliner_do_data_operation(space_outliner, datalevel, event, sequence_fn, sequencer_scene);
-      WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, sequencer_scene);
-      ED_undo_push(C, "Sequencer operation");
+      WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, sequencer_scene);
+      ED_undo_push(*C, "Sequencer operation");
 
       break;
     }
     case TSE_GP_LAYER: {
       outliner_do_data_operation(space_outliner, datalevel, event, gpencil_layer_fn, nullptr);
-      WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
-      ED_undo_push(C, "Grease Pencil Layer operation");
+      WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA, nullptr);
+      ED_undo_push(*C, "Grease Pencil Layer operation");
 
       break;
     }
     case TSE_GREASE_PENCIL_NODE: {
       outliner_do_data_operation(space_outliner, datalevel, event, grease_pencil_node_fn, nullptr);
-      WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
-      ED_undo_push(C, "Grease Pencil Node operation");
+      WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA, nullptr);
+      ED_undo_push(*C, "Grease Pencil Node operation");
       break;
     }
     case TSE_RNA_STRUCT:
@@ -3918,17 +3926,17 @@ static const EnumPropertyItem *outliner_data_op_sets_enum_item_fn(bContext *C,
     return rna_enum_dummy_DEFAULT_items;
   }
 
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   if (space_outliner == nullptr) {
     return rna_enum_dummy_DEFAULT_items;
   }
 
-  TreeElement *te = get_target_element(space_outliner);
+  const TreeElement *te = get_target_element(*space_outliner);
   if (te == nullptr) {
     return rna_enum_dummy_NULL_items;
   }
 
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem &tselem = *TREESTORE(te);
 
   static const EnumPropertyItem optype_sel_and_hide[] = {
       {OL_DOP_SELECT, "SELECT", 0, "Select", ""},
@@ -3941,7 +3949,7 @@ static const EnumPropertyItem *outliner_data_op_sets_enum_item_fn(bContext *C,
       {OL_DOP_SELECT_LINKED, "SELECT_LINKED", 0, "Select Linked", ""},
       {0, nullptr, 0, nullptr, nullptr}};
 
-  if (tselem->type == TSE_RNA_STRUCT) {
+  if (tselem.type == TSE_RNA_STRUCT) {
     return optype_sel_linked;
   }
 
@@ -3971,18 +3979,18 @@ void OUTLINER_OT_data_operation(wmOperatorType *ot)
 /** \name Context Menu Operator
  * \{ */
 
-static wmOperatorStatus outliner_operator_menu(bContext *C, const char *opname)
+static wmOperatorStatus outliner_operator_menu(bContext &C, const char *opname)
 {
-  wmOperatorType *ot = WM_operatortype_find(opname, false);
-  ui::PopupMenu *pup = ui::popup_menu_begin(
-      C, WM_operatortype_name(ot, nullptr).c_str(), ICON_NONE);
+  wmOperatorType &ot = *WM_operatortype_find(opname, false);
+  ui::PopupMenu &pup = ui::popup_menu_begin(
+      &C, WM_operatortype_name(ot, nullptr).c_str(), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
   /* Set this so the default execution context is the same as sub-menus. */
   layout.operator_context_set(wm::OpCallContext::InvokeRegionWin);
 
-  if (WM_operator_poll(C, ot)) {
-    layout.op_enum(ot->idname, RNA_property_identifier(ot->prop));
+  if (WM_operator_poll(&C, ot)) {
+    layout.op_enum(ot.idname, RNA_property_identifier(ot.prop));
 
     layout.separator();
   }
@@ -3996,61 +4004,61 @@ static wmOperatorStatus outliner_operator_menu(bContext *C, const char *opname)
 
 static wmOperatorStatus do_outliner_operation_event(bContext *C,
                                                     ARegion *region,
-                                                    SpaceOutliner *space_outliner,
+                                                    SpaceOutliner &space_outliner,
                                                     TreeElement *te)
 {
   int scenelevel = 0, objectlevel = 0, idlevel = 0, datalevel = 0;
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem &tselem = *TREESTORE(te);
 
   int select_flag = OL_ITEM_ACTIVATE | OL_ITEM_SELECT;
-  if (tselem->flag & TSE_SELECTED) {
+  if (tselem.flag & TSE_SELECTED) {
     select_flag |= OL_ITEM_EXTEND;
   }
 
-  outliner_item_select(C, space_outliner, te, select_flag);
+  outliner_item_select(C, &space_outliner, te, select_flag);
 
   /* Only redraw, don't rebuild here because TreeElement pointers will
    * become invalid and operations will crash. */
   ED_region_tag_redraw_no_rebuild(region);
   ED_outliner_select_sync_from_outliner(C, space_outliner);
 
-  get_element_operation_type(te, &scenelevel, &objectlevel, &idlevel, &datalevel);
+  get_element_operation_type(te, scenelevel, objectlevel, idlevel, datalevel);
 
   if (scenelevel) {
-    return outliner_operator_menu(C, "OUTLINER_OT_scene_operation");
+    return outliner_operator_menu(*C, "OUTLINER_OT_scene_operation");
   }
   if (objectlevel) {
-    WM_menu_name_call(C, "OUTLINER_MT_object", wm::OpCallContext::InvokeRegionWin);
+    WM_menu_name_call(*C, "OUTLINER_MT_object", wm::OpCallContext::InvokeRegionWin);
     return OPERATOR_FINISHED;
   }
   if (idlevel) {
     switch (idlevel) {
       case ID_GR:
-        WM_menu_name_call(C, "OUTLINER_MT_collection", wm::OpCallContext::InvokeRegionWin);
+        WM_menu_name_call(*C, "OUTLINER_MT_collection", wm::OpCallContext::InvokeRegionWin);
         return OPERATOR_FINISHED;
         break;
       case ID_LI:
-        return outliner_operator_menu(C, "OUTLINER_OT_lib_operation");
+        return outliner_operator_menu(*C, "OUTLINER_OT_lib_operation");
         break;
       default:
-        return outliner_operator_menu(C, "OUTLINER_OT_id_operation");
+        return outliner_operator_menu(*C, "OUTLINER_OT_id_operation");
         break;
     }
   }
   else if (datalevel) {
     if (datalevel == TSE_ANIM_DATA) {
-      return outliner_operator_menu(C, "OUTLINER_OT_animdata_operation");
+      return outliner_operator_menu(*C, "OUTLINER_OT_animdata_operation");
     }
     if (datalevel == TSE_DRIVER_BASE) {
       /* do nothing... no special ops needed yet */
       return OPERATOR_CANCELLED;
     }
     if (datalevel == TSE_LAYER_COLLECTION) {
-      WM_menu_name_call(C, "OUTLINER_MT_collection", wm::OpCallContext::InvokeRegionWin);
+      WM_menu_name_call(*C, "OUTLINER_MT_collection", wm::OpCallContext::InvokeRegionWin);
       return OPERATOR_FINISHED;
     }
     if (ELEM(datalevel, TSE_SCENE_COLLECTION_BASE, TSE_VIEW_COLLECTION_BASE)) {
-      WM_menu_name_call(C, "OUTLINER_MT_collection_new", wm::OpCallContext::InvokeRegionWin);
+      WM_menu_name_call(*C, "OUTLINER_MT_collection_new", wm::OpCallContext::InvokeRegionWin);
       return OPERATOR_FINISHED;
     }
     if (datalevel == TSE_ID_BASE) {
@@ -4058,12 +4066,12 @@ static wmOperatorStatus do_outliner_operation_event(bContext *C,
       return OPERATOR_CANCELLED;
     }
     if (datalevel == TSE_CONSTRAINT) {
-      return outliner_operator_menu(C, "OUTLINER_OT_constraint_operation");
+      return outliner_operator_menu(*C, "OUTLINER_OT_constraint_operation");
     }
     if (datalevel == TSE_MODIFIER) {
-      return outliner_operator_menu(C, "OUTLINER_OT_modifier_operation");
+      return outliner_operator_menu(*C, "OUTLINER_OT_modifier_operation");
     }
-    return outliner_operator_menu(C, "OUTLINER_OT_data_operation");
+    return outliner_operator_menu(*C, "OUTLINER_OT_data_operation");
   }
 
   return OPERATOR_CANCELLED;
@@ -4073,26 +4081,26 @@ static wmOperatorStatus outliner_operation_invoke(bContext *C,
                                                   wmOperator * /*op*/,
                                                   const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ui::Button *but = ui::context_active_but_get(C);
+  ARegion &region = *CTX_wm_region(*C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  ui::Button *but = ui::context_active_but_get(*C);
   float view_mval[2];
 
   if (but) {
-    button_tooltip_timer_remove(C, but);
+    button_tooltip_timer_remove(C, *but);
   }
 
   ui::view2d_region_to_view(
-      &region->v2d, event->mval[0], event->mval[1], &view_mval[0], &view_mval[1]);
+      &region.v2d, event->mval[0], event->mval[1], &view_mval[0], &view_mval[1]);
 
   TreeElement *hovered_te = outliner_find_item_at_y(
-      space_outliner, &space_outliner->runtime->tree, view_mval[1]);
+      &space_outliner, space_outliner.runtime->tree, view_mval[1]);
   if (!hovered_te) {
     /* Let this fall through to 'OUTLINER_MT_context_menu'. */
     return OPERATOR_PASS_THROUGH;
   }
 
-  return do_outliner_operation_event(C, region, space_outliner, hovered_te);
+  return do_outliner_operation_event(C, &region, space_outliner, hovered_te);
 }
 
 void OUTLINER_OT_operation(wmOperatorType *ot)

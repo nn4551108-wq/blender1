@@ -70,7 +70,7 @@ class VanVlietGaussianCoefficients : public CachedResource {
   double second_non_causal_boundary_coefficient_;
 
  public:
-  VanVlietGaussianCoefficients(Context &context, float sigma);
+  VanVlietGaussianCoefficients(const Context &context, float sigma);
 
   const double2 &first_causal_feedforward_coefficients() const;
   const double2 &first_non_causal_feedforward_coefficients() const;
@@ -100,7 +100,7 @@ class VanVlietGaussianCoefficientsContainer : CachedResourceContainer {
    * parameters in the container, if one exists, return it, otherwise, return a newly created one
    * and add it to the container. In both cases, tag the cached resource as needed to keep it
    * cached for the next evaluation. */
-  VanVlietGaussianCoefficients &get(Context &context, float sigma);
+  VanVlietGaussianCoefficients &get(const Context &context, float sigma);
 };
 
 }  // namespace blender::compositor

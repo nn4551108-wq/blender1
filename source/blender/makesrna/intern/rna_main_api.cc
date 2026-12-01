@@ -131,9 +131,9 @@ static void rna_Main_ID_remove(Main *bmain,
 
   const LightProbe *light_probe = nullptr;
   if (GS(id->name) == ID_OB) {
-    const Object *ob = reinterpret_cast<Object *>(id);
-    if (ob->type == OB_LIGHTPROBE) {
-      light_probe = reinterpret_cast<LightProbe *>(ob->data);
+    const Object &ob = *reinterpret_cast<Object *>(id);
+    if (ob.type == OB_LIGHTPROBE) {
+      light_probe = reinterpret_cast<LightProbe *>(ob.data);
     }
   }
   else if (GS(id->name) == ID_LP) {
@@ -142,8 +142,8 @@ static void rna_Main_ID_remove(Main *bmain,
 
   /* Volume light probes being baked cannot be removed. */
   if (light_probe && light_probe->type == LIGHTPROBE_TYPE_VOLUME) {
-    wmWindowManager *wm = bmain->wm.first();
-    if (wm && WM_jobs_has_running(wm, nullptr, WM_JOB_TYPE_LIGHT_BAKE)) {
+    const wmWindowManager *wm = bmain->wm.first();
+    if (wm && WM_jobs_has_running(*wm, nullptr, WM_JOB_TYPE_LIGHT_BAKE)) {
       BKE_reportf(reports,
                   RPT_ERROR,
                   "Cannot remove volume light probes while light probe baking is running");
@@ -190,11 +190,11 @@ static ID *rna_Main_pack_linked_ids_hierarchy(struct BlendData *blenddata,
     return root_id;
   }
 
-  Main *bmain = reinterpret_cast<Main *>(blenddata);
-  bke::library::pack_linked_id_hierarchy(*bmain, *root_id);
+  Main &bmain = *reinterpret_cast<Main *>(blenddata);
+  bke::library::pack_linked_id_hierarchy(bmain, *root_id);
 
   ID *packed_root_id = root_id->newid;
-  BKE_main_id_newptr_and_tag_clear(bmain);
+  BKE_main_id_newptr_and_tag_clear(&bmain);
 
   return packed_root_id;
 }
@@ -204,12 +204,12 @@ static Camera *rna_Main_cameras_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Camera *camera = BKE_camera_add(bmain, safe_name);
-  id_us_min(&camera->id);
+  Camera &camera = *BKE_camera_add(bmain, safe_name);
+  id_us_min(&camera.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return camera;
+  return &camera;
 }
 
 static Scene *rna_Main_scenes_new(Main *bmain, const char *name)
@@ -217,7 +217,7 @@ static Scene *rna_Main_scenes_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Scene *scene = BKE_scene_add(bmain, safe_name);
+  Scene *scene = &BKE_scene_add(bmain, safe_name);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
@@ -282,7 +282,7 @@ static Object *rna_Main_objects_new(Main *bmain, ReportList *reports, const char
   ob = BKE_object_add_only_object(bmain, ObjectType(type), safe_name);
 
   ob->data = data;
-  BKE_object_materials_sync_length(bmain, ob, ob->data);
+  BKE_object_materials_sync_length(bmain, *ob, ob->data);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
@@ -294,14 +294,14 @@ static Material *rna_Main_materials_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Material *material = BKE_material_add(bmain, safe_name);
-  id_us_min(&material->id);
+  Material &material = *BKE_material_add(bmain, safe_name);
+  id_us_min(&material.id);
 
-  nodes::node_tree_shader_default(nullptr, bmain, &material->id);
+  nodes::node_tree_shader_default(nullptr, bmain, material.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return material;
+  return &material;
 }
 
 static void rna_Main_materials_gpencil_data(Main * /*bmain*/, PointerRNA *id_ptr)
@@ -314,9 +314,9 @@ static void rna_Main_materials_gpencil_data(Main * /*bmain*/, PointerRNA *id_ptr
 static void rna_Main_materials_gpencil_remove(Main * /*bmain*/, PointerRNA *id_ptr)
 {
   ID *id = static_cast<ID *>(id_ptr->data);
-  Material *ma = id_cast<Material *>(id);
-  if (ma->gp_style) {
-    MEM_SAFE_DELETE(ma->gp_style);
+  Material &ma = *id_cast<Material *>(id);
+  if (ma.gp_style) {
+    MEM_SAFE_DELETE(ma.gp_style);
   }
 }
 
@@ -325,20 +325,20 @@ static const EnumPropertyItem *rna_Main_nodetree_type_itemf(bContext * /*C*/,
                                                             PropertyRNA * /*prop*/,
                                                             bool *r_free)
 {
-  return rna_node_tree_type_itemf(nullptr, nullptr, r_free);
+  return rna_node_tree_type_itemf(nullptr, nullptr, *r_free);
 }
 static bNodeTree *rna_Main_nodetree_new(Main *bmain, const char *name, int type)
 {
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  bke::bNodeTreeType *typeinfo = rna_node_tree_type_from_enum(type);
+  const bke::bNodeTreeType *typeinfo = rna_node_tree_type_from_enum(type);
   if (typeinfo) {
-    bNodeTree *ntree = bke::node_tree_add_tree(bmain, safe_name, typeinfo->idname.ref());
+    bNodeTree &ntree = bke::node_tree_add_tree(bmain, safe_name, typeinfo->idname.ref());
     BKE_main_ensure_invariants(*bmain);
 
-    id_us_min(&ntree->id);
-    return ntree;
+    id_us_min(&ntree.id);
+    return &ntree;
   }
   else {
     return nullptr;
@@ -350,12 +350,12 @@ static Mesh *rna_Main_meshes_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Mesh *mesh = BKE_mesh_add(bmain, safe_name);
-  id_us_min(&mesh->id);
+  Mesh &mesh = *BKE_mesh_add(bmain, safe_name);
+  id_us_min(&mesh.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return mesh;
+  return &mesh;
 }
 
 /* copied from Mesh_getFromObject and adapted to RNA interface */
@@ -377,8 +377,8 @@ static Mesh *rna_Main_meshes_new_from_object(Main *bmain,
       return nullptr;
   }
 
-  Mesh *mesh = BKE_mesh_new_from_object_to_bmain(
-      bmain, depsgraph, object, preserve_all_data_layers);
+  Mesh *mesh = &BKE_mesh_new_from_object_to_bmain(
+      bmain, depsgraph, *object, preserve_all_data_layers);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
@@ -390,13 +390,13 @@ static Light *rna_Main_lights_new(Main *bmain, const char *name, int type)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Light *lamp = BKE_light_add(bmain, safe_name);
-  lamp->type = eLightType(type);
-  id_us_min(&lamp->id);
+  Light &lamp = *BKE_light_add(bmain, safe_name);
+  lamp.type = eLightType(type);
+  id_us_min(&lamp.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return lamp;
+  return &lamp;
 }
 
 static Image *rna_Main_images_new(Main *bmain,
@@ -413,22 +413,22 @@ static Image *rna_Main_images_new(Main *bmain,
   rna_idname_validate(name, safe_name);
 
   float color[4] = {0.0, 0.0, 0.0, 1.0};
-  Image *image = BKE_image_add_generated(bmain,
-                                         width,
-                                         height,
-                                         safe_name,
-                                         alpha ? 32 : 24,
-                                         float_buffer,
-                                         0,
-                                         color,
-                                         stereo3d,
-                                         is_data,
-                                         tiled);
-  id_us_min(&image->id);
+  Image &image = *BKE_image_add_generated(bmain,
+                                          width,
+                                          height,
+                                          safe_name,
+                                          alpha ? 32 : 24,
+                                          float_buffer,
+                                          0,
+                                          color,
+                                          stereo3d,
+                                          is_data,
+                                          tiled);
+  id_us_min(&image.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return image;
+  return &image;
 }
 static Image *rna_Main_images_load(Main *bmain,
                                    ReportList *reports,
@@ -442,7 +442,7 @@ static Image *rna_Main_images_load(Main *bmain,
     ima = BKE_image_load_exists(bmain, filepath);
   }
   else {
-    ima = BKE_image_load(bmain, filepath);
+    ima = BKE_image_load(*bmain, filepath);
   }
 
   if (!ima) {
@@ -465,12 +465,12 @@ static Lattice *rna_Main_lattices_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Lattice *lt = BKE_lattice_add(bmain, safe_name);
-  id_us_min(&lt->id);
+  Lattice &lt = *BKE_lattice_add(bmain, safe_name);
+  id_us_min(&lt.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return lt;
+  return &lt;
 }
 
 static Curve *rna_Main_curves_new(Main *bmain, const char *name, int type)
@@ -478,12 +478,12 @@ static Curve *rna_Main_curves_new(Main *bmain, const char *name, int type)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Curve *cu = BKE_curve_add(bmain, safe_name, ObjectType(type));
-  id_us_min(&cu->id);
+  Curve &cu = *BKE_curve_add(bmain, safe_name, ObjectType(type));
+  id_us_min(&cu.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return cu;
+  return &cu;
 }
 
 static MetaBall *rna_Main_metaballs_new(Main *bmain, const char *name)
@@ -491,12 +491,12 @@ static MetaBall *rna_Main_metaballs_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  MetaBall *mb = BKE_mball_add(bmain, safe_name);
-  id_us_min(&mb->id);
+  MetaBall &mb = *BKE_mball_add(bmain, safe_name);
+  id_us_min(&mb.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return mb;
+  return &mb;
 }
 
 static VFont *rna_Main_fonts_load(Main *bmain,
@@ -532,13 +532,13 @@ static Tex *rna_Main_textures_new(Main *bmain, const char *name, int type)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Tex *tex = BKE_texture_add(bmain, safe_name);
+  Tex &tex = *BKE_texture_add(bmain, safe_name);
   BKE_texture_type_set(tex, eTex_Type(type));
-  id_us_min(&tex->id);
+  id_us_min(&tex.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return tex;
+  return &tex;
 }
 
 static Brush *rna_Main_brushes_new(Main *bmain, const char *name, int mode)
@@ -546,18 +546,18 @@ static Brush *rna_Main_brushes_new(Main *bmain, const char *name, int mode)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Brush *brush = BKE_brush_add(bmain, safe_name, eObjectMode(mode));
-  id_us_min(&brush->id);
+  Brush &brush = BKE_brush_add(bmain, safe_name, eObjectMode(mode));
+  id_us_min(&brush.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return brush;
+  return &brush;
 }
 
 static void rna_Main_brush_gpencil_data(Main * /*bmain*/, PointerRNA *id_ptr)
 {
   ID *id = static_cast<ID *>(id_ptr->data);
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
   BKE_brush_init_gpencil_settings(brush);
 }
 
@@ -566,14 +566,14 @@ static World *rna_Main_worlds_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  World *world = BKE_world_add(bmain, safe_name);
-  id_us_min(&world->id);
+  World &world = *BKE_world_add(bmain, safe_name);
+  id_us_min(&world.id);
 
-  nodes::node_tree_shader_default(nullptr, bmain, &world->id);
+  nodes::node_tree_shader_default(nullptr, bmain, world.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return world;
+  return &world;
 }
 
 static Collection *rna_Main_collections_new(Main *bmain, const char *name)
@@ -581,7 +581,7 @@ static Collection *rna_Main_collections_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Collection *collection = BKE_collection_add(bmain, nullptr, safe_name);
+  Collection *collection = &BKE_collection_add(*bmain, nullptr, safe_name);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
@@ -593,12 +593,12 @@ static Speaker *rna_Main_speakers_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Speaker *speaker = BKE_speaker_add(bmain, safe_name);
-  id_us_min(&speaker->id);
+  Speaker &speaker = *BKE_speaker_add(bmain, safe_name);
+  id_us_min(&speaker.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return speaker;
+  return &speaker;
 }
 
 static bSound *rna_Main_sounds_load(Main *bmain, const char *name, bool check_existing)
@@ -659,12 +659,12 @@ static bArmature *rna_Main_armatures_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  bArmature *arm = BKE_armature_add(bmain, safe_name);
-  id_us_min(&arm->id);
+  bArmature &arm = *BKE_armature_add(bmain, safe_name);
+  id_us_min(&arm.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return arm;
+  return &arm;
 }
 
 static bAction *rna_Main_actions_new(Main *bmain, const char *name)
@@ -672,13 +672,13 @@ static bAction *rna_Main_actions_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  bAction *act = BKE_action_add(bmain, safe_name);
-  id_fake_user_clear(&act->id);
-  id_us_min(&act->id);
+  bAction &act = *BKE_action_add(bmain, safe_name);
+  id_fake_user_clear(&act.id);
+  id_us_min(&act.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return act;
+  return &act;
 }
 
 static ParticleSettings *rna_Main_particles_new(Main *bmain, const char *name)
@@ -686,12 +686,12 @@ static ParticleSettings *rna_Main_particles_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  ParticleSettings *part = BKE_particlesettings_add(bmain, safe_name);
-  id_us_min(&part->id);
+  ParticleSettings &part = *BKE_particlesettings_add(bmain, safe_name);
+  id_us_min(&part.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return part;
+  return &part;
 }
 
 static Palette *rna_Main_palettes_new(Main *bmain, const char *name)
@@ -699,12 +699,12 @@ static Palette *rna_Main_palettes_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Palette *palette = BKE_palette_add(bmain, safe_name);
-  id_us_min(&palette->id);
+  Palette &palette = *BKE_palette_add(bmain, safe_name);
+  id_us_min(&palette.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return static_cast<Palette *>(palette);
+  return static_cast<Palette *>(&palette);
 }
 
 static MovieClip *rna_Main_movieclip_load(Main *bmain,
@@ -746,12 +746,12 @@ static Mask *rna_Main_mask_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Mask *mask = BKE_mask_new(bmain, safe_name);
-  id_us_min(&mask->id);
+  Mask &mask = BKE_mask_new(bmain, safe_name);
+  id_us_min(&mask.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return mask;
+  return &mask;
 }
 
 static FreestyleLineStyle *rna_Main_linestyles_new(Main *bmain, const char *name)
@@ -759,12 +759,12 @@ static FreestyleLineStyle *rna_Main_linestyles_new(Main *bmain, const char *name
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  FreestyleLineStyle *linestyle = BKE_linestyle_new(bmain, safe_name);
-  id_us_min(&linestyle->id);
+  FreestyleLineStyle &linestyle = *BKE_linestyle_new(bmain, safe_name);
+  id_us_min(&linestyle.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return linestyle;
+  return &linestyle;
 }
 
 static LightProbe *rna_Main_lightprobe_new(Main *bmain, const char *name, int type)
@@ -772,15 +772,15 @@ static LightProbe *rna_Main_lightprobe_new(Main *bmain, const char *name, int ty
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  LightProbe *probe = BKE_lightprobe_add(bmain, safe_name);
+  LightProbe &probe = *BKE_lightprobe_add(bmain, safe_name);
 
   BKE_lightprobe_type_set(probe, eLightProbeType(type));
 
-  id_us_min(&probe->id);
+  id_us_min(&probe.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return probe;
+  return &probe;
 }
 
 static bGPdata *rna_Main_annotations_new(Main *bmain, const char *name)
@@ -788,12 +788,12 @@ static bGPdata *rna_Main_annotations_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  bGPdata *gpd = BKE_annotations_data_addnew(bmain, safe_name);
-  id_us_min(&gpd->id);
+  bGPdata &gpd = *BKE_annotations_data_addnew(bmain, safe_name);
+  id_us_min(&gpd.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return gpd;
+  return &gpd;
 }
 
 static GreasePencil *rna_Main_grease_pencils_new(Main *bmain, const char *name)
@@ -801,12 +801,12 @@ static GreasePencil *rna_Main_grease_pencils_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  GreasePencil *grease_pencil = BKE_grease_pencil_add(bmain, safe_name);
-  id_us_min(&grease_pencil->id);
+  GreasePencil &grease_pencil = *BKE_grease_pencil_add(bmain, safe_name);
+  id_us_min(&grease_pencil.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return grease_pencil;
+  return &grease_pencil;
 }
 
 static Curves *rna_Main_hair_curves_new(Main *bmain, const char *name)
@@ -814,12 +814,12 @@ static Curves *rna_Main_hair_curves_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Curves *curves = BKE_curves_add(bmain, safe_name);
-  id_us_min(&curves->id);
+  Curves &curves = *BKE_curves_add(bmain, safe_name);
+  id_us_min(&curves.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return curves;
+  return &curves;
 }
 
 static PointCloud *rna_Main_pointclouds_new(Main *bmain, const char *name)
@@ -827,12 +827,12 @@ static PointCloud *rna_Main_pointclouds_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  PointCloud *pointcloud = BKE_pointcloud_add(bmain, safe_name);
-  id_us_min(&pointcloud->id);
+  PointCloud &pointcloud = *BKE_pointcloud_add(bmain, safe_name);
+  id_us_min(&pointcloud.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return pointcloud;
+  return &pointcloud;
 }
 
 static Volume *rna_Main_volumes_new(Main *bmain, const char *name)
@@ -840,12 +840,12 @@ static Volume *rna_Main_volumes_new(Main *bmain, const char *name)
   char safe_name[MAX_ID_NAME - 2];
   rna_idname_validate(name, safe_name);
 
-  Volume *volume = BKE_volume_add(bmain, safe_name);
-  id_us_min(&volume->id);
+  Volume &volume = *BKE_volume_add(bmain, safe_name);
+  id_us_min(&volume.id);
 
   WM_main_add_notifier(NC_ID | NA_ADDED, nullptr);
 
-  return volume;
+  return &volume;
 }
 
 /* tag functions, all the same */
@@ -903,7 +903,7 @@ RNA_MAIN_ID_TAG_FUNCS_DEF(volumes, volumes, ID_VO)
 
 namespace blender {
 
-void RNA_api_main(StructRNA *srna)
+void RNA_api_main(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
@@ -911,23 +911,23 @@ void RNA_api_main(StructRNA *srna)
 #  if 0
   /* maybe we want to add functions in 'bpy.data' still?
    * for now they are all in collections bpy.data.images.new(...) */
-  func = RNA_def_function(srna, "add_image", "rna_Main_add_image");
-  RNA_def_function_ui_description(func, "Add a new image");
+  func = RNA_def_function(*srna, "add_image", "rna_Main_add_image");
+  RNA_def_function_ui_description(*func, "Add a new image");
   parm = RNA_def_string_file_path(
       func, "filepath", nullptr, 0, "", "File path to load image from");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   parm = RNA_def_pointer(func, "image", "Image", "", "New image");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 #  endif
 
   func = RNA_def_function(srna, "pack_linked_ids_hierarchy", "rna_Main_pack_linked_ids_hierarchy");
   RNA_def_function_ui_description(
-      func, "Pack the given linked ID and its dependencies into current blendfile");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+      *func, "Pack the given linked ID and its dependencies into current blendfile");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "root_id", "ID", "", "Root linked ID to pack");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "packed_id", "ID", "", "The packed ID matching the given root ID");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 void RNA_def_main_cameras(BlenderRNA *brna, PropertyRNA *cprop)
@@ -939,23 +939,23 @@ void RNA_def_main_cameras(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataCameras");
   srna = RNA_def_struct(brna, "BlendDataCameras", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Cameras", "Collection of cameras");
+  RNA_def_struct_ui_text(*srna, "Main Cameras", "Collection of cameras");
 
-  func = RNA_def_function(srna, "new", "rna_Main_cameras_new");
-  RNA_def_function_ui_description(func, "Add a new camera to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_cameras_new");
+  RNA_def_function_ui_description(*func, "Add a new camera to the main database");
   parm = RNA_def_string(func, "name", "Camera", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "camera", "Camera", "", "New camera data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a camera from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a camera from the current blendfile");
   parm = RNA_def_pointer(func, "camera", "Camera", "", "Camera to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -970,9 +970,9 @@ void RNA_def_main_cameras(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this camera");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_cameras_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_cameras_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_scenes(BlenderRNA *brna, PropertyRNA *cprop)
@@ -984,29 +984,29 @@ void RNA_def_main_scenes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataScenes");
   srna = RNA_def_struct(brna, "BlendDataScenes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Scenes", "Collection of scenes");
+  RNA_def_struct_ui_text(*srna, "Main Scenes", "Collection of scenes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_scenes_new");
-  RNA_def_function_ui_description(func, "Add a new scene to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_scenes_new");
+  RNA_def_function_ui_description(*func, "Add a new scene to the main database");
   parm = RNA_def_string(func, "name", "Scene", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "scene", "Scene", "", "New scene data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_scenes_remove");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a scene from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_scenes_remove");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a scene from the current blendfile");
   parm = RNA_def_pointer(func, "scene", "Scene", "", "Scene to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this scene before deleting it");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_scenes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_scenes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_objects(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1018,27 +1018,27 @@ void RNA_def_main_objects(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataObjects");
   srna = RNA_def_struct(brna, "BlendDataObjects", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Objects", "Collection of objects");
+  RNA_def_struct_ui_text(*srna, "Main Objects", "Collection of objects");
 
-  func = RNA_def_function(srna, "new", "rna_Main_objects_new");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Add a new object to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_objects_new");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add a new object to the main database");
   parm = RNA_def_string(func, "name", "Object", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "object_data", "ID", "", "Object data or None for an empty object");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* return type */
   parm = RNA_def_pointer(func, "object", "Object", "", "New object data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_ui_description(func, "Remove an object from the current blendfile");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_ui_description(*func, "Remove an object from the current blendfile");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "object", "Object", "", "Object to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this object before deleting it");
   RNA_def_boolean(func,
@@ -1049,9 +1049,9 @@ void RNA_def_main_objects(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this object");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_objects_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_objects_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_materials(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1063,33 +1063,33 @@ void RNA_def_main_materials(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataMaterials");
   srna = RNA_def_struct(brna, "BlendDataMaterials", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Materials", "Collection of materials");
+  RNA_def_struct_ui_text(*srna, "Main Materials", "Collection of materials");
 
-  func = RNA_def_function(srna, "new", "rna_Main_materials_new");
-  RNA_def_function_ui_description(func, "Add a new material to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_materials_new");
+  RNA_def_function_ui_description(*func, "Add a new material to the main database");
   parm = RNA_def_string(func, "name", "Material", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "material", "Material", "", "New material data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "create_gpencil_data", "rna_Main_materials_gpencil_data");
-  RNA_def_function_ui_description(func, "Add Grease Pencil material settings");
+  func = RNA_def_function(*srna, "create_gpencil_data", "rna_Main_materials_gpencil_data");
+  RNA_def_function_ui_description(*func, "Add Grease Pencil material settings");
   parm = RNA_def_pointer(func, "material", "Material", "", "Material");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
 
-  func = RNA_def_function(srna, "remove_gpencil_data", "rna_Main_materials_gpencil_remove");
-  RNA_def_function_ui_description(func, "Remove Grease Pencil material settings");
+  func = RNA_def_function(*srna, "remove_gpencil_data", "rna_Main_materials_gpencil_remove");
+  RNA_def_function_ui_description(*func, "Remove Grease Pencil material settings");
   parm = RNA_def_pointer(func, "material", "Material", "", "Material");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a material from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a material from the current blendfile");
   parm = RNA_def_pointer(func, "material", "Material", "", "Material to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this material before deleting it");
   RNA_def_boolean(func,
@@ -1100,9 +1100,9 @@ void RNA_def_main_materials(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this material");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_materials_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_materials_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_node_groups(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1113,26 +1113,26 @@ void RNA_def_main_node_groups(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataNodeTrees");
   srna = RNA_def_struct(brna, "BlendDataNodeTrees", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Node Trees", "Collection of node trees");
+  RNA_def_struct_ui_text(*srna, "Main Node Trees", "Collection of node trees");
 
-  func = RNA_def_function(srna, "new", "rna_Main_nodetree_new");
-  RNA_def_function_ui_description(func, "Add a new node tree to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_nodetree_new");
+  RNA_def_function_ui_description(*func, "Add a new node tree to the main database");
   parm = RNA_def_string(func, "name", "NodeGroup", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(
       func, "type", rna_enum_dummy_DEFAULT_items, 0, "Type", "The type of node_group to add");
   RNA_def_property_enum_funcs(parm, nullptr, nullptr, "rna_Main_nodetree_type_itemf");
-  RNA_def_parameter_flags(parm, PROP_ENUM_NO_CONTEXT, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_ENUM_NO_CONTEXT, PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "tree", "NodeTree", "", "New node tree data-block");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a node tree from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a node tree from the current blendfile");
   parm = RNA_def_pointer(func, "tree", "NodeTree", "", "Node tree to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this node tree before deleting it");
   RNA_def_boolean(func,
@@ -1143,9 +1143,9 @@ void RNA_def_main_node_groups(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this node tree");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_node_groups_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_node_groups_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_meshes(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1156,25 +1156,25 @@ void RNA_def_main_meshes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataMeshes");
   srna = RNA_def_struct(brna, "BlendDataMeshes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Meshes", "Collection of meshes");
+  RNA_def_struct_ui_text(*srna, "Main Meshes", "Collection of meshes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_meshes_new");
-  RNA_def_function_ui_description(func, "Add a new mesh to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_meshes_new");
+  RNA_def_function_ui_description(*func, "Add a new mesh to the main database");
   parm = RNA_def_string(func, "name", "Mesh", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "mesh", "Mesh", "", "New mesh data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "new_from_object", "rna_Main_meshes_new_from_object");
+  func = RNA_def_function(*srna, "new_from_object", "rna_Main_meshes_new_from_object");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Add a new mesh created from given object (undeformed geometry if object is original, and "
       "final evaluated geometry, with all modifiers etc., if object is evaluated)");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "object", "Object", "", "Object to create mesh from");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   RNA_def_boolean(func,
                   "preserve_all_data_layers",
                   false,
@@ -1193,15 +1193,15 @@ void RNA_def_main_meshes(BlenderRNA *brna, PropertyRNA *cprop)
                          "Mesh",
                          "",
                          "Mesh created from object, remove it if it is only used for export");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a mesh from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a mesh from the current blendfile");
   parm = RNA_def_pointer(func, "mesh", "Mesh", "", "Mesh to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1216,9 +1216,9 @@ void RNA_def_main_meshes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this mesh data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_meshes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_meshes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_lights(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1230,26 +1230,26 @@ void RNA_def_main_lights(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataLights");
   srna = RNA_def_struct(brna, "BlendDataLights", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Lights", "Collection of lights");
+  RNA_def_struct_ui_text(*srna, "Main Lights", "Collection of lights");
 
-  func = RNA_def_function(srna, "new", "rna_Main_lights_new");
-  RNA_def_function_ui_description(func, "Add a new light to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_lights_new");
+  RNA_def_function_ui_description(*func, "Add a new light to the main database");
   parm = RNA_def_string(func, "name", "Light", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(
       func, "type", rna_enum_light_type_items, 0, "Type", "The type of light to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "light", "Light", "", "New light data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a light from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a light from the current blendfile");
   parm = RNA_def_pointer(func, "light", "Light", "", "Light to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1264,9 +1264,9 @@ void RNA_def_main_lights(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this light data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_lights_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_lights_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_libraries(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1278,18 +1278,18 @@ void RNA_def_main_libraries(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataLibraries");
   srna = RNA_def_struct(brna, "BlendDataLibraries", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Libraries", "Collection of libraries");
+  RNA_def_struct_ui_text(*srna, "Main Libraries", "Collection of libraries");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_libraries_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_libraries_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a library from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a library from the current blendfile");
   parm = RNA_def_pointer(func, "library", "Library", "", "Library to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this library before deleting it");
   RNA_def_boolean(func,
@@ -1310,11 +1310,11 @@ void RNA_def_main_screens(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataScreens");
   srna = RNA_def_struct(brna, "BlendDataScreens", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Screens", "Collection of screens");
+  RNA_def_struct_ui_text(*srna, "Main Screens", "Collection of screens");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_screens_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_screens_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_window_managers(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1326,11 +1326,11 @@ void RNA_def_main_window_managers(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataWindowManagers");
   srna = RNA_def_struct(brna, "BlendDataWindowManagers", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Window Managers", "Collection of window managers");
+  RNA_def_struct_ui_text(*srna, "Main Window Managers", "Collection of window managers");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_window_managers_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_window_managers_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_images(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1341,16 +1341,16 @@ void RNA_def_main_images(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataImages");
   srna = RNA_def_struct(brna, "BlendDataImages", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Images", "Collection of images");
+  RNA_def_struct_ui_text(*srna, "Main Images", "Collection of images");
 
-  func = RNA_def_function(srna, "new", "rna_Main_images_new");
-  RNA_def_function_ui_description(func, "Add a new image to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_images_new");
+  RNA_def_function_ui_description(*func, "Add a new image to the main database");
   parm = RNA_def_string(func, "name", "Image", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "width", 1024, 1, INT_MAX, "", "Width of the image", 1, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "height", 1024, 1, INT_MAX, "", "Height of the image", 1, INT_MAX);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "alpha", false, "Alpha", "Use alpha channel");
   RNA_def_boolean(
       func, "float_buffer", false, "Float Buffer", "Create an image with floating-point color");
@@ -1360,15 +1360,15 @@ void RNA_def_main_images(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(func, "tiled", false, "Tiled", "Create a tiled image");
   /* return type */
   parm = RNA_def_pointer(func, "image", "Image", "", "New image data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "load", "rna_Main_images_load");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Load a new image into the main database");
+  func = RNA_def_function(*srna, "load", "rna_Main_images_load");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Load a new image into the main database");
   parm = RNA_def_string_file_path(
       func, "filepath", "File Path", 0, "", "Path of the file to load");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   RNA_def_boolean(func,
                   "check_existing",
                   false,
@@ -1376,15 +1376,15 @@ void RNA_def_main_images(BlenderRNA *brna, PropertyRNA *cprop)
                   "Using existing data-block if this file is already loaded");
   /* return type */
   parm = RNA_def_pointer(func, "image", "Image", "", "New image data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove an image from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove an image from the current blendfile");
   parm = RNA_def_pointer(func, "image", "Image", "", "Image to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this image before deleting it");
   RNA_def_boolean(func,
@@ -1395,9 +1395,9 @@ void RNA_def_main_images(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this image");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_images_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_images_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_lattices(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1409,23 +1409,23 @@ void RNA_def_main_lattices(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataLattices");
   srna = RNA_def_struct(brna, "BlendDataLattices", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Lattices", "Collection of lattices");
+  RNA_def_struct_ui_text(*srna, "Main Lattices", "Collection of lattices");
 
-  func = RNA_def_function(srna, "new", "rna_Main_lattices_new");
-  RNA_def_function_ui_description(func, "Add a new lattice to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_lattices_new");
+  RNA_def_function_ui_description(*func, "Add a new lattice to the main database");
   parm = RNA_def_string(func, "name", "Lattice", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "lattice", "Lattice", "", "New lattice data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a lattice from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a lattice from the current blendfile");
   parm = RNA_def_pointer(func, "lattice", "Lattice", "", "Lattice to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1440,9 +1440,9 @@ void RNA_def_main_lattices(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this lattice data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_lattices_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_lattices_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_curves(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1453,26 +1453,26 @@ void RNA_def_main_curves(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataCurves");
   srna = RNA_def_struct(brna, "BlendDataCurves", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Curves", "Collection of curves");
+  RNA_def_struct_ui_text(*srna, "Main Curves", "Collection of curves");
 
-  func = RNA_def_function(srna, "new", "rna_Main_curves_new");
-  RNA_def_function_ui_description(func, "Add a new curve to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_curves_new");
+  RNA_def_function_ui_description(*func, "Add a new curve to the main database");
   parm = RNA_def_string(func, "name", "Curve", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(
       func, "type", rna_enum_object_type_curve_items, 0, "Type", "The type of curve to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "curve", "Curve", "", "New curve data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a curve from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a curve from the current blendfile");
   parm = RNA_def_pointer(func, "curve", "Curve", "", "Curve to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1487,9 +1487,9 @@ void RNA_def_main_curves(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this curve data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_curves_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_curves_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_metaballs(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1500,23 +1500,23 @@ void RNA_def_main_metaballs(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataMetaBalls");
   srna = RNA_def_struct(brna, "BlendDataMetaBalls", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Metaballs", "Collection of metaballs");
+  RNA_def_struct_ui_text(*srna, "Main Metaballs", "Collection of metaballs");
 
-  func = RNA_def_function(srna, "new", "rna_Main_metaballs_new");
-  RNA_def_function_ui_description(func, "Add a new metaball to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_metaballs_new");
+  RNA_def_function_ui_description(*func, "Add a new metaball to the main database");
   parm = RNA_def_string(func, "name", "MetaBall", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "metaball", "MetaBall", "", "New metaball data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a metaball from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a metaball from the current blendfile");
   parm = RNA_def_pointer(func, "metaball", "MetaBall", "", "Metaball to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1531,9 +1531,9 @@ void RNA_def_main_metaballs(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this metaball data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_metaballs_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_metaballs_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_fonts(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1544,14 +1544,14 @@ void RNA_def_main_fonts(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataFonts");
   srna = RNA_def_struct(brna, "BlendDataFonts", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Fonts", "Collection of fonts");
+  RNA_def_struct_ui_text(*srna, "Main Fonts", "Collection of fonts");
 
-  func = RNA_def_function(srna, "load", "rna_Main_fonts_load");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Load a new font into the main database");
+  func = RNA_def_function(*srna, "load", "rna_Main_fonts_load");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Load a new font into the main database");
   parm = RNA_def_string_file_path(
       func, "filepath", "File Path", 0, "", "path of the font to load");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   RNA_def_boolean(func,
                   "check_existing",
                   false,
@@ -1559,15 +1559,15 @@ void RNA_def_main_fonts(BlenderRNA *brna, PropertyRNA *cprop)
                   "Using existing data-block if this file is already loaded");
   /* return type */
   parm = RNA_def_pointer(func, "vfont", "VectorFont", "", "New font data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a font from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a font from the current blendfile");
   parm = RNA_def_pointer(func, "vfont", "VectorFont", "", "Font to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this font before deleting it");
   RNA_def_boolean(
@@ -1575,9 +1575,9 @@ void RNA_def_main_fonts(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this font");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_fonts_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_fonts_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_textures(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1588,26 +1588,26 @@ void RNA_def_main_textures(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataTextures");
   srna = RNA_def_struct(brna, "BlendDataTextures", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Textures", "Collection of textures");
+  RNA_def_struct_ui_text(*srna, "Main Textures", "Collection of textures");
 
-  func = RNA_def_function(srna, "new", "rna_Main_textures_new");
-  RNA_def_function_ui_description(func, "Add a new texture to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_textures_new");
+  RNA_def_function_ui_description(*func, "Add a new texture to the main database");
   parm = RNA_def_string(func, "name", "Texture", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(
       func, "type", rna_enum_texture_type_items, 0, "Type", "The type of texture to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "texture", "Texture", "", "New texture data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a texture from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a texture from the current blendfile");
   parm = RNA_def_pointer(func, "texture", "Texture", "", "Texture to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this texture before deleting it");
   RNA_def_boolean(func,
@@ -1618,9 +1618,9 @@ void RNA_def_main_textures(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this texture");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_textures_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_textures_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_brushes(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1631,12 +1631,12 @@ void RNA_def_main_brushes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataBrushes");
   srna = RNA_def_struct(brna, "BlendDataBrushes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Brushes", "Collection of brushes");
+  RNA_def_struct_ui_text(*srna, "Main Brushes", "Collection of brushes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_brushes_new");
-  RNA_def_function_ui_description(func, "Add a new brush to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_brushes_new");
+  RNA_def_function_ui_description(*func, "Add a new brush to the main database");
   parm = RNA_def_string(func, "name", "Brush", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(func,
                       "mode",
                       rna_enum_object_mode_items,
@@ -1645,15 +1645,15 @@ void RNA_def_main_brushes(BlenderRNA *brna, PropertyRNA *cprop)
                       "Paint Mode for the new brush");
   /* return type */
   parm = RNA_def_pointer(func, "brush", "Brush", "", "New brush data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a brush from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a brush from the current blendfile");
   parm = RNA_def_pointer(func, "brush", "Brush", "", "Brush to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this brush before deleting it");
   RNA_def_boolean(func,
@@ -1664,14 +1664,14 @@ void RNA_def_main_brushes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this brush");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_brushes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_brushes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "create_gpencil_data", "rna_Main_brush_gpencil_data");
-  RNA_def_function_ui_description(func, "Add Grease Pencil brush settings");
+  func = RNA_def_function(*srna, "create_gpencil_data", "rna_Main_brush_gpencil_data");
+  RNA_def_function_ui_description(*func, "Add Grease Pencil brush settings");
   parm = RNA_def_pointer(func, "brush", "Brush", "", "Brush");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
 }
 
 void RNA_def_main_worlds(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1683,23 +1683,23 @@ void RNA_def_main_worlds(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataWorlds");
   srna = RNA_def_struct(brna, "BlendDataWorlds", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Worlds", "Collection of worlds");
+  RNA_def_struct_ui_text(*srna, "Main Worlds", "Collection of worlds");
 
-  func = RNA_def_function(srna, "new", "rna_Main_worlds_new");
-  RNA_def_function_ui_description(func, "Add a new world to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_worlds_new");
+  RNA_def_function_ui_description(*func, "Add a new world to the main database");
   parm = RNA_def_string(func, "name", "World", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "world", "World", "", "New world data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a world from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a world from the current blendfile");
   parm = RNA_def_pointer(func, "world", "World", "", "World to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this world before deleting it");
   RNA_def_boolean(func,
@@ -1710,9 +1710,9 @@ void RNA_def_main_worlds(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this world");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_worlds_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_worlds_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_collections(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1724,23 +1724,23 @@ void RNA_def_main_collections(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataCollections");
   srna = RNA_def_struct(brna, "BlendDataCollections", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Collections", "Collection of collections");
+  RNA_def_struct_ui_text(*srna, "Main Collections", "Collection of collections");
 
-  func = RNA_def_function(srna, "new", "rna_Main_collections_new");
-  RNA_def_function_ui_description(func, "Add a new collection to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_collections_new");
+  RNA_def_function_ui_description(*func, "Add a new collection to the main database");
   parm = RNA_def_string(func, "name", "Collection", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "collection", "Collection", "", "New collection data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_ui_description(func, "Remove a collection from the current blendfile");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_ui_description(*func, "Remove a collection from the current blendfile");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "collection", "Collection", "", "Collection to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this collection before deleting it");
   RNA_def_boolean(func,
@@ -1751,9 +1751,9 @@ void RNA_def_main_collections(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this collection");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_collections_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_collections_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_speakers(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1765,23 +1765,23 @@ void RNA_def_main_speakers(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataSpeakers");
   srna = RNA_def_struct(brna, "BlendDataSpeakers", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Speakers", "Collection of speakers");
+  RNA_def_struct_ui_text(*srna, "Main Speakers", "Collection of speakers");
 
-  func = RNA_def_function(srna, "new", "rna_Main_speakers_new");
-  RNA_def_function_ui_description(func, "Add a new speaker to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_speakers_new");
+  RNA_def_function_ui_description(*func, "Add a new speaker to the main database");
   parm = RNA_def_string(func, "name", "Speaker", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "speaker", "Speaker", "", "New speaker data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a speaker from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a speaker from the current blendfile");
   parm = RNA_def_pointer(func, "speaker", "Speaker", "", "Speaker to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1796,9 +1796,9 @@ void RNA_def_main_speakers(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this speaker data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_speakers_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_speakers_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_texts(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1810,23 +1810,23 @@ void RNA_def_main_texts(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataTexts");
   srna = RNA_def_struct(brna, "BlendDataTexts", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Texts", "Collection of texts");
+  RNA_def_struct_ui_text(*srna, "Main Texts", "Collection of texts");
 
-  func = RNA_def_function(srna, "new", "rna_Main_texts_new");
-  RNA_def_function_ui_description(func, "Add a new text to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_texts_new");
+  RNA_def_function_ui_description(*func, "Add a new text to the main database");
   parm = RNA_def_string(func, "name", "Text", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "text", "Text", "", "New text data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_ui_description(func, "Remove a text from the current blendfile");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_ui_description(*func, "Remove a text from the current blendfile");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "text", "Text", "", "Text to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this text before deleting it");
   RNA_def_boolean(
@@ -1835,22 +1835,22 @@ void RNA_def_main_texts(BlenderRNA *brna, PropertyRNA *cprop)
       func, "do_ui_user", true, "", "Make sure interface does not reference this text");
 
   /* load func */
-  func = RNA_def_function(srna, "load", "rna_Main_texts_load");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Add a new text to the main database from a file");
+  func = RNA_def_function(*srna, "load", "rna_Main_texts_load");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add a new text to the main database from a file");
   parm = RNA_def_string_file_path(
       func, "filepath", "Path", FILE_MAX, "", "path for the data-block");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   parm = RNA_def_boolean(
       func, "internal", false, "Make internal", "Make text file internal after loading");
   /* return type */
   parm = RNA_def_pointer(func, "text", "Text", "", "New text data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "tag", "rna_Main_texts_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_texts_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_sounds(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1862,14 +1862,14 @@ void RNA_def_main_sounds(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataSounds");
   srna = RNA_def_struct(brna, "BlendDataSounds", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Sounds", "Collection of sounds");
+  RNA_def_struct_ui_text(*srna, "Main Sounds", "Collection of sounds");
 
   /* load func */
-  func = RNA_def_function(srna, "load", "rna_Main_sounds_load");
-  RNA_def_function_ui_description(func, "Add a new sound to the main database from a file");
+  func = RNA_def_function(*srna, "load", "rna_Main_sounds_load");
+  RNA_def_function_ui_description(*func, "Add a new sound to the main database from a file");
   parm = RNA_def_string_file_path(
       func, "filepath", "Path", FILE_MAX, "", "path for the data-block");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   RNA_def_boolean(func,
                   "check_existing",
                   false,
@@ -1877,15 +1877,15 @@ void RNA_def_main_sounds(BlenderRNA *brna, PropertyRNA *cprop)
                   "Using existing data-block if this file is already loaded");
   /* return type */
   parm = RNA_def_pointer(func, "sound", "Sound", "", "New text data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a sound from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a sound from the current blendfile");
   parm = RNA_def_pointer(func, "sound", "Sound", "", "Sound to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this sound before deleting it");
   RNA_def_boolean(func,
@@ -1896,9 +1896,9 @@ void RNA_def_main_sounds(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this sound");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_sounds_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_sounds_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_armatures(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1910,23 +1910,23 @@ void RNA_def_main_armatures(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataArmatures");
   srna = RNA_def_struct(brna, "BlendDataArmatures", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Armatures", "Collection of armatures");
+  RNA_def_struct_ui_text(*srna, "Main Armatures", "Collection of armatures");
 
-  func = RNA_def_function(srna, "new", "rna_Main_armatures_new");
-  RNA_def_function_ui_description(func, "Add a new armature to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_armatures_new");
+  RNA_def_function_ui_description(*func, "Add a new armature to the main database");
   parm = RNA_def_string(func, "name", "Armature", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "armature", "Armature", "", "New armature data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove an armature from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove an armature from the current blendfile");
   parm = RNA_def_pointer(func, "armature", "Armature", "", "Armature to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -1941,9 +1941,9 @@ void RNA_def_main_armatures(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this armature data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_armatures_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_armatures_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_actions(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -1954,23 +1954,23 @@ void RNA_def_main_actions(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataActions");
   srna = RNA_def_struct(brna, "BlendDataActions", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Actions", "Collection of actions");
+  RNA_def_struct_ui_text(*srna, "Main Actions", "Collection of actions");
 
-  func = RNA_def_function(srna, "new", "rna_Main_actions_new");
-  RNA_def_function_ui_description(func, "Add a new action to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_actions_new");
+  RNA_def_function_ui_description(*func, "Add a new action to the main database");
   parm = RNA_def_string(func, "name", "Action", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "action", "Action", "", "New action data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove an action from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove an action from the current blendfile");
   parm = RNA_def_pointer(func, "action", "Action", "", "Action to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this action before deleting it");
   RNA_def_boolean(func,
@@ -1981,9 +1981,9 @@ void RNA_def_main_actions(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this action");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_actions_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_actions_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_particles(BlenderRNA *brna, PropertyRNA *cprop)
@@ -1995,26 +1995,26 @@ void RNA_def_main_particles(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataParticles");
   srna = RNA_def_struct(brna, "BlendDataParticles", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Particle Settings", "Collection of particle settings");
+  RNA_def_struct_ui_text(*srna, "Main Particle Settings", "Collection of particle settings");
 
-  func = RNA_def_function(srna, "new", "rna_Main_particles_new");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "new", "rna_Main_particles_new");
+  RNA_def_function_ui_description(*func,
                                   "Add a new particle settings instance to the main database");
   parm = RNA_def_string(func, "name", "ParticleSettings", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(
       func, "particle", "ParticleSettings", "", "New particle settings data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   RNA_def_function_ui_description(
-      func, "Remove a particle settings instance from the current blendfile");
+      *func, "Remove a particle settings instance from the current blendfile");
   parm = RNA_def_pointer(func, "particle", "ParticleSettings", "", "Particle Settings to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -2031,9 +2031,9 @@ void RNA_def_main_particles(BlenderRNA *brna, PropertyRNA *cprop)
                   "",
                   "Make sure interface does not reference this particle settings");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_particles_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_particles_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_palettes(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2045,23 +2045,23 @@ void RNA_def_main_palettes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataPalettes");
   srna = RNA_def_struct(brna, "BlendDataPalettes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Palettes", "Collection of palettes");
+  RNA_def_struct_ui_text(*srna, "Main Palettes", "Collection of palettes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_palettes_new");
-  RNA_def_function_ui_description(func, "Add a new palette to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_palettes_new");
+  RNA_def_function_ui_description(*func, "Add a new palette to the main database");
   parm = RNA_def_string(func, "name", "Palette", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "palette", "Palette", "", "New palette data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a palette from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a palette from the current blendfile");
   parm = RNA_def_pointer(func, "palette", "Palette", "", "Palette to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this palette before deleting it");
   RNA_def_boolean(func,
@@ -2072,9 +2072,9 @@ void RNA_def_main_palettes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this palette");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_palettes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_palettes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_cachefiles(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -2085,11 +2085,11 @@ void RNA_def_main_cachefiles(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataCacheFiles");
   srna = RNA_def_struct(brna, "BlendDataCacheFiles", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Cache Files", "Collection of cache files");
+  RNA_def_struct_ui_text(*srna, "Main Cache Files", "Collection of cache files");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_cachefiles_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_cachefiles_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_paintcurves(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -2100,11 +2100,11 @@ void RNA_def_main_paintcurves(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataPaintCurves");
   srna = RNA_def_struct(brna, "BlendDataPaintCurves", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Paint Curves", "Collection of paint curves");
+  RNA_def_struct_ui_text(*srna, "Main Paint Curves", "Collection of paint curves");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_paintcurves_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_paintcurves_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 void RNA_def_main_annotations(BlenderRNA *brna, PropertyRNA *cprop)
 {
@@ -2115,27 +2115,27 @@ void RNA_def_main_annotations(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataAnnotations");
   srna = RNA_def_struct(brna, "BlendDataAnnotations", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Annotations", "Collection of annotations");
+  RNA_def_struct_ui_text(*srna, "Main Annotations", "Collection of annotations");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_gpencils_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_gpencils_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "new", "rna_Main_annotations_new");
-  RNA_def_function_ui_description(func, "Add a new annotation data-block to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_annotations_new");
+  RNA_def_function_ui_description(*func, "Add a new annotation data-block to the main database");
   parm = RNA_def_string(func, "name", "Annotation", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "annotation", "Annotation", "", "New annotation data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove annotation instance from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove annotation instance from the current blendfile");
   parm = RNA_def_pointer(func, "annotation", "Annotation", "", "Grease Pencil to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this annotation before deleting it");
   RNA_def_boolean(func,
@@ -2156,29 +2156,30 @@ void RNA_def_main_grease_pencil(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataGreasePencilsV3");
   srna = RNA_def_struct(brna, "BlendDataGreasePencilsV3", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Grease Pencils", "Collection of Grease Pencils");
+  RNA_def_struct_ui_text(*srna, "Main Grease Pencils", "Collection of Grease Pencils");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_grease_pencils_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_grease_pencils_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "new", "rna_Main_grease_pencils_new");
-  RNA_def_function_ui_description(func, "Add a new Grease Pencil data-block to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_grease_pencils_new");
+  RNA_def_function_ui_description(*func,
+                                  "Add a new Grease Pencil data-block to the main database");
   parm = RNA_def_string(func, "name", "GreasePencil", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(
       func, "grease_pencil", "GreasePencil", "", "New Grease Pencil data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func,
                                   "Remove a Grease Pencil instance from the current blendfile");
   parm = RNA_def_pointer(func, "grease_pencil", "GreasePencil", "", "Grease Pencil to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this Grease Pencil before deleting it");
   RNA_def_boolean(func,
@@ -2199,18 +2200,18 @@ void RNA_def_main_movieclips(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataMovieClips");
   srna = RNA_def_struct(brna, "BlendDataMovieClips", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Movie Clips", "Collection of movie clips");
+  RNA_def_struct_ui_text(*srna, "Main Movie Clips", "Collection of movie clips");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_movieclips_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_movieclips_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a movie clip from the current blendfile.");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a movie clip from the current blendfile.");
   parm = RNA_def_pointer(func, "clip", "MovieClip", "", "Movie clip to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this movie clip before deleting it");
   RNA_def_boolean(func,
@@ -2222,16 +2223,16 @@ void RNA_def_main_movieclips(BlenderRNA *brna, PropertyRNA *cprop)
       func, "do_ui_user", true, "", "Make sure interface does not reference this movie clip");
 
   /* load func */
-  func = RNA_def_function(srna, "load", "rna_Main_movieclip_load");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "load", "rna_Main_movieclip_load");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Add a new movie clip to the main database from a file "
       "(while ``check_existing`` is disabled for consistency with other load functions, "
       "behavior with multiple movie-clips using the same file may incorrectly generate proxies)");
   parm = RNA_def_string_file_path(
       func, "filepath", "Path", FILE_MAX, "", "path for the data-block");
-  RNA_def_parameter_flags(parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_PATH_SUPPORTS_BLEND_RELATIVE, PARM_REQUIRED);
   RNA_def_boolean(func,
                   "check_existing",
                   false,
@@ -2239,8 +2240,8 @@ void RNA_def_main_movieclips(BlenderRNA *brna, PropertyRNA *cprop)
                   "Using existing data-block if this file is already loaded");
   /* return type */
   parm = RNA_def_pointer(func, "clip", "MovieClip", "", "New movie clip data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 }
 
 void RNA_def_main_masks(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2252,30 +2253,30 @@ void RNA_def_main_masks(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataMasks");
   srna = RNA_def_struct(brna, "BlendDataMasks", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Masks", "Collection of masks");
+  RNA_def_struct_ui_text(*srna, "Main Masks", "Collection of masks");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_masks_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_masks_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* new func */
-  func = RNA_def_function(srna, "new", "rna_Main_mask_new");
-  RNA_def_function_ui_description(func, "Add a new mask with a given name to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_mask_new");
+  RNA_def_function_ui_description(*func, "Add a new mask with a given name to the main database");
   parm = RNA_def_string(
       func, "name", nullptr, MAX_ID_NAME - 2, "Mask", "Name of new mask data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "mask", "Mask", "", "New mask data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   /* remove func */
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a mask from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a mask from the current blendfile");
   parm = RNA_def_pointer(func, "mask", "Mask", "", "Mask to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this mask before deleting it");
   RNA_def_boolean(
@@ -2293,27 +2294,28 @@ void RNA_def_main_linestyles(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataLineStyles");
   srna = RNA_def_struct(brna, "BlendDataLineStyles", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Line Styles", "Collection of line styles");
+  RNA_def_struct_ui_text(*srna, "Main Line Styles", "Collection of line styles");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_linestyle_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_linestyle_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
-  func = RNA_def_function(srna, "new", "rna_Main_linestyles_new");
-  RNA_def_function_ui_description(func, "Add a new line style instance to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_linestyles_new");
+  RNA_def_function_ui_description(*func, "Add a new line style instance to the main database");
   parm = RNA_def_string(func, "name", "FreestyleLineStyle", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "linestyle", "FreestyleLineStyle", "", "New line style data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a line style instance from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func,
+                                  "Remove a line style instance from the current blendfile");
   parm = RNA_def_pointer(func, "linestyle", "FreestyleLineStyle", "", "Line style to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(
       func, "do_unlink", true, "", "Unlink all usages of this line style before deleting it");
   RNA_def_boolean(func,
@@ -2334,11 +2336,11 @@ void RNA_def_main_workspaces(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataWorkSpaces");
   srna = RNA_def_struct(brna, "BlendDataWorkSpaces", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Workspaces", "Collection of workspaces");
+  RNA_def_struct_ui_text(*srna, "Main Workspaces", "Collection of workspaces");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_workspaces_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_workspaces_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_lightprobes(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2350,26 +2352,26 @@ void RNA_def_main_lightprobes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataProbes");
   srna = RNA_def_struct(brna, "BlendDataProbes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Light Probes", "Collection of light probes");
+  RNA_def_struct_ui_text(*srna, "Main Light Probes", "Collection of light probes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_lightprobe_new");
-  RNA_def_function_ui_description(func, "Add a new light probe to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_lightprobe_new");
+  RNA_def_function_ui_description(*func, "Add a new light probe to the main database");
   parm = RNA_def_string(func, "name", "Probe", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_enum(
       func, "type", rna_enum_lightprobes_type_items, 0, "Type", "The type of light probe to add");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "lightprobe", "LightProbe", "", "New light probe data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a light probe from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a light probe from the current blendfile");
   parm = RNA_def_pointer(func, "lightprobe", "LightProbe", "", "Light probe to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -2384,9 +2386,9 @@ void RNA_def_main_lightprobes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this light probe");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_lightprobes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_lightprobes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_hair_curves(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2398,23 +2400,23 @@ void RNA_def_main_hair_curves(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataHairCurves");
   srna = RNA_def_struct(brna, "BlendDataHairCurves", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Hair Curves", "Collection of hair curves");
+  RNA_def_struct_ui_text(*srna, "Main Hair Curves", "Collection of hair curves");
 
-  func = RNA_def_function(srna, "new", "rna_Main_hair_curves_new");
-  RNA_def_function_ui_description(func, "Add a new hair to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_hair_curves_new");
+  RNA_def_function_ui_description(*func, "Add a new hair to the main database");
   parm = RNA_def_string(func, "name", "Curves", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "curves", "Curves", "", "New curves data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a curves data-block from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a curves data-block from the current blendfile");
   parm = RNA_def_pointer(func, "curves", "Curves", "", "Curves data-block to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -2429,9 +2431,9 @@ void RNA_def_main_hair_curves(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this curves data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_hair_curves_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_hair_curves_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_pointclouds(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2443,23 +2445,23 @@ void RNA_def_main_pointclouds(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataPointClouds");
   srna = RNA_def_struct(brna, "BlendDataPointClouds", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Point Clouds", "Collection of point clouds");
+  RNA_def_struct_ui_text(*srna, "Main Point Clouds", "Collection of point clouds");
 
-  func = RNA_def_function(srna, "new", "rna_Main_pointclouds_new");
-  RNA_def_function_ui_description(func, "Add a new point cloud to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_pointclouds_new");
+  RNA_def_function_ui_description(*func, "Add a new point cloud to the main database");
   parm = RNA_def_string(func, "name", "PointCloud", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "pointcloud", "PointCloud", "", "New point cloud data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a point cloud from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a point cloud from the current blendfile");
   parm = RNA_def_pointer(func, "pointcloud", "PointCloud", "", "Point cloud to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -2477,9 +2479,9 @@ void RNA_def_main_pointclouds(BlenderRNA *brna, PropertyRNA *cprop)
                   "",
                   "Make sure interface does not reference this point cloud data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_pointclouds_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_pointclouds_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 void RNA_def_main_volumes(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2491,23 +2493,23 @@ void RNA_def_main_volumes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendDataVolumes");
   srna = RNA_def_struct(brna, "BlendDataVolumes", nullptr);
   RNA_def_struct_sdna(srna, "Main");
-  RNA_def_struct_ui_text(srna, "Main Volumes", "Collection of volumes");
+  RNA_def_struct_ui_text(*srna, "Main Volumes", "Collection of volumes");
 
-  func = RNA_def_function(srna, "new", "rna_Main_volumes_new");
-  RNA_def_function_ui_description(func, "Add a new volume to the main database");
+  func = RNA_def_function(*srna, "new", "rna_Main_volumes_new");
+  RNA_def_function_ui_description(*func, "Add a new volume to the main database");
   parm = RNA_def_string(func, "name", "Volume", 0, "", "New name for the data-block");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "volume", "Volume", "", "New volume data-block");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_Main_ID_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove a volume from the current blendfile");
+  func = RNA_def_function(*srna, "remove", "rna_Main_ID_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a volume from the current blendfile");
   parm = RNA_def_pointer(func, "volume", "Volume", "", "Volume to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   RNA_def_boolean(func,
                   "do_unlink",
                   true,
@@ -2522,9 +2524,9 @@ void RNA_def_main_volumes(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_boolean(
       func, "do_ui_user", true, "", "Make sure interface does not reference this volume data");
 
-  func = RNA_def_function(srna, "tag", "rna_Main_volumes_tag");
+  func = RNA_def_function(*srna, "tag", "rna_Main_volumes_tag");
   parm = RNA_def_boolean(func, "value", false, "Value", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 }  // namespace blender

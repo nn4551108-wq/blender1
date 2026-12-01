@@ -51,7 +51,7 @@ Alembic::Abc::OObject ABCPointsWriter::get_alembic_object() const
   return abc_points_;
 }
 
-Alembic::Abc::OCompoundProperty ABCPointsWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCPointsWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props(abc_points_schema_);
 }
@@ -86,26 +86,26 @@ void ABCPointsWriter::do_write(HierarchyContext &context)
   std::vector<float> widths;
   std::vector<uint64_t> ids;
 
-  ParticleSystem *psys = context.particle_system;
+  ParticleSystem &psys = *context.particle_system;
   ParticleKey state;
   ParticleSimulationData sim;
   sim.depsgraph = args_.depsgraph;
   sim.scene = DEG_get_evaluated_scene(args_.depsgraph);
   sim.ob = context.object;
-  sim.psys = psys;
+  sim.psys = &psys;
 
-  psys_sim_data_init(&sim);
+  psys_sim_data_init(sim);
 
   uint64_t index = 0;
-  for (int p = 0; p < psys->totpart; p++) {
+  for (int p = 0; p < psys.totpart; p++) {
     float pos[3], vel[3];
 
-    if (psys->particles[p].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
+    if (psys.particles[p].flag & (PARS_NO_DISP | PARS_UNEXIST)) {
       continue;
     }
 
     state.time = DEG_get_ctime(args_.depsgraph);
-    if (psys_get_particle_state(&sim, p, &state, false) == 0) {
+    if (psys_get_particle_state(sim, p, state, false) == 0) {
       continue;
     }
 
@@ -113,16 +113,16 @@ void ABCPointsWriter::do_write(HierarchyContext &context)
     mul_v3_m4v3(pos, context.object->world_to_object().ptr(), state.co);
 
     /* velocity */
-    sub_v3_v3v3(vel, state.co, psys->particles[p].prev_state.co);
+    sub_v3_v3v3(vel, state.co, psys.particles[p].prev_state.co);
 
     /* Convert Z-up to Y-up. */
     points.emplace_back(pos[0], pos[2], -pos[1]);
     velocities.emplace_back(vel[0], vel[2], -vel[1]);
-    widths.push_back(psys->particles[p].size);
+    widths.push_back(psys.particles[p].size);
     ids.push_back(index++);
   }
 
-  psys_sim_data_free(&sim);
+  psys_sim_data_free(sim);
 
   Alembic::Abc::P3fArraySample psample(points);
   Alembic::Abc::UInt64ArraySample idsample(ids);
@@ -131,7 +131,7 @@ void ABCPointsWriter::do_write(HierarchyContext &context)
   Alembic::AbcGeom::OFloatGeomParam::Sample wsample(wsample_array, kVertexScope);
 
   OPointsSchema::Sample sample(psample, idsample, vsample, wsample);
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   sample.setSelfBounds(bounding_box_);
   abc_points_schema_.set(sample);
 }
@@ -153,24 +153,24 @@ Alembic::Abc::OObject ABCPointCloudWriter::get_alembic_object() const
   return abc_points_;
 }
 
-Alembic::Abc::OCompoundProperty ABCPointCloudWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCPointCloudWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props(abc_points_schema_);
 }
 
 void ABCPointCloudWriter::do_write(HierarchyContext &context)
 {
-  const PointCloud *pointcloud = id_cast<const PointCloud *>(context.object->data);
+  const PointCloud &pointcloud = *id_cast<const PointCloud *>(context.object->data);
 
   OPointsSchema::Sample sample;
 
   std::vector<Imath::V3f> points;
-  get_positions(pointcloud->positions(), points);
+  get_positions(pointcloud.positions(), points);
   sample.setPositions(points);
 
   std::vector<uint64_t> ids;
-  ids.resize(pointcloud->totpoint);
-  const VArraySpan point_ids = *pointcloud->attributes().lookup<int>("id", bke::AttrDomain::Point);
+  ids.resize(pointcloud.totpoint);
+  const VArraySpan point_ids = *pointcloud.attributes().lookup<int>("id", bke::AttrDomain::Point);
   if (point_ids.is_empty()) {
     /* Fill ids from 0 to size - 1 if we do not have any as Alembic requires a sample to have ids.
      */
@@ -183,7 +183,7 @@ void ABCPointCloudWriter::do_write(HierarchyContext &context)
   }
   sample.setIds(ids);
 
-  VArray<float> radii = pointcloud->radius();
+  VArray<float> radii = pointcloud.radius();
   std::vector<float> widths;
   if (!radii.is_empty()) {
     Alembic::AbcGeom::GeometryScope scope = kVertexScope;
@@ -204,24 +204,24 @@ void ABCPointCloudWriter::do_write(HierarchyContext &context)
   }
 
   std::vector<Imath::V3f> velocities;
-  if (get_velocities(pointcloud->attributes(), velocities)) {
+  if (get_velocities(pointcloud.attributes(), velocities)) {
     sample.setVelocities(velocities);
   }
 
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   sample.setSelfBounds(bounding_box_);
   abc_points_schema_.set(sample);
 
   write_arb_geo_params(pointcloud, *context.object, abc_points_schema_.getNumSamples());
 }
 
-void ABCPointCloudWriter::write_arb_geo_params(const PointCloud *pointcloud,
+void ABCPointCloudWriter::write_arb_geo_params(const PointCloud &pointcloud,
                                                const Object &object,
                                                const size_t num_geom_samples)
 {
   Alembic::Abc::OCompoundProperty arb_geom_params = abc_points_schema_.getArbGeomParams();
 
-  const bke::AttributeAccessor attributes = pointcloud->attributes();
+  const bke::AttributeAccessor attributes = pointcloud.attributes();
 
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     /* Skip "internal" Blender properties and attributes dealt with elsewhere. */

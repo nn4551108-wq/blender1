@@ -85,8 +85,8 @@ struct SGLSLEditMeshToTangent {
 
   mikk::float3 GetPosition(const uint face_num, const uint vert_index)
   {
-    const BMLoop *l = GetLoop(face_num, vert_index);
-    return mikk::float3(l->v->co);
+    const BMLoop &l = *GetLoop(face_num, vert_index);
+    return mikk::float3(l.v->co);
   }
 
   mikk::float3 GetTexCoord(const uint face_num, const uint vert_index)
@@ -98,7 +98,7 @@ struct SGLSLEditMeshToTangent {
     }
     const float *orco_p = orco[BM_elem_index_get(l->v)];
     float u, v;
-    map_to_sphere(&u, &v, orco_p[0], orco_p[1], orco_p[2]);
+    map_to_sphere(&u, v, orco_p[0], orco_p[1], orco_p[2]);
     return mikk::float3(u, v, 1.0f);
   }
 
@@ -127,7 +127,7 @@ struct SGLSLEditMeshToTangent {
     copy_v4_fl4(p_res, T.x, T.y, T.z, orientation ? 1.0f : -1.0f);
   }
 
-  bool has_uv()
+  bool has_uv() const
   {
     return cd_loop_uv_offset != -1;
   }
@@ -149,7 +149,7 @@ struct SGLSLEditMeshToTangent {
 };
 
 static void calc_face_as_quad_map(const Span<std::array<BMLoop *, 3>> looptris,
-                                  BMesh &bm,
+                                  const BMesh &bm,
                                   int &totface,
                                   int &num_face_as_quad_map,
                                   int *&face_as_quad_map)
@@ -202,7 +202,7 @@ Array<Array<float4>> BKE_editmesh_uv_tangents_calc(BMesh *bm,
     /* needed for face normal lookups */
     htype_index |= BM_FACE;
   }
-  BM_mesh_elem_index_ensure(bm, htype_index);
+  BM_mesh_elem_index_ensure(*bm, htype_index);
 
   threading::parallel_for(uv_names.index_range(), 1, [&](const IndexRange range) {
     for (const int n : range) {
@@ -215,7 +215,7 @@ Array<Array<float4>> BKE_editmesh_uv_tangents_calc(BMesh *bm,
        * (in case it is object-enabled), have to check this is valid. */
       mesh2tangent.corner_normals = corner_normals;
       mesh2tangent.cd_loop_uv_offset = CustomData_get_offset_named(
-          &bm->ldata, CD_PROP_FLOAT2, uv_names[n]);
+          bm->ldata, CD_PROP_FLOAT2, uv_names[n]);
       BLI_assert(mesh2tangent.cd_loop_uv_offset != -1);
 
       mesh2tangent.looptris = looptris;
@@ -257,7 +257,7 @@ Array<float4> BKE_editmesh_orco_tangents_calc(BMesh *bm,
     /* needed for face normal lookups */
     htype_index |= BM_FACE;
   }
-  BM_mesh_elem_index_ensure(bm, htype_index);
+  BM_mesh_elem_index_ensure(*bm, htype_index);
 
   SGLSLEditMeshToTangent mesh2tangent{};
   mesh2tangent.numTessFaces = looptris.size();

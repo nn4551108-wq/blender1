@@ -796,7 +796,7 @@ TEST(math_rotation, DualQuaternionFromMatrix)
         mat.location() + 10, EulerXYZ{frand() * 10.0f, frand() * 10.0f, frand() * 10.0f});
 
     DualQuaternion expect;
-    mat4_to_dquat((DualQuat *)&expect.quat.w, basemat.ptr(), mat.ptr());
+    mat4_to_dquat(*((DualQuat *)&expect.quat.w), basemat.ptr(), mat.ptr());
 
     DualQuaternion dq = to_dual_quaternion(mat, basemat);
     EXPECT_V4_NEAR(float4(dq.quat), float4(expect.quat), 1e-4f);
@@ -827,9 +827,9 @@ TEST(math_rotation, DualQuaternionTransform)
     float3 p0_expect = p0;
     float3 p1_expect = p1;
     float3 p2_expect = p2;
-    mul_v3m3_dq(p0_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
-    mul_v3m3_dq(p1_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
-    mul_v3m3_dq(p2_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
+    mul_v3m3_dq(p0_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
+    mul_v3m3_dq(p1_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
+    mul_v3m3_dq(p2_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
 
     float3 p0_result = transform_point(dq, p0);
     float3 p1_result = transform_point(dq, p1);
@@ -862,9 +862,9 @@ TEST(math_rotation, DualQuaternionTransform)
     float3 p0_expect = p0;
     float3 p1_expect = p1;
     float3 p2_expect = p2;
-    mul_v3m3_dq(p0_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
-    mul_v3m3_dq(p1_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
-    mul_v3m3_dq(p2_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat *>(&dq));
+    mul_v3m3_dq(p0_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
+    mul_v3m3_dq(p1_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
+    mul_v3m3_dq(p2_expect, crazy_space_mat.ptr(), reinterpret_cast<DualQuat &>(dq));
 
     float3 p0_result = transform_point(dq, p0);
     float3 p1_result = transform_point(dq, p1);

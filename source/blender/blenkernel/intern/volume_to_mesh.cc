@@ -67,7 +67,7 @@ struct VolumeToMeshOp {
 
   template<typename GridType>
   typename GridType::Ptr create_grid_with_changed_resolution(const GridType &old_grid,
-                                                             const float resolution_factor)
+                                                             const float resolution_factor) const
   {
     BLI_assert(resolution_factor > 0.0f);
 
@@ -172,7 +172,7 @@ bke::VolumeToMeshDataResult volume_to_mesh_data(const openvdb::GridBase &grid,
           to_mesh_op.error};
 }
 
-Mesh *volume_to_mesh(const openvdb::GridBase &grid,
+Mesh &volume_to_mesh(const openvdb::GridBase &grid,
                      const VolumeToMeshResolution &resolution,
                      const float threshold,
                      const float adaptivity)
@@ -183,7 +183,7 @@ Mesh *volume_to_mesh(const openvdb::GridBase &grid,
 
   const int tot_loops = 3 * mesh_data.tris.size() + 4 * mesh_data.quads.size();
   const int tot_faces = mesh_data.tris.size() + mesh_data.quads.size();
-  Mesh *mesh = BKE_mesh_new_nomain(mesh_data.verts.size(), 0, tot_faces, tot_loops);
+  Mesh &mesh = BKE_mesh_new_nomain(mesh_data.verts.size(), 0, tot_faces, tot_loops);
 
   fill_mesh_from_openvdb_data(mesh_data.verts,
                               mesh_data.tris,
@@ -191,14 +191,14 @@ Mesh *volume_to_mesh(const openvdb::GridBase &grid,
                               0,
                               0,
                               0,
-                              mesh->vert_positions_for_write(),
-                              mesh->face_offsets_for_write(),
-                              mesh->corner_verts_for_write());
+                              mesh.vert_positions_for_write(),
+                              mesh.face_offsets_for_write(),
+                              mesh.corner_verts_for_write());
 
-  mesh_calc_edges(*mesh, false, false);
-  mesh_smooth_set(*mesh, false);
+  mesh_calc_edges(mesh, false, false);
+  mesh_smooth_set(mesh, false);
 
-  mesh->tag_overlapping_none();
+  mesh.tag_overlapping_none();
 
   return mesh;
 }
@@ -207,7 +207,7 @@ Mesh *volume_grid_to_mesh(const openvdb::GridBase &grid,
                           const float threshold,
                           const float adaptivity)
 {
-  return volume_to_mesh(grid, {VOLUME_TO_MESH_RESOLUTION_MODE_GRID}, threshold, adaptivity);
+  return &volume_to_mesh(grid, {VOLUME_TO_MESH_RESOLUTION_MODE_GRID}, threshold, adaptivity);
 }
 
 #endif /* WITH_OPENVDB */

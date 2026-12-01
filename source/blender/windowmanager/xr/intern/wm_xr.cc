@@ -41,33 +41,33 @@ struct wmXrErrorHandlerData {
 
 /* -------------------------------------------------------------------- */
 
-static void wm_xr_error_handler(const GHOST_XrError *error)
+static void wm_xr_error_handler(const GHOST_XrError &error)
 {
-  wmXrErrorHandlerData *handler_data = static_cast<wmXrErrorHandlerData *>(error->customdata);
-  wmWindowManager *wm = handler_data->wm;
-  wmWindow *xr_root_win = wm->xr.runtime ? CTX_wm_window(wm->xr.runtime->b_context) : nullptr;
+  wmXrErrorHandlerData &handler_data = *static_cast<wmXrErrorHandlerData *>(error.customdata);
+  wmWindowManager &wm = *handler_data.wm;
+  wmWindow *xr_root_win = wm.xr.runtime ? CTX_wm_window(*wm.xr.runtime->b_context) : nullptr;
 
-  BKE_reports_clear(&wm->runtime->reports);
-  WM_global_report(RPT_ERROR, error->user_message);
+  BKE_reports_clear(&wm.runtime->reports);
+  WM_global_report(RPT_ERROR, error.user_message);
   /* Internally rely on the first WM window as a fallback when `xr_root_win` is nullptr. */
-  WM_report_banner_show(wm, xr_root_win);
+  WM_report_banner_show(&wm, xr_root_win);
 
-  if (wm->xr.runtime) {
+  if (wm.xr.runtime) {
     /* Just play safe and destroy the entire runtime data, including context. */
-    wm_xr_runtime_data_free(&wm->xr.runtime);
+    wm_xr_runtime_data_free(&wm.xr.runtime);
   }
 }
 
-bool wm_xr_init(bContext *C)
+bool wm_xr_init(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  if (wm->xr.runtime && wm->xr.runtime->ghost_context) {
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  if (wm.xr.runtime && wm.xr.runtime->ghost_context) {
     return true;
   }
   static wmXrErrorHandlerData error_customdata;
 
   /* Set up error handling. */
-  error_customdata.wm = wm;
+  error_customdata.wm = &wm;
   GHOST_XrErrorHandler(wm_xr_error_handler, &error_customdata);
 
   {
@@ -118,7 +118,7 @@ bool wm_xr_init(bContext *C)
 #endif
 
     GHOST_IXrContext *ghost_context;
-    if (!(ghost_context = GHOST_XrContextCreate(&create_info))) {
+    if (!(ghost_context = GHOST_XrContextCreate(create_info))) {
       return false;
     }
 
@@ -130,44 +130,44 @@ bool wm_xr_init(bContext *C)
     GHOST_XrPassthroughEnabledFunc(ghost_context, wm_xr_passthrough_enabled);
     GHOST_XrDisablePassthroughFunc(ghost_context, wm_xr_disable_passthrough);
 
-    if (!wm->xr.runtime) {
-      wm->xr.runtime = wm_xr_runtime_data_create();
-      wm->xr.runtime->ghost_context = ghost_context;
+    if (!wm.xr.runtime) {
+      wm.xr.runtime = wm_xr_runtime_data_create();
+      wm.xr.runtime->ghost_context = ghost_context;
 
       /* Create a minimal XR-specific context. */
-      wm->xr.runtime->b_context = CTX_create();
+      wm.xr.runtime->b_context = &CTX_create();
 
       /* Base Main and WM pointers. */
-      CTX_wm_manager_set(wm->xr.runtime->b_context, CTX_wm_manager(C));
-      CTX_data_main_set(wm->xr.runtime->b_context, CTX_data_main(C));
+      CTX_wm_manager_set(*wm.xr.runtime->b_context, CTX_wm_manager(C));
+      CTX_data_main_set(*wm.xr.runtime->b_context, CTX_data_main(&C));
 
       /* Create the XR offscreen area (independent of any bScreen). */
-      wm->xr.runtime->offscreen_area = ED_area_offscreen_create(CTX_wm_window(C), SPACE_VIEW3D);
-      WM_xr_session_context_ensure(&wm->xr, wm);
+      wm.xr.runtime->offscreen_area = &ED_area_offscreen_create(CTX_wm_window(C), SPACE_VIEW3D);
+      WM_xr_session_context_ensure(wm.xr, &wm);
     }
   }
-  BLI_assert(wm->xr.runtime && wm->xr.runtime->ghost_context && wm->xr.runtime->b_context);
+  BLI_assert(wm.xr.runtime && wm.xr.runtime->ghost_context && wm.xr.runtime->b_context);
 
   return true;
 }
 
-void wm_xr_exit(wmWindowManager *wm)
+void wm_xr_exit(wmWindowManager &wm)
 {
-  if (wm->xr.runtime != nullptr) {
-    wm_xr_runtime_data_free(&wm->xr.runtime);
+  if (wm.xr.runtime != nullptr) {
+    wm_xr_runtime_data_free(&wm.xr.runtime);
   }
 
   /* See #wm_xr_data_free for logic that frees window-manager XR data
    * that may exist even when built without XR. */
 }
 
-bool wm_xr_events_handle(wmWindowManager *wm)
+bool wm_xr_events_handle(wmWindowManager &wm)
 {
-  if (wm->xr.runtime && wm->xr.runtime->ghost_context) {
-    GHOST_XrEventsHandle(wm->xr.runtime->ghost_context);
+  if (wm.xr.runtime && wm.xr.runtime->ghost_context) {
+    GHOST_XrEventsHandle(wm.xr.runtime->ghost_context);
 
     /* Process OpenXR action events. */
-    if (WM_xr_session_is_ready(&wm->xr)) {
+    if (WM_xr_session_is_ready(wm.xr)) {
       wm_xr_session_actions_update(wm);
     }
 
@@ -209,14 +209,14 @@ void wm_xr_runtime_data_free(wmXrRuntimeData **runtime)
     BLI_assert(xr_offscreen_area);
 
     wmWindowManager *wm = G_MAIN->wm.first();
-    wmWindow *xr_win = wm_xr_session_root_window_or_fallback_get(wm, (*runtime));
-    WM_event_remove_handlers_by_area(&xr_win->runtime->handlers, xr_offscreen_area);
-    ED_area_offscreen_free(wm, xr_win, xr_offscreen_area);
+    wmWindow &xr_win = *wm_xr_session_root_window_or_fallback_get(wm, *(*runtime));
+    WM_event_remove_handlers_by_area(xr_win.runtime->handlers, xr_offscreen_area);
+    ED_area_offscreen_free(wm, xr_win, *xr_offscreen_area);
 
-    CTX_free((*runtime)->b_context);
+    CTX_free(*(*runtime)->b_context);
 
-    wm_xr_session_data_free(&(*runtime)->session_state);
-    WM_xr_actionmaps_clear(*runtime);
+    wm_xr_session_data_free((*runtime)->session_state);
+    WM_xr_actionmaps_clear(**runtime);
 
     MEM_SAFE_DELETE(*runtime);
     *runtime = nullptr;

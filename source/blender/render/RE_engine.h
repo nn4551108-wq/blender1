@@ -85,22 +85,22 @@ struct RenderEngineType {
   char name[64];
   int flag;
 
-  void (*update)(struct RenderEngine *engine, struct Main *bmain, struct Depsgraph *depsgraph);
+  void (*update)(struct RenderEngine &engine, struct Main *bmain, struct Depsgraph *depsgraph);
 
-  void (*render)(struct RenderEngine *engine, struct Depsgraph *depsgraph);
+  void (*render)(struct RenderEngine &engine, struct Depsgraph *depsgraph);
 
   /* Offline rendering is finished - no more view layers will be rendered.
    *
    * All the pending data is to be communicated from the engine back to Blender. In a possibly
    * most memory-efficient manner (engine might free its database before making Blender to allocate
    * full-frame render result). */
-  void (*render_frame_finish)(struct RenderEngine *engine);
+  void (*render_frame_finish)(struct RenderEngine &engine);
 
-  void (*draw)(struct RenderEngine *engine,
+  void (*draw)(struct RenderEngine &engine,
                const struct bContext *context,
                struct Depsgraph *depsgraph);
 
-  void (*bake)(struct RenderEngine *engine,
+  void (*bake)(struct RenderEngine &engine,
                struct Depsgraph *depsgraph,
                struct Object *object,
                int pass_type,
@@ -108,30 +108,30 @@ struct RenderEngineType {
                int width,
                int height);
 
-  void (*view_update)(struct RenderEngine *engine,
+  void (*view_update)(struct RenderEngine &engine,
                       const struct bContext *context,
                       struct Depsgraph *depsgraph);
-  void (*view_draw)(struct RenderEngine *engine,
+  void (*view_draw)(struct RenderEngine &engine,
                     const struct bContext *context,
                     struct Depsgraph *depsgraph);
-  void (*view_pause)(struct RenderEngine *engine, const struct bContext *context);
-  void (*view_resume)(struct RenderEngine *engine, const struct bContext *context);
+  void (*view_pause)(struct RenderEngine &engine, const struct bContext *context);
+  void (*view_resume)(struct RenderEngine &engine, const struct bContext *context);
 
-  void (*update_script_node)(struct RenderEngine *engine,
+  void (*update_script_node)(struct RenderEngine &engine,
                              struct bNodeTree *ntree,
                              struct bNode *node);
-  void (*update_render_passes)(struct RenderEngine *engine,
+  void (*update_render_passes)(struct RenderEngine &engine,
                                struct Scene *scene,
                                struct ViewLayer *view_layer);
-  void (*update_custom_camera)(struct RenderEngine *engine, struct Camera *cam);
+  void (*update_custom_camera)(struct RenderEngine &engine, struct Camera *cam);
 
   /* RNA integration */
   ExtensionRNA rna_ext;
 };
 
 using update_render_passes_cb_t = void (*)(void *userdata,
-                                           struct Scene *scene,
-                                           struct ViewLayer *view_layer,
+                                           const struct Scene *scene,
+                                           const struct ViewLayer *view_layer,
                                            const char *name,
                                            int channels,
                                            const char *chanid,
@@ -180,8 +180,8 @@ struct RenderEngine {
   bool gpu_restore_context;
 };
 
-RenderEngine *RE_engine_create(RenderEngineType *type);
-void RE_engine_free(RenderEngine *engine);
+RenderEngine &RE_engine_create(RenderEngineType *type);
+void RE_engine_free(RenderEngine &engine);
 
 /**
  * Loads in image into a result, size must match
@@ -232,9 +232,9 @@ void RE_engine_set_error_message(RenderEngine *engine, const char *msg);
 
 bool RE_engine_render(struct Render *re, bool do_all);
 
-bool RE_engine_is_external(const struct Render *re);
+bool RE_engine_is_external(const struct Render &re);
 
-void RE_engine_frame_set(struct RenderEngine *engine, int frame, float subframe);
+void RE_engine_frame_set(struct RenderEngine &engine, int frame, float subframe);
 
 void RE_engine_update_render_passes(struct RenderEngine *engine,
                                     struct Scene *scene,
@@ -249,10 +249,10 @@ void RE_engine_register_pass(struct RenderEngine *engine,
                              const char *chanid,
                              eNodeSocketDatatype type);
 
-bool RE_engine_use_persistent_data(struct RenderEngine *engine);
+bool RE_engine_use_persistent_data(const struct RenderEngine &engine);
 
-struct RenderEngine *RE_engine_get(const struct Render *re);
-struct RenderEngine *RE_view_engine_get(const struct ViewRender *view_render);
+struct RenderEngine *RE_engine_get(const struct Render &re);
+struct RenderEngine *RE_view_engine_get(const struct ViewRender &view_render);
 
 /**
  * Acquire render engine for drawing via its `draw()` callback.
@@ -263,27 +263,27 @@ struct RenderEngine *RE_view_engine_get(const struct ViewRender *view_render);
  * Drawing is possible if the engine has the `draw()` callback and it is in its `render()`
  * callback.
  */
-bool RE_engine_draw_acquire(struct Render *re);
-void RE_engine_draw_release(struct Render *re);
+bool RE_engine_draw_acquire(struct Render &re);
+void RE_engine_draw_release(struct Render &re);
 
 /**
  * GPU context for engine to create and update GPU resources in its own thread,
  * without blocking the main thread. Used by Cycles' display driver to create
  * display textures.
  */
-bool RE_engine_gpu_context_create(struct RenderEngine *engine);
-void RE_engine_gpu_context_destroy(struct RenderEngine *engine);
+bool RE_engine_gpu_context_create(struct RenderEngine &engine);
+void RE_engine_gpu_context_destroy(struct RenderEngine &engine);
 
-bool RE_engine_gpu_context_enable(struct RenderEngine *engine);
-void RE_engine_gpu_context_disable(struct RenderEngine *engine);
+bool RE_engine_gpu_context_enable(struct RenderEngine &engine);
+void RE_engine_gpu_context_disable(struct RenderEngine &engine);
 
-void RE_engine_gpu_context_lock(struct RenderEngine *engine);
-void RE_engine_gpu_context_unlock(struct RenderEngine *engine);
+void RE_engine_gpu_context_lock(struct RenderEngine &engine);
+void RE_engine_gpu_context_unlock(struct RenderEngine &engine);
 
-void RE_engine_view_pause_set(struct RenderEngine *engine, bool pause);
-bool RE_engine_view_pause_get(const struct RenderEngine *engine);
+void RE_engine_view_pause_set(struct RenderEngine &engine, bool pause);
+bool RE_engine_view_pause_get(const struct RenderEngine &engine);
 void RE_engine_view_auto_pause_set(struct RenderEngine *engine, bool pause);
-bool RE_engine_view_pause_notify(struct RenderEngine *engine, const struct bContext *context);
+bool RE_engine_view_pause_notify(struct RenderEngine &engine, const struct bContext *context);
 
 /* Engine Types */
 
@@ -294,11 +294,11 @@ void RE_engines_register(RenderEngineType *render_type);
 RenderEngineType *RE_engines_find(const char *idname);
 bool RE_engines_is_registered(const char *idname);
 
-const rcti *RE_engine_get_current_tiles(struct Render *re, int *r_total_tiles);
-struct RenderData *RE_engine_get_render_data(struct Render *re);
-void RE_bake_engine_set_engine_parameters(struct Render *re,
+const rcti *RE_engine_get_current_tiles(struct Render &re, int &r_total_tiles);
+struct RenderData &RE_engine_get_render_data(struct Render &re);
+void RE_bake_engine_set_engine_parameters(struct Render &re,
                                           struct Main *bmain,
-                                          struct Scene *scene);
+                                          struct Scene &scene);
 
 void RE_engine_free_blender_memory(struct RenderEngine *engine);
 

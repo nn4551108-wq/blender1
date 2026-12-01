@@ -51,7 +51,7 @@ void write_mask_mesh(const Depsgraph &depsgraph,
                      const IndexMask &node_mask,
                      FunctionRef<void(MutableSpan<float>, Span<int>)> write_fn)
 {
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
 
@@ -75,14 +75,14 @@ void write_mask_mesh(const Depsgraph &depsgraph,
 
 static void init_mask_grids(
     Main &bmain,
-    Scene &scene,
+    const Scene &scene,
     Depsgraph &depsgraph,
     Object &object,
     const IndexMask &node_mask,
     FunctionRef<void(const BitGroupVector<> &, int, MutableSpan<float>)> write_fn)
 {
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, &object);
-  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, &object, mmd);
+  const MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, object);
+  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, object, mmd);
 
   SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
@@ -108,7 +108,7 @@ static void init_mask_grids(
 
 static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -118,10 +118,10 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
 
   const Scene &scene = *CTX_data_scene(C);
   Object &ob = *CTX_data_active_object(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
 
-  BKE_sculptsession_update_for_edit(&depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, ob, false);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   IndexMaskMemory memory;
@@ -130,7 +130,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
 
   const InitMode mode = RNA_enum_get<InitMode>(op->ptr, "mode");
   const int seed = BLI_time_now_seconds();
@@ -175,7 +175,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
     }
     case bke::pbvh::Type::Grids: {
       Main &bmain = *CTX_data_main(C);
-      Scene &scene = *CTX_data_scene(C);
+      const Scene &scene = *CTX_data_scene(C);
       const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
       const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
       switch (mode) {
@@ -242,11 +242,11 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
     }
     case bke::pbvh::Type::BMesh: {
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-      const int offset = CustomData_get_offset_named(&ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int offset = CustomData_get_offset_named(ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
       undo::push_nodes(depsgraph, ob, node_mask, undo::Type::Mask);
       node_mask.foreach_index(
           [&](const int i) {
-            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
+            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
               if (BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
                 continue;
               }
@@ -277,7 +277,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
 
   undo::push_end(ob);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
   return OPERATOR_FINISHED;
 }
 

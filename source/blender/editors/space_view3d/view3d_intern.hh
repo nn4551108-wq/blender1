@@ -67,16 +67,16 @@ void view3d_main_region_draw(const bContext *C, ARegion *region);
 /**
  * Information drawn on top of the solid plates and composed data.
  */
-void view3d_draw_region_info(const bContext *C, ARegion *region);
+void view3d_draw_region_info(const bContext &C, ARegion &region);
 
-void view3d_depths_rect_create(ARegion *region, rcti *rect, ViewDepths *r_d);
+void view3d_depths_rect_create(ARegion &region, rcti &rect, ViewDepths &r_d);
 /**
  * Utility function to find the closest Z value, use for auto-depth.
  *
  * \param r_xy: When non-null, set this to the region relative position of the hit.
  */
-float view3d_depth_near_ex(ViewDepths *d, int r_xy[2]);
-float view3d_depth_near(ViewDepths *d);
+float view3d_depth_near_ex(const ViewDepths &d, int r_xy[2]);
+float view3d_depth_near(const ViewDepths &d);
 
 /* view3d_dropboxes.cc */
 
@@ -96,14 +96,14 @@ void VIEW3D_OT_bone_select_menu(wmOperatorType *ot);
 /**
  * For home, center etc.
  */
-void view3d_boxview_copy(ScrArea *area, ARegion *region);
+void view3d_boxview_copy(ScrArea &area, ARegion &region);
 /**
  * Sync center/zoom view of region to others, for view transforms.
  */
-void view3d_boxview_sync(ScrArea *area, ARegion *region);
+void view3d_boxview_sync(ScrArea &area, ARegion &region);
 
 bool ED_view3d_boundbox_clip_ex(const RegionView3D *rv3d, const BoundBox *bb, float obmat[4][4]);
-bool ED_view3d_boundbox_clip(RegionView3D *rv3d, const BoundBox *bb);
+bool ED_view3d_boundbox_clip(const RegionView3D *rv3d, const BoundBox *bb);
 
 /* `view3d_view.cc` */
 
@@ -117,8 +117,8 @@ void VIEW3D_OT_localview_remove_from(wmOperatorType *ot);
  * \param rect: optional for picking (can be NULL).
  */
 void view3d_winmatrix_set(const Depsgraph *depsgraph,
-                          ARegion *region,
-                          const View3D *v3d,
+                          ARegion &region,
+                          const View3D &v3d,
                           const rcti *rect);
 /**
  * Sets #RegionView3D.viewmat
@@ -135,19 +135,19 @@ void view3d_winmatrix_set(const Depsgraph *depsgraph,
 void view3d_viewmatrix_set(const Depsgraph *depsgraph,
                            const Scene *scene,
                            const View3D *v3d,
-                           RegionView3D *rv3d,
+                           RegionView3D &rv3d,
                            const float rect_scale[2]);
 
 /* Called in `transform_ops.cc`, on each regeneration of key-maps. */
 
 /* `view3d_placement.cc` */
 
-void viewplace_modal_keymap(wmKeyConfig *keyconf);
+void viewplace_modal_keymap(wmKeyConfig &keyconf);
 
 /* `view3d_buttons.cc` */
 
 void VIEW3D_OT_object_mode_pie_or_toggle(wmOperatorType *ot);
-void view3d_buttons_register(ARegionType *art);
+void view3d_buttons_register(ARegionType &art);
 
 /* `view3d_camera_control.cc` */
 
@@ -157,24 +157,24 @@ void view3d_buttons_register(ARegionType *art);
  */
 View3DCameraControl *ED_view3d_cameracontrol_acquire(Depsgraph *depsgraph,
                                                      Scene *scene,
-                                                     View3D *v3d,
-                                                     RegionView3D *rv3d);
+                                                     View3D &v3d,
+                                                     RegionView3D &rv3d);
 /**
  * Updates cameras from the `rv3d` values, optionally auto-keyframing.
  */
 void ED_view3d_cameracontrol_update(
-    View3DCameraControl *vctrl, bool use_autokey, bContext *C, bool do_rotate, bool do_translate);
+    View3DCameraControl &vctrl, bool use_autokey, bContext *C, bool do_rotate, bool do_translate);
 /**
  * Release view control.
  *
  * \param restore: Sets the view state to the values that were set
  *                 before #ED_view3d_control_acquire was called.
  */
-void ED_view3d_cameracontrol_release(View3DCameraControl *vctrl, bool restore);
+void ED_view3d_cameracontrol_release(View3DCameraControl &vctrl, bool restore);
 /**
  * Returns the object which is being manipulated or NULL.
  */
-Object *ED_view3d_cameracontrol_object_get(View3DCameraControl *vctrl);
+Object *ED_view3d_cameracontrol_object_get(const View3DCameraControl &vctrl);
 
 /* `view3d_snap.cc` */
 
@@ -182,7 +182,7 @@ Object *ED_view3d_cameracontrol_object_get(View3DCameraControl *vctrl);
  * Calculates the bounding box corners (min and max) for \a obedit.
  * The returned values are in global space.
  */
-bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float min[3], float max[3]);
+bool ED_view3d_minmax_verts(const Scene *scene, Object &obedit, float min[3], float max[3]);
 
 void VIEW3D_OT_snap_selected_to_grid(wmOperatorType *ot);
 void VIEW3D_OT_snap_selected_to_cursor(wmOperatorType *ot);
@@ -198,7 +198,7 @@ void VIEW3D_OT_interactive_add(wmOperatorType *ot);
 
 /* `view3d_location_scouting.cc` */
 
-void vr_location_scouting_capture_review_modal_keymap(wmKeyConfig *keyconf);
+void vr_location_scouting_capture_review_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_vr_location_scouting_capture_review(wmOperatorType *ot);
 
 /* space_view3d.cc */
@@ -207,30 +207,30 @@ extern "C" const char *view3d_context_dir[]; /* doc access */
 
 /* view3d_gizmo_*.cc */
 
-void VIEW3D_GGT_light_spot(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_light_point(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_light_area(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_light_target(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_camera(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_camera_view(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_force_field(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_empty_image(wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_light_spot(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_light_point(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_light_area(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_light_target(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_camera(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_camera_view(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_force_field(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_empty_image(wmGizmoGroupType &gzgt);
 void VIEW3D_GGT_armature_spline(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_navigate(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_mesh_preselect_elem(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_mesh_preselect_edgering(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_tool_generic_handle_normal(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_tool_generic_handle_free(wmGizmoGroupType *gzgt);
-void VIEW3D_GGT_geometry_nodes(struct wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_navigate(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_mesh_preselect_elem(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_mesh_preselect_edgering(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_tool_generic_handle_normal(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_tool_generic_handle_free(wmGizmoGroupType &gzgt);
+void VIEW3D_GGT_geometry_nodes(struct wmGizmoGroupType &gzgt);
 
-void VIEW3D_GGT_ruler(wmGizmoGroupType *gzgt);
-void VIEW3D_GT_ruler_item(wmGizmoType *gzt);
+void VIEW3D_GGT_ruler(wmGizmoGroupType &gzgt);
+void VIEW3D_GT_ruler_item(wmGizmoType &gzt);
 void VIEW3D_OT_ruler_add(wmOperatorType *ot);
 void VIEW3D_OT_ruler_remove(wmOperatorType *ot);
 
-void VIEW3D_GT_navigate_rotate(wmGizmoType *gzt);
+void VIEW3D_GT_navigate_rotate(wmGizmoType &gzt);
 
-void VIEW3D_GGT_placement(wmGizmoGroupType *gzgt);
+void VIEW3D_GGT_placement(wmGizmoGroupType &gzgt);
 
 /* workaround for trivial but noticeable camera bug caused by imprecision
  * between view border calculation in 2D/3D space, workaround for bug #28037.
@@ -244,6 +244,6 @@ extern bool view3d_camera_border_hack_test;
 #endif
 
 /* view3d_navigate_smoothview.cc */
-void view3d_smooth_free(RegionView3D *rv3d);
+void view3d_smooth_free(RegionView3D &rv3d);
 
 }  // namespace blender

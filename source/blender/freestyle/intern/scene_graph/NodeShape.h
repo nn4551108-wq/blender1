@@ -64,7 +64,7 @@ class NodeShape : public Node {
     return _FrsMaterial;
   }
 
-  inline const vector<Rep *> &shapes()
+  inline const vector<Rep *> &shapes() const
   {
     return _Shapes;
   }

@@ -63,8 +63,8 @@ static void node_shader_buts_bump(ui::Layout &layout, bContext * /*C*/, PointerR
   layout.prop(ptr, "invert", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 }
 
-static int gpu_shader_bump(GPUMaterial *mat,
-                           bNode *node,
+static int gpu_shader_bump(GPUMaterial &mat,
+                           bNode &node,
                            bNodeExecData * /*execdata*/,
                            GPUNodeStack *in,
                            GPUNodeStack *out)
@@ -72,14 +72,14 @@ static int gpu_shader_bump(GPUMaterial *mat,
   /* If there is no Height input, the node becomes a no-op. */
   if (!in[SOCK_HEIGHT_ID].link) {
     if (!in[SOCK_NORMAL_ID].link) {
-      return GPU_link(mat, "world_normals_get", GPU_shading_data(), &out[0].link);
+      return GPU_link(mat, "world_normals_get", &GPU_shading_data(), &out[0].link);
     }
     /* Actually running the bump code would normalize, but Cycles handles it as total no-op. */
     return GPU_link(mat, "vector_copy", in[SOCK_NORMAL_ID].link, &out[0].link);
   }
 
   if (!in[SOCK_NORMAL_ID].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[SOCK_NORMAL_ID].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[SOCK_NORMAL_ID].link);
   }
 
   const float filter_width = std::get<float>(in[SOCK_FILTER_WIDTH_ID].value);
@@ -94,19 +94,19 @@ static int gpu_shader_bump(GPUMaterial *mat,
    * A better option would be to add a "value" input socket (in this case the height) to the
    * differentiate node, but currently this kind of intermediate nodes are pruned in the
    * code generation process (see #104265), so we need to fix that first. */
-  GPUNodeLink *dheight = GPU_differentiate_float_function(height_function, filter_width);
+  GPUNodeLink *dheight = &GPU_differentiate_float_function(height_function, filter_width);
 
-  float invert = (node->custom1) ? -1.0 : 1.0;
+  float invert = (node.custom1) ? -1.0 : 1.0;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_bump",
                         in,
                         out,
                         dheight,
                         GPU_constant(&invert),
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -146,7 +146,7 @@ void register_node_type_sh_bump()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBump"_ustr, SH_NODE_BUMP);
+  sh_node_type_base(ntype, "ShaderNodeBump"_ustr, SH_NODE_BUMP);
   ntype.ui_name = "Bump";
   ntype.ui_description =
       "Generate a perturbed normal from a height texture for bump mapping. Typically used for "

@@ -56,39 +56,39 @@ static wmOperatorStatus vieworbit_exec(bContext *C, wmOperator *op)
   }
 
   ViewOpsData vod = {};
-  vod.init_context(C);
+  vod.init_context(*C);
 
-  ED_view3d_smooth_view_force_finish(C, vod.v3d, vod.region);
+  ED_view3d_smooth_view_force_finish(C, vod.v3d, *vod.region);
 
   /* support for switching to the opposite view (even when in locked views) */
   eRegionView3D_View view_opposite = (fabsf(angle) == float(M_PI)) ?
                                          ED_view3d_axis_view_opposite(vod.rv3d->view) :
                                          RV3D_VIEW_USER;
 
-  if ((bke::region_view3d_lock_flags_get(vod.rv3d) & RV3D_LOCK_ROTATION) &&
+  if ((bke::region_view3d_lock_flags_get(*vod.rv3d) & RV3D_LOCK_ROTATION) &&
       (view_opposite == RV3D_VIEW_USER))
   {
     /* no nullptr check is needed, poll checks */
-    ED_view3d_context_user_region(C, &vod.v3d, &vod.region);
+    ED_view3d_context_user_region(*C, &vod.v3d, &vod.region);
     vod.rv3d = static_cast<RegionView3D *>(vod.region->regiondata);
 
-    ED_view3d_smooth_view_force_finish(C, vod.v3d, vod.region);
+    ED_view3d_smooth_view_force_finish(C, vod.v3d, *vod.region);
   }
 
-  if ((bke::region_view3d_lock_flags_get(vod.rv3d) & RV3D_LOCK_ROTATION) &&
+  if ((bke::region_view3d_lock_flags_get(*vod.rv3d) & RV3D_LOCK_ROTATION) &&
       (view_opposite == RV3D_VIEW_USER))
   {
     return OPERATOR_CANCELLED;
   }
 
-  const bool is_camera_lock = ED_view3d_camera_lock_check(vod.v3d, vod.rv3d);
+  const bool is_camera_lock = ED_view3d_camera_lock_check(*vod.v3d, vod.rv3d);
   if (vod.rv3d->persp == RV3D_CAMOB && !is_camera_lock) {
     return OPERATOR_CANCELLED;
   }
 
-  vod.init_navigation(C, nullptr, &ViewOpsType_orbit, nullptr, false);
+  vod.init_navigation(C, nullptr, ViewOpsType_orbit, nullptr, false);
 
-  int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
   float quat_mul[4];
   float quat_new[4];
 
@@ -135,7 +135,7 @@ static wmOperatorStatus vieworbit_exec(bContext *C, wmOperator *op)
     sview.dyn_ofs = vod.dyn_ofs;
   }
 
-  ED_view3d_smooth_view(C, vod.v3d, vod.region, smooth_viewtx, &sview);
+  ED_view3d_smooth_view(*C, *vod.v3d, *vod.region, smooth_viewtx, sview);
 
   vod.end_navigation(C);
 

@@ -42,18 +42,18 @@ struct SoundModifierWorkerInfo {
 #define SOUND_EQUALIZER_SIZE_CONVERSION 2048
 #define SOUND_EQUALIZER_SIZE_DEFINITION 1000
 
-void sound_update_bounds_all(Scene *scene);
-void sound_update_bounds(Scene *scene, Strip *strip);
+void sound_update_bounds_all(const Scene &scene);
+void sound_update_bounds(const Scene &scene, const Strip &strip);
 /**
  * Frames during which the audio of a sound or Scene strip plays, as set by
  * #sound_update_bounds_all. Audio of strips inside Meta strips ends with their content, which
  * ignores retiming, so it can play after their right handle.
  */
-Bounds<int> sound_bounds_get(const Scene *scene, const Strip *strip);
-void sound_update(Scene *scene, bSound *sound);
-void sound_update_length(Main *bmain, Scene *scene);
-float sound_pitch_get(const Scene *scene, const Strip *strip);
-EQCurveMappingData *sound_equalizer_add(SoundEqualizerModifierData *semd, float minX, float maxX);
+Bounds<int> sound_bounds_get(const Scene &scene, const Strip *strip);
+void sound_update(const Scene &scene, bSound *sound);
+void sound_update_length(Main *bmain, Scene &scene);
+float sound_pitch_get(const Scene &scene, const Strip &strip);
+EQCurveMappingData &sound_equalizer_add(SoundEqualizerModifierData &semd, float minX, float maxX);
 void sound_blend_write(BlendWriter *writer, ListBaseT<bSound> *soundbase);
 void sound_blend_read_data(BlendDataReader *reader, ListBaseT<bSound> *lb);
 
@@ -64,7 +64,7 @@ AUD_Sound sound_modifier_recreator(Strip *strip,
 
 void sound_equalizermodifier_init_data(StripModifierData *smd);
 void sound_equalizermodifier_free(StripModifierData *smd);
-void sound_equalizermodifier_copy_data(StripModifierData *target, StripModifierData *smd);
+void sound_equalizermodifier_copy_data(StripModifierData &target, StripModifierData &smd);
 AUD_Sound sound_equalizermodifier_recreator(Strip *strip,
                                             StripModifierData *smd,
                                             AUD_Sound sound,

@@ -269,7 +269,7 @@ class FrameBuffer {
     return use_explicit_load_store_;
   }
 
-  uint16_t get_color_attachments_bitset()
+  uint16_t get_color_attachments_bitset() const
   {
     return color_attachments_bits_;
   }

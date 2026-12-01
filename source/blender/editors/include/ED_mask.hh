@@ -68,28 +68,32 @@ bool ED_maskedit_mask_visible_splines_poll(bContext *C);
 void ED_mask_deselect_all(const bContext *C);
 
 void ED_operatortypes_mask();
-void ED_keymap_mask(wmKeyConfig *keyconf);
+void ED_keymap_mask(wmKeyConfig &keyconf);
 void ED_operatormacros_mask();
 
 /* `mask_query.cc` */
 
-void ED_mask_get_size(ScrArea *area, int *r_width, int *r_height);
-void ED_mask_zoom(ScrArea *area, ARegion *region, float *r_zoomx, float *r_zoomy);
-void ED_mask_get_aspect(ScrArea *area, ARegion *region, float *r_aspx, float *r_aspy);
+void ED_mask_get_size(ScrArea *area, int &r_width, int &r_height);
+void ED_mask_zoom(ScrArea *area, const ARegion *region, float &r_zoomx, float &r_zoomy);
+void ED_mask_get_aspect(ScrArea *area, const ARegion *region, float &r_aspx, float &r_aspy);
 
-void ED_mask_pixelspace_factor(ScrArea *area, ARegion *region, float *r_scalex, float *r_scaley);
+void ED_mask_pixelspace_factor(ScrArea *area,
+                               const ARegion *region,
+                               float &r_scalex,
+                               float &r_scaley);
 /**
  * Takes `event->mval`.
  */
-void ED_mask_mouse_pos(ScrArea *area, ARegion *region, const int mval[2], float r_co[2]);
+void ED_mask_mouse_pos(ScrArea *area, const ARegion *region, const int mval[2], float r_co[2]);
 
 /**
  * \param x, y: input, mval space.
  * \param r_x, r_y: output, mask point space.
  */
-void ED_mask_point_pos(ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y);
+void ED_mask_point_pos(
+    ScrArea *area, const ARegion *region, float x, float y, float &r_x, float &r_y);
 void ED_mask_point_pos__reverse(
-    ScrArea *area, ARegion *region, float x, float y, float *r_x, float *r_y);
+    ScrArea *area, const ARegion *region, float x, float y, float &r_x, float &r_y);
 
 void ED_mask_cursor_location_get(ScrArea *area, float cursor[2]);
 
@@ -140,13 +144,13 @@ void ED_mask_draw_region(Depsgraph *depsgraph,
                          float stabmat[4][4],
                          const bContext *C);
 
-void ED_mask_draw_frames(Mask *mask, ARegion *region, int cfra, int sfra, int efra);
+void ED_mask_draw_frames(const Mask &mask, ARegion &region, int cfra, int sfra, int efra);
 
 /* `mask_shapekey.cc` */
 
-void ED_mask_layer_shape_auto_key(const bContext *C, MaskLayer *mask_layer, int frame);
-bool ED_mask_layer_shape_auto_key_all(const bContext *C, Mask *mask, int frame);
-bool ED_mask_layer_shape_auto_key_select(const bContext *C, Mask *mask, int frame);
+void ED_mask_layer_shape_auto_key(const bContext *C, MaskLayer &mask_layer, int frame);
+bool ED_mask_layer_shape_auto_key_all(const bContext *C, Mask &mask, int frame);
+bool ED_mask_layer_shape_auto_key_select(const bContext *C, Mask &mask, int frame);
 
 /* ----------- Mask AnimEdit API ------------------ */
 
@@ -155,11 +159,13 @@ bool ED_mask_layer_shape_auto_key_select(const bContext *C, Mask *mask, int fram
  */
 bool ED_masklayer_frames_looper(MaskLayer *mask_layer,
                                 Scene *scene,
-                                bool (*mask_layer_shape_cb)(MaskLayerShape *, Scene *));
+                                bool (*mask_layer_shape_cb)(MaskLayerShape &, Scene *));
 /**
  * Make a listing all the mask-frames in a layer as cfraelems.
  */
-void ED_masklayer_make_cfra_list(MaskLayer *mask_layer, ListBaseT<CfraElem> *elems, bool onlysel);
+void ED_masklayer_make_cfra_list(const MaskLayer *mask_layer,
+                                 ListBaseT<CfraElem> *elems,
+                                 bool onlysel);
 
 /**
  * Check if one of the frames in this layer is selected.
@@ -179,7 +185,7 @@ void ED_masklayer_frames_select_box(MaskLayer *mask_layer,
 /**
  * Select the frames in this layer that occur within the lasso/circle region specified.
  */
-void ED_masklayer_frames_select_region(KeyframeEditData *ked,
+void ED_masklayer_frames_select_region(KeyframeEditData &ked,
                                        MaskLayer *mask_layer,
                                        eEditKeyframes_Validate tool,
                                        eEditKeyframes_Select select_mode);

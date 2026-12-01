@@ -22,8 +22,8 @@ namespace seq {
 ListBaseT<SeqTimelineChannel> *channels_displayed_get(const Editing *ed);
 void channels_ensure(ListBaseT<SeqTimelineChannel> *channels);
 void channels_duplicate(ListBaseT<SeqTimelineChannel> *channels_dst,
-                        ListBaseT<SeqTimelineChannel> *channels_src);
-void channels_free(ListBaseT<SeqTimelineChannel> *channels);
+                        const ListBaseT<SeqTimelineChannel> &channels_src);
+void channels_free(ListBaseT<SeqTimelineChannel> &channels);
 
 /**
  * Returns SeqTimelineChannel by index
@@ -33,7 +33,7 @@ void channels_free(ListBaseT<SeqTimelineChannel> *channels);
  */
 SeqTimelineChannel *channel_get_by_index(const ListBaseT<SeqTimelineChannel> *channels,
                                          int channel_index);
-ListBaseT<SeqTimelineChannel> *get_channels_by_strip(Editing *ed, const Strip *strip);
+ListBaseT<SeqTimelineChannel> &get_channels_by_strip(Editing &ed, const Strip *strip);
 
 }  // namespace seq
 }  // namespace blender

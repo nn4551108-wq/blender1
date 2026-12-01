@@ -37,25 +37,25 @@ static OBJImportParams default_import_params(const std::string &filepath)
 
 class OBJCurvesTest : public bke::BlenderGTestBase {
  public:
-  void write_curves(const Span<std::unique_ptr<IOBJCurve>> curves, OBJExportParams params)
+  void write_curves(const Span<std::unique_ptr<IOBJCurve>> curves, OBJExportParams params) const
   {
     export_objects(params, Span<std::unique_ptr<OBJMesh>>(nullptr, 0), curves, params.filepath);
   }
 
-  void write_curves(const std::unique_ptr<IOBJCurve> &curve, OBJExportParams params)
+  void write_curves(const std::unique_ptr<IOBJCurve> &curve, OBJExportParams params) const
   {
     Span<std::unique_ptr<IOBJCurve>> span(&curve, 1);
     write_curves(span, params);
   }
 
-  void write_curves(const bke::CurvesGeometry &curve, OBJExportParams params)
+  void write_curves(const bke::CurvesGeometry &curve, OBJExportParams params) const
   {
     float4x4 identity = float4x4::identity();
     std::unique_ptr<IOBJCurve> curve_wrapper(new OBJCurves(curve, identity, "test"));
     write_curves(curve_wrapper, params);
   }
 
-  Vector<bke::GeometrySet> read_curves(OBJImportParams params)
+  Vector<bke::GeometrySet> read_curves(OBJImportParams params) const
   {
     Vector<bke::GeometrySet> geoms;
     importer_geometry(params, geoms);
@@ -104,7 +104,7 @@ class OBJCurvesTest : public bke::BlenderGTestBase {
                       const bke::CurvesGeometry *&result_curve,
                       Span<float3> expected_points = Span<float3>(),
                       const KnotsMode *expected_mode = nullptr,
-                      const bool *expected_cyclic = nullptr)
+                      const bool *expected_cyclic = nullptr) const
   {
     BKE_tempdir_init(nullptr);
     std::string tempdir = std::string(BKE_tempdir_base());

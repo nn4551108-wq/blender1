@@ -61,7 +61,7 @@ void file_handler_add(std::unique_ptr<FileHandlerType> file_handler)
   file_handlers_vector().append(std::move(file_handler));
 }
 
-void file_handler_remove(FileHandlerType *file_handler)
+void file_handler_remove(const FileHandlerType *file_handler)
 {
   file_handlers_vector().remove_if(
       [file_handler](const std::unique_ptr<FileHandlerType> &test_file_handler) {
@@ -99,7 +99,7 @@ Vector<FileHandlerType *> file_handlers_poll_file_drop(const bContext *C,
       continue;
     }
 
-    if (!(file_handler.poll_drop && file_handler.poll_drop(C, &file_handler))) {
+    if (!(file_handler.poll_drop && file_handler.poll_drop(C, file_handler))) {
       continue;
     }
 
@@ -128,7 +128,7 @@ Vector<int64_t> FileHandlerType::filter_supported_paths(const Span<std::string> 
   return indices;
 }
 
-std::string FileHandlerType::get_default_filename(const StringRefNull name)
+std::string FileHandlerType::get_default_filename(const StringRefNull name) const
 {
   /* Spaces are supported but do not allow all characters to be blank. */
   const bool all_blank = name.is_empty() ||

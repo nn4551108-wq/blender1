@@ -11,14 +11,14 @@ namespace {
 template<typename T> void expect_ok(T a, T b, T expected)
 {
   T result = T(123);
-  EXPECT_TRUE(MEM_size_safe_multiply(a, b, &result));
+  EXPECT_TRUE(MEM_size_safe_multiply(a, b, result));
   EXPECT_EQ(result, expected);
 }
 
 template<typename T> void expect_overflow(T a, T b)
 {
   T result = T(123);
-  EXPECT_FALSE(MEM_size_safe_multiply(a, b, &result));
+  EXPECT_FALSE(MEM_size_safe_multiply(a, b, result));
   EXPECT_EQ(result, T(0));
 }
 

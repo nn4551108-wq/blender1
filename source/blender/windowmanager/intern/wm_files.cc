@@ -161,12 +161,12 @@
 namespace blender {
 
 static RecentFile *wm_file_history_find(const char *filepath);
-static void wm_history_file_free(RecentFile *recent);
+static void wm_history_file_free(RecentFile &recent);
 static void wm_history_files_free();
 static void wm_history_file_update();
 static void wm_history_file_write();
 
-static void wm_test_autorun_revert_action_exec(bContext *C);
+static void wm_test_autorun_revert_action_exec(bContext &C);
 
 static CLG_LogRef LOG = {"blend"};
 
@@ -187,17 +187,17 @@ static CLG_LogRef LOG = {"blend"};
 
 void WM_file_tag_modified()
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
-  if (wm->file_saved) {
-    wm->file_saved = 0;
+  wmWindowManager &wm = *G_MAIN->wm.first();
+  if (wm.file_saved) {
+    wm.file_saved = 0;
     /* Notifier that data changed, for save-over warning or header. */
     WM_main_add_notifier(NC_WM | ND_DATACHANGED, nullptr);
   }
 }
 
-bool wm_file_or_session_data_has_unsaved_changes(const Main *bmain, const wmWindowManager *wm)
+bool wm_file_or_session_data_has_unsaved_changes(const Main *bmain, const wmWindowManager &wm)
 {
-  return !wm->file_saved || ED_image_should_save_modified(bmain) ||
+  return !wm.file_saved || ED_image_should_save_modified(*bmain) ||
          AS_asset_library_has_any_unsaved_catalogs();
 }
 
@@ -220,16 +220,16 @@ bool wm_file_or_session_data_has_unsaved_changes(const Main *bmain, const wmWind
  *
  * Return data should be cleared by #wm_file_read_setup_wm_finalize.
  */
-static BlendFileReadWMSetupData *wm_file_read_setup_wm_init(bContext *C,
-                                                            Main *bmain,
+static BlendFileReadWMSetupData &wm_file_read_setup_wm_init(bContext *C,
+                                                            Main &bmain,
                                                             const bool is_read_homefile)
 {
-  BLI_assert(BLI_listbase_count_at_most(&bmain->wm, 2) <= 1);
-  wmWindowManager *wm = bmain->wm.first();
-  BlendFileReadWMSetupData *wm_setup_data = MEM_new_zeroed<BlendFileReadWMSetupData>(__func__);
-  wm_setup_data->is_read_homefile = is_read_homefile;
+  BLI_assert(BLI_listbase_count_at_most(&bmain.wm, 2) <= 1);
+  wmWindowManager *wm = bmain.wm.first();
+  BlendFileReadWMSetupData &wm_setup_data = *MEM_new_zeroed<BlendFileReadWMSetupData>(__func__);
+  wm_setup_data.is_read_homefile = is_read_homefile;
   /* This info is not always known yet when this function is called. */
-  wm_setup_data->is_factory_startup = false;
+  wm_setup_data.is_factory_startup = false;
 
   if (wm == nullptr) {
     return wm_setup_data;
@@ -238,17 +238,17 @@ static BlendFileReadWMSetupData *wm_file_read_setup_wm_init(bContext *C,
   /* First wrap up running stuff.
    *
    * Code copied from `wm_init_exit.cc`. */
-  WM_jobs_kill_all(wm);
+  WM_jobs_kill_all(*wm);
 
-  wmWindow *active_win = CTX_wm_window(C);
+  wmWindow *active_win = CTX_wm_window(*C);
   for (wmWindow &win : wm->windows) {
-    CTX_wm_window_set(C, &win); /* Needed by operator close callbacks. */
-    WM_event_remove_handlers(C, &win.runtime->handlers);
-    WM_event_remove_handlers(C, &win.runtime->modalhandlers);
-    ED_screen_exit(C, &win, WM_window_get_active_screen(&win));
+    CTX_wm_window_set(*C, &win); /* Needed by operator close callbacks. */
+    WM_event_remove_handlers(*C, &win.runtime->handlers);
+    WM_event_remove_handlers(*C, &win.runtime->modalhandlers);
+    ED_screen_exit(*C, win, *WM_window_get_active_screen(&win));
   }
   /* Reset active window. */
-  CTX_wm_window_set(C, active_win);
+  CTX_wm_window_set(*C, active_win);
 
   /* NOTE(@ideasman42): Clear the message bus so it's always cleared on file load.
    * Otherwise it's cleared when "Load UI" is set (see #USER_FILENOUI and #wm_close_and_free).
@@ -267,9 +267,9 @@ static BlendFileReadWMSetupData *wm_file_read_setup_wm_init(bContext *C,
    * Tried solving this by always nullptr-ing context's menu when setting wm/win/etc.,
    * but it broke popups refreshing (see #47632),
    * so for now just handling this specific case here. */
-  CTX_wm_region_popup_set(C, nullptr);
+  CTX_wm_region_popup_set(*C, nullptr);
 
-  ED_editors_exit(bmain, true);
+  ED_editors_exit(&bmain, true);
 
   /* Asset loading is done by the UI/editors and they keep pointers into it. So make sure to clear
    * it after UI/editors. */
@@ -282,42 +282,42 @@ static BlendFileReadWMSetupData *wm_file_read_setup_wm_init(bContext *C,
   return wm_setup_data;
 }
 
-static void wm_file_read_setup_wm_substitute_old_window(wmWindowManager *oldwm,
-                                                        wmWindowManager *wm,
-                                                        wmWindow *oldwin,
-                                                        wmWindow *win)
+static void wm_file_read_setup_wm_substitute_old_window(wmWindowManager &oldwm,
+                                                        wmWindowManager &wm,
+                                                        wmWindow &oldwin,
+                                                        wmWindow &win)
 {
-  win->runtime->ghostwin = oldwin->runtime->ghostwin;
-  win->runtime->gpuctx = oldwin->runtime->gpuctx;
-  win->active = oldwin->active;
-  if (win->active) {
-    wm->runtime->winactive = win;
+  win.runtime->ghostwin = oldwin.runtime->ghostwin;
+  win.runtime->gpuctx = oldwin.runtime->gpuctx;
+  win.active = oldwin.active;
+  if (win.active) {
+    wm.runtime->winactive = &win;
   }
-  if (oldwm->runtime->windrawable == oldwin) {
-    oldwm->runtime->windrawable = nullptr;
-    wm->runtime->windrawable = win;
+  if (oldwm.runtime->windrawable == &oldwin) {
+    oldwm.runtime->windrawable = nullptr;
+    wm.runtime->windrawable = &win;
   }
 
   /* File loading in background mode still calls this. */
   if (!G.background) {
     /* Pointer back. */
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    ghost_window->setUserData(win);
+    GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+    ghost_window.setUserData(&win);
   }
 
-  oldwin->runtime->ghostwin = nullptr;
-  oldwin->runtime->gpuctx = nullptr;
+  oldwin.runtime->ghostwin = nullptr;
+  oldwin.runtime->gpuctx = nullptr;
 
-  win->runtime->eventstate = oldwin->runtime->eventstate;
-  win->runtime->event_last_handled = oldwin->runtime->event_last_handled;
-  oldwin->runtime->eventstate = nullptr;
-  oldwin->runtime->event_last_handled = nullptr;
+  win.runtime->eventstate = oldwin.runtime->eventstate;
+  win.runtime->event_last_handled = oldwin.runtime->event_last_handled;
+  oldwin.runtime->eventstate = nullptr;
+  oldwin.runtime->event_last_handled = nullptr;
 
   /* Ensure proper screen re-scaling. */
-  win->sizex = oldwin->sizex;
-  win->sizey = oldwin->sizey;
-  win->posx = oldwin->posx;
-  win->posy = oldwin->posy;
+  win.sizex = oldwin.sizex;
+  win.sizey = oldwin.sizey;
+  win.posx = oldwin.posx;
+  win.posy = oldwin.posy;
 }
 
 /**
@@ -331,13 +331,13 @@ static void wm_file_read_setup_wm_substitute_old_window(wmWindowManager *oldwm,
  */
 static void wm_file_read_setup_wm_keep_old(const bContext *C,
                                            Main *bmain,
-                                           BlendFileReadWMSetupData *wm_setup_data,
-                                           wmWindowManager *wm,
+                                           BlendFileReadWMSetupData &wm_setup_data,
+                                           wmWindowManager &wm,
                                            const bool load_ui)
 {
   /* This data is not needed here, besides detecting that old WM has been kept (in caller code).
    * Since `old_wm` is kept, do not free it, just clear the pointer as clean-up. */
-  wm_setup_data->old_wm = nullptr;
+  wm_setup_data.old_wm = nullptr;
 
   if (!load_ui) {
     /* When loading without UI (i.e. keeping existing UI), no matching needed.
@@ -349,9 +349,9 @@ static void wm_file_read_setup_wm_keep_old(const bContext *C,
 
   /* Old WM is being reused, but other UI data (workspaces, layouts, screens) comes from the new
    * file, so the WM needs to be updated to use these. */
-  bScreen *screen = CTX_wm_screen(C);
+  const bScreen *screen = CTX_wm_screen(*C);
   if (screen != nullptr) {
-    for (wmWindow &win : wm->windows) {
+    for (wmWindow &win : wm.windows) {
       WorkSpace *workspace;
 
       WorkSpaceLayout *layout_ref = BKE_workspace_layout_find_global(bmain, screen, &workspace);
@@ -360,7 +360,7 @@ static void wm_file_read_setup_wm_keep_old(const bContext *C,
 
       /* All windows get active screen from file. */
       if (screen->winid == 0) {
-        WM_window_set_active_screen(&win, workspace, screen);
+        WM_window_set_active_screen(&win, *workspace, screen);
       }
       else {
 #if 0
@@ -368,71 +368,71 @@ static void wm_file_read_setup_wm_keep_old(const bContext *C,
          * see: #107525. */
         WorkSpaceLayout *layout_ref = WM_window_get_active_layout(win);
 #endif
-        WorkSpaceLayout *layout_new = ED_workspace_layout_duplicate(
+        WorkSpaceLayout *layout_new = &ED_workspace_layout_duplicate(
             bmain, workspace, layout_ref, &win);
 
-        WM_window_set_active_layout(&win, workspace, layout_new);
+        WM_window_set_active_layout(&win, *workspace, layout_new);
       }
 
-      bScreen *win_screen = WM_window_get_active_screen(&win);
-      win_screen->winid = win.winid;
+      bScreen &win_screen = *WM_window_get_active_screen(&win);
+      win_screen.winid = win.winid;
     }
   }
 }
 
 static void wm_file_read_setup_wm_use_new(bContext *C,
-                                          Main * /*bmain*/,
-                                          BlendFileReadWMSetupData *wm_setup_data,
-                                          wmWindowManager *wm)
+                                          const Main & /*bmain*/,
+                                          BlendFileReadWMSetupData &wm_setup_data,
+                                          wmWindowManager &wm)
 {
-  wmWindowManager *old_wm = wm_setup_data->old_wm;
+  wmWindowManager &old_wm = *wm_setup_data.old_wm;
 
-  wm->op_undo_depth = old_wm->op_undo_depth;
+  wm.op_undo_depth = old_wm.op_undo_depth;
 
   /* Move existing key configurations into the new WM. */
-  wm->runtime->keyconfigs = old_wm->runtime->keyconfigs;
-  wm->runtime->addonconf = old_wm->runtime->addonconf;
-  wm->runtime->defaultconf = old_wm->runtime->defaultconf;
-  wm->runtime->userconf = old_wm->runtime->userconf;
+  wm.runtime->keyconfigs = old_wm.runtime->keyconfigs;
+  wm.runtime->addonconf = old_wm.runtime->addonconf;
+  wm.runtime->defaultconf = old_wm.runtime->defaultconf;
+  wm.runtime->userconf = old_wm.runtime->userconf;
 
-  old_wm->runtime->keyconfigs.clear_no_delete();
-  old_wm->runtime->addonconf = nullptr;
-  old_wm->runtime->defaultconf = nullptr;
-  old_wm->runtime->userconf = nullptr;
+  old_wm.runtime->keyconfigs.clear_no_delete();
+  old_wm.runtime->addonconf = nullptr;
+  old_wm.runtime->defaultconf = nullptr;
+  old_wm.runtime->userconf = nullptr;
 
   /* Ensure new keymaps are made, and space types are set. */
-  wm->init_flag = eWM_InitFlag{};
-  wm->runtime->winactive = nullptr;
+  wm.init_flag = eWM_InitFlag{};
+  wm.runtime->winactive = nullptr;
 
   /* Clearing drawable of old WM before deleting any context to avoid clearing the wrong wm. */
   wm_window_clear_drawable(old_wm);
 
   bool has_match = false;
-  for (wmWindow &win : wm->windows) {
-    for (wmWindow &old_win : old_wm->windows) {
+  for (wmWindow &win : wm.windows) {
+    for (wmWindow &old_win : old_wm.windows) {
       if (old_win.winid == win.winid) {
         has_match = true;
 
-        wm_file_read_setup_wm_substitute_old_window(old_wm, wm, &old_win, &win);
+        wm_file_read_setup_wm_substitute_old_window(old_wm, wm, old_win, win);
       }
     }
   }
   /* Ensure that at least one window is kept open so we don't lose the context, see #42303. */
   if (!has_match) {
     wm_file_read_setup_wm_substitute_old_window(
-        old_wm, wm, old_wm->windows.first(), wm->windows.first());
+        old_wm, wm, *old_wm.windows.first(), *wm.windows.first());
   }
 
-  wm_setup_data->old_wm = nullptr;
+  wm_setup_data.old_wm = nullptr;
   wm_close_and_free(C, old_wm);
   /* Don't handle user counts as this is only ever called once #G_MAIN has already been freed via
    * #BKE_main_free so any access to ID's referenced by the window-manager (from ID properties)
    * will crash. See: #100703. */
-  BKE_libblock_free_data(&old_wm->id, false);
-  BKE_libblock_free_data_py(&old_wm->id);
-  MEM_delete(old_wm);
+  BKE_libblock_free_data(&old_wm.id, false);
+  BKE_libblock_free_data_py(old_wm.id);
+  MEM_delete(&old_wm);
 
-  wmWindow *win = wm->runtime->winactive ? wm->runtime->winactive : wm->windows.first();
+  wmWindow &win = *(wm.runtime->winactive ? wm.runtime->winactive : wm.windows.first());
   wm_window_make_drawable(wm, win);
 }
 
@@ -443,35 +443,34 @@ static void wm_file_read_setup_wm_use_new(bContext *C,
  * Counterpart of #wm_file_read_setup_wm_init.
  */
 static void wm_file_read_setup_wm_finalize(bContext *C,
-                                           Main *bmain,
-                                           BlendFileReadWMSetupData *wm_setup_data)
+                                           Main &bmain,
+                                           BlendFileReadWMSetupData &wm_setup_data)
 {
-  BLI_assert(BLI_listbase_count_at_most(&bmain->wm, 2) <= 1);
-  BLI_assert(wm_setup_data != nullptr);
-  wmWindowManager *wm = bmain->wm.first();
+  BLI_assert(BLI_listbase_count_at_most(&bmain.wm, 2) <= 1);
+  wmWindowManager *wm = bmain.wm.first();
 
   /* If reading factory startup file, and there was no previous WM, clear the size of the windows
    * in newly read WM so that they get resized to occupy the whole available space on current
    * monitor.
    */
-  if (wm_setup_data->is_read_homefile && wm_setup_data->is_factory_startup &&
-      wm_setup_data->old_wm == nullptr)
+  if (wm_setup_data.is_read_homefile && wm_setup_data.is_factory_startup &&
+      wm_setup_data.old_wm == nullptr)
   {
-    wm_clear_default_size(C);
+    wm_clear_default_size(*C);
   }
 
   if (wm == nullptr) {
     /* Add a default WM in case none exists in newly read main (should only happen when opening
      * an old pre-2.5 .blend file at startup). */
-    wm_add_default(bmain, C);
+    wm_add_default(bmain, *C);
   }
-  else if (wm_setup_data->old_wm != nullptr) {
-    if (wm_setup_data->old_wm == wm) {
+  else if (wm_setup_data.old_wm != nullptr) {
+    if (wm_setup_data.old_wm == wm) {
       /* Old WM was kept, update it with new workspaces/layouts/screens read from file.
        *
        * Happens when not loading UI, or when the newly read file has no WM (pre-2.5 files). */
       wm_file_read_setup_wm_keep_old(
-          C, bmain, wm_setup_data, wm, (G.fileflags & G_FILE_NO_UI) == 0);
+          C, &bmain, wm_setup_data, *wm, (G.fileflags & G_FILE_NO_UI) == 0);
     }
     else {
       /* Using new WM from read file, try to keep current GHOST windows, transfer keymaps, etc.,
@@ -479,22 +478,22 @@ static void wm_file_read_setup_wm_finalize(bContext *C,
        *
        * Also takes care of clearing old WM data (temporarily stored in `wm_setup_data->old_wm`).
        */
-      wm_file_read_setup_wm_use_new(C, bmain, wm_setup_data, wm);
+      wm_file_read_setup_wm_use_new(C, bmain, wm_setup_data, *wm);
     }
   }
   /* Else just using the new WM read from file, nothing to do. */
-  BLI_assert(wm_setup_data->old_wm == nullptr);
-  MEM_delete(wm_setup_data);
+  BLI_assert(wm_setup_data.old_wm == nullptr);
+  MEM_delete(&wm_setup_data);
 
   /* UI Updates. */
   /* Flag local View3D's to check and exit if they are empty. */
-  for (bScreen &screen : bmain->screens) {
+  for (bScreen &screen : bmain.screens) {
     for (ScrArea &area : screen.areabase) {
       for (SpaceLink &sl : area.spacedata) {
         if (sl.spacetype == SPACE_VIEW3D) {
-          View3D *v3d = reinterpret_cast<View3D *>(&sl);
-          if (v3d->localvd) {
-            v3d->localvd->runtime.flag |= V3D_RUNTIME_LOCAL_MAYBE_EMPTY;
+          View3D &v3d = reinterpret_cast<View3D &>(sl);
+          if (v3d.localvd) {
+            v3d.localvd->runtime.flag |= V3D_RUNTIME_LOCAL_MAYBE_EMPTY;
           }
         }
       }
@@ -560,7 +559,7 @@ static void wm_init_userdef(Main *bmain)
   WM_window_csd_params_update();
 #endif
 
-  BLO_sanitize_experimental_features_userpref_blend(&U);
+  BLO_sanitize_experimental_features_userpref_blend(U);
 
   wm_gpu_backend_override_from_userdef();
 }
@@ -603,7 +602,7 @@ static int wm_read_exotic(const char *filepath)
     return BKE_READ_EXOTIC_FAIL_FORMAT;
   }
   BLI_SCOPED_DEFER([&]() { file->close(file); });
-  const BlenderHeaderVariant header_variant = BLO_readfile_blender_header_decode(file);
+  const BlenderHeaderVariant header_variant = BLO_readfile_blender_header_decode(*file);
   if (std::holds_alternative<BlenderHeader>(header_variant)) {
     return BKE_READ_EXOTIC_OK_BLEND;
   }
@@ -629,12 +628,12 @@ void WM_file_autoexec_init(const char *filepath)
   }
 }
 
-void wm_file_read_report(Main *bmain, wmWindow *win)
+void wm_file_read_report(Main &bmain, wmWindow *win)
 {
-  wmWindowManager *wm = bmain->wm.first();
-  ReportList *reports = &wm->runtime->reports;
+  wmWindowManager &wm = *bmain.wm.first();
+  ReportList *reports = &wm.runtime->reports;
   bool found = false;
-  for (Scene &scene : bmain->scenes) {
+  for (const Scene &scene : bmain.scenes) {
     if (scene.r.engine[0] &&
         BLI_findstring(&R_engines, scene.r.engine, offsetof(RenderEngineType, idname)) == nullptr)
     {
@@ -650,7 +649,7 @@ void wm_file_read_report(Main *bmain, wmWindow *win)
 
   if (found) {
     if (!G.background) {
-      WM_report_banner_show(wm, win);
+      WM_report_banner_show(&wm, win);
     }
   }
 }
@@ -693,17 +692,17 @@ struct wmFileReadPost_Params {
  * Logic shared between #WM_file_read & #wm_homefile_read,
  * updates to make after reading a file.
  */
-static void wm_file_read_post(bContext *C,
+static void wm_file_read_post(bContext &C,
                               const char *filepath,
-                              const wmFileReadPost_Params *params)
+                              const wmFileReadPost_Params &params)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
 
-  const bool use_data = params->use_data;
-  const bool use_userdef = params->use_userdef;
-  const bool is_startup_file = params->is_startup_file;
-  const bool is_factory_startup = params->is_factory_startup;
-  const bool reset_app_template = params->reset_app_template;
+  const bool use_data = params.use_data;
+  const bool use_userdef = params.use_userdef;
+  const bool is_startup_file = params.is_startup_file;
+  const bool is_factory_startup = params.is_factory_startup;
+  const bool reset_app_template = params.reset_app_template;
 
   bool addons_loaded = false;
 
@@ -714,7 +713,7 @@ static void wm_file_read_post(bContext *C,
 
     if (!G.background) {
       /* Remove windows which failed to be added via #WM_check. */
-      wm_window_ghostwindows_remove_invalid(C, wm);
+      wm_window_ghostwindows_remove_invalid(C, *wm);
     }
     CTX_wm_window_set(C, wm->windows.first());
   }
@@ -723,21 +722,21 @@ static void wm_file_read_post(bContext *C,
   if (is_startup_file) {
     /* The following block handles data & preferences being reloaded
      * which requires resetting some internal variables. */
-    if (!params->is_first_time) {
+    if (!params.is_first_time) {
       BLI_assert(CTX_py_init_get(C));
       bool reset_all = use_userdef;
       if (use_userdef || reset_app_template) {
         /* Only run when we have a template path found. */
         if (BKE_appdir_app_template_any()) {
           const char *imports[] = {"bl_app_template_utils", nullptr};
-          BPY_run_string_eval(C, imports, "bl_app_template_utils.reset()");
+          BPY_run_string_eval(&C, imports, "bl_app_template_utils.reset()");
           reset_all = true;
         }
       }
       if (reset_all) {
         const char *imports[] = {"bpy", "addon_utils", nullptr};
         BPY_run_string_exec(
-            C,
+            &C,
             imports,
             /* Refresh scripts as the preferences may have changed the user-scripts path.
              *
@@ -748,7 +747,7 @@ static void wm_file_read_post(bContext *C,
             "addon_utils.reset_all()");
       }
       if (use_data) {
-        BPY_python_reset(C);
+        BPY_python_reset(&C);
       }
       addons_loaded = true;
     }
@@ -756,7 +755,7 @@ static void wm_file_read_post(bContext *C,
   else {
     /* Run any texts that were loaded in and flagged as modules. */
     if (use_data) {
-      BPY_python_reset(C);
+      BPY_python_reset(&C);
     }
     addons_loaded = true;
   }
@@ -764,7 +763,7 @@ static void wm_file_read_post(bContext *C,
   UNUSED_VARS(is_startup_file, reset_app_template);
 #endif /* WITH_PYTHON */
 
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
 
   if (use_userdef) {
     if (is_factory_startup) {
@@ -786,7 +785,7 @@ static void wm_file_read_post(bContext *C,
 
     /* Load-post must run before evaluating drivers & depsgraph, see: #109720.
      * On failure, the caller handles #BKE_CB_EVT_LOAD_POST_FAIL. */
-    if (params->success) {
+    if (params.success) {
       BKE_callback_exec_string(bmain, filepath, BKE_CB_EVT_LOAD_POST);
     }
 
@@ -811,8 +810,8 @@ static void wm_file_read_post(bContext *C,
      * Cycles. So we need to update compositor node trees after reading the file when add-ons are
      * now loaded. */
     if (is_startup_file) {
-      for (Scene &scene : bmain->scenes) {
-        BKE_ntree_update_tag_id_changed(bmain, &scene.id);
+      for (const Scene &scene : bmain->scenes) {
+        BKE_ntree_update_tag_id_changed(*bmain, &scene.id);
       }
       BKE_ntree_update(*bmain);
     }
@@ -822,14 +821,14 @@ static void wm_file_read_post(bContext *C,
     /* Clear static filtered asset tree caches. */
     WM_event_add_notifier(C, NC_ASSET | ND_ASSET_LIST_READING, nullptr);
 #else
-    WM_msg_publish_static(CTX_wm_message_bus(C), WM_MSG_STATICTYPE_FILE_READ);
+    WM_msg_publish_static(*(CTX_wm_message_bus(C)), WM_MSG_STATICTYPE_FILE_READ);
 #endif
   }
 
   /* Report any errors.
    * Currently disabled if add-ons aren't yet loaded. */
   if (addons_loaded) {
-    wm_file_read_report(bmain, wm->windows.first());
+    wm_file_read_report(*bmain, wm->windows.first());
   }
 
   if (use_data) {
@@ -838,10 +837,10 @@ static void wm_file_read_post(bContext *C,
         wm->runtime->undo_stack = BKE_undosys_stack_create();
       }
       else {
-        BKE_undosys_stack_clear(wm->runtime->undo_stack);
+        BKE_undosys_stack_clear(*wm->runtime->undo_stack);
       }
-      BKE_undosys_stack_init_from_main(wm->runtime->undo_stack, bmain);
-      BKE_undosys_stack_init_from_context(wm->runtime->undo_stack, C);
+      BKE_undosys_stack_init_from_main(*wm->runtime->undo_stack, bmain);
+      BKE_undosys_stack_init_from_context(wm->runtime->undo_stack, &C);
     }
   }
 
@@ -861,7 +860,7 @@ static void wm_file_read_post(bContext *C,
   }
 }
 
-static void wm_read_callback_pre_wrapper(bContext *C, const char *filepath)
+static void wm_read_callback_pre_wrapper(const bContext *C, const char *filepath)
 {
   Main *bmain = CTX_data_main(C);
   /* NOTE: either #BKE_CB_EVT_LOAD_POST or #BKE_CB_EVT_LOAD_POST_FAIL must run.
@@ -879,15 +878,15 @@ static void wm_read_callback_pre_wrapper(bContext *C, const char *filepath)
   IMB_colormanagement_project_read_post(bmain);
 }
 
-static void wm_read_callback_post_wrapper(bContext *C, const char *filepath, const bool success)
+static void wm_read_callback_post_wrapper(bContext &C, const char *filepath, const bool success)
 {
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   /* Temporarily set the window context as this was once supported, see: #107759.
    * If the window is already set, don't change it. */
   bool has_window = CTX_wm_window(C) != nullptr;
   if (!has_window) {
-    wmWindowManager *wm = bmain->wm.first();
-    wmWindow *win = wm->windows.first();
+    wmWindowManager &wm = *bmain->wm.first();
+    wmWindow *win = wm.windows.first();
     CTX_wm_window_set(C, win);
   }
 
@@ -908,7 +907,7 @@ static void wm_read_callback_post_wrapper(bContext *C, const char *filepath, con
 /** \name Read Main Blend-File API
  * \{ */
 
-static void file_read_reports_finalize(BlendFileReadReport *bf_reports)
+static void file_read_reports_finalize(BlendFileReadReport &bf_reports)
 {
   double duration_whole_minutes, duration_whole_seconds;
   double duration_libraries_minutes, duration_libraries_seconds;
@@ -917,31 +916,31 @@ static void file_read_reports_finalize(BlendFileReadReport *bf_reports)
   double duration_lib_override_recursive_resync_minutes,
       duration_lib_override_recursive_resync_seconds;
 
-  BLI_math_time_seconds_decompose(bf_reports->duration.whole,
+  BLI_math_time_seconds_decompose(bf_reports.duration.whole,
                                   nullptr,
                                   nullptr,
                                   &duration_whole_minutes,
                                   &duration_whole_seconds,
                                   nullptr);
-  BLI_math_time_seconds_decompose(bf_reports->duration.libraries,
+  BLI_math_time_seconds_decompose(bf_reports.duration.libraries,
                                   nullptr,
                                   nullptr,
                                   &duration_libraries_minutes,
                                   &duration_libraries_seconds,
                                   nullptr);
-  BLI_math_time_seconds_decompose(bf_reports->duration.lib_overrides,
+  BLI_math_time_seconds_decompose(bf_reports.duration.lib_overrides,
                                   nullptr,
                                   nullptr,
                                   &duration_lib_override_minutes,
                                   &duration_lib_override_seconds,
                                   nullptr);
-  BLI_math_time_seconds_decompose(bf_reports->duration.lib_overrides_resync,
+  BLI_math_time_seconds_decompose(bf_reports.duration.lib_overrides_resync,
                                   nullptr,
                                   nullptr,
                                   &duration_lib_override_resync_minutes,
                                   &duration_lib_override_resync_seconds,
                                   nullptr);
-  BLI_math_time_seconds_decompose(bf_reports->duration.lib_overrides_recursive_resync,
+  BLI_math_time_seconds_decompose(bf_reports.duration.lib_overrides_recursive_resync,
                                   nullptr,
                                   nullptr,
                                   &duration_lib_override_recursive_resync_minutes,
@@ -963,82 +962,80 @@ static void file_read_reports_finalize(BlendFileReadReport *bf_reports)
             "resyncs: %.0fm%.2fs)",
             duration_lib_override_resync_minutes,
             duration_lib_override_resync_seconds,
-            bf_reports->count.resynced_lib_overrides,
+            bf_reports.count.resynced_lib_overrides,
             duration_lib_override_recursive_resync_minutes,
             duration_lib_override_recursive_resync_seconds);
 
-  if (bf_reports->resynced_lib_overrides_libraries_count != 0) {
-    for (LinkNode *node_lib = bf_reports->resynced_lib_overrides_libraries; node_lib != nullptr;
+  if (bf_reports.resynced_lib_overrides_libraries_count != 0) {
+    for (LinkNode *node_lib = bf_reports.resynced_lib_overrides_libraries; node_lib != nullptr;
          node_lib = node_lib->next)
     {
-      Library *library = static_cast<Library *>(node_lib->link);
-      BKE_reportf(bf_reports->reports,
-                  RPT_INFO,
-                  "Library \"%s\" needs overrides resync",
-                  library->filepath);
+      const Library &library = *static_cast<Library *>(node_lib->link);
+      BKE_reportf(
+          bf_reports.reports, RPT_INFO, "Library \"%s\" needs overrides resync", library.filepath);
     }
   }
 
-  if (bf_reports->count.missing_libraries != 0 || bf_reports->count.missing_linked_id != 0) {
-    BKE_reportf(bf_reports->reports,
+  if (bf_reports.count.missing_libraries != 0 || bf_reports.count.missing_linked_id != 0) {
+    BKE_reportf(bf_reports.reports,
                 RPT_WARNING,
                 "%d libraries and %d linked data-blocks are missing (including %d ObjectData), "
                 "please check the Info and Outliner editors for details",
-                bf_reports->count.missing_libraries,
-                bf_reports->count.missing_linked_id,
-                bf_reports->count.missing_obdata);
+                bf_reports.count.missing_libraries,
+                bf_reports.count.missing_linked_id,
+                bf_reports.count.missing_obdata);
   }
   else {
-    if (bf_reports->count.missing_obdata != 0) {
+    if (bf_reports.count.missing_obdata != 0) {
       CLOG_WARN(&LOG,
                 "%d local ObjectData are reported to be missing, this should never happen",
-                bf_reports->count.missing_obdata);
+                bf_reports.count.missing_obdata);
     }
   }
 
-  if (bf_reports->resynced_lib_overrides_libraries_count != 0) {
-    BKE_reportf(bf_reports->reports,
+  if (bf_reports.resynced_lib_overrides_libraries_count != 0) {
+    BKE_reportf(bf_reports.reports,
                 RPT_WARNING,
                 "%d libraries have overrides needing resync (auto resynced in %.0fm%.2fs), "
                 "please check the Info editor for details",
-                bf_reports->resynced_lib_overrides_libraries_count,
+                bf_reports.resynced_lib_overrides_libraries_count,
                 duration_lib_override_recursive_resync_minutes,
                 duration_lib_override_recursive_resync_seconds);
   }
 
-  if (bf_reports->count.proxies_to_lib_overrides_success != 0 ||
-      bf_reports->count.proxies_to_lib_overrides_failures != 0)
+  if (bf_reports.count.proxies_to_lib_overrides_success != 0 ||
+      bf_reports.count.proxies_to_lib_overrides_failures != 0)
   {
-    BKE_reportf(bf_reports->reports,
+    BKE_reportf(bf_reports.reports,
                 RPT_WARNING,
                 "Proxies have been removed from Blender (%d proxies were automatically converted "
                 "to library overrides, %d proxies could not be converted and were cleared). "
                 "Consider re-saving any library .blend file with the newest Blender version",
-                bf_reports->count.proxies_to_lib_overrides_success,
-                bf_reports->count.proxies_to_lib_overrides_failures);
+                bf_reports.count.proxies_to_lib_overrides_success,
+                bf_reports.count.proxies_to_lib_overrides_failures);
   }
 
-  if (bf_reports->count.sequence_strips_skipped != 0) {
-    BKE_reportf(bf_reports->reports,
+  if (bf_reports.count.sequence_strips_skipped != 0) {
+    BKE_reportf(bf_reports.reports,
                 RPT_ERROR,
                 "%d sequence strips were not read because they were in a channel larger than %d",
-                bf_reports->count.sequence_strips_skipped,
+                bf_reports.count.sequence_strips_skipped,
                 seq::MAX_CHANNELS);
   }
 
-  BLI_linklist_free(bf_reports->resynced_lib_overrides_libraries, nullptr);
-  bf_reports->resynced_lib_overrides_libraries = nullptr;
+  BLI_linklist_free(bf_reports.resynced_lib_overrides_libraries, nullptr);
+  bf_reports.resynced_lib_overrides_libraries = nullptr;
 
-  if (bf_reports->pre_animato_file_loaded) {
+  if (bf_reports.pre_animato_file_loaded) {
     BKE_report(
-        bf_reports->reports,
+        bf_reports.reports,
         RPT_WARNING,
         "Loaded a pre-2.50 blend file, animation data has not been loaded. Open & save the file "
         "with Blender v4.5 to convert animation data.");
   }
 }
 
-bool WM_file_read(bContext *C,
+bool WM_file_read(bContext &C,
                   const char *filepath,
                   const bool use_scripts_autoexec_check,
                   ReportList *reports)
@@ -1052,9 +1049,9 @@ bool WM_file_read(bContext *C,
   const bool use_userdef = false;
 
   /* NOTE: a matching #wm_read_callback_post_wrapper must be called. */
-  wm_read_callback_pre_wrapper(C, filepath);
+  wm_read_callback_pre_wrapper(&C, filepath);
 
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
 
   /* So we can get the error message. */
   errno = 0;
@@ -1078,7 +1075,7 @@ bool WM_file_read(bContext *C,
     BlendFileReadReport bf_reports{};
     bf_reports.reports = reports;
     bf_reports.duration.whole = BLI_time_now_seconds();
-    BlendFileData *bfd = BKE_blendfile_read(filepath, &params, &bf_reports);
+    BlendFileData *bfd = BKE_blendfile_read(filepath, params, bf_reports);
     if (bfd != nullptr) {
       wm_file_read_pre(use_data, use_userdef);
 
@@ -1087,7 +1084,7 @@ bool WM_file_read(bContext *C,
 
       /* Put WM into a stable state for post-readfile processes (kill jobs, removes event handlers,
        * message bus, and so on). */
-      BlendFileReadWMSetupData *wm_setup_data = wm_file_read_setup_wm_init(C, bmain, false);
+      BlendFileReadWMSetupData &wm_setup_data = wm_file_read_setup_wm_init(&C, *bmain, false);
 
       /* This flag is initialized by the operator but overwritten on read.
        * need to re-enable it here else drivers and registered scripts won't work. */
@@ -1095,12 +1092,12 @@ bool WM_file_read(bContext *C,
 
       /* Frees the current main and replaces it with the new one read from file. */
       BKE_blendfile_read_setup_readfile(
-          C, bfd, &params, wm_setup_data, &bf_reports, false, nullptr);
-      bmain = CTX_data_main(C);
+          &C, *bfd, params, &wm_setup_data, bf_reports, false, nullptr);
+      bmain = CTX_data_main(&C);
 
       /* Finalize handling of WM, using the read WM and/or the current WM depending on things like
        * whether the UI is loaded from the .blend file or not, etc. */
-      wm_file_read_setup_wm_finalize(C, bmain, wm_setup_data);
+      wm_file_read_setup_wm_finalize(&C, *bmain, wm_setup_data);
 
       if (G.f != G_f_orig) {
         const int flags_keep = G_FLAG_ALL_RUNTIME;
@@ -1120,7 +1117,7 @@ bool WM_file_read(bContext *C,
 
       if (do_history_file_update) {
         wm_history_file_update();
-        BKE_blender_project_recent_update(CTX_data_main(C));
+        BKE_blender_project_recent_update(CTX_data_main(&C));
       }
 
       wmFileReadPost_Params read_file_post_params{};
@@ -1131,17 +1128,17 @@ bool WM_file_read(bContext *C,
       read_file_post_params.reset_app_template = false;
       read_file_post_params.success = true;
       read_file_post_params.is_alloc = false;
-      wm_file_read_post(C, filepath, &read_file_post_params);
+      wm_file_read_post(C, filepath, read_file_post_params);
 
       bf_reports.duration.whole = BLI_time_now_seconds() - bf_reports.duration.whole;
-      file_read_reports_finalize(&bf_reports);
+      file_read_reports_finalize(bf_reports);
 
       success = true;
     }
   }
 #if 0
   else if (retval == BKE_READ_EXOTIC_OK_OTHER) {
-    BKE_undo_write(C, "Import file");
+    BKE_undo_write(&C, "Import file");
   }
 #endif
   else if (retval == BKE_READ_EXOTIC_FAIL_OPEN) {
@@ -1170,7 +1167,7 @@ bool WM_file_read(bContext *C,
 
   wm_read_callback_post_wrapper(C, filepath, success);
 
-  BLI_assert(BKE_main_namemap_validate(*CTX_data_main(C)));
+  BLI_assert(BKE_main_namemap_validate(*CTX_data_main(&C)));
 
   return success;
 }
@@ -1198,7 +1195,7 @@ bool WM_file_read_project(bContext *C, const char *filepath, ReportList *reports
   read_homefile_params.use_userdef = false;
   read_homefile_params.use_factory_settings = G.factory_startup;
   read_homefile_params.app_template_override = WM_init_state_app_template_get();
-  wm_homefile_read(C, &read_homefile_params, reports);
+  wm_homefile_read(C, read_homefile_params, reports);
 
   if (!G.background) {
     BKE_blender_project_recent_update(CTX_data_main(C));
@@ -1236,7 +1233,7 @@ const char *WM_init_state_app_template_get()
  * \{ */
 
 void wm_homefile_read_ex(bContext *C,
-                         const wmHomeFileRead_Params *params_homefile,
+                         const wmHomeFileRead_Params &params_homefile,
                          ReportList *reports,
                          wmFileReadPost_Params **r_params_file_read_post)
 {
@@ -1259,18 +1256,18 @@ void wm_homefile_read_ex(bContext *C,
   bool success = false;
 
   /* May be enabled, when the user configuration doesn't exist. */
-  const bool use_data = params_homefile->use_data;
-  const bool use_userdef = params_homefile->use_userdef;
-  bool use_factory_settings = params_homefile->use_factory_settings;
+  const bool use_data = params_homefile.use_data;
+  const bool use_userdef = params_homefile.use_userdef;
+  bool use_factory_settings = params_homefile.use_factory_settings;
   /* Currently this only impacts preferences as it doesn't make much sense to keep the default
    * startup open in the case the app-template doesn't happen to define its own startup.
    * Unlike preferences where we might want to only reset the app-template part of the preferences
    * so as not to reset the preferences for all other Blender instances, see: #96427. */
   const bool use_factory_settings_app_template_only =
-      params_homefile->use_factory_settings_app_template_only;
-  const bool use_empty_data = params_homefile->use_empty_data;
-  const char *filepath_startup_override = params_homefile->filepath_startup_override;
-  const char *app_template_override = params_homefile->app_template_override;
+      params_homefile.use_factory_settings_app_template_only;
+  const bool use_empty_data = params_homefile.use_empty_data;
+  const char *filepath_startup_override = params_homefile.filepath_startup_override;
+  const char *app_template_override = params_homefile.app_template_override;
 
   bool filepath_startup_is_factory = true;
   char filepath_startup[FILE_MAX];
@@ -1333,8 +1330,8 @@ void wm_homefile_read_ex(bContext *C,
   if (use_userdef || reset_app_template) {
 #ifdef WITH_PYTHON
     /* This only runs once Blender has already started. */
-    if (!params_homefile->is_first_time) {
-      BLI_assert(CTX_py_init_get(C));
+    if (!params_homefile.is_first_time) {
+      BLI_assert(CTX_py_init_get(*C));
       /* This is restored by 'wm_file_read_post', disable before loading any preferences
        * so an add-on can read their own preferences when un-registering,
        * and use new preferences if/when re-registering, see #67577.
@@ -1362,7 +1359,7 @@ void wm_homefile_read_ex(bContext *C,
   if (use_data) {
     /* Put WM into a stable state for post-readfile processes (kill jobs, removes event handlers,
      * message bus, and so on). */
-    wm_setup_data = wm_file_read_setup_wm_init(C, bmain, true);
+    wm_setup_data = &wm_file_read_setup_wm_init(C, *bmain, true);
   }
 
   filepath_startup[0] = '\0';
@@ -1400,7 +1397,7 @@ void wm_homefile_read_ex(bContext *C,
       if (userdef != nullptr) {
         CLOG_INFO(&LOG, "Read prefs: \"%s\"", filepath_userdef);
 
-        BKE_blender_userdef_data_set_and_free(userdef);
+        BKE_blender_userdef_data_set_and_free(*userdef);
         userdef = nullptr;
 
         skip_flags |= BLO_READ_SKIP_USERDEF;
@@ -1409,7 +1406,7 @@ void wm_homefile_read_ex(bContext *C,
   }
 
   /* Open last project on startup. */
-  if (params_homefile->is_first_time && use_data && wm_init_last_project_on_startup(bmain)) {
+  if (params_homefile.is_first_time && use_data && wm_init_last_project_on_startup(bmain)) {
     IMB_colormanagement_project_read_post(bmain);
   }
 
@@ -1452,19 +1449,14 @@ void wm_homefile_read_ex(bContext *C,
       params.skip_flags = skip_flags | BLO_READ_SKIP_USERDEF;
       BlendFileReadReport bf_reports{};
       bf_reports.reports = reports;
-      BlendFileData *bfd = BKE_blendfile_read(filepath_startup, &params, &bf_reports);
+      BlendFileData *bfd = BKE_blendfile_read(filepath_startup, params, bf_reports);
 
       if (bfd != nullptr) {
         CLOG_INFO(&LOG, "Read startup: \"%s\"", filepath_startup);
 
         /* Frees the current main and replaces it with the new one read from file. */
-        BKE_blendfile_read_setup_readfile(C,
-                                          bfd,
-                                          &params,
-                                          wm_setup_data,
-                                          &bf_reports,
-                                          update_defaults && use_data,
-                                          app_template);
+        BKE_blendfile_read_setup_readfile(
+            C, *bfd, params, wm_setup_data, bf_reports, update_defaults && use_data, app_template);
         success = true;
         bmain = CTX_data_main(C);
       }
@@ -1476,7 +1468,7 @@ void wm_homefile_read_ex(bContext *C,
 
   if (use_userdef) {
     if ((skip_flags & BLO_READ_SKIP_USERDEF) == 0) {
-      UserDef *userdef_default = BKE_blendfile_userdef_from_defaults();
+      UserDef &userdef_default = BKE_blendfile_userdef_from_defaults();
       BKE_blender_userdef_data_set_and_free(userdef_default);
       skip_flags |= BLO_READ_SKIP_USERDEF;
     }
@@ -1494,12 +1486,12 @@ void wm_homefile_read_ex(bContext *C,
     read_file_params.is_factory_settings = use_factory_settings;
     read_file_params.skip_flags = skip_flags;
     BlendFileData *bfd = BKE_blendfile_read_from_memory(
-        datatoc_startup_blend, datatoc_startup_blend_size, &read_file_params, nullptr);
+        datatoc_startup_blend, datatoc_startup_blend_size, read_file_params, nullptr);
     if (bfd != nullptr) {
       BlendFileReadReport read_report{};
       /* Frees the current main and replaces it with the new one read from file. */
       BKE_blendfile_read_setup_readfile(
-          C, bfd, &read_file_params, wm_setup_data, &read_report, true, nullptr);
+          C, *bfd, read_file_params, wm_setup_data, read_report, true, nullptr);
       success = true;
       loaded_factory_settings = true;
       bmain = CTX_data_main(C);
@@ -1538,10 +1530,10 @@ void wm_homefile_read_ex(bContext *C,
       }
       if (userdef_template == nullptr) {
         /* We need to have preferences load to overwrite preferences from previous template. */
-        userdef_template = BKE_blendfile_userdef_from_defaults();
+        userdef_template = &BKE_blendfile_userdef_from_defaults();
       }
       if (userdef_template) {
-        BKE_blender_userdef_app_template_data_set_and_free(userdef_template);
+        BKE_blender_userdef_app_template_data_set_and_free(*userdef_template);
         userdef_template = nullptr;
       }
     }
@@ -1560,7 +1552,7 @@ void wm_homefile_read_ex(bContext *C,
     /* Finalize handling of WM, using the read WM and/or the current WM depending on things like
      * whether the UI is loaded from the .blend file or not, etc. */
     wm_setup_data->is_factory_startup = loaded_factory_settings;
-    wm_file_read_setup_wm_finalize(C, bmain, wm_setup_data);
+    wm_file_read_setup_wm_finalize(C, *bmain, *wm_setup_data);
   }
 
   if (use_userdef) {
@@ -1574,7 +1566,7 @@ void wm_homefile_read_ex(bContext *C,
   }
 
   if (use_data) {
-    WM_check(C); /* Opens window(s), checks keymaps. */
+    WM_check(*C); /* Opens window(s), checks keymaps. */
 
     bmain->filepath[0] = '\0';
   }
@@ -1585,7 +1577,7 @@ void wm_homefile_read_ex(bContext *C,
     params_file_read_post.use_userdef = use_userdef;
     params_file_read_post.is_startup_file = true;
     params_file_read_post.is_factory_startup = is_factory_startup;
-    params_file_read_post.is_first_time = params_homefile->is_first_time;
+    params_file_read_post.is_first_time = params_homefile.is_first_time;
 
     params_file_read_post.reset_app_template = reset_app_template;
 
@@ -1593,7 +1585,7 @@ void wm_homefile_read_ex(bContext *C,
     params_file_read_post.is_alloc = false;
 
     if (r_params_file_read_post == nullptr) {
-      wm_homefile_read_post(C, &params_file_read_post);
+      wm_homefile_read_post(*C, params_file_read_post);
     }
     else {
       params_file_read_post.is_alloc = true;
@@ -1601,29 +1593,29 @@ void wm_homefile_read_ex(bContext *C,
       **r_params_file_read_post = params_file_read_post;
 
       /* Match #wm_file_read_post which leaves the window cleared too. */
-      CTX_wm_window_set(C, nullptr);
+      CTX_wm_window_set(*C, nullptr);
     }
   }
 }
 
 void wm_homefile_read(bContext *C,
-                      const wmHomeFileRead_Params *params_homefile,
+                      const wmHomeFileRead_Params &params_homefile,
                       ReportList *reports)
 {
   wm_homefile_read_ex(C, params_homefile, reports, nullptr);
 }
 
-void wm_homefile_read_post(bContext *C, const wmFileReadPost_Params *params_file_read_post)
+void wm_homefile_read_post(bContext &C, const wmFileReadPost_Params &params_file_read_post)
 {
   const char *filepath = "";
   wm_file_read_post(C, filepath, params_file_read_post);
 
-  if (params_file_read_post->use_data) {
-    wm_read_callback_post_wrapper(C, filepath, params_file_read_post->success);
+  if (params_file_read_post.use_data) {
+    wm_read_callback_post_wrapper(C, filepath, params_file_read_post.success);
   }
 
-  if (params_file_read_post->is_alloc) {
-    MEM_delete(params_file_read_post);
+  if (params_file_read_post.is_alloc) {
+    MEM_delete(&params_file_read_post);
   }
 }
 
@@ -1641,7 +1633,7 @@ void wm_history_file_read()
   }
 
   char filepath[FILE_MAX];
-  LinkNode *l;
+  const LinkNode *l;
   int num;
 
   BLI_path_join(filepath, cfgdir->c_str(), BLENDER_HISTORY_FILE);
@@ -1655,9 +1647,9 @@ void wm_history_file_read()
     const char *line = static_cast<const char *>(l->link);
     /* Don't check if files exist, causes slow startup for remote/external drives. */
     if (line[0]) {
-      RecentFile *recent = MEM_new_uninitialized<RecentFile>("RecentFile");
-      BLI_addtail(&(G.recent_files), recent);
-      recent->filepath = BLI_strdup(line);
+      RecentFile &recent = *MEM_new_uninitialized<RecentFile>("RecentFile");
+      BLI_addtail(&(G.recent_files), &recent);
+      recent.filepath = BLI_strdup(line);
       num++;
     }
   }
@@ -1665,24 +1657,24 @@ void wm_history_file_read()
   BLI_file_free_lines(lines);
 }
 
-static RecentFile *wm_history_file_new(const char *filepath)
+static RecentFile &wm_history_file_new(const char *filepath)
 {
-  RecentFile *recent = MEM_new_uninitialized<RecentFile>("RecentFile");
-  recent->filepath = BLI_strdup(filepath);
+  RecentFile &recent = *MEM_new_uninitialized<RecentFile>("RecentFile");
+  recent.filepath = BLI_strdup(filepath);
   return recent;
 }
 
-static void wm_history_file_free(RecentFile *recent)
+static void wm_history_file_free(RecentFile &recent)
 {
-  BLI_assert(BLI_findindex(&G.recent_files, recent) != -1);
-  MEM_delete(recent->filepath);
-  BLI_freelinkN(&G.recent_files, recent);
+  BLI_assert(BLI_findindex(&G.recent_files, &recent) != -1);
+  MEM_delete(recent.filepath);
+  BLI_freelinkN(&G.recent_files, &recent);
 }
 
 static void wm_history_files_free()
 {
   for (RecentFile &recent : G.recent_files.items_mutable()) {
-    wm_history_file_free(&recent);
+    wm_history_file_free(recent);
   }
 }
 
@@ -1712,7 +1704,7 @@ static void wm_history_file_write()
 
   fp = BLI_fopen(filepath, "w");
   if (fp) {
-    for (RecentFile &recent : G.recent_files) {
+    for (const RecentFile &recent : G.recent_files) {
       fprintf(fp, "%s\n", recent.filepath);
     }
     fclose(fp);
@@ -1747,9 +1739,9 @@ static void wm_history_file_update()
            recent = recent_next)
       {
         recent_next = recent->next;
-        wm_history_file_free(recent);
+        wm_history_file_free(*recent);
       }
-      recent = wm_history_file_new(blendfile_path);
+      recent = &wm_history_file_new(blendfile_path);
     }
 
     /* Add current file to the beginning of list. */
@@ -1759,8 +1751,8 @@ static void wm_history_file_update()
     wm_history_file_write();
 
     /* Also update most recent files on system. */
-    const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-    ghost_system_paths->addToSystemRecentFiles(blendfile_path);
+    const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+    ghost_system_paths.addToSystemRecentFiles(blendfile_path);
   }
 }
 
@@ -1935,11 +1927,11 @@ static int2 blend_file_thumb_clamp_size(const int size[2], const int limit)
 /**
  * Screen-shot the active window.
  */
-static ImBuf *blend_file_thumb_from_screenshot(bContext *C, BlendThumbnail **r_thumb)
+static ImBuf *blend_file_thumb_from_screenshot(const bContext &C, BlendThumbnail **r_thumb)
 {
   *r_thumb = nullptr;
 
-  wmWindow *win = CTX_wm_window(C);
+  const wmWindow *win = CTX_wm_window(C);
   if (G.background || (win == nullptr)) {
     return nullptr;
   }
@@ -1949,20 +1941,20 @@ static ImBuf *blend_file_thumb_from_screenshot(bContext *C, BlendThumbnail **r_t
     win = win->parent;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
   int win_size[2];
   /* NOTE: always read from front-buffer as drawing a window can cause problems while saving,
    * even if this means the thumbnail from the screen-shot fails to be created, see: #98462. */
   ImBuf *ibuf = nullptr;
 
-  if (uint8_t *buffer = WM_window_pixels_read_from_frontbuffer(wm, win, win_size)) {
+  if (uint8_t *buffer = WM_window_pixels_read_from_frontbuffer(wm, *win, win_size)) {
     const int2 thumb_size_2x = blend_file_thumb_clamp_size(win_size, BLEN_THUMB_SIZE * 2);
     const int2 thumb_size = blend_file_thumb_clamp_size(win_size, BLEN_THUMB_SIZE);
 
 #ifdef USE_THUMBNAIL_FAST_DOWNSCALE
     if ((thumb_size_2x[0] <= win_size[0]) && (thumb_size_2x[1] <= win_size[1])) {
       uint8_t *rect_2x = blend_file_thumb_fast_downscale(buffer, win_size, thumb_size_2x);
-      uint8_t *rect = blend_file_thumb_fast_downscale(rect_2x, thumb_size_2x, thumb_size);
+      const uint8_t *rect = blend_file_thumb_fast_downscale(rect_2x, thumb_size_2x, thumb_size);
 
       MEM_delete(buffer);
       ibuf = IMB_allocFromBufferOwn(rect_2x, nullptr, thumb_size_2x.x, thumb_size_2x.y, 24);
@@ -2008,7 +2000,7 @@ static ImBuf *blend_file_thumb_from_screenshot(bContext *C, BlendThumbnail **r_t
  */
 static ImBuf *blend_file_thumb_from_camera(const bContext *C,
                                            Scene *scene,
-                                           bScreen *screen,
+                                           const bScreen *screen,
                                            BlendThumbnail **r_thumb)
 {
   *r_thumb = nullptr;
@@ -2021,9 +2013,9 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
   /* Will be scaled down, but gives some nice oversampling. */
   ImBuf *ibuf;
   BlendThumbnail *thumb;
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
   const float pixelsize_old = U.pixelsize;
-  wmWindow *windrawable_old = wm->runtime->windrawable;
+  wmWindow *windrawable_old = wm.runtime->windrawable;
   char err_out[256] = "unknown";
 
   /* Screen if no camera found. */
@@ -2032,7 +2024,7 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
   View3D *v3d = nullptr;
 
   if (screen != nullptr) {
-    area = BKE_screen_find_big_area(screen, SPACE_VIEW3D, 0);
+    area = BKE_screen_find_big_area(*screen, SPACE_VIEW3D, 0);
     if (area) {
       v3d = area->spacedata.first_as<View3D>();
       region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
@@ -2051,7 +2043,7 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
 
   if (scene->camera) {
     ibuf = ED_view3d_draw_offscreen_imbuf_simple(depsgraph,
-                                                 scene,
+                                                 *scene,
                                                  (v3d) ? &v3d->shading : nullptr,
                                                  (v3d) ? eDrawType(v3d->shading.type) : OB_SOLID,
                                                  scene->camera,
@@ -2071,7 +2063,7 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
                                           scene,
                                           OB_SOLID,
                                           v3d,
-                                          region,
+                                          *region,
                                           PREVIEW_RENDER_LARGE_HEIGHT * 2,
                                           PREVIEW_RENDER_LARGE_HEIGHT * 2,
                                           ImBufFlags::ByteData,
@@ -2088,7 +2080,7 @@ static ImBuf *blend_file_thumb_from_camera(const bContext *C,
 
   /* Reset to old drawable. */
   if (windrawable_old) {
-    wm_window_make_drawable(wm, windrawable_old);
+    wm_window_make_drawable(wm, *windrawable_old);
   }
   else {
     wm_window_clear_drawable(wm);
@@ -2139,7 +2131,7 @@ bool write_crash_blend()
   STRNCPY(filepath, BKE_main_blendfile_path_from_global());
   BLI_path_extension_replace(filepath, "_crash.blend");
   BlendFileWriteParams params{};
-  const bool success = BLO_write_file(G_MAIN, filepath, G.fileflags, &params, nullptr);
+  const bool success = BLO_write_file(G_MAIN, filepath, G.fileflags, params, nullptr);
   printf("%s: \"%s\"\n", success ? "written" : "failed", filepath);
   return success;
 }
@@ -2148,7 +2140,7 @@ bool write_crash_blend()
  * Helper to check if file `filepath` can be written.
  * \return true if it can, otherwise report an error and return false.
  */
-static bool wm_file_write_check_with_report_on_failure(Main *bmain,
+static bool wm_file_write_check_with_report_on_failure(const Main *bmain,
                                                        const char *filepath,
                                                        ReportList *reports)
 {
@@ -2168,7 +2160,7 @@ static bool wm_file_write_check_with_report_on_failure(Main *bmain,
     return false;
   }
 
-  for (Library &li : bmain->libraries) {
+  for (const Library &li : bmain->libraries) {
     if (BLI_path_cmp(li.runtime->filepath_abs, filepath) == 0) {
       BKE_reportf(reports, RPT_ERROR, "Cannot overwrite used library '%.240s'", filepath);
       return false;
@@ -2181,7 +2173,7 @@ static bool wm_file_write_check_with_report_on_failure(Main *bmain,
 /**
  * \see #wm_homefile_write_exec wraps #BLO_write_file in a similar way.
  */
-static bool wm_file_write(bContext *C,
+static bool wm_file_write(const bContext *C,
                           const char *filepath,
                           int fileflags,
                           eBLO_WritePathRemap remap_mode,
@@ -2264,21 +2256,21 @@ static bool wm_file_write(bContext *C,
       int file_preview_type = U.file_preview_type;
 
       if (file_preview_type == USER_FILE_PREVIEW_AUTO) {
-        Scene *scene = CTX_data_scene(C);
-        bScreen *screen = CTX_wm_screen(C);
+        const Scene *scene = CTX_data_scene(C);
+        const bScreen *screen = CTX_wm_screen(*C);
         bool do_render = (scene != nullptr && scene->camera != nullptr && screen != nullptr &&
-                          (BKE_screen_find_big_area(screen, SPACE_VIEW3D, 0) != nullptr));
+                          (BKE_screen_find_big_area(*screen, SPACE_VIEW3D, 0) != nullptr));
         file_preview_type = do_render ? USER_FILE_PREVIEW_CAMERA : USER_FILE_PREVIEW_SCREENSHOT;
       }
 
       switch (file_preview_type) {
         case USER_FILE_PREVIEW_SCREENSHOT: {
-          ibuf_thumb = blend_file_thumb_from_screenshot(C, &thumb);
+          ibuf_thumb = blend_file_thumb_from_screenshot(*C, &thumb);
           break;
         }
         case USER_FILE_PREVIEW_CAMERA: {
           ibuf_thumb = blend_file_thumb_from_camera(
-              C, CTX_data_scene(C), CTX_wm_screen(C), &thumb);
+              C, CTX_data_scene(C), CTX_wm_screen(*C), &thumb);
           break;
         }
         default:
@@ -2293,7 +2285,7 @@ static bool wm_file_write(bContext *C,
     BKE_packedfile_pack_all(bmain, reports, false);
   }
 
-  ED_editors_flush_edits(bmain);
+  ED_editors_flush_edits(*bmain);
 
   /* XXX(ton): temp solution to solve bug, real fix coming. */
   bmain->recovered = false;
@@ -2304,7 +2296,7 @@ static bool wm_file_write(bContext *C,
   blend_write_params.use_save_as_copy = use_save_as_copy;
   blend_write_params.thumb = thumb;
 
-  const bool success = BLO_write_file(bmain, filepath, fileflags, &blend_write_params, reports);
+  const bool success = BLO_write_file(bmain, filepath, fileflags, blend_write_params, reports);
 
   if (success) {
     if (use_save_as_copy == false) {
@@ -2338,7 +2330,7 @@ static bool wm_file_write(bContext *C,
   /* Prevent background mode scripts from clobbering history.
    * After BKE_blender_project_refresh which activates the project. */
   const bool do_history_file_update = (G.background == false) &&
-                                      (CTX_wm_manager(C)->op_undo_depth == 0);
+                                      (CTX_wm_manager(*C)->op_undo_depth == 0);
   if (success && do_history_file_update) {
     wm_history_file_update();
     BKE_blender_project_recent_update(bmain);
@@ -2369,7 +2361,7 @@ static void wm_autosave_location(MutableCStr filepath)
 
   /* Normally there is no need to check for this to be nullptr,
    * however this runs on exit when it may be cleared. */
-  Main *bmain = G_MAIN;
+  const Main *bmain = G_MAIN;
   const char *blendfile_path = bmain ? BKE_main_blendfile_path(bmain) : nullptr;
 
   if (blendfile_path && (blendfile_path[0] != '\0')) {
@@ -2385,9 +2377,9 @@ static void wm_autosave_location(MutableCStr filepath)
   BLI_path_join(filepath, tempdir_base, filename);
 }
 
-static bool wm_autosave_write_try(Main *bmain, wmWindowManager *wm)
+static bool wm_autosave_write_try(Main *bmain, wmWindowManager &wm)
 {
-  if (wm->file_saved) {
+  if (wm.file_saved) {
     /* When file is already saved, skip creating an auto-save file, see: #146003 */
     return true;
   }
@@ -2399,17 +2391,17 @@ static bool wm_autosave_write_try(Main *bmain, wmWindowManager *wm)
    * compared to when the #MemFile undo step was used for saving undo-steps. So for now just skip
    * auto-save when we are in a mode where auto-save wouldn't have worked previously anyway. This
    * check can be removed once the performance regressions have been solved. */
-  if (ED_undosys_autosave_compatible(wm->runtime->undo_stack)) {
-    const bool success = WM_autosave_write(wm, bmain, &wm->runtime->reports);
+  if (ED_undosys_autosave_compatible(*wm.runtime->undo_stack)) {
+    const bool success = WM_autosave_write(wm, *bmain, &wm.runtime->reports);
     if (!success) {
-      WM_report_banner_show(wm, nullptr);
+      WM_report_banner_show(&wm, nullptr);
     }
     return success;
   }
   if ((U.uiflag & USER_GLOBALUNDO) == 0) {
-    const bool success = WM_autosave_write(wm, bmain, &wm->runtime->reports);
+    const bool success = WM_autosave_write(wm, *bmain, &wm.runtime->reports);
     if (!success) {
-      WM_report_banner_show(wm, nullptr);
+      WM_report_banner_show(&wm, nullptr);
     }
     return success;
   }
@@ -2417,12 +2409,12 @@ static bool wm_autosave_write_try(Main *bmain, wmWindowManager *wm)
   return false;
 }
 
-bool WM_autosave_is_scheduled(wmWindowManager *wm)
+bool WM_autosave_is_scheduled(const wmWindowManager &wm)
 {
-  return wm->autosave_scheduled;
+  return wm.autosave_scheduled;
 }
 
-bool WM_autosave_write(wmWindowManager *wm, Main *bmain, ReportList *reports)
+bool WM_autosave_write(wmWindowManager &wm, Main &bmain, ReportList *reports)
 {
   ED_editors_flush_edits(bmain);
   ED_image_internal_autosave_flush(bmain);
@@ -2435,54 +2427,54 @@ bool WM_autosave_write(wmWindowManager *wm, Main *bmain, ReportList *reports)
 
   /* Error reporting into console. */
   BlendFileWriteParams params{};
-  const bool success = BLO_write_file(bmain, filepath, fileflags, &params, reports);
+  const bool success = BLO_write_file(&bmain, filepath, fileflags, params, reports);
 
   /* Restart auto-save timer. */
   wm_autosave_timer_end(wm);
   wm_autosave_timer_begin(wm);
 
-  wm->autosave_scheduled = !success;
+  wm.autosave_scheduled = !success;
   return success;
 }
 
-static void wm_autosave_timer_begin_ex(wmWindowManager *wm, double timestep)
+static void wm_autosave_timer_begin_ex(wmWindowManager &wm, double timestep)
 {
   wm_autosave_timer_end(wm);
 
   if (U.flag & USER_AUTOSAVE) {
-    wm->autosavetimer = WM_event_timer_add(wm, nullptr, TIMERAUTOSAVE, timestep);
+    wm.autosavetimer = &WM_event_timer_add(wm, nullptr, TIMERAUTOSAVE, timestep);
   }
 }
 
-void wm_autosave_timer_begin(wmWindowManager *wm)
+void wm_autosave_timer_begin(wmWindowManager &wm)
 {
   wm_autosave_timer_begin_ex(wm, U.savetime * 60.0);
 }
 
-void wm_autosave_timer_end(wmWindowManager *wm)
+void wm_autosave_timer_end(wmWindowManager &wm)
 {
-  if (wm->autosavetimer) {
-    WM_event_timer_remove(wm, nullptr, wm->autosavetimer);
-    wm->autosavetimer = nullptr;
+  if (wm.autosavetimer) {
+    WM_event_timer_remove(wm, nullptr, wm.autosavetimer);
+    wm.autosavetimer = nullptr;
   }
 }
 
-void WM_file_autosave_init(wmWindowManager *wm)
+void WM_file_autosave_init(wmWindowManager &wm)
 {
   wm_autosave_timer_begin(wm);
 }
 
-void wm_autosave_timer(Main *bmain, wmWindowManager *wm, wmTimer * /*wt*/)
+void wm_autosave_timer(Main *bmain, wmWindowManager &wm, const wmTimer & /*wt*/)
 {
   wm_autosave_timer_end(wm);
 
   /* If a modal operator is running, don't autosave because we might not be in
    * a valid state to save. But try again in 10ms. */
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     for (wmEventHandler &handler_base : win.runtime->modalhandlers) {
       if (handler_base.type == WM_HANDLER_TYPE_OP) {
-        wmEventHandler_Op *handler = reinterpret_cast<wmEventHandler_Op *>(&handler_base);
-        if (handler->op) {
+        const wmEventHandler_Op &handler = reinterpret_cast<wmEventHandler_Op &>(handler_base);
+        if (handler.op) {
           wm_autosave_timer_begin_ex(wm, 0.01);
           return;
         }
@@ -2490,9 +2482,9 @@ void wm_autosave_timer(Main *bmain, wmWindowManager *wm, wmTimer * /*wt*/)
     }
   }
 
-  wm->autosave_scheduled = false;
+  wm.autosave_scheduled = false;
   if (!wm_autosave_write_try(bmain, wm)) {
-    wm->autosave_scheduled = true;
+    wm.autosave_scheduled = true;
   }
   /* Restart the timer after file write, just in case file write takes a long time. */
   wm_autosave_timer_begin(wm);
@@ -2520,7 +2512,7 @@ void wm_autosave_delete()
 
 static wmOperatorStatus wm_save_auto_save_exec(bContext *C, wmOperator *op)
 {
-  const bool success = WM_autosave_write(CTX_wm_manager(C), CTX_data_main(C), op->reports);
+  const bool success = WM_autosave_write(*CTX_wm_manager(*C), *CTX_data_main(C), op->reports);
   return success ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
@@ -2540,12 +2532,12 @@ void WM_OT_save_auto_save(wmOperatorType *ot)
  * \{ */
 
 /** Use for loading factory startup & preferences. */
-static void read_factory_reset_props(wmOperatorType *ot)
+static void read_factory_reset_props(wmOperatorType &ot)
 {
   PropertyRNA *prop;
 
   /* So it's possible to reset app-template settings without resetting other defaults. */
-  prop = RNA_def_boolean(ot->srna,
+  prop = RNA_def_boolean(ot.srna,
                          "use_factory_startup_app_template_only",
                          false,
                          "Factory Startup App-Template Only",
@@ -2563,13 +2555,13 @@ static void read_factory_reset_props(wmOperatorType *ot)
  *
  * \{ */
 
-void wm_open_init_load_ui(wmOperator *op, bool use_prefs)
+void wm_open_init_load_ui(wmOperator &op, bool use_prefs)
 {
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "load_ui");
-  if (!RNA_property_is_set(op->ptr, prop)) {
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "load_ui");
+  if (!RNA_property_is_set(op.ptr, prop)) {
     bool value = use_prefs ? ((U.flag & USER_FILENOUI) == 0) : ((G.fileflags & G_FILE_NO_UI) == 0);
 
-    RNA_property_boolean_set(op->ptr, prop, value);
+    RNA_property_boolean_set(op.ptr, prop, value);
   }
 }
 
@@ -2586,10 +2578,10 @@ enum class OpenTrust {
 /**
  * Return true if the script auto-execution should be cleared based on #WM_file_autoexec_init.
  */
-[[nodiscard]] static bool wm_open_init_use_scripts(wmOperator *op, const OpenTrust source_of_trust)
+[[nodiscard]] static bool wm_open_init_use_scripts(wmOperator &op, const OpenTrust source_of_trust)
 {
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "use_scripts");
-  if (RNA_property_is_set(op->ptr, prop)) {
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "use_scripts");
+  if (RNA_property_is_set(op.ptr, prop)) {
     return false;
   }
 
@@ -2597,8 +2589,8 @@ enum class OpenTrust {
   switch (source_of_trust) {
     case OpenTrust::FilePath: {
       char filepath[FILE_MAX] = "";
-      if (PropertyRNA *prop_filepath = RNA_struct_find_property(op->ptr, "filepath")) {
-        RNA_property_string_get(op->ptr, prop_filepath, filepath);
+      if (PropertyRNA *prop_filepath = RNA_struct_find_property(op.ptr, "filepath")) {
+        RNA_property_string_get(*op.ptr, prop_filepath, filepath);
       }
 
       if (filepath[0] == '\0') {
@@ -2628,7 +2620,7 @@ enum class OpenTrust {
     }
   }
 
-  RNA_property_boolean_set(op->ptr, prop, value);
+  RNA_property_boolean_set(op.ptr, prop, value);
   return true;
 }
 
@@ -2645,8 +2637,8 @@ enum class OpenTrust {
 static wmOperatorStatus wm_homefile_write_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmWindow *win = CTX_wm_window(*C);
   char filepath[FILE_MAX];
   int fileflags;
 
@@ -2665,7 +2657,7 @@ static wmOperatorStatus wm_homefile_write_exec(bContext *C, wmOperator *op)
 
   /* Check current window and close it if temp. */
   if (win && WM_window_is_temp_screen(win)) {
-    wm_window_close_request(C, wm, win);
+    wm_window_close_request(C, wm, *win);
   }
 
   /* Update keymaps in user preferences. */
@@ -2675,7 +2667,7 @@ static wmOperatorStatus wm_homefile_write_exec(bContext *C, wmOperator *op)
 
   CLOG_INFO_NOCHECK(&LOG, "Writing startup file: \"%s\" ", filepath);
 
-  ED_editors_flush_edits(bmain);
+  ED_editors_flush_edits(*bmain);
 
   /* Force save as regular blend file. */
   fileflags = G.fileflags & ~G_FILE_COMPRESS;
@@ -2688,8 +2680,7 @@ static wmOperatorStatus wm_homefile_write_exec(bContext *C, wmOperator *op)
   /* Don't apply any path changes to the current blend file. */
   blend_write_params.use_save_as_copy = true;
 
-  const bool success = BLO_write_file(
-      bmain, filepath, fileflags, &blend_write_params, op->reports);
+  const bool success = BLO_write_file(bmain, filepath, fileflags, blend_write_params, op->reports);
 
   BKE_callback_exec_string(bmain, "", success ? BKE_CB_EVT_SAVE_POST : BKE_CB_EVT_SAVE_POST_FAIL);
 
@@ -2706,7 +2697,7 @@ static wmOperatorStatus wm_homefile_write_invoke(bContext *C,
                                                  const wmEvent * /*event*/)
 {
   if (!U.app_template[0]) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Overwrite Startup File"),
                                   IFACE_("Blender will start next time as it is now."),
@@ -2721,7 +2712,7 @@ static wmOperatorStatus wm_homefile_write_invoke(bContext *C,
   std::string message = fmt::format(
       fmt::runtime(IFACE_("Template \"{}\" will start next time as it is now.")),
       IFACE_(display_name));
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Overwrite Template Startup File"),
                                 message.c_str(),
@@ -2749,7 +2740,7 @@ void WM_OT_save_homefile(wmOperatorType *ot)
 /* Only save the prefs block. operator entry. */
 static wmOperatorStatus wm_userpref_write_exec(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
 
   /* Update keymaps in user preferences. */
   WM_keyconfig_update(wm);
@@ -2794,23 +2785,23 @@ static void wm_userpref_read_exceptions(UserDef *userdef_curr, const UserDef *us
 
 static void rna_struct_update_when_changed(bContext *C,
                                            Main *bmain,
-                                           PointerRNA *ptr_a,
-                                           PointerRNA *ptr_b)
+                                           PointerRNA &ptr_a,
+                                           PointerRNA &ptr_b)
 {
   CollectionPropertyIterator iter;
-  PropertyRNA *iterprop = RNA_struct_iterator_property(ptr_a->type);
-  BLI_assert(ptr_a->type == ptr_b->type);
-  RNA_property_collection_begin(ptr_a, iterprop, &iter);
+  PropertyRNA *iterprop = RNA_struct_iterator_property(ptr_a.type);
+  BLI_assert(ptr_a.type == ptr_b.type);
+  RNA_property_collection_begin(&ptr_a, iterprop, &iter);
   for (; iter.valid; RNA_property_collection_next(&iter)) {
-    PropertyRNA *prop = static_cast<PropertyRNA *>(iter.ptr.data);
-    if (STREQ(RNA_property_identifier(prop), "rna_type")) {
+    PropertyRNA &prop = *static_cast<PropertyRNA *>(iter.ptr.data);
+    if (STREQ(RNA_property_identifier(&prop), "rna_type")) {
       continue;
     }
     switch (RNA_property_type(prop)) {
       case PROP_POINTER: {
-        PointerRNA ptr_sub_a = RNA_property_pointer_get(ptr_a, prop);
-        PointerRNA ptr_sub_b = RNA_property_pointer_get(ptr_b, prop);
-        rna_struct_update_when_changed(C, bmain, &ptr_sub_a, &ptr_sub_b);
+        PointerRNA ptr_sub_a = RNA_property_pointer_get(&ptr_a, &prop);
+        PointerRNA ptr_sub_b = RNA_property_pointer_get(&ptr_b, &prop);
+        rna_struct_update_when_changed(C, bmain, ptr_sub_a, ptr_sub_b);
         break;
       }
       case PROP_COLLECTION:
@@ -2818,7 +2809,7 @@ static void rna_struct_update_when_changed(bContext *C,
         break;
       default: {
         if (!RNA_property_equals(bmain, ptr_a, ptr_b, prop, RNA_EQ_STRICT)) {
-          RNA_property_update(C, ptr_b, prop);
+          RNA_property_update(C, &ptr_b, &prop);
         }
       }
     }
@@ -2826,33 +2817,33 @@ static void rna_struct_update_when_changed(bContext *C,
   RNA_property_collection_end(&iter);
 }
 
-static void wm_userpref_update_when_changed(bContext *C,
-                                            Main *bmain,
+static void wm_userpref_update_when_changed(bContext &C,
+                                            Main &bmain,
                                             UserDef *userdef_prev,
-                                            UserDef *userdef_curr)
+                                            UserDef &userdef_curr)
 {
   PointerRNA ptr_a = RNA_pointer_create_discrete(nullptr, RNA_Preferences, userdef_prev);
-  PointerRNA ptr_b = RNA_pointer_create_discrete(nullptr, RNA_Preferences, userdef_curr);
-  const bool is_dirty = userdef_curr->runtime.is_dirty;
+  PointerRNA ptr_b = RNA_pointer_create_discrete(nullptr, RNA_Preferences, &userdef_curr);
+  const bool is_dirty = userdef_curr.runtime.is_dirty;
 
-  rna_struct_update_when_changed(C, bmain, &ptr_a, &ptr_b);
+  rna_struct_update_when_changed(&C, &bmain, ptr_a, ptr_b);
 
   WM_reinit_gizmomap_all(bmain);
   WM_keyconfig_reload(C);
 
-  userdef_curr->runtime.is_dirty = is_dirty;
+  userdef_curr.runtime.is_dirty = is_dirty;
 }
 
 static wmOperatorStatus wm_userpref_read_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   const bool use_data = false;
   const bool use_userdef = true;
   const bool use_factory_settings = STREQ(op->type->idname, "WM_OT_read_factory_userpref");
   const bool use_factory_settings_app_template_only =
       (use_factory_settings && RNA_boolean_get(op->ptr, "use_factory_startup_app_template_only"));
 
-  BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
+  BKE_callback_exec_null(&bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_PRE);
 
   UserDef U_backup = dna::shallow_copy(U);
 
@@ -2865,12 +2856,12 @@ static wmOperatorStatus wm_userpref_read_exec(bContext *C, wmOperator *op)
   read_homefile_params.use_empty_data = false;
   read_homefile_params.filepath_startup_override = nullptr;
   read_homefile_params.app_template_override = WM_init_state_app_template_get();
-  wm_homefile_read(C, &read_homefile_params, op->reports);
+  wm_homefile_read(C, read_homefile_params, op->reports);
 
   wm_userpref_read_exceptions(&U, &U_backup);
   SET_FLAG_FROM_TEST(G.f, use_factory_settings, G_FLAG_USERPREF_NO_SAVE_ON_EXIT);
 
-  wm_userpref_update_when_changed(C, bmain, &U_backup, &U);
+  wm_userpref_update_when_changed(*C, bmain, &U_backup, U);
 
   if (use_factory_settings) {
     U.runtime.is_dirty = true;
@@ -2884,13 +2875,13 @@ static wmOperatorStatus wm_userpref_read_exec(bContext *C, wmOperator *op)
     }
   }
 
-  BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
+  BKE_callback_exec_null(&bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
 
   /* Needed to recalculate UI scaling values (eg, #UserDef.inv_scale_factor). */
-  wm_window_clear_drawable(bmain->wm.first());
+  wm_window_clear_drawable(*bmain.wm.first());
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_UI | ND_UI_FONT, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_UI | ND_UI_FONT, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2899,7 +2890,7 @@ static wmOperatorStatus wm_userpref_revert_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /*event*/)
 {
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Revert to Saved Preferences"),
                                 IFACE_("Reload preferences from the last saved state"),
@@ -2938,7 +2929,7 @@ static wmOperatorStatus wm_userpref_read_invoke(bContext *C,
   }
 
   return WM_operator_confirm_ex(
-      C,
+      *C,
       op,
       title.c_str(),
       IFACE_("To make changes to Preferences permanent, use \"Save Preferences\""),
@@ -2958,7 +2949,7 @@ void WM_OT_read_factory_userpref(wmOperatorType *ot)
   ot->invoke = wm_userpref_read_invoke;
   ot->exec = wm_userpref_read_exec;
 
-  read_factory_reset_props(ot);
+  read_factory_reset_props(*ot);
 }
 
 /** \} */
@@ -3015,11 +3006,11 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
 
     /* This can be used when loading of a start-up file should only change
      * the scene content but keep the blender UI as it is. */
-    wm_open_init_load_ui(op, true);
+    wm_open_init_load_ui(*op, true);
     SET_FLAG_FROM_TEST(G.fileflags, !RNA_boolean_get(op->ptr, "load_ui"), G_FILE_NO_UI);
 
     if (RNA_property_is_set(op->ptr, prop)) {
-      RNA_property_string_get(op->ptr, prop, filepath_buf);
+      RNA_property_string_get(*op->ptr, prop, filepath_buf);
       filepath = filepath_buf;
       if (BLI_access(filepath, R_OK)) {
         BKE_reportf(
@@ -3047,7 +3038,7 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
   const bool use_empty_data = RNA_boolean_get(op->ptr, "use_empty");
 
   if (prop_app_template && RNA_property_is_set(op->ptr, prop_app_template)) {
-    RNA_property_string_get(op->ptr, prop_app_template, app_template_buf);
+    RNA_property_string_get(*op->ptr, prop_app_template, app_template_buf);
     app_template = app_template_buf;
 
     if (!use_factory_settings) {
@@ -3077,10 +3068,10 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
   read_homefile_params.use_empty_data = use_empty_data;
   read_homefile_params.filepath_startup_override = filepath;
   read_homefile_params.app_template_override = app_template;
-  wm_homefile_read(C, &read_homefile_params, op->reports);
+  wm_homefile_read(C, read_homefile_params, op->reports);
 
   if (use_splash) {
-    WM_init_splash(C);
+    WM_init_splash(*C);
   }
 
   if (use_userdef) {
@@ -3105,7 +3096,7 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
   }
 
   if (G.fileflags & G_FILE_NO_UI) {
-    ED_outliner_select_sync_from_all_tag(C);
+    ED_outliner_select_sync_from_all_tag(*C);
   }
 
   return OPERATOR_FINISHED;
@@ -3113,7 +3104,7 @@ static wmOperatorStatus wm_homefile_read_exec(bContext *C, wmOperator *op)
 
 static void wm_homefile_read_after_dialog_callback(bContext *C, void *user_data)
 {
-  WM_operator_name_call_with_properties(C,
+  WM_operator_name_call_with_properties(*C,
                                         "WM_OT_read_homefile",
                                         wm::OpCallContext::ExecDefault,
                                         static_cast<IDProperty *>(user_data),
@@ -3130,15 +3121,15 @@ static wmOperatorStatus wm_homefile_read_invoke(bContext *C,
   return wm_homefile_read_exec(C, op);
 }
 
-static void read_homefile_props(wmOperatorType *ot)
+static void read_homefile_props(wmOperatorType &ot)
 {
   PropertyRNA *prop;
 
-  prop = RNA_def_string(ot->srna, "app_template", "Template", sizeof(U.app_template), "", "");
+  prop = RNA_def_string(ot.srna, "app_template", "Template", sizeof(U.app_template), "", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
   prop = RNA_def_boolean(
-      ot->srna,
+      ot.srna,
       "use_empty",
       false,
       "Empty",
@@ -3185,9 +3176,9 @@ void WM_OT_read_homefile(wmOperatorType *ot)
                          "Load the default ('factory startup') blend file. "
                          "This is independent of the normal start-up file that the user can save");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  read_factory_reset_props(ot);
+  read_factory_reset_props(*ot);
 
-  read_homefile_props(ot);
+  read_homefile_props(*ot);
 
   /* Omit poll to run in background mode. */
 }
@@ -3197,7 +3188,7 @@ static wmOperatorStatus wm_read_factory_settings_invoke(bContext *C,
                                                         const wmEvent * /*event*/)
 {
   const bool unsaved = wm_file_or_session_data_has_unsaved_changes(CTX_data_main(C),
-                                                                   CTX_wm_manager(C));
+                                                                   *CTX_wm_manager(*C));
   std::string title;
   const bool template_only = U.app_template[0] &&
                              RNA_boolean_get(op->ptr, "use_factory_startup_app_template_only");
@@ -3213,7 +3204,7 @@ static wmOperatorStatus wm_read_factory_settings_invoke(bContext *C,
   }
 
   return WM_operator_confirm_ex(
-      C,
+      *C,
       op,
       title.c_str(),
       unsaved ? IFACE_("To make changes to Preferences permanent, use \"Save Preferences\".\n"
@@ -3236,9 +3227,9 @@ void WM_OT_read_factory_settings(wmOperatorType *ot)
   ot->exec = wm_homefile_read_exec;
   /* Omit poll to run in background mode. */
 
-  read_factory_reset_props(ot);
+  read_factory_reset_props(*ot);
 
-  read_homefile_props(ot);
+  read_homefile_props(*ot);
 }
 
 /** \} */
@@ -3250,7 +3241,7 @@ void WM_OT_read_factory_settings(wmOperatorType *ot)
 /**
  * Wrap #WM_file_read, shared by file reading operators.
  */
-static bool wm_file_read_opwrap(bContext *C,
+static bool wm_file_read_opwrap(bContext &C,
                                 const char *filepath,
                                 const bool use_scripts_autoexec_check,
                                 ReportList *reports)
@@ -3266,22 +3257,22 @@ static bool wm_file_read_opwrap(bContext *C,
 
 /* Generic operator state utilities. */
 
-static void create_operator_state(wmOperatorType *ot, int first_state)
+static void create_operator_state(wmOperatorType &ot, int first_state)
 {
   PropertyRNA *prop = RNA_def_int(
-      ot->srna, "state", first_state, INT32_MIN, INT32_MAX, "State", "", INT32_MIN, INT32_MAX);
+      ot.srna, "state", first_state, INT32_MIN, INT32_MAX, "State", "", INT32_MIN, INT32_MAX);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
-static int get_operator_state(wmOperator *op)
+static int get_operator_state(wmOperator &op)
 {
-  return RNA_int_get(op->ptr, "state");
+  return RNA_int_get(op.ptr, "state");
 }
 
-static void set_next_operator_state(wmOperator *op, int state)
+static void set_next_operator_state(wmOperator &op, int state)
 {
-  RNA_int_set(op->ptr, "state", state);
+  RNA_int_set(op.ptr, "state", state);
 }
 
 struct OperatorDispatchTarget {
@@ -3290,14 +3281,14 @@ struct OperatorDispatchTarget {
 };
 
 static wmOperatorStatus operator_state_dispatch(bContext *C,
-                                                wmOperator *op,
-                                                OperatorDispatchTarget *targets)
+                                                wmOperator &op,
+                                                const OperatorDispatchTarget *targets)
 {
   int state = get_operator_state(op);
   for (int i = 0; targets[i].run; i++) {
     OperatorDispatchTarget target = targets[i];
     if (target.state == state) {
-      return target.run(C, op);
+      return target.run(C, &op);
     }
   }
   BLI_assert_unreachable();
@@ -3316,11 +3307,11 @@ enum {
   OPEN_MAINFILE_STATE_OPEN,
 };
 
-static wmOperatorStatus wm_open_mainfile_dispatch(bContext *C, wmOperator *op);
+static wmOperatorStatus wm_open_mainfile_dispatch(bContext *C, wmOperator &op);
 
 static void wm_open_mainfile_after_dialog_callback(bContext *C, void *user_data)
 {
-  WM_operator_name_call_with_properties(C,
+  WM_operator_name_call_with_properties(*C,
                                         "WM_OT_open_mainfile",
                                         wm::OpCallContext::InvokeDefault,
                                         static_cast<IDProperty *>(user_data),
@@ -3330,26 +3321,26 @@ static void wm_open_mainfile_after_dialog_callback(bContext *C, void *user_data)
 static wmOperatorStatus wm_open_mainfile__discard_changes_exec(bContext *C, wmOperator *op)
 {
   if (RNA_boolean_get(op->ptr, "display_file_selector")) {
-    set_next_operator_state(op, OPEN_MAINFILE_STATE_SELECT_FILE_PATH);
+    set_next_operator_state(*op, OPEN_MAINFILE_STATE_SELECT_FILE_PATH);
   }
   else {
-    set_next_operator_state(op, OPEN_MAINFILE_STATE_OPEN);
+    set_next_operator_state(*op, OPEN_MAINFILE_STATE_OPEN);
   }
 
   if (wm_operator_close_file_dialog_if_needed(C, op, wm_open_mainfile_after_dialog_callback)) {
     return OPERATOR_INTERFACE;
   }
-  return wm_open_mainfile_dispatch(C, op);
+  return wm_open_mainfile_dispatch(C, *op);
 }
 
 static wmOperatorStatus wm_open_mainfile__select_file_path_exec(bContext *C, wmOperator *op)
 {
-  set_next_operator_state(op, OPEN_MAINFILE_STATE_OPEN);
+  set_next_operator_state(*op, OPEN_MAINFILE_STATE_OPEN);
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   const char *blendfile_path = BKE_main_blendfile_path(bmain);
 
-  if (CTX_wm_window(C) == nullptr) {
+  if (CTX_wm_window(*C) == nullptr) {
     /* In rare cases this could happen, when trying to invoke in background
      * mode on load for example. Don't use poll for this because exec()
      * can still run without a window. */
@@ -3364,8 +3355,8 @@ static wmOperatorStatus wm_open_mainfile__select_file_path_exec(bContext *C, wmO
   }
 
   RNA_string_set(op->ptr, "filepath", blendfile_path);
-  wm_open_init_load_ui(op, true);
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::FilePath);
+  wm_open_init_load_ui(*op, true);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::FilePath);
   UNUSED_VARS(use_scripts_autoexec_check); /* The user can set this in the UI. */
   op->customdata = nullptr;
 
@@ -3386,16 +3377,16 @@ static wmOperatorStatus wm_open_mainfile__open(bContext *C, wmOperator *op)
   BKE_report_print_level_set(op->reports, RPT_WARNING);
 
   /* Re-use last loaded setting so we can reload a file without changing. */
-  wm_open_init_load_ui(op, false);
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::CurrentSession);
+  wm_open_init_load_ui(*op, false);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::CurrentSession);
 
   SET_FLAG_FROM_TEST(G.fileflags, !RNA_boolean_get(op->ptr, "load_ui"), G_FILE_NO_UI);
   SET_FLAG_FROM_TEST(G.f, RNA_boolean_get(op->ptr, "use_scripts"), G_FLAG_SCRIPT_AUTOEXEC);
-  success = wm_file_read_opwrap(C, filepath, use_scripts_autoexec_check, op->reports);
+  success = wm_file_read_opwrap(*C, filepath, use_scripts_autoexec_check, op->reports);
 
   if (success) {
     if (G.fileflags & G_FILE_NO_UI) {
-      ED_outliner_select_sync_from_all_tag(C);
+      ED_outliner_select_sync_from_all_tag(*C);
     }
     ED_view3d_local_collections_reset(C, (G.fileflags & G_FILE_NO_UI) != 0);
 
@@ -3413,7 +3404,7 @@ static OperatorDispatchTarget wm_open_mainfile_dispatch_targets[] = {
     {0, nullptr},
 };
 
-static wmOperatorStatus wm_open_mainfile_dispatch(bContext *C, wmOperator *op)
+static wmOperatorStatus wm_open_mainfile_dispatch(bContext *C, wmOperator &op)
 {
   return operator_state_dispatch(C, op, wm_open_mainfile_dispatch_targets);
 }
@@ -3422,7 +3413,7 @@ static wmOperatorStatus wm_open_mainfile_invoke(bContext *C,
                                                 wmOperator *op,
                                                 const wmEvent * /*event*/)
 {
-  return wm_open_mainfile_dispatch(C, op);
+  return wm_open_mainfile_dispatch(C, *op);
 }
 
 static wmOperatorStatus wm_open_mainfile_exec(bContext *C, wmOperator *op)
@@ -3431,7 +3422,7 @@ static wmOperatorStatus wm_open_mainfile_exec(bContext *C, wmOperator *op)
 }
 
 static std::string wm_open_mainfile_get_description(bContext * /*C*/,
-                                                    wmOperatorType * /*ot*/,
+                                                    wmOperatorType & /*ot*/,
                                                     PointerRNA *ptr)
 {
   if (!RNA_struct_property_is_set(ptr, "filepath")) {
@@ -3500,14 +3491,14 @@ static bool wm_open_mainfile_check(bContext * /*C*/, wmOperator *op)
 
 static void wm_open_mainfile_ui(bContext * /*C*/, wmOperator *op)
 {
-  FileRuntime *file_info = reinterpret_cast<FileRuntime *>(&op->customdata);
+  const FileRuntime &file_info = reinterpret_cast<FileRuntime &>(op->customdata);
   ui::Layout &layout = *op->layout;
   const char *autoexec_text;
 
   layout.prop(op->ptr, "load_ui", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &col = layout.column(false);
-  if (file_info->is_untrusted) {
+  if (file_info.is_untrusted) {
     autoexec_text = IFACE_("Trusted Source [Untrusted Path]");
     col.active_set(false);
     col.enabled_set(false);
@@ -3519,9 +3510,9 @@ static void wm_open_mainfile_ui(bContext * /*C*/, wmOperator *op)
   col.prop(op->ptr, "use_scripts", UI_ITEM_NONE, autoexec_text, ICON_NONE);
 }
 
-static void wm_open_mainfile_def_property_use_scripts(wmOperatorType *ot)
+static void wm_open_mainfile_def_property_use_scripts(wmOperatorType &ot)
 {
-  RNA_def_boolean(ot->srna,
+  RNA_def_boolean(ot.srna,
                   "use_scripts",
                   false,
                   "Trusted Source",
@@ -3542,7 +3533,7 @@ void WM_OT_open_mainfile(wmOperatorType *ot)
   ot->ui = wm_open_mainfile_ui;
   /* Omit window poll so this can work in background mode. */
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -3553,13 +3544,13 @@ void WM_OT_open_mainfile(wmOperatorType *ot)
   RNA_def_boolean(
       ot->srna, "load_ui", true, "Load UI", "Load user interface setup in the .blend file");
 
-  wm_open_mainfile_def_property_use_scripts(ot);
+  wm_open_mainfile_def_property_use_scripts(*ot);
 
   PropertyRNA *prop = RNA_def_boolean(
       ot->srna, "display_file_selector", true, "Display File Selector", "");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  create_operator_state(ot, OPEN_MAINFILE_STATE_DISCARD_CHANGES);
+  create_operator_state(*ot, OPEN_MAINFILE_STATE_DISCARD_CHANGES);
 }
 
 /** \} */
@@ -3573,12 +3564,12 @@ static wmOperatorStatus wm_revert_mainfile_invoke(bContext *C,
                                                   const wmEvent * /*event*/)
 {
   std::string message = IFACE_("Any unsaved changes will be lost.");
-  if (ED_image_should_save_modified(CTX_data_main(C))) {
+  if (ED_image_should_save_modified(*CTX_data_main(C))) {
     message += "\n";
     message += IFACE_("Warning: There are unsaved external image(s).");
   }
 
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Revert to the Saved File"),
                                 message.c_str(),
@@ -3589,16 +3580,16 @@ static wmOperatorStatus wm_revert_mainfile_invoke(bContext *C,
 
 static wmOperatorStatus wm_revert_mainfile_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   bool success;
   char filepath[FILE_MAX];
 
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::CurrentSession);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::CurrentSession);
 
   SET_FLAG_FROM_TEST(G.f, RNA_boolean_get(op->ptr, "use_scripts"), G_FLAG_SCRIPT_AUTOEXEC);
 
   STRNCPY(filepath, BKE_main_blendfile_path(bmain));
-  success = wm_file_read_opwrap(C, filepath, use_scripts_autoexec_check, op->reports);
+  success = wm_file_read_opwrap(*C, filepath, use_scripts_autoexec_check, op->reports);
 
   if (success) {
     return OPERATOR_FINISHED;
@@ -3622,7 +3613,7 @@ void WM_OT_revert_mainfile(wmOperatorType *ot)
   ot->exec = wm_revert_mainfile_exec;
   ot->poll = wm_revert_mainfile_poll;
 
-  wm_open_mainfile_def_property_use_scripts(ot);
+  wm_open_mainfile_def_property_use_scripts(*ot);
 }
 
 /** \} */
@@ -3631,7 +3622,7 @@ void WM_OT_revert_mainfile(wmOperatorType *ot)
 /** \name Recover Last Session Operator
  * \{ */
 
-bool WM_file_recover_last_session(bContext *C,
+bool WM_file_recover_last_session(bContext &C,
                                   const bool use_scripts_autoexec_check,
                                   ReportList *reports)
 {
@@ -3643,17 +3634,17 @@ bool WM_file_recover_last_session(bContext *C,
   return success;
 }
 
-static wmOperatorStatus wm_recover_last_session_impl(bContext *C,
-                                                     wmOperator *op,
+static wmOperatorStatus wm_recover_last_session_impl(bContext &C,
+                                                     wmOperator &op,
                                                      const bool use_scripts_autoexec_check)
 {
-  SET_FLAG_FROM_TEST(G.f, RNA_boolean_get(op->ptr, "use_scripts"), G_FLAG_SCRIPT_AUTOEXEC);
-  if (WM_file_recover_last_session(C, use_scripts_autoexec_check, op->reports)) {
+  SET_FLAG_FROM_TEST(G.f, RNA_boolean_get(op.ptr, "use_scripts"), G_FLAG_SCRIPT_AUTOEXEC);
+  if (WM_file_recover_last_session(C, use_scripts_autoexec_check, op.reports)) {
     if (!G.background) {
-      wmOperatorType *ot = op->type;
+      wmOperatorType &ot = *op.type;
       PointerRNA *props_ptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(ot));
       RNA_boolean_set(props_ptr, "use_scripts", true);
-      wm_test_autorun_revert_action_set(ot, props_ptr);
+      wm_test_autorun_revert_action_set(&ot, props_ptr);
     }
     return OPERATOR_FINISHED;
   }
@@ -3662,13 +3653,13 @@ static wmOperatorStatus wm_recover_last_session_impl(bContext *C,
 
 static wmOperatorStatus wm_recover_last_session_exec(bContext *C, wmOperator *op)
 {
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::Recover);
-  return wm_recover_last_session_impl(C, op, use_scripts_autoexec_check);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::Recover);
+  return wm_recover_last_session_impl(*C, *op, use_scripts_autoexec_check);
 }
 
 static void wm_recover_last_session_after_dialog_callback(bContext *C, void *user_data)
 {
-  WM_operator_name_call_with_properties(C,
+  WM_operator_name_call_with_properties(*C,
                                         "WM_OT_recover_last_session",
                                         wm::OpCallContext::ExecDefault,
                                         static_cast<IDProperty *>(user_data),
@@ -3679,14 +3670,14 @@ static wmOperatorStatus wm_recover_last_session_invoke(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent * /*event*/)
 {
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::Recover);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::Recover);
 
   if (wm_operator_close_file_dialog_if_needed(
           C, op, wm_recover_last_session_after_dialog_callback))
   {
     return OPERATOR_INTERFACE;
   }
-  return wm_recover_last_session_impl(C, op, use_scripts_autoexec_check);
+  return wm_recover_last_session_impl(*C, *op, use_scripts_autoexec_check);
 }
 
 void WM_OT_recover_last_session(wmOperatorType *ot)
@@ -3698,7 +3689,7 @@ void WM_OT_recover_last_session(wmOperatorType *ot)
   ot->invoke = wm_recover_last_session_invoke;
   ot->exec = wm_recover_last_session_exec;
 
-  wm_open_mainfile_def_property_use_scripts(ot);
+  wm_open_mainfile_def_property_use_scripts(*ot);
 }
 
 /** \} */
@@ -3715,21 +3706,21 @@ static wmOperatorStatus wm_recover_auto_save_exec(bContext *C, wmOperator *op)
   RNA_string_get(op->ptr, "filepath", filepath);
   BLI_path_canonicalize_native(filepath);
 
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::Recover);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::Recover);
   SET_FLAG_FROM_TEST(G.f, RNA_boolean_get(op->ptr, "use_scripts"), G_FLAG_SCRIPT_AUTOEXEC);
 
   G.fileflags |= G_FILE_RECOVER_READ;
 
-  success = wm_file_read_opwrap(C, filepath, use_scripts_autoexec_check, op->reports);
+  success = wm_file_read_opwrap(*C, filepath, use_scripts_autoexec_check, op->reports);
 
   G.fileflags &= ~G_FILE_RECOVER_READ;
 
   if (success) {
     if (!G.background) {
-      wmOperatorType *ot = op->type;
+      wmOperatorType &ot = *op->type;
       PointerRNA *props_ptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(ot));
       RNA_boolean_set(props_ptr, "use_scripts", true);
-      wm_test_autorun_revert_action_set(ot, props_ptr);
+      wm_test_autorun_revert_action_set(&ot, props_ptr);
     }
     return OPERATOR_FINISHED;
   }
@@ -3744,7 +3735,7 @@ static wmOperatorStatus wm_recover_auto_save_invoke(bContext *C,
 
   wm_autosave_location(filepath);
   RNA_string_set(op->ptr, "filepath", filepath);
-  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(op, OpenTrust::Recover);
+  const bool use_scripts_autoexec_check = wm_open_init_use_scripts(*op, OpenTrust::Recover);
   UNUSED_VARS(use_scripts_autoexec_check); /* The user can set this in the UI. */
   WM_event_add_fileselect(C, op);
 
@@ -3760,7 +3751,7 @@ void WM_OT_recover_auto_save(wmOperatorType *ot)
   ot->invoke = wm_recover_auto_save_invoke;
   ot->exec = wm_recover_auto_save_exec;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -3768,7 +3759,7 @@ void WM_OT_recover_auto_save(wmOperatorType *ot)
                                  FILE_VERTICALDISPLAY,
                                  FILE_SORT_TIME);
 
-  wm_open_mainfile_def_property_use_scripts(ot);
+  wm_open_mainfile_def_property_use_scripts(*ot);
 }
 
 /** \} */
@@ -3779,7 +3770,7 @@ void WM_OT_recover_auto_save(wmOperatorType *ot)
 
 static void popup_block_wm_generic_callback_free(void *arg)
 {
-  wmGenericCallback *action = static_cast<wmGenericCallback *>(arg);
+  wmGenericCallback &action = *static_cast<wmGenericCallback *>(arg);
   WM_generic_callback_free(action);
 }
 
@@ -3795,54 +3786,54 @@ static void wm_generic_callback_free_user_data_idproperties(void *user_data)
 /** \name Save Modified Images Dialog
  * \{ */
 
-static bool wm_show_save_modified_images_dialog(const Main *bmain, wmOperator *op)
+static bool wm_show_save_modified_images_dialog(const Main *bmain, wmOperator &op)
 {
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "show_save_modified_images_dialog");
-  const bool show_save_image_dialog = prop ? RNA_property_boolean_get(op->ptr, prop) : false;
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "show_save_modified_images_dialog");
+  const bool show_save_image_dialog = prop ? RNA_property_boolean_get(op.ptr, prop) : false;
 
   /* Toggle RNA property "show_save_modified_images_dialog" to false to prevent opening the popup
    * dialog in an infinite loop. */
   if (show_save_image_dialog) {
-    RNA_property_boolean_set(op->ptr, prop, false);
+    RNA_property_boolean_set(op.ptr, prop, false);
   }
 
   return !G.background && U.save_modified_images == USER_SAVE_MODIFIED_IMAGES_ASK &&
-         show_save_image_dialog && ED_image_save_all_modified_info(bmain, nullptr) > 0;
+         show_save_image_dialog && ED_image_save_all_modified_info(*bmain, nullptr) > 0;
 }
 
 static void wm_block_save_modified_images_cancel(bContext *C, void *arg_block, void * /*arg_data*/)
 {
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 }
 
 static void wm_block_save_modified_images_save(bContext *C, void *arg_block, void *arg_data)
 {
-  const Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = bmain->wm.first();
-  wmGenericCallback *callback = WM_generic_callback_steal(
-      static_cast<wmGenericCallback *>(arg_data));
+  const Main &bmain = *CTX_data_main(C);
+  wmWindowManager &wm = *bmain.wm.first();
+  wmGenericCallback &callback = *WM_generic_callback_steal(
+      *static_cast<wmGenericCallback *>(arg_data));
 
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 
-  if (wm->runtime->save_modified_images_when_file_is_saved && ED_image_should_save_modified(bmain))
+  if (wm.runtime->save_modified_images_when_file_is_saved && ED_image_should_save_modified(bmain))
   {
-    ReportList *reports = CTX_wm_reports(C);
+    ReportList *reports = CTX_wm_reports(*C);
     bool is_successful = ED_image_save_all_modified(C, reports);
     if (!is_successful) {
-      WM_report_banner_show(wm, win);
+      WM_report_banner_show(&wm, win);
     }
   }
 
-  callback->exec(C, callback->user_data);
+  callback.exec(C, callback.user_data);
   WM_generic_callback_free(callback);
 }
 
 static void wm_block_save_modified_images_cancel_button(ui::Block *block,
                                                         wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block, ui::ButtonType::But, ICON_NONE, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, "");
   button_func_set(but, wm_block_save_modified_images_cancel, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
@@ -3851,16 +3842,16 @@ static void wm_block_save_modified_images_cancel_button(ui::Block *block,
 static void wm_block_save_modified_images_save_button(ui::Block *block,
                                                       wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block, ui::ButtonType::But, ICON_NONE, IFACE_("Save"), 0, 0, 0, UI_UNIT_Y, nullptr, "");
   button_func_set(but, wm_block_save_modified_images_save, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
   button_flag_enable(but, ui::BUT_ACTIVE_DEFAULT);
 }
 
-static void wm_block_image_save_errors(ui::Layout &layout, ReportList &reports)
+static void wm_block_image_save_errors(ui::Layout &layout, const ReportList &reports)
 {
-  for (Report &report : reports.list) {
+  for (const Report &report : reports.list) {
     ui::Layout &row = layout.column(false);
     row.scale_y_set(0.6f);
     row.separator();
@@ -3876,9 +3867,9 @@ static void wm_block_image_save_errors(ui::Layout &layout, ReportList &reports)
       /* Skip over the ": ". */
       path_info += 2;
     }
-    uiItemL_ex(&row, message, ICON_NONE, false, true);
+    uiItemL_ex(row, message, ICON_NONE, false, true);
     if (path_info) {
-      uiItemL_ex(&row, path_info, ICON_NONE, false, true);
+      uiItemL_ex(row, path_info, ICON_NONE, false, true);
     }
     MEM_delete(message);
   }
@@ -3889,21 +3880,21 @@ static const char *save_modified_images_dialog_name = "save_modified_images_popu
 static ui::Block *block_create_save_modified_images_dialog(bContext *C, ARegion *region, void *arg)
 {
   wmGenericCallback *post_action = static_cast<wmGenericCallback *>(arg);
-  Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = bmain->wm.first();
+  Main &bmain = *CTX_data_main(C);
+  wmWindowManager &wm = *bmain.wm.first();
 
-  ui::Block *block = block_begin(
-      C, region, save_modified_images_dialog_name, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(
+      *C, region, save_modified_images_dialog_name, ui::EmbossType::Emboss);
   block_flag_enable(
       block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_LOOP | ui::BLOCK_NO_WIN_CLIP | ui::BLOCK_NUMSELECT);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  ui::Layout &layout = *uiItemsAlertBox(
-      block, (bmain->colorspace.is_missing_opencolorio_config) ? 44 : 34, ui::AlertIcon::Info);
+  ui::Layout &layout = uiItemsAlertBox(
+      block, (bmain.colorspace.is_missing_opencolorio_config) ? 44 : 34, ui::AlertIcon::Info);
 
   /* Title. */
   uiItemL_ex(
-      &layout, RPT_("Images are not automatically saved with the file"), ICON_NONE, true, false);
+      layout, RPT_("Images are not automatically saved with the file"), ICON_NONE, true, false);
 
   /* Image Saving Warnings. */
   ReportList reports;
@@ -3915,14 +3906,14 @@ static ui::Block *block_create_save_modified_images_dialog(bContext *C, ARegion 
   std::string message = fmt::format(fmt::runtime(RPT_("Save {} modified image(s)")),
                                     modified_images_count);
   layout.separator();
-  uiDefButV(block,
+  uiDefButV(&block,
             ui::ButtonType::Checkbox,
             message,
             0,
             0,
             0,
             UI_UNIT_Y,
-            &wm->runtime->save_modified_images_when_file_is_saved,
+            &wm.runtime->save_modified_images_when_file_is_saved,
             0,
             0,
             "");
@@ -3945,13 +3936,13 @@ static ui::Block *block_create_save_modified_images_dialog(bContext *C, ARegion 
     split.scale_y_set(1.2f);
 
     split.column(false);
-    wm_block_save_modified_images_save_button(block, post_action);
+    wm_block_save_modified_images_save_button(&block, post_action);
 
     split.column(false);
     /* Empty space. */
 
     split.column(false);
-    wm_block_save_modified_images_cancel_button(block, post_action);
+    wm_block_save_modified_images_cancel_button(&block, post_action);
   }
   else {
     /* Non-Windows layout (macOS and Linux). */
@@ -3968,22 +3959,22 @@ static ui::Block *block_create_save_modified_images_dialog(bContext *C, ARegion 
     /* Empty space. */
 
     split_right.column(false);
-    wm_block_save_modified_images_cancel_button(block, post_action);
+    wm_block_save_modified_images_cancel_button(&block, post_action);
 
     split_right.column(false);
-    wm_block_save_modified_images_save_button(block, post_action);
+    wm_block_save_modified_images_save_button(&block, post_action);
   }
 
   block_bounds_set_centered(block, 14 * UI_SCALE_FAC);
-  return block;
+  return &block;
 }
 
-static void wm_save_modified_images_dialog(bContext *C, wmGenericCallback *post_action)
+static void wm_save_modified_images_dialog(bContext &C, wmGenericCallback &post_action)
 {
-  if (!ui::popup_block_name_exists(CTX_wm_screen(C), save_modified_images_dialog_name)) {
+  if (!ui::popup_block_name_exists(*CTX_wm_screen(C), save_modified_images_dialog_name)) {
     ui::popup_block_invoke(C,
                            block_create_save_modified_images_dialog,
-                           post_action,
+                           &post_action,
                            popup_block_wm_generic_callback_free);
   }
   else {
@@ -3991,14 +3982,14 @@ static void wm_save_modified_images_dialog(bContext *C, wmGenericCallback *post_
   }
 }
 
-static void wm_operator_save_modified_images_dialog(bContext *C,
-                                                    wmOperator *op,
+static void wm_operator_save_modified_images_dialog(bContext &C,
+                                                    const wmOperator &op,
                                                     wmGenericCallbackFn post_action_fn)
 {
-  wmGenericCallback *callback = MEM_new<wmGenericCallback>(__func__);
-  callback->exec = post_action_fn;
-  callback->user_data = IDP_CopyProperty(op->properties);
-  callback->free_user_data = wm_generic_callback_free_user_data_idproperties;
+  wmGenericCallback &callback = *MEM_new<wmGenericCallback>(__func__);
+  callback.exec = post_action_fn;
+  callback.user_data = &IDP_CopyProperty(op.properties);
+  callback.free_user_data = wm_generic_callback_free_user_data_idproperties;
   wm_save_modified_images_dialog(C, callback);
 }
 
@@ -4010,9 +4001,9 @@ static void wm_operator_save_modified_images_dialog(bContext *C,
  * Both #WM_OT_save_as_mainfile & #WM_OT_save_mainfile.
  * \{ */
 
-static void wm_filepath_default(const Main *bmain, char *filepath)
+static void wm_filepath_default(const Main &bmain, char *filepath)
 {
-  if (bmain->filepath[0] == '\0') {
+  if (bmain.filepath[0] == '\0') {
     char filename_untitled[FILE_MAXFILE];
     /* While a filename need not be UTF8, at this point the constructed name should be UTF8. */
     SNPRINTF_UTF8(filename_untitled, "%s.blend", DATA_("Untitled"));
@@ -4020,30 +4011,30 @@ static void wm_filepath_default(const Main *bmain, char *filepath)
   }
 }
 
-static void save_set_compress(wmOperator *op)
+static void save_set_compress(wmOperator &op)
 {
   PropertyRNA *prop;
 
-  prop = RNA_struct_find_property(op->ptr, "compress");
-  if (!RNA_property_is_set(op->ptr, prop)) {
+  prop = RNA_struct_find_property(op.ptr, "compress");
+  if (!RNA_property_is_set(op.ptr, prop)) {
     const char *blendfile_path = BKE_main_blendfile_path_from_global();
     if (blendfile_path[0] != '\0') { /* Keep flag for existing file. */
-      RNA_property_boolean_set(op->ptr, prop, (G.fileflags & G_FILE_COMPRESS) != 0);
+      RNA_property_boolean_set(op.ptr, prop, (G.fileflags & G_FILE_COMPRESS) != 0);
     }
     else { /* Use userdef for new file. */
-      RNA_property_boolean_set(op->ptr, prop, (U.flag & USER_FILECOMPRESS) != 0);
+      RNA_property_boolean_set(op.ptr, prop, (U.flag & USER_FILECOMPRESS) != 0);
     }
   }
 }
 
-static void save_set_filepath(bContext *C, wmOperator *op)
+static void save_set_filepath(const bContext *C, wmOperator &op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   PropertyRNA *prop;
   char filepath[FILE_MAX];
 
-  prop = RNA_struct_find_property(op->ptr, "filepath");
-  if (!RNA_property_is_set(op->ptr, prop)) {
+  prop = RNA_struct_find_property(op.ptr, "filepath");
+  if (!RNA_property_is_set(op.ptr, prop)) {
     const char *blendfile_path = BKE_main_blendfile_path(bmain);
     /* If not saved before, get the name of the most recently used `.blend` file. */
     if (blendfile_path[0] == '\0') {
@@ -4062,8 +4053,8 @@ static void save_set_filepath(bContext *C, wmOperator *op)
       BLI_path_extension_ensure(filepath, ".blend");
     }
 
-    wm_filepath_default(bmain, filepath);
-    RNA_property_string_set(op->ptr, prop, filepath);
+    wm_filepath_default(*bmain, filepath);
+    RNA_property_string_set(*op.ptr, prop, filepath);
   }
 }
 
@@ -4071,9 +4062,9 @@ static wmOperatorStatus wm_save_as_mainfile_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  if (wm_show_save_modified_images_dialog(CTX_data_main(C), op)) {
-    wm_operator_save_modified_images_dialog(C, op, [](bContext *C, void *user_data) {
-      WM_operator_name_call_with_properties(C,
+  if (wm_show_save_modified_images_dialog(CTX_data_main(C), *op)) {
+    wm_operator_save_modified_images_dialog(*C, *op, [](bContext *C, void *user_data) {
+      WM_operator_name_call_with_properties(*C,
                                             "WM_OT_save_as_mainfile",
                                             wm::OpCallContext::InvokeDefault,
                                             static_cast<IDProperty *>(user_data),
@@ -4082,8 +4073,8 @@ static wmOperatorStatus wm_save_as_mainfile_invoke(bContext *C,
     return OPERATOR_INTERFACE;
   }
 
-  save_set_compress(op);
-  save_set_filepath(C, op);
+  save_set_compress(*op);
+  save_set_filepath(C, *op);
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "relative_remap");
   if (!RNA_property_is_set(op->ptr, prop)) {
@@ -4107,17 +4098,17 @@ static wmOperatorStatus wm_save_as_mainfile_exec(bContext *C, wmOperator *op)
   const bool is_incremental = prop ? RNA_property_boolean_get(op->ptr, prop) : false;
 
   if (U.save_modified_images == USER_SAVE_MODIFIED_IMAGES_ALWAYS &&
-      ED_image_save_all_modified_info(bmain, nullptr) > 0)
+      ED_image_save_all_modified_info(*bmain, nullptr) > 0)
   {
-    ReportList *reports = CTX_wm_reports(C);
+    ReportList *reports = CTX_wm_reports(*C);
     const bool is_successful = ED_image_save_all_modified(C, reports);
     if (!is_successful) {
-      WM_report_banner_show(bmain->wm.first(), CTX_wm_window(C));
+      WM_report_banner_show(bmain->wm.first(), CTX_wm_window(*C));
     }
   }
-  else if (wm_show_save_modified_images_dialog(bmain, op)) {
-    wm_operator_save_modified_images_dialog(C, op, [](bContext *C, void *user_data) {
-      WM_operator_name_call_with_properties(C,
+  else if (wm_show_save_modified_images_dialog(bmain, *op)) {
+    wm_operator_save_modified_images_dialog(*C, *op, [](bContext *C, void *user_data) {
+      WM_operator_name_call_with_properties(*C,
                                             "WM_OT_save_mainfile",
                                             wm::OpCallContext::ExecDefault,
                                             static_cast<IDProperty *>(user_data),
@@ -4132,7 +4123,7 @@ static wmOperatorStatus wm_save_as_mainfile_exec(bContext *C, wmOperator *op)
   const eBLO_WritePathRemap remap_mode = RNA_boolean_get(op->ptr, "relative_remap") ?
                                              BLO_WRITE_PATH_REMAP_RELATIVE :
                                              BLO_WRITE_PATH_REMAP_NONE;
-  save_set_compress(op);
+  save_set_compress(*op);
 
   const bool is_filepath_set = RNA_struct_property_is_set(op->ptr, "filepath");
   if (is_filepath_set) {
@@ -4217,16 +4208,16 @@ static wmOperatorStatus wm_save_as_mainfile_exec(bContext *C, wmOperator *op)
     /* If saved file is the active one, there are technically no more compatibility issues, the
      * file on disk now matches the currently opened data version-wise. */
     bmain->has_forward_compatibility_issues = false;
-    IMB_colormanagement_file_save_post(bmain);
+    IMB_colormanagement_file_save_post(*bmain);
 
     /* If saved file is the active one, notify WM so that saved status and window title can be
      * updated. */
-    WM_event_add_notifier(C, NC_WM | ND_FILESAVE, nullptr);
-    if (wmWindowManager *wm = CTX_wm_manager(C)) {
+    WM_event_add_notifier(*C, NC_WM | ND_FILESAVE, nullptr);
+    if (wmWindowManager *wm = CTX_wm_manager(*C)) {
       /* Restart auto-save timer to avoid unnecessary unexpected freezing (because of auto-save)
        * when often saving manually. */
-      wm_autosave_timer_end(wm);
-      wm_autosave_timer_begin(wm);
+      wm_autosave_timer_end(*wm);
+      wm_autosave_timer_begin(*wm);
       wm->autosave_scheduled = false;
     }
   }
@@ -4234,7 +4225,7 @@ static wmOperatorStatus wm_save_as_mainfile_exec(bContext *C, wmOperator *op)
   ED_file_read_bookmarks();
 
   if (!is_save_as && RNA_boolean_get(op->ptr, "exit")) {
-    wm_exit_schedule_delayed(C);
+    wm_exit_schedule_delayed(*C);
   }
 
   return OPERATOR_FINISHED;
@@ -4255,16 +4246,16 @@ static bool wm_save_mainfile_check(bContext * /*C*/, wmOperator *op)
   return false;
 }
 
-static std::string wm_save_as_mainfile_get_name(wmOperatorType *ot, PointerRNA *ptr)
+static std::string wm_save_as_mainfile_get_name(const wmOperatorType &ot, PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "copy")) {
-    return CTX_IFACE_(ot->translation_context, "Save Copy");
+    return CTX_IFACE_(ot.translation_context, "Save Copy");
   }
   return "";
 }
 
 static std::string wm_save_as_mainfile_get_description(bContext * /*C*/,
-                                                       wmOperatorType * /*ot*/,
+                                                       wmOperatorType & /*ot*/,
                                                        PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "copy")) {
@@ -4289,7 +4280,7 @@ void WM_OT_save_as_mainfile(wmOperatorType *ot)
   ot->check = wm_save_mainfile_check;
   /* Omit window poll so this can work in background mode. */
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -4327,13 +4318,13 @@ static wmOperatorStatus wm_save_mainfile_invoke(bContext *C,
   wmOperatorStatus ret;
 
   /* Cancel if no active window. */
-  if (CTX_wm_window(C) == nullptr) {
+  if (CTX_wm_window(*C) == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  if (wm_show_save_modified_images_dialog(bmain, op)) {
-    wm_operator_save_modified_images_dialog(C, op, [](bContext *C, void *user_data) {
-      WM_operator_name_call_with_properties(C,
+  if (wm_show_save_modified_images_dialog(bmain, *op)) {
+    wm_operator_save_modified_images_dialog(*C, *op, [](bContext *C, void *user_data) {
+      WM_operator_name_call_with_properties(*C,
                                             "WM_OT_save_mainfile",
                                             wm::OpCallContext::InvokeDefault,
                                             static_cast<IDProperty *>(user_data),
@@ -4342,8 +4333,8 @@ static wmOperatorStatus wm_save_mainfile_invoke(bContext *C,
     return OPERATOR_INTERFACE;
   }
 
-  save_set_compress(op);
-  save_set_filepath(C, op);
+  save_set_compress(*op);
+  save_set_filepath(C, *op);
 
   /* If we're saving for the first time and prefer relative paths -
    * any existing paths will be absolute,
@@ -4357,8 +4348,8 @@ static wmOperatorStatus wm_save_mainfile_invoke(bContext *C,
   }
 
   if (blendfile_path[0] != '\0') {
-    if (BKE_main_needs_overwrite_confirm(bmain)) {
-      wm_save_file_overwrite_dialog(C, op);
+    if (BKE_main_needs_overwrite_confirm(*bmain)) {
+      wm_save_file_overwrite_dialog(*C, op);
       ret = OPERATOR_INTERFACE;
     }
     else {
@@ -4374,7 +4365,7 @@ static wmOperatorStatus wm_save_mainfile_invoke(bContext *C,
 }
 
 static std::string wm_save_mainfile_get_description(bContext * /*C*/,
-                                                    wmOperatorType * /*ot*/,
+                                                    wmOperatorType & /*ot*/,
                                                     PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "incremental")) {
@@ -4398,7 +4389,7 @@ void WM_OT_save_mainfile(wmOperatorType *ot)
   /* Omit window poll so this can work in background mode. */
 
   PropertyRNA *prop;
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -4451,7 +4442,7 @@ static wmOperatorStatus wm_clear_recent_files_invoke(bContext *C,
                                                      const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Clear Recent Files List"), IFACE_("Remove"));
+      C, *op, event, IFACE_("Clear Recent Files List"), IFACE_("Remove"));
 }
 
 static wmOperatorStatus wm_clear_recent_files_exec(bContext * /*C*/, wmOperator *op)
@@ -4464,7 +4455,7 @@ static wmOperatorStatus wm_clear_recent_files_exec(bContext * /*C*/, wmOperator 
   else if (include == CLEAR_RECENT_MISSING) {
     for (RecentFile &recent : G.recent_files.items_mutable()) {
       if (!BLI_exists(recent.filepath)) {
-        wm_history_file_free(&recent);
+        wm_history_file_free(recent);
       }
     }
   }
@@ -4508,7 +4499,7 @@ static wmOperatorStatus wm_clear_recent_projects_invoke(bContext *C,
                                                         const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Clear Recent Projects List"), IFACE_("Remove"));
+      C, *op, event, IFACE_("Clear Recent Projects List"), IFACE_("Remove"));
 }
 
 static wmOperatorStatus wm_clear_recent_projects_exec(bContext * /*C*/, wmOperator *op)
@@ -4542,7 +4533,7 @@ void WM_OT_clear_recent_projects(wmOperatorType *ot)
 /** \name Auto Script Execution Warning Dialog
  * \{ */
 
-static void wm_block_autorun_warning_ignore(bContext *C, ui::Block *block)
+static void wm_block_autorun_warning_ignore(bContext &C, ui::Block &block)
 {
   wmWindow *win = CTX_wm_window(C);
   popup_block_close(C, win, block);
@@ -4551,7 +4542,7 @@ static void wm_block_autorun_warning_ignore(bContext *C, ui::Block *block)
   wm_test_autorun_revert_action_set(nullptr, nullptr);
 }
 
-static void wm_block_autorun_warning_reload_with_scripts(bContext *C, ui::Block *block)
+static void wm_block_autorun_warning_reload_with_scripts(bContext &C, ui::Block &block)
 {
   wmWindow *win = CTX_wm_window(C);
 
@@ -4562,16 +4553,16 @@ static void wm_block_autorun_warning_reload_with_scripts(bContext *C, ui::Block 
   wm_test_autorun_revert_action_exec(C);
 }
 
-static void wm_block_autorun_warning_enable_scripts(bContext *C, ui::Block *block)
+static void wm_block_autorun_warning_enable_scripts(bContext &C, ui::Block &block)
 {
   wmWindow *win = CTX_wm_window(C);
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(&C);
 
   popup_block_close(C, win, block);
 
   /* Force a full refresh, but without reloading the file. */
-  for (Scene &scene : bmain->scenes) {
-    BKE_scene_free_depsgraph_hash(&scene);
+  for (Scene &scene : bmain.scenes) {
+    BKE_scene_free_depsgraph_hash(scene);
   }
 }
 
@@ -4579,9 +4570,9 @@ static void wm_block_autorun_warning_enable_scripts(bContext *C, ui::Block *bloc
 static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, void * /*arg1*/)
 {
   const char *blendfile_path = BKE_main_blendfile_path_from_global();
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager *wm = CTX_wm_manager(*C);
 
-  ui::Block *block = block_begin(C, region, "autorun_warning_popup", ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, "autorun_warning_popup", ui::EmbossType::Emboss);
   block_flag_enable(
       block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_LOOP | ui::BLOCK_NO_WIN_CLIP | ui::BLOCK_NUMSELECT);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
@@ -4593,22 +4584,22 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
   const char *message = RPT_("This may lead to unexpected behavior. Allow at your own risk.");
 
   /* Measure strings to find the longest. */
-  const uiStyle *style = ui::style_get_dpi();
-  ui::fontstyle_set(&style->widget);
-  int text_width = int(BLF_width(style->widget.uifont_id, title, BLF_DRAW_STR_DUMMY_MAX));
+  const uiStyle &style = *ui::style_get_dpi();
+  ui::fontstyle_set(style.widget);
+  int text_width = int(BLF_width(style.widget.uifont_id, title, BLF_DRAW_STR_DUMMY_MAX));
   text_width = std::max(text_width,
-                        int(BLF_width(style->widget.uifont_id, message, BLF_DRAW_STR_DUMMY_MAX)));
+                        int(BLF_width(style.widget.uifont_id, message, BLF_DRAW_STR_DUMMY_MAX)));
 
   const int dialog_width = std::max(int(500.0f * UI_SCALE_FAC),
-                                    text_width + int(style->columnspace * 2.5));
+                                    text_width + int(style.columnspace * 2.5));
   const short icon_size = 40 * UI_SCALE_FAC;
-  ui::Layout &layout = *uiItemsAlertBox(
+  ui::Layout &layout = uiItemsAlertBox(
       block, style, dialog_width + icon_size, ui::AlertIcon::Error, icon_size);
 
   /* Title and explanation text. */
   ui::Layout &col = layout.column(true);
-  uiItemL_ex(&col, title, ICON_NONE, true, false);
-  uiItemL_ex(&col, G.autoexec_fail, ICON_NONE, false, true);
+  uiItemL_ex(col, title, ICON_NONE, true, false);
+  uiItemL_ex(col, G.autoexec_fail, ICON_NONE, false, true);
   col.label(message, ICON_NONE);
 
   layout.separator(2.0f);
@@ -4626,7 +4617,7 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
   /* Allow reload if we have a saved file.
    * Otherwise just enable scripts and reset the depsgraphs. */
   if ((blendfile_path[0] != '\0') && wm->file_saved) {
-    but = uiDefIconTextBut(block,
+    but = uiDefIconTextBut(&block,
                            ui::ButtonType::But,
                            ICON_NONE,
                            IFACE_("Allow Execution"),
@@ -4637,10 +4628,10 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
                            nullptr,
                            TIP_("Reload file with execution of Python scripts enabled"));
     button_func_set(
-        but, [block](bContext &C) { wm_block_autorun_warning_reload_with_scripts(&C, block); });
+        *but, [&block](bContext &C) { wm_block_autorun_warning_reload_with_scripts(C, block); });
   }
   else {
-    but = uiDefIconTextBut(block,
+    but = uiDefIconTextBut(&block,
                            ui::ButtonType::But,
                            ICON_NONE,
                            IFACE_("Allow Execution"),
@@ -4650,13 +4641,13 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
                            UI_UNIT_Y,
                            nullptr,
                            TIP_("Run potentially unsafe scripts in this blend file"));
-    button_func_set(but,
-                    [block](bContext &C) { wm_block_autorun_warning_enable_scripts(&C, block); });
+    button_func_set(*but,
+                    [&block](bContext &C) { wm_block_autorun_warning_enable_scripts(C, block); });
   }
-  button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
+  button_drawflag_disable(*but, ui::BUT_TEXT_LEFT);
 
   split.column(false);
-  but = uiDefIconTextBut(block,
+  but = uiDefIconTextBut(&block,
                          ui::ButtonType::But,
                          ICON_NONE,
                          IFACE_("Continue Safely"),
@@ -4666,13 +4657,13 @@ static ui::Block *block_create_autorun_warning(bContext *C, ARegion *region, voi
                          UI_UNIT_Y,
                          nullptr,
                          TIP_("Continue using file without Python scripts"));
-  button_func_set(but, [block](bContext &C) { wm_block_autorun_warning_ignore(&C, block); });
-  button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
-  button_flag_enable(but, ui::BUT_ACTIVE_DEFAULT);
+  button_func_set(*but, [&block](bContext &C) { wm_block_autorun_warning_ignore(C, block); });
+  button_drawflag_disable(*but, ui::BUT_TEXT_LEFT);
+  button_flag_enable(*but, ui::BUT_ACTIVE_DEFAULT);
 
   block_bounds_set_centered(block, 14 * UI_SCALE_FAC);
 
-  return block;
+  return &block;
 }
 
 /**
@@ -4692,7 +4683,7 @@ void wm_test_autorun_revert_action_set(wmOperatorType *ot, PointerRNA *ptr)
   BLI_assert(!G.background);
   wm_test_autorun_revert_action_data.ot = nullptr;
   if (wm_test_autorun_revert_action_data.ptr != nullptr) {
-    WM_operator_properties_free(wm_test_autorun_revert_action_data.ptr);
+    WM_operator_properties_free(*wm_test_autorun_revert_action_data.ptr);
     MEM_delete(wm_test_autorun_revert_action_data.ptr);
     wm_test_autorun_revert_action_data.ptr = nullptr;
   }
@@ -4700,7 +4691,7 @@ void wm_test_autorun_revert_action_set(wmOperatorType *ot, PointerRNA *ptr)
   wm_test_autorun_revert_action_data.ptr = ptr;
 }
 
-void wm_test_autorun_revert_action_exec(bContext *C)
+void wm_test_autorun_revert_action_exec(bContext &C)
 {
   wmOperatorType *ot = wm_test_autorun_revert_action_data.ot;
   PointerRNA *ptr = wm_test_autorun_revert_action_data.ptr;
@@ -4708,18 +4699,18 @@ void wm_test_autorun_revert_action_exec(bContext *C)
   /* Use regular revert. */
   if (ot == nullptr) {
     ot = WM_operatortype_find("WM_OT_revert_mainfile", false);
-    ptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(ot));
+    ptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(*ot));
     RNA_boolean_set(ptr, "use_scripts", true);
 
     /* Set state, so it's freed correctly. */
     wm_test_autorun_revert_action_set(ot, ptr);
   }
 
-  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::ExecDefault, ptr, nullptr);
+  WM_operator_name_call_ptr(C, *ot, wm::OpCallContext::ExecDefault, ptr, nullptr);
   wm_test_autorun_revert_action_set(nullptr, nullptr);
 }
 
-void wm_test_autorun_warning(bContext *C)
+void wm_test_autorun_warning(bContext &C)
 {
   /* Test if any auto-execution of scripts failed. */
   if ((G.f & G_FLAG_SCRIPT_AUTOEXEC_FAIL) == 0) {
@@ -4733,8 +4724,8 @@ void wm_test_autorun_warning(bContext *C)
 
   G.f |= G_FLAG_SCRIPT_AUTOEXEC_FAIL_QUIET;
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = (wm->runtime->winactive) ? wm->runtime->winactive : wm->windows.first();
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  wmWindow *win = (wm.runtime->winactive) ? wm.runtime->winactive : wm.windows.first();
 
   if (win) {
     /* We want this warning on the Main window, not a child window even if active. See #118765. */
@@ -4749,7 +4740,7 @@ void wm_test_autorun_warning(bContext *C)
   }
 }
 
-void wm_test_foreign_file_warning(bContext *C)
+void wm_test_foreign_file_warning(bContext &C)
 {
   if (!G_MAIN->is_read_invalid) {
     return;
@@ -4757,8 +4748,8 @@ void wm_test_foreign_file_warning(bContext *C)
 
   G_MAIN->is_read_invalid = false;
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = (wm->runtime->winactive) ? wm->runtime->winactive : wm->windows.first();
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  wmWindow *win = (wm.runtime->winactive) ? wm.runtime->winactive : wm.windows.first();
 
   if (win) {
     /* We want this warning on the Main window, not a child window even if active. See #118765. */
@@ -4768,7 +4759,7 @@ void wm_test_foreign_file_warning(bContext *C)
 
     wmWindow *prevwin = CTX_wm_window(C);
     CTX_wm_window_set(C, win);
-    alert(C,
+    alert(&C,
           RPT_("Unable to Load File"),
           RPT_("The file is not a valid Blender file."),
           ui::AlertIcon::Error,
@@ -4786,24 +4777,24 @@ void wm_test_foreign_file_warning(bContext *C)
 
 static const char *save_file_overwrite_dialog_name = "save_file_overwrite_popup";
 
-static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, Main *bmain)
+static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, const Main &bmain)
 {
   ui::Layout &layout = parent_layout.column(true);
   /* Trick to make both lines of text below close enough to look like they are part of a same
    * block. */
   layout.scale_y_set(0.70f);
 
-  if (bmain->has_forward_compatibility_issues) {
+  if (bmain.has_forward_compatibility_issues) {
     char writer_ver_str[16];
     char current_ver_str[16];
-    if (bmain->versionfile == BLENDER_VERSION) {
+    if (bmain.versionfile == BLENDER_VERSION) {
       BKE_blender_version_blendfile_string_from_values(
-          writer_ver_str, bmain->versionfile, bmain->subversionfile);
+          writer_ver_str, bmain.versionfile, bmain.subversionfile);
       BKE_blender_version_blendfile_string_from_values(
           current_ver_str, BLENDER_FILE_VERSION, BLENDER_FILE_SUBVERSION);
     }
     else {
-      BKE_blender_version_blendfile_string_from_values(writer_ver_str, bmain->versionfile, -1);
+      BKE_blender_version_blendfile_string_from_values(writer_ver_str, bmain.versionfile, -1);
       BKE_blender_version_blendfile_string_from_values(current_ver_str, BLENDER_VERSION, -1);
     }
 
@@ -4819,8 +4810,8 @@ static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, Main *b
     layout.label(message_line2, ICON_NONE);
   }
 
-  if (bmain->is_asset_edit_file) {
-    if (bmain->has_forward_compatibility_issues) {
+  if (bmain.is_asset_edit_file) {
+    if (bmain.has_forward_compatibility_issues) {
       layout.separator(1.4f);
     }
 
@@ -4829,11 +4820,11 @@ static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, Main *b
     layout.label(RPT_("saved as a new, regular file."), ICON_NONE);
   }
 
-  if (bmain->colorspace.is_missing_opencolorio_config) {
-    if (bmain->is_asset_edit_file || bmain->has_forward_compatibility_issues) {
+  if (bmain.colorspace.is_missing_opencolorio_config) {
+    if (bmain.is_asset_edit_file || bmain.has_forward_compatibility_issues) {
       layout.separator(1.4f);
     }
-    layout.label(bmain->colorspace.is_failed_opencolorio_config ?
+    layout.label(bmain.colorspace.is_failed_opencolorio_config ?
                      RPT_("OpenColorIO configuration failed to load.") :
                      RPT_("Displays, views or color spaces in this file were missing and have "
                           "been changed."),
@@ -4845,13 +4836,13 @@ static void file_overwrite_detailed_info_show(ui::Layout &parent_layout, Main *b
 
 static void save_file_overwrite_cancel(bContext *C, void *arg_block, void * /*arg_data*/)
 {
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 }
 
 static void save_file_overwrite_cancel_button(ui::Block *block, wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block, ui::ButtonType::But, ICON_NONE, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, "");
   button_func_set(but, save_file_overwrite_cancel, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
@@ -4859,20 +4850,20 @@ static void save_file_overwrite_cancel_button(ui::Block *block, wmGenericCallbac
 
 static void save_file_overwrite_confirm(bContext *C, void *arg_block, void *arg_data)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow *win = CTX_wm_window(*C);
 
   /* Re-use operator properties as defined for the initial "Save" operator,
    * which triggered this "Forward Compatibility" popup. */
-  wmGenericCallback *callback = WM_generic_callback_steal(
-      static_cast<wmGenericCallback *>(arg_data));
+  wmGenericCallback &callback = *WM_generic_callback_steal(
+      *static_cast<wmGenericCallback *>(arg_data));
 
   /* Needs to be done after stealing the callback data above, otherwise it would cause a
    * use-after-free. */
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 
   PointerRNA operator_propptr = {};
   PointerRNA *operator_propptr_p = &operator_propptr;
-  IDProperty *operator_idproperties = static_cast<IDProperty *>(callback->user_data);
+  IDProperty *operator_idproperties = static_cast<IDProperty *>(callback.user_data);
   WM_operator_properties_alloc(&operator_propptr_p, &operator_idproperties, "WM_OT_save_mainfile");
 
   WM_operator_name_call(
@@ -4883,7 +4874,7 @@ static void save_file_overwrite_confirm(bContext *C, void *arg_block, void *arg_
 
 static void save_file_overwrite_confirm_button(ui::Block *block, wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block, ui::ButtonType::But, ICON_NONE, IFACE_("Overwrite"), 0, 0, 0, UI_UNIT_Y, nullptr, "");
   button_func_set(but, save_file_overwrite_confirm, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
@@ -4892,8 +4883,8 @@ static void save_file_overwrite_confirm_button(ui::Block *block, wmGenericCallba
 
 static void save_file_overwrite_saveas(bContext *C, void *arg_block, void * /*arg_data*/)
 {
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 
   WM_operator_name_call(
       C, "WM_OT_save_as_mainfile", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
@@ -4901,16 +4892,16 @@ static void save_file_overwrite_saveas(bContext *C, void *arg_block, void * /*ar
 
 static void save_file_overwrite_saveas_button(ui::Block *block, wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(block,
-                                     ui::ButtonType::But,
-                                     ICON_NONE,
-                                     IFACE_("Save As..."),
-                                     0,
-                                     0,
-                                     0,
-                                     UI_UNIT_Y,
-                                     nullptr,
-                                     "");
+  ui::Button &but = *uiDefIconTextBut(block,
+                                      ui::ButtonType::But,
+                                      ICON_NONE,
+                                      IFACE_("Save As..."),
+                                      0,
+                                      0,
+                                      0,
+                                      UI_UNIT_Y,
+                                      nullptr,
+                                      "");
   button_func_set(but, save_file_overwrite_saveas, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
   button_flag_enable(but, ui::BUT_ACTIVE_DEFAULT);
@@ -4919,44 +4910,44 @@ static void save_file_overwrite_saveas_button(ui::Block *block, wmGenericCallbac
 static ui::Block *block_create_save_file_overwrite_dialog(bContext *C, ARegion *region, void *arg1)
 {
   wmGenericCallback *post_action = static_cast<wmGenericCallback *>(arg1);
-  Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
 
-  ui::Block *block = block_begin(
-      C, region, save_file_overwrite_dialog_name, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(
+      *C, region, save_file_overwrite_dialog_name, ui::EmbossType::Emboss);
   block_flag_enable(
       block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_LOOP | ui::BLOCK_NO_WIN_CLIP | ui::BLOCK_NUMSELECT);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  ui::Layout &layout = *uiItemsAlertBox(block, 44, ui::AlertIcon::Warning);
+  ui::Layout &layout = uiItemsAlertBox(block, 44, ui::AlertIcon::Warning);
 
   /* Title. */
-  if (bmain->has_forward_compatibility_issues) {
-    if (bmain->is_asset_edit_file) {
-      uiItemL_ex(&layout,
+  if (bmain.has_forward_compatibility_issues) {
+    if (bmain.is_asset_edit_file) {
+      uiItemL_ex(layout,
                  RPT_("Cannot overwrite asset system files. Save as new file"),
                  ICON_NONE,
                  true,
                  false);
-      uiItemL_ex(&layout, RPT_("with an older Blender version?"), ICON_NONE, true, false);
+      uiItemL_ex(layout, RPT_("with an older Blender version?"), ICON_NONE, true, false);
     }
     else {
       uiItemL_ex(
-          &layout, RPT_("Overwrite file with an older Blender version?"), ICON_NONE, true, false);
+          layout, RPT_("Overwrite file with an older Blender version?"), ICON_NONE, true, false);
     }
   }
-  else if (bmain->is_asset_edit_file) {
-    uiItemL_ex(&layout,
+  else if (bmain.is_asset_edit_file) {
+    uiItemL_ex(layout,
                RPT_("Cannot overwrite asset system files. Save as new file?"),
                ICON_NONE,
                true,
                false);
   }
-  else if (!bmain->colorspace.is_missing_opencolorio_config) {
+  else if (!bmain.colorspace.is_missing_opencolorio_config) {
     BLI_assert_unreachable();
   }
 
-  if (bmain->colorspace.is_missing_opencolorio_config) {
-    uiItemL_ex(&layout,
+  if (bmain.colorspace.is_missing_opencolorio_config) {
+    uiItemL_ex(layout,
                RPT_("Overwrite file with current OpenColorIO configuration?"),
                ICON_NONE,
                true,
@@ -4990,9 +4981,9 @@ static ui::Block *block_create_save_file_overwrite_dialog(bContext *C, ARegion *
 
   split.column(false);
   /* Asset files don't actually allow overriding. */
-  const bool allow_overwrite = !bmain->is_asset_edit_file;
+  const bool allow_overwrite = !bmain.is_asset_edit_file;
   if (allow_overwrite) {
-    save_file_overwrite_confirm_button(block, post_action);
+    save_file_overwrite_confirm_button(&block, post_action);
   }
 
   ui::Layout &split_right = split.split(0.1f, true);
@@ -5001,26 +4992,26 @@ static ui::Block *block_create_save_file_overwrite_dialog(bContext *C, ARegion *
   /* Empty space. */
 
   split_right.column(false);
-  save_file_overwrite_cancel_button(block, post_action);
+  save_file_overwrite_cancel_button(&block, post_action);
 
   split_right.column(false);
-  save_file_overwrite_saveas_button(block, post_action);
+  save_file_overwrite_saveas_button(&block, post_action);
 
   block_bounds_set_centered(block, 14 * UI_SCALE_FAC);
-  return block;
+  return &block;
 }
 
-void wm_save_file_overwrite_dialog(bContext *C, wmOperator *op)
+void wm_save_file_overwrite_dialog(bContext &C, const wmOperator *op)
 {
-  if (!ui::popup_block_name_exists(CTX_wm_screen(C), save_file_overwrite_dialog_name)) {
-    wmGenericCallback *callback = MEM_new<wmGenericCallback>(__func__);
-    callback->exec = nullptr;
-    callback->user_data = IDP_CopyProperty(op->properties);
-    callback->free_user_data = wm_generic_callback_free_user_data_idproperties;
+  if (!ui::popup_block_name_exists(*CTX_wm_screen(C), save_file_overwrite_dialog_name)) {
+    wmGenericCallback &callback = *MEM_new<wmGenericCallback>(__func__);
+    callback.exec = nullptr;
+    callback.user_data = &IDP_CopyProperty(op->properties);
+    callback.free_user_data = wm_generic_callback_free_user_data_idproperties;
 
     ui::popup_block_invoke(C,
                            block_create_save_file_overwrite_dialog,
-                           callback,
+                           &callback,
                            popup_block_wm_generic_callback_free);
   }
 }
@@ -5035,40 +5026,40 @@ static char save_images_when_file_is_closed = true;
 
 static void wm_block_file_close_cancel(bContext *C, void *arg_block, void * /*arg_data*/)
 {
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 }
 
 static void wm_block_file_close_discard(bContext *C, void *arg_block, void *arg_data)
 {
-  wmGenericCallback *callback = WM_generic_callback_steal(
-      static_cast<wmGenericCallback *>(arg_data));
+  wmGenericCallback &callback = *WM_generic_callback_steal(
+      *static_cast<wmGenericCallback *>(arg_data));
 
   /* Close the popup before executing the callback. Otherwise
    * the popup might be closed by the callback, which will lead
    * to a crash. */
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 
-  callback->exec(C, callback->user_data);
+  callback.exec(C, callback.user_data);
   WM_generic_callback_free(callback);
 }
 
 static void wm_block_file_close_save(bContext *C, void *arg_block, void *arg_data)
 {
-  const Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = bmain->wm.first();
-  wmGenericCallback *callback = WM_generic_callback_steal(
-      static_cast<wmGenericCallback *>(arg_data));
+  const Main &bmain = *CTX_data_main(C);
+  wmWindowManager *wm = bmain.wm.first();
+  wmGenericCallback &callback = *WM_generic_callback_steal(
+      *static_cast<wmGenericCallback *>(arg_data));
   bool execute_callback = true;
 
-  wmWindow *win = CTX_wm_window(C);
-  popup_block_close(C, win, static_cast<ui::Block *>(arg_block));
+  wmWindow *win = CTX_wm_window(*C);
+  popup_block_close(*C, win, *static_cast<ui::Block *>(arg_block));
 
-  int modified_images_count = ED_image_save_all_modified_info(CTX_data_main(C), nullptr);
+  int modified_images_count = ED_image_save_all_modified_info(*CTX_data_main(C), nullptr);
   if (modified_images_count > 0 && save_images_when_file_is_closed) {
     if (ED_image_should_save_modified(bmain)) {
-      ReportList *reports = CTX_wm_reports(C);
+      ReportList *reports = CTX_wm_reports(*C);
       ED_image_save_all_modified(C, reports);
       WM_report_banner_show(wm, win);
     }
@@ -5077,11 +5068,10 @@ static void wm_block_file_close_save(bContext *C, void *arg_block, void *arg_dat
     }
   }
 
-  bool file_has_been_saved_before = BKE_main_blendfile_path(bmain)[0] != '\0';
+  bool file_has_been_saved_before = BKE_main_blendfile_path(&bmain)[0] != '\0';
 
   if (file_has_been_saved_before) {
-    if (bmain->has_forward_compatibility_issues || bmain->colorspace.is_missing_opencolorio_config)
-    {
+    if (bmain.has_forward_compatibility_issues || bmain.colorspace.is_missing_opencolorio_config) {
       /* Need to invoke to get the file-browser and choose where to save the new file.
        * This also makes it impossible to keep on going with current operation, which is why
        * callback cannot be executed anymore.
@@ -5107,14 +5097,14 @@ static void wm_block_file_close_save(bContext *C, void *arg_block, void *arg_dat
   }
 
   if (execute_callback) {
-    callback->exec(C, callback->user_data);
+    callback.exec(C, callback.user_data);
   }
   WM_generic_callback_free(callback);
 }
 
 static void wm_block_file_close_cancel_button(ui::Block *block, wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block, ui::ButtonType::But, ICON_NONE, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, "");
   button_func_set(but, wm_block_file_close_cancel, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
@@ -5122,16 +5112,16 @@ static void wm_block_file_close_cancel_button(ui::Block *block, wmGenericCallbac
 
 static void wm_block_file_close_discard_button(ui::Block *block, wmGenericCallback *post_action)
 {
-  ui::Button *but = uiDefIconTextBut(block,
-                                     ui::ButtonType::But,
-                                     ICON_NONE,
-                                     IFACE_("Don't Save"),
-                                     0,
-                                     0,
-                                     0,
-                                     UI_UNIT_Y,
-                                     nullptr,
-                                     "");
+  ui::Button &but = *uiDefIconTextBut(block,
+                                      ui::ButtonType::But,
+                                      ICON_NONE,
+                                      IFACE_("Don't Save"),
+                                      0,
+                                      0,
+                                      0,
+                                      UI_UNIT_Y,
+                                      nullptr,
+                                      "");
   button_func_set(but, wm_block_file_close_discard, block, post_action);
   button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
 }
@@ -5140,7 +5130,7 @@ static void wm_block_file_close_save_button(ui::Block *block,
                                             wmGenericCallback *post_action,
                                             const bool needs_overwrite_confirm)
 {
-  ui::Button *but = uiDefIconTextBut(
+  ui::Button &but = *uiDefIconTextBut(
       block,
       ui::ButtonType::But,
       ICON_NONE,
@@ -5161,7 +5151,7 @@ static const char *close_file_dialog_name = "file_close_popup";
 
 static void save_catalogs_when_file_is_closed_set_fn(bContext * /*C*/, void *arg1, void * /*arg2*/)
 {
-  char *save_catalogs_when_file_is_closed = static_cast<char *>(arg1);
+  const char *save_catalogs_when_file_is_closed = static_cast<char *>(arg1);
   ed::asset::catalogs_set_save_catalogs_when_file_is_saved(*save_catalogs_when_file_is_closed !=
                                                            0);
 }
@@ -5169,20 +5159,20 @@ static void save_catalogs_when_file_is_closed_set_fn(bContext * /*C*/, void *arg
 static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, void *arg1)
 {
   wmGenericCallback *post_action = static_cast<wmGenericCallback *>(arg1);
-  Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
 
-  ui::Block *block = block_begin(C, region, close_file_dialog_name, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, close_file_dialog_name, ui::EmbossType::Emboss);
   block_flag_enable(
       block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_LOOP | ui::BLOCK_NO_WIN_CLIP | ui::BLOCK_NUMSELECT);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  ui::Layout &layout = *uiItemsAlertBox(
-      block, (bmain->colorspace.is_missing_opencolorio_config) ? 44 : 34, ui::AlertIcon::Question);
+  ui::Layout &layout = uiItemsAlertBox(
+      block, (bmain.colorspace.is_missing_opencolorio_config) ? 44 : 34, ui::AlertIcon::Question);
 
   const bool needs_overwrite_confirm = BKE_main_needs_overwrite_confirm(bmain);
 
   /* Title. */
-  uiItemL_ex(&layout, RPT_("Save changes before closing?"), ICON_NONE, true, false);
+  uiItemL_ex(layout, RPT_("Save changes before closing?"), ICON_NONE, true, false);
 
   /* Filename. */
   const char *blendfile_path = BKE_main_blendfile_path(CTX_data_main(C));
@@ -5218,7 +5208,7 @@ static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, 
     if (!has_extra_checkboxes) {
       layout.separator();
     }
-    uiDefButV(block,
+    uiDefButV(&block,
               ui::ButtonType::Checkbox,
               message,
               0,
@@ -5241,18 +5231,18 @@ static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, 
     if (!has_extra_checkboxes) {
       layout.separator();
     }
-    ui::Button *but = uiDefButBit(block,
-                                  ui::ButtonType::Checkbox,
-                                  1,
-                                  "Save modified asset catalogs",
-                                  0,
-                                  0,
-                                  0,
-                                  UI_UNIT_Y,
-                                  &save_catalogs_when_file_is_closed,
-                                  0,
-                                  0,
-                                  "");
+    ui::Button &but = *uiDefButBit(&block,
+                                   ui::ButtonType::Checkbox,
+                                   1,
+                                   "Save modified asset catalogs",
+                                   0,
+                                   0,
+                                   0,
+                                   UI_UNIT_Y,
+                                   &save_catalogs_when_file_is_closed,
+                                   0,
+                                   0,
+                                   "");
     button_func_set(but,
                     save_catalogs_when_file_is_closed_set_fn,
                     &save_catalogs_when_file_is_closed,
@@ -5278,13 +5268,13 @@ static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, 
     split.scale_y_set(1.2f);
 
     split.column(false);
-    wm_block_file_close_save_button(block, post_action, needs_overwrite_confirm);
+    wm_block_file_close_save_button(&block, post_action, needs_overwrite_confirm);
 
     split.column(false);
-    wm_block_file_close_discard_button(block, post_action);
+    wm_block_file_close_discard_button(&block, post_action);
 
     split.column(false);
-    wm_block_file_close_cancel_button(block, post_action);
+    wm_block_file_close_cancel_button(&block, post_action);
   }
   else {
     /* Non-Windows layout (macOS and Linux). */
@@ -5293,7 +5283,7 @@ static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, 
     split.scale_y_set(1.2f);
 
     split.column(false);
-    wm_block_file_close_discard_button(block, post_action);
+    wm_block_file_close_discard_button(&block, post_action);
 
     ui::Layout &split_right = split.split(0.1f, true);
 
@@ -5301,23 +5291,23 @@ static ui::Block *block_create__close_file_dialog(bContext *C, ARegion *region, 
     /* Empty space. */
 
     split_right.column(false);
-    wm_block_file_close_cancel_button(block, post_action);
+    wm_block_file_close_cancel_button(&block, post_action);
 
     split_right.column(false);
-    wm_block_file_close_save_button(block, post_action, needs_overwrite_confirm);
+    wm_block_file_close_save_button(&block, post_action, needs_overwrite_confirm);
   }
 
   block_bounds_set_centered(block, 14 * UI_SCALE_FAC);
-  return block;
+  return &block;
 }
 
-void wm_close_file_dialog(bContext *C, wmGenericCallback *post_action)
+void wm_close_file_dialog(bContext &C, wmGenericCallback &post_action)
 {
-  if (!ui::popup_block_name_exists(CTX_wm_screen(C), close_file_dialog_name)) {
+  if (!ui::popup_block_name_exists(*CTX_wm_screen(C), close_file_dialog_name)) {
     save_images_when_file_is_closed = true;
 
     ui::popup_block_invoke(
-        C, block_create__close_file_dialog, post_action, popup_block_wm_generic_callback_free);
+        C, block_create__close_file_dialog, &post_action, popup_block_wm_generic_callback_free);
   }
   else {
     WM_generic_callback_free(post_action);
@@ -5325,17 +5315,17 @@ void wm_close_file_dialog(bContext *C, wmGenericCallback *post_action)
 }
 
 bool wm_operator_close_file_dialog_if_needed(bContext *C,
-                                             wmOperator *op,
+                                             const wmOperator *op,
                                              wmGenericCallbackFn post_action_fn)
 {
   if (U.uiflag & USER_SAVE_PROMPT &&
-      wm_file_or_session_data_has_unsaved_changes(CTX_data_main(C), CTX_wm_manager(C)))
+      wm_file_or_session_data_has_unsaved_changes(CTX_data_main(C), *CTX_wm_manager(*C)))
   {
-    wmGenericCallback *callback = MEM_new<wmGenericCallback>(__func__);
-    callback->exec = post_action_fn;
-    callback->user_data = IDP_CopyProperty(op->properties);
-    callback->free_user_data = wm_generic_callback_free_user_data_idproperties;
-    wm_close_file_dialog(C, callback);
+    wmGenericCallback &callback = *MEM_new<wmGenericCallback>(__func__);
+    callback.exec = post_action_fn;
+    callback.user_data = &IDP_CopyProperty(op->properties);
+    callback.free_user_data = wm_generic_callback_free_user_data_idproperties;
+    wm_close_file_dialog(*C, callback);
     return true;
   }
 

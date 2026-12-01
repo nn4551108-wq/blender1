@@ -121,20 +121,20 @@ static const char *BPy_PropertyPointerRNA_capsule_identifier = "BPy_PropertyPoin
 /**
  * Return a new #BPy_FunctionRNA wrapping `ptr` & `func`.
  */
-static PyObject *pyrna_func_CreatePyObject(const PointerRNA *ptr, FunctionRNA *func);
+static PyObject *pyrna_func_CreatePyObject(const PointerRNA &ptr, FunctionRNA *func);
 
-static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA *ptr,
+static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA &ptr,
                                                        PyTypeObject *tp,
                                                        void **instance);
 
 static PyObject *pyrna_srna_Subtype(StructRNA *srna);
-static PyObject *pyrna_struct_Subtype(PointerRNA *ptr);
+static PyObject *pyrna_struct_Subtype(PointerRNA &ptr);
 static PyObject *pyrna_prop_collection_values(BPy_PropertyRNA *self);
 
 static PyObject *pyrna_register_class(PyObject *self, PyObject *py_class);
 static PyObject *pyrna_unregister_class(PyObject *self, PyObject *py_class);
 
-static StructRNA *srna_from_ptr(PointerRNA *ptr);
+static StructRNA *srna_from_ptr(PointerRNA &ptr);
 
 /* -------------------------------------------------------------------- */
 /** \name Generic Python Utilities
@@ -188,44 +188,44 @@ void pyrna_struct_validity_exception_only(const BPy_StructRNA *pysrna)
       PyExc_ReferenceError, "StructRNA of type %.200s has been removed", Py_TYPE(pysrna)->tp_name);
 }
 
-int pyrna_struct_validity_check(const BPy_StructRNA *pysrna)
+int pyrna_struct_validity_check(const BPy_StructRNA &pysrna)
 {
-  if (pysrna->ptr->has_type()) {
+  if (pysrna.ptr->has_type()) {
     return 0;
   }
-  pyrna_struct_validity_exception_only(pysrna);
+  pyrna_struct_validity_exception_only(&pysrna);
   return -1;
 }
 
-int pyrna_prop_validity_check(const BPy_PropertyRNA *self)
+int pyrna_prop_validity_check(const BPy_PropertyRNA &self)
 {
-  if (self->ptr->has_type()) {
+  if (self.ptr->has_type()) {
     return 0;
   }
   PyErr_Format(PyExc_ReferenceError,
                "PropertyRNA of type %.200s.%.200s has been removed",
-               Py_TYPE(self)->tp_name,
-               RNA_property_identifier(self->prop));
+               Py_TYPE(&self)->tp_name,
+               RNA_property_identifier(self.prop));
   return -1;
 }
 
-void pyrna_invalidate(BPy_DummyPointerRNA *self)
+void pyrna_invalidate(BPy_DummyPointerRNA &self)
 {
-  self->ptr->invalidate();
+  self.ptr->invalidate();
 }
 
-static void pyrna_prop_warn_deprecated(const PointerRNA *ptr,
+static void pyrna_prop_warn_deprecated(const PointerRNA &ptr,
                                        const PropertyRNA *prop,
-                                       const DeprecatedRNA *deprecated)
+                                       const DeprecatedRNA &deprecated)
 {
   PyErr_WarnFormat(PyExc_DeprecationWarning,
                    1,
                    "'%s.%s' is expected to be removed in Blender %d.%d",
-                   RNA_struct_identifier(ptr->type),
+                   RNA_struct_identifier(ptr.type),
                    RNA_property_identifier(prop),
-                   deprecated->removal_version / 100,
-                   deprecated->removal_version % 100,
-                   deprecated->note);
+                   deprecated.removal_version / 100,
+                   deprecated.removal_version % 100,
+                   deprecated.note);
 }
 
 static bool pyrna_status_ok_or_error(eRNAStatus status, const char *error_prefix)
@@ -277,7 +277,7 @@ static void id_release_gc(struct ID *id)
       {
         BPy_DummyPointerRNA *ob_ptr = (BPy_DummyPointerRNA *)ob;
         if (ob_ptr->ptr->owner_id == id) {
-          pyrna_invalidate(ob_ptr);
+          pyrna_invalidate(*ob_ptr);
           // printf("freeing: %p %s, %.200s\n", (void *)ob, id->name, Py_TYPE(ob)->tp_name);
           // i++;
         }
@@ -301,19 +301,19 @@ static PyMethodDef id_free_weakref_cb_def = {
  */
 static void id_weakref_pool_free_value_fn(void *p)
 {
-  GHash *weakinfo_hash = static_cast<GHash *>(p);
+  GHash &weakinfo_hash = *static_cast<GHash *>(p);
   BLI_ghash_free(weakinfo_hash, nullptr, nullptr);
 }
 
 /* Adds a reference to the list, remember to decref. */
 static GHash *id_weakref_pool_get(ID *id)
 {
-  GHash *weakinfo_hash = static_cast<GHash *>(BLI_ghash_lookup(id_weakref_pool, (void *)id));
+  GHash *weakinfo_hash = static_cast<GHash *>(BLI_ghash_lookup(*id_weakref_pool, (void *)id));
   if (weakinfo_hash == nullptr) {
     /* This could be a set, values are used to keep a reference back to the ID
      * (all of them are the same). */
-    weakinfo_hash = BLI_ghash_ptr_new("rna_id");
-    BLI_ghash_insert(id_weakref_pool, id, weakinfo_hash);
+    weakinfo_hash = &BLI_ghash_ptr_new("rna_id");
+    BLI_ghash_insert(*id_weakref_pool, id, weakinfo_hash);
   }
   return weakinfo_hash;
 }
@@ -327,9 +327,9 @@ static void id_weakref_pool_add(ID *id, BPy_DummyPointerRNA *pyrna)
 
   /* Create a new function instance and insert the list as 'self'
    * so we can remove ourself from it. */
-  GHash *weakinfo_hash = id_weakref_pool_get(id); /* New or existing. */
+  GHash &weakinfo_hash = *id_weakref_pool_get(id); /* New or existing. */
 
-  weakref_capsule = PyCapsule_New(weakinfo_hash, nullptr, nullptr);
+  weakref_capsule = PyCapsule_New(&weakinfo_hash, nullptr, nullptr);
   weakref_cb_py = PyCFunction_New(&id_free_weakref_cb_def, weakref_capsule);
   Py_DECREF(weakref_capsule);
 
@@ -352,11 +352,11 @@ static void value_id_set(void *id)
   _id_tmp_ptr = (ID *)id;
 }
 
-static void id_release_weakref_list(struct ID *id, GHash *weakinfo_hash);
+static void id_release_weakref_list(struct ID *id, GHash &weakinfo_hash);
 static PyObject *id_free_weakref_cb(PyObject *weakinfo_pair, PyObject *weakref)
 {
   /* Important to search backwards. */
-  GHash *weakinfo_hash = static_cast<GHash *>(PyCapsule_GetPointer(weakinfo_pair, nullptr));
+  GHash &weakinfo_hash = *static_cast<GHash *>(PyCapsule_GetPointer(weakinfo_pair, nullptr));
 
   if (BLI_ghash_len(weakinfo_hash) > 1) {
     BLI_ghash_remove(weakinfo_hash, weakref, nullptr, nullptr);
@@ -371,7 +371,7 @@ static PyObject *id_free_weakref_cb(PyObject *weakinfo_pair, PyObject *weakref)
   Py_RETURN_NONE;
 }
 
-static void id_release_weakref_list(struct ID *id, GHash *weakinfo_hash)
+static void id_release_weakref_list(struct ID *id, GHash &weakinfo_hash)
 {
   GHashIterator weakinfo_hash_iter;
 
@@ -382,13 +382,13 @@ static void id_release_weakref_list(struct ID *id, GHash *weakinfo_hash)
 #  endif
 
   while (!BLI_ghashIterator_done(&weakinfo_hash_iter)) {
-    PyObject *weakref = (PyObject *)BLI_ghashIterator_getKey(&weakinfo_hash_iter);
+    PyObject *weakref = (PyObject *)BLI_ghashIterator_getKey(weakinfo_hash_iter);
     PyObject *item = pyweakref_get_ref(weakref);
     if (item) {
 #  ifdef DEBUG_RNA_WEAKREF
       PyC_ObSpit("id_release_weakref item ", item);
 #  endif
-      pyrna_invalidate((BPy_DummyPointerRNA *)item);
+      pyrna_invalidate(*(BPy_DummyPointerRNA *)item);
       Py_DECREF(item);
     }
 
@@ -397,15 +397,15 @@ static void id_release_weakref_list(struct ID *id, GHash *weakinfo_hash)
     BLI_ghashIterator_step(&weakinfo_hash_iter);
   }
 
-  BLI_ghash_remove(id_weakref_pool, (void *)id, nullptr, nullptr);
+  BLI_ghash_remove(*id_weakref_pool, (void *)id, nullptr, nullptr);
   BLI_ghash_free(weakinfo_hash, nullptr, nullptr);
 }
 
 static void id_release_weakref(struct ID *id)
 {
-  GHash *weakinfo_hash = static_cast<GHash *>(BLI_ghash_lookup(id_weakref_pool, (void *)id));
+  GHash *weakinfo_hash = static_cast<GHash *>(BLI_ghash_lookup(*id_weakref_pool, (void *)id));
   if (weakinfo_hash) {
-    id_release_weakref_list(id, weakinfo_hash);
+    id_release_weakref_list(id, *weakinfo_hash);
   }
 }
 
@@ -420,17 +420,17 @@ struct BPy_NamePropAsPyObject_Cache {
  * Wrapper for #RNA_struct_name_get_alloc_ex that handles non UTF8 names, see #142909.
  */
 static PyObject *pyrna_struct_get_nameprop_as_pyobject(
-    PointerRNA *ptr, BPy_NamePropAsPyObject_Cache &nameprop_cache)
+    PointerRNA &ptr, BPy_NamePropAsPyObject_Cache &nameprop_cache)
 {
   char fixedbuf[256];
   int name_len;
   PropertyRNA *nameprop;
-  char *name_ptr = RNA_struct_name_get_alloc_ex(ptr, fixedbuf, &name_len, &nameprop);
+  const char *name_ptr = RNA_struct_name_get_alloc_ex(ptr, fixedbuf, &name_len, &nameprop);
   if (name_ptr) [[likely]] {
     /* In most cases this only runs once. */
     if (nameprop != nameprop_cache.nameprop) [[unlikely]] {
       nameprop_cache.nameprop = nameprop;
-      const PropertySubType subtype = RNA_property_subtype(nameprop);
+      const PropertySubType subtype = RNA_property_subtype(*nameprop);
       if (ELEM(subtype, PROP_FILEPATH, PROP_DIRPATH, PROP_FILENAME)) {
         nameprop_cache.nameprop_as_py_object_fn = PyC_UnicodeFromBytesAndSize;
       }
@@ -475,9 +475,9 @@ void BPY_id_release(ID *id)
  * affected by Python UI drawing method in the main thread. */
 static thread_local bool rna_disallow_writes = false;
 
-static bool rna_id_write_error(PointerRNA *ptr, PyObject *key)
+static bool rna_id_write_error(PointerRNA &ptr, PyObject *key)
 {
-  ID *id = ptr->owner_id;
+  ID *id = ptr.owner_id;
   if (id) {
     const short idcode = id->id_type();
     /* May need more ID types added here. */
@@ -498,7 +498,7 @@ static bool rna_id_write_error(PointerRNA *ptr, PyObject *key)
                    "%.200s, %.200s data-block, error setting %.200s.%.200s",
                    id->name + 2,
                    idtype,
-                   RNA_struct_identifier(ptr->type),
+                   RNA_struct_identifier(ptr.type),
                    pyname);
 
       return true;
@@ -526,12 +526,12 @@ void pyrna_write_set(bool val)
   rna_disallow_writes = !val;
 }
 
-void pyrna_context_init(bContext *C)
+void pyrna_context_init(bContext &C)
 {
   CTX_rna_disallow_write_set_p(C, &rna_disallow_writes);
 }
 
-void pyrna_context_clear(bContext *C)
+void pyrna_context_clear(bContext &C)
 {
   CTX_rna_disallow_write_set_p(C, nullptr);
 }
@@ -548,19 +548,19 @@ void pyrna_write_set(bool /*val*/)
 
   /* pass */
 }
-void pyrna_context_init(bContext * /*C*/) {}
-void pyrna_context_clear(bContext * /*C*/) {}
+void pyrna_context_init(bContext & /*C*/) {}
+void pyrna_context_clear(bContext & /*C*/) {}
 #endif /* USE_PEDANTIC_WRITE */
 
 static Py_ssize_t pyrna_prop_collection_length(BPy_PropertyRNA *self);
 static Py_ssize_t pyrna_prop_array_length(BPy_PropertyArrayRNA *self);
-static int pyrna_py_to_prop(PointerRNA *ptr,
-                            PropertyRNA *prop,
+static int pyrna_py_to_prop(PointerRNA &ptr,
+                            PropertyRNA &prop,
                             void *data,
                             PyObject *value,
                             const char *error_prefix,
                             PyObject **r_value_coerce);
-static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item);
+static int deferred_register_prop(StructRNA &srna, PyObject *key, PyObject *item);
 
 }  // namespace blender
 
@@ -570,8 +570,8 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
 namespace blender {
 
 static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
-                                                  PointerRNA *ptr,
-                                                  PropertyRNA *prop,
+                                                  PointerRNA &ptr,
+                                                  PropertyRNA &prop,
                                                   Py_ssize_t start,
                                                   Py_ssize_t step,
                                                   Py_ssize_t slice_length,
@@ -591,30 +591,30 @@ static uchar mathutils_rna_array_cb_index = -1; /* Index for our callbacks. */
 
 static int mathutils_rna_generic_check(BaseMathObject *bmo)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  const BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  return self->prop ? 0 : -1;
+  return self.prop ? 0 : -1;
 }
 
 static int mathutils_rna_vector_get(BaseMathObject *bmo, int subtype)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
-  RNA_property_float_get_array(&self->ptr.value(), self->prop, bmo->data);
+  RNA_property_float_get_array(self.ptr.value(), self.prop, bmo->data);
 
   /* Euler order exception. */
   if (subtype == MATHUTILS_CB_SUBTYPE_EUL) {
-    EulerObject *eul = reinterpret_cast<EulerObject *>(bmo);
+    EulerObject &eul = *reinterpret_cast<EulerObject *>(bmo);
     PropertyRNA *prop_eul_order = nullptr;
-    eul->order = pyrna_rotation_euler_order_get(&self->ptr.value(), eul->order, &prop_eul_order);
+    eul.order = pyrna_rotation_euler_order_get(&self.ptr.value(), eul.order, &prop_eul_order);
   }
 
   return 0;
@@ -622,53 +622,53 @@ static int mathutils_rna_vector_get(BaseMathObject *bmo, int subtype)
 
 static int mathutils_rna_vector_set(BaseMathObject *bmo, int subtype)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
   float min, max;
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
 #  ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self.ptr.value(), nullptr)) {
     return -1;
   }
 #  endif /* USE_PEDANTIC_WRITE */
 
-  if (!RNA_property_editable_flag(&self->ptr.value(), self->prop)) {
+  if (!RNA_property_editable_flag(&self.ptr.value(), self.prop)) {
     PyErr_Format(PyExc_AttributeError,
                  "bpy_prop \"%.200s.%.200s\" is read-only",
-                 RNA_struct_identifier(self->ptr->type),
-                 RNA_property_identifier(self->prop));
+                 RNA_struct_identifier(self.ptr->type),
+                 RNA_property_identifier(self.prop));
     return -1;
   }
 
-  RNA_property_float_range(&self->ptr.value(), self->prop, &min, &max);
+  RNA_property_float_range(&self.ptr.value(), *self.prop, min, max);
 
   if (min != -FLT_MAX || max != FLT_MAX) {
-    int i, len = RNA_property_array_length(&self->ptr.value(), self->prop);
+    int i, len = RNA_property_array_length(&self.ptr.value(), *self.prop);
     for (i = 0; i < len; i++) {
       CLAMP(bmo->data[i], min, max);
     }
   }
 
-  RNA_property_float_set_array(&self->ptr.value(), self->prop, bmo->data);
-  if (RNA_property_update_check(self->prop)) {
-    RNA_property_update(BPY_context_get(), &self->ptr.value(), self->prop);
+  RNA_property_float_set_array(&self.ptr.value(), self.prop, bmo->data);
+  if (RNA_property_update_check(*self.prop)) {
+    RNA_property_update(BPY_context_get(), &self.ptr.value(), self.prop);
   }
 
   /* Euler order exception. */
   if (subtype == MATHUTILS_CB_SUBTYPE_EUL) {
-    EulerObject *eul = reinterpret_cast<EulerObject *>(bmo);
+    const EulerObject &eul = *reinterpret_cast<EulerObject *>(bmo);
     PropertyRNA *prop_eul_order = nullptr;
     const short order = pyrna_rotation_euler_order_get(
-        &self->ptr.value(), eul->order, &prop_eul_order);
-    if (order != eul->order) {
-      RNA_property_enum_set(&self->ptr.value(), prop_eul_order, eul->order);
-      if (RNA_property_update_check(prop_eul_order)) {
-        RNA_property_update(BPY_context_get(), &self->ptr.value(), prop_eul_order);
+        &self.ptr.value(), eul.order, &prop_eul_order);
+    if (order != eul.order) {
+      RNA_property_enum_set(&self.ptr.value(), prop_eul_order, eul.order);
+      if (RNA_property_update_check(*prop_eul_order)) {
+        RNA_property_update(BPY_context_get(), &self.ptr.value(), prop_eul_order);
       }
     }
   }
@@ -677,47 +677,47 @@ static int mathutils_rna_vector_set(BaseMathObject *bmo, int subtype)
 
 static int mathutils_rna_vector_get_index(BaseMathObject *bmo, int /*subtype*/, int index)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
-  bmo->data[index] = RNA_property_float_get_index(&self->ptr.value(), self->prop, index);
+  bmo->data[index] = RNA_property_float_get_index(&self.ptr.value(), self.prop, index);
   return 0;
 }
 
 static int mathutils_rna_vector_set_index(BaseMathObject *bmo, int /*subtype*/, int index)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
 #  ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self.ptr.value(), nullptr)) {
     return -1;
   }
 #  endif /* USE_PEDANTIC_WRITE */
 
-  if (!RNA_property_editable_flag(&self->ptr.value(), self->prop)) {
+  if (!RNA_property_editable_flag(&self.ptr.value(), self.prop)) {
     PyErr_Format(PyExc_AttributeError,
                  "bpy_prop \"%.200s.%.200s\" is read-only",
-                 RNA_struct_identifier(self->ptr->type),
-                 RNA_property_identifier(self->prop));
+                 RNA_struct_identifier(self.ptr->type),
+                 RNA_property_identifier(self.prop));
     return -1;
   }
 
-  RNA_property_float_clamp(&self->ptr.value(), self->prop, &bmo->data[index]);
-  RNA_property_float_set_index(&self->ptr.value(), self->prop, index, bmo->data[index]);
+  RNA_property_float_clamp(&self.ptr.value(), *self.prop, bmo->data[index]);
+  RNA_property_float_set_index(&self.ptr.value(), self.prop, index, bmo->data[index]);
 
-  if (RNA_property_update_check(self->prop)) {
-    RNA_property_update(BPY_context_get(), &self->ptr.value(), self->prop);
+  if (RNA_property_update_check(*self.prop)) {
+    RNA_property_update(BPY_context_get(), &self.ptr.value(), self.prop);
   }
 
   return 0;
@@ -736,47 +736,47 @@ static uchar mathutils_rna_matrix_cb_index = -1; /* Index for our callbacks. */
 
 static int mathutils_rna_matrix_get(BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
-  RNA_property_float_get_array(&self->ptr.value(), self->prop, bmo->data);
+  RNA_property_float_get_array(self.ptr.value(), self.prop, bmo->data);
   return 0;
 }
 
 static int mathutils_rna_matrix_set(BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_PropertyRNA *self = reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
+  BPy_PropertyRNA &self = *reinterpret_cast<BPy_PropertyRNA *>(bmo->cb_user);
 
   PYRNA_PROP_CHECK_INT(self);
 
-  if (self->prop == nullptr) {
+  if (self.prop == nullptr) {
     return -1;
   }
 
 #  ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self.ptr.value(), nullptr)) {
     return -1;
   }
 #  endif /* USE_PEDANTIC_WRITE */
 
-  if (!RNA_property_editable_flag(&self->ptr.value(), self->prop)) {
+  if (!RNA_property_editable_flag(&self.ptr.value(), self.prop)) {
     PyErr_Format(PyExc_AttributeError,
                  "bpy_prop \"%.200s.%.200s\" is read-only",
-                 RNA_struct_identifier(self->ptr->type),
-                 RNA_property_identifier(self->prop));
+                 RNA_struct_identifier(self.ptr->type),
+                 RNA_property_identifier(self.prop));
     return -1;
   }
 
   /* Can ignore clamping here. */
-  RNA_property_float_set_array(&self->ptr.value(), self->prop, bmo->data);
+  RNA_property_float_set_array(&self.ptr.value(), self.prop, bmo->data);
 
-  if (RNA_property_update_check(self->prop)) {
-    RNA_property_update(BPY_context_get(), &self->ptr.value(), self->prop);
+  if (RNA_property_update_check(*self.prop)) {
+    RNA_property_update(BPY_context_get(), &self.ptr.value(), self.prop);
   }
   return 0;
 }
@@ -824,7 +824,7 @@ static short pyrna_rotation_euler_order_get(PointerRNA *ptr,
   case PROP_XYZ: \
   case PROP_XYZ_LENGTH
 
-PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
+PyObject *pyrna_math_object_from_array(PointerRNA &ptr, PropertyRNA &prop)
 {
   PyObject *ret = nullptr;
 
@@ -841,7 +841,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
     return nullptr;
   }
 
-  len = RNA_property_array_length(ptr, prop);
+  len = RNA_property_array_length(&ptr, prop);
   if (type == PROP_FLOAT) {
     /* pass */
   }
@@ -858,12 +858,12 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
   }
 
   subtype = RNA_property_subtype(prop);
-  totdim = RNA_property_array_dimension(ptr, prop, nullptr);
+  totdim = RNA_property_array_dimension(&ptr, prop, nullptr);
 
   if (totdim == 1 || (totdim == 2 && subtype == PROP_MATRIX)) {
     if (!is_thick) {
       /* Owned by the mathutils PyObject. */
-      ret = pyrna_prop_CreatePyObject(ptr, prop);
+      ret = pyrna_prop_CreatePyObject(&ptr, &prop);
     }
 
     switch (subtype) {
@@ -871,7 +871,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
         if (len >= 2 && len <= 4) {
           if (is_thick) {
             ret = Vector_CreatePyObject(nullptr, len, nullptr);
-            RNA_property_float_get_array(ptr, prop, (reinterpret_cast<VectorObject *>(ret))->vec);
+            RNA_property_float_get_array(ptr, &prop, (reinterpret_cast<VectorObject *>(ret))->vec);
           }
           else {
             PyObject *vec_cb = Vector_CreatePyObject_cb(
@@ -886,7 +886,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
           if (is_thick) {
             ret = Matrix_CreatePyObject(nullptr, 4, 4, nullptr);
             RNA_property_float_get_array(
-                ptr, prop, (reinterpret_cast<MatrixObject *>(ret))->matrix);
+                ptr, &prop, (reinterpret_cast<MatrixObject *>(ret))->matrix);
           }
           else {
             PyObject *mat_cb = Matrix_CreatePyObject_cb(
@@ -899,7 +899,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
           if (is_thick) {
             ret = Matrix_CreatePyObject(nullptr, 3, 3, nullptr);
             RNA_property_float_get_array(
-                ptr, prop, (reinterpret_cast<MatrixObject *>(ret))->matrix);
+                ptr, &prop, (reinterpret_cast<MatrixObject *>(ret))->matrix);
           }
           else {
             PyObject *mat_cb = Matrix_CreatePyObject_cb(
@@ -917,10 +917,10 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
              * only needed for thick types since wrapped with update via callbacks. */
             PropertyRNA *prop_eul_order = nullptr;
             const short order = pyrna_rotation_euler_order_get(
-                ptr, EULER_ORDER_XYZ, &prop_eul_order);
+                &ptr, EULER_ORDER_XYZ, &prop_eul_order);
 
             ret = Euler_CreatePyObject(nullptr, order, nullptr); /* TODO: get order from RNA. */
-            RNA_property_float_get_array(ptr, prop, (reinterpret_cast<EulerObject *>(ret))->eul);
+            RNA_property_float_get_array(ptr, &prop, (reinterpret_cast<EulerObject *>(ret))->eul);
           }
           else {
             /* Order will be updated from callback on use. */
@@ -935,7 +935,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
           if (is_thick) {
             ret = Quaternion_CreatePyObject(nullptr, nullptr);
             RNA_property_float_get_array(
-                ptr, prop, (reinterpret_cast<QuaternionObject *>(ret))->quat);
+                ptr, &prop, (reinterpret_cast<QuaternionObject *>(ret))->quat);
           }
           else {
             PyObject *quat_cb = Quaternion_CreatePyObject_cb(
@@ -950,7 +950,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
         if (len == 3) { /* Color. */
           if (is_thick) {
             ret = Color_CreatePyObject(nullptr, nullptr);
-            RNA_property_float_get_array(ptr, prop, (reinterpret_cast<ColorObject *>(ret))->col);
+            RNA_property_float_get_array(ptr, &prop, (reinterpret_cast<ColorObject *>(ret))->col);
           }
           else {
             PyObject *col_cb = Color_CreatePyObject_cb(
@@ -973,7 +973,7 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
       ret = pyrna_prop_array_subscript_slice(nullptr, ptr, prop, 0, 1, len, len);
     }
     else {
-      ret = pyrna_prop_CreatePyObject(ptr, prop); /* Owned by the mathutils PyObject. */
+      ret = pyrna_prop_CreatePyObject(&ptr, &prop); /* Owned by the mathutils PyObject. */
     }
   }
 #else  /* USE_MATHUTILS */
@@ -994,17 +994,16 @@ PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop)
  * It's highly unlikely this would happen that 'ptr->data' and 'ptr->prop' would match,
  * but _not_ 'ptr->type' but include this check for completeness. */
 
-static int pyrna_struct_compare(BPy_StructRNA *a, BPy_StructRNA *b)
+static int pyrna_struct_compare(const BPy_StructRNA &a, const BPy_StructRNA &b)
 {
-  return (((a->ptr->data == b->ptr->data) && (a->ptr->type == b->ptr->type)) ? 0 : -1);
+  return (((a.ptr->data == b.ptr->data) && (a.ptr->type == b.ptr->type)) ? 0 : -1);
 }
 
-static int pyrna_prop_compare(BPy_PropertyRNA *a, BPy_PropertyRNA *b)
+static int pyrna_prop_compare(const BPy_PropertyRNA &a, const BPy_PropertyRNA &b)
 {
-  return (
-      ((a->prop == b->prop) && (a->ptr->data == b->ptr->data) && (a->ptr->type == b->ptr->type)) ?
-          0 :
-          -1);
+  return (((a.prop == b.prop) && (a.ptr->data == b.ptr->data) && (a.ptr->type == b.ptr->type)) ?
+              0 :
+              -1);
 }
 
 static PyObject *pyrna_struct_richcmp(PyObject *a, PyObject *b, int op)
@@ -1013,8 +1012,8 @@ static PyObject *pyrna_struct_richcmp(PyObject *a, PyObject *b, int op)
   int ok = -1; /* Zero is true. */
 
   if (BPy_StructRNA_Check(a) && BPy_StructRNA_Check(b)) {
-    ok = pyrna_struct_compare(reinterpret_cast<BPy_StructRNA *>(a),
-                              reinterpret_cast<BPy_StructRNA *>(b));
+    ok = pyrna_struct_compare(*reinterpret_cast<BPy_StructRNA *>(a),
+                              *reinterpret_cast<BPy_StructRNA *>(b));
   }
 
   switch (op) {
@@ -1045,8 +1044,8 @@ static PyObject *pyrna_prop_richcmp(PyObject *a, PyObject *b, int op)
   int ok = -1; /* Zero is true. */
 
   if (BPy_PropertyRNA_Check(a) && BPy_PropertyRNA_Check(b)) {
-    ok = pyrna_prop_compare(reinterpret_cast<BPy_PropertyRNA *>(a),
-                            reinterpret_cast<BPy_PropertyRNA *>(b));
+    ok = pyrna_prop_compare(*reinterpret_cast<BPy_PropertyRNA *>(a),
+                            *reinterpret_cast<BPy_PropertyRNA *>(b));
   }
 
   switch (op) {
@@ -1091,7 +1090,7 @@ static PyObject *pyrna_struct_str(BPy_StructRNA *self)
    *
    * Always include the pointer address since it can help identify unique data,
    * or when data is re-allocated internally. */
-  name = RNA_struct_name_get_alloc(&self->ptr.value(), std::nullopt, nullptr);
+  name = RNA_struct_name_get_alloc(self->ptr.value(), std::nullopt, nullptr);
   if (name) {
     ret = PyUnicode_FromFormat("<bpy_struct, %.200s(\"%.200s\") at %p%s>",
                                RNA_struct_identifier(self->ptr->type),
@@ -1121,13 +1120,13 @@ static PyObject *pyrna_struct_repr(BPy_StructRNA *self)
 
   tmp_str = PyUnicode_FromString(id->name + 2);
 
-  if (RNA_struct_is_ID(self->ptr->type) && (id->flag & ID_FLAG_EMBEDDED_DATA) == 0) {
+  if (RNA_struct_is_ID(*self->ptr->type) && (id->flag & ID_FLAG_EMBEDDED_DATA) == 0) {
     ret = PyUnicode_FromFormat(
         "bpy.data.%s[%R]", BKE_idtype_idcode_to_name_plural(id->id_type()), tmp_str);
   }
   else {
     ID *real_id = nullptr;
-    const std::optional<std::string> path = RNA_path_from_real_ID_to_struct(&self->ptr.value(),
+    const std::optional<std::string> path = RNA_path_from_real_ID_to_struct(self->ptr.value(),
                                                                             &real_id);
     if (path) {
       /* 'real_id' may be nullptr in some cases, although the only valid one is evaluated data,
@@ -1175,9 +1174,9 @@ static PyObject *pyrna_prop_str(BPy_PropertyRNA *self)
   char type_count[16];
   int type;
 
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
-  type = RNA_property_type(self->prop);
+  type = RNA_property_type(*self->prop);
 
   if (RNA_enum_id_from_value(rna_enum_property_type_items, type, &type_id) == 0) {
     /* Should never happen. */
@@ -1192,7 +1191,7 @@ static PyObject *pyrna_prop_str(BPy_PropertyRNA *self)
   if (type == PROP_COLLECTION) {
     len = pyrna_prop_collection_length(self);
   }
-  else if (RNA_property_array_check(self->prop)) {
+  else if (RNA_property_array_check(*self->prop)) {
     len = pyrna_prop_array_length(reinterpret_cast<BPy_PropertyArrayRNA *>(self));
   }
 
@@ -1206,7 +1205,7 @@ static PyObject *pyrna_prop_str(BPy_PropertyRNA *self)
   /* If a pointer, try to print name of pointer target too. */
   if (type == PROP_POINTER) {
     ptr = RNA_property_pointer_get(&self->ptr.value(), self->prop);
-    name = RNA_struct_name_get_alloc(&ptr, std::nullopt, nullptr);
+    name = RNA_struct_name_get_alloc(ptr, std::nullopt, nullptr);
 
     if (name) {
       ret = PyUnicode_FromFormat("<bpy_%.200s%.200s, %.200s.%.200s(\"%.200s\")>",
@@ -1220,8 +1219,8 @@ static PyObject *pyrna_prop_str(BPy_PropertyRNA *self)
     }
   }
   if (type == PROP_COLLECTION) {
-    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(&self->ptr.value(),
-                                                                           self->prop))
+    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self->ptr.value(),
+                                                                           *self->prop))
     {
       return PyUnicode_FromFormat("<bpy_%.200s%.200s, %.200s>",
                                   type_lower,
@@ -1237,9 +1236,9 @@ static PyObject *pyrna_prop_str(BPy_PropertyRNA *self)
                               RNA_property_identifier(self->prop));
 }
 
-static PyObject *pyrna_prop_repr_ex(BPy_PropertyRNA *self, const int index_dim, const int index)
+static PyObject *pyrna_prop_repr_ex(BPy_PropertyRNA &self, const int index_dim, const int index)
 {
-  ID *id = self->ptr->owner_id;
+  const ID *id = self.ptr->owner_id;
   PyObject *tmp_str;
   PyObject *ret;
 
@@ -1247,14 +1246,14 @@ static PyObject *pyrna_prop_repr_ex(BPy_PropertyRNA *self, const int index_dim, 
 
   if (id == nullptr) {
     /* Fallback. */
-    return pyrna_prop_str(self);
+    return pyrna_prop_str(&self);
   }
 
   tmp_str = PyUnicode_FromString(id->name + 2);
 
   ID *real_id = nullptr;
   const std::optional<std::string> path = RNA_path_from_real_ID_to_property_index(
-      &self->ptr.value(), self->prop, index_dim, index, &real_id);
+      self.ptr.value(), self.prop, index_dim, index, &real_id);
 
   if (path) {
     if (real_id != id) {
@@ -1273,7 +1272,7 @@ static PyObject *pyrna_prop_repr_ex(BPy_PropertyRNA *self, const int index_dim, 
     ret = PyUnicode_FromFormat("bpy.data.%s[%R]...%s",
                                BKE_idtype_idcode_to_name_plural(id->id_type()),
                                tmp_str,
-                               RNA_property_identifier(self->prop));
+                               RNA_property_identifier(self.prop));
   }
 
   Py_DECREF(tmp_str);
@@ -1283,13 +1282,13 @@ static PyObject *pyrna_prop_repr_ex(BPy_PropertyRNA *self, const int index_dim, 
 
 static PyObject *pyrna_prop_repr(BPy_PropertyRNA *self)
 {
-  return pyrna_prop_repr_ex(self, 0, -1);
+  return pyrna_prop_repr_ex(*self, 0, -1);
 }
 
 static PyObject *pyrna_prop_array_repr(BPy_PropertyArrayRNA *self)
 {
   return pyrna_prop_repr_ex(
-      reinterpret_cast<BPy_PropertyRNA *>(self), self->arraydim, self->arrayoffset);
+      *reinterpret_cast<BPy_PropertyRNA *>(self), self->arraydim, self->arrayoffset);
 }
 
 static PyObject *pyrna_func_repr(BPy_FunctionRNA *self)
@@ -1297,7 +1296,7 @@ static PyObject *pyrna_func_repr(BPy_FunctionRNA *self)
   return PyUnicode_FromFormat("<%.200s %.200s.%.200s()>",
                               Py_TYPE(self)->tp_name,
                               RNA_struct_identifier(self->ptr->type),
-                              RNA_function_identifier(self->func));
+                              RNA_function_identifier(*self->func));
 }
 
 static Py_hash_t pyrna_struct_hash(BPy_StructRNA *self)
@@ -1367,7 +1366,7 @@ static const char *pyrna_enum_as_string(PointerRNA *ptr, PropertyRNA *prop)
   const char *result;
   bool free = false;
 
-  RNA_property_enum_items(BPY_context_get(), ptr, prop, &item, nullptr, &free);
+  RNA_property_enum_items(BPY_context_get(), ptr, prop, &item, nullptr, free);
   if (item) {
     result = pyrna_enum_repr(item);
   }
@@ -1383,7 +1382,7 @@ static const char *pyrna_enum_as_string(PointerRNA *ptr, PropertyRNA *prop)
 }
 
 static int pyrna_string_to_enum(
-    PyObject *item, PointerRNA *ptr, PropertyRNA *prop, int *r_value, const char *error_prefix)
+    PyObject *item, PointerRNA *ptr, PropertyRNA *prop, int &r_value, const char *error_prefix)
 {
   const char *param = PyUnicode_AsUTF8(item);
 
@@ -1410,25 +1409,25 @@ static int pyrna_string_to_enum(
 }
 
 static int pyrna_prop_to_enum_bitfield(
-    PointerRNA *ptr, PropertyRNA *prop, PyObject *value, int *r_value, const char *error_prefix)
+    PointerRNA &ptr, PropertyRNA *prop, PyObject *value, int &r_value, const char *error_prefix)
 {
   const EnumPropertyItem *item;
   int ret;
   bool free = false;
 
-  *r_value = 0;
+  r_value = 0;
 
   if (!PyAnySet_Check(value)) {
     PyErr_Format(PyExc_TypeError,
                  "%.200s, %.200s.%.200s expected a set, not a %.200s",
                  error_prefix,
-                 RNA_struct_identifier(ptr->type),
+                 RNA_struct_identifier(ptr.type),
                  RNA_property_identifier(prop),
                  Py_TYPE(value)->tp_name);
     return -1;
   }
 
-  RNA_property_enum_items(BPY_context_get(), ptr, prop, &item, nullptr, &free);
+  RNA_property_enum_items(BPY_context_get(), &ptr, prop, &item, nullptr, free);
 
   if (item) {
     ret = pyrna_enum_bitfield_from_set(item, value, r_value, error_prefix);
@@ -1453,7 +1452,7 @@ static int pyrna_prop_to_enum_bitfield(
   return ret;
 }
 
-static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
+static PyObject *pyrna_enum_to_py(PointerRNA &ptr, PropertyRNA &prop, int val)
 {
   PyObject *item, *ret = nullptr;
 
@@ -1462,7 +1461,7 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
 
     ret = PySet_New(nullptr);
 
-    if (RNA_property_enum_bitflag_identifiers(BPY_context_get(), ptr, prop, val, identifier)) {
+    if (RNA_property_enum_bitflag_identifiers(BPY_context_get(), &ptr, &prop, val, identifier)) {
       int index;
 
       for (index = 0; identifier[index]; index++) {
@@ -1474,14 +1473,14 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
   }
   else {
     const char *identifier;
-    if (RNA_property_enum_identifier(BPY_context_get(), ptr, prop, val, &identifier)) {
+    if (RNA_property_enum_identifier(BPY_context_get(), &ptr, &prop, val, &identifier)) {
       ret = PyUnicode_FromString(identifier);
     }
     else {
       /* Static, no need to free. */
       const EnumPropertyItem *enum_item;
       bool free_dummy;
-      RNA_property_enum_items_ex(nullptr, ptr, prop, true, &enum_item, nullptr, &free_dummy);
+      RNA_property_enum_items_ex(nullptr, &ptr, &prop, true, &enum_item, nullptr, free_dummy);
       BLI_assert(!free_dummy);
 
       /* Do not print warning in case of #rna_enum_dummy_NULL_items,
@@ -1494,9 +1493,9 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
                   "current value '%d' "
                   "matches no enum in '%s', '%s', '%s'",
                   val,
-                  RNA_struct_identifier(ptr->type),
+                  RNA_struct_identifier(ptr.type),
                   ptr_name,
-                  RNA_property_identifier(prop));
+                  RNA_property_identifier(&prop));
 
 #if 0 /* Gives Python decoding errors while generating docs :( */
         char error_str[256];
@@ -1505,9 +1504,9 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
                      "RNA Warning: Current value \"%d\" "
                      "matches no enum in '%s', '%s', '%s'",
                      val,
-                     RNA_struct_identifier(ptr->type),
+                     RNA_struct_identifier(ptr.type),
                      ptr_name,
-                     RNA_property_identifier(prop));
+                     RNA_property_identifier(&prop));
 
         PyErr_Warn(PyExc_RuntimeWarning, error_str);
 #endif
@@ -1528,13 +1527,13 @@ static PyObject *pyrna_enum_to_py(PointerRNA *ptr, PropertyRNA *prop, int val)
   return ret;
 }
 
-PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop)
+PyObject *pyrna_prop_to_py(PointerRNA &ptr, PropertyRNA &prop)
 {
   PyObject *ret;
   const int type = RNA_property_type(prop);
 
   if (const DeprecatedRNA *deprecated = RNA_property_deprecated(prop)) {
-    pyrna_prop_warn_deprecated(ptr, prop, deprecated);
+    pyrna_prop_warn_deprecated(ptr, &prop, *deprecated);
   }
 
   if (RNA_property_array_check(prop)) {
@@ -1544,13 +1543,13 @@ PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop)
   /* See if we can coerce into a Python type - 'PropertyType'. */
   switch (type) {
     case PROP_BOOLEAN:
-      ret = PyBool_FromLong(RNA_property_boolean_get(ptr, prop));
+      ret = PyBool_FromLong(RNA_property_boolean_get(&ptr, &prop));
       break;
     case PROP_INT:
-      ret = PyLong_FromLong(RNA_property_int_get(ptr, prop));
+      ret = PyLong_FromLong(RNA_property_int_get(&ptr, &prop));
       break;
     case PROP_FLOAT:
-      ret = PyFloat_FromDouble(RNA_property_float_get(ptr, prop));
+      ret = PyFloat_FromDouble(RNA_property_float_get(&ptr, &prop));
       break;
     case PROP_STRING: {
       const int subtype = RNA_property_subtype(prop);
@@ -1558,7 +1557,7 @@ PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop)
       int buf_len;
       char buf_fixed[32];
 
-      buf = RNA_property_string_get_alloc(ptr, prop, buf_fixed, &buf_len);
+      buf = RNA_property_string_get_alloc(ptr, &prop, buf_fixed, &buf_len);
 #ifdef USE_STRING_COERCE
       /* Only file paths get special treatment, they may contain non UTF8 chars. */
       if (subtype == PROP_BYTESTRING) {
@@ -1584,14 +1583,14 @@ PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop)
       break;
     }
     case PROP_ENUM: {
-      ret = pyrna_enum_to_py(ptr, prop, RNA_property_enum_get(ptr, prop));
+      ret = pyrna_enum_to_py(ptr, prop, RNA_property_enum_get(&ptr, &prop));
       break;
     }
     case PROP_POINTER: {
       PointerRNA newptr;
-      newptr = RNA_property_pointer_get(ptr, prop);
+      newptr = RNA_property_pointer_get(&ptr, &prop);
       if (newptr) {
-        ret = pyrna_struct_CreatePyObject(&newptr);
+        ret = pyrna_struct_CreatePyObject(newptr);
       }
       else {
         ret = Py_None;
@@ -1600,7 +1599,7 @@ PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop)
       break;
     }
     case PROP_COLLECTION:
-      ret = pyrna_prop_CreatePyObject(ptr, prop);
+      ret = pyrna_prop_CreatePyObject(&ptr, &prop);
       break;
     default:
       PyErr_Format(PyExc_TypeError,
@@ -1655,7 +1654,7 @@ int pyrna_pydict_to_props(PointerRNA *ptr,
       }
     }
     else {
-      if (pyrna_py_to_prop(ptr, prop, nullptr, item, error_prefix, nullptr)) {
+      if (pyrna_py_to_prop(*ptr, *prop, nullptr, item, error_prefix, nullptr)) {
         error_val = -1;
         break;
       }
@@ -1686,8 +1685,8 @@ int pyrna_pydict_to_props(PointerRNA *ptr,
   return error_val;
 }
 
-static int pyrna_py_to_prop(PointerRNA *ptr,
-                            PropertyRNA *prop,
+static int pyrna_py_to_prop(PointerRNA &ptr,
+                            PropertyRNA &prop,
                             void *data,
                             PyObject *value,
                             const char *error_prefix,
@@ -1697,7 +1696,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
   const int type = RNA_property_type(prop);
 
   if (const DeprecatedRNA *deprecated = RNA_property_deprecated(prop)) {
-    pyrna_prop_warn_deprecated(ptr, prop, deprecated);
+    pyrna_prop_warn_deprecated(ptr, &prop, *deprecated);
   }
 
   if (RNA_property_array_check(prop)) {
@@ -1731,8 +1730,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
           PyErr_Format(PyExc_TypeError,
                        "%.200s %.200s.%.200s expected True/False or 0/1, not %.200s",
                        error_prefix,
-                       RNA_struct_identifier(ptr->type),
-                       RNA_property_identifier(prop),
+                       RNA_struct_identifier(ptr.type),
+                       RNA_property_identifier(&prop),
                        Py_TYPE(value)->tp_name);
           return -1;
         }
@@ -1741,7 +1740,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
           *(static_cast<bool *>(data)) = param;
         }
         else {
-          RNA_property_boolean_set(ptr, prop, param);
+          RNA_property_boolean_set(&ptr, &prop, param);
         }
 
         break;
@@ -1754,27 +1753,27 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                        "%.200s %.200s.%.200s value not in 'int' range "
                        "(" STRINGIFY(INT_MIN) ", " STRINGIFY(INT_MAX) ")",
                        error_prefix,
-                       RNA_struct_identifier(ptr->type),
-                       RNA_property_identifier(prop));
+                       RNA_struct_identifier(ptr.type),
+                       RNA_property_identifier(&prop));
           return -1;
         }
         if (param == -1 && PyErr_Occurred()) {
           PyErr_Format(PyExc_TypeError,
                        "%.200s %.200s.%.200s expected an int type, not %.200s",
                        error_prefix,
-                       RNA_struct_identifier(ptr->type),
-                       RNA_property_identifier(prop),
+                       RNA_struct_identifier(ptr.type),
+                       RNA_property_identifier(&prop),
                        Py_TYPE(value)->tp_name);
           return -1;
         }
 
         int param_i = int(param);
         if (data) {
-          RNA_property_int_clamp(ptr, prop, &param_i);
+          RNA_property_int_clamp(&ptr, prop, param_i);
           *(static_cast<int *>(data)) = param_i;
         }
         else {
-          RNA_property_int_set(ptr, prop, param_i);
+          RNA_property_int_set(&ptr, &prop, param_i);
         }
 
         break;
@@ -1785,18 +1784,18 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
           PyErr_Format(PyExc_TypeError,
                        "%.200s %.200s.%.200s expected a float type, not %.200s",
                        error_prefix,
-                       RNA_struct_identifier(ptr->type),
-                       RNA_property_identifier(prop),
+                       RNA_struct_identifier(ptr.type),
+                       RNA_property_identifier(&prop),
                        Py_TYPE(value)->tp_name);
           return -1;
         }
 
         if (data) {
-          RNA_property_float_clamp(ptr, prop, const_cast<float *>(&param));
+          RNA_property_float_clamp(&ptr, prop, *const_cast<float *>(&param));
           *(static_cast<float *>(data)) = param;
         }
         else {
-          RNA_property_float_set(ptr, prop, param);
+          RNA_property_float_set(&ptr, &prop, param);
         }
 
         break;
@@ -1817,15 +1816,15 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
               }
             }
             else {
-              RNA_property_string_set(ptr, prop, nullptr);
+              RNA_property_string_set(ptr, &prop, nullptr);
             }
           }
           else {
             PyErr_Format(PyExc_TypeError,
                          "%.200s %.200s.%.200s doesn't support None from string types",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop));
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop));
             return -1;
           }
         }
@@ -1843,15 +1842,15 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
               PyC_Err_Format_Prefix(PyExc_TypeError,
                                     "%.200s %.200s.%.200s error assigning bytes",
                                     error_prefix,
-                                    RNA_struct_identifier(ptr->type),
-                                    RNA_property_identifier(prop));
+                                    RNA_struct_identifier(ptr.type),
+                                    RNA_property_identifier(&prop));
             }
             else {
               PyErr_Format(PyExc_TypeError,
                            "%.200s %.200s.%.200s expected a bytes type, not %.200s",
                            error_prefix,
-                           RNA_struct_identifier(ptr->type),
-                           RNA_property_identifier(prop),
+                           RNA_struct_identifier(ptr.type),
+                           RNA_property_identifier(&prop),
                            Py_TYPE(value)->tp_name);
             }
 
@@ -1867,7 +1866,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             }
           }
           else {
-            RNA_property_string_set_bytes(ptr, prop, param, PyBytes_Size(value));
+            RNA_property_string_set_bytes(ptr, &prop, param, PyBytes_Size(value));
           }
         }
         else {
@@ -1893,15 +1892,15 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
               PyC_Err_Format_Prefix(PyExc_TypeError,
                                     "%.200s %.200s.%.200s error assigning string",
                                     error_prefix,
-                                    RNA_struct_identifier(ptr->type),
-                                    RNA_property_identifier(prop));
+                                    RNA_struct_identifier(ptr.type),
+                                    RNA_property_identifier(&prop));
             }
             else {
               PyErr_Format(PyExc_TypeError,
                            "%.200s %.200s.%.200s expected a string type, not %.200s",
                            error_prefix,
-                           RNA_struct_identifier(ptr->type),
-                           RNA_property_identifier(prop),
+                           RNA_struct_identifier(ptr.type),
+                           RNA_property_identifier(&prop),
                            Py_TYPE(value)->tp_name);
             }
 
@@ -1914,8 +1913,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                 char warning_buf[256];
                 SNPRINTF_UTF8(warning_buf,
                               "%.200s.%.200s: does not support blend relative \"//\" prefix",
-                              RNA_struct_identifier(ptr->type),
-                              RNA_property_identifier(prop));
+                              RNA_struct_identifier(ptr.type),
+                              RNA_property_identifier(&prop));
                 PyErr_WarnEx(PyExc_RuntimeWarning, warning_buf, 1);
               }
             }
@@ -1936,7 +1935,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             }
           }
           else {
-            RNA_property_string_set(ptr, prop, param);
+            RNA_property_string_set(ptr, &prop, param);
           }
 
 #ifdef USE_STRING_COERCE
@@ -1964,13 +1963,13 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
         /* Type checking is done by each function. */
         if (RNA_property_flag(prop) & PROP_ENUM_FLAG) {
           /* Set of enum items, concatenate all values with OR. */
-          if (pyrna_prop_to_enum_bitfield(ptr, prop, value, &val, error_prefix) == -1) {
+          if (pyrna_prop_to_enum_bitfield(ptr, &prop, value, val, error_prefix) == -1) {
             return -1;
           }
         }
         else {
           /* Simple enum string. */
-          if (pyrna_string_to_enum(value, ptr, prop, &val, error_prefix) == -1) {
+          if (pyrna_string_to_enum(value, &ptr, &prop, val, error_prefix) == -1) {
             return -1;
           }
         }
@@ -1979,7 +1978,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
           *(static_cast<int *>(data)) = val;
         }
         else {
-          RNA_property_enum_set(ptr, prop, val);
+          RNA_property_enum_set(&ptr, &prop, val);
         }
 
         break;
@@ -1987,7 +1986,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
       case PROP_POINTER: {
         PyObject *value_new = nullptr;
 
-        StructRNA *ptr_type = RNA_property_pointer_type(ptr, prop);
+        StructRNA *ptr_type = RNA_property_pointer_type(&ptr, &prop);
         const int flag = RNA_property_flag(prop);
         const int flag_parameter = RNA_parameter_flag(prop);
 
@@ -2018,7 +2017,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
         if (PyDict_Check(value)) {
           const StructRNA *base_type = RNA_struct_base_child_of(ptr_type, nullptr);
           if (ELEM(base_type, RNA_OperatorProperties, RNA_GizmoProperties, RNA_PropertyGroup)) {
-            PointerRNA opptr = RNA_property_pointer_get(ptr, prop);
+            PointerRNA opptr = RNA_property_pointer_get(&ptr, &prop);
             if (opptr.has_type()) {
               return pyrna_pydict_to_props(&opptr, value, false, error_prefix);
             }
@@ -2028,13 +2027,13 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
              * and allocated data needs to be freed. See #135245. */
 
             /* This is only expected to happen for RNA functions. */
-            BLI_assert(ptr->type == RNA_Function);
-            if (ptr->type != RNA_Function) {
+            BLI_assert(ptr.type == RNA_Function);
+            if (ptr.type != RNA_Function) {
               PyErr_Format(PyExc_TypeError,
                            "%.200s %.200s.%.200s internal error coercing a dict for %.200s type",
                            error_prefix,
-                           RNA_struct_identifier(ptr->type),
-                           RNA_property_identifier(prop),
+                           RNA_struct_identifier(ptr.type),
+                           RNA_property_identifier(&prop),
                            RNA_struct_identifier(ptr_type));
               return -1;
             }
@@ -2043,11 +2042,11 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
 
         /* Another exception, allow passing a collection as an RNA property. */
         if (Py_TYPE(value) == &pyrna_prop_collection_Type) { /* Ok to ignore idprop collections. */
-          BPy_PropertyRNA *value_prop = reinterpret_cast<BPy_PropertyRNA *>(value);
+          BPy_PropertyRNA &value_prop = *reinterpret_cast<BPy_PropertyRNA *>(value);
           if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(
-                  &value_prop->ptr.value(), value_prop->prop))
+                  value_prop.ptr.value(), *value_prop.prop))
           {
-            value = pyrna_struct_CreatePyObject(&c_ptr.value());
+            value = pyrna_struct_CreatePyObject(c_ptr.value());
             value_new = value;
           }
           else {
@@ -2055,8 +2054,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                          "%.200s %.200s.%.200s collection has no type, "
                          "cannot be used as a %.200s type",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          RNA_struct_identifier(ptr_type));
             return -1;
           }
@@ -2068,8 +2067,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             PyErr_Format(PyExc_TypeError,
                          "%.200s %.200s.%.200s does not support a 'None' assignment %.200s type",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          RNA_struct_identifier(ptr_type));
             Py_XDECREF(value_new);
             return -1;
@@ -2081,8 +2080,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             PyErr_Format(PyExc_TypeError,
                          "%.200s %.200s.%.200s expected a %.200s type, not %.200s",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          RNA_struct_identifier(ptr_type),
                          Py_TYPE(value)->tp_name);
             Py_XDECREF(value_new);
@@ -2092,24 +2091,24 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
 
           const ID *value_owner_id = (reinterpret_cast<BPy_StructRNA *>(value))->ptr->owner_id;
           if (value_owner_id != nullptr) {
-            if ((flag & PROP_ID_SELF_CHECK) && (ptr->owner_id == value_owner_id)) {
+            if ((flag & PROP_ID_SELF_CHECK) && (ptr.owner_id == value_owner_id)) {
               PyErr_Format(PyExc_TypeError,
                            "%.200s %.200s.%.200s ID type does not support assignment to itself",
                            error_prefix,
-                           RNA_struct_identifier(ptr->type),
-                           RNA_property_identifier(prop));
+                           RNA_struct_identifier(ptr.type),
+                           RNA_property_identifier(&prop));
               Py_XDECREF(value_new);
               return -1;
             }
 
             if (value_owner_id->tag & ID_TAG_TEMP_MAIN) {
               /* Allow passing temporary ID's to functions, but not attribute assignment. */
-              if (ptr->type != RNA_Function) {
+              if (ptr.type != RNA_Function) {
                 PyErr_Format(PyExc_TypeError,
                              "%.200s %.200s.%.200s ID type assignment is temporary, cannot assign",
                              error_prefix,
-                             RNA_struct_identifier(ptr->type),
-                             RNA_property_identifier(prop));
+                             RNA_struct_identifier(ptr.type),
+                             RNA_property_identifier(&prop));
                 Py_XDECREF(value_new);
                 return -1;
               }
@@ -2164,7 +2163,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             ReportList reports;
             BKE_reports_init(&reports, RPT_STORE | RPT_PRINT_HANDLED_BY_OWNER);
             RNA_property_pointer_set(
-                ptr, prop, (param == nullptr) ? PointerRNA() : *param->ptr, &reports);
+                &ptr, &prop, (param == nullptr) ? PointerRNA() : *param->ptr, &reports);
             const int err = BPy_reports_to_error(&reports, PyExc_RuntimeError, true);
             if (err == -1) {
               Py_XDECREF(value_new);
@@ -2177,7 +2176,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
         }
 
         if (raise_error) {
-          if (pyrna_struct_validity_check(param) == -1) {
+          if (pyrna_struct_validity_check(*param) == -1) {
             /* Error set. */
           }
           else {
@@ -2185,8 +2184,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             PyErr_Format(PyExc_TypeError,
                          "%.200s %.200s.%.200s expected a %.200s type, not %.200s",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          RNA_struct_identifier(tmp.type),
                          RNA_struct_identifier(param->ptr->type));
           }
@@ -2212,8 +2211,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
               PyExc_TypeError,
               "%.200s %.200s.%.200s expected a sequence for an RNA collection, not %.200s",
               error_prefix,
-              RNA_struct_identifier(ptr->type),
-              RNA_property_identifier(prop),
+              RNA_struct_identifier(ptr.type),
+              RNA_property_identifier(&prop),
               Py_TYPE(value)->tp_name);
           return -1;
         }
@@ -2227,8 +2226,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                 PyExc_TypeError,
                 "%.200s %.200s.%.200s failed to get sequence index '%d' for an RNA collection",
                 error_prefix,
-                RNA_struct_identifier(ptr->type),
-                RNA_property_identifier(prop),
+                RNA_struct_identifier(ptr.type),
+                RNA_property_identifier(&prop),
                 i);
             Py_XDECREF(item);
             return -1;
@@ -2239,8 +2238,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                          "%.200s %.200s.%.200s expected a each sequence "
                          "member to be a dict for an RNA collection, not %.200s",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          Py_TYPE(item)->tp_name);
             Py_XDECREF(item);
             return -1;
@@ -2250,7 +2249,7 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
             lb->items.append(itemptr);
           }
           else {
-            RNA_property_collection_add(ptr, prop, &itemptr);
+            RNA_property_collection_add(ptr, &prop, &itemptr);
           }
 
           if (pyrna_pydict_to_props(
@@ -2264,8 +2263,8 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
                          "%.200s %.200s.%.200s error converting a member of a collection "
                          "from a dicts into an RNA collection, failed with: %s",
                          error_prefix,
-                         RNA_struct_identifier(ptr->type),
-                         RNA_property_identifier(prop),
+                         RNA_struct_identifier(ptr.type),
+                         RNA_property_identifier(&prop),
                          msg_char);
 
             Py_DECREF(item);
@@ -2281,15 +2280,15 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
         PyErr_Format(PyExc_AttributeError,
                      "%.200s %.200s.%.200s unknown property type (pyrna_py_to_prop)",
                      error_prefix,
-                     RNA_struct_identifier(ptr->type),
-                     RNA_property_identifier(prop));
+                     RNA_struct_identifier(ptr.type),
+                     RNA_property_identifier(&prop));
         return -1;
     }
   }
 
   /* Run RNA property functions. */
   if (RNA_property_update_check(prop)) {
-    RNA_property_update(BPY_context_get(), ptr, prop);
+    RNA_property_update(BPY_context_get(), &ptr, &prop);
   }
 
   return 0;
@@ -2297,23 +2296,22 @@ static int pyrna_py_to_prop(PointerRNA *ptr,
 
 static PyObject *pyrna_prop_array_to_py_index(BPy_PropertyArrayRNA *self, int index)
 {
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
-  return pyrna_py_from_array_index(self, &self->ptr.value(), self->prop, index);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
+  return pyrna_py_from_array_index(self, &self->ptr.value(), *self->prop, index);
 }
 
-static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, PyObject *value)
+static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA &self, int index, PyObject *value)
 {
   int ret = 0;
-  PointerRNA *ptr = &self->ptr.value();
-  PropertyRNA *prop = self->prop;
+  PointerRNA *ptr = &self.ptr.value();
+  PropertyRNA &prop = *self.prop;
 
   const int totdim = RNA_property_array_dimension(ptr, prop, nullptr);
 
   if (totdim > 1) {
     // char error_str[512];
     if (pyrna_py_to_array_index(
-            &self->ptr.value(), self->prop, self->arraydim, self->arrayoffset, index, value, "") ==
-        -1)
+            self.ptr.value(), *self.prop, self.arraydim, self.arrayoffset, index, value, "") == -1)
     {
       /* Error is set. */
       ret = -1;
@@ -2330,7 +2328,7 @@ static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, P
           ret = -1;
         }
         else {
-          RNA_property_boolean_set_index(ptr, prop, index, param);
+          RNA_property_boolean_set_index(ptr, &prop, index, param);
         }
         break;
       }
@@ -2341,8 +2339,8 @@ static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, P
           ret = -1;
         }
         else {
-          RNA_property_int_clamp(ptr, prop, &param);
-          RNA_property_int_set_index(ptr, prop, index, param);
+          RNA_property_int_clamp(ptr, prop, param);
+          RNA_property_int_set_index(ptr, &prop, index, param);
         }
         break;
       }
@@ -2353,8 +2351,8 @@ static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, P
           ret = -1;
         }
         else {
-          RNA_property_float_clamp(ptr, prop, &param);
-          RNA_property_float_set_index(ptr, prop, index, param);
+          RNA_property_float_clamp(ptr, prop, param);
+          RNA_property_float_set_index(ptr, &prop, index, param);
         }
         break;
       }
@@ -2367,7 +2365,7 @@ static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, P
 
   /* Run RNA property functions. */
   if (RNA_property_update_check(prop)) {
-    RNA_property_update(BPY_context_get(), ptr, prop);
+    RNA_property_update(BPY_context_get(), ptr, &prop);
   }
 
   return ret;
@@ -2376,18 +2374,18 @@ static int pyrna_py_to_prop_array_index(BPy_PropertyArrayRNA *self, int index, P
 /* ---------------sequence------------------------------------------- */
 static Py_ssize_t pyrna_prop_array_length(BPy_PropertyArrayRNA *self)
 {
-  PYRNA_PROP_CHECK_INT((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_INT(*(BPy_PropertyRNA *)self);
 
-  if (RNA_property_array_dimension(&self->ptr.value(), self->prop, nullptr) > 1) {
-    return RNA_property_multi_array_length(&self->ptr.value(), self->prop, self->arraydim);
+  if (RNA_property_array_dimension(&self->ptr.value(), *self->prop, nullptr) > 1) {
+    return RNA_property_multi_array_length(&self->ptr.value(), *self->prop, self->arraydim);
   }
 
-  return RNA_property_array_length(&self->ptr.value(), self->prop);
+  return RNA_property_array_length(&self->ptr.value(), *self->prop);
 }
 
 static Py_ssize_t pyrna_prop_collection_length(BPy_PropertyRNA *self)
 {
-  PYRNA_PROP_CHECK_INT(self);
+  PYRNA_PROP_CHECK_INT(*self);
 
   return RNA_property_collection_length(&self->ptr.value(), self->prop);
 }
@@ -2396,16 +2394,16 @@ static Py_ssize_t pyrna_prop_collection_length(BPy_PropertyRNA *self)
  * of 1000's of items in a linked list for eg. */
 static int pyrna_prop_array_bool(BPy_PropertyRNA *self)
 {
-  PYRNA_PROP_CHECK_INT(self);
+  PYRNA_PROP_CHECK_INT(*self);
 
-  return RNA_property_array_length(&self->ptr.value(), self->prop) ? 1 : 0;
+  return RNA_property_array_length(&self->ptr.value(), *self->prop) ? 1 : 0;
 }
 
 static int pyrna_prop_collection_bool(BPy_PropertyRNA *self)
 {
-  PYRNA_PROP_CHECK_INT(self);
+  PYRNA_PROP_CHECK_INT(*self);
 
-  return !RNA_property_collection_is_empty(&self->ptr.value(), self->prop);
+  return !RNA_property_collection_is_empty(&self->ptr.value(), *self->prop);
 }
 
 /* notice getting the length of the collection is avoided unless negative
@@ -2428,8 +2426,8 @@ static int pyrna_prop_collection_subscript_is_valid_or_error(const PyObject *val
 {
   if (value != Py_None) {
     BLI_assert(BPy_StructRNA_Check(value));
-    const BPy_StructRNA *value_pyrna = reinterpret_cast<const BPy_StructRNA *>(value);
-    if (!value_pyrna->ptr->has_type()) [[unlikely]] {
+    const BPy_StructRNA &value_pyrna = *reinterpret_cast<const BPy_StructRNA *>(value);
+    if (!value_pyrna.ptr->has_type()) [[unlikely]] {
       /* It's important to use a `TypeError` as that is what's returned when `__getitem__` is
        * called on an object that doesn't support item access. */
       PyErr_Format(PyExc_TypeError,
@@ -2441,21 +2439,21 @@ static int pyrna_prop_collection_subscript_is_valid_or_error(const PyObject *val
   return 0;
 }
 
-static void pyrna_prop_collection_string_subscript_unsupported_error(BPy_PropertyRNA *self,
+static void pyrna_prop_collection_string_subscript_unsupported_error(const BPy_PropertyRNA &self,
                                                                      const char *error_prefix)
 {
   PyErr_Format(PyExc_TypeError,
                "%.200s: %.200s.%.200s does not support string lookups",
                error_prefix,
-               RNA_struct_identifier(self->ptr->type),
-               RNA_property_identifier(self->prop));
+               RNA_struct_identifier(self.ptr->type),
+               RNA_property_identifier(self.prop));
 }
 
-static int pyrna_prop_collection_string_subscript_supported_or_error(BPy_PropertyRNA *self,
+static int pyrna_prop_collection_string_subscript_supported_or_error(BPy_PropertyRNA &self,
                                                                      const char *error_prefix)
 {
-  BLI_assert(BPy_PropertyRNA_Check(self));
-  if (RNA_property_collection_lookup_string_supported(self->prop)) {
+  BLI_assert(BPy_PropertyRNA_Check(&self));
+  if (RNA_property_collection_lookup_string_supported(*self.prop)) {
     return 0;
   }
   pyrna_prop_collection_string_subscript_unsupported_error(self, error_prefix);
@@ -2468,13 +2466,13 @@ static PyObject *pyrna_prop_collection_subscript_int(BPy_PropertyRNA *self, Py_s
   PointerRNA newptr;
   Py_ssize_t keynum_abs = keynum;
 
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
   PYRNA_PROP_COLLECTION_ABS_INDEX(nullptr);
 
-  if (RNA_property_collection_lookup_int_has_fn(self->prop)) {
-    if (RNA_property_collection_lookup_int(&self->ptr.value(), self->prop, keynum_abs, &newptr)) {
-      return pyrna_struct_CreatePyObject(&newptr);
+  if (RNA_property_collection_lookup_int_has_fn(*self->prop)) {
+    if (RNA_property_collection_lookup_int(self->ptr.value(), *self->prop, keynum_abs, newptr)) {
+      return pyrna_struct_CreatePyObject(newptr);
     }
   }
   else {
@@ -2486,7 +2484,7 @@ static PyObject *pyrna_prop_collection_subscript_int(BPy_PropertyRNA *self, Py_s
     RNA_property_collection_begin(&self->ptr.value(), self->prop, &iter);
     for (int i = 0; iter.valid; RNA_property_collection_next(&iter), i++) {
       if (i == key) {
-        result = pyrna_struct_CreatePyObject(&iter.ptr);
+        result = pyrna_struct_CreatePyObject(iter.ptr);
         found = true;
         break;
       }
@@ -2533,11 +2531,11 @@ static int pyrna_prop_collection_ass_subscript_int(BPy_PropertyRNA *self,
                               &null_ptr :
                               &(reinterpret_cast<BPy_StructRNA *>(value))->ptr.value();
 
-  PYRNA_PROP_CHECK_INT(self);
+  PYRNA_PROP_CHECK_INT(*self);
 
   PYRNA_PROP_COLLECTION_ABS_INDEX(-1);
 
-  if (!RNA_property_collection_assign_int(&self->ptr.value(), self->prop, keynum_abs, ptr)) {
+  if (!RNA_property_collection_assign_int(self->ptr.value(), *self->prop, keynum_abs, ptr)) {
     const int len = RNA_property_collection_length(&self->ptr.value(), self->prop);
     if (keynum_abs >= len) {
       PyErr_Format(PyExc_IndexError,
@@ -2562,7 +2560,7 @@ static PyObject *pyrna_prop_array_subscript_int(BPy_PropertyArrayRNA *self, Py_s
 {
   int len;
 
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
 
   len = pyrna_prop_array_length(self);
 
@@ -2578,18 +2576,18 @@ static PyObject *pyrna_prop_array_subscript_int(BPy_PropertyArrayRNA *self, Py_s
   return nullptr;
 }
 
-static PyObject *pyrna_prop_collection_subscript_str(BPy_PropertyRNA *self, const char *keyname)
+static PyObject *pyrna_prop_collection_subscript_str(BPy_PropertyRNA &self, const char *keyname)
 {
   PointerRNA newptr;
 
   PYRNA_PROP_CHECK_OBJ(self);
 
-  if (RNA_property_collection_lookup_string_has_fn(self->prop)) {
-    if (RNA_property_collection_lookup_string(&self->ptr.value(), self->prop, keyname, &newptr)) {
-      return pyrna_struct_CreatePyObject(&newptr);
+  if (RNA_property_collection_lookup_string_has_fn(*self.prop)) {
+    if (RNA_property_collection_lookup_string(self.ptr.value(), *self.prop, keyname, newptr)) {
+      return pyrna_struct_CreatePyObject(newptr);
     }
   }
-  else if (RNA_property_collection_lookup_string_has_nameprop(self->prop)) {
+  else if (RNA_property_collection_lookup_string_has_nameprop(*self.prop)) {
     /* No callback defined, just iterate and find the nth item. */
     const int key_len = strlen(keyname);
     char name[256];
@@ -2597,14 +2595,14 @@ static PyObject *pyrna_prop_collection_subscript_str(BPy_PropertyRNA *self, cons
     PyObject *result = nullptr;
     bool found = false;
     CollectionPropertyIterator iter;
-    RNA_property_collection_begin(&self->ptr.value(), self->prop, &iter);
+    RNA_property_collection_begin(&self.ptr.value(), self.prop, &iter);
     for (; iter.valid; RNA_property_collection_next(&iter)) {
-      PropertyRNA *nameprop = RNA_struct_name_property(iter.ptr.type);
+      PropertyRNA *nameprop = RNA_struct_name_property(*iter.ptr.type);
       /* The #RNA_property_collection_lookup_string_has_nameprop check should account for this.
        * Although it's technically possible a sub-type clears the name property,
        * this seems unlikely. */
       BLI_assert(nameprop != nullptr);
-      char *name_ptr = RNA_property_string_get_alloc(&iter.ptr, nameprop, name, &name_len);
+      const char *name_ptr = RNA_property_string_get_alloc(iter.ptr, nameprop, name, &name_len);
       if ((key_len == name_len) && STREQ(name_ptr, keyname)) {
         found = true;
       }
@@ -2612,7 +2610,7 @@ static PyObject *pyrna_prop_collection_subscript_str(BPy_PropertyRNA *self, cons
         MEM_delete(name_ptr);
       }
       if (found) {
-        result = pyrna_struct_CreatePyObject(&iter.ptr);
+        result = pyrna_struct_CreatePyObject(iter.ptr);
         break;
       }
     }
@@ -2680,17 +2678,17 @@ static int pyrna_prop_collection_subscript_str_lib_pair_ptr(BPy_PropertyRNA *sel
   }
 
   PyObject *keylib = PyTuple_GET_ITEM(key, 1);
-  Library *lib;
+  const Library *lib;
   bool found = false;
 
   if (keylib == Py_None) {
     lib = nullptr;
   }
   else if (PyUnicode_Check(keylib)) {
-    Main *bmain = static_cast<Main *>(self->ptr->data);
+    const Main &bmain = *static_cast<Main *>(self->ptr->data);
     const char *keylib_str = PyUnicode_AsUTF8(keylib);
     lib = static_cast<Library *>(
-        BLI_findstring(&bmain->libraries, keylib_str, offsetof(Library, filepath)));
+        BLI_findstring(&bmain.libraries, keylib_str, offsetof(Library, filepath)));
     if (lib == nullptr) {
       if (err_not_found) {
         PyErr_Format(PyExc_KeyError,
@@ -2716,8 +2714,8 @@ static int pyrna_prop_collection_subscript_str_lib_pair_ptr(BPy_PropertyRNA *sel
    * either way can do direct comparison with id.lib */
 
   RNA_PROP_BEGIN (&self->ptr.value(), itemptr, self->prop) {
-    ID *id = static_cast<ID *>(itemptr.data); /* Always an ID. */
-    if (id->lib == lib && STREQLEN(keyname, id->name + 2, sizeof(id->name) - 2)) {
+    const ID &id = *static_cast<ID *>(itemptr.data); /* Always an ID. */
+    if (id.lib == lib && STREQLEN(keyname, id.name + 2, sizeof(id.name) - 2)) {
       found = true;
       if (r_ptr) {
         *r_ptr = itemptr;
@@ -2747,13 +2745,13 @@ static PyObject *pyrna_prop_collection_subscript_str_lib_pair(BPy_PropertyRNA *s
       self, key, err_prefix, err_not_found, &ptr);
 
   if (contains == 1) {
-    return pyrna_struct_CreatePyObject(&ptr);
+    return pyrna_struct_CreatePyObject(ptr);
   }
 
   return nullptr;
 }
 
-static PyObject *pyrna_prop_collection_subscript_slice(BPy_PropertyRNA *self,
+static PyObject *pyrna_prop_collection_subscript_slice(BPy_PropertyRNA &self,
                                                        Py_ssize_t start,
                                                        Py_ssize_t stop)
 {
@@ -2768,12 +2766,12 @@ static PyObject *pyrna_prop_collection_subscript_slice(BPy_PropertyRNA *self,
   list = PyList_New(0);
 
   /* Skip to start. */
-  RNA_property_collection_begin(&self->ptr.value(), self->prop, &rna_macro_iter);
-  RNA_property_collection_skip(&rna_macro_iter, start);
+  RNA_property_collection_begin(&self.ptr.value(), self.prop, &rna_macro_iter);
+  RNA_property_collection_skip(rna_macro_iter, start);
 
   /* Add items until stop. */
   for (count = start; rna_macro_iter.valid; RNA_property_collection_next(&rna_macro_iter)) {
-    item = pyrna_struct_CreatePyObject(&rna_macro_iter.ptr);
+    item = pyrna_struct_CreatePyObject(rna_macro_iter.ptr);
     PyList_APPEND(list, item);
 
     count++;
@@ -2793,8 +2791,8 @@ static PyObject *pyrna_prop_collection_subscript_slice(BPy_PropertyRNA *self,
  * since at the moment it reads (and even allocates) the entire array for each index.
  */
 static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
-                                                  PointerRNA *ptr,
-                                                  PropertyRNA *prop,
+                                                  PointerRNA &ptr,
+                                                  PropertyRNA &prop,
                                                   Py_ssize_t start,
                                                   Py_ssize_t step,
                                                   Py_ssize_t slice_length,
@@ -2809,7 +2807,7 @@ static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
 
   tuple = PyTuple_New(slice_length);
 
-  totdim = RNA_property_array_dimension(ptr, prop, nullptr);
+  totdim = RNA_property_array_dimension(&ptr, prop, nullptr);
 
   if (totdim > 1) {
     for (count = 0, index = start; count < slice_length; count++, index += step) {
@@ -2827,7 +2825,7 @@ static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
         else {
           values = values_stack;
         }
-        RNA_property_float_get_array(ptr, prop, values);
+        RNA_property_float_get_array(ptr, &prop, values);
 
         for (count = 0, index = start; count < slice_length; count++, index += step) {
           PyTuple_SET_ITEM(tuple, count, PyFloat_FromDouble(values[index]));
@@ -2848,7 +2846,7 @@ static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
           values = values_stack;
         }
 
-        RNA_property_boolean_get_array(ptr, prop, values);
+        RNA_property_boolean_get_array(ptr, &prop, values);
         for (count = 0, index = start; count < slice_length; count++, index += step) {
           PyTuple_SET_ITEM(tuple, count, PyBool_FromLong(values[index]));
         }
@@ -2868,7 +2866,7 @@ static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
           values = values_stack;
         }
 
-        RNA_property_int_get_array(ptr, prop, values);
+        RNA_property_int_get_array(ptr, &prop, values);
         for (count = 0, index = start; count < slice_length; count++, index += step) {
           PyTuple_SET_ITEM(tuple, count, PyLong_FromLong(values[index]));
         }
@@ -2892,10 +2890,10 @@ static PyObject *pyrna_prop_array_subscript_slice(BPy_PropertyArrayRNA *self,
 
 static PyObject *pyrna_prop_collection_subscript(BPy_PropertyRNA *self, PyObject *key)
 {
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
   if (PyUnicode_Check(key)) {
-    return pyrna_prop_collection_subscript_str(self, PyUnicode_AsUTF8(key));
+    return pyrna_prop_collection_subscript_str(*self, PyUnicode_AsUTF8(key));
   }
   if (PyIndex_Check(key)) {
     const Py_ssize_t i = PyNumber_AsSsize_t(key, PyExc_IndexError);
@@ -2906,27 +2904,27 @@ static PyObject *pyrna_prop_collection_subscript(BPy_PropertyRNA *self, PyObject
     return pyrna_prop_collection_subscript_int(self, i);
   }
   if (PySlice_Check(key)) {
-    PySliceObject *key_slice = reinterpret_cast<PySliceObject *>(key);
+    PySliceObject &key_slice = *reinterpret_cast<PySliceObject *>(key);
     Py_ssize_t step = 1;
 
-    if (key_slice->step != Py_None && !_PyEval_SliceIndex(key_slice->step, &step)) {
+    if (key_slice.step != Py_None && !_PyEval_SliceIndex(key_slice.step, &step)) {
       return nullptr;
     }
     if (step != 1) {
       PyErr_SetString(PyExc_TypeError, "bpy_prop_collection[slice]: slice steps not supported");
       return nullptr;
     }
-    if (key_slice->start == Py_None && key_slice->stop == Py_None) {
-      return pyrna_prop_collection_subscript_slice(self, 0, PY_SSIZE_T_MAX);
+    if (key_slice.start == Py_None && key_slice.stop == Py_None) {
+      return pyrna_prop_collection_subscript_slice(*self, 0, PY_SSIZE_T_MAX);
     }
 
     Py_ssize_t start = 0, stop = PY_SSIZE_T_MAX;
 
     /* Avoid PySlice_GetIndicesEx because it needs to know the length ahead of time. */
-    if (key_slice->start != Py_None && !_PyEval_SliceIndex(key_slice->start, &start)) {
+    if (key_slice.start != Py_None && !_PyEval_SliceIndex(key_slice.start, &start)) {
       return nullptr;
     }
-    if (key_slice->stop != Py_None && !_PyEval_SliceIndex(key_slice->stop, &stop)) {
+    if (key_slice.stop != Py_None && !_PyEval_SliceIndex(key_slice.stop, &stop)) {
       return nullptr;
     }
 
@@ -2948,7 +2946,7 @@ static PyObject *pyrna_prop_collection_subscript(BPy_PropertyRNA *self, PyObject
       return PyList_New(0);
     }
 
-    return pyrna_prop_collection_subscript_slice(self, start, stop);
+    return pyrna_prop_collection_subscript_slice(*self, start, stop);
   }
   if (PyTuple_Check(key)) {
     /* Special case, for ID data-blocks. */
@@ -2965,12 +2963,12 @@ static PyObject *pyrna_prop_collection_subscript(BPy_PropertyRNA *self, PyObject
 
 /* generic check to see if a PyObject is compatible with a collection
  * -1 on failure, 0 on success, sets the error */
-static int pyrna_prop_collection_type_check(BPy_PropertyRNA *self, PyObject *value)
+static int pyrna_prop_collection_type_check(BPy_PropertyRNA &self, PyObject *value)
 {
-  StructRNA *prop_srna;
+  const StructRNA *prop_srna;
 
   if (value == Py_None) {
-    if (RNA_property_flag(self->prop) & PROP_NEVER_NULL) {
+    if (RNA_property_flag(*self.prop) & PROP_NEVER_NULL) {
       PyErr_SetString(PyExc_TypeError,
                       "bpy_prop_collection[key] = value: invalid, "
                       "this collection doesn't support None assignment");
@@ -2986,8 +2984,8 @@ static int pyrna_prop_collection_type_check(BPy_PropertyRNA *self, PyObject *val
                  Py_TYPE(value)->tp_name);
     return -1;
   }
-  if ((prop_srna = RNA_property_pointer_type(&self->ptr.value(), self->prop))) {
-    StructRNA *value_srna = (reinterpret_cast<BPy_StructRNA *>(value))->ptr->type;
+  if ((prop_srna = RNA_property_pointer_type(&self.ptr.value(), self.prop))) {
+    const StructRNA *value_srna = (reinterpret_cast<BPy_StructRNA *>(value))->ptr->type;
     if (RNA_struct_is_a(value_srna, prop_srna) == 0) {
       PyErr_Format(PyExc_TypeError,
                    "bpy_prop_collection[key] = value: invalid, "
@@ -3012,20 +3010,20 @@ static int pyrna_prop_collection_ass_subscript(BPy_PropertyRNA *self,
                                                PyObject *key,
                                                PyObject *value)
 {
-  PYRNA_PROP_CHECK_INT(self);
+  PYRNA_PROP_CHECK_INT(*self);
 
   /* Validate the assigned value. */
   if (value == nullptr) {
     PyErr_SetString(PyExc_TypeError, "del bpy_prop_collection[key]: not supported");
     return -1;
   }
-  if (pyrna_prop_collection_type_check(self, value) == -1) {
+  if (pyrna_prop_collection_type_check(*self, value) == -1) {
     return -1; /* Exception is set. */
   }
 
 #if 0
   if (PyUnicode_Check(key)) {
-    return pyrna_prop_collection_subscript_str(self, PyUnicode_AsUTF8(key));
+    return pyrna_prop_collection_subscript_str(*self, PyUnicode_AsUTF8(key));
   }
   else
 #endif
@@ -3050,7 +3048,7 @@ static int pyrna_prop_collection_ass_subscript(BPy_PropertyRNA *self,
       return nullptr;
     }
     else if (key_slice->start == Py_None && key_slice->stop == Py_None) {
-      return pyrna_prop_collection_subscript_slice(self, 0, PY_SSIZE_T_MAX);
+      return pyrna_prop_collection_subscript_slice(*self, 0, PY_SSIZE_T_MAX);
     }
     else {
       Py_ssize_t start = 0, stop = PY_SSIZE_T_MAX;
@@ -3080,7 +3078,7 @@ static int pyrna_prop_collection_ass_subscript(BPy_PropertyRNA *self,
         return PyList_New(0);
       }
       else {
-        return pyrna_prop_collection_subscript_slice(self, start, stop);
+        return pyrna_prop_collection_subscript_slice(*self, start, stop);
       }
     }
   }
@@ -3095,7 +3093,7 @@ static int pyrna_prop_collection_ass_subscript(BPy_PropertyRNA *self,
 
 static PyObject *pyrna_prop_array_subscript(BPy_PropertyArrayRNA *self, PyObject *key)
 {
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
 
 #if 0
   if (PyUnicode_Check(key)) {
@@ -3123,7 +3121,7 @@ static PyObject *pyrna_prop_array_subscript(BPy_PropertyArrayRNA *self, PyObject
     }
 
     return pyrna_prop_array_subscript_slice(
-        self, &self->ptr.value(), self->prop, start, step, slice_length, len);
+        self, self->ptr.value(), *self->prop, start, step, slice_length, len);
   }
 
   PyErr_SetString(PyExc_AttributeError, "bpy_prop_array[key]: invalid key, key must be an int");
@@ -3251,8 +3249,8 @@ static int prop_subscript_ass_array_slice__bool_recursive(PyObject **value_items
 }
 
 /* Could call `pyrna_py_to_prop_array_index(self, i, value)` in a loop, but it is slow. */
-static int prop_subscript_ass_array_slice(PointerRNA *ptr,
-                                          PropertyRNA *prop,
+static int prop_subscript_ass_array_slice(PointerRNA &ptr,
+                                          PropertyRNA &prop,
                                           int arraydim,
                                           int arrayoffset,
                                           int start,
@@ -3270,7 +3268,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
    * is intentional - read has no recursive helper to amortize,
    * so its loop is already minimal. */
 
-  const int length_flat = RNA_property_array_length(ptr, prop);
+  const int length_flat = RNA_property_array_length(&ptr, prop);
   PyObject *value;
   void *values_alloc = nullptr;
   int ret = 0;
@@ -3296,7 +3294,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
   }
 
   int dimsize[3];
-  const int totdim = RNA_property_array_dimension(ptr, prop, dimsize);
+  const int totdim = RNA_property_array_dimension(&ptr, prop, dimsize);
   if (totdim > 1) {
     BLI_assert(dimsize[arraydim] == array_length);
   }
@@ -3331,11 +3329,11 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
               (values_alloc = PyMem_MALLOC(sizeof(*values) * length_flat)) :
               values_stack);
       if (is_subset) {
-        RNA_property_float_get_array(ptr, prop, values);
+        RNA_property_float_get_array(ptr, &prop, values);
       }
 
       float range[2];
-      RNA_property_float_range(ptr, prop, &range[0], &range[1]);
+      RNA_property_float_range(&ptr, prop, range[0], range[1]);
 
       if (step == 1) {
         dimsize[arraydim] = slice_length;
@@ -3364,7 +3362,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
         ret = -1;
       }
       else {
-        RNA_property_float_set_array(ptr, prop, values);
+        RNA_property_float_set_array(&ptr, &prop, values);
       }
       break;
     }
@@ -3375,11 +3373,11 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
               (values_alloc = PyMem_MALLOC(sizeof(*values) * length_flat)) :
               values_stack);
       if (is_subset) {
-        RNA_property_int_get_array(ptr, prop, values);
+        RNA_property_int_get_array(ptr, &prop, values);
       }
 
       int range[2];
-      RNA_property_int_range(ptr, prop, &range[0], &range[1]);
+      RNA_property_int_range(&ptr, prop, range[0], range[1]);
 
       if (step == 1) {
         dimsize[arraydim] = slice_length;
@@ -3408,7 +3406,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
         ret = -1;
       }
       else {
-        RNA_property_int_set_array(ptr, prop, values);
+        RNA_property_int_set_array(&ptr, &prop, values);
       }
       break;
     }
@@ -3420,7 +3418,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
               values_stack);
 
       if (is_subset) {
-        RNA_property_boolean_get_array(ptr, prop, values);
+        RNA_property_boolean_get_array(ptr, &prop, values);
       }
 
       if (step == 1) {
@@ -3448,7 +3446,7 @@ static int prop_subscript_ass_array_slice(PointerRNA *ptr,
         ret = -1;
       }
       else {
-        RNA_property_boolean_set_array(ptr, prop, values);
+        RNA_property_boolean_set_array(&ptr, &prop, values);
       }
       break;
     }
@@ -3471,7 +3469,7 @@ static int prop_subscript_ass_array_int(BPy_PropertyArrayRNA *self,
                                         Py_ssize_t keynum,
                                         PyObject *value)
 {
-  PYRNA_PROP_CHECK_INT((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_INT(*(BPy_PropertyRNA *)self);
 
   int len = pyrna_prop_array_length(self);
 
@@ -3480,7 +3478,7 @@ static int prop_subscript_ass_array_int(BPy_PropertyArrayRNA *self,
   }
 
   if (keynum >= 0 && keynum < len) {
-    return pyrna_py_to_prop_array_index(self, keynum, value);
+    return pyrna_py_to_prop_array_index(*self, keynum, value);
   }
 
   PyErr_SetString(PyExc_IndexError, "bpy_prop_array[index] = value: index out of range");
@@ -3494,7 +3492,7 @@ static int pyrna_prop_array_ass_subscript(BPy_PropertyArrayRNA *self,
   // char *keyname = nullptr; /* Not supported yet. */
   int ret = -1;
 
-  PYRNA_PROP_CHECK_INT((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_INT(*(BPy_PropertyRNA *)self);
 
   if (!RNA_property_editable_flag(&self->ptr.value(), self->prop)) {
     PyErr_Format(PyExc_AttributeError,
@@ -3524,8 +3522,8 @@ static int pyrna_prop_array_ass_subscript(BPy_PropertyArrayRNA *self,
       ret = 0; /* Do nothing. */
     }
     else {
-      ret = prop_subscript_ass_array_slice(&self->ptr.value(),
-                                           self->prop,
+      ret = prop_subscript_ass_array_slice(self->ptr.value(),
+                                           *self->prop,
                                            self->arraydim,
                                            self->arrayoffset,
                                            start,
@@ -3541,7 +3539,7 @@ static int pyrna_prop_array_ass_subscript(BPy_PropertyArrayRNA *self,
   }
 
   if (ret != -1) {
-    if (RNA_property_update_check(self->prop)) {
+    if (RNA_property_update_check(*self->prop)) {
       RNA_property_update(BPY_context_get(), &self->ptr.value(), self->prop);
     }
   }
@@ -3616,7 +3614,7 @@ static PyNumberMethods pyrna_prop_collection_as_number = {
 
 static int pyrna_prop_array_contains(BPy_PropertyRNA *self, PyObject *value)
 {
-  return pyrna_array_contains_py(&self->ptr.value(), self->prop, value);
+  return pyrna_array_contains_py(self->ptr.value(), *self->prop, value);
 }
 
 static int pyrna_prop_collection_contains(BPy_PropertyRNA *self, PyObject *key)
@@ -3638,11 +3636,11 @@ static int pyrna_prop_collection_contains(BPy_PropertyRNA *self, PyObject *key)
     return -1;
   }
 
-  if (RNA_property_collection_lookup_string(&self->ptr.value(), self->prop, keyname, &newptr)) {
+  if (RNA_property_collection_lookup_string(self->ptr.value(), *self->prop, keyname, newptr)) {
     return 1;
   }
   if (pyrna_prop_collection_string_subscript_supported_or_error(
-          self, "bpy_prop_collection.__contains__") == -1)
+          *self, "bpy_prop_collection.__contains__") == -1)
   {
     return -1;
   }
@@ -3654,7 +3652,7 @@ static int pyrna_struct_contains(BPy_StructRNA *self, PyObject *value)
 {
   const char *name = PyUnicode_AsUTF8(value);
 
-  PYRNA_STRUCT_CHECK_INT(self);
+  PYRNA_STRUCT_CHECK_INT(*self);
 
   if (!name) {
     PyErr_SetString(PyExc_TypeError, "bpy_struct.__contains__: expected a string");
@@ -3666,7 +3664,7 @@ static int pyrna_struct_contains(BPy_StructRNA *self, PyObject *value)
     return -1;
   }
 
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), false);
+  const IDProperty *group = RNA_struct_idprops(self->ptr.value(), false);
 
   if (!group) {
     return 0;
@@ -3723,7 +3721,7 @@ static PyObject *pyrna_struct_subscript(BPy_StructRNA *self, PyObject *key)
   /* Mostly copied from BPy_IDGroup_Map_GetItem. */
   const char *name = PyUnicode_AsUTF8(key);
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "this type doesn't support IDProperties");
@@ -3736,7 +3734,7 @@ static PyObject *pyrna_struct_subscript(BPy_StructRNA *self, PyObject *key)
     return nullptr;
   }
 
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), false);
+  IDProperty *group = RNA_struct_idprops(self->ptr.value(), false);
 
   if (group == nullptr) {
     PyErr_Format(PyExc_KeyError, "bpy_struct[key]: key \"%s\" not found", name);
@@ -3750,17 +3748,17 @@ static PyObject *pyrna_struct_subscript(BPy_StructRNA *self, PyObject *key)
     return nullptr;
   }
 
-  return BPy_IDGroup_WrapData(self->ptr->owner_id, idprop, group);
+  return BPy_IDGroup_WrapData(self->ptr->owner_id, *idprop, group);
 }
 
 static int pyrna_struct_ass_subscript(BPy_StructRNA *self, PyObject *key, PyObject *value)
 {
-  PYRNA_STRUCT_CHECK_INT(self);
+  PYRNA_STRUCT_CHECK_INT(*self);
 
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), true);
+  IDProperty *group = RNA_struct_idprops(self->ptr.value(), true);
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), key)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), key)) {
     return -1;
   }
 #endif /* USE_PEDANTIC_WRITE */
@@ -3772,10 +3770,10 @@ static int pyrna_struct_ass_subscript(BPy_StructRNA *self, PyObject *key, PyObje
   }
 
   if (value && BPy_StructRNA_Check(value)) {
-    BPy_StructRNA *val = reinterpret_cast<BPy_StructRNA *>(value);
+    const BPy_StructRNA *val = reinterpret_cast<BPy_StructRNA *>(value);
     if (val && self->ptr->type && val->ptr->type) {
-      if (!RNA_struct_idprops_datablock_allowed(self->ptr->type) &&
-          RNA_struct_idprops_contains_datablock(val->ptr->type))
+      if (!RNA_struct_idprops_datablock_allowed(*self->ptr->type) &&
+          RNA_struct_idprops_contains_datablock(*val->ptr->type))
       {
         PyErr_SetString(
             PyExc_TypeError,
@@ -3785,7 +3783,7 @@ static int pyrna_struct_ass_subscript(BPy_StructRNA *self, PyObject *key, PyObje
     }
   }
 
-  return BPy_Wrap_SetMapItem(group, key, value);
+  return BPy_Wrap_SetMapItem(*group, key, value);
 }
 
 static PyMappingMethods pyrna_struct_as_mapping = {
@@ -3807,7 +3805,7 @@ PyDoc_STRVAR(
     "\n" BPY_DOC_ID_PROP_TYPE_NOTE);
 static PyObject *pyrna_struct_keys(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "bpy_struct.keys(): this type doesn't support IDProperties");
@@ -3815,8 +3813,8 @@ static PyObject *pyrna_struct_keys(BPy_StructRNA *self)
   }
 
   /* `group` may be nullptr. */
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), false);
-  return BPy_Wrap_GetKeys_View_WithID(self->ptr->owner_id, group);
+  IDProperty *group = RNA_struct_idprops(self->ptr.value(), false);
+  return &BPy_Wrap_GetKeys_View_WithID(self->ptr->owner_id, group);
 }
 
 PyDoc_STRVAR(
@@ -3832,7 +3830,7 @@ PyDoc_STRVAR(
     "\n" BPY_DOC_ID_PROP_TYPE_NOTE);
 static PyObject *pyrna_struct_items(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "bpy_struct.items(): this type doesn't support IDProperties");
@@ -3840,8 +3838,8 @@ static PyObject *pyrna_struct_items(BPy_StructRNA *self)
   }
 
   /* `group` may be nullptr. */
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), false);
-  return BPy_Wrap_GetItems_View_WithID(self->ptr->owner_id, group);
+  IDProperty *group = RNA_struct_idprops(self->ptr.value(), false);
+  return &BPy_Wrap_GetItems_View_WithID(self->ptr->owner_id, group);
 }
 
 PyDoc_STRVAR(
@@ -3857,7 +3855,7 @@ PyDoc_STRVAR(
     "\n" BPY_DOC_ID_PROP_TYPE_NOTE);
 static PyObject *pyrna_struct_values(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError,
@@ -3866,8 +3864,8 @@ static PyObject *pyrna_struct_values(BPy_StructRNA *self)
   }
 
   /* `group` may be nullptr. */
-  IDProperty *group = RNA_struct_idprops(&self->ptr.value(), false);
-  return BPy_Wrap_GetValues_View_WithID(self->ptr->owner_id, group);
+  IDProperty *group = RNA_struct_idprops(self->ptr.value(), false);
+  return &BPy_Wrap_GetValues_View_WithID(self->ptr->owner_id, group);
 }
 
 PyDoc_STRVAR(
@@ -3894,7 +3892,7 @@ static PyObject *pyrna_struct_is_property_set(BPy_StructRNA *self, PyObject *arg
   const char *name;
   bool use_ghost = true;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   static const char *_keywords[] = {"", "ghost", nullptr};
   static _PyArg_Parser _parser = {
@@ -3934,7 +3932,7 @@ static PyObject *pyrna_struct_property_unset(BPy_StructRNA *self, PyObject *args
   PropertyRNA *prop;
   const char *name;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `property` */
@@ -3973,7 +3971,7 @@ static PyObject *pyrna_struct_is_property_hidden(BPy_StructRNA *self, PyObject *
   PropertyRNA *prop;
   const char *name;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `property` */
@@ -3991,7 +3989,7 @@ static PyObject *pyrna_struct_is_property_hidden(BPy_StructRNA *self, PyObject *
     return nullptr;
   }
 
-  return PyBool_FromLong(RNA_property_flag(prop) & PROP_HIDDEN);
+  return PyBool_FromLong(RNA_property_flag(*prop) & PROP_HIDDEN);
 }
 
 PyDoc_STRVAR(
@@ -4010,7 +4008,7 @@ static PyObject *pyrna_struct_is_property_readonly(BPy_StructRNA *self, PyObject
   PropertyRNA *prop;
   const char *name;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `property` */
@@ -4028,7 +4026,7 @@ static PyObject *pyrna_struct_is_property_readonly(BPy_StructRNA *self, PyObject
     return nullptr;
   }
 
-  return PyBool_FromLong(!RNA_property_editable(&self->ptr.value(), prop));
+  return PyBool_FromLong(!RNA_property_editable(self->ptr.value(), *prop));
 }
 
 PyDoc_STRVAR(
@@ -4047,7 +4045,7 @@ static PyObject *pyrna_struct_is_property_overridable_library(BPy_StructRNA *sel
   PropertyRNA *prop;
   const char *name;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `property` */
@@ -4065,7 +4063,7 @@ static PyObject *pyrna_struct_is_property_overridable_library(BPy_StructRNA *sel
     return nullptr;
   }
 
-  return PyBool_FromLong(long(RNA_property_overridable_get(&self->ptr.value(), prop)));
+  return PyBool_FromLong(long(RNA_property_overridable_get(&self->ptr.value(), *prop)));
 }
 
 PyDoc_STRVAR(
@@ -4087,7 +4085,7 @@ static PyObject *pyrna_struct_property_overridable_library_set(BPy_StructRNA *se
   const char *name;
   int is_overridable;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `property` */
@@ -4108,7 +4106,7 @@ static PyObject *pyrna_struct_property_overridable_library_set(BPy_StructRNA *se
   }
 
   return PyBool_FromLong(
-      long(RNA_property_overridable_library_set(&self->ptr.value(), prop, bool(is_overridable))));
+      long(RNA_property_overridable_library_set(self->ptr.value(), *prop, bool(is_overridable))));
 }
 
 PyDoc_STRVAR(
@@ -4133,7 +4131,7 @@ static PyObject *pyrna_struct_path_resolve(BPy_StructRNA *self, PyObject *args)
   PropertyRNA *r_prop;
   int index = -1;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s"  /* `path` */
@@ -4147,10 +4145,10 @@ static PyObject *pyrna_struct_path_resolve(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  if (RNA_path_resolve_full_maybe_null(&self->ptr.value(), path, &r_ptr, &r_prop, &index)) {
+  if (RNA_path_resolve_full_maybe_null(self->ptr.value(), path, &r_ptr, &r_prop, &index)) {
     if (r_prop) {
       if (index != -1) {
-        if (index >= RNA_property_array_length(&r_ptr, r_prop) || index < 0) {
+        if (index >= RNA_property_array_length(&r_ptr, *r_prop) || index < 0) {
           PyErr_Format(PyExc_IndexError,
                        "%.200s.path_resolve(\"%.200s\") index out of range",
                        RNA_struct_identifier(self->ptr->type),
@@ -4158,17 +4156,17 @@ static PyObject *pyrna_struct_path_resolve(BPy_StructRNA *self, PyObject *args)
           return nullptr;
         }
 
-        return pyrna_array_index(&r_ptr, r_prop, index);
+        return pyrna_array_index(&r_ptr, *r_prop, index);
       }
 
       if (coerce == Py_False) {
         return pyrna_prop_CreatePyObject(&r_ptr, r_prop);
       }
 
-      return pyrna_prop_to_py(&r_ptr, r_prop);
+      return pyrna_prop_to_py(r_ptr, *r_prop);
     }
 
-    return pyrna_struct_CreatePyObject(&r_ptr);
+    return pyrna_struct_CreatePyObject(r_ptr);
   }
 
   PyErr_Format(PyExc_ValueError,
@@ -4206,7 +4204,7 @@ static PyObject *pyrna_struct_path_from_module(BPy_StructRNA *self, PyObject *ar
   PropertyRNA *prop;
   int index = -1;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "|" /* Optional arguments. */
@@ -4233,14 +4231,14 @@ static PyObject *pyrna_struct_path_from_module(BPy_StructRNA *self, PyObject *ar
                    name);
       return nullptr;
     }
-    path = RNA_path_full_property_py_ex(&self->ptr.value(), prop, index, true);
+    path = RNA_path_full_property_py_ex(self->ptr.value(), prop, index, true);
   }
   else {
-    if (RNA_struct_is_ID(self->ptr->type)) {
+    if (RNA_struct_is_ID(*self->ptr->type)) {
       path = RNA_path_full_ID_py(self->ptr->owner_id);
     }
     else {
-      path = RNA_path_full_struct_py(&self->ptr.value());
+      path = RNA_path_full_struct_py(self->ptr.value());
     }
   }
 
@@ -4293,7 +4291,7 @@ static PyObject *pyrna_prop_path_from_module(BPy_PropertyRNA *self)
   PropertyRNA *prop = self->prop;
 
   const std::optional<std::string> path = RNA_path_full_property_py_ex(
-      &self->ptr.value(), prop, -1, true);
+      self->ptr.value(), prop, -1, true);
 
   if (!path) {
     PyErr_Format(PyExc_ValueError,
@@ -4335,7 +4333,7 @@ static PyObject *pyrna_struct_path_from_id(BPy_StructRNA *self, PyObject *args)
   const char *name = nullptr;
   PropertyRNA *prop;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "|" /* Optional arguments. */
@@ -4357,10 +4355,10 @@ static PyObject *pyrna_struct_path_from_id(BPy_StructRNA *self, PyObject *args)
       return nullptr;
     }
 
-    path = RNA_path_from_ID_to_property(&self->ptr.value(), prop);
+    path = RNA_path_from_ID_to_property(self->ptr.value(), prop);
   }
   else {
-    path = RNA_path_from_ID_to_struct(&self->ptr.value());
+    path = RNA_path_from_ID_to_struct(self->ptr.value());
   }
 
   if (!path) {
@@ -4392,9 +4390,9 @@ PyDoc_STRVAR(
     "   :rtype: str\n");
 static PyObject *pyrna_prop_path_from_id(BPy_PropertyRNA *self)
 {
-  PropertyRNA *prop = self->prop;
+  const PropertyRNA *prop = self->prop;
 
-  const std::optional<std::string> path = RNA_path_from_ID_to_property(&self->ptr.value(),
+  const std::optional<std::string> path = RNA_path_from_ID_to_property(self->ptr.value(),
                                                                        self->prop);
 
   if (!path) {
@@ -4420,7 +4418,7 @@ PyDoc_STRVAR(
 static PyObject *pyrna_prop_as_bytes(BPy_PropertyRNA *self)
 {
 
-  if (RNA_property_type(self->prop) != PROP_STRING) {
+  if (RNA_property_type(*self->prop) != PROP_STRING) {
     PyErr_Format(PyExc_TypeError,
                  "%.200s.%.200s.as_bytes() must be a string",
                  RNA_struct_identifier(self->ptr->type),
@@ -4432,7 +4430,7 @@ static PyObject *pyrna_prop_as_bytes(BPy_PropertyRNA *self)
   char buf_fixed[256], *buf;
   int buf_len;
 
-  buf = RNA_property_string_get_alloc(&self->ptr.value(), self->prop, buf_fixed, &buf_len);
+  buf = RNA_property_string_get_alloc(self->ptr.value(), self->prop, buf_fixed, &buf_len);
 
   ret = PyBytes_FromStringAndSize(buf, buf_len);
 
@@ -4472,10 +4470,10 @@ PyDoc_STRVAR(
 static PyObject *pyrna_struct_type_recast(BPy_StructRNA *self)
 {
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
-  PointerRNA r_ptr = RNA_pointer_recast(&self->ptr.value());
-  return pyrna_struct_CreatePyObject(&r_ptr);
+  PointerRNA r_ptr = RNA_pointer_recast(self->ptr.value());
+  return pyrna_struct_CreatePyObject(r_ptr);
 }
 
 /**
@@ -4503,7 +4501,7 @@ static PyObject *pyrna_struct_bl_rna_find_subclass_recursive(PyObject *cls, cons
       BPy_StructRNA *py_srna = reinterpret_cast<BPy_StructRNA *>(PyDict_GetItem(
           (reinterpret_cast<PyTypeObject *>(value_ref))->tp_dict, bpy_intern_str_bl_rna));
       if (py_srna) {
-        StructRNA *srna = static_cast<StructRNA *>(py_srna->ptr->data);
+        const StructRNA *srna = static_cast<StructRNA *>(py_srna->ptr->data);
         if (STREQ(id, RNA_struct_identifier(srna))) {
           ret_test = value_ref;
         }
@@ -4598,7 +4596,7 @@ static PyObject *pyrna_struct_bl_rna_get_subclass(PyObject *cls, PyObject *args)
     bke::bNodeType *nt = bke::node_type_find(idname);
     if (nt) {
       PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, nt->rna_ext.srna);
-      return pyrna_struct_CreatePyObject(&ptr);
+      return pyrna_struct_CreatePyObject(ptr);
     }
   }
   else {
@@ -4624,7 +4622,7 @@ PyDoc_STRVAR(
     "   :rtype: list[:class:`bpy.types.bpy_struct`]\n");
 static PyObject *pyrna_struct_get_ancestors(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   PyObject *ret;
   const int ancestors_num(self->ptr->ancestors.size());
@@ -4633,7 +4631,7 @@ static PyObject *pyrna_struct_get_ancestors(BPy_StructRNA *self)
 
   for (int i = 0; i < ancestors_num; i++) {
     PointerRNA ancestor_ptr = RNA_pointer_create_from_ancestor(self->ptr.value(), i);
-    PyObject *ancestor = pyrna_struct_CreatePyObject(&ancestor_ptr);
+    PyObject *ancestor = pyrna_struct_CreatePyObject(ancestor_ptr);
     PyList_SET_ITEM(ret, i, ancestor);
   }
 
@@ -4649,30 +4647,30 @@ static void pyrna_dir_members_py__add_keys(PyObject *list, PyObject *dict)
   Py_DECREF(list_tmp);
 }
 
-static void pyrna_dir_members_py(PyObject *list, PyObject *self)
+static void pyrna_dir_members_py(PyObject *list, PyObject &self)
 {
   PyObject *dict;
   PyObject **dict_ptr;
 
-  dict_ptr = _PyObject_GetDictPtr(self);
+  dict_ptr = _PyObject_GetDictPtr(&self);
 
   if (dict_ptr && (dict = *dict_ptr)) {
     pyrna_dir_members_py__add_keys(list, dict);
   }
 
-  dict = (static_cast<PyTypeObject *>(Py_TYPE(self)))->tp_dict;
+  dict = (static_cast<PyTypeObject *>(Py_TYPE(&self)))->tp_dict;
   if (dict) {
     pyrna_dir_members_py__add_keys(list, dict);
   }
 
   /* Since this is least common case, handle it last. */
-  if (BPy_PropertyRNA_Check(self)) {
-    BPy_PropertyRNA *self_prop = reinterpret_cast<BPy_PropertyRNA *>(self);
-    if (RNA_property_type(self_prop->prop) == PROP_COLLECTION) {
-      if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(
-              &self_prop->ptr.value(), self_prop->prop))
+  if (BPy_PropertyRNA_Check(&self)) {
+    BPy_PropertyRNA &self_prop = reinterpret_cast<BPy_PropertyRNA &>(self);
+    if (RNA_property_type(*self_prop.prop) == PROP_COLLECTION) {
+      if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self_prop.ptr.value(),
+                                                                             *self_prop.prop))
       {
-        PyObject *cls = pyrna_struct_Subtype(&c_ptr.value()); /* borrows */
+        PyObject *cls = pyrna_struct_Subtype(c_ptr.value()); /* borrows */
         dict = (reinterpret_cast<PyTypeObject *>(cls))->tp_dict;
         pyrna_dir_members_py__add_keys(list, dict);
         Py_DECREF(cls);
@@ -4681,7 +4679,7 @@ static void pyrna_dir_members_py(PyObject *list, PyObject *self)
   }
 }
 
-static void pyrna_dir_members_rna(PyObject *list, PointerRNA *ptr)
+static void pyrna_dir_members_rna(PyObject *list, PointerRNA &ptr)
 {
   const char *idname;
 
@@ -4689,13 +4687,13 @@ static void pyrna_dir_members_rna(PyObject *list, PointerRNA *ptr)
   PropertyRNA *iterprop;
 
   {
-    PointerRNA tptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, ptr->type);
+    PointerRNA tptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, ptr.type);
     iterprop = RNA_struct_find_property(&tptr, "functions");
 
     RNA_PROP_BEGIN (&tptr, itemptr, iterprop) {
-      FunctionRNA *func = static_cast<FunctionRNA *>(itemptr.data);
+      const FunctionRNA &func = *static_cast<FunctionRNA *>(itemptr.data);
       if (RNA_function_defined(func)) {
-        idname = RNA_function_identifier(static_cast<FunctionRNA *>(itemptr.data));
+        idname = RNA_function_identifier(*static_cast<FunctionRNA *>(itemptr.data));
         PyList_APPEND(list, PyUnicode_FromString(idname));
       }
     }
@@ -4706,15 +4704,15 @@ static void pyrna_dir_members_rna(PyObject *list, PointerRNA *ptr)
     /*
      * Collect RNA attributes
      */
-    iterprop = RNA_struct_iterator_property(ptr->type);
+    iterprop = RNA_struct_iterator_property(ptr.type);
 
     BPy_NamePropAsPyObject_Cache nameprop_cache = {nullptr};
-    RNA_PROP_BEGIN (ptr, itemptr, iterprop) {
+    RNA_PROP_BEGIN (&ptr, itemptr, iterprop) {
       /* Custom-properties are exposed using `__getitem__`, exclude from `__dir__`. */
-      if (RNA_property_is_idprop(static_cast<const PropertyRNA *>(itemptr.data))) {
+      if (RNA_property_is_idprop(*static_cast<const PropertyRNA *>(itemptr.data))) {
         continue;
       }
-      if (PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(&itemptr, nameprop_cache)) {
+      if (PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(itemptr, nameprop_cache)) {
         PyList_APPEND(list, name_py);
       }
     }
@@ -4726,22 +4724,22 @@ static PyObject *pyrna_struct_dir(BPy_StructRNA *self)
 {
   PyObject *ret;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   /* Include this in case this instance is a subtype of a Python class
    * In these instances we may want to return a function or variable provided by the subtype. */
   ret = PyList_New(0);
 
   if (!BPy_StructRNA_CheckExact(self)) {
-    pyrna_dir_members_py(ret, reinterpret_cast<PyObject *>(self));
+    pyrna_dir_members_py(ret, *reinterpret_cast<PyObject *>(self));
   }
 
-  pyrna_dir_members_rna(ret, &self->ptr.value());
+  pyrna_dir_members_rna(ret, self->ptr.value());
 
   if (self->ptr->type == RNA_Context) {
-    ListBaseT<LinkData> lb = CTX_data_dir_get(static_cast<const bContext *>(self->ptr->data));
+    ListBaseT<LinkData> lb = CTX_data_dir_get(*static_cast<const bContext *>(self->ptr->data));
 
-    for (LinkData &link : lb) {
+    for (const LinkData &link : lb) {
       PyList_APPEND(ret, PyUnicode_FromString(static_cast<const char *>(link.data)));
     }
 
@@ -4771,14 +4769,14 @@ PyDoc_STRVAR(
     "   :rtype: :class:`idprop.types.IDPropertyGroup`\n");
 static PyObject *pyrna_struct_id_properties_ensure(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "This type doesn't support IDProperties");
     return nullptr;
   }
 
-  IDProperty *idprops = RNA_struct_idprops(&self->ptr.value(), true);
+  IDProperty *idprops = RNA_struct_idprops(self->ptr.value(), true);
 
   /* This is a paranoid check that theoretically might not be necessary.
    * It allows the possibility that some structs can't ensure IDProperties. */
@@ -4786,11 +4784,11 @@ static PyObject *pyrna_struct_id_properties_ensure(BPy_StructRNA *self)
     Py_RETURN_NONE;
   }
 
-  BPy_IDProperty *group = PyObject_New(BPy_IDProperty, &BPy_IDGroup_Type);
-  group->owner_id = self->ptr->owner_id;
-  group->prop = idprops;
-  group->parent = nullptr;
-  return reinterpret_cast<PyObject *>(group);
+  BPy_IDProperty &group = *PyObject_New(BPy_IDProperty, &BPy_IDGroup_Type);
+  group.owner_id = self->ptr->owner_id;
+  group.prop = idprops;
+  group.parent = nullptr;
+  return reinterpret_cast<PyObject *>(&group);
 }
 
 PyDoc_STRVAR(
@@ -4804,7 +4802,7 @@ PyDoc_STRVAR(
     "   :rtype: :class:`idprop.types.IDPropertyUIManager` | None\n");
 static PyObject *pyrna_struct_id_properties_ui(BPy_StructRNA *self, PyObject *args)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "This type doesn't support IDProperties");
@@ -4820,7 +4818,7 @@ static PyObject *pyrna_struct_id_properties_ui(BPy_StructRNA *self, PyObject *ar
     return nullptr;
   }
 
-  IDProperty *parent_group = RNA_struct_idprops(&self->ptr.value(), true);
+  const IDProperty *parent_group = RNA_struct_idprops(self->ptr.value(), true);
 
   /* This is a paranoid check that theoretically might not be necessary.
    * It allows the possibility that some structs can't ensure IDProperties. */
@@ -4834,15 +4832,15 @@ static PyObject *pyrna_struct_id_properties_ui(BPy_StructRNA *self, PyObject *ar
     return nullptr;
   }
 
-  if (!IDP_ui_data_supported(property)) {
+  if (!IDP_ui_data_supported(*property)) {
     PyErr_Format(PyExc_TypeError, "IDProperty \"%s\" does not support UI data", property->name);
     return nullptr;
   }
 
-  BPy_IDPropertyUIManager *ui_manager = PyObject_New(BPy_IDPropertyUIManager,
-                                                     &BPy_IDPropertyUIManager_Type);
-  ui_manager->property = property;
-  return reinterpret_cast<PyObject *>(ui_manager);
+  BPy_IDPropertyUIManager &ui_manager = *PyObject_New(BPy_IDPropertyUIManager,
+                                                      &BPy_IDPropertyUIManager_Type);
+  ui_manager.property = property;
+  return reinterpret_cast<PyObject *>(&ui_manager);
 }
 
 PyDoc_STRVAR(
@@ -4853,14 +4851,14 @@ PyDoc_STRVAR(
     "   Remove the parent group for an RNA struct's custom IDProperties.\n");
 static PyObject *pyrna_struct_id_properties_clear(BPy_StructRNA *self)
 {
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (RNA_struct_idprops_check(self->ptr->type) == 0) {
     PyErr_SetString(PyExc_TypeError, "This type doesn't support IDProperties");
     return nullptr;
   }
 
-  IDProperty **idprops = RNA_struct_idprops_p(&self->ptr.value());
+  IDProperty **idprops = RNA_struct_idprops_p(self->ptr.value());
 
   if (*idprops) {
     IDP_FreeProperty(*idprops);
@@ -4900,15 +4898,15 @@ static PyObject *pyrna_struct_getattro(BPy_StructRNA *self, PyObject *pyname)
     }
   }
   else if ((prop = RNA_struct_find_property(&self->ptr.value(), name))) {
-    ret = pyrna_prop_to_py(&self->ptr.value(), prop);
+    ret = pyrna_prop_to_py(self->ptr.value(), *prop);
   }
   /* RNA function only if callback is declared (no optional functions). */
-  else if ((func = RNA_struct_find_function(self->ptr->type, name)) && RNA_function_defined(func))
+  else if ((func = RNA_struct_find_function(self->ptr->type, name)) && RNA_function_defined(*func))
   {
-    ret = pyrna_func_CreatePyObject(&self->ptr.value(), func);
+    ret = pyrna_func_CreatePyObject(self->ptr.value(), func);
   }
   else if (self->ptr->type == RNA_Context) {
-    bContext *C = static_cast<bContext *>(self->ptr->data);
+    const bContext *C = static_cast<bContext *>(self->ptr->data);
     if (C == nullptr) {
       PyErr_Format(PyExc_AttributeError,
                    "bpy_struct: Context is 'null', cannot get \"%.200s\" from context",
@@ -4928,8 +4926,8 @@ static PyObject *pyrna_struct_getattro(BPy_StructRNA *self, PyObject *pyname)
        * without this check `getattr(context, "")` succeeds. */
       eContextResult done;
       if (name[0]) {
-        done = eContextResult(CTX_data_get(
-            C, name, &newptr, &newlb, &newprop, &newindex, &newstr, &newint, &newtype));
+        done = eContextResult(
+            CTX_data_get(C, name, newptr, newlb, &newprop, newindex, newstr, newint, newtype));
       }
       else {
         /* Fall through to built-in `getattr`. */
@@ -4944,7 +4942,7 @@ static PyObject *pyrna_struct_getattro(BPy_StructRNA *self, PyObject *pyname)
               Py_INCREF(ret);
             }
             else {
-              ret = pyrna_struct_CreatePyObject(&newptr);
+              ret = pyrna_struct_CreatePyObject(newptr);
             }
             break;
           case ContextDataType::String: {
@@ -4970,7 +4968,7 @@ static PyObject *pyrna_struct_getattro(BPy_StructRNA *self, PyObject *pyname)
           case ContextDataType::Collection: {
             ret = PyList_New(0);
             for (PointerRNA &ptr : newlb) {
-              PyList_APPEND(ret, pyrna_struct_CreatePyObject(&ptr));
+              PyList_APPEND(ret, pyrna_struct_CreatePyObject(ptr));
             }
             break;
           }
@@ -4983,19 +4981,19 @@ static PyObject *pyrna_struct_getattro(BPy_StructRNA *self, PyObject *pyname)
               std::optional<std::string> path_str;
 
               if (newptr.owner_id) {
-                path_str = RNA_path_from_ID_to_property(&newptr, newprop);
+                path_str = RNA_path_from_ID_to_property(newptr, newprop);
                 idptr = RNA_id_pointer_create(newptr.owner_id);
                 base_ptr = &idptr;
               }
               else {
-                path_str = RNA_path_from_ptr_to_property_index(&newptr, newprop, 0, -1);
+                path_str = RNA_path_from_ptr_to_property_index(&newptr, *newprop, 0, -1);
                 base_ptr = &newptr;
               }
 
               if (path_str) {
                 ret = PyTuple_New(3);
                 PyTuple_SET_ITEMS(ret,
-                                  pyrna_struct_CreatePyObject(base_ptr),
+                                  pyrna_struct_CreatePyObject(*base_ptr),
                                   PyC_UnicodeFromStdStr(path_str.value()),
                                   PyLong_FromLong(newindex));
               }
@@ -5083,10 +5081,10 @@ static PyObject *pyrna_struct_meta_idprop_getattro(PyObject *cls, PyObject *attr
     PyErr_Clear(); /* Clear error from tp_getattro. */
     StructRNA *srna = srna_from_self(cls, "StructRNA.__getattr__");
     if (srna) {
-      PropertyRNA *prop = RNA_struct_type_find_property_no_base(srna, UString(PyUnicode_AsUTF8(attr)));
+      PropertyRNA *prop = RNA_struct_type_find_property_no_base(*srna, UString(PyUnicode_AsUTF8(attr)));
       if (prop) {
         PointerRNA tptr = RNA_pointer_create_discrete(nullptr, RNA_Property, prop);
-        ret = pyrna_struct_CreatePyObject(&tptr);
+        ret = pyrna_struct_CreatePyObject(tptr);
       }
     }
     if (ret == nullptr) {
@@ -5108,7 +5106,7 @@ static int pyrna_struct_meta_idprop_setattro(PyObject *cls, PyObject *attr, PyOb
   const char *attr_str = PyUnicode_AsUTF8(attr);
 
   if (srna && !pyrna_write_check() &&
-      (is_deferred_prop || RNA_struct_type_find_property_no_base(srna, UString(attr_str))))
+      (is_deferred_prop || RNA_struct_type_find_property_no_base(*srna, UString(attr_str))))
   {
     PyErr_Format(PyExc_AttributeError,
                  "pyrna_struct_meta_idprop_setattro() "
@@ -5136,7 +5134,7 @@ static int pyrna_struct_meta_idprop_setattro(PyObject *cls, PyObject *attr, PyOb
   if (value) {
     /* Check if the value is a property. */
     if (is_deferred_prop) {
-      const int ret = deferred_register_prop(srna, attr, value);
+      const int ret = deferred_register_prop(*srna, attr, value);
       if (ret == -1) {
         /* Error set. */
         return ret;
@@ -5169,12 +5167,12 @@ static int pyrna_struct_setattro(BPy_StructRNA *self, PyObject *pyname, PyObject
 {
   const char *name = PyUnicode_AsUTF8(pyname);
   PropertyRNA *prop = nullptr;
-  FunctionRNA *func = nullptr;
+  const FunctionRNA *func = nullptr;
 
-  PYRNA_STRUCT_CHECK_INT(self);
+  PYRNA_STRUCT_CHECK_INT(*self);
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), pyname)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), pyname)) {
     return -1;
   }
 #endif /* USE_PEDANTIC_WRITE */
@@ -5193,21 +5191,21 @@ static int pyrna_struct_setattro(BPy_StructRNA *self, PyObject *pyname, PyObject
     }
   }
   else if (name[0] != '_' && (func = RNA_struct_find_function(self->ptr->type, name)) &&
-           RNA_function_defined(func))
+           RNA_function_defined(*func))
   {
     /* Python differentiates between non-existent and read-only for values in __dict__ which covers
      * PyMethodDef and PyGetSetDef. This is only needed because RNA functions are not part of the
      * __dict__. */
     PyErr_Format(PyExc_AttributeError,
                  "bpy_struct: attribute \"%.200s\" from \"%.200s\" is read-only",
-                 RNA_function_identifier(func),
+                 RNA_function_identifier(*func),
                  RNA_struct_identifier(self->ptr->type));
     return -1;
   }
   else if (self->ptr->type == RNA_Context) {
     /* Code just raises correct error, context prop's can't be set,
      * unless it's a part of the py class. */
-    bContext *C = static_cast<bContext *>(self->ptr->data);
+    const bContext *C = static_cast<bContext *>(self->ptr->data);
     if (C == nullptr) {
       PyErr_Format(PyExc_AttributeError,
                    "bpy_struct: Context is 'null', cannot set \"%.200s\" from context",
@@ -5224,7 +5222,7 @@ static int pyrna_struct_setattro(BPy_StructRNA *self, PyObject *pyname, PyObject
     ContextDataType newtype;
 
     const eContextResult done = eContextResult(
-        CTX_data_get(C, name, &newptr, &newlb, &newprop, &newindex, &newstr, &newint, &newtype));
+        CTX_data_get(C, name, newptr, newlb, &newprop, newindex, newstr, newint, newtype));
 
     if (done == CTX_RESULT_OK) {
       PyErr_Format(
@@ -5240,7 +5238,7 @@ static int pyrna_struct_setattro(BPy_StructRNA *self, PyObject *pyname, PyObject
       return -1;
     }
     return pyrna_py_to_prop(
-        &self->ptr.value(), prop, nullptr, value, "bpy_struct: item.attr = val:", nullptr);
+        self->ptr.value(), *prop, nullptr, value, "bpy_struct: item.attr = val:", nullptr);
   }
 
   return PyObject_GenericSetAttr(reinterpret_cast<PyObject *>(self), pyname, value);
@@ -5255,14 +5253,14 @@ static PyObject *pyrna_prop_dir(BPy_PropertyRNA *self)
   ret = PyList_New(0);
 
   if (!BPy_PropertyRNA_CheckExact(self)) {
-    pyrna_dir_members_py(ret, reinterpret_cast<PyObject *>(self));
+    pyrna_dir_members_py(ret, *reinterpret_cast<PyObject *>(self));
   }
 
-  if (RNA_property_type(self->prop) == PROP_COLLECTION) {
-    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(&self->ptr.value(),
-                                                                           self->prop))
+  if (RNA_property_type(*self->prop) == PROP_COLLECTION) {
+    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self->ptr.value(),
+                                                                           *self->prop))
     {
-      pyrna_dir_members_rna(ret, &c_ptr.value());
+      pyrna_dir_members_rna(ret, c_ptr.value());
     }
   }
 
@@ -5287,18 +5285,18 @@ static PyObject *pyrna_prop_collection_getattro(BPy_PropertyRNA *self, PyObject 
     PropertyRNA *prop;
     FunctionRNA *func;
 
-    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(&self->ptr.value(),
-                                                                           self->prop))
+    if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self->ptr.value(),
+                                                                           *self->prop))
     {
       if ((prop = RNA_struct_find_property(&c_ptr.value(), name))) {
-        ret = pyrna_prop_to_py(&c_ptr.value(), prop);
+        ret = pyrna_prop_to_py(c_ptr.value(), *prop);
 
         return ret;
       }
       if ((func = RNA_struct_find_function(c_ptr->type, name))) {
-        PyObject *self_collection = pyrna_struct_CreatePyObject(&c_ptr.value());
+        PyObject *self_collection = pyrna_struct_CreatePyObject(c_ptr.value());
         ret = pyrna_func_CreatePyObject(
-            &(reinterpret_cast<BPy_DummyPointerRNA *>(self_collection))->ptr.value(), func);
+            (reinterpret_cast<BPy_DummyPointerRNA *>(self_collection))->ptr.value(), func);
         Py_DECREF(self_collection);
 
         return ret;
@@ -5320,23 +5318,23 @@ static PyObject *pyrna_prop_collection_getattro(BPy_PropertyRNA *self, PyObject 
     /* Check the '_' prefix to avoid inheriting `__call__` and similar. */
     if ((ret == nullptr) && (name[0] != '_')) {
       /* Since this is least common case, handle it last. */
-      if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(&self->ptr.value(),
-                                                                             self->prop))
+      if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self->ptr.value(),
+                                                                             *self->prop))
       {
-        PyObject *cls = pyrna_struct_Subtype(&c_ptr.value());
+        PyObject *cls = pyrna_struct_Subtype(c_ptr.value());
         ret = _PyObject_GenericGetAttrWithDict(cls, pyname, nullptr, 1);
         Py_DECREF(cls);
 
         if (ret != nullptr) {
           if (Py_TYPE(ret) == &PyMethodDescr_Type) {
-            PyMethodDef *m = (reinterpret_cast<PyMethodDescrObject *>(ret))->d_method;
+            PyMethodDef &m = *(reinterpret_cast<PyMethodDescrObject *>(ret))->d_method;
             /* TODO: #METH_CLASS */
-            if (m->ml_flags & METH_STATIC) {
+            if (m.ml_flags & METH_STATIC) {
               /* Keep 'ret' as-is. */
             }
             else {
               Py_DECREF(ret);
-              ret = PyCMethod_New(m, reinterpret_cast<PyObject *>(self), nullptr, nullptr);
+              ret = PyCMethod_New(&m, reinterpret_cast<PyObject *>(self), nullptr, nullptr);
             }
           }
         }
@@ -5360,7 +5358,7 @@ static int pyrna_prop_collection_setattro(BPy_PropertyRNA *self, PyObject *pynam
   PropertyRNA *prop;
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), pyname)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), pyname)) {
     return -1;
   }
 #endif /* USE_PEDANTIC_WRITE */
@@ -5373,13 +5371,13 @@ static int pyrna_prop_collection_setattro(BPy_PropertyRNA *self, PyObject *pynam
     PyErr_SetString(PyExc_AttributeError, "bpy_prop: del not supported");
     return -1;
   }
-  if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(&self->ptr.value(),
-                                                                         self->prop))
+  if (std::optional<PointerRNA> c_ptr = RNA_property_collection_type_get(self->ptr.value(),
+                                                                         *self->prop))
   {
     if ((prop = RNA_struct_find_property(&c_ptr.value(), name))) {
       /* pyrna_py_to_prop sets its own exceptions. */
       return pyrna_py_to_prop(
-          &c_ptr.value(), prop, nullptr, value, "BPy_PropertyRNA - Attribute (setattr):", nullptr);
+          c_ptr.value(), *prop, nullptr, value, "BPy_PropertyRNA - Attribute (setattr):", nullptr);
     }
   }
 
@@ -5404,19 +5402,19 @@ static PyObject *pyrna_prop_collection_idprop_add(BPy_PropertyRNA *self)
   PointerRNA r_ptr;
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), nullptr)) {
     return nullptr;
   }
 #endif /* USE_PEDANTIC_WRITE */
 
-  RNA_property_collection_add(&self->ptr.value(), self->prop, &r_ptr);
+  RNA_property_collection_add(self->ptr.value(), self->prop, &r_ptr);
   if (!r_ptr) {
     PyErr_SetString(PyExc_TypeError,
                     "bpy_prop_collection.add(): not supported for this collection");
     return nullptr;
   }
 
-  return pyrna_struct_CreatePyObject(&r_ptr);
+  return pyrna_struct_CreatePyObject(r_ptr);
 }
 
 PyDoc_STRVAR(
@@ -5433,7 +5431,7 @@ static PyObject *pyrna_prop_collection_idprop_remove(BPy_PropertyRNA *self, PyOb
   const int key = PyLong_AsLong(value);
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), nullptr)) {
     return nullptr;
   }
 #endif /* USE_PEDANTIC_WRITE */
@@ -5443,7 +5441,7 @@ static PyObject *pyrna_prop_collection_idprop_remove(BPy_PropertyRNA *self, PyOb
     return nullptr;
   }
 
-  if (!RNA_property_collection_remove(&self->ptr.value(), self->prop, key)) {
+  if (!RNA_property_collection_remove(self->ptr.value(), self->prop, key)) {
     PyErr_SetString(PyExc_TypeError,
                     "bpy_prop_collection.remove() not supported for this collection");
     return nullptr;
@@ -5461,12 +5459,12 @@ PyDoc_STRVAR(
 static PyObject *pyrna_prop_collection_idprop_clear(BPy_PropertyRNA *self)
 {
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), nullptr)) {
     return nullptr;
   }
 #endif /* USE_PEDANTIC_WRITE */
 
-  RNA_property_collection_clear(&self->ptr.value(), self->prop);
+  RNA_property_collection_clear(self->ptr.value(), self->prop);
 
   Py_RETURN_NONE;
 }
@@ -5487,7 +5485,7 @@ static PyObject *pyrna_prop_collection_idprop_move(BPy_PropertyRNA *self, PyObje
   int src_index = 0, dst_index = 0;
 
 #ifdef USE_PEDANTIC_WRITE
-  if (rna_disallow_writes && rna_id_write_error(&self->ptr.value(), nullptr)) {
+  if (rna_disallow_writes && rna_id_write_error(self->ptr.value(), nullptr)) {
     return nullptr;
   }
 #endif /* USE_PEDANTIC_WRITE */
@@ -5504,7 +5502,7 @@ static PyObject *pyrna_prop_collection_idprop_move(BPy_PropertyRNA *self, PyObje
   }
 
   eRNAStatus status = RNA_property_collection_move(
-      &self->ptr.value(), self->prop, src_index, dst_index);
+      self->ptr.value(), self->prop, src_index, dst_index);
   if (!pyrna_status_ok_or_error(status, "bpy_prop_collection.move")) {
     return nullptr;
   }
@@ -5524,7 +5522,7 @@ static PyObject *pyrna_struct_get_id_data(BPy_DummyPointerRNA *self, void * /*cl
   /* Used for struct and pointer since both have a ptr. */
   if (self->ptr->owner_id) {
     PointerRNA id_ptr = RNA_id_pointer_create(id_cast<ID *>(self->ptr->owner_id));
-    return pyrna_struct_CreatePyObject(&id_ptr);
+    return pyrna_struct_CreatePyObject(id_ptr);
   }
 
   Py_RETURN_NONE;
@@ -5538,7 +5536,7 @@ PyDoc_STRVAR(
     ":type: :class:`bpy.types.bpy_struct`\n");
 static PyObject *pyrna_struct_get_data(BPy_DummyPointerRNA *self, void * /*closure*/)
 {
-  return pyrna_struct_CreatePyObject(&self->ptr.value());
+  return pyrna_struct_CreatePyObject(self->ptr.value());
 }
 
 PyDoc_STRVAR(
@@ -5550,7 +5548,7 @@ PyDoc_STRVAR(
 static PyObject *pyrna_struct_get_rna_type(BPy_PropertyRNA *self, void * /*closure*/)
 {
   PointerRNA tptr = RNA_pointer_create_discrete(nullptr, RNA_Property, self->prop);
-  return pyrna_struct_Subtype(&tptr);
+  return pyrna_struct_Subtype(tptr);
 }
 
 /*****************************************************************************/
@@ -5612,7 +5610,7 @@ static PyObject *pyrna_prop_collection_keys(BPy_PropertyRNA *self)
 
   BPy_NamePropAsPyObject_Cache nameprop_cache = {nullptr};
   RNA_PROP_BEGIN (&self->ptr.value(), itemptr, self->prop) {
-    if (PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(&itemptr, nameprop_cache)) {
+    if (PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(itemptr, nameprop_cache)) {
       PyList_APPEND(ret, name_py);
     }
   }
@@ -5643,11 +5641,11 @@ static PyObject *pyrna_prop_collection_items(BPy_PropertyRNA *self)
     }
     /* Add to Python list. */
     PyObject *item = PyTuple_New(2);
-    PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(&itemptr, nameprop_cache);
+    PyObject *name_py = pyrna_struct_get_nameprop_as_pyobject(itemptr, nameprop_cache);
     /* Strange to use an index `i` when `name_py` is null, better than excluding it's value.
      * In practice this should not happen. */
     PyTuple_SET_ITEM(item, 0, name_py ? name_py : PyLong_FromLong(i));
-    PyTuple_SET_ITEM(item, 1, pyrna_struct_CreatePyObject(&itemptr));
+    PyTuple_SET_ITEM(item, 1, pyrna_struct_CreatePyObject(itemptr));
 
     PyList_APPEND(ret, item);
 
@@ -5671,7 +5669,7 @@ PyDoc_STRVAR(
 static PyObject *pyrna_prop_collection_values(BPy_PropertyRNA *self)
 {
   /* Re-use slice. */
-  return pyrna_prop_collection_subscript_slice(self, 0, PY_SSIZE_T_MAX);
+  return pyrna_prop_collection_subscript_slice(*self, 0, PY_SSIZE_T_MAX);
 }
 
 PyDoc_STRVAR(
@@ -5697,7 +5695,7 @@ static PyObject *pyrna_struct_get(BPy_StructRNA *self, PyObject *args)
   const char *key;
   PyObject *def = Py_None;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `key` */
@@ -5716,12 +5714,12 @@ static PyObject *pyrna_struct_get(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  group = RNA_struct_idprops(&self->ptr.value(), false);
+  group = RNA_struct_idprops(self->ptr.value(), false);
   if (group) {
     idprop = IDP_GetPropertyFromGroup(group, key);
 
     if (idprop) {
-      return BPy_IDGroup_WrapData(self->ptr->owner_id, idprop, group);
+      return BPy_IDGroup_WrapData(self->ptr->owner_id, *idprop, group);
     }
   }
 
@@ -5751,7 +5749,7 @@ static PyObject *pyrna_struct_pop(BPy_StructRNA *self, PyObject *args)
   const char *key;
   PyObject *def = nullptr;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `key` */
@@ -5770,13 +5768,13 @@ static PyObject *pyrna_struct_pop(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  group = RNA_struct_idprops(&self->ptr.value(), false);
+  group = RNA_struct_idprops(self->ptr.value(), false);
   if (group) {
     idprop = IDP_GetPropertyFromGroup(group, key);
 
     if (idprop) {
       /* Don't use #BPy_IDGroup_WrapData as the id-property is being removed from the ID. */
-      PyObject *ret = BPy_IDGroup_MapDataToPy(idprop);
+      PyObject *ret = BPy_IDGroup_MapDataToPy(*idprop);
       /* Internal error. */
       if (ret == nullptr) [[unlikely]] {
         return nullptr;
@@ -5835,7 +5833,7 @@ static PyObject *pyrna_prop_collection_get(BPy_PropertyRNA *self, PyObject *args
   PyObject *key_ob;
   PyObject *def = Py_None;
 
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "O" /* `key` */
@@ -5851,10 +5849,10 @@ static PyObject *pyrna_prop_collection_get(BPy_PropertyRNA *self, PyObject *args
   if (PyUnicode_Check(key_ob)) {
     const char *key = PyUnicode_AsUTF8(key_ob);
 
-    if (RNA_property_collection_lookup_string(&self->ptr.value(), self->prop, key, &newptr)) {
-      return pyrna_struct_CreatePyObject(&newptr);
+    if (RNA_property_collection_lookup_string(self->ptr.value(), *self->prop, key, newptr)) {
+      return pyrna_struct_CreatePyObject(newptr);
     }
-    if (pyrna_prop_collection_string_subscript_supported_or_error(self,
+    if (pyrna_prop_collection_string_subscript_supported_or_error(*self,
                                                                   "bpy_prop_collection.get") == -1)
     {
       return nullptr;
@@ -5899,10 +5897,10 @@ static PyObject *pyrna_prop_collection_find(BPy_PropertyRNA *self, PyObject *key
   int i = 0;
   int index = -1;
 
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
   RNA_PROP_BEGIN (&self->ptr.value(), itemptr, self->prop) {
-    name_ptr = RNA_struct_name_get_alloc(&itemptr, name, &name_len);
+    name_ptr = RNA_struct_name_get_alloc(itemptr, name, &name_len);
 
     if (name_ptr) {
       const bool found = (key_len == name_len) && (memcmp(name_ptr, key, key_len) == 0);
@@ -5922,33 +5920,33 @@ static PyObject *pyrna_prop_collection_find(BPy_PropertyRNA *self, PyObject *key
   return PyLong_FromLong(index);
 }
 
-static bool foreach_attr_type(BPy_PropertyRNA *self,
+static bool foreach_attr_type(BPy_PropertyRNA &self,
                               const char *attr,
                               /* Values to assign. */
-                              RawPropertyType *r_raw_type,
-                              int *r_attr_tot,
-                              bool *r_attr_signed,
-                              bool *r_is_empty)
+                              RawPropertyType &r_raw_type,
+                              int &r_attr_tot,
+                              bool &r_attr_signed,
+                              bool &r_is_empty)
 {
   PropertyRNA *prop;
   bool attr_ok = true;
-  *r_raw_type = PROP_RAW_UNSET;
-  *r_attr_tot = 0;
-  *r_attr_signed = false;
-  *r_is_empty = true;
+  r_raw_type = PROP_RAW_UNSET;
+  r_attr_tot = 0;
+  r_attr_signed = false;
+  r_is_empty = true;
 
   /* NOTE: this is fail with zero length lists, so don't let this get called in that case. */
-  RNA_PROP_BEGIN (&self->ptr.value(), itemptr, self->prop) {
+  RNA_PROP_BEGIN (&self.ptr.value(), itemptr, self.prop) {
     prop = RNA_struct_find_property(&itemptr, attr);
     if (prop) {
-      *r_raw_type = RNA_property_raw_type(prop);
-      *r_attr_tot = RNA_property_array_length(&itemptr, prop);
-      *r_attr_signed = (RNA_property_subtype(prop) != PROP_UNSIGNED);
+      r_raw_type = RNA_property_raw_type(*prop);
+      r_attr_tot = RNA_property_array_length(&itemptr, *prop);
+      r_attr_signed = (RNA_property_subtype(*prop) != PROP_UNSIGNED);
     }
     else {
       attr_ok = false;
     }
-    *r_is_empty = false;
+    r_is_empty = false;
     break;
   }
   RNA_PROP_END;
@@ -5957,22 +5955,22 @@ static bool foreach_attr_type(BPy_PropertyRNA *self,
 }
 
 /* pyrna_prop_collection_foreach_get/set both use this. */
-static int foreach_parse_args(BPy_PropertyRNA *self,
+static int foreach_parse_args(BPy_PropertyRNA &self,
                               PyObject *args,
                               const char *function_name,
 
                               /* Values to assign. */
                               const char **r_attr,
                               PyObject **r_seq,
-                              int *r_tot,
-                              size_t *r_size,
-                              RawPropertyType *r_raw_type,
-                              int *r_attr_tot,
-                              bool *r_attr_signed)
+                              int &r_tot,
+                              size_t &r_size,
+                              RawPropertyType &r_raw_type,
+                              int &r_attr_tot,
+                              bool &r_attr_signed)
 {
-  *r_size = *r_attr_tot = 0;
-  *r_attr_signed = false;
-  *r_raw_type = PROP_RAW_UNSET;
+  r_size = r_attr_tot = 0;
+  r_attr_signed = false;
+  r_raw_type = PROP_RAW_UNSET;
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `attr` */
@@ -5993,35 +5991,35 @@ static int foreach_parse_args(BPy_PropertyRNA *self,
   }
 
   /* TODO: buffer may not be a sequence! array.array() is though. */
-  *r_tot = PySequence_Size(*r_seq);
+  r_tot = PySequence_Size(*r_seq);
 
-  if (*r_tot > 0) {
+  if (r_tot > 0) {
 #if 0
     /* Avoid a full collection count when all that's needed is to check it's empty. */
     int array_tot;
 
-    if (RNA_property_type(self->prop) == PROP_COLLECTION) {
-      array_tot = RNA_property_collection_length(&self->ptr.value(), self->prop);
+    if (RNA_property_type(*self.prop) == PROP_COLLECTION) {
+      array_tot = RNA_property_collection_length(&self.ptr.value(), self.prop);
     }
     else {
-      array_tot = RNA_property_array_length(&self->ptr.value(), self->prop);
+      array_tot = RNA_property_array_length(&self.ptr.value(), *self.prop);
     }
     if (array_tot == 0) {
       PyErr_Format(PyExc_TypeError,
                    "%s(..) sequence length mismatch given %d, needed 0",
                    function_name,
-                   *r_tot);
+                   r_tot);
       return -1;
     }
 #endif
 
     bool is_empty = false; /* `array_tot == 0`. */
-    if (!foreach_attr_type(self, *r_attr, r_raw_type, r_attr_tot, r_attr_signed, &is_empty)) {
+    if (!foreach_attr_type(self, *r_attr, r_raw_type, r_attr_tot, r_attr_signed, is_empty)) {
       PyErr_Format(PyExc_AttributeError,
                    "%s(..) '%.200s.%200s[...]' elements have no attribute '%.200s'",
                    function_name,
-                   RNA_struct_identifier(self->ptr->type),
-                   RNA_property_identifier(self->prop),
+                   RNA_struct_identifier(self.ptr->type),
+                   RNA_property_identifier(self.prop),
                    *r_attr);
       return -1;
     }
@@ -6030,29 +6028,29 @@ static int foreach_parse_args(BPy_PropertyRNA *self,
       PyErr_Format(PyExc_TypeError,
                    "%s(..) sequence length mismatch given %d, needed 0",
                    function_name,
-                   *r_tot);
+                   r_tot);
       return -1;
     }
 
-    *r_size = RNA_raw_type_sizeof(*r_raw_type);
+    r_size = RNA_raw_type_sizeof(r_raw_type);
 
 #if 0
     /* This size check does not work as the size check is based on the size of the
      * first element and elements in the collection/array can have different sizes
      * (i.e. for mixed quad/triangle meshes). See for example issue #111117. */
 
-    if ((*r_attr_tot) < 1) {
-      *r_attr_tot = 1;
+    if ((r_attr_tot) < 1) {
+      r_attr_tot = 1;
     }
 
-    const int target_tot = array_tot * (*r_attr_tot);
+    const int target_tot = array_tot * (r_attr_tot);
 
     /* rna_access.cc - rna_raw_access(...) uses this same method. */
-    if (target_tot != (*r_tot)) {
+    if (target_tot != (r_tot)) {
       PyErr_Format(PyExc_TypeError,
                    "%s(..) sequence length mismatch given %d, needed %d",
                    function_name,
-                   *r_tot,
+                   r_tot,
                    target_tot);
       return -1;
     }
@@ -6062,7 +6060,7 @@ static int foreach_parse_args(BPy_PropertyRNA *self,
   /* Check 'r_attr_tot' otherwise we don't know if any values were set.
    * This isn't ideal because it means running on an empty list may
    * fail silently when it's not compatible. */
-  if (*r_size == 0 && *r_attr_tot != 0) {
+  if (r_size == 0 && r_attr_tot != 0) {
     PyErr_Format(
         PyExc_AttributeError, "%s(..): attribute does not support foreach method", function_name);
     return -1;
@@ -6123,7 +6121,7 @@ static bool foreach_compat_buffer(RawPropertyType raw_type, int attr_signed, con
   return false;
 }
 
-static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
+static PyObject *foreach_getset(BPy_PropertyRNA &self, PyObject *args, int set)
 {
   PyObject *item = nullptr;
   int i = 0, ok = 0;
@@ -6143,11 +6141,11 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
                          set ? "foreach_set" : "foreach_get",
                          &attr,
                          &seq,
-                         &tot,
-                         &size,
-                         &raw_type,
-                         &attr_tot,
-                         &attr_signed) == -1)
+                         tot,
+                         size,
+                         raw_type,
+                         attr_tot,
+                         attr_signed) == -1)
   {
     return nullptr;
   }
@@ -6172,7 +6170,7 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
 
         if (buffer_is_compat) {
           ok = RNA_property_collection_raw_set(
-              nullptr, &self->ptr.value(), self->prop, attr, buf.buf, raw_type, tot);
+              nullptr, &self.ptr.value(), *self.prop, attr, buf.buf, raw_type, tot);
         }
 
         PyBuffer_Release(&buf);
@@ -6229,7 +6227,7 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
       }
 
       ok = RNA_property_collection_raw_set(
-          nullptr, &self->ptr.value(), self->prop, attr, array, raw_type, tot);
+          nullptr, &self.ptr.value(), *self.prop, attr, array, raw_type, tot);
     }
   }
   else {
@@ -6249,7 +6247,7 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
 
         if (buffer_is_compat) {
           ok = RNA_property_collection_raw_get(
-              nullptr, &self->ptr.value(), self->prop, attr, buf.buf, raw_type, tot);
+              nullptr, &self.ptr.value(), *self.prop, attr, buf.buf, raw_type, tot);
         }
 
         PyBuffer_Release(&buf);
@@ -6261,7 +6259,7 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
       array = PyMem_Malloc(size * tot);
 
       ok = RNA_property_collection_raw_get(
-          nullptr, &self->ptr.value(), self->prop, attr, array, raw_type, tot);
+          nullptr, &self.ptr.value(), *self.prop, attr, array, raw_type, tot);
 
       if (!ok) {
         /* Skip the loop. */
@@ -6334,7 +6332,7 @@ static PyObject *foreach_getset(BPy_PropertyRNA *self, PyObject *args, int set)
   }
 
   if (set) {
-    RNA_property_update(BPY_context_get(), &self->ptr.value(), self->prop);
+    RNA_property_update(BPY_context_get(), &self.ptr.value(), self.prop);
   }
   Py_RETURN_NONE;
 }
@@ -6356,9 +6354,9 @@ PyDoc_STRVAR(
     "   :type seq: MutableSequence[bool | int | float] | Buffer\n");
 static PyObject *pyrna_prop_collection_foreach_get(BPy_PropertyRNA *self, PyObject *args)
 {
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
-  return foreach_getset(self, args, 0);
+  return foreach_getset(*self, args, 0);
 }
 
 PyDoc_STRVAR(
@@ -6378,19 +6376,19 @@ PyDoc_STRVAR(
     "   :type seq: Sequence[bool | int | float] | Buffer\n");
 static PyObject *pyrna_prop_collection_foreach_set(BPy_PropertyRNA *self, PyObject *args)
 {
-  PYRNA_PROP_CHECK_OBJ(self);
+  PYRNA_PROP_CHECK_OBJ(*self);
 
-  return foreach_getset(self, args, 1);
+  return foreach_getset(*self, args, 1);
 }
 
-static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA *self,
+static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA &self,
                                              PyObject *args,
                                              const bool do_set)
 {
   PyObject *item = nullptr;
   Py_ssize_t i, seq_size, size;
   void *array = nullptr;
-  const PropertyType prop_type = RNA_property_type(self->prop);
+  const PropertyType prop_type = RNA_property_type(*self.prop);
 
   /* Get/set both take the same args currently. */
   PyObject *seq;
@@ -6418,7 +6416,7 @@ static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA *self,
 
   /* NOTE: in this case it's important to use the flat-array size and *not* the result of
    * `len()`, which uses #pyrna_prop_array_length, see !116457 for details. */
-  size = RNA_property_array_length(&self->ptr.value(), self->prop);
+  size = RNA_property_array_length(&self.ptr.value(), *self.prop);
   seq_size = PySequence_Size(seq);
 
   if (size != seq_size) {
@@ -6443,10 +6441,10 @@ static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA *self,
           }
 
           RNA_property_int_set_array(
-              &self->ptr.value(), self->prop, static_cast<const int *>(array));
+              &self.ptr.value(), self.prop, static_cast<const int *>(array));
         }
         else {
-          RNA_property_int_get_array(&self->ptr.value(), self->prop, static_cast<int *>(array));
+          RNA_property_int_get_array(self.ptr.value(), self.prop, static_cast<int *>(array));
 
           for (i = 0; i < size; i++) {
             item = PyLong_FromLong(long((static_cast<int *>(array))[i]));
@@ -6466,11 +6464,10 @@ static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA *self,
           }
 
           RNA_property_float_set_array(
-              &self->ptr.value(), self->prop, static_cast<const float *>(array));
+              &self.ptr.value(), self.prop, static_cast<const float *>(array));
         }
         else {
-          RNA_property_float_get_array(
-              &self->ptr.value(), self->prop, static_cast<float *>(array));
+          RNA_property_float_get_array(self.ptr.value(), self.prop, static_cast<float *>(array));
 
           for (i = 0; i < size; i++) {
             item = PyFloat_FromDouble(double((static_cast<float *>(array))[i]));
@@ -6512,20 +6509,19 @@ static PyObject *pyprop_array_foreach_getset(BPy_PropertyArrayRNA *self,
       case PROP_INT:
         if (do_set) {
           RNA_property_int_set_array(
-              &self->ptr.value(), self->prop, static_cast<const int *>(buf.buf));
+              &self.ptr.value(), self.prop, static_cast<const int *>(buf.buf));
         }
         else {
-          RNA_property_int_get_array(&self->ptr.value(), self->prop, static_cast<int *>(buf.buf));
+          RNA_property_int_get_array(self.ptr.value(), self.prop, static_cast<int *>(buf.buf));
         }
         break;
       case PROP_FLOAT:
         if (do_set) {
           RNA_property_float_set_array(
-              &self->ptr.value(), self->prop, static_cast<const float *>(buf.buf));
+              &self.ptr.value(), self.prop, static_cast<const float *>(buf.buf));
         }
         else {
-          RNA_property_float_get_array(
-              &self->ptr.value(), self->prop, static_cast<float *>(buf.buf));
+          RNA_property_float_get_array(self.ptr.value(), self.prop, static_cast<float *>(buf.buf));
         }
         break;
       case PROP_BOOLEAN:
@@ -6555,9 +6551,9 @@ PyDoc_STRVAR(
     "   :type seq: MutableSequence[Any]\n");
 static PyObject *pyrna_prop_array_foreach_get(BPy_PropertyArrayRNA *self, PyObject *args)
 {
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
 
-  return pyprop_array_foreach_getset(self, args, false);
+  return pyprop_array_foreach_getset(*self, args, false);
 }
 
 PyDoc_STRVAR(
@@ -6571,9 +6567,9 @@ PyDoc_STRVAR(
     "   :type seq: Sequence[Any]\n");
 static PyObject *pyrna_prop_array_foreach_set(BPy_PropertyArrayRNA *self, PyObject *args)
 {
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
 
-  return pyprop_array_foreach_getset(self, args, true);
+  return pyprop_array_foreach_getset(*self, args, true);
 }
 
 /* A bit of a kludge, make a list out of a collection or array,
@@ -6585,10 +6581,10 @@ static PyObject *pyrna_prop_array_iter(BPy_PropertyArrayRNA *self)
   PyObject *iter = nullptr;
   int len;
 
-  PYRNA_PROP_CHECK_OBJ((BPy_PropertyRNA *)self);
+  PYRNA_PROP_CHECK_OBJ(*(BPy_PropertyRNA *)self);
 
   len = pyrna_prop_array_length(self);
-  ret = pyrna_prop_array_subscript_slice(self, &self->ptr.value(), self->prop, 0, 1, len, len);
+  ret = pyrna_prop_array_subscript_slice(self, self->ptr.value(), *self->prop, 0, 1, len, len);
 
   /* we know this is a list so no need to PyIter_Check
    * otherwise it could be nullptr (unlikely) if conversion failed */
@@ -6852,7 +6848,7 @@ static PyMethodDef pyrna_prop_collection_idprop_methods[] = {
 #  endif
 #endif
 
-static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *data)
+static PyObject *pyrna_param_to_py(PointerRNA &ptr, PropertyRNA &prop, void *data)
 {
   PyObject *ret;
   const int type = RNA_property_type(prop);
@@ -6863,12 +6859,12 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
     int a, len;
 
     if (flag & PROP_DYNAMIC) {
-      ParameterDynAlloc *data_alloc = static_cast<ParameterDynAlloc *>(data);
-      len = data_alloc->array_tot;
-      data = data_alloc->array;
+      ParameterDynAlloc &data_alloc = *static_cast<ParameterDynAlloc *>(data);
+      len = data_alloc.array_tot;
+      data = data_alloc.array;
     }
     else {
-      len = RNA_property_array_length(ptr, prop);
+      len = RNA_property_array_length(&ptr, prop);
     }
 
     /* Resolve the array from a new Python type. */
@@ -6938,9 +6934,9 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
         size_t data_ch_len;
 
         if (flag & PROP_DYNAMIC) {
-          ParameterDynAlloc *data_alloc = static_cast<ParameterDynAlloc *>(data);
-          data_ch = static_cast<const char *>(data_alloc->array);
-          data_ch_len = data_alloc->array_tot;
+          const ParameterDynAlloc &data_alloc = *static_cast<ParameterDynAlloc *>(data);
+          data_ch = static_cast<const char *>(data_alloc.array);
+          data_ch_len = data_alloc.array_tot;
           BLI_assert((data_ch == nullptr) || strlen(data_ch) == data_ch_len);
         }
         else {
@@ -6982,7 +6978,7 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
       case PROP_POINTER: {
         PointerRNA newptr;
         PointerRNA *newptr_p = nullptr;
-        StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
+        StructRNA *ptype = RNA_property_pointer_type(&ptr, &prop);
 
         if (flag_parameter & PARM_RNAPTR) {
           if (flag & PROP_THICK_WRAP) {
@@ -6995,7 +6991,7 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
           }
         }
         else {
-          if (RNA_struct_is_ID(ptype)) {
+          if (RNA_struct_is_ID(*ptype)) {
             newptr = RNA_id_pointer_create(static_cast<ID *>(*static_cast<void **>(data)));
           }
           else {
@@ -7003,14 +6999,13 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
              * and will break if a function returns a pointer from
              * another ID block, watch this! - it should at least be
              * easy to debug since they are all ID's */
-            newptr = RNA_pointer_create_discrete(
-                ptr->owner_id, ptype, *static_cast<void **>(data));
+            newptr = RNA_pointer_create_discrete(ptr.owner_id, ptype, *static_cast<void **>(data));
           }
           newptr_p = &newptr;
         }
 
         if (*newptr_p) {
-          ret = pyrna_struct_CreatePyObject(newptr_p);
+          ret = pyrna_struct_CreatePyObject(*newptr_p);
         }
         else {
           ret = Py_None;
@@ -7019,10 +7014,10 @@ static PyObject *pyrna_param_to_py(PointerRNA *ptr, PropertyRNA *prop, void *dat
         break;
       }
       case PROP_COLLECTION: {
-        CollectionVector *lb = static_cast<CollectionVector *>(data);
+        CollectionVector &lb = *static_cast<CollectionVector *>(data);
         ret = PyList_New(0);
-        for (PointerRNA &ptr_iter : lb->items) {
-          PyList_APPEND(ret, pyrna_struct_CreatePyObject(&ptr_iter));
+        for (PointerRNA &ptr_iter : lb.items) {
+          PyList_APPEND(ret, pyrna_struct_CreatePyObject(ptr_iter));
         }
         break;
       }
@@ -7061,25 +7056,25 @@ inline static PyObject *kwnames_get_item_string(PyObject *const *args,
 /**
  * \param parm_index: The argument index or -1 for keyword arguments.
  */
-static void pyrna_func_error_prefix(BPy_FunctionRNA *self,
-                                    PropertyRNA *parm,
+static void pyrna_func_error_prefix(const BPy_FunctionRNA &self,
+                                    const PropertyRNA *parm,
                                     const int parm_index,
                                     MutableCStr error)
 {
-  PointerRNA *self_ptr = &self->ptr.value();
-  FunctionRNA *self_func = self->func;
+  const PointerRNA &self_ptr = self.ptr.value();
+  const FunctionRNA *self_func = self.func;
   if (parm_index == -1) {
     SNPRINTF_UTF8(error,
                   "%.200s.%.200s(): error with keyword argument \"%.200s\" - ",
-                  RNA_struct_identifier(self_ptr->type),
-                  RNA_function_identifier(self_func),
+                  RNA_struct_identifier(self_ptr.type),
+                  RNA_function_identifier(*self_func),
                   RNA_property_identifier(parm));
   }
   else {
     SNPRINTF_UTF8(error,
                   "%.200s.%.200s(): error with argument %d, \"%.200s\" - ",
-                  RNA_struct_identifier(self_ptr->type),
-                  RNA_function_identifier(self_func),
+                  RNA_struct_identifier(self_ptr.type),
+                  RNA_function_identifier(*self_func),
                   parm_index + 1,
                   RNA_property_identifier(parm));
   }
@@ -7096,9 +7091,9 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
                                        PyObject *kwnames)
 {
   /* NOTE: both BPy_StructRNA and BPy_PropertyRNA can be used here. */
-  BPy_FunctionRNA *self = reinterpret_cast<BPy_FunctionRNA *>(callable);
-  PointerRNA *self_ptr = &self->ptr.value();
-  FunctionRNA *self_func = self->func;
+  BPy_FunctionRNA &self = *reinterpret_cast<BPy_FunctionRNA *>(callable);
+  PointerRNA *self_ptr = &self.ptr.value();
+  FunctionRNA *self_func = self.func;
 
   ParameterList parms;
   ParameterIterator iter;
@@ -7143,7 +7138,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
     PyC_FileAndNum(&fn, &lineno);
     printf("pyrna_func_call > %.200s.%.200s : %.200s:%d\n",
            RNA_struct_identifier(self_ptr->type),
-           RNA_function_identifier(self_func),
+           RNA_function_identifier(*self_func),
            fn,
            lineno);
   }
@@ -7165,26 +7160,26 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
   };
   PyObjectLink *py_coerce_ls = nullptr;
 
-  RNA_parameter_list_create(&parms, self_ptr, self_func);
-  RNA_parameter_list_begin(&parms, &iter);
-  parms_len = RNA_parameter_list_arg_count(&parms);
+  RNA_parameter_list_create(parms, self_ptr, *self_func);
+  RNA_parameter_list_begin(parms, iter);
+  parms_len = RNA_parameter_list_arg_count(parms);
   ret_len = 0;
 
   if (pyargs_len + pykw_len > parms_len) {
-    RNA_parameter_list_end(&iter);
+    RNA_parameter_list_end(iter);
     PyErr_Format(PyExc_TypeError,
                  "%.200s.%.200s(): takes at most %d arguments, got %d",
                  RNA_struct_identifier(self_ptr->type),
-                 RNA_function_identifier(self_func),
+                 RNA_function_identifier(*self_func),
                  parms_len,
                  pyargs_len + pykw_len);
     err = -1;
   }
 
   /* Parse function parameters. */
-  for (i = 0; iter.valid && err == 0; RNA_parameter_list_next(&iter)) {
+  for (i = 0; iter.valid && err == 0; RNA_parameter_list_next(iter)) {
     parm = iter.parm;
-    flag_parameter = RNA_parameter_flag(parm);
+    flag_parameter = RNA_parameter_flag(*parm);
     /* Only useful for single argument returns, we'll need another list loop for multiple. */
     if (flag_parameter & PARM_OUTPUT) {
       ret_len++;
@@ -7204,7 +7199,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
         PyErr_Format(PyExc_TypeError,
                      "%.200s.%.200s(): required parameter \"%.200s\" to be a keyword argument!",
                      RNA_struct_identifier(self_ptr->type),
-                     RNA_function_identifier(self_func),
+                     RNA_function_identifier(*self_func),
                      RNA_property_identifier(parm));
         err = -1;
         break;
@@ -7232,7 +7227,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
         PyErr_Format(PyExc_TypeError,
                      "%.200s.%.200s(): required parameter \"%.200s\" not specified",
                      RNA_struct_identifier(self_ptr->type),
-                     RNA_function_identifier(self_func),
+                     RNA_function_identifier(*self_func),
                      RNA_property_identifier(parm));
         err = -1;
         break;
@@ -7254,19 +7249,19 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
       char error_prefix[512];
 
       PyObject *value_coerce = nullptr;
-      err = pyrna_py_to_prop(&funcptr, parm, iter.data, item, "", &value_coerce);
+      err = pyrna_py_to_prop(funcptr, *parm, iter.data, item, "", &value_coerce);
 
       if (value_coerce) [[unlikely]] {
-        PyObjectLink *link = static_cast<PyObjectLink *>(alloca(sizeof(*link)));
-        link->next = py_coerce_ls;
-        link->ob = value_coerce;
-        py_coerce_ls = link;
+        PyObjectLink &link = *static_cast<PyObjectLink *>(alloca(sizeof(link)));
+        link.next = py_coerce_ls;
+        link.ob = value_coerce;
+        py_coerce_ls = &link;
       }
 
       if (err != 0) {
         PyErr_Clear(); /* Re-raise. */
         pyrna_func_error_prefix(self, parm, kw_arg ? -1 : i, error_prefix);
-        pyrna_py_to_prop(&funcptr, parm, iter.data, item, error_prefix, nullptr);
+        pyrna_py_to_prop(funcptr, *parm, iter.data, item, error_prefix, nullptr);
 
         break;
       }
@@ -7275,7 +7270,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
     i++; /* Current argument. */
   }
 
-  RNA_parameter_list_end(&iter);
+  RNA_parameter_list_end(iter);
 
   /* Check if we gave args that don't exist in the function
    * Printing the error is slow, but it should only happen when developing.
@@ -7302,8 +7297,8 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
       }
       else {
         /* Search for arg_name. */
-        RNA_parameter_list_begin(&parms, &iter);
-        for (; iter.valid; RNA_parameter_list_next(&iter)) {
+        RNA_parameter_list_begin(parms, iter);
+        for (; iter.valid; RNA_parameter_list_next(iter)) {
           parm = iter.parm;
           if (STREQ(arg_name, RNA_property_identifier(parm))) {
             found = true;
@@ -7311,7 +7306,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
           }
         }
 
-        RNA_parameter_list_end(&iter);
+        RNA_parameter_list_end(iter);
 
         if (found == false) {
           BLI_dynstr_appendf(bad_args, first ? "%s" : ", %s", arg_name);
@@ -7323,17 +7318,17 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
     /* List good args. */
     first = true;
 
-    RNA_parameter_list_begin(&parms, &iter);
-    for (; iter.valid; RNA_parameter_list_next(&iter)) {
+    RNA_parameter_list_begin(parms, iter);
+    for (; iter.valid; RNA_parameter_list_next(iter)) {
       parm = iter.parm;
-      if (RNA_parameter_flag(parm) & PARM_OUTPUT) {
+      if (RNA_parameter_flag(*parm) & PARM_OUTPUT) {
         continue;
       }
 
       BLI_dynstr_appendf(good_args, first ? "%s" : ", %s", RNA_property_identifier(parm));
       first = false;
     }
-    RNA_parameter_list_end(&iter);
+    RNA_parameter_list_end(iter);
 
     bad_args_str = BLI_dynstr_get_cstring(bad_args);
     good_args_str = BLI_dynstr_get_cstring(good_args);
@@ -7342,7 +7337,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
         PyExc_TypeError,
         "%.200s.%.200s(): was called with invalid keyword argument(s) (%s), expected (%s)",
         RNA_struct_identifier(self_ptr->type),
-        RNA_function_identifier(self_func),
+        RNA_function_identifier(*self_func),
         bad_args_str,
         good_args_str);
 
@@ -7363,7 +7358,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
     /* No need to print any reports. We will turn errors into Python exceptions, and
      * Python API calls should be silent and not print info or warning messages. */
     BKE_reports_init(&reports, RPT_STORE | RPT_PRINT_HANDLED_BY_OWNER);
-    RNA_function_call(C, &reports, self_ptr, self_func, &parms);
+    RNA_function_call(C, &reports, self_ptr, *self_func, &parms);
 
     err = BPy_reports_to_error(&reports, PyExc_RuntimeError, true);
 
@@ -7374,20 +7369,20 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
           ret = PyTuple_New(ret_len);
           i = 0; /* Arg index. */
 
-          RNA_parameter_list_begin(&parms, &iter);
+          RNA_parameter_list_begin(parms, iter);
 
-          for (; iter.valid; RNA_parameter_list_next(&iter)) {
+          for (; iter.valid; RNA_parameter_list_next(iter)) {
             parm = iter.parm;
 
-            if (RNA_parameter_flag(parm) & PARM_OUTPUT) {
-              PyTuple_SET_ITEM(ret, i++, pyrna_param_to_py(&funcptr, parm, iter.data));
+            if (RNA_parameter_flag(*parm) & PARM_OUTPUT) {
+              PyTuple_SET_ITEM(ret, i++, pyrna_param_to_py(funcptr, *parm, iter.data));
             }
           }
 
-          RNA_parameter_list_end(&iter);
+          RNA_parameter_list_end(iter);
         }
         else {
-          ret = pyrna_param_to_py(&funcptr, pret_single, retdata_single);
+          ret = pyrna_param_to_py(funcptr, *pret_single, retdata_single);
         }
 
         /* Possible there is an error in conversion. */
@@ -7403,7 +7398,7 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
   if (PyList_GET_SIZE(string_free_ls)) {
     printf("%.200s.%.200s(): has %d strings\n",
            RNA_struct_identifier(self_ptr->type),
-           RNA_function_identifier(self_func),
+           RNA_function_identifier(*self_func),
            int(PyList_GET_SIZE(string_free_ls)));
   }
 #  endif
@@ -7412,8 +7407,8 @@ static PyObject *pyrna_func_vectorcall(PyObject *callable,
 #endif
 
   /* Cleanup. */
-  RNA_parameter_list_end(&iter);
-  RNA_parameter_list_free(&parms);
+  RNA_parameter_list_end(iter);
+  RNA_parameter_list_free(parms);
 
   if (py_coerce_ls) [[unlikely]] {
     for (PyObjectLink *link = py_coerce_ls; link; link = link->next) {
@@ -7440,9 +7435,9 @@ static PyObject *pyrna_func_doc_get(BPy_FunctionRNA *self, void * /*closure*/)
 
   ret = PyUnicode_FromFormat("%.200s.%.200s(%.200s)\n%s",
                              RNA_struct_identifier(self->ptr->type),
-                             RNA_function_identifier(self->func),
+                             RNA_function_identifier(*self->func),
                              args.c_str(),
-                             RNA_function_ui_description(self->func));
+                             RNA_function_ui_description(*self->func));
 
   return ret;
 }
@@ -7712,25 +7707,25 @@ static void pyrna_struct_dealloc(PyObject *self)
   PyObject *error_type, *error_value, *error_traceback;
   PyErr_Fetch(&error_type, &error_value, &error_traceback);
 
-  BPy_StructRNA *self_struct = reinterpret_cast<BPy_StructRNA *>(self);
+  BPy_StructRNA &self_struct = *reinterpret_cast<BPy_StructRNA *>(self);
 
 #ifdef PYRNA_FREE_SUPPORT
-  if (self_struct->freeptr && *self_struct->ptr) {
-    IDP_FreeProperty(self_struct->ptr->data);
-    self_struct->ptr->data = nullptr;
+  if (self_struct.freeptr && *self_struct.ptr) {
+    IDP_FreeProperty(self_struct.ptr->data);
+    self_struct.ptr->data = nullptr;
   }
 #endif /* PYRNA_FREE_SUPPORT */
 
 #ifdef USE_WEAKREFS
-  if (self_struct->in_weakreflist != nullptr) {
+  if (self_struct.in_weakreflist != nullptr) {
     PyObject_ClearWeakRefs(self);
   }
 #endif
 
 #ifdef USE_PYRNA_STRUCT_REFERENCE
-  if (self_struct->reference) {
+  if (self_struct.reference) {
     PyObject_GC_UnTrack(self);
-    pyrna_struct_clear(self_struct);
+    pyrna_struct_clear(&self_struct);
   }
   else {
     PyTypeObject *base = Py_TYPE(self)->tp_base;
@@ -7742,7 +7737,7 @@ static void pyrna_struct_dealloc(PyObject *self)
   }
 #endif /* !USE_PYRNA_STRUCT_REFERENCE */
 
-  self_struct->ptr.~optional();
+  self_struct.ptr.~optional();
 
   Py_TYPE(self)->tp_free(self);
 
@@ -8099,14 +8094,14 @@ static void pyrna_property_dealloc(PyObject *self)
   PyObject *error_type, *error_value, *error_traceback;
   PyErr_Fetch(&error_type, &error_value, &error_traceback);
 
-  BPy_PropertyRNA *self_property = reinterpret_cast<BPy_PropertyRNA *>(self);
+  const BPy_PropertyRNA &self_property = *reinterpret_cast<BPy_PropertyRNA *>(self);
 #ifdef USE_WEAKREFS
-  if (self_property->in_weakreflist != nullptr) {
+  if (self_property.in_weakreflist != nullptr) {
     PyObject_ClearWeakRefs(self);
   }
 #endif
 
-  self_property->ptr.~optional();
+  self_property.ptr.~optional();
 
   Py_TYPE(self)->tp_free(self);
 
@@ -8322,17 +8317,17 @@ static void pyrna_prop_collection_iter_dealloc(PyObject *self)
   PyObject *error_type, *error_value, *error_traceback;
   PyErr_Fetch(&error_type, &error_value, &error_traceback);
 
-  BPy_PropertyCollectionIterRNA *self_property = reinterpret_cast<BPy_PropertyCollectionIterRNA *>(
-      self);
+  BPy_PropertyCollectionIterRNA &self_property =
+      *reinterpret_cast<BPy_PropertyCollectionIterRNA *>(self);
 #  ifdef USE_WEAKREFS
-  if (self_property->in_weakreflist != nullptr) {
+  if (self_property.in_weakreflist != nullptr) {
     PyObject_ClearWeakRefs(self);
   }
 #  endif
 
-  if (self_property->iter.has_value()) {
-    RNA_property_collection_end(&self_property->iter.value());
-    self_property->iter.reset();
+  if (self_property.iter.has_value()) {
+    RNA_property_collection_end(&self_property.iter.value());
+    self_property.iter.reset();
   }
 
   Py_TYPE(self)->tp_free(self);
@@ -8368,27 +8363,26 @@ static PyObject *pyrna_prop_collection_iter_CreatePyObject(PointerRNA *ptr, Prop
 
 static PyObject *pyrna_prop_collection_iter(PyObject *self)
 {
-  BPy_PropertyRNA *self_property = reinterpret_cast<BPy_PropertyRNA *>(self);
-  return pyrna_prop_collection_iter_CreatePyObject(&self_property->ptr.value(),
-                                                   self_property->prop);
+  BPy_PropertyRNA &self_property = *reinterpret_cast<BPy_PropertyRNA *>(self);
+  return pyrna_prop_collection_iter_CreatePyObject(&self_property.ptr.value(), self_property.prop);
 }
 
 static PyObject *pyrna_prop_collection_iter_next(PyObject *self)
 {
-  BPy_PropertyCollectionIterRNA *self_property = reinterpret_cast<BPy_PropertyCollectionIterRNA *>(
-      self);
-  if (self_property->iter->valid == false) {
+  BPy_PropertyCollectionIterRNA &self_property =
+      *reinterpret_cast<BPy_PropertyCollectionIterRNA *>(self);
+  if (self_property.iter->valid == false) {
     /* Free collection iterator immediately before tp_dealloc, to break cycles the GC can not
      * solve, between e.g. USE_PYRNA_STRUCT_REFERENCE and RNA_DepsgraphIterator.py_instance. */
-    if (self_property->iter.has_value()) {
-      RNA_property_collection_end(&self_property->iter.value());
-      self_property->iter.reset();
+    if (self_property.iter.has_value()) {
+      RNA_property_collection_end(&self_property.iter.value());
+      self_property.iter.reset();
     }
     PyErr_SetNone(PyExc_StopIteration);
     return nullptr;
   }
 
-  PyObject *iter_data = pyrna_struct_CreatePyObject(&self_property->iter->ptr);
+  PyObject *iter_data = pyrna_struct_CreatePyObject(self_property.iter->ptr);
 
 #  ifdef USE_PYRNA_STRUCT_REFERENCE
   if (iter_data) { /* Unlikely, but may fail. */
@@ -8403,7 +8397,7 @@ static PyObject *pyrna_prop_collection_iter_next(PyObject *self)
   }
 #  endif /* !USE_PYRNA_STRUCT_REFERENCE */
 
-  RNA_property_collection_next(&self_property->iter.value());
+  RNA_property_collection_next(&self_property.iter.value());
 
   return iter_data;
 }
@@ -8477,13 +8471,13 @@ PyTypeObject pyrna_func_Type = {
     /*tp_vectorcall*/ nullptr,
 };
 
-static PyObject *pyrna_func_CreatePyObject(const PointerRNA *ptr, FunctionRNA *func)
+static PyObject *pyrna_func_CreatePyObject(const PointerRNA &ptr, FunctionRNA *func)
 {
   PyObject *self = pyrna_func_Type.tp_alloc(&pyrna_func_Type, 0);
   BPy_FunctionRNA *pyfunc = reinterpret_cast<BPy_FunctionRNA *>(self);
   if (pyfunc) {
     pyfunc->func = func;
-    pyfunc->ptr = *ptr;
+    pyfunc->ptr = ptr;
     pyfunc->vectorcall = pyrna_func_vectorcall;
   }
 
@@ -8503,15 +8497,15 @@ static void pyrna_func_dealloc(PyObject *self)
   PyObject *error_type, *error_value, *error_traceback;
   PyErr_Fetch(&error_type, &error_value, &error_traceback);
 
-  BPy_FunctionRNA *self_func = reinterpret_cast<BPy_FunctionRNA *>(self);
+  const BPy_FunctionRNA &self_func = *reinterpret_cast<BPy_FunctionRNA *>(self);
 
 #ifdef USE_WEAKREFS
-  if (self_func->in_weakreflist != nullptr) {
+  if (self_func.in_weakreflist != nullptr) {
     PyObject_ClearWeakRefs(self);
   }
 #endif
 
-  self_func->ptr.~optional();
+  self_func.ptr.~optional();
 
   Py_TYPE(self)->tp_free(self);
 
@@ -8521,7 +8515,7 @@ static void pyrna_func_dealloc(PyObject *self)
 
 /** \} */
 
-static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
+static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA &srna)
 {
   Py_INCREF(newclass);
 
@@ -8535,7 +8529,7 @@ static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
    * having an instance within a type looks wrong, but this instance _is_ an RNA type. */
 
   /* Python deals with the circular reference. */
-  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, srna);
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, &srna);
 
   /* NOTE: using `pyrna_struct_CreatePyObject(&ptr)` is close to what is needed,
    * however the it isn't correct because the result of:
@@ -8545,9 +8539,9 @@ static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
    * take this as an argument it's such a corner case that using a lower level
    * function that takes the type is preferable. */
   {
-    BLI_assert(RNA_struct_instance(&ptr) == nullptr);
+    BLI_assert(RNA_struct_instance(ptr) == nullptr);
     PyTypeObject *tp = reinterpret_cast<PyTypeObject *>(pyrna_srna_Subtype(RNA_Struct));
-    PyObject *item = pyrna_struct_CreatePyObject_from_type(&ptr, tp, nullptr);
+    PyObject *item = pyrna_struct_CreatePyObject_from_type(ptr, tp, nullptr);
     Py_DECREF(tp); /* `srna` owns, can't hold a reference. */
 
     /* NOTE: must set the class not the `__dict__`
@@ -8558,16 +8552,16 @@ static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
 
   /* Add `staticmethod` and `classmethod` functions. */
   {
-    const PointerRNA func_ptr = {nullptr, srna, nullptr};
+    const PointerRNA func_ptr = {nullptr, &srna, nullptr};
     Span<std::unique_ptr<FunctionRNA>> lb = RNA_struct_type_functions(srna);
     for (const std::unique_ptr<FunctionRNA> &link : lb) {
-      FunctionRNA *func = link.get();
+      FunctionRNA &func = *link.get();
       const int flag = RNA_function_flag(func);
       if ((flag & FUNC_NO_SELF) &&         /* Is `staticmethod` or `classmethod`. */
           (flag & FUNC_REGISTER) == false) /* Is not for registration. */
       {
         /* We may want to set the type of this later. */
-        PyObject *func_py = pyrna_func_CreatePyObject(&func_ptr, func);
+        PyObject *func_py = pyrna_func_CreatePyObject(func_ptr, &func);
         PyObject_SetAttrString(newclass, RNA_function_identifier(func), func_py);
         Py_DECREF(func_py);
       }
@@ -8580,7 +8574,7 @@ static void pyrna_subtype_set_rna(PyObject *newclass, StructRNA *srna)
 /**
  * \return borrowed reference.
  */
-static PyObject *pyrna_srna_PyBase(StructRNA *srna)
+static PyObject *pyrna_srna_PyBase(StructRNA &srna)
 {
   /* Assume RNA_struct_py_type_get(srna) was already checked. */
   StructRNA *base;
@@ -8590,7 +8584,7 @@ static PyObject *pyrna_srna_PyBase(StructRNA *srna)
   /* Get the base type. */
   base = RNA_struct_base(srna);
 
-  if (base && base != srna) {
+  if (base && base != &srna) {
     // printf("debug subtype %s %p\n", RNA_struct_identifier(srna), srna);
     py_base = pyrna_srna_Subtype(base);  //, bpy_types_dict);
     Py_DECREF(py_base);                  /* `srna` owns, this is only to pass as an argument. */
@@ -8618,11 +8612,11 @@ void BPY_rna_types_dict_set(PyObject *dict)
  *
  * \return borrowed reference.
  */
-static PyObject *pyrna_srna_ExternalType(StructRNA *srna)
+static PyObject *pyrna_srna_ExternalType(StructRNA &srna)
 {
   BLI_assert(bpy_types_dict);
 
-  const char *idname = RNA_struct_identifier(srna);
+  const char *idname = RNA_struct_identifier(&srna);
   PyObject *newclass = PyDict_GetItemString(bpy_types_dict, idname);
 
   /* Sanity check, could skip this unless in debug mode. */
@@ -8633,8 +8627,8 @@ static PyObject *pyrna_srna_ExternalType(StructRNA *srna)
     /* Can do this, but faster not to. */
     // PyObject *bases = PyObject_GetAttrString(newclass, "__bases__");
     PyObject *tp_bases = (reinterpret_cast<PyTypeObject *>(newclass))->tp_bases;
-    PyObject *tp_slots = PyDict_GetItem((reinterpret_cast<PyTypeObject *>(newclass))->tp_dict,
-                                        bpy_intern_str___slots__);
+    const PyObject *tp_slots = PyDict_GetItem(
+        (reinterpret_cast<PyTypeObject *>(newclass))->tp_dict, bpy_intern_str___slots__);
 
     if (tp_slots == nullptr) {
       CLOG_ERROR(
@@ -8642,7 +8636,7 @@ static PyObject *pyrna_srna_ExternalType(StructRNA *srna)
       newclass = nullptr;
     }
     else if (PyTuple_GET_SIZE(tp_bases)) {
-      PyObject *base = PyTuple_GET_ITEM(tp_bases, 0);
+      const PyObject *base = PyTuple_GET_ITEM(tp_bases, 0);
 
       if (base_compare != base) {
         char pyob_info[256];
@@ -8675,12 +8669,12 @@ static PyObject *pyrna_srna_Subtype(StructRNA *srna)
   if (srna == nullptr) {
     newclass = nullptr; /* Nothing to do. */
   } /* The class may have already been declared & allocated. */
-  else if ((newclass = static_cast<PyObject *>(RNA_struct_py_type_get(srna)))) {
+  else if ((newclass = static_cast<PyObject *>(RNA_struct_py_type_get(*srna)))) {
     /* Add a reference for the return value. */
     Py_INCREF(newclass);
   } /* Check if `_bpy_types.py` module has the class defined in it. */
-  else if ((newclass = pyrna_srna_ExternalType(srna))) {
-    pyrna_subtype_set_rna(newclass, srna);
+  else if ((newclass = pyrna_srna_ExternalType(*srna))) {
+    pyrna_subtype_set_rna(newclass, *srna);
     /* Add a reference for the return value. */
     Py_INCREF(newclass);
   } /* Create a new class instance with the C API
@@ -8696,13 +8690,13 @@ static PyObject *pyrna_srna_Subtype(StructRNA *srna)
      */
 
     /* Assume `RNA_struct_py_type_get(srna)` was already checked. */
-    PyObject *py_base = pyrna_srna_PyBase(srna);
+    PyObject *py_base = pyrna_srna_PyBase(*srna);
     PyObject *metaclass;
     const char *idname = RNA_struct_identifier(srna);
 
 /* Remove `__doc__` for now because we don't need it to generate docs. */
 #if 0
-    const char *descr = RNA_struct_ui_description(srna);
+    const char *descr = RNA_struct_ui_description(*srna);
     if (!descr) {
       descr = "(no docs)";
     }
@@ -8759,7 +8753,7 @@ static PyObject *pyrna_srna_Subtype(StructRNA *srna)
 
     if (newclass) {
       /* srna owns one, and the other is owned by the caller. */
-      pyrna_subtype_set_rna(newclass, srna);
+      pyrna_subtype_set_rna(newclass, *srna);
     }
     else {
       /* This should not happen. */
@@ -8774,19 +8768,19 @@ static PyObject *pyrna_srna_Subtype(StructRNA *srna)
 /**
  * Use for sub-typing so we know which SRNA is used for a #PointerRNA.
  */
-static StructRNA *srna_from_ptr(PointerRNA *ptr)
+static StructRNA *srna_from_ptr(PointerRNA &ptr)
 {
-  if (ptr->type == RNA_Struct) {
-    return static_cast<StructRNA *>(ptr->data);
+  if (ptr.type == RNA_Struct) {
+    return static_cast<StructRNA *>(ptr.data);
   }
 
-  return ptr->type;
+  return ptr.type;
 }
 
 /**
  * \return new reference.
  */
-static PyObject *pyrna_struct_Subtype(PointerRNA *ptr)
+static PyObject *pyrna_struct_Subtype(PointerRNA &ptr)
 {
   return pyrna_srna_Subtype(srna_from_ptr(ptr));
 }
@@ -8799,13 +8793,13 @@ static PyObject *pyrna_struct_Subtype(PointerRNA *ptr)
  *
  * \return new reference.
  */
-static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA *ptr,
+static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA &ptr,
                                                        PyTypeObject *tp,
                                                        void **instance)
 {
   /* Pass the PointerRNA to `__new__`/`__init__` functions as an opaque PyCapsule object. */
   PyObject *pyptr_rna = PyCapsule_New(
-      const_cast<PointerRNA *>(ptr), BPy_capsule_PointerRNA_identifier, nullptr);
+      const_cast<PointerRNA *>(&ptr), BPy_capsule_PointerRNA_identifier, nullptr);
 
   BPy_StructRNA *pyrna = nullptr;
   if (tp) {
@@ -8813,7 +8807,7 @@ static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA *ptr,
         PyObject_CallOneArg(reinterpret_cast<PyObject *>(tp), pyptr_rna));
   }
   else {
-    CLOG_WARN(BPY_LOG_RNA, "could not make type '%s'", RNA_struct_identifier(ptr->type));
+    CLOG_WARN(BPY_LOG_RNA, "could not make type '%s'", RNA_struct_identifier(ptr.type));
 
     pyrna = reinterpret_cast<BPy_StructRNA *>(
         PyObject_CallOneArg(reinterpret_cast<PyObject *>(&pyrna_struct_Type), pyptr_rna));
@@ -8859,19 +8853,19 @@ static PyObject *pyrna_struct_CreatePyObject_from_type(const PointerRNA *ptr,
   // PyC_ObSpit("NewStructRNA: ", (PyObject *)pyrna);
 
 #ifdef USE_PYRNA_INVALIDATE_WEAKREF
-  if (ptr->owner_id) {
-    id_weakref_pool_add(ptr->owner_id, (BPy_DummyPointerRNA *)pyrna);
+  if (ptr.owner_id) {
+    id_weakref_pool_add(ptr.owner_id, (BPy_DummyPointerRNA *)pyrna);
   }
 #endif
 
   return reinterpret_cast<PyObject *>(pyrna);
 }
 
-PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
+PyObject *pyrna_struct_CreatePyObject(PointerRNA &ptr)
 {
   /* NOTE: don't rely on this to return None since nullptr data with a valid type can often crash.
    * Operator RNA can have null data with a type set; only treat untyped pointers as None. */
-  if (!ptr->has_type()) {
+  if (!ptr.has_type()) {
     Py_RETURN_NONE;
   }
 
@@ -8879,12 +8873,12 @@ PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
 
   /* NOTE(@ideasman42): New in 2.8x, since not many types support instancing
    * we may want to use a flag to avoid looping over all classes. */
-  void **instance = *ptr ? RNA_struct_instance(ptr) : nullptr;
+  void **instance = ptr ? RNA_struct_instance(ptr) : nullptr;
   if (instance && *instance) {
     pyrna = static_cast<BPy_StructRNA *>(*instance);
 
     /* Refine may have changed types after the first instance was created. */
-    if (ptr->type == pyrna->ptr->type) {
+    if (ptr.type == pyrna->ptr->type) {
       Py_INCREF(pyrna);
       return reinterpret_cast<PyObject *>(pyrna);
     }
@@ -8903,23 +8897,23 @@ PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
   return reinterpret_cast<PyObject *>(pyrna);
 }
 
-PyObject *pyrna_struct_CreatePyObject_with_primitive_support(PointerRNA *ptr)
+PyObject *pyrna_struct_CreatePyObject_with_primitive_support(PointerRNA &ptr)
 {
-  if (ptr->type == RNA_PrimitiveString) {
-    const PrimitiveStringRNA *data = static_cast<const PrimitiveStringRNA *>(ptr->data);
-    return PyC_UnicodeFromBytes(data->value);
+  if (ptr.type == RNA_PrimitiveString) {
+    const PrimitiveStringRNA &data = *static_cast<const PrimitiveStringRNA *>(ptr.data);
+    return PyC_UnicodeFromBytes(data.value);
   }
-  if (ptr->type == RNA_PrimitiveInt) {
-    const PrimitiveIntRNA *data = static_cast<const PrimitiveIntRNA *>(ptr->data);
-    return PyLong_FromLong(data->value);
+  if (ptr.type == RNA_PrimitiveInt) {
+    const PrimitiveIntRNA &data = *static_cast<const PrimitiveIntRNA *>(ptr.data);
+    return PyLong_FromLong(data.value);
   }
-  if (ptr->type == RNA_PrimitiveFloat) {
-    const PrimitiveFloatRNA *data = static_cast<const PrimitiveFloatRNA *>(ptr->data);
-    return PyFloat_FromDouble(data->value);
+  if (ptr.type == RNA_PrimitiveFloat) {
+    const PrimitiveFloatRNA &data = *static_cast<const PrimitiveFloatRNA *>(ptr.data);
+    return PyFloat_FromDouble(data.value);
   }
-  if (ptr->type == RNA_PrimitiveBoolean) {
-    const PrimitiveBooleanRNA *data = static_cast<const PrimitiveBooleanRNA *>(ptr->data);
-    return PyBool_FromLong(data->value);
+  if (ptr.type == RNA_PrimitiveBoolean) {
+    const PrimitiveBooleanRNA &data = *static_cast<const PrimitiveBooleanRNA *>(ptr.data);
+    return PyBool_FromLong(data.value);
   }
   return pyrna_struct_CreatePyObject(ptr);
 }
@@ -8927,11 +8921,11 @@ PyObject *pyrna_struct_CreatePyObject_with_primitive_support(PointerRNA *ptr)
 PyObject *pyrna_prop_CreatePyObject(PointerRNA *ptr, PropertyRNA *prop)
 {
   PyTypeObject *type;
-  if (RNA_property_array_check(prop)) {
+  if (RNA_property_array_check(*prop)) {
     type = &pyrna_prop_array_Type;
   }
-  else if (RNA_property_type(prop) == PROP_COLLECTION) {
-    if (RNA_property_flag(prop) & PROP_IDPROPERTY) {
+  else if (RNA_property_type(*prop) == PROP_COLLECTION) {
+    if (RNA_property_flag(*prop) & PROP_IDPROPERTY) {
       type = &pyrna_prop_collection_idprop_Type;
     }
     else {
@@ -8975,7 +8969,7 @@ PyObject *pyrna_id_CreatePyObject(ID *id)
 {
   if (id) {
     PointerRNA ptr = RNA_id_pointer_create(id);
-    return pyrna_struct_CreatePyObject(&ptr);
+    return pyrna_struct_CreatePyObject(ptr);
   }
 
   Py_RETURN_NONE;
@@ -8995,7 +8989,7 @@ bool pyrna_id_FromPyObject(PyObject *obj, ID **id)
 bool pyrna_id_CheckPyObject(PyObject *obj)
 {
   return BPy_StructRNA_Check(obj) &&
-         RNA_struct_is_ID((reinterpret_cast<BPy_StructRNA *>(obj))->ptr->type);
+         RNA_struct_is_ID(*(reinterpret_cast<BPy_StructRNA *>(obj))->ptr->type);
 }
 
 bool pyrna_struct_CheckPyObject(PyObject *obj)
@@ -9052,7 +9046,7 @@ void BPY_rna_init()
 
 #ifdef USE_PYRNA_INVALIDATE_WEAKREF
   BLI_assert(id_weakref_pool == nullptr);
-  id_weakref_pool = BLI_ghash_ptr_new("rna_global_pool");
+  id_weakref_pool = &BLI_ghash_ptr_new("rna_global_pool");
 #endif
 }
 
@@ -9063,16 +9057,16 @@ void BPY_rna_exit()
    * If they were in fact freed by Blender, printing their names
    * will crash giving a useful error with address sanitizer. The likely cause
    * for this list not being empty is a missing call to: #BKE_libblock_free_data_py. */
-  const int id_weakref_pool_len = BLI_ghash_len(id_weakref_pool);
+  const int id_weakref_pool_len = BLI_ghash_len(*id_weakref_pool);
   if (id_weakref_pool_len != 0) {
     printf("Found %d unreleased ID's\n", id_weakref_pool_len);
     GHashIterator gh_iter;
-    GHASH_ITER (gh_iter, id_weakref_pool) {
-      ID *id = static_cast<ID *>(BLI_ghashIterator_getKey(&gh_iter));
-      printf("ID: %s\n", id->name);
+    GHASH_ITER (gh_iter, *id_weakref_pool) {
+      const ID &id = *static_cast<ID *>(BLI_ghashIterator_getKey(gh_iter));
+      printf("ID: %s\n", id.name);
     }
   }
-  BLI_ghash_free(id_weakref_pool, nullptr, id_weakref_pool_free_value_fn);
+  BLI_ghash_free(*id_weakref_pool, nullptr, id_weakref_pool_free_value_fn);
   id_weakref_pool = nullptr;
 #endif
 }
@@ -9085,7 +9079,7 @@ PyObject *BPY_rna_module()
 
   /* For now, return the base RNA type rather than a real module. */
   PointerRNA ptr = RNA_main_pointer_create(G_MAIN);
-  pyrna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(&ptr));
+  pyrna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(ptr));
 
   rna_module_ptr = &pyrna->ptr.value();
   return reinterpret_cast<PyObject *>(pyrna);
@@ -9111,7 +9105,7 @@ PyObject *BPY_rna_doc()
   /* For now, return the base RNA type rather than a real module. */
   PointerRNA ptr = RNA_blender_rna_pointer_create();
 
-  return pyrna_struct_CreatePyObject(&ptr);
+  return pyrna_struct_CreatePyObject(ptr);
 }
 #endif
 
@@ -9134,8 +9128,8 @@ struct BPy_TypesModule_State {
 
 static PyObject *bpy_types_module_getattro(PyObject *self, PyObject *pyname)
 {
-  BPy_TypesModule_State *state = static_cast<BPy_TypesModule_State *>(PyModule_GetState(self));
-  BLI_assert(state->ptr.has_value());
+  BPy_TypesModule_State &state = *static_cast<BPy_TypesModule_State *>(PyModule_GetState(self));
+  BLI_assert(state.ptr.has_value());
 
   PointerRNA newptr;
   PyObject *ret;
@@ -9145,9 +9139,8 @@ static PyObject *bpy_types_module_getattro(PyObject *self, PyObject *pyname)
     PyErr_SetString(PyExc_AttributeError, "bpy.types: __getattr__ must be a string");
     ret = nullptr;
   }
-  else if (RNA_property_collection_lookup_string(&state->ptr.value(), state->prop, name, &newptr))
-  {
-    ret = pyrna_struct_Subtype(&newptr);
+  else if (RNA_property_collection_lookup_string(state.ptr.value(), *state.prop, name, newptr)) {
+    ret = pyrna_struct_Subtype(newptr);
     if (ret == nullptr) {
       PyErr_Format(PyExc_RuntimeError,
                    "bpy.types.%.200s subtype could not be generated, this is a bug!",
@@ -9170,13 +9163,13 @@ static PyObject *bpy_types_module_getattro(PyObject *self, PyObject *pyname)
 
 static PyObject *bpy_types_module_dir(PyObject *self)
 {
-  BPy_TypesModule_State *state = static_cast<BPy_TypesModule_State *>(PyModule_GetState(self));
-  BLI_assert(state->ptr.has_value());
+  BPy_TypesModule_State &state = *static_cast<BPy_TypesModule_State *>(PyModule_GetState(self));
+  BLI_assert(state.ptr.has_value());
 
   PyObject *ret = PyList_New(0);
 
-  RNA_PROP_BEGIN (&state->ptr.value(), itemptr, state->prop) {
-    StructRNA *srna = static_cast<StructRNA *>(itemptr.data);
+  RNA_PROP_BEGIN (&state.ptr.value(), itemptr, state.prop) {
+    const StructRNA *srna = static_cast<StructRNA *>(itemptr.data);
     PyList_APPEND(ret, PyUnicode_FromString(RNA_struct_identifier(srna)));
   }
   RNA_PROP_END;
@@ -9222,10 +9215,10 @@ static void bpy_types_module_free(void *self)
    * Python. In that sense, it is way closer to `tp_finalize`. */
 
   PyObject *submodule = static_cast<PyObject *>(self);
-  BPy_TypesModule_State *state = static_cast<BPy_TypesModule_State *>(
+  const BPy_TypesModule_State &state = *static_cast<BPy_TypesModule_State *>(
       PyModule_GetState(submodule));
 
-  state->ptr.~optional();
+  state.ptr.~optional();
 }
 
 PyDoc_STRVAR(
@@ -9247,11 +9240,11 @@ static PyModuleDef bpy_types_module_def = {
 PyObject *BPY_rna_types()
 {
   PyObject *submodule = PyModule_Create(&bpy_types_module_def);
-  BPy_TypesModule_State *state = static_cast<BPy_TypesModule_State *>(
+  BPy_TypesModule_State &state = *static_cast<BPy_TypesModule_State *>(
       PyModule_GetState(submodule));
 
-  state->ptr = RNA_blender_rna_pointer_create();
-  state->prop = RNA_struct_find_property(&state->ptr.value(), "structs");
+  state.ptr = RNA_blender_rna_pointer_create();
+  state.prop = RNA_struct_find_property(&state.ptr.value(), "structs");
 
   /* Internal base types we have no other accessors for. */
   {
@@ -9287,9 +9280,9 @@ void BPY_rna_types_finalize_external_types(PyObject *submodule)
    * however classes can also be accessed via `bpy.types.ID.__subclasses__()`
    * which doesn't ensure the `bl_rna` is set. See: #127127. */
 
-  BPy_TypesModule_State *state = static_cast<BPy_TypesModule_State *>(
+  BPy_TypesModule_State &state = *static_cast<BPy_TypesModule_State *>(
       PyModule_GetState(submodule));
-  BLI_assert(state->ptr.has_value());
+  BLI_assert(state.ptr.has_value());
 
   PyObject *arg_key, *arg_value;
   Py_ssize_t arg_pos = 0;
@@ -9304,9 +9297,8 @@ void BPY_rna_types_finalize_external_types(PyObject *submodule)
         "Members of _bpy_types.py which are not StructRNA sub-classes must use a \"_\" prefix!");
 
     PointerRNA newptr;
-    if (RNA_property_collection_lookup_string(&state->ptr.value(), state->prop, key_str, &newptr))
-    {
-      StructRNA *srna = srna_from_ptr(&newptr);
+    if (RNA_property_collection_lookup_string(state.ptr.value(), *state.prop, key_str, newptr)) {
+      StructRNA &srna = *srna_from_ptr(newptr);
       /* Within the Python logic of `./scripts/modules/_bpy_types.py`
        * it's possible this was already initialized. */
       if (RNA_struct_py_type_get(srna) == nullptr) {
@@ -9343,10 +9335,10 @@ StructRNA *pyrna_struct_as_srna(PyObject *self, const bool parent, const char *e
 
   /* Unfortunately PyObject_GetAttrString won't look up this types tp_dict first :/ */
   if (PyType_Check(self)) {
-    PyTypeObject *py_type = reinterpret_cast<PyTypeObject *>(self);
-    if (py_type->tp_dict) {
+    PyTypeObject &py_type = *reinterpret_cast<PyTypeObject *>(self);
+    if (py_type.tp_dict) {
       py_srna = reinterpret_cast<BPy_StructRNA *>(
-          PyDict_GetItem(py_type->tp_dict, bpy_intern_str_bl_rna));
+          PyDict_GetItem(py_type.tp_dict, bpy_intern_str_bl_rna));
       Py_XINCREF(py_srna);
     }
   }
@@ -9394,7 +9386,7 @@ StructRNA *pyrna_struct_as_srna(PyObject *self, const bool parent, const char *e
 
 const PointerRNA *pyrna_struct_as_ptr(PyObject *py_obj, const StructRNA *srna)
 {
-  BPy_StructRNA *bpy_srna = reinterpret_cast<BPy_StructRNA *>(py_obj);
+  const BPy_StructRNA *bpy_srna = reinterpret_cast<BPy_StructRNA *>(py_obj);
   if (!BPy_StructRNA_Check(py_obj) || !RNA_struct_is_a(bpy_srna->ptr->type, srna)) {
     PyErr_Format(PyExc_TypeError,
                  "Expected a \"bpy.types.%.200s\" not a \"%.200s\"",
@@ -9402,7 +9394,7 @@ const PointerRNA *pyrna_struct_as_ptr(PyObject *py_obj, const StructRNA *srna)
                  Py_TYPE(py_obj)->tp_name);
     return nullptr;
   }
-  PYRNA_STRUCT_CHECK_OBJ(bpy_srna);
+  PYRNA_STRUCT_CHECK_OBJ(*bpy_srna);
   return &bpy_srna->ptr.value();
 }
 
@@ -9417,10 +9409,10 @@ const PointerRNA *pyrna_struct_as_ptr_or_null(PyObject *py_obj, const StructRNA 
 
 int pyrna_struct_as_ptr_parse(PyObject *o, void *p)
 {
-  BPy_StructRNA_Parse *srna_parse = static_cast<BPy_StructRNA_Parse *>(p);
-  BLI_assert(srna_parse->type != nullptr);
-  srna_parse->ptr = pyrna_struct_as_ptr(o, srna_parse->type);
-  if (srna_parse->ptr == nullptr) {
+  BPy_StructRNA_Parse &srna_parse = *static_cast<BPy_StructRNA_Parse *>(p);
+  BLI_assert(srna_parse.type != nullptr);
+  srna_parse.ptr = pyrna_struct_as_ptr(o, srna_parse.type);
+  if (srna_parse.ptr == nullptr) {
     return 0;
   }
   return 1;
@@ -9428,10 +9420,10 @@ int pyrna_struct_as_ptr_parse(PyObject *o, void *p)
 
 int pyrna_struct_as_ptr_or_null_parse(PyObject *o, void *p)
 {
-  BPy_StructRNA_Parse *srna_parse = static_cast<BPy_StructRNA_Parse *>(p);
-  BLI_assert(srna_parse->type != nullptr);
-  srna_parse->ptr = pyrna_struct_as_ptr_or_null(o, srna_parse->type);
-  if (srna_parse->ptr == nullptr) {
+  BPy_StructRNA_Parse &srna_parse = *static_cast<BPy_StructRNA_Parse *>(p);
+  BLI_assert(srna_parse.type != nullptr);
+  srna_parse.ptr = pyrna_struct_as_ptr_or_null(o, srna_parse.type);
+  if (srna_parse.ptr == nullptr) {
     return 0;
   }
   return 1;
@@ -9462,7 +9454,7 @@ StructRNA *srna_from_self(PyObject *self, const char *error_prefix)
 /** \name RNA Class Registration: Deferred
  * \{ */
 
-static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item)
+static int deferred_register_prop(StructRNA &srna, PyObject *key, PyObject *item)
 {
   if (!BPy_PropDeferred_CheckTypeExact(item)) {
     /* No error, ignoring. */
@@ -9476,8 +9468,8 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
 
   /* Show the function name in errors to help give context. */
   BLI_assert(PyCFunction_CheckExact(py_func));
-  PyMethodDef *py_func_method_def = (reinterpret_cast<PyCFunctionObject *>(py_func))->m_ml;
-  const char *func_name = py_func_method_def->ml_name;
+  const PyMethodDef &py_func_method_def = *(reinterpret_cast<PyCFunctionObject *>(py_func))->m_ml;
+  const char *func_name = py_func_method_def.ml_name;
 
   const char *key_str = PyUnicode_AsUTF8(key);
 
@@ -9485,26 +9477,26 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
     PyErr_Format(PyExc_ValueError,
                  "bpy_struct \"%.200s\" registration error: "
                  "'%.200s' %.200s could not register because it starts with an '_'",
-                 RNA_struct_identifier(srna),
+                 RNA_struct_identifier(&srna),
                  key_str,
                  func_name);
     return -1;
   }
 
   PyObject *type = PyDict_GetItemString(py_kw, "type");
-  StructRNA *type_srna = srna_from_self(type, "");
+  const StructRNA *type_srna = srna_from_self(type, "");
   if (type_srna) {
     if (!RNA_struct_idprops_datablock_allowed(srna)) {
       PyCFunctionWithKeywords py_func_ref = *(
           PyCFunctionWithKeywords)(void *)PyCFunction_GET_FUNCTION(py_func);
       if (ELEM(py_func_ref, BPy_PointerProperty, BPy_CollectionProperty)) {
-        if (RNA_struct_idprops_contains_datablock(type_srna)) {
+        if (RNA_struct_idprops_contains_datablock(*type_srna)) {
 
           PyErr_Format(PyExc_ValueError,
                        "bpy_struct \"%.200s\" registration error: "
                        "'%.200s' %.200s could not register because "
                        "this type doesn't support data-block properties",
-                       RNA_struct_identifier(srna),
+                       RNA_struct_identifier(&srna),
                        key_str,
                        func_name);
           return -1;
@@ -9515,12 +9507,12 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
       PyCFunctionWithKeywords py_func_ref = *(
           PyCFunctionWithKeywords)(void *)PyCFunction_GET_FUNCTION(py_func);
       if (ELEM(py_func_ref, BPy_PointerProperty, BPy_CollectionProperty)) {
-        if (RNA_struct_idprops_contains_struct(type_srna)) {
+        if (RNA_struct_idprops_contains_struct(*type_srna)) {
           PyErr_Format(PyExc_ValueError,
                        "bpy_struct \"%.200s\" registration error: "
                        "'%.200s' %.200s could not register because "
                        "this type doesn't support struct properties (e.g. CurveMapping)",
-                       RNA_struct_identifier(srna),
+                       RNA_struct_identifier(&srna),
                        key_str,
                        func_name);
           return -1;
@@ -9529,7 +9521,7 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
     }
   }
 
-  PyObject *py_srna_cobject = PyCapsule_New(srna, nullptr, nullptr);
+  PyObject *py_srna_cobject = PyCapsule_New(&srna, nullptr, nullptr);
 
   /* Not 100% nice :/, modifies the dict passed, should be ok. */
   PyDict_SetItem(py_kw, bpy_intern_str_attr, key);
@@ -9552,7 +9544,7 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
     PyErr_Format(PyExc_ValueError,
                  "bpy_struct \"%.200s\" registration error: "
                  "'%.200s' %.200s could not register (see previous error)",
-                 RNA_struct_identifier(srna),
+                 RNA_struct_identifier(&srna),
                  key_str,
                  func_name);
     return -1;
@@ -9564,7 +9556,7 @@ static int deferred_register_prop(StructRNA *srna, PyObject *key, PyObject *item
 /**
  * Extract `__annotations__` using `typing.get_type_hints` which handles the delayed evaluation.
  */
-static int pyrna_deferred_register_class_from_type_hints(StructRNA *srna, PyTypeObject *py_class)
+static int pyrna_deferred_register_class_from_type_hints(StructRNA &srna, PyTypeObject *py_class)
 {
   PyObject *annotations_dict = nullptr;
 
@@ -9620,7 +9612,7 @@ static int pyrna_deferred_register_class_from_type_hints(StructRNA *srna, PyType
   return ret;
 }
 
-static int pyrna_deferred_register_props(StructRNA *srna, PyObject *class_dict)
+static int pyrna_deferred_register_props(StructRNA &srna, PyObject *class_dict)
 {
   PyObject *annotations_dict;
   PyObject *item, *key;
@@ -9644,15 +9636,15 @@ static int pyrna_deferred_register_props(StructRNA *srna, PyObject *class_dict)
   return ret;
 }
 
-static int pyrna_deferred_register_class_recursive(StructRNA *srna, PyTypeObject *py_class)
+static int pyrna_deferred_register_class_recursive(StructRNA &srna, PyTypeObject &py_class)
 {
-  const int len = PyTuple_GET_SIZE(py_class->tp_bases);
+  const int len = PyTuple_GET_SIZE(py_class.tp_bases);
   int i, ret;
 
   /* First scan base classes for registerable properties. */
   for (i = 0; i < len; i++) {
     PyTypeObject *py_superclass = reinterpret_cast<PyTypeObject *> PyTuple_GET_ITEM(
-        py_class->tp_bases, i);
+        py_class.tp_bases, i);
 
     /* the rules for using these base classes are not clear,
      * 'object' is of course not worth looking into and
@@ -9667,7 +9659,7 @@ static int pyrna_deferred_register_class_recursive(StructRNA *srna, PyTypeObject
         !PyObject_IsSubclass(reinterpret_cast<PyObject *>(py_superclass),
                              reinterpret_cast<PyObject *>(&pyrna_struct_Type)))
     {
-      ret = pyrna_deferred_register_class_recursive(srna, py_superclass);
+      ret = pyrna_deferred_register_class_recursive(srna, *py_superclass);
 
       if (ret != 0) {
         return ret;
@@ -9677,10 +9669,10 @@ static int pyrna_deferred_register_class_recursive(StructRNA *srna, PyTypeObject
 
   /* Not register out own properties. */
   /* getattr(..., "__dict__") returns a proxy. */
-  return pyrna_deferred_register_props(srna, py_class->tp_dict);
+  return pyrna_deferred_register_props(srna, py_class.tp_dict);
 }
 
-int pyrna_deferred_register_class(StructRNA *srna, PyTypeObject *py_class)
+int pyrna_deferred_register_class(StructRNA &srna, PyTypeObject *py_class)
 {
   /* Panels and Menus don't need this
    * save some time and skip the checks here */
@@ -9697,19 +9689,19 @@ int pyrna_deferred_register_class(StructRNA *srna, PyTypeObject *py_class)
   if (use_postponed_annotations) {
     return pyrna_deferred_register_class_from_type_hints(srna, py_class);
   }
-  return pyrna_deferred_register_class_recursive(srna, py_class);
+  return pyrna_deferred_register_class_recursive(srna, *py_class);
 }
 
-static int rna_function_register_arg_count(FunctionRNA *func, int *min_count)
+static int rna_function_register_arg_count(const FunctionRNA &func, int *min_count)
 {
-  const ListBaseT<PropertyRNA> *lb = RNA_function_defined_parameters(func);
+  const ListBaseT<PropertyRNA> &lb = RNA_function_defined_parameters(func);
   const int flag = RNA_function_flag(func);
   const bool is_staticmethod = (flag & FUNC_NO_SELF) && !(flag & FUNC_USE_SELF_TYPE);
   int count = is_staticmethod ? 0 : 1;
   bool done_min_count = false;
 
-  for (const Link &link : lb->cast<Link>()) {
-    PropertyRNA *parm = reinterpret_cast<PropertyRNA *>(const_cast<Link *>(&link));
+  for (const Link &link : lb.cast<Link>()) {
+    PropertyRNA &parm = *reinterpret_cast<PropertyRNA *>(const_cast<Link *>(&link));
     if (!(RNA_parameter_flag(parm) & PARM_OUTPUT)) {
       if (!done_min_count && (RNA_parameter_flag(parm) & PARM_PYFUNC_REGISTER_OPTIONAL)) {
         /* From now on, the following parameters are optional in a Python function. */
@@ -9736,12 +9728,12 @@ static int rna_function_register_arg_count(FunctionRNA *func, int *min_count)
  * Mainly helpers for `register_class` & `unregister_class`.
  * \{ */
 
-static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
-                                        StructRNA *srna,
+static int bpy_class_validate_recursive(PointerRNA &dummy_ptr,
+                                        StructRNA &srna,
                                         void *py_data,
                                         bool *have_function)
 {
-  const char *class_type = RNA_struct_identifier(srna);
+  const char *class_type = RNA_struct_identifier(&srna);
   StructRNA *srna_base = RNA_struct_base(srna);
   PyObject *py_class = static_cast<PyObject *>(py_data);
   PyObject *base_class = static_cast<PyObject *>(RNA_struct_py_type_get(srna));
@@ -9749,7 +9741,7 @@ static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
   const char *py_class_name = (reinterpret_cast<PyTypeObject *>(py_class))->tp_name; /* __name__ */
 
   if (srna_base) {
-    if (bpy_class_validate_recursive(dummy_ptr, srna_base, py_data, have_function) != 0) {
+    if (bpy_class_validate_recursive(dummy_ptr, *srna_base, py_data, have_function) != 0) {
       return -1;
     }
   }
@@ -9768,7 +9760,7 @@ static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
   Span<std::unique_ptr<FunctionRNA>> lb_func = RNA_struct_type_functions(srna);
   i = 0;
   for (const std::unique_ptr<FunctionRNA> &link : lb_func) {
-    FunctionRNA *func = link.get();
+    const FunctionRNA &func = *link.get();
     const int flag = RNA_function_flag(func);
     if (!(flag & FUNC_REGISTER)) {
       continue;
@@ -9892,16 +9884,16 @@ static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
   };
 
   /* Verify properties. */
-  const ListBaseT<PropertyRNA> *lb_prop = RNA_struct_type_properties(srna);
+  const ListBaseT<PropertyRNA> *lb_prop = &RNA_struct_type_properties(srna);
   for (Link &link : *reinterpret_cast<const ListBaseT<Link> *>(lb_prop)) {
-    PropertyRNA *prop = reinterpret_cast<PropertyRNA *>(&link);
+    PropertyRNA &prop = reinterpret_cast<PropertyRNA &>(link);
     const int flag = RNA_property_flag(prop);
 
     if (!(flag & PROP_REGISTER)) {
       continue;
     }
 
-    const char *identifier = RNA_property_identifier(prop);
+    const char *identifier = RNA_property_identifier(&prop);
     PyObject *item = nullptr;
     switch (PyObject_GetOptionalAttrString(py_class, identifier, &item)) {
       case 1: { /* Found. */
@@ -9970,13 +9962,13 @@ static int bpy_class_validate_recursive(PointerRNA *dummy_ptr,
   return 0;
 }
 
-static int bpy_class_validate(PointerRNA *dummy_ptr, void *py_data, bool *have_function)
+static int bpy_class_validate(PointerRNA &dummy_ptr, void *py_data, bool *have_function)
 {
-  return bpy_class_validate_recursive(dummy_ptr, dummy_ptr->type, py_data, have_function);
+  return bpy_class_validate_recursive(dummy_ptr, *dummy_ptr.type, py_data, have_function);
 }
 
 /* TODO: multiple return values like with RNA functions. */
-static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, ParameterList *parms)
+static int bpy_class_call(bContext *C, PointerRNA &ptr, FunctionRNA &func, ParameterList &parms)
 {
   PyObject *args;
   PyObject *ret = nullptr, *py_srna = nullptr, *py_class_instance = nullptr, *parmitem;
@@ -9995,19 +9987,19 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
   PyGILState_STATE gilstate;
 
 #ifdef USE_PEDANTIC_WRITE
-  const bool is_readonly_init = !(RNA_struct_is_a(ptr->type, RNA_Operator) ||
-                                  RNA_struct_is_a(ptr->type, RNA_Gizmo));
+  const bool is_readonly_init = !(RNA_struct_is_a(ptr.type, RNA_Operator) ||
+                                  RNA_struct_is_a(ptr.type, RNA_Gizmo));
   // const char *func_id = RNA_function_identifier(func);  /* UNUSED */
   /* Testing, for correctness, not operator and not draw function. */
   const bool is_readonly = !(RNA_function_flag(func) & FUNC_ALLOW_WRITE);
 #endif
 
-  py_class = static_cast<PyTypeObject *>(RNA_struct_py_type_get(ptr->type));
+  py_class = static_cast<PyTypeObject *>(RNA_struct_py_type_get(*ptr.type));
   /* Rare case. can happen when registering subclasses. */
   if (py_class == nullptr) {
     CLOG_WARN(BPY_LOG_RNA,
               "unable to get Python class for RNA struct '%.200s'",
-              RNA_struct_identifier(ptr->type));
+              RNA_struct_identifier(ptr.type));
     return -1;
   }
 
@@ -10021,11 +10013,11 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
 
   /* Annoying! We need to check if the screen gets set to nullptr which is a
    * hint that the file was actually re-loaded. */
-  const bool is_valid_wm = (CTX_wm_manager(C) != nullptr);
+  const bool is_valid_wm = (CTX_wm_manager(*C) != nullptr);
 
   if (!(is_staticmethod || is_classmethod)) {
     /* Some data-types (operator, render engine) can store PyObjects for re-use. */
-    if (*ptr) {
+    if (ptr) {
       void **instance = RNA_struct_instance(ptr);
 
       if (instance) {
@@ -10129,7 +10121,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
     const bool item_type_valid = (item != nullptr) &&
                                  (is_staticmethod ? PyMethod_Check(item) : PyFunction_Check(item));
     if (item_type_valid) {
-      funcptr = RNA_pointer_create_discrete(nullptr, RNA_Function, func);
+      funcptr = RNA_pointer_create_discrete(nullptr, RNA_Function, &func);
       int arg_count;
 
       /* NOTE: registration will have already checked the argument count matches
@@ -10158,14 +10150,14 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
         i = 1;
       }
 
-      RNA_parameter_list_begin(parms, &iter);
+      RNA_parameter_list_begin(parms, iter);
 
       /* Parse function parameters. */
-      for (; iter.valid; RNA_parameter_list_next(&iter)) {
+      for (; iter.valid; RNA_parameter_list_next(iter)) {
         parm = iter.parm;
 
         /* Only useful for single argument returns, we'll need another list loop for multiple. */
-        if (RNA_parameter_flag(parm) & PARM_OUTPUT) {
+        if (RNA_parameter_flag(*parm) & PARM_OUTPUT) {
           ret_len++;
           if (pret_single == nullptr) {
             pret_single = parm;
@@ -10176,7 +10168,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
         }
 
         if (i < arg_count) {
-          parmitem = pyrna_param_to_py(&funcptr, parm, iter.data);
+          parmitem = pyrna_param_to_py(funcptr, *parm, iter.data);
           PyTuple_SET_ITEM(args, i, parmitem);
           i++;
         }
@@ -10197,7 +10189,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
       rna_disallow_writes = rna_disallow_writes_prev;
 #endif
 
-      RNA_parameter_list_end(&iter);
+      RNA_parameter_list_end(iter);
       Py_DECREF(item);
       Py_DECREF(args);
     }
@@ -10206,7 +10198,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
       PyErr_Format(PyExc_TypeError,
                    "could not find function %.200s in %.200s to execute callback",
                    RNA_function_identifier(func),
-                   RNA_struct_identifier(ptr->type));
+                   RNA_struct_identifier(ptr.type));
       err = -1;
     }
   }
@@ -10215,7 +10207,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
     if (err != -1) {
       PyErr_Format(PyExc_RuntimeError,
                    "could not create instance of %.200s to call callback function '%.200s'",
-                   RNA_struct_identifier(ptr->type),
+                   RNA_struct_identifier(ptr.type),
                    RNA_function_identifier(func));
       err = -1;
     }
@@ -10228,13 +10220,13 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
     if (ret_len == 0 && ret != Py_None) {
       PyErr_Format(PyExc_RuntimeError,
                    "expected class %.200s, function %.200s to return None, not %.200s",
-                   RNA_struct_identifier(ptr->type),
+                   RNA_struct_identifier(ptr.type),
                    RNA_function_identifier(func),
                    Py_TYPE(ret)->tp_name);
       err = -1;
     }
     else if (ret_len == 1) {
-      err = pyrna_py_to_prop(&funcptr, pret_single, retdata_single, ret, "", nullptr);
+      err = pyrna_py_to_prop(funcptr, *pret_single, retdata_single, ret, "", nullptr);
 
       /* When calling operator functions only gives `Function.result` with no line number
        * since the function has finished calling on error, re-raise the exception with more
@@ -10243,7 +10235,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
       if (err == -1) {
         PyC_Err_Format_Prefix(PyExc_RuntimeError,
                               "class %.200s, function %.200s: incompatible return value ",
-                              RNA_struct_identifier(ptr->type),
+                              RNA_struct_identifier(ptr.type),
                               RNA_function_identifier(func));
       }
     }
@@ -10253,7 +10245,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
         PyErr_Format(
             PyExc_RuntimeError,
             "expected class %.200s, function %.200s to return a tuple of size %d, not %.200s",
-            RNA_struct_identifier(ptr->type),
+            RNA_struct_identifier(ptr.type),
             RNA_function_identifier(func),
             ret_len,
             Py_TYPE(ret)->tp_name);
@@ -10262,7 +10254,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
       else if (PyTuple_GET_SIZE(ret) != ret_len) {
         PyErr_Format(PyExc_RuntimeError,
                      "class %.200s, function %.200s to returned %d items, expected %d",
-                     RNA_struct_identifier(ptr->type),
+                     RNA_struct_identifier(ptr.type),
                      RNA_function_identifier(func),
                      PyTuple_GET_SIZE(ret),
                      ret_len);
@@ -10270,16 +10262,16 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
       }
       else {
 
-        RNA_parameter_list_begin(parms, &iter);
+        RNA_parameter_list_begin(parms, iter);
 
         /* Parse function parameters. */
-        for (i = 0; iter.valid; RNA_parameter_list_next(&iter)) {
+        for (i = 0; iter.valid; RNA_parameter_list_next(iter)) {
           parm = iter.parm;
 
           /* Only useful for single argument returns, we'll need another list loop for multiple. */
-          if (RNA_parameter_flag(parm) & PARM_OUTPUT) {
-            err = pyrna_py_to_prop(&funcptr,
-                                   parm,
+          if (RNA_parameter_flag(*parm) & PARM_OUTPUT) {
+            err = pyrna_py_to_prop(funcptr,
+                                   *parm,
                                    iter.data,
                                    PyTuple_GET_ITEM(ret, i++),
                                    "calling class function:",
@@ -10290,7 +10282,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
           }
         }
 
-        RNA_parameter_list_end(&iter);
+        RNA_parameter_list_end(iter);
       }
     }
     Py_DECREF(ret);
@@ -10299,16 +10291,16 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
   if (err != 0) {
     ReportList *reports;
     /* Alert the user, else they won't know unless they see the console. */
-    if ((!is_staticmethod) && (!is_classmethod) && (*ptr) &&
-        RNA_struct_is_a(ptr->type, RNA_Operator) &&
-        (is_valid_wm == (CTX_wm_manager(C) != nullptr)))
+    if ((!is_staticmethod) && (!is_classmethod) && (ptr) &&
+        RNA_struct_is_a(ptr.type, RNA_Operator) &&
+        (is_valid_wm == (CTX_wm_manager(*C) != nullptr)))
     {
-      wmOperator *op = static_cast<wmOperator *>(ptr->data);
-      reports = op->reports;
+      wmOperator &op = *static_cast<wmOperator *>(ptr.data);
+      reports = op.reports;
     }
     else {
       /* Won't alert users, but they can view in 'info' space. */
-      reports = CTX_wm_reports(C);
+      reports = CTX_wm_reports(*C);
     }
 
     if (reports) {
@@ -10322,7 +10314,7 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
      * PyErr_Print and should not be duplicated */
     CLOG_ERROR(BPY_LOG_RNA,
                "Python script error in %.200s.%.200s",
-               RNA_struct_identifier(ptr->type),
+               RNA_struct_identifier(ptr.type),
                RNA_function_identifier(func));
   }
 
@@ -10391,20 +10383,20 @@ static void bpy_class_free(void *pyob_ptr)
 /**
  * \return the first base-class which is already registered or null.
  */
-static PyTypeObject *bpy_class_check_any_bases_registered(PyTypeObject *cls)
+static PyTypeObject *bpy_class_check_any_bases_registered(PyTypeObject &cls)
 {
-  if (PyObject *bases = cls->tp_bases) {
+  if (PyObject *bases = cls.tp_bases) {
     const int bases_num = PyTuple_GET_SIZE(bases);
     for (int i = 0; i < bases_num; i++) {
-      PyTypeObject *base_cls = reinterpret_cast<PyTypeObject *> PyTuple_GET_ITEM(bases, i);
-      BLI_assert(PyType_Check(base_cls));
-      if (base_cls->tp_dict) {
-        if (BPy_StructRNA *py_srna = reinterpret_cast<BPy_StructRNA *>(
-                PyDict_GetItem(base_cls->tp_dict, bpy_intern_str_bl_rna)))
+      PyTypeObject &base_cls = *reinterpret_cast<PyTypeObject *> PyTuple_GET_ITEM(bases, i);
+      BLI_assert(PyType_Check(&base_cls));
+      if (base_cls.tp_dict) {
+        if (const BPy_StructRNA *py_srna = reinterpret_cast<BPy_StructRNA *>(
+                PyDict_GetItem(base_cls.tp_dict, bpy_intern_str_bl_rna)))
         {
           if (const StructRNA *srna = static_cast<const StructRNA *>(py_srna->ptr->data)) {
             if (srna->flag & STRUCT_RUNTIME) {
-              return base_cls;
+              return &base_cls;
             }
           }
         }
@@ -10421,10 +10413,10 @@ static PyTypeObject *bpy_class_check_any_bases_registered(PyTypeObject *cls)
 /**
  * \return the first sub-class which is already registered or null.
  */
-static PyTypeObject *bpy_class_check_any_subclasses_registered(PyTypeObject *cls)
+static PyTypeObject *bpy_class_check_any_subclasses_registered(PyTypeObject &cls)
 {
   PyTypeObject *result = nullptr;
-  PyObject *subclasses = static_cast<PyObject *>(cls->tp_subclasses);
+  PyObject *subclasses = static_cast<PyObject *>(cls.tp_subclasses);
   if (subclasses) {
     BLI_assert(PyDict_CheckExact(subclasses));
     PyObject *key = nullptr;
@@ -10437,14 +10429,14 @@ static PyTypeObject *bpy_class_check_any_subclasses_registered(PyTypeObject *cls
         continue;
       }
 
-      PyTypeObject *sub_cls = reinterpret_cast<PyTypeObject *>(value_ref);
-      if (sub_cls->tp_dict) {
-        if (BPy_StructRNA *py_srna = reinterpret_cast<BPy_StructRNA *>(
-                PyDict_GetItem(sub_cls->tp_dict, bpy_intern_str_bl_rna)))
+      PyTypeObject &sub_cls = *reinterpret_cast<PyTypeObject *>(value_ref);
+      if (sub_cls.tp_dict) {
+        if (const BPy_StructRNA *py_srna = reinterpret_cast<BPy_StructRNA *>(
+                PyDict_GetItem(sub_cls.tp_dict, bpy_intern_str_bl_rna)))
         {
           if (const StructRNA *srna = static_cast<const StructRNA *>(py_srna->ptr->data)) {
             if (srna->flag & STRUCT_RUNTIME) {
-              result = sub_cls;
+              result = &sub_cls;
             }
           }
         }
@@ -10481,7 +10473,7 @@ void pyrna_alloc_types()
   prop = RNA_struct_find_property(&ptr, "structs");
 
   RNA_PROP_BEGIN (&ptr, itemptr, prop) {
-    PyObject *item = pyrna_struct_Subtype(&itemptr);
+    PyObject *item = pyrna_struct_Subtype(itemptr);
     if (item == nullptr) {
       if (PyErr_Occurred()) {
         PyErr_Print();
@@ -10497,7 +10489,7 @@ void pyrna_alloc_types()
 #endif /* !NDEBUG */
 }
 
-void BPY_free_srna_pytype(StructRNA *srna)
+void BPY_free_srna_pytype(StructRNA &srna)
 {
   PyObject *py_ptr = static_cast<PyObject *>(RNA_struct_py_type_get(srna));
 
@@ -10568,7 +10560,7 @@ PyMethodDef meth_bpy_register_class = {
     "register_class", pyrna_register_class, METH_O, pyrna_register_class_doc};
 static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
 {
-  bContext *C = nullptr;
+  const bContext *C = nullptr;
   ReportList reports;
   StructRegisterFunc reg;
   StructRNA *srna;
@@ -10616,8 +10608,8 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
      * Mix-in classes are preferred when sharing functionality is needed,
      * otherwise changes to an Operator for example could unintentionally
      * break another operator that sub-classes it. */
-    if (PyTypeObject *base_cls_test = bpy_class_check_any_bases_registered(
-            reinterpret_cast<PyTypeObject *>(py_class)))
+    if (const PyTypeObject *base_cls_test = bpy_class_check_any_bases_registered(
+            *reinterpret_cast<PyTypeObject *>(py_class)))
     {
       fprintf(stderr,
               "%s warning, %.200s: references and already registered base-class %.200s\n",
@@ -10625,8 +10617,8 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
               (reinterpret_cast<PyTypeObject *>(py_class))->tp_name,
               base_cls_test->tp_name);
     }
-    if (PyTypeObject *sub_cls_test = bpy_class_check_any_subclasses_registered(
-            reinterpret_cast<PyTypeObject *>(py_class)))
+    if (const PyTypeObject *sub_cls_test = bpy_class_check_any_subclasses_registered(
+            *reinterpret_cast<PyTypeObject *>(py_class)))
     {
       fprintf(stderr,
               "%s warning, %.200s: references and already registered sub-class %.200s\n",
@@ -10655,7 +10647,7 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
 
 /* Fails in some cases, so can't use this check, but would like to :| */
 #if 0
-  if (RNA_struct_py_type_get(srna)) {
+  if (RNA_struct_py_type_get(*srna)) {
     PyErr_Format(PyExc_ValueError,
                  "%s %.200s's parent class %.200s is already registered, this is not allowed",
                  error_prefix,
@@ -10666,7 +10658,7 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
 #endif
 
   /* Check that we have a register callback for this type. */
-  reg = RNA_struct_register(srna);
+  reg = RNA_struct_register(*srna);
 
   if (!reg) {
     PyErr_Format(PyExc_ValueError,
@@ -10697,7 +10689,7 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
     const bool has_error = (BPy_reports_to_error(&reports, PyExc_RuntimeError, false) == -1);
     if (!has_error) {
       BKE_report_print_level_set(&reports, CLG_quiet_get() ? RPT_WARNING : RPT_DEBUG);
-      BPy_reports_write_stdout(&reports, error_prefix);
+      BPy_reports_write_stdout(reports, error_prefix);
     }
     if (has_error) {
       BKE_reports_free(&reports);
@@ -10713,11 +10705,11 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
   }
 
   /* Takes a reference to 'py_class'. */
-  pyrna_subtype_set_rna(py_class, srna_new);
+  pyrna_subtype_set_rna(py_class, *srna_new);
 
   /* Old srna still references us, keep the check in case registering somehow can free it. */
-  if (PyObject *old_py_class = static_cast<PyObject *>(RNA_struct_py_type_get(srna))) {
-    RNA_struct_py_type_set(srna, nullptr);
+  if (PyObject *old_py_class = static_cast<PyObject *>(RNA_struct_py_type_get(*srna))) {
+    RNA_struct_py_type_set(*srna, nullptr);
     Py_DECREF(old_py_class);
   }
 
@@ -10725,7 +10717,7 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
    *
    * item = PyObject_GetAttrString(py_class, "__dict__");
    */
-  if (pyrna_deferred_register_class(srna_new, reinterpret_cast<PyTypeObject *>(py_class)) != 0) {
+  if (pyrna_deferred_register_class(*srna_new, reinterpret_cast<PyTypeObject *>(py_class)) != 0) {
     return nullptr;
   }
 
@@ -10737,21 +10729,21 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
    * #RNA_def_struct_name_property on 'PropertyGroup' StructRNA, in #rna_def_ID_properties), while
    * allowing to override it by another `name` string property in Python sub-types when required.
    */
-  PropertyRNA *parent_name_prop = RNA_struct_name_property(srna_new);
+  const PropertyRNA *parent_name_prop = RNA_struct_name_property(*srna_new);
   if (parent_name_prop) {
     PropertyRNA *name_prop = RNA_struct_type_find_property(
         srna_new, RNA_property_identifier(parent_name_prop));
-    if (name_prop && name_prop != parent_name_prop && RNA_property_type(name_prop) == PROP_STRING)
+    if (name_prop && name_prop != parent_name_prop && RNA_property_type(*name_prop) == PROP_STRING)
     {
       RNA_def_struct_name_property(srna_new, name_prop, true);
     }
-    else if (name_prop == RNA_struct_name_property(RNA_PropertyGroup)) {
+    else if (name_prop == RNA_struct_name_property(*RNA_PropertyGroup)) {
       /* The `name` property inherited from 'PropertyGroup' is read-only, to avoid issues
        * with types that have a fixed set of ID properties. For backwards compatibility,
        * add a writable property here. */
       name_prop = RNA_def_property(srna_new, "name", PROP_STRING, PROP_NONE);
       RNA_def_property_ui_text(name_prop, "Name", "Unique name used in the code and scripting");
-      RNA_def_property_duplicate_pointers(srna_new, name_prop);
+      RNA_def_property_duplicate_pointers(srna_new, *name_prop);
       RNA_def_struct_name_property(srna_new, name_prop, true);
     }
   }
@@ -10779,20 +10771,20 @@ static PyObject *pyrna_register_class(PyObject * /*self*/, PyObject *py_class)
 }
 
 static int pyrna_srna_contains_pointer_prop_srna(StructRNA *srna_props,
-                                                 StructRNA *srna,
+                                                 const StructRNA &srna,
                                                  const char **r_prop_identifier)
 {
   PropertyRNA *prop;
 
   /* Verify properties. */
-  const ListBaseT<PropertyRNA> *lb = RNA_struct_type_properties(srna);
+  const ListBaseT<PropertyRNA> &lb = RNA_struct_type_properties(srna);
 
-  for (const Link &link : lb->cast<Link>()) {
+  for (const Link &link : lb.cast<Link>()) {
     prop = reinterpret_cast<PropertyRNA *>(const_cast<Link *>(&link));
-    if (RNA_property_type(prop) == PROP_POINTER && !RNA_property_builtin(prop)) {
+    if (RNA_property_type(*prop) == PROP_POINTER && !RNA_property_builtin(*prop)) {
       PointerRNA tptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, srna_props);
 
-      if (RNA_property_pointer_type(&tptr, prop) == srna) {
+      if (RNA_property_pointer_type(&tptr, prop) == &srna) {
         *r_prop_identifier = RNA_property_identifier(prop);
         return 1;
       }
@@ -10833,7 +10825,7 @@ PyMethodDef meth_bpy_unregister_class = {
 };
 static PyObject *pyrna_unregister_class(PyObject * /*self*/, PyObject *py_class)
 {
-  bContext *C = nullptr;
+  const bContext *C = nullptr;
   StructUnregisterFunc unreg;
   StructRNA *srna;
   PyObject *py_cls_meth;
@@ -10919,7 +10911,7 @@ static PyObject *pyrna_unregister_class(PyObject * /*self*/, PyObject *py_class)
     /* Loop over all structs. */
     RNA_PROP_BEGIN (&ptr_rna, itemptr, prop_rna) {
       srna_iter = static_cast<StructRNA *>(itemptr.data);
-      if (pyrna_srna_contains_pointer_prop_srna(srna_iter, srna, &prop_identifier)) {
+      if (pyrna_srna_contains_pointer_prop_srna(srna_iter, *srna, &prop_identifier)) {
         break;
       }
     }
@@ -10963,14 +10955,14 @@ static PyObject *pyrna_unregister_class(PyObject * /*self*/, PyObject *py_class)
 void pyrna_struct_type_extend_capi(StructRNA *srna, PyMethodDef *method, PyGetSetDef *getset)
 {
   /* See 'add_methods' in Python's 'typeobject.c'. */
-  PyTypeObject *type = reinterpret_cast<PyTypeObject *>(pyrna_srna_Subtype(srna));
-  PyObject *dict = type->tp_dict;
+  PyTypeObject &type = *reinterpret_cast<PyTypeObject *>(pyrna_srna_Subtype(srna));
+  PyObject *dict = type.tp_dict;
   if (method != nullptr) {
     for (; method->ml_name != nullptr; method++) {
       PyObject *py_method;
 
       if (method->ml_flags & METH_CLASS) {
-        PyObject *cfunc = PyCFunction_New(method, (PyObject *)type);
+        PyObject *cfunc = PyCFunction_New(method, (PyObject *)&type);
         py_method = PyClassMethod_New(cfunc);
         Py_DECREF(cfunc);
       }
@@ -10978,7 +10970,7 @@ void pyrna_struct_type_extend_capi(StructRNA *srna, PyMethodDef *method, PyGetSe
         py_method = PyCFunction_New(method, nullptr);
       }
       else {
-        py_method = PyDescr_NewMethod(type, method);
+        py_method = PyDescr_NewMethod(&type, method);
       }
 
       const int err = PyDict_SetItemString(dict, method->ml_name, py_method);
@@ -10990,14 +10982,14 @@ void pyrna_struct_type_extend_capi(StructRNA *srna, PyMethodDef *method, PyGetSe
 
   if (getset != nullptr) {
     for (; getset->name != nullptr; getset++) {
-      PyObject *descr = PyDescr_NewGetSet(type, getset);
+      PyObject *descr = PyDescr_NewGetSet(&type, getset);
       /* Ensure we're not overwriting anything that already exists. */
       BLI_assert(PyDict_GetItem(dict, PyDescr_NAME(descr)) == nullptr);
       PyDict_SetItem(dict, PyDescr_NAME(descr), descr);
       Py_DECREF(descr);
     }
   }
-  Py_DECREF(type);
+  Py_DECREF(&type);
 }
 
 /** \} */

@@ -60,7 +60,7 @@ static CommandHandler *blender_cli_command_lookup(const std::string &id)
 static int blender_cli_command_index(const CommandHandler *cmd)
 {
   int index = 0;
-  for (CommandHandlerPtr &cmd_iter : cli_command_handlers()) {
+  for (const CommandHandlerPtr &cmd_iter : cli_command_handlers()) {
     if (cmd_iter.get() == cmd) {
       return index;
     }
@@ -88,7 +88,7 @@ void BKE_blender_cli_command_register(std::unique_ptr<CommandHandler> cmd)
   cli_command_handlers().append(std::move(cmd));
 }
 
-bool BKE_blender_cli_command_unregister(CommandHandler *cmd)
+bool BKE_blender_cli_command_unregister(const CommandHandler *cmd)
 {
   const int cmd_index = blender_cli_command_index(cmd);
   if (cmd_index == -1) {
@@ -154,7 +154,7 @@ void BKE_blender_cli_command_print_help()
     const bool show_duplicates = pass > 0;
     bool found = false;
     bool has_duplicate = false;
-    for (CommandHandlerPtr &cmd_iter : cli_command_handlers()) {
+    for (const CommandHandlerPtr &cmd_iter : cli_command_handlers()) {
       if (cmd_iter->is_duplicate) {
         has_duplicate = true;
       }

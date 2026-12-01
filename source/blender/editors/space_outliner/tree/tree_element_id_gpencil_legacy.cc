@@ -24,7 +24,7 @@ TreeElementIDGPLegacy::TreeElementIDGPLegacy(TreeElement &legacy_te, bGPdata &gp
 {
 }
 
-void TreeElementIDGPLegacy::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDGPLegacy::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(gpd_.adt);
 

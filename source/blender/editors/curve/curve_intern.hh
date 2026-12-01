@@ -75,14 +75,14 @@ enum eCurveElem_Types {
 /**
  * Returns 1 in case (de)selection was successful.
  */
-bool select_beztriple(BezTriple *bezt,
+bool select_beztriple(BezTriple &bezt,
                       bool selstatus,
                       eBezTriple_Flag flag,
                       eVisible_Types hidden);
 /**
  * Returns 1 in case (de)selection was successful.
  */
-bool select_bpoint(BPoint *bp, bool selstatus, eBezTriple_Flag flag, bool hidden);
+bool select_bpoint(BPoint &bp, bool selstatus, eBezTriple_Flag flag, bool hidden);
 
 void FONT_OT_text_insert(wmOperatorType *ot);
 void FONT_OT_line_break(wmOperatorType *ot);
@@ -154,35 +154,41 @@ void CURVE_OT_match_texture_space(wmOperatorType *ot);
 
 /* exported for editcurve_undo.cc */
 
-CVKeyIndexMap *ED_curve_keyindex_hash_duplicate(CVKeyIndexMap *keyindex);
-void ED_curve_keyindex_update_nurb(EditNurb *editnurb, Nurb *nu, Nurb *newnu);
+CVKeyIndexMap &ED_curve_keyindex_hash_duplicate(CVKeyIndexMap &keyindex);
+void ED_curve_keyindex_update_nurb(EditNurb *editnurb, Nurb &nu, Nurb *newnu);
 
 /* exported for `editcurve_pen.cc` */
 
-int ed_editcurve_addvert(Curve *cu, EditNurb *editnurb, View3D *v3d, const float location_init[3]);
-bool curve_toggle_cyclic(View3D *v3d, ListBaseT<Nurb> *editnurb, int direction);
-void ed_dissolve_bez_segment(BezTriple *bezt_prev,
-                             BezTriple *bezt_next,
+int ed_editcurve_addvert(Curve *cu,
+                         EditNurb &editnurb,
+                         const View3D *v3d,
+                         const float location_init[3]);
+bool curve_toggle_cyclic(const View3D *v3d, ListBaseT<Nurb> &editnurb, int direction);
+void ed_dissolve_bez_segment(BezTriple &bezt_prev,
+                             BezTriple &bezt_next,
                              const Nurb *nu,
-                             const Curve *cu,
+                             const Curve &cu,
                              const uint span_len,
                              const uint span_step[2]);
 
 /* helper functions */
-void ed_editnurb_translate_flag(ListBaseT<Nurb> *editnurb,
+void ed_editnurb_translate_flag(ListBaseT<Nurb> &editnurb,
                                 eBezTriple_Flag flag,
                                 const float vec[3],
                                 bool is_2d);
 /**
  * Only for #OB_SURF.
  */
-bool ed_editnurb_extrude_flag(EditNurb *editnurb, eBezTriple_Flag flag);
+bool ed_editnurb_extrude_flag(EditNurb &editnurb, eBezTriple_Flag flag);
 /**
  * \param axis: is in world-space.
  * \param cent: is in object-space.
  */
-bool ed_editnurb_spin(
-    float viewmat[4][4], View3D *v3d, Object *obedit, const float axis[3], const float cent[3]);
+bool ed_editnurb_spin(float viewmat[4][4],
+                      const View3D *v3d,
+                      Object &obedit,
+                      const float axis[3],
+                      const float cent[3]);
 
 /* `editcurve_select.cc` */
 
@@ -218,7 +224,7 @@ void SURFACE_OT_primitive_nurbs_surface_torus_add(wmOperatorType *ot);
 
 /* `editcurve_query.cc` */
 
-bool ED_curve_pick_vert(ViewContext *vc,
+bool ED_curve_pick_vert(ViewContext &vc,
                         short sel,
                         Nurb **r_nurb,
                         BezTriple **r_bezt,
@@ -231,7 +237,7 @@ bool ED_curve_pick_vert(ViewContext *vc,
  * \param dist_px: The selection distance in pixels.
  * \param r_handle: For bezier triples, set the handle index [0, 1, 2].
  */
-bool ED_curve_pick_vert_ex(ViewContext *vc,
+bool ED_curve_pick_vert_ex(ViewContext &vc,
                            bool select,
                            int dist_px,
                            Nurb **r_nurb,
@@ -240,7 +246,7 @@ bool ED_curve_pick_vert_ex(ViewContext *vc,
                            short *r_handle,
                            Base **r_base);
 void ED_curve_nurb_vert_selected_find(
-    Curve *cu, View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp);
+    Curve &cu, const View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp);
 
 /* `editcurve_paint.cc` */
 
@@ -249,6 +255,6 @@ void CURVE_OT_draw(wmOperatorType *ot);
 /* `editcurve_pen.cc` */
 
 void CURVE_OT_pen(wmOperatorType *ot);
-wmKeyMap *curve_pen_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *curve_pen_modal_keymap(wmKeyConfig &keyconf);
 
 }  // namespace blender

@@ -53,8 +53,8 @@ class BufferedStreamReader {
   uint64_t num_read_bytes_ = 0;
 
  public:
-  BufferedStreamReader(FILE *file, const StreamInfo &stream_info)
-      : file_(file), stream_info_(stream_info), buffer_(BUFFER_SIZE)
+  BufferedStreamReader(FILE &file, const StreamInfo &stream_info)
+      : file_(&file), stream_info_(stream_info), buffer_(BUFFER_SIZE)
   {
   }
 
@@ -84,7 +84,7 @@ class StreamedZstdReader {
   ZSTD_inBuffer input_buffer_;
 
  public:
-  StreamedZstdReader(FILE *file, const StreamInfo &stream_info)
+  StreamedZstdReader(FILE &file, const StreamInfo &stream_info)
       : buffered_reader_(file, stream_info)
   {
   }
@@ -194,7 +194,7 @@ static bool read_toc(FILE *file, const NgspFileHeader &header, Array<StreamInfo>
   return true;
 }
 
-static bool read_spz(FILE *file,
+static bool read_spz(FILE &file,
                      const NgspFileHeader &header,
                      const Span<StreamInfo> stream_infos,
                      ReportList *reports,
@@ -291,10 +291,10 @@ static bool read_spz(FILE *file,
   return true;
 }
 
-PointCloud *read_spz_ngsp_file(FILE *file, ReportList *reports)
+PointCloud *read_spz_ngsp_file(FILE &file, ReportList *reports)
 {
   NgspFileHeader header;
-  if (!read_spz_struct(file, header)) {
+  if (!read_spz_struct(&file, header)) {
     BKE_report(reports, RPT_ERROR, "SPZ Read: Error reading NGSP header");
     return nullptr;
   }
@@ -324,22 +324,22 @@ PointCloud *read_spz_ngsp_file(FILE *file, ReportList *reports)
   }
 
   Array<StreamInfo> stream_infos;
-  if (!read_toc(file, header, stream_infos)) {
+  if (!read_toc(&file, header, stream_infos)) {
     return nullptr;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat, header.num_points);
-  gsplat::GsplatMutableAttributeAccessor accessor(*pointcloud, header.sh_degree);
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat, header.num_points);
+  gsplat::GsplatMutableAttributeAccessor accessor(pointcloud, header.sh_degree);
 
   if (!read_spz(file, header, stream_infos, reports, accessor)) {
     accessor.finish();
-    BKE_id_free(nullptr, &pointcloud->id);
+    BKE_id_free(nullptr, &pointcloud.id);
     return nullptr;
   }
 
   accessor.finish();
 
-  return pointcloud;
+  return &pointcloud;
 }
 
 }  // namespace blender::io::spz

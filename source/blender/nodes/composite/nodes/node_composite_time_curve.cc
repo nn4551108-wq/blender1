@@ -24,7 +24,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 using namespace blender::compositor;
@@ -38,14 +38,14 @@ class TimeCurveOperation : public NodeOperation {
     Result &result = this->get_result("Fac");
     result.allocate_single_value();
 
-    CurveMapping *curve_mapping = const_cast<CurveMapping *>(this->get_curve_mapping());
-    BKE_curvemapping_init(curve_mapping);
+    CurveMapping &curve_mapping = *const_cast<CurveMapping *>(this->get_curve_mapping());
+    BKE_curvemapping_init(&curve_mapping);
     const float time = BKE_curvemapping_evaluateF(
         curve_mapping, 0, this->compute_normalized_time());
     result.set_single_value(math::clamp(time, 0.0f, 1.0f));
   }
 
-  float compute_normalized_time()
+  float compute_normalized_time() const
   {
     const int frame_number = this->context().get_frame_number();
     if (frame_number < this->get_start_frame()) {
@@ -61,17 +61,17 @@ class TimeCurveOperation : public NodeOperation {
            float(this->get_end_frame() - this->get_start_frame());
   }
 
-  int get_start_frame()
+  int get_start_frame() const
   {
     return this->get_input("Start Frame").get_single_value_default<int>();
   }
 
-  int get_end_frame()
+  int get_end_frame() const
   {
     return this->get_input("End Frame").get_single_value_default<int>();
   }
 
-  const CurveMapping *get_curve_mapping()
+  const CurveMapping *get_curve_mapping() const
   {
     return static_cast<const CurveMapping *>(node().storage);
   }
@@ -91,7 +91,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeTime"_ustr, CMP_NODE_TIME);
+  cmp_node_type_base(ntype, "CompositorNodeTime"_ustr, CMP_NODE_TIME);
   ntype.ui_name = "Time Curve";
   ntype.ui_description =
       "Generate a factor value (from 0.0 to 1.0) between scene start and end time, using a curve "

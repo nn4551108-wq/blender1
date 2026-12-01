@@ -20,15 +20,15 @@ void USDInstanceReader::create_object(Main *bmain)
   this->object_->transflag |= OB_DUPLICOLLECTION;
 }
 
-void USDInstanceReader::set_instance_collection(Collection *coll)
+void USDInstanceReader::set_instance_collection(Collection &coll)
 {
-  if (this->object_ && this->object_->instance_collection != coll) {
+  if (this->object_ && this->object_->instance_collection != &coll) {
     if (this->object_->instance_collection) {
       id_us_min(&this->object_->instance_collection->id);
       this->object_->instance_collection = nullptr;
     }
-    id_us_plus(&coll->id);
-    this->object_->instance_collection = coll;
+    id_us_plus(&coll.id);
+    this->object_->instance_collection = &coll;
   }
 }
 

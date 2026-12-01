@@ -144,7 +144,7 @@ void GLVaoCache::remove(const GLShaderInterface *interface)
 
 void GLVaoCache::clear()
 {
-  GLContext *ctx = GLContext::get();
+  const GLContext *ctx = GLContext::get();
   const MutableSpan<GLuint> vaos = this->vao_ids_get();
   const MutableSpan<const GLShaderInterface *> interfaces = this->interfaces_get();
   /* Early out, nothing to free. */
@@ -206,12 +206,12 @@ void GLVaoCache::context_check()
   }
 }
 
-GLuint GLVaoCache::vao_get(Batch *batch)
+GLuint GLVaoCache::vao_get(const Batch &batch)
 {
   this->context_check();
 
-  Shader *shader = GLContext::get()->shader;
-  GLShaderInterface *interface = static_cast<GLShaderInterface *>(shader->interface);
+  Shader &shader = *GLContext::get()->shader;
+  GLShaderInterface *interface = static_cast<GLShaderInterface *>(shader.interface);
   if (interface_ != interface) {
     interface_ = interface;
     vao_id_ = this->lookup(interface_);
@@ -220,7 +220,7 @@ GLuint GLVaoCache::vao_get(Batch *batch)
       /* Cache miss, create a new VAO. */
       glGenVertexArrays(1, &vao_id_);
       this->insert(interface_, vao_id_);
-      GLVertArray::update_bindings(vao_id_, batch, interface_);
+      GLVertArray::update_bindings(vao_id_, batch, *interface_);
     }
   }
 
@@ -246,7 +246,7 @@ void GLBatch::bind()
     vao_cache_.clear();
   }
 
-  glBindVertexArray(vao_cache_.vao_get(this));
+  glBindVertexArray(vao_cache_.vao_get(*this));
 }
 
 void GLBatch::draw(int v_first, int v_count, int i_first, int i_count)
@@ -260,10 +260,10 @@ void GLBatch::draw(int v_first, int v_count, int i_first, int i_count)
   GLenum gl_type = to_gl(prim_type);
 
   if (elem) {
-    const GLIndexBuf *el = this->elem_();
-    GLenum index_type = to_gl(el->index_type_);
-    GLint base_index = el->index_base_;
-    void *v_first_ofs = el->offset_ptr(v_first);
+    const GLIndexBuf &el = *this->elem_();
+    GLenum index_type = to_gl(el.index_type_);
+    GLint base_index = el.index_base_;
+    const void *v_first_ofs = el.offset_ptr(v_first);
 
     glDrawElementsInstancedBaseVertexBaseInstance(
         gl_type, v_count, index_type, v_first_ofs, i_count, base_index, i_first);
@@ -282,8 +282,8 @@ void GLBatch::draw_indirect(gpu::StorageBuf *indirect_buf, intptr_t offset)
 
   GLenum gl_type = to_gl(prim_type);
   if (elem) {
-    const GLIndexBuf *el = this->elem_();
-    GLenum index_type = to_gl(el->index_type_);
+    const GLIndexBuf &el = *this->elem_();
+    GLenum index_type = to_gl(el.index_type_);
     glDrawElementsIndirect(gl_type, index_type, reinterpret_cast<GLvoid *>(offset));
   }
   else {
@@ -305,8 +305,8 @@ void GLBatch::multi_draw_indirect(gpu::StorageBuf *indirect_buf,
 
   GLenum gl_type = to_gl(prim_type);
   if (elem) {
-    const GLIndexBuf *el = this->elem_();
-    GLenum index_type = to_gl(el->index_type_);
+    const GLIndexBuf &el = *this->elem_();
+    GLenum index_type = to_gl(el.index_type_);
     glMultiDrawElementsIndirect(
         gl_type, index_type, reinterpret_cast<GLvoid *>(offset), count, stride);
   }

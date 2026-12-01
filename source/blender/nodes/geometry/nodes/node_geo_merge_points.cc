@@ -57,7 +57,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         return;
       }
       const VArraySpan<int> masked_group_ids = evaluator.get_evaluated<int>(0);
-      PointCloud *new_points = geometry::merge_points(
+      PointCloud *new_points = &geometry::merge_points(
           *pointcloud, selection, masked_group_ids, attribute_filter);
       geometry_set.replace_pointcloud(new_points);
     }
@@ -87,7 +87,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMergePoints"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeMergePoints"_ustr);
   ntype.ui_name = "Merge Points";
   ntype.ui_description = "Merge points of a point cloud or mesh based on group ID and selection.";
   ntype.nclass = NODE_CLASS_GEOMETRY;

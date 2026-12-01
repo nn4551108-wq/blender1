@@ -59,15 +59,15 @@
 namespace blender::ed::sculpt_paint::greasepencil {
 
 static float brush_radius_to_pixel_radius(const RegionView3D *rv3d,
-                                          const Paint *paint,
-                                          const Brush *brush,
+                                          const Paint &paint,
+                                          const Brush &brush,
                                           const float3 pos)
 {
-  if ((brush->flag & BRUSH_LOCK_SIZE) != 0) {
-    const float pixel_size = ED_view3d_pixel_size(rv3d, pos);
-    return (BKE_brush_unprojected_radius_get(paint, brush)) / pixel_size;
+  if ((brush.flag & BRUSH_LOCK_SIZE) != 0) {
+    const float pixel_size = ED_view3d_pixel_size(*rv3d, pos);
+    return (BKE_brush_unprojected_radius_get(paint, &brush)) / pixel_size;
   }
-  return float(BKE_brush_radius_get(paint, brush));
+  return float(BKE_brush_radius_get(paint, &brush));
 }
 
 template<typename T>
@@ -134,51 +134,51 @@ static void morph_points_to_curve(Span<float2> src, Span<float2> target, Mutable
 }
 
 /** Creates a temporary brush with the fill guide settings. */
-static Brush *create_fill_guide_brush()
+static Brush &create_fill_guide_brush()
 {
-  Brush *fill_guides_brush = BKE_id_new_nomain<Brush>("Draw Fill Guides");
-  fill_guides_brush->ob_mode = OB_MODE_PAINT_GREASE_PENCIL;
+  Brush &fill_guides_brush = *BKE_id_new_nomain<Brush>("Draw Fill Guides");
+  fill_guides_brush.ob_mode = OB_MODE_PAINT_GREASE_PENCIL;
 
-  if (fill_guides_brush->gpencil_settings == nullptr) {
+  if (fill_guides_brush.gpencil_settings == nullptr) {
     BKE_brush_init_gpencil_settings(fill_guides_brush);
   }
-  BrushGpencilSettings *settings = fill_guides_brush->gpencil_settings;
+  BrushGpencilSettings &settings = *fill_guides_brush.gpencil_settings;
 
-  BKE_curvemapping_init(settings->curve_sensitivity);
-  BKE_curvemapping_init(settings->curve_strength);
-  BKE_curvemapping_init(settings->curve_jitter);
-  BKE_curvemapping_init(settings->curve_rand_pressure);
-  BKE_curvemapping_init(settings->curve_rand_strength);
-  BKE_curvemapping_init(settings->curve_rand_uv);
-  BKE_curvemapping_init(fill_guides_brush->curve_rand_hue);
-  BKE_curvemapping_init(fill_guides_brush->curve_rand_saturation);
-  BKE_curvemapping_init(fill_guides_brush->curve_rand_value);
+  BKE_curvemapping_init(settings.curve_sensitivity);
+  BKE_curvemapping_init(settings.curve_strength);
+  BKE_curvemapping_init(settings.curve_jitter);
+  BKE_curvemapping_init(settings.curve_rand_pressure);
+  BKE_curvemapping_init(settings.curve_rand_strength);
+  BKE_curvemapping_init(settings.curve_rand_uv);
+  BKE_curvemapping_init(fill_guides_brush.curve_rand_hue);
+  BKE_curvemapping_init(fill_guides_brush.curve_rand_saturation);
+  BKE_curvemapping_init(fill_guides_brush.curve_rand_value);
 
-  settings->flag2 |= GP_BRUSH_USE_STROKE;
+  settings.flag2 |= GP_BRUSH_USE_STROKE;
 
   /* Don't use unified paint settings (since we want to set own color and size). */
-  fill_guides_brush->unified_paint_flags = {};
+  fill_guides_brush.unified_paint_flags = {};
 
   /* Dont use pressure. */
-  fill_guides_brush->flag &= ~BRUSH_ALPHA_PRESSURE;
-  fill_guides_brush->flag &= ~BRUSH_SIZE_PRESSURE;
-  settings->flag &= ~GP_BRUSH_USE_PRESSURE;
-  settings->flag &= ~GP_BRUSH_USE_STRENGTH_PRESSURE;
+  fill_guides_brush.flag &= ~BRUSH_ALPHA_PRESSURE;
+  fill_guides_brush.flag &= ~BRUSH_SIZE_PRESSURE;
+  settings.flag &= ~GP_BRUSH_USE_PRESSURE;
+  settings.flag &= ~GP_BRUSH_USE_STRENGTH_PRESSURE;
 
   /* Brush size relative to the view. */
-  fill_guides_brush->size = 2;
+  fill_guides_brush.size = 2;
 
-  settings->brush_draw_mode = GP_BRUSH_MODE_VERTEXCOLOR;
+  settings.brush_draw_mode = GP_BRUSH_MODE_VERTEXCOLOR;
   /* TODO: Use theme setting. */
-  copy_v3_fl3(fill_guides_brush->color, 0.0f, 1.0f, 1.0f);
-  settings->vertex_factor = 1.0f;
+  copy_v3_fl3(fill_guides_brush.color, 0.0f, 1.0f, 1.0f);
+  settings.vertex_factor = 1.0f;
 
-  settings->active_smooth = 0.35f;
-  settings->hardness = 1.0f;
-  fill_guides_brush->spacing = 100;
+  settings.active_smooth = 0.35f;
+  settings.hardness = 1.0f;
+  fill_guides_brush.spacing = 100;
 
-  settings->flag |= GP_BRUSH_GROUP_SETTINGS;
-  settings->simplify_px = 0.4f;
+  settings.flag |= GP_BRUSH_GROUP_SETTINGS;
+  settings.simplify_px = 0.4f;
 
   return fill_guides_brush;
 }
@@ -296,7 +296,7 @@ struct PaintOperationExecutor {
     settings_ = brush_->gpencil_settings;
 
     use_settings_random_ = (settings_->flag & GP_BRUSH_GROUP_RANDOM) != 0;
-    use_vertex_color_ = brush_using_vertex_color(scene_->toolsettings->gp_paint, brush_);
+    use_vertex_color_ = brush_using_vertex_color(scene_->toolsettings->gp_paint, *brush_);
     if (use_vertex_color_) {
       ColorGeometry4f color_base;
       copy_v3_v3(color_base, BKE_brush_color_get(paint, brush_));
@@ -323,8 +323,8 @@ struct PaintOperationExecutor {
   {
     const float2 start_coords = start_sample.mouse_position;
     const Paint &paint = scene_->toolsettings->gp_paint->paint;
-    const RegionView3D *rv3d = CTX_wm_region_view3d(&C);
-    const ARegion *region = CTX_wm_region(&C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const ARegion *region = CTX_wm_region(C);
 
     float3 start_location;
     if (self.placement_.use_project_to_stroke() || self.placement_.use_project_to_surface()) {
@@ -343,7 +343,7 @@ struct PaintOperationExecutor {
         rv3d,
         region,
         paint,
-        brush_,
+        *brush_,
         start_sample.pressure,
         start_location,
         self.placement_.to_world_space(),
@@ -352,7 +352,7 @@ struct PaintOperationExecutor {
         *settings_, self.stroke_random_radius_factor_, 0.0f, start_radius, start_sample.pressure);
 
     float start_opacity = ed::greasepencil::opacity_from_input_sample(
-        start_sample.pressure, paint, brush_, settings_);
+        start_sample.pressure, paint, *brush_, settings_);
     start_opacity = ed::greasepencil::randomize_opacity(*settings_,
                                                         self.stroke_random_opacity_factor_,
                                                         0.0f,
@@ -554,7 +554,7 @@ struct PaintOperationExecutor {
     }
   }
 
-  void active_smoothing(PaintOperation &self, const IndexRange smooth_window)
+  void active_smoothing(PaintOperation &self, const IndexRange smooth_window) const
   {
     const Span<float2> coords_to_smooth = self.screen_space_coords_orig_.as_span().slice(
         smooth_window);
@@ -638,11 +638,11 @@ struct PaintOperationExecutor {
                      const float brush_radius_px,
                      const float pressure,
                      const IndexRange active_window,
-                     MutableSpan<float3> curve_positions)
+                     MutableSpan<float3> curve_positions) const
   {
     float jitter_factor = 1.0f;
     if (settings_->flag & GP_BRUSH_USE_JITTER_PRESSURE) {
-      jitter_factor = BKE_curvemapping_evaluateF(settings_->curve_jitter, 0, pressure);
+      jitter_factor = BKE_curvemapping_evaluateF(*settings_->curve_jitter, 0, pressure);
     }
     const float2 tangent = math::normalize(self.smoothed_pen_direction_);
     const float2 cotangent = float2(-tangent.y, tangent.x);
@@ -679,10 +679,10 @@ struct PaintOperationExecutor {
 
   void process_extension_sample(PaintOperation &self,
                                 const bContext &C,
-                                const InputSample &extension_sample)
+                                const InputSample &extension_sample) const
   {
-    const RegionView3D *rv3d = CTX_wm_region_view3d(&C);
-    const ARegion *region = CTX_wm_region(&C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const ARegion *region = CTX_wm_region(C);
     const Paint &paint = scene_->toolsettings->gp_paint->paint;
 
     const bool on_back = (scene_->toolsettings->gpencil_flags & GP_TOOL_FLAG_PAINT_ONBACK) != 0;
@@ -707,16 +707,16 @@ struct PaintOperationExecutor {
     float radius = ed::greasepencil::radius_from_input_sample(rv3d,
                                                               region,
                                                               paint,
-                                                              brush_,
+                                                              *brush_,
                                                               extension_sample.pressure,
                                                               position,
                                                               self.placement_.to_world_space(),
                                                               settings_);
     float opacity = ed::greasepencil::opacity_from_input_sample(
-        extension_sample.pressure, paint, brush_, settings_);
+        extension_sample.pressure, paint, *brush_, settings_);
 
     const float brush_radius_px = brush_radius_to_pixel_radius(
-        rv3d, &paint, brush_, math::transform_point(self.placement_.to_world_space(), position));
+        rv3d, paint, *brush_, math::transform_point(self.placement_.to_world_space(), position));
 
     bke::CurvesGeometry &curves = self.drawing_->strokes_for_write();
     OffsetIndices<int> points_by_curve = curves.points_by_curve();
@@ -1015,7 +1015,7 @@ struct PaintOperationExecutor {
                                         IndexRange::from_single(active_curve));
   }
 
-  void execute(PaintOperation &self, const bContext &C, const InputSample &extension_sample)
+  void execute(PaintOperation &self, const bContext &C, const InputSample &extension_sample) const
   {
     const bool on_back = (scene_->toolsettings->gpencil_flags & GP_TOOL_FLAG_PAINT_ONBACK) != 0;
 
@@ -1158,7 +1158,7 @@ void PaintOperation::toggle_fill_guides_brush_on(const bContext &C)
   Paint *paint = BKE_paint_get_active_from_context(&C);
   Brush *current_brush = BKE_paint_brush(paint);
 
-  fill_guides_brush_ = create_fill_guide_brush();
+  fill_guides_brush_ = &create_fill_guide_brush();
   BLI_assert(fill_guides_brush_ != nullptr);
   BKE_paint_brush_set(paint, fill_guides_brush_);
 
@@ -1179,45 +1179,45 @@ void PaintOperation::toggle_fill_guides_brush_off(const bContext &C)
 void PaintOperation::on_stroke_begin(const bContext &C, const InputSample &start_sample)
 {
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  ARegion *region = CTX_wm_region(&C);
-  View3D *view3d = CTX_wm_view3d(&C);
+  ARegion &region = *CTX_wm_region(C);
+  View3D &view3d = *CTX_wm_view3d(C);
   scene_ = CTX_data_scene(&C);
   object_ = CTX_data_active_object(&C);
-  Object *eval_object = DEG_get_evaluated(depsgraph, object_);
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(object_->data);
+  const Object &eval_object = *DEG_get_evaluated(depsgraph, object_);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object_->data);
 
   if (do_fill_guides_) {
     this->toggle_fill_guides_brush_on(C);
   }
 
   Paint *paint = &scene_->toolsettings->gp_paint->paint;
-  Brush *brush = BKE_paint_brush(paint);
+  Brush &brush = *BKE_paint_brush(paint);
 
-  if (brush->gpencil_settings == nullptr) {
+  if (brush.gpencil_settings == nullptr) {
     BKE_brush_init_gpencil_settings(brush);
   }
-  BrushGpencilSettings *settings = brush->gpencil_settings;
+  BrushGpencilSettings &settings = *brush.gpencil_settings;
 
-  BKE_curvemapping_init(settings->curve_sensitivity);
-  BKE_curvemapping_init(settings->curve_strength);
-  BKE_curvemapping_init(settings->curve_jitter);
-  BKE_curvemapping_init(settings->curve_rand_pressure);
-  BKE_curvemapping_init(settings->curve_rand_strength);
-  BKE_curvemapping_init(settings->curve_rand_uv);
-  BKE_curvemapping_init(brush->curve_rand_hue);
-  BKE_curvemapping_init(brush->curve_rand_saturation);
-  BKE_curvemapping_init(brush->curve_rand_value);
+  BKE_curvemapping_init(settings.curve_sensitivity);
+  BKE_curvemapping_init(settings.curve_strength);
+  BKE_curvemapping_init(settings.curve_jitter);
+  BKE_curvemapping_init(settings.curve_rand_pressure);
+  BKE_curvemapping_init(settings.curve_rand_strength);
+  BKE_curvemapping_init(settings.curve_rand_uv);
+  BKE_curvemapping_init(brush.curve_rand_hue);
+  BKE_curvemapping_init(brush.curve_rand_saturation);
+  BKE_curvemapping_init(brush.curve_rand_value);
 
-  BLI_assert(grease_pencil->has_active_layer());
-  const bke::greasepencil::Layer &layer = *grease_pencil->get_active_layer();
+  BLI_assert(grease_pencil.has_active_layer());
+  const bke::greasepencil::Layer &layer = *grease_pencil.get_active_layer();
   /* Initialize helper class for projecting screen space coordinates. */
-  placement_ = ed::greasepencil::DrawingPlacement(*scene_, *region, *view3d, *eval_object, &layer);
+  placement_ = ed::greasepencil::DrawingPlacement(*scene_, region, view3d, eval_object, &layer);
   if (placement_.use_project_to_surface() || placement_.use_project_to_stroke()) {
-    placement_.cache_viewport_depths(depsgraph, region, view3d);
+    placement_.cache_viewport_depths(depsgraph, &region, view3d);
   }
 
   texture_space_ = ed::greasepencil::calculate_texture_space(
-      scene_, region, start_sample.mouse_position, placement_);
+      *scene_, &region, start_sample.mouse_position, placement_);
 
   /* `View` is already stored in object space but all others are in layer space. */
   if (scene_->toolsettings->gp_sculpt.lock_axis != GP_LOCKAXIS_VIEW) {
@@ -1225,7 +1225,7 @@ void PaintOperation::on_stroke_begin(const bContext &C, const InputSample &start
   }
 
   rng_ = RandomNumberGenerator::from_random_seed();
-  if ((settings->flag & GP_BRUSH_GROUP_RANDOM) != 0) {
+  if ((settings.flag & GP_BRUSH_GROUP_RANDOM) != 0) {
     /* Since we want stroke properties to randomize around set values, it's easier for us to have a
      * signed value in range (-1,1) in calculations downstream. */
     stroke_random_radius_factor_ = rng_.get_float() * 2.0f - 1.0f;
@@ -1238,19 +1238,19 @@ void PaintOperation::on_stroke_begin(const bContext &C, const InputSample &start
   }
 
   /* At this point it should be fine to create a new material + slot. */
-  Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
-      CTX_data_main(&C), object_, brush);
-  const int material_index = BKE_object_material_index_get(object_, material);
-  const bool use_stroke = (settings->flag2 & GP_BRUSH_USE_STROKE) != 0;
-  const bool use_fill = (settings->flag2 & GP_BRUSH_USE_FILL) != 0;
+  const Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
+      CTX_data_main(&C), object_, &brush);
+  const int material_index = BKE_object_material_index_get(*object_, material);
+  const bool use_stroke = (settings.flag2 & GP_BRUSH_USE_STROKE) != 0;
+  const bool use_fill = (settings.flag2 & GP_BRUSH_USE_FILL) != 0;
 
   frame_number_ = scene_->r.cfra;
-  drawing_ = grease_pencil->get_editable_drawing_at(layer, frame_number_);
-  multi_frame_drawings_ = ed::greasepencil::retrieve_editable_drawings(*scene_, *grease_pencil);
+  drawing_ = grease_pencil.get_editable_drawing_at(layer, frame_number_);
+  multi_frame_drawings_ = ed::greasepencil::retrieve_editable_drawings(*scene_, grease_pencil);
   BLI_assert(drawing_ != nullptr);
 
   /* We're now starting to draw. */
-  grease_pencil->runtime->is_drawing_stroke = true;
+  grease_pencil.runtime->is_drawing_stroke = true;
 
   /* Initialize the start time to the current time. */
   start_time_ = BLI_time_now_seconds();
@@ -1260,19 +1260,19 @@ void PaintOperation::on_stroke_begin(const bContext &C, const InputSample &start
   PaintOperationExecutor executor{*scene_};
   executor.process_start_sample(*this, C, start_sample, material_index, use_stroke, use_fill);
 
-  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, grease_pencil);
+  DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
 }
 
 void PaintOperation::on_stroke_extended(const bContext &C, const InputSample &extension_sample)
 {
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(object_->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object_->data);
 
   PaintOperationExecutor executor{*scene_};
   executor.execute(*this, C, extension_sample);
 
-  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, grease_pencil);
+  DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
 }
 
 static void smooth_stroke(bke::greasepencil::Drawing &drawing,
@@ -1280,7 +1280,7 @@ static void smooth_stroke(bke::greasepencil::Drawing &drawing,
                           const int iterations,
                           const int active_curve)
 {
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   const IndexRange stroke = IndexRange::from_single(active_curve);
   const offset_indices::OffsetIndices<int> points_by_curve = drawing.strokes().points_by_curve();
   const VArray<bool> cyclic = curves.cyclic();
@@ -1378,7 +1378,7 @@ static void add_strokes_to_drawing(const bool on_back,
                                    Curves *strokes,
                                    bke::greasepencil::Drawing &drawing)
 {
-  Curves *other_curves = bke::curves_new_nomain(std::move(drawing.strokes_for_write()));
+  Curves *other_curves = &bke::curves_new_nomain(std::move(drawing.strokes_for_write()));
   std::array<bke::GeometrySet, 2> geometry_sets;
   if (on_back) {
     geometry_sets = {bke::GeometrySet::from_curves(strokes),
@@ -1424,7 +1424,7 @@ static void trim_stroke_ends(bke::greasepencil::Drawing &drawing,
   drawing.strokes_for_write().remove_curves(IndexRange::from_single(active_curve), {});
 
   /* Join the trimmed stroke into the drawing. */
-  add_strokes_to_drawing(on_back, bke::curves_new_nomain(std::move(stroke_trimmed)), drawing);
+  add_strokes_to_drawing(on_back, &bke::curves_new_nomain(std::move(stroke_trimmed)), drawing);
 }
 
 static void outline_stroke(bke::greasepencil::Drawing &drawing,
@@ -1452,7 +1452,7 @@ static void outline_stroke(bke::greasepencil::Drawing &drawing,
   drawing.strokes_for_write().remove_curves(IndexRange::from_single(active_curve), {});
 
   /* Join the outline stroke into the drawing. */
-  add_strokes_to_drawing(on_back, bke::curves_new_nomain(std::move(outline)), drawing);
+  add_strokes_to_drawing(on_back, &bke::curves_new_nomain(std::move(outline)), drawing);
 }
 
 static int trim_end_points(bke::greasepencil::Drawing &drawing,
@@ -1516,15 +1516,15 @@ static int trim_end_points(bke::greasepencil::Drawing &drawing,
   return num_points_to_remove;
 }
 
-static void deselect_stroke(Scene *scene,
+static void deselect_stroke(const Scene &scene,
                             bke::greasepencil::Drawing &drawing,
                             const int active_curve)
 {
   const IndexRange points = drawing.strokes().points_by_curve()[active_curve];
 
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene->toolsettings);
+      *scene.toolsettings);
 
   for (const StringRef selection_attribute_name :
        ed::curves::get_curves_selection_attribute_names(curves))
@@ -1552,16 +1552,16 @@ static void process_stroke_weights(const Scene &scene,
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
   const IndexRange points = curves.points_by_curve()[active_curve];
 
-  const int def_nr = BKE_object_defgroup_active_index_get(&object) - 1;
+  const int def_nr = BKE_object_defgroup_active_index_get(object) - 1;
 
   if (def_nr == -1) {
     return;
   }
 
-  const bDeformGroup *defgroup = static_cast<const bDeformGroup *>(
-      BLI_findlink(BKE_object_defgroup_list(&object), def_nr));
+  const bDeformGroup &defgroup = *static_cast<const bDeformGroup *>(
+      BLI_findlink(BKE_object_defgroup_list(object), def_nr));
 
-  const StringRef vertex_group_name = defgroup->name;
+  const StringRef vertex_group_name = defgroup.name;
 
   bke::greasepencil::assign_to_vertex_group_from_mask(
       curves, IndexMask(points), vertex_group_name, scene.toolsettings->vgroup_weight);
@@ -1571,8 +1571,8 @@ static void process_stroke_weights(const Scene &scene,
   }
 
   /* Loop through all modifiers trying to find the pose channel for the vertex group name. */
-  bPoseChannel *channel = nullptr;
-  Object *ob_arm = nullptr;
+  const bPoseChannel *channel = nullptr;
+  const Object *ob_arm = nullptr;
   for (ModifierData &md : (&object)->modifiers) {
     if (md.type != eModifierType_GreasePencilArmature) {
       continue;
@@ -1583,8 +1583,8 @@ static void process_stroke_weights(const Scene &scene,
       continue;
     }
 
-    GreasePencilArmatureModifierData *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(
-        &md);
+    const GreasePencilArmatureModifierData *amd =
+        reinterpret_cast<GreasePencilArmatureModifierData *>(&md);
     if (amd == nullptr) {
       continue;
     }
@@ -1666,7 +1666,7 @@ static void append_stroke_to_multiframe_drawings(
     if (drawing_info.frame_number == current_frame) {
       continue;
     }
-    add_strokes_to_drawing(on_back, bke::curves_new_nomain(stroke), drawing_info.drawing);
+    add_strokes_to_drawing(on_back, &bke::curves_new_nomain(stroke), drawing_info.drawing);
   }
 }
 
@@ -1705,23 +1705,23 @@ static void convert_stroke_type(bke::greasepencil::Drawing &drawing,
 void PaintOperation::on_stroke_done(const bContext &C)
 {
   using namespace blender::bke;
-  RegionView3D *rv3d = CTX_wm_region_view3d(&C);
-  const ARegion *region = CTX_wm_region(&C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const ARegion *region = CTX_wm_region(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object_->data);
 
-  Paint *paint = &scene_->toolsettings->gp_paint->paint;
-  Brush *brush = BKE_paint_brush(paint);
-  BrushGpencilSettings *settings = brush->gpencil_settings;
+  Paint &paint = scene_->toolsettings->gp_paint->paint;
+  Brush &brush = *BKE_paint_brush(&paint);
+  const BrushGpencilSettings &settings = *brush.gpencil_settings;
   const bool on_back = (scene_->toolsettings->gpencil_flags & GP_TOOL_FLAG_PAINT_ONBACK) != 0;
-  const bool do_post_processing = (settings->flag & GP_BRUSH_GROUP_SETTINGS) != 0;
+  const bool do_post_processing = (settings.flag & GP_BRUSH_GROUP_SETTINGS) != 0;
   const bool do_automerge_endpoints = (scene_->toolsettings->gpencil_flags &
                                        GP_TOOL_FLAG_AUTOMERGE_STROKE) != 0;
-  const bool use_fill = (settings->flag2 & GP_BRUSH_USE_FILL) != 0;
-  const bool hide_fill_while_drawing = (settings->flag & GP_BRUSH_DISSABLE_LASSO) != 0;
+  const bool use_fill = (settings.flag2 & GP_BRUSH_USE_FILL) != 0;
+  const bool hide_fill_while_drawing = (settings.flag & GP_BRUSH_DISSABLE_LASSO) != 0;
 
   /* Grease Pencil should have an active layer. */
   BLI_assert(grease_pencil.has_active_layer());
-  bke::greasepencil::Layer &active_layer = *grease_pencil.get_active_layer();
+  const bke::greasepencil::Layer &active_layer = *grease_pencil.get_active_layer();
   /* Drawing should exist. */
   bke::greasepencil::Drawing &drawing = *drawing_;
   const int active_curve = on_back ? drawing.strokes().curves_range().first() :
@@ -1752,28 +1752,28 @@ void PaintOperation::on_stroke_done(const bContext &C)
   trim_end_points(drawing, 1e-5f, on_back, active_curve);
 
   if (do_post_processing) {
-    if (settings->draw_subdivide > 0 && settings->simplify_px == 0.0f) {
-      subdivide_stroke(drawing, settings->draw_subdivide, active_curve);
+    if (settings.draw_subdivide > 0 && settings.simplify_px == 0.0f) {
+      subdivide_stroke(drawing, settings.draw_subdivide, active_curve);
     }
-    if (settings->draw_smoothfac > 0.0f && settings->draw_smoothlvl > 0) {
-      smooth_stroke(drawing, settings->draw_smoothfac, settings->draw_smoothlvl, active_curve);
+    if (settings.draw_smoothfac > 0.0f && settings.draw_smoothlvl > 0) {
+      smooth_stroke(drawing, settings.draw_smoothfac, settings.draw_smoothlvl, active_curve);
     }
-    if (settings->simplify_px > 0.0f) {
-      simplify_stroke(drawing, settings->simplify_px, active_curve);
+    if (settings.simplify_px > 0.0f) {
+      simplify_stroke(drawing, settings.simplify_px, active_curve);
     }
-    if ((settings->flag & GP_BRUSH_TRIM_STROKE) != 0) {
+    if ((settings.flag & GP_BRUSH_TRIM_STROKE) != 0) {
       trim_stroke_ends(drawing, active_curve, on_back);
     }
     if ((scene_->toolsettings->gpencil_flags & GP_TOOL_FLAG_CREATE_WEIGHTS) != 0) {
       process_stroke_weights(*scene_, *object_, drawing, active_curve);
     }
-    if ((settings->flag & GP_BRUSH_OUTLINE_STROKE) != 0) {
-      const float outline_radius = BKE_brush_unprojected_radius_get(paint, brush) *
-                                   settings->outline_fac;
+    if ((settings.flag & GP_BRUSH_OUTLINE_STROKE) != 0) {
+      const float outline_radius = BKE_brush_unprojected_radius_get(paint, &brush) *
+                                   settings.outline_fac;
       const int material_index = [&]() {
-        Material *material = BKE_grease_pencil_object_material_alt_ensure_from_brush(
+        const Material *material = BKE_grease_pencil_object_material_alt_ensure_from_brush(
             CTX_data_main(&C), object_, brush);
-        return BKE_object_material_index_get(object_, material);
+        return BKE_object_material_index_get(*object_, material);
       }();
       outline_stroke(drawing,
                      active_curve,
@@ -1783,14 +1783,14 @@ void PaintOperation::on_stroke_done(const bContext &C)
                      material_index,
                      on_back);
     }
-    if (settings->curve_type != CURVE_TYPE_POLY) {
+    if (settings.curve_type != CURVE_TYPE_POLY) {
       convert_stroke_type(
-          drawing, active_curve, settings->conversion_threshold, settings->curve_type);
+          drawing, active_curve, settings.conversion_threshold, settings.curve_type);
     }
   }
 
   /* Set the selection of the newly drawn stroke to false. */
-  deselect_stroke(scene_, drawing, active_curve);
+  deselect_stroke(*scene_, drawing, active_curve);
 
   /* Remove the temporary attribute. */
   attributes.remove(".draw_tool_screen_space_positions");
@@ -1828,7 +1828,7 @@ void PaintOperation::on_stroke_done(const bContext &C)
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil.id);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil.id);
 }
 
 std::unique_ptr<GreasePencilStrokeOperation> new_paint_operation(const bool do_fill_guides)

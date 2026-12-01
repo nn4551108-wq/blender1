@@ -113,7 +113,7 @@ class SocketTooltipBuilder {
     this->add_text_field(TIP_("Dangling reroute nodes are ignored."), ui::TIP_LC_ALERT);
   }
 
-  bool should_show_label()
+  bool should_show_label() const
   {
     if (this->get_socket_description().value_or("").empty()) {
       /* Show label when the description is empty so that the tooltip is never empty. */
@@ -138,7 +138,7 @@ class SocketTooltipBuilder {
       this->add_text_field_header(TIP_("Reroute"));
       return;
     }
-    const StringRefNull translated_socket_label = node_socket_get_label(&socket_, nullptr);
+    const StringRefNull translated_socket_label = node_socket_get_label(socket_, nullptr);
     this->add_text_field_header(translated_socket_label);
   }
 
@@ -159,7 +159,7 @@ class SocketTooltipBuilder {
     this->add_text_field(std::move(description));
   }
 
-  std::optional<std::string> get_socket_description()
+  std::optional<std::string> get_socket_description() const
   {
     if (socket_.runtime->declaration == nullptr) {
       if (socket_.description[0]) {
@@ -196,7 +196,7 @@ class SocketTooltipBuilder {
 
   void build_tooltip_value()
   {
-    SpaceNode *snode = CTX_wm_space_node(&C_);
+    const SpaceNode *snode = CTX_wm_space_node(C_);
     eval_log::ContextualNodeTreeLogs tree_logs;
     if (snode) {
       tree_logs = eval_log::NodesEvalLog::get_contextual_tree_logs(C_);
@@ -270,7 +270,7 @@ class SocketTooltipBuilder {
     if (socket_.is_multi_input()) {
       return this->build_tooltip_last_value_multi_input(tree_log);
     }
-    eval_log::ValueLog *value_log = tree_log.find_socket_value_log(socket_);
+    const eval_log::ValueLog *value_log = tree_log.find_socket_value_log(socket_);
     if (!value_log) {
       return false;
     }
@@ -279,7 +279,7 @@ class SocketTooltipBuilder {
     return true;
   }
 
-  bool build_tooltip_last_value_multi_input(eval_log::NodeTreeLog &tree_log)
+  bool build_tooltip_last_value_multi_input(const eval_log::NodeTreeLog &tree_log)
   {
     const Span<const bNodeLink *> connected_links = socket_.directly_linked_links();
 
@@ -325,7 +325,7 @@ class SocketTooltipBuilder {
     return true;
   }
 
-  void build_tooltip_value_eval_log(eval_log::ValueLog &value_log)
+  void build_tooltip_value_eval_log(const eval_log::ValueLog &value_log)
   {
     if (const auto *generic_value_log = dynamic_cast<const eval_log::GenericValueLog *>(
             &value_log))
@@ -414,12 +414,12 @@ class SocketTooltipBuilder {
       this->build_tooltip_value_unknown();
       return;
     }
-    const auto *storage = socket_.default_value_typed<bNodeSocketValueMenu>();
-    if (!storage->enum_items || storage->has_conflict()) {
+    const auto &storage = *socket_.default_value_typed<bNodeSocketValueMenu>();
+    if (!storage.enum_items || storage.has_conflict()) {
       this->build_tooltip_value_and_type_oneline(TIP_("Unknown"), TIP_("Menu"));
       return;
     }
-    const bke::RuntimeNodeEnumItem *enum_item = storage->enum_items->find_item_by_identifier(
+    const bke::RuntimeNodeEnumItem *enum_item = storage.enum_items->find_item_by_identifier(
         menu_item.value);
     if (!enum_item) {
       return;
@@ -608,7 +608,7 @@ class SocketTooltipBuilder {
     this->build_tooltip_value_and_type_oneline(value_str, TIP_("String"));
   }
 
-  const char *get_field_type_name(const CPPType &base_type)
+  const char *get_field_type_name(const CPPType &base_type) const
   {
     if (base_type.is<int>()) {
       return TIP_("Integer Field");
@@ -668,7 +668,7 @@ class SocketTooltipBuilder {
     this->add_text_field_mono(fmt::format("{}: {}", TIP_("Type"), type_str));
   }
 
-  std::string count_to_string(const int count)
+  std::string count_to_string(const int count) const
   {
     char str[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
     BLI_str_format_int_grouped(str, count);
@@ -967,7 +967,7 @@ class SocketTooltipBuilder {
     }
   }
 
-  bool is_socket_default_value_used()
+  bool is_socket_default_value_used() const
   {
     BLI_assert(socket_.is_input());
     for (const bNodeLink *link : socket_.directly_linked_links()) {
@@ -1022,7 +1022,7 @@ class SocketTooltipBuilder {
     }
   }
 
-  StringRef get_structure_type_tooltip(const nodes::StructureType &structure_type)
+  StringRef get_structure_type_tooltip(const nodes::StructureType &structure_type) const
   {
     switch (structure_type) {
       case nodes::StructureType::Single: {

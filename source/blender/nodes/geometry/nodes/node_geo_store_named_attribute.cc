@@ -62,10 +62,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryStoreNamedAttribute *data = MEM_new<NodeGeometryStoreNamedAttribute>(__func__);
-  data->data_type = CD_PROP_FLOAT;
-  data->domain = int8_t(AttrDomain::Point);
-  node->storage = data;
+  NodeGeometryStoreNamedAttribute &data = *MEM_new<NodeGeometryStoreNamedAttribute>(__func__);
+  data.data_type = CD_PROP_FLOAT;
+  data.domain = int8_t(AttrDomain::Point);
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -99,7 +99,8 @@ static void grease_pencil_add_missing_update_tags(const std::string &name,
       if (base->type != GP_DRAWING) {
         continue;
       }
-      bke::greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
+      const bke::greasepencil::Drawing &drawing =
+          reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
       drawing.tag_fills_changed();
     }
   }
@@ -108,7 +109,8 @@ static void grease_pencil_add_missing_update_tags(const std::string &name,
       if (base->type != GP_DRAWING) {
         continue;
       }
-      bke::greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
+      const bke::greasepencil::Drawing &drawing =
+          reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
       drawing.tag_texture_matrices_changed();
     }
   }
@@ -255,7 +257,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, "GeometryNodeStoreNamedAttribute"_ustr, GEO_NODE_STORE_NAMED_ATTRIBUTE);
+      ntype, "GeometryNodeStoreNamedAttribute"_ustr, GEO_NODE_STORE_NAMED_ATTRIBUTE);
   ntype.ui_name = "Store Named Attribute";
   ntype.ui_description =
       "Store the result of a field on a geometry as an attribute with the specified name";

@@ -21,7 +21,7 @@ GLWorkInFlight::~GLWorkInFlight()
   delete_fences();
 }
 
-void GLWorkInFlight::delete_fences()
+void GLWorkInFlight::delete_fences() const
 {
   for (GLsync fence : async_fences_) {
     if (fence != 0) {

@@ -42,7 +42,7 @@ TEST(Resection, ThreeViews) {
     X.row(3).setOnes();
     const Mat2X& x = d.x[i];
     Mat34 P;
-    Resection(x, X, &P);
+    Resection(x, X, P);
     Mat34 P_expected = d.P(i);
 
     // Because the P matrices are homogeneous, it is necessary to be tricky

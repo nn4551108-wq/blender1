@@ -29,7 +29,7 @@ Bounds<float3> calculate_bounds_radial_primitive(float radius_top,
                                                  int segments,
                                                  float height);
 
-Mesh *create_uv_sphere_mesh(float radius,
+Mesh &create_uv_sphere_mesh(float radius,
                             int segments,
                             int rings,
                             std::optional<StringRef> uv_map_id);

@@ -39,30 +39,33 @@ static void init_data(ModifierData *md)
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  SmoothModifierData *smd = reinterpret_cast<SmoothModifierData *>(md);
+  const SmoothModifierData &smd = *reinterpret_cast<SmoothModifierData *>(md);
 
-  const short flag = smd->flag & (MOD_SMOOTH_X | MOD_SMOOTH_Y | MOD_SMOOTH_Z);
+  const short flag = smd.flag & (MOD_SMOOTH_X | MOD_SMOOTH_Y | MOD_SMOOTH_Z);
 
   /* disable if modifier is off for X, Y and Z or if factor is 0 */
-  if (smd->fac == 0.0f || flag == 0) {
+  if (smd.fac == 0.0f || flag == 0) {
     return true;
   }
 
   return false;
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  SmoothModifierData *smd = reinterpret_cast<SmoothModifierData *>(md);
+  const SmoothModifierData &smd = *reinterpret_cast<SmoothModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (smd->defgrp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (smd.defgrp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
-static void smoothModifier_do(
-    SmoothModifierData *smd, Object *ob, Mesh *mesh, float (*vertexCos)[3], int verts_num)
+static void smoothModifier_do(const SmoothModifierData *smd,
+                              const Object *ob,
+                              const Mesh *mesh,
+                              float (*vertexCos)[3],
+                              int verts_num)
 {
   if (mesh == nullptr) {
     return;
@@ -87,7 +90,7 @@ static void smoothModifier_do(
 
   const MDeformVert *dvert;
   int defgrp_index;
-  MOD_get_vgroup(ob, mesh, smd->defgrp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ob, mesh, smd->defgrp_name, &dvert, defgrp_index);
 
   for (int j = 0; j < smd->repeat; j++) {
     if (j != 0) {
@@ -117,7 +120,7 @@ static void smoothModifier_do(
         if (accumulated_vecs_count[i] > 0) {
           mul_v3_fl(accumulated_vecs[i], 1.0f / float(accumulated_vecs_count[i]));
         }
-        float *vco_new = accumulated_vecs[i];
+        const float *vco_new = accumulated_vecs[i];
 
         const float f_vgroup = invert_vgroup ? (1.0f - BKE_defvert_find_weight(dv, defgrp_index)) :
                                                BKE_defvert_find_weight(dv, defgrp_index);
@@ -144,7 +147,7 @@ static void smoothModifier_do(
         if (accumulated_vecs_count[i] > 0) {
           mul_v3_fl(accumulated_vecs[i], 1.0f / float(accumulated_vecs_count[i]));
         }
-        float *vco_new = accumulated_vecs[i];
+        const float *vco_new = accumulated_vecs[i];
 
         if (flag & MOD_SMOOTH_X) {
           vco_orig[0] = fac_orig * vco_orig[0] + fac_new * vco_new[0];
@@ -164,13 +167,13 @@ static void smoothModifier_do(
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  SmoothModifierData *smd = reinterpret_cast<SmoothModifierData *>(md);
+  const SmoothModifierData *smd = reinterpret_cast<SmoothModifierData *>(md);
   smoothModifier_do(
-      smd, ctx->object, mesh, reinterpret_cast<float (*)[3]>(positions.data()), positions.size());
+      smd, ctx.object, mesh, reinterpret_cast<float (*)[3]>(positions.data()), positions.size());
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -179,25 +182,25 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &row = layout.row(true, IFACE_("Axis"));
-  row.prop(ptr, "use_x", toggles_flag, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_y", toggles_flag, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_z", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_x", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_y", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_z", toggles_flag, std::nullopt, ICON_NONE);
 
   ui::Layout &col = layout.column(false);
-  col.prop(ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "iterations", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Smooth, panel_draw);
 }

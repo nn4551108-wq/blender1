@@ -85,8 +85,8 @@ void BlendfileLoadingBaseTest::SetUpTestCase()
   /* Allocate a dummy window manager. The real window manager will try and load Python scripts from
    * the release directory, which it won't be able to find. */
   ASSERT_EQ(G.main->wm.first_, nullptr);
-  wmWindowManager *wm = BKE_id_new<wmWindowManager>(G.main, "WMdummy");
-  wm->runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
+  wmWindowManager &wm = *BKE_id_new<wmWindowManager>(G.main, "WMdummy");
+  wm.runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
 }
 
 void BlendfileLoadingBaseTest::TearDownTestCase()
@@ -152,13 +152,13 @@ void BlendfileLoadingBaseTest::blendfile_free()
     return;
   }
 
-  BLO_blendfiledata_free(bfile);
+  BLO_blendfiledata_free(*bfile);
   bfile = nullptr;
 }
 
 void BlendfileLoadingBaseTest::depsgraph_create(eEvaluationMode depsgraph_evaluation_mode)
 {
-  depsgraph = DEG_graph_new(
+  depsgraph = &DEG_graph_new(
       bfile->main, bfile->curscene, bfile->cur_view_layer, depsgraph_evaluation_mode);
   DEG_graph_build_from_view_layer(depsgraph);
   BKE_scene_graph_update_tagged(depsgraph, bfile->main);

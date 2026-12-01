@@ -92,7 +92,7 @@ class SeparateMatrixFunction : public mf::MultiFunction {
       builder.single_output<float>("Column 4 Row 4", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -279,19 +279,19 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
   params.set_input("Matrix"_ustr, matrix);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_function_separate_matrix", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_function_separate_matrix", inputs, outputs);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeSeparateMatrix"_ustr, FN_NODE_SEPARATE_MATRIX);
+  fn_cmp_node_type_base(ntype, "FunctionNodeSeparateMatrix"_ustr, FN_NODE_SEPARATE_MATRIX);
   ntype.ui_name = "Separate Matrix";
   ntype.ui_description = "Split a 4x4 matrix into its individual values";
   ntype.enum_name_legacy = "SEPARATE_MATRIX";

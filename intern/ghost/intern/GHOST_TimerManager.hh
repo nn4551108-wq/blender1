@@ -36,7 +36,7 @@ class GHOST_TimerManager {
    * Returns the number of timer tasks.
    * \return The number of events on the stack.
    */
-  uint32_t getNumTimers();
+  uint32_t getNumTimers() const;
 
   /**
    * Returns whether this timer task ins in our list.
@@ -80,7 +80,7 @@ class GHOST_TimerManager {
    * \param task: The timer task to check and optionally fire.
    * \return True if the timer fired.
    */
-  bool fireTimer(uint64_t time, GHOST_TimerTask *task);
+  bool fireTimer(uint64_t time, GHOST_TimerTask &task) const;
 
  protected:
   /**

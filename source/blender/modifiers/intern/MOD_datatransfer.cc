@@ -43,65 +43,65 @@ namespace blender {
  **************************************/
 static void init_data(ModifierData *md)
 {
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
+  DataTransferModifierData &dtmd = *reinterpret_cast<DataTransferModifierData *>(md);
   int i;
 
-  dtmd->ob_source = nullptr;
-  dtmd->data_types = 0;
+  dtmd.ob_source = nullptr;
+  dtmd.data_types = 0;
 
-  dtmd->vmap_mode = MREMAP_MODE_VERT_NEAREST;
-  dtmd->emap_mode = MREMAP_MODE_EDGE_NEAREST;
-  dtmd->lmap_mode = MREMAP_MODE_LOOP_NEAREST_POLYNOR;
-  dtmd->pmap_mode = MREMAP_MODE_POLY_NEAREST;
+  dtmd.vmap_mode = MREMAP_MODE_VERT_NEAREST;
+  dtmd.emap_mode = MREMAP_MODE_EDGE_NEAREST;
+  dtmd.lmap_mode = MREMAP_MODE_LOOP_NEAREST_POLYNOR;
+  dtmd.pmap_mode = MREMAP_MODE_POLY_NEAREST;
 
-  dtmd->map_max_distance = 1.0f;
-  dtmd->map_ray_radius = 0.0f;
+  dtmd.map_max_distance = 1.0f;
+  dtmd.map_ray_radius = 0.0f;
 
   for (i = 0; i < DT_MULTILAYER_INDEX_MAX; i++) {
-    dtmd->layers_select_src[i] = DT_LAYERS_ALL_SRC;
-    dtmd->layers_select_dst[i] = DT_LAYERS_NAME_DST;
+    dtmd.layers_select_src[i] = DT_LAYERS_ALL_SRC;
+    dtmd.layers_select_dst[i] = DT_LAYERS_NAME_DST;
   }
 
-  dtmd->mix_mode = CDT_MIX_TRANSFER;
-  dtmd->mix_factor = 1.0f;
-  dtmd->defgrp_name[0] = '\0';
+  dtmd.mix_mode = CDT_MIX_TRANSFER;
+  dtmd.mix_factor = 1.0f;
+  dtmd.defgrp_name[0] = '\0';
 
-  dtmd->flags = MOD_DATATRANSFER_OBSRC_TRANSFORM;
+  dtmd.flags = MOD_DATATRANSFER_OBSRC_TRANSFORM;
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
+  const DataTransferModifierData &dtmd = *reinterpret_cast<DataTransferModifierData *>(md);
 
-  if (dtmd->defgrp_name[0] != '\0') {
+  if (dtmd.defgrp_name[0] != '\0') {
     /* We need vertex groups! */
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 
-  BKE_object_data_transfer_dttypes_to_cdmask(dtmd->data_types, r_cddata_masks);
+  BKE_object_data_transfer_dttypes_to_cdmask(dtmd.data_types, r_cddata_masks);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&dtmd->ob_source), IDWALK_CB_NOP);
+  DataTransferModifierData &dtmd = reinterpret_cast<DataTransferModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&dtmd.ob_source), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
-  if (dtmd->ob_source != nullptr) {
+  const DataTransferModifierData &dtmd = reinterpret_cast<DataTransferModifierData &>(md);
+  if (dtmd.ob_source != nullptr) {
     CustomData_MeshMasks cddata_masks = {0};
-    BKE_object_data_transfer_dttypes_to_cdmask(dtmd->data_types, &cddata_masks);
+    BKE_object_data_transfer_dttypes_to_cdmask(dtmd.data_types, cddata_masks);
 
     DEG_add_object_relation(
-        ctx->node, dtmd->ob_source, DEG_OB_COMP_GEOMETRY, "DataTransfer Modifier");
-    DEG_add_customdata_mask(ctx->node, dtmd->ob_source, &cddata_masks);
+        ctx.node, *dtmd.ob_source, DEG_OB_COMP_GEOMETRY, "DataTransfer Modifier");
+    DEG_add_customdata_mask(ctx.node, dtmd.ob_source, cddata_masks);
 
-    if (dtmd->flags & MOD_DATATRANSFER_OBSRC_TRANSFORM) {
+    if (dtmd.flags & MOD_DATATRANSFER_OBSRC_TRANSFORM) {
       DEG_add_object_relation(
-          ctx->node, dtmd->ob_source, DEG_OB_COMP_TRANSFORM, "DataTransfer Modifier");
-      DEG_add_depends_on_transform_relation(ctx->node, "DataTransfer Modifier");
+          ctx.node, *dtmd.ob_source, DEG_OB_COMP_TRANSFORM, "DataTransfer Modifier");
+      DEG_add_depends_on_transform_relation(ctx.node, "DataTransfer Modifier");
     }
   }
 }
@@ -109,13 +109,13 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
   /* If no source object, bypass. */
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
+  const DataTransferModifierData &dtmd = *reinterpret_cast<DataTransferModifierData *>(md);
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the mesh is missing).
    *
    * In other cases it should be impossible to have a type mismatch.
    */
-  return !dtmd->ob_source || dtmd->ob_source->type != OB_MESH;
+  return !dtmd.ob_source || dtmd.ob_source->type != OB_MESH;
 }
 
 #define DT_TYPES_AFFECT_MESH \
@@ -124,22 +124,22 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *me_mod)
 {
-  DataTransferModifierData *dtmd = reinterpret_cast<DataTransferModifierData *>(md);
+  DataTransferModifierData &dtmd = *reinterpret_cast<DataTransferModifierData *>(md);
   Mesh *result = me_mod;
   ReportList reports;
 
   /* Only used to check whether we are operating on org data or not... */
-  const Mesh *mesh = id_cast<const Mesh *>(ctx->object->data);
+  const Mesh &mesh = *id_cast<const Mesh *>(ctx->object->data);
 
-  Object *ob_source = dtmd->ob_source;
+  Object *ob_source = dtmd.ob_source;
 
-  const bool invert_vgroup = (dtmd->flags & MOD_DATATRANSFER_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (dtmd.flags & MOD_DATATRANSFER_INVERT_VGROUP) != 0;
 
-  const float max_dist = (dtmd->flags & MOD_DATATRANSFER_MAP_MAXDIST) ? dtmd->map_max_distance :
-                                                                        FLT_MAX;
+  const float max_dist = (dtmd.flags & MOD_DATATRANSFER_MAP_MAXDIST) ? dtmd.map_max_distance :
+                                                                       FLT_MAX;
 
   SpaceTransform space_transform_data;
-  SpaceTransform *space_transform = (dtmd->flags & MOD_DATATRANSFER_OBSRC_TRANSFORM) ?
+  SpaceTransform *space_transform = (dtmd.flags & MOD_DATATRANSFER_OBSRC_TRANSFORM) ?
                                         &space_transform_data :
                                         nullptr;
 
@@ -147,15 +147,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     BLI_SPACE_TRANSFORM_SETUP(space_transform, ctx->object, ob_source);
   }
 
-  const Span<float3> me_positions = mesh->vert_positions();
-  const Span<int2> me_edges = mesh->edges();
+  const Span<float3> me_positions = mesh.vert_positions();
+  const Span<int2> me_edges = mesh.edges();
   const Span<float3> result_positions = result->vert_positions();
 
   const Span<int2> result_edges = result->edges();
 
-  if (((result == mesh) || (me_positions.data() == result_positions.data()) ||
+  if (((result == &mesh) || (me_positions.data() == result_positions.data()) ||
        (me_edges.data() == result_edges.data())) &&
-      (dtmd->data_types & DT_TYPES_AFFECT_MESH))
+      (dtmd.data_types & DT_TYPES_AFFECT_MESH))
   {
     /* We need to duplicate data here, otherwise setting custom normals, edges' sharpness, etc.,
      * could modify org mesh, see #43671. */
@@ -169,22 +169,22 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                                   ob_source,
                                   ctx->object,
                                   result,
-                                  dtmd->data_types,
+                                  dtmd.data_types,
                                   false,
-                                  dtmd->vmap_mode,
-                                  dtmd->emap_mode,
-                                  dtmd->lmap_mode,
-                                  dtmd->pmap_mode,
+                                  dtmd.vmap_mode,
+                                  dtmd.emap_mode,
+                                  dtmd.lmap_mode,
+                                  dtmd.pmap_mode,
                                   space_transform,
                                   false,
                                   max_dist,
-                                  dtmd->map_ray_radius,
+                                  dtmd.map_ray_radius,
                                   0.0f,
-                                  dtmd->layers_select_src,
-                                  dtmd->layers_select_dst,
-                                  dtmd->mix_mode,
-                                  dtmd->mix_factor,
-                                  dtmd->defgrp_name,
+                                  dtmd.layers_select_src,
+                                  dtmd.layers_select_dst,
+                                  dtmd.mix_mode,
+                                  dtmd.mix_factor,
+                                  dtmd.defgrp_name,
                                   invert_vgroup,
                                   &reports))
   {
@@ -193,7 +193,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
   if (BKE_reports_contain(&reports, RPT_ERROR)) {
     const char *report_str = BKE_reports_string(&reports, RPT_ERROR);
-    BKE_modifier_set_error(ctx->object, md, "%s", report_str);
+    BKE_modifier_set_error(ctx->object, *md, "%s", report_str);
     MEM_delete(report_str);
   }
 
@@ -207,26 +207,26 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout *row = &layout.row(true);
-  row->prop(ptr, "object", UI_ITEM_NONE, IFACE_("Source"), ICON_NONE);
+  row->prop(&ptr, "object", UI_ITEM_NONE, IFACE_("Source"), ICON_NONE);
   ui::Layout &sub = row->row(true);
   sub.use_property_decorate_set(false);
-  sub.prop(ptr, "use_object_transform", UI_ITEM_NONE, "", ICON_ORIENTATION_GLOBAL);
+  sub.prop(&ptr, "use_object_transform", UI_ITEM_NONE, "", ICON_ORIENTATION_GLOBAL);
 
-  layout.prop(ptr, "mix_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mix_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   row = &layout.row(false);
-  row->active_set(!ELEM(RNA_enum_get(ptr, "mix_mode"),
+  row->active_set(!ELEM(RNA_enum_get(&ptr, "mix_mode"),
                         CDT_MIX_NOMIX,
                         CDT_MIX_REPLACE_ABOVE_THRESHOLD,
                         CDT_MIX_REPLACE_BELOW_THRESHOLD));
-  row->prop(ptr, "mix_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "mix_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   layout.op("OBJECT_OT_datalayout_transfer", IFACE_("Generate Data Layers"), ICON_NONE);
 
@@ -235,7 +235,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
 static void vertex_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
   ui::Layout &layout = *panel->layout;
 
   layout.prop(ptr, "use_vert_data", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -245,7 +245,7 @@ static void vertex_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   bool use_vert_data = RNA_boolean_get(ptr, "use_vert_data");
   layout.active_set(use_vert_data);
@@ -261,7 +261,7 @@ static void vertex_vgroup_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.active_set(RNA_enum_get(ptr, "data_types_verts") & DT_TYPE_MDEFORMVERT);
 
@@ -275,7 +275,7 @@ static void edge_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_edge_data", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -284,7 +284,7 @@ static void edge_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.active_set(RNA_boolean_get(ptr, "use_edge_data"));
 
@@ -299,7 +299,7 @@ static void face_corner_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_loop_data", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -308,7 +308,7 @@ static void face_corner_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.active_set(RNA_boolean_get(ptr, "use_loop_data"));
 
@@ -323,7 +323,7 @@ static void vert_vcol_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -340,7 +340,7 @@ static void face_corner_vcol_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -357,7 +357,7 @@ static void face_corner_uv_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -372,7 +372,7 @@ static void face_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.prop(ptr, "use_poly_data", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
@@ -381,7 +381,7 @@ static void face_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.active_set(RNA_boolean_get(ptr, "use_poly_data"));
 
@@ -396,7 +396,7 @@ static void advanced_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -409,11 +409,11 @@ static void advanced_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "ray_radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_DataTransfer, panel_draw);
-  PanelType *vertex_panel = modifier_subpanel_register(
+  PanelType &vertex_panel = modifier_subpanel_register(
       region_type, "vertex", "", vertex_panel_draw_header, vertex_panel_draw, panel_type);
   modifier_subpanel_register(region_type,
                              "vertex_vgroup",
@@ -428,7 +428,7 @@ static void panel_register(ARegionType *region_type)
   modifier_subpanel_register(
       region_type, "edge", "", edge_panel_draw_header, edge_panel_draw, panel_type);
 
-  PanelType *face_corner_panel = modifier_subpanel_register(region_type,
+  PanelType &face_corner_panel = modifier_subpanel_register(region_type,
                                                             "face_corner",
                                                             "",
                                                             face_corner_panel_draw_header,

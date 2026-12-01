@@ -61,7 +61,7 @@ struct FillDataGrids {
   void add_initial(const CCGKey &key, Span<int> verts);
   void add_and_skip_initial(SubdivCCGCoord vertex, int index);
   void execute(
-      Object &object,
+      const Object &object,
       const SubdivCCG &subdiv_ccg,
       FunctionRef<bool(SubdivCCGCoord from_v, SubdivCCGCoord to_v, bool is_duplicate)> func);
 };

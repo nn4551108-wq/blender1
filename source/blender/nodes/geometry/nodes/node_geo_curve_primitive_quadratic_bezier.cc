@@ -30,13 +30,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Geometry>("Curve"_ustr);
 }
 
-static Curves *create_quadratic_bezier_curve(const float3 p1,
+static Curves &create_quadratic_bezier_curve(const float3 p1,
                                              const float3 p2,
                                              const float3 p3,
                                              const int resolution)
 {
-  Curves *curves_id = bke::curves_new_nomain_single(resolution + 1, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(resolution + 1, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   MutableSpan<float3> positions = curves.positions_for_write();
 
@@ -53,7 +53,7 @@ static Curves *create_quadratic_bezier_curve(const float3 p1,
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Curves *curves = create_quadratic_bezier_curve(
+  Curves *curves = &create_quadratic_bezier_curve(
       params.extract_input<float3>("Start"_ustr),
       params.extract_input<float3>("Middle"_ustr),
       params.extract_input<float3>("End"_ustr),
@@ -65,7 +65,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeCurveQuadraticBezier"_ustr, GEO_NODE_CURVE_PRIMITIVE_QUADRATIC_BEZIER);
+      ntype, "GeometryNodeCurveQuadraticBezier"_ustr, GEO_NODE_CURVE_PRIMITIVE_QUADRATIC_BEZIER);
   ntype.ui_name = "Quadratic Bézier";
   ntype.ui_description =
       "Generate a poly spline in a parabola shape with control points positions";

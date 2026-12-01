@@ -13,7 +13,7 @@
 namespace blender::draw::overlay {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 
   static void free_static();
 };

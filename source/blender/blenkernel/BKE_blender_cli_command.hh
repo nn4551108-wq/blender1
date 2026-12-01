@@ -48,7 +48,7 @@ void BKE_blender_cli_command_register(std::unique_ptr<CommandHandler> cmd);
 /**
  * Unregister a previously registered command.
  */
-bool BKE_blender_cli_command_unregister(CommandHandler *cmd);
+bool BKE_blender_cli_command_unregister(const CommandHandler *cmd);
 
 /**
  * Run the command by `id`, passing in the argument list & context.

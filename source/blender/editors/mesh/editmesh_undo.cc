@@ -289,7 +289,7 @@ static void store_layer(const eCustomDataType type,
     data_enc = BLI_array_store_rle_encode(reinterpret_cast<const uint8_t *>(data_final),
                                           data_final_size,
                                           data_enc_extra_size,
-                                          &data_enc_len);
+                                          data_enc_len);
     memcpy(data_enc, &data_final_size, data_enc_extra_size);
     data_final = data_enc;
     data_final_size = data_enc_extra_size + data_enc_len;
@@ -305,7 +305,7 @@ static void store_layer(const eCustomDataType type,
 #  endif
 }
 
-static BArrayCustomData *um_arraystore_cd_create(CustomData *cdata,
+static BArrayCustomData *um_arraystore_cd_create(CustomData &cdata,
                                                  Span<bke::Attribute *> attributes,
                                                  const size_t data_len,
                                                  const int bs_index,
@@ -315,7 +315,7 @@ static BArrayCustomData *um_arraystore_cd_create(CustomData *cdata,
 
   Map<eCustomDataType, int> index_in_type;
 
-  for (CustomDataLayer &layer : MutableSpan(cdata->layers, cdata->totlayer)) {
+  for (CustomDataLayer &layer : MutableSpan(cdata.layers, cdata.totlayer)) {
     store_layer(eCustomDataType(layer.type),
                 layer.data,
                 layer.sharing_info,
@@ -370,9 +370,9 @@ static BArrayCustomData *um_arraystore_cd_create(CustomData *cdata,
   return MEM_new<BArrayCustomData>(__func__, std::move(bcd));
 }
 
-static void um_arraystore_cd_clear(CustomData *cdata)
+static void um_arraystore_cd_clear(CustomData &cdata)
 {
-  for (CustomDataLayer &layer : MutableSpan(cdata->layers, cdata->totlayer)) {
+  for (CustomDataLayer &layer : MutableSpan(cdata.layers, cdata.totlayer)) {
     if (layer.data) {
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.sharing_info = nullptr;
@@ -422,7 +422,7 @@ static uint8_t *get_arraystore_data(const BArrayState *state,
  * \note Layers may have null data when the mesh has no elements on the corresponding domain.
  */
 static void um_arraystore_cd_expand(const BArrayCustomData *bcd,
-                                    CustomData *cdata,
+                                    CustomData &cdata,
                                     Span<bke::Attribute *> attributes,
                                     const size_t data_len)
 {
@@ -432,7 +432,7 @@ static void um_arraystore_cd_expand(const BArrayCustomData *bcd,
 
   Map<eCustomDataType, int> index_in_type;
 
-  for (CustomDataLayer &layer : MutableSpan(cdata->layers, cdata->totlayer)) {
+  for (CustomDataLayer &layer : MutableSpan(cdata.layers, cdata.totlayer)) {
     const eCustomDataType type = eCustomDataType(layer.type);
 
     int &i = index_in_type.lookup_or_add(type, 0);
@@ -460,7 +460,7 @@ static void um_arraystore_cd_expand(const BArrayCustomData *bcd,
 
     uint8_t *data = get_arraystore_data(state, data_len, type);
     layer.data = data;
-    layer.sharing_info = implicit_sharing::info_for_mem_free(data);
+    layer.sharing_info = &implicit_sharing::info_for_mem_free(data);
   }
 
   for (bke::Attribute *attribute : attributes) {
@@ -482,9 +482,9 @@ static void um_arraystore_cd_expand(const BArrayCustomData *bcd,
     }
     else {
       const BArrayState *state = bcd->trivial_arrays.lookup(type)[i];
-      uint8_t *data = get_arraystore_data(state, data_len, type);
+      const uint8_t *data = get_arraystore_data(state, data_len, type);
       array_data.data = data;
-      array_data.sharing_info = ImplicitSharingPtr<>(implicit_sharing::info_for_mem_free(data));
+      array_data.sharing_info = ImplicitSharingPtr<>(&implicit_sharing::info_for_mem_free(data));
     }
 
     attribute->assign_data(
@@ -498,8 +498,8 @@ static void um_arraystore_cd_free(BArrayCustomData *bcd, const int bs_index)
     return;
   }
 
-  for (Vector<ImplicitSharingInfoAndData> &states : bcd->non_trivial_arrays.values()) {
-    for (ImplicitSharingInfoAndData &state : states) {
+  for (const Vector<ImplicitSharingInfoAndData> &states : bcd->non_trivial_arrays.values()) {
+    for (const ImplicitSharingInfoAndData &state : states) {
       if (state.data) {
         state.sharing_info->remove_user_and_delete_if_last();
       }
@@ -530,9 +530,9 @@ static MultiValueMap<bke::AttrDomain, bke::Attribute *> get_attributes_by_domain
 /**
  * Move data from allocated arrays to de-duplicated states and clear arrays.
  */
-static void um_arraystore_compact(UndoMesh *um, const UndoMesh *um_ref)
+static void um_arraystore_compact(UndoMesh &um, const UndoMesh *um_ref)
 {
-  Mesh *mesh = um->mesh;
+  Mesh &mesh = *um.mesh;
 
   /* Compacting can be time consuming, run in parallel.
    *
@@ -543,80 +543,77 @@ static void um_arraystore_compact(UndoMesh *um, const UndoMesh *um_ref)
    * interfere with foreground tasks. */
 
 #  ifdef USE_ARRAY_STORE_THREAD
-  const bool use_threading = 4096 < (mesh->verts_num + mesh->edges_num + mesh->corners_num +
-                                     mesh->faces_num);
+  const bool use_threading = 4096 <
+                             (mesh.verts_num + mesh.edges_num + mesh.corners_num + mesh.faces_num);
 #  else
   const bool use_threading = false;
 #  endif
 
-  MultiValueMap<bke::AttrDomain, bke::Attribute *> attributes = get_attributes_by_domain(*mesh);
+  MultiValueMap<bke::AttrDomain, bke::Attribute *> attributes = get_attributes_by_domain(mesh);
 
   threading::parallel_invoke(
       use_threading,
       [&]() {
-        um->store.vdata = um_arraystore_cd_create(&mesh->vert_data,
-                                                  attributes.lookup(bke::AttrDomain::Point),
-                                                  mesh->verts_num,
-                                                  ARRAY_STORE_INDEX_VERT,
-                                                  um_ref ? um_ref->store.vdata : nullptr);
+        um.store.vdata = um_arraystore_cd_create(mesh.vert_data,
+                                                 attributes.lookup(bke::AttrDomain::Point),
+                                                 mesh.verts_num,
+                                                 ARRAY_STORE_INDEX_VERT,
+                                                 um_ref ? um_ref->store.vdata : nullptr);
       },
       [&]() {
-        um->store.edata = um_arraystore_cd_create(&mesh->edge_data,
-                                                  attributes.lookup(bke::AttrDomain::Edge),
-                                                  mesh->edges_num,
-                                                  ARRAY_STORE_INDEX_EDGE,
-                                                  um_ref ? um_ref->store.edata : nullptr);
+        um.store.edata = um_arraystore_cd_create(mesh.edge_data,
+                                                 attributes.lookup(bke::AttrDomain::Edge),
+                                                 mesh.edges_num,
+                                                 ARRAY_STORE_INDEX_EDGE,
+                                                 um_ref ? um_ref->store.edata : nullptr);
       },
       [&]() {
-        um->store.ldata = um_arraystore_cd_create(&mesh->corner_data,
-                                                  attributes.lookup(bke::AttrDomain::Corner),
-                                                  mesh->corners_num,
-                                                  ARRAY_STORE_INDEX_LOOP,
-                                                  um_ref ? um_ref->store.ldata : nullptr);
+        um.store.ldata = um_arraystore_cd_create(mesh.corner_data,
+                                                 attributes.lookup(bke::AttrDomain::Corner),
+                                                 mesh.corners_num,
+                                                 ARRAY_STORE_INDEX_LOOP,
+                                                 um_ref ? um_ref->store.ldata : nullptr);
       },
       [&]() {
-        um->store.pdata = um_arraystore_cd_create(&mesh->face_data,
-                                                  attributes.lookup(bke::AttrDomain::Face),
-                                                  mesh->faces_num,
-                                                  ARRAY_STORE_INDEX_POLY,
-                                                  um_ref ? um_ref->store.pdata : nullptr);
+        um.store.pdata = um_arraystore_cd_create(mesh.face_data,
+                                                 attributes.lookup(bke::AttrDomain::Face),
+                                                 mesh.faces_num,
+                                                 ARRAY_STORE_INDEX_POLY,
+                                                 um_ref ? um_ref->store.pdata : nullptr);
       },
       [&]() {
-        if (mesh->face_offset_indices) {
+        if (mesh.face_offset_indices) {
           const BArrayState *state_reference = um_ref ? um_ref->store.face_offset_indices :
                                                         nullptr;
-          const size_t stride = sizeof(*mesh->face_offset_indices);
+          const size_t stride = sizeof(*mesh.face_offset_indices);
           BArrayStore *bs = BLI_array_store_at_size_ensure(
               &um_arraystore.bs_stride[ARRAY_STORE_INDEX_POLY_OFFSETS],
               stride,
               array_chunk_size_calc(stride));
-          um->store.face_offset_indices = BLI_array_store_state_add(bs,
-                                                                    mesh->face_offset_indices,
-                                                                    size_t(mesh->faces_num + 1) *
-                                                                        stride,
-                                                                    state_reference);
+          um.store.face_offset_indices = BLI_array_store_state_add(
+              bs, mesh.face_offset_indices, size_t(mesh.faces_num + 1) * stride, state_reference);
 
-          implicit_sharing::free_shared_data(&mesh->face_offset_indices,
-                                             &mesh->runtime->face_offsets_sharing_info);
+          implicit_sharing::free_shared_data(&mesh.face_offset_indices,
+                                             &mesh.runtime->face_offsets_sharing_info);
         }
       },
       [&]() {
-        if (mesh->key && mesh->key->totkey) {
-          const size_t stride = mesh->key->elemsize;
+        if (mesh.key && mesh.key->totkey) {
+          const size_t stride = mesh.key->elemsize;
           BArrayStore *bs = BLI_array_store_at_size_ensure(
               &um_arraystore.bs_stride[ARRAY_STORE_INDEX_SHAPE],
               stride,
               array_chunk_size_calc(stride));
-          um->store.keyblocks = MEM_new_array_uninitialized<BArrayState *>(
-              mesh->key->totkey, "um_arraystore_compact keyblocks");
+          um.store.keyblocks = MEM_new_array_uninitialized<BArrayState *>(
+              mesh.key->totkey, "um_arraystore_compact keyblocks");
 
-          KeyBlock *keyblock = mesh->key->block.first();
-          for (int i = 0; i < mesh->key->totkey; i++, keyblock = keyblock->next) {
+          KeyBlock *keyblock = mesh.key->block.first();
+          for (int i = 0; i < mesh.key->totkey; i++, keyblock = keyblock->next) {
             const BArrayState *state_reference = (um_ref && um_ref->mesh->key &&
                                                   (i < um_ref->mesh->key->totkey)) ?
                                                      um_ref->store.keyblocks[i] :
                                                      nullptr;
-            um->store.keyblocks[i] = BLI_array_store_state_add(
+            um.store.keyblocks[i] = BLI_array_store_state_add(
                 bs, keyblock->data, size_t(keyblock->totelem) * stride, state_reference);
 
             if (keyblock->data) {
@@ -627,19 +624,19 @@ static void um_arraystore_compact(UndoMesh *um, const UndoMesh *um_ref)
         }
       },
       [&]() {
-        if (mesh->mselect && mesh->totselect) {
+        if (mesh.mselect && mesh.totselect) {
           const BArrayState *state_reference = um_ref ? um_ref->store.mselect : nullptr;
-          const size_t stride = sizeof(*mesh->mselect);
+          const size_t stride = sizeof(*mesh.mselect);
           BArrayStore *bs = BLI_array_store_at_size_ensure(
               &um_arraystore.bs_stride[ARRAY_STORE_INDEX_MSEL],
               stride,
               array_chunk_size_calc(stride));
-          um->store.mselect = BLI_array_store_state_add(
-              bs, mesh->mselect, size_t(mesh->totselect) * stride, state_reference);
+          um.store.mselect = BLI_array_store_state_add(
+              bs, mesh.mselect, size_t(mesh.totselect) * stride, state_reference);
 
           /* keep mesh->totselect for validation */
-          MEM_delete(mesh->mselect);
-          mesh->mselect = nullptr;
+          MEM_delete(mesh.mselect);
+          mesh.mselect = nullptr;
         }
       });
 
@@ -649,40 +646,40 @@ static void um_arraystore_compact(UndoMesh *um, const UndoMesh *um_ref)
 /**
  * Remove data we only expanded for temporary use.
  */
-static void um_arraystore_expand_clear(UndoMesh *um)
+static void um_arraystore_expand_clear(UndoMesh &um)
 {
-  Mesh *mesh = um->mesh;
-  um_arraystore_cd_clear(&mesh->vert_data);
-  um_arraystore_cd_clear(&mesh->edge_data);
-  um_arraystore_cd_clear(&mesh->corner_data);
-  um_arraystore_cd_clear(&mesh->face_data);
-  for (bke::Attribute &attr : mesh->attribute_storage.wrap()) {
+  Mesh &mesh = *um.mesh;
+  um_arraystore_cd_clear(mesh.vert_data);
+  um_arraystore_cd_clear(mesh.edge_data);
+  um_arraystore_cd_clear(mesh.corner_data);
+  um_arraystore_cd_clear(mesh.face_data);
+  for (bke::Attribute &attr : mesh.attribute_storage.wrap()) {
     if (attr.storage_type() == bke::GList::StorageType::Single) {
       continue;
     }
     attr.assign_data(bke::GList(attr.data().cpp_type()));
   }
-  if (mesh->face_offset_indices) {
-    implicit_sharing::free_shared_data(&mesh->face_offset_indices,
-                                       &mesh->runtime->face_offsets_sharing_info);
+  if (mesh.face_offset_indices) {
+    implicit_sharing::free_shared_data(&mesh.face_offset_indices,
+                                       &mesh.runtime->face_offsets_sharing_info);
   }
-  if (mesh->key && mesh->key->totkey) {
-    KeyBlock *keyblock = mesh->key->block.first();
-    for (int i = 0; i < mesh->key->totkey; i++, keyblock = keyblock->next) {
+  if (mesh.key && mesh.key->totkey) {
+    KeyBlock *keyblock = mesh.key->block.first();
+    for (int i = 0; i < mesh.key->totkey; i++, keyblock = keyblock->next) {
       if (keyblock->data) {
         MEM_delete_void(keyblock->data);
         keyblock->data = nullptr;
       }
     }
   }
-  if (mesh->mselect && mesh->totselect) {
+  if (mesh.mselect && mesh.totselect) {
     /* keep mesh->totselect for validation */
-    MEM_delete(mesh->mselect);
-    mesh->mselect = nullptr;
+    MEM_delete(mesh.mselect);
+    mesh.mselect = nullptr;
   }
 }
 
-static void um_arraystore_compact_with_info(UndoMesh *um, const UndoMesh *um_ref)
+static void um_arraystore_compact_with_info(UndoMesh &um, const UndoMesh *um_ref)
 {
 #  ifdef DEBUG_PRINT
   size_t size_expanded_prev = 0, size_compacted_prev = 0;
@@ -690,7 +687,7 @@ static void um_arraystore_compact_with_info(UndoMesh *um, const UndoMesh *um_ref
   for (int bs_index = 0; bs_index < ARRAY_STORE_INDEX_NUM; bs_index++) {
     size_t size_expanded_prev_iter, size_compacted_prev_iter;
     BLI_array_store_at_size_calc_memory_usage(
-        &um_arraystore.bs_stride[bs_index], &size_expanded_prev_iter, &size_compacted_prev_iter);
+        um_arraystore.bs_stride[bs_index], size_expanded_prev_iter, size_compacted_prev_iter);
     size_expanded_prev += size_expanded_prev_iter;
     size_compacted_prev += size_compacted_prev_iter;
   }
@@ -713,7 +710,7 @@ static void um_arraystore_compact_with_info(UndoMesh *um, const UndoMesh *um_ref
     for (int bs_index = 0; bs_index < ARRAY_STORE_INDEX_NUM; bs_index++) {
       size_t size_expanded_iter, size_compacted_iter;
       BLI_array_store_at_size_calc_memory_usage(
-          &um_arraystore.bs_stride[bs_index], &size_expanded_iter, &size_compacted_iter);
+          um_arraystore.bs_stride[bs_index], size_expanded_iter, size_compacted_iter);
       size_expanded += size_expanded_iter;
       size_compacted += size_compacted_iter;
     }
@@ -743,40 +740,34 @@ struct UMArrayData {
 };
 static void um_arraystore_compact_cb(TaskPool *__restrict /*pool*/, void *taskdata)
 {
-  UMArrayData *um_data = static_cast<UMArrayData *>(taskdata);
-  um_arraystore_compact_with_info(um_data->um, um_data->um_ref);
+  UMArrayData &um_data = *static_cast<UMArrayData *>(taskdata);
+  um_arraystore_compact_with_info(*um_data.um, um_data.um_ref);
 }
 
 #  endif /* USE_ARRAY_STORE_THREAD */
 
-static void um_arraystore_expand(UndoMesh *um)
+static void um_arraystore_expand(UndoMesh &um)
 {
-  Mesh *mesh = um->mesh;
+  Mesh &mesh = *um.mesh;
 
-  MultiValueMap<bke::AttrDomain, bke::Attribute *> attributes = get_attributes_by_domain(*mesh);
+  MultiValueMap<bke::AttrDomain, bke::Attribute *> attributes = get_attributes_by_domain(mesh);
 
-  um_arraystore_cd_expand(um->store.vdata,
-                          &mesh->vert_data,
-                          attributes.lookup(bke::AttrDomain::Point),
-                          mesh->verts_num);
-  um_arraystore_cd_expand(um->store.edata,
-                          &mesh->edge_data,
-                          attributes.lookup(bke::AttrDomain::Edge),
-                          mesh->edges_num);
-  um_arraystore_cd_expand(um->store.ldata,
-                          &mesh->corner_data,
+  um_arraystore_cd_expand(
+      um.store.vdata, mesh.vert_data, attributes.lookup(bke::AttrDomain::Point), mesh.verts_num);
+  um_arraystore_cd_expand(
+      um.store.edata, mesh.edge_data, attributes.lookup(bke::AttrDomain::Edge), mesh.edges_num);
+  um_arraystore_cd_expand(um.store.ldata,
+                          mesh.corner_data,
                           attributes.lookup(bke::AttrDomain::Corner),
-                          mesh->corners_num);
-  um_arraystore_cd_expand(um->store.pdata,
-                          &mesh->face_data,
-                          attributes.lookup(bke::AttrDomain::Face),
-                          mesh->faces_num);
+                          mesh.corners_num);
+  um_arraystore_cd_expand(
+      um.store.pdata, mesh.face_data, attributes.lookup(bke::AttrDomain::Face), mesh.faces_num);
 
-  if (um->store.keyblocks) {
-    const size_t stride = mesh->key->elemsize;
-    KeyBlock *keyblock = mesh->key->block.first();
-    for (int i = 0; i < mesh->key->totkey; i++, keyblock = keyblock->next) {
-      const BArrayState *state = um->store.keyblocks[i];
+  if (um.store.keyblocks) {
+    const size_t stride = mesh.key->elemsize;
+    KeyBlock *keyblock = mesh.key->block.first();
+    for (int i = 0; i < mesh.key->totkey; i++, keyblock = keyblock->next) {
+      const BArrayState *state = um.store.keyblocks[i];
       size_t state_len;
       keyblock->data = BLI_array_store_state_data_get_alloc(state, &state_len);
       BLI_assert(keyblock->totelem == (state_len / stride));
@@ -784,64 +775,63 @@ static void um_arraystore_expand(UndoMesh *um)
     }
   }
 
-  if (um->store.face_offset_indices) {
-    const size_t stride = sizeof(*mesh->face_offset_indices);
-    const BArrayState *state = um->store.face_offset_indices;
+  if (um.store.face_offset_indices) {
+    const size_t stride = sizeof(*mesh.face_offset_indices);
+    const BArrayState *state = um.store.face_offset_indices;
     size_t state_len;
-    mesh->face_offset_indices = static_cast<int *>(
+    mesh.face_offset_indices = static_cast<int *>(
         BLI_array_store_state_data_get_alloc(state, &state_len));
-    mesh->runtime->face_offsets_sharing_info = implicit_sharing::info_for_mem_free(
-        mesh->face_offset_indices);
-    BLI_assert((mesh->faces_num + 1) == (state_len / stride));
+    mesh.runtime->face_offsets_sharing_info = &implicit_sharing::info_for_mem_free(
+        mesh.face_offset_indices);
+    BLI_assert((mesh.faces_num + 1) == (state_len / stride));
     UNUSED_VARS_NDEBUG(stride);
   }
-  if (um->store.mselect) {
-    const size_t stride = sizeof(*mesh->mselect);
-    const BArrayState *state = um->store.mselect;
+  if (um.store.mselect) {
+    const size_t stride = sizeof(*mesh.mselect);
+    const BArrayState *state = um.store.mselect;
     size_t state_len;
-    mesh->mselect = static_cast<MSelect *>(
-        BLI_array_store_state_data_get_alloc(state, &state_len));
-    BLI_assert(mesh->totselect == (state_len / stride));
+    mesh.mselect = static_cast<MSelect *>(BLI_array_store_state_data_get_alloc(state, &state_len));
+    BLI_assert(mesh.totselect == (state_len / stride));
     UNUSED_VARS_NDEBUG(stride);
   }
 }
 
-static void um_arraystore_free(UndoMesh *um)
+static void um_arraystore_free(UndoMesh &um)
 {
-  Mesh *mesh = um->mesh;
+  const Mesh *mesh = um.mesh;
 
-  um_arraystore_cd_free(um->store.vdata, ARRAY_STORE_INDEX_VERT);
-  um_arraystore_cd_free(um->store.edata, ARRAY_STORE_INDEX_EDGE);
-  um_arraystore_cd_free(um->store.ldata, ARRAY_STORE_INDEX_LOOP);
-  um_arraystore_cd_free(um->store.pdata, ARRAY_STORE_INDEX_POLY);
+  um_arraystore_cd_free(um.store.vdata, ARRAY_STORE_INDEX_VERT);
+  um_arraystore_cd_free(um.store.edata, ARRAY_STORE_INDEX_EDGE);
+  um_arraystore_cd_free(um.store.ldata, ARRAY_STORE_INDEX_LOOP);
+  um_arraystore_cd_free(um.store.pdata, ARRAY_STORE_INDEX_POLY);
 
-  if (um->store.keyblocks) {
+  if (um.store.keyblocks) {
     const size_t stride = mesh->key->elemsize;
     BArrayStore *bs = BLI_array_store_at_size_get(
         &um_arraystore.bs_stride[ARRAY_STORE_INDEX_SHAPE], stride);
     for (int i = 0; i < mesh->key->totkey; i++) {
-      BArrayState *state = um->store.keyblocks[i];
+      BArrayState *state = um.store.keyblocks[i];
       BLI_array_store_state_remove(bs, state);
     }
-    MEM_delete(um->store.keyblocks);
-    um->store.keyblocks = nullptr;
+    MEM_delete(um.store.keyblocks);
+    um.store.keyblocks = nullptr;
   }
 
-  if (um->store.face_offset_indices) {
+  if (um.store.face_offset_indices) {
     const size_t stride = sizeof(*mesh->face_offset_indices);
     BArrayStore *bs = BLI_array_store_at_size_get(
         &um_arraystore.bs_stride[ARRAY_STORE_INDEX_POLY_OFFSETS], stride);
-    BArrayState *state = um->store.face_offset_indices;
+    BArrayState *state = um.store.face_offset_indices;
     BLI_array_store_state_remove(bs, state);
-    um->store.face_offset_indices = nullptr;
+    um.store.face_offset_indices = nullptr;
   }
-  if (um->store.mselect) {
+  if (um.store.mselect) {
     const size_t stride = sizeof(*mesh->mselect);
     BArrayStore *bs = BLI_array_store_at_size_get(&um_arraystore.bs_stride[ARRAY_STORE_INDEX_MSEL],
                                                   stride);
-    BArrayState *state = um->store.mselect;
+    BArrayState *state = um.store.mselect;
     BLI_array_store_state_remove(bs, state);
-    um->store.mselect = nullptr;
+    um.store.mselect = nullptr;
   }
 
   um_arraystore.users -= 1;
@@ -853,7 +843,7 @@ static void um_arraystore_free(UndoMesh *um)
     printf("mesh undo store: freeing all data!\n");
 #  endif
     for (int bs_index = 0; bs_index < ARRAY_STORE_INDEX_NUM; bs_index++) {
-      BLI_array_store_at_size_clear(&um_arraystore.bs_stride[bs_index]);
+      BLI_array_store_at_size_clear(um_arraystore.bs_stride[bs_index]);
     }
 #  ifdef USE_ARRAY_STORE_THREAD
     BLI_task_pool_free(um_arraystore.task_pool);
@@ -886,8 +876,8 @@ static UndoMesh **mesh_undostep_reference_elems_from_objects(Object **object, in
   uuid_map.reserve(object_len);
   UndoMesh **um_references = MEM_new_array_zeroed<UndoMesh *>(object_len, __func__);
   for (int i = 0; i < object_len; i++) {
-    const Mesh *mesh = id_cast<const Mesh *>(object[i]->data);
-    uuid_map.add(mesh->id.session_uid, &um_references[i]);
+    const Mesh &mesh = *id_cast<const Mesh *>(object[i]->data);
+    uuid_map.add(mesh.id.session_uid, &um_references[i]);
   }
   int uuid_map_len = object_len;
 
@@ -929,9 +919,9 @@ static UndoMesh **mesh_undostep_reference_elems_from_objects(Object **object, in
  * \note See #undomesh_to_editmesh for an explanation for why passing in data-blocks is avoided.
  */
 static void *undomesh_from_editmesh(UndoMesh *um,
-                                    EditMesh *em,
-                                    Key *key,
-                                    const ListBaseT<bDeformGroup> *vertex_group_names,
+                                    EditMesh &em,
+                                    const Key *key,
+                                    const ListBaseT<bDeformGroup> &vertex_group_names,
                                     const int vertex_group_active_index,
                                     UndoMesh *um_ref)
 {
@@ -939,13 +929,13 @@ static void *undomesh_from_editmesh(UndoMesh *um,
 #ifdef USE_ARRAY_STORE_THREAD
   /* changes this waits is low, but must have finished */
   if (um_arraystore.task_pool) {
-    BLI_task_pool_work_and_wait(um_arraystore.task_pool);
+    BLI_task_pool_work_and_wait(*um_arraystore.task_pool);
   }
 #endif
 
-  BMesh *bm = em->bm;
+  BMesh &bm = *em.bm;
 
-  um->mesh = bke::mesh_new_no_attributes(0, 0, 0, 0);
+  um->mesh = &bke::mesh_new_no_attributes(0, 0, 0, 0);
 
   /* make sure shape keys work */
   if (key != nullptr) {
@@ -961,14 +951,14 @@ static void *undomesh_from_editmesh(UndoMesh *um,
     BM_mesh_is_valid(bm);
 
     /* Ensure UV's are in a valid state. */
-    if (bm->uv_select_sync_valid) {
-      const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+    if (bm.uv_select_sync_valid) {
+      const int cd_loop_uv_offset = CustomData_get_offset(bm.ldata, CD_PROP_FLOAT2);
       bool check_flush = true;
       /* This should check the sticky mode too (currently the scene isn't available). */
       bool check_contiguous = (cd_loop_uv_offset != -1);
       UVSelectValidateInfo info;
       bool is_valid = BM_mesh_uvselect_is_valid(
-          bm, cd_loop_uv_offset, true, check_flush, check_contiguous, &info);
+          &bm, cd_loop_uv_offset, true, check_flush, check_contiguous, &info);
       if (is_valid == false) {
         fprintf(stderr, "ERROR: UV sync check failed!\n");
       }
@@ -984,12 +974,12 @@ static void *undomesh_from_editmesh(UndoMesh *um,
   params.update_shapekey_indices = false;
   params.cd_mask_extra = cd_mask_extra;
   params.active_shapekey_to_mvert = true;
-  BM_mesh_bm_to_me(nullptr, bm, um->mesh, &params);
-  BKE_defgroup_copy_list(&um->mesh->vertex_group_names, vertex_group_names);
+  BM_mesh_bm_to_me(nullptr, &bm, um->mesh, &params);
+  BKE_defgroup_copy_list(um->mesh->vertex_group_names, vertex_group_names);
   um->mesh->vertex_group_active_index = vertex_group_active_index;
 
-  um->selectmode = em->selectmode;
-  um->shapenr = bm->shapenr;
+  um->selectmode = em.selectmode;
+  um->shapenr = bm.shapenr;
 
 #ifdef USE_ARRAY_STORE
   {
@@ -1001,13 +991,14 @@ static void *undomesh_from_editmesh(UndoMesh *um,
       um_arraystore.task_pool = BLI_task_pool_create_background(nullptr, TASK_PRIORITY_LOW);
     }
 
-    UMArrayData *um_data = MEM_new_uninitialized<UMArrayData>(__func__);
-    um_data->um = um;
-    um_data->um_ref = um_ref;
+    UMArrayData &um_data = *MEM_new_uninitialized<UMArrayData>(__func__);
+    um_data.um = um;
+    um_data.um_ref = um_ref;
 
-    BLI_task_pool_push(um_arraystore.task_pool, um_arraystore_compact_cb, um_data, true, nullptr);
+    BLI_task_pool_push(
+        *um_arraystore.task_pool, um_arraystore_compact_cb, &um_data, true, nullptr);
 #  else
-    um_arraystore_compact_with_info(um, um_ref);
+    um_arraystore_compact_with_info(*um, um_ref);
 #  endif
   }
 #else
@@ -1025,17 +1016,17 @@ static void *undomesh_from_editmesh(UndoMesh *um,
  * This is done to avoid confusion from passing in multiple meshes, where it's not always clear
  * what the source of truth is for mesh data - which can make the logic difficult to reason about.
  */
-static void undomesh_to_editmesh(UndoMesh *um,
-                                 EditMesh *em,
-                                 ListBaseT<bDeformGroup> *vertex_group_names,
-                                 int *vertex_group_active_index)
+static void undomesh_to_editmesh(UndoMesh &um,
+                                 EditMesh &em,
+                                 ListBaseT<bDeformGroup> &vertex_group_names,
+                                 int &vertex_group_active_index)
 {
-  EditMesh *em_tmp;
+  const EditMesh *em_tmp;
 
 #ifdef USE_ARRAY_STORE
 #  ifdef USE_ARRAY_STORE_THREAD
   /* changes this waits is low, but must have finished */
-  BLI_task_pool_work_and_wait(um_arraystore.task_pool);
+  BLI_task_pool_work_and_wait(*um_arraystore.task_pool);
 #  endif
 
 #  ifdef DEBUG_TIME
@@ -1049,36 +1040,36 @@ static void undomesh_to_editmesh(UndoMesh *um,
 #  endif
 #endif /* USE_ARRAY_STORE */
 
-  const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(um->mesh);
+  const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(um.mesh);
 
-  em->bm->shapenr = um->shapenr;
+  em.bm->shapenr = um.shapenr;
 
   EDBM_mesh_free_data(em);
 
   BMeshCreateParams create_params{};
   create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &create_params);
+  BMesh &bm = BM_mesh_create(allocsize, create_params);
 
   BMeshFromMeshParams convert_params{};
   /* Handled with tessellation. */
   convert_params.calc_face_normal = false;
   convert_params.calc_vert_normal = false;
-  convert_params.active_shapekey = um->shapenr;
-  BM_mesh_bm_from_me(bm, um->mesh, &convert_params);
-  vertex_group_names->free_no_destruct();
-  BKE_defgroup_copy_list(vertex_group_names, &um->mesh->vertex_group_names);
-  *vertex_group_active_index = um->mesh->vertex_group_active_index;
+  convert_params.active_shapekey = um.shapenr;
+  BM_mesh_bm_from_me(&bm, um.mesh, &convert_params);
+  vertex_group_names.free_no_destruct();
+  BKE_defgroup_copy_list(vertex_group_names, um.mesh->vertex_group_names);
+  vertex_group_active_index = um.mesh->vertex_group_active_index;
 
-  em_tmp = BKE_editmesh_create(bm);
-  *em = *em_tmp;
+  em_tmp = &BKE_editmesh_create(bm);
+  em = *em_tmp;
 
   /* Calculate face normals and tessellation at once since it's multi-threaded. */
   BKE_editmesh_looptris_and_normals_calc(em, bm);
 
-  em->selectmode = um->selectmode;
-  bm->selectmode = um->selectmode;
+  em.selectmode = um.selectmode;
+  bm.selectmode = um.selectmode;
 
-  bm->spacearr_dirty = BM_SPACEARR_DIRTY_ALL;
+  bm.spacearr_dirty = BM_SPACEARR_DIRTY_ALL;
 
   MEM_delete(em_tmp);
 
@@ -1087,45 +1078,45 @@ static void undomesh_to_editmesh(UndoMesh *um,
 #endif
 }
 
-static void undomesh_free_data(UndoMesh *um)
+static void undomesh_free_data(UndoMesh &um)
 {
-  Mesh *mesh = um->mesh;
+  Mesh &mesh = *um.mesh;
 
 #ifdef USE_ARRAY_STORE
 
 #  ifdef USE_ARRAY_STORE_THREAD
   /* Chances this waits is low, but must have finished. */
-  BLI_task_pool_work_and_wait(um_arraystore.task_pool);
+  BLI_task_pool_work_and_wait(*um_arraystore.task_pool);
 #  endif
 
   /* We need to expand so any allocations in custom-data are freed with the mesh. */
   um_arraystore_expand(um);
 
-  BLI_assert(BLI_findindex(&um_arraystore.local_links, um) != -1);
-  BLI_remlink(&um_arraystore.local_links, um);
+  BLI_assert(BLI_findindex(&um_arraystore.local_links, &um) != -1);
+  BLI_remlink(&um_arraystore.local_links, &um);
 
   um_arraystore_free(um);
 #endif
 
-  if (mesh->key) {
-    BKE_id_free(nullptr, mesh->key);
-    mesh->key = nullptr;
+  if (mesh.key) {
+    BKE_id_free(nullptr, mesh.key);
+    mesh.key = nullptr;
   }
 
-  BKE_id_free(nullptr, mesh);
-  um->mesh = nullptr;
+  BKE_id_free(nullptr, &mesh);
+  um.mesh = nullptr;
 }
 
-static Object *editmesh_object_from_context(bContext *C)
+static Object *editmesh_object_from_context(const bContext *C)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit && obedit->type == OB_MESH) {
-    const Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    if (mesh->runtime->edit_mesh != nullptr) {
+    const Mesh &mesh = *id_cast<Mesh *>(obedit->data);
+    if (mesh.runtime->edit_mesh != nullptr) {
       return obedit;
     }
   }
@@ -1171,20 +1162,20 @@ static bool mesh_undosys_poll(bContext *C)
   return editmesh_object_from_context(C) != nullptr;
 }
 
-static bool mesh_undosys_step_encode(bContext *C, Main *bmain, UndoStep *us_p)
+static bool mesh_undosys_step_encode(bContext *C, Main *bmain, UndoStep &us_p)
 {
-  MeshUndoStep *us = reinterpret_cast<MeshUndoStep *>(us_p);
+  MeshUndoStep &us = reinterpret_cast<MeshUndoStep &>(us_p);
 
   /* Important not to use the 3D view when getting objects because all objects
    * outside of this list will be moved out of edit-mode when reading back undo steps. */
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  const ToolSettings *ts = scene->toolsettings;
-  Vector<Object *> objects = ED_undo_editmode_objects_from_view_layer(*bmain, scene, view_layer);
+  const ToolSettings &ts = *scene.toolsettings;
+  Vector<Object *> objects = ED_undo_editmode_objects_from_view_layer(*bmain, &scene, view_layer);
 
-  us->scene_ref.ptr = scene;
-  us->elems = MEM_new_array_zeroed<MeshUndoStep_Elem>(objects.size(), __func__);
-  us->elems_len = objects.size();
+  us.scene_ref.ptr = &scene;
+  us.elems = MEM_new_array_zeroed<MeshUndoStep_Elem>(objects.size(), __func__);
+  us.elems_len = objects.size();
 
   UndoMesh **um_references = nullptr;
 
@@ -1193,33 +1184,33 @@ static bool mesh_undosys_step_encode(bContext *C, Main *bmain, UndoStep *us_p)
 #endif
 
   {
-    MeshUndoStep_SceneData &scene_data = us->scene_data;
-    scene_data.selectmode = ts->selectmode;
-    scene_data.uv_selectmode = ts->uv_selectmode;
-    scene_data.uv_sticky = ts->uv_sticky;
-    scene_data.uv_flag = ts->uv_flag;
+    MeshUndoStep_SceneData &scene_data = us.scene_data;
+    scene_data.selectmode = ts.selectmode;
+    scene_data.uv_selectmode = ts.uv_selectmode;
+    scene_data.uv_sticky = ts.uv_sticky;
+    scene_data.uv_flag = ts.uv_flag;
   }
 
   for (uint i = 0; i < objects.size(); i++) {
     Object *obedit = objects[i];
-    MeshUndoStep_Elem *elem = &us->elems[i];
+    MeshUndoStep_Elem &elem = us.elems[i];
 
-    elem->obedit_ref.ptr = obedit;
-    Mesh *mesh = id_cast<Mesh *>(elem->obedit_ref.ptr->data);
-    EditMesh *em = mesh->runtime->edit_mesh.get();
-    undomesh_from_editmesh(&elem->data,
+    elem.obedit_ref.ptr = obedit;
+    Mesh &mesh = *id_cast<Mesh *>(elem.obedit_ref.ptr->data);
+    EditMesh &em = *mesh.runtime->edit_mesh.get();
+    undomesh_from_editmesh(&elem.data,
                            em,
-                           mesh->key,
-                           &mesh->vertex_group_names,
-                           mesh->vertex_group_active_index,
+                           mesh.key,
+                           mesh.vertex_group_names,
+                           mesh.vertex_group_active_index,
                            um_references ? um_references[i] : nullptr);
 
-    em->needs_flush_to_id = 1;
-    us->step.data_size += elem->data.undo_size;
+    em.needs_flush_to_id = 1;
+    us.step.data_size += elem.data.undo_size;
 
 #ifdef USE_ARRAY_STORE
     /** As this is only data storage it is safe to set the session ID here. */
-    elem->data.mesh->id.session_uid = mesh->id.session_uid;
+    elem.data.mesh->id.session_uid = mesh.id.session_uid;
 #endif
   }
 
@@ -1233,47 +1224,46 @@ static bool mesh_undosys_step_encode(bContext *C, Main *bmain, UndoStep *us_p)
 }
 
 static void mesh_undosys_step_decode(
-    bContext *C, Main *bmain, UndoStep *us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
+    bContext &C, Main *bmain, UndoStep &us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
 {
-  MeshUndoStep *us = reinterpret_cast<MeshUndoStep *>(us_p);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  MeshUndoStep &us = reinterpret_cast<MeshUndoStep &>(us_p);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   ED_undo_object_editmode_validate_scene_from_windows(
-      CTX_wm_manager(C), us->scene_ref.ptr, &scene, &view_layer);
+      CTX_wm_manager(C), us.scene_ref.ptr, &scene, &view_layer);
   ED_undo_object_editmode_restore_helper(
-      scene, view_layer, &us->elems[0].obedit_ref.ptr, us->elems_len, sizeof(*us->elems));
+      scene, view_layer, &us.elems[0].obedit_ref.ptr, us.elems_len, sizeof(*us.elems));
 
-  BLI_assert(BKE_object_is_in_editmode(us->elems[0].obedit_ref.ptr));
+  BLI_assert(BKE_object_is_in_editmode(*us.elems[0].obedit_ref.ptr));
 
-  for (uint i = 0; i < us->elems_len; i++) {
-    MeshUndoStep_Elem *elem = &us->elems[i];
-    Object *obedit = elem->obedit_ref.ptr;
-    Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    if (mesh->runtime->edit_mesh == nullptr) {
+  for (uint i = 0; i < us.elems_len; i++) {
+    MeshUndoStep_Elem &elem = us.elems[i];
+    Object &obedit = *elem.obedit_ref.ptr;
+    Mesh &mesh = *id_cast<Mesh *>(obedit.data);
+    if (mesh.runtime->edit_mesh == nullptr) {
       /* Should never fail, may not crash but can give odd behavior. */
       CLOG_ERROR(&LOG,
                  "name='%s', failed to enter edit-mode for object '%s', undo state invalid",
-                 us_p->name,
-                 obedit->id.name);
+                 us_p.name,
+                 obedit.id.name);
       continue;
     }
-    EditMesh *em = mesh->runtime->edit_mesh.get();
-    undomesh_to_editmesh(
-        &elem->data, em, &mesh->vertex_group_names, &mesh->vertex_group_active_index);
+    EditMesh &em = *mesh.runtime->edit_mesh.get();
+    undomesh_to_editmesh(elem.data, em, mesh.vertex_group_names, mesh.vertex_group_active_index);
 
-    obedit->shapenr = em->bm->shapenr;
+    obedit.shapenr = em.bm->shapenr;
 
-    em->needs_flush_to_id = 1;
-    DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+    em.needs_flush_to_id = 1;
+    DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
   }
 
   /* The first element is always active */
   ED_undo_object_set_active_or_warn(
-      *bmain, scene, view_layer, us->elems[0].obedit_ref.ptr, us_p->name, &LOG);
+      *bmain, scene, *view_layer, us.elems[0].obedit_ref.ptr, us_p.name, &LOG);
 
   /* Check after setting active (unless undoing into another scene). */
-  BLI_assert(mesh_undosys_poll(C) || (scene != CTX_data_scene(C)));
+  BLI_assert(mesh_undosys_poll(&C) || (scene != CTX_data_scene(&C)));
 
   /* NOTE: Changes here must be accounted for:
    * - With properties flags, since tool-settings disables undo for all members by default,
@@ -1288,12 +1278,12 @@ static void mesh_undosys_step_decode(
      * to the selection the user was previously editing. */
     constexpr eTool_UvFlag uv_flag_undo = UV_FLAG_SELECT_SYNC | UV_FLAG_SELECT_ISLAND;
 
-    ToolSettings *ts = scene->toolsettings;
-    const MeshUndoStep_SceneData &scene_data = us->scene_data;
-    ts->selectmode = scene_data.selectmode;
-    ts->uv_selectmode = scene_data.uv_selectmode;
-    ts->uv_sticky = scene_data.uv_sticky;
-    ts->uv_flag = (ts->uv_flag & ~uv_flag_undo) | (scene_data.uv_flag & uv_flag_undo);
+    ToolSettings &ts = *scene->toolsettings;
+    const MeshUndoStep_SceneData &scene_data = us.scene_data;
+    ts.selectmode = scene_data.selectmode;
+    ts.uv_selectmode = scene_data.uv_selectmode;
+    ts.uv_sticky = scene_data.uv_sticky;
+    ts.uv_flag = (ts.uv_flag & ~uv_flag_undo) | (scene_data.uv_flag & uv_flag_undo);
   }
 
   bmain->is_memfile_undo_flush_needed = true;
@@ -1301,43 +1291,43 @@ static void mesh_undosys_step_decode(
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, nullptr);
 }
 
-static void mesh_undosys_step_free(UndoStep *us_p)
+static void mesh_undosys_step_free(UndoStep &us_p)
 {
-  MeshUndoStep *us = reinterpret_cast<MeshUndoStep *>(us_p);
+  MeshUndoStep &us = reinterpret_cast<MeshUndoStep &>(us_p);
 
-  for (uint i = 0; i < us->elems_len; i++) {
-    MeshUndoStep_Elem *elem = &us->elems[i];
-    undomesh_free_data(&elem->data);
+  for (uint i = 0; i < us.elems_len; i++) {
+    MeshUndoStep_Elem &elem = us.elems[i];
+    undomesh_free_data(elem.data);
   }
-  MEM_delete(us->elems);
+  MEM_delete(us.elems);
 }
 
-static void mesh_undosys_foreach_ID_ref(UndoStep *us_p,
+static void mesh_undosys_foreach_ID_ref(UndoStep &us_p,
                                         UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                                         void *user_data)
 {
-  MeshUndoStep *us = reinterpret_cast<MeshUndoStep *>(us_p);
+  MeshUndoStep &us = reinterpret_cast<MeshUndoStep &>(us_p);
 
-  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us->scene_ref)));
-  for (uint i = 0; i < us->elems_len; i++) {
-    MeshUndoStep_Elem *elem = &us->elems[i];
-    foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&elem->obedit_ref)));
+  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us.scene_ref)));
+  for (uint i = 0; i < us.elems_len; i++) {
+    MeshUndoStep_Elem &elem = us.elems[i];
+    foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&elem.obedit_ref)));
   }
 }
 
-void ED_mesh_undosys_type(UndoType *ut)
+void ED_mesh_undosys_type(UndoType &ut)
 {
-  ut->identifier = "EDIT_MESH";
-  ut->poll = mesh_undosys_poll;
-  ut->step_encode = mesh_undosys_step_encode;
-  ut->step_decode = mesh_undosys_step_decode;
-  ut->step_free = mesh_undosys_step_free;
+  ut.identifier = "EDIT_MESH";
+  ut.poll = mesh_undosys_poll;
+  ut.step_encode = mesh_undosys_step_encode;
+  ut.step_decode = mesh_undosys_step_decode;
+  ut.step_free = mesh_undosys_step_free;
 
-  ut->step_foreach_ID_ref = mesh_undosys_foreach_ID_ref;
+  ut.step_foreach_ID_ref = mesh_undosys_foreach_ID_ref;
 
-  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
+  ut.flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
 
-  ut->step_size = sizeof(MeshUndoStep);
+  ut.step_size = sizeof(MeshUndoStep);
 }
 
 /** \} */

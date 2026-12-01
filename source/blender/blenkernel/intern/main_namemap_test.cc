@@ -32,7 +32,7 @@ class BMainNameMapTest : public bke::BlenderGTestBase {
  public:
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -51,52 +51,52 @@ TEST_F(BMainNameMapTest, global_map_uniqueness)
   EXPECT_TRUE(bmain->collections.is_empty());
   EXPECT_TRUE(bmain->objects.is_empty());
 
-  Library *lib_1 = BKE_id_new<Library>(bmain, "Library");
-  EXPECT_STREQ(BKE_id_name(lib_1->id), "Library");
+  Library &lib_1 = *BKE_id_new<Library>(bmain, "Library");
+  EXPECT_STREQ(BKE_id_name(lib_1.id), "Library");
 
-  Library *lib_2 = BKE_id_new<Library>(bmain, "Library");
-  EXPECT_STREQ(BKE_id_name(lib_2->id), "Library.001");
+  Library &lib_2 = *BKE_id_new<Library>(bmain, "Library");
+  EXPECT_STREQ(BKE_id_name(lib_2.id), "Library.001");
 
-  Collection *coll_1 = BKE_id_new<Collection>(bmain, "IDName");
-  EXPECT_STREQ(BKE_id_name(coll_1->id), "IDName");
+  Collection &coll_1 = *BKE_id_new<Collection>(bmain, "IDName");
+  EXPECT_STREQ(BKE_id_name(coll_1.id), "IDName");
 
-  Collection *coll_2 = BKE_id_new<Collection>(bmain, "IDName");
-  EXPECT_STREQ(BKE_id_name(coll_2->id), "IDName.001");
+  Collection &coll_2 = *BKE_id_new<Collection>(bmain, "IDName");
+  EXPECT_STREQ(BKE_id_name(coll_2.id), "IDName.001");
 
-  Object *ob_1 = BKE_id_new<Object>(bmain, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_1->id), "IDName");
+  Object &ob_1 = *BKE_id_new<Object>(bmain, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_1.id), "IDName");
 
-  Object *ob_2 = BKE_id_new<Object>(bmain, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_2->id), "IDName.001");
+  Object &ob_2 = *BKE_id_new<Object>(bmain, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_2.id), "IDName.001");
 
-  Object *ob_1_lib_1 = BKE_id_new_in_lib<Object>(bmain, lib_1, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_1_lib_1->id), "IDName");
+  Object &ob_1_lib_1 = *BKE_id_new_in_lib<Object>(bmain, &lib_1, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_1_lib_1.id), "IDName");
 
-  Object *ob_2_lib_1 = BKE_id_new_in_lib<Object>(bmain, lib_1, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_2_lib_1->id), "IDName.001");
+  Object &ob_2_lib_1 = *BKE_id_new_in_lib<Object>(bmain, &lib_1, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_2_lib_1.id), "IDName.001");
 
-  Object *ob_1_lib_2 = BKE_id_new_in_lib<Object>(bmain, lib_2, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_1_lib_2->id), "IDName");
+  Object &ob_1_lib_2 = *BKE_id_new_in_lib<Object>(bmain, &lib_2, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_1_lib_2.id), "IDName");
 
-  Object *ob_2_lib_2 = BKE_id_new_in_lib<Object>(bmain, lib_2, "IDName");
-  EXPECT_STREQ(BKE_id_name(ob_2_lib_2->id), "IDName.001");
+  Object &ob_2_lib_2 = *BKE_id_new_in_lib<Object>(bmain, &lib_2, "IDName");
+  EXPECT_STREQ(BKE_id_name(ob_2_lib_2.id), "IDName.001");
 
-  Object *ob_3_lib_2 = BKE_id_new_in_lib<Object>(bmain, lib_2, "IDName.003");
-  EXPECT_STREQ(BKE_id_name(ob_3_lib_2->id), "IDName.003");
+  Object &ob_3_lib_2 = *BKE_id_new_in_lib<Object>(bmain, &lib_2, "IDName.003");
+  EXPECT_STREQ(BKE_id_name(ob_3_lib_2.id), "IDName.003");
 
   /* Generate a globally unique name for `ob_1_lib_1`. */
-  BKE_main_namemap_remove_id(*bmain, ob_1_lib_1->id);
+  BKE_main_namemap_remove_id(*bmain, ob_1_lib_1.id);
   // BLI_strncpy(ob_1_lib_1->id.name + 2, "IDName", MAX_ID_NAME - 2);
-  BKE_main_global_namemap_get_unique_name(*bmain, ob_1_lib_1->id, BKE_id_name(ob_1_lib_1->id));
-  id_sort_by_name(which_libbase(bmain, GS(ob_1_lib_1->id.name)), &ob_1_lib_1->id, nullptr);
-  EXPECT_STREQ(BKE_id_name(ob_1_lib_1->id), "IDName.002");
+  BKE_main_global_namemap_get_unique_name(*bmain, ob_1_lib_1.id, BKE_id_name(ob_1_lib_1.id));
+  id_sort_by_name(*which_libbase(bmain, GS(ob_1_lib_1.id.name)), &ob_1_lib_1.id, nullptr);
+  EXPECT_STREQ(BKE_id_name(ob_1_lib_1.id), "IDName.002");
 
   /* Generate a globally unique name for `ob_2_lib_1`. */
-  BKE_main_namemap_remove_id(*bmain, ob_2_lib_1->id);
+  BKE_main_namemap_remove_id(*bmain, ob_2_lib_1.id);
   // BLI_strncpy(ob_2_lib_1->id.name + 2, "IDName", MAX_ID_NAME - 2);
-  BKE_main_global_namemap_get_unique_name(*bmain, ob_2_lib_1->id, BKE_id_name(ob_2_lib_1->id));
-  id_sort_by_name(which_libbase(bmain, GS(ob_2_lib_1->id.name)), &ob_2_lib_1->id, nullptr);
-  EXPECT_STREQ(BKE_id_name(ob_2_lib_1->id), "IDName.004");
+  BKE_main_global_namemap_get_unique_name(*bmain, ob_2_lib_1.id, BKE_id_name(ob_2_lib_1.id));
+  id_sort_by_name(*which_libbase(bmain, GS(ob_2_lib_1.id.name)), &ob_2_lib_1.id, nullptr);
+  EXPECT_STREQ(BKE_id_name(ob_2_lib_1.id), "IDName.004");
 }
 
 }  // namespace blender::bke::tests

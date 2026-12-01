@@ -85,7 +85,7 @@ void libmv_cameraIntrinsicsDistortByte(
 
 void libmv_cameraIntrinsicsDistortFloat(
     const libmv_CameraIntrinsics* libmv_intrinsics,
-    float* source_image,
+    const float* source_image,
     int width,
     int height,
     float overscan,
@@ -117,7 +117,7 @@ class CameraIntrinsics;
 }
 
 libmv::CameraIntrinsics* libmv_cameraIntrinsicsCreateFromOptions(
-    const libmv_CameraIntrinsicsOptions* camera_intrinsics_options);
+    const libmv_CameraIntrinsicsOptions& camera_intrinsics_options);
 #endif
 
 #endif  // LIBMV_C_API_CAMERA_INTRINSICS_H_

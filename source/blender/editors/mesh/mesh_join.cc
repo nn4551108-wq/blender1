@@ -74,7 +74,7 @@ static VectorSet<std::string> join_vertex_groups(const Span<const Object *> obje
   }
 
   MDeformVert *dvert = static_cast<MDeformVert *>(
-      CustomData_add_layer(&dst_mesh.vert_data, CD_MDEFORMVERT, CD_CONSTRUCT, dst_mesh.verts_num));
+      CustomData_add_layer(dst_mesh.vert_data, CD_MDEFORMVERT, CD_CONSTRUCT, dst_mesh.verts_num));
 
   for (const int i : objects_to_join.index_range()) {
     const Mesh &src_mesh = *id_cast<const Mesh *>(objects_to_join[i]->data);
@@ -122,7 +122,7 @@ static void join_normals(const Span<const Object *> objects_to_join,
                          const OffsetIndices<int> face_ranges,
                          const OffsetIndices<int> corner_ranges,
                          const float4x4 &world_to_dst_mesh,
-                         Mesh &dst_mesh)
+                         const Mesh &dst_mesh)
 {
   bke::mesh::NormalJoinInfo normal_info;
   for (const Object *object : objects_to_join) {
@@ -213,7 +213,7 @@ static void join_shape_keys(Main *bmain,
 
   const auto ensure_dst_key = [&]() {
     if (!active_mesh.key) {
-      active_mesh.key = BKE_key_add(bmain, &active_mesh.id);
+      active_mesh.key = &BKE_key_add(bmain, active_mesh.id);
       active_mesh.key->type = KEY_RELATIVE;
     }
   };
@@ -228,20 +228,20 @@ static void join_shape_keys(Main *bmain,
     ensure_dst_key();
     for (const KeyBlock &src_kb : src_key->block) {
       if (key_names.add_as(src_kb.name)) {
-        KeyBlock *dst_kb = BKE_keyblock_add(active_mesh.key, src_kb.name);
-        BKE_keyblock_copy_settings(dst_kb, &src_kb);
-        dst_kb->data = MEM_new_array_uninitialized<float3>(dst_verts_num, __func__);
-        dst_kb->totelem = dst_verts_num;
+        KeyBlock &dst_kb = BKE_keyblock_add(*active_mesh.key, src_kb.name);
+        BKE_keyblock_copy_settings(dst_kb, src_kb);
+        dst_kb.data = MEM_new_array_uninitialized<float3>(dst_verts_num, __func__);
+        dst_kb.totelem = dst_verts_num;
 
         /* Initialize the new shape key data with the base positions for the active object. */
-        MutableSpan<float3> key_data(static_cast<float3 *>(dst_kb->data), dst_kb->totelem);
+        MutableSpan<float3> key_data(static_cast<float3 *>(dst_kb.data), dst_kb.totelem);
         key_data.take_front(vert_ranges[0].size()).copy_from(active_mesh_positions);
 
         /* Remap `KeyBlock::relative`. */
         if (const KeyBlock *src_kb_relative = static_cast<KeyBlock *>(
                 BLI_findlink(&src_key->block, src_kb.relative)))
         {
-          dst_kb->relative = key_names.index_of_as(src_kb_relative->name);
+          dst_kb.relative = key_names.index_of_as(src_kb_relative->name);
         }
       }
     }
@@ -261,7 +261,7 @@ static void join_shape_keys(Main *bmain,
 
     for (KeyBlock &kb : dst_key->block) {
       MutableSpan<float3> key_data(static_cast<float3 *>(kb.data), kb.totelem);
-      if (const KeyBlock *src_kb = src_mesh.key ? BKE_keyblock_find_name(src_mesh.key, kb.name) :
+      if (const KeyBlock *src_kb = src_mesh.key ? BKE_keyblock_find_name(*src_mesh.key, kb.name) :
                                                   nullptr)
       {
         const Span<float3> src_kb_data(static_cast<float3 *>(src_kb->data), dst_range.size());
@@ -329,7 +329,7 @@ static void join_generic_attributes(const Span<const Object *> objects_to_join,
                                     const OffsetIndices<int> edge_ranges,
                                     const OffsetIndices<int> face_ranges,
                                     const OffsetIndices<int> corner_ranges,
-                                    Mesh &dst_mesh)
+                                    const Mesh &dst_mesh)
 {
   Set<StringRef> skip_names{"position",
                             ".edge_verts",
@@ -408,7 +408,7 @@ static void join_generic_attributes(const Span<const Object *> objects_to_join,
 
 static VectorSet<Material *> join_materials(const Span<const Object *> objects_to_join,
                                             const OffsetIndices<int> face_ranges,
-                                            Mesh &dst_mesh)
+                                            const Mesh &dst_mesh)
 {
   VectorSet<Material *> materials;
   for (const int i : objects_to_join.index_range()) {
@@ -486,7 +486,7 @@ static VectorSet<Material *> join_materials(const Span<const Object *> objects_t
  * of them will have different IDs for their face sets. */
 static void join_face_sets(const Span<const Object *> objects_to_join,
                            const OffsetIndices<int> face_ranges,
-                           Mesh &dst_mesh)
+                           const Mesh &dst_mesh)
 {
   if (std::none_of(objects_to_join.begin(),
                    objects_to_join.end(),
@@ -526,7 +526,7 @@ static void join_face_sets(const Span<const Object *> objects_to_join,
   dst_face_sets.finish();
 }
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -543,7 +543,7 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   Vector<Object *> objects_to_join;
   CTX_DATA_BEGIN (C, Object *, ob_iter, selected_editable_objects) {
@@ -589,7 +589,7 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
    * NOTE: This doesn't apply recursive parenting. */
   if (objects_to_join.contains(active_object->parent)) {
     active_object->parent = nullptr;
-    BKE_object_apply_mat4_ex(active_object,
+    BKE_object_apply_mat4_ex(*active_object,
                              active_object->object_to_world().ptr(),
                              active_object->parent,
                              active_object->parentinv,
@@ -614,14 +614,14 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Mesh *dst_mesh = BKE_mesh_new_nomain(vert_ranges.total_size(),
+  Mesh &dst_mesh = BKE_mesh_new_nomain(vert_ranges.total_size(),
                                        edge_ranges.total_size(),
                                        face_ranges.total_size(),
                                        corner_ranges.total_size());
-  BKE_mesh_copy_parameters_for_eval(dst_mesh, active_mesh);
-  dst_mesh->vertex_group_names.free_no_destruct();
-  MEM_SAFE_DELETE(dst_mesh->mat);
-  dst_mesh->totcol = 0;
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, *active_mesh);
+  dst_mesh.vertex_group_names.free_no_destruct();
+  MEM_SAFE_DELETE(dst_mesh.mat);
+  dst_mesh.totcol = 0;
 
   /* Inverse transform for all selected meshes in this object,
    * See #object_join_exec for detailed comment on why the safe version is used. */
@@ -629,11 +629,11 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
   invert_m4_m4_safe_ortho(world_to_active_object.ptr(), active_object->object_to_world().ptr());
 
   join_shape_keys(bmain, objects_to_join, vert_ranges, world_to_active_object, *active_mesh);
-  join_positions(objects_to_join, vert_ranges, world_to_active_object, *dst_mesh);
+  join_positions(objects_to_join, vert_ranges, world_to_active_object, dst_mesh);
   join_normals(
-      objects_to_join, vert_ranges, face_ranges, corner_ranges, world_to_active_object, *dst_mesh);
+      objects_to_join, vert_ranges, face_ranges, corner_ranges, world_to_active_object, dst_mesh);
 
-  MutableSpan<int2> dst_edges = dst_mesh->edges_for_write();
+  MutableSpan<int2> dst_edges = dst_mesh.edges_for_write();
   for (const int i : objects_to_join.index_range()) {
     const Object &src_object = *objects_to_join[i];
     const IndexRange dst_range = edge_ranges[i];
@@ -644,7 +644,7 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     }
   }
 
-  MutableSpan<int> dst_corner_verts = dst_mesh->corner_verts_for_write();
+  MutableSpan<int> dst_corner_verts = dst_mesh.corner_verts_for_write();
   for (const int i : objects_to_join.index_range()) {
     const Object &src_object = *objects_to_join[i];
     const IndexRange dst_range = corner_ranges[i];
@@ -655,7 +655,7 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     }
   }
 
-  MutableSpan<int> dst_corner_edges = dst_mesh->corner_edges_for_write();
+  MutableSpan<int> dst_corner_edges = dst_mesh.corner_edges_for_write();
   for (const int i : objects_to_join.index_range()) {
     const Object &src_object = *objects_to_join[i];
     const IndexRange dst_range = corner_ranges[i];
@@ -666,8 +666,8 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     }
   }
 
-  if (dst_mesh->faces_num > 0) {
-    MutableSpan<int> dst_face_offsets = dst_mesh->face_offsets_for_write();
+  if (dst_mesh.faces_num > 0) {
+    MutableSpan<int> dst_face_offsets = dst_mesh.face_offsets_for_write();
     for (const int i : objects_to_join.index_range()) {
       const Object &src_object = *objects_to_join[i];
       const IndexRange dst_range = face_ranges[i];
@@ -677,15 +677,15 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
         dst_face_offsets[dst_range[face]] = src_face_offsets[face] + corner_ranges[i].start();
       }
     }
-    dst_face_offsets.last() = dst_mesh->corners_num;
+    dst_face_offsets.last() = dst_mesh.corners_num;
   }
 
-  join_face_sets(objects_to_join, face_ranges, *dst_mesh);
+  join_face_sets(objects_to_join, face_ranges, dst_mesh);
 
-  VectorSet<Material *> materials = join_materials(objects_to_join, face_ranges, *dst_mesh);
+  VectorSet<Material *> materials = join_materials(objects_to_join, face_ranges, dst_mesh);
 
   VectorSet<std::string> vertex_group_names = join_vertex_groups(
-      objects_to_join, vert_ranges, *dst_mesh);
+      objects_to_join, vert_ranges, dst_mesh);
 
   join_generic_attributes(objects_to_join,
                           vertex_group_names,
@@ -693,30 +693,30 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
                           edge_ranges,
                           face_ranges,
                           corner_ranges,
-                          *dst_mesh);
+                          dst_mesh);
 
   /* Copy multires data to the out-of-main mesh. */
-  if (get_multires_modifier(scene, active_object, true)) {
+  if (get_multires_modifier(scene, *active_object, true)) {
     for (const int i : objects_to_join.index_range().drop_front(1)) {
       Object &src_object = *objects_to_join[i];
-      multiresModifier_prepare_join(depsgraph, scene, &src_object, active_object);
-      if (MultiresModifierData *mmd = get_multires_modifier(scene, &src_object, true)) {
+      multiresModifier_prepare_join(depsgraph, scene, src_object, *active_object);
+      if (MultiresModifierData *mmd = get_multires_modifier(scene, src_object, true)) {
         object::iter_other(
-            bmain, &src_object, true, object::multires_update_totlevels, &mmd->totlvl);
+            bmain, src_object, true, object::multires_update_totlevels, &mmd->totlvl);
       }
     }
     if (std::any_of(objects_to_join.begin(),
                     objects_to_join.end(),
                     [](const Object *object) {
                       const Mesh &src_mesh = *id_cast<const Mesh *>(object->data);
-                      return CustomData_has_layer(&src_mesh.corner_data, CD_MDISPS);
+                      return CustomData_has_layer(src_mesh.corner_data, CD_MDISPS);
                     }))
     {
       MDisps *dst = static_cast<MDisps *>(CustomData_add_layer(
-          &dst_mesh->corner_data, CD_MDISPS, CD_CONSTRUCT, dst_mesh->corners_num));
+          dst_mesh.corner_data, CD_MDISPS, CD_CONSTRUCT, dst_mesh.corners_num));
       for (const int i : objects_to_join.index_range()) {
         const Mesh &src_mesh = *id_cast<const Mesh *>(objects_to_join[i]->data);
-        if (const void *src = CustomData_get_layer(&src_mesh.corner_data, CD_MDISPS)) {
+        if (const void *src = CustomData_get_layer(src_mesh.corner_data, CD_MDISPS)) {
           CustomData_copy_elements(
               CD_MDISPS, src, &dst[corner_ranges[i].first()], src_mesh.corners_num);
         }
@@ -726,14 +726,14 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
                     objects_to_join.end(),
                     [](const Object *object) {
                       const Mesh &src_mesh = *id_cast<const Mesh *>(object->data);
-                      return CustomData_has_layer(&src_mesh.corner_data, CD_GRID_PAINT_MASK);
+                      return CustomData_has_layer(src_mesh.corner_data, CD_GRID_PAINT_MASK);
                     }))
     {
       GridPaintMask *dst = static_cast<GridPaintMask *>(CustomData_add_layer(
-          &dst_mesh->corner_data, CD_GRID_PAINT_MASK, CD_CONSTRUCT, dst_mesh->corners_num));
+          dst_mesh.corner_data, CD_GRID_PAINT_MASK, CD_CONSTRUCT, dst_mesh.corners_num));
       for (const int i : objects_to_join.index_range()) {
         const Mesh &src_mesh = *id_cast<const Mesh *>(objects_to_join[i]->data);
-        if (const void *src = CustomData_get_layer(&src_mesh.corner_data, CD_GRID_PAINT_MASK)) {
+        if (const void *src = CustomData_get_layer(src_mesh.corner_data, CD_GRID_PAINT_MASK)) {
           CustomData_copy_elements(
               CD_GRID_PAINT_MASK, src, &dst[corner_ranges[i].first()], src_mesh.corners_num);
         }
@@ -788,20 +788,20 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
   /* ensure newly inserted keys are time sorted */
   if (Key *key = active_mesh->key) {
     if (key->type != KEY_RELATIVE) {
-      BKE_key_sort(key);
+      BKE_key_sort(*key);
     }
   }
 
   /* Due to dependency cycle some other object might access old derived data. */
-  BKE_object_free_derived_caches(active_object);
+  BKE_object_free_derived_caches(*active_object);
 
   DEG_relations_tag_update(bmain); /* removed objects, need to rebuild dag */
 
   DEG_id_tag_update(&active_object->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }

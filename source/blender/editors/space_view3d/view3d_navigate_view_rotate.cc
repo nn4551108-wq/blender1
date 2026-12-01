@@ -25,7 +25,7 @@ namespace blender {
 /** \name View Rotate Operator
  * \{ */
 
-void viewrotate_modal_keymap(wmKeyConfig *keyconf)
+void viewrotate_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {VIEW_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -47,17 +47,17 @@ void viewrotate_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Rotate Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Rotate Modal", modal_items);
 
   /* assign map to operators */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_rotate");
 }
 
-static void viewrotate_apply_snap(ViewOpsData *vod)
+static void viewrotate_apply_snap(ViewOpsData &vod)
 {
   const float axis_limit = DEG2RADF(45 / 3);
 
-  RegionView3D *rv3d = vod->rv3d;
+  RegionView3D *rv3d = vod.rv3d;
 
   float viewquat_inv[4];
   float zaxis[3] = {0, 0, 1};
@@ -65,7 +65,7 @@ static void viewrotate_apply_snap(ViewOpsData *vod)
   int x, y, z;
   bool found = false;
 
-  invert_qt_qt_normalized(viewquat_inv, vod->curr.viewquat);
+  invert_qt_qt_normalized(viewquat_inv, vod.curr.viewquat);
 
   mul_qt_v3(viewquat_inv, zaxis);
   normalize_v3(zaxis);
@@ -100,7 +100,7 @@ static void viewrotate_apply_snap(ViewOpsData *vod)
      * for testing roll */
     rotation_between_vecs_to_quat(viewquat_align, zaxis_best, zaxis);
     normalize_qt(viewquat_align);
-    mul_qt_qtqt(viewquat_align, vod->curr.viewquat, viewquat_align);
+    mul_qt_qtqt(viewquat_align, vod.curr.viewquat, viewquat_align);
     normalize_qt(viewquat_align);
     invert_qt_qt_normalized(viewquat_align_inv, viewquat_align);
 
@@ -140,7 +140,7 @@ static void viewrotate_apply_snap(ViewOpsData *vod)
     if (found) {
       /* lock 'quat_best' to an axis view if we can */
       ED_view3d_quat_to_axis_view_and_reset_quat(
-          quat_best, 0.01f, &rv3d->view, &rv3d->view_axis_roll);
+          quat_best, 0.01f, rv3d->view, rv3d->view_axis_roll);
     }
     else {
       copy_qt_qt(quat_best, viewquat_align);
@@ -159,15 +159,15 @@ static void viewrotate_apply_snap(ViewOpsData *vod)
     }
   }
   else if (U.uiflag & USER_AUTOPERSP) {
-    rv3d->persp = vod->init.persp_with_auto_persp_applied;
+    rv3d->persp = vod.init.persp_with_auto_persp_applied;
   }
 }
 
-static void viewrotate_apply(ViewOpsData *vod, const int event_xy[2])
+static void viewrotate_apply(ViewOpsData &vod, const int event_xy[2])
 {
-  RegionView3D *rv3d = vod->rv3d;
+  RegionView3D &rv3d = *vod.rv3d;
 
-  rv3d->view = RV3D_VIEW_USER; /* need to reset every time because of view snapping */
+  rv3d.view = RV3D_VIEW_USER; /* need to reset every time because of view snapping */
 
   if (U.flag & USER_TRACKBALL) {
     float axis[3], q1[4], dvec[3], newvec[3];
@@ -175,13 +175,13 @@ static void viewrotate_apply(ViewOpsData *vod, const int event_xy[2])
 
     {
       const int event_xy_offset[2] = {
-          event_xy[0] + vod->init.event_xy_offset[0],
-          event_xy[1] + vod->init.event_xy_offset[1],
+          event_xy[0] + vod.init.event_xy_offset[0],
+          event_xy[1] + vod.init.event_xy_offset[1],
       };
-      calctrackballvec(&vod->region->winrct, event_xy_offset, newvec);
+      calctrackballvec(vod.region->winrct, event_xy_offset, newvec);
     }
 
-    sub_v3_v3v3(dvec, newvec, vod->init.trackvec);
+    sub_v3_v3v3(dvec, newvec, vod.init.trackvec);
 
     angle = (len_v3(dvec) / (2.0f * V3D_OP_TRACKBALLSIZE)) * float(M_PI);
 
@@ -196,12 +196,12 @@ static void viewrotate_apply(ViewOpsData *vod, const int event_xy[2])
      * so that the angle of rotation is linearly proportional to
      * the distance that the mouse is dragged. */
 
-    cross_v3_v3v3(axis, vod->init.trackvec, newvec);
+    cross_v3_v3v3(axis, vod.init.trackvec, newvec);
     axis_angle_to_quat(q1, axis, angle);
 
-    mul_qt_qtqt(vod->curr.viewquat, q1, vod->init.quat);
+    mul_qt_qtqt(vod.curr.viewquat, q1, vod.init.quat);
 
-    viewrotate_apply_dyn_ofs(vod, vod->curr.viewquat);
+    viewrotate_apply_dyn_ofs(vod, vod.curr.viewquat);
   }
   else {
     float quat_local_x[4], quat_global_z[4];
@@ -214,7 +214,7 @@ static void viewrotate_apply(ViewOpsData *vod, const int event_xy[2])
     const float sensitivity = U.view_rotate_sensitivity_turntable / UI_SCALE_FAC;
 
     /* Get the 3x3 matrix and its inverse from the quaternion */
-    quat_to_mat3(m, vod->curr.viewquat);
+    quat_to_mat3(m, vod.curr.viewquat);
     invert_m3_m3(m_inv, m);
 
     /* Avoid Gimbal Lock
@@ -266,39 +266,39 @@ static void viewrotate_apply(ViewOpsData *vod, const int event_xy[2])
     /* This can likely be computed directly from the quaternion. */
 
     /* Perform the up/down rotation */
-    axis_angle_to_quat(quat_local_x, xaxis, sensitivity * -(event_xy[1] - vod->prev.event_xy[1]));
-    mul_qt_qtqt(quat_local_x, vod->curr.viewquat, quat_local_x);
+    axis_angle_to_quat(quat_local_x, xaxis, sensitivity * -(event_xy[1] - vod.prev.event_xy[1]));
+    mul_qt_qtqt(quat_local_x, vod.curr.viewquat, quat_local_x);
 
     /* Perform the orbital rotation */
     axis_angle_to_quat_single(
-        quat_global_z, 'Z', sensitivity * vod->reverse * (event_xy[0] - vod->prev.event_xy[0]));
-    mul_qt_qtqt(vod->curr.viewquat, quat_local_x, quat_global_z);
+        quat_global_z, 'Z', sensitivity * vod.reverse * (event_xy[0] - vod.prev.event_xy[0]));
+    mul_qt_qtqt(vod.curr.viewquat, quat_local_x, quat_global_z);
 
-    viewrotate_apply_dyn_ofs(vod, vod->curr.viewquat);
+    viewrotate_apply_dyn_ofs(vod, vod.curr.viewquat);
   }
 
   /* avoid precision loss over time */
-  normalize_qt(vod->curr.viewquat);
+  normalize_qt(vod.curr.viewquat);
 
   /* use a working copy so view rotation locking doesn't overwrite the locked
    * rotation back into the view we calculate with */
-  copy_qt_qt(rv3d->viewquat, vod->curr.viewquat);
+  copy_qt_qt(rv3d.viewquat, vod.curr.viewquat);
 
   /* Check for view snap,
    * NOTE: don't apply snap to `vod->viewquat` so the view won't jam up. */
-  if (vod->axis_snap) {
+  if (vod.axis_snap) {
     viewrotate_apply_snap(vod);
   }
-  vod->prev.event_xy[0] = event_xy[0];
-  vod->prev.event_xy[1] = event_xy[1];
+  vod.prev.event_xy[0] = event_xy[0];
+  vod.prev.event_xy[1] = event_xy[1];
 
-  ED_view3d_camera_lock_sync(vod->depsgraph, vod->v3d, rv3d);
+  ED_view3d_camera_lock_sync(vod.depsgraph, *vod.v3d, &rv3d);
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 }
 
 static wmOperatorStatus viewrotate_modal_impl(bContext *C,
-                                              ViewOpsData *vod,
+                                              ViewOpsData &vod,
                                               const eV3D_OpEvent event_code,
                                               const int xy[2])
 {
@@ -308,7 +308,7 @@ static wmOperatorStatus viewrotate_modal_impl(bContext *C,
   switch (event_code) {
     case VIEW_APPLY: {
       viewrotate_apply(vod, xy);
-      if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+      if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
         use_autokey = true;
       }
       break;
@@ -319,7 +319,7 @@ static wmOperatorStatus viewrotate_modal_impl(bContext *C,
       break;
     }
     case VIEW_CANCEL: {
-      vod->state_restore();
+      vod.state_restore();
       ret = OPERATOR_CANCELLED;
       break;
     }
@@ -328,19 +328,19 @@ static wmOperatorStatus viewrotate_modal_impl(bContext *C,
   }
 
   if (use_autokey) {
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, true, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, true, true);
   }
 
   return ret;
 }
 
 static wmOperatorStatus viewrotate_invoke_impl(bContext *C,
-                                               ViewOpsData *vod,
+                                               ViewOpsData &vod,
                                                const wmEvent *event,
                                                PointerRNA * /*ptr*/)
 {
-  if (vod->use_dyn_ofs && (vod->rv3d->is_persp == false)) {
-    vod->use_dyn_ofs_ortho_correction = true;
+  if (vod.use_dyn_ofs && (vod.rv3d->is_persp == false)) {
+    vod.use_dyn_ofs_ortho_correction = true;
   }
 
   eV3D_OpEvent event_code = ELEM(event->type, MOUSEROTATE, MOUSEPAN) ? VIEW_CONFIRM : VIEW_PASS;
@@ -360,7 +360,7 @@ static wmOperatorStatus viewrotate_invoke_impl(bContext *C,
     }
     viewrotate_apply(vod, m_xy);
 
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, true, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, true, true);
     return OPERATOR_FINISHED;
   }
 
@@ -369,7 +369,7 @@ static wmOperatorStatus viewrotate_invoke_impl(bContext *C,
 
 static wmOperatorStatus viewrotate_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_rotate);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_rotate);
 }
 
 void VIEW3D_OT_rotate(wmOperatorType *ot)
@@ -388,7 +388,7 @@ void VIEW3D_OT_rotate(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_XY;
 
-  view3d_operator_properties_common(ot, V3D_OP_PROP_USE_MOUSE_INIT);
+  view3d_operator_properties_common(*ot, V3D_OP_PROP_USE_MOUSE_INIT);
 }
 
 /** \} */

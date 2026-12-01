@@ -93,9 +93,9 @@ template<typename Mesh> class Mikktspace {
 
     void accumulateTSpaceAtomic(float3 v_tangent)
     {
-      float_add_atomic(&tangent.x, v_tangent.x);
-      float_add_atomic(&tangent.y, v_tangent.y);
-      float_add_atomic(&tangent.z, v_tangent.z);
+      float_add_atomic(tangent.x, v_tangent.x);
+      float_add_atomic(tangent.y, v_tangent.y);
+      float_add_atomic(tangent.z, v_tangent.z);
     }
 
     void accumulateTSpace(float3 v_tangent)
@@ -214,7 +214,7 @@ template<typename Mesh> class Mikktspace {
   }
 
  protected:
-  template<typename F> void runParallel(uint start, uint end, F func)
+  template<typename F> void runParallel(uint start, uint end, F func) const
   {
 #ifdef WITH_TBB
     if (isParallel) {

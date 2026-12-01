@@ -29,11 +29,11 @@ struct GeneratedTreeSrnaData {
   BlenderRNA *generated_rna;
   GeneratedTreeSrnaData()
   {
-    generated_rna = RNA_create_runtime();
+    generated_rna = &RNA_create_runtime();
   }
   ~GeneratedTreeSrnaData()
   {
-    RNA_free(generated_rna);
+    RNA_free(*generated_rna);
   }
 };
 

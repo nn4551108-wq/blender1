@@ -48,7 +48,7 @@ class GHOST_IWindow {
    * Returns the type of drawing context used in this window.
    * \return The current type of drawing context.
    */
-  virtual GHOST_TDrawingContextType getDrawingContextType() = 0;
+  virtual GHOST_TDrawingContextType getDrawingContextType() const = 0;
 
   /**
    * Tries to install a rendering context in this window.
@@ -84,7 +84,7 @@ class GHOST_IWindow {
   /**
    * Return the current window decoration style flags.
    */
-  virtual GHOST_TWindowDecorationStyleFlags getWindowDecorationStyleFlags() = 0;
+  virtual GHOST_TWindowDecorationStyleFlags getWindowDecorationStyleFlags() const = 0;
 
   /**
    * Set the window decoration style flags.
@@ -229,7 +229,7 @@ class GHOST_IWindow {
 #ifdef WITH_VULKAN_BACKEND
   /** \copydoc #GHOST_GetVulkanSwapChainFormat */
   virtual GHOST_TSuccess getVulkanSwapChainFormat(
-      GHOST_VulkanSwapChainData *r_swap_chain_data) = 0;
+      GHOST_VulkanSwapChainData &r_swap_chain_data) const = 0;
 #endif
 
   /**
@@ -315,9 +315,9 @@ class GHOST_IWindow {
    * \param cursor_generator: An object which generates cursors.
    * Ownership is transferred to GHOST which is responsible for calling it's free method.
    */
-  virtual GHOST_TSuccess setCustomCursorGenerator(GHOST_CursorGenerator *cursor_generator) = 0;
+  virtual GHOST_TSuccess setCustomCursorGenerator(GHOST_CursorGenerator &cursor_generator) = 0;
 
-  virtual GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef *bitmap) = 0;
+  virtual GHOST_TSuccess getCursorBitmap(GHOST_CursorBitmapRef &bitmap) = 0;
 
   /**
    * Returns the visibility state of the cursor.
@@ -339,8 +339,8 @@ class GHOST_IWindow {
    */
   virtual GHOST_TSuccess setCursorGrab(GHOST_TGrabCursorMode /*mode*/,
                                        GHOST_TAxisFlag /*wrap_axis*/,
-                                       GHOST_Rect * /*bounds*/,
-                                       int32_t /*mouse_ungrab_xy*/[2])
+                                       const GHOST_Rect * /*bounds*/,
+                                       const int32_t /*mouse_ungrab_xy*/[2])
   {
     return GHOST_kSuccess;
   }
@@ -348,7 +348,7 @@ class GHOST_IWindow {
   /**
    * If this window was opened using native pixel size, return the scaling factor.
    */
-  virtual float getNativePixelSize() = 0;
+  virtual float getNativePixelSize() const = 0;
 
   /**
    * Returns the recommended DPI for this window.
@@ -380,7 +380,7 @@ class GHOST_IWindow {
    * Returns high dynamic range color information about this window.
    * \return HDR info.
    * */
-  virtual GHOST_WindowHDRInfo getHDRInfo() = 0;
+  virtual GHOST_WindowHDRInfo getHDRInfo() const = 0;
 
 #ifdef WITH_INPUT_IME
   /**

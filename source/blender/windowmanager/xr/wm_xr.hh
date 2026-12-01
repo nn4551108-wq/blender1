@@ -14,14 +14,14 @@ struct wmWindow;
 struct wmWindowManager;
 struct wmXrData;
 
-using wmXrSessionExitFn = void (*)(const wmXrData *xr_data);
+using wmXrSessionExitFn = void (*)(const wmXrData &xr_data);
 
 /* `wm_xr.cc` */
 
-bool wm_xr_init(bContext *C);
-void wm_xr_exit(wmWindowManager *wm);
-void wm_xr_session_toggle(wmWindowManager *wm, wmXrSessionExitFn session_exit_fn);
-bool wm_xr_events_handle(wmWindowManager *wm);
+bool wm_xr_init(const bContext &C);
+void wm_xr_exit(wmWindowManager &wm);
+void wm_xr_session_toggle(wmWindowManager &wm, wmXrSessionExitFn session_exit_fn);
+bool wm_xr_events_handle(wmWindowManager &wm);
 
 /* `wm_xr_operators.cc` */
 
@@ -42,7 +42,7 @@ struct XrLocationScoutingCapture {
   float dof_fstop;
 };
 
-bool wm_xr_location_scouting_is_captures_empty(Scene *scene);
-std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capture(Scene *scene);
+bool wm_xr_location_scouting_is_captures_empty(Scene &scene);
+std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capture(Scene &scene);
 
 }  // namespace blender

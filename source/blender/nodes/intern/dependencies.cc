@@ -62,9 +62,9 @@ void EvalDependencies::merge(const EvalDependencies &other)
     this->add_generic_id(id);
   }
   for (const auto &&item : other.objects_info.items()) {
-    ID *id = other.ids.lookup(item.key);
-    BLI_assert(GS(id->name) == ID_OB);
-    this->add_object(reinterpret_cast<Object *>(id), item.value);
+    ID &id = *other.ids.lookup(item.key);
+    BLI_assert(GS(id.name) == ID_OB);
+    this->add_object(reinterpret_cast<Object *>(&id), item.value);
   }
   this->needs_own_transform |= other.needs_own_transform;
   this->needs_active_camera |= other.needs_active_camera;
@@ -196,7 +196,7 @@ static void add_eval_dependencies_from_node_data(const bNodeTree &tree, EvalDepe
       deps.add_object(reinterpret_cast<Object *>(node->id));
     }
     else if (id_type == ID_IM) {
-      if (BKE_image_is_animated(reinterpret_cast<Image *>(node->id))) {
+      if (BKE_image_is_animated(*reinterpret_cast<Image *>(node->id))) {
         deps.time_dependent = true;
       }
       deps.add_generic_id(node->id);

@@ -33,7 +33,7 @@ class Noise {
   ~Noise() {}
 
   /** Returns a noise value for a 1D element */
-  float turbulence1(float arg, float freq, float amp, uint oct = 4);
+  float turbulence1(float arg, float freq, float amp, uint oct = 4) const;
 
   /** Returns a noise value for a 2D element */
   float turbulence2(Vec2f &v, float freq, float amp, uint oct = 4);
@@ -42,7 +42,7 @@ class Noise {
   float turbulence3(Vec3f &v, float freq, float amp, uint oct = 4);
 
   /** Returns a smooth noise value for a 1D element */
-  float smoothNoise1(float arg);
+  float smoothNoise1(float arg) const;
 
   /** Returns a smooth noise value for a 2D element */
   float smoothNoise2(Vec2f &vec);

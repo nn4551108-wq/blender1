@@ -101,7 +101,8 @@ struct MatrixTransfer {
   void parametrize();
 
   /** Executes slim iterations during live unwrap. needs to provide new selected-pin positions. */
-  void parametrize_live(MatrixTransferChart &chart, const PinnedVertexData &pinned_vertex_data);
+  void parametrize_live(MatrixTransferChart &chart,
+                        const PinnedVertexData &pinned_vertex_data) const;
 
   /** Transfers all the matrices from the native part and initializes SLIM. */
   void setup_slim_data(MatrixTransferChart &chart) const;

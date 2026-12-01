@@ -78,9 +78,9 @@ bool WM_platform_associate_set(bool do_register, bool all_users, char **r_error_
     /* NOTE: this could be null, however the running a script without `bpy.context` access
      * is a rare enough situation that it's better to keep this a requirement of the API and
      * pass in a temporary context instead of making an exception for this one case. */
-    bContext *C_temp = CTX_create();
+    bContext &C_temp = CTX_create();
     char *value = nullptr;
-    if (BPY_run_string_as_string_or_none(C_temp, imports, expr_buf, &err_info, &value)) {
+    if (BPY_run_string_as_string_or_none(&C_temp, imports, expr_buf, &err_info, &value)) {
       result = (value == nullptr);
       *r_error_msg = value;
     }

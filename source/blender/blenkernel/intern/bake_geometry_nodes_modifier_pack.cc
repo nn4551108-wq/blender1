@@ -71,19 +71,19 @@ NodesModifierPackedBake *pack_bake_from_disk(const BakePath &bake_path, ReportLi
   const Vector<NodesModifierBakeFile> blob_bake_files = pack_files_from_directory(
       bake_path.blobs_dir, "", reports);
 
-  NodesModifierPackedBake *packed_bake = MEM_new<NodesModifierPackedBake>(__func__);
-  packed_bake->meta_files_num = meta_bake_files.size();
-  packed_bake->blob_files_num = blob_bake_files.size();
+  NodesModifierPackedBake &packed_bake = *MEM_new<NodesModifierPackedBake>(__func__);
+  packed_bake.meta_files_num = meta_bake_files.size();
+  packed_bake.blob_files_num = blob_bake_files.size();
 
-  packed_bake->meta_files = MEM_new_array<NodesModifierBakeFile>(packed_bake->meta_files_num,
-                                                                 __func__);
-  packed_bake->blob_files = MEM_new_array<NodesModifierBakeFile>(packed_bake->blob_files_num,
-                                                                 __func__);
+  packed_bake.meta_files = MEM_new_array<NodesModifierBakeFile>(packed_bake.meta_files_num,
+                                                                __func__);
+  packed_bake.blob_files = MEM_new_array<NodesModifierBakeFile>(packed_bake.blob_files_num,
+                                                                __func__);
 
-  uninitialized_copy_n(meta_bake_files.data(), meta_bake_files.size(), packed_bake->meta_files);
-  uninitialized_copy_n(blob_bake_files.data(), blob_bake_files.size(), packed_bake->blob_files);
+  uninitialized_copy_n(meta_bake_files.data(), meta_bake_files.size(), packed_bake.meta_files);
+  uninitialized_copy_n(blob_bake_files.data(), blob_bake_files.size(), packed_bake.blob_files);
 
-  return packed_bake;
+  return &packed_bake;
 }
 
 bool unpack_bake_to_disk(const NodesModifierPackedBake &packed_bake,
@@ -127,7 +127,7 @@ bool unpack_bake_to_disk(const NodesModifierPackedBake &packed_bake,
   return true;
 }
 
-PackGeometryNodesBakeResult pack_geometry_nodes_bake(Main &bmain,
+PackGeometryNodesBakeResult pack_geometry_nodes_bake(const Main &bmain,
                                                      ReportList *reports,
                                                      Object &object,
                                                      NodesModifierData &nmd,
@@ -155,7 +155,7 @@ static bool disk_bake_exists(const bke::bake::BakePath &path)
   return !find_sorted_meta_files(path.meta_dir).is_empty();
 }
 
-UnpackGeometryNodesBakeResult unpack_geometry_nodes_bake(Main &bmain,
+UnpackGeometryNodesBakeResult unpack_geometry_nodes_bake(const Main &bmain,
                                                          ReportList *reports,
                                                          Object &object,
                                                          NodesModifierData &nmd,

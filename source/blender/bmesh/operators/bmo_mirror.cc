@@ -35,7 +35,7 @@ void bmo_mirror_exec(BMesh *bm, BMOperator *op)
   BMOpSlot *slot_vertmap;
 
   BMO_op_initf(bm, &dupeop, op->flag, "duplicate geom=%s", op, "geom");
-  BMO_op_exec(bm, &dupeop);
+  BMO_op_exec(*bm, dupeop);
 
   BMO_slot_buffer_flag_enable(bm, dupeop.slots_out, "geom.out", BM_ALL_NOLOOP, ELE_NEW);
 
@@ -68,14 +68,14 @@ void bmo_mirror_exec(BMesh *bm, BMOperator *op)
     BMFace *f;
     BMLoop *l;
     float *luv;
-    const int totlayer = CustomData_number_of_layers(&bm->ldata, CD_PROP_FLOAT2);
+    const int totlayer = CustomData_number_of_layers(bm->ldata, CD_PROP_FLOAT2);
     BMIter liter;
 
     BMO_ITER (f, &siter, dupeop.slots_out, "geom.out", BM_FACE) {
       BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
         for (i = 0; i < totlayer; i++) {
           luv = static_cast<float *>(
-              CustomData_bmesh_get_n(&bm->ldata, l->head.data, CD_PROP_FLOAT2, i));
+              CustomData_bmesh_get_n(bm->ldata, l->head.data, CD_PROP_FLOAT2, i));
           if (mirror_u) {
             float uv_u = luv[0];
             if (mirror_udim) {
@@ -99,12 +99,12 @@ void bmo_mirror_exec(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_op_exec(bm, &weldop);
+  BMO_op_exec(*bm, weldop);
 
-  BMO_op_finish(bm, &weldop);
-  BMO_op_finish(bm, &dupeop);
+  BMO_op_finish(bm, weldop);
+  BMO_op_finish(bm, dupeop);
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_NEW);
 }
 
 }  // namespace blender

@@ -27,15 +27,15 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Vector>("Angular Velocity"_ustr);
 }
 
-static int gpu_shader_particle_info(GPUMaterial *mat,
-                                    bNode *node,
+static int gpu_shader_particle_info(GPUMaterial &mat,
+                                    bNode &node,
                                     bNodeExecData * /*execdata*/,
                                     GPUNodeStack *in,
                                     GPUNodeStack *out)
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_OBJECT_INFO);
   /* TODO(fclem) Pass particle data in obinfo. */
-  return GPU_stack_link(mat, node, "particle_info", in, out);
+  return GPU_stack_link(mat, &node, "particle_info", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -56,7 +56,7 @@ void register_node_type_sh_particle_info()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeParticleInfo"_ustr, SH_NODE_PARTICLE_INFO);
+  sh_node_type_base(ntype, "ShaderNodeParticleInfo"_ustr, SH_NODE_PARTICLE_INFO);
   ntype.ui_name = "Particle Info";
   ntype.ui_description =
       "Retrieve the data of the particle that spawned the object instance, for example to give "

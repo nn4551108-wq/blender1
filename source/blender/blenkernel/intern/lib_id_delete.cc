@@ -74,7 +74,7 @@ void BKE_libblock_free_data(ID *id, const bool do_id_user)
 
   BKE_animdata_free(id, do_id_user);
 
-  BKE_libblock_free_runtime_data(id);
+  BKE_libblock_free_runtime_data(*id);
 }
 
 void BKE_libblock_free_datablock(ID *id, const int /*flag*/)
@@ -91,39 +91,39 @@ void BKE_libblock_free_datablock(ID *id, const int /*flag*/)
   BLI_assert_msg(0, "IDType Missing IDTypeInfo");
 }
 
-void BKE_libblock_free_runtime_data(ID *id)
+void BKE_libblock_free_runtime_data(ID &id)
 {
-  if (id->runtime) {
+  if (id.runtime) {
     /* During "normal" file loading this data is released when versioning ends. Some versioning
      * code also deletes IDs, though. For example, in the startup blend file, brushes that were
      * replaced by assets are deleted. This means that the regular "delete this ID" flow (aka this
      * code here) also needs to free this data. */
-    BLO_readfile_id_runtime_data_free(*id);
+    BLO_readfile_id_runtime_data_free(id);
 
-    MEM_SAFE_DELETE(id->runtime);
+    MEM_SAFE_DELETE(id.runtime);
   }
 }
 
 static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_idtag)
 {
-  ID *id = static_cast<ID *>(idv);
+  ID &id = *static_cast<ID *>(idv);
 
   if (use_flag_from_idtag) {
-    if ((id->tag & ID_TAG_NO_MAIN) != 0) {
+    if ((id.tag & ID_TAG_NO_MAIN) != 0) {
       flag |= LIB_ID_FREE_NO_MAIN | LIB_ID_FREE_NO_UI_USER | LIB_ID_FREE_NO_DEG_TAG;
     }
     else {
       flag &= ~LIB_ID_FREE_NO_MAIN;
     }
 
-    if ((id->tag & ID_TAG_NO_USER_REFCOUNT) != 0) {
+    if ((id.tag & ID_TAG_NO_USER_REFCOUNT) != 0) {
       flag |= LIB_ID_FREE_NO_USER_REFCOUNT;
     }
     else {
       flag &= ~LIB_ID_FREE_NO_USER_REFCOUNT;
     }
 
-    if ((id->tag & ID_TAG_NOT_ALLOCATED) != 0) {
+    if ((id.tag & ID_TAG_NOT_ALLOCATED) != 0) {
       flag |= LIB_ID_FREE_NOT_ALLOCATED;
     }
     else {
@@ -135,7 +135,7 @@ static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_id
   BLI_assert((flag & LIB_ID_FREE_NO_MAIN) != 0 || (flag & LIB_ID_FREE_NOT_ALLOCATED) == 0);
   BLI_assert((flag & LIB_ID_FREE_NO_MAIN) != 0 || (flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0);
 
-  const short type = id->id_type();
+  const short type = id.id_type();
 
   if (bmain && (flag & LIB_ID_FREE_NO_DEG_TAG) == 0) {
     BLI_assert(bmain->is_locked_for_linking == false);
@@ -145,52 +145,52 @@ static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_id
 
   BKE_libblock_free_data_py(id);
 
-  Key *key = ((flag & LIB_ID_FREE_NO_MAIN) == 0) ? BKE_key_from_id(id) : nullptr;
+  Key *key = ((flag & LIB_ID_FREE_NO_MAIN) == 0) ? BKE_key_from_id(&id) : nullptr;
 
   if ((flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0) {
-    BKE_libblock_relink_ex(bmain, id, nullptr, nullptr, ID_REMAP_SKIP_USER_CLEAR);
+    BKE_libblock_relink_ex(bmain, &id, nullptr, nullptr, ID_REMAP_SKIP_USER_CLEAR);
   }
 
   if ((flag & LIB_ID_FREE_NO_MAIN) == 0 && key != nullptr) {
     id_free(bmain, &key->id, flag, use_flag_from_idtag);
   }
 
-  BKE_libblock_free_datablock(id, flag);
+  BKE_libblock_free_datablock(&id, flag);
 
   /* avoid notifying on removed data */
   if ((flag & LIB_ID_FREE_NO_MAIN) == 0) {
-    BKE_main_lock(bmain);
+    BKE_main_lock(*bmain);
   }
 
   if ((flag & LIB_ID_FREE_NO_UI_USER) == 0) {
     if (free_notifier_reference_cb) {
-      free_notifier_reference_cb(id);
+      free_notifier_reference_cb(&id);
     }
 
     if (remap_editor_id_reference_cb) {
       IDRemapper remapper;
-      remapper.add(id, nullptr);
+      remapper.add(&id, nullptr);
       remap_editor_id_reference_cb(remapper);
     }
   }
 
   if ((flag & LIB_ID_FREE_NO_MAIN) == 0) {
     ListBaseT<ID> *lb = which_libbase(bmain, type);
-    BLI_remlink(lb, id);
-    BKE_libblock_owner_bmain_set(*id, nullptr);
+    BLI_remlink(lb, &id);
+    BKE_libblock_owner_bmain_set(id, nullptr);
     if ((flag & LIB_ID_FREE_NO_NAMEMAP_REMOVE) == 0) {
-      BKE_main_namemap_remove_id(*bmain, *id);
+      BKE_main_namemap_remove_id(*bmain, id);
     }
   }
 
-  BKE_libblock_free_data(id, (flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0);
+  BKE_libblock_free_data(&id, (flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0);
 
   if ((flag & LIB_ID_FREE_NO_MAIN) == 0) {
-    BKE_main_unlock(bmain);
+    BKE_main_unlock(*bmain);
   }
 
   if ((flag & LIB_ID_FREE_NOT_ALLOCATED) == 0) {
-    MEM_delete(id);
+    MEM_delete(&id);
   }
 
   return flag;
@@ -216,7 +216,7 @@ void BKE_id_free_ex(Main *bmain, void *idv, const int flag_orig, const bool use_
 
     if ((flag_final & LIB_ID_FREE_NO_MAIN) == 0) {
       if (ELEM(id_type, ID_SCE, ID_GR, ID_OB)) {
-        BKE_main_collection_sync_remap(bmain);
+        BKE_main_collection_sync_remap(*bmain);
       }
     }
   }
@@ -258,7 +258,7 @@ void BKE_id_free_us(Main *bmain, void *idv) /* test users */
   }
 }
 
-static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDeleteOptions &options)
+static size_t id_delete(Main &bmain, Set<ID *> &ids_to_delete, const BKEIDDeleteOptions &options)
 {
   const int extra_remapping_flags = options.extra_remapping_flags;
   bool has_deleted_library = false;
@@ -272,11 +272,11 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
   const int remapping_flags = (ID_REMAP_STORE_NEVER_NULL_USAGE | ID_REMAP_FORCE_NEVER_NULL_USAGE |
                                ID_REMAP_FORCE_INTERNAL_RUNTIME_POINTERS | extra_remapping_flags);
 
-  MainListsArray lbarray = BKE_main_lists_get(*bmain);
+  MainListsArray lbarray = BKE_main_lists_get(bmain);
   const int base_count = lbarray.size();
 
   BKE_main_lock(bmain);
-  BKE_layer_collection_resync_forbid(*bmain);
+  BKE_layer_collection_resync_forbid(bmain);
   IDRemapper id_remapper;
 
   auto process_id_to_delete =
@@ -287,7 +287,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
      * case). */
     BLI_remlink(lb, id_iter);
     BKE_libblock_owner_bmain_set(*id_iter, nullptr);
-    BKE_main_namemap_remove_id(*bmain, *id_iter);
+    BKE_main_namemap_remove_id(bmain, *id_iter);
     ids_to_delete.add(id_iter);
     id_remapper.add(id_iter, nullptr);
 
@@ -329,7 +329,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
            * warning on write & read, etc.). */
           Key *shape_key = BKE_key_from_id(id_iter);
           if (shape_key && !ids_to_delete.contains(&shape_key->id)) {
-            process_id_to_delete(&bmain->shapekeys.cast<ID>(), &shape_key->id);
+            process_id_to_delete(&bmain.shapekeys.cast<ID>(), &shape_key->id);
           }
 
           keep_looping = true;
@@ -344,7 +344,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
      * links, this can lead to nasty crashing here in second, actual deleting loop.
      * Also, this will also flag users of deleted data that cannot be unlinked
      * (object using deleted obdata, etc.), so that they also get deleted. */
-    BKE_libblock_remap_multiple_locked(bmain, id_remapper, remapping_flags);
+    BKE_libblock_remap_multiple_locked(&bmain, id_remapper, remapping_flags);
     for (ID *id_never_null_iter : id_remapper.never_null_users()) {
       ids_to_delete.add(id_never_null_iter);
       keep_looping = true;
@@ -354,12 +354,12 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
 
   /* Remapping above may have left some Library::runtime::archived_libraries items to nullptr,
    * clean this up and shrink the vector accordingly. */
-  bke::library::main_cleanup_parent_archives(*bmain);
+  bke::library::main_cleanup_parent_archives(bmain);
 
   /* Since we removed IDs from Main, their own other IDs usages need to be removed 'manually'. */
   Vector<ID *> cleanup_ids{ids_to_delete.begin(), ids_to_delete.end()};
   BKE_libblock_relink_multiple(
-      bmain,
+      &bmain,
       cleanup_ids,
       ID_REMAP_TYPE_CLEANUP,
       id_remapper,
@@ -381,27 +381,27 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
       has_deleted_library = true;
     }
 
-    id_free(bmain, id, free_flag, false);
+    id_free(&bmain, id, free_flag, false);
   }
 
   BKE_main_unlock(bmain);
-  BKE_layer_collection_resync_allow(*bmain);
+  BKE_layer_collection_resync_allow(bmain);
   BKE_main_collection_sync_remap(bmain);
   if (!options.prevent_invariants_update) {
-    BKE_main_ensure_invariants(*bmain);
+    BKE_main_ensure_invariants(bmain);
   }
 
   if (has_deleted_library) {
-    BKE_library_main_rebuild_hierarchy(bmain);
+    BKE_library_main_rebuild_hierarchy(&bmain);
   }
 
   /* Deleting a liboverride or linked ID may have had some impact on validity of liboverrides
    * hierarchy roots, these need to be re-validated/re-generated. */
   if (has_deleted_linked_or_liboverride_id && !options.prevent_liboverride_hierarchy_root_ensure) {
-    BKE_lib_override_library_main_hierarchy_root_ensure(bmain);
+    BKE_lib_override_library_main_hierarchy_root_ensure(&bmain);
   }
 
-  bmain->is_memfile_undo_written = false;
+  bmain.is_memfile_undo_written = false;
   return size_t(ids_to_delete.size());
 }
 
@@ -411,7 +411,7 @@ void BKE_id_delete(Main *bmain, void *idv, const BKEIDDeleteOptions &options)
   BLI_assert_msg((id->tag & ID_TAG_NO_MAIN) == 0, "Cannot be used with IDs outside of Main");
 
   Set<ID *> ids_to_delete = {id};
-  id_delete(bmain, ids_to_delete, options);
+  id_delete(*bmain, ids_to_delete, options);
 }
 
 size_t BKE_id_multi_tagged_delete(Main *bmain, const BKEIDDeleteOptions &options)
@@ -424,10 +424,10 @@ size_t BKE_id_multi_tagged_delete(Main *bmain, const BKEIDDeleteOptions &options
     }
   }
   FOREACH_MAIN_ID_END;
-  return id_delete(bmain, ids_to_delete, options);
+  return id_delete(*bmain, ids_to_delete, options);
 }
 
-size_t BKE_id_multi_delete(Main *bmain,
+size_t BKE_id_multi_delete(Main &bmain,
                            Set<ID *> &ids_to_delete,
                            const BKEIDDeleteOptions &options)
 {
@@ -438,17 +438,17 @@ size_t BKE_id_multi_delete(Main *bmain,
 /** \name Python Data Handling
  * \{ */
 
-void BKE_libblock_free_data_py(ID *id)
+void BKE_libblock_free_data_py(ID &id)
 {
 #ifdef WITH_PYTHON
 #  ifdef WITH_PYTHON_SAFETY
-  BPY_id_release(id);
+  BPY_id_release(&id);
 #  endif
-  if (id->py_instance) {
-    BPY_DECREF_RNA_INVALIDATE(id->py_instance);
+  if (id.py_instance) {
+    BPY_DECREF_RNA_INVALIDATE(id.py_instance);
   }
 #else
-  UNUSED_VARS(id);
+  UNUSED_VARS(&id);
 #endif
 }
 

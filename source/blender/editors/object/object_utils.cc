@@ -42,12 +42,12 @@ namespace blender::ed::object {
 /** \name Material Functions
  * \{ */
 
-bool material_active_index_set(Object *ob, const int index)
+bool material_active_index_set(Object &ob, const int index)
 {
-  if (ob->totcol > 0) {
-    const short actcol_test = std::clamp(index + 1, 1, ob->totcol);
-    if (ob->actcol != actcol_test) {
-      ob->actcol = actcol_test;
+  if (ob.totcol > 0) {
+    const short actcol_test = std::clamp(index + 1, 1, ob.totcol);
+    if (ob.actcol != actcol_test) {
+      ob.actcol = actcol_test;
       WM_main_add_notifier(NC_MATERIAL | ND_SHADING_LINKS, nullptr);
       return true;
     }
@@ -61,22 +61,22 @@ bool material_active_index_set(Object *ob, const int index)
 /** \name Active Element Center
  * \{ */
 
-bool calc_active_center_for_editmode(Object *obedit, const bool select_only, float r_center[3])
+bool calc_active_center_for_editmode(Object &obedit, const bool select_only, float r_center[3])
 {
-  switch (obedit->type) {
+  switch (obedit.type) {
     case OB_MESH: {
-      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
       BMEditSelection ese;
 
-      if (BM_select_history_active_get(bm, &ese)) {
-        BM_editselection_center(&ese, r_center);
+      if (BM_select_history_active_get(bm, ese)) {
+        BM_editselection_center(ese, r_center);
         return true;
       }
       break;
     }
     case OB_ARMATURE: {
-      bArmature *arm = id_cast<bArmature *>(obedit->data);
-      EditBone *ebo = arm->act_edbone;
+      const bArmature &arm = *id_cast<bArmature *>(obedit.data);
+      const EditBone *ebo = arm.act_edbone;
 
       if (ebo && (!select_only || (ebo->flag & (BONE_SELECTED | BONE_ROOTSEL)))) {
         copy_v3_v3(r_center, ebo->head);
@@ -87,7 +87,7 @@ bool calc_active_center_for_editmode(Object *obedit, const bool select_only, flo
     }
     case OB_CURVES_LEGACY:
     case OB_SURF: {
-      Curve *cu = id_cast<Curve *>(obedit->data);
+      Curve &cu = *id_cast<Curve *>(obedit.data);
 
       if (ED_curve_active_center(cu, r_center)) {
         return true;
@@ -95,8 +95,8 @@ bool calc_active_center_for_editmode(Object *obedit, const bool select_only, flo
       break;
     }
     case OB_MBALL: {
-      MetaBall *mb = id_cast<MetaBall *>(obedit->data);
-      MetaElem *ml_act = mb->lastelem;
+      const MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
+      const MetaElem *ml_act = mb.lastelem;
 
       if (ml_act && (!select_only || (ml_act->flag & SELECT))) {
         copy_v3_v3(r_center, &ml_act->x);
@@ -105,7 +105,7 @@ bool calc_active_center_for_editmode(Object *obedit, const bool select_only, flo
       break;
     }
     case OB_LATTICE: {
-      BPoint *actbp = BKE_lattice_active_point_get(id_cast<Lattice *>(obedit->data));
+      const BPoint *actbp = BKE_lattice_active_point_get(id_cast<Lattice *>(obedit.data));
 
       if (actbp) {
         copy_v3_v3(r_center, actbp->vec);
@@ -114,8 +114,8 @@ bool calc_active_center_for_editmode(Object *obedit, const bool select_only, flo
       break;
     }
     case OB_GREASE_PENCIL: {
-      copy_v3_v3(r_center, obedit->loc);
-      mul_m4_v3(obedit->world_to_object().ptr(), r_center);
+      copy_v3_v3(r_center, obedit.loc);
+      mul_m4_v3(obedit.world_to_object().ptr(), r_center);
       return true;
     }
     default:
@@ -127,33 +127,33 @@ bool calc_active_center_for_editmode(Object *obedit, const bool select_only, flo
 
 bool calc_active_center_for_posemode(Object *ob, const bool select_only, float r_center[3])
 {
-  bPoseChannel *pchan = BKE_pose_channel_active_if_bonecoll_visible(ob);
+  const bPoseChannel *pchan = BKE_pose_channel_active_if_bonecoll_visible(ob);
   if (pchan && (!select_only || (pchan->flag & POSE_SELECTED))) {
-    const bArmature *arm = id_cast<bArmature *>(ob->data);
-    BKE_pose_channel_transform_location(arm, pchan, r_center);
+    const bArmature &arm = *id_cast<bArmature *>(ob->data);
+    BKE_pose_channel_transform_location(arm, *pchan, r_center);
     return true;
   }
   return false;
 }
 
-bool calc_active_center(Object *ob, const bool select_only, float r_center[3])
+bool calc_active_center(Object &ob, const bool select_only, float r_center[3])
 {
-  if (ob->mode & OB_MODE_EDIT) {
+  if (ob.mode & OB_MODE_EDIT) {
     if (calc_active_center_for_editmode(ob, select_only, r_center)) {
-      mul_m4_v3(ob->object_to_world().ptr(), r_center);
+      mul_m4_v3(ob.object_to_world().ptr(), r_center);
       return true;
     }
     return false;
   }
-  if (ob->mode & OB_MODE_POSE) {
-    if (calc_active_center_for_posemode(ob, select_only, r_center)) {
-      mul_m4_v3(ob->object_to_world().ptr(), r_center);
+  if (ob.mode & OB_MODE_POSE) {
+    if (calc_active_center_for_posemode(&ob, select_only, r_center)) {
+      mul_m4_v3(ob.object_to_world().ptr(), r_center);
       return true;
     }
     return false;
   }
-  if (!select_only || (ob->base_flag & BASE_SELECTED)) {
-    copy_v3_v3(r_center, ob->object_to_world().location());
+  if (!select_only || (ob.base_flag & BASE_SELECTED)) {
+    copy_v3_v3(r_center, ob.object_to_world().location());
     return true;
   }
   return false;
@@ -185,9 +185,9 @@ struct XFormObjectSkipChild_Container {
   Map<Object *, std::unique_ptr<XFormObjectSkipChild>> obchild_in_obmode_map;
 };
 
-XFormObjectSkipChild_Container *xform_skip_child_container_create()
+XFormObjectSkipChild_Container &xform_skip_child_container_create()
 {
-  XFormObjectSkipChild_Container *xcs = MEM_new<XFormObjectSkipChild_Container>(__func__);
+  XFormObjectSkipChild_Container &xcs = *MEM_new<XFormObjectSkipChild_Container>(__func__);
   return xcs;
 }
 
@@ -200,14 +200,14 @@ void xform_skip_child_container_item_ensure_from_array(XFormObjectSkipChild_Cont
 {
   Set<Object *> objects_in_transdata(Span(objects, objects_len));
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  ListBaseT<Base> *object_bases = BKE_view_layer_object_bases_get(view_layer);
-  for (Base &base : *object_bases) {
+  ListBaseT<Base> &object_bases = *BKE_view_layer_object_bases_get(view_layer);
+  for (Base &base : object_bases) {
     Object *ob = base.object;
     if (ob->parent != nullptr) {
       if (!objects_in_transdata.contains(ob)) {
         if (objects_in_transdata.contains(ob->parent)) {
           object_xform_skip_child_container_item_ensure(
-              xcs, ob, nullptr, XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM);
+              *xcs, ob, nullptr, XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM);
         }
       }
       else {
@@ -223,7 +223,7 @@ void xform_skip_child_container_item_ensure_from_array(XFormObjectSkipChild_Cont
 
             if (ob_parent_recurse) {
               object_xform_skip_child_container_item_ensure(
-                  xcs, ob, ob_parent_recurse, XFORM_OB_SKIP_CHILD_PARENT_APPLY);
+                  *xcs, ob, ob_parent_recurse, XFORM_OB_SKIP_CHILD_PARENT_APPLY);
             }
           }
         }
@@ -231,7 +231,7 @@ void xform_skip_child_container_item_ensure_from_array(XFormObjectSkipChild_Cont
     }
   }
 
-  for (Base &base : *object_bases) {
+  for (Base &base : object_bases) {
     Object *ob = base.object;
 
     if (objects_in_transdata.contains(ob)) {
@@ -241,24 +241,24 @@ void xform_skip_child_container_item_ensure_from_array(XFormObjectSkipChild_Cont
       if (objects_in_transdata.contains(ob->parent)) {
         if (!objects_in_transdata.contains(ob)) {
           object_xform_skip_child_container_item_ensure(
-              xcs, ob, nullptr, XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM);
+              *xcs, ob, nullptr, XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM);
         }
       }
     }
   }
 }
 
-void object_xform_skip_child_container_destroy(XFormObjectSkipChild_Container *xcs)
+void object_xform_skip_child_container_destroy(const XFormObjectSkipChild_Container *xcs)
 {
   MEM_delete(xcs);
 }
 
-void object_xform_skip_child_container_item_ensure(XFormObjectSkipChild_Container *xcs,
+void object_xform_skip_child_container_item_ensure(XFormObjectSkipChild_Container &xcs,
                                                    Object *ob,
                                                    Object *ob_parent_recurse,
                                                    int mode)
 {
-  xcs->obchild_in_obmode_map.lookup_or_add_cb(ob, [&]() {
+  xcs.obchild_in_obmode_map.lookup_or_add_cb(ob, [&]() {
     std::unique_ptr<XFormObjectSkipChild> xf = std::make_unique<XFormObjectSkipChild>();
     copy_m4_m4(xf->parentinv_orig, ob->parentinv);
     copy_m4_m4(xf->obmat_orig, ob->object_to_world().ptr());
@@ -273,49 +273,49 @@ void object_xform_skip_child_container_item_ensure(XFormObjectSkipChild_Containe
   });
 }
 
-void object_xform_skip_child_container_update_all(XFormObjectSkipChild_Container *xcs,
+void object_xform_skip_child_container_update_all(XFormObjectSkipChild_Container &xcs,
                                                   Main *bmain,
                                                   Depsgraph *depsgraph)
 {
   BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
 
-  for (auto item : xcs->obchild_in_obmode_map.items()) {
-    Object *ob = item.key;
-    XFormObjectSkipChild *xf = item.value.get();
+  for (auto item : xcs.obchild_in_obmode_map.items()) {
+    Object &ob = *item.key;
+    XFormObjectSkipChild &xf = *item.value.get();
 
     /* The following blocks below assign 'dmat'. */
     float dmat[4][4];
 
-    if (xf->mode == XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM) {
+    if (xf.mode == XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM) {
       /* Parent is transformed, this isn't so compensate. */
-      Object *ob_parent_eval = DEG_get_evaluated(depsgraph, ob->parent);
-      mul_m4_m4m4(dmat, xf->parent_obmat_inv_orig, ob_parent_eval->object_to_world().ptr());
+      const Object &ob_parent_eval = *DEG_get_evaluated(depsgraph, ob.parent);
+      mul_m4_m4m4(dmat, xf.parent_obmat_inv_orig, ob_parent_eval.object_to_world().ptr());
       invert_m4(dmat);
     }
-    else if (xf->mode == XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM_INDIRECT) {
+    else if (xf.mode == XFORM_OB_SKIP_CHILD_PARENT_IS_XFORM_INDIRECT) {
       /* Calculate parent matrix (from the root transform). */
-      Object *ob_parent_recurse_eval = DEG_get_evaluated(depsgraph, xf->ob_parent_recurse);
+      const Object &ob_parent_recurse_eval = *DEG_get_evaluated(depsgraph, xf.ob_parent_recurse);
       float parent_recurse_obmat_inv[4][4];
-      invert_m4_m4(parent_recurse_obmat_inv, ob_parent_recurse_eval->object_to_world().ptr());
-      mul_m4_m4m4(dmat, xf->parent_recurse_obmat_orig, parent_recurse_obmat_inv);
+      invert_m4_m4(parent_recurse_obmat_inv, ob_parent_recurse_eval.object_to_world().ptr());
+      mul_m4_m4m4(dmat, xf.parent_recurse_obmat_orig, parent_recurse_obmat_inv);
       invert_m4(dmat);
       float parent_obmat_calc[4][4];
-      mul_m4_m4m4(parent_obmat_calc, dmat, xf->parent_obmat_orig);
+      mul_m4_m4m4(parent_obmat_calc, dmat, xf.parent_obmat_orig);
 
       /* Apply to the parent inverse matrix. */
-      mul_m4_m4m4(dmat, xf->parent_obmat_inv_orig, parent_obmat_calc);
+      mul_m4_m4m4(dmat, xf.parent_obmat_inv_orig, parent_obmat_calc);
       invert_m4(dmat);
     }
     else {
-      BLI_assert(xf->mode == XFORM_OB_SKIP_CHILD_PARENT_APPLY);
+      BLI_assert(xf.mode == XFORM_OB_SKIP_CHILD_PARENT_APPLY);
       /* Transform this - without transform data. */
-      Object *ob_parent_recurse_eval = DEG_get_evaluated(depsgraph, xf->ob_parent_recurse);
+      const Object &ob_parent_recurse_eval = *DEG_get_evaluated(depsgraph, xf.ob_parent_recurse);
       float parent_recurse_obmat_inv[4][4];
-      invert_m4_m4(parent_recurse_obmat_inv, ob_parent_recurse_eval->object_to_world().ptr());
-      mul_m4_m4m4(dmat, xf->parent_recurse_obmat_orig, parent_recurse_obmat_inv);
+      invert_m4_m4(parent_recurse_obmat_inv, ob_parent_recurse_eval.object_to_world().ptr());
+      mul_m4_m4m4(dmat, xf.parent_recurse_obmat_orig, parent_recurse_obmat_inv);
       invert_m4(dmat);
       float obmat_calc[4][4];
-      mul_m4_m4m4(obmat_calc, dmat, xf->obmat_orig);
+      mul_m4_m4m4(obmat_calc, dmat, xf.obmat_orig);
       /* obmat_calc is just obmat. */
 
       /* Get the matrices relative to the parent. */
@@ -323,17 +323,17 @@ void object_xform_skip_child_container_update_all(XFormObjectSkipChild_Container
       float obmat_parent_relative_calc[4][4];
       float obmat_parent_relative_inv_orig[4][4];
 
-      mul_m4_m4m4(obmat_parent_relative_orig, xf->parent_obmat_inv_orig, xf->obmat_orig);
-      mul_m4_m4m4(obmat_parent_relative_calc, xf->parent_obmat_inv_orig, obmat_calc);
+      mul_m4_m4m4(obmat_parent_relative_orig, xf.parent_obmat_inv_orig, xf.obmat_orig);
+      mul_m4_m4m4(obmat_parent_relative_calc, xf.parent_obmat_inv_orig, obmat_calc);
       invert_m4_m4(obmat_parent_relative_inv_orig, obmat_parent_relative_orig);
 
       /* Apply to the parent inverse matrix. */
       mul_m4_m4m4(dmat, obmat_parent_relative_calc, obmat_parent_relative_inv_orig);
     }
 
-    mul_m4_m4m4(ob->parentinv, dmat, xf->parentinv_orig);
+    mul_m4_m4m4(ob.parentinv, dmat, xf.parentinv_orig);
 
-    DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+    DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
   }
 }
 
@@ -356,43 +356,43 @@ struct XFormObjectData_Container {
   Map<ID *, std::unique_ptr<XFormObjectData_Extra>> obdata_in_obmode_map;
 };
 
-void data_xform_container_item_ensure(XFormObjectData_Container *xds, Object *ob)
+void data_xform_container_item_ensure(XFormObjectData_Container &xds, Object &ob)
 {
-  xds->obdata_in_obmode_map.lookup_or_add_cb(ob->data, [&]() {
+  xds.obdata_in_obmode_map.lookup_or_add_cb(ob.data, [&]() {
     auto xf = std::make_unique<XFormObjectData_Extra>();
-    copy_m4_m4(xf->obmat_orig, ob->object_to_world().ptr());
-    xf->ob = ob;
+    copy_m4_m4(xf->obmat_orig, ob.object_to_world().ptr());
+    xf->ob = &ob;
     /* Result may be nullptr, that's OK. */
-    xf->xod = data_xform_create(ob->data);
+    xf->xod = data_xform_create(ob.data);
     return xf;
   });
 }
 
-void data_xform_container_update_all(XFormObjectData_Container *xds,
+void data_xform_container_update_all(XFormObjectData_Container &xds,
                                      Main *bmain,
                                      Depsgraph *depsgraph)
 {
-  if (xds->obdata_in_obmode_map.is_empty()) {
+  if (xds.obdata_in_obmode_map.is_empty()) {
     return;
   }
   BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
 
-  for (const auto &item : xds->obdata_in_obmode_map.items()) {
+  for (const auto &item : xds.obdata_in_obmode_map.items()) {
     ID *id = item.key;
-    XFormObjectData_Extra *xf = item.value.get();
+    XFormObjectData_Extra &xf = *item.value.get();
 
-    if (!xf->xod) {
+    if (!xf.xod) {
       continue;
     }
 
-    Object *ob_eval = DEG_get_evaluated(depsgraph, xf->ob);
+    const Object &ob_eval = *DEG_get_evaluated(depsgraph, xf.ob);
     float4x4 imat, dmat;
-    invert_m4_m4(imat.ptr(), xf->obmat_orig);
-    mul_m4_m4m4(dmat.ptr(), imat.ptr(), ob_eval->object_to_world().ptr());
+    invert_m4_m4(imat.ptr(), xf.obmat_orig);
+    mul_m4_m4m4(dmat.ptr(), imat.ptr(), ob_eval.object_to_world().ptr());
     invert_m4(dmat.ptr());
 
-    data_xform_by_mat4(*xf->xod, dmat);
-    if (xf->ob->type == OB_ARMATURE) {
+    data_xform_by_mat4(*xf.xod, dmat);
+    if (xf.ob->type == OB_ARMATURE) {
       /* TODO: none of the current flags properly update armatures, needs investigation. */
       DEG_id_tag_update(id, 0);
     }
@@ -402,12 +402,12 @@ void data_xform_container_update_all(XFormObjectData_Container *xds,
   }
 }
 
-XFormObjectData_Container *data_xform_container_create()
+XFormObjectData_Container &data_xform_container_create()
 {
-  return MEM_new<XFormObjectData_Container>(__func__);
+  return *MEM_new<XFormObjectData_Container>(__func__);
 }
 
-void data_xform_container_destroy(XFormObjectData_Container *xds)
+void data_xform_container_destroy(const XFormObjectData_Container *xds)
 {
   MEM_delete(xds);
 }
@@ -421,9 +421,9 @@ void data_xform_container_destroy(XFormObjectData_Container *xds)
  * Simple alternative to full transform logic.
  * \{ */
 
-static bool object_parent_in_set(const Set<Object *> &objects_set, Object *ob)
+static bool object_parent_in_set(const Set<Object *> &objects_set, Object &ob)
 {
-  for (Object *parent = ob->parent; parent; parent = parent->parent) {
+  for (Object *parent = ob.parent; parent; parent = parent->parent) {
     if (objects_set.contains(parent)) {
       return true;
     }
@@ -437,7 +437,7 @@ void object_xform_array_m4(Object **objects, uint objects_len, const float matri
   {
     Set<Object *> objects_set(Span(objects, objects_len));
     for (uint i = 0; i < objects_len;) {
-      if (object_parent_in_set(objects_set, objects[i])) {
+      if (object_parent_in_set(objects_set, *objects[i])) {
         objects[i] = objects[--objects_len];
       }
       else {
@@ -458,19 +458,19 @@ void object_xform_array_m4(Object **objects, uint objects_len, const float matri
 
   if (is_translation_only) {
     for (uint i = 0; i < objects_len; i++) {
-      Object *ob = objects[i];
-      add_v3_v3(ob->loc, matrix[3]);
-      DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+      Object &ob = *objects[i];
+      add_v3_v3(ob.loc, matrix[3]);
+      DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
     }
   }
   else {
     for (uint i = 0; i < objects_len; i++) {
       float m4[4][4];
-      Object *ob = objects[i];
+      Object &ob = *objects[i];
       BKE_object_to_mat4(ob, m4);
       mul_m4_m4m4(m4, matrix, m4);
       BKE_object_apply_mat4(ob, m4, true, true);
-      DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+      DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
     }
   }
 }

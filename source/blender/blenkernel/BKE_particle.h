@@ -273,22 +273,22 @@ extern float PSYS_FRAND_BASE[PSYS_FRAND_COUNT];
 
 void BKE_particle_init_rng();
 
-BLI_INLINE float psys_frand(ParticleSystem *psys, unsigned int seed)
+BLI_INLINE float psys_frand(const ParticleSystem &psys, unsigned int seed)
 {
   /* XXX far from ideal, this simply scrambles particle random numbers a bit
    * to avoid obvious correlations.
    * Can't use previous psys->frand arrays because these require initialization
    * inside psys_check_enabled, which wreaks havoc in multi-threaded depsgraph updates.
    */
-  unsigned int offset = PSYS_FRAND_SEED_OFFSET[psys->seed % PSYS_FRAND_COUNT];
-  unsigned int multiplier = PSYS_FRAND_SEED_MULTIPLIER[psys->seed % PSYS_FRAND_COUNT];
+  unsigned int offset = PSYS_FRAND_SEED_OFFSET[psys.seed % PSYS_FRAND_COUNT];
+  unsigned int multiplier = PSYS_FRAND_SEED_MULTIPLIER[psys.seed % PSYS_FRAND_COUNT];
   return PSYS_FRAND_BASE[(offset + seed * multiplier) % PSYS_FRAND_COUNT];
 }
 
-BLI_INLINE void psys_frand_vec(ParticleSystem *psys, unsigned int seed, float vec[3])
+BLI_INLINE void psys_frand_vec(const ParticleSystem &psys, unsigned int seed, float vec[3])
 {
-  unsigned int offset = PSYS_FRAND_SEED_OFFSET[psys->seed % PSYS_FRAND_COUNT];
-  unsigned int multiplier = PSYS_FRAND_SEED_MULTIPLIER[psys->seed % PSYS_FRAND_COUNT];
+  unsigned int offset = PSYS_FRAND_SEED_OFFSET[psys.seed % PSYS_FRAND_COUNT];
+  unsigned int multiplier = PSYS_FRAND_SEED_MULTIPLIER[psys.seed % PSYS_FRAND_COUNT];
   vec[0] = PSYS_FRAND_BASE[(offset + (seed + 0) * multiplier) % PSYS_FRAND_COUNT];
   vec[1] = PSYS_FRAND_BASE[(offset + (seed + 1) * multiplier) % PSYS_FRAND_COUNT];
   vec[2] = PSYS_FRAND_BASE[(offset + (seed + 2) * multiplier) % PSYS_FRAND_COUNT];
@@ -299,13 +299,15 @@ BLI_INLINE void psys_frand_vec(ParticleSystem *psys, unsigned int seed, float ve
 
 /* Few helpers for count-all etc. */
 
-int count_particles(struct ParticleSystem *psys);
-int count_particles_mod(struct ParticleSystem *psys, int totgr, int cur);
+int count_particles(const struct ParticleSystem *psys);
+int count_particles_mod(const struct ParticleSystem *psys, int totgr, int cur);
 
-int psys_get_child_number(struct Scene *scene,
-                          struct ParticleSystem *psys,
+int psys_get_child_number(const struct Scene *scene,
+                          const struct ParticleSystem &psys,
                           bool use_render_params);
-int psys_get_tot_child(struct Scene *scene, struct ParticleSystem *psys, bool use_render_params);
+int psys_get_tot_child(const struct Scene *scene,
+                       const struct ParticleSystem &psys,
+                       bool use_render_params);
 
 /**
  * Get object's active particle system safely.
@@ -322,32 +324,34 @@ void psys_set_current_num(struct Object *ob, int index);
 /**
  * Initialize/free data for particle simulation evaluation.
  */
-void psys_sim_data_init(struct ParticleSimulationData *sim);
-void psys_sim_data_free(struct ParticleSimulationData *sim);
+void psys_sim_data_init(struct ParticleSimulationData &sim);
+void psys_sim_data_free(struct ParticleSimulationData &sim);
 
 /**
  * For a given evaluated particle system get its original.
  *
  * If this input is an original particle system already, the return value is the same as the input.
  */
-struct ParticleSystem *psys_orig_get(struct ParticleSystem *psys);
+struct ParticleSystem *psys_orig_get(struct ParticleSystem &psys);
 
 /**
  * For a given original object and its particle system,
  * get evaluated particle system within a given dependency graph.
  */
-struct ParticleSystem *psys_eval_get(struct Depsgraph *depsgraph,
+struct ParticleSystem *psys_eval_get(const struct Depsgraph *depsgraph,
                                      struct Object *object,
                                      struct ParticleSystem *psys);
 
-bool psys_in_edit_mode(struct Depsgraph *depsgraph, const struct ParticleSystem *psys);
-bool psys_check_enabled(struct Object *ob, struct ParticleSystem *psys, bool use_render_params);
-bool psys_check_edited(struct ParticleSystem *psys);
+bool psys_in_edit_mode(const struct Depsgraph *depsgraph, const struct ParticleSystem *psys);
+bool psys_check_enabled(struct Object *ob,
+                        const struct ParticleSystem &psys,
+                        bool use_render_params);
+bool psys_check_edited(const struct ParticleSystem &psys);
 
-void psys_find_group_weights(struct ParticleSettings *part);
-void psys_check_group_weights(struct ParticleSettings *part);
-int psys_uses_gravity(struct ParticleSimulationData *sim);
-void BKE_particlesettings_fluid_default_settings(struct ParticleSettings *part);
+void psys_find_group_weights(struct ParticleSettings &part);
+void psys_check_group_weights(struct ParticleSettings &part);
+int psys_uses_gravity(const struct ParticleSimulationData &sim);
+void BKE_particlesettings_fluid_default_settings(struct ParticleSettings &part);
 
 /**
  * Free cache path.
@@ -356,28 +360,28 @@ void psys_free_path_cache(struct ParticleSystem *psys, struct PTCacheEdit *edit)
 /**
  * Free everything.
  */
-void psys_free(struct Object *ob, struct ParticleSystem *psys);
+void psys_free(struct Object &ob, struct ParticleSystem *psys);
 /**
  * Copy.
  */
-void psys_copy_particles(struct ParticleSystem *psys_dst, struct ParticleSystem *psys_src);
+void psys_copy_particles(struct ParticleSystem &psys_dst, const struct ParticleSystem &psys_src);
 
 bool psys_render_simplify_params(struct ParticleSystem *psys,
                                  struct ChildParticle *cpa,
                                  float *params);
 
-void psys_interpolate_uvs(const struct MTFace *tface, int quad, const float w[4], float r_uv[2]);
+void psys_interpolate_uvs(const struct MTFace &tface, int quad, const float w[4], float r_uv[2]);
 void psys_interpolate_mcol(const struct MCol *mcol, int quad, const float w[4], struct MCol *mc);
 
-void copy_particle_key(struct ParticleKey *to, struct ParticleKey *from, int time);
+void copy_particle_key(struct ParticleKey *to, const struct ParticleKey *from, int time);
 
-void psys_emitter_customdata_mask(struct ParticleSystem *psys,
-                                  struct CustomData_MeshMasks *r_cddata_masks);
+void psys_emitter_customdata_mask(const struct ParticleSystem &psys,
+                                  struct CustomData_MeshMasks &r_cddata_masks);
 void psys_particle_on_emitter(struct ParticleSystemModifierData *psmd,
                               int from,
                               int index,
                               int index_dmcache,
-                              float fuv[4],
+                              const float fuv[4],
                               float foffset,
                               float vec[3],
                               float nor[3],
@@ -385,7 +389,7 @@ void psys_particle_on_emitter(struct ParticleSystemModifierData *psmd,
                               float vtan[3],
                               float orco[3]);
 struct ParticleSystemModifierData *psys_get_modifier(struct Object *ob,
-                                                     struct ParticleSystem *psys);
+                                                     const struct ParticleSystem *psys);
 
 struct ModifierData *object_add_particle_system(struct Main *bmain,
                                                 const struct Scene *scene,
@@ -396,16 +400,17 @@ struct ModifierData *object_copy_particle_system(struct Main *bmain,
                                                  struct Object *ob,
                                                  const struct ParticleSystem *psys_orig);
 void object_remove_particle_system(struct Main *bmain,
-                                   struct Scene *scene,
+                                   const struct Scene *scene,
                                    struct Object *ob,
                                    struct ParticleSystem *psys);
 struct ParticleSettings *BKE_particlesettings_add(struct Main *bmain, const char *name);
 void psys_reset(struct ParticleSystem *psys, int mode);
 
-void psys_find_parents(struct ParticleSimulationData *sim, bool use_render_params);
+void psys_find_parents(struct ParticleSimulationData &sim, bool use_render_params);
 
-void psys_unique_name(struct Object *object, struct ParticleSystem *psys, const char *defname)
-    ATTR_NONNULL(1, 2, 3);
+void psys_unique_name(const struct Object *object,
+                      struct ParticleSystem *psys,
+                      const char *defname) ATTR_NONNULL(1, 2, 3);
 
 /**
  * Calculates paths ready for drawing/rendering
@@ -415,32 +420,32 @@ void psys_unique_name(struct Object *object, struct ParticleSystem *psys, const 
  */
 void psys_cache_paths(struct ParticleSimulationData *sim, float cfra, bool use_render_params);
 void psys_cache_edit_paths(struct Depsgraph *depsgraph,
-                           struct Scene *scene,
+                           struct Scene &scene,
                            struct Object *ob,
-                           struct PTCacheEdit *edit,
+                           struct PTCacheEdit &edit,
                            float cfra,
                            bool use_render_params);
-void psys_cache_child_paths(struct ParticleSimulationData *sim,
+void psys_cache_child_paths(struct ParticleSimulationData &sim,
                             float cfra,
                             bool editupdate,
                             bool use_render_params);
 bool do_guides(struct Depsgraph *depsgraph,
-               struct ParticleSettings *part,
+               struct ParticleSettings &part,
                ListBaseT<EffectorCache> *effectors,
                ParticleKey *state,
                int index,
                float time);
-void precalc_guides(struct ParticleSimulationData *sim, ListBaseT<EffectorCache> *effectors);
-float psys_get_timestep(struct ParticleSimulationData *sim);
-float psys_get_child_time(struct ParticleSystem *psys,
-                          struct ChildParticle *cpa,
+void precalc_guides(struct ParticleSimulationData &sim, ListBaseT<EffectorCache> *effectors);
+float psys_get_timestep(const struct ParticleSimulationData &sim);
+float psys_get_child_time(const struct ParticleSystem &psys,
+                          const struct ChildParticle *cpa,
                           float cfra,
                           float *birthtime,
                           float *dietime);
-float psys_get_child_size(struct ParticleSystem *psys,
-                          struct ChildParticle *cpa,
+float psys_get_child_size(const struct ParticleSystem &psys,
+                          const struct ChildParticle *cpa,
                           float cfra,
-                          float *pa_time);
+                          const float *pa_time);
 /**
  * Gets hair (or keyed) particles state at the "path time" specified in `state->time`.
  */
@@ -452,88 +457,91 @@ void psys_get_particle_on_path(struct ParticleSimulationData *sim,
  * Gets particle's state at a time. Must call psys_sim_data_init before this.
  * \return true if particle exists and can be seen and false if not.
  */
-bool psys_get_particle_state(struct ParticleSimulationData *sim,
+bool psys_get_particle_state(struct ParticleSimulationData &sim,
                              int p,
-                             struct ParticleKey *state,
+                             struct ParticleKey &state,
                              bool always);
 
 /* Child paths. */
 
-void BKE_particlesettings_clump_curve_init(struct ParticleSettings *part);
-void BKE_particlesettings_rough_curve_init(struct ParticleSettings *part);
-void BKE_particlesettings_twist_curve_init(struct ParticleSettings *part);
-void psys_apply_child_modifiers(struct ParticleThreadContext *ctx,
-                                ListBaseT<ModifierData> *modifiers,
+void BKE_particlesettings_clump_curve_init(struct ParticleSettings &part);
+void BKE_particlesettings_rough_curve_init(struct ParticleSettings &part);
+void BKE_particlesettings_twist_curve_init(struct ParticleSettings &part);
+void psys_apply_child_modifiers(struct ParticleThreadContext &ctx,
+                                const ListBaseT<ModifierData> &modifiers,
                                 struct ChildParticle *cpa,
-                                struct ParticleTexture *ptex,
+                                struct ParticleTexture &ptex,
                                 const float orco[3],
                                 float hairmat[4][4],
                                 struct ParticleCacheKey *keys,
                                 struct ParticleCacheKey *parent_keys,
                                 const float parent_orco[3]);
 
-void psys_sph_finalize(struct SPHData *sphdata);
+void psys_sph_finalize(struct SPHData &sphdata);
 /**
  * Sample the density field at a point in space.
  */
-void psys_sph_density(struct BVHTree *tree, struct SPHData *data, float co[3], float vars[2]);
+void psys_sph_density(const struct BVHTree *tree,
+                      struct SPHData &data,
+                      const float co[3],
+                      float vars[2]);
 
 /* For anim.c */
 
-void psys_get_dupli_texture(struct ParticleSystem *psys,
-                            struct ParticleSettings *part,
+void psys_get_dupli_texture(const struct ParticleSystem &psys,
+                            const struct ParticleSettings &part,
                             struct ParticleSystemModifierData *psmd,
-                            struct ParticleData *pa,
-                            struct ChildParticle *cpa,
+                            const struct ParticleData *pa,
+                            const struct ChildParticle *cpa,
                             float uv[2],
                             float orco[3]);
-void psys_get_dupli_path_transform(struct ParticleSimulationData *sim,
-                                   struct ParticleData *pa,
-                                   struct ChildParticle *cpa,
-                                   struct ParticleCacheKey *cache,
+void psys_get_dupli_path_transform(struct ParticleSimulationData &sim,
+                                   const struct ParticleData *pa,
+                                   const struct ChildParticle *cpa,
+                                   const struct ParticleCacheKey *cache,
                                    float mat[4][4],
-                                   float *scale);
+                                   float &scale);
 
 /**
  * Threaded child particle distribution and path caching.
  */
-void psys_thread_context_init(struct ParticleThreadContext *ctx,
-                              struct ParticleSimulationData *sim);
-void psys_thread_context_free(struct ParticleThreadContext *ctx);
-Vector<ParticleTask> psys_tasks_create(struct ParticleThreadContext *ctx,
+void psys_thread_context_init(struct ParticleThreadContext &ctx,
+                              struct ParticleSimulationData &sim);
+void psys_thread_context_free(struct ParticleThreadContext &ctx);
+Vector<ParticleTask> psys_tasks_create(struct ParticleThreadContext &ctx,
                                        int startpart,
                                        int endpart);
 void psys_tasks_free(Vector<ParticleTask> &tasks);
 
 void psys_apply_hair_lattice(struct Depsgraph *depsgraph,
                              struct Scene *scene,
-                             struct Object *ob,
-                             struct ParticleSystem *psys);
+                             struct Object &ob,
+                             struct ParticleSystem &psys);
 
 /* `particle_system.cc` */
 
-struct ParticleSystem *psys_get_target_system(struct Object *ob, struct ParticleTarget *pt);
+struct ParticleSystem *psys_get_target_system(const struct Object *ob, struct ParticleTarget &pt);
 /**
  * Counts valid keyed targets.
  */
-void psys_count_keyed_targets(struct ParticleSimulationData *sim);
+void psys_count_keyed_targets(struct ParticleSimulationData &sim);
 void psys_update_particle_tree(struct ParticleSystem *psys, float cfra);
 /**
  * System type has changed so set sensible defaults and clear non applicable flags.
  */
-void psys_changed_type(struct Object *ob, struct ParticleSystem *psys);
+void psys_changed_type(struct Object &ob, struct ParticleSystem &psys);
 
-void psys_make_temp_pointcache(struct Object *ob, struct ParticleSystem *psys);
-void psys_get_pointcache_start_end(struct Scene *scene,
-                                   ParticleSystem *psys,
-                                   int *sfra,
-                                   int *efra);
+void psys_make_temp_pointcache(struct Object *ob, struct ParticleSystem &psys);
+void psys_get_pointcache_start_end(const struct Scene &scene,
+                                   const ParticleSystem &psys,
+                                   int &sfra,
+                                   int &efra);
 
 void psys_check_boid_data(struct ParticleSystem *psys);
 
-void psys_get_birth_coords(struct ParticleSimulationData *sim,
+void psys_get_birth_coords(struct ParticleSimulationData &sim,
                            struct ParticleData *pa,
-                           struct ParticleKey *state,
+                           struct ParticleKey &state,
                            float dtime,
                            float cfra);
 
@@ -543,66 +551,69 @@ void psys_get_birth_coords(struct ParticleSimulationData *sim,
  */
 void particle_system_update(struct Depsgraph *depsgraph,
                             struct Scene *scene,
-                            struct Object *ob,
+                            struct Object &ob,
                             struct ParticleSystem *psys,
                             bool use_render_params);
 
 /**
  * Callback format for performing operations on ID-pointers for particle systems.
  */
-typedef void (*ParticleSystemIDFunc)(struct ParticleSystem *psys,
+typedef void (*ParticleSystemIDFunc)(const struct ParticleSystem *psys,
                                      struct ID **idpoin,
                                      void *userdata,
                                      LibraryForeachIDCallbackFlag cb_flag);
 
-void BKE_particlesystem_id_loop(struct ParticleSystem *psys,
+void BKE_particlesystem_id_loop(struct ParticleSystem &psys,
                                 ParticleSystemIDFunc func,
                                 void *userdata);
 
 /**
  * Reset all particle systems in the given object.
  */
-void BKE_particlesystem_reset_all(struct Object *object);
+void BKE_particlesystem_reset_all(struct Object &object);
 
 /* ----------- functions needed only inside particlesystem ------------ */
 
 /* particle.cc */
 
-void psys_disable_all(struct Object *ob);
-void psys_enable_all(struct Object *ob);
+void psys_disable_all(struct Object &ob);
+void psys_enable_all(struct Object &ob);
 
-void free_hair(struct Object *ob, struct ParticleSystem *psys, int dynamics);
+void free_hair(struct Object &ob, struct ParticleSystem *psys, int dynamics);
 void free_keyed_keys(struct ParticleSystem *psys);
 void psys_free_particles(struct ParticleSystem *psys);
-void psys_free_children(struct ParticleSystem *psys);
+void psys_free_children(struct ParticleSystem &psys);
 
-void psys_interpolate_particle(
-    short type, struct ParticleKey keys[4], float dt, struct ParticleKey *result, bool velocity);
-void psys_vec_rot_to_face(struct Mesh *mesh, struct ParticleData *pa, float vec[3]);
-void psys_mat_hair_to_object(struct Object *ob,
+void psys_interpolate_particle(short type,
+                               const struct ParticleKey keys[4],
+                               float dt,
+                               struct ParticleKey *result,
+                               bool velocity);
+void psys_vec_rot_to_face(struct Mesh *mesh, const struct ParticleData &pa, float vec[3]);
+void psys_mat_hair_to_object(const struct Object *ob,
                              struct Mesh *mesh,
                              short from,
-                             struct ParticleData *pa,
+                             const struct ParticleData *pa,
                              float hairmat[4][4]);
-void psys_mat_hair_to_global(struct Object *ob,
+void psys_mat_hair_to_global(const struct Object &ob,
                              struct Mesh *mesh,
                              short from,
-                             struct ParticleData *pa,
+                             const struct ParticleData *pa,
                              float hairmat[4][4]);
 void psys_mat_hair_to_orco(struct Object *ob,
                            struct Mesh *mesh,
                            short from,
-                           struct ParticleData *pa,
+                           const struct ParticleData &pa,
                            float hairmat[4][4]);
 
-float psys_get_dietime_from_cache(struct PointCache *cache, int index);
+float psys_get_dietime_from_cache(struct PointCache &cache, int index);
 
-void psys_free_pdd(struct ParticleSystem *psys);
+void psys_free_pdd(struct ParticleSystem &psys);
 
-float *psys_cache_vgroup(struct Mesh *mesh, struct ParticleSystem *psys, int vgroup);
-void psys_get_texture(struct ParticleSimulationData *sim,
-                      struct ParticleData *pa,
-                      struct ParticleTexture *ptex,
+float *psys_cache_vgroup(const struct Mesh *mesh, const struct ParticleSystem *psys, int vgroup);
+void psys_get_texture(struct ParticleSimulationData &sim,
+                      const struct ParticleData *pa,
+                      struct ParticleTexture &ptex,
                       int event,
                       float cfra);
 /**
@@ -611,10 +622,10 @@ void psys_get_texture(struct ParticleSimulationData *sim,
 void psys_interpolate_face(struct Mesh *mesh,
                            const float (*vert_positions)[3],
                            const float (*vert_normals)[3],
-                           const struct MFace *mface,
+                           const struct MFace &mface,
                            struct MTFace *tface,
                            const float (*orcodata)[3],
-                           float w[4],
+                           const float w[4],
                            float vec[3],
                            float nor[3],
                            float utan[3],
@@ -622,10 +633,10 @@ void psys_interpolate_face(struct Mesh *mesh,
                            float orco[3]);
 float psys_particle_value_from_verts(struct Mesh *mesh,
                                      short from,
-                                     struct ParticleData *pa,
-                                     float *values);
+                                     const struct ParticleData &pa,
+                                     const float *values);
 void psys_get_from_key(
-    struct ParticleKey *key, float loc[3], float vel[3], float rot[4], float *time);
+    const struct ParticleKey *key, float loc[3], float vel[3], float rot[4], float *time);
 
 /**
  * Callback for #BVHTree near test.
@@ -655,10 +666,10 @@ void distribute_particles(struct ParticleSimulationData *sim, int from);
 /**
  * Set particle parameters that don't change during particle's life.
  */
-void init_particle(struct ParticleSimulationData *sim, struct ParticleData *pa);
-void psys_calc_dmcache(struct Object *ob,
-                       struct Mesh *mesh_final,
-                       struct Mesh *mesh_original,
+void init_particle(const struct ParticleSimulationData &sim, struct ParticleData *pa);
+void psys_calc_dmcache(struct Object &ob,
+                       struct Mesh &mesh_final,
+                       const struct Mesh *mesh_original,
                        struct ParticleSystem *psys);
 /**
  * Find the final derived mesh tessface for a particle, from its original tessface index.
@@ -672,8 +683,8 @@ void psys_calc_dmcache(struct Object *ob,
  * one for each final \a mesh_final face, containing all its tessfaces indices.
  * \return The \a mesh_final tessface index.
  */
-int psys_particle_dm_face_lookup(struct Mesh *mesh_final,
-                                 struct Mesh *mesh_original,
+int psys_particle_dm_face_lookup(struct Mesh &mesh_final,
+                                 const struct Mesh *mesh_original,
                                  int findex_orig,
                                  const float fw[4],
                                  struct LinkNode **poly_nodes);
@@ -681,12 +692,13 @@ int psys_particle_dm_face_lookup(struct Mesh *mesh_final,
 /**
  * Sets particle to the emitter surface with initial velocity & rotation.
  */
-void reset_particle(struct ParticleSimulationData *sim,
+void reset_particle(struct ParticleSimulationData &sim,
                     struct ParticleData *pa,
                     float dtime,
                     float cfra);
 
-float psys_get_current_display_percentage(struct ParticleSystem *psys, bool use_render_params);
+float psys_get_current_display_percentage(const struct ParticleSystem &psys,
+                                          bool use_render_params);
 
 void BKE_particle_co_hair(const ParticleSystem *particlesystem,
                           const Object *object,
@@ -722,32 +734,32 @@ void BKE_particle_mcol_on_emitter(ParticleSystem *particlesystem,
 
 /* **** Depsgraph evaluation **** */
 
-void BKE_particle_settings_eval_reset(struct Depsgraph *depsgraph,
-                                      struct ParticleSettings *particle_settings);
+void BKE_particle_settings_eval_reset(const struct Depsgraph *depsgraph,
+                                      struct ParticleSettings &particle_settings);
 
-void BKE_particle_system_eval_init(struct Depsgraph *depsgraph, struct Object *object);
+void BKE_particle_system_eval_init(const struct Depsgraph *depsgraph, struct Object &object);
 
 /* Draw Cache */
 enum {
   BKE_PARTICLE_BATCH_DIRTY_ALL = 0,
 };
-void BKE_particle_batch_cache_dirty_tag(struct ParticleSystem *psys, int mode);
-void BKE_particle_batch_cache_free(struct ParticleSystem *psys);
+void BKE_particle_batch_cache_dirty_tag(struct ParticleSystem &psys, int mode);
+void BKE_particle_batch_cache_free(struct ParticleSystem &psys);
 
-extern void (*BKE_particle_batch_cache_dirty_tag_cb)(struct ParticleSystem *psys, int mode);
-extern void (*BKE_particle_batch_cache_free_cb)(struct ParticleSystem *psys);
+extern void (*BKE_particle_batch_cache_dirty_tag_cb)(struct ParticleSystem &psys, int mode);
+extern void (*BKE_particle_batch_cache_free_cb)(struct ParticleSystem &psys);
 
 /* .blend file I/O */
 
-void BKE_particle_partdeflect_blend_read_data(struct BlendDataReader *reader,
-                                              struct PartDeflect *pd);
-void BKE_particle_system_blend_write(struct BlendWriter *writer,
-                                     ListBaseT<ParticleSystem> *particles);
-void BKE_particle_system_blend_read_data(struct BlendDataReader *reader,
-                                         ListBaseT<ParticleSystem> *particles);
-void BKE_particle_system_blend_read_after_liblink(struct BlendLibReader *reader,
-                                                  struct Object *ob,
-                                                  struct ID *id,
-                                                  ListBaseT<ParticleSystem> *particles);
+void BKE_particle_partdeflect_blend_read_data(const struct BlendDataReader &reader,
+                                              const struct PartDeflect *pd);
+void BKE_particle_system_blend_write(struct BlendWriter &writer,
+                                     ListBaseT<ParticleSystem> &particles);
+void BKE_particle_system_blend_read_data(struct BlendDataReader &reader,
+                                         ListBaseT<ParticleSystem> &particles);
+void BKE_particle_system_blend_read_after_liblink(const struct BlendLibReader &reader,
+                                                  struct Object &ob,
+                                                  const struct ID &id,
+                                                  ListBaseT<ParticleSystem> &particles);
 
 }  // namespace blender

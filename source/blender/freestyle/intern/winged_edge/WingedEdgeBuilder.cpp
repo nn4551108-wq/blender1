@@ -50,8 +50,8 @@ void WingedEdgeBuilder::visitNodeTransform(NodeTransform &tn)
   }
 
   _matrices_stack.push_back(_current_matrix);
-  Matrix44r *new_matrix = new Matrix44r(*_current_matrix * tn.matrix());
-  _current_matrix = new_matrix;
+  Matrix44r &new_matrix = *new Matrix44r(*_current_matrix * tn.matrix());
+  _current_matrix = &new_matrix;
 }
 
 void WingedEdgeBuilder::visitNodeTransformAfter(NodeTransform & /*transform*/)
@@ -138,7 +138,7 @@ bool WingedEdgeBuilder::buildWShape(WShape &shape, IndexedFaceSet &ifs)
   for (uint index = 0; index < numfaces; index++) {
     switch (faceStyle[index]) {
       case IndexedFaceSet::TRIANGLE_STRIP:
-        buildTriangleStrip(new_vertices,
+        buildTriangleStrip(*new_vertices,
                            new_normals,
                            frs_materials,
                            texCoords,
@@ -150,8 +150,8 @@ bool WingedEdgeBuilder::buildWShape(WShape &shape, IndexedFaceSet &ifs)
                            numVertexPerFace[index]);
         break;
       case IndexedFaceSet::TRIANGLE_FAN:
-        buildTriangleFan(new_vertices,
-                         new_normals,
+        buildTriangleFan(*new_vertices,
+                         *new_normals,
                          frs_materials,
                          texCoords,
                          faceEdgeMarks,
@@ -162,7 +162,7 @@ bool WingedEdgeBuilder::buildWShape(WShape &shape, IndexedFaceSet &ifs)
                          numVertexPerFace[index]);
         break;
       case IndexedFaceSet::TRIANGLES:
-        buildTriangles(new_vertices,
+        buildTriangles(*new_vertices,
                        new_normals,
                        frs_materials,
                        texCoords,
@@ -216,8 +216,8 @@ bool WingedEdgeBuilder::buildWShape(WShape &shape, IndexedFaceSet &ifs)
     WVertex::face_iterator fit = (*wv)->faces_begin();
     WVertex::face_iterator fitend = (*wv)->faces_end();
     for (; fit != fitend; ++fit) {
-      WFace *face = *fit;
-      normalsSet.insert(face->GetVertexNormal(*wv));
+      WFace &face = **fit;
+      normalsSet.insert(face.GetVertexNormal(*wv));
       if (normalsSet.size() != 1) {
         break;
       }
@@ -233,7 +233,7 @@ bool WingedEdgeBuilder::buildWShape(WShape &shape, IndexedFaceSet &ifs)
   return true;
 }
 
-void WingedEdgeBuilder::buildWVertices(WShape &shape, const float *vertices, uint vsize)
+void WingedEdgeBuilder::buildWVertices(WShape &shape, const float *vertices, uint vsize) const
 {
   WVertex *vertex;
   for (uint i = 0; i < vsize; i += 3) {
@@ -243,9 +243,9 @@ void WingedEdgeBuilder::buildWVertices(WShape &shape, const float *vertices, uin
   }
 }
 
-void WingedEdgeBuilder::buildTriangleStrip(const float * /*vertices*/,
+void WingedEdgeBuilder::buildTriangleStrip(const float & /*vertices*/,
                                            const float *normals,
-                                           vector<FrsMaterial> & /*iMaterials*/,
+                                           const vector<FrsMaterial> & /*iMaterials*/,
                                            const float *texCoords,
                                            const IndexedFaceSet::FaceEdgeMark *iFaceEdgeMarks,
                                            const uint *vindices,
@@ -340,23 +340,23 @@ void WingedEdgeBuilder::buildTriangleStrip(const float * /*vertices*/,
   }
 }
 
-void WingedEdgeBuilder::buildTriangleFan(const float * /*vertices*/,
-                                         const float * /*normals*/,
-                                         vector<FrsMaterial> & /*iMaterials*/,
+void WingedEdgeBuilder::buildTriangleFan(const float & /*vertices*/,
+                                         const float & /*normals*/,
+                                         const vector<FrsMaterial> & /*iMaterials*/,
                                          const float * /*texCoords*/,
                                          const IndexedFaceSet::FaceEdgeMark * /*iFaceEdgeMarks*/,
                                          const uint * /*vindices*/,
                                          const uint * /*nindices*/,
                                          const uint * /*mindices*/,
                                          const uint * /*tindices*/,
-                                         const uint /*nvertices*/)
+                                         const uint /*nvertices*/) const
 {
   // Nothing to be done
 }
 
-void WingedEdgeBuilder::buildTriangles(const float * /*vertices*/,
+void WingedEdgeBuilder::buildTriangles(const float & /*vertices*/,
                                        const float *normals,
-                                       vector<FrsMaterial> & /*iMaterials*/,
+                                       const vector<FrsMaterial> & /*iMaterials*/,
                                        const float *texCoords,
                                        const IndexedFaceSet::FaceEdgeMark *iFaceEdgeMarks,
                                        const uint *vindices,
@@ -412,7 +412,7 @@ void WingedEdgeBuilder::buildTriangles(const float * /*vertices*/,
 void WingedEdgeBuilder::transformVertices(const float *vertices,
                                           uint vsize,
                                           const Matrix44r &transform,
-                                          float *res)
+                                          float *res) const
 {
   const float *v = vertices;
   float *pv = res;
@@ -431,7 +431,7 @@ void WingedEdgeBuilder::transformVertices(const float *vertices,
 void WingedEdgeBuilder::transformNormals(const float *normals,
                                          uint nsize,
                                          const Matrix44r &transform,
-                                         float *res)
+                                         float *res) const
 {
   const float *n = normals;
   float *pn = res;

@@ -139,7 +139,7 @@ BLI_NOINLINE static void process_leaf_node(const fn::Field<bool> &selection_fiel
   get_voxels_fn(voxels);
 
   bke::VoxelFieldContext field_context{transform, voxels};
-  fn::FieldEvaluator evaluator{field_context, &index_mask};
+  fn::FieldEvaluator evaluator{field_context, index_mask};
 
   MutableSpan<bool> selection = scope.allocator().allocate_array<bool>(
       index_mask.min_array_size());
@@ -268,7 +268,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridDeactivateVoxels"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridDeactivateVoxels"_ustr);
   ntype.ui_name = "Deactivate Voxels";
   ntype.ui_description = "Deactivate selected voxels and tiles";
   ntype.nclass = NODE_CLASS_GEOMETRY;

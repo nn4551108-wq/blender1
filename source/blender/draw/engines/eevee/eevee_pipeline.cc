@@ -81,7 +81,7 @@ void BackgroundPipeline::clear(View &view)
 
 void BackgroundPipeline::render(View &view, Framebuffer &combined_fb)
 {
-  GPU_framebuffer_bind(combined_fb);
+  GPU_framebuffer_bind(*combined_fb);
   inst_.manager->submit(world_ps_, view);
 }
 
@@ -91,7 +91,7 @@ void BackgroundPipeline::render(View &view, Framebuffer &combined_fb)
 /** \name World Probe Pipeline
  * \{ */
 
-void WorldPipeline::sync(GPUMaterial *gpumat)
+void WorldPipeline::sync(GPUMaterial &gpumat)
 {
   const int2 extent(1);
   constexpr eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_WRITE |
@@ -106,7 +106,7 @@ void WorldPipeline::sync(GPUMaterial *gpumat)
   pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_DEPTH_ALWAYS);
 
   Manager &manager = *inst_.manager;
-  pass.material_set(manager, gpumat, false, inst_.anisotropic_filtering);
+  pass.material_set(manager, &gpumat, false, inst_.anisotropic_filtering);
   pass.push_constant("world_opacity_fade", 1.0f);
   pass.push_constant("world_background_blur", 0.0f);
   pass.push_constant("world_coord_packed", int4(0.0f));
@@ -148,8 +148,8 @@ void WorldPipeline::render(View &view)
 
 void WorldVolumePipeline::sync(GPUMaterial *gpumat)
 {
-  is_valid_ = (gpumat != nullptr) && (GPU_material_status(gpumat) == GPU_MAT_SUCCESS) &&
-              GPU_material_has_volume_output(gpumat);
+  is_valid_ = (gpumat != nullptr) && (GPU_material_status(*gpumat) == GPU_MAT_SUCCESS) &&
+              GPU_material_has_volume_output(*gpumat);
   if (!is_valid_) {
     /* Skip if the material has not compiled yet. */
     return;
@@ -164,7 +164,7 @@ void WorldVolumePipeline::sync(GPUMaterial *gpumat)
 
   world_ps_.material_set(*inst_.manager, gpumat, false, inst_.anisotropic_filtering);
   /* Bind correct dummy texture for attributes defaults. */
-  PassSimple::Sub *sub = volume_sub_pass(world_ps_, nullptr, nullptr, gpumat);
+  const PassSimple::Sub *sub = volume_sub_pass(world_ps_, nullptr, nullptr, gpumat);
 
   is_valid_ = (sub != nullptr);
   if (is_valid_) {
@@ -218,13 +218,13 @@ void ShadowPipeline::sync()
   }
 }
 
-PassMain::Sub *ShadowPipeline::surface_material_add(blender::Material *material,
-                                                    GPUMaterial *gpumat)
+PassMain::Sub &ShadowPipeline::surface_material_add(const blender::Material &material,
+                                                    const GPUMaterial &gpumat)
 {
-  PassMain::Sub *pass = (material->blend_flag & MA_BL_CULL_BACKFACE_SHADOW) ?
-                            surface_single_sided_ps_ :
-                            surface_double_sided_ps_;
-  return &pass->sub(GPU_material_get_name(gpumat));
+  PassMain::Sub &pass = *((material.blend_flag & MA_BL_CULL_BACKFACE_SHADOW) ?
+                              surface_single_sided_ps_ :
+                              surface_double_sided_ps_);
+  return pass.sub(GPU_material_get_name(gpumat));
 }
 
 void ShadowPipeline::render(View &view)
@@ -308,17 +308,17 @@ void Prepass::init(DRWState extra_state,
   dummy_raycast_normal_tx_.ensure_2d(RenderBuffers::prepass_normal_format, int2(1));
 }
 
-PassMain::Sub *Prepass::add(blender::Material *blender_mat,
-                            GPUMaterial *gpumat,
+PassMain::Sub *Prepass::add(const blender::Material *blender_mat,
+                            const GPUMaterial *gpumat,
                             bool has_motion,
                             bool hide_from_raycast)
 {
   const bool double_sided = !(blender_mat->blend_flag & MA_BL_CULL_BACKFACE);
-  const bool has_raycast = GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
+  const bool has_raycast = GPU_material_flag_get(*gpumat, GPU_MATFLAG_RAYCAST);
   const bool write_id = has_raycast && !hide_from_raycast;
 
   PassMain::Sub &sub = subs_[hide_from_raycast][double_sided][has_motion][write_id]->sub(
-      GPU_material_get_name(gpumat));
+      GPU_material_get_name(*gpumat));
   if (has_raycast) {
     /* NOTE: Bound per subpass since material textures could override these slots. */
     sub.bind_texture(RAYCAST_DEPTH_TEX_SLOT,
@@ -393,10 +393,10 @@ void Prepass::render(View &view,
       inst_.uniform_data.pipeline.push_update();
     }
     gpu::FrameBuffer *write_fb = GPU_framebuffer_active_get();
-    GPU_framebuffer_bind(prepass_hide_from_raycast_fb);
+    GPU_framebuffer_bind(*prepass_hide_from_raycast_fb);
     inst_.manager->submit(pass_hide_from_raycast_, view);
     if (write_fb != nullptr) {
-      GPU_framebuffer_bind(write_fb);
+      GPU_framebuffer_bind(*write_fb);
     }
   }
 
@@ -507,8 +507,8 @@ void ForwardPipeline::end_sync()
   prepass_.end_sync();
 }
 
-PassMain::Sub *ForwardPipeline::prepass_opaque_add(blender::Material *blender_mat,
-                                                   GPUMaterial *gpumat,
+PassMain::Sub &ForwardPipeline::prepass_opaque_add(const blender::Material *blender_mat,
+                                                   GPUMaterial &gpumat,
                                                    bool has_motion)
 {
   BLI_assert_msg(GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT) == false,
@@ -520,27 +520,27 @@ PassMain::Sub *ForwardPipeline::prepass_opaque_add(blender::Material *blender_ma
    * is no mix shader (could do better constant folding but that's expensive). */
 
   has_opaque_ = true;
-  return prepass_.add(blender_mat, gpumat, has_motion, true);
+  return *prepass_.add(blender_mat, &gpumat, has_motion, true);
 }
 
-PassMain::Sub *ForwardPipeline::material_opaque_add(const Object *ob,
-                                                    blender::Material *blender_mat,
-                                                    GPUMaterial *gpumat)
+PassMain::Sub &ForwardPipeline::material_opaque_add(const Object &ob,
+                                                    const blender::Material &blender_mat,
+                                                    GPUMaterial &gpumat)
 {
   BLI_assert_msg(GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT) == false,
                  "Forward Transparent should be registered directly without calling "
                  "PipelineModule::material_add()");
   has_holdout_ |= GPU_material_flag_get(gpumat, GPU_MATFLAG_HOLDOUT) ||
-                  (ob->base_flag & BASE_HOLDOUT) || (ob->visibility_flag & OB_HOLDOUT);
-  PassMain::Sub *pass = get_opaque_subpass(blender_mat, gpumat);
+                  (ob.base_flag & BASE_HOLDOUT) || (ob.visibility_flag & OB_HOLDOUT);
+  PassMain::Sub &pass = *get_opaque_subpass(blender_mat, gpumat);
   has_opaque_ = true;
-  return &pass->sub(GPU_material_get_name(gpumat));
+  return pass.sub(GPU_material_get_name(gpumat));
 }
 
 void ForwardPipeline::transparent_add(const Object *ob,
                                       const float3 &ob_location,
-                                      blender::Material *blender_mat,
-                                      GPUMaterial *gpumat,
+                                      const blender::Material &blender_mat,
+                                      GPUMaterial &gpumat,
                                       PassMain::Sub *&r_prepass_subpass,
                                       PassMain::Sub *&r_material_subpass)
 {
@@ -550,7 +550,7 @@ void ForwardPipeline::transparent_add(const Object *ob,
   DRWState material_state = DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_TRANSPARENCY |
                             DRW_STATE_CLIP_CONTROL_UNIT_RANGE | inst_.film.depth.test_state;
 
-  if (blender_mat->blend_flag & MA_BL_CULL_BACKFACE) {
+  if (blender_mat.blend_flag & MA_BL_CULL_BACKFACE) {
     prepass_state |= DRW_STATE_CULL_BACK;
     material_state |= DRW_STATE_CULL_BACK;
   }
@@ -575,37 +575,37 @@ void ForwardPipeline::transparent_add(const Object *ob,
   const bool has_raycast = GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
 
   /* Prepass */
-  if (blender_mat->blend_flag & MA_BL_HIDE_BACKFACE) {
-    PassMain::Sub *pass = &transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
-    pass->state_set(prepass_state);
-    pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
+  if (blender_mat.blend_flag & MA_BL_HIDE_BACKFACE) {
+    PassMain::Sub &pass = transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
+    pass.state_set(prepass_state);
+    pass.material_set(*inst_.manager, &gpumat, true, inst_.anisotropic_filtering);
     if (bind_previous_layer) {
-      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
-      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
+      pass.bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
+      pass.bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
     }
     if (has_raycast) {
-      pass->bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
-      pass->bind_texture(OBJECT_ID_TEX_SLOT, &inst_.render_buffers.object_id_tx);
-      pass->bind_texture(PREPASS_NORMAL_TEX_SLOT, &inst_.render_buffers.prepass_normal_tx);
+      pass.bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
+      pass.bind_texture(OBJECT_ID_TEX_SLOT, &inst_.render_buffers.object_id_tx);
+      pass.bind_texture(PREPASS_NORMAL_TEX_SLOT, &inst_.render_buffers.prepass_normal_tx);
     }
-    r_prepass_subpass = pass;
+    r_prepass_subpass = &pass;
   }
 
   /* Material */
   {
-    PassMain::Sub *pass = &transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
-    pass->state_set(material_state);
-    pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
+    PassMain::Sub &pass = transparent_ps_.sub(GPU_material_get_name(gpumat), sorting_value);
+    pass.state_set(material_state);
+    pass.material_set(*inst_.manager, &gpumat, true, inst_.anisotropic_filtering);
     if (bind_previous_layer) {
-      pass->bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
-      pass->bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
+      pass.bind_texture(HIZ_PREVIOUS_LAYER_TEX_SLOT, &inst_.hiz_buffer.back.ref_tx_);
+      pass.bind_texture(RADIANCE_PREVIOUS_LAYER_TEX_SLOT, &inst_.render_buffers.combined_tx);
     }
     if (has_raycast) {
-      pass->bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
-      pass->bind_texture(OBJECT_ID_TEX_SLOT, &inst_.render_buffers.object_id_tx);
-      pass->bind_texture(PREPASS_NORMAL_TEX_SLOT, &inst_.render_buffers.prepass_normal_tx);
+      pass.bind_texture(RAYCAST_DEPTH_TEX_SLOT, &inst_.render_buffers.raycast_depth_tx);
+      pass.bind_texture(OBJECT_ID_TEX_SLOT, &inst_.render_buffers.object_id_tx);
+      pass.bind_texture(PREPASS_NORMAL_TEX_SLOT, &inst_.render_buffers.prepass_normal_tx);
     }
-    r_material_subpass = pass;
+    r_material_subpass = &pass;
   }
 }
 
@@ -871,7 +871,7 @@ void DeferredLayer::end_sync(bool is_first_pass,
   }
 
   {
-    RenderBuffersInfoData &rbuf_data = inst_.render_buffers.data;
+    const RenderBuffersInfoData &rbuf_data = inst_.render_buffers.data;
 
     /* Add the stencil classification step at the end of the GBuffer pass. */
     {
@@ -1056,15 +1056,16 @@ void DeferredLayer::end_sync(bool is_first_pass,
   }
 }
 
-PassMain::Sub *DeferredLayer::prepass_add(blender::Material *blender_mat,
-                                          GPUMaterial *gpumat,
+PassMain::Sub &DeferredLayer::prepass_add(const blender::Material *blender_mat,
+                                          const GPUMaterial *gpumat,
                                           bool has_motion,
                                           bool hide_from_raycast)
 {
-  return prepass_.add(blender_mat, gpumat, has_motion, hide_from_raycast);
+  return *prepass_.add(blender_mat, gpumat, has_motion, hide_from_raycast);
 }
 
-PassMain::Sub *DeferredLayer::material_add(blender::Material *blender_mat, GPUMaterial *gpumat)
+PassMain::Sub &DeferredLayer::material_add(const blender::Material &blender_mat,
+                                           const GPUMaterial &gpumat)
 {
   eClosureBits closure_bits = shader_closure_bits_from_flag(gpumat);
   if (closure_bits == eClosureBits(0)) {
@@ -1076,16 +1077,16 @@ PassMain::Sub *DeferredLayer::material_add(blender::Material *blender_mat, GPUMa
   closure_bits_ |= closure_bits;
   closure_count_ = max_ii(closure_count_, count_bits_i(closure_bits));
 
-  PassMain::Sub *pass = get_gbuffer_subpass(blender_mat, gpumat);
-  PassMain::Sub *material_pass = &pass->sub(GPU_material_get_name(gpumat));
+  PassMain::Sub &pass = *get_gbuffer_subpass(blender_mat, gpumat);
+  PassMain::Sub &material_pass = pass.sub(GPU_material_get_name(gpumat));
   /* Set stencil for some deferred specialized shaders. */
   uint8_t material_stencil_bits = 0u;
-  if (blender_mat->blend_flag & MA_BL_THICKNESS_FROM_SHADOW) {
+  if (blender_mat.blend_flag & MA_BL_THICKNESS_FROM_SHADOW) {
     material_stencil_bits |= uint8_t(StencilBits::THICKNESS_FROM_SHADOW);
   }
   /* We use this opportunity to clear the stencil bits. The undefined areas are discarded using the
    * gbuf header value. */
-  material_pass->state_stencil(0xFFu, material_stencil_bits, 0xFFu);
+  material_pass.state_stencil(0xFFu, material_stencil_bits, 0xFFu);
 
   return material_pass;
 }
@@ -1116,10 +1117,10 @@ gpu::Texture *DeferredLayer::render(View &render_view,
     inst_.hiz_buffer.update();
   }
 
-  GPU_framebuffer_bind(prepass_fb);
+  GPU_framebuffer_bind(*prepass_fb);
   /* Clear stencil buffer so that prepass can tag it. Then draw a full-screen triangle that will
    * clear AOVs for all the pixels touched by this layer. */
-  GPU_framebuffer_clear_stencil(prepass_fb, 0xFFu);
+  GPU_framebuffer_clear_stencil(*prepass_fb, 0xFFu);
   prepass_.render(render_view, prepass_hide_from_raycast_fb, rb.depth_tx, true);
   if (!clear_aovs_ps_.is_empty()) {
     inst_.manager->submit(clear_aovs_ps_);
@@ -1152,7 +1153,7 @@ gpu::Texture *DeferredLayer::render(View &render_view,
     indirect_result_ = inst_.raytracing.alloc_dummy(rt_buffer);
   }
 
-  GPU_framebuffer_bind(combined_fb);
+  GPU_framebuffer_bind(*combined_fb);
   inst_.manager->submit(eval_light_ps_, render_view);
 
   inst_.subsurface.render(
@@ -1168,7 +1169,7 @@ gpu::Texture *DeferredLayer::render(View &render_view,
     GPU_texture_copy(radiance_feedback_tx_, rb.combined_tx);
   }
 
-  GPU_framebuffer_bind(combined_fb);
+  GPU_framebuffer_bind(*combined_fb);
   inst_.manager->submit(combine_ps_, render_view);
 
   if (use_feedback_output_ && !modify_radiance) {
@@ -1251,30 +1252,31 @@ void DeferredPipeline::debug_draw(draw::View &view, gpu::FrameBuffer *combined_f
       return;
   }
 
-  GPU_framebuffer_bind(combined_fb);
+  GPU_framebuffer_bind(*combined_fb);
   inst.manager->submit(debug_draw_ps_, view);
 }
 
-PassMain::Sub *DeferredPipeline::prepass_add(blender::Material *blender_mat,
-                                             GPUMaterial *gpumat,
+PassMain::Sub &DeferredPipeline::prepass_add(const blender::Material &blender_mat,
+                                             const GPUMaterial *gpumat,
                                              bool has_motion,
                                              bool hide_from_raycast)
 {
-  if (blender_mat->blend_flag & MA_BL_SS_REFRACTION) {
-    return refraction_layer_.prepass_add(blender_mat, gpumat, has_motion, hide_from_raycast);
+  if (blender_mat.blend_flag & MA_BL_SS_REFRACTION) {
+    return refraction_layer_.prepass_add(&blender_mat, gpumat, has_motion, hide_from_raycast);
   }
-  return opaque_layer_.prepass_add(blender_mat, gpumat, has_motion, hide_from_raycast);
+  return opaque_layer_.prepass_add(&blender_mat, gpumat, has_motion, hide_from_raycast);
 }
 
-PassMain::Sub *DeferredPipeline::material_add(blender::Material *blender_mat, GPUMaterial *gpumat)
+PassMain::Sub &DeferredPipeline::material_add(const blender::Material &blender_mat,
+                                              const GPUMaterial &gpumat)
 {
-  if (blender_mat->blend_flag & MA_BL_SS_REFRACTION) {
+  if (blender_mat.blend_flag & MA_BL_SS_REFRACTION) {
     return refraction_layer_.material_add(blender_mat, gpumat);
   }
   return opaque_layer_.material_add(blender_mat, gpumat);
 }
 
-void DeferredPipeline::render(View & /*main_view*/,
+void DeferredPipeline::render(const View & /*main_view*/,
                               View &render_view,
                               Framebuffer &prepass_fb,
                               Framebuffer &prepass_hide_from_raycast_fb,
@@ -1352,33 +1354,33 @@ void VolumeLayer::sync()
   }
 }
 
-PassMain::Sub *VolumeLayer::occupancy_add(const Object *ob,
+PassMain::Sub &VolumeLayer::occupancy_add(const Object &ob,
                                           const blender::Material *blender_mat,
-                                          GPUMaterial *gpumat)
+                                          GPUMaterial &gpumat)
 {
-  BLI_assert_msg((ob->type == OB_VOLUME) || GPU_material_has_volume_output(gpumat),
+  BLI_assert_msg((ob.type == OB_VOLUME) || GPU_material_has_volume_output(gpumat),
                  "Only volume material should be added here");
-  bool use_fast_occupancy = (ob->type == OB_VOLUME) ||
+  bool use_fast_occupancy = (ob.type == OB_VOLUME) ||
                             (blender_mat->volume_intersection_method == MA_VOLUME_ISECT_FAST);
   use_hit_list |= !use_fast_occupancy;
   is_empty = false;
 
-  PassMain::Sub *pass = &occupancy_ps_->sub(GPU_material_get_name(gpumat));
-  pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
-  pass->push_constant("use_fast_method", use_fast_occupancy);
+  PassMain::Sub &pass = occupancy_ps_->sub(GPU_material_get_name(gpumat));
+  pass.material_set(*inst_.manager, &gpumat, true, inst_.anisotropic_filtering);
+  pass.push_constant("use_fast_method", use_fast_occupancy);
   return pass;
 }
 
-PassMain::Sub *VolumeLayer::material_add(const Object *ob,
+PassMain::Sub &VolumeLayer::material_add(const Object &ob,
                                          const blender::Material * /*blender_mat*/,
-                                         GPUMaterial *gpumat)
+                                         GPUMaterial &gpumat)
 {
-  BLI_assert_msg((ob->type == OB_VOLUME) || GPU_material_has_volume_output(gpumat),
+  BLI_assert_msg((ob.type == OB_VOLUME) || GPU_material_has_volume_output(gpumat),
                  "Only volume material should be added here");
   UNUSED_VARS_NDEBUG(ob);
 
-  PassMain::Sub *pass = &material_ps_->sub(GPU_material_get_name(gpumat));
-  pass->material_set(*inst_.manager, gpumat, true, inst_.anisotropic_filtering);
+  PassMain::Sub &pass = material_ps_->sub(GPU_material_get_name(gpumat));
+  pass.material_set(*inst_.manager, &gpumat, true, inst_.anisotropic_filtering);
   if (GPU_material_flag_get(gpumat, GPU_MATFLAG_VOLUME_SCATTER)) {
     has_scatter = true;
   }
@@ -1462,7 +1464,7 @@ VolumeObjectBounds::VolumeObjectBounds(const Camera &camera,
   const float4x4 &projection_matrix = camera.data_get().winmat;
 
   const Bounds<float3> bounds =
-      BKE_object_boundbox_get(ob_handle.object).value_or(Bounds(float3(0.0f)));
+      BKE_object_boundbox_get(*ob_handle.object).value_or(Bounds(float3(0.0f)));
 
   const std::array<float3, 8> corners = bounds::corners(bounds);
 
@@ -1565,15 +1567,15 @@ void DeferredProbePipeline::end_sync()
   }
 }
 
-PassMain::Sub *DeferredProbePipeline::prepass_add(blender::Material *blender_mat,
-                                                  GPUMaterial *gpumat,
+PassMain::Sub &DeferredProbePipeline::prepass_add(const blender::Material *blender_mat,
+                                                  const GPUMaterial *gpumat,
                                                   bool hide_from_raycast)
 {
-  return opaque_layer_.prepass_.add(blender_mat, gpumat, false, hide_from_raycast);
+  return *opaque_layer_.prepass_.add(blender_mat, gpumat, false, hide_from_raycast);
 }
 
-PassMain::Sub *DeferredProbePipeline::material_add(blender::Material *blender_mat,
-                                                   GPUMaterial *gpumat)
+PassMain::Sub &DeferredProbePipeline::material_add(const blender::Material &blender_mat,
+                                                   const GPUMaterial &gpumat)
 {
   eClosureBits closure_bits = shader_closure_bits_from_flag(gpumat);
   if (closure_bits == eClosureBits(0)) {
@@ -1585,8 +1587,8 @@ PassMain::Sub *DeferredProbePipeline::material_add(blender::Material *blender_ma
   opaque_layer_.closure_bits_ |= closure_bits;
   opaque_layer_.closure_count_ = max_ii(opaque_layer_.closure_count_, count_bits_i(closure_bits));
 
-  PassMain::Sub *pass = opaque_layer_.get_gbuffer_subpass(blender_mat, gpumat);
-  return &pass->sub(GPU_material_get_name(gpumat));
+  PassMain::Sub &pass = *opaque_layer_.get_gbuffer_subpass(blender_mat, gpumat);
+  return pass.sub(GPU_material_get_name(gpumat));
 }
 
 void DeferredProbePipeline::render(View &view,
@@ -1667,15 +1669,15 @@ void PlanarProbePipeline::end_sync()
   }
 }
 
-PassMain::Sub *PlanarProbePipeline::prepass_add(blender::Material *blender_mat,
-                                                GPUMaterial *gpumat,
+PassMain::Sub &PlanarProbePipeline::prepass_add(const blender::Material *blender_mat,
+                                                const GPUMaterial *gpumat,
                                                 bool hide_from_raycast)
 {
-  return prepass_.add(blender_mat, gpumat, false, hide_from_raycast);
+  return *prepass_.add(blender_mat, gpumat, false, hide_from_raycast);
 }
 
-PassMain::Sub *PlanarProbePipeline::material_add(blender::Material *blender_mat,
-                                                 GPUMaterial *gpumat)
+PassMain::Sub &PlanarProbePipeline::material_add(const blender::Material &blender_mat,
+                                                 const GPUMaterial &gpumat)
 {
   eClosureBits closure_bits = shader_closure_bits_from_flag(gpumat);
   if (closure_bits == eClosureBits(0)) {
@@ -1687,8 +1689,8 @@ PassMain::Sub *PlanarProbePipeline::material_add(blender::Material *blender_mat,
   closure_bits_ |= closure_bits;
   closure_count_ = max_ii(closure_count_, count_bits_i(closure_bits));
 
-  PassMain::Sub *pass = get_gbuffer_subpass(blender_mat, gpumat);
-  return &pass->sub(GPU_material_get_name(gpumat));
+  PassMain::Sub &pass = *get_gbuffer_subpass(blender_mat, gpumat);
+  return pass.sub(GPU_material_get_name(gpumat));
 }
 
 void PlanarProbePipeline::render(View &view,
@@ -1706,8 +1708,8 @@ void PlanarProbePipeline::render(View &view,
   inst_.pipelines.data.ray_type = RAY_TYPE_GLOSSY;
   inst_.uniform_data.pipeline.push_update();
 
-  GPU_framebuffer_bind(prepass_fb);
-  GPU_framebuffer_clear_depth(prepass_fb, inst_.film.depth.clear_value);
+  GPU_framebuffer_bind(*prepass_fb);
+  GPU_framebuffer_clear_depth(*prepass_fb, inst_.film.depth.clear_value);
   prepass_.render(view, prepass_hide_from_raycast_fb, depth_layer_tx, true);
 
   /* TODO(fclem): This is the only place where we use the layer source to HiZ.
@@ -1723,7 +1725,7 @@ void PlanarProbePipeline::render(View &view,
   inst_.gbuffer.bind(gbuffer_fb, true);
   inst_.manager->submit(gbuffer_ps_, view);
 
-  GPU_framebuffer_bind(combined_fb);
+  GPU_framebuffer_bind(*combined_fb);
   inst_.manager->submit(eval_light_ps_, view);
 
   inst_.pipelines.data.ray_type = RAY_TYPE_CAMERA;
@@ -1756,9 +1758,9 @@ void CapturePipeline::sync()
   surface_ps_.bind_resources(inst_.uniform_data);
 }
 
-PassMain::Sub *CapturePipeline::surface_material_add(Object *ob,
-                                                     blender::Material *blender_mat,
-                                                     GPUMaterial *gpumat)
+PassMain::Sub *CapturePipeline::surface_material_add(const Object &ob,
+                                                     const blender::Material &blender_mat,
+                                                     GPUMaterial &gpumat)
 {
   if (pointcloud_is_gsplat(ob)) {
     /* GSplat objects are not currently supported by volume probe captures, so we do not sync. */
@@ -1766,10 +1768,10 @@ PassMain::Sub *CapturePipeline::surface_material_add(Object *ob,
   }
 
   PassMain::Sub &sub_pass = surface_ps_.sub(GPU_material_get_name(gpumat));
-  GPUPass *gpupass = GPU_material_get_pass(gpumat);
+  GPUPass &gpupass = *GPU_material_get_pass(gpumat);
   sub_pass.shader_set(GPU_pass_shader_get(gpupass));
   sub_pass.push_constant("is_double_sided",
-                         bool(blender_mat->blend_flag & MA_BL_LIGHTPROBE_VOLUME_DOUBLE_SIDED));
+                         bool(blender_mat.blend_flag & MA_BL_LIGHTPROBE_VOLUME_DOUBLE_SIDED));
   return &sub_pass;
 }
 

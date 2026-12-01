@@ -34,7 +34,7 @@ class AssetLibrary;
 
 namespace ed::asset {
 
-void catalogs_save_from_main_path(asset_system::AssetLibrary *library, const Main *bmain);
+void catalogs_save_from_main_path(const asset_system::AssetLibrary &library, const Main *bmain);
 void catalogs_save_from_asset_reference(asset_system::AssetLibrary &library,
                                         const AssetWeakReference &reference);
 
@@ -51,13 +51,13 @@ bool catalogs_get_save_catalogs_when_file_is_saved();
  */
 [[nodiscard]] bool catalogs_read_only(const asset_system::AssetLibrary &library);
 
-asset_system::AssetCatalog *catalog_add(asset_system::AssetLibrary *library,
+asset_system::AssetCatalog *catalog_add(const asset_system::AssetLibrary &library,
                                         StringRefNull name,
                                         StringRef parent_path = nullptr);
-void catalog_remove(asset_system::AssetLibrary *library,
+void catalog_remove(const asset_system::AssetLibrary &library,
                     const asset_system::CatalogID &catalog_id);
 
-void catalog_rename(asset_system::AssetLibrary *library,
+void catalog_rename(const asset_system::AssetLibrary &library,
                     asset_system::CatalogID catalog_id,
                     StringRefNull new_name);
 /**
@@ -71,7 +71,7 @@ void catalog_rename(asset_system::AssetLibrary *library,
  *
  * Nothing is done (debug builds run into an assert) if the given catalog IDs can't be identified.
  */
-void catalog_move(asset_system::AssetLibrary *library,
+void catalog_move(const asset_system::AssetLibrary &library,
                   asset_system::CatalogID src_catalog_id,
                   std::optional<asset_system::CatalogID> dst_parent_catalog_id = std::nullopt);
 

@@ -62,23 +62,23 @@ using depth_t = uint;
  *
  * 'src' must be bigger than 'dst'.
  */
-static void rect_subregion_stride_calc(const rcti *src, const rcti *dst, SubRectStride *r_sub)
+static void rect_subregion_stride_calc(const rcti &src, const rcti &dst, SubRectStride &r_sub)
 {
-  const int src_x = BLI_rcti_size_x(src);
+  const int src_x = BLI_rcti_size_x(&src);
   // const int src_y = BLI_rcti_size_y(src);
-  const int dst_x = BLI_rcti_size_x(dst);
+  const int dst_x = BLI_rcti_size_x(&dst);
   const int dst_y = BLI_rcti_size_y(dst);
-  const int x = dst->xmin - src->xmin;
-  const int y = dst->ymin - src->ymin;
+  const int x = dst.xmin - src.xmin;
+  const int y = dst.ymin - src.ymin;
 
-  BLI_assert(src->xmin <= dst->xmin && src->ymin <= dst->ymin && src->xmax >= dst->xmax &&
-             src->ymax >= dst->ymax);
+  BLI_assert(src.xmin <= dst.xmin && src.ymin <= dst.ymin && src.xmax >= dst.xmax &&
+             src.ymax >= dst.ymax);
   BLI_assert(x >= 0 && y >= 0);
 
-  r_sub->start = uint((src_x * y) + x);
-  r_sub->span = uint(dst_x);
-  r_sub->span_len = uint(dst_y);
-  r_sub->skip = uint(src_x - dst_x);
+  r_sub.start = uint((src_x * y) + x);
+  r_sub.span = uint(dst_x);
+  r_sub.span_len = uint(dst_y);
+  r_sub.skip = uint(src_x - dst_x);
 }
 
 /**
@@ -106,17 +106,17 @@ struct DepthBufCache {
   depth_t buf[0];
 };
 
-static DepthBufCache *depth_buf_malloc(uint rect_len)
+static DepthBufCache &depth_buf_malloc(uint rect_len)
 {
-  DepthBufCache *rect = static_cast<DepthBufCache *>(
+  DepthBufCache &rect = *static_cast<DepthBufCache *>(
       MEM_new_uninitialized(sizeof(DepthBufCache) + sizeof(depth_t) * rect_len, __func__));
-  rect->id = SELECT_ID_NONE;
+  rect.id = SELECT_ID_NONE;
   return rect;
 }
 
-static bool depth_buf_rect_depth_any(const DepthBufCache *rect_depth, uint rect_len)
+static bool depth_buf_rect_depth_any(const DepthBufCache &rect_depth, uint rect_len)
 {
-  const depth_t *curr = rect_depth->buf;
+  const depth_t *curr = rect_depth.buf;
   for (uint i = 0; i < rect_len; i++, curr++) {
     if (*curr != DEPTH_MAX) {
       return true;
@@ -125,31 +125,31 @@ static bool depth_buf_rect_depth_any(const DepthBufCache *rect_depth, uint rect_
   return false;
 }
 
-static bool depth_buf_subrect_depth_any(const DepthBufCache *rect_depth,
-                                        const SubRectStride *sub_rect)
+static bool depth_buf_subrect_depth_any(const DepthBufCache &rect_depth,
+                                        const SubRectStride &sub_rect)
 {
-  const depth_t *curr = rect_depth->buf + sub_rect->start;
-  for (uint i = 0; i < sub_rect->span_len; i++) {
-    const depth_t *curr_end = curr + sub_rect->span;
+  const depth_t *curr = rect_depth.buf + sub_rect.start;
+  for (uint i = 0; i < sub_rect.span_len; i++) {
+    const depth_t *curr_end = curr + sub_rect.span;
     for (; curr < curr_end; curr++, curr++) {
       if (*curr != DEPTH_MAX) {
         return true;
       }
     }
-    curr += sub_rect->skip;
+    curr += sub_rect.skip;
   }
   return false;
 }
 
-static bool depth_buf_rect_depth_any_filled(const DepthBufCache *rect_prev,
-                                            const DepthBufCache *rect_curr,
+static bool depth_buf_rect_depth_any_filled(const DepthBufCache &rect_prev,
+                                            const DepthBufCache &rect_curr,
                                             uint rect_len)
 {
 #if 0
   return memcmp(rect_depth_a->buf, rect_depth_b->buf, rect_len * sizeof(depth_t)) != 0;
 #else
-  const depth_t *prev = rect_prev->buf;
-  const depth_t *curr = rect_curr->buf;
+  const depth_t *prev = rect_prev.buf;
+  const depth_t *curr = rect_curr.buf;
   for (uint i = 0; i < rect_len; i++, curr++, prev++) {
     if (depth_is_filled(prev, curr)) {
       return true;
@@ -162,22 +162,22 @@ static bool depth_buf_rect_depth_any_filled(const DepthBufCache *rect_prev,
 /**
  * Both buffers are the same size, just check if the sub-rect contains any differences.
  */
-static bool depth_buf_subrect_depth_any_filled(const DepthBufCache *rect_src,
-                                               const DepthBufCache *rect_dst,
-                                               const SubRectStride *sub_rect)
+static bool depth_buf_subrect_depth_any_filled(const DepthBufCache &rect_src,
+                                               const DepthBufCache &rect_dst,
+                                               const SubRectStride &sub_rect)
 {
   /* Same as #depth_buf_rect_depth_any_filled but different rectangle sizes. */
-  const depth_t *prev = rect_src->buf + sub_rect->start;
-  const depth_t *curr = rect_dst->buf + sub_rect->start;
-  for (uint i = 0; i < sub_rect->span_len; i++) {
-    const depth_t *curr_end = curr + sub_rect->span;
+  const depth_t *prev = rect_src.buf + sub_rect.start;
+  const depth_t *curr = rect_dst.buf + sub_rect.start;
+  for (uint i = 0; i < sub_rect.span_len; i++) {
+    const depth_t *curr_end = curr + sub_rect.span;
     for (; curr < curr_end; prev++, curr++) {
       if (depth_is_filled(prev, curr)) {
         return true;
       }
     }
-    prev += sub_rect->skip;
-    curr += sub_rect->skip;
+    prev += sub_rect.skip;
+    curr += sub_rect.skip;
   }
   return false;
 }
@@ -293,32 +293,29 @@ struct GPUPickState {
 
 static GPUPickState g_pick_state{};
 
-void gpu_select_pick_begin(GPUSelectBuffer *buffer, const rcti *input, GPUSelectMode mode)
+void gpu_select_pick_begin(GPUSelectBuffer *buffer, const rcti &input, GPUSelectMode mode)
 {
-  GPUPickState *ps = &g_pick_state;
+  GPUPickState &ps = g_pick_state;
 
 #ifdef DEBUG_PRINT
-  printf("%s: mode=%d, use_cache=%d, is_cache=%d\n",
-         __func__,
-         int(mode),
-         ps->use_cache,
-         ps->is_cached);
+  printf(
+      "%s: mode=%d, use_cache=%d, is_cache=%d\n", __func__, int(mode), ps.use_cache, ps.is_cached);
 #endif
 
   GPU_debug_group_begin("Selection Pick");
 
-  ps->buffer = buffer;
-  ps->mode = mode;
+  ps.buffer = buffer;
+  ps.mode = mode;
 
-  const uint rect_len = uint(BLI_rcti_size_x(input) * BLI_rcti_size_y(input));
-  ps->dst.clip_rect = *input;
-  ps->dst.rect_len = rect_len;
+  const uint rect_len = uint(BLI_rcti_size_x(&input) * BLI_rcti_size_y(input));
+  ps.dst.clip_rect = input;
+  ps.dst.rect_len = rect_len;
 
   /* Avoids unnecessary GPU operations when cache is available and they are unnecessary. */
-  if (ps->is_cached == false) {
-    ps->write_mask = GPU_write_mask_get();
-    ps->depth_test = GPU_depth_test_get();
-    GPU_scissor_get(ps->scissor);
+  if (ps.is_cached == false) {
+    ps.write_mask = GPU_write_mask_get();
+    ps.depth_test = GPU_depth_test_get();
+    GPU_scissor_get(ps.scissor);
 
     /* Disable writing to the frame-buffer. */
     GPU_color_mask(false, false, false, false);
@@ -332,48 +329,48 @@ void gpu_select_pick_begin(GPUSelectBuffer *buffer, const rcti *input, GPUSelect
     float viewport[4];
     GPU_viewport_size_get_f(viewport);
 
-    ps->src.clip_rect = *input;
-    ps->src.rect_len = rect_len;
+    ps.src.clip_rect = input;
+    ps.src.rect_len = rect_len;
 
-    ps->gpu.clip_readpixels[0] = int(viewport[0]);
-    ps->gpu.clip_readpixels[1] = int(viewport[1]);
-    ps->gpu.clip_readpixels[2] = BLI_rcti_size_x(&ps->src.clip_rect);
-    ps->gpu.clip_readpixels[3] = BLI_rcti_size_y(&ps->src.clip_rect);
+    ps.gpu.clip_readpixels[0] = int(viewport[0]);
+    ps.gpu.clip_readpixels[1] = int(viewport[1]);
+    ps.gpu.clip_readpixels[2] = BLI_rcti_size_x(&ps.src.clip_rect);
+    ps.gpu.clip_readpixels[3] = BLI_rcti_size_y(ps.src.clip_rect);
 
-    GPU_viewport(UNPACK4(ps->gpu.clip_readpixels));
+    GPU_viewport(UNPACK4(ps.gpu.clip_readpixels));
 
     /* It's possible we don't want to clear depth buffer,
      * so existing elements are masked by current z-buffer. */
     GPU_clear_depth(1.0f);
 
     /* scratch buffer (read new values here) */
-    ps->gpu.rect_depth_test = depth_buf_malloc(rect_len);
-    ps->gpu.rect_depth = depth_buf_malloc(rect_len);
+    ps.gpu.rect_depth_test = &depth_buf_malloc(rect_len);
+    ps.gpu.rect_depth = &depth_buf_malloc(rect_len);
 
     /* Set initial 'far' value. */
     for (uint i = 0; i < rect_len; i++) {
-      ps->gpu.rect_depth->buf[i] = DEPTH_MAX;
+      ps.gpu.rect_depth->buf[i] = DEPTH_MAX;
     }
 
-    ps->gpu.is_init = false;
-    ps->gpu.prev_id = 0;
+    ps.gpu.is_init = false;
+    ps.gpu.prev_id = 0;
   }
   else {
     /* Using cache `ps->is_cached == true`. */
     /* `src.clip_rect` -> `dst.clip_rect`. */
-    rect_subregion_stride_calc(&ps->src.clip_rect, &ps->dst.clip_rect, &ps->cache.sub_rect);
-    BLI_assert(ps->gpu.rect_depth == nullptr);
-    BLI_assert(ps->gpu.rect_depth_test == nullptr);
+    rect_subregion_stride_calc(ps.src.clip_rect, ps.dst.clip_rect, ps.cache.sub_rect);
+    BLI_assert(ps.gpu.rect_depth == nullptr);
+    BLI_assert(ps.gpu.rect_depth_test == nullptr);
   }
 
   if (mode == GPU_SELECT_PICK_ALL) {
-    ps->all.hits.clear();
-    ps->all.hits.reserve(ALLOC_DEPTHS);
+    ps.all.hits.clear();
+    ps.all.hits.reserve(ALLOC_DEPTHS);
   }
   else {
     /* Set to 0xff for #SELECT_ID_NONE. */
-    ps->nearest.rect_id = MEM_new_array_uninitialized<uint>(ps->dst.rect_len, __func__);
-    memset(ps->nearest.rect_id, 0xff, sizeof(uint) * ps->dst.rect_len);
+    ps.nearest.rect_id = MEM_new_array_uninitialized<uint>(ps.dst.rect_len, __func__);
+    memset(ps.nearest.rect_id, 0xff, sizeof(uint) * ps.dst.rect_len);
   }
 }
 
@@ -381,10 +378,10 @@ void gpu_select_pick_begin(GPUSelectBuffer *buffer, const rcti *input, GPUSelect
  * Given 2x depths, we know are different - update the depth information
  * use for both cached/uncached depth buffers.
  */
-static void gpu_select_load_id_pass_all(const DepthBufCache *rect_curr)
+static void gpu_select_load_id_pass_all(const DepthBufCache &rect_curr)
 {
-  GPUPickState *ps = &g_pick_state;
-  const uint id = rect_curr->id;
+  GPUPickState &ps = g_pick_state;
+  const uint id = rect_curr.id;
   /* find the best depth for this pass and store in 'all.hits' */
   depth_t depth_best = DEPTH_MAX;
 
@@ -394,23 +391,23 @@ static void gpu_select_load_id_pass_all(const DepthBufCache *rect_curr)
   } \
   ((void)0)
 
-  if (ps->is_cached == false) {
-    const depth_t *curr = rect_curr->buf;
-    BLI_assert(ps->src.rect_len == ps->dst.rect_len);
-    const uint rect_len = ps->src.rect_len;
+  if (ps.is_cached == false) {
+    const depth_t *curr = rect_curr.buf;
+    BLI_assert(ps.src.rect_len == ps.dst.rect_len);
+    const uint rect_len = ps.src.rect_len;
     for (uint i = 0; i < rect_len; i++, curr++) {
       EVAL_TEST();
     }
   }
   else {
     /* Same as above but different rectangle sizes. */
-    const depth_t *curr = rect_curr->buf + ps->cache.sub_rect.start;
-    for (uint i = 0; i < ps->cache.sub_rect.span_len; i++) {
-      const depth_t *curr_end = curr + ps->cache.sub_rect.span;
+    const depth_t *curr = rect_curr.buf + ps.cache.sub_rect.start;
+    for (uint i = 0; i < ps.cache.sub_rect.span_len; i++) {
+      const depth_t *curr_end = curr + ps.cache.sub_rect.span;
       for (; curr < curr_end; curr++) {
         EVAL_TEST();
       }
-      curr += ps->cache.sub_rect.skip;
+      curr += ps.cache.sub_rect.skip;
     }
   }
 
@@ -419,17 +416,17 @@ static void gpu_select_load_id_pass_all(const DepthBufCache *rect_curr)
   DepthID d;
   d.id = id;
   d.depth = depth_best;
-  ps->all.hits.append(d);
+  ps.all.hits.append(d);
 }
 
 static void gpu_select_load_id_pass_nearest(const DepthBufCache *rect_prev,
-                                            const DepthBufCache *rect_curr)
+                                            const DepthBufCache &rect_curr)
 {
-  GPUPickState *ps = &g_pick_state;
-  const uint id = rect_curr->id;
+  GPUPickState &ps = g_pick_state;
+  const uint id = rect_curr.id;
   /* Keep track each pixels ID in `nearest.rect_id`. */
   if (id != SELECT_ID_NONE) {
-    uint *id_ptr = ps->nearest.rect_id;
+    uint *id_ptr = ps.nearest.rect_id;
 
 /* Check against DEPTH_MAX because XRAY will clear the buffer,
  * so previously set values will become unset.
@@ -440,26 +437,26 @@ static void gpu_select_load_id_pass_nearest(const DepthBufCache *rect_prev,
   } \
   ((void)0)
 
-    if (ps->is_cached == false) {
+    if (ps.is_cached == false) {
       const depth_t *prev = rect_prev->buf;
-      const depth_t *curr = rect_curr->buf;
-      BLI_assert(ps->src.rect_len == ps->dst.rect_len);
-      const uint rect_len = ps->src.rect_len;
+      const depth_t *curr = rect_curr.buf;
+      BLI_assert(ps.src.rect_len == ps.dst.rect_len);
+      const uint rect_len = ps.src.rect_len;
       for (uint i = 0; i < rect_len; i++, curr++, prev++, id_ptr++) {
         EVAL_TEST();
       }
     }
     else {
       /* same as above but different rect sizes */
-      const depth_t *prev = rect_prev->buf + ps->cache.sub_rect.start;
-      const depth_t *curr = rect_curr->buf + ps->cache.sub_rect.start;
-      for (uint i = 0; i < ps->cache.sub_rect.span_len; i++) {
-        const depth_t *curr_end = curr + ps->cache.sub_rect.span;
+      const depth_t *prev = rect_prev->buf + ps.cache.sub_rect.start;
+      const depth_t *curr = rect_curr.buf + ps.cache.sub_rect.start;
+      for (uint i = 0; i < ps.cache.sub_rect.span_len; i++) {
+        const depth_t *curr_end = curr + ps.cache.sub_rect.span;
         for (; curr < curr_end; prev++, curr++, id_ptr++) {
           EVAL_TEST();
         }
-        prev += ps->cache.sub_rect.skip;
-        curr += ps->cache.sub_rect.skip;
+        prev += ps.cache.sub_rect.skip;
+        curr += ps.cache.sub_rect.skip;
       }
     }
 
@@ -469,45 +466,45 @@ static void gpu_select_load_id_pass_nearest(const DepthBufCache *rect_prev,
 
 bool gpu_select_pick_load_id(uint id, bool end)
 {
-  GPUPickState *ps = &g_pick_state;
+  GPUPickState &ps = g_pick_state;
 
-  if (ps->gpu.is_init) {
-    if (id == ps->gpu.prev_id && !end) {
+  if (ps.gpu.is_init) {
+    if (id == ps.gpu.prev_id && !end) {
       /* No need to read if we are still drawing for the same id since
        * all these depths will be merged / de-duplicated in the end. */
       return true;
     }
 
-    const uint rect_len = ps->src.rect_len;
-    gpu::FrameBuffer *fb = GPU_framebuffer_active_get();
+    const uint rect_len = ps.src.rect_len;
+    gpu::FrameBuffer &fb = *GPU_framebuffer_active_get();
     GPU_framebuffer_read_depth(
-        fb, UNPACK4(ps->gpu.clip_readpixels), GPU_DATA_UINT, ps->gpu.rect_depth_test->buf);
+        fb, UNPACK4(ps.gpu.clip_readpixels), GPU_DATA_UINT, ps.gpu.rect_depth_test->buf);
     /* Perform initial check since most cases the array remains unchanged. */
 
     bool do_pass = false;
     if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
-      if (depth_buf_rect_depth_any(ps->gpu.rect_depth_test, rect_len)) {
-        ps->gpu.rect_depth_test->id = ps->gpu.prev_id;
-        gpu_select_load_id_pass_all(ps->gpu.rect_depth_test);
+      if (depth_buf_rect_depth_any(*ps.gpu.rect_depth_test, rect_len)) {
+        ps.gpu.rect_depth_test->id = ps.gpu.prev_id;
+        gpu_select_load_id_pass_all(*ps.gpu.rect_depth_test);
         do_pass = true;
       }
     }
     else {
-      if (depth_buf_rect_depth_any_filled(ps->gpu.rect_depth, ps->gpu.rect_depth_test, rect_len)) {
-        ps->gpu.rect_depth_test->id = ps->gpu.prev_id;
-        gpu_select_load_id_pass_nearest(ps->gpu.rect_depth, ps->gpu.rect_depth_test);
+      if (depth_buf_rect_depth_any_filled(*ps.gpu.rect_depth, *ps.gpu.rect_depth_test, rect_len)) {
+        ps.gpu.rect_depth_test->id = ps.gpu.prev_id;
+        gpu_select_load_id_pass_nearest(ps.gpu.rect_depth, *ps.gpu.rect_depth_test);
         do_pass = true;
       }
     }
 
     if (do_pass) {
       /* Store depth in cache */
-      if (ps->use_cache) {
-        BLI_addtail(&ps->cache.bufs, ps->gpu.rect_depth);
-        ps->gpu.rect_depth = depth_buf_malloc(ps->src.rect_len);
+      if (ps.use_cache) {
+        BLI_addtail(&ps.cache.bufs, ps.gpu.rect_depth);
+        ps.gpu.rect_depth = &depth_buf_malloc(ps.src.rect_len);
       }
 
-      std::swap(ps->gpu.rect_depth, ps->gpu.rect_depth_test);
+      std::swap(ps.gpu.rect_depth, ps.gpu.rect_depth_test);
 
       if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
         /* (fclem) This is to be on the safe side. I don't know if this is required. */
@@ -521,8 +518,8 @@ bool gpu_select_pick_load_id(uint id, bool end)
     }
   }
 
-  ps->gpu.is_init = true;
-  ps->gpu.prev_id = id;
+  ps.gpu.is_init = true;
+  ps.gpu.prev_id = id;
 
   return true;
 }
@@ -548,7 +545,7 @@ uint gpu_select_pick_end()
   GPU_debug_group_end();
 
   /* Assign but never free directly since it may be in cache. */
-  DepthBufCache *rect_depth_final;
+  const DepthBufCache *rect_depth_final;
 
   /* Store depth in cache */
   if (ps->use_cache && !ps->is_cached) {
@@ -709,23 +706,22 @@ bool gpu_select_pick_is_cached()
 void gpu_select_pick_cache_load_id()
 {
   BLI_assert(g_pick_state.is_cached == true);
-  GPUPickState *ps = &g_pick_state;
+  const GPUPickState &ps = g_pick_state;
 #ifdef DEBUG_PRINT
   printf("%s (building depth from cache)\n", __func__);
 #endif
-  for (DepthBufCache &rect_depth : ps->cache.bufs) {
+  for (const DepthBufCache &rect_depth : ps.cache.bufs) {
     if (rect_depth.next != nullptr) {
       /* We know the buffers differ, but this sub-region may not.
        * Double check before adding an id-pass. */
       if (g_pick_state.mode == GPU_SELECT_PICK_ALL) {
-        if (depth_buf_subrect_depth_any(rect_depth.next, &ps->cache.sub_rect)) {
-          gpu_select_load_id_pass_all(rect_depth.next);
+        if (depth_buf_subrect_depth_any(*rect_depth.next, ps.cache.sub_rect)) {
+          gpu_select_load_id_pass_all(*rect_depth.next);
         }
       }
       else {
-        if (depth_buf_subrect_depth_any_filled(&rect_depth, rect_depth.next, &ps->cache.sub_rect))
-        {
-          gpu_select_load_id_pass_nearest(&rect_depth, rect_depth.next);
+        if (depth_buf_subrect_depth_any_filled(rect_depth, *rect_depth.next, ps.cache.sub_rect)) {
+          gpu_select_load_id_pass_nearest(&rect_depth, *rect_depth.next);
         }
       }
     }

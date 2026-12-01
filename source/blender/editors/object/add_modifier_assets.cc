@@ -53,7 +53,7 @@ namespace blender::ed::object {
 static bool all_loading_finished()
 {
   AssetLibraryReference all_library_ref = asset_system::all_library_reference();
-  return asset::list::is_loaded(&all_library_ref);
+  return asset::list::is_loaded(all_library_ref);
 }
 
 static asset::AssetItemTree build_catalog_tree(const bContext &C)
@@ -61,12 +61,12 @@ static asset::AssetItemTree build_catalog_tree(const bContext &C)
   asset::AssetFilterSettings type_filter{};
   type_filter.id_types = FILTER_ID_NT;
   auto meta_data_filter = [&](const AssetMetaData &meta_data) {
-    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&meta_data, "type");
+    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(meta_data, "type");
     if (tree_type == nullptr || IDP_int_get(tree_type) != NTREE_GEOMETRY) {
       return false;
     }
     const IDProperty *traits_flag = BKE_asset_metadata_idprop_find(
-        &meta_data, "geometry_node_asset_traits_flag");
+        meta_data, "geometry_node_asset_traits_flag");
     if (traits_flag == nullptr || !(IDP_int_get(traits_flag) & GEO_NODE_ASSET_MODIFIER)) {
       return false;
     }
@@ -78,15 +78,15 @@ static asset::AssetItemTree build_catalog_tree(const bContext &C)
       library, C, type_filter, meta_data_filter, ntreeType_Geometry->asset_catalog_path_prefix);
 }
 
-static asset::AssetItemTree *get_static_item_tree()
+static asset::AssetItemTree &get_static_item_tree()
 {
   static asset::AssetItemTree tree;
-  return &tree;
+  return tree;
 }
 
 static void catalog_assets_draw(const bContext *C, Menu *menu)
 {
-  asset::AssetItemTree &tree = *get_static_item_tree();
+  asset::AssetItemTree &tree = get_static_item_tree();
 
   const std::optional<StringRefNull> menu_path = CTX_data_string_get(C, "asset_catalog_path");
   if (!menu_path) {
@@ -125,7 +125,7 @@ static void catalog_assets_draw(const bContext *C, Menu *menu)
     ensure_separator();
 
     asset::draw_asset_menu_item(
-        asset, "OBJECT_OT_modifier_add_node_group", wm::OpCallContext::InvokeDefault, layout);
+        *asset, "OBJECT_OT_modifier_add_node_group", wm::OpCallContext::InvokeDefault, layout);
   }
 
   catalog_item->foreach_child([&](const asset_system::AssetCatalogTreeItem &item) {
@@ -153,12 +153,12 @@ static bool unassigned_local_poll(const Main &bmain)
 
 static void unassigned_assets_draw(const bContext *C, Menu *menu)
 {
-  Main &bmain = *CTX_data_main(C);
-  asset::AssetItemTree &tree = *get_static_item_tree();
+  const Main &bmain = *CTX_data_main(C);
+  const asset::AssetItemTree &tree = get_static_item_tree();
   ui::Layout &layout = *menu->layout;
   wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_modifier_add_node_group", true);
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
-    asset::draw_asset_menu_item(asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
+    asset::draw_asset_menu_item(*asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
   }
 
   bool first = true;
@@ -185,7 +185,7 @@ static void unassigned_assets_draw(const bContext *C, Menu *menu)
 
     PointerRNA props_ptr = layout.op(
         ot, group.id.name + 2, ICON_NONE, wm::OpCallContext::InvokeDefault, UI_ITEM_NONE);
-    WM_operator_properties_id_lookup_set_from_id(&props_ptr, &group.id);
+    WM_operator_properties_id_lookup_set_from_id(&props_ptr, group.id);
   }
 }
 
@@ -199,7 +199,7 @@ static void root_catalogs_draw(const bContext *C, Menu *menu)
 
   const bool loading_finished = all_loading_finished();
 
-  asset::AssetItemTree &tree = *get_static_item_tree();
+  asset::AssetItemTree &tree = get_static_item_tree();
   tree = build_catalog_tree(*C);
   if (tree.catalogs.is_empty() && loading_finished) {
     return;
@@ -288,7 +288,7 @@ static bNodeTree *get_node_group(const bContext &C, PointerRNA &ptr, ReportList 
 static wmOperatorStatus modifier_add_asset_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   Vector<PointerRNA> objects = modifier_get_edit_objects(*C, *op);
   if (objects.is_empty()) {
@@ -311,7 +311,7 @@ static wmOperatorStatus modifier_add_asset_exec(bContext *C, wmOperator *op)
     changed = true;
     nmd->node_group = node_group;
     id_us_plus(&node_group->id);
-    MOD_nodes_update_interface(*bmain, object, nmd);
+    MOD_nodes_update_interface(*bmain, *object, *nmd);
 
     /* Don't show the data-block selector since it's not usually necessary for assets. */
     nmd->flag |= NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR;
@@ -324,7 +324,7 @@ static wmOperatorStatus modifier_add_asset_exec(bContext *C, wmOperator *op)
     STRNCPY_UTF8(nmd->modifier.name, DATA_(node_group->id.name + 2));
     BKE_modifier_unique_name(&object->modifiers, &nmd->modifier);
 
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, object);
   }
 
   if (!changed) {
@@ -338,14 +338,14 @@ static wmOperatorStatus modifier_add_asset_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  if (event->modifier & KM_ALT || CTX_wm_view3d(C)) {
+  if (event->modifier & KM_ALT || CTX_wm_view3d(*C)) {
     RNA_boolean_set(op->ptr, "use_selected_objects", true);
   }
   return modifier_add_asset_exec(C, op);
 }
 
 static std::string modifier_add_asset_get_description(bContext *C,
-                                                      wmOperatorType * /*ot*/,
+                                                      wmOperatorType & /*ot*/,
                                                       PointerRNA *ptr)
 {
   const asset_system::AssetRepresentation *asset =
@@ -373,8 +373,8 @@ static void OBJECT_OT_modifier_add_node_group(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   asset::operator_asset_reference_props_register(*ot->srna);
-  WM_operator_properties_id_lookup(ot, false);
-  modifier_register_use_selected_objects_prop(ot);
+  WM_operator_properties_id_lookup(*ot, false);
+  modifier_register_use_selected_objects_prop(*ot);
 }
 
 static MenuType modifier_add_unassigned_assets_menu_type()
@@ -422,7 +422,7 @@ void ui_template_modifier_asset_menu_items(const bContext &C,
                                            const StringRef catalog_path,
                                            const bool skip_essentials)
 {
-  asset::AssetItemTree &tree = *get_static_item_tree();
+  asset::AssetItemTree &tree = get_static_item_tree();
   tree = build_catalog_tree(C);
   if (tree.catalogs.is_empty() && all_loading_finished()) {
     return;
@@ -432,7 +432,7 @@ void ui_template_modifier_asset_menu_items(const bContext &C,
   if (!item) {
     return;
   }
-  asset_system::AssetLibrary *all_library = asset::list::library_get_once_available(
+  const asset_system::AssetLibrary *all_library = asset::list::library_get_once_available(
       asset_system::all_library_reference());
   if (!all_library) {
     return;

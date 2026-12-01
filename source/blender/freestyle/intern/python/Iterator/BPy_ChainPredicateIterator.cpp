@@ -133,14 +133,14 @@ static int ChainPredicateIterator_init(BPy_ChainPredicateIterator *self,
                                        &PyBool_Type,
                                        &obj6))
   {
-    UnaryPredicate1D *up1D = ((BPy_UnaryPredicate1D *)obj1)->up1D;
-    BinaryPredicate1D *bp1D = ((BPy_BinaryPredicate1D *)obj2)->bp1D;
+    UnaryPredicate1D &up1D = *((BPy_UnaryPredicate1D *)obj1)->up1D;
+    BinaryPredicate1D &bp1D = *((BPy_BinaryPredicate1D *)obj2)->bp1D;
     bool restrict_to_selection = (!obj3) ? true : bool_from_PyBool(obj3);
     bool restrict_to_unvisited = (!obj4) ? true : bool_from_PyBool(obj4);
     ViewEdge *begin = (!obj5 || obj5 == Py_None) ? nullptr : ((BPy_ViewEdge *)obj5)->ve;
     bool orientation = (!obj6) ? true : bool_from_PyBool(obj6);
     self->cp_it = new ChainPredicateIterator(
-        *up1D, *bp1D, restrict_to_selection, restrict_to_unvisited, begin, orientation);
+        up1D, bp1D, restrict_to_selection, restrict_to_unvisited, begin, orientation);
     self->upred = obj1;
     self->bpred = obj2;
     Py_INCREF(self->upred);

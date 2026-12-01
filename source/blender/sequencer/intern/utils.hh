@@ -17,7 +17,7 @@ struct Strip;
 
 namespace seq {
 
-bool sequencer_strip_generates_image(Strip *strip);
+bool sequencer_strip_generates_image(const Strip &strip);
 
 struct MovieReaderDeleter {
   void operator()(MovieReader *reader) const;

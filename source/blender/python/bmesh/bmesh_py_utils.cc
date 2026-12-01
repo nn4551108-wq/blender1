@@ -79,10 +79,10 @@ static PyObject *bpy_bm_utils_vert_collapse_edge(PyObject * /*self*/, PyObject *
 
   bm = py_edge->bm;
 
-  e_new = BM_vert_collapse_edge(bm, py_edge->e, py_vert->v, true, true, true);
+  e_new = BM_vert_collapse_edge(*bm, *py_edge->e, *py_vert->v, true, true, true);
 
   if (e_new) {
-    return BPy_BMEdge_CreatePyObject(bm, e_new);
+    return BPy_BMEdge_CreatePyObject(*bm, *e_new);
   }
 
   PyErr_SetString(PyExc_ValueError,
@@ -155,10 +155,10 @@ static PyObject *bpy_bm_utils_vert_collapse_faces(PyObject * /*self*/, PyObject 
   bm = py_edge->bm;
 
   e_new = BM_vert_collapse_faces(
-      bm, py_edge->e, py_vert->v, clamp_f(fac, 0.0f, 1.0f), true, do_join_faces, true, true);
+      *bm, *py_edge->e, *py_vert->v, clamp_f(fac, 0.0f, 1.0f), true, do_join_faces, true, true);
 
   if (e_new) {
-    return BPy_BMEdge_CreatePyObject(bm, e_new);
+    return BPy_BMEdge_CreatePyObject(*bm, *e_new);
   }
 
   PyErr_SetString(PyExc_ValueError,
@@ -196,7 +196,7 @@ static PyObject *bpy_bm_utils_vert_dissolve(PyObject * /*self*/, PyObject *args)
 
   bm = py_vert->bm;
 
-  return PyBool_FromLong(BM_vert_dissolve(bm, py_vert->v));
+  return PyBool_FromLong(BM_vert_dissolve(bm, *py_vert->v));
 }
 
 PyDoc_STRVAR(
@@ -306,13 +306,13 @@ static PyObject *bpy_bm_utils_vert_separate(PyObject * /*self*/, PyObject *args)
   /* Edges to split. */
   Py_ssize_t edge_array_num;
   BMEdge **edge_array = BPy_BMEdge_PySeq_As_Array(
-      &bm, edge_seq, 0, PY_SSIZE_T_MAX, &edge_array_num, true, true, error_prefix);
+      &bm, edge_seq, 0, PY_SSIZE_T_MAX, edge_array_num, true, true, error_prefix);
 
   if (edge_array == nullptr) {
     return nullptr;
   }
 
-  BM_vert_separate(bm, py_vert->v, edge_array, edge_array_num, false, &elem, &elem_len);
+  BM_vert_separate(bm, *py_vert->v, edge_array, edge_array_num, false, &elem, &elem_len);
   /* return collected verts */
   ret = BPy_BMVert_Array_As_Tuple(bm, elem, elem_len);
   MEM_delete(elem);
@@ -373,12 +373,12 @@ static PyObject *bpy_bm_utils_edge_split(PyObject * /*self*/, PyObject *args)
 
   bm = py_edge->bm;
 
-  v_new = BM_edge_split(bm, py_edge->e, py_vert->v, &e_new, clamp_f(fac, 0.0f, 1.0f));
+  v_new = BM_edge_split(*bm, py_edge->e, py_vert->v, &e_new, clamp_f(fac, 0.0f, 1.0f));
 
   if (v_new && e_new) {
     PyObject *ret = PyTuple_New(2);
     PyTuple_SET_ITEMS(
-        ret, BPy_BMEdge_CreatePyObject(bm, e_new), BPy_BMVert_CreatePyObject(bm, v_new));
+        ret, BPy_BMEdge_CreatePyObject(*bm, *e_new), BPy_BMVert_CreatePyObject(*bm, *v_new));
     return ret;
   }
 
@@ -426,10 +426,10 @@ static PyObject *bpy_bm_utils_edge_rotate(PyObject * /*self*/, PyObject *args)
 
   bm = py_edge->bm;
 
-  e_new = BM_edge_rotate(bm, py_edge->e, do_ccw, 0);
+  e_new = BM_edge_rotate(bm, *py_edge->e, do_ccw, 0);
 
   if (e_new) {
-    return BPy_BMEdge_CreatePyObject(bm, e_new);
+    return BPy_BMEdge_CreatePyObject(*bm, *e_new);
   }
 
   Py_RETURN_NONE;
@@ -557,7 +557,7 @@ static PyObject *bpy_bm_utils_face_split(PyObject * /*self*/, PyObject *args, Py
   if (ncoords) {
     f_new = BM_face_split_n(bm,
                             py_face->f,
-                            l_a,
+                            *l_a,
                             l_b,
                             (float (*)[3])coords,
                             ncoords,
@@ -566,9 +566,9 @@ static PyObject *bpy_bm_utils_face_split(PyObject * /*self*/, PyObject *args, Py
     PyMem_Free(coords);
   }
   else {
-    f_new = BM_face_split(bm,
+    f_new = BM_face_split(*bm,
                           py_face->f,
-                          l_a,
+                          *l_a,
                           l_b,
                           &l_new,
                           py_edge_source ? py_edge_source->e : nullptr,
@@ -578,7 +578,7 @@ static PyObject *bpy_bm_utils_face_split(PyObject * /*self*/, PyObject *args, Py
   if (f_new && l_new) {
     PyObject *ret = PyTuple_New(2);
     PyTuple_SET_ITEMS(
-        ret, BPy_BMFace_CreatePyObject(bm, f_new), BPy_BMLoop_CreatePyObject(bm, l_new));
+        ret, BPy_BMFace_CreatePyObject(*bm, *f_new), BPy_BMLoop_CreatePyObject(*bm, *l_new));
     return ret;
   }
 
@@ -635,7 +635,7 @@ static PyObject *bpy_bm_utils_face_split_edgenet(PyObject * /*self*/, PyObject *
 
   Py_ssize_t edge_array_num;
   BMEdge **edge_array = BPy_BMEdge_PySeq_As_Array(
-      &bm, edge_seq, 1, PY_SSIZE_T_MAX, &edge_array_num, true, true, error_prefix);
+      &bm, edge_seq, 1, PY_SSIZE_T_MAX, edge_array_num, true, true, error_prefix);
 
   if (edge_array == nullptr) {
     return nullptr;
@@ -692,7 +692,7 @@ static PyObject *bpy_bm_utils_face_join(PyObject * /*self*/, PyObject *args)
 
   Py_ssize_t face_seq_len = 0;
   BMFace **face_array = BPy_BMFace_PySeq_As_Array(
-      &bm, py_face_array, 2, PY_SSIZE_T_MAX, &face_seq_len, true, true, error_prefix);
+      &bm, py_face_array, 2, PY_SSIZE_T_MAX, face_seq_len, true, true, error_prefix);
   if (face_array == nullptr) {
     return nullptr; /* error will be set */
   }
@@ -700,7 +700,7 @@ static PyObject *bpy_bm_utils_face_join(PyObject * /*self*/, PyObject *args)
   /* Go ahead and join the face!
    * --------------------------- */
   BMFace *f_double;
-  f_new = BM_faces_join(bm, face_array, int(face_seq_len), do_remove, &f_double);
+  f_new = BM_faces_join(*bm, face_array, int(face_seq_len), do_remove, &f_double);
   /* See #BM_faces_join note on callers asserting when `r_double` is non-null. */
   BLI_assert_msg(f_double == nullptr,
                  "Doubled face detected at " AT ". Resulting mesh may be corrupt.");
@@ -708,7 +708,7 @@ static PyObject *bpy_bm_utils_face_join(PyObject * /*self*/, PyObject *args)
   PyMem_FREE(face_array);
 
   if (f_new) {
-    return BPy_BMFace_CreatePyObject(bm, f_new);
+    return BPy_BMFace_CreatePyObject(*bm, *f_new);
   }
 
   Py_RETURN_NONE;
@@ -769,7 +769,7 @@ static PyObject *bpy_bm_utils_face_vert_separate(PyObject * /*self*/, PyObject *
   v_new = BM_face_loop_separate(bm, l);
 
   if (v_new != v_old) {
-    return BPy_BMVert_CreatePyObject(bm, v_new);
+    return BPy_BMVert_CreatePyObject(*bm, *v_new);
   }
 
   Py_RETURN_NONE;
@@ -833,7 +833,7 @@ static PyObject *bpy_bm_utils_loop_separate(PyObject * /*self*/, BPy_BMLoop *val
   v_new = BM_face_loop_separate(bm, l);
 
   if (v_new != v_old) {
-    return BPy_BMVert_CreatePyObject(bm, v_new);
+    return BPy_BMVert_CreatePyObject(*bm, *v_new);
   }
 
   Py_RETURN_NONE;
@@ -904,13 +904,13 @@ static PyObject *bpy_bm_utils_uv_select_check(PyObject * /*self*/, PyObject *arg
 
   BMesh *bm = py_bm->bm;
   if (check_sync) {
-    if (bpy_bm_check_uv_select_sync_valid(bm, error_prefix) == -1) {
+    if (bpy_bm_check_uv_select_sync_valid(*bm, error_prefix) == -1) {
       return nullptr;
     }
   }
 
   const int cd_loop_uv_offset = check_contiguous ?
-                                    CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2) :
+                                    CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2) :
                                     -1;
   if (check_contiguous) {
     if (cd_loop_uv_offset == -1) {
@@ -937,7 +937,7 @@ static PyObject *bpy_bm_utils_uv_select_check(PyObject * /*self*/, PyObject *arg
   ((void)0)
 
   {
-    UVSelectValidateInfo_Sync &info_sub = info.sync;
+    const UVSelectValidateInfo_Sync &info_sub = info.sync;
     DICT_ADD_INT_MEMBER(info_sub, count_uv_vert_any_selected_with_vert_unselected);
     DICT_ADD_INT_MEMBER(info_sub, count_uv_vert_none_selected_with_vert_selected);
 
@@ -946,7 +946,7 @@ static PyObject *bpy_bm_utils_uv_select_check(PyObject * /*self*/, PyObject *arg
   }
 
   if (check_flush) {
-    UVSelectValidateInfo_Flush &info_sub = info.flush;
+    const UVSelectValidateInfo_Flush &info_sub = info.flush;
     DICT_ADD_INT_MEMBER(info_sub, count_uv_edge_selected_with_any_verts_unselected);
     DICT_ADD_INT_MEMBER(info_sub, count_uv_edge_unselected_with_all_verts_selected);
 
@@ -958,13 +958,13 @@ static PyObject *bpy_bm_utils_uv_select_check(PyObject * /*self*/, PyObject *arg
   }
 
   if (check_contiguous) {
-    UVSelectValidateInfo_Contiguous &info_sub = info.contiguous;
+    const UVSelectValidateInfo_Contiguous &info_sub = info.contiguous;
     DICT_ADD_INT_MEMBER(info_sub, count_uv_vert_non_contiguous_selected);
     DICT_ADD_INT_MEMBER(info_sub, count_uv_edge_non_contiguous_selected);
   }
 
   if (check_flush && check_contiguous) {
-    UVSelectValidateInfo_FlushAndContiguous &info_sub = info.flush_contiguous;
+    const UVSelectValidateInfo_FlushAndContiguous &info_sub = info.flush_contiguous;
     DICT_ADD_INT_MEMBER(info_sub, count_uv_vert_isolated_in_edge_or_face_mode);
     DICT_ADD_INT_MEMBER(info_sub, count_uv_vert_isolated_in_face_mode);
     DICT_ADD_INT_MEMBER(info_sub, count_uv_edge_isolated_in_face_mode);

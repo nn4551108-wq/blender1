@@ -64,7 +64,7 @@ struct UvElementMap;
  * (length of total verts).
  */
 void EDBM_verts_mirror_cache_begin_ex(EditMesh *em,
-                                      BMesh *bm,
+                                      BMesh &bm,
                                       int axis,
                                       bool use_self,
                                       bool use_select,
@@ -73,36 +73,39 @@ void EDBM_verts_mirror_cache_begin_ex(EditMesh *em,
                                       float maxdist,
                                       int *r_index);
 void EDBM_verts_mirror_cache_begin(EditMesh *em,
-                                   BMesh *bm,
+                                   BMesh &bm,
                                    int axis,
                                    bool use_self,
                                    bool use_select,
                                    bool respecthide,
                                    bool use_topology);
-void EDBM_verts_mirror_apply(EditMesh *em, BMesh *bm, int sel_from, int sel_to);
-BMVert *EDBM_verts_mirror_get(EditMesh *em, BMesh *bm, BMVert *v);
-BMEdge *EDBM_verts_mirror_get_edge(EditMesh *em, BMesh *bm, BMEdge *e);
-BMFace *EDBM_verts_mirror_get_face(EditMesh *em, BMesh *bm, BMFace *f);
-void EDBM_verts_mirror_cache_clear(EditMesh *em, BMesh *bm, BMVert *v);
-void EDBM_verts_mirror_cache_end(EditMesh *em);
+void EDBM_verts_mirror_apply(EditMesh *em, BMesh &bm, int sel_from, int sel_to);
+BMVert *EDBM_verts_mirror_get(EditMesh &em, BMesh &bm, BMVert &v);
+BMEdge *EDBM_verts_mirror_get_edge(EditMesh &em, BMesh &bm, BMEdge &e);
+BMFace *EDBM_verts_mirror_get_face(EditMesh &em, BMesh &bm, BMFace *f);
+void EDBM_verts_mirror_cache_clear(EditMesh &em, const BMesh &bm, BMVert &v);
+void EDBM_verts_mirror_cache_end(EditMesh &em);
 
-void EDBM_mesh_normals_update_ex(BMesh *bm, const BMeshNormalsUpdate_Params *params);
-void EDBM_mesh_normals_update(BMesh *bm);
+void EDBM_mesh_normals_update_ex(BMesh &bm, const BMeshNormalsUpdate_Params &params);
+void EDBM_mesh_normals_update(BMesh &bm);
 
-void EDBM_selectmode_to_scene(bContext *C);
+void EDBM_selectmode_to_scene(const bContext *C);
 /**
  * Put the object's mesh into edit mode.
  *
  * \param add_key_index: Whether the #BMesh will need #CD_SHAPE_KEYINDEX to track vertex identity,
  * for hooks and vertex parents on a mesh with no shape keys.
  */
-void EDBM_mesh_make(Object *ob, int select_mode, bool add_key_index);
+void EDBM_mesh_make(Object &ob, int select_mode, bool add_key_index);
 /** Replaces the edit-mesh in the object with a new one based on the given mesh. */
-void EDBM_mesh_make_from_mesh(Object *ob, Mesh *src_mesh, int select_mode, bool add_key_index);
+void EDBM_mesh_make_from_mesh(Object &ob,
+                              const Mesh *src_mesh,
+                              int select_mode,
+                              bool add_key_index);
 /**
  * Should only be called on the active edit-mesh, otherwise call #BKE_editmesh_free_data.
  */
-void EDBM_mesh_free_data(EditMesh *em);
+void EDBM_mesh_free_data(EditMesh &em);
 /**
  * \warning This can invalidate the #Mesh runtime cache of other objects (for linked duplicates).
  * Most callers should run #DEG_id_tag_update on `ob->data`, see: #46738, #46913.
@@ -111,8 +114,8 @@ void EDBM_mesh_free_data(EditMesh *em);
  * Updates hook and vertex-parent indices for the topology changes made since edit mode was
  * entered or the last load.
  */
-void EDBM_mesh_load_ex(Main *bmain, Object *ob, bool free_data);
-void EDBM_mesh_load(Main *bmain, Object *ob);
+void EDBM_mesh_load_ex(Main *bmain, Object &ob, bool free_data);
+void EDBM_mesh_load(Main *bmain, Object &ob);
 
 /**
  * flushes based on the current select mode. If in vertex select mode,
@@ -120,11 +123,11 @@ void EDBM_mesh_load(Main *bmain, Object *ob);
  * edges select/deselect faces and vertices, and in face select mode faces select/deselect
  * edges and vertices.
  */
-void EDBM_select_more(BMesh *bm, short selectmode, bool use_face_step);
-void EDBM_select_less(BMesh *bm, short selectmode, bool use_face_step);
+void EDBM_select_more(BMesh &bm, short selectmode, bool use_face_step);
+void EDBM_select_less(BMesh &bm, short selectmode, bool use_face_step);
 
-void EDBM_selectmode_flush_ex(BMesh *bm, short selectmode);
-void EDBM_selectmode_flush(BMesh *bm, short selectmode);
+void EDBM_selectmode_flush_ex(BMesh &bm, short selectmode);
+void EDBM_selectmode_flush(BMesh &bm, short selectmode);
 
 /**
  * Mode independent selection/de-selection flush from vertices.
@@ -132,7 +135,7 @@ void EDBM_selectmode_flush(BMesh *bm, short selectmode);
  * \param select: When true, flush the selection state to de-selected elements,
  * otherwise perform the opposite, flushing de-selection.
  */
-void EDBM_select_flush_from_verts(BMesh *bm, short selectmode, bool select);
+void EDBM_select_flush_from_verts(BMesh &bm, short selectmode, bool select);
 
 /**
  * Swap is 0 or 1, if 1 it hides not selected.
@@ -149,17 +152,17 @@ struct EDBMUpdate_Params {
 /**
  * So many tools call these that we better make it a generic function.
  */
-void EDBM_update(Mesh *mesh, const EDBMUpdate_Params *params);
+void EDBM_update(Mesh &mesh, const EDBMUpdate_Params &params);
 /**
  * Bad level call from Python API.
  */
-void EDBM_update_extern(Mesh *mesh, bool do_tessellation, bool is_destructive);
+void EDBM_update_extern(Mesh &mesh, bool do_tessellation, bool is_destructive);
 
 /**
  * A specialized vert map used by stitch operator.
  */
-UvElementMap *BM_uv_element_map_create(BMesh *bm,
-                                       const Scene *scene,
+UvElementMap *BM_uv_element_map_create(BMesh &bm,
+                                       const Scene &scene,
                                        bool uv_selected,
                                        bool use_winding,
                                        bool use_seams,
@@ -173,60 +176,63 @@ void BM_uv_element_map_free(UvElementMap *element_map);
  * \param l: The loop to search for.
  * \return The #UvElement associated with #l, or NULL if not found. (e.g. the vertex is hidden.)
  */
-UvElement *BM_uv_element_get(const UvElementMap *element_map, const BMLoop *l);
-UvElement *BM_uv_element_get_head(UvElementMap *element_map, UvElement *child);
-int BM_uv_element_get_unique_index(UvElementMap *element_map, UvElement *child);
+UvElement *BM_uv_element_get(const UvElementMap &element_map, const BMLoop &l);
+UvElement *BM_uv_element_get_head(UvElementMap *element_map, const UvElement *child);
+int BM_uv_element_get_unique_index(UvElementMap &element_map, const UvElement *child);
 
-UvElement **BM_uv_element_map_ensure_head_table(UvElementMap *element_map);
-int *BM_uv_element_map_ensure_unique_index(UvElementMap *element_map);
+UvElement **BM_uv_element_map_ensure_head_table(UvElementMap &element_map);
+int *BM_uv_element_map_ensure_unique_index(UvElementMap &element_map);
 
 /**
  * Can we edit UVs for this mesh?
  */
-bool EDBM_uv_check(const Mesh *mesh);
+bool EDBM_uv_check(const Mesh &mesh);
 
-void BM_uv_vert_map_free(UvVertMap *vmap);
-UvMapVert *BM_uv_vert_map_at_index(UvVertMap *vmap, unsigned int v);
+void BM_uv_vert_map_free(const UvVertMap *vmap);
+UvMapVert *BM_uv_vert_map_at_index(UvVertMap &vmap, unsigned int v);
 /**
  * Return a new #UvVertMap from the edit-mesh.
  */
-UvVertMap *BM_uv_vert_map_create(BMesh *bm, bool use_select, bool respect_hide);
+UvVertMap *BM_uv_vert_map_create(BMesh &bm, bool use_select, bool respect_hide);
 
 void EDBM_flag_enable_all(BMesh *bm, char hflag);
 void EDBM_flag_disable_all(BMesh *bm, char hflag);
 
 /** \copydoc #BM_uvselect_clear */
-bool EDBM_uvselect_clear(BMesh *bm);
+bool EDBM_uvselect_clear(BMesh &bm);
 
-bool BMBVH_EdgeVisible(const BMBVHTree *tree,
-                       const BMEdge *e,
+bool BMBVH_EdgeVisible(const BMBVHTree &tree,
+                       const BMEdge &e,
                        const Depsgraph *depsgraph,
-                       const ARegion *region,
+                       const ARegion &region,
                        const View3D *v3d,
-                       const Object *obedit);
+                       const Object &obedit);
 
-void EDBM_project_snap_verts(bContext *C, Depsgraph *depsgraph, ARegion *region, Object *obedit);
+void EDBM_project_snap_verts(const bContext *C,
+                             Depsgraph *depsgraph,
+                             ARegion &region,
+                             Object &obedit);
 
 /* `editmesh_automerge.cc` */
 
 /** \return true if a change is made. */
 bool EDBM_automerge(Object *obedit, bool update, char hflag, float dist, bool use_centroid);
 /** \return true if a change is made. */
-bool EDBM_automerge_connected(Object *obedit, bool update, char hflag, float dist);
+bool EDBM_automerge_connected(Object &obedit, bool update, char hflag, float dist);
 
 /** \return true if a change is made. */
 bool EDBM_automerge_and_split(
-    Object *obedit, bool split_edges, bool split_faces, bool update, char hflag, float dist);
+    Object &obedit, bool split_edges, bool split_faces, bool update, char hflag, float dist);
 
 /* `editmesh_undo.cc` */
 
 /** Export for ED_undo_sys. */
-void ED_mesh_undosys_type(UndoType *ut);
+void ED_mesh_undosys_type(UndoType &ut);
 
 /* `editmesh_select.cc` */
 
 void EDBM_select_mirrored(
-    EditMesh *em, Mesh *mesh, int axis, bool extend, int *r_totmirr, int *r_totfail);
+    EditMesh &em, Mesh &mesh, int axis, bool extend, int &r_totmirr, int &r_totfail);
 
 /**
  * Nearest vertex under the cursor.
@@ -239,23 +245,23 @@ void EDBM_select_mirrored(
  * - When false, unselected vertices are given the bias.
  * \param use_cycle: Cycle over elements within #FIND_NEAR_CYCLE_THRESHOLD_MIN in order of index.
  */
-BMVert *EDBM_vert_find_nearest_ex(ViewContext *vc,
-                                  float *dist_px_manhattan_p,
+BMVert *EDBM_vert_find_nearest_ex(ViewContext &vc,
+                                  float &dist_px_manhattan_p,
                                   bool use_select_bias,
                                   bool use_cycle,
                                   Span<Base *> bases,
                                   uint *r_base_index);
-BMVert *EDBM_vert_find_nearest(ViewContext *vc, float *dist_px_manhattan_p);
+BMVert *EDBM_vert_find_nearest(ViewContext &vc, float &dist_px_manhattan_p);
 
-BMEdge *EDBM_edge_find_nearest_ex(ViewContext *vc,
-                                  float *dist_px_manhattan,
+BMEdge *EDBM_edge_find_nearest_ex(ViewContext &vc,
+                                  float &dist_px_manhattan,
                                   float *r_dist_center,
                                   bool use_select_bias,
                                   bool use_cycle,
                                   BMEdge **r_eed_zbuf,
                                   Span<Base *> bases,
                                   uint *r_base_index);
-BMEdge *EDBM_edge_find_nearest(ViewContext *vc, float *dist_px_manhattan_p);
+BMEdge *EDBM_edge_find_nearest(ViewContext &vc, float &dist_px_manhattan_p);
 
 /**
  * \param use_zbuf_single_px: Special case, when using the back-buffer selection,
@@ -264,8 +270,8 @@ BMEdge *EDBM_edge_find_nearest(ViewContext *vc, float *dist_px_manhattan_p);
  * it's reasonable that some callers might want to expand the region too. So add an argument to do
  * this,
  */
-BMFace *EDBM_face_find_nearest_ex(ViewContext *vc,
-                                  float *dist_px_manhattan,
+BMFace *EDBM_face_find_nearest_ex(ViewContext &vc,
+                                  float &dist_px_manhattan,
                                   float *r_dist_center,
                                   bool use_zbuf_single_px,
                                   bool use_select_bias,
@@ -273,33 +279,33 @@ BMFace *EDBM_face_find_nearest_ex(ViewContext *vc,
                                   BMFace **r_efa_zbuf,
                                   Span<Base *> bases,
                                   uint *r_base_index);
-BMFace *EDBM_face_find_nearest(ViewContext *vc, float *dist_px_manhattan_p);
+BMFace *EDBM_face_find_nearest(ViewContext &vc, float &dist_px_manhattan_p);
 
-bool EDBM_unified_findnearest(ViewContext *vc,
+bool EDBM_unified_findnearest(ViewContext &vc,
                               Span<Base *> bases,
-                              int *r_base_index,
+                              int &r_base_index,
                               BMVert **r_eve,
                               BMEdge **r_eed,
                               BMFace **r_efa);
 
-bool EDBM_unified_findnearest_from_raycast(ViewContext *vc,
+bool EDBM_unified_findnearest_from_raycast(ViewContext &vc,
                                            Span<Base *> bases,
                                            bool use_boundary_vertices,
                                            bool use_boundary_edges,
-                                           int *r_base_index_vert,
-                                           int *r_base_index_edge,
-                                           int *r_base_index_face,
+                                           int &r_base_index_vert,
+                                           int &r_base_index_edge,
+                                           int &r_base_index_face,
                                            BMVert **r_eve,
                                            BMEdge **r_eed,
                                            BMFace **r_efa);
 
-bool EDBM_select_pick(bContext *C, const int mval[2], const SelectPick_Params &params);
+bool EDBM_select_pick(const bContext &C, const int mval[2], const SelectPick_Params &params);
 
 /**
  * When switching select mode, makes sure selection is consistent for editing
  * also for paranoia checks to make sure edge or face mode works.
  */
-void EDBM_selectmode_set(EditMesh *em, BMesh *bm, short selectmode);
+void EDBM_selectmode_set(EditMesh &em, BMesh &bm, short selectmode);
 /**
  * Expand & Contract the Selection
  * (used when changing modes and Ctrl key held)
@@ -314,25 +320,25 @@ void EDBM_selectmode_set(EditMesh *em, BMesh *bm, short selectmode);
  * - face -> vert
  * - edge -> vert
  */
-void EDBM_selectmode_convert(BMesh *bm, short selectmode_old, short selectmode_new);
+void EDBM_selectmode_convert(BMesh &bm, short selectmode_old, short selectmode_new);
 
 /**
  * Select-mode setting utility.
  * This operates on tool-settings and all objects passed in.
  */
-bool EDBM_selectmode_set_multi_ex(Scene *scene, Span<Object *> objects, const short selectmode);
+bool EDBM_selectmode_set_multi_ex(Scene &scene, Span<Object *> objects, const short selectmode);
 /**
  * High level select-mode setting utility.
  * This operates on tool-settings and all edit-mode objects.
  */
-bool EDBM_selectmode_set_multi(bContext *C, short selectmode);
+bool EDBM_selectmode_set_multi(const bContext *C, short selectmode);
 /**
  * User facing function, handles notification.
  *
  * \param selectmode_toggle: The mode to adjust based on `action`, must not contain mixed flags.
  */
 bool EDBM_selectmode_toggle_multi(
-    bContext *C, short selectmode_toggle, int action, bool use_extend, bool use_expand);
+    const bContext *C, short selectmode_toggle, int action, bool use_extend, bool use_expand);
 
 /**
  * Use to disable a select-mode if its enabled, Using another mode as a fallback
@@ -341,23 +347,23 @@ bool EDBM_selectmode_toggle_multi(
  * \return true if the mode is changed.
  */
 bool EDBM_selectmode_disable(
-    Scene *scene, EditMesh *em, BMesh *bm, short selectmode_disable, short selectmode_fallback);
+    Scene *scene, EditMesh &em, BMesh *bm, short selectmode_disable, short selectmode_fallback);
 
-bool EDBM_deselect_by_material(BMesh *bm, short index, bool select);
+bool EDBM_deselect_by_material(BMesh &bm, short index, bool select);
 
-void EDBM_select_toggle_all(BMesh *bm);
+void EDBM_select_toggle_all(BMesh &bm);
 
-void EDBM_select_swap(EditMesh *em, BMesh *bm); /* exported for UV */
-bool EDBM_select_interior_faces(BMesh *bm);
-ViewContext em_setup_viewcontext(bContext *C); /* rename? */
+void EDBM_select_swap(const EditMesh *em, BMesh &bm); /* exported for UV */
+bool EDBM_select_interior_faces(BMesh &bm);
+ViewContext em_setup_viewcontext(const bContext &C); /* rename? */
 
 bool EDBM_mesh_deselect_all_multi_ex(Span<Base *> bases);
-bool EDBM_mesh_deselect_all_multi(bContext *C);
+bool EDBM_mesh_deselect_all_multi(const bContext &C);
 bool EDBM_selectmode_disable_multi_ex(Scene *scene,
                                       Span<Base *> bases,
                                       short selectmode_disable,
                                       short selectmode_fallback);
-bool EDBM_selectmode_disable_multi(bContext *C,
+bool EDBM_selectmode_disable_multi(const bContext &C,
                                    short selectmode_disable,
                                    short selectmode_fallback);
 
@@ -365,12 +371,12 @@ bool EDBM_selectmode_disable_multi(bContext *C,
 
 struct EditMesh_PreSelEdgeRing;
 EditMesh_PreSelEdgeRing *EDBM_preselect_edgering_create();
-void EDBM_preselect_edgering_destroy(EditMesh_PreSelEdgeRing *psel);
-void EDBM_preselect_edgering_clear(EditMesh_PreSelEdgeRing *psel);
-void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float matrix[4][4]);
-void EDBM_preselect_edgering_update_from_edge(EditMesh_PreSelEdgeRing *psel,
+void EDBM_preselect_edgering_destroy(EditMesh_PreSelEdgeRing &psel);
+void EDBM_preselect_edgering_clear(EditMesh_PreSelEdgeRing &psel);
+void EDBM_preselect_edgering_draw(const EditMesh_PreSelEdgeRing &psel, const float matrix[4][4]);
+void EDBM_preselect_edgering_update_from_edge(EditMesh_PreSelEdgeRing &psel,
                                               BMesh *bm,
-                                              BMEdge *eed_start,
+                                              BMEdge &eed_start,
                                               int previewlines,
                                               Span<float3> vert_positions);
 
@@ -383,20 +389,23 @@ enum eEditMesh_PreSelPreviewAction {
   PRESELECT_ACTION_DELETE = 3,
 };
 
-EditMesh_PreSelElem *EDBM_preselect_elem_create();
-void EDBM_preselect_elem_destroy(EditMesh_PreSelElem *psel);
-void EDBM_preselect_elem_clear(EditMesh_PreSelElem *psel);
-void EDBM_preselect_preview_clear(EditMesh_PreSelElem *psel);
-void EDBM_preselect_elem_draw(EditMesh_PreSelElem *psel, const float matrix[4][4]);
-void EDBM_preselect_elem_update_from_single(EditMesh_PreSelElem *psel,
+EditMesh_PreSelElem &EDBM_preselect_elem_create();
+void EDBM_preselect_elem_destroy(EditMesh_PreSelElem &psel);
+void EDBM_preselect_elem_clear(EditMesh_PreSelElem &psel);
+void EDBM_preselect_preview_clear(EditMesh_PreSelElem &psel);
+void EDBM_preselect_elem_draw(const EditMesh_PreSelElem &psel, const float matrix[4][4]);
+void EDBM_preselect_elem_update_from_single(EditMesh_PreSelElem &psel,
                                             BMesh *bm,
-                                            BMElem *ele,
+                                            BMElem &ele,
                                             Span<float3> vert_positions);
 
-void EDBM_preselect_elem_update_preview(
-    EditMesh_PreSelElem *psel, ViewContext *vc, BMesh *bm, BMElem *ele, const int mval[2]);
-void EDBM_preselect_action_set(EditMesh_PreSelElem *psel, eEditMesh_PreSelPreviewAction action);
-eEditMesh_PreSelPreviewAction EDBM_preselect_action_get(EditMesh_PreSelElem *psel);
+void EDBM_preselect_elem_update_preview(EditMesh_PreSelElem &psel,
+                                        const ViewContext &vc,
+                                        const BMesh *bm,
+                                        BMElem &ele,
+                                        const int mval[2]);
+void EDBM_preselect_action_set(EditMesh_PreSelElem &psel, eEditMesh_PreSelPreviewAction action);
+eEditMesh_PreSelPreviewAction EDBM_preselect_action_get(const EditMesh_PreSelElem &psel);
 
 /**
  * Extrudes individual edges.
@@ -411,7 +420,7 @@ void ED_operatormacros_mesh();
 /**
  * Note mesh keymap also for other space?
  */
-void ED_keymap_mesh(wmKeyConfig *keyconf);
+void ED_keymap_mesh(wmKeyConfig &keyconf);
 
 /* `editface.cc` */
 
@@ -419,62 +428,62 @@ void ED_keymap_mesh(wmKeyConfig *keyconf);
  * Copy the face flags, most importantly selection from the mesh to the final evaluated mesh,
  * use in object mode when selecting faces (while painting).
  */
-void paintface_flush_flags(Depsgraph &depsgraph,
+void paintface_flush_flags(const Depsgraph &depsgraph,
                            Object *ob_orig,
                            bool flush_selection,
                            bool flush_hidden);
 /**
  * \return True when pick finds an element or the selection changed.
  */
-bool paintface_mouse_select(bContext *C,
-                            Depsgraph &depsgraph,
+bool paintface_mouse_select(const bContext *C,
+                            const Depsgraph &depsgraph,
                             const int mval[2],
                             const SelectPick_Params &params,
-                            Object *ob);
-bool paintface_deselect_all_visible(Depsgraph &depsgraph,
+                            Object &ob);
+bool paintface_deselect_all_visible(const Depsgraph &depsgraph,
                                     Object *ob,
                                     int action,
                                     bool flush_flags);
 void paintface_select_linked(
-    bContext *C, Depsgraph &depsgraph, Object *ob, const int mval[2], bool select);
+    const bContext *C, const Depsgraph &depsgraph, Object *ob, const int mval[2], bool select);
 
 void paintface_select_loop(
-    bContext *C, Depsgraph &depsgraph, Object *ob, const int mval[2], bool select);
+    const bContext &C, Depsgraph &depsgraph, Object *ob, const int mval[2], bool select);
 /**
  * Grow the selection of faces.
  * \param face_step: If true will also select faces that only touch on the corner.
  */
-void paintface_select_more(Mesh *mesh, bool face_step);
-void paintface_select_less(Mesh *mesh, bool face_step);
+void paintface_select_more(const Mesh &mesh, bool face_step);
+void paintface_select_less(const Mesh &mesh, bool face_step);
 bool paintface_minmax(Object *ob, float r_min[3], float r_max[3]);
 
-void paintface_hide(Depsgraph &depsgraph, Object *ob, bool unselected);
-void paintface_reveal(Depsgraph &depsgraph, Object *ob, bool select);
+void paintface_hide(const Depsgraph &depsgraph, Object *ob, bool unselected);
+void paintface_reveal(const Depsgraph &depsgraph, Object *ob, bool select);
 
 /**
  * \note if the caller passes false to flush_flags,
  * then they will need to run #paintvert_flush_flags(ob) themselves.
  */
 bool paintvert_deselect_all_visible(Object *ob, int action, bool flush_flags);
-void paintvert_select_ungrouped(Object *ob, bool extend, bool flush_flags);
+void paintvert_select_ungrouped(Object &ob, bool extend, bool flush_flags);
 /**
  * (similar to void `paintface_flush_flags(Object *ob)`)
  * copy the vertex flags, most importantly selection from the mesh to the final evaluated mesh,
  * use in object mode when selecting vertices (while painting).
  */
-void paintvert_flush_flags(Object *ob);
-void paintvert_tag_select_update(Object *ob);
-void paintvert_select_loop(bContext *C, Object *ob, const int mval[2], const bool select);
+void paintvert_flush_flags(Object &ob);
+void paintvert_tag_select_update(Object &ob);
+void paintvert_select_loop(const bContext &C, Object *ob, const int mval[2], const bool select);
 
 /* Select vertices that are connected to already selected vertices. */
 void paintvert_select_linked(Object *ob);
 /* Select vertices that are linked to the vertex under the given region space coordinates. */
-void paintvert_select_linked_pick(bContext *C,
-                                  Object *ob,
+void paintvert_select_linked_pick(const bContext *C,
+                                  Object &ob,
                                   const int region_coordinates[2],
                                   bool select);
-void paintvert_select_more(Mesh *mesh, bool face_step);
-void paintvert_select_less(Mesh *mesh, bool face_step);
+void paintvert_select_more(const Mesh &mesh, bool face_step);
+void paintvert_select_less(const Mesh &mesh, bool face_step);
 void paintvert_hide(Object *ob, bool unselected);
 void paintvert_reveal(Object *ob, bool select);
 
@@ -486,12 +495,14 @@ struct MirrTopoStore_t {
   bool prev_is_editmode;
 };
 
-bool ED_mesh_mirrtopo_recalc_check(BMesh *bm, Mesh *mesh, MirrTopoStore_t *mesh_topo_store);
+bool ED_mesh_mirrtopo_recalc_check(const BMesh *bm,
+                                   const Mesh *mesh,
+                                   const MirrTopoStore_t &mesh_topo_store);
 void ED_mesh_mirrtopo_init(BMesh *bm,
                            Mesh *mesh,
-                           MirrTopoStore_t *mesh_topo_store,
+                           MirrTopoStore_t &mesh_topo_store,
                            bool skip_bm_vert_array_init);
-void ED_mesh_mirrtopo_free(MirrTopoStore_t *mesh_topo_store);
+void ED_mesh_mirrtopo_free(MirrTopoStore_t &mesh_topo_store);
 
 /* `mesh_data.cc` */
 
@@ -500,34 +511,34 @@ void ED_mesh_edges_add(Mesh *mesh, ReportList *reports, int count);
 void ED_mesh_loops_add(Mesh *mesh, ReportList *reports, int count);
 void ED_mesh_faces_add(Mesh *mesh, ReportList *reports, int count);
 
-void ED_mesh_verts_remove(Mesh *mesh, ReportList *reports, int count);
-void ED_mesh_edges_remove(Mesh *mesh, ReportList *reports, int count);
-void ED_mesh_loops_remove(Mesh *mesh, ReportList *reports, int count);
-void ED_mesh_faces_remove(Mesh *mesh, ReportList *reports, int count);
+void ED_mesh_verts_remove(Mesh &mesh, ReportList *reports, int count);
+void ED_mesh_edges_remove(Mesh &mesh, ReportList *reports, int count);
+void ED_mesh_loops_remove(Mesh &mesh, ReportList *reports, int count);
+void ED_mesh_faces_remove(Mesh &mesh, ReportList *reports, int count);
 
-void ED_mesh_geometry_clear(Mesh *mesh);
+void ED_mesh_geometry_clear(Mesh &mesh);
 
-bke::AttributeWriter<bool> ED_mesh_uv_map_pin_layer_ensure(Mesh *mesh, int uv_index);
-VArray<bool> ED_mesh_uv_map_pin_layer_get(const Mesh *mesh, int uv_index);
+bke::AttributeWriter<bool> ED_mesh_uv_map_pin_layer_ensure(const Mesh &mesh, int uv_index);
+VArray<bool> ED_mesh_uv_map_pin_layer_get(const Mesh &mesh, int uv_index);
 
-void ED_mesh_uv_ensure(Mesh *mesh, const char *name);
+void ED_mesh_uv_ensure(Mesh &mesh, const char *name);
 std::optional<std::string> ED_mesh_uv_add(
-    Mesh *mesh, const char *name, bool active_set, bool do_init, ReportList *reports);
+    Mesh &mesh, const char *name, bool active_set, bool do_init, ReportList *reports);
 
-void ED_mesh_uv_loop_reset(bContext *C, Mesh *mesh);
-bool ED_mesh_color_ensure(Mesh *mesh, const char *name);
+void ED_mesh_uv_loop_reset(const bContext &C, Mesh &mesh);
+bool ED_mesh_color_ensure(Mesh &mesh, const char *name);
 std::optional<std::string> ED_mesh_color_add(
-    Mesh *mesh, const char *name, bool active_set, bool do_init, ReportList *reports);
+    Mesh &mesh, const char *name, bool active_set, bool do_init, const ReportList *reports);
 
 void ED_mesh_report_mirror(ReportList &reports, int totmirr, int totfail);
 void ED_mesh_report_mirror_ex(ReportList &reports, int totmirr, int totfail, char selectmode);
 
-KeyBlock *ED_mesh_get_edit_shape_key(const Mesh *me);
+KeyBlock *ED_mesh_get_edit_shape_key(const Mesh &me);
 
 /**
  * Returns the pinned mesh, the mesh from the pinned object, or the mesh from the active object.
  */
-Mesh *ED_mesh_context(bContext *C);
+Mesh *ED_mesh_context(const bContext *C);
 
 /**
  * Split all edges that would appear sharp based on face and edge sharpness tags and the
@@ -560,13 +571,13 @@ void EDBM_redo_state_free(BMBackup *backup) ATTR_NONNULL(1);
 
 namespace ed::mesh {
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op);
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op);
 
 }
 
 /* `meshtools.cc` */
 
-wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
+wmOperatorStatus ED_mesh_shapes_join_objects_exec(const bContext *C,
                                                   bool ensure_keys_exist,
                                                   bool mirror,
                                                   ReportList *reports);
@@ -574,9 +585,9 @@ wmOperatorStatus ED_mesh_shapes_join_objects_exec(bContext *C,
 /* Mirror lookup API. */
 
 /* Spatial Mirror */
-void ED_mesh_mirror_spatial_table_begin(Object *ob, Mesh *mesh_eval);
-void ED_mesh_mirror_spatial_table_end(Object *ob);
-int ED_mesh_mirror_spatial_table_lookup(Object *ob, Mesh *mesh_eval, const float co[3]);
+void ED_mesh_mirror_spatial_table_begin(Object &ob, const Mesh *mesh_eval);
+void ED_mesh_mirror_spatial_table_end(const Object *ob);
+int ED_mesh_mirror_spatial_table_lookup(Object &ob, const Mesh *mesh_eval, const float co[3]);
 
 /* Topology Mirror */
 
@@ -585,52 +596,54 @@ int ED_mesh_mirror_spatial_table_lookup(Object *ob, Mesh *mesh_eval, const float
  * \note This is supposed return -1 on error,
  * which callers are currently checking for, but is not used so far.
  */
-void ED_mesh_mirror_topo_table_begin(Object *ob, Mesh *mesh_eval);
-void ED_mesh_mirror_topo_table_end(Object *ob);
+void ED_mesh_mirror_topo_table_begin(Object &ob, Mesh *mesh_eval);
+void ED_mesh_mirror_topo_table_end(const Object *ob);
 
 /**
  * Retrieves mirrored cache vert, or NULL if there isn't one.
  * \note calling this without ensuring the mirror cache state is bad.
  */
-int mesh_get_x_mirror_vert(Object *ob, Mesh *mesh_eval, int index, bool use_topology);
+int mesh_get_x_mirror_vert(Object &ob, Mesh *mesh_eval, int index, bool use_topology);
 BMVert *editbmesh_get_x_mirror_vert(
-    Object *ob, BMesh *bm, BMVert *eve, const float co[3], int index, bool use_topology);
+    Object &ob, BMesh *bm, const BMVert *eve, const float co[3], int index, bool use_topology);
 /**
  * This is a Mesh-based copy of #mesh_get_x_mirror_faces().
  */
-int *mesh_get_x_mirror_faces(Object *ob, Mesh *mesh_eval);
+int *mesh_get_x_mirror_faces(Object &ob, Mesh *mesh_eval);
 
 /**
  * Wrapper for object-mode/edit-mode.
  *
  * call #BM_mesh_elem_table_ensure first for edit-mesh.
  */
-int ED_mesh_mirror_get_vert(Object *ob, int index);
+int ED_mesh_mirror_get_vert(Object &ob, int index);
 
 bool ED_mesh_pick_vert(
-    bContext *C, Object *ob, const int mval[2], uint dist_px, bool use_zbuf, uint *r_index);
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, bool use_zbuf, uint &r_index);
 /**
  * Face selection in object mode,
  * currently only weight-paint and vertex-paint use this.
  *
  * \return boolean true == Found
  */
-bool ED_mesh_pick_face(bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index);
+bool ED_mesh_pick_face(
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, uint &r_index);
 /**
  * Use when the back buffer stores face index values. but we want a vert.
  * This gets the face then finds the closest vertex to mval.
  */
 bool ED_mesh_pick_face_vert(
-    bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index);
+    const bContext *C, Object &ob, const int mval[2], uint dist_px, uint &r_index);
 /**
  * Used for paint face loop selection which needs to get closest edge even though in face select
  * mode. Changes the select_buffer context to edge selection for this.
  */
-bool ED_mesh_pick_edge(bContext *C, Object *ob, const int mval[2], uint dist_px, uint *r_index);
+bool ED_mesh_pick_edge(
+    const bContext &C, Object &ob, const int mval[2], uint dist_px, uint &r_index);
 
-MDeformVert *ED_mesh_active_dvert_get_em(Object *ob, BMVert **r_eve);
-MDeformVert *ED_mesh_active_dvert_get_ob(Object *ob, int *r_index);
-MDeformVert *ED_mesh_active_dvert_get_only(Object *ob);
+MDeformVert *ED_mesh_active_dvert_get_em(Object &ob, BMVert **r_eve);
+MDeformVert *ED_mesh_active_dvert_get_ob(Object &ob, int *r_index);
+MDeformVert *ED_mesh_active_dvert_get_only(Object &ob);
 
 void EDBM_mesh_stats_multi(Span<Object *> objects, int totelem[3], int totelem_sel[3]);
 void EDBM_mesh_elem_index_ensure_multi(Span<Object *> objects, char htype);

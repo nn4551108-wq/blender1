@@ -30,9 +30,9 @@ TextStrokeRenderer::TextStrokeRenderer(const char *iFileName)
   _ofstream << "%u x y z tleft tright r g b ..." << endl;
 }
 
-void TextStrokeRenderer::RenderStrokeRep(StrokeRep *iStrokeRep) const
+void TextStrokeRenderer::RenderStrokeRep(StrokeRep &iStrokeRep) const
 {
-  RenderStrokeRepBasic(iStrokeRep);
+  RenderStrokeRepBasic(&iStrokeRep);
 }
 
 void TextStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const

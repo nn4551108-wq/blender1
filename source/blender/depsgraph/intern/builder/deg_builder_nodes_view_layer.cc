@@ -36,61 +36,61 @@
 
 namespace blender::deg {
 
-void DepsgraphNodeBuilder::build_layer_collections(ListBaseT<LayerCollection> *lb)
+void DepsgraphNodeBuilder::build_layer_collections(ListBaseT<LayerCollection> &lb)
 {
   const int visibility_flag = (graph_->mode == DAG_EVAL_VIEWPORT) ? COLLECTION_HIDE_VIEWPORT :
                                                                     COLLECTION_HIDE_RENDER;
 
-  for (LayerCollection &lc : *lb) {
+  for (LayerCollection &lc : lb) {
     if (lc.collection->flag & visibility_flag) {
       continue;
     }
     if ((lc.flag & LAYER_COLLECTION_EXCLUDE) == 0) {
-      build_collection(&lc, lc.collection);
+      build_collection(&lc, *lc.collection);
     }
-    build_layer_collections(&lc.layer_collections);
+    build_layer_collections(lc.layer_collections);
   }
 }
 
-void DepsgraphNodeBuilder::build_freestyle_lineset(FreestyleLineSet *fls)
+void DepsgraphNodeBuilder::build_freestyle_lineset(FreestyleLineSet &fls)
 {
-  if (fls->group != nullptr) {
-    build_collection(nullptr, fls->group);
+  if (fls.group != nullptr) {
+    build_collection(nullptr, *fls.group);
   }
-  if (fls->linestyle != nullptr) {
-    build_freestyle_linestyle(fls->linestyle);
+  if (fls.linestyle != nullptr) {
+    build_freestyle_linestyle(fls.linestyle);
   }
 }
 
-void DepsgraphNodeBuilder::build_view_layer(Scene *scene,
-                                            ViewLayer *view_layer,
+void DepsgraphNodeBuilder::build_view_layer(Scene &scene,
+                                            ViewLayer &view_layer,
                                             eDepsNode_LinkedState_Type linked_state)
 {
   /* NOTE: Pass view layer index of 0 since after scene evaluated copy there is
    * only one view layer in there. */
   view_layer_index_ = 0;
   /* Scene ID block. */
-  IDNode *id_node = add_id_node(&scene->id);
-  id_node->linked_state = linked_state;
+  IDNode &id_node = add_id_node(scene.id);
+  id_node.linked_state = linked_state;
 
-  add_operation_node(&scene->id, NodeType::HIERARCHY, OperationCode::HIERARCHY);
+  add_operation_node(scene.id, NodeType::HIERARCHY, OperationCode::HIERARCHY);
 
   /* Time source. */
   add_time_source();
   /* Setup currently building context. */
-  scene_ = scene;
-  view_layer_ = view_layer;
+  scene_ = &scene;
+  view_layer_ = &view_layer;
   /* Get pointer to an evaluated version of scene ID. */
-  Scene *scene_cow = get_cow_datablock(scene);
+  const Scene *scene_cow = get_cow_datablock(&scene);
   /* Scene objects. */
   /* NOTE: Base is used for function bindings as-is, so need to pass evaluated base,
    * but object is expected to be an original one. Hence we go into some
    * tricks here iterating over the view layer. */
   int base_index = 0;
-  BKE_view_layer_synced_ensure(*bmain_, scene, view_layer);
-  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+  BKE_view_layer_synced_ensure(*bmain_, &scene, &view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(&view_layer)) {
     /* object itself */
-    if (!need_pull_base_into_graph(&base)) {
+    if (!need_pull_base_into_graph(base)) {
       continue;
     }
 
@@ -106,19 +106,19 @@ void DepsgraphNodeBuilder::build_view_layer(Scene *scene,
       graph_->has_animated_visibility |= is_object_visibility_animated(base.object);
     }
   }
-  build_layer_collections(&view_layer->layer_collections);
+  build_layer_collections(view_layer.layer_collections);
   build_scene_camera(scene);
   /* Rigidbody. */
-  if (scene->rigidbody_world != nullptr) {
+  if (scene.rigidbody_world != nullptr) {
     build_rigidbody(scene);
   }
   /* Scene's animation and drivers. */
-  if (scene->adt != nullptr) {
-    build_animdata(&scene->id);
+  if (scene.adt != nullptr) {
+    build_animdata(scene.id);
   }
   /* World. */
-  if (scene->world != nullptr) {
-    build_world(scene->world);
+  if (scene.world != nullptr) {
+    build_world(scene.world);
   }
   /* Cache file. */
   for (CacheFile &cachefile : bmain_->cachefiles) {
@@ -133,16 +133,16 @@ void DepsgraphNodeBuilder::build_view_layer(Scene *scene,
     build_movieclip(&clip);
   }
   /* Material override. */
-  if (view_layer->mat_override != nullptr) {
-    build_material(view_layer->mat_override);
+  if (view_layer.mat_override != nullptr) {
+    build_material(view_layer.mat_override);
   }
   /* World override */
-  if (view_layer->world_override != nullptr) {
-    build_world(view_layer->world_override);
+  if (view_layer.world_override != nullptr) {
+    build_world(view_layer.world_override);
   }
   /* Freestyle linesets. */
-  for (FreestyleLineSet &fls : view_layer->freestyle_config.linesets) {
-    build_freestyle_lineset(&fls);
+  for (FreestyleLineSet &fls : view_layer.freestyle_config.linesets) {
+    build_freestyle_lineset(fls);
   }
   /* Sequencer. */
   if (linked_state == DEG_ID_LINKED_DIRECTLY) {
@@ -151,19 +151,19 @@ void DepsgraphNodeBuilder::build_view_layer(Scene *scene,
   }
   /* Collections. */
   add_operation_node(
-      &scene->id,
+      scene.id,
       NodeType::LAYER_COLLECTIONS,
       OperationCode::VIEW_LAYER_EVAL,
-      [view_layer_index = view_layer_index_, scene_cow](blender::Depsgraph *depsgraph) {
-        BKE_layer_eval_view_layer_indexed(depsgraph, scene_cow, view_layer_index);
+      [view_layer_index = view_layer_index_, scene_cow](const blender::Depsgraph *depsgraph) {
+        BKE_layer_eval_view_layer_indexed(depsgraph, *scene_cow, view_layer_index);
       });
   /* Parameters evaluation for scene relations mainly. */
-  build_scene_compositor(scene);
-  build_scene_parameters(scene);
+  build_scene_compositor(&scene);
+  build_scene_parameters(&scene);
   /* Build all set scenes. */
-  if (scene->set != nullptr) {
-    ViewLayer *set_view_layer = BKE_view_layer_default_render(scene->set);
-    build_view_layer(scene->set, set_view_layer, DEG_ID_LINKED_VIA_SET);
+  if (scene.set != nullptr) {
+    ViewLayer &set_view_layer = *BKE_view_layer_default_render(*scene.set);
+    build_view_layer(*scene.set, set_view_layer, DEG_ID_LINKED_VIA_SET);
   }
 }
 

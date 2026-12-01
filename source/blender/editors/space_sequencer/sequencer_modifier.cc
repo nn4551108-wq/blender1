@@ -42,29 +42,29 @@ namespace blender::ed::vse {
  * with a UI panel below the mouse cursor, unless a specific modifier is set with a context
  * pointer. Used in order to apply modifier operators on hover over their panels.
  */
-static bool strip_modifier_invoke_properties_with_hover(bContext *C,
-                                                        wmOperator *op,
+static bool strip_modifier_invoke_properties_with_hover(const bContext *C,
+                                                        wmOperator &op,
                                                         const wmEvent *event,
-                                                        wmOperatorStatus *r_retval)
+                                                        wmOperatorStatus &r_retval)
 {
-  if (RNA_struct_property_is_set(op->ptr, "modifier")) {
+  if (RNA_struct_property_is_set(op.ptr, "modifier")) {
     return true;
   }
 
   /* Note that the context pointer is *not* the active modifier, it is set in UI layouts. */
   PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "modifier", RNA_StripModifier);
   if (ctx_ptr) {
-    StripModifierData *smd = static_cast<StripModifierData *>(ctx_ptr.data);
-    RNA_string_set(op->ptr, "modifier", smd->name);
+    const StripModifierData &smd = *static_cast<StripModifierData *>(ctx_ptr.data);
+    RNA_string_set(op.ptr, "modifier", smd.name);
     return true;
   }
 
-  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
+  const PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(*C, event);
   if (panel_ptr == nullptr || !*panel_ptr) {
     /* The operators using this function can typically be called from UIs that aren't related to
      * the modifiers UI at all. So include #OPERATOR_PASS_THROUGH to not block events from reaching
      * other operators/handlers. */
-    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
     return false;
   }
 
@@ -72,12 +72,12 @@ static bool strip_modifier_invoke_properties_with_hover(bContext *C,
     /* Work around multiple operators using the same shortcut. The operators for the other
      * stacks in the property editor use the same key, and will not run after these return
      * OPERATOR_CANCELLED. */
-    *r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
+    r_retval = (OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED);
     return false;
   }
 
-  const StripModifierData *smd = static_cast<const StripModifierData *>(panel_ptr->data);
-  RNA_string_set(op->ptr, "modifier", smd->name);
+  const StripModifierData &smd = *static_cast<const StripModifierData *>(panel_ptr->data);
+  RNA_string_set(op.ptr, "modifier", smd.name);
   return true;
 }
 
@@ -87,15 +87,15 @@ static bool strip_modifier_invoke_properties_with_hover(bContext *C,
 
 static wmOperatorStatus strip_modifier_add_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Scene &scene = *CTX_data_sequencer_scene(C);
+  Strip &strip = *seq::select_active_get(&scene);
   eStripModifierType type = RNA_enum_get<eStripModifierType>(op->ptr, "type");
 
-  StripModifierData *smd = seq::modifier_new(strip, nullptr, type);
-  seq::modifier_persistent_uid_init(*strip, *smd);
+  StripModifierData &smd = *seq::modifier_new(strip, nullptr, type);
+  seq::modifier_persistent_uid_init(strip, smd);
 
   seq::relations_invalidate_cache(scene, strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -109,8 +109,8 @@ static const EnumPropertyItem *filter_modifiers_by_sequence_type_itemf(bContext 
     return rna_enum_strip_modifier_type_items;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Strip *strip = seq::select_active_get(scene);
   if (strip) {
     if (ELEM(strip->type, STRIP_TYPE_SOUND)) {
       return rna_enum_strip_sound_modifier_type_items;
@@ -138,7 +138,7 @@ void SEQUENCER_OT_strip_modifier_add(wmOperatorType *ot)
   /* properties */
   prop = RNA_def_enum(ot->srna, "type", rna_enum_dummy_NULL_items, 0, "Type", "");
   RNA_def_enum_funcs(prop, filter_modifiers_by_sequence_type_itemf);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   ot->prop = prop;
 }
 
@@ -151,7 +151,7 @@ void SEQUENCER_OT_strip_modifier_add(wmOperatorType *ot)
 static wmOperatorStatus strip_modifier_remove_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
   char name[MAX_NAME];
 
   RNA_string_get(op->ptr, "name", name);
@@ -163,13 +163,13 @@ static wmOperatorStatus strip_modifier_remove_exec(bContext *C, wmOperator *op)
 
   seq::modifier_remove(strip, smd);
 
-  if (ELEM(strip->type, STRIP_TYPE_SOUND)) {
+  if (ELEM(strip.type, STRIP_TYPE_SOUND)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   }
   else {
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -209,7 +209,7 @@ enum {
 static wmOperatorStatus strip_modifier_move_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
   char name[MAX_NAME];
   int direction;
   StripModifierData *smd;
@@ -224,25 +224,25 @@ static wmOperatorStatus strip_modifier_move_exec(bContext *C, wmOperator *op)
 
   if (direction == SEQ_MODIFIER_MOVE_UP) {
     if (smd->prev) {
-      BLI_remlink(&strip->modifiers, smd);
-      BLI_insertlinkbefore(&strip->modifiers, smd->prev, smd);
+      BLI_remlink(&strip.modifiers, smd);
+      BLI_insertlinkbefore(&strip.modifiers, smd->prev, smd);
     }
   }
   else if (direction == SEQ_MODIFIER_MOVE_DOWN) {
     if (smd->next) {
-      BLI_remlink(&strip->modifiers, smd);
-      BLI_insertlinkafter(&strip->modifiers, smd->next, smd);
+      BLI_remlink(&strip.modifiers, smd);
+      BLI_insertlinkafter(&strip.modifiers, smd->next, smd);
     }
   }
 
-  if (ELEM(strip->type, STRIP_TYPE_SOUND)) {
+  if (ELEM(strip.type, STRIP_TYPE_SOUND)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   }
   else {
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -300,7 +300,7 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
   std::string modifier_name = RNA_string_get(op->ptr, "modifier");
   StripModifierData *src_smd = nullptr;
   if (!modifier_name.empty()) {
-    src_smd = seq::modifier_find_by_name(active_strip, modifier_name.c_str());
+    src_smd = seq::modifier_find_by_name(*active_strip, modifier_name.c_str());
     if (!src_smd) {
       return OPERATOR_CANCELLED;
     }
@@ -326,7 +326,7 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
         while (smd) {
           smd_tmp = smd->next;
           BLI_remlink(&strip_iter->modifiers, smd);
-          seq::modifier_free(smd);
+          seq::modifier_free(*smd);
           smd = smd_tmp;
         }
         strip_iter->modifiers.clear_no_delete();
@@ -334,17 +334,17 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
     }
 
     if (src_smd) {
-      StripModifierData *smd_new = seq::modifier_copy(*strip_iter, src_smd, 0);
-      seq::modifier_persistent_uid_init(*strip_iter, *smd_new);
-      seq::modifier_set_active(strip_iter, smd_new);
+      StripModifierData &smd_new = seq::modifier_copy(*strip_iter, *src_smd, 0);
+      seq::modifier_persistent_uid_init(*strip_iter, smd_new);
+      seq::modifier_set_active(*strip_iter, &smd_new);
     }
     else {
       for (StripModifierData &smd : active_strip->modifiers) {
-        StripModifierData *smd_new = seq::modifier_copy(*strip_iter, &smd, 0);
-        seq::modifier_persistent_uid_init(*strip_iter, *smd_new);
+        StripModifierData &smd_new = seq::modifier_copy(*strip_iter, smd, 0);
+        seq::modifier_persistent_uid_init(*strip_iter, smd_new);
         /* When appending to an existing stack, ensure at most one is active. */
         if ((type == SEQ_MODIFIER_COPY_APPEND) && (smd.flag & STRIP_MODIFIER_FLAG_ACTIVE) != 0) {
-          seq::modifier_set_active(strip_iter, smd_new);
+          seq::modifier_set_active(*strip_iter, &smd_new);
         }
       }
     }
@@ -354,10 +354,10 @@ static wmOperatorStatus strip_modifier_copy_exec(bContext *C, wmOperator *op)
     DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   }
   else {
-    seq::relations_invalidate_cache(scene, active_strip);
+    seq::relations_invalidate_cache(*scene, *active_strip);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -423,22 +423,22 @@ static wmOperatorStatus strip_modifier_duplicate_exec(bContext *C, wmOperator *o
   StripModifierData *smd = [&]() {
     if (modifier_name.empty()) {
       /* Use the active modifier. */
-      return seq::modifier_get_active(active_strip);
+      return seq::modifier_get_active(*active_strip);
     }
-    return seq::modifier_find_by_name(active_strip, modifier_name.c_str());
+    return seq::modifier_find_by_name(*active_strip, modifier_name.c_str());
   }();
 
   if (!smd) {
     return OPERATOR_CANCELLED;
   }
 
-  StripModifierData *smd_new = seq::modifier_copy(*active_strip, smd, 0);
-  seq::modifier_persistent_uid_init(*active_strip, *smd_new);
-  seq::modifier_set_active(active_strip, smd_new);
+  StripModifierData &smd_new = seq::modifier_copy(*active_strip, *smd, 0);
+  seq::modifier_persistent_uid_init(*active_strip, smd_new);
+  seq::modifier_set_active(*active_strip, &smd_new);
 
-  seq::relations_invalidate_cache(sequencer_scene, active_strip);
+  seq::relations_invalidate_cache(*sequencer_scene, *active_strip);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, sequencer_scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, sequencer_scene);
 
   return OPERATOR_FINISHED;
 }
@@ -448,7 +448,7 @@ static wmOperatorStatus strip_modifier_duplicate_invoke(bContext *C,
                                                         const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (strip_modifier_invoke_properties_with_hover(C, op, event, &retval)) {
+  if (strip_modifier_invoke_properties_with_hover(C, *op, event, retval)) {
     return strip_modifier_duplicate_exec(C, op);
   }
   return retval;
@@ -485,7 +485,7 @@ void SEQUENCER_OT_strip_modifier_duplicate(wmOperatorType *ot)
 static wmOperatorStatus strip_modifier_equalizer_redefine_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
   StripModifierData *smd;
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
@@ -499,8 +499,8 @@ static wmOperatorStatus strip_modifier_equalizer_redefine_exec(bContext *C, wmOp
   seq::sound_equalizermodifier_set_graphs(reinterpret_cast<SoundEqualizerModifierData *>(smd),
                                           number);
 
-  seq::relations_invalidate_cache(scene, strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  seq::relations_invalidate_cache(*scene, strip);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -531,7 +531,7 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot)
   /* properties */
   prop = RNA_def_enum(
       ot->srna, "graphs", enum_modifier_equalizer_presets_items, 1, "Graphs", "Number of graphs");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   ot->prop = prop;
   prop = RNA_def_string(
       ot->srna, "name", "Name", MAX_NAME, "Name", "Name of modifier to redefine");
@@ -547,13 +547,13 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot)
 static wmOperatorStatus modifier_move_to_index_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "modifier", name);
   const int index = RNA_int_get(op->ptr, "index");
 
-  StripModifierData *smd = seq::modifier_find_by_name(strip, name);
+  const StripModifierData *smd = seq::modifier_find_by_name(strip, name);
   if (!smd) {
     return OPERATOR_CANCELLED;
   }
@@ -562,14 +562,14 @@ static wmOperatorStatus modifier_move_to_index_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (ELEM(strip->type, STRIP_TYPE_SOUND)) {
+  if (ELEM(strip.type, STRIP_TYPE_SOUND)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   }
   else {
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -615,7 +615,7 @@ void SEQUENCER_OT_strip_modifier_move_to_index(wmOperatorType *ot)
 static wmOperatorStatus modifier_set_active_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "modifier", name);
@@ -634,7 +634,7 @@ static wmOperatorStatus modifier_set_active_invoke(bContext *C,
                                                    const wmEvent *event)
 {
   wmOperatorStatus retval;
-  if (strip_modifier_invoke_properties_with_hover(C, op, event, &retval)) {
+  if (strip_modifier_invoke_properties_with_hover(C, *op, event, retval)) {
     return modifier_set_active_exec(C, op);
   }
   return retval;

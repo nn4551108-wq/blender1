@@ -90,18 +90,18 @@ static void mesh_uv_reset_array(float **fuv, const int len)
   }
 }
 
-static void reset_uvs_bmesh(BMFace *f, const int cd_loop_uv_offset)
+static void reset_uvs_bmesh(BMFace &f, const int cd_loop_uv_offset)
 {
-  Array<float *, BM_DEFAULT_NGON_STACK_SIZE> fuv(f->len);
+  Array<float *, BM_DEFAULT_NGON_STACK_SIZE> fuv(f.len);
   BMIter liter;
   BMLoop *l;
   int i;
 
-  BM_ITER_ELEM_INDEX (l, &liter, f, BM_LOOPS_OF_FACE, i) {
+  BM_ITER_ELEM_INDEX (l, &liter, &f, BM_LOOPS_OF_FACE, i) {
     fuv[i] = (static_cast<float *> BM_ELEM_CD_GET_VOID_P(l, cd_loop_uv_offset));
   }
 
-  mesh_uv_reset_array(fuv.data(), f->len);
+  mesh_uv_reset_array(fuv.data(), f.len);
 }
 
 static void reset_uvs_mesh(const IndexRange face, MutableSpan<float2> uv_map)
@@ -115,10 +115,10 @@ static void reset_uvs_mesh(const IndexRange face, MutableSpan<float2> uv_map)
   mesh_uv_reset_array(fuv.data(), face.size());
 }
 
-static void reset_uv_map(Mesh *mesh, const StringRef name)
+static void reset_uv_map(Mesh &mesh, const StringRef name)
 {
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    const int cd_loop_uv_offset = CustomData_get_offset_named(&bm->ldata, CD_PROP_FLOAT2, name);
+    const int cd_loop_uv_offset = CustomData_get_offset_named(bm->ldata, CD_PROP_FLOAT2, name);
     BLI_assert(cd_loop_uv_offset >= 0);
 
     BMFace *efa;
@@ -127,12 +127,12 @@ static void reset_uv_map(Mesh *mesh, const StringRef name)
       if (!BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
         continue;
       }
-      reset_uvs_bmesh(efa, cd_loop_uv_offset);
+      reset_uvs_bmesh(*efa, cd_loop_uv_offset);
     }
   }
   else {
-    const OffsetIndices faces = mesh->faces();
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+    const OffsetIndices faces = mesh.faces();
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
     bke::SpanAttributeWriter uv_map = attributes.lookup_for_write_span<float2>(name);
     BLI_assert(uv_map.domain == bke::AttrDomain::Corner);
     for (const int i : faces.index_range()) {
@@ -141,18 +141,18 @@ static void reset_uv_map(Mesh *mesh, const StringRef name)
     uv_map.finish();
   }
 
-  DEG_id_tag_update(&mesh->id, 0);
+  DEG_id_tag_update(&mesh.id, 0);
 }
 
-void ED_mesh_uv_loop_reset(bContext *C, Mesh *mesh)
+void ED_mesh_uv_loop_reset(const bContext &C, Mesh &mesh)
 {
-  reset_uv_map(mesh, mesh->active_uv_map_name());
+  reset_uv_map(mesh, mesh.active_uv_map_name());
 
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &mesh);
 }
 
 std::optional<std::string> ED_mesh_uv_add(
-    Mesh *mesh, const char *name, const bool active_set, const bool do_init, ReportList *reports)
+    Mesh &mesh, const char *name, const bool active_set, const bool do_init, ReportList *reports)
 {
   /* NOTE: keep in sync with #ED_mesh_color_add. */
 
@@ -162,39 +162,39 @@ std::optional<std::string> ED_mesh_uv_add(
     name = DATA_("UVMap");
   }
 
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   const std::string unique_name = BKE_attribute_calc_unique_name(owner, name);
   bool is_init = false;
 
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    layernum_dst = CustomData_number_of_layers(&bm->ldata, CD_PROP_FLOAT2);
+    layernum_dst = CustomData_number_of_layers(bm->ldata, CD_PROP_FLOAT2);
     if (layernum_dst >= MAX_MTFACE) {
       BKE_reportf(reports, RPT_WARNING, "Cannot add more than %i UV maps", MAX_MTFACE);
       return std::nullopt;
     }
 
-    BM_data_layer_add_named(bm, &bm->ldata, CD_PROP_FLOAT2, unique_name.c_str());
-    BM_uv_map_attr_pin_ensure_for_all_layers(bm);
+    BM_data_layer_add_named(*bm, bm->ldata, CD_PROP_FLOAT2, unique_name.c_str());
+    BM_uv_map_attr_pin_ensure_for_all_layers(*bm);
     /* copy data from active UV */
     if (layernum_dst && do_init) {
-      const int layernum_src = CustomData_get_active_layer(&bm->ldata, CD_PROP_FLOAT2);
-      BM_data_layer_copy(bm, &bm->ldata, CD_PROP_FLOAT2, layernum_src, layernum_dst);
+      const int layernum_src = CustomData_get_active_layer(bm->ldata, CD_PROP_FLOAT2);
+      BM_data_layer_copy(*bm, &bm->ldata, CD_PROP_FLOAT2, layernum_src, layernum_dst);
 
       is_init = true;
     }
     if (active_set || layernum_dst == 0) {
-      mesh->uv_maps_active_set(unique_name);
+      mesh.uv_maps_active_set(unique_name);
     }
   }
   else {
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    layernum_dst = mesh->uv_map_names().size();
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
+    layernum_dst = mesh.uv_map_names().size();
     if (layernum_dst >= MAX_MTFACE) {
       BKE_reportf(reports, RPT_WARNING, "Cannot add more than %i UV maps", MAX_MTFACE);
       return std::nullopt;
     }
 
-    const StringRef active_name = mesh->active_uv_map_name();
+    const StringRef active_name = mesh.active_uv_map_name();
     if (!active_name.is_empty() && do_init) {
       const VArray<float2> active_uv_map = *attributes.lookup_or_default<float2>(
           active_name, bke::AttrDomain::Corner, float2(0));
@@ -209,7 +209,7 @@ std::optional<std::string> ED_mesh_uv_add(
     }
 
     if (active_set || layernum_dst == 0) {
-      mesh->uv_maps_active_set(unique_name);
+      mesh.uv_maps_active_set(unique_name);
     }
   }
 
@@ -218,8 +218,8 @@ std::optional<std::string> ED_mesh_uv_add(
     reset_uv_map(mesh, unique_name);
   }
 
-  DEG_id_tag_update(&mesh->id, 0);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, 0);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh);
 
   return unique_name;
 }
@@ -230,39 +230,40 @@ static VArray<bool> get_corner_boolean_attribute(const Mesh &mesh, const StringR
   return *attributes.lookup_or_default<bool>(name, bke::AttrDomain::Corner, false);
 }
 
-VArray<bool> ED_mesh_uv_map_pin_layer_get(const Mesh *mesh, const int uv_index)
+VArray<bool> ED_mesh_uv_map_pin_layer_get(const Mesh &mesh, const int uv_index)
 {
   using namespace blender::bke;
   char buffer[MAX_CUSTOMDATA_LAYER_NAME];
-  const char *uv_name = mesh->uv_map_names()[uv_index].c_str();
-  return get_corner_boolean_attribute(*mesh, BKE_uv_map_pin_name_get(uv_name, buffer));
+  const char *uv_name = mesh.uv_map_names()[uv_index].c_str();
+  return get_corner_boolean_attribute(mesh, BKE_uv_map_pin_name_get(uv_name, buffer));
 }
 
-static bke::AttributeWriter<bool> ensure_corner_boolean_attribute(Mesh &mesh, const StringRef name)
+static bke::AttributeWriter<bool> ensure_corner_boolean_attribute(const Mesh &mesh,
+                                                                  const StringRef name)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   return attributes.ensure_for_write<bool>(
       name, bke::AttrDomain::Corner, bke::AttributeInitDefaultValue());
 }
 
-bke::AttributeWriter<bool> ED_mesh_uv_map_pin_layer_ensure(Mesh *mesh, const int uv_index)
+bke::AttributeWriter<bool> ED_mesh_uv_map_pin_layer_ensure(const Mesh &mesh, const int uv_index)
 {
   using namespace blender::bke;
   char buffer[MAX_CUSTOMDATA_LAYER_NAME];
-  const char *uv_name = mesh->uv_map_names()[uv_index].c_str();
-  return ensure_corner_boolean_attribute(*mesh, BKE_uv_map_pin_name_get(uv_name, buffer));
+  const char *uv_name = mesh.uv_map_names()[uv_index].c_str();
+  return ensure_corner_boolean_attribute(mesh, BKE_uv_map_pin_name_get(uv_name, buffer));
 }
 
-void ED_mesh_uv_ensure(Mesh *mesh, const char *name)
+void ED_mesh_uv_ensure(Mesh &mesh, const char *name)
 {
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    int layernum_dst = CustomData_number_of_layers(&bm->ldata, CD_PROP_FLOAT2);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+    int layernum_dst = CustomData_number_of_layers(bm->ldata, CD_PROP_FLOAT2);
     if (layernum_dst == 0) {
       ED_mesh_uv_add(mesh, name, true, true, nullptr);
     }
   }
   else {
-    if (mesh->uv_map_names().is_empty()) {
+    if (mesh.uv_map_names().is_empty()) {
       ED_mesh_uv_add(mesh, name, true, true, nullptr);
     }
   }
@@ -274,36 +275,36 @@ void ED_mesh_uv_ensure(Mesh *mesh, const char *name)
 /** \name Color Layer API
  * \{ */
 
-std::optional<std::string> ED_mesh_color_add(Mesh *mesh,
+std::optional<std::string> ED_mesh_color_add(Mesh &mesh,
                                              const char *name,
                                              const bool active_set,
                                              const bool do_init,
-                                             ReportList * /*reports*/)
+                                             const ReportList * /*reports*/)
 {
   /* If no name is supplied, provide a backwards compatible default. */
   if (!name) {
     name = "Col";
   }
 
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   std::string new_name = BKE_attribute_calc_unique_name(owner, name);
 
-  const StringRef active_name = mesh->active_color_attribute;
+  const StringRef active_name = mesh.active_color_attribute;
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    BM_data_layer_add_named(bm, &bm->ldata, CD_PROP_BYTE_COLOR, new_name);
+    BM_data_layer_add_named(*bm, bm->ldata, CD_PROP_BYTE_COLOR, new_name);
     if (do_init) {
       const BMDataLayerLookup active_attr = BM_data_layer_lookup(*bm, active_name);
       if (active_attr.type == bke::AttrType::ColorByte &&
           active_attr.domain == bke::AttrDomain::Corner)
       {
-        const int src_i = CustomData_get_named_layer(&bm->ldata, CD_PROP_BYTE_COLOR, active_name);
-        const int dst_i = CustomData_get_named_layer(&bm->ldata, CD_PROP_BYTE_COLOR, new_name);
-        BM_data_layer_copy(bm, &bm->ldata, CD_PROP_BYTE_COLOR, src_i, dst_i);
+        const int src_i = CustomData_get_named_layer(bm->ldata, CD_PROP_BYTE_COLOR, active_name);
+        const int dst_i = CustomData_get_named_layer(bm->ldata, CD_PROP_BYTE_COLOR, new_name);
+        BM_data_layer_copy(*bm, &bm->ldata, CD_PROP_BYTE_COLOR, src_i, dst_i);
       }
     }
   }
   else {
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
     attributes.add<ColorGeometry4b>(
         new_name, bke::AttrDomain::Corner, bke::AttributeInitDefaultValue());
     if (do_init) {
@@ -319,36 +320,36 @@ std::optional<std::string> ED_mesh_color_add(Mesh *mesh,
   }
 
   if (active_set) {
-    BKE_id_attributes_active_color_set(&mesh->id, new_name);
+    BKE_id_attributes_active_color_set(mesh.id, new_name);
   }
 
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh);
 
   return new_name;
 }
 
-bool ED_mesh_color_ensure(Mesh *mesh, const char *name)
+bool ED_mesh_color_ensure(Mesh &mesh, const char *name)
 {
-  BLI_assert(mesh->runtime->edit_mesh == nullptr);
-  if (BKE_id_attributes_color_find(&mesh->id, mesh->active_color_attribute)) {
+  BLI_assert(mesh.runtime->edit_mesh == nullptr);
+  if (BKE_id_attributes_color_find(&mesh.id, mesh.active_color_attribute)) {
     return true;
   }
 
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   const std::string unique_name = BKE_attribute_calc_unique_name(owner, name);
-  if (!mesh->attributes_for_write().add(unique_name,
-                                        bke::AttrDomain::Corner,
-                                        bke::AttrType::ColorByte,
-                                        bke::AttributeInitDefaultValue()))
+  if (!mesh.attributes_for_write().add(unique_name,
+                                       bke::AttrDomain::Corner,
+                                       bke::AttrType::ColorByte,
+                                       bke::AttributeInitDefaultValue()))
   {
     return false;
   }
 
-  BKE_id_attributes_active_color_set(&mesh->id, unique_name);
-  BKE_id_attributes_default_color_set(&mesh->id, unique_name);
+  BKE_id_attributes_active_color_set(mesh.id, unique_name);
+  BKE_id_attributes_default_color_set(mesh.id, unique_name);
   BKE_mesh_tessface_clear(mesh);
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
 
   return true;
 }
@@ -361,8 +362,8 @@ bool ED_mesh_color_ensure(Mesh *mesh, const char *name)
 
 static bool uv_maps_poll(bContext *C)
 {
-  Object *ob = ed::object::context_object(C);
-  ID *data = (ob) ? ob->data : nullptr;
+  const Object *ob = ed::object::context_object(C);
+  const ID *data = (ob) ? ob->data : nullptr;
   return (ob && ID_IS_EDITABLE(ob) && !ID_IS_OVERRIDE_LIBRARY(ob) && ob->type == OB_MESH && data &&
           ID_IS_EDITABLE(data) && !ID_IS_OVERRIDE_LIBRARY(data));
 }
@@ -373,16 +374,16 @@ static bool uv_texture_remove_poll(bContext *C)
     return false;
   }
 
-  Object *ob = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  const StringRef active_name = mesh->active_uv_map_name();
+  Object &ob = *ed::object::context_object(C);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const StringRef active_name = mesh.active_uv_map_name();
   if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
-    if (!CustomData_has_layer_named(&bm->ldata, CD_PROP_FLOAT2, active_name)) {
+    if (!CustomData_has_layer_named(bm->ldata, CD_PROP_FLOAT2, active_name)) {
       return false;
     }
   }
   else {
-    if (!mesh->uv_map_names().contains_as(active_name)) {
+    if (!mesh.uv_map_names().contains_as(active_name)) {
       return false;
     }
   }
@@ -392,17 +393,17 @@ static bool uv_texture_remove_poll(bContext *C)
 
 static wmOperatorStatus mesh_uv_texture_add_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Object &ob = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
   if (!ED_mesh_uv_add(mesh, nullptr, true, true, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  if (ob->mode & OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+  if (ob.mode & OB_MODE_TEXTURE_PAINT) {
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, ob, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -422,23 +423,23 @@ void MESH_OT_uv_texture_add(wmOperatorType *ot)
 
 static wmOperatorStatus mesh_uv_texture_remove_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Object &ob = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
-  const StringRef name = mesh->active_uv_map_name();
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
+  const StringRef name = mesh.active_uv_map_name();
   if (!BKE_attribute_remove(owner, name, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  if (ob->mode & OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+  if (ob.mode & OB_MODE_TEXTURE_PAINT) {
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, ob, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -477,16 +478,16 @@ static bool mesh_customdata_mask_clear_poll(bContext *C)
   if (!ID_IS_EDITABLE(mesh) || ID_IS_OVERRIDE_LIBRARY(mesh)) {
     return false;
   }
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    if (CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, ".sculpt_mask")) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get_for_write(*mesh)) {
+    if (CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT, ".sculpt_mask")) {
       return true;
     }
-    if (CustomData_has_layer(&bm->ldata, CD_GRID_PAINT_MASK)) {
+    if (CustomData_has_layer(bm->ldata, CD_GRID_PAINT_MASK)) {
       return true;
     }
     return false;
   }
-  if (CustomData_has_layer(&mesh->corner_data, CD_GRID_PAINT_MASK)) {
+  if (CustomData_has_layer(mesh->corner_data, CD_GRID_PAINT_MASK)) {
     return true;
   }
   if (mesh->attributes().contains(".sculpt_mask")) {
@@ -497,24 +498,24 @@ static bool mesh_customdata_mask_clear_poll(bContext *C)
 
 static wmOperatorStatus mesh_customdata_mask_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(object->data);
+  Object &object = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(object.data);
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    const bool removed_a = CustomData_free_layer_named(&bm->vdata, ".sculpt_mask");
-    const bool removed_b = CustomData_free_layers(&bm->ldata, CD_GRID_PAINT_MASK);
+    const bool removed_a = CustomData_free_layer_named(bm->vdata, ".sculpt_mask");
+    const bool removed_b = CustomData_free_layers(bm->ldata, CD_GRID_PAINT_MASK);
     if (!(removed_a || removed_b)) {
       return OPERATOR_CANCELLED;
     }
   }
   else {
-    const bool removed_a = mesh->attributes_for_write().remove(".sculpt_mask");
-    const bool removed_b = CustomData_free_layers(&mesh->corner_data, CD_GRID_PAINT_MASK);
+    const bool removed_a = mesh.attributes_for_write().remove(".sculpt_mask");
+    const bool removed_b = CustomData_free_layers(mesh.corner_data, CD_GRID_PAINT_MASK);
     if (!(removed_a || removed_b)) {
       return OPERATOR_CANCELLED;
     }
   }
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
   return OPERATOR_FINISHED;
 }
 
@@ -530,8 +531,8 @@ static bool mesh_customdata_face_sets_clear_poll(bContext *C)
     return false;
   }
 
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    return CustomData_has_layer_named(&bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+  if (const BMesh *bm = BKE_editmesh_bmesh_get_for_write(*mesh)) {
+    return CustomData_has_layer_named(bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
   }
 
   return mesh->attributes().contains(".sculpt_face_set");
@@ -539,23 +540,23 @@ static bool mesh_customdata_face_sets_clear_poll(bContext *C)
 
 static wmOperatorStatus mesh_customdata_face_sets_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(object->data);
+  Object &object = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(object.data);
 
   bool changed = false;
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    changed = CustomData_free_layer_named(&bm->pdata, ".sculpt_face_set");
+    changed = CustomData_free_layer_named(bm->pdata, ".sculpt_face_set");
   }
   else {
-    changed = mesh->attributes_for_write().remove(".sculpt_face_set");
+    changed = mesh.attributes_for_write().remove(".sculpt_face_set");
   }
 
   if (!changed) {
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -589,7 +590,7 @@ enum class SkinState {
   NoSkin = 0,
   HasSkin = 1,
 };
-static SkinState mesh_customdata_skin_state(bContext *C)
+static SkinState mesh_customdata_skin_state(const bContext *C)
 {
   Object *ob = ed::object::context_object(C);
   if (!ob) {
@@ -602,8 +603,8 @@ static SkinState mesh_customdata_skin_state(bContext *C)
   if (!ID_IS_EDITABLE(mesh) || ID_IS_OVERRIDE_LIBRARY(mesh)) {
     return SkinState::Invalid;
   }
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    return CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius") ?
+  if (const BMesh *bm = BKE_editmesh_bmesh_get_for_write(*mesh)) {
+    return CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius") ?
                SkinState::HasSkin :
                SkinState::NoSkin;
   }
@@ -618,13 +619,13 @@ static bool mesh_customdata_skin_add_poll(bContext *C)
 
 static wmOperatorStatus mesh_customdata_skin_add_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Object &ob = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
   BKE_mesh_ensure_skin_customdata(mesh);
 
-  DEG_id_tag_update(&mesh->id, 0);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, 0);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -648,25 +649,25 @@ static bool mesh_customdata_skin_clear_poll(bContext *C)
 
 static wmOperatorStatus mesh_customdata_skin_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = ed::object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(object->data);
+  Object &object = *ed::object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(object.data);
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    if (!CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius")) {
+    if (!CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius")) {
       return OPERATOR_CANCELLED;
     }
-    BM_data_layer_free_named(bm, &bm->vdata, "skin_modifier_radius");
-    BM_data_layer_free_named(bm, &bm->vdata, "skin_modifier_root");
-    BM_data_layer_free_named(bm, &bm->vdata, "skin_modifier_loose");
+    BM_data_layer_free_named(bm, bm->vdata, "skin_modifier_radius");
+    BM_data_layer_free_named(bm, bm->vdata, "skin_modifier_root");
+    BM_data_layer_free_named(bm, bm->vdata, "skin_modifier_loose");
   }
   else {
-    if (!mesh->attributes_for_write().remove("skin_modifier_radius")) {
+    if (!mesh.attributes_for_write().remove("skin_modifier_radius")) {
       return OPERATOR_CANCELLED;
     }
-    mesh->attributes_for_write().remove("skin_modifier_root");
-    mesh->attributes_for_write().remove("skin_modifier_loose");
+    mesh.attributes_for_write().remove("skin_modifier_root");
+    mesh.attributes_for_write().remove("skin_modifier_loose");
   }
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
   return OPERATOR_FINISHED;
 }
 
@@ -685,23 +686,23 @@ void MESH_OT_customdata_skin_clear(wmOperatorType *ot)
 static wmOperatorStatus mesh_customdata_custom_splitnormals_add_exec(bContext *C,
                                                                      wmOperator * /*op*/)
 {
-  Mesh *mesh = ED_mesh_context(C);
+  Mesh &mesh = *ED_mesh_context(C);
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
     if (BM_data_layer_lookup(*bm, "custom_normal")) {
       return OPERATOR_CANCELLED;
     }
-    BM_data_layer_ensure_named(bm, &bm->ldata, CD_PROP_INT16_2D, "custom_normal");
+    BM_data_layer_ensure_named(bm, bm->ldata, CD_PROP_INT16_2D, "custom_normal");
   }
   else {
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
     const bke::AttributeInitDefaultValue init;
     if (!attributes.add<short2>("custom_normal", bke::AttrDomain::Corner, init)) {
       return OPERATOR_CANCELLED;
     }
   }
 
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -721,26 +722,26 @@ void MESH_OT_customdata_custom_splitnormals_add(wmOperatorType *ot)
 static wmOperatorStatus mesh_customdata_custom_splitnormals_clear_exec(bContext *C,
                                                                        wmOperator * /*op*/)
 {
-  Mesh *mesh = ED_mesh_context(C);
+  Mesh &mesh = *ED_mesh_context(C);
   if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-    if (!CustomData_has_layer_named(&bm->ldata, CD_PROP_INT16_2D, "custom_normal")) {
+    if (!CustomData_has_layer_named(bm->ldata, CD_PROP_INT16_2D, "custom_normal")) {
       return OPERATOR_CANCELLED;
     }
-    BM_data_layer_free_named(bm, &bm->ldata, "custom_normal");
+    BM_data_layer_free_named(bm, bm->ldata, "custom_normal");
     if (bm->lnor_spacearr) {
-      BKE_lnor_spacearr_clear(bm->lnor_spacearr);
+      BKE_lnor_spacearr_clear(*bm->lnor_spacearr);
     }
   }
   else {
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
     if (!attributes.remove("custom_normal")) {
       return OPERATOR_CANCELLED;
     }
   }
 
-  mesh->tag_custom_normals_changed();
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  mesh.tag_custom_normals_changed();
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -763,22 +764,22 @@ void MESH_OT_customdata_custom_splitnormals_clear(wmOperatorType *ot)
 /** \name Add Geometry
  * \{ */
 
-static void mesh_add_verts(Mesh *mesh, int len)
+static void mesh_add_verts(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
 
-  const int old_size = mesh->verts_num;
+  const int old_size = mesh.verts_num;
   const int totvert = old_size + len;
-  mesh->attribute_storage.wrap().resize(bke::AttrDomain::Point, totvert);
-  CustomData_realloc(&mesh->vert_data, mesh->verts_num, totvert, CD_SET_DEFAULT);
+  mesh.attribute_storage.wrap().resize(bke::AttrDomain::Point, totvert);
+  CustomData_realloc(mesh.vert_data, mesh.verts_num, totvert, CD_SET_DEFAULT);
 
   BKE_mesh_runtime_clear_cache(mesh);
 
-  mesh->verts_num = totvert;
+  mesh.verts_num = totvert;
 
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::fill_attribute_range_default(
       attributes, bke::AttrDomain::Point, {}, IndexRange::from_begin_size(old_size, len));
   bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
@@ -788,22 +789,22 @@ static void mesh_add_verts(Mesh *mesh, int len)
   attributes.add<float3>("position", bke::AttrDomain::Point, bke::AttributeInitDefaultValue());
 }
 
-static void mesh_add_edges(Mesh *mesh, int len)
+static void mesh_add_edges(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
 
-  const int old_size = mesh->edges_num;
+  const int old_size = mesh.edges_num;
   const int totedge = old_size + len;
-  mesh->attribute_storage.wrap().resize(bke::AttrDomain::Edge, totedge);
-  CustomData_realloc(&mesh->edge_data, mesh->edges_num, totedge, CD_SET_DEFAULT);
+  mesh.attribute_storage.wrap().resize(bke::AttrDomain::Edge, totedge);
+  CustomData_realloc(mesh.edge_data, mesh.edges_num, totedge, CD_SET_DEFAULT);
 
   BKE_mesh_runtime_clear_cache(mesh);
 
-  mesh->edges_num = totedge;
+  mesh.edges_num = totedge;
 
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::fill_attribute_range_default(
       attributes, bke::AttrDomain::Edge, {}, IndexRange::from_begin_size(old_size, len));
   bke::SpanAttributeWriter<bool> select_edge = attributes.ensure_for_write_span<bool>(
@@ -813,22 +814,22 @@ static void mesh_add_edges(Mesh *mesh, int len)
   attributes.add<int2>(".edge_verts", bke::AttrDomain::Edge, bke::AttributeInitDefaultValue());
 }
 
-static void mesh_add_loops(Mesh *mesh, int len)
+static void mesh_add_loops(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
 
-  const int old_size = mesh->corners_num;
+  const int old_size = mesh.corners_num;
   const int totloop = old_size + len;
-  mesh->attribute_storage.wrap().resize(bke::AttrDomain::Corner, totloop);
-  CustomData_realloc(&mesh->corner_data, mesh->corners_num, totloop, CD_SET_DEFAULT);
+  mesh.attribute_storage.wrap().resize(bke::AttrDomain::Corner, totloop);
+  CustomData_realloc(mesh.corner_data, mesh.corners_num, totloop, CD_SET_DEFAULT);
 
   BKE_mesh_runtime_clear_cache(mesh);
 
-  mesh->corners_num = totloop;
+  mesh.corners_num = totloop;
 
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::fill_attribute_range_default(
       attributes, bke::AttrDomain::Corner, {}, IndexRange::from_begin_size(old_size, len));
   attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitDefaultValue());
@@ -836,35 +837,35 @@ static void mesh_add_loops(Mesh *mesh, int len)
 
   /* Keep the last face offset up to date with the corner total (they must be the same). We have
    * to be careful here though, since the mesh may not be in a valid state at this point. */
-  if (mesh->face_offset_indices) {
-    mesh->face_offsets_for_write().last() = mesh->corners_num;
+  if (mesh.face_offset_indices) {
+    mesh.face_offsets_for_write().last() = mesh.corners_num;
   }
 }
 
-static void mesh_add_faces(Mesh *mesh, int len)
+static void mesh_add_faces(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
 
-  const int old_size = mesh->faces_num;
+  const int old_size = mesh.faces_num;
   const int faces_num = old_size + len;
-  mesh->attribute_storage.wrap().resize(bke::AttrDomain::Face, faces_num);
-  CustomData_realloc(&mesh->face_data, mesh->faces_num, faces_num, CD_SET_DEFAULT);
+  mesh.attribute_storage.wrap().resize(bke::AttrDomain::Face, faces_num);
+  CustomData_realloc(mesh.face_data, mesh.faces_num, faces_num, CD_SET_DEFAULT);
 
-  implicit_sharing::resize_trivial_array(&mesh->face_offset_indices,
-                                         &mesh->runtime->face_offsets_sharing_info,
-                                         mesh->faces_num == 0 ? 0 : (mesh->faces_num + 1),
+  implicit_sharing::resize_trivial_array(&mesh.face_offset_indices,
+                                         &mesh.runtime->face_offsets_sharing_info,
+                                         mesh.faces_num == 0 ? 0 : (mesh.faces_num + 1),
                                          faces_num + 1);
   /* Set common values for convenience. */
-  mesh->face_offset_indices[0] = 0;
-  mesh->face_offset_indices[faces_num] = mesh->corners_num;
+  mesh.face_offset_indices[0] = 0;
+  mesh.face_offset_indices[faces_num] = mesh.corners_num;
 
   BKE_mesh_runtime_clear_cache(mesh);
 
-  mesh->faces_num = faces_num;
+  mesh.faces_num = faces_num;
 
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::fill_attribute_range_default(
       attributes, bke::AttrDomain::Face, {}, IndexRange::from_begin_size(old_size, len));
   bke::SpanAttributeWriter<bool> select_poly = attributes.ensure_for_write_span<bool>(
@@ -879,7 +880,7 @@ void ED_mesh_verts_add(Mesh *mesh, ReportList *reports, int count)
     BKE_report(reports, RPT_ERROR, "Cannot add vertices in edit mode");
     return;
   }
-  mesh_add_verts(mesh, count);
+  mesh_add_verts(*mesh, count);
 }
 
 void ED_mesh_edges_add(Mesh *mesh, ReportList *reports, int count)
@@ -888,7 +889,7 @@ void ED_mesh_edges_add(Mesh *mesh, ReportList *reports, int count)
     BKE_report(reports, RPT_ERROR, "Cannot add edges in edit mode");
     return;
   }
-  mesh_add_edges(mesh, count);
+  mesh_add_edges(*mesh, count);
 }
 
 void ED_mesh_loops_add(Mesh *mesh, ReportList *reports, int count)
@@ -897,7 +898,7 @@ void ED_mesh_loops_add(Mesh *mesh, ReportList *reports, int count)
     BKE_report(reports, RPT_ERROR, "Cannot add loops in edit mode");
     return;
   }
-  mesh_add_loops(mesh, count);
+  mesh_add_loops(*mesh, count);
 }
 
 void ED_mesh_faces_add(Mesh *mesh, ReportList *reports, int count)
@@ -906,7 +907,7 @@ void ED_mesh_faces_add(Mesh *mesh, ReportList *reports, int count)
     BKE_report(reports, RPT_ERROR, "Cannot add faces in edit mode");
     return;
   }
-  mesh_add_faces(mesh, count);
+  mesh_add_faces(*mesh, count);
 }
 
 /** \} */
@@ -915,57 +916,57 @@ void ED_mesh_faces_add(Mesh *mesh, ReportList *reports, int count)
 /** \name Remove Geometry
  * \{ */
 
-static void mesh_remove_verts(Mesh *mesh, int len)
+static void mesh_remove_verts(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
-  CustomData_ensure_layers_are_mutable(&mesh->vert_data, mesh->verts_num);
-  const int totvert = mesh->verts_num - len;
-  CustomData_free_elem(&mesh->vert_data, totvert, len);
-  mesh->verts_num = totvert;
+  CustomData_ensure_layers_are_mutable(mesh.vert_data, mesh.verts_num);
+  const int totvert = mesh.verts_num - len;
+  CustomData_free_elem(mesh.vert_data, totvert, len);
+  mesh.verts_num = totvert;
 }
 
-static void mesh_remove_edges(Mesh *mesh, int len)
+static void mesh_remove_edges(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
-  CustomData_ensure_layers_are_mutable(&mesh->edge_data, mesh->edges_num);
-  const int totedge = mesh->edges_num - len;
-  CustomData_free_elem(&mesh->edge_data, totedge, len);
-  mesh->edges_num = totedge;
+  CustomData_ensure_layers_are_mutable(mesh.edge_data, mesh.edges_num);
+  const int totedge = mesh.edges_num - len;
+  CustomData_free_elem(mesh.edge_data, totedge, len);
+  mesh.edges_num = totedge;
 }
 
-static void mesh_remove_loops(Mesh *mesh, int len)
+static void mesh_remove_loops(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
-  CustomData_ensure_layers_are_mutable(&mesh->corner_data, mesh->corners_num);
-  const int totloop = mesh->corners_num - len;
-  CustomData_free_elem(&mesh->corner_data, totloop, len);
-  mesh->corners_num = totloop;
+  CustomData_ensure_layers_are_mutable(mesh.corner_data, mesh.corners_num);
+  const int totloop = mesh.corners_num - len;
+  CustomData_free_elem(mesh.corner_data, totloop, len);
+  mesh.corners_num = totloop;
 }
 
-static void mesh_remove_faces(Mesh *mesh, int len)
+static void mesh_remove_faces(Mesh &mesh, int len)
 {
   if (len == 0) {
     return;
   }
-  CustomData_ensure_layers_are_mutable(&mesh->face_data, mesh->faces_num);
-  const int faces_num = mesh->faces_num - len;
-  CustomData_free_elem(&mesh->face_data, faces_num, len);
-  mesh->faces_num = faces_num;
+  CustomData_ensure_layers_are_mutable(mesh.face_data, mesh.faces_num);
+  const int faces_num = mesh.faces_num - len;
+  CustomData_free_elem(mesh.face_data, faces_num, len);
+  mesh.faces_num = faces_num;
 }
 
-void ED_mesh_verts_remove(Mesh *mesh, ReportList *reports, int count)
+void ED_mesh_verts_remove(Mesh &mesh, ReportList *reports, int count)
 {
-  if (mesh->runtime->edit_mesh) {
+  if (mesh.runtime->edit_mesh) {
     BKE_report(reports, RPT_ERROR, "Cannot remove vertices in edit mode");
     return;
   }
-  if (count > mesh->verts_num) {
+  if (count > mesh.verts_num) {
     BKE_report(reports, RPT_ERROR, "Cannot remove more vertices than the mesh contains");
     return;
   }
@@ -973,13 +974,13 @@ void ED_mesh_verts_remove(Mesh *mesh, ReportList *reports, int count)
   mesh_remove_verts(mesh, count);
 }
 
-void ED_mesh_edges_remove(Mesh *mesh, ReportList *reports, int count)
+void ED_mesh_edges_remove(Mesh &mesh, ReportList *reports, int count)
 {
-  if (mesh->runtime->edit_mesh) {
+  if (mesh.runtime->edit_mesh) {
     BKE_report(reports, RPT_ERROR, "Cannot remove edges in edit mode");
     return;
   }
-  if (count > mesh->edges_num) {
+  if (count > mesh.edges_num) {
     BKE_report(reports, RPT_ERROR, "Cannot remove more edges than the mesh contains");
     return;
   }
@@ -987,13 +988,13 @@ void ED_mesh_edges_remove(Mesh *mesh, ReportList *reports, int count)
   mesh_remove_edges(mesh, count);
 }
 
-void ED_mesh_loops_remove(Mesh *mesh, ReportList *reports, int count)
+void ED_mesh_loops_remove(Mesh &mesh, ReportList *reports, int count)
 {
-  if (mesh->runtime->edit_mesh) {
+  if (mesh.runtime->edit_mesh) {
     BKE_report(reports, RPT_ERROR, "Cannot remove loops in edit mode");
     return;
   }
-  if (count > mesh->corners_num) {
+  if (count > mesh.corners_num) {
     BKE_report(reports, RPT_ERROR, "Cannot remove more loops than the mesh contains");
     return;
   }
@@ -1001,13 +1002,13 @@ void ED_mesh_loops_remove(Mesh *mesh, ReportList *reports, int count)
   mesh_remove_loops(mesh, count);
 }
 
-void ED_mesh_faces_remove(Mesh *mesh, ReportList *reports, int count)
+void ED_mesh_faces_remove(Mesh &mesh, ReportList *reports, int count)
 {
-  if (mesh->runtime->edit_mesh) {
+  if (mesh.runtime->edit_mesh) {
     BKE_report(reports, RPT_ERROR, "Cannot remove polys in edit mode");
     return;
   }
-  if (count > mesh->faces_num) {
+  if (count > mesh.faces_num) {
     BKE_report(reports, RPT_ERROR, "Cannot remove more polys than the mesh contains");
     return;
   }
@@ -1015,12 +1016,12 @@ void ED_mesh_faces_remove(Mesh *mesh, ReportList *reports, int count)
   mesh_remove_faces(mesh, count);
 }
 
-void ED_mesh_geometry_clear(Mesh *mesh)
+void ED_mesh_geometry_clear(Mesh &mesh)
 {
-  mesh_remove_verts(mesh, mesh->verts_num);
-  mesh_remove_edges(mesh, mesh->edges_num);
-  mesh_remove_loops(mesh, mesh->corners_num);
-  mesh_remove_faces(mesh, mesh->faces_num);
+  mesh_remove_verts(mesh, mesh.verts_num);
+  mesh_remove_edges(mesh, mesh.edges_num);
+  mesh_remove_loops(mesh, mesh.corners_num);
+  mesh_remove_faces(mesh, mesh.faces_num);
 }
 
 /** \} */
@@ -1060,14 +1061,14 @@ void ED_mesh_report_mirror(ReportList &reports, int totmirr, int totfail)
   ED_mesh_report_mirror_ex(reports, totmirr, totfail, SCE_SELECT_VERTEX);
 }
 
-KeyBlock *ED_mesh_get_edit_shape_key(const Mesh *me)
+KeyBlock *ED_mesh_get_edit_shape_key(const Mesh &me)
 {
   const BMesh *bm = BKE_editmesh_bmesh_get(me);
-  BLI_assert(me->runtime->edit_mesh && bm);
-  return BKE_keyblock_find_by_index(me->key, bm->shapenr - 1);
+  BLI_assert(me.runtime->edit_mesh && bm);
+  return BKE_keyblock_find_by_index(me.key, bm->shapenr - 1);
 }
 
-Mesh *ED_mesh_context(bContext *C)
+Mesh *ED_mesh_context(const bContext *C)
 {
   Mesh *mesh = static_cast<Mesh *>(CTX_data_pointer_get_type(C, "mesh", RNA_Mesh).data);
   if (mesh != nullptr) {

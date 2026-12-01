@@ -51,15 +51,15 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputMenu *data = MEM_new<NodeInputMenu>(__func__);
-  node->storage = data;
+  NodeInputMenu &data = *MEM_new<NodeInputMenu>(__func__);
+  node->storage = &data;
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeInputMenu"_ustr);
+  common_node_type_base(ntype, "FunctionNodeInputMenu"_ustr);
   ntype.ui_name = "Menu";
   ntype.ui_description = "Provide a menu value that can be connected to other nodes in the tree";
   ntype.nclass = NODE_CLASS_INPUT;

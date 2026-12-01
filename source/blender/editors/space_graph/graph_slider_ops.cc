@@ -101,45 +101,45 @@ struct tBeztCopyData {
  * Helper function that iterates over all FCurves and selected segments and applies the given
  * function.
  */
-static void apply_fcu_segment_function(bAnimContext *ac,
+static void apply_fcu_segment_function(bAnimContext &ac,
                                        const float factor,
-                                       void (*segment_function)(FCurve *fcu,
-                                                                FCurveSegment *segment,
+                                       void (*segment_function)(FCurve &fcu,
+                                                                const FCurveSegment &segment,
                                                                 const float factor))
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      segment_function(fcu, &segment, factor);
+    for (const FCurveSegment &segment : segments) {
+      segment_function(fcu, segment, factor);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
     segments.free_no_destruct();
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-static void common_draw_status_header(bContext *C, tGraphSliderOp *gso)
+static void common_draw_status_header(const bContext &C, const tGraphSliderOp &gso)
 {
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Adjust"), ICON_MOUSE_MOVE);
-  if (hasNumInput(&gso->num)) {
+  if (hasNumInput(gso.num)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&gso->num, str_ofs, gso->scene->unit);
+    outputNumInput(gso.num, str_ofs, gso.scene->unit);
     status.item(str_ofs, ICON_NONE);
   }
   else {
-    ED_slider_status_get(gso->slider, status);
+    ED_slider_status_get(*gso.slider, status);
   }
 }
 
@@ -147,89 +147,89 @@ static void common_draw_status_header(bContext *C, tGraphSliderOp *gso)
  * Construct a list with the original bezt arrays so we can restore them during modal operation.
  * The data is stored on the struct that is passed.
  */
-static void store_original_bezt_arrays(tGraphSliderOp *gso)
+static void store_original_bezt_arrays(tGraphSliderOp &gso)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  bAnimContext *ac = &gso->ac;
+  bAnimContext &ac = gso.ac;
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through filtered data and copy the curves. */
-  for (bAnimListElem &ale : anim_data) {
-    const FCurve *fcu = static_cast<const FCurve *>(ale.key_data);
+  for (const bAnimListElem &ale : anim_data) {
+    const FCurve &fcu = *static_cast<const FCurve *>(ale.key_data);
 
-    if (fcu->bezt == nullptr) {
+    if (fcu.bezt == nullptr) {
       /* This curve is baked, skip it. */
       continue;
     }
 
-    tBeztCopyData *copy = MEM_new_uninitialized<tBeztCopyData>("bezts_copy");
-    BezTriple *bezts_copy = MEM_new_array_uninitialized<BezTriple>(fcu->totvert,
+    tBeztCopyData &copy = *MEM_new_uninitialized<tBeztCopyData>("bezts_copy");
+    BezTriple *bezts_copy = MEM_new_array_uninitialized<BezTriple>(fcu.totvert,
                                                                    "bezts_copy_array");
 
-    copy->tot_vert = fcu->totvert;
-    memcpy(bezts_copy, fcu->bezt, sizeof(BezTriple) * fcu->totvert);
+    copy.tot_vert = fcu.totvert;
+    memcpy(bezts_copy, fcu.bezt, sizeof(BezTriple) * fcu.totvert);
 
-    copy->bezt = bezts_copy;
+    copy.bezt = bezts_copy;
 
     LinkData *link = nullptr;
 
     link = MEM_new_zeroed<LinkData>("Bezt Link");
-    link->data = copy;
+    link->data = &copy;
 
-    BLI_addtail(&gso->bezt_arr_list, link);
+    BLI_addtail(&gso.bezt_arr_list, link);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* Overwrite the current bezts arrays with the original data. */
-static void reset_bezts(tGraphSliderOp *gso)
+static void reset_bezts(tGraphSliderOp &gso)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   LinkData *link_bezt;
   bAnimListElem *ale;
 
-  bAnimContext *ac = &gso->ac;
+  bAnimContext &ac = gso.ac;
 
   /* Filter data. */
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through filtered data and reset bezts. */
-  for (ale = anim_data.first(), link_bezt = gso->bezt_arr_list.first(); ale; ale = ale->next) {
-    FCurve *fcu = static_cast<FCurve *>(ale->key_data);
+  for (ale = anim_data.first(), link_bezt = gso.bezt_arr_list.first(); ale; ale = ale->next) {
+    FCurve &fcu = *static_cast<FCurve *>(ale->key_data);
 
-    if (fcu->bezt == nullptr) {
+    if (fcu.bezt == nullptr) {
       /* This curve is baked, skip it. */
       continue;
     }
 
-    tBeztCopyData *data = static_cast<tBeztCopyData *>(link_bezt->data);
+    const tBeztCopyData &data = *static_cast<tBeztCopyData *>(link_bezt->data);
 
-    MEM_delete(fcu->bezt);
+    MEM_delete(fcu.bezt);
 
-    fcu->bezt = MEM_new_array_uninitialized<BezTriple>(data->tot_vert, __func__);
-    fcu->totvert = data->tot_vert;
+    fcu.bezt = MEM_new_array_uninitialized<BezTriple>(data.tot_vert, __func__);
+    fcu.totvert = data.tot_vert;
 
-    memcpy(fcu->bezt, data->bezt, sizeof(BezTriple) * data->tot_vert);
+    memcpy(fcu.bezt, data.bezt, sizeof(BezTriple) * data.tot_vert);
 
     link_bezt = link_bezt->next;
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /**
  * Get factor value and store it in RNA property.
  * Custom data of #wmOperator needs to contain #tGraphSliderOp.
  */
-static float slider_factor_get_and_remember(wmOperator *op)
+static float slider_factor_get_and_remember(wmOperator &op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  const float factor = ED_slider_factor_get(gso->slider);
-  RNA_property_float_set(op->ptr, gso->factor_prop, factor);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op.customdata);
+  const float factor = ED_slider_factor_get(*gso.slider);
+  RNA_property_float_set(op.ptr, gso.factor_prop, factor);
   return factor;
 }
 
@@ -239,9 +239,9 @@ static float slider_factor_get_and_remember(wmOperator *op)
 /** \name Common Modal Functions
  * \{ */
 
-static void graph_slider_exit(bContext *C, wmOperator *op)
+static void graph_slider_exit(bContext &C, wmOperator &op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op.customdata);
   wmWindow *win = CTX_wm_window(C);
 
   /* If data exists, clear its data and exit. */
@@ -256,12 +256,12 @@ static void graph_slider_exit(bContext *C, wmOperator *op)
   ScrArea *area = gso->area;
   LinkData *link;
 
-  ED_slider_destroy(C, gso->slider);
+  ED_slider_destroy(&C, *gso->slider);
 
   for (link = gso->bezt_arr_list.first(); link != nullptr; link = link->next) {
-    tBeztCopyData *copy = static_cast<tBeztCopyData *>(link->data);
-    MEM_delete(copy->bezt);
-    MEM_delete(copy);
+    const tBeztCopyData &copy = *static_cast<tBeztCopyData *>(link->data);
+    MEM_delete(copy.bezt);
+    MEM_delete(&copy);
   }
 
   gso->bezt_arr_list.free_no_destruct();
@@ -272,36 +272,36 @@ static void graph_slider_exit(bContext *C, wmOperator *op)
   ED_area_status_text(area, nullptr);
 
   /* cleanup */
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
-static void update_depsgraph(tGraphSliderOp *gso)
+static void update_depsgraph(tGraphSliderOp &gso)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
-  bAnimContext *ac = &gso->ac;
+  bAnimContext &ac = gso.ac;
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
     DEG_id_tag_update(ale.fcurve_owner_id, ID_RECALC_ANIMATION);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static wmOperatorStatus graph_slider_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  const bool has_numinput = hasNumInput(&gso->num);
+  const bool has_numinput = hasNumInput(gso.num);
 
-  ED_slider_property_label_set(gso->slider,
+  ED_slider_property_label_set(*gso.slider,
                                fmt::format("{} ({})",
-                                           WM_operatortype_name(op->type, op->ptr),
-                                           RNA_property_ui_name(gso->factor_prop))
+                                           WM_operatortype_name(*op->type, op->ptr),
+                                           RNA_property_ui_name(gso.factor_prop))
                                    .c_str());
 
-  ED_slider_modal(gso->slider, event);
+  ED_slider_modal(*gso.slider, *event);
 
   switch (event->type) {
     /* Confirm */
@@ -309,7 +309,7 @@ static wmOperatorStatus graph_slider_modal(bContext *C, wmOperator *op, const wm
     case EVT_RETKEY:
     case EVT_PADENTER: {
       if (event->val == KM_PRESS) {
-        graph_slider_exit(C, op);
+        graph_slider_exit(*C, *op);
 
         return OPERATOR_FINISHED;
       }
@@ -326,9 +326,9 @@ static wmOperatorStatus graph_slider_modal(bContext *C, wmOperator *op, const wm
          * the state prior to calling reset_bezt. */
         update_depsgraph(gso);
 
-        WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+        WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
-        graph_slider_exit(C, op);
+        graph_slider_exit(*C, *op);
 
         return OPERATOR_CANCELLED;
       }
@@ -345,27 +345,27 @@ static wmOperatorStatus graph_slider_modal(bContext *C, wmOperator *op, const wm
     case MOUSEMOVE: {
       if (has_numinput == false) {
         /* Do the update as specified by the operator. */
-        gso->modal_update(C, op);
+        gso.modal_update(C, op);
       }
       break;
     }
     default: {
       if ((event->val == KM_PRESS) || (ISKEYMODIFIER(event->type) && event->val == KM_RELEASE)) {
 
-        if (handleNumInput(C, &gso->num, event)) {
+        if (handleNumInput(C, gso.num, *event)) {
           float value;
-          applyNumInput(&gso->num, &value);
+          applyNumInput(gso.num, &value);
 
           /* Grab percentage from numeric input, and store this new value for redo
            * NOTE: users see ints, while internally we use a 0-1 float. */
-          if (ED_slider_mode_get(gso->slider) == SLIDER_MODE_PERCENT) {
+          if (ED_slider_mode_get(*gso.slider) == SLIDER_MODE_PERCENT) {
             value = value / 100.0f;
           }
-          ED_slider_factor_set(gso->slider, value);
-          RNA_property_float_set(op->ptr, gso->factor_prop, value);
+          ED_slider_factor_set(*gso.slider, value);
+          RNA_property_float_set(op->ptr, gso.factor_prop, value);
         }
 
-        gso->modal_update(C, op);
+        gso.modal_update(C, op);
         break;
       }
 
@@ -379,38 +379,38 @@ static wmOperatorStatus graph_slider_modal(bContext *C, wmOperator *op, const wm
 }
 
 /* Allocate tGraphSliderOp and assign to op->customdata. */
-static wmOperatorStatus graph_slider_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus graph_slider_invoke(bContext &C, wmOperator &op, const wmEvent *event)
 {
   tGraphSliderOp *gso;
 
   WM_cursor_modal_set(CTX_wm_window(C), WM_CURSOR_EW_SCROLL);
 
   /* Init slide-op data. */
-  op->customdata = gso = MEM_new_zeroed<tGraphSliderOp>("tGraphSliderOp");
+  op.customdata = gso = MEM_new_zeroed<tGraphSliderOp>("tGraphSliderOp");
 
   /* Get editor data. */
   if (ANIM_animdata_get_context(C, &gso->ac) == 0) {
     graph_slider_exit(C, op);
     return OPERATOR_CANCELLED;
   }
-  gso->ac.reports = op->reports;
+  gso->ac.reports = op.reports;
 
-  gso->scene = CTX_data_scene(C);
+  gso->scene = CTX_data_scene(&C);
   gso->area = CTX_wm_area(C);
   gso->region = CTX_wm_region(C);
 
-  store_original_bezt_arrays(gso);
+  store_original_bezt_arrays(*gso);
 
-  gso->slider = ED_slider_create(C);
-  ED_slider_init(gso->slider, event);
+  gso->slider = &ED_slider_create(C);
+  ED_slider_init(*gso->slider, *event);
 
   if (gso->bezt_arr_list.first_ == nullptr) {
-    BKE_report(op->reports, RPT_ERROR, "Cannot find keys to operate on");
+    BKE_report(op.reports, RPT_ERROR, "Cannot find keys to operate on");
     graph_slider_exit(C, op);
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -425,42 +425,42 @@ enum tDecimModes {
   DECIM_ERROR,
 };
 
-static void decimate_graph_keys(bAnimContext *ac, float factor, float error_sq_max)
+static void decimate_graph_keys(bAnimContext &ac, float factor, float error_sq_max)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* Filter data. */
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through filtered data and clean curves. */
   for (bAnimListElem &ale : anim_data) {
-    if (!decimate_fcurve(&ale, factor, error_sq_max)) {
+    if (!decimate_fcurve(ale, factor, error_sq_max)) {
       /* The selection contains unsupported keyframe types! */
-      BKE_report(ac->reports, RPT_WARNING, "Decimate: Skipping non linear/Bézier keyframes!");
+      BKE_report(ac.reports, RPT_WARNING, "Decimate: Skipping non linear/Bézier keyframes!");
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* Draw a percentage indicator in workspace footer. */
-static void decimate_draw_status(bContext *C, tGraphSliderOp *gso)
+static void decimate_draw_status(const bContext &C, const tGraphSliderOp &gso)
 {
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Adjust"), ICON_MOUSE_MOVE);
-  if (hasNumInput(&gso->num)) {
+  if (hasNumInput(gso.num)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&gso->num, str_ofs, gso->scene->unit);
+    outputNumInput(gso.num, str_ofs, gso.scene->unit);
     status.item(str_ofs, ICON_NONE);
   }
   else {
-    ED_slider_status_get(gso->slider, status);
+    ED_slider_status_get(*gso.slider, status);
   }
 }
 
@@ -468,33 +468,33 @@ static void decimate_modal_update(bContext *C, wmOperator *op)
 {
   /* Perform decimate updates - in response to some user action
    * (e.g. pressing a key or moving the mouse). */
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  decimate_draw_status(C, gso);
+  decimate_draw_status(*C, gso);
 
   /* Reset keyframe data (so we get back to the original state). */
   reset_bezts(gso);
 
   /* Apply... */
-  const float factor = slider_factor_get_and_remember(op);
+  const float factor = slider_factor_get_and_remember(*op);
   /* We don't want to limit the decimation to a certain error margin. */
   const float error_sq_max = FLT_MAX;
-  decimate_graph_keys(&gso->ac, factor, error_sq_max);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  decimate_graph_keys(gso.ac, factor, error_sq_max);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus decimate_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return OPERATOR_CANCELLED;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  gso->modal_update = decimate_modal_update;
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  gso.modal_update = decimate_modal_update;
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
 
   return invoke_result;
 }
@@ -504,7 +504,7 @@ static wmOperatorStatus decimate_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -531,17 +531,17 @@ static wmOperatorStatus decimate_exec(bContext *C, wmOperator *op)
     return OPERATOR_FINISHED;
   }
 
-  decimate_graph_keys(&ac, factor, error_sq_max);
+  decimate_graph_keys(ac, factor, error_sq_max);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
-static bool decimate_poll_property(const bContext * /*C*/, wmOperator *op, const PropertyRNA *prop)
+static bool decimate_poll_property(const bContext * /*C*/, wmOperator *op, const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   const int mode = RNA_enum_get(op->ptr, "mode");
 
   if (STREQ(prop_id, "factor") && mode != DECIM_RATIO) {
@@ -555,7 +555,7 @@ static bool decimate_poll_property(const bContext * /*C*/, wmOperator *op, const
 }
 
 static std::string decimate_get_description(bContext * /*C*/,
-                                            wmOperatorType * /*ot*/,
+                                            wmOperatorType & /*ot*/,
                                             PointerRNA *ptr)
 {
 
@@ -636,40 +636,40 @@ void GRAPH_OT_decimate(wmOperatorType *ot)
 /** \name Blend to Neighbor Operator
  * \{ */
 
-static void blend_to_neighbor_graph_keys(bAnimContext *ac, const float factor)
+static void blend_to_neighbor_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, blend_to_neighbor_fcurve_segment);
 }
 
 static void blend_to_neighbor_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, gso);
 
   /* Reset keyframe data to the state at invoke. */
   reset_bezts(gso);
 
-  const float factor = slider_factor_get_and_remember(op);
-  blend_to_neighbor_graph_keys(&gso->ac, factor);
+  const float factor = slider_factor_get_and_remember(*op);
+  blend_to_neighbor_graph_keys(gso.ac, factor);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus blend_to_neighbor_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = blend_to_neighbor_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  common_draw_status_header(C, gso);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = blend_to_neighbor_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  common_draw_status_header(*C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -678,16 +678,16 @@ static wmOperatorStatus blend_to_neighbor_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  blend_to_neighbor_graph_keys(&ac, factor);
+  blend_to_neighbor_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -725,38 +725,38 @@ void GRAPH_OT_blend_to_neighbor(wmOperatorType *ot)
 /** \name Breakdown Operator
  * \{ */
 
-static void breakdown_graph_keys(bAnimContext *ac, float factor)
+static void breakdown_graph_keys(bAnimContext &ac, float factor)
 {
   apply_fcu_segment_function(ac, factor, breakdown_fcurve_segment);
 }
 
 static void breakdown_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, gso);
 
   /* Reset keyframe data to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  breakdown_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  breakdown_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus breakdown_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = breakdown_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  common_draw_status_header(C, gso);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = breakdown_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  common_draw_status_header(*C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -765,16 +765,16 @@ static wmOperatorStatus breakdown_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  breakdown_graph_keys(&ac, factor);
+  breakdown_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -812,11 +812,11 @@ void GRAPH_OT_breakdown(wmOperatorType *ot)
 /** \name Blend to Default Value Operator
  * \{ */
 
-static void blend_to_default_graph_keys(bAnimContext *ac, const float factor)
+static void blend_to_default_graph_keys(bAnimContext &ac, const float factor)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
@@ -828,41 +828,41 @@ static void blend_to_default_graph_keys(bAnimContext *ac, const float factor)
 
     PointerRNA id_ptr = RNA_id_pointer_create(ale.id);
 
-    blend_to_default_fcurve(&id_ptr, fcu, factor);
+    blend_to_default_fcurve(&id_ptr, *fcu, factor);
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static void blend_to_default_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, gso);
 
   /* Set notifier that keyframes have changed. */
   reset_bezts(gso);
-  const float factor = ED_slider_factor_get(gso->slider);
-  RNA_property_float_set(op->ptr, gso->factor_prop, factor);
-  blend_to_default_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = ED_slider_factor_get(*gso.slider);
+  RNA_property_float_set(op->ptr, gso.factor_prop, factor);
+  blend_to_default_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus blend_to_default_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = blend_to_default_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  common_draw_status_header(C, gso);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = blend_to_default_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  common_draw_status_header(*C, gso);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -871,16 +871,16 @@ static wmOperatorStatus blend_to_default_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  blend_to_default_graph_keys(&ac, factor);
+  blend_to_default_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -917,44 +917,44 @@ void GRAPH_OT_blend_to_default(wmOperatorType *ot)
 /** \name Ease Operator
  * \{ */
 
-static void ease_graph_keys(bAnimContext *ac, const float factor, const float width)
+static void ease_graph_keys(bAnimContext &ac, const float factor, const float width)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      ease_fcurve_segment(fcu, &segment, factor, width);
+    for (const FCurveSegment &segment : segments) {
+      ease_fcurve_segment(fcu, segment, factor, width);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
     segments.free_no_destruct();
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-static void ease_draw_status_header(bContext *C, wmOperator *op)
+static void ease_draw_status_header(const bContext &C, wmOperator &op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  const tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op.customdata);
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Adjust"), ICON_MOUSE_MOVE);
-  if (hasNumInput(&gso->num)) {
+  if (hasNumInput(gso.num)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&gso->num, str_ofs, gso->scene->unit);
+    outputNumInput(gso.num, str_ofs, gso.scene->unit);
     status.item(str_ofs, ICON_NONE);
   }
   else {
-    ED_slider_status_get(gso->slider, status);
+    ED_slider_status_get(*gso.slider, status);
     /* Operator specific functionality that extends beyond the slider. */
-    if (STREQ(RNA_property_identifier(gso->factor_prop), "factor")) {
+    if (STREQ(RNA_property_identifier(gso.factor_prop), "factor")) {
       status.item(IFACE_("Modify Sharpness"), ICON_EVENT_TAB);
     }
     else {
@@ -965,25 +965,25 @@ static void ease_draw_status_header(bContext *C, wmOperator *op)
 
 static void ease_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  ease_draw_status_header(C, op);
+  ease_draw_status_header(*C, *op);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
   float factor;
   float width;
-  if (STREQ(RNA_property_identifier(gso->factor_prop), "factor")) {
-    factor = slider_factor_get_and_remember(op);
+  if (STREQ(RNA_property_identifier(gso.factor_prop), "factor")) {
+    factor = slider_factor_get_and_remember(*op);
     width = RNA_float_get(op->ptr, "sharpness");
   }
   else {
     factor = RNA_float_get(op->ptr, "factor");
-    width = slider_factor_get_and_remember(op);
+    width = slider_factor_get_and_remember(*op);
   }
 
-  ease_graph_keys(&gso->ac, factor, width);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  ease_graph_keys(gso.ac, factor, width);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus ease_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -994,24 +994,24 @@ static wmOperatorStatus ease_modal(bContext *C, wmOperator *op, const wmEvent *e
 
   switch (event->type) {
     case EVT_TABKEY: {
-      tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-      if (STREQ(RNA_property_identifier(gso->factor_prop), "factor")) {
+      tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+      if (STREQ(RNA_property_identifier(gso.factor_prop), "factor")) {
         /* Switch to sharpness. */
-        ED_slider_allow_overshoot_set(gso->slider, false, true);
-        ED_slider_factor_bounds_set(gso->slider, 0.001f, 10);
-        ED_slider_factor_set(gso->slider, RNA_float_get(op->ptr, "sharpness"));
-        ED_slider_mode_set(gso->slider, SLIDER_MODE_FLOAT);
-        ED_slider_unit_set(gso->slider, "");
-        gso->factor_prop = RNA_struct_find_property(op->ptr, "sharpness");
+        ED_slider_allow_overshoot_set(*gso.slider, false, true);
+        ED_slider_factor_bounds_set(*gso.slider, 0.001f, 10);
+        ED_slider_factor_set(*gso.slider, RNA_float_get(op->ptr, "sharpness"));
+        ED_slider_mode_set(*gso.slider, SLIDER_MODE_FLOAT);
+        ED_slider_unit_set(*gso.slider, "");
+        gso.factor_prop = RNA_struct_find_property(op->ptr, "sharpness");
       }
       else {
-        ED_slider_allow_overshoot_set(gso->slider, false, false);
-        ED_slider_factor_bounds_set(gso->slider, -1, 1);
-        ED_slider_factor_set(gso->slider, 0.0f);
-        ED_slider_factor_set(gso->slider, RNA_float_get(op->ptr, "factor"));
-        ED_slider_mode_set(gso->slider, SLIDER_MODE_PERCENT);
-        ED_slider_unit_set(gso->slider, "%");
-        gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
+        ED_slider_allow_overshoot_set(*gso.slider, false, false);
+        ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+        ED_slider_factor_set(*gso.slider, 0.0f);
+        ED_slider_factor_set(*gso.slider, RNA_float_get(op->ptr, "factor"));
+        ED_slider_mode_set(*gso.slider, SLIDER_MODE_PERCENT);
+        ED_slider_unit_set(*gso.slider, "%");
+        gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
       }
       ease_modal_update(C, op);
       break;
@@ -1025,20 +1025,20 @@ static wmOperatorStatus ease_modal(bContext *C, wmOperator *op, const wmEvent *e
 
 static wmOperatorStatus ease_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = ease_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  ease_draw_status_header(C, op);
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
-  ED_slider_property_label_set(gso->slider, RNA_property_ui_name(gso->factor_prop));
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = ease_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  ease_draw_status_header(*C, *op);
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
+  ED_slider_property_label_set(*gso.slider, RNA_property_ui_name(gso.factor_prop));
 
   return invoke_result;
 }
@@ -1047,16 +1047,16 @@ static wmOperatorStatus ease_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
   const float width = RNA_float_get(op->ptr, "sharpness");
 
-  ease_graph_keys(&ac, factor, width);
+  ease_graph_keys(ac, factor, width);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1104,43 +1104,43 @@ void GRAPH_OT_ease(wmOperatorType *ot)
 /** \name Blend Offset Operator
  * \{ */
 
-static void blend_offset_graph_keys(bAnimContext *ac, const float factor)
+static void blend_offset_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, blend_offset_fcurve_segment);
 }
 
-static void blend_offset_draw_status_header(bContext *C, tGraphSliderOp *gso)
+static void blend_offset_draw_status_header(const bContext &C, const tGraphSliderOp &gso)
 {
   common_draw_status_header(C, gso);
 }
 
 static void blend_offset_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  blend_offset_draw_status_header(C, gso);
+  blend_offset_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  blend_offset_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  blend_offset_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus blend_offset_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = blend_offset_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  blend_offset_draw_status_header(C, gso);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = blend_offset_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  blend_offset_draw_status_header(*C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -1150,16 +1150,16 @@ static wmOperatorStatus blend_offset_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  blend_offset_graph_keys(&ac, factor);
+  blend_offset_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1197,44 +1197,44 @@ void GRAPH_OT_blend_offset(wmOperatorType *ot)
 /** \name Blend to Ease Operator
  * \{ */
 
-static void blend_to_ease_graph_keys(bAnimContext *ac, const float factor)
+static void blend_to_ease_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, blend_to_ease_fcurve_segment);
 }
 
-static void blend_to_ease_draw_status_header(bContext *C, tGraphSliderOp *gso)
+static void blend_to_ease_draw_status_header(const bContext &C, const tGraphSliderOp &gso)
 {
   common_draw_status_header(C, gso);
 }
 
 static void blend_to_ease_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  blend_to_ease_draw_status_header(C, gso);
+  blend_to_ease_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  blend_to_ease_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  blend_to_ease_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus blend_to_ease_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = blend_to_ease_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  blend_to_ease_draw_status_header(C, gso);
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = blend_to_ease_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  blend_to_ease_draw_status_header(*C, gso);
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -1244,16 +1244,16 @@ static wmOperatorStatus blend_to_ease_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  blend_to_ease_graph_keys(&ac, factor);
+  blend_to_ease_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1291,20 +1291,20 @@ void GRAPH_OT_blend_to_ease(wmOperatorType *ot)
 /** \name Match Slope
  * \{ */
 
-static void match_slope_graph_keys(bAnimContext *ac, const float factor)
+static void match_slope_graph_keys(bAnimContext &ac, const float factor)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   bool all_segments_valid = true;
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      all_segments_valid = match_slope_fcurve_segment(fcu, &segment, factor);
+    for (const FCurveSegment &segment : segments) {
+      all_segments_valid = match_slope_fcurve_segment(fcu, segment, factor);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
@@ -1314,51 +1314,51 @@ static void match_slope_graph_keys(bAnimContext *ac, const float factor)
   if (!all_segments_valid) {
     if (factor >= 0) {
       BKE_report(
-          ac->reports, RPT_WARNING, "You need at least 2 keys to the right side of the selection");
+          ac.reports, RPT_WARNING, "You need at least 2 keys to the right side of the selection");
     }
     else {
       BKE_report(
-          ac->reports, RPT_WARNING, "You need at least 2 keys to the left side of the selection");
+          ac.reports, RPT_WARNING, "You need at least 2 keys to the left side of the selection");
     }
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-static void match_slope_draw_status_header(bContext *C, tGraphSliderOp *gso)
+static void match_slope_draw_status_header(const bContext &C, const tGraphSliderOp &gso)
 {
   common_draw_status_header(C, gso);
 }
 
 static void match_slope_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  match_slope_draw_status_header(C, gso);
+  match_slope_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  match_slope_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  match_slope_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus match_slope_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = match_slope_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  match_slope_draw_status_header(C, gso);
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = match_slope_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  match_slope_draw_status_header(*C, gso);
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -1368,17 +1368,17 @@ static wmOperatorStatus match_slope_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   ac.reports = op->reports;
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  match_slope_graph_keys(&ac, factor);
+  match_slope_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1416,46 +1416,46 @@ void GRAPH_OT_match_slope(wmOperatorType *ot)
 /** \name Time Offset
  * \{ */
 
-static void time_offset_graph_keys(bAnimContext *ac, const float factor)
+static void time_offset_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, time_offset_fcurve_segment);
 }
 
-static void time_offset_draw_status_header(bContext *C, tGraphSliderOp *gso)
+static void time_offset_draw_status_header(const bContext &C, const tGraphSliderOp &gso)
 {
   common_draw_status_header(C, gso);
 }
 
 static void time_offset_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  time_offset_draw_status_header(C, gso);
+  time_offset_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  time_offset_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  time_offset_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus time_offset_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = time_offset_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "frame_offset");
-  time_offset_draw_status_header(C, gso);
-  ED_slider_factor_bounds_set(gso->slider, -10, 10);
-  ED_slider_increment_step_set(gso->slider, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
-  ED_slider_mode_set(gso->slider, SLIDER_MODE_FLOAT);
-  ED_slider_unit_set(gso->slider, "Frames");
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = time_offset_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "frame_offset");
+  time_offset_draw_status_header(*C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, -10, 10);
+  ED_slider_increment_step_set(gso.slider, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
+  ED_slider_mode_set(*gso.slider, SLIDER_MODE_FLOAT);
+  ED_slider_unit_set(*gso.slider, "Frames");
 
   return invoke_result;
 }
@@ -1465,16 +1465,16 @@ static wmOperatorStatus time_offset_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "frame_offset");
 
-  time_offset_graph_keys(&ac, factor);
+  time_offset_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1526,41 +1526,43 @@ static const EnumPropertyItem shear_direction_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void shear_graph_keys(bAnimContext *ac, const float factor, tShearDirection direction)
+static void shear_graph_keys(bAnimContext &ac, const float factor, tShearDirection direction)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      shear_fcurve_segment(fcu, &segment, factor, direction);
+    for (const FCurveSegment &segment : segments) {
+      shear_fcurve_segment(fcu, segment, factor, direction);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
     segments.free_no_destruct();
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-static void shear_draw_status_header(bContext *C, tGraphSliderOp *gso, tShearDirection direction)
+static void shear_draw_status_header(const bContext &C,
+                                     const tGraphSliderOp &gso,
+                                     tShearDirection direction)
 {
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Adjust"), ICON_MOUSE_MOVE);
-  if (hasNumInput(&gso->num)) {
+  if (hasNumInput(gso.num)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&gso->num, str_ofs, gso->scene->unit);
+    outputNumInput(gso.num, str_ofs, gso.scene->unit);
     status.item(str_ofs, ICON_NONE);
   }
   else {
-    ED_slider_status_get(gso->slider, status);
+    ED_slider_status_get(*gso.slider, status);
     status.item(
         fmt::format("{} ({})",
                     IFACE_("Direction"),
@@ -1571,17 +1573,17 @@ static void shear_draw_status_header(bContext *C, tGraphSliderOp *gso, tShearDir
 
 static void shear_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
+  const float factor = slider_factor_get_and_remember(*op);
   const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
-  shear_draw_status_header(C, gso, direction);
+  shear_draw_status_header(*C, gso, direction);
 
-  shear_graph_keys(&gso->ac, factor, direction);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  shear_graph_keys(gso.ac, factor, direction);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus shear_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -1609,20 +1611,20 @@ static wmOperatorStatus shear_modal(bContext *C, wmOperator *op, const wmEvent *
 
 static wmOperatorStatus shear_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = shear_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = shear_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
   const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
-  shear_draw_status_header(C, gso, direction);
-  ED_slider_factor_bounds_set(gso->slider, -1, 1);
-  ED_slider_factor_set(gso->slider, 0.0f);
+  shear_draw_status_header(*C, gso, direction);
+  ED_slider_factor_bounds_set(*gso.slider, -1, 1);
+  ED_slider_factor_set(*gso.slider, 0.0f);
 
   return invoke_result;
 }
@@ -1632,17 +1634,17 @@ static wmOperatorStatus shear_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
   const tShearDirection direction = RNA_enum_get<tShearDirection>(op->ptr, "direction");
 
-  shear_graph_keys(&ac, factor, direction);
+  shear_graph_keys(ac, factor, direction);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1689,38 +1691,38 @@ void GRAPH_OT_shear(wmOperatorType *ot)
 /** \name Scale Average Operator
  * \{ */
 
-static void scale_average_graph_keys(bAnimContext *ac, const float factor)
+static void scale_average_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, scale_average_fcurve_segment);
 }
 
 static void scale_average_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  scale_average_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  scale_average_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus scale_average_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = scale_average_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  common_draw_status_header(C, gso);
-  ED_slider_factor_bounds_set(gso->slider, 0, 2);
-  ED_slider_factor_set(gso->slider, 1.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = scale_average_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  common_draw_status_header(*C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, 0, 2);
+  ED_slider_factor_set(*gso.slider, 1.0f);
 
   return invoke_result;
 }
@@ -1730,16 +1732,16 @@ static wmOperatorStatus scale_average_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  scale_average_graph_keys(&ac, factor);
+  scale_average_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1799,69 +1801,70 @@ struct tGaussOperatorData {
 };
 
 /* Allocates data that has to be freed after. */
-static float *back_up_key_y_values(const FCurveSegment *segment, const FCurve *fcu)
+static float *back_up_key_y_values(const FCurveSegment &segment, const FCurve &fcu)
 {
-  float *original_y_values = MEM_new_array_zeroed<float>(segment->length,
+  float *original_y_values = MEM_new_array_zeroed<float>(segment.length,
                                                          "Smooth FCurve original values");
-  for (int i = 0; i < segment->length; i++) {
-    original_y_values[i] = fcu->bezt[i + segment->start_index].vec[1][1];
+  for (int i = 0; i < segment.length; i++) {
+    original_y_values[i] = fcu.bezt[i + segment.start_index].vec[1][1];
   }
   return original_y_values;
 }
 
-static void gaussian_smooth_allocate_operator_data(tGraphSliderOp *gso,
+static void gaussian_smooth_allocate_operator_data(tGraphSliderOp &gso,
                                                    const int filter_width,
                                                    const float sigma)
 {
-  tGaussOperatorData *operator_data = MEM_new_zeroed<tGaussOperatorData>("tGaussOperatorData");
+  tGaussOperatorData &operator_data = *MEM_new_zeroed<tGaussOperatorData>("tGaussOperatorData");
   const int kernel_size = filter_width + 1;
   double *kernel = MEM_new_array_zeroed<double>(kernel_size, "Gauss Kernel");
   ED_ANIM_get_1d_gauss_kernel(sigma, kernel_size, kernel);
-  operator_data->kernel = kernel;
+  operator_data.kernel = kernel;
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      &gso->ac, &anim_data, OPERATOR_DATA_FILTER, gso->ac.data, eAnimCont_Types(gso->ac.datatype));
+      gso.ac, &anim_data, OPERATOR_DATA_FILTER, gso.ac.data, eAnimCont_Types(gso.ac.datatype));
 
   ListBaseT<tFCurveSegmentLink> segment_links = {nullptr, nullptr};
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> fcu_segments = find_fcurve_segments(fcu);
     for (FCurveSegment &segment : fcu_segments) {
-      tFCurveSegmentLink *segment_link = MEM_new_zeroed<tFCurveSegmentLink>("FCurve Segment Link");
-      segment_link->fcu = fcu;
-      segment_link->segment = &segment;
-      segment_link->original_y_values = back_up_key_y_values(&segment, fcu);
-      BezTriple left_bezt = fcu->bezt[segment.start_index];
-      BezTriple right_bezt = fcu->bezt[segment.start_index + segment.length - 1];
+      tFCurveSegmentLink &segment_link = *MEM_new_zeroed<tFCurveSegmentLink>(
+          "FCurve Segment Link");
+      segment_link.fcu = &fcu;
+      segment_link.segment = &segment;
+      segment_link.original_y_values = back_up_key_y_values(segment, fcu);
+      BezTriple left_bezt = fcu.bezt[segment.start_index];
+      BezTriple right_bezt = fcu.bezt[segment.start_index + segment.length - 1];
       const int sample_count = int(right_bezt.vec[1][0] - left_bezt.vec[1][0]) +
                                (filter_width * 2 + 1);
       float *samples = MEM_new_array_zeroed<float>(sample_count, "Smooth FCurve Op Samples");
       animrig::sample_fcurve_segment(
-          fcu, left_bezt.vec[1][0] - filter_width, 1, samples, sample_count);
-      segment_link->samples = samples;
-      segment_link->sample_count = sample_count;
-      BLI_addtail(&segment_links, segment_link);
+          &fcu, left_bezt.vec[1][0] - filter_width, 1, samples, sample_count);
+      segment_link.samples = samples;
+      segment_link.sample_count = sample_count;
+      BLI_addtail(&segment_links, &segment_link);
     }
   }
 
-  operator_data->anim_data = anim_data;
-  operator_data->segment_links = segment_links;
-  gso->operator_data = operator_data;
+  operator_data.anim_data = anim_data;
+  operator_data.segment_links = segment_links;
+  gso.operator_data = &operator_data;
 }
 
 static void gaussian_smooth_free_operator_data(void *operator_data)
 {
-  tGaussOperatorData *gauss_data = static_cast<tGaussOperatorData *>(operator_data);
-  for (tFCurveSegmentLink &segment_link : gauss_data->segment_links) {
+  tGaussOperatorData &gauss_data = *static_cast<tGaussOperatorData *>(operator_data);
+  for (const tFCurveSegmentLink &segment_link : gauss_data.segment_links) {
     MEM_delete(segment_link.samples);
     MEM_delete(segment_link.segment);
     MEM_delete(segment_link.original_y_values);
   }
-  MEM_delete(gauss_data->kernel);
-  gauss_data->segment_links.free_no_destruct();
-  ANIM_animdata_freelist(&gauss_data->anim_data);
-  MEM_delete(gauss_data);
+  MEM_delete(gauss_data.kernel);
+  gauss_data.segment_links.free_no_destruct();
+  ANIM_animdata_freelist(gauss_data.anim_data);
+  MEM_delete(&gauss_data);
 }
 
 static void gaussian_smooth_modal_update(bContext *C, wmOperator *op)
@@ -1870,84 +1873,84 @@ static void gaussian_smooth_modal_update(bContext *C, wmOperator *op)
 
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return;
   }
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, *gso);
 
-  const float factor = slider_factor_get_and_remember(op);
-  tGaussOperatorData *operator_data = static_cast<tGaussOperatorData *>(gso->operator_data);
+  const float factor = slider_factor_get_and_remember(*op);
+  tGaussOperatorData &operator_data = *static_cast<tGaussOperatorData *>(gso->operator_data);
   const int filter_width = RNA_int_get(op->ptr, "filter_width");
 
-  for (tFCurveSegmentLink &segment : operator_data->segment_links) {
-    smooth_fcurve_segment(segment.fcu,
-                          segment.segment,
+  for (tFCurveSegmentLink &segment : operator_data.segment_links) {
+    smooth_fcurve_segment(*segment.fcu,
+                          *segment.segment,
                           segment.original_y_values,
                           segment.samples,
                           segment.sample_count,
                           factor,
                           filter_width,
-                          operator_data->kernel);
+                          operator_data.kernel);
   }
 
-  for (bAnimListElem &ale : operator_data->anim_data) {
+  for (bAnimListElem &ale : operator_data.anim_data) {
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(&ac, &operator_data->anim_data);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  ANIM_animdata_update(&ac, operator_data.anim_data);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus gaussian_smooth_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = gaussian_smooth_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = gaussian_smooth_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
 
   const float sigma = RNA_float_get(op->ptr, "sigma");
   const int filter_width = RNA_int_get(op->ptr, "filter_width");
 
   gaussian_smooth_allocate_operator_data(gso, filter_width, sigma);
-  gso->free_operator_data = gaussian_smooth_free_operator_data;
+  gso.free_operator_data = gaussian_smooth_free_operator_data;
 
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
-  ED_slider_factor_set(gso->slider, 0.0f);
-  common_draw_status_header(C, gso);
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
+  ED_slider_factor_set(*gso.slider, 0.0f);
+  common_draw_status_header(*C, gso);
 
   return invoke_result;
 }
 
-static void gaussian_smooth_graph_keys(bAnimContext *ac,
+static void gaussian_smooth_graph_keys(bAnimContext &ac,
                                        const float factor,
-                                       double *kernel,
+                                       const double *kernel,
                                        const int filter_width)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      BezTriple left_bezt = fcu->bezt[segment.start_index];
-      BezTriple right_bezt = fcu->bezt[segment.start_index + segment.length - 1];
+    for (const FCurveSegment &segment : segments) {
+      BezTriple left_bezt = fcu.bezt[segment.start_index];
+      BezTriple right_bezt = fcu.bezt[segment.start_index + segment.length - 1];
       const int sample_count = int(right_bezt.vec[1][0] - left_bezt.vec[1][0]) +
                                (filter_width * 2 + 1);
       float *samples = MEM_new_array_zeroed<float>(sample_count, "Smooth FCurve Op Samples");
-      float *original_y_values = back_up_key_y_values(&segment, fcu);
+      const float *original_y_values = back_up_key_y_values(segment, fcu);
       animrig::sample_fcurve_segment(
-          fcu, left_bezt.vec[1][0] - filter_width, 1, samples, sample_count);
+          &fcu, left_bezt.vec[1][0] - filter_width, 1, samples, sample_count);
       smooth_fcurve_segment(
-          fcu, &segment, original_y_values, samples, sample_count, factor, filter_width, kernel);
+          fcu, segment, original_y_values, samples, sample_count, factor, filter_width, kernel);
       MEM_delete(samples);
       MEM_delete(original_y_values);
     }
@@ -1956,15 +1959,15 @@ static void gaussian_smooth_graph_keys(bAnimContext *ac,
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static wmOperatorStatus gaussian_smooth_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   const float factor = RNA_float_get(op->ptr, "factor");
@@ -1973,12 +1976,12 @@ static wmOperatorStatus gaussian_smooth_exec(bContext *C, wmOperator *op)
   double *kernel = MEM_new_array_zeroed<double>(kernel_size, "Gauss Kernel");
   ED_ANIM_get_1d_gauss_kernel(RNA_float_get(op->ptr, "sigma"), kernel_size, kernel);
 
-  gaussian_smooth_graph_keys(&ac, factor, kernel, filter_width);
+  gaussian_smooth_graph_keys(ac, factor, kernel, filter_width);
 
   MEM_delete(kernel);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2041,71 +2044,72 @@ struct tBtwOperatorData {
   ListBaseT<bAnimListElem> anim_data;
 };
 
-static int btw_calculate_sample_count(const BezTriple *right_bezt,
-                                      const BezTriple *left_bezt,
+static int btw_calculate_sample_count(const BezTriple &right_bezt,
+                                      const BezTriple &left_bezt,
                                       const int filter_order,
                                       const int samples_per_frame)
 {
   /* Adding a constant 60 frames to combat the issue that the phase delay is shifting data out of
    * the sample count range. This becomes an issue when running the filter backwards. */
-  const int sample_count = (int(right_bezt->vec[1][0] - left_bezt->vec[1][0]) + 1 +
+  const int sample_count = (int(right_bezt.vec[1][0] - left_bezt.vec[1][0]) + 1 +
                             (filter_order * 2)) *
                                samples_per_frame +
                            60;
   return sample_count;
 }
 
-static void btw_smooth_allocate_operator_data(tGraphSliderOp *gso,
+static void btw_smooth_allocate_operator_data(tGraphSliderOp &gso,
                                               const int filter_order,
                                               const int samples_per_frame)
 {
-  tBtwOperatorData *operator_data = MEM_new_zeroed<tBtwOperatorData>("tBtwOperatorData");
+  tBtwOperatorData &operator_data = *MEM_new_zeroed<tBtwOperatorData>("tBtwOperatorData");
 
-  operator_data->coefficients = ED_anim_allocate_butterworth_coefficients(filter_order);
+  operator_data.coefficients = &ED_anim_allocate_butterworth_coefficients(filter_order);
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      &gso->ac, &anim_data, OPERATOR_DATA_FILTER, gso->ac.data, eAnimCont_Types(gso->ac.datatype));
+      gso.ac, &anim_data, OPERATOR_DATA_FILTER, gso.ac.data, eAnimCont_Types(gso.ac.datatype));
 
   ListBaseT<tFCurveSegmentLink> segment_links = {nullptr, nullptr};
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> fcu_segments = find_fcurve_segments(fcu);
 
     for (FCurveSegment &segment : fcu_segments) {
 
-      tFCurveSegmentLink *segment_link = MEM_new_zeroed<tFCurveSegmentLink>("FCurve Segment Link");
-      segment_link->fcu = fcu;
-      segment_link->segment = &segment;
-      BezTriple left_bezt = fcu->bezt[segment.start_index];
-      BezTriple right_bezt = fcu->bezt[segment.start_index + segment.length - 1];
+      tFCurveSegmentLink &segment_link = *MEM_new_zeroed<tFCurveSegmentLink>(
+          "FCurve Segment Link");
+      segment_link.fcu = &fcu;
+      segment_link.segment = &segment;
+      BezTriple left_bezt = fcu.bezt[segment.start_index];
+      BezTriple right_bezt = fcu.bezt[segment.start_index + segment.length - 1];
       const int sample_count = btw_calculate_sample_count(
-          &right_bezt, &left_bezt, filter_order, samples_per_frame);
+          right_bezt, left_bezt, filter_order, samples_per_frame);
       float *samples = MEM_new_array_zeroed<float>(sample_count, "Btw Smooth FCurve Op Samples");
       animrig::sample_fcurve_segment(
-          fcu, left_bezt.vec[1][0] - filter_order, samples_per_frame, samples, sample_count);
-      segment_link->samples = samples;
-      segment_link->sample_count = sample_count;
-      BLI_addtail(&segment_links, segment_link);
+          &fcu, left_bezt.vec[1][0] - filter_order, samples_per_frame, samples, sample_count);
+      segment_link.samples = samples;
+      segment_link.sample_count = sample_count;
+      BLI_addtail(&segment_links, &segment_link);
     }
   }
 
-  operator_data->anim_data = anim_data;
-  operator_data->segment_links = segment_links;
-  gso->operator_data = operator_data;
+  operator_data.anim_data = anim_data;
+  operator_data.segment_links = segment_links;
+  gso.operator_data = &operator_data;
 }
 
 static void btw_smooth_free_operator_data(void *operator_data)
 {
-  tBtwOperatorData *btw_data = static_cast<tBtwOperatorData *>(operator_data);
-  for (tFCurveSegmentLink &segment_link : btw_data->segment_links) {
+  tBtwOperatorData &btw_data = *static_cast<tBtwOperatorData *>(operator_data);
+  for (const tFCurveSegmentLink &segment_link : btw_data.segment_links) {
     MEM_delete(segment_link.samples);
     MEM_delete(segment_link.segment);
   }
-  ED_anim_free_butterworth_coefficients(btw_data->coefficients);
-  btw_data->segment_links.free_no_destruct();
-  ANIM_animdata_freelist(&btw_data->anim_data);
-  MEM_delete(btw_data);
+  ED_anim_free_butterworth_coefficients(*btw_data.coefficients);
+  btw_data.segment_links.free_no_destruct();
+  ANIM_animdata_freelist(btw_data.anim_data);
+  MEM_delete(&btw_data);
 }
 
 static void btw_smooth_modal_update(bContext *C, wmOperator *op)
@@ -2114,75 +2118,75 @@ static void btw_smooth_modal_update(bContext *C, wmOperator *op)
 
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return;
   }
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, *gso);
 
-  tBtwOperatorData *operator_data = static_cast<tBtwOperatorData *>(gso->operator_data);
+  tBtwOperatorData &operator_data = *static_cast<tBtwOperatorData *>(gso->operator_data);
 
   const float frame_rate = float(ac.scene->r.frs_sec) / ac.scene->r.frs_sec_base;
   const int samples_per_frame = RNA_int_get(op->ptr, "samples_per_frame");
   const float sampling_frequency = frame_rate * samples_per_frame;
 
-  const float cutoff_frequency = slider_factor_get_and_remember(op);
+  const float cutoff_frequency = slider_factor_get_and_remember(*op);
   const int blend_in_out = RNA_int_get(op->ptr, "blend_in_out");
 
   ED_anim_calculate_butterworth_coefficients(
-      cutoff_frequency, sampling_frequency, operator_data->coefficients);
+      cutoff_frequency, sampling_frequency, *operator_data.coefficients);
 
-  for (tFCurveSegmentLink &segment : operator_data->segment_links) {
-    butterworth_smooth_fcurve_segment(segment.fcu,
-                                      segment.segment,
+  for (tFCurveSegmentLink &segment : operator_data.segment_links) {
+    butterworth_smooth_fcurve_segment(*segment.fcu,
+                                      *segment.segment,
                                       segment.samples,
                                       segment.sample_count,
                                       1,
                                       blend_in_out,
                                       samples_per_frame,
-                                      operator_data->coefficients);
+                                      *operator_data.coefficients);
   }
 
-  for (bAnimListElem &ale : operator_data->anim_data) {
+  for (bAnimListElem &ale : operator_data.anim_data) {
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(&ac, &operator_data->anim_data);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  ANIM_animdata_update(&ac, operator_data.anim_data);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus btw_smooth_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = btw_smooth_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "cutoff_frequency");
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = btw_smooth_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "cutoff_frequency");
 
   const int filter_order = RNA_int_get(op->ptr, "filter_order");
   const int samples_per_frame = RNA_int_get(op->ptr, "samples_per_frame");
 
   btw_smooth_allocate_operator_data(gso, filter_order, samples_per_frame);
-  gso->free_operator_data = btw_smooth_free_operator_data;
+  gso.free_operator_data = btw_smooth_free_operator_data;
 
-  const float frame_rate = float(gso->scene->r.frs_sec) / gso->scene->r.frs_sec_base;
+  const float frame_rate = float(gso.scene->r.frs_sec) / gso.scene->r.frs_sec_base;
   const float sampling_frequency = frame_rate * samples_per_frame;
-  ED_slider_factor_bounds_set(gso->slider, 0, sampling_frequency / 2);
-  ED_slider_increment_step_set(gso->slider, sampling_frequency / 20);
-  ED_slider_factor_set(gso->slider, RNA_float_get(op->ptr, "cutoff_frequency"));
-  ED_slider_allow_overshoot_set(gso->slider, false, false);
-  ED_slider_mode_set(gso->slider, SLIDER_MODE_FLOAT);
-  ED_slider_unit_set(gso->slider, "Hz");
-  common_draw_status_header(C, gso);
+  ED_slider_factor_bounds_set(*gso.slider, 0, sampling_frequency / 2);
+  ED_slider_increment_step_set(gso.slider, sampling_frequency / 20);
+  ED_slider_factor_set(*gso.slider, RNA_float_get(op->ptr, "cutoff_frequency"));
+  ED_slider_allow_overshoot_set(*gso.slider, false, false);
+  ED_slider_mode_set(*gso.slider, SLIDER_MODE_FLOAT);
+  ED_slider_unit_set(*gso.slider, "Hz");
+  common_draw_status_header(*C, gso);
 
   return invoke_result;
 }
 
-static void btw_smooth_graph_keys(bAnimContext *ac,
+static void btw_smooth_graph_keys(bAnimContext &ac,
                                   const float factor,
                                   const int blend_in_out,
                                   float cutoff_frequency,
@@ -2191,30 +2195,30 @@ static void btw_smooth_graph_keys(bAnimContext *ac,
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
 
-  ButterworthCoefficients *bw_coeff = ED_anim_allocate_butterworth_coefficients(filter_order);
+  ButterworthCoefficients &bw_coeff = ED_anim_allocate_butterworth_coefficients(filter_order);
 
-  const float frame_rate = float(ac->scene->r.frs_sec) / ac->scene->r.frs_sec_base;
+  const float frame_rate = float(ac.scene->r.frs_sec) / ac.scene->r.frs_sec_base;
   const float sampling_frequency = frame_rate * samples_per_frame;
   /* Clamp cutoff frequency to Nyquist Frequency. */
   cutoff_frequency = min_ff(cutoff_frequency, sampling_frequency / 2);
   ED_anim_calculate_butterworth_coefficients(cutoff_frequency, sampling_frequency, bw_coeff);
 
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      BezTriple left_bezt = fcu->bezt[segment.start_index];
-      BezTriple right_bezt = fcu->bezt[segment.start_index + segment.length - 1];
+    for (const FCurveSegment &segment : segments) {
+      BezTriple left_bezt = fcu.bezt[segment.start_index];
+      BezTriple right_bezt = fcu.bezt[segment.start_index + segment.length - 1];
       const int sample_count = btw_calculate_sample_count(
-          &right_bezt, &left_bezt, filter_order, samples_per_frame);
+          right_bezt, left_bezt, filter_order, samples_per_frame);
       float *samples = MEM_new_array_zeroed<float>(sample_count, "Smooth FCurve Op Samples");
       animrig::sample_fcurve_segment(
-          fcu, left_bezt.vec[1][0] - filter_order, samples_per_frame, samples, sample_count);
+          &fcu, left_bezt.vec[1][0] - filter_order, samples_per_frame, samples, sample_count);
       butterworth_smooth_fcurve_segment(
-          fcu, &segment, samples, sample_count, factor, blend_in_out, samples_per_frame, bw_coeff);
+          fcu, segment, samples, sample_count, factor, blend_in_out, samples_per_frame, bw_coeff);
       MEM_delete(samples);
     }
 
@@ -2223,15 +2227,15 @@ static void btw_smooth_graph_keys(bAnimContext *ac,
   }
 
   ED_anim_free_butterworth_coefficients(bw_coeff);
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static wmOperatorStatus btw_smooth_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   const float blend = RNA_float_get(op->ptr, "blend");
@@ -2240,10 +2244,10 @@ static wmOperatorStatus btw_smooth_exec(bContext *C, wmOperator *op)
   const int samples_per_frame = RNA_int_get(op->ptr, "samples_per_frame");
   const int blend_in_out = RNA_int_get(op->ptr, "blend_in_out");
   btw_smooth_graph_keys(
-      &ac, blend, blend_in_out, cutoff_frequency, filter_order, samples_per_frame);
+      ac, blend, blend_in_out, cutoff_frequency, filter_order, samples_per_frame);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2320,38 +2324,38 @@ void GRAPH_OT_butterworth_smooth(wmOperatorType *ot)
 /** \name Push-Pull Operator
  * \{ */
 
-static void push_pull_graph_keys(bAnimContext *ac, const float factor)
+static void push_pull_graph_keys(bAnimContext &ac, const float factor)
 {
   apply_fcu_segment_function(ac, factor, push_pull_fcurve_segment);
 }
 
 static void push_pull_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  common_draw_status_header(C, gso);
+  common_draw_status_header(*C, gso);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
-  push_pull_graph_keys(&gso->ac, factor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  const float factor = slider_factor_get_and_remember(*op);
+  push_pull_graph_keys(gso.ac, factor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus push_pull_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return invoke_result;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = push_pull_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  ED_slider_factor_bounds_set(gso->slider, 0, 2);
-  ED_slider_factor_set(gso->slider, 1);
-  common_draw_status_header(C, gso);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = push_pull_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  ED_slider_factor_bounds_set(*gso.slider, 0, 2);
+  ED_slider_factor_set(*gso.slider, 1);
+  common_draw_status_header(*C, gso);
 
   return invoke_result;
 }
@@ -2361,16 +2365,16 @@ static wmOperatorStatus push_pull_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
-  push_pull_graph_keys(&ac, factor);
+  push_pull_graph_keys(ac, factor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2413,48 +2417,48 @@ static const EnumPropertyItem scale_anchor_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void scale_from_neighbor_graph_keys(bAnimContext *ac,
+static void scale_from_neighbor_graph_keys(bAnimContext &ac,
                                            const float factor,
                                            const FCurveSegmentAnchor anchor)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
-      ac, &anim_data, OPERATOR_DATA_FILTER, ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, OPERATOR_DATA_FILTER, ac.data, eAnimCont_Types(ac.datatype));
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
 
-    for (FCurveSegment &segment : segments) {
-      scale_from_fcurve_segment_neighbor(fcu, &segment, factor, anchor);
+    for (const FCurveSegment &segment : segments) {
+      scale_from_fcurve_segment_neighbor(fcu, segment, factor, anchor);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
     segments.free_no_destruct();
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-static void scale_from_neighbor_draw_status_header(bContext *C, wmOperator *op)
+static void scale_from_neighbor_draw_status_header(const bContext &C, wmOperator &op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  const tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op.customdata);
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Adjust"), ICON_MOUSE_MOVE);
 
-  if (hasNumInput(&gso->num)) {
+  if (hasNumInput(gso.num)) {
     char str_ofs[NUM_STR_REP_LEN];
-    outputNumInput(&gso->num, str_ofs, gso->scene->unit);
+    outputNumInput(gso.num, str_ofs, gso.scene->unit);
     status.item(str_ofs, ICON_NONE);
   }
   else {
-    ED_slider_status_get(gso->slider, status);
+    ED_slider_status_get(*gso.slider, status);
     /* Operator specific functionality that extends beyond the slider. */
-    const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
-    ED_slider_status_get(gso->slider, status);
+    const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op.ptr, "anchor");
+    ED_slider_status_get(*gso.slider, status);
     status.item(fmt::format("{} ({})",
                             IFACE_("Direction"),
                             anchor == FCurveSegmentAnchor::LEFT ? IFACE_("From Left") :
@@ -2465,16 +2469,16 @@ static void scale_from_neighbor_draw_status_header(bContext *C, wmOperator *op)
 
 static void scale_from_neighbor_modal_update(bContext *C, wmOperator *op)
 {
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
 
-  scale_from_neighbor_draw_status_header(C, op);
+  scale_from_neighbor_draw_status_header(*C, *op);
 
   /* Reset keyframes to the state at invoke. */
   reset_bezts(gso);
-  const float factor = slider_factor_get_and_remember(op);
+  const float factor = slider_factor_get_and_remember(*op);
   const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
-  scale_from_neighbor_graph_keys(&gso->ac, factor, anchor);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  scale_from_neighbor_graph_keys(gso.ac, factor, anchor);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus scale_from_neighbor_modal(bContext *C,
@@ -2511,18 +2515,18 @@ static wmOperatorStatus scale_from_neighbor_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  const wmOperatorStatus invoke_result = graph_slider_invoke(C, op, event);
+  const wmOperatorStatus invoke_result = graph_slider_invoke(*C, *op, event);
 
   if (invoke_result == OPERATOR_CANCELLED) {
     return OPERATOR_CANCELLED;
   }
 
-  tGraphSliderOp *gso = static_cast<tGraphSliderOp *>(op->customdata);
-  gso->modal_update = scale_from_neighbor_modal_update;
-  gso->factor_prop = RNA_struct_find_property(op->ptr, "factor");
-  scale_from_neighbor_draw_status_header(C, op);
-  ED_slider_factor_bounds_set(gso->slider, 0, 2);
-  ED_slider_factor_set(gso->slider, 1.0f);
+  tGraphSliderOp &gso = *static_cast<tGraphSliderOp *>(op->customdata);
+  gso.modal_update = scale_from_neighbor_modal_update;
+  gso.factor_prop = RNA_struct_find_property(op->ptr, "factor");
+  scale_from_neighbor_draw_status_header(*C, *op);
+  ED_slider_factor_bounds_set(*gso.slider, 0, 2);
+  ED_slider_factor_set(*gso.slider, 1.0f);
 
   return invoke_result;
 }
@@ -2532,17 +2536,17 @@ static wmOperatorStatus scale_from_neighbor_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const float factor = RNA_float_get(op->ptr, "factor");
 
   const FCurveSegmentAnchor anchor = RNA_enum_get<FCurveSegmentAnchor>(op->ptr, "anchor");
-  scale_from_neighbor_graph_keys(&ac, factor, anchor);
+  scale_from_neighbor_graph_keys(ac, factor, anchor);
 
   /* Set notifier that keyframes have changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }

@@ -27,17 +27,17 @@ namespace blender {
 
 using namespace blender::gpu;
 
-void GPU_indexbuf_init_ex(GPUIndexBufBuilder *builder,
+void GPU_indexbuf_init_ex(GPUIndexBufBuilder &builder,
                           GPUPrimType prim_type,
                           uint index_len,
                           uint vertex_len)
 {
-  builder->max_allowed_index = vertex_len - 1;
-  builder->max_index_len = index_len;
-  builder->index_len = 0;  // start empty
-  builder->index_min = UINT32_MAX;
-  builder->index_max = 0;
-  builder->prim_type = prim_type;
+  builder.max_allowed_index = vertex_len - 1;
+  builder.max_index_len = index_len;
+  builder.index_len = 0;  // start empty
+  builder.index_min = UINT32_MAX;
+  builder.index_max = 0;
+  builder.prim_type = prim_type;
 
 #ifdef __APPLE__
   /* Only encode restart indices for restart-compatible primitive types.
@@ -48,22 +48,22 @@ void GPU_indexbuf_init_ex(GPUIndexBufBuilder *builder,
     /* We will still use restart-indices for point primitives and then
      * patch these during IndexBuf::init, as we cannot benefit from degenerative
      * primitives to eliminate these. */
-    builder->restart_index_value = (is_restart_compatible(prim_type) ||
-                                    prim_type == GPU_PRIM_POINTS) ?
-                                       RESTART_INDEX :
-                                       0;
+    builder.restart_index_value = (is_restart_compatible(prim_type) ||
+                                   prim_type == GPU_PRIM_POINTS) ?
+                                      RESTART_INDEX :
+                                      0;
   }
   else {
-    builder->restart_index_value = RESTART_INDEX;
+    builder.restart_index_value = RESTART_INDEX;
   }
 #else
-  builder->restart_index_value = RESTART_INDEX;
+  builder.restart_index_value = RESTART_INDEX;
 #endif
-  builder->uses_restart_indices = false;
-  builder->data = MEM_new_array_uninitialized<uint>(builder->max_index_len, "IndexBuf data");
+  builder.uses_restart_indices = false;
+  builder.data = MEM_new_array_uninitialized<uint>(builder.max_index_len, "IndexBuf data");
 }
 
-void GPU_indexbuf_init(GPUIndexBufBuilder *builder,
+void GPU_indexbuf_init(GPUIndexBufBuilder &builder,
                        GPUPrimType prim_type,
                        uint prim_len,
                        uint vertex_len)
@@ -82,50 +82,50 @@ IndexBuf *GPU_indexbuf_build_on_device(uint index_len)
 
 void GPU_indexbuf_init_build_on_device(IndexBuf *elem, uint index_len)
 {
-  IndexBuf *elem_ = elem;
-  elem_->init_build_on_device(index_len);
+  IndexBuf &elem_ = *elem;
+  elem_.init_build_on_device(index_len);
 }
 
-MutableSpan<uint32_t> GPU_indexbuf_get_data(GPUIndexBufBuilder *builder)
+MutableSpan<uint32_t> GPU_indexbuf_get_data(GPUIndexBufBuilder &builder)
 {
-  return {builder->data, builder->max_index_len};
+  return {builder.data, builder.max_index_len};
 }
 
-void GPU_indexbuf_add_generic_vert(GPUIndexBufBuilder *builder, uint v)
+void GPU_indexbuf_add_generic_vert(GPUIndexBufBuilder &builder, uint v)
 {
-  BLI_assert(builder->data != nullptr);
-  BLI_assert(builder->index_len < builder->max_index_len);
-  BLI_assert(v <= builder->max_allowed_index);
-  builder->data[builder->index_len++] = v;
-  builder->index_min = std::min(builder->index_min, v);
-  builder->index_max = std::max(builder->index_max, v);
+  BLI_assert(builder.data != nullptr);
+  BLI_assert(builder.index_len < builder.max_index_len);
+  BLI_assert(v <= builder.max_allowed_index);
+  builder.data[builder.index_len++] = v;
+  builder.index_min = std::min(builder.index_min, v);
+  builder.index_max = std::max(builder.index_max, v);
 }
 
-void GPU_indexbuf_add_primitive_restart(GPUIndexBufBuilder *builder)
+void GPU_indexbuf_add_primitive_restart(GPUIndexBufBuilder &builder)
 {
-  BLI_assert(builder->data != nullptr);
-  BLI_assert(builder->index_len < builder->max_index_len);
-  builder->data[builder->index_len++] = builder->restart_index_value;
-  builder->uses_restart_indices = true;
+  BLI_assert(builder.data != nullptr);
+  BLI_assert(builder.index_len < builder.max_index_len);
+  builder.data[builder.index_len++] = builder.restart_index_value;
+  builder.uses_restart_indices = true;
 }
 
-void GPU_indexbuf_add_point_vert(GPUIndexBufBuilder *builder, uint v)
+void GPU_indexbuf_add_point_vert(GPUIndexBufBuilder &builder, uint v)
 {
-  BLI_assert(builder->prim_type == GPU_PRIM_POINTS);
+  BLI_assert(builder.prim_type == GPU_PRIM_POINTS);
   GPU_indexbuf_add_generic_vert(builder, v);
 }
 
-void GPU_indexbuf_add_line_verts(GPUIndexBufBuilder *builder, uint v1, uint v2)
+void GPU_indexbuf_add_line_verts(GPUIndexBufBuilder &builder, uint v1, uint v2)
 {
-  BLI_assert(builder->prim_type == GPU_PRIM_LINES);
+  BLI_assert(builder.prim_type == GPU_PRIM_LINES);
   BLI_assert(v1 != v2);
   GPU_indexbuf_add_generic_vert(builder, v1);
   GPU_indexbuf_add_generic_vert(builder, v2);
 }
 
-void GPU_indexbuf_add_tri_verts(GPUIndexBufBuilder *builder, uint v1, uint v2, uint v3)
+void GPU_indexbuf_add_tri_verts(GPUIndexBufBuilder &builder, uint v1, uint v2, uint v3)
 {
-  BLI_assert(builder->prim_type == GPU_PRIM_TRIS);
+  BLI_assert(builder.prim_type == GPU_PRIM_TRIS);
   BLI_assert(v1 != v2 && v2 != v3 && v3 != v1);
   GPU_indexbuf_add_generic_vert(builder, v1);
   GPU_indexbuf_add_generic_vert(builder, v2);
@@ -133,9 +133,9 @@ void GPU_indexbuf_add_tri_verts(GPUIndexBufBuilder *builder, uint v1, uint v2, u
 }
 
 void GPU_indexbuf_add_line_adj_verts(
-    GPUIndexBufBuilder *builder, uint v1, uint v2, uint v3, uint v4)
+    GPUIndexBufBuilder &builder, uint v1, uint v2, uint v3, uint v4)
 {
-  BLI_assert(builder->prim_type == GPU_PRIM_LINES_ADJ);
+  BLI_assert(builder.prim_type == GPU_PRIM_LINES_ADJ);
   BLI_assert(v2 != v3); /* only the line need diff indices */
   GPU_indexbuf_add_generic_vert(builder, v1);
   GPU_indexbuf_add_generic_vert(builder, v2);
@@ -286,63 +286,63 @@ IndexBuf *GPU_indexbuf_calloc()
   return GPUBackend::get()->indexbuf_alloc();
 }
 
-IndexBuf *GPU_indexbuf_build(GPUIndexBufBuilder *builder)
+IndexBuf &GPU_indexbuf_build(GPUIndexBufBuilder &builder)
 {
-  IndexBuf *elem = GPU_indexbuf_calloc();
+  IndexBuf &elem = *GPU_indexbuf_calloc();
   GPU_indexbuf_build_in_place(builder, elem);
   return elem;
 }
 
-IndexBuf *GPU_indexbuf_create_subrange(IndexBuf *elem_src, uint start, uint length)
+IndexBuf &GPU_indexbuf_create_subrange(IndexBuf *elem_src, uint start, uint length)
 {
-  IndexBuf *elem = GPU_indexbuf_calloc();
+  IndexBuf &elem = *GPU_indexbuf_calloc();
   GPU_indexbuf_create_subrange_in_place(elem, elem_src, start, length);
   return elem;
 }
 
-void GPU_indexbuf_build_in_place(GPUIndexBufBuilder *builder, IndexBuf *elem)
+void GPU_indexbuf_build_in_place(GPUIndexBufBuilder &builder, IndexBuf &elem)
 {
-  BLI_assert(builder->data != nullptr);
+  BLI_assert(builder.data != nullptr);
   /* Transfer data ownership to IndexBuf.
    * It will be uploaded upon first use. */
-  elem->init(builder->index_len,
-             builder->data,
-             builder->index_min,
-             builder->index_max,
-             builder->prim_type,
-             builder->uses_restart_indices);
-  builder->data = nullptr;
+  elem.init(builder.index_len,
+            builder.data,
+            builder.index_min,
+            builder.index_max,
+            builder.prim_type,
+            builder.uses_restart_indices);
+  builder.data = nullptr;
 }
 
-void GPU_indexbuf_build_in_place_ex(GPUIndexBufBuilder *builder,
+void GPU_indexbuf_build_in_place_ex(GPUIndexBufBuilder &builder,
                                     const uint index_min,
                                     const uint index_max,
                                     const bool uses_restart_indices,
-                                    IndexBuf *elem)
+                                    IndexBuf &elem)
 {
-  BLI_assert(builder->data != nullptr);
+  BLI_assert(builder.data != nullptr);
   /* Transfer data ownership to IndexBuf.
    * It will be uploaded upon first use. */
-  elem->init(builder->max_index_len,
-             builder->data,
-             index_min,
-             index_max,
-             builder->prim_type,
-             uses_restart_indices);
-  builder->data = nullptr;
+  elem.init(builder.max_index_len,
+            builder.data,
+            index_min,
+            index_max,
+            builder.prim_type,
+            uses_restart_indices);
+  builder.data = nullptr;
 }
 
-IndexBuf *GPU_indexbuf_build_ex(GPUIndexBufBuilder *builder,
+IndexBuf &GPU_indexbuf_build_ex(GPUIndexBufBuilder &builder,
                                 const uint index_min,
                                 const uint index_max,
                                 const bool uses_restart_indices)
 {
-  IndexBuf *elem = GPU_indexbuf_calloc();
+  IndexBuf &elem = *GPU_indexbuf_calloc();
   GPU_indexbuf_build_in_place_ex(builder, index_min, index_max, uses_restart_indices, elem);
   return elem;
 }
 
-IndexBuf *GPU_indexbuf_build_from_memory(const GPUPrimType prim_type,
+IndexBuf &GPU_indexbuf_build_from_memory(const GPUPrimType prim_type,
                                          const uint32_t *data,
                                          const int32_t data_len,
                                          const int32_t index_min,
@@ -356,22 +356,22 @@ IndexBuf *GPU_indexbuf_build_from_memory(const GPUPrimType prim_type,
   threading::memory_bandwidth_bound_task(sizeof(uint32_t) * indices_num * 2, [&]() {
     array_utils::copy(Span(data, indices_num), MutableSpan(copy, indices_num));
   });
-  IndexBuf *ibo = GPU_indexbuf_calloc();
-  ibo->init(indices_num, copy, index_min, index_max, prim_type, uses_restart_indices);
+  IndexBuf &ibo = *GPU_indexbuf_calloc();
+  ibo.init(indices_num, copy, index_min, index_max, prim_type, uses_restart_indices);
   return ibo;
 }
 
-void GPU_indexbuf_create_subrange_in_place(IndexBuf *elem,
+void GPU_indexbuf_create_subrange_in_place(IndexBuf &elem,
                                            IndexBuf *elem_src,
                                            uint start,
                                            uint length)
 {
-  elem->init_subrange(elem_src, start, length);
+  elem.init_subrange(elem_src, start, length);
 }
 
-void GPU_indexbuf_read(IndexBuf *elem, uint32_t *data)
+void GPU_indexbuf_read(const IndexBuf &elem, uint32_t *data)
 {
-  elem->read(data);
+  elem.read(data);
 }
 
 void GPU_indexbuf_discard(IndexBuf *elem)
@@ -379,9 +379,9 @@ void GPU_indexbuf_discard(IndexBuf *elem)
   delete elem;
 }
 
-bool GPU_indexbuf_is_init(IndexBuf *elem)
+bool GPU_indexbuf_is_init(const IndexBuf &elem)
 {
-  return elem->is_init();
+  return elem.is_init();
 }
 
 int GPU_indexbuf_primitive_len(GPUPrimType prim_type)
@@ -389,25 +389,25 @@ int GPU_indexbuf_primitive_len(GPUPrimType prim_type)
   return indices_per_primitive(prim_type);
 }
 
-void GPU_indexbuf_use(IndexBuf *elem)
+void GPU_indexbuf_use(IndexBuf &elem)
 {
-  elem->upload_data();
+  elem.upload_data();
 }
 
-void GPU_indexbuf_bind_as_ssbo(IndexBuf *elem, int binding)
+void GPU_indexbuf_bind_as_ssbo(IndexBuf &elem, int binding)
 {
-  elem->bind_as_ssbo(binding);
+  elem.bind_as_ssbo(binding);
 }
 
-void GPU_indexbuf_update_sub(IndexBuf *elem, uint start, uint len, const void *data)
+void GPU_indexbuf_update_sub(IndexBuf &elem, uint start, uint len, const void *data)
 {
-  elem->update_sub(start, len, data);
+  elem.update_sub(start, len, data);
 }
 
 void GPU_indexbuf_copy_sub(
-    IndexBuf *dst, IndexBuf *src, uint source_first_index, uint dest_first_index, uint index_len)
+    IndexBuf &dst, IndexBuf &src, uint source_first_index, uint dest_first_index, uint index_len)
 {
-  dst->copy_sub(*src, source_first_index, dest_first_index, index_len);
+  dst.copy_sub(src, source_first_index, dest_first_index, index_len);
 }
 
 /** \} */

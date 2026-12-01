@@ -57,7 +57,7 @@ struct SELECTID_Context {
   float4x4 persmat;
   uint64_t depsgraph_last_update = 0;
 
-  bool is_dirty(Depsgraph *depsgraph, RegionView3D *rv3d);
+  bool is_dirty(const Depsgraph *depsgraph, const RegionView3D &rv3d);
 };
 
 /* `draw_select_buffer.cc` */
@@ -68,20 +68,20 @@ bool DRW_select_buffer_elem_get(uint sel_id, uint &r_elem, uint &r_base_index, c
  * Assume it is called right after `DRW_select_buffer_bitmap_from_*` so that the same evaluated
  * object is used for drawing and as parameter to this function.
  */
-uint DRW_select_buffer_context_offset_for_object_elem(Depsgraph *depsgraph,
+uint DRW_select_buffer_context_offset_for_object_elem(const Depsgraph *depsgraph,
                                                       Object *object,
                                                       char elem_type);
 /**
  * Main function to read a block of pixels from the select frame buffer.
  */
 uint *DRW_select_buffer_read(
-    Depsgraph *depsgraph, ARegion *region, View3D *v3d, const rcti *rect, uint *r_buf_len);
+    Depsgraph *depsgraph, ARegion &region, View3D *v3d, const rcti &rect, uint *r_buf_len);
 /**
  * \param rect: The rectangle to sample indices from (min/max inclusive).
  * \returns a #BLI_bitmap the length of \a bitmap_len or NULL on failure.
  */
 uint *DRW_select_buffer_bitmap_from_rect(
-    Depsgraph *depsgraph, ARegion *region, View3D *v3d, const rcti *rect, uint *r_bitmap_len);
+    Depsgraph *depsgraph, ARegion &region, View3D *v3d, const rcti &rect, uint *r_bitmap_len);
 /**
  * \param center: Circle center.
  * \param radius: Circle radius.
@@ -89,7 +89,7 @@ uint *DRW_select_buffer_bitmap_from_rect(
  * \returns a #BLI_bitmap the length of \a r_bitmap_len or NULL on failure.
  */
 uint *DRW_select_buffer_bitmap_from_circle(Depsgraph *depsgraph,
-                                           ARegion *region,
+                                           ARegion &region,
                                            View3D *v3d,
                                            const int center[2],
                                            int radius,
@@ -100,16 +100,16 @@ uint *DRW_select_buffer_bitmap_from_circle(Depsgraph *depsgraph,
  * \returns a #BLI_bitmap.
  */
 uint *DRW_select_buffer_bitmap_from_poly(Depsgraph *depsgraph,
-                                         ARegion *region,
+                                         ARegion &region,
                                          View3D *v3d,
                                          Span<int2> poly,
-                                         const rcti *rect,
+                                         const rcti &rect,
                                          uint *r_bitmap_len);
 /**
  * Samples a single pixel.
  */
 uint DRW_select_buffer_sample_point(Depsgraph *depsgraph,
-                                    ARegion *region,
+                                    ARegion &region,
                                     View3D *v3d,
                                     const int center[2]);
 /**
@@ -118,12 +118,14 @@ uint DRW_select_buffer_sample_point(Depsgraph *depsgraph,
  * when found, this value is set to the distance of the selection that's returned.
  */
 uint DRW_select_buffer_find_nearest_to_point(Depsgraph *depsgraph,
-                                             ARegion *region,
+                                             ARegion &region,
                                              View3D *v3d,
                                              const int center[2],
                                              uint id_min,
                                              uint id_max,
-                                             uint *dist);
-void DRW_select_buffer_context_create(Depsgraph *depsgraph, Span<Base *> bases, short select_mode);
+                                             uint &dist);
+void DRW_select_buffer_context_create(const Depsgraph *depsgraph,
+                                      Span<Base *> bases,
+                                      short select_mode);
 
 }  // namespace blender

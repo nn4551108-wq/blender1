@@ -70,7 +70,7 @@ class VKCommandBufferInterface {
   virtual void copy_buffer(VkBuffer src_buffer,
                            VkBuffer dst_buffer,
                            uint32_t region_count,
-                           const VkBufferCopy *p_regions) = 0;
+                           const VkBufferCopy &p_regions) = 0;
   virtual void copy_image(VkImage src_image,
                           VkImageLayout src_image_layout,
                           VkImage dst_image,
@@ -82,18 +82,18 @@ class VKCommandBufferInterface {
                           VkImage dst_image,
                           VkImageLayout dst_image_layout,
                           uint32_t region_count,
-                          const VkImageBlit *p_regions,
+                          const VkImageBlit &p_regions,
                           VkFilter filter) = 0;
   virtual void copy_buffer_to_image(VkBuffer src_buffer,
                                     VkImage dst_image,
                                     VkImageLayout dst_image_layout,
                                     uint32_t region_count,
-                                    const VkBufferImageCopy *p_regions) = 0;
+                                    const VkBufferImageCopy &p_regions) = 0;
   virtual void copy_image_to_buffer(VkImage src_image,
                                     VkImageLayout src_image_layout,
                                     VkBuffer dst_buffer,
                                     uint32_t region_count,
-                                    const VkBufferImageCopy *p_regions) = 0;
+                                    const VkBufferImageCopy &p_regions) = 0;
   virtual void fill_buffer(VkBuffer dst_buffer,
                            VkDeviceSize dst_offset,
                            VkDeviceSize size,
@@ -148,15 +148,15 @@ class VKCommandBufferInterface {
       Span<VkVertexInputBindingDescription2EXT> vertex_binding_descriptions,
       Span<VkVertexInputAttributeDescription2EXT> vertex_attribute_descriptions) = 0;
   /* VK_KHR_dynamic_rendering */
-  virtual void begin_rendering(const VkRenderingInfo *p_rendering_info) = 0;
+  virtual void begin_rendering(const VkRenderingInfo &p_rendering_info) = 0;
   virtual void end_rendering() = 0;
   /* VK_EXT_debug_utils */
-  virtual void begin_debug_utils_label(const VkDebugUtilsLabelEXT *vk_debug_utils_label) = 0;
+  virtual void begin_debug_utils_label(const VkDebugUtilsLabelEXT &vk_debug_utils_label) = 0;
   virtual void end_debug_utils_label() = 0;
 
   /* VK_KHR_ray_tracing */
   virtual void build_acceleration_structure(
-      const VkAccelerationStructureBuildGeometryInfoKHR *p_infos,
+      const VkAccelerationStructureBuildGeometryInfoKHR &p_infos,
       const VkAccelerationStructureBuildRangeInfoKHR *p_build_range_infos) = 0;
 };
 
@@ -213,7 +213,7 @@ class VKCommandBufferWrapper : public VKCommandBufferInterface {
   void copy_buffer(VkBuffer src_buffer,
                    VkBuffer dst_buffer,
                    uint32_t region_count,
-                   const VkBufferCopy *p_regions) override;
+                   const VkBufferCopy &p_regions) override;
   void copy_image(VkImage src_image,
                   VkImageLayout src_image_layout,
                   VkImage dst_image,
@@ -225,18 +225,18 @@ class VKCommandBufferWrapper : public VKCommandBufferInterface {
                   VkImage dst_image,
                   VkImageLayout dst_image_layout,
                   uint32_t region_count,
-                  const VkImageBlit *p_regions,
+                  const VkImageBlit &p_regions,
                   VkFilter filter) override;
   void copy_buffer_to_image(VkBuffer src_buffer,
                             VkImage dst_image,
                             VkImageLayout dst_image_layout,
                             uint32_t region_count,
-                            const VkBufferImageCopy *p_regions) override;
+                            const VkBufferImageCopy &p_regions) override;
   void copy_image_to_buffer(VkImage src_image,
                             VkImageLayout src_image_layout,
                             VkBuffer dst_buffer,
                             uint32_t region_count,
-                            const VkBufferImageCopy *p_regions) override;
+                            const VkBufferImageCopy &p_regions) override;
   void fill_buffer(VkBuffer dst_buffer,
                    VkDeviceSize dst_offset,
                    VkDeviceSize size,
@@ -285,14 +285,14 @@ class VKCommandBufferWrapper : public VKCommandBufferInterface {
                    VkQueryControlFlags vk_query_control_flags) override;
   void end_query(VkQueryPool vk_query_pool, uint32_t query_index) override;
   void reset_query_pool(VkQueryPool, uint32_t first_query, uint32_t query_count) override;
-  void begin_rendering(const VkRenderingInfo *p_rendering_info) override;
+  void begin_rendering(const VkRenderingInfo &p_rendering_info) override;
   void end_rendering() override;
-  void begin_debug_utils_label(const VkDebugUtilsLabelEXT *vk_debug_utils_label) override;
+  void begin_debug_utils_label(const VkDebugUtilsLabelEXT &vk_debug_utils_label) override;
   void end_debug_utils_label() override;
 
   /* VK_KHR_ray_tracing */
   void build_acceleration_structure(
-      const VkAccelerationStructureBuildGeometryInfoKHR *p_infos,
+      const VkAccelerationStructureBuildGeometryInfoKHR &p_infos,
       const VkAccelerationStructureBuildRangeInfoKHR *p_build_range_infos) override;
 };
 }  // namespace gpu::render_graph

@@ -23,7 +23,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeNURBSOrder"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeNURBSOrder"_ustr);
   ntype.ui_name = "NURBS Order";
   ntype.ui_description = "Retrieve how many curve control points influence each evaluated point";
   ntype.nclass = NODE_CLASS_INPUT;

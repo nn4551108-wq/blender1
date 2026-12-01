@@ -43,27 +43,27 @@
 
 namespace blender {
 
-void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
+void ED_transverts_update_obedit(TransVertStore &tvs, Object &obedit)
 {
   /* NOTE: copied from  `editobject.c`, now uses (almost) proper depsgraph. */
 
-  const int mode = tvs->mode;
+  const int mode = tvs.mode;
   BLI_assert(ED_transverts_check_obedit(obedit) == true);
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(obedit.data, ID_RECALC_GEOMETRY);
 
-  if (obedit->type == OB_MESH) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  if (obedit.type == OB_MESH) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
     BM_mesh_normals_update(bm);
   }
-  else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-    Nurb *nu = nurbs->first();
+  else if (ELEM(obedit.type, OB_CURVES_LEGACY, OB_SURF)) {
+    Curve *cu = id_cast<Curve *>(obedit.data);
+    ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(*cu);
+    Nurb *nu = nurbs.first();
 
     /* #ED_transverts_create_from_obedit fills a single contiguous array spanning all nurbs,
      * so advance over every nurb's verts instead of resetting per nurb. */
-    TransVert *tv = tvs->transverts;
+    TransVert *tv = tvs.transverts;
 
     while (nu) {
       /* keep handles' vectors unchanged */
@@ -112,7 +112,7 @@ void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
       else if (nu->bp && (mode & TM_SKIP_HANDLES)) {
         /* No handles to keep unchanged, but the `tv` array must be kept in sync. */
         int a = nu->pntsu * nu->pntsv;
-        BPoint *bp = nu->bp;
+        const BPoint *bp = nu->bp;
         while (a--) {
           if ((bp->hide == 0) && (bp->f1 & SELECT)) {
             tv++;
@@ -122,20 +122,20 @@ void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
       }
 
       if (CU_IS_2D(cu)) {
-        BKE_nurb_project_2d(nu);
+        BKE_nurb_project_2d(*nu);
       }
-      BKE_nurb_handles_test(nu, NURB_HANDLE_TEST_EACH, false); /* test for bezier too */
+      BKE_nurb_handles_test(*nu, NURB_HANDLE_TEST_EACH, false); /* test for bezier too */
       nu = nu->next;
     }
   }
-  else if (obedit->type == OB_ARMATURE) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
-    TransVert *tv = tvs->transverts;
+  else if (obedit.type == OB_ARMATURE) {
+    bArmature &arm = *id_cast<bArmature *>(obedit.data);
+    const TransVert *tv = tvs.transverts;
     int a = 0;
 
     /* Ensure all bone tails are correctly adjusted */
-    for (EditBone &ebo : *arm->edbo) {
-      if (!animrig::bone_is_visible(arm, &ebo)) {
+    for (EditBone &ebo : *arm.edbo) {
+      if (!animrig::bone_is_visible(&arm, &ebo)) {
         continue;
       }
       /* adjust tip if both ends selected */
@@ -147,7 +147,7 @@ void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
           add_v3_v3(ebo.tail, diffvec);
 
           a++;
-          if (a < tvs->transverts_tot) {
+          if (a < tvs.transverts_tot) {
             tv++;
           }
         }
@@ -155,10 +155,10 @@ void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
     }
 
     /* Ensure all bones are correctly adjusted */
-    for (EditBone &ebo : *arm->edbo) {
+    for (EditBone &ebo : *arm.edbo) {
       if ((ebo.flag & BONE_CONNECTED) && ebo.parent) {
         /* If this bone has a parent tip that has been moved */
-        if (animrig::bone_is_visible(arm, ebo.parent) && (ebo.parent->flag & BONE_TIPSEL)) {
+        if (animrig::bone_is_visible(&arm, ebo.parent) && (ebo.parent->flag & BONE_TIPSEL)) {
           copy_v3_v3(ebo.head, ebo.parent->tail);
         }
         /* If this bone has a parent tip that has NOT been moved */
@@ -167,34 +167,34 @@ void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit)
         }
       }
     }
-    if (arm->flag & ARM_MIRROR_EDIT) {
+    if (arm.flag & ARM_MIRROR_EDIT) {
       ED_armature_edit_transform_mirror_update(obedit);
     }
   }
-  else if (obedit->type == OB_LATTICE) {
-    Lattice *lt = id_cast<Lattice *>(obedit->data);
+  else if (obedit.type == OB_LATTICE) {
+    Lattice &lt = *id_cast<Lattice *>(obedit.data);
 
-    if (lt->editlatt->latt->flag & LT_OUTSIDE) {
-      outside_lattice(lt->editlatt->latt);
+    if (lt.editlatt->latt->flag & LT_OUTSIDE) {
+      outside_lattice(*lt.editlatt->latt);
     }
   }
-  else if (obedit->type == OB_CURVES) {
-    Curves *curves_id = id_cast<Curves *>(obedit->data);
+  else if (obedit.type == OB_CURVES) {
+    Curves &curves_id = *id_cast<Curves *>(obedit.data);
     ed::curves::transverts_update_curves(
-        curves_id->geometry.wrap(), tvs, (mode & TM_SKIP_HANDLES) != 0);
+        curves_id.geometry.wrap(), tvs, (mode & TM_SKIP_HANDLES) != 0);
   }
-  else if (obedit->type == OB_POINTCLOUD) {
-    PointCloud *pointcloud = id_cast<PointCloud *>(obedit->data);
-    pointcloud->tag_positions_changed();
+  else if (obedit.type == OB_POINTCLOUD) {
+    PointCloud &pointcloud = *id_cast<PointCloud *>(obedit.data);
+    pointcloud.tag_positions_changed();
   }
 }
 
 static void set_mapped_co(void *vuserdata, int index, const float co[3], const float /*no*/[3])
 {
   void **userdata = static_cast<void **>(vuserdata);
-  BMesh *bm = static_cast<BMesh *>(userdata[0]);
+  BMesh &bm = *static_cast<BMesh *>(userdata[0]);
   TransVert *tv = static_cast<TransVert *>(userdata[1]);
-  BMVert *eve = BM_vert_at_index(bm, index);
+  const BMVert *eve = BM_vert_at_index(bm, index);
 
   if (BM_elem_index_get(eve) != TM_INDEX_SKIP) {
     tv = &tv[BM_elem_index_get(eve)];
@@ -316,17 +316,17 @@ static void transverts_create_from_bmesh(
   }
 
   if (mode & TM_CALC_MAPLOC) {
-    const Mesh *editmesh_eval_cage = BKE_object_get_editmesh_eval_cage(&obedit);
+    const Mesh *editmesh_eval_cage = BKE_object_get_editmesh_eval_cage(obedit);
     if (tvs.transverts && editmesh_eval_cage) {
-      BM_mesh_elem_table_ensure(&bm, BM_VERT);
-      BKE_mesh_foreach_mapped_vert(editmesh_eval_cage, set_mapped_co, userdata, MESH_FOREACH_NOP);
+      BM_mesh_elem_table_ensure(bm, BM_VERT);
+      BKE_mesh_foreach_mapped_vert(*editmesh_eval_cage, set_mapped_co, userdata, MESH_FOREACH_NOP);
     }
   }
 }
 
-bool ED_transverts_check_obedit(const Object *obedit)
+bool ED_transverts_check_obedit(const Object &obedit)
 {
-  return ELEM(obedit->type,
+  return ELEM(obedit.type,
               OB_ARMATURE,
               OB_LATTICE,
               OB_MESH,
@@ -337,9 +337,9 @@ bool ED_transverts_check_obedit(const Object *obedit)
               OB_POINTCLOUD);
 }
 
-void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit, const int mode)
+void ED_transverts_create_from_obedit(TransVertStore &tvs, const Object &obedit, const int mode)
 {
-  BLI_assert(DEG_is_evaluated(obedit));
+  BLI_assert(DEG_is_evaluated(&obedit));
 
   Nurb *nu;
   BezTriple *bezt;
@@ -348,30 +348,30 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
   MetaElem *ml;
   int a;
 
-  tvs->transverts_tot = 0;
+  tvs.transverts_tot = 0;
 
-  if (obedit->type == OB_MESH) {
+  if (obedit.type == OB_MESH) {
     /* The evaluated mesh may not have an edit-mesh, use the original. */
-    const Object *object_orig = DEG_get_original(obedit);
-    Mesh &mesh = *id_cast<Mesh *>(object_orig->data);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
-    transverts_create_from_bmesh(*tvs, *obedit, *mesh.runtime->edit_mesh, *bm, mode);
+    const Object &object_orig = *DEG_get_original(&obedit);
+    Mesh &mesh = *id_cast<Mesh *>(object_orig.data);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+    transverts_create_from_bmesh(tvs, obedit, *mesh.runtime->edit_mesh, bm, mode);
   }
-  else if (obedit->type == OB_ARMATURE) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
-    int totmalloc = arm->edbo->count();
+  else if (obedit.type == OB_ARMATURE) {
+    bArmature &arm = *id_cast<bArmature *>(obedit.data);
+    int totmalloc = arm.edbo->count();
 
     totmalloc *= 2; /* probably overkill but bones can have 2 trans verts each */
 
-    tv = tvs->transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
+    tv = tvs.transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
 
-    for (EditBone &ebo : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &ebo)) {
+    for (EditBone &ebo : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &ebo)) {
         const bool tipsel = (ebo.flag & BONE_TIPSEL) != 0;
         const bool rootsel = (ebo.flag & BONE_ROOTSEL) != 0;
         const bool rootok = !(
             ebo.parent && (ebo.flag & BONE_CONNECTED) &&
-            (animrig::bone_is_visible(arm, ebo.parent) && (ebo.parent->flag & BONE_TIPSEL)));
+            (animrig::bone_is_visible(&arm, ebo.parent) && (ebo.parent->flag & BONE_TIPSEL)));
 
         if ((tipsel && rootsel) || (rootsel)) {
           /* Don't add the tip (unless mode & TM_ALL_JOINTS, for getting all joints),
@@ -383,7 +383,7 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
             tv->loc = ebo.head;
             tv->flag = SELECT;
             tv++;
-            tvs->transverts_tot++;
+            tvs.transverts_tot++;
           }
 
           if ((mode & TM_ALL_JOINTS) && (tipsel)) {
@@ -391,7 +391,7 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
             tv->loc = ebo.tail;
             tv->flag = SELECT;
             tv++;
-            tvs->transverts_tot++;
+            tvs.transverts_tot++;
           }
         }
         else if (tipsel) {
@@ -399,17 +399,17 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
           tv->loc = ebo.tail;
           tv->flag = SELECT;
           tv++;
-          tvs->transverts_tot++;
+          tvs.transverts_tot++;
         }
       }
     }
   }
-  else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
+  else if (ELEM(obedit.type, OB_CURVES_LEGACY, OB_SURF)) {
+    Curve &cu = *id_cast<Curve *>(obedit.data);
     int totmalloc = 0;
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+    ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
 
-    for (Nurb &nu : *nurbs) {
+    for (const Nurb &nu : nurbs) {
       if (nu.type == CU_BEZIER) {
         totmalloc += 3 * nu.pntsu;
       }
@@ -417,9 +417,9 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
         totmalloc += nu.pntsu * nu.pntsv;
       }
     }
-    tv = tvs->transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
+    tv = tvs.transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
 
-    nu = nurbs->first();
+    nu = nurbs.first();
     while (nu) {
       if (nu->type == CU_BEZIER) {
         a = nu->pntsu;
@@ -438,11 +438,11 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
 
               if (mode & TM_CALC_NORMALS) {
                 tv->flag |= TX_VERT_USE_NORMAL;
-                BKE_nurb_bezt_calc_plane(nu, bezt, tv->normal);
+                BKE_nurb_bezt_calc_plane(nu, *bezt, tv->normal);
               }
 
               tv++;
-              tvs->transverts_tot++;
+              tvs.transverts_tot++;
             }
             if (bezt->f2 & SELECT) {
               copy_v3_v3(tv->oldloc, bezt->vec[1]);
@@ -451,11 +451,11 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
 
               if (mode & TM_CALC_NORMALS) {
                 tv->flag |= TX_VERT_USE_NORMAL;
-                BKE_nurb_bezt_calc_plane(nu, bezt, tv->normal);
+                BKE_nurb_bezt_calc_plane(nu, *bezt, tv->normal);
               }
 
               tv++;
-              tvs->transverts_tot++;
+              tvs.transverts_tot++;
             }
             if ((bezt->f3 & SELECT) && !skip_handle) {
               copy_v3_v3(tv->oldloc, bezt->vec[2]);
@@ -464,11 +464,11 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
 
               if (mode & TM_CALC_NORMALS) {
                 tv->flag |= TX_VERT_USE_NORMAL;
-                BKE_nurb_bezt_calc_plane(nu, bezt, tv->normal);
+                BKE_nurb_bezt_calc_plane(nu, *bezt, tv->normal);
               }
 
               tv++;
-              tvs->transverts_tot++;
+              tvs.transverts_tot++;
             }
           }
           bezt++;
@@ -484,7 +484,7 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
               tv->loc = bp->vec;
               tv->flag = bp->f1 & SELECT;
               tv++;
-              tvs->transverts_tot++;
+              tvs.transverts_tot++;
             }
           }
           bp++;
@@ -493,33 +493,33 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
       nu = nu->next;
     }
   }
-  else if (obedit->type == OB_MBALL) {
-    MetaBall *mb = id_cast<MetaBall *>(obedit->data);
-    int totmalloc = mb->editelems->count();
+  else if (obedit.type == OB_MBALL) {
+    MetaBall &mb = *id_cast<MetaBall *>(obedit.data);
+    int totmalloc = mb.editelems->count();
 
-    tv = tvs->transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
+    tv = tvs.transverts = MEM_new_array_zeroed<TransVert>(totmalloc, __func__);
 
-    ml = mb->editelems->first();
+    ml = mb.editelems->first();
     while (ml) {
       if (ml->flag & SELECT) {
         tv->loc = &ml->x;
         copy_v3_v3(tv->oldloc, tv->loc);
         tv->flag = SELECT;
         tv++;
-        tvs->transverts_tot++;
+        tvs.transverts_tot++;
       }
       ml = ml->next;
     }
   }
-  else if (obedit->type == OB_LATTICE) {
-    const Object *object_orig = DEG_get_original(obedit);
-    Lattice *lt = id_cast<Lattice *>(object_orig->data);
+  else if (obedit.type == OB_LATTICE) {
+    const Object &object_orig = *DEG_get_original(&obedit);
+    Lattice &lt = *id_cast<Lattice *>(object_orig.data);
 
-    bp = lt->editlatt->latt->def;
+    bp = lt.editlatt->latt->def;
 
-    a = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv * lt->editlatt->latt->pntsw;
+    a = lt.editlatt->latt->pntsu * lt.editlatt->latt->pntsv * lt.editlatt->latt->pntsw;
 
-    tv = tvs->transverts = MEM_new_array_zeroed<TransVert>(a, __func__);
+    tv = tvs.transverts = MEM_new_array_zeroed<TransVert>(a, __func__);
 
     while (a--) {
       if (bp->f1 & SELECT) {
@@ -528,30 +528,30 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
           tv->loc = bp->vec;
           tv->flag = bp->f1 & SELECT;
           tv++;
-          tvs->transverts_tot++;
+          tvs.transverts_tot++;
         }
       }
       bp++;
     }
   }
-  else if (obedit->type == OB_CURVES) {
-    Curves *curves_id = id_cast<Curves *>(obedit->data);
+  else if (obedit.type == OB_CURVES) {
+    Curves &curves_id = *id_cast<Curves *>(obedit.data);
     ed::curves::transverts_from_curves_positions_create(
-        curves_id->geometry.wrap(), tvs, ((mode & TM_SKIP_HANDLES) != 0));
+        curves_id.geometry.wrap(), tvs, ((mode & TM_SKIP_HANDLES) != 0));
   }
-  else if (obedit->type == OB_POINTCLOUD) {
-    PointCloud *pointcloud = id_cast<PointCloud *>(obedit->data);
+  else if (obedit.type == OB_POINTCLOUD) {
+    PointCloud &pointcloud = *id_cast<PointCloud *>(obedit.data);
 
     IndexMaskMemory memory;
-    const IndexMask selection = ed::pointcloud::retrieve_selected_points(*pointcloud, memory);
-    MutableSpan<float3> positions = pointcloud->positions_for_write();
+    const IndexMask selection = ed::pointcloud::retrieve_selected_points(pointcloud, memory);
+    MutableSpan<float3> positions = pointcloud.positions_for_write();
 
-    tvs->transverts = MEM_new_array_zeroed<TransVert>(selection.size(), __func__);
-    tvs->transverts_tot = selection.size();
+    tvs.transverts = MEM_new_array_zeroed<TransVert>(selection.size(), __func__);
+    tvs.transverts_tot = selection.size();
 
     selection.foreach_index(
         [&](const int64_t i, const int64_t pos) {
-          TransVert &tv = tvs->transverts[pos];
+          TransVert &tv = tvs.transverts[pos];
           tv.loc = positions[i];
           tv.flag = SELECT;
           copy_v3_v3(tv.oldloc, tv.loc);
@@ -559,27 +559,27 @@ void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit,
         exec_mode::grain_size(1024));
   }
 
-  if (!tvs->transverts_tot && tvs->transverts) {
+  if (!tvs.transverts_tot && tvs.transverts) {
     /* Prevent memory leak. happens for curves/lattices due to
      * difficult condition of adding points to trans data. */
-    MEM_delete(tvs->transverts);
-    tvs->transverts = nullptr;
+    MEM_delete(tvs.transverts);
+    tvs.transverts = nullptr;
   }
 
-  tvs->mode = mode;
+  tvs.mode = mode;
 }
 
-void ED_transverts_free(TransVertStore *tvs)
+void ED_transverts_free(TransVertStore &tvs)
 {
-  MEM_SAFE_DELETE(tvs->transverts);
-  tvs->transverts_tot = 0;
+  MEM_SAFE_DELETE(tvs.transverts);
+  tvs.transverts_tot = 0;
 }
 
 bool ED_transverts_poll(bContext *C)
 {
-  Object *obedit = CTX_data_edit_object(C);
+  const Object *obedit = CTX_data_edit_object(C);
   if (obedit) {
-    if (ED_transverts_check_obedit(obedit)) {
+    if (ED_transverts_check_obedit(*obedit)) {
       return true;
     }
   }

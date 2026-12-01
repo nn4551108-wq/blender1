@@ -22,12 +22,12 @@ void libmv_byteBufferToFloatImage(const unsigned char* buffer,
                                   int width,
                                   int height,
                                   int channels,
-                                  FloatImage* image) {
-  image->Resize(height, width, channels);
+                                  FloatImage& image) {
+  image.Resize(height, width, channels);
   for (int y = 0, a = 0; y < height; y++) {
     for (int x = 0; x < width; x++) {
       for (int k = 0; k < channels; k++) {
-        (*image)(y, x, k) = (float)buffer[a++] / 255.0f;
+        (image)(y, x, k) = (float)buffer[a++] / 255.0f;
       }
     }
   }
@@ -37,12 +37,12 @@ void libmv_floatBufferToFloatImage(const float* buffer,
                                    int width,
                                    int height,
                                    int channels,
-                                   FloatImage* image) {
-  image->Resize(height, width, channels);
+                                   FloatImage& image) {
+  image.Resize(height, width, channels);
   for (int y = 0, a = 0; y < height; y++) {
     for (int x = 0; x < width; x++) {
       for (int k = 0; k < channels; k++) {
-        (*image)(y, x, k) = buffer[a++];
+        (image)(y, x, k) = buffer[a++];
       }
     }
   }
@@ -194,12 +194,12 @@ void libmv_samplePlanarPatchFloat(const float* image,
                                   double* warped_position_x,
                                   double* warped_position_y) {
   FloatImage libmv_image, libmv_patch, libmv_mask;
-  FloatImage* libmv_mask_for_sample = NULL;
+  const FloatImage* libmv_mask_for_sample = NULL;
 
-  libmv_floatBufferToFloatImage(image, width, height, channels, &libmv_image);
+  libmv_floatBufferToFloatImage(image, width, height, channels, libmv_image);
 
   if (mask) {
-    libmv_floatBufferToFloatImage(mask, width, height, 1, &libmv_mask);
+    libmv_floatBufferToFloatImage(mask, width, height, 1, libmv_mask);
     libmv_mask_for_sample = &libmv_mask;
   }
 
@@ -209,9 +209,9 @@ void libmv_samplePlanarPatchFloat(const float* image,
                     num_samples_x,
                     num_samples_y,
                     libmv_mask_for_sample,
-                    &libmv_patch,
-                    warped_position_x,
-                    warped_position_y);
+                    libmv_patch,
+                    *warped_position_x,
+                    *warped_position_y);
 
   libmv_floatImageToFloatBuffer(libmv_patch, patch);
 }
@@ -229,12 +229,12 @@ void libmv_samplePlanarPatchByte(const unsigned char* image,
                                  double* warped_position_x,
                                  double* warped_position_y) {
   libmv::FloatImage libmv_image, libmv_patch, libmv_mask;
-  libmv::FloatImage* libmv_mask_for_sample = NULL;
+  const libmv::FloatImage* libmv_mask_for_sample = NULL;
 
-  libmv_byteBufferToFloatImage(image, width, height, channels, &libmv_image);
+  libmv_byteBufferToFloatImage(image, width, height, channels, libmv_image);
 
   if (mask) {
-    libmv_floatBufferToFloatImage(mask, width, height, 1, &libmv_mask);
+    libmv_floatBufferToFloatImage(mask, width, height, 1, libmv_mask);
     libmv_mask_for_sample = &libmv_mask;
   }
 
@@ -244,9 +244,9 @@ void libmv_samplePlanarPatchByte(const unsigned char* image,
                            num_samples_x,
                            num_samples_y,
                            libmv_mask_for_sample,
-                           &libmv_patch,
-                           warped_position_x,
-                           warped_position_y);
+                           libmv_patch,
+                           *warped_position_x,
+                           *warped_position_y);
 
   libmv_floatImageToByteBuffer(libmv_patch, patch);
 }

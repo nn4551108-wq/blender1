@@ -25,23 +25,23 @@ struct bArgs;
  */
 using BA_ArgCallback = int (*)(int argc, const char **argv, void *data);
 
-struct bArgs *BLI_args_create(int argc, const char **argv);
-void BLI_args_destroy(struct bArgs *ba);
+struct bArgs &BLI_args_create(int argc, const char **argv);
+void BLI_args_destroy(struct bArgs &ba);
 
 using bArgPrintFn = void (*)(void *user_data, const char *format, va_list args);
-void BLI_args_printf(struct bArgs *ba, const char *format, ...);
-void BLI_args_print_fn_set(struct bArgs *ba,
+void BLI_args_printf(struct bArgs &ba, const char *format, ...);
+void BLI_args_print_fn_set(struct bArgs &ba,
                            ATTR_PRINTF_FORMAT(2, 0) bArgPrintFn print_fn,
                            void *user_data);
 
 /** The pass to use for #BLI_args_add. */
-void BLI_args_pass_set(struct bArgs *ba, int current_pass);
+void BLI_args_pass_set(struct bArgs &ba, int current_pass);
 
 /**
  * Pass starts at 1, -1 means valid all the time
  * short_arg or long_arg can be null to specify no short or long versions
  */
-void BLI_args_add(struct bArgs *ba,
+void BLI_args_add(struct bArgs &ba,
                   const char *short_arg,
                   const char *long_arg,
                   const char *doc,
@@ -51,7 +51,7 @@ void BLI_args_add(struct bArgs *ba,
 /**
  * Short_case and long_case specify if those arguments are case specific
  */
-void BLI_args_add_case(struct bArgs *ba,
+void BLI_args_add_case(struct bArgs &ba,
                        const char *short_arg,
                        int short_case,
                        const char *long_arg,
@@ -60,13 +60,13 @@ void BLI_args_add_case(struct bArgs *ba,
                        BA_ArgCallback cb,
                        void *data);
 
-void BLI_args_parse(struct bArgs *ba, int pass, BA_ArgCallback default_cb, void *default_data);
+void BLI_args_parse(struct bArgs &ba, int pass, BA_ArgCallback default_cb, void *default_data);
 
-void BLI_args_print_arg_doc(struct bArgs *ba, const char *arg);
-void BLI_args_print_other_doc(struct bArgs *ba);
+void BLI_args_print_arg_doc(struct bArgs &ba, const char *arg);
+void BLI_args_print_other_doc(struct bArgs &ba);
 
-bool BLI_args_has_other_doc(const struct bArgs *ba);
+bool BLI_args_has_other_doc(const struct bArgs &ba);
 
-void BLI_args_print(const struct bArgs *ba);
+void BLI_args_print(const struct bArgs &ba);
 
 }  // namespace blender

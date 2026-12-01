@@ -129,7 +129,8 @@ bool CombinedKeyingResult::has_errors() const
   return false;
 }
 
-void CombinedKeyingResult::generate_reports(ReportList *reports, const eReportType report_level)
+void CombinedKeyingResult::generate_reports(ReportList *reports,
+                                            const eReportType report_level) const
 {
   if (!this->has_errors() && this->get_count(SingleKeyingResult::SUCCESS) == 0) {
     BKE_reportf(
@@ -240,15 +241,15 @@ void CombinedKeyingResult::generate_reports(ReportList *reports, const eReportTy
   BKE_report(reports, report_level, error_message.c_str());
 }
 
-std::optional<StringRefNull> default_channel_group_for_path(const PointerRNA *animated_struct,
+std::optional<StringRefNull> default_channel_group_for_path(const PointerRNA &animated_struct,
                                                             const StringRef prop_rna_path)
 {
-  if (animated_struct->type == RNA_PoseBone) {
-    bPoseChannel *pose_channel = static_cast<bPoseChannel *>(animated_struct->data);
-    return pose_channel->name;
+  if (animated_struct.type == RNA_PoseBone) {
+    const bPoseChannel &pose_channel = *static_cast<bPoseChannel *>(animated_struct.data);
+    return pose_channel.name;
   }
 
-  if (animated_struct->type == RNA_Object) {
+  if (animated_struct.type == RNA_Object) {
     if (prop_rna_path.find("location") != StringRef::not_found ||
         prop_rna_path.find("rotation") != StringRef::not_found ||
         prop_rna_path.find("scale") != StringRef::not_found)
@@ -263,12 +264,12 @@ std::optional<StringRefNull> default_channel_group_for_path(const PointerRNA *an
   return std::nullopt;
 }
 
-void update_autoflags_fcurve_direct(FCurve *fcu, const PropertyType prop_type)
+void update_autoflags_fcurve_direct(FCurve &fcu, const PropertyType prop_type)
 {
   /* First clear out all the flags that should be updated by this function, before setting just the
    * ones suitable for this property type. */
-  fcu->flag &= ~(FCURVE_INT_VALUES | FCURVE_DISCRETE_VALUES);
-  fcu->flag |= fcurve_flags_for_property_type(prop_type);
+  fcu.flag &= ~(FCURVE_INT_VALUES | FCURVE_DISCRETE_VALUES);
+  fcu.flag |= fcurve_flags_for_property_type(prop_type);
 }
 
 bool is_keying_flag(const Scene *scene, const eKeying_Flag flag)
@@ -279,7 +280,7 @@ bool is_keying_flag(const Scene *scene, const eKeying_Flag flag)
   return U.keying_flag & flag;
 }
 
-eInsertKeyFlags get_keyframing_flags(Scene *scene)
+eInsertKeyFlags get_keyframing_flags(const Scene *scene)
 {
   eInsertKeyFlags flag = INSERTKEY_NOFLAGS;
 
@@ -328,7 +329,7 @@ static bool assigned_action_has_keyframe_at(AnimData &adt, const float frame)
         if (is_found) {
           return true;
         }
-        for (FCurve *fcu : fcurves.slice(range)) {
+        for (const FCurve *fcu : fcurves.slice(range)) {
           if (fcurve_frame_has_keyframe(fcu, frame)) {
             return true;
           }
@@ -392,27 +393,27 @@ bool key_insertion_may_create_fcurve(const eInsertKeyFlags insert_key_flags)
   return (insert_key_flags & (INSERTKEY_REPLACE | INSERTKEY_AVAILABLE)) == 0;
 }
 
-Vector<float> get_property_values(PointerRNA *ptr, PropertyRNA *prop, const bool visual_key)
+Vector<float> get_property_values(PointerRNA &ptr, PropertyRNA *prop, const bool visual_key)
 {
   Vector<float> values;
 
-  if (visual_key && visualkey_can_use(ptr, prop)) {
+  if (visual_key && visualkey_can_use(&ptr, prop)) {
     /* Visual-keying is only available for object data-blocks and pose-channels,
      * as it works by key-framing using a value extracted from the final matrix
      * instead of using the kt system to extract a value. */
-    values = visualkey_get_values(ptr, prop);
+    values = visualkey_get_values(ptr, *prop);
   }
   else {
-    values = get_rna_values(ptr, prop);
+    values = get_rna_values(ptr, *prop);
   }
   return values;
 }
 
 static float nla_time_remap(float time,
-                            const AnimationEvalContext *anim_eval_context,
-                            PointerRNA *id_ptr,
+                            const AnimationEvalContext &anim_eval_context,
+                            PointerRNA &id_ptr,
                             AnimData *adt,
-                            bAction *act,
+                            const bAction *act,
                             ListBaseT<NlaKeyframingContext> *nla_cache,
                             NlaKeyframingContext **r_nla_context)
 {
@@ -445,10 +446,10 @@ SingleKeyingResult insert_keyframe_direct(PointerRNA &ptr,
   }
 
   /* Update F-Curve flags to ensure proper behavior for property type. */
-  update_autoflags_fcurve_direct(&fcu, RNA_property_type(&prop));
+  update_autoflags_fcurve_direct(fcu, RNA_property_type(prop));
 
   const bool visual_keyframing = flag & INSERTKEY_MATRIX;
-  Vector<float> values = get_property_values(&ptr, &prop, visual_keyframing);
+  Vector<float> values = get_property_values(ptr, &prop, visual_keyframing);
 
   const int index = fcu.array_index;
   if (index < 0 || index >= values.size()) {
@@ -475,9 +476,9 @@ SingleKeyingResult insert_keyframe_direct(PointerRNA &ptr,
  * the keyframe deletion. These include the quick refresh options.
  */
 
-static void deg_tag_after_keyframe_delete(Main *bmain, ID *id, AnimData *adt)
+static void deg_tag_after_keyframe_delete(Main *bmain, ID *id, AnimData &adt)
 {
-  if (adt->action == nullptr) {
+  if (adt.action == nullptr) {
     /* In the case last f-curve was removed need to inform dependency graph
      * about relations update, since it needs to get rid of animation operation
      * for this data-block. */
@@ -485,7 +486,7 @@ static void deg_tag_after_keyframe_delete(Main *bmain, ID *id, AnimData *adt)
     DEG_relations_tag_update(bmain);
   }
   else {
-    DEG_id_tag_update_ex(bmain, &adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
+    DEG_id_tag_update_ex(bmain, &adt.action->id, ID_RECALC_ANIMATION_NO_FLUSH);
   }
 }
 
@@ -501,7 +502,7 @@ int delete_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna
   PointerRNA ptr;
   PropertyRNA *prop;
   PointerRNA id_ptr = RNA_id_pointer_create(id);
-  if (RNA_path_resolve_property(&id_ptr, rna_path.path.c_str(), &ptr, &prop) == false) {
+  if (RNA_path_resolve_property(&id_ptr, rna_path.path.c_str(), ptr, &prop) == false) {
     BKE_reportf(
         reports,
         RPT_ERROR,
@@ -521,7 +522,7 @@ int delete_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna
   int array_index_max = array_index + 1;
 
   if (!rna_path.index.has_value()) {
-    array_index_max = RNA_property_array_length(&ptr, prop);
+    array_index_max = RNA_property_array_length(&ptr, *prop);
     /* For single properties, increase max_index so that the property itself gets included,
      * but don't do this for standard arrays since that can cause corruption issues
      * (extra unused curves).
@@ -554,11 +555,11 @@ int delete_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna
 
   if (!modified_fcurves.is_empty()) {
     for (FCurve *fcurve : modified_fcurves) {
-      if (BKE_fcurve_is_empty(fcurve)) {
+      if (BKE_fcurve_is_empty(*fcurve)) {
         animdata_fcurve_delete(adt, fcurve);
       }
     }
-    deg_tag_after_keyframe_delete(bmain, id, adt);
+    deg_tag_after_keyframe_delete(bmain, id, *adt);
   }
 
   return modified_fcurves.size();
@@ -579,7 +580,7 @@ int clear_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna_
   PointerRNA ptr;
   PropertyRNA *prop;
   PointerRNA id_ptr = RNA_id_pointer_create(id);
-  if (RNA_path_resolve_property(&id_ptr, rna_path.path.c_str(), &ptr, &prop) == false) {
+  if (RNA_path_resolve_property(&id_ptr, rna_path.path.c_str(), ptr, &prop) == false) {
     BKE_reportf(
         reports,
         RPT_ERROR,
@@ -593,9 +594,9 @@ int clear_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna_
     BKE_reportf(reports, RPT_ERROR, "No action to delete keyframes from for ID = %s", id->name);
     return 0;
   }
-  bAction *act = adt->action;
+  bAction &act = *adt->action;
 
-  Action &action = act->wrap();
+  Action &action = act.wrap();
   int key_count = 0;
 
   if (adt->slot_handle) {
@@ -618,7 +619,7 @@ int clear_keyframe(Main *bmain, ReportList *reports, ID *id, const RNAPath &rna_
   }
 
   if (key_count) {
-    deg_tag_after_keyframe_delete(bmain, id, adt);
+    deg_tag_after_keyframe_delete(bmain, id, *adt);
   }
 
   return key_count;
@@ -634,7 +635,7 @@ static SingleKeyingResult insert_key_layer(Main *bmain,
                                            Layer &layer,
                                            const Slot &slot,
                                            const std::string &rna_path,
-                                           PropertyRNA *prop,
+                                           PropertyRNA &prop,
                                            const std::optional<StringRefNull> channel_group,
                                            const KeyInsertData &key_data,
                                            const KeyframeSettings &key_settings,
@@ -648,8 +649,8 @@ static SingleKeyingResult insert_key_layer(Main *bmain,
   const PropertyType prop_type = RNA_property_type(prop);
   const PropertySubType prop_subtype = RNA_property_subtype(prop);
 
-  Strip *strip = layer.strip(0);
-  return strip->data<StripKeyframeData>(action).keyframe_insert(
+  Strip &strip = layer.strip(0);
+  return strip.data<StripKeyframeData>(action).keyframe_insert(
       bmain,
       slot,
       {rna_path, key_data.array_index, prop_type, prop_subtype, channel_group},
@@ -714,7 +715,7 @@ static CombinedKeyingResult insert_key_layered_action(
                                                        layer,
                                                        slot,
                                                        rna_path,
-                                                       prop,
+                                                       *prop,
                                                        channel_group,
                                                        key_data,
                                                        key_settings,
@@ -727,7 +728,7 @@ static CombinedKeyingResult insert_key_layered_action(
 }
 
 CombinedKeyingResult insert_keyframes(Main *bmain,
-                                      PointerRNA *struct_pointer,
+                                      PointerRNA &struct_pointer,
                                       const std::optional<StringRefNull> channel_group,
                                       const Span<RNAPath> rna_paths,
                                       const std::optional<float> scene_frame,
@@ -736,7 +737,7 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
                                       const eInsertKeyFlags insert_key_flags)
 
 {
-  ID *id = struct_pointer->owner_id;
+  ID *id = struct_pointer.owner_id;
   PointerRNA id_pointer = RNA_id_pointer_create(id);
   CombinedKeyingResult combined_result;
 
@@ -764,9 +765,8 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
     }
   }
 
-  bAction *dna_action = id_action_ensure(bmain, id);
-  BLI_assert(dna_action != nullptr);
-  Action &action = dna_action->wrap();
+  bAction &dna_action = *id_action_ensure(bmain, id);
+  Action &action = dna_action.wrap();
 
   KeyframeSettings key_settings = get_keyframe_settings(
       (insert_key_flags & INSERTKEY_NO_USERPREF) == 0);
@@ -776,45 +776,45 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
   ListBaseT<NlaKeyframingContext> nla_cache = {nullptr, nullptr};
   NlaKeyframingContext *nla_context = nullptr;
   const float nla_frame = nla_time_remap(scene_frame.value_or(anim_eval_context.eval_time),
-                                         &anim_eval_context,
-                                         &id_pointer,
+                                         anim_eval_context,
+                                         id_pointer,
                                          adt,
-                                         dna_action,
+                                         &dna_action,
                                          &nla_cache,
                                          &nla_context);
   const bool visual_keyframing = insert_key_flags & INSERTKEY_MATRIX;
 
-  auto [layer, slot] = prep_action_layer_for_keying(action, *struct_pointer->owner_id);
+  auto [layer, slot] = prep_action_layer_for_keying(action, *struct_pointer.owner_id);
   for (const RNAPath &rna_path : rna_paths) {
     PointerRNA ptr;
     PropertyRNA *prop = nullptr;
     const bool path_resolved = RNA_path_resolve_property(
-        struct_pointer, rna_path.path.c_str(), &ptr, &prop);
+        &struct_pointer, rna_path.path.c_str(), ptr, &prop);
     if (!path_resolved) {
       combined_result.add(SingleKeyingResult::CANNOT_RESOLVE_PATH);
       continue;
     }
 
-    Vector<float> rna_values = get_property_values(&ptr, prop, visual_keyframing);
+    Vector<float> rna_values = get_property_values(ptr, prop, visual_keyframing);
     BitVector<> rna_values_mask(rna_values.size(), false);
     bool force_all;
 
     /* NOTE: this function call is complex with interesting/non-obvious effects.
      * Please see its documentation for details. */
     BKE_animsys_nla_remap_keyframe_values(nla_context,
-                                          &ptr,
+                                          ptr,
                                           prop,
                                           rna_values.as_mutable_span(),
                                           rna_path.index.value_or(-1),
-                                          &anim_eval_context,
+                                          anim_eval_context,
                                           &force_all,
                                           rna_values_mask);
 
-    std::optional<std::string> rna_path_id_to_prop = RNA_path_from_ID_to_property(&ptr, prop);
+    std::optional<std::string> rna_path_id_to_prop = RNA_path_from_ID_to_property(ptr, prop);
     if (!rna_path_id_to_prop.has_value()) {
       /* In the case of nested RNA properties the path cannot be reconstructed in all cases. There
        * may be a system in place in the future, see #122427. */
-      if (struct_pointer->data != id) {
+      if (struct_pointer.data != id) {
         continue;
       }
       /* However if the struct pointer happens to be an ID pointer we can use the path that was
@@ -837,7 +837,7 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
       /* Determine if at least one element would succeed getting keyed. */
       bool at_least_one_would_succeed = false;
       for (int i = 0; i < rna_values.size(); i++) {
-        const FCurve *fcu = fcurve_find_in_action(dna_action, {*rna_path_id_to_prop, i});
+        const FCurve *fcu = fcurve_find_in_action(&dna_action, {*rna_path_id_to_prop, i});
         if (!fcu) {
           continue;
         }
@@ -852,7 +852,7 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
         /* "Only Replace" *is* on, so a key insertion would succeed only if we
          * actually replace an existing keyframe. */
         bool replace;
-        BKE_fcurve_bezt_binarysearch_index(fcu->bezt, nla_frame, fcu->totvert, &replace);
+        BKE_fcurve_bezt_binarysearch_index(fcu->bezt, nla_frame, fcu->totvert, replace);
         if (replace) {
           at_least_one_would_succeed = true;
           break;
@@ -870,7 +870,7 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
 
     const std::optional<StringRefNull> this_rna_path_channel_group =
         channel_group.has_value() ? channel_group :
-                                    default_channel_group_for_path(&ptr, *rna_path_id_to_prop);
+                                    default_channel_group_for_path(ptr, *rna_path_id_to_prop);
 
     result = insert_key_layered_action(bmain,
                                        action,
@@ -888,7 +888,7 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
     combined_result.merge(result);
   }
 
-  BKE_animsys_free_nla_keyframing_context_cache(&nla_cache);
+  BKE_animsys_free_nla_keyframing_context_cache(nla_cache);
 
   if (combined_result.get_count(SingleKeyingResult::SUCCESS) > 0) {
     /* NOTE: this is NOT using ID_RECALC_ANIMATION on purpose, because that would be quite annoying
@@ -902,14 +902,14 @@ CombinedKeyingResult insert_keyframes(Main *bmain,
      *
      * If ID_RECALC_ANIMATION were used, keying the location would immediately cause a flush of the
      * animation data, popping the rotation and scale back to their animated values. */
-    DEG_id_tag_update(&dna_action->id, ID_RECALC_ANIMATION_NO_FLUSH);
+    DEG_id_tag_update(&dna_action.id, ID_RECALC_ANIMATION_NO_FLUSH);
 
     /* TODO: it's not entirely clear why the action we got wouldn't be the same
      * as the action in AnimData. Further, it's not clear why it would need to
      * be tagged for a depsgraph update regardless. This code is here because it
      * was part of the function this one was refactored from, but at some point
      * this should be investigated and either documented or removed. */
-    if (!ELEM(adt->action, nullptr, dna_action)) {
+    if (!ELEM(adt->action, nullptr, &dna_action)) {
       DEG_id_tag_update(&adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
     }
   }

@@ -436,7 +436,7 @@ static PyObject *M_Noise_noise(PyObject * /*self*/, PyObject *args, PyObject *kw
   if (!noise_basis_str) {
     /* pass through */
   }
-  else if (PyC_FlagSet_ValueFromID(bpy_noise_types, noise_basis_str, &noise_basis_enum, "noise") ==
+  else if (PyC_FlagSet_ValueFromID(bpy_noise_types, noise_basis_str, noise_basis_enum, "noise") ==
            -1)
   {
     return nullptr;
@@ -487,7 +487,7 @@ static PyObject *M_Noise_noise_vector(PyObject * /*self*/, PyObject *args, PyObj
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "noise_vector") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "noise_vector") == -1)
   {
     return nullptr;
   }
@@ -557,7 +557,7 @@ static PyObject *M_Noise_turbulence(PyObject * /*self*/, PyObject *args, PyObjec
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "turbulence") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "turbulence") == -1)
   {
     return nullptr;
   }
@@ -625,7 +625,7 @@ static PyObject *M_Noise_turbulence_vector(PyObject * /*self*/, PyObject *args, 
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "turbulence_vector") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "turbulence_vector") == -1)
   {
     return nullptr;
   }
@@ -691,7 +691,7 @@ static PyObject *M_Noise_fractal(PyObject * /*self*/, PyObject *args, PyObject *
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "fractal") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "fractal") == -1)
   {
     return nullptr;
   }
@@ -754,7 +754,7 @@ static PyObject *M_Noise_multi_fractal(PyObject * /*self*/, PyObject *args, PyOb
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "multi_fractal") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "multi_fractal") == -1)
   {
     return nullptr;
   }
@@ -822,7 +822,7 @@ static PyObject *M_Noise_variable_lacunarity(PyObject * /*self*/, PyObject *args
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_type1_str, &noise_type1_enum, "variable_lacunarity") == -1)
+               bpy_noise_types, noise_type1_str, noise_type1_enum, "variable_lacunarity") == -1)
   {
     return nullptr;
   }
@@ -831,7 +831,7 @@ static PyObject *M_Noise_variable_lacunarity(PyObject * /*self*/, PyObject *args
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_type2_str, &noise_type2_enum, "variable_lacunarity") == -1)
+               bpy_noise_types, noise_type2_str, noise_type2_enum, "variable_lacunarity") == -1)
   {
     return nullptr;
   }
@@ -899,7 +899,7 @@ static PyObject *M_Noise_hetero_terrain(PyObject * /*self*/, PyObject *args, PyO
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "hetero_terrain") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "hetero_terrain") == -1)
   {
     return nullptr;
   }
@@ -970,7 +970,7 @@ static PyObject *M_Noise_hybrid_multi_fractal(PyObject * /*self*/, PyObject *arg
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "hybrid_multi_fractal") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "hybrid_multi_fractal") == -1)
   {
     return nullptr;
   }
@@ -1043,7 +1043,7 @@ static PyObject *M_Noise_ridged_multi_fractal(PyObject * /*self*/, PyObject *arg
     /* pass through */
   }
   else if (PyC_FlagSet_ValueFromID(
-               bpy_noise_types, noise_basis_str, &noise_basis_enum, "ridged_multi_fractal") == -1)
+               bpy_noise_types, noise_basis_str, noise_basis_enum, "ridged_multi_fractal") == -1)
   {
     return nullptr;
   }
@@ -1103,7 +1103,7 @@ static PyObject *M_Noise_voronoi(PyObject * /*self*/, PyObject *args, PyObject *
   if (!metric_str) {
     /* pass through */
   }
-  else if (PyC_FlagSet_ValueFromID(bpy_noise_metrics, metric_str, &metric_enum, "voronoi") == -1) {
+  else if (PyC_FlagSet_ValueFromID(bpy_noise_metrics, metric_str, metric_enum, "voronoi") == -1) {
     return nullptr;
   }
 

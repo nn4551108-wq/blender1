@@ -94,7 +94,7 @@ struct ComponentNode : public Node {
    *                  of PARAMETERS, name corresponding to the property name, and name tag
    *                  corresponding to the array index within the property.
    */
-  OperationNode *add_operation(const DepsEvalOperationCb &op,
+  OperationNode &add_operation(const DepsEvalOperationCb &op,
                                OperationCode opcode,
                                const StringRef name = "",
                                int name_tag = -1);
@@ -102,8 +102,8 @@ struct ComponentNode : public Node {
   /* Entry/exit operations management.
    *
    * Use those instead of direct set since this will perform sanity checks. */
-  void set_entry_operation(OperationNode *op_node);
-  void set_exit_operation(OperationNode *op_node);
+  void set_entry_operation(OperationNode &op_node);
+  void set_exit_operation(OperationNode &op_node);
 
   void clear_operations();
 
@@ -112,7 +112,7 @@ struct ComponentNode : public Node {
   OperationNode *get_entry_operation() override;
   OperationNode *get_exit_operation() override;
 
-  void finalize_build(Depsgraph *graph);
+  void finalize_build(const Depsgraph &graph);
 
   IDNode *owner;
 
@@ -129,7 +129,7 @@ struct ComponentNode : public Node {
   OperationNode *entry_operation;
   OperationNode *exit_operation;
 
-  virtual bool depends_on_cow()
+  virtual bool depends_on_cow() const
   {
     return true;
   }

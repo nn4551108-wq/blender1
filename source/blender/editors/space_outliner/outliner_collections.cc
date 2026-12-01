@@ -56,7 +56,7 @@ namespace ed::outliner {
 
 bool outliner_is_collection_tree_element(const TreeElement *te)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (!tselem) {
     return false;
@@ -83,12 +83,12 @@ Collection *outliner_collection_from_tree_element(const TreeElement *te)
   }
 
   if (tselem->type == TSE_LAYER_COLLECTION) {
-    LayerCollection *lc = static_cast<LayerCollection *>(te->directdata);
-    return lc->collection;
+    LayerCollection &lc = *static_cast<LayerCollection *>(te->directdata);
+    return lc.collection;
   }
   if (ELEM(tselem->type, TSE_SCENE_COLLECTION_BASE, TSE_VIEW_COLLECTION_BASE)) {
-    Scene *scene = id_cast<Scene *>(tselem->id);
-    return scene->master_collection;
+    Scene &scene = *id_cast<Scene *>(tselem->id);
+    return scene.master_collection;
   }
   if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_GR)) {
     return id_cast<Collection *>(tselem->id);
@@ -100,7 +100,7 @@ Collection *outliner_collection_from_tree_element(const TreeElement *te)
 TreeTraversalAction outliner_collect_selected_collections(TreeElement *te, void *customdata)
 {
   IDsSelectedData *data = static_cast<IDsSelectedData *>(customdata);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (outliner_is_collection_tree_element(te)) {
     BLI_addtail(&data->selected_array, BLI_genericNodeN(te));
@@ -132,7 +132,7 @@ static TreeTraversalAction outliner_collect_selected_parent_collections(TreeElem
 TreeTraversalAction outliner_collect_selected_objects(TreeElement *te, void *customdata)
 {
   IDsSelectedData *data = static_cast<IDsSelectedData *>(customdata);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (outliner_is_collection_tree_element(te)) {
     return TRAVERSE_CONTINUE;
@@ -150,14 +150,14 @@ TreeTraversalAction outliner_collect_selected_objects(TreeElement *te, void *cus
 
 }  // namespace ed::outliner
 
-void ED_outliner_selected_objects_get(const bContext *C, ListBaseT<LinkData> *objects)
+void ED_outliner_selected_objects_get(const bContext &C, ListBaseT<LinkData> *objects)
 {
   using namespace blender::ed::outliner;
 
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
   IDsSelectedData data = {{nullptr}};
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_collect_selected_objects,
@@ -182,7 +182,7 @@ namespace ed::outliner {
 
 bool ED_outliner_collections_editor_poll(bContext *C)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   return (space_outliner != nullptr) &&
          ELEM(space_outliner->outlinevis, SO_VIEW_LAYER, SO_SCENES, SO_LIBRARIES);
 }
@@ -191,7 +191,7 @@ namespace ed::outliner {
 
 static bool outliner_view_layer_collections_editor_poll(bContext *C)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
   return (space_outliner != nullptr) && (space_outliner->outlinevis == SO_VIEW_LAYER);
 }
 
@@ -200,7 +200,7 @@ static bool collection_edit_in_active_scene_poll(bContext *C)
   if (!ED_outliner_collections_editor_poll(C)) {
     return false;
   }
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   if (!ID_IS_EDITABLE(scene) || ID_IS_OVERRIDE_LIBRARY(scene)) {
     return false;
   }
@@ -226,9 +226,9 @@ static bool collection_new_poll(bContext *C)
 
 static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
 {
-  WorkSpace *workspace = CTX_wm_workspace(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ARegion *region = CTX_wm_region(C);
+  WorkSpace *workspace = CTX_wm_workspace(*C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
+  ARegion *region = CTX_wm_region(*C);
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
@@ -236,7 +236,7 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
   Collection *collection = nullptr;
 
   if (RNA_boolean_get(op->ptr, "nested")) {
-    if (TreeElement *active_te = outliner_find_element_with_flag(&space_outliner->runtime->tree,
+    if (TreeElement *active_te = outliner_find_element_with_flag(space_outliner->runtime->tree,
                                                                  TSE_ACTIVE))
     {
       collection = outliner_collection_from_tree_element(active_te);
@@ -259,23 +259,23 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Collection *new_collection = BKE_collection_add(bmain, collection, nullptr);
-  new_collection->color_tag = collection->color_tag;
+  Collection &new_collection = BKE_collection_add(*bmain, collection, nullptr);
+  new_collection.color_tag = collection->color_tag;
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   if (LayerCollection *layer_collection = BKE_layer_collection_first_from_scene_collection(
-          view_layer, new_collection))
+          *view_layer, &new_collection))
   {
-    BKE_layer_collection_activate(view_layer, layer_collection);
-    ED_outliner_select_sync_from_collection_tag(C);
-    ED_outliner_select_sync_flag_outliners(C);
+    BKE_layer_collection_activate(view_layer, *layer_collection);
+    ED_outliner_select_sync_from_collection_tag(*C);
+    ED_outliner_select_sync_flag_outliners(*C);
   }
 
-  outliner_build_tree(bmain, workspace, scene, view_layer, space_outliner, region);
+  outliner_build_tree(bmain, workspace, scene, view_layer, *space_outliner, *region);
   bool is_textbut_set = false;
   tree_iterator::all(space_outliner->runtime->tree, [&](TreeElement *te) {
     TreeStoreElem *tselem = TREESTORE(te);
-    if (Collection *collection = outliner_collection_from_tree_element(te)) {
-      if ((new_collection == collection) && !is_textbut_set) {
+    if (const Collection *collection = outliner_collection_from_tree_element(te)) {
+      if ((&new_collection == collection) && !is_textbut_set) {
         tselem->flag |= TSE_TEXTBUT;
         is_textbut_set = true;
       }
@@ -285,7 +285,7 @@ static wmOperatorStatus collection_new_exec(bContext *C, wmOperator *op)
   DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(bmain);
 
-  outliner_cleanup_tree(space_outliner);
+  outliner_cleanup_tree(*space_outliner);
   WM_main_add_notifier(NC_SCENE | ND_LAYER, nullptr);
   return OPERATOR_FINISHED;
 }
@@ -367,21 +367,21 @@ static TreeTraversalAction collection_collect_data_to_edit(TreeElement *te, void
 }
 
 void outliner_collection_delete(
-    bContext *C, Main *bmain, Scene *scene, ReportList *reports, bool do_hierarchy)
+    const bContext &C, Main &bmain, Scene &scene, ReportList *reports, bool do_hierarchy)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
 
   CollectionEditData data{};
-  data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.scene = &scene;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = false;
   data.is_liboverride_hierarchy_root_allowed = do_hierarchy;
   data.is_recursive = !do_hierarchy;
 
   /* We first walk over and find the Collections we actually want to delete
    * (ignoring duplicates). */
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          collection_collect_data_to_edit,
@@ -390,7 +390,7 @@ void outliner_collection_delete(
   /* Effectively delete the collections. */
   for (Collection *collection : data.collections_to_edit) {
     /* Test in case collection got deleted as part of another one. */
-    if (BLI_findindex(&bmain->collections, collection) != -1) {
+    if (BLI_findindex(&bmain.collections, collection) != -1) {
       /* We cannot allow deleting collections that are indirectly linked,
        * or that are used by (linked to...) other linked scene/collection. */
       bool skip = false;
@@ -421,7 +421,7 @@ void outliner_collection_delete(
       }
 
       if (!skip) {
-        BKE_collection_delete(bmain, collection, do_hierarchy);
+        BKE_collection_delete(bmain, *collection, do_hierarchy);
       }
       else {
         BKE_reportf(reports,
@@ -436,26 +436,26 @@ void outliner_collection_delete(
 
 static wmOperatorStatus collection_hierarchy_delete_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   const Base *basact_prev = BKE_view_layer_active_base_get(view_layer);
 
-  outliner_collection_delete(C, bmain, scene, op->reports, true);
+  outliner_collection_delete(*C, bmain, scene, op->reports, true);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  DEG_relations_tag_update(bmain);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_relations_tag_update(&bmain);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER, nullptr);
 
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   if (basact_prev != BKE_view_layer_active_base_get(view_layer)) {
-    WM_msg_publish_rna_prop(mbus, &scene->id, view_layer, LayerObjects, active);
+    WM_msg_publish_rna_prop(*mbus, &scene.id, view_layer, LayerObjects, active);
   }
 
-  ED_outliner_select_sync_from_object_tag(C);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -490,9 +490,9 @@ static TreeTraversalAction outliner_find_first_selected_layer_collection(TreeEle
                                                                          void *customdata)
 {
   CollectionObjectsSelectData *data = static_cast<CollectionObjectsSelectData *>(customdata);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem &tselem = *TREESTORE(te);
 
-  switch (tselem->type) {
+  switch (tselem.type) {
     case TSE_LAYER_COLLECTION:
       data->layer_collection = static_cast<LayerCollection *>(te->directdata);
       return TRAVERSE_BREAK;
@@ -505,14 +505,14 @@ static TreeTraversalAction outliner_find_first_selected_layer_collection(TreeEle
   }
 }
 
-static LayerCollection *outliner_active_layer_collection(bContext *C)
+static LayerCollection *outliner_active_layer_collection(const bContext &C)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
 
   CollectionObjectsSelectData data{};
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_find_first_selected_layer_collection,
@@ -525,12 +525,12 @@ static wmOperatorStatus collection_objects_select_exec(bContext *C, wmOperator *
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   bool deselect = STREQ(op->idname, "OUTLINER_OT_collection_objects_deselect");
 
   IDsSelectedData selected_collections{};
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_collect_selected_collections,
@@ -541,9 +541,9 @@ static wmOperatorStatus collection_objects_select_exec(bContext *C, wmOperator *
   }
 
   for (LinkData &link : selected_collections.selected_array) {
-    TreeElement *te = static_cast<TreeElement *>(link.data);
-    if (te->store_elem->type == TSE_LAYER_COLLECTION) {
-      LayerCollection *layer_collection = static_cast<LayerCollection *>(te->directdata);
+    TreeElement &te = *static_cast<TreeElement *>(link.data);
+    if (te.store_elem->type == TSE_LAYER_COLLECTION) {
+      const LayerCollection &layer_collection = *static_cast<LayerCollection *>(te.directdata);
       BKE_layer_collection_objects_select(*bmain, scene, view_layer, layer_collection, deselect);
     }
   }
@@ -551,7 +551,7 @@ static wmOperatorStatus collection_objects_select_exec(bContext *C, wmOperator *
   selected_collections.selected_array.free_no_destruct();
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
   WM_main_add_notifier(NC_SCENE | ND_OB_SELECT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -600,9 +600,9 @@ static TreeTraversalAction outliner_find_first_selected_collection(TreeElement *
                                                                    void *customdata)
 {
   CollectionDuplicateData *data = static_cast<CollectionDuplicateData *>(customdata);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem &tselem = *TREESTORE(te);
 
-  switch (tselem->type) {
+  switch (tselem.type) {
     case TSE_LAYER_COLLECTION:
       data->te = te;
       return TRAVERSE_BREAK;
@@ -614,14 +614,14 @@ static TreeTraversalAction outliner_find_first_selected_collection(TreeElement *
   }
 }
 
-static TreeElement *outliner_active_collection(bContext *C)
+static TreeElement *outliner_active_collection(const bContext &C)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
 
   CollectionDuplicateData data = {};
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_find_first_selected_collection,
@@ -633,11 +633,11 @@ static wmOperatorStatus collection_duplicate_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   const bool linked = strstr(op->idname, "linked") != nullptr;
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
 
   IDsSelectedData selected_collections{};
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_collect_selected_parent_collections,
@@ -651,15 +651,14 @@ static wmOperatorStatus collection_duplicate_exec(bContext *C, wmOperator *op)
 
   int failed_count = 0;
   for (LinkData &link : selected_collections.selected_array) {
-    TreeElement *te = static_cast<TreeElement *>(link.data);
-    Collection *collection = outliner_collection_from_tree_element(te);
-    Collection *parent = (te->parent) ? outliner_collection_from_tree_element(te->parent) :
-                                        nullptr;
+    const TreeElement &te = *static_cast<TreeElement *>(link.data);
+    Collection *collection = outliner_collection_from_tree_element(&te);
+    Collection *parent = (te.parent) ? outliner_collection_from_tree_element(te.parent) : nullptr;
     if (!parent) {
       failed_count += 1;
       continue;
     }
-    CollectionChild *child = BKE_collection_child_find(parent, collection);
+    const CollectionChild *child = BKE_collection_child_find(*parent, collection);
 
     /* We are allowed to duplicated linked collections (they will become local IDs then),
      * but we should not allow its parent to be a linked ID, ever.
@@ -703,7 +702,7 @@ static wmOperatorStatus collection_duplicate_exec(bContext *C, wmOperator *op)
   selected_collections.selected_array.free_no_destruct();
   DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_SCENE | ND_LAYER, CTX_data_scene(C));
-  ED_outliner_select_sync_from_object_tag(C);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -752,7 +751,7 @@ static wmOperatorStatus collection_link_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Collection *active_collection = CTX_data_layer_collection(C)->collection;
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
 
   CollectionEditData data{};
   data.scene = scene;
@@ -771,7 +770,7 @@ static wmOperatorStatus collection_link_exec(bContext *C, wmOperator *op)
 
   /* We first walk over and find the Collections we actually want to link (ignoring duplicates). */
   outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+                         space_outliner->runtime->tree,
                          0,
                          TSE_SELECTED,
                          collection_collect_data_to_edit,
@@ -779,7 +778,7 @@ static wmOperatorStatus collection_link_exec(bContext *C, wmOperator *op)
 
   /* Effectively link the collections. */
   for (Collection *collection : data.collections_to_edit) {
-    BKE_collection_child_add(bmain, active_collection, collection);
+    BKE_collection_child_add(bmain, *active_collection, collection);
     id_fake_user_clear(&collection->id);
   }
 
@@ -816,18 +815,18 @@ static wmOperatorStatus collection_instance_exec(bContext *C, wmOperator * /*op*
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   CollectionEditData data{};
   data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = true;
   data.is_liboverride_hierarchy_root_allowed = true;
 
   /* We first walk over and find the Collections we actually want to instance
    * (ignoring duplicates). */
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          collection_collect_data_to_edit,
@@ -836,19 +835,19 @@ static wmOperatorStatus collection_instance_exec(bContext *C, wmOperator * /*op*
   /* Find an active collection to add to, that doesn't give dependency cycles. */
   LayerCollection *active_lc = BKE_layer_collection_get_active(view_layer);
 
-  for (Collection *collection : data.collections_to_edit) {
+  for (const Collection *collection : data.collections_to_edit) {
     while (BKE_collection_cycle_find(active_lc->collection, collection)) {
-      active_lc = BKE_layer_collection_activate_parent(view_layer, active_lc);
+      active_lc = &BKE_layer_collection_activate_parent(view_layer, active_lc);
     }
   }
 
   /* Effectively instance the collections. */
   for (Collection *collection : data.collections_to_edit) {
-    Object *ob = object::add_type(
+    Object &ob = *object::add_type(
         C, OB_EMPTY, collection->id.name + 2, scene->cursor.location, nullptr, false, 0);
-    ob->instance_collection = collection;
-    ob->empty_drawsize = U.collection_instance_empty_size;
-    ob->transflag |= OB_DUPLICOLLECTION;
+    ob.instance_collection = collection;
+    ob.empty_drawsize = U.collection_instance_empty_size;
+    ob.transflag |= OB_DUPLICOLLECTION;
     id_us_plus(&collection->id);
   }
 
@@ -883,7 +882,7 @@ void OUTLINER_OT_collection_instance(wmOperatorType *ot)
 static TreeTraversalAction layer_collection_collect_data_to_edit(TreeElement *te, void *customdata)
 {
   CollectionEditData *data = static_cast<CollectionEditData *>(customdata);
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (!(tselem && tselem->type == TSE_LAYER_COLLECTION)) {
     return TRAVERSE_CONTINUE;
@@ -904,7 +903,7 @@ static TreeTraversalAction layer_collection_collect_data_to_edit(TreeElement *te
   return TRAVERSE_CONTINUE;
 }
 
-static bool collections_view_layer_poll(bContext *C, bool clear, int flag)
+static bool collections_view_layer_poll(const bContext &C, bool clear, int flag)
 {
   /* Poll function so the right click menu show current state of selected collections. */
   SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
@@ -912,7 +911,7 @@ static bool collections_view_layer_poll(bContext *C, bool clear, int flag)
     return false;
   }
 
-  Scene *scene = CTX_data_scene(C);
+  Scene *scene = CTX_data_scene(&C);
   CollectionEditData data{};
   data.scene = scene;
   data.space_outliner = space_outliner;
@@ -921,13 +920,13 @@ static bool collections_view_layer_poll(bContext *C, bool clear, int flag)
   bool result = false;
 
   outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+                         space_outliner->runtime->tree,
                          0,
                          TSE_SELECTED,
                          layer_collection_collect_data_to_edit,
                          &data);
 
-  for (LayerCollection *lc : data.layer_collections_to_edit) {
+  for (const LayerCollection *lc : data.layer_collections_to_edit) {
     if (clear && (lc->flag & flag)) {
       result = true;
     }
@@ -941,43 +940,43 @@ static bool collections_view_layer_poll(bContext *C, bool clear, int flag)
 
 static bool collections_exclude_set_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, false, LAYER_COLLECTION_EXCLUDE);
+  return collections_view_layer_poll(*C, false, LAYER_COLLECTION_EXCLUDE);
 }
 
 static bool collections_exclude_clear_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, true, LAYER_COLLECTION_EXCLUDE);
+  return collections_view_layer_poll(*C, true, LAYER_COLLECTION_EXCLUDE);
 }
 
 static bool collections_holdout_set_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, false, LAYER_COLLECTION_HOLDOUT);
+  return collections_view_layer_poll(*C, false, LAYER_COLLECTION_HOLDOUT);
 }
 
 static bool collections_holdout_clear_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, true, LAYER_COLLECTION_HOLDOUT);
+  return collections_view_layer_poll(*C, true, LAYER_COLLECTION_HOLDOUT);
 }
 
 static bool collections_indirect_only_set_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, false, LAYER_COLLECTION_INDIRECT_ONLY);
+  return collections_view_layer_poll(*C, false, LAYER_COLLECTION_INDIRECT_ONLY);
 }
 
 static bool collections_indirect_only_clear_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, true, LAYER_COLLECTION_INDIRECT_ONLY);
+  return collections_view_layer_poll(*C, true, LAYER_COLLECTION_INDIRECT_ONLY);
 }
 
 static wmOperatorStatus collection_view_layer_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   CollectionEditData data{};
   data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = true;
   data.is_liboverride_hierarchy_root_allowed = true;
   bool clear = strstr(op->idname, "clear") != nullptr;
@@ -986,15 +985,15 @@ static wmOperatorStatus collection_view_layer_exec(bContext *C, wmOperator *op)
                                                                LAYER_COLLECTION_INDIRECT_ONLY :
                                                                LAYER_COLLECTION_EXCLUDE;
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          layer_collection_collect_data_to_edit,
                          &data);
 
   for (LayerCollection *lc : data.layer_collections_to_edit) {
-    BKE_layer_collection_set_flag(lc, flag, !clear);
+    BKE_layer_collection_set_flag(*lc, flag, !clear);
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
@@ -1106,17 +1105,17 @@ void OUTLINER_OT_collection_indirect_only_clear(wmOperatorType *ot)
 static wmOperatorStatus collection_isolate_exec(bContext *C, wmOperator *op)
 {
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   CollectionEditData data{};
-  data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.scene = &scene;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = true;
   data.is_liboverride_hierarchy_root_allowed = true;
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          extend ? TSE_SELECTED : TSE_ACTIVE,
                          layer_collection_collect_data_to_edit,
@@ -1124,25 +1123,25 @@ static wmOperatorStatus collection_isolate_exec(bContext *C, wmOperator *op)
 
   for (LayerCollection *layer_collection : data.layer_collections_to_edit) {
     if (extend) {
-      BKE_layer_collection_isolate_global(scene, view_layer, layer_collection, true);
+      BKE_layer_collection_isolate_global(&scene, view_layer, layer_collection, true);
     }
     else {
-      PropertyRNA *prop = RNA_struct_type_find_property(RNA_LayerCollection, "hide_viewport");
+      PropertyRNA &prop = *RNA_struct_type_find_property(RNA_LayerCollection, "hide_viewport");
       PointerRNA ptr = RNA_pointer_create_discrete(
-          &scene->id, RNA_LayerCollection, layer_collection);
+          &scene.id, RNA_LayerCollection, layer_collection);
 
       /* We need to flip the value because the isolate flag routine was designed to work from the
        * outliner as a callback. That means the collection visibility was set before the callback
        * was called. */
-      const bool value = !RNA_property_boolean_get(&ptr, prop);
+      const bool value = !RNA_property_boolean_get(&ptr, &prop);
       outliner_collection_isolate_flag(
-          *bmain, scene, view_layer, layer_collection, nullptr, prop, "hide_viewport", value);
+          *bmain, &scene, &view_layer, layer_collection, nullptr, prop, "hide_viewport", value);
       break;
     }
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   return OPERATOR_FINISHED;
@@ -1182,12 +1181,12 @@ void OUTLINER_OT_collection_isolate(wmOperatorType *ot)
 
 static bool collection_show_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, true, LAYER_COLLECTION_HIDE);
+  return collections_view_layer_poll(*C, true, LAYER_COLLECTION_HIDE);
 }
 
 static bool collection_hide_poll(bContext *C)
 {
-  return collections_view_layer_poll(C, false, LAYER_COLLECTION_HIDE);
+  return collections_view_layer_poll(*C, false, LAYER_COLLECTION_HIDE);
 }
 
 static bool collection_inside_poll(bContext *C)
@@ -1195,36 +1194,37 @@ static bool collection_inside_poll(bContext *C)
   if (!ED_outliner_collections_editor_poll(C)) {
     return false;
   }
-  return outliner_active_layer_collection(C) != nullptr;
+  return outliner_active_layer_collection(*C) != nullptr;
 }
 
 static wmOperatorStatus collection_visibility_exec(bContext *C, wmOperator *op)
 {
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const bool is_inside = strstr(op->idname, "inside") != nullptr;
   const bool show = strstr(op->idname, "show") != nullptr;
   CollectionEditData data{};
-  data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.scene = &scene;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = true;
   data.is_liboverride_hierarchy_root_allowed = true;
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          layer_collection_collect_data_to_edit,
                          &data);
 
   for (LayerCollection *layer_collection : data.layer_collections_to_edit) {
-    BKE_layer_collection_set_visible(*bmain, scene, view_layer, layer_collection, show, is_inside);
+    BKE_layer_collection_set_visible(
+        *bmain, &scene, view_layer, layer_collection, show, is_inside);
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   return OPERATOR_FINISHED;
@@ -1302,12 +1302,12 @@ static bool collection_flag_poll(bContext *C, bool clear, int flag)
     return false;
   }
 
-  TreeElement *te = outliner_active_collection(C);
+  const TreeElement *te = outliner_active_collection(*C);
   if (te == nullptr) {
     return false;
   }
 
-  Collection *collection = outliner_collection_from_tree_element(te);
+  const Collection *collection = outliner_collection_from_tree_element(te);
   if (collection == nullptr) {
     return false;
   }
@@ -1344,37 +1344,37 @@ static bool collection_disable_render_poll(bContext *C)
 
 static wmOperatorStatus collection_flag_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const Main *bmain = CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const bool is_render = strstr(op->idname, "render");
   const bool clear = strstr(op->idname, "show") || strstr(op->idname, "enable");
   eCollection_Flag flag = is_render ? COLLECTION_HIDE_RENDER : COLLECTION_HIDE_VIEWPORT;
   CollectionEditData data{};
-  data.scene = scene;
-  data.space_outliner = space_outliner;
+  data.scene = &scene;
+  data.space_outliner = &space_outliner;
   data.is_liboverride_allowed = true;
   data.is_liboverride_hierarchy_root_allowed = true;
-  const bool has_layer_collection = space_outliner->outlinevis == SO_VIEW_LAYER;
+  const bool has_layer_collection = space_outliner.outlinevis == SO_VIEW_LAYER;
 
   if (has_layer_collection) {
-    outliner_tree_traverse(space_outliner,
-                           &space_outliner->runtime->tree,
+    outliner_tree_traverse(&space_outliner,
+                           space_outliner.runtime->tree,
                            0,
                            TSE_SELECTED,
                            layer_collection_collect_data_to_edit,
                            &data);
     for (LayerCollection *layer_collection : data.layer_collections_to_edit) {
-      Collection *collection = layer_collection->collection;
-      if (!BKE_id_is_editable(bmain, &collection->id)) {
+      Collection &collection = *layer_collection->collection;
+      if (!BKE_id_is_editable(bmain, &collection.id)) {
         continue;
       }
       if (clear) {
-        collection->flag &= ~flag;
+        collection.flag &= ~flag;
       }
       else {
-        collection->flag |= flag;
+        collection.flag |= flag;
       }
 
       /* Make sure (at least for this view layer) the collection is visible. */
@@ -1384,8 +1384,8 @@ static wmOperatorStatus collection_flag_exec(bContext *C, wmOperator *op)
     }
   }
   else {
-    outliner_tree_traverse(space_outliner,
-                           &space_outliner->runtime->tree,
+    outliner_tree_traverse(&space_outliner,
+                           space_outliner.runtime->tree,
                            0,
                            TSE_SELECTED,
                            collection_collect_data_to_edit,
@@ -1405,7 +1405,7 @@ static wmOperatorStatus collection_flag_exec(bContext *C, wmOperator *op)
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   if (!is_render) {
     DEG_relations_tag_update(CTX_data_main(C));
@@ -1515,9 +1515,9 @@ static TreeTraversalAction outliner_hide_collect_data_to_edit(TreeElement *te, v
   }
   else if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
     if (data->hide_unselected != bool(tselem->flag & TSE_SELECTED)) {
-      Object *ob = id_cast<Object *>(tselem->id);
+      const Object *ob = id_cast<Object *>(tselem->id);
       BKE_view_layer_synced_ensure(*data->bmain, data->scene, data->view_layer);
-      Base *base = BKE_view_layer_base_find(data->view_layer, ob);
+      Base *base = BKE_view_layer_base_find(*data->view_layer, ob);
       data->bases_to_edit.add(base);
     }
   }
@@ -1528,25 +1528,25 @@ static TreeTraversalAction outliner_hide_collect_data_to_edit(TreeElement *te, v
 static wmOperatorStatus outliner_hide_exec(bContext *C, wmOperator *op)
 {
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   OutlinerHideEditData data{};
   data.bmain = bmain;
-  data.scene = scene;
-  data.view_layer = view_layer;
-  data.space_outliner = space_outliner;
+  data.scene = &scene;
+  data.view_layer = &view_layer;
+  data.space_outliner = &space_outliner;
   data.hide_unselected = RNA_boolean_get(op->ptr, "unselected");
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          0,
                          outliner_hide_collect_data_to_edit,
                          &data);
 
   for (LayerCollection *layer_collection : data.collections_to_edit) {
-    BKE_layer_collection_set_visible(*bmain, scene, view_layer, layer_collection, false, false);
+    BKE_layer_collection_set_visible(*bmain, &scene, view_layer, layer_collection, false, false);
   }
 
   for (Base *base : data.bases_to_edit) {
@@ -1554,7 +1554,7 @@ static wmOperatorStatus outliner_hide_exec(bContext *C, wmOperator *op)
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   return OPERATOR_FINISHED;
@@ -1581,24 +1581,24 @@ void OUTLINER_OT_hide(wmOperatorType *ot)
 
 static wmOperatorStatus outliner_unhide_all_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
   /* Unhide all the collections. */
-  LayerCollection *lc_master = view_layer->layer_collections.first();
-  for (LayerCollection &lc_iter : lc_master->layer_collections) {
-    BKE_layer_collection_set_flag(&lc_iter, LAYER_COLLECTION_HIDE, false);
+  LayerCollection &lc_master = *view_layer.layer_collections.first();
+  for (LayerCollection &lc_iter : lc_master.layer_collections) {
+    BKE_layer_collection_set_flag(lc_iter, LAYER_COLLECTION_HIDE, false);
   }
 
   /* Unhide all objects. */
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+  BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(&view_layer)) {
     base.flag &= ~BASE_HIDDEN;
   }
 
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   return OPERATOR_FINISHED;
@@ -1627,21 +1627,21 @@ void OUTLINER_OT_unhide_all(wmOperatorType *ot)
 
 static wmOperatorStatus outliner_color_tag_set_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  const Scene *scene = CTX_data_scene(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   const CollectionColorTag color_tag = RNA_enum_get<CollectionColorTag>(op->ptr, "color");
 
   IDsSelectedData selected{};
 
-  outliner_tree_traverse(space_outliner,
-                         &space_outliner->runtime->tree,
+  outliner_tree_traverse(&space_outliner,
+                         space_outliner.runtime->tree,
                          0,
                          TSE_SELECTED,
                          outliner_collect_selected_collections,
                          &selected);
 
   for (LinkData &link : selected.selected_array) {
-    TreeElement *te_selected = static_cast<TreeElement *>(link.data);
+    const TreeElement *te_selected = static_cast<TreeElement *>(link.data);
 
     Collection *collection = outliner_collection_from_tree_element(te_selected);
     if (collection == scene->master_collection) {
@@ -1657,30 +1657,30 @@ static wmOperatorStatus outliner_color_tag_set_exec(bContext *C, wmOperator *op)
 
   selected.selected_array.free_no_destruct();
 
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
-static std::string outliner_collection_color_tag_set_get_name(wmOperatorType *ot,
+static std::string outliner_collection_color_tag_set_get_name(const wmOperatorType &ot,
                                                               PointerRNA *properties)
 {
   const int color = RNA_enum_get(properties, "color");
   if (color == COLLECTION_COLOR_NONE) {
     return TIP_("Remove Color Tag");
   }
-  return CTX_IFACE_(ot->translation_context, ot->name);
+  return CTX_IFACE_(ot.translation_context, ot.name);
 }
 
 static std::string outliner_collection_color_tag_set_get_description(bContext * /*C*/,
-                                                                     wmOperatorType *ot,
+                                                                     wmOperatorType &ot,
                                                                      PointerRNA *properties)
 {
   const int color = RNA_enum_get(properties, "color");
   if (color == COLLECTION_COLOR_NONE) {
     return TIP_("Remove color tag from the selected collections");
   }
-  return ot->description ? CTX_IFACE_(ot->translation_context, ot->description) : "";
+  return ot.description ? CTX_IFACE_(ot.translation_context, ot.description) : "";
 }
 
 void OUTLINER_OT_collection_color_tag_set(wmOperatorType *ot)

@@ -40,7 +40,7 @@ namespace libmv {
     object.
 */
 void ModalSolver(const Tracks& tracks,
-                 EuclideanReconstruction* reconstruction,
+                 EuclideanReconstruction& reconstruction,
                  ProgressUpdateCallback* update_callback = NULL);
 
 }  // namespace libmv

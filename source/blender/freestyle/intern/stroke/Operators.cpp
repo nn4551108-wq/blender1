@@ -511,7 +511,7 @@ int Operators::sequentialSplit(UnaryPredicate0D &pred, float sampling)
     cerr << "Warning: current set empty" << endl;
     return 0;
   }
-  CurvePoint *point;
+  const CurvePoint *point;
   Chain *new_curve;
   I1DContainer splitted_chains;
   Interface0DIterator first;
@@ -529,11 +529,11 @@ int Operators::sequentialSplit(UnaryPredicate0D &pred, float sampling)
     it = first;
 
     point = dynamic_cast<CurvePoint *>(&(*it));
-    new_curve->push_vertex_back(point);
+    new_curve->push_vertex_back(*point);
     ++it;
     for (; it != end; ++it) {
       point = dynamic_cast<CurvePoint *>(&(*it));
-      new_curve->push_vertex_back(point);
+      new_curve->push_vertex_back(*point);
       if (pred(it) < 0) {
         delete new_curve;
         goto error;
@@ -542,7 +542,7 @@ int Operators::sequentialSplit(UnaryPredicate0D &pred, float sampling)
         splitted_chains.push_back(new_curve);
         currentId.setSecond(currentId.getSecond() + 1);
         new_curve = new Chain(currentId);
-        new_curve->push_vertex_back(point);
+        new_curve->push_vertex_back(*point);
       }
     }
     if (new_curve->nSegments() == 0) {
@@ -595,7 +595,7 @@ int Operators::sequentialSplit(UnaryPredicate0D &startingPred,
     cerr << "Warning: current set empty" << endl;
     return 0;
   }
-  CurvePoint *point;
+  const CurvePoint *point;
   Chain *new_curve;
   I1DContainer splitted_chains;
   Interface0DIterator first;
@@ -619,10 +619,10 @@ int Operators::sequentialSplit(UnaryPredicate0D &startingPred,
       currentId.setSecond(currentId.getSecond() + 1);
 
       point = dynamic_cast<CurvePoint *>(&(*itStart));
-      new_curve->push_vertex_back(point);
+      new_curve->push_vertex_back(*point);
       do {
         point = dynamic_cast<CurvePoint *>(&(*itStop));
-        new_curve->push_vertex_back(point);
+        new_curve->push_vertex_back(*point);
         ++itStop;
         if (itStop == end) {
           break;
@@ -634,7 +634,7 @@ int Operators::sequentialSplit(UnaryPredicate0D &startingPred,
       } while (!stoppingPred.result);
       if (itStop != end) {
         point = dynamic_cast<CurvePoint *>(&(*itStop));
-        new_curve->push_vertex_back(point);
+        new_curve->push_vertex_back(*point);
       }
       if (new_curve->nSegments() == 0) {
         delete new_curve;
@@ -736,15 +736,15 @@ static int __recursiveSplit(Chain *_curve,
   Id *newId = _curve->getSplittingId();
   if (newId == nullptr) {
     newId = new Id(_curve->getId());
-    _curve->setSplittingId(newId);
+    _curve->setSplittingId(*newId);
   }
 
   Chain *new_curve_a = new Chain(*newId);
   newId->setSecond(newId->getSecond() + 1);
-  new_curve_a->setSplittingId(newId);
+  new_curve_a->setSplittingId(*newId);
   Chain *new_curve_b = new Chain(*newId);
   newId->setSecond(newId->getSecond() + 1);
-  new_curve_b->setSplittingId(newId);
+  new_curve_b->setSplittingId(*newId);
 
   CurveInternal::CurvePointIterator vit = _curve->curveVerticesBegin(),
                                     vitend = _curve->curveVerticesEnd();
@@ -755,7 +755,7 @@ static int __recursiveSplit(Chain *_curve,
          (vnext._CurvilinearLength < split._CurvilinearLength);
        ++vit, ++vnext)
   {
-    new_curve_a->push_vertex_back(&(*vit));
+    new_curve_a->push_vertex_back((*vit));
   }
   if ((vit == vitend) || (vnext == vitend)) {
     if (blender::G.debug & blender::G_DEBUG_FREESTYLE) {
@@ -768,12 +768,12 @@ static int __recursiveSplit(Chain *_curve,
   }
 
   // build the two resulting chains
-  new_curve_a->push_vertex_back(&(*vit));
-  new_curve_a->push_vertex_back(&(*split));
-  new_curve_b->push_vertex_back(&(*split));
+  new_curve_a->push_vertex_back((*vit));
+  new_curve_a->push_vertex_back((*split));
+  new_curve_b->push_vertex_back((*split));
 
   for (vit = vnext; vit != vitend; ++vit) {
-    new_curve_b->push_vertex_back(&(*vit));
+    new_curve_b->push_vertex_back((*vit));
   }
 
   // let's check whether one or two of the two new curves satisfy the stopping condition or not.
@@ -920,15 +920,15 @@ static int __recursiveSplit(Chain *_curve,
   Id *newId = _curve->getSplittingId();
   if (newId == nullptr) {
     newId = new Id(_curve->getId());
-    _curve->setSplittingId(newId);
+    _curve->setSplittingId(*newId);
   }
 
   Chain *new_curve_a = new Chain(*newId);
   newId->setSecond(newId->getSecond() + 1);
-  new_curve_a->setSplittingId(newId);
+  new_curve_a->setSplittingId(*newId);
   Chain *new_curve_b = new Chain(*newId);
   newId->setSecond(newId->getSecond() + 1);
-  new_curve_b->setSplittingId(newId);
+  new_curve_b->setSplittingId(*newId);
 
   CurveInternal::CurvePointIterator vit = _curve->curveVerticesBegin(),
                                     vitend = _curve->curveVerticesEnd();
@@ -939,7 +939,7 @@ static int __recursiveSplit(Chain *_curve,
          (vnext._CurvilinearLength < split._CurvilinearLength);
        ++vit, ++vnext)
   {
-    new_curve_a->push_vertex_back(&(*vit));
+    new_curve_a->push_vertex_back((*vit));
   }
   if ((vit == vitend) || (vnext == vitend)) {
     if (blender::G.debug & blender::G_DEBUG_FREESTYLE) {
@@ -952,12 +952,12 @@ static int __recursiveSplit(Chain *_curve,
   }
 
   // build the two resulting chains
-  new_curve_a->push_vertex_back(&(*vit));
-  new_curve_a->push_vertex_back(&(*split));
-  new_curve_b->push_vertex_back(&(*split));
+  new_curve_a->push_vertex_back((*vit));
+  new_curve_a->push_vertex_back((*split));
+  new_curve_b->push_vertex_back((*split));
 
   for (vit = vnext; vit != vitend; ++vit) {
-    new_curve_b->push_vertex_back(&(*vit));
+    new_curve_b->push_vertex_back((*vit));
   }
 
   // let's check whether one or two of the two new curves satisfy the stopping condition or not.
@@ -1072,7 +1072,7 @@ int Operators::sort(BinaryPredicate1D &pred)
   try {
     std::ranges::sort(*_current_set, wrapper);
   }
-  catch (std::runtime_error &e) {
+  catch (const std::runtime_error &e) {
     cerr << "Warning: Operator.sort(): " << e.what() << endl;
     return -1;
   }
@@ -1092,7 +1092,7 @@ static Stroke *createStroke(Interface1D &inter)
   Vec2r current(it->getPoint2D());
   Vec2r previous = current;
   SVertex *sv;
-  CurvePoint *cp;
+  const CurvePoint *cp;
   StrokeVertex *stroke_vertex = nullptr;
   bool hasSingularity = false;
 

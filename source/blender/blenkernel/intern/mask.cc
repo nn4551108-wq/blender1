@@ -55,9 +55,9 @@ namespace blender {
 static CLG_LogRef LOG = {"mask"};
 
 /** Reset runtime mask fields when data-block is being initialized. */
-static void mask_runtime_reset(Mask *mask)
+static void mask_runtime_reset(Mask &mask)
 {
-  mask->runtime.last_update = 0;
+  mask.runtime.last_update = 0;
 }
 
 static void mask_copy_data(Main * /*bmain*/,
@@ -66,36 +66,36 @@ static void mask_copy_data(Main * /*bmain*/,
                            const ID *id_src,
                            const int /*flag*/)
 {
-  Mask *mask_dst = id_cast<Mask *>(id_dst);
-  const Mask *mask_src = id_cast<const Mask *>(id_src);
+  Mask &mask_dst = *id_cast<Mask *>(id_dst);
+  const Mask &mask_src = *id_cast<const Mask *>(id_src);
 
-  mask_dst->masklayers.clear_no_delete();
+  mask_dst.masklayers.clear_no_delete();
 
   /* TODO: add unused flag to those as well. */
-  BKE_mask_layer_copy_list(&mask_dst->masklayers, &mask_src->masklayers);
+  BKE_mask_layer_copy_list(&mask_dst.masklayers, mask_src.masklayers);
 
   /* enable fake user by default */
-  id_fake_user_set(&mask_dst->id);
+  id_fake_user_set(&mask_dst.id);
 }
 
 static void mask_free_data(ID *id)
 {
-  Mask *mask = id_cast<Mask *>(id);
+  Mask &mask = *id_cast<Mask *>(id);
 
   /* free mask data */
-  BKE_mask_layer_free_list(&mask->masklayers);
+  BKE_mask_layer_free_list(mask.masklayers);
 }
 
 static void mask_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Mask *mask = id_cast<Mask *>(id);
+  Mask &mask = *id_cast<Mask *>(id);
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     for (MaskSpline &mask_spline : mask_layer.splines) {
       BKE_LIB_FOREACHID_PROCESS_ID(data, mask_spline.parent.id, IDWALK_CB_USER);
       for (int i = 0; i < mask_spline.tot_point; i++) {
-        MaskSplinePoint *point = &mask_spline.points[i];
-        BKE_LIB_FOREACHID_PROCESS_ID(data, point->parent.id, IDWALK_CB_USER);
+        MaskSplinePoint &point = mask_spline.points[i];
+        BKE_LIB_FOREACHID_PROCESS_ID(data, point.parent.id, IDWALK_CB_USER);
       }
     }
   }
@@ -103,17 +103,17 @@ static void mask_foreach_id(ID *id, LibraryForeachIDData *data)
 
 static void mask_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Mask *mask = id_cast<Mask *>(id);
+  const Mask &mask = *id_cast<Mask *>(id);
 
-  writer->write_id_struct(id_address, mask, [](BlendStructWriter<Mask> &struct_writer) {
+  writer->write_id_struct(id_address, &mask, [](BlendStructWriter<Mask> &struct_writer) {
     struct_writer.shallow_data.runtime = {};
   });
-  BKE_id_blend_write(writer, &mask->id);
+  BKE_id_blend_write(*writer, mask.id);
 
-  for (MaskLayer &masklay : mask->masklayers) {
+  for (const MaskLayer &masklay : mask.masklayers) {
     writer->write_struct(&masklay);
 
-    for (MaskSpline &spline : masklay.splines) {
+    for (const MaskSpline &spline : masklay.splines) {
       int i;
 
       writer->write_struct(&spline, [](BlendStructWriter<MaskSpline> &struct_writer) {
@@ -122,15 +122,15 @@ static void mask_blend_write(BlendWriter *writer, ID *id, const void *id_address
       writer->write_struct_array(spline.tot_point, spline.points);
 
       for (i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        const MaskSplinePoint &point = spline.points[i];
 
-        if (point->tot_uw) {
-          writer->write_struct_array(point->tot_uw, point->uw);
+        if (point.tot_uw) {
+          writer->write_struct_array(point.tot_uw, point.uw);
         }
       }
     }
 
-    for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
+    for (const MaskLayerShape &masklay_shape : masklay.splines_shapes) {
       writer->write_struct(&masklay_shape);
       writer->write_float_array(masklay_shape.tot_vert *
                                     (sizeof(MaskLayerShapeElem) / sizeof(float)),
@@ -141,28 +141,28 @@ static void mask_blend_write(BlendWriter *writer, ID *id, const void *id_address
 
 static void mask_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Mask *mask = id_cast<Mask *>(id);
+  Mask &mask = *id_cast<Mask *>(id);
 
-  BLO_read_struct_list(reader, MaskLayer, &mask->masklayers);
+  BLO_read_struct_list(reader, MaskLayer, mask.masklayers);
 
-  for (MaskLayer &masklay : mask->masklayers) {
+  for (MaskLayer &masklay : mask.masklayers) {
     /* Can't use #newdataadr since it's a pointer within an array. */
     MaskSplinePoint *act_point_search = nullptr;
 
-    BLO_read_struct_list(reader, MaskSpline, &masklay.splines);
+    BLO_read_struct_list(reader, MaskSpline, masklay.splines);
 
     for (MaskSpline &spline : masklay.splines) {
-      MaskSplinePoint *points_old = spline.points;
+      const MaskSplinePoint *points_old = spline.points;
 
       spline.runtime = MEM_new<bke::MaskSplineRuntime>(__func__);
 
       BLO_read_array_and_validate_size(reader, &spline.points, &spline.tot_point);
 
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
-        if (point->tot_uw) {
-          BLO_read_array_and_validate_size(reader, &point->uw, &point->tot_uw);
+        if (point.tot_uw) {
+          BLO_read_array_and_validate_size(reader, &point.uw, &point.tot_uw);
         }
       }
 
@@ -174,7 +174,7 @@ static void mask_blend_read_data(BlendDataReader *reader, ID *id)
       }
     }
 
-    BLO_read_struct_list(reader, MaskLayerShape, &masklay.splines_shapes);
+    BLO_read_struct_list(reader, MaskLayerShape, masklay.splines_shapes);
 
     for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
       if (!BLO_read_array(reader,
@@ -186,7 +186,7 @@ static void mask_blend_read_data(BlendDataReader *reader, ID *id)
       }
     }
 
-    BLO_read_struct(reader, MaskSpline, &masklay.act_spline);
+    BLO_read_struct(*reader, MaskSpline, &masklay.act_spline);
     masklay.act_point = act_point_search;
   }
 
@@ -237,12 +237,12 @@ static MaskClipboard &get_mask_clipboard()
   return mask_clipboard;
 }
 
-static MaskSplinePoint *mask_spline_point_next(MaskSpline *spline,
+static MaskSplinePoint *mask_spline_point_next(const MaskSpline &spline,
                                                MaskSplinePoint *points_array,
                                                MaskSplinePoint *point)
 {
-  if (point == &points_array[spline->tot_point - 1]) {
-    if (spline->flag & MASK_SPLINE_CYCLIC) {
+  if (point == &points_array[spline.tot_point - 1]) {
+    if (spline.flag & MASK_SPLINE_CYCLIC) {
       return &points_array[0];
     }
 
@@ -252,13 +252,13 @@ static MaskSplinePoint *mask_spline_point_next(MaskSpline *spline,
   return point + 1;
 }
 
-static MaskSplinePoint *mask_spline_point_prev(MaskSpline *spline,
+static MaskSplinePoint *mask_spline_point_prev(const MaskSpline &spline,
                                                MaskSplinePoint *points_array,
                                                MaskSplinePoint *point)
 {
   if (point == points_array) {
-    if (spline->flag & MASK_SPLINE_CYCLIC) {
-      return &points_array[spline->tot_point - 1];
+    if (spline.flag & MASK_SPLINE_CYCLIC) {
+      return &points_array[spline.tot_point - 1];
     }
 
     return nullptr;
@@ -267,12 +267,12 @@ static MaskSplinePoint *mask_spline_point_prev(MaskSpline *spline,
   return point - 1;
 }
 
-BezTriple *BKE_mask_spline_point_next_bezt(MaskSpline *spline,
+BezTriple *BKE_mask_spline_point_next_bezt(const MaskSpline &spline,
                                            MaskSplinePoint *points_array,
                                            MaskSplinePoint *point)
 {
-  if (point == &points_array[spline->tot_point - 1]) {
-    if (spline->flag & MASK_SPLINE_CYCLIC) {
+  if (point == &points_array[spline.tot_point - 1]) {
+    if (spline.flag & MASK_SPLINE_CYCLIC) {
       return &(points_array[0].bezt);
     }
 
@@ -282,22 +282,22 @@ BezTriple *BKE_mask_spline_point_next_bezt(MaskSpline *spline,
   return &(point + 1)->bezt;
 }
 
-MaskSplinePoint *BKE_mask_spline_point_array(MaskSpline *spline)
+MaskSplinePoint *BKE_mask_spline_point_array(MaskSpline &spline)
 {
-  return spline->runtime->points_deform.is_empty() ? spline->points :
-                                                     spline->runtime->points_deform.data();
+  return spline.runtime->points_deform.is_empty() ? spline.points :
+                                                    spline.runtime->points_deform.data();
 }
 
-MaskSplinePoint *BKE_mask_spline_point_array_from_point(MaskSpline *spline,
+MaskSplinePoint *BKE_mask_spline_point_array_from_point(MaskSpline &spline,
                                                         const MaskSplinePoint *point_ref)
 {
-  if ((point_ref >= spline->points) && (point_ref < &spline->points[spline->tot_point])) {
-    return spline->points;
+  if ((point_ref >= spline.points) && (point_ref < &spline.points[spline.tot_point])) {
+    return spline.points;
   }
 
-  MaskSplinePoint *points_deform = spline->runtime->points_deform.data();
+  MaskSplinePoint *points_deform = spline.runtime->points_deform.data();
   if ((point_ref >= points_deform) &&
-      (point_ref < points_deform + spline->runtime->points_deform.size()))
+      (point_ref < points_deform + spline.runtime->points_deform.size()))
   {
     return points_deform;
   }
@@ -308,34 +308,34 @@ MaskSplinePoint *BKE_mask_spline_point_array_from_point(MaskSpline *spline,
 
 /* mask layers */
 
-MaskLayer *BKE_mask_layer_new(Mask *mask, const char *name)
+MaskLayer &BKE_mask_layer_new(Mask &mask, const char *name)
 {
-  MaskLayer *masklay = MEM_new<MaskLayer>(__func__);
+  MaskLayer &masklay = *MEM_new<MaskLayer>(__func__);
 
-  STRNCPY_UTF8(masklay->name, name && name[0] ? name : DATA_("MaskLayer"));
+  STRNCPY_UTF8(masklay.name, name && name[0] ? name : DATA_("MaskLayer"));
 
-  BLI_addtail(&mask->masklayers, masklay);
+  BLI_addtail(&mask.masklayers, &masklay);
 
   BKE_mask_layer_unique_name(mask, masklay);
 
-  mask->masklay_tot++;
+  mask.masklay_tot++;
 
-  masklay->blend = MASK_BLEND_MERGE_ADD;
-  masklay->alpha = 1.0f;
-  masklay->flag = MASK_LAYERFLAG_FILL_DISCRETE | MASK_LAYERFLAG_FILL_OVERLAP;
-  masklay->fill_solver = MASK_FILL_SOLVER_CDT;
+  masklay.blend = MASK_BLEND_MERGE_ADD;
+  masklay.alpha = 1.0f;
+  masklay.flag = MASK_LAYERFLAG_FILL_DISCRETE | MASK_LAYERFLAG_FILL_OVERLAP;
+  masklay.fill_solver = MASK_FILL_SOLVER_CDT;
 
   return masklay;
 }
 
-MaskLayer *BKE_mask_layer_active(Mask *mask)
+MaskLayer *BKE_mask_layer_active(const Mask &mask)
 {
-  return static_cast<MaskLayer *>(BLI_findlink(&mask->masklayers, mask->masklay_act));
+  return static_cast<MaskLayer *>(BLI_findlink(&mask.masklayers, mask.masklay_act));
 }
 
-MaskLayer *BKE_mask_layer_by_name(Mask *mask, const char *layer_name)
+MaskLayer *BKE_mask_layer_by_name(Mask &mask, const char *layer_name)
 {
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (STREQ(mask_layer.name, layer_name)) {
       return &mask_layer;
     }
@@ -343,91 +343,90 @@ MaskLayer *BKE_mask_layer_by_name(Mask *mask, const char *layer_name)
   return nullptr;
 }
 
-void BKE_mask_layer_active_set(Mask *mask, MaskLayer *masklay)
+void BKE_mask_layer_active_set(Mask &mask, const MaskLayer *masklay)
 {
-  mask->masklay_act = BLI_findindex(&mask->masklayers, masklay);
+  mask.masklay_act = BLI_findindex(&mask.masklayers, masklay);
 }
 
-void BKE_mask_layer_remove(Mask *mask, MaskLayer *masklay)
+void BKE_mask_layer_remove(Mask &mask, MaskLayer &masklay)
 {
-  BLI_remlink(&mask->masklayers, masklay);
+  BLI_remlink(&mask.masklayers, &masklay);
   BKE_mask_layer_free(masklay);
 
-  mask->masklay_tot--;
+  mask.masklay_tot--;
 
-  if (mask->masklay_act >= mask->masklay_tot) {
-    mask->masklay_act = mask->masklay_tot - 1;
+  if (mask.masklay_act >= mask.masklay_tot) {
+    mask.masklay_act = mask.masklay_tot - 1;
   }
 }
 
-void BKE_mask_layer_unique_name(Mask *mask, MaskLayer *masklay)
+void BKE_mask_layer_unique_name(const Mask &mask, MaskLayer &masklay)
 {
-  BLI_uniquename(&mask->masklayers,
-                 masklay,
+  BLI_uniquename(&mask.masklayers,
+                 &masklay,
                  DATA_("MaskLayer"),
                  '.',
                  offsetof(MaskLayer, name),
-                 sizeof(masklay->name));
+                 sizeof(masklay.name));
 }
 
 void BKE_mask_layer_rename(
-    Main &bmain, Mask *mask, MaskLayer *masklay, const char *oldname, const char *newname)
+    Main &bmain, Mask &mask, MaskLayer &masklay, const char *oldname, const char *newname)
 {
-  STRNCPY_UTF8(masklay->name, newname);
+  STRNCPY_UTF8(masklay.name, newname);
 
   BKE_mask_layer_unique_name(mask, masklay);
 
   /* now fix animation paths */
-  BKE_animdata_fix_paths(mask->id,
+  BKE_animdata_fix_paths(mask.id,
                          "layers",
                          RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(masklay->name),
+                         RNA_path_name_to_infix(masklay.name),
                          /*verify_paths=*/true,
                          bmain);
 }
 
-MaskLayer *BKE_mask_layer_copy(const MaskLayer *masklay)
+MaskLayer &BKE_mask_layer_copy(const MaskLayer &masklay)
 {
-  MaskLayer *masklay_new = MEM_new<MaskLayer>("new mask layer");
+  MaskLayer &masklay_new = *MEM_new<MaskLayer>("new mask layer");
 
-  STRNCPY_UTF8(masklay_new->name, masklay->name);
+  STRNCPY_UTF8(masklay_new.name, masklay.name);
 
-  masklay_new->alpha = masklay->alpha;
-  masklay_new->blend = masklay->blend;
-  masklay_new->blend_flag = masklay->blend_flag;
-  masklay_new->flag = masklay->flag;
-  masklay_new->falloff = masklay->falloff;
-  masklay_new->fill_solver = masklay->fill_solver;
-  masklay_new->visibility_flag = masklay->visibility_flag;
+  masklay_new.alpha = masklay.alpha;
+  masklay_new.blend = masklay.blend;
+  masklay_new.blend_flag = masklay.blend_flag;
+  masklay_new.flag = masklay.flag;
+  masklay_new.falloff = masklay.falloff;
+  masklay_new.fill_solver = masklay.fill_solver;
+  masklay_new.visibility_flag = masklay.visibility_flag;
 
-  for (MaskSpline &spline : masklay->splines) {
-    MaskSpline *spline_new = BKE_mask_spline_copy(&spline);
+  for (const MaskSpline &spline : masklay.splines) {
+    MaskSpline &spline_new = BKE_mask_spline_copy(spline);
 
-    BLI_addtail(&masklay_new->splines, spline_new);
+    BLI_addtail(&masklay_new.splines, &spline_new);
 
-    if (&spline == masklay->act_spline) {
-      masklay_new->act_spline = spline_new;
+    if (&spline == masklay.act_spline) {
+      masklay_new.act_spline = &spline_new;
     }
 
-    if (masklay->act_point >= spline.points &&
-        masklay->act_point < spline.points + spline.tot_point)
+    if (masklay.act_point >= spline.points && masklay.act_point < spline.points + spline.tot_point)
     {
-      const size_t point_index = masklay->act_point - spline.points;
-      masklay_new->act_point = spline_new->points + point_index;
+      const size_t point_index = masklay.act_point - spline.points;
+      masklay_new.act_point = spline_new.points + point_index;
     }
   }
 
   /* correct animation */
-  if (masklay->splines_shapes.first()) {
-    for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
-      MaskLayerShape *masklay_shape_new = MEM_new<MaskLayerShape>("new mask layer shape");
+  if (masklay.splines_shapes.first()) {
+    for (const MaskLayerShape &masklay_shape : masklay.splines_shapes) {
+      MaskLayerShape &masklay_shape_new = *MEM_new<MaskLayerShape>("new mask layer shape");
 
-      masklay_shape_new->data = MEM_dupalloc(masklay_shape.data);
-      masklay_shape_new->tot_vert = masklay_shape.tot_vert;
-      masklay_shape_new->flag = masklay_shape.flag;
-      masklay_shape_new->frame = masklay_shape.frame;
+      masklay_shape_new.data = MEM_dupalloc(masklay_shape.data);
+      masklay_shape_new.tot_vert = masklay_shape.tot_vert;
+      masklay_shape_new.flag = masklay_shape.flag;
+      masklay_shape_new.frame = masklay_shape.frame;
 
-      BLI_addtail(&masklay_new->splines_shapes, masklay_shape_new);
+      BLI_addtail(&masklay_new.splines_shapes, &masklay_shape_new);
     }
   }
 
@@ -435,10 +434,10 @@ MaskLayer *BKE_mask_layer_copy(const MaskLayer *masklay)
 }
 
 void BKE_mask_layer_copy_list(ListBaseT<MaskLayer> *masklayers_new,
-                              const ListBaseT<MaskLayer> *masklayers)
+                              const ListBaseT<MaskLayer> &masklayers)
 {
-  for (MaskLayer &layer : *masklayers) {
-    MaskLayer *layer_new = BKE_mask_layer_copy(&layer);
+  for (const MaskLayer &layer : masklayers) {
+    MaskLayer *layer_new = &BKE_mask_layer_copy(layer);
 
     BLI_addtail(masklayers_new, layer_new);
   }
@@ -446,85 +445,85 @@ void BKE_mask_layer_copy_list(ListBaseT<MaskLayer> *masklayers_new,
 
 /* splines */
 
-MaskSpline *BKE_mask_spline_add(MaskLayer *masklay)
+MaskSpline &BKE_mask_spline_add(MaskLayer &masklay)
 {
-  MaskSpline *spline = MEM_new<MaskSpline>("new mask spline");
-  spline->runtime = MEM_new<bke::MaskSplineRuntime>(__func__);
+  MaskSpline &spline = *MEM_new<MaskSpline>("new mask spline");
+  spline.runtime = MEM_new<bke::MaskSplineRuntime>(__func__);
 
-  BLI_addtail(&masklay->splines, spline);
+  BLI_addtail(&masklay.splines, &spline);
 
   /* spline shall have one point at least */
-  spline->points = MEM_new_array<MaskSplinePoint>(1, "new mask spline point");
-  spline->tot_point = 1;
+  spline.points = MEM_new_array<MaskSplinePoint>(1, "new mask spline point");
+  spline.tot_point = 1;
 
   /* cyclic shapes are more usually used */
   /* Disable because its not so nice for drawing. could be done differently. */
 #if 0
-  spline->flag |= MASK_SPLINE_CYCLIC;
+  spline.flag |= MASK_SPLINE_CYCLIC;
 #endif
 
-  spline->weight_interp = MASK_SPLINE_INTERP_EASE;
+  spline.weight_interp = MASK_SPLINE_INTERP_EASE;
 
-  BKE_mask_parent_init(&spline->parent);
+  BKE_mask_parent_init(spline.parent);
 
   return spline;
 }
 
 void BKE_mask_spline_move_to_layer(MaskSpline *spline,
-                                   MaskLayer *src_mask_layer,
+                                   MaskLayer &src_mask_layer,
                                    MaskLayer *dst_mask_layer)
 {
-  if (src_mask_layer != dst_mask_layer) {
-    BLI_remlink(&src_mask_layer->splines, spline);
+  if (&src_mask_layer != dst_mask_layer) {
+    BLI_remlink(&src_mask_layer.splines, spline);
     BLI_addtail(&dst_mask_layer->splines, spline);
   }
 }
 
-bool BKE_mask_spline_remove(MaskLayer *mask_layer, MaskSpline *spline)
+bool BKE_mask_spline_remove(MaskLayer &mask_layer, MaskSpline *spline)
 {
-  if (BLI_remlink_safe(&mask_layer->splines, spline) == false) {
+  if (BLI_remlink_safe(&mask_layer.splines, spline) == false) {
     return false;
   }
 
-  BKE_mask_spline_free(spline);
+  BKE_mask_spline_free(*spline);
 
   return true;
 }
 
-void BKE_mask_point_direction_switch(MaskSplinePoint *point)
+void BKE_mask_point_direction_switch(MaskSplinePoint &point)
 {
-  const int tot_uw = point->tot_uw;
+  const int tot_uw = point.tot_uw;
   const int tot_uw_half = tot_uw / 2;
 
   float co_tmp[2];
 
   /* swap handles */
-  copy_v2_v2(co_tmp, point->bezt.vec[0]);
-  copy_v2_v2(point->bezt.vec[0], point->bezt.vec[2]);
-  copy_v2_v2(point->bezt.vec[2], co_tmp);
+  copy_v2_v2(co_tmp, point.bezt.vec[0]);
+  copy_v2_v2(point.bezt.vec[0], point.bezt.vec[2]);
+  copy_v2_v2(point.bezt.vec[2], co_tmp);
   /* in this case the flags are unlikely to be different but swap anyway */
-  std::swap(point->bezt.f1, point->bezt.f3);
-  std::swap(point->bezt.h1, point->bezt.h2);
+  std::swap(point.bezt.f1, point.bezt.f3);
+  std::swap(point.bezt.h1, point.bezt.h2);
 
   /* swap UW's */
   if (tot_uw > 1) {
     /* count */
     for (int i = 0; i < tot_uw_half; i++) {
-      MaskSplinePointUW *uw_a = &point->uw[i];
-      MaskSplinePointUW *uw_b = &point->uw[tot_uw - (i + 1)];
-      std::swap(*uw_a, *uw_b);
+      MaskSplinePointUW &uw_a = point.uw[i];
+      MaskSplinePointUW &uw_b = point.uw[tot_uw - (i + 1)];
+      std::swap(uw_a, uw_b);
     }
   }
 
   for (int i = 0; i < tot_uw; i++) {
-    MaskSplinePointUW *uw = &point->uw[i];
-    uw->u = 1.0f - uw->u;
+    MaskSplinePointUW &uw = point.uw[i];
+    uw.u = 1.0f - uw.u;
   }
 }
 
-void BKE_mask_spline_direction_switch(MaskLayer *masklay, MaskSpline *spline)
+void BKE_mask_spline_direction_switch(MaskLayer &masklay, MaskSpline &spline)
 {
-  const int tot_point = spline->tot_point;
+  const int tot_point = spline.tot_point;
   const int tot_point_half = tot_point / 2;
   int i, i_prev;
 
@@ -534,34 +533,34 @@ void BKE_mask_spline_direction_switch(MaskLayer *masklay, MaskSpline *spline)
 
   /* count */
   for (i = 0; i < tot_point_half; i++) {
-    MaskSplinePoint *point_a = &spline->points[i];
-    MaskSplinePoint *point_b = &spline->points[tot_point - (i + 1)];
-    std::swap(*point_a, *point_b);
+    MaskSplinePoint &point_a = spline.points[i];
+    MaskSplinePoint &point_b = spline.points[tot_point - (i + 1)];
+    std::swap(point_a, point_b);
   }
 
   /* correct UW's */
   i_prev = tot_point - 1;
   for (i = 0; i < tot_point; i++) {
 
-    BKE_mask_point_direction_switch(&spline->points[i]);
+    BKE_mask_point_direction_switch(spline.points[i]);
 
-    std::swap(spline->points[i].uw, spline->points[i_prev].uw);
-    std::swap(spline->points[i].tot_uw, spline->points[i_prev].tot_uw);
+    std::swap(spline.points[i].uw, spline.points[i_prev].uw);
+    std::swap(spline.points[i].tot_uw, spline.points[i_prev].tot_uw);
 
     i_prev = i;
   }
 
   /* correct animation */
-  if (masklay->splines_shapes.first()) {
-    const int spline_index = BKE_mask_layer_shape_spline_to_index(masklay, spline);
+  if (masklay.splines_shapes.first()) {
+    const int spline_index = BKE_mask_layer_shape_spline_to_index(masklay, &spline);
 
-    for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
+    for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
       MaskLayerShapeElem *fp_arr = reinterpret_cast<MaskLayerShapeElem *>(masklay_shape.data);
 
       for (i = 0; i < tot_point_half; i++) {
-        MaskLayerShapeElem *fp_a = &fp_arr[spline_index + (i)];
-        MaskLayerShapeElem *fp_b = &fp_arr[spline_index + (tot_point - (i + 1))];
-        std::swap(*fp_a, *fp_b);
+        MaskLayerShapeElem &fp_a = fp_arr[spline_index + (i)];
+        MaskLayerShapeElem &fp_b = fp_arr[spline_index + (tot_point - (i + 1))];
+        std::swap(fp_a, fp_b);
       }
     }
   }
@@ -587,8 +586,8 @@ float BKE_mask_spline_project_co(MaskSpline *spline,
     float ang1, ang2;
 
     if (u1 >= 0.0f) {
-      BKE_mask_point_segment_co(spline, point, u1, co1);
-      BKE_mask_point_normal(spline, point, u1, n1);
+      BKE_mask_point_segment_co(*spline, *point, u1, co1);
+      BKE_mask_point_normal(*spline, point, u1, n1);
       sub_v2_v2v2(v1, co, co1);
 
       if ((sign == MASK_PROJ_ANY) || ((sign == MASK_PROJ_NEG) && (dot_v2v2(v1, n1) <= 0.0f)) ||
@@ -614,8 +613,8 @@ float BKE_mask_spline_project_co(MaskSpline *spline,
     }
 
     if (u2 <= 1.0f) {
-      BKE_mask_point_segment_co(spline, point, u2, co2);
-      BKE_mask_point_normal(spline, point, u2, n2);
+      BKE_mask_point_segment_co(*spline, *point, u2, co2);
+      BKE_mask_point_normal(*spline, point, u2, n2);
       sub_v2_v2v2(v2, co, co2);
 
       if ((sign == MASK_PROJ_ANY) || ((sign == MASK_PROJ_NEG) && (dot_v2v2(v2, n2) <= 0.0f)) ||
@@ -649,50 +648,50 @@ float BKE_mask_spline_project_co(MaskSpline *spline,
 
 /* point */
 
-eMaskhandleMode BKE_mask_point_handles_mode_get(const MaskSplinePoint *point)
+eMaskhandleMode BKE_mask_point_handles_mode_get(const MaskSplinePoint &point)
 {
-  const BezTriple *bezt = &point->bezt;
+  const BezTriple &bezt = point.bezt;
 
-  if (bezt->h1 == bezt->h2 && bezt->h1 == HD_ALIGN) {
+  if (bezt.h1 == bezt.h2 && bezt.h1 == HD_ALIGN) {
     return MASK_HANDLE_MODE_STICK;
   }
 
   return MASK_HANDLE_MODE_INDIVIDUAL_HANDLES;
 }
 
-void BKE_mask_point_handle(const MaskSplinePoint *point,
+void BKE_mask_point_handle(const MaskSplinePoint &point,
                            eMaskWhichHandle which_handle,
                            float r_handle[2])
 {
-  const BezTriple *bezt = &point->bezt;
+  const BezTriple &bezt = point.bezt;
 
   if (which_handle == MASK_WHICH_HANDLE_STICK) {
     float vec[2];
 
-    sub_v2_v2v2(vec, bezt->vec[0], bezt->vec[1]);
+    sub_v2_v2v2(vec, bezt.vec[0], bezt.vec[1]);
 
-    r_handle[0] = (bezt->vec[1][0] + vec[1]);
-    r_handle[1] = (bezt->vec[1][1] - vec[0]);
+    r_handle[0] = (bezt.vec[1][0] + vec[1]);
+    r_handle[1] = (bezt.vec[1][1] - vec[0]);
   }
   else if (which_handle == MASK_WHICH_HANDLE_LEFT) {
-    copy_v2_v2(r_handle, bezt->vec[0]);
+    copy_v2_v2(r_handle, bezt.vec[0]);
   }
   else if (which_handle == MASK_WHICH_HANDLE_RIGHT) {
-    copy_v2_v2(r_handle, bezt->vec[2]);
+    copy_v2_v2(r_handle, bezt.vec[2]);
   }
   else {
     BLI_assert_msg(0, "Unknown handle passed to BKE_mask_point_handle");
   }
 }
 
-void BKE_mask_point_set_handle(MaskSplinePoint *point,
+void BKE_mask_point_set_handle(MaskSplinePoint &point,
                                eMaskWhichHandle which_handle,
-                               float loc[2],
+                               const float loc[2],
                                bool keep_direction,
-                               float orig_handle[2],
+                               const float orig_handle[2],
                                float orig_vec[3][3])
 {
-  BezTriple *bezt = &point->bezt;
+  BezTriple &bezt = point.bezt;
 
   if (which_handle == MASK_WHICH_HANDLE_STICK) {
     float v1[2], v2[2], vec[2];
@@ -709,42 +708,42 @@ void BKE_mask_point_set_handle(MaskSplinePoint *point,
 
         mul_v2_fl(v1, len / len_v2(v1));
 
-        add_v2_v2v2(bezt->vec[0], bezt->vec[1], v1);
-        sub_v2_v2v2(bezt->vec[2], bezt->vec[1], v1);
+        add_v2_v2v2(bezt.vec[0], bezt.vec[1], v1);
+        sub_v2_v2v2(bezt.vec[2], bezt.vec[1], v1);
       }
       else {
-        copy_v3_v3(bezt->vec[0], bezt->vec[1]);
-        copy_v3_v3(bezt->vec[2], bezt->vec[1]);
+        copy_v3_v3(bezt.vec[0], bezt.vec[1]);
+        copy_v3_v3(bezt.vec[2], bezt.vec[1]);
       }
     }
     else {
-      sub_v2_v2v2(v1, loc, bezt->vec[1]);
+      sub_v2_v2v2(v1, loc, bezt.vec[1]);
 
       v2[0] = -v1[1];
       v2[1] = v1[0];
 
-      add_v2_v2v2(bezt->vec[0], bezt->vec[1], v2);
-      sub_v2_v2v2(bezt->vec[2], bezt->vec[1], v2);
+      add_v2_v2v2(bezt.vec[0], bezt.vec[1], v2);
+      sub_v2_v2v2(bezt.vec[2], bezt.vec[1], v2);
     }
   }
   else if (which_handle == MASK_WHICH_HANDLE_LEFT) {
-    copy_v2_v2(bezt->vec[0], loc);
+    copy_v2_v2(bezt.vec[0], loc);
   }
   else if (which_handle == MASK_WHICH_HANDLE_RIGHT) {
-    copy_v2_v2(bezt->vec[2], loc);
+    copy_v2_v2(bezt.vec[2], loc);
   }
   else {
     BLI_assert_msg(0, "unknown handle passed to BKE_mask_point_set_handle");
   }
 }
 
-void BKE_mask_point_segment_co(MaskSpline *spline, MaskSplinePoint *point, float u, float co[2])
+void BKE_mask_point_segment_co(MaskSpline &spline, MaskSplinePoint &point, float u, float co[2])
 {
-  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, point);
+  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, &point);
 
-  BezTriple *bezt = &point->bezt, *bezt_next;
+  BezTriple *bezt = &point.bezt, *bezt_next;
 
-  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, point);
+  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, &point);
 
   if (!bezt_next) {
     copy_v2_v2(co, bezt->vec[1]);
@@ -762,7 +761,7 @@ BLI_INLINE void orthogonal_direction_get(const float vec[2], float result[2])
   normalize_v2(result);
 }
 
-void BKE_mask_point_normal(MaskSpline *spline, MaskSplinePoint *point, float u, float n[2])
+void BKE_mask_point_normal(MaskSpline &spline, MaskSplinePoint *point, float u, float n[2])
 {
   /* TODO(sergey): This function will re-calculate loads of stuff again and again
    *               when differentiating feather points. This might be easily cached
@@ -777,13 +776,13 @@ void BKE_mask_point_normal(MaskSpline *spline, MaskSplinePoint *point, float u, 
 
   if (u - du < 0.0f && point_prev == nullptr) {
     float co[2], dir[2];
-    BKE_mask_point_segment_co(spline, point, u + du, co);
+    BKE_mask_point_segment_co(spline, *point, u + du, co);
     sub_v2_v2v2(dir, co, point->bezt.vec[1]);
     orthogonal_direction_get(dir, n);
   }
   else if (u + du > 1.0f && point_next == nullptr) {
     float co[2], dir[2];
-    BKE_mask_point_segment_co(spline, point, u - du, co);
+    BKE_mask_point_segment_co(spline, *point, u - du, co);
     sub_v2_v2v2(dir, point->bezt.vec[1], co);
     orthogonal_direction_get(dir, n);
   }
@@ -792,19 +791,19 @@ void BKE_mask_point_normal(MaskSpline *spline, MaskSplinePoint *point, float u, 
     float dir1[2], dir2[2], dir[2];
 
     if (u - du < 0.0f) {
-      BKE_mask_point_segment_co(spline, point_prev, 1.0f + (u - du), prev_co);
+      BKE_mask_point_segment_co(spline, *point_prev, 1.0f + (u - du), prev_co);
     }
     else {
-      BKE_mask_point_segment_co(spline, point, u - du, prev_co);
+      BKE_mask_point_segment_co(spline, *point, u - du, prev_co);
     }
 
-    BKE_mask_point_segment_co(spline, point, u, co);
+    BKE_mask_point_segment_co(spline, *point, u, co);
 
     if (u + du > 1.0f) {
-      BKE_mask_point_segment_co(spline, point_next, u + du - 1.0f, next_co);
+      BKE_mask_point_segment_co(spline, *point_next, u + du - 1.0f, next_co);
     }
     else {
-      BKE_mask_point_segment_co(spline, point, u + du, next_co);
+      BKE_mask_point_segment_co(spline, *point, u + du, next_co);
     }
 
     sub_v2_v2v2(dir1, co, prev_co);
@@ -818,17 +817,19 @@ void BKE_mask_point_normal(MaskSpline *spline, MaskSplinePoint *point, float u, 
   }
 }
 
-static float mask_point_interp_weight(BezTriple *bezt, BezTriple *bezt_next, const float u)
+static float mask_point_interp_weight(const BezTriple &bezt,
+                                      const BezTriple &bezt_next,
+                                      const float u)
 {
-  return (bezt->weight * (1.0f - u)) + (bezt_next->weight * u);
+  return (bezt.weight * (1.0f - u)) + (bezt_next.weight * u);
 }
 
-float BKE_mask_point_weight_scalar(MaskSpline *spline, MaskSplinePoint *point, const float u)
+float BKE_mask_point_weight_scalar(MaskSpline &spline, MaskSplinePoint &point, const float u)
 {
-  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, point);
-  BezTriple *bezt = &point->bezt, *bezt_next;
+  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, &point);
+  BezTriple *bezt = &point.bezt, *bezt_next;
 
-  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, point);
+  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, &point);
 
   if (!bezt_next) {
     return bezt->weight;
@@ -840,15 +841,15 @@ float BKE_mask_point_weight_scalar(MaskSpline *spline, MaskSplinePoint *point, c
     return bezt_next->weight;
   }
 
-  return mask_point_interp_weight(bezt, bezt_next, u);
+  return mask_point_interp_weight(*bezt, *bezt_next, u);
 }
 
-float BKE_mask_point_weight(MaskSpline *spline, MaskSplinePoint *point, const float u)
+float BKE_mask_point_weight(MaskSpline &spline, MaskSplinePoint &point, const float u)
 {
-  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, point);
-  BezTriple *bezt = &point->bezt, *bezt_next;
+  MaskSplinePoint *points_array = BKE_mask_spline_point_array_from_point(spline, &point);
+  BezTriple *bezt = &point.bezt, *bezt_next;
 
-  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, point);
+  bezt_next = BKE_mask_spline_point_next_bezt(spline, points_array, &point);
 
   if (!bezt_next) {
     return bezt->weight;
@@ -862,23 +863,23 @@ float BKE_mask_point_weight(MaskSpline *spline, MaskSplinePoint *point, const fl
 
   float cur_u = 0.0f, cur_w = 0.0f, next_u = 0.0f, next_w = 0.0f, fac; /* Quite warnings */
 
-  for (int i = 0; i <= point->tot_uw; i++) {
+  for (int i = 0; i <= point.tot_uw; i++) {
     if (i == 0) {
       cur_u = 0.0f;
       cur_w = 1.0f; /* mask_point_interp_weight will scale it */
     }
     else {
-      cur_u = point->uw[i - 1].u;
-      cur_w = point->uw[i - 1].w;
+      cur_u = point.uw[i - 1].u;
+      cur_w = point.uw[i - 1].w;
     }
 
-    if (i == point->tot_uw) {
+    if (i == point.tot_uw) {
       next_u = 1.0f;
       next_w = 1.0f; /* mask_point_interp_weight will scale it */
     }
     else {
-      next_u = point->uw[i].u;
-      next_w = point->uw[i].w;
+      next_u = point.uw[i].u;
+      next_w = point.uw[i].w;
     }
 
     if (u >= cur_u && u <= next_u) {
@@ -888,58 +889,58 @@ float BKE_mask_point_weight(MaskSpline *spline, MaskSplinePoint *point, const fl
 
   fac = (u - cur_u) / (next_u - cur_u);
 
-  cur_w *= mask_point_interp_weight(bezt, bezt_next, cur_u);
-  next_w *= mask_point_interp_weight(bezt, bezt_next, next_u);
+  cur_w *= mask_point_interp_weight(*bezt, *bezt_next, cur_u);
+  next_w *= mask_point_interp_weight(*bezt, *bezt_next, next_u);
 
-  if (spline->weight_interp == MASK_SPLINE_INTERP_EASE) {
+  if (spline.weight_interp == MASK_SPLINE_INTERP_EASE) {
     return cur_w + (next_w - cur_w) * (3.0f * fac * fac - 2.0f * fac * fac * fac);
   }
 
   return (1.0f - fac) * cur_w + fac * next_w;
 }
 
-MaskSplinePointUW *BKE_mask_point_sort_uw(MaskSplinePoint *point, MaskSplinePointUW *uw)
+MaskSplinePointUW *BKE_mask_point_sort_uw(MaskSplinePoint &point, MaskSplinePointUW *uw)
 {
-  if (point->tot_uw > 1) {
-    int idx = uw - point->uw;
+  if (point.tot_uw > 1) {
+    int idx = uw - point.uw;
 
-    if (idx > 0 && point->uw[idx - 1].u > uw->u) {
-      while (idx > 0 && point->uw[idx - 1].u > point->uw[idx].u) {
-        std::swap(point->uw[idx - 1], point->uw[idx]);
+    if (idx > 0 && point.uw[idx - 1].u > uw->u) {
+      while (idx > 0 && point.uw[idx - 1].u > point.uw[idx].u) {
+        std::swap(point.uw[idx - 1], point.uw[idx]);
         idx--;
       }
     }
 
-    if (idx < point->tot_uw - 1 && point->uw[idx + 1].u < uw->u) {
-      while (idx < point->tot_uw - 1 && point->uw[idx + 1].u < point->uw[idx].u) {
-        std::swap(point->uw[idx + 1], point->uw[idx]);
+    if (idx < point.tot_uw - 1 && point.uw[idx + 1].u < uw->u) {
+      while (idx < point.tot_uw - 1 && point.uw[idx + 1].u < point.uw[idx].u) {
+        std::swap(point.uw[idx + 1], point.uw[idx]);
         idx++;
       }
     }
 
-    return &point->uw[idx];
+    return &point.uw[idx];
   }
 
   return uw;
 }
 
-void BKE_mask_point_add_uw(MaskSplinePoint *point, float u, float w)
+void BKE_mask_point_add_uw(MaskSplinePoint &point, float u, float w)
 {
-  MaskSplinePointUW *new_uw = MEM_new_array<MaskSplinePointUW>(point->tot_uw + 1, __func__);
-  std::copy_n(point->uw, point->tot_uw, new_uw);
-  MEM_delete(point->uw);
-  point->uw = new_uw;
+  MaskSplinePointUW *new_uw = MEM_new_array<MaskSplinePointUW>(point.tot_uw + 1, __func__);
+  std::copy_n(point.uw, point.tot_uw, new_uw);
+  MEM_delete(point.uw);
+  point.uw = new_uw;
 
-  point->uw[point->tot_uw].u = u;
-  point->uw[point->tot_uw].w = w;
-  point->uw[point->tot_uw].flag = 0;
+  point.uw[point.tot_uw].u = u;
+  point.uw[point.tot_uw].w = w;
+  point.uw[point.tot_uw].flag = 0;
 
-  point->tot_uw++;
+  point.tot_uw++;
 
-  BKE_mask_point_sort_uw(point, &point->uw[point->tot_uw - 1]);
+  BKE_mask_point_sort_uw(point, &point.uw[point.tot_uw - 1]);
 }
 
-void BKE_mask_point_select_set(MaskSplinePoint *point, const bool do_select)
+void BKE_mask_point_select_set(MaskSplinePoint &point, const bool do_select)
 {
   if (do_select) {
     BKE_mask_point_select_handles(point);
@@ -948,12 +949,12 @@ void BKE_mask_point_select_set(MaskSplinePoint *point, const bool do_select)
     BKE_mask_point_deselect_handles(point);
   }
 
-  for (int i = 0; i < point->tot_uw; i++) {
+  for (int i = 0; i < point.tot_uw; i++) {
     if (do_select) {
-      point->uw[i].flag |= SELECT;
+      point.uw[i].flag |= SELECT;
     }
     else {
-      point->uw[i].flag &= ~SELECT;
+      point.uw[i].flag &= ~SELECT;
     }
   }
 }
@@ -995,23 +996,23 @@ void BKE_mask_point_select_set_handle(MaskSplinePoint *point,
 }
 
 /* only mask block itself */
-static Mask *mask_alloc(Main *bmain, const char *name)
+static Mask &mask_alloc(Main *bmain, const char *name)
 {
-  Mask *mask = static_cast<Mask *>(BKE_libblock_alloc(bmain, ID_MSK, name, 0));
+  Mask &mask = *static_cast<Mask *>(BKE_libblock_alloc(bmain, ID_MSK, name, 0));
 
-  id_fake_user_set(&mask->id);
+  id_fake_user_set(&mask.id);
 
   return mask;
 }
 
-Mask *BKE_mask_new(Main *bmain, const char *name)
+Mask &BKE_mask_new(Main *bmain, const char *name)
 {
   Mask *mask;
   char mask_name[MAX_ID_NAME - 2];
 
   STRNCPY_UTF8(mask_name, (name && name[0]) ? name : DATA_("Mask"));
 
-  mask = mask_alloc(bmain, mask_name);
+  mask = &mask_alloc(bmain, mask_name);
 
   /* arbitrary defaults */
   mask->sfra = 1;
@@ -1019,40 +1020,40 @@ Mask *BKE_mask_new(Main *bmain, const char *name)
 
   DEG_relations_tag_update(bmain);
 
-  return mask;
+  return *mask;
 }
 
-void BKE_mask_point_free(MaskSplinePoint *point)
+void BKE_mask_point_free(const MaskSplinePoint &point)
 {
-  if (point->uw) {
-    MEM_delete(point->uw);
+  if (point.uw) {
+    MEM_delete(point.uw);
   }
 }
 
-void BKE_mask_spline_free(MaskSpline *spline)
+void BKE_mask_spline_free(const MaskSpline &spline)
 {
-  for (int i = 0; i < spline->tot_point; i++) {
-    BKE_mask_point_free(&spline->points[i]);
+  for (int i = 0; i < spline.tot_point; i++) {
+    BKE_mask_point_free(spline.points[i]);
   }
-  for (MaskSplinePoint &point : spline->runtime->points_deform) {
-    BKE_mask_point_free(&point);
+  for (const MaskSplinePoint &point : spline.runtime->points_deform) {
+    BKE_mask_point_free(point);
   }
 
-  MEM_delete(spline->points);
+  MEM_delete(spline.points);
 
-  MEM_delete(spline->runtime);
+  MEM_delete(spline.runtime);
 
-  MEM_delete(spline);
+  MEM_delete(&spline);
 }
 
-void BKE_mask_spline_free_list(ListBaseT<MaskSpline> *splines)
+void BKE_mask_spline_free_list(ListBaseT<MaskSpline> &splines)
 {
-  MaskSpline *spline = splines->first();
+  MaskSpline *spline = splines.first();
   while (spline) {
     MaskSpline *next_spline = spline->next;
 
-    BLI_remlink(splines, spline);
-    BKE_mask_spline_free(spline);
+    BLI_remlink(&splines, spline);
+    BKE_mask_spline_free(*spline);
 
     spline = next_spline;
   }
@@ -1063,28 +1064,28 @@ static MaskSplinePoint *mask_spline_points_copy(const MaskSplinePoint *points, i
   MaskSplinePoint *npoints = MEM_dupalloc(points);
 
   for (int i = 0; i < tot_point; i++) {
-    MaskSplinePoint *point = &npoints[i];
+    MaskSplinePoint &point = npoints[i];
 
-    if (point->uw) {
-      point->uw = MEM_dupalloc(point->uw);
+    if (point.uw) {
+      point.uw = MEM_dupalloc(point.uw);
     }
   }
 
   return npoints;
 }
 
-MaskSpline *BKE_mask_spline_copy(const MaskSpline *spline)
+MaskSpline &BKE_mask_spline_copy(const MaskSpline &spline)
 {
-  MaskSpline *nspline = MEM_new<MaskSpline>("new spline");
+  MaskSpline &nspline = *MEM_new<MaskSpline>("new spline");
 
-  *nspline = *spline;
+  nspline = spline;
 
-  nspline->runtime = MEM_new<bke::MaskSplineRuntime>(__func__);
-  nspline->points = mask_spline_points_copy(spline->points, spline->tot_point);
+  nspline.runtime = MEM_new<bke::MaskSplineRuntime>(__func__);
+  nspline.points = mask_spline_points_copy(spline.points, spline.tot_point);
 
-  if (!spline->runtime->points_deform.is_empty()) {
-    nspline->runtime->points_deform = spline->runtime->points_deform;
-    for (MaskSplinePoint &point : nspline->runtime->points_deform) {
+  if (!spline.runtime->points_deform.is_empty()) {
+    nspline.runtime->points_deform = spline.runtime->points_deform;
+    for (MaskSplinePoint &point : nspline.runtime->points_deform) {
       if (point.uw) {
         point.uw = MEM_dupalloc(point.uw);
       }
@@ -1094,7 +1095,7 @@ MaskSpline *BKE_mask_spline_copy(const MaskSpline *spline)
   return nspline;
 }
 
-MaskLayerShape *BKE_mask_layer_shape_alloc(MaskLayer *masklay, const int frame)
+MaskLayerShape &BKE_mask_layer_shape_alloc(const MaskLayer &masklay, const int frame)
 {
   MaskLayerShape *masklay_shape;
   int tot_vert = BKE_mask_layer_shape_totvert(masklay);
@@ -1105,54 +1106,54 @@ MaskLayerShape *BKE_mask_layer_shape_alloc(MaskLayer *masklay, const int frame)
   masklay_shape->data = reinterpret_cast<float *>(
       MEM_new_array_zeroed<MaskLayerShapeElem>(tot_vert, __func__));
 
-  return masklay_shape;
+  return *masklay_shape;
 }
 
-void BKE_mask_layer_shape_free(MaskLayerShape *masklay_shape)
+void BKE_mask_layer_shape_free(const MaskLayerShape &masklay_shape)
 {
-  if (masklay_shape->data) {
-    MEM_delete(masklay_shape->data);
+  if (masklay_shape.data) {
+    MEM_delete(masklay_shape.data);
   }
 
-  MEM_delete(masklay_shape);
+  MEM_delete(&masklay_shape);
 }
 
-void BKE_mask_layer_free_shapes(MaskLayer *masklay)
+void BKE_mask_layer_free_shapes(MaskLayer &masklay)
 {
   MaskLayerShape *masklay_shape;
 
   /* free animation data */
-  masklay_shape = masklay->splines_shapes.first();
+  masklay_shape = masklay.splines_shapes.first();
   while (masklay_shape) {
     MaskLayerShape *next_masklay_shape = masklay_shape->next;
 
-    BLI_remlink(&masklay->splines_shapes, masklay_shape);
-    BKE_mask_layer_shape_free(masklay_shape);
+    BLI_remlink(&masklay.splines_shapes, masklay_shape);
+    BKE_mask_layer_shape_free(*masklay_shape);
 
     masklay_shape = next_masklay_shape;
   }
 }
 
-void BKE_mask_layer_free(MaskLayer *masklay)
+void BKE_mask_layer_free(MaskLayer &masklay)
 {
   /* free splines */
-  BKE_mask_spline_free_list(&masklay->splines);
+  BKE_mask_spline_free_list(masklay.splines);
 
   /* free animation data */
   BKE_mask_layer_free_shapes(masklay);
 
-  MEM_delete(masklay);
+  MEM_delete(&masklay);
 }
 
-void BKE_mask_layer_free_list(ListBaseT<MaskLayer> *masklayers)
+void BKE_mask_layer_free_list(ListBaseT<MaskLayer> &masklayers)
 {
-  MaskLayer *masklay = masklayers->first();
+  MaskLayer *masklay = masklayers.first();
 
   while (masklay) {
     MaskLayer *masklay_next = masklay->next;
 
-    BLI_remlink(masklayers, masklay);
-    BKE_mask_layer_free(masklay);
+    BLI_remlink(&masklayers, masklay);
+    BKE_mask_layer_free(*masklay);
 
     masklay = masklay_next;
   }
@@ -1174,8 +1175,8 @@ void BKE_mask_coord_from_frame(float r_co[2], const float co[2], const float fra
   }
 }
 
-void BKE_mask_coord_from_movieclip(MovieClip *clip,
-                                   MovieClipUser *user,
+void BKE_mask_coord_from_movieclip(MovieClip &clip,
+                                   const MovieClipUser *user,
                                    float r_co[2],
                                    const float co[2])
 {
@@ -1184,7 +1185,7 @@ void BKE_mask_coord_from_movieclip(MovieClip *clip,
 
   /* scaling for the clip */
   BKE_movieclip_get_size_fl(clip, user, frame_size);
-  BKE_movieclip_get_aspect(clip, &aspx, &aspy);
+  BKE_movieclip_get_aspect(clip, aspx, aspy);
 
   frame_size[1] *= (aspy / aspx);
 
@@ -1197,7 +1198,7 @@ void BKE_mask_coord_from_image(Image *image, ImageUser *iuser, float r_co[2], co
   float frame_size[2];
 
   BKE_image_get_size_fl(image, iuser, frame_size);
-  BKE_image_get_aspect(image, &aspx, &aspy);
+  BKE_image_get_aspect(image, aspx, &aspy);
 
   frame_size[1] *= (aspy / aspx);
 
@@ -1220,8 +1221,8 @@ void BKE_mask_coord_to_frame(float r_co[2], const float co[2], const float frame
   }
 }
 
-void BKE_mask_coord_to_movieclip(MovieClip *clip,
-                                 MovieClipUser *user,
+void BKE_mask_coord_to_movieclip(MovieClip &clip,
+                                 const MovieClipUser *user,
                                  float r_co[2],
                                  const float co[2])
 {
@@ -1230,7 +1231,7 @@ void BKE_mask_coord_to_movieclip(MovieClip *clip,
 
   /* scaling for the clip */
   BKE_movieclip_get_size_fl(clip, user, frame_size);
-  BKE_movieclip_get_aspect(clip, &aspx, &aspy);
+  BKE_movieclip_get_aspect(clip, aspx, aspy);
 
   frame_size[1] *= (aspy / aspx);
 
@@ -1244,18 +1245,18 @@ void BKE_mask_coord_to_image(Image *image, ImageUser *iuser, float r_co[2], cons
 
   /* scaling for the clip */
   BKE_image_get_size_fl(image, iuser, frame_size);
-  BKE_image_get_aspect(image, &aspx, &aspy);
+  BKE_image_get_aspect(image, aspx, &aspy);
 
   frame_size[1] *= (aspy / aspx);
 
   BKE_mask_coord_to_frame(r_co, co, frame_size);
 }
 
-void BKE_mask_point_parent_matrix_get(MaskSplinePoint *point,
+void BKE_mask_point_parent_matrix_get(MaskSplinePoint &point,
                                       float ctime,
                                       float parent_matrix[3][3])
 {
-  MaskParent *parent = &point->parent;
+  MaskParent *parent = &point.parent;
 
   unit_m3(parent_matrix);
 
@@ -1265,42 +1266,42 @@ void BKE_mask_point_parent_matrix_get(MaskSplinePoint *point,
 
   if (parent->id_type == ID_MC) {
     if (parent->id) {
-      MovieClip *clip = id_cast<MovieClip *>(parent->id);
-      MovieTracking *tracking = static_cast<MovieTracking *>(&clip->tracking);
+      MovieClip &clip = *id_cast<MovieClip *>(parent->id);
+      MovieTracking &tracking = static_cast<MovieTracking &>(clip.tracking);
       MovieTrackingObject *ob = BKE_tracking_object_get_named(tracking, parent->parent);
 
       if (ob) {
         MovieClipUser user = {};
         float clip_framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, ctime);
-        BKE_movieclip_user_set_frame(&user, ctime);
+        BKE_movieclip_user_set_frame(user, ctime);
 
         if (parent->type == MASK_PARENT_POINT_TRACK) {
-          MovieTrackingTrack *track = BKE_tracking_object_find_track_with_name(ob,
+          MovieTrackingTrack *track = BKE_tracking_object_find_track_with_name(*ob,
                                                                                parent->sub_parent);
 
           if (track) {
             float marker_position[2], parent_co[2];
-            BKE_tracking_marker_get_subframe_position(track, clip_framenr, marker_position);
+            BKE_tracking_marker_get_subframe_position(*track, clip_framenr, marker_position);
             BKE_mask_coord_from_movieclip(clip, &user, parent_co, marker_position);
             sub_v2_v2v2(parent_matrix[2], parent_co, parent->parent_orig);
           }
         }
         else /* if (parent->type == MASK_PARENT_PLANE_TRACK) */ {
           MovieTrackingPlaneTrack *plane_track = BKE_tracking_object_find_plane_track_with_name(
-              ob, parent->sub_parent);
+              *ob, parent->sub_parent);
 
           if (plane_track) {
             float corners[4][2];
             float aspx, aspy;
             float frame_size[2], H[3][3], mask_from_clip_matrix[3][3], mask_to_clip_matrix[3][3];
 
-            BKE_tracking_plane_marker_get_subframe_corners(plane_track, ctime, corners);
+            BKE_tracking_plane_marker_get_subframe_corners(*plane_track, ctime, corners);
             BKE_tracking_homography_between_two_quads(parent->parent_corners_orig, corners, H);
 
             unit_m3(mask_from_clip_matrix);
 
             BKE_movieclip_get_size_fl(clip, &user, frame_size);
-            BKE_movieclip_get_aspect(clip, &aspx, &aspy);
+            BKE_movieclip_get_aspect(clip, aspx, aspy);
 
             frame_size[1] *= (aspy / aspx);
             if (frame_size[0] == frame_size[1]) {
@@ -1324,11 +1325,11 @@ void BKE_mask_point_parent_matrix_get(MaskSplinePoint *point,
   }
 }
 
-static void mask_calc_point_handle(MaskSplinePoint *point,
+static void mask_calc_point_handle(MaskSplinePoint &point,
                                    MaskSplinePoint *point_prev,
                                    MaskSplinePoint *point_next)
 {
-  BezTriple *bezt = &point->bezt;
+  BezTriple *bezt = &point.bezt;
   BezTriple *bezt_prev = nullptr, *bezt_next = nullptr;
   // int handle_type = bezt->h1;
 
@@ -1342,14 +1343,14 @@ static void mask_calc_point_handle(MaskSplinePoint *point,
 
 #if 1
   if (bezt_prev || bezt_next) {
-    BKE_nurb_handle_calc(bezt, bezt_prev, bezt_next, false, 0);
+    BKE_nurb_handle_calc(*bezt, bezt_prev, bezt_next, false, 0);
   }
 #else
   if (handle_type == HD_VECT) {
-    BKE_nurb_handle_calc(bezt, bezt_prev, bezt_next, 0, 0);
+    BKE_nurb_handle_calc(*bezt, bezt_prev, bezt_next, 0, 0);
   }
   else if (handle_type == HD_AUTO) {
-    BKE_nurb_handle_calc(bezt, bezt_prev, bezt_next, 0, 0);
+    BKE_nurb_handle_calc(*bezt, bezt_prev, bezt_next, 0, 0);
   }
   else if (ELEM(handle_type, HD_ALIGN, HD_ALIGN_DOUBLESIDE)) {
     float v1[3], v2[3];
@@ -1374,7 +1375,7 @@ static void mask_calc_point_handle(MaskSplinePoint *point,
 #endif
 }
 
-void BKE_mask_get_handle_point_adjacent(MaskSpline *spline,
+void BKE_mask_get_handle_point_adjacent(MaskSpline &spline,
                                         MaskSplinePoint *point,
                                         MaskSplinePoint **r_point_prev,
                                         MaskSplinePoint **r_point_next)
@@ -1386,7 +1387,7 @@ void BKE_mask_get_handle_point_adjacent(MaskSpline *spline,
   *r_point_next = mask_spline_point_next(spline, points_array, point);
 }
 
-void BKE_mask_calc_tangent_polyline(MaskSpline *spline, MaskSplinePoint *point, float t[2])
+void BKE_mask_calc_tangent_polyline(MaskSpline &spline, MaskSplinePoint *point, float t[2])
 {
   float tvec_a[2], tvec_b[2];
 
@@ -1414,17 +1415,17 @@ void BKE_mask_calc_tangent_polyline(MaskSpline *spline, MaskSplinePoint *point, 
   normalize_v2(t);
 }
 
-void BKE_mask_calc_handle_point(MaskSpline *spline, MaskSplinePoint *point)
+void BKE_mask_calc_handle_point(MaskSpline &spline, MaskSplinePoint &point)
 {
   MaskSplinePoint *point_prev, *point_next;
 
-  BKE_mask_get_handle_point_adjacent(spline, point, &point_prev, &point_next);
+  BKE_mask_get_handle_point_adjacent(spline, &point, &point_prev, &point_next);
 
   mask_calc_point_handle(point, point_prev, point_next);
 }
 
-void BKE_mask_calc_handle_adjacent_interp(MaskSpline *spline,
-                                          MaskSplinePoint *point,
+void BKE_mask_calc_handle_adjacent_interp(MaskSpline &spline,
+                                          MaskSplinePoint &point,
                                           const float u)
 {
   /* TODO: make this interpolate between siblings - not always midpoint! */
@@ -1436,7 +1437,7 @@ void BKE_mask_calc_handle_adjacent_interp(MaskSpline *spline,
 
   BLI_assert(u >= 0.0f && u <= 1.0f);
 
-  BKE_mask_get_handle_point_adjacent(spline, point, &point_prev, &point_next);
+  BKE_mask_get_handle_point_adjacent(spline, &point, &point_prev, &point_next);
 
   if (point_prev && point_next) {
     length_average = ((len_v2v2(point_prev->bezt.vec[0], point_prev->bezt.vec[1]) * (1.0f - u)) +
@@ -1463,61 +1464,61 @@ void BKE_mask_calc_handle_adjacent_interp(MaskSpline *spline,
     length_average /= float(length_tot);
     weight_average /= float(length_tot);
 
-    dist_ensure_v2_v2fl(point->bezt.vec[0], point->bezt.vec[1], length_average);
-    dist_ensure_v2_v2fl(point->bezt.vec[2], point->bezt.vec[1], length_average);
-    point->bezt.weight = weight_average;
+    dist_ensure_v2_v2fl(point.bezt.vec[0], point.bezt.vec[1], length_average);
+    dist_ensure_v2_v2fl(point.bezt.vec[2], point.bezt.vec[1], length_average);
+    point.bezt.weight = weight_average;
   }
 }
 
-void BKE_mask_calc_handle_point_auto(MaskSpline *spline,
-                                     MaskSplinePoint *point,
+void BKE_mask_calc_handle_point_auto(MaskSpline &spline,
+                                     MaskSplinePoint &point,
                                      const bool do_recalc_length)
 {
   MaskSplinePoint *point_prev, *point_next;
-  const eBezTriple_Handle h_back[2] = {point->bezt.h1, point->bezt.h2};
+  const eBezTriple_Handle h_back[2] = {point.bezt.h1, point.bezt.h2};
   const float length_average = (do_recalc_length) ?
                                    0.0f /* dummy value */ :
-                                   (len_v3v3(point->bezt.vec[0], point->bezt.vec[1]) +
-                                    len_v3v3(point->bezt.vec[1], point->bezt.vec[2])) /
+                                   (len_v3v3(point.bezt.vec[0], point.bezt.vec[1]) +
+                                    len_v3v3(point.bezt.vec[1], point.bezt.vec[2])) /
                                        2.0f;
 
-  BKE_mask_get_handle_point_adjacent(spline, point, &point_prev, &point_next);
+  BKE_mask_get_handle_point_adjacent(spline, &point, &point_prev, &point_next);
 
-  point->bezt.h1 = HD_AUTO;
-  point->bezt.h2 = HD_AUTO;
+  point.bezt.h1 = HD_AUTO;
+  point.bezt.h2 = HD_AUTO;
   mask_calc_point_handle(point, point_prev, point_next);
 
-  point->bezt.h1 = h_back[0];
-  point->bezt.h2 = h_back[1];
+  point.bezt.h1 = h_back[0];
+  point.bezt.h2 = h_back[1];
 
   /* preserve length by applying it back */
   if (do_recalc_length == false) {
-    dist_ensure_v2_v2fl(point->bezt.vec[0], point->bezt.vec[1], length_average);
-    dist_ensure_v2_v2fl(point->bezt.vec[2], point->bezt.vec[1], length_average);
+    dist_ensure_v2_v2fl(point.bezt.vec[0], point.bezt.vec[1], length_average);
+    dist_ensure_v2_v2fl(point.bezt.vec[2], point.bezt.vec[1], length_average);
   }
 }
 
-void BKE_mask_layer_calc_handles(MaskLayer *masklay)
+void BKE_mask_layer_calc_handles(MaskLayer &masklay)
 {
-  for (MaskSpline &spline : masklay->splines) {
+  for (MaskSpline &spline : masklay.splines) {
     for (int i = 0; i < spline.tot_point; i++) {
-      BKE_mask_calc_handle_point(&spline, &spline.points[i]);
+      BKE_mask_calc_handle_point(spline, spline.points[i]);
     }
   }
 }
 
-void BKE_mask_spline_ensure_deform(MaskSpline *spline)
+void BKE_mask_spline_ensure_deform(MaskSpline &spline)
 {
-  if (spline->runtime->points_deform.size() != spline->tot_point) {
-    for (MaskSplinePoint &point : spline->runtime->points_deform) {
-      BKE_mask_point_free(&point);
+  if (spline.runtime->points_deform.size() != spline.tot_point) {
+    for (const MaskSplinePoint &point : spline.runtime->points_deform) {
+      BKE_mask_point_free(point);
     }
 
-    spline->runtime->points_deform.reinitialize(spline->tot_point);
+    spline.runtime->points_deform.reinitialize(spline.tot_point);
   }
 }
 
-void BKE_mask_layer_evaluate(MaskLayer *masklay, const float ctime, const bool do_newframe)
+void BKE_mask_layer_evaluate(MaskLayer &masklay, const float ctime, const bool do_newframe)
 {
   /* Animation if available. */
   if (do_newframe) {
@@ -1527,30 +1528,30 @@ void BKE_mask_layer_evaluate(MaskLayer *masklay, const float ctime, const bool d
   BKE_mask_layer_evaluate_deform(masklay, ctime);
 }
 
-void BKE_mask_evaluate(Mask *mask, const float ctime, const bool do_newframe)
+void BKE_mask_evaluate(Mask &mask, const float ctime, const bool do_newframe)
 {
-  for (MaskLayer &masklay : mask->masklayers) {
-    BKE_mask_layer_evaluate(&masklay, ctime, do_newframe);
+  for (MaskLayer &masklay : mask.masklayers) {
+    BKE_mask_layer_evaluate(masklay, ctime, do_newframe);
   }
 }
 
-void BKE_mask_parent_init(MaskParent *parent)
+void BKE_mask_parent_init(MaskParent &parent)
 {
-  parent->id_type = ID_MC;
+  parent.id_type = ID_MC;
 }
 
 /* *** animation/shape-key implementation ***
  * BKE_mask_layer_shape_XXX */
 
-bool BKE_mask_layer_is_animated(MaskLayer &mask_layer)
+bool BKE_mask_layer_is_animated(const MaskLayer &mask_layer)
 {
   /* At least two spline shapes are needed for an animation. */
   return !mask_layer.splines_shapes.is_empty() && !mask_layer.splines_shapes.is_single();
 }
 
-bool BKE_mask_is_animated(Mask &mask)
+bool BKE_mask_is_animated(const Mask &mask)
 {
-  for (MaskLayer &mask_layer : mask.masklayers) {
+  for (const MaskLayer &mask_layer : mask.masklayers) {
     if (BKE_mask_layer_is_animated(mask_layer)) {
       return true;
     }
@@ -1558,45 +1559,45 @@ bool BKE_mask_is_animated(Mask &mask)
   return false;
 }
 
-int BKE_mask_layer_shape_totvert(MaskLayer *masklay)
+int BKE_mask_layer_shape_totvert(const MaskLayer &masklay)
 {
   int tot = 0;
 
-  for (MaskSpline &spline : masklay->splines) {
+  for (const MaskSpline &spline : masklay.splines) {
     tot += spline.tot_point;
   }
 
   return tot;
 }
 
-static void mask_layer_shape_from_mask_point(const BezTriple *bezt, MaskLayerShapeElem *shape)
+static void mask_layer_shape_from_mask_point(const BezTriple &bezt, MaskLayerShapeElem &shape)
 {
-  copy_v2_v2(shape->point[0], bezt->vec[0]);
-  copy_v2_v2(shape->point[1], bezt->vec[1]);
-  copy_v2_v2(shape->point[2], bezt->vec[2]);
-  shape->weight = bezt->weight;
-  shape->radius = bezt->radius;
+  copy_v2_v2(shape.point[0], bezt.vec[0]);
+  copy_v2_v2(shape.point[1], bezt.vec[1]);
+  copy_v2_v2(shape.point[2], bezt.vec[2]);
+  shape.weight = bezt.weight;
+  shape.radius = bezt.radius;
 }
 
-static void mask_layer_shape_to_mask_point(BezTriple *bezt, const MaskLayerShapeElem *shape)
+static void mask_layer_shape_to_mask_point(BezTriple &bezt, const MaskLayerShapeElem &shape)
 {
-  copy_v2_v2(bezt->vec[0], shape->point[0]);
-  copy_v2_v2(bezt->vec[1], shape->point[1]);
-  copy_v2_v2(bezt->vec[2], shape->point[2]);
-  bezt->weight = shape->weight;
-  bezt->radius = shape->radius;
+  copy_v2_v2(bezt.vec[0], shape.point[0]);
+  copy_v2_v2(bezt.vec[1], shape.point[1]);
+  copy_v2_v2(bezt.vec[2], shape.point[2]);
+  bezt.weight = shape.weight;
+  bezt.radius = shape.radius;
 }
 
-void BKE_mask_layer_shape_from_mask(MaskLayer *masklay, MaskLayerShape *masklay_shape)
+void BKE_mask_layer_shape_from_mask(const MaskLayer &masklay, MaskLayerShape &masklay_shape)
 {
   int tot = BKE_mask_layer_shape_totvert(masklay);
 
-  if (masklay_shape->tot_vert == tot) {
-    MaskLayerShapeElem *points = masklay_shape->vertices();
+  if (masklay_shape.tot_vert == tot) {
+    MaskLayerShapeElem *points = masklay_shape.vertices();
 
-    for (MaskSpline &spline : masklay->splines) {
+    for (const MaskSpline &spline : masklay.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        mask_layer_shape_from_mask_point(&spline.points[i].bezt, points);
+        mask_layer_shape_from_mask_point(spline.points[i].bezt, *points);
         points++;
       }
     }
@@ -1604,22 +1605,22 @@ void BKE_mask_layer_shape_from_mask(MaskLayer *masklay, MaskLayerShape *masklay_
   else {
     CLOG_ERROR(&LOG,
                "vert mismatch %d != %d (frame %d)",
-               masklay_shape->tot_vert,
+               masklay_shape.tot_vert,
                tot,
-               masklay_shape->frame);
+               masklay_shape.frame);
   }
 }
 
-void BKE_mask_layer_shape_to_mask(MaskLayer *masklay, MaskLayerShape *masklay_shape)
+void BKE_mask_layer_shape_to_mask(MaskLayer &masklay, const MaskLayerShape &masklay_shape)
 {
   int tot = BKE_mask_layer_shape_totvert(masklay);
 
-  if (masklay_shape->tot_vert == tot) {
-    const MaskLayerShapeElem *points = masklay_shape->vertices();
+  if (masklay_shape.tot_vert == tot) {
+    const MaskLayerShapeElem *points = masklay_shape.vertices();
 
-    for (MaskSpline &spline : masklay->splines) {
+    for (MaskSpline &spline : masklay.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        mask_layer_shape_to_mask_point(&spline.points[i].bezt, points);
+        mask_layer_shape_to_mask_point(spline.points[i].bezt, *points);
         points++;
       }
     }
@@ -1627,9 +1628,9 @@ void BKE_mask_layer_shape_to_mask(MaskLayer *masklay, MaskLayerShape *masklay_sh
   else {
     CLOG_ERROR(&LOG,
                "vert mismatch %d != %d (frame %d)",
-               masklay_shape->tot_vert,
+               masklay_shape.tot_vert,
                tot,
-               masklay_shape->frame);
+               masklay_shape.frame);
   }
 }
 
@@ -1640,25 +1641,25 @@ BLI_INLINE void interp_v2_v2v2_flfl(
   target[1] = s * a[1] + t * b[1];
 }
 
-void BKE_mask_layer_shape_to_mask_interp(MaskLayer *masklay,
-                                         MaskLayerShape *masklay_shape_a,
-                                         MaskLayerShape *masklay_shape_b,
+void BKE_mask_layer_shape_to_mask_interp(MaskLayer &masklay,
+                                         const MaskLayerShape &masklay_shape_a,
+                                         const MaskLayerShape *masklay_shape_b,
                                          const float fac)
 {
   int tot = BKE_mask_layer_shape_totvert(masklay);
-  if (masklay_shape_a->tot_vert == tot && masklay_shape_b->tot_vert == tot) {
-    const MaskLayerShapeElem *fp_a = masklay_shape_a->vertices();
+  if (masklay_shape_a.tot_vert == tot && masklay_shape_b->tot_vert == tot) {
+    const MaskLayerShapeElem *fp_a = masklay_shape_a.vertices();
     const MaskLayerShapeElem *fp_b = masklay_shape_b->vertices();
     const float ifac = 1.0f - fac;
 
-    for (MaskSpline &spline : masklay->splines) {
+    for (MaskSpline &spline : masklay.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        BezTriple *bezt = &spline.points[i].bezt;
-        interp_v2_v2v2_flfl(bezt->vec[0], fp_a->point[0], fp_b->point[0], fac, ifac);
-        interp_v2_v2v2_flfl(bezt->vec[1], fp_a->point[1], fp_b->point[1], fac, ifac);
-        interp_v2_v2v2_flfl(bezt->vec[2], fp_a->point[2], fp_b->point[2], fac, ifac);
-        bezt->weight = (fp_a->weight * ifac) + (fp_b->weight * fac);
-        bezt->radius = (fp_a->radius * ifac) + (fp_b->radius * fac);
+        BezTriple &bezt = spline.points[i].bezt;
+        interp_v2_v2v2_flfl(bezt.vec[0], fp_a->point[0], fp_b->point[0], fac, ifac);
+        interp_v2_v2v2_flfl(bezt.vec[1], fp_a->point[1], fp_b->point[1], fac, ifac);
+        interp_v2_v2v2_flfl(bezt.vec[2], fp_a->point[2], fp_b->point[2], fac, ifac);
+        bezt.weight = (fp_a->weight * ifac) + (fp_b->weight * fac);
+        bezt.radius = (fp_a->radius * ifac) + (fp_b->radius * fac);
         fp_a++;
         fp_b++;
       }
@@ -1667,17 +1668,17 @@ void BKE_mask_layer_shape_to_mask_interp(MaskLayer *masklay,
   else {
     CLOG_ERROR(&LOG,
                "vert mismatch %d != %d != %d (frame %d - %d)",
-               masklay_shape_a->tot_vert,
+               masklay_shape_a.tot_vert,
                masklay_shape_b->tot_vert,
                tot,
-               masklay_shape_a->frame,
+               masklay_shape_a.frame,
                masklay_shape_b->frame);
   }
 }
 
-MaskLayerShape *BKE_mask_layer_shape_find_frame(MaskLayer *masklay, const int frame)
+MaskLayerShape *BKE_mask_layer_shape_find_frame(MaskLayer &masklay, const int frame)
 {
-  for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
+  for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
     if (frame == masklay_shape.frame) {
       return &masklay_shape;
     }
@@ -1689,14 +1690,14 @@ MaskLayerShape *BKE_mask_layer_shape_find_frame(MaskLayer *masklay, const int fr
   return nullptr;
 }
 
-int BKE_mask_layer_shape_find_frame_range(MaskLayer *masklay,
+int BKE_mask_layer_shape_find_frame_range(MaskLayer &masklay,
                                           const float frame,
                                           MaskLayerShape **r_masklay_shape_a,
                                           MaskLayerShape **r_masklay_shape_b)
 {
   MaskLayerShape *masklay_shape;
 
-  for (masklay_shape = masklay->splines_shapes.first(); masklay_shape;
+  for (masklay_shape = masklay.splines_shapes.first(); masklay_shape;
        masklay_shape = masklay_shape->next)
   {
     if (frame == masklay_shape->frame) {
@@ -1717,7 +1718,7 @@ int BKE_mask_layer_shape_find_frame_range(MaskLayer *masklay,
     }
   }
 
-  masklay_shape = masklay->splines_shapes.last();
+  masklay_shape = masklay.splines_shapes.last();
   if (masklay_shape) {
     *r_masklay_shape_a = masklay_shape;
     *r_masklay_shape_b = nullptr;
@@ -1730,35 +1731,35 @@ int BKE_mask_layer_shape_find_frame_range(MaskLayer *masklay,
   return 0;
 }
 
-MaskLayerShape *BKE_mask_layer_shape_verify_frame(MaskLayer *masklay, const int frame)
+MaskLayerShape *BKE_mask_layer_shape_verify_frame(MaskLayer &masklay, const int frame)
 {
   MaskLayerShape *masklay_shape;
 
   masklay_shape = BKE_mask_layer_shape_find_frame(masklay, frame);
 
   if (masklay_shape == nullptr) {
-    masklay_shape = BKE_mask_layer_shape_alloc(masklay, frame);
-    BLI_addtail(&masklay->splines_shapes, masklay_shape);
+    masklay_shape = &BKE_mask_layer_shape_alloc(masklay, frame);
+    BLI_addtail(&masklay.splines_shapes, masklay_shape);
     BKE_mask_layer_shape_sort(masklay);
   }
 
   return masklay_shape;
 }
 
-MaskLayerShape *BKE_mask_layer_shape_duplicate(MaskLayerShape *masklay_shape)
+MaskLayerShape &BKE_mask_layer_shape_duplicate(const MaskLayerShape *masklay_shape)
 {
-  MaskLayerShape *masklay_shape_copy = MEM_dupalloc(masklay_shape);
+  MaskLayerShape &masklay_shape_copy = *MEM_dupalloc(masklay_shape);
 
-  if (masklay_shape_copy->data) [[likely]] {
-    masklay_shape_copy->data = MEM_dupalloc(masklay_shape_copy->data);
+  if (masklay_shape_copy.data) [[likely]] {
+    masklay_shape_copy.data = MEM_dupalloc(masklay_shape_copy.data);
   }
 
   return masklay_shape_copy;
 }
 
-void BKE_mask_layer_shape_unlink(MaskLayer *masklay, MaskLayerShape *masklay_shape)
+void BKE_mask_layer_shape_unlink(MaskLayer &masklay, MaskLayerShape &masklay_shape)
 {
-  BLI_remlink(&masklay->splines_shapes, masklay_shape);
+  BLI_remlink(&masklay.splines_shapes, &masklay_shape);
 
   BKE_mask_layer_shape_free(masklay_shape);
 }
@@ -1766,33 +1767,35 @@ void BKE_mask_layer_shape_unlink(MaskLayer *masklay, MaskLayerShape *masklay_sha
 static int mask_layer_shape_sort_cb(const void *masklay_shape_a_ptr,
                                     const void *masklay_shape_b_ptr)
 {
-  const MaskLayerShape *masklay_shape_a = static_cast<const MaskLayerShape *>(masklay_shape_a_ptr);
-  const MaskLayerShape *masklay_shape_b = static_cast<const MaskLayerShape *>(masklay_shape_b_ptr);
+  const MaskLayerShape &masklay_shape_a = *static_cast<const MaskLayerShape *>(
+      masklay_shape_a_ptr);
+  const MaskLayerShape &masklay_shape_b = *static_cast<const MaskLayerShape *>(
+      masklay_shape_b_ptr);
 
-  if (masklay_shape_a->frame < masklay_shape_b->frame) {
+  if (masklay_shape_a.frame < masklay_shape_b.frame) {
     return -1;
   }
-  if (masklay_shape_a->frame > masklay_shape_b->frame) {
+  if (masklay_shape_a.frame > masklay_shape_b.frame) {
     return 1;
   }
 
   return 0;
 }
 
-void BKE_mask_layer_shape_sort(MaskLayer *masklay)
+void BKE_mask_layer_shape_sort(MaskLayer &masklay)
 {
-  BLI_listbase_sort(&masklay->splines_shapes, mask_layer_shape_sort_cb);
+  BLI_listbase_sort(&masklay.splines_shapes, mask_layer_shape_sort_cb);
 }
 
-bool BKE_mask_layer_shape_spline_from_index(MaskLayer *masklay,
+bool BKE_mask_layer_shape_spline_from_index(MaskLayer &masklay,
                                             int index,
                                             MaskSpline **r_masklay_shape,
-                                            int *r_index)
+                                            int &r_index)
 {
-  for (MaskSpline &spline : masklay->splines) {
+  for (MaskSpline &spline : masklay.splines) {
     if (index < spline.tot_point) {
       *r_masklay_shape = &spline;
-      *r_index = index;
+      r_index = index;
       return true;
     }
     index -= spline.tot_point;
@@ -1801,11 +1804,11 @@ bool BKE_mask_layer_shape_spline_from_index(MaskLayer *masklay,
   return false;
 }
 
-int BKE_mask_layer_shape_spline_to_index(MaskLayer *masklay, MaskSpline *spline)
+int BKE_mask_layer_shape_spline_to_index(MaskLayer &masklay, const MaskSpline *spline)
 {
-  MaskSpline *spline_iter;
+  const MaskSpline *spline_iter;
   int i_abs = 0;
-  for (spline_iter = masklay->splines.first(); spline_iter && spline_iter != spline;
+  for (spline_iter = masklay.splines.first(); spline_iter && spline_iter != spline;
        i_abs += spline_iter->tot_point, spline_iter = spline_iter->next)
   {
     /* pass */
@@ -1850,7 +1853,7 @@ static void interp_weights_uv_v2_apply(const float uv[2],
   r_pt[1] += dvec[0] * uv[1];
 }
 
-void BKE_mask_layer_shape_changed_add(MaskLayer *masklay,
+void BKE_mask_layer_shape_changed_add(MaskLayer &masklay,
                                       int index,
                                       bool do_init,
                                       bool do_init_interpolate)
@@ -1859,7 +1862,7 @@ void BKE_mask_layer_shape_changed_add(MaskLayer *masklay,
   MaskSpline *spline;
   int spline_point_index;
 
-  if (BKE_mask_layer_shape_spline_from_index(masklay, index, &spline, &spline_point_index)) {
+  if (BKE_mask_layer_shape_spline_from_index(masklay, index, &spline, spline_point_index)) {
     /* sanity check */
     /* The point has already been removed in this array
      * so subtract one when comparing with the shapes. */
@@ -1886,7 +1889,7 @@ void BKE_mask_layer_shape_changed_add(MaskLayer *masklay,
       }
     }
 
-    for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
+    for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
       if (tot == masklay_shape.tot_vert) {
         masklay_shape.tot_vert++;
         MaskLayerShapeElem *data_resized = MEM_new_array_zeroed<MaskLayerShapeElem>(
@@ -1902,14 +1905,14 @@ void BKE_mask_layer_shape_changed_add(MaskLayer *masklay,
         }
 
         if (do_init) {
-          MaskLayerShapeElem *point = &data_resized[index];
+          MaskLayerShapeElem &point = data_resized[index];
 
-          mask_layer_shape_from_mask_point(&spline->points[spline_point_index].bezt, point);
+          mask_layer_shape_from_mask_point(spline->points[spline_point_index].bezt, point);
 
           if (do_init_interpolate && spline->tot_point > 2) {
             for (int i = 0; i < 3; i++) {
               interp_weights_uv_v2_apply(uv[i],
-                                         point->point[i],
+                                         point.point[i],
                                          data_resized[pi_prev_abs].point[i],
                                          data_resized[pi_next_abs].point[i]);
             }
@@ -1933,12 +1936,12 @@ void BKE_mask_layer_shape_changed_add(MaskLayer *masklay,
   }
 }
 
-void BKE_mask_layer_shape_changed_remove(MaskLayer *masklay, int index, int count)
+void BKE_mask_layer_shape_changed_remove(MaskLayer &masklay, int index, int count)
 {
   /* the point has already been removed in this array so add one when comparing with the shapes */
   int tot = BKE_mask_layer_shape_totvert(masklay);
 
-  for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
+  for (MaskLayerShape &masklay_shape : masklay.splines_shapes) {
     if (tot == masklay_shape.tot_vert - count) {
       masklay_shape.tot_vert -= count;
       MaskLayerShapeElem *data_resized = MEM_new_array_zeroed<MaskLayerShapeElem>(
@@ -1965,9 +1968,9 @@ void BKE_mask_layer_shape_changed_remove(MaskLayer *masklay, int index, int coun
   }
 }
 
-int BKE_mask_get_duration(Mask *mask)
+int BKE_mask_get_duration(const Mask &mask)
 {
-  return max_ii(1, mask->efra - mask->sfra);
+  return max_ii(1, mask.efra - mask.sfra);
 }
 
 /*********************** clipboard *************************/
@@ -1975,7 +1978,7 @@ int BKE_mask_get_duration(Mask *mask)
 static void mask_clipboard_clear()
 {
   MaskClipboard &mask_clipboard = get_mask_clipboard();
-  BKE_mask_spline_free_list(&mask_clipboard.splines);
+  BKE_mask_spline_free_list(mask_clipboard.splines);
   mask_clipboard.splines.clear_no_delete();
   mask_clipboard.id_hash.clear();
 }
@@ -1985,53 +1988,53 @@ void BKE_mask_clipboard_free()
   mask_clipboard_clear();
 }
 
-void BKE_mask_clipboard_copy_from_layer(MaskLayer *mask_layer)
+void BKE_mask_clipboard_copy_from_layer(const MaskLayer &mask_layer)
 {
   /* Nothing to do if selection if disabled for the given layer. */
-  if (mask_layer->visibility_flag & MASK_HIDE_SELECT) {
+  if (mask_layer.visibility_flag & MASK_HIDE_SELECT) {
     return;
   }
 
   mask_clipboard_clear();
   MaskClipboard &mask_clipboard = get_mask_clipboard();
 
-  for (MaskSpline &spline : mask_layer->splines) {
+  for (const MaskSpline &spline : mask_layer.splines) {
     if (spline.flag & SELECT) {
-      MaskSpline *spline_new = BKE_mask_spline_copy(&spline);
-      for (int i = 0; i < spline_new->tot_point; i++) {
-        MaskSplinePoint *point = &spline_new->points[i];
-        if (point->parent.id) {
-          mask_clipboard.id_hash.add(point->parent.id, point->parent.id->name);
+      MaskSpline &spline_new = BKE_mask_spline_copy(spline);
+      for (int i = 0; i < spline_new.tot_point; i++) {
+        const MaskSplinePoint &point = spline_new.points[i];
+        if (point.parent.id) {
+          mask_clipboard.id_hash.add(point.parent.id, point.parent.id->name);
         }
       }
 
-      BLI_addtail(&mask_clipboard.splines, spline_new);
+      BLI_addtail(&mask_clipboard.splines, &spline_new);
     }
   }
 }
 
 bool BKE_mask_clipboard_is_empty()
 {
-  return BLI_listbase_is_empty(&get_mask_clipboard().splines);
+  return BLI_listbase_is_empty(get_mask_clipboard().splines);
 }
 
 void BKE_mask_clipboard_paste_to_layer(Main *bmain, MaskLayer *mask_layer)
 {
-  MaskClipboard &mask_clipboard = get_mask_clipboard();
-  for (MaskSpline &spline : mask_clipboard.splines) {
-    MaskSpline *spline_new = BKE_mask_spline_copy(&spline);
+  const MaskClipboard &mask_clipboard = get_mask_clipboard();
+  for (const MaskSpline &spline : mask_clipboard.splines) {
+    MaskSpline &spline_new = BKE_mask_spline_copy(spline);
 
-    for (int i = 0; i < spline_new->tot_point; i++) {
-      MaskSplinePoint *point = &spline_new->points[i];
-      if (point->parent.id) {
-        const StringRefNull id_name = mask_clipboard.id_hash.lookup(point->parent.id);
-        ListBaseT<ID> *listbase = which_libbase(bmain, GS(id_name.c_str()));
-        point->parent.id = static_cast<ID *>(
+    for (int i = 0; i < spline_new.tot_point; i++) {
+      MaskSplinePoint &point = spline_new.points[i];
+      if (point.parent.id) {
+        const StringRefNull id_name = mask_clipboard.id_hash.lookup(point.parent.id);
+        const ListBaseT<ID> *listbase = which_libbase(bmain, GS(id_name.c_str()));
+        point.parent.id = static_cast<ID *>(
             BLI_findstring(listbase, id_name.c_str() + 2, offsetof(ID, name) + 2));
       }
     }
 
-    BLI_addtail(&mask_layer->splines, spline_new);
+    BLI_addtail(&mask_layer->splines, &spline_new);
   }
 }
 

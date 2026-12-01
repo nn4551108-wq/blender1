@@ -41,7 +41,7 @@ class Image {
  public:
   // Create an image from an array. The image takes ownership of the array.
   Image(Array3Du* array) : array_type_(BYTE), array_(array) {}
-  Image(Array3Df* array) : array_type_(FLOAT), array_(array) {}
+  Image(Array3Df& array) : array_type_(FLOAT), array_(&array) {}
 
   Image(const Image& img) : array_type_(NONE), array_(NULL) { *this = img; }
 

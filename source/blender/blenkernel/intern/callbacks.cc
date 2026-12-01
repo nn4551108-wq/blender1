@@ -31,8 +31,8 @@ void BKE_callback_exec(Main *bmain, PointerRNA **pointers, const int pointers_nu
   ASSERT_CALLBACKS_INITIALIZED();
 
   /* Use mutable iteration so handlers are able to remove themselves. */
-  ListBaseT<bCallbackFuncStore> *lb = &callback_slots[evt];
-  for (bCallbackFuncStore &funcstore : lb->items_mutable()) {
+  ListBaseT<bCallbackFuncStore> &lb = callback_slots[evt];
+  for (bCallbackFuncStore &funcstore : lb.items_mutable()) {
     funcstore.func(bmain, pointers, pointers_num, funcstore.arg);
   }
 }
@@ -121,10 +121,10 @@ void BKE_callback_global_finalize()
 {
   for (int evt_i = 0; evt_i < BKE_CB_EVT_TOT; evt_i++) {
     const eCbEvent evt = eCbEvent(evt_i);
-    ListBaseT<bCallbackFuncStore> *lb = &callback_slots[evt];
+    ListBaseT<bCallbackFuncStore> &lb = callback_slots[evt];
     bCallbackFuncStore *funcstore;
     bCallbackFuncStore *funcstore_next;
-    for (funcstore = lb->first(); funcstore; funcstore = funcstore_next) {
+    for (funcstore = lb.first(); funcstore; funcstore = funcstore_next) {
       funcstore_next = funcstore->next;
       BKE_callback_remove(funcstore, evt);
     }

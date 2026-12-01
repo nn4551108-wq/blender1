@@ -541,13 +541,13 @@ class ViewEdgeIterator : public Iterator {
   }
 
   /** operator == */
-  virtual bool operator==(ViewEdgeIterator &it) const
+  virtual bool operator==(const ViewEdgeIterator &it) const
   {
     return _edge == it._edge;
   }
 
   /** operator != */
-  virtual bool operator!=(ViewEdgeIterator &it) const
+  virtual bool operator!=(const ViewEdgeIterator &it) const
   {
     return !(*this == it);
   }

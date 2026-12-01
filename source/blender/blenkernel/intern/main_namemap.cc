@@ -135,7 +135,7 @@ struct UniqueName_Value {
    * \note This is only returns the true smallest unused number for values <= #max_exact_tracking.
    * Otherwise, it simply returns the highest known value in use + 1.
    */
-  int get_smallest_unused()
+  int get_smallest_unused() const
   {
     if (this->mask.size() < 2) {
       /* No numbered entry was ever registered for this name yet, so first non-null value is
@@ -189,7 +189,7 @@ struct UniqueName_Map {
     return type_maps[size_t(index)];
   }
 
-  void populate(Main &bmain, Library *library, ID *ignore_id)
+  void populate(Main &bmain, const Library *library, const ID *ignore_id)
   {
     for (UniqueName_TypeMap &type_map : this->type_maps) {
       type_map.full_names.clear();
@@ -245,7 +245,7 @@ struct UniqueName_Map {
   void add_name(UniqueName_TypeMap &type_map,
                 StringRef name_full,
                 StringRef name_base,
-                const int number)
+                const int number) const
   {
     BLI_assert(name_full.size() < MAX_ID_NAME - 2);
 
@@ -278,13 +278,13 @@ struct UniqueName_Map {
 
   /* Remove a full name_full from the specified #type_map. Trying to remove an unknown
    * (unregistered) name_full is an error. */
-  void remove_full_name(UniqueName_TypeMap &type_map, StringRef name_full)
+  void remove_full_name(UniqueName_TypeMap &type_map, StringRef name_full) const
   {
     BLI_assert(name_full.size() < MAX_ID_NAME - 2);
 
     int number = 0;
     const std::string name_base = BLI_string_split_name_number(name_full, '.', number);
-    std::unique_ptr<UniqueName_Value> *val = nullptr;
+    const std::unique_ptr<UniqueName_Value> *val = nullptr;
 
     if (this->is_global) {
       /* By definition adding to global map is always successful. */
@@ -384,7 +384,7 @@ void BKE_main_namemap_clear(Main &bmain)
  * NOTE: if the contents are populated, the name of the given #ignore_id ID (if any) is not added.
  */
 static UniqueName_Map *get_global_namemap_for(Main &bmain,
-                                              ID *ignore_id,
+                                              const ID *ignore_id,
                                               const bool ensure_created)
 {
   if (ensure_created && bmain.name_map_global == nullptr) {
@@ -400,7 +400,7 @@ static UniqueName_Map *get_global_namemap_for(Main &bmain,
  */
 static UniqueName_Map *get_namemap_for(Main &bmain,
                                        Library *lib,
-                                       ID *ignore_id,
+                                       const ID *ignore_id,
                                        const bool ensure_created)
 {
   if (lib != nullptr) {
@@ -419,20 +419,18 @@ static UniqueName_Map *get_namemap_for(Main &bmain,
 
 bool BKE_main_global_namemap_contain_name(Main &bmain, const short id_type, StringRef name)
 {
-  UniqueName_Map *name_map = get_global_namemap_for(bmain, nullptr, true);
-  BLI_assert(name_map != nullptr);
+  UniqueName_Map &name_map = *get_global_namemap_for(bmain, nullptr, true);
   BLI_assert(name.size() < MAX_ID_NAME - 2);
-  UniqueName_TypeMap &type_map = name_map->find_by_type(id_type);
+  const UniqueName_TypeMap &type_map = name_map.find_by_type(id_type);
 
   return type_map.full_names.contains(name);
 }
 
 bool BKE_main_namemap_contain_name(Main &bmain, Library *lib, const short id_type, StringRef name)
 {
-  UniqueName_Map *name_map = get_namemap_for(bmain, lib, nullptr, true);
-  BLI_assert(name_map != nullptr);
+  UniqueName_Map &name_map = *get_namemap_for(bmain, lib, nullptr, true);
   BLI_assert(name.size() < MAX_ID_NAME - 2);
-  UniqueName_TypeMap &type_map = name_map->find_by_type(id_type);
+  const UniqueName_TypeMap &type_map = name_map.find_by_type(id_type);
 
   return type_map.full_names.contains(name);
 }
@@ -449,7 +447,7 @@ bool BKE_main_namemap_contain_name(Main &bmain, Library *lib, const short id_typ
  *  - Extended by a pseudo-random number in case the base name is short already (should only happen
  *    when #number is #NO_AVAILABLE_NUMBER).
  */
-static bool id_name_final_build(UniqueName_TypeMap &type_map,
+static bool id_name_final_build(const UniqueName_TypeMap &type_map,
                                 const StringRefNull base_name,
                                 const int number,
                                 std::string &r_name_final)
@@ -483,7 +481,7 @@ static bool id_name_final_build(UniqueName_TypeMap &type_map,
     BLI_str_utf8_invalid_strip(base_name_modified, r_name_final.size() - 1);
 
     r_name_final = base_name_modified;
-    std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
+    const std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
         r_name_final);
     if (!val || val->get()->max_value_in_use.value_or(0) < MAX_NUMBER) {
       return false;
@@ -495,7 +493,7 @@ static bool id_name_final_build(UniqueName_TypeMap &type_map,
   const StringRef new_base_name = r_name_final;
   r_name_final = fmt::format("{}_{:03}", r_name_final, suffix);
   while (r_name_final.size() < MAX_ID_NAME - 2 - 12) {
-    std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
+    const std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
         r_name_final);
     if (!val || val->get()->max_value_in_use.value_or(0) < MAX_NUMBER) {
       return false;
@@ -516,7 +514,7 @@ static bool id_name_final_build(UniqueName_TypeMap &type_map,
   BLI_assert(new_base_name.size() <= 8);
   while (true) {
     r_name_final = fmt::format("{}_{}", new_base_name, uint32_t(get_default_hash(r_name_final)));
-    std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
+    const std::unique_ptr<UniqueName_Value> *val = type_map.base_name_to_num_suffix.lookup_ptr(
         r_name_final);
     if (!val || val->get()->max_value_in_use.value_or(0) < MAX_NUMBER) {
       return false;
@@ -529,14 +527,13 @@ static bool namemap_get_name(Main &bmain,
                              std::string &r_name_full,
                              const bool do_unique_in_bmain)
 {
-  UniqueName_Map *name_map = do_unique_in_bmain ? get_global_namemap_for(bmain, &id, true) :
-                                                  get_namemap_for(bmain, id.lib, &id, true);
+  UniqueName_Map &name_map = *(do_unique_in_bmain ? get_global_namemap_for(bmain, &id, true) :
+                                                    get_namemap_for(bmain, id.lib, &id, true));
   UniqueName_Map *name_map_other = do_unique_in_bmain ?
                                        get_namemap_for(bmain, id.lib, &id, false) :
                                        get_global_namemap_for(bmain, &id, false);
-  BLI_assert(name_map != nullptr);
   BLI_assert(r_name_full.size() < MAX_ID_NAME - 2);
-  UniqueName_TypeMap &type_map = name_map->find_by_type(GS(id.name));
+  UniqueName_TypeMap &type_map = name_map.find_by_type(GS(id.name));
 
   bool is_name_changed = false;
 
@@ -544,8 +541,9 @@ static bool namemap_get_name(Main &bmain,
     /* Get the name and number parts ("name.number"). */
     int number = 0;
     const std::string name_base = BLI_string_split_name_number(r_name_full, '.', number);
-    std::unique_ptr<UniqueName_Value> &val = type_map.base_name_to_num_suffix.lookup_or_add_as(
-        name_base, std::make_unique<UniqueName_Value>(UniqueName_Value{}));
+    const std::unique_ptr<UniqueName_Value> &val =
+        type_map.base_name_to_num_suffix.lookup_or_add_as(
+            name_base, std::make_unique<UniqueName_Value>(UniqueName_Value{}));
 
     /* If the full original name is unused, and its number suffix is unused, or is above the max
      * managed value, the name can be used directly.
@@ -555,7 +553,7 @@ static bool namemap_get_name(Main &bmain,
      * E.g. `Mesh.001` and `Mesh.1` would both "use" the numeric suffix for base name `Mesh`.
      * Removing `Mesh.1` would then mark `001` suffix as available, which would be incorrect. */
     if (!type_map.full_names.contains(r_name_full)) {
-      name_map->add_name(type_map, r_name_full, name_base, number);
+      name_map.add_name(type_map, r_name_full, name_base, number);
       if (name_map_other != nullptr) {
         name_map_other->add_name(GS(id.name), r_name_full, name_base, number);
       }
@@ -582,7 +580,7 @@ static bool namemap_get_name(Main &bmain,
     }
 
     /* All good, add final name to the set. */
-    name_map->add_name(type_map, r_name_full, name_base, number_to_use);
+    name_map.add_name(type_map, r_name_full, name_base, number_to_use);
     if (name_map_other != nullptr) {
       name_map_other->add_name(GS(id.name), r_name_full, name_base, number_to_use);
     }
@@ -698,7 +696,7 @@ static bool main_namemap_validate_and_fix(Main &bmain, const bool do_fix)
       if (name_map == nullptr) {
         continue;
       }
-      UniqueName_TypeMap &type_map = name_map->find_by_type(GS(id_iter.name));
+      const UniqueName_TypeMap &type_map = name_map->find_by_type(GS(id_iter.name));
 
       /* Remove full name from the set. */
       const std::string id_name = BKE_id_name(id_iter);
@@ -730,10 +728,10 @@ static bool main_namemap_validate_and_fix(Main &bmain, const bool do_fix)
   do {
     if (name_map) {
       int i = 0;
-      for (short idcode = BKE_idtype_idcode_iter_step(&i); idcode != 0;
-           idcode = BKE_idtype_idcode_iter_step(&i))
+      for (short idcode = BKE_idtype_idcode_iter_step(i); idcode != 0;
+           idcode = BKE_idtype_idcode_iter_step(i))
       {
-        UniqueName_TypeMap &type_map = name_map->find_by_type(idcode);
+        const UniqueName_TypeMap &type_map = name_map->find_by_type(idcode);
         for (const std::string &id_name : type_map.full_names.keys()) {
           Uniqueness_Key key = {
               fmt::format("{}{}", StringRef{reinterpret_cast<char *>(&idcode), 2}, id_name), lib};

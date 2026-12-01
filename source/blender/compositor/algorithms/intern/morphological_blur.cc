@@ -32,7 +32,7 @@ static const char *get_shader(MorphologicalBlurOperation operation)
 
 static void apply_morphological_operator_gpu(Context &context,
                                              const Result &input,
-                                             Result &blurred_input,
+                                             const Result &blurred_input,
                                              const MorphologicalBlurOperation operation)
 {
   gpu::Shader *shader = context.get_shader(get_shader(operation));

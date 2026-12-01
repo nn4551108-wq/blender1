@@ -47,7 +47,7 @@ struct FrameAccessor {
 
     // Apply the expected transform. Output is sized correctly already.
     // TODO(keir): What about blurs that need to access pixels outside the ROI?
-    virtual void run(const FloatImage& input, FloatImage* output) const = 0;
+    virtual void run(const FloatImage& input, FloatImage& output) const = 0;
   };
 
   enum InputMode { MONO, RGBA };
@@ -67,7 +67,7 @@ struct FrameAccessor {
                        int downscale,               // Downscale by 2^downscale.
                        const Region* region,        // Get full image if NULL.
                        const Transform* transform,  // May be NULL.
-                       FloatImage* destination) = 0;
+                       FloatImage& destination) = 0;
 
   // Releases an image from the frame accessor. Non-caching implementations may
   // free the image immediately; others may hold onto the image.
@@ -85,16 +85,18 @@ struct FrameAccessor {
                               int frame,
                               int track,
                               const Region* region,
-                              FloatImage* destination) = 0;
+                              FloatImage& destination) = 0;
 
   // Release a specified mask.
   //
   // Non-caching implementation may free used memory immediately.
   virtual void ReleaseMask(Key key) = 0;
 
-  virtual bool GetClipDimensions(int clip, int* width, int* height) = 0;
-  virtual int NumClips() = 0;
-  virtual int NumFrames(int clip) = 0;
+  virtual bool GetClipDimensions(int clip,
+                                 const int* width,
+                                 const int* height) const = 0;
+  virtual int NumClips() const = 0;
+  virtual int NumFrames(int clip) const = 0;
 };
 
 }  // namespace mv

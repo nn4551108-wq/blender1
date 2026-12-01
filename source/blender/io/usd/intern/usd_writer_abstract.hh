@@ -68,12 +68,12 @@ class USDAbstractWriter : public AbstractHierarchyWriter {
   pxr::SdfPath get_proto_material_root_path(const HierarchyContext &context) const;
   /* Ensure the USD material is created in the default material library folder. */
   pxr::UsdShadeMaterial ensure_usd_material_created(const HierarchyContext &context,
-                                                    Material *material) const;
+                                                    const Material &material) const;
   /* Calls ensure_usd_material_created(). Additionally, if the context is an
    * instancing prototype, creates a reference to the library material under the
    * prototype root. */
   pxr::UsdShadeMaterial ensure_usd_material(const HierarchyContext &context,
-                                            Material *material) const;
+                                            const Material &material) const;
 
   void write_id_properties(const pxr::UsdPrim &prim,
                            const ID &id,

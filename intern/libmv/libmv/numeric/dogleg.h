@@ -120,15 +120,15 @@ class Dogleg {
                             const Parameters& dx_gn,
                             Scalar radius,
                             Scalar alpha,
-                            Parameters* dx_dl,
-                            Scalar* beta) {
+                            Parameters& dx_dl,
+                            Scalar& beta) const {
     // Solve for Dogleg step dx_dl.
     if (dx_gn.norm() < radius) {
-      *dx_dl = dx_gn;
+      dx_dl = dx_gn;
       return GAUSS_NEWTON;
 
     } else if (alpha * dx_sd.norm() > radius) {
-      *dx_dl = (radius / dx_sd.norm()) * dx_sd;
+      dx_dl = (radius / dx_sd.norm()) * dx_sd;
       return STEEPEST_DESCENT;
 
     } else {
@@ -140,11 +140,11 @@ class Dogleg {
       Scalar c = a.dot(b_minus_a);
       Scalar radius2 = radius * radius;
       if (c <= 0) {
-        *beta = (-c + sqrt(c * c + Mbma2 * (radius2 - Ma2))) / (Mbma2);
+        beta = (-c + sqrt(c * c + Mbma2 * (radius2 - Ma2))) / (Mbma2);
       } else {
-        *beta = (radius2 - Ma2) / (c + sqrt(c * c + Mbma2 * (radius2 - Ma2)));
+        beta = (radius2 - Ma2) / (c + sqrt(c * c + Mbma2 * (radius2 - Ma2)));
       }
-      *dx_dl = alpha * dx_sd + (*beta) * (dx_gn - alpha * dx_sd);
+      dx_dl = alpha * dx_sd + (beta) * (dx_gn - alpha * dx_sd);
       return DOGLEG;
     }
   }
@@ -207,7 +207,7 @@ class Dogleg {
       // Solve for dogleg direction dx_dl.
       Scalar beta = 0;
       Step step =
-          SolveDoglegDirection(dx_sd, dx_gn, radius, alpha, &dx_dl, &beta);
+          SolveDoglegDirection(dx_sd, dx_gn, radius, alpha, dx_dl, beta);
 
       Scalar e3 = params.relative_step_threshold;
       if (dx_dl.norm() < e3 * (x.norm() + e3)) {

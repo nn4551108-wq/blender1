@@ -202,7 +202,7 @@ BlendFileData *BLO_read_from_memory(const void *mem,
 BlendFileData *BLO_read_from_memfile(Main *oldmain,
                                      const char *filepath,
                                      MemFile *memfile,
-                                     const BlendFileReadParams *params,
+                                     const BlendFileReadParams &params,
                                      ReportList *reports);
 
 /**
@@ -211,7 +211,7 @@ BlendFileData *BLO_read_from_memfile(Main *oldmain,
  *
  * \param bfd: The structure to free.
  */
-void BLO_blendfiledata_free(BlendFileData *bfd);
+void BLO_blendfiledata_free(const BlendFileData &bfd);
 
 /**
  * Does versioning code that requires the Main data-base to be fully loaded and valid.
@@ -223,9 +223,9 @@ void BLO_blendfiledata_free(BlendFileData *bfd);
  *
  * \param new_bmain: the newly read Main data-base.
  */
-void BLO_read_do_version_after_setup(Main *new_bmain,
+void BLO_read_do_version_after_setup(Main &new_bmain,
                                      BlendfileLinkAppendContext *lapp_context,
-                                     BlendFileReadReport *reports);
+                                     BlendFileReadReport &reports);
 
 /** \} */
 
@@ -260,7 +260,7 @@ struct BLODataBlockInfo {
 /**
  * Frees contained data, not \a datablock_info itself.
  */
-void BLO_datablock_info_free(BLODataBlockInfo *datablock_info);
+void BLO_datablock_info_free(BLODataBlockInfo &datablock_info);
 /**
  * Can be used to free the list returned by #BLO_blendhandle_get_datablock_info().
  */
@@ -298,11 +298,11 @@ int3 BLO_blendhandle_get_version(const BlendHandle *bh);
  * \param r_tot_names: The length of the returned list.
  * \return A BLI_linklist of strings. The string links should be freed with #MEM_delete().
  */
-LinkNode *BLO_blendhandle_get_datablock_names(BlendHandle *bh,
+LinkNode *BLO_blendhandle_get_datablock_names(BlendHandle &bh,
                                               int ofblocktype,
 
                                               bool use_assets_only,
-                                              int *r_tot_names);
+                                              int &r_tot_names);
 /**
  * Gets the names and asset-data (if ID is an asset) of data-blocks in a file of a certain type.
  * The data-blocks can be limited to assets.
@@ -320,7 +320,7 @@ LinkNode *BLO_blendhandle_get_datablock_names(BlendHandle *bh,
 LinkNode * /*BLODataBlockInfo*/ BLO_blendhandle_get_datablock_info(BlendHandle *bh,
                                                                    int ofblocktype,
                                                                    bool use_assets_only,
-                                                                   int *r_tot_info_items);
+                                                                   int &r_tot_info_items);
 /**
  * Get the PreviewImage of a single data block in a file.
  * (e.g. all the scene previews in a file).
@@ -330,7 +330,7 @@ LinkNode * /*BLODataBlockInfo*/ BLO_blendhandle_get_datablock_info(BlendHandle *
  * \param name: Name of the block without the ID_ prefix, to read the preview image from.
  * \return PreviewImage or NULL when no preview Images have been found. Caller owns the returned
  */
-PreviewImage *BLO_blendhandle_get_preview_for_id(BlendHandle *bh,
+PreviewImage *BLO_blendhandle_get_preview_for_id(BlendHandle &bh,
                                                  int ofblocktype,
                                                  const char *name);
 /**
@@ -447,11 +447,11 @@ struct LibraryLink_Params {
   } context;
 };
 
-void BLO_library_link_params_init(LibraryLink_Params *params,
+void BLO_library_link_params_init(LibraryLink_Params &params,
                                   Main *bmain,
                                   int flag,
                                   int id_tag_extra);
-void BLO_library_link_params_init_with_context(LibraryLink_Params *params,
+void BLO_library_link_params_init_with_context(LibraryLink_Params &params,
                                                Main *bmain,
                                                int flag,
                                                int id_tag_extra,
@@ -470,7 +470,7 @@ void BLO_library_link_params_init_with_context(LibraryLink_Params *params,
  */
 Main *BLO_library_link_begin(BlendHandle **bh,
                              const char *filepath,
-                             const LibraryLink_Params *params);
+                             const LibraryLink_Params &params);
 /**
  * Link a named data-block from an external blend file.
  *
@@ -480,7 +480,7 @@ Main *BLO_library_link_begin(BlendHandle **bh,
  * \param name: The name of the data-block (without the 2 char ID prefix).
  * \return the linked ID when found.
  */
-ID *BLO_library_link_named_part(Main *mainl,
+ID *BLO_library_link_named_part(Main &mainl,
                                 BlendHandle **bh,
                                 short idcode,
                                 const char *name,
@@ -494,9 +494,9 @@ ID *BLO_library_link_named_part(Main *mainl,
  * \param bh: The blender file handle (WARNING! may be freed by this function!).
  * \param params: Settings for linking that don't change from beginning to end of linking.
  */
-void BLO_library_link_end(Main *mainl,
+void BLO_library_link_end(Main &mainl,
                           BlendHandle **bh,
-                          const LibraryLink_Params *params,
+                          const LibraryLink_Params &params,
                           ReportList *reports);
 
 /**
@@ -511,12 +511,12 @@ struct TempLibraryContext {
   ID *temp_id;
 };
 
-TempLibraryContext *BLO_library_temp_load_id(Main *real_main,
+TempLibraryContext &BLO_library_temp_load_id(const Main &real_main,
                                              const char *blend_file_path,
                                              short idcode,
                                              const char *idname,
-                                             ReportList *reports);
-void BLO_library_temp_free(TempLibraryContext *temp_lib_ctx);
+                                             ReportList &reports);
+void BLO_library_temp_free(const TempLibraryContext &temp_lib_ctx);
 
 /** \} */
 
@@ -535,11 +535,11 @@ void *BLO_library_read_struct(FileData *fd, BHead *bh, const char *blockname);
  * Versioning the screen data can be safely skipped without "Load UI" since the screen data
  * will have been versioned when it was first loaded.
  */
-void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template);
-void BLO_update_defaults_workspace(WorkSpace *workspace, const char *app_template);
+void BLO_update_defaults_startup_blend(Main &bmain, const char *app_template);
+void BLO_update_defaults_workspace(WorkSpace &workspace, const char *app_template);
 
 /** Disable unwanted experimental feature settings on startup. */
-void BLO_sanitize_experimental_features_userpref_blend(UserDef *userdef);
+void BLO_sanitize_experimental_features_userpref_blend(UserDef &userdef);
 
 /**
  * Does a very light reading of given .blend file to extract its stored thumbnail.

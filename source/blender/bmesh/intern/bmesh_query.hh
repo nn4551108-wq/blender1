@@ -21,7 +21,7 @@
 
 namespace blender {
 
-bool BM_vert_in_face(BMVert *v, BMFace *f) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_vert_in_face(const BMVert *v, BMFace *f) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * Compares the number of vertices in an array
  * that appear in a given face
@@ -105,7 +105,7 @@ BMLoop *BM_edge_other_loop(BMEdge *e, BMLoop *l) ATTR_WARN_UNUSED_RESULT ATTR_NO
  *
  * \note caller must ensure \a e is used in \a f
  */
-BMLoop *BM_face_other_edge_loop(BMFace *f, BMEdge *e, BMVert *v) ATTR_WARN_UNUSED_RESULT
+BMLoop *BM_face_other_edge_loop(const BMFace *f, BMEdge *e, BMVert *v) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 /**
  * See #BM_face_other_edge_loop This is the same functionality
@@ -200,11 +200,11 @@ BMLoop *BM_vert_step_fan_loop(BMLoop *l, BMEdge **e_step) ATTR_WARN_UNUSED_RESUL
  * Get the first loop of a vert. Uses the same initialization code for the first loop of the
  * iterator API
  */
-BMLoop *BM_vert_find_first_loop(BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+BMLoop *BM_vert_find_first_loop(const BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * A version of #BM_vert_find_first_loop that ignores hidden loops.
  */
-BMLoop *BM_vert_find_first_loop_visible(BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+BMLoop *BM_vert_find_first_loop_visible(const BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * Only #BMEdge.l access us needed, however when we want the first visible loop,
  * a utility function is needed.
@@ -214,25 +214,29 @@ BMLoop *BM_edge_find_first_loop_visible(BMEdge *e) ATTR_WARN_UNUSED_RESULT ATTR_
 /**
  * Check if verts share a face.
  */
-bool BM_vert_pair_share_face_check(BMVert *v_a, BMVert *v_b) ATTR_WARN_UNUSED_RESULT
+bool BM_vert_pair_share_face_check(BMVert *v_a, const BMVert *v_b) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 bool BM_vert_pair_share_face_check_cb(BMVert *v_a,
-                                      BMVert *v_b,
+                                      const BMVert *v_b,
                                       bool (*test_fn)(BMFace *f, void *user_data),
                                       void *user_data) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3);
-BMFace *BM_vert_pair_shared_face_cb(BMVert *v_a,
-                                    BMVert *v_b,
-                                    bool allow_adjacent,
-                                    bool (*callback)(BMFace *, BMLoop *, BMLoop *, void *userdata),
-                                    void *user_data,
-                                    BMLoop **r_l_a,
-                                    BMLoop **r_l_b) ATTR_NONNULL(1, 2, 4, 6, 7);
+BMFace *BM_vert_pair_shared_face_cb(
+    BMVert *v_a,
+    const BMVert *v_b,
+    bool allow_adjacent,
+    bool (*callback)(BMFace &, const BMLoop &, const BMLoop *, void *userdata),
+    void *user_data,
+    BMLoop **r_l_a,
+    BMLoop **r_l_b) ATTR_NONNULL(1, 2, 4, 6, 7);
 /**
  * Given 2 verts, find the smallest face they share and give back both loops.
  */
-BMFace *BM_vert_pair_share_face_by_len(
-    BMVert *v_a, BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, bool allow_adjacent) ATTR_NONNULL();
+BMFace *BM_vert_pair_share_face_by_len(BMVert *v_a,
+                                       const BMVert *v_b,
+                                       BMLoop **r_l_a,
+                                       BMLoop **r_l_b,
+                                       bool allow_adjacent) ATTR_NONNULL();
 /**
  * Given 2 verts,
  * find a face they share that has the lowest angle across these verts and give back both loops.
@@ -240,8 +244,11 @@ BMFace *BM_vert_pair_share_face_by_len(
  * This can be better than #BM_vert_pair_share_face_by_len
  * because concave splits are ranked lowest.
  */
-BMFace *BM_vert_pair_share_face_by_angle(
-    BMVert *v_a, BMVert *v_b, BMLoop **r_l_a, BMLoop **r_l_b, bool allow_adjacent) ATTR_NONNULL();
+BMFace *BM_vert_pair_share_face_by_angle(BMVert *v_a,
+                                         const BMVert *v_b,
+                                         BMLoop **r_l_a,
+                                         BMLoop **r_l_b,
+                                         bool allow_adjacent) ATTR_NONNULL();
 
 BMFace *BM_edge_pair_share_face_by_len(
     BMEdge *e_a, BMEdge *e_b, BMLoop **r_l_a, BMLoop **r_l_b, bool allow_adjacent) ATTR_NONNULL();
@@ -370,11 +377,11 @@ float BM_loop_point_side_of_edge_test(const BMLoop *l, const float co[3]) ATTR_W
 /**
  * \return The previous loop, over \a eps_sq distance from \a l (or \a NULL if l_stop is reached).
  */
-BMLoop *BM_loop_find_prev_nodouble(BMLoop *l, BMLoop *l_stop, float eps_sq);
+BMLoop *BM_loop_find_prev_nodouble(BMLoop *l, const BMLoop *l_stop, float eps_sq);
 /**
  * \return The next loop, over \a eps_sq distance from \a l (or \a NULL if l_stop is reached).
  */
-BMLoop *BM_loop_find_next_nodouble(BMLoop *l, BMLoop *l_stop, float eps_sq);
+BMLoop *BM_loop_find_next_nodouble(BMLoop *l, const BMLoop *l_stop, float eps_sq);
 
 /**
  * Calculates the angle between the previous and next loops
@@ -431,7 +438,7 @@ float BM_loop_calc_face_normal_safe_vcos(const BMLoop *l,
  * \param l: The loop to calculate the direction at
  * \param r_dir: Resulting direction
  */
-void BM_loop_calc_face_direction(const BMLoop *l, float r_dir[3]);
+void BM_loop_calc_face_direction(const BMLoop &l, float r_dir[3]);
 /**
  * \brief BM_loop_calc_face_tangent
  *
@@ -441,7 +448,7 @@ void BM_loop_calc_face_direction(const BMLoop *l, float r_dir[3]);
  * \param l: The loop to calculate the tangent at
  * \param r_tangent: Resulting tangent
  */
-void BM_loop_calc_face_tangent(const BMLoop *l, float r_tangent[3]);
+void BM_loop_calc_face_tangent(const BMLoop &l, float r_tangent[3]);
 
 /**
  * \brief BMESH EDGE/FACE ANGLE
@@ -628,11 +635,13 @@ bool BM_face_exists_overlap_subset(BMVert **varr, int len) ATTR_WARN_UNUSED_RESU
  * \note Could be sped up a bit by not using iterators and by tagging
  * faces on either side, then count the tags rather then searching.
  */
-int BM_face_share_face_count(BMFace *f_a, BMFace *f_b) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+int BM_face_share_face_count(BMFace *f_a, const BMFace *f_b) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Counts the number of edges two faces share (if any)
  */
-int BM_face_share_edge_count(BMFace *f_a, BMFace *f_b) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+int BM_face_share_edge_count(BMFace *f_a, const BMFace *f_b) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Counts the number of verts two faces share (if any).
  */
@@ -641,11 +650,13 @@ int BM_face_share_vert_count(BMFace *f_a, BMFace *f_b) ATTR_WARN_UNUSED_RESULT A
 /**
  * same as #BM_face_share_face_count but returns a bool
  */
-bool BM_face_share_face_check(BMFace *f_a, BMFace *f_b) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_face_share_face_check(BMFace *f_a, const BMFace *f_b) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Returns true if the faces share an edge
  */
-bool BM_face_share_edge_check(BMFace *f_a, BMFace *f_b) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_face_share_edge_check(BMFace *f_a, const BMFace *f_b) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Returns true if the faces share a vert.
  */
@@ -659,15 +670,18 @@ bool BM_loop_share_edge_check(BMLoop *l_a, BMLoop *l_b) ATTR_WARN_UNUSED_RESULT 
 /**
  * Test if e1 shares any faces with e2
  */
-bool BM_edge_share_face_check(BMEdge *e1, BMEdge *e2) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_edge_share_face_check(const BMEdge *e1, const BMEdge *e2) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Test if e1 shares any quad faces with e2
  */
-bool BM_edge_share_quad_check(BMEdge *e1, BMEdge *e2) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_edge_share_quad_check(const BMEdge *e1, const BMEdge *e2) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 /**
  * Tests to see if e1 shares a vertex with e2
  */
-bool BM_edge_share_vert_check(BMEdge *e1, BMEdge *e2) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+bool BM_edge_share_vert_check(const BMEdge *e1, const BMEdge *e2) ATTR_WARN_UNUSED_RESULT
+    ATTR_NONNULL();
 
 /**
  * Return the shared vertex between the two edges or NULL
@@ -690,7 +704,7 @@ BMLoop *BM_edge_vert_share_loop(BMLoop *l, BMVert *v) ATTR_WARN_UNUSED_RESULT AT
  * \note currently this just uses simple loop in future may be sped up
  * using radial vars
  */
-BMLoop *BM_face_vert_share_loop(BMFace *f, BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+BMLoop *BM_face_vert_share_loop(BMFace *f, const BMVert *v) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * \brief Return the Loop Shared by Face and Edge
  *
@@ -699,7 +713,7 @@ BMLoop *BM_face_vert_share_loop(BMFace *f, BMVert *v) ATTR_WARN_UNUSED_RESULT AT
  * \note currently this just uses simple loop in future may be sped up
  * using radial vars
  */
-BMLoop *BM_face_edge_share_loop(BMFace *f, BMEdge *e) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
+BMLoop *BM_face_edge_share_loop(const BMFace *f, BMEdge *e) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 
 void BM_edge_ordered_verts(const BMEdge *edge, BMVert **r_v1, BMVert **r_v2) ATTR_NONNULL();
 /**
@@ -788,7 +802,7 @@ Vector<int2> BM_mesh_calc_face_groups(BMesh *bm,
 Vector<int2> BM_mesh_calc_edge_groups(BMesh *bm,
                                       int *r_groups_array,
                                       BMVertFilterFunc filter_fn,
-                                      void *user_data,
+                                      const void *user_data,
                                       char hflag_test) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1, 2);
 
 /**

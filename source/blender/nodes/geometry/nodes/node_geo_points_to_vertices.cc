@@ -28,7 +28,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 /* One improvement would be to move the attribute arrays directly to the mesh when possible. */
 static void geometry_set_points_to_vertices(GeometrySet &geometry_set,
-                                            Field<bool> &selection_field,
+                                            const Field<bool> &selection_field,
                                             const AttributeFilter &attribute_filter)
 {
   const PointCloud *points = geometry_set.get_pointcloud();
@@ -47,10 +47,10 @@ static void geometry_set_points_to_vertices(GeometrySet &geometry_set,
   selection_evaluator.evaluate();
   const IndexMask selection = selection_evaluator.get_evaluated_as_mask(0);
 
-  Mesh *mesh = bke::mesh_new_no_attributes(selection.size(), 0, 0, 0);
+  Mesh &mesh = bke::mesh_new_no_attributes(selection.size(), 0, 0, 0);
 
   const AttributeAccessor src_attributes = points->attributes();
-  MutableAttributeAccessor dst_attributes = mesh->attributes_for_write();
+  MutableAttributeAccessor dst_attributes = mesh.attributes_for_write();
 
   src_attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     const StringRef src_name = iter.name;
@@ -87,10 +87,10 @@ static void geometry_set_points_to_vertices(GeometrySet &geometry_set,
     }
   });
 
-  mesh->tag_loose_edges_none();
-  mesh->tag_overlapping_none();
+  mesh.tag_loose_edges_none();
+  mesh.tag_overlapping_none();
 
-  geometry_set.replace_mesh(mesh);
+  geometry_set.replace_mesh(&mesh);
   geometry_set.keep_only({GeometryComponent::Type::Mesh, GeometryComponent::Type::Edit});
 }
 
@@ -111,7 +111,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodePointsToVertices"_ustr, GEO_NODE_POINTS_TO_VERTICES);
+  geo_node_type_base(ntype, "GeometryNodePointsToVertices"_ustr, GEO_NODE_POINTS_TO_VERTICES);
   ntype.ui_name = "Points to Vertices";
   ntype.ui_description = "Generate a mesh vertex for each point cloud point";
   ntype.enum_name_legacy = "POINTS_TO_VERTICES";

@@ -54,21 +54,21 @@ const SoundModifierWorkerInfo workersSoundModifiers[] = {
     {0, nullptr}};
 
 #ifdef WITH_CONVOLUTION
-static bool sequencer_refresh_sound_length_recursive(Main *bmain,
-                                                     Scene *scene,
-                                                     ListBaseT<Strip> *seqbase)
+static bool sequencer_refresh_sound_length_recursive(const Main *bmain,
+                                                     const Scene &scene,
+                                                     ListBaseT<Strip> &seqbase)
 {
   bool changed = false;
 
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if (strip.type == STRIP_TYPE_META) {
-      if (sequencer_refresh_sound_length_recursive(bmain, scene, &strip.seqbase)) {
+      if (sequencer_refresh_sound_length_recursive(bmain, scene, strip.seqbase)) {
         changed = true;
       }
     }
     else if (strip.type == STRIP_TYPE_SOUND && strip.sound) {
       SoundInfo info;
-      if (!BKE_sound_info_get(bmain, strip.sound, &info)) {
+      if (!BKE_sound_info_get(bmain, *strip.sound, info)) {
         continue;
       }
 
@@ -76,7 +76,7 @@ static bool sequencer_refresh_sound_length_recursive(Main *bmain,
       float fac;
 
       strip.source_duration_set(std::max(
-          1, int(round((info.length - strip.sound->offset_time) * scene->frames_per_second()))));
+          1, int(round((info.length - strip.sound->offset_time) * scene.frames_per_second()))));
       fac = float(strip.source_duration()) / float(old);
       old = strip.startofs;
       strip.startofs *= fac;
@@ -91,44 +91,44 @@ static bool sequencer_refresh_sound_length_recursive(Main *bmain,
 }
 #endif
 
-void sound_update_length(Main *bmain, Scene *scene)
+void sound_update_length(Main *bmain, Scene &scene)
 {
 #ifdef WITH_CONVOLUTION
-  if (scene->ed) {
-    sequencer_refresh_sound_length_recursive(bmain, scene, &scene->ed->seqbase);
+  if (scene.ed) {
+    sequencer_refresh_sound_length_recursive(bmain, scene, scene.ed->seqbase);
   }
 #else
-  UNUSED_VARS(bmain, scene);
+  UNUSED_VARS(bmain, &scene);
 #endif
 }
 
-void sound_update_bounds_all(Scene *scene)
+void sound_update_bounds_all(const Scene &scene)
 {
-  Editing *ed = scene->ed;
+  const Editing *ed = scene.ed;
 
   if (ed) {
-    for (Strip &strip : ed->seqbase) {
+    for (const Strip &strip : ed->seqbase) {
       if (strip.type == STRIP_TYPE_META) {
-        strip_update_sound_bounds_recursive(scene, &strip);
+        strip_update_sound_bounds_recursive(&scene, strip);
       }
       else if (ELEM(strip.type, STRIP_TYPE_SOUND, STRIP_TYPE_SCENE)) {
-        sound_update_bounds(scene, &strip);
+        sound_update_bounds(scene, strip);
       }
     }
   }
 }
 
-void sound_update_bounds(Scene *scene, Strip *strip)
+void sound_update_bounds(const Scene &scene, const Strip &strip)
 {
-  if (strip->type == STRIP_TYPE_SCENE) {
-    if (strip->scene && strip->runtime->scene_sound) {
+  if (strip.type == STRIP_TYPE_SCENE) {
+    if (strip.scene && strip.runtime->scene_sound) {
       /* We have to take into account start frame of the sequence's scene! */
-      int startofs = strip->startofs + strip->anim_startofs + strip->scene->r.sfra;
+      int startofs = strip.startofs + strip.anim_startofs + strip.scene->r.sfra;
 
-      BKE_sound_move_scene_sound(scene,
-                                 strip->runtime->scene_sound,
-                                 strip->left_handle(),
-                                 strip->right_handle(scene),
+      BKE_sound_move_scene_sound(&scene,
+                                 strip.runtime->scene_sound,
+                                 strip.left_handle(),
+                                 strip.right_handle(&scene),
                                  startofs,
                                  0.0);
     }
@@ -139,11 +139,13 @@ void sound_update_bounds(Scene *scene, Strip *strip)
   /* mute is set in strip_update_muting_recursive */
 }
 
-static void strip_update_sound_recursive(Scene *scene, ListBaseT<Strip> *seqbasep, bSound *sound)
+static void strip_update_sound_recursive(const Scene *scene,
+                                         const ListBaseT<Strip> &seqbasep,
+                                         bSound *sound)
 {
-  for (Strip &strip : *seqbasep) {
+  for (const Strip &strip : seqbasep) {
     if (strip.type == STRIP_TYPE_META) {
-      strip_update_sound_recursive(scene, &strip.seqbase, sound);
+      strip_update_sound_recursive(scene, strip.seqbase, sound);
     }
     else if (strip.type == STRIP_TYPE_SOUND) {
       if (strip.runtime->scene_sound && sound == strip.sound) {
@@ -153,23 +155,23 @@ static void strip_update_sound_recursive(Scene *scene, ListBaseT<Strip> *seqbase
   }
 }
 
-void sound_update(Scene *scene, bSound *sound)
+void sound_update(const Scene &scene, bSound *sound)
 {
-  if (scene->ed) {
-    strip_update_sound_recursive(scene, &scene->ed->seqbase, sound);
+  if (scene.ed) {
+    strip_update_sound_recursive(&scene, scene.ed->seqbase, sound);
   }
 }
 
-float sound_pitch_get(const Scene *scene, const Strip *strip)
+float sound_pitch_get(const Scene &scene, const Strip &strip)
 {
-  const Strip *meta_parent = lookup_meta_by_strip(scene->ed, strip);
+  const Strip *meta_parent = lookup_meta_by_strip(*scene.ed, &strip);
   if (meta_parent != nullptr) {
-    return strip->speed_factor * sound_pitch_get(scene, meta_parent);
+    return strip.speed_factor * sound_pitch_get(scene, *meta_parent);
   }
-  return strip->speed_factor;
+  return strip.speed_factor;
 }
 
-EQCurveMappingData *sound_equalizer_add(SoundEqualizerModifierData *semd, float minX, float maxX)
+EQCurveMappingData &sound_equalizer_add(SoundEqualizerModifierData &semd, float minX, float maxX)
 {
   EQCurveMappingData *eqcmd;
 
@@ -181,7 +183,7 @@ EQCurveMappingData *sound_equalizer_add(SoundEqualizerModifierData *semd, float 
   }
   /* It's the same as #BKE_curvemapping_add, but changing the name. */
   eqcmd = MEM_new<EQCurveMappingData>("Equalizer");
-  BKE_curvemapping_set_defaults(&eqcmd->curve_mapping,
+  BKE_curvemapping_set_defaults(eqcmd->curve_mapping,
                                 1, /* Total. */
                                 minX,
                                 -SOUND_EQUALIZER_DEFAULT_MAX_DB, /* Min x, y */
@@ -198,29 +200,29 @@ EQCurveMappingData *sound_equalizer_add(SoundEqualizerModifierData *semd, float 
   clipr.ymax = 0.0;
 
   BKE_curvemap_reset(&eqcmd->curve_mapping.cm[0],
-                     &clipr,
+                     clipr,
                      CURVE_PRESET_CONSTANT_MEDIAN,
                      CurveMapSlopeType::Negative);
 
-  BLI_addtail(&semd->graphics, eqcmd);
+  BLI_addtail(&semd.graphics, eqcmd);
 
-  return eqcmd;
+  return *eqcmd;
 }
 
 void sound_equalizermodifier_set_graphs(SoundEqualizerModifierData *semd, int number)
 {
   sound_equalizermodifier_free(reinterpret_cast<StripModifierData *>(semd));
   if (number == 1) {
-    sound_equalizer_add(semd, SOUND_EQUALIZER_DEFAULT_MIN_FREQ, SOUND_EQUALIZER_DEFAULT_MAX_FREQ);
+    sound_equalizer_add(*semd, SOUND_EQUALIZER_DEFAULT_MIN_FREQ, SOUND_EQUALIZER_DEFAULT_MAX_FREQ);
   }
   else if (number == 2) {
-    sound_equalizer_add(semd, 30.0, 2000.0);
-    sound_equalizer_add(semd, 2000.1, 20000.0);
+    sound_equalizer_add(*semd, 30.0, 2000.0);
+    sound_equalizer_add(*semd, 2000.1, 20000.0);
   }
   else if (number == 3) {
-    sound_equalizer_add(semd, 30.0, 1000.0);
-    sound_equalizer_add(semd, 1000.1, 5000.0);
-    sound_equalizer_add(semd, 5000.1, 20000.0);
+    sound_equalizer_add(*semd, 30.0, 1000.0);
+    sound_equalizer_add(*semd, 1000.1, 5000.0);
+    sound_equalizer_add(*semd, 5000.1, 20000.0);
   }
 }
 
@@ -237,45 +239,45 @@ EQCurveMappingData *sound_equalizermodifier_add_graph(SoundEqualizerModifierData
   if (max_freq <= min_freq) {
     return nullptr;
   }
-  return sound_equalizer_add(semd, min_freq, max_freq);
+  return &sound_equalizer_add(*semd, min_freq, max_freq);
 }
 
 void sound_equalizermodifier_init_data(StripModifierData *smd)
 {
-  SoundEqualizerModifierData *semd = reinterpret_cast<SoundEqualizerModifierData *>(smd);
+  SoundEqualizerModifierData &semd = *reinterpret_cast<SoundEqualizerModifierData *>(smd);
 
   sound_equalizer_add(semd, SOUND_EQUALIZER_DEFAULT_MIN_FREQ, SOUND_EQUALIZER_DEFAULT_MAX_FREQ);
 }
 
 void sound_equalizermodifier_free(StripModifierData *smd)
 {
-  SoundEqualizerModifierData *semd = reinterpret_cast<SoundEqualizerModifierData *>(smd);
-  for (EQCurveMappingData &eqcmd : semd->graphics.items_mutable()) {
+  SoundEqualizerModifierData &semd = *reinterpret_cast<SoundEqualizerModifierData *>(smd);
+  for (EQCurveMappingData &eqcmd : semd.graphics.items_mutable()) {
     BKE_curvemapping_free_data(&eqcmd.curve_mapping);
     MEM_delete(&eqcmd);
   }
-  BLI_listbase_clear(&semd->graphics);
+  BLI_listbase_clear(&semd.graphics);
 }
 
-void sound_equalizermodifier_copy_data(StripModifierData *target, StripModifierData *smd)
+void sound_equalizermodifier_copy_data(StripModifierData &target, StripModifierData &smd)
 {
-  SoundEqualizerModifierData *semd = reinterpret_cast<SoundEqualizerModifierData *>(smd);
-  SoundEqualizerModifierData *semd_target = reinterpret_cast<SoundEqualizerModifierData *>(target);
+  const SoundEqualizerModifierData &semd = reinterpret_cast<SoundEqualizerModifierData &>(smd);
+  SoundEqualizerModifierData &semd_target = reinterpret_cast<SoundEqualizerModifierData &>(target);
   EQCurveMappingData *eqcmd_n;
 
-  BLI_listbase_clear(&semd_target->graphics);
+  BLI_listbase_clear(&semd_target.graphics);
 
-  for (EQCurveMappingData &eqcmd : semd->graphics) {
+  for (const EQCurveMappingData &eqcmd : semd.graphics) {
     eqcmd_n = MEM_dupalloc(&eqcmd);
-    BKE_curvemapping_copy_data(&eqcmd_n->curve_mapping, &eqcmd.curve_mapping);
+    BKE_curvemapping_copy_data(eqcmd_n->curve_mapping, eqcmd.curve_mapping);
 
     eqcmd_n->next = eqcmd_n->prev = nullptr;
-    BLI_addtail(&semd_target->graphics, eqcmd_n);
+    BLI_addtail(&semd_target.graphics, eqcmd_n);
   }
 }
 
 #ifdef WITH_CONVOLUTION
-static uint64_t sound_equalizermodifier_get_params_hash(float *buf)
+static uint64_t sound_equalizermodifier_get_params_hash(const float *buf)
 {
   return XXH3_64bits(buf, sizeof(float) * SOUND_EQUALIZER_SIZE_DEFINITION);
 }
@@ -289,10 +291,10 @@ AUD_Sound sound_equalizermodifier_recreator(Strip *strip,
 #ifdef WITH_CONVOLUTION
   UNUSED_VARS(strip);
 
-  SoundEqualizerModifierData *semd = (SoundEqualizerModifierData *)smd;
+  SoundEqualizerModifierData &semd = *(SoundEqualizerModifierData *)smd;
 
   /* No equalizer definition. */
-  if (semd->graphics.is_empty()) {
+  if (semd.graphics.is_empty()) {
     return sound_in;
   }
 
@@ -300,12 +302,12 @@ AUD_Sound sound_equalizermodifier_recreator(Strip *strip,
   float interval = SOUND_EQUALIZER_DEFAULT_MAX_FREQ / float(SOUND_EQUALIZER_SIZE_DEFINITION);
 
   /* Visit all equalizer definitions. */
-  for (EQCurveMappingData &mapping : semd->graphics) {
-    CurveMapping *eq_mapping = &mapping.curve_mapping;
-    BKE_curvemapping_init(eq_mapping);
-    CurveMap *cm = eq_mapping->cm;
-    const float minX = eq_mapping->curr.xmin;
-    const float maxX = eq_mapping->curr.xmax;
+  for (EQCurveMappingData &mapping : semd.graphics) {
+    CurveMapping &eq_mapping = mapping.curve_mapping;
+    BKE_curvemapping_init(&eq_mapping);
+    const CurveMap *cm = eq_mapping.cm;
+    const float minX = eq_mapping.curr.xmin;
+    const float maxX = eq_mapping.curr.xmax;
     int idx = int(ceil(minX / interval));
     int i = idx;
     for (; i * interval <= maxX && i < SOUND_EQUALIZER_SIZE_DEFINITION; i++) {
@@ -355,17 +357,17 @@ AUD_Sound sound_equalizermodifier_recreator(Strip *strip,
 #endif
 }
 
-static uint64_t pitchmodifier_get_params_hash(PitchModifierData *pmd)
+static uint64_t pitchmodifier_get_params_hash(const PitchModifierData &pmd)
 {
   XXH3_state_t *state = XXH3_createState();
   XXH3_64bits_reset(state);
 
-  XXH3_64bits_update(state, &pmd->mode, sizeof(pmd->mode));
-  XXH3_64bits_update(state, &pmd->quality, sizeof(pmd->quality));
-  XXH3_64bits_update(state, &pmd->semitones, sizeof(pmd->semitones));
-  XXH3_64bits_update(state, &pmd->cents, sizeof(pmd->cents));
-  XXH3_64bits_update(state, &pmd->ratio, sizeof(pmd->ratio));
-  XXH3_64bits_update(state, &pmd->preserve_formant, sizeof(pmd->preserve_formant));
+  XXH3_64bits_update(state, &pmd.mode, sizeof(pmd.mode));
+  XXH3_64bits_update(state, &pmd.quality, sizeof(pmd.quality));
+  XXH3_64bits_update(state, &pmd.semitones, sizeof(pmd.semitones));
+  XXH3_64bits_update(state, &pmd.cents, sizeof(pmd.cents));
+  XXH3_64bits_update(state, &pmd.ratio, sizeof(pmd.ratio));
+  XXH3_64bits_update(state, &pmd.preserve_formant, sizeof(pmd.preserve_formant));
 
   uint64_t hash = XXH3_64bits_digest(state);
   XXH3_freeState(state);
@@ -377,7 +379,7 @@ AUD_Sound pitchmodifier_recreator(Strip * /*strip*/,
                                   AUD_Sound sound_in,
                                   bool &needs_update)
 {
-  const uint64_t curr_params_hash = pitchmodifier_get_params_hash((PitchModifierData *)smd);
+  const uint64_t curr_params_hash = pitchmodifier_get_params_hash(*(PitchModifierData *)smd);
   if (!needs_update && smd->runtime->last_sound_in == sound_in &&
       curr_params_hash == smd->runtime->params_hash)
   {
@@ -385,10 +387,10 @@ AUD_Sound pitchmodifier_recreator(Strip * /*strip*/,
   }
 
 #if defined(WITH_AUDASPACE) && defined(WITH_RUBBERBAND)
-  PitchModifierData *pmd = (PitchModifierData *)smd;
+  PitchModifierData &pmd = *(PitchModifierData *)smd;
 
   aud::StretcherQuality quality;
-  switch (pmd->quality) {
+  switch (pmd.quality) {
     case PITCH_QUALITY_HIGH:
       quality = aud::StretcherQuality::HIGH;
       break;
@@ -403,16 +405,16 @@ AUD_Sound pitchmodifier_recreator(Strip * /*strip*/,
   }
 
   double pitch_scale = 0;
-  int mode = pmd->mode;
+  int mode = pmd.mode;
   if (mode == PITCH_MODE_SEMITONES) {
-    pitch_scale = pow(2.0, (pmd->semitones + (pmd->cents / 100.0)) / 12.0);
+    pitch_scale = pow(2.0, (pmd.semitones + (pmd.cents / 100.0)) / 12.0);
   }
   else if (mode == PITCH_MODE_RATIO) {
-    pitch_scale = pmd->ratio;
+    pitch_scale = pmd.ratio;
 
     if (pitch_scale <= 0.0) {
       pitch_scale = 1.0;
-      pmd->ratio = 1.0;
+      pmd.ratio = 1.0;
     }
   }
 
@@ -424,7 +426,7 @@ AUD_Sound pitchmodifier_recreator(Strip * /*strip*/,
   }
 
   AUD_Sound sound_out = AUD_Sound(
-      new aud::TimeStretchPitchScale(sound_in, 1, pitch_scale, quality, pmd->preserve_formant));
+      new aud::TimeStretchPitchScale(sound_in, 1, pitch_scale, quality, pmd.preserve_formant));
   needs_update = true;
   smd->runtime->last_sound_in = sound_in;
   smd->runtime->last_sound_out = sound_out;
@@ -442,14 +444,14 @@ AUD_Sound pitchmodifier_recreator(Strip * /*strip*/,
 }
 
 #ifdef WITH_AUDASPACE
-static uint64_t echomodifier_get_params_hash(EchoModifierData *emd)
+static uint64_t echomodifier_get_params_hash(const EchoModifierData &emd)
 {
   XXH3_state_t *state = XXH3_createState();
   XXH3_64bits_reset(state);
 
-  XXH3_64bits_update(state, &emd->delay, sizeof(emd->delay));
-  XXH3_64bits_update(state, &emd->feedback, sizeof(emd->feedback));
-  XXH3_64bits_update(state, &emd->mix, sizeof(emd->mix));
+  XXH3_64bits_update(state, &emd.delay, sizeof(emd.delay));
+  XXH3_64bits_update(state, &emd.feedback, sizeof(emd.feedback));
+  XXH3_64bits_update(state, &emd.mix, sizeof(emd.mix));
 
   uint64_t hash = XXH3_64bits_digest(state);
   XXH3_freeState(state);
@@ -463,16 +465,15 @@ AUD_Sound echomodifier_recreator(Strip * /*strip*/,
                                  bool &needs_update)
 {
 #if defined(WITH_AUDASPACE)
-  const uint64_t curr_params_hash = echomodifier_get_params_hash((EchoModifierData *)smd);
+  const uint64_t curr_params_hash = echomodifier_get_params_hash(*(EchoModifierData *)smd);
   if (!needs_update && smd->runtime->last_sound_in == sound_in &&
       curr_params_hash == smd->runtime->params_hash)
   {
     return smd->runtime->last_sound_out;
   }
-  EchoModifierData *emd = (EchoModifierData *)smd;
+  const EchoModifierData &emd = *(EchoModifierData *)smd;
 
-  AUD_Sound sound_out = AUD_Sound(
-      new aud::Echo(sound_in, emd->delay, emd->feedback, emd->mix, true));
+  AUD_Sound sound_out = AUD_Sound(new aud::Echo(sound_in, emd.delay, emd.feedback, emd.mix, true));
   needs_update = true;
   smd->runtime->last_sound_in = sound_in;
   smd->runtime->last_sound_out = sound_out;
@@ -511,8 +512,8 @@ AUD_Sound sound_modifier_recreator(Strip *strip,
   }
 
   if (!(smd->flag & STRIP_MODIFIER_FLAG_MUTE)) {
-    const SoundModifierWorkerInfo *smwi = sound_modifier_worker_info_get(smd->type);
-    return smwi->recreator(strip, smd, sound, needs_update);
+    const SoundModifierWorkerInfo &smwi = *sound_modifier_worker_info_get(smd->type);
+    return smwi.recreator(strip, smd, sound, needs_update);
   }
   return sound;
 }

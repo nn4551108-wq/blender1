@@ -127,7 +127,7 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
       mp_pin[i] = false;
       mp_select[i] = false;
     }
-    geometry::uv_parametrizer_face_add(handle,
+    geometry::uv_parametrizer_face_add(*handle,
                                        face_index,
                                        face.size(),
                                        mp_vkeys.data(),
@@ -140,7 +140,7 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
 
   seam.foreach_index([&](const int i) {
     geometry::ParamKey vkeys[2]{uint(edges[i][0]), uint(edges[i][1])};
-    geometry::uv_parametrizer_edge_set_seam(handle, vkeys);
+    geometry::uv_parametrizer_edge_set_seam(*handle, vkeys);
   });
 
   geometry::UVPackIsland_Params params;
@@ -149,24 +149,24 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
 
   /* TODO: once field input nodes are able to emit warnings (#94039), emit a
    * warning if we fail to solve an island. */
-  geometry::uv_parametrizer_construct_end(handle, fill_holes, false, nullptr);
+  geometry::uv_parametrizer_construct_end(*handle, fill_holes, false, nullptr);
 
   if (method == GEO_NODE_UV_UNWRAP_METHOD_MINIMUM_STRETCH) {
     geometry::ParamSlimOptions slim_options{};
     slim_options.iterations = iterations_;
     slim_options.no_flip = no_flip_;
     slim_options.skip_init = false;
-    uv_parametrizer_slim_solve(handle, &slim_options, false, nullptr, nullptr);
+    uv_parametrizer_slim_solve(*handle, slim_options, false, nullptr, nullptr);
   }
   else {
     geometry::uv_parametrizer_lscm_begin(
-        handle, false, method == GEO_NODE_UV_UNWRAP_METHOD_ANGLE_BASED, false);
-    geometry::uv_parametrizer_lscm_solve(handle, nullptr, nullptr);
-    geometry::uv_parametrizer_lscm_end(handle);
+        *handle, false, method == GEO_NODE_UV_UNWRAP_METHOD_ANGLE_BASED, false);
+    geometry::uv_parametrizer_lscm_solve(*handle, nullptr, nullptr);
+    geometry::uv_parametrizer_lscm_end(*handle);
   }
-  geometry::uv_parametrizer_average(handle, true, false, false);
-  geometry::uv_parametrizer_pack(handle, params);
-  geometry::uv_parametrizer_flush(handle);
+  geometry::uv_parametrizer_average(*handle, true, false, false);
+  geometry::uv_parametrizer_pack(*handle, params);
+  geometry::uv_parametrizer_flush(*handle);
   delete (handle);
 
   return mesh.attributes().adapt_domain<float3>(
@@ -249,7 +249,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeUVUnwrap"_ustr, GEO_NODE_UV_UNWRAP);
+  geo_node_type_base(ntype, "GeometryNodeUVUnwrap"_ustr, GEO_NODE_UV_UNWRAP);
   ntype.ui_name = "UV Unwrap";
   ntype.ui_description = "Generate a UV map based on seam edges";
   ntype.enum_name_legacy = "UV_UNWRAP";

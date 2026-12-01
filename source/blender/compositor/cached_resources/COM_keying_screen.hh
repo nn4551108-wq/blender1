@@ -47,8 +47,8 @@ class KeyingScreen : public CachedResource {
   Result result;
 
   KeyingScreen(Context &context,
-               MovieClip *movie_clip,
-               MovieTrackingObject *movie_tracking_object,
+               MovieClip &movie_clip,
+               MovieTrackingObject &movie_tracking_object,
                const float smoothness,
                float2 pixel_size);
 
@@ -58,7 +58,7 @@ class KeyingScreen : public CachedResource {
   void compute_gpu(Context &context,
                    const float smoothness,
                    Vector<float2> &marker_positions,
-                   const Vector<float4> &marker_colors);
+                   const Vector<float4> &marker_colors) const;
 
   void compute_cpu(const float smoothness,
                    const Vector<float2> &marker_positions,

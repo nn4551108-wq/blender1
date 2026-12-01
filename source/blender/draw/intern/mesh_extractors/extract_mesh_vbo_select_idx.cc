@@ -16,7 +16,7 @@ namespace blender::draw {
 static gpu::VertBufPtr create_vbo(const int size)
 {
   static GPUVertFormat format = GPU_vertformat_from_attribute("index", gpu::VertAttrType::SINT_32);
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, size);
   return vbo;
 }
@@ -60,7 +60,7 @@ static void extract_vert_index_bmesh(const MeshRenderData &mr, MutableSpan<int> 
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       for ([[maybe_unused]] const int i : IndexRange(face.len)) {
         const int index = BM_elem_index_get(loop);
@@ -72,7 +72,7 @@ static void extract_vert_index_bmesh(const MeshRenderData &mr, MutableSpan<int> 
 
   mr.loose_edges.foreach_index(
       [&](const int i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), i);
         loose_edge_data[pos * 2 + 0] = BM_elem_index_get(edge.v1);
         loose_edge_data[pos * 2 + 1] = BM_elem_index_get(edge.v2);
       },
@@ -127,7 +127,7 @@ static void extract_edge_index_bmesh(const MeshRenderData &mr, MutableSpan<int> 
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       for ([[maybe_unused]] const int i : IndexRange(face.len)) {
         const int index = BM_elem_index_get(loop);
@@ -178,7 +178,7 @@ static void extract_face_index_bmesh(const MeshRenderData &mr, MutableSpan<int> 
   const BMesh &bm = *mr.bm;
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const IndexRange face_range(BM_elem_index_get(BM_FACE_FIRST_LOOP(&face)), face.len);
       vbo_data.slice(face_range).fill(face_index);
     }

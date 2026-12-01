@@ -41,64 +41,64 @@ using bke::greasepencil::FramesMapKeyT;
 using bke::greasepencil::Layer;
 using bke::greasepencil::LayerGroup;
 
-void init_influence_data(GreasePencilModifierInfluenceData *influence_data,
+void init_influence_data(GreasePencilModifierInfluenceData &influence_data,
                          const bool has_custom_curve)
 {
   if (has_custom_curve) {
-    influence_data->custom_curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-    BKE_curvemapping_init(influence_data->custom_curve);
+    influence_data.custom_curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+    BKE_curvemapping_init(influence_data.custom_curve);
   }
 }
 
-void copy_influence_data(const GreasePencilModifierInfluenceData *influence_data_src,
-                         GreasePencilModifierInfluenceData *influence_data_dst,
+void copy_influence_data(const GreasePencilModifierInfluenceData &influence_data_src,
+                         GreasePencilModifierInfluenceData &influence_data_dst,
                          const int /*flag*/)
 {
-  memcpy(influence_data_dst, influence_data_src, sizeof(GreasePencilModifierInfluenceData));
-  influence_data_dst->custom_curve = BKE_curvemapping_copy(influence_data_src->custom_curve);
+  memcpy(&influence_data_dst, &influence_data_src, sizeof(GreasePencilModifierInfluenceData));
+  influence_data_dst.custom_curve = BKE_curvemapping_copy(influence_data_src.custom_curve);
 }
 
-void free_influence_data(GreasePencilModifierInfluenceData *influence_data)
+void free_influence_data(GreasePencilModifierInfluenceData &influence_data)
 {
-  if (influence_data->custom_curve) {
-    BKE_curvemapping_free(influence_data->custom_curve);
-    influence_data->custom_curve = nullptr;
+  if (influence_data.custom_curve) {
+    BKE_curvemapping_free(influence_data.custom_curve);
+    influence_data.custom_curve = nullptr;
   }
 }
 
-void foreach_influence_ID_link(GreasePencilModifierInfluenceData *influence_data,
+void foreach_influence_ID_link(GreasePencilModifierInfluenceData &influence_data,
                                Object *ob,
                                IDWalkFunc walk,
                                void *user_data)
 {
-  walk(user_data, ob, reinterpret_cast<ID **>(&influence_data->material), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&influence_data.material), IDWALK_CB_USER);
 }
 
-void write_influence_data(BlendWriter *writer,
-                          const GreasePencilModifierInfluenceData *influence_data)
+void write_influence_data(BlendWriter &writer,
+                          const GreasePencilModifierInfluenceData &influence_data)
 {
-  if (influence_data->custom_curve) {
-    BKE_curvemapping_blend_write(writer, influence_data->custom_curve);
+  if (influence_data.custom_curve) {
+    BKE_curvemapping_blend_write(writer, influence_data.custom_curve);
   }
 }
 
-void read_influence_data(BlendDataReader *reader,
-                         GreasePencilModifierInfluenceData *influence_data)
+void read_influence_data(BlendDataReader &reader,
+                         GreasePencilModifierInfluenceData &influence_data)
 {
-  BLO_read_struct(reader, CurveMapping, &influence_data->custom_curve);
-  if (influence_data->custom_curve) {
-    BKE_curvemapping_blend_read(reader, influence_data->custom_curve);
+  BLO_read_struct(reader, CurveMapping, &influence_data.custom_curve);
+  if (influence_data.custom_curve) {
+    BKE_curvemapping_blend_read(&reader, *influence_data.custom_curve);
     /* Make sure the internal table exists. */
-    BKE_curvemapping_init(influence_data->custom_curve);
+    BKE_curvemapping_init(influence_data.custom_curve);
   }
 }
 
-void draw_layer_filter_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA *ptr)
+void draw_layer_filter_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA &ptr)
 {
-  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_Object, ptr->owner_id);
+  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_Object, ptr.owner_id);
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
-  const bool use_layer_pass = RNA_boolean_get(ptr, "use_layer_pass_filter");
-  const bool use_layer_group_filter = RNA_boolean_get(ptr, "use_layer_group_filter");
+  const bool use_layer_pass = RNA_boolean_get(&ptr, "use_layer_pass_filter");
+  const bool use_layer_group_filter = RNA_boolean_get(&ptr, "use_layer_group_filter");
 
   layout.use_property_split_set(true);
 
@@ -106,7 +106,7 @@ void draw_layer_filter_settings(const bContext * /*C*/, ui::Layout &layout, Poin
   ui::Layout *row = &col.row(true);
   row->use_property_decorate_set(false);
   if (use_layer_group_filter) {
-    row->prop_search(ptr,
+    row->prop_search(&ptr,
                      "tree_node_filter",
                      &obj_data_ptr,
                      "layer_groups",
@@ -114,7 +114,7 @@ void draw_layer_filter_settings(const bContext * /*C*/, ui::Layout &layout, Poin
                      ICON_GREASEPENCIL_LAYER_GROUP);
   }
   else {
-    row->prop_search(ptr,
+    row->prop_search(&ptr,
                      "tree_node_filter",
                      &obj_data_ptr,
                      "layers",
@@ -122,24 +122,24 @@ void draw_layer_filter_settings(const bContext * /*C*/, ui::Layout &layout, Poin
                      ICON_OUTLINER_DATA_GP_LAYER);
   }
   ui::Layout *sub = &row->row(true);
-  sub->prop(ptr, "use_layer_group_filter", UI_ITEM_NONE, "", ICON_GREASEPENCIL_LAYER_GROUP);
-  sub->prop(ptr, "invert_layer_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  sub->prop(&ptr, "use_layer_group_filter", UI_ITEM_NONE, "", ICON_GREASEPENCIL_LAYER_GROUP);
+  sub->prop(&ptr, "invert_layer_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 
   row = &col.row(true, IFACE_("Layer Pass"));
   row->use_property_decorate_set(false);
   sub = &row->row(true);
-  sub->prop(ptr, "use_layer_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
+  sub->prop(&ptr, "use_layer_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
   ui::Layout &subsub = sub->row(true);
   subsub.active_set(use_layer_pass);
-  subsub.prop(ptr, "layer_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
-  subsub.prop(ptr, "invert_layer_pass_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  subsub.prop(&ptr, "layer_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
+  subsub.prop(&ptr, "invert_layer_pass_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 }
 
-void draw_material_filter_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA *ptr)
+void draw_material_filter_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA &ptr)
 {
-  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_Object, ptr->owner_id);
+  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_Object, ptr.owner_id);
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
-  const bool use_material_pass = RNA_boolean_get(ptr, "use_material_pass_filter");
+  const bool use_material_pass = RNA_boolean_get(&ptr, "use_material_pass_filter");
 
   layout.use_property_split_set(true);
 
@@ -147,35 +147,35 @@ void draw_material_filter_settings(const bContext * /*C*/, ui::Layout &layout, P
   ui::Layout *row = &col.row(true);
   row->use_property_decorate_set(false);
   row->prop_search(
-      ptr, "material_filter", &obj_data_ptr, "materials", std::nullopt, ICON_SHADING_TEXTURE);
+      &ptr, "material_filter", &obj_data_ptr, "materials", std::nullopt, ICON_SHADING_TEXTURE);
   ui::Layout *sub = &row->row(true);
-  sub->prop(ptr, "invert_material_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  sub->prop(&ptr, "invert_material_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 
   row = &col.row(true, IFACE_("Material Pass"));
   row->use_property_decorate_set(false);
   sub = &row->row(true);
-  sub->prop(ptr, "use_material_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
+  sub->prop(&ptr, "use_material_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
   ui::Layout &subsub = sub->row(true);
   subsub.active_set(use_material_pass);
-  subsub.prop(ptr, "material_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
-  subsub.prop(ptr, "invert_material_pass_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  subsub.prop(&ptr, "material_pass_filter", UI_ITEM_NONE, "", ICON_NONE);
+  subsub.prop(&ptr, "invert_material_pass_filter", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 }
 
-void draw_vertex_group_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA *ptr)
+void draw_vertex_group_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA &ptr)
 {
-  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_Object, ptr->owner_id);
-  bool has_vertex_group = RNA_string_length(ptr, "vertex_group_name") != 0;
+  PointerRNA ob_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_Object, ptr.owner_id);
+  bool has_vertex_group = RNA_string_length(&ptr, "vertex_group_name") != 0;
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(true);
   ui::Layout &row = col.row(true);
   row.use_property_decorate_set(false);
-  row.prop_search(ptr, "vertex_group_name", &ob_ptr, "vertex_groups", std::nullopt, ICON_NONE);
+  row.prop_search(&ptr, "vertex_group_name", &ob_ptr, "vertex_groups", std::nullopt, ICON_NONE);
   ui::Layout &sub = row.row(true);
   sub.active_set(has_vertex_group);
   sub.use_property_decorate_set(false);
-  sub.prop(ptr, "invert_vertex_group", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  sub.prop(&ptr, "invert_vertex_group", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 }
 
 void draw_custom_curve_settings(const bContext * /*C*/, ui::Layout &layout, PointerRNA *ptr)
@@ -187,7 +187,7 @@ void draw_custom_curve_settings(const bContext * /*C*/, ui::Layout &layout, Poin
   row.use_property_decorate_set(false);
   row.prop(ptr, "use_custom_curve", UI_ITEM_NONE, IFACE_("Custom Curve"), ICON_NONE);
   if (use_custom_curve) {
-    template_curve_mapping(&layout,
+    template_curve_mapping(layout,
                            ptr,
                            "custom_curve",
                            ui::CurveMappingLabels::None,
@@ -206,9 +206,9 @@ void draw_custom_curve_settings(const bContext * /*C*/, ui::Layout &layout, Poin
  */
 static Vector<int> get_grease_pencil_material_passes(const Object *ob)
 {
-  short *totcol = BKE_object_material_len_p(const_cast<Object *>(ob));
-  Vector<int> result(*totcol, 0);
-  for (short i = 0; i < *totcol; i++) {
+  const short &totcol = *BKE_object_material_len_p(*const_cast<Object *>(ob));
+  Vector<int> result(totcol, 0);
+  for (short i = 0; i < totcol; i++) {
     const Material *ma = BKE_object_material_get(const_cast<Object *>(ob), i + 1);
     if (ma) {
       /* Pass index of the grease pencil material. */
@@ -304,7 +304,7 @@ static IndexMask get_filtered_stroke_mask(const Object *ob,
   }
 
   const int material_filter_index = BKE_object_material_index_get(
-      const_cast<Object *>(ob), const_cast<Material *>(material_filter));
+      *const_cast<Object *>(ob), const_cast<Material *>(material_filter));
   const Vector<int> material_pass_by_index = get_grease_pencil_material_passes(ob);
 
   bke::AttributeAccessor attributes = curves.attributes();

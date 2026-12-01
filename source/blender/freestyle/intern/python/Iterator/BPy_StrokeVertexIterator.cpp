@@ -140,8 +140,8 @@ static PyObject *StrokeVertexIterator_iternext(BPy_StrokeVertexIterator *self)
       self->sv_it->increment();
     }
   }
-  StrokeVertex *sv = self->sv_it->operator->();
-  return BPy_StrokeVertex_from_StrokeVertex(*sv);
+  StrokeVertex &sv = *self->sv_it->operator->();
+  return BPy_StrokeVertex_from_StrokeVertex(sv);
 }
 
 /*----------------------StrokeVertexIterator methods ----------------------------*/

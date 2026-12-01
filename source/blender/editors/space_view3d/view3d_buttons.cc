@@ -207,7 +207,7 @@ struct TransformProperties {
 
 /** \} */
 
-static TransformProperties *v3d_transform_props_ensure(View3D *v3d);
+static TransformProperties *v3d_transform_props_ensure(View3D &v3d);
 
 /* -------------------------------------------------------------------- */
 /** \name Panel Interaction
@@ -216,28 +216,28 @@ static TransformProperties *v3d_transform_props_ensure(View3D *v3d);
  * \{ */
 
 /** The view may be gone when the interaction ends, hence the null check. */
-static void coords_orig_free(const bContext *C)
+static void coords_orig_free(const bContext &C)
 {
   if (View3D *v3d = CTX_wm_view3d(C)) {
-    v3d_transform_props_ensure(v3d)->coords_orig.reset();
+    v3d_transform_props_ensure(*v3d)->coords_orig.reset();
   }
 }
 
-static void *transform_panel_interaction_begin_fn(bContext *C,
-                                                  const ui::BlockInteraction_Params *params,
+static void *transform_panel_interaction_begin_fn(const bContext *C,
+                                                  const ui::BlockInteraction_Params &params,
                                                   void *arg1)
 {
-  const bool is_median = params->unique_retval_ids.contains(B_TRANSFORM_PANEL_MEDIAN);
-  const bool is_elem_dims = params->unique_retval_ids.contains(B_TRANSFORM_PANEL_ELEM_DIMS);
+  const bool is_median = params.unique_retval_ids.contains(B_TRANSFORM_PANEL_MEDIAN);
+  const bool is_elem_dims = params.unique_retval_ids.contains(B_TRANSFORM_PANEL_ELEM_DIMS);
   if (!(is_median || is_elem_dims)) {
     return nullptr;
   }
 
   /* Paranoid, an unfinished drag would scale from stale coordinates. */
-  coords_orig_free(C);
+  coords_orig_free(*C);
 
-  Object *ob = static_cast<Object *>(arg1);
-  if (ob->type != OB_MESH) {
+  Object &ob = *static_cast<Object *>(arg1);
+  if (ob.type != OB_MESH) {
     return nullptr;
   }
   BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
@@ -266,53 +266,54 @@ static void *transform_panel_interaction_begin_fn(bContext *C,
    * a non-uniform scale doesn't, so every face touching the selection is needed. */
   BMPartialUpdate *bmpinfo;
   if (is_elem_dims) {
-    bmpinfo = BM_mesh_partial_create_from_verts(*bm, update_params, verts_mask, verts_mask_count);
+    bmpinfo = &BM_mesh_partial_create_from_verts(*bm, update_params, verts_mask, verts_mask_count);
   }
   else {
     /* The mask is looked up by vertex index. */
-    BM_mesh_elem_index_ensure(bm, BM_VERT);
-    bmpinfo = BM_mesh_partial_create_from_verts_group_single(
+    BM_mesh_elem_index_ensure(*bm, BM_VERT);
+    bmpinfo = &BM_mesh_partial_create_from_verts_group_single(
         *bm, update_params, verts_mask, verts_mask_count);
   }
 
   return bmpinfo;
 }
 
-static void transform_panel_interaction_end_fn(bContext *C,
-                                               const ui::BlockInteraction_Params * /*params*/,
+static void transform_panel_interaction_end_fn(const bContext *C,
+                                               const ui::BlockInteraction_Params & /*params*/,
                                                void * /*arg1*/,
                                                void *user_data)
 {
-  coords_orig_free(C);
+  coords_orig_free(*C);
 
-  BMPartialUpdate *bmpinfo = static_cast<BMPartialUpdate *>(user_data);
+  const BMPartialUpdate *bmpinfo = static_cast<BMPartialUpdate *>(user_data);
   if (bmpinfo == nullptr) {
     return;
   }
   BM_mesh_partial_destroy(bmpinfo);
 }
 
-static void transform_panel_interaction_update_fn(bContext *C,
-                                                  const ui::BlockInteraction_Params * /*params*/,
+static void transform_panel_interaction_update_fn(const bContext *C,
+                                                  const ui::BlockInteraction_Params & /*params*/,
                                                   void *arg1,
                                                   void *user_data)
 {
-  BMPartialUpdate *bmpinfo = static_cast<BMPartialUpdate *>(user_data);
+  const BMPartialUpdate *bmpinfo = static_cast<BMPartialUpdate *>(user_data);
   if (bmpinfo == nullptr) {
     return;
   }
 
-  View3D *v3d = CTX_wm_view3d(C);
-  TransformProperties *tfp = v3d_transform_props_ensure(v3d);
-  if (tfp->tag_for_update == false) {
+  View3D &v3d = *CTX_wm_view3d(*C);
+  TransformProperties &tfp = *v3d_transform_props_ensure(v3d);
+  if (tfp.tag_for_update == false) {
     return;
   }
-  tfp->tag_for_update = false;
+  tfp.tag_for_update = false;
 
-  Object *ob = static_cast<Object *>(arg1);
-  EditMesh *em = BKE_editmesh_from_object(ob);
+  Object &ob = *static_cast<Object *>(arg1);
+  EditMesh &em = *BKE_editmesh_from_object(ob);
 
-  BKE_editmesh_looptris_and_normals_calc_with_partial(em, BKE_editmesh_bmesh_ensure(ob), bmpinfo);
+  BKE_editmesh_looptris_and_normals_calc_with_partial(
+      em, *BKE_editmesh_bmesh_ensure(&ob), *bmpinfo);
 }
 
 /** \} */
@@ -473,9 +474,9 @@ static float compute_scale_factor(const float ve_median, const float median)
  * copy directly the value instead of applying the diff or scale factor.
  * Avoids some glitches when going e.g. from 3 to 0.0001 (see #37327).
  */
-static void apply_raw_diff(float *val, const int tot, const float ve_median, const float median)
+static void apply_raw_diff(float &val, const int tot, const float ve_median, const float median)
 {
-  *val = (tot == 1) ? ve_median : (*val + median);
+  val = (tot == 1) ? ve_median : (val + median);
 }
 
 static void apply_raw_diff_v3(float val[3],
@@ -492,13 +493,13 @@ static void apply_raw_diff_v3(float val[3],
 }
 
 static void apply_scale_factor(
-    float *val, const int tot, const float ve_median, const float median, const float sca)
+    float &val, const int tot, const float ve_median, const float median, const float sca)
 {
   if (tot == 1 || ve_median == median) {
-    *val = ve_median;
+    val = ve_median;
   }
   else {
-    *val *= sca;
+    val *= sca;
   }
 }
 
@@ -526,19 +527,19 @@ static void apply_scale_factor_clamp(float *val,
 /** \name Transform Properties
  * \{ */
 
-static TransformProperties *v3d_transform_props_ensure(View3D *v3d)
+static TransformProperties *v3d_transform_props_ensure(View3D &v3d)
 {
-  if (v3d->runtime.properties_storage == nullptr) {
-    TransformProperties *tfp = MEM_new<TransformProperties>("TransformProperties");
+  if (v3d.runtime.properties_storage == nullptr) {
+    TransformProperties &tfp = *MEM_new<TransformProperties>("TransformProperties");
     /* Construct C++ structures in otherwise zero initialized struct. */
-    new (tfp) TransformProperties();
+    new (&tfp) TransformProperties();
 
-    v3d->runtime.properties_storage = tfp;
-    v3d->runtime.properties_storage_free = [](void *properties_storage) {
+    v3d.runtime.properties_storage = &tfp;
+    v3d.runtime.properties_storage_free = [](void *properties_storage) {
       MEM_delete(static_cast<TransformProperties *>(properties_storage));
     };
   }
-  return static_cast<TransformProperties *>(v3d->runtime.properties_storage);
+  return static_cast<TransformProperties *>(v3d.runtime.properties_storage);
 }
 
 /** \} */
@@ -749,14 +750,14 @@ static bool apply_to_curves_point_selection(const int tot,
 
       curve_selection.foreach_index([&](const int point) {
         if (is_nurbs && median.nurbs_weight) {
-          apply_raw_diff(&nurbs_weights[point], tot, ve_median.nurbs_weight, median.nurbs_weight);
+          apply_raw_diff(nurbs_weights[point], tot, ve_median.nurbs_weight, median.nurbs_weight);
           nurbs_weights[point] = math::clamp(nurbs_weights[point], 0.01f, 100.0f);
         }
         if (median.radius) {
-          apply_raw_diff(&radius[point], tot, ve_median.radius, median.radius);
+          apply_raw_diff(radius[point], tot, ve_median.radius, median.radius);
         }
         if (median.tilt) {
-          apply_raw_diff(&tilt[point], tot, ve_median.tilt, median.tilt);
+          apply_raw_diff(tilt[point], tot, ve_median.tilt, median.tilt);
         }
         if (update_location) {
           apply_raw_diff_v3(positions[point], tot, ve_median_location, median_location);
@@ -1037,15 +1038,15 @@ static void calc_median_bmesh(BMesh &bm,
   BMIter iter;
 
   const int cd_vert_bweight_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
+      bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
   const int cd_vert_crease_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_FLOAT, "crease_vert");
+      bm.vdata, CD_PROP_FLOAT, "crease_vert");
   const int cd_vert_skin_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+      bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
   const int cd_edge_bweight_offset = CustomData_get_offset_named(
-      &bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
+      bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
   const int cd_edge_crease_offset = CustomData_get_offset_named(
-      &bm.edata, CD_PROP_FLOAT, "crease_edge");
+      bm.edata, CD_PROP_FLOAT, "crease_edge");
 
   if (bm.totvertsel) {
     BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
@@ -1062,9 +1063,9 @@ static void calc_median_bmesh(BMesh &bm,
         }
 
         if (cd_vert_skin_offset != -1) {
-          const float2 *radius = static_cast<const float2 *>(
+          const float2 &radius = *static_cast<const float2 *>(
               BM_ELEM_CD_GET_VOID_P(eve, cd_vert_skin_offset));
-          add_v2_v2(median.skin, *radius);
+          add_v2_v2(median.skin, radius);
         }
       }
     }
@@ -1119,21 +1120,21 @@ static void apply_median_to_bmesh(BMesh &bm,
 
   if (apply_vcos || median.bv_weight || median.v_crease || median.skin[0] || median.skin[1]) {
     if (median.bv_weight) {
-      if (!CustomData_has_layer_named(&bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert")) {
-        BM_data_layer_add_named(&bm, &bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
+      if (!CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert")) {
+        BM_data_layer_add_named(bm, bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
       }
       cd_vert_bweight_offset = CustomData_get_offset_named(
-          &bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
+          bm.vdata, CD_PROP_FLOAT, "bevel_weight_vert");
       BLI_assert(cd_vert_bweight_offset != -1);
 
       scale_bv_weight = compute_scale_factor(ve_median.bv_weight, median.bv_weight);
     }
 
     if (median.v_crease) {
-      if (!CustomData_has_layer_named(&bm.vdata, CD_PROP_FLOAT, "crease_vert")) {
-        BM_data_layer_add_named(&bm, &bm.vdata, CD_PROP_FLOAT, "crease_vert");
+      if (!CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT, "crease_vert")) {
+        BM_data_layer_add_named(bm, bm.vdata, CD_PROP_FLOAT, "crease_vert");
       }
-      cd_vert_crease_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, "crease_vert");
+      cd_vert_crease_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, "crease_vert");
       BLI_assert(cd_vert_crease_offset != -1);
 
       scale_v_crease = compute_scale_factor(ve_median.v_crease, median.v_crease);
@@ -1142,7 +1143,7 @@ static void apply_median_to_bmesh(BMesh &bm,
     for (int i = 0; i < 2; i++) {
       if (median.skin[i]) {
         cd_vert_skin_offset = CustomData_get_offset_named(
-            &bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+            bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
         BLI_assert(cd_vert_skin_offset != -1);
 
         if (ve_median.skin[i] != median.skin[i]) {
@@ -1173,7 +1174,7 @@ static void apply_median_to_bmesh(BMesh &bm,
           for (int i = 0; i < 2; i++) {
             if (median.skin[i] != 0.0f) {
               apply_scale_factor(
-                  &(*radius)[i], tot, ve_median.skin[i], median.skin[i], scale_skin[i]);
+                  (*radius)[i], tot, ve_median.skin[i], median.skin[i], scale_skin[i]);
             }
           }
         }
@@ -1185,21 +1186,21 @@ static void apply_median_to_bmesh(BMesh &bm,
 
   if (median.be_weight || median.e_crease) {
     if (median.be_weight) {
-      if (!CustomData_has_layer_named(&bm.edata, CD_PROP_FLOAT, "bevel_weight_edge")) {
-        BM_data_layer_add_named(&bm, &bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
+      if (!CustomData_has_layer_named(bm.edata, CD_PROP_FLOAT, "bevel_weight_edge")) {
+        BM_data_layer_add_named(bm, bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
       }
       cd_edge_bweight_offset = CustomData_get_offset_named(
-          &bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
+          bm.edata, CD_PROP_FLOAT, "bevel_weight_edge");
       BLI_assert(cd_edge_bweight_offset != -1);
 
       scale_be_weight = compute_scale_factor(ve_median.be_weight, median.be_weight);
     }
 
     if (median.e_crease) {
-      if (!CustomData_has_layer_named(&bm.edata, CD_PROP_FLOAT, "crease_edge")) {
-        BM_data_layer_add_named(&bm, &bm.edata, CD_PROP_FLOAT, "crease_edge");
+      if (!CustomData_has_layer_named(bm.edata, CD_PROP_FLOAT, "crease_edge")) {
+        BM_data_layer_add_named(bm, bm.edata, CD_PROP_FLOAT, "crease_edge");
       }
-      cd_edge_crease_offset = CustomData_get_offset_named(&bm.edata, CD_PROP_FLOAT, "crease_edge");
+      cd_edge_crease_offset = CustomData_get_offset_named(bm.edata, CD_PROP_FLOAT, "crease_edge");
       BLI_assert(cd_edge_crease_offset != -1);
 
       scale_e_crease = compute_scale_factor(ve_median.e_crease, median.e_crease);
@@ -1223,7 +1224,7 @@ static void apply_median_to_bmesh(BMesh &bm,
 }
 
 static void v3d_editvertex_buts(
-    const bContext *C, ui::Layout *layout, View3D *v3d, Object *ob, float lim)
+    const bContext *C, ui::Layout *layout, View3D &v3d, Object &ob, float lim)
 {
   ui::Block *block = (layout) ? layout->absolute().block() : nullptr;
   TransformProperties *tfp = v3d_transform_props_ensure(v3d);
@@ -1240,42 +1241,40 @@ static void v3d_editvertex_buts(
   tot = totedgedata = totcurvedata = totlattdata = totcurvebweight = 0;
 
   /* Measure the bounds in the space the dimensions are shown in, null for local. */
-  const float4x4 *bounds_matrix = (v3d->flag & V3D_GLOBAL_STATS) ? &ob->object_to_world() :
-                                                                   nullptr;
+  const float4x4 *bounds_matrix = (v3d.flag & V3D_GLOBAL_STATS) ? &ob.object_to_world() : nullptr;
   Bounds<float3> select_bounds = median_bounds_init();
 
-  if (ob->type == OB_MESH) {
+  if (ob.type == OB_MESH) {
     TransformMedian_Mesh &median = median_basis.mesh;
-    Mesh *mesh = id_cast<Mesh *>(ob->data);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-    calc_median_bmesh(*bm, bounds_matrix, median, select_bounds, tot, totedgedata);
+    Mesh *mesh = id_cast<Mesh *>(ob.data);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(mesh);
+    calc_median_bmesh(bm, bounds_matrix, median, select_bounds, tot, totedgedata);
 
     has_meshdata = (tot || totedgedata);
-    has_skinradius = CustomData_has_layer_named(
-        &bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+    has_skinradius = CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
   }
-  else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-    TransformMedian_Curve *median = &median_basis.curve;
-    Curve *cu = id_cast<Curve *>(ob->data);
+  else if (ELEM(ob.type, OB_CURVES_LEGACY, OB_SURF)) {
+    TransformMedian_Curve &median = median_basis.curve;
+    Curve &cu = *id_cast<Curve *>(ob.data);
     BPoint *bp;
     BezTriple *bezt;
     int a;
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+    ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
     StructRNA *seltype = nullptr;
     void *selp = nullptr;
 
-    for (Nurb &nu : *nurbs) {
+    for (Nurb &nu : nurbs) {
       if (nu.type == CU_BEZIER) {
         bezt = nu.bezt;
         a = nu.pntsu;
         while (a--) {
           if (bezt->f2 & SELECT) {
-            median_bounds_add(median->location, select_bounds, bounds_matrix, bezt->vec[1]);
+            median_bounds_add(median.location, select_bounds, bounds_matrix, bezt->vec[1]);
             tot++;
             totcurvebezt++;
-            median->weight += bezt->weight;
-            median->radius += bezt->radius;
-            median->tilt += bezt->tilt;
+            median.weight += bezt->weight;
+            median.radius += bezt->radius;
+            median.tilt += bezt->tilt;
             if (!totcurvedata) { /* I.e. first time... */
               selp = bezt;
               seltype = RNA_BezierSplinePoint;
@@ -1284,11 +1283,11 @@ static void v3d_editvertex_buts(
           }
           else {
             if (bezt->f1 & SELECT) {
-              median_bounds_add(median->location, select_bounds, bounds_matrix, bezt->vec[0]);
+              median_bounds_add(median.location, select_bounds, bounds_matrix, bezt->vec[0]);
               tot++;
             }
             if (bezt->f3 & SELECT) {
-              median_bounds_add(median->location, select_bounds, bounds_matrix, bezt->vec[2]);
+              median_bounds_add(median.location, select_bounds, bounds_matrix, bezt->vec[2]);
               tot++;
             }
           }
@@ -1300,13 +1299,13 @@ static void v3d_editvertex_buts(
         a = nu.pntsu * nu.pntsv;
         while (a--) {
           if (bp->f1 & SELECT) {
-            median_bounds_add(median->location, select_bounds, bounds_matrix, bp->vec);
-            median->b_weight += bp->vec[3];
+            median_bounds_add(median.location, select_bounds, bounds_matrix, bp->vec);
+            median.b_weight += bp->vec[3];
             totcurvebweight++;
             tot++;
-            median->weight += bp->weight;
-            median->radius += bp->radius;
-            median->tilt += bp->tilt;
+            median.weight += bp->weight;
+            median.radius += bp->radius;
+            median.tilt += bp->tilt;
             if (!totcurvedata) { /* I.e. first time... */
               selp = bp;
               seltype = RNA_SplinePoint;
@@ -1319,24 +1318,24 @@ static void v3d_editvertex_buts(
     }
 
     if (totcurvedata == 1) {
-      data_ptr = RNA_pointer_create_discrete(&cu->id, seltype, selp);
+      data_ptr = RNA_pointer_create_discrete(&cu.id, seltype, selp);
     }
   }
-  else if (ob->type == OB_LATTICE) {
-    Lattice *lt = id_cast<Lattice *>(ob->data);
-    TransformMedian_Lattice *median = &median_basis.lattice;
+  else if (ob.type == OB_LATTICE) {
+    Lattice &lt = *id_cast<Lattice *>(ob.data);
+    TransformMedian_Lattice &median = median_basis.lattice;
     BPoint *bp;
     int a;
     StructRNA *seltype = nullptr;
     void *selp = nullptr;
 
-    a = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv * lt->editlatt->latt->pntsw;
-    bp = lt->editlatt->latt->def;
+    a = lt.editlatt->latt->pntsu * lt.editlatt->latt->pntsv * lt.editlatt->latt->pntsw;
+    bp = lt.editlatt->latt->def;
     while (a--) {
       if (bp->f1 & SELECT) {
-        median_bounds_add(median->location, select_bounds, bounds_matrix, bp->vec);
+        median_bounds_add(median.location, select_bounds, bounds_matrix, bp->vec);
         tot++;
-        median->weight += bp->weight;
+        median.weight += bp->weight;
         if (!totlattdata) { /* I.e. first time... */
           selp = bp;
           seltype = RNA_LatticePoint;
@@ -1347,17 +1346,17 @@ static void v3d_editvertex_buts(
     }
 
     if (totlattdata == 1) {
-      data_ptr = RNA_pointer_create_discrete(&lt->id, seltype, selp);
+      data_ptr = RNA_pointer_create_discrete(&lt.id, seltype, selp);
     }
   }
-  else if (ELEM(ob->type, OB_GREASE_PENCIL, OB_CURVES)) {
+  else if (ELEM(ob.type, OB_GREASE_PENCIL, OB_CURVES)) {
     CurvesPointSelectionStatus status;
 
-    if (ob->type == OB_GREASE_PENCIL) {
+    if (ob.type == OB_GREASE_PENCIL) {
       using namespace ed::greasepencil;
       using namespace ed::curves;
-      Scene &scene = *CTX_data_scene(C);
-      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+      const Scene &scene = *CTX_data_scene(C);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
       Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
       status = threading::parallel_reduce(
@@ -1369,7 +1368,7 @@ static void v3d_editvertex_buts(
             for (const int drawing : range) {
               const MutableDrawingInfo &info = drawings[drawing];
               const float4x4 grease_pencil_layer_to_object =
-                  grease_pencil.layer(info.layer_index).to_object_space(*ob);
+                  grease_pencil.layer(info.layer_index).to_object_space(ob);
               if (grease_pencil_layer_is_skipped(grease_pencil_layer_to_object)) {
                 continue;
               }
@@ -1384,7 +1383,7 @@ static void v3d_editvertex_buts(
     }
     else {
       using namespace ed::curves;
-      const Curves &curves_id = *id_cast<Curves *>(ob->data);
+      const Curves &curves_id = *id_cast<Curves *>(ob.data);
       status = init_curves_point_selection_status(
           curves_id.geometry.wrap(), nullptr, bounds_matrix);
     }
@@ -1414,22 +1413,22 @@ static void v3d_editvertex_buts(
 
   /* Location, X/Y/Z */
   mul_v3_fl(median_basis.generic.location, 1.0f / float(tot));
-  if (v3d->flag & V3D_GLOBAL_STATS) {
-    mul_m4_v3(ob->object_to_world().ptr(), median_basis.generic.location);
+  if (v3d.flag & V3D_GLOBAL_STATS) {
+    mul_m4_v3(ob.object_to_world().ptr(), median_basis.generic.location);
   }
 
   if (has_meshdata) {
-    TransformMedian_Mesh *median = &median_basis.mesh;
+    TransformMedian_Mesh &median = median_basis.mesh;
     if (totedgedata) {
-      median->e_crease /= float(totedgedata);
-      median->be_weight /= float(totedgedata);
+      median.e_crease /= float(totedgedata);
+      median.be_weight /= float(totedgedata);
     }
     if (tot) {
-      median->bv_weight /= float(tot);
-      median->v_crease /= float(tot);
+      median.bv_weight /= float(tot);
+      median.v_crease /= float(tot);
       if (has_skinradius) {
-        median->skin[0] /= float(tot);
-        median->skin[1] /= float(tot);
+        median.skin[0] /= float(tot);
+        median.skin[1] /= float(tot);
       }
     }
   }
@@ -1442,17 +1441,17 @@ static void v3d_editvertex_buts(
     median.tilt /= total_curve_points_data;
   }
   else if (totcurvedata) {
-    TransformMedian_Curve *median = &median_basis.curve;
+    TransformMedian_Curve &median = median_basis.curve;
     if (totcurvebweight) {
-      median->b_weight /= float(totcurvebweight);
+      median.b_weight /= float(totcurvebweight);
     }
-    median->weight /= float(totcurvedata);
-    median->radius /= float(totcurvedata);
-    median->tilt /= float(totcurvedata);
+    median.weight /= float(totcurvedata);
+    median.radius /= float(totcurvedata);
+    median.tilt /= float(totcurvedata);
   }
   else if (totlattdata) {
-    TransformMedian_Lattice *median = &median_basis.lattice;
-    median->weight /= float(totlattdata);
+    TransformMedian_Lattice &median = median_basis.lattice;
+    median.weight /= float(totlattdata);
   }
 
   if (block) { /* buttons */
@@ -1470,13 +1469,13 @@ static void v3d_editvertex_buts(
     tfp->ve_dims = select_bounds.size();
     tfp->ve_dims_prev = tfp->ve_dims;
 
-    block_align_begin(block);
+    block_align_begin(*block);
     if (tot == 1) {
       if (totcurvedata) {
         /* Curve */
         c = IFACE_("Control Point:");
       }
-      else if (ELEM(ob->type, OB_CURVES, OB_GREASE_PENCIL)) {
+      else if (ELEM(ob.type, OB_CURVES, OB_GREASE_PENCIL)) {
         c = IFACE_("Point:");
       }
       else {
@@ -1489,75 +1488,75 @@ static void v3d_editvertex_buts(
     }
     uiDefBut(block, ui::ButtonType::Label, c, 0, yi -= buth, butw, buth, nullptr, 0, 0, "");
 
-    block_align_begin(block);
+    block_align_begin(*block);
 
     /* Should be no need to translate these. */
-    but = uiDefButV(block,
-                    ui::ButtonType::Num,
-                    IFACE_("X:"),
-                    0,
-                    yi -= buth,
-                    butw,
-                    buth,
-                    &tfp->ve_median.generic.location[0],
-                    -lim,
-                    lim,
-                    "");
-    button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-    button_number_step_size_set(but, 10);
-    button_number_precision_set(but, RNA_TRANSLATION_PREC_DEFAULT);
-    button_unit_type_set(but, PROP_UNIT_LENGTH);
-    but = uiDefButV(block,
-                    ui::ButtonType::Num,
-                    IFACE_("Y:"),
-                    0,
-                    yi -= buth,
-                    butw,
-                    buth,
-                    &tfp->ve_median.generic.location[1],
-                    -lim,
-                    lim,
-                    "");
-    button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-    button_number_step_size_set(but, 10);
-    button_number_precision_set(but, RNA_TRANSLATION_PREC_DEFAULT);
-    button_unit_type_set(but, PROP_UNIT_LENGTH);
-    but = uiDefButV(block,
-                    ui::ButtonType::Num,
-                    IFACE_("Z:"),
-                    0,
-                    yi -= buth,
-                    butw,
-                    buth,
-                    &tfp->ve_median.generic.location[2],
-                    -lim,
-                    lim,
-                    "");
-    button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-    button_number_step_size_set(but, 10);
-    button_number_precision_set(but, RNA_TRANSLATION_PREC_DEFAULT);
-    button_unit_type_set(but, PROP_UNIT_LENGTH);
+    but = &uiDefButV(block,
+                     ui::ButtonType::Num,
+                     IFACE_("X:"),
+                     0,
+                     yi -= buth,
+                     butw,
+                     buth,
+                     &tfp->ve_median.generic.location[0],
+                     -lim,
+                     lim,
+                     "");
+    button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+    button_number_step_size_set(*but, 10);
+    button_number_precision_set(*but, RNA_TRANSLATION_PREC_DEFAULT);
+    button_unit_type_set(*but, PROP_UNIT_LENGTH);
+    but = &uiDefButV(block,
+                     ui::ButtonType::Num,
+                     IFACE_("Y:"),
+                     0,
+                     yi -= buth,
+                     butw,
+                     buth,
+                     &tfp->ve_median.generic.location[1],
+                     -lim,
+                     lim,
+                     "");
+    button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+    button_number_step_size_set(*but, 10);
+    button_number_precision_set(*but, RNA_TRANSLATION_PREC_DEFAULT);
+    button_unit_type_set(*but, PROP_UNIT_LENGTH);
+    but = &uiDefButV(block,
+                     ui::ButtonType::Num,
+                     IFACE_("Z:"),
+                     0,
+                     yi -= buth,
+                     butw,
+                     buth,
+                     &tfp->ve_median.generic.location[2],
+                     -lim,
+                     lim,
+                     "");
+    button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+    button_number_step_size_set(*but, 10);
+    button_number_precision_set(*but, RNA_TRANSLATION_PREC_DEFAULT);
+    button_unit_type_set(*but, PROP_UNIT_LENGTH);
 
     if (totcurvebweight == tot) {
-      float &weight = ELEM(ob->type, OB_CURVES, OB_GREASE_PENCIL) ?
+      float &weight = ELEM(ob.type, OB_CURVES, OB_GREASE_PENCIL) ?
                           tfp->ve_median.curves.nurbs_weight :
                           tfp->ve_median.curve.b_weight;
-      but = uiDefButV(block,
-                      ui::ButtonType::Num,
-                      IFACE_("W:"),
-                      0,
-                      yi -= buth,
-                      butw,
-                      buth,
-                      &weight,
-                      0.01,
-                      100.0,
-                      "");
-      button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-      button_number_step_size_set(but, 1);
-      button_number_precision_set(but, 3);
+      but = &uiDefButV(block,
+                       ui::ButtonType::Num,
+                       IFACE_("W:"),
+                       0,
+                       yi -= buth,
+                       butw,
+                       buth,
+                       &weight,
+                       0.01,
+                       100.0,
+                       "");
+      button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+      button_number_step_size_set(*but, 1);
+      button_number_precision_set(*but, 3);
     }
-    block_align_end(block);
+    block_align_end(*block);
 
     /* A single point always has a zero size, the buttons would only show zeros. */
     if (tot > 1) {
@@ -1575,29 +1574,29 @@ static void v3d_editvertex_buts(
                0,
                "");
 
-      block_align_begin(block);
+      block_align_begin(*block);
       for (int i = 0; i < 3; i++) {
         const char text[3] = {char('X' + i), ':', '\0'};
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        text,
-                        0,
-                        yi -= buth,
-                        butw,
-                        buth,
-                        &tfp->ve_dims[i],
-                        0.0f,
-                        lim,
-                        dims_tip);
-        button_retval_set(but, B_TRANSFORM_PANEL_ELEM_DIMS);
-        button_number_step_size_set(but, 10);
-        button_number_precision_set(but, 3);
-        button_unit_type_set(but, PROP_UNIT_LENGTH);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         text,
+                         0,
+                         yi -= buth,
+                         butw,
+                         buth,
+                         &tfp->ve_dims[i],
+                         0.0f,
+                         lim,
+                         dims_tip);
+        button_retval_set(*but, B_TRANSFORM_PANEL_ELEM_DIMS);
+        button_number_step_size_set(*but, 10);
+        button_number_precision_set(*but, 3);
+        button_unit_type_set(*but, PROP_UNIT_LENGTH);
       }
-      block_align_end(block);
+      block_align_end(*block);
     }
 
-    block_align_begin(block);
+    block_align_begin(*block);
     but = uiDefButBit(block,
                       ui::ButtonType::Toggle,
                       V3D_GLOBAL_STATS,
@@ -1606,11 +1605,11 @@ static void v3d_editvertex_buts(
                       yi -= buth + but_margin,
                       100,
                       buth,
-                      &v3d->flag,
+                      &v3d.flag,
                       0,
                       0,
                       TIP_("Displays global values"));
-    ui::button_func_set(but, [](bContext &C) { ED_area_tag_redraw(CTX_wm_area(&C)); });
+    ui::button_func_set(*but, [](const bContext &C) { ED_area_tag_redraw(CTX_wm_area(C)); });
     but = uiDefButBit(block,
                       ui::ButtonType::ToggleN,
                       V3D_GLOBAL_STATS,
@@ -1619,16 +1618,16 @@ static void v3d_editvertex_buts(
                       yi,
                       100,
                       buth,
-                      &v3d->flag,
+                      &v3d.flag,
                       0,
                       0,
                       TIP_("Displays local values"));
-    ui::button_func_set(but, [](bContext &C) { ED_area_tag_redraw(CTX_wm_area(&C)); });
-    block_align_end(block);
+    ui::button_func_set(*but, [](const bContext &C) { ED_area_tag_redraw(CTX_wm_area(C)); });
+    block_align_end(*block);
 
     /* Meshes... */
     if (has_meshdata) {
-      TransformMedian_Mesh *ve_median = &tfp->ve_median.mesh;
+      TransformMedian_Mesh &ve_median = tfp->ve_median.mesh;
       if (tot) {
         uiDefBut(block,
                  ui::ButtonType::Label,
@@ -1642,67 +1641,67 @@ static void v3d_editvertex_buts(
                  0.0,
                  "");
         /* customdata layer added on demand */
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        tot == 1 ? IFACE_("Bevel Weight:") : IFACE_("Mean Bevel Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->bv_weight,
-                        0.0,
-                        1.0,
-                        TIP_("Vertex weight used by Bevel modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 2);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         tot == 1 ? IFACE_("Bevel Weight:") : IFACE_("Mean Bevel Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.bv_weight,
+                         0.0,
+                         1.0,
+                         TIP_("Vertex weight used by Bevel modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 2);
         /* customdata layer added on demand */
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        tot == 1 ? IFACE_("Vertex Crease:") : IFACE_("Mean Vertex Crease:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->v_crease,
-                        0.0,
-                        1.0,
-                        TIP_("Weight used by the Subdivision Surface modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 2);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         tot == 1 ? IFACE_("Vertex Crease:") : IFACE_("Mean Vertex Crease:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.v_crease,
+                         0.0,
+                         1.0,
+                         TIP_("Weight used by the Subdivision Surface modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 2);
       }
       if (has_skinradius) {
-        block_align_begin(block);
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        tot == 1 ? IFACE_("Radius X:") : IFACE_("Mean Radius X:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->skin[0],
-                        0.0,
-                        100.0,
-                        TIP_("X radius used by Skin modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        tot == 1 ? IFACE_("Radius Y:") : IFACE_("Mean Radius Y:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->skin[1],
-                        0.0,
-                        100.0,
-                        TIP_("Y radius used by Skin modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        block_align_end(block);
+        block_align_begin(*block);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         tot == 1 ? IFACE_("Radius X:") : IFACE_("Mean Radius X:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.skin[0],
+                         0.0,
+                         100.0,
+                         TIP_("X radius used by Skin modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         tot == 1 ? IFACE_("Radius Y:") : IFACE_("Mean Radius Y:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.skin[1],
+                         0.0,
+                         100.0,
+                         TIP_("Y radius used by Skin modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        block_align_end(*block);
       }
       if (totedgedata) {
         uiDefBut(block,
@@ -1717,218 +1716,218 @@ static void v3d_editvertex_buts(
                  0.0,
                  "");
         /* customdata layer added on demand */
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        totedgedata == 1 ? IFACE_("Bevel Weight:") : IFACE_("Mean Bevel Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->be_weight,
-                        0.0,
-                        1.0,
-                        TIP_("Edge weight used by Bevel modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 2);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         totedgedata == 1 ? IFACE_("Bevel Weight:") : IFACE_("Mean Bevel Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.be_weight,
+                         0.0,
+                         1.0,
+                         TIP_("Edge weight used by Bevel modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 2);
         /* customdata layer added on demand */
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        totedgedata == 1 ? IFACE_("Crease:") : IFACE_("Mean Crease:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->e_crease,
-                        0.0,
-                        1.0,
-                        TIP_("Weight used by the Subdivision Surface modifier"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 2);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         totedgedata == 1 ? IFACE_("Crease:") : IFACE_("Mean Crease:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.e_crease,
+                         0.0,
+                         1.0,
+                         TIP_("Weight used by the Subdivision Surface modifier"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 2);
       }
     }
     /* Curve or GP... */
     else if (total_curve_points_data) {
       const bool is_single = total_curve_points_data == 1;
-      TransformMedian_Curves *ve_median = &tfp->ve_median.curves;
+      TransformMedian_Curves &ve_median = tfp->ve_median.curves;
 
-      but = uiDefButV(block,
-                      ui::ButtonType::Num,
-                      is_single ? IFACE_("Radius:") : IFACE_("Mean Radius:"),
-                      0,
-                      yi -= buth + but_margin,
-                      butw,
-                      buth,
-                      &ve_median->radius,
-                      0.0,
-                      100.0,
-                      is_single ?
-                          std::nullopt :
-                          std::optional<StringRef>{TIP_("Radius of curve control points")});
-      button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-      button_number_step_size_set(but, 1);
-      button_number_precision_set(but, 3);
-      but = uiDefButV(block,
-                      ui::ButtonType::Num,
-                      is_single ? IFACE_("Tilt:") : IFACE_("Mean Tilt:"),
-                      0,
-                      yi -= buth + but_margin,
-                      butw,
-                      buth,
-                      &ve_median->tilt,
-                      -tilt_limit,
-                      tilt_limit,
-                      is_single ? std::nullopt :
-                                  std::optional<StringRef>{TIP_("Tilt of curve control points")});
-      button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-      button_number_step_size_set(but, 1);
-      button_number_precision_set(but, 3);
-      button_unit_type_set(but, PROP_UNIT_ROTATION);
+      but = &uiDefButV(block,
+                       ui::ButtonType::Num,
+                       is_single ? IFACE_("Radius:") : IFACE_("Mean Radius:"),
+                       0,
+                       yi -= buth + but_margin,
+                       butw,
+                       buth,
+                       &ve_median.radius,
+                       0.0,
+                       100.0,
+                       is_single ?
+                           std::nullopt :
+                           std::optional<StringRef>{TIP_("Radius of curve control points")});
+      button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+      button_number_step_size_set(*but, 1);
+      button_number_precision_set(*but, 3);
+      but = &uiDefButV(block,
+                       ui::ButtonType::Num,
+                       is_single ? IFACE_("Tilt:") : IFACE_("Mean Tilt:"),
+                       0,
+                       yi -= buth + but_margin,
+                       butw,
+                       buth,
+                       &ve_median.tilt,
+                       -tilt_limit,
+                       tilt_limit,
+                       is_single ? std::nullopt :
+                                   std::optional<StringRef>{TIP_("Tilt of curve control points")});
+      button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+      button_number_step_size_set(*but, 1);
+      button_number_precision_set(*but, 3);
+      button_unit_type_set(*but, PROP_UNIT_ROTATION);
     }
     /* Curve... */
     else if (totcurvedata) {
-      TransformMedian_Curve *ve_median = &tfp->ve_median.curve;
+      TransformMedian_Curve &ve_median = tfp->ve_median.curve;
       if (totcurvedata == 1) {
-        but = uiDefButR(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &data_ptr,
-                        "weight_softbody",
-                        0,
-                        0.0,
-                        1.0,
-                        std::nullopt);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        but = uiDefButR(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Radius:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &data_ptr,
-                        "radius",
-                        0,
-                        0.0,
-                        100.0,
-                        std::nullopt);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        but = uiDefButR(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Tilt:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &data_ptr,
-                        "tilt",
-                        0,
-                        -tilt_limit,
-                        tilt_limit,
-                        std::nullopt);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
+        but = &uiDefButR(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &data_ptr,
+                         "weight_softbody",
+                         0,
+                         0.0,
+                         1.0,
+                         std::nullopt);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        but = &uiDefButR(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Radius:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &data_ptr,
+                         "radius",
+                         0,
+                         0.0,
+                         100.0,
+                         std::nullopt);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        but = &uiDefButR(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Tilt:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &data_ptr,
+                         "tilt",
+                         0,
+                         -tilt_limit,
+                         tilt_limit,
+                         std::nullopt);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
       }
       else if (totcurvedata > 1) {
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Mean Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->weight,
-                        0.0,
-                        1.0,
-                        TIP_("Weight used for Soft Body Goal"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Mean Radius:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->radius,
-                        0.0,
-                        100.0,
-                        TIP_("Radius of curve control points"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Mean Tilt:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->tilt,
-                        -tilt_limit,
-                        tilt_limit,
-                        TIP_("Tilt of curve control points"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
-        button_unit_type_set(but, PROP_UNIT_ROTATION);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Mean Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.weight,
+                         0.0,
+                         1.0,
+                         TIP_("Weight used for Soft Body Goal"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Mean Radius:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.radius,
+                         0.0,
+                         100.0,
+                         TIP_("Radius of curve control points"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Mean Tilt:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.tilt,
+                         -tilt_limit,
+                         tilt_limit,
+                         TIP_("Tilt of curve control points"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
+        button_unit_type_set(*but, PROP_UNIT_ROTATION);
       }
     }
     /* Lattice... */
     else if (totlattdata) {
-      TransformMedian_Lattice *ve_median = &tfp->ve_median.lattice;
+      TransformMedian_Lattice &ve_median = tfp->ve_median.lattice;
       if (totlattdata == 1) {
-        but = uiDefButR(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &data_ptr,
-                        "weight_softbody",
-                        0,
-                        0.0,
-                        1.0,
-                        std::nullopt);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
+        but = &uiDefButR(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &data_ptr,
+                         "weight_softbody",
+                         0,
+                         0.0,
+                         1.0,
+                         std::nullopt);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
       }
       else if (totlattdata > 1) {
-        but = uiDefButV(block,
-                        ui::ButtonType::Num,
-                        IFACE_("Mean Weight:"),
-                        0,
-                        yi -= buth + but_margin,
-                        butw,
-                        buth,
-                        &ve_median->weight,
-                        0.0,
-                        1.0,
-                        TIP_("Weight used for Soft Body Goal"));
-        button_retval_set(but, B_TRANSFORM_PANEL_MEDIAN);
-        button_number_step_size_set(but, 1);
-        button_number_precision_set(but, 3);
+        but = &uiDefButV(block,
+                         ui::ButtonType::Num,
+                         IFACE_("Mean Weight:"),
+                         0,
+                         yi -= buth + but_margin,
+                         butw,
+                         buth,
+                         &ve_median.weight,
+                         0.0,
+                         1.0,
+                         TIP_("Weight used for Soft Body Goal"));
+        button_retval_set(*but, B_TRANSFORM_PANEL_MEDIAN);
+        button_number_step_size_set(*but, 1);
+        button_number_precision_set(*but, 3);
       }
     }
 
-    block_align_end(block);
+    block_align_end(*block);
 
     /* Not only for meshes, the callbacks also free the original coordinates. */
     ui::BlockInteraction_CallbackData callback_data{};
     callback_data.begin_fn = transform_panel_interaction_begin_fn;
     callback_data.end_fn = transform_panel_interaction_end_fn;
     callback_data.update_fn = transform_panel_interaction_update_fn;
-    callback_data.arg1 = ob;
-    block_interaction_set(block, &callback_data);
+    callback_data.arg1 = &ob;
+    block_interaction_set(*block, callback_data);
   }
   else {
     /* Getting here (via #do_view3d_region_buttons()) if the above buttons return
@@ -1941,10 +1940,10 @@ static void v3d_editvertex_buts(
      * for each object type below). */
     memcpy(&ve_median_basis, &tfp->ve_median, sizeof(tfp->ve_median));
 
-    if (v3d->flag & V3D_GLOBAL_STATS) {
-      invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
-      mul_m4_v3(ob->world_to_object().ptr(), median_basis.generic.location);
-      mul_m4_v3(ob->world_to_object().ptr(), ve_median_basis.generic.location);
+    if (v3d.flag & V3D_GLOBAL_STATS) {
+      invert_m4_m4(ob.runtime->world_to_object.ptr(), ob.object_to_world().ptr());
+      mul_m4_v3(ob.world_to_object().ptr(), median_basis.generic.location);
+      mul_m4_v3(ob.world_to_object().ptr(), ve_median_basis.generic.location);
     }
     sub_vn_vnvn(reinterpret_cast<float *>(&median_basis),
                 reinterpret_cast<float *>(&ve_median_basis),
@@ -1959,9 +1958,9 @@ static void v3d_editvertex_buts(
       const float3 dims_new = tfp->ve_dims;
       if ((coords_orig == nullptr) && (dims_new != tfp->ve_dims_prev)) {
         /* The first update runs before anything is scaled, so this size is the original. */
-        const Scene *scene = CTX_data_scene(C);
+        const Scene &scene = *CTX_data_scene(C);
         float3 pivot;
-        if (ed::transform::calc_pivot_pos(C, scene->toolsettings->transform_pivot_point, pivot)) {
+        if (ed::transform::calc_pivot_pos(C, scene.toolsettings->transform_pivot_point, pivot)) {
           coords_orig = &tfp->coords_orig.emplace();
           coords_orig->dims = select_bounds.size();
           coords_orig->pivot = pivot;
@@ -1970,7 +1969,7 @@ static void v3d_editvertex_buts(
       }
       if (coords_orig) {
         dims_mat = median_dims_scale_matrix_calc(
-            *ob, bounds_matrix, coords_orig->pivot, coords_orig->dims, dims_new);
+            ob, bounds_matrix, coords_orig->pivot, coords_orig->dims, dims_new);
         if (dims_mat) {
           coords_orig->coords_index = 0;
         }
@@ -1997,16 +1996,16 @@ static void v3d_editvertex_buts(
       }
     };
 
-    if ((ob->type == OB_MESH) &&
+    if ((ob.type == OB_MESH) &&
         (apply_vcos || median_basis.mesh.bv_weight || median_basis.mesh.v_crease ||
          median_basis.mesh.skin[0] || median_basis.mesh.skin[1] || median_basis.mesh.be_weight ||
          median_basis.mesh.e_crease))
     {
       const TransformMedian_Mesh &median = median_basis.mesh;
       const TransformMedian_Mesh &ve_median = ve_median_basis.mesh;
-      Mesh *mesh = id_cast<Mesh *>(ob->data);
-      BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-      apply_median_to_bmesh(*bm, median, ve_median, tot, apply_vcos, apply_coord_fn);
+      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+      apply_median_to_bmesh(bm, median, ve_median, tot, apply_vcos, apply_coord_fn);
 
       if (apply_vcos) {
         /* Tell the update callback to run. */
@@ -2014,22 +2013,22 @@ static void v3d_editvertex_buts(
       }
 
       /* We basically want the same update as in #EDBM_update(), so keep in sync. */
-      WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh->id);
+      WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh.id);
     }
-    else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF) &&
+    else if (ELEM(ob.type, OB_CURVES_LEGACY, OB_SURF) &&
              (apply_vcos || median_basis.curve.b_weight || median_basis.curve.weight ||
               median_basis.curve.radius || median_basis.curve.tilt))
     {
       const TransformMedian_Curve *median = &median_basis.curve,
                                   *ve_median = &ve_median_basis.curve;
-      Curve *cu = id_cast<Curve *>(ob->data);
+      Curve *cu = id_cast<Curve *>(ob.data);
       BPoint *bp;
       BezTriple *bezt;
       int a;
-      ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+      ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(*cu);
       const float scale_w = compute_scale_factor(ve_median->weight, median->weight);
 
-      for (Nurb &nu : *nurbs) {
+      for (Nurb &nu : nurbs) {
         if (nu.type == CU_BEZIER) {
           for (a = nu.pntsu, bezt = nu.bezt; a--; bezt++) {
             if (bezt->f2 & SELECT) {
@@ -2051,10 +2050,10 @@ static void v3d_editvertex_buts(
                 apply_scale_factor_clamp(&bezt->weight, tot, ve_median->weight, scale_w);
               }
               if (median->radius) {
-                apply_raw_diff(&bezt->radius, tot, ve_median->radius, median->radius);
+                apply_raw_diff(bezt->radius, tot, ve_median->radius, median->radius);
               }
               if (median->tilt) {
-                apply_raw_diff(&bezt->tilt, tot, ve_median->tilt, median->tilt);
+                apply_raw_diff(bezt->tilt, tot, ve_median->tilt, median->tilt);
               }
             }
             else if (apply_vcos) {
@@ -2073,42 +2072,42 @@ static void v3d_editvertex_buts(
             if (bp->f1 & SELECT) {
               apply_coord_fn(bp->vec);
               if (median->b_weight) {
-                apply_raw_diff(&bp->vec[3], tot, ve_median->b_weight, median->b_weight);
+                apply_raw_diff(bp->vec[3], tot, ve_median->b_weight, median->b_weight);
               }
               if (median->weight) {
                 apply_scale_factor_clamp(&bp->weight, tot, ve_median->weight, scale_w);
               }
               if (median->radius) {
-                apply_raw_diff(&bp->radius, tot, ve_median->radius, median->radius);
+                apply_raw_diff(bp->radius, tot, ve_median->radius, median->radius);
               }
               if (median->tilt) {
-                apply_raw_diff(&bp->tilt, tot, ve_median->tilt, median->tilt);
+                apply_raw_diff(bp->tilt, tot, ve_median->tilt, median->tilt);
               }
             }
           }
         }
         if (CU_IS_2D(cu)) {
-          BKE_nurb_project_2d(&nu);
+          BKE_nurb_project_2d(nu);
         }
         /* In the case of weight, tilt or radius (these don't change positions),
          * don't change handle types. */
         if ((nu.type == CU_BEZIER) && apply_vcos) {
-          BKE_nurb_handles_test(&nu, NURB_HANDLE_TEST_EACH, false); /* test for bezier too */
+          BKE_nurb_handles_test(nu, NURB_HANDLE_TEST_EACH, false); /* test for bezier too */
         }
         /* We basically want the same update as in #rna_Curve_update_data_id(), so keep in sync. */
         WM_main_add_notifier(NC_GEOM | ND_DATA, &cu->id);
       }
     }
-    else if ((ob->type == OB_LATTICE) && (apply_vcos || median_basis.lattice.weight)) {
+    else if ((ob.type == OB_LATTICE) && (apply_vcos || median_basis.lattice.weight)) {
       const TransformMedian_Lattice *median = &median_basis.lattice,
                                     *ve_median = &ve_median_basis.lattice;
-      Lattice *lt = id_cast<Lattice *>(ob->data);
+      Lattice &lt = *id_cast<Lattice *>(ob.data);
       BPoint *bp;
       int a;
       const float scale_w = compute_scale_factor(ve_median->weight, median->weight);
 
-      a = lt->editlatt->latt->pntsu * lt->editlatt->latt->pntsv * lt->editlatt->latt->pntsw;
-      bp = lt->editlatt->latt->def;
+      a = lt.editlatt->latt->pntsu * lt.editlatt->latt->pntsv * lt.editlatt->latt->pntsw;
+      bp = lt.editlatt->latt->def;
       while (a--) {
         if (bp->f1 & SELECT) {
           apply_coord_fn(bp->vec);
@@ -2119,22 +2118,22 @@ static void v3d_editvertex_buts(
         bp++;
       }
       /* We basically want the same update as in #rna_Lattice_update_data(), so keep in sync. */
-      WM_main_add_notifier(NC_GEOM | ND_DATA, &lt->id);
+      WM_main_add_notifier(NC_GEOM | ND_DATA, &lt.id);
     }
-    else if (ob->type == OB_GREASE_PENCIL &&
+    else if (ob.type == OB_GREASE_PENCIL &&
              (apply_vcos || median_basis.curves.nurbs_weight || median_basis.curves.radius ||
               median_basis.curves.tilt))
     {
       using namespace ed::greasepencil;
       using namespace ed::curves;
-      Scene &scene = *CTX_data_scene(C);
-      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+      const Scene &scene = *CTX_data_scene(C);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
       Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
       auto apply_drawing = [&](const MutableDrawingInfo &info) {
         bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
         const float4x4 grease_pencil_layer_to_object =
-            grease_pencil.layer(info.layer_index).to_object_space(*ob);
+            grease_pencil.layer(info.layer_index).to_object_space(ob);
         /* Must match the measurement, #tot and #coords_orig only count these points. */
         if (grease_pencil_layer_is_skipped(grease_pencil_layer_to_object)) {
           return;
@@ -2163,11 +2162,11 @@ static void v3d_editvertex_buts(
       /* We basically want the same update as in #rna_grease_pencil_update(), so keep in sync. */
       WM_main_add_notifier(NC_GPENCIL | NA_EDITED, &grease_pencil.id);
     }
-    else if (ob->type == OB_CURVES && (apply_vcos || median_basis.curves.nurbs_weight ||
-                                       median_basis.curves.radius || median_basis.curves.tilt))
+    else if (ob.type == OB_CURVES && (apply_vcos || median_basis.curves.nurbs_weight ||
+                                      median_basis.curves.radius || median_basis.curves.tilt))
     {
       using namespace ed::curves;
-      Curves &curves_id = *id_cast<Curves *>(ob->data);
+      Curves &curves_id = *id_cast<Curves *>(ob.data);
       bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       if (apply_to_curves_point_selection(tot,
                                           median_basis.curves,
@@ -2189,7 +2188,7 @@ static void v3d_editvertex_buts(
       coords_orig->is_stored = true;
     }
 
-    DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(ob.data, ID_RECALC_GEOMETRY);
   }
 
   // ED_undo_push(C, "Transform properties");
@@ -2203,12 +2202,12 @@ static void v3d_editvertex_buts(
 /** \name Object Dimension Buttons
  * \{ */
 
-static void v3d_object_dimension_buts(bContext *C, ui::Layout *layout, View3D *v3d, Object *ob)
+static void v3d_object_dimension_buts(bContext *C, ui::Layout *layout, View3D &v3d, Object &ob)
 {
   ui::Block *block = (layout) ? layout->block() : nullptr;
   ui::Layout *sub_layout = layout ? &layout->absolute(false) : nullptr;
   TransformProperties *tfp = v3d_transform_props_ensure(v3d);
-  const bool is_editable = ID_IS_EDITABLE(&ob->id);
+  const bool is_editable = ID_IS_EDITABLE(&ob.id);
 
   if (block) {
     BLI_assert(C == nullptr);
@@ -2218,8 +2217,8 @@ static void v3d_object_dimension_buts(bContext *C, ui::Layout *layout, View3D *v
 
     BKE_object_dimensions_eval_cached_get(ob, tfp->ob_dims);
     copy_v3_v3(tfp->ob_dims_orig, tfp->ob_dims);
-    copy_v3_v3(tfp->ob_scale_orig, ob->scale);
-    copy_m4_m4(tfp->ob_obmat_orig, ob->object_to_world().ptr());
+    copy_v3_v3(tfp->ob_scale_orig, ob.scale);
+    copy_m4_m4(tfp->ob_obmat_orig, ob.object_to_world().ptr());
 
     if (!is_editable && sub_layout) {
       sub_layout->enabled_set(false);
@@ -2236,31 +2235,31 @@ static void v3d_object_dimension_buts(bContext *C, ui::Layout *layout, View3D *v
              0,
              0,
              "");
-    block_align_begin(block);
+    block_align_begin(*block);
     const float lim = FLT_MAX;
     for (int i = 0; i < 3; i++) {
       ui::Button *but;
       const char text[3] = {char('X' + i), ':', '\0'};
-      but = uiDefButV(block,
-                      ui::ButtonType::Num,
-                      text,
-                      0,
-                      yi -= buth,
-                      butw,
-                      buth,
-                      &(tfp->ob_dims[i]),
-                      0.0f,
-                      lim,
-                      "");
-      button_retval_set(but, B_TRANSFORM_PANEL_OBJECT_DIMS);
-      button_number_step_size_set(but, 10);
-      button_number_precision_set(but, 3);
-      button_unit_type_set(but, PROP_UNIT_LENGTH);
+      but = &uiDefButV(block,
+                       ui::ButtonType::Num,
+                       text,
+                       0,
+                       yi -= buth,
+                       butw,
+                       buth,
+                       &(tfp->ob_dims[i]),
+                       0.0f,
+                       lim,
+                       "");
+      button_retval_set(*but, B_TRANSFORM_PANEL_OBJECT_DIMS);
+      button_number_step_size_set(*but, 10);
+      button_number_precision_set(*but, 3);
+      button_unit_type_set(*but, PROP_UNIT_LENGTH);
       if (!is_editable) {
-        button_disable(but, "Cannot edit this property from a linked data-block");
+        button_disable(*but, "Cannot edit this property from a linked data-block");
       }
     }
-    block_align_end(block);
+    block_align_end(*block);
   }
   else { /* apply */
     int axis_mask = 0;
@@ -2272,7 +2271,7 @@ static void v3d_object_dimension_buts(bContext *C, ui::Layout *layout, View3D *v
     BKE_object_dimensions_set_ex(
         ob, tfp->ob_dims, axis_mask, tfp->ob_scale_orig, tfp->ob_obmat_orig);
 
-    PointerRNA obptr = RNA_id_pointer_create(&ob->id);
+    PointerRNA obptr = RNA_id_pointer_create(&ob.id);
     PropertyRNA *prop = RNA_struct_find_property(&obptr, "scale");
     RNA_property_update(C, &obptr, prop);
   }
@@ -2293,25 +2292,25 @@ static void do_view3d_vgroup_buttons(bContext *C, void * /*arg*/, int event)
     return;
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
   ed::object::vgroup_vert_active_mirror(ob, event - B_VGRP_PNL_EDIT_SINGLE);
-  DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+  DEG_id_tag_update(ob.data, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob.data);
 }
 
 static bool view3d_panel_vgroup_poll(const bContext *C, PanelType * /*pt*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
-  if (ob && (BKE_object_is_in_editmode_vgroup(ob) || BKE_object_is_in_wpaint_select_vert(ob))) {
-    MDeformVert *dvert_act = ED_mesh_active_dvert_get_only(ob);
+  if (ob && (BKE_object_is_in_editmode_vgroup(*ob) || BKE_object_is_in_wpaint_select_vert(*ob))) {
+    const MDeformVert *dvert_act = ED_mesh_active_dvert_get_only(*ob);
     if (dvert_act) {
       return (dvert_act->totweight != 0);
     }
@@ -2322,33 +2321,33 @@ static bool view3d_panel_vgroup_poll(const bContext *C, PanelType * /*pt*/)
 
 static void update_active_vertex_weight(bContext *C, void *arg1, void * /*arg2*/)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  TransformProperties *tfp = v3d_transform_props_ensure(v3d);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
-  MDeformVert *dv = ED_mesh_active_dvert_get_only(ob);
+  View3D &v3d = *CTX_wm_view3d(*C);
+  const TransformProperties &tfp = *v3d_transform_props_ensure(v3d);
+  const ViewLayer *view_layer = CTX_data_view_layer(C);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
+  const MDeformVert *dv = ED_mesh_active_dvert_get_only(ob);
   const int vertex_group_index = POINTER_AS_INT(arg1);
-  MDeformWeight *dw = BKE_defvert_find_index(dv, vertex_group_index);
-  dw->weight = tfp->vertex_weights[vertex_group_index];
+  MDeformWeight &dw = *BKE_defvert_find_index(dv, vertex_group_index);
+  dw.weight = tfp.vertex_weights[vertex_group_index];
 }
 
 static void view3d_panel_vgroup(const bContext *C, Panel *panel)
 {
   ui::Block *block = panel->layout->absolute().block();
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
-  View3D *v3d = CTX_wm_view3d(C);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
+  View3D &v3d = *CTX_wm_view3d(*C);
   TransformProperties *tfp = v3d_transform_props_ensure(v3d);
 
-  MDeformVert *dv;
+  const MDeformVert *dv;
 
   dv = ED_mesh_active_dvert_get_only(ob);
 
   if (dv && dv->totweight) {
-    ToolSettings *ts = scene->toolsettings;
+    ToolSettings &ts = *scene->toolsettings;
 
     wmOperatorType *ot;
     PointerRNA op_ptr;
@@ -2357,34 +2356,34 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
     ui::Layout *col, *bcol;
     ui::Layout *row;
     ui::Button *but;
-    bDeformGroup *dg;
+    const bDeformGroup *dg;
     uint i;
     int subset_count, vgroup_tot;
     const bool *vgroup_validmap;
-    eVGroupSelect subset_type = eVGroupSelect(ts->vgroupsubset);
+    eVGroupSelect subset_type = eVGroupSelect(ts.vgroupsubset);
     int yco = 0;
     int lock_count = 0;
 
-    block_func_handle_set(block, do_view3d_vgroup_buttons, nullptr);
+    block_func_handle_set(*block, do_view3d_vgroup_buttons, nullptr);
 
     bcol = &panel->layout->column(true);
     row = &bcol->row(true); /* The filter button row */
 
-    PointerRNA tools_ptr = RNA_pointer_create_discrete(nullptr, RNA_ToolSettings, ts);
+    PointerRNA tools_ptr = RNA_pointer_create_discrete(nullptr, RNA_ToolSettings, &ts);
     row->prop(&tools_ptr, "vertex_group_subset", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 
     col = &bcol->column(true);
 
     vgroup_validmap = BKE_object_defgroup_subset_from_select_type(
-        ob, subset_type, &vgroup_tot, &subset_count);
-    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
-    const int vgroup_num = defbase->count();
+        ob, subset_type, vgroup_tot, subset_count);
+    const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(ob);
+    const int vgroup_num = defbase.count();
     tfp->vertex_weights.resize(vgroup_num);
 
-    for (i = 0, dg = defbase->first(); dg; i++, dg = dg->next) {
+    for (i = 0, dg = defbase.first(); dg; i++, dg = dg->next) {
       bool locked = (dg->flag & DG_LOCK_WEIGHT) != 0;
       if (vgroup_validmap[i]) {
-        MDeformWeight *dw = BKE_defvert_find_index(dv, i);
+        const MDeformWeight *dw = BKE_defvert_find_index(dv, i);
         if (dw) {
           int x, xco = 0;
           int icon;
@@ -2394,21 +2393,21 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
           /* The Weight Group Name */
 
           ot = WM_operatortype_find("OBJECT_OT_vertex_weight_set_active", true);
-          but = uiDefButO_ptr(block,
-                              ui::ButtonType::But,
-                              ot,
-                              wm::OpCallContext::ExecDefault,
-                              dg->name,
-                              xco,
-                              yco,
-                              (x = UI_UNIT_X * 5),
-                              UI_UNIT_Y,
-                              "");
-          but_ptr = button_operator_ptr_ensure(but);
+          but = &uiDefButO_ptr(block,
+                               ui::ButtonType::But,
+                               ot,
+                               wm::OpCallContext::ExecDefault,
+                               dg->name,
+                               xco,
+                               yco,
+                               (x = UI_UNIT_X * 5),
+                               UI_UNIT_Y,
+                               "");
+          but_ptr = button_operator_ptr_ensure(*but);
           RNA_int_set(but_ptr, "weight_group", i);
-          button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
+          button_drawflag_enable(*but, ui::BUT_TEXT_RIGHT);
           if (BKE_object_defgroup_active_index_get(ob) != i + 1) {
-            button_flag_enable(but, ui::BUT_INACTIVE);
+            button_flag_enable(*but, ui::BUT_INACTIVE);
           }
           xco += x;
 
@@ -2419,22 +2418,22 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
           /* To be reworked still */
           float &vertex_weight = tfp->vertex_weights[i];
           vertex_weight = dw->weight;
-          but = uiDefButV(block,
-                          ui::ButtonType::Num,
-                          "",
-                          xco,
-                          yco,
-                          (x = UI_UNIT_X * 4),
-                          UI_UNIT_Y,
-                          &vertex_weight,
-                          0.0,
-                          1.0,
-                          "");
-          button_retval_set(but, B_VGRP_PNL_EDIT_SINGLE + i);
-          button_number_step_size_set(but, 1);
-          button_number_precision_set(but, 3);
-          button_drawflag_enable(but, ui::BUT_TEXT_LEFT);
-          button_func_set(but, update_active_vertex_weight, POINTER_FROM_INT(i), nullptr);
+          but = &uiDefButV(block,
+                           ui::ButtonType::Num,
+                           "",
+                           xco,
+                           yco,
+                           (x = UI_UNIT_X * 4),
+                           UI_UNIT_Y,
+                           &vertex_weight,
+                           0.0,
+                           1.0,
+                           "");
+          button_retval_set(*but, B_VGRP_PNL_EDIT_SINGLE + i);
+          button_number_step_size_set(*but, 1);
+          button_number_precision_set(*but, 3);
+          button_drawflag_enable(*but, ui::BUT_TEXT_LEFT);
+          button_func_set(*but, update_active_vertex_weight, POINTER_FROM_INT(i), nullptr);
           if (locked) {
             lock_count++;
           }
@@ -2470,7 +2469,7 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
     row = &col->row(true);
 
     ot = WM_operatortype_find("OBJECT_OT_vertex_weight_normalize_active_vertex", true);
-    but = uiDefButO_ptr(
+    but = &uiDefButO_ptr(
         block,
         ui::ButtonType::But,
         ot,
@@ -2483,7 +2482,7 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
         TIP_("Normalize weights of active vertex (if affected groups are unlocked)"));
 
     ot = WM_operatortype_find("OBJECT_OT_vertex_weight_copy", true);
-    but = uiDefButO_ptr(
+    but = &uiDefButO_ptr(
         block,
         ui::ButtonType::But,
         ot,
@@ -2495,7 +2494,7 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
         UI_UNIT_Y,
         TIP_("Copy active vertex to other selected vertices (if affected groups are unlocked)"));
     if (lock_count) {
-      button_flag_enable(but, ui::BUT_DISABLED);
+      button_flag_enable(*but, ui::BUT_DISABLED);
     }
   }
 }
@@ -2506,37 +2505,37 @@ static void view3d_panel_vgroup(const bContext *C, Panel *panel)
 /** \name Transform Buttons
  * \{ */
 
-static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
+static void v3d_transform_butsR(ui::Layout &layout, PointerRNA &ptr)
 {
   ui::Layout *split = &layout.split(0.8f, false);
 
-  if (ptr->type == RNA_PoseBone) {
+  if (ptr.type == RNA_PoseBone) {
     PointerRNA boneptr;
-    Bone *bone;
+    const Bone *bone;
 
-    boneptr = RNA_pointer_get(ptr, "bone");
+    boneptr = RNA_pointer_get(&ptr, "bone");
     bone = static_cast<Bone *>(boneptr.data);
     split->active_set(!(bone->parent && bone->flag & BONE_CONNECTED));
   }
   ui::Layout *colsub = &split->column(true);
-  colsub->prop(ptr, "location", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  colsub->prop(&ptr, "location", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   colsub = &split->column(true);
   colsub->emboss_set(ui::EmbossType::NoneOrStatus);
   colsub->label("", ICON_NONE);
   colsub->prop(
-      ptr, "lock_location", ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY, "", ICON_DECORATE_UNLOCKED);
+      &ptr, "lock_location", ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY, "", ICON_DECORATE_UNLOCKED);
 
   split = &layout.split(0.8f, false);
 
-  switch (RNA_enum_get(ptr, "rotation_mode")) {
+  switch (RNA_enum_get(&ptr, "rotation_mode")) {
     case ROT_MODE_QUAT: /* quaternion */
       colsub = &split->column(true);
-      colsub->prop(ptr, "rotation_quaternion", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
+      colsub->prop(&ptr, "rotation_quaternion", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
       colsub = &split->column(true);
       colsub->emboss_set(ui::EmbossType::NoneOrStatus);
-      colsub->prop(ptr, "lock_rotations_4d", ui::ITEM_R_TOGGLE, IFACE_("4L"), ICON_NONE);
-      if (RNA_boolean_get(ptr, "lock_rotations_4d")) {
-        colsub->prop(ptr,
+      colsub->prop(&ptr, "lock_rotations_4d", ui::ITEM_R_TOGGLE, IFACE_("4L"), ICON_NONE);
+      if (RNA_boolean_get(&ptr, "lock_rotations_4d")) {
+        colsub->prop(&ptr,
                      "lock_rotation_w",
                      ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY,
                      "",
@@ -2545,7 +2544,7 @@ static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
       else {
         colsub->label("", ICON_NONE);
       }
-      colsub->prop(ptr,
+      colsub->prop(&ptr,
                    "lock_rotation",
                    ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY,
                    "",
@@ -2553,12 +2552,12 @@ static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
       break;
     case ROT_MODE_AXISANGLE: /* axis angle */
       colsub = &split->column(true);
-      colsub->prop(ptr, "rotation_axis_angle", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
+      colsub->prop(&ptr, "rotation_axis_angle", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
       colsub = &split->column(true);
       colsub->emboss_set(ui::EmbossType::NoneOrStatus);
-      colsub->prop(ptr, "lock_rotations_4d", ui::ITEM_R_TOGGLE, IFACE_("4L"), ICON_NONE);
-      if (RNA_boolean_get(ptr, "lock_rotations_4d")) {
-        colsub->prop(ptr,
+      colsub->prop(&ptr, "lock_rotations_4d", ui::ITEM_R_TOGGLE, IFACE_("4L"), ICON_NONE);
+      if (RNA_boolean_get(&ptr, "lock_rotations_4d")) {
+        colsub->prop(&ptr,
                      "lock_rotation_w",
                      ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY,
                      "",
@@ -2567,7 +2566,7 @@ static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
       else {
         colsub->label("", ICON_NONE);
       }
-      colsub->prop(ptr,
+      colsub->prop(&ptr,
                    "lock_rotation",
                    ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY,
                    "",
@@ -2575,11 +2574,11 @@ static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
       break;
     default: /* euler rotations */
       colsub = &split->column(true);
-      colsub->prop(ptr, "rotation_euler", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
+      colsub->prop(&ptr, "rotation_euler", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
       colsub = &split->column(true);
       colsub->emboss_set(ui::EmbossType::NoneOrStatus);
       colsub->label("", ICON_NONE);
-      colsub->prop(ptr,
+      colsub->prop(&ptr,
                    "lock_rotation",
                    ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY,
                    "",
@@ -2588,17 +2587,17 @@ static void v3d_transform_butsR(ui::Layout &layout, PointerRNA *ptr)
   }
 
   ui::Layout &row = layout.row(/*align=*/true);
-  row.prop(ptr, "rotation_mode", UI_ITEM_NONE, "", ICON_NONE);
+  row.prop(&ptr, "rotation_mode", UI_ITEM_NONE, "", ICON_NONE);
   row.menu("ANIM_MT_rotation_mode_convert", "", ICON_DOWNARROW_HLT);
 
   split = &layout.split(0.8f, false);
   colsub = &split->column(true);
-  colsub->prop(ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  colsub->prop(&ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   colsub = &split->column(true);
   colsub->emboss_set(ui::EmbossType::NoneOrStatus);
   colsub->label("", ICON_NONE);
   colsub->prop(
-      ptr, "lock_scale", ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY, "", ICON_DECORATE_UNLOCKED);
+      &ptr, "lock_scale", ui::ITEM_R_TOGGLE | ui::ITEM_R_ICON_ONLY, "", ICON_DECORATE_UNLOCKED);
 }
 
 static void v3d_posearmature_buts(ui::Layout &layout, Object *ob)
@@ -2617,20 +2616,20 @@ static void v3d_posearmature_buts(ui::Layout &layout, Object *ob)
   /* XXX: RNA buts show data in native types (i.e. quaternion, 4-component axis/angle, etc.)
    * but old-school UI shows in eulers always. Do we want to be able to still display in Eulers?
    * Maybe needs RNA/UI options to display rotations as different types. */
-  v3d_transform_butsR(col, &pchanptr);
+  v3d_transform_butsR(col, pchanptr);
 }
 
-static void v3d_editarmature_buts(ui::Layout &layout, Object *ob)
+static void v3d_editarmature_buts(ui::Layout &layout, Object &ob)
 {
-  bArmature *arm = id_cast<bArmature *>(ob->data);
-  EditBone *ebone = arm->act_edbone;
+  bArmature &arm = *id_cast<bArmature *>(ob.data);
+  EditBone *ebone = arm.act_edbone;
 
-  if (!ebone || !ANIM_bonecoll_is_visible_editbone(arm, ebone)) {
+  if (!ebone || !ANIM_bonecoll_is_visible_editbone(&arm, *ebone)) {
     layout.label(IFACE_("Nothing selected"), ICON_NONE);
     return;
   }
 
-  PointerRNA eboneptr = RNA_pointer_create_discrete(&arm->id, RNA_EditBone, ebone);
+  PointerRNA eboneptr = RNA_pointer_create_discrete(&arm.id, RNA_EditBone, ebone);
 
   ui::Layout &col = layout.column(false);
   col.prop(&eboneptr, "head", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -2650,9 +2649,9 @@ static void v3d_editarmature_buts(ui::Layout &layout, Object *ob)
   col.prop(&eboneptr, "envelope_distance", UI_ITEM_NONE, IFACE_("Envelope"), ICON_NONE);
 }
 
-static void v3d_editmetaball_buts(ui::Layout &layout, Object *ob)
+static void v3d_editmetaball_buts(ui::Layout &layout, Object &ob)
 {
-  MetaBall *mball = id_cast<MetaBall *>(ob->data);
+  MetaBall *mball = id_cast<MetaBall *>(ob.data);
 
   if (!mball || !(mball->lastelem)) {
     layout.label(IFACE_("Nothing selected"), ICON_NONE);
@@ -2705,65 +2704,65 @@ static void v3d_editmetaball_buts(ui::Layout &layout, Object *ob)
 
 static void do_view3d_region_buttons(bContext *C, void * /*index*/, int event)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  View3D *v3d = CTX_wm_view3d(*C);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   switch (event) {
     case B_TRANSFORM_PANEL_MEDIAN:
     case B_TRANSFORM_PANEL_ELEM_DIMS:
       if (ob) {
-        v3d_editvertex_buts(C, nullptr, v3d, ob, 1.0);
+        v3d_editvertex_buts(C, nullptr, *v3d, *ob, 1.0);
       }
       break;
     case B_TRANSFORM_PANEL_OBJECT_DIMS:
       if (ob) {
-        v3d_object_dimension_buts(C, nullptr, v3d, ob);
+        v3d_object_dimension_buts(C, nullptr, *v3d, *ob);
       }
       break;
   }
 
   /* default for now */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 }
 
 static bool view3d_panel_transform_poll(const bContext *C, PanelType * /*pt*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   return (BKE_view_layer_active_base_get(view_layer) != nullptr);
 }
 
 static void view3d_panel_transform(const bContext *C, Panel *panel)
 {
   ui::Block *block;
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
-  Object *obedit = OBEDIT_FROM_OBACT(ob);
+  const Object *obedit = OBEDIT_FROM_OBACT(ob);
 
   block = panel->layout->block();
-  block_func_handle_set(block, do_view3d_region_buttons, nullptr);
+  block_func_handle_set(*block, do_view3d_region_buttons, nullptr);
 
   ui::Layout &col = panel->layout->column(false);
 
   if (ob == obedit) {
     if (ob->type == OB_ARMATURE) {
-      v3d_editarmature_buts(col, ob);
+      v3d_editarmature_buts(col, *ob);
     }
     else if (ob->type == OB_MBALL) {
-      v3d_editmetaball_buts(col, ob);
+      v3d_editmetaball_buts(col, *ob);
     }
     else {
-      View3D *v3d = CTX_wm_view3d(C);
-      v3d_editvertex_buts(C, &col, v3d, ob, FLT_MAX);
+      View3D &v3d = *CTX_wm_view3d(*C);
+      v3d_editvertex_buts(C, &col, v3d, *ob, FLT_MAX);
     }
   }
   else if (ob->mode & OB_MODE_POSE) {
@@ -2771,12 +2770,12 @@ static void view3d_panel_transform(const bContext *C, Panel *panel)
   }
   else {
     PointerRNA obptr = RNA_id_pointer_create(&ob->id);
-    v3d_transform_butsR(col, &obptr);
+    v3d_transform_butsR(col, obptr);
 
     /* Dimensions and editmode are mostly the same check. */
     if (OB_TYPE_SUPPORT_EDITMODE(ob->type) || ELEM(ob->type, OB_VOLUME, OB_LIGHTPROBE)) {
-      View3D *v3d = CTX_wm_view3d(C);
-      v3d_object_dimension_buts(nullptr, &col, v3d, ob);
+      View3D &v3d = *CTX_wm_view3d(*C);
+      v3d_object_dimension_buts(nullptr, &col, v3d, *ob);
     }
   }
 }
@@ -2789,34 +2788,34 @@ static void view3d_panel_transform(const bContext *C, Panel *panel)
 
 static bool view3d_panel_curve_data_poll(const bContext *C, PanelType * /*pt*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
-  return (ob && ELEM(ob->type, OB_GREASE_PENCIL, OB_CURVES) && BKE_object_is_in_editmode(ob));
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(view_layer);
+  return (ob && ELEM(ob->type, OB_GREASE_PENCIL, OB_CURVES) && BKE_object_is_in_editmode(*ob));
 }
 
 static void apply_to_active_object(
-    bContext *C,
+    const bContext &C,
     FunctionRef<void(const CurvesDataPanelState &modified_state,
                      const IndexMask &selection,
                      bke::CurvesGeometry &curves)> curves_geometry_handler)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
 
-  View3D *v3d = CTX_wm_view3d(C);
+  View3D &v3d = *CTX_wm_view3d(C);
   const TransformProperties &tfp = *v3d_transform_props_ensure(v3d);
   const CurvesDataPanelState &modified = tfp.modified;
 
-  if (ob->type == OB_GREASE_PENCIL) {
+  if (ob.type == OB_GREASE_PENCIL) {
     using namespace ed::greasepencil;
-    Scene &scene = *CTX_data_scene(C);
-    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+    const Scene &scene = *CTX_data_scene(&C);
+    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
     Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
     threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
@@ -2832,7 +2831,7 @@ static void apply_to_active_object(
     });
   }
   else {
-    Curves &curves_id = *id_cast<Curves *>(ob->data);
+    Curves &curves_id = *id_cast<Curves *>(ob.data);
     bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     IndexMaskMemory memory;
     const IndexMask selection = ed::curves::retrieve_selected_curves(curves, memory);
@@ -2843,13 +2842,13 @@ static void apply_to_active_object(
     }
   }
 
-  DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+  DEG_id_tag_update(ob.data, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob.data);
 }
 
 static void handle_curves_cyclic(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
-  apply_to_active_object(C,
+  apply_to_active_object(*C,
                          [](const CurvesDataPanelState &modified_state,
                             const IndexMask &selection,
                             bke::CurvesGeometry &curves) {
@@ -2898,7 +2897,7 @@ static void update_custom_knots(const OffsetIndices<int> &src_custom_knots_by_cu
 static void handle_curves_knot_mode(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
          bke::CurvesGeometry &curves) {
@@ -2939,7 +2938,7 @@ static void handle_curves_knot_mode(bContext *C, void * /*arg1*/, void * /*arg2*
 static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
          bke::CurvesGeometry &curves) {
@@ -2985,7 +2984,7 @@ static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
 
 static void handle_curves_resolution(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
-  apply_to_active_object(C,
+  apply_to_active_object(*C,
                          [](const CurvesDataPanelState &modified_state,
                             const IndexMask &selection,
                             bke::CurvesGeometry &curves) {
@@ -3000,10 +2999,10 @@ static void handle_curves_aspect_ratio(bContext *C, void * /*arg1*/, void * /*ar
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         bke::SpanAttributeWriter<float> aspect_ratio = attributes.ensure_for_write_span<float>(
             "aspect_ratio",
@@ -3019,10 +3018,10 @@ static void handle_curves_softness(bContext *C, void * /*arg1*/, void * /*arg2*/
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         bke::SpanAttributeWriter<float> softness = attributes.ensure_for_write_span<float>(
             "softness", bke::AttrDomain::Curve);
@@ -3036,10 +3035,10 @@ static void handle_curves_u_scale(bContext *C, void * /*arg1*/, void * /*arg2*/)
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         bke::SpanAttributeWriter<float> u_scale = attributes.ensure_for_write_span<float>(
             "u_scale",
@@ -3055,10 +3054,10 @@ static void handle_curves_fill_opacity(bContext *C, void * /*arg1*/, void * /*ar
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         if (bke::SpanAttributeWriter<float> fill_opacity = attributes.ensure_for_write_span<float>(
                 "fill_opacity", bke::AttrDomain::Curve, bke::AttributeInitValue(1.0f)))
@@ -3074,10 +3073,10 @@ static void handle_curves_end_cap(bContext *C, void * /*arg1*/, void * /*arg2*/)
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         bke::SpanAttributeWriter<int8_t> end_cap = attributes.ensure_for_write_span<int8_t>(
             "end_cap",
@@ -3096,10 +3095,10 @@ static void handle_curves_start_cap(bContext *C, void * /*arg1*/, void * /*arg2*
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
         bke::SpanAttributeWriter<int8_t> start_cap = attributes.ensure_for_write_span<int8_t>(
             "start_cap",
@@ -3118,10 +3117,10 @@ static void handle_curves_stroke_type(bContext *C, void * /*arg1*/, void * /*arg
   using namespace blender;
 
   apply_to_active_object(
-      C,
+      *C,
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
-         bke::CurvesGeometry &curves) {
+         const bke::CurvesGeometry &curves) {
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
         bke::greasepencil::set_stroke_type(
@@ -3159,12 +3158,12 @@ constexpr std::array<EnumPropertyItem, 5> enum_curve_knot_mode_items{{
 
 static void knot_modes_menu(bContext * /*C*/, ui::Layout *layout, void *knot_mode_p)
 {
-  ui::Block *block = layout->block();
+  ui::Block &block = *layout->block();
   ui::block_layout_set_current(block, layout);
   layout->column(false);
 
   for (const EnumPropertyItem &item : enum_curve_knot_mode_items) {
-    ui::Button *but = uiDefButV(block,
+    ui::Button &but = uiDefButV(&block,
                                 ui::ButtonType::ButMenu,
                                 CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, item.name),
                                 0,
@@ -3186,21 +3185,21 @@ constexpr std::array<EnumPropertyItem, 2> enum_grease_pencil_cap_items{{
 
 static void grease_pencil_cap_menu(bContext * /*C*/, ui::Layout *layout, void *cap_type_p)
 {
-  ui::Block *block = layout->block();
+  ui::Block &block = *layout->block();
   blender::ui::block_layout_set_current(block, layout);
   layout->column(false);
 
   for (const EnumPropertyItem &item : enum_grease_pencil_cap_items) {
-    ui::Button *but = uiDefIconTextBut(block,
-                                       ui::ButtonType::ButMenu,
-                                       item.icon,
-                                       CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, item.name),
-                                       0,
-                                       0,
-                                       UI_UNIT_X * 5,
-                                       UI_UNIT_Y,
-                                       reinterpret_cast<int *>(cap_type_p),
-                                       "");
+    ui::Button &but = *uiDefIconTextBut(&block,
+                                        ui::ButtonType::ButMenu,
+                                        item.icon,
+                                        CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, item.name),
+                                        0,
+                                        0,
+                                        UI_UNIT_X * 5,
+                                        UI_UNIT_Y,
+                                        reinterpret_cast<int *>(cap_type_p),
+                                        "");
     button_enum_prop_value_set(but, item.value);
   }
 }
@@ -3215,21 +3214,21 @@ static void grease_pencil_stroke_type_menu(bContext * /*C*/,
                                            ui::Layout *layout,
                                            void *stroke_type_p)
 {
-  ui::Block *block = layout->block();
+  ui::Block &block = *layout->block();
   blender::ui::block_layout_set_current(block, layout);
   layout->column(false);
 
   for (const EnumPropertyItem &item : enum_grease_pencil_stroke_type_items) {
-    ui::Button *but = uiDefIconTextBut(block,
-                                       ui::ButtonType::ButMenu,
-                                       item.icon,
-                                       IFACE_(item.name),
-                                       0,
-                                       0,
-                                       UI_UNIT_X * 5,
-                                       UI_UNIT_Y,
-                                       reinterpret_cast<int *>(stroke_type_p),
-                                       "");
+    ui::Button &but = *uiDefIconTextBut(&block,
+                                        ui::ButtonType::ButMenu,
+                                        item.icon,
+                                        IFACE_(item.name),
+                                        0,
+                                        0,
+                                        UI_UNIT_X * 5,
+                                        UI_UNIT_Y,
+                                        reinterpret_cast<int *>(stroke_type_p),
+                                        "");
     button_enum_prop_value_set(but, item.value);
   }
 }
@@ -3238,19 +3237,19 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
 {
   using namespace ed::curves;
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
   ui::Block *block = panel->layout->block();
 
   CurvesSelectionStatus status;
 
-  if (ob->type == OB_GREASE_PENCIL) {
+  if (ob.type == OB_GREASE_PENCIL) {
     using namespace ed::greasepencil;
-    Scene &scene = *CTX_data_scene(C);
-    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+    const Scene &scene = *CTX_data_scene(C);
+    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
     Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
     status = threading::parallel_reduce(
@@ -3269,7 +3268,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
         CurvesSelectionStatus::sum);
   }
   else {
-    const Curves &curves_id = *id_cast<Curves *>(ob->data);
+    const Curves &curves_id = *id_cast<Curves *>(ob.data);
     status = init_curves_selection_status(curves_id.geometry.wrap());
   }
 
@@ -3288,7 +3287,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
     return;
   }
 
-  View3D *v3d = CTX_wm_view3d(C);
+  View3D &v3d = *CTX_wm_view3d(*C);
   TransformProperties &tfp = *v3d_transform_props_ensure(v3d);
   CurvesDataPanelState &modified = tfp.modified;
   CurvesDataPanelState &current = tfp.current;
@@ -3324,10 +3323,10 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
         split.column(false);
         ui::Button *but = add_button();
         if (active) {
-          button_drawflag_disable(but, ui::BUT_INDETERMINATE);
+          button_drawflag_disable(*but, ui::BUT_INDETERMINATE);
         }
         else {
-          button_drawflag_enable(but, ui::BUT_INDETERMINATE);
+          button_drawflag_enable(*but, ui::BUT_INDETERMINATE);
         }
       };
 
@@ -3338,13 +3337,13 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
   const int butw = 10 * UI_UNIT_X;
   const int buth = 20 * UI_SCALE_FAC;
 
-  if (ob->type == OB_GREASE_PENCIL) {
+  if (ob.type == OB_GREASE_PENCIL) {
     add_labeled_field(
         IFACE_("Stroke Type"),
         status.stroke_type.value_max * status.curve_count == status.stroke_type.value_sum,
         [&]() {
-          ui::Button *but = uiDefIconTextMenuBut(
-              block,
+          ui::Button &but = uiDefIconTextMenuBut(
+              *block,
               grease_pencil_stroke_type_menu,
               &modified.stroke_type,
               enum_grease_pencil_stroke_type_items[modified.stroke_type].icon,
@@ -3357,7 +3356,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
               "");
           button_type_set_menu_from_pulldown(but);
           button_func_set(but, handle_curves_stroke_type, nullptr, nullptr);
-          return but;
+          return &but;
         });
   }
 
@@ -3365,10 +3364,10 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
       IFACE_("Cyclic"),
       status.cyclic_count == 0 || status.cyclic_count == status.curve_count,
       [&]() {
-        ui::Button *but = uiDefButV(
+        ui::Button &but = uiDefButV(
             block, ui::ButtonType::Checkbox, "", 0, 0, butw, buth, &modified.cyclic, 0, 1, "");
         button_func_set(but, handle_curves_cyclic, nullptr, nullptr);
-        return but;
+        return &but;
       });
 
   if (status.nurbs_count == status.curve_count) {
@@ -3376,7 +3375,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                       status.nurbs_knot_mode_max * status.nurbs_count ==
                           status.nurbs_knot_mode_sum,
                       [&]() {
-                        ui::Button *but = uiDefMenuBut(
+                        ui::Button &but = uiDefMenuBut(
                             block,
                             knot_modes_menu,
                             &modified.nurbs_knot_mode,
@@ -3389,17 +3388,17 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                             "");
                         button_type_set_menu_from_pulldown(but);
                         button_func_set(but, handle_curves_knot_mode, nullptr, nullptr);
-                        return but;
+                        return &but;
                       });
 
     add_labeled_field(
         IFACE_("Order"), status.order_max * status.nurbs_count == status.order_sum, [&]() {
-          ui::Button *but = uiDefButV(
+          ui::Button &but = uiDefButV(
               block, ui::ButtonType::Num, "", 0, 0, butw, buth, &modified.order, 2, 6, "");
           button_number_step_size_set(but, 1);
           button_number_precision_set(but, -1);
           button_func_set(but, handle_curves_order, nullptr, nullptr);
-          return but;
+          return &but;
         });
   }
 
@@ -3408,21 +3407,21 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
         IFACE_("Resolution"),
         status.resolution_max * status.curve_count == status.resolution_sum,
         [&]() {
-          ui::Button *but = uiDefButV(
+          ui::Button &but = uiDefButV(
               block, ui::ButtonType::Num, "", 0, 0, butw, buth, &modified.resolution, 1, 64, "");
           button_number_step_size_set(but, 1);
           button_number_precision_set(but, -1);
           button_func_set(but, handle_curves_resolution, nullptr, nullptr);
-          return but;
+          return &but;
         });
   }
 
-  if (ob->type == OB_GREASE_PENCIL) {
+  if (ob.type == OB_GREASE_PENCIL) {
     add_labeled_field(IFACE_("Fill Opacity"),
                       is_equal(status.fill_opacity.value_max * status.curve_count,
                                status.fill_opacity.value_sum),
                       [&]() {
-                        ui::Button *but = uiDefButV(block,
+                        ui::Button &but = uiDefButV(block,
                                                     ui::ButtonType::Num,
                                                     "",
                                                     0,
@@ -3436,15 +3435,15 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                         button_number_step_size_set(but, 1);
                         button_number_precision_set(but, 3);
                         button_func_set(but, handle_curves_fill_opacity, nullptr, nullptr);
-                        return but;
+                        return &but;
                       });
 
     add_labeled_field(IFACE_("Start Cap"),
                       status.start_cap.value_max * status.curve_count ==
                           status.start_cap.value_sum,
                       [&]() {
-                        ui::Button *but = uiDefIconTextMenuBut(
-                            block,
+                        ui::Button &but = uiDefIconTextMenuBut(
+                            *block,
                             grease_pencil_cap_menu,
                             &modified.start_cap,
                             enum_grease_pencil_cap_items[modified.start_cap].icon,
@@ -3457,14 +3456,14 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                             "");
                         button_type_set_menu_from_pulldown(but);
                         button_func_set(but, handle_curves_start_cap, nullptr, nullptr);
-                        return but;
+                        return &but;
                       });
 
     add_labeled_field(IFACE_("End Cap"),
                       status.end_cap.value_max * status.curve_count == status.end_cap.value_sum,
                       [&]() {
-                        ui::Button *but = uiDefIconTextMenuBut(
-                            block,
+                        ui::Button &but = uiDefIconTextMenuBut(
+                            *block,
                             grease_pencil_cap_menu,
                             &modified.end_cap,
                             enum_grease_pencil_cap_items[modified.end_cap].icon,
@@ -3477,14 +3476,14 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                             "");
                         button_type_set_menu_from_pulldown(but);
                         button_func_set(but, handle_curves_end_cap, nullptr, nullptr);
-                        return but;
+                        return &but;
                       });
 
     add_labeled_field(
         IFACE_("Softness"),
         is_equal(status.softness.value_max * status.curve_count, status.softness.value_sum),
         [&]() {
-          ui::Button *but = uiDefButV(block,
+          ui::Button &but = uiDefButV(block,
                                       ui::ButtonType::Num,
                                       "",
                                       0,
@@ -3498,14 +3497,14 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
           button_number_step_size_set(but, 1);
           button_number_precision_set(but, 3);
           button_func_set(but, handle_curves_softness, nullptr, nullptr);
-          return but;
+          return &but;
         });
 
     add_labeled_field(
         IFACE_("U Scale"),
         is_equal(status.u_scale.value_max * status.curve_count, status.u_scale.value_sum),
         [&]() {
-          ui::Button *but = uiDefButV(block,
+          ui::Button &but = uiDefButV(block,
                                       ui::ButtonType::Num,
                                       "",
                                       0,
@@ -3519,14 +3518,14 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
           button_number_step_size_set(but, 1);
           button_number_precision_set(but, 3);
           button_func_set(but, handle_curves_u_scale, nullptr, nullptr);
-          return but;
+          return &but;
         });
 
     add_labeled_field(IFACE_("Aspect Ratio"),
                       is_equal(status.aspect_ratio.value_max * status.curve_count,
                                status.aspect_ratio.value_sum),
                       [&]() {
-                        ui::Button *but = uiDefButV(block,
+                        ui::Button &but = uiDefButV(block,
                                                     ui::ButtonType::Num,
                                                     "",
                                                     0,
@@ -3540,7 +3539,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                         button_number_step_size_set(but, 1);
                         button_number_precision_set(but, 3);
                         button_func_set(but, handle_curves_aspect_ratio, nullptr, nullptr);
-                        return but;
+                        return &but;
                       });
   }
 }
@@ -3551,7 +3550,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
 /** \name Registration
  * \{ */
 
-void view3d_buttons_register(ARegionType *art)
+void view3d_buttons_register(ARegionType &art)
 {
   PanelType *pt;
 
@@ -3562,7 +3561,7 @@ void view3d_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = view3d_panel_transform;
   pt->poll = view3d_panel_transform_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype view3d panel vgroup");
   STRNCPY_UTF8(pt->idname, "VIEW3D_PT_vgroup");
@@ -3572,7 +3571,7 @@ void view3d_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = view3d_panel_vgroup;
   pt->poll = view3d_panel_vgroup_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype view3d panel curves");
   STRNCPY_UTF8(pt->idname, "VIEW3D_PT_curves");
@@ -3581,7 +3580,7 @@ void view3d_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = view3d_panel_curve_data;
   pt->poll = view3d_panel_curve_data_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 }
 
 /** \} */
@@ -3592,7 +3591,7 @@ void view3d_buttons_register(ARegionType *art)
 
 static wmOperatorStatus view3d_object_mode_menu_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
   if (ob == nullptr) {
     BKE_report(op->reports, RPT_WARNING, "No active object found");
     return OPERATOR_CANCELLED;
@@ -3602,7 +3601,7 @@ static wmOperatorStatus view3d_object_mode_menu_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  ui::pie_menu_invoke(C, "VIEW3D_MT_object_mode_pie", CTX_wm_window(C)->runtime->eventstate);
+  ui::pie_menu_invoke(C, "VIEW3D_MT_object_mode_pie", CTX_wm_window(*C)->runtime->eventstate);
   return OPERATOR_CANCELLED;
 }
 

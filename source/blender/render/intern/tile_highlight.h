@@ -25,8 +25,8 @@ class TilesHighlight {
   TilesHighlight() = default;
   ~TilesHighlight() = default;
 
-  void highlight_tile_for_result(const RenderResult *result);
-  void unhighlight_tile_for_result(const RenderResult *result);
+  void highlight_tile_for_result(const RenderResult &result);
+  void unhighlight_tile_for_result(const RenderResult &result);
 
   void highlight_tile(int x, int y, int width, int height);
   void unhighlight_tile(int x, int y, int width, int height);
@@ -38,7 +38,7 @@ class TilesHighlight {
  private:
   struct Tile {
     Tile() = default;
-    explicit Tile(const RenderResult *result);
+    explicit Tile(const RenderResult &result);
     explicit Tile(int x, int y, int width, int height);
 
     uint64_t hash() const;

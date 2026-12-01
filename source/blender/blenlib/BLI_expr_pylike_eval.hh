@@ -27,7 +27,7 @@ enum eExprPyLike_EvalStatus {
 /**
  * Free the parsed data; NULL argument is ok.
  */
-void BLI_expr_pylike_free(struct ExprPyLike_Parsed *expr);
+void BLI_expr_pylike_free(const struct ExprPyLike_Parsed *expr);
 /**
  * Check if the parsing result is valid for evaluation.
  */
@@ -46,7 +46,7 @@ bool BLI_expr_pylike_is_using_param(const struct ExprPyLike_Parsed *expr, int in
  * Parse the expression for evaluation later.
  * Returns non-NULL even on failure; use is_valid to check.
  */
-ExprPyLike_Parsed *BLI_expr_pylike_parse(const char *expression,
+ExprPyLike_Parsed &BLI_expr_pylike_parse(const char *expression,
                                          const char **param_names,
                                          int param_names_len);
 /**
@@ -56,6 +56,6 @@ ExprPyLike_Parsed *BLI_expr_pylike_parse(const char *expression,
 eExprPyLike_EvalStatus BLI_expr_pylike_eval(struct ExprPyLike_Parsed *expr,
                                             const double *param_values,
                                             int param_values_len,
-                                            double *r_result);
+                                            double &r_result);
 
 }  // namespace blender

@@ -72,14 +72,14 @@ static void memarena_buf_free_all(MemBuf *mb)
 
 MemArena *BLI_memarena_new(const size_t bufsize, const char *name)
 {
-  MemArena *ma = MEM_new_zeroed<MemArena>("memarena");
-  ma->bufsize = bufsize;
-  ma->align = 8;
-  ma->name = name;
+  MemArena &ma = *MEM_new_zeroed<MemArena>("memarena");
+  ma.bufsize = bufsize;
+  ma.align = 8;
+  ma.name = name;
 
-  VALGRIND_CREATE_MEMPOOL(ma, 0, false);
+  VALGRIND_CREATE_MEMPOOL(&ma, 0, false);
 
-  return ma;
+  return &ma;
 }
 
 void BLI_memarena_use_calloc(MemArena *ma)
@@ -113,13 +113,13 @@ void BLI_memarena_free(MemArena *ma)
 #define PADUP(num, amt) (((num) + ((amt) - 1)) & ~((amt) - 1))
 
 /** Align alloc'ed memory (needed if `align > 8`). */
-static void memarena_curbuf_align(MemArena *ma)
+static void memarena_curbuf_align(MemArena &ma)
 {
   uchar *tmp;
 
-  tmp = reinterpret_cast<uchar *> PADUP(intptr_t(ma->curbuf), int(ma->align));
-  ma->cursize -= size_t(tmp - ma->curbuf);
-  ma->curbuf = tmp;
+  tmp = reinterpret_cast<uchar *> PADUP(intptr_t(ma.curbuf), int(ma.align));
+  ma.cursize -= size_t(tmp - ma.curbuf);
+  ma.curbuf = tmp;
 }
 
 void *BLI_memarena_alloc(MemArena *ma, size_t size)
@@ -153,7 +153,7 @@ void *BLI_memarena_alloc(MemArena *ma, size_t size)
 
     BLI_asan_poison(ma->curbuf, ma->cursize);
 
-    memarena_curbuf_align(ma);
+    memarena_curbuf_align(*ma);
   }
 
   ptr = ma->curbuf;
@@ -232,7 +232,7 @@ void BLI_memarena_clear(MemArena *ma)
 
     const uchar *curbuf_prev = ma->curbuf;
     ma->curbuf = ma->bufs->data;
-    memarena_curbuf_align(ma);
+    memarena_curbuf_align(*ma);
 
     /* restore to original size */
     const size_t curbuf_used = size_t(curbuf_prev - ma->curbuf);

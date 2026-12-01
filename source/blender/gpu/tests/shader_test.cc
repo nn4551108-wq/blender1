@@ -192,10 +192,10 @@ static void test_shader_compute_vbo()
 
   /* Construct VBO. */
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32_32);
-  VertBuf *vbo = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_DEVICE_ONLY);
-  GPU_vertbuf_data_alloc(*vbo, SIZE);
-  GPU_vertbuf_bind_as_ssbo(vbo, GPU_shader_get_ssbo_binding(shader, "out_positions"));
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  VertBuf &vbo = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_DEVICE_ONLY);
+  GPU_vertbuf_data_alloc(vbo, SIZE);
+  GPU_vertbuf_bind_as_ssbo(vbo, GPU_shader_get_ssbo_binding(*shader, "out_positions"));
 
   /* Dispatch compute task. */
   GPU_compute_dispatch(shader, SIZE, 1, 1);
@@ -216,7 +216,7 @@ static void test_shader_compute_vbo()
 
   /* Cleanup. */
   GPU_shader_unbind();
-  GPU_vertbuf_discard(vbo);
+  GPU_vertbuf_discard(&vbo);
   GPU_shader_free(shader);
 }
 GPU_TEST(shader_compute_vbo)
@@ -231,8 +231,8 @@ static void test_shader_compute_ibo()
   GPU_shader_bind(shader);
 
   /* Construct IBO. */
-  IndexBuf *ibo = GPU_indexbuf_build_on_device(SIZE);
-  GPU_indexbuf_bind_as_ssbo(ibo, GPU_shader_get_ssbo_binding(shader, "out_indices"));
+  IndexBuf &ibo = *GPU_indexbuf_build_on_device(SIZE);
+  GPU_indexbuf_bind_as_ssbo(ibo, GPU_shader_get_ssbo_binding(*shader, "out_indices"));
 
   /* Dispatch compute task. */
   GPU_compute_dispatch(shader, SIZE, 1, 1);
@@ -250,7 +250,7 @@ static void test_shader_compute_ibo()
 
   /* Cleanup. */
   GPU_shader_unbind();
-  GPU_indexbuf_discard(ibo);
+  GPU_indexbuf_discard(&ibo);
   GPU_shader_free(shader);
 }
 GPU_TEST(shader_compute_ibo)
@@ -265,9 +265,9 @@ static void test_shader_compute_ssbo()
   GPU_shader_bind(shader);
 
   /* Construct SSBO. */
-  StorageBuf *ssbo = GPU_storagebuf_create_ex(
+  StorageBuf &ssbo = *GPU_storagebuf_create_ex(
       SIZE * sizeof(uint32_t), nullptr, GPU_USAGE_DEVICE_ONLY, __func__);
-  GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(shader, "data_out"));
+  GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(*shader, "data_out"));
 
   /* Dispatch compute task. */
   GPU_compute_dispatch(shader, SIZE, 1, 1);
@@ -285,7 +285,7 @@ static void test_shader_compute_ssbo()
 
   /* Cleanup. */
   GPU_shader_unbind();
-  GPU_storagebuf_free(ssbo);
+  GPU_storagebuf_free(&ssbo);
   GPU_shader_free(shader);
 }
 GPU_TEST(shader_compute_ssbo)
@@ -297,8 +297,8 @@ static void test_shader_ssbo_binding()
   EXPECT_NE(shader, nullptr);
 
   /* Perform tests. */
-  EXPECT_EQ(0, GPU_shader_get_ssbo_binding(shader, "data0"));
-  EXPECT_EQ(1, GPU_shader_get_ssbo_binding(shader, "data1"));
+  EXPECT_EQ(0, GPU_shader_get_ssbo_binding(*shader, "data0"));
+  EXPECT_EQ(1, GPU_shader_get_ssbo_binding(*shader, "data1"));
 
   /* Cleanup. */
   GPU_shader_free(shader);
@@ -313,7 +313,7 @@ static void test_shader_sampler_argument_buffer_binding()
 
   gpu::StorageBuf *ssbo = GPU_storagebuf_create(sizeof(float) * 4 * 18);
 
-  GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(shader, "data_out"));
+  GPU_storagebuf_bind(*ssbo, GPU_shader_get_ssbo_binding(*shader, "data_out"));
 
   float4 tx_data(-1.0f, 1.0f, 2.0f, 3.0f);
   gpu::Texture *tex = GPU_texture_create_2d(
@@ -339,20 +339,20 @@ static void test_shader_sampler_argument_buffer_binding()
   GPU_texture_bind(tex, GPU_shader_get_sampler_binding(shader, "tex_18"));
 
   gpu::FrameBuffer *fb = GPU_framebuffer_create("test_fb");
-  GPU_framebuffer_default_size(fb, 1, 1);
-  GPU_framebuffer_bind(fb);
+  GPU_framebuffer_default_size(*fb, 1, 1);
+  GPU_framebuffer_bind(*fb);
 
   Batch *batch = GPU_batch_create_procedural(GPU_PRIM_POINTS, 3);
 
   GPU_batch_set_shader(batch, shader);
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_batch_discard(batch);
 
   GPU_finish();
 
   float4 data[18];
-  GPU_storagebuf_read(ssbo, &data);
+  GPU_storagebuf_read(*ssbo, &data);
 
   for (int index = 0; index < 18; index++) {
     EXPECT_EQ(data[index], tx_data);
@@ -376,24 +376,24 @@ static void test_shader_texture_atomic()
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_SHADER_WRITE |
                            GPU_TEXTURE_USAGE_ATOMIC;
   uint32_t tx_data[4] = {0u, 0u, 0u, 0u};
-  gpu::Texture *tex_2d = GPU_texture_create_2d(
+  gpu::Texture &tex_2d = *GPU_texture_create_2d(
       "tex_2d", 1, 1, 1, TextureFormat::UINT_32, usage, nullptr);
-  gpu::Texture *tex_2d_array = GPU_texture_create_2d_array(
+  gpu::Texture &tex_2d_array = *GPU_texture_create_2d_array(
       "tex_2d_array", 1, 1, 2, 1, TextureFormat::UINT_32, usage, nullptr);
-  gpu::Texture *tex_3d = GPU_texture_create_3d(
+  gpu::Texture &tex_3d = *GPU_texture_create_3d(
       "tex_3d", 1, 1, 2, 1, TextureFormat::UINT_32, usage, nullptr);
 
   GPU_texture_clear(tex_2d, eGPUDataFormat::GPU_DATA_UINT, &tx_data[0]);
   GPU_texture_clear(tex_2d_array, eGPUDataFormat::GPU_DATA_UINT, &tx_data[0]);
   GPU_texture_clear(tex_3d, eGPUDataFormat::GPU_DATA_UINT, &tx_data[0]);
 
-  GPU_texture_image_bind(tex_2d, GPU_shader_get_sampler_binding(shader, "img_atomic_2D"));
-  GPU_texture_image_bind(tex_2d_array,
+  GPU_texture_image_bind(&tex_2d, GPU_shader_get_sampler_binding(shader, "img_atomic_2D"));
+  GPU_texture_image_bind(&tex_2d_array,
                          GPU_shader_get_sampler_binding(shader, "img_atomic_2D_array"));
-  GPU_texture_image_bind(tex_3d, GPU_shader_get_sampler_binding(shader, "img_atomic_3D"));
+  GPU_texture_image_bind(&tex_3d, GPU_shader_get_sampler_binding(shader, "img_atomic_3D"));
 
-  gpu::StorageBuf *ssbo = GPU_storagebuf_create(sizeof(uint32_t) * 5);
-  GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(shader, "data_out"));
+  gpu::StorageBuf &ssbo = *GPU_storagebuf_create(sizeof(uint32_t) * 5);
+  GPU_storagebuf_bind(ssbo, GPU_shader_get_ssbo_binding(*shader, "data_out"));
 
   GPU_shader_bind(shader);
   GPU_shader_uniform_1b(shader, "write_phase", true);
@@ -416,10 +416,10 @@ static void test_shader_texture_atomic()
   EXPECT_EQ(data[4], 0xFFFFFFFFu);
 
   /* Cleanup. */
-  GPU_texture_free(tex_2d);
-  GPU_texture_free(tex_2d_array);
-  GPU_texture_free(tex_3d);
-  GPU_storagebuf_free(ssbo);
+  GPU_texture_free(&tex_2d);
+  GPU_texture_free(&tex_2d_array);
+  GPU_texture_free(&tex_3d);
+  GPU_storagebuf_free(&ssbo);
   GPU_shader_unbind();
   GPU_shader_free(shader);
 }
@@ -544,7 +544,7 @@ static void gpu_shader_lib_test(StringRefNull create_info_name)
     pos += sizeof("EXPECT_");
   }
 
-  gpu::StorageBuf *output_buf = GPU_storagebuf_create(test_count * sizeof(TestOutput));
+  gpu::StorageBuf &output_buf = *GPU_storagebuf_create(test_count * sizeof(TestOutput));
 
   GPU_storagebuf_clear(output_buf, 0xFFFFFFFFu);
   GPU_storagebuf_bind(output_buf, 0);
@@ -575,7 +575,7 @@ static void gpu_shader_lib_test(StringRefNull create_info_name)
   /* Cleanup. */
   GPU_shader_unbind();
   GPU_shader_free(shader);
-  GPU_storagebuf_free(output_buf);
+  GPU_storagebuf_free(&output_buf);
 
   GPU_render_end();
 }

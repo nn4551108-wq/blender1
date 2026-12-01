@@ -14,17 +14,17 @@ namespace blender {
 
 void itasc_initialize_tree(struct Depsgraph *depsgraph,
                            struct Scene *scene,
-                           struct Object *ob,
+                           struct Object &ob,
                            float ctime);
 void itasc_execute_tree(struct Depsgraph *depsgraph,
                         struct Scene *scene,
-                        struct Object *ob,
-                        struct bPoseChannel *pchan_root,
+                        struct Object &ob,
+                        struct bPoseChannel &pchan_root,
                         float ctime);
-void itasc_release_tree(struct Scene *scene, struct Object *ob, float ctime);
-void itasc_clear_data(struct bPose *pose);
-void itasc_clear_cache(struct bPose *pose);
-void itasc_update_param(struct bPose *pose);
-void itasc_test_constraint(struct Object *ob, struct bConstraint *cons);
+void itasc_release_tree(const struct Scene *scene, struct Object &ob, float ctime);
+void itasc_clear_data(struct bPose &pose);
+void itasc_clear_cache(struct bPose &pose);
+void itasc_update_param(struct bPose &pose);
+void itasc_test_constraint(const struct Object &ob, struct bConstraint &cons);
 
 }  // namespace blender

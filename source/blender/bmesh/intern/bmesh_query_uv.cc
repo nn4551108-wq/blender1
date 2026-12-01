@@ -19,28 +19,28 @@
 
 namespace blender {
 
-BMUVOffsets BM_uv_map_offsets_from_layer(const BMesh *bm, const int layer)
+BMUVOffsets BM_uv_map_offsets_from_layer(const BMesh &bm, const int layer)
 {
   using namespace bke;
-  const int layer_index = CustomData_get_layer_index_n(&bm->ldata, CD_PROP_FLOAT2, layer);
+  const int layer_index = CustomData_get_layer_index_n(bm.ldata, CD_PROP_FLOAT2, layer);
   if (layer_index == -1) {
     return BMUVOFFSETS_NONE;
   }
 
-  const StringRef name = bm->ldata.layers[layer_index].name;
+  const StringRef name = bm.ldata.layers[layer_index].name;
   char buffer[MAX_CUSTOMDATA_LAYER_NAME];
 
   BMUVOffsets offsets;
-  offsets.uv = bm->ldata.layers[layer_index].offset;
+  offsets.uv = bm.ldata.layers[layer_index].offset;
   offsets.pin = CustomData_get_offset_named(
-      &bm->ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(name, buffer));
+      bm.ldata, CD_PROP_BOOL, BKE_uv_map_pin_name_get(name, buffer));
 
   return offsets;
 }
 
-BMUVOffsets BM_uv_map_offsets_get(const BMesh *bm)
+BMUVOffsets BM_uv_map_offsets_get(const BMesh &bm)
 {
-  const int layer = CustomData_get_active_layer(&bm->ldata, CD_PROP_FLOAT2);
+  const int layer = CustomData_get_active_layer(bm.ldata, CD_PROP_FLOAT2);
   if (layer == -1) {
     return BMUVOFFSETS_NONE;
   }

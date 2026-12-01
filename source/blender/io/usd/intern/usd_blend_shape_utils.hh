@@ -74,7 +74,7 @@ pxr::VtFloatArray get_blendshape_weights(const Key &key);
  * \param stage: The stage
  * \param mesh_prim: The USD mesh to which the skeleton will be bound
  */
-void ensure_blend_shape_skeleton(pxr::UsdStageRefPtr stage, pxr::UsdPrim &mesh_prim);
+void ensure_blend_shape_skeleton(pxr::UsdStageRefPtr stage, const pxr::UsdPrim &mesh_prim);
 
 /**
  * When multiple meshes with blend shape animations are bound to one skeleton, USD implementations

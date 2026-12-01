@@ -57,21 +57,21 @@ void USDPointInstancerWriter::do_write(HierarchyContext &context)
   }
 
   const pxr::UsdStageRefPtr stage = usd_export_context_.stage;
-  const Object *object_eval = context.object;
-  bke::GeometrySet instance_geometry_set = bke::object_get_evaluated_geometry_set(*object_eval);
+  const Object &object_eval = *context.object;
+  bke::GeometrySet instance_geometry_set = bke::object_get_evaluated_geometry_set(object_eval);
 
-  const bke::GeometryComponent *component = instance_geometry_set.get_component(
+  const bke::GeometryComponent &component = *instance_geometry_set.get_component(
       bke::GeometryComponent::Type::Instance);
 
-  const bke::Instances *instances = static_cast<const bke::InstancesComponent &>(*component).get();
+  const bke::Instances &instances = *static_cast<const bke::InstancesComponent &>(component).get();
 
-  int instance_num = instances->instances_num();
+  int instance_num = instances.instances_num();
   const pxr::SdfPath &usd_path = usd_export_context_.usd_path;
   const pxr::UsdGeomPointInstancer usd_instancer = pxr::UsdGeomPointInstancer::Define(stage,
                                                                                       usd_path);
   const pxr::UsdTimeCode time = get_export_time_code();
 
-  Span<float4x4> transforms = instances->transforms();
+  Span<float4x4> transforms = instances.transforms();
   BLI_assert(transforms.size() >= instance_num);
 
   if (transforms.size() != instance_num) {
@@ -113,13 +113,13 @@ void USDPointInstancerWriter::do_write(HierarchyContext &context)
   io::usd::set_attribute(scales_attr, scales, time, usd_value_writer_);
 
   /* IDs */
-  const Span<int> ids = instances->unique_ids();
+  const Span<int> ids = instances.unique_ids();
   pxr::VtInt64Array usd_ids(ids.begin(), ids.end());
   pxr::UsdAttribute attr_ids = usd_instancer.CreateIdsAttr();
   io::usd::set_attribute(attr_ids, usd_ids, time, usd_value_writer_);
 
   /* other attr */
-  bke::AttributeAccessor attributes_eval = *component->attributes();
+  bke::AttributeAccessor attributes_eval = *component.attributes();
   attributes_eval.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (iter.name[0] == '.' || bke::attribute_name_is_anonymous(iter.name) ||
         ELEM(iter.name, "instance_transform", "scale", "orientation", "mask", "proto_index", "id"))
@@ -175,8 +175,8 @@ void USDPointInstancerWriter::do_write(HierarchyContext &context)
   pxr::VtArray<int> proto_indices;
   Vector<std::pair<int, int>> collection_instance_object_count_map;
 
-  Span<int> reference_handles = instances->reference_handles();
-  Span<bke::InstanceReference> references = instances->references();
+  Span<int> reference_handles = instances.reference_handles();
+  Span<bke::InstanceReference> references = instances.references();
   Map<std::string, int> final_proto_index_map;
 
   for (int i = 0; i < instance_num; i++) {
@@ -213,10 +213,10 @@ void USDPointInstancerWriter::process_instance_reference(
     int instance_index,
     Map<std::string, int> &proto_index_map,
     Map<std::string, int> &final_proto_index_map,
-    Map<std::string, pxr::SdfPath> &proto_path_map,
+    const Map<std::string, pxr::SdfPath> &proto_path_map,
     pxr::UsdStageRefPtr stage,
     pxr::VtArray<int> &proto_indices,
-    Vector<std::pair<int, int>> &collection_instance_object_count_map)
+    Vector<std::pair<int, int>> &collection_instance_object_count_map) const
 {
   /* TODO: Verify logic around the `add_overwrite` calls below. Using `add_new` will trigger
    * asserts because multiple items are being added to the map with the same key. Original code
@@ -241,7 +241,7 @@ void USDPointInstancerWriter::process_instance_reference(
     case bke::InstanceReference::Type::Collection: {
       Collection &collection = reference.collection();
       int object_num = 0;
-      FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (&collection, object) {
+      FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, object) {
         std::string ob_name = BKE_id_name(object->id);
 
         if (proto_index_map.contains(ob_name)) {

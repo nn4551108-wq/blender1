@@ -88,68 +88,68 @@ namespace blender {
  */
 static ImagePaintPartialRedraw imapaintpartial = {{0}};
 
-ImagePaintPartialRedraw *get_imapaintpartial()
+ImagePaintPartialRedraw &get_imapaintpartial()
 {
-  return &imapaintpartial;
+  return imapaintpartial;
 }
 
-void set_imapaintpartial(ImagePaintPartialRedraw *ippr)
+void set_imapaintpartial(const ImagePaintPartialRedraw &ippr)
 {
-  imapaintpartial = *ippr;
+  imapaintpartial = ippr;
 }
 
 /* Image paint Partial Redraw & Dirty Region. */
 
 void ED_imapaint_clear_partial_redraw()
 {
-  BLI_rcti_init_minmax(&imapaintpartial.dirty_region);
+  BLI_rcti_init_minmax(imapaintpartial.dirty_region);
 }
 
 void imapaint_region_tiles(
-    ImBuf *ibuf, int x, int y, int w, int h, int *tx, int *ty, int *tw, int *th)
+    const ImBuf *ibuf, int x, int y, int w, int h, int &tx, int &ty, int &tw, int &th)
 {
   int srcx = 0, srcy = 0;
 
-  IMB_rectclip(ibuf, nullptr, &x, &y, &srcx, &srcy, &w, &h);
+  IMB_rectclip(ibuf, nullptr, x, y, srcx, srcy, w, h);
 
-  *tw = ((x + w - 1) >> ED_IMAGE_UNDO_TILE_BITS);
-  *th = ((y + h - 1) >> ED_IMAGE_UNDO_TILE_BITS);
-  *tx = (x >> ED_IMAGE_UNDO_TILE_BITS);
-  *ty = (y >> ED_IMAGE_UNDO_TILE_BITS);
+  tw = ((x + w - 1) >> ED_IMAGE_UNDO_TILE_BITS);
+  th = ((y + h - 1) >> ED_IMAGE_UNDO_TILE_BITS);
+  tx = (x >> ED_IMAGE_UNDO_TILE_BITS);
+  ty = (y >> ED_IMAGE_UNDO_TILE_BITS);
 }
 
 void ED_imapaint_dirty_region(
-    Image *ima, ImBuf *ibuf, ImageUser *iuser, int x, int y, int w, int h)
+    Image *ima, ImBuf *ibuf, const ImageUser *iuser, int x, int y, int w, int h)
 {
   int tilex, tiley, tilew, tileh, tx, ty;
   int srcx = 0, srcy = 0;
 
-  IMB_rectclip(ibuf, nullptr, &x, &y, &srcx, &srcy, &w, &h);
+  IMB_rectclip(ibuf, nullptr, x, y, srcx, srcy, w, h);
 
   if (w == 0 || h == 0) {
     return;
   }
 
   rcti rect_to_merge;
-  BLI_rcti_init(&rect_to_merge, x, x + w, y, y + h);
-  BLI_rcti_do_minmax_rcti(&imapaintpartial.dirty_region, &rect_to_merge);
+  BLI_rcti_init(rect_to_merge, x, x + w, y, y + h);
+  BLI_rcti_do_minmax_rcti(imapaintpartial.dirty_region, rect_to_merge);
 
-  imapaint_region_tiles(ibuf, x, y, w, h, &tilex, &tiley, &tilew, &tileh);
+  imapaint_region_tiles(ibuf, x, y, w, h, tilex, tiley, tilew, tileh);
 
   PaintTileMap *undo_tiles = ED_image_paint_tile_map_get();
 
   for (ty = tiley; ty <= tileh; ty++) {
     for (tx = tilex; tx <= tilew; tx++) {
-      ED_image_paint_tile_push(undo_tiles, ima, ibuf, iuser, tx, ty, nullptr, nullptr);
+      ED_image_paint_tile_push(*undo_tiles, ima, *ibuf, *iuser, tx, ty, nullptr, nullptr);
     }
   }
 
-  IMB_mark_dirty(ibuf);
+  IMB_mark_dirty(*ibuf);
 }
 
 void imapaint_image_update(ImBuf *ibuf)
 {
-  if (ibuf == nullptr || BLI_rcti_is_empty(&imapaintpartial.dirty_region)) {
+  if (ibuf == nullptr || BLI_rcti_is_empty(imapaintpartial.dirty_region)) {
     return;
   }
 
@@ -159,11 +159,11 @@ void imapaint_image_update(ImBuf *ibuf)
    * texture format. */
   if (ibuf->color_mode == ImColorMode::BW) {
     ibuf->color_mode = ImColorMode::RGBA;
-    IMB_partial_update_mark_full(ibuf);
+    IMB_partial_update_mark_full(*ibuf);
     return;
   }
 
-  IMB_partial_update_mark_region(ibuf, imapaintpartial.dirty_region);
+  IMB_partial_update_mark_region(*ibuf, imapaintpartial.dirty_region);
 }
 
 /** \} */
@@ -172,40 +172,40 @@ void imapaint_image_update(ImBuf *ibuf)
 /** \name Image Paint Blur
  * \{ */
 
-BlurKernel *paint_new_blur_kernel(Brush *br, bool proj)
+BlurKernel *paint_new_blur_kernel(Brush &br, bool proj)
 {
   int i, j;
-  BlurKernel *kernel = MEM_new<BlurKernel>("BlurKernel");
+  BlurKernel &kernel = *MEM_new<BlurKernel>("BlurKernel");
 
   float radius;
   int side;
-  eBlurKernelType type = static_cast<eBlurKernelType>(br->blur_mode);
+  eBlurKernelType type = static_cast<eBlurKernelType>(br.blur_mode);
 
   if (proj) {
     radius = 0.5f;
 
-    side = kernel->side = 2;
-    kernel->side_squared = kernel->side * kernel->side;
-    kernel->wdata = MEM_new_array_uninitialized<float>(kernel->side_squared, "blur kernel data");
-    kernel->pixel_len = radius;
+    side = kernel.side = 2;
+    kernel.side_squared = kernel.side * kernel.side;
+    kernel.wdata = MEM_new_array_uninitialized<float>(kernel.side_squared, "blur kernel data");
+    kernel.pixel_len = radius;
   }
   else {
-    if (br->blur_kernel_radius <= 0) {
-      br->blur_kernel_radius = 1;
+    if (br.blur_kernel_radius <= 0) {
+      br.blur_kernel_radius = 1;
     }
 
-    radius = br->blur_kernel_radius;
+    radius = br.blur_kernel_radius;
 
-    side = kernel->side = radius * 2 + 1;
-    kernel->side_squared = kernel->side * kernel->side;
-    kernel->wdata = MEM_new_array_uninitialized<float>(kernel->side_squared, "blur kernel data");
-    kernel->pixel_len = br->blur_kernel_radius;
+    side = kernel.side = radius * 2 + 1;
+    kernel.side_squared = kernel.side * kernel.side;
+    kernel.wdata = MEM_new_array_uninitialized<float>(kernel.side_squared, "blur kernel data");
+    kernel.pixel_len = br.blur_kernel_radius;
   }
 
   switch (type) {
     case KERNEL_BOX:
-      for (i = 0; i < kernel->side_squared; i++) {
-        kernel->wdata[i] = 1.0;
+      for (i = 0; i < kernel.side_squared; i++) {
+        kernel.wdata[i] = 1.0;
       }
       break;
 
@@ -222,7 +222,7 @@ BlurKernel *paint_new_blur_kernel(Brush *br, bool proj)
           float jdist = radius - j;
           float value = exp((idist * idist + jdist * jdist) / standard_dev);
 
-          kernel->wdata[i + j * side] = value;
+          kernel.wdata[i + j * side] = value;
         }
       }
 
@@ -232,17 +232,17 @@ BlurKernel *paint_new_blur_kernel(Brush *br, bool proj)
     default:
       printf("unidentified kernel type, aborting\n");
       paint_delete_blur_kernel(kernel);
-      MEM_delete(kernel);
+      MEM_delete(&kernel);
       return nullptr;
   }
 
-  return kernel;
+  return &kernel;
 }
 
-void paint_delete_blur_kernel(BlurKernel *kernel)
+void paint_delete_blur_kernel(const BlurKernel &kernel)
 {
-  if (kernel->wdata) {
-    MEM_delete(kernel->wdata);
+  if (kernel.wdata) {
+    MEM_delete(kernel.wdata);
   }
 }
 
@@ -252,29 +252,29 @@ void paint_delete_blur_kernel(BlurKernel *kernel)
 /** \name Image Paint Poll
  * \{ */
 
-static Brush *image_paint_brush(bContext *C)
+static Brush *image_paint_brush(const bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(C);
+  ToolSettings &settings = *scene.toolsettings;
 
-  return BKE_paint_brush(&settings->imapaint.paint);
+  return BKE_paint_brush(&settings.imapaint.paint);
 }
 
-static bool image_paint_poll_ex(bContext *C, bool check_tool)
+static bool image_paint_poll_ex(const bContext *C, bool check_tool)
 {
   if (!image_paint_brush(C)) {
     return false;
   }
 
-  if (SpaceImage *sima = CTX_wm_space_image(C)) {
+  if (const SpaceImage *sima = CTX_wm_space_image(*C)) {
     if (sima->image != nullptr &&
         (!ID_IS_EDITABLE(sima->image) || ID_IS_OVERRIDE_LIBRARY(sima->image)))
     {
       return false;
     }
     if (sima->mode == SI_MODE_PAINT) {
-      const ARegion *region = CTX_wm_region(C);
-      if (region->regiontype == RGN_TYPE_WINDOW) {
+      const ARegion &region = *CTX_wm_region(*C);
+      if (region.regiontype == RGN_TYPE_WINDOW) {
         if (!check_tool || WM_toolsystem_active_tool_is_brush(C)) {
           return true;
         }
@@ -282,8 +282,8 @@ static bool image_paint_poll_ex(bContext *C, bool check_tool)
     }
   }
   else {
-    Object *obact = CTX_data_active_object(C);
-    if ((obact && obact->mode & OB_MODE_TEXTURE_PAINT) && CTX_wm_region_view3d(C)) {
+    const Object *obact = CTX_data_active_object(C);
+    if ((obact && obact->mode & OB_MODE_TEXTURE_PAINT) && CTX_wm_region_view3d(*C)) {
       if (!check_tool || WM_toolsystem_active_tool_is_brush(C)) {
         return true;
       }
@@ -298,19 +298,19 @@ bool ED_image_tools_paint_poll(bContext *C)
   return image_paint_poll_ex(C, true);
 }
 
-bool image_paint_poll_ignore_tool(bContext *C)
+bool image_paint_poll_ignore_tool(const bContext *C)
 {
   return image_paint_poll_ex(C, false);
 }
 
 static bool image_paint_2d_clone_poll(bContext *C)
 {
-  const Scene *scene = CTX_data_scene(C);
-  const ToolSettings *settings = scene->toolsettings;
-  const ImagePaintSettings &image_paint_settings = settings->imapaint;
-  Brush *brush = image_paint_brush(C);
+  const Scene &scene = *CTX_data_scene(C);
+  const ToolSettings &settings = *scene.toolsettings;
+  const ImagePaintSettings &image_paint_settings = settings.imapaint;
+  const Brush *brush = image_paint_brush(C);
 
-  if (!CTX_wm_region_view3d(C) && ED_image_tools_paint_poll(C)) {
+  if (!CTX_wm_region_view3d(*C) && ED_image_tools_paint_poll(C)) {
     if (brush && (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE)) {
       if (image_paint_settings.clone) {
         return true;
@@ -327,53 +327,53 @@ static bool image_paint_2d_clone_poll(bContext *C)
 /** \name Paint Operator
  * \{ */
 
-bool paint_use_opacity_masking(const Paint *paint, const Brush *brush)
+bool paint_use_opacity_masking(const Paint *paint, const Brush &brush)
 {
-  return ((ELEM(brush->stroke_method,
+  return ((ELEM(brush.stroke_method,
                 BRUSH_STROKE_AIRBRUSH,
                 BRUSH_STROKE_DRAG_DOT,
                 BRUSH_STROKE_ANCHORED)) ||
-                  ELEM(brush->image_brush_type,
+                  ELEM(brush.image_brush_type,
                        IMAGE_PAINT_BRUSH_TYPE_SMEAR,
                        IMAGE_PAINT_BRUSH_TYPE_SOFTEN) ||
-                  (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) ||
-                  (brush->flag & BRUSH_USE_GRADIENT) ||
-                  BKE_brush_color_jitter_get_settings(paint, brush) ||
-                  (brush->mtex.tex && !ELEM(brush->mtex.brush_map_mode,
-                                            MTEX_MAP_MODE_TILED,
-                                            MTEX_MAP_MODE_STENCIL,
-                                            MTEX_MAP_MODE_3D)) ?
+                  (brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) ||
+                  (brush.flag & BRUSH_USE_GRADIENT) ||
+                  BKE_brush_color_jitter_get_settings(paint, &brush) ||
+                  (brush.mtex.tex && !ELEM(brush.mtex.brush_map_mode,
+                                           MTEX_MAP_MODE_TILED,
+                                           MTEX_MAP_MODE_STENCIL,
+                                           MTEX_MAP_MODE_3D)) ?
               false :
               true);
 }
 
 void paint_brush_color_get(const Paint *paint,
-                           Brush *br,
-                           std::optional<float3> &initial_hsv_jitter,
+                           const Brush &br,
+                           const std::optional<float3> &initial_hsv_jitter,
                            bool invert,
                            float distance,
                            float pressure,
                            float r_color[3])
 {
   if (invert) {
-    copy_v3_v3(r_color, BKE_brush_secondary_color_get(paint, br));
+    copy_v3_v3(r_color, BKE_brush_secondary_color_get(paint, &br));
   }
   else {
     const std::optional<BrushColorJitterSettings> color_jitter_settings =
-        BKE_brush_color_jitter_get_settings(paint, br);
-    if (br->flag & BRUSH_USE_GRADIENT) {
+        BKE_brush_color_jitter_get_settings(paint, &br);
+    if (br.flag & BRUSH_USE_GRADIENT) {
       float color_gr[4];
-      switch (br->gradient_stroke_mode) {
+      switch (br.gradient_stroke_mode) {
         case BRUSH_GRADIENT_PRESSURE:
-          BKE_colorband_evaluate(br->gradient, pressure, color_gr);
+          BKE_colorband_evaluate(br.gradient, pressure, color_gr);
           break;
         case BRUSH_GRADIENT_SPACING_REPEAT: {
-          float coord = fmod(distance / br->gradient_spacing, 1.0);
-          BKE_colorband_evaluate(br->gradient, coord, color_gr);
+          float coord = fmod(distance / br.gradient_spacing, 1.0);
+          BKE_colorband_evaluate(br.gradient, coord, color_gr);
           break;
         }
         case BRUSH_GRADIENT_SPACING_CLAMP: {
-          BKE_colorband_evaluate(br->gradient, distance / br->gradient_spacing, color_gr);
+          BKE_colorband_evaluate(br.gradient, distance / br.gradient_spacing, color_gr);
           break;
         }
       }
@@ -383,14 +383,14 @@ void paint_brush_color_get(const Paint *paint,
       /* Perform color jitter with sRGB transfer function. This is inconsistent with other
        * paint modes which do it in linear space. But arguably it's better to do it in the
        * more perceptually uniform color space. */
-      float3 color = BKE_brush_color_get(paint, br);
+      float3 color = BKE_brush_color_get(paint, &br);
       linearrgb_to_srgb_v3_v3(color, color);
       color = BKE_paint_randomize_color(
           *color_jitter_settings, *initial_hsv_jitter, distance, pressure, color);
       srgb_to_linearrgb_v3_v3(r_color, color);
     }
     else {
-      copy_v3_v3(r_color, BKE_brush_color_get(paint, br));
+      copy_v3_v3(r_color, BKE_brush_color_get(paint, &br));
     }
   }
 }
@@ -402,11 +402,11 @@ void paint_brush_init_tex(Brush *brush)
     MTex *mtex = &brush->mtex;
     if (mtex->tex && mtex->tex->nodetree) {
       /* has internal flag to detect it only does it once */
-      ntreeTexBeginExecTree(mtex->tex->nodetree);
+      ntreeTexBeginExecTree(*mtex->tex->nodetree);
     }
     mtex = &brush->mask_mtex;
     if (mtex->tex && mtex->tex->nodetree) {
-      ntreeTexBeginExecTree(mtex->tex->nodetree);
+      ntreeTexBeginExecTree(*mtex->tex->nodetree);
     }
   }
 }
@@ -425,19 +425,19 @@ void paint_brush_exit_tex(Brush *brush)
   }
 }
 
-bool get_imapaint_zoom(bContext *C, float *zoomx, float *zoomy)
+bool get_imapaint_zoom(const bContext &C, float &zoomx, float &zoomy)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-    if (sima->mode == SI_MODE_PAINT) {
-      ARegion *region = CTX_wm_region(C);
+    SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+    if (sima.mode == SI_MODE_PAINT) {
+      const ARegion &region = *CTX_wm_region(C);
       ED_space_image_get_zoom(sima, region, zoomx, zoomy);
       return true;
     }
   }
 
-  *zoomx = *zoomy = 1;
+  zoomx = zoomy = 1;
 
   return false;
 }
@@ -450,8 +450,8 @@ bool get_imapaint_zoom(bContext *C, float *zoomx, float *zoomy)
 
 static void toggle_paint_cursor(Scene &scene, bool enable)
 {
-  ToolSettings *settings = scene.toolsettings;
-  Paint &p = settings->imapaint.paint;
+  ToolSettings &settings = *scene.toolsettings;
+  Paint &p = settings.imapaint.paint;
 
   if (p.runtime->paint_cursor && !enable) {
     WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.runtime->paint_cursor));
@@ -463,16 +463,16 @@ static void toggle_paint_cursor(Scene &scene, bool enable)
   }
 }
 
-void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
+void ED_space_image_paint_update(Main *bmain, const wmWindowManager &wm, Scene &scene)
 {
-  ToolSettings *settings = scene->toolsettings;
-  ImagePaintSettings *imapaint = &settings->imapaint;
+  ToolSettings &settings = *scene.toolsettings;
+  ImagePaintSettings &imapaint = settings.imapaint;
   bool enabled = false;
 
-  for (wmWindow &win : wm->windows) {
-    bScreen *screen = WM_window_get_active_screen(&win);
+  for (const wmWindow &win : wm.windows) {
+    bScreen &screen = *WM_window_get_active_screen(&win);
 
-    for (ScrArea &area : screen->areabase) {
+    for (ScrArea &area : screen.areabase) {
       if (area.spacetype == SPACE_IMAGE) {
         if ((area.spacedata.first_as<SpaceImage>())->mode == SI_MODE_PAINT) {
           enabled = true;
@@ -484,10 +484,10 @@ void ED_space_image_paint_update(Main *bmain, wmWindowManager *wm, Scene *scene)
   if (enabled) {
     BKE_paint_init(bmain, scene, PaintMode::Texture2D);
 
-    ED_paint_cursor_start(&imapaint->paint, ED_image_tools_paint_poll);
+    ED_paint_cursor_start(&imapaint.paint, ED_image_tools_paint_poll);
   }
   else {
-    bke::paint::cursor_reinitialize_textures(imapaint->paint);
+    bke::paint::cursor_reinitialize_textures(imapaint.paint);
   }
 }
 
@@ -502,30 +502,30 @@ struct GrabClone {
   int startx, starty;
 };
 
-static void grab_clone_apply(bContext *C, wmOperator *op)
+static void grab_clone_apply(const bContext &C, wmOperator &op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
-  ImagePaintSettings &image_paint_settings = settings->imapaint;
+  const Scene &scene = *CTX_data_scene(&C);
+  ToolSettings &settings = *scene.toolsettings;
+  ImagePaintSettings &image_paint_settings = settings.imapaint;
   float delta[2];
 
-  RNA_float_get_array(op->ptr, "delta", delta);
+  RNA_float_get_array(op.ptr, "delta", delta);
   add_v2_v2(image_paint_settings.clone_offset, delta);
   ED_region_tag_redraw(CTX_wm_region(C));
 }
 
 static wmOperatorStatus grab_clone_exec(bContext *C, wmOperator *op)
 {
-  grab_clone_apply(C, op);
+  grab_clone_apply(*C, *op);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus grab_clone_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const Scene *scene = CTX_data_scene(C);
-  const ToolSettings *settings = scene->toolsettings;
-  const ImagePaintSettings &image_paint_settings = settings->imapaint;
+  const Scene &scene = *CTX_data_scene(C);
+  const ToolSettings &settings = *scene.toolsettings;
+  const ImagePaintSettings &image_paint_settings = settings.imapaint;
   GrabClone *cmv;
 
   cmv = MEM_new_zeroed<GrabClone>("GrabClone");
@@ -541,13 +541,13 @@ static wmOperatorStatus grab_clone_invoke(bContext *C, wmOperator *op, const wmE
 
 static wmOperatorStatus grab_clone_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
-  ImagePaintSettings &image_paint_settings = settings->imapaint;
-  ARegion *region = CTX_wm_region(C);
-  GrabClone *cmv = static_cast<GrabClone *>(op->customdata);
+  const Scene &scene = *CTX_data_scene(C);
+  ToolSettings &settings = *scene.toolsettings;
+  ImagePaintSettings &image_paint_settings = settings.imapaint;
+  const ARegion &region = *CTX_wm_region(*C);
+  const GrabClone *cmv = static_cast<GrabClone *>(op->customdata);
   float startfx, startfy, fx, fy, delta[2];
-  int xmin = region->winrct.xmin, ymin = region->winrct.ymin;
+  int xmin = region.winrct.xmin, ymin = region.winrct.ymin;
 
   switch (event->type) {
     case LEFTMOUSE:
@@ -558,8 +558,8 @@ static wmOperatorStatus grab_clone_modal(bContext *C, wmOperator *op, const wmEv
     case MOUSEMOVE:
       /* mouse moved, so move the clone image */
       ui::view2d_region_to_view(
-          &region->v2d, cmv->startx - xmin, cmv->starty - ymin, &startfx, &startfy);
-      ui::view2d_region_to_view(&region->v2d, event->xy[0] - xmin, event->xy[1] - ymin, &fx, &fy);
+          &region.v2d, cmv->startx - xmin, cmv->starty - ymin, &startfx, &startfy);
+      ui::view2d_region_to_view(&region.v2d, event->xy[0] - xmin, event->xy[1] - ymin, &fx, &fy);
 
       delta[0] = fx - startfx;
       delta[1] = fy - startfy;
@@ -567,7 +567,7 @@ static wmOperatorStatus grab_clone_modal(bContext *C, wmOperator *op, const wmEv
 
       copy_v2_v2(image_paint_settings.clone_offset, cmv->startoffset);
 
-      grab_clone_apply(C, op);
+      grab_clone_apply(*C, *op);
       break;
     default: {
       break;
@@ -579,7 +579,7 @@ static wmOperatorStatus grab_clone_modal(bContext *C, wmOperator *op, const wmEv
 
 static void grab_clone_cancel(bContext * /*C*/, wmOperator *op)
 {
-  GrabClone *cmv = static_cast<GrabClone *>(op->customdata);
+  const GrabClone *cmv = static_cast<GrabClone *>(op->customdata);
   MEM_delete(cmv);
 }
 
@@ -629,7 +629,7 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
 
   /* This has to stay here to regenerate the texture paint
    * cache in case we are loading a file */
-  BKE_texpaint_slots_refresh_object(&scene, &ob);
+  BKE_texpaint_slots_refresh_object(&scene, ob);
 
   ED_paint_proj_mesh_data_check(scene, ob, nullptr, nullptr, nullptr, nullptr);
 
@@ -647,7 +647,7 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
   }
 
   if (ima) {
-    ED_space_image_sync(&bmain, ima, false);
+    ED_space_image_sync(bmain, ima, false);
   }
 
   if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
@@ -655,26 +655,25 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
   }
   else {
     ob.mode |= OB_MODE_TEXTURE_PAINT;
-    BKE_paint_init(&bmain, &scene, PaintMode::Texture3D);
+    BKE_paint_init(&bmain, scene, PaintMode::Texture3D);
     BKE_paint_brushes_validate(&bmain, &imapaint.paint);
     toggle_paint_cursor(scene, true);
 
-    Mesh *mesh = BKE_mesh_from_object(&ob);
-    BLI_assert(mesh != nullptr);
-    DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
+    Mesh &mesh = *BKE_mesh_from_object(&ob);
+    DEG_id_tag_update(&mesh.id, ID_RECALC_SYNC_TO_EVAL);
 
     /* Ensure we have evaluated data for bounding box. */
     BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
 
     /* Set pivot to bounding box center. */
-    Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
-    paint_init_pivot(ob_eval ? ob_eval : &ob, &scene, &imapaint.paint);
+    const Object *ob_eval = DEG_get_evaluated(&depsgraph, &ob);
+    paint_init_pivot(*(ob_eval ? ob_eval : &ob), scene, imapaint.paint);
   }
 
   WM_main_add_notifier(NC_SCENE | ND_MODE, &scene);
 }
 
-void ED_object_texture_paint_mode_enter(bContext *C)
+void ED_object_texture_paint_mode_enter(const bContext *C)
 {
   Main &bmain = *CTX_data_main(C);
   Object &ob = *CTX_data_active_object(C);
@@ -684,7 +683,7 @@ void ED_object_texture_paint_mode_enter(bContext *C)
   ED_object_texture_paint_mode_enter_ex(bmain, scene, depsgraph, ob);
 }
 
-void ED_object_texture_paint_mode_exit_ex(Main & /*bmain*/, Scene &scene, Object &ob)
+void ED_object_texture_paint_mode_exit_ex(const Main & /*bmain*/, Scene &scene, Object &ob)
 {
   if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
     ed::sculpt_paint::mode_exit_generic(scene, ob, OB_MODE_TEXTURE_PAINT);
@@ -695,15 +694,14 @@ void ED_object_texture_paint_mode_exit_ex(Main & /*bmain*/, Scene &scene, Object
     toggle_paint_cursor(scene, false);
   }
 
-  Mesh *mesh = BKE_mesh_from_object(&ob);
-  BLI_assert(mesh != nullptr);
-  DEG_id_tag_update(&mesh->id, ID_RECALC_SYNC_TO_EVAL);
+  Mesh &mesh = *BKE_mesh_from_object(&ob);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_SYNC_TO_EVAL);
   WM_main_add_notifier(NC_SCENE | ND_MODE, &scene);
 }
 
-void ED_object_texture_paint_mode_exit(bContext *C)
+void ED_object_texture_paint_mode_exit(const bContext *C)
 {
-  Main &bmain = *CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Object &ob = *CTX_data_active_object(C);
   Scene &scene = *CTX_data_scene(C);
   ED_object_texture_paint_mode_exit_ex(bmain, scene, ob);
@@ -711,7 +709,7 @@ void ED_object_texture_paint_mode_exit(bContext *C)
 
 static bool texture_paint_object_toggle_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
   if (ob == nullptr || ob->type != OB_MESH) {
     return false;
   }
@@ -725,7 +723,7 @@ static bool texture_paint_object_toggle_poll(bContext *C)
 static wmOperatorStatus texture_paint_toggle_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::ed;
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
   Object &ob = *CTX_data_active_object(C);
@@ -733,7 +731,7 @@ static wmOperatorStatus texture_paint_toggle_exec(bContext *C, wmOperator *op)
   const bool is_mode_set = (ob.mode & mode_flag) != 0;
 
   if (!is_mode_set) {
-    if (!object::mode_compat_set(C, &ob, eObjectMode(mode_flag), op->reports)) {
+    if (!object::mode_compat_set(C, ob, eObjectMode(mode_flag), op->reports)) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -742,13 +740,13 @@ static wmOperatorStatus texture_paint_toggle_exec(bContext *C, wmOperator *op)
     ED_object_texture_paint_mode_exit_ex(bmain, scene, ob);
   }
   else {
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-    ED_object_texture_paint_mode_enter_ex(bmain, scene, *depsgraph, ob);
+    Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
+    ED_object_texture_paint_mode_enter_ex(bmain, scene, depsgraph, ob);
   }
 
-  WM_msg_publish_rna_prop(mbus, &ob.id, &ob, Object, mode);
+  WM_msg_publish_rna_prop(*mbus, &ob.id, &ob, Object, mode);
 
-  WM_toolsystem_update_from_context_view3d(C);
+  WM_toolsystem_update_from_context_view3d(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -782,18 +780,18 @@ static wmOperatorStatus brush_colors_flip_exec(bContext *C, wmOperator * /*op*/)
   if (BKE_brush_use_unified_color(paint, br)) {
     UnifiedPaintSettings &ups = paint->unified_paint_settings;
     swap_v3_v3(ups.color, ups.secondary_color);
-    BKE_brush_color_sync_legacy(&ups);
+    BKE_brush_color_sync_legacy(ups);
   }
   else if (br) {
     swap_v3_v3(br->color, br->secondary_color);
-    BKE_brush_color_sync_legacy(br);
+    BKE_brush_color_sync_legacy(*br);
     BKE_brush_tag_unsaved_changes(br);
   }
   else {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, br);
+  WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, br);
 
   return OPERATOR_FINISHED;
 }
@@ -801,13 +799,13 @@ static wmOperatorStatus brush_colors_flip_exec(bContext *C, wmOperator * /*op*/)
 static bool brush_colors_flip_poll(bContext *C)
 {
   if (ED_image_tools_paint_poll(C)) {
-    Brush *br = image_paint_brush(C);
-    if (ELEM(br->image_brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_FILL)) {
+    const Brush &br = *image_paint_brush(C);
+    if (ELEM(br.image_brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_FILL)) {
       return true;
     }
   }
   else {
-    Object *ob = CTX_data_active_object(C);
+    const Object *ob = CTX_data_active_object(C);
     if (ob != nullptr) {
       if (ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT | OB_MODE_SCULPT)) {
         return true;
@@ -843,12 +841,15 @@ void PAINT_OT_brush_colors_flip(wmOperatorType *ot)
 /** \name Texture Paint Bucket Fill Operator
  * \{ */
 
-void ED_imapaint_bucket_fill(bContext *C, float const color[3], wmOperator *op, const int mouse[2])
+void ED_imapaint_bucket_fill(const bContext &C,
+                             float const color[3],
+                             const wmOperator *op,
+                             const int mouse[2])
 {
   SpaceImage *sima = CTX_wm_space_image(C);
 
   if (sima && sima->image) {
-    Image *ima = sima->image;
+    Image &ima = *sima->image;
 
     ED_image_undo_push_begin(op->type->name, PaintMode::Texture2D);
 
@@ -857,7 +858,7 @@ void ED_imapaint_bucket_fill(bContext *C, float const color[3], wmOperator *op, 
 
     ED_image_undo_push_end();
 
-    DEG_id_tag_update(&ima->id, 0);
+    DEG_id_tag_update(&ima.id, 0);
   }
 }
 
@@ -880,7 +881,7 @@ float3 BKE_paint_seed_hsv_jitter()
 
 bool image_texture_paint_poll(bContext *C)
 {
-  if (CTX_wm_space_image(C)) {
+  if (CTX_wm_space_image(*C)) {
     return ED_image_tools_paint_poll(C);
   }
 
@@ -897,7 +898,7 @@ bool vert_paint_poll(bContext *C)
   return BKE_paint_select_vert_test(CTX_data_active_object(C));
 }
 
-bool mask_paint_poll(bContext *C)
+bool mask_paint_poll(const bContext *C)
 {
   return BKE_paint_select_elem_test(CTX_data_active_object(C));
 }

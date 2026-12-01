@@ -78,7 +78,7 @@ RemoteAssetFileStatus FileStatusChecker::remote_file_status(RemoteListingFileEnt
 }
 
 asset_system::RemoteAssetFileStatus FileStatusChecker::remember(
-    RemoteListingFileEntry &file_to_check, const asset_system::RemoteAssetFileStatus status)
+    RemoteListingFileEntry &file_to_check, const asset_system::RemoteAssetFileStatus status) const
 {
   file_to_check.file_status = status;
   return status;

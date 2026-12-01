@@ -30,7 +30,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       .evaluated_geometry_field();
 }
 
-static void set_radius(bke::CurvesGeometry &curves,
+static void set_radius(const bke::CurvesGeometry &curves,
                        const fn::FieldContext &field_context,
                        const Field<bool> &selection,
                        const Field<float> &radius)
@@ -50,8 +50,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<float> radius = params.extract_input<Field<float>>("Radius"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       const bke::CurvesFieldContext field_context(*curves_id, AttrDomain::Point);
       set_radius(curves, field_context, selection, radius);
     }
@@ -78,7 +78,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetCurveRadius"_ustr, GEO_NODE_SET_CURVE_RADIUS);
+  geo_node_type_base(ntype, "GeometryNodeSetCurveRadius"_ustr, GEO_NODE_SET_CURVE_RADIUS);
   ntype.ui_name = "Set Curve Radius";
   ntype.ui_description = "Set the radius of the curve at each control point";
   ntype.enum_name_legacy = "SET_CURVE_RADIUS";

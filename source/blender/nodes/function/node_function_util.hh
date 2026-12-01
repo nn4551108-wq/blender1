@@ -26,10 +26,10 @@
 
 namespace blender {
 
-void fn_node_type_base(bke::bNodeType *ntype,
+void fn_node_type_base(bke::bNodeType &ntype,
                        UString idname,
                        std::optional<int16_t> legacy_type = std::nullopt);
-void fn_cmp_node_type_base(bke::bNodeType *ntype,
+void fn_cmp_node_type_base(bke::bNodeType &ntype,
                            UString idname,
                            std::optional<int16_t> legacy_type = std::nullopt);
 

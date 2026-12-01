@@ -74,17 +74,17 @@ namespace blender::bke {
 
 static void mesh_init_origspace(Mesh &mesh);
 
-static void mesh_set_only_copy(Mesh *mesh, const CustomData_MeshMasks *mask)
+static void mesh_set_only_copy(Mesh &mesh, const CustomData_MeshMasks &mask)
 {
-  CustomData_set_only_copy(&mesh->vert_data, mask->vmask);
-  CustomData_set_only_copy(&mesh->edge_data, mask->emask);
-  CustomData_set_only_copy(&mesh->fdata_legacy, mask->fmask);
+  CustomData_set_only_copy(mesh.vert_data, mask.vmask);
+  CustomData_set_only_copy(mesh.edge_data, mask.emask);
+  CustomData_set_only_copy(mesh.fdata_legacy, mask.fmask);
   /* this wasn't in 2.63 and is disabled for 2.64 because it gives problems with
    * weight paint mode when there are modifiers applied, needs further investigation,
    * see replies to r50969, Campbell */
 #if 0
-  CustomData_set_only_copy(&mesh->ldata, mask->lmask);
-  CustomData_set_only_copy(&mesh->pdata, mask->pmask);
+  CustomData_set_only_copy(mesh.ldata, mask.lmask);
+  CustomData_set_only_copy(mesh.pdata, mask.pmask);
 #endif
 }
 
@@ -97,10 +97,10 @@ static Span<float3> get_orco_coords(const Object &ob,
   if (layer_type == CD_ORCO) {
 
     if (bm) {
-      storage = BM_mesh_vert_coords_alloc(bm);
+      storage = BM_mesh_vert_coords_alloc(*bm);
       return storage;
     }
-    storage = BKE_mesh_orco_verts_get(&ob);
+    storage = BKE_mesh_orco_verts_get(ob);
     return storage;
   }
   if (layer_type == CD_CLOTH_ORCO) {
@@ -108,7 +108,7 @@ static Span<float3> get_orco_coords(const Object &ob,
      * by a more flexible customdata system, but not simple */
     if (!bm) {
       const ClothModifierData *clmd = reinterpret_cast<const ClothModifierData *>(
-          BKE_modifiers_findby_type(&ob, eModifierType_Cloth));
+          BKE_modifiers_findby_type(ob, eModifierType_Cloth));
       if (clmd && clmd->sim_parms->shapekey_rest) {
         const KeyBlock *kb = BKE_keyblock_find_by_index(
             BKE_key_from_object(const_cast<Object *>(&ob)), clmd->sim_parms->shapekey_rest);
@@ -132,8 +132,8 @@ static Mesh *create_orco_mesh(const Object &ob,
 {
   Mesh *orco_mesh;
   if (bm) {
-    orco_mesh = BKE_mesh_from_bmesh_for_eval_nomain(const_cast<BMesh *>(bm), nullptr, &mesh);
-    BKE_mesh_ensure_default_orig_index_customdata(orco_mesh);
+    orco_mesh = &BKE_mesh_from_bmesh_for_eval_nomain(*const_cast<BMesh *>(bm), nullptr, mesh);
+    BKE_mesh_ensure_default_orig_index_customdata(*orco_mesh);
   }
   else {
     orco_mesh = BKE_mesh_copy_for_eval(mesh);
@@ -152,9 +152,9 @@ static Mesh *create_orco_mesh(const Object &ob,
 
 static MutableSpan<float3> orco_coord_layer_ensure(Mesh &mesh, const eCustomDataType layer)
 {
-  void *data = CustomData_get_layer_for_write(&mesh.vert_data, layer, mesh.verts_num);
+  void *data = CustomData_get_layer_for_write(mesh.vert_data, layer, mesh.verts_num);
   if (!data) {
-    data = CustomData_add_layer(&mesh.vert_data, layer, CD_CONSTRUCT, mesh.verts_num);
+    data = CustomData_add_layer(mesh.vert_data, layer, CD_CONSTRUCT, mesh.verts_num);
   }
   return MutableSpan(reinterpret_cast<float3 *>(data), mesh.verts_num);
 }
@@ -188,7 +188,7 @@ static void add_orco_mesh(
 
   if (!layer_orco.is_empty()) {
     if (layer == CD_ORCO) {
-      BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob.data), layer_orco, false);
+      BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob.data), layer_orco, false);
     }
   }
 }
@@ -208,7 +208,7 @@ static void clear_edit_mesh_if_unmapped(GeometrySet &geometry_set)
     return;
   }
   const auto is_unmapped = [](const CustomData &data, const int size) {
-    return size > 0 && !CustomData_has_layer(&data, CD_ORIGINDEX);
+    return size > 0 && !CustomData_has_layer(data, CD_ORIGINDEX);
   };
   if (is_unmapped(mesh->vert_data, mesh->verts_num) ||
       is_unmapped(mesh->edge_data, mesh->edges_num) ||
@@ -226,23 +226,23 @@ static void clear_edit_mesh_if_unmapped(GeometrySet &geometry_set)
  * The purpose of the geometry set is to store all geometry components that are generated
  * by modifiers to allow outputting non-mesh data from modifiers.
  */
-static void modifier_modify_mesh_and_geometry_set(ModifierData *md,
+static void modifier_modify_mesh_and_geometry_set(ModifierData &md,
                                                   const ModifierEvalContext &mectx,
                                                   const Mesh &input_mesh,
                                                   GeometrySet &geometry_set)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
-  if (mti->modify_geometry_set) {
+  const ModifierTypeInfo &mti = *BKE_modifier_get_info(md.type);
+  if (mti.modify_geometry_set) {
     if (const Mesh *mesh = geometry_set.get_mesh()) {
       if (mesh->runtime->wrapper_type != ME_WRAPPER_TYPE_MDATA) {
-        Mesh *mesh_mut = geometry_set.get_mesh_for_write();
+        Mesh &mesh_mut = *geometry_set.get_mesh_for_write();
         /* For performance reasons, this should be called by the modifier and/or
          * nodes themselves at some point. */
         BKE_mesh_wrapper_ensure_mdata(mesh_mut);
       }
       ASSERT_IS_VALID_MESH_INPUT(geometry_set.get_mesh());
     }
-    mti->modify_geometry_set(md, &mectx, &geometry_set);
+    mti.modify_geometry_set(&md, &mectx, geometry_set);
     if (const Mesh *mesh = geometry_set.get_mesh()) {
       ASSERT_IS_VALID_MESH_OUTPUT(mesh);
     }
@@ -250,22 +250,22 @@ static void modifier_modify_mesh_and_geometry_set(ModifierData *md,
   else {
     if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
       ASSERT_IS_VALID_MESH_INPUT(mesh);
-      Mesh *result = BKE_modifier_modify_mesh(md, &mectx, mesh);
+      Mesh *result = BKE_modifier_modify_mesh(md, &mectx, *mesh);
       ASSERT_IS_VALID_MESH_OUTPUT(result);
       geometry_set.replace_mesh(result);
     }
   }
 
   if (!geometry_set.has_mesh()) {
-    Mesh *mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
-    BKE_mesh_copy_parameters_for_eval(mesh, &input_mesh);
-    geometry_set.replace_mesh(mesh);
+    Mesh &mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+    BKE_mesh_copy_parameters_for_eval(mesh, input_mesh);
+    geometry_set.replace_mesh(&mesh);
   }
 
   clear_edit_mesh_if_unmapped(geometry_set);
 }
 
-static void set_rest_position(Mesh &mesh)
+static void set_rest_position(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const AttributeReader positions = attributes.lookup<float3>("position");
@@ -293,11 +293,11 @@ static MeshEditHints &geometry_mesh_edit_hints_ensure(GeometrySet &geometry)
   return *edit_data.mesh_edit_hints_;
 }
 
-static void mesh_eval_assign_key(GeometrySet &geometry, Key *key)
+static void mesh_eval_assign_key(GeometrySet &geometry, Key &key)
 {
-  BLI_assert(DEG_is_evaluated_id(&key->id));
-  if (const Mesh *mesh = geometry.get_mesh(); mesh && mesh->key != key) {
-    geometry.get_mesh_for_write()->key = key;
+  BLI_assert(DEG_is_evaluated_id(key.id));
+  if (const Mesh *mesh = geometry.get_mesh(); mesh && mesh->key != &key) {
+    geometry.get_mesh_for_write()->key = &key;
   }
 }
 
@@ -328,7 +328,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
   const int required_mode = use_render ? eModifierMode_Render : eModifierMode_Realtime;
 
   /* Sculpt can skip certain modifiers. */
-  const bool has_multires = BKE_sculpt_multires_active(&scene, &ob) != nullptr;
+  const bool has_multires = BKE_sculpt_multires_active(&scene, ob) != nullptr;
   bool multires_applied = false;
   const bool sculpt_mode = ob.mode & OB_MODE_SCULPT && ob.runtime->sculpt_session && !use_render;
   const bool sculpt_dyntopo = (sculpt_mode && ob.runtime->sculpt_session->bm) && !use_render;
@@ -342,7 +342,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
   /* Get effective list of modifiers to execute. Some effects like shape keys
    * are added as virtual modifiers before the user created modifiers. */
   VirtualModifierData virtual_modifier_data;
-  ModifierData *firstmd = BKE_modifiers_get_virtual_modifierlist(&ob, &virtual_modifier_data);
+  ModifierData *firstmd = BKE_modifiers_get_virtual_modifierlist(ob, virtual_modifier_data);
   ModifierData *md = firstmd;
 
   /* Compute accumulated datamasks needed by each modifier. It helps to do
@@ -350,16 +350,16 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
    * an armature modifier, but not through a following subsurf modifier where
    * subdividing them is expensive. */
   CustomData_MeshMasks final_datamask = dataMask;
-  CDMaskLink *datamasks = BKE_modifier_calc_data_masks(&scene, md, &final_datamask, required_mode);
-  CDMaskLink *md_datamask = datamasks;
+  CDMaskLink *datamasks = BKE_modifier_calc_data_masks(&scene, md, final_datamask, required_mode);
+  const CDMaskLink *md_datamask = datamasks;
   /* XXX Always copying POLYINDEX, else tessellated data are no more valid! */
   CustomData_MeshMasks append_mask = CD_MASK_BAREMESH_ORIGINDEX;
 
   /* Clear errors before evaluation. */
-  BKE_modifiers_clear_errors(&ob);
+  BKE_modifiers_clear_errors(ob);
 
   if (ob.modifier_flag & OB_MODIFIER_FLAG_ADD_REST_POSITION) {
-    if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
+    if (const Mesh *mesh = geometry_set.get_mesh_for_write()) {
       set_rest_position(*mesh);
     }
   }
@@ -369,7 +369,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
     for (; md; md = md->next, md_datamask = md_datamask->next) {
       const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-      if (!BKE_modifier_is_enabled(&scene, md, required_mode)) {
+      if (!BKE_modifier_is_enabled(&scene, *md, required_mode)) {
         continue;
       }
 
@@ -378,13 +378,13 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
         if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
           if (mti->required_data_mask) {
             CustomData_MeshMasks mask{};
-            mti->required_data_mask(md, &mask);
+            mti->required_data_mask(md, mask);
             if (mask.vmask & CD_MASK_ORCO) {
               add_orco_mesh(ob, nullptr, *mesh, nullptr, CD_ORCO);
             }
           }
 
-          BKE_modifier_deform_verts(md, &mectx, mesh, mesh->vert_positions_for_write());
+          BKE_modifier_deform_verts(*md, mectx, mesh, mesh->vert_positions_for_write());
         }
       }
       else {
@@ -403,7 +403,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
   for (; md; md = md->next, md_datamask = md_datamask->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    if (!BKE_modifier_is_enabled(&scene, md, required_mode)) {
+    if (!BKE_modifier_is_enabled(&scene, *md, required_mode)) {
       continue;
     }
 
@@ -414,7 +414,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
     if ((mti->flags & eModifierTypeFlag_RequiresOriginalData) &&
         have_non_onlydeform_modifiers_applied)
     {
-      BKE_modifier_set_error(&ob, md, "Modifier requires original data, bad stack position");
+      BKE_modifier_set_error(&ob, *md, "Modifier requires original data, bad stack position");
       continue;
     }
 
@@ -436,7 +436,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
 
       /* While rare, it's possible for a sculpt object to be loaded into a scene
        * that doesn't have sculpt tool-settings initialized, see #159457. */
-      if (Sculpt *sculpt = scene.toolsettings->sculpt) {
+      if (const Sculpt *sculpt = scene.toolsettings->sculpt) {
         if (sculpt->flags & SCULPT_ONLY_DEFORM) {
           unsupported |= (mti->type != ModifierTypeType::OnlyDeform);
         }
@@ -446,16 +446,16 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
 
       if (unsupported) {
         if (sculpt_dyntopo) {
-          BKE_modifier_set_error(&ob, md, "Not supported in dyntopo");
+          BKE_modifier_set_error(&ob, *md, "Not supported in dyntopo");
         }
         else {
-          BKE_modifier_set_error(&ob, md, "Not supported in sculpt mode");
+          BKE_modifier_set_error(&ob, *md, "Not supported in sculpt mode");
         }
         continue;
       }
     }
 
-    if (need_mapping && !BKE_modifier_supports_mapping(md)) {
+    if (need_mapping && !BKE_modifier_supports_mapping(*md)) {
       continue;
     }
 
@@ -465,7 +465,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
     if (mesh_orco && mti->required_data_mask) {
       if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
         CustomData_MeshMasks mask = {0};
-        mti->required_data_mask(md, &mask);
+        mti->required_data_mask(md, mask);
         if (mask.vmask & CD_MASK_ORCO) {
           add_orco_mesh(ob, nullptr, *mesh, mesh_orco, CD_ORCO);
         }
@@ -475,7 +475,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
     if (mti->type == ModifierTypeType::OnlyDeform) {
       if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
         ASSERT_IS_VALID_MESH_INPUT(mesh);
-        BKE_modifier_deform_verts(md, &mectx, mesh, mesh->vert_positions_for_write());
+        BKE_modifier_deform_verts(*md, mectx, mesh, mesh->vert_positions_for_write());
         ASSERT_IS_VALID_MESH_OUTPUT(mesh);
       }
     }
@@ -505,15 +505,15 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
              * gives less than 0.1% overall speedup in best of best cases... */
             array_utils::fill_index_range<int>(
                 {static_cast<int *>(CustomData_add_layer(
-                     &mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->verts_num)),
+                     mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->verts_num)),
                  mesh->verts_num});
             array_utils::fill_index_range<int>(
                 {static_cast<int *>(CustomData_add_layer(
-                     &mesh->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->edges_num)),
+                     mesh->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->edges_num)),
                  mesh->edges_num});
             array_utils::fill_index_range<int>(
                 {static_cast<int *>(CustomData_add_layer(
-                     &mesh->face_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->faces_num)),
+                     mesh->face_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->faces_num)),
                  mesh->faces_num});
           }
         }
@@ -522,13 +522,13 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
         CustomData_MeshMasks mask = md_datamask->mask;
         /* needMapping check here fixes bug #28112, otherwise it's
          * possible that it won't be copied */
-        CustomData_MeshMasks_update(&mask, &append_mask);
+        CustomData_MeshMasks_update(mask, append_mask);
         if (need_mapping) {
           mask.vmask |= CD_MASK_ORIGINDEX;
           mask.emask |= CD_MASK_ORIGINDEX;
           mask.pmask |= CD_MASK_ORIGINDEX;
         }
-        mesh_set_only_copy(mesh, &mask);
+        mesh_set_only_copy(*mesh, mask);
 
         /* add cloth rest shape key if needed */
         if (mask.vmask & CD_MASK_CLOTH_ORCO) {
@@ -537,15 +537,15 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
 
         /* add an origspace layer if needed */
         if ((md_datamask->mask.lmask) & CD_MASK_ORIGSPACE_MLOOP) {
-          if (!CustomData_has_layer(&mesh->corner_data, CD_ORIGSPACE_MLOOP)) {
+          if (!CustomData_has_layer(mesh->corner_data, CD_ORIGSPACE_MLOOP)) {
             CustomData_add_layer(
-                &mesh->corner_data, CD_ORIGSPACE_MLOOP, CD_SET_DEFAULT, mesh->corners_num);
+                mesh->corner_data, CD_ORIGSPACE_MLOOP, CD_SET_DEFAULT, mesh->corners_num);
             mesh_init_origspace(*mesh);
           }
         }
       }
 
-      modifier_modify_mesh_and_geometry_set(md, mectx, mesh_input, geometry_set);
+      modifier_modify_mesh_and_geometry_set(*md, mectx, mesh_input, geometry_set);
 
       /* create an orco mesh in parallel */
       if (nextmask.vmask & CD_MASK_ORCO) {
@@ -561,13 +561,13 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
         temp_cddata_masks.pmask = CD_MASK_ORIGINDEX;
 
         if (mti->required_data_mask != nullptr) {
-          mti->required_data_mask(md, &temp_cddata_masks);
+          mti->required_data_mask(md, temp_cddata_masks);
         }
-        CustomData_MeshMasks_update(&temp_cddata_masks, &nextmask);
-        mesh_set_only_copy(mesh_orco, &temp_cddata_masks);
+        CustomData_MeshMasks_update(temp_cddata_masks, nextmask);
+        mesh_set_only_copy(*mesh_orco, temp_cddata_masks);
 
         ASSERT_IS_VALID_MESH_INPUT(mesh_orco);
-        Mesh *mesh_next = BKE_modifier_modify_mesh(md, &mectx_orco, mesh_orco);
+        Mesh *mesh_next = BKE_modifier_modify_mesh(*md, &mectx_orco, *mesh_orco);
         ASSERT_IS_VALID_MESH_OUTPUT(mesh_next);
 
         if (mesh_next) {
@@ -591,10 +591,10 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
         nextmask.vmask |= CD_MASK_ORIGINDEX;
         nextmask.emask |= CD_MASK_ORIGINDEX;
         nextmask.pmask |= CD_MASK_ORIGINDEX;
-        mesh_set_only_copy(mesh_orco_cloth, &nextmask);
+        mesh_set_only_copy(*mesh_orco_cloth, nextmask);
 
         ASSERT_IS_VALID_MESH_INPUT(mesh_orco_cloth);
-        Mesh *mesh_next = BKE_modifier_modify_mesh(md, &mectx_orco, mesh_orco_cloth);
+        Mesh *mesh_next = BKE_modifier_modify_mesh(*md, &mectx_orco, *mesh_orco_cloth);
         ASSERT_IS_VALID_MESH_OUTPUT(mesh_next);
 
         if (mesh_next) {
@@ -610,8 +610,8 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
 
       if (const Mesh *mesh = geometry_set.get_mesh()) {
         if (mesh->runtime->deformed_only) {
-          Mesh *mesh_mut = geometry_set.get_mesh_for_write();
-          mesh_mut->runtime->deformed_only = false;
+          Mesh &mesh_mut = *geometry_set.get_mesh_for_write();
+          mesh_mut.runtime->deformed_only = false;
         }
       }
     }
@@ -629,7 +629,7 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
   BLI_linklist_free(reinterpret_cast<LinkNode *>(datamasks), nullptr);
 
   for (md = firstmd; md; md = md->next) {
-    BKE_modifier_free_temporary_data(md);
+    BKE_modifier_free_temporary_data(*md);
   }
 
   /* Add orco coordinates to final and deformed mesh if requested. */
@@ -660,9 +660,9 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
   /* Remove temporary data layer only needed for modifier evaluation.
    * Save some memory, and ensure GPU subdivision does not need to deal with this. */
   if (const Mesh *mesh = geometry_set.get_mesh()) {
-    if (CustomData_has_layer(&mesh->vert_data, CD_CLOTH_ORCO)) {
-      Mesh *mesh_mut = geometry_set.get_mesh_for_write();
-      CustomData_free_layers(&mesh_mut->vert_data, CD_CLOTH_ORCO);
+    if (CustomData_has_layer(mesh->vert_data, CD_CLOTH_ORCO)) {
+      Mesh &mesh_mut = *geometry_set.get_mesh_for_write();
+      CustomData_free_layers(mesh_mut.vert_data, CD_CLOTH_ORCO);
     }
   }
 
@@ -671,10 +671,10 @@ static GeometrySet mesh_calc_modifiers(Depsgraph &depsgraph,
 
 bool editbmesh_modifier_is_enabled(const Scene *scene,
                                    const Object *ob,
-                                   ModifierData *md,
+                                   ModifierData &md,
                                    bool has_prev_mesh)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
   const int required_mode = eModifierMode_Realtime | eModifierMode_Editmode;
 
   if (!BKE_modifier_is_enabled(scene, md, required_mode)) {
@@ -689,18 +689,18 @@ bool editbmesh_modifier_is_enabled(const Scene *scene,
   return true;
 }
 
-static MutableSpan<float3> mesh_wrapper_vert_coords_ensure_for_write(Mesh *mesh)
+static MutableSpan<float3> mesh_wrapper_vert_coords_ensure_for_write(Mesh &mesh)
 {
-  switch (mesh->runtime->wrapper_type) {
+  switch (mesh.runtime->wrapper_type) {
     case ME_WRAPPER_TYPE_BMESH:
-      if (mesh->runtime->bmesh_wrapper_data->vert_positions.is_empty()) {
-        mesh->runtime->bmesh_wrapper_data->vert_positions = BM_mesh_vert_coords_alloc(
-            BKE_editmesh_bmesh_get(mesh));
+      if (mesh.runtime->bmesh_wrapper_data->vert_positions.is_empty()) {
+        mesh.runtime->bmesh_wrapper_data->vert_positions = BM_mesh_vert_coords_alloc(
+            *BKE_editmesh_bmesh_get(mesh));
       }
-      return mesh->runtime->bmesh_wrapper_data->vert_positions;
+      return mesh.runtime->bmesh_wrapper_data->vert_positions;
     case ME_WRAPPER_TYPE_MDATA:
     case ME_WRAPPER_TYPE_SUBD:
-      return mesh->vert_positions_for_write();
+      return mesh.vert_positions_for_write();
   }
   BLI_assert_unreachable();
   return {};
@@ -721,23 +721,23 @@ static GeometryComponentPtr cage_mesh_or_fallback(Object &ob,
    * possible to know which modifier index is guaranteed to produce a usable cage
    * instead of this place-holder. */
   if ((mesh != nullptr) && !BKE_editmesh_eval_orig_map_available(*mesh, &mesh_input) &&
-      !(CustomData_has_layer(&mesh->vert_data, CD_ORIGINDEX) &&
-        CustomData_has_layer(&mesh->edge_data, CD_ORIGINDEX) &&
-        CustomData_has_layer(&mesh->face_data, CD_ORIGINDEX)))
+      !(CustomData_has_layer(mesh->vert_data, CD_ORIGINDEX) &&
+        CustomData_has_layer(mesh->edge_data, CD_ORIGINDEX) &&
+        CustomData_has_layer(mesh->face_data, CD_ORIGINDEX)))
   {
     /* This only occurs with node-groups, assert it doesn't happen with other modifiers. */
-    BLI_assert(BKE_modifiers_findby_type(&ob, eModifierType_Nodes));
+    BLI_assert(BKE_modifiers_findby_type(ob, eModifierType_Nodes));
     UNUSED_VARS_NDEBUG(ob);
 
-    Mesh *mesh_cage = BKE_mesh_wrapper_from_editmesh(
-        mesh_input.runtime->edit_mesh, &cd_mask_extra, &mesh_input);
+    Mesh &mesh_cage = BKE_mesh_wrapper_from_editmesh(
+        mesh_input.runtime->edit_mesh, &cd_mask_extra, mesh_input);
 
     /* A non-empty `positions` array is needed because #BKE_mesh_wrapper_vert_coords
      * is expected to be able to return vertex coordinates.
      * Otherwise crazy-space calculation crashes, see: #160540. */
-    const BMesh *bm = BKE_editmesh_bmesh_get(&mesh_input);
-    if (bm->totvert) {
-      mesh_cage->runtime->bmesh_wrapper_data->vert_positions = BM_mesh_vert_coords_alloc(bm);
+    const BMesh &bm = *BKE_editmesh_bmesh_get(mesh_input);
+    if (bm.totvert) {
+      mesh_cage.runtime->bmesh_wrapper_data->vert_positions = BM_mesh_vert_coords_alloc(bm);
     }
     return GeometryComponentPtr(new MeshComponent(mesh_cage));
   }
@@ -750,7 +750,7 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
                                             const CustomData_MeshMasks &dataMask)
 {
   const Mesh &mesh_input = *id_cast<const Mesh *>(ob.data);
-  BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(&mesh_input));
+  BMesh &bm = *const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh_input));
 
   /* Mesh with constructive modifiers but no deformation applied. Tracked
    * along with final mesh if undeformed / orco coordinates are requested
@@ -769,19 +769,19 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
   /* Get effective list of modifiers to execute. Some effects like shape keys
    * are added as virtual modifiers before the user created modifiers. */
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(&ob, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, virtual_modifier_data);
 
   /* Compute accumulated datamasks needed by each modifier. It helps to do
    * this fine grained so that for example vertex groups are preserved up to
    * an armature modifier, but not through a following subsurf modifier where
    * subdividing them is expensive. */
   CustomData_MeshMasks final_datamask = dataMask;
-  CDMaskLink *datamasks = BKE_modifier_calc_data_masks(&scene, md, &final_datamask, required_mode);
-  CDMaskLink *md_datamask = datamasks;
+  CDMaskLink *datamasks = BKE_modifier_calc_data_masks(&scene, md, final_datamask, required_mode);
+  const CDMaskLink *md_datamask = datamasks;
   CustomData_MeshMasks append_mask = CD_MASK_BAREMESH;
 
   GeometrySet geometry_set = GeometrySet::from_mesh(
-      BKE_mesh_wrapper_from_editmesh(mesh_input.runtime->edit_mesh, &final_datamask, &mesh_input));
+      &BKE_mesh_wrapper_from_editmesh(mesh_input.runtime->edit_mesh, &final_datamask, mesh_input));
 
   int cageIndex = BKE_modifiers_get_cage_index(&scene, &ob, nullptr, true);
 
@@ -793,16 +793,16 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
 
   /* The mesh from edit mode should not have any original index layers already, since those
    * are added during evaluation when necessary and are redundant on an original mesh. */
-  BLI_assert(CustomData_get_layer(&bm->pdata, CD_ORIGINDEX) == nullptr &&
-             CustomData_get_layer(&bm->edata, CD_ORIGINDEX) == nullptr &&
-             CustomData_get_layer(&bm->pdata, CD_ORIGINDEX) == nullptr);
+  BLI_assert(CustomData_get_layer(bm.pdata, CD_ORIGINDEX) == nullptr &&
+             CustomData_get_layer(bm.edata, CD_ORIGINDEX) == nullptr &&
+             CustomData_get_layer(bm.pdata, CD_ORIGINDEX) == nullptr);
 
   /* Clear errors before evaluation. */
-  BKE_modifiers_clear_errors(&ob);
+  BKE_modifiers_clear_errors(ob);
 
   if (ob.modifier_flag & OB_MODIFIER_FLAG_ADD_REST_POSITION) {
     if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
-      BKE_mesh_wrapper_ensure_mdata(mesh);
+      BKE_mesh_wrapper_ensure_mdata(*mesh);
       set_rest_position(*mesh);
     }
   }
@@ -811,7 +811,7 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
   bool deform_modifier_applied = false;
   for (int i = 0; md; i++, md = md->next, md_datamask = md_datamask->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
-    if (!editbmesh_modifier_is_enabled(&scene, &ob, md, non_deform_modifier_applied)) {
+    if (!editbmesh_modifier_is_enabled(&scene, &ob, *md, non_deform_modifier_applied)) {
       continue;
     }
 
@@ -820,10 +820,10 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
     /* Add an orco mesh as layer if needed by this modifier. */
     if (mesh_orco && mti->required_data_mask) {
       CustomData_MeshMasks mask = {0};
-      mti->required_data_mask(md, &mask);
+      mti->required_data_mask(md, mask);
       if (mask.vmask & CD_MASK_ORCO) {
         if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
-          add_orco_mesh(ob, bm, *mesh, mesh_orco, CD_ORCO);
+          add_orco_mesh(ob, &bm, *mesh, mesh_orco, CD_ORCO);
         }
       }
     }
@@ -833,12 +833,12 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
       if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
         if (mti->deform_verts_EM) {
           BKE_modifier_deform_vertsEM(
-              md, &mectx, mesh, mesh_wrapper_vert_coords_ensure_for_write(mesh));
-          BKE_mesh_wrapper_tag_positions_changed(mesh);
+              *md, mectx, mesh, mesh_wrapper_vert_coords_ensure_for_write(*mesh));
+          BKE_mesh_wrapper_tag_positions_changed(*mesh);
         }
         else {
-          BKE_mesh_wrapper_ensure_mdata(mesh);
-          BKE_modifier_deform_verts(md, &mectx, mesh, mesh->vert_positions_for_write());
+          BKE_mesh_wrapper_ensure_mdata(*mesh);
+          BKE_modifier_deform_verts(*md, mectx, mesh, mesh->vert_positions_for_write());
           mesh->tag_positions_changed();
         }
       }
@@ -850,17 +850,17 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
       CustomData_MeshMasks mask = md_datamask->mask;
       if (mask.vmask & CD_MASK_ORCO) {
         if (!mesh_orco) {
-          mesh_orco = create_orco_mesh(ob, mesh_input, bm, CD_ORCO);
+          mesh_orco = create_orco_mesh(ob, mesh_input, &bm, CD_ORCO);
         }
 
         mask.vmask &= ~CD_MASK_ORCO;
         mask.vmask |= CD_MASK_ORIGINDEX;
         mask.emask |= CD_MASK_ORIGINDEX;
         mask.pmask |= CD_MASK_ORIGINDEX;
-        mesh_set_only_copy(mesh_orco, &mask);
+        mesh_set_only_copy(*mesh_orco, mask);
 
         ASSERT_IS_VALID_MESH_INPUT(mesh_orco);
-        Mesh *mesh_next = BKE_modifier_modify_mesh(md, &mectx_orco, mesh_orco);
+        Mesh *mesh_next = BKE_modifier_modify_mesh(*md, &mectx_orco, *mesh_orco);
         ASSERT_IS_VALID_MESH_OUTPUT(mesh_next);
 
         if (mesh_next) {
@@ -873,7 +873,7 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
       }
 
       /* set the DerivedMesh to only copy needed data */
-      CustomData_MeshMasks_update(&mask, &append_mask);
+      CustomData_MeshMasks_update(mask, append_mask);
       /* XXX WHAT? overwrites mask ??? */
       /* CD_MASK_ORCO may have been cleared above */
       mask = md_datamask->mask;
@@ -882,12 +882,12 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
       mask.pmask |= CD_MASK_ORIGINDEX;
 
       if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
-        mesh_set_only_copy(mesh, &mask);
+        mesh_set_only_copy(*mesh, mask);
 
         if (mask.lmask & CD_MASK_ORIGSPACE_MLOOP) {
-          if (!CustomData_has_layer(&mesh->corner_data, CD_ORIGSPACE_MLOOP)) {
+          if (!CustomData_has_layer(mesh->corner_data, CD_ORIGSPACE_MLOOP)) {
             CustomData_add_layer(
-                &mesh->corner_data, CD_ORIGSPACE_MLOOP, CD_SET_DEFAULT, mesh->corners_num);
+                mesh->corner_data, CD_ORIGSPACE_MLOOP, CD_SET_DEFAULT, mesh->corners_num);
             mesh_init_origspace(*mesh);
           }
         }
@@ -895,12 +895,12 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
         mesh->runtime->deformed_only = false;
       }
 
-      modifier_modify_mesh_and_geometry_set(md, mectx, mesh_input, geometry_set);
+      modifier_modify_mesh_and_geometry_set(*md, mectx, mesh_input, geometry_set);
     }
 
     if (i == cageIndex) {
       if (Key *key = mesh_input.key) {
-        mesh_eval_assign_key(geometry_set, key);
+        mesh_eval_assign_key(geometry_set, *key);
       }
       cage_mesh = cage_mesh_or_fallback(ob, geometry_set, mesh_input, final_datamask);
     }
@@ -912,9 +912,9 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
   if (final_datamask.vmask & CD_MASK_ORCO) {
     /* FIXME(@ideasman42): avoid the need to convert to mesh data just to add an orco layer. */
     if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
-      BKE_mesh_wrapper_ensure_mdata(mesh);
+      BKE_mesh_wrapper_ensure_mdata(*mesh);
 
-      add_orco_mesh(ob, bm, *mesh, mesh_orco, CD_ORCO);
+      add_orco_mesh(ob, &bm, *mesh, mesh_orco, CD_ORCO);
     }
   }
 
@@ -925,7 +925,7 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
   /* Assign the key before sharing the final mesh component with the cage. Writable access after
    * sharing can copy the BMesh wrapper without the required Edit Mode runtime state. */
   if (Key *key = mesh_input.key) {
-    mesh_eval_assign_key(geometry_set, key);
+    mesh_eval_assign_key(geometry_set, *key);
   }
 
   /* In all likelihood, when `cageIndex == -1`. */
@@ -940,7 +940,7 @@ static GeometrySet editbmesh_calc_modifiers(Depsgraph &depsgraph,
     }
     else {
       cage_mesh = GeometryComponentPtr(new MeshComponent(BKE_mesh_wrapper_from_editmesh(
-          mesh_input.runtime->edit_mesh, &final_datamask, &mesh_input)));
+          mesh_input.runtime->edit_mesh, &final_datamask, mesh_input)));
     }
   }
 
@@ -975,33 +975,33 @@ static void mesh_build_data(Depsgraph &depsgraph,
    * Note that this causes a potential inconsistency, as the shapekey may have a different topology
    * than the evaluated mesh. */
   if (Key *key = mesh_input.key) {
-    mesh_eval_assign_key(geometry_set, key);
+    mesh_eval_assign_key(geometry_set, *key);
   }
-  const Mesh *mesh_eval = geometry_set.get_mesh();
+  const Mesh &mesh_eval = *geometry_set.get_mesh();
 
-  BKE_object_eval_assign_data(&ob, &const_cast<ID &>(mesh_eval->id), false);
+  BKE_object_eval_assign_data(ob, const_cast<ID &>(mesh_eval.id), false);
   ob.runtime->geometry_set_eval = new GeometrySet(std::move(geometry_set));
   ob.runtime->last_data_mask = dataMask;
   ob.runtime->last_need_mapping = need_mapping;
 
   if (BKE_object_use_sculptsession(ob.mode) && ob.runtime->sculpt_session) {
     if (DEG_is_active(&depsgraph)) {
-      BKE_sculptsession_update_after_eval(&depsgraph, &ob);
+      BKE_sculptsession_update_after_eval(&depsgraph, ob);
     }
   }
 
-  mesh_build_extra_data(depsgraph, ob, *mesh_eval);
+  mesh_build_extra_data(depsgraph, ob, mesh_eval);
 }
 
 static void editbmesh_build_data(Depsgraph &depsgraph,
                                  const Scene &scene,
                                  Object &obedit,
-                                 CustomData_MeshMasks &dataMask)
+                                 const CustomData_MeshMasks &dataMask)
 {
   GeometrySet geometry_set = editbmesh_calc_modifiers(depsgraph, scene, obedit, dataMask);
 
   BKE_object_eval_assign_data(
-      &obedit, id_cast<ID *>(const_cast<Mesh *>(geometry_set.get_mesh())), false);
+      obedit, *id_cast<ID *>(const_cast<Mesh *>(geometry_set.get_mesh())), false);
 
   obedit.runtime->geometry_set_eval = new GeometrySet(std::move(geometry_set));
 
@@ -1013,10 +1013,10 @@ static void object_get_datamask(const Depsgraph &depsgraph,
                                 CustomData_MeshMasks &r_mask,
                                 bool *r_need_mapping)
 {
-  Scene *scene = DEG_get_evaluated_scene(&depsgraph);
+  const Scene *scene = DEG_get_evaluated_scene(&depsgraph);
   ViewLayer *view_layer = DEG_get_evaluated_view_layer(&depsgraph);
 
-  DEG_get_customdata_mask_for_object(&depsgraph, &ob, &r_mask);
+  DEG_get_customdata_mask_for_object(&depsgraph, ob, r_mask);
 
   if (r_need_mapping) {
     *r_need_mapping = false;
@@ -1069,22 +1069,22 @@ void mesh_data_update(Depsgraph &depsgraph,
    * they aren't cleaned up properly on mode switch, causing crashes, e.g #58150. */
   BLI_assert(ob.id.tag & ID_TAG_COPIED_ON_EVAL);
 
-  BKE_object_free_derived_caches(&ob);
+  BKE_object_free_derived_caches(ob);
   if (DEG_is_active(&depsgraph)) {
-    BKE_sculptsession_update_before_eval(&ob);
+    BKE_sculptsession_update_before_eval(ob);
   }
 
   /* NOTE: Access the `edit_mesh` after freeing the derived caches, so that `ob.data` is restored
    * to the pre-evaluated state. This is because the evaluated state is not necessarily sharing the
    * `edit_mesh` pointer with the input. For example, if the object is first evaluated in the
    * object mode, and then user in another scene moves object to edit mode. */
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
   bool need_mapping;
   CustomData_MeshMasks cddata_masks = dataMask;
   object_get_datamask(depsgraph, ob, cddata_masks, &need_mapping);
 
-  if (mesh->runtime->edit_mesh) {
+  if (mesh.runtime->edit_mesh) {
     editbmesh_build_data(depsgraph, scene, ob, cddata_masks);
   }
   else {
@@ -1094,10 +1094,10 @@ void mesh_data_update(Depsgraph &depsgraph,
 
 const Mesh *mesh_get_eval_deform(Depsgraph *depsgraph,
                                  const Scene *scene,
-                                 Object *ob,
-                                 const CustomData_MeshMasks *dataMask)
+                                 Object &ob,
+                                 const CustomData_MeshMasks &dataMask)
 {
-  EditMesh *em = (id_cast<Mesh *>(ob->data))->runtime->edit_mesh.get();
+  const EditMesh *em = (id_cast<Mesh *>(ob.data))->runtime->edit_mesh.get();
   if (em != nullptr) {
     /* There is no such a concept as deformed mesh in edit mode.
      * Explicitly disallow this request so that the evaluated result is not modified with evaluated
@@ -1111,94 +1111,94 @@ const Mesh *mesh_get_eval_deform(Depsgraph *depsgraph,
 
   /* Evaluated meshes aren't supposed to be created on original instances. If you do,
    * they aren't cleaned up properly on mode switch, causing crashes, e.g #58150. */
-  BLI_assert(ob->id.tag & ID_TAG_COPIED_ON_EVAL);
+  BLI_assert(ob.id.tag & ID_TAG_COPIED_ON_EVAL);
 
   /* If there's no evaluated mesh or the last data mask used doesn't include
    * the data we need, rebuild the evaluated mesh. */
   bool need_mapping;
 
-  CustomData_MeshMasks cddata_masks = *dataMask;
-  object_get_datamask(*depsgraph, *ob, cddata_masks, &need_mapping);
+  CustomData_MeshMasks cddata_masks = dataMask;
+  object_get_datamask(*depsgraph, ob, cddata_masks, &need_mapping);
 
   if (!BKE_object_get_mesh_deform_eval(ob) ||
-      !CustomData_MeshMasks_are_matching(&(ob->runtime->last_data_mask), &cddata_masks) ||
-      (need_mapping && !ob->runtime->last_need_mapping))
+      !CustomData_MeshMasks_are_matching((ob.runtime->last_data_mask), cddata_masks) ||
+      (need_mapping && !ob.runtime->last_need_mapping))
   {
     /* FIXME: this block may leak memory (& assert) because it runs #BKE_object_eval_assign_data
      * intended only to run during depsgraph-evaluation that overwrites the evaluated mesh
      * without freeing beforehand, see: !128228. */
-    CustomData_MeshMasks_update(&cddata_masks, &ob->runtime->last_data_mask);
+    CustomData_MeshMasks_update(cddata_masks, ob.runtime->last_data_mask);
     mesh_build_data(
-        *depsgraph, *scene, *ob, cddata_masks, need_mapping || ob->runtime->last_need_mapping);
+        *depsgraph, *scene, ob, cddata_masks, need_mapping || ob.runtime->last_need_mapping);
   }
 
   return BKE_object_get_mesh_deform_eval(ob);
 }
 
-Mesh *mesh_create_eval_final(Depsgraph *depsgraph,
-                             const Scene *scene,
-                             Object *ob,
-                             const CustomData_MeshMasks *dataMask)
+Mesh *mesh_create_eval_final(Depsgraph &depsgraph,
+                             const Scene &scene,
+                             Object &ob,
+                             const CustomData_MeshMasks &dataMask)
 {
   GeometrySet geometry_set = mesh_calc_modifiers(
-      *depsgraph, *scene, *ob, true, false, *dataMask, false);
+      depsgraph, scene, ob, true, false, dataMask, false);
   geometry_set.ensure_owns_direct_data();
   return geometry_set.get_component_for_write<MeshComponent>().release();
 }
 
-Mesh *mesh_create_eval_no_deform(Depsgraph *depsgraph,
-                                 const Scene *scene,
-                                 Object *ob,
-                                 const CustomData_MeshMasks *dataMask)
+Mesh *mesh_create_eval_no_deform(Depsgraph &depsgraph,
+                                 const Scene &scene,
+                                 Object &ob,
+                                 const CustomData_MeshMasks &dataMask)
 {
   GeometrySet geometry_set = mesh_calc_modifiers(
-      *depsgraph, *scene, *ob, false, false, *dataMask, false);
+      depsgraph, scene, ob, false, false, dataMask, false);
   geometry_set.ensure_owns_direct_data();
   return geometry_set.get_component_for_write<MeshComponent>().release();
 }
 
-Mesh *mesh_create_eval_no_deform_render(Depsgraph *depsgraph,
-                                        const Scene *scene,
-                                        Object *ob,
-                                        const CustomData_MeshMasks *dataMask)
+Mesh *mesh_create_eval_no_deform_render(Depsgraph &depsgraph,
+                                        const Scene &scene,
+                                        Object &ob,
+                                        const CustomData_MeshMasks &dataMask)
 {
   GeometrySet geometry_set = mesh_calc_modifiers(
-      *depsgraph, *scene, *ob, false, false, *dataMask, false);
+      depsgraph, scene, ob, false, false, dataMask, false);
   geometry_set.ensure_owns_direct_data();
   return geometry_set.get_component_for_write<MeshComponent>().release();
 }
 
-const Mesh *editbmesh_get_eval_cage(Depsgraph *depsgraph,
+const Mesh *editbmesh_get_eval_cage(Depsgraph &depsgraph,
                                     const Scene *scene,
-                                    Object *obedit,
-                                    const CustomData_MeshMasks *dataMask)
+                                    Object &obedit,
+                                    const CustomData_MeshMasks &dataMask)
 {
-  CustomData_MeshMasks cddata_masks = *dataMask;
+  CustomData_MeshMasks cddata_masks = dataMask;
 
   /* If there's no evaluated mesh or the last data mask used doesn't include
    * the data we need, rebuild the evaluated mesh. */
-  object_get_datamask(*depsgraph, *obedit, cddata_masks, nullptr);
+  object_get_datamask(depsgraph, obedit, cddata_masks, nullptr);
 
   if (!BKE_object_get_editmesh_eval_cage(obedit) ||
-      !CustomData_MeshMasks_are_matching(&(obedit->runtime->last_data_mask), &cddata_masks))
+      !CustomData_MeshMasks_are_matching((obedit.runtime->last_data_mask), cddata_masks))
   {
     /* FIXME: this block may leak memory (& assert) because it runs #BKE_object_eval_assign_data
      * intended only to run during depsgraph-evaluation that overwrites the evaluated mesh
      * without freeing beforehand, see: !128228. */
-    editbmesh_build_data(*depsgraph, *scene, *obedit, cddata_masks);
+    editbmesh_build_data(depsgraph, *scene, obedit, cddata_masks);
   }
 
   return BKE_object_get_editmesh_eval_cage(obedit);
 }
 
-const Mesh *editbmesh_get_eval_cage_from_orig(Depsgraph *depsgraph,
+const Mesh *editbmesh_get_eval_cage_from_orig(Depsgraph &depsgraph,
                                               const Scene *scene,
-                                              Object *obedit,
-                                              const CustomData_MeshMasks *dataMask)
+                                              Object &obedit,
+                                              const CustomData_MeshMasks &dataMask)
 {
-  BLI_assert((obedit->id.tag & ID_TAG_COPIED_ON_EVAL) == 0);
-  const Scene *scene_eval = DEG_get_evaluated(depsgraph, scene);
-  Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
+  BLI_assert((obedit.id.tag & ID_TAG_COPIED_ON_EVAL) == 0);
+  const Scene *scene_eval = DEG_get_evaluated(&depsgraph, scene);
+  Object &obedit_eval = *DEG_get_evaluated(&depsgraph, &obedit);
   return editbmesh_get_eval_cage(depsgraph, scene_eval, obedit_eval, dataMask);
 }
 
@@ -1212,17 +1212,17 @@ static void make_vertexcos__mapFunc(void *user_data,
                                     const float co[3],
                                     const float /*no*/[3])
 {
-  MappedUserData *mappedData = static_cast<MappedUserData *>(user_data);
+  MappedUserData &mappedData = *static_cast<MappedUserData *>(user_data);
 
-  if (!mappedData->vertex_visit[index]) {
-    mappedData->vertexcos[index] = float3(co);
-    mappedData->vertex_visit[index].set();
+  if (!mappedData.vertex_visit[index]) {
+    mappedData.vertexcos[index] = float3(co);
+    mappedData.vertex_visit[index].set();
   }
 }
 
-void mesh_get_mapped_verts_coords(const Mesh *mesh_eval, MutableSpan<float3> r_cos)
+void mesh_get_mapped_verts_coords(const Mesh &mesh_eval, MutableSpan<float3> r_cos)
 {
-  if (mesh_eval->runtime->deformed_only == false) {
+  if (mesh_eval.runtime->deformed_only == false) {
     MappedUserData user_data;
     r_cos.fill(float3(0));
     user_data.vertexcos = r_cos;
@@ -1239,7 +1239,7 @@ static void mesh_init_origspace(Mesh &mesh)
   const float default_osf[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 
   OrigSpaceLoop *lof_array = static_cast<OrigSpaceLoop *>(
-      CustomData_get_layer_for_write(&mesh.corner_data, CD_ORIGSPACE_MLOOP, mesh.corners_num));
+      CustomData_get_layer_for_write(mesh.corner_data, CD_ORIGSPACE_MLOOP, mesh.corners_num));
   const Span<float3> positions = mesh.vert_positions();
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
@@ -1305,7 +1305,7 @@ static void mesh_init_origspace(Mesh &mesh)
     }
   }
 
-  BKE_mesh_tessface_clear(&mesh);
+  BKE_mesh_tessface_clear(mesh);
 }
 
 }  // namespace blender::bke

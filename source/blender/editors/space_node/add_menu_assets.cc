@@ -32,15 +32,15 @@
 
 namespace blender::ed::space_node {
 
-static bool node_add_menu_poll(const bContext *C, MenuType * /*mt*/)
+static bool node_add_menu_poll(const bContext *C, MenuType & /*mt*/)
 {
-  return CTX_wm_space_node(C);
+  return CTX_wm_space_node(*C);
 }
 
 static bool all_loading_finished()
 {
   AssetLibraryReference all_library_ref = asset_system::all_library_reference();
-  return asset::list::is_loaded(&all_library_ref);
+  return asset::list::is_loaded(all_library_ref);
 }
 
 static asset::AssetItemTree build_catalog_tree(const bContext &C, const bNodeTree &node_tree)
@@ -48,7 +48,7 @@ static asset::AssetItemTree build_catalog_tree(const bContext &C, const bNodeTre
   asset::AssetFilterSettings type_filter{};
   type_filter.id_types = FILTER_ID_NT;
   auto meta_data_filter = [&](const AssetMetaData &meta_data) {
-    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&meta_data, "type");
+    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(meta_data, "type");
     if (tree_type == nullptr || IDP_int_get(tree_type) != node_tree.type) {
       return false;
     }
@@ -178,7 +178,7 @@ static Set<StringRef> get_builtin_menus(const int tree_type)
 
 static void node_catalog_assets_draw(const bContext *C, Menu *menu)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   const bNodeTree *edit_tree = snode.edittree;
   if (!edit_tree) {
     return;
@@ -219,7 +219,7 @@ static void node_catalog_assets_draw(const bContext *C, Menu *menu)
       add_separator = false;
     }
     ed::asset::draw_asset_menu_item(
-        asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *layout);
+        *asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *layout);
   }
 
   const Set<StringRef> all_builtin_menus = get_builtin_menus(edit_tree->type);
@@ -238,7 +238,7 @@ static void node_catalog_assets_draw(const bContext *C, Menu *menu)
 
 static void node_unassigned_assets_draw(const bContext *C, Menu *menu)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   const bNodeTree *edit_tree = snode.edittree;
   if (!edit_tree) {
     return;
@@ -254,28 +254,28 @@ static void node_unassigned_assets_draw(const bContext *C, Menu *menu)
         build_catalog_tree(*C, *edit_tree));
     return;
   }
-  asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
+  const asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
     asset::draw_asset_menu_item(
-        asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *menu->layout);
+        *asset, *operator_id, wm::OpCallContext::InvokeRegionWin, *menu->layout);
   }
 }
 
-static void root_catalogs_draw(const bContext *C, Menu *menu, const StringRefNull operator_id)
+static void root_catalogs_draw(const bContext &C, Menu &menu, const StringRefNull operator_id)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
-  ui::Layout *layout = menu->layout;
+  ui::Layout *layout = menu.layout;
   const bNodeTree *edit_tree = snode.edittree;
   if (!edit_tree) {
     return;
   }
 
   snode.runtime->assets_for_menu = std::make_shared<asset::AssetItemTree>(
-      build_catalog_tree(*C, *edit_tree));
+      build_catalog_tree(C, *edit_tree));
 
   const bool loading_finished = all_loading_finished();
 
-  asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
+  const asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
   if (tree.catalogs.is_empty() && loading_finished && tree.unassigned_assets.is_empty()) {
     return;
   }
@@ -305,7 +305,7 @@ static void add_root_catalogs_draw(const bContext *C, Menu *menu)
   const StringRefNull operator_id = "NODE_OT_add_group_asset";
 
   menu->layout->context_string_set("operator_id", operator_id);
-  root_catalogs_draw(C, menu, operator_id);
+  root_catalogs_draw(*C, *menu, operator_id);
 }
 
 static void swap_root_catalogs_draw(const bContext *C, Menu *menu)
@@ -313,7 +313,7 @@ static void swap_root_catalogs_draw(const bContext *C, Menu *menu)
   const StringRefNull operator_id = "NODE_OT_swap_group_asset";
 
   menu->layout->context_string_set("operator_id", operator_id);
-  root_catalogs_draw(C, menu, operator_id);
+  root_catalogs_draw(*C, *menu, operator_id);
 }
 
 MenuType catalog_assets_menu_type()
@@ -366,11 +366,11 @@ void ui_template_node_asset_menu_items(ui::Layout &layout,
                                        const StringRef catalog_path,
                                        const ui::NodeAssetMenuOperatorType operator_type)
 {
-  SpaceNode &snode = *CTX_wm_space_node(&C);
+  const SpaceNode &snode = *CTX_wm_space_node(C);
   if (snode.runtime->assets_for_menu == nullptr) {
     return;
   }
-  asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
+  const asset::AssetItemTree &tree = *snode.runtime->assets_for_menu;
   const asset_system::AssetCatalogTreeItem *item = tree.catalogs.find_item(catalog_path);
   if (!item) {
     return;
@@ -386,10 +386,10 @@ void ui_template_node_asset_menu_items(ui::Layout &layout,
       operator_id = "NODE_OT_add_group_asset";
   }
 
-  ui::Layout *col = &layout.column(false);
-  col->context_string_set("asset_catalog_path", item->catalog_path().str());
-  col->context_string_set("operator_id", operator_id);
-  col->menu_contents("NODE_MT_node_catalog_assets");
+  ui::Layout &col = layout.column(false);
+  col.context_string_set("asset_catalog_path", item->catalog_path().str());
+  col.context_string_set("operator_id", operator_id);
+  col.menu_contents("NODE_MT_node_catalog_assets");
 }
 
 }  // namespace blender::ed::space_node

@@ -10,7 +10,7 @@
 
 namespace blender::draw::overlay {
 
-StaticShader ShaderModule::shader_clippable(const char *create_info_name)
+StaticShader ShaderModule::shader_clippable(const char *create_info_name) const
 {
   std::string name = create_info_name;
 
@@ -21,7 +21,7 @@ StaticShader ShaderModule::shader_clippable(const char *create_info_name)
   return StaticShader(name);
 }
 
-StaticShader ShaderModule::shader_selectable(const char *create_info_name)
+StaticShader ShaderModule::shader_selectable(const char *create_info_name) const
 {
   std::string name = create_info_name;
 
@@ -36,7 +36,7 @@ StaticShader ShaderModule::shader_selectable(const char *create_info_name)
   return StaticShader(name);
 }
 
-StaticShader ShaderModule::shader_selectable_no_clip(const char *create_info_name)
+StaticShader ShaderModule::shader_selectable_no_clip(const char *create_info_name) const
 {
   std::string name = create_info_name;
 

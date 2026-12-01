@@ -70,23 +70,23 @@ using namespace bke::blendfile;
 /* Copy Operator Helper functions
  */
 
-static void sequencer_copy_animation_listbase(Scene *scene_src,
-                                              Strip *strip_dst,
+static void sequencer_copy_animation_listbase(const Scene *scene_src,
+                                              const Strip &strip_dst,
                                               ListBaseT<FCurve> *clipboard_dst,
-                                              ListBaseT<FCurve> *fcurve_base_src)
+                                              const ListBaseT<FCurve> &fcurve_base_src)
 {
   /* Add curves for strips inside meta strip. */
-  if (strip_dst->type == STRIP_TYPE_META) {
-    for (Strip &meta_child : strip_dst->seqbase) {
-      sequencer_copy_animation_listbase(scene_src, &meta_child, clipboard_dst, fcurve_base_src);
+  if (strip_dst.type == STRIP_TYPE_META) {
+    for (const Strip &meta_child : strip_dst.seqbase) {
+      sequencer_copy_animation_listbase(scene_src, meta_child, clipboard_dst, fcurve_base_src);
     }
   }
 
   Vector<FCurve *> fcurves_src = animrig::fcurves_in_listbase_filtered(
-      *fcurve_base_src,
-      [&](const FCurve &fcurve) { return seq::fcurve_matches(*strip_dst, fcurve); });
+      fcurve_base_src,
+      [&](const FCurve &fcurve) { return seq::fcurve_matches(strip_dst, fcurve); });
 
-  for (FCurve *fcu_src : fcurves_src) {
+  for (const FCurve *fcu_src : fcurves_src) {
     BLI_addtail(clipboard_dst, BKE_fcurve_copy(fcu_src));
   }
 }
@@ -94,26 +94,26 @@ static void sequencer_copy_animation_listbase(Scene *scene_src,
 /* This is effectively just a copy of `sequencer_copy_animation_listbase()`
  * above, except that it copies from an action's animation to a vector rather
  * than between two listbases. */
-static void sequencer_copy_animation_to_vector(Scene *scene_src,
-                                               Strip *strip_dst,
+static void sequencer_copy_animation_to_vector(const Scene *scene_src,
+                                               const Strip &strip_dst,
                                                Vector<FCurve *> &clipboard_dst,
                                                bAction &fcurves_src_action,
                                                animrig::slot_handle_t fcurves_src_slot_handle)
 {
   /* Add curves for strips inside meta strip. */
-  if (strip_dst->type == STRIP_TYPE_META) {
-    for (Strip &meta_child : strip_dst->seqbase) {
+  if (strip_dst.type == STRIP_TYPE_META) {
+    for (const Strip &meta_child : strip_dst.seqbase) {
       sequencer_copy_animation_to_vector(
-          scene_src, &meta_child, clipboard_dst, fcurves_src_action, fcurves_src_slot_handle);
+          scene_src, meta_child, clipboard_dst, fcurves_src_action, fcurves_src_slot_handle);
     }
   }
 
   Vector<FCurve *> fcurves_src = animrig::fcurves_in_action_slot_filtered(
       &fcurves_src_action, fcurves_src_slot_handle, [&](const FCurve &fcurve) {
-        return seq::fcurve_matches(*strip_dst, fcurve);
+        return seq::fcurve_matches(strip_dst, fcurve);
       });
 
-  for (FCurve *fcu_src : fcurves_src) {
+  for (const FCurve *fcu_src : fcurves_src) {
     FCurve *fcu_copy = BKE_fcurve_copy(fcu_src);
 
     /* Handling groups properly requires more work, so for now just ignore them. */
@@ -123,17 +123,17 @@ static void sequencer_copy_animation_to_vector(Scene *scene_src,
   }
 }
 
-static void sequencer_copy_animation(Scene *scene_src,
+static void sequencer_copy_animation(Scene &scene_src,
                                      Vector<FCurve *> &fcurves_dst,
                                      ListBaseT<FCurve> *drivers_dst,
-                                     Strip *strip_dst)
+                                     const Strip &strip_dst)
 {
   if (seq::animation_keyframes_exist(scene_src)) {
     sequencer_copy_animation_to_vector(
-        scene_src, strip_dst, fcurves_dst, *scene_src->adt->action, scene_src->adt->slot_handle);
+        &scene_src, strip_dst, fcurves_dst, *scene_src.adt->action, scene_src.adt->slot_handle);
   }
   if (seq::animation_drivers_exist(scene_src)) {
-    sequencer_copy_animation_listbase(scene_src, strip_dst, drivers_dst, &scene_src->adt->drivers);
+    sequencer_copy_animation_listbase(&scene_src, strip_dst, drivers_dst, scene_src.adt->drivers);
   }
 }
 
@@ -142,8 +142,8 @@ static void sequencer_copybuffer_filepath_get(MutableCStr filepath)
   BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer_vse.blend");
 }
 
-static bool sequencer_write_copy_paste_file(Main *bmain_src,
-                                            Scene *scene_src,
+static bool sequencer_write_copy_paste_file(Main &bmain_src,
+                                            Scene &scene_src,
                                             const char *filepath,
                                             ReportList &reports)
 
@@ -151,11 +151,11 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
   /* NOTE: Setting the same current file path as G_MAIN is necessary for now to get correct
    * external filepaths when writing the partial write context on disk. otherwise, filepaths from
    * the scene's sequencer strips (e.g. image ones) would also need to be remapped in this code. */
-  PartialWriteContext copy_buffer{*bmain_src};
+  PartialWriteContext copy_buffer{bmain_src};
   const char *scene_name = "copybuffer_vse_scene";
 
   /* Add a dummy empty scene to the temporary Main copy buffer. */
-  Scene *scene_dst = reinterpret_cast<Scene *>(
+  Scene &scene_dst = reinterpret_cast<Scene &>(
       copy_buffer.id_create(ID_SCE,
                             scene_name,
                             nullptr,
@@ -163,64 +163,65 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
                               PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK)}));
 
   /* Create an empty sequence editor data to store all copied strips. */
-  scene_dst->ed = MEM_new<Editing>(__func__);
-  seq::seqbase_duplicate_recursive(bmain_src,
-                                   scene_src,
-                                   scene_dst,
-                                   &scene_dst->ed->seqbase,
-                                   scene_src->ed->current_strips(),
+  scene_dst.ed = MEM_new<Editing>(__func__);
+  seq::seqbase_duplicate_recursive(&bmain_src,
+                                   &scene_src,
+                                   &scene_dst,
+                                   &scene_dst.ed->seqbase,
+                                   *scene_src.ed->current_strips(),
                                    seq::StripDuplicate::Selected,
                                    LIB_ID_CREATE_NO_USER_REFCOUNT);
 
-  BLI_duplicatelist(&scene_dst->ed->channels, &scene_src->ed->channels);
+  BLI_duplicatelist(&scene_dst.ed->channels, &scene_src.ed->channels);
 
   /* Save current frame and active strip. */
-  scene_dst->r.cfra = scene_src->r.cfra;
-  Strip *active_seq_src = seq::select_active_get(scene_src);
+  scene_dst.r.cfra = scene_src.r.cfra;
+  const Strip *active_seq_src = seq::select_active_get(&scene_src);
   if (active_seq_src) {
     Strip *strip_dst = static_cast<Strip *>(
-        BLI_findstring(&scene_dst->ed->seqbase, active_seq_src->name, offsetof(Strip, name)));
+        BLI_findstring(&scene_dst.ed->seqbase, active_seq_src->name, offsetof(Strip, name)));
     if (strip_dst) {
-      seq::select_active_set(scene_dst, strip_dst);
+      seq::select_active_set(&scene_dst, strip_dst);
     }
   }
 
   Vector<FCurve *> fcurves_dst = {};
   ListBaseT<FCurve> drivers_dst = {nullptr, nullptr};
-  for (Strip &strip_dst : scene_dst->ed->seqbase) {
+  for (const Strip &strip_dst : scene_dst.ed->seqbase) {
     /* Copy any fcurves/drivers from `scene_src` that are relevant to `strip_dst`. */
-    sequencer_copy_animation(scene_src, fcurves_dst, &drivers_dst, &strip_dst);
+    sequencer_copy_animation(scene_src, fcurves_dst, &drivers_dst, strip_dst);
   }
 
-  BLI_assert(scene_dst->adt == nullptr);
+  BLI_assert(scene_dst.adt == nullptr);
 
   /* Copy over the fcurves. */
   if (!fcurves_dst.is_empty()) {
-    scene_dst->adt = BKE_animdata_ensure_id(&scene_dst->id);
+    scene_dst.adt = BKE_animdata_ensure_id(&scene_dst.id);
     animrig::Action &action_dst =
         reinterpret_cast<bAction *>(
-            copy_buffer.id_create(
+            &copy_buffer.id_create(
                 ID_AC, scene_name, nullptr, {PartialWriteContext::IDAddOperations::SET_FAKE_USER}))
             ->wrap();
 
     /* If we're copying from a layered action, also ensure a connected slot. */
-    animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(action_dst, scene_dst->id);
+    const animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(action_dst,
+                                                                              scene_dst.id);
     if (slot == nullptr) {
       return false;
     }
 
     for (FCurve *fcurve : fcurves_dst) {
       animrig::action_fcurve_attach(action_dst,
-                                    scene_dst->adt->slot_handle,
+                                    scene_dst.adt->slot_handle,
                                     *fcurve,
                                     fcurve->grp ? std::optional(fcurve->grp->name) : std::nullopt);
     }
   }
 
   /* Copy over the drivers. */
-  if (!BLI_listbase_is_empty(&drivers_dst)) {
-    scene_dst->adt = BKE_animdata_ensure_id(&scene_dst->id);
-    BLI_movelisttolist(&scene_dst->adt->drivers, &drivers_dst);
+  if (!BLI_listbase_is_empty(drivers_dst)) {
+    scene_dst.adt = BKE_animdata_ensure_id(&scene_dst.id);
+    BLI_movelisttolist(&scene_dst.adt->drivers, &drivers_dst);
   }
 
   /* Only add to the paste buffer some dependency ID types. For example, scenes are ignored/cleared
@@ -235,7 +236,7 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
    */
 #define VSE_COPYBUFFER_IDTYPES ID_SO, ID_MC, ID_IM, ID_TXT, ID_VF, ID_AC, ID_NT, ID_MSK
   auto add_scene_ids_dependencies_cb = [&copy_buffer,
-                                        scene_dst](LibraryIDLinkCallbackData *cb_data) -> int {
+                                        &scene_dst](LibraryIDLinkCallbackData *cb_data) -> int {
     ID *id_src = *cb_data->id_pointer;
 
     /* Embedded or null IDs usages can be ignored here. */
@@ -252,7 +253,7 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
      * code around the call to #sequencer_copy_animation above.
      *
      * So trying to add it again here would lead to serious issues. */
-    if (scene_dst->adt && scene_dst->adt->action == reinterpret_cast<bAction *>(id_src)) {
+    if (scene_dst.adt && scene_dst.adt->action == reinterpret_cast<bAction *>(id_src)) {
       BLI_assert(GS(id_src->name) == ID_AC);
       return IDWALK_RET_NOP;
     }
@@ -265,10 +266,10 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
       /* The partial write context handle dependencies of ID added to it. This callback will tell
        * it whether a given dependency ID should be skipped/cleared, or also added in the context.
        */
-      auto partial_write_dependencies_filter_cb = [](LibraryIDLinkCallbackData *cb_deps_data,
+      auto partial_write_dependencies_filter_cb = [](const LibraryIDLinkCallbackData *cb_deps_data,
                                                      PartialWriteContext::IDAddOptions /*options*/)
           -> PartialWriteContext::IDAddOperations {
-        ID *id_deps_src = *cb_deps_data->id_pointer;
+        const ID *id_deps_src = *cb_deps_data->id_pointer;
         const ID_Type id_type = id_deps_src->id_type();
         if (ELEM(id_type, VSE_COPYBUFFER_IDTYPES) ||
             (cb_deps_data->cb_flag & IDWALK_CB_NEVER_NULL))
@@ -285,7 +286,7 @@ static bool sequencer_write_copy_paste_file(Main *bmain_src,
     return IDWALK_RET_NOP;
   };
   BKE_library_foreach_ID_link(
-      nullptr, &scene_dst->id, add_scene_ids_dependencies_cb, nullptr, IDWALK_NOP);
+      nullptr, &scene_dst.id, add_scene_ids_dependencies_cb, nullptr, IDWALK_NOP);
 #undef VSE_COPYBUFFER_IDTYPES
 
   BLI_assert(copy_buffer.is_valid());
@@ -299,9 +300,9 @@ wmOperatorStatus sequencer_clipboard_copy_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
 
-  VectorSet<Strip *> selected = seq::query_selected_strips(ed->current_strips());
+  VectorSet<Strip *> selected = seq::query_selected_strips(*ed.current_strips());
 
   if (selected.is_empty()) {
     return OPERATOR_CANCELLED;
@@ -309,7 +310,7 @@ wmOperatorStatus sequencer_clipboard_copy_exec(bContext *C, wmOperator *op)
 
   VectorSet<Strip *> effect_chain;
   effect_chain.add_multiple(selected);
-  seq::expand_strips(ed, effect_chain, seq::StripRelation::EffectChain);
+  seq::expand_strips(&ed, effect_chain, seq::StripRelation::EffectChain);
 
   VectorSet<Strip *> expanded;
   for (Strip *strip : effect_chain) {
@@ -321,7 +322,7 @@ wmOperatorStatus sequencer_clipboard_copy_exec(bContext *C, wmOperator *op)
 
   char filepath[FILE_MAX];
   sequencer_copybuffer_filepath_get(filepath);
-  bool success = sequencer_write_copy_paste_file(bmain, scene, filepath, *op->reports);
+  bool success = sequencer_write_copy_paste_file(*bmain, *scene, filepath, *op->reports);
   if (!success) {
     BKE_report(op->reports, RPT_ERROR, "Could not create the copy paste file!");
     for (Strip *strip : expanded) {
@@ -341,8 +342,8 @@ wmOperatorStatus sequencer_clipboard_copy_exec(bContext *C, wmOperator *op)
     BKE_report(
         op->reports, RPT_INFO, "Copied the selected Video Sequencer strips to internal clipboard");
   }
-  ED_outliner_select_sync_from_sequence_tag(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  ED_outliner_select_sync_from_sequence_tag(*C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -350,29 +351,29 @@ wmOperatorStatus sequencer_clipboard_copy_exec(bContext *C, wmOperator *op)
 /* Paste Operator Helper functions
  */
 
-static bool sequencer_paste_animation(Main *bmain_dst, Scene *scene_dst, Scene *scene_src)
+static bool sequencer_paste_animation(Main *bmain_dst, Scene &scene_dst, Scene &scene_src)
 {
   if (!seq::animation_keyframes_exist(scene_src) && !seq::animation_drivers_exist(scene_src)) {
     return false;
   }
 
-  bAction *act_dst = animrig::id_action_ensure(bmain_dst, &scene_dst->id);
+  bAction &act_dst = *animrig::id_action_ensure(bmain_dst, &scene_dst.id);
 
-  const animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(act_dst->wrap(),
-                                                                            scene_dst->id);
+  const animrig::Slot *slot = animrig::assign_action_ensure_slot_for_keying(act_dst.wrap(),
+                                                                            scene_dst.id);
   BLI_assert(slot != nullptr);
   if (slot == nullptr) {
     return false;
   }
 
-  for (FCurve *fcu : animrig::fcurves_for_assigned_action(scene_src->adt)) {
-    animrig::action_fcurve_attach(act_dst->wrap(),
-                                  scene_dst->adt->slot_handle,
+  for (FCurve *fcu : animrig::fcurves_for_assigned_action(scene_src.adt)) {
+    animrig::action_fcurve_attach(act_dst.wrap(),
+                                  scene_dst.adt->slot_handle,
                                   *BKE_fcurve_copy(fcu),
                                   fcu->grp ? std::optional(fcu->grp->name) : std::nullopt);
   }
-  for (FCurve &fcu : scene_src->adt->drivers) {
-    BLI_addtail(&scene_dst->adt->drivers, BKE_fcurve_copy(&fcu));
+  for (const FCurve &fcu : scene_src.adt->drivers) {
+    BLI_addtail(&scene_dst.adt->drivers, BKE_fcurve_copy(&fcu));
   }
 
   return true;
@@ -389,11 +390,11 @@ wmOperatorStatus sequencer_clipboard_paste_invoke(bContext *C,
 
 wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain_dst = CTX_data_main(C);
+  Main &bmain_dst = *CTX_data_main(C);
 
   char filepath[FILE_MAX];
   sequencer_copybuffer_filepath_get(filepath);
-  Main *bmain_src = BKE_copybuffer_read(*bmain_dst, filepath, op->reports, FILTER_ID_SCE);
+  Main *bmain_src = BKE_copybuffer_read(bmain_dst, filepath, op->reports, FILTER_ID_SCE);
   if (!bmain_src) {
     BKE_report(op->reports, RPT_ERROR, "No data to paste");
     return OPERATOR_CANCELLED;
@@ -401,12 +402,12 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
 
   const int mval[2] = {RNA_int_get(op->ptr, "x"), RNA_int_get(op->ptr, "y")};
   float2 view_mval;
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Scene *scene = CTX_data_sequencer_scene(C);
   ui::view2d_region_to_view(v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
 
   /* For checking if region type is Preview. */
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   Scene *scene_src = nullptr;
   /* Find the scene we pasted that contains the strips. It should be tagged. */
@@ -430,24 +431,24 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Scene *scene_dst = CTX_data_sequencer_scene(C);
-  Editing *ed_dst = seq::editing_ensure(scene_dst); /* Creates "ed" if it's missing. */
+  Scene &scene_dst = *CTX_data_sequencer_scene(C);
+  Editing &ed_dst = *seq::editing_ensure(&scene_dst); /* Creates "ed" if it's missing. */
   int ofs;
 
-  deselect_all_strips(scene_dst);
+  deselect_all_strips(&scene_dst);
   if (RNA_boolean_get(op->ptr, "keep_offset") || (region->regiontype == RGN_TYPE_PREVIEW)) {
-    ofs = scene_dst->r.cfra - scene_src->r.cfra;
+    ofs = scene_dst.r.cfra - scene_src->r.cfra;
   }
   else {
     int min_seq_startdisp = std::numeric_limits<int>::max();
-    for (Strip &strip : scene_src->ed->seqbase) {
+    for (const Strip &strip : scene_src->ed->seqbase) {
       min_seq_startdisp = std::min(strip.left_handle(), min_seq_startdisp);
     }
     /* Paste strips relative to the current-frame. */
-    ofs = scene_dst->r.cfra - min_seq_startdisp;
+    ofs = scene_dst.r.cfra - min_seq_startdisp;
   }
 
-  Strip *prev_active_seq = seq::select_active_get(scene_src);
+  const Strip *prev_active_seq = seq::select_active_get(scene_src);
   std::string active_seq_name;
   if (prev_active_seq) {
     active_seq_name.assign(prev_active_seq->name);
@@ -462,7 +463,7 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
    * #158049). */
   Set<ID *> force_merge_ids = {id_cast<ID *>(scene_src)};
   /* NOTE: BKE_main_merge will free bmain_src! */
-  BKE_main_merge(bmain_dst, &force_merge_ids, &bmain_src, merge_reports);
+  BKE_main_merge(&bmain_dst, &force_merge_ids, &bmain_src, merge_reports);
 
   /* Paste animation.
    * NOTE: Only fcurves and drivers are copied. NLA action strips are not copied.
@@ -471,17 +472,17 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
    * curves from backup.
    */
   seq::AnimationBackup animation_backup = {};
-  seq::animation_backup_original(scene_dst, &animation_backup);
-  bool has_animation = sequencer_paste_animation(bmain_dst, scene_dst, scene_src);
+  seq::animation_backup_original(scene_dst, animation_backup);
+  bool has_animation = sequencer_paste_animation(&bmain_dst, scene_dst, *scene_src);
 
   ListBaseT<Strip> nseqbase = {nullptr, nullptr};
   /* NOTE: seq::seqbase_duplicate_recursive() takes care of generating
    * new UIDs for sequences in the new list. */
-  seq::seqbase_duplicate_recursive(bmain_dst,
+  seq::seqbase_duplicate_recursive(&bmain_dst,
                                    scene_src,
-                                   scene_dst,
+                                   &scene_dst,
                                    &nseqbase,
-                                   &scene_src->ed->seqbase,
+                                   scene_src->ed->seqbase,
                                    seq::StripDuplicate::Selected,
                                    0);
 
@@ -489,12 +490,12 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
    * we merge the data from these manually.
    */
   if (has_animation && scene_src->adt->action != nullptr) {
-    BKE_id_delete(bmain_dst, scene_src->adt->action);
+    BKE_id_delete(&bmain_dst, scene_src->adt->action);
   }
-  BKE_id_delete(bmain_dst, scene_src);
+  BKE_id_delete(&bmain_dst, scene_src);
 
   Strip *iseq_first = nseqbase.first();
-  BLI_movelisttolist(ed_dst->current_strips(), &nseqbase);
+  BLI_movelisttolist(ed_dst.current_strips(), &nseqbase);
   /* Restore "first" pointer as BLI_movelisttolist sets it to nullptr */
   nseqbase.first_ = iseq_first;
 
@@ -502,17 +503,17 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
   int image_strip_count = 0;
   for (Strip &istrip : nseqbase) {
     if (istrip.name == active_seq_name) {
-      seq::select_active_set(scene_dst, &istrip);
+      seq::select_active_set(&scene_dst, &istrip);
     }
     /* Make sure, that pasted strips have unique names. This has to be done after
      * adding strips to seqbase, for lookup cache to work correctly. */
-    seq::ensure_unique_name(&istrip, scene_dst, {});
+    seq::ensure_unique_name(istrip, scene_dst, {});
 
     if (region->regiontype == RGN_TYPE_PREVIEW && istrip.type != STRIP_TYPE_SOUND &&
-        seq::must_render_strip(seq::query_all_strips(&nseqbase), &istrip))
+        seq::must_render_strip(seq::query_all_strips(nseqbase), &istrip))
     {
       strip_mean_pos += static_cast<int2>(
-          seq::image_transform_origin_preview_offset_get(scene, &istrip));
+          seq::image_transform_origin_preview_offset_get(*scene, istrip));
       image_strip_count++;
     }
   }
@@ -526,43 +527,43 @@ wmOperatorStatus sequencer_clipboard_paste_exec(bContext *C, wmOperator *op)
     /* Place strips that generate an image at the mouse cursor. */
     if (region->regiontype == RGN_TYPE_PREVIEW && !RNA_boolean_get(op->ptr, "keep_offset") &&
         istrip.type != STRIP_TYPE_SOUND &&
-        seq::must_render_strip(seq::query_all_strips(&nseqbase), &istrip))
+        seq::must_render_strip(seq::query_all_strips(nseqbase), &istrip))
     {
-      StripTransform *transform = istrip.data->transform;
-      const float2 mirror = seq::image_transform_mirror_factor_get(&istrip);
-      const float2 origin = seq::image_transform_origin_preview_offset_get(scene, &istrip);
-      transform->xofs = (view_mval[0] - (strip_mean_pos[0] - origin[0])) * mirror[0];
-      transform->yofs = (view_mval[1] - (strip_mean_pos[1] - origin[1])) * mirror[1];
-      seq::relations_invalidate_cache(scene, &istrip);
+      StripTransform &transform = *istrip.data->transform;
+      const float2 mirror = seq::image_transform_mirror_factor_get(istrip);
+      const float2 origin = seq::image_transform_origin_preview_offset_get(*scene, istrip);
+      transform.xofs = (view_mval[0] - (strip_mean_pos[0] - origin[0])) * mirror[0];
+      transform.yofs = (view_mval[1] - (strip_mean_pos[1] - origin[1])) * mirror[1];
+      seq::relations_invalidate_cache(*scene, istrip);
     }
     /* Translate after name has been changed, otherwise this will affect animdata of original
      * strip. */
-    seq::transform_translate_strip(scene_dst, &istrip, ofs);
+    seq::transform_translate_strip(&scene_dst, &istrip, ofs);
     pasted_strips.add(&istrip);
   }
 
   /* Ensure that pasted strips don't overlap. */
-  ScrArea *area = CTX_wm_area(C);
-  const bool use_sync_markers = ((area->spacedata.first_as<SpaceSeq>())->flag &
-                                 SEQ_MARKER_TRANS) != 0;
+  ScrArea &area = *CTX_wm_area(*C);
+  const bool use_sync_markers = ((area.spacedata.first_as<SpaceSeq>())->flag & SEQ_MARKER_TRANS) !=
+                                0;
   if (seq::tool_settings_overlap_mode_get(scene_dst) == SEQ_OVERLAP_SHUFFLE) {
-    seq::transform_shuffle_vertical(ed_dst->current_strips(), pasted_strips, scene_dst);
+    seq::transform_shuffle_vertical(ed_dst.current_strips(), pasted_strips, &scene_dst);
   }
   else {
     seq::transform_handle_overlap(
-        scene_dst, ed_dst->current_strips(), pasted_strips, use_sync_markers);
+        scene_dst, ed_dst.current_strips(), pasted_strips, use_sync_markers);
   }
 
-  seq::animation_restore_original(scene_dst, &animation_backup);
+  seq::animation_restore_original(&scene_dst, animation_backup);
 
-  DEG_id_tag_update(&scene_dst->id, ID_RECALC_SEQUENCER_STRIPS);
-  if (scene_dst->adt && scene_dst->adt->action) {
-    DEG_id_tag_update(&scene_dst->adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
+  DEG_id_tag_update(&scene_dst.id, ID_RECALC_SEQUENCER_STRIPS);
+  if (scene_dst.adt && scene_dst.adt->action) {
+    DEG_id_tag_update(&scene_dst.adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
   }
-  DEG_relations_tag_update(bmain_dst);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene_dst);
-  WM_event_add_notifier(C, NC_SCENE | ND_ANIMCHAN, scene_dst);
-  ED_outliner_select_sync_from_sequence_tag(C);
+  DEG_relations_tag_update(&bmain_dst);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene_dst);
+  WM_event_add_notifier(*C, NC_SCENE | ND_ANIMCHAN, &scene_dst);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
   BKE_reportf(op->reports, RPT_INFO, "%d strips pasted", num_strips_to_paste);
 

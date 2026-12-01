@@ -446,7 +446,7 @@ static void print_debug_timings(GHOST_XrDrawInfo &draw_info)
             1000.0 / (avg_ms_tot / draw_info.last_frame_times.size()));
 }
 
-void GHOST_XrSession::endFrameDrawing(std::vector<XrCompositionLayerBaseHeader *> &layers)
+void GHOST_XrSession::endFrameDrawing(const std::vector<XrCompositionLayerBaseHeader *> &layers)
 {
   XrFrameEndInfo end_info = {XR_TYPE_FRAME_END_INFO};
 
@@ -530,7 +530,7 @@ void GHOST_XrSession::drawView(GHOST_XrSwapchain &swapchain,
   ghost_xr_draw_view_info_from_view(view, draw_view_info);
 
   /* Draw! */
-  context_->getCustomFuncs().draw_view_fn(&draw_view_info, draw_customdata);
+  context_->getCustomFuncs().draw_view_fn(draw_view_info, draw_customdata);
   gpu_binding_->submitToSwapchainImage(swapchain_image, draw_view_info);
 }
 
@@ -630,7 +630,7 @@ bool GHOST_XrSession::isRunning() const
   }
 }
 
-void GHOST_XrSession::getRuntimeName(char *r_runtime_name)
+void GHOST_XrSession::getRuntimeName(char *r_runtime_name) const
 {
   XrInstanceProperties instance_properties = context_->getInstanceProperties();
   blender::BLI_strncpy(r_runtime_name, instance_properties.runtimeName, XR_MAX_RUNTIME_NAME_SIZE);
@@ -671,10 +671,10 @@ void GHOST_XrSession::unbindGraphicsContext()
  *
  * \{ */
 
-static GHOST_XrActionSet *find_action_set(OpenXRSessionData *oxr, const char *action_set_name)
+static GHOST_XrActionSet *find_action_set(OpenXRSessionData &oxr, const char *action_set_name)
 {
-  std::map<std::string, GHOST_XrActionSet>::iterator it = oxr->action_sets.find(action_set_name);
-  if (it == oxr->action_sets.end()) {
+  std::map<std::string, GHOST_XrActionSet>::iterator it = oxr.action_sets.find(action_set_name);
+  if (it == oxr.action_sets.end()) {
     return nullptr;
   }
   return &it->second;
@@ -706,7 +706,7 @@ bool GHOST_XrSession::createActions(const char *action_set_name,
                                     uint32_t count,
                                     const GHOST_XrActionInfo *infos)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return false;
   }
@@ -726,7 +726,7 @@ void GHOST_XrSession::destroyActions(const char *action_set_name,
                                      uint32_t count,
                                      const char *const *action_names)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return;
   }
@@ -740,7 +740,7 @@ bool GHOST_XrSession::createActionBindings(const char *action_set_name,
                                            uint32_t count,
                                            const GHOST_XrActionProfileInfo *infos)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return false;
   }
@@ -767,7 +767,7 @@ void GHOST_XrSession::destroyActionBindings(const char *action_set_name,
                                             const char *const *action_names,
                                             const char *const *profile_paths)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return;
   }
@@ -840,7 +840,7 @@ bool GHOST_XrSession::syncActions(const char *action_set_name)
   GHOST_XrActionSet *action_set = nullptr;
 
   if (action_set_name != nullptr) {
-    action_set = find_action_set(oxr_.get(), action_set_name);
+    action_set = find_action_set(*oxr_.get(), action_set_name);
     if (action_set == nullptr) {
       return false;
     }
@@ -885,7 +885,7 @@ bool GHOST_XrSession::applyHapticAction(const char *action_set_name,
                                         const float &frequency,
                                         const float &amplitude)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return false;
   }
@@ -905,7 +905,7 @@ void GHOST_XrSession::stopHapticAction(const char *action_set_name,
                                        const char *action_name,
                                        const char *subaction_path)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return;
   }
@@ -920,7 +920,7 @@ void GHOST_XrSession::stopHapticAction(const char *action_set_name,
 
 void *GHOST_XrSession::getActionSetCustomdata(const char *action_set_name)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return nullptr;
   }
@@ -930,7 +930,7 @@ void *GHOST_XrSession::getActionSetCustomdata(const char *action_set_name)
 
 void *GHOST_XrSession::getActionCustomdata(const char *action_set_name, const char *action_name)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return nullptr;
   }
@@ -945,7 +945,7 @@ void *GHOST_XrSession::getActionCustomdata(const char *action_set_name, const ch
 
 uint32_t GHOST_XrSession::getActionCount(const char *action_set_name)
 {
-  const GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  const GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return 0;
   }
@@ -956,7 +956,7 @@ uint32_t GHOST_XrSession::getActionCount(const char *action_set_name)
 void GHOST_XrSession::getActionCustomdataArray(const char *action_set_name,
                                                void **r_customdata_array)
 {
-  GHOST_XrActionSet *action_set = find_action_set(oxr_.get(), action_set_name);
+  GHOST_XrActionSet *action_set = find_action_set(*oxr_.get(), action_set_name);
   if (action_set == nullptr) {
     return;
   }

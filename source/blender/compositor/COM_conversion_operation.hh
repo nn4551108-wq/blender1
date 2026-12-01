@@ -36,10 +36,10 @@ class ConversionOperation : public SimpleOperation {
 
  private:
   /* Convert the input single value result to the output single value result. */
-  void execute_single(const Result &input, Result &output);
+  void execute_single(const Result &input, Result &output) const;
 
   /* Convert the input to the appropriate type and write the result to the output on the CPU. */
-  void execute_cpu(const Result &input, Result &output);
+  void execute_cpu(const Result &input, const Result &output) const;
 };
 
 }  // namespace blender::compositor

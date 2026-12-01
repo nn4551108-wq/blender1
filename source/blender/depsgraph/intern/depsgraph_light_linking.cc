@@ -35,8 +35,8 @@ namespace deg::light_linking {
 
 void eval_runtime_data(const ::blender::Depsgraph *depsgraph, Object &object_eval)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  deg_graph->light_linking_cache.eval_runtime_data(object_eval);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  deg_graph.light_linking_cache.eval_runtime_data(object_eval);
 }
 
 }  // namespace deg::light_linking
@@ -262,7 +262,7 @@ void LinkingData::end_build(const Scene &scene, EmitterDataMap &emitter_data_map
 
   for (const auto it : light_linked_sets_.items()) {
     const Object *receiver = it.key;
-    LightSet &light_set = it.value;
+    const LightSet &light_set = it.value;
 
     uint64_t light_set_id;
     if (!light_set_id_manager.get(light_set, light_set_id)) {
@@ -281,7 +281,7 @@ void LinkingData::end_build(const Scene &scene, EmitterDataMap &emitter_data_map
 
 void LinkingData::update_emitters_membership(EmitterDataMap &emitter_data_map,
                                              const LightSet &light_set,
-                                             const uint64_t light_set_mask)
+                                             const uint64_t light_set_mask) const
 {
   for (EmitterData &emitter_data : emitter_data_map.values()) {
     EmitterSetMembership &set_membership = get_emitter_set_membership(emitter_data);
@@ -478,11 +478,11 @@ void Cache::eval_runtime_data(Object &object_eval) const
     if (!need_runtime) {
       /* Note that this will only remove lazily allocated light_linking on the evaluated object,
        * as an empty light_linking is not allowed on the original object. */
-      BKE_light_linking_free_if_empty(&object_eval);
+      BKE_light_linking_free_if_empty(object_eval);
     }
   }
   else if (need_runtime) {
-    BKE_light_linking_ensure(&object_eval);
+    BKE_light_linking_ensure(object_eval);
     object_eval.light_linking->runtime = runtime;
   }
 }

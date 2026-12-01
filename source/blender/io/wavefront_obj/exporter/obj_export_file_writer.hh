@@ -69,12 +69,12 @@ class OBJWriter : NonMovable, NonCopyable {
    * Write UV vertex coordinates for all vertices as `vt u v`.
    * \note UV indices are stored here, but written with faces later.
    */
-  void write_uv_coords(FormatHandler &fh, OBJMesh &obj_mesh_data) const;
+  void write_uv_coords(FormatHandler &fh, const OBJMesh &obj_mesh_data) const;
   /**
    * Write corner normals for smooth-shaded faces, and face normals otherwise, as "vn x y z".
    * \note Normal indices ares stored here, but written with faces later.
    */
-  void write_normals(FormatHandler &fh, OBJMesh &obj_mesh_data);
+  void write_normals(FormatHandler &fh, const OBJMesh &obj_mesh_data) const;
   /**
    * Write face elements with at least vertex indices, and conditionally with UV vertex
    * indices and face normal indices. Also write groups: smooth, vertex, material.
@@ -186,7 +186,7 @@ class MTLWriter : NonMovable, NonCopyable {
    * because the mtlmaterials_ Vector may move around when resized.
    */
   Vector<int> add_materials(const OBJMesh &mesh_to_export);
-  const char *mtlmaterial_name(int index);
+  const char *mtlmaterial_name(int index) const;
 
  private:
   /**

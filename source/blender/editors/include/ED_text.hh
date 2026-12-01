@@ -19,13 +19,13 @@ struct bContext;
 
 /* `text_draw.cc` */
 
-bool ED_text_activate_in_screen(bContext *C, Text *text);
+bool ED_text_activate_in_screen(const bContext &C, Text *text);
 
-int ED_space_text_visible_lines_get(const SpaceText *st);
+int ED_space_text_visible_lines_get(const SpaceText &st);
 /**
  * Moves the view to the cursor location, also used to make sure the view isn't outside the file.
  */
-void ED_space_text_scroll_to_cursor(SpaceText *st, ARegion *region, bool center);
+void ED_space_text_scroll_to_cursor(SpaceText *st, const ARegion &region, bool center);
 /**
  * Takes a cursor (row, character) and returns x,y pixel coords.
  */
@@ -37,7 +37,7 @@ bool ED_space_text_region_location_from_cursor(const SpaceText *st,
 /* `text_undo.cc` */
 
 /** Export for ED_undo_sys. */
-void ED_text_undosys_type(UndoType *ut);
+void ED_text_undosys_type(UndoType &ut);
 
 /** Use operator system to finish the undo step. */
 UndoStep *ED_text_undo_push_init(bContext *C);

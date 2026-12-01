@@ -77,10 +77,10 @@ class VKVertexInputDescriptionPool {
   /**
    * \brief Get the key of the given description. Will insert the description when it wasn't known.
    */
-  Key get_or_insert(VKVertexInputDescription &description)
+  Key get_or_insert(const VKVertexInputDescription &description)
   {
     std::scoped_lock lock(mutex_);
-    Key *result_ptr = lookup_.lookup_ptr(description);
+    const Key *result_ptr = lookup_.lookup_ptr(description);
     if (result_ptr != nullptr) {
       return *result_ptr;
     }

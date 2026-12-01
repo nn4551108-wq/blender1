@@ -108,9 +108,9 @@ BLI_INLINE AlembicArchiveData *archive_from_handle(CacheArchiveHandle *handle)
   return reinterpret_cast<AlembicArchiveData *>(handle);
 }
 
-BLI_INLINE CacheArchiveHandle *handle_from_archive(AlembicArchiveData *archive)
+BLI_INLINE CacheArchiveHandle &handle_from_archive(AlembicArchiveData &archive)
 {
-  return reinterpret_cast<CacheArchiveHandle *>(archive);
+  return reinterpret_cast<CacheArchiveHandle &>(archive);
 }
 
 /* Add the object's path to list of object paths. No duplication is done, callers are
@@ -118,9 +118,9 @@ BLI_INLINE CacheArchiveHandle *handle_from_archive(AlembicArchiveData *archive)
  */
 static void add_object_path(ListBaseT<CacheObjectPath> *object_paths, const IObject &object)
 {
-  CacheObjectPath *abc_path = MEM_new<CacheObjectPath>("CacheObjectPath");
-  STRNCPY(abc_path->path, object.getFullName().c_str());
-  BLI_addtail(object_paths, abc_path);
+  CacheObjectPath &abc_path = *MEM_new<CacheObjectPath>("CacheObjectPath");
+  STRNCPY(abc_path.path, object.getFullName().c_str());
+  BLI_addtail(object_paths, &abc_path);
 }
 
 // #define USE_NURBS
@@ -205,11 +205,11 @@ CacheArchiveHandle *ABC_create_handle(const Main *bmain,
     gather_objects_paths(archive->getTop(), object_paths);
   }
 
-  AlembicArchiveData *archive_data = new AlembicArchiveData();
-  archive_data->archive_reader = archive;
-  archive_data->settings = new ImportSettings();
+  AlembicArchiveData &archive_data = *new AlembicArchiveData();
+  archive_data.archive_reader = archive;
+  archive_data.settings = new ImportSettings();
 
-  return handle_from_archive(archive_data);
+  return &handle_from_archive(archive_data);
 }
 
 void ABC_free_handle(CacheArchiveHandle *handle)
@@ -479,9 +479,9 @@ struct ImportJobData {
   timeit::TimePoint start_time;
 };
 
-static void report_job_duration(const ImportJobData *data)
+static void report_job_duration(const ImportJobData &data)
 {
-  timeit::Nanoseconds duration = timeit::Clock::now() - data->start_time;
+  timeit::Nanoseconds duration = timeit::Clock::now() - data.start_time;
   std::cout << "Alembic import took ";
   timeit::print_duration(duration);
   std::cout << '\n';
@@ -497,60 +497,60 @@ static void sort_readers(MutableSpan<AbcObjectReader *> readers)
       });
 }
 
-static void import_file(ImportJobData *data, const char *filepath, float progress_factor)
+static void import_file(ImportJobData &data, const char *filepath, float progress_factor)
 {
   timeit::TimePoint start_time = timeit::Clock::now();
 
-  ArchiveReader *archive = ArchiveReader::get(data->bmain, {filepath});
+  ArchiveReader *archive = ArchiveReader::get(data.bmain, {filepath});
 
   if (!archive || !archive->valid()) {
-    data->error_code = ABC_ARCHIVE_FAIL;
+    data.error_code = ABC_ARCHIVE_FAIL;
     delete archive;
     return;
   }
 
-  CacheFile *cache_file = static_cast<CacheFile *>(
-      BKE_cachefile_add(data->bmain, BLI_path_basename(filepath)));
+  CacheFile &cache_file = *static_cast<CacheFile *>(
+      BKE_cachefile_add(data.bmain, BLI_path_basename(filepath)));
 
   /* Decrement the ID ref-count because it is going to be incremented for each
    * modifier and constraint that it will be attached to, so since currently
    * it is not used by anyone, its use count will be off by one. */
-  id_us_min(&cache_file->id);
+  id_us_min(&cache_file.id);
 
-  cache_file->is_sequence = data->settings.is_sequence;
-  cache_file->scale = data->settings.scale;
-  STRNCPY(cache_file->filepath, filepath);
+  cache_file.is_sequence = data.settings.is_sequence;
+  cache_file.scale = data.settings.scale;
+  STRNCPY(cache_file.filepath, filepath);
 
-  data->archives.append(archive);
-  data->settings.cache_file = cache_file;
-  data->settings.blender_archive_version_prior_44 = archive->is_blender_archive_version_prior_44();
+  data.archives.append(archive);
+  data.settings.cache_file = &cache_file;
+  data.settings.blender_archive_version_prior_44 = archive->is_blender_archive_version_prior_44();
 
-  *data->do_update = true;
-  *data->progress += 0.05f * progress_factor;
+  *data.do_update = true;
+  *data.progress += 0.05f * progress_factor;
 
   /* Parse Alembic Archive. */
   AbcObjectReader::ptr_vector assign_as_parent;
   std::vector<AbcObjectReader *> readers{};
-  visit_object(archive->getTop(), readers, data->settings, assign_as_parent);
+  visit_object(archive->getTop(), readers, data.settings, assign_as_parent);
 
   /* There shouldn't be any orphans. */
   BLI_assert(assign_as_parent.empty());
 
   if (G.is_break) {
-    data->was_cancelled = true;
-    data->readers.extend(readers);
+    data.was_cancelled = true;
+    data.readers.extend(readers);
     return;
   }
 
-  *data->do_update = true;
-  *data->progress += 0.05f * progress_factor;
+  *data.do_update = true;
+  *data.progress += 0.05f * progress_factor;
 
   /* Create objects and set scene frame range. */
 
   /* Sort readers by name: when creating a lot of objects in Blender,
    * it is much faster if the order is sorted by name. */
   sort_readers(readers);
-  data->readers.extend(readers);
+  data.readers.extend(readers);
 
   const float size = float(readers.size());
 
@@ -558,50 +558,50 @@ static void import_file(ImportJobData *data, const char *filepath, float progres
   std::vector<AbcObjectReader *>::iterator iter;
   const float read_object_progress_step = (0.6f / size) * progress_factor;
   for (iter = readers.begin(); iter != readers.end(); ++iter) {
-    AbcObjectReader *reader = *iter;
+    AbcObjectReader &reader = **iter;
 
-    if (reader->valid()) {
-      reader->readObjectData(data->bmain, sample_sel);
-      reader->readVisibility();
+    if (reader.valid()) {
+      reader.readObjectData(data.bmain, sample_sel);
+      reader.readVisibility();
     }
     else {
-      std::cerr << "Object " << reader->name() << " in Alembic file " << filepath
+      std::cerr << "Object " << reader.name() << " in Alembic file " << filepath
                 << " is invalid.\n";
     }
-    *data->progress += read_object_progress_step;
-    *data->do_update = true;
+    *data.progress += read_object_progress_step;
+    *data.do_update = true;
 
     if (G.is_break) {
-      data->was_cancelled = true;
+      data.was_cancelled = true;
       return;
     }
   }
 
   const TimeInfo time_info = archive->getTimeInfo();
   if (time_info.is_valid()) {
-    data->min_time = std::min(data->min_time, time_info.min_time);
-    data->max_time = std::max(data->max_time, time_info.max_time);
+    data.min_time = std::min(data.min_time, time_info.min_time);
+    data.max_time = std::max(data.max_time, time_info.max_time);
 
     Vector<std::unique_ptr<FCurveCreationHelper>> keyframing_helpers;
 
     for (iter = readers.begin(); iter != readers.end(); ++iter) {
-      AbcObjectReader *reader = *iter;
+      AbcObjectReader &reader = **iter;
 
-      if (reader->valid()) {
-        reader->getKeyFramingHelpers(keyframing_helpers);
+      if (reader.valid()) {
+        reader.getKeyFramingHelpers(keyframing_helpers);
       }
     }
 
-    create_keyframes(data->bmain, data->scene, keyframing_helpers, time_info);
+    create_keyframes(data.bmain, data.scene, keyframing_helpers, time_info);
   }
 
   /* Setup parenthood. */
   for (iter = readers.begin(); iter != readers.end(); ++iter) {
-    const AbcObjectReader *reader = *iter;
-    const AbcObjectReader *parent_reader = reader->parent_reader;
-    Object *ob = reader->object();
+    const AbcObjectReader &reader = **iter;
+    const AbcObjectReader *parent_reader = reader.parent_reader;
+    Object *ob = reader.object();
 
-    if (parent_reader == nullptr || !reader->inherits_xform()) {
+    if (parent_reader == nullptr || !reader.inherits_xform()) {
       ob->parent = nullptr;
     }
     else {
@@ -612,14 +612,14 @@ static void import_file(ImportJobData *data, const char *filepath, float progres
   /* Setup transformations and constraints. */
   const float setup_object_transform_progress_step = (0.3f / size) * progress_factor;
   for (iter = readers.begin(); iter != readers.end(); ++iter) {
-    AbcObjectReader *reader = *iter;
-    reader->setupObjectTransform(0.0);
+    AbcObjectReader &reader = **iter;
+    reader.setupObjectTransform(0.0);
 
-    *data->progress += setup_object_transform_progress_step;
-    *data->do_update = true;
+    *data.progress += setup_object_transform_progress_step;
+    *data.do_update = true;
 
     if (G.is_break) {
-      data->was_cancelled = true;
+      data.was_cancelled = true;
       return;
     }
   }
@@ -629,54 +629,54 @@ static void import_file(ImportJobData *data, const char *filepath, float progres
   std::cout << '\n';
 }
 
-static void set_frame_range(ImportJobData *data)
+static void set_frame_range(ImportJobData &data)
 {
-  if (!data->settings.set_frame_range) {
+  if (!data.settings.set_frame_range) {
     return;
   }
-  Scene *scene = data->scene;
-  if (data->settings.is_sequence) {
-    scene->r.sfra = data->settings.sequence_min_frame;
-    scene->r.efra = data->settings.sequence_max_frame;
+  Scene *scene = data.scene;
+  if (data.settings.is_sequence) {
+    scene->r.sfra = data.settings.sequence_min_frame;
+    scene->r.efra = data.settings.sequence_max_frame;
     scene->r.cfra = scene->r.sfra;
   }
-  else if (data->min_time < data->max_time) {
-    scene->r.sfra = int(round(data->min_time * scene->frames_per_second()));
-    scene->r.efra = int(round(data->max_time * scene->frames_per_second()));
+  else if (data.min_time < data.max_time) {
+    scene->r.sfra = int(round(data.min_time * scene->frames_per_second()));
+    scene->r.efra = int(round(data.max_time * scene->frames_per_second()));
     scene->r.cfra = scene->r.sfra;
   }
 }
 
-static void import_startjob(void *user_data, wmJobWorkerStatus *worker_status)
+static void import_startjob(void *user_data, wmJobWorkerStatus &worker_status)
 {
-  ImportJobData *data = static_cast<ImportJobData *>(user_data);
-  data->stop = &worker_status->stop;
-  data->do_update = &worker_status->do_update;
-  data->progress = &worker_status->progress;
-  data->start_time = timeit::Clock::now();
+  ImportJobData &data = *static_cast<ImportJobData *>(user_data);
+  data.stop = &worker_status.stop;
+  data.do_update = &worker_status.do_update;
+  data.progress = &worker_status.progress;
+  data.start_time = timeit::Clock::now();
 
-  WM_locked_interface_set(data->wm, true);
-  float file_progress_factor = 1.0f / float(data->paths.size());
-  for (int idx : data->paths.index_range()) {
-    import_file(data, data->paths[idx].c_str(), file_progress_factor);
+  WM_locked_interface_set(*data.wm, true);
+  float file_progress_factor = 1.0f / float(data.paths.size());
+  for (int idx : data.paths.index_range()) {
+    import_file(data, data.paths[idx].c_str(), file_progress_factor);
 
-    if (G.is_break || data->was_cancelled) {
-      data->was_cancelled = true;
+    if (G.is_break || data.was_cancelled) {
+      data.was_cancelled = true;
       return;
     }
 
-    worker_status->progress = float(idx + 1) * file_progress_factor;
+    worker_status.progress = float(idx + 1) * file_progress_factor;
   }
   set_frame_range(data);
 }
 
 static void import_endjob(void *user_data)
 {
-  ImportJobData *data = static_cast<ImportJobData *>(user_data);
+  ImportJobData &data = *static_cast<ImportJobData *>(user_data);
 
   /* Delete objects on cancellation. */
-  if (data->was_cancelled) {
-    for (AbcObjectReader *reader : data->readers) {
+  if (data.was_cancelled) {
+    for (const AbcObjectReader *reader : data.readers) {
       Object *ob = reader->object();
 
       /* It's possible that cancellation occurred between the creation of
@@ -685,32 +685,32 @@ static void import_endjob(void *user_data)
         continue;
       }
 
-      BKE_id_free_us(data->bmain, ob);
+      BKE_id_free_us(data.bmain, ob);
     }
   }
   else {
-    const Main *bmain = data->bmain;
-    const Scene *scene = data->scene;
-    ViewLayer *view_layer = data->view_layer;
+    const Main &bmain = *data.bmain;
+    const Scene *scene = data.scene;
+    ViewLayer &view_layer = *data.view_layer;
 
-    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
+    BKE_view_layer_base_deselect_all(bmain, scene, &view_layer);
 
-    LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
-    if (!ID_IS_EDITABLE(lc->collection)) {
+    LayerCollection &lc = BKE_layer_collection_get_active_editable(view_layer);
+    if (!ID_IS_EDITABLE(lc.collection)) {
       WM_global_report(RPT_WARNING,
                        "Could not find an editable collection in current scene, imported data "
                        "will not be instantiated");
     }
 
-    for (AbcObjectReader *reader : data->readers) {
+    for (const AbcObjectReader *reader : data.readers) {
       Object *ob = reader->object();
-      BKE_collection_object_add(data->bmain, lc->collection, ob);
+      BKE_collection_object_add(data.bmain, lc.collection, ob);
     }
     /* Sync and do the view layer operations. */
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
     bool has_instantiated_object = false;
     bool has_uninstantiated_object = false;
-    for (AbcObjectReader *reader : data->readers) {
+    for (const AbcObjectReader *reader : data.readers) {
       Object *ob = reader->object();
       Base *base = BKE_view_layer_base_find(view_layer, ob);
       if (!base) {
@@ -720,7 +720,7 @@ static void import_endjob(void *user_data)
       }
       has_instantiated_object = true;
       /* TODO: is setting active needed? */
-      BKE_view_layer_base_select_and_set_active(view_layer, base);
+      BKE_view_layer_base_select_and_set_active(view_layer, *base);
 
       /* If the object is hidden, we set the base as hidden instead so that hide/unhide shortcuts
        * work and the outliner shows the right value. We also unset the flag on the object as users
@@ -732,11 +732,11 @@ static void import_endjob(void *user_data)
         base->flag |= BASE_HIDDEN;
         ob->visibility_flag &= ~OB_HIDE_VIEWPORT;
         /* Needed for the shortcut (ALT+H) to work. */
-        BKE_base_eval_flags(base);
+        BKE_base_eval_flags(*base);
       }
 
-      DEG_id_tag_update(&lc->collection->id, ID_RECALC_SYNC_TO_EVAL);
-      DEG_id_tag_update_ex(data->bmain,
+      DEG_id_tag_update(&lc.collection->id, ID_RECALC_SYNC_TO_EVAL);
+      DEG_id_tag_update_ex(data.bmain,
                            &ob->id,
                            ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
                                ID_RECALC_BASE_FLAGS);
@@ -746,17 +746,17 @@ static void import_endjob(void *user_data)
       CLOG_ERROR(&LOG, "Some imported objects were not instantiated, while others were");
     }
 
-    DEG_id_tag_update(&data->scene->id, ID_RECALC_BASE_FLAGS);
-    DEG_relations_tag_update(data->bmain);
+    DEG_id_tag_update(&data.scene->id, ID_RECALC_BASE_FLAGS);
+    DEG_relations_tag_update(data.bmain);
 
-    if (data->is_background_job) {
+    if (data.is_background_job) {
       /* Blender already returned from the import operator, so we need to store our own extra undo
        * step. */
-      ED_undo_push(data->C, "Alembic Import Finished");
+      ED_undo_push(*data.C, "Alembic Import Finished");
     }
   }
 
-  for (AbcObjectReader *reader : data->readers) {
+  for (AbcObjectReader *reader : data.readers) {
     reader->decref();
 
     if (reader->refcount() == 0) {
@@ -764,12 +764,12 @@ static void import_endjob(void *user_data)
     }
   }
 
-  WM_locked_interface_set(data->wm, false);
+  WM_locked_interface_set(*data.wm, false);
 
-  switch (data->error_code) {
+  switch (data.error_code) {
     default:
     case ABC_NO_ERROR:
-      data->import_ok = !data->was_cancelled;
+      data.import_ok = !data.was_cancelled;
       break;
     case ABC_ARCHIVE_FAIL:
       WM_global_report(RPT_ERROR,
@@ -790,42 +790,42 @@ static void import_freejob(void *user_data)
   delete data;
 }
 
-bool ABC_import(bContext *C, const AlembicImportParams *params, bool as_background_job)
+bool ABC_import(bContext &C, const AlembicImportParams &params, bool as_background_job)
 {
   /* Using new here since MEM_* functions do not call constructor to properly initialize data. */
-  ImportJobData *job = new ImportJobData();
-  job->C = C;
-  job->bmain = CTX_data_main(C);
-  job->scene = CTX_data_scene(C);
-  job->view_layer = CTX_data_view_layer(C);
-  job->wm = CTX_wm_manager(C);
-  job->import_ok = false;
-  job->paths = params->paths;
+  ImportJobData &job = *new ImportJobData();
+  job.C = &C;
+  job.bmain = CTX_data_main(&C);
+  job.scene = CTX_data_scene(&C);
+  job.view_layer = CTX_data_view_layer(&C);
+  job.wm = CTX_wm_manager(C);
+  job.import_ok = false;
+  job.paths = params.paths;
 
-  job->settings.scale = params->global_scale;
-  job->settings.is_sequence = params->is_sequence;
-  job->settings.set_frame_range = params->set_frame_range;
-  job->settings.sequence_min_frame = params->sequence_min_frame;
-  job->settings.sequence_max_frame = params->sequence_max_frame;
-  job->settings.validate_meshes = params->validate_meshes;
-  job->settings.always_add_cache_reader = params->always_add_cache_reader;
-  job->error_code = ABC_NO_ERROR;
-  job->was_cancelled = false;
-  job->is_background_job = as_background_job;
+  job.settings.scale = params.global_scale;
+  job.settings.is_sequence = params.is_sequence;
+  job.settings.set_frame_range = params.set_frame_range;
+  job.settings.sequence_min_frame = params.sequence_min_frame;
+  job.settings.sequence_max_frame = params.sequence_max_frame;
+  job.settings.validate_meshes = params.validate_meshes;
+  job.settings.always_add_cache_reader = params.always_add_cache_reader;
+  job.error_code = ABC_NO_ERROR;
+  job.was_cancelled = false;
+  job.is_background_job = as_background_job;
 
   G.is_break = false;
 
   bool import_ok = false;
   if (as_background_job) {
-    wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
+    wmJob &wm_job = WM_jobs_get(CTX_wm_manager(C),
                                 CTX_wm_window(C),
-                                job->scene,
+                                job.scene,
                                 "Importing Alembic...",
                                 WM_JOB_PROGRESS,
                                 WM_JOB_TYPE_ALEMBIC_IMPORT);
 
     /* setup job */
-    WM_jobs_customdata_set(wm_job, job, import_freejob);
+    WM_jobs_customdata_set(wm_job, &job, import_freejob);
     WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_FRAME, NC_SCENE | ND_FRAME);
     WM_jobs_callbacks(wm_job, import_startjob, nullptr, nullptr, import_endjob);
 
@@ -833,11 +833,11 @@ bool ABC_import(bContext *C, const AlembicImportParams *params, bool as_backgrou
   }
   else {
     wmJobWorkerStatus worker_status = {};
-    import_startjob(job, &worker_status);
-    import_endjob(job);
-    import_ok = job->import_ok;
+    import_startjob(&job, worker_status);
+    import_endjob(&job);
+    import_ok = job.import_ok;
 
-    import_freejob(job);
+    import_freejob(&job);
   }
 
   return import_ok;
@@ -851,7 +851,7 @@ void ABC_get_transform(CacheReader *reader, float r_mat_world[4][4], double time
     return;
   }
 
-  AbcObjectReader *abc_reader = reinterpret_cast<AbcObjectReader *>(reader);
+  const AbcObjectReader &abc_reader = *reinterpret_cast<AbcObjectReader *>(reader);
 
   bool is_constant = false;
 
@@ -859,28 +859,30 @@ void ABC_get_transform(CacheReader *reader, float r_mat_world[4][4], double time
    * for Blender. This conversion is done here rather than by Blender due to
    * work around the non-standard interpretation of CONSTRAINT_SPACE_LOCAL in
    * BKE_constraint_mat_convertspace(). */
-  Object *object = abc_reader->object();
-  if (object->parent == nullptr) {
+  Object &object = *abc_reader.object();
+  if (object.parent == nullptr) {
     /* No parent, so local space is the same as world space. */
-    abc_reader->read_matrix(r_mat_world, time, scale, is_constant);
+    abc_reader.read_matrix(r_mat_world, time, scale, is_constant);
     return;
   }
 
   float mat_parent[4][4];
-  BKE_object_get_parent_matrix(object, object->parent, mat_parent);
+  BKE_object_get_parent_matrix(object, object.parent, mat_parent);
 
   float mat_local[4][4];
-  abc_reader->read_matrix(mat_local, time, scale, is_constant);
-  mul_m4_m4m4(r_mat_world, mat_parent, object->parentinv);
+  abc_reader.read_matrix(mat_local, time, scale, is_constant);
+  mul_m4_m4m4(r_mat_world, mat_parent, object.parentinv);
   mul_m4_m4m4(r_mat_world, r_mat_world, mat_local);
 }
 
 /* ************************************************************************** */
 
-static AbcObjectReader *get_abc_reader(CacheReader *reader, Object *ob, const char **r_err_str)
+static AbcObjectReader *get_abc_reader(CacheReader *reader,
+                                       const Object *ob,
+                                       const char **r_err_str)
 {
-  AbcObjectReader *abc_reader = reinterpret_cast<AbcObjectReader *>(reader);
-  IObject iobject = abc_reader->iobject();
+  AbcObjectReader &abc_reader = *reinterpret_cast<AbcObjectReader *>(reader);
+  IObject iobject = abc_reader.iobject();
 
   if (!iobject.valid()) {
     *r_err_str = RPT_("Invalid object: verify object path");
@@ -888,12 +890,12 @@ static AbcObjectReader *get_abc_reader(CacheReader *reader, Object *ob, const ch
   }
 
   const ObjectHeader &header = iobject.getHeader();
-  if (!abc_reader->accepts_object_type(header, ob, r_err_str)) {
+  if (!abc_reader.accepts_object_type(header, ob, r_err_str)) {
     /* r_err_str is set by acceptsObjectType() */
     return nullptr;
   }
 
-  return abc_reader;
+  return &abc_reader;
 }
 
 static ISampleSelector sample_selector_for_time(chrono_t time)
@@ -904,9 +906,9 @@ static ISampleSelector sample_selector_for_time(chrono_t time)
 }
 
 void ABC_read_geometry(CacheReader *reader,
-                       Object *ob,
+                       const Object *ob,
                        bke::GeometrySet &geometry_set,
-                       const ABCReadParams *params,
+                       const ABCReadParams &params,
                        const char **r_err_str)
 {
   AbcObjectReader *abc_reader = get_abc_reader(reader, ob, r_err_str);
@@ -914,21 +916,21 @@ void ABC_read_geometry(CacheReader *reader,
     return;
   }
 
-  ISampleSelector sample_sel = sample_selector_for_time(params->time);
+  ISampleSelector sample_sel = sample_selector_for_time(params.time);
   AbcReadGeometryParams read_params;
-  read_params.read_flag = params->read_flags;
-  read_params.velocity_name = params->velocity_name ? params->velocity_name : "";
-  read_params.velocity_scale = params->velocity_scale;
+  read_params.read_flag = params.read_flags;
+  read_params.velocity_name = params.velocity_name ? params.velocity_name : "";
+  read_params.velocity_scale = params.velocity_scale;
   abc_reader->read_geometry(geometry_set, sample_sel, read_params, r_err_str);
 }
 
 bool ABC_mesh_topology_changed(CacheReader *reader,
-                               Object *ob,
+                               const Object *ob,
                                const Mesh *existing_mesh,
                                const double time,
                                const char **r_err_str)
 {
-  AbcObjectReader *abc_reader = get_abc_reader(reader, ob, r_err_str);
+  const AbcObjectReader *abc_reader = get_abc_reader(reader, ob, r_err_str);
   if (abc_reader == nullptr) {
     return false;
   }

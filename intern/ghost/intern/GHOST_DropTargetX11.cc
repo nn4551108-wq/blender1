@@ -63,7 +63,7 @@ void GHOST_DropTargetX11::Initialize()
   dnd_actions_[counter++] = 0;
 }
 
-void GHOST_DropTargetX11::Uninitialize()
+void GHOST_DropTargetX11::Uninitialize() const
 {
   xdnd_shut(&dnd_class_);
 
@@ -71,8 +71,8 @@ void GHOST_DropTargetX11::Uninitialize()
   delete[] dnd_types_;
 }
 
-GHOST_DropTargetX11::GHOST_DropTargetX11(GHOST_WindowX11 *window, GHOST_SystemX11 *system)
-    : window_(window), system_(system)
+GHOST_DropTargetX11::GHOST_DropTargetX11(GHOST_WindowX11 &window, GHOST_SystemX11 &system)
+    : window_(&window), system_(&system)
 {
   if (!xdnd_initialized_) {
     Initialize();
@@ -80,7 +80,7 @@ GHOST_DropTargetX11::GHOST_DropTargetX11(GHOST_WindowX11 *window, GHOST_SystemX1
     GHOST_PRINT("XDND initialized\n");
   }
 
-  Window wnd = window->getXWindow();
+  Window wnd = window.getXWindow();
 
   xdnd_set_dnd_aware(&dnd_class_, wnd, nullptr);
   xdnd_set_type_list(&dnd_class_, wnd, dnd_types_);
@@ -99,7 +99,7 @@ GHOST_DropTargetX11::~GHOST_DropTargetX11()
   }
 }
 
-char *GHOST_DropTargetX11::FileUrlDecode(const char *fileUrl)
+char *GHOST_DropTargetX11::FileUrlDecode(const char *fileUrl) const
 {
   if (strncmp(fileUrl, "file://", 7) == 0) {
     const char *file = fileUrl + 7;
@@ -109,7 +109,7 @@ char *GHOST_DropTargetX11::FileUrlDecode(const char *fileUrl)
   return nullptr;
 }
 
-void *GHOST_DropTargetX11::getURIListGhostData(const uchar *dropBuffer, int dropBufferSize)
+void *GHOST_DropTargetX11::getURIListGhostData(const uchar *dropBuffer, int dropBufferSize) const
 {
   GHOST_TStringArray *strArray = nullptr;
   int totPaths = 0, curLength = 0;

@@ -198,8 +198,8 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
       rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-        bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-        return ntree_type->valid_socket_type(ntree_type, socket_type);
+        const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
+        return ntree_type->valid_socket_type(ntree_type, *socket_type);
       });
 }
 
@@ -227,7 +227,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "NodeEnableOutput"_ustr);
+  common_node_type_base(ntype, "NodeEnableOutput"_ustr);
   ntype.ui_name = "Enable Output";
   ntype.ui_description = "Either pass through the input value or output the fallback value";
   ntype.nclass = NODE_CLASS_INTERFACE;

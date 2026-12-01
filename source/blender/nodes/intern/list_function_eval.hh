@@ -21,7 +21,7 @@ class ListFieldContext : public FieldContext {
 
   GVArray get_varray_for_input(const FieldInput &field_input,
                                const IndexMask &mask,
-                               ResourceScope & /*scope*/) const override;
+                               const ResourceScope & /*scope*/) const override;
 };
 
 class SampleIndexFunction : public mf::MultiFunction {

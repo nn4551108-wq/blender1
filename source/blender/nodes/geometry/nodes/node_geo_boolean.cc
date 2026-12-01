@@ -211,7 +211,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       op_params,
       solver,
       attribute_outputs.intersecting_edges_id ? &intersecting_edges : nullptr,
-      &error);
+      error);
   if (error.type == geometry::boolean::BooleanErrorType::NonManifold) {
     if (!error.non_manifold_mesh_indices.is_empty()) {
       for (const auto index : error.non_manifold_mesh_indices) {
@@ -335,7 +335,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeMeshBoolean"_ustr, GEO_NODE_MESH_BOOLEAN);
+  geo_node_type_base(ntype, "GeometryNodeMeshBoolean"_ustr, GEO_NODE_MESH_BOOLEAN);
   ntype.ui_name = "Mesh Boolean";
   ntype.ui_description = "Cut, subtract, or join multiple mesh inputs";
   ntype.enum_name_legacy = "MESH_BOOLEAN";

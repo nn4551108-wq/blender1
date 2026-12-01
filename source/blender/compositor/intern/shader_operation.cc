@@ -53,7 +53,7 @@ ShaderOperation::ShaderOperation(Context &context,
     : PixelOperation(context, node_tree_evaluator, compute_context, false)
 {
   const int64_t uuid = this->context().get_precision() == ResultPrecision::Full ? 0 : 1;
-  material_ = GPU_material_from_callbacks(
+  material_ = &GPU_material_from_callbacks(
       GPU_MAT_COMPOSITOR, &construct_material, &generate_code, this, uuid);
 }
 
@@ -71,7 +71,7 @@ void ShaderOperation::execute()
     result.allocate_texture(domain);
   }
 
-  gpu::Shader *shader = GPU_material_get_shader(material_);
+  gpu::Shader *shader = GPU_material_get_shader(*material_);
   GPU_shader_bind(shader);
 
   bind_material_resources(shader);
@@ -87,17 +87,17 @@ void ShaderOperation::execute()
   GPU_debug_group_end();
 }
 
-void ShaderOperation::bind_material_resources(gpu::Shader *shader)
+void ShaderOperation::bind_material_resources(const gpu::Shader *shader)
 {
   /* Bind the uniform buffer of the material if it exists. It may not exist if the GPU material has
    * no uniforms. */
-  gpu::UniformBuf *ubo = GPU_material_uniform_buffer_get(material_);
+  gpu::UniformBuf *ubo = GPU_material_uniform_buffer_get(*material_);
   if (ubo) {
-    GPU_uniformbuf_bind(ubo, GPU_shader_get_ubo_binding(shader, GPU_UBO_BLOCK_NAME));
+    GPU_uniformbuf_bind(*ubo, GPU_shader_get_ubo_binding(shader, GPU_UBO_BLOCK_NAME));
   }
 
   /* Bind color band textures needed by curve and ramp nodes. */
-  ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(material_);
+  ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(*material_);
   for (GPUMaterialTexture &texture : textures) {
     if (texture.colorband) {
       const int texture_image_unit = GPU_shader_get_sampler_binding(shader, texture.sampler_name);
@@ -106,35 +106,35 @@ void ShaderOperation::bind_material_resources(gpu::Shader *shader)
   }
 }
 
-void ShaderOperation::bind_inputs(gpu::Shader *shader)
+void ShaderOperation::bind_inputs(gpu::Shader *shader) const
 {
   /* Attributes represents the inputs of the operation and their names match those of the inputs of
    * the operation as well as the corresponding texture samples in the shader. */
-  ListBaseT<GPUMaterialAttribute> attributes = GPU_material_attributes(material_);
-  for (GPUMaterialAttribute &attribute : attributes) {
+  ListBaseT<GPUMaterialAttribute> attributes = GPU_material_attributes(*material_);
+  for (const GPUMaterialAttribute &attribute : attributes) {
     get_input(attribute.name).bind_as_texture(shader, attribute.name);
   }
 }
 
-void ShaderOperation::bind_outputs(gpu::Shader *shader)
+void ShaderOperation::bind_outputs(const gpu::Shader *shader)
 {
   for (StringRefNull output_identifier : output_sockets_to_output_identifiers_map_.values()) {
     get_result(output_identifier).bind_as_image(shader, output_identifier.c_str());
   }
 }
 
-void ShaderOperation::construct_material(void *thunk, GPUMaterial *material)
+void ShaderOperation::construct_material(void *thunk, GPUMaterial &material)
 {
-  ShaderOperation *operation = static_cast<ShaderOperation *>(thunk);
-  operation->material_ = material;
-  for (const bNode *node : operation->node_tree_evaluator_.pixel_compile_unit()) {
-    operation->shader_nodes_.add_new(node, std::make_unique<ShaderNode>(*node));
+  ShaderOperation &operation = *static_cast<ShaderOperation *>(thunk);
+  operation.material_ = &material;
+  for (const bNode *node : operation.node_tree_evaluator_.pixel_compile_unit()) {
+    operation.shader_nodes_.add_new(node, std::make_unique<ShaderNode>(*node));
 
-    operation->link_node_inputs(*node);
+    operation.link_node_inputs(*node);
 
-    operation->shader_nodes_.lookup(node)->compile(material);
+    operation.shader_nodes_.lookup(node)->compile(material);
 
-    operation->populate_results_for_node(*node);
+    operation.populate_results_for_node(*node);
   }
 }
 
@@ -143,7 +143,7 @@ void ShaderOperation::link_node_inputs(const bNode &node)
   for (const bNodeSocket *input : node.input_sockets()) {
     /* The input is unavailable and unused, but it still needs to be linked as this is what the GPU
      * material compiler expects. */
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       this->link_node_input_unavailable(*input);
       continue;
     }
@@ -155,7 +155,7 @@ void ShaderOperation::link_node_inputs(const bNode &node)
 
     const bNodeSocket *output = get_output_linked_to_input(*input);
     if (!output) {
-      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
+      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(*input);
       if (!input_descriptor.implicit_input.has_value()) {
         /* No implicit input, so link a constant setter node for it that holds the input value. */
         this->link_node_input_constant(*input);
@@ -241,8 +241,8 @@ void ShaderOperation::link_node_input_unavailable(const bNodeSocket &input)
   stack.value = GPU_node_stack_default_value(stack.type);
   GPUNodeLink *link = GPU_constant(stack);
 
-  const ResultType type = get_node_socket_result_type(&input);
-  GPU_link(material_, get_set_function_name(type), link, &stack.link);
+  const ResultType type = get_node_socket_result_type(input);
+  GPU_link(*material_, get_set_function_name(type), link, &stack.link);
 }
 
 /* Initializes the given GPU node stack from the default value of the given input socket
@@ -261,14 +261,14 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
       return GPU_constant(stack);
     }
     case SOCK_INT_VECTOR: {
-      const bNodeSocketValueIntVector *storage =
-          input.default_value_typed<bNodeSocketValueIntVector>();
-      switch (storage->dimensions) {
+      const bNodeSocketValueIntVector &storage =
+          *input.default_value_typed<bNodeSocketValueIntVector>();
+      switch (storage.dimensions) {
         case 2:
-          stack.value = int2(storage->value);
+          stack.value = int2(storage.value);
           return GPU_uniform(stack);
         case 3:
-          stack.value = int3(storage->value);
+          stack.value = int3(storage.value);
           return GPU_uniform(stack);
         default:
           break;
@@ -284,16 +284,16 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
       return GPU_uniform(stack);
     }
     case SOCK_VECTOR: {
-      const bNodeSocketValueVector *storage = input.default_value_typed<bNodeSocketValueVector>();
-      switch (storage->dimensions) {
+      const bNodeSocketValueVector &storage = *input.default_value_typed<bNodeSocketValueVector>();
+      switch (storage.dimensions) {
         case 2:
-          stack.value = float2(storage->value);
+          stack.value = float2(storage.value);
           return GPU_uniform(stack);
         case 3:
-          stack.value = float3(storage->value);
+          stack.value = float3(storage.value);
           return GPU_uniform(stack);
         case 4:
-          stack.value = float4(storage->value);
+          stack.value = float4(storage.value);
           return GPU_uniform(stack);
         default:
           break;
@@ -305,9 +305,9 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
       return GPU_uniform(stack);
     }
     case SOCK_ROTATION: {
-      const bNodeSocketValueRotation *rotation =
-          input.default_value_typed<bNodeSocketValueRotation>();
-      const math::EulerXYZ euler(float3(rotation->value_euler));
+      const bNodeSocketValueRotation &rotation =
+          *input.default_value_typed<bNodeSocketValueRotation>();
+      const math::EulerXYZ euler(float3(rotation.value_euler));
       stack.value = float4(math::to_quaternion(euler));
       return GPU_uniform(stack);
     }
@@ -325,7 +325,7 @@ static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack 
     case SOCK_DYNAMIC:
     case SOCK_CLOSURE:
       /* Single only types do not support GPU code path. */
-      BLI_assert(Result::is_single_value_only_type(get_node_socket_result_type(&input)));
+      BLI_assert(Result::is_single_value_only_type(get_node_socket_result_type(input)));
       break;
     default:
       break;
@@ -342,15 +342,15 @@ void ShaderOperation::link_node_input_constant(const bNodeSocket &input)
 
   /* Matrix sockets have no socket default values, so we default initialize them. */
   if (input.type == SOCK_MATRIX) {
-    GPU_link(material_, "set_float4x4_default", &stack.link);
+    GPU_link(*material_, "set_float4x4_default", &stack.link);
     return;
   }
 
   GPUNodeLink *link = get_input_value_link(input, stack);
 
-  const ResultType type = get_node_socket_result_type(&input);
+  const ResultType type = get_node_socket_result_type(input);
   const char *function_name = get_set_function_name(type);
-  GPU_link(material_, function_name, link, &stack.link);
+  GPU_link(*material_, function_name, link, &stack.link);
 }
 
 void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
@@ -358,7 +358,7 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
   ShaderNode &node = *shader_nodes_.lookup(&input.owner_node());
   GPUNodeStack &stack = node.get_input(input.identifier);
 
-  const InputDescriptor input_descriptor = input_descriptor_from_input_socket(&input);
+  const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
   const ImplicitInputType implicit_input = input_descriptor.implicit_input.value();
 
   /* An input was already declared for that implicit input, so no need to declare it again and we
@@ -391,7 +391,7 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
    * This is needed because the `gputype` member of the attribute is only initialized if it is
    * linked to a GPU node. */
   GPUNodeLink *attribute_link;
-  GPU_link(material_,
+  GPU_link(*material_,
            get_set_function_name(input_descriptor.type),
            GPU_attribute(material_, CD_AUTO_FROM_NAME, input_identifier.c_str()),
            &attribute_link);
@@ -487,7 +487,7 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
 
     GPUNodeLink *link = get_result_single_value_link(result);
     const char *function_name = get_set_function_name(result.type());
-    GPU_link(material_, function_name, link, &stack.link);
+    GPU_link(*material_, function_name, link, &stack.link);
     result.release();
     return;
   }
@@ -506,7 +506,7 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
     InputDescriptor &input_descriptor = this->get_input_descriptor(input_identifier);
     input_descriptor.domain_priority = math::min(
         input_descriptor.domain_priority,
-        input_descriptor_from_input_socket(&input_socket).domain_priority);
+        input_descriptor_from_input_socket(input_socket).domain_priority);
 
     /* Increment the input's reference count. */
     inputs_to_reference_counts_map_.lookup(input_identifier)++;
@@ -522,15 +522,15 @@ ResultType ShaderOperation::get_source_output_type(const bNodeSocket &input,
 {
   /* Output is inside the pixel operation, get its type from socket directly. */
   if (node_tree_evaluator_.pixel_compile_unit().contains(&output.owner_node())) {
-    return get_node_socket_result_type(&output);
+    return get_node_socket_result_type(output);
   }
 
   /* Otherwise, it is an external input and we know its result, so get the type from the result
    * directly. An exception is when the output is a single value only type, which is not supported
    * on GPU, so we assume the input type. */
-  Result &result = node_tree_evaluator_.get_result_from_output_socket(output);
+  const Result &result = node_tree_evaluator_.get_result_from_output_socket(output);
   if (Result::is_single_value_only_type(result.type())) {
-    return get_node_socket_result_type(&input);
+    return get_node_socket_result_type(input);
   }
   return result.type();
 }
@@ -543,7 +543,7 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
 
   /* Declare the input descriptor for this input and prefer to declare its type to be the same as
    * the type of the output because doing type conversion in the shader is much cheaper.  */
-  InputDescriptor input_descriptor = input_descriptor_from_input_socket(&input_socket);
+  InputDescriptor input_descriptor = input_descriptor_from_input_socket(input_socket);
   input_descriptor.type = this->get_source_output_type(input_socket, output_socket);
 
   declare_input_descriptor(input_identifier, input_descriptor);
@@ -553,7 +553,7 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
    * This is needed because the `gputype` member of the attribute is only initialized if it is
    * linked to a GPU node. */
   GPUNodeLink *attribute_link;
-  GPU_link(material_,
+  GPU_link(*material_,
            get_set_function_name(input_descriptor.type),
            GPU_attribute(material_, CD_AUTO_FROM_NAME, input_identifier.c_str()),
            &attribute_link);
@@ -584,7 +584,7 @@ void ShaderOperation::populate_results_for_node(const bNode &node)
   }
 
   for (const bNodeSocket *output : node.output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -661,7 +661,7 @@ void ShaderOperation::populate_operation_result(const bNodeSocket &output_socket
   const uint output_id = output_sockets_to_output_identifiers_map_.size();
   std::string output_identifier = "output" + std::to_string(output_id);
 
-  const ResultType result_type = get_node_socket_result_type(&output_socket);
+  const ResultType result_type = get_node_socket_result_type(output_socket);
   populate_result(output_identifier, result_type);
 
   /* Map the output socket to the identifier of the newly populated result. */
@@ -679,11 +679,11 @@ void ShaderOperation::populate_operation_result(const bNodeSocket &output_socket
   GPUNodeLink *storer_output_link;
   GPUNodeLink *id_link = GPU_constant(reinterpret_cast<float *>(const_cast<uint *>(&output_id)));
   const char *store_function_name = get_store_function_name(result_type);
-  GPU_link(material_, store_function_name, id_link, output_link, &storer_output_link);
+  GPU_link(*material_, store_function_name, id_link, output_link, &storer_output_link);
 
   /* Declare the output link of the storer node as an output of the GPU material to help the GPU
    * code generator to track the nodes that contribute to the output of the shader. */
-  GPU_material_add_output_link_composite(material_, storer_output_link);
+  GPU_material_add_output_link_composite(*material_, storer_output_link);
 }
 
 static GPUNodeLink *get_default_input_value_link(const ResultType type)
@@ -728,7 +728,7 @@ static GPUNodeLink *get_default_input_value_link(const ResultType type)
 void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bNodeSocket &output)
 {
   const ResultType source_type = this->get_source_output_type(input, output);
-  const ResultType target_type = get_node_socket_result_type(&input);
+  const ResultType target_type = get_node_socket_result_type(input);
   if (target_type == source_type) {
     return;
   }
@@ -739,7 +739,7 @@ void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bN
   /* Conversion is not possible, link a zero constant instead. */
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
   if (!conversions.is_convertible(Result::cpp_type(source_type), Result::cpp_type(target_type))) {
-    GPU_link(material_,
+    GPU_link(*material_,
              get_set_function_name(target_type),
              get_default_input_value_link(target_type),
              &input_stack.link);
@@ -754,26 +754,26 @@ void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bN
   {
     float luminance_coefficients[3];
     IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-    GPU_link(material_,
+    GPU_link(*material_,
              function_name.c_str(),
              input_stack.link,
              GPU_constant(luminance_coefficients),
              &input_stack.link);
   }
   else {
-    GPU_link(material_, function_name.c_str(), input_stack.link, &input_stack.link);
+    GPU_link(*material_, function_name.c_str(), input_stack.link, &input_stack.link);
   }
 }
 
 using namespace gpu::shader;
 
 void ShaderOperation::generate_code(void *thunk,
-                                    GPUMaterial *material,
-                                    GPUCodegenOutput *code_generator_output)
+                                    const GPUMaterial &material,
+                                    GPUCodegenOutput &code_generator_output)
 {
-  ShaderOperation *operation = static_cast<ShaderOperation *>(thunk);
+  ShaderOperation &operation = *static_cast<ShaderOperation *>(thunk);
   ShaderCreateInfo &shader_create_info = *reinterpret_cast<ShaderCreateInfo *>(
-      code_generator_output->create_info);
+      code_generator_output.create_info);
 
   shader_create_info.local_group_size(16, 16);
 
@@ -802,16 +802,16 @@ void ShaderOperation::generate_code(void *thunk,
   shader_create_info.generated_sources.append(
       {"gpu_shader_compositor_nodetree_type.glsl", {}, generated_resource_header});
 
-  std::string store_code = operation->generate_code_for_outputs(shader_create_info);
+  std::string store_code = operation.generate_code_for_outputs(shader_create_info);
   shader_create_info.generated_sources.append(
       {"gpu_shader_compositor_store.glsl", {}, store_code});
 
   std::string eval_code;
   eval_code += "void evaluate()\n{\n";
 
-  eval_code += operation->generate_code_for_inputs(material, shader_create_info);
+  eval_code += operation.generate_code_for_inputs(material, shader_create_info);
 
-  eval_code += code_generator_output->composite.serialized;
+  eval_code += code_generator_output.composite.serialized;
 
   eval_code += "}\n";
 
@@ -827,7 +827,7 @@ void ShaderOperation::generate_code(void *thunk,
     res.info_name = "compositor_nodetrees";
   }
 
-  Vector<StringRefNull> dependencies = code_generator_output->composite.dependencies;
+  Vector<StringRefNull> dependencies = code_generator_output.composite.dependencies;
   dependencies.prepend("compositor_node_tree_infos.hh");
   dependencies.prepend("gpu_shader_compositor_texture_utilities.glsl");
   dependencies.prepend("gpu_shader_compositor_code_generation.glsl");
@@ -1185,7 +1185,7 @@ static const char *glsl_swizzle_from_result_type(ResultType type)
   return nullptr;
 }
 
-std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
+std::string ShaderOperation::generate_code_for_inputs(const GPUMaterial &material,
                                                       ShaderCreateInfo &shader_create_info)
 {
   /* The attributes of the GPU material represents the inputs of the operation. */
@@ -1202,7 +1202,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
    * sampler slots may be reserved for things like color band textures. */
   const ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(material);
   int input_slot_location = textures.count();
-  for (GPUMaterialAttribute &attribute : attributes) {
+  for (const GPUMaterialAttribute &attribute : attributes) {
     const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
     shader_create_info.sampler(input_slot_location,
                                gpu_image_type_from_result_type(input_descriptor.type),
@@ -1216,7 +1216,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
    * corresponding to the input. Such names are expected by the code generator. */
   std::stringstream declare_attributes;
   declare_attributes << "struct {\n";
-  for (GPUMaterialAttribute &attribute : attributes) {
+  for (const GPUMaterialAttribute &attribute : attributes) {
     const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
     const std::string type = glsl_type_from_result_type(input_descriptor.type);
     declare_attributes << "  " << type << " v" << attribute.id << ";\n";
@@ -1232,7 +1232,7 @@ std::string ShaderOperation::generate_code_for_inputs(GPUMaterial *material,
   /* Initialize each member of the previously declared struct by loading its corresponding texture
    * with an appropriate swizzle and cast for its type. */
   std::stringstream initialize_attributes;
-  for (GPUMaterialAttribute &attribute : attributes) {
+  for (const GPUMaterialAttribute &attribute : attributes) {
     const InputDescriptor &input_descriptor = get_input_descriptor(attribute.name);
     initialize_attributes << "var_attrs.v" << attribute.id << " = ";
     if (input_descriptor.type == ResultType::Float4x4) {

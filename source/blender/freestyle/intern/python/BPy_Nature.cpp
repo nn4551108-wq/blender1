@@ -244,7 +244,7 @@ static PyObject *BPy_Nature_bitwise(PyObject *a, int op, PyObject *b)
       PyErr_BadArgument();
       return nullptr;
   }
-  return PyLong_subtype_new(&Nature_Type, v);
+  return &PyLong_subtype_new(Nature_Type, v);
 }
 
 static PyObject *BPy_Nature_and(PyObject *a, PyObject *b)

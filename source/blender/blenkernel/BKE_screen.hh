@@ -127,14 +127,14 @@ struct SpaceType {
   void (*free)(SpaceLink *sl);
 
   /** Init is to cope with file load, screen (size) changes, check handlers. */
-  void (*init)(wmWindowManager *wm, ScrArea *area);
+  void (*init)(wmWindowManager *wm, ScrArea &area);
   /** Exit is called when the area is hidden or removed. */
-  void (*exit)(wmWindowManager *wm, ScrArea *area);
+  void (*exit)(wmWindowManager *wm, ScrArea &area);
   /** Listeners can react to bContext changes. */
-  void (*listener)(const wmSpaceTypeListenerParams *params);
+  void (*listener)(const wmSpaceTypeListenerParams &params);
 
   /** Called when the mouse moves out of the area. */
-  void (*deactivate)(ScrArea *area);
+  void (*deactivate)(ScrArea &area);
 
   /** Refresh context, called after file-reads, #ED_area_tag_refresh(). */
   void (*refresh)(const bContext *C, ScrArea *area);
@@ -146,12 +146,12 @@ struct SpaceType {
   void (*draw_post)(const bContext *C, ScrArea *area);
 
   /** After a spacedata copy, an init should result in exact same situation. */
-  SpaceLink *(*duplicate)(SpaceLink *sl);
+  SpaceLink *(*duplicate)(SpaceLink &sl);
 
   /** Register operator types on startup. */
   void (*operatortypes)();
   /** Add default items to WM keymap. */
-  void (*keymap)(wmKeyConfig *keyconf);
+  void (*keymap)(wmKeyConfig &keyconf);
   /** On startup, define dropboxes for spacetype+regions. */
   void (*dropboxes)();
 
@@ -162,38 +162,40 @@ struct SpaceType {
   bContextDataCallback context;
 
   /** Used when we want to replace an ID by another (or NULL). */
-  void (*id_remap)(ScrArea *area, SpaceLink *sl, const bke::id::IDRemapper &mappings);
+  void (*id_remap)(ScrArea *area, SpaceLink &sl, const bke::id::IDRemapper &mappings);
 
   /**
    * foreach_id callback to process all ID pointers of the editor. Used indirectly by lib_query's
    * #BKE_library_foreach_ID_link when #IDWALK_INCLUDE_UI bit-flag is set (through WM's foreach_id
    * usage of #BKE_screen_foreach_id_screen_area).
    */
-  void (*foreach_id)(SpaceLink *space_link, LibraryForeachIDData *data);
+  void (*foreach_id)(SpaceLink &space_link, LibraryForeachIDData *data);
 
-  int (*space_subtype_get)(ScrArea *area);
-  void (*space_subtype_set)(ScrArea *area, int value);
-  void (*space_subtype_item_extend)(bContext *C, EnumPropertyItem **item, int *totitem);
+  int (*space_subtype_get)(ScrArea &area);
+  void (*space_subtype_set)(ScrArea &area, int value);
+  void (*space_subtype_item_extend)(bContext &C, EnumPropertyItem **item, int &totitem);
 
   /** Return a custom name, based on subtype or other reason. */
-  StringRefNull (*space_name_get)(const ScrArea *area);
+  StringRefNull (*space_name_get)(const ScrArea &area);
   /** Return a custom icon, based on subtype or other reason. */
-  int (*space_icon_get)(const ScrArea *area);
+  int (*space_icon_get)(const ScrArea &area);
 
   /**
    * Update pointers for all structs directly owned by this space.
    */
-  void (*blend_read_data)(BlendDataReader *reader, SpaceLink *space_link);
+  void (*blend_read_data)(BlendDataReader &reader, SpaceLink &space_link);
 
   /**
    * Update pointers to other id data blocks.
    */
-  void (*blend_read_after_liblink)(BlendLibReader *reader, ID *parent_id, SpaceLink *space_link);
+  void (*blend_read_after_liblink)(const BlendLibReader *reader,
+                                   const ID *parent_id,
+                                   SpaceLink &space_link);
 
   /**
    * Write all structs that should be saved in a .blend file.
    */
-  void (*blend_write)(ScreenBlendWriteData &screen_writer, SpaceLink *space_link);
+  void (*blend_write)(ScreenBlendWriteData &screen_writer, SpaceLink &space_link);
 
   /** Region type definitions. */
   ListBaseT<ARegionType> regiontypes;
@@ -359,16 +361,16 @@ struct ARegionType {
   int regionid;
 
   /** Add handlers, stuff you only do once or on area/region type/size changes. */
-  void (*init)(wmWindowManager *wm, ARegion *region);
+  void (*init)(wmWindowManager *wm, ARegion &region);
   /** Exit is called when the region is hidden or removed. */
-  void (*exit)(wmWindowManager *wm, ARegion *region);
+  void (*exit)(wmWindowManager *wm, ARegion &region);
   /**
    * Optional callback to decide whether the region should be treated as existing given the
    * current context. When returning false, the region will be kept in storage, but is not
    * available to the user in any way. Callbacks can assume that context has the owning area and
    * space-data set.
    */
-  bool (*poll)(const RegionPollParams *params);
+  bool (*poll)(const RegionPollParams &params);
   /** Draw entirely, view changes should be handled here. */
   void (*draw)(const bContext *C, ARegion *region);
   /**
@@ -384,17 +386,17 @@ struct ARegionType {
   /** Snap the size of the region (can be NULL for no snapping). */
   int (*snap_size)(const ARegion *region, int size, int axis);
   /** Contextual changes should be handled here. */
-  void (*listener)(const wmRegionListenerParams *params);
+  void (*listener)(const wmRegionListenerParams &params);
   /** Optional callback to generate subscriptions. */
-  void (*message_subscribe)(const wmRegionMessageSubscribeParams *params);
+  void (*message_subscribe)(const wmRegionMessageSubscribeParams &params);
 
-  void (*free)(ARegion *);
+  void (*free)(ARegion &);
 
   /** Split region, copy data optionally. */
   void *(*duplicate)(void *poin);
 
   /** Allows default cursor per region. */
-  void (*cursor)(wmWindow *win, ScrArea *area, ARegion *region);
+  void (*cursor)(wmWindow &win, ScrArea &area, const ARegion &region);
 
   /** Return context data. */
   bContextDataCallback context;
@@ -409,7 +411,7 @@ struct ARegionType {
    * Called whenever the user changes the region's size. Not called when the size is changed
    * through other means, like to adjust for a scaled down window.
    */
-  void (*on_user_resize)(const ARegion *region);
+  void (*on_user_resize)(const ARegion &region);
   /**
    * Is called whenever the current visible View2D's region changes.
    *
@@ -432,10 +434,10 @@ struct ARegionType {
    * Called on region activation and after each draw (when `ARegionRuntime::do_ime` is set)
    * to position the IME candidate window.
    */
-  std::optional<ARegionIMECursorState> (*cursor_ime)(wmWindow *win,
+  std::optional<ARegionIMECursorState> (*cursor_ime)(const wmWindow &win,
                                                      const ScrArea *area,
-                                                     const ARegion *region,
-                                                     ARegionIMECursor *r_cursor);
+                                                     const ARegion &region,
+                                                     ARegionIMECursor &r_cursor);
 
   ARegionTypeFlag flag;
 
@@ -515,26 +517,26 @@ struct PanelType {
    * Listener to redraw the region this is contained in on changes. Only used for panels displayed
    * in popover regions.
    */
-  void (*listener)(const wmRegionListenerParams *params);
+  void (*listener)(const wmRegionListenerParams &params);
 
   /* For instanced panels corresponding to a list: */
 
   /** Reorder function, called when drag and drop finishes. */
-  void (*reorder)(bContext *C, Panel *pa, int new_index);
+  void (*reorder)(bContext &C, const Panel &pa, int new_index);
   /**
    * Get the panel and sub-panel's expansion state from the expansion flag in the corresponding
    * data item. Called on draw updates.
    * \note Sub-panels are indexed in depth first order,
    * the visual order you would see if all panels were expanded.
    */
-  short (*get_list_data_expand_flag)(const bContext *C, Panel *pa);
+  short (*get_list_data_expand_flag)(const bContext *C, const Panel &pa);
   /**
    * Set the expansion bit-field from the closed / open state of this panel and its sub-panels.
    * Called when the expansion state of the panel changes with user input.
    * \note Sub-panels are indexed in depth first order,
    * the visual order you would see if all panels were expanded.
    */
-  void (*set_list_data_expand_flag)(const bContext *C, Panel *pa, short expand_flag);
+  void (*set_list_data_expand_flag)(const bContext &C, const Panel &pa, short expand_flag);
 
   /** Sub panels. */
   PanelType *parent;
@@ -729,16 +731,16 @@ using uiListDrawItemFunc = void (*)(uiList *ui_list,
                                     int flt_flag);
 
 /** Draw the filtering part of an uiList. */
-using uiListDrawFilterFunc = void (*)(uiList *ui_list, const bContext *C, ui::Layout &layout);
+using uiListDrawFilterFunc = void (*)(uiList &ui_list, const bContext *C, ui::Layout &layout);
 
 /** Filter items of an uiList. */
-using uiListFilterItemsFunc = void (*)(uiList *ui_list,
+using uiListFilterItemsFunc = void (*)(uiList &ui_list,
                                        const bContext *C,
-                                       PointerRNA *,
+                                       PointerRNA &,
                                        const char *propname);
 
 /** Listen to notifiers. Only for lists defined in C. */
-using uiListListener = void (*)(uiList *ui_list, wmRegionListenerParams *params);
+using uiListListener = void (*)(const uiList &ui_list, const wmRegionListenerParams &params);
 
 struct uiListType {
   uiListType *next, *prev;
@@ -768,7 +770,7 @@ struct HeaderType {
 
   bool (*poll)(const bContext *C, HeaderType *ht);
   /** Draw entirely, view changes should be handled here. */
-  void (*draw)(const bContext *C, Header *header);
+  void (*draw)(const bContext *C, Header &header);
 
   /** RNA integration. */
   ExtensionRNA rna_ext;
@@ -813,10 +815,10 @@ struct MenuType {
   const char *description;
 
   /** Verify if the menu should draw or not. */
-  bool (*poll)(const bContext *C, MenuType *mt);
+  bool (*poll)(const bContext *C, MenuType &mt);
   /** Draw entirely, view changes should be handled here. */
   void (*draw)(const bContext *C, Menu *menu);
-  void (*listener)(const wmRegionListenerParams *params);
+  void (*listener)(const wmRegionListenerParams &params);
 
   MenuTypeFlag flag;
 
@@ -880,23 +882,23 @@ struct AssetShelfType {
   short default_preview_size;
 
   /** Determine if asset shelves of this type should be available in current context or not. */
-  bool (*poll)(const bContext *C, const AssetShelfType *shelf_type);
+  bool (*poll)(const bContext *C, const AssetShelfType &shelf_type);
 
   /**
    * Determine if an individual asset should be visible or not.
    * Don't use directly, use #ed::asset::shelf::type_asset_poll() (does additional
    * pre-filtering based on the ID-type).
    */
-  bool (*asset_poll)(const AssetShelfType *shelf_type,
+  bool (*asset_poll)(const AssetShelfType &shelf_type,
                      const asset_system::AssetRepresentation *asset);
 
   /** Asset shelves can define their own context menu via this layout definition callback. */
   void (*draw_context_menu)(const bContext *C,
-                            const AssetShelfType *shelf_type,
+                            const AssetShelfType &shelf_type,
                             const asset_system::AssetRepresentation *asset,
                             ui::Layout &layout);
 
-  const AssetWeakReference *(*get_active_asset)(const AssetShelfType *shelf_type);
+  const AssetWeakReference *(*get_active_asset)(const AssetShelfType &shelf_type);
 
   /** RNA integration. */
   ExtensionRNA rna_ext;
@@ -905,25 +907,25 @@ struct AssetShelfType {
 /* Space-types. */
 
 SpaceType *BKE_spacetype_from_id(int spaceid);
-ARegionType *BKE_regiontype_from_id(const SpaceType *st, int regionid);
+ARegionType *BKE_regiontype_from_id(const SpaceType &st, int regionid);
 Span<std::unique_ptr<SpaceType>> BKE_spacetypes_list();
 void BKE_spacetype_register(std::unique_ptr<SpaceType> st);
 bool BKE_spacetype_exists(int spaceid);
 /** Only for quitting blender. */
 void BKE_spacetypes_free();
 
-bool BKE_regiontype_uses_categories(const ARegionType *region_type);
-bool BKE_regiontype_uses_category_tabs(const ARegionType *region_type);
-bool BKE_regiontype_uses_panel_categories_search(const ARegionType *region_type);
-bool BKE_region_panel_categories_search_filter_visible(const ARegion *region);
+bool BKE_regiontype_uses_categories(const ARegionType &region_type);
+bool BKE_regiontype_uses_category_tabs(const ARegionType &region_type);
+bool BKE_regiontype_uses_panel_categories_search(const ARegionType &region_type);
+bool BKE_region_panel_categories_search_filter_visible(const ARegion &region);
 
 /* Space-data. */
 
-void BKE_spacedata_freelist(ListBaseT<SpaceLink> *lb);
+void BKE_spacedata_freelist(ListBaseT<SpaceLink> &lb);
 /**
  * \param lb_dst: should be empty (will be cleared).
  */
-void BKE_spacedata_copylist(ListBaseT<SpaceLink> *lb_dst, ListBaseT<SpaceLink> *lb_src);
+void BKE_spacedata_copylist(ListBaseT<SpaceLink> &lb_dst, ListBaseT<SpaceLink> &lb_src);
 
 /**
  * Facility to set locks for drawing to survive (render) threads accessing drawing data.
@@ -943,7 +945,7 @@ ARegion *BKE_spacedata_find_region_type(const SpaceLink *slink,
                                         int region_type) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 
 void BKE_spacedata_callback_id_remap_set(
-    void (*func)(ScrArea *area, SpaceLink *sl, ID *old_id, ID *new_id));
+    void (*func)(ScrArea *area, SpaceLink &sl, ID *old_id, ID *new_id));
 /**
  * Currently unused!
  */
@@ -951,24 +953,24 @@ void BKE_spacedata_id_unref(ScrArea *area, SpaceLink *sl, ID *id);
 
 /* Area/regions. */
 
-ARegion *BKE_area_region_copy(const SpaceType *st, const ARegion *region);
+ARegion &BKE_area_region_copy(const SpaceType *st, const ARegion &region);
 
-ARegion *BKE_area_region_new();
+ARegion &BKE_area_region_new();
 
 /**
  * Doesn't free the region itself.
  */
-void BKE_area_region_free(SpaceType *st, ARegion *region);
-void BKE_area_region_panels_free(ListBaseT<Panel> *panels);
+void BKE_area_region_free(const SpaceType *st, ARegion &region);
+void BKE_area_region_panels_free(ListBaseT<Panel> &panels);
 /**
  * Create and free panels.
  */
-Panel *BKE_panel_new(PanelType *panel_type);
-void BKE_panel_free(Panel *panel);
+Panel &BKE_panel_new(PanelType *panel_type);
+void BKE_panel_free(Panel &panel);
 /**
  * Doesn't free the area itself.
  */
-void BKE_screen_area_free(ScrArea *area);
+void BKE_screen_area_free(ScrArea &area);
 /**
  * Gizmo-maps of a region need to be freed with the region.
  * Uses callback to avoid low-level call.
@@ -980,7 +982,7 @@ void BKE_region_callback_refresh_tag_gizmomap_set(void (*callback)(wmGizmoMap *)
  * Get the layout panel state for the given idname. If it does not exist yet, initialize a new
  * panel state with the given default value.
  */
-LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel *panel,
+LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel &panel,
                                                       StringRef idname,
                                                       bool default_closed);
 
@@ -988,11 +990,11 @@ LayoutPanelState *BKE_panel_layout_panel_state_ensure(Panel *panel,
  * Get the active item state for the given identifier, creating it if it doesn't exist yet.
  * This marks the state as used, see #uiActiveItemState::last_used.
  */
-uiActiveItemState *BKE_region_active_item_state_ensure(ARegion *region, StringRef idname);
+uiActiveItemState *BKE_region_active_item_state_ensure(ARegion &region, StringRef idname);
 /**
  * Get the active item state for the given identifier, null when it doesn't exist.
  */
-const uiActiveItemState *BKE_region_active_item_state_find(const ARegion *region,
+const uiActiveItemState *BKE_region_active_item_state_find(const ARegion &region,
                                                            StringRef idname);
 
 /**
@@ -1001,10 +1003,10 @@ const uiActiveItemState *BKE_region_active_item_state_find(const ARegion *region
  * \note this is useful for versioning where either the #Area or #SpaceLink regionbase are typical
  * inputs
  */
-ARegion *BKE_region_find_in_listbase_by_type(const ListBaseT<ARegion> *regionbase,
+ARegion *BKE_region_find_in_listbase_by_type(const ListBaseT<ARegion> &regionbase,
                                              const int region_type);
 
-void BKE_area_copy(ScrArea *area_dst, ScrArea *area_src);
+void BKE_area_copy(ScrArea &area_dst, ScrArea &area_src);
 
 /**
  * Find a region of type \a region_type in the currently active space of \a area.
@@ -1054,7 +1056,7 @@ std::optional<std::string> BKE_screen_path_to_area(const PointerRNA *ptr);
  * \note Using this function is generally a last resort, you really want to be
  * using the context when you can - campbell
  */
-ScrArea *BKE_screen_find_big_area(const bScreen *screen, int spacetype, short min);
+ScrArea *BKE_screen_find_big_area(const bScreen &screen, int spacetype, short min);
 ScrArea *BKE_screen_area_map_find_area_xy(const ScrAreaMap *areamap,
                                           int spacetype,
                                           const int xy[2]) ATTR_NONNULL(1, 3);
@@ -1067,10 +1069,10 @@ void BKE_screen_gizmo_tag_refresh(bScreen *screen);
  * Refresh any screen data that should be set on file-load
  * with "Load UI" disabled.
  */
-void BKE_screen_runtime_refresh_for_blendfile(bScreen *screen);
+void BKE_screen_runtime_refresh_for_blendfile(bScreen &screen);
 
-void BKE_screen_view3d_sync(View3D *v3d, Scene *scene);
-void BKE_screen_view3d_scene_sync(bScreen *screen, Scene *scene);
+void BKE_screen_view3d_sync(View3D &v3d, Scene *scene);
+void BKE_screen_view3d_scene_sync(bScreen &screen, Scene *scene);
 bool BKE_screen_is_fullscreen_area(const bScreen *screen) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 bool BKE_screen_is_used(const bScreen *screen) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 
@@ -1079,7 +1081,7 @@ bool BKE_screen_is_used(const bScreen *screen) ATTR_WARN_UNUSED_RESULT ATTR_NONN
 float BKE_screen_view3d_zoom_to_fac(float camzoom);
 float BKE_screen_view3d_zoom_from_fac(float zoomfac);
 
-void BKE_screen_view3d_shading_init(View3DShading *shading);
+void BKE_screen_view3d_shading_init(View3DShading &shading);
 
 /* Screen. */
 
@@ -1087,36 +1089,36 @@ void BKE_screen_view3d_shading_init(View3DShading *shading);
  * Callback used by lib_query to walk over all ID usages
  * (mimics `foreach_id` callback of #IDTypeInfo structure).
  */
-void BKE_screen_foreach_id_screen_area(LibraryForeachIDData *data, ScrArea *area);
+void BKE_screen_foreach_id_screen_area(LibraryForeachIDData *data, ScrArea &area);
 
 /**
  * Free (or release) any data used by this screen (does not free the screen itself).
  */
-void BKE_screen_free_data(bScreen *screen);
+void BKE_screen_free_data(bScreen &screen);
 void BKE_screen_area_map_free(ScrAreaMap *area_map) ATTR_NONNULL();
 
 /**
  * bScreen copying. Assumes that #screen_dst is cleared and can be fully overwritten.
  */
-void BKE_screen_copy_data(bScreen *screen_dst, const bScreen *screen_src);
+void BKE_screen_copy_data(bScreen &screen_dst, const bScreen &screen_src);
 
 /** \return True if the edge defined by a1 and a2 is equal to the edge defined by b1 and b2. */
 bool BKE_screen_scredge_equals(const ScrVert *a1,
                                const ScrVert *a2,
                                const ScrVert *b1,
                                const ScrVert *b2);
-ScrEdge *BKE_screen_find_edge(const bScreen *screen, ScrVert *v1, ScrVert *v2);
-void BKE_screen_remove_double_scrverts(bScreen *screen);
-void BKE_screen_remove_double_scredges(bScreen *screen);
-void BKE_screen_remove_unused_scredges(bScreen *screen);
-void BKE_screen_remove_unused_scrverts(bScreen *screen);
+ScrEdge *BKE_screen_find_edge(const bScreen &screen, const ScrVert *v1, const ScrVert *v2);
+void BKE_screen_remove_double_scrverts(bScreen &screen);
+void BKE_screen_remove_double_scredges(bScreen &screen);
+void BKE_screen_remove_unused_scredges(bScreen &screen);
+void BKE_screen_remove_unused_scrverts(bScreen &screen);
 
-void BKE_screen_header_alignment_reset(bScreen *screen);
+void BKE_screen_header_alignment_reset(bScreen &screen);
 
 /* .blend file I/O */
 
-void BKE_screen_view3d_shading_blend_write(BlendWriter *writer, View3DShading *shading);
-void BKE_screen_view3d_shading_blend_read_data(BlendDataReader *reader, View3DShading *shading);
+void BKE_screen_view3d_shading_blend_write(BlendWriter &writer, const View3DShading &shading);
+void BKE_screen_view3d_shading_blend_read_data(BlendDataReader *reader, View3DShading &shading);
 
 /**
  * \param scope: Must outlive the writing of the whole owning ID, as pointers allocated in it have
@@ -1124,28 +1126,28 @@ void BKE_screen_view3d_shading_blend_read_data(BlendDataReader *reader, View3DSh
  */
 void BKE_screen_area_map_blend_write(BlendWriter *writer,
                                      ResourceScope &scope,
-                                     ScrAreaMap *area_map);
+                                     ScrAreaMap &area_map);
 /**
  * \return false on error.
  */
-bool BKE_screen_area_map_blend_read_data(BlendDataReader *reader, ScrAreaMap *area_map);
+bool BKE_screen_area_map_blend_read_data(BlendDataReader *reader, ScrAreaMap &area_map);
 /**
  * And as patch for 2.48 and older.
  * For the saved 2.50 files without `regiondata`.
  */
-void BKE_screen_view3d_do_versions_250(View3D *v3d, ListBaseT<ARegion> *regions);
+void BKE_screen_view3d_do_versions_250(View3D &v3d, ListBaseT<ARegion> &regions);
 
 /**
  * Called after lib linking process is done, to perform some validation on the read data, or some
  * complex specific reading process that requires the data to be fully read and ID pointers to be
  * valid.
  */
-void BKE_screen_area_blend_read_after_liblink(BlendLibReader *reader,
-                                              ID *parent_id,
-                                              ScrArea *area);
+void BKE_screen_area_blend_read_after_liblink(const BlendLibReader *reader,
+                                              const ID *parent_id,
+                                              ScrArea &area);
 /**
  * Cannot use #IDTypeInfo callback yet, because of the return value.
  */
-bool BKE_screen_blend_read_data(BlendDataReader *reader, bScreen *screen);
+bool BKE_screen_blend_read_data(BlendDataReader &reader, bScreen *screen);
 
 }  // namespace blender

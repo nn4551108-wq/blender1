@@ -198,7 +198,7 @@ class Instance : public DrawEngine {
 
  public:
   Instance()
-      : shaders(*ShaderModule::module_get()),
+      : shaders(ShaderModule::module_get()),
         sync(*this),
         materials(*this),
         subsurface(*this),
@@ -279,7 +279,7 @@ class Instance : public DrawEngine {
 
   void render_sync();
   void render_frame(RenderEngine *engine, RenderLayer *render_layer, const char *view_name);
-  void store_metadata(RenderResult *render_result);
+  void store_metadata(RenderResult *render_result) const;
 
   /* Viewport. */
 
@@ -290,9 +290,9 @@ class Instance : public DrawEngine {
 
   /* Light bake. */
 
-  void init_light_bake(Depsgraph *depsgraph, draw::Manager *manager);
+  void init_light_bake(Depsgraph &depsgraph, draw::Manager *manager);
   void light_bake_irradiance(
-      Object &probe,
+      const Object &probe,
       FunctionRef<void()> context_enable,
       FunctionRef<void()> context_disable,
       FunctionRef<bool()> stop,
@@ -321,7 +321,7 @@ class Instance : public DrawEngine {
     }
   }
 
-  const char *info_get()
+  const char *info_get() const
   {
     return info_.c_str();
   }
@@ -371,12 +371,12 @@ class Instance : public DrawEngine {
            ((v3d->shading.type == OB_MATERIAL) && (v3d->overlay.flag & V3D_OVERLAY_LOOK_DEV));
   }
 
-  uint get_recalc_flags(const ObjectRef &ob_ref)
+  uint get_recalc_flags(const ObjectRef &ob_ref) const
   {
     return ob_ref.recalc_flags(depsgraph_last_update_);
   }
 
-  uint get_recalc_flags(const blender::World &world)
+  uint get_recalc_flags(const blender::World &world) const
   {
     return world.last_update > depsgraph_last_update_ ? uint(ID_RECALC_SHADING) : 0;
   }

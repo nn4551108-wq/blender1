@@ -46,14 +46,14 @@ namespace blender {
  * window as the last possible alternative.
  * would use #BKE_screen_find_big_area(...) but this is too specific.
  */
-static ScrArea *biggest_non_image_area(bContext *C)
+static ScrArea *biggest_non_image_area(const bContext &C)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  bScreen &screen = *CTX_wm_screen(C);
   ScrArea *big = nullptr;
   int size, maxsize = 0, bwmaxsize = 0;
   short foundwin = 0;
 
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     if (area.winx > 30 && area.winy > 30) {
       size = area.winx * area.winy;
       if (!area.full && area.spacetype == SPACE_PROPERTIES) {
@@ -73,23 +73,25 @@ static ScrArea *biggest_non_image_area(bContext *C)
   return big;
 }
 
-static ScrArea *find_area_showing_render_result(bContext *C, Scene *scene, wmWindow **r_win)
+static ScrArea *find_area_showing_render_result(const bContext &C,
+                                                const Scene *scene,
+                                                wmWindow **r_win)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
   ScrArea *area_render = nullptr;
   wmWindow *win_render = nullptr;
 
   /* find an image-window showing render result */
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     if (WM_window_get_active_scene(&win) != scene) {
       continue;
     }
 
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen.areabase) {
       if (area.spacetype == SPACE_IMAGE) {
-        SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
-        if (sima->image && sima->image->type == IMA_TYPE_R_RESULT) {
+        const SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
+        if (sima.image && sima.image->type == IMA_TYPE_R_RESULT) {
           area_render = &area;
           win_render = &win;
           break;
@@ -105,14 +107,14 @@ static ScrArea *find_area_showing_render_result(bContext *C, Scene *scene, wmWin
   return area_render;
 }
 
-static ScrArea *find_area_image_empty(bContext *C)
+static ScrArea *find_area_image_empty(const bContext &C)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  bScreen &screen = *CTX_wm_screen(C);
   ScrArea *area;
-  SpaceImage *sima;
+  const SpaceImage *sima;
 
   /* find an image-window showing render result */
-  for (area = screen->areabase.first(); area; area = area->next) {
+  for (area = screen.areabase.first(); area; area = area->next) {
     if (area->spacetype == SPACE_IMAGE) {
       sima = area->spacedata.first_as<SpaceImage>();
       if ((sima->mode == SI_MODE_VIEW) && !sima->image) {
@@ -133,7 +135,7 @@ static ScrArea *find_area_image_empty(bContext *C)
 ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   ScrArea *area = nullptr;
   SpaceImage *sima;
   bool area_was_image = false;
@@ -144,7 +146,7 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
 
   if (U.render_display_type == USER_RENDER_DISPLAY_WINDOW) {
     int sizex, sizey;
-    BKE_render_resolution(&scene->r, false, &sizex, &sizey);
+    BKE_render_resolution(scene->r, false, sizex, sizey);
 
     sizex += 30 * UI_SCALE_FAC;
     sizey += 60 * UI_SCALE_FAC;
@@ -153,7 +155,7 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
     sizex = std::max(sizex, 320);
     sizey = std::max(sizey, 256);
 
-    WM_window_dpi_set_userdef(CTX_wm_window(C));
+    WM_window_dpi_set_userdef(*CTX_wm_window(*C));
 
     const std::string key = "IMAGE_EDITOR";
     const auto bounds = recents::Section("temp.window.dimensions").get<std::vector<float>>(key);
@@ -192,14 +194,14 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
 
     win->runtime->recents_storage_key = key;
 
-    area = CTX_wm_area(C);
+    area = CTX_wm_area(*C);
     if (area->spacedata.is_single() == false) {
       sima = area->spacedata.first_as<SpaceImage>();
       sima->flag |= SI_PREVSPACE;
     }
   }
   else if (U.render_display_type == USER_RENDER_DISPLAY_SCREEN) {
-    area = CTX_wm_area(C);
+    area = CTX_wm_area(*C);
 
     /* If the active screen is already in full-screen mode, skip this and
      * unset the area, so that the full-screen area is just changed later. */
@@ -212,28 +214,28 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
       }
 
       /* this function returns with changed context */
-      area = ED_screen_full_newspace(C, area, SPACE_IMAGE);
+      area = &ED_screen_full_newspace(*C, area, SPACE_IMAGE);
     }
   }
 
   if (!area) {
     wmWindow *win_show = nullptr;
-    area = find_area_showing_render_result(C, scene, &win_show);
+    area = find_area_showing_render_result(*C, scene, &win_show);
     if (area == nullptr) {
       /* No need to set `win_show` as the area selected will be from the active window. */
-      area = find_area_image_empty(C);
+      area = find_area_image_empty(*C);
     }
 
     /* if area found in other window, we make that one show in front */
-    if (win_show && win_show != CTX_wm_window(C)) {
-      wm_window_raise(win_show);
+    if (win_show && win_show != CTX_wm_window(*C)) {
+      wm_window_raise(*win_show);
     }
 
     if (area == nullptr) {
       /* find largest open non-image area */
-      area = biggest_non_image_area(C);
+      area = biggest_non_image_area(*C);
       if (area) {
-        ED_area_newspace(C, area, SPACE_IMAGE, true);
+        ED_area_newspace(*C, *area, SPACE_IMAGE, true);
         sima = area->spacedata.first_as<SpaceImage>();
 
         /* Makes "Escape" go back to previous space. */
@@ -246,7 +248,7 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
       }
       else {
         /* use any area of decent size */
-        area = BKE_screen_find_big_area(CTX_wm_screen(C), SPACE_TYPE_ANY, 0);
+        area = BKE_screen_find_big_area(*CTX_wm_screen(*C), SPACE_TYPE_ANY, 0);
         if (area->spacetype != SPACE_IMAGE) {
           // XXX newspace(area, SPACE_IMAGE);
           sima = area->spacedata.first_as<SpaceImage>();
@@ -261,7 +263,7 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
   sima->link_flag |= SPACE_FLAG_TYPE_TEMPORARY;
 
   /* get the correct image, and scale it */
-  sima->image = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
+  sima->image = BKE_image_ensure_viewer(*bmain, IMA_TYPE_R_RESULT, "Render Result");
 
   /* If we're rendering to full screen, set appropriate hints on image editor
    * so it can restore properly on pressing escape. */
@@ -280,8 +282,8 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
   }
 
   if ((sima->flag & SI_PREVSPACE) && sima->next) {
-    SpaceLink *old_sl = sima->next;
-    old_sl->link_flag |= SPACE_FLAG_TYPE_WAS_ACTIVE;
+    SpaceLink &old_sl = *sima->next;
+    old_sl.link_flag |= SPACE_FLAG_TYPE_WAS_ACTIVE;
   }
 
   return area;
@@ -295,21 +297,21 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
 
 static wmOperatorStatus render_view_cancel_exec(bContext *C, wmOperator * /*op*/)
 {
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  wmWindow *win = CTX_wm_window(*C);
+  ScrArea &area = *CTX_wm_area(*C);
+  SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
 
   /* ensure image editor full-screen and area full-screen states are in sync */
-  if ((sima->flag & SI_FULLWINDOW) && !area->full) {
-    sima->flag &= ~SI_FULLWINDOW;
+  if ((sima.flag & SI_FULLWINDOW) && !area.full) {
+    sima.flag &= ~SI_FULLWINDOW;
   }
 
   /* determine if render already shows */
-  if (sima->flag & SI_PREVSPACE) {
-    sima->flag &= ~SI_PREVSPACE;
+  if (sima.flag & SI_PREVSPACE) {
+    sima.flag &= ~SI_PREVSPACE;
 
-    if (sima->flag & SI_FULLWINDOW) {
-      sima->flag &= ~SI_FULLWINDOW;
+    if (sima.flag & SI_FULLWINDOW) {
+      sima.flag &= ~SI_FULLWINDOW;
       ED_screen_full_prevspace(C, area);
     }
     else {
@@ -318,13 +320,13 @@ static wmOperatorStatus render_view_cancel_exec(bContext *C, wmOperator * /*op*/
 
     return OPERATOR_FINISHED;
   }
-  if (sima->flag & SI_FULLWINDOW) {
-    sima->flag &= ~SI_FULLWINDOW;
-    ED_screen_state_toggle(C, win, area, SCREENMAXIMIZED);
+  if (sima.flag & SI_FULLWINDOW) {
+    sima.flag &= ~SI_FULLWINDOW;
+    ED_screen_state_toggle(*C, *win, &area, SCREENMAXIMIZED);
     return OPERATOR_FINISHED;
   }
   if (WM_window_is_temp_screen(win)) {
-    wm_window_close_request(C, CTX_wm_manager(C), win);
+    wm_window_close_request(C, CTX_wm_manager(*C), *win);
     return OPERATOR_FINISHED;
   }
 
@@ -351,25 +353,25 @@ void RENDER_OT_view_cancel(wmOperatorType *ot)
 
 static wmOperatorStatus render_view_show_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmWindow *wincur = CTX_wm_window(C);
+  wmWindow &wincur = *CTX_wm_window(*C);
 
   /* test if we have currently a temp screen active */
-  if (WM_window_is_temp_screen(wincur)) {
+  if (WM_window_is_temp_screen(&wincur)) {
     wm_window_lower(wincur);
   }
   else {
     wmWindow *win_show = nullptr;
-    ScrArea *area = find_area_showing_render_result(C, CTX_data_scene(C), &win_show);
+    ScrArea *area = find_area_showing_render_result(*C, CTX_data_scene(C), &win_show);
 
     /* is there another window on current scene showing result? */
-    for (wmWindow &win : CTX_wm_manager(C)->windows) {
+    for (wmWindow &win : CTX_wm_manager(*C)->windows) {
       const bScreen *screen = WM_window_get_active_screen(&win);
 
       if ((WM_window_is_temp_screen(&win) &&
            (screen->areabase.first())->spacetype == SPACE_IMAGE) ||
-          (&win == win_show && win_show != wincur))
+          (&win == win_show && win_show != &wincur))
       {
-        wm_window_raise(&win);
+        wm_window_raise(win);
         return OPERATOR_FINISHED;
       }
     }
@@ -378,17 +380,17 @@ static wmOperatorStatus render_view_show_invoke(bContext *C, wmOperator *op, con
     if (area) {
       /* but don't close it when rendering */
       if (G.is_rendering == false) {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
 
-        if (sima->flag & SI_PREVSPACE) {
-          sima->flag &= ~SI_PREVSPACE;
+        if (sima.flag & SI_PREVSPACE) {
+          sima.flag &= ~SI_PREVSPACE;
 
-          if (sima->flag & SI_FULLWINDOW) {
-            sima->flag &= ~SI_FULLWINDOW;
-            ED_screen_full_prevspace(C, area);
+          if (sima.flag & SI_FULLWINDOW) {
+            sima.flag &= ~SI_FULLWINDOW;
+            ED_screen_full_prevspace(C, *area);
           }
           else {
-            ED_area_prevspace(C, area);
+            ED_area_prevspace(C, *area);
           }
         }
       }

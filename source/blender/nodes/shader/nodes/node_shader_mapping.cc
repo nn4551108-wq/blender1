@@ -63,14 +63,14 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_mapping(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_mapping(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
-  if (gpu_shader_get_name(node->custom1)) {
-    return GPU_stack_link(mat, node, gpu_shader_get_name(node->custom1), in, out);
+  if (gpu_shader_get_name(node.custom1)) {
+    return GPU_stack_link(mat, &node, gpu_shader_get_name(node.custom1), in, out);
   }
 
   return 0;
@@ -78,9 +78,9 @@ static int gpu_shader_mapping(GPUMaterial *mat,
 
 static void node_shader_update_mapping(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *sock = bke::node_find_socket(*node, SOCK_IN, "Location"_ustr);
+  bNodeSocket &sock = *bke::node_find_socket(*node, SOCK_IN, "Location"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *sock, ELEM(node->custom1, NODE_MAPPING_TYPE_POINT, NODE_MAPPING_TYPE_TEXTURE));
+      *ntree, sock, ELEM(node->custom1, NODE_MAPPING_TYPE_POINT, NODE_MAPPING_TYPE_TEXTURE));
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -123,7 +123,7 @@ void register_node_type_sh_mapping()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeMapping"_ustr, SH_NODE_MAPPING);
+  sh_node_type_base(ntype, "ShaderNodeMapping"_ustr, SH_NODE_MAPPING);
   ntype.ui_name = "Mapping";
   ntype.ui_description = "Transform the input vector by applying translation, rotation, and scale";
   ntype.enum_name_legacy = "MAPPING";

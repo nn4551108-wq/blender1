@@ -37,7 +37,7 @@ NodeLight::NodeLight()
   on = true;
 }
 
-NodeLight::NodeLight(NodeLight &iBrother) : Node(iBrother)
+NodeLight::NodeLight(const NodeLight &iBrother) : Node(iBrother)
 {
   if (numberOfLights > 7) {
     _number = 7;

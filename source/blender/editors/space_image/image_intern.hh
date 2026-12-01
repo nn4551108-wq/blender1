@@ -28,10 +28,10 @@ extern const char *image_context_dir[]; /* doc access */
 
 /* `image_draw.cc` */
 
-void draw_image_main_helpers(const bContext *C, ARegion *region);
-void draw_image_cache(const bContext *C, ARegion *region);
-void draw_image_sample_line(SpaceImage *sima);
-void draw_image_uv_custom_region(const ARegion *region, const rctf &custom_region);
+void draw_image_main_helpers(const bContext &C, ARegion *region);
+void draw_image_cache(const bContext &C, ARegion &region);
+void draw_image_sample_line(const SpaceImage &sima);
+void draw_image_uv_custom_region(const ARegion &region, const rctf &custom_region);
 
 /* `image_ops.cc` */
 
@@ -102,6 +102,6 @@ void IMAGE_OT_tile_fill(wmOperatorType *ot);
  * Gets active viewer user.
  */
 ImageUser *ntree_get_active_iuser(bNodeTree *ntree);
-void image_buttons_register(ARegionType *art);
+void image_buttons_register(ARegionType &art);
 
 }  // namespace blender

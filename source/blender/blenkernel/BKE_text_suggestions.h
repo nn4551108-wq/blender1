@@ -43,7 +43,7 @@ void free_texttools();
 /* Used to identify which Text object the current tools should appear against */
 void texttool_text_set_active(struct Text *text);
 void texttool_text_clear();
-short texttool_text_is_active(struct Text *text);
+short texttool_text_is_active(const struct Text *text);
 
 /* Suggestions */
 void texttool_suggest_add(const char *name, char type);
@@ -53,6 +53,6 @@ SuggItem *texttool_suggest_first();
 SuggItem *texttool_suggest_last();
 void texttool_suggest_select(SuggItem *sel);
 SuggItem *texttool_suggest_selected();
-int *texttool_suggest_top();
+int &texttool_suggest_top();
 
 }  // namespace blender

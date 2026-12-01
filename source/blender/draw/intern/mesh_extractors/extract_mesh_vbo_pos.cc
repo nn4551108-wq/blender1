@@ -39,13 +39,13 @@ static void extract_vert_positions_bmesh(const MeshRenderData &mr,
 
   threading::parallel_for(IndexRange(bm.totvert), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      vert_data[i] = bm_vert_co_get(mr, BM_vert_at_index(&const_cast<BMesh &>(bm), i));
+      vert_data[i] = bm_vert_co_get(mr, BM_vert_at_index(const_cast<BMesh &>(bm), i));
     }
   });
 
   mr.loose_edges.foreach_index(
       [&](const int i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), i);
         loose_edge_data[pos * 2 + 0] = bm_vert_co_get(mr, edge.v1);
         loose_edge_data[pos * 2 + 1] = bm_vert_co_get(mr, edge.v2);
       },
@@ -53,7 +53,7 @@ static void extract_vert_positions_bmesh(const MeshRenderData &mr,
 
   mr.loose_verts.foreach_index(
       [&](const int i, const int pos) {
-        const BMVert &vert = *BM_vert_at_index(&const_cast<BMesh &>(bm), i);
+        const BMVert &vert = *BM_vert_at_index(const_cast<BMesh &>(bm), i);
         loose_vert_data[pos] = bm_vert_co_get(mr, &vert);
       },
       exec_mode::grain_size(2048));
@@ -64,7 +64,7 @@ gpu::VertBufPtr extract_positions(const MeshRenderData &mr, MeshBufferCache &cac
   static const GPUVertFormat format = GPU_vertformat_from_attribute(
       "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vert_vbo, mr.verts_num);
   Array<float3> loose_data(mr.loose_indices_num);
   if (mr.extract_type == MeshExtractType::Mesh) {
@@ -75,7 +75,7 @@ gpu::VertBufPtr extract_positions(const MeshRenderData &mr, MeshBufferCache &cac
   }
 
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(format, mr.corners_num + mr.loose_indices_num));
+      &GPU_vertbuf_create_on_device(format, mr.corners_num + mr.loose_indices_num));
   gather_vert_to_corner_gpu(mr, cache, *vert_vbo, *vbo);
   loose_data_upload(mr, loose_data.as_span(), *vbo);
   return vbo;
@@ -92,7 +92,7 @@ static void extract_loose_positions_subdiv(const DRWSubdivCache &subdiv_cache,
   }
 
   /* Make sure buffer is active for sending loose data. */
-  GPU_vertbuf_use(&vbo);
+  GPU_vertbuf_use(vbo);
 
   const int resolution = subdiv_cache.resolution;
   const Span<float3> cached_positions = subdiv_cache.loose_edge_positions;
@@ -109,7 +109,7 @@ static void extract_loose_positions_subdiv(const DRWSubdivCache &subdiv_cache,
       edge_data[0] = positions[edge + 0];
       edge_data[1] = positions[edge + 1];
       GPU_vertbuf_update_sub(
-          &vbo, (edge_offset + edge * 2) * sizeof(float3), sizeof(float3) * 2, &edge_data);
+          vbo, (edge_offset + edge * 2) * sizeof(float3), sizeof(float3) * 2, &edge_data);
     }
   }
 
@@ -117,7 +117,7 @@ static void extract_loose_positions_subdiv(const DRWSubdivCache &subdiv_cache,
   const Span<float3> positions = mr.vert_positions;
   loose_verts.foreach_index([&](const int i, const int pos) {
     GPU_vertbuf_update_sub(
-        &vbo, (loose_verts_start + pos) * sizeof(float3), sizeof(float3), &positions[i]);
+        vbo, (loose_verts_start + pos) * sizeof(float3), sizeof(float3), &positions[i]);
   });
 }
 
@@ -128,7 +128,7 @@ gpu::VertBufPtr extract_positions_subdiv(const DRWSubdivCache &subdiv_cache,
   static const GPUVertFormat format = GPU_vertformat_from_attribute(
       "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(format, subdiv_full_vbo_size(mr, subdiv_cache)));
+      &GPU_vertbuf_create_on_device(format, subdiv_full_vbo_size(mr, subdiv_cache)));
 
   if (subdiv_cache.num_subdiv_loops == 0) {
     extract_loose_positions_subdiv(subdiv_cache, mr, *vbo);
@@ -143,7 +143,7 @@ gpu::VertBufPtr extract_positions_subdiv(const DRWSubdivCache &subdiv_cache,
     static const GPUVertFormat format = GPU_vertformat_from_attribute(
         "orco", gpu::VertAttrType::SFLOAT_32_32_32_32);
     *orco_vbo = gpu::VertBufPtr(
-        GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_loops));
+        &GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_loops));
   }
 
   draw_subdiv_extract_pos(subdiv_cache, vbo.get(), orco_vbo ? orco_vbo->get() : nullptr);

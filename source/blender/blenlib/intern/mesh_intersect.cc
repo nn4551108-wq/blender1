@@ -405,7 +405,7 @@ class IMeshArena::IMeshArenaImpl : NonCopyable, NonMovable {
    * Since it is only used for that purpose, access is not lock-protected.
    * The argument vs can be a cyclic shift of the actual stored Face.
    */
-  const Face *find_face(Span<const Vert *> vs)
+  const Face *find_face(Span<const Vert *> vs) const
   {
     Array<int> eorig(vs.size(), NO_INDEX);
     Array<bool> is_intersect(vs.size(), false);
@@ -601,12 +601,12 @@ void IMesh::populate_vert(int max_verts)
   vert_populated_ = true;
 }
 
-bool IMesh::erase_face_positions(int f_index, Span<bool> face_pos_erase, IMeshArena *arena)
+bool IMesh::erase_face_positions(int f_index, Span<bool> face_pos_erase, IMeshArena &arena)
 {
-  const Face *cur_f = this->face(f_index);
-  int cur_len = cur_f->size();
+  const Face &cur_f = *this->face(f_index);
+  int cur_len = cur_f.size();
   int to_erase_num = 0;
-  for (int i : cur_f->index_range()) {
+  for (int i : cur_f.index_range()) {
     if (face_pos_erase[i]) {
       ++to_erase_num;
     }
@@ -629,23 +629,23 @@ bool IMesh::erase_face_positions(int f_index, Span<bool> face_pos_erase, IMeshAr
   Array<int> new_edge_orig(new_len);
   Array<bool> new_is_intersect(new_len);
   int new_index = 0;
-  for (int i : cur_f->index_range()) {
+  for (int i : cur_f.index_range()) {
     if (!face_pos_erase[i]) {
-      new_vert[new_index] = (*cur_f)[i];
-      new_edge_orig[new_index] = cur_f->edge_orig[i];
-      new_is_intersect[new_index] = cur_f->is_intersect[i];
+      new_vert[new_index] = (cur_f)[i];
+      new_edge_orig[new_index] = cur_f.edge_orig[i];
+      new_is_intersect[new_index] = cur_f.is_intersect[i];
       ++new_index;
     }
   }
   BLI_assert(new_index == new_len);
-  this->face_[f_index] = arena->add_face(new_vert, cur_f->orig, new_edge_orig, new_is_intersect);
+  this->face_[f_index] = arena.add_face(new_vert, cur_f.orig, new_edge_orig, new_is_intersect);
   return false;
 }
 
 void IMesh::remove_null_faces()
 {
   int64_t nullcount = 0;
-  for (Face *f : this->face_) {
+  for (const Face *f : this->face_) {
     if (f == nullptr) {
       ++nullcount;
     }
@@ -711,49 +711,49 @@ struct BBCalcData {
   const IMesh &im;
   Array<BoundingBox> *face_bounding_box;
 
-  BBCalcData(const IMesh &im, Array<BoundingBox> *fbb) : im(im), face_bounding_box(fbb) {};
+  BBCalcData(const IMesh &im, Array<BoundingBox> &fbb) : im(im), face_bounding_box(&fbb) {};
 };
 
 static void calc_face_bb_range_func(void *__restrict userdata,
                                     const int iter,
-                                    const TaskParallelTLS *__restrict tls)
+                                    const TaskParallelTLS &tls)
 {
-  BBCalcData *bbdata = static_cast<BBCalcData *>(userdata);
+  BBCalcData &bbdata = *static_cast<BBCalcData *>(userdata);
   double max_abs = 0.0;
-  const Face &face = *bbdata->im.face(iter);
-  BoundingBox &bb = (*bbdata->face_bounding_box)[iter];
+  const Face &face = *bbdata.im.face(iter);
+  BoundingBox &bb = (*bbdata.face_bounding_box)[iter];
   for (const Vert *v : face) {
     bb.combine(v->co);
     for (int i = 0; i < 3; ++i) {
       max_abs = max_dd(max_abs, fabs(v->co[i]));
     }
   }
-  BBChunkData *chunk = static_cast<BBChunkData *>(tls->userdata_chunk);
-  chunk->max_abs_val = max_dd(max_abs, chunk->max_abs_val);
+  BBChunkData &chunk = *static_cast<BBChunkData *>(tls.userdata_chunk);
+  chunk.max_abs_val = max_dd(max_abs, chunk.max_abs_val);
 }
 
 struct BBPadData {
   Array<BoundingBox> *face_bounding_box;
   double pad;
 
-  BBPadData(Array<BoundingBox> *fbb, double pad) : face_bounding_box(fbb), pad(pad) {};
+  BBPadData(Array<BoundingBox> &fbb, double pad) : face_bounding_box(&fbb), pad(pad) {};
 };
 
 static void pad_face_bb_range_func(void *__restrict userdata,
                                    const int iter,
-                                   const TaskParallelTLS *__restrict /*tls*/)
+                                   const TaskParallelTLS & /*tls*/)
 {
-  BBPadData *pad_data = static_cast<BBPadData *>(userdata);
-  (*pad_data->face_bounding_box)[iter].expand(pad_data->pad);
+  BBPadData &pad_data = *static_cast<BBPadData *>(userdata);
+  (*pad_data.face_bounding_box)[iter].expand(pad_data.pad);
 }
 
 static void calc_face_bb_reduce(const void *__restrict /*userdata*/,
                                 void *__restrict chunk_join,
                                 void *__restrict chunk)
 {
-  BBChunkData *bbchunk_join = static_cast<BBChunkData *>(chunk_join);
-  BBChunkData *bbchunk = static_cast<BBChunkData *>(chunk);
-  bbchunk_join->max_abs_val = max_dd(bbchunk_join->max_abs_val, bbchunk->max_abs_val);
+  BBChunkData &bbchunk_join = *static_cast<BBChunkData *>(chunk_join);
+  const BBChunkData &bbchunk = *static_cast<BBChunkData *>(chunk);
+  bbchunk_join.max_abs_val = max_dd(bbchunk_join.max_abs_val, bbchunk.max_abs_val);
 }
 
 /**
@@ -766,25 +766,25 @@ static Array<BoundingBox> calc_face_bounding_boxes(const IMesh &m)
   int n = m.face_size();
   Array<BoundingBox> ans(n);
   TaskParallelSettings settings;
-  BBCalcData data(m, &ans);
+  BBCalcData data(m, ans);
   BBChunkData chunk_data;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.userdata_chunk = &chunk_data;
   settings.userdata_chunk_size = sizeof(chunk_data);
   settings.func_reduce = calc_face_bb_reduce;
   settings.min_iter_per_thread = 1000;
   settings.use_threading = intersect_use_threading;
-  BLI_task_parallel_range(0, n, &data, calc_face_bb_range_func, &settings);
+  BLI_task_parallel_range(0, n, &data, calc_face_bb_range_func, settings);
   double max_abs_val = chunk_data.max_abs_val;
   constexpr float pad_factor = 10.0f;
   float pad = max_abs_val == 0.0f ? FLT_EPSILON : 2 * FLT_EPSILON * max_abs_val;
   pad *= pad_factor; /* For extra safety. */
   TaskParallelSettings pad_settings;
-  BLI_parallel_range_settings_defaults(&pad_settings);
+  BLI_parallel_range_settings_defaults(pad_settings);
   settings.min_iter_per_thread = 1000;
   settings.use_threading = intersect_use_threading;
-  BBPadData pad_data(&ans, pad);
-  BLI_task_parallel_range(0, n, &pad_data, pad_face_bb_range_func, &pad_settings);
+  BBPadData pad_data(ans, pad);
+  BLI_task_parallel_range(0, n, &pad_data, pad_face_bb_range_func, pad_settings);
   return ans;
 }
 
@@ -875,12 +875,12 @@ class CoplanarClusterInfo {
     return clusters_.size();
   }
 
-  const CoplanarCluster *begin()
+  const CoplanarCluster *begin() const
   {
     return clusters_.begin();
   }
 
-  const CoplanarCluster *end()
+  const CoplanarCluster *end() const
   {
     return clusters_.end();
   }
@@ -1281,20 +1281,20 @@ static ITT_value intersect_tri_tri(const IMesh &tm, int t1, int t2)
   const Face &tri1 = *tm.face(t1);
   const Face &tri2 = *tm.face(t2);
   BLI_assert(tri1.plane_populated() && tri2.plane_populated());
-  const Vert *vp1 = tri1[0];
-  const Vert *vq1 = tri1[1];
-  const Vert *vr1 = tri1[2];
-  const Vert *vp2 = tri2[0];
-  const Vert *vq2 = tri2[1];
-  const Vert *vr2 = tri2[2];
+  const Vert &vp1 = *tri1[0];
+  const Vert &vq1 = *tri1[1];
+  const Vert &vr1 = *tri1[2];
+  const Vert &vp2 = *tri2[0];
+  const Vert &vq2 = *tri2[1];
+  const Vert &vr2 = *tri2[2];
   if (dbg_level > 0) {
     std::cout << "\nINTERSECT_TRI_TRI t1=" << t1 << ", t2=" << t2 << "\n";
-    std::cout << "  p1 = " << vp1 << "\n";
-    std::cout << "  q1 = " << vq1 << "\n";
-    std::cout << "  r1 = " << vr1 << "\n";
-    std::cout << "  p2 = " << vp2 << "\n";
-    std::cout << "  q2 = " << vq2 << "\n";
-    std::cout << "  r2 = " << vr2 << "\n";
+    std::cout << "  p1 = " << &vp1 << "\n";
+    std::cout << "  q1 = " << &vq1 << "\n";
+    std::cout << "  r1 = " << &vr1 << "\n";
+    std::cout << "  p2 = " << &vp2 << "\n";
+    std::cout << "  q2 = " << &vq2 << "\n";
+    std::cout << "  r2 = " << &vr2 << "\n";
   }
 
   /* Get signs of t1's vertices' distances to plane of t2 and vice versa. */
@@ -1302,12 +1302,12 @@ static ITT_value intersect_tri_tri(const IMesh &tm, int t1, int t2)
   /* Try first getting signs with double arithmetic, with error bounds.
    * If the signs calculated in this section are not 0, they are the same
    * as what they would be using exact arithmetic. */
-  const double3 &d_p1 = vp1->co;
-  const double3 &d_q1 = vq1->co;
-  const double3 &d_r1 = vr1->co;
-  const double3 &d_p2 = vp2->co;
-  const double3 &d_q2 = vq2->co;
-  const double3 &d_r2 = vr2->co;
+  const double3 &d_p1 = vp1.co;
+  const double3 &d_q1 = vq1.co;
+  const double3 &d_r1 = vr1.co;
+  const double3 &d_p2 = vp2.co;
+  const double3 &d_q2 = vq2.co;
+  const double3 &d_r2 = vr2.co;
   const double3 &d_n2 = tri2.plane->norm;
 
   const double3 &abs_d_p1 = math::abs(d_p1);
@@ -1348,12 +1348,12 @@ static ITT_value intersect_tri_tri(const IMesh &tm, int t1, int t2)
   }
 
   mpq3 buf[2];
-  const mpq3 &p1 = vp1->co_exact;
-  const mpq3 &q1 = vq1->co_exact;
-  const mpq3 &r1 = vr1->co_exact;
-  const mpq3 &p2 = vp2->co_exact;
-  const mpq3 &q2 = vq2->co_exact;
-  const mpq3 &r2 = vr2->co_exact;
+  const mpq3 &p1 = vp1.co_exact;
+  const mpq3 &q1 = vq1.co_exact;
+  const mpq3 &r1 = vr1.co_exact;
+  const mpq3 &p2 = vp2.co_exact;
+  const mpq3 &q2 = vq2.co_exact;
+  const mpq3 &r2 = vr2.co_exact;
 
   const mpq3 &n2 = tri2.plane->norm_exact;
   if (sp1 == 0) {
@@ -1758,10 +1758,10 @@ static void do_cdt(CDT_data &cd)
  * edge must have come from intersection with another triangle, so set *r_is_intersect
  * to true in that case. */
 static int get_cdt_edge_orig(
-    int i0, int i1, const CDT_data &cd, const IMesh &in_tm, bool *r_is_intersect)
+    int i0, int i1, const CDT_data &cd, const IMesh &in_tm, bool &r_is_intersect)
 {
   uint32_t foff = cd.cdt_out.face_edge_offset;
-  *r_is_intersect = false;
+  r_is_intersect = false;
   int e = NO_INDEX;
   if (cd.verts_to_edge.size() > 0) {
     /* Use the populated map to find the edge, if any, between vertices i0 and i1. */
@@ -1795,10 +1795,10 @@ static int get_cdt_edge_orig(
          * in_face_index'th face of the CDT, at the pos'th position of the face. */
         int in_tm_face_index = cd.input_face[in_face_index];
         BLI_assert(in_tm_face_index < in_tm.face_size());
-        const Face *facep = in_tm.face(in_tm_face_index);
-        BLI_assert(pos < facep->size());
+        const Face &facep = *in_tm.face(in_tm_face_index);
+        BLI_assert(pos < facep.size());
         bool is_rev = cd.is_reversed[in_face_index];
-        int eorig = is_rev ? facep->edge_orig[2 - pos] : facep->edge_orig[pos];
+        int eorig = is_rev ? facep.edge_orig[2 - pos] : facep.edge_orig[pos];
         if (eorig != NO_INDEX) {
           face_eorig = eorig;
         }
@@ -1822,7 +1822,7 @@ static int get_cdt_edge_orig(
     /* TODO: maybe there is an orig index:
      * This happens if an input edge was formed by an input face having
      * an edge that is co-planar with the cluster, while the face as a whole is not. */
-    *r_is_intersect = true;
+    r_is_intersect = true;
     return NO_INDEX;
   }
   return NO_INDEX;
@@ -1833,8 +1833,8 @@ static int get_cdt_edge_orig(
  * cdt_in_t. The triangle indices that are in cd.input_face are from IMesh tm.
  * Return a pointer to the newly constructed Face.
  */
-static Face *cdt_tri_as_imesh_face(
-    int cdt_out_t, int cdt_in_t, const CDT_data &cd, const IMesh &tm, IMeshArena *arena)
+static Face &cdt_tri_as_imesh_face(
+    int cdt_out_t, int cdt_in_t, const CDT_data &cd, const IMesh &tm, IMeshArena &arena)
 {
   const CDT_result<mpq_class> &cdt_out = cd.cdt_out;
   int t_orig = tm.face(cd.input_face[cdt_in_t])->orig;
@@ -1848,29 +1848,29 @@ static Face *cdt_tri_as_imesh_face(
   /* No need to provide an original index: if coord matches
    * an original one, then it will already be in the arena
    * with the correct orig field. */
-  const Vert *v0 = arena->add_or_find_vert(v0co, NO_INDEX);
-  const Vert *v1 = arena->add_or_find_vert(v1co, NO_INDEX);
-  const Vert *v2 = arena->add_or_find_vert(v2co, NO_INDEX);
+  const Vert *v0 = arena.add_or_find_vert(v0co, NO_INDEX);
+  const Vert *v1 = arena.add_or_find_vert(v1co, NO_INDEX);
+  const Vert *v2 = arena.add_or_find_vert(v2co, NO_INDEX);
   Face *facep;
   bool is_isect0;
   bool is_isect1;
   bool is_isect2;
   if (cd.is_reversed[cdt_in_t]) {
-    int oe0 = get_cdt_edge_orig(i0, i2, cd, tm, &is_isect0);
-    int oe1 = get_cdt_edge_orig(i2, i1, cd, tm, &is_isect1);
-    int oe2 = get_cdt_edge_orig(i1, i0, cd, tm, &is_isect2);
-    facep = arena->add_face(
+    int oe0 = get_cdt_edge_orig(i0, i2, cd, tm, is_isect0);
+    int oe1 = get_cdt_edge_orig(i2, i1, cd, tm, is_isect1);
+    int oe2 = get_cdt_edge_orig(i1, i0, cd, tm, is_isect2);
+    facep = arena.add_face(
         {v0, v2, v1}, t_orig, {oe0, oe1, oe2}, {is_isect0, is_isect1, is_isect2});
   }
   else {
-    int oe0 = get_cdt_edge_orig(i0, i1, cd, tm, &is_isect0);
-    int oe1 = get_cdt_edge_orig(i1, i2, cd, tm, &is_isect1);
-    int oe2 = get_cdt_edge_orig(i2, i0, cd, tm, &is_isect2);
-    facep = arena->add_face(
+    int oe0 = get_cdt_edge_orig(i0, i1, cd, tm, is_isect0);
+    int oe1 = get_cdt_edge_orig(i1, i2, cd, tm, is_isect1);
+    int oe2 = get_cdt_edge_orig(i2, i0, cd, tm, is_isect2);
+    facep = arena.add_face(
         {v0, v1, v2}, t_orig, {oe0, oe1, oe2}, {is_isect0, is_isect1, is_isect2});
   }
   facep->populate_plane(false);
-  return facep;
+  return *facep;
 }
 
 /* Like BLI_math's is_quad_flip_v3_first_third_fast, with const double3's. */
@@ -1900,34 +1900,34 @@ static bool is_quad_flip_first_third(const double3 &v1,
  * Unfortunately, it can product degenerate triangles that mesh_intersect will remove, leaving
  * the mesh non-PWN.
  */
-static Array<Face *> polyfill_triangulate_poly(Face *f, IMeshArena *arena)
+static Array<Face *> polyfill_triangulate_poly(Face &f, IMeshArena &arena)
 {
   /* Similar to loop body in #BM_mesh_calc_tessellation. */
-  int flen = f->size();
+  int flen = f.size();
   BLI_assert(flen >= 4);
-  if (!f->plane_populated()) {
-    f->populate_plane(false);
+  if (!f.plane_populated()) {
+    f.populate_plane(false);
   }
-  const double3 &poly_normal = f->plane->norm;
+  const double3 &poly_normal = f.plane->norm;
   float no[3] = {float(poly_normal[0]), float(poly_normal[1]), float(poly_normal[2])};
   normalize_v3(no);
   if (flen == 4) {
-    const Vert *v0 = (*f)[0];
-    const Vert *v1 = (*f)[1];
-    const Vert *v2 = (*f)[2];
-    const Vert *v3 = (*f)[3];
-    int eo_01 = f->edge_orig[0];
-    int eo_12 = f->edge_orig[1];
-    int eo_23 = f->edge_orig[2];
-    int eo_30 = f->edge_orig[3];
+    const Vert *v0 = (f)[0];
+    const Vert *v1 = (f)[1];
+    const Vert *v2 = (f)[2];
+    const Vert *v3 = (f)[3];
+    int eo_01 = f.edge_orig[0];
+    int eo_12 = f.edge_orig[1];
+    int eo_23 = f.edge_orig[2];
+    int eo_30 = f.edge_orig[3];
     Face *f0, *f1;
     if (is_quad_flip_first_third(v0->co, v1->co, v2->co, v3->co)) [[unlikely]] {
-      f0 = arena->add_face({v0, v1, v3}, f->orig, {eo_01, -1, eo_30}, {false, false, false});
-      f1 = arena->add_face({v1, v2, v3}, f->orig, {eo_12, eo_23, -1}, {false, false, false});
+      f0 = arena.add_face({v0, v1, v3}, f.orig, {eo_01, -1, eo_30}, {false, false, false});
+      f1 = arena.add_face({v1, v2, v3}, f.orig, {eo_12, eo_23, -1}, {false, false, false});
     }
     else {
-      f0 = arena->add_face({v0, v1, v2}, f->orig, {eo_01, eo_12, -1}, {false, false, false});
-      f1 = arena->add_face({v0, v2, v3}, f->orig, {-1, eo_23, eo_30}, {false, false, false});
+      f0 = arena.add_face({v0, v1, v2}, f.orig, {eo_01, eo_12, -1}, {false, false, false});
+      f1 = arena.add_face({v0, v2, v3}, f.orig, {-1, eo_23, eo_30}, {false, false, false});
     }
     return Array<Face *>{f0, f1};
   }
@@ -1941,7 +1941,7 @@ static Array<Face *> polyfill_triangulate_poly(Face *f, IMeshArena *arena)
   projverts = MEM_new_array_uninitialized<float[2]>(size_t(flen), __func__);
   axis_dominant_v3_to_m3_negate(axis_mat, no);
   for (int j = 0; j < flen; ++j) {
-    const double3 &dco = (*f)[j]->co;
+    const double3 &dco = (f)[j]->co;
     float co[3] = {float(dco[0]), float(dco[1]), float(dco[2])};
     mul_v2_m3v3(projverts[j], axis_mat, co);
   }
@@ -1954,17 +1954,17 @@ static Array<Face *> polyfill_triangulate_poly(Face *f, IMeshArena *arena)
     const Vert *v[3];
     for (int k = 0; k < 3; k++) {
       BLI_assert(tri[k] < flen);
-      v[k] = (*f)[tri[k]];
+      v[k] = (f)[tri[k]];
       /* If tri edge goes between two successive indices in
        * the original face, then it is an original edge. */
       if ((tri[k] + 1) % flen == tri[(k + 1) % 3]) {
-        eo[k] = f->edge_orig[tri[k]];
+        eo[k] = f.edge_orig[tri[k]];
       }
       else {
         eo[k] = NO_INDEX;
       }
-      ans[t] = arena->add_face(
-          {v[0], v[1], v[2]}, f->orig, {eo[0], eo[1], eo[2]}, {false, false, false});
+      ans[t] = arena.add_face(
+          {v[0], v[1], v[2]}, f.orig, {eo[0], eo[1], eo[2]}, {false, false, false});
     }
   }
 
@@ -1989,19 +1989,19 @@ static Array<Face *> polyfill_triangulate_poly(Face *f, IMeshArena *arena)
  * is by far the usual case, we need to know if the quad is convex when
  * projected before doing so, and that takes a fair amount of computation by itself.
  */
-static Array<Face *> exact_triangulate_poly(Face *f, IMeshArena *arena)
+static Array<Face *> exact_triangulate_poly(Face &f, IMeshArena &arena)
 {
-  int flen = f->size();
+  int flen = f.size();
   Array<mpq2> in_verts(flen);
   const Array<int> face_offsets({0, flen});
   Array<int> face_vert_indices(flen);
   std::iota(face_vert_indices.begin(), face_vert_indices.end(), 0);
 
   /* Project poly along dominant axis of normal to get 2d coords. */
-  if (!f->plane_populated()) {
-    f->populate_plane(false);
+  if (!f.plane_populated()) {
+    f.populate_plane(false);
   }
-  const double3 &poly_normal = f->plane->norm;
+  const double3 &poly_normal = f.plane->norm;
   int axis = math::dominant_axis(poly_normal);
   /* If project down y axis as opposed to x or z, the orientation
    * of the face will be reversed.
@@ -2016,7 +2016,7 @@ static Array<Face *> exact_triangulate_poly(Face *f, IMeshArena *arena)
     int k = 0;
     for (int j = 0; j < 3; ++j) {
       if (j != axis) {
-        p2d[k++] = (*f)[ii]->co_exact[j];
+        p2d[k++] = (f)[ii]->co_exact[j];
       }
     }
   }
@@ -2041,7 +2041,7 @@ static Array<Face *> exact_triangulate_poly(Face *f, IMeshArena *arena)
         needs_steiner = true;
         break;
       }
-      v[i] = (*f)[cdt_out.vert_orig[i_v_out[i]][0]];
+      v[i] = (f)[cdt_out.vert_orig[i_v_out[i]][0]];
     }
     if (needs_steiner) {
       /* Fall back on the polyfill triangulator. */
@@ -2058,27 +2058,27 @@ static Array<Face *> exact_triangulate_poly(Face *f, IMeshArena *arena)
       for (uint32_t orig : cdt_out.edge_orig[e_out]) {
         if (orig >= foff) {
           int pos = int(orig % foff);
-          BLI_assert(pos < f->size());
-          eo[i] = f->edge_orig[pos];
+          BLI_assert(pos < f.size());
+          eo[i] = f.edge_orig[pos];
           break;
         }
       }
     }
     if (rev) {
-      ans[t] = arena->add_face(
-          {v[0], v[2], v[1]}, f->orig, {eo[2], eo[1], eo[0]}, {false, false, false});
+      ans[t] = arena.add_face(
+          {v[0], v[2], v[1]}, f.orig, {eo[2], eo[1], eo[0]}, {false, false, false});
     }
     else {
-      ans[t] = arena->add_face(
-          {v[0], v[1], v[2]}, f->orig, {eo[0], eo[1], eo[2]}, {false, false, false});
+      ans[t] = arena.add_face(
+          {v[0], v[1], v[2]}, f.orig, {eo[0], eo[1], eo[2]}, {false, false, false});
     }
   }
   return ans;
 }
 
-static bool face_is_degenerate(const Face *f)
+static bool face_is_degenerate(const Face &f)
 {
-  const Face &face = *f;
+  const Face &face = f;
   const Vert *v0 = face[0];
   const Vert *v1 = face[1];
   const Vert *v2 = face[2];
@@ -2142,7 +2142,7 @@ static bool any_degenerate_tris_fast(const Array<Face *> &triangulation)
  * for the (identical) edge of f, or else is -1. So diagonals added
  * for triangulation can later be identified by having #NO_INDEX for original.
  */
-static Array<Face *> triangulate_poly(Face *f, IMeshArena *arena)
+static Array<Face *> triangulate_poly(Face &f, IMeshArena &arena)
 {
   /* Try the much faster method using Blender's BLI_polyfill_calc. */
   Array<Face *> ans = polyfill_triangulate_poly(f, arena);
@@ -2154,7 +2154,7 @@ static Array<Face *> triangulate_poly(Face *f, IMeshArena *arena)
   return ans;
 }
 
-IMesh triangulate_polymesh(IMesh &imesh, IMeshArena *arena)
+IMesh triangulate_polymesh(IMesh &imesh, IMeshArena &arena)
 {
   Vector<Face *> face_tris;
   constexpr int estimated_tris_per_face = 3;
@@ -2174,7 +2174,7 @@ IMesh triangulate_polymesh(IMesh &imesh, IMeshArena *arena)
       face_tris.append(f);
     }
     else {
-      Array<Face *> tris = triangulate_poly(f, arena);
+      Array<Face *> tris = triangulate_poly(*f, arena);
       for (Face *tri : tris) {
         face_tris.append(tri);
       }
@@ -2190,7 +2190,7 @@ IMesh triangulate_polymesh(IMesh &imesh, IMeshArena *arena)
 static IMesh extract_subdivided_tri(const CDT_data &cd,
                                     const IMesh &in_tm,
                                     int t,
-                                    IMeshArena *arena)
+                                    IMeshArena &arena)
 {
   const CDT_result<mpq_class> &cdt_out = cd.cdt_out;
   int t_in_cdt = -1;
@@ -2208,7 +2208,7 @@ static IMesh extract_subdivided_tri(const CDT_data &cd,
   Vector<Face *, inline_buf_size> faces;
   for (int f : cdt_out.face.index_range()) {
     if (cdt_out.face_orig[f].contains(t_in_cdt)) {
-      Face *facep = cdt_tri_as_imesh_face(f, t_in_cdt, cd, in_tm, arena);
+      Face *facep = &cdt_tri_as_imesh_face(f, t_in_cdt, cd, in_tm, arena);
       faces.append(facep);
     }
   }
@@ -2276,32 +2276,32 @@ class TriOverlaps {
       int shape = shapes[t];
       if (two_trees_no_self) {
         if (shape == 0) {
-          BLI_bvhtree_insert(tree_, t, bbpts, 2);
+          BLI_bvhtree_insert(*tree_, t, bbpts, 2);
         }
         else if (shape == 1) {
-          BLI_bvhtree_insert(tree_b_, t, bbpts, 2);
+          BLI_bvhtree_insert(*tree_b_, t, bbpts, 2);
         }
       }
       else {
         if (shape != -1) {
-          BLI_bvhtree_insert(tree_, t, bbpts, 2);
+          BLI_bvhtree_insert(*tree_, t, bbpts, 2);
         }
       }
     }
-    BLI_bvhtree_balance(tree_);
+    BLI_bvhtree_balance(*tree_);
     if (two_trees_no_self) {
-      BLI_bvhtree_balance(tree_b_);
+      BLI_bvhtree_balance(*tree_b_);
       /* Don't expect a lot of trivial intersects in this case. */
-      overlap_ = BLI_bvhtree_overlap(tree_, tree_b_, &overlap_num_, nullptr, nullptr);
+      overlap_ = BLI_bvhtree_overlap(*tree_, tree_b_, &overlap_num_, nullptr, nullptr);
     }
     else {
       CBData cbdata{tm, shape_fn, nshapes, use_self};
       if (nshapes == 1) {
-        overlap_ = BLI_bvhtree_overlap(tree_, tree_, &overlap_num_, nullptr, nullptr);
+        overlap_ = BLI_bvhtree_overlap(*tree_, tree_, &overlap_num_, nullptr, nullptr);
       }
       else {
         overlap_ = BLI_bvhtree_overlap(
-            tree_, tree_, &overlap_num_, only_different_shapes, &cbdata);
+            *tree_, tree_, &overlap_num_, only_different_shapes, &cbdata);
       }
     }
     /* The rest of the code is simpler and easier to parallelize if, in the two-trees case,
@@ -2362,8 +2362,8 @@ class TriOverlaps {
  private:
   static bool only_different_shapes(void *userdata, int index_a, int index_b, int /*thread*/)
   {
-    CBData *cbdata = static_cast<CBData *>(userdata);
-    return cbdata->tm.face(index_a)->orig != cbdata->tm.face(index_b)->orig;
+    const CBData &cbdata = *static_cast<CBData *>(userdata);
+    return cbdata.tm.face(index_a)->orig != cbdata.tm.face(index_b)->orig;
   }
 };
 
@@ -2376,8 +2376,8 @@ struct OverlapIttsData {
   const IMesh &tm;
   IMeshArena *arena;
 
-  OverlapIttsData(Map<std::pair<int, int>, ITT_value> &itt_map, const IMesh &tm, IMeshArena *arena)
-      : itt_map(itt_map), tm(tm), arena(arena)
+  OverlapIttsData(Map<std::pair<int, int>, ITT_value> &itt_map, const IMesh &tm, IMeshArena &arena)
+      : itt_map(itt_map), tm(tm), arena(&arena)
   {
   }
 };
@@ -2396,22 +2396,22 @@ static std::pair<int, int> canon_int_pair(int a, int b)
 
 static void calc_overlap_itts_range_func(void *__restrict userdata,
                                          const int iter,
-                                         const TaskParallelTLS *__restrict /*tls*/)
+                                         const TaskParallelTLS & /*tls*/)
 {
   constexpr int dbg_level = 0;
-  OverlapIttsData *data = static_cast<OverlapIttsData *>(userdata);
-  std::pair<int, int> tri_pair = data->intersect_pairs[iter];
+  OverlapIttsData &data = *static_cast<OverlapIttsData *>(userdata);
+  std::pair<int, int> tri_pair = data.intersect_pairs[iter];
   int a = tri_pair.first;
   int b = tri_pair.second;
   if (dbg_level > 0) {
     std::cout << "calc_overlap_itts_range_func a=" << a << ", b=" << b << "\n";
   }
-  ITT_value itt = intersect_tri_tri(data->tm, a, b);
+  ITT_value itt = intersect_tri_tri(data.tm, a, b);
   if (dbg_level > 0) {
     std::cout << "result of intersecting " << a << " and " << b << " = " << itt << "\n";
   }
-  BLI_assert(data->itt_map.contains(tri_pair));
-  data->itt_map.add_overwrite(tri_pair, itt);
+  BLI_assert(data.itt_map.contains(tri_pair));
+  data.itt_map.add_overwrite(tri_pair, itt);
 }
 
 /**
@@ -2421,7 +2421,7 @@ static void calc_overlap_itts_range_func(void *__restrict userdata,
 static void calc_overlap_itts(Map<std::pair<int, int>, ITT_value> &itt_map,
                               const IMesh &tm,
                               const TriOverlaps &ov,
-                              IMeshArena *arena)
+                              IMeshArena &arena)
 {
   OverlapIttsData data(itt_map, tm, arena);
   /* Put dummy values in `itt_map` initially,
@@ -2436,10 +2436,10 @@ static void calc_overlap_itts(Map<std::pair<int, int>, ITT_value> &itt_map,
   }
   int tot_intersect_pairs = data.intersect_pairs.size();
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.min_iter_per_thread = 1000;
   settings.use_threading = intersect_use_threading;
-  BLI_task_parallel_range(0, tot_intersect_pairs, &data, calc_overlap_itts_range_func, &settings);
+  BLI_task_parallel_range(0, tot_intersect_pairs, &data, calc_overlap_itts_range_func, settings);
 }
 
 /**
@@ -2453,7 +2453,7 @@ static void calc_subdivided_non_cluster_tris(Array<IMesh> &r_tri_subdivided,
                                              const Map<std::pair<int, int>, ITT_value> &itt_map,
                                              const CoplanarClusterInfo &clinfo,
                                              const TriOverlaps &ov,
-                                             IMeshArena *arena)
+                                             IMeshArena &arena)
 {
   const int dbg_level = 0;
   if (dbg_level > 0) {
@@ -2495,7 +2495,7 @@ static void calc_subdivided_non_cluster_tris(Array<IMesh> &r_tri_subdivided,
   int grain_size = 64;
   threading::parallel_for(overlap_tri_range.index_range(), grain_size, [&](IndexRange range) {
     for (int otr_index : range) {
-      OverlapTriRange &otr = overlap_tri_range[otr_index];
+      const OverlapTriRange &otr = overlap_tri_range[otr_index];
       int t = otr.tri_index;
       if (dbg_level > 0) {
         std::cout << "handling overlap range\nt=" << t << " start=" << otr.overlap_start
@@ -2525,7 +2525,7 @@ static void calc_subdivided_non_cluster_tris(Array<IMesh> &r_tri_subdivided,
   });
   /* Extract the new faces serially, so that Boolean is repeatable regardless of parallelism. */
   for (int otr_index : overlap_tri_range.index_range()) {
-    CDT_data &cdd = cd_data[otr_index];
+    const CDT_data &cdd = cd_data[otr_index];
     if (cdd.vert.size() > 0) {
       int t = overlap_tri_range[otr_index].tri_index;
       r_tri_subdivided[t] = extract_subdivided_tri(cdd, tm, t, arena);
@@ -2556,7 +2556,7 @@ static void calc_cluster_tris(Array<IMesh> &tri_subdivided,
                               const IMesh &tm,
                               const CoplanarClusterInfo &clinfo,
                               const Span<CDT_data> cluster_subdivided,
-                              IMeshArena *arena)
+                              IMeshArena &arena)
 {
   for (int c : clinfo.index_range()) {
     const CoplanarCluster &cl = clinfo.cluster(c);
@@ -2574,7 +2574,7 @@ static void calc_cluster_tris(Array<IMesh> &tri_subdivided,
     Array<Vector<Face *>> face_vec(n_cluster_tris);
     for (int cdt_out_t : cdt_out.face.index_range()) {
       for (int cdt_in_t : cdt_out.face_orig[cdt_out_t]) {
-        Face *f = cdt_tri_as_imesh_face(cdt_out_t, cdt_in_t, cd, tm, arena);
+        Face *f = &cdt_tri_as_imesh_face(cdt_out_t, cdt_in_t, cd, tm, arena);
         face_vec[cdt_in_t].append(f);
       }
     }
@@ -2591,7 +2591,7 @@ static CDT_data calc_cluster_subdivided(const CoplanarClusterInfo &clinfo,
                                         const IMesh &tm,
                                         const TriOverlaps &ov,
                                         const Map<std::pair<int, int>, ITT_value> &itt_map,
-                                        IMeshArena * /*arena*/)
+                                        const IMeshArena & /*arena*/)
 {
   constexpr int dbg_level = 0;
   BLI_assert(c < clinfo.tot_cluster());
@@ -2745,14 +2745,14 @@ static CoplanarClusterInfo find_clusters(const IMesh &tm,
         }
         CoplanarCluster mergecl;
         mergecl.add_tri(t, tri_bb[t]);
-        for (CoplanarCluster *cl : int_cls) {
+        for (const CoplanarCluster *cl : int_cls) {
           for (int t : *cl) {
             mergecl.add_tri(t, tri_bb[t]);
           }
         }
         Vector<CoplanarCluster> newvec;
         newvec.append(mergecl);
-        for (CoplanarCluster *cl_no_int : no_int_cls) {
+        for (const CoplanarCluster *cl_no_int : no_int_cls) {
           newvec.append(*cl_no_int);
         }
         plane_cls.add_overwrite(tplane, newvec);
@@ -2789,22 +2789,22 @@ struct DegenChunkData {
 
 static void degenerate_range_func(void *__restrict userdata,
                                   const int iter,
-                                  const TaskParallelTLS *__restrict tls)
+                                  const TaskParallelTLS &tls)
 {
-  DegenData *data = static_cast<DegenData *>(userdata);
-  DegenChunkData *chunk_data = static_cast<DegenChunkData *>(tls->userdata_chunk);
-  const Face *f = data->tm.face(iter);
+  const DegenData &data = *static_cast<DegenData *>(userdata);
+  DegenChunkData &chunk_data = *static_cast<DegenChunkData *>(tls.userdata_chunk);
+  const Face &f = *data.tm.face(iter);
   bool is_degenerate = face_is_degenerate(f);
-  chunk_data->has_degenerate_tri |= is_degenerate;
+  chunk_data.has_degenerate_tri |= is_degenerate;
 }
 
 static void degenerate_reduce(const void *__restrict /*userdata*/,
                               void *__restrict chunk_join,
                               void *__restrict chunk)
 {
-  DegenChunkData *degen_chunk_join = static_cast<DegenChunkData *>(chunk_join);
-  DegenChunkData *degen_chunk = static_cast<DegenChunkData *>(chunk);
-  degen_chunk_join->has_degenerate_tri |= degen_chunk->has_degenerate_tri;
+  DegenChunkData &degen_chunk_join = *static_cast<DegenChunkData *>(chunk_join);
+  const DegenChunkData &degen_chunk = *static_cast<DegenChunkData *>(chunk);
+  degen_chunk_join.has_degenerate_tri |= degen_chunk.has_degenerate_tri;
 }
 
 /* Does triangle #IMesh tm have any triangles with zero area? */
@@ -2813,13 +2813,13 @@ static bool has_degenerate_tris(const IMesh &tm)
   DegenData degen_data = {tm};
   DegenChunkData degen_chunk_data;
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.userdata_chunk = &degen_chunk_data;
   settings.userdata_chunk_size = sizeof(degen_chunk_data);
   settings.func_reduce = degenerate_reduce;
   settings.min_iter_per_thread = 1000;
   settings.use_threading = intersect_use_threading;
-  BLI_task_parallel_range(0, tm.face_size(), &degen_data, degenerate_range_func, &settings);
+  BLI_task_parallel_range(0, tm.face_size(), &degen_data, degenerate_range_func, settings);
   return degen_chunk_data.has_degenerate_tri;
 }
 
@@ -2829,7 +2829,7 @@ static IMesh remove_degenerate_tris(const IMesh &tm_in)
   Vector<Face *> new_faces;
   new_faces.reserve(tm_in.face_size());
   for (Face *f : tm_in.faces()) {
-    if (!face_is_degenerate(f)) {
+    if (!face_is_degenerate(*f)) {
       new_faces.append(f);
     }
   }
@@ -2837,7 +2837,7 @@ static IMesh remove_degenerate_tris(const IMesh &tm_in)
   return ans;
 }
 
-IMesh trimesh_self_intersect(const IMesh &tm_in, IMeshArena *arena)
+IMesh trimesh_self_intersect(const IMesh &tm_in, IMeshArena &arena)
 {
   return trimesh_nary_intersect(tm_in, 1, [](int /*t*/) { return 0; }, true, arena);
 }
@@ -2846,7 +2846,7 @@ IMesh trimesh_nary_intersect(const IMesh &tm_in,
                              int nshapes,
                              const FunctionRef<int(int)> shape_fn,
                              bool use_self,
-                             IMeshArena *arena)
+                             IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {

@@ -34,7 +34,7 @@ namespace ed::viewer_path {
  */
 void activate_geometry_node(Main &bmain,
                             SpaceNode &snode,
-                            bNode &node,
+                            const bNode &node,
                             std::optional<int> item_identifier = std::nullopt);
 
 /**

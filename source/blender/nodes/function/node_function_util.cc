@@ -25,14 +25,14 @@ static bool fn_node_poll_default(const bke::bNodeType * /*ntype*/,
   return true;
 }
 
-void fn_node_type_base(bke::bNodeType *ntype,
+void fn_node_type_base(bke::bNodeType &ntype,
                        UString idname,
                        const std::optional<int16_t> legacy_type)
 {
-  bke::node_type_base(*ntype, idname, legacy_type);
-  ntype->poll = fn_node_poll_default;
-  ntype->insert_link = node_insert_link_default;
-  ntype->gather_link_search_ops = nodes::search_link_ops_for_basic_node;
+  bke::node_type_base(ntype, idname, legacy_type);
+  ntype.poll = fn_node_poll_default;
+  ntype.insert_link = node_insert_link_default;
+  ntype.gather_link_search_ops = nodes::search_link_ops_for_basic_node;
 }
 
 static bool fn_cmp_node_poll_default(const bke::bNodeType * /*ntype*/,
@@ -46,14 +46,14 @@ static bool fn_cmp_node_poll_default(const bke::bNodeType * /*ntype*/,
   return true;
 }
 
-void fn_cmp_node_type_base(bke::bNodeType *ntype,
+void fn_cmp_node_type_base(bke::bNodeType &ntype,
                            UString idname,
                            const std::optional<int16_t> legacy_type)
 {
-  bke::node_type_base(*ntype, idname, legacy_type);
-  ntype->poll = fn_cmp_node_poll_default;
-  ntype->insert_link = node_insert_link_default;
-  ntype->gather_link_search_ops = nodes::search_link_ops_for_basic_node;
+  bke::node_type_base(ntype, idname, legacy_type);
+  ntype.poll = fn_cmp_node_poll_default;
+  ntype.insert_link = node_insert_link_default;
+  ntype.gather_link_search_ops = nodes::search_link_ops_for_basic_node;
 }
 
 }  // namespace blender

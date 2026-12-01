@@ -51,16 +51,16 @@ void BMO_error_raise(BMesh *bm, BMOperator *owner, eBMOpErrorLevel level, const 
  * Gets the topmost error from the stack.
  * returns error code or 0 if no error.
  */
-bool BMO_error_get(BMesh *bm, const char **r_msg, BMOperator **r_op, eBMOpErrorLevel *r_level);
-bool BMO_error_get_at_level(BMesh *bm,
+bool BMO_error_get(BMesh &bm, const char **r_msg, BMOperator **r_op, eBMOpErrorLevel *r_level);
+bool BMO_error_get_at_level(BMesh &bm,
                             eBMOpErrorLevel level,
                             const char **r_msg,
                             BMOperator **r_op);
-bool BMO_error_occurred_at_level(BMesh *bm, eBMOpErrorLevel level);
+bool BMO_error_occurred_at_level(BMesh &bm, eBMOpErrorLevel level);
 
 /* Same as #BMO_error_get, only pops the error off the stack as well. */
-bool BMO_error_pop(BMesh *bm, const char **r_msg, BMOperator **r_op, eBMOpErrorLevel *r_level);
-void BMO_error_clear(BMesh *bm);
+bool BMO_error_pop(BMesh &bm, const char **r_msg, BMOperator **r_op, eBMOpErrorLevel *r_level);
+void BMO_error_clear(BMesh &bm);
 
 /* This is meant for handling errors, like self-intersection test failures.
  * it's dangerous to handle errors in general though, so disabled for now. */

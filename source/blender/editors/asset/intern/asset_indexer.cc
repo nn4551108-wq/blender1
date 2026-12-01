@@ -162,11 +162,11 @@ static void add_id_name(DictionaryValue &result, const short idcode, const Strin
 }
 
 static void init_value_from_file_indexer_entry(DictionaryValue &result,
-                                               const FileIndexerEntry *indexer_entry)
+                                               const FileIndexerEntry &indexer_entry)
 {
-  const BLODataBlockInfo &datablock_info = indexer_entry->datablock_info;
+  const BLODataBlockInfo &datablock_info = indexer_entry.datablock_info;
 
-  add_id_name(result, indexer_entry->idcode, datablock_info.name);
+  add_id_name(result, indexer_entry.idcode, datablock_info.name);
 
   const AssetMetaData &asset_data = *datablock_info.asset_data;
   result.append_str(ATTRIBUTE_ENTRIES_CATALOG_ID, CatalogID(asset_data.catalog_id).str());
@@ -187,7 +187,7 @@ static void init_value_from_file_indexer_entry(DictionaryValue &result,
 
   if (!asset_data.tags.is_empty()) {
     ArrayValue &tags = *result.append_array(ATTRIBUTE_ENTRIES_TAGS);
-    for (AssetTag &tag : asset_data.tags) {
+    for (const AssetTag &tag : asset_data.tags) {
       tags.append_str(tag.name);
     }
   }
@@ -213,11 +213,11 @@ static void init_value_from_file_indexer_entries(DictionaryValue &result,
 {
   auto entries = std::make_shared<ArrayValue>();
 
-  for (LinkNode *ln = indexer_entries.entries; ln; ln = ln->next) {
-    const FileIndexerEntry *indexer_entry = static_cast<const FileIndexerEntry *>(ln->link);
+  for (const LinkNode *ln = indexer_entries.entries; ln; ln = ln->next) {
+    const FileIndexerEntry &indexer_entry = *static_cast<const FileIndexerEntry *>(ln->link);
     /* We also get non asset types (brushes, work-spaces), when browsing using the asset browser.
      */
-    if (indexer_entry->datablock_info.asset_data == nullptr) {
+    if (indexer_entry.datablock_info.asset_data == nullptr) {
       continue;
     }
     init_value_from_file_indexer_entry(*entries->append_dict(), indexer_entry);
@@ -232,38 +232,38 @@ static void init_value_from_file_indexer_entries(DictionaryValue &result,
   result.append(ATTRIBUTE_ENTRIES, entries);
 }
 
-AssetMetaData *asset_metadata_from_dictionary(const DictionaryValue &entry)
+AssetMetaData &asset_metadata_from_dictionary(const DictionaryValue &entry)
 {
-  AssetMetaData *asset_data = BKE_asset_metadata_create();
+  AssetMetaData &asset_data = BKE_asset_metadata_create();
 
   if (const std::optional<StringRef> value = entry.lookup_str(ATTRIBUTE_ENTRIES_DESCRIPTION)) {
-    asset_data->description = BLI_strdupn(value->data(), value->size());
+    asset_data.description = BLI_strdupn(value->data(), value->size());
   }
   if (const std::optional<StringRef> value = entry.lookup_str(ATTRIBUTE_ENTRIES_AUTHOR)) {
-    asset_data->author = BLI_strdupn(value->data(), value->size());
+    asset_data.author = BLI_strdupn(value->data(), value->size());
   }
   if (const std::optional<StringRef> value = entry.lookup_str(ATTRIBUTE_ENTRIES_COPYRIGHT)) {
-    asset_data->copyright = BLI_strdupn(value->data(), value->size());
+    asset_data.copyright = BLI_strdupn(value->data(), value->size());
   }
   if (const std::optional<StringRef> value = entry.lookup_str(ATTRIBUTE_ENTRIES_LICENSE)) {
-    asset_data->license = BLI_strdupn(value->data(), value->size());
+    asset_data.license = BLI_strdupn(value->data(), value->size());
   }
 
   if (const std::optional<StringRefNull> catalog_name = entry.lookup_str(
           ATTRIBUTE_ENTRIES_CATALOG_NAME))
   {
-    STRNCPY_UTF8(asset_data->catalog_simple_name, catalog_name->c_str());
+    STRNCPY_UTF8(asset_data.catalog_simple_name, catalog_name->c_str());
   }
 
   if (const std::optional<StringRefNull> catalog_id = entry.lookup_str(
           ATTRIBUTE_ENTRIES_CATALOG_ID))
   {
-    asset_data->catalog_id = CatalogID(*catalog_id);
+    asset_data.catalog_id = CatalogID(*catalog_id);
   }
 
   if (const ArrayValue *array_value = entry.lookup_array(ATTRIBUTE_ENTRIES_TAGS)) {
     for (const std::shared_ptr<Value> &item : array_value->elements()) {
-      BKE_asset_metadata_tag_add(asset_data, item->as_string_value()->value().c_str());
+      BKE_asset_metadata_tag_add(&asset_data, item->as_string_value()->value().c_str());
     }
   }
 
@@ -273,10 +273,10 @@ AssetMetaData *asset_metadata_from_dictionary(const DictionaryValue &entry)
     int preferred_import_method = 0;
     if (RNA_enum_value_from_identifier(rna_enum_asset_import_method_items,
                                        import_method_identifier->c_str(),
-                                       &preferred_import_method))
+                                       preferred_import_method))
     {
-      asset_data->preferred_import_method = eAssetImportMethod(preferred_import_method);
-      asset_data->flag |= ASSETDATA_USE_OWN_IMPORT_METHOD;
+      asset_data.preferred_import_method = eAssetImportMethod(preferred_import_method);
+      asset_data.flag |= ASSETDATA_USE_OWN_IMPORT_METHOD;
     }
   }
 
@@ -286,16 +286,16 @@ AssetMetaData *asset_metadata_from_dictionary(const DictionaryValue &entry)
     /* The top level property must be a group, further asset metadata property lookups assume
      * that. This is also the only way to support more than a single property. */
     if (properties && (properties->next || properties->type != IDP_GROUP)) {
-      asset_data->properties = bke::idprop::create_group("AssetMetaData.properties").release();
+      asset_data.properties = bke::idprop::create_group("AssetMetaData.properties").release();
       for (IDProperty *property = properties; property != nullptr;) {
         /* Save next before IDP_AddToGroup (via BLI_addtail) overwrites property->next. */
         IDProperty *next = property->next;
-        IDP_AddToGroup(asset_data->properties, property);
+        IDP_AddToGroup(asset_data.properties, property);
         property = next;
       }
     }
     else {
-      asset_data->properties = properties;
+      asset_data.properties = properties;
     }
   }
 
@@ -311,7 +311,7 @@ static void init_indexer_entry_from_value(FileIndexerEntry &indexer_entry,
 
   idcode_name.substr(2).copy_utf8_truncated(indexer_entry.datablock_info.name);
 
-  indexer_entry.datablock_info.asset_data = asset_metadata_from_dictionary(entry);
+  indexer_entry.datablock_info.asset_data = &asset_metadata_from_dictionary(entry);
   indexer_entry.datablock_info.free_asset_data = true;
 }
 
@@ -326,10 +326,10 @@ static int init_indexer_entries_from_value(FileIndexerEntries &indexer_entries,
 
   int num_entries_read = 0;
   for (const std::shared_ptr<Value> &element : entries->elements()) {
-    FileIndexerEntry *entry = MEM_new<FileIndexerEntry>(__func__);
-    init_indexer_entry_from_value(*entry, *element->as_dictionary_value());
+    FileIndexerEntry &entry = *MEM_new<FileIndexerEntry>(__func__);
+    init_indexer_entry_from_value(entry, *element->as_dictionary_value());
 
-    BLI_linklist_prepend(&indexer_entries.entries, entry);
+    BLI_linklist_prepend(&indexer_entries.entries, &entry);
     num_entries_read += 1;
   }
 
@@ -428,9 +428,9 @@ struct AssetLibraryIndex {
     direntry *dir_entries = nullptr;
     const int dir_entries_num = BLI_filelist_dir_contents(index_path, &dir_entries);
     for (int i = 0; i < dir_entries_num; i++) {
-      direntry *entry = &dir_entries[i];
-      if (BLI_str_endswith(entry->relname, ".index.json")) {
-        this->preexisting_file_indices.add_as(std::string(entry->path));
+      const direntry &entry = dir_entries[i];
+      if (BLI_str_endswith(entry.relname, ".index.json")) {
+        this->preexisting_file_indices.add_as(std::string(entry.path));
       }
     }
 
@@ -567,8 +567,8 @@ struct AssetIndex {
    */
   int extract_into(FileIndexerEntries &indexer_entries) const
   {
-    const DictionaryValue *root = this->contents->as_dictionary_value();
-    const int num_entries_read = init_indexer_entries_from_value(indexer_entries, *root);
+    const DictionaryValue &root = *this->contents->as_dictionary_value();
+    const int num_entries_read = init_indexer_entries_from_value(indexer_entries, root);
     return num_entries_read;
   }
 };
@@ -588,7 +588,7 @@ class AssetIndexFile : public AbstractFile {
   {
   }
 
-  AssetIndexFile(AssetLibraryIndex &library_index, BlendFile &asset_filename)
+  AssetIndexFile(AssetLibraryIndex &library_index, const BlendFile &asset_filename)
       : AssetIndexFile(library_index, library_index.index_file_path(asset_filename))
   {
   }
@@ -640,7 +640,7 @@ class AssetIndexFile : public AbstractFile {
     return BLI_file_ensure_parent_dir_exists(this->get_file_path());
   }
 
-  void write_contents(AssetIndex &content)
+  void write_contents(const AssetIndex &content) const
   {
     JsonFormatter formatter;
     if (!ensure_parent_path_exists()) {
@@ -706,7 +706,7 @@ int AssetLibraryIndex::remove_broken_index_files()
 
 static eFileIndexerResult read_index(const char *filename,
                                      FileIndexerEntries *entries,
-                                     int *r_read_entries_len,
+                                     int &r_read_entries_len,
                                      void *user_data)
 {
   AssetLibraryIndex &library_index = *static_cast<AssetLibraryIndex *>(user_data);
@@ -736,7 +736,7 @@ static eFileIndexerResult read_index(const char *filename,
     CLOG_DEBUG(&LOG,
                "Asset file index is to small to contain any entries. \"%s\"",
                asset_index_file.filename.c_str());
-    *r_read_entries_len = 0;
+    r_read_entries_len = 0;
     return FILE_INDEXER_ENTRIES_LOADED;
   }
 
@@ -758,13 +758,13 @@ static eFileIndexerResult read_index(const char *filename,
   if (entries) {
     const int read_entries_len = contents->extract_into(*entries);
     CLOG_INFO(&LOG, "Read %d entries for \"%s\".", read_entries_len, filename);
-    *r_read_entries_len = read_entries_len;
+    r_read_entries_len = read_entries_len;
   }
 
   return FILE_INDEXER_ENTRIES_LOADED;
 }
 
-static void update_index(const char *filename, FileIndexerEntries *entries, void *user_data)
+static void update_index(const char *filename, const FileIndexerEntries &entries, void *user_data)
 {
   AssetLibraryIndex &library_index = *static_cast<AssetLibraryIndex *>(user_data);
   BlendFile asset_file(filename);
@@ -774,17 +774,17 @@ static void update_index(const char *filename, FileIndexerEntries *entries, void
             asset_file.get_file_path(),
             asset_index_file.get_file_path());
 
-  AssetIndex content(*entries);
+  AssetIndex content(entries);
   asset_index_file.write_contents(content);
 }
 
 static void *init_user_data(const char *root_directory, size_t root_directory_maxncpy)
 {
-  AssetLibraryIndex *library_index = MEM_new<AssetLibraryIndex>(
+  AssetLibraryIndex &library_index = *MEM_new<AssetLibraryIndex>(
       __func__, StringRef(root_directory, BLI_strnlen(root_directory, root_directory_maxncpy)));
-  library_index->collect_preexisting_file_indices();
-  library_index->remove_broken_index_files();
-  return library_index;
+  library_index.collect_preexisting_file_indices();
+  library_index.remove_broken_index_files();
+  return &library_index;
 }
 
 static void free_user_data(void *user_data)

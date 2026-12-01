@@ -46,30 +46,30 @@ static void init_data(ModifierData *md)
 {
   auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(cmd, modifier);
-  modifier::greasepencil::init_influence_data(&cmd->influence, true);
+  modifier::greasepencil::init_influence_data(cmd->influence, true);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *cmd = reinterpret_cast<const GreasePencilColorModifierData *>(md);
-  auto *tcmd = reinterpret_cast<GreasePencilColorModifierData *>(target);
+  const auto &cmd = *reinterpret_cast<const GreasePencilColorModifierData *>(md);
+  auto &tcmd = reinterpret_cast<GreasePencilColorModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tcmd->influence);
+  modifier::greasepencil::free_influence_data(tcmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&cmd->influence, &tcmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(cmd.influence, tcmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&cmd->influence);
+  auto &cmd = *reinterpret_cast<GreasePencilColorModifierData *>(md);
+  modifier::greasepencil::free_influence_data(cmd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&cmd->influence, ob, walk, user_data);
+  auto &cmd = reinterpret_cast<GreasePencilColorModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(cmd.influence, ob, walk, user_data);
 }
 
 static void apply_color_factor(ColorGeometry4f &color,
@@ -93,7 +93,7 @@ static void apply_color_factor(ColorGeometry4f &color,
 
 static void modify_stroke_color(Object &ob,
                                 const GreasePencilColorModifierData &cmd,
-                                bke::CurvesGeometry &curves,
+                                const bke::CurvesGeometry &curves,
                                 const IndexMask &curves_mask,
                                 const MutableSpan<ColorGeometry4f> vertex_colors)
 {
@@ -120,7 +120,7 @@ static void modify_stroke_color(Object &ob,
             const float curve_input = points.size() >= 2 ? (float(i) / float(points.size() - 1)) :
                                                            0.0f;
             const float curve_factor = BKE_curvemapping_evaluateF(
-                cmd.influence.custom_curve, 0, curve_input);
+                *cmd.influence.custom_curve, 0, curve_input);
             factor *= curve_factor;
           }
 
@@ -157,9 +157,9 @@ static void modify_fill_color(Object &ob,
 
 static void modify_drawing(ModifierData &md, const ModifierEvalContext &ctx, Drawing &drawing)
 {
-  auto &cmd = reinterpret_cast<GreasePencilColorModifierData &>(md);
+  const auto &cmd = reinterpret_cast<GreasePencilColorModifierData &>(md);
 
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   IndexMaskMemory mask_memory;
   const IndexMask curves_mask = modifier::greasepencil::get_filtered_stroke_mask(
       ctx.object, curves, cmd.influence, mask_memory);
@@ -185,14 +185,14 @@ static void modify_drawing(ModifierData &md, const ModifierEvalContext &ctx, Dra
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
+  const auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -209,45 +209,45 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "hue", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "saturation", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "value", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "hue", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "saturation", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "value", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, &ptr);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilColor, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *cmd = reinterpret_cast<const GreasePencilColorModifierData *>(md);
+  const auto &cmd = reinterpret_cast<const GreasePencilColorModifierData &>(md);
 
-  writer->write_struct<GreasePencilColorModifierData>(cmd);
-  modifier::greasepencil::write_influence_data(writer, &cmd->influence);
+  writer.write_struct<GreasePencilColorModifierData>(&cmd);
+  modifier::greasepencil::write_influence_data(writer, cmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
+  auto &cmd = reinterpret_cast<GreasePencilColorModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &cmd->influence);
+  modifier::greasepencil::read_influence_data(reader, cmd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilColor = {

@@ -77,7 +77,7 @@ void NodeGroup::DetachChildren()
   _Children.clear();
 }
 
-void NodeGroup::DetachChild(Node *iChild)
+void NodeGroup::DetachChild(const Node *iChild)
 {
   // bool found = false; /* UNUSED. */
   vector<Node *>::iterator node;
@@ -92,7 +92,7 @@ void NodeGroup::DetachChild(Node *iChild)
   }
 }
 
-void NodeGroup::RetrieveChildren(vector<Node *> &oNodes)
+void NodeGroup::RetrieveChildren(vector<Node *> &oNodes) const
 {
   oNodes = _Children;
 }

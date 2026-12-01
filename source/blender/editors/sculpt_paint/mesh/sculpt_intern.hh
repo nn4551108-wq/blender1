@@ -466,12 +466,12 @@ bool color_supported_check(const Scene &scene, Object &object, ReportList *repor
 /**
  * Triggers redraws, updates, and dependency graph tags as necessary after each brush calculation.
  */
-void flush_update_step(bContext *C, UpdateType update_type);
+void flush_update_step(const bContext &C, UpdateType update_type);
 void flush_update_step(ViewContext &vc, Object &object, UpdateType update_type);
 /**
  * Triggers redraws, updates, and dependency graph tags as necessary when a brush stroke finishes.
  */
-void flush_update_done(bContext *C, Object &ob, UpdateType update_type);
+void flush_update_done(const bContext &C, Object &ob, UpdateType update_type);
 void flush_update_done(ViewContext &vc,
                        const wmWindowManager &wm,
                        Object &ob,
@@ -480,7 +480,7 @@ void flush_update_done(ViewContext &vc,
 /**
  * Should be used after modifying the mask or face set IDs.
  */
-void tag_update_overlays(bContext *C);
+void tag_update_overlays(const bContext &C);
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -493,7 +493,7 @@ void tag_update_overlays(bContext *C);
  *
  * TODO: This should be updated to return std::optional<float3>
  */
-std::optional<float3> stroke_get_location_bvh(bContext *C, float2 mval, bool force_original);
+std::optional<float3> stroke_get_location_bvh(const bContext &C, float2 mval, bool force_original);
 std::optional<float3> stroke_get_location_bvh(Depsgraph &depsgraph,
                                               ViewContext &vc,
                                               const Sculpt &sd,
@@ -528,7 +528,7 @@ struct CursorGeometryInfo {
  * Gets the normal, location and active vertex location of the geometry under the cursor. This also
  * updates the active vertex and cursor related data of the SculptSession using the mouse position
  */
-std::optional<CursorGeometryInfo> cursor_geometry_info_update(bContext *C,
+std::optional<CursorGeometryInfo> cursor_geometry_info_update(const bContext &C,
                                                               const float2 &mval,
                                                               bool use_sampled_normal);
 std::optional<CursorGeometryInfo> cursor_geometry_info_update(Depsgraph &depsgraph,
@@ -545,7 +545,7 @@ void geometry_preview_lines_update(Depsgraph &depsgraph,
                                    float radius);
 
 void stroke_modifiers_check(Depsgraph &depsgraph, Object &ob, const Brush *brush);
-float raycast_init(ViewContext *vc,
+float raycast_init(ViewContext &vc,
                    const float2 &mval,
                    float3 &ray_start,
                    float3 &ray_end,
@@ -657,7 +657,7 @@ float brush_plane_offset_get(const Brush &brush, const SculptSession &ss);
  */
 void calc_brush_plane(const Depsgraph &depsgraph,
                       const Brush &brush,
-                      Object &ob,
+                      const Object &ob,
                       const IndexMask &node_mask,
                       float3 &r_area_no,
                       float3 &r_area_co);
@@ -782,7 +782,7 @@ IndexMask gather_nodes(const bke::pbvh::Tree &pbvh,
                        const std::optional<float3> &ray_direction,
                        IndexMaskMemory &memory);
 
-const float *brush_frontface_normal_from_falloff_shape(const SculptSession &ss,
+const float &brush_frontface_normal_from_falloff_shape(const SculptSession &ss,
                                                        char falloff_shape);
 float4x4 cube_tip_init(const Object &ob, const Brush &brush);
 
@@ -792,14 +792,14 @@ void apply_brush_texture(PaintMode paint_mode,
                          const Brush &brush,
                          const float brush_point[3],
                          int thread_id,
-                         float *r_value,
+                         float &r_value,
                          float4 &r_rgba);
 void apply_brush_texture(const SculptSession &ss,
                          const Brush &brush,
                          const MTex &mtex,
                          const float brush_point[3],
                          int thread_id,
-                         float *r_value,
+                         float &r_value,
                          float4 &r_rgba);
 
 /**
@@ -937,7 +937,7 @@ void SCULPT_OT_brush_stroke(wmOperatorType *ot);
 namespace ed::sculpt_paint::expand {
 
 void SCULPT_OT_expand(wmOperatorType *ot);
-void modal_keymap(wmKeyConfig *keyconf);
+void modal_keymap(wmKeyConfig &keyconf);
 
 }  // namespace ed::sculpt_paint::expand
 
@@ -969,8 +969,8 @@ void SCULPT_OT_face_set_polyline_gesture(wmOperatorType *ot);
 
 namespace ed::sculpt_paint {
 
-void mask_overlay_check(bContext &C, wmOperator &op);
-void face_set_overlay_check(bContext &C, wmOperator &op);
+void mask_overlay_check(const bContext &C, wmOperator &op);
+void face_set_overlay_check(const bContext &C, wmOperator &op);
 
 void SCULPT_OT_set_pivot_position(wmOperatorType *ot);
 void SCULPT_OT_paint_mask_extract(wmOperatorType *ot);
@@ -982,7 +982,7 @@ void SCULPT_OT_paint_mask_slice(wmOperatorType *ot);
 namespace ed::sculpt_paint::filter {
 
 void SCULPT_OT_mesh_filter(wmOperatorType *ot);
-wmKeyMap *modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *modal_keymap(wmKeyConfig &keyconf);
 
 }  // namespace ed::sculpt_paint::filter
 

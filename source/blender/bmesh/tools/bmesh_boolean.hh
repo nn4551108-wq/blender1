@@ -16,10 +16,10 @@
 
 namespace blender {
 
-bool BM_mesh_boolean(BMesh *bm,
+bool BM_mesh_boolean(BMesh &bm,
                      Span<std::array<BMLoop *, 3>> looptris,
-                     int (*test_fn)(BMFace *f, void *user_data),
-                     void *user_data,
+                     int (*test_fn)(const BMFace *f, const void *user_data),
+                     const void *user_data,
                      int nshapes,
                      bool use_self,
                      bool keep_hidden,
@@ -36,10 +36,10 @@ bool BM_mesh_boolean(BMesh *bm,
  * TODO: need to ensure that "selected/non-selected" flag of original faces gets propagated
  * to the intersection result faces.
  */
-bool BM_mesh_boolean_knife(BMesh *bm,
+bool BM_mesh_boolean_knife(BMesh &bm,
                            Span<std::array<BMLoop *, 3>> looptris,
-                           int (*test_fn)(BMFace *f, void *user_data),
-                           void *user_data,
+                           int (*test_fn)(const BMFace *f, const void *user_data),
+                           const void *user_data,
                            int nshapes,
                            bool use_self,
                            bool use_separate_all,

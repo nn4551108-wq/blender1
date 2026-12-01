@@ -37,20 +37,20 @@
 
 namespace blender {
 
-wmGesture *WM_gesture_new(wmWindow *window, const ARegion *region, const wmEvent *event, int type)
+wmGesture &WM_gesture_new(wmWindow &window, const ARegion &region, const wmEvent &event, int type)
 {
-  wmGesture *gesture = MEM_new<wmGesture>("new gesture");
+  wmGesture &gesture = *MEM_new<wmGesture>("new gesture");
 
-  BLI_addtail(&window->runtime->gesture, gesture);
+  BLI_addtail(&window.runtime->gesture, &gesture);
 
-  gesture->type = type;
-  gesture->event_type = event->type;
-  gesture->event_modifier = event->modifier;
-  gesture->event_keymodifier = event->keymodifier;
-  gesture->winrct = region->winrct;
-  gesture->user_data.use_free = true; /* Free if user-data is set. */
-  gesture->modal_state = GESTURE_MODAL_NOP;
-  gesture->move = false;
+  gesture.type = type;
+  gesture.event_type = event.type;
+  gesture.event_modifier = event.modifier;
+  gesture.event_keymodifier = event.keymodifier;
+  gesture.winrct = region.winrct;
+  gesture.user_data.use_free = true; /* Free if user-data is set. */
+  gesture.modal_state = GESTURE_MODAL_NOP;
+  gesture.move = false;
 
   int xy[2];
   WM_event_drag_start_xy(event, xy);
@@ -61,54 +61,53 @@ wmGesture *WM_gesture_new(wmWindow *window, const ARegion *region, const wmEvent
            WM_GESTURE_CIRCLE,
            WM_GESTURE_STRAIGHTLINE))
   {
-    rcti *rect = MEM_new_zeroed<rcti>("gesture rect new");
+    rcti &rect = *MEM_new_zeroed<rcti>("gesture rect new");
 
-    gesture->customdata = rect;
-    rect->xmin = xy[0] - gesture->winrct.xmin;
-    rect->ymin = xy[1] - gesture->winrct.ymin;
+    gesture.customdata = &rect;
+    rect.xmin = xy[0] - gesture.winrct.xmin;
+    rect.ymin = xy[1] - gesture.winrct.ymin;
     if (type == WM_GESTURE_CIRCLE) {
       /* Caller is responsible for initializing 'xmax' to radius. */
     }
     else {
-      rect->xmax = xy[0] - gesture->winrct.xmin;
-      rect->ymax = xy[1] - gesture->winrct.ymin;
+      rect.xmax = xy[0] - gesture.winrct.xmin;
+      rect.ymax = xy[1] - gesture.winrct.ymin;
     }
   }
   else if (ELEM(type, WM_GESTURE_LINES, WM_GESTURE_LASSO)) {
-    gesture->lasso_points.reserve(1024);
-    gesture->lasso_points.append(
-        float2(xy[0] - gesture->winrct.xmin, xy[1] - gesture->winrct.ymin));
+    gesture.lasso_points.reserve(1024);
+    gesture.lasso_points.append(float2(xy[0] - gesture.winrct.xmin, xy[1] - gesture.winrct.ymin));
   }
   else if (ELEM(type, WM_GESTURE_POLYLINE)) {
-    gesture->polyline_points.reserve(64);
-    const short2 point(short(xy[0] - gesture->winrct.xmin), short(xy[1] - gesture->winrct.ymin));
-    gesture->polyline_points.append(point);
-    gesture->mval = int2(point);
+    gesture.polyline_points.reserve(64);
+    const short2 point(short(xy[0] - gesture.winrct.xmin), short(xy[1] - gesture.winrct.ymin));
+    gesture.polyline_points.append(point);
+    gesture.mval = int2(point);
   }
 
   return gesture;
 }
 
-void WM_gesture_end(wmWindow *win, wmGesture *gesture)
+void WM_gesture_end(wmWindow &win, wmGesture &gesture)
 {
-  BLI_remlink(&win->runtime->gesture, gesture);
-  MEM_delete(static_cast<rcti *>(gesture->customdata));
-  WM_generic_user_data_free(&gesture->user_data);
-  MEM_delete(gesture->edge_pan_data);
-  MEM_delete(gesture);
+  BLI_remlink(&win.runtime->gesture, &gesture);
+  MEM_delete(static_cast<rcti *>(gesture.customdata));
+  WM_generic_user_data_free(gesture.user_data);
+  MEM_delete(gesture.edge_pan_data);
+  MEM_delete(&gesture);
 }
 
-void WM_gestures_free_all(wmWindow *win)
+void WM_gestures_free_all(wmWindow &win)
 {
-  while (win->runtime->gesture.first()) {
-    WM_gesture_end(win, win->runtime->gesture.first());
+  while (win.runtime->gesture.first()) {
+    WM_gesture_end(win, *win.runtime->gesture.first());
   }
 }
 
-void WM_gestures_remove(wmWindow *win)
+void WM_gestures_remove(wmWindow &win)
 {
-  while (win->runtime->gesture.first()) {
-    WM_gesture_end(win, win->runtime->gesture.first());
+  while (win.runtime->gesture.first()) {
+    WM_gesture_end(win, *win.runtime->gesture.first());
   }
 }
 
@@ -122,9 +121,9 @@ bool WM_gesture_is_modal_first(const wmGesture *gesture)
 
 /* ******************* gesture draw ******************* */
 
-static void wm_gesture_draw_line_active_side(const rcti *rect, const bool flip)
+static void wm_gesture_draw_line_active_side(const rcti &rect, const bool flip)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint shdr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint shdr_col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
@@ -136,8 +135,8 @@ static void wm_gesture_draw_line_active_side(const rcti *rect, const bool flip)
   float gradient_dir[2];
   float gradient_point[2][2];
 
-  const float line_start[2] = {float(rect->xmin), float(rect->ymin)};
-  const float line_end[2] = {float(rect->xmax), float(rect->ymax)};
+  const float line_start[2] = {float(rect.xmin), float(rect.ymin)};
+  const float line_end[2] = {float(rect.xmax), float(rect.ymax)};
   const float color_line_gradient_start[4] = {0.2f, 0.2f, 0.2f, 0.4f};
   const float color_line_gradient_end[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -171,12 +170,12 @@ static void wm_gesture_draw_line_active_side(const rcti *rect, const bool flip)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void wm_gesture_draw_line(wmGesture *gt)
+static void wm_gesture_draw_line(wmGesture &gt)
 {
-  const rcti *rect = static_cast<rcti *>(gt->customdata);
+  const rcti &rect = *static_cast<rcti *>(gt.customdata);
 
-  if (gt->draw_active_side) {
-    wm_gesture_draw_line_active_side(rect, gt->use_flip);
+  if (gt.draw_active_side) {
+    wm_gesture_draw_line_active_side(rect, gt.use_flip);
   }
 
   uint shdr_pos = GPU_vertformat_attr_add(
@@ -194,20 +193,20 @@ static void wm_gesture_draw_line(wmGesture *gt)
   immUniform1f("dash_width", 8.0f);
   immUniform1f("udash_factor", 0.5f);
 
-  float xmin = float(rect->xmin);
-  float ymin = float(rect->ymin);
+  float xmin = float(rect.xmin);
+  float ymin = float(rect.ymin);
 
   immBegin(GPU_PRIM_LINES, 2);
   immVertex2f(shdr_pos, xmin, ymin);
-  immVertex2f(shdr_pos, float(rect->xmax), float(rect->ymax));
+  immVertex2f(shdr_pos, float(rect.xmax), float(rect.ymax));
   immEnd();
 
   immUnbindProgram();
 }
 
-static void wm_gesture_draw_rect(wmGesture *gt)
+static void wm_gesture_draw_rect(const wmGesture &gt)
 {
-  const rcti *rect = static_cast<const rcti *>(gt->customdata);
+  const rcti &rect = *static_cast<const rcti *>(gt.customdata);
 
   uint shdr_pos = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -217,7 +216,7 @@ static void wm_gesture_draw_rect(wmGesture *gt)
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformColor4f(1.0f, 1.0f, 1.0f, 0.05f);
 
-  immRectf(shdr_pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  immRectf(shdr_pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
 
   immUnbindProgram();
 
@@ -238,7 +237,7 @@ static void wm_gesture_draw_rect(wmGesture *gt)
   immUniform1f("udash_factor", 0.5f);
 
   imm_draw_box_wire_2d(
-      shdr_pos, float(rect->xmin), float(rect->ymin), float(rect->xmax), float(rect->ymax));
+      shdr_pos, float(rect.xmin), float(rect.ymin), float(rect.xmax), float(rect.ymax));
 
   immUnbindProgram();
 
@@ -246,9 +245,9 @@ static void wm_gesture_draw_rect(wmGesture *gt)
   // wm_gesture_draw_line(gt);
 }
 
-static void wm_gesture_draw_circle(wmGesture *gt)
+static void wm_gesture_draw_circle(const wmGesture &gt)
 {
-  const rcti *rect = static_cast<const rcti *>(gt->customdata);
+  const rcti &rect = *static_cast<const rcti *>(gt.customdata);
 
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -258,7 +257,7 @@ static void wm_gesture_draw_circle(wmGesture *gt)
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   immUniformColor4f(1.0f, 1.0f, 1.0f, 0.05f);
-  imm_draw_circle_fill_2d(shdr_pos, float(rect->xmin), float(rect->ymin), float(rect->xmax), 40);
+  imm_draw_circle_fill_2d(shdr_pos, float(rect.xmin), float(rect.ymin), float(rect.xmax), 40);
 
   immUnbindProgram();
 
@@ -276,7 +275,7 @@ static void wm_gesture_draw_circle(wmGesture *gt)
   immUniform1f("dash_width", 4.0f);
   immUniform1f("udash_factor", 0.5f);
 
-  imm_draw_circle_wire_2d(shdr_pos, float(rect->xmin), float(rect->ymin), float(rect->xmax), 40);
+  imm_draw_circle_wire_2d(shdr_pos, float(rect.xmin), float(rect.ymin), float(rect.xmax), 40);
 
   immUnbindProgram();
 }
@@ -288,24 +287,24 @@ struct LassoFillData {
 
 static void draw_filled_lasso_px_cb(int x, int x_end, int y, void *user_data)
 {
-  LassoFillData *data = static_cast<LassoFillData *>(user_data);
-  uchar *col = &(data->px[(y * data->width) + x]);
+  LassoFillData &data = *static_cast<LassoFillData *>(user_data);
+  uchar *col = &(data.px[(y * data.width) + x]);
   memset(col, 0x10, x_end - x);
 }
 
-static void draw_filled_lasso(wmGesture *gt, const int2 *lasso_pt_extra)
+static void draw_filled_lasso(const wmGesture &gt, const int2 *lasso_pt_extra)
 {
   Vector<int2> mcoords;
   rcti rect;
   const float red[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 
-  if (gt->type == WM_GESTURE_POLYLINE) {
-    for (const short2 &point : gt->polyline_points) {
+  if (gt.type == WM_GESTURE_POLYLINE) {
+    for (const short2 &point : gt.polyline_points) {
       mcoords.append(int2(point));
     }
   }
   else {
-    for (const float2 &point : gt->lasso_points) {
+    for (const float2 &point : gt.lasso_points) {
       mcoords.append(int2(point));
     }
   }
@@ -314,16 +313,16 @@ static void draw_filled_lasso(wmGesture *gt, const int2 *lasso_pt_extra)
     mcoords.append(*lasso_pt_extra);
   }
 
-  BLI_lasso_boundbox(&rect, mcoords);
+  BLI_lasso_boundbox(rect, mcoords);
 
-  BLI_rcti_translate(&rect, gt->winrct.xmin, gt->winrct.ymin);
-  BLI_rcti_isect(&gt->winrct, &rect, &rect);
-  BLI_rcti_translate(&rect, -gt->winrct.xmin, -gt->winrct.ymin);
+  BLI_rcti_translate(rect, gt.winrct.xmin, gt.winrct.ymin);
+  BLI_rcti_isect(&gt.winrct, rect, &rect);
+  BLI_rcti_translate(rect, -gt.winrct.xmin, -gt.winrct.ymin);
 
   /* Highly unlikely this will fail, but could crash if (mcoords_len == 0). */
-  if (BLI_rcti_is_empty(&rect) == false) {
+  if (BLI_rcti_is_empty(rect) == false) {
     const int w = BLI_rcti_size_x(&rect);
-    const int h = BLI_rcti_size_y(&rect);
+    const int h = BLI_rcti_size_y(rect);
     uchar *pixel_buf = MEM_new_array_zeroed<uchar>(size_t(w) * size_t(h), __func__);
     LassoFillData lasso_fill_data = {pixel_buf, w};
 
@@ -339,7 +338,7 @@ static void draw_filled_lasso(wmGesture *gt, const int2 *lasso_pt_extra)
 
     PixelBitmapDrawer drawer(GPU_SHADER_2D_IMAGE_SHUFFLE_COLOR);
     GPU_shader_uniform_float_ex(
-        drawer.shader_get(), GPU_shader_get_uniform(drawer.shader_get(), "shuffle"), 4, 1, red);
+        *drawer.shader_get(), GPU_shader_get_uniform(*drawer.shader_get(), "shuffle"), 4, 1, red);
     drawer.draw(rect.xmin,
                 rect.ymin,
                 w,
@@ -359,10 +358,10 @@ static void draw_filled_lasso(wmGesture *gt, const int2 *lasso_pt_extra)
 
 /* TODO: Extract this common functionality so it can be shared between Sculpt brushes, the annotate
  * tool, and this common logic. */
-static void draw_lasso_smooth_stroke_indicator(wmGesture *gt, const uint shdr_pos)
+static void draw_lasso_smooth_stroke_indicator(const wmGesture &gt, const uint shdr_pos)
 {
-  const float last_x = gt->lasso_points.last().x;
-  const float last_y = gt->lasso_points.last().y;
+  const float last_x = gt.lasso_points.last().x;
+  const float last_y = gt.lasso_points.last().y;
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_line_smooth(true);
@@ -375,18 +374,18 @@ static void draw_lasso_smooth_stroke_indicator(wmGesture *gt, const uint shdr_po
 
   /* Draw Inner Ring */
   immUniformColor4f(color[0], color[1], color[2], 0.8f);
-  imm_draw_circle_wire_2d(shdr_pos, gt->mval.x, gt->mval.y, radius, 40);
+  imm_draw_circle_wire_2d(shdr_pos, gt.mval.x, gt.mval.y, radius, 40);
 
   /* Draw Outer Ring: Dark color for contrast on light backgrounds (e.g. gray on white) */
   float darkcolor[3];
   mul_v3_v3fl(darkcolor, color, 0.40f);
   immUniformColor4f(darkcolor[0], darkcolor[1], darkcolor[2], 0.8f);
-  imm_draw_circle_wire_2d(shdr_pos, gt->mval.x, gt->mval.y, radius + 1, 40);
+  imm_draw_circle_wire_2d(shdr_pos, gt.mval.x, gt.mval.y, radius + 1, 40);
 
   /* Draw line from the last saved position to the current mouse position. */
   immUniformColor4f(color[0], color[1], color[2], 0.8f);
   immBegin(GPU_PRIM_LINES, 2);
-  immVertex2f(shdr_pos, gt->mval.x, gt->mval.y);
+  immVertex2f(shdr_pos, gt.mval.x, gt.mval.y);
   immVertex2f(shdr_pos, last_x, last_y);
   immEnd();
 
@@ -395,13 +394,13 @@ static void draw_lasso_smooth_stroke_indicator(wmGesture *gt, const uint shdr_po
   immUnbindProgram();
 }
 
-static void wm_gesture_draw_lasso(wmGesture *gt, bool filled)
+static void wm_gesture_draw_lasso(const wmGesture &gt, bool filled)
 {
   if (filled) {
     draw_filled_lasso(gt, nullptr);
   }
 
-  const int numverts = int(gt->lasso_points.size());
+  const int numverts = int(gt.lasso_points.size());
 
   /* Nothing to draw, do early output. */
   if (numverts < 2) {
@@ -423,16 +422,16 @@ static void wm_gesture_draw_lasso(wmGesture *gt, bool filled)
   immUniform1f("dash_width", 2.0f);
   immUniform1f("udash_factor", 0.5f);
 
-  immBegin((gt->type == WM_GESTURE_LASSO) ? GPU_PRIM_LINE_LOOP : GPU_PRIM_LINE_STRIP, numverts);
+  immBegin((gt.type == WM_GESTURE_LASSO) ? GPU_PRIM_LINE_LOOP : GPU_PRIM_LINE_STRIP, numverts);
 
-  for (const float2 &point : gt->lasso_points) {
+  for (const float2 &point : gt.lasso_points) {
     immVertex2f(shdr_pos, point.x, point.y);
   }
 
   immEnd();
   immUnbindProgram();
 
-  if (gt->use_smooth) {
+  if (gt.use_smooth) {
     draw_lasso_smooth_stroke_indicator(gt, shdr_pos);
   }
 }
@@ -467,11 +466,11 @@ static void draw_start_vertex_circle(const wmGesture &gt, const uint shdr_pos)
   }
 }
 
-static void wm_gesture_draw_polyline(wmGesture *gt)
+static void wm_gesture_draw_polyline(const wmGesture &gt)
 {
-  draw_filled_lasso(gt, &gt->mval);
+  draw_filled_lasso(gt, &gt.mval);
 
-  const int numverts = int(gt->polyline_points.size()) + 1;
+  const int numverts = int(gt.polyline_points.size()) + 1;
   if (numverts < 2) {
     return;
   }
@@ -493,21 +492,21 @@ static void wm_gesture_draw_polyline(wmGesture *gt)
 
   immBegin(GPU_PRIM_LINE_LOOP, numverts);
 
-  for (const short2 &point : gt->polyline_points) {
+  for (const short2 &point : gt.polyline_points) {
     immVertex2f(shdr_pos, float(point.x), float(point.y));
   }
-  immVertex2f(shdr_pos, float(gt->mval.x), float(gt->mval.y));
+  immVertex2f(shdr_pos, float(gt.mval.x), float(gt.mval.y));
 
   immEnd();
 
   immUnbindProgram();
 
-  draw_start_vertex_circle(*gt, shdr_pos);
+  draw_start_vertex_circle(gt, shdr_pos);
 }
 
-static void wm_gesture_draw_cross(const wmWindow *win, const wmGesture *gt)
+static void wm_gesture_draw_cross(const wmWindow &win, const wmGesture &gt)
 {
-  const rcti *rect = static_cast<const rcti *>(gt->customdata);
+  const rcti &rect = *static_cast<const rcti *>(gt.customdata);
   const int2 win_size = WM_window_native_pixel_size(win);
 
   float x1, x2, y1, y2;
@@ -529,18 +528,18 @@ static void wm_gesture_draw_cross(const wmWindow *win, const wmGesture *gt)
 
   immBegin(GPU_PRIM_LINES, 4);
 
-  x1 = float(rect->xmin - win_size[0]);
-  y1 = float(rect->ymin);
-  x2 = float(rect->xmin + win_size[0]);
+  x1 = float(rect.xmin - win_size[0]);
+  y1 = float(rect.ymin);
+  x2 = float(rect.xmin + win_size[0]);
   y2 = y1;
 
   immVertex2f(shdr_pos, x1, y1);
   immVertex2f(shdr_pos, x2, y2);
 
-  x1 = float(rect->xmin);
-  y1 = float(rect->ymin - win_size[1]);
+  x1 = float(rect.xmin);
+  y1 = float(rect.ymin - win_size[1]);
   x2 = x1;
-  y2 = float(rect->ymin + win_size[1]);
+  y2 = float(rect.ymin + win_size[1]);
 
   immVertex2f(shdr_pos, x1, y1);
   immVertex2f(shdr_pos, x2, y2);
@@ -550,45 +549,45 @@ static void wm_gesture_draw_cross(const wmWindow *win, const wmGesture *gt)
   immUnbindProgram();
 }
 
-void wm_gesture_draw(wmWindow *win)
+void wm_gesture_draw(wmWindow &win)
 {
-  wmGesture *gt = win->runtime->gesture.first();
+  wmGesture *gt = win.runtime->gesture.first();
 
   GPU_line_width(1.0f);
   for (; gt; gt = gt->next) {
     /* All in sub-window space. */
-    wmViewport(&gt->winrct);
+    wmViewport(gt->winrct);
 
     if (gt->type == WM_GESTURE_RECT) {
-      wm_gesture_draw_rect(gt);
+      wm_gesture_draw_rect(*gt);
     }
     else if (gt->type == WM_GESTURE_CIRCLE) {
-      wm_gesture_draw_circle(gt);
+      wm_gesture_draw_circle(*gt);
     }
     else if (gt->type == WM_GESTURE_CROSS_RECT) {
       if (gt->is_active) {
-        wm_gesture_draw_rect(gt);
+        wm_gesture_draw_rect(*gt);
       }
       else {
-        wm_gesture_draw_cross(win, gt);
+        wm_gesture_draw_cross(win, *gt);
       }
     }
     else if (gt->type == WM_GESTURE_LINES) {
-      wm_gesture_draw_lasso(gt, false);
+      wm_gesture_draw_lasso(*gt, false);
     }
     else if (gt->type == WM_GESTURE_LASSO) {
-      wm_gesture_draw_lasso(gt, true);
+      wm_gesture_draw_lasso(*gt, true);
     }
     else if (gt->type == WM_GESTURE_STRAIGHTLINE) {
-      wm_gesture_draw_line(gt);
+      wm_gesture_draw_line(*gt);
     }
     else if (gt->type == WM_GESTURE_POLYLINE) {
-      wm_gesture_draw_polyline(gt);
+      wm_gesture_draw_polyline(*gt);
     }
   }
 }
 
-void wm_gesture_tag_redraw(wmWindow *win)
+void wm_gesture_tag_redraw(const wmWindow *win)
 {
   bScreen *screen = WM_window_get_active_screen(win);
 

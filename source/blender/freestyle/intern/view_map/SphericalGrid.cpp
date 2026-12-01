@@ -53,7 +53,7 @@ void SphericalGrid::Cell::indexPolygons()
 // Iterator
 //////////////////
 
-SphericalGrid::Iterator::Iterator(SphericalGrid &grid, Vec3r &center, real /*epsilon*/)
+SphericalGrid::Iterator::Iterator(SphericalGrid &grid, const Vec3r &center, real /*epsilon*/)
     : _target(SphericalGrid::Transform::sphericalProjection(center)), _foundOccludee(false)
 {
   // Find target cell
@@ -74,9 +74,9 @@ SphericalGrid::Iterator::Iterator(SphericalGrid &grid, Vec3r &center, real /*eps
 /////////////////
 
 SphericalGrid::SphericalGrid(OccluderSource &source,
-                             GridDensityProvider &density,
-                             ViewMap *viewMap,
-                             Vec3r &viewpoint,
+                             const GridDensityProvider &density,
+                             ViewMap &viewMap,
+                             const Vec3r &viewpoint,
                              bool enableQI)
     : _viewpoint(viewpoint), _enableQI(enableQI)
 {
@@ -102,9 +102,9 @@ SphericalGrid::SphericalGrid(OccluderSource &source,
 
 SphericalGrid::~SphericalGrid() = default;
 
-void SphericalGrid::assignCells(OccluderSource & /*source*/,
-                                GridDensityProvider &density,
-                                ViewMap *viewMap)
+void SphericalGrid::assignCells(const OccluderSource & /*source*/,
+                                const GridDensityProvider &density,
+                                ViewMap &viewMap)
 {
   _cellSize = density.cellSize();
   _cellsX = density.cellsX();
@@ -124,7 +124,7 @@ void SphericalGrid::assignCells(OccluderSource & /*source*/,
   }
 
   // Identify cells that will be used, and set the dimensions for each
-  ViewMap::fedges_container &fedges = viewMap->FEdges();
+  ViewMap::fedges_container &fedges = viewMap.FEdges();
   for (ViewMap::fedges_container::iterator f = fedges.begin(), fend = fedges.end(); f != fend; ++f)
   {
     if ((*f)->isInImage()) {
@@ -142,8 +142,8 @@ void SphericalGrid::assignCells(OccluderSource & /*source*/,
         height = _cellSize;
 
         // Initialize cell
-        Cell *b = _cells[i * _cellsY + j] = new Cell();
-        b->setDimensions(x, y, width, height);
+        Cell &b = *(_cells[i * _cellsY + j] = new Cell());
+        b.setDimensions(x, y, width, height);
       }
     }
   }
@@ -187,7 +187,7 @@ void SphericalGrid::reorganizeCells()
   }
 }
 
-void SphericalGrid::getCellCoordinates(const Vec3r &point, uint &x, uint &y)
+void SphericalGrid::getCellCoordinates(const Vec3r &point, uint &x, uint &y) const
 {
   x = min(_cellsX - 1, uint(floor(max(double(0.0f), point[0] - _cellOrigin[0]) / _cellSize)));
   y = min(_cellsY - 1, uint(floor(max(double(0.0f), point[1] - _cellOrigin[1]) / _cellSize)));

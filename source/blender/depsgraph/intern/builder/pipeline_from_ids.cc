@@ -25,7 +25,7 @@ class DepsgraphFromIDsFilter {
     ids_.add_multiple(ids);
   }
 
-  bool contains(ID *id)
+  bool contains(ID *id) const
   {
     return ids_.contains(id);
   }
@@ -44,9 +44,9 @@ class DepsgraphFromIDsNodeBuilder : public DepsgraphNodeBuilder {
   {
   }
 
-  bool need_pull_base_into_graph(const Base *base) override
+  bool need_pull_base_into_graph(const Base &base) override
   {
-    if (!filter_.contains(&base->object->id)) {
+    if (!filter_.contains(&base.object->id)) {
       return false;
     }
     return DepsgraphNodeBuilder::need_pull_base_into_graph(base);
@@ -66,9 +66,9 @@ class DepsgraphFromIDsRelationBuilder : public DepsgraphRelationBuilder {
   {
   }
 
-  bool need_pull_base_into_graph(const Base *base) override
+  bool need_pull_base_into_graph(const Base &base) override
   {
-    if (!filter_.contains(&base->object->id)) {
+    if (!filter_.contains(&base.object->id)) {
       return false;
     }
     return DepsgraphRelationBuilder::need_pull_base_into_graph(base);
@@ -98,7 +98,7 @@ std::unique_ptr<DepsgraphRelationBuilder> FromIDsBuilderPipeline::construct_rela
 
 void FromIDsBuilderPipeline::build_nodes(DepsgraphNodeBuilder &node_builder)
 {
-  node_builder.build_view_layer(scene_, view_layer_, DEG_ID_LINKED_DIRECTLY);
+  node_builder.build_view_layer(*scene_, *view_layer_, DEG_ID_LINKED_DIRECTLY);
   for (ID *id : ids_) {
     node_builder.build_id(id, true);
   }
@@ -106,7 +106,7 @@ void FromIDsBuilderPipeline::build_nodes(DepsgraphNodeBuilder &node_builder)
 
 void FromIDsBuilderPipeline::build_relations(DepsgraphRelationBuilder &relation_builder)
 {
-  relation_builder.build_view_layer(scene_, view_layer_, DEG_ID_LINKED_DIRECTLY);
+  relation_builder.build_view_layer(*scene_, *view_layer_, DEG_ID_LINKED_DIRECTLY);
   for (ID *id : ids_) {
     relation_builder.build_id(id);
   }

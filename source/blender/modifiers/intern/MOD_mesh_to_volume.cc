@@ -38,64 +38,64 @@ namespace blender {
 
 static void init_data(ModifierData *md)
 {
-  MeshToVolumeModifierData *mvmd = reinterpret_cast<MeshToVolumeModifierData *>(md);
-  mvmd->object = nullptr;
-  mvmd->resolution_mode = MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_AMOUNT;
-  mvmd->voxel_size = 0.1f;
-  mvmd->voxel_amount = 32;
-  mvmd->interior_band_width = 0.2f;
-  mvmd->density = 1.0f;
+  MeshToVolumeModifierData &mvmd = *reinterpret_cast<MeshToVolumeModifierData *>(md);
+  mvmd.object = nullptr;
+  mvmd.resolution_mode = MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_AMOUNT;
+  mvmd.voxel_size = 0.1f;
+  mvmd.voxel_amount = 32;
+  mvmd.interior_band_width = 0.2f;
+  mvmd.density = 1.0f;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  MeshToVolumeModifierData *mvmd = reinterpret_cast<MeshToVolumeModifierData *>(md);
-  DEG_add_depends_on_transform_relation(ctx->node, "Mesh to Volume Modifier");
-  if (mvmd->object) {
+  const MeshToVolumeModifierData &mvmd = reinterpret_cast<MeshToVolumeModifierData &>(md);
+  DEG_add_depends_on_transform_relation(ctx.node, "Mesh to Volume Modifier");
+  if (mvmd.object) {
     DEG_add_object_relation(
-        ctx->node, mvmd->object, DEG_OB_COMP_GEOMETRY, "Mesh to Volume Modifier");
+        ctx.node, *mvmd.object, DEG_OB_COMP_GEOMETRY, "Mesh to Volume Modifier");
     DEG_add_object_relation(
-        ctx->node, mvmd->object, DEG_OB_COMP_TRANSFORM, "Mesh to Volume Modifier");
+        ctx.node, *mvmd.object, DEG_OB_COMP_TRANSFORM, "Mesh to Volume Modifier");
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  MeshToVolumeModifierData *mvmd = reinterpret_cast<MeshToVolumeModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&mvmd->object), IDWALK_CB_NOP);
+  MeshToVolumeModifierData &mvmd = reinterpret_cast<MeshToVolumeModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mvmd.object), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
-  MeshToVolumeModifierData *mvmd = static_cast<MeshToVolumeModifierData *>(ptr->data);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
+  const MeshToVolumeModifierData &mvmd = *static_cast<MeshToVolumeModifierData *>(ptr.data);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "density", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "density", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   {
     ui::Layout &col = layout.column(false);
-    col.prop(ptr, "interior_band_width", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "interior_band_width", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   {
     ui::Layout &col = layout.column(false);
-    col.prop(ptr, "resolution_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    if (mvmd->resolution_mode == MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_AMOUNT) {
-      col.prop(ptr, "voxel_amount", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "resolution_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (mvmd.resolution_mode == MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_AMOUNT) {
+      col.prop(&ptr, "voxel_amount", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
     else {
-      col.prop(ptr, "voxel_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      col.prop(&ptr, "voxel_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_MeshToVolume, panel_draw);
 }
@@ -105,17 +105,17 @@ static Volume *mesh_to_volume(ModifierData *md,
                               Volume *input_volume)
 {
 #ifdef WITH_OPENVDB
-  MeshToVolumeModifierData *mvmd = reinterpret_cast<MeshToVolumeModifierData *>(md);
-  Object *object_to_convert = mvmd->object;
+  MeshToVolumeModifierData &mvmd = *reinterpret_cast<MeshToVolumeModifierData *>(md);
+  Object *object_to_convert = mvmd.object;
 
   if (object_to_convert == nullptr) {
     return input_volume;
   }
-  Mesh *mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(object_to_convert);
+  Mesh *mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(*object_to_convert);
   if (mesh == nullptr) {
     return input_volume;
   }
-  BKE_mesh_wrapper_ensure_mdata(mesh);
+  BKE_mesh_wrapper_ensure_mdata(*mesh);
   if (mesh->verts_num == 0) {
     return input_volume;
   }
@@ -123,15 +123,15 @@ static Volume *mesh_to_volume(ModifierData *md,
   const float4x4 mesh_to_own_object_space_transform = ctx->object->world_to_object() *
                                                       object_to_convert->object_to_world();
   geometry::MeshToVolumeResolution resolution;
-  resolution.mode = (MeshToVolumeModifierResolutionMode)mvmd->resolution_mode;
+  resolution.mode = (MeshToVolumeModifierResolutionMode)mvmd.resolution_mode;
   if (resolution.mode == MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_AMOUNT) {
-    resolution.settings.voxel_amount = mvmd->voxel_amount;
+    resolution.settings.voxel_amount = mvmd.voxel_amount;
     if (resolution.settings.voxel_amount < 1.0f) {
       return input_volume;
     }
   }
   else if (resolution.mode == MESH_TO_VOLUME_RESOLUTION_MODE_VOXEL_SIZE) {
-    resolution.settings.voxel_size = mvmd->voxel_size;
+    resolution.settings.voxel_size = mvmd.voxel_size;
     if (resolution.settings.voxel_size < 1e-5f) {
       return input_volume;
     }
@@ -150,7 +150,7 @@ static Volume *mesh_to_volume(ModifierData *md,
     volume = BKE_id_new_nomain<Volume>("Volume");
   }
   else {
-    volume = BKE_volume_new_for_eval(input_volume);
+    volume = &BKE_volume_new_for_eval(*input_volume);
   }
 
   /* Convert mesh to grid and add to volume. */
@@ -161,26 +161,26 @@ static Volume *mesh_to_volume(ModifierData *md,
                                           mesh->corner_tris(),
                                           mesh_to_own_object_space_transform,
                                           voxel_size,
-                                          mvmd->interior_band_width,
-                                          mvmd->density);
+                                          mvmd.interior_band_width,
+                                          mvmd.density);
 
   return volume;
 
 #else
   UNUSED_VARS(md);
-  BKE_modifier_set_error(ctx->object, md, "Compiled without OpenVDB");
+  BKE_modifier_set_error(ctx->object, *md, "Compiled without OpenVDB");
   return input_volume;
 #endif
 }
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  Volume *input_volume = geometry_set->get_volume_for_write();
+  Volume *input_volume = geometry_set.get_volume_for_write();
   Volume *result_volume = mesh_to_volume(md, ctx, input_volume);
   if (result_volume != input_volume) {
-    geometry_set->replace_volume(result_volume);
+    geometry_set.replace_volume(result_volume);
   }
 }
 

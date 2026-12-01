@@ -52,17 +52,17 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
   RNA_float_get_array(op->ptr, "center", cent);
   RNA_float_get_array(op->ptr, "axis", axis);
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
 
-    if (bm->totvertsel < 2) {
-      if (bm->totvertsel == 0) {
+    if (bm.totvertsel < 2) {
+      if (bm.totvertsel == 0) {
         objects_empty_len++;
       }
       continue;
@@ -77,7 +77,7 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
     v1 = nullptr;
     v2 = nullptr;
 
-    BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
       valence = 0;
       BM_ITER_ELEM (eed, &eiter, eve, BM_EDGES_OF_VERT) {
         if (BM_elem_flag_test(eed, BM_ELEM_SELECT)) {
@@ -118,7 +118,7 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
 
     BMOperator spinop;
     if (!EDBM_op_init(
-            bm,
+            &bm,
             &spinop,
             op,
             "spin geom=%hvef cent=%v axis=%v dvec=%v steps=%i angle=%f space=%m4 use_duplicate=%b",
@@ -134,12 +134,12 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BMO_op_exec(bm, &spinop);
-    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+    BMO_op_exec(bm, spinop);
+    EDBM_flag_disable_all(&bm, BM_ELEM_SELECT);
     BMO_slot_buffer_hflag_enable(
-        bm, spinop.slots_out, "geom_last.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
+        &bm, spinop.slots_out, "geom_last.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
 
-    if (!EDBM_op_finish(bm, &spinop, op, true)) {
+    if (!EDBM_op_finish(bm, spinop, op, true)) {
       continue;
     }
 
@@ -147,7 +147,7 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (failed_axis_len == objects.size() - objects_empty_len) {
@@ -163,8 +163,8 @@ static wmOperatorStatus edbm_screw_exec(bContext *C, wmOperator *op)
 /* get center and axis, in global coords */
 static wmOperatorStatus edbm_screw_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  RegionView3D *rv3d = ED_view3d_context_rv3d(C);
+  const Scene *scene = CTX_data_scene(C);
+  const RegionView3D *rv3d = ED_view3d_context_rv3d(*C);
 
   PropertyRNA *prop;
   prop = RNA_struct_find_property(op->ptr, "center");

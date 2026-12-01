@@ -17,7 +17,7 @@
 namespace blender::ed::outliner {
 
 TreeElementEditBone::TreeElementEditBone(TreeElement &legacy_te,
-                                         ID & /*armature_id*/,
+                                         const ID & /*armature_id*/,
                                          EditBone &ebone)
     : AbstractTreeElement(legacy_te) /*, armature_id_(armature_id)*/, ebone_(ebone)
 {

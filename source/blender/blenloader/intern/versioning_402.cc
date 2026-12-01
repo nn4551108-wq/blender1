@@ -58,38 +58,38 @@ namespace blender {
  * Change animation/drivers from "collections[..." to "collections_all[..." so
  * they remain stable when the bone collection hierarchy structure changes.
  */
-static void version_bonecollection_anim(FCurve *fcurve)
+static void version_bonecollection_anim(FCurve &fcurve)
 {
-  const StringRef rna_path = fcurve->rna_path();
+  const StringRef rna_path = fcurve.rna_path();
   constexpr char const *rna_path_prefix = "collections[";
   if (!rna_path.startswith(rna_path_prefix)) {
     return;
   }
 
   const std::string path_remainder(rna_path.drop_known_prefix(rna_path_prefix));
-  fcurve->rna_path_set_move(BLI_sprintfN("collections_all[%s", path_remainder.c_str()));
+  fcurve.rna_path_set_move(BLI_sprintfN("collections_all[%s", path_remainder.c_str()));
 }
 
-static void versioning_eevee_shadow_settings(Object *object)
+static void versioning_eevee_shadow_settings(Object &object)
 {
   /* EEVEE no longer uses the Material::blend_shadow property.
    * Instead, it uses Object::visibility_flag for disabling shadow casting. */
 
-  short *material_len = BKE_object_material_len_p(object);
+  const short *material_len = BKE_object_material_len_p(object);
   if (!material_len) {
     return;
   }
 
   bool hide_shadows = *material_len > 0;
   for (int i : IndexRange(*material_len)) {
-    Material *material = BKE_object_material_get(object, i + 1);
+    const Material *material = BKE_object_material_get(&object, i + 1);
     if (!material || material->blend_shadow != MA_BS_NONE) {
       hide_shadows = false;
     }
   }
 
   /* Enable the hide_shadow flag only if there's not any shadow casting material. */
-  SET_FLAG_FROM_TEST(object->visibility_flag, hide_shadows, OB_HIDE_SHADOW);
+  SET_FLAG_FROM_TEST(object.visibility_flag, hide_shadows, OB_HIDE_SHADOW);
 }
 
 /**
@@ -207,12 +207,12 @@ static AlphaSource versioning_eevee_alpha_source_get(bNodeSocket *socket, int de
     return AlphaSource::opaque();
   }
 
-  bNode *node = socket->link->fromnode;
+  bNode &node = *socket->link->fromnode;
 
-  switch (node->type_legacy) {
+  switch (node.type_legacy) {
     case NODE_REROUTE: {
       return versioning_eevee_alpha_source_get(
-          static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 0)), depth + 1);
+          static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 0)), depth + 1);
     }
 
     case NODE_GROUP: {
@@ -220,9 +220,9 @@ static AlphaSource versioning_eevee_alpha_source_get(bNodeSocket *socket, int de
     }
 
     case SH_NODE_BSDF_TRANSPARENT: {
-      bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Color"_ustr);
-      if (socket->link == nullptr) {
-        float *socket_color_value = version_cycles_node_socket_rgba_value(socket);
+      bNodeSocket &socket = *bke::node_find_socket(node, SOCK_IN, "Color"_ustr);
+      if (socket.link == nullptr) {
+        const float *socket_color_value = version_cycles_node_socket_rgba_value(socket);
         if ((socket_color_value[0] == 0.0f) && (socket_color_value[1] == 0.0f) &&
             (socket_color_value[2] == 0.0f))
         {
@@ -231,21 +231,21 @@ static AlphaSource versioning_eevee_alpha_source_get(bNodeSocket *socket, int de
         if ((socket_color_value[0] == 1.0f) && (socket_color_value[1] == 1.0f) &&
             (socket_color_value[2] == 1.0f))
         {
-          return AlphaSource::fully_transparent(socket, true);
+          return AlphaSource::fully_transparent(&socket, true);
         }
       }
-      return AlphaSource::alpha_source(socket, true);
+      return AlphaSource::alpha_source(&socket, true);
     }
 
     case SH_NODE_MIX_SHADER: {
-      bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Fac"_ustr);
+      bNodeSocket &socket = *bke::node_find_socket(node, SOCK_IN, "Fac"_ustr);
       AlphaSource src0 = versioning_eevee_alpha_source_get(
-          static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1)), depth + 1);
+          static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 1)), depth + 1);
       AlphaSource src1 = versioning_eevee_alpha_source_get(
-          static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2)), depth + 1);
+          static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 2)), depth + 1);
 
-      if (socket->link == nullptr) {
-        float socket_float_value = *version_cycles_node_socket_float_value(socket);
+      if (socket.link == nullptr) {
+        float socket_float_value = version_cycles_node_socket_float_value(socket);
         if (socket_float_value == 0.0f) {
           return src0;
         }
@@ -253,43 +253,43 @@ static AlphaSource versioning_eevee_alpha_source_get(bNodeSocket *socket, int de
           return src1;
         }
       }
-      return AlphaSource::mix(src0, src1, socket);
+      return AlphaSource::mix(src0, src1, &socket);
     }
 
     case SH_NODE_ADD_SHADER: {
       AlphaSource src0 = versioning_eevee_alpha_source_get(
-          static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 0)), depth + 1);
+          static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 0)), depth + 1);
       AlphaSource src1 = versioning_eevee_alpha_source_get(
-          static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1)), depth + 1);
+          static_cast<bNodeSocket *>(BLI_findlink(&node.inputs, 1)), depth + 1);
       return AlphaSource::add(src0, src1);
     }
 
     case SH_NODE_BSDF_PRINCIPLED: {
-      bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Alpha"_ustr);
-      if (socket->link == nullptr) {
-        float socket_value = *version_cycles_node_socket_float_value(socket);
+      bNodeSocket &socket = *bke::node_find_socket(node, SOCK_IN, "Alpha"_ustr);
+      if (socket.link == nullptr) {
+        float socket_value = version_cycles_node_socket_float_value(socket);
         if (socket_value == 0.0f) {
-          return AlphaSource::fully_transparent(socket);
+          return AlphaSource::fully_transparent(&socket);
         }
         if (socket_value == 1.0f) {
           return AlphaSource::opaque();
         }
       }
-      return AlphaSource::alpha_source(socket);
+      return AlphaSource::alpha_source(&socket);
     }
 
     case SH_NODE_EEVEE_SPECULAR: {
-      bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Transparency"_ustr);
-      if (socket->link == nullptr) {
-        float socket_value = *version_cycles_node_socket_float_value(socket);
+      bNodeSocket &socket = *bke::node_find_socket(node, SOCK_IN, "Transparency"_ustr);
+      if (socket.link == nullptr) {
+        float socket_value = version_cycles_node_socket_float_value(socket);
         if (socket_value == 0.0f) {
-          return AlphaSource::fully_transparent(socket, true);
+          return AlphaSource::fully_transparent(&socket, true);
         }
         if (socket_value == 1.0f) {
           return AlphaSource::opaque();
         }
       }
-      return AlphaSource::alpha_source(socket, true);
+      return AlphaSource::alpha_source(&socket, true);
     }
 
     default:
@@ -305,7 +305,7 @@ static AlphaSource versioning_eevee_alpha_source_get(bNodeSocket *socket, int de
  *
  * Only handles the closure tree from the output node.
  */
-static bool versioning_eevee_material_blend_mode_settings(bNodeTree *ntree, float threshold)
+static bool versioning_eevee_material_blend_mode_settings(bNodeTree &ntree, float threshold)
 {
   bNode *output_node = version_eevee_output_node_get(ntree, SH_NODE_OUTPUT_MATERIAL);
   if (output_node == nullptr) {
@@ -325,7 +325,7 @@ static bool versioning_eevee_material_blend_mode_settings(bNodeTree *ntree, floa
   bool is_opaque = (threshold == 2.0f);
   if (is_opaque) {
     if (alpha.socket->link != nullptr) {
-      bke::node_remove_link(ntree, *alpha.socket->link);
+      bke::node_remove_link(&ntree, *alpha.socket->link);
     }
 
     float value = (alpha.is_transparency) ? 0.0f : 1.0f;
@@ -333,45 +333,45 @@ static bool versioning_eevee_material_blend_mode_settings(bNodeTree *ntree, floa
 
     /* Set default value to opaque. */
     if (alpha.socket->type == SOCK_RGBA) {
-      copy_v4_v4(version_cycles_node_socket_rgba_value(alpha.socket), values);
+      copy_v4_v4(version_cycles_node_socket_rgba_value(*alpha.socket), values);
     }
     else {
-      *version_cycles_node_socket_float_value(alpha.socket) = value;
+      version_cycles_node_socket_float_value(*alpha.socket) = value;
     }
   }
   else {
     if (alpha.socket->link != nullptr) {
       /* Insert math node. */
-      bNode *to_node = alpha.socket->link->tonode;
-      bNode *from_node = alpha.socket->link->fromnode;
-      bNodeSocket *to_socket = alpha.socket->link->tosock;
-      bNodeSocket *from_socket = alpha.socket->link->fromsock;
-      bke::node_remove_link(ntree, *alpha.socket->link);
+      bNode &to_node = *alpha.socket->link->tonode;
+      bNode &from_node = *alpha.socket->link->fromnode;
+      bNodeSocket &to_socket = *alpha.socket->link->tosock;
+      bNodeSocket &from_socket = *alpha.socket->link->fromsock;
+      bke::node_remove_link(&ntree, *alpha.socket->link);
 
-      bNode *math_node = bke::node_add_node(nullptr, *ntree, "ShaderNodeMath"_ustr);
-      math_node->custom1 = NODE_MATH_GREATER_THAN;
-      math_node->flag |= NODE_COLLAPSED;
-      math_node->parent = to_node->parent;
-      math_node->locx_legacy = to_node->locx_legacy - math_node->width - 30;
-      math_node->locy_legacy = min_ff(to_node->locy_legacy, from_node->locy_legacy);
+      bNode &math_node = bke::node_add_node(nullptr, ntree, "ShaderNodeMath"_ustr);
+      math_node.custom1 = NODE_MATH_GREATER_THAN;
+      math_node.flag |= NODE_COLLAPSED;
+      math_node.parent = to_node.parent;
+      math_node.locx_legacy = to_node.locx_legacy - math_node.width - 30;
+      math_node.locy_legacy = min_ff(to_node.locy_legacy, from_node.locy_legacy);
 
-      bNodeSocket *input_1 = static_cast<bNodeSocket *>(BLI_findlink(&math_node->inputs, 0));
-      bNodeSocket *input_2 = static_cast<bNodeSocket *>(BLI_findlink(&math_node->inputs, 1));
-      bNodeSocket *output = math_node->outputs.first();
-      bNodeSocket *alpha_sock = input_1;
-      bNodeSocket *threshold_sock = input_2;
+      bNodeSocket *input_1 = static_cast<bNodeSocket *>(BLI_findlink(&math_node.inputs, 0));
+      bNodeSocket *input_2 = static_cast<bNodeSocket *>(BLI_findlink(&math_node.inputs, 1));
+      bNodeSocket &output = *math_node.outputs.first();
+      bNodeSocket &alpha_sock = *input_1;
+      bNodeSocket &threshold_sock = *input_2;
 
-      bke::node_add_link(*ntree, *from_node, *from_socket, *math_node, *alpha_sock);
-      bke::node_add_link(*ntree, *math_node, *output, *to_node, *to_socket);
+      bke::node_add_link(ntree, from_node, from_socket, math_node, alpha_sock);
+      bke::node_add_link(ntree, math_node, output, to_node, to_socket);
 
-      *version_cycles_node_socket_float_value(threshold_sock) = alpha.is_transparency ?
-                                                                    1.0f - threshold :
-                                                                    threshold;
+      version_cycles_node_socket_float_value(threshold_sock) = alpha.is_transparency ?
+                                                                   1.0f - threshold :
+                                                                   threshold;
     }
     else {
       /* Modify alpha value directly. */
       if (alpha.socket->type == SOCK_RGBA) {
-        float *default_value = version_cycles_node_socket_rgba_value(alpha.socket);
+        float *default_value = version_cycles_node_socket_rgba_value(*alpha.socket);
         float sum = default_value[0] + default_value[1] + default_value[2];
         /* Don't do the division if possible to avoid float imprecision. */
         float avg = (sum >= 3.0f) ? 1.0f : (sum / 3.0f);
@@ -381,21 +381,21 @@ static bool versioning_eevee_material_blend_mode_settings(bNodeTree *ntree, floa
         copy_v4_v4(default_value, values);
       }
       else {
-        float *default_value = version_cycles_node_socket_float_value(alpha.socket);
-        *default_value = float((alpha.is_transparency) ? (*default_value > 1.0f - threshold) :
-                                                         (*default_value > threshold));
+        float &default_value = version_cycles_node_socket_float_value(*alpha.socket);
+        default_value = float((alpha.is_transparency) ? (default_value > 1.0f - threshold) :
+                                                        (default_value > threshold));
       }
     }
   }
   return true;
 }
 
-static void versioning_eevee_material_shadow_none(Material *material)
+static void versioning_eevee_material_shadow_none(Material &material)
 {
-  if (!material->use_nodes || material->nodetree == nullptr) {
+  if (!material.use_nodes || material.nodetree == nullptr) {
     return;
   }
-  bNodeTree *ntree = material->nodetree;
+  bNodeTree &ntree = *material.nodetree;
 
   bNode *output_node = version_eevee_output_node_get(ntree, SH_NODE_OUTPUT_MATERIAL);
   bNode *old_output_node = version_eevee_output_node_get(ntree, SH_NODE_OUTPUT_MATERIAL);
@@ -403,9 +403,10 @@ static void versioning_eevee_material_shadow_none(Material *material)
     return;
   }
 
-  bNodeSocket *existing_out_sock = bke::node_find_socket(*output_node, SOCK_IN, "Surface"_ustr);
-  bNodeSocket *volume_sock = bke::node_find_socket(*output_node, SOCK_IN, "Volume"_ustr);
-  if (existing_out_sock->link == nullptr && volume_sock->link) {
+  const bNodeSocket &existing_out_sock = *bke::node_find_socket(
+      *output_node, SOCK_IN, "Surface"_ustr);
+  const bNodeSocket *volume_sock = bke::node_find_socket(*output_node, SOCK_IN, "Volume"_ustr);
+  if (existing_out_sock.link == nullptr && volume_sock->link) {
     /* Don't apply versioning to a material that only has a volumetric input as this makes the
      * object surface opaque to the camera, hiding the volume inside. */
     return;
@@ -415,18 +416,18 @@ static void versioning_eevee_material_shadow_none(Material *material)
     /* We do not want to affect Cycles. So we split the output into two specific outputs. */
     output_node->custom1 = SHD_OUTPUT_CYCLES;
 
-    bNode *new_output = bke::node_add_node(nullptr, *ntree, "ShaderNodeOutputMaterial"_ustr);
-    new_output->custom1 = SHD_OUTPUT_EEVEE;
-    new_output->parent = output_node->parent;
-    new_output->locx_legacy = output_node->locx_legacy;
-    new_output->locy_legacy = output_node->locy_legacy - output_node->height - 120;
+    bNode &new_output = bke::node_add_node(nullptr, ntree, "ShaderNodeOutputMaterial"_ustr);
+    new_output.custom1 = SHD_OUTPUT_EEVEE;
+    new_output.parent = output_node->parent;
+    new_output.locx_legacy = output_node->locx_legacy;
+    new_output.locy_legacy = output_node->locy_legacy - output_node->height - 120;
 
     auto copy_link = [&](const char *socket_name) {
       bNodeSocket *sock = bke::node_find_socket(*output_node, SOCK_IN, UString(socket_name));
       if (sock && sock->link) {
         bNodeLink *link = sock->link;
-        bNodeSocket *to_sock = bke::node_find_socket(*new_output, SOCK_IN, UString(socket_name));
-        bke::node_add_link(*ntree, *link->fromnode, *link->fromsock, *new_output, *to_sock);
+        bNodeSocket *to_sock = bke::node_find_socket(new_output, SOCK_IN, UString(socket_name));
+        bke::node_add_link(ntree, *link->fromnode, *link->fromsock, new_output, *to_sock);
       }
     };
 
@@ -435,58 +436,55 @@ static void versioning_eevee_material_shadow_none(Material *material)
     copy_link("Displacement");
     copy_link("Thickness");
 
-    output_node = new_output;
+    output_node = &new_output;
   }
 
-  bNodeSocket *out_sock = bke::node_find_socket(*output_node, SOCK_IN, "Surface"_ustr);
-  bNodeSocket *old_out_sock = bke::node_find_socket(*old_output_node, SOCK_IN, "Surface"_ustr);
+  bNodeSocket &out_sock = *bke::node_find_socket(*output_node, SOCK_IN, "Surface"_ustr);
+  bNodeSocket &old_out_sock = *bke::node_find_socket(*old_output_node, SOCK_IN, "Surface"_ustr);
 
   /* Add mix node for mixing between original material, and transparent BSDF for shadows */
-  bNode *mix_node = bke::node_add_node(nullptr, *ntree, "ShaderNodeMixShader"_ustr);
-  STRNCPY(mix_node->label, "Disable Shadow");
-  mix_node->flag |= NODE_COLLAPSED;
-  mix_node->parent = output_node->parent;
-  mix_node->locx_legacy = output_node->locx_legacy;
-  mix_node->locy_legacy = output_node->locy_legacy - output_node->height - 120;
-  bNodeSocket *mix_fac = static_cast<bNodeSocket *>(BLI_findlink(&mix_node->inputs, 0));
-  bNodeSocket *mix_in_1 = static_cast<bNodeSocket *>(BLI_findlink(&mix_node->inputs, 1));
-  bNodeSocket *mix_in_2 = static_cast<bNodeSocket *>(BLI_findlink(&mix_node->inputs, 2));
-  bNodeSocket *mix_out = static_cast<bNodeSocket *>(BLI_findlink(&mix_node->outputs, 0));
-  if (old_out_sock->link != nullptr) {
-    bke::node_add_link(*ntree,
-                       *old_out_sock->link->fromnode,
-                       *old_out_sock->link->fromsock,
-                       *mix_node,
-                       *mix_in_1);
-    if (out_sock->link != nullptr) {
-      bke::node_remove_link(ntree, *out_sock->link);
+  bNode &mix_node = bke::node_add_node(nullptr, ntree, "ShaderNodeMixShader"_ustr);
+  STRNCPY(mix_node.label, "Disable Shadow");
+  mix_node.flag |= NODE_COLLAPSED;
+  mix_node.parent = output_node->parent;
+  mix_node.locx_legacy = output_node->locx_legacy;
+  mix_node.locy_legacy = output_node->locy_legacy - output_node->height - 120;
+  bNodeSocket &mix_fac = *static_cast<bNodeSocket *>(BLI_findlink(&mix_node.inputs, 0));
+  bNodeSocket *mix_in_1 = static_cast<bNodeSocket *>(BLI_findlink(&mix_node.inputs, 1));
+  bNodeSocket &mix_in_2 = *static_cast<bNodeSocket *>(BLI_findlink(&mix_node.inputs, 2));
+  bNodeSocket &mix_out = *static_cast<bNodeSocket *>(BLI_findlink(&mix_node.outputs, 0));
+  if (old_out_sock.link != nullptr) {
+    bke::node_add_link(
+        ntree, *old_out_sock.link->fromnode, *old_out_sock.link->fromsock, mix_node, *mix_in_1);
+    if (out_sock.link != nullptr) {
+      bke::node_remove_link(&ntree, *out_sock.link);
     }
   }
-  bke::node_add_link(*ntree, *mix_node, *mix_out, *output_node, *out_sock);
+  bke::node_add_link(ntree, mix_node, mix_out, *output_node, out_sock);
 
   /* Add light path node to control shadow visibility */
-  bNode *lp_node = bke::node_add_node(nullptr, *ntree, "ShaderNodeLightPath"_ustr);
-  lp_node->flag |= NODE_COLLAPSED;
-  lp_node->parent = output_node->parent;
-  lp_node->locx_legacy = output_node->locx_legacy;
-  lp_node->locy_legacy = mix_node->locy_legacy + 35;
-  bNodeSocket *is_shadow = bke::node_find_socket(*lp_node, SOCK_OUT, "Is Shadow Ray"_ustr);
-  bke::node_add_link(*ntree, *lp_node, *is_shadow, *mix_node, *mix_fac);
+  bNode &lp_node = bke::node_add_node(nullptr, ntree, "ShaderNodeLightPath"_ustr);
+  lp_node.flag |= NODE_COLLAPSED;
+  lp_node.parent = output_node->parent;
+  lp_node.locx_legacy = output_node->locx_legacy;
+  lp_node.locy_legacy = mix_node.locy_legacy + 35;
+  bNodeSocket &is_shadow = *bke::node_find_socket(lp_node, SOCK_OUT, "Is Shadow Ray"_ustr);
+  bke::node_add_link(ntree, lp_node, is_shadow, mix_node, mix_fac);
   /* Hide unconnected sockets for cleaner look. */
-  for (bNodeSocket &sock : lp_node->outputs) {
-    if (&sock != is_shadow) {
+  for (bNodeSocket &sock : lp_node.outputs) {
+    if (&sock != &is_shadow) {
       sock.flag |= SOCK_HIDDEN;
     }
   }
 
   /* Add transparent BSDF to make shadows transparent. */
-  bNode *bsdf_node = bke::node_add_node(nullptr, *ntree, "ShaderNodeBsdfTransparent"_ustr);
-  bsdf_node->flag |= NODE_COLLAPSED;
-  bsdf_node->parent = output_node->parent;
-  bsdf_node->locx_legacy = output_node->locx_legacy;
-  bsdf_node->locy_legacy = mix_node->locy_legacy - 35;
-  bNodeSocket *bsdf_out = bke::node_find_socket(*bsdf_node, SOCK_OUT, "BSDF"_ustr);
-  bke::node_add_link(*ntree, *bsdf_node, *bsdf_out, *mix_node, *mix_in_2);
+  bNode &bsdf_node = bke::node_add_node(nullptr, ntree, "ShaderNodeBsdfTransparent"_ustr);
+  bsdf_node.flag |= NODE_COLLAPSED;
+  bsdf_node.parent = output_node->parent;
+  bsdf_node.locx_legacy = output_node->locx_legacy;
+  bsdf_node.locy_legacy = mix_node.locy_legacy - 35;
+  bNodeSocket &bsdf_out = *bke::node_find_socket(bsdf_node, SOCK_OUT, "BSDF"_ustr);
+  bke::node_add_link(ntree, bsdf_node, bsdf_out, mix_node, mix_in_2);
 }
 
 void do_versions_after_linking_402(FileData *fd, Main *bmain)
@@ -495,18 +493,18 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
     /* Change drivers and animation on "armature.collections" to
      * ".collections_all", so that they are drawn correctly in the tree view,
      * and keep working when the collection is moved around in the hierarchy. */
-    for (bArmature &arm : bmain->armatures) {
+    for (const bArmature &arm : bmain->armatures) {
       AnimData *adt = BKE_animdata_from_id(&arm.id);
       if (!adt) {
         continue;
       }
 
       for (FCurve &fcurve : adt->drivers) {
-        version_bonecollection_anim(&fcurve);
+        version_bonecollection_anim(fcurve);
       }
       if (adt->action) {
         for (FCurve &fcurve : adt->action->curves) {
-          version_bonecollection_anim(&fcurve);
+          version_bonecollection_anim(fcurve);
         }
       }
     }
@@ -515,20 +513,20 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 23)) {
     /* Shift animation data to accommodate the new Roughness input. */
     version_node_socket_index_animdata(
-        bmain, NTREE_SHADER, SH_NODE_SUBSURFACE_SCATTERING, 4, 1, 5);
+        *bmain, NTREE_SHADER, SH_NODE_SUBSURFACE_SCATTERING, 4, 1, 5);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 50)) {
-    if (all_scenes_use(bmain, {RE_engine_id_BLENDER_EEVEE})) {
+    if (all_scenes_use(*bmain, {RE_engine_id_BLENDER_EEVEE})) {
       for (Object &object : bmain->objects) {
-        versioning_eevee_shadow_settings(&object);
+        versioning_eevee_shadow_settings(object);
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 51)) {
     /* Convert blend method to math nodes. */
-    if (all_scenes_use(bmain, {RE_engine_id_BLENDER_EEVEE})) {
+    if (all_scenes_use(*bmain, {RE_engine_id_BLENDER_EEVEE})) {
       for (Material &material : bmain->materials) {
         if (!material.use_nodes || material.nodetree == nullptr) {
           /* Nothing to version. */
@@ -546,7 +544,7 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
                  (material.blend_shadow == MA_BS_HASHED))
         {
           BLO_reportf_wrap(
-              fd->reports,
+              *fd->reports,
               RPT_WARNING,
               RPT_("Material %s could not be converted because of different Blend Mode "
                    "and Shadow Mode (need manual adjustment)\n"),
@@ -558,8 +556,8 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
           float threshold = (material.blend_method == MA_BM_CLIP) ? material.alpha_threshold :
                                                                     2.0f;
 
-          if (!versioning_eevee_material_blend_mode_settings(material.nodetree, threshold)) {
-            BLO_reportf_wrap(fd->reports,
+          if (!versioning_eevee_material_blend_mode_settings(*material.nodetree, threshold)) {
+            BLO_reportf_wrap(*fd->reports,
                              RPT_WARNING,
                              RPT_("Material %s could not be converted because of non-trivial "
                                   "alpha blending (need manual adjustment)\n"),
@@ -568,7 +566,7 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
         }
 
         if (material.blend_shadow == MA_BS_NONE) {
-          versioning_eevee_material_shadow_none(&material);
+          versioning_eevee_material_shadow_none(material);
         }
         /* Set blend_mode & blend_shadow for forward compatibility. */
         material.blend_method = (material.blend_method != MA_BM_BLEND) ? MA_BM_HASHED :
@@ -580,55 +578,55 @@ void do_versions_after_linking_402(FileData *fd, Main *bmain)
   }
 }
 
-static void image_settings_avi_to_ffmpeg(Scene *scene)
+static void image_settings_avi_to_ffmpeg(Scene &scene)
 {
   /* R_IMF_IMTYPE_AVIRAW and R_IMF_IMTYPE_AVIJPEG. */
   constexpr char deprecated_avi_raw_imtype = 15;
   constexpr char deprecated_avi_jpeg_imtype = 16;
-  if (ELEM(scene->r.im_format.imtype, deprecated_avi_raw_imtype, deprecated_avi_jpeg_imtype)) {
-    scene->r.im_format.imtype = R_IMF_IMTYPE_FFMPEG;
+  if (ELEM(scene.r.im_format.imtype, deprecated_avi_raw_imtype, deprecated_avi_jpeg_imtype)) {
+    scene.r.im_format.imtype = R_IMF_IMTYPE_FFMPEG;
   }
 }
 
 /* The Hue Correct curve now wraps around by specifying CUMA_USE_WRAPPING, which means it no longer
  * makes sense to have curve maps outside of the [0, 1] range, so enable clipping and reset the
  * clip and view ranges. */
-static void hue_correct_set_wrapping(CurveMapping *curve_mapping)
+static void hue_correct_set_wrapping(CurveMapping &curve_mapping)
 {
-  curve_mapping->flag |= CUMA_DO_CLIP;
-  curve_mapping->flag |= CUMA_USE_WRAPPING;
+  curve_mapping.flag |= CUMA_DO_CLIP;
+  curve_mapping.flag |= CUMA_USE_WRAPPING;
 
-  curve_mapping->clipr.xmin = 0.0f;
-  curve_mapping->clipr.xmax = 1.0f;
-  curve_mapping->clipr.ymin = 0.0f;
-  curve_mapping->clipr.ymax = 1.0f;
+  curve_mapping.clipr.xmin = 0.0f;
+  curve_mapping.clipr.xmax = 1.0f;
+  curve_mapping.clipr.ymin = 0.0f;
+  curve_mapping.clipr.ymax = 1.0f;
 
-  curve_mapping->curr.xmin = 0.0f;
-  curve_mapping->curr.xmax = 1.0f;
-  curve_mapping->curr.ymin = 0.0f;
-  curve_mapping->curr.ymax = 1.0f;
+  curve_mapping.curr.xmin = 0.0f;
+  curve_mapping.curr.xmax = 1.0f;
+  curve_mapping.curr.ymin = 0.0f;
+  curve_mapping.curr.ymax = 1.0f;
 }
 
 static bool strip_hue_correct_set_wrapping(Strip *strip, void * /*user_data*/)
 {
   for (StripModifierData &smd : strip->modifiers) {
     if (smd.type == eSeqModifierType_HueCorrect) {
-      HueCorrectModifierData *hcmd = reinterpret_cast<HueCorrectModifierData *>(&smd);
-      CurveMapping *cumap = static_cast<CurveMapping *>(&hcmd->curve_mapping);
+      HueCorrectModifierData &hcmd = reinterpret_cast<HueCorrectModifierData &>(smd);
+      CurveMapping &cumap = static_cast<CurveMapping &>(hcmd.curve_mapping);
       hue_correct_set_wrapping(cumap);
     }
   }
   return true;
 }
 
-static void versioning_node_hue_correct_set_wrappng(bNodeTree *ntree)
+static void versioning_node_hue_correct_set_wrappng(bNodeTree &ntree)
 {
-  if (ntree->type == NTREE_COMPOSIT) {
-    for (bNode &node : ntree->nodes.items_mutable()) {
+  if (ntree.type == NTREE_COMPOSIT) {
+    for (bNode &node : ntree.nodes.items_mutable()) {
 
       if (node.type_legacy == CMP_NODE_HUECORRECT) {
         if (version_node_ensure_storage_or_invalidate(node)) {
-          CurveMapping *cumap = static_cast<CurveMapping *>(node.storage);
+          CurveMapping &cumap = *static_cast<CurveMapping *>(node.storage);
           hue_correct_set_wrapping(cumap);
         }
       }
@@ -645,8 +643,8 @@ static void add_image_editor_asset_shelf(Main &bmain)
           continue;
         }
 
-        ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                          &sl.regionbase;
+        ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase);
 
         if (ARegion *new_shelf_region = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_ASSET_SHELF, __func__, RGN_TYPE_TOOL_HEADER))
@@ -666,9 +664,9 @@ static void add_image_editor_asset_shelf(Main &bmain)
 }
 
 /* Convert EEVEE-Legacy refraction depth to EEVEE-Next thickness tree. */
-static void version_refraction_depth_to_thickness_value(bNodeTree *ntree, float thickness)
+static void version_refraction_depth_to_thickness_value(bNodeTree &ntree, float thickness)
 {
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy != SH_NODE_OUTPUT_MATERIAL) {
       continue;
     }
@@ -679,7 +677,7 @@ static void version_refraction_depth_to_thickness_value(bNodeTree *ntree, float 
     }
 
     bool has_link = false;
-    for (bNodeLink &link : ntree->links) {
+    for (const bNodeLink &link : ntree.links) {
       if (link.tosock == thickness_socket) {
         /* Something is already plugged in. Don't modify anything. */
         has_link = true;
@@ -689,15 +687,15 @@ static void version_refraction_depth_to_thickness_value(bNodeTree *ntree, float 
     if (has_link) {
       continue;
     }
-    bNode *value_node = bke::node_add_static_node(nullptr, *ntree, SH_NODE_VALUE);
-    value_node->parent = node.parent;
-    value_node->locx_legacy = node.locx_legacy;
-    value_node->locy_legacy = node.locy_legacy - 160.0f;
-    bNodeSocket *socket_value = bke::node_find_socket(*value_node, SOCK_OUT, "Value"_ustr);
+    bNode &value_node = *bke::node_add_static_node(nullptr, ntree, SH_NODE_VALUE);
+    value_node.parent = node.parent;
+    value_node.locx_legacy = node.locx_legacy;
+    value_node.locy_legacy = node.locy_legacy - 160.0f;
+    bNodeSocket &socket_value = *bke::node_find_socket(value_node, SOCK_OUT, "Value"_ustr);
 
-    *version_cycles_node_socket_float_value(socket_value) = thickness;
+    version_cycles_node_socket_float_value(socket_value) = thickness;
 
-    bke::node_add_link(*ntree, *value_node, *socket_value, node, *thickness_socket);
+    bke::node_add_link(ntree, value_node, socket_value, node, *thickness_socket);
   }
 
   version_socket_update_is_used(ntree);
@@ -709,33 +707,33 @@ static bool strip_text_data_update(Strip *strip, void * /*user_data*/)
     return true;
   }
 
-  TextVars *data = static_cast<TextVars *>(strip->effectdata);
-  if (data->shadow_angle == 0.0f) {
-    data->shadow_angle = DEG2RADF(65.0f);
-    data->shadow_offset = 0.04f;
-    data->shadow_blur = 0.0f;
+  TextVars &data = *static_cast<TextVars *>(strip->effectdata);
+  if (data.shadow_angle == 0.0f) {
+    data.shadow_angle = DEG2RADF(65.0f);
+    data.shadow_offset = 0.04f;
+    data.shadow_blur = 0.0f;
   }
-  if (data->outline_width == 0.0f) {
-    data->outline_color[3] = 0.7f;
-    data->outline_width = 0.05f;
+  if (data.outline_width == 0.0f) {
+    data.outline_color[3] = 0.7f;
+    data.outline_width = 0.05f;
   }
   return true;
 }
 
-static void convert_grease_pencil_stroke_hardness_to_softness(GreasePencil *grease_pencil)
+static void convert_grease_pencil_stroke_hardness_to_softness(GreasePencil &grease_pencil)
 {
-  for (GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+  for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     if (base->type != GP_DRAWING) {
       continue;
     }
     bke::greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
     const int layer_index = CustomData_get_named_layer_index(
-        &drawing.geometry.curve_data_legacy, CD_PROP_FLOAT, "hardness");
+        drawing.geometry.curve_data_legacy, CD_PROP_FLOAT, "hardness");
     if (layer_index == -1) {
       continue;
     }
     float *data = static_cast<float *>(
-        CustomData_get_layer_named_for_write(&drawing.geometry.curve_data_legacy,
+        CustomData_get_layer_named_for_write(drawing.geometry.curve_data_legacy,
                                              CD_PROP_FLOAT,
                                              "hardness",
                                              drawing.geometry.curve_num));
@@ -747,7 +745,7 @@ static void convert_grease_pencil_stroke_hardness_to_softness(GreasePencil *grea
   }
 }
 
-void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
+void blo_do_versions_402(FileData *fd, const Library * /*lib*/, Main *bmain)
 {
   /* Keep point/spot light soft falloff for files created before 4.0. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 400, 0)) {
@@ -761,7 +759,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 1)) {
     using namespace blender::bke::greasepencil;
     /* Initialize newly added scale layer transform to one. */
-    for (GreasePencil &grease_pencil : bmain->grease_pencils) {
+    for (const GreasePencil &grease_pencil : bmain->grease_pencils) {
       for (Layer *layer : grease_pencil.layers_for_write()) {
         copy_v3_fl(layer->scale, 1.0f);
       }
@@ -772,7 +770,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Scene &scene : bmain->scenes) {
       bool is_cycles = STREQ(scene.r.engine, RE_engine_id_CYCLES);
       if (is_cycles) {
-        if (IDProperty *cscene = version_cycles_properties_from_ID(&scene.id)) {
+        if (const IDProperty *cscene = version_cycles_properties_from_ID(&scene.id)) {
           int cposition = version_cycles_property_int(cscene, "motion_blur_position", 1);
           BLI_assert(cposition >= 0 && cposition < 3);
           int order_conversion[3] = {SCE_MB_START, SCE_MB_CENTER, SCE_MB_END};
@@ -795,7 +793,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
     constexpr eNodeTree_Flag NTREE_COM_GROUPNODE_BUFFER = eNodeTree_Flag(1 << 3);
     constexpr eNodeTree_Flag NTREE_COM_OPENCL = eNodeTree_Flag(1 << 1);
 
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type != NTREE_COMPOSIT) {
         continue;
       }
@@ -810,13 +808,13 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 4)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "SpaceImage", "float", "stretch_opacity")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "SpaceImage", "float", "stretch_opacity")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_IMAGE) {
-              SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-              sima->stretch_opacity = 0.9f;
+              SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+              sima.stretch_opacity = 0.9f;
             }
           }
         }
@@ -826,7 +824,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 5)) {
     for (Scene &scene : bmain->scenes) {
-      image_settings_avi_to_ffmpeg(&scene);
+      image_settings_avi_to_ffmpeg(scene);
     }
   }
 
@@ -859,7 +857,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 10)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "int", "gtao_resolution")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "SceneEEVEE", "int", "gtao_resolution")) {
       for (Scene &scene : bmain->scenes) {
         scene.eevee.fast_gi_resolution = 2;
       }
@@ -867,14 +865,14 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 12)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
-      versioning_node_hue_correct_set_wrappng(ntree);
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
+      versioning_node_hue_correct_set_wrappng(*ntree);
     }
     FOREACH_NODETREE_END;
 
     for (Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_hue_correct_set_wrapping, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_hue_correct_set_wrapping, nullptr);
       }
     }
   }
@@ -900,7 +898,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 18)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "Light", "float", "transmission_fac")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Light", "float", "transmission_fac")) {
       for (Light &light : bmain->lights) {
         /* Refracted light was not supported in legacy EEVEE. Set it to zero for compatibility with
          * older files. */
@@ -925,8 +923,8 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 20)) {
     for (Scene &scene : bmain->scenes) {
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->snap_mode |= SEQ_SNAP_TO_MARKERS;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.snap_mode |= SEQ_SNAP_TO_MARKERS;
     }
   }
 
@@ -944,7 +942,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 24)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "Material", "char", "thickness_mode")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Material", "char", "thickness_mode")) {
       for (Material &material : bmain->materials) {
         if (material.blend_flag & MA_BL_TRANSLUCENCY) {
           /* EEVEE Legacy used thickness from shadow map when translucency was on. */
@@ -954,14 +952,14 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
         {
           /* EEVEE Legacy used slab assumption. */
           material.thickness_mode = MA_THICKNESS_SLAB;
-          version_refraction_depth_to_thickness_value(material.nodetree, material.refract_depth);
+          version_refraction_depth_to_thickness_value(*material.nodetree, material.refract_depth);
         }
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 25)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type != NTREE_COMPOSIT) {
         continue;
       }
@@ -992,7 +990,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 26)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "float", "shadow_resolution_scale"))
+    if (!DNA_struct_member_exists(*fd->filesdna, "SceneEEVEE", "float", "shadow_resolution_scale"))
     {
       SceneEEVEE default_scene_eevee;
       for (Scene &scene : bmain->scenes) {
@@ -1012,8 +1010,8 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->cache_overlay.flag |= SEQ_CACHE_SHOW_FINAL_OUT;
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.cache_overlay.flag |= SEQ_CACHE_SHOW_FINAL_OUT;
           }
         }
       }
@@ -1023,7 +1021,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 29)) {
     for (Scene &scene : bmain->scenes) {
       if (scene.ed) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_text_data_update, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_text_data_update, nullptr);
       }
     }
   }
@@ -1049,7 +1047,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 31)) {
     bool only_uses_eevee_legacy_or_workbench = true;
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       if (!STR_ELEM(scene.r.engine, RE_engine_id_BLENDER_EEVEE, RE_engine_id_BLENDER_WORKBENCH)) {
         only_uses_eevee_legacy_or_workbench = false;
       }
@@ -1057,17 +1055,18 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
     /* Mark old EEVEE world volumes for showing conversion operator. */
     for (World &world : bmain->worlds) {
       if (world.nodetree) {
-        bNode *output_node = version_eevee_output_node_get(world.nodetree, SH_NODE_OUTPUT_WORLD);
+        const bNode *output_node = version_eevee_output_node_get(*world.nodetree,
+                                                                 SH_NODE_OUTPUT_WORLD);
         if (output_node) {
-          bNodeSocket *volume_input_socket = static_cast<bNodeSocket *>(
+          const bNodeSocket *volume_input_socket = static_cast<bNodeSocket *>(
               BLI_findlink(&output_node->inputs, 1));
           if (volume_input_socket) {
-            for (bNodeLink &node_link : world.nodetree->links) {
+            for (const bNodeLink &node_link : world.nodetree->links) {
               if (node_link.tonode == output_node && node_link.tosock == volume_input_socket) {
                 world.flag |= WO_USE_EEVEE_FINITE_VOLUME;
                 /* Only display a warning message if we are sure this can be used by EEVEE. */
                 if (only_uses_eevee_legacy_or_workbench) {
-                  BLO_reportf_wrap(fd->reports,
+                  BLO_reportf_wrap(*fd->reports,
                                    RPT_WARNING,
                                    RPT_("%s contains a volume shader that might need to be "
                                         "converted to object (see world volume panel)\n"),
@@ -1099,7 +1098,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
     float shadow_max_res_local = 0.001f;
     bool shadow_resolution_absolute = false;
     /* Try to get default resolution from scene setting. */
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       shadow_max_res_local = (2.0f * M_SQRT2) / scene.eevee.shadow_cube_size_deprecated;
       /* Round to avoid weird numbers in the UI. */
       shadow_max_res_local = ceil(shadow_max_res_local * 1000.0f) / 1000.0f;
@@ -1147,16 +1146,16 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 38)) {
     for (GreasePencil &grease_pencil : bmain->grease_pencils) {
-      convert_grease_pencil_stroke_hardness_to_softness(&grease_pencil);
+      convert_grease_pencil_stroke_hardness_to_softness(grease_pencil);
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 39)) {
     /* Unify cast shadow property with Cycles. */
-    if (!all_scenes_use(bmain, {RE_engine_id_BLENDER_EEVEE})) {
+    if (!all_scenes_use(*bmain, {RE_engine_id_BLENDER_EEVEE})) {
       const Light default_light;
       for (Light &light : bmain->lights) {
-        IDProperty *clight = version_cycles_properties_from_ID(&light.id);
+        const IDProperty *clight = version_cycles_properties_from_ID(&light.id);
         if (clight) {
           bool value = version_cycles_property_boolean(
               clight, "cast_shadow", default_light.mode & LA_SHADOW);
@@ -1168,9 +1167,9 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 40)) {
     for (bNodeTree &ntree : bmain->nodetrees) {
-      version_node_input_socket_name(&ntree, FN_NODE_COMBINE_TRANSFORM, "Location", "Translation");
+      version_node_input_socket_name(ntree, FN_NODE_COMBINE_TRANSFORM, "Location", "Translation");
       version_node_output_socket_name(
-          &ntree, FN_NODE_SEPARATE_TRANSFORM, "Location", "Translation");
+          ntree, FN_NODE_SEPARATE_TRANSFORM, "Location", "Translation");
     }
   }
 
@@ -1202,8 +1201,8 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->flag2 |= V3D_SHOW_CAMERA_GUIDES;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.flag2 |= V3D_SHOW_CAMERA_GUIDES;
           }
         }
       }
@@ -1232,8 +1231,8 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->flag2 |= V3D_SHOW_CAMERA_PASSEPARTOUT;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.flag2 |= V3D_SHOW_CAMERA_PASSEPARTOUT;
           }
         }
       }
@@ -1252,17 +1251,17 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
         if (!version_node_ensure_storage_or_invalidate(node)) {
           continue;
         }
-        NodeGeometryAttributeCapture *storage = static_cast<NodeGeometryAttributeCapture *>(
+        NodeGeometryAttributeCapture &storage = *static_cast<NodeGeometryAttributeCapture *>(
             node.storage);
-        if (storage->next_identifier > 0) {
+        if (storage.next_identifier > 0) {
           continue;
         }
-        storage->capture_items_num = 1;
-        storage->capture_items = MEM_new_array<NodeGeometryAttributeCaptureItem>(
-            storage->capture_items_num, __func__);
-        NodeGeometryAttributeCaptureItem &item = storage->capture_items[0];
-        item.data_type = storage->data_type_legacy;
-        item.identifier = storage->next_identifier++;
+        storage.capture_items_num = 1;
+        storage.capture_items = MEM_new_array<NodeGeometryAttributeCaptureItem>(
+            storage.capture_items_num, __func__);
+        NodeGeometryAttributeCaptureItem &item = storage.capture_items[0];
+        item.data_type = storage.data_type_legacy;
+        item.identifier = storage.next_identifier++;
         item.name = BLI_strdup("Value");
       }
     }
@@ -1273,8 +1272,8 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_NODE) {
-            SpaceNode *snode = reinterpret_cast<SpaceNode *>(&sl);
-            snode->overlay.flag |= SN_OVERLAY_SHOW_REROUTE_AUTO_LABELS;
+            SpaceNode &snode = reinterpret_cast<SpaceNode &>(sl);
+            snode.overlay.flag |= SN_OVERLAY_SHOW_REROUTE_AUTO_LABELS;
           }
         }
       }
@@ -1282,7 +1281,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 55)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type != NTREE_COMPOSIT) {
         continue;
       }
@@ -1343,7 +1342,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 64)) {
-    if (all_scenes_use(bmain, {RE_engine_id_BLENDER_EEVEE})) {
+    if (all_scenes_use(*bmain, {RE_engine_id_BLENDER_EEVEE})) {
       /* Re-apply versioning made for EEVEE-Next in 4.1 before it got delayed. */
       for (Material &material : bmain->materials) {
         bool transparent_shadows = material.blend_shadow != MA_BS_SOLID;
@@ -1357,7 +1356,7 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 402, 65)) {
-    FOREACH_NODETREE_BEGIN (bmain, node_tree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, node_tree, id) {
       if (node_tree->type != NTREE_COMPOSIT) {
         continue;
       }
@@ -1370,10 +1369,10 @@ void blo_do_versions_402(FileData *fd, Library * /*lib*/, Main *bmain)
              * be needed for future versioning (before linking), see
              * #do_version_denoise_menus_to_inputs so we set a valid storage at this stage such
              * that the node becomes well defined. */
-            NodeDenoise *ndg = MEM_new<NodeDenoise>(__func__);
-            ndg->hdr = true;
-            ndg->prefilter = CMP_NODE_DENOISE_PREFILTER_ACCURATE;
-            node.storage = ndg;
+            NodeDenoise &ndg = *MEM_new<NodeDenoise>(__func__);
+            ndg.hdr = true;
+            ndg.prefilter = CMP_NODE_DENOISE_PREFILTER_ACCURATE;
+            node.storage = &ndg;
           }
         }
       }

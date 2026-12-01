@@ -32,8 +32,8 @@ ABCCameraWriter::ABCCameraWriter(const ABCWriterConstructorArgs &args) : ABCAbst
 
 bool ABCCameraWriter::is_supported(const HierarchyContext *context) const
 {
-  const Camera *camera = id_cast<const Camera *>(context->object->data);
-  return camera->type == CAM_PERSP;
+  const Camera &camera = *id_cast<const Camera *>(context->object->data);
+  return camera.type == CAM_PERSP;
 }
 
 void ABCCameraWriter::create_alembic_objects(const HierarchyContext * /*context*/)
@@ -52,9 +52,9 @@ void ABCCameraWriter::create_alembic_objects(const HierarchyContext * /*context*
    * Houdini). */
   OFloatProperty render_resx(abc_custom_data_container_, "resx");
   OFloatProperty render_resy(abc_custom_data_container_, "resy");
-  Scene *scene = DEG_get_evaluated_scene(args_.depsgraph);
+  const Scene &scene = *DEG_get_evaluated_scene(args_.depsgraph);
   int width, height;
-  BKE_render_resolution(&scene->r, false, &width, &height);
+  BKE_render_resolution(scene.r, false, width, height);
   render_resx.set(float(width));
   render_resy.set(float(height));
 }
@@ -64,44 +64,44 @@ Alembic::Abc::OObject ABCCameraWriter::get_alembic_object() const
   return abc_camera_;
 }
 
-Alembic::Abc::OCompoundProperty ABCCameraWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCCameraWriter::abc_prop_for_custom_props() const
 {
   return abc_schema_prop_for_custom_props(abc_camera_schema_);
 }
 
 void ABCCameraWriter::do_write(HierarchyContext &context)
 {
-  const Camera *cam = id_cast<const Camera *>(context.object->data);
+  const Camera &cam = *id_cast<const Camera *>(context.object->data);
 
-  abc_stereo_distance_.set(cam->stereo.convergence_distance);
-  abc_eye_separation_.set(cam->stereo.interocular_distance);
+  abc_stereo_distance_.set(cam.stereo.convergence_distance);
+  abc_eye_separation_.set(cam.stereo.interocular_distance);
 
-  const double aperture_x = cam->sensor_x / 10.0;
-  const double aperture_y = cam->sensor_y / 10.0;
+  const double aperture_x = cam.sensor_x / 10.0;
+  const double aperture_y = cam.sensor_y / 10.0;
   const double film_aspect = aperture_x / aperture_y;
 
   CameraSample camera_sample;
-  camera_sample.setFocalLength(cam->lens);
+  camera_sample.setFocalLength(cam.lens);
   camera_sample.setHorizontalAperture(aperture_x);
   camera_sample.setVerticalAperture(aperture_y);
-  camera_sample.setHorizontalFilmOffset(aperture_x * cam->shiftx);
-  camera_sample.setVerticalFilmOffset(aperture_y * cam->shifty * film_aspect);
-  camera_sample.setNearClippingPlane(cam->clip_start);
-  camera_sample.setFarClippingPlane(cam->clip_end);
+  camera_sample.setHorizontalFilmOffset(aperture_x * cam.shiftx);
+  camera_sample.setVerticalFilmOffset(aperture_y * cam.shifty * film_aspect);
+  camera_sample.setNearClippingPlane(cam.clip_start);
+  camera_sample.setFarClippingPlane(cam.clip_end);
 
-  if (cam->dof.focus_object) {
-    Imath::V3f v(context.object->loc[0] - cam->dof.focus_object->loc[0],
-                 context.object->loc[1] - cam->dof.focus_object->loc[1],
-                 context.object->loc[2] - cam->dof.focus_object->loc[2]);
+  if (cam.dof.focus_object) {
+    Imath::V3f v(context.object->loc[0] - cam.dof.focus_object->loc[0],
+                 context.object->loc[1] - cam.dof.focus_object->loc[1],
+                 context.object->loc[2] - cam.dof.focus_object->loc[2]);
     camera_sample.setFocusDistance(v.length());
   }
   else {
-    camera_sample.setFocusDistance(cam->dof.focus_distance);
+    camera_sample.setFocusDistance(cam.dof.focus_distance);
   }
 
   /* Blender camera does not have an fstop param, so try to find a custom prop
    * instead. */
-  camera_sample.setFStop(cam->dof.aperture_fstop);
+  camera_sample.setFStop(cam.dof.aperture_fstop);
 
   camera_sample.setLensSqueezeRatio(1.0);
   abc_camera_schema_.set(camera_sample);

@@ -34,8 +34,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
   b.add_output<decl::Float>("Mask"_ustr).structure_type(StructureType::Dynamic);
 
-  b.add_layout([](ui::Layout &layout, bContext *C, PointerRNA *ptr) {
-    template_id(&layout, C, ptr, "mask", "mask.new", nullptr, nullptr);
+  b.add_layout([](ui::Layout &layout, const bContext *C, PointerRNA *ptr) {
+    template_id(layout, C, ptr, "mask", "mask.new", nullptr, nullptr);
   });
 
   b.add_input<decl::Menu>("Size Source"_ustr)
@@ -80,9 +80,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description("Exposure for motion blur as a factor of FPS");
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
-  STRNCPY_UTF8(label, node->id ? node->id->name + 2 : IFACE_("Mask"));
+  STRNCPY_UTF8(label, node.id ? node.id->name + 2 : IFACE_("Mask"));
 }
 
 using namespace blender::compositor;
@@ -99,7 +99,7 @@ class MaskOperation : public NodeOperation {
     }
 
     const Domain domain = compute_domain();
-    Result &cached_mask = context().cache_manager().cached_masks.get(
+    const Result &cached_mask = context().cache_manager().cached_masks.get(
         this->context(),
         this->get_mask(),
         domain,
@@ -136,13 +136,13 @@ class MaskOperation : public NodeOperation {
     return this->context().get_compositing_domain().realize_transformation();
   }
 
-  int2 get_size()
+  int2 get_size() const
   {
     return int2(math::max(1, this->get_input("Size X").get_single_value_default<int>()),
                 math::max(1, this->get_input("Size Y").get_single_value_default<int>()));
   }
 
-  float get_aspect_ratio()
+  float get_aspect_ratio() const
   {
     if (this->is_fixed_size()) {
       return 1.0f;
@@ -151,42 +151,42 @@ class MaskOperation : public NodeOperation {
     return this->context().get_render_data().yasp / this->context().get_render_data().xasp;
   }
 
-  bool is_fixed_size()
+  bool is_fixed_size() const
   {
     return this->get_flags() &
            (CMP_NODE_MASK_FLAG_SIZE_FIXED | CMP_NODE_MASK_FLAG_SIZE_FIXED_SCENE);
   }
 
-  bool get_use_feather()
+  bool get_use_feather() const
   {
     return this->get_input("Feather").get_single_value_default<bool>();
   }
 
-  int get_motion_blur_samples()
+  int get_motion_blur_samples() const
   {
     const int samples = math::clamp(
         this->get_input("Motion Blur Samples").get_single_value_default<int>(), 1, 64);
     return this->use_motion_blur() ? samples : 1;
   }
 
-  float get_motion_blur_shutter()
+  float get_motion_blur_shutter() const
   {
     return math::clamp(
         this->get_input("Motion Blur Shutter").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  bool use_motion_blur()
+  bool use_motion_blur() const
   {
     return this->get_input("Motion Blur").get_single_value_default<bool>();
   }
 
-  CMPNodeMaskFlags get_flags()
+  CMPNodeMaskFlags get_flags() const
   {
     return CMPNodeMaskFlags(
         this->get_input("Size Source").get_single_value_default<MenuValue>().value);
   }
 
-  Mask *get_mask()
+  Mask *get_mask() const
   {
     return reinterpret_cast<Mask *>(this->node().id);
   }
@@ -206,7 +206,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeMask"_ustr, CMP_NODE_MASK);
+  cmp_node_type_base(ntype, "CompositorNodeMask"_ustr, CMP_NODE_MASK);
   ntype.ui_name = "Mask";
   ntype.ui_description = "Input mask from a mask data-block, created in the image editor";
   ntype.enum_name_legacy = "MASK";

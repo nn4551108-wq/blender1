@@ -90,7 +90,7 @@ AssetLibrary *AssetLibraryService::get_asset_library(
     }
     case ASSET_LIBRARY_LOCAL: {
       /* For the "Current File" library we get the asset library root path based on main. */
-      std::string root_path = bmain ? AS_asset_library_find_suitable_root_path_from_main(bmain) :
+      std::string root_path = bmain ? AS_asset_library_find_suitable_root_path_from_main(*bmain) :
                                       "";
 
       if (root_path.empty()) {
@@ -102,7 +102,7 @@ AssetLibrary *AssetLibraryService::get_asset_library(
     case ASSET_LIBRARY_ALL:
       return this->get_asset_library_all(bmain);
     case ASSET_LIBRARY_CUSTOM: {
-      bUserAssetLibrary *custom_library = find_custom_asset_library_from_library_ref(
+      const bUserAssetLibrary *custom_library = find_custom_asset_library_from_library_ref(
           library_reference);
       if (!custom_library) {
         return nullptr;
@@ -120,10 +120,10 @@ AssetLibrary *AssetLibraryService::get_asset_library(
         return nullptr;
       }
 
-      AssetLibrary *library = this->get_asset_library_on_disk_custom_preferences(custom_library);
-      library->may_override_import_method_ = true;
+      AssetLibrary &library = *this->get_asset_library_on_disk_custom_preferences(*custom_library);
+      library.may_override_import_method_ = true;
 
-      return library;
+      return &library;
     }
   }
 
@@ -158,23 +158,23 @@ AssetLibrary *AssetLibraryService::get_preferences_remote_asset_library(
    * this in parallel and interfere with each other. */
   std::scoped_lock lock{remote_libraries_mutex_};
 
-  std::unique_ptr<PreferencesRemoteAssetLibrary> *lib_uptr_ptr = remote_libraries_.lookup_ptr(
-      remote_url);
+  const std::unique_ptr<PreferencesRemoteAssetLibrary> *lib_uptr_ptr =
+      remote_libraries_.lookup_ptr(remote_url);
   if (lib_uptr_ptr != nullptr) {
     CLOG_DEBUG(&LOG, "get \"%s\" (cached)", remote_url.c_str());
-    AssetLibrary *lib = lib_uptr_ptr->get();
-    lib->load_or_reload_catalogs();
-    return lib;
+    AssetLibrary &lib = *lib_uptr_ptr->get();
+    lib.load_or_reload_catalogs();
+    return &lib;
   }
 
   std::unique_ptr<PreferencesRemoteAssetLibrary> lib_uptr =
       std::make_unique<PreferencesRemoteAssetLibrary>(custom_library);
-  AssetLibrary *lib = lib_uptr.get();
-  lib->load_or_reload_catalogs();
+  AssetLibrary &lib = *lib_uptr.get();
+  lib.load_or_reload_catalogs();
 
   remote_libraries_.add_new(remote_url, std::move(lib_uptr));
   CLOG_DEBUG(&LOG, "get \"%s\" (loaded)", remote_url.c_str());
-  return lib;
+  return &lib;
 }
 
 AssetLibrary *AssetLibraryService::get_asset_library_on_disk(
@@ -182,7 +182,7 @@ AssetLibrary *AssetLibraryService::get_asset_library_on_disk(
     StringRef name,
     StringRefNull root_path,
     const bool load_catalogs,
-    bUserAssetLibrary *preferences_library)
+    const bUserAssetLibrary *preferences_library)
 {
   /* Lock for the entire "lookup and if not found -> create and insert" scope, so no two threads do
    * this in parallel and interfere with each other. */
@@ -241,13 +241,13 @@ AssetLibrary *AssetLibraryService::get_asset_library_on_disk_custom(StringRef na
 }
 
 AssetLibrary *AssetLibraryService::get_asset_library_on_disk_custom_preferences(
-    bUserAssetLibrary *custom_library)
+    const bUserAssetLibrary &custom_library)
 {
   return this->get_asset_library_on_disk(ASSET_LIBRARY_CUSTOM,
-                                         custom_library->name,
-                                         custom_library->resolved_dirpath,
+                                         custom_library.name,
+                                         custom_library.resolved_dirpath,
                                          true,
-                                         custom_library);
+                                         &custom_library);
 }
 
 AssetLibrary *AssetLibraryService::get_asset_library_on_disk_builtin(eAssetLibraryType type,
@@ -300,7 +300,7 @@ AssetLibrary *AssetLibraryService::move_runtime_current_file_into_on_disk_librar
 {
   AssetLibraryService &library_service = *AssetLibraryService::get();
 
-  const std::string root_path = AS_asset_library_find_suitable_root_path_from_main(&bmain);
+  const std::string root_path = AS_asset_library_find_suitable_root_path_from_main(bmain);
   if (root_path.empty()) {
     return nullptr;
   }
@@ -317,7 +317,7 @@ AssetLibrary *AssetLibraryService::move_runtime_current_file_into_on_disk_librar
 
   /* Create on disk library without loading catalogs. We'll steal the catalog service from the
    * runtime library below. */
-  AssetLibrary *on_disk_library = library_service.get_asset_library_on_disk(
+  AssetLibrary &on_disk_library = *library_service.get_asset_library_on_disk(
       ASSET_LIBRARY_LOCAL,
       {},
       root_path,
@@ -326,16 +326,15 @@ AssetLibrary *AssetLibraryService::move_runtime_current_file_into_on_disk_librar
   {
     /* These should always be completely separate, just sanity check since it would cause a
      * deadlock below. */
-    BLI_assert(on_disk_library != library_service.current_file_library_.get());
+    BLI_assert(&on_disk_library != library_service.current_file_library_.get());
 
-    std::lock_guard lock_on_disk{on_disk_library->catalog_service_mutex_};
+    std::lock_guard lock_on_disk{on_disk_library.catalog_service_mutex_};
     std::lock_guard lock_runtime{library_service.current_file_library_->catalog_service_mutex_};
-    on_disk_library->catalog_service_.swap(
-        library_service.current_file_library_->catalog_service_);
+    on_disk_library.catalog_service_.swap(library_service.current_file_library_->catalog_service_);
   }
 
-  AssetCatalogService &catalog_service = on_disk_library->catalog_service();
-  catalog_service.asset_library_root_ = on_disk_library->root_path();
+  AssetCatalogService &catalog_service = on_disk_library.catalog_service();
+  catalog_service.asset_library_root_ = on_disk_library.root_path();
   /* The catalogs are not stored on disk, so there should not be any CDF. Otherwise, we'd have to
    * remap their stored file-path too (#AssetCatalogDefinitionFile.file_path). */
   BLI_assert_msg(catalog_service.get_catalog_definition_file() == nullptr,
@@ -347,7 +346,7 @@ AssetLibrary *AssetLibraryService::move_runtime_current_file_into_on_disk_librar
   if (!catalog_service.catalog_collection_->is_empty()) {
     char asset_lib_cdf_path[PATH_MAX];
     BLI_path_join(asset_lib_cdf_path,
-                  on_disk_library->root_path().c_str(),
+                  on_disk_library.root_path().c_str(),
                   AssetCatalogService::DEFAULT_CATALOG_FILENAME.c_str());
     catalog_service.catalog_collection_->catalog_definition_file_ =
         catalog_service.construct_cdf_in_memory(asset_lib_cdf_path);
@@ -355,13 +354,13 @@ AssetLibrary *AssetLibraryService::move_runtime_current_file_into_on_disk_librar
 
   library_service.current_file_library_ = nullptr;
 
-  return on_disk_library;
+  return &on_disk_library;
 }
 
 AssetLibrary *AssetLibraryService::get_asset_library_all(const Main *bmain)
 {
   /* (Re-)load all other asset libraries. */
-  for (AssetLibraryReference &library_ref : all_valid_asset_library_refs()) {
+  for (const AssetLibraryReference &library_ref : all_valid_asset_library_refs()) {
     /* Skip self :) */
     if (library_ref.type == ASSET_LIBRARY_ALL) {
       continue;
@@ -386,7 +385,7 @@ AssetLibrary *AssetLibraryService::get_asset_library_all(const Main *bmain)
 }
 
 OnDiskAssetLibrary *AssetLibraryService::lookup_on_disk_library(eAssetLibraryType library_type,
-                                                                StringRefNull root_path)
+                                                                StringRefNull root_path) const
 {
   BLI_assert_msg(!root_path.is_empty(),
                  "top level directory must be given for on-disk asset library");
@@ -394,7 +393,7 @@ OnDiskAssetLibrary *AssetLibraryService::lookup_on_disk_library(eAssetLibraryTyp
   std::string resolved_root_path = utils::resolve_directory_path(root_path);
 
   std::scoped_lock lock{on_disk_libraries_mutex_};
-  std::unique_ptr<OnDiskAssetLibrary> *lib_uptr_ptr = on_disk_libraries_.lookup_ptr(
+  const std::unique_ptr<OnDiskAssetLibrary> *lib_uptr_ptr = on_disk_libraries_.lookup_ptr(
       {library_type, resolved_root_path});
   return lib_uptr_ptr ? lib_uptr_ptr->get() : nullptr;
 }
@@ -422,14 +421,14 @@ AssetLibrary *AssetLibraryService::find_loaded_on_disk_asset_library_from_name(
 }
 
 std::string AssetLibraryService::resolve_asset_weak_reference_to_library_path(
-    const AssetWeakReference &asset_reference)
+    const AssetWeakReference &asset_reference) const
 {
   StringRefNull library_dirpath;
 
   switch (eAssetLibraryType(asset_reference.asset_library_type)) {
     case ASSET_LIBRARY_CUSTOM: {
-      bUserAssetLibrary *custom_lib = find_custom_preferences_asset_library_from_asset_weak_ref(
-          asset_reference);
+      const bUserAssetLibrary *custom_lib =
+          find_custom_preferences_asset_library_from_asset_weak_ref(asset_reference);
       if (custom_lib) {
         library_dirpath = custom_lib->resolved_dirpath;
         break;
@@ -437,7 +436,7 @@ std::string AssetLibraryService::resolve_asset_weak_reference_to_library_path(
 
       /* A bit of an odd-ball, the API supports loading custom libraries from arbitrary paths (used
        * by unit tests). So check all loaded on-disk libraries too. */
-      AssetLibrary *loaded_custom_lib = this->find_loaded_on_disk_asset_library_from_name(
+      const AssetLibrary *loaded_custom_lib = this->find_loaded_on_disk_asset_library_from_name(
           asset_reference.asset_library_identifier);
       if (!loaded_custom_lib) {
         return "";
@@ -461,7 +460,7 @@ std::string AssetLibraryService::resolve_asset_weak_reference_to_library_path(
   return normalized_library_dirpath;
 }
 
-int64_t AssetLibraryService::rfind_blendfile_extension(StringRef path)
+int64_t AssetLibraryService::rfind_blendfile_extension(StringRef path) const
 {
   const std::vector<StringRefNull> blendfile_extensions = {".blend" SEP_STR,
                                                            ".blend.gz" SEP_STR,
@@ -488,7 +487,7 @@ int64_t AssetLibraryService::rfind_blendfile_extension(StringRef path)
 }
 
 std::string AssetLibraryService::normalize_asset_weak_reference_relative_asset_identifier(
-    const AssetWeakReference &asset_reference)
+    const AssetWeakReference &asset_reference) const
 {
   StringRefNull relative_asset_identifier = asset_reference.relative_asset_identifier;
 
@@ -519,7 +518,7 @@ std::string AssetLibraryService::normalize_asset_weak_reference_relative_asset_i
 }
 
 std::string AssetLibraryService::resolve_asset_weak_reference_to_full_path(
-    const AssetWeakReference &asset_reference)
+    const AssetWeakReference &asset_reference) const
 {
   /* TODO currently only works for asset libraries on disk (custom or essentials asset libraries).
    * Once there is a proper registry of asset libraries, this could contain an asset library
@@ -543,7 +542,7 @@ std::string AssetLibraryService::resolve_asset_weak_reference_to_full_path(
 }
 
 std::optional<AssetLibraryService::ExplodedPath> AssetLibraryService::
-    resolve_asset_weak_reference_to_exploded_path(const AssetWeakReference &asset_reference)
+    resolve_asset_weak_reference_to_exploded_path(const AssetWeakReference &asset_reference) const
 {
   if (asset_reference.relative_asset_identifier[0] == '\0') {
     return std::nullopt;
@@ -622,7 +621,7 @@ std::string AssetLibraryService::root_path_from_library_ref(
     return online_essentials_cache_directory_path();
   }
 
-  bUserAssetLibrary *custom_library = find_custom_asset_library_from_library_ref(
+  const bUserAssetLibrary *custom_library = find_custom_asset_library_from_library_ref(
       library_reference);
   if (!custom_library || !custom_library->resolved_dirpath[0]) {
     return "";
@@ -677,7 +676,7 @@ bool AssetLibraryService::has_any_unsaved_catalogs() const
   bool has_unsaved_changes = false;
 
   foreach_loaded_asset_library(
-      [&has_unsaved_changes](AssetLibrary &library) {
+      [&has_unsaved_changes](const AssetLibrary &library) {
         if (library.catalog_service().has_unsaved_changes()) {
           has_unsaved_changes = true;
         }

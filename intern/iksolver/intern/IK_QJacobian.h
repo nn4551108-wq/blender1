@@ -34,7 +34,7 @@ class IK_QJacobian {
   // Secondary task
   bool ComputeNullProjection();
 
-  void Restrict(VectorXd &d_theta, MatrixXd &nullspace);
+  void Restrict(const VectorXd &d_theta, const MatrixXd &nullspace);
   void SubTask(IK_QJacobian &jacobian);
 
  private:

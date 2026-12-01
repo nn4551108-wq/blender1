@@ -65,7 +65,7 @@ static ListBaseT<LinkData> buffer_list = {nullptr, nullptr};
 static GPUVertFormat &preset_3d_format()
 {
   if (g_presets_3d.format.attr_len == 0) {
-    GPUVertFormat *format = &g_presets_3d.format;
+    GPUVertFormat &format = g_presets_3d.format;
     g_presets_3d.attr_id.pos = GPU_vertformat_attr_add(
         format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     g_presets_3d.attr_id.nor = GPU_vertformat_attr_add(
@@ -77,7 +77,7 @@ static GPUVertFormat &preset_3d_format()
 static GPUVertFormat &preset_2d_format()
 {
   if (g_presets_2d.format.attr_len == 0) {
-    GPUVertFormat *format = &g_presets_2d.format;
+    GPUVertFormat &format = g_presets_2d.format;
     g_presets_2d.attr_id.pos = GPU_vertformat_attr_add(
         format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     g_presets_2d.attr_id.col = GPU_vertformat_attr_add(
@@ -86,8 +86,8 @@ static GPUVertFormat &preset_2d_format()
   return g_presets_2d.format;
 }
 
-static void batch_sphere_lat_lon_vert(GPUVertBufRaw *pos_step,
-                                      GPUVertBufRaw *nor_step,
+static void batch_sphere_lat_lon_vert(GPUVertBufRaw &pos_step,
+                                      GPUVertBufRaw &nor_step,
                                       float lat,
                                       float lon)
 {
@@ -137,84 +137,84 @@ static gpu::Batch *gpu_batch_sphere(int lat_res, int lon_res)
   const float lat_inc = M_PI / lat_res;
   float lon, lat;
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(preset_3d_format());
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(preset_3d_format());
   const uint vbo_len = (lat_res - 1) * lon_res * 6;
-  GPU_vertbuf_data_alloc(*vbo, vbo_len);
+  GPU_vertbuf_data_alloc(vbo, vbo_len);
 
   GPUVertBufRaw pos_step, nor_step;
-  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.pos, &pos_step);
-  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.nor, &nor_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.pos, pos_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.nor, nor_step);
 
   lon = 0.0f;
   for (int i = 0; i < lon_res; i++, lon += lon_inc) {
     lat = 0.0f;
     for (int j = 0; j < lat_res; j++, lat += lat_inc) {
       if (j != lat_res - 1) { /* Pole */
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon + lon_inc);
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon);
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat, lon);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon + lon_inc);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat, lon);
       }
 
       if (j != 0) { /* Pole */
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat, lon + lon_inc);
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon + lon_inc);
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat, lon);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat, lon + lon_inc);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon + lon_inc);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat, lon);
       }
     }
   }
 
-  BLI_assert(vbo_len == GPU_vertbuf_raw_used(&pos_step));
-  BLI_assert(vbo_len == GPU_vertbuf_raw_used(&nor_step));
+  BLI_assert(vbo_len == GPU_vertbuf_raw_used(pos_step));
+  BLI_assert(vbo_len == GPU_vertbuf_raw_used(nor_step));
 
-  return GPU_batch_create_ex(GPU_PRIM_TRIS, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  return &GPU_batch_create_ex(GPU_PRIM_TRIS, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 }
 
-static gpu::Batch *batch_sphere_wire(int lat_res, int lon_res)
+static gpu::Batch &batch_sphere_wire(int lat_res, int lon_res)
 {
   const float lon_inc = 2 * M_PI / lon_res;
   const float lat_inc = M_PI / lat_res;
   float lon, lat;
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(preset_3d_format());
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(preset_3d_format());
   const uint vbo_len = (lat_res * lon_res * 2) + ((lat_res - 1) * lon_res * 2);
-  GPU_vertbuf_data_alloc(*vbo, vbo_len);
+  GPU_vertbuf_data_alloc(vbo, vbo_len);
 
   GPUVertBufRaw pos_step, nor_step;
-  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.pos, &pos_step);
-  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.nor, &nor_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.pos, pos_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, g_presets_3d.attr_id.nor, nor_step);
 
   lon = 0.0f;
   for (int i = 0; i < lon_res; i++, lon += lon_inc) {
     lat = 0.0f;
     for (int j = 0; j < lat_res; j++, lat += lat_inc) {
-      batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon);
-      batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat, lon);
+      batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon);
+      batch_sphere_lat_lon_vert(pos_step, nor_step, lat, lon);
 
       if (j != lat_res - 1) { /* Pole */
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon + lon_inc);
-        batch_sphere_lat_lon_vert(&pos_step, &nor_step, lat + lat_inc, lon);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon + lon_inc);
+        batch_sphere_lat_lon_vert(pos_step, nor_step, lat + lat_inc, lon);
       }
     }
   }
 
-  BLI_assert(vbo_len == GPU_vertbuf_raw_used(&pos_step));
-  BLI_assert(vbo_len == GPU_vertbuf_raw_used(&nor_step));
+  BLI_assert(vbo_len == GPU_vertbuf_raw_used(pos_step));
+  BLI_assert(vbo_len == GPU_vertbuf_raw_used(nor_step));
 
-  return GPU_batch_create_ex(GPU_PRIM_LINES, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  return GPU_batch_create_ex(GPU_PRIM_LINES, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 }
 
 gpu::Batch *GPU_batch_preset_quad()
 {
   if (!g_presets_2d.batch.quad) {
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(preset_2d_format());
-    GPU_vertbuf_data_alloc(*vbo, 4);
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(preset_2d_format());
+    GPU_vertbuf_data_alloc(vbo, 4);
 
     float pos_data[4][2] = {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}};
     GPU_vertbuf_attr_fill(vbo, g_presets_2d.attr_id.pos, pos_data);
     /* Don't fill the color. */
 
-    g_presets_2d.batch.quad = GPU_batch_create_ex(
-        GPU_PRIM_TRI_STRIP, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+    g_presets_2d.batch.quad = &GPU_batch_create_ex(
+        GPU_PRIM_TRI_STRIP, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 
     gpu_batch_presets_register(g_presets_2d.batch.quad);
   }
@@ -241,10 +241,10 @@ void gpu_batch_presets_init()
   g_presets_3d.batch.sphere_high = gpu_batch_sphere(32, 24);
   gpu_batch_presets_register(g_presets_3d.batch.sphere_high);
 
-  g_presets_3d.batch.sphere_wire_low = batch_sphere_wire(6, 8);
+  g_presets_3d.batch.sphere_wire_low = &batch_sphere_wire(6, 8);
   gpu_batch_presets_register(g_presets_3d.batch.sphere_wire_low);
 
-  g_presets_3d.batch.sphere_wire_med = batch_sphere_wire(8, 16);
+  g_presets_3d.batch.sphere_wire_med = &batch_sphere_wire(8, 16);
   gpu_batch_presets_register(g_presets_3d.batch.sphere_wire_med);
 }
 

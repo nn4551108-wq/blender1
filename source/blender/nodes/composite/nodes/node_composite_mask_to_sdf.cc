@@ -74,7 +74,7 @@ class MaskToSDFOperation : public NodeOperation {
 
   /* Compute an image that marks the boundary pixels of the mask region as seed pixels for
    * the jump flooding algorithm. */
-  Result compute_boundary()
+  Result compute_boundary() const
   {
     if (this->context().use_gpu()) {
       return this->compute_boundary_gpu();
@@ -83,7 +83,7 @@ class MaskToSDFOperation : public NodeOperation {
     return this->compute_boundary_cpu();
   }
 
-  Result compute_boundary_gpu()
+  Result compute_boundary_gpu() const
   {
     gpu::Shader *shader = this->context().get_shader("compositor_mask_to_sdf_compute_boundary",
                                                      ResultPrecision::Half);
@@ -106,7 +106,7 @@ class MaskToSDFOperation : public NodeOperation {
     return boundary;
   }
 
-  Result compute_boundary_cpu()
+  Result compute_boundary_cpu() const
   {
     const Result &mask = this->get_input("Mask");
 
@@ -216,7 +216,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeMaskToSDF"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeMaskToSDF"_ustr);
   ntype.ui_name = "Mask To SDF";
   ntype.ui_description = "Computes a signed distance field from the given mask";
   ntype.nclass = NODE_CLASS_OP_FILTER;

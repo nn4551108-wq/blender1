@@ -49,24 +49,24 @@ using blender::imbuf::partial_update::Changes;
 /** \name UDIM image buffers for atlas and tile mapping
  * \{ */
 
-static ImBuf *image_udim_gpu_cache_get(Image *image, ImageCacheKey key)
+static ImBuf *image_udim_gpu_cache_get(Image &image, ImageCacheKey key)
 {
-  if (image->runtime->cache == nullptr) {
+  if (image.runtime->cache == nullptr) {
     return nullptr;
   }
-  ImBuf *ibuf = IMB_cache_get(image->runtime->cache, &key, nullptr);
+  ImBuf *ibuf = IMB_cache_get(*image.runtime->cache, &key, nullptr);
   if (ibuf != nullptr) {
     ibuf->lastused = BLI_time_now_seconds_i();
   }
   return ibuf;
 }
 
-static ImBuf *image_udim_gpu_ibuf_get(Image *ima, const ImageUDIMTexture udim_type)
+static ImBuf *image_udim_gpu_ibuf_get(Image &ima, const ImageUDIMTexture udim_type)
 {
   return image_udim_gpu_cache_get(ima, ImageCacheKey{.udim_type = udim_type});
 }
 
-static ImBuf *image_udim_gpu_ibuf_ensure(Image *ima, const ImageUDIMTexture udim_type)
+static ImBuf *image_udim_gpu_ibuf_ensure(Image &ima, const ImageUDIMTexture udim_type)
 {
   ImageCacheKey key = {.udim_type = udim_type};
   ImBuf *ibuf = image_udim_gpu_cache_get(ima, key);
@@ -77,13 +77,13 @@ static ImBuf *image_udim_gpu_ibuf_ensure(Image *ima, const ImageUDIMTexture udim
   return ibuf;
 }
 
-static void image_udim_gpu_ibuf_remove(Image *ima, const ImageUDIMTexture udim_type)
+static void image_udim_gpu_ibuf_remove(Image &ima, const ImageUDIMTexture udim_type)
 {
-  if (ima->runtime->cache == nullptr) {
+  if (ima.runtime->cache == nullptr) {
     return;
   }
   ImageCacheKey key{.udim_type = udim_type};
-  IMB_cache_remove(ima->runtime->cache, &key);
+  IMB_cache_remove(*ima.runtime->cache, &key);
 }
 
 /** \} */
@@ -92,28 +92,28 @@ static void image_udim_gpu_ibuf_remove(Image *ima, const ImageUDIMTexture udim_t
 /** \name Query State
  * \{ */
 
-bool BKE_image_has_gpu_texture(Image *ima)
+bool BKE_image_has_gpu_texture(Image &ima)
 {
-  if (ima->runtime->cache == nullptr) {
+  if (ima.runtime->cache == nullptr) {
     return false;
   }
 
-  std::scoped_lock lock(ima->runtime->cache_mutex);
-  ImBufCacheIter *iter = IMB_cacheIter_new(ima->runtime->cache);
+  std::scoped_lock lock(ima.runtime->cache_mutex);
+  ImBufCacheIter &iter = IMB_cacheIter_new(*ima.runtime->cache);
   bool found = false;
-  while (!IMB_cacheIter_done(iter)) {
+  while (!IMB_cacheIter_done(&iter)) {
     ImBuf *ibuf = IMB_cacheIter_getImBuf(iter);
     if (ibuf != nullptr && ibuf->gpu.texture != nullptr) {
       found = true;
       break;
     }
-    IMB_cacheIter_step(iter);
+    IMB_cacheIter_step(&iter);
   }
-  IMB_cacheIter_free(iter);
+  IMB_cacheIter_free(&iter);
   return found;
 }
 
-bool BKE_image_has_gpu_texture_premultiplied_alpha(Image *image, ImBuf *ibuf)
+bool BKE_image_has_gpu_texture_premultiplied_alpha(const Image *image, const ImBuf *ibuf)
 {
   if (image) {
     /* Render result and compositor output are always premultiplied */
@@ -151,19 +151,19 @@ static int smaller_power_of_2_limit(int num)
   return power_of_2_min_i(GPU_texture_size_with_limit(num));
 }
 
-static gpu::Texture *gpu_texture_create_tile_mapping(Image *ima, gpu::Texture *tilearray)
+static gpu::Texture *gpu_texture_create_tile_mapping(Image &ima, const gpu::Texture *tilearray)
 {
   if (tilearray == nullptr) {
     return nullptr;
   }
 
-  float array_w = GPU_texture_width(tilearray);
-  float array_h = GPU_texture_height(tilearray);
+  float array_w = GPU_texture_width(*tilearray);
+  float array_h = GPU_texture_height(*tilearray);
 
   /* Determine maximum tile number. */
-  BKE_image_sort_tiles(ima);
-  ImageTile *last_tile = ima->tiles.last();
-  int max_tile = last_tile->tile_number - 1001;
+  BKE_image_sort_tiles(&ima);
+  const ImageTile &last_tile = *ima.tiles.last();
+  int max_tile = last_tile.tile_number - 1001;
 
   /* create image */
   int width = max_tile + 1;
@@ -171,19 +171,19 @@ static gpu::Texture *gpu_texture_create_tile_mapping(Image *ima, gpu::Texture *t
   for (int i = 0; i < width; i++) {
     data[4 * i] = -1.0f;
   }
-  for (ImageTile &tile : ima->tiles) {
+  for (const ImageTile &tile : ima.tiles) {
     int i = tile.tile_number - 1001;
-    ImageTile_Runtime *tile_runtime = &tile.runtime;
-    data[4 * i] = tile_runtime->tilearray_layer;
+    const ImageTile_Runtime &tile_runtime = tile.runtime;
+    data[4 * i] = tile_runtime.tilearray_layer;
 
     float *tile_info = &data[4 * width + 4 * i];
-    tile_info[0] = tile_runtime->tilearray_offset[0] / array_w;
-    tile_info[1] = tile_runtime->tilearray_offset[1] / array_h;
-    tile_info[2] = tile_runtime->tilearray_size[0] / array_w;
-    tile_info[3] = tile_runtime->tilearray_size[1] / array_h;
+    tile_info[0] = tile_runtime.tilearray_offset[0] / array_w;
+    tile_info[1] = tile_runtime.tilearray_offset[1] / array_h;
+    tile_info[2] = tile_runtime.tilearray_size[0] / array_w;
+    tile_info[3] = tile_runtime.tilearray_size[1] / array_h;
   }
 
-  gpu::Texture *tex = GPU_texture_create_1d_array(ima->id.name + 2,
+  gpu::Texture *tex = GPU_texture_create_1d_array(ima.id.name + 2,
                                                   width,
                                                   2,
                                                   1,
@@ -207,45 +207,45 @@ struct PackTile {
 
 static int compare_packtile(const void *a, const void *b)
 {
-  const PackTile *tile_a = static_cast<const PackTile *>(a);
-  const PackTile *tile_b = static_cast<const PackTile *>(b);
+  const PackTile &tile_a = *static_cast<const PackTile *>(a);
+  const PackTile &tile_b = *static_cast<const PackTile *>(b);
 
-  return tile_a->pack_score < tile_b->pack_score;
+  return tile_a.pack_score < tile_b.pack_score;
 }
 
-static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
+static gpu::Texture *gpu_texture_create_tile_array(Image &ima, const ImBuf &main_ibuf)
 {
   int arraywidth = 0, arrayheight = 0;
   ListBaseT<FixedSizeBoxPack> boxes = {nullptr};
 
   bool all_grayscale = true;
 
-  for (ImageTile &tile : ima->tiles) {
+  for (ImageTile &tile : ima.tiles) {
     ImageUser iuser;
-    BKE_imageuser_default(&iuser);
+    BKE_imageuser_default(iuser);
     iuser.tile = tile.tile_number;
-    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
+    ImBuf *ibuf = BKE_image_acquire_ibuf(&ima, &iuser, nullptr);
 
     if (ibuf) {
-      PackTile *packtile = MEM_new_zeroed<PackTile>(__func__);
-      packtile->tile = &tile;
-      packtile->boxpack.w = ibuf->x;
-      packtile->boxpack.h = ibuf->y;
+      PackTile &packtile = *MEM_new_zeroed<PackTile>(__func__);
+      packtile.tile = &tile;
+      packtile.boxpack.w = ibuf->x;
+      packtile.boxpack.h = ibuf->y;
 
-      if (is_over_resolution_limit(packtile->boxpack.w, packtile->boxpack.h)) {
-        packtile->boxpack.w = smaller_power_of_2_limit(packtile->boxpack.w);
-        packtile->boxpack.h = smaller_power_of_2_limit(packtile->boxpack.h);
+      if (is_over_resolution_limit(packtile.boxpack.w, packtile.boxpack.h)) {
+        packtile.boxpack.w = smaller_power_of_2_limit(packtile.boxpack.w);
+        packtile.boxpack.h = smaller_power_of_2_limit(packtile.boxpack.h);
       }
-      arraywidth = max_ii(arraywidth, packtile->boxpack.w);
-      arrayheight = max_ii(arrayheight, packtile->boxpack.h);
+      arraywidth = max_ii(arraywidth, packtile.boxpack.w);
+      arrayheight = max_ii(arrayheight, packtile.boxpack.h);
 
       /* We sort the tiles by decreasing size, with an additional penalty term
        * for high aspect ratios. This improves packing efficiency. */
-      float w = packtile->boxpack.w, h = packtile->boxpack.h;
-      packtile->pack_score = max_ff(w, h) / min_ff(w, h) * w * h;
+      float w = packtile.boxpack.w, h = packtile.boxpack.h;
+      packtile.pack_score = max_ff(w, h) / min_ff(w, h) * w * h;
 
-      BKE_image_release_ibuf(ima, ibuf, nullptr);
-      BLI_addtail(&boxes, packtile);
+      BKE_image_release_ibuf(&ima, ibuf, nullptr);
+      BLI_addtail(&boxes, &packtile);
       if (ibuf->color_mode != ImColorMode::BW) {
         all_grayscale = false;
       }
@@ -259,31 +259,31 @@ static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
   /* Keep adding layers until all tiles are packed. */
   while (boxes.first() != nullptr) {
     ListBaseT<FixedSizeBoxPack> packed = {nullptr};
-    BLI_box_pack_2d_fixedarea(&boxes, arraywidth, arrayheight, &packed);
+    BLI_box_pack_2d_fixedarea(boxes, arraywidth, arrayheight, &packed);
     BLI_assert(packed.first() != nullptr);
 
     for (const FixedSizeBoxPack &fixedpack : packed) {
-      const PackTile *packtile = reinterpret_cast<const PackTile *>(&fixedpack);
-      ImageTile *tile = packtile->tile;
-      ImageTile_Runtime *tile_runtime = &tile->runtime;
-      int *tileoffset = tile_runtime->tilearray_offset;
-      int *tilesize = tile_runtime->tilearray_size;
+      const PackTile &packtile = reinterpret_cast<const PackTile &>(fixedpack);
+      ImageTile &tile = *packtile.tile;
+      ImageTile_Runtime &tile_runtime = tile.runtime;
+      int *tileoffset = tile_runtime.tilearray_offset;
+      int *tilesize = tile_runtime.tilearray_size;
 
-      tileoffset[0] = packtile->boxpack.x;
-      tileoffset[1] = packtile->boxpack.y;
-      tilesize[0] = packtile->boxpack.w;
-      tilesize[1] = packtile->boxpack.h;
-      tile_runtime->tilearray_layer = arraylayers;
+      tileoffset[0] = packtile.boxpack.x;
+      tileoffset[1] = packtile.boxpack.y;
+      tilesize[0] = packtile.boxpack.w;
+      tilesize[1] = packtile.boxpack.h;
+      tile_runtime.tilearray_layer = arraylayers;
     }
 
     packed.free_no_destruct();
     arraylayers++;
   }
 
-  const bool use_high_bitdepth = (ima->flag & IMA_HIGH_BITDEPTH);
+  const bool use_high_bitdepth = (ima.flag & IMA_HIGH_BITDEPTH);
   const bool use_grayscale = all_grayscale;
   /* Create Texture without content. */
-  gpu::Texture *tex = IMB_touch_gpu_texture(ima->id.name + 2,
+  gpu::Texture *tex = IMB_touch_gpu_texture(ima.id.name + 2,
                                             main_ibuf,
                                             arraywidth,
                                             arrayheight,
@@ -296,25 +296,25 @@ static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
   }
 
   /* Upload each tile one by one. */
-  for (ImageTile &tile : ima->tiles) {
-    const ImageTile_Runtime *tile_runtime = &tile.runtime;
-    const int tilelayer = tile_runtime->tilearray_layer;
-    const int *tileoffset = tile_runtime->tilearray_offset;
-    const int *tilesize = tile_runtime->tilearray_size;
+  for (const ImageTile &tile : ima.tiles) {
+    const ImageTile_Runtime &tile_runtime = tile.runtime;
+    const int tilelayer = tile_runtime.tilearray_layer;
+    const int *tileoffset = tile_runtime.tilearray_offset;
+    const int *tilesize = tile_runtime.tilearray_size;
 
     if (tilesize[0] == 0 || tilesize[1] == 0) {
       continue;
     }
 
     ImageUser iuser;
-    BKE_imageuser_default(&iuser);
+    BKE_imageuser_default(iuser);
     iuser.tile = tile.tile_number;
-    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
+    ImBuf *ibuf = BKE_image_acquire_ibuf(&ima, &iuser, nullptr);
 
     if (ibuf) {
-      const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(ima, ibuf);
+      const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(&ima, ibuf);
       IMB_update_gpu_texture_sub(tex,
-                                 ibuf,
+                                 *ibuf,
                                  UNPACK2(tileoffset),
                                  tilelayer,
                                  UNPACK2(tilesize),
@@ -322,11 +322,11 @@ static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
                                  store_premultiplied);
     }
 
-    BKE_image_release_ibuf(ima, ibuf, nullptr);
+    BKE_image_release_ibuf(&ima, ibuf, nullptr);
   }
 
   GPU_texture_update_mipmap_chain(tex);
-  GPU_texture_original_size_set(tex, main_ibuf->x, main_ibuf->y);
+  GPU_texture_original_size_set(*tex, main_ibuf.x, main_ibuf.y);
 
   return tex;
 }
@@ -342,29 +342,29 @@ static gpu::Texture *gpu_texture_create_tile_array(Image *ima, ImBuf *main_ibuf)
  * frame of #current_ibuf. This avoids excessive GPU memory usage during playback. This does
  * cause cache trashing when the same image sequence is used with different offsets.
  */
-static void image_cache_free_inactive_frame_gpu_textures(Image *ima, const ImBuf *current_ibuf)
+static void image_cache_free_inactive_frame_gpu_textures(Image &ima, const ImBuf &current_ibuf)
 {
-  if (!ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE) || ima->runtime->cache == nullptr) {
+  if (!ELEM(ima.source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE) || ima.runtime->cache == nullptr) {
     return;
   }
 
-  std::scoped_lock lock(ima->runtime->cache_mutex);
+  std::scoped_lock lock(ima.runtime->cache_mutex);
 
   /* The frame that backs the buffer currently in use. */
-  const int current_frame = current_ibuf->fileframe;
+  const int current_frame = current_ibuf.fileframe;
 
   /* Free GPU textures of other frames. */
-  ImBufCacheIter *iter = IMB_cacheIter_new(ima->runtime->cache);
-  while (!IMB_cacheIter_done(iter)) {
+  ImBufCacheIter &iter = IMB_cacheIter_new(*ima.runtime->cache);
+  while (!IMB_cacheIter_done(&iter)) {
     ImBuf *ibuf = IMB_cacheIter_getImBuf(iter);
     if (ibuf != nullptr && ibuf->gpu.texture != nullptr && ibuf->fileframe != current_frame &&
         ibuf->refcounter == 0)
     {
       IMB_free_gpu_textures(ibuf);
     }
-    IMB_cacheIter_step(iter);
+    IMB_cacheIter_step(&iter);
   }
-  IMB_cacheIter_free(iter);
+  IMB_cacheIter_free(&iter);
 }
 
 /** \} */
@@ -393,15 +393,15 @@ enum class ImageLoadError {
   GPUTextureFailed,
 };
 
-static void image_gpu_log_load_error_once(Image *ima, ImageUser *iuser, ImageLoadError error)
+static void image_gpu_log_load_error_once(Image &ima, const ImageUser *iuser, ImageLoadError error)
 {
-  if (ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
+  if (ELEM(ima.type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
     return;
   }
-  if (ima->runtime->gpu_load_error_logged) {
+  if (ima.runtime->gpu_load_error_logged) {
     return;
   }
-  ima->runtime->gpu_load_error_logged = true;
+  ima.runtime->gpu_load_error_logged = true;
 
   char filepath[FILE_MAX];
   BKE_image_user_file_path(iuser, ima, filepath);
@@ -415,7 +415,7 @@ static void image_gpu_log_load_error_once(Image *ima, ImageUser *iuser, ImageLoa
     }
   }
   else {
-    STRNCPY(filepath, ima->id.name + 2);
+    STRNCPY(filepath, ima.id.name + 2);
   }
 
   switch (error) {
@@ -431,9 +431,9 @@ static void image_gpu_log_load_error_once(Image *ima, ImageUser *iuser, ImageLoa
   }
 }
 
-static void image_gpu_clear_load_error(Image *ima)
+static void image_gpu_clear_load_error(Image &ima)
 {
-  ima->runtime->gpu_load_error_logged = false;
+  ima.runtime->gpu_load_error_logged = false;
 }
 
 void BKE_image_free_gpu_fallback()
@@ -455,9 +455,9 @@ void BKE_image_free_gpu_fallback()
 /** \name Get GPU texture from Image
  * \{ */
 
-static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
+static void image_gpu_atlas_try_partial_update(Image &image, const ImageUser *iuser)
 {
-  if (image->source != IMA_SRC_TILED) {
+  if (image.source != IMA_SRC_TILED) {
     return;
   }
   ImBuf *atlas_ibuf = image_udim_gpu_ibuf_get(image, ImageUDIMTexture::Atlas);
@@ -474,19 +474,19 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
     tile_user = *iuser;
   }
   else {
-    tile_user.framenr = image->lastframe;
+    tile_user.framenr = image.lastframe;
   }
 
   /* Get changeset ID that we will update to, and last changeset ID. */
   const imbuf::ChangesetID new_changeset_id = BKE_image_partial_update_flush(image, &tile_user);
   const imbuf::ChangesetID last_changeset_id = atlas_ibuf->gpu.partial_update_changeset_id;
 
-  for (ImageTile &tile : image->tiles) {
+  for (const ImageTile &tile : image.tiles) {
     tile_user.tile = tile.tile_number;
     void *lock;
-    ImBuf *ibuf = BKE_image_acquire_ibuf(image, &tile_user, &lock);
+    ImBuf *ibuf = BKE_image_acquire_ibuf(&image, &tile_user, &lock);
     if (ibuf != nullptr) {
-      Changes changes = IMB_partial_update_collect(ibuf, last_changeset_id);
+      Changes changes = IMB_partial_update_collect(*ibuf, last_changeset_id);
       switch (changes.kind) {
         case Changes::Kind::Resized:
           need_full_rebuild = true;
@@ -496,10 +496,10 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
           [[fallthrough]];
         case Changes::Kind::Partial:
           if (atlas_tex != nullptr) {
-            const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(image,
+            const bool store_premultiplied = BKE_image_has_gpu_texture_premultiplied_alpha(&image,
                                                                                            ibuf);
-            IMB_gpu_texture_apply_partial_update(atlas_tex,
-                                                 ibuf,
+            IMB_gpu_texture_apply_partial_update(*atlas_tex,
+                                                 *ibuf,
                                                  store_premultiplied,
                                                  changes,
                                                  tile.runtime.tilearray_layer,
@@ -511,7 +511,7 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
           break;
       }
     }
-    BKE_image_release_ibuf(image, ibuf, lock);
+    BKE_image_release_ibuf(&image, ibuf, lock);
 
     if (need_full_rebuild) {
       break;
@@ -526,7 +526,7 @@ static void image_gpu_atlas_try_partial_update(Image *image, ImageUser *iuser)
   }
 }
 
-static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
+static ImageGPUTextures image_get_gpu_texture_tiled(Image &ima,
                                                     ImageUser *iuser,
                                                     const bool try_only)
 {
@@ -536,7 +536,7 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   /* Get or create atlas and tile mapping image buffers. */
   ImBuf *atlas_ibuf, *mapping_ibuf;
   {
-    std::scoped_lock lock(ima->runtime->cache_mutex);
+    std::scoped_lock lock(ima.runtime->cache_mutex);
     atlas_ibuf = image_udim_gpu_ibuf_ensure(ima, ImageUDIMTexture::Atlas);
     mapping_ibuf = image_udim_gpu_ibuf_ensure(ima, ImageUDIMTexture::TileMapping);
   }
@@ -548,9 +548,9 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
 
   /* Acquire textures if they exist. */
   result.texture = IMB_acquire_gpu_texture(
-      ima->id.name + 2, atlas_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
+      ima.id.name + 2, atlas_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
   result.tile_mapping = IMB_acquire_gpu_texture(
-      ima->id.name + 2, mapping_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
+      ima.id.name + 2, mapping_ibuf, GPUTextureCreateFlags::EnableMipmaps, true);
 
   if (try_only || (result.texture != nullptr && result.tile_mapping != nullptr)) {
     IMB_freeImBuf(atlas_ibuf);
@@ -572,7 +572,7 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   const imbuf::ChangesetID new_changeset_id = BKE_image_partial_update_flush(ima, nullptr);
 
   /* Acquire image buffer. */
-  ImBuf *ibuf = BKE_image_acquire_ibuf(ima, iuser, nullptr);
+  ImBuf *ibuf = BKE_image_acquire_ibuf(&ima, iuser, nullptr);
   gpu::Texture *atlas_tex = nullptr;
   gpu::Texture *mapping_tex = nullptr;
 
@@ -581,7 +581,7 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   }
   else {
     /* Create atlas and tile mapping textures. */
-    atlas_tex = gpu_texture_create_tile_array(ima, ibuf);
+    atlas_tex = gpu_texture_create_tile_array(ima, *ibuf);
     if (atlas_tex) {
       mapping_tex = gpu_texture_create_tile_mapping(ima, atlas_tex);
     }
@@ -605,14 +605,14 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
     mapping_tex = GPU_texture_create_error(1, true);
   }
 
-  BKE_image_release_ibuf(ima, ibuf, nullptr);
+  BKE_image_release_ibuf(&ima, ibuf, nullptr);
 
   /* Increase owned references for the result. */
   if (atlas_tex) {
-    GPU_texture_ref(atlas_tex);
+    GPU_texture_ref(*atlas_tex);
   }
   if (mapping_tex) {
-    GPU_texture_ref(mapping_tex);
+    GPU_texture_ref(*mapping_tex);
   }
 
   result.texture = atlas_tex;
@@ -631,16 +631,16 @@ static ImageGPUTextures image_get_gpu_texture_tiled(Image *ima,
   return result;
 }
 
-static bool image_gpu_texture_fits_full_resolution(const ImBuf *ibuf)
+static bool image_gpu_texture_fits_full_resolution(const ImBuf &ibuf)
 {
   /* Check if this image buffer can fit in a GPU texture at full resolution. */
-  const bool has_cpu_data = ibuf->float_data() || ibuf->byte_data();
-  return !has_cpu_data || (GPU_is_safe_texture_size(ibuf->x, ibuf->y) &&
-                           GPU_texture_size_with_limit(ibuf->x) == ibuf->x &&
-                           GPU_texture_size_with_limit(ibuf->y) == ibuf->y);
+  const bool has_cpu_data = ibuf.float_data() || ibuf.byte_data();
+  return !has_cpu_data || (GPU_is_safe_texture_size(ibuf.x, ibuf.y) &&
+                           GPU_texture_size_with_limit(ibuf.x) == ibuf.x &&
+                           GPU_texture_size_with_limit(ibuf.y) == ibuf.y);
 }
 
-static ImageGPUTextures image_get_gpu_texture_single(Image *ima,
+static ImageGPUTextures image_get_gpu_texture_single(Image &ima,
                                                      ImageUser *iuser,
                                                      const bool use_viewers,
                                                      const bool only_full_resolution,
@@ -652,38 +652,39 @@ static ImageGPUTextures image_get_gpu_texture_single(Image *ima,
   void *lock = nullptr;
   bool cpu_load_failed = false;
   ImBuf *ibuf = BKE_image_acquire_ibuf_gpu(
-      ima, iuser, use_viewers ? &lock : nullptr, &cpu_load_failed, try_only);
+      &ima, iuser, use_viewers ? &lock : nullptr, &cpu_load_failed, try_only);
 
   bool gpu_load_failed = false;
-  if (ibuf != nullptr && (!only_full_resolution || image_gpu_texture_fits_full_resolution(ibuf))) {
+  if (ibuf != nullptr && (!only_full_resolution || image_gpu_texture_fits_full_resolution(*ibuf)))
+  {
     /* Acquire a reference to the GPU texture. */
     GPUTextureCreateFlags texture_create_flags = GPUTextureCreateFlags::EnableMipmaps |
                                                  GPUTextureCreateFlags::LimitSize;
-    if (ima->flag & IMA_HIGH_BITDEPTH) {
+    if (ima.flag & IMA_HIGH_BITDEPTH) {
       texture_create_flags |= GPUTextureCreateFlags::HighBitDepth;
     }
-    if (BKE_image_has_gpu_texture_premultiplied_alpha(ima, ibuf)) {
+    if (BKE_image_has_gpu_texture_premultiplied_alpha(&ima, ibuf)) {
       texture_create_flags |= GPUTextureCreateFlags::Premultiplied;
     }
 
     gpu::Texture *tex = IMB_acquire_gpu_texture(
-        ima->id.name + 2, ibuf, texture_create_flags, try_only);
+        ima.id.name + 2, ibuf, texture_create_flags, try_only);
     if (tex) {
-      GPU_texture_original_size_set(tex, ibuf->x, ibuf->y);
+      GPU_texture_original_size_set(*tex, ibuf->x, ibuf->y);
       image_gpu_clear_load_error(ima);
     }
     else if (!try_only) {
       image_gpu_log_load_error_once(ima, iuser, ImageLoadError::GPUTextureFailed);
     }
     if (!try_only) {
-      image_cache_free_inactive_frame_gpu_textures(ima, ibuf);
+      image_cache_free_inactive_frame_gpu_textures(ima, *ibuf);
     }
     result.texture = tex;
     gpu_load_failed = (tex == nullptr) && (ibuf->gpu.flag & IMB_GPU_LOAD_FAILED);
   }
 
   /* Release image buffer. */
-  BKE_image_release_ibuf(ima, ibuf, lock);
+  BKE_image_release_ibuf(&ima, ibuf, lock);
 
   /* Return error texture if failed to load, including in try_only mode. This
    * way the caller will not consider it as still needing to be loaded. */
@@ -695,7 +696,7 @@ static ImageGPUTextures image_get_gpu_texture_single(Image *ima,
     image_gpu_log_load_error_once(ima, iuser, error);
     ImBuf *error_ibuf = image_gpu_error_imbuf_ensure();
     result.texture = IMB_acquire_gpu_texture(
-        ima->id.name + 2, error_ibuf, GPUTextureCreateFlags::EnableMipmaps);
+        ima.id.name + 2, error_ibuf, GPUTextureCreateFlags::EnableMipmaps);
   }
 
   return result;
@@ -721,12 +722,12 @@ static ImageGPUTextures image_get_gpu_texture(Image *ima,
     return {};
   }
 
-  image_gpu_atlas_try_partial_update(ima, iuser);
+  image_gpu_atlas_try_partial_update(*ima, iuser);
 
   const bool tiled = (use_tile_mapping && ima->source == IMA_SRC_TILED);
-  return tiled ?
-             image_get_gpu_texture_tiled(ima, iuser, try_only) :
-             image_get_gpu_texture_single(ima, iuser, use_viewers, only_full_resolution, try_only);
+  return tiled ? image_get_gpu_texture_tiled(*ima, iuser, try_only) :
+                 image_get_gpu_texture_single(
+                     *ima, iuser, use_viewers, only_full_resolution, try_only);
 }
 
 gpu::Texture *BKE_image_acquire_gpu_texture(Image *image, ImageUser *iuser)
@@ -809,36 +810,36 @@ void BKE_image_ensure_gpu_material_texture(Image *image,
 /** \name Deletion
  * \{ */
 
-void BKE_image_free_gpu_udim_textures(Image *ima)
+void BKE_image_free_gpu_udim_textures(Image &ima)
 {
   image_udim_gpu_ibuf_remove(ima, ImageUDIMTexture::Atlas);
   image_udim_gpu_ibuf_remove(ima, ImageUDIMTexture::TileMapping);
 }
 
-void BKE_image_free_gpu_texture_caches(Image *ima)
+void BKE_image_free_gpu_texture_caches(Image &ima)
 {
   /* For Viewer images, the GPU texture can be generated directly by the compositor
    * without a CPU buffer, so it's not a cache and must be preserved. This is a
    * crude check, for future more general GPU image buffer support ImBuf will need
    * to carry this information. */
-  if (ima->source == IMA_SRC_VIEWER) {
+  if (ima.source == IMA_SRC_VIEWER) {
     return;
   }
 
-  if (ima->runtime->cache) {
-    std::scoped_lock lock(ima->runtime->cache_mutex);
+  if (ima.runtime->cache) {
+    std::scoped_lock lock(ima.runtime->cache_mutex);
 
     BKE_image_free_gpu_udim_textures(ima);
 
-    ImBufCacheIter *iter = IMB_cacheIter_new(ima->runtime->cache);
-    while (!IMB_cacheIter_done(iter)) {
+    ImBufCacheIter &iter = IMB_cacheIter_new(*ima.runtime->cache);
+    while (!IMB_cacheIter_done(&iter)) {
       ImBuf *ibuf = IMB_cacheIter_getImBuf(iter);
       if (ibuf != nullptr) {
         IMB_free_gpu_textures(ibuf);
       }
-      IMB_cacheIter_step(iter);
+      IMB_cacheIter_step(&iter);
     }
-    IMB_cacheIter_free(iter);
+    IMB_cacheIter_free(&iter);
   }
 }
 
@@ -846,7 +847,7 @@ void BKE_image_free_all_gpu_texture_caches(Main *bmain)
 {
   if (bmain) {
     for (Image &ima : bmain->images) {
-      BKE_image_free_gpu_texture_caches(&ima);
+      BKE_image_free_gpu_texture_caches(ima);
     }
   }
 }
@@ -855,8 +856,8 @@ void BKE_image_free_anim_gpu_texture_caches(Main *bmain)
 {
   if (bmain) {
     for (Image &ima : bmain->images) {
-      if (BKE_image_is_animated(&ima)) {
-        BKE_image_free_gpu_texture_caches(&ima);
+      if (BKE_image_is_animated(ima)) {
+        BKE_image_free_gpu_texture_caches(ima);
       }
     }
   }
@@ -864,22 +865,22 @@ void BKE_image_free_anim_gpu_texture_caches(Main *bmain)
 
 /** \} */
 
-int64_t BKE_image_partial_update_flush(Image *ima, const ImageUser *iuser)
+int64_t BKE_image_partial_update_flush(Image &ima, const ImageUser *iuser)
 {
   ImageUser tile_user;
-  BKE_imageuser_default(&tile_user);
+  BKE_imageuser_default(tile_user);
   if (iuser != nullptr) {
     tile_user = *iuser;
   }
 
-  for (ImageTile &tile : ima->tiles) {
+  for (const ImageTile &tile : ima.tiles) {
     tile_user.tile = tile.tile_number;
     void *lock;
-    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &tile_user, &lock);
+    ImBuf *ibuf = BKE_image_acquire_ibuf(&ima, &tile_user, &lock);
     if (ibuf != nullptr) {
-      IMB_partial_update_flush(ibuf);
+      IMB_partial_update_flush(*ibuf);
     }
-    BKE_image_release_ibuf(ima, ibuf, lock);
+    BKE_image_release_ibuf(&ima, ibuf, lock);
   }
 
   return IMB_partial_update_changeset_id_current();

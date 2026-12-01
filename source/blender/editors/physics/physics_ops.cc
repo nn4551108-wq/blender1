@@ -89,10 +89,10 @@ static void operatortypes_particle()
   //  WM_operatortype_append(RIGIDBODY_OT_world_export);
 }
 
-static void keymap_particle(wmKeyConfig *keyconf)
+static void keymap_particle(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Particle", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = PE_poll;
+  wmKeyMap &keymap = *WM_keymap_ensure(keyconf, "Particle", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  keymap.poll = PE_poll;
 }
 
 /** \} */
@@ -184,7 +184,7 @@ void ED_operatortypes_physics()
   operatortypes_dynamicpaint();
 }
 
-void ED_keymap_physics(wmKeyConfig *keyconf)
+void ED_keymap_physics(wmKeyConfig &keyconf)
 {
   keymap_particle(keyconf);
 }

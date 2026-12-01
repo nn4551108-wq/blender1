@@ -18,7 +18,7 @@ struct wmOperatorType;
 /* `script_ops.cc` */
 
 void script_operatortypes();
-void script_keymap(wmKeyConfig *keyconf);
+void script_keymap(wmKeyConfig &keyconf);
 
 /* `script_edit.cc` */
 

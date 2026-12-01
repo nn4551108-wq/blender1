@@ -38,7 +38,7 @@ class USDInstanceReader : public USDXformReader {
   /**
    * Assign the given collection to the object.
    */
-  void set_instance_collection(Collection *coll);
+  void set_instance_collection(Collection &coll);
 
   /**
    * Get the path of the USD prototype prim.

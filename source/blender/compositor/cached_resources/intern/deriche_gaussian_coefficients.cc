@@ -246,7 +246,7 @@ static double compute_boundary_coefficient(const double4 &feedforward_coefficien
 
 /* Computes the feedback, causal feedforward, and non causal feedforward coefficients given a
  * target Gaussian sigma value as used in Equations (28) and (29) in Deriche's paper. */
-DericheGaussianCoefficients::DericheGaussianCoefficients(Context & /*context*/, float sigma)
+DericheGaussianCoefficients::DericheGaussianCoefficients(const Context & /*context*/, float sigma)
 {
   /* The numerator coefficients are the causal feedforward coefficients and the denominator
    * coefficients are the feedback coefficients as can be seen in Equation (28). */
@@ -312,7 +312,7 @@ void DericheGaussianCoefficientsContainer::reset()
   }
 }
 
-DericheGaussianCoefficients &DericheGaussianCoefficientsContainer::get(Context &context,
+DericheGaussianCoefficients &DericheGaussianCoefficientsContainer::get(const Context &context,
                                                                        float sigma)
 {
   const DericheGaussianCoefficientsKey key(sigma);

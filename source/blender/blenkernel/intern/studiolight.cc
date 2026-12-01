@@ -101,21 +101,21 @@ static const char *STUDIOLIGHT_MATCAP_DEFAULT = "basic_1.exr";
     } \
   } while (0)
 
-static void studiolight_free_image_buffers(StudioLight *sl)
+static void studiolight_free_image_buffers(StudioLight &sl)
 {
-  sl->flag &= ~STUDIOLIGHT_EXTERNAL_IMAGE_LOADED;
-  IMB_SAFE_FREE(sl->matcap_diffuse.ibuf);
-  IMB_SAFE_FREE(sl->matcap_specular.ibuf);
-  IMB_SAFE_FREE(sl->equirect_radiance_buffer);
+  sl.flag &= ~STUDIOLIGHT_EXTERNAL_IMAGE_LOADED;
+  IMB_SAFE_FREE(sl.matcap_diffuse.ibuf);
+  IMB_SAFE_FREE(sl.matcap_specular.ibuf);
+  IMB_SAFE_FREE(sl.equirect_radiance_buffer);
 }
 
-static void studiolight_free_gpu_textures(StudioLight *sl)
+static void studiolight_free_gpu_textures(StudioLight &sl)
 {
-  GPU_TEXTURE_SAFE_FREE(sl->equirect_radiance_gputexture);
-  GPU_TEXTURE_SAFE_FREE(sl->matcap_diffuse.gputexture);
-  GPU_TEXTURE_SAFE_FREE(sl->matcap_specular.gputexture);
-  sl->flag &= ~(STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE | STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE |
-                STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE);
+  GPU_TEXTURE_SAFE_FREE(sl.equirect_radiance_gputexture);
+  GPU_TEXTURE_SAFE_FREE(sl.matcap_diffuse.gputexture);
+  GPU_TEXTURE_SAFE_FREE(sl.matcap_specular.gputexture);
+  sl.flag &= ~(STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE | STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE |
+               STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE);
 }
 
 static void studiolight_free(StudioLight *sl)
@@ -137,8 +137,8 @@ static void studiolight_free(StudioLight *sl)
   STUDIOLIGHT_DELETE_ICON(sl->icon_id_matcap_flipped);
 #undef STUDIOLIGHT_DELETE_ICON
 
-  studiolight_free_image_buffers(sl);
-  studiolight_free_gpu_textures(sl);
+  studiolight_free_image_buffers(*sl);
+  studiolight_free_gpu_textures(*sl);
 
   MEM_SAFE_DELETE(sl);
 }
@@ -148,35 +148,35 @@ static void studiolight_free(StudioLight *sl)
  *
  * Only keeps around resources for studio lights that have been used in any viewport.
  */
-static void studiolight_free_temp_resources(StudioLight *sl)
+static void studiolight_free_temp_resources(StudioLight &sl)
 {
-  const bool is_used_in_viewport = bool(sl->flag & (STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE |
-                                                    STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE |
-                                                    STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE));
+  const bool is_used_in_viewport = bool(sl.flag & (STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE |
+                                                   STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE |
+                                                   STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE));
   if (is_used_in_viewport) {
     return;
   }
   studiolight_free_image_buffers(sl);
 }
 
-static StudioLight *studiolight_create(int flag)
+static StudioLight &studiolight_create(int flag)
 {
-  StudioLight *sl = MEM_new<StudioLight>(__func__);
-  sl->filepath[0] = 0x00;
-  sl->name[0] = 0x00;
-  sl->free_function = nullptr;
-  sl->flag = flag;
-  sl->index = ++last_studiolight_id;
+  StudioLight &sl = *MEM_new<StudioLight>(__func__);
+  sl.filepath[0] = 0x00;
+  sl.name[0] = 0x00;
+  sl.free_function = nullptr;
+  sl.flag = flag;
+  sl.index = ++last_studiolight_id;
   if (flag & STUDIOLIGHT_TYPE_STUDIO) {
-    sl->icon_id_irradiance = BKE_icon_ensure_studio_light(sl, STUDIOLIGHT_ICON_ID_TYPE_IRRADIANCE);
+    sl.icon_id_irradiance = BKE_icon_ensure_studio_light(&sl, STUDIOLIGHT_ICON_ID_TYPE_IRRADIANCE);
   }
   else if (flag & STUDIOLIGHT_TYPE_MATCAP) {
-    sl->icon_id_matcap = BKE_icon_ensure_studio_light(sl, STUDIOLIGHT_ICON_ID_TYPE_MATCAP);
-    sl->icon_id_matcap_flipped = BKE_icon_ensure_studio_light(
-        sl, STUDIOLIGHT_ICON_ID_TYPE_MATCAP_FLIPPED);
+    sl.icon_id_matcap = BKE_icon_ensure_studio_light(&sl, STUDIOLIGHT_ICON_ID_TYPE_MATCAP);
+    sl.icon_id_matcap_flipped = BKE_icon_ensure_studio_light(
+        &sl, STUDIOLIGHT_ICON_ID_TYPE_MATCAP_FLIPPED);
   }
   else {
-    sl->icon_id_radiance = BKE_icon_ensure_studio_light(sl, STUDIOLIGHT_ICON_ID_TYPE_RADIANCE);
+    sl.icon_id_radiance = BKE_icon_ensure_studio_light(&sl, STUDIOLIGHT_ICON_ID_TYPE_RADIANCE);
   }
 
   return sl;
@@ -214,15 +214,15 @@ static StudioLight *studiolight_create(int flag)
     READ_VEC3("light[" STRINGIFY(i) "].vec", sl[i].vec, lines); \
   } while (0)
 
-static void studiolight_load_solid_light(StudioLight *sl)
+static void studiolight_load_solid_light(StudioLight &sl)
 {
-  LinkNode *lines = BLI_file_read_as_lines(sl->filepath);
+  LinkNode *lines = BLI_file_read_as_lines(sl.filepath);
   if (lines) {
-    READ_VEC3("light_ambient", sl->light_ambient, lines);
-    READ_SOLIDLIGHT(sl->light, 0, lines);
-    READ_SOLIDLIGHT(sl->light, 1, lines);
-    READ_SOLIDLIGHT(sl->light, 2, lines);
-    READ_SOLIDLIGHT(sl->light, 3, lines);
+    READ_VEC3("light_ambient", sl.light_ambient, lines);
+    READ_SOLIDLIGHT(sl.light, 0, lines);
+    READ_SOLIDLIGHT(sl.light, 1, lines);
+    READ_SOLIDLIGHT(sl.light, 2, lines);
+    READ_SOLIDLIGHT(sl.light, 3, lines);
   }
   BLI_file_free_lines(lines);
 }
@@ -251,21 +251,21 @@ static void studiolight_load_solid_light(StudioLight *sl)
     WRITE_VEC3(str, "light[" STRINGIFY(i) "].vec", sl[i].vec); \
   } while (0)
 
-static void studiolight_write_solid_light(StudioLight *sl)
+static void studiolight_write_solid_light(const StudioLight &sl)
 {
-  FILE *fp = BLI_fopen(sl->filepath, "wb");
+  FILE *fp = BLI_fopen(sl.filepath, "wb");
   if (fp) {
     DynStr *str = BLI_dynstr_new();
 
     /* Very dumb ASCII format. One value per line separated by a space. */
     WRITE_IVAL(str, "version", STUDIOLIGHT_FILE_VERSION);
-    WRITE_VEC3(str, "light_ambient", sl->light_ambient);
-    WRITE_SOLIDLIGHT(str, sl->light, 0);
-    WRITE_SOLIDLIGHT(str, sl->light, 1);
-    WRITE_SOLIDLIGHT(str, sl->light, 2);
-    WRITE_SOLIDLIGHT(str, sl->light, 3);
+    WRITE_VEC3(str, "light_ambient", sl.light_ambient);
+    WRITE_SOLIDLIGHT(str, sl.light, 0);
+    WRITE_SOLIDLIGHT(str, sl.light, 1);
+    WRITE_SOLIDLIGHT(str, sl.light, 2);
+    WRITE_SOLIDLIGHT(str, sl.light, 3);
 
-    char *cstr = BLI_dynstr_get_cstring(str);
+    const char *cstr = BLI_dynstr_get_cstring(str);
 
     fwrite(cstr, BLI_dynstr_get_len(str), 1, fp);
     fclose(fp);
@@ -290,7 +290,7 @@ static void direction_to_equirect(float r[2], const float dir[3])
  * Read a named pass from a multi-layer EXR and return a 4-channel float ImBuf.
  * Returns null if the pass is not in the file.
  */
-static ImBuf *studiolight_read_matcap_pass(ExrReadHandle *handle,
+static ImBuf *studiolight_read_matcap_pass(ExrReadHandle &handle,
                                            const char *pass_name,
                                            const char *file_colorspace)
 {
@@ -300,7 +300,7 @@ static ImBuf *studiolight_read_matcap_pass(ExrReadHandle *handle,
       continue;
     }
     MutableSpan<ExrPassInfo> single(&info, 1);
-    IMB_exr_read_passes(handle, single, file_colorspace, false);
+    IMB_exr_read_passes(&handle, single, file_colorspace, false);
     ImBuf *pass_ibuf = info.ibuf;
     if (pass_ibuf == nullptr || pass_ibuf->channels == 4) {
       return pass_ibuf;
@@ -320,19 +320,19 @@ static ImBuf *studiolight_read_matcap_pass(ExrReadHandle *handle,
   return nullptr;
 }
 
-static void studiolight_load_equirect_image(StudioLight *sl)
+static void studiolight_load_equirect_image(StudioLight &sl)
 {
-  if (sl->flag & STUDIOLIGHT_EXTERNAL_FILE) {
+  if (sl.flag & STUDIOLIGHT_EXTERNAL_FILE) {
     ColorManagedColorspaceSettings colorspace_settings{};
     ImBuf *ibuf = IMB_load_image_from_filepath(
-        sl->filepath, ImBufFlags::MultiLayer | ImBufFlags::AlphaIgnore, &colorspace_settings);
+        sl.filepath, ImBufFlags::MultiLayer | ImBufFlags::AlphaIgnore, &colorspace_settings);
     ImBuf *specular_ibuf = nullptr;
     ImBuf *diffuse_ibuf = nullptr;
     const bool failed = (ibuf == nullptr);
 
     if (ibuf) {
       ExrReadHandle *exr_handle = flag_is_set(ibuf->flags, ImBufFlags::MultiLayer) ?
-                                      IMB_exr_open_multilayer(sl->filepath) :
+                                      IMB_exr_open_multilayer(sl.filepath) :
                                       nullptr;
 
       if (exr_handle) {
@@ -342,18 +342,18 @@ static void studiolight_load_equirect_image(StudioLight *sl)
          * for specular lighting. */
         const char *file_colorspace = colorspace_settings.name;
         diffuse_ibuf = studiolight_read_matcap_pass(
-            exr_handle, STUDIOLIGHT_PASSNAME_DIFFUSE, file_colorspace);
+            *exr_handle, STUDIOLIGHT_PASSNAME_DIFFUSE, file_colorspace);
         specular_ibuf = studiolight_read_matcap_pass(
-            exr_handle, STUDIOLIGHT_PASSNAME_SPECULAR, file_colorspace);
+            *exr_handle, STUDIOLIGHT_PASSNAME_SPECULAR, file_colorspace);
 
-        IMB_exr_close(exr_handle);
+        IMB_exr_close(*exr_handle);
         IMB_freeImBuf(ibuf);
         ibuf = nullptr;
       }
       else if (!flag_is_set(ibuf->flags, ImBufFlags::MultiLayer)) {
         /* read file is an single layer openexr file or the read file isn't
          * an openexr file */
-        IMB_float_from_byte(ibuf);
+        IMB_float_from_byte(*ibuf);
         diffuse_ibuf = ibuf;
         ibuf = nullptr;
       }
@@ -372,98 +372,97 @@ static void studiolight_load_equirect_image(StudioLight *sl)
           nullptr, (failed || (specular_ibuf == nullptr)) ? magenta : black, 1, 1, 4);
     }
 
-    if (sl->flag & STUDIOLIGHT_TYPE_MATCAP) {
-      sl->matcap_diffuse.ibuf = diffuse_ibuf;
-      sl->matcap_specular.ibuf = specular_ibuf;
+    if (sl.flag & STUDIOLIGHT_TYPE_MATCAP) {
+      sl.matcap_diffuse.ibuf = diffuse_ibuf;
+      sl.matcap_specular.ibuf = specular_ibuf;
       if (specular_ibuf != nullptr) {
-        sl->flag |= STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS;
+        sl.flag |= STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS;
       }
     }
     else {
-      sl->equirect_radiance_buffer = diffuse_ibuf;
+      sl.equirect_radiance_buffer = diffuse_ibuf;
       if (specular_ibuf != nullptr) {
         IMB_freeImBuf(specular_ibuf);
       }
     }
   }
 
-  sl->flag |= STUDIOLIGHT_EXTERNAL_IMAGE_LOADED;
+  sl.flag |= STUDIOLIGHT_EXTERNAL_IMAGE_LOADED;
 }
 
-static void studiolight_create_equirect_radiance_gputexture(StudioLight *sl)
+static void studiolight_create_equirect_radiance_gputexture(StudioLight &sl)
 {
-  if (sl->flag & STUDIOLIGHT_EXTERNAL_FILE) {
+  if (sl.flag & STUDIOLIGHT_EXTERNAL_FILE) {
     BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EXTERNAL_IMAGE_LOADED);
-    ImBuf *ibuf = sl->equirect_radiance_buffer;
+    const ImBuf &ibuf = *sl.equirect_radiance_buffer;
 
-    sl->equirect_radiance_gputexture = GPU_texture_create_2d(
-        "studiolight_radiance",
-        ibuf->x,
-        ibuf->y,
-        1,
-        gpu::TextureFormat::SFLOAT_16_16_16_16,
-        GPU_TEXTURE_USAGE_SHADER_READ,
-        ibuf->float_data());
-    gpu::Texture *tex = sl->equirect_radiance_gputexture;
-    GPU_texture_filter_mode(tex, true);
+    sl.equirect_radiance_gputexture = GPU_texture_create_2d("studiolight_radiance",
+                                                            ibuf.x,
+                                                            ibuf.y,
+                                                            1,
+                                                            gpu::TextureFormat::SFLOAT_16_16_16_16,
+                                                            GPU_TEXTURE_USAGE_SHADER_READ,
+                                                            ibuf.float_data());
+    gpu::Texture &tex = *sl.equirect_radiance_gputexture;
+    GPU_texture_filter_mode(&tex, true);
     GPU_texture_extend_mode(tex, GPU_SAMPLER_EXTEND_MODE_REPEAT);
   }
-  sl->flag |= STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE;
+  sl.flag |= STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE;
 }
 
-static void studiolight_create_matcap_gputexture(StudioLightImage *sli)
+static void studiolight_create_matcap_gputexture(StudioLightImage &sli)
 {
-  BLI_assert(sli->ibuf);
-  ImBuf *ibuf = sli->ibuf;
+  BLI_assert(sli.ibuf);
+  const ImBuf &ibuf = *sli.ibuf;
   const size_t ibuf_pixel_count = IMB_get_pixel_count(ibuf);
   float *gpu_matcap_3components = MEM_new_array_zeroed<float>(3 * ibuf_pixel_count, __func__);
 
-  const float (*offset4)[4] = reinterpret_cast<const float (*)[4]>(ibuf->float_data());
+  const float (*offset4)[4] = reinterpret_cast<const float (*)[4]>(ibuf.float_data());
   float (*offset3)[3] = reinterpret_cast<float (*)[3]>(gpu_matcap_3components);
   for (size_t i = 0; i < ibuf_pixel_count; i++, offset4++, offset3++) {
     copy_v3_v3(*offset3, *offset4);
   }
 
-  sli->gputexture = GPU_texture_create_2d("matcap",
-                                          ibuf->x,
-                                          ibuf->y,
-                                          1,
-                                          gpu::TextureFormat::UFLOAT_11_11_10,
-                                          GPU_TEXTURE_USAGE_SHADER_READ,
-                                          nullptr);
-  GPU_texture_update(sli->gputexture, GPU_DATA_FLOAT, gpu_matcap_3components);
+  sli.gputexture = GPU_texture_create_2d("matcap",
+                                         ibuf.x,
+                                         ibuf.y,
+                                         1,
+                                         gpu::TextureFormat::UFLOAT_11_11_10,
+                                         GPU_TEXTURE_USAGE_SHADER_READ,
+                                         nullptr);
+  GPU_texture_update(*sli.gputexture, GPU_DATA_FLOAT, gpu_matcap_3components);
 
   MEM_SAFE_DELETE(gpu_matcap_3components);
 }
 
-static void studiolight_create_matcap_diffuse_gputexture(StudioLight *sl)
+static void studiolight_create_matcap_diffuse_gputexture(StudioLight &sl)
 {
-  if (sl->flag & STUDIOLIGHT_EXTERNAL_FILE) {
-    if (sl->flag & STUDIOLIGHT_TYPE_MATCAP) {
+  if (sl.flag & STUDIOLIGHT_EXTERNAL_FILE) {
+    if (sl.flag & STUDIOLIGHT_TYPE_MATCAP) {
       BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EXTERNAL_IMAGE_LOADED);
-      studiolight_create_matcap_gputexture(&sl->matcap_diffuse);
+      studiolight_create_matcap_gputexture(sl.matcap_diffuse);
     }
   }
-  sl->flag |= STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE;
+  sl.flag |= STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE;
 }
-static void studiolight_create_matcap_specular_gputexture(StudioLight *sl)
+static void studiolight_create_matcap_specular_gputexture(StudioLight &sl)
 {
-  if (sl->flag & STUDIOLIGHT_EXTERNAL_FILE) {
-    if (sl->flag & STUDIOLIGHT_TYPE_MATCAP) {
+  if (sl.flag & STUDIOLIGHT_EXTERNAL_FILE) {
+    if (sl.flag & STUDIOLIGHT_TYPE_MATCAP) {
       BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EXTERNAL_IMAGE_LOADED);
-      if (sl->matcap_specular.ibuf) {
-        studiolight_create_matcap_gputexture(&sl->matcap_specular);
+      if (sl.matcap_specular.ibuf) {
+        studiolight_create_matcap_gputexture(sl.matcap_specular);
       }
     }
   }
-  sl->flag |= STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE;
+  sl.flag |= STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE;
 }
 
-static float4 studiolight_calculate_radiance(const ImBuf *ibuf, const float direction[3])
+static float4 studiolight_calculate_radiance(const ImBuf &ibuf, const float direction[3])
 {
   float uv[2];
   direction_to_equirect(uv, direction);
-  return imbuf::interpolate_nearest_border_fl(ibuf, uv[0] * ibuf->x, uv[1] * ibuf->y);
+  return imbuf::interpolate_nearest_border_fl(ibuf, uv[0] * ibuf.x, uv[1] * ibuf.y);
 }
 
 /*
@@ -523,7 +522,7 @@ static float blinn_specular(const float L[3],
 }
 
 /* Keep in sync with the GLSL shader function `get_world_lighting()`. */
-static void studiolight_lights_eval(StudioLight *sl, const float normal[3], float r_color[3])
+static void studiolight_lights_eval(const StudioLight &sl, const float normal[3], float r_color[3])
 {
   float R[3], I[3] = {0.0f, 0.0f, 1.0f}, N[3] = {normal[0], normal[2], -normal[1]};
   const float roughness = 0.5f;
@@ -532,20 +531,20 @@ static void studiolight_lights_eval(StudioLight *sl, const float normal[3], floa
   float diff_light[3], spec_light[3];
 
   /* Ambient lighting */
-  copy_v3_v3(diff_light, sl->light_ambient);
-  copy_v3_v3(spec_light, sl->light_ambient);
+  copy_v3_v3(diff_light, sl.light_ambient);
+  copy_v3_v3(spec_light, sl.light_ambient);
 
   reflect_v3_v3v3(R, I, N);
   for (int i = 0; i < STUDIOLIGHT_MAX_LIGHT; i++) {
-    SolidLight *light = &sl->light[i];
-    if (light->flag) {
+    const SolidLight &light = sl.light[i];
+    if (light.flag) {
       /* Diffuse lighting */
-      float NL = dot_v3v3(light->vec, N);
-      float diff = wrapped_lighting(NL, light->smooth);
-      madd_v3_v3fl(diff_light, light->col, diff);
+      float NL = dot_v3v3(light.vec, N);
+      float diff = wrapped_lighting(NL, light.smooth);
+      madd_v3_v3fl(diff_light, light.col, diff);
       /* Specular lighting */
-      float spec = blinn_specular(light->vec, I, N, R, NL, roughness, light->smooth);
-      madd_v3_v3fl(spec_light, light->spec, spec);
+      float spec = blinn_specular(light.vec, I, N, R, NL, roughness, light.smooth);
+      madd_v3_v3fl(spec_light, light.spec, spec);
     }
   }
 
@@ -564,16 +563,16 @@ static StudioLight *studiolight_add_file(const char *filepath, int flag)
   if ((((flag & STUDIOLIGHT_TYPE_STUDIO) != 0) && BLI_path_extension_check(filename, ".sl")) ||
       BLI_path_extension_check_array(filename, imb_ext_image))
   {
-    StudioLight *sl = studiolight_create(STUDIOLIGHT_EXTERNAL_FILE | flag);
-    const size_t name_len = STRNCPY_RLEN(sl->name, filename);
-    BLI_str_utf8_invalid_strip(sl->name, name_len);
-    STRNCPY(sl->filepath, filepath);
+    StudioLight &sl = studiolight_create(STUDIOLIGHT_EXTERNAL_FILE | flag);
+    const size_t name_len = STRNCPY_RLEN(sl.name, filename);
+    BLI_str_utf8_invalid_strip(sl.name, name_len);
+    STRNCPY(sl.filepath, filepath);
 
     if ((flag & STUDIOLIGHT_TYPE_STUDIO) != 0) {
       studiolight_load_solid_light(sl);
     }
-    BLI_addtail(&studiolights, sl);
-    return sl;
+    BLI_addtail(&studiolights, &sl);
+    return &sl;
   }
   return nullptr;
 }
@@ -599,10 +598,10 @@ static void studiolight_add_files_from_datafolder(const int folder_id,
   dirs = nullptr;
 }
 
-static int studiolight_flag_cmp_order(const StudioLight *sl)
+static int studiolight_flag_cmp_order(const StudioLight &sl)
 {
   /* Internal studiolights before external studio lights */
-  if (sl->flag & STUDIOLIGHT_EXTERNAL_FILE) {
+  if (sl.flag & STUDIOLIGHT_EXTERNAL_FILE) {
     return 1;
   }
   return 0;
@@ -610,8 +609,8 @@ static int studiolight_flag_cmp_order(const StudioLight *sl)
 
 static int studiolight_cmp(const void *a, const void *b)
 {
-  const StudioLight *sl1 = static_cast<const StudioLight *>(a);
-  const StudioLight *sl2 = static_cast<const StudioLight *>(b);
+  const StudioLight &sl1 = *static_cast<const StudioLight *>(a);
+  const StudioLight &sl2 = *static_cast<const StudioLight *>(b);
 
   const int flagorder1 = studiolight_flag_cmp_order(sl1);
   const int flagorder2 = studiolight_flag_cmp_order(sl2);
@@ -623,7 +622,7 @@ static int studiolight_cmp(const void *a, const void *b)
     return 1;
   }
 
-  return BLI_strcasecmp(sl1->name, sl2->name);
+  return BLI_strcasecmp(sl1.name, sl2.name);
 }
 
 /* icons */
@@ -655,7 +654,7 @@ static void sphere_normal_from_uv(float normal[3], float u, float v)
   normal[2] = sqrtf(1.0f - square_f(dist));
 }
 
-static void studiolight_radiance_preview(uint *icon_buffer, StudioLight *sl)
+static void studiolight_radiance_preview(uint *icon_buffer, StudioLight &sl)
 {
   BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EXTERNAL_IMAGE_LOADED);
 
@@ -673,7 +672,7 @@ static void studiolight_radiance_preview(uint *icon_buffer, StudioLight *sl)
       std::swap(direction[1], direction[2]);
       direction[1] = -direction[1];
 
-      float4 color = studiolight_calculate_radiance(sl->equirect_radiance_buffer, direction);
+      float4 color = studiolight_calculate_radiance(*sl.equirect_radiance_buffer, direction);
 
       /* Buffer is in the working space. */
       float srgb[3];
@@ -687,12 +686,12 @@ static void studiolight_radiance_preview(uint *icon_buffer, StudioLight *sl)
   ITER_PIXELS_END;
 }
 
-static void studiolight_matcap_preview(uint *icon_buffer, StudioLight *sl, bool flipped)
+static void studiolight_matcap_preview(uint *icon_buffer, StudioLight &sl, bool flipped)
 {
   BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EXTERNAL_IMAGE_LOADED);
 
-  ImBuf *diffuse_buffer = sl->matcap_diffuse.ibuf;
-  ImBuf *specular_buffer = sl->matcap_specular.ibuf;
+  const ImBuf *diffuse_buffer = sl.matcap_diffuse.ibuf;
+  const ImBuf *specular_buffer = sl.matcap_specular.ibuf;
 
   ITER_PIXELS (uint, icon_buffer, 1, STUDIOLIGHT_ICON_SIZE, STUDIOLIGHT_ICON_SIZE) {
     float dy = RESCALE_COORD(y);
@@ -703,10 +702,10 @@ static void studiolight_matcap_preview(uint *icon_buffer, StudioLight *sl, bool 
 
     float u = dx * diffuse_buffer->x - 1.0f;
     float v = dy * diffuse_buffer->y - 1.0f;
-    float4 color = imbuf::interpolate_nearest_border_fl(diffuse_buffer, u, v);
+    float4 color = imbuf::interpolate_nearest_border_fl(*diffuse_buffer, u, v);
 
     if (specular_buffer) {
-      float4 specular = imbuf::interpolate_nearest_border_fl(specular_buffer, u, v);
+      float4 specular = imbuf::interpolate_nearest_border_fl(*specular_buffer, u, v);
       add_v3_v3(color, specular);
     }
 
@@ -720,7 +719,7 @@ static void studiolight_matcap_preview(uint *icon_buffer, StudioLight *sl, bool 
   ITER_PIXELS_END;
 }
 
-static void studiolight_irradiance_preview(uint *icon_buffer, StudioLight *sl)
+static void studiolight_irradiance_preview(uint *icon_buffer, const StudioLight &sl)
 {
   ITER_PIXELS (uint, icon_buffer, 1, STUDIOLIGHT_ICON_SIZE, STUDIOLIGHT_ICON_SIZE) {
     float dy = RESCALE_COORD(y);
@@ -804,11 +803,11 @@ void BKE_studiolight_default(SolidLight lights[4], float light_ambient[3])
 void BKE_studiolight_init()
 {
   /* Add default studio light */
-  StudioLight *sl = studiolight_create(STUDIOLIGHT_INTERNAL | STUDIOLIGHT_TYPE_STUDIO |
+  StudioLight &sl = studiolight_create(STUDIOLIGHT_INTERNAL | STUDIOLIGHT_TYPE_STUDIO |
                                        STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS);
-  STRNCPY(sl->name, "Default");
+  STRNCPY(sl.name, "Default");
 
-  BLI_addtail(&studiolights, sl);
+  BLI_addtail(&studiolights, &sl);
 
   /* Go over the preset folder and add a studio-light for every image with its path. */
   /* Also reserve icon space for it. */
@@ -834,7 +833,7 @@ void BKE_studiolight_init()
   /* sort studio lights on filename. */
   BLI_listbase_sort(&studiolights, studiolight_cmp);
 
-  BKE_studiolight_default(sl->light, sl->light_ambient);
+  BKE_studiolight_default(sl.light, sl.light_ambient);
 }
 
 void BKE_studiolight_free()
@@ -901,7 +900,7 @@ ListBaseT<StudioLight> &BKE_studiolight_listbase()
   return studiolights;
 }
 
-void BKE_studiolight_preview(uint *icon_buffer, StudioLight *sl, int icon_id_type)
+void BKE_studiolight_preview(uint *icon_buffer, StudioLight &sl, int icon_id_type)
 {
   switch (icon_id_type) {
     case STUDIOLIGHT_ICON_ID_TYPE_RADIANCE:
@@ -925,16 +924,16 @@ void BKE_studiolight_preview(uint *icon_buffer, StudioLight *sl, int icon_id_typ
   studiolight_free_temp_resources(sl);
 }
 
-void BKE_studiolight_ensure_flag(StudioLight *sl, int flag)
+void BKE_studiolight_ensure_flag(StudioLight &sl, int flag)
 {
-  if (sl->equirect_working_space != IMB_colormanagement_working_space_get()) {
+  if (sl.equirect_working_space != IMB_colormanagement_working_space_get()) {
     /* Refresh in case the working space changed. */
     studiolight_free_image_buffers(sl);
     studiolight_free_gpu_textures(sl);
-    sl->equirect_working_space = IMB_colormanagement_working_space_get();
+    sl.equirect_working_space = IMB_colormanagement_working_space_get();
   }
 
-  if ((sl->flag & flag) == flag) {
+  if ((sl.flag & flag) == flag) {
     return;
   }
 
@@ -956,11 +955,11 @@ void BKE_studiolight_ensure_flag(StudioLight *sl, int flag)
  * Python API Functions.
  */
 
-void BKE_studiolight_remove(StudioLight *sl)
+void BKE_studiolight_remove(StudioLight &sl)
 {
-  if (sl->flag & STUDIOLIGHT_USER_DEFINED) {
-    BLI_remlink(&studiolights, sl);
-    studiolight_free(sl);
+  if (sl.flag & STUDIOLIGHT_USER_DEFINED) {
+    BLI_remlink(&studiolights, &sl);
+    studiolight_free(&sl);
   }
 }
 
@@ -970,30 +969,30 @@ StudioLight *BKE_studiolight_load(const char *filepath, int type)
   return sl;
 }
 
-StudioLight *BKE_studiolight_create(const char *filepath,
+StudioLight &BKE_studiolight_create(const char *filepath,
                                     const SolidLight light[4],
                                     const float light_ambient[3])
 {
-  StudioLight *sl = studiolight_create(STUDIOLIGHT_EXTERNAL_FILE | STUDIOLIGHT_USER_DEFINED |
+  StudioLight &sl = studiolight_create(STUDIOLIGHT_EXTERNAL_FILE | STUDIOLIGHT_USER_DEFINED |
                                        STUDIOLIGHT_TYPE_STUDIO |
                                        STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS);
 
   char filename[FILE_MAXFILE];
   BLI_path_split_file_part(filepath, filename);
-  STRNCPY(sl->filepath, filepath);
-  const size_t name_len = STRNCPY_RLEN(sl->name, filename);
-  BLI_str_utf8_invalid_strip(sl->name, name_len);
+  STRNCPY(sl.filepath, filepath);
+  const size_t name_len = STRNCPY_RLEN(sl.name, filename);
+  BLI_str_utf8_invalid_strip(sl.name, name_len);
 
-  memcpy(sl->light, light, sizeof(*light) * 4);
-  memcpy(sl->light_ambient, light_ambient, sizeof(*light_ambient) * 3);
+  memcpy(sl.light, light, sizeof(*light) * 4);
+  memcpy(sl.light_ambient, light_ambient, sizeof(*light_ambient) * 3);
 
   studiolight_write_solid_light(sl);
 
-  BLI_addtail(&studiolights, sl);
+  BLI_addtail(&studiolights, &sl);
   return sl;
 }
 
-StudioLight *BKE_studiolight_studio_edit_get()
+StudioLight &BKE_studiolight_studio_edit_get()
 {
   static StudioLight sl = {nullptr};
   sl.flag = STUDIOLIGHT_TYPE_STUDIO | STUDIOLIGHT_SPECULAR_HIGHLIGHT_PASS;
@@ -1001,7 +1000,7 @@ StudioLight *BKE_studiolight_studio_edit_get()
   memcpy(sl.light, U.light_param, sizeof(*sl.light) * 4);
   memcpy(sl.light_ambient, U.light_ambient, sizeof(*sl.light_ambient) * 3);
 
-  return &sl;
+  return sl;
 }
 
 void BKE_studiolight_refresh()
@@ -1010,28 +1009,27 @@ void BKE_studiolight_refresh()
   BKE_studiolight_init();
 }
 
-void BKE_studiolight_set_free_function(StudioLight *sl,
+void BKE_studiolight_set_free_function(StudioLight &sl,
                                        StudioLightFreeFunction *free_function,
                                        void *data)
 {
-  sl->free_function = free_function;
-  sl->free_function_data = data;
+  sl.free_function = free_function;
+  sl.free_function_data = data;
 }
 
-void BKE_studiolight_unset_icon_id(StudioLight *sl, int icon_id)
+void BKE_studiolight_unset_icon_id(StudioLight &sl, int icon_id)
 {
-  BLI_assert(sl != nullptr);
-  if (sl->icon_id_radiance == icon_id) {
-    sl->icon_id_radiance = 0;
+  if (sl.icon_id_radiance == icon_id) {
+    sl.icon_id_radiance = 0;
   }
-  if (sl->icon_id_irradiance == icon_id) {
-    sl->icon_id_irradiance = 0;
+  if (sl.icon_id_irradiance == icon_id) {
+    sl.icon_id_irradiance = 0;
   }
-  if (sl->icon_id_matcap == icon_id) {
-    sl->icon_id_matcap = 0;
+  if (sl.icon_id_matcap == icon_id) {
+    sl.icon_id_matcap = 0;
   }
-  if (sl->icon_id_matcap_flipped == icon_id) {
-    sl->icon_id_matcap_flipped = 0;
+  if (sl.icon_id_matcap_flipped == icon_id) {
+    sl.icon_id_matcap_flipped = 0;
   }
 }
 

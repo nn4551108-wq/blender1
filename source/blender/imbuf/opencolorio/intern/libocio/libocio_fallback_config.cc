@@ -94,7 +94,7 @@ std::unique_ptr<Config> LibOCIOConfig::create_fallback()
     return std::unique_ptr<LibOCIOConfig>(
         new LibOCIOConfig(OCIO_NAMESPACE::Config::CreateFromStream(stream)));
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 

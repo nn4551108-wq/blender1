@@ -40,87 +40,87 @@
 
 namespace blender {
 
-Image *ED_space_image(const SpaceImage *sima)
+Image *ED_space_image(const SpaceImage &sima)
 {
   /* NOTE: image_panel_properties() uses pointer to `sima->image` directly. */
-  return sima->image;
+  return sima.image;
 }
 
-void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automatic)
+void ED_space_image_set(Main *bmain, SpaceImage &sima, Image *ima, bool automatic)
 {
   /* Automatically pin image when manually assigned, otherwise it follows object. */
-  if (!automatic && sima->image != ima && sima->mode == SI_MODE_UV) {
-    sima->pin = true;
+  if (!automatic && sima.image != ima && sima.mode == SI_MODE_UV) {
+    sima.pin = true;
   }
 
-  const bool image_changed = sima->image != ima;
-  sima->image = ima;
+  const bool image_changed = sima.image != ima;
+  sima.image = ima;
 
   if (ima == nullptr || ima->type == IMA_TYPE_R_RESULT || ima->type == IMA_TYPE_COMPOSITE) {
-    if (sima->mode == SI_MODE_PAINT) {
-      sima->mode = SI_MODE_VIEW;
+    if (sima.mode == SI_MODE_PAINT) {
+      sima.mode = SI_MODE_VIEW;
     }
   }
 
-  if (sima->image) {
-    BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
+  if (sima.image) {
+    BKE_image_signal(bmain, sima.image, &sima.iuser, IMA_SIGNAL_USER_NEW_IMAGE);
 
     /* The stored frame belongs to the previous image. */
     if (image_changed) {
-      sima->iuser.flag |= IMA_NEED_FRAME_RECALC;
+      sima.iuser.flag |= IMA_NEED_FRAME_RECALC;
     }
   }
 
-  id_us_ensure_real(id_cast<ID *>(sima->image));
+  id_us_ensure_real(id_cast<ID *>(sima.image));
 
   if (ima) {
-    sima->xof = ima->runtime->view_offset[0];
-    sima->yof = ima->runtime->view_offset[1];
-    sima->zoom = ima->runtime->view_zoom;
+    sima.xof = ima->runtime->view_offset[0];
+    sima.yof = ima->runtime->view_offset[1];
+    sima.zoom = ima->runtime->view_zoom;
   }
 
   WM_main_add_notifier(NC_SPACE | ND_SPACE_IMAGE, nullptr);
 }
 
-void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer)
+void ED_space_image_sync(Main &bmain, Image *image, bool ignore_render_viewer)
 {
-  wmWindowManager *wm = bmain->wm.first();
-  for (wmWindow &win : wm->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+  const wmWindowManager &wm = *bmain.wm.first();
+  for (const wmWindow &win : wm.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen.areabase) {
       for (SpaceLink &sl : area.spacedata) {
         if (sl.spacetype != SPACE_IMAGE) {
           continue;
         }
-        SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-        if (sima->pin) {
+        SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+        if (sima.pin) {
           continue;
         }
-        if (ignore_render_viewer && sima->image &&
-            ELEM(sima->image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
+        if (ignore_render_viewer && sima.image &&
+            ELEM(sima.image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE))
         {
           continue;
         }
-        ED_space_image_set(bmain, sima, image, true);
+        ED_space_image_set(&bmain, sima, image, true);
       }
     }
   }
 }
 
-void ED_space_image_auto_set(const bContext *C, SpaceImage *sima)
+void ED_space_image_auto_set(const bContext *C, SpaceImage &sima)
 {
-  if (sima->mode != SI_MODE_UV || sima->pin) {
+  if (sima.mode != SI_MODE_UV || sima.pin) {
     return;
   }
 
   /* Track image assigned to active face in edit mode. */
   Object *ob = CTX_data_active_object(C);
-  if (!(ob && (ob->mode & OB_MODE_EDIT) && ED_space_image_show_uvedit(sima, ob))) {
+  if (!(ob && (ob->mode & OB_MODE_EDIT) && ED_space_image_show_uvedit(&sima, ob))) {
     return;
   }
 
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob);
-  BMFace *efa = BM_mesh_active_face_get(bm, true, false);
+  BMesh &bm = *BKE_editmesh_bmesh_get_for_write(*ob);
+  const BMFace *efa = BM_mesh_active_face_get(bm, true, false);
   if (efa == nullptr) {
     return;
   }
@@ -128,32 +128,32 @@ void ED_space_image_auto_set(const bContext *C, SpaceImage *sima)
   Image *ima = nullptr;
   ED_object_get_active_image(ob, efa->mat_nr + 1, &ima, nullptr, nullptr, nullptr);
 
-  if (ima != sima->image) {
-    sima->image = ima;
+  if (ima != sima.image) {
+    sima.image = ima;
 
-    if (sima->image) {
+    if (sima.image) {
       Main *bmain = CTX_data_main(C);
-      BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_USER_NEW_IMAGE);
-      sima->iuser.flag |= IMA_NEED_FRAME_RECALC;
-      WM_main_add_notifier(NC_SPACE | ND_SPACE_IMAGE, sima);
+      BKE_image_signal(bmain, sima.image, &sima.iuser, IMA_SIGNAL_USER_NEW_IMAGE);
+      sima.iuser.flag |= IMA_NEED_FRAME_RECALC;
+      WM_main_add_notifier(NC_SPACE | ND_SPACE_IMAGE, &sima);
     }
   }
 }
 
-Mask *ED_space_image_get_mask(const SpaceImage *sima)
+Mask *ED_space_image_get_mask(const SpaceImage &sima)
 {
-  return sima->mask_info.mask;
+  return sima.mask_info.mask;
 }
 
-void ED_space_image_set_mask(bContext *C, SpaceImage *sima, Mask *mask)
+void ED_space_image_set_mask(const bContext *C, SpaceImage &sima, Mask *mask)
 {
-  sima->mask_info.mask = mask;
+  sima.mask_info.mask = mask;
 
   /* weak, but same as image/space */
-  id_us_ensure_real(id_cast<ID *>(sima->mask_info.mask));
+  id_us_ensure_real(id_cast<ID *>(sima.mask_info.mask));
 
   if (C) {
-    WM_event_add_notifier(C, NC_MASK | NA_SELECTED, mask);
+    WM_event_add_notifier(*C, NC_MASK | NA_SELECTED, mask);
   }
 }
 
@@ -212,7 +212,7 @@ void ED_space_image_release_buffer(SpaceImage *sima, ImBuf *ibuf, void *lock)
   }
 }
 
-int ED_space_image_get_display_channel_mask(ImBuf *ibuf)
+int ED_space_image_get_display_channel_mask(const ImBuf *ibuf)
 {
   int result = (SI_USE_ALPHA | SI_SHOW_ALPHA | SI_SHOW_ZBUF | SI_SHOW_R | SI_SHOW_G | SI_SHOW_B);
   if (!ibuf) {
@@ -248,22 +248,22 @@ bool ED_space_image_has_buffer(SpaceImage *sima)
   return has_buffer;
 }
 
-void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height)
+void ED_space_image_get_size(SpaceImage &sima, int *r_width, int *r_height)
 {
-  Scene *scene = sima->iuser.scene;
+  const Scene *scene = sima.iuser.scene;
   ImBuf *ibuf;
   void *lock;
 
   /* TODO(lukas): Support tiled images with different sizes */
-  ibuf = ED_space_image_acquire_buffer(sima, &lock, 0, false);
+  ibuf = ED_space_image_acquire_buffer(&sima, &lock, 0, false);
 
   if (ibuf && ibuf->x > 0 && ibuf->y > 0) {
     *r_width = ibuf->x;
     *r_height = ibuf->y;
   }
-  else if (sima->image && sima->image->type == IMA_TYPE_R_RESULT && scene) {
+  else if (sima.image && sima.image->type == IMA_TYPE_R_RESULT && scene) {
     /* not very important, just nice */
-    BKE_render_resolution(&scene->r, true, r_width, r_height);
+    BKE_render_resolution(scene->r, true, *r_width, *r_height);
   }
   /* I know a bit weak... but preview uses not actual image size */
   // XXX else if (image_preview_active(sima, r_width, r_height));
@@ -272,10 +272,10 @@ void ED_space_image_get_size(SpaceImage *sima, int *r_width, int *r_height)
     *r_height = IMG_SIZE_FALLBACK;
   }
 
-  ED_space_image_release_buffer(sima, ibuf, lock);
+  ED_space_image_release_buffer(&sima, ibuf, lock);
 }
 
-void ED_space_image_get_size_fl(SpaceImage *sima, float r_size[2])
+void ED_space_image_get_size_fl(SpaceImage &sima, float r_size[2])
 {
   int size_i[2];
   ED_space_image_get_size(sima, &size_i[0], &size_i[1]);
@@ -283,49 +283,49 @@ void ED_space_image_get_size_fl(SpaceImage *sima, float r_size[2])
   r_size[1] = size_i[1];
 }
 
-void ED_space_image_get_aspect(SpaceImage *sima, float *r_aspx, float *r_aspy)
+void ED_space_image_get_aspect(const SpaceImage &sima, float *r_aspx, float *r_aspy)
 {
-  Image *ima = sima->image;
+  const Image *ima = sima.image;
   if ((ima == nullptr) || (ima->aspx == 0.0f || ima->aspy == 0.0f)) {
     *r_aspx = *r_aspy = 1.0;
   }
   else {
-    BKE_image_get_aspect(ima, r_aspx, r_aspy);
+    BKE_image_get_aspect(ima, *r_aspx, r_aspy);
   }
 }
 
-void ED_space_image_get_zoom(SpaceImage *sima,
-                             const ARegion *region,
-                             float *r_zoomx,
-                             float *r_zoomy)
+void ED_space_image_get_zoom(SpaceImage &sima,
+                             const ARegion &region,
+                             float &r_zoomx,
+                             float &r_zoomy)
 {
   int width, height;
 
   ED_space_image_get_size(sima, &width, &height);
 
-  *r_zoomx = float(BLI_rcti_size_x(&region->winrct) + 1) /
-             float(BLI_rctf_size_x(&region->v2d.cur) * width);
-  *r_zoomy = float(BLI_rcti_size_y(&region->winrct) + 1) /
-             float(BLI_rctf_size_y(&region->v2d.cur) * height);
+  r_zoomx = float(BLI_rcti_size_x(&region.winrct) + 1) /
+            float(BLI_rctf_size_x(region.v2d.cur) * width);
+  r_zoomy = float(BLI_rcti_size_y(region.winrct) + 1) /
+            float(BLI_rctf_size_y(region.v2d.cur) * height);
 }
 
-void ED_space_image_get_uv_aspect(SpaceImage *sima, float *r_aspx, float *r_aspy)
+void ED_space_image_get_uv_aspect(SpaceImage &sima, float &r_aspx, float &r_aspy)
 {
   int w, h;
 
-  ED_space_image_get_aspect(sima, r_aspx, r_aspy);
+  ED_space_image_get_aspect(sima, &r_aspx, &r_aspy);
   ED_space_image_get_size(sima, &w, &h);
 
-  *r_aspx *= float(w);
-  *r_aspy *= float(h);
+  r_aspx *= float(w);
+  r_aspy *= float(h);
 
-  if (*r_aspx < *r_aspy) {
-    *r_aspy = *r_aspy / *r_aspx;
-    *r_aspx = 1.0f;
+  if (r_aspx < r_aspy) {
+    r_aspy = r_aspy / r_aspx;
+    r_aspx = 1.0f;
   }
   else {
-    *r_aspx = *r_aspx / *r_aspy;
-    *r_aspy = 1.0f;
+    r_aspx = r_aspx / r_aspy;
+    r_aspy = 1.0f;
   }
 }
 
@@ -334,8 +334,8 @@ void ED_image_get_uv_aspect(Image *ima, ImageUser *iuser, float *r_aspx, float *
   if (ima) {
     int w, h;
 
-    BKE_image_get_aspect(ima, r_aspx, r_aspy);
-    BKE_image_get_size(ima, iuser, &w, &h);
+    BKE_image_get_aspect(ima, *r_aspx, r_aspy);
+    BKE_image_get_size(ima, iuser, w, h);
 
     *r_aspx *= float(w);
     *r_aspy *= float(h);
@@ -346,21 +346,21 @@ void ED_image_get_uv_aspect(Image *ima, ImageUser *iuser, float *r_aspx, float *
   }
 }
 
-void ED_image_mouse_pos(SpaceImage *sima, const ARegion *region, const int mval[2], float co[2])
+void ED_image_mouse_pos(SpaceImage &sima, const ARegion &region, const int mval[2], float co[2])
 {
   int sx, sy, width, height;
   float zoomx, zoomy;
 
-  ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
+  ED_space_image_get_zoom(sima, region, zoomx, zoomy);
   ED_space_image_get_size(sima, &width, &height);
 
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &sx, &sy);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &sx, &sy);
 
   co[0] = ((mval[0] - sx) / zoomx) / width;
   co[1] = ((mval[1] - sy) / zoomy) / height;
 }
 
-void ED_image_view_center_to_point(SpaceImage *sima, float x, float y)
+void ED_image_view_center_to_point(SpaceImage &sima, float x, float y)
 {
   int width, height;
   float aspx, aspy;
@@ -368,27 +368,27 @@ void ED_image_view_center_to_point(SpaceImage *sima, float x, float y)
   ED_space_image_get_size(sima, &width, &height);
   ED_space_image_get_aspect(sima, &aspx, &aspy);
 
-  sima->xof = (x - 0.5f) * width * aspx;
-  sima->yof = (y - 0.5f) * height * aspy;
+  sima.xof = (x - 0.5f) * width * aspx;
+  sima.yof = (y - 0.5f) * height * aspy;
 }
 
 void ED_image_point_pos(
-    SpaceImage *sima, const ARegion *region, float x, float y, float *r_x, float *r_y)
+    SpaceImage &sima, const ARegion &region, float x, float y, float &r_x, float &r_y)
 {
   int sx, sy, width, height;
   float zoomx, zoomy;
 
-  ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
+  ED_space_image_get_zoom(sima, region, zoomx, zoomy);
   ED_space_image_get_size(sima, &width, &height);
 
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &sx, &sy);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &sx, &sy);
 
-  *r_x = ((x - sx) / zoomx) / width;
-  *r_y = ((y - sy) / zoomy) / height;
+  r_x = ((x - sx) / zoomx) / width;
+  r_y = ((y - sy) / zoomy) / height;
 }
 
-void ED_image_point_pos__reverse(SpaceImage *sima,
-                                 const ARegion *region,
+void ED_image_point_pos__reverse(SpaceImage &sima,
+                                 const ARegion &region,
                                  const float co[2],
                                  float r_co[2])
 {
@@ -396,55 +396,55 @@ void ED_image_point_pos__reverse(SpaceImage *sima,
   int width, height;
   int sx, sy;
 
-  ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &sx, &sy);
+  ui::view2d_view_to_region(&region.v2d, 0.0f, 0.0f, &sx, &sy);
   ED_space_image_get_size(sima, &width, &height);
-  ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
+  ED_space_image_get_zoom(sima, region, zoomx, zoomy);
 
   r_co[0] = (co[0] * width * zoomx) + float(sx);
   r_co[1] = (co[1] * height * zoomy) + float(sy);
 }
 
-bool ED_image_slot_cycle(Image *image, int direction)
+bool ED_image_slot_cycle(Image &image, int direction)
 {
-  const int cur = image->render_slot;
+  const int cur = image.render_slot;
   int i, slot;
 
   BLI_assert(ELEM(direction, -1, 1));
 
-  int num_slots = image->renderslots.count();
+  int num_slots = image.renderslots.count();
   for (i = 1; i < num_slots; i++) {
     slot = (cur + ((direction == -1) ? -i : i)) % num_slots;
     if (slot < 0) {
       slot += num_slots;
     }
 
-    RenderSlot *render_slot = BKE_image_get_renderslot(image, slot);
-    if ((render_slot && render_slot->render) || slot == image->last_render_slot) {
-      image->render_slot = slot;
+    const RenderSlot *render_slot = BKE_image_get_renderslot(image, slot);
+    if ((render_slot && render_slot->render) || slot == image.last_render_slot) {
+      image.render_slot = slot;
       break;
     }
   }
 
   if (num_slots == 1) {
-    image->render_slot = 0;
+    image.render_slot = 0;
   }
   else if (i == num_slots) {
-    image->render_slot = ((cur == 1) ? 0 : 1);
+    image.render_slot = ((cur == 1) ? 0 : 1);
   }
 
-  return (cur != image->render_slot);
+  return (cur != image.render_slot);
 }
 
 void ED_space_image_scopes_update(const bContext *C,
-                                  SpaceImage *sima,
-                                  ImBuf *ibuf,
+                                  SpaceImage &sima,
+                                  const ImBuf *ibuf,
                                   bool use_view_settings)
 {
-  Scene *scene = CTX_data_scene(C);
-  Object *ob = CTX_data_active_object(C);
+  const Scene *scene = CTX_data_scene(C);
+  const Object *ob = CTX_data_active_object(C);
 
   /* scope update can be expensive, don't update during paint modes */
-  if (sima->mode == SI_MODE_PAINT) {
+  if (sima.mode == SI_MODE_PAINT) {
     return;
   }
   if (ob && ((ob->mode & (OB_MODE_TEXTURE_PAINT | OB_MODE_EDIT)) != 0)) {
@@ -453,41 +453,41 @@ void ED_space_image_scopes_update(const bContext *C,
 
   /* We also don't update scopes of render result during render. */
   if (G.is_rendering) {
-    const Image *image = sima->image;
+    const Image *image = sima.image;
     if (image != nullptr && ELEM(image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE)) {
       return;
     }
   }
 
-  BKE_scopes_update(&sima->scopes,
-                    ibuf,
+  BKE_scopes_update(sima.scopes,
+                    *ibuf,
                     use_view_settings ? &scene->view_settings : nullptr,
-                    &scene->display_settings);
+                    scene->display_settings);
 }
 
-bool ED_space_image_show_render(const SpaceImage *sima)
+bool ED_space_image_show_render(const SpaceImage &sima)
 {
-  return (sima->image && ELEM(sima->image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE));
+  return (sima.image && ELEM(sima.image->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE));
 }
 
-bool ED_space_image_show_paint(const SpaceImage *sima)
+bool ED_space_image_show_paint(const SpaceImage &sima)
 {
   if (ED_space_image_show_render(sima)) {
     return false;
   }
 
-  return (sima->mode == SI_MODE_PAINT);
+  return (sima.mode == SI_MODE_PAINT);
 }
 
-bool ED_space_image_show_mask(const SpaceImage *sima)
+bool ED_space_image_show_mask(const SpaceImage &sima)
 {
-  return (sima->mode == SI_MODE_MASK);
+  return (sima.mode == SI_MODE_MASK);
 }
 
-bool ED_space_image_show_uvedit(const SpaceImage *sima, Object *obedit)
+bool ED_space_image_show_uvedit(const SpaceImage *sima, const Object *obedit)
 {
   if (sima) {
-    if (ED_space_image_show_render(sima)) {
+    if (ED_space_image_show_render(*sima)) {
       return false;
     }
     if (sima->mode != SI_MODE_UV) {
@@ -496,13 +496,13 @@ bool ED_space_image_show_uvedit(const SpaceImage *sima, Object *obedit)
   }
 
   if (obedit && obedit->type == OB_MESH) {
-    return EDBM_uv_check(id_cast<const Mesh *>(obedit->data));
+    return EDBM_uv_check(*id_cast<const Mesh *>(obedit->data));
   }
 
   return false;
 }
 
-bool ED_space_image_check_show_maskedit(SpaceImage *sima, Object *obedit)
+bool ED_space_image_check_show_maskedit(const SpaceImage *sima, const Object *obedit)
 {
   /* check editmode - this is reserved for UV editing */
   if (obedit && ED_space_image_show_uvedit(sima, obedit)) {
@@ -512,38 +512,38 @@ bool ED_space_image_check_show_maskedit(SpaceImage *sima, Object *obedit)
   return (sima->mode == SI_MODE_MASK);
 }
 
-bool ED_space_image_maskedit_poll(bContext *C)
+bool ED_space_image_maskedit_poll(const bContext &C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(C);
 
   if (sima) {
-    const Main *bmain = CTX_data_main(C);
-    Scene *scene = CTX_data_scene(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    Object *obedit = BKE_view_layer_edit_object_get(view_layer);
+    const Main &bmain = *CTX_data_main(&C);
+    const Scene *scene = CTX_data_scene(&C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+    const Object *obedit = BKE_view_layer_edit_object_get(view_layer);
     return ED_space_image_check_show_maskedit(sima, obedit);
   }
 
   return false;
 }
 
-bool ED_space_image_maskedit_visible_splines_poll(bContext *C)
+bool ED_space_image_maskedit_visible_splines_poll(const bContext &C)
 {
   if (!ED_space_image_maskedit_poll(C)) {
     return false;
   }
 
-  const SpaceImage *space_image = CTX_wm_space_image(C);
-  return space_image->mask_info.draw_flag & MASK_DRAWFLAG_SPLINE;
+  const SpaceImage &space_image = *CTX_wm_space_image(C);
+  return space_image.mask_info.draw_flag & MASK_DRAWFLAG_SPLINE;
 }
 
-bool ED_space_image_paint_curve(const bContext *C)
+bool ED_space_image_paint_curve(const bContext &C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(C);
 
   if (sima && sima->mode == SI_MODE_PAINT) {
-    Brush *br = BKE_paint_brush(&CTX_data_tool_settings(C)->imapaint.paint);
+    const Brush *br = BKE_paint_brush(&CTX_data_tool_settings(&C)->imapaint.paint);
 
     if (br && (br->stroke_method == BRUSH_STROKE_CURVE)) {
       return true;
@@ -553,35 +553,35 @@ bool ED_space_image_paint_curve(const bContext *C)
   return false;
 }
 
-bool ED_space_image_maskedit_mask_poll(bContext *C)
+bool ED_space_image_maskedit_mask_poll(const bContext &C)
 {
   if (ED_space_image_maskedit_poll(C)) {
-    SpaceImage *sima = CTX_wm_space_image(C);
-    return sima->mask_info.mask != nullptr;
+    const SpaceImage &sima = *CTX_wm_space_image(C);
+    return sima.mask_info.mask != nullptr;
   }
 
   return false;
 }
 
-bool ED_space_image_maskedit_mask_visible_splines_poll(bContext *C)
+bool ED_space_image_maskedit_mask_visible_splines_poll(const bContext &C)
 {
   if (!ED_space_image_maskedit_mask_poll(C)) {
     return false;
   }
 
-  const SpaceImage *space_image = CTX_wm_space_image(C);
-  return space_image->mask_info.draw_flag & MASK_DRAWFLAG_SPLINE;
+  const SpaceImage &space_image = *CTX_wm_space_image(C);
+  return space_image.mask_info.draw_flag & MASK_DRAWFLAG_SPLINE;
 }
 
 bool ED_space_image_cursor_poll(bContext *C)
 {
-  return ED_operator_uvedit_space_image(C) || ED_space_image_maskedit_poll(C) ||
-         ED_space_image_paint_curve(C);
+  return ED_operator_uvedit_space_image(C) || ED_space_image_maskedit_poll(*C) ||
+         ED_space_image_paint_curve(*C);
 }
 
 bool ED_space_image_region_cursor_poll(bContext *C)
 {
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }

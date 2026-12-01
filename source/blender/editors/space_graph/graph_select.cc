@@ -81,12 +81,12 @@ enum eGraphVertIndex {
 
 /* check if its ok to select a handle */
 /* XXX also need to check for int-values only? */
-static bool fcurve_handle_sel_check(SpaceGraph *sipo, BezTriple *bezt)
+static bool fcurve_handle_sel_check(const SpaceGraph &sipo, const BezTriple *bezt)
 {
-  if (sipo->flag & SIPO_NOHANDLES) {
+  if (sipo.flag & SIPO_NOHANDLES) {
     return false;
   }
-  if ((sipo->flag & SIPO_SELVHANDLESONLY) && BEZT_ISSEL_ANY(bezt) == 0) {
+  if ((sipo.flag & SIPO_SELVHANDLESONLY) && BEZT_ISSEL_ANY(bezt) == 0) {
     return false;
   }
   return true;
@@ -94,12 +94,12 @@ static bool fcurve_handle_sel_check(SpaceGraph *sipo, BezTriple *bezt)
 
 /* check if the given vertex is within bounds or not */
 /* TODO: should we return if we hit something? */
-static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> *matches,
-                                      View2D *v2d,
-                                      FCurve *fcu,
+static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> &matches,
+                                      const View2D *v2d,
+                                      FCurve &fcu,
                                       eAnim_ChannelType ctype,
                                       BezTriple *bezt,
-                                      FPoint *fpt,
+                                      const FPoint *fpt,
                                       short hpoint,
                                       const int mval[2],
                                       float unit_scale,
@@ -120,12 +120,12 @@ static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> *matches,
         /* check if distance from mouse cursor to vert in screen space is within tolerance */
         ((dist = len_v2v2_int(mval, screen_co)) <= GVERTSEL_TOL))
     {
-      tNearestVertInfo *nvi = matches->last();
+      tNearestVertInfo *nvi = matches.last();
       bool replace = false;
 
       /* If there is already a point for the F-Curve,
        * check if this point is closer than that was. */
-      if ((nvi) && (nvi->fcu == fcu)) {
+      if ((nvi) && (nvi->fcu == &fcu)) {
         /* replace if we are closer, or if equal and that one wasn't selected but we are... */
         if ((nvi->dist > dist) || ((nvi->sel == 0) && BEZT_ISSEL_ANY(bezt))) {
           replace = true;
@@ -137,7 +137,7 @@ static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> *matches,
       }
 
       /* store values */
-      nvi->fcu = fcu;
+      nvi->fcu = &fcu;
       nvi->ctype = ctype;
 
       nvi->bezt = bezt;
@@ -151,7 +151,7 @@ static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> *matches,
 
       /* add to list of matches if appropriate... */
       if (replace == 0) {
-        BLI_addtail(matches, nvi);
+        BLI_addtail(&matches, nvi);
       }
     }
   }
@@ -161,15 +161,15 @@ static void nearest_fcurve_vert_store(ListBaseT<tNearestVertInfo> *matches,
 }
 
 /* helper for find_nearest_fcurve_vert() - build the list of nearest matches */
-static void get_nearest_fcurve_verts_list(bAnimContext *ac,
+static void get_nearest_fcurve_verts_list(bAnimContext &ac,
                                           const int mval[2],
-                                          ListBaseT<tNearestVertInfo> *matches)
+                                          ListBaseT<tNearestVertInfo> &matches)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
 
-  SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
-  View2D *v2d = &ac->region->v2d;
+  const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac.sl);
+  const View2D *v2d = &ac.region->v2d;
   short mapping_flag = 0;
 
   /* get curves to search through
@@ -182,23 +182,23 @@ static void get_nearest_fcurve_verts_list(bAnimContext *ac,
   if (U.animation_flag & USER_ANIM_ONLY_SHOW_SELECTED_CURVE_KEYS) {
     filter |= ANIMFILTER_SEL;
   }
-  mapping_flag |= ANIM_get_normalization_flags(ac->sl);
+  mapping_flag |= ANIM_get_normalization_flags(*ac.sl);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac->scene, ale.id, fcu, mapping_flag);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, &fcu, mapping_flag);
 
     /* apply NLA mapping to all the keyframes */
     ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), false, false);
+        ale, static_cast<FCurve *>(ale.key_data), false, false);
 
-    if (fcu->bezt) {
-      BezTriple *bezt1 = fcu->bezt, *prevbezt = nullptr;
+    if (fcu.bezt) {
+      BezTriple *bezt1 = fcu.bezt, *prevbezt = nullptr;
       int i;
 
-      for (i = 0; i < fcu->totvert; i++, prevbezt = bezt1, bezt1++) {
+      for (i = 0; i < fcu.totvert; i++, prevbezt = bezt1, bezt1++) {
         /* keyframe */
         nearest_fcurve_vert_store(matches,
                                   v2d,
@@ -212,7 +212,7 @@ static void get_nearest_fcurve_verts_list(bAnimContext *ac,
                                   unit_mapping.offset);
 
         /* Handles. */
-        if (fcurve_handle_sel_check(sipo, bezt1)) {
+        if (fcurve_handle_sel_check(*sipo, bezt1)) {
           /* first handle only visible if previous segment had handles */
           if ((!prevbezt && (bezt1->ipo == BEZT_IPO_BEZ)) ||
               (prevbezt && (prevbezt->ipo == BEZT_IPO_BEZ)))
@@ -245,31 +245,30 @@ static void get_nearest_fcurve_verts_list(bAnimContext *ac,
         }
       }
     }
-    else if (fcu->fpt) {
+    else if (fcu.fpt) {
       /* TODO: do this for samples too. */
     }
 
     /* un-apply NLA mapping from all the keyframes */
-    ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), true, false);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, static_cast<FCurve *>(ale.key_data), true, false);
   }
 
   /* free channels */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* helper for find_nearest_fcurve_vert() - get the best match to use */
-static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo> *matches)
+static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo> &matches)
 {
   /* abort if list is empty */
-  if (matches->is_empty()) {
+  if (matches.is_empty()) {
     return nullptr;
   }
 
   /* if list only has 1 item, remove it from the list and return */
-  if (matches->is_single()) {
+  if (matches.is_single()) {
     /* need to remove from the list, otherwise it gets freed and then we can't return it */
-    return static_cast<tNearestVertInfo *>(BLI_pophead(matches));
+    return static_cast<tNearestVertInfo *>(BLI_pophead(&matches));
   }
 
   /* The goal of the remaining code below is to prioritize selecting verts on
@@ -280,10 +279,10 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
    * one exists, rotate `matches` to put it last in the list and the vert
    * following it first, since that's the order we'll want to scan in. */
   tNearestVertInfo *nvi_first_selected = nullptr;
-  for (tNearestVertInfo &nvi : *matches) {
+  for (tNearestVertInfo &nvi : matches) {
     if (nvi.sel) {
       nvi_first_selected = &nvi;
-      BLI_listbase_rotate_last(matches, nvi_first_selected);
+      BLI_listbase_rotate_last(&matches, nvi_first_selected);
       break;
     }
   }
@@ -291,7 +290,7 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
   /* Try to find the next vert that's on the active fcurve, falling back
    * to the next vert on any selected fcurve if that's not found. */
   tNearestVertInfo *nvi_to_select = nullptr;
-  for (tNearestVertInfo &nvi : *matches) {
+  for (tNearestVertInfo &nvi : matches) {
     if (&nvi == nvi_first_selected) {
       continue;
     }
@@ -308,14 +307,14 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
 
   /* If we found a vert on a selected fcurve, return it. */
   if (nvi_to_select) {
-    BLI_remlink(matches, nvi_to_select);
+    BLI_remlink(&matches, nvi_to_select);
     return nvi_to_select;
   }
 
   /* If we're still here, that means we didn't find any verts on selected
    * fcurves.  So return the head (which is also the item following
    * `nvi_first_selected` if that was found). */
-  return static_cast<tNearestVertInfo *>(BLI_pophead(matches));
+  return static_cast<tNearestVertInfo *>(BLI_pophead(&matches));
 }
 
 /**
@@ -324,16 +323,16 @@ static tNearestVertInfo *get_best_nearest_fcurve_vert(ListBaseT<tNearestVertInfo
  *
  * \note the match info found must still be freed.
  */
-static tNearestVertInfo *find_nearest_fcurve_vert(bAnimContext *ac, const int mval[2])
+static tNearestVertInfo *find_nearest_fcurve_vert(bAnimContext &ac, const int mval[2])
 {
   ListBaseT<tNearestVertInfo> matches = {nullptr, nullptr};
   tNearestVertInfo *nvi;
 
   /* step 1: get the nearest verts */
-  get_nearest_fcurve_verts_list(ac, mval, &matches);
+  get_nearest_fcurve_verts_list(ac, mval, matches);
 
   /* step 2: find the best vert */
-  nvi = get_best_nearest_fcurve_vert(&matches);
+  nvi = get_best_nearest_fcurve_vert(matches);
 
   matches.free_no_destruct();
 
@@ -352,7 +351,7 @@ static tNearestVertInfo *find_nearest_fcurve_vert(bAnimContext *ac, const int mv
  * 3) (de)select all - no testing is done; only for use internal tools as normal function...
  * \{ */
 
-void deselect_graph_keys(bAnimContext *ac, bool test, eEditKeyframes_Select sel, bool do_channels)
+void deselect_graph_keys(bAnimContext &ac, bool test, eEditKeyframes_Select sel, bool do_channels)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
@@ -366,7 +365,7 @@ void deselect_graph_keys(bAnimContext *ac, bool test, eEditKeyframes_Select sel,
 
   /* filter data */
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* init BezTriple looping data */
   test_cb = ANIM_editkeyframes_ok(BEZT_OK_SELECTED);
@@ -416,7 +415,7 @@ void deselect_graph_keys(bAnimContext *ac, bool test, eEditKeyframes_Select sel,
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -427,7 +426,7 @@ static wmOperatorStatus graphkeys_deselectall_exec(bContext *C, wmOperator *op)
   bAnimListElem *ale_active = nullptr;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -435,22 +434,22 @@ static wmOperatorStatus graphkeys_deselectall_exec(bContext *C, wmOperator *op)
    * or else it becomes annoying with the current active
    * curve keeps fading out even while you're editing it
    */
-  ale_active = get_active_fcurve_channel(&ac);
+  ale_active = get_active_fcurve_channel(ac);
 
   /* 'standard' behavior - check if selected, then apply relevant selection */
   const int action = RNA_enum_get(op->ptr, "action");
   switch (action) {
     case SEL_TOGGLE:
-      deselect_graph_keys(&ac, true, SELECT_ADD, true);
+      deselect_graph_keys(ac, true, SELECT_ADD, true);
       break;
     case SEL_SELECT:
-      deselect_graph_keys(&ac, false, SELECT_ADD, true);
+      deselect_graph_keys(ac, false, SELECT_ADD, true);
       break;
     case SEL_DESELECT:
-      deselect_graph_keys(&ac, false, SELECT_SUBTRACT, true);
+      deselect_graph_keys(ac, false, SELECT_SUBTRACT, true);
       break;
     case SEL_INVERT:
-      deselect_graph_keys(&ac, false, SELECT_INVERT, true);
+      deselect_graph_keys(ac, false, SELECT_INVERT, true);
       break;
     default:
       BLI_assert(0);
@@ -459,19 +458,19 @@ static wmOperatorStatus graphkeys_deselectall_exec(bContext *C, wmOperator *op)
 
   /* restore active F-Curve... */
   if (ale_active) {
-    FCurve *fcu = static_cast<FCurve *>(ale_active->data);
+    FCurve &fcu = *static_cast<FCurve *>(ale_active->data);
 
     /* all others should not be disabled, so we should be able to just set this directly...
      * - selection needs to be set too, or else this won't work...
      */
-    fcu->flag |= (FCURVE_SELECTED | FCURVE_ACTIVE);
+    fcu.flag |= (FCURVE_SELECTED | FCURVE_ACTIVE);
 
     MEM_delete(ale_active);
     ale_active = nullptr;
   }
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -491,7 +490,7 @@ void GRAPH_OT_select_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -509,9 +508,9 @@ void GRAPH_OT_select_all(wmOperatorType *ot)
  * The selection backend is also reused for the Lasso and Circle select operators.
  * \{ */
 
-static rctf initialize_box_select_coords(const bAnimContext *ac, const rctf *rectf_view)
+static rctf initialize_box_select_coords(const bAnimContext &ac, const rctf *rectf_view)
 {
-  const View2D *v2d = &ac->region->v2d;
+  const View2D *v2d = &ac.region->v2d;
   rctf rectf;
 
   /* Convert mouse coordinates to frame ranges and
@@ -530,61 +529,61 @@ static int initialize_animdata_selection_filter()
   return filter;
 }
 
-static ListBaseT<bAnimListElem> initialize_box_select_anim_data(const int filter, bAnimContext *ac)
+static ListBaseT<bAnimListElem> initialize_box_select_anim_data(const int filter, bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   return anim_data;
 }
 
 static void initialize_box_select_key_editing_data(const bool incl_handles,
                                                    const eEditKeyframes_Validate mode,
-                                                   bAnimContext *ac,
+                                                   bAnimContext &ac,
                                                    void *data,
-                                                   rctf *scaled_rectf,
-                                                   KeyframeEditData *r_ked,
-                                                   int *r_mapping_flag)
+                                                   rctf &scaled_rectf,
+                                                   KeyframeEditData &r_ked,
+                                                   int &r_mapping_flag)
 {
-  *r_ked = {};
+  r_ked = {};
   switch (mode) {
     case BEZT_OK_REGION_LASSO: {
-      KeyframeEdit_LassoData *data_lasso = static_cast<KeyframeEdit_LassoData *>(data);
-      data_lasso->rectf_scaled = scaled_rectf;
-      r_ked->data = data_lasso;
+      KeyframeEdit_LassoData &data_lasso = *static_cast<KeyframeEdit_LassoData *>(data);
+      data_lasso.rectf_scaled = &scaled_rectf;
+      r_ked.data = &data_lasso;
       break;
     }
     case BEZT_OK_REGION_CIRCLE: {
-      KeyframeEdit_CircleData *data_circle = static_cast<KeyframeEdit_CircleData *>(data);
-      data_circle->rectf_scaled = scaled_rectf;
-      r_ked->data = data_circle;
+      KeyframeEdit_CircleData &data_circle = *static_cast<KeyframeEdit_CircleData *>(data);
+      data_circle.rectf_scaled = &scaled_rectf;
+      r_ked.data = &data_circle;
       break;
     }
     default:
-      r_ked->data = scaled_rectf;
+      r_ked.data = &scaled_rectf;
       break;
   }
-  SpaceGraph *sgraph = reinterpret_cast<SpaceGraph *>(ac->sl);
+  const SpaceGraph &sgraph = *reinterpret_cast<SpaceGraph *>(ac.sl);
 
-  if (sgraph->flag & SIPO_NOHANDLES) {
-    r_ked->iterflags |= KEYFRAME_ITER_HANDLES_INVISIBLE;
+  if (sgraph.flag & SIPO_NOHANDLES) {
+    r_ked.iterflags |= KEYFRAME_ITER_HANDLES_INVISIBLE;
   }
 
-  if (sgraph->flag & SIPO_SELVHANDLESONLY) {
-    r_ked->iterflags |= KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE;
+  if (sgraph.flag & SIPO_SELVHANDLESONLY) {
+    r_ked.iterflags |= KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE;
   }
 
   /* Consider handles selection. Used in #keyframe_ok_checks, #select_bezier_add,
    * #select_bezier_subtract. */
   if (incl_handles) {
-    r_ked->iterflags |= KEYFRAME_ITER_INCL_HANDLES;
-    *r_mapping_flag = 0;
+    r_ked.iterflags |= KEYFRAME_ITER_INCL_HANDLES;
+    r_mapping_flag = 0;
   }
   else {
-    *r_mapping_flag = ANIM_UNITCONV_ONLYKEYS;
+    r_mapping_flag = ANIM_UNITCONV_ONLYKEYS;
   }
 
-  *r_mapping_flag |= ANIM_get_normalization_flags(ac->sl);
+  r_mapping_flag |= ANIM_get_normalization_flags(*ac.sl);
 }
 
 /**
@@ -596,7 +595,7 @@ static void initialize_box_select_key_editing_data(const bool incl_handles,
  * This function returns true if there was any change in the selection of a key (selecting or
  * deselecting any key returns true, otherwise it returns false).
  */
-static bool box_select_graphkeys(bAnimContext *ac,
+static bool box_select_graphkeys(bAnimContext &ac,
                                  const rctf *rectf_view,
                                  const eEditKeyframes_Validate mode,
                                  const eEditKeyframes_Select selectmode,
@@ -610,7 +609,7 @@ static bool box_select_graphkeys(bAnimContext *ac,
   KeyframeEditData ked{};
   int mapping_flag;
   initialize_box_select_key_editing_data(
-      incl_handles, mode, ac, data, &scaled_rectf, &ked, &mapping_flag);
+      incl_handles, mode, ac, data, scaled_rectf, ked, mapping_flag);
 
   /* Get beztriple editing/validation functions. */
   const KeyframeEditFunc select_cb = ANIM_editkeyframes_select(selectmode);
@@ -622,13 +621,13 @@ static bool box_select_graphkeys(bAnimContext *ac,
   /* First loop over data, doing box select. try selecting keys only. */
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac->scene, ale.id, fcu, mapping_flag);
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, fcu, mapping_flag);
 
     /* Apply NLA mapping to all the keyframes, since it's easier than trying to
      * guess when a callback might use something different.
      */
     ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), false, (mapping_flag & ANIM_UNITCONV_ONLYKEYS));
+        ale, static_cast<FCurve *>(ale.key_data), false, (mapping_flag & ANIM_UNITCONV_ONLYKEYS));
 
     scaled_rectf.xmin = rectf.xmin;
     scaled_rectf.xmax = rectf.xmax;
@@ -665,11 +664,11 @@ static bool box_select_graphkeys(bAnimContext *ac,
 
     /* Un-apply NLA mapping from all the keyframes. */
     ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), true, (mapping_flag & ANIM_UNITCONV_ONLYKEYS));
+        ale, static_cast<FCurve *>(ale.key_data), true, (mapping_flag & ANIM_UNITCONV_ONLYKEYS));
   }
 
   /* Cleanup. */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return any_key_selection_changed;
 }
@@ -686,14 +685,14 @@ static short ok_bezier_always_ok(KeyframeEditData * /*ked*/, BezTriple * /*bezt*
 #define ABOVE 1
 #define INSIDE 0
 #define BELOW -1
-static int rectf_curve_zone_y(const FCurve *fcu,
-                              const rctf *rectf,
+static int rectf_curve_zone_y(const FCurve &fcu,
+                              const rctf &rectf,
                               const float offset,
                               const float unit_scale,
                               const float eval_x)
 {
   const float fcurve_y = (evaluate_fcurve_only_curve(fcu, eval_x) + offset) * unit_scale;
-  return fcurve_y < rectf->ymin ? BELOW : fcurve_y <= rectf->ymax ? INSIDE : ABOVE;
+  return fcurve_y < rectf.ymin ? BELOW : fcurve_y <= rectf.ymax ? INSIDE : ABOVE;
 }
 
 /* Checks whether the given rectangle intersects the given fcurve's calculated curve (i.e. not
@@ -702,17 +701,17 @@ static int rectf_curve_zone_y(const FCurve *fcu,
  */
 static bool rectf_curve_intersection(const float offset,
                                      const float unit_scale,
-                                     const rctf *rectf,
-                                     bAnimListElem *ale,
-                                     const FCurve *fcu)
+                                     const rctf &rectf,
+                                     bAnimListElem &ale,
+                                     const FCurve &fcu)
 {
   /* 30 sampling points. This worked well in tests. */
   int num_steps = 30;
 
   /* Remap the range at which to evaluate the fcurves. This enables us to avoid remapping
    * the keys themselves. */
-  const float mapped_max = ANIM_nla_tweakedit_remap(ale, rectf->xmax, NLATIME_CONVERT_UNMAP);
-  const float mapped_min = ANIM_nla_tweakedit_remap(ale, rectf->xmin, NLATIME_CONVERT_UNMAP);
+  const float mapped_max = ANIM_nla_tweakedit_remap(ale, rectf.xmax, NLATIME_CONVERT_UNMAP);
+  const float mapped_min = ANIM_nla_tweakedit_remap(ale, rectf.xmin, NLATIME_CONVERT_UNMAP);
   const float eval_step = (mapped_max - mapped_min) / num_steps;
 
   /* Sample points on the given fcurve in the interval defined by the
@@ -753,7 +752,7 @@ static bool rectf_curve_intersection(const float offset,
  * The selection actions done to a curve are actually done on all the keyframes of the curve.
  * \note This function is only called if no keyframe is in the selection area.
  */
-static void box_select_graphcurves(bAnimContext *ac,
+static void box_select_graphcurves(bAnimContext &ac,
                                    const rctf *rectf_view,
                                    const eEditKeyframes_Validate mode,
                                    const eEditKeyframes_Select selectmode,
@@ -766,7 +765,7 @@ static void box_select_graphcurves(bAnimContext *ac,
   KeyframeEditData ked{};
   int mapping_flag;
   initialize_box_select_key_editing_data(
-      incl_handles, mode, ac, data, &scaled_rectf, &ked, &mapping_flag);
+      incl_handles, mode, ac, data, scaled_rectf, ked, mapping_flag);
 
   FCurve *last_selected_curve = nullptr;
 
@@ -776,8 +775,8 @@ static void box_select_graphcurves(bAnimContext *ac,
    */
 
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac->scene, ale.id, fcu, mapping_flag);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, &fcu, mapping_flag);
 
     const rctf rectf = initialize_box_select_coords(ac, rectf_view);
 
@@ -792,29 +791,29 @@ static void box_select_graphcurves(bAnimContext *ac,
     scaled_rectf.ymax = unit_mapping.unmap(rectf.ymax);
 
     const KeyframeEditFunc select_cb = ANIM_editkeyframes_select(selectmode);
-    if (rectf_curve_intersection(unit_mapping.offset, unit_mapping.scale, &rectf, &ale, fcu)) {
+    if (rectf_curve_intersection(unit_mapping.offset, unit_mapping.scale, rectf, ale, fcu)) {
       if ((selectmode & SELECT_ADD) || (selectmode & SELECT_REPLACE)) {
-        fcu->flag |= FCURVE_SELECTED;
-        last_selected_curve = fcu;
+        fcu.flag |= FCURVE_SELECTED;
+        last_selected_curve = &fcu;
       }
       else {
-        fcu->flag &= ~FCURVE_SELECTED;
+        fcu.flag &= ~FCURVE_SELECTED;
       }
-      ANIM_fcurve_keyframes_loop(&ked, fcu, ok_bezier_always_ok, select_cb, nullptr);
+      ANIM_fcurve_keyframes_loop(&ked, &fcu, ok_bezier_always_ok, select_cb, nullptr);
     }
   }
 
   /* Make sure that one of the selected curves is active in the end. */
   if (last_selected_curve != nullptr) {
     ANIM_set_active_channel(ac,
-                            ac->data,
-                            eAnimCont_Types(ac->datatype),
+                            ac.data,
+                            eAnimCont_Types(ac.datatype),
                             eAnimFilter_Flags(filter),
                             last_selected_curve,
                             ANIMTYPE_FCURVE);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -824,14 +823,14 @@ static wmOperatorStatus graphkeys_box_select_invoke(bContext *C,
                                                     const wmEvent *event)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   if (RNA_boolean_get(op->ptr, "tweak")) {
     int mval[2];
-    WM_event_drag_start_mval(event, ac.region, mval);
-    tNearestVertInfo *under_mouse = find_nearest_fcurve_vert(&ac, mval);
+    WM_event_drag_start_mval(*event, *ac.region, mval);
+    const tNearestVertInfo *under_mouse = find_nearest_fcurve_vert(ac, mval);
     bool mouse_is_over_element = under_mouse != nullptr;
     if (under_mouse) {
       MEM_delete(under_mouse);
@@ -853,21 +852,21 @@ static wmOperatorStatus graphkeys_box_select_exec(bContext *C, wmOperator *op)
   eEditKeyframes_Validate mode = BEZT_NOT_OK;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_graph_keys(&ac, true, SELECT_SUBTRACT, true);
+    deselect_graph_keys(ac, true, SELECT_SUBTRACT, true);
   }
 
   /* 'include_handles' from the operator specifies whether to include handles in the selection. */
   bool incl_handles = RNA_boolean_get(op->ptr, "include_handles");
 
   /* Get settings from operator. */
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
   /* Selection 'mode' depends on whether box_select region only matters on one axis. */
   if (RNA_boolean_get(op->ptr, "axis_range")) {
@@ -878,7 +877,7 @@ static wmOperatorStatus graphkeys_box_select_exec(bContext *C, wmOperator *op)
      *   as frame-range one is often used for tweaking timing when "blocking",
      *   while channels is not that useful.
      */
-    if (BLI_rcti_size_x(&rect) >= BLI_rcti_size_y(&rect)) {
+    if (BLI_rcti_size_x(&rect) >= BLI_rcti_size_y(rect)) {
       mode = BEZT_OK_FRAMERANGE;
     }
     else {
@@ -889,17 +888,17 @@ static wmOperatorStatus graphkeys_box_select_exec(bContext *C, wmOperator *op)
     mode = BEZT_OK_REGION;
   }
 
-  BLI_rctf_rcti_copy(&rect_fl, &rect);
+  BLI_rctf_rcti_copy(rect_fl, rect);
 
   /* Apply box_select action. */
   const bool any_key_selection_changed = box_select_graphkeys(
-      &ac, &rect_fl, mode, selectmode, incl_handles, nullptr);
+      ac, &rect_fl, mode, selectmode, incl_handles, nullptr);
   const bool use_curve_selection = RNA_boolean_get(op->ptr, "use_curve_selection");
   if (use_curve_selection && !any_key_selection_changed) {
-    box_select_graphcurves(&ac, &rect_fl, mode, selectmode, incl_handles, nullptr);
+    box_select_graphcurves(ac, &rect_fl, mode, selectmode, incl_handles, nullptr);
   }
   /* Send notifier that keyframe selection has changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -948,8 +947,8 @@ void GRAPH_OT_select_box(wmOperatorType *ot)
       "Allow selecting all the keyframes of a curve by selecting the calculated F-curve");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /* ------------------- */
@@ -963,12 +962,12 @@ static wmOperatorStatus graphkeys_lassoselect_exec(bContext *C, wmOperator *op)
   rctf rect_fl;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   data_lasso.rectf_view = &rect_fl;
-  data_lasso.mcoords = WM_gesture_lasso_path_to_array(C, op);
+  data_lasso.mcoords = WM_gesture_lasso_path_to_array(C, *op);
   if (data_lasso.mcoords.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -976,27 +975,27 @@ static wmOperatorStatus graphkeys_lassoselect_exec(bContext *C, wmOperator *op)
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_graph_keys(&ac, false, SELECT_SUBTRACT, true);
+    deselect_graph_keys(ac, false, SELECT_SUBTRACT, true);
   }
 
   /* Get settings from operator. */
-  BLI_lasso_boundbox(&rect, data_lasso.mcoords);
-  BLI_rctf_rcti_copy(&rect_fl, &rect);
+  BLI_lasso_boundbox(rect, data_lasso.mcoords);
+  BLI_rctf_rcti_copy(rect_fl, rect);
 
   /* 'include_handles' from the operator specifies whether to consider handles in the selection. */
   const bool incl_handles = RNA_boolean_get(op->ptr, "include_handles");
 
   /* Apply box_select action. */
   const bool any_key_selection_changed = box_select_graphkeys(
-      &ac, &rect_fl, BEZT_OK_REGION_LASSO, selectmode, incl_handles, &data_lasso);
+      ac, &rect_fl, BEZT_OK_REGION_LASSO, selectmode, incl_handles, &data_lasso);
   const bool use_curve_selection = RNA_boolean_get(op->ptr, "use_curve_selection");
   if (use_curve_selection && !any_key_selection_changed) {
     box_select_graphcurves(
-        &ac, &rect_fl, BEZT_OK_REGION_LASSO, selectmode, incl_handles, &data_lasso);
+        ac, &rect_fl, BEZT_OK_REGION_LASSO, selectmode, incl_handles, &data_lasso);
   }
 
   /* Send notifier that keyframe selection has changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1019,8 +1018,8 @@ void GRAPH_OT_select_lasso(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* Properties. */
-  WM_operator_properties_gesture_lasso(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_lasso(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 
   PropertyRNA *prop;
   prop = RNA_def_boolean(
@@ -1055,7 +1054,7 @@ static wmOperatorStatus graph_circle_select_exec(bContext *C, wmOperator *op)
   float radius = RNA_int_get(op->ptr, "radius");
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1064,7 +1063,7 @@ static wmOperatorStatus graph_circle_select_exec(bContext *C, wmOperator *op)
       WM_gesture_is_modal_first(static_cast<const wmGesture *>(op->customdata)));
   const eEditKeyframes_Select selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    deselect_graph_keys(&ac, false, SELECT_SUBTRACT, true);
+    deselect_graph_keys(ac, false, SELECT_SUBTRACT, true);
   }
 
   data.mval[0] = x;
@@ -1082,7 +1081,7 @@ static wmOperatorStatus graph_circle_select_exec(bContext *C, wmOperator *op)
 
   /* Apply box_select action. */
   const bool any_key_selection_changed = box_select_graphkeys(
-      &ac, &rect_fl, BEZT_OK_REGION_CIRCLE, selectmode, incl_handles, &data);
+      ac, &rect_fl, BEZT_OK_REGION_CIRCLE, selectmode, incl_handles, &data);
   if (any_key_selection_changed) {
     /* If any key was selected at any time during this process, the entire-curve selection should
      * be disabled. Otherwise, sliding over any keyless part of the curve will immediately cause
@@ -1091,11 +1090,11 @@ static wmOperatorStatus graph_circle_select_exec(bContext *C, wmOperator *op)
   }
   const bool use_curve_selection = RNA_boolean_get(op->ptr, "use_curve_selection");
   if (use_curve_selection && !any_key_selection_changed) {
-    box_select_graphcurves(&ac, &rect_fl, BEZT_OK_REGION_CIRCLE, selectmode, incl_handles, &data);
+    box_select_graphcurves(ac, &rect_fl, BEZT_OK_REGION_CIRCLE, selectmode, incl_handles, &data);
   }
 
   /* Send notifier that keyframe selection has changed. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1117,8 +1116,8 @@ void GRAPH_OT_select_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_circle(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_circle(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 
   PropertyRNA *prop;
   prop = RNA_def_boolean(
@@ -1169,7 +1168,7 @@ static const EnumPropertyItem prop_column_select_types[] = {
 /* Selects all visible keyframes between the specified markers */
 /* TODO(@ideasman42): this is almost an _exact_ duplicate of a function of the same name in
  * `action_select.cc` should de-duplicate. */
-static void markers_selectkeys_between(bAnimContext *ac)
+static void markers_selectkeys_between(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
@@ -1179,7 +1178,7 @@ static void markers_selectkeys_between(bAnimContext *ac)
   float min, max;
 
   /* get extreme markers */
-  ED_markers_get_minmax(ac->markers, 1, &min, &max);
+  ED_markers_get_minmax(ac.markers, 1, min, max);
   min -= 0.5f;
   max += 0.5f;
 
@@ -1194,28 +1193,27 @@ static void markers_selectkeys_between(bAnimContext *ac)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* select keys in-between */
   for (bAnimListElem &ale : anim_data) {
-    ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), false, true);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, static_cast<FCurve *>(ale.key_data), false, true);
     ANIM_fcurve_keyframes_loop(
         &ked, static_cast<FCurve *>(ale.key_data), ok_cb, select_cb, nullptr);
-    ANIM_nla_mapping_apply_if_needed_fcurve(&ale, static_cast<FCurve *>(ale.key_data), true, true);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, static_cast<FCurve *>(ale.key_data), true, true);
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* Selects all visible keyframes in the same frames as the specified elements */
-static void columnselect_graph_keys(bAnimContext *ac, short mode)
+static void columnselect_graph_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
 
-  Scene *scene = ac->scene;
+  const Scene *scene = ac.scene;
   CfraElem *ce;
   KeyframeEditFunc select_cb, ok_cb;
   KeyframeEditData ked{};
@@ -1226,7 +1224,7 @@ static void columnselect_graph_keys(bAnimContext *ac, short mode)
       filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
                 ANIMFILTER_NODUPLIS);
       ANIM_animdata_filter(
-          ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+          ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
       for (bAnimListElem &ale : anim_data) {
         ked.data = &ale;
@@ -1234,7 +1232,7 @@ static void columnselect_graph_keys(bAnimContext *ac, short mode)
             &ked, static_cast<FCurve *>(ale.key_data), nullptr, bezt_to_cfraelem, nullptr);
       }
 
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_freelist(anim_data);
       break;
 
     case GRAPHKEYS_COLUMNSEL_CFRA: /* current frame */
@@ -1246,7 +1244,7 @@ static void columnselect_graph_keys(bAnimContext *ac, short mode)
       break;
 
     case GRAPHKEYS_COLUMNSEL_MARKERS_COLUMN: /* list of selected markers */
-      ED_markers_make_cfra_list(ac->markers, &ked.cfra_elem_list, true);
+      ED_markers_make_cfra_list(ac.markers, &ked.cfra_elem_list, true);
       break;
 
     default: /* invalid option */
@@ -1263,15 +1261,15 @@ static void columnselect_graph_keys(bAnimContext *ac, short mode)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     /* loop over cfraelems (stored in the KeyframeEditData->list)
      * - we need to do this here, as we can apply fewer NLA-mapping conversions
      */
-    for (CfraElem &ce : ked.cfra_elem_list) {
+    for (const CfraElem &ce : ked.cfra_elem_list) {
       /* set frame for validation callback to refer to */
-      ked.f1 = ANIM_nla_tweakedit_remap(&ale, ce.cfra, NLATIME_CONVERT_UNMAP);
+      ked.f1 = ANIM_nla_tweakedit_remap(ale, ce.cfra, NLATIME_CONVERT_UNMAP);
 
       /* select elements with frame number matching cfraelem */
       ANIM_fcurve_keyframes_loop(
@@ -1282,7 +1280,7 @@ static void columnselect_graph_keys(bAnimContext *ac, short mode)
   /* free elements */
   ked.cfra_elem_list.free_no_destruct();
   ked.time_marker_list.free_no_destruct();
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1293,7 +1291,7 @@ static wmOperatorStatus graphkeys_columnselect_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1301,14 +1299,14 @@ static wmOperatorStatus graphkeys_columnselect_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "mode");
 
   if (mode == GRAPHKEYS_COLUMNSEL_MARKERS_BETWEEN) {
-    markers_selectkeys_between(&ac);
+    markers_selectkeys_between(ac);
   }
   else {
-    columnselect_graph_keys(&ac, mode);
+    columnselect_graph_keys(ac, mode);
   }
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1349,7 +1347,7 @@ static wmOperatorStatus graphkeys_select_linked_exec(bContext *C, wmOperator * /
   KeyframeEditFunc sel_cb = ANIM_editkeyframes_select(SELECT_ADD);
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1357,7 +1355,7 @@ static wmOperatorStatus graphkeys_select_linked_exec(bContext *C, wmOperator * /
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
@@ -1370,10 +1368,10 @@ static wmOperatorStatus graphkeys_select_linked_exec(bContext *C, wmOperator * /
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1400,7 +1398,7 @@ void GRAPH_OT_select_linked(wmOperatorType *ot)
  * \{ */
 
 /* Common code to perform selection */
-static void select_moreless_graph_keys(bAnimContext *ac, short mode)
+static void select_moreless_graph_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
@@ -1415,28 +1413,28 @@ static void select_moreless_graph_keys(bAnimContext *ac, short mode)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
 
     /* only continue if F-Curve has keyframes */
-    if (fcu->bezt == nullptr) {
+    if (fcu.bezt == nullptr) {
       continue;
     }
 
     /* build up map of whether F-Curve's keyframes should be selected or not */
-    Array<char> selmap(fcu->totvert, 0);
+    Array<char> selmap(fcu.totvert, 0);
     ked.data = selmap.data();
-    ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, build_cb, nullptr);
+    ANIM_fcurve_keyframes_loop(&ked, &fcu, nullptr, build_cb, nullptr);
 
     /* based on this map, adjust the selection status of the keyframes */
-    ANIM_fcurve_keyframes_loop(&ked, fcu, nullptr, bezt_selmap_flush, nullptr);
+    ANIM_fcurve_keyframes_loop(&ked, &fcu, nullptr, bezt_selmap_flush, nullptr);
     ked.data = nullptr;
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ----------------- */
@@ -1446,15 +1444,15 @@ static wmOperatorStatus graphkeys_select_more_exec(bContext *C, wmOperator * /*o
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform select changes */
-  select_moreless_graph_keys(&ac, SELMAP_MORE);
+  select_moreless_graph_keys(ac, SELMAP_MORE);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1481,15 +1479,15 @@ static wmOperatorStatus graphkeys_select_less_exec(bContext *C, wmOperator * /*o
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform select changes */
-  select_moreless_graph_keys(&ac, SELMAP_LESS);
+  select_moreless_graph_keys(ac, SELMAP_LESS);
 
   /* set notifier that keyframe selection has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1527,7 +1525,7 @@ static const EnumPropertyItem prop_graphkeys_leftright_select_types[] = {
 
 /* --------------------------------- */
 
-static void graphkeys_select_leftright(bAnimContext *ac,
+static void graphkeys_select_leftright(bAnimContext &ac,
                                        short leftright,
                                        eEditKeyframes_Select select_mode)
 {
@@ -1536,7 +1534,7 @@ static void graphkeys_select_leftright(bAnimContext *ac,
 
   KeyframeEditFunc ok_cb, select_cb;
   KeyframeEditData ked{};
-  Scene *scene = ac->scene;
+  const Scene *scene = ac.scene;
 
   /* if select mode is replace, deselect all keyframes (and channels) first */
   if (select_mode == SELECT_REPLACE) {
@@ -1564,19 +1562,18 @@ static void graphkeys_select_leftright(bAnimContext *ac,
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* select keys */
   for (bAnimListElem &ale : anim_data) {
-    ANIM_nla_mapping_apply_if_needed_fcurve(
-        &ale, static_cast<FCurve *>(ale.key_data), false, true);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, static_cast<FCurve *>(ale.key_data), false, true);
     ANIM_fcurve_keyframes_loop(
         &ked, static_cast<FCurve *>(ale.key_data), ok_cb, select_cb, nullptr);
-    ANIM_nla_mapping_apply_if_needed_fcurve(&ale, static_cast<FCurve *>(ale.key_data), true, true);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, static_cast<FCurve *>(ale.key_data), true, true);
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ----------------- */
@@ -1588,7 +1585,7 @@ static wmOperatorStatus graphkeys_select_leftright_exec(bContext *C, wmOperator 
   eEditKeyframes_Select selectmode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1606,11 +1603,11 @@ static wmOperatorStatus graphkeys_select_leftright_exec(bContext *C, wmOperator 
   }
 
   /* do the selecting now */
-  graphkeys_select_leftright(&ac, leftright, selectmode);
+  graphkeys_select_leftright(ac, leftright, selectmode);
 
   /* set notifier that keyframe selection (and channels too) have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1623,20 +1620,20 @@ static wmOperatorStatus graphkeys_select_leftright_invoke(bContext *C,
   short leftright = RNA_enum_get(op->ptr, "mode");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* handle mode-based testing */
   if (leftright == GRAPHKEYS_LRSEL_TEST) {
-    Scene *scene = ac.scene;
-    ARegion *region = ac.region;
-    View2D *v2d = &region->v2d;
+    const Scene &scene = *ac.scene;
+    const ARegion &region = *ac.region;
+    const View2D &v2d = region.v2d;
     float x;
 
     /* determine which side of the current frame mouse is on */
     x = ui::view2d_region_to_view_x(v2d, event->mval[0]);
-    if (x < scene->r.cfra) {
+    if (x < scene.r.cfra) {
       RNA_enum_set(op->ptr, "mode", GRAPHKEYS_LRSEL_LEFT);
     }
     else {
@@ -1689,14 +1686,14 @@ void GRAPH_OT_select_leftright(wmOperatorType *ot)
  * \{ */
 
 /* option 1) select keyframe directly under mouse */
-static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
+static wmOperatorStatus mouse_graph_keys(bAnimContext &ac,
                                          const int mval[2],
                                          eEditKeyframes_Select select_mode,
                                          const bool deselect_all,
                                          const bool curves_only,
                                          bool wait_to_deselect_others)
 {
-  SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
+  SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(ac.sl);
   tNearestVertInfo *nvi;
   BezTriple *bezt = nullptr;
   bool run_modal = false;
@@ -1710,8 +1707,8 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
     wait_to_deselect_others = false;
   }
 
-  sipo->runtime->flag &= ~(SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT |
-                           SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT);
+  sipo.runtime->flag &= ~(SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT |
+                          SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT);
 
   const bool already_selected =
       (nvi != nullptr) && (((nvi->hpoint == NEAREST_HANDLE_KEY) && (nvi->bezt->f2 & SELECT)) ||
@@ -1780,7 +1777,7 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
 
       if (!run_modal && BEZT_ISSEL_ANY(bezt)) {
         const bool may_activate = !already_selected ||
-                                  BKE_fcurve_active_keyframe_index(nvi->fcu) ==
+                                  BKE_fcurve_active_keyframe_index(*nvi->fcu) ==
                                       FCURVE_ACTIVE_KEYFRAME_NONE;
         if (may_activate) {
           BKE_fcurve_active_keyframe_set(nvi->fcu, bezt);
@@ -1837,18 +1834,18 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
     int filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
                   ANIMFILTER_NODUPLIS);
     ANIM_set_active_channel(ac,
-                            ac->data,
-                            eAnimCont_Types(ac->datatype),
+                            ac.data,
+                            eAnimCont_Types(ac.datatype),
                             eAnimFilter_Flags(filter),
                             nvi->fcu,
                             nvi->ctype);
   }
 
   if (nvi->hpoint == NEAREST_HANDLE_LEFT) {
-    sipo->runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT;
+    sipo.runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_LEFT;
   }
   else if (nvi->hpoint == NEAREST_HANDLE_RIGHT) {
-    sipo->runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT;
+    sipo.runtime->flag |= SIPO_RUNTIME_FLAG_TWEAK_HANDLES_RIGHT;
   }
 
   /* free temp sample data for filtering */
@@ -1862,7 +1859,7 @@ static wmOperatorStatus mouse_graph_keys(bAnimContext *ac,
 /* (see graphkeys_select_leftright) */
 
 /* Option 3) Selects all visible keyframes in the same frame as the mouse click */
-static wmOperatorStatus graphkeys_mselect_column(bAnimContext *ac,
+static wmOperatorStatus graphkeys_mselect_column(bAnimContext &ac,
                                                  const int mval[2],
                                                  eEditKeyframes_Select select_mode,
                                                  bool wait_to_deselect_others)
@@ -1873,7 +1870,7 @@ static wmOperatorStatus graphkeys_mselect_column(bAnimContext *ac,
 
   KeyframeEditFunc select_cb, ok_cb;
   KeyframeEditData ked{};
-  tNearestVertInfo *nvi;
+  const tNearestVertInfo *nvi;
 
   /* find the beztriple that we're selecting, and the handle that was clicked on */
   nvi = find_nearest_fcurve_vert(ac, mval);
@@ -1915,11 +1912,11 @@ static wmOperatorStatus graphkeys_mselect_column(bAnimContext *ac,
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     /* set frame for validation callback to refer to */
-    ked.f1 = ANIM_nla_tweakedit_remap(&ale, selx, NLATIME_CONVERT_UNMAP);
+    ked.f1 = ANIM_nla_tweakedit_remap(ale, selx, NLATIME_CONVERT_UNMAP);
 
     /* select elements with frame number matching cfra */
     ANIM_fcurve_keyframes_loop(
@@ -1930,7 +1927,7 @@ static wmOperatorStatus graphkeys_mselect_column(bAnimContext *ac,
   MEM_delete(nvi);
   ked.cfra_elem_list.free_no_destruct();
   ked.time_marker_list.free_no_destruct();
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return run_modal ? OPERATOR_RUNNING_MODAL : OPERATOR_FINISHED;
 }
@@ -1946,7 +1943,7 @@ static wmOperatorStatus graphkeys_clickselect_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1966,27 +1963,23 @@ static wmOperatorStatus graphkeys_clickselect_exec(bContext *C, wmOperator *op)
   if (RNA_boolean_get(op->ptr, "column")) {
     /* select all keyframes in the same frame as the one that was under the mouse */
     ret_val = graphkeys_mselect_column(
-        &ac, mval, eEditKeyframes_Select(selectmode), wait_to_deselect_others);
+        ac, mval, eEditKeyframes_Select(selectmode), wait_to_deselect_others);
   }
   else if (RNA_boolean_get(op->ptr, "curves")) {
     /* select all keyframes in the same F-Curve as the one under the mouse */
     ret_val = mouse_graph_keys(
-        &ac, mval, eEditKeyframes_Select(selectmode), deselect_all, true, wait_to_deselect_others);
+        ac, mval, eEditKeyframes_Select(selectmode), deselect_all, true, wait_to_deselect_others);
   }
   else {
     /* select keyframe under mouse */
-    ret_val = mouse_graph_keys(&ac,
-                               mval,
-                               eEditKeyframes_Select(selectmode),
-                               deselect_all,
-                               false,
-                               wait_to_deselect_others);
+    ret_val = mouse_graph_keys(
+        ac, mval, eEditKeyframes_Select(selectmode), deselect_all, false, wait_to_deselect_others);
   }
 
   /* set notifier that keyframe selection (and also channel selection in some cases) has
    * changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
 
   /* for tweak grab to work */
   return ret_val | OPERATOR_PASS_THROUGH;
@@ -2011,7 +2004,7 @@ void GRAPH_OT_clickselect(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
 
   /* Key-map: Enable with `Shift`. */
   prop = RNA_def_boolean(ot->srna,
@@ -2069,7 +2062,7 @@ static const EnumPropertyItem prop_graphkeys_select_key_handles_actions[] = {
  * \param right_handle_action: selection action to perform on right handles.
  */
 static void graphkeys_select_key_handles(
-    bAnimContext *ac,
+    bAnimContext &ac,
     const enum eGraphKey_SelectKeyHandles_Action left_handle_action,
     const enum eGraphKey_SelectKeyHandles_Action key_action,
     const enum eGraphKey_SelectKeyHandles_Action right_handle_action)
@@ -2078,18 +2071,18 @@ static void graphkeys_select_key_handles(
 
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE |
                                     ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, ac->datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
   for (bAnimListElem &ale : anim_data) {
     BLI_assert(ale.type & ANIMTYPE_FCURVE);
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
 
     /* Only continue if F-Curve has keyframes. */
-    if (fcu->bezt == nullptr) {
+    if (fcu.bezt == nullptr) {
       continue;
     }
 
-    for (int i = 0; i < fcu->totvert; i++) {
-      BezTriple *bezt = &fcu->bezt[i];
+    for (int i = 0; i < fcu.totvert; i++) {
+      BezTriple *bezt = &fcu.bezt[i];
 
       if (!BEZT_ISSEL_ANY(bezt)) {
         continue;
@@ -2134,7 +2127,7 @@ static void graphkeys_select_key_handles(
   }
 
   /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static wmOperatorStatus graphkeys_select_key_handles_exec(bContext *C, wmOperator *op)
@@ -2142,7 +2135,7 @@ static wmOperatorStatus graphkeys_select_key_handles_exec(bContext *C, wmOperato
   bAnimContext ac;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2153,9 +2146,9 @@ static wmOperatorStatus graphkeys_select_key_handles_exec(bContext *C, wmOperato
   const eGraphKey_SelectKeyHandles_Action right_handle_action =
       RNA_enum_get<eGraphKey_SelectKeyHandles_Action>(op->ptr, "right_handle_action");
 
-  graphkeys_select_key_handles(&ac, left_handle_action, key_action, right_handle_action);
+  graphkeys_select_key_handles(ac, left_handle_action, key_action, right_handle_action);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }

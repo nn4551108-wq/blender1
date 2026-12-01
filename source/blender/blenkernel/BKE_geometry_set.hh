@@ -499,7 +499,7 @@ class MeshComponent : public GeometryComponent {
 
  public:
   MeshComponent();
-  MeshComponent(Mesh *mesh, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+  MeshComponent(Mesh &mesh, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   ~MeshComponent() override;
   GeometryComponentPtr copy() const override;
 
@@ -508,7 +508,7 @@ class MeshComponent : public GeometryComponent {
   /**
    * Clear the component and replace it with the new mesh.
    */
-  void replace(Mesh *mesh, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+  void replace(Mesh &mesh, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   /**
    * Return the mesh and clear the component. The caller takes over responsibility for freeing the
    * mesh (if the component was responsible before).
@@ -556,7 +556,7 @@ class PointCloudComponent : public GeometryComponent {
 
  public:
   PointCloudComponent();
-  PointCloudComponent(PointCloud *pointcloud,
+  PointCloudComponent(PointCloud &pointcloud,
                       GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   ~PointCloudComponent() override;
   GeometryComponentPtr copy() const override;
@@ -566,7 +566,7 @@ class PointCloudComponent : public GeometryComponent {
   /**
    * Clear the component and replace it with the new point cloud.
    */
-  void replace(PointCloud *pointcloud,
+  void replace(PointCloud &pointcloud,
                GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   /**
    * Return the point cloud and clear the component. The caller takes over responsibility for
@@ -620,7 +620,7 @@ class CurveComponent : public GeometryComponent {
 
  public:
   CurveComponent();
-  CurveComponent(Curves *curve, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+  CurveComponent(Curves &curve, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   ~CurveComponent() override;
   GeometryComponentPtr copy() const override;
 
@@ -629,7 +629,7 @@ class CurveComponent : public GeometryComponent {
   /**
    * Clear the component and replace it with the new curve.
    */
-  void replace(Curves *curve, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+  void replace(Curves &curve, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   Curves *release();
 
   const Curves *get() const;
@@ -664,7 +664,7 @@ class InstancesComponent : public GeometryComponent {
 
  public:
   InstancesComponent();
-  InstancesComponent(Instances *instances,
+  InstancesComponent(Instances &instances,
                      GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   ~InstancesComponent() override;
   GeometryComponentPtr copy() const override;
@@ -712,7 +712,7 @@ class VolumeComponent : public GeometryComponent {
   /**
    * Clear the component and replace it with the new volume.
    */
-  void replace(Volume *volume, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+  void replace(Volume &volume, GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   /**
    * Return the volume and clear the component. The caller takes over responsibility for freeing
    * the volume (if the component was responsible before).
@@ -824,7 +824,7 @@ class GreasePencilComponent : public GeometryComponent {
   /**
    * Clear the component and replace it with the new \a grease_pencil data.
    */
-  void replace(GreasePencil *grease_pencil,
+  void replace(GreasePencil &grease_pencil,
                GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
   /**
    * Return the Grease Pencil data and clear the component. The caller takes over responsibility

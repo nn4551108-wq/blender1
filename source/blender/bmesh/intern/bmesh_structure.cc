@@ -19,7 +19,7 @@ namespace blender {
  * MISC utility functions.
  */
 
-void bmesh_disk_vert_swap(BMEdge *e, BMVert *v_dst, BMVert *v_src)
+void bmesh_disk_vert_swap(BMEdge *e, BMVert *v_dst, const BMVert *v_src)
 {
   if (e->v1 == v_src) {
     e->v1 = v_dst;
@@ -139,17 +139,17 @@ void bmesh_disk_vert_replace(BMEdge *e, BMVert *v_dst, BMVert *v_src)
 void bmesh_disk_edge_append(BMEdge *e, BMVert *v)
 {
   if (!v->e) {
-    BMDiskLink *dl1 = bmesh_disk_edge_link_from_vert(e, v);
+    BMDiskLink &dl1 = bmesh_disk_edge_link_from_vert(e, v);
 
     v->e = e;
-    dl1->next = dl1->prev = e;
+    dl1.next = dl1.prev = e;
   }
   else {
     BMDiskLink *dl1, *dl2, *dl3;
 
-    dl1 = bmesh_disk_edge_link_from_vert(e, v);
-    dl2 = bmesh_disk_edge_link_from_vert(v->e, v);
-    dl3 = dl2->prev ? bmesh_disk_edge_link_from_vert(dl2->prev, v) : nullptr;
+    dl1 = &bmesh_disk_edge_link_from_vert(e, v);
+    dl2 = &bmesh_disk_edge_link_from_vert(v->e, v);
+    dl3 = dl2->prev ? &bmesh_disk_edge_link_from_vert(dl2->prev, v) : nullptr;
 
     dl1->next = v->e;
     dl1->prev = dl2->prev;
@@ -161,18 +161,18 @@ void bmesh_disk_edge_append(BMEdge *e, BMVert *v)
   }
 }
 
-void bmesh_disk_edge_remove(BMEdge *e, BMVert *v)
+void bmesh_disk_edge_remove(const BMEdge *e, BMVert *v)
 {
   BMDiskLink *dl1, *dl2;
 
-  dl1 = bmesh_disk_edge_link_from_vert(e, v);
+  dl1 = &bmesh_disk_edge_link_from_vert(e, v);
   if (dl1->prev) {
-    dl2 = bmesh_disk_edge_link_from_vert(dl1->prev, v);
+    dl2 = &bmesh_disk_edge_link_from_vert(dl1->prev, v);
     dl2->next = dl1->next;
   }
 
   if (dl1->next) {
-    dl2 = bmesh_disk_edge_link_from_vert(dl1->next, v);
+    dl2 = &bmesh_disk_edge_link_from_vert(dl1->next, v);
     dl2->prev = dl1->prev;
   }
 
@@ -199,43 +199,43 @@ BMEdge *bmesh_disk_edge_exists(const BMVert *v1, const BMVert *v2)
   return nullptr;
 }
 
-int bmesh_disk_count(const BMVert *v)
+int bmesh_disk_count(const BMVert &v)
 {
   int count = 0;
-  if (v->e) {
+  if (v.e) {
     BMEdge *e_first, *e_iter;
-    e_iter = e_first = v->e;
+    e_iter = e_first = v.e;
     do {
       count++;
-    } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+    } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   }
   return count;
 }
 
-int bmesh_disk_count_at_most(const BMVert *v, const int count_max)
+int bmesh_disk_count_at_most(const BMVert &v, const int count_max)
 {
   int count = 0;
-  if (v->e) {
+  if (v.e) {
     BMEdge *e_first, *e_iter;
-    e_iter = e_first = v->e;
+    e_iter = e_first = v.e;
     do {
       count++;
       if (count == count_max) {
         break;
       }
-    } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+    } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   }
   return count;
 }
 
-bool bmesh_disk_validate(int len, BMEdge *e, BMVert *v)
+bool bmesh_disk_validate(int len, const BMEdge *e, const BMVert *v)
 {
-  BMEdge *e_iter;
+  const BMEdge *e_iter;
 
   if (!BM_vert_in_edge(e, v)) {
     return false;
   }
-  if (len == 0 || bmesh_disk_count_at_most(v, len + 1) != len) {
+  if (len == 0 || bmesh_disk_count_at_most(*v, len + 1) != len) {
     return false;
   }
 
@@ -341,9 +341,9 @@ BMEdge *bmesh_disk_faceedge_find_next(const BMEdge *e, const BMVert *v)
   return const_cast<BMEdge *>(e);
 }
 
-bool bmesh_radial_validate(int radlen, BMLoop *l)
+bool bmesh_radial_validate(int radlen, const BMLoop *l)
 {
-  BMLoop *l_iter = l;
+  const BMLoop *l_iter = l;
   int i = 0;
 
   if (bmesh_radial_length(l) != radlen) {

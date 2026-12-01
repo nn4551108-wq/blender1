@@ -122,34 +122,34 @@ static bool object_array_for_shading_edit_mode_enabled_filter(const Object *ob, 
 {
   bContext *C = static_cast<bContext *>(user_data);
   if (object_materials_supported_poll_ex(C, ob)) {
-    if (BKE_object_is_in_editmode(ob) == true) {
+    if (BKE_object_is_in_editmode(*ob) == true) {
       return true;
     }
   }
   return false;
 }
 
-static Vector<Object *> object_array_for_shading_edit_mode_enabled(bContext *C)
+static Vector<Object *> object_array_for_shading_edit_mode_enabled(bContext &C)
 {
   return ed::object::objects_in_mode_or_selected(
-      C, object_array_for_shading_edit_mode_enabled_filter, C);
+      C, object_array_for_shading_edit_mode_enabled_filter, &C);
 }
 
 static bool object_array_for_shading_edit_mode_disabled_filter(const Object *ob, void *user_data)
 {
   bContext *C = static_cast<bContext *>(user_data);
   if (object_materials_supported_poll_ex(C, ob)) {
-    if (BKE_object_is_in_editmode(ob) == false) {
+    if (BKE_object_is_in_editmode(*ob) == false) {
       return true;
     }
   }
   return false;
 }
 
-static Vector<Object *> object_array_for_shading_edit_mode_disabled(bContext *C)
+static Vector<Object *> object_array_for_shading_edit_mode_disabled(bContext &C)
 {
   return ed::object::objects_in_mode_or_selected(
-      C, object_array_for_shading_edit_mode_disabled_filter, C);
+      C, object_array_for_shading_edit_mode_disabled_filter, &C);
 }
 
 /** \} */
@@ -179,7 +179,7 @@ static bool object_materials_supported_poll_ex(bContext *C, const Object *ob)
 
 static bool object_materials_supported_poll(bContext *C)
 {
-  Object *ob = ed::object::context_object(C);
+  const Object *ob = ed::object::context_object(C);
   return object_materials_supported_poll_ex(C, ob);
 }
 
@@ -209,14 +209,14 @@ static wmOperatorStatus material_slot_add_exec(bContext *C, wmOperator * /*op*/)
   BKE_object_material_slot_add(bmain, ob);
 
   if (ob->mode & OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, *ob, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, ob);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, ob);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_PREVIEW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -251,8 +251,8 @@ static bool material_slot_remove_poll(bContext *C)
   }
 
   /* Removing material slots in edit mode screws things up, see bug #21822. */
-  if (BKE_object_is_in_editmode(ob)) {
-    CTX_wm_operator_poll_msg_set(C, "Unable to remove material slot in edit mode");
+  if (BKE_object_is_in_editmode(*ob)) {
+    CTX_wm_operator_poll_msg_set(*C, "Unable to remove material slot in edit mode");
     return false;
   }
   if (!material_slot_populated_poll(C)) {
@@ -273,15 +273,15 @@ static wmOperatorStatus material_slot_remove_exec(bContext *C, wmOperator * /*op
   BKE_object_material_slot_remove(CTX_data_main(C), ob);
 
   if (ob->mode & OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, *ob, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, ob);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, ob);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_PREVIEW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -309,13 +309,13 @@ void OBJECT_OT_material_slot_remove(wmOperatorType *ot)
 
 static wmOperatorStatus material_slot_assign_exec(bContext *C, wmOperator * /*op*/)
 {
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   bool changed_multi = false;
 
   Object *obact = CTX_data_active_object(C);
   const Material *mat_active = obact ? BKE_object_material_get(obact, obact->actcol) : nullptr;
 
-  Vector<Object *> objects = object_array_for_shading_edit_mode_enabled(C);
+  Vector<Object *> objects = object_array_for_shading_edit_mode_enabled(*C);
   for (Object *ob : objects) {
     short mat_nr_active = -1;
 
@@ -349,7 +349,7 @@ static wmOperatorStatus material_slot_assign_exec(bContext *C, wmOperator * /*op
       BMFace *efa;
       BMIter iter;
 
-      if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(ob)) {
+      if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(*ob)) {
         BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
           if (BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
             changed = true;
@@ -359,7 +359,7 @@ static wmOperatorStatus material_slot_assign_exec(bContext *C, wmOperator * /*op
       }
     }
     else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(id_cast<Curve *>(ob->data));
+      ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(*id_cast<Curve *>(ob->data));
 
       if (nurbs) {
         for (Nurb &nu : *nurbs) {
@@ -371,11 +371,11 @@ static wmOperatorStatus material_slot_assign_exec(bContext *C, wmOperator * /*op
       }
     }
     else if (ob->type == OB_FONT) {
-      const Curve *cu = id_cast<const Curve *>(ob->data);
-      EditFont *ef = cu->editfont;
+      const Curve &cu = *id_cast<const Curve *>(ob->data);
+      EditFont *ef = cu.editfont;
       int i, selstart, selend;
 
-      if (ef && BKE_vfont_select_get(cu, &selstart, &selend)) {
+      if (ef && BKE_vfont_select_get(cu, selstart, selend)) {
         for (i = selstart; i <= selend; i++) {
           changed = true;
           ef->textbufinfo[i].mat_nr = mat_nr_active;
@@ -386,7 +386,7 @@ static wmOperatorStatus material_slot_assign_exec(bContext *C, wmOperator * /*op
     if (changed) {
       changed_multi = true;
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob->data);
     }
   }
 
@@ -414,10 +414,10 @@ void OBJECT_OT_material_slot_assign(wmOperatorType *ot)
 /** \name Material Slot (De)Select Operator
  * \{ */
 
-static wmOperatorStatus material_slot_de_select(bContext *C, bool select)
+static wmOperatorStatus material_slot_de_select(bContext &C, bool select)
 {
   bool changed_multi = false;
-  Object *obact = CTX_data_active_object(C);
+  Object *obact = CTX_data_active_object(&C);
   const Material *mat_active = obact ? BKE_object_material_get(obact, obact->actcol) : nullptr;
 
   Vector<Object *> objects = object_array_for_shading_edit_mode_enabled(C);
@@ -427,7 +427,7 @@ static wmOperatorStatus material_slot_de_select(bContext *C, bool select)
     }
 
     const short mat_nr_active = BKE_object_material_index_get_with_hint(
-        ob, mat_active, obact ? obact->actcol - 1 : -1);
+        *ob, mat_active, obact ? obact->actcol - 1 : -1);
 
     if (mat_nr_active == -1) {
       continue;
@@ -436,15 +436,15 @@ static wmOperatorStatus material_slot_de_select(bContext *C, bool select)
     bool changed = false;
 
     if (ob->type == OB_MESH) {
-      EditMesh *em = BKE_editmesh_from_object(ob);
+      const EditMesh *em = BKE_editmesh_from_object(*ob);
 
       if (em) {
-        BMesh *bm = BKE_editmesh_bmesh_ensure(ob);
+        BMesh &bm = *BKE_editmesh_bmesh_ensure(ob);
         changed = EDBM_deselect_by_material(bm, mat_nr_active, select);
       }
     }
     else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(id_cast<Curve *>(ob->data));
+      ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(*id_cast<Curve *>(ob->data));
       BPoint *bp;
       BezTriple *bezt;
       int a;
@@ -505,7 +505,7 @@ static wmOperatorStatus material_slot_de_select(bContext *C, bool select)
 
 static wmOperatorStatus material_slot_select_exec(bContext *C, wmOperator * /*op*/)
 {
-  return material_slot_de_select(C, true);
+  return material_slot_de_select(*C, true);
 }
 
 void OBJECT_OT_material_slot_select(wmOperatorType *ot)
@@ -524,7 +524,7 @@ void OBJECT_OT_material_slot_select(wmOperatorType *ot)
 
 static wmOperatorStatus material_slot_deselect_exec(bContext *C, wmOperator * /*op*/)
 {
-  return material_slot_de_select(C, false);
+  return material_slot_de_select(*C, false);
 }
 
 void OBJECT_OT_material_slot_deselect(wmOperatorType *ot)
@@ -553,11 +553,11 @@ static wmOperatorStatus material_slot_copy_exec(bContext *C, wmOperator * /*op*/
   Object *ob = ed::object::context_object(C);
   Material ***matar_obdata;
 
-  if (!ob || !(matar_obdata = BKE_object_material_array_p(ob))) {
+  if (!ob || !(matar_obdata = BKE_object_material_array_p(*ob))) {
     return OPERATOR_CANCELLED;
   }
 
-  BLI_assert(ob->totcol == *BKE_object_material_len_p(ob));
+  BLI_assert(ob->totcol == *BKE_object_material_len_p(*ob));
 
   Material ***matar_object = &ob->mat;
 
@@ -567,7 +567,7 @@ static wmOperatorStatus material_slot_copy_exec(bContext *C, wmOperator * /*op*/
   }
 
   CTX_DATA_BEGIN (C, Object *, ob_iter, selected_editable_objects) {
-    if (ob != ob_iter && BKE_object_material_array_p(ob_iter)) {
+    if (ob != ob_iter && BKE_object_material_array_p(*ob_iter)) {
       /* If we are using the same obdata, we only assign slots in ob_iter that are using object
        * materials, and not obdata ones. */
       const bool is_same_obdata = ob->data == ob_iter->data;
@@ -583,12 +583,12 @@ static wmOperatorStatus material_slot_copy_exec(bContext *C, wmOperator * /*op*/
         }
       }
 
-      BKE_object_material_array_assign(bmain, ob_iter, &matar, ob->totcol, is_same_obdata);
+      BKE_object_material_array_assign(bmain, *ob_iter, &matar, ob->totcol, is_same_obdata);
 
       if (ob_iter->totcol == ob->totcol) {
         ob_iter->actcol = ob->actcol;
         DEG_id_tag_update(&ob_iter->id, ID_RECALC_GEOMETRY);
-        WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob_iter);
+        WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob_iter);
       }
     }
   }
@@ -633,7 +633,7 @@ static wmOperatorStatus material_slot_move_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_object_material_active_index_sanitize(ob);
+  BKE_object_material_active_index_sanitize(*ob);
 
   /* up */
   if (dir == 1 && ob->actcol > 1) {
@@ -658,13 +658,13 @@ static wmOperatorStatus material_slot_move_exec(bContext *C, wmOperator *op)
   slot_remap[index_pair[0]] = index_pair[1];
   slot_remap[index_pair[1]] = index_pair[0];
 
-  BKE_object_material_remap(ob, slot_remap);
+  BKE_object_material_remap(*ob, slot_remap);
 
   MEM_delete(slot_remap);
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DATA, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DATA, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -708,9 +708,9 @@ static wmOperatorStatus material_slot_remove_unused_exec(bContext *C, wmOperator
   Main *bmain = CTX_data_main(C);
   int removed = 0;
 
-  Vector<Object *> objects = object_array_for_shading_edit_mode_disabled(C);
+  Vector<Object *> objects = object_array_for_shading_edit_mode_disabled(*C);
   for (Object *ob : objects) {
-    removed += BKE_object_material_remove_unused(bmain, ob);
+    removed += BKE_object_material_remove_unused(bmain, *ob);
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
   }
 
@@ -720,16 +720,16 @@ static wmOperatorStatus material_slot_remove_unused_exec(bContext *C, wmOperator
 
   BKE_reportf(op->reports, RPT_INFO, "Removed %d slots", removed);
 
-  Object *ob_active = CTX_data_active_object(C);
-  if (ob_active->mode & OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob_active, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+  Object &ob_active = *CTX_data_active_object(C);
+  if (ob_active.mode & OB_MODE_TEXTURE_PAINT) {
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, ob_active, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob_active);
-  WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, ob_active);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, ob_active);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob_active);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, &ob_active);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_PREVIEW, &ob_active);
 
   return OPERATOR_FINISHED;
 }
@@ -756,9 +756,9 @@ static wmOperatorStatus material_slot_remove_all_exec(bContext *C, wmOperator *o
   Main *bmain = CTX_data_main(C);
   int removed = 0;
 
-  Vector<Object *> objects = object_array_for_shading_edit_mode_disabled(C);
+  Vector<Object *> objects = object_array_for_shading_edit_mode_disabled(*C);
   for (Object *ob : objects) {
-    removed += BKE_object_material_remove_all(bmain, ob);
+    removed += BKE_object_material_remove_all(bmain, *ob);
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
   }
 
@@ -769,14 +769,14 @@ static wmOperatorStatus material_slot_remove_all_exec(bContext *C, wmOperator *o
   BKE_reportf(op->reports, RPT_INFO, "Removed %d materials", removed);
 
   if (ob_active->mode == OB_MODE_TEXTURE_PAINT) {
-    Scene *scene = CTX_data_scene(C);
-    ED_paint_proj_mesh_data_check(*scene, *ob_active, nullptr, nullptr, nullptr, nullptr);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    Scene &scene = *CTX_data_scene(C);
+    ED_paint_proj_mesh_data_check(scene, *ob_active, nullptr, nullptr, nullptr, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob_active);
-  WM_event_add_notifier(C, NC_OBJECT | ND_OB_SHADING, ob_active);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, ob_active);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob_active);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_OB_SHADING, ob_active);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_PREVIEW, ob_active);
 
   return OPERATOR_FINISHED;
 }
@@ -811,7 +811,7 @@ static wmOperatorStatus new_material_exec(bContext *C, wmOperator * /*op*/)
   PropertyRNA *prop;
 
   /* hook into UI */
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   Object *ob = static_cast<Object *>((prop && RNA_struct_is_a(ptr.type, RNA_Object)) ? ptr.data :
                                                                                        nullptr);
@@ -830,7 +830,7 @@ static wmOperatorStatus new_material_exec(bContext *C, wmOperator * /*op*/)
     else {
       ma = BKE_gpencil_material_add(bmain, name);
     }
-    nodes::node_tree_shader_default(C, bmain, &ma->id);
+    nodes::node_tree_shader_default(C, bmain, ma->id);
   }
 
   if (prop) {
@@ -855,7 +855,7 @@ static wmOperatorStatus new_material_exec(bContext *C, wmOperator * /*op*/)
     RNA_property_update(C, &ptr, prop);
   }
 
-  WM_event_add_notifier(C, NC_MATERIAL | NA_ADDED, ma);
+  WM_event_add_notifier(*C, NC_MATERIAL | NA_ADDED, ma);
 
   return OPERATOR_FINISHED;
 }
@@ -897,7 +897,7 @@ static wmOperatorStatus new_texture_exec(bContext *C, wmOperator *op)
   }
 
   /* hook into UI */
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   bool linked_id_created = false;
   if (prop) {
@@ -916,10 +916,10 @@ static wmOperatorStatus new_texture_exec(bContext *C, wmOperator *op)
   }
 
   if (!linked_id_created) {
-    ED_undo_push_op(C, op);
+    ED_undo_push_op(*C, *op);
   }
 
-  WM_event_add_notifier(C, NC_TEXTURE | NA_ADDED, tex);
+  WM_event_add_notifier(*C, NC_TEXTURE | NA_ADDED, tex);
 
   return OPERATOR_FINISHED;
 }
@@ -959,11 +959,11 @@ static wmOperatorStatus new_world_exec(bContext *C, wmOperator * /*op*/)
   }
   else {
     wo = BKE_world_add(bmain, CTX_DATA_(BLT_I18NCONTEXT_ID_WORLD, "World"));
-    nodes::node_tree_shader_default(C, bmain, &wo->id);
+    nodes::node_tree_shader_default(C, bmain, wo->id);
   }
 
   /* hook into UI */
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   if (prop) {
     /* when creating new ID blocks, use is already 1, but RNA
@@ -979,7 +979,7 @@ static wmOperatorStatus new_world_exec(bContext *C, wmOperator * /*op*/)
     RNA_property_update(C, &ptr, prop);
   }
 
-  WM_event_add_notifier(C, NC_WORLD | NA_ADDED, wo);
+  WM_event_add_notifier(*C, NC_WORLD | NA_ADDED, wo);
 
   return OPERATOR_FINISHED;
 }
@@ -1006,18 +1006,18 @@ void WORLD_OT_new(wmOperatorType *ot)
 
 static wmOperatorStatus view_layer_add_exec(bContext *C, wmOperator *op)
 {
-  wmWindow *win = CTX_wm_window(C);
+  wmWindow *win = CTX_wm_window(*C);
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   /* Only make the view layer active if the windows scene matches the context. */
   if (win) {
-    if (scene != WM_window_get_active_scene(win)) {
+    if (&scene != WM_window_get_active_scene(win)) {
       win = nullptr;
     }
   }
 
-  ViewLayer *view_layer_current = win ? WM_window_get_active_view_layer(win) : nullptr;
+  const ViewLayer *view_layer_current = win ? WM_window_get_active_view_layer(win) : nullptr;
   int type = RNA_enum_get(op->ptr, "type");
   /* Copy requires a source. */
   if (type == VIEWLAYER_ADD_COPY) {
@@ -1025,7 +1025,7 @@ static wmOperatorStatus view_layer_add_exec(bContext *C, wmOperator *op)
       type = VIEWLAYER_ADD_NEW;
     }
   }
-  ViewLayer *view_layer_new = BKE_view_layer_add(bmain,
+  ViewLayer &view_layer_new = BKE_view_layer_add(bmain,
                                                  scene,
                                                  view_layer_current ? view_layer_current->name :
                                                                       nullptr,
@@ -1036,9 +1036,9 @@ static wmOperatorStatus view_layer_add_exec(bContext *C, wmOperator *op)
     WM_window_set_active_view_layer(win, view_layer_new);
   }
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1080,8 +1080,8 @@ void SCENE_OT_view_layer_add(wmOperatorType *ot)
 
 static bool view_layer_remove_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
-  return (scene->view_layers.first() != scene->view_layers.last());
+  Scene &scene = *CTX_data_scene(C);
+  return (scene.view_layers.first() != scene.view_layers.last());
 }
 
 static wmOperatorStatus view_layer_remove_exec(bContext *C, wmOperator * /*op*/)
@@ -1094,7 +1094,7 @@ static wmOperatorStatus view_layer_remove_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1122,28 +1122,28 @@ void SCENE_OT_view_layer_remove(wmOperatorType *ot)
 
 static wmOperatorStatus view_layer_add_aov_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  BKE_view_layer_add_aov(view_layer);
+  BKE_view_layer_add_aov(&view_layer);
 
-  RenderEngineType *engine_type = RE_engines_find(scene->r.engine);
-  if (engine_type->update_render_passes) {
-    RenderEngine *engine = RE_engine_create(engine_type);
+  RenderEngineType &engine_type = *RE_engines_find(scene.r.engine);
+  if (engine_type.update_render_passes) {
+    RenderEngine *engine = &RE_engine_create(&engine_type);
     if (engine) {
-      BKE_view_layer_verify_aov(engine, scene, view_layer);
+      BKE_view_layer_verify_aov(engine, &scene, view_layer);
     }
-    RE_engine_free(engine);
+    RE_engine_free(*engine);
     engine = nullptr;
   }
 
-  Main *bmain = CTX_data_main(C);
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  Main &bmain = *CTX_data_main(C);
+  BKE_ntree_update_tag_id_changed(bmain, &scene.id);
+  BKE_ntree_update(bmain);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1171,31 +1171,31 @@ void SCENE_OT_view_layer_add_aov(wmOperatorType *ot)
 static wmOperatorStatus view_layer_remove_aov_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  if (view_layer->active_aov == nullptr) {
+  if (view_layer.active_aov == nullptr) {
     return OPERATOR_FINISHED;
   }
 
-  BKE_view_layer_remove_aov(view_layer, view_layer->active_aov);
+  BKE_view_layer_remove_aov(view_layer, view_layer.active_aov);
 
-  RenderEngineType *engine_type = RE_engines_find(scene->r.engine);
-  if (engine_type->update_render_passes) {
-    RenderEngine *engine = RE_engine_create(engine_type);
+  RenderEngineType &engine_type = *RE_engines_find(scene->r.engine);
+  if (engine_type.update_render_passes) {
+    RenderEngine *engine = &RE_engine_create(&engine_type);
     if (engine) {
       BKE_view_layer_verify_aov(engine, scene, view_layer);
     }
-    RE_engine_free(engine);
+    RE_engine_free(*engine);
     engine = nullptr;
   }
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  BKE_ntree_update(bmain);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1232,7 +1232,7 @@ static wmOperatorStatus view_layer_add_lightgroup_exec(bContext *C, wmOperator *
     RNA_string_get(op->ptr, "name", name);
     /* Ensure that there are no dots in the name. */
     BLI_string_replace_char(name, '.', '_');
-    for (ViewLayerLightgroup &lightgroup : view_layer->lightgroups) {
+    for (const ViewLayerLightgroup &lightgroup : view_layer->lightgroups) {
       if (STREQ(lightgroup.name, name)) {
         return OPERATOR_CANCELLED;
       }
@@ -1241,13 +1241,13 @@ static wmOperatorStatus view_layer_add_lightgroup_exec(bContext *C, wmOperator *
 
   BKE_view_layer_add_lightgroup(view_layer, name);
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  BKE_ntree_update(bmain);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1283,21 +1283,21 @@ void SCENE_OT_view_layer_add_lightgroup(wmOperatorType *ot)
 static wmOperatorStatus view_layer_remove_lightgroup_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  if (view_layer->active_lightgroup == nullptr) {
+  if (view_layer.active_lightgroup == nullptr) {
     return OPERATOR_FINISHED;
   }
 
-  BKE_view_layer_remove_lightgroup(view_layer, view_layer->active_lightgroup);
+  BKE_view_layer_remove_lightgroup(&view_layer, view_layer.active_lightgroup);
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  BKE_ntree_update(bmain);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1322,19 +1322,19 @@ void SCENE_OT_view_layer_remove_lightgroup(wmOperatorType *ot)
 /** \name View Layer Add Used Lightgroups Operator
  * \{ */
 
-static Set<StringRefNull> get_used_lightgroups(Scene *scene)
+static Set<StringRefNull> get_used_lightgroups(Scene &scene)
 {
   Set<StringRefNull> used_lightgroups;
 
-  FOREACH_SCENE_OBJECT_BEGIN (scene, ob) {
+  FOREACH_SCENE_OBJECT_BEGIN (&scene, ob) {
     if (ob->lightgroup && ob->lightgroup->name[0]) {
       used_lightgroups.add_as(ob->lightgroup->name);
     }
   }
   FOREACH_SCENE_OBJECT_END;
 
-  if (scene->world && scene->world->lightgroup && scene->world->lightgroup->name[0]) {
-    used_lightgroups.add_as(scene->world->lightgroup->name);
+  if (scene.world && scene.world->lightgroup && scene.world->lightgroup->name[0]) {
+    used_lightgroups.add_as(scene.world->lightgroup->name);
   }
 
   return used_lightgroups;
@@ -1342,7 +1342,7 @@ static Set<StringRefNull> get_used_lightgroups(Scene *scene)
 
 static wmOperatorStatus view_layer_add_used_lightgroups_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Set<StringRefNull> used_lightgroups = get_used_lightgroups(scene);
@@ -1355,13 +1355,13 @@ static wmOperatorStatus view_layer_add_used_lightgroups_exec(bContext *C, wmOper
     }
   }
 
-  Main *bmain = CTX_data_main(C);
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  Main &bmain = *CTX_data_main(C);
+  BKE_ntree_update_tag_id_changed(bmain, &scene.id);
+  BKE_ntree_update(bmain);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1388,23 +1388,23 @@ void SCENE_OT_view_layer_add_used_lightgroups(wmOperatorType *ot)
 
 static wmOperatorStatus view_layer_remove_unused_lightgroups_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
   Set<StringRefNull> used_lightgroups = get_used_lightgroups(scene);
-  for (ViewLayerLightgroup &lightgroup : view_layer->lightgroups.items_mutable()) {
+  for (ViewLayerLightgroup &lightgroup : view_layer.lightgroups.items_mutable()) {
     if (!used_lightgroups.contains_as(lightgroup.name)) {
-      BKE_view_layer_remove_lightgroup(view_layer, &lightgroup);
+      BKE_view_layer_remove_lightgroup(&view_layer, &lightgroup);
     }
   }
 
-  Main *bmain = CTX_data_main(C);
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_ntree_update(*bmain);
+  Main &bmain = *CTX_data_main(C);
+  BKE_ntree_update_tag_id_changed(bmain, &scene.id);
+  BKE_ntree_update(bmain);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1435,11 +1435,12 @@ enum {
   LIGHTCACHE_SUBSET_ACTIVE,
 };
 
-static Vector<Object *> lightprobe_cache_irradiance_volume_subset_get(bContext *C, wmOperator *op)
+static Vector<Object *> lightprobe_cache_irradiance_volume_subset_get(const bContext *C,
+                                                                      wmOperator &op)
 {
   const Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   auto is_irradiance_volume = [](Object *ob) -> bool {
     return ob->type == OB_LIGHTPROBE &&
@@ -1449,13 +1450,13 @@ static Vector<Object *> lightprobe_cache_irradiance_volume_subset_get(bContext *
   Vector<Object *> probes;
 
   auto irradiance_volume_setup = [&](Object *ob) {
-    BKE_lightprobe_cache_free(ob);
-    BKE_lightprobe_cache_create(ob);
+    BKE_lightprobe_cache_free(*ob);
+    BKE_lightprobe_cache_create(*ob);
     DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_SHADING);
     probes.append(ob);
   };
 
-  int subset = RNA_enum_get(op->ptr, "subset");
+  int subset = RNA_enum_get(op.ptr, "subset");
   switch (subset) {
     case LIGHTCACHE_SUBSET_ALL: {
       FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob) {
@@ -1471,7 +1472,7 @@ static Vector<Object *> lightprobe_cache_irradiance_volume_subset_get(bContext *
       parameters.filter_fn = nullptr;
       parameters.no_dup_data = true;
       Vector<Object *> objects = BKE_view_layer_array_selected_objects_params(
-          view_layer, nullptr, &parameters);
+          view_layer, nullptr, parameters);
       for (Object *ob : objects) {
         if (is_irradiance_volume(ob)) {
           irradiance_volume_setup(ob);
@@ -1508,35 +1509,35 @@ static wmOperatorStatus lightprobe_cache_bake_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent * /*event*/)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmWindow *win = CTX_wm_window(*C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
 
-  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, op);
+  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, *op);
 
   if (probes.is_empty()) {
     return OPERATOR_CANCELLED;
   }
 
-  BakeOperatorData *data = MEM_new<BakeOperatorData>(__func__);
-  data->scene = scene;
-  data->report = "";
+  BakeOperatorData &data = *MEM_new<BakeOperatorData>(__func__);
+  data.scene = scene;
+  data.report = "";
 
   wmJob *wm_job = EEVEE_lightbake_job_create(
-      wm, win, bmain, view_layer, scene, probes, data->report, scene->r.cfra, 0);
+      *wm, win, bmain, view_layer, scene, probes, data.report, scene->r.cfra, 0);
   if (wm_job == nullptr) {
-    MEM_delete(data);
+    MEM_delete(&data);
     BKE_report(op->reports, RPT_WARNING, "Cannot bake light probe while rendering");
     return OPERATOR_CANCELLED;
   }
 
   WM_event_add_modal_handler(C, op);
 
-  op->customdata = static_cast<void *>(data);
+  op->customdata = static_cast<void *>(&data);
 
-  WM_jobs_start(wm, wm_job);
+  WM_jobs_start(wm, *wm_job);
 
   WM_cursor_wait(false);
 
@@ -1547,14 +1548,14 @@ static wmOperatorStatus lightprobe_cache_bake_modal(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent *event)
 {
-  BakeOperatorData *data = static_cast<BakeOperatorData *>(op->customdata);
-  Scene *scene = data->scene;
+  const BakeOperatorData &data = *static_cast<BakeOperatorData *>(op->customdata);
+  const Scene *scene = data.scene;
 
   /* No running bake, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), scene, WM_JOB_TYPE_LIGHT_BAKE)) {
-    std::string report = data->report;
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), scene, WM_JOB_TYPE_LIGHT_BAKE)) {
+    std::string report = data.report;
 
-    MEM_delete(data);
+    MEM_delete(&data);
     op->customdata = nullptr;
 
     if (!report.empty()) {
@@ -1577,8 +1578,8 @@ static wmOperatorStatus lightprobe_cache_bake_modal(bContext *C,
 
 static void lightprobe_cache_bake_cancel(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  Scene *scene = static_cast<BakeOperatorData *>(op->customdata)->scene;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  const Scene *scene = static_cast<BakeOperatorData *>(op->customdata)->scene;
 
   /* Kill on cancel, because job is using op->reports. */
   WM_jobs_kill_type(wm, scene, WM_JOB_TYPE_LIGHT_BAKE);
@@ -1589,18 +1590,18 @@ static wmOperatorStatus lightprobe_cache_bake_exec(bContext *C, wmOperator *op)
 {
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   G.is_break = false;
 
-  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, op);
+  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, *op);
 
   std::string report;
   void *rj = EEVEE_lightbake_job_data_alloc(
-      bmain, view_layer, scene, probes, report, scene->r.cfra);
+      bmain, view_layer, &scene, probes, report, scene.r.cfra);
   /* Do the job. */
   wmJobWorkerStatus worker_status = {};
-  EEVEE_lightbake_job(rj, &worker_status);
+  EEVEE_lightbake_job(rj, worker_status);
   /* Move baking data to original object and then free it. */
   EEVEE_lightbake_update(rj);
   EEVEE_lightbake_job_data_free(rj);
@@ -1657,20 +1658,20 @@ static wmOperatorStatus lightprobe_cache_free_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
 
   /* Kill potential bake job first (see #57011). */
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
   WM_jobs_kill_type(wm, scene, WM_JOB_TYPE_LIGHT_BAKE);
 
-  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, op);
+  Vector<Object *> probes = lightprobe_cache_irradiance_volume_subset_get(C, *op);
 
   for (Object *object : probes) {
     if (object->lightprobe_cache == nullptr) {
       continue;
     }
-    BKE_lightprobe_cache_free(object);
+    BKE_lightprobe_cache_free(*object);
     DEG_id_tag_update(&object->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_SHADING);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, scene);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1721,24 +1722,24 @@ void OBJECT_OT_lightprobe_cache_free(wmOperatorType *ot)
 
 static bool render_view_remove_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
 
   /* don't allow user to remove "left" and "right" views */
-  return scene->r.actview > 1;
+  return scene.r.actview > 1;
 }
 
 static wmOperatorStatus render_view_add_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
 
   BKE_scene_add_render_view(scene, nullptr);
-  scene->r.actview = scene->r.views.count() - 1;
+  scene.r.actview = scene.r.views.count() - 1;
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
-  BKE_main_ensure_invariants(*bmain);
+  BKE_ntree_update_tag_id_changed(bmain, &scene.id);
+  BKE_main_ensure_invariants(bmain);
 
   return OPERATOR_FINISHED;
 }
@@ -1766,17 +1767,17 @@ void SCENE_OT_render_view_add(wmOperatorType *ot)
 static wmOperatorStatus render_view_remove_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   SceneRenderView *rv = static_cast<SceneRenderView *>(
-      BLI_findlink(&scene->r.views, scene->r.actview));
+      BLI_findlink(&scene.r.views, scene.r.actview));
 
   if (!BKE_scene_remove_render_view(scene, rv)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
+  BKE_ntree_update_tag_id_changed(*bmain, &scene.id);
   BKE_main_ensure_invariants(*bmain);
 
   return OPERATOR_FINISHED;
@@ -1805,7 +1806,7 @@ void SCENE_OT_render_view_remove(wmOperatorType *ot)
 /** \name Free Style Module Add Operator
  * \{ */
 
-static bool freestyle_linestyle_check_report(FreestyleLineSet *lineset, ReportList *reports)
+static bool freestyle_linestyle_check_report(const FreestyleLineSet *lineset, ReportList *reports)
 {
   if (!lineset) {
     BKE_report(reports,
@@ -1826,7 +1827,7 @@ static bool freestyle_linestyle_check_report(FreestyleLineSet *lineset, ReportLi
 static bool freestyle_active_module_poll(bContext *C)
 {
   PointerRNA ptr = CTX_data_pointer_get_type(C, "freestyle_module", RNA_FreestyleModuleSettings);
-  FreestyleModuleConfig *module = static_cast<FreestyleModuleConfig *>(ptr.data);
+  const FreestyleModuleConfig *module = static_cast<FreestyleModuleConfig *>(ptr.data);
 
   return module != nullptr;
 }
@@ -1834,11 +1835,11 @@ static bool freestyle_active_module_poll(bContext *C)
 static wmOperatorStatus freestyle_module_add_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  BKE_freestyle_module_add(&view_layer->freestyle_config);
+  BKE_freestyle_module_add(view_layer.freestyle_config);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1865,15 +1866,15 @@ void SCENE_OT_freestyle_module_add(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_module_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
   PointerRNA ptr = CTX_data_pointer_get_type(C, "freestyle_module", RNA_FreestyleModuleSettings);
   FreestyleModuleConfig *module = static_cast<FreestyleModuleConfig *>(ptr.data);
 
-  BKE_freestyle_module_delete(&view_layer->freestyle_config, module);
+  BKE_freestyle_module_delete(view_layer.freestyle_config, module);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1896,14 +1897,14 @@ void SCENE_OT_freestyle_module_remove(wmOperatorType *ot)
 static wmOperatorStatus freestyle_module_move_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
   PointerRNA ptr = CTX_data_pointer_get_type(C, "freestyle_module", RNA_FreestyleModuleSettings);
   FreestyleModuleConfig *module = static_cast<FreestyleModuleConfig *>(ptr.data);
   int dir = RNA_enum_get(op->ptr, "direction");
 
-  if (BKE_freestyle_module_move(&view_layer->freestyle_config, module, dir)) {
+  if (BKE_freestyle_module_move(view_layer.freestyle_config, module, dir)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-    WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, scene);
   }
 
   return OPERATOR_FINISHED;
@@ -1953,13 +1954,13 @@ void SCENE_OT_freestyle_module_move(wmOperatorType *ot)
 static wmOperatorStatus freestyle_lineset_add_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  BKE_freestyle_lineset_add(bmain, &view_layer->freestyle_config, nullptr);
+  BKE_freestyle_lineset_add(bmain, view_layer.freestyle_config, nullptr);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1992,14 +1993,14 @@ static bool freestyle_active_lineset_poll(bContext *C)
     return false;
   }
 
-  return BKE_freestyle_lineset_get_active(&view_layer->freestyle_config) != nullptr;
+  return BKE_freestyle_lineset_get_active(view_layer->freestyle_config) != nullptr;
 }
 
 static wmOperatorStatus freestyle_lineset_copy_exec(bContext *C, wmOperator * /*op*/)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  FRS_copy_active_lineset(&view_layer->freestyle_config);
+  FRS_copy_active_lineset(view_layer.freestyle_config);
 
   return OPERATOR_FINISHED;
 }
@@ -2027,13 +2028,13 @@ void SCENE_OT_freestyle_lineset_copy(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_lineset_paste_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  FRS_paste_active_lineset(&view_layer->freestyle_config);
+  FRS_paste_active_lineset(view_layer.freestyle_config);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -2061,13 +2062,13 @@ void SCENE_OT_freestyle_lineset_paste(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_lineset_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
-  FRS_delete_active_lineset(&view_layer->freestyle_config);
+  FRS_delete_active_lineset(view_layer.freestyle_config);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -2096,12 +2097,12 @@ void SCENE_OT_freestyle_lineset_remove(wmOperatorType *ot)
 static wmOperatorStatus freestyle_lineset_move_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
   int dir = RNA_enum_get(op->ptr, "direction");
 
-  if (FRS_move_active_lineset(&view_layer->freestyle_config, dir)) {
+  if (FRS_move_active_lineset(view_layer.freestyle_config, dir)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-    WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, scene);
   }
 
   return OPERATOR_FINISHED;
@@ -2145,8 +2146,8 @@ void SCENE_OT_freestyle_lineset_move(wmOperatorType *ot)
 static wmOperatorStatus freestyle_linestyle_new_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
 
   if (!lineset) {
     BKE_report(op->reports, RPT_ERROR, "No active lineset to add a new line style to");
@@ -2161,7 +2162,7 @@ static wmOperatorStatus freestyle_linestyle_new_exec(bContext *C, wmOperator *op
     lineset->linestyle = BKE_linestyle_new(bmain, DATA_("LineStyle"));
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2189,8 +2190,8 @@ void SCENE_OT_freestyle_linestyle_new(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_color_modifier_add_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!freestyle_linestyle_check_report(lineset, op->reports)) {
@@ -2204,7 +2205,7 @@ static wmOperatorStatus freestyle_color_modifier_add_exec(bContext *C, wmOperato
     return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2238,8 +2239,8 @@ void SCENE_OT_freestyle_color_modifier_add(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_alpha_modifier_add_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!freestyle_linestyle_check_report(lineset, op->reports)) {
@@ -2253,7 +2254,7 @@ static wmOperatorStatus freestyle_alpha_modifier_add_exec(bContext *C, wmOperato
     return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2287,8 +2288,8 @@ void SCENE_OT_freestyle_alpha_modifier_add(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_thickness_modifier_add_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!freestyle_linestyle_check_report(lineset, op->reports)) {
@@ -2302,7 +2303,7 @@ static wmOperatorStatus freestyle_thickness_modifier_add_exec(bContext *C, wmOpe
     return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2336,8 +2337,8 @@ void SCENE_OT_freestyle_thickness_modifier_add(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_geometry_modifier_add_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   int type = RNA_enum_get(op->ptr, "type");
 
   if (!freestyle_linestyle_check_report(lineset, op->reports)) {
@@ -2351,7 +2352,7 @@ static wmOperatorStatus freestyle_geometry_modifier_add_exec(bContext *C, wmOper
     return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2383,18 +2384,18 @@ void SCENE_OT_freestyle_geometry_modifier_add(wmOperatorType *ot)
 /** \name Free Style Modifier Remove Operator
  * \{ */
 
-static int freestyle_get_modifier_type(PointerRNA *ptr)
+static int freestyle_get_modifier_type(const PointerRNA &ptr)
 {
-  if (RNA_struct_is_a(ptr->type, RNA_LineStyleColorModifier)) {
+  if (RNA_struct_is_a(ptr.type, RNA_LineStyleColorModifier)) {
     return LS_MODIFIER_TYPE_COLOR;
   }
-  if (RNA_struct_is_a(ptr->type, RNA_LineStyleAlphaModifier)) {
+  if (RNA_struct_is_a(ptr.type, RNA_LineStyleAlphaModifier)) {
     return LS_MODIFIER_TYPE_ALPHA;
   }
-  if (RNA_struct_is_a(ptr->type, RNA_LineStyleThicknessModifier)) {
+  if (RNA_struct_is_a(ptr.type, RNA_LineStyleThicknessModifier)) {
     return LS_MODIFIER_TYPE_THICKNESS;
   }
-  if (RNA_struct_is_a(ptr->type, RNA_LineStyleGeometryModifier)) {
+  if (RNA_struct_is_a(ptr.type, RNA_LineStyleGeometryModifier)) {
     return LS_MODIFIER_TYPE_GEOMETRY;
   }
   return -1;
@@ -2402,8 +2403,8 @@ static int freestyle_get_modifier_type(PointerRNA *ptr)
 
 static wmOperatorStatus freestyle_modifier_remove_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   PointerRNA ptr = CTX_data_pointer_get_type(C, "modifier", RNA_LineStyleModifier);
   LineStyleModifier *modifier = static_cast<LineStyleModifier *>(ptr.data);
 
@@ -2411,18 +2412,18 @@ static wmOperatorStatus freestyle_modifier_remove_exec(bContext *C, wmOperator *
     return OPERATOR_CANCELLED;
   }
 
-  switch (freestyle_get_modifier_type(&ptr)) {
+  switch (freestyle_get_modifier_type(ptr)) {
     case LS_MODIFIER_TYPE_COLOR:
-      BKE_linestyle_color_modifier_remove(lineset->linestyle, modifier);
+      BKE_linestyle_color_modifier_remove(*lineset->linestyle, modifier);
       break;
     case LS_MODIFIER_TYPE_ALPHA:
-      BKE_linestyle_alpha_modifier_remove(lineset->linestyle, modifier);
+      BKE_linestyle_alpha_modifier_remove(*lineset->linestyle, modifier);
       break;
     case LS_MODIFIER_TYPE_THICKNESS:
-      BKE_linestyle_thickness_modifier_remove(lineset->linestyle, modifier);
+      BKE_linestyle_thickness_modifier_remove(*lineset->linestyle, modifier);
       break;
     case LS_MODIFIER_TYPE_GEOMETRY:
-      BKE_linestyle_geometry_modifier_remove(lineset->linestyle, modifier);
+      BKE_linestyle_geometry_modifier_remove(*lineset->linestyle, modifier);
       break;
     default:
       BKE_report(
@@ -2430,7 +2431,7 @@ static wmOperatorStatus freestyle_modifier_remove_exec(bContext *C, wmOperator *
       return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2458,27 +2459,27 @@ void SCENE_OT_freestyle_modifier_remove(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_modifier_copy_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   PointerRNA ptr = CTX_data_pointer_get_type(C, "modifier", RNA_LineStyleModifier);
-  LineStyleModifier *modifier = static_cast<LineStyleModifier *>(ptr.data);
+  const LineStyleModifier *modifier = static_cast<LineStyleModifier *>(ptr.data);
 
   if (!freestyle_linestyle_check_report(lineset, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  switch (freestyle_get_modifier_type(&ptr)) {
+  switch (freestyle_get_modifier_type(ptr)) {
     case LS_MODIFIER_TYPE_COLOR:
-      BKE_linestyle_color_modifier_copy(lineset->linestyle, modifier, 0);
+      BKE_linestyle_color_modifier_copy(lineset->linestyle, *modifier, 0);
       break;
     case LS_MODIFIER_TYPE_ALPHA:
-      BKE_linestyle_alpha_modifier_copy(lineset->linestyle, modifier, 0);
+      BKE_linestyle_alpha_modifier_copy(lineset->linestyle, *modifier, 0);
       break;
     case LS_MODIFIER_TYPE_THICKNESS:
-      BKE_linestyle_thickness_modifier_copy(lineset->linestyle, modifier, 0);
+      BKE_linestyle_thickness_modifier_copy(lineset->linestyle, *modifier, 0);
       break;
     case LS_MODIFIER_TYPE_GEOMETRY:
-      BKE_linestyle_geometry_modifier_copy(lineset->linestyle, modifier, 0);
+      BKE_linestyle_geometry_modifier_copy(lineset->linestyle, *modifier, 0);
       break;
     default:
       BKE_report(
@@ -2486,7 +2487,7 @@ static wmOperatorStatus freestyle_modifier_copy_exec(bContext *C, wmOperator *op
       return OPERATOR_CANCELLED;
   }
   DEG_id_tag_update(&lineset->linestyle->id, 0);
-  WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+  WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2514,8 +2515,8 @@ void SCENE_OT_freestyle_modifier_copy(wmOperatorType *ot)
 
 static wmOperatorStatus freestyle_modifier_move_exec(bContext *C, wmOperator *op)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(&view_layer->freestyle_config);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(view_layer.freestyle_config);
   PointerRNA ptr = CTX_data_pointer_get_type(C, "modifier", RNA_LineStyleModifier);
   LineStyleModifier *modifier = static_cast<LineStyleModifier *>(ptr.data);
   int dir = RNA_enum_get(op->ptr, "direction");
@@ -2525,18 +2526,18 @@ static wmOperatorStatus freestyle_modifier_move_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  switch (freestyle_get_modifier_type(&ptr)) {
+  switch (freestyle_get_modifier_type(ptr)) {
     case LS_MODIFIER_TYPE_COLOR:
-      changed = BKE_linestyle_color_modifier_move(lineset->linestyle, modifier, dir);
+      changed = BKE_linestyle_color_modifier_move(*lineset->linestyle, modifier, dir);
       break;
     case LS_MODIFIER_TYPE_ALPHA:
-      changed = BKE_linestyle_alpha_modifier_move(lineset->linestyle, modifier, dir);
+      changed = BKE_linestyle_alpha_modifier_move(*lineset->linestyle, modifier, dir);
       break;
     case LS_MODIFIER_TYPE_THICKNESS:
-      changed = BKE_linestyle_thickness_modifier_move(lineset->linestyle, modifier, dir);
+      changed = BKE_linestyle_thickness_modifier_move(*lineset->linestyle, modifier, dir);
       break;
     case LS_MODIFIER_TYPE_GEOMETRY:
-      changed = BKE_linestyle_geometry_modifier_move(lineset->linestyle, modifier, dir);
+      changed = BKE_linestyle_geometry_modifier_move(*lineset->linestyle, modifier, dir);
       break;
     default:
       BKE_report(
@@ -2546,7 +2547,7 @@ static wmOperatorStatus freestyle_modifier_move_exec(bContext *C, wmOperator *op
 
   if (changed) {
     DEG_id_tag_update(&lineset->linestyle->id, 0);
-    WM_event_add_notifier(C, NC_LINESTYLE, lineset->linestyle);
+    WM_event_add_notifier(*C, NC_LINESTYLE, lineset->linestyle);
   }
 
   return OPERATOR_FINISHED;
@@ -2590,15 +2591,15 @@ void SCENE_OT_freestyle_modifier_move(wmOperatorType *ot)
 static wmOperatorStatus freestyle_stroke_material_create_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  const FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(view_layer);
 
   if (!linestyle) {
     BKE_report(op->reports, RPT_ERROR, "No active line style in the current scene");
     return OPERATOR_CANCELLED;
   }
 
-  FRS_create_stroke_material(bmain, linestyle);
+  FRS_create_stroke_material(*bmain, *linestyle);
 
   return OPERATOR_FINISHED;
 }
@@ -2694,7 +2695,7 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
     }
 
     DEG_id_tag_update(id, 0);
-    WM_event_add_notifier(C, NC_TEXTURE, CTX_data_scene(C));
+    WM_event_add_notifier(*C, NC_TEXTURE, CTX_data_scene(C));
   }
 
   return OPERATOR_FINISHED;
@@ -2759,8 +2760,8 @@ static wmOperatorStatus copy_material_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Main *bmain = CTX_data_main(C);
-  PartialWriteContext copybuffer{*bmain};
+  const Main &bmain = *CTX_data_main(C);
+  PartialWriteContext copybuffer{bmain};
 
   /* Add the material to the copybuffer (and all of its dependencies). */
   copybuffer.id_add(
@@ -2825,7 +2826,7 @@ static int paste_material_nodetree_ids_relink_or_clear(LibraryIDLinkCallbackData
     if (cb_data->cb_flag & IDWALK_CB_USER) {
       id_us_min(*id_p);
     }
-    ListBaseT<ID> *lb = which_libbase(bmain, (*id_p)->id_type());
+    const ListBaseT<ID> *lb = which_libbase(bmain, (*id_p)->id_type());
     ID *id_local = static_cast<ID *>(
         BLI_findstring(lb, (*id_p)->name + 2, offsetof(ID, name) + 2));
     *id_p = id_local;
@@ -2909,17 +2910,17 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
 
   /* Needed to update #SpaceNode::nodetree else a stale pointer is used. */
   if (ma->nodetree) {
-    bNodeTree *nodetree = ma->nodetree;
+    bNodeTree &nodetree = *ma->nodetree;
     BKE_libblock_remap(bmain, ma->nodetree, ma_from->nodetree, ID_REMAP_FORCE_UI_POINTERS);
 
     /* Free & clear data here, so user counts are handled, otherwise it's
      * freed as part of #BKE_main_free which doesn't handle user-counts. */
     /* Walk over all the embedded nodes ID's (non-recursively). */
     BKE_library_foreach_ID_link(
-        bmain, &nodetree->id, paste_material_nodetree_ids_decref, nullptr, IDWALK_NOP);
+        bmain, &nodetree.id, paste_material_nodetree_ids_decref, nullptr, IDWALK_NOP);
 
     bke::node_tree_free_embedded_tree(nodetree);
-    MEM_delete(nodetree);
+    MEM_delete(&nodetree);
     ma->nodetree = nullptr;
   }
 
@@ -2985,12 +2986,12 @@ static wmOperatorStatus paste_material_exec(bContext *C, wmOperator *op)
   DEG_relations_tag_update(bmain);
 
   /* There are some custom updates to the node tree above, better do a full update pass. */
-  BKE_ntree_update_tag_all(ma->nodetree);
+  BKE_ntree_update_tag_all(*ma->nodetree);
   bke::animdata::action_slots_user_cache_invalidate(*bmain);
   BKE_main_ensure_invariants(*bmain);
 
   DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_LINKS, ma);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_LINKS, ma);
 
   return OPERATOR_FINISHED;
 }
@@ -3124,7 +3125,7 @@ static wmOperatorStatus copy_mtex_exec(bContext *C, wmOperator * /*op*/)
 
 static bool copy_mtex_poll(bContext *C)
 {
-  ID *id = CTX_data_pointer_get_type(C, "texture_slot", RNA_TextureSlot).owner_id;
+  const ID *id = CTX_data_pointer_get_type(C, "texture_slot", RNA_TextureSlot).owner_id;
 
   return (id != nullptr);
 }
@@ -3188,7 +3189,7 @@ static wmOperatorStatus paste_mtex_exec(bContext *C, wmOperator * /*op*/)
 
   paste_mtex_copybuf(id);
 
-  WM_event_add_notifier(C, NC_TEXTURE | ND_SHADING_LINKS, nullptr);
+  WM_event_add_notifier(*C, NC_TEXTURE | ND_SHADING_LINKS, nullptr);
 
   return OPERATOR_FINISHED;
 }

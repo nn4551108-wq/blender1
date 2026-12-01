@@ -127,79 +127,79 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  const WeightVGMixModifierData &wmd = *reinterpret_cast<WeightVGMixModifierData *>(md);
 
   /* We need vertex groups! */
-  r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
 
   /* Ask for UV coordinates if we need them. */
-  if (wmd->mask_tex_mapping == MOD_DISP_MAP_UV) {
-    r_cddata_masks->fmask |= CD_MASK_MTFACE;
+  if (wmd.mask_tex_mapping == MOD_DISP_MAP_UV) {
+    r_cddata_masks.fmask |= CD_MASK_MTFACE;
   }
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData &md)
 {
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  const WeightVGMixModifierData &wmd = reinterpret_cast<WeightVGMixModifierData &>(md);
 
-  if (wmd->mask_texture) {
-    return BKE_texture_dependsOnTime(wmd->mask_texture);
+  if (wmd.mask_texture) {
+    return BKE_texture_dependsOnTime(*wmd.mask_texture);
   }
   return false;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  WeightVGMixModifierData &wmd = reinterpret_cast<WeightVGMixModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_texture), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_tex_map_obj), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_tex_map_obj), IDWALK_CB_NOP);
 }
 
-static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
+static void foreach_tex_link(ModifierData &md, Object &ob, TexWalkFunc walk, void *user_data)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Modifier, &md);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "mask_texture");
-  walk(user_data, ob, md, &ptr, prop);
+  walk(user_data, ob, md, ptr, prop);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  const WeightVGMixModifierData &wmd = reinterpret_cast<WeightVGMixModifierData &>(md);
   bool need_transform_relation = false;
 
-  if (wmd->mask_texture != nullptr) {
-    DEG_add_generic_id_relation(ctx->node, &wmd->mask_texture->id, "WeightVGMix Modifier");
+  if (wmd.mask_texture != nullptr) {
+    DEG_add_generic_id_relation(ctx.node, &wmd.mask_texture->id, "WeightVGMix Modifier");
 
-    if (wmd->mask_tex_map_obj != nullptr && wmd->mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
+    if (wmd.mask_tex_map_obj != nullptr && wmd.mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
       MOD_depsgraph_update_object_bone_relation(
-          ctx->node, wmd->mask_tex_map_obj, wmd->mask_tex_map_bone, "WeightVGMix Modifier");
+          ctx.node, wmd.mask_tex_map_obj, wmd.mask_tex_map_bone, "WeightVGMix Modifier");
       need_transform_relation = true;
     }
-    else if (wmd->mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
+    else if (wmd.mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
       need_transform_relation = true;
     }
   }
 
   if (need_transform_relation) {
-    DEG_add_depends_on_transform_relation(ctx->node, "WeightVGMix Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "WeightVGMix Modifier");
   }
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  const WeightVGMixModifierData &wmd = *reinterpret_cast<WeightVGMixModifierData *>(md);
   /* If no vertex group, bypass. */
-  return (wmd->defgrp_name_a[0] == '\0');
+  return (wmd.defgrp_name_a[0] == '\0');
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   BLI_assert(mesh != nullptr);
 
-  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  WeightVGMixModifierData &wmd = *reinterpret_cast<WeightVGMixModifierData *>(md);
 
   MDeformWeight **dw1, **tdw1, **dw2, **tdw2;
   float *org_w;
@@ -207,8 +207,8 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   int *tidx, *indices = nullptr;
   int index_num = 0;
   int i;
-  const bool invert_vgroup_mask = (wmd->flag & MOD_WVG_MIX_INVERT_VGROUP_MASK) != 0;
-  const bool do_normalize = (wmd->flag & MOD_WVG_MIX_WEIGHTS_NORMALIZE) != 0;
+  const bool invert_vgroup_mask = (wmd.flag & MOD_WVG_MIX_INVERT_VGROUP_MASK) != 0;
+  const bool do_normalize = (wmd.flag & MOD_WVG_MIX_WEIGHTS_NORMALIZE) != 0;
 
   /*
    * Note that we only invert the weight values within provided vgroups, the selection based on
@@ -216,12 +216,12 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
    * In other words, vertices not belonging to a group won't be affected, even though their
    * inverted 'virtual' weight would be 1.0f.
    */
-  const bool invert_vgroup_a = (wmd->flag & MOD_WVG_MIX_INVERT_VGROUP_A) != 0;
-  const bool invert_vgroup_b = (wmd->flag & MOD_WVG_MIX_INVERT_VGROUP_B) != 0;
+  const bool invert_vgroup_a = (wmd.flag & MOD_WVG_MIX_INVERT_VGROUP_A) != 0;
+  const bool invert_vgroup_b = (wmd.flag & MOD_WVG_MIX_INVERT_VGROUP_B) != 0;
 
   /* Flags. */
 #if 0
-  const bool do_prev = (wmd->modifier.mode & eModifierMode_DoWeightPreview) != 0;
+  const bool do_prev = (wmd.modifier.mode & eModifierMode_DoWeightPreview) != 0;
 #endif
 
   /* Get number of verts. */
@@ -235,14 +235,14 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Get vgroup idx from its name. */
-  const int defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd->defgrp_name_a);
+  const int defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd.defgrp_name_a);
   if (defgrp_index == -1) {
     return mesh;
   }
   /* Get second vgroup idx from its name, if given. */
   int defgrp_index_other = -1;
-  if (wmd->defgrp_name_b[0] != '\0') {
-    defgrp_index_other = BKE_id_defgroup_name_index(&mesh->id, wmd->defgrp_name_b);
+  if (wmd.defgrp_name_b[0] != '\0') {
+    defgrp_index_other = BKE_id_defgroup_name_index(&mesh->id, wmd.defgrp_name_b);
     if (defgrp_index_other == -1) {
       return mesh;
     }
@@ -252,7 +252,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* If no vertices were ever added to an object's vgroup, dvert might be nullptr. */
   if (!has_mdef) {
     /* If not affecting all vertices, just return. */
-    if (wmd->mix_set != MOD_WVG_SET_ALL) {
+    if (wmd.mix_set != MOD_WVG_SET_ALL) {
       return mesh;
     }
   }
@@ -268,7 +268,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   tidx = MEM_new_array_uninitialized<int>(size_t(verts_num), __func__);
   tdw1 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(verts_num), __func__);
   tdw2 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(verts_num), __func__);
-  switch (wmd->mix_set) {
+  switch (wmd.mix_set) {
     case MOD_WVG_SET_A:
       /* All vertices in first vgroup. */
       for (i = 0; i < verts_num; i++) {
@@ -368,23 +368,23 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   for (i = 0; i < index_num; i++) {
     float weight2;
     if (invert_vgroup_a) {
-      org_w[i] = 1.0f - (dw1[i] ? dw1[i]->weight : wmd->default_weight_a);
+      org_w[i] = 1.0f - (dw1[i] ? dw1[i]->weight : wmd.default_weight_a);
     }
     else {
-      org_w[i] = dw1[i] ? dw1[i]->weight : wmd->default_weight_a;
+      org_w[i] = dw1[i] ? dw1[i]->weight : wmd.default_weight_a;
     }
     if (invert_vgroup_b) {
-      weight2 = 1.0f - (dw2[i] ? dw2[i]->weight : wmd->default_weight_b);
+      weight2 = 1.0f - (dw2[i] ? dw2[i]->weight : wmd.default_weight_b);
     }
     else {
-      weight2 = dw2[i] ? dw2[i]->weight : wmd->default_weight_b;
+      weight2 = dw2[i] ? dw2[i]->weight : wmd.default_weight_b;
     }
 
-    new_w[i] = mix_weight(org_w[i], weight2, wmd->mix_mode);
+    new_w[i] = mix_weight(org_w[i], weight2, wmd.mix_mode);
   }
 
   /* Do masking. */
-  Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
+  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   weightvg_do_mask(ctx,
                    index_num,
                    indices,
@@ -392,15 +392,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                    new_w,
                    ctx->object,
                    mesh,
-                   wmd->mask_constant,
-                   wmd->mask_defgrp_name,
+                   wmd.mask_constant,
+                   wmd.mask_defgrp_name,
                    scene,
-                   wmd->mask_texture,
-                   wmd->mask_tex_use_channel,
-                   wmd->mask_tex_mapping,
-                   wmd->mask_tex_map_obj,
-                   wmd->mask_tex_map_bone,
-                   wmd->mask_tex_uvlayer_name,
+                   wmd.mask_texture,
+                   wmd.mask_tex_use_channel,
+                   wmd.mask_tex_mapping,
+                   wmd.mask_tex_map_obj,
+                   wmd.mask_tex_map_bone,
+                   wmd.mask_tex_uvlayer_name,
                    invert_vgroup_mask);
 
   /* Update (add to) vgroup.
@@ -443,25 +443,26 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   modifier_vgroup_ui(
-      layout, ptr, &ob_ptr, "vertex_group_a", "invert_vertex_group_a", std::nullopt);
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group_b", "invert_vertex_group_b", IFACE_("B"));
+      layout, &ptr, &ob_ptr, "vertex_group_a", "invert_vertex_group_a", std::nullopt);
+  modifier_vgroup_ui(
+      layout, &ptr, &ob_ptr, "vertex_group_b", "invert_vertex_group_b", IFACE_("B"));
 
   layout.separator();
 
-  layout.prop(ptr, "default_weight_a", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "default_weight_b", UI_ITEM_NONE, IFACE_("B"), ICON_NONE);
+  layout.prop(&ptr, "default_weight_a", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "default_weight_b", UI_ITEM_NONE, IFACE_("B"), ICON_NONE);
 
   layout.separator();
 
-  layout.prop(ptr, "mix_set", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "mix_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mix_set", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mix_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -471,14 +472,14 @@ static void influence_panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   weightvg_ui_common(C, &ob_ptr, ptr, layout);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_WeightVGMix, panel_draw);
   modifier_subpanel_register(
       region_type, "influence", "Influence", nullptr, influence_panel_draw, panel_type);

@@ -40,7 +40,7 @@ namespace blender {
 
 bool ED_masklayer_frames_looper(MaskLayer *mask_layer,
                                 Scene *scene,
-                                bool (*mask_layer_shape_cb)(MaskLayerShape *, Scene *))
+                                bool (*mask_layer_shape_cb)(MaskLayerShape &, Scene *))
 {
   /* error checker */
   if (mask_layer == nullptr) {
@@ -50,7 +50,7 @@ bool ED_masklayer_frames_looper(MaskLayer *mask_layer,
   /* do loop */
   for (MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
     /* execute callback */
-    if (mask_layer_shape_cb(&mask_layer_shape, scene)) {
+    if (mask_layer_shape_cb(mask_layer_shape, scene)) {
       return true;
     }
   }
@@ -62,7 +62,9 @@ bool ED_masklayer_frames_looper(MaskLayer *mask_layer,
 /* ****************************************** */
 /* Data Conversion Tools */
 
-void ED_masklayer_make_cfra_list(MaskLayer *mask_layer, ListBaseT<CfraElem> *elems, bool onlysel)
+void ED_masklayer_make_cfra_list(const MaskLayer *mask_layer,
+                                 ListBaseT<CfraElem> *elems,
+                                 bool onlysel)
 {
 
   /* error checking */
@@ -71,14 +73,14 @@ void ED_masklayer_make_cfra_list(MaskLayer *mask_layer, ListBaseT<CfraElem> *ele
   }
 
   /* loop through mask-frames, adding */
-  for (MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
+  for (const MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
     if ((onlysel == false) || (mask_layer_shape.flag & MASK_SHAPE_SELECT)) {
-      CfraElem *ce = MEM_new_zeroed<CfraElem>("CfraElem");
+      CfraElem &ce = *MEM_new_zeroed<CfraElem>("CfraElem");
 
-      ce->cfra = float(mask_layer_shape.frame);
-      ce->sel = (mask_layer_shape.flag & MASK_SHAPE_SELECT) ? 1 : 0;
+      ce.cfra = float(mask_layer_shape.frame);
+      ce.sel = (mask_layer_shape.flag & MASK_SHAPE_SELECT) ? 1 : 0;
 
-      BLI_addtail(elems, ce);
+      BLI_addtail(elems, &ce);
     }
   }
 }
@@ -94,7 +96,7 @@ bool ED_masklayer_frame_select_check(const MaskLayer *mask_layer)
   }
 
   /* stop at the first one found */
-  for (MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
+  for (const MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
     if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
       return true;
     }
@@ -162,7 +164,7 @@ void ED_mask_select_frame(MaskLayer *mask_layer, int selx, const eEditKeyframes_
     return;
   }
 
-  mask_layer_shape = BKE_mask_layer_shape_find_frame(mask_layer, selx);
+  mask_layer_shape = BKE_mask_layer_shape_find_frame(*mask_layer, selx);
 
   if (mask_layer_shape) {
     mask_layer_shape_select(mask_layer_shape, select_mode);
@@ -186,7 +188,7 @@ void ED_masklayer_frames_select_box(MaskLayer *mask_layer,
   }
 }
 
-void ED_masklayer_frames_select_region(KeyframeEditData *ked,
+void ED_masklayer_frames_select_region(KeyframeEditData &ked,
                                        MaskLayer *mask_layer,
                                        const eEditKeyframes_Validate tool,
                                        const eEditKeyframes_Select select_mode)
@@ -201,18 +203,18 @@ void ED_masklayer_frames_select_region(KeyframeEditData *ked,
     float pt[2] = {0};
 
     pt[0] = mask_layer_shape.frame;
-    pt[1] = ked->channel_y;
+    pt[1] = ked.channel_y;
 
     /* check the necessary regions */
     if (tool == BEZT_OK_CHANNEL_LASSO) {
       /* Lasso */
-      if (keyframe_region_lasso_test(static_cast<KeyframeEdit_LassoData *>(ked->data), pt)) {
+      if (keyframe_region_lasso_test(*static_cast<KeyframeEdit_LassoData *>(ked.data), pt)) {
         mask_layer_shape_select(&mask_layer_shape, select_mode);
       }
     }
     else if (tool == BEZT_OK_CHANNEL_CIRCLE) {
       /* Circle */
-      if (keyframe_region_circle_test(static_cast<KeyframeEdit_CircleData *>(ked->data), pt)) {
+      if (keyframe_region_circle_test(*static_cast<KeyframeEdit_CircleData *>(ked.data), pt)) {
         mask_layer_shape_select(&mask_layer_shape, select_mode);
       }
     }
@@ -236,7 +238,7 @@ bool ED_masklayer_frames_delete(Main *main, MaskLayer *mask_layer)
   /* check for frames to delete */
   for (MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes.items_mutable()) {
     if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
-      BKE_mask_layer_shape_unlink(mask_layer, &mask_layer_shape);
+      BKE_mask_layer_shape_unlink(*mask_layer, mask_layer_shape);
       changed = true;
     }
   }
@@ -271,7 +273,7 @@ bool ED_masklayer_frames_duplicate(Main *main, MaskLayer *mask_layer)
       MaskLayerShape *mask_shape_dupe;
 
       /* Duplicate frame, and deselect self. */
-      mask_shape_dupe = BKE_mask_layer_shape_duplicate(&mask_layer_shape);
+      mask_shape_dupe = &BKE_mask_layer_shape_duplicate(&mask_layer_shape);
       mask_layer_shape.flag &= ~MASK_SHAPE_SELECT;
 
       /* XXX: how to handle duplicate frames? */
@@ -294,36 +296,36 @@ bool ED_masklayer_frames_duplicate(Main *main, MaskLayer *mask_layer)
 /* -------------------------------------- */
 /* Snap Tools */
 
-static bool snap_mask_layer_nearest(MaskLayerShape *mask_layer_shape, Scene * /*scene*/)
+static bool snap_mask_layer_nearest(MaskLayerShape &mask_layer_shape, Scene * /*scene*/)
 {
-  if (mask_layer_shape->flag & MASK_SHAPE_SELECT) {
-    mask_layer_shape->frame = int(floor(mask_layer_shape->frame + 0.5));
+  if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
+    mask_layer_shape.frame = int(floor(mask_layer_shape.frame + 0.5));
   }
   return false;
 }
 
-static bool snap_mask_layer_nearestsec(MaskLayerShape *mask_layer_shape, Scene *scene)
+static bool snap_mask_layer_nearestsec(MaskLayerShape &mask_layer_shape, Scene *scene)
 {
   float secf = float(scene->frames_per_second());
-  if (mask_layer_shape->flag & MASK_SHAPE_SELECT) {
-    mask_layer_shape->frame = int(floorf(mask_layer_shape->frame / secf + 0.5f) * secf);
+  if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
+    mask_layer_shape.frame = int(floorf(mask_layer_shape.frame / secf + 0.5f) * secf);
   }
   return false;
 }
 
-static bool snap_mask_layer_cframe(MaskLayerShape *mask_layer_shape, Scene *scene)
+static bool snap_mask_layer_cframe(MaskLayerShape &mask_layer_shape, Scene *scene)
 {
-  if (mask_layer_shape->flag & MASK_SHAPE_SELECT) {
-    mask_layer_shape->frame = scene->r.cfra;
+  if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
+    mask_layer_shape.frame = scene->r.cfra;
   }
   return false;
 }
 
-static bool snap_mask_layer_nearmarker(MaskLayerShape *mask_layer_shape, Scene *scene)
+static bool snap_mask_layer_nearmarker(MaskLayerShape &mask_layer_shape, Scene *scene)
 {
-  if (mask_layer_shape->flag & MASK_SHAPE_SELECT) {
-    mask_layer_shape->frame = ED_markers_find_nearest_marker_time(&scene->markers,
-                                                                  float(mask_layer_shape->frame));
+  if (mask_layer_shape.flag & MASK_SHAPE_SELECT) {
+    mask_layer_shape.frame = ED_markers_find_nearest_marker_time(&scene->markers,
+                                                                 float(mask_layer_shape.frame));
   }
   return false;
 }

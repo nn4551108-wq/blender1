@@ -196,13 +196,13 @@ static PyTypeObject bmesh_op_Type = {
 /* bmesh module 'bmesh.ops'
  * ************************ */
 
-static PyObject *bpy_bmesh_op_CreatePyObject(const char *opname)
+static PyObject &bpy_bmesh_op_CreatePyObject(const char *opname)
 {
-  BPy_BMeshOpFunc *self = PyObject_New(BPy_BMeshOpFunc, &bmesh_op_Type);
+  BPy_BMeshOpFunc &self = *PyObject_New(BPy_BMeshOpFunc, &bmesh_op_Type);
 
-  self->opname = opname;
+  self.opname = opname;
 
-  return reinterpret_cast<PyObject *>(self);
+  return reinterpret_cast<PyObject &>(self);
 }
 
 static PyObject *bpy_bmesh_ops_module_getattro(PyObject * /*self*/, PyObject *pyname)
@@ -212,7 +212,7 @@ static PyObject *bpy_bmesh_ops_module_getattro(PyObject * /*self*/, PyObject *py
   const int opcode = BMO_opcode_from_opname(opname);
   if (opcode != -1) {
     /* Use the static name as `pyname` may be freed once this call returns. */
-    return bpy_bmesh_op_CreatePyObject(bmo_opdefines[opcode]->opname);
+    return &bpy_bmesh_op_CreatePyObject(bmo_opdefines[opcode]->opname);
   }
 
   PyErr_Format(PyExc_AttributeError, "BMeshOpsModule: operator \"%.200s\" doesn't exist", opname);

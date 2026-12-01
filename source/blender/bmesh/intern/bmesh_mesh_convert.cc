@@ -211,7 +211,7 @@ struct MeshToBMeshLayerInfo {
  */
 static Vector<MeshToBMeshLayerInfo> mesh_to_bm_copy_info_calc(const Mesh &mesh,
                                                               const bke::AttrDomain domain,
-                                                              CustomData &bm_data)
+                                                              const CustomData &bm_data)
 {
   const bke::AttributeStorage &storage = mesh.attribute_storage.wrap();
   const CustomData &mesh_data = get_mesh_custom_data(mesh, domain);
@@ -245,12 +245,12 @@ static Vector<MeshToBMeshLayerInfo> mesh_to_bm_copy_info_calc(const Mesh &mesh,
     else {
       const int mesh_layer_index =
           layer_name.is_empty() ?
-              CustomData_get_layer_index_n(&mesh_data, type, per_type_index[type]) :
-              CustomData_get_named_layer_index(&mesh_data, type, layer_name);
+              CustomData_get_layer_index_n(mesh_data, type, per_type_index[type]) :
+              CustomData_get_named_layer_index(mesh_data, type, layer_name);
       if (mesh_layer_index != -1) {
         BLI_assert((CD_TYPE_AS_MASK(type) & CD_MASK_PROP_ALL) == 0);
         info.mesh_data = mesh_data.layers[mesh_layer_index].data;
-        info.mesh_stride = CustomData_get_elem_size(&bm_layer);
+        info.mesh_stride = CustomData_get_elem_size(bm_layer);
       }
     }
     infos.append(info);
@@ -265,7 +265,7 @@ static void mesh_attributes_copy_to_bmesh_block(CustomData &data,
                                                 const int mesh_index,
                                                 BMHeader &header)
 {
-  CustomData_bmesh_alloc_block(&data, &header.data);
+  CustomData_bmesh_alloc_block(data, &header.data);
   for (const MeshToBMeshLayerInfo &info : copy_info) {
     if (info.mesh_data) {
       CustomData_data_copy_value(info.type,
@@ -283,7 +283,7 @@ static CustomData get_mesh_to_bm_custom_data(const Mesh &mesh,
                                              const uint64_t cd_type_mask)
 {
   CustomData custom_data;
-  CustomData_reset(&custom_data);
+  CustomData_reset(custom_data);
   for (const bke::Attribute &attr : mesh.attribute_storage.wrap()) {
     if (attr.domain() != domain) {
       continue;
@@ -295,7 +295,7 @@ static CustomData get_mesh_to_bm_custom_data(const Mesh &mesh,
     if ((CD_TYPE_AS_MASK(data_type) & cd_type_mask) == 0) {
       continue;
     }
-    CustomData_add_layer_named(&custom_data, data_type, CD_SET_DEFAULT, 0, attr.name());
+    CustomData_add_layer_named(custom_data, data_type, CD_SET_DEFAULT, 0, attr.name());
   }
   const CustomData &mesh_data = get_mesh_custom_data(mesh, domain);
   for (const CustomDataLayer &layer : Span(mesh_data.layers, mesh_data.totlayer)) {
@@ -303,9 +303,9 @@ static CustomData get_mesh_to_bm_custom_data(const Mesh &mesh,
       continue;
     }
     CustomData_add_layer_named(
-        &custom_data, eCustomDataType(layer.type), CD_SET_DEFAULT, 0, layer.name);
+        custom_data, eCustomDataType(layer.type), CD_SET_DEFAULT, 0, layer.name);
     if (layer.type == CD_MDISPS && layer.flag & CD_FLAG_EXTERNAL) {
-      const int new_layer_i = CustomData_get_layer_index(&custom_data, layer.type);
+      const int new_layer_i = CustomData_get_layer_index(custom_data, layer.type);
       BLI_assert(new_layer_i != -1);
       CustomDataLayer &new_layer = custom_data.layers[new_layer_i];
       new_layer.flag = layer.flag;
@@ -325,7 +325,7 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   KeyBlock *actkey;
   float (*keyco)[3] = nullptr;
   CustomData_MeshMasks mask = CD_MASK_BMESH;
-  CustomData_MeshMasks_update(&mask, &params->cd_mask_extra);
+  CustomData_MeshMasks_update(mask, params->cd_mask_extra);
 
   CustomData mesh_vdata = get_mesh_to_bm_custom_data(*mesh, bke::AttrDomain::Point, mask.vmask);
   CustomData mesh_edata = get_mesh_to_bm_custom_data(*mesh, bke::AttrDomain::Edge, mask.emask);
@@ -339,16 +339,15 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
 
   Vector<std::string> temporary_layers_to_delete;
 
-  for (const int layer_index :
-       IndexRange(CustomData_number_of_layers(&mesh_ldata, CD_PROP_FLOAT2)))
+  for (const int layer_index : IndexRange(CustomData_number_of_layers(mesh_ldata, CD_PROP_FLOAT2)))
   {
     char buffer[MAX_CUSTOMDATA_LAYER_NAME];
     {
       const StringRef name = BKE_uv_map_pin_name_get(
-          CustomData_get_layer_name(&mesh_ldata, CD_PROP_FLOAT2, layer_index), buffer);
-      if (CustomData_get_named_layer_index(&mesh_ldata, CD_PROP_BOOL, name) < 0) {
+          CustomData_get_layer_name(mesh_ldata, CD_PROP_FLOAT2, layer_index), buffer);
+      if (CustomData_get_named_layer_index(mesh_ldata, CD_PROP_BOOL, name) < 0) {
         CustomData_add_layer_named(
-            &mesh_ldata, CD_PROP_BOOL, CD_SET_DEFAULT, mesh->corners_num, name);
+            mesh_ldata, CD_PROP_BOOL, CD_SET_DEFAULT, mesh->corners_num, name);
         temporary_layers_to_delete.append(std::string(name));
       }
     }
@@ -356,7 +355,7 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
 
   BLI_SCOPED_DEFER([&]() {
     for (const std::string &name : temporary_layers_to_delete) {
-      CustomData_free_layer_named(&mesh_ldata, name);
+      CustomData_free_layer_named(mesh_ldata, name);
     }
 
     MEM_SAFE_DELETE(mesh_ldata.external);
@@ -370,15 +369,15 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   if (mesh->verts_num == 0) {
     if (is_new) {
       /* No verts? still copy custom-data layout. */
-      CustomData_init_layout_from(&mesh_vdata, &bm->vdata, mask.vmask, CD_CONSTRUCT, 0);
-      CustomData_init_layout_from(&mesh_edata, &bm->edata, mask.emask, CD_CONSTRUCT, 0);
-      CustomData_init_layout_from(&mesh_pdata, &bm->pdata, mask.pmask, CD_CONSTRUCT, 0);
-      CustomData_init_layout_from(&mesh_ldata, &bm->ldata, mask.lmask, CD_CONSTRUCT, 0);
+      CustomData_init_layout_from(mesh_vdata, bm->vdata, mask.vmask, CD_CONSTRUCT, 0);
+      CustomData_init_layout_from(mesh_edata, bm->edata, mask.emask, CD_CONSTRUCT, 0);
+      CustomData_init_layout_from(mesh_pdata, bm->pdata, mask.pmask, CD_CONSTRUCT, 0);
+      CustomData_init_layout_from(mesh_ldata, bm->ldata, mask.lmask, CD_CONSTRUCT, 0);
 
-      CustomData_bmesh_init_pool(&bm->vdata, mesh->verts_num, BM_VERT);
-      CustomData_bmesh_init_pool(&bm->edata, mesh->edges_num, BM_EDGE);
-      CustomData_bmesh_init_pool(&bm->ldata, mesh->corners_num, BM_LOOP);
-      CustomData_bmesh_init_pool(&bm->pdata, mesh->faces_num, BM_FACE);
+      CustomData_bmesh_init_pool(bm->vdata, mesh->verts_num, BM_VERT);
+      CustomData_bmesh_init_pool(bm->edata, mesh->edges_num, BM_EDGE);
+      CustomData_bmesh_init_pool(bm->ldata, mesh->corners_num, BM_LOOP);
+      CustomData_bmesh_init_pool(bm->pdata, mesh->faces_num, BM_FACE);
     }
     return;
   }
@@ -389,31 +388,27 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   }
 
   if (is_new) {
-    CustomData_init_layout_from(&mesh_vdata, &bm->vdata, mask.vmask, CD_SET_DEFAULT, 0);
-    CustomData_init_layout_from(&mesh_edata, &bm->edata, mask.emask, CD_SET_DEFAULT, 0);
-    CustomData_init_layout_from(&mesh_pdata, &bm->pdata, mask.pmask, CD_SET_DEFAULT, 0);
-    CustomData_init_layout_from(&mesh_ldata, &bm->ldata, mask.lmask, CD_SET_DEFAULT, 0);
+    CustomData_init_layout_from(mesh_vdata, bm->vdata, mask.vmask, CD_SET_DEFAULT, 0);
+    CustomData_init_layout_from(mesh_edata, bm->edata, mask.emask, CD_SET_DEFAULT, 0);
+    CustomData_init_layout_from(mesh_pdata, bm->pdata, mask.pmask, CD_SET_DEFAULT, 0);
+    CustomData_init_layout_from(mesh_ldata, bm->ldata, mask.lmask, CD_SET_DEFAULT, 0);
   }
   else {
-    CustomData_bmesh_merge_layout(
-        &mesh_vdata, &bm->vdata, mask.vmask, CD_SET_DEFAULT, bm, BM_VERT);
-    CustomData_bmesh_merge_layout(
-        &mesh_edata, &bm->edata, mask.emask, CD_SET_DEFAULT, bm, BM_EDGE);
-    CustomData_bmesh_merge_layout(
-        &mesh_pdata, &bm->pdata, mask.pmask, CD_SET_DEFAULT, bm, BM_FACE);
-    CustomData_bmesh_merge_layout(
-        &mesh_ldata, &bm->ldata, mask.lmask, CD_SET_DEFAULT, bm, BM_LOOP);
+    CustomData_bmesh_merge_layout(mesh_vdata, bm->vdata, mask.vmask, CD_SET_DEFAULT, *bm, BM_VERT);
+    CustomData_bmesh_merge_layout(mesh_edata, bm->edata, mask.emask, CD_SET_DEFAULT, *bm, BM_EDGE);
+    CustomData_bmesh_merge_layout(mesh_pdata, bm->pdata, mask.pmask, CD_SET_DEFAULT, *bm, BM_FACE);
+    CustomData_bmesh_merge_layout(mesh_ldata, bm->ldata, mask.lmask, CD_SET_DEFAULT, *bm, BM_LOOP);
   }
 
   {
     const StringRef name = mesh->active_uv_map_name();
-    const int index = CustomData_get_named_layer(&bm->ldata, CD_PROP_FLOAT2, name);
-    CustomData_set_layer_active(&bm->ldata, CD_PROP_FLOAT2, std::max(index, 0));
+    const int index = CustomData_get_named_layer(bm->ldata, CD_PROP_FLOAT2, name);
+    CustomData_set_layer_active(bm->ldata, CD_PROP_FLOAT2, std::max(index, 0));
   }
   {
     const StringRef name = mesh->default_uv_map_name();
-    const int index = CustomData_get_named_layer(&bm->ldata, CD_PROP_FLOAT2, name);
-    CustomData_set_layer_render(&bm->ldata, CD_PROP_FLOAT2, std::max(index, 0));
+    const int index = CustomData_get_named_layer(bm->ldata, CD_PROP_FLOAT2, name);
+    CustomData_set_layer_render(bm->ldata, CD_PROP_FLOAT2, std::max(index, 0));
   }
 
   /* -------------------------------------------------------------------- */
@@ -441,10 +436,10 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
      * At the moment it's simplest to assume all original meshes use the key-block and meshes
      * that are evaluated (through the modifier stack for example) use custom-data layers.
      */
-    BLI_assert(!CustomData_has_layer(&mesh->vert_data, CD_SHAPEKEY));
+    BLI_assert(!CustomData_has_layer(mesh->vert_data, CD_SHAPEKEY));
   }
   if (is_new == false) {
-    tot_shape_keys = min_ii(tot_shape_keys, CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY));
+    tot_shape_keys = min_ii(tot_shape_keys, CustomData_number_of_layers(bm->vdata, CD_SHAPEKEY));
   }
   Array<const float (*)[3], 32> shape_key_table_buf(tot_shape_keys);
   const float (**shape_key_table)[3] = tot_shape_keys ? shape_key_table_buf.data() : nullptr;
@@ -458,7 +453,7 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
 
   if (is_new) {
     if (tot_shape_keys || params->add_key_index) {
-      CustomData_add_layer(&bm->vdata, CD_SHAPE_KEYINDEX, CD_SET_DEFAULT, 0);
+      CustomData_add_layer(bm->vdata, CD_SHAPE_KEYINDEX, CD_SET_DEFAULT, 0);
     }
   }
 
@@ -487,11 +482,11 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
     }
 
     int i;
-    KeyBlock *block;
+    const KeyBlock *block;
     for (i = 0, block = mesh->key->block.first(); i < tot_shape_keys; block = block->next, i++) {
       if (is_new) {
-        CustomData_add_layer_named(&bm->vdata, CD_SHAPEKEY, CD_SET_DEFAULT, 0, block->name);
-        int j = CustomData_get_layer_index_n(&bm->vdata, CD_SHAPEKEY, i);
+        CustomData_add_layer_named(bm->vdata, CD_SHAPEKEY, CD_SET_DEFAULT, 0, block->name);
+        int j = CustomData_get_layer_index_n(bm->vdata, CD_SHAPEKEY, i);
         bm->vdata.layers[j].uid = block->uid;
       }
       shape_key_table[i] = static_cast<const float (*)[3]>(block->data);
@@ -507,18 +502,18 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   const Vector<MeshToBMeshLayerInfo> loop_info = mesh_to_bm_copy_info_calc(
       *mesh, bke::AttrDomain::Corner, bm->ldata);
   if (is_new) {
-    CustomData_bmesh_init_pool(&bm->vdata, mesh->verts_num, BM_VERT);
-    CustomData_bmesh_init_pool(&bm->edata, mesh->edges_num, BM_EDGE);
-    CustomData_bmesh_init_pool(&bm->ldata, mesh->corners_num, BM_LOOP);
-    CustomData_bmesh_init_pool(&bm->pdata, mesh->faces_num, BM_FACE);
+    CustomData_bmesh_init_pool(bm->vdata, mesh->verts_num, BM_VERT);
+    CustomData_bmesh_init_pool(bm->edata, mesh->edges_num, BM_EDGE);
+    CustomData_bmesh_init_pool(bm->ldata, mesh->corners_num, BM_LOOP);
+    CustomData_bmesh_init_pool(bm->pdata, mesh->faces_num, BM_FACE);
   }
 
   /* Only copy these values over if the source mesh is flagged to be using them.
    * Even if `bm` has these layers, they may have been added from another mesh, when `!is_new`. */
-  const int cd_shape_key_offset = tot_shape_keys ? CustomData_get_offset(&bm->vdata, CD_SHAPEKEY) :
+  const int cd_shape_key_offset = tot_shape_keys ? CustomData_get_offset(bm->vdata, CD_SHAPEKEY) :
                                                    -1;
   const int cd_shape_keyindex_offset = is_new && (tot_shape_keys || params->add_key_index) ?
-                                           CustomData_get_offset(&bm->vdata, CD_SHAPE_KEYINDEX) :
+                                           CustomData_get_offset(bm->vdata, CD_SHAPE_KEYINDEX) :
                                            -1;
 
   const bke::AttributeAccessor attributes = mesh->attributes();
@@ -545,8 +540,8 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   const Span<float3> positions = mesh->vert_positions();
   Array<BMVert *> vtable(mesh->verts_num);
   for (const int i : positions.index_range()) {
-    BMVert *v = vtable[i] = BM_vert_create(
-        bm, keyco ? keyco[i] : positions[i], nullptr, BM_CREATE_SKIP_CD);
+    BMVert *v = vtable[i] = &BM_vert_create(
+        *bm, keyco ? keyco[i] : positions[i], nullptr, BM_CREATE_SKIP_CD);
     BM_elem_index_set(v, i); /* set_ok */
 
     if (!hide_vert.is_empty() && hide_vert[i]) {
@@ -583,7 +578,7 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
   Array<BMEdge *> etable(mesh->edges_num);
   for (const int i : edges.index_range()) {
     BMEdge *e = etable[i] = BM_edge_create(
-        bm, vtable[edges[i][0]], vtable[edges[i][1]], nullptr, BM_CREATE_SKIP_CD);
+        bm, *vtable[edges[i][0]], vtable[edges[i][1]], nullptr, BM_CREATE_SKIP_CD);
     BM_elem_index_set(e, i); /* set_ok */
 
     e->head.hflag = 0;
@@ -720,13 +715,13 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
       }
 
       if (*ele_p != nullptr) {
-        BM_select_history_store_notest(bm, *ele_p);
+        BM_select_history_store_notest(*bm, *ele_p);
         *ele_p = nullptr;
       }
     }
   }
   else {
-    BM_select_history_clear(bm);
+    BM_select_history_clear(*bm);
   }
 }
 
@@ -736,9 +731,9 @@ void BM_mesh_bm_from_me(BMesh *bm, const Mesh *mesh, const BMeshFromMeshParams *
  * The current index of every vertex that existed in the mesh the #BMesh was created from, or -1
  * when it has been removed since.
  */
-static Array<int> bm_to_mesh_vertex_map(BMesh *bm, const int old_verts_num)
+static Array<int> bm_to_mesh_vertex_map(BMesh &bm, const int old_verts_num)
 {
-  const int cd_shape_keyindex_offset = CustomData_get_offset(&bm->vdata, CD_SHAPE_KEYINDEX);
+  const int cd_shape_keyindex_offset = CustomData_get_offset(bm.vdata, CD_SHAPE_KEYINDEX);
   BMVert *eve;
   int i = 0;
   BMIter iter;
@@ -748,7 +743,7 @@ static Array<int> bm_to_mesh_vertex_map(BMesh *bm, const int old_verts_num)
 
   Array<int> old_to_new(old_verts_num, -1);
   if (cd_shape_keyindex_offset != -1) {
-    BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, i) {
       const int keyi = BM_ELEM_CD_GET_INT(eve, cd_shape_keyindex_offset);
       if ((keyi != ORIGINDEX_NONE) && (keyi < old_verts_num) &&
           /* Not fool-proof, but chances are if we have many verts with the same index,
@@ -762,7 +757,7 @@ static Array<int> bm_to_mesh_vertex_map(BMesh *bm, const int old_verts_num)
   }
   else {
     array_utils::fill_index_range<int>(
-        old_to_new.as_mutable_span().take_front(std::min(old_verts_num, bm->totvert)));
+        old_to_new.as_mutable_span().take_front(std::min(old_verts_num, bm.totvert)));
   }
 
   return old_to_new;
@@ -853,14 +848,14 @@ static Array<int> bm_to_mesh_vertex_map(BMesh *bm, const int old_verts_num)
  * Returns custom-data shape-key index from a key-block or -1
  * \note could split this out into a more generic function.
  */
-static int bm_to_mesh_shape_layer_index_from_kb(BMesh *bm, KeyBlock *currkey)
+static int bm_to_mesh_shape_layer_index_from_kb(const BMesh &bm, const KeyBlock *currkey)
 {
   int i;
   int j = 0;
 
-  for (i = 0; i < bm->vdata.totlayer; i++) {
-    if (bm->vdata.layers[i].type == CD_SHAPEKEY) {
-      if (currkey->uid == bm->vdata.layers[i].uid) {
+  for (i = 0; i < bm.vdata.totlayer; i++) {
+    if (bm.vdata.layers[i].type == CD_SHAPEKEY) {
+      if (currkey->uid == bm.vdata.layers[i].uid) {
         return j;
       }
       j++;
@@ -881,26 +876,26 @@ static int bm_to_mesh_shape_layer_index_from_kb(BMesh *bm, KeyBlock *currkey)
  * When enabled, skip this step and copy #BMVert.co directly to the mesh position.
  * See #BMeshToMeshParams.active_shapekey_to_mvert docstring.
  */
-static void bm_to_mesh_shape(BMesh *bm,
-                             Key *key,
+static void bm_to_mesh_shape(BMesh &bm,
+                             Key &key,
                              MutableSpan<float3> positions,
                              const bool active_shapekey_to_mvert)
 {
-  KeyBlock *actkey = static_cast<KeyBlock *>(BLI_findlink(&key->block, bm->shapenr - 1));
+  KeyBlock *actkey = static_cast<KeyBlock *>(BLI_findlink(&key.block, bm.shapenr - 1));
 
   /* It's unlikely this ever remains false, check for correctness. */
   bool actkey_has_layer = false;
 
   /* Go through and find any shape-key custom-data layers
    * that might not have corresponding KeyBlocks, and add them if necessary. */
-  for (int i = 0; i < bm->vdata.totlayer; i++) {
-    if (bm->vdata.layers[i].type != CD_SHAPEKEY) {
+  for (int i = 0; i < bm.vdata.totlayer; i++) {
+    if (bm.vdata.layers[i].type != CD_SHAPEKEY) {
       continue;
     }
 
     KeyBlock *currkey;
-    for (currkey = key->block.first(); currkey; currkey = currkey->next) {
-      if (currkey->uid == bm->vdata.layers[i].uid) {
+    for (currkey = key.block.first(); currkey; currkey = currkey->next) {
+      if (currkey->uid == bm.vdata.layers[i].uid) {
         break;
       }
     }
@@ -911,25 +906,25 @@ static void bm_to_mesh_shape(BMesh *bm,
       }
     }
     else {
-      currkey = BKE_keyblock_add(key, bm->vdata.layers[i].name);
-      currkey->uid = bm->vdata.layers[i].uid;
+      currkey = &BKE_keyblock_add(key, bm.vdata.layers[i].name);
+      currkey->uid = bm.vdata.layers[i].uid;
     }
   }
 
-  const int cd_shape_keyindex_offset = CustomData_get_offset(&bm->vdata, CD_SHAPE_KEYINDEX);
+  const int cd_shape_keyindex_offset = CustomData_get_offset(bm.vdata, CD_SHAPE_KEYINDEX);
   BMIter iter;
   BMVert *eve;
   float (*ofs)[3] = nullptr;
   std::optional<Array<bool>> dependent;
 
   /* Editing the basis key updates others. */
-  if ((key->type == KEY_RELATIVE) &&
+  if ((key.type == KEY_RELATIVE) &&
       /* The shape-key coordinates used from entering edit-mode are used. */
       (actkey_has_layer == true) &&
       /* Original key-indices are only used to check the vertex existed when entering edit-mode. */
       (cd_shape_keyindex_offset != -1) &&
       /* Offsets are only needed if the current shape is a basis for others. */
-      (dependent = BKE_keyblock_get_dependent_keys(key, bm->shapenr - 1)).has_value())
+      (dependent = BKE_keyblock_get_dependent_keys(key, bm.shapenr - 1)).has_value())
   {
 
     BLI_assert(actkey != nullptr); /* Assured by `actkey_has_layer` check. */
@@ -938,15 +933,15 @@ static void bm_to_mesh_shape(BMesh *bm,
     /* Since `actkey_has_layer == true`, this must never fail. */
     BLI_assert(actkey_uuid != -1);
 
-    const int cd_shape_offset = CustomData_get_n_offset(&bm->vdata, CD_SHAPEKEY, actkey_uuid);
+    const int cd_shape_offset = CustomData_get_n_offset(bm.vdata, CD_SHAPEKEY, actkey_uuid);
 
-    ofs = MEM_new_array_uninitialized<float[3]>(bm->totvert, __func__);
+    ofs = MEM_new_array_uninitialized<float[3]>(bm.totvert, __func__);
     int i;
-    BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, i) {
       const int keyi = BM_ELEM_CD_GET_INT(eve, cd_shape_keyindex_offset);
       /* Check the vertex existed when entering edit-mode (otherwise don't apply an offset). */
       if (keyi != ORIGINDEX_NONE) {
-        float *co_orig = static_cast<float *> BM_ELEM_CD_GET_VOID_P(eve, cd_shape_offset);
+        const float *co_orig = static_cast<float *> BM_ELEM_CD_GET_VOID_P(eve, cd_shape_offset);
         /* Could use 'eve->co' or the destination position, they're the same at this point. */
         sub_v3_v3v3(ofs[i], eve->co, co_orig);
       }
@@ -972,10 +967,10 @@ static void bm_to_mesh_shape(BMesh *bm,
   bool update_vertex_coords_from_refkey = false;
   int cd_shape_offset_refkey = -1;
   if (active_shapekey_to_mvert == false) {
-    if ((actkey != key->refkey) && (cd_shape_keyindex_offset != -1)) {
-      const int refkey_uuid = bm_to_mesh_shape_layer_index_from_kb(bm, key->refkey);
+    if ((actkey != key.refkey) && (cd_shape_keyindex_offset != -1)) {
+      const int refkey_uuid = bm_to_mesh_shape_layer_index_from_kb(bm, key.refkey);
       if (refkey_uuid != -1) {
-        cd_shape_offset_refkey = CustomData_get_n_offset(&bm->vdata, CD_SHAPEKEY, refkey_uuid);
+        cd_shape_offset_refkey = CustomData_get_n_offset(bm.vdata, CD_SHAPEKEY, refkey_uuid);
         if (cd_shape_offset_refkey != -1) {
           update_vertex_coords_from_refkey = true;
         }
@@ -983,44 +978,44 @@ static void bm_to_mesh_shape(BMesh *bm,
     }
   }
 
-  for (const auto [currkey_i, currkey] : key->block.enumerate()) {
+  for (const auto [currkey_i, currkey] : key.block.enumerate()) {
     int keyi;
     float (*currkey_data)[3];
 
     const int currkey_uuid = bm_to_mesh_shape_layer_index_from_kb(bm, &currkey);
     const int cd_shape_offset = (currkey_uuid == -1) ?
                                     -1 :
-                                    CustomData_get_n_offset(&bm->vdata, CD_SHAPEKEY, currkey_uuid);
+                                    CustomData_get_n_offset(bm.vdata, CD_SHAPEKEY, currkey_uuid);
 
     /* Common case, the layer data is available, use it where possible. */
     if (cd_shape_offset != -1) {
       const bool apply_offset = (ofs != nullptr) && (&currkey != actkey) &&
                                 (*dependent)[currkey_i];
 
-      if (currkey.data && (currkey.totelem == bm->totvert)) {
+      if (currkey.data && (currkey.totelem == bm.totvert)) {
         /* Use memory in-place. */
       }
       else {
         /* All values are written below, so the old data doesn't have to be copied. */
-        BLI_assert(key->elemsize == sizeof(float3));
+        BLI_assert(key.elemsize == sizeof(float3));
         MEM_delete(static_cast<float3 *>(currkey.data));
-        currkey.data = MEM_new_array_uninitialized<float3>(bm->totvert, __func__);
-        currkey.totelem = bm->totvert;
+        currkey.data = MEM_new_array_uninitialized<float3>(bm.totvert, __func__);
+        currkey.totelem = bm.totvert;
       }
       currkey_data = static_cast<float (*)[3]>(currkey.data);
 
       int i;
-      BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, i) {
         float *co_orig = static_cast<float *> BM_ELEM_CD_GET_VOID_P(eve, cd_shape_offset);
 
         if (&currkey == actkey) {
           copy_v3_v3(currkey_data[i], eve->co);
 
           if (update_vertex_coords_from_refkey) {
-            BLI_assert(actkey != key->refkey);
+            BLI_assert(actkey != key.refkey);
             keyi = BM_ELEM_CD_GET_INT(eve, cd_shape_keyindex_offset);
             if (keyi != ORIGINDEX_NONE) {
-              float *co_refkey = static_cast<float *> BM_ELEM_CD_GET_VOID_P(
+              const float *co_refkey = static_cast<float *> BM_ELEM_CD_GET_VOID_P(
                   eve, cd_shape_offset_refkey);
               copy_v3_v3(positions[i], co_refkey);
             }
@@ -1056,10 +1051,10 @@ static void bm_to_mesh_shape(BMesh *bm,
       }
 
       currkey_data = static_cast<float (*)[3]>(
-          MEM_new_uninitialized(key->elemsize * bm->totvert, "currkey->data"));
+          MEM_new_uninitialized(key.elemsize * bm.totvert, "currkey->data"));
 
       int i;
-      BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+      BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, i) {
 
         if ((currkey.data != nullptr) && (cd_shape_keyindex_offset != -1) &&
             ((keyi = BM_ELEM_CD_GET_INT(eve, cd_shape_keyindex_offset)) != ORIGINDEX_NONE) &&
@@ -1079,7 +1074,7 @@ static void bm_to_mesh_shape(BMesh *bm,
         }
       }
 
-      currkey.totelem = bm->totvert;
+      currkey.totelem = bm.totvert;
       if (currkey.data) {
         MEM_delete_void(currkey.data);
       }
@@ -1095,22 +1090,22 @@ static void bm_to_mesh_shape(BMesh *bm,
 static void assert_bmesh_has_no_mesh_only_attributes(const BMesh &bm)
 {
   (void)bm; /* Unused in the release builds. */
-  BLI_assert(!CustomData_has_layer_named(&bm.vdata, CD_PROP_FLOAT3, "position"));
-  BLI_assert(!CustomData_has_layer_named(&bm.ldata, CD_PROP_FLOAT3, ".corner_vert"));
-  BLI_assert(!CustomData_has_layer_named(&bm.ldata, CD_PROP_FLOAT3, ".corner_edge"));
+  BLI_assert(!CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT3, "position"));
+  BLI_assert(!CustomData_has_layer_named(bm.ldata, CD_PROP_FLOAT3, ".corner_vert"));
+  BLI_assert(!CustomData_has_layer_named(bm.ldata, CD_PROP_FLOAT3, ".corner_edge"));
 
   /* The "hide" attributes are stored as flags on #BMesh. */
-  BLI_assert(!CustomData_has_layer_named(&bm.vdata, CD_PROP_BOOL, ".hide_vert"));
-  BLI_assert(!CustomData_has_layer_named(&bm.edata, CD_PROP_BOOL, ".hide_edge"));
-  BLI_assert(!CustomData_has_layer_named(&bm.pdata, CD_PROP_BOOL, ".hide_poly"));
+  BLI_assert(!CustomData_has_layer_named(bm.vdata, CD_PROP_BOOL, ".hide_vert"));
+  BLI_assert(!CustomData_has_layer_named(bm.edata, CD_PROP_BOOL, ".hide_edge"));
+  BLI_assert(!CustomData_has_layer_named(bm.pdata, CD_PROP_BOOL, ".hide_poly"));
   /* The "selection" attributes are stored as flags on #BMesh. */
-  BLI_assert(!CustomData_has_layer_named(&bm.vdata, CD_PROP_BOOL, ".select_vert"));
-  BLI_assert(!CustomData_has_layer_named(&bm.edata, CD_PROP_BOOL, ".select_edge"));
-  BLI_assert(!CustomData_has_layer_named(&bm.pdata, CD_PROP_BOOL, ".select_poly"));
+  BLI_assert(!CustomData_has_layer_named(bm.vdata, CD_PROP_BOOL, ".select_vert"));
+  BLI_assert(!CustomData_has_layer_named(bm.edata, CD_PROP_BOOL, ".select_edge"));
+  BLI_assert(!CustomData_has_layer_named(bm.pdata, CD_PROP_BOOL, ".select_poly"));
 }
 
 static void bmesh_to_mesh_calc_object_remap(Main &bmain,
-                                            Mesh &mesh,
+                                            const Mesh &mesh,
                                             BMesh &bm,
                                             const int old_totvert)
 {
@@ -1118,7 +1113,7 @@ static void bmesh_to_mesh_calc_object_remap(Main &bmain,
   if (objects.is_empty()) {
     return;
   }
-  bke::mesh_remap_object_vert_indices(objects, mesh, bm_to_mesh_vertex_map(&bm, old_totvert));
+  bke::mesh_remap_object_vert_indices(objects, mesh, bm_to_mesh_vertex_map(bm, old_totvert));
 }
 
 struct BMeshToMeshLayerInfo {
@@ -1139,7 +1134,7 @@ static Vector<BMeshToMeshLayerInfo> bm_to_mesh_copy_info_calc(const CustomData &
                                                               Mesh &mesh)
 {
   bke::AttributeStorage &storage = mesh.attribute_storage.wrap();
-  CustomData &mesh_data = get_mesh_custom_data(mesh, domain);
+  const CustomData &mesh_data = get_mesh_custom_data(mesh, domain);
   Vector<BMeshToMeshLayerInfo> infos;
   std::array<int, CD_NUMTYPES> per_type_index;
   per_type_index.fill(0);
@@ -1148,8 +1143,8 @@ static Vector<BMeshToMeshLayerInfo> bm_to_mesh_copy_info_calc(const CustomData &
     const eCustomDataType type = eCustomDataType(mesh_layer.type);
     const int bm_layer_index =
         mesh_layer.name[0] == '\0' ?
-            CustomData_get_layer_index_n(&bm_data, type, per_type_index[type]) :
-            CustomData_get_named_layer_index(&bm_data, type, mesh_layer.name);
+            CustomData_get_layer_index_n(bm_data, type, per_type_index[type]) :
+            CustomData_get_named_layer_index(bm_data, type, mesh_layer.name);
 
     /* Skip layers that don't exist in `bm_data` or are explicitly set to not be
      * copied. The layers are either set separately or shouldn't exist on the mesh. */
@@ -1165,7 +1160,7 @@ static Vector<BMeshToMeshLayerInfo> bm_to_mesh_copy_info_calc(const CustomData &
     info.type = type;
     info.bmesh_offset = bm_layer.offset;
     info.mesh_data = mesh_layer.data;
-    info.elem_size = CustomData_get_elem_size(&mesh_layer);
+    info.elem_size = CustomData_get_elem_size(mesh_layer);
     infos.append(info);
 
     per_type_index[type]++;
@@ -1175,7 +1170,7 @@ static Vector<BMeshToMeshLayerInfo> bm_to_mesh_copy_info_calc(const CustomData &
       continue;
     }
     const eCustomDataType cd_type = *bke::attr_type_to_custom_data_type(attr.data_type());
-    const int bm_layer_index = CustomData_get_named_layer_index(&bm_data, cd_type, attr.name());
+    const int bm_layer_index = CustomData_get_named_layer_index(bm_data, cd_type, attr.name());
     if (bm_layer_index == -1) {
       continue;
     }
@@ -1250,11 +1245,11 @@ static void bm_face_loop_table_build(BMesh &bm,
 {
   const CustomData &ldata = bm.ldata;
   Vector<int> pin_layers;
-  for (const int i : IndexRange(CustomData_number_of_layers(&ldata, CD_PROP_FLOAT2))) {
-    char const *layer_name = CustomData_get_layer_name(&ldata, CD_PROP_FLOAT2, i);
+  for (const int i : IndexRange(CustomData_number_of_layers(ldata, CD_PROP_FLOAT2))) {
+    char const *layer_name = CustomData_get_layer_name(ldata, CD_PROP_FLOAT2, i);
     char sub_layer_name[MAX_CUSTOMDATA_LAYER_NAME];
     auto add_bool_layer = [&](Vector<int> &layers, const StringRef name) {
-      const int layer_index = CustomData_get_named_layer_index(&ldata, CD_PROP_BOOL, name);
+      const int layer_index = CustomData_get_named_layer_index(ldata, CD_PROP_BOOL, name);
       if (layer_index != -1) {
         layers.append(layer_index);
       }
@@ -1490,7 +1485,7 @@ static void bm_to_mesh_faces(Mesh &mesh,
                              MutableSpan<bool> uv_select_face,
                              MutableSpan<int> material_indices)
 {
-  BKE_mesh_face_offsets_ensure_alloc(&mesh);
+  BKE_mesh_face_offsets_ensure_alloc(mesh);
 
   MutableSpan<int> dst_face_offsets = mesh.face_offsets_for_write();
 
@@ -1557,9 +1552,9 @@ static void add_bm_cd_to_mesh(const BMesh &bm,
       if ((CD_TYPE_AS_MASK(cd_type) & cd_type_mask) == 0) {
         continue;
       }
-      CustomData_add_layer_named(&mesh_data, cd_type, CD_CONSTRUCT, domain_size, layer.name);
+      CustomData_add_layer_named(mesh_data, cd_type, CD_CONSTRUCT, domain_size, layer.name);
       if (layer.type == CD_MDISPS && layer.flag & CD_FLAG_EXTERNAL) {
-        const int new_layer_i = CustomData_get_layer_index(&mesh_data, layer.type);
+        const int new_layer_i = CustomData_get_layer_index(mesh_data, layer.type);
         BLI_assert(new_layer_i != -1);
         CustomDataLayer &new_layer = mesh_data.layers[new_layer_i];
         new_layer.flag = layer.flag;
@@ -1616,7 +1611,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
     mesh->attributes_active_index = -1;
   }
 
-  BKE_mesh_clear_geometry(mesh);
+  BKE_mesh_clear_geometry(*mesh);
 
   mesh->verts_num = bm->totvert;
   mesh->edges_num = bm->totedge;
@@ -1626,7 +1621,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
   mesh->act_face = -1;
 
   /* Will have been cleared when clearing geometry. */
-  const bool need_uv_select = CustomData_has_layer(&bm->ldata, CD_PROP_FLOAT2);
+  const bool need_uv_select = CustomData_has_layer(bm->ldata, CD_PROP_FLOAT2);
   if (need_uv_select & bm->uv_select_sync_valid) {
     mesh->flag |= ME_FLAG_UV_SELECT_SYNC_VALID;
   }
@@ -1676,7 +1671,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
 
   {
     CustomData_MeshMasks mask = CD_MASK_MESH;
-    CustomData_MeshMasks_update(&mask, &params->cd_mask_extra);
+    CustomData_MeshMasks_update(mask, params->cd_mask_extra);
 
     const CustomData &bm_data = get_bm_custom_data(*bm, AttrDomain::Corner);
     CustomData &mesh_data = get_mesh_custom_data(*mesh, AttrDomain::Corner);
@@ -1690,11 +1685,11 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
     add_bm_cd_to_mesh(*bm, bke::AttrDomain::Corner, mask.lmask, *mesh);
   }
 
-  if (const char *name = CustomData_get_active_layer_name(&bm->ldata, CD_PROP_FLOAT2)) {
+  if (const char *name = CustomData_get_active_layer_name(bm->ldata, CD_PROP_FLOAT2)) {
     MEM_SAFE_DELETE(mesh->active_uv_map_attribute);
     mesh->active_uv_map_attribute = BLI_strdup(name);
   }
-  if (const char *name = CustomData_get_render_layer_name(&bm->ldata, CD_PROP_FLOAT2)) {
+  if (const char *name = CustomData_get_render_layer_name(bm->ldata, CD_PROP_FLOAT2)) {
     MEM_SAFE_DELETE(mesh->default_uv_map_attribute);
     mesh->default_uv_map_attribute = BLI_strdup(name);
   }
@@ -1785,7 +1780,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
                          hide_vert.span);
         if (mesh->key) {
           bm_to_mesh_shape(
-              bm, mesh->key, mesh->vert_positions_for_write(), params->active_shapekey_to_mvert);
+              *bm, *mesh->key, mesh->vert_positions_for_write(), params->active_shapekey_to_mvert);
         }
       },
       [&]() {
@@ -1820,7 +1815,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
                          uv_select_vert.span,
                          uv_select_edge.span);
         /* Topology could be changed, ensure #CD_MDISPS are ok. */
-        multires_topology_changed(mesh);
+        multires_topology_changed(*mesh);
         for (const int i : loop_layers_not_to_copy) {
           bm->ldata.layers[i].flag &= ~CD_FLAG_NOCOPY;
         }
@@ -1860,8 +1855,7 @@ void BM_mesh_bm_to_me(Main *bmain, BMesh *bm, Mesh *mesh, const BMeshToMeshParam
         if (params->update_shapekey_indices) {
           /* We have written a new shape key, if this mesh is _not_ going to be freed,
            * update the shape key indices to match the newly updated. */
-          const int cd_shape_keyindex_offset = CustomData_get_offset(&bm->vdata,
-                                                                     CD_SHAPE_KEYINDEX);
+          const int cd_shape_keyindex_offset = CustomData_get_offset(bm->vdata, CD_SHAPE_KEYINDEX);
           if (cd_shape_keyindex_offset != -1) {
             BMIter iter;
             BMVert *vert;
@@ -1916,7 +1910,7 @@ static void mesh_bm_to_me_compact(BMesh &bm,
   BLI_assert(mesh.verts_num == 0);
 
   /* Just in case, clear the derived geometry caches from the input mesh. */
-  BKE_mesh_runtime_clear_geometry(&mesh);
+  BKE_mesh_runtime_clear_geometry(mesh);
 
   mesh.verts_num = bm.totvert;
   mesh.edges_num = bm.totedge;
@@ -1926,7 +1920,7 @@ static void mesh_bm_to_me_compact(BMesh &bm,
 
   /* Will have been cleared when clearing geometry. */
   const bool need_uv_select = !only_select_and_hide &&
-                              CustomData_has_layer(&bm.ldata, CD_PROP_FLOAT2);
+                              CustomData_has_layer(bm.ldata, CD_PROP_FLOAT2);
   if (need_uv_select && bm.uv_select_sync_valid) {
     mesh.flag |= ME_FLAG_UV_SELECT_SYNC_VALID;
   }
@@ -2002,12 +1996,12 @@ static void mesh_bm_to_me_compact(BMesh &bm,
     add_bm_cd_to_mesh(bm, bke::AttrDomain::Face, mask_final.pmask, mesh);
     add_bm_cd_to_mesh(bm, bke::AttrDomain::Corner, mask_final.lmask, mesh);
 
-    if (const char *name = CustomData_get_active_layer_name(&bm.ldata, CD_PROP_FLOAT2)) {
+    if (const char *name = CustomData_get_active_layer_name(bm.ldata, CD_PROP_FLOAT2)) {
       MEM_SAFE_DELETE(mesh.active_uv_map_attribute);
       mesh.active_uv_map_attribute = BLI_strdup(name);
     }
 
-    if (const char *name = CustomData_get_render_layer_name(&bm.ldata, CD_PROP_FLOAT2)) {
+    if (const char *name = CustomData_get_render_layer_name(bm.ldata, CD_PROP_FLOAT2)) {
       MEM_SAFE_DELETE(mesh.default_uv_map_attribute);
       mesh.default_uv_map_attribute = BLI_strdup(name);
     }
@@ -2161,7 +2155,7 @@ void BM_mesh_bm_to_me_for_eval(BMesh &bm, Mesh &mesh, const CustomData_MeshMasks
    * e.g. for applying modifiers or the like. */
   CustomData_MeshMasks mask = CD_MASK_DERIVEDMESH;
   if (cd_mask_extra != nullptr) {
-    CustomData_MeshMasks_update(&mask, cd_mask_extra);
+    CustomData_MeshMasks_update(mask, *cd_mask_extra);
   }
   mask.vmask &= ~CD_MASK_SHAPEKEY;
 

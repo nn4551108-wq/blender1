@@ -69,7 +69,7 @@ class PixelBitmapDrawer {
             const void *rect,
             float scale_x,
             float scale_y,
-            const float color[4]);
+            const float color[4]) const;
 
  private:
   void init_vertex_attributes();
@@ -78,7 +78,7 @@ class PixelBitmapDrawer {
 /**
  * Draw the image buffer, with the given display transform parameters.
  */
-void ED_draw_imbuf(const ImBuf *ibuf,
+void ED_draw_imbuf(const ImBuf &ibuf,
                    float x,
                    float y,
                    bool use_filter,
@@ -89,8 +89,8 @@ void ED_draw_imbuf(const ImBuf *ibuf,
 /**
  * Draw the image buffer, using display transform parameters from the context.
  */
-void ED_draw_imbuf_ctx(const bContext *C,
-                       const ImBuf *ibuf,
+void ED_draw_imbuf_ctx(const bContext &C,
+                       const ImBuf &ibuf,
                        float x,
                        float y,
                        bool use_filter,
@@ -101,6 +101,6 @@ void ED_draw_imbuf_ctx(const bContext *C,
  * Don't move to `GPU_immediate_util.hh`
  * because this uses user-preferences and isn't very low level.
  */
-void immDrawBorderCorners(unsigned int pos, const rcti *border, float zoomx, float zoomy);
+void immDrawBorderCorners(unsigned int pos, const rcti &border, float zoomx, float zoomy);
 
 }  // namespace blender

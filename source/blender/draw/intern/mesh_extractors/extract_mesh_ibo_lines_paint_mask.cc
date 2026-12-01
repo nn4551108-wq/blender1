@@ -29,8 +29,8 @@ gpu::IndexBufPtr extract_lines_paint_mask(const MeshRenderData &mr)
 
   GPUIndexBufBuilder builder;
   const int max_index = mr.corners_num;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, mr.edges_num, max_index);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES, mr.edges_num, max_index);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
 
   BLI_bitmap *select_map = BLI_BITMAP_NEW(mr.edges_num, __func__);
   threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
@@ -67,7 +67,7 @@ gpu::IndexBufPtr extract_lines_paint_mask(const MeshRenderData &mr)
   });
 
   MEM_delete(select_map);
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, true));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, true));
 }
 
 gpu::IndexBufPtr extract_lines_paint_mask_subdiv(const MeshRenderData &mr,
@@ -86,8 +86,8 @@ gpu::IndexBufPtr extract_lines_paint_mask_subdiv(const MeshRenderData &mr,
 
   GPUIndexBufBuilder builder;
   const int max_index = subdiv_cache.num_subdiv_loops;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_edges, max_index);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_edges, max_index);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
 
   BLI_bitmap *select_map = BLI_BITMAP_NEW(mr.edges_num, __func__);
   const int quads_num = subdiv_cache.num_subdiv_quads;
@@ -132,7 +132,7 @@ gpu::IndexBufPtr extract_lines_paint_mask_subdiv(const MeshRenderData &mr,
   });
 
   MEM_delete(select_map);
-  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, true));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, true));
 }
 
 }  // namespace blender::draw

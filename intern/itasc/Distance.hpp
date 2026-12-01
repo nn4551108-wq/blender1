@@ -23,7 +23,7 @@ protected:
     virtual void updateKinematics(const Timestamp& timestamp);
     virtual void pushCache(const Timestamp& timestamp);
     virtual void updateJacobian();
-    virtual bool initialise(Frame& init_pose);
+    virtual bool initialise(const Frame& init_pose);
 	virtual void initCache(Cache *_cache);
     virtual void updateControlOutput(const Timestamp& timestamp);
 	virtual bool closeLoop();
@@ -39,7 +39,7 @@ public:
 	virtual const ConstraintValues* getControlParameters(unsigned int* _nvalues);
 
 private:
-	bool computeChi(Frame& pose);
+	bool computeChi(const Frame& pose);
     KDL::Chain m_chain;
     KDL::ChainFkSolverPos_recursive* m_fksolver;
     KDL::ChainJntToJacSolver* m_jacsolver;

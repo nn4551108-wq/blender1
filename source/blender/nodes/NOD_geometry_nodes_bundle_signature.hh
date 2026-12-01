@@ -26,7 +26,7 @@ struct BundleSignature {
   };
 
   struct ItemKeyGetter {
-    StringRefNull operator()(const Item &item)
+    StringRefNull operator()(const Item &item) const
     {
       return item.key;
     }
@@ -44,7 +44,7 @@ struct BundleSignature {
   static BundleSignature from_separate_bundle_node(const bNode &node,
                                                    bool allow_auto_structure_type);
 
-  void set_auto_structure_types();
+  void set_auto_structure_types() const;
 };
 
 /**

@@ -40,11 +40,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveSetHandles *data = MEM_new<NodeGeometryCurveSetHandles>(__func__);
+  NodeGeometryCurveSetHandles &data = *MEM_new<NodeGeometryCurveSetHandles>(__func__);
 
-  data->handle_type = GEO_NODE_CURVE_HANDLE_AUTO;
-  data->mode = GEO_NODE_CURVE_HANDLE_LEFT | GEO_NODE_CURVE_HANDLE_RIGHT;
-  node->storage = data;
+  data.handle_type = GEO_NODE_CURVE_HANDLE_AUTO;
+  data.mode = GEO_NODE_CURVE_HANDLE_LEFT | GEO_NODE_CURVE_HANDLE_RIGHT;
+  node->storage = &data;
 }
 
 static HandleType handle_type_from_input_type(GeometryNodeCurveHandleType type)
@@ -108,7 +108,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       has_curves = true;
       const AttributeAccessor attributes = curves.attributes();
       if (!attributes.contains("handle_type_left") || !attributes.contains("handle_type_right")) {
@@ -130,7 +130,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCurveSetHandles"_ustr, GEO_NODE_CURVE_SET_HANDLE_TYPE);
+  geo_node_type_base(ntype, "GeometryNodeCurveSetHandles"_ustr, GEO_NODE_CURVE_SET_HANDLE_TYPE);
   ntype.ui_name = "Set Handle Type";
   ntype.ui_description = "Set the handle type for the control points of a Bézier curve";
   ntype.enum_name_legacy = "CURVE_SET_HANDLES";

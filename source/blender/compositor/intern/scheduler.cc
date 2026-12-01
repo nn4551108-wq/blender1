@@ -401,7 +401,7 @@ static Stack<const bNode *> get_output_nodes(const Context &context,
   const bNode *output_node = node_group.group_output_node();
   if (!zone && output_node && !output_node->is_muted()) {
     for (const bNodeSocket *input : output_node->input_sockets()) {
-      if (!is_socket_available(input)) {
+      if (!is_socket_available(*input)) {
         continue;
       }
 
@@ -433,7 +433,7 @@ static Vector<const bNode *> find_node_dependency_nodes(const Context &context,
 
   VectorSet<const bNode *> dependency_nodes;
   for (const bNodeSocket *input : node.input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 
@@ -568,11 +568,12 @@ static Vector<const bNode *> find_dependency_nodes(const Context &context,
  *   implementation because it rarely affects the output and is done by very few nodes.
  * - The compiler may decide to compiler the schedule differently depending on runtime information
  *   which we can merely speculate at scheduling-time as described above. */
-static Map<const bNode *, int> compute_number_of_needed_buffers(const Context &context,
-                                                                const bNodeTree &node_group,
-                                                                Stack<const bNode *> &output_nodes,
-                                                                SocketResultFn socket_result_fn,
-                                                                const bke::bNodeTreeZone *zone)
+static Map<const bNode *, int> compute_number_of_needed_buffers(
+    const Context &context,
+    const bNodeTree &node_group,
+    const Stack<const bNode *> &output_nodes,
+    SocketResultFn socket_result_fn,
+    const bke::bNodeTreeZone *zone)
 {
   Map<const bNode *, int> needed_buffers;
 
@@ -634,7 +635,7 @@ static Map<const bNode *, int> compute_number_of_needed_buffers(const Context &c
     /* Compute the number of buffers that will be computed/output by this node. */
     int number_of_output_buffers = 0;
     for (const bNodeSocket *output : node.output_sockets()) {
-      if (!is_socket_available(output)) {
+      if (!is_socket_available(*output)) {
         continue;
       }
 

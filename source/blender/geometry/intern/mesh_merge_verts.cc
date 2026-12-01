@@ -231,7 +231,7 @@ static IndexMask find_collapsed_and_weld_edges(const Span<int2> edges,
                                                const Span<bool> vert_affected,
                                                IndexMaskMemory &memory,
                                                MutableSpan<int> r_edge_src_to_target,
-                                               int *r_collapsed_edges_num)
+                                               int &r_collapsed_edges_num)
 {
   const IndexMask affected_edges = IndexMask::from_predicate(
       edges.index_range(),
@@ -251,7 +251,7 @@ static IndexMask find_collapsed_and_weld_edges(const Span<int2> edges,
 
   array_utils::fill_index_range<int>(edges.index_range(), r_edge_src_to_target);
   index_mask::masked_fill(r_edge_src_to_target, ELEM_COLLAPSED, collapsed_edges);
-  *r_collapsed_edges_num = collapsed_edges.size();
+  r_collapsed_edges_num = collapsed_edges.size();
   return weld_edges;
 }
 
@@ -335,9 +335,9 @@ static int find_duplicate_edges(const Span<int2> edges,
  */
 static void weld_face_corner_ctx_alloc(const OffsetIndices<int> faces,
                                        const Span<int> corner_verts,
-                                       WeldMesh *r_weld_mesh)
+                                       WeldMesh &r_weld_mesh)
 {
-  const Span<bool> vert_affected = r_weld_mesh->vert_affected;
+  const Span<bool> vert_affected = r_weld_mesh.vert_affected;
 
   IndexMaskMemory memory;
   const IndexMask affected_faces = IndexMask::from_predicate(
@@ -406,32 +406,32 @@ static void weld_face_corner_ctx_alloc(const OffsetIndices<int> faces,
                           OUT_OF_CONTEXT,
                           affected_faces.complement(faces.index_range(), memory));
 
-  r_weld_mesh->weld_faces = std::move(weld_faces);
-  r_weld_mesh->new_faces_num = 0;
-  r_weld_mesh->corner_next = std::move(corner_next);
-  r_weld_mesh->face_to_weld_face = std::move(face_to_weld_face);
+  r_weld_mesh.weld_faces = std::move(weld_faces);
+  r_weld_mesh.new_faces_num = 0;
+  r_weld_mesh.corner_next = std::move(corner_next);
+  r_weld_mesh.face_to_weld_face = std::move(face_to_weld_face);
 }
 
 /** Split faces that contain the same vertex multiple times after merging into separate faces. */
 static void weld_face_split_recursive(int face_size,
                                       const Span<int> corner_verts,
-                                      WeldFace *r_wp,
-                                      WeldMesh *r_weld_mesh,
+                                      WeldFace &r_wp,
+                                      WeldMesh &r_weld_mesh,
                                       RemovedFacesAndCorners &r_removed)
 {
   if (face_size < 3) {
     return;
   }
 
-  const Span<int> vert_src_to_target = r_weld_mesh->vert_src_to_target;
-  const Span<bool> vert_affected = r_weld_mesh->vert_affected;
-  MutableSpan<int> corner_next = r_weld_mesh->corner_next;
+  const Span<int> vert_src_to_target = r_weld_mesh.vert_src_to_target;
+  const Span<bool> vert_affected = r_weld_mesh.vert_affected;
+  MutableSpan<int> corner_next = r_weld_mesh.corner_next;
 
   int removed_corners_num = 0;
 
-  int corner_end = r_wp->corner_end;
+  int corner_end = r_wp.corner_end;
   int corner_a_prev = corner_end;
-  int corner_a = r_wp->corner_start;
+  int corner_a = r_wp.corner_start;
   do {
     const int vert_a = vert_src_to_target[corner_verts[corner_a]];
     if (!vert_affected[vert_a]) {
@@ -463,7 +463,7 @@ static void weld_face_split_recursive(int face_size,
         /* All corners are "collapsed". */
         removed_corners_num += 4;
         dist_b = 0;
-        r_wp->face_dst = ELEM_COLLAPSED;
+        r_wp.face_dst = ELEM_COLLAPSED;
         r_removed.faces += 1;
         r_removed.corners += removed_corners_num;
         /* Since all the corners are collapsed, avoid iterating through them.
@@ -473,8 +473,8 @@ static void weld_face_split_recursive(int face_size,
       else {
         corner_next[corner_a_prev] = corner_b;
         corner_next[lb_prev] = corner_a;
-        if (r_wp->corner_start == corner_a) {
-          r_wp->corner_start = corner_b;
+        if (r_wp.corner_start == corner_a) {
+          r_wp.corner_start = corner_b;
         }
 
         if (dist_a == 2) {
@@ -483,22 +483,22 @@ static void weld_face_split_recursive(int face_size,
         else if (dist_b == 2) {
           removed_corners_num += 2;
 
-          r_wp->corner_start = corner_a;
-          r_wp->corner_end = corner_end = lb_prev;
+          r_wp.corner_start = corner_a;
+          r_wp.corner_end = corner_end = lb_prev;
 
           face_size = dist_a;
           break;
         }
         else {
-          r_weld_mesh->weld_faces.increase_size_by_unchecked(1);
-          r_weld_mesh->new_faces_num++;
+          r_weld_mesh.weld_faces.increase_size_by_unchecked(1);
+          r_weld_mesh.new_faces_num++;
 
-          WeldFace *new_test = &r_weld_mesh->weld_faces.last();
-          new_test->face_dst = OUT_OF_CONTEXT;
-          new_test->face_src = r_wp->face_src;
-          new_test->corner_start = corner_a;
-          new_test->corner_end = lb_prev;
-          new_test->corners_num = dist_a;
+          WeldFace &new_test = r_weld_mesh.weld_faces.last();
+          new_test.face_dst = OUT_OF_CONTEXT;
+          new_test.face_src = r_wp.face_src;
+          new_test.corner_start = corner_a;
+          new_test.corner_end = lb_prev;
+          new_test.corners_num = dist_a;
           weld_face_split_recursive(dist_a, corner_verts, new_test, r_weld_mesh, r_removed);
         }
 
@@ -521,9 +521,9 @@ static void weld_face_split_recursive(int face_size,
   } while (corner_a != corner_end);
 
   r_removed.corners += removed_corners_num;
-  r_wp->corners_num = face_size;
+  r_wp.corners_num = face_size;
 #ifdef USE_WELD_DEBUG
-  weld_assert_face_no_vert_repetition(*r_wp, *r_weld_mesh);
+  weld_assert_face_no_vert_repetition(r_wp, r_weld_mesh);
 #endif
 }
 
@@ -584,25 +584,25 @@ static int collapse_weld_face(const Span<int> corner_edges,
 static void weld_face_corner_ctx_setup_collapsed_and_split(const Span<int> corner_verts,
                                                            const Span<int> corner_edges,
                                                            const int remaining_edge_ctx_num,
-                                                           WeldMesh *r_weld_mesh)
+                                                           WeldMesh &r_weld_mesh)
 {
   if (remaining_edge_ctx_num == 0) {
     int removed_corners_num = 0;
-    for (WeldFace &weld_face : r_weld_mesh->weld_faces) {
+    for (WeldFace &weld_face : r_weld_mesh.weld_faces) {
       removed_corners_num += weld_face.corners_num;
       weld_face.face_dst = ELEM_COLLAPSED;
     }
-    r_weld_mesh->removed_faces_num = r_weld_mesh->weld_faces.size();
-    r_weld_mesh->removed_corners_num = removed_corners_num;
+    r_weld_mesh.removed_faces_num = r_weld_mesh.weld_faces.size();
+    r_weld_mesh.removed_corners_num = removed_corners_num;
     return;
   }
 
   /* Splitting adds new faces at the end of the vector, which has enough space reserved already, so
    * the existing faces aren't reallocated. Only the faces that already exist are visited here. */
-  WeldFace *weld_faces = r_weld_mesh->weld_faces.data();
-  const IndexRange weld_faces_src_range = r_weld_mesh->weld_faces.index_range();
-  const Span<int> edge_src_to_target = r_weld_mesh->edge_src_to_target;
-  MutableSpan<int> corner_next = r_weld_mesh->corner_next;
+  WeldFace *weld_faces = r_weld_mesh.weld_faces.data();
+  const IndexRange weld_faces_src_range = r_weld_mesh.weld_faces.index_range();
+  const Span<int> edge_src_to_target = r_weld_mesh.edge_src_to_target;
+  MutableSpan<int> corner_next = r_weld_mesh.corner_next;
 
   /* Only faces with at least 6 corners can be split into two new faces with at least 3 corners.
    * All other faces are processed in parallel. Faces that may be split are split afterwards on a
@@ -618,7 +618,7 @@ static void weld_face_corner_ctx_setup_collapsed_and_split(const Span<int> corne
               corner_edges, edge_src_to_target, weld_faces[i], corner_next, removed);
           if (face_size > 0 && face_size < min_split_face_size) {
             weld_face_split_recursive(
-                face_size, corner_verts, &weld_faces[i], r_weld_mesh, removed);
+                face_size, corner_verts, weld_faces[i], r_weld_mesh, removed);
           }
         }
         return removed;
@@ -629,28 +629,28 @@ static void weld_face_corner_ctx_setup_collapsed_and_split(const Span<int> corne
     WeldFace &weld_face = weld_faces[i];
     if (weld_face.face_dst == OUT_OF_CONTEXT && weld_face.corners_num >= min_split_face_size) {
       weld_face_split_recursive(
-          weld_face.corners_num, corner_verts, &weld_face, r_weld_mesh, removed);
+          weld_face.corners_num, corner_verts, weld_face, r_weld_mesh, removed);
     }
   }
 
-  r_weld_mesh->removed_faces_num = removed.faces;
-  r_weld_mesh->removed_corners_num = removed.corners;
+  r_weld_mesh.removed_faces_num = removed.faces;
+  r_weld_mesh.removed_corners_num = removed.corners;
 
 #ifdef USE_WELD_DEBUG
   weld_assert_removed_faces_and_corners_num(
-      *r_weld_mesh, r_weld_mesh->removed_faces_num, r_weld_mesh->removed_corners_num);
+      r_weld_mesh, r_weld_mesh.removed_faces_num, r_weld_mesh.removed_corners_num);
 #endif
 }
 
-static void weld_face_find_doubles(const Span<int> corner_verts, WeldMesh *r_weld_mesh)
+static void weld_face_find_doubles(const Span<int> corner_verts, WeldMesh &r_weld_mesh)
 {
-  if (r_weld_mesh->removed_faces_num == r_weld_mesh->weld_faces.size()) {
+  if (r_weld_mesh.removed_faces_num == r_weld_mesh.weld_faces.size()) {
     return;
   }
 
-  MutableSpan<WeldFace> weld_faces = r_weld_mesh->weld_faces;
-  const Span<int> vert_src_to_target = r_weld_mesh->vert_src_to_target;
-  const Span<int> corner_next = r_weld_mesh->corner_next;
+  MutableSpan<WeldFace> weld_faces = r_weld_mesh.weld_faces;
+  const Span<int> vert_src_to_target = r_weld_mesh.vert_src_to_target;
+  const Span<int> corner_next = r_weld_mesh.corner_next;
 
   IndexMaskMemory memory;
   const IndexMask remaining_faces = IndexMask::from_predicate(
@@ -681,13 +681,13 @@ static void weld_face_find_doubles(const Span<int> corner_verts, WeldMesh *r_wel
   duplicate_faces.foreach_index([&](const int i) { weld_faces[i].face_dst = ELEM_DUPLICATE; },
                                 exec_mode::grain_size(4096));
 
-  r_weld_mesh->removed_faces_num += duplicate_faces.size();
-  r_weld_mesh->removed_corners_num += offset_indices::sum_group_sizes(face_offsets,
-                                                                      duplicate_faces);
+  r_weld_mesh.removed_faces_num += duplicate_faces.size();
+  r_weld_mesh.removed_corners_num += offset_indices::sum_group_sizes(face_offsets,
+                                                                     duplicate_faces);
 
 #ifdef USE_WELD_DEBUG
   weld_assert_removed_faces_and_corners_num(
-      *r_weld_mesh, r_weld_mesh->removed_faces_num, r_weld_mesh->removed_corners_num);
+      r_weld_mesh, r_weld_mesh.removed_faces_num, r_weld_mesh.removed_corners_num);
 #endif
 }
 
@@ -704,7 +704,7 @@ static void weld_mesh_context_create(const Mesh &mesh,
                                      const Span<int> vert_src_to_target,
                                      const Span<bool> vert_affected,
                                      const int removed_verts_num,
-                                     WeldMesh *r_weld_mesh)
+                                     WeldMesh &r_weld_mesh)
 {
   PRF_scope(ProfileCategory::Default);
   const Span<int2> edges = mesh.edges();
@@ -712,16 +712,16 @@ static void weld_mesh_context_create(const Mesh &mesh,
   const Span<int> corner_verts = mesh.corner_verts();
   const Span<int> corner_edges = mesh.corner_edges();
 
-  r_weld_mesh->removed_verts_num = removed_verts_num;
+  r_weld_mesh.removed_verts_num = removed_verts_num;
 
-  r_weld_mesh->edge_src_to_target.reinitialize(edges.size());
-  r_weld_mesh->vert_src_to_target = vert_src_to_target;
-  r_weld_mesh->vert_affected = vert_affected;
+  r_weld_mesh.edge_src_to_target.reinitialize(edges.size());
+  r_weld_mesh.vert_src_to_target = vert_src_to_target;
+  r_weld_mesh.vert_affected = vert_affected;
 
 #ifdef USE_WELD_DEBUG
-  r_weld_mesh->corner_verts = corner_verts;
-  r_weld_mesh->corner_edges = corner_edges;
-  r_weld_mesh->faces = faces;
+  r_weld_mesh.corner_verts = corner_verts;
+  r_weld_mesh.corner_edges = corner_edges;
+  r_weld_mesh.faces = faces;
 #endif
 
   IndexMaskMemory memory;
@@ -730,15 +730,15 @@ static void weld_mesh_context_create(const Mesh &mesh,
                                                              vert_src_to_target,
                                                              vert_affected,
                                                              memory,
-                                                             r_weld_mesh->edge_src_to_target,
-                                                             &collapsed_edges_num);
+                                                             r_weld_mesh.edge_src_to_target,
+                                                             collapsed_edges_num);
   const int removed_double_edges_num = find_duplicate_edges(
-      edges, vert_src_to_target, weld_edges, mesh.verts_num, r_weld_mesh->edge_src_to_target);
+      edges, vert_src_to_target, weld_edges, mesh.verts_num, r_weld_mesh.edge_src_to_target);
 
-  r_weld_mesh->removed_edges_num = collapsed_edges_num + removed_double_edges_num;
+  r_weld_mesh.removed_edges_num = collapsed_edges_num + removed_double_edges_num;
 
 #ifdef USE_WELD_DEBUG
-  weld_assert_removed_edges_num(r_weld_mesh->edge_src_to_target, r_weld_mesh->removed_edges_num);
+  weld_assert_removed_edges_num(r_weld_mesh.edge_src_to_target, r_weld_mesh.removed_edges_num);
 #endif
 
   weld_face_corner_ctx_alloc(faces, corner_verts, r_weld_mesh);
@@ -945,13 +945,13 @@ static void mix_vertex_groups(const Mesh &mesh_src, const MergePropagationMap &m
 static Set<StringRef> get_vertex_group_names(const Mesh &mesh)
 {
   Set<StringRef> names;
-  for (bDeformGroup &group : mesh.vertex_group_names) {
+  for (const bDeformGroup &group : mesh.vertex_group_names) {
     names.add(group.name);
   }
   return names;
 }
 
-static Mesh *create_merged_mesh(const Mesh &mesh,
+static Mesh &create_merged_mesh(const Mesh &mesh,
                                 const Span<int> vert_src_to_target,
                                 const int removed_vertex_count,
                                 const bool do_mix_data,
@@ -974,7 +974,7 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
 
   WeldMesh weld_mesh;
   weld_mesh_context_create(
-      mesh, vert_src_to_target, vert_affected, removed_vertex_count, &weld_mesh);
+      mesh, vert_src_to_target, vert_affected, removed_vertex_count, weld_mesh);
 
   const int dst_verts_num = src_verts_num - weld_mesh.removed_verts_num;
   const int dst_edges_num = src_edges_num - weld_mesh.removed_edges_num;
@@ -982,13 +982,13 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
   const int dst_faces_num = src_faces.size() - weld_mesh.removed_faces_num +
                             weld_mesh.new_faces_num;
 
-  Mesh *result = BKE_mesh_new_nomain(dst_verts_num, dst_edges_num, dst_faces_num, dst_corners_num);
-  BKE_mesh_copy_parameters_for_eval(result, &mesh);
-  MutableSpan<int2> dst_edges = result->edges_for_write();
-  MutableSpan<int> dst_face_offsets = result->face_offsets_for_write();
-  MutableSpan<int> dst_corner_verts = result->corner_verts_for_write();
-  MutableSpan<int> dst_corner_edges = result->corner_edges_for_write();
-  bke::MutableAttributeAccessor dst_attributes = result->attributes_for_write();
+  Mesh &result = BKE_mesh_new_nomain(dst_verts_num, dst_edges_num, dst_faces_num, dst_corners_num);
+  BKE_mesh_copy_parameters_for_eval(result, mesh);
+  MutableSpan<int2> dst_edges = result.edges_for_write();
+  MutableSpan<int> dst_face_offsets = result.face_offsets_for_write();
+  MutableSpan<int> dst_corner_verts = result.corner_verts_for_write();
+  MutableSpan<int> dst_corner_edges = result.corner_edges_for_write();
+  bke::MutableAttributeAccessor dst_attributes = result.attributes_for_write();
 
   /* Vertices. */
 
@@ -1007,13 +1007,13 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
       bke::attribute_filter_with_skip_ref(attribute_filter, vertex_group_names),
       vert_map,
       dst_attributes);
-  mix_vertex_groups(mesh, vert_map, *result);
-  if (CustomData_has_layer(&mesh.vert_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.vert_data, CD_ORIGINDEX)),
+  mix_vertex_groups(mesh, vert_map, result);
+  if (CustomData_has_layer(mesh.vert_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.vert_data, CD_ORIGINDEX)),
                    mesh.verts_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &result->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, result->verts_num)),
-                    result->verts_num);
+                        result.vert_data, CD_ORIGINDEX, CD_CONSTRUCT, result.verts_num)),
+                    result.verts_num);
     array_utils::gather(src, vert_map.dst_to_src.as_span(), dst);
   }
 
@@ -1032,12 +1032,12 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
                           bke::attribute_filter_with_skip_ref(attribute_filter, {".edge_verts"}),
                           edge_map,
                           dst_attributes);
-  if (CustomData_has_layer(&mesh.edge_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.edge_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.edge_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.edge_data, CD_ORIGINDEX)),
                    mesh.edges_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &result->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, result->edges_num)),
-                    result->edges_num);
+                        result.edge_data, CD_ORIGINDEX, CD_CONSTRUCT, result.edges_num)),
+                    result.edges_num);
     array_utils::gather(src, edge_map.dst_to_src.as_span(), dst);
   }
 
@@ -1086,7 +1086,7 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
   if (!dst_face_offsets.is_empty()) {
     offset_indices::accumulate_counts_to_offsets(dst_face_offsets);
   }
-  const OffsetIndices dst_faces = result->faces();
+  const OffsetIndices dst_faces = result.faces();
   BLI_assert(dst_faces.total_size() == dst_corners_num);
 
   /* The source corners merged into a result corner are the corners of the source face with the
@@ -1230,12 +1230,12 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
     }
   });
 
-  if (CustomData_has_layer(&mesh.face_data, CD_ORIGINDEX)) {
-    const Span src(static_cast<const int *>(CustomData_get_layer(&mesh.face_data, CD_ORIGINDEX)),
+  if (CustomData_has_layer(mesh.face_data, CD_ORIGINDEX)) {
+    const Span src(static_cast<const int *>(CustomData_get_layer(mesh.face_data, CD_ORIGINDEX)),
                    mesh.faces_num);
     MutableSpan dst(static_cast<int *>(CustomData_add_layer(
-                        &result->face_data, CD_ORIGINDEX, CD_CONSTRUCT, result->faces_num)),
-                    result->faces_num);
+                        result.face_data, CD_ORIGINDEX, CD_CONSTRUCT, result.faces_num)),
+                    result.faces_num);
     array_utils::gather(
         GSpan(src), kept_src_faces, GMutableSpan(dst.take_front(kept_src_faces.size())));
     dst.slice(dst_new_faces).fill(ORIGINDEX_NONE);
@@ -1248,12 +1248,12 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
       corner_map,
       dst_attributes);
   if (const auto *src = static_cast<const float2 *>(
-          CustomData_get_layer(&mesh.corner_data, CD_ORIGSPACE_MLOOP)))
+          CustomData_get_layer(mesh.corner_data, CD_ORIGSPACE_MLOOP)))
   {
     float2 *dst = static_cast<float2 *>(CustomData_add_layer(
-        &result->corner_data, CD_ORIGSPACE_MLOOP, CD_CONSTRUCT, result->corners_num));
+        result.corner_data, CD_ORIGSPACE_MLOOP, CD_CONSTRUCT, result.corners_num));
     const Span src_span(src, mesh.corners_num);
-    const MutableSpan dst_span(dst, result->corners_num);
+    const MutableSpan dst_span(dst, result.corners_num);
     array_utils::gather(src_span, corner_map.dst_to_src.as_span(), dst_span);
     const GroupedSpan<int> mixed_groups = corner_map.mixed_groups();
     bke::attribute_math::mix_groups(GSpan(src_span),
@@ -1265,13 +1265,13 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
   }
 
   for (const eCustomDataType type : {CD_MDISPS, CD_GRID_PAINT_MASK}) {
-    if (!CustomData_has_layer(&mesh.corner_data, type)) {
+    if (!CustomData_has_layer(mesh.corner_data, type)) {
       continue;
     }
-    CustomData_add_layer(&result->corner_data, type, CD_CONSTRUCT, result->corners_num);
-    for (const int dst_corner : IndexRange(result->corners_num)) {
-      CustomData_copy_layer_type_data(&mesh.corner_data,
-                                      &result->corner_data,
+    CustomData_add_layer(result.corner_data, type, CD_CONSTRUCT, result.corners_num);
+    for (const int dst_corner : IndexRange(result.corners_num)) {
+      CustomData_copy_layer_type_data(mesh.corner_data,
+                                      result.corner_data,
                                       type,
                                       corner_map.dst_to_src[dst_corner],
                                       dst_corner,
@@ -1279,7 +1279,7 @@ static Mesh *create_merged_mesh(const Mesh &mesh,
     }
   }
 
-  debug_randomize_mesh_order(result);
+  debug_randomize_mesh_order(&result);
 
   return result;
 }
@@ -1312,7 +1312,7 @@ std::optional<Mesh *> mesh_merge_by_distance_all(const Mesh &mesh,
     }
   });
 
-  return create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
+  return &create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
 }
 
 struct WeldVertexCluster {
@@ -1375,18 +1375,18 @@ std::optional<Mesh *> mesh_merge_by_distance_connected(
     if (vert_1 > vert_2) {
       std::swap(vert_1, vert_2);
     }
-    WeldVertexCluster *cluster_1 = &vert_clusters[vert_1];
-    WeldVertexCluster *cluster_2 = &vert_clusters[vert_2];
+    WeldVertexCluster &cluster_1 = vert_clusters[vert_1];
+    const WeldVertexCluster &cluster_2 = vert_clusters[vert_2];
 
     float edge_dir[3];
-    sub_v3_v3v3(edge_dir, cluster_2->co, cluster_1->co);
+    sub_v3_v3v3(edge_dir, cluster_2.co, cluster_1.co);
     const float dist_sq = len_squared_v3(edge_dir);
     if (dist_sq <= merge_dist_sq) {
-      float influence = (cluster_2->merged_verts + 1) /
-                        float(cluster_1->merged_verts + cluster_2->merged_verts + 2);
-      madd_v3_v3fl(cluster_1->co, edge_dir, influence);
+      float influence = (cluster_2.merged_verts + 1) /
+                        float(cluster_1.merged_verts + cluster_2.merged_verts + 2);
+      madd_v3_v3fl(cluster_1.co, edge_dir, influence);
 
-      cluster_1->merged_verts += cluster_2->merged_verts + 1;
+      cluster_1.merged_verts += cluster_2.merged_verts + 1;
       vert_src_to_target[vert_2] = vert_1;
       removed_verts_num++;
     }
@@ -1405,10 +1405,10 @@ std::optional<Mesh *> mesh_merge_by_distance_connected(
     vert_src_to_target[i] = vert;
   }
 
-  return create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
+  return &create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
 }
 
-Mesh *mesh_merge_verts(const Mesh &mesh,
+Mesh &mesh_merge_verts(const Mesh &mesh,
                        const Span<int> vert_src_to_target,
                        const int removed_verts_num,
                        const bool do_mix_data)
@@ -1444,7 +1444,7 @@ std::optional<Mesh *> mesh_merge_verts(const Mesh &mesh,
       [&](const int i, const int pos) { vert_src_to_target[i] = first_verts[group_indices[pos]]; },
       exec_mode::grain_size(8192));
 
-  return create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
+  return &create_merged_mesh(mesh, vert_src_to_target, removed_verts_num, true, attribute_filter);
 }
 
 }  // namespace blender::geometry

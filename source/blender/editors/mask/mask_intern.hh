@@ -33,11 +33,11 @@ void MASK_OT_primitive_square_add(wmOperatorType *ot);
 
 /* `mask_ops.cc` */
 
-Mask *ED_mask_new(bContext *C, const char *name);
+Mask &ED_mask_new(const bContext &C, const char *name);
 /**
  * Get active layer. Will create mask/layer to be sure there's an active layer.
  */
-MaskLayer *ED_mask_layer_ensure(bContext *C, bool *r_added_mask);
+MaskLayer *ED_mask_layer_ensure(const bContext &C, bool &r_added_mask);
 
 void MASK_OT_new(wmOperatorType *ot);
 void MASK_OT_layer_new(wmOperatorType *ot);
@@ -85,14 +85,14 @@ void MASK_OT_select_more(wmOperatorType *ot);
 void MASK_OT_select_less(wmOperatorType *ot);
 
 /* 'check' select */
-bool ED_mask_spline_select_check(const MaskSpline *spline);
-bool ED_mask_layer_select_check(const MaskLayer *mask_layer);
-bool ED_mask_select_check(const Mask *mask);
+bool ED_mask_spline_select_check(const MaskSpline &spline);
+bool ED_mask_layer_select_check(const MaskLayer &mask_layer);
+bool ED_mask_select_check(const Mask &mask);
 
-void ED_mask_spline_select_set(MaskSpline *spline, bool do_select);
-void ED_mask_layer_select_set(MaskLayer *mask_layer, bool do_select);
-void ED_mask_select_toggle_all(Mask *mask, int action);
-void ED_mask_select_flush_all(Mask *mask);
+void ED_mask_spline_select_set(MaskSpline &spline, bool do_select);
+void ED_mask_layer_select_set(MaskLayer &mask_layer, bool do_select);
+void ED_mask_select_toggle_all(Mask &mask, int action);
+void ED_mask_select_flush_all(Mask &mask);
 
 /* mask_edit.cc */
 
@@ -105,13 +105,13 @@ struct MaskViewLockState {
   ClipViewLockState space_clip_state;
 };
 
-void ED_mask_view_lock_state_store(const bContext *C, MaskViewLockState *state);
-void ED_mask_view_lock_state_restore_no_jump(const bContext *C, const MaskViewLockState *state);
+void ED_mask_view_lock_state_store(const bContext &C, MaskViewLockState &state);
+void ED_mask_view_lock_state_restore_no_jump(const bContext &C, const MaskViewLockState &state);
 
 /* `mask_query.cc` */
 
-bool ED_mask_find_nearest_diff_point(const bContext *C,
-                                     Mask *mask_orig,
+bool ED_mask_find_nearest_diff_point(const bContext &C,
+                                     Mask &mask_orig,
                                      const float normal_co[2],
                                      int threshold,
                                      bool feather,
@@ -123,8 +123,8 @@ bool ED_mask_find_nearest_diff_point(const bContext *C,
                                      MaskSplinePoint **r_point,
                                      float *r_u,
                                      float *r_score);
-bool ED_mask_feather_find_nearest(const bContext *C,
-                                  Mask *mask_orig,
+bool ED_mask_feather_find_nearest(const bContext &C,
+                                  Mask &mask_orig,
                                   const float normal_co[2],
                                   float threshold,
                                   MaskLayer **r_mask_layer,
@@ -132,8 +132,8 @@ bool ED_mask_feather_find_nearest(const bContext *C,
                                   MaskSplinePoint **r_point,
                                   MaskSplinePointUW **r_uw,
                                   float *r_score);
-MaskSplinePoint *ED_mask_point_find_nearest(const bContext *C,
-                                            Mask *mask_orig,
+MaskSplinePoint *ED_mask_point_find_nearest(const bContext &C,
+                                            Mask &mask_orig,
                                             const float normal_co[2],
                                             float threshold,
                                             MaskLayer **r_mask_layer,

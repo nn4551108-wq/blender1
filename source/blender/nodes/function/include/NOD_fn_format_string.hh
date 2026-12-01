@@ -40,8 +40,8 @@ struct FormatStringItemsAccessor : public socket_items::SocketItemsAccessorDefau
   static socket_items::SocketItemsRef<NodeFunctionFormatStringItem> get_items_from_node(
       bNode &node)
   {
-    auto *storage = static_cast<NodeFunctionFormatString *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeFunctionFormatString *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const NodeFunctionFormatStringItem &src, NodeFunctionFormatStringItem &dst)
@@ -78,9 +78,9 @@ struct FormatStringItemsAccessor : public socket_items::SocketItemsAccessorDefau
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeFunctionFormatString *>(node.storage);
+    auto &storage = *static_cast<NodeFunctionFormatString *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<FormatStringItemsAccessor>(node, item, name);
   }
 

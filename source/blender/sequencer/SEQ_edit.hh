@@ -23,11 +23,11 @@ namespace seq {
 
 enum class StripRelation;
 
-bool edit_strip_swap(Scene *scene, Strip *strip_a, Strip *strip_b, const char **r_error_str);
+bool edit_strip_swap(const Scene &scene, Strip &strip_a, Strip &strip_b, const char **r_error_str);
 /**
  * Move \a strip from \a seqbase to \a dst_seqbase.
  */
-bool edit_move_strip_to_seqbase(Scene *scene,
+bool edit_move_strip_to_seqbase(Scene &scene,
                                 ListBaseT<Strip> *seqbase,
                                 Strip *strip,
                                 ListBaseT<Strip> *dst_seqbase);
@@ -36,19 +36,19 @@ bool edit_move_strip_to_seqbase(Scene *scene,
  *
  * \param r_error_str: Set on failure.
  */
-bool edit_move_strip_to_meta(Scene *scene,
+bool edit_move_strip_to_meta(Scene &scene,
                              Strip *src_strip,
-                             Strip *dst_stripm,
+                             Strip &dst_stripm,
                              const char **r_error_str);
 /**
  * Flag strip and its users (effects) for removal.
  */
-void edit_flag_for_removal(Scene *scene, Strip *strip);
+void edit_flag_for_removal(const Scene *scene, Strip *strip);
 /**
  * Remove all flagged strips.
  */
-void edit_remove_flagged_strips(Scene *scene, ListBaseT<Strip> *seqbase);
-void edit_update_muting(const Scene *scene);
+void edit_remove_flagged_strips(Scene *scene, ListBaseT<Strip> &seqbase);
+void edit_update_muting(const Scene &scene);
 
 enum eSplitMethod {
   SPLIT_SOFT,
@@ -62,7 +62,7 @@ enum eSplitMethod {
  * \return true if \a timeline_frame exists in the strip's (start_frame, end_frame) range,
  * i.e., exclusive start and end.
  */
-bool edit_frame_splits_strip(const Scene *scene, const Strip *strip, const int timeline_frame);
+bool edit_frame_splits_strip(const Scene *scene, const Strip &strip, const int timeline_frame);
 
 /**
  * Strips that #SEQUENCER_OT_split splits at \a frame; note that this does not include effects or
@@ -71,7 +71,7 @@ bool edit_frame_splits_strip(const Scene *scene, const Strip *strip, const int t
  * With \a channel set, there is only one possible strip split in that channel at that frame,
  * assuming no bugged overlapping strips.
  */
-Vector<Strip *> edit_split_strips_get(Scene *scene,
+Vector<Strip *> edit_split_strips_get(const Scene *scene,
                                       int frame,
                                       std::optional<int> channel,
                                       bool only_selected);
@@ -104,11 +104,11 @@ Vector<Strip *> edit_strips_split(Main *bmain,
  * \param remove_all_gaps: Close every gap after \a initial_frame, not just the first.
  * \return Whether a gap was removed.
  */
-bool edit_remove_gaps(Scene *scene,
-                      ListBaseT<Strip> *seqbase,
+bool edit_remove_gaps(Scene &scene,
+                      ListBaseT<Strip> &seqbase,
                       int initial_frame,
                       bool remove_all_gaps);
-void edit_strip_name_set(Scene *scene, Strip *strip, const char *new_name);
+void edit_strip_name_set(const Scene &scene, Strip &strip, const char *new_name);
 
 }  // namespace seq
 }  // namespace blender

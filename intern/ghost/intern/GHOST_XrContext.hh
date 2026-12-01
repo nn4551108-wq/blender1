@@ -59,11 +59,11 @@ enum GHOST_TXrOpenXRRuntimeID {
  */
 class GHOST_XrContext : public GHOST_IXrContext {
  public:
-  GHOST_XrContext(const GHOST_XrContextCreateInfo *create_info);
+  GHOST_XrContext(const GHOST_XrContextCreateInfo &create_info);
   ~GHOST_XrContext();
-  void initialize(const GHOST_XrContextCreateInfo *create_info);
+  void initialize(const GHOST_XrContextCreateInfo &create_info);
 
-  void startSession(const GHOST_XrSessionBeginInfo *begin_info) override;
+  void startSession(const GHOST_XrSessionBeginInfo &begin_info) override;
   void endSession() override;
   bool isSessionRunning() const override;
   void drawSessionViews(void *draw_customdata) override;
@@ -123,19 +123,20 @@ class GHOST_XrContext : public GHOST_IXrContext {
   void storeInstanceProperties();
   void initDebugMessenger();
 
-  void printSDKVersion();
-  void printInstanceInfo();
-  void printAvailableAPILayersAndExtensionsInfo();
-  void printExtensionsAndAPILayersToEnable();
+  void printSDKVersion() const;
+  void printInstanceInfo() const;
+  void printAvailableAPILayersAndExtensionsInfo() const;
+  void printExtensionsAndAPILayersToEnable() const;
 
   void initApiLayers();
   void initExtensions();
-  void initExtensionsEx(std::vector<XrExtensionProperties> &extensions, const char *layer_name);
-  void getAPILayersToEnable(std::vector<const char *> &r_ext_names);
+  void initExtensionsEx(std::vector<XrExtensionProperties> &extensions,
+                        const char *layer_name) const;
+  void getAPILayersToEnable(std::vector<const char *> &r_ext_names) const;
   void getExtensionsToEnable(const std::vector<GHOST_TXrGraphicsBinding> &graphics_binding_types,
-                             std::vector<const char *> &r_ext_names);
+                             std::vector<const char *> &r_ext_names) const;
   std::vector<GHOST_TXrGraphicsBinding> determineGraphicsBindingTypesToEnable(
-      const GHOST_XrContextCreateInfo *create_info);
+      const GHOST_XrContextCreateInfo &create_info) const;
   GHOST_TXrGraphicsBinding determineGraphicsBindingTypeToUse(
       const std::vector<GHOST_TXrGraphicsBinding> &enabled_types,
       const GHOST_XrContextCreateInfo *create_info);

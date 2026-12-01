@@ -34,13 +34,13 @@ class AlembicExportTest : public testing::Test {
     scene.r.frs_sec_base = 2;
     STRNCPY(scene.id.name, "SCTestScene");
 
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
 
     DEG_register_node_types();
 
     /* TODO(sergey): Pass scene layer somehow? */
     ViewLayer *view_layer = (ViewLayer *)scene.view_layers.first_;
-    depsgraph = DEG_graph_new(bmain, &scene, view_layer, DAG_EVAL_RENDER);
+    depsgraph = &DEG_graph_new(bmain, &scene, view_layer, DAG_EVAL_RENDER);
   }
 
   void TearDown() override
@@ -57,7 +57,7 @@ class AlembicExportTest : public testing::Test {
     if (abc_archive != nullptr) {
       deleteArchive();
     }
-    abc_archive = new ABCArchive(bmain, &scene, params, "somefile.abc");
+    abc_archive = new ABCArchive(*bmain, scene, params, "somefile.abc");
   }
 
   void deleteArchive()

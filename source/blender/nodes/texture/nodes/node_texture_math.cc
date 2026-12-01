@@ -28,8 +28,8 @@ static bke::bNodeSocketTemplate outputs[] = {
 
 static void valuefn(float *out, TexParams *p, bNode *node, bNodeStack **in, short thread)
 {
-  float in0 = tex_input_value(in[0], p, thread);
-  float in1 = tex_input_value(in[1], p, thread);
+  float in0 = tex_input_value(*in[0], p, thread);
+  float in1 = tex_input_value(*in[1], p, thread);
 
   switch (node->custom1) {
 
@@ -275,7 +275,7 @@ static void valuefn(float *out, TexParams *p, bNode *node, bNodeStack **in, shor
     }
 
     case NODE_MATH_WRAP: {
-      float in2 = tex_input_value(in[2], p, thread);
+      float in2 = tex_input_value(*in[2], p, thread);
       *out = wrapf(in0, in1, in2);
       break;
     }
@@ -286,25 +286,25 @@ static void valuefn(float *out, TexParams *p, bNode *node, bNodeStack **in, shor
     }
 
     case NODE_MATH_COMPARE: {
-      float in2 = tex_input_value(in[2], p, thread);
+      float in2 = tex_input_value(*in[2], p, thread);
       *out = (fabsf(in0 - in1) <= std::max(in2, 1e-5f)) ? 1.0f : 0.0f;
       break;
     }
 
     case NODE_MATH_MULTIPLY_ADD: {
-      float in2 = tex_input_value(in[2], p, thread);
+      float in2 = tex_input_value(*in[2], p, thread);
       *out = in0 * in1 + in2;
       break;
     }
 
     case NODE_MATH_SMOOTH_MIN: {
-      float in2 = tex_input_value(in[2], p, thread);
+      float in2 = tex_input_value(*in[2], p, thread);
       *out = smoothminf(in0, in1, in2);
       break;
     }
 
     case NODE_MATH_SMOOTH_MAX: {
-      float in2 = tex_input_value(in[2], p, thread);
+      float in2 = tex_input_value(*in[2], p, thread);
       *out = -smoothminf(-in0, -in1, in2);
       break;
     }
@@ -324,9 +324,9 @@ static void node_update(bNodeTree *ntree, bNode *node)
 {
   node_math_update(ntree, node);
 
-  bNodeSocket *sock1 = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 0));
-  bNodeSocket *sock2 = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
-  bNodeSocket *sock3 = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
+  bNodeSocket &sock1 = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 0));
+  bNodeSocket &sock2 = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
+  bNodeSocket &sock3 = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
 
   node_sock_label_clear(sock1);
   node_sock_label_clear(sock2);

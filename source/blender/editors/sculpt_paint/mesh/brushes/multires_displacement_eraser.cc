@@ -54,7 +54,7 @@ static void calc_node(const Depsgraph &depsgraph,
                       Object &object,
                       const Brush &brush,
                       const float strength,
-                      bke::pbvh::GridsNode &node,
+                      const bke::pbvh::GridsNode &node,
                       LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -89,7 +89,7 @@ void do_displacement_eraser_brush(const Depsgraph &depsgraph,
                                   const IndexMask &node_mask)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   SubdivCCG &subdiv_ccg = *object.runtime->sculpt_session->subdiv_ccg;
   MutableSpan<float3> positions = subdiv_ccg.positions;
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);

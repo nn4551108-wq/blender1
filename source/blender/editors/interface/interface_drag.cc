@@ -16,118 +16,118 @@
 
 namespace blender::ui {
 
-void button_drag_set_id(Button *but, ID *id)
+void button_drag_set_id(Button &but, ID *id)
 {
-  but->dragtype = WM_DRAG_ID;
-  if (but->dragflag & BUT_DRAGPOIN_FREE) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
-    but->dragflag &= ~BUT_DRAGPOIN_FREE;
+  but.dragtype = WM_DRAG_ID;
+  if (but.dragflag & BUT_DRAGPOIN_FREE) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
+    but.dragflag &= ~BUT_DRAGPOIN_FREE;
   }
-  but->dragpoin = static_cast<void *>(id);
+  but.dragpoin = static_cast<void *>(id);
 }
 
-void button_drag_attach_image(Button *but, const ImBuf *imb, const float scale)
+void button_drag_attach_image(Button &but, const ImBuf &imb, const float scale)
 {
-  but->imb = imb;
-  but->imb_scale = scale;
+  but.imb = &imb;
+  but.imb_scale = scale;
   button_dragflag_enable(but, BUT_DRAG_FULL_BUT);
 }
 
-void button_drag_set_asset(Button *but,
+void button_drag_set_asset(Button &but,
                            const asset_system::AssetRepresentation *asset,
                            const AssetImportSettings &import_settings,
                            BIFIconID icon,
                            BIFIconID preview_icon)
 {
-  wmDragAsset *asset_drag = WM_drag_create_asset_data(asset, import_settings);
+  wmDragAsset &asset_drag = WM_drag_create_asset_data(asset, import_settings);
 
-  but->dragtype = WM_DRAG_ASSET;
+  but.dragtype = WM_DRAG_ASSET;
   def_but_icon(
       but, icon, BUT_ICON_PREVIEW); /* no flag UI_HAS_ICON, so icon doesn't draw in button */
-  if (but->dragflag & BUT_DRAGPOIN_FREE) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
+  if (but.dragflag & BUT_DRAGPOIN_FREE) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
   }
-  but->dragpoin = asset_drag;
-  but->dragflag |= BUT_DRAGPOIN_FREE;
-  but->drag_preview_icon_id = preview_icon;
+  but.dragpoin = &asset_drag;
+  but.dragflag |= BUT_DRAGPOIN_FREE;
+  but.drag_preview_icon_id = preview_icon;
 }
 
-void button_drag_set_rna(Button *but, PointerRNA *ptr)
+void button_drag_set_rna(Button &but, PointerRNA *ptr)
 {
-  but->dragtype = WM_DRAG_RNA;
-  if (but->dragflag & BUT_DRAGPOIN_FREE) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
-    but->dragflag &= ~BUT_DRAGPOIN_FREE;
+  but.dragtype = WM_DRAG_RNA;
+  if (but.dragflag & BUT_DRAGPOIN_FREE) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
+    but.dragflag &= ~BUT_DRAGPOIN_FREE;
   }
-  but->dragpoin = static_cast<void *>(ptr);
+  but.dragpoin = static_cast<void *>(ptr);
 }
 
-void button_drag_set_path(Button *but, const char *path)
+void button_drag_set_path(Button &but, const char *path)
 {
-  but->dragtype = WM_DRAG_PATH;
-  if (but->dragflag & BUT_DRAGPOIN_FREE) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
+  but.dragtype = WM_DRAG_PATH;
+  if (but.dragflag & BUT_DRAGPOIN_FREE) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
   }
-  but->dragpoin = WM_drag_create_path_data(Span(&path, 1));
-  but->dragflag |= BUT_DRAGPOIN_FREE;
+  but.dragpoin = &WM_drag_create_path_data(Span(&path, 1));
+  but.dragflag |= BUT_DRAGPOIN_FREE;
 }
 
-void button_drag_set_name(Button *but, const char *name)
+void button_drag_set_name(Button &but, const char *name)
 {
-  but->dragtype = WM_DRAG_NAME;
-  if (but->dragflag & BUT_DRAGPOIN_FREE) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
-    but->dragflag &= ~BUT_DRAGPOIN_FREE;
+  but.dragtype = WM_DRAG_NAME;
+  if (but.dragflag & BUT_DRAGPOIN_FREE) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
+    but.dragflag &= ~BUT_DRAGPOIN_FREE;
   }
-  but->dragpoin = (void *)name;
+  but.dragpoin = (void *)name;
 }
 
-void button_drag_set_image(Button *but, const char *path, int icon, const ImBuf *imb, float scale)
+void button_drag_set_image(Button &but, const char *path, int icon, const ImBuf &imb, float scale)
 {
   def_but_icon(but, icon, 0); /* no flag UI_HAS_ICON, so icon doesn't draw in button */
   button_drag_set_path(but, path);
   button_drag_attach_image(but, imb, scale);
 }
 
-void button_drag_free(Button *but)
+void button_drag_free(Button &but)
 {
-  if (but->dragpoin && (but->dragflag & BUT_DRAGPOIN_FREE)) {
-    WM_drag_data_free(but->dragtype, but->dragpoin);
+  if (but.dragpoin && (but.dragflag & BUT_DRAGPOIN_FREE)) {
+    WM_drag_data_free(but.dragtype, but.dragpoin);
   }
 }
 
-bool button_drag_is_draggable(const Button *but)
+bool button_drag_is_draggable(const Button &but)
 {
-  return but->dragpoin != nullptr;
+  return but.dragpoin != nullptr;
 }
 
-void button_drag_start(bContext *C, Button *but)
+void button_drag_start(bContext &C, Button &but)
 {
-  wmDrag *drag = WM_drag_data_create(C,
-                                     but->icon,
-                                     but->dragtype,
-                                     but->dragpoin,
-                                     (but->dragflag & BUT_DRAGPOIN_FREE) ? WM_DRAG_FREE_DATA :
-                                                                           WM_DRAG_NOP);
+  wmDrag &drag = WM_drag_data_create(&C,
+                                     but.icon,
+                                     but.dragtype,
+                                     but.dragpoin,
+                                     (but.dragflag & BUT_DRAGPOIN_FREE) ? WM_DRAG_FREE_DATA :
+                                                                          WM_DRAG_NOP);
   /* wmDrag has ownership over dragpoin now, stop messing with it. */
-  but->dragpoin = nullptr;
+  but.dragpoin = nullptr;
 
-  if (but->imb) {
-    WM_event_drag_image(drag, but->imb, but->imb_scale);
+  if (but.imb) {
+    WM_event_drag_image(drag, but.imb, but.imb_scale);
   }
-  else if (but->drag_preview_icon_id) {
-    WM_event_drag_preview_icon(drag, but->drag_preview_icon_id);
+  else if (but.drag_preview_icon_id) {
+    WM_event_drag_preview_icon(drag, but.drag_preview_icon_id);
   }
 
   WM_event_start_prepared_drag(C, drag);
 
   /* Special feature for assets: We add another drag item that supports multiple assets. It
    * gets the assets from context. */
-  if (ELEM(but->dragtype, WM_DRAG_ASSET, WM_DRAG_ID)) {
+  if (ELEM(but.dragtype, WM_DRAG_ASSET, WM_DRAG_ID)) {
     WM_event_start_drag(C, ICON_NONE, WM_DRAG_ASSET_LIST, nullptr, WM_DRAG_NOP);
   }
 
-  if (but->dragtype == WM_DRAG_PATH) {
+  if (but.dragtype == WM_DRAG_PATH) {
     WM_event_drag_path_override_poin_data_with_space_file_paths(C, drag);
   }
 }

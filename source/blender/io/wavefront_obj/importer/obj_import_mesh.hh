@@ -40,7 +40,7 @@ class MeshFromGeometry : NonMovable, NonCopyable {
 
   Mesh *create_mesh(const OBJImportParams &import_params);
 
-  Object *create_mesh_object(Main *bmain,
+  Object *create_mesh_object(Main &bmain,
                              Map<std::string, std::unique_ptr<MTLMaterial>> &materials,
                              Map<std::string, Material *> &created_materials,
                              const OBJImportParams &import_params);
@@ -52,31 +52,31 @@ class MeshFromGeometry : NonMovable, NonCopyable {
    * faces with holes). This method tries to fix them up.
    */
   void fixup_invalid_faces();
-  void create_vertices(Mesh *mesh);
+  void create_vertices(Mesh &mesh);
   /**
    * Create faces for the Mesh, set smooth shading flags, Materials.
    */
-  void create_faces(Mesh *mesh, bool use_vertex_groups);
+  void create_faces(Mesh &mesh, bool use_vertex_groups) const;
   /**
    * Add explicitly imported OBJ edges to the mesh.
    */
-  void create_edges(Mesh *mesh);
+  void create_edges(Mesh &mesh) const;
   /**
    * Add UV layer and vertices to the Mesh.
    */
-  void create_uv_verts(Mesh *mesh);
+  void create_uv_verts(Mesh &mesh) const;
   /**
    * Add materials and the node-tree to the Mesh Object.
    */
-  void create_materials(Main *bmain,
+  void create_materials(Main &bmain,
                         Map<std::string, std::unique_ptr<MTLMaterial>> &materials,
                         Map<std::string, Material *> &created_materials,
-                        Object *obj,
+                        Object &obj,
                         bool relative_paths,
-                        eOBJMtlNameCollisionMode mtl_name_collision_mode);
-  void create_normals(Mesh *mesh);
-  void create_colors(Mesh *mesh);
-  void create_vertex_groups(Mesh *mesh);
+                        eOBJMtlNameCollisionMode mtl_name_collision_mode) const;
+  void create_normals(const Mesh &mesh) const;
+  void create_colors(Mesh &mesh);
+  void create_vertex_groups(Mesh &mesh) const;
 
   bool has_normals() const;
 };

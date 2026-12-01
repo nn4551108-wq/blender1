@@ -38,19 +38,19 @@ enum class StripEarlyOut {
 
 struct EffectHandle {
   /* #init is only called on first creation, or when changing effect type. */
-  void (*init)(Strip *strip);
+  void (*init)(Strip &strip);
 
   /* duplicate */
-  void (*copy)(Strip *dst, const Strip *src, int flag);
+  void (*copy)(Strip &dst, const Strip &src, int flag);
 
   /* destruct */
-  void (*free)(Strip *strip, bool do_id_user);
+  void (*free)(Strip &strip, bool do_id_user);
 
-  StripEarlyOut (*early_out)(const Strip *strip, float fac);
+  StripEarlyOut (*early_out)(const Strip &strip, float fac);
 
   /* execute the effect */
-  SeqResult (*execute)(const RenderData *context,
-                       SeqRenderState *state,
+  SeqResult (*execute)(const RenderData &context,
+                       SeqRenderState &state,
                        Strip *strip,
                        float timeline_frame,
                        float fac,
@@ -62,23 +62,23 @@ struct EffectHandle {
  * Get the effect handle for a given strip.
  * If `strip` is not an effect strip, returns empty `EffectHandle`.
  */
-EffectHandle strip_effect_handle_get(Strip *strip);
+EffectHandle strip_effect_handle_get(const Strip &strip);
 
-EffectHandle strip_blend_mode_handle_get(Strip *strip);
+EffectHandle strip_blend_mode_handle_get(const Strip &strip);
 /**
  * Build frame map when speed in mode #SEQ_SPEED_MULTIPLY is animated.
  * This is, because `target_frame` value is integrated over time.
  */
-void strip_effect_speed_rebuild_map(Scene *scene, Strip *strip);
+void strip_effect_speed_rebuild_map(Scene *scene, Strip &strip);
 /**
  * Override timeline_frame when rendering speed effect input.
  */
 float strip_speed_effect_target_frame_get(Scene *scene,
-                                          Strip *strip_speed,
+                                          Strip &strip_speed,
                                           float timeline_frame,
                                           int input);
 
-SeqResult prepare_effect_imbufs(const RenderData *context,
+SeqResult prepare_effect_imbufs(const RenderData &context,
                                 const SeqResult &ibuf1,
                                 const SeqResult &ibuf2,
                                 bool uninitialized_pixels = true);
@@ -107,13 +107,13 @@ inline void store_premul_pixel(const float4 &pix, float *dst)
   *reinterpret_cast<float4 *>(dst) = pix;
 }
 
-StripEarlyOut early_out_mul_input1(const Strip * /*strip*/, float fac);
-StripEarlyOut early_out_mul_input2(const Strip * /*strip*/, float fac);
-StripEarlyOut early_out_fade(const Strip * /*strip*/, float fac);
+StripEarlyOut early_out_mul_input1(const Strip & /*strip*/, float fac);
+StripEarlyOut early_out_mul_input2(const Strip & /*strip*/, float fac);
+StripEarlyOut early_out_fade(const Strip & /*strip*/, float fac);
 
 EffectHandle effect_handle_get(StripType strip_type);
 
-float effect_fader_calc(Scene *scene, Strip *strip, float timeline_frame, bool is_current_frame);
+float effect_fader_calc(Scene *scene, Strip &strip, float timeline_frame, bool is_current_frame);
 
 void add_effect_get_handle(EffectHandle &rval);
 void adjustment_effect_get_handle(EffectHandle &rval);

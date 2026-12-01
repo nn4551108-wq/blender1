@@ -72,7 +72,7 @@ static bool Build_Minimal2Point_PolynomialFactor(
 //       Stitching. CVPR07.
 void F_FromCorrespondance_2points(const Mat& x1,
                                   const Mat& x2,
-                                  vector<double>* fs) {
+                                  vector<double>& fs) {
   // Build Polynomial factor to get squared focal value.
   double P[4];
   Build_Minimal2Point_PolynomialFactor(x1, x2, &P[0]);
@@ -85,7 +85,7 @@ void F_FromCorrespondance_2points(const Mat& x1,
   int num_roots = SolveCubicPolynomial(P, roots);
   for (int i = 0; i < num_roots; ++i) {
     if (roots[i] > 0.0) {
-      fs->push_back(sqrt(roots[i]));
+      fs.push_back(sqrt(roots[i]));
     }
   }
 }
@@ -99,7 +99,7 @@ void F_FromCorrespondance_2points(const Mat& x1,
 void GetR_FixedCameraCenter(const Mat& x1,
                             const Mat& x2,
                             const double focal,
-                            Mat3* R) {
+                            Mat3& R) {
   assert(3 == x1.rows());
   assert(2 <= x1.cols());
   assert(x1.rows() == x2.rows());
@@ -124,7 +124,7 @@ void GetR_FixedCameraCenter(const Mat& x1,
       ((svd.matrixU() * svd.matrixV().transpose()).determinant() > 0.0) ? 1.0
                                                                         : -1.0;
 
-  (*R) = svd.matrixU() * scale * svd.matrixV().transpose();
+  (R) = svd.matrixU() * scale * svd.matrixV().transpose();
 }
 
 }  // namespace libmv

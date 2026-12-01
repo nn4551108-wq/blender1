@@ -81,13 +81,13 @@ static int identifiers_to_indices(MutableSpan<int> r_identifiers_to_indices)
   return groups_num;
 }
 
-static Curves *curve_from_points(const AttributeAccessor attributes,
+static Curves &curve_from_points(const AttributeAccessor attributes,
                                  const VArray<float> &weights_varray,
                                  const AttributeFilter &attribute_filter)
 {
   const int domain_size = weights_varray.size();
-  Curves *curves_id = bke::curves_new_nomain_single(domain_size, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(domain_size, CURVE_TYPE_POLY);
+  const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   if (weights_varray.is_single()) {
     bke::copy_attributes(attributes,
                          AttrDomain::Point,
@@ -129,18 +129,18 @@ static Curves *curves_from_points(const PointCloud &points,
   const VArray<float> weights_varray = evaluator.get_evaluated<float>(1);
 
   if (group_ids_varray.is_single()) {
-    return curve_from_points(points.attributes(), weights_varray, attribute_filter);
+    return &curve_from_points(points.attributes(), weights_varray, attribute_filter);
   }
 
   Array<int> group_ids(domain_size);
   group_ids_varray.materialize(group_ids.as_mutable_span());
   const int total_curves = identifiers_to_indices(group_ids);
   if (total_curves == 1) {
-    return curve_from_points(points.attributes(), weights_varray, attribute_filter);
+    return &curve_from_points(points.attributes(), weights_varray, attribute_filter);
   }
 
-  Curves *curves_id = bke::curves_new_nomain(domain_size, total_curves);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain(domain_size, total_curves);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.fill_curve_types(CURVE_TYPE_POLY);
   MutableSpan<int> offset = curves.offsets_for_write();
   offset.fill(0);
@@ -164,7 +164,7 @@ static Curves *curves_from_points(const PointCloud &points,
                          curves.attributes_for_write());
 
   geometry::debug_randomize_curve_order(&curves);
-  return curves_id;
+  return &curves_id;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -191,7 +191,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodePointsToCurves"_ustr, GEO_NODE_POINTS_TO_CURVES);
+  geo_node_type_base(ntype, "GeometryNodePointsToCurves"_ustr, GEO_NODE_POINTS_TO_CURVES);
   ntype.ui_name = "Points to Curves";
   ntype.ui_description = "Split all points to curve by its group ID and reorder by weight";
   ntype.enum_name_legacy = "POINTS_TO_CURVES";

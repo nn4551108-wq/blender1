@@ -47,7 +47,7 @@ void GeoNodeExecParams::error_message_add(const NodeWarningType type,
 }
 
 void GeoNodeExecParams::used_named_attribute(const StringRef attribute_name,
-                                             const NamedAttributeUsage usage)
+                                             const NamedAttributeUsage usage) const
 {
   if (eval_log::NodeTreeLogger *tree_logger = this->get_local_tree_logger()) {
     tree_logger->used_named_attributes.append(

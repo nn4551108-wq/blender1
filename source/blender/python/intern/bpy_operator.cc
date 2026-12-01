@@ -36,7 +36,7 @@ static PyObject *pyop_dir(PyObject * /*self*/)
   PyObject *list = PyList_New(types.size());
 
   int i = 0;
-  for (wmOperatorType *ot : types) {
+  for (const wmOperatorType *ot : types) {
     PyList_SET_ITEM(list, i, PyUnicode_FromString(ot->idname));
     i++;
   }

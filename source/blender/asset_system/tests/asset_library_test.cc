@@ -23,7 +23,7 @@ class AssetLibraryTest : public bke::BlenderGTestBase {
     /* G_MAIN is needed for variable expansion in asset library paths.
      * IE {project_root}, {blend_name}, {blend_dir} etc.
      */
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     G_MAIN = bmain;
   }
 

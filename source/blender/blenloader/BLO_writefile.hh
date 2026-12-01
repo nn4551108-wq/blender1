@@ -57,13 +57,13 @@ struct BlendFileWriteParams {
 extern bool BLO_write_file(Main *mainvar,
                            const char *filepath,
                            int write_flags,
-                           const BlendFileWriteParams *params,
+                           const BlendFileWriteParams &params,
                            ReportList *reports);
 
 /**
  * \return Success.
  */
-extern bool BLO_write_file_mem(Main *mainvar, MemFile *compare, MemFile *current, int write_flags);
+extern bool BLO_write_file_mem(Main &mainvar, MemFile *compare, MemFile *current, int write_flags);
 
 /** \} */
 

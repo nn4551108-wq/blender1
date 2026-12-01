@@ -35,16 +35,16 @@ public:
 
 	virtual int addEndEffector(const std::string&  /*name*/){return 0;};
 	virtual bool finalize(){return true;};
-	virtual const KDL::Frame& getPose(const unsigned int end_effector=0){
+	virtual const KDL::Frame& getPose(const unsigned int end_effector=0) const{
 		(void)end_effector;
 		return m_internalPose;
 	};
-    virtual ObjectType getType(){return m_type;};
-    virtual unsigned int getNrOfCoordinates(){return 0;};
+    virtual ObjectType getType() const{return m_type;};
+    virtual unsigned int getNrOfCoordinates() const{return 0;};
     virtual void updateKinematics(const Timestamp& /*timestamp*/)=0;
     virtual void pushCache(const Timestamp& /*timestamp*/)=0;
 	virtual void initCache(Cache * /*cache*/) = 0;
-	bool updated() {return m_updated;};
+	bool updated() const {return m_updated;};
 	void updated(bool val) {m_updated=val;};
 };
 

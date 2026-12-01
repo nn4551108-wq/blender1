@@ -38,7 +38,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeJoinGeometry"_ustr, GEO_NODE_JOIN_GEOMETRY);
+  geo_node_type_base(ntype, "GeometryNodeJoinGeometry"_ustr, GEO_NODE_JOIN_GEOMETRY);
   ntype.ui_name = "Join Geometry";
   ntype.ui_description = "Merge separately generated geometries into a single one";
   ntype.enum_name_legacy = "JOIN_GEOMETRY";

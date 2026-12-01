@@ -190,14 +190,14 @@ struct TriIsectPrecomputed {
  * Precompute edge vectors and constants for repeated point-in-triangle tests.
  * Faster alternative to calling #span_tri_v2_sign three times per test.
  */
-static void tri_isect_precomputed_init(TriIsectPrecomputed *t, const float *const vs[3])
+static void tri_isect_precomputed_init(TriIsectPrecomputed &t, const float *const vs[3])
 {
-  sub_v2_v2v2(t->edge[0], vs[1], vs[0]);
-  sub_v2_v2v2(t->edge[1], vs[2], vs[1]);
-  sub_v2_v2v2(t->edge[2], vs[0], vs[2]);
-  t->c[0] = (t->edge[0][0] * vs[0][1]) - (vs[0][0] * t->edge[0][1]);
-  t->c[1] = (t->edge[1][0] * vs[1][1]) - (vs[1][0] * t->edge[1][1]);
-  t->c[2] = (t->edge[2][0] * vs[2][1]) - (vs[2][0] * t->edge[2][1]);
+  sub_v2_v2v2(t.edge[0], vs[1], vs[0]);
+  sub_v2_v2v2(t.edge[1], vs[2], vs[1]);
+  sub_v2_v2v2(t.edge[2], vs[0], vs[2]);
+  t.c[0] = (t.edge[0][0] * vs[0][1]) - (vs[0][0] * t.edge[0][1]);
+  t.c[1] = (t.edge[1][0] * vs[1][1]) - (vs[1][0] * t.edge[1][1]);
+  t.c[2] = (t.edge[2][0] * vs[2][1]) - (vs[2][0] * t.edge[2][1]);
 }
 
 /**
@@ -206,19 +206,19 @@ static void tri_isect_precomputed_init(TriIsectPrecomputed *t, const float *cons
  *
  * \return true if point is inside the triangle.
  */
-static bool tri_isect_precomputed_test(const TriIsectPrecomputed *t, const float co[2])
+static bool tri_isect_precomputed_test(const TriIsectPrecomputed &t, const float co[2])
 {
-  return ((t->edge[1][1] * co[0]) - (t->edge[1][0] * co[1]) + t->c[1] >= 0.0f) &&
-         ((t->edge[2][1] * co[0]) - (t->edge[2][0] * co[1]) + t->c[2] >= 0.0f) &&
-         ((t->edge[0][1] * co[0]) - (t->edge[0][0] * co[1]) + t->c[0] >= 0.0f);
+  return ((t.edge[1][1] * co[0]) - (t.edge[1][0] * co[1]) + t.c[1] >= 0.0f) &&
+         ((t.edge[2][1] * co[0]) - (t.edge[2][0] * co[1]) + t.c[2] >= 0.0f) &&
+         ((t.edge[0][1] * co[0]) - (t.edge[0][0] * co[1]) + t.c[0] >= 0.0f);
 }
 #endif /* USE_PRECOMPUTED_ISECT */
 
 /* Based on LIBGDX 2013-11-28, APACHE 2.0 licensed. */
 
-static void pf_coord_sign_calc(const PolyFill *pf, PolyIndex *pi);
+static void pf_coord_sign_calc(const PolyFill &pf, PolyIndex &pi);
 
-static PolyIndex *pf_ear_tip_find(PolyFill *pf
+static PolyIndex *pf_ear_tip_find(PolyFill &pf
 #ifdef USE_CLIP_EVEN
                                   ,
                                   PolyIndex *pi_ear_init
@@ -229,8 +229,8 @@ static PolyIndex *pf_ear_tip_find(PolyFill *pf
 #endif
 );
 
-static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign sign_accept);
-static void pf_ear_tip_cut(PolyFill *pf, PolyIndex *pi_ear_tip);
+static bool pf_ear_tip_check(PolyFill &pf, PolyIndex *pi_ear_tip, const eSign sign_accept);
+static void pf_ear_tip_cut(PolyFill &pf, PolyIndex &pi_ear_tip);
 
 BLI_INLINE eSign signum_enum(float a)
 {
@@ -269,24 +269,24 @@ enum {
   KDNODE_FLAG_REMOVED = (1 << 0),
 };
 
-static void kdtree2d_new(KDTree2D *tree, uint32_t tot, const float (*coords)[2])
+static void kdtree2d_new(KDTree2D &tree, uint32_t tot, const float (*coords)[2])
 {
   /* set by caller */
   // tree->nodes = nodes;
-  tree->coords = coords;
-  tree->root = KDNODE_UNSET;
-  tree->node_num = tot;
+  tree.coords = coords;
+  tree.root = KDNODE_UNSET;
+  tree.node_num = tot;
 }
 
 /**
  * no need for kdtree2d_insert, since we know the coords array.
  */
-static void kdtree2d_init(KDTree2D *tree, const uint32_t coords_num, const PolyIndex *indices)
+static void kdtree2d_init(KDTree2D &tree, const uint32_t coords_num, const PolyIndex *indices)
 {
   KDTreeNode2D *node;
   uint32_t i;
 
-  for (i = 0, node = tree->nodes; i < coords_num; i++) {
+  for (i = 0, node = tree.nodes; i < coords_num; i++) {
     if (indices[i].sign != CONVEX) {
       node->neg = node->pos = KDNODE_UNSET;
       node->index = indices[i].index;
@@ -296,7 +296,7 @@ static void kdtree2d_init(KDTree2D *tree, const uint32_t coords_num, const PolyI
     }
   }
 
-  BLI_assert(tree->node_num == uint32_t(node - tree->nodes));
+  BLI_assert(tree.node_num == uint32_t(node - tree.nodes));
 }
 
 static uint32_t kdtree2d_balance_recursive(KDTreeNode2D *nodes,
@@ -333,45 +333,45 @@ static uint32_t kdtree2d_balance_recursive(KDTreeNode2D *nodes,
   return median + ofs;
 }
 
-static void kdtree2d_balance(KDTree2D *tree)
+static void kdtree2d_balance(KDTree2D &tree)
 {
-  tree->root = kdtree2d_balance_recursive(tree->nodes, tree->node_num, 0, tree->coords, 0);
+  tree.root = kdtree2d_balance_recursive(tree.nodes, tree.node_num, 0, tree.coords, 0);
 }
 
-static void kdtree2d_init_mapping(KDTree2D *tree)
+static void kdtree2d_init_mapping(KDTree2D &tree)
 {
   uint32_t i;
   KDTreeNode2D *node;
 
-  for (i = 0, node = tree->nodes; i < tree->node_num; i++, node++) {
+  for (i = 0, node = tree.nodes; i < tree.node_num; i++, node++) {
     if (node->neg != KDNODE_UNSET) {
-      tree->nodes[node->neg].parent = i;
+      tree.nodes[node->neg].parent = i;
     }
     if (node->pos != KDNODE_UNSET) {
-      tree->nodes[node->pos].parent = i;
+      tree.nodes[node->pos].parent = i;
     }
 
     /* build map */
-    BLI_assert(tree->nodes_map[node->index] == KDNODE_UNSET);
-    tree->nodes_map[node->index] = i;
+    BLI_assert(tree.nodes_map[node->index] == KDNODE_UNSET);
+    tree.nodes_map[node->index] = i;
   }
 
-  tree->nodes[tree->root].parent = KDNODE_UNSET;
+  tree.nodes[tree.root].parent = KDNODE_UNSET;
 }
 
-static void kdtree2d_node_remove(KDTree2D *tree, uint32_t index)
+static void kdtree2d_node_remove(KDTree2D &tree, uint32_t index)
 {
-  uint32_t node_index = tree->nodes_map[index];
+  uint32_t node_index = tree.nodes_map[index];
   KDTreeNode2D *node;
 
   if (node_index == KDNODE_UNSET) {
     return;
   }
 
-  tree->nodes_map[index] = KDNODE_UNSET;
+  tree.nodes_map[index] = KDNODE_UNSET;
 
-  node = &tree->nodes[node_index];
-  tree->node_num -= 1;
+  node = &tree.nodes[node_index];
+  tree.node_num -= 1;
 
   BLI_assert((node->flag & KDNODE_FLAG_REMOVED) == 0);
   node->flag |= KDNODE_FLAG_REMOVED;
@@ -402,25 +402,25 @@ static void kdtree2d_node_remove(KDTree2D *tree, uint32_t index)
      * - If one child exists: collapse by connecting child directly to grandparent,
      *   bypassing this removed node and shortening the tree path.
      * - If no children: disconnect entirely (set parent's reference to #KDNODE_UNSET). */
-    BLI_assert(uint32_t(node - tree->nodes) == node_index);
-    KDTreeNode2D *node_parent = &tree->nodes[node->parent];
-    if (node_parent->neg == node_index) {
-      node_parent->neg = node_child;
+    BLI_assert(uint32_t(node - tree.nodes) == node_index);
+    KDTreeNode2D &node_parent = tree.nodes[node->parent];
+    if (node_parent.neg == node_index) {
+      node_parent.neg = node_child;
     }
     else {
-      BLI_assert(node_parent->pos == node_index);
-      node_parent->pos = node_child;
+      BLI_assert(node_parent.pos == node_index);
+      node_parent.pos = node_child;
     }
 
     if (node_child != KDNODE_UNSET) {
-      tree->nodes[node_child].parent = node->parent;
+      tree.nodes[node_child].parent = node->parent;
     }
 
-    if ((node_parent->flag & KDNODE_FLAG_REMOVED) == 0) {
+    if ((node_parent.flag & KDNODE_FLAG_REMOVED) == 0) {
       break;
     }
     node_index = node->parent;
-    node = node_parent;
+    node = &node_parent;
   }
 }
 
@@ -430,7 +430,7 @@ static void kdtree2d_node_remove(KDTree2D *tree, uint32_t index)
 static uint32_t kdtree2d_isect_tri_recursive(const KDTree2D *tree,
                                              const uint32_t tri_index[3],
 #  ifdef USE_PRECOMPUTED_ISECT
-                                             const TriIsectPrecomputed *tri_isect,
+                                             const TriIsectPrecomputed &tri_isect,
 #  else
                                              const float *tri_coords[3],
 #  endif
@@ -500,24 +500,24 @@ static uint32_t kdtree2d_isect_tri_recursive(const KDTree2D *tree,
  * Check if a specific vertex index is still in the KDTree and intersects the triangle.
  * Used as a fast-path to avoid full tree traversal when the last hit is cached.
  */
-static bool kdtree2d_isect_tri_single(const KDTree2D *tree,
+static bool kdtree2d_isect_tri_single(const KDTree2D &tree,
                                       const uint32_t tri_index[3],
                                       const uint32_t test_index)
 {
   /* Check if the vertex is still in the tree and not one of the triangle vertices. */
-  if ((tree->nodes_map[test_index] != KDNODE_UNSET) &&
+  if ((tree.nodes_map[test_index] != KDNODE_UNSET) &&
       !ELEM(test_index, tri_index[0], tri_index[1], tri_index[2]))
   {
-    const float *v1 = tree->coords[tri_index[0]];
-    const float *v2 = tree->coords[tri_index[1]];
-    const float *v3 = tree->coords[tri_index[2]];
-    const float *co = tree->coords[test_index];
+    const float *v1 = tree.coords[tri_index[0]];
+    const float *v2 = tree.coords[tri_index[1]];
+    const float *v3 = tree.coords[tri_index[2]];
+    const float *co = tree.coords[test_index];
 
 #    ifdef USE_PRECOMPUTED_ISECT
     const float *vs[3] = {v1, v2, v3};
     TriIsectPrecomputed tri_isect;
-    tri_isect_precomputed_init(&tri_isect, vs);
-    if (tri_isect_precomputed_test(&tri_isect, co))
+    tri_isect_precomputed_init(tri_isect, vs);
+    if (tri_isect_precomputed_test(tri_isect, co))
 #    else
     /* Check (v2, v3) first - the "opposite edge" (`next` and `prev`) fails most often. */
     if ((span_tri_v2_sign(v2, v3, co) != CONCAVE) && (span_tri_v2_sign(v3, v1, co) != CONCAVE) &&
@@ -535,12 +535,12 @@ static bool kdtree2d_isect_tri_single(const KDTree2D *tree,
 /**
  * \return The index of the vertex that intersects the triangle, or KDNODE_UNSET if none.
  */
-static uint32_t kdtree2d_isect_tri(KDTree2D *tree, const uint32_t ind[3])
+static uint32_t kdtree2d_isect_tri(const KDTree2D &tree, const uint32_t ind[3])
 {
   const float *vs[3] = {
-      tree->coords[ind[0]],
-      tree->coords[ind[1]],
-      tree->coords[ind[2]],
+      tree.coords[ind[0]],
+      tree.coords[ind[1]],
+      tree.coords[ind[2]],
   };
 
   const KDRange2D bounds[2] = {
@@ -555,64 +555,64 @@ static uint32_t kdtree2d_isect_tri(KDTree2D *tree, const uint32_t ind[3])
 
 #  ifdef USE_PRECOMPUTED_ISECT
   TriIsectPrecomputed tri_isect;
-  tri_isect_precomputed_init(&tri_isect, vs);
+  tri_isect_precomputed_init(tri_isect, vs);
 #  endif
 
-  return kdtree2d_isect_tri_recursive(tree,
+  return kdtree2d_isect_tri_recursive(&tree,
                                       ind,
 #  ifdef USE_PRECOMPUTED_ISECT
-                                      &tri_isect,
+                                      tri_isect,
 #  else
                                       vs,
 #  endif
                                       tri_center,
                                       bounds,
-                                      &tree->nodes[tree->root]);
+                                      &tree.nodes[tree.root]);
 }
 
 #endif /* USE_KDTREE */
 
-static uint32_t *pf_tri_add(PolyFill *pf)
+static uint32_t *pf_tri_add(PolyFill &pf)
 {
-  return pf->tris[pf->tris_num++];
+  return pf.tris[pf.tris_num++];
 }
 
-static void pf_coord_remove(PolyFill *pf, PolyIndex *pi)
+static void pf_coord_remove(PolyFill &pf, PolyIndex &pi)
 {
 #ifdef USE_KDTREE
   /* avoid double lookups, since convex coords are ignored when testing intersections */
-  if (pf->kdtree.node_num) {
-    kdtree2d_node_remove(&pf->kdtree, pi->index);
+  if (pf.kdtree.node_num) {
+    kdtree2d_node_remove(pf.kdtree, pi.index);
   }
 #endif /* USE_KDTREE */
 
-  pi->next->prev = pi->prev;
-  pi->prev->next = pi->next;
+  pi.next->prev = pi.prev;
+  pi.prev->next = pi.next;
 
-  if (pf->indices == pi) [[unlikely]] {
-    pf->indices = pi->next;
+  if (pf.indices == &pi) [[unlikely]] {
+    pf.indices = pi.next;
   }
 #ifndef NDEBUG
-  pi->index = uint32_t(-1);
-  pi->next = pi->prev = nullptr;
+  pi.index = uint32_t(-1);
+  pi.next = pi.prev = nullptr;
 #endif /* !NDEBUG */
 
-  pf->coords_num -= 1;
+  pf.coords_num -= 1;
 }
 
-static void pf_triangulate(PolyFill *pf)
+static void pf_triangulate(PolyFill &pf)
 {
   /* localize */
   PolyIndex *pi_ear;
 
 #ifdef USE_CLIP_EVEN
-  PolyIndex *pi_ear_init = pf->indices;
+  PolyIndex *pi_ear_init = pf.indices;
 #endif
 #ifdef USE_CLIP_SWEEP
   bool reverse = false;
 #endif
 
-  while (pf->coords_num > 3) {
+  while (pf.coords_num > 3) {
     PolyIndex *pi_prev, *pi_next;
     eSign sign_orig_prev, sign_orig_next;
 
@@ -629,14 +629,14 @@ static void pf_triangulate(PolyFill *pf)
 
 #ifdef USE_CONVEX_SKIP
     if (pi_ear->sign != CONVEX) {
-      pf->coords_num_concave -= 1;
+      pf.coords_num_concave -= 1;
     }
 #endif
 
     pi_prev = pi_ear->prev;
     pi_next = pi_ear->next;
 
-    pf_ear_tip_cut(pf, pi_ear);
+    pf_ear_tip_cut(pf, *pi_ear);
 
 #ifdef USE_KDTREE_INDEX_CACHE
     /* Tag neighbors to indicate their triangles changed, cached index needs verification. */
@@ -651,23 +651,23 @@ static void pf_triangulate(PolyFill *pf)
     /* check if any verts became convex the (else if)
      * case is highly unlikely but may happen with degenerate polygons */
     if (sign_orig_prev != CONVEX) {
-      pf_coord_sign_calc(pf, pi_prev);
+      pf_coord_sign_calc(pf, *pi_prev);
 #ifdef USE_CONVEX_SKIP
       if (pi_prev->sign == CONVEX) {
-        pf->coords_num_concave -= 1;
+        pf.coords_num_concave -= 1;
 #  ifdef USE_KDTREE
-        kdtree2d_node_remove(&pf->kdtree, pi_prev->index);
+        kdtree2d_node_remove(pf.kdtree, pi_prev->index);
 #  endif
       }
 #endif
     }
     if (sign_orig_next != CONVEX) {
-      pf_coord_sign_calc(pf, pi_next);
+      pf_coord_sign_calc(pf, *pi_next);
 #ifdef USE_CONVEX_SKIP
       if (pi_next->sign == CONVEX) {
-        pf->coords_num_concave -= 1;
+        pf.coords_num_concave -= 1;
 #  ifdef USE_KDTREE
-        kdtree2d_node_remove(&pf->kdtree, pi_next->index);
+        kdtree2d_node_remove(pf.kdtree, pi_next->index);
 #  endif
       }
 #endif
@@ -698,9 +698,9 @@ static void pf_triangulate(PolyFill *pf)
 #endif
   }
 
-  if (pf->coords_num == 3) {
+  if (pf.coords_num == 3) {
     uint32_t *tri = pf_tri_add(pf);
-    pi_ear = pf->indices;
+    pi_ear = pf.indices;
     tri[0] = pi_ear->index;
     pi_ear = pi_ear->next;
     tri[1] = pi_ear->index;
@@ -712,15 +712,15 @@ static void pf_triangulate(PolyFill *pf)
 /**
  * \return CONCAVE, TANGENTIAL or CONVEX
  */
-static void pf_coord_sign_calc(const PolyFill *pf, PolyIndex *pi)
+static void pf_coord_sign_calc(const PolyFill &pf, PolyIndex &pi)
 {
   /* localize */
-  const float (*coords)[2] = pf->coords;
+  const float (*coords)[2] = pf.coords;
 
-  pi->sign = span_tri_v2_sign(coords[pi->prev->index], coords[pi->index], coords[pi->next->index]);
+  pi.sign = span_tri_v2_sign(coords[pi.prev->index], coords[pi.index], coords[pi.next->index]);
 }
 
-static PolyIndex *pf_ear_tip_find(PolyFill *pf
+static PolyIndex *pf_ear_tip_find(PolyFill &pf
 #ifdef USE_CLIP_EVEN
                                   ,
                                   PolyIndex *pi_ear_init
@@ -732,7 +732,7 @@ static PolyIndex *pf_ear_tip_find(PolyFill *pf
 )
 {
   /* localize */
-  const uint32_t coords_num = pf->coords_num;
+  const uint32_t coords_num = pf.coords_num;
   PolyIndex *pi_ear;
 
   uint32_t i;
@@ -762,7 +762,7 @@ static PolyIndex *pf_ear_tip_find(PolyFill *pf
 #ifdef USE_CLIP_EVEN
     pi_ear = pi_ear_init;
 #else
-    pi_ear = pf->indices;
+    pi_ear = pf.indices;
 #endif
     i = coords_num;
     while (i--) {
@@ -792,7 +792,7 @@ static PolyIndex *pf_ear_tip_find(PolyFill *pf
 #ifdef USE_CLIP_EVEN
   pi_ear = pi_ear_init;
 #else
-  pi_ear = pf->indices;
+  pi_ear = pf.indices;
 #endif
 
   i = coords_num;
@@ -807,11 +807,11 @@ static PolyIndex *pf_ear_tip_find(PolyFill *pf
   return pi_ear;
 }
 
-static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign sign_accept)
+static bool pf_ear_tip_check(PolyFill &pf, PolyIndex *pi_ear_tip, const eSign sign_accept)
 {
 #ifndef USE_KDTREE
   /* localize */
-  const float (*coords)[2] = pf->coords;
+  const float (*coords)[2] = pf.coords;
   PolyIndex *pi_curr;
 
   const float *v1, *v2, *v3;
@@ -833,12 +833,12 @@ static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign si
         coords_num_concave_test += 1;
       }
     } while ((pi_iter = pi_iter->next) != pi_ear_tip);
-    BLI_assert(coords_num_concave_test == pf->coords_num_concave);
+    BLI_assert(coords_num_concave_test == pf.coords_num_concave);
   }
 #  endif
 
   /* fast-path for circles */
-  if (pf->coords_num_concave == 0) {
+  if (pf.coords_num_concave == 0) {
     return true;
   }
 #endif
@@ -861,13 +861,13 @@ static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign si
          * it's just that in the case it's removed this code should match the behavior
          * of the un-cached #KDTree lookup.
          * In practice this should only occur with polygons that overlap themselves. */
-        if (pf->kdtree.nodes_map[cached_hit] != KDNODE_UNSET) {
+        if (pf.kdtree.nodes_map[cached_hit] != KDNODE_UNSET) {
           return false;
         }
       }
       else {
         /* Triangle changed (flagged dirty). Verify cached vertex still blocks. */
-        if (kdtree2d_isect_tri_single(&pf->kdtree, ind, cached_hit)) {
+        if (kdtree2d_isect_tri_single(pf.kdtree, ind, cached_hit)) {
           /* Still blocks, clear dirty flag. */
           pi_ear_tip->flag &= ~PolyIndexFlag::IndexCacheDirty;
           return false;
@@ -877,7 +877,7 @@ static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign si
     }
 #  endif /* USE_KDTREE_INDEX_CACHE */
 
-    const uint32_t hit = kdtree2d_isect_tri(&pf->kdtree, ind);
+    const uint32_t hit = kdtree2d_isect_tri(pf.kdtree, ind);
     if (hit != KDNODE_UNSET) {
 #  ifdef USE_KDTREE_INDEX_CACHE
       pi_ear_tip->index_last_hit = hit;
@@ -917,7 +917,7 @@ static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign si
 
 #  ifdef USE_CONVEX_SKIP
       coords_num_concave_checked += 1;
-      if (coords_num_concave_checked == pf->coords_num_concave) {
+      if (coords_num_concave_checked == pf.coords_num_concave) {
         break;
       }
 #  endif
@@ -928,13 +928,13 @@ static bool pf_ear_tip_check(PolyFill *pf, PolyIndex *pi_ear_tip, const eSign si
   return true;
 }
 
-static void pf_ear_tip_cut(PolyFill *pf, PolyIndex *pi_ear_tip)
+static void pf_ear_tip_cut(PolyFill &pf, PolyIndex &pi_ear_tip)
 {
   uint32_t *tri = pf_tri_add(pf);
 
-  tri[0] = pi_ear_tip->prev->index;
-  tri[1] = pi_ear_tip->index;
-  tri[2] = pi_ear_tip->next->index;
+  tri[0] = pi_ear_tip.prev->index;
+  tri[1] = pi_ear_tip.index;
+  tri[2] = pi_ear_tip.next->index;
 
   pf_coord_remove(pf, pi_ear_tip);
 }
@@ -942,7 +942,7 @@ static void pf_ear_tip_cut(PolyFill *pf, PolyIndex *pi_ear_tip)
 /**
  * Initializes the #PolyFill structure before tessellating with #polyfill_calc.
  */
-static void polyfill_prepare(PolyFill *pf,
+static void polyfill_prepare(PolyFill &pf,
                              const float (*coords)[2],
                              const uint32_t coords_num,
                              int coords_sign,
@@ -955,14 +955,14 @@ static void polyfill_prepare(PolyFill *pf,
   uint32_t i;
 
   /* assign all polyfill members here */
-  pf->indices = r_indices;
-  pf->coords = coords;
-  pf->coords_num = coords_num;
+  pf.indices = r_indices;
+  pf.coords = coords;
+  pf.coords_num = coords_num;
 #ifdef USE_CONVEX_SKIP
-  pf->coords_num_concave = 0;
+  pf.coords_num_concave = 0;
 #endif
-  pf->tris = r_tris;
-  pf->tris_num = 0;
+  pf.tris = r_tris;
+  pf.tris_num = 0;
 
   if (coords_sign == 0) {
     coords_sign = (cross_poly_v2(coords, coords_num) <= 0.0f) ? 1 : -1;
@@ -1001,31 +1001,31 @@ static void polyfill_prepare(PolyFill *pf,
   indices[coords_num - 1].next = &indices[0];
 
   for (i = 0; i < coords_num; i++) {
-    PolyIndex *pi = &indices[i];
+    PolyIndex &pi = indices[i];
     pf_coord_sign_calc(pf, pi);
 #ifdef USE_CONVEX_SKIP
-    if (pi->sign != CONVEX) {
-      pf->coords_num_concave += 1;
+    if (pi.sign != CONVEX) {
+      pf.coords_num_concave += 1;
     }
 #endif
 #ifdef USE_KDTREE_INDEX_CACHE
-    pi->flag = PolyIndexFlag(0);
-    pi->index_last_hit = KDTREE_INDEX_CACHE_UNSET;
+    pi.flag = PolyIndexFlag(0);
+    pi.index_last_hit = KDTREE_INDEX_CACHE_UNSET;
 #endif
   }
 }
 
-static void polyfill_calc(PolyFill *pf)
+static void polyfill_calc(PolyFill &pf)
 {
 #ifdef USE_KDTREE
 #  ifdef USE_CONVEX_SKIP
-  if (pf->coords_num_concave)
+  if (pf.coords_num_concave)
 #  endif
   {
-    kdtree2d_new(&pf->kdtree, pf->coords_num_concave, pf->coords);
-    kdtree2d_init(&pf->kdtree, pf->coords_num, pf->indices);
-    kdtree2d_balance(&pf->kdtree);
-    kdtree2d_init_mapping(&pf->kdtree);
+    kdtree2d_new(pf.kdtree, pf.coords_num_concave, pf.coords);
+    kdtree2d_init(pf.kdtree, pf.coords_num, pf.indices);
+    kdtree2d_balance(pf.kdtree);
+    kdtree2d_init_mapping(pf.kdtree);
   }
 #endif
 
@@ -1047,7 +1047,7 @@ void BLI_polyfill_calc_arena(const float (*coords)[2],
   TIMEIT_START(polyfill2d);
 #endif
 
-  polyfill_prepare(&pf,
+  polyfill_prepare(pf,
                    coords,
                    coords_num,
                    coords_sign,
@@ -1069,7 +1069,7 @@ void BLI_polyfill_calc_arena(const float (*coords)[2],
   }
 #endif
 
-  polyfill_calc(&pf);
+  polyfill_calc(pf);
 
   /* indices are no longer needed,
    * caller can clear arena */
@@ -1104,7 +1104,7 @@ void BLI_polyfill_calc(const float (*coords)[2],
   TIMEIT_START(polyfill2d);
 #endif
 
-  polyfill_prepare(&pf,
+  polyfill_prepare(pf,
                    coords,
                    coords_num,
                    coords_sign,
@@ -1126,7 +1126,7 @@ void BLI_polyfill_calc(const float (*coords)[2],
   }
 #endif
 
-  polyfill_calc(&pf);
+  polyfill_calc(pf);
 
 #ifdef DEBUG_TIME
   TIMEIT_END(polyfill2d);

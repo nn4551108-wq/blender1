@@ -179,10 +179,10 @@ static void split_pointcloud_groups(const PointCloudComponent &component,
       const IndexMask &mask = split_groups.group_masks[group_index];
       const int group_id = split_groups.group_ids[group_index];
 
-      PointCloud *group_pointcloud = BKE_pointcloud_new_nomain(src_pointcloud.type, mask.size());
+      PointCloud &group_pointcloud = BKE_pointcloud_new_nomain(src_pointcloud.type, mask.size());
 
       const AttributeAccessor src_attributes = src_pointcloud.attributes();
-      MutableAttributeAccessor dst_attributes = group_pointcloud->attributes_for_write();
+      MutableAttributeAccessor dst_attributes = group_pointcloud.attributes_for_write();
       bke::gather_attributes(src_attributes,
                              AttrDomain::Point,
                              AttrDomain::Point,
@@ -191,7 +191,7 @@ static void split_pointcloud_groups(const PointCloudComponent &component,
                              dst_attributes);
 
       GeometrySet &group_geometry = *geometry_by_group_id.lookup(group_id);
-      group_geometry.replace_pointcloud(group_pointcloud);
+      group_geometry.replace_pointcloud(&group_pointcloud);
     }
   });
 }
@@ -222,7 +222,7 @@ static void split_curve_groups(const bke::CurveComponent &component,
       else {
         group_curves = bke::curves_copy_curve_selection(src_curves, mask, attribute_filter);
       }
-      Curves *group_curves_id = bke::curves_new_nomain(std::move(group_curves));
+      Curves *group_curves_id = &bke::curves_new_nomain(std::move(group_curves));
       GeometrySet &group_geometry = *geometry_by_group_id.lookup(group_id);
       group_geometry.replace_curves(group_curves_id);
     }
@@ -362,7 +362,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSplitToInstances"_ustr, GEO_NODE_SPLIT_TO_INSTANCES);
+  geo_node_type_base(ntype, "GeometryNodeSplitToInstances"_ustr, GEO_NODE_SPLIT_TO_INSTANCES);
   ntype.ui_name = "Split to Instances";
   ntype.ui_description = "Create separate geometries containing the elements from the same group";
   ntype.enum_name_legacy = "Split to Instances";

@@ -86,7 +86,7 @@ AppView::~AppView()
   /*ref =*//* UNUSED */ _p2DNode.destroy();
 }
 
-real AppView::distanceToSceneCenter()
+real AppView::distanceToSceneCenter() const
 {
   BBox<Vec3r> bbox = _ModelRootNode->bbox();
 
@@ -96,7 +96,7 @@ real AppView::distanceToSceneCenter()
   return v.norm();
 }
 
-real AppView::znear()
+real AppView::znear() const
 {
   BBox<Vec3r> bbox = _ModelRootNode->bbox();
   Vec3r u = bbox.getMin();
@@ -124,7 +124,7 @@ real AppView::znear()
   return std::max(_znear, 0.001);
 }
 
-real AppView::zfar()
+real AppView::zfar() const
 {
   BBox<Vec3r> bbox = _ModelRootNode->bbox();
   Vec3r u = bbox.getMin();
@@ -152,7 +152,7 @@ real AppView::zfar()
   return _zfar;
 }
 
-real AppView::GetFocalLength()
+real AppView::GetFocalLength() const
 {
   real Near = std::max(0.1, (real)(-2.0f * _maxAbs + distanceToSceneCenter()));
   return Near;

@@ -23,9 +23,9 @@ class SpaceImageAccessor : public AbstractSpaceAccessor {
  public:
   SpaceImageAccessor(SpaceImage *sima) : sima(sima) {}
 
-  blender::Image *get_image(Main * /*bmain*/) override
+  blender::Image *get_image(Main * /*bmain*/) const override
   {
-    return ED_space_image(sima);
+    return ED_space_image(*sima);
   }
 
   ImageUser *get_image_user() override
@@ -43,7 +43,8 @@ class SpaceImageAccessor : public AbstractSpaceAccessor {
     ED_space_image_release_buffer(sima, image_buffer, lock);
   }
 
-  void get_shader_parameters(ShaderParameters &r_shader_parameters, ImBuf *image_buffer) override
+  void get_shader_parameters(ShaderParameters &r_shader_parameters,
+                             const ImBuf *image_buffer) const override
   {
     const int sima_flag = sima->flag & ED_space_image_get_display_channel_mask(image_buffer);
     if ((sima_flag & SI_USE_ALPHA) != 0) {
@@ -104,7 +105,7 @@ class SpaceImageAccessor : public AbstractSpaceAccessor {
   float get_aspect_ratio() const override
   {
     float2 aspect_ratio;
-    ED_space_image_get_aspect(this->sima, &aspect_ratio.x, &aspect_ratio.y);
+    ED_space_image_get_aspect(*this->sima, &aspect_ratio.x, &aspect_ratio.y);
     return aspect_ratio.y;
   }
 

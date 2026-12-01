@@ -230,12 +230,12 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
   AttributeOwner owner = AttributeOwner::from_id(&const_cast<ID &>(object_data));
   const std::optional<StringRef> name = BKE_attributes_active_name_get(owner);
   if (!name) {
-    CTX_wm_operator_poll_msg_set(&C, "No active attribute");
+    CTX_wm_operator_poll_msg_set(C, "No active attribute");
     return false;
   }
 
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
       BMDataLayerLookup attr = BM_data_layer_lookup(*bm, *name);
       if (ELEM(attr.type,
@@ -243,7 +243,7 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
                bke::AttrType::Float4x4,
                bke::AttrType::Quaternion))
       {
-        CTX_wm_operator_poll_msg_set(&C, "The active attribute has an unsupported type");
+        CTX_wm_operator_poll_msg_set(C, "The active attribute has an unsupported type");
         return false;
       }
       return true;
@@ -253,7 +253,7 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
   bke::AttributeAccessor attributes = *owner.get_accessor();
   std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data(*name);
   if (!meta_data) {
-    CTX_wm_operator_poll_msg_set(&C, "No active attribute");
+    CTX_wm_operator_poll_msg_set(C, "No active attribute");
     return false;
   }
   if (ELEM(meta_data->data_type,
@@ -261,7 +261,7 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
            bke::AttrType::Float4x4,
            bke::AttrType::Quaternion))
   {
-    CTX_wm_operator_poll_msg_set(&C, "The active attribute has an unsupported type");
+    CTX_wm_operator_poll_msg_set(C, "The active attribute has an unsupported type");
     return false;
   }
   return true;
@@ -269,7 +269,7 @@ bool attribute_set_poll(bContext &C, const ID &object_data)
 
 /*********************** Attribute Operators ************************/
 
-static bool geometry_attributes_poll_ex(bContext *C, const Object *ob)
+static bool geometry_attributes_poll_ex(const bContext *C, const Object *ob)
 {
   using namespace blender::bke;
   const Main *bmain = CTX_data_main(C);
@@ -283,15 +283,15 @@ static bool geometry_attributes_poll_ex(bContext *C, const Object *ob)
   return AttributeAccessor::from_id(*data).has_value();
 }
 
-static bool geometry_attributes_with_id_type_poll_ex(bContext *C,
+static bool geometry_attributes_with_id_type_poll_ex(const bContext *C,
                                                      const Object *ob,
                                                      const ID_Type obdata_type)
 {
   if (!geometry_attributes_poll_ex(C, ob)) {
     return false;
   }
-  const ID *id = ob->data;
-  if (GS(id->name) != obdata_type) {
+  const ID &id = *ob->data;
+  if (GS(id.name) != obdata_type) {
     return false;
   }
 
@@ -340,7 +340,7 @@ static const EnumPropertyItem *geometry_attribute_domain_itemf(bContext *C,
   }
 
   const AttributeOwner owner = AttributeOwner::from_id(ob->data);
-  return rna_enum_attribute_domain_itemf(owner, false, r_free);
+  return rna_enum_attribute_domain_itemf(owner, false, *r_free);
 }
 
 static void set_active_default_status_on_add(Mesh &mesh,
@@ -350,10 +350,10 @@ static void set_active_default_status_on_add(Mesh &mesh,
 {
   if (bke::mesh::is_color_attribute({domain, type})) {
     if (!BKE_id_attributes_color_find(&mesh.id, mesh.active_color_attribute)) {
-      BKE_id_attributes_active_color_set(&mesh.id, name);
+      BKE_id_attributes_active_color_set(mesh.id, name);
     }
     if (!BKE_id_attributes_color_find(&mesh.id, mesh.default_color_attribute)) {
-      BKE_id_attributes_default_color_set(&mesh.id, name);
+      BKE_id_attributes_default_color_set(mesh.id, name);
     }
   }
   else if (bke::mesh::is_uv_map({domain, type})) {
@@ -369,8 +369,8 @@ static void set_active_default_status_on_add(Mesh &mesh,
 
 static wmOperatorStatus geometry_attribute_add_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *id = ob.data;
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
@@ -381,8 +381,9 @@ static wmOperatorStatus geometry_attribute_add_exec(bContext *C, wmOperator *op)
 
   if (owner.type() == AttributeOwnerType::Mesh) {
     Mesh &mesh = *id_cast<Mesh *>(id);
-    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(&mesh)) {
-      CustomDataLayer *layer = BKE_attribute_new(mesh, *bm, name, cd_type, domain, op->reports);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      const CustomDataLayer *layer = BKE_attribute_new(
+          mesh, *bm, name, cd_type, domain, op->reports);
       if (layer == nullptr) {
         return OPERATOR_CANCELLED;
       }
@@ -407,9 +408,10 @@ static wmOperatorStatus geometry_attribute_add_exec(bContext *C, wmOperator *op)
   const int domain_size = accessor.domain_size(bke::AttrDomain(domain));
 
   const CPPType &cpp_type = bke::attribute_type_to_cpp_type(type);
-  bke::Attribute &attr = attributes.add(BKE_attribute_calc_unique_name(owner, name),
-                                        bke::AttrDomain(domain),
-                                        bke::Attribute::default_array_data(cpp_type, domain_size));
+  const bke::Attribute &attr = attributes.add(
+      BKE_attribute_calc_unique_name(owner, name),
+      bke::AttrDomain(domain),
+      bke::Attribute::default_array_data(cpp_type, domain_size));
 
   BKE_attributes_active_set(owner, attr.name());
 
@@ -430,7 +432,7 @@ static wmOperatorStatus geometry_attribute_add_invoke(bContext *C,
   PropertyRNA *prop;
   prop = RNA_struct_find_property(op->ptr, "name");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_string_set(op->ptr, prop, DATA_("Attribute"));
+    RNA_property_string_set(*op->ptr, prop, DATA_("Attribute"));
   }
   /* Set a valid default domain, in case Point domain is not supported. */
   prop = RNA_struct_find_property(op->ptr, "domain");
@@ -439,7 +441,7 @@ static wmOperatorStatus geometry_attribute_add_invoke(bContext *C,
     int totitems;
     bool free;
     RNA_property_enum_items(
-        C, op->ptr, prop, const_cast<const EnumPropertyItem **>(&items), &totitems, &free);
+        C, op->ptr, prop, const_cast<const EnumPropertyItem **>(&items), &totitems, free);
     if (totitems > 0) {
       RNA_property_enum_set(op->ptr, prop, items[0].value);
     }
@@ -448,7 +450,7 @@ static wmOperatorStatus geometry_attribute_add_invoke(bContext *C,
     }
   }
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Add Attribute"), CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
+      C, *op, event, IFACE_("Add Attribute"), CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
 }
 
 void GEOMETRY_OT_attribute_add(wmOperatorType *ot)
@@ -495,8 +497,8 @@ void GEOMETRY_OT_attribute_add(wmOperatorType *ot)
 
 static wmOperatorStatus geometry_attribute_remove_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *id = ob.data;
   AttributeOwner owner = AttributeOwner::from_id(id);
   const StringRef name = *BKE_attributes_active_name_get(owner);
 
@@ -504,9 +506,9 @@ static wmOperatorStatus geometry_attribute_remove_exec(bContext *C, wmOperator *
     return OPERATOR_CANCELLED;
   }
 
-  int *active_index = BKE_attributes_active_index_p(owner);
-  if (*active_index > 0) {
-    *active_index -= 1;
+  int &active_index = *BKE_attributes_active_index_p(owner);
+  if (active_index > 0) {
+    active_index -= 1;
   }
   BKE_attributes_active_index_validate(owner);
 
@@ -533,8 +535,8 @@ void GEOMETRY_OT_attribute_remove(wmOperatorType *ot)
 
 static wmOperatorStatus geometry_color_attribute_add_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *id = ob.data;
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
@@ -548,18 +550,19 @@ static wmOperatorStatus geometry_color_attribute_add_exec(bContext *C, wmOperato
   const std::string unique_name = BKE_attribute_calc_unique_name(owner, name);
 
   if (owner.type() == AttributeOwnerType::Mesh) {
-    Mesh *mesh = owner.get_mesh();
+    Mesh &mesh = *owner.get_mesh();
     if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
-      CustomDataLayer *layer = BKE_attribute_new(*mesh, *bm, name, type, domain, op->reports);
+      const CustomDataLayer *layer = BKE_attribute_new(mesh, *bm, name, type, domain, op->reports);
       if (layer == nullptr) {
         return OPERATOR_CANCELLED;
       }
-      BKE_id_attributes_active_color_set(id, unique_name);
-      if (!BKE_id_attributes_color_find(id, BKE_id_attributes_default_color_name(id).value_or("")))
+      BKE_id_attributes_active_color_set(*id, unique_name);
+      if (!BKE_id_attributes_color_find(id,
+                                        BKE_id_attributes_default_color_name(*id).value_or("")))
       {
-        BKE_id_attributes_default_color_set(id, unique_name);
+        BKE_id_attributes_default_color_set(*id, unique_name);
       }
-      sculpt_paint::object_active_color_init(*ob, color);
+      sculpt_paint::object_active_color_init(ob, color);
       DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
       WM_main_add_notifier(NC_GEOM | ND_DATA, id);
       return OPERATOR_FINISHED;
@@ -572,11 +575,11 @@ static wmOperatorStatus geometry_color_attribute_add_exec(bContext *C, wmOperato
                  *bke::custom_data_type_to_attr_type(type),
                  bke::AttributeInitDefaultValue());
 
-  BKE_id_attributes_active_color_set(id, unique_name);
-  if (!BKE_id_attributes_color_find(id, BKE_id_attributes_default_color_name(id).value_or(""))) {
-    BKE_id_attributes_default_color_set(id, unique_name);
+  BKE_id_attributes_active_color_set(*id, unique_name);
+  if (!BKE_id_attributes_color_find(id, BKE_id_attributes_default_color_name(*id).value_or(""))) {
+    BKE_id_attributes_default_color_set(*id, unique_name);
   }
-  sculpt_paint::object_active_color_init(*ob, color);
+  sculpt_paint::object_active_color_init(ob, color);
   DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, id);
 
@@ -590,10 +593,10 @@ static wmOperatorStatus geometry_color_attribute_add_invoke(bContext *C,
   PropertyRNA *prop;
   prop = RNA_struct_find_property(op->ptr, "name");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_string_set(op->ptr, prop, DATA_("Color"));
+    RNA_property_string_set(*op->ptr, prop, DATA_("Color"));
   }
   return WM_operator_props_popup_confirm_ex(C,
-                                            op,
+                                            *op,
                                             event,
                                             IFACE_("Add Color Attribute"),
                                             CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
@@ -610,12 +613,12 @@ static bool geometry_attribute_convert_poll(bContext *C)
     return false;
   }
 
-  Object *ob = object::context_object(C);
-  ID *data = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *data = ob.data;
   AttributeOwner owner = AttributeOwner::from_id(data);
-  if (ob->type == OB_MESH) {
+  if (ob.type == OB_MESH) {
     if (CTX_data_edit_object(C) != nullptr) {
-      CTX_wm_operator_poll_msg_set(C, "Operation is not allowed in edit mode");
+      CTX_wm_operator_poll_msg_set(*C, "Operation is not allowed in edit mode");
       return false;
     }
   }
@@ -657,12 +660,12 @@ bool convert_attribute(AttributeOwner &owner,
   if (!BKE_attribute_remove(owner, name_copy, reports)) {
     return false;
   }
-  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(new_data));
+  const auto &sharing_info = *new ImplicitSharedValue<GArray<>>(std::move(new_data));
   attributes.add(name_copy,
                  dst_domain,
                  dst_type,
-                 bke::AttributeInitShared(sharing_info->data.data(), *sharing_info));
-  sharing_info->remove_user_and_delete_if_last();
+                 bke::AttributeInitShared(sharing_info.data.data(), sharing_info));
+  sharing_info.remove_user_and_delete_if_last();
 
   if (was_active) {
     /* The attribute active status is stored as an index. Changing the attribute's domain will
@@ -672,10 +675,10 @@ bool convert_attribute(AttributeOwner &owner,
   if (mesh) {
     if (bke::mesh::is_color_attribute({dst_domain, dst_type})) {
       if (was_active_color) {
-        BKE_id_attributes_active_color_set(&mesh->id, name_copy);
+        BKE_id_attributes_active_color_set(mesh->id, name_copy);
       }
       if (was_default_color) {
-        BKE_id_attributes_default_color_set(&mesh->id, name_copy);
+        BKE_id_attributes_default_color_set(mesh->id, name_copy);
       }
     }
     else if (bke::mesh::is_uv_map({dst_domain, dst_type})) {
@@ -693,8 +696,8 @@ bool convert_attribute(AttributeOwner &owner,
 
 static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *ob_data = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *ob_data = ob.data;
   AttributeOwner owner = AttributeOwner::from_id(ob_data);
   const ConvertAttributeMode mode = RNA_enum_get<ConvertAttributeMode>(op->ptr, "mode");
   const eCustomDataType cd_type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
@@ -702,9 +705,9 @@ static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator 
   const bke::AttrDomain domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
   const std::string name = *BKE_attributes_active_name_get(owner);
 
-  if (ob->type == OB_MESH) {
-    Mesh *mesh = reinterpret_cast<Mesh *>(ob_data);
-    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  if (ob.type == OB_MESH) {
+    Mesh &mesh = *reinterpret_cast<Mesh *>(ob_data);
+    bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
     switch (mode) {
       case ConvertAttributeMode::Generic: {
         if (!convert_attribute(owner, attributes, name, domain, type, op->reports)) {
@@ -714,7 +717,7 @@ static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator 
         break;
       }
       case ConvertAttributeMode::VertexGroup: {
-        Array<float> src_weights(mesh->verts_num);
+        Array<float> src_weights(mesh.verts_num);
         VArray<float> src_varray = *attributes.lookup_or_default<float>(
             name, bke::AttrDomain::Point, 0.0f);
         src_varray.materialize(src_weights);
@@ -722,10 +725,10 @@ static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator 
           return OPERATOR_CANCELLED;
         }
 
-        bDeformGroup *defgroup = BKE_object_defgroup_new(ob, name);
-        const int defgroup_index = BLI_findindex(BKE_id_defgroup_list_get(&mesh->id), defgroup);
-        MDeformVert *dverts = BKE_object_defgroup_data_create(&mesh->id);
-        for (const int i : IndexRange(mesh->verts_num)) {
+        const bDeformGroup *defgroup = BKE_object_defgroup_new(ob, name);
+        const int defgroup_index = BLI_findindex(BKE_id_defgroup_list_get(&mesh.id), defgroup);
+        MDeformVert *dverts = BKE_object_defgroup_data_create(&mesh.id);
+        for (const int i : IndexRange(mesh.verts_num)) {
           const float weight = src_weights[i];
           if (weight > 0.0f) {
             BKE_defvert_add_index_notest(dverts + i, defgroup_index, weight);
@@ -733,16 +736,16 @@ static wmOperatorStatus geometry_attribute_convert_exec(bContext *C, wmOperator 
         }
         BKE_object_defgroup_active_index_set(ob, defgroup_index + 1);
 
-        int *active_index = BKE_attributes_active_index_p(owner);
-        if (*active_index > 0) {
-          *active_index -= 1;
+        int &active_index = *BKE_attributes_active_index_p(owner);
+        if (active_index > 0) {
+          active_index -= 1;
         }
         BKE_attributes_active_index_validate(owner);
         break;
       }
     }
-    DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh->id);
+    DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh.id);
     return OPERATOR_FINISHED;
   }
 
@@ -812,19 +815,19 @@ void GEOMETRY_OT_color_attribute_add(wmOperatorType *ot)
 
   prop = RNA_def_float_color(
       ot->srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR);
-  RNA_def_property_float_array_default(prop, default_color);
+  RNA_def_property_subtype(*prop, PROP_COLOR);
+  RNA_def_property_float_array_default(*prop, default_color);
 }
 
 static wmOperatorStatus geometry_color_attribute_set_render_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
+  Object &ob = *object::context_object(C);
+  ID *id = ob.data;
 
   char name[MAX_NAME];
   RNA_string_get(op->ptr, "name", name);
-  Mesh *mesh = id_cast<Mesh *>(id);
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+  Mesh &mesh = *id_cast<Mesh *>(id);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
     const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
     if (!attr) {
       return OPERATOR_CANCELLED;
@@ -832,16 +835,16 @@ static wmOperatorStatus geometry_color_attribute_set_render_exec(bContext *C, wm
     if (!bke::mesh::is_color_attribute({attr.domain, attr.type})) {
       return OPERATOR_CANCELLED;
     }
-    BKE_id_attributes_default_color_set(id, name);
+    BKE_id_attributes_default_color_set(*id, name);
     DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
     WM_main_add_notifier(NC_GEOM | ND_DATA, id);
   }
   else {
-    const bke::AttributeAccessor attributes = mesh->attributes();
+    const bke::AttributeAccessor attributes = mesh.attributes();
     if (!bke::mesh::is_color_attribute(attributes.lookup_meta_data(name))) {
       return OPERATOR_CANCELLED;
     }
-    BKE_id_attributes_default_color_set(id, name);
+    BKE_id_attributes_default_color_set(*id, name);
     DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
     WM_main_add_notifier(NC_GEOM | ND_DATA, id);
   }
@@ -872,19 +875,19 @@ void GEOMETRY_OT_color_attribute_render_set(wmOperatorType *ot)
 
 static wmOperatorStatus geometry_color_attribute_remove_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
+  Object &ob = *object::context_object(C);
+  ID &id = *ob.data;
   const std::string active_name = BKE_id_attributes_active_color_name(id).value_or("");
   if (active_name.empty()) {
     return OPERATOR_CANCELLED;
   }
-  AttributeOwner owner = AttributeOwner::from_id(id);
+  AttributeOwner owner = AttributeOwner::from_id(&id);
   if (!BKE_attribute_remove(owner, active_name, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  DEG_id_tag_update(&id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
 
   return OPERATOR_FINISHED;
 }
@@ -895,10 +898,11 @@ static bool geometry_color_attributes_remove_poll(bContext *C)
     return false;
   }
 
-  const Object *ob = object::context_object(C);
-  const ID *data = ob->data;
+  const Object &ob = *object::context_object(C);
+  const ID &data = *ob.data;
 
-  if (BKE_id_attributes_color_find(data, BKE_id_attributes_active_color_name(data).value_or(""))) {
+  if (BKE_id_attributes_color_find(&data, BKE_id_attributes_active_color_name(data).value_or("")))
+  {
     return true;
   }
 
@@ -922,16 +926,16 @@ void GEOMETRY_OT_color_attribute_remove(wmOperatorType *ot)
 
 static wmOperatorStatus geometry_color_attribute_duplicate_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
-  const std::optional<StringRef> active_name = BKE_id_attributes_active_color_name(id);
+  Object &ob = *object::context_object(C);
+  ID *id = ob.data;
+  const std::optional<StringRef> active_name = BKE_id_attributes_active_color_name(*id);
   if (!active_name) {
     return OPERATOR_CANCELLED;
   }
   if (GS(id->name) != ID_ME) {
     return OPERATOR_CANCELLED;
   }
-  Mesh &mesh = *id_cast<Mesh *>(id);
+  const Mesh &mesh = *id_cast<Mesh *>(id);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::GAttributeReader src = attributes.lookup(*active_name);
   AttributeOwner owner = AttributeOwner::from_id(id);
@@ -941,7 +945,7 @@ static wmOperatorStatus geometry_color_attribute_duplicate_exec(bContext *C, wmO
     return OPERATOR_CANCELLED;
   }
 
-  BKE_id_attributes_active_color_set(id, uniquename);
+  BKE_id_attributes_active_color_set(*id, uniquename);
 
   DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, id);
@@ -955,14 +959,15 @@ static bool geometry_color_attributes_duplicate_poll(bContext *C)
     return false;
   }
   if (CTX_data_edit_object(C) != nullptr) {
-    CTX_wm_operator_poll_msg_set(C, "Operation is not allowed in edit mode");
+    CTX_wm_operator_poll_msg_set(*C, "Operation is not allowed in edit mode");
     return false;
   }
 
-  const Object *ob = object::context_object(C);
-  const ID *data = ob->data;
+  const Object &ob = *object::context_object(C);
+  const ID &data = *ob.data;
 
-  if (BKE_id_attributes_color_find(data, BKE_id_attributes_active_color_name(data).value_or(""))) {
+  if (BKE_id_attributes_color_find(&data, BKE_id_attributes_active_color_name(data).value_or("")))
+  {
     return true;
   }
 
@@ -988,10 +993,10 @@ static wmOperatorStatus geometry_attribute_convert_invoke(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent * /*event*/)
 {
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
-  AttributeOwner owner = AttributeOwner::from_id(id);
-  const bke::AttributeAccessor accessor = *bke::AttributeAccessor::from_id(*id);
+  Object &ob = *object::context_object(C);
+  ID &id = *ob.data;
+  AttributeOwner owner = AttributeOwner::from_id(&id);
+  const bke::AttributeAccessor accessor = *bke::AttributeAccessor::from_id(id);
   const bke::AttributeMetaData meta_data = *accessor.lookup_meta_data(
       *BKE_attributes_active_name_get(owner));
 
@@ -1005,7 +1010,7 @@ static wmOperatorStatus geometry_attribute_convert_invoke(bContext *C,
   }
 
   return WM_operator_props_dialog_popup(
-      C, op, 300, IFACE_("Convert Attribute Domain"), IFACE_("Convert"));
+      *C, op, 300, IFACE_("Convert Attribute Domain"), IFACE_("Convert"));
 }
 
 static void geometry_attribute_convert_ui(bContext *C, wmOperator *op)
@@ -1014,17 +1019,17 @@ static void geometry_attribute_convert_ui(bContext *C, wmOperator *op)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  Object *ob = object::context_object(C);
-  if (ob->type == OB_MESH) {
+  const Object &ob = *object::context_object(C);
+  if (ob.type == OB_MESH) {
     layout.prop(op->ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  const ConvertAttributeMode mode = ob->type == OB_MESH ?
+  const ConvertAttributeMode mode = ob.type == OB_MESH ?
                                         RNA_enum_get<ConvertAttributeMode>(op->ptr, "mode") :
                                         ConvertAttributeMode::Generic;
 
   if (mode == ConvertAttributeMode::Generic) {
-    if (ob->type != OB_POINTCLOUD) {
+    if (ob.type != OB_POINTCLOUD) {
       layout.prop(op->ptr, "domain", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
     layout.prop(op->ptr, "data_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -1046,7 +1051,7 @@ static const EnumPropertyItem *geometry_attribute_convert_mode_itemf(bContext *C
     return rna_enum_dummy_NULL_items;
   }
 
-  Object *ob = object::context_object(C);
+  const Object *ob = object::context_object(C);
   if (ob == nullptr) {
     return rna_enum_dummy_NULL_items;
   }
@@ -1060,10 +1065,10 @@ static const EnumPropertyItem *geometry_attribute_convert_mode_itemf(bContext *C
   int totitem = 0;
   for (const EnumPropertyItem &item : convert_attribute_mode_items) {
     if (item.value == int(ConvertAttributeMode::Generic)) {
-      RNA_enum_item_add(&items, &totitem, &item);
+      RNA_enum_item_add(&items, totitem, item);
     }
   }
-  RNA_enum_item_end(&items, &totitem);
+  RNA_enum_item_end(&items, totitem);
   *r_free = true;
   return items;
 }
@@ -1075,18 +1080,18 @@ static bool geometry_color_attribute_convert_poll(bContext *C)
   }
 
   if (CTX_data_edit_object(C) != nullptr) {
-    CTX_wm_operator_poll_msg_set(C, "Operation is not allowed in edit mode");
+    CTX_wm_operator_poll_msg_set(*C, "Operation is not allowed in edit mode");
     return false;
   }
 
-  Object *ob = object::context_object(C);
-  ID *id = ob->data;
-  if (GS(id->name) != ID_ME) {
+  const Object &ob = *object::context_object(C);
+  const ID &id = *ob.data;
+  if (GS(id.name) != ID_ME) {
     return false;
   }
-  const Mesh *mesh = id_cast<const Mesh *>(ob->data);
-  const char *name = mesh->active_color_attribute;
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
+  const char *name = mesh.active_color_attribute;
+  const bke::AttributeAccessor attributes = mesh.attributes();
   if (!bke::mesh::is_color_attribute(attributes.lookup_meta_data(name))) {
     return false;
   }
@@ -1096,18 +1101,18 @@ static bool geometry_color_attribute_convert_poll(bContext *C)
 
 static wmOperatorStatus geometry_color_attribute_convert_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  Object &ob = *object::context_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   convert_attribute(
       owner,
-      mesh->attributes_for_write(),
-      mesh->active_color_attribute,
+      mesh.attributes_for_write(),
+      mesh.active_color_attribute,
       RNA_enum_get<bke::AttrDomain>(op->ptr, "domain"),
       *bke::custom_data_type_to_attr_type(RNA_enum_get<eCustomDataType>(op->ptr, "data_type")),
       op->reports);
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh->id);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh.id);
   return OPERATOR_FINISHED;
 }
 
@@ -1115,10 +1120,10 @@ static wmOperatorStatus geometry_color_attribute_convert_invoke(bContext *C,
                                                                 wmOperator *op,
                                                                 const wmEvent * /*event*/)
 {
-  Object *ob = object::context_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  const char *name = mesh->active_color_attribute;
-  const bke::AttributeMetaData meta_data = *mesh->attributes().lookup_meta_data(name);
+  Object &ob = *object::context_object(C);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const char *name = mesh.active_color_attribute;
+  const bke::AttributeMetaData meta_data = *mesh.attributes().lookup_meta_data(name);
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "domain");
   if (!RNA_property_is_set(op->ptr, prop)) {
@@ -1130,7 +1135,7 @@ static wmOperatorStatus geometry_color_attribute_convert_invoke(bContext *C,
   }
 
   return WM_operator_props_dialog_popup(
-      C, op, 300, IFACE_("Convert Color Attribute Domain"), IFACE_("Convert"));
+      *C, op, 300, IFACE_("Convert Color Attribute Domain"), IFACE_("Convert"));
 }
 
 static void geometry_color_attribute_convert_ui(bContext * /*C*/, wmOperator *op)

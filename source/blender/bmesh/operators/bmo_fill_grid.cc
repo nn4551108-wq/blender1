@@ -95,15 +95,15 @@ static void quad_verts_to_barycentric_tri(float tri[3][3],
  */
 static void bm_loop_pair_from_verts(BMVert *v_a, BMVert *v_b, BMLoop *l_pair[2])
 {
-  BMEdge *e = BM_edge_exists(v_a, v_b);
-  if (e->l) {
-    if (e->l->v == v_a) {
-      l_pair[0] = e->l;
-      l_pair[1] = e->l->next;
+  BMEdge &e = *BM_edge_exists(v_a, v_b);
+  if (e.l) {
+    if (e.l->v == v_a) {
+      l_pair[0] = e.l;
+      l_pair[1] = e.l->next;
     }
     else {
-      l_pair[0] = e->l->next;
-      l_pair[1] = e->l;
+      l_pair[0] = e.l->next;
+      l_pair[1] = e.l;
     }
   }
   else {
@@ -135,19 +135,19 @@ static void bm_loop_pair_test_copy(BMLoop *l_pair_a[2], BMLoop *l_pair_b[2])
  *
  * \note These weights will be calculated multiple times per vertex.
  */
-static void bm_loop_interp_from_grid_boundary_4(BMesh *bm,
-                                                BMLoop *l,
+static void bm_loop_interp_from_grid_boundary_4(const BMesh &bm,
+                                                BMLoop &l,
                                                 BMLoop *l_bound[4],
                                                 const float w[4])
 {
   const void *l_cdata[4] = {
       l_bound[0]->head.data, l_bound[1]->head.data, l_bound[2]->head.data, l_bound[3]->head.data};
 
-  CustomData_bmesh_interp(&bm->ldata, l_cdata, w, 4, l->head.data);
+  CustomData_bmesh_interp(bm.ldata, l_cdata, w, 4, l.head.data);
 }
 
-static void bm_loop_interp_from_grid_boundary_2(BMesh *bm,
-                                                BMLoop *l,
+static void bm_loop_interp_from_grid_boundary_2(const BMesh &bm,
+                                                BMLoop &l,
                                                 BMLoop *l_bound[2],
                                                 const float t)
 {
@@ -155,7 +155,7 @@ static void bm_loop_interp_from_grid_boundary_2(BMesh *bm,
 
   const float w[2] = {1.0f - t, t};
 
-  CustomData_bmesh_interp(&bm->ldata, l_cdata, w, 2, l->head.data);
+  CustomData_bmesh_interp(bm.ldata, l_cdata, w, 2, l.head.data);
 }
 
 /** \} */
@@ -191,7 +191,7 @@ static void barycentric_weights_v2_grid_cache(const uint xtot,
  *
  * \param v_grid: 2d array of verts, all boundary verts must be set, we fill in the middle.
  */
-static void bm_grid_fill_array(BMesh *bm,
+static void bm_grid_fill_array(BMesh &bm,
                                BMVert **v_grid,
                                const uint xtot,
                                const uint ytot,
@@ -200,8 +200,8 @@ static void bm_grid_fill_array(BMesh *bm,
                                const bool use_flip,
                                const bool use_interp_simple)
 {
-  const bool use_vert_interp = CustomData_has_interp(&bm->vdata);
-  const bool use_loop_interp = CustomData_has_interp(&bm->ldata);
+  const bool use_vert_interp = CustomData_has_interp(bm.vdata);
+  const bool use_loop_interp = CustomData_has_interp(bm.ldata);
   uint x, y;
 
   /* for use_loop_interp */
@@ -314,7 +314,7 @@ static void bm_grid_fill_array(BMesh *bm,
         madd_v3_v3fl(co, v_grid[XY(xtot - 1, y)]->co, w[3]);
       }
 
-      v = BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
+      v = &BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
       v_grid[(y * xtot) + x] = v;
 
       /* Interpolate only along one axis, this could be changed
@@ -329,7 +329,7 @@ static void bm_grid_fill_array(BMesh *bm,
             v_grid[XY(xtot - 1, y)]->head.data,
         };
 
-        CustomData_bmesh_interp(&bm->vdata, v_cdata, w, 4, v->head.data);
+        CustomData_bmesh_interp(bm.vdata, v_cdata, w, 4, v->head.data);
       }
     }
   }
@@ -340,7 +340,7 @@ static void bm_grid_fill_array(BMesh *bm,
       BMFace *f;
 
       if (use_flip) {
-        f = BM_face_create_quad_tri(bm,
+        f = BM_face_create_quad_tri(&bm,
                                     v_grid[XY(x, y + 0)],     /* BL */
                                     v_grid[XY(x, y + 1)],     /* TL */
                                     v_grid[XY(x + 1, y + 1)], /* TR */
@@ -349,7 +349,7 @@ static void bm_grid_fill_array(BMesh *bm,
                                     BM_CREATE_NOP);
       }
       else {
-        f = BM_face_create_quad_tri(bm,
+        f = BM_face_create_quad_tri(&bm,
                                     v_grid[XY(x + 1, y + 0)], /* BR */
                                     v_grid[XY(x + 1, y + 1)], /* TR */
                                     v_grid[XY(x, y + 1)],     /* TL */
@@ -379,7 +379,7 @@ static void bm_grid_fill_array(BMesh *bm,
           l_tmp = larr_y_a[y][0];
         }
 
-        BM_elem_attrs_copy(bm, l_tmp->f, f);
+        BM_elem_attrs_copy(bm, *l_tmp->f, f);
 
         BM_face_as_array_loop_quad(f, l_quad);
 
@@ -415,21 +415,21 @@ static void bm_grid_fill_array(BMesh *bm,
               l_bound[2] = larr_x_b[x][x_side]; /* T */
               l_bound[3] = larr_y_b[y][y_side]; /* R */
 
-              bm_loop_interp_from_grid_boundary_4(bm, l_quad[i++], l_bound, w);
+              bm_loop_interp_from_grid_boundary_4(bm, *l_quad[i++], l_bound, w);
             }
             else if (interp_from == 'X') {
               const float t = float(y + y_side) / float(ytot - 1);
               l_bound[0] = larr_x_a[x][x_side]; /* B */
               l_bound[1] = larr_x_b[x][x_side]; /* T */
 
-              bm_loop_interp_from_grid_boundary_2(bm, l_quad[i++], l_bound, t);
+              bm_loop_interp_from_grid_boundary_2(bm, *l_quad[i++], l_bound, t);
             }
             else if (interp_from == 'Y') {
               const float t = float(x + x_side) / float(xtot - 1);
               l_bound[0] = larr_y_a[y][y_side]; /* L */
               l_bound[1] = larr_y_b[y][y_side]; /* R */
 
-              bm_loop_interp_from_grid_boundary_2(bm, l_quad[i++], l_bound, t);
+              bm_loop_interp_from_grid_boundary_2(bm, *l_quad[i++], l_bound, t);
             }
             else {
               BLI_assert(0);
@@ -439,7 +439,7 @@ static void bm_grid_fill_array(BMesh *bm,
       }
       /* end interp */
 
-      BMO_face_flag_enable(bm, f, FACE_OUT);
+      BMO_face_flag_enable(&bm, f, FACE_OUT);
       f->mat_nr = mat_nr;
       if (use_smooth) {
         BM_elem_flag_enable(f, BM_ELEM_SMOOTH);
@@ -461,10 +461,10 @@ static void bm_grid_fill_array(BMesh *bm,
 #undef XY
 }
 
-static void bm_grid_fill(BMesh *bm,
-                         BMEdgeLoopStore *estore_a,
+static void bm_grid_fill(BMesh &bm,
+                         BMEdgeLoopStore &estore_a,
                          BMEdgeLoopStore *estore_b,
-                         BMEdgeLoopStore *estore_rail_a,
+                         BMEdgeLoopStore &estore_rail_a,
                          BMEdgeLoopStore *estore_rail_b,
                          const short mat_nr,
                          const bool use_smooth,
@@ -482,10 +482,10 @@ static void bm_grid_fill(BMesh *bm,
   LinkData *el;
   bool use_flip = false;
 
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(estore_a);
+  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(&estore_a);
   ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(estore_b);
 
-  ListBaseT<LinkData> *lb_rail_a = BM_edgeloop_verts_get(estore_rail_a);
+  ListBaseT<LinkData> *lb_rail_a = BM_edgeloop_verts_get(&estore_rail_a);
   ListBaseT<LinkData> *lb_rail_b = BM_edgeloop_verts_get(estore_rail_b);
 
   BMVert **v_grid = MEM_new_array_zeroed<BMVert *>(size_t(xtot) * ytot, __func__);
@@ -540,10 +540,10 @@ static void bm_grid_fill(BMesh *bm,
     for (i = 0; i < 4; i++) {
       LinkData *el_next;
       for (el = lb_iter[i]->first(); el && (el_next = el->next); el = el->next) {
-        BMEdge *e = BM_edge_exists(static_cast<BMVert *>(el->data),
-                                   static_cast<BMVert *>(el_next->data));
-        if (BM_edge_is_boundary(e)) {
-          winding_votes += (e->l->v == el->data) ? lb_iter_dir[i] : -lb_iter_dir[i];
+        const BMEdge &e = *BM_edge_exists(static_cast<BMVert *>(el->data),
+                                          static_cast<BMVert *>(el_next->data));
+        if (BM_edge_is_boundary(&e)) {
+          winding_votes += (e.l->v == el->data) ? lb_iter_dir[i] : -lb_iter_dir[i];
         }
       }
     }
@@ -588,7 +588,7 @@ void bmo_grid_fill_exec(BMesh *bm, BMOperator *op)
   int count;
   bool changed = false;
 
-  const auto edge_test_rail_fn = [](BMEdge *e) {
+  const auto edge_test_rail_fn = [](const BMEdge *e) {
     /* Normally operators don't check for hidden state
      * but alternative would be to pass slot of rail edges. */
     if (BM_elem_flag_test(e, BM_ELEM_HIDDEN)) {
@@ -600,7 +600,7 @@ void bmo_grid_fill_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "edges", BM_EDGE, EDGE_MARK);
 
   count = BM_mesh_edgeloops_find(
-      bm, &eloops, [&](BMEdge *e) { return BMO_edge_flag_test(bm, e, EDGE_MARK); });
+      bm, &eloops, [&](const BMEdge *e) { return BMO_edge_flag_test(bm, e, EDGE_MARK); });
 
   if (count != 2) {
     /* Note that this error message has been adjusted to make sense when called
@@ -634,8 +634,8 @@ void bmo_grid_fill_exec(BMesh *bm, BMOperator *op)
   bm_edgeloop_flag_set(estore_a, BM_ELEM_HIDDEN, true);
   bm_edgeloop_flag_set(estore_b, BM_ELEM_HIDDEN, true);
 
-  if (BM_mesh_edgeloops_find_path(bm, &eloops_rail, edge_test_rail_fn, v_a_first, v_b_first) &&
-      BM_mesh_edgeloops_find_path(bm, &eloops_rail, edge_test_rail_fn, v_a_last, v_b_last))
+  if (BM_mesh_edgeloops_find_path(*bm, &eloops_rail, edge_test_rail_fn, *v_a_first, v_b_first) &&
+      BM_mesh_edgeloops_find_path(*bm, &eloops_rail, edge_test_rail_fn, *v_a_last, v_b_last))
   {
     estore_rail_a = eloops_rail.first();
     estore_rail_b = eloops_rail.last();
@@ -643,12 +643,12 @@ void bmo_grid_fill_exec(BMesh *bm, BMOperator *op)
   else {
     BM_mesh_edgeloops_free(&eloops_rail);
 
-    if (BM_mesh_edgeloops_find_path(bm, &eloops_rail, edge_test_rail_fn, v_a_first, v_b_last) &&
-        BM_mesh_edgeloops_find_path(bm, &eloops_rail, edge_test_rail_fn, v_a_last, v_b_first))
+    if (BM_mesh_edgeloops_find_path(*bm, &eloops_rail, edge_test_rail_fn, *v_a_first, v_b_last) &&
+        BM_mesh_edgeloops_find_path(*bm, &eloops_rail, edge_test_rail_fn, *v_a_last, v_b_first))
     {
       estore_rail_a = eloops_rail.first();
       estore_rail_b = eloops_rail.last();
-      BM_edgeloop_flip(bm, estore_b);
+      BM_edgeloop_flip(*bm, *estore_b);
     }
     else {
       BM_mesh_edgeloops_free(&eloops_rail);
@@ -680,32 +680,38 @@ void bmo_grid_fill_exec(BMesh *bm, BMOperator *op)
     int i;
 
     for (i = 0; i < 2; i++) {
-      const int len_a = BM_edgeloop_length_get(estore_pairs[i][0]);
-      const int len_b = BM_edgeloop_length_get(estore_pairs[i][1]);
+      const int len_a = BM_edgeloop_length_get(*estore_pairs[i][0]);
+      const int len_b = BM_edgeloop_length_get(*estore_pairs[i][1]);
       if (len_a != len_b) {
         if (split_edges == nullptr) {
           split_edges = std::make_unique<Set<BMEdge *>>();
         }
 
         if (len_a < len_b) {
-          BM_edgeloop_expand(bm, estore_pairs[i][0], len_b, true, split_edges.get());
+          BM_edgeloop_expand(*bm, *estore_pairs[i][0], len_b, true, split_edges.get());
         }
         else {
-          BM_edgeloop_expand(bm, estore_pairs[i][1], len_a, true, split_edges.get());
+          BM_edgeloop_expand(*bm, *estore_pairs[i][1], len_a, true, split_edges.get());
         }
       }
     }
   }
 
   /* finally we have all edge loops needed */
-  bm_grid_fill(
-      bm, estore_a, estore_b, estore_rail_a, estore_rail_b, mat_nr, use_smooth, use_interp_simple);
+  bm_grid_fill(*bm,
+               *estore_a,
+               estore_b,
+               *estore_rail_a,
+               estore_rail_b,
+               mat_nr,
+               use_smooth,
+               use_interp_simple);
 
   changed = true;
 
   if (split_edges) {
     for (BMEdge *e : *split_edges) {
-      BM_edge_collapse(bm, e, e->v2, true, true);
+      BM_edge_collapse(*bm, *e, e->v2, true, true);
     }
   }
 
@@ -714,7 +720,7 @@ cleanup:
   BM_mesh_edgeloops_free(&eloops_rail);
 
   if (changed) {
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
   }
 }
 

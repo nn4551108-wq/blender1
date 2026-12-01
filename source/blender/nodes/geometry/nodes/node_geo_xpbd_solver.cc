@@ -762,7 +762,7 @@ class XpbdSolverStep {
         using namespace blender::bke::greasepencil;
         GreasePencil &grease_pencil = *geometry.get_grease_pencil_for_write();
         for (const int layer_i : grease_pencil.layers().index_range()) {
-          Layer &layer = grease_pencil.layer(layer_i);
+          const Layer &layer = grease_pencil.layer(layer_i);
           Drawing *drawing = grease_pencil.get_eval_drawing(layer);
           if (!drawing) {
             continue;
@@ -896,7 +896,7 @@ class XpbdSolverStep {
                                        const ExternalFaceContacts &prev_face_contacts,
                                        const ExternalEdgeContacts &prev_edge_contacts,
                                        ExternalFaceContacts &r_face_contacts,
-                                       ExternalEdgeContacts &r_edge_contacts)
+                                       ExternalEdgeContacts &r_edge_contacts) const
   {
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
     const GeometryData &geo_data = *geometries_.data[chunk.data_key_i];
@@ -956,7 +956,7 @@ class XpbdSolverStep {
                                       const ExternalFaceContacts &prev_face_contacts,
                                       const ExternalEdgeContacts &prev_edge_contacts,
                                       ExternalFaceContacts &r_face_contacts,
-                                      ExternalEdgeContacts &r_edge_contacts)
+                                      ExternalEdgeContacts &r_edge_contacts) const
   {
     const Mesh *mesh;
     const bke::bvh::Tree *corner_tris_bvh;
@@ -1282,7 +1282,7 @@ class XpbdSolverStep {
     hit.index = -1;
     hit.dist = ray_len;
     BLI_bvhtree_ray_cast_ex(
-        edges_bvh.tree, sample_pos0, ray_dir, max_distance, &hit, closest_edge_cb, &user_data, 0);
+        *edges_bvh.tree, sample_pos0, ray_dir, max_distance, &hit, closest_edge_cb, &user_data, 0);
     if (hit.index == -1) {
       return std::nullopt;
     }
@@ -1971,7 +1971,7 @@ class XpbdSolverStep {
   }
 
   void foreach_cross_edge(const Mesh &mesh,
-                          std::invocable<int /*edge_i*/, int /*v0*/, int /*v1*/> auto &&fn)
+                          std::invocable<int /*edge_i*/, int /*v0*/, int /*v1*/> auto &&fn) const
   {
     /* Don't use triangulated mesh because the triangulation depends on vertex positions which
      * change during the simulation which introduces instability. */
@@ -2550,12 +2550,12 @@ class XpbdSolverStep {
     }
   }
 
-  void simulate__update_pins__chunk(const int chunk_i, const SubstepInterval &substep)
+  void simulate__update_pins__chunk(const int chunk_i, const SubstepInterval &substep) const
   {
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
     const int data_key_i = chunk.data_key_i;
-    GeometryData &geo_data = *geometries_.data[data_key_i];
-    ChunkData &chunk_data = chunks_data_[chunk_i];
+    const GeometryData &geo_data = *geometries_.data[data_key_i];
+    const ChunkData &chunk_data = chunks_data_[chunk_i];
 
     /* Update animated pin positions. */
     for (const PinPositionConstraintChunkUsage &constraint_chunk_usage :
@@ -2587,13 +2587,13 @@ class XpbdSolverStep {
     }
   }
 
-  void simulate__inertial_update__chunk(const int chunk_i, const int solver_refs_i)
+  void simulate__inertial_update__chunk(const int chunk_i, const int solver_refs_i) const
   {
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
     const IndexRange points_range = chunk.points_range;
     const int data_key_i = chunk.data_key_i;
-    GeometryData &geo_data = *geometries_.data[data_key_i];
-    xpbd::GeometryRef &ref = geometries_.solver_refs[solver_refs_i][data_key_i];
+    const GeometryData &geo_data = *geometries_.data[data_key_i];
+    const xpbd::GeometryRef &ref = geometries_.solver_refs[solver_refs_i][data_key_i];
 
     this->integrate_linear_velocities(sub_delta_time_,
                                       ref.prev_positions.slice(points_range),
@@ -2663,9 +2663,9 @@ class XpbdSolverStep {
     }
   }
 
-  void simulate__reset_forces__chunk(const int chunk_i)
+  void simulate__reset_forces__chunk(const int chunk_i) const
   {
-    ChunkData &chunk_data = chunks_data_[chunk_i];
+    const ChunkData &chunk_data = chunks_data_[chunk_i];
     chunk_data.external_face_contacts.lambdas_normal.fill(0.0f);
     chunk_data.external_face_contacts.lambdas_friction.fill(0.0f);
     chunk_data.external_edge_contacts.lambdas_normal.fill(0.0f);
@@ -2726,7 +2726,7 @@ class XpbdSolverStep {
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
     ChunkData &chunk_data = chunks_data_[chunk_i];
 
-    for (xpbd::ConstraintSet *constraint : chunk_data.static_constraints) {
+    for (const xpbd::ConstraintSet *constraint : chunk_data.static_constraints) {
       constraint->solve_sequential_all(solve_params, updater);
     }
 
@@ -2768,7 +2768,7 @@ class XpbdSolverStep {
     }
   }
 
-  void simulate__update_velocities__chunk(const int chunk_i, const int solver_refs_i)
+  void simulate__update_velocities__chunk(const int chunk_i, const int solver_refs_i) const
   {
     if (sub_delta_time_ <= 0.0f) {
       /* This may happen for example on the first frame when no time has passed yet. */
@@ -2778,8 +2778,8 @@ class XpbdSolverStep {
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
     const IndexRange points_range = chunk.points_range;
     const int data_key_i = chunk.data_key_i;
-    GeometryData &geo_data = *geometries_.data[data_key_i];
-    xpbd::GeometryRef &ref = geometries_.solver_refs[solver_refs_i][data_key_i];
+    const GeometryData &geo_data = *geometries_.data[data_key_i];
+    const xpbd::GeometryRef &ref = geometries_.solver_refs[solver_refs_i][data_key_i];
     this->update_linear_velocities(sub_delta_time_,
                                    ref.prev_positions.slice(points_range),
                                    ref.positions.slice(points_range),
@@ -2837,14 +2837,14 @@ class XpbdSolverStep {
     }
   }
 
-  void simulate__ensure_final_data_in_outputs__chunk(const int chunk_i)
+  void simulate__ensure_final_data_in_outputs__chunk(const int chunk_i) const
   {
     if (substeps_ % 2 == 0) {
       /* Nothing to do. */
       return;
     }
     const GeometryDataChunk &chunk = geometries_.chunks[chunk_i];
-    GeometryData &geo_data = *geometries_.data[chunk.data_key_i];
+    const GeometryData &geo_data = *geometries_.data[chunk.data_key_i];
     const IndexRange points_range = chunk.points_range;
     geo_data.position_attr.span.slice(points_range)
         .copy_from(geo_data.temp_positions.as_span().slice(points_range));
@@ -2871,7 +2871,7 @@ class XpbdSolverStep {
                                    MutableSpan<float3> new_positions,
                                    MutableSpan<float3> velocities,
                                    const Span<float> inv_masses,
-                                   const Span<float3> forces)
+                                   const Span<float3> forces) const
   {
     for (const int i : old_positions.index_range()) {
       const float3 external_force = forces[i];
@@ -2889,7 +2889,7 @@ class XpbdSolverStep {
                                     MutableSpan<math::Quaternion> new_rotations,
                                     MutableSpan<float3> angular_velocities,
                                     const Span<float3> inv_inertias,
-                                    const Span<float3> torques)
+                                    const Span<float3> torques) const
   {
     for (const int i : old_rotations.index_range()) {
       const math::Quaternion &old_rotation = old_rotations[i];
@@ -2912,7 +2912,7 @@ class XpbdSolverStep {
   void update_linear_velocities(const float delta_time,
                                 const Span<float3> prev_positions,
                                 const Span<float3> new_positions,
-                                MutableSpan<float3> r_velocities)
+                                MutableSpan<float3> r_velocities) const
   {
     const float inv_delta_time = math::safe_rcp(delta_time);
     for (const int i : r_velocities.index_range()) {
@@ -2927,7 +2927,7 @@ class XpbdSolverStep {
   void update_angular_velocities(const float delta_time,
                                  const Span<math::Quaternion> prev_rotations,
                                  const Span<math::Quaternion> new_rotations,
-                                 MutableSpan<float3> r_angular_velocities)
+                                 MutableSpan<float3> r_angular_velocities) const
   {
     const float inv_delta_time = math::safe_rcp(delta_time);
     for (const int i : r_angular_velocities.index_range()) {
@@ -2956,7 +2956,7 @@ class XpbdSolverStep {
     return math::pow(point0_friction * point1_friction * collider_friction, 1.0f / 3.0f);
   }
 
-  float get_max_search_distance(const float delta_time)
+  float get_max_search_distance(const float delta_time) const
   {
     /* This is 60 m/s or 216 km/h. */
     constexpr float max_velocity = 60.0f;
@@ -2967,7 +2967,7 @@ class XpbdSolverStep {
   template<typename T>
   bke::SpanAttributeWriter<T> ensure_attribute(bke::MutableAttributeAccessor attributes,
                                                const StringRef name,
-                                               const bke::AttrDomain domain)
+                                               const bke::AttrDomain domain) const
   {
     const std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data(name);
     if (meta_data) {
@@ -3016,7 +3016,7 @@ class XpbdSolverStep {
     return match;
   }
 
-  void parallel_for_each_chunk(const int grain_size, const FunctionRef<void(int chunk_i)> fn)
+  void parallel_for_each_chunk(const int grain_size, const FunctionRef<void(int chunk_i)> fn) const
   {
     threading::parallel_for(
         geometries_.chunks.index_range(), grain_size, [&](const IndexRange chunk_range) {
@@ -3034,19 +3034,19 @@ class XpbdSolverStep {
     }
   }
 
-  PointCloud *write_back__plane_contacts(const IndexRange mesh_colliders_range,
-                                         const OffsetIndices<int> points_by_chunk)
+  PointCloud &write_back__plane_contacts(const IndexRange mesh_colliders_range,
+                                         const OffsetIndices<int> points_by_chunk) const
   {
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
+    PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
                                                        points_by_chunk.total_size());
-    MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+    MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
     bke::SpanAttributeWriter<int> geometries_writer = attributes.ensure_for_write_only_span<int>(
         "geometry", AttrDomain::Point);
     bke::SpanAttributeWriter<int> colliders_writer = attributes.ensure_for_write_only_span<int>(
         "collider", AttrDomain::Point);
     bke::SpanAttributeWriter<int> geometry_points0_writer =
         attributes.ensure_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
-    MutableSpan<float3> positions = pointcloud->positions_for_write();
+    MutableSpan<float3> positions = pointcloud.positions_for_write();
     bke::SpanAttributeWriter<float3> collider_velocities_writer =
         attributes.ensure_for_write_only_span<float3>("collider_velocity", AttrDomain::Point);
     bke::SpanAttributeWriter<float3> normals_writer =
@@ -3099,7 +3099,7 @@ class XpbdSolverStep {
       array_utils::copy(contacts.lambdas_friction.as_span(),
                         lambdas_friction_writer.span.slice(points));
     });
-    pointcloud->tag_positions_changed();
+    pointcloud.tag_positions_changed();
     geometries_writer.finish();
     colliders_writer.finish();
     geometry_points0_writer.finish();
@@ -3114,12 +3114,12 @@ class XpbdSolverStep {
     return pointcloud;
   }
 
-  PointCloud *write_back__edge_contacts(const IndexRange mesh_colliders_range,
-                                        const OffsetIndices<int> points_by_chunk)
+  PointCloud &write_back__edge_contacts(const IndexRange mesh_colliders_range,
+                                        const OffsetIndices<int> points_by_chunk) const
   {
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
+    PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points,
                                                        points_by_chunk.total_size());
-    MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+    MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
     bke::SpanAttributeWriter<int> geometries_writer = attributes.ensure_for_write_only_span<int>(
         "geometry", AttrDomain::Point);
     bke::SpanAttributeWriter<int> colliders_writer = attributes.ensure_for_write_only_span<int>(
@@ -3128,7 +3128,7 @@ class XpbdSolverStep {
         attributes.ensure_for_write_only_span<int>("geometry_point0", AttrDomain::Point);
     bke::SpanAttributeWriter<int> geometry_points1_writer =
         attributes.ensure_for_write_only_span<int>("geometry_point1", AttrDomain::Point);
-    MutableSpan<float3> positions = pointcloud->positions_for_write();
+    MutableSpan<float3> positions = pointcloud.positions_for_write();
     bke::SpanAttributeWriter<float3> collider_velocities_writer =
         attributes.ensure_for_write_only_span<float3>("collider_velocity", AttrDomain::Point);
     bke::SpanAttributeWriter<float3> normals_writer =
@@ -3182,7 +3182,7 @@ class XpbdSolverStep {
       array_utils::copy(contacts.lambdas_friction.as_span(),
                         lambdas_friction_writer.span.slice(points));
     });
-    pointcloud->tag_positions_changed();
+    pointcloud.tag_positions_changed();
     geometries_writer.finish();
     colliders_writer.finish();
     geometry_points0_writer.finish();
@@ -3244,11 +3244,11 @@ class XpbdSolverStep {
       GeometrySet edge_contacts_geometry;
       if (plane_contacts_by_chunk.total_size() > 0) {
         plane_contacts_geometry.replace_pointcloud(
-            write_back__plane_contacts(mesh_colliders_range, plane_contacts_by_chunk));
+            &write_back__plane_contacts(mesh_colliders_range, plane_contacts_by_chunk));
       }
       if (edge_contacts_by_chunk.total_size() > 0) {
         edge_contacts_geometry.replace_pointcloud(
-            write_back__edge_contacts(mesh_colliders_range, edge_contacts_by_chunk));
+            &write_back__edge_contacts(mesh_colliders_range, edge_contacts_by_chunk));
       }
 
       world_.add_path_override(plane_points_path, std::move(plane_contacts_geometry));
@@ -3402,7 +3402,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   params.set_output("World"_ustr, std::move(world_ptr));
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode * /*node*/, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode & /*node*/, MutableCStr label)
 {
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "XPBD Solver (Experimental)"));
 }
@@ -3411,7 +3411,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeXPBDSolver"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeXPBDSolver"_ustr);
   ntype.ui_name = "XPBD Solver";
   ntype.ui_description = "Simulate physics using the XPBD framework";
   ntype.nclass = NODE_CLASS_GEOMETRY;

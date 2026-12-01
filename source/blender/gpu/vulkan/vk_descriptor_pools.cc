@@ -53,7 +53,7 @@ VkDescriptorPool VKDescriptorPools::acquire_pool(const VKDevice &device)
   return vk_descriptor_pool;
 }
 
-void VKDescriptorPools::discard_active_pool(VKContext &context)
+void VKDescriptorPools::discard_active_pool(VKContext &context) const
 {
   if (context.vk_descriptor_pool_ == VK_NULL_HANDLE) {
     return;

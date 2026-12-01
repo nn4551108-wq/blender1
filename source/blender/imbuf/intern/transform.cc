@@ -67,7 +67,7 @@ struct TransformContext {
     /* Transform the src_crop to the destination buffer with a margin. */
     const int2 margin(2);
     rcti rect;
-    BLI_rcti_init_minmax(&rect);
+    BLI_rcti_init_minmax(rect);
     float3x3 inverse = math::invert(transform_matrix);
     const int2 src_coords[4] = {int2(src_crop.xmin, src_crop.ymin),
                                 int2(src_crop.xmax, src_crop.ymin),
@@ -78,16 +78,16 @@ struct TransformContext {
       float2 dst_co = math::transform_point(inverse, float2(src_co));
       src_corners[i] = float2(dst_co.x, dst_co.y);
 
-      BLI_rcti_do_minmax_v(&rect, int2(dst_co) + margin);
-      BLI_rcti_do_minmax_v(&rect, int2(dst_co) - margin);
+      BLI_rcti_do_minmax_v(rect, int2(dst_co) + margin);
+      BLI_rcti_do_minmax_v(rect, int2(dst_co) - margin);
     }
 
     /* Clamp rect to fit inside the image buffer. */
     rcti dest_rect;
-    BLI_rcti_init(&dest_rect, 0, dst->x, 0, dst->y);
-    BLI_rcti_isect(&rect, &dest_rect, &rect);
+    BLI_rcti_init(dest_rect, 0, dst->x, 0, dst->y);
+    BLI_rcti_isect(&rect, dest_rect, &rect);
     dst_region_x_range = IndexRange(rect.xmin, BLI_rcti_size_x(&rect));
-    dst_region_y_range = IndexRange(rect.ymin, BLI_rcti_size_y(&rect));
+    dst_region_y_range = IndexRange(rect.ymin, BLI_rcti_size_y(rect));
   }
 };
 
@@ -140,11 +140,11 @@ static void sample_image(const ImBuf *source, float u, float v, T *r_sample)
   }
   else if constexpr (Filter == IMB_FILTER_NEAREST && std::is_same_v<T, uchar> && NumChannels == 4)
   {
-    interpolate_nearest_border_byte(source, r_sample, u, v);
+    interpolate_nearest_border_byte(*source, r_sample, u, v);
   }
   else if constexpr (Filter == IMB_FILTER_BILINEAR && std::is_same_v<T, uchar> && NumChannels == 4)
   {
-    interpolate_bilinear_byte(source, r_sample, u, v);
+    interpolate_bilinear_byte(*source, r_sample, u, v);
   }
   else if constexpr (Filter == IMB_FILTER_BILINEAR && std::is_same_v<T, float>) {
     if constexpr (WrapUV) {
@@ -174,7 +174,7 @@ static void sample_image(const ImBuf *source, float u, float v, T *r_sample)
   else if constexpr (Filter == IMB_FILTER_CUBIC_BSPLINE && std::is_same_v<T, uchar> &&
                      NumChannels == 4)
   {
-    interpolate_cubic_bspline_byte(source, r_sample, u, v);
+    interpolate_cubic_bspline_byte(*source, r_sample, u, v);
   }
   else if constexpr (Filter == IMB_FILTER_CUBIC_MITCHELL && std::is_same_v<T, float>) {
     math::interpolate_cubic_mitchell_fl(
@@ -183,7 +183,7 @@ static void sample_image(const ImBuf *source, float u, float v, T *r_sample)
   else if constexpr (Filter == IMB_FILTER_CUBIC_MITCHELL && std::is_same_v<T, uchar> &&
                      NumChannels == 4)
   {
-    interpolate_cubic_mitchell_byte(source, r_sample, u, v);
+    interpolate_cubic_mitchell_byte(*source, r_sample, u, v);
   }
   else {
     /* Unsupported sampler. */
@@ -458,7 +458,7 @@ static void edge_aa(const TransformContext &ctx)
 
 using namespace blender::imbuf::transform;
 void IMB_transform(const ImBuf *src,
-                   ImBuf *dst,
+                   ImBuf &dst,
                    const eIMBTransformMode mode,
                    const eIMBInterpolationFilterMode filter,
                    const float3x3 &transform_matrix,
@@ -467,11 +467,11 @@ void IMB_transform(const ImBuf *src,
   BLI_assert_msg(mode != IMB_TRANSFORM_MODE_CROP_SRC || src_crop != nullptr,
                  "No source crop rect given, but crop source is requested. Or source crop rect "
                  "was given, but crop source was not requested.");
-  BLI_assert_msg(dst->channels == 4, "Destination image must have 4 channels.");
+  BLI_assert_msg(dst.channels == 4, "Destination image must have 4 channels.");
 
   TransformContext ctx;
   ctx.src = src;
-  ctx.dst = dst;
+  ctx.dst = &dst;
   ctx.mode = mode;
   bool crop = mode == IMB_TRANSFORM_MODE_CROP_SRC;
   if (crop) {

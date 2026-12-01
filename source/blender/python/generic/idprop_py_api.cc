@@ -40,18 +40,18 @@ extern bool pyrna_id_FromPyObject(PyObject *obj, ID **id);
 extern PyObject *pyrna_id_CreatePyObject(ID *id);
 extern bool pyrna_id_CheckPyObject(PyObject *obj);
 extern bool pyrna_struct_CheckPyObject(PyObject *obj);
-extern PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr);
+extern PyObject *pyrna_struct_CreatePyObject(PointerRNA &ptr);
 
 /* Currently there is no need to expose this publicly. */
-static PyObject *BPy_IDGroup_IterKeys_CreatePyObject(BPy_IDProperty *group, const bool reversed);
-static PyObject *BPy_IDGroup_IterValues_CreatePyObject(BPy_IDProperty *group, const bool reversed);
-static PyObject *BPy_IDGroup_IterItems_CreatePyObject(BPy_IDProperty *group, const bool reversed);
+static PyObject &BPy_IDGroup_IterKeys_CreatePyObject(BPy_IDProperty *group, const bool reversed);
+static PyObject &BPy_IDGroup_IterValues_CreatePyObject(BPy_IDProperty *group, const bool reversed);
+static PyObject &BPy_IDGroup_IterItems_CreatePyObject(BPy_IDProperty *group, const bool reversed);
 
-static PyObject *BPy_IDGroup_ViewKeys_CreatePyObject(BPy_IDProperty *group);
-static PyObject *BPy_IDGroup_ViewValues_CreatePyObject(BPy_IDProperty *group);
-static PyObject *BPy_IDGroup_ViewItems_CreatePyObject(BPy_IDProperty *group);
+static PyObject &BPy_IDGroup_ViewKeys_CreatePyObject(BPy_IDProperty *group);
+static PyObject &BPy_IDGroup_ViewValues_CreatePyObject(BPy_IDProperty *group);
+static PyObject &BPy_IDGroup_ViewItems_CreatePyObject(BPy_IDProperty *group);
 
-static BPy_IDGroup_View *IDGroup_View_New_WithType(BPy_IDProperty *group, PyTypeObject *type);
+static BPy_IDGroup_View &IDGroup_View_New_WithType(BPy_IDProperty *group, PyTypeObject *type);
 static int BPy_IDGroup_Contains(BPy_IDProperty *self, PyObject *value);
 
 /* -------------------------------------------------------------------- */
@@ -60,16 +60,16 @@ static int BPy_IDGroup_Contains(BPy_IDProperty *self, PyObject *value);
  * Low level conversion to avoid duplicate code, no type checking.
  * \{ */
 
-static PyObject *idprop_py_from_idp_string(const IDProperty *prop)
+static PyObject *idprop_py_from_idp_string(const IDProperty &prop)
 {
-  if (prop->subtype == IDP_STRING_SUB_BYTE) {
-    return PyBytes_FromStringAndSize(IDP_string_get(prop), prop->len);
+  if (prop.subtype == IDP_STRING_SUB_BYTE) {
+    return PyBytes_FromStringAndSize(IDP_string_get(&prop), prop.len);
   }
 
 #ifdef USE_STRING_COERCE
-  return PyC_UnicodeFromBytesAndSize(IDP_string_get(prop), prop->len - 1);
+  return PyC_UnicodeFromBytesAndSize(IDP_string_get(&prop), prop.len - 1);
 #else
-  return PyUnicode_FromStringAndSize(IDP_string_get(prop), prop->len - 1);
+  return PyUnicode_FromStringAndSize(IDP_string_get(&prop), prop.len - 1);
 #endif
 }
 
@@ -93,56 +93,56 @@ static PyObject *idprop_py_from_idp_bool(const IDProperty *prop)
   return PyBool_FromLong(IDP_bool_get(prop));
 }
 
-static PyObject *idprop_py_from_idp_group(ID *id, IDProperty *prop, IDProperty *parent)
+static PyObject &idprop_py_from_idp_group(ID *id, IDProperty &prop, IDProperty *parent)
 {
-  BPy_IDProperty *group = PyObject_New(BPy_IDProperty, &BPy_IDGroup_Type);
-  group->owner_id = id;
-  group->prop = prop;
-  group->parent = parent; /* can be nullptr */
-  return reinterpret_cast<PyObject *>(group);
+  BPy_IDProperty &group = *PyObject_New(BPy_IDProperty, &BPy_IDGroup_Type);
+  group.owner_id = id;
+  group.prop = &prop;
+  group.parent = parent; /* can be nullptr */
+  return reinterpret_cast<PyObject &>(group);
 }
 
-static PyObject *idprop_py_from_idp_id(IDProperty *prop)
+static PyObject *idprop_py_from_idp_id(IDProperty &prop)
 {
-  return pyrna_id_CreatePyObject(static_cast<ID *>(prop->data.pointer));
+  return pyrna_id_CreatePyObject(static_cast<ID *>(prop.data.pointer));
 }
 
-static PyObject *idprop_py_from_idp_struct(ID *id, IDProperty *prop)
+static PyObject *idprop_py_from_idp_struct(ID *id, IDProperty &prop)
 {
-  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
-  if (!info || !prop->data.pointer) {
+  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop.type);
+  if (!info || !prop.data.pointer) {
     Py_RETURN_NONE;
   }
   StructRNA *srna = RNA_struct_find(info->rna_identifier.c_str());
   if (srna == nullptr) {
     Py_RETURN_NONE;
   }
-  PointerRNA ptr = RNA_pointer_create_discrete(id, srna, prop->data.pointer);
-  return pyrna_struct_CreatePyObject(&ptr);
+  PointerRNA ptr = RNA_pointer_create_discrete(id, srna, prop.data.pointer);
+  return pyrna_struct_CreatePyObject(ptr);
 }
 
-static PyObject *idprop_py_from_idp_array(ID *id, IDProperty *prop)
+static PyObject &idprop_py_from_idp_array(ID *id, IDProperty &prop)
 {
-  BPy_IDProperty *array = PyObject_New(BPy_IDProperty, &BPy_IDArray_Type);
-  array->owner_id = id;
-  array->prop = prop;
-  return reinterpret_cast<PyObject *>(array);
+  BPy_IDProperty &array = *PyObject_New(BPy_IDProperty, &BPy_IDArray_Type);
+  array.owner_id = id;
+  array.prop = &prop;
+  return reinterpret_cast<PyObject &>(array);
 }
 
-static PyObject *idprop_py_from_idp_idparray(ID *id, IDProperty *prop)
+static PyObject *idprop_py_from_idp_idparray(ID *id, IDProperty &prop)
 {
-  PyObject *seq = PyList_New(prop->len);
-  IDProperty *array = IDP_property_array_get(prop);
+  PyObject *seq = PyList_New(prop.len);
+  IDProperty *array = IDP_property_array_get(&prop);
   int i;
 
   if (!seq) {
     PyErr_Format(
-        PyExc_RuntimeError, "%s: IDP_IDPARRAY: PyList_New(%d) failed", __func__, prop->len);
+        PyExc_RuntimeError, "%s: IDP_IDPARRAY: PyList_New(%d) failed", __func__, prop.len);
     return nullptr;
   }
 
-  for (i = 0; i < prop->len; i++) {
-    PyObject *wrap = BPy_IDGroup_WrapData(id, array++, prop);
+  for (i = 0; i < prop.len; i++) {
+    PyObject *wrap = BPy_IDGroup_WrapData(id, *array++, &prop);
 
     /* BPy_IDGroup_MapDataToPy sets the error */
     if (wrap == nullptr) [[unlikely]] {
@@ -176,23 +176,23 @@ static PyObject *BPy_IDGroup_repr(BPy_IDProperty *self)
                               self->prop);
 }
 
-PyObject *BPy_IDGroup_WrapData(ID *id, IDProperty *prop, IDProperty *parent)
+PyObject *BPy_IDGroup_WrapData(ID *id, IDProperty &prop, IDProperty *parent)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_STRING:
       return idprop_py_from_idp_string(prop);
     case IDP_INT:
-      return idprop_py_from_idp_int(prop);
+      return idprop_py_from_idp_int(&prop);
     case IDP_FLOAT:
-      return idprop_py_from_idp_float(prop);
+      return idprop_py_from_idp_float(&prop);
     case IDP_DOUBLE:
-      return idprop_py_from_idp_double(prop);
+      return idprop_py_from_idp_double(&prop);
     case IDP_BOOLEAN:
-      return idprop_py_from_idp_bool(prop);
+      return idprop_py_from_idp_bool(&prop);
     case IDP_GROUP:
-      return idprop_py_from_idp_group(id, prop, parent);
+      return &idprop_py_from_idp_group(id, prop, parent);
     case IDP_ARRAY:
-      return idprop_py_from_idp_array(id, prop);
+      return &idprop_py_from_idp_array(id, prop);
     case IDP_IDPARRAY:
       return idprop_py_from_idp_idparray(id, prop); /* this could be better a internal type */
     case IDP_ID:
@@ -225,14 +225,14 @@ static int BPy_IDGroup_SetData(BPy_IDProperty *self, IDProperty *prop, PyObject 
         alloc_len = strlen(st) + 1;
 
         st = PyUnicode_AsUTF8(value);
-        IDP_ResizeArray(prop, alloc_len);
+        IDP_ResizeArray(*prop, alloc_len);
         memcpy(IDP_string_get(prop), st, alloc_len);
         Py_XDECREF(value_coerce);
       }
 #  else
       length_ssize_t st_len;
       st = PyUnicode_AsUTF8AndSize(value, &st_len);
-      IDP_ResizeArray(prop, st_len + 1);
+      IDP_ResizeArray(*prop, st_len + 1);
       memcpy(IDP_string_get(prop), st, st_len + 1);
 #  endif
 
@@ -304,7 +304,7 @@ static int BPy_IDGroup_SetName(BPy_IDProperty *self, PyObject *value, void * /*c
   if (STREQ(name, self->prop->name)) {
     return 0;
   }
-  if (IDProperty *parent = self->parent) {
+  if (const IDProperty *parent = self->parent) {
     if (IDP_GetPropertyFromGroup(parent, name)) {
       PyErr_SetString(PyExc_NameError, "property name already exists in parent group");
       return -1;
@@ -365,7 +365,7 @@ static PyObject *BPy_IDGroup_Map_GetItem(BPy_IDProperty *self, PyObject *item)
     return nullptr;
   }
 
-  return BPy_IDGroup_WrapData(self->owner_id, idprop, self->prop);
+  return BPy_IDGroup_WrapData(self->owner_id, *idprop, self->prop);
 }
 
 /* Return identified matching IDProperty type, or -1 if error (e.g. mixed and/or incompatible
@@ -608,7 +608,7 @@ static IDProperty *idp_from_PyUnicode(IDProperty *prop_exist,
 
 #ifdef USE_STRING_COERCE
   PyObject *value_coerce = nullptr;
-  value = PyC_UnicodeAsBytesAndSize(ob, &value_len, &value_coerce);
+  value = PyC_UnicodeAsBytesAndSize(ob, value_len, &value_coerce);
 #else
   value = PyUnicode_AsUTF8AndSize(ob, &value_len);
 #endif
@@ -892,7 +892,7 @@ static IDProperty *idp_from_PySequence_Fast(IDProperty *prop_exist,
       break;
     }
     case IDP_IDPARRAY: {
-      prop = IDP_NewIDPArray(name);
+      prop = &IDP_NewIDPArray(name);
       for (i = 0; i < val.array.len; i++) {
         item = ob_seq_fast_items[i];
         if (BPy_IDProperty_Map_ValidateAndCreate(nullptr, prop, item) == false) {
@@ -974,7 +974,7 @@ static IDProperty *idp_from_PySequence(IDProperty *prop_exist,
   return nullptr;
 }
 
-static IDProperty *idp_from_PyMapping(IDProperty * /*prop_exist*/,
+static IDProperty *idp_from_PyMapping(const IDProperty * /*prop_exist*/,
                                       const char *name,
                                       PyObject *ob,
                                       const bool /*do_conversion*/,
@@ -1041,7 +1041,7 @@ static IDProperty *idp_from_DatablockPointer(IDProperty *prop_exist,
 
   if (prop_exist) {
     if (prop_exist->type == IDP_ID) {
-      IDP_AssignID(prop_exist, value, 0);
+      IDP_AssignID(*prop_exist, value, 0);
       prop = prop_exist;
     }
     /* No conversion. */
@@ -1111,12 +1111,12 @@ bool BPy_IDProperty_Map_ValidateAndCreate(PyObject *key, IDProperty *group, PyOb
 
   /* If the container is an array of IDProperties, always add a new property to it. */
   if (group->type == IDP_IDPARRAY) {
-    IDProperty *new_prop = BPy_IDProperty_FromPyObject(nullptr, name, ob, false, true);
+    const IDProperty *new_prop = BPy_IDProperty_FromPyObject(nullptr, name, ob, false, true);
     if (new_prop == nullptr) {
       return false;
     }
 
-    IDP_AppendArray(group, new_prop);
+    IDP_AppendArray(*group, new_prop);
     /* IDP_AppendArray does a shallow copy (memcpy), only free memory */
     MEM_delete(new_prop);
 
@@ -1128,14 +1128,14 @@ bool BPy_IDProperty_Map_ValidateAndCreate(PyObject *key, IDProperty *group, PyOb
   /* If existing property is flagged to be statically typed, do not re-type it. Assign the value if
    * possible (potentially converting it), or fail. See #122743. */
   if (prop_exist && (prop_exist->flag & IDP_FLAG_STATIC_TYPE) != 0) {
-    IDProperty *prop = BPy_IDProperty_FromPyObject(prop_exist, name, ob, true, false);
+    const IDProperty *prop = BPy_IDProperty_FromPyObject(prop_exist, name, ob, true, false);
     BLI_assert(ELEM(prop, prop_exist, nullptr));
     if (prop != prop_exist) {
       PyErr_Format(PyExc_TypeError,
                    "Cannot assign a '%.200s' value to the existing '%s' %s IDProperty",
                    Py_TYPE(ob)->tp_name,
                    name,
-                   IDP_type_str(prop_exist));
+                   IDP_type_str(*prop_exist));
       return false;
     }
     return true;
@@ -1153,29 +1153,29 @@ bool BPy_IDProperty_Map_ValidateAndCreate(PyObject *key, IDProperty *group, PyOb
 
   /* Property was created with no existing counterpart, just insert it in the group container. */
   if (!prop_exist) {
-    IDP_ReplaceInGroup_ex(group, new_prop, nullptr, 0);
+    IDP_ReplaceInGroup_ex(*group, new_prop, nullptr, 0);
     return true;
   }
 
   /* Try to preserve UI data from the existing, replaced property. See: #37073. */
   if (prop_exist->ui_data) {
     /* Take ownership of the existing property's UI data. */
-    const eIDPropertyUIDataType src_type = IDP_ui_data_type(prop_exist);
+    const eIDPropertyUIDataType src_type = IDP_ui_data_type(*prop_exist);
     IDPropertyUIData *ui_data = prop_exist->ui_data;
     prop_exist->ui_data = nullptr;
 
-    new_prop->ui_data = IDP_TryConvertUIData(ui_data, src_type, IDP_ui_data_type(new_prop));
+    new_prop->ui_data = IDP_TryConvertUIData(ui_data, src_type, IDP_ui_data_type(*new_prop));
   }
   /* Copy over the 'overridable' flag from existing property. */
   new_prop->flag |= (prop_exist->flag & IDP_FLAG_OVERRIDABLE_LIBRARY);
 
-  IDP_ReplaceInGroup_ex(group, new_prop, prop_exist, 0);
+  IDP_ReplaceInGroup_ex(*group, new_prop, prop_exist, 0);
   return true;
 }
 
-int BPy_Wrap_SetMapItem(IDProperty *prop, PyObject *key, PyObject *val)
+int BPy_Wrap_SetMapItem(IDProperty &prop, PyObject *key, PyObject *val)
 {
-  if (prop->type != IDP_GROUP) {
+  if (prop.type != IDP_GROUP) {
     PyErr_SetString(PyExc_TypeError, "unsubscriptable object");
     return -1;
   }
@@ -1189,9 +1189,9 @@ int BPy_Wrap_SetMapItem(IDProperty *prop, PyObject *key, PyObject *val)
       return -1;
     }
 
-    pkey = IDP_GetPropertyFromGroup(prop, name);
+    pkey = IDP_GetPropertyFromGroup(&prop, name);
     if (pkey) {
-      IDP_FreeFromGroup(prop, pkey);
+      IDP_FreeFromGroup(&prop, pkey);
       return 0;
     }
 
@@ -1201,7 +1201,7 @@ int BPy_Wrap_SetMapItem(IDProperty *prop, PyObject *key, PyObject *val)
 
   bool ok;
 
-  ok = BPy_IDProperty_Map_ValidateAndCreate(key, prop, val);
+  ok = BPy_IDProperty_Map_ValidateAndCreate(key, &prop, val);
   if (ok == false) {
     return -1;
   }
@@ -1211,12 +1211,12 @@ int BPy_Wrap_SetMapItem(IDProperty *prop, PyObject *key, PyObject *val)
 
 static int BPy_IDGroup_Map_SetItem(BPy_IDProperty *self, PyObject *key, PyObject *val)
 {
-  return BPy_Wrap_SetMapItem(self->prop, key, val);
+  return BPy_Wrap_SetMapItem(*self->prop, key, val);
 }
 
 static PyObject *BPy_IDGroup_iter(BPy_IDProperty *self)
 {
-  PyObject *iterable = BPy_IDGroup_ViewKeys_CreatePyObject(self);
+  PyObject *iterable = &BPy_IDGroup_ViewKeys_CreatePyObject(self);
   PyObject *ret;
   if (iterable) {
     ret = PyObject_GetIter(iterable);
@@ -1228,19 +1228,19 @@ static PyObject *BPy_IDGroup_iter(BPy_IDProperty *self)
   return ret;
 }
 
-PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
+PyObject *BPy_IDGroup_MapDataToPy(IDProperty &prop)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_STRING:
       return idprop_py_from_idp_string(prop);
     case IDP_INT:
-      return idprop_py_from_idp_int(prop);
+      return idprop_py_from_idp_int(&prop);
     case IDP_FLOAT:
-      return idprop_py_from_idp_float(prop);
+      return idprop_py_from_idp_float(&prop);
     case IDP_DOUBLE:
-      return idprop_py_from_idp_double(prop);
+      return idprop_py_from_idp_double(&prop);
     case IDP_BOOLEAN:
-      return idprop_py_from_idp_bool(prop);
+      return idprop_py_from_idp_bool(&prop);
     case IDP_ID:
       return idprop_py_from_idp_id(prop);
     IDP_ANY_STRUCT_TYPE_CASE: {
@@ -1248,52 +1248,52 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
        * bound to the IDProperty. */
       PyErr_Format(PyExc_TypeError,
                    "cannot convert IDProperty '%s' of type '%s' to a Python value",
-                   prop->name,
+                   prop.name,
                    IDP_type_str(prop));
       return nullptr;
     }
     case IDP_ARRAY: {
-      PyObject *seq = PyList_New(prop->len);
+      PyObject *seq = PyList_New(prop.len);
       int i;
 
       if (!seq) {
         PyErr_Format(
-            PyExc_RuntimeError, "%s: IDP_ARRAY: PyList_New(%d) failed", __func__, prop->len);
+            PyExc_RuntimeError, "%s: IDP_ARRAY: PyList_New(%d) failed", __func__, prop.len);
         return nullptr;
       }
 
-      switch (prop->subtype) {
+      switch (prop.subtype) {
         case IDP_FLOAT: {
-          const float *array = IDP_array_float_get(prop);
-          for (i = 0; i < prop->len; i++) {
+          const float *array = IDP_array_float_get(&prop);
+          for (i = 0; i < prop.len; i++) {
             PyList_SET_ITEM(seq, i, PyFloat_FromDouble(array[i]));
           }
           break;
         }
         case IDP_DOUBLE: {
-          const double *array = IDP_array_double_get(prop);
-          for (i = 0; i < prop->len; i++) {
+          const double *array = IDP_array_double_get(&prop);
+          for (i = 0; i < prop.len; i++) {
             PyList_SET_ITEM(seq, i, PyFloat_FromDouble(array[i]));
           }
           break;
         }
         case IDP_INT: {
-          const int *array = IDP_array_int_get(prop);
-          for (i = 0; i < prop->len; i++) {
+          const int *array = IDP_array_int_get(&prop);
+          for (i = 0; i < prop.len; i++) {
             PyList_SET_ITEM(seq, i, PyLong_FromLong(array[i]));
           }
           break;
         }
         case IDP_BOOLEAN: {
-          const int8_t *array = IDP_array_bool_get(prop);
-          for (i = 0; i < prop->len; i++) {
+          const int8_t *array = IDP_array_bool_get(&prop);
+          for (i = 0; i < prop.len; i++) {
             PyList_SET_ITEM(seq, i, PyBool_FromLong(array[i]));
           }
           break;
         }
         default:
           PyErr_Format(
-              PyExc_RuntimeError, "%s: invalid/corrupt array type '%d'!", __func__, prop->subtype);
+              PyExc_RuntimeError, "%s: invalid/corrupt array type '%d'!", __func__, prop.subtype);
           Py_DECREF(seq);
           return nullptr;
       }
@@ -1301,18 +1301,18 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
       return seq;
     }
     case IDP_IDPARRAY: {
-      PyObject *seq = PyList_New(prop->len);
-      IDProperty *array = IDP_property_array_get(prop);
+      PyObject *seq = PyList_New(prop.len);
+      IDProperty *array = IDP_property_array_get(&prop);
       int i;
 
       if (!seq) {
         PyErr_Format(
-            PyExc_RuntimeError, "%s: IDP_IDPARRAY: PyList_New(%d) failed", __func__, prop->len);
+            PyExc_RuntimeError, "%s: IDP_IDPARRAY: PyList_New(%d) failed", __func__, prop.len);
         return nullptr;
       }
 
-      for (i = 0; i < prop->len; i++) {
-        PyObject *wrap = BPy_IDGroup_MapDataToPy(array++);
+      for (i = 0; i < prop.len; i++) {
+        PyObject *wrap = BPy_IDGroup_MapDataToPy(*array++);
 
         /* BPy_IDGroup_MapDataToPy sets the error */
         if (wrap == nullptr) [[unlikely]] {
@@ -1325,11 +1325,11 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
       return seq;
     }
     case IDP_GROUP: {
-      PyObject *dict = _PyDict_NewPresized(prop->len);
+      PyObject *dict = _PyDict_NewPresized(prop.len);
       IDProperty *loop;
 
-      for (loop = prop->data.group.first(); loop; loop = loop->next) {
-        PyObject *wrap = BPy_IDGroup_MapDataToPy(loop);
+      for (loop = prop.data.group.first(); loop; loop = loop->next) {
+        PyObject *wrap = BPy_IDGroup_MapDataToPy(*loop);
 
         /* BPy_IDGroup_MapDataToPy sets the error */
         if (wrap == nullptr) [[unlikely]] {
@@ -1347,8 +1347,8 @@ PyObject *BPy_IDGroup_MapDataToPy(IDProperty *prop)
   PyErr_Format(PyExc_RuntimeError,
                "%s ERROR: '%s' property exists with a bad type code '%d'!",
                __func__,
-               prop->name,
-               prop->type);
+               prop.name,
+               prop.type);
   return nullptr;
 }
 
@@ -1392,9 +1392,9 @@ static int BPy_IDGroup_Iter_is_gc(BPy_IDGroup_Iter *self)
   return (self->group != nullptr);
 }
 
-static bool BPy_Group_Iter_same_size_or_raise_error(BPy_IDGroup_Iter *self)
+static bool BPy_Group_Iter_same_size_or_raise_error(const BPy_IDGroup_Iter &self)
 {
-  if (self->len_init == self->group->prop->len) {
+  if (self.len_init == self.group->prop->len) {
     return true;
   }
   PyErr_SetString(PyExc_RuntimeError, "IDPropertyGroup changed size during iteration");
@@ -1405,12 +1405,12 @@ static PyObject *BPy_Group_IterKeys_next(BPy_IDGroup_Iter *self)
 {
   if (self->cur != nullptr) {
     /* When `cur` is set, `group` cannot be nullptr. */
-    if (!BPy_Group_Iter_same_size_or_raise_error(self)) {
+    if (!BPy_Group_Iter_same_size_or_raise_error(*self)) {
       return nullptr;
     }
-    IDProperty *cur = self->cur;
+    const IDProperty &cur = *self->cur;
     self->cur = self->reversed ? self->cur->prev : self->cur->next;
-    return PyUnicode_FromString(cur->name);
+    return PyUnicode_FromString(cur.name);
   }
   PyErr_SetNone(PyExc_StopIteration);
   return nullptr;
@@ -1420,10 +1420,10 @@ static PyObject *BPy_Group_IterValues_next(BPy_IDGroup_Iter *self)
 {
   if (self->cur != nullptr) {
     /* When `cur` is set, `group` cannot be nullptr. */
-    if (!BPy_Group_Iter_same_size_or_raise_error(self)) {
+    if (!BPy_Group_Iter_same_size_or_raise_error(*self)) {
       return nullptr;
     }
-    IDProperty *cur = self->cur;
+    IDProperty &cur = *self->cur;
     self->cur = self->reversed ? self->cur->prev : self->cur->next;
     return BPy_IDGroup_WrapData(self->group->owner_id, cur, self->group->prop);
   }
@@ -1435,14 +1435,14 @@ static PyObject *BPy_Group_IterItems_next(BPy_IDGroup_Iter *self)
 {
   if (self->cur != nullptr) {
     /* When `cur` is set, `group` cannot be nullptr. */
-    if (!BPy_Group_Iter_same_size_or_raise_error(self)) {
+    if (!BPy_Group_Iter_same_size_or_raise_error(*self)) {
       return nullptr;
     }
-    IDProperty *cur = self->cur;
+    IDProperty &cur = *self->cur;
     self->cur = self->reversed ? self->cur->prev : self->cur->next;
     PyObject *ret = PyTuple_New(2);
     PyTuple_SET_ITEMS(ret,
-                      PyUnicode_FromString(cur->name),
+                      PyUnicode_FromString(cur.name),
                       BPy_IDGroup_WrapData(self->group->owner_id, cur, self->group->prop));
     return ret;
   }
@@ -1498,7 +1498,7 @@ static void IDGroup_Iter_init_type()
 #undef SHARED_MEMBER_SET
 }
 
-static PyObject *IDGroup_Iter_New_WithType(BPy_IDProperty *group,
+static PyObject &IDGroup_Iter_New_WithType(BPy_IDProperty *group,
                                            const bool reversed,
                                            PyTypeObject *type)
 {
@@ -1518,20 +1518,20 @@ static PyObject *IDGroup_Iter_New_WithType(BPy_IDProperty *group,
     iter->cur = nullptr;
     iter->len_init = 0;
   }
-  return reinterpret_cast<PyObject *>(iter);
+  return *reinterpret_cast<PyObject *>(iter);
 }
 
-static PyObject *BPy_IDGroup_IterKeys_CreatePyObject(BPy_IDProperty *group, const bool reversed)
+static PyObject &BPy_IDGroup_IterKeys_CreatePyObject(BPy_IDProperty *group, const bool reversed)
 {
   return IDGroup_Iter_New_WithType(group, reversed, &BPy_IDGroup_IterKeys_Type);
 }
 
-static PyObject *BPy_IDGroup_IterValues_CreatePyObject(BPy_IDProperty *group, const bool reversed)
+static PyObject &BPy_IDGroup_IterValues_CreatePyObject(BPy_IDProperty *group, const bool reversed)
 {
   return IDGroup_Iter_New_WithType(group, reversed, &BPy_IDGroup_IterValues_Type);
 }
 
-static PyObject *BPy_IDGroup_IterItems_CreatePyObject(BPy_IDProperty *group, const bool reversed)
+static PyObject &BPy_IDGroup_IterItems_CreatePyObject(BPy_IDProperty *group, const bool reversed)
 {
   return IDGroup_Iter_New_WithType(group, reversed, &BPy_IDGroup_IterItems_Type);
 }
@@ -1590,17 +1590,17 @@ static int BPy_IDGroup_View_is_gc(BPy_IDGroup_View *self)
 
 static PyObject *BPy_Group_ViewKeys_iter(BPy_IDGroup_View *self)
 {
-  return BPy_IDGroup_IterKeys_CreatePyObject(self->group, self->reversed);
+  return &BPy_IDGroup_IterKeys_CreatePyObject(self->group, self->reversed);
 }
 
 static PyObject *BPy_Group_ViewValues_iter(BPy_IDGroup_View *self)
 {
-  return BPy_IDGroup_IterValues_CreatePyObject(self->group, self->reversed);
+  return &BPy_IDGroup_IterValues_CreatePyObject(self->group, self->reversed);
 }
 
 static PyObject *BPy_Group_ViewItems_iter(BPy_IDGroup_View *self)
 {
-  return BPy_IDGroup_IterItems_CreatePyObject(self->group, self->reversed);
+  return &BPy_IDGroup_IterItems_CreatePyObject(self->group, self->reversed);
 }
 
 static Py_ssize_t BPy_Group_View_len(BPy_IDGroup_View *self)
@@ -1684,9 +1684,9 @@ PyDoc_STRVAR(
     "Return a reverse iterator over the ID Property keys values or items.");
 static PyObject *BPy_IDGroup_View_reversed(BPy_IDGroup_View *self, PyObject * /*ignored*/)
 {
-  BPy_IDGroup_View *result = IDGroup_View_New_WithType(self->group, Py_TYPE(self));
-  result->reversed = !self->reversed;
-  return reinterpret_cast<PyObject *>(result);
+  BPy_IDGroup_View &result = IDGroup_View_New_WithType(self->group, Py_TYPE(self));
+  result.reversed = !self->reversed;
+  return reinterpret_cast<PyObject *>(&result);
 }
 
 static PyMethodDef BPy_IDGroup_View_methods[] = {
@@ -1810,7 +1810,7 @@ static PyObject *BPy_IDGroup_pop(BPy_IDProperty *self, PyObject *args)
     return Py_NewRef(def);
   }
 
-  pyform = BPy_IDGroup_MapDataToPy(idprop);
+  pyform = BPy_IDGroup_MapDataToPy(*idprop);
   if (pyform == nullptr) {
     /* Ok something bad happened with the #PyObject, so don't remove the prop from the group.
      * if `pyform` is nullptr, then it already should have raised an exception. */
@@ -1822,28 +1822,28 @@ static PyObject *BPy_IDGroup_pop(BPy_IDProperty *self, PyObject *args)
 }
 
 /* utility function */
-static void BPy_IDGroup_CorrectListLen(IDProperty *prop, PyObject *seq, int len, const char *func)
+static void BPy_IDGroup_CorrectListLen(IDProperty &prop, PyObject *seq, int len, const char *func)
 {
   int j;
 
   printf("%s: ID Property Error found and corrected!\n", func);
 
   /* fill rest of list with valid references to None */
-  for (j = len; j < prop->len; j++) {
+  for (j = len; j < prop.len; j++) {
     PyList_SET_ITEM(seq, j, Py_NewRef(Py_None));
   }
 
   /* Set correct group length. */
-  prop->len = len;
+  prop.len = len;
 }
 
-PyObject *BPy_Wrap_GetKeys(IDProperty *prop)
+PyObject *BPy_Wrap_GetKeys(IDProperty &prop)
 {
-  PyObject *list = PyList_New(prop->len);
-  IDProperty *loop;
+  PyObject *list = PyList_New(prop.len);
+  const IDProperty *loop;
   int i;
 
-  for (i = 0, loop = prop->data.group.first(); loop && (i < prop->len); loop = loop->next, i++) {
+  for (i = 0, loop = prop.data.group.first(); loop && (i < prop.len); loop = loop->next, i++) {
     PyList_SET_ITEM(list, i, PyUnicode_FromString(loop->name));
   }
 
@@ -1852,7 +1852,7 @@ PyObject *BPy_Wrap_GetKeys(IDProperty *prop)
     /* pass */
   }
 
-  if (i != prop->len) { /* if the loop didn't finish, we know the length is wrong */
+  if (i != prop.len) { /* if the loop didn't finish, we know the length is wrong */
     BPy_IDGroup_CorrectListLen(prop, list, i, __func__);
     Py_DECREF(list); /* Free the list. */
     /* Call self again. */
@@ -1862,17 +1862,17 @@ PyObject *BPy_Wrap_GetKeys(IDProperty *prop)
   return list;
 }
 
-PyObject *BPy_Wrap_GetValues(ID *id, IDProperty *prop)
+PyObject *BPy_Wrap_GetValues(ID *id, IDProperty &prop)
 {
-  PyObject *list = PyList_New(prop->len);
+  PyObject *list = PyList_New(prop.len);
   IDProperty *loop;
   int i;
 
-  for (i = 0, loop = prop->data.group.first(); loop; loop = loop->next, i++) {
-    PyList_SET_ITEM(list, i, BPy_IDGroup_WrapData(id, loop, prop));
+  for (i = 0, loop = prop.data.group.first(); loop; loop = loop->next, i++) {
+    PyList_SET_ITEM(list, i, BPy_IDGroup_WrapData(id, *loop, &prop));
   }
 
-  if (i != prop->len) {
+  if (i != prop.len) {
     BPy_IDGroup_CorrectListLen(prop, list, i, __func__);
     Py_DECREF(list); /* Free the list. */
     /* Call self again. */
@@ -1882,20 +1882,20 @@ PyObject *BPy_Wrap_GetValues(ID *id, IDProperty *prop)
   return list;
 }
 
-PyObject *BPy_Wrap_GetItems(ID *id, IDProperty *prop)
+PyObject *BPy_Wrap_GetItems(ID *id, IDProperty &prop)
 {
-  PyObject *seq = PyList_New(prop->len);
+  PyObject *seq = PyList_New(prop.len);
   IDProperty *loop;
   int i;
 
-  for (i = 0, loop = prop->data.group.first(); loop; loop = loop->next, i++) {
+  for (i = 0, loop = prop.data.group.first(); loop; loop = loop->next, i++) {
     PyObject *item = PyTuple_New(2);
     PyTuple_SET_ITEMS(
-        item, PyUnicode_FromString(loop->name), BPy_IDGroup_WrapData(id, loop, prop));
+        item, PyUnicode_FromString(loop->name), BPy_IDGroup_WrapData(id, *loop, &prop));
     PyList_SET_ITEM(seq, i, item);
   }
 
-  if (i != prop->len) {
+  if (i != prop.len) {
     BPy_IDGroup_CorrectListLen(prop, seq, i, __func__);
     Py_DECREF(seq); /* Free the list. */
     /* Call self again. */
@@ -1905,26 +1905,26 @@ PyObject *BPy_Wrap_GetItems(ID *id, IDProperty *prop)
   return seq;
 }
 
-PyObject *BPy_Wrap_GetKeys_View_WithID(ID *id, IDProperty *prop)
+PyObject &BPy_Wrap_GetKeys_View_WithID(ID *id, IDProperty *prop)
 {
-  PyObject *self = prop ? idprop_py_from_idp_group(id, prop, nullptr) : nullptr;
-  PyObject *ret = BPy_IDGroup_ViewKeys_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
+  PyObject *self = prop ? &idprop_py_from_idp_group(id, *prop, nullptr) : nullptr;
+  PyObject &ret = BPy_IDGroup_ViewKeys_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
   Py_XDECREF(self); /* Owned by `ret`. */
   return ret;
 }
 
-PyObject *BPy_Wrap_GetValues_View_WithID(ID *id, IDProperty *prop)
+PyObject &BPy_Wrap_GetValues_View_WithID(ID *id, IDProperty *prop)
 {
-  PyObject *self = prop ? idprop_py_from_idp_group(id, prop, nullptr) : nullptr;
-  PyObject *ret = BPy_IDGroup_ViewValues_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
+  PyObject *self = prop ? &idprop_py_from_idp_group(id, *prop, nullptr) : nullptr;
+  PyObject &ret = BPy_IDGroup_ViewValues_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
   Py_XDECREF(self); /* Owned by `ret`. */
   return ret;
 }
 
-PyObject *BPy_Wrap_GetItems_View_WithID(ID *id, IDProperty *prop)
+PyObject &BPy_Wrap_GetItems_View_WithID(ID *id, IDProperty *prop)
 {
-  PyObject *self = prop ? idprop_py_from_idp_group(id, prop, nullptr) : nullptr;
-  PyObject *ret = BPy_IDGroup_ViewItems_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
+  PyObject *self = prop ? &idprop_py_from_idp_group(id, *prop, nullptr) : nullptr;
+  PyObject &ret = BPy_IDGroup_ViewItems_CreatePyObject(reinterpret_cast<BPy_IDProperty *>(self));
   Py_XDECREF(self); /* Owned by `ret`. */
   return ret;
 }
@@ -1940,7 +1940,7 @@ PyDoc_STRVAR(
     "   :rtype: :class:`IDPropertyGroupViewKeys`\n");
 static PyObject *BPy_IDGroup_keys(BPy_IDProperty *self)
 {
-  return BPy_IDGroup_ViewKeys_CreatePyObject(self);
+  return &BPy_IDGroup_ViewKeys_CreatePyObject(self);
 }
 
 PyDoc_STRVAR(
@@ -1954,7 +1954,7 @@ PyDoc_STRVAR(
     "   :rtype: :class:`IDPropertyGroupViewValues`\n");
 static PyObject *BPy_IDGroup_values(BPy_IDProperty *self)
 {
-  return BPy_IDGroup_ViewValues_CreatePyObject(self);
+  return &BPy_IDGroup_ViewValues_CreatePyObject(self);
 }
 
 PyDoc_STRVAR(
@@ -1968,7 +1968,7 @@ PyDoc_STRVAR(
     "   :rtype: :class:`IDPropertyGroupViewItems`\n");
 static PyObject *BPy_IDGroup_items(BPy_IDProperty *self)
 {
-  return BPy_IDGroup_ViewItems_CreatePyObject(self);
+  return &BPy_IDGroup_ViewItems_CreatePyObject(self);
 }
 
 static int BPy_IDGroup_Contains(BPy_IDProperty *self, PyObject *value)
@@ -2003,22 +2003,22 @@ static PyObject *BPy_IDGroup_update(BPy_IDProperty *self, PyObject *value)
   Py_ssize_t i = 0;
 
   if (BPy_IDGroup_Check(value)) {
-    BPy_IDProperty *other = reinterpret_cast<BPy_IDProperty *>(value);
-    if (self->prop == other->prop) [[unlikely]] {
+    BPy_IDProperty &other = *reinterpret_cast<BPy_IDProperty *>(value);
+    if (self->prop == other.prop) [[unlikely]] {
       Py_RETURN_NONE;
     }
 
     /* Struct types should not be merged into arbitrary custom properties. They should just be used
      * by RNA backed properties. */
-    if (IDP_contains_struct_type(other->prop)) {
+    if (IDP_contains_struct_type(other.prop)) {
       PyErr_Format(PyExc_TypeError,
                    "cannot update from IDProperty group '%s' because it contains struct types",
-                   other->prop->name);
+                   other.prop->name);
       return nullptr;
     }
 
     /* XXX, possible one is inside the other */
-    IDP_MergeGroup(self->prop, other->prop, true);
+    IDP_MergeGroup(self->prop, other.prop, true);
   }
   else if (PyDict_Check(value)) {
     while (PyDict_Next(value, &i, &pkey, &pval)) {
@@ -2049,7 +2049,7 @@ PyDoc_STRVAR(
     "   :rtype: dict[str, Any]\n");
 static PyObject *BPy_IDGroup_to_dict(BPy_IDProperty *self)
 {
-  return BPy_IDGroup_MapDataToPy(self->prop);
+  return BPy_IDGroup_MapDataToPy(*self->prop);
 }
 
 PyDoc_STRVAR(
@@ -2096,7 +2096,7 @@ static PyObject *BPy_IDGroup_get(BPy_IDProperty *self, PyObject *args)
 
   idprop = IDP_GetPropertyFromGroup(self->prop, key);
   if (idprop) {
-    PyObject *pyobj = BPy_IDGroup_WrapData(self->owner_id, idprop, self->prop);
+    PyObject *pyobj = BPy_IDGroup_WrapData(self->owner_id, *idprop, self->prop);
     if (pyobj) {
       return pyobj;
     }
@@ -2243,23 +2243,23 @@ PyTypeObject BPy_IDGroup_Type = {
 /** \name ID Array Methods
  * \{ */
 
-static PyTypeObject *idp_array_py_type(BPy_IDArray *self, size_t *elem_size)
+static PyTypeObject *idp_array_py_type(const BPy_IDArray &self, size_t &elem_size)
 {
-  switch (self->prop->subtype) {
+  switch (self.prop->subtype) {
     case IDP_FLOAT:
-      *elem_size = sizeof(float);
+      elem_size = sizeof(float);
       return &PyFloat_Type;
     case IDP_DOUBLE:
-      *elem_size = sizeof(double);
+      elem_size = sizeof(double);
       return &PyFloat_Type;
     case IDP_BOOLEAN:
-      *elem_size = sizeof(int8_t);
+      elem_size = sizeof(int8_t);
       return &PyBool_Type;
     case IDP_INT:
-      *elem_size = sizeof(int);
+      elem_size = sizeof(int);
       return &PyLong_Type;
     default:
-      *elem_size = 0;
+      elem_size = 0;
       return nullptr;
   }
 }
@@ -2326,7 +2326,7 @@ PyDoc_STRVAR(
     "   :rtype: list[int] | list[float] | list[bool]\n");
 static PyObject *BPy_IDArray_to_list(BPy_IDArray *self)
 {
-  return BPy_IDGroup_MapDataToPy(self->prop);
+  return BPy_IDGroup_MapDataToPy(*self->prop);
 }
 
 #ifdef __GNUC__
@@ -2444,45 +2444,45 @@ static PySequenceMethods BPy_IDArray_Seq = {
 };
 
 /* sequence slice (get): idparr[a:b] */
-static PyObject *BPy_IDArray_slice(BPy_IDArray *self, int begin, int end)
+static PyObject *BPy_IDArray_slice(const BPy_IDArray &self, int begin, int end)
 {
-  IDProperty *prop = self->prop;
+  const IDProperty &prop = *self.prop;
   PyObject *tuple;
   int count;
 
-  CLAMP(begin, 0, prop->len);
+  CLAMP(begin, 0, prop.len);
   if (end < 0) {
-    end = prop->len + end + 1;
+    end = prop.len + end + 1;
   }
-  CLAMP(end, 0, prop->len);
+  CLAMP(end, 0, prop.len);
   begin = std::min(begin, end);
 
   tuple = PyTuple_New(end - begin);
 
-  switch (prop->subtype) {
+  switch (prop.subtype) {
     case IDP_FLOAT: {
-      const float *array = IDP_array_float_get(prop);
+      const float *array = IDP_array_float_get(&prop);
       for (count = begin; count < end; count++) {
         PyTuple_SET_ITEM(tuple, count - begin, PyFloat_FromDouble(array[count]));
       }
       break;
     }
     case IDP_DOUBLE: {
-      const double *array = IDP_array_double_get(prop);
+      const double *array = IDP_array_double_get(&prop);
       for (count = begin; count < end; count++) {
         PyTuple_SET_ITEM(tuple, count - begin, PyFloat_FromDouble(array[count]));
       }
       break;
     }
     case IDP_INT: {
-      const int *array = IDP_array_int_get(prop);
+      const int *array = IDP_array_int_get(&prop);
       for (count = begin; count < end; count++) {
         PyTuple_SET_ITEM(tuple, count - begin, PyLong_FromLong(array[count]));
       }
       break;
     }
     case IDP_BOOLEAN: {
-      const int8_t *array = IDP_array_bool_get(prop);
+      const int8_t *array = IDP_array_bool_get(&prop);
       for (count = begin; count < end; count++) {
         PyTuple_SET_ITEM(tuple, count - begin, PyBool_FromLong(long(array[count])));
       }
@@ -2493,11 +2493,11 @@ static PyObject *BPy_IDArray_slice(BPy_IDArray *self, int begin, int end)
   return tuple;
 }
 /* sequence slice (set): idparr[a:b] = value */
-static int BPy_IDArray_ass_slice(BPy_IDArray *self, int begin, int end, PyObject *seq)
+static int BPy_IDArray_ass_slice(const BPy_IDArray &self, int begin, int end, PyObject *seq)
 {
-  IDProperty *prop = self->prop;
+  const IDProperty *prop = self.prop;
   size_t elem_size;
-  const PyTypeObject *py_type = idp_array_py_type(self, &elem_size);
+  const PyTypeObject *py_type = idp_array_py_type(self, elem_size);
   size_t alloc_len;
   size_t size;
   void *vec;
@@ -2550,7 +2550,7 @@ static PyObject *BPy_IDArray_subscript(BPy_IDArray *self, PyObject *item)
       return PyTuple_New(0);
     }
     if (step == 1) {
-      return BPy_IDArray_slice(self, start, stop);
+      return BPy_IDArray_slice(*self, start, stop);
     }
 
     PyErr_SetString(PyExc_TypeError, "slice steps not supported with vectors");
@@ -2584,7 +2584,7 @@ static int BPy_IDArray_ass_subscript(BPy_IDArray *self, PyObject *item, PyObject
     }
 
     if (step == 1) {
-      return BPy_IDArray_ass_slice(self, start, stop, value);
+      return BPy_IDArray_ass_slice(*self, start, stop, value);
     }
 
     PyErr_SetString(PyExc_TypeError, "slice steps not supported with vectors");
@@ -2621,13 +2621,13 @@ static int itemsize_by_idarray_type(int array_type)
 
 static int BPy_IDArray_getbuffer(BPy_IDArray *self, Py_buffer *view, int flags)
 {
-  IDProperty *prop = self->prop;
-  const int itemsize = itemsize_by_idarray_type(prop->subtype);
-  const int length = itemsize * prop->len;
+  const IDProperty &prop = *self->prop;
+  const int itemsize = itemsize_by_idarray_type(prop.subtype);
+  const int length = itemsize * prop.len;
 
   if (PyBuffer_FillInfo(view,
                         reinterpret_cast<PyObject *>(self),
-                        IDP_array_voidp_get(prop),
+                        IDP_array_voidp_get(&prop),
                         length,
                         false,
                         flags) == -1)
@@ -2636,10 +2636,10 @@ static int BPy_IDArray_getbuffer(BPy_IDArray *self, Py_buffer *view, int flags)
   }
 
   view->itemsize = itemsize;
-  view->format = const_cast<char *>(idp_format_from_array_type(prop->subtype));
+  view->format = const_cast<char *>(idp_format_from_array_type(prop.subtype));
 
   Py_ssize_t *shape = MEM_new_uninitialized<Py_ssize_t>(__func__);
-  shape[0] = prop->len;
+  shape[0] = prop.len;
   view->shape = shape;
 
   return 0;
@@ -2750,7 +2750,7 @@ void IDProp_Init_Types()
  * - Without supporting #BPy_IDProperty.prop being nullptr, which would incur many more checks.
  * Python's own dictionary-views also works this way too.
  */
-static BPy_IDGroup_View *IDGroup_View_New_WithType(BPy_IDProperty *group, PyTypeObject *type)
+static BPy_IDGroup_View &IDGroup_View_New_WithType(BPy_IDProperty *group, PyTypeObject *type)
 {
   BLI_assert(group ? group->prop->type == IDP_GROUP : true);
   BPy_IDGroup_View *iter = PyObject_GC_New(BPy_IDGroup_View, type);
@@ -2761,24 +2761,24 @@ static BPy_IDGroup_View *IDGroup_View_New_WithType(BPy_IDProperty *group, PyType
     BLI_assert(!PyObject_GC_IsTracked((PyObject *)iter));
     PyObject_GC_Track(iter);
   }
-  return iter;
+  return *iter;
 }
 
-static PyObject *BPy_IDGroup_ViewKeys_CreatePyObject(BPy_IDProperty *group)
+static PyObject &BPy_IDGroup_ViewKeys_CreatePyObject(BPy_IDProperty *group)
 {
-  return reinterpret_cast<PyObject *>(
+  return reinterpret_cast<PyObject &>(
       IDGroup_View_New_WithType(group, &BPy_IDGroup_ViewKeys_Type));
 }
 
-static PyObject *BPy_IDGroup_ViewValues_CreatePyObject(BPy_IDProperty *group)
+static PyObject &BPy_IDGroup_ViewValues_CreatePyObject(BPy_IDProperty *group)
 {
-  return reinterpret_cast<PyObject *>(
+  return reinterpret_cast<PyObject &>(
       IDGroup_View_New_WithType(group, &BPy_IDGroup_ViewValues_Type));
 }
 
-static PyObject *BPy_IDGroup_ViewItems_CreatePyObject(BPy_IDProperty *group)
+static PyObject &BPy_IDGroup_ViewItems_CreatePyObject(BPy_IDProperty *group)
 {
-  return reinterpret_cast<PyObject *>(
+  return reinterpret_cast<PyObject &>(
       IDGroup_View_New_WithType(group, &BPy_IDGroup_ViewItems_Type));
 }
 

@@ -27,7 +27,7 @@ namespace bke {
 
 /* Math stuff for ray casting on mesh faces and for nearest surface */
 
-float bvhtree_ray_tri_intersection(const BVHTreeRay *ray,
+float bvhtree_ray_tri_intersection(const BVHTreeRay &ray,
                                    const float /*m_dist*/,
                                    const float v0[3],
                                    const float v1[3],
@@ -36,10 +36,9 @@ float bvhtree_ray_tri_intersection(const BVHTreeRay *ray,
   float dist;
 
 #ifdef USE_KDOPBVH_WATERTIGHT
-  if (isect_ray_tri_watertight_v3(ray->origin, ray->isect_precalc, v0, v1, v2, &dist, nullptr))
+  if (isect_ray_tri_watertight_v3(ray.origin, *ray.isect_precalc, v0, v1, v2, &dist, nullptr))
 #else
-  if (isect_ray_tri_epsilon_v3(
-          ray->origin, ray->direction, v0, v1, v2, &dist, nullptr, FLT_EPSILON))
+  if (isect_ray_tri_epsilon_v3(ray.origin, ray.direction, v0, v1, v2, dist, nullptr, FLT_EPSILON))
 #endif
   {
     return dist;
@@ -48,7 +47,7 @@ float bvhtree_ray_tri_intersection(const BVHTreeRay *ray,
   return FLT_MAX;
 }
 
-float bvhtree_sphereray_tri_intersection(const BVHTreeRay *ray,
+float bvhtree_sphereray_tri_intersection(const BVHTreeRay &ray,
                                          float radius,
                                          const float m_dist,
                                          const float v0[3],
@@ -60,8 +59,8 @@ float bvhtree_sphereray_tri_intersection(const BVHTreeRay *ray,
   float p1[3];
   float hit_point[3];
 
-  madd_v3_v3v3fl(p1, ray->origin, ray->direction, m_dist);
-  if (isect_sweeping_sphere_tri_v3(ray->origin, p1, radius, v0, v1, v2, &idist, hit_point)) {
+  madd_v3_v3v3fl(p1, ray.origin, ray.direction, m_dist);
+  if (isect_sweeping_sphere_tri_v3(ray.origin, p1, radius, v0, v1, v2, idist, hit_point)) {
     return idist * m_dist;
   }
 
@@ -83,14 +82,14 @@ static void mesh_faces_nearest_point(void *userdata,
                                      const float co[3],
                                      BVHTreeNearest *nearest)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const MFace *face = data->face + index;
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const MFace &face = data.face[index];
 
   const float *t0, *t1, *t2, *t3;
-  t0 = data->vert_positions[face->v1];
-  t1 = data->vert_positions[face->v2];
-  t2 = data->vert_positions[face->v3];
-  t3 = face->v4 ? &data->vert_positions[face->v4].x : nullptr;
+  t0 = data.vert_positions[face.v1];
+  t1 = data.vert_positions[face.v2];
+  t2 = data.vert_positions[face.v3];
+  t3 = face.v4 ? &data.vert_positions[face.v4].x : nullptr;
 
   do {
     float nearest_tmp[3], dist_sq;
@@ -117,12 +116,12 @@ static void mesh_corner_tris_nearest_point(void *userdata,
                                            const float co[3],
                                            BVHTreeNearest *nearest)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const int3 &tri = data->corner_tris[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const int3 &tri = data.corner_tris[index];
   const float *vtri_co[3] = {
-      data->vert_positions[data->corner_verts[tri[0]]],
-      data->vert_positions[data->corner_verts[tri[1]]],
-      data->vert_positions[data->corner_verts[tri[2]]],
+      data.vert_positions[data.corner_verts[tri[0]]],
+      data.vert_positions[data.corner_verts[tri[1]]],
+      data.vert_positions[data.corner_verts[tri[2]]],
   };
   float nearest_tmp[3], dist_sq;
 
@@ -148,22 +147,22 @@ static void mesh_faces_spherecast(void *userdata,
                                   const BVHTreeRay *ray,
                                   BVHTreeRayHit *hit)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const MFace *face = &data->face[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const MFace &face = data.face[index];
 
   const float *t0, *t1, *t2, *t3;
-  t0 = data->vert_positions[face->v1];
-  t1 = data->vert_positions[face->v2];
-  t2 = data->vert_positions[face->v3];
-  t3 = face->v4 ? &data->vert_positions[face->v4].x : nullptr;
+  t0 = data.vert_positions[face.v1];
+  t1 = data.vert_positions[face.v2];
+  t2 = data.vert_positions[face.v3];
+  t3 = face.v4 ? &data.vert_positions[face.v4].x : nullptr;
 
   do {
     float dist;
     if (ray->radius == 0.0f) {
-      dist = bvhtree_ray_tri_intersection(ray, hit->dist, t0, t1, t2);
+      dist = bvhtree_ray_tri_intersection(*ray, hit->dist, t0, t1, t2);
     }
     else {
-      dist = bvhtree_sphereray_tri_intersection(ray, ray->radius, hit->dist, t0, t1, t2);
+      dist = bvhtree_sphereray_tri_intersection(*ray, ray->radius, hit->dist, t0, t1, t2);
     }
 
     if (dist >= 0 && dist < hit->dist) {
@@ -186,21 +185,21 @@ static void mesh_corner_tris_spherecast(void *userdata,
                                         const BVHTreeRay *ray,
                                         BVHTreeRayHit *hit)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const Span<float3> positions = data->vert_positions;
-  const int3 &tri = data->corner_tris[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const Span<float3> positions = data.vert_positions;
+  const int3 &tri = data.corner_tris[index];
   const float *vtri_co[3] = {
-      positions[data->corner_verts[tri[0]]],
-      positions[data->corner_verts[tri[1]]],
-      positions[data->corner_verts[tri[2]]],
+      positions[data.corner_verts[tri[0]]],
+      positions[data.corner_verts[tri[1]]],
+      positions[data.corner_verts[tri[2]]],
   };
   float dist;
 
   if (ray->radius == 0.0f) {
-    dist = bvhtree_ray_tri_intersection(ray, hit->dist, UNPACK3(vtri_co));
+    dist = bvhtree_ray_tri_intersection(*ray, hit->dist, UNPACK3(vtri_co));
   }
   else {
-    dist = bvhtree_sphereray_tri_intersection(ray, ray->radius, hit->dist, UNPACK3(vtri_co));
+    dist = bvhtree_sphereray_tri_intersection(*ray, ray->radius, hit->dist, UNPACK3(vtri_co));
   }
 
   if (dist >= 0 && dist < hit->dist) {
@@ -223,9 +222,9 @@ static void mesh_edges_nearest_point(void *userdata,
                                      const float co[3],
                                      BVHTreeNearest *nearest)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const Span<float3> positions = data->vert_positions;
-  const int2 edge = data->edges[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const Span<float3> positions = data.vert_positions;
+  const int2 edge = data.edges[index];
   float nearest_tmp[3], dist_sq;
 
   const float *t0, *t1;
@@ -247,23 +246,23 @@ static void mesh_edges_nearest_point(void *userdata,
 /* Helper, does all the point-sphere-cast work actually. */
 static void mesh_verts_spherecast_do(int index,
                                      const float v[3],
-                                     const BVHTreeRay *ray,
-                                     BVHTreeRayHit *hit)
+                                     const BVHTreeRay &ray,
+                                     BVHTreeRayHit &hit)
 {
   const float *r1;
   float r2[3], i1[3];
-  r1 = ray->origin;
-  add_v3_v3v3(r2, r1, ray->direction);
+  r1 = ray.origin;
+  add_v3_v3v3(r2, r1, ray.direction);
 
   closest_to_line_segment_v3(i1, v, r1, r2);
 
   /* No hit if closest point is 'behind' the origin of the ray, or too far away from it. */
   if (dot_v3v3v3(r1, i1, r2) >= 0.0f) {
     const float dist = len_v3v3(r1, i1);
-    if (dist < hit->dist) {
-      hit->index = index;
-      hit->dist = dist;
-      copy_v3_v3(hit->co, i1);
+    if (dist < hit.dist) {
+      hit.index = index;
+      hit.dist = dist;
+      copy_v3_v3(hit.co, i1);
     }
   }
 }
@@ -279,10 +278,10 @@ static void mesh_verts_spherecast(void *userdata,
                                   const BVHTreeRay *ray,
                                   BVHTreeRayHit *hit)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const float *v = data->vert_positions[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const float *v = data.vert_positions[index];
 
-  mesh_verts_spherecast_do(index, v, ray, hit);
+  mesh_verts_spherecast_do(index, v, *ray, *hit);
 }
 
 /**
@@ -296,9 +295,9 @@ static void mesh_edges_spherecast(void *userdata,
                                   const BVHTreeRay *ray,
                                   BVHTreeRayHit *hit)
 {
-  const BVHTreeFromMesh *data = static_cast<BVHTreeFromMesh *>(userdata);
-  const Span<float3> positions = data->vert_positions;
-  const int2 edge = data->edges[index];
+  const BVHTreeFromMesh &data = *static_cast<BVHTreeFromMesh *>(userdata);
+  const Span<float3> positions = data.vert_positions;
+  const int2 edge = data.edges[index];
 
   const float radius_sq = square_f(ray->radius);
   const float *v1, *v2, *r1;
@@ -308,7 +307,7 @@ static void mesh_edges_spherecast(void *userdata,
 
   /* In case we get a zero-length edge, handle it as a point! */
   if (equals_v3v3(v1, v2)) {
-    mesh_verts_spherecast_do(index, v1, ray, hit);
+    mesh_verts_spherecast_do(index, v1, *ray, *hit);
     return;
   }
 
@@ -444,8 +443,8 @@ static std::unique_ptr<BVHTree, BVHTreeDeleter> create_tree_from_verts(
     return nullptr;
   }
   verts_mask.foreach_index(
-      [&](const int i) { BLI_bvhtree_insert(tree.get(), i, positions[i], 1); });
-  BLI_bvhtree_balance(tree.get());
+      [&](const int i) { BLI_bvhtree_insert(*tree.get(), i, positions[i], 1); });
+  BLI_bvhtree_balance(*tree.get());
   return tree;
 }
 
@@ -468,9 +467,9 @@ static std::unique_ptr<BVHTree, BVHTreeDeleter> create_tree_from_edges(
     float co[2][3];
     copy_v3_v3(co[0], positions[edge[0]]);
     copy_v3_v3(co[1], positions[edge[1]]);
-    BLI_bvhtree_insert(tree.get(), edge_i, co[0], 2);
+    BLI_bvhtree_insert(*tree.get(), edge_i, co[0], 2);
   });
-  BLI_bvhtree_balance(tree.get());
+  BLI_bvhtree_balance(*tree.get());
   return tree;
 }
 
@@ -497,9 +496,9 @@ static std::unique_ptr<BVHTree, BVHTreeDeleter> create_tree_from_legacy_faces(
     if (faces[i].v4) {
       copy_v3_v3(co[3], positions[faces[i].v4]);
     }
-    BLI_bvhtree_insert(tree.get(), i, co[0], faces[i].v4 ? 4 : 3);
+    BLI_bvhtree_insert(*tree.get(), i, co[0], faces[i].v4 ? 4 : 3);
   }
-  BLI_bvhtree_balance(tree.get());
+  BLI_bvhtree_balance(*tree.get());
   return tree;
 }
 
@@ -516,9 +515,9 @@ static std::unique_ptr<BVHTree, BVHTreeDeleter> create_tree_from_tris(const Span
     copy_v3_v3(co[0], positions[corner_verts[corner_tris[tri][0]]]);
     copy_v3_v3(co[1], positions[corner_verts[corner_tris[tri][1]]]);
     copy_v3_v3(co[2], positions[corner_verts[corner_tris[tri][2]]]);
-    BLI_bvhtree_insert(tree.get(), tri, co[0], 3);
+    BLI_bvhtree_insert(*tree.get(), tri, co[0], 3);
   }
-  BLI_bvhtree_balance(tree.get());
+  BLI_bvhtree_balance(*tree.get());
   return tree;
 }
 
@@ -551,11 +550,11 @@ static std::unique_ptr<BVHTree, BVHTreeDeleter> create_tree_from_tris(
       copy_v3_v3(co[1], positions[corner_verts[corner_tris[tri][1]]]);
       copy_v3_v3(co[2], positions[corner_verts[corner_tris[tri][2]]]);
       const int index = map_global_indices ? tri : i;
-      BLI_bvhtree_insert(tree.get(), index, co[0], 3);
+      BLI_bvhtree_insert(*tree.get(), index, co[0], 3);
       i++;
     }
   });
-  BLI_bvhtree_balance(tree.get());
+  BLI_bvhtree_balance(*tree.get());
   return tree;
 }
 
@@ -733,9 +732,8 @@ bke::BVHTreeFromMesh Mesh::bvh_legacy_faces() const
 {
   using namespace blender::bke;
   BLI_assert(!(this->totface_legacy == 0 && this->faces_num != 0));
-  Span legacy_faces{
-      static_cast<const MFace *>(CustomData_get_layer(&this->fdata_legacy, CD_MFACE)),
-      this->totface_legacy};
+  Span legacy_faces{static_cast<const MFace *>(CustomData_get_layer(this->fdata_legacy, CD_MFACE)),
+                    this->totface_legacy};
   const Span<float3> positions = this->vert_positions();
   this->runtime->bvh_cache_faces.ensure([&](std::unique_ptr<BVHTree, BVHTreeDeleter> &data) {
     data = create_tree_from_legacy_faces(positions, legacy_faces);

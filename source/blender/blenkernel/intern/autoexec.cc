@@ -62,7 +62,7 @@ bool BKE_autoexec_match_unchecked(const char *path,
   /* The caller must never pass in an empty path. */
   BLI_assert(path[0] != '\0');
 
-  bPathCompare *path_cmp;
+  const bPathCompare *path_cmp;
 
   char dirpath_buf[FILE_MAX];
   const char *dirpath = autoexec_dirpath_resolve(path, canonicalize, strip_filename, dirpath_buf);

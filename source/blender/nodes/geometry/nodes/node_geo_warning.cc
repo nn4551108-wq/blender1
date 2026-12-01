@@ -60,7 +60,7 @@ class LazyFunctionForWarningNode : public LazyFunction {
       return;
     }
     std::string message = message_variant->extract<std::string>();
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     GeoNodesLocalUserData &local_user_data = *static_cast<GeoNodesLocalUserData *>(
         context.local_user_data);
     if (eval_log::NodeTreeLogger *tree_logger = local_user_data.try_get_tree_logger(user_data)) {
@@ -120,10 +120,10 @@ static void node_rna(StructRNA *srna)
                     NOD_inline_enum_accessors(custom1));
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_warning_type_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_warning_type_items, node.custom1, &name);
   if (!enum_label) {
     name = N_("Unknown");
   }
@@ -134,7 +134,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "GeometryNodeWarning"_ustr, GEO_NODE_WARNING);
+  common_node_type_base(ntype, "GeometryNodeWarning"_ustr, GEO_NODE_WARNING);
   ntype.ui_name = "Warning";
   ntype.ui_description = "Create custom warnings in node groups";
   ntype.enum_name_legacy = "WARNING";

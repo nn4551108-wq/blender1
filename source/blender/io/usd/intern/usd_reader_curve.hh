@@ -41,13 +41,13 @@ class USDCurvesReader : public USDGeomReader {
                      USDMeshReadParams params,
                      const char **r_err_str) override;
 
-  void read_velocities(bke::CurvesGeometry &curves,
+  void read_velocities(const bke::CurvesGeometry &curves,
                        const pxr::UsdGeomCurves &usd_curves,
                        const pxr::UsdTimeCode time) const;
-  void read_custom_data(bke::CurvesGeometry &curves, const pxr::UsdTimeCode time) const;
+  void read_custom_data(const bke::CurvesGeometry &curves, const pxr::UsdTimeCode time) const;
 
   virtual bool is_animated() const = 0;
-  virtual void read_curve_sample(Curves *curves_id, pxr::UsdTimeCode time) = 0;
+  virtual void read_curve_sample(Curves *curves_id, pxr::UsdTimeCode time) const = 0;
 };
 
 class USDBasisCurvesReader : public USDCurvesReader {
@@ -68,7 +68,7 @@ class USDBasisCurvesReader : public USDCurvesReader {
   }
 
   bool is_animated() const override;
-  void read_curve_sample(Curves *curves_id, pxr::UsdTimeCode time) override;
+  void read_curve_sample(Curves *curves_id, pxr::UsdTimeCode time) const override;
 };
 
 }  // namespace io::usd

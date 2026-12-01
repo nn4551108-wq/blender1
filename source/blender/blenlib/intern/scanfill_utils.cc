@@ -93,13 +93,13 @@ void BLI_scanfill_obj_dump(ScanFillContext *sf_ctx)
 
 using IsectMap = Map<ScanFillEdge *, ListBaseT<LinkData> *>;
 
-static ListBaseT<LinkData> *edge_isect_ls_ensure(IsectMap *isect_hash, ScanFillEdge *eed)
+static ListBaseT<LinkData> *edge_isect_ls_ensure(IsectMap &isect_hash, ScanFillEdge *eed)
 {
-  return isect_hash->lookup_or_add_cb(
+  return isect_hash.lookup_or_add_cb(
       eed, []() { return MEM_new_zeroed<ListBaseT<LinkData>>("edge_isect_ls_ensure"); });
 }
 
-static ListBaseT<LinkData> *edge_isect_ls_add(IsectMap *isect_hash,
+static ListBaseT<LinkData> *edge_isect_ls_add(IsectMap &isect_hash,
                                               ScanFillEdge *eed,
                                               ScanFillIsect *isect)
 {
@@ -117,12 +117,12 @@ static int edge_isect_ls_sort_cb(void *thunk, const void *def_a_ptr, const void 
 {
   const float *co = static_cast<const float *>(thunk);
 
-  const ScanFillIsect *i_a = static_cast<const ScanFillIsect *>(
+  const ScanFillIsect &i_a = *static_cast<const ScanFillIsect *>(
       (static_cast<const LinkData *>(def_a_ptr))->data);
-  const ScanFillIsect *i_b = static_cast<const ScanFillIsect *>(
+  const ScanFillIsect &i_b = *static_cast<const ScanFillIsect *>(
       (static_cast<const LinkData *>(def_b_ptr))->data);
-  const float a = len_squared_v2v2(co, i_a->co);
-  const float b = len_squared_v2v2(co, i_b->co);
+  const float a = len_squared_v2v2(co, i_a.co);
+  const float b = len_squared_v2v2(co, i_b.co);
 
   if (a > b) {
     return -1;
@@ -158,12 +158,12 @@ static ScanFillEdge *edge_step(PolyInfo *poly_info,
   return nullptr;
 }
 
-static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
+static bool scanfill_preprocess_self_isect(ScanFillContext &sf_ctx,
                                            PolyInfo *poly_info,
                                            const ushort poly_nr,
                                            ListBaseT<ScanFillEdge> *filledgebase)
 {
-  PolyInfo *pi = &poly_info[poly_nr];
+  PolyInfo &pi = poly_info[poly_nr];
   IsectMap *isect_hash = nullptr;
   ListBaseT<ScanFillIsect> isect_lb = {nullptr};
 
@@ -171,11 +171,11 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
   {
     ScanFillEdge *eed;
 
-    for (eed = pi->edge_first; eed; eed = (eed == pi->edge_last) ? nullptr : eed->next) {
+    for (eed = pi.edge_first; eed; eed = (eed == pi.edge_last) ? nullptr : eed->next) {
       ScanFillEdge *eed_other;
 
       for (eed_other = eed->next; eed_other;
-           eed_other = (eed_other == pi->edge_last) ? nullptr : eed_other->next)
+           eed_other = (eed_other == pi.edge_last) ? nullptr : eed_other->next)
       {
         if (!ELEM(eed->v1, eed_other->v1, eed_other->v2) &&
             !ELEM(eed->v2, eed_other->v1, eed_other->v2) && (eed != eed_other))
@@ -205,8 +205,8 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
             isect->v->poly_nr = eed->v1->poly_nr;
 
             VFLAG_SET(isect->v, V_ISISECT);
-            edge_isect_ls_add(isect_hash, eed, isect);
-            edge_isect_ls_add(isect_hash, eed_other, isect);
+            edge_isect_ls_add(*isect_hash, eed, isect);
+            edge_isect_ls_add(*isect_hash, eed_other, isect);
           }
         }
       }
@@ -221,7 +221,7 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
   {
     ScanFillEdge *eed;
 
-    for (eed = pi->edge_first; eed; eed = (eed == pi->edge_last) ? nullptr : eed->next) {
+    for (eed = pi.edge_first; eed; eed = (eed == pi.edge_last) ? nullptr : eed->next) {
       if (eed->user_flag & E_ISISECT) {
         ListBaseT<LinkData> *e_ls = isect_hash->lookup_default(eed, nullptr);
 
@@ -232,8 +232,8 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
         }
 
         /* Maintain correct terminating edge. */
-        if (pi->edge_last == eed) {
-          pi->edge_last = nullptr;
+        if (pi.edge_last == eed) {
+          pi.edge_last = nullptr;
         }
 
         if (e_ls->is_single() == false) {
@@ -245,26 +245,26 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
         {
           ScanFillEdge *eed_tmp;
           eed_tmp = BLI_scanfill_edge_add(sf_ctx, eed->v1, eed->v2);
-          BLI_remlink(&sf_ctx->filledgebase, eed_tmp);
-          BLI_insertlinkafter(&sf_ctx->filledgebase, eed, eed_tmp);
-          BLI_remlink(&sf_ctx->filledgebase, eed);
+          BLI_remlink(&sf_ctx.filledgebase, eed_tmp);
+          BLI_insertlinkafter(&sf_ctx.filledgebase, eed, eed_tmp);
+          BLI_remlink(&sf_ctx.filledgebase, eed);
           BLI_addtail(filledgebase, eed);
-          if (pi->edge_first == eed) {
-            pi->edge_first = eed_tmp;
+          if (pi.edge_first == eed) {
+            pi.edge_first = eed_tmp;
           }
           eed = eed_tmp;
         }
 
         for (LinkData &isect_link : *e_ls) {
-          ScanFillIsect *isect = static_cast<ScanFillIsect *>(isect_link.data);
+          ScanFillIsect &isect = *static_cast<ScanFillIsect *>(isect_link.data);
           ScanFillEdge *eed_subd;
 
-          eed_subd = BLI_scanfill_edge_add(sf_ctx, isect->v, eed->v2);
+          eed_subd = BLI_scanfill_edge_add(sf_ctx, isect.v, eed->v2);
           eed_subd->poly_nr = poly_nr;
-          eed->v2 = isect->v;
+          eed->v2 = isect.v;
 
-          BLI_remlink(&sf_ctx->filledgebase, eed_subd);
-          BLI_insertlinkafter(&sf_ctx->filledgebase, eed, eed_subd);
+          BLI_remlink(&sf_ctx.filledgebase, eed_subd);
+          BLI_insertlinkafter(&sf_ctx.filledgebase, eed, eed_subd);
 
           /* step to the next edge and continue dividing */
           eed = eed_subd;
@@ -273,8 +273,8 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
         e_ls->free_no_destruct();
         MEM_delete(e_ls);
 
-        if (pi->edge_last == nullptr) {
-          pi->edge_last = eed;
+        if (pi.edge_last == nullptr) {
+          pi.edge_last = eed;
         }
       }
     }
@@ -295,9 +295,9 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
 
     /* first vert */
 #if 0
-    e_init = pi->edge_last;
+    e_init = pi.edge_last;
     e_curr = e_init;
-    e_next = pi->edge_first;
+    e_next = pi.edge_first;
 
     v_prev = e_curr->v1;
     v_curr = e_curr->v2;
@@ -309,11 +309,11 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
       ScanFillEdge *eed_prev;
       float min_x = FLT_MAX;
 
-      e_curr = pi->edge_last;
-      e_next = pi->edge_first;
+      e_curr = pi.edge_last;
+      e_next = pi.edge_first;
 
-      eed_prev = pi->edge_last;
-      for (eed = pi->edge_first; eed; eed = (eed == pi->edge_last) ? nullptr : eed->next) {
+      eed_prev = pi.edge_last;
+      for (eed = pi.edge_first; eed; eed = (eed == pi.edge_last) ? nullptr : eed->next) {
         if (eed->v2->co[0] < min_x) {
           min_x = eed->v2->co[0];
           e_curr = eed_prev;
@@ -329,7 +329,7 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
 #endif
 
     BLI_assert(e_curr->poly_nr == poly_nr);
-    BLI_assert(pi->edge_last->poly_nr == poly_nr);
+    BLI_assert(pi.edge_last->poly_nr == poly_nr);
 
     do {
       ScanFillVert *v_next;
@@ -358,28 +358,28 @@ static bool scanfill_preprocess_self_isect(ScanFillContext *sf_ctx,
   return true;
 }
 
-bool BLI_scanfill_calc_self_isect(ScanFillContext *sf_ctx,
+bool BLI_scanfill_calc_self_isect(ScanFillContext &sf_ctx,
                                   ListBaseT<ScanFillVert> *remvertbase,
                                   ListBaseT<ScanFillEdge> *remedgebase)
 {
-  const uint poly_num = uint(sf_ctx->poly_nr) + 1;
+  const uint poly_num = uint(sf_ctx.poly_nr) + 1;
   bool changed = false;
 
-  if (sf_ctx->poly_nr == SF_POLY_UNSET) [[unlikely]] {
+  if (sf_ctx.poly_nr == SF_POLY_UNSET) [[unlikely]] {
     return false;
   }
 
   PolyInfo *poly_info = MEM_new_array_zeroed<PolyInfo>(poly_num, __func__);
 
   /* get the polygon span */
-  if (sf_ctx->poly_nr == 0) {
-    poly_info->edge_first = sf_ctx->filledgebase.first();
-    poly_info->edge_last = sf_ctx->filledgebase.last();
+  if (sf_ctx.poly_nr == 0) {
+    poly_info->edge_first = sf_ctx.filledgebase.first();
+    poly_info->edge_last = sf_ctx.filledgebase.last();
   }
   else {
     ushort poly_nr = 0;
 
-    for (auto [eed_index, eed] : sf_ctx->filledgebase.enumerate()) {
+    for (auto [eed_index, eed] : sf_ctx.filledgebase.enumerate()) {
       BLI_assert(eed.poly_nr == eed.v1->poly_nr);
       BLI_assert(eed.poly_nr == eed.v2->poly_nr);
 
@@ -417,9 +417,9 @@ bool BLI_scanfill_calc_self_isect(ScanFillContext *sf_ctx,
 
   /* move free edges into their own list */
   {
-    for (ScanFillEdge &eed : sf_ctx->filledgebase.items_mutable()) {
+    for (ScanFillEdge &eed : sf_ctx.filledgebase.items_mutable()) {
       if (eed.user_flag & E_ISDELETE) {
-        BLI_remlink(&sf_ctx->filledgebase, &eed);
+        BLI_remlink(&sf_ctx.filledgebase, &eed);
         BLI_addtail(remedgebase, &eed);
       }
     }
@@ -427,19 +427,19 @@ bool BLI_scanfill_calc_self_isect(ScanFillContext *sf_ctx,
 
   /* move free vertices into their own list */
   {
-    for (ScanFillVert &eve : sf_ctx->fillvertbase) {
+    for (ScanFillVert &eve : sf_ctx.fillvertbase) {
       eve.user_flag = 0;
       eve.poly_nr = SF_POLY_UNSET;
     }
-    for (ScanFillEdge &eed : sf_ctx->filledgebase) {
+    for (ScanFillEdge &eed : sf_ctx.filledgebase) {
       eed.v1->user_flag = 1;
       eed.v2->user_flag = 1;
       eed.poly_nr = SF_POLY_UNSET;
     }
 
-    for (ScanFillVert &eve : sf_ctx->fillvertbase.items_mutable()) {
+    for (ScanFillVert &eve : sf_ctx.fillvertbase.items_mutable()) {
       if (eve.user_flag != 1) {
-        BLI_remlink(&sf_ctx->fillvertbase, &eve);
+        BLI_remlink(&sf_ctx.fillvertbase, &eve);
         BLI_addtail(remvertbase, &eve);
       }
       else {
@@ -450,11 +450,11 @@ bool BLI_scanfill_calc_self_isect(ScanFillContext *sf_ctx,
 
   /* polygon id's are no longer meaningful,
    * when removing self intersections we may have created new isolated polys */
-  sf_ctx->poly_nr = SF_POLY_UNSET;
+  sf_ctx.poly_nr = SF_POLY_UNSET;
 
 #if 0
-  BLI_scanfill_view3d_dump(sf_ctx);
-  BLI_scanfill_obj_dump(sf_ctx);
+  BLI_scanfill_view3d_dump(&sf_ctx);
+  BLI_scanfill_obj_dump(&sf_ctx);
 #endif
 
   return changed;

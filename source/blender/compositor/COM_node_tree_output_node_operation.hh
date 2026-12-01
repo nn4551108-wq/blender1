@@ -16,7 +16,7 @@ class NodeOperation;
 
 /* Returns an instance of a new NodeTreeOutputNodeOperation with the given parameters. See the
  * class for more information. */
-NodeOperation *get_node_tree_output_node_operation(Context &context,
+NodeOperation &get_node_tree_output_node_operation(Context &context,
                                                    const bNode &node,
                                                    Operation &operation);
 

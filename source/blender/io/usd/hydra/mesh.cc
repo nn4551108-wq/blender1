@@ -147,7 +147,7 @@ static void copy_submesh(const Mesh &mesh,
   }
 }
 
-static Vector<SubMesh> build_submeshes(const Object *object, const Mesh &mesh)
+static Vector<SubMesh> build_submeshes(const Object &object, const Mesh &mesh)
 {
   const int mat_count = BKE_object_material_count_eval(object);
   Vector<SubMesh> submeshes(mat_count > 0 ? mat_count : 1);
@@ -315,7 +315,7 @@ static const EmittedGeometry &get_or_build_emitted_mesh(PopulateContext &ctx,
   }
 
   /* Already built in this populate? */
-  if (EmittedGeometry *cached = ctx.emitted_geometry.lookup_ptr(key)) {
+  if (const EmittedGeometry *cached = ctx.emitted_geometry.lookup_ptr(key)) {
     for (const Material *mat : cached->materials) {
       ctx.get_or_create_material(mat);
     }
@@ -325,10 +325,10 @@ static const EmittedGeometry &get_or_build_emitted_mesh(PopulateContext &ctx,
   EmittedGeometry &entry = ctx.emitted_geometry.lookup_or_add_default(key);
 
   /* Get proper mesh to use. */
-  Mesh *mesh = nullptr;
+  const Mesh *mesh = nullptr;
   bool needs_clear = false;
   if (info.is_real_object_data()) {
-    mesh = BKE_object_to_mesh(nullptr, info.real_object, false);
+    mesh = BKE_object_to_mesh(nullptr, *info.real_object, false);
     needs_clear = (mesh != nullptr);
   }
   else if (info.object_data && info.object_data->id_type() == ID_ME) {
@@ -339,15 +339,15 @@ static const EmittedGeometry &get_or_build_emitted_mesh(PopulateContext &ctx,
   }
 
   /* Build and emit submesh per material. */
-  const Vector<SubMesh> submeshes = build_submeshes(info.real_object, *mesh);
+  const Vector<SubMesh> submeshes = build_submeshes(*info.real_object, *mesh);
   if (needs_clear) {
-    BKE_object_to_mesh_clear(info.real_object);
+    BKE_object_to_mesh_clear(*info.real_object);
   }
 
   entry.prims.reserve(submeshes.size());
   entry.materials.reserve(submeshes.size());
   for (const SubMesh &sm : submeshes) {
-    const Material *material = BKE_object_material_get_eval(info.real_object, sm.mat_index + 1);
+    const Material *material = BKE_object_material_get_eval(*info.real_object, sm.mat_index + 1);
     const EmittedMaterial *mat_entry = ctx.get_or_create_material(material);
     const pxr::SdfPath material_path = mat_entry ? mat_entry->path : pxr::SdfPath();
     const bool double_sided = mat_entry ? mat_entry->double_sided : true;
@@ -368,8 +368,8 @@ void emit_mesh_object(PopulateContext &ctx, const BObjectInfo &info, EmittedObje
     emitted.materials.append_non_duplicates(m);
   }
 
-  Object *object = info.iter_object;
-  const pxr::GfMatrix4d transform = gf_matrix_from_transform(object->object_to_world().ptr());
+  const Object &object = *info.iter_object;
+  const pxr::GfMatrix4d transform = gf_matrix_from_transform(object.object_to_world().ptr());
 
   for (const int sm_index : cached.prims.index_range()) {
     const pxr::SdfPath path = ctx.submesh_prim_id(object, sm_index);
@@ -384,7 +384,7 @@ void emit_mesh_proto(PopulateContext &ctx, const BObjectInfo &info)
   const EmittedGeometryKey key = ctx.emitted_geometry_key(info, pxr::HdPrimTypeTokens->mesh);
   const EmittedGeometry &cached = get_or_build_emitted_mesh(ctx, info, key);
 
-  Object *source = info.real_object;
+  const Object &source = *info.real_object;
   const pxr::HdContainerDataSourceHandle instanced_by_ds = ctx.proto_instanced_by(source);
 
   for (const int sm_index : cached.prims.index_range()) {

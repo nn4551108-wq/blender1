@@ -29,7 +29,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  auto &target_geo = b.add_input<decl::Geometry>("Target"_ustr);
+  const auto &target_geo = b.add_input<decl::Geometry>("Target"_ustr);
   b.add_output<decl::Geometry>("Target"_ustr).align_with_previous().propagate_all_geometry();
   b.add_output<decl::String>("Transferred Names"_ustr)
       .structure_type(StructureType::List)
@@ -49,7 +49,7 @@ static void node_declare(NodeDeclarationBuilder &b)
       socket->evaluated_geometry_field({target_geo.index()});
     }
   }
-  auto &source_geo = b.add_input<decl::Geometry>("Source"_ustr);
+  const auto &source_geo = b.add_input<decl::Geometry>("Source"_ustr);
   {
     auto &p = b.add_panel("Source IDs"_ustr).default_closed(true);
     Vector<BaseSocketDeclarationBuilder *> sockets;
@@ -131,11 +131,11 @@ static bool add_attribute_with_array(bke::MutableAttributeAccessor &attributes,
                                      GArray<> array,
                                      const bool replace_existing)
 {
-  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(array));
-  const bke::AttributeInitShared init(sharing_info->data.data(), *sharing_info);
+  const auto &sharing_info = *new ImplicitSharedValue<GArray<>>(std::move(array));
+  const bke::AttributeInitShared init(sharing_info.data.data(), sharing_info);
   const bool success = replace_existing ? attributes.add_override(name, domain, type, init) :
                                           attributes.add(name, domain, type, init);
-  sharing_info->remove_user_and_delete_if_last();
+  sharing_info.remove_user_and_delete_if_last();
   return success;
 }
 
@@ -189,13 +189,13 @@ static void transfer_attributes(
     const int src_size = src_attributes.domain_size(domain);
     const int dst_size = dst_attributes.domain_size(domain);
 
-    fn::FieldContext &src_field_context = create_src_context(scope, domain);
+    const fn::FieldContext &src_field_context = create_src_context(scope, domain);
     fn::FieldEvaluator src_evaluator(src_field_context, src_size);
     src_evaluator.add(src_id_field);
     src_evaluator.evaluate();
     const VArraySpan<int> src_ids = src_evaluator.get_evaluated<int>(0);
 
-    fn::FieldContext &dst_field_context = create_dst_context(scope, domain);
+    const fn::FieldContext &dst_field_context = create_dst_context(scope, domain);
     fn::FieldEvaluator dst_evaluator(dst_field_context, dst_size);
     dst_evaluator.add(dst_id_field);
     dst_evaluator.evaluate();
@@ -483,13 +483,13 @@ static void node_geo_exec(GeoNodeExecParams params)
       if (!src_drawing) {
         continue;
       }
-      Layer &dst_layer = dst_grease_pencil.layer(layer_i);
+      const Layer &dst_layer = dst_grease_pencil.layer(layer_i);
       Drawing *dst_drawing = dst_grease_pencil.get_eval_drawing(dst_layer);
       if (!dst_drawing) {
         continue;
       }
       const bke::CurvesGeometry &src_curves = src_drawing->strokes();
-      bke::CurvesGeometry &dst_curves = dst_drawing->strokes_for_write();
+      const bke::CurvesGeometry &dst_curves = dst_drawing->strokes_for_write();
       const bke::AttributeAccessor src_attributes = src_curves.attributes();
       bke::MutableAttributeAccessor dst_attributes = dst_curves.attributes_for_write();
       transfer_attributes(
@@ -539,7 +539,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeTransferAttributes"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeTransferAttributes"_ustr);
   ntype.ui_name = "Transfer Attributes";
   ntype.ui_description = "Copy attributes from one geometry to another";
   ntype.nclass = NODE_CLASS_GEOMETRY;

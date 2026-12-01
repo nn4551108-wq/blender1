@@ -42,8 +42,8 @@ class Metaballs : Overlay {
                         Resources &res,
                         const State & /*state*/) final
   {
-    const Object *ob = ob_ref.object;
-    const MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(*ob);
+    const Object &ob = *ob_ref.object;
+    const MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(ob);
 
     const float *color;
     const float *col_radius = res.theme.colors.mball_radius;
@@ -55,16 +55,16 @@ class Metaballs : Overlay {
     for (const MetaElem &ml : *(mb.editelems)) {
       const bool is_selected = (ml.flag & SELECT) != 0;
       const bool is_scale_radius = (ml.flag & MB_SCALE_RAD) != 0;
-      float2 radius_stiffness = BKE_mball_element_display_radius_calc_with_stiffness(&ml);
+      float2 radius_stiffness = BKE_mball_element_display_radius_calc_with_stiffness(ml);
       const float3 position = float3(&ml.x);
 
       const select::ID radius_id = res.select_id(ob_ref, MBALLSEL_RADIUS | elem_num);
       color = (is_selected && is_scale_radius) ? col_radius_select : col_radius;
-      circle_buf_.append({ob->object_to_world(), position, radius_stiffness[0], color}, radius_id);
+      circle_buf_.append({ob.object_to_world(), position, radius_stiffness[0], color}, radius_id);
 
       const select::ID stiff_id = res.select_id(ob_ref, MBALLSEL_STIFF | elem_num);
       color = (is_selected && !is_scale_radius) ? col_stiffness_select : col_stiffness;
-      circle_buf_.append({ob->object_to_world(), position, radius_stiffness[1], color}, stiff_id);
+      circle_buf_.append({ob.object_to_world(), position, radius_stiffness[1], color}, stiff_id);
       elem_num += 1 << 16;
     }
   }
@@ -74,17 +74,17 @@ class Metaballs : Overlay {
                    Resources &res,
                    const State &state) final
   {
-    const Object *ob = ob_ref.object;
-    const MetaBall *mb = &DRW_object_get_data_for_drawing<MetaBall>(*ob);
+    const Object &ob = *ob_ref.object;
+    const MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(ob);
 
     const float4 &color = res.object_wire_color(ob_ref, state);
     const select::ID select_id = res.select_id(ob_ref);
 
-    for (MetaElem &ml : mb->elems) {
+    for (const MetaElem &ml : mb.elems) {
       const float3 position = float3(&ml.x);
       /* Draw radius only. */
-      const float radius = BKE_mball_element_display_radius_calc(&ml);
-      circle_buf_.append({ob->object_to_world(), position, radius, color}, select_id);
+      const float radius = BKE_mball_element_display_radius_calc(ml);
+      circle_buf_.append({ob.object_to_world(), position, radius, color}, select_id);
     }
   }
 
@@ -106,7 +106,7 @@ class Metaballs : Overlay {
 
   void draw_line(Framebuffer &framebuffer, Manager &manager, View &view) final
   {
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 };

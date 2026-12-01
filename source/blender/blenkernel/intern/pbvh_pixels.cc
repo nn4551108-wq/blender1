@@ -92,21 +92,21 @@ struct BuildPixelRow {
 };
 
 static void extract_barycentric_pixels(Vector<BuildPixelRow> &build_rows,
-                                       const ImBuf *image_buffer,
+                                       const ImBuf &image_buffer,
                                        const uv_islands::UVIslandsMask::Tile &mask_tile,
                                        const int uv_island_index,
                                        const int uv_primitive_index,
                                        const float2 uvs[3])
 {
-  const float inv_w = 1.0f / image_buffer->x;
-  const float inv_h = 1.0f / image_buffer->y;
+  const float inv_w = 1.0f / image_buffer.x;
+  const float inv_h = 1.0f / image_buffer.y;
 
   const int mask_resolution_x = mask_tile.mask_resolution.x;
   const int mask_resolution_y = mask_tile.mask_resolution.y;
   const float mask_scale_x = mask_resolution_x * inv_w;
   const float mask_scale_y = mask_resolution_y * inv_h;
 
-  const int2 image_size(image_buffer->x, image_buffer->y);
+  const int2 image_size(image_buffer.x, image_buffer.y);
   const TriRasterizer rasterizer(uvs[0], uvs[1], uvs[2], image_size);
   const Bounds<int2> bounds = rasterizer.bounds;
 
@@ -175,7 +175,7 @@ static GroupedSpan<BorderTriangle> build_border_triangles(
   r_data.reinitialize(offsets.total_size());
   Array<int> current_offset(r_offsets.as_span().drop_back(1));
   for (const int uv_island_index : uv_islands.index_range()) {
-    uv_islands::UVIsland &uv_island = uv_islands[uv_island_index];
+    const uv_islands::UVIsland &uv_island = uv_islands[uv_island_index];
     for (int64_t i = uv_island.num_original_primitives; i < uv_island.uv_primitives.size(); i++) {
       const uv_islands::UVPrimitive &uv_primitive = uv_island.uv_primitives[i];
       BorderTriangle border_tri;
@@ -256,7 +256,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
                              const GroupedSpan<BorderTriangle> border_tris,
                              Image &image,
                              const ImageUser &image_user,
-                             MeshNode &node,
+                             const MeshNode &node,
                              PixelNode &pixel_node)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -280,7 +280,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
     int2 tiles_min(INT_MAX);
     int2 tiles_max(INT_MIN);
     for (ImageTile &tile : image.tiles) {
-      math::min_max(image::ImageTileWrapper(&tile).get_tile_offset(), tiles_min, tiles_max);
+      math::min_max(image::ImageTileWrapper(tile).get_tile_offset(), tiles_min, tiles_max);
     }
 
     for (const int face : node.faces()) {
@@ -311,7 +311,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
 
   ImageUser tile_user = image_user;
   for (ImageTile &tile : image.tiles) {
-    image::ImageTileWrapper image_tile(&tile);
+    image::ImageTileWrapper image_tile(tile);
     const int2 tile_offset_i = image_tile.get_tile_offset();
     const float2 tile_offset = float2(tile_offset_i);
 
@@ -354,7 +354,7 @@ static void do_encode_pixels(const uv_islands::MeshData &mesh_data,
               const int uv_prim_index = tri_indices.size();
               const int64_t build_rows_num = build_rows.size();
               extract_barycentric_pixels(
-                  build_rows, image_buffer, *mask_tile, island_index, uv_prim_index, uvs);
+                  build_rows, *image_buffer, *mask_tile, island_index, uv_prim_index, uvs);
 
               /* Don't append primitive if no pixels were written to this tile. */
               if (build_rows.size() == build_rows_num) {
@@ -426,7 +426,7 @@ static void apply_watertight_check(Tree &pbvh, Image &image, const ImageUser &im
 {
   ImageUser watertight = image_user;
   for (ImageTile &tile_data : image.tiles) {
-    image::ImageTileWrapper image_tile(&tile_data);
+    image::ImageTileWrapper image_tile(tile_data);
     watertight.tile = image_tile.get_tile_number();
     ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &watertight, nullptr);
     if (image_buffer == nullptr) {
@@ -441,7 +441,7 @@ static void apply_watertight_check(Tree &pbvh, Image &image, const ImageUser &im
     PixelData &pixel_data = *pbvh.pixels_;
     leaf_nodes.foreach_index([&](const int i) {
       PixelNode &pixel_node = pixel_data.nodes[i];
-      UDIMTilePixels *tile_node_data = pixel_node.find_tile_data(image_tile);
+      const UDIMTilePixels *tile_node_data = pixel_node.find_tile_data(image_tile);
       if (tile_node_data == nullptr) {
         return;
       }
@@ -469,8 +469,8 @@ static void apply_watertight_check(Tree &pbvh, Image &image, const ImageUser &im
         }
       }
     });
-    IMB_partial_update_mark_full(image_buffer);
-    IMB_mark_dirty(image_buffer);
+    IMB_partial_update_mark_full(*image_buffer);
+    IMB_mark_dirty(*image_buffer);
     BKE_image_release_ibuf(&image, image_buffer, nullptr);
   }
 }
@@ -517,7 +517,7 @@ static bool update_pixels(const Depsgraph &depsgraph,
   uv_islands::UVIslandsMask uv_masks;
   ImageUser tile_user = image_user;
   for (ImageTile &tile_data : image.tiles) {
-    image::ImageTileWrapper image_tile(&tile_data);
+    image::ImageTileWrapper image_tile(tile_data);
     tile_user.tile = image_tile.get_tile_number();
     ImBuf *tile_buffer = BKE_image_acquire_ibuf(&image, &tile_user, nullptr);
     if (tile_buffer == nullptr) {
@@ -587,11 +587,11 @@ static bool update_pixels(const Depsgraph &depsgraph,
 PixelData &data_get(Tree &pbvh)
 {
   BLI_assert(pbvh.pixels_ != nullptr);
-  PixelData *data = pbvh.pixels_;
-  return *data;
+  PixelData &data = *pbvh.pixels_;
+  return data;
 }
 
-void mark_image_dirty(bke::pbvh::Node & /*node*/,
+void mark_image_dirty(const bke::pbvh::Node & /*node*/,
                       PixelNode &pixel_node,
                       Map<image::TileNumber, ImBuf *> &buffers)
 {
@@ -609,7 +609,7 @@ void mark_image_dirty(bke::pbvh::Node & /*node*/,
   }
 }
 
-void collect_dirty_tiles(PixelNode &node, Vector<image::TileNumber> &r_dirty_tiles)
+void collect_dirty_tiles(const PixelNode &node, Vector<image::TileNumber> &r_dirty_tiles)
 {
   node.collect_dirty_tiles(r_dirty_tiles);
 }
@@ -628,11 +628,11 @@ void build_pixels(const Depsgraph &depsgraph,
   pixels::update_pixels(depsgraph, object, pbvh, image, image_user);
 }
 
-void pixels_free(Tree *pbvh)
+void pixels_free(Tree &pbvh)
 {
-  pixels::PixelData *pbvh_data = pbvh->pixels_;
+  const pixels::PixelData *pbvh_data = pbvh.pixels_;
   MEM_delete(pbvh_data);
-  pbvh->pixels_ = nullptr;
+  pbvh.pixels_ = nullptr;
 }
 
 }  // namespace bke::pbvh

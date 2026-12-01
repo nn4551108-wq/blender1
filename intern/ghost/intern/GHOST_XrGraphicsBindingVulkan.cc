@@ -126,7 +126,7 @@ bool GHOST_XrGraphicsBindingVulkan::checkVersionRequirements(GHOST_Context &ghos
 {
   std::ostringstream strstream;
 
-  GHOST_ContextVK &context_vk = static_cast<GHOST_ContextVK &>(ghost_ctx);
+  const GHOST_ContextVK &context_vk = static_cast<GHOST_ContextVK &>(ghost_ctx);
   const XrVersion vk_version = XR_MAKE_VERSION(
       context_vk.context_major_version_, context_vk.context_minor_version_, 0);
 
@@ -339,7 +339,7 @@ void GHOST_XrGraphicsBindingVulkan::initFromGhostContext(GHOST_Context &ghost_ct
   oxr_binding.vk.queueIndex = 0;
 }
 
-bool GHOST_XrGraphicsBindingVulkan::tryReuseVulkanInstance(GHOST_ContextVK &ghost_ctx,
+bool GHOST_XrGraphicsBindingVulkan::tryReuseVulkanInstance(const GHOST_ContextVK &ghost_ctx,
                                                            XrInstance instance,
                                                            XrSystemId system_id)
 {
@@ -770,7 +770,7 @@ void GHOST_XrGraphicsBindingVulkan::submitToSwapchainImageCpu(
  * \{ */
 
 void GHOST_XrGraphicsBindingVulkan::submitToSwapchainImageRenderGraph(
-    XrSwapchainImageVulkan2KHR &swapchain_image, const GHOST_XrDrawViewInfo &draw_info)
+    XrSwapchainImageVulkan2KHR &swapchain_image, const GHOST_XrDrawViewInfo &draw_info) const
 {
   const bool is_last_view = draw_info.view_idx == image_cache_.size() - 1;
 

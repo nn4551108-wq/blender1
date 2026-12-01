@@ -119,7 +119,7 @@ int BKE_packedfile_read(PackedFile *pf, void *data, int size)
   return size;
 }
 
-PackedFileCount BKE_packedfile_count_all(Main *bmain)
+PackedFileCount BKE_packedfile_count_all(Main &bmain)
 {
   Image *ima;
   VFont *vf;
@@ -129,38 +129,38 @@ PackedFileCount BKE_packedfile_count_all(Main *bmain)
   PackedFileCount count;
 
   /* let's check if there are packed files... */
-  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (BKE_image_has_packedfile(ima) && !ID_IS_LINKED(ima)) {
+  for (ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+    if (BKE_image_has_packedfile(*ima) && !ID_IS_LINKED(ima)) {
       count.individual_files++;
     }
   }
 
-  for (vf = bmain->fonts.first(); vf; vf = static_cast<VFont *>(vf->id.next)) {
+  for (vf = bmain.fonts.first(); vf; vf = static_cast<VFont *>(vf->id.next)) {
     if (vf->packedfile && !ID_IS_LINKED(vf)) {
       count.individual_files++;
     }
   }
 
-  for (sound = bmain->sounds.first(); sound; sound = static_cast<bSound *>(sound->id.next)) {
+  for (sound = bmain.sounds.first(); sound; sound = static_cast<bSound *>(sound->id.next)) {
     if (sound->packedfile && !ID_IS_LINKED(sound)) {
       count.individual_files++;
     }
   }
 
-  for (volume = bmain->volumes.first(); volume; volume = static_cast<Volume *>(volume->id.next)) {
+  for (volume = bmain.volumes.first(); volume; volume = static_cast<Volume *>(volume->id.next)) {
     if (volume->packedfile && !ID_IS_LINKED(volume)) {
       count.individual_files++;
     }
   }
 
-  for (Object &object : bmain->objects) {
+  for (Object &object : bmain.objects) {
     if (ID_IS_LINKED(&object)) {
       continue;
     }
     for (ModifierData &md : object.modifiers) {
       if (md.type == eModifierType_Nodes) {
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-        for (const NodesModifierBake &bake : Span{nmd->bakes, nmd->bakes_num}) {
+        const NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+        for (const NodesModifierBake &bake : Span{nmd.bakes, nmd.bakes_num}) {
           if (bake.packed) {
             count.bakes++;
           }
@@ -186,33 +186,32 @@ void BKE_packedfile_free(PackedFile *pf)
   }
 }
 
-PackedFile *BKE_packedfile_duplicate(const PackedFile *pf_src)
+PackedFile *BKE_packedfile_duplicate(const PackedFile &pf_src)
 {
-  BLI_assert(pf_src != nullptr);
-  BLI_assert(pf_src->data != nullptr);
+  BLI_assert(pf_src.data != nullptr);
 
   PackedFile *pf_dst;
 
-  pf_dst = MEM_dupalloc(pf_src);
+  pf_dst = MEM_dupalloc(&pf_src);
   pf_dst->sharing_info->add_user();
 
   return pf_dst;
 }
 
-PackedFile *BKE_packedfile_new_from_memory(const void *mem,
+PackedFile &BKE_packedfile_new_from_memory(const void *mem,
                                            int memlen,
                                            const ImplicitSharingInfo *sharing_info)
 {
   BLI_assert(mem != nullptr);
   if (!sharing_info) {
     /* Assume we are the only owner of that memory currently. */
-    sharing_info = implicit_sharing::info_for_mem_free(static_cast<const std::byte *>(mem));
+    sharing_info = &implicit_sharing::info_for_mem_free(static_cast<const std::byte *>(mem));
   }
 
-  PackedFile *pf = MEM_new<PackedFile>("PackedFile");
-  pf->data = mem;
-  pf->size = memlen;
-  pf->sharing_info = sharing_info;
+  PackedFile &pf = *MEM_new<PackedFile>("PackedFile");
+  pf.data = mem;
+  pf.size = memlen;
+  pf.sharing_info = sharing_info;
 
   return pf;
 }
@@ -256,7 +255,7 @@ PackedFile *BKE_packedfile_new(ReportList *reports, const char *filepath_rel, co
      * a single allocation is harmless and doesn't cause any complications. */
     void *data = MEM_new_uninitialized(std::max(file_size, size_t(1)), "packFile");
     if (BLI_read(file, data, file_size) == file_size) {
-      pf = BKE_packedfile_new_from_memory(data, file_size);
+      pf = &BKE_packedfile_new_from_memory(data, file_size);
     }
     else {
       MEM_delete_void(data);
@@ -279,9 +278,9 @@ void BKE_packedfile_pack_all(Main *bmain, ReportList *reports, bool verbose)
   int tot = 0;
 
   for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (BKE_image_has_packedfile(ima) == false && ID_IS_EDITABLE(ima)) {
+    if (BKE_image_has_packedfile(*ima) == false && ID_IS_EDITABLE(ima)) {
       if (ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_TILED)) {
-        BKE_image_packfiles(reports, ima, ID_BLEND_PATH(bmain, &ima->id));
+        BKE_image_packfiles(reports, *ima, ID_BLEND_PATH(bmain, &ima->id));
         tot++;
       }
       else if (ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE) && verbose) {
@@ -295,7 +294,7 @@ void BKE_packedfile_pack_all(Main *bmain, ReportList *reports, bool verbose)
 
   for (vfont = bmain->fonts.first(); vfont; vfont = static_cast<VFont *>(vfont->id.next)) {
     if (vfont->packedfile == nullptr && ID_IS_EDITABLE(vfont) &&
-        BKE_vfont_is_builtin(vfont) == false)
+        BKE_vfont_is_builtin(*vfont) == false)
     {
       vfont->packedfile = BKE_packedfile_new(
           reports, vfont->filepath, BKE_main_blendfile_path(bmain));
@@ -325,9 +324,9 @@ void BKE_packedfile_pack_all(Main *bmain, ReportList *reports, bool verbose)
     }
     for (ModifierData &md : object.modifiers) {
       if (md.type == eModifierType_Nodes) {
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-        for (NodesModifierBake &bake : MutableSpan{nmd->bakes, nmd->bakes_num}) {
-          bke::bake::pack_geometry_nodes_bake(*bmain, reports, object, *nmd, bake);
+        NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+        for (NodesModifierBake &bake : MutableSpan{nmd.bakes, nmd.bakes_num}) {
+          bke::bake::pack_geometry_nodes_bake(*bmain, reports, object, nmd, bake);
         }
       }
     }
@@ -344,7 +343,7 @@ void BKE_packedfile_pack_all(Main *bmain, ReportList *reports, bool verbose)
 int BKE_packedfile_write_to_file(ReportList *reports,
                                  const char *ref_file_name,
                                  const char *filepath_rel,
-                                 PackedFile *pf)
+                                 const PackedFile *pf)
 {
   int file, number;
   int ret_value = RET_OK;
@@ -462,7 +461,7 @@ char *BKE_packedfile_unpack_to_file(ReportList *reports,
                                     const char *ref_file_name,
                                     const char *abs_name,
                                     const char *local_name,
-                                    PackedFile *pf,
+                                    const PackedFile *pf,
                                     enum ePF_FileStatus how)
 {
   char *newname = nullptr;
@@ -546,13 +545,13 @@ static void unpack_generate_paths(const char *filepath,
     /* For images ensure that the temporary filename contains tile number information as well as
      * a file extension based on the file magic. */
     if (id_type == ID_IM) {
-      Image *ima = id_cast<Image *>(id);
-      ImagePackedFile *imapf = ima->packedfiles.last();
+      Image &ima = *id_cast<Image *>(id);
+      const ImagePackedFile *imapf = ima.packedfiles.last();
       if (imapf != nullptr && imapf->packedfile != nullptr) {
-        const PackedFile *pf = imapf->packedfile;
+        const PackedFile &pf = *imapf->packedfile;
         enum eImbFileType ftype = eImbFileType(
-            IMB_test_image_type_from_memory(static_cast<const uchar *>(pf->data), pf->size));
-        if (ima->source == IMA_SRC_TILED) {
+            IMB_test_image_type_from_memory(static_cast<const uchar *>(pf.data), pf.size));
+        if (ima.source == IMA_SRC_TILED) {
           char tile_number[6];
           SNPRINTF(tile_number, ".%d", imapf->tile_number);
           STRNCPY(MutableCStr(temp_filename).drop_front(len), tile_number);
@@ -602,11 +601,11 @@ static void unpack_generate_paths(const char *filepath,
   }
 }
 
-char *BKE_packedfile_unpack(Main *bmain,
+char *BKE_packedfile_unpack(const Main *bmain,
                             ReportList *reports,
                             ID *id,
                             const char *orig_file_path,
-                            PackedFile *pf,
+                            const PackedFile *pf,
                             enum ePF_FileStatus how)
 {
   char localname[FILE_MAX], absname[FILE_MAX];
@@ -621,14 +620,14 @@ char *BKE_packedfile_unpack(Main *bmain,
   return new_name;
 }
 
-int BKE_packedfile_unpack_vfont(Main *bmain,
+int BKE_packedfile_unpack_vfont(const Main *bmain,
                                 ReportList *reports,
                                 VFont *vfont,
                                 enum ePF_FileStatus how)
 {
   int ret_value = RET_ERROR;
   if (vfont) {
-    char *new_file_path = BKE_packedfile_unpack(
+    const char *new_file_path = BKE_packedfile_unpack(
         bmain, reports, id_cast<ID *>(vfont), vfont->filepath, vfont->packedfile, how);
 
     if (new_file_path != nullptr) {
@@ -643,7 +642,7 @@ int BKE_packedfile_unpack_vfont(Main *bmain,
   return ret_value;
 }
 
-int BKE_packedfile_unpack_sound(Main *bmain,
+int BKE_packedfile_unpack_sound(const Main *bmain,
                                 ReportList *reports,
                                 bSound *sound,
                                 enum ePF_FileStatus how)
@@ -651,7 +650,7 @@ int BKE_packedfile_unpack_sound(Main *bmain,
   int ret_value = RET_ERROR;
 
   if (sound != nullptr) {
-    char *new_file_path = BKE_packedfile_unpack(
+    const char *new_file_path = BKE_packedfile_unpack(
         bmain, reports, id_cast<ID *>(sound), sound->filepath, sound->packedfile, how);
     if (new_file_path != nullptr) {
       STRNCPY(sound->filepath, new_file_path);
@@ -660,7 +659,7 @@ int BKE_packedfile_unpack_sound(Main *bmain,
       BKE_packedfile_free(sound->packedfile);
       sound->packedfile = nullptr;
 
-      BKE_sound_load(bmain, sound);
+      BKE_sound_load(bmain, *sound);
 
       ret_value = RET_OK;
     }
@@ -678,20 +677,20 @@ int BKE_packedfile_unpack_image(Main *bmain,
 
   if (ima != nullptr) {
     while (ima->packedfiles.last()) {
-      ImagePackedFile *imapf = ima->packedfiles.last();
-      char *new_file_path = BKE_packedfile_unpack(
-          bmain, reports, id_cast<ID *>(ima), imapf->filepath, imapf->packedfile, how);
+      ImagePackedFile &imapf = *ima->packedfiles.last();
+      const char *new_file_path = BKE_packedfile_unpack(
+          bmain, reports, id_cast<ID *>(ima), imapf.filepath, imapf.packedfile, how);
 
       if (new_file_path != nullptr) {
         ImageView *iv;
 
         ret_value = ret_value == RET_ERROR ? RET_ERROR : RET_OK;
-        BKE_packedfile_free(imapf->packedfile);
-        imapf->packedfile = nullptr;
+        BKE_packedfile_free(imapf.packedfile);
+        imapf.packedfile = nullptr;
 
         /* update the new corresponding view filepath */
         iv = static_cast<ImageView *>(
-            BLI_findstring(&ima->views, imapf->filepath, offsetof(ImageView, filepath)));
+            BLI_findstring(&ima->views, imapf.filepath, offsetof(ImageView, filepath)));
         if (iv) {
           STRNCPY(iv->filepath, new_file_path);
         }
@@ -710,8 +709,8 @@ int BKE_packedfile_unpack_image(Main *bmain,
         ret_value = RET_ERROR;
       }
 
-      BLI_remlink(&ima->packedfiles, imapf);
-      MEM_delete(imapf);
+      BLI_remlink(&ima->packedfiles, &imapf);
+      MEM_delete(&imapf);
     }
   }
 
@@ -722,7 +721,7 @@ int BKE_packedfile_unpack_image(Main *bmain,
   return ret_value;
 }
 
-int BKE_packedfile_unpack_volume(Main *bmain,
+int BKE_packedfile_unpack_volume(const Main *bmain,
                                  ReportList *reports,
                                  Volume *volume,
                                  enum ePF_FileStatus how)
@@ -730,7 +729,7 @@ int BKE_packedfile_unpack_volume(Main *bmain,
   int ret_value = RET_ERROR;
 
   if (volume != nullptr) {
-    char *new_file_path = BKE_packedfile_unpack(
+    const char *new_file_path = BKE_packedfile_unpack(
         bmain, reports, id_cast<ID *>(volume), volume->filepath, volume->packedfile, how);
     if (new_file_path != nullptr) {
       STRNCPY(volume->filepath, new_file_path);
@@ -748,17 +747,17 @@ int BKE_packedfile_unpack_volume(Main *bmain,
   return ret_value;
 }
 
-int BKE_packedfile_unpack_all_libraries(Main *bmain, ReportList *reports)
+int BKE_packedfile_unpack_all_libraries(Main &bmain, ReportList *reports)
 {
   Library *lib;
-  char *newname;
+  const char *newname;
   int ret_value = RET_ERROR;
 
-  for (lib = bmain->libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
+  for (lib = bmain.libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
     if (lib->packedfile && lib->filepath[0]) {
 
       newname = BKE_packedfile_unpack_to_file(reports,
-                                              BKE_main_blendfile_path(bmain),
+                                              BKE_main_blendfile_path(&bmain),
                                               lib->runtime->filepath_abs,
                                               lib->runtime->filepath_abs,
                                               lib->packedfile,
@@ -779,14 +778,14 @@ int BKE_packedfile_unpack_all_libraries(Main *bmain, ReportList *reports)
   return ret_value;
 }
 
-void BKE_packedfile_pack_all_libraries(Main *bmain, ReportList *reports)
+void BKE_packedfile_pack_all_libraries(Main &bmain, ReportList *reports)
 {
   Library *lib;
 
   /* Only allow libraries with relative paths (to avoid issues when unpacking, a limitation that we
    * might want to lift since the "relativeness" does not really ensure sanity significantly more).
    */
-  for (lib = bmain->libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
+  for (lib = bmain.libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
     /* Exception to the above: essential assets have an absolute path and should not prevent to
      * operator from continuing. */
     if (BLI_path_contains(asset_system::essentials_directory_path().c_str(), lib->filepath)) {
@@ -803,57 +802,58 @@ void BKE_packedfile_pack_all_libraries(Main *bmain, ReportList *reports)
     return;
   }
 
-  for (lib = bmain->libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
+  for (lib = bmain.libraries.first(); lib; lib = static_cast<Library *>(lib->id.next)) {
     /* Do not really pack essential assets though (see above). */
     if (BLI_path_contains(asset_system::essentials_directory_path().c_str(), lib->filepath)) {
       continue;
     }
     if (lib->packedfile == nullptr) {
-      lib->packedfile = BKE_packedfile_new(reports, lib->filepath, BKE_main_blendfile_path(bmain));
+      lib->packedfile = BKE_packedfile_new(
+          reports, lib->filepath, BKE_main_blendfile_path(&bmain));
     }
   }
 }
 
-void BKE_packedfile_unpack_all(Main *bmain, ReportList *reports, enum ePF_FileStatus how)
+void BKE_packedfile_unpack_all(Main &bmain, ReportList *reports, enum ePF_FileStatus how)
 {
   Image *ima;
   VFont *vf;
   bSound *sound;
   Volume *volume;
 
-  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
-    if (BKE_image_has_packedfile(ima) && !ID_IS_LINKED(ima)) {
-      BKE_packedfile_unpack_image(bmain, reports, ima, how);
+  for (ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+    if (BKE_image_has_packedfile(*ima) && !ID_IS_LINKED(ima)) {
+      BKE_packedfile_unpack_image(&bmain, reports, ima, how);
     }
   }
 
-  for (vf = bmain->fonts.first(); vf; vf = static_cast<VFont *>(vf->id.next)) {
+  for (vf = bmain.fonts.first(); vf; vf = static_cast<VFont *>(vf->id.next)) {
     if (vf->packedfile && !ID_IS_LINKED(vf)) {
-      BKE_packedfile_unpack_vfont(bmain, reports, vf, how);
+      BKE_packedfile_unpack_vfont(&bmain, reports, vf, how);
     }
   }
 
-  for (sound = bmain->sounds.first(); sound; sound = static_cast<bSound *>(sound->id.next)) {
+  for (sound = bmain.sounds.first(); sound; sound = static_cast<bSound *>(sound->id.next)) {
     if (sound->packedfile && !ID_IS_LINKED(sound)) {
-      BKE_packedfile_unpack_sound(bmain, reports, sound, how);
+      BKE_packedfile_unpack_sound(&bmain, reports, sound, how);
     }
   }
 
-  for (volume = bmain->volumes.first(); volume; volume = static_cast<Volume *>(volume->id.next)) {
+  for (volume = bmain.volumes.first(); volume; volume = static_cast<Volume *>(volume->id.next)) {
     if (volume->packedfile && !ID_IS_LINKED(volume)) {
-      BKE_packedfile_unpack_volume(bmain, reports, volume, how);
+      BKE_packedfile_unpack_volume(&bmain, reports, volume, how);
     }
   }
 
-  for (Object &object : bmain->objects) {
+  for (Object &object : bmain.objects) {
     if (ID_IS_LINKED(&object)) {
       continue;
     }
     for (ModifierData &md : object.modifiers) {
       if (md.type == eModifierType_Nodes) {
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-        for (NodesModifierBake &bake : MutableSpan{nmd->bakes, nmd->bakes_num}) {
-          bke::bake::unpack_geometry_nodes_bake(*bmain, reports, object, *nmd, bake, how);
+        NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+        for (NodesModifierBake &bake : MutableSpan{nmd.bakes, nmd.bakes_num}) {
+          bke::bake::unpack_geometry_nodes_bake(bmain, reports, object, nmd, bake, how);
         }
       }
     }
@@ -864,24 +864,24 @@ bool BKE_packedfile_id_check(const ID *id)
 {
   switch (GS(id->name)) {
     case ID_IM: {
-      const Image *ima = id_cast<const Image *>(id);
+      const Image &ima = *id_cast<const Image *>(id);
       return BKE_image_has_packedfile(ima);
     }
     case ID_VF: {
-      const VFont *vf = id_cast<const VFont *>(id);
-      return vf->packedfile != nullptr;
+      const VFont &vf = *id_cast<const VFont *>(id);
+      return vf.packedfile != nullptr;
     }
     case ID_SO: {
-      const bSound *snd = id_cast<const bSound *>(id);
-      return snd->packedfile != nullptr;
+      const bSound &snd = *id_cast<const bSound *>(id);
+      return snd.packedfile != nullptr;
     }
     case ID_VO: {
-      const Volume *volume = id_cast<const Volume *>(id);
-      return volume->packedfile != nullptr;
+      const Volume &volume = *id_cast<const Volume *>(id);
+      return volume.packedfile != nullptr;
     }
     case ID_LI: {
-      const Library *li = id_cast<const Library *>(id);
-      return li->packedfile != nullptr;
+      const Library &li = *id_cast<const Library *>(id);
+      return li.packedfile != nullptr;
     }
     default:
       break;
@@ -898,36 +898,36 @@ void BKE_packedfile_id_unpack(Main *bmain, ID *id, ReportList *reports, enum ePF
 
   switch (GS(id->name)) {
     case ID_IM: {
-      Image *ima = id_cast<Image *>(id);
+      Image &ima = *id_cast<Image *>(id);
       if (BKE_image_has_packedfile(ima)) {
-        BKE_packedfile_unpack_image(bmain, reports, ima, how);
+        BKE_packedfile_unpack_image(bmain, reports, &ima, how);
       }
       break;
     }
     case ID_VF: {
-      VFont *vf = id_cast<VFont *>(id);
-      if (vf->packedfile) {
-        BKE_packedfile_unpack_vfont(bmain, reports, vf, how);
+      VFont &vf = *id_cast<VFont *>(id);
+      if (vf.packedfile) {
+        BKE_packedfile_unpack_vfont(bmain, reports, &vf, how);
       }
       break;
     }
     case ID_SO: {
-      bSound *snd = id_cast<bSound *>(id);
-      if (snd->packedfile) {
-        BKE_packedfile_unpack_sound(bmain, reports, snd, how);
+      bSound &snd = *id_cast<bSound *>(id);
+      if (snd.packedfile) {
+        BKE_packedfile_unpack_sound(bmain, reports, &snd, how);
       }
       break;
     }
     case ID_VO: {
-      Volume *volume = id_cast<Volume *>(id);
-      if (volume->packedfile) {
-        BKE_packedfile_unpack_volume(bmain, reports, volume, how);
+      Volume &volume = *id_cast<Volume *>(id);
+      if (volume.packedfile) {
+        BKE_packedfile_unpack_volume(bmain, reports, &volume, how);
       }
       break;
     }
     case ID_LI: {
-      Library *li = id_cast<Library *>(id);
-      BKE_reportf(reports, RPT_ERROR, "Cannot unpack individual Library file, '%s'", li->filepath);
+      const Library &li = *id_cast<Library *>(id);
+      BKE_reportf(reports, RPT_ERROR, "Cannot unpack individual Library file, '%s'", li.filepath);
       break;
     }
     default:
@@ -935,17 +935,17 @@ void BKE_packedfile_id_unpack(Main *bmain, ID *id, ReportList *reports, enum ePF
   }
 }
 
-void BKE_packedfile_blend_write(BlendWriter *writer, const PackedFile *pf)
+void BKE_packedfile_blend_write(BlendWriter &writer, const PackedFile *pf)
 {
   if (pf == nullptr) {
     return;
   }
-  writer->write_shared(
-      pf->data, pf->size, pf->sharing_info, [&]() { writer->write_raw(pf->size, pf->data); });
-  writer->write_struct(pf);
+  writer.write_shared(
+      pf->data, pf->size, pf->sharing_info, [&]() { writer.write_raw(pf->size, pf->data); });
+  writer.write_struct(pf);
 }
 
-void BKE_packedfile_blend_read(BlendDataReader *reader, PackedFile **pf_p, StringRefNull filepath)
+void BKE_packedfile_blend_read(BlendDataReader &reader, PackedFile **pf_p, StringRefNull filepath)
 {
   BLO_read_struct(reader, PackedFile, pf_p);
   PackedFile *pf = *pf_p;
@@ -956,10 +956,10 @@ void BKE_packedfile_blend_read(BlendDataReader *reader, PackedFile **pf_p, Strin
   /* NOTE: there is no way to handle endianness switch here. */
   pf->sharing_info = BLO_read_shared(reader, &pf->data, [&]() {
     BLO_read_array_and_validate_size(
-        reader, reinterpret_cast<std::byte **>(const_cast<void **>(&pf->data)), &pf->size);
+        &reader, reinterpret_cast<std::byte **>(const_cast<void **>(&pf->data)), &pf->size);
     /* Do not create an implicit sharing if read data pointer is `nullptr`. */
     return pf->data ?
-               implicit_sharing::info_for_mem_free(static_cast<const std::byte *>(pf->data)) :
+               &implicit_sharing::info_for_mem_free(static_cast<const std::byte *>(pf->data)) :
                nullptr;
   });
   if (pf->data == nullptr) {

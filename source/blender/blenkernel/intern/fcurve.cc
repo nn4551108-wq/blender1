@@ -64,10 +64,10 @@ static CLG_LogRef LOG = {"anim.fcurve"};
 /** \name F-Curve Data Create
  * \{ */
 
-FCurve *BKE_fcurve_create()
+FCurve &BKE_fcurve_create()
 {
-  FCurve *fcu = MEM_new<FCurve>(__func__);
-  fcu->runtime = MEM_new<FCurveRuntime>(__func__);
+  FCurve &fcu = *MEM_new<FCurve>(__func__);
+  fcu.runtime = MEM_new<FCurveRuntime>(__func__);
   return fcu;
 }
 
@@ -132,30 +132,30 @@ FCurve *BKE_fcurve_copy(const FCurve *fcu)
   }
 
   /* Make a copy. */
-  FCurve *fcu_d = MEM_dupalloc(fcu);
-  fcu_d->runtime = MEM_new<bke::FCurveRuntime>(__func__, *fcu->runtime);
+  FCurve &fcu_d = *MEM_dupalloc(fcu);
+  fcu_d.runtime = MEM_new<bke::FCurveRuntime>(__func__, *fcu->runtime);
 
-  fcu_d->next = fcu_d->prev = nullptr;
-  fcu_d->grp = nullptr;
+  fcu_d.next = fcu_d.prev = nullptr;
+  fcu_d.grp = nullptr;
 
   /* Copy curve data. */
-  fcu_d->bezt = MEM_dupalloc(fcu_d->bezt);
-  fcu_d->fpt = MEM_dupalloc(fcu_d->fpt);
+  fcu_d.bezt = MEM_dupalloc(fcu_d.bezt);
+  fcu_d.fpt = MEM_dupalloc(fcu_d.fpt);
 
   /* Copy rna-path. */
-  fcu_d->rna_path_ptr = MEM_dupalloc(fcu_d->rna_path_ptr);
+  fcu_d.rna_path_ptr = MEM_dupalloc(fcu_d.rna_path_ptr);
 
   /* Copy driver. */
-  fcu_d->driver = fcurve_copy_driver(fcu_d->driver);
+  fcu_d.driver = fcurve_copy_driver(fcu_d.driver);
 
   /* Copy modifiers. */
-  copy_fmodifiers(&fcu_d->modifiers, &fcu->modifiers);
+  copy_fmodifiers(&fcu_d.modifiers, &fcu->modifiers);
 
   /* Return new data. */
-  return fcu_d;
+  return &fcu_d;
 }
 
-void BKE_fcurves_copy(ListBaseT<FCurve> *dst, ListBaseT<FCurve> *src)
+void BKE_fcurves_copy(ListBaseT<FCurve> *dst, const ListBaseT<FCurve> *src)
 {
   /* Sanity checks. */
   if (ELEM(nullptr, dst, src)) {
@@ -166,7 +166,7 @@ void BKE_fcurves_copy(ListBaseT<FCurve> *dst, ListBaseT<FCurve> *src)
   dst->clear_no_delete();
 
   /* Copy one-by-one. */
-  for (FCurve &sfcu : *src) {
+  for (const FCurve &sfcu : *src) {
     FCurve *dfcu = BKE_fcurve_copy(&sfcu);
     BLI_addtail(dst, dfcu);
   }
@@ -200,36 +200,36 @@ ParsedRNAPathRef FCurve::rna_path_parsed() const
   return *this->runtime->parsed_rna_path;
 }
 
-void BKE_fmodifier_name_set(FModifier *fcm, const char *name)
+void BKE_fmodifier_name_set(FModifier &fcm, const char *name)
 {
   /* Copy new Modifier name. */
-  STRNCPY(fcm->name, name);
+  STRNCPY(fcm.name, name);
 
   /* Set default modifier name when name parameter is an empty string.
    * Ensure the name is unique. */
-  const FModifierTypeInfo *fmi = get_fmodifier_typeinfo(fcm->type);
-  ListBaseT<FModifier> list = BLI_listbase_from_link(fcm);
+  const FModifierTypeInfo &fmi = *get_fmodifier_typeinfo(fcm.type);
+  ListBaseT<FModifier> list = BLI_listbase_from_link(&fcm);
   BLI_uniquename(&list,
-                 fcm,
-                 CTX_DATA_(BLT_I18NCONTEXT_ID_ACTION, fmi->name),
+                 &fcm,
+                 CTX_DATA_(BLT_I18NCONTEXT_ID_ACTION, fmi.name),
                  '.',
                  offsetof(FModifier, name),
-                 sizeof(fcm->name));
+                 sizeof(fcm.name));
 }
 
-void BKE_fmodifier_ensure_flag(ListBaseT<FModifier> *modifiers)
+void BKE_fmodifier_ensure_flag(ListBaseT<FModifier> &modifiers)
 {
-  for (FModifier &fcm : *modifiers) {
+  for (FModifier &fcm : modifiers) {
     const FModifierTypeInfo *fmi = get_fmodifier_typeinfo(fcm.type);
     if (fmi && fmi->requires_flag & FMI_REQUIRES_ORIGINAL_DATA) {
-      SET_FLAG_FROM_TEST(fcm.flag, &fcm != modifiers->first(), FMODIFIER_FLAG_DISABLED);
+      SET_FLAG_FROM_TEST(fcm.flag, &fcm != modifiers.first(), FMODIFIER_FLAG_DISABLED);
     }
   }
 }
 
-void BKE_fcurve_foreach_id(FCurve *fcu, LibraryForeachIDData *data)
+void BKE_fcurve_foreach_id(FCurve &fcu, LibraryForeachIDData *data)
 {
-  ChannelDriver *driver = fcu->driver;
+  ChannelDriver *driver = fcu.driver;
 
   if (driver != nullptr) {
     for (DriverVar &dvar : driver->variables) {
@@ -268,7 +268,7 @@ FCurve *id_data_find_fcurve(
     return nullptr;
   }
 
-  const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop);
+  const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop);
   if (!path) {
     return nullptr;
   }
@@ -277,7 +277,7 @@ FCurve *id_data_find_fcurve(
    * needs to be re-checked I think?. */
   bool is_driven = false;
   FCurve *fcu = BKE_animadata_fcurve_find_by_rna_path(
-      adt, path->c_str(), index, nullptr, &is_driven);
+      *adt, path->c_str(), index, nullptr, &is_driven);
   if (is_driven) {
     if (r_driven != nullptr) {
       *r_driven = is_driven;
@@ -334,7 +334,7 @@ FCurve *BKE_fcurve_iter_step(FCurve *fcu_iter, const char rna_path[])
 }
 
 FCurve *BKE_animadata_fcurve_find_by_rna_path(
-    AnimData *animdata, const char *rna_path, int rna_index, bAction **r_action, bool *r_driven)
+    AnimData &animdata, const char *rna_path, int rna_index, bAction **r_action, bool *r_driven)
 {
   if (r_driven != nullptr) {
     *r_driven = false;
@@ -344,19 +344,19 @@ FCurve *BKE_animadata_fcurve_find_by_rna_path(
   }
 
   FCurve *fcurve = animrig::fcurve_find_in_action_slot(
-      animdata->action, animdata->slot_handle, {rna_path, rna_index});
+      animdata.action, animdata.slot_handle, {rna_path, rna_index});
   if (fcurve) {
     /* Action takes priority over drivers. */
     if (r_action) {
-      *r_action = animdata->action;
+      *r_action = animdata.action;
     }
     return fcurve;
   }
 
   /* If not animated, check if driven. */
-  const bool has_drivers = !animdata->drivers.is_empty();
+  const bool has_drivers = !animdata.drivers.is_empty();
   if (has_drivers) {
-    FCurve *fcu = BKE_fcurve_find(&animdata->drivers, rna_path, rna_index);
+    FCurve *fcu = BKE_fcurve_find(&animdata.drivers, rna_path, rna_index);
 
     if (fcu != nullptr) {
       if (r_driven != nullptr) {
@@ -369,7 +369,7 @@ FCurve *BKE_animadata_fcurve_find_by_rna_path(
   return nullptr;
 }
 
-FCurve *BKE_fcurve_find_by_rna(PointerRNA *ptr,
+FCurve *BKE_fcurve_find_by_rna(const PointerRNA &ptr,
                                PropertyRNA *prop,
                                int rnaindex,
                                AnimData **r_adt,
@@ -381,8 +381,8 @@ FCurve *BKE_fcurve_find_by_rna(PointerRNA *ptr,
       nullptr, ptr, prop, rnaindex, r_adt, r_action, r_driven, r_special);
 }
 
-FCurve *BKE_fcurve_find_by_rna_context_ui(bContext * /*C*/,
-                                          const PointerRNA *ptr,
+FCurve *BKE_fcurve_find_by_rna_context_ui(const bContext * /*C*/,
+                                          const PointerRNA &ptr,
                                           PropertyRNA *prop,
                                           int rnaindex,
                                           AnimData **r_animdata,
@@ -404,8 +404,8 @@ FCurve *BKE_fcurve_find_by_rna_context_ui(bContext * /*C*/,
   }
 
   /* Special case for NLA Control Curves... */
-  if (BKE_nlastrip_has_curves_for_property(ptr, prop)) {
-    NlaStrip *strip = static_cast<NlaStrip *>(ptr->data);
+  if (BKE_nlastrip_has_curves_for_property(&ptr, prop)) {
+    NlaStrip &strip = *static_cast<NlaStrip *>(ptr.data);
 
     /* Set the special flag, since it cannot be a normal action/driver
      * if we've been told to start looking here...
@@ -424,15 +424,15 @@ FCurve *BKE_fcurve_find_by_rna_context_ui(bContext * /*C*/,
     }
 
     /* The F-Curve either exists or it doesn't here... */
-    return BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), rnaindex);
+    return BKE_fcurve_find(&strip.fcurves, RNA_property_identifier(prop), rnaindex);
   }
 
   /* There must be some RNA-pointer + property combo. */
-  if (!prop || !ptr->owner_id || !RNA_property_animateable(ptr, prop)) {
+  if (!prop || !ptr.owner_id || !RNA_property_animateable(ptr, prop)) {
     return nullptr;
   }
 
-  AnimData *adt = BKE_animdata_from_id(ptr->owner_id);
+  AnimData *adt = BKE_animdata_from_id(ptr.owner_id);
   if (adt == nullptr) {
     return nullptr;
   }
@@ -445,7 +445,7 @@ FCurve *BKE_fcurve_find_by_rna_context_ui(bContext * /*C*/,
 
   /* Standard F-Curve from animdata - Animation (Action) or Drivers. */
   FCurve *fcu = BKE_animadata_fcurve_find_by_rna_path(
-      adt, rna_path->c_str(), rnaindex, r_action, r_driven);
+      *adt, rna_path->c_str(), rnaindex, r_action, r_driven);
 
   if (fcu != nullptr && r_animdata != nullptr) {
     *r_animdata = adt;
@@ -468,12 +468,12 @@ static int BKE_fcurve_bezt_binarysearch_index_ex(const BezTriple array[],
                                                  const float frame,
                                                  const int arraylen,
                                                  const float threshold,
-                                                 bool *r_replace)
+                                                 bool &r_replace)
 {
   int start = 0, end = arraylen;
 
   /* Initialize replace-flag first. */
-  *r_replace = false;
+  r_replace = false;
 
   /* Sneaky optimizations (don't go through searching process if...):
    * - Keyframe to be added is to be added out of current bounds.
@@ -488,7 +488,7 @@ static int BKE_fcurve_bezt_binarysearch_index_ex(const BezTriple array[],
   /* 'First' Keyframe (when only one keyframe, this case is used) */
   float framenum = array[0].vec[1][0];
   if (IS_EQT(frame, framenum, threshold)) {
-    *r_replace = true;
+    r_replace = true;
     return 0;
   }
   if (frame < framenum) {
@@ -498,7 +498,7 @@ static int BKE_fcurve_bezt_binarysearch_index_ex(const BezTriple array[],
   /* 'Last' Keyframe */
   framenum = array[(arraylen - 1)].vec[1][0];
   if (IS_EQT(frame, framenum, threshold)) {
-    *r_replace = true;
+    r_replace = true;
     return (arraylen - 1);
   }
   if (frame > framenum) {
@@ -515,7 +515,7 @@ static int BKE_fcurve_bezt_binarysearch_index_ex(const BezTriple array[],
 
     /* Check if exactly equal to midpoint. */
     if (IS_EQT(frame, midfra, threshold)) {
-      *r_replace = true;
+      r_replace = true;
       return mid;
     }
 
@@ -535,7 +535,7 @@ static int BKE_fcurve_bezt_binarysearch_index_ex(const BezTriple array[],
 int BKE_fcurve_bezt_binarysearch_index(const BezTriple array[],
                                        const float frame,
                                        const int arraylen,
-                                       bool *r_replace)
+                                       bool &r_replace)
 {
   /* This is just a wrapper which uses the default threshold. */
   return BKE_fcurve_bezt_binarysearch_index_ex(
@@ -551,57 +551,55 @@ int BKE_fcurve_bezt_binarysearch_index(const BezTriple array[],
  * Is a subset of frame_range.
  * \param frame_range: Only consider keyframes in that frame interval. Can be nullptr.
  */
-static bool get_bounding_bezt_indices(const FCurve *fcu,
+static bool get_bounding_bezt_indices(const FCurve &fcu,
                                       const bool selected_keys_only,
                                       const float frame_range[2],
-                                      int *r_first,
-                                      int *r_last)
+                                      int &r_first,
+                                      int &r_last)
 {
   /* Sanity checks. */
-  if (fcu->bezt == nullptr) {
+  if (fcu.bezt == nullptr) {
     return false;
   }
 
-  *r_first = 0;
-  *r_last = fcu->totvert - 1;
+  r_first = 0;
+  r_last = fcu.totvert - 1;
 
   bool found = false;
   if (frame_range != nullptr) {
     /* If a range is passed in find the first and last keyframe within that range. */
     bool replace = false;
-    *r_first = BKE_fcurve_bezt_binarysearch_index(
-        fcu->bezt, frame_range[0], fcu->totvert, &replace);
-    *r_last = BKE_fcurve_bezt_binarysearch_index(
-        fcu->bezt, frame_range[1], fcu->totvert, &replace);
+    r_first = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, frame_range[0], fcu.totvert, replace);
+    r_last = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, frame_range[1], fcu.totvert, replace);
 
     /* If first and last index are the same, no keyframes were found in the range. */
-    if (*r_first == *r_last) {
+    if (r_first == r_last) {
       return false;
     }
 
     /* The binary search returns an index where a keyframe would be inserted,
      * so it needs to be clamped to ensure it is in range of the array. */
-    *r_first = clamp_i(*r_first, 0, fcu->totvert - 1);
-    *r_last = clamp_i(*r_last - 1, 0, fcu->totvert - 1);
+    r_first = clamp_i(r_first, 0, fcu.totvert - 1);
+    r_last = clamp_i(r_last - 1, 0, fcu.totvert - 1);
   }
 
   /* Only include selected items? */
   if (selected_keys_only) {
     /* Find first selected. */
-    for (int i = *r_first; i <= *r_last; i++) {
-      BezTriple *bezt = &fcu->bezt[i];
+    for (int i = r_first; i <= r_last; i++) {
+      const BezTriple *bezt = &fcu.bezt[i];
       if (BEZT_ISSEL_ANY(bezt)) {
-        *r_first = i;
+        r_first = i;
         found = true;
         break;
       }
     }
 
     /* Find last selected. */
-    for (int i = *r_last; i >= *r_first; i--) {
-      BezTriple *bezt = &fcu->bezt[i];
+    for (int i = r_last; i >= r_first; i--) {
+      const BezTriple *bezt = &fcu.bezt[i];
       if (BEZT_ISSEL_ANY(bezt)) {
-        *r_last = i;
+        r_last = i;
         found = true;
         break;
       }
@@ -614,34 +612,34 @@ static bool get_bounding_bezt_indices(const FCurve *fcu,
   return found;
 }
 
-static void calculate_bezt_bounds_x(BezTriple *bezt_array,
+static void calculate_bezt_bounds_x(const BezTriple *bezt_array,
                                     const int index_range[2],
                                     const bool include_handles,
-                                    float *r_min,
-                                    float *r_max)
+                                    float &r_min,
+                                    float &r_max)
 {
-  *r_min = bezt_array[index_range[0]].vec[1][0];
-  *r_max = bezt_array[index_range[1]].vec[1][0];
+  r_min = bezt_array[index_range[0]].vec[1][0];
+  r_max = bezt_array[index_range[1]].vec[1][0];
 
   if (include_handles) {
     /* Need to check all handles because they might extend beyond their neighboring keys. */
     for (int i = index_range[0]; i <= index_range[1]; i++) {
-      const BezTriple *bezt = &bezt_array[i];
-      *r_min = std::min({*r_min, bezt->vec[0][0], bezt->vec[1][0]});
-      *r_max = std::max({*r_max, bezt->vec[1][0], bezt->vec[2][0]});
+      const BezTriple &bezt = bezt_array[i];
+      r_min = std::min({r_min, bezt.vec[0][0], bezt.vec[1][0]});
+      r_max = std::max({r_max, bezt.vec[1][0], bezt.vec[2][0]});
     }
   }
 }
 
-static void calculate_bezt_bounds_y(BezTriple *bezt_array,
+static void calculate_bezt_bounds_y(const BezTriple *bezt_array,
                                     const int index_range[2],
                                     const bool selected_keys_only,
                                     const bool include_handles,
-                                    float *r_min,
-                                    float *r_max)
+                                    float &r_min,
+                                    float &r_max)
 {
-  *r_min = bezt_array[index_range[0]].vec[1][1];
-  *r_max = bezt_array[index_range[0]].vec[1][1];
+  r_min = bezt_array[index_range[0]].vec[1][1];
+  r_max = bezt_array[index_range[0]].vec[1][1];
 
   for (int i = index_range[0]; i <= index_range[1]; i++) {
     const BezTriple *bezt = &bezt_array[i];
@@ -650,95 +648,90 @@ static void calculate_bezt_bounds_y(BezTriple *bezt_array,
       continue;
     }
 
-    *r_min = min_ff(*r_min, bezt->vec[1][1]);
-    *r_max = max_ff(*r_max, bezt->vec[1][1]);
+    r_min = min_ff(r_min, bezt->vec[1][1]);
+    r_max = max_ff(r_max, bezt->vec[1][1]);
 
     if (include_handles) {
-      *r_min = std::min({*r_min, bezt->vec[0][1], bezt->vec[2][1]});
-      *r_max = std::max({*r_max, bezt->vec[0][1], bezt->vec[2][1]});
+      r_min = std::min({r_min, bezt->vec[0][1], bezt->vec[2][1]});
+      r_max = std::max({r_max, bezt->vec[0][1], bezt->vec[2][1]});
     }
   }
 }
 
-static bool calculate_bezt_bounds(const FCurve *fcu,
+static bool calculate_bezt_bounds(const FCurve &fcu,
                                   const bool selected_keys_only,
                                   const bool include_handles,
                                   const float frame_range[2],
-                                  rctf *r_bounds)
+                                  rctf &r_bounds)
 {
   int index_range[2];
   const bool found_indices = get_bounding_bezt_indices(
-      fcu, selected_keys_only, frame_range, &index_range[0], &index_range[1]);
+      fcu, selected_keys_only, frame_range, index_range[0], index_range[1]);
   if (!found_indices) {
     return false;
   }
-  calculate_bezt_bounds_x(
-      fcu->bezt, index_range, include_handles, &r_bounds->xmin, &r_bounds->xmax);
-  calculate_bezt_bounds_y(fcu->bezt,
-                          index_range,
-                          selected_keys_only,
-                          include_handles,
-                          &r_bounds->ymin,
-                          &r_bounds->ymax);
+  calculate_bezt_bounds_x(fcu.bezt, index_range, include_handles, r_bounds.xmin, r_bounds.xmax);
+  calculate_bezt_bounds_y(
+      fcu.bezt, index_range, selected_keys_only, include_handles, r_bounds.ymin, r_bounds.ymax);
   return true;
 }
 
-static bool calculate_fpt_bounds(const FCurve *fcu, const float frame_range[2], rctf *r_bounds)
+static bool calculate_fpt_bounds(const FCurve &fcu, const float frame_range[2], rctf &r_bounds)
 {
-  r_bounds->xmin = INFINITY;
-  r_bounds->xmax = -INFINITY;
-  r_bounds->ymin = INFINITY;
-  r_bounds->ymax = -INFINITY;
+  r_bounds.xmin = INFINITY;
+  r_bounds.xmax = -INFINITY;
+  r_bounds.ymin = INFINITY;
+  r_bounds.ymax = -INFINITY;
 
   const int first_index = 0;
-  const int last_index = fcu->totvert - 1;
+  const int last_index = fcu.totvert - 1;
   int start_index = first_index;
   int end_index = last_index;
 
   if (frame_range != nullptr) {
     /* Start index can be calculated because fpt has a key on every full frame. */
-    const float start_index_f = frame_range[0] - fcu->fpt[0].vec[0];
+    const float start_index_f = frame_range[0] - fcu.fpt[0].vec[0];
     const float end_index_f = start_index_f + frame_range[1] - frame_range[0];
 
-    if (start_index_f > fcu->totvert - 1 || end_index_f < 0) {
+    if (start_index_f > fcu.totvert - 1 || end_index_f < 0) {
       /* Range is outside of keyframe samples. */
       return false;
     }
 
     /* Range might be partially covering keyframe samples. */
-    start_index = clamp_i(start_index_f, 0, fcu->totvert - 1);
-    end_index = clamp_i(end_index_f, 0, fcu->totvert - 1);
+    start_index = clamp_i(start_index_f, 0, fcu.totvert - 1);
+    end_index = clamp_i(end_index_f, 0, fcu.totvert - 1);
   }
 
   /* X range can be directly calculated from end verts. */
-  r_bounds->xmin = fcu->fpt[start_index].vec[0];
-  r_bounds->xmax = fcu->fpt[end_index].vec[0];
+  r_bounds.xmin = fcu.fpt[start_index].vec[0];
+  r_bounds.xmax = fcu.fpt[end_index].vec[0];
 
   for (int i = start_index; i <= end_index; i++) {
-    r_bounds->ymin = min_ff(r_bounds->ymin, fcu->fpt[i].vec[1]);
-    r_bounds->ymax = max_ff(r_bounds->ymax, fcu->fpt[i].vec[1]);
+    r_bounds.ymin = min_ff(r_bounds.ymin, fcu.fpt[i].vec[1]);
+    r_bounds.ymax = max_ff(r_bounds.ymax, fcu.fpt[i].vec[1]);
   }
 
   return BLI_rctf_is_valid(r_bounds);
 }
 
-bool BKE_fcurve_calc_bounds(const FCurve *fcu,
+bool BKE_fcurve_calc_bounds(const FCurve &fcu,
                             const bool selected_keys_only,
                             const bool include_handles,
                             const float frame_range[2],
-                            rctf *r_bounds)
+                            rctf &r_bounds)
 {
-  if (fcu->totvert == 0) {
+  if (fcu.totvert == 0) {
     return false;
   }
 
-  if (fcu->bezt) {
+  if (fcu.bezt) {
     const bool found_bounds = calculate_bezt_bounds(
         fcu, selected_keys_only, include_handles, frame_range, r_bounds);
     return found_bounds;
   }
 
-  if (fcu->fpt) {
+  if (fcu.fpt) {
     const bool founds_bounds = calculate_fpt_bounds(fcu, frame_range, r_bounds);
     return founds_bounds;
   }
@@ -746,7 +739,7 @@ bool BKE_fcurve_calc_bounds(const FCurve *fcu,
   return false;
 }
 
-bool BKE_fcurve_calc_range(const FCurve *fcu,
+bool BKE_fcurve_calc_range(const FCurve &fcu,
                            float *r_min,
                            float *r_max,
                            const bool selected_keys_only)
@@ -755,23 +748,23 @@ bool BKE_fcurve_calc_range(const FCurve *fcu,
   float max = 0.0f;
   bool foundvert = false;
 
-  if (fcu->totvert == 0) {
+  if (fcu.totvert == 0) {
     return false;
   }
 
-  if (fcu->bezt) {
+  if (fcu.bezt) {
     int index_range[2];
     foundvert = get_bounding_bezt_indices(
-        fcu, selected_keys_only, nullptr, &index_range[0], &index_range[1]);
+        fcu, selected_keys_only, nullptr, index_range[0], index_range[1]);
     if (!foundvert) {
       return false;
     }
     const bool include_handles = false;
-    calculate_bezt_bounds_x(fcu->bezt, index_range, include_handles, &min, &max);
+    calculate_bezt_bounds_x(fcu.bezt, index_range, include_handles, min, max);
   }
-  else if (fcu->fpt) {
-    min = fcu->fpt[0].vec[0];
-    max = fcu->fpt[fcu->totvert - 1].vec[0];
+  else if (fcu.fpt) {
+    min = fcu.fpt[0].vec[0];
+    max = fcu.fpt[fcu.totvert - 1].vec[0];
 
     foundvert = true;
   }
@@ -789,10 +782,10 @@ Array<float> BKE_fcurves_calc_keyed_frames_ex(const Span<FCurve *> fcurve_array,
    * and we can be sure `MAXFRAME / 1e-3f < INT_MAX` as it's around half the size. */
   const double interval_db = max_ff(interval, 1e-3f);
   VectorSet<int> frames_unique;
-  for (FCurve *fcu : fcurve_array) {
+  for (const FCurve *fcu : fcurve_array) {
     for (int i = 0; i < fcu->totvert; i++) {
-      const BezTriple *bezt = &fcu->bezt[i];
-      const double value = round(double(bezt->vec[1][0]) / interval_db);
+      const BezTriple &bezt = fcu->bezt[i];
+      const double value = round(double(bezt.vec[1][0]) / interval_db);
       BLI_assert(value > INT_MIN && value < INT_MAX);
       frames_unique.add(int(value));
     }
@@ -842,17 +835,17 @@ void BKE_fcurve_active_keyframe_set(FCurve *fcu, const BezTriple *active_bezt)
   fcu->active_keyframe_index = int(offset);
 }
 
-int BKE_fcurve_active_keyframe_index(const FCurve *fcu)
+int BKE_fcurve_active_keyframe_index(const FCurve &fcu)
 {
-  const int active_keyframe_index = fcu->active_keyframe_index;
+  const int active_keyframe_index = fcu.active_keyframe_index;
 
   /* Array access boundary checks. */
-  if (fcu->bezt == nullptr || active_keyframe_index >= fcu->totvert || active_keyframe_index < 0) {
+  if (fcu.bezt == nullptr || active_keyframe_index >= fcu.totvert || active_keyframe_index < 0) {
     return FCURVE_ACTIVE_KEYFRAME_NONE;
   }
 
-  const BezTriple *active_bezt = &fcu->bezt[active_keyframe_index];
-  if (((active_bezt->f1 | active_bezt->f2 | active_bezt->f3) & SELECT) == 0) {
+  const BezTriple &active_bezt = fcu.bezt[active_keyframe_index];
+  if (((active_bezt.f1 | active_bezt.f2 | active_bezt.f3) & SELECT) == 0) {
     /* The active keyframe should always be selected. If it's not selected, it can't be active. */
     return FCURVE_ACTIVE_KEYFRAME_NONE;
   }
@@ -862,20 +855,20 @@ int BKE_fcurve_active_keyframe_index(const FCurve *fcu)
 
 /** \} */
 
-void BKE_fcurve_keyframe_move_time_with_handles(BezTriple *keyframe, const float new_time)
+void BKE_fcurve_keyframe_move_time_with_handles(BezTriple &keyframe, const float new_time)
 {
-  const float time_delta = new_time - keyframe->vec[1][0];
-  keyframe->vec[0][0] += time_delta;
-  keyframe->vec[1][0] = new_time;
-  keyframe->vec[2][0] += time_delta;
+  const float time_delta = new_time - keyframe.vec[1][0];
+  keyframe.vec[0][0] += time_delta;
+  keyframe.vec[1][0] = new_time;
+  keyframe.vec[2][0] += time_delta;
 }
 
-void BKE_fcurve_keyframe_move_value_with_handles(BezTriple *keyframe, const float new_value)
+void BKE_fcurve_keyframe_move_value_with_handles(BezTriple &keyframe, const float new_value)
 {
-  const float value_delta = new_value - keyframe->vec[1][1];
-  keyframe->vec[0][1] += value_delta;
-  keyframe->vec[1][1] = new_value;
-  keyframe->vec[2][1] += value_delta;
+  const float value_delta = new_value - keyframe.vec[1][1];
+  keyframe.vec[0][1] += value_delta;
+  keyframe.vec[1][1] = new_value;
+  keyframe.vec[2][1] += value_delta;
 }
 
 /* -------------------------------------------------------------------- */
@@ -909,17 +902,17 @@ bool BKE_fcurve_are_keyframes_usable(const FCurve &fcu)
 
         /* Sometimes harmful - depending on whether they're "additive" or not. */
         case FMODIFIER_TYPE_GENERATOR: {
-          FMod_Generator *data = static_cast<FMod_Generator *>(fcm.data);
+          const FMod_Generator &data = *static_cast<FMod_Generator *>(fcm.data);
 
-          if ((data->flag & FCM_GENERATOR_ADDITIVE) == 0) {
+          if ((data.flag & FCM_GENERATOR_ADDITIVE) == 0) {
             return false;
           }
           break;
         }
         case FMODIFIER_TYPE_FN_GENERATOR: {
-          FMod_FunctionGenerator *data = static_cast<FMod_FunctionGenerator *>(fcm.data);
+          const FMod_FunctionGenerator &data = *static_cast<FMod_FunctionGenerator *>(fcm.data);
 
-          if ((data->flag & FCM_GENERATOR_ADDITIVE) == 0) {
+          if ((data.flag & FCM_GENERATOR_ADDITIVE) == 0) {
             return false;
           }
           break;
@@ -943,7 +936,7 @@ bool BKE_fcurve_is_protected(const FCurve &fcu)
 bool BKE_fcurve_has_selected_control_points(const FCurve &fcu)
 {
   int i;
-  BezTriple *bezt;
+  const BezTriple *bezt;
   for (bezt = fcu.bezt, i = 0; i < fcu.totvert; ++i, ++bezt) {
     if ((bezt->f2 & SELECT) != 0) {
       return true;
@@ -988,10 +981,10 @@ bool BKE_fcurve_is_keyframable(const FCurve &fcu)
  * data imported from BVH/motion-capture files), which are specialized for use with high density
  * datasets, which BezTriples/Keyframe data are ill equipped to do. */
 
-float fcurve_samplingcb_evalcurve(FCurve *fcu, void * /*data*/, float evaltime)
+float fcurve_samplingcb_evalcurve(const FCurve &fcu, void * /*data*/, float evaltime)
 {
   /* Assume any interference from drivers on the curve is intended... */
-  return evaluate_fcurve(fcu, evaltime);
+  return evaluate_fcurve(&fcu, evaltime);
 }
 
 void fcurve_store_samples(FCurve *fcu, void *data, int start, int end, FcuSampleFunc sample_cb)
@@ -1014,7 +1007,7 @@ void fcurve_store_samples(FCurve *fcu, void *data, int start, int end, FcuSample
   /* Use the sampling callback at 1-frame intervals from start to end frames. */
   for (int cfra = start; cfra <= end; cfra++, fpt++) {
     fpt->vec[0] = float(cfra);
-    fpt->vec[1] = sample_cb(fcu, data, float(cfra));
+    fpt->vec[1] = sample_cb(*fcu, data, float(cfra));
   }
 
   /* Free any existing sample/keyframe data on curve. */
@@ -1031,12 +1024,12 @@ void fcurve_store_samples(FCurve *fcu, void *data, int start, int end, FcuSample
   fcu->totvert = end - start + 1;
 }
 
-static void init_unbaked_bezt_data(BezTriple *bezt)
+static void init_unbaked_bezt_data(BezTriple &bezt)
 {
-  bezt->f1 = bezt->f2 = bezt->f3 = BEZT_FLAG_SELECT;
+  bezt.f1 = bezt.f2 = bezt.f3 = BEZT_FLAG_SELECT;
   /* Baked FCurve points always use linear interpolation. */
-  bezt->ipo = BEZT_IPO_LIN;
-  bezt->h1 = bezt->h2 = HD_AUTO_ANIM;
+  bezt.ipo = BEZT_IPO_LIN;
+  bezt.h1 = bezt.h2 = HD_AUTO_ANIM;
 }
 
 void fcurve_samples_to_keyframes(FCurve *fcu, const int start, const int end)
@@ -1065,7 +1058,7 @@ void fcurve_samples_to_keyframes(FCurve *fcu, const int start, const int end)
     MEM_delete(fcu->bezt);
   }
 
-  FPoint *fpt = fcu->fpt;
+  const FPoint *fpt = fcu->fpt;
   int keyframes_to_insert = end - start;
   int sample_points = fcu->totvert;
 
@@ -1082,7 +1075,7 @@ void fcurve_samples_to_keyframes(FCurve *fcu, const int start, const int end)
 
   /* Add leading dummy flat points if needed. */
   for (; keyframes_to_insert && (fpt->vec[0] > start); cur_pos++, bezt++, keyframes_to_insert--) {
-    init_unbaked_bezt_data(bezt);
+    init_unbaked_bezt_data(*bezt);
     bezt->vec[1][0] = float(cur_pos);
     bezt->vec[1][1] = fpt->vec[1];
   }
@@ -1091,13 +1084,13 @@ void fcurve_samples_to_keyframes(FCurve *fcu, const int start, const int end)
   for (; keyframes_to_insert && sample_points;
        cur_pos++, bezt++, keyframes_to_insert--, fpt++, sample_points--)
   {
-    init_unbaked_bezt_data(bezt);
+    init_unbaked_bezt_data(*bezt);
     copy_v2_v2(bezt->vec[1], fpt->vec);
   }
 
   /* Add trailing dummy flat points if needed. */
   for (fpt--; keyframes_to_insert; cur_pos++, bezt++, keyframes_to_insert--) {
-    init_unbaked_bezt_data(bezt);
+    init_unbaked_bezt_data(*bezt);
     bezt->vec[1][0] = float(cur_pos);
     bezt->vec[1][1] = fpt->vec[1];
   }
@@ -1130,7 +1123,7 @@ eFCU_Cycle_Type BKE_fcurve_get_cycle_type(const FCurve &fcu)
     return FCU_CYCLE_NONE;
   }
 
-  FMod_Cycles *data = static_cast<FMod_Cycles *>(fcm->data);
+  const FMod_Cycles *data = static_cast<FMod_Cycles *>(fcm->data);
 
   if (data && data->after_cycles == 0 && data->before_cycles == 0) {
     if (data->before_mode == FCM_EXTRAPOLATE_CYCLIC && data->after_mode == FCM_EXTRAPOLATE_CYCLIC)
@@ -1158,22 +1151,22 @@ bool BKE_fcurve_is_cyclic(const FCurve &fcu)
  * When 'to' and 'from' are end points of the loop, this moves the 'in' point one loop cycle.
  */
 static BezTriple *cycle_offset_triple(
-    bool cycle, BezTriple *out, const BezTriple *in, const BezTriple *from, const BezTriple *to)
+    bool cycle, BezTriple &out, const BezTriple *in, const BezTriple &from, const BezTriple &to)
 {
   if (!cycle) {
     return nullptr;
   }
 
-  memcpy(out, in, sizeof(BezTriple));
+  memcpy(&out, in, sizeof(BezTriple));
 
   float delta[3];
-  sub_v3_v3v3(delta, to->vec[1], from->vec[1]);
+  sub_v3_v3v3(delta, to.vec[1], from.vec[1]);
 
   for (int i = 0; i < 3; i++) {
-    add_v3_v3(out->vec[i], delta);
+    add_v3_v3(out.vec[i], delta);
   }
 
-  return out;
+  return &out;
 }
 
 void BKE_fcurve_handles_recalc_ex(FCurve &fcu, const eBezTriple_Flag handle_sel_flag)
@@ -1199,18 +1192,18 @@ void BKE_fcurve_handles_recalc_ex(FCurve &fcu, const eBezTriple_Flag handle_sel_
     for (const int i : range) {
       BezTriple *bezt = &fcu.bezt[i];
       BezTriple *prev = nullptr;
-      BezTriple *next = nullptr;
+      const BezTriple *next = nullptr;
       if (i > 0) {
         prev = (bezt - 1);
       }
       else {
-        prev = cycle_offset_triple(cycle, &tmp, &fcu.bezt[fcu.totvert - 2], last, first);
+        prev = cycle_offset_triple(cycle, tmp, &fcu.bezt[fcu.totvert - 2], *last, *first);
       }
       if (i < fcu.totvert - 1) {
         next = (bezt + 1);
       }
       else {
-        next = cycle_offset_triple(cycle, &tmp, &fcu.bezt[1], first, last);
+        next = cycle_offset_triple(cycle, tmp, &fcu.bezt[1], *first, *last);
       }
 
       /* Clamp timing of handles to be on either side of beztriple. The threshold with
@@ -1223,7 +1216,7 @@ void BKE_fcurve_handles_recalc_ex(FCurve &fcu, const eBezTriple_Flag handle_sel_
       CLAMP_MIN(bezt->vec[2][0], increment_ulp(bezt->vec[1][0] + threshold));
 
       /* Calculate auto-handles. */
-      BKE_nurb_handle_calc_ex(bezt, prev, next, handle_sel_flag, true, fcu.auto_smoothing);
+      BKE_nurb_handle_calc_ex(*bezt, prev, next, handle_sel_flag, true, fcu.auto_smoothing);
 
       /* For automatic ease in and out. */
       if (BEZT_IS_AUTOH(bezt) && !cycle) {
@@ -1386,13 +1379,13 @@ void sort_time_fcurve(FCurve &fcu)
   }
 }
 
-bool test_time_fcurve(FCurve &fcu)
+bool test_time_fcurve(const FCurve &fcu)
 {
   uint a;
 
   /* Currently, only need to test beztriples. */
   if (fcu.bezt) {
-    BezTriple *bezt;
+    const BezTriple *bezt;
 
     /* Loop through all BezTriples, stopping when one exceeds the one after it. */
     for (a = 0, bezt = fcu.bezt; a < (fcu.totvert - 1); a++, bezt++) {
@@ -1402,7 +1395,7 @@ bool test_time_fcurve(FCurve &fcu)
     }
   }
   else if (fcu.fpt) {
-    FPoint *fpt;
+    const FPoint *fpt;
 
     /* Loop through all FPoints, stopping when one exceeds the one after it. */
     for (a = 0, fpt = fcu.fpt; a < (fcu.totvert - 1); a++, fpt++) {
@@ -1612,20 +1605,20 @@ static void fcurve_bezt_free(FCurve &fcu)
   fcu.totvert = 0;
 }
 
-bool BKE_fcurve_bezt_subdivide_handles(BezTriple *bezt,
-                                       BezTriple *prev,
-                                       BezTriple *next,
-                                       float *r_pdelta)
+bool BKE_fcurve_bezt_subdivide_handles(BezTriple &bezt,
+                                       BezTriple &prev,
+                                       BezTriple &next,
+                                       float &r_pdelta)
 {
   /* The four points that make up this section of the Bezier curve. */
-  const float *prev_coords = prev->vec[1];
-  float *prev_handle_right = prev->vec[2];
-  float *next_handle_left = next->vec[0];
-  const float *next_coords = next->vec[1];
+  const float *prev_coords = prev.vec[1];
+  float *prev_handle_right = prev.vec[2];
+  float *next_handle_left = next.vec[0];
+  const float *next_coords = next.vec[1];
 
-  float *new_handle_left = bezt->vec[0];
-  const float *new_coords = bezt->vec[1];
-  float *new_handle_right = bezt->vec[2];
+  float *new_handle_left = bezt.vec[0];
+  const float *new_coords = bezt.vec[1];
+  float *new_handle_right = bezt.vec[2];
 
   if (new_coords[0] <= prev_coords[0] || new_coords[0] >= next_coords[0]) {
     /* The new keyframe is outside the (prev_coords, next_coords) range. */
@@ -1670,7 +1663,7 @@ bool BKE_fcurve_bezt_subdivide_handles(BezTriple *bezt,
   add_v2_v2v2(new_handle_left, split2[0], diff_coords);
   add_v2_v2v2(new_handle_right, split2[1], diff_coords);
 
-  *r_pdelta = diff_coords[1];
+  r_pdelta = diff_coords[1];
   return true;
 }
 
@@ -1749,13 +1742,13 @@ void BKE_fcurve_delete_keys(FCurve &fcu, uint2 index_range)
 }
 
 BezTriple *BKE_bezier_array_merge(
-    const BezTriple *a, const int size_a, const BezTriple *b, const int size_b, int *r_merged_size)
+    const BezTriple *a, const int size_a, const BezTriple *b, const int size_b, int &r_merged_size)
 {
   BezTriple *large_array = MEM_new_array_zeroed<BezTriple>(size_t(size_a) + size_b, "beztriple");
 
   int iterator_a = 0;
   int iterator_b = 0;
-  *r_merged_size = 0;
+  r_merged_size = 0;
 
   /* For comparing if keyframes are at the same x-value. */
   const int max_ulps = 32;
@@ -1763,41 +1756,41 @@ BezTriple *BKE_bezier_array_merge(
   while (iterator_a < size_a || iterator_b < size_b) {
     if (iterator_a >= size_a) {
       const int remaining_keys = size_b - iterator_b;
-      memcpy(&large_array[*r_merged_size], &b[iterator_b], sizeof(BezTriple) * remaining_keys);
-      (*r_merged_size) += remaining_keys;
+      memcpy(&large_array[r_merged_size], &b[iterator_b], sizeof(BezTriple) * remaining_keys);
+      (r_merged_size) += remaining_keys;
       break;
     }
     if (iterator_b >= size_b) {
       const int remaining_keys = size_a - iterator_a;
-      memcpy(&large_array[*r_merged_size], &a[iterator_a], sizeof(BezTriple) * remaining_keys);
-      (*r_merged_size) += remaining_keys;
+      memcpy(&large_array[r_merged_size], &a[iterator_a], sizeof(BezTriple) * remaining_keys);
+      (r_merged_size) += remaining_keys;
       break;
     }
 
     if (compare_ff_relative(
             a[iterator_a].vec[1][0], b[iterator_b].vec[1][0], BEZT_BINARYSEARCH_THRESH, max_ulps))
     {
-      memcpy(&large_array[*r_merged_size], &a[iterator_a], sizeof(BezTriple));
+      memcpy(&large_array[r_merged_size], &a[iterator_a], sizeof(BezTriple));
       iterator_a++;
       iterator_b++;
     }
     else if (a[iterator_a].vec[1][0] < b[iterator_b].vec[1][0]) {
-      memcpy(&large_array[*r_merged_size], &a[iterator_a], sizeof(BezTriple));
+      memcpy(&large_array[r_merged_size], &a[iterator_a], sizeof(BezTriple));
       iterator_a++;
     }
     else {
-      memcpy(&large_array[*r_merged_size], &b[iterator_b], sizeof(BezTriple));
+      memcpy(&large_array[r_merged_size], &b[iterator_b], sizeof(BezTriple));
       iterator_b++;
     }
-    (*r_merged_size)++;
+    (r_merged_size)++;
   }
 
-  if (*r_merged_size == size_a + size_b) {
+  if (r_merged_size == size_a + size_b) {
     return large_array;
   }
 
-  BezTriple *minimal_array = MEM_new_array_uninitialized<BezTriple>(*r_merged_size, __func__);
-  std::copy_n(large_array, *r_merged_size, minimal_array);
+  BezTriple *minimal_array = MEM_new_array_uninitialized<BezTriple>(r_merged_size, __func__);
+  std::copy_n(large_array, r_merged_size, minimal_array);
   MEM_delete(large_array);
   return minimal_array;
 }
@@ -1846,15 +1839,14 @@ struct tRetainedKeyframe {
   size_t del_count; /* number of keyframes of this sort that have been deleted so far */
 };
 
-void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool use_handle)
+void BKE_fcurve_merge_duplicate_keys(FCurve &fcu, const int sel_flag, const bool use_handle)
 {
   /* NOTE: We assume that all keys are sorted */
   ListBaseT<tRetainedKeyframe> retained_keys = {nullptr, nullptr};
-  const bool can_average_points = ((fcu->flag & (FCURVE_INT_VALUES | FCURVE_DISCRETE_VALUES)) ==
-                                   0);
+  const bool can_average_points = ((fcu.flag & (FCURVE_INT_VALUES | FCURVE_DISCRETE_VALUES)) == 0);
 
   /* sanity checks */
-  if ((fcu->totvert == 0) || (fcu->bezt == nullptr)) {
+  if ((fcu.totvert == 0) || (fcu.bezt == nullptr)) {
     return;
   }
 
@@ -1862,8 +1854,8 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
    * in case there are collisions due to multiple keys getting scaled
    * to all end up on the same frame
    */
-  for (int i = 0; i < fcu->totvert; i++) {
-    BezTriple *bezt = &fcu->bezt[i];
+  for (int i = 0; i < fcu.totvert; i++) {
+    const BezTriple *bezt = &fcu.bezt[i];
 
     if (BEZT_ISSEL_ANY(bezt)) {
       bool found = false;
@@ -1885,13 +1877,13 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
 
       /* If nothing found yet, create a new one */
       if (found == false) {
-        tRetainedKeyframe *rk = MEM_new_zeroed<tRetainedKeyframe>("tRetainedKeyframe");
+        tRetainedKeyframe &rk = *MEM_new_zeroed<tRetainedKeyframe>("tRetainedKeyframe");
 
-        rk->frame = bezt->vec[1][0];
-        rk->val = bezt->vec[1][1];
-        rk->tot_count = 1;
+        rk.frame = bezt->vec[1][0];
+        rk.val = bezt->vec[1][1];
+        rk.tot_count = 1;
 
-        BLI_addtail(&retained_keys, rk);
+        BLI_addtail(&retained_keys, &rk);
       }
     }
   }
@@ -1901,8 +1893,8 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
     if (G.debug & G_DEBUG) {
       printf("%s: nothing to do for FCurve %p (rna_path = '%s')\n",
              __func__,
-             fcu,
-             fcu->rna_path().c_str());
+             &fcu,
+             fcu.rna_path().c_str());
     }
     return;
   }
@@ -1917,8 +1909,8 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
    *   - Some will be selected keyframes though. For those, we only keep the last one
    *     (or else everything is gone), and replace its value with the averaged value.
    */
-  for (int i = fcu->totvert - 1; i >= 0; i--) {
-    BezTriple *bezt = &fcu->bezt[i];
+  for (int i = fcu.totvert - 1; i >= 0; i--) {
+    BezTriple *bezt = &fcu.bezt[i];
 
     /* Is this keyframe a candidate for deletion? */
     /* TODO: Replace loop with an O(1) lookup instead */
@@ -1940,7 +1932,7 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
           }
           else {
             /* Delete Keyframe */
-            BKE_fcurve_delete_key(fcu, i);
+            BKE_fcurve_delete_key(&fcu, i);
           }
 
           /* Update count of how many we've deleted
@@ -1950,7 +1942,7 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
         }
         else {
           /* Always delete - Unselected keys don't matter */
-          BKE_fcurve_delete_key(fcu, i);
+          BKE_fcurve_delete_key(&fcu, i);
         }
 
         /* Stop the RK search... we've found our match now */
@@ -1960,34 +1952,34 @@ void BKE_fcurve_merge_duplicate_keys(FCurve *fcu, const int sel_flag, const bool
   }
 
   /* 3) Recalculate handles */
-  testhandles_fcurve(fcu, eBezTriple_Flag(sel_flag), use_handle);
+  testhandles_fcurve(&fcu, eBezTriple_Flag(sel_flag), use_handle);
 
   /* cleanup */
   retained_keys.free_no_destruct();
 }
 
-void BKE_fcurve_deduplicate_keys(FCurve *fcu)
+void BKE_fcurve_deduplicate_keys(FCurve &fcu)
 {
-  if (fcu->totvert < 2) {
+  if (fcu.totvert < 2) {
     return;
   }
 
-  BLI_assert_msg(fcu->bezt, "this function only works with regular (non-sampled) FCurves");
-  if (fcu->bezt == nullptr) {
+  BLI_assert_msg(fcu.bezt, "this function only works with regular (non-sampled) FCurves");
+  if (fcu.bezt == nullptr) {
     return;
   }
 
   int prev_bezt_index = 0;
-  for (int i = 1; i < fcu->totvert; i++) {
-    BezTriple *bezt = &fcu->bezt[i];
-    BezTriple *prev_bezt = &fcu->bezt[prev_bezt_index];
+  for (int i = 1; i < fcu.totvert; i++) {
+    const BezTriple &bezt = fcu.bezt[i];
+    BezTriple &prev_bezt = fcu.bezt[prev_bezt_index];
 
-    const float bezt_x = bezt->vec[1][0];
-    const float prev_x = prev_bezt->vec[1][0];
+    const float bezt_x = bezt.vec[1][0];
+    const float prev_x = prev_bezt.vec[1][0];
 
     if (bezt_x - prev_x <= BEZT_BINARYSEARCH_THRESH) {
       /* Replace 'prev_bezt', as it has the same X-coord as 'bezt' and the last one wins. */
-      *prev_bezt = *bezt;
+      prev_bezt = bezt;
 
       if (floor(bezt_x) == bezt_x) {
         /* Keep the 'bezt_x' coordinate, as being on a frame is more desirable
@@ -2009,11 +2001,11 @@ void BKE_fcurve_deduplicate_keys(FCurve *fcu)
 
     if (prev_bezt_index != i) {
       /* This bezt should be kept, so copy it to its new location in the array. */
-      fcu->bezt[prev_bezt_index] = *bezt;
+      fcu.bezt[prev_bezt_index] = bezt;
     }
   }
 
-  BKE_fcurve_bezt_resize(*fcu, prev_bezt_index + 1);
+  BKE_fcurve_bezt_resize(fcu, prev_bezt_index + 1);
 }
 
 /** \} */
@@ -2022,7 +2014,7 @@ void BKE_fcurve_deduplicate_keys(FCurve *fcu)
 /** \name F-Curve Evaluation
  * \{ */
 
-static float fcurve_eval_keyframes_extrapolate(const FCurve *fcu,
+static float fcurve_eval_keyframes_extrapolate(const FCurve &fcu,
                                                const BezTriple *bezts,
                                                float evaltime,
                                                int endpoint_offset,
@@ -2031,10 +2023,10 @@ static float fcurve_eval_keyframes_extrapolate(const FCurve *fcu,
   /* The first/last keyframe. */
   const BezTriple *endpoint_bezt = bezts + endpoint_offset;
   /* The second (to last) keyframe. */
-  const BezTriple *neighbor_bezt = endpoint_bezt + direction_to_neighbor;
+  const BezTriple &neighbor_bezt = endpoint_bezt[direction_to_neighbor];
 
-  if (endpoint_bezt->ipo == BEZT_IPO_CONST || fcu->extend == FCURVE_EXTRAPOLATE_CONSTANT ||
-      (fcu->flag & FCURVE_DISCRETE_VALUES) != 0)
+  if (endpoint_bezt->ipo == BEZT_IPO_CONST || fcu.extend == FCURVE_EXTRAPOLATE_CONSTANT ||
+      (fcu.flag & FCURVE_DISCRETE_VALUES) != 0)
   {
     /* Constant (BEZT_IPO_HORIZ) extrapolation or constant interpolation, so just extend the
      * endpoint's value. */
@@ -2043,19 +2035,19 @@ static float fcurve_eval_keyframes_extrapolate(const FCurve *fcu,
 
   if (endpoint_bezt->ipo == BEZT_IPO_LIN) {
     /* Use the next center point instead of our own handle for linear interpolated extrapolate. */
-    if (fcu->totvert == 1) {
+    if (fcu.totvert == 1) {
       return endpoint_bezt->vec[1][1];
     }
 
     const float dx = endpoint_bezt->vec[1][0] - evaltime;
-    float fac = neighbor_bezt->vec[1][0] - endpoint_bezt->vec[1][0];
+    float fac = neighbor_bezt.vec[1][0] - endpoint_bezt->vec[1][0];
 
     /* Prevent division by zero. */
     if (fac == 0.0f) {
       return endpoint_bezt->vec[1][1];
     }
 
-    fac = (neighbor_bezt->vec[1][1] - endpoint_bezt->vec[1][1]) / fac;
+    fac = (neighbor_bezt.vec[1][1] - endpoint_bezt->vec[1][1]) / fac;
     return endpoint_bezt->vec[1][1] - (fac * dx);
   }
 
@@ -2074,7 +2066,7 @@ static float fcurve_eval_keyframes_extrapolate(const FCurve *fcu,
   return endpoint_bezt->vec[1][1] - (fac * dx);
 }
 
-static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
+static float fcurve_eval_keyframes_interpolate(const FCurve &fcu,
                                                const BezTriple *bezts,
                                                float evaltime)
 {
@@ -2094,7 +2086,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
    *   Weird errors, like selecting the wrong keyframe range (see #39207), occur.
    *   This lower bound was established in b888a32eee8147b028464336ad2404d8155c64dd.
    */
-  a = BKE_fcurve_bezt_binarysearch_index_ex(bezts, evaltime, fcu->totvert, 0.0001, &exact);
+  a = BKE_fcurve_bezt_binarysearch_index_ex(bezts, evaltime, fcu.totvert, 0.0001, exact);
   const BezTriple *bezt = bezts + a;
 
   if (exact) {
@@ -2107,7 +2099,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
   /* Index returned refers to the keyframe that the eval-time occurs *before*
    * - hence, that keyframe marks the start of the segment we're dealing with.
    */
-  const BezTriple *prevbezt = (a > 0) ? (bezt - 1) : bezt;
+  const BezTriple &prevbezt = *((a > 0) ? (bezt - 1) : bezt);
 
   /* Use if the key is directly on the frame, in rare cases this is needed else we get 0.0 instead.
    * XXX: consult #39207 for examples of files where failure of these checks can cause issues. */
@@ -2115,10 +2107,10 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
     return bezt->vec[1][1];
   }
 
-  if (evaltime < prevbezt->vec[1][0] || bezt->vec[1][0] < evaltime) {
+  if (evaltime < prevbezt.vec[1][0] || bezt->vec[1][0] < evaltime) {
     if (G.debug & G_DEBUG) {
       printf("   ERROR: failed eval - p=%f b=%f, t=%f (%f)\n",
-             prevbezt->vec[1][0],
+             prevbezt.vec[1][0],
              bezt->vec[1][0],
              evaltime,
              fabsf(bezt->vec[1][0] - evaltime));
@@ -2127,31 +2119,30 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
   }
 
   /* Evaluation-time occurs within the interval defined by these two keyframes. */
-  const float begin = prevbezt->vec[1][1];
-  const float change = bezt->vec[1][1] - prevbezt->vec[1][1];
-  const float duration = bezt->vec[1][0] - prevbezt->vec[1][0];
-  const float time = evaltime - prevbezt->vec[1][0];
-  const float amplitude = prevbezt->amplitude;
-  const float period = prevbezt->period;
+  const float begin = prevbezt.vec[1][1];
+  const float change = bezt->vec[1][1] - prevbezt.vec[1][1];
+  const float duration = bezt->vec[1][0] - prevbezt.vec[1][0];
+  const float time = evaltime - prevbezt.vec[1][0];
+  const float amplitude = prevbezt.amplitude;
+  const float period = prevbezt.period;
 
   /* Value depends on interpolation mode. */
-  if ((prevbezt->ipo == BEZT_IPO_CONST) || (fcu->flag & FCURVE_DISCRETE_VALUES) || (duration == 0))
-  {
+  if ((prevbezt.ipo == BEZT_IPO_CONST) || (fcu.flag & FCURVE_DISCRETE_VALUES) || (duration == 0)) {
     /* Constant (evaltime not relevant, so no interpolation needed). */
-    return prevbezt->vec[1][1];
+    return prevbezt.vec[1][1];
   }
 
-  switch (prevbezt->ipo) {
+  switch (prevbezt.ipo) {
     /* Interpolation ...................................... */
     case BEZT_IPO_BEZ: {
       float v1[2], v2[2], v3[2], v4[2], opl[32];
 
       /* Bezier interpolation. */
       /* (v1, v2) are the first keyframe and its 2nd handle. */
-      v1[0] = prevbezt->vec[1][0];
-      v1[1] = prevbezt->vec[1][1];
-      v2[0] = prevbezt->vec[2][0];
-      v2[1] = prevbezt->vec[2][1];
+      v1[0] = prevbezt.vec[1][0];
+      v1[1] = prevbezt.vec[1][1];
+      v2[0] = prevbezt.vec[2][0];
+      v2[1] = prevbezt.vec[2][1];
       /* (v3, v4) are the last keyframe's 1st handle + the last keyframe. */
       v3[0] = bezt->vec[0][0];
       v3[1] = bezt->vec[0][1];
@@ -2191,21 +2182,21 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
 
     /* Easing ............................................ */
     case BEZT_IPO_BACK:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
-          return BLI_easing_back_ease_in(time, begin, change, duration, prevbezt->back);
+          return BLI_easing_back_ease_in(time, begin, change, duration, prevbezt.back);
         case BEZT_IPO_EASE_OUT:
-          return BLI_easing_back_ease_out(time, begin, change, duration, prevbezt->back);
+          return BLI_easing_back_ease_out(time, begin, change, duration, prevbezt.back);
         case BEZT_IPO_EASE_IN_OUT:
-          return BLI_easing_back_ease_in_out(time, begin, change, duration, prevbezt->back);
+          return BLI_easing_back_ease_in_out(time, begin, change, duration, prevbezt.back);
 
         default: /* Default/Auto: same as ease out. */
-          return BLI_easing_back_ease_out(time, begin, change, duration, prevbezt->back);
+          return BLI_easing_back_ease_out(time, begin, change, duration, prevbezt.back);
       }
       break;
 
     case BEZT_IPO_BOUNCE:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_bounce_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2219,7 +2210,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_CIRC:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_circ_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2233,7 +2224,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_CUBIC:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_cubic_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2247,7 +2238,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_ELASTIC:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_elastic_ease_in(time, begin, change, duration, amplitude, period);
         case BEZT_IPO_EASE_OUT:
@@ -2261,7 +2252,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_EXPO:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_expo_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2275,7 +2266,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_QUAD:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_quad_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2289,7 +2280,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_QUART:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_quart_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2303,7 +2294,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_QUINT:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_quint_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2317,7 +2308,7 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     case BEZT_IPO_SINE:
-      switch (prevbezt->easing) {
+      switch (prevbezt.easing) {
         case BEZT_IPO_EASE_IN:
           return BLI_easing_sine_ease_in(time, begin, change, duration);
         case BEZT_IPO_EASE_OUT:
@@ -2331,44 +2322,44 @@ static float fcurve_eval_keyframes_interpolate(const FCurve *fcu,
       break;
 
     default:
-      return prevbezt->vec[1][1];
+      return prevbezt.vec[1][1];
   }
 
   return 0.0f;
 }
 
 /* Calculate F-Curve value for 'evaltime' using #BezTriple keyframes. */
-static float fcurve_eval_keyframes(const FCurve *fcu, const BezTriple *bezts, float evaltime)
+static float fcurve_eval_keyframes(const FCurve &fcu, const BezTriple *bezts, float evaltime)
 {
   if (evaltime <= bezts->vec[1][0]) {
     return fcurve_eval_keyframes_extrapolate(fcu, bezts, evaltime, 0, +1);
   }
 
-  const BezTriple *lastbezt = bezts + fcu->totvert - 1;
-  if (lastbezt->vec[1][0] <= evaltime) {
-    return fcurve_eval_keyframes_extrapolate(fcu, bezts, evaltime, fcu->totvert - 1, -1);
+  const BezTriple &lastbezt = *(bezts + fcu.totvert - 1);
+  if (lastbezt.vec[1][0] <= evaltime) {
+    return fcurve_eval_keyframes_extrapolate(fcu, bezts, evaltime, fcu.totvert - 1, -1);
   }
 
   return fcurve_eval_keyframes_interpolate(fcu, bezts, evaltime);
 }
 
 /* Calculate F-Curve value for 'evaltime' using #FPoint samples. */
-static float fcurve_eval_samples(const FCurve *fcu, const FPoint *fpts, float evaltime)
+static float fcurve_eval_samples(const FCurve &fcu, const FPoint *fpts, float evaltime)
 {
   float cvalue = 0.0f;
 
   /* Get pointers. */
   const FPoint *prevfpt = fpts;
-  const FPoint *lastfpt = prevfpt + fcu->totvert - 1;
+  const FPoint &lastfpt = *(prevfpt + fcu.totvert - 1);
 
   /* Evaluation time at or past endpoints? */
   if (prevfpt->vec[0] >= evaltime) {
     /* Before or on first sample, so just extend value. */
     cvalue = prevfpt->vec[1];
   }
-  else if (lastfpt->vec[0] <= evaltime) {
+  else if (lastfpt.vec[0] <= evaltime) {
     /* After or on last sample, so just extend value. */
-    cvalue = lastfpt->vec[1];
+    cvalue = lastfpt.vec[1];
   }
   else {
     float t = fabsf(evaltime - floorf(evaltime));
@@ -2397,35 +2388,35 @@ static float fcurve_eval_samples(const FCurve *fcu, const FPoint *fpts, float ev
 /* Evaluate and return the value of the given F-Curve at the specified frame ("evaltime")
  * NOTE: this is also used for drivers.
  */
-static float evaluate_fcurve_ex(const FCurve *fcu, float evaltime, float cvalue)
+static float evaluate_fcurve_ex(const FCurve &fcu, float evaltime, float cvalue)
 {
   /* Evaluate modifiers which modify time to evaluate the base curve at. */
   FModifiersStackStorage storage;
-  storage.modifier_count = fcu->modifiers.count();
-  storage.size_per_modifier = evaluate_fmodifiers_storage_size_per_modifier(&fcu->modifiers);
+  storage.modifier_count = fcu.modifiers.count();
+  storage.size_per_modifier = evaluate_fmodifiers_storage_size_per_modifier(&fcu.modifiers);
   storage.buffer = alloca(storage.modifier_count * storage.size_per_modifier);
 
   const float devaltime = evaluate_time_fmodifiers(
-      &storage, &fcu->modifiers, fcu, cvalue, evaltime);
+      storage, &fcu.modifiers, &fcu, cvalue, evaltime);
 
   /* Evaluate curve-data
    * - 'devaltime' instead of 'evaltime', as this is the time that the last time-modifying
    *   F-Curve modifier on the stack requested the curve to be evaluated at.
    */
-  if (fcu->bezt) {
-    cvalue = fcurve_eval_keyframes(fcu, fcu->bezt, devaltime);
+  if (fcu.bezt) {
+    cvalue = fcurve_eval_keyframes(fcu, fcu.bezt, devaltime);
   }
-  else if (fcu->fpt) {
-    cvalue = fcurve_eval_samples(fcu, fcu->fpt, devaltime);
+  else if (fcu.fpt) {
+    cvalue = fcurve_eval_samples(fcu, fcu.fpt, devaltime);
   }
 
   /* Evaluate modifiers. */
-  evaluate_value_fmodifiers(&storage, &fcu->modifiers, fcu, &cvalue, devaltime);
+  evaluate_value_fmodifiers(storage, &fcu.modifiers, &fcu, cvalue, devaltime);
 
   /* If curve can only have integral values, perform truncation (i.e. drop the decimal part)
    * here so that the curve can be sampled correctly.
    */
-  if (fcu->flag & FCURVE_INT_VALUES) {
+  if (fcu.flag & FCURVE_INT_VALUES) {
     cvalue = floorf(cvalue + 0.5f);
   }
 
@@ -2436,10 +2427,10 @@ float evaluate_fcurve(const FCurve *fcu, float evaltime)
 {
   BLI_assert(fcu->driver == nullptr);
 
-  return evaluate_fcurve_ex(fcu, evaltime, 0.0);
+  return evaluate_fcurve_ex(*fcu, evaltime, 0.0);
 }
 
-float evaluate_fcurve_only_curve(const FCurve *fcu, float evaltime)
+float evaluate_fcurve_only_curve(const FCurve &fcu, float evaltime)
 {
   /* Can be used to evaluate the (key-framed) f-curve only.
    * Also works for driver-f-curves when the driver itself is not relevant.
@@ -2447,43 +2438,43 @@ float evaluate_fcurve_only_curve(const FCurve *fcu, float evaltime)
   return evaluate_fcurve_ex(fcu, evaltime, 0.0);
 }
 
-float evaluate_fcurve_unmodified(const FCurve *fcu, float evaltime)
+float evaluate_fcurve_unmodified(const FCurve &fcu, float evaltime)
 {
-  if (fcu->bezt) {
-    return fcurve_eval_keyframes(fcu, fcu->bezt, evaltime);
+  if (fcu.bezt) {
+    return fcurve_eval_keyframes(fcu, fcu.bezt, evaltime);
   }
-  if (fcu->fpt) {
-    return fcurve_eval_samples(fcu, fcu->fpt, evaltime);
+  if (fcu.fpt) {
+    return fcurve_eval_samples(fcu, fcu.fpt, evaltime);
   }
 
   BLI_assert_unreachable();
   return 0;
 }
 
-float evaluate_fcurve_driver(PathResolvedRNA *anim_rna,
-                             FCurve *fcu,
+float evaluate_fcurve_driver(PathResolvedRNA &anim_rna,
+                             FCurve &fcu,
                              ChannelDriver *driver_orig,
-                             const AnimationEvalContext *anim_eval_context)
+                             const AnimationEvalContext &anim_eval_context)
 {
-  BLI_assert(fcu->driver != nullptr);
+  BLI_assert(fcu.driver != nullptr);
   float cvalue = 0.0f;
-  float evaltime = anim_eval_context->eval_time;
+  float evaltime = anim_eval_context.eval_time;
 
   /* If there is a driver (only if this F-Curve is acting as 'driver'),
    * evaluate it to find value to use as `evaltime` since drivers essentially act as alternative
    * input (i.e. in place of 'time') for F-Curves. */
-  if (fcu->driver) {
+  if (fcu.driver) {
     /* Evaluation-time now serves as input for the curve. */
-    evaltime = evaluate_driver(anim_rna, fcu->driver, driver_orig, anim_eval_context);
+    evaltime = evaluate_driver(anim_rna, fcu.driver, *driver_orig, anim_eval_context);
 
     /* Only do a default 1-1 mapping if it's unlikely that anything else will set a value... */
-    if (fcu->totvert == 0) {
+    if (fcu.totvert == 0) {
       bool do_linear = true;
 
       /* Out-of-range F-Modifiers will block, as will those which just plain overwrite the values
        * XXX: additive is a bit more dicey; it really depends then if things are in range or not...
        */
-      for (FModifier &fcm : fcu->modifiers) {
+      for (const FModifier &fcm : fcu.modifiers) {
         /* If there are range-restrictions, we must definitely block #36950. */
         if ((fcm.flag & FMODIFIER_FLAG_RANGERESTRICT) == 0 ||
             (fcm.sfra <= evaltime && fcm.efra >= evaltime))
@@ -2508,14 +2499,14 @@ float evaluate_fcurve_driver(PathResolvedRNA *anim_rna,
   return evaluate_fcurve_ex(fcu, evaltime, cvalue);
 }
 
-bool BKE_fcurve_is_empty(const FCurve *fcu)
+bool BKE_fcurve_is_empty(const FCurve &fcu)
 {
-  return fcu->totvert == 0 && fcu->driver == nullptr &&
-         !list_has_suitable_fmodifier(&fcu->modifiers, 0, FMI_TYPE_GENERATE_CURVE);
+  return fcu.totvert == 0 && fcu.driver == nullptr &&
+         !list_has_suitable_fmodifier(&fcu.modifiers, 0, FMI_TYPE_GENERATE_CURVE);
 }
 
-float calculate_fcurve(PathResolvedRNA *anim_rna,
-                       FCurve *fcu,
+float calculate_fcurve(PathResolvedRNA &anim_rna,
+                       FCurve &fcu,
                        const AnimationEvalContext *anim_eval_context)
 {
   /* Only calculate + set curval (overriding the existing value) if curve has
@@ -2527,13 +2518,13 @@ float calculate_fcurve(PathResolvedRNA *anim_rna,
 
   /* Calculate and set curval (evaluates driver too if necessary). */
   float curval;
-  if (fcu->driver) {
-    curval = evaluate_fcurve_driver(anim_rna, fcu, fcu->driver, anim_eval_context);
+  if (fcu.driver) {
+    curval = evaluate_fcurve_driver(anim_rna, fcu, fcu.driver, *anim_eval_context);
   }
   else {
-    curval = evaluate_fcurve(fcu, anim_eval_context->eval_time);
+    curval = evaluate_fcurve(&fcu, anim_eval_context->eval_time);
   }
-  fcu->runtime->curval = curval; /* Debug display only, not thread safe! */
+  fcu.runtime->curval = curval; /* Debug display only, not thread safe! */
   return curval;
 }
 
@@ -2543,38 +2534,38 @@ float calculate_fcurve(PathResolvedRNA *anim_rna,
 /** \name F-Curve - .blend file API
  * \{ */
 
-void BKE_fmodifiers_blend_write(BlendWriter *writer, ListBaseT<FModifier> *fmodifiers)
+void BKE_fmodifiers_blend_write(BlendWriter &writer, ListBaseT<FModifier> &fmodifiers)
 {
   /* Write all modifiers first (for faster reloading) */
-  writer->write_struct_list(fmodifiers);
+  writer.write_struct_list(fmodifiers);
 
   /* Modifiers */
-  for (FModifier &fcm : *fmodifiers) {
+  for (FModifier &fcm : fmodifiers) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(&fcm);
 
     /* Write the specific data */
     if (fmi && fcm.data) {
       /* firstly, just write the plain fmi->data struct */
-      writer->write_struct_by_name(fmi->struct_name, fcm.data);
+      writer.write_struct_by_name(fmi->struct_name, fcm.data);
 
       /* do any modifier specific stuff */
       switch (fcm.type) {
         case FMODIFIER_TYPE_GENERATOR: {
-          FMod_Generator *data = static_cast<FMod_Generator *>(fcm.data);
+          const FMod_Generator &data = *static_cast<FMod_Generator *>(fcm.data);
 
           /* write coefficients array */
-          if (data->coefficients) {
-            writer->write_float_array(data->arraysize, data->coefficients);
+          if (data.coefficients) {
+            writer.write_float_array(data.arraysize, data.coefficients);
           }
 
           break;
         }
         case FMODIFIER_TYPE_ENVELOPE: {
-          FMod_Envelope *data = static_cast<FMod_Envelope *>(fcm.data);
+          const FMod_Envelope &data = *static_cast<FMod_Envelope *>(fcm.data);
 
           /* write envelope data */
-          if (data->data) {
-            writer->write_struct_array(data->totvert, data->data);
+          if (data.data) {
+            writer.write_struct_array(data.totvert, data.data);
           }
 
           break;
@@ -2586,11 +2577,11 @@ void BKE_fmodifiers_blend_write(BlendWriter *writer, ListBaseT<FModifier> *fmodi
   }
 }
 
-void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
-                                    ListBaseT<FModifier> *fmodifiers,
+void BKE_fmodifiers_blend_read_data(BlendDataReader &reader,
+                                    ListBaseT<FModifier> &fmodifiers,
                                     FCurve *curve)
 {
-  for (FModifier &fcm : *fmodifiers) {
+  for (FModifier &fcm : fmodifiers) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(&fcm);
 
     /* relink general data */
@@ -2600,7 +2591,7 @@ void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
     else {
       /* This can happen when the blend file has data for a modifier that doesn't exist in this
        * Blender version (when the blend file is newer). */
-      BLO_reportf_wrap(BLO_read_data_reports(reader),
+      BLO_reportf_wrap(*BLO_read_data_reports(reader),
                        RPT_WARNING,
                        RPT_("F-Curve modifier lost on '%s[%d]' because it has an unknown type"),
                        curve->rna_path().c_str(),
@@ -2612,14 +2603,14 @@ void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
     /* do relinking of data for specific types */
     switch (fcm.type) {
       case FMODIFIER_TYPE_GENERATOR: {
-        FMod_Generator *data = static_cast<FMod_Generator *>(fcm.data);
-        BLO_read_array_and_validate_size(reader, &data->coefficients, &data->arraysize);
+        FMod_Generator &data = *static_cast<FMod_Generator *>(fcm.data);
+        BLO_read_array_and_validate_size(&reader, &data.coefficients, &data.arraysize);
         break;
       }
       case FMODIFIER_TYPE_ENVELOPE: {
-        FMod_Envelope *data = static_cast<FMod_Envelope *>(fcm.data);
+        FMod_Envelope &data = *static_cast<FMod_Envelope *>(fcm.data);
 
-        BLO_read_array_and_validate_size(reader, &data->data, &data->totvert);
+        BLO_read_array_and_validate_size(&reader, &data.data, &data.totvert);
 
         break;
       }
@@ -2629,32 +2620,32 @@ void BKE_fmodifiers_blend_read_data(BlendDataReader *reader,
   }
 }
 
-void BKE_fcurve_blend_write_data(BlendWriter *writer, FCurve *fcu)
+void BKE_fcurve_blend_write_data(BlendWriter &writer, FCurve &fcu)
 {
   /* curve data */
-  if (fcu->bezt) {
-    writer->write_struct_array(fcu->totvert, fcu->bezt);
+  if (fcu.bezt) {
+    writer.write_struct_array(fcu.totvert, fcu.bezt);
   }
-  if (fcu->fpt) {
-    writer->write_struct_array(fcu->totvert, fcu->fpt);
+  if (fcu.fpt) {
+    writer.write_struct_array(fcu.totvert, fcu.fpt);
   }
 
-  if (fcu->rna_path_ptr) {
-    writer->write_string(fcu->rna_path_ptr);
+  if (fcu.rna_path_ptr) {
+    writer.write_string(fcu.rna_path_ptr);
   }
 
   /* driver data */
-  if (fcu->driver) {
-    ChannelDriver *driver = fcu->driver;
+  if (fcu.driver) {
+    ChannelDriver &driver = *fcu.driver;
 
-    writer->write_struct(driver);
+    writer.write_struct(&driver);
 
     /* variables */
-    writer->write_struct_list(&driver->variables);
-    for (DriverVar &dvar : driver->variables) {
+    writer.write_struct_list(driver.variables);
+    for (DriverVar &dvar : driver.variables) {
       DRIVER_TARGETS_USED_LOOPER_BEGIN (&dvar) {
         if (dtar->rna_path) {
-          writer->write_string(dtar->rna_path);
+          writer.write_string(dtar->rna_path);
         }
       }
       DRIVER_TARGETS_LOOPER_END;
@@ -2662,66 +2653,66 @@ void BKE_fcurve_blend_write_data(BlendWriter *writer, FCurve *fcu)
   }
 
   /* write F-Modifiers */
-  BKE_fmodifiers_blend_write(writer, &fcu->modifiers);
+  BKE_fmodifiers_blend_write(writer, fcu.modifiers);
 }
 
-void BKE_fcurve_blend_write_listbase(BlendWriter *writer, ListBaseT<FCurve> *fcurves)
+void BKE_fcurve_blend_write_listbase(BlendWriter &writer, ListBaseT<FCurve> &fcurves)
 {
-  writer->write_struct_list(fcurves, [](BlendStructWriter<FCurve> &struct_writer) {
+  writer.write_struct_list(fcurves, [](BlendStructWriter<FCurve> &struct_writer) {
     struct_writer.shallow_data.runtime = nullptr;
   });
-  for (FCurve &fcu : *fcurves) {
-    BKE_fcurve_blend_write_data(writer, &fcu);
+  for (FCurve &fcu : fcurves) {
+    BKE_fcurve_blend_write_data(writer, fcu);
   }
 }
 
-void BKE_fcurve_blend_read_data(BlendDataReader *reader, FCurve *fcu)
+void BKE_fcurve_blend_read_data(BlendDataReader &reader, FCurve &fcu)
 {
   /* Curve data: only one of `bezt`/`fpt` is set, so guard validation to avoid clobbering
    * `totvert` when reading the unset pointer. */
-  fcu->runtime = MEM_new<bke::FCurveRuntime>(__func__);
-  if (fcu->bezt) {
-    BLO_read_array_and_validate_size(reader, &fcu->bezt, &fcu->totvert);
+  fcu.runtime = MEM_new<bke::FCurveRuntime>(__func__);
+  if (fcu.bezt) {
+    BLO_read_array_and_validate_size(&reader, &fcu.bezt, &fcu.totvert);
   }
-  if (fcu->fpt) {
-    BLO_read_array_and_validate_size(reader, &fcu->fpt, &fcu->totvert);
+  if (fcu.fpt) {
+    BLO_read_array_and_validate_size(&reader, &fcu.fpt, &fcu.totvert);
   }
 
   /* rna path */
-  BLO_read_string(reader, &fcu->rna_path_ptr);
-  if (fcu->rna_path_ptr) {
-    fcu->runtime->parsed_rna_path = ParsedRNAPath<>::from_string(fcu->rna_path_ptr);
+  BLO_read_string(&reader, &fcu.rna_path_ptr);
+  if (fcu.rna_path_ptr) {
+    fcu.runtime->parsed_rna_path = ParsedRNAPath<>::from_string(fcu.rna_path_ptr);
   }
 
   /* group */
-  BLO_read_struct(reader, bActionGroup, &fcu->grp);
+  BLO_read_struct(reader, bActionGroup, &fcu.grp);
 
   /* clear disabled flag - allows disabled drivers to be tried again (#32155),
    * but also means that another method for "reviving disabled F-Curves" exists
    */
-  fcu->flag &= ~FCURVE_DISABLED;
+  fcu.flag &= ~FCURVE_DISABLED;
 
   /* driver */
-  BLO_read_struct(reader, ChannelDriver, &fcu->driver);
-  if (fcu->driver) {
-    ChannelDriver *driver = fcu->driver;
+  BLO_read_struct(reader, ChannelDriver, &fcu.driver);
+  if (fcu.driver) {
+    ChannelDriver &driver = *fcu.driver;
 
     /* Compiled expression data will need to be regenerated
      * (old pointer may still be set here). */
-    driver->expr_comp = nullptr;
-    driver->expr_simple = nullptr;
+    driver.expr_comp = nullptr;
+    driver.expr_simple = nullptr;
 
     /* Give the driver a fresh chance - the operating environment may be different now
      * (addons, etc. may be different) so the driver namespace may be sane now #32155. */
-    driver->flag &= ~(DRIVER_FLAG_INVALID | DRIVER_FLAG_PYTHON_BLOCKED);
+    driver.flag &= ~(DRIVER_FLAG_INVALID | DRIVER_FLAG_PYTHON_BLOCKED);
 
     /* relink variables, targets and their paths */
-    BLO_read_struct_list(reader, DriverVar, &driver->variables);
-    for (DriverVar &dvar : driver->variables) {
+    BLO_read_struct_list(&reader, DriverVar, driver.variables);
+    for (DriverVar &dvar : driver.variables) {
       DRIVER_TARGETS_LOOPER_BEGIN (&dvar) {
         /* only relink the targets being used */
         if (tarIndex < dvar.num_targets) {
-          BLO_read_string(reader, &dtar->rna_path);
+          BLO_read_string(&reader, &dtar->rna_path);
         }
         else {
           dtar->rna_path = nullptr;
@@ -2733,15 +2724,15 @@ void BKE_fcurve_blend_read_data(BlendDataReader *reader, FCurve *fcu)
   }
 
   /* modifiers */
-  BLO_read_struct_list(reader, FModifier, &fcu->modifiers);
-  BKE_fmodifiers_blend_read_data(reader, &fcu->modifiers, fcu);
+  BLO_read_struct_list(&reader, FModifier, fcu.modifiers);
+  BKE_fmodifiers_blend_read_data(reader, fcu.modifiers, &fcu);
 }
 
-void BKE_fcurve_blend_read_data_listbase(BlendDataReader *reader, ListBaseT<FCurve> *fcurves)
+void BKE_fcurve_blend_read_data_listbase(BlendDataReader &reader, ListBaseT<FCurve> &fcurves)
 {
   /* Link F-Curve data to F-Curve again (non ID-libraries). */
-  for (FCurve &fcu : *fcurves) {
-    BKE_fcurve_blend_read_data(reader, &fcu);
+  for (FCurve &fcu : fcurves) {
+    BKE_fcurve_blend_read_data(reader, fcu);
   }
 }
 

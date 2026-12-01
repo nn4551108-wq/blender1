@@ -370,14 +370,14 @@ SKY_ArHosekSkyModelState *SKY_arhosekskymodelstate_alienworld_alloc_init(
 
 void SKY_arhosekskymodelstate_free(SKY_ArHosekSkyModelState *state);
 
-double SKY_arhosekskymodel_radiance(SKY_ArHosekSkyModelState *state,
+double SKY_arhosekskymodel_radiance(const SKY_ArHosekSkyModelState *state,
                                     double theta,
                                     double gamma,
                                     double wavelength);
 
 // CIE XYZ and RGB versions
 
-SKY_ArHosekSkyModelState *SKY_arhosek_xyz_skymodelstate_alloc_init(const double turbidity,
+SKY_ArHosekSkyModelState &SKY_arhosek_xyz_skymodelstate_alloc_init(const double turbidity,
                                                                    const double albedo,
                                                                    const double elevation);
 

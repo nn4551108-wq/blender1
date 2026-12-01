@@ -23,7 +23,7 @@ class WXEdgeBuilder : public WingedEdgeBuilder {
   VISIT_DECL(IndexedFaceSet);
 
  protected:
-  virtual void buildWVertices(WShape &shape, const float *vertices, uint vsize);
+  virtual void buildWVertices(WShape &shape, const float *vertices, uint vsize) const;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WXEdgeBuilder")
 };

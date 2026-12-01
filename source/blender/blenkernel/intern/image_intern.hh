@@ -45,6 +45,6 @@ struct ImageCacheKey {
 };
 
 /** Insert image buffer into image cache. */
-void imagecache_put(Image *image, ImageCacheKey key, ImBuf *ibuf);
+void imagecache_put(Image &image, ImageCacheKey key, ImBuf *ibuf);
 
 }  // namespace blender

@@ -20,7 +20,7 @@ namespace blender::draw {
 
 /* Initialize the vertex format to be used for UVs. Return true if any UV layer is
  * found, false otherwise. */
-static VectorSet<StringRef> mesh_extract_uv_format_init(GPUVertFormat *format,
+static VectorSet<StringRef> mesh_extract_uv_format_init(GPUVertFormat &format,
                                                         const MeshBatchCache &cache,
                                                         const Mesh &mesh,
                                                         const bool is_edit_mode_uv)
@@ -68,7 +68,7 @@ static VectorSet<StringRef> mesh_extract_uv_format_init(GPUVertFormat *format,
     }
   }
 
-  if (format->attr_len == 0) {
+  if (format.attr_len == 0) {
     GPU_vertformat_attr_add(format, "dummy", gpu::VertAttrType::SFLOAT_32_32);
   }
 
@@ -81,13 +81,13 @@ gpu::VertBufPtr extract_uv_maps(const MeshRenderData &mr, const MeshBatchCache &
 
   int v_len = mr.corners_num;
   const VectorSet<StringRef> uv_layers = mesh_extract_uv_format_init(
-      &format, cache, *mr.mesh, mr.extract_type == MeshExtractType::BMesh);
+      format, cache, *mr.mesh, mr.extract_type == MeshExtractType::BMesh);
   if (uv_layers.is_empty()) {
     /* VBO will not be used, only allocate minimum of memory. */
     v_len = 1;
   }
 
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, v_len);
 
   MutableSpan<float2> uv_data = vbo->data<float2>();
@@ -96,10 +96,10 @@ gpu::VertBufPtr extract_uv_maps(const MeshRenderData &mr, const MeshBatchCache &
       const BMesh &bm = *mr.bm;
       for (const int i : uv_layers.index_range()) {
         MutableSpan<float2> data = uv_data.slice(i * bm.totloop, bm.totloop);
-        const int offset = CustomData_get_offset_named(&bm.ldata, CD_PROP_FLOAT2, uv_layers[i]);
+        const int offset = CustomData_get_offset_named(bm.ldata, CD_PROP_FLOAT2, uv_layers[i]);
         threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
           for (const int face_index : range) {
-            const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+            const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
             const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
             for ([[maybe_unused]] const int i : IndexRange(face.len)) {
               const int index = BM_elem_index_get(loop);
@@ -137,11 +137,11 @@ static VectorSet<StringRef> all_uv_map_attributes(const Mesh &mesh)
 gpu::VertBufPtr extract_uv_maps_subdiv(const DRWSubdivCache &subdiv_cache,
                                        const MeshBatchCache &cache)
 {
-  const Mesh *coarse_mesh = subdiv_cache.mesh;
+  const Mesh &coarse_mesh = *subdiv_cache.mesh;
   GPUVertFormat format = {0};
 
   const VectorSet<StringRef> uv_layers = mesh_extract_uv_format_init(
-      &format, cache, *coarse_mesh, false);
+      format, cache, coarse_mesh, false);
 
   uint v_len = subdiv_cache.num_subdiv_loops;
   if (uv_layers.is_empty()) {
@@ -149,13 +149,13 @@ gpu::VertBufPtr extract_uv_maps_subdiv(const DRWSubdivCache &subdiv_cache,
     v_len = 1;
   }
 
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(format, v_len));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(format, v_len));
 
   if (uv_layers.is_empty()) {
     return vbo;
   }
 
-  const VectorSet<StringRef> all_uv_maps = all_uv_map_attributes(*coarse_mesh);
+  const VectorSet<StringRef> all_uv_maps = all_uv_map_attributes(coarse_mesh);
 
   /* Index of the UV layer in the compact buffer. Used UV layers are stored in a single buffer. */
   for (const int pack_layer_index : uv_layers.index_range()) {

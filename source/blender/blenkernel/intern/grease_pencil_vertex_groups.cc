@@ -55,9 +55,9 @@ int ensure_vertex_group(const StringRef name, ListBaseT<bDeformGroup> &vertex_gr
 {
   int def_nr = BKE_defgroup_name_index(&vertex_group_names, name);
   if (def_nr < 0) {
-    bDeformGroup *defgroup = MEM_new<bDeformGroup>(__func__);
-    name.copy_utf8_truncated(defgroup->name);
-    BLI_addtail(&vertex_group_names, defgroup);
+    bDeformGroup &defgroup = *MEM_new<bDeformGroup>(__func__);
+    name.copy_utf8_truncated(defgroup.name);
+    BLI_addtail(&vertex_group_names, &defgroup);
     def_nr = vertex_group_names.count() - 1;
     BLI_assert(def_nr >= 0);
   }
@@ -79,9 +79,9 @@ void assign_to_vertex_group_from_mask(bke::CurvesGeometry &curves,
 
   /* Lazily add the vertex group if any vertex is selected. */
   if (def_nr < 0) {
-    bDeformGroup *defgroup = MEM_new<bDeformGroup>(__func__);
-    name.copy_utf8_truncated(defgroup->name);
-    BLI_addtail(&vertex_group_names, defgroup);
+    bDeformGroup &defgroup = *MEM_new<bDeformGroup>(__func__);
+    name.copy_utf8_truncated(defgroup.name);
+    BLI_addtail(&vertex_group_names, &defgroup);
     def_nr = vertex_group_names.count() - 1;
     BLI_assert(def_nr >= 0);
   }
@@ -112,10 +112,10 @@ void assign_to_vertex_group(Drawing &drawing, const StringRef name, const float 
     if (selection[i]) {
       /* Lazily add the vertex group if any vertex is selected. */
       if (def_nr < 0) {
-        bDeformGroup *defgroup = MEM_new<bDeformGroup>(__func__);
-        name.copy_utf8_truncated(defgroup->name);
+        bDeformGroup &defgroup = *MEM_new<bDeformGroup>(__func__);
+        name.copy_utf8_truncated(defgroup.name);
 
-        BLI_addtail(&vertex_group_names, defgroup);
+        BLI_addtail(&vertex_group_names, &defgroup);
         def_nr = vertex_group_names.count() - 1;
         BLI_assert(def_nr >= 0);
       }
@@ -132,7 +132,7 @@ bool remove_from_vertex_group(Drawing &drawing, const StringRef name, const bool
 {
   bool changed = false;
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
-  ListBaseT<bDeformGroup> &vertex_group_names = curves.vertex_group_names;
+  const ListBaseT<bDeformGroup> &vertex_group_names = curves.vertex_group_names;
 
   const int def_nr = BKE_defgroup_name_index(&vertex_group_names, name);
   if (def_nr < 0) {
@@ -147,7 +147,7 @@ bool remove_from_vertex_group(Drawing &drawing, const StringRef name, const bool
   for (const int i : dverts.index_range()) {
     if (!use_selection || selection[i]) {
       MDeformVert *dv = &dverts[i];
-      MDeformWeight *dw = BKE_defvert_find_index(dv, def_nr);
+      const MDeformWeight *dw = BKE_defvert_find_index(dv, def_nr);
       BKE_defvert_remove_group(dv, dw);
       changed = true;
     }
@@ -165,7 +165,7 @@ void clear_vertex_groups(GreasePencil &grease_pencil)
     bke::CurvesGeometry &curves = drawing.strokes_for_write();
 
     for (MDeformVert &dvert : curves.deform_verts_for_write()) {
-      BKE_defvert_clear(&dvert);
+      BKE_defvert_clear(dvert);
     }
   }
 }

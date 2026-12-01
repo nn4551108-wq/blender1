@@ -20,11 +20,11 @@ namespace deg {
 
 struct Depsgraph;
 
-ListBaseT<EffectorRelation> *build_effector_relations(Depsgraph *graph, Collection *collection);
-ListBaseT<CollisionRelation> *build_collision_relations(Depsgraph *graph,
+ListBaseT<EffectorRelation> *build_effector_relations(Depsgraph &graph, Collection *collection);
+ListBaseT<CollisionRelation> *build_collision_relations(Depsgraph &graph,
                                                         Collection *collection,
                                                         unsigned int modifier_type);
-void clear_physics_relations(Depsgraph *graph);
+void clear_physics_relations(Depsgraph &graph);
 
 }  // namespace deg
 }  // namespace blender

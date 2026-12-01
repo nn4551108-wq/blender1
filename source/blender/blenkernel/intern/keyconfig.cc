@@ -33,20 +33,20 @@ namespace blender {
  * \see #BKE_addon_pref_type_init for logic this is bases on.
  * \{ */
 
-wmKeyConfigPref *BKE_keyconfig_pref_ensure(UserDef *userdef, const char *kc_idname)
+wmKeyConfigPref &BKE_keyconfig_pref_ensure(UserDef &userdef, const char *kc_idname)
 {
-  wmKeyConfigPref *kpt = static_cast<wmKeyConfigPref *>(BLI_findstring(
-      &userdef->user_keyconfig_prefs, kc_idname, offsetof(wmKeyConfigPref, idname)));
+  wmKeyConfigPref *kpt = static_cast<wmKeyConfigPref *>(
+      BLI_findstring(&userdef.user_keyconfig_prefs, kc_idname, offsetof(wmKeyConfigPref, idname)));
   if (kpt == nullptr) {
     kpt = MEM_new<wmKeyConfigPref>(__func__);
     STRNCPY(kpt->idname, kc_idname);
-    BLI_addtail(&userdef->user_keyconfig_prefs, kpt);
+    BLI_addtail(&userdef.user_keyconfig_prefs, kpt);
   }
   if (kpt->prop == nullptr) {
     /* name is unimportant. */
     kpt->prop = bke::idprop::create_group(kc_idname).release();
   }
-  return kpt;
+  return *kpt;
 }
 
 /** \} */
@@ -70,7 +70,7 @@ wmKeyConfigPrefType_Runtime *BKE_keyconfig_pref_type_find(const char *idname, bo
     wmKeyConfigPrefType_Runtime *kpt_rt;
 
     kpt_rt = static_cast<wmKeyConfigPrefType_Runtime *>(
-        BLI_ghash_lookup(global_keyconfigpreftype_hash, idname));
+        BLI_ghash_lookup(*global_keyconfigpreftype_hash, idname));
     if (kpt_rt) {
       return kpt_rt;
     }
@@ -88,25 +88,25 @@ wmKeyConfigPrefType_Runtime *BKE_keyconfig_pref_type_find(const char *idname, bo
   return nullptr;
 }
 
-void BKE_keyconfig_pref_type_add(wmKeyConfigPrefType_Runtime *kpt_rt)
+void BKE_keyconfig_pref_type_add(wmKeyConfigPrefType_Runtime &kpt_rt)
 {
-  BLI_ghash_insert(global_keyconfigpreftype_hash, kpt_rt->idname, kpt_rt);
+  BLI_ghash_insert(*global_keyconfigpreftype_hash, kpt_rt.idname, &kpt_rt);
 }
 
-void BKE_keyconfig_pref_type_remove(const wmKeyConfigPrefType_Runtime *kpt_rt)
+void BKE_keyconfig_pref_type_remove(const wmKeyConfigPrefType_Runtime &kpt_rt)
 {
-  BLI_ghash_remove(global_keyconfigpreftype_hash, kpt_rt->idname, nullptr, keyconfigpreftype_free);
+  BLI_ghash_remove(*global_keyconfigpreftype_hash, kpt_rt.idname, nullptr, keyconfigpreftype_free);
 }
 
 void BKE_keyconfig_pref_type_init()
 {
   BLI_assert(global_keyconfigpreftype_hash == nullptr);
-  global_keyconfigpreftype_hash = BLI_ghash_str_new(__func__);
+  global_keyconfigpreftype_hash = &BLI_ghash_str_new(__func__);
 }
 
 void BKE_keyconfig_pref_type_free()
 {
-  BLI_ghash_free(global_keyconfigpreftype_hash, nullptr, keyconfigpreftype_free);
+  BLI_ghash_free(*global_keyconfigpreftype_hash, nullptr, keyconfigpreftype_free);
   global_keyconfigpreftype_hash = nullptr;
 }
 
@@ -116,49 +116,49 @@ void BKE_keyconfig_pref_type_free()
 /** \name Key-Config Versioning
  * \{ */
 
-void BKE_keyconfig_pref_set_select_mouse(UserDef *userdef, int value, bool override)
+void BKE_keyconfig_pref_set_select_mouse(UserDef &userdef, int value, bool override)
 {
-  wmKeyConfigPref *kpt = BKE_keyconfig_pref_ensure(userdef, WM_KEYCONFIG_STR_DEFAULT);
-  IDProperty *idprop = IDP_GetPropertyFromGroup(kpt->prop, "select_mouse");
+  wmKeyConfigPref &kpt = BKE_keyconfig_pref_ensure(userdef, WM_KEYCONFIG_STR_DEFAULT);
+  IDProperty *idprop = IDP_GetPropertyFromGroup(kpt.prop, "select_mouse");
   if (!idprop) {
-    IDP_AddToGroup(kpt->prop, bke::idprop::create("select_mouse", value).release());
+    IDP_AddToGroup(kpt.prop, bke::idprop::create("select_mouse", value).release());
   }
   else if (override) {
     IDP_int_set(idprop, value);
   }
 }
 
-static void keymap_item_free(wmKeyMapItem *kmi)
+static void keymap_item_free(wmKeyMapItem &kmi)
 {
-  IDP_FreeProperty(kmi->properties);
-  if (kmi->ptr) {
-    MEM_delete(kmi->ptr);
+  IDP_FreeProperty(kmi.properties);
+  if (kmi.ptr) {
+    MEM_delete(kmi.ptr);
   }
-  MEM_delete(kmi);
+  MEM_delete(&kmi);
 }
 
-static void keymap_diff_item_free(wmKeyMapDiffItem *kmdi)
+static void keymap_diff_item_free(wmKeyMapDiffItem &kmdi)
 {
-  if (kmdi->add_item) {
-    keymap_item_free(kmdi->add_item);
+  if (kmdi.add_item) {
+    keymap_item_free(*kmdi.add_item);
   }
-  if (kmdi->remove_item) {
-    keymap_item_free(kmdi->remove_item);
+  if (kmdi.remove_item) {
+    keymap_item_free(*kmdi.remove_item);
   }
-  MEM_delete(kmdi);
+  MEM_delete(&kmdi);
 }
 
-void BKE_keyconfig_keymap_filter_item(wmKeyMap *keymap,
-                                      const wmKeyConfigFilterItemParams *params,
+void BKE_keyconfig_keymap_filter_item(wmKeyMap &keymap,
+                                      const wmKeyConfigFilterItemParams &params,
                                       bool (*filter_fn)(wmKeyMapItem *kmi, void *user_data),
                                       void *user_data)
 {
-  if (params->check_diff_item_add || params->check_diff_item_remove) {
-    for (wmKeyMapDiffItem *kmdi = keymap->diff_items.first(), *kmdi_next; kmdi; kmdi = kmdi_next) {
+  if (params.check_diff_item_add || params.check_diff_item_remove) {
+    for (wmKeyMapDiffItem *kmdi = keymap.diff_items.first(), *kmdi_next; kmdi; kmdi = kmdi_next) {
       kmdi_next = kmdi->next;
       bool remove = false;
 
-      if (params->check_diff_item_add) {
+      if (params.check_diff_item_add) {
         if (kmdi->add_item) {
           if (filter_fn(kmdi->add_item, user_data)) {
             remove = true;
@@ -166,7 +166,7 @@ void BKE_keyconfig_keymap_filter_item(wmKeyMap *keymap,
         }
       }
 
-      if (!remove && params->check_diff_item_remove) {
+      if (!remove && params.check_diff_item_remove) {
         if (kmdi->remove_item) {
           if (filter_fn(kmdi->remove_item, user_data)) {
             remove = true;
@@ -175,30 +175,30 @@ void BKE_keyconfig_keymap_filter_item(wmKeyMap *keymap,
       }
 
       if (remove) {
-        BLI_remlink(&keymap->diff_items, kmdi);
-        keymap_diff_item_free(kmdi);
+        BLI_remlink(&keymap.diff_items, kmdi);
+        keymap_diff_item_free(*kmdi);
       }
     }
   }
 
-  if (params->check_item) {
-    for (wmKeyMapItem *kmi = keymap->items.first(), *kmi_next; kmi; kmi = kmi_next) {
+  if (params.check_item) {
+    for (wmKeyMapItem *kmi = keymap.items.first(), *kmi_next; kmi; kmi = kmi_next) {
       kmi_next = kmi->next;
       if (filter_fn(kmi, user_data)) {
-        BLI_remlink(&keymap->items, kmi);
-        keymap_item_free(kmi);
+        BLI_remlink(&keymap.items, kmi);
+        keymap_item_free(*kmi);
       }
     }
   }
 }
 
-void BKE_keyconfig_pref_filter_items(UserDef *userdef,
-                                     const wmKeyConfigFilterItemParams *params,
+void BKE_keyconfig_pref_filter_items(UserDef &userdef,
+                                     const wmKeyConfigFilterItemParams &params,
                                      bool (*filter_fn)(wmKeyMapItem *kmi, void *user_data),
                                      void *user_data)
 {
-  for (wmKeyMap &keymap : userdef->user_keymaps) {
-    BKE_keyconfig_keymap_filter_item(&keymap, params, filter_fn, user_data);
+  for (wmKeyMap &keymap : userdef.user_keymaps) {
+    BKE_keyconfig_keymap_filter_item(keymap, params, filter_fn, user_data);
   }
 }
 

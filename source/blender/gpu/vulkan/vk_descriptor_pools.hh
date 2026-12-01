@@ -65,7 +65,7 @@ class VKDescriptorPools {
    * Discard the active descriptor pool of the context, for reuse once its descriptor sets are
    * unused.
    */
-  void discard_active_pool(VKContext &context);
+  void discard_active_pool(VKContext &context) const;
 
   /**
    * Recycle a previous discarded descriptor pool.

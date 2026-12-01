@@ -17,9 +17,9 @@ namespace blender::bke {
 RegionView3DRuntime::RegionView3DRuntime() = default;
 RegionView3DRuntime::~RegionView3DRuntime() = default;
 
-eRegionView3D_ViewLock region_view3d_lock_flags_get(const RegionView3D *rv3d)
+eRegionView3D_ViewLock region_view3d_lock_flags_get(const RegionView3D &rv3d)
 {
-  return rv3d->viewlock | rv3d->runtime->viewlock;
+  return rv3d.viewlock | rv3d.runtime->viewlock;
 }
 
 }  // namespace blender::bke

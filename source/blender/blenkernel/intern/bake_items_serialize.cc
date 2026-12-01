@@ -226,7 +226,7 @@ bool DiskBlobWriter::finish()
   return !has_error_;
 }
 
-void DiskBlobWriter::remove_files()
+void DiskBlobWriter::remove_files() const
 {
   BLI_assert(!blob_stream_.is_open());
   for (const std::string &file_name : file_names_) {
@@ -389,7 +389,7 @@ static StringRefNull get_storage_type_io_name(const AttrStorageType storage_type
 static std::optional<AttrDomain> get_domain_from_io_name(const StringRefNull io_name)
 {
   int domain;
-  if (!RNA_enum_value_from_identifier(rna_enum_attribute_domain_items, io_name.c_str(), &domain)) {
+  if (!RNA_enum_value_from_identifier(rna_enum_attribute_domain_items, io_name.c_str(), domain)) {
     return std::nullopt;
   }
   return AttrDomain(domain);
@@ -398,7 +398,7 @@ static std::optional<AttrDomain> get_domain_from_io_name(const StringRefNull io_
 static std::optional<eCustomDataType> get_data_type_from_io_name(const StringRefNull io_name)
 {
   int domain;
-  if (!RNA_enum_value_from_identifier(rna_enum_attribute_type_items, io_name.c_str(), &domain)) {
+  if (!RNA_enum_value_from_identifier(rna_enum_attribute_type_items, io_name.c_str(), domain)) {
     return std::nullopt;
   }
   return eCustomDataType(domain);
@@ -408,7 +408,7 @@ static std::optional<AttrStorageType> get_storage_type_from_io_name(const String
 {
   int storage_type;
   if (!RNA_enum_value_from_identifier(
-          rna_enum_attr_storage_type_items, io_name.c_str(), &storage_type))
+          rna_enum_attr_storage_type_items, io_name.c_str(), storage_type))
   {
     return std::nullopt;
   }
@@ -664,24 +664,24 @@ static PointCloud *try_load_pointcloud(const DictionaryValue &io_geometry,
   if (!points_num) {
     return nullptr;
   }
-  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(type, *points_num);
+  PointCloud &pointcloud = bke::pointcloud_new_no_attributes(type, *points_num);
 
   auto cancel = [&]() {
-    BKE_id_free(nullptr, pointcloud);
+    BKE_id_free(nullptr, &pointcloud);
     return nullptr;
   };
 
-  MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+  MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
   if (!load_attributes(*io_attributes, attributes, blob_reader, blob_sharing)) {
     return cancel();
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_pointcloud->lookup_array("materials")) {
-    if (!load_materials(*io_materials, pointcloud->runtime->bake_materials)) {
+    if (!load_materials(*io_materials, pointcloud.runtime->bake_materials)) {
       return cancel();
     }
   }
-  return pointcloud;
+  return &pointcloud;
 }
 
 static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryValue &io_curves,
@@ -755,11 +755,11 @@ static Curves *try_load_curves(const DictionaryValue &io_geometry,
     return nullptr;
   }
 
-  Curves *curves_id = curves_new_nomain(std::move(*curves_opt));
-  CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = curves_new_nomain(std::move(*curves_opt));
+  CurvesGeometry &curves = curves_id.geometry.wrap();
 
   auto cancel = [&]() {
-    BKE_id_free(nullptr, curves_id);
+    BKE_id_free(nullptr, &curves_id);
     return nullptr;
   };
 
@@ -769,7 +769,7 @@ static Curves *try_load_curves(const DictionaryValue &io_geometry,
     }
   }
 
-  return curves_id;
+  return &curves_id;
 }
 
 static GreasePencil *try_load_grease_pencil(const DictionaryValue &io_geometry,
@@ -792,14 +792,14 @@ static GreasePencil *try_load_grease_pencil(const DictionaryValue &io_geometry,
     return nullptr;
   }
 
-  GreasePencil *grease_pencil = BKE_grease_pencil_new_nomain();
+  GreasePencil &grease_pencil = *BKE_grease_pencil_new_nomain();
   auto cancel = [&]() {
-    BKE_id_free(nullptr, grease_pencil);
+    BKE_id_free(nullptr, &grease_pencil);
     return nullptr;
   };
 
   const int layers_num = io_layers->elements().size();
-  grease_pencil->add_layers_with_empty_drawings_for_eval(layers_num);
+  grease_pencil.add_layers_with_empty_drawings_for_eval(layers_num);
 
   for (const int layer_i : io_layers->elements().index_range()) {
     const auto &io_layer_value = io_layers->elements()[layer_i];
@@ -815,18 +815,18 @@ static GreasePencil *try_load_grease_pencil(const DictionaryValue &io_geometry,
     if (!layer_name) {
       return cancel();
     }
-    greasepencil::Layer &layer = grease_pencil->layer(layer_i);
+    greasepencil::Layer &layer = grease_pencil.layer(layer_i);
     layer.set_name(*layer_name);
     std::optional<CurvesGeometry> curves_opt = try_load_curves_geometry(
         *io_strokes, blob_reader, blob_sharing);
     if (!curves_opt) {
       return cancel();
     }
-    greasepencil::Drawing &drawing = *grease_pencil->get_eval_drawing(layer);
+    greasepencil::Drawing &drawing = *grease_pencil.get_eval_drawing(layer);
     drawing.strokes_for_write() = std::move(*curves_opt);
   }
 
-  MutableAttributeAccessor attributes = grease_pencil->attributes_for_write();
+  MutableAttributeAccessor attributes = grease_pencil.attributes_for_write();
   if (!load_attributes(*io_layer_attributes, attributes, blob_reader, blob_sharing)) {
     return cancel();
   }
@@ -858,7 +858,7 @@ static GreasePencil *try_load_grease_pencil(const DictionaryValue &io_geometry,
   }
 
   for (const int layer_i : IndexRange(layers_num)) {
-    greasepencil::Layer &layer = grease_pencil->layer(layer_i);
+    greasepencil::Layer &layer = grease_pencil.layer(layer_i);
     layer.opacity = layer_opacities[layer_i];
     layer.blend_mode = GreasePencilLayerBlendMode(layer_blend_modes[layer_i]);
     layer.set_local_transform(layer_transforms[layer_i]);
@@ -866,15 +866,15 @@ static GreasePencil *try_load_grease_pencil(const DictionaryValue &io_geometry,
 
   if (const io::serialize::ArrayValue *io_materials = io_grease_pencil->lookup_array("materials"))
   {
-    if (!load_materials(*io_materials, grease_pencil->runtime->bake_materials)) {
+    if (!load_materials(*io_materials, grease_pencil.runtime->bake_materials)) {
       return cancel();
     }
   }
 
-  return grease_pencil;
+  return &grease_pencil;
 }
 
-static void load_texspace(const DictionaryValue *io_mesh, Mesh *mesh)
+static void load_texspace(const DictionaryValue &io_mesh, Mesh &mesh)
 {
 
   const auto reset_texspace_default = [](Mesh *mesh) {
@@ -894,24 +894,24 @@ static void load_texspace(const DictionaryValue *io_mesh, Mesh *mesh)
     return true;
   };
 
-  mesh->texspace_flag = io_mesh->lookup_bool("texture_space_flag").value_or(false);
+  mesh.texspace_flag = io_mesh.lookup_bool("texture_space_flag").value_or(false);
 
-  const io::serialize::ArrayValue *io_texloc_array = io_mesh->lookup_array(
+  const io::serialize::ArrayValue *io_texloc_array = io_mesh.lookup_array(
       "texture_space_location");
-  const io::serialize::ArrayValue *io_texsize_array = io_mesh->lookup_array("texture_space_size");
+  const io::serialize::ArrayValue *io_texsize_array = io_mesh.lookup_array("texture_space_size");
 
   if (!io_texloc_array || !io_texsize_array) {
-    reset_texspace_default(mesh);
+    reset_texspace_default(&mesh);
     return;
   }
 
   BLI_assert(io_texloc_array->elements().size() == 3);
   BLI_assert(io_texsize_array->elements().size() == 3);
 
-  if (!fill_texspace_values(io_texloc_array, mesh->texspace_location) ||
-      !fill_texspace_values(io_texsize_array, mesh->texspace_size))
+  if (!fill_texspace_values(io_texloc_array, mesh.texspace_location) ||
+      !fill_texspace_values(io_texsize_array, mesh.texspace_size))
   {
-    reset_texspace_default(mesh);
+    reset_texspace_default(&mesh);
     return;
   }
 }
@@ -938,18 +938,18 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   if (!verts_num || !edges_num || !faces_num || !corners_num) {
     return nullptr;
   }
-  Mesh *mesh = bke::mesh_new_no_attributes(0, 0, 0, 0);
-  mesh->verts_num = *verts_num;
-  mesh->edges_num = *edges_num;
-  mesh->faces_num = *faces_num;
-  mesh->corners_num = *corners_num;
+  Mesh &mesh = bke::mesh_new_no_attributes(0, 0, 0, 0);
+  mesh.verts_num = *verts_num;
+  mesh.edges_num = *edges_num;
+  mesh.faces_num = *faces_num;
+  mesh.corners_num = *corners_num;
 
   auto cancel = [&]() {
-    BKE_id_free(nullptr, mesh);
+    BKE_id_free(nullptr, &mesh);
     return nullptr;
   };
 
-  if (mesh->faces_num > 0) {
+  if (mesh.faces_num > 0) {
     const auto *io_poly_offsets = io_mesh->lookup_dict("poly_offsets");
     if (!io_poly_offsets) {
       return cancel();
@@ -957,9 +957,9 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
     if (!read_blob_shared_simple_span(*io_poly_offsets,
                                       blob_reader,
                                       blob_sharing,
-                                      mesh->faces_num + 1,
-                                      &mesh->face_offset_indices,
-                                      &mesh->runtime->face_offsets_sharing_info))
+                                      mesh.faces_num + 1,
+                                      &mesh.face_offset_indices,
+                                      &mesh.runtime->face_offsets_sharing_info))
     {
       return cancel();
     }
@@ -972,38 +972,38 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
       if (value->type() != io::serialize::eValueType::String) {
         return cancel();
       }
-      bDeformGroup *defgroup = MEM_new<bDeformGroup>(__func__);
-      STRNCPY_UTF8(defgroup->name, value->as_string_value()->value().c_str());
-      BLI_addtail(&mesh->vertex_group_names, defgroup);
+      bDeformGroup &defgroup = *MEM_new<bDeformGroup>(__func__);
+      STRNCPY_UTF8(defgroup.name, value->as_string_value()->value().c_str());
+      BLI_addtail(&mesh.vertex_group_names, &defgroup);
     }
   }
 
-  MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (!load_attributes(*io_attributes, attributes, blob_reader, blob_sharing)) {
     return cancel();
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_mesh->lookup_array("materials")) {
-    if (!load_materials(*io_materials, mesh->runtime->bake_materials)) {
+    if (!load_materials(*io_materials, mesh.runtime->bake_materials)) {
       return cancel();
     }
   }
 
-  load_texspace(io_mesh, mesh);
+  load_texspace(*io_mesh, mesh);
 
   if (const std::optional<StringRefNull> default_uv_map_name = io_mesh->lookup_str(
           "default_uv_map_name"))
   {
-    mesh->uv_maps_default_set(*default_uv_map_name);
+    mesh.uv_maps_default_set(*default_uv_map_name);
   }
   if (const std::optional<StringRefNull> default_color_attribute = io_mesh->lookup_str(
           "default_color_name"))
   {
-    mesh->default_color_attribute = BLI_strdupn(default_color_attribute->data(),
-                                                default_color_attribute->size());
+    mesh.default_color_attribute = BLI_strdupn(default_color_attribute->data(),
+                                               default_color_attribute->size());
   }
 
-  return mesh;
+  return &mesh;
 }
 
 static std::optional<GeometrySet> load_geometry(const DictionaryValue &io_geometry,
@@ -1137,7 +1137,7 @@ static Volume *try_load_volume(const DictionaryValue &io_geometry, const BlobRea
   for (openvdb::GridBase::Ptr &vdb_grid : *vdb_grids) {
     if (vdb_grid) {
       bke::GVolumeGrid grid{std::move(vdb_grid)};
-      BKE_volume_grid_add(volume, *grid.release());
+      BKE_volume_grid_add(*volume, *grid.release());
     }
   }
   if (const io::serialize::ArrayValue *io_materials = io_volume->lookup_array("materials")) {
@@ -1365,7 +1365,7 @@ static std::shared_ptr<DictionaryValue> serialize_geometry_set(const GeometrySet
 
     if (!mesh.vertex_group_names.is_empty()) {
       auto io_vertex_group_names = io_mesh->append_array("vertex_group_names");
-      for (bDeformGroup &defgroup : mesh.vertex_group_names) {
+      for (const bDeformGroup &defgroup : mesh.vertex_group_names) {
         io_vertex_group_names->append_str(defgroup.name);
       }
     }
@@ -1454,7 +1454,7 @@ static std::shared_ptr<DictionaryValue> serialize_geometry_set(const GeometrySet
 #ifdef WITH_OPENVDB
   if (geometry.has_volume()) {
     const Volume &volume = *geometry.get_volume();
-    const int grids_num = BKE_volume_num_grids(&volume);
+    const int grids_num = BKE_volume_num_grids(volume);
 
     auto io_volume = io_geometry->append_dict("volume");
     auto io_vdb = blob_writer
@@ -1464,7 +1464,7 @@ static std::shared_ptr<DictionaryValue> serialize_geometry_set(const GeometrySet
                                          Vector<bke::VolumeTreeAccessToken> tree_tokens;
                                          for (const int i : IndexRange(grids_num)) {
                                            const bke::VolumeGridData *grid = BKE_volume_grid_get(
-                                               &volume, i);
+                                               volume, i);
                                            tree_tokens.append_as();
                                            vdb_grids.push_back(grid->grid_ptr(tree_tokens.last()));
                                          }
@@ -1821,8 +1821,8 @@ static void serialize_single_value(const GPointer value,
 }
 
 static void serialize_field(const fn::GField &field,
-                            BlobWriter & /*blob_writer*/,
-                            BlobWriteSharing & /*blob_sharing*/,
+                            const BlobWriter & /*blob_writer*/,
+                            const BlobWriteSharing & /*blob_sharing*/,
                             DictionaryValue &r_io_item)
 {
   /* Only fields that are pure attribute references can be serialized currently. */
@@ -1840,7 +1840,7 @@ static void serialize_field(const fn::GField &field,
 #ifdef WITH_OPENVDB
 static void serialize_volume_grid(const volume_grid::GVolumeGrid &volume_grid,
                                   BlobWriter &blob_writer,
-                                  BlobWriteSharing & /*blob_sharing*/,
+                                  const BlobWriteSharing & /*blob_sharing*/,
                                   DictionaryValue &r_io_item)
 {
   r_io_item.append_str("type", "GRID");

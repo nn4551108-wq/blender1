@@ -630,7 +630,7 @@ static void dissolve_redundant_verts(const Span<int2> edges,
  *
  * Some special cases are needed for boundaries and non-manifold geometry.
  */
-static Mesh *calc_dual_mesh(const Mesh &src_mesh,
+static Mesh &calc_dual_mesh(const Mesh &src_mesh,
                             const bool keep_boundaries,
                             const AttributeFilter &attribute_filter)
 {
@@ -904,9 +904,9 @@ static Mesh *calc_dual_mesh(const Mesh &src_mesh,
     face_sizes.append(corner_indices.size());
     corner_verts.extend(corner_indices);
   }
-  Mesh *mesh_out = BKE_mesh_new_nomain(
+  Mesh &mesh_out = BKE_mesh_new_nomain(
       vert_positions.size(), new_edges.size(), face_sizes.size(), corner_verts.size());
-  bke::mesh_smooth_set(*mesh_out, false);
+  bke::mesh_smooth_set(mesh_out, false);
 
   std::ranges::sort(boundary_vertex_to_relevant_face_map,
                     [](const auto &a, const auto &b) { return a.first < b.first; });
@@ -918,18 +918,18 @@ static Mesh *calc_dual_mesh(const Mesh &src_mesh,
                       boundary_vertex_to_relevant_face_map,
                       attribute_filter,
                       src_mesh.attributes(),
-                      mesh_out->attributes_for_write());
+                      mesh_out.attributes_for_write());
 
-  mesh_out->vert_positions_for_write().copy_from(vert_positions);
-  mesh_out->edges_for_write().copy_from(new_edges);
+  mesh_out.vert_positions_for_write().copy_from(vert_positions);
+  mesh_out.edges_for_write().copy_from(new_edges);
 
-  if (mesh_out->faces_num > 0) {
-    MutableSpan<int> dst_face_offsets = mesh_out->face_offsets_for_write();
+  if (mesh_out.faces_num > 0) {
+    MutableSpan<int> dst_face_offsets = mesh_out.face_offsets_for_write();
     dst_face_offsets.drop_back(1).copy_from(face_sizes);
     offset_indices::accumulate_counts_to_offsets(dst_face_offsets);
   }
-  mesh_out->corner_verts_for_write().copy_from(corner_verts);
-  mesh_out->corner_edges_for_write().copy_from(corner_edges);
+  mesh_out.corner_verts_for_write().copy_from(corner_verts);
+  mesh_out.corner_edges_for_write().copy_from(corner_edges);
 
   return mesh_out;
 }
@@ -940,7 +940,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const bool keep_boundaries = params.extract_input<bool>("Keep Boundaries"_ustr);
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     if (const Mesh *mesh = geometry_set.get_mesh()) {
-      Mesh *new_mesh = calc_dual_mesh(
+      Mesh *new_mesh = &calc_dual_mesh(
           *mesh, keep_boundaries, params.get_attribute_filter("Dual Mesh"_ustr));
       geometry::debug_randomize_mesh_order(new_mesh);
       geometry_set.replace_mesh(new_mesh);
@@ -952,7 +952,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeDualMesh"_ustr, GEO_NODE_DUAL_MESH);
+  geo_node_type_base(ntype, "GeometryNodeDualMesh"_ustr, GEO_NODE_DUAL_MESH);
   ntype.ui_name = "Dual Mesh";
   ntype.ui_description = "Convert Faces into vertices and vertices into faces";
   ntype.enum_name_legacy = "DUAL_MESH";

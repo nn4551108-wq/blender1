@@ -96,7 +96,7 @@ void BokehKernel::compute_gpu(Context &context,
                               const float rotation,
                               const float roundness,
                               const float catadioptric,
-                              const float lens_shift)
+                              const float lens_shift) const
 {
   gpu::Shader *shader = context.get_shader("compositor_bokeh_image");
   GPU_shader_bind(shader);

@@ -40,8 +40,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::atomic<bool> has_nurbs = false;
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       has_curves = true;
       if (curves.has_curve_with_type(CURVE_TYPE_NURBS)) {
         const bke::CurvesFieldContext field_context(*curves_id, AttrDomain::Point);
@@ -62,7 +62,7 @@ static void node_geo_exec(GeoNodeExecParams params)
           continue;
         }
         has_curves = true;
-        bke::CurvesGeometry &curves = drawing->strokes_for_write();
+        const bke::CurvesGeometry &curves = drawing->strokes_for_write();
         if (curves.has_curve_with_type(CURVE_TYPE_NURBS)) {
           bke::try_capture_field_on_geometry(
               curves.attributes_for_write(),
@@ -88,7 +88,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetNURBSWeight"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetNURBSWeight"_ustr);
   ntype.ui_name = "Set NURBS Weight";
   ntype.ui_description =
       "Control the influence of each NURBS control point on the curve by changing the "

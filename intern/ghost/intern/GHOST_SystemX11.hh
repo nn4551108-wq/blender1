@@ -208,12 +208,12 @@ class GHOST_SystemX11 : public GHOST_System {
   uint64_t ms_from_input_time(const Time timestamp) const;
 
   /** Helped function for get data from the clipboard. */
-  void getClipboard_xcout(const XEvent *evt,
+  void getClipboard_xcout(const XEvent &evt,
                           Atom sel,
                           Atom target,
                           unsigned char **txt,
-                          unsigned long *len,
-                          unsigned int *context) const;
+                          unsigned long &len,
+                          unsigned int &context) const;
 
   /**
    * Returns unsigned char from CUT_BUFFER0
@@ -386,7 +386,7 @@ class GHOST_SystemX11 : public GHOST_System {
 
   GHOST_WindowX11 *findGhostWindow(Window xwind) const;
 
-  void processEvent(XEvent *xe);
+  void processEvent(XEvent &xe);
 
   Time lastEventTime(Time default_time);
 

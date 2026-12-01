@@ -171,8 +171,8 @@ void BM_face_normal_update(BMFace *f) ATTR_NONNULL();
  */
 void BM_edge_normals_update(BMEdge *e) ATTR_NONNULL();
 
-bool BM_vert_calc_normal_ex(const BMVert *v, char hflag, float r_no[3]);
-bool BM_vert_calc_normal(const BMVert *v, float r_no[3]);
+bool BM_vert_calc_normal_ex(const BMVert &v, char hflag, float r_no[3]);
+bool BM_vert_calc_normal(const BMVert &v, float r_no[3]);
 /**
  * update a vert normal (but not the faces incident on it)
  */
@@ -253,7 +253,7 @@ void BM_face_splits_check_legal(BMesh *bm, BMFace *f, BMLoop *(*loops)[2], int l
  * This simply checks that the verts don't connect faces which would have more optimal splits.
  * but _not_ check for correctness.
  */
-void BM_face_splits_check_optimal(BMFace *f, BMLoop *(*loops)[2], int len) ATTR_NONNULL();
+void BM_face_splits_check_optimal(const BMFace *f, BMLoop *(*loops)[2], int len) ATTR_NONNULL();
 
 /**
  * Small utility functions for fast access

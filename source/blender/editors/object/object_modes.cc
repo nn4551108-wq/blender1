@@ -115,7 +115,7 @@ bool mode_compat_test(const Object *ob, eObjectMode mode)
         return true;
       }
       if (mode & OB_MODE_PARTICLE_EDIT) {
-        if (ED_object_particle_edit_mode_supported(ob)) {
+        if (ED_object_particle_edit_mode_supported(*ob)) {
           return true;
         }
       }
@@ -154,17 +154,17 @@ bool mode_compat_test(const Object *ob, eObjectMode mode)
   return false;
 }
 
-bool mode_compat_set(bContext *C, Object *ob, eObjectMode mode, ReportList *reports)
+bool mode_compat_set(bContext *C, const Object &ob, eObjectMode mode, ReportList *reports)
 {
   bool ok;
-  if (!ELEM(ob->mode, mode, OB_MODE_OBJECT)) {
-    const char *opstring = object_mode_op_string(ob->mode);
+  if (!ELEM(ob.mode, mode, OB_MODE_OBJECT)) {
+    const char *opstring = object_mode_op_string(ob.mode);
 
     WM_operator_name_call(C, opstring, wm::OpCallContext::ExecRegionWin, nullptr, nullptr);
-    ok = ELEM(ob->mode, mode, OB_MODE_OBJECT);
+    ok = ELEM(ob.mode, mode, OB_MODE_OBJECT);
     if (!ok) {
-      wmOperatorType *ot = WM_operatortype_find(opstring, false);
-      BKE_reportf(reports, RPT_ERROR, "Unable to execute '%s', error changing modes", ot->name);
+      const wmOperatorType &ot = *WM_operatortype_find(opstring, false);
+      BKE_reportf(reports, RPT_ERROR, "Unable to execute '%s', error changing modes", ot.name);
     }
   }
   else {
@@ -184,15 +184,15 @@ bool mode_compat_set(bContext *C, Object *ob, eObjectMode mode, ReportList *repo
  *
  * \{ */
 
-bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *reports)
+bool mode_set_ex(bContext &C, eObjectMode mode, bool use_undo, ReportList *reports)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(view_layer);
   if (ob == nullptr) {
     return (mode == OB_MODE_OBJECT);
   }
@@ -213,7 +213,7 @@ bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *repor
                 int((mode == OB_MODE_OBJECT) ? ob->mode : mode));
     return false;
   }
-  wmOperatorType *ot = WM_operatortype_find(opstring, false);
+  wmOperatorType &ot = *WM_operatortype_find(opstring, false);
 
   if (!use_undo) {
     wm->op_undo_depth++;
@@ -253,7 +253,7 @@ bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *repor
       }
     }
 
-    BKE_reportf(reports, RPT_ERROR, "Unable to execute '%s', error changing modes", ot->name);
+    BKE_reportf(reports, RPT_ERROR, "Unable to execute '%s', error changing modes", ot.name);
     return false;
   }
 
@@ -263,7 +263,7 @@ bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *repor
 bool mode_set(bContext *C, eObjectMode mode)
 {
   /* Don't do undo push by default, since this may be called by lower level code. */
-  return mode_set_ex(C, mode, true, nullptr);
+  return mode_set_ex(*C, mode, true, nullptr);
 }
 
 /**
@@ -271,83 +271,82 @@ bool mode_set(bContext *C, eObjectMode mode)
  * Caller can check #OB_MODE_ALL_MODE_DATA to test if this needs to be run.
  */
 static bool ed_object_mode_generic_exit_ex(
-    Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob, bool only_test)
+    Main *bmain, Depsgraph *depsgraph, Scene *scene, Object &ob, bool only_test)
 {
   BLI_assert((bmain == nullptr) == only_test);
-  if (ob->mode & OB_MODE_EDIT) {
+  if (ob.mode & OB_MODE_EDIT) {
     if (BKE_object_is_in_editmode(ob)) {
       if (only_test) {
         return true;
       }
-      editmode_exit_ex(bmain, scene, ob, EM_FREEDATA);
+      editmode_exit_ex(bmain, scene, &ob, EM_FREEDATA);
     }
   }
-  else if (ob->mode & OB_MODE_VERTEX_PAINT) {
-    if (ob->runtime->sculpt_session &&
-        (ob->runtime->sculpt_session->mode_type == OB_MODE_VERTEX_PAINT))
+  else if (ob.mode & OB_MODE_VERTEX_PAINT) {
+    if (ob.runtime->sculpt_session &&
+        (ob.runtime->sculpt_session->mode_type == OB_MODE_VERTEX_PAINT))
     {
       if (only_test) {
         return true;
       }
-      ED_object_vpaintmode_exit_ex(*scene, *ob);
+      ED_object_vpaintmode_exit_ex(*scene, ob);
     }
   }
-  else if (ob->mode & OB_MODE_WEIGHT_PAINT) {
-    if (ob->runtime->sculpt_session &&
-        (ob->runtime->sculpt_session->mode_type == OB_MODE_WEIGHT_PAINT))
+  else if (ob.mode & OB_MODE_WEIGHT_PAINT) {
+    if (ob.runtime->sculpt_session &&
+        (ob.runtime->sculpt_session->mode_type == OB_MODE_WEIGHT_PAINT))
     {
       if (only_test) {
         return true;
       }
-      ED_object_wpaintmode_exit_ex(*scene, *ob);
+      ED_object_wpaintmode_exit_ex(*scene, ob);
     }
   }
-  else if (ob->mode & OB_MODE_SCULPT) {
-    if (ob->runtime->sculpt_session && (ob->runtime->sculpt_session->mode_type == OB_MODE_SCULPT))
-    {
+  else if (ob.mode & OB_MODE_SCULPT) {
+    if (ob.runtime->sculpt_session && (ob.runtime->sculpt_session->mode_type == OB_MODE_SCULPT)) {
       if (only_test) {
         return true;
       }
-      sculpt_paint::object_sculpt_mode_exit(*bmain, *depsgraph, *scene, *ob);
+      sculpt_paint::object_sculpt_mode_exit(*bmain, *depsgraph, *scene, ob);
     }
   }
-  else if (ob->mode & OB_MODE_POSE) {
-    if (ob->pose != nullptr) {
+  else if (ob.mode & OB_MODE_POSE) {
+    if (ob.pose != nullptr) {
       if (only_test) {
         return true;
       }
-      ED_object_posemode_exit_ex(bmain, ob);
+      ED_object_posemode_exit_ex(bmain, &ob);
     }
   }
-  else if (ob->mode & OB_MODE_TEXTURE_PAINT) {
+  else if (ob.mode & OB_MODE_TEXTURE_PAINT) {
     if (only_test) {
       return true;
     }
-    ED_object_texture_paint_mode_exit_ex(*bmain, *scene, *ob);
+    ED_object_texture_paint_mode_exit_ex(*bmain, *scene, ob);
   }
-  else if (ob->mode & OB_MODE_PARTICLE_EDIT) {
+  else if (ob.mode & OB_MODE_PARTICLE_EDIT) {
     if (only_test) {
       return true;
     }
-    ED_object_particle_edit_mode_exit_ex(scene, ob);
+    ED_object_particle_edit_mode_exit_ex(*scene, ob);
   }
-  else if (ob->type == OB_GREASE_PENCIL) {
-    BLI_assert((ob->mode & OB_MODE_OBJECT) == 0);
+  else if (ob.type == OB_GREASE_PENCIL) {
+    BLI_assert((ob.mode & OB_MODE_OBJECT) == 0);
     if (only_test) {
       return true;
     }
-    ob->restore_mode = ob->mode;
-    ob->mode &= ~(OB_MODE_PAINT_GREASE_PENCIL | OB_MODE_EDIT | OB_MODE_SCULPT_GREASE_PENCIL |
-                  OB_MODE_WEIGHT_GREASE_PENCIL | OB_MODE_VERTEX_GREASE_PENCIL);
+    ob.restore_mode = ob.mode;
+    ob.mode &= ~(OB_MODE_PAINT_GREASE_PENCIL | OB_MODE_EDIT | OB_MODE_SCULPT_GREASE_PENCIL |
+                 OB_MODE_WEIGHT_GREASE_PENCIL | OB_MODE_VERTEX_GREASE_PENCIL);
 
     /* Inform all evaluated versions that we changed the mode. */
-    DEG_id_tag_update_ex(bmain, &ob->id, ID_RECALC_SYNC_TO_EVAL);
+    DEG_id_tag_update_ex(bmain, &ob.id, ID_RECALC_SYNC_TO_EVAL);
   }
   else {
     if (only_test) {
       return false;
     }
-    BLI_assert((ob->mode & OB_MODE_ALL_MODE_DATA) == 0);
+    BLI_assert((ob.mode & OB_MODE_ALL_MODE_DATA) == 0);
   }
 
   return false;
@@ -360,18 +359,18 @@ static bool ed_object_mode_generic_exit_ex(
  * In this case move our pose object in/out of pose mode.
  * This is in fits with the convention of selecting multiple objects and entering a mode.
  */
-static void ed_object_posemode_set_for_weight_paint_ex(bContext *C,
+static void ed_object_posemode_set_for_weight_paint_ex(const bContext &C,
                                                        Main *bmain,
                                                        Object *ob_arm,
                                                        const bool is_mode_set)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   if (ob_arm != nullptr) {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    const Base *base_arm = BKE_view_layer_base_find(view_layer, ob_arm);
+    const Base *base_arm = BKE_view_layer_base_find(*view_layer, ob_arm);
     if (base_arm && BASE_VISIBLE(v3d, base_arm)) {
       if (is_mode_set) {
         if ((ob_arm->mode & OB_MODE_POSE) != 0) {
@@ -386,7 +385,7 @@ static void ed_object_posemode_set_for_weight_paint_ex(bContext *C,
          * behavior from a user perspective. */
         if (base_arm->flag & BASE_SELECTED) {
           if ((ob_arm->mode & OB_MODE_POSE) == 0) {
-            ED_object_posemode_enter_ex(bmain, ob_arm);
+            ED_object_posemode_enter_ex(bmain, *ob_arm);
           }
         }
       }
@@ -394,26 +393,29 @@ static void ed_object_posemode_set_for_weight_paint_ex(bContext *C,
   }
 }
 
-void posemode_set_for_weight_paint(bContext *C, Main *bmain, Object *ob, const bool is_mode_set)
+void posemode_set_for_weight_paint(const bContext *C,
+                                   Main *bmain,
+                                   const Object &ob,
+                                   const bool is_mode_set)
 {
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, virtual_modifier_data);
   for (; md; md = md->next) {
     if (md->type == eModifierType_Armature) {
-      ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
-      Object *ob_arm = amd->object;
-      ed_object_posemode_set_for_weight_paint_ex(C, bmain, ob_arm, is_mode_set);
+      ArmatureModifierData &amd = *reinterpret_cast<ArmatureModifierData *>(md);
+      Object *ob_arm = amd.object;
+      ed_object_posemode_set_for_weight_paint_ex(*C, bmain, ob_arm, is_mode_set);
     }
     else if (md->type == eModifierType_GreasePencilArmature) {
-      GreasePencilArmatureModifierData *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(
-          md);
-      Object *ob_arm = amd->object;
-      ed_object_posemode_set_for_weight_paint_ex(C, bmain, ob_arm, is_mode_set);
+      GreasePencilArmatureModifierData &amd =
+          *reinterpret_cast<GreasePencilArmatureModifierData *>(md);
+      Object *ob_arm = amd.object;
+      ed_object_posemode_set_for_weight_paint_ex(*C, bmain, ob_arm, is_mode_set);
     }
   }
 }
 
-void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob)
+void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object &ob)
 {
   ed_object_mode_generic_exit_ex(bmain, depsgraph, scene, ob, false);
 }
@@ -421,7 +423,7 @@ void mode_generic_exit(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *
 bool mode_generic_has_data(Depsgraph *depsgraph, const Object *ob)
 {
   return ed_object_mode_generic_exit_ex(
-      nullptr, depsgraph, nullptr, const_cast<Object *>(ob), true);
+      nullptr, depsgraph, nullptr, *const_cast<Object *>(ob), true);
 }
 
 /** \} */
@@ -435,7 +437,7 @@ bool mode_generic_has_data(Depsgraph *depsgraph, const Object *ob)
 
 static bool object_transfer_mode_poll(bContext *C)
 {
-  if (!CTX_wm_region_view3d(C)) {
+  if (!CTX_wm_region_view3d(*C)) {
     return false;
   }
   const Object *ob = CTX_data_active_object(C);
@@ -493,22 +495,22 @@ Map<std::string, float, 1> mode_transfer_overlay_current_state()
   return factors;
 }
 
-static void object_overlay_mode_transfer_animation_start(bContext *C, Object *ob_dst)
+static void object_overlay_mode_transfer_animation_start(const bContext *C, Object *ob_dst)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Object *ob_dst_eval = DEG_get_evaluated(depsgraph, ob_dst);
-  mode_transfer_overlay_start_times().add_as(ob_dst_eval->id.name, BLI_time_now_seconds());
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+  const Object &ob_dst_eval = *DEG_get_evaluated(depsgraph, ob_dst);
+  mode_transfer_overlay_start_times().add_as(ob_dst_eval.id.name, BLI_time_now_seconds());
 }
 
-static bool object_transfer_mode_to_base(bContext *C,
-                                         wmOperator *op,
-                                         Scene *scene,
-                                         Object * /*ob_src*/,
+static bool object_transfer_mode_to_base(bContext &C,
+                                         wmOperator &op,
+                                         const Scene *scene,
+                                         const Object & /*ob_src*/,
                                          Object *ob_dst,
                                          const eObjectMode mode_dst)
 {
-  const Main *bmain = CTX_data_main(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main *bmain = CTX_data_main(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   /* Undo is handled manually here, such that the entry in the user-visible undo history is named
    * from the expected mode toggle operator name, and not the 'Transfer Mode' operator itself.
@@ -518,22 +520,22 @@ static bool object_transfer_mode_to_base(bContext *C,
    * then target object to the previous mode of source object). */
   ED_undo_group_begin(C);
 
-  const bool mode_transferred = mode_set_ex(C, OB_MODE_OBJECT, true, op->reports);
+  const bool mode_transferred = mode_set_ex(C, OB_MODE_OBJECT, true, op.reports);
   if (mode_transferred) {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    Base *base_dst = BKE_view_layer_base_find(view_layer, ob_dst);
+    Base &base_dst = *BKE_view_layer_base_find(*view_layer, ob_dst);
     BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
-    BKE_view_layer_base_select_and_set_active(view_layer, base_dst);
+    BKE_view_layer_base_select_and_set_active(*view_layer, base_dst);
 
     /* Not entirely clear why, but this extra undo step (the two calls to #mode_set_ex should
      * already create their own) is required. Otherwise some mode switching does not work as
      * expected on undo/redo (see #130420 with Sculpt mode). */
     ED_undo_push(C, "Change Active");
 
-    mode_set_ex(C, mode_dst, true, op->reports);
+    mode_set_ex(C, mode_dst, true, op.reports);
 
-    if (RNA_boolean_get(op->ptr, "use_flash_on_transfer")) {
-      object_overlay_mode_transfer_animation_start(C, ob_dst);
+    if (RNA_boolean_get(op.ptr, "use_flash_on_transfer")) {
+      object_overlay_mode_transfer_animation_start(&C, ob_dst);
     }
   }
 
@@ -547,11 +549,11 @@ static wmOperatorStatus object_transfer_mode_invoke(bContext *C,
                                                     const wmEvent *event)
 {
   Scene *scene = CTX_data_scene(C);
-  ARegion *region = CTX_wm_region(C);
-  Object *ob_src = CTX_data_active_object(C);
+  ARegion *region = CTX_wm_region(*C);
+  const Object *ob_src = CTX_data_active_object(C);
   const eObjectMode mode_src = ob_src->mode;
 
-  Base *base_dst = ED_view3d_give_base_under_cursor(C, event->mval);
+  Base *base_dst = ED_view3d_give_base_under_cursor(*C, event->mval);
   if (!base_dst) {
     BKE_reportf(op->reports, RPT_ERROR, "No target object to transfer the mode to");
     return OPERATOR_CANCELLED;
@@ -589,17 +591,17 @@ static wmOperatorStatus object_transfer_mode_invoke(bContext *C,
   }
 
   const bool mode_transferred = object_transfer_mode_to_base(
-      C, op, scene, ob_src, ob_dst, mode_src);
+      *C, *op, scene, *ob_src, ob_dst, mode_src);
   if (!mode_transferred) {
     /* Error report should have been set by #object_transfer_mode_to_base call here. */
     return OPERATOR_CANCELLED;
   }
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
-  WM_toolsystem_update_from_context_view3d(C);
+  WM_toolsystem_update_from_context_view3d(*C);
   if (mode_src & OB_MODE_ALL_PAINT_MESH) {
     Paint *paint = BKE_paint_get_active_from_context(C);
     object_transfer_mode_reposition_view_pivot(region, paint, event->mval);

@@ -47,7 +47,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         if (drawing == nullptr) {
           continue;
         }
-        bke::CurvesGeometry &curves = drawing->strokes_for_write();
+        const bke::CurvesGeometry &curves = drawing->strokes_for_write();
 
         const bke::GreasePencilLayerFieldContext layer_field_context(
             *grease_pencil, AttrDomain::Curve, layer_index);
@@ -69,7 +69,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetGreasePencilSoftness"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetGreasePencilSoftness"_ustr);
   ntype.ui_name = "Set Grease Pencil Softness";
   ntype.ui_description = "Set softness attribute on Grease Pencil geometry";
   ntype.nclass = NODE_CLASS_GEOMETRY;

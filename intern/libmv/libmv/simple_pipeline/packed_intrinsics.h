@@ -86,7 +86,7 @@ class PackedIntrinsics {
   double* GetParametersBlock() { return parameters_.data(); }
   const double* GetParametersBlock() const { return parameters_.data(); }
 
-  bool IsParameterDefined(int offset);
+  bool IsParameterDefined(int offset) const;
 
  private:
   void SetParameter(int index, double value);

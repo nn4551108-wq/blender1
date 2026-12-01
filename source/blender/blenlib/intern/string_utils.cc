@@ -505,7 +505,7 @@ void BLI_uniquename(const ListBase *list,
 
   BLI_uniquename_cb(
       [&](const StringRefNull name) {
-        for (Link *link = static_cast<Link *>(list->first_); link; link = link->next) {
+        for (const Link *link = static_cast<Link *>(list->first_); link; link = link->next) {
           if (link != vlink) {
             const char *link_name = POINTER_OFFSET((const char *)link, name_offset);
             if (name == link_name) {
@@ -545,7 +545,7 @@ size_t BLI_string_join_array(MutableCStr result, const char *strings[], uint str
   BLI_string_debug_size(result);
 
   char *c = result.data();
-  char *c_end = &result.last();
+  const char *c_end = &result.last();
   for (uint i = 0; i < strings_num; i++) {
     const char *p = strings[i];
     while (*p) {
@@ -568,7 +568,7 @@ size_t BLI_string_join_array_by_sep_char(MutableCStr result,
   BLI_string_debug_size(result);
 
   char *c = result.data();
-  char *c_end = &result.last();
+  const char *c_end = &result.last();
   for (uint i = 0; i < strings_num; i++) {
     if (i != 0) {
       if (!(c < c_end)) [[unlikely]] {

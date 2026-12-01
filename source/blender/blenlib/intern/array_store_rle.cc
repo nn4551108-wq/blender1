@@ -174,10 +174,10 @@ template<size_t RLE_SKIP_THRESHOLD>
 static size_t find_next_rle_span_start(const uint8_t *data,
                                        const size_t offset,
                                        const size_t size,
-                                       size_t *span_skip_next_p)
+                                       size_t &span_skip_next_p)
 {
   /* The default expected value, no need to assign here. */
-  BLI_assert(*span_skip_next_p == 1);
+  BLI_assert(span_skip_next_p == 1);
 
   constexpr size_t rle_skip_threshold = RLE_SKIP_THRESHOLD;
   size_t ofs_test_start = offset;
@@ -243,7 +243,7 @@ static size_t find_next_rle_span_start(const uint8_t *data,
         if (span_test == rle_skip_threshold) {
           /* Write the span of non-RLE data,
            * then start scanning the magnitude of the RLE span at the start of the loop. */
-          *span_skip_next_p = span_test;
+          span_skip_next_p = span_test;
           return ofs_test_start;
         }
       }
@@ -306,52 +306,52 @@ struct RLE_ElemChunkIter {
   size_t link_curr;
 };
 
-static void rle_link_chunk_iter_new(RLE_ElemChunk *links_block, RLE_ElemChunkIter *link_block_iter)
+static void rle_link_chunk_iter_new(RLE_ElemChunk *links_block, RLE_ElemChunkIter &link_block_iter)
 {
-  link_block_iter->iter = links_block;
-  link_block_iter->link_curr = 0;
+  link_block_iter.iter = links_block;
+  link_block_iter.link_curr = 0;
 }
 
-static RLE_Elem *rle_link_chunk_iter_step(RLE_ElemChunkIter *link_block_iter)
+static RLE_Elem *rle_link_chunk_iter_step(RLE_ElemChunkIter &link_block_iter)
 {
-  RLE_ElemChunk *link_block = link_block_iter->iter;
-  if (link_block_iter->link_curr < link_block->links_num) {
-    return &link_block->links[link_block_iter->link_curr++];
+  RLE_ElemChunk *link_block = link_block_iter.iter;
+  if (link_block_iter.link_curr < link_block->links_num) {
+    return &link_block->links[link_block_iter.link_curr++];
   }
   if (link_block->next) {
-    link_block = link_block_iter->iter = link_block->next;
-    link_block_iter->link_curr = 1;
+    link_block = link_block_iter.iter = link_block->next;
+    link_block_iter.link_curr = 1;
     return &link_block->links[0];
   }
   return nullptr;
 }
 
-static RLE_ElemChunk *rle_link_chunk_new()
+static RLE_ElemChunk &rle_link_chunk_new()
 {
-  RLE_ElemChunk *link_block = MEM_new_uninitialized<RLE_ElemChunk>(__func__);
-  link_block->next = nullptr;
-  link_block->links_num = 0;
+  RLE_ElemChunk &link_block = *MEM_new_uninitialized<RLE_ElemChunk>(__func__);
+  link_block.next = nullptr;
+  link_block.links_num = 0;
   return link_block;
 }
 
-static void rle_link_chunk_free_all(RLE_ElemChunk *link_block)
+static void rle_link_chunk_free_all(const RLE_ElemChunk *link_block)
 {
-  while (RLE_ElemChunk *link_iter = link_block) {
+  while (const RLE_ElemChunk *link_iter = link_block) {
     link_block = link_iter->next;
     MEM_delete(link_iter);
   }
 }
 
-static RLE_Elem *rle_link_chunk_elem_new(RLE_ElemChunk **link_block_p)
+static RLE_Elem &rle_link_chunk_elem_new(RLE_ElemChunk **link_block_p)
 {
   RLE_ElemChunk *link_block = *link_block_p;
   if (link_block->links_num == ARRAY_SIZE(link_block->links)) [[unlikely]] {
-    RLE_ElemChunk *link_block_next = rle_link_chunk_new();
-    link_block->next = link_block_next;
-    link_block = link_block_next;
-    *link_block_p = link_block_next;
+    RLE_ElemChunk &link_block_next = rle_link_chunk_new();
+    link_block->next = &link_block_next;
+    link_block = &link_block_next;
+    *link_block_p = &link_block_next;
   }
-  return &link_block->links[link_block->links_num++];
+  return link_block->links[link_block->links_num++];
 }
 
 /** \} */
@@ -363,7 +363,7 @@ static RLE_Elem *rle_link_chunk_elem_new(RLE_ElemChunk **link_block_p)
 uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
                                     const size_t data_dec_len,
                                     const size_t data_enc_extra_size,
-                                    size_t *r_data_enc_len)
+                                    size_t &r_data_enc_len)
 {
   size_t data_enc_alloc_size = data_enc_extra_size +
                                sizeof(RLE_Literal); /* A single null terminator. */
@@ -382,7 +382,7 @@ uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
    */
   constexpr size_t rle_skip_threshold = sizeof(RLE_Literal);
 
-  RLE_ElemChunk *link_blocks = rle_link_chunk_new();
+  RLE_ElemChunk *link_blocks = &rle_link_chunk_new();
   RLE_ElemChunk *link_blocks_first = link_blocks;
 
   /* Re-use results from scanning ahead (as needed). */
@@ -395,27 +395,27 @@ uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
     uint8_t value_start = data_dec[ofs_dec];
     ofs_dec_next = find_byte_not_equal_to(data_dec, ofs_dec_next, data_dec_len, value_start);
 
-    RLE_Elem *e = rle_link_chunk_elem_new(&link_blocks);
+    RLE_Elem &e = rle_link_chunk_elem_new(&link_blocks);
     const size_t span = ofs_dec_next - ofs_dec;
     if (span >= rle_skip_threshold) {
       /* Catch off by one errors. */
       BLI_assert(data_dec[ofs_dec] == data_dec[(ofs_dec + span) - 1]);
       BLI_assert((ofs_dec + span == data_dec_len) ||
                  (data_dec[ofs_dec] != data_dec[(ofs_dec + span)]));
-      e->head.span_size = span;
-      e->span.value = value_start;
+      e.head.span_size = span;
+      e.span.value = value_start;
       data_enc_alloc_size += sizeof(RLE_Span);
     }
     else {
       /* A large enough span was not found,
        * scan ahead to detect the size of the non-RLE span. */
       ofs_dec_next = find_next_rle_span_start<rle_skip_threshold>(
-          data_dec, ofs_dec_next, data_dec_len, &span_skip_next);
+          data_dec, ofs_dec_next, data_dec_len, span_skip_next);
 
       /* Interleave the #RLE_Literal. */
       const size_t non_rle_span = ofs_dec_next - ofs_dec;
-      e->head.span_size = 0;
-      e->literal.value = non_rle_span;
+      e.head.span_size = 0;
+      e.literal.value = non_rle_span;
       data_enc_alloc_size += sizeof(RLE_Literal) + non_rle_span;
     }
 
@@ -430,8 +430,8 @@ uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
   size_t ofs_dec = 0;
 
   RLE_ElemChunkIter link_block_iter;
-  rle_link_chunk_iter_new(link_blocks_first, &link_block_iter);
-  while (RLE_Elem *e = rle_link_chunk_iter_step(&link_block_iter)) {
+  rle_link_chunk_iter_new(link_blocks_first, link_block_iter);
+  while (RLE_Elem *e = rle_link_chunk_iter_step(link_block_iter)) {
     BLI_assert(ofs_dec <= data_dec_len);
 
     if (e->head.span_size) {
@@ -456,7 +456,7 @@ uint8_t *BLI_array_store_rle_encode(const uint8_t *data_dec,
   /* Set the `RLE_Literal` span & value to 0 to terminate. */
   memset(data_enc + ofs_enc, 0x0, sizeof(RLE_Literal));
 
-  *r_data_enc_len = data_enc_alloc_size - data_enc_extra_size;
+  r_data_enc_len = data_enc_alloc_size - data_enc_extra_size;
 
   data_enc -= data_enc_extra_size;
   return data_enc;

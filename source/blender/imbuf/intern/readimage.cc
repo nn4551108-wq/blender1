@@ -77,7 +77,7 @@ static void imb_handle_colorspace_and_alpha(ImBuf *ibuf,
   if (colorspace_settings) {
     /* Only set when empty, to keep the interop ID of an existing color space. */
     if (colorspace_settings->name[0] == '\0') {
-      IMB_colormanagement_colorspace_settings_set(colorspace_settings, new_colorspace);
+      IMB_colormanagement_colorspace_settings_set(*colorspace_settings, new_colorspace);
     }
 
     if (ibuf->byte_data() != nullptr && ibuf->float_data() == nullptr) {
@@ -97,7 +97,7 @@ static void imb_handle_colorspace_and_alpha(ImBuf *ibuf,
   }
   else if (flag_is_set(flags, ImBufFlags::AlphaIgnore)) {
     /* Make opaque. */
-    IMB_rectfill_alpha(ibuf, 1.0f);
+    IMB_rectfill_alpha(*ibuf, 1.0f);
     ibuf->flags |= ImBufFlags::AlphaIgnore;
   }
   else {
@@ -181,14 +181,14 @@ ImBuf *IMB_load_image_from_file_descriptor(const int file,
     return nullptr;
   }
 
-  const uchar *mem = static_cast<const uchar *>(BLI_mmap_get_pointer(mmap_file));
-  const size_t size = BLI_mmap_get_length(mmap_file);
+  const uchar *mem = static_cast<const uchar *>(BLI_mmap_get_pointer(*mmap_file));
+  const size_t size = BLI_mmap_get_length(*mmap_file);
 
   ibuf = IMB_load_image_from_memory(mem, size, flags, filepath, filepath, colorspace_settings);
 
   /* If we got an image but mmap encountered an error,
    * free the image and return nullptr as it could be corrupted. */
-  if (ibuf != nullptr && BLI_mmap_any_io_error(mmap_file)) {
+  if (ibuf != nullptr && BLI_mmap_any_io_error(*mmap_file)) {
     IMB_freeImBuf(ibuf);
     ibuf = nullptr;
   }
@@ -242,7 +242,7 @@ ImBuf *IMB_thumb_load_image(const char *filepath,
   if (type->load_filepath_thumbnail) {
     ImFileColorSpace file_colorspace;
     ibuf = type->load_filepath_thumbnail(
-        filepath, flags, max_thumb_size, file_colorspace, &width, &height);
+        filepath, flags, max_thumb_size, file_colorspace, width, height);
     if (ibuf) {
       imb_handle_colorspace_and_alpha(ibuf, flags, filepath, file_colorspace, colorspace_settings);
     }

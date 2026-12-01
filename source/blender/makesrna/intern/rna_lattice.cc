@@ -41,31 +41,31 @@ namespace blender {
 
 static void rna_LatticePoint_co_get(PointerRNA *ptr, float *values)
 {
-  Lattice *lt = id_cast<Lattice *>(ptr->owner_id);
-  BPoint *bp = static_cast<BPoint *>(ptr->data);
-  int index = bp - lt->def;
+  const Lattice &lt = *id_cast<Lattice *>(ptr->owner_id);
+  const BPoint *bp = static_cast<BPoint *>(ptr->data);
+  int index = bp - lt.def;
   int u, v, w;
 
-  BKE_lattice_index_to_uvw(lt, index, &u, &v, &w);
+  BKE_lattice_index_to_uvw(lt, index, u, v, w);
 
-  values[0] = lt->fu + u * lt->du;
-  values[1] = lt->fv + v * lt->dv;
-  values[2] = lt->fw + w * lt->dw;
+  values[0] = lt.fu + u * lt.du;
+  values[1] = lt.fv + v * lt.dv;
+  values[2] = lt.fw + w * lt.dw;
 }
 
 static void rna_LatticePoint_groups_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Lattice *lt = id_cast<Lattice *>(ptr->owner_id);
+  Lattice &lt = *id_cast<Lattice *>(ptr->owner_id);
 
-  if (lt->dvert) {
-    BPoint *bp = static_cast<BPoint *>(ptr->data);
-    MDeformVert *dvert = lt->dvert + (bp - lt->def);
+  if (lt.dvert) {
+    const BPoint *bp = static_cast<BPoint *>(ptr->data);
+    MDeformVert &dvert = lt.dvert[(bp - lt.def)];
 
     rna_iterator_array_begin(iter,
                              ptr,
-                             static_cast<void *>(dvert->dw),
+                             static_cast<void *>(dvert.dw),
                              sizeof(MDeformWeight),
-                             dvert->totweight,
+                             dvert.totweight,
                              0,
                              nullptr);
   }
@@ -76,16 +76,16 @@ static void rna_LatticePoint_groups_begin(CollectionPropertyIterator *iter, Poin
 
 static void rna_Lattice_points_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
-  int tot = lt->pntsu * lt->pntsv * lt->pntsw;
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
+  int tot = lt.pntsu * lt.pntsv * lt.pntsw;
 
-  if (lt->editlatt && lt->editlatt->latt->def) {
+  if (lt.editlatt && lt.editlatt->latt->def) {
     rna_iterator_array_begin(
-        iter, ptr, static_cast<void *>(lt->editlatt->latt->def), sizeof(BPoint), tot, 0, nullptr);
+        iter, ptr, static_cast<void *>(lt.editlatt->latt->def), sizeof(BPoint), tot, 0, nullptr);
   }
-  else if (lt->def) {
+  else if (lt.def) {
     rna_iterator_array_begin(
-        iter, ptr, static_cast<void *>(lt->def), sizeof(BPoint), tot, 0, nullptr);
+        iter, ptr, static_cast<void *>(lt.def), sizeof(BPoint), tot, 0, nullptr);
   }
   else {
     rna_iterator_array_begin(iter, ptr, nullptr, 0, 0, 0, nullptr);
@@ -107,9 +107,9 @@ static void rna_Lattice_update_data(Main * /*bmain*/, Scene * /*scene*/, Pointer
 static void rna_Lattice_update_data_editlatt(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   ID *id = ptr->owner_id;
-  const Lattice *lt = id_cast<Lattice *>(ptr->owner_id);
-  if (lt->editlatt) {
-    Lattice *lt_em = lt->editlatt->latt;
+  const Lattice &lt = *id_cast<Lattice *>(ptr->owner_id);
+  if (lt.editlatt) {
+    Lattice &lt_em = *lt.editlatt->latt;
     BKE_lattice_params_copy(lt_em, lt);
   }
 
@@ -131,9 +131,9 @@ static void rna_Lattice_update_size(Main *bmain, Scene *scene, PointerRNA *ptr)
   /* #BKE_lattice_resize needs an object, any object will have the same result */
   for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     if (ob->data == id_cast<const ID *>(lt)) {
-      BKE_lattice_resize(lt, newu, newv, neww, ob);
+      BKE_lattice_resize(*lt, newu, newv, neww, ob);
       if (lt->editlatt) {
-        BKE_lattice_resize(lt->editlatt->latt, newu, newv, neww, ob);
+        BKE_lattice_resize(*lt->editlatt->latt, newu, newv, neww, ob);
       }
       break;
     }
@@ -141,9 +141,9 @@ static void rna_Lattice_update_size(Main *bmain, Scene *scene, PointerRNA *ptr)
 
   /* otherwise without, means old points are not repositioned */
   if (!ob) {
-    BKE_lattice_resize(lt, newu, newv, neww, nullptr);
+    BKE_lattice_resize(*lt, newu, newv, neww, nullptr);
     if (lt->editlatt) {
-      BKE_lattice_resize(lt->editlatt->latt, newu, newv, neww, nullptr);
+      BKE_lattice_resize(*lt->editlatt->latt, newu, newv, neww, nullptr);
     }
   }
 
@@ -154,101 +154,101 @@ static void rna_Lattice_update_size(Main *bmain, Scene *scene, PointerRNA *ptr)
 
 static void rna_Lattice_use_outside_set(PointerRNA *ptr, bool value)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
 
   if (value) {
-    lt->flag |= LT_OUTSIDE;
+    lt.flag |= LT_OUTSIDE;
   }
   else {
-    lt->flag &= ~LT_OUTSIDE;
+    lt.flag &= ~LT_OUTSIDE;
   }
 
   outside_lattice(lt);
 
-  if (lt->editlatt) {
+  if (lt.editlatt) {
     if (value) {
-      lt->editlatt->latt->flag |= LT_OUTSIDE;
+      lt.editlatt->latt->flag |= LT_OUTSIDE;
     }
     else {
-      lt->editlatt->latt->flag &= ~LT_OUTSIDE;
+      lt.editlatt->latt->flag &= ~LT_OUTSIDE;
     }
 
-    outside_lattice(lt->editlatt->latt);
+    outside_lattice(*lt.editlatt->latt);
   }
 }
 
 static int rna_Lattice_size_editable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
+  const Lattice &lt = *static_cast<Lattice *>(ptr->data);
 
-  return (lt->key == nullptr) ? int(PROP_EDITABLE) : 0;
+  return (lt.key == nullptr) ? int(PROP_EDITABLE) : 0;
 }
 
 static int rna_Lattice_points_u_get(PointerRNA *ptr)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
-  return (lt->opntsu > 0) ? lt->opntsu : lt->pntsu;
+  const Lattice &lt = *static_cast<Lattice *>(ptr->data);
+  return (lt.opntsu > 0) ? lt.opntsu : lt.pntsu;
 }
 
 static void rna_Lattice_points_u_set(PointerRNA *ptr, int value)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
 
-  lt->opntsu = std::clamp(value, 1, 64);
+  lt.opntsu = std::clamp(value, 1, 64);
 }
 
 static int rna_Lattice_points_v_get(PointerRNA *ptr)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
-  return (lt->opntsv > 0) ? lt->opntsv : lt->pntsv;
+  const Lattice &lt = *static_cast<Lattice *>(ptr->data);
+  return (lt.opntsv > 0) ? lt.opntsv : lt.pntsv;
 }
 
 static void rna_Lattice_points_v_set(PointerRNA *ptr, int value)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
 
-  lt->opntsv = std::clamp(value, 1, 64);
+  lt.opntsv = std::clamp(value, 1, 64);
 }
 
 static int rna_Lattice_points_w_get(PointerRNA *ptr)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
-  return (lt->opntsw > 0) ? lt->opntsw : lt->pntsw;
+  const Lattice &lt = *static_cast<Lattice *>(ptr->data);
+  return (lt.opntsw > 0) ? lt.opntsw : lt.pntsw;
 }
 
 static void rna_Lattice_points_w_set(PointerRNA *ptr, int value)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
 
-  lt->opntsw = std::clamp(value, 1, 64);
+  lt.opntsw = std::clamp(value, 1, 64);
 }
 
 static void rna_Lattice_vg_name_set(PointerRNA *ptr, const char *value)
 {
-  Lattice *lt = static_cast<Lattice *>(ptr->data);
-  STRNCPY(lt->vgroup, value);
+  Lattice &lt = *static_cast<Lattice *>(ptr->data);
+  STRNCPY(lt.vgroup, value);
 
-  if (lt->editlatt) {
-    STRNCPY(lt->editlatt->latt->vgroup, value);
+  if (lt.editlatt) {
+    STRNCPY(lt.editlatt->latt->vgroup, value);
   }
 }
 
 /* annoying, but is a consequence of RNA structures... */
 static std::optional<std::string> rna_LatticePoint_path(const PointerRNA *ptr)
 {
-  const Lattice *lt = id_cast<Lattice *>(ptr->owner_id);
+  const Lattice &lt = *id_cast<Lattice *>(ptr->owner_id);
   const void *point = ptr->data;
   const BPoint *points = nullptr;
 
-  if (lt->editlatt && lt->editlatt->latt->def) {
-    points = lt->editlatt->latt->def;
+  if (lt.editlatt && lt.editlatt->latt->def) {
+    points = lt.editlatt->latt->def;
   }
   else {
-    points = lt->def;
+    points = lt.def;
   }
 
   if (points && point) {
-    int tot = lt->pntsu * lt->pntsv * lt->pntsw;
+    int tot = lt.pntsu * lt.pntsv * lt.pntsw;
 
     /* only return index if in range */
     if ((point >= (void *)points) && (point < (void *)(points + tot))) {
@@ -263,8 +263,8 @@ static std::optional<std::string> rna_LatticePoint_path(const PointerRNA *ptr)
 
 static bool rna_Lattice_is_editmode_get(PointerRNA *ptr)
 {
-  Lattice *lt = id_cast<Lattice *>(ptr->owner_id);
-  return (lt->editlatt != nullptr);
+  const Lattice &lt = *id_cast<Lattice *>(ptr->owner_id);
+  return (lt.editlatt != nullptr);
 }
 
 }  // namespace blender
@@ -280,7 +280,7 @@ static void rna_def_latticepoint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "LatticePoint", nullptr);
   RNA_def_struct_sdna(srna, "BPoint");
-  RNA_def_struct_ui_text(srna, "LatticePoint", "Point in the lattice grid");
+  RNA_def_struct_ui_text(*srna, "LatticePoint", "Point in the lattice grid");
   RNA_def_struct_path_func(srna, "rna_LatticePoint_path");
 
   prop = RNA_def_property(srna, "select", PROP_BOOLEAN, PROP_NONE);
@@ -305,7 +305,7 @@ static void rna_def_latticepoint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "weight_softbody", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "weight");
-  RNA_def_property_range(prop, 0.01f, 100.0f);
+  RNA_def_property_range(*prop, 0.01f, 100.0f);
   RNA_def_property_ui_text(prop, "Weight", "Softbody goal weight");
   RNA_def_property_update(prop, 0, "rna_Lattice_update_data");
 
@@ -331,14 +331,14 @@ static void rna_def_lattice(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Lattice", "ID");
   RNA_def_struct_ui_text(
-      srna, "Lattice", "Lattice data-block defining a grid for deforming other objects");
-  RNA_def_struct_ui_icon(srna, ICON_LATTICE_DATA);
+      *srna, "Lattice", "Lattice data-block defining a grid for deforming other objects");
+  RNA_def_struct_ui_icon(*srna, ICON_LATTICE_DATA);
 
   prop = RNA_def_property(srna, "points_u", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "pntsu");
   RNA_def_property_int_funcs(
       prop, "rna_Lattice_points_u_get", "rna_Lattice_points_u_set", nullptr);
-  RNA_def_property_range(prop, 1, 64);
+  RNA_def_property_range(*prop, 1, 64);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "U", "Points in U direction (cannot be changed when there are shape keys)");
@@ -349,7 +349,7 @@ static void rna_def_lattice(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "pntsv");
   RNA_def_property_int_funcs(
       prop, "rna_Lattice_points_v_get", "rna_Lattice_points_v_set", nullptr);
-  RNA_def_property_range(prop, 1, 64);
+  RNA_def_property_range(*prop, 1, 64);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "V", "Points in V direction (cannot be changed when there are shape keys)");
@@ -360,7 +360,7 @@ static void rna_def_lattice(BlenderRNA *brna)
   RNA_def_property_int_sdna(prop, nullptr, "pntsw");
   RNA_def_property_int_funcs(
       prop, "rna_Lattice_points_w_get", "rna_Lattice_points_w_set", nullptr);
-  RNA_def_property_range(prop, 1, 64);
+  RNA_def_property_range(*prop, 1, 64);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "W", "Points in W direction (cannot be changed when there are shape keys)");
@@ -369,19 +369,19 @@ static void rna_def_lattice(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "interpolation_type_u", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "typeu");
-  RNA_def_property_enum_items(prop, rna_enum_keyblock_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keyblock_type_items);
   RNA_def_property_ui_text(prop, "Interpolation Type U", "");
   RNA_def_property_update(prop, 0, "rna_Lattice_update_data_editlatt");
 
   prop = RNA_def_property(srna, "interpolation_type_v", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "typev");
-  RNA_def_property_enum_items(prop, rna_enum_keyblock_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keyblock_type_items);
   RNA_def_property_ui_text(prop, "Interpolation Type V", "");
   RNA_def_property_update(prop, 0, "rna_Lattice_update_data_editlatt");
 
   prop = RNA_def_property(srna, "interpolation_type_w", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "typew");
-  RNA_def_property_enum_items(prop, rna_enum_keyblock_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keyblock_type_items);
   RNA_def_property_ui_text(prop, "Interpolation Type W", "");
   RNA_def_property_update(prop, 0, "rna_Lattice_update_data_editlatt");
 
@@ -401,7 +401,7 @@ static void rna_def_lattice(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "shape_keys", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "key");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_clear_flag(prop, PROP_PTR_NO_OWNERSHIP);
   RNA_def_property_ui_text(prop, "Shape Keys", "");
 
@@ -426,7 +426,7 @@ static void rna_def_lattice(BlenderRNA *brna)
   /* pointers */
   rna_def_animdata_common(srna);
 
-  RNA_api_lattice(srna);
+  RNA_api_lattice(*srna);
 }
 
 void RNA_def_lattice(BlenderRNA *brna)

@@ -162,7 +162,7 @@ static IndexMask handles_by_type(const IndexMask &handles,
       handles, memory, [&](const int64_t i) { return types_span[i] == type; });
 }
 
-static bool update_auto_handle_types(bke::CurvesGeometry &curves,
+static bool update_auto_handle_types(const bke::CurvesGeometry &curves,
                                      const IndexMask &auto_handles,
                                      const IndexMask &auto_handles_opposite,
                                      const IndexMask &selected_handles,
@@ -193,7 +193,7 @@ static bool update_auto_handle_types(bke::CurvesGeometry &curves,
   return true;
 }
 
-static bool update_vector_handle_types(bke::CurvesGeometry &curves,
+static bool update_vector_handle_types(const bke::CurvesGeometry &curves,
                                        const IndexMask &selected_handles,
                                        const StringRef handle_type_name)
 {
@@ -297,14 +297,14 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
   const bool use_connected_only = (t->flag & T_PROP_CONNECTED) != 0;
 
   /* Evaluated depsgraph is necessary for taking into account deformation from modifiers. */
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   /* Count selected elements per object and create TransData structs. */
   for (const int i : trans_data_contrainers.index_range()) {
     TransDataContainer &tc = trans_data_contrainers[i];
-    Curves *curves_id = id_cast<Curves *>(tc.obedit->data);
-    bke::CurvesGeometry &curves = curves_id->geometry.wrap();
-    CurvesTransformData *curves_transform_data = create_curves_transform_custom_data(
+    Curves &curves_id = *id_cast<Curves *>(tc.obedit->data);
+    bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+    CurvesTransformData &curves_transform_data = create_curves_transform_custom_data(
         tc.custom.type);
     Span<StringRef> selection_attribute_names = ed::curves::get_curves_selection_attribute_names(
         curves);
@@ -314,15 +314,15 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
                                                      curves.curve_type_counts(),
                                                      CURVE_TYPE_BEZIER,
                                                      curves.curves_range(),
-                                                     curves_transform_data->memory);
+                                                     curves_transform_data.memory);
 
     const IndexMask bezier_points = bke::curves::curve_to_point_selection(
-        curves.points_by_curve(), bezier_curves[i], curves_transform_data->memory);
+        curves.points_by_curve(), bezier_curves[i], curves_transform_data.memory);
 
     for (const int attribute_i : selection_attribute_names.index_range()) {
       const StringRef &selection_name = selection_attribute_names[attribute_i];
       selection_per_attribute[attribute_i] = ed::curves::retrieve_selected_points(
-          curves, selection_name, bezier_points, curves_transform_data->memory);
+          curves, selection_name, bezier_points, curves_transform_data.memory);
     }
 
     /* Alter selection as in legacy curves bezt_select_to_transform_triple_flag(). */
@@ -337,10 +337,10 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
        * selected. */
       selection_per_attribute[1] = evaluate_expression(
           builder.merge({&selection_per_attribute[1], &selected_bezier_points}),
-          curves_transform_data->memory);
+          curves_transform_data.memory);
       selection_per_attribute[2] = evaluate_expression(
           builder.merge({&selection_per_attribute[2], &selected_bezier_points}),
-          curves_transform_data->memory);
+          curves_transform_data.memory);
     }
 
     if (use_proportional_edit) {
@@ -362,7 +362,7 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
 
     if (tc.data_len > 0) {
       tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, __func__);
-      curves_transform_data->positions.reinitialize(tc.data_len);
+      curves_transform_data.positions.reinitialize(tc.data_len);
     }
     else {
       tc.custom.type.free_cb(t, &tc, &tc.custom.type);
@@ -375,11 +375,11 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
     if (tc.data_len == 0) {
       continue;
     }
-    Object *object = tc.obedit;
-    Curves *curves_id = id_cast<Curves *>(object->data);
-    bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    Object &object = *tc.obedit;
+    const Curves &curves_id = *id_cast<Curves *>(object.data);
+    const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     const bke::crazyspace::GeometryDeformation deformation =
-        bke::crazyspace::get_evaluated_curves_deformation(*depsgraph, *object);
+        bke::crazyspace::get_evaluated_curves_deformation(*depsgraph, object);
 
     std::optional<MutableSpan<float>> value_attribute;
     bke::SpanAttributeWriter<float> attribute_writer;
@@ -404,7 +404,7 @@ static void createTransCurvesVerts(bContext *C, TransInfo *t)
     curve_populate_trans_data_structs(*t,
                                       tc,
                                       curves,
-                                      object->object_to_world(),
+                                      object.object_to_world(),
                                       deformation,
                                       value_attribute,
                                       points_to_transform_per_attribute[i],
@@ -452,8 +452,8 @@ static void recalcData_curves(TransInfo *t)
 
   const Span<TransDataContainer> trans_data_contrainers(t->data_container, t->data_container_len);
   for (const TransDataContainer &tc : trans_data_contrainers) {
-    Curves *curves_id = id_cast<Curves *>(tc.obedit->data);
-    bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    Curves &curves_id = *id_cast<Curves *>(tc.obedit->data);
+    bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     if (t->mode == TFM_CURVE_SHRINKFATTEN) {
       curves.tag_radii_changed();
     }
@@ -471,7 +471,7 @@ static void recalcData_curves(TransInfo *t)
       curves.calculate_bezier_auto_handles();
       calculate_single_aligned_handles(tc.custom.type, curves, 0);
     }
-    DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&curves_id.id, ID_RECALC_GEOMETRY);
   }
 }
 
@@ -514,13 +514,13 @@ static void fill_map(const CurveType curve_type,
   }
 }
 
-CurvesTransformData *create_curves_transform_custom_data(TransCustomData &custom_data)
+CurvesTransformData &create_curves_transform_custom_data(TransCustomData &custom_data)
 {
-  CurvesTransformData *transform_data = MEM_new<CurvesTransformData>(__func__);
-  transform_data->layer_offsets.append(0);
-  custom_data.data = transform_data;
+  CurvesTransformData &transform_data = *MEM_new<CurvesTransformData>(__func__);
+  transform_data.layer_offsets.append(0);
+  custom_data.data = &transform_data;
   custom_data.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
-    CurvesTransformData *data = static_cast<CurvesTransformData *>(custom_data->data);
+    const CurvesTransformData *data = static_cast<CurvesTransformData *>(custom_data->data);
     MEM_delete(data);
     custom_data->data = nullptr;
   };
@@ -542,7 +542,7 @@ void copy_positions_from_curves_transform_custom_data(const TransCustomData &cus
 
 void curve_populate_trans_data_structs(const TransInfo &t,
                                        TransDataContainer &tc,
-                                       bke::CurvesGeometry &curves,
+                                       const bke::CurvesGeometry &curves,
                                        const float4x4 &transform,
                                        const bke::crazyspace::GeometryDeformation &deformation,
                                        std::optional<MutableSpan<float>> value_attribute,
@@ -628,7 +628,7 @@ void curve_populate_trans_data_structs(const TransInfo &t,
           const int curve_i = point_to_curve_map[domain_i];
 
           TransData &td = tc_data[transform_i];
-          float3 *elem = &positions[transform_i];
+          float3 &elem = positions[transform_i];
 
           float3 center;
           const bool use_local_center = hide_handles || use_individual_origin ||
@@ -642,12 +642,12 @@ void curve_populate_trans_data_structs(const TransInfo &t,
             center = point_positions[domain_i];
           }
           else {
-            center = *elem;
+            center = elem;
           }
 
-          copy_v3_v3(td.iloc, *elem);
+          copy_v3_v3(td.iloc, elem);
           copy_v3_v3(td.center, center);
-          td.loc = *elem;
+          td.loc = elem;
 
           td.flag = 0;
           if (selection[domain_i]) {
@@ -657,9 +657,9 @@ void curve_populate_trans_data_structs(const TransInfo &t,
           td.extra = extra;
 
           if (value_attribute) {
-            float *value = &((*value_attribute)[domain_i]);
-            td.val = value;
-            td.ival = *value;
+            float &value = ((*value_attribute)[domain_i]);
+            td.val = &value;
+            td.ival = value;
           }
           else {
             td.val = nullptr;
@@ -747,7 +747,7 @@ void curve_populate_trans_data_structs(const TransInfo &t,
             }
 
             for (const int i : closest_distances.index_range()) {
-              TransData &td = all_tc_data[map[i]];
+              const TransData &td = all_tc_data[map[i]];
               mapped_curve_positions[i] = td.loc;
               if (td.flag & TD_SELECTED) {
                 closest_distances[i] = 0.0f;

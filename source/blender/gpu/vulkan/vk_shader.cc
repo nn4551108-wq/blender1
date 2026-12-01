@@ -479,7 +479,7 @@ static void print_interface(std::ostream &os,
 }
 
 /** \} */
-static std::string main_function_wrapper(std::string &pre_main, std::string &post_main)
+static std::string main_function_wrapper(const std::string &pre_main, const std::string &post_main)
 {
   std::stringstream ss;
   /* Prototype for the original main. */
@@ -509,9 +509,9 @@ VKShader::VKShader(const char *name) : Shader(name)
 
 void VKShader::init(const shader::ShaderCreateInfo &info, bool /*is_codegen_only*/)
 {
-  VKShaderInterface *vk_interface = new VKShaderInterface();
-  vk_interface->init(info);
-  interface = vk_interface;
+  VKShaderInterface &vk_interface = *new VKShaderInterface();
+  vk_interface.init(info);
+  interface = &vk_interface;
   is_static_shader_ = info.do_static_compilation_;
   is_compute_shader_ = !info.compute_source_.is_empty() || !info.compute_source_generated.empty();
   use_ray_query_ = bool(info.builtins_combined() & BuiltinBits::RAY_QUERY);
@@ -533,7 +533,7 @@ VKShader::~VKShader()
 
 void VKShader::build_shader_module(MutableSpan<StringRefNull> sources,
                                    shaderc_shader_kind stage,
-                                   VKShaderModule &r_shader_module)
+                                   VKShaderModule &r_shader_module) const
 {
   r_shader_module.is_ready = false;
   const VKDevice &device = VKBackend::get().device;
@@ -600,7 +600,7 @@ bool VKShader::finalize(const shader::ShaderCreateInfo *info)
     return false;
   }
 
-  if (do_geometry_shader_injection(info)) {
+  if (do_geometry_shader_injection(*info)) {
     std::string source = workaround_geometry_shader_source_create(*info);
     Vector<StringRefNull> sources;
     sources.append("version");
@@ -617,7 +617,7 @@ bool VKShader::finalize(const shader::ShaderCreateInfo *info)
     return false;
   }
 
-  push_constants = VKPushConstants(&vk_interface.push_constants_layout_get());
+  push_constants = VKPushConstants(vk_interface.push_constants_layout_get());
   return finalize_post(info->pipelines_.as_span());
 }
 
@@ -658,7 +658,7 @@ bool VKShader::finalize_shader_module(VKShaderModule &shader_module, const char 
               shader_module.compilation_result.GetErrorMessage().c_str(),
               stage_name,
               bool(shader_module.compilation_result.GetNumErrors()),
-              &parser);
+              parser);
   }
 
   std::string full_name = std::string(name) + "_" + stage_name;
@@ -725,9 +725,9 @@ bool VKShader::finalize_descriptor_set_layouts(VKDevice &vk_device,
 
 void VKShader::bind(const shader::SpecializationConstants *constants_state)
 {
-  VKContext *context = VKContext::get();
+  VKContext &context = *VKContext::get();
   /* Copy constants state. */
-  context->specialization_constants_set(constants_state);
+  context.specialization_constants_set(constants_state);
 
   /* Intentionally empty. Binding of the pipeline are done just before drawing/dispatching.
    * See #VKPipeline.update_and_bind */
@@ -883,7 +883,7 @@ std::string VKShader::vertex_interface_declare(const shader::ShaderCreateInfo &i
     location += 6;
   }
 
-  const bool has_geometry_stage = do_geometry_shader_injection(&info) ||
+  const bool has_geometry_stage = do_geometry_shader_injection(info) ||
                                   !info.geometry_source_.is_empty();
   const bool do_layer_output = flag_is_set(info.builtins_combined(), BuiltinBits::LAYER);
   const bool do_viewport_output = flag_is_set(info.builtins_combined(),
@@ -1219,7 +1219,7 @@ std::string VKShader::compute_layout_declare(const shader::ShaderCreateInfo &inf
  * \{ */
 
 std::string VKShader::workaround_geometry_shader_source_create(
-    const shader::ShaderCreateInfo &info)
+    const shader::ShaderCreateInfo &info) const
 {
   std::stringstream ss;
   const VKExtensions &extensions = VKBackend::get().device.extensions_get();
@@ -1317,10 +1317,10 @@ std::string VKShader::workaround_geometry_shader_source_create(
   return ss.str();
 }
 
-bool VKShader::do_geometry_shader_injection(const shader::ShaderCreateInfo *info) const
+bool VKShader::do_geometry_shader_injection(const shader::ShaderCreateInfo &info) const
 {
   const VKExtensions &extensions = VKBackend::get().device.extensions_get();
-  BuiltinBits builtins = info->builtins_combined();
+  BuiltinBits builtins = info.builtins_combined();
   if (!extensions.fragment_shader_barycentric &&
       flag_is_set(builtins, BuiltinBits::BARYCENTRIC_COORD))
   {
@@ -1437,9 +1437,9 @@ bool VKShader::ensure_graphics_pipelines(Span<shader::PipelineState> pipeline_st
 VkPipeline VKShader::ensure_and_get_graphics_pipeline(
     GPUPrimType primitive,
     VKVertexInputDescriptionPool::Key vertex_input_description_key,
-    VKStateManager &state_manager,
+    const VKStateManager &state_manager,
     const VKFrameBuffer &framebuffer,
-    SpecializationConstants &constants_state)
+    const SpecializationConstants &constants_state)
 {
   VKDevice &device = VKBackend::get().device;
   const VKExtensions &extensions = device.extensions_get();

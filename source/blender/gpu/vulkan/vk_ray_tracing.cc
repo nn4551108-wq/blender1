@@ -65,7 +65,7 @@ InstanceID VKTopLevelAS::add_instance(const BottomLevelAS &blas_,
                  "Updating an existing instance of an acceleration structure is supported via the "
                  "update_instance methods.");
 
-  VKDevice &device = VKBackend::get().device;
+  const VKDevice &device = VKBackend::get().device;
   const VkPhysicalDeviceAccelerationStructurePropertiesKHR &acceleration_structure_properties =
       device.physical_device_acceleration_structure_properties_get();
   if (max_primitive_count_ == acceleration_structure_properties.maxInstanceCount) {
@@ -176,7 +176,7 @@ void VKTopLevelAS::build()
     else {
       /* Create a staging buffer otherwise. */
       VKStagingBuffer staging_buffer(instances_buffer_, VKStagingBuffer::Direction::HostToDevice);
-      VKBuffer &buffer = staging_buffer.host_buffer_get();
+      const VKBuffer &buffer = staging_buffer.host_buffer_get();
       if (buffer.is_allocated()) {
         staging_buffer.host_buffer_get().update_immediately(instances_.data());
         staging_buffer.copy_to_device(context);
@@ -364,7 +364,7 @@ void VKBottomLevelAS::add_geometry(IndexBuf &index_buffer_, VertBuf &vertex_buff
   BLI_assert_msg(vk_acceleration_structure_ == VK_NULL_HANDLE,
                  "Updating an existing acceleration structure isn't implemented.");
 
-  VKDevice &device = VKBackend::get().device;
+  const VKDevice &device = VKBackend::get().device;
   const VkPhysicalDeviceAccelerationStructurePropertiesKHR &acceleration_structure_properties =
       device.physical_device_acceleration_structure_properties_get();
   if (build_acceleration_structure_info_.node_data.vk_acceleration_structure_geometries.size() >=

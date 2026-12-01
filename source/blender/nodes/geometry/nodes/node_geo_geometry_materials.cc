@@ -93,7 +93,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGeometryMaterials"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGeometryMaterials"_ustr);
   ntype.ui_name = "Geometry Materials";
   ntype.ui_description = "Get a list of the materials used by a geometry component";
   ntype.nclass = NODE_CLASS_GEOMETRY;

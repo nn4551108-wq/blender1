@@ -52,7 +52,7 @@ namespace blender {
 /* distance within this from center is considered positive. */
 #define AXIS_DEPTH_BIAS 0.01f
 
-static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_axis_draw(const bContext *C, wmGizmo &gz)
 {
   struct {
     float depth;
@@ -61,17 +61,17 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
     char axis_opposite;
     bool is_pos;
   } axis_order[6] = {
-      {-gz->matrix_offset[0][2], 0, 0, 1, false},
-      {+gz->matrix_offset[0][2], 1, 0, 0, true},
-      {-gz->matrix_offset[1][2], 2, 1, 3, false},
-      {+gz->matrix_offset[1][2], 3, 1, 2, true},
-      {-gz->matrix_offset[2][2], 4, 2, 5, false},
-      {+gz->matrix_offset[2][2], 5, 2, 4, true},
+      {-gz.matrix_offset[0][2], 0, 0, 1, false},
+      {+gz.matrix_offset[0][2], 1, 0, 0, true},
+      {-gz.matrix_offset[1][2], 2, 1, 3, false},
+      {+gz.matrix_offset[1][2], 3, 1, 2, true},
+      {-gz.matrix_offset[2][2], 4, 2, 5, false},
+      {+gz.matrix_offset[2][2], 5, 2, 4, true},
   };
 
   int axis_align = -1;
   for (int axis = 0; axis < 3; axis++) {
-    if (len_squared_v2(gz->matrix_offset[axis]) < 1e-6f) {
+    if (len_squared_v2(gz.matrix_offset[axis]) < 1e-6f) {
       axis_align = axis;
       break;
     }
@@ -80,11 +80,11 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
   qsort(&axis_order, ARRAY_SIZE(axis_order), sizeof(axis_order[0]), BLI_sortutil_cmp_float);
 
   /* When the cursor is over any of the gizmos (show circle backdrop). */
-  const bool is_active = ((gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0);
+  const bool is_active = ((gz.state & WM_GIZMO_STATE_HIGHLIGHT) != 0);
 
   /* Background color of the View3D, used to mix colors. */
   float view_color[4];
-  ED_view3d_background_color_get(CTX_data_scene(C), CTX_wm_view3d(C), view_color);
+  ED_view3d_background_color_get(CTX_data_scene(C), *CTX_wm_view3d(*C), view_color);
   view_color[3] = 1.0f;
 
   float matrix_screen[4][4];
@@ -93,11 +93,11 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
 
   wmGizmoMatrixParams params{};
   params.matrix_offset = matrix_unit;
-  WM_gizmo_calc_matrix_final_params(gz, &params, matrix_screen);
+  WM_gizmo_calc_matrix_final_params(gz, params, matrix_screen);
   GPU_matrix_push();
   GPU_matrix_mul(matrix_screen);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint color_id = GPU_vertformat_attr_add(
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -125,17 +125,17 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
   float m3[3][3];
   float m3_offset[3][3];
   copy_m3_m4(m3, matrix_screen);
-  copy_m3_m4(m3_offset, gz->matrix_offset);
+  copy_m3_m4(m3_offset, gz.matrix_offset);
   mul_m3_m3m3(m3, m3, m3_offset);
   copy_m3_m3(font.matrix_m3_invert, m3);
   invert_m3(m3);
   copy_m3_m3(font.matrix_m3, m3);
   copy_m4_m3(font.matrix, m3);
 
-  bool use_project_matrix = (gz->scale_final >= -GPU_MATRIX_ORTHO_CLIP_NEAR_DEFAULT);
+  bool use_project_matrix = (gz.scale_final >= -GPU_MATRIX_ORTHO_CLIP_NEAR_DEFAULT);
   if (use_project_matrix) {
     GPU_matrix_push_projection();
-    GPU_matrix_ortho_set_z(-gz->scale_final, gz->scale_final);
+    GPU_matrix_ortho_set_z(-gz.scale_final, gz.scale_final);
   }
 
   draw_roundbox_corner_set(ui::CNR_ALL);
@@ -152,11 +152,11 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
     rect.xmax = rad;
     rect.ymin = -rad;
     rect.ymax = rad;
-    ui::draw_roundbox_4fv(&rect, true, rad, gz->color_hi);
+    ui::draw_roundbox_4fv(rect, true, rad, gz.color_hi);
     GPU_matrix_pop();
   }
 
-  GPU_matrix_mul(gz->matrix_offset);
+  GPU_matrix_mul(gz.matrix_offset);
 
   for (int axis_index = 0; axis_index < ARRAY_SIZE(axis_order); axis_index++) {
     const int index = axis_order[axis_index].index;
@@ -170,9 +170,9 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
     const float v[3] = {0, 0, (1.0f - AXIS_HANDLE_SIZE) * (is_pos ? 1 : -1)};
     const float v_final[3] = {v[(axis + 2) % 3], v[(axis + 1) % 3], v[axis]};
 
-    bool is_highlight = index + 1 == gz->highlight_part;
+    bool is_highlight = index + 1 == gz.highlight_part;
     /* Check if highlight part is the other side when axis aligned. */
-    if (is_aligned_front && (axis_order[axis_index].axis_opposite + 1 == gz->highlight_part)) {
+    if (is_aligned_front && (axis_order[axis_index].axis_opposite + 1 == gz.highlight_part)) {
       is_highlight = true;
     }
 
@@ -214,8 +214,8 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
 
     /* Axis Ball. */
     if (!is_aligned_back) {
-      float *inner_color = fading_color;
-      float *outline_color = fading_color;
+      const float *inner_color = fading_color;
+      const float *outline_color = fading_color;
       float negative_color[4];
       if (!is_pos) {
         if (is_aligned_front) {
@@ -242,7 +242,7 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
       rect.ymin = -rad;
       rect.ymax = rad;
       ui::draw_roundbox_4fv_ex(
-          &rect, inner_color, nullptr, 0.0f, outline_color, AXIS_RING_WIDTH, rad);
+          rect, inner_color, nullptr, 0.0f, outline_color, AXIS_RING_WIDTH, rad);
       GPU_matrix_pop();
     }
 
@@ -288,11 +288,11 @@ static void gizmo_axis_draw(const bContext *C, wmGizmo *gz)
   GPU_matrix_pop();
 }
 
-static int gizmo_axis_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[2])
+static int gizmo_axis_test_select(bContext * /*C*/, wmGizmo &gz, const int mval[2])
 {
   float point_local[2] = {float(mval[0]), float(mval[1])};
-  sub_v2_v2(point_local, gz->matrix_basis[3]);
-  mul_v2_fl(point_local, 1.0f / gz->scale_final);
+  sub_v2_v2(point_local, gz.matrix_basis[3]);
+  mul_v2_fl(point_local, 1.0f / gz.scale_final);
 
   const float len_sq = len_squared_v2(point_local);
   if (len_sq > 1.0) {
@@ -306,15 +306,15 @@ static int gizmo_axis_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[
   for (int i = 0; i < 3; i++) {
     for (int is_pos = 0; is_pos < 2; is_pos++) {
       const float co[2] = {
-          gz->matrix_offset[i][0] * (is_pos ? 1 : -1),
-          gz->matrix_offset[i][1] * (is_pos ? 1 : -1),
+          gz.matrix_offset[i][0] * (is_pos ? 1 : -1),
+          gz.matrix_offset[i][1] * (is_pos ? 1 : -1),
       };
 
       bool ok = true;
 
       /* Check if we're viewing on an axis,
        * there is no point to clicking on the current axis so show the reverse. */
-      if (len_squared_v2(co) < 1e-6f && (gz->matrix_offset[i][2] > 0.0f) == is_pos) {
+      if (len_squared_v2(co) < 1e-6f && (gz.matrix_offset[i][2] > 0.0f) == is_pos) {
         ok = false;
       }
 
@@ -341,40 +341,42 @@ static int gizmo_axis_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[
   return -1;
 }
 
-static int gizmo_axis_cursor_get(wmGizmo * /*gz*/)
+static int gizmo_axis_cursor_get(wmGizmo & /*gz*/)
 {
   return WM_CURSOR_DEFAULT;
 }
 
-static bool gizmo_axis_screen_bounds_get(const bContext *C, wmGizmo *gz, rcti *r_bounding_box)
+static bool gizmo_axis_screen_bounds_get(const bContext &C,
+                                         const wmGizmo &gz,
+                                         rcti &r_bounding_box)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea &area = *CTX_wm_area(C);
   const float rad = WIDGET_RADIUS;
-  r_bounding_box->xmin = gz->matrix_basis[3][0] + area->totrct.xmin - rad;
-  r_bounding_box->ymin = gz->matrix_basis[3][1] + area->totrct.ymin - rad;
-  r_bounding_box->xmax = gz->matrix_basis[3][0] + area->totrct.xmin + rad;
-  r_bounding_box->ymax = gz->matrix_basis[3][1] + area->totrct.ymin + rad;
+  r_bounding_box.xmin = gz.matrix_basis[3][0] + area.totrct.xmin - rad;
+  r_bounding_box.ymin = gz.matrix_basis[3][1] + area.totrct.ymin - rad;
+  r_bounding_box.xmax = gz.matrix_basis[3][0] + area.totrct.xmin + rad;
+  r_bounding_box.ymax = gz.matrix_basis[3][1] + area.totrct.ymin + rad;
   return true;
 }
 
-static void gizmo_axis_setup(wmGizmo *gz)
+static void gizmo_axis_setup(wmGizmo &gz)
 {
-  WM_gizmo_set_flag(gz, WM_GIZMO_NO_GROUPING, true);
+  WM_gizmo_set_flag(&gz, WM_GIZMO_NO_GROUPING, true);
 }
 
-void VIEW3D_GT_navigate_rotate(wmGizmoType *gzt)
+void VIEW3D_GT_navigate_rotate(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "VIEW3D_GT_navigate_rotate";
+  gzt.idname = "VIEW3D_GT_navigate_rotate";
 
   /* API callbacks. */
-  gzt->setup = gizmo_axis_setup;
-  gzt->draw = gizmo_axis_draw;
-  gzt->test_select = gizmo_axis_test_select;
-  gzt->cursor_get = gizmo_axis_cursor_get;
-  gzt->screen_bounds_get = gizmo_axis_screen_bounds_get;
+  gzt.setup = gizmo_axis_setup;
+  gzt.draw = gizmo_axis_draw;
+  gzt.test_select = gizmo_axis_test_select;
+  gzt.cursor_get = gizmo_axis_cursor_get;
+  gzt.screen_bounds_get = gizmo_axis_screen_bounds_get;
 
-  gzt->struct_size = sizeof(wmGizmo);
+  gzt.struct_size = sizeof(wmGizmo);
 }
 
 }  // namespace blender

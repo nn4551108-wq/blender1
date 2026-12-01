@@ -115,7 +115,7 @@ static bool is_nested(const Strip &strip)
 
 static int media_length(const StripExportContext &ctx, const Strip &strip)
 {
-  if (seq::transform_single_image_check(&strip)) {
+  if (seq::transform_single_image_check(strip)) {
     return strip.right_handle(ctx.scene) - strip.left_handle();
   }
   return strip.anim_startofs + strip.source_duration() + strip.anim_endofs;
@@ -244,7 +244,7 @@ static SerializableObject::Retainer<MediaReference> media_reference(StripExportC
       if (!has_media) {
         return new MissingReference(strip.name + 2);
       }
-      if (seq::transform_single_image_check(&strip)) {
+      if (seq::transform_single_image_check(strip)) {
         return new ExternalReference(media_filepath(ctx, strip),
                                      frame_range(ctx, 0, media_length(ctx, strip)));
       }
@@ -284,16 +284,16 @@ static float speed_factor(const StripExportContext &ctx,
                           const Strip &input,
                           const Strip &speed_strip)
 {
-  const SpeedControlVars *speed = static_cast<const SpeedControlVars *>(speed_strip.effectdata);
-  switch (speed->speed_control_type) {
+  const SpeedControlVars &speed = *static_cast<const SpeedControlVars *>(speed_strip.effectdata);
+  switch (speed.speed_control_type) {
     case SEQ_SPEED_STRETCH: {
       const float speed_length = speed_strip.right_handle(ctx.scene) - speed_strip.left_handle();
       return speed_length != 0.0f ?
-                 (input.content_duration(ctx.scene) - input.startofs) / speed_length :
+                 (input.content_duration(*ctx.scene) - input.startofs) / speed_length :
                  0.0f;
     }
     case SEQ_SPEED_MULTIPLY:
-      return speed->speed_fader;
+      return speed.speed_fader;
     default:
       return 0.0f;
   }
@@ -326,7 +326,7 @@ static void add_strip_data(const StripExportContext &ctx,
 {
   item.set_enabled(!(strip.flag & SEQ_MUTE));
   add_strip_metadata(ctx, strip, item);
-  for (const Strip *effect_strip : seq::lookup_effects_by_strip(&editing, &strip)) {
+  for (const Strip *effect_strip : seq::lookup_effects_by_strip(editing, &strip)) {
     if (is_single_input_effect(*effect_strip)) {
       item.effects().push_back(strip_to_effect(ctx, strip, *effect_strip));
     }
@@ -349,7 +349,7 @@ static SerializableObject::Retainer<Clip> strip_to_clip(StripExportContext &ctx,
 
   double source_start = strip.left_handle() - int(strip.content_start()) + strip.anim_startofs;
   const int duration = strip.right_handle(ctx.scene) - strip.left_handle();
-  if (seq::transform_single_image_check(&strip)) {
+  if (seq::transform_single_image_check(strip)) {
     source_start = 0;
   }
   if (strip.type == STRIP_TYPE_SOUND) {
@@ -367,7 +367,7 @@ static SerializableObject::Retainer<Clip> strip_to_clip(StripExportContext &ctx,
 
 static Tracks export_strips(StripExportContext &ctx,
                             Editing &editing,
-                            ListBaseT<Strip> &seqbase,
+                            const ListBaseT<Strip> &seqbase,
                             const ListBaseT<SeqTimelineChannel> *channels,
                             int origin);
 
@@ -378,8 +378,8 @@ static bool add_nested_items(StripExportContext &ctx,
 {
   ListBaseT<SeqTimelineChannel> *channels;
   int origin;
-  ListBaseT<Strip> *seqbase = seq::get_seqbase_from_strip(
-      const_cast<Strip *>(&strip), &channels, &origin);
+  const ListBaseT<Strip> *seqbase = seq::get_seqbase_from_strip(
+      *const_cast<Strip *>(&strip), &channels, origin);
   if (!seqbase) {
     return false;
   }
@@ -421,9 +421,9 @@ static void extend_source_range(PlacedItem &item,
                                 const RationalTime before,
                                 const RationalTime after)
 {
-  Item *otio_item = dynamic_cast<Item *>(item.composable.value);
-  const TimeRange range = otio_item->trimmed_range();
-  otio_item->set_source_range(
+  Item &otio_item = *dynamic_cast<Item *>(item.composable.value);
+  const TimeRange range = otio_item.trimmed_range();
+  otio_item.set_source_range(
       TimeRange(range.start_time() - before, range.duration() + before + after));
 }
 
@@ -510,7 +510,7 @@ static SerializableObject::Retainer<Track> build_track(const StripExportContext 
 
 static Tracks export_strips(StripExportContext &ctx,
                             Editing &editing,
-                            ListBaseT<Strip> &seqbase,
+                            const ListBaseT<Strip> &seqbase,
                             const ListBaseT<SeqTimelineChannel> *channels,
                             const int origin)
 {
@@ -560,22 +560,22 @@ static void export_markers(const StripExportContext &ctx, const int origin, Stac
   }
 }
 
-void exporter_main(bContext *C, const OTIOExportParams &params)
+void exporter_main(const bContext *C, const OTIOExportParams &params)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *editing = seq::editing_get(scene);
+  Editing &editing = *seq::editing_get(scene);
   StripExportContext ctx{bmain, scene, params, scene->frames_per_second()};
   if (params.use_resolve_metadata) {
-    ctx.resolve_link_groups = resolve_link_groups(editing->seqbase);
+    ctx.resolve_link_groups = resolve_link_groups(editing.seqbase);
   }
 
   int origin = scene->r.sfra;
-  for (const Strip &strip : editing->seqbase) {
+  for (const Strip &strip : editing.seqbase) {
     origin = std::min(origin, strip.left_handle());
   }
 
-  const Tracks tracks = export_strips(ctx, *editing, editing->seqbase, &editing->channels, origin);
+  const Tracks tracks = export_strips(ctx, editing, editing.seqbase, &editing.channels, origin);
 
   auto timeline = SerializableObject::Retainer<Timeline>(
       new Timeline(scene->id.name + 2, frames(ctx, origin)));

@@ -66,7 +66,9 @@ bool ED_gpencil_layer_frames_looper(bGPDlayer *gpl,
 /* ****************************************** */
 /* Data Conversion Tools */
 
-void ED_gpencil_layer_make_cfra_list(bGPDlayer *gpl, ListBaseT<CfraElem> *elems, bool onlysel)
+void ED_gpencil_layer_make_cfra_list(const bGPDlayer *gpl,
+                                     ListBaseT<CfraElem> *elems,
+                                     bool onlysel)
 {
   CfraElem *ce;
 
@@ -76,7 +78,7 @@ void ED_gpencil_layer_make_cfra_list(bGPDlayer *gpl, ListBaseT<CfraElem> *elems,
   }
 
   /* loop through gp-frames, adding */
-  for (bGPDframe &gpf : gpl->frames) {
+  for (const bGPDframe &gpf : gpl->frames) {
     if ((onlysel == 0) || (gpf.flag & GP_FRAME_SELECT)) {
       ce = MEM_new_zeroed<CfraElem>("CfraElem");
 
@@ -166,7 +168,7 @@ void ED_gpencil_select_frame(bGPDlayer *gpl, int selx, const eEditKeyframes_Sele
     return;
   }
 
-  gpf = BKE_annotations_layer_frame_find(gpl, selx);
+  gpf = BKE_annotations_layer_frame_find(*gpl, selx);
 
   if (gpf) {
     gpencil_frame_select(gpf, select_mode);
@@ -190,7 +192,7 @@ void ED_gpencil_layer_frames_select_box(bGPDlayer *gpl,
   }
 }
 
-void ED_gpencil_layer_frames_select_region(KeyframeEditData *ked,
+void ED_gpencil_layer_frames_select_region(const KeyframeEditData &ked,
                                            bGPDlayer *gpl,
                                            const eEditKeyframes_Validate tool,
                                            const eEditKeyframes_Select select_mode)
@@ -205,18 +207,18 @@ void ED_gpencil_layer_frames_select_region(KeyframeEditData *ked,
     float pt[2] = {0};
 
     pt[0] = gpf.framenum;
-    pt[1] = ked->channel_y;
+    pt[1] = ked.channel_y;
 
     /* check the necessary regions */
     if (tool == BEZT_OK_CHANNEL_LASSO) {
       /* Lasso */
-      if (keyframe_region_lasso_test(static_cast<const KeyframeEdit_LassoData *>(ked->data), pt)) {
+      if (keyframe_region_lasso_test(*static_cast<const KeyframeEdit_LassoData *>(ked.data), pt)) {
         gpencil_frame_select(&gpf, select_mode);
       }
     }
     else if (tool == BEZT_OK_CHANNEL_CIRCLE) {
       /* Circle */
-      if (keyframe_region_circle_test(static_cast<const KeyframeEdit_CircleData *>(ked->data), pt))
+      if (keyframe_region_circle_test(*static_cast<const KeyframeEdit_CircleData *>(ked.data), pt))
       {
         gpencil_frame_select(&gpf, select_mode);
       }
@@ -224,13 +226,13 @@ void ED_gpencil_layer_frames_select_region(KeyframeEditData *ked,
   }
 }
 
-void ED_gpencil_set_active_channel(bGPdata *gpd, bGPDlayer *gpl)
+void ED_gpencil_set_active_channel(bGPdata *gpd, bGPDlayer &gpl)
 {
-  gpl->flag |= GP_LAYER_SELECT;
+  gpl.flag |= GP_LAYER_SELECT;
 
   /* Update other layer status. */
-  if (BKE_annotations_layer_active_get(gpd) != gpl) {
-    BKE_annotations_layer_active_set(gpd, gpl);
+  if (BKE_annotations_layer_active_get(gpd) != &gpl) {
+    BKE_annotations_layer_active_set(gpd, &gpl);
     WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 }
@@ -322,12 +324,12 @@ void ED_gpencil_anim_copybuf_free()
   gpencil_anim_copy_cfra = 0;
 }
 
-bool ED_gpencil_anim_copybuf_copy(bAnimContext *ac)
+bool ED_gpencil_anim_copybuf_copy(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
 
-  Scene *scene = ac->scene;
+  const Scene &scene = *ac.scene;
 
   /* clear buffer first */
   ED_gpencil_anim_copybuf_free();
@@ -335,7 +337,7 @@ bool ED_gpencil_anim_copybuf_copy(bAnimContext *ac)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     /* This function only deals with grease pencil layer frames.
@@ -345,10 +347,10 @@ bool ED_gpencil_anim_copybuf_copy(bAnimContext *ac)
     }
 
     ListBaseT<bGPDframe> copied_frames = {nullptr, nullptr};
-    bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
+    const bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale.data);
 
     /* loop over frames, and copy only selected frames */
-    for (bGPDframe &gpf : gpl->frames) {
+    for (const bGPDframe &gpf : gpl.frames) {
       /* if frame is selected, make duplicate it and its strokes */
       if (gpf.flag & GP_FRAME_SELECT) {
         /* make a copy of this frame */
@@ -363,31 +365,31 @@ bool ED_gpencil_anim_copybuf_copy(bAnimContext *ac)
 
     /* create a new layer in buffer if there were keyframes here */
     if (copied_frames.is_empty() == false) {
-      bGPDlayer *new_layer = MEM_new<bGPDlayer>("GPCopyPasteLayer");
-      BLI_addtail(&gpencil_anim_copybuf, new_layer);
+      bGPDlayer &new_layer = *MEM_new<bGPDlayer>("GPCopyPasteLayer");
+      BLI_addtail(&gpencil_anim_copybuf, &new_layer);
 
       /* move over copied frames */
-      BLI_movelisttolist(&new_layer->frames, &copied_frames);
+      BLI_movelisttolist(&new_layer.frames, &copied_frames);
       BLI_assert(copied_frames.first_ == nullptr);
 
       /* make a copy of the layer's name - for name-based matching later... */
-      STRNCPY_UTF8(new_layer->info, gpl->info);
+      STRNCPY_UTF8(new_layer.info, gpl.info);
     }
   }
 
   /* in case 'relative' paste method is used */
-  gpencil_anim_copy_cfra = scene->r.cfra;
+  gpencil_anim_copy_cfra = scene.r.cfra;
 
   /* clean up */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* report success */
   return !gpencil_anim_copybuf.is_empty();
 }
 
-bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, const short offset_mode)
+bool ED_gpencil_anim_copybuf_paste(bAnimContext &ac, const short offset_mode)
 {
-  Scene *scene = ac->scene;
+  const Scene *scene = ac.scene;
   bool no_name = false;
   int offset = 0;
 
@@ -422,13 +424,13 @@ bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, const short offset_mode)
   int filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
                 ANIMFILTER_NODUPLIS | ANIMFILTER_SEL);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   if (anim_data.is_empty()) {
     /* If no channels are selected at all, make even unselected layers "targets" for pasting. */
     filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS |
               ANIMFILTER_FOREDIT);
     ANIM_animdata_filter(
-        ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+        ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   }
 
   for (bAnimListElem &ale : anim_data) {
@@ -474,7 +476,7 @@ bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, const short offset_mode)
          */
         for (bGPDstroke &gps : gpfs.strokes) {
           /* Make a copy of stroke, then a copy of its points array. */
-          bGPDstroke *gpsn = BKE_gpencil_stroke_duplicate(&gps, true, true);
+          bGPDstroke *gpsn = &BKE_gpencil_stroke_duplicate(gps, true, true);
 
           /* append stroke to frame */
           BLI_addtail(&gpf->strokes, gpsn);
@@ -495,7 +497,7 @@ bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, const short offset_mode)
   }
 
   /* clean up */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
   return true;
 }
 

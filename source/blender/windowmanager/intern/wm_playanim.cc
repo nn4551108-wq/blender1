@@ -120,7 +120,7 @@ static bool playanim_window_font_scale_from_dpi(PlayState &ps);
  */
 static bool buffer_from_filepath(const char *filepath,
                                  void **r_mem,
-                                 size_t *r_size,
+                                 size_t &r_size,
                                  char **r_error_message)
 {
   errno = 0;
@@ -149,7 +149,7 @@ static bool buffer_from_filepath(const char *filepath,
         size_read);
   }
   else {
-    *r_size = size;
+    r_size = size;
     if (r_mem) {
       *r_mem = mem;
       mem = nullptr; /* `r_mem` owns, don't free on exit. */
@@ -309,12 +309,12 @@ static void print_ps(const PlayState &ps)
 }
 #endif
 
-static int2 playanim_window_size_get(GHOST_IWindow *ghost_window)
+static int2 playanim_window_size_get(const GHOST_IWindow &ghost_window)
 {
   GHOST_Rect bounds;
-  ghost_window->getClientBounds(bounds);
+  ghost_window.getClientBounds(bounds);
 
-  const float native_pixel_size = ghost_window->getNativePixelSize();
+  const float native_pixel_size = ghost_window.getNativePixelSize();
   const int2 window_size = {
       int(bounds.getWidth() * native_pixel_size),
       int(bounds.getHeight() * native_pixel_size),
@@ -323,7 +323,7 @@ static int2 playanim_window_size_get(GHOST_IWindow *ghost_window)
   return window_size;
 }
 
-static bool playanim_window_contains_point(GHOST_IWindow *ghost_window,
+static bool playanim_window_contains_point(GHOST_IWindow &ghost_window,
                                            const bool use_window_csd,
                                            const int32_t cx,
                                            const int32_t cy)
@@ -333,13 +333,13 @@ static bool playanim_window_contains_point(GHOST_IWindow *ghost_window,
 #ifdef WITH_GHOST_CSD
     if (use_window_csd) {
       const GHOST_CSD_Layout *csd_layout = nullptr; /* Not needed to get the "body" area. */
-      const GHOST_TWindowState state = ghost_window->getState();
+      const GHOST_TWindowState state = ghost_window.getState();
       GHOST_CSD_Elem csd_elems[GHOST_kCSDType_NUM];
-      const int fractional_scale[2] = {GHOST_CSD_DPI_FRACTIONAL_BASE, ghost_window->getDPIHint()};
+      const int fractional_scale[2] = {GHOST_CSD_DPI_FRACTIONAL_BASE, ghost_window.getDPIHint()};
       const int csd_elems_num = WM_window_csd_layout_callback(
           window_size, fractional_scale, state, csd_layout, csd_elems);
       for (int i = 0; i < csd_elems_num; i += 1) {
-        GHOST_CSD_Elem &elem = csd_elems[i];
+        const GHOST_CSD_Elem &elem = csd_elems[i];
         if (elem.type == GHOST_kCSDTypeBody) {
           if (!((cx >= elem.bounds[0][0] && cx <= elem.bounds[0][1]) &&
                 (cy >= elem.bounds[1][0] && cy <= elem.bounds[1][1])))
@@ -363,11 +363,11 @@ static bool playanim_window_contains_point(GHOST_IWindow *ghost_window,
 static int32_t wm_window_csd_layout_callback(const int32_t window_size[2],
                                              const int32_t fractional_scale[2],
                                              GHOST_TWindowState window_state,
-                                             const GHOST_CSD_Layout *csd_layout,
+                                             const GHOST_CSD_Layout &csd_layout,
                                              GHOST_CSD_Elem *csd_elems)
 {
   return WM_window_csd_layout_callback(
-      window_size, fractional_scale, char(window_state), csd_layout, csd_elems);
+      window_size, fractional_scale, char(window_state), &csd_layout, csd_elems);
 }
 
 static void playanim_window_csd_params_update(GhostData &ghost_data)
@@ -486,30 +486,30 @@ static struct {
     /*memory_limit*/ 0,
 };
 
-static void frame_cache_add(PlayAnimPict *pic)
+static void frame_cache_add(PlayAnimPict &pic)
 {
-  pic->frame_cache_node = BLI_genericNodeN(pic);
-  BLI_addhead(&g_frame_cache.pics, pic->frame_cache_node);
+  pic.frame_cache_node = BLI_genericNodeN(&pic);
+  BLI_addhead(&g_frame_cache.pics, pic.frame_cache_node);
   g_frame_cache.pics_len++;
 
   if (g_frame_cache.memory_limit != 0) {
-    BLI_assert(pic->size_in_memory == 0);
-    pic->size_in_memory = IMB_get_size_in_memory(pic->ibuf);
-    g_frame_cache.pics_size_in_memory += pic->size_in_memory;
+    BLI_assert(pic.size_in_memory == 0);
+    pic.size_in_memory = IMB_get_size_in_memory(*pic.ibuf);
+    g_frame_cache.pics_size_in_memory += pic.size_in_memory;
   }
 }
 
-static void frame_cache_remove(PlayAnimPict *pic)
+static void frame_cache_remove(PlayAnimPict &pic)
 {
-  LinkData *node = pic->frame_cache_node;
-  IMB_freeImBuf(pic->ibuf);
+  LinkData *node = pic.frame_cache_node;
+  IMB_freeImBuf(pic.ibuf);
   if (g_frame_cache.memory_limit != 0) {
-    BLI_assert(pic->size_in_memory != 0);
-    g_frame_cache.pics_size_in_memory -= pic->size_in_memory;
-    pic->size_in_memory = 0;
+    BLI_assert(pic.size_in_memory != 0);
+    g_frame_cache.pics_size_in_memory -= pic.size_in_memory;
+    pic.size_in_memory = 0;
   }
-  pic->ibuf = nullptr;
-  pic->frame_cache_node = nullptr;
+  pic.ibuf = nullptr;
+  pic.frame_cache_node = nullptr;
   BLI_freelinkN(&g_frame_cache.pics, node);
   g_frame_cache.pics_len--;
 }
@@ -529,16 +529,16 @@ static bool frame_cache_limit_exceeded()
              (g_frame_cache.pics_len > PLAY_FRAME_CACHE_MAX);
 }
 
-static void frame_cache_limit_apply(ImBuf *ibuf_keep)
+static void frame_cache_limit_apply(const ImBuf *ibuf_keep)
 {
   /* Really basic memory conservation scheme. Keep frames in a FIFO queue. */
   LinkData *node = g_frame_cache.pics.last();
   while (node && frame_cache_limit_exceeded()) {
-    PlayAnimPict *pic = static_cast<PlayAnimPict *>(node->data);
-    BLI_assert(pic->frame_cache_node == node);
+    PlayAnimPict &pic = *static_cast<PlayAnimPict *>(node->data);
+    BLI_assert(pic.frame_cache_node == node);
 
     node = node->prev;
-    if (pic->ibuf && pic->ibuf != ibuf_keep) {
+    if (pic.ibuf && pic.ibuf != ibuf_keep) {
       frame_cache_remove(pic);
     }
   }
@@ -546,24 +546,24 @@ static void frame_cache_limit_apply(ImBuf *ibuf_keep)
 
 #endif /* USE_FRAME_CACHE_LIMIT */
 
-static ImBuf *ibuf_from_picture(PlayAnimPict *pic)
+static ImBuf *ibuf_from_picture(PlayAnimPict &pic)
 {
   ImBuf *ibuf = nullptr;
 
-  if (pic->ibuf) {
-    ibuf = pic->ibuf;
+  if (pic.ibuf) {
+    ibuf = pic.ibuf;
   }
-  else if (pic->anim) {
-    ibuf = MOV_decode_frame(pic->anim, pic->frame, IMB_PROXY_NONE);
+  else if (pic.anim) {
+    ibuf = MOV_decode_frame(pic.anim, pic.frame, IMB_PROXY_NONE);
   }
-  else if (pic->mem) {
+  else if (pic.mem) {
     /* Use correct color-space here. */
     ibuf = IMB_load_image_from_memory(
-        pic->mem, pic->size, ImBufFlags::ByteData, pic->filepath, pic->filepath);
+        pic.mem, pic.size, ImBufFlags::ByteData, pic.filepath, pic.filepath);
   }
   else {
     /* Use correct color-space here. */
-    ibuf = IMB_load_image_from_filepath(pic->filepath, ImBufFlags::ByteData);
+    ibuf = IMB_load_image_from_filepath(pic.filepath, ImBufFlags::ByteData);
   }
 
   return ibuf;
@@ -609,7 +609,7 @@ static const void *setup_draw_ocio_transform(const PlayDisplayContext &display_c
   const ColorSpace *colorspace = ibuf->float_data() ? ibuf->float_buffer.colorspace :
                                                       ibuf->byte_buffer.colorspace;
   if (!IMB_colormanagement_setup_glsl_draw_from_space(&display_ctx.view_settings,
-                                                      &display_ctx.display_settings,
+                                                      display_ctx.display_settings,
                                                       colorspace,
                                                       ibuf->dither,
                                                       false,
@@ -638,20 +638,20 @@ static const void *setup_draw_ocio_transform(const PlayDisplayContext &display_c
 }
 
 static void draw_display_buffer(const PlayDisplayContext &display_ctx,
-                                const ImBuf *ibuf,
-                                const rctf *canvas,
+                                const ImBuf &ibuf,
+                                const rctf &canvas,
                                 const bool draw_flip[2])
 {
   /* Format needs to be created prior to any #immBindShader call.
    * Do it here because OCIO binds its own shader. */
-  GPUVertFormat *imm_format = immVertexFormat();
+  GPUVertFormat &imm_format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(imm_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint texCoord = GPU_vertformat_attr_add(imm_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
 
   gpu::TextureFormat texture_format;
   eGPUDataFormat data_format;
   const void *texture_data = setup_draw_ocio_transform(
-      display_ctx, ibuf, texture_format, data_format);
+      display_ctx, &ibuf, texture_format, data_format);
   if (texture_data == nullptr) {
     return;
   }
@@ -659,10 +659,10 @@ static void draw_display_buffer(const PlayDisplayContext &display_ctx,
   /* NOTE: This may fail, especially for large images that exceed the GPU's texture size limit.
    * Large images could be supported although this isn't so common for animation playback. */
   gpu::Texture *texture = GPU_texture_create_2d(
-      "display_buf", ibuf->x, ibuf->y, 1, texture_format, GPU_TEXTURE_USAGE_SHADER_READ, nullptr);
+      "display_buf", ibuf.x, ibuf.y, 1, texture_format, GPU_TEXTURE_USAGE_SHADER_READ, nullptr);
 
   if (texture) {
-    GPU_texture_update(texture, data_format, texture_data);
+    GPU_texture_update(*texture, data_format, texture_data);
     GPU_texture_filter_mode(texture, false);
     GPU_texture_bind(texture, 0);
   }
@@ -670,7 +670,7 @@ static void draw_display_buffer(const PlayDisplayContext &display_ctx,
   immBegin(GPU_PRIM_TRI_FAN, 4);
 
   rctf preview;
-  BLI_rctf_init(&preview, 0.0f, 1.0f, 0.0f, 1.0f);
+  BLI_rctf_init(preview, 0.0f, 1.0f, 0.0f, 1.0f);
   if (draw_flip[0]) {
     std::swap(preview.xmin, preview.xmax);
   }
@@ -679,16 +679,16 @@ static void draw_display_buffer(const PlayDisplayContext &display_ctx,
   }
 
   immAttr2f(texCoord, preview.xmin, preview.ymin);
-  immVertex2f(pos, canvas->xmin, canvas->ymin);
+  immVertex2f(pos, canvas.xmin, canvas.ymin);
 
   immAttr2f(texCoord, preview.xmin, preview.ymax);
-  immVertex2f(pos, canvas->xmin, canvas->ymax);
+  immVertex2f(pos, canvas.xmin, canvas.ymax);
 
   immAttr2f(texCoord, preview.xmax, preview.ymax);
-  immVertex2f(pos, canvas->xmax, canvas->ymax);
+  immVertex2f(pos, canvas.xmax, canvas.ymax);
 
   immAttr2f(texCoord, preview.xmax, preview.ymin);
-  immVertex2f(pos, canvas->xmax, canvas->ymin);
+  immVertex2f(pos, canvas.xmax, canvas.ymin);
 
   immEnd();
 
@@ -758,9 +758,9 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
                                  8);
     }
     rctf canvas;
-    BLI_rctf_init(&canvas, offs_x, offs_x + span_x, offs_y, offs_y + span_y);
+    BLI_rctf_init(canvas, offs_x, offs_x + span_x, offs_y, offs_y + span_y);
 
-    draw_display_buffer(display_ctx, ibuf, &canvas, draw_flip);
+    draw_display_buffer(display_ctx, *ibuf, canvas, draw_flip);
 
     GPU_blend(GPU_BLEND_NONE);
   }
@@ -782,7 +782,7 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
                     picture->error_message ? picture->error_message : "<unknown error>");
     }
 
-    const int2 window_size = playanim_window_size_get(ghost_data.window);
+    const int2 window_size = playanim_window_size_get(*ghost_data.window);
     fsizex_inv = 1.0f / window_size[0];
     fsizey_inv = 1.0f / window_size[1];
 
@@ -840,7 +840,7 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
 
       const GHOST_CSD_Layout *csd_layout = &ghost_data.system->getWindowCSD_Layout();
       const uint16_t dpi = ghost_data.window->getDPIHint();
-      const int2 window_size = playanim_window_size_get(ghost_data.window);
+      const int2 window_size = playanim_window_size_get(*ghost_data.window);
       const bool is_active = true; /* Alpha is zero when inactive. */
       const int font_size = 11;    /* Un-scaled (same as default panel point size). */
 
@@ -940,7 +940,7 @@ static void build_pict_list_from_anim(ListBaseT<PlayAnimPict> &picsbase,
                                       const int frame_offset)
 {
   /* OCIO_TODO: support different input color space. */
-  MovieReader *anim = MOV_open_file(filepath_first, ImBufFlags::Zero, 0, false, nullptr);
+  MovieReader *anim = &MOV_open_file(filepath_first, ImBufFlags::Zero, 0, false, nullptr);
   if (anim == nullptr) {
     CLOG_WARN(&LOG, "couldn't open anim '%s'", filepath_first);
     return;
@@ -952,12 +952,12 @@ static void build_pict_list_from_anim(ListBaseT<PlayAnimPict> &picsbase,
     IMB_freeImBuf(ibuf);
   }
 
-  for (int pic = 0; pic < MOV_get_duration_frames(anim); pic++) {
-    PlayAnimPict *picture = MEM_new_zeroed<PlayAnimPict>("Pict");
-    picture->anim = anim;
-    picture->frame = pic + frame_offset;
-    picture->filepath = BLI_sprintfN("%s : %4.d", filepath_first, pic + 1);
-    BLI_addtail(&picsbase, picture);
+  for (int pic = 0; pic < MOV_get_duration_frames(*anim); pic++) {
+    PlayAnimPict &picture = *MEM_new_zeroed<PlayAnimPict>("Pict");
+    picture.anim = anim;
+    picture.frame = pic + frame_offset;
+    picture.filepath = BLI_sprintfN("%s : %4.d", filepath_first, pic + 1);
+    BLI_addtail(&picsbase, &picture);
   }
 
   const PlayAnimPict *picture = picsbase.last();
@@ -974,7 +974,7 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
                                                 const int frame_offset,
                                                 const int totframes,
                                                 const int frame_step,
-                                                const bool *loading_p)
+                                                const bool &loading_p)
 {
   /* Load images into cache until the cache is full,
    * this resolves choppiness for images that are slow to load, see: #81751. */
@@ -1010,19 +1010,19 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
     void *mem = nullptr;
     size_t size = -1;
     if (!buffer_from_filepath(
-            filepath, g_playanim.from_disk ? nullptr : &mem, &size, &error_message))
+            filepath, g_playanim.from_disk ? nullptr : &mem, size, &error_message))
     {
       has_error = true;
       size = 0;
     }
 
-    PlayAnimPict *picture = MEM_new_zeroed<PlayAnimPict>("picture");
-    picture->size = size;
-    picture->mem = static_cast<uchar *>(mem);
-    picture->filepath = BLI_strdup(filepath);
-    picture->error_message = error_message;
-    picture->frame = pic + frame_offset;
-    BLI_addtail(&picsbase, picture);
+    PlayAnimPict &picture = *MEM_new_zeroed<PlayAnimPict>("picture");
+    picture.size = size;
+    picture.mem = static_cast<uchar *>(mem);
+    picture.filepath = BLI_strdup(filepath);
+    picture.error_message = error_message;
+    picture.frame = pic + frame_offset;
+    BLI_addtail(&picsbase, &picture);
 
     pupdate_time();
 
@@ -1040,11 +1040,11 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
       if (ibuf) {
         if (display_imbuf) {
-          playanim_toscreen_on_load(ghost_data, display_ctx, picture, ibuf);
+          playanim_toscreen_on_load(ghost_data, display_ctx, &picture, ibuf);
         }
 #ifdef USE_FRAME_CACHE_LIMIT
         if (fill_cache) {
-          picture->ibuf = ibuf;
+          picture.ibuf = ibuf;
           frame_cache_add(picture);
           fill_cache = !frame_cache_limit_exceeded();
         }
@@ -1068,7 +1068,7 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
     while (ghost_data.system->processEvents(false)) {
       ghost_data.system->dispatchEvents();
-      if (*loading_p == false) {
+      if (loading_p == false) {
         break;
       }
     }
@@ -1081,9 +1081,9 @@ static void build_pict_list(ListBaseT<PlayAnimPict> &picsbase,
                             const char *filepath_first,
                             const int totframes,
                             const int frame_step,
-                            bool *loading_p)
+                            bool &loading_p)
 {
-  *loading_p = true;
+  loading_p = true;
 
   /* NOTE(@ideasman42): When loading many files (e.g. expanded from shell globing)
    * it's important the frame number increases each time. Otherwise playing `*.png`
@@ -1117,7 +1117,7 @@ static void build_pict_list(ListBaseT<PlayAnimPict> &picsbase,
                                         loading_p);
   }
 
-  *loading_p = false;
+  loading_p = false;
 }
 
 static void update_sound_fps()
@@ -1143,11 +1143,11 @@ static void playanim_change_frame(PlayState &ps)
   if (!ps.need_frame_update) {
     return;
   }
-  if (BLI_listbase_is_empty(&ps.picsbase)) {
+  if (BLI_listbase_is_empty(ps.picsbase)) {
     return;
   }
 
-  const int2 window_size = playanim_window_size_get(ps.ghost_data.window);
+  const int2 window_size = playanim_window_size_get(*ps.ghost_data.window);
   const int i_last = ps.picsbase.last()->frame;
   /* Without this the frame-indicator location isn't closest to the cursor. */
   const int correct_rounding = (window_size[0] / (i_last + 1)) / 2;
@@ -1220,7 +1220,7 @@ static void playanim_audio_resume(PlayState &ps)
 #endif
 }
 
-static void playanim_audio_stop(PlayState & /*ps*/)
+static void playanim_audio_stop(const PlayState & /*ps*/)
 {
 #ifdef WITH_AUDASPACE
   if (g_audaspace.playback_handle) {
@@ -1230,14 +1230,14 @@ static void playanim_audio_stop(PlayState & /*ps*/)
 #endif
 }
 
-static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr ps_void_ptr)
+static bool ghost_event_proc(const GHOST_IEvent &ghost_event, GHOST_TUserDataPtr ps_void_ptr)
 {
   PlayState &ps = *static_cast<PlayState *>(ps_void_ptr);
-  const GHOST_TEventType type = ghost_event->getType();
-  GHOST_TEventDataPtr data = ghost_event->getData();
+  const GHOST_TEventType type = ghost_event.getType();
+  GHOST_TEventDataPtr data = ghost_event.getData();
   /* Convert ghost event into value keyboard or mouse. */
   const int val = ELEM(type, GHOST_kEventKeyDown, GHOST_kEventButtonDown);
-  GHOST_ISystem *ghost_system = ps.ghost_data.system;
+  const GHOST_ISystem *ghost_system = ps.ghost_data.system;
   GHOST_IWindow *ghost_window = ps.ghost_data.window;
 
   // print_ps(ps);
@@ -1249,8 +1249,8 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     switch (type) {
       case GHOST_kEventKeyDown:
       case GHOST_kEventKeyUp: {
-        const GHOST_TEventKeyData *key_data = static_cast<const GHOST_TEventKeyData *>(data);
-        switch (key_data->key) {
+        const GHOST_TEventKeyData &key_data = *static_cast<const GHOST_TEventKeyData *>(data);
+        switch (key_data.key) {
           case GHOST_kKeyEsc:
             ps.loading = false;
             break;
@@ -1277,8 +1277,8 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
   switch (type) {
     case GHOST_kEventKeyDown:
     case GHOST_kEventKeyUp: {
-      const GHOST_TEventKeyData *key_data = static_cast<const GHOST_TEventKeyData *>(data);
-      switch (key_data->key) {
+      const GHOST_TEventKeyData &key_data = *static_cast<const GHOST_TEventKeyData *>(data);
+      switch (key_data.key) {
         case GHOST_kKeyA:
           if (val) {
             ps.no_frame_skip = !ps.no_frame_skip;
@@ -1540,14 +1540,14 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
 #else
       const bool use_window_csd = false;
 #endif
-      const GHOST_TEventButtonData *bd = static_cast<const GHOST_TEventButtonData *>(data);
+      const GHOST_TEventButtonData &bd = *static_cast<const GHOST_TEventButtonData *>(data);
       int cx, cy;
       const bool inside_window = (ghost_system->getCursorPositionClientRelative(
                                       ghost_window, cx, cy) == GHOST_kSuccess) &&
                                  playanim_window_contains_point(
-                                     ghost_window, use_window_csd, cx, cy);
+                                     *ghost_window, use_window_csd, cx, cy);
 
-      if (bd->button == GHOST_kButtonMaskLeft) {
+      if (bd.button == GHOST_kButtonMaskLeft) {
         if (type == GHOST_kEventButtonDown) {
           if (inside_window) {
             ps.ghost_data.qual |= WS_QUAL_LMOUSE;
@@ -1558,7 +1558,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
           ps.ghost_data.qual &= ~WS_QUAL_LMOUSE;
         }
       }
-      else if (bd->button == GHOST_kButtonMaskMiddle) {
+      else if (bd.button == GHOST_kButtonMaskMiddle) {
         if (type == GHOST_kEventButtonDown) {
           if (inside_window) {
             ps.ghost_data.qual |= WS_QUAL_MMOUSE;
@@ -1568,7 +1568,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
           ps.ghost_data.qual &= ~WS_QUAL_MMOUSE;
         }
       }
-      else if (bd->button == GHOST_kButtonMaskRight) {
+      else if (bd.button == GHOST_kButtonMaskRight) {
         if (type == GHOST_kEventButtonDown) {
           if (inside_window) {
             ps.ghost_data.qual |= WS_QUAL_RMOUSE;
@@ -1583,14 +1583,14 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     case GHOST_kEventCursorMove: {
 #ifdef WITH_GHOST_CSD
       if (ps.display_ctx.use_window_csd) {
-        const GHOST_TEventCursorData *cd = static_cast<const GHOST_TEventCursorData *>(data);
+        const GHOST_TEventCursorData &cd = *static_cast<const GHOST_TEventCursorData *>(data);
         float &alpha = ps.display_ctx.ui_window_csd_alpha;
-        const int2 window_size = playanim_window_size_get(ghost_window);
+        const int2 window_size = playanim_window_size_get(*ghost_window);
 
         /* The vertical range to highlight the title (when the cursor is near). */
         const int upper_y = window_size.y / 6;
         const int lower_y = window_size.y / 3;
-        const int y = cd->y;
+        const int y = cd.y;
         if ((y > lower_y) || UNLIKELY(upper_y == lower_y)) {
           alpha = 0.0f;
         }
@@ -1643,7 +1643,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     case GHOST_kEventWindowMove: {
       float zoomx, zoomy;
 
-      ps.display_ctx.size = playanim_window_size_get(ghost_window);
+      ps.display_ctx.size = playanim_window_size_get(*ghost_window);
       ghost_window->activateDrawingContext();
 
       zoomx = float(ps.display_ctx.size[0]) / ps.ibuf_size[0];
@@ -1674,14 +1674,14 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       break;
     }
     case GHOST_kEventDraggingDropDone: {
-      const GHOST_TEventDragnDropData *ddd = static_cast<const GHOST_TEventDragnDropData *>(data);
+      const GHOST_TEventDragnDropData &ddd = *static_cast<const GHOST_TEventDragnDropData *>(data);
 
-      if (ddd->dataType == GHOST_kDragnDropTypeFilenames) {
-        const GHOST_TStringArray *stra = static_cast<const GHOST_TStringArray *>(ddd->data);
-        ps.argc_next = stra->count;
+      if (ddd.dataType == GHOST_kDragnDropTypeFilenames) {
+        const GHOST_TStringArray &stra = *static_cast<const GHOST_TStringArray *>(ddd.data);
+        ps.argc_next = stra.count;
         ps.argv_next = MEM_new_array_uninitialized<char *>(size_t(ps.argc_next), __func__);
-        for (int i = 0; i < stra->count; i++) {
-          ps.argv_next[i] = BLI_strdup(reinterpret_cast<const char *>(stra->strings[i]));
+        for (int i = 0; i < stra.count; i++) {
+          ps.argv_next[i] = BLI_strdup(reinterpret_cast<const char *>(stra.strings[i]));
         }
         ps.go = false;
         printf("dropped %s, %d file(s)\n", ps.argv_next[0], ps.argc_next);
@@ -1697,7 +1697,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
 }
 
 static GHOST_IWindow *playanim_window_open(
-    GHOST_ISystem *ghost_system, const char *title, int posx, int posy, int sizex, int sizey)
+    GHOST_ISystem &ghost_system, const char *title, int posx, int posy, int sizex, int sizey)
 {
   GHOST_GPUSettings gpu_settings = {0};
   const GPUBackendType gpu_backend = GPU_backend_type_selection_get();
@@ -1711,7 +1711,7 @@ static GHOST_IWindow *playanim_window_open(
   {
     bool screen_size_valid = false;
     uint32_t screen_size[2] = {};
-    ghost_system->getMainDisplayDimensions(screen_size[0], screen_size[1]);
+    ghost_system.getMainDisplayDimensions(screen_size[0], screen_size[1]);
 
     if (screen_size[0] > 0 && screen_size[1] > 0) {
       screen_size_valid = true;
@@ -1724,7 +1724,7 @@ static GHOST_IWindow *playanim_window_open(
     }
 
     if (screen_size_valid) {
-      if (ghost_system->getCapabilities() & GHOST_kCapabilityWindowPosition) {
+      if (ghost_system.getCapabilities() & GHOST_kCapabilityWindowPosition) {
         posy = (screen_size[1] - posy - sizey);
       }
     }
@@ -1750,7 +1750,7 @@ static GHOST_IWindow *playanim_window_open(
     CLAMP_MIN(sizey, 1);
   }
 
-  return ghost_system->createWindow(
+  return ghost_system.createWindow(
       title, posx, posy, sizex, sizey, GHOST_kWindowStateNormal, gpu_settings);
 }
 
@@ -1798,7 +1798,7 @@ static bool playanim_window_font_scale_from_dpi(PlayState &ps)
  * \return True when `args_next` is filled with arguments used to re-run this function
  * (used for drag & drop).
  */
-static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, PlayArgs *args_next)
+static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, PlayArgs &args_next)
 {
   ImBuf *ibuf = nullptr;
   int2 window_pos = {0, 0};
@@ -1839,8 +1839,8 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
 
   STRNCPY_UTF8(ps.display_ctx.display_settings.display_device,
                IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DEFAULT_BYTE));
-  IMB_colormanagement_init_untonemapped_view_settings(&ps.display_ctx.view_settings,
-                                                      &ps.display_ctx.display_settings);
+  IMB_colormanagement_init_untonemapped_view_settings(ps.display_ctx.view_settings,
+                                                      ps.display_ctx.display_settings);
   ps.display_ctx.ui_scale = 1.0f;
 
   while ((argc > 0) && (argv[0][0] == '-')) {
@@ -1933,7 +1933,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
         /* OCIO_TODO: support different input color spaces. */
         /* Image buffer is used for display, which does support displaying any buffer from any
          * colorspace. Skip colorspace conversions in the movie module to improve performance. */
-        MovieReader *anim = MOV_open_file(filepath, ImBufFlags::Zero, 0, true, nullptr);
+        MovieReader *anim = &MOV_open_file(filepath, ImBufFlags::Zero, 0, true, nullptr);
         if (anim) {
           ibuf = MOV_decode_frame(anim, 0, IMB_PROXY_NONE);
           MOV_close(anim);
@@ -1984,7 +1984,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
       GPU_backend_ghost_system_set(ps.ghost_data.system);
       ps.ghost_data.system->useNativePixel();
 
-      ps.ghost_data.window = playanim_window_open(ps.ghost_data.system,
+      ps.ghost_data.window = playanim_window_open(*ps.ghost_data.system,
                                                   playanim_window_title,
                                                   window_pos[0],
                                                   window_pos[1],
@@ -2040,7 +2040,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
   GPU_clear_color(0.1f, 0.1f, 0.1f, 0.0f);
 
   {
-    const int2 window_size = playanim_window_size_get(ps.ghost_data.window);
+    const int2 window_size = playanim_window_size_get(*ps.ghost_data.window);
     GPU_viewport(0, 0, window_size[0], window_size[1]);
     GPU_scissor(0, 0, window_size[0], window_size[1]);
     playanim_gpu_matrix();
@@ -2070,14 +2070,14 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
                   filepath,
                   (frame_end - frame_start) + 1,
                   ps.frame_step,
-                  &ps.loading);
+                  ps.loading);
 
 #ifdef WITH_AUDASPACE
   g_audaspace.source = AUD_Sound(new aud::File(filepath));
-  if (!BLI_listbase_is_empty(&ps.picsbase)) {
+  if (!BLI_listbase_is_empty(ps.picsbase)) {
     const MovieReader *anim_movie = ps.picsbase.first()->anim;
     if (anim_movie) {
-      g_playanim.fps_movie = MOV_get_fps(anim_movie);
+      g_playanim.fps_movie = MOV_get_fps(*anim_movie);
       /* Enforce same fps for movie as sound. */
       g_playanim.swap_time = ps.frame_step / g_playanim.fps_movie;
     }
@@ -2092,7 +2092,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
                     filepath,
                     (frame_end - frame_start) + 1,
                     ps.frame_step,
-                    &ps.loading);
+                    ps.loading);
   }
 
   IMB_freeImBuf(ibuf);
@@ -2147,7 +2147,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
       }
 #endif
 
-      ibuf = ibuf_from_picture(ps.picture);
+      ibuf = ibuf_from_picture(*ps.picture);
 
       {
 #ifdef USE_IMB_CACHE
@@ -2156,7 +2156,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
         if (ibuf) {
 #ifdef USE_FRAME_CACHE_LIMIT
           if (ps.picture->frame_cache_node == nullptr) {
-            frame_cache_add(ps.picture);
+            frame_cache_add(*ps.picture);
           }
           else {
             frame_cache_touch(ps.picture);
@@ -2312,8 +2312,8 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
   GHOST_ISystem::disposeSystem();
 
   if (ps.argv_next) {
-    args_next->argc = ps.argc_next;
-    args_next->argv = ps.argv_next;
+    args_next.argc = ps.argc_next;
+    args_next.argv = ps.argv_next;
     /* Returning none, run this function again with the *next* arguments. */
     return std::nullopt;
   }
@@ -2345,7 +2345,7 @@ int WM_main_playanim(int argc, const char **argv)
     PlayArgs args_free = args_next;
     args_next = {0};
 
-    if ((exit_code = wm_main_playanim_intern(argc, argv, &args_next))) {
+    if ((exit_code = wm_main_playanim_intern(argc, argv, args_next))) {
       argc = 0;
       argv = nullptr;
     }

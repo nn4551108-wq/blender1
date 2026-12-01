@@ -26,15 +26,15 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryTransformGizmo *storage = MEM_new<NodeGeometryTransformGizmo>(__func__);
-  storage->flag = (GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_X |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Y |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Z |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_X |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Y |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Z | GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_X |
-                   GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Y | GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Z);
-  node->storage = storage;
+  NodeGeometryTransformGizmo &storage = *MEM_new<NodeGeometryTransformGizmo>(__func__);
+  storage.flag = (GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_X |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Y |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Z |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_X |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Y |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Z | GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_X |
+                  GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Y | GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Z);
+  node->storage = &storage;
 }
 
 static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -65,7 +65,7 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGizmoTransform"_ustr, GEO_NODE_GIZMO_TRANSFORM);
+  geo_node_type_base(ntype, "GeometryNodeGizmoTransform"_ustr, GEO_NODE_GIZMO_TRANSFORM);
   ntype.ui_name = "Transform Gizmo";
   ntype.ui_description = "Show a transform gizmo in the viewport";
   ntype.enum_name_legacy = "GIZMO_TRANSFORM";

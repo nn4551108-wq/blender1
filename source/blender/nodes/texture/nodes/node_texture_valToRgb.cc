@@ -26,7 +26,7 @@ static bke::bNodeSocketTemplate valtorgb_out[] = {
 static void valtorgb_colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, short thread)
 {
   if (node->storage) {
-    float fac = tex_input_value(in[0], p, thread);
+    float fac = tex_input_value(*in[0], p, thread);
 
     BKE_colorband_evaluate(static_cast<const ColorBand *>(node->storage), fac, out);
   }
@@ -44,7 +44,7 @@ static void valtorgb_exec(void *data,
 
 static void valtorgb_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_colorband_add(true);
+  node->storage = &BKE_colorband_add(true);
 }
 
 void register_node_type_tex_valtorgb()
@@ -79,7 +79,7 @@ static void rgbtobw_valuefn(
     float *out, TexParams *p, bNode * /*node*/, bNodeStack **in, short thread)
 {
   float cin[4];
-  tex_input_rgba(cin, in[0], p, thread);
+  tex_input_rgba(cin, *in[0], p, thread);
   *out = IMB_colormanagement_get_luminance(cin);
 }
 

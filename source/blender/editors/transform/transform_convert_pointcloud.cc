@@ -40,12 +40,13 @@ struct PointCloudTransformData {
   Array<float> radii;
 };
 
-static PointCloudTransformData *create_transform_custom_data(TransCustomData &custom_data)
+static PointCloudTransformData &create_transform_custom_data(TransCustomData &custom_data)
 {
-  PointCloudTransformData *transform_data = MEM_new<PointCloudTransformData>(__func__);
-  custom_data.data = transform_data;
+  PointCloudTransformData &transform_data = *MEM_new<PointCloudTransformData>(__func__);
+  custom_data.data = &transform_data;
   custom_data.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
-    PointCloudTransformData *data = static_cast<PointCloudTransformData *>(custom_data->data);
+    const PointCloudTransformData *data = static_cast<PointCloudTransformData *>(
+        custom_data->data);
     MEM_delete(data);
     custom_data->data = nullptr;
   };
@@ -59,9 +60,9 @@ static void createTransPointCloudVerts(bContext * /*C*/, TransInfo *t)
 
   for (const int i : trans_data_contrainers.index_range()) {
     TransDataContainer &tc = trans_data_contrainers[i];
-    PointCloud &pointcloud = *id_cast<PointCloud *>(tc.obedit->data);
+    const PointCloud &pointcloud = *id_cast<PointCloud *>(tc.obedit->data);
     bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
-    PointCloudTransformData &transform_data = *create_transform_custom_data(tc.custom.type);
+    PointCloudTransformData &transform_data = create_transform_custom_data(tc.custom.type);
     const VArray selection_attr = *attributes.lookup_or_default<bool>(
         ".selection", bke::AttrDomain::Point, true);
     if (use_proportional_edit) {
@@ -98,10 +99,10 @@ static void createTransPointCloudVerts(bContext * /*C*/, TransInfo *t)
     threading::parallel_for(tc_data.index_range(), 1024, [&](const IndexRange range) {
       for (const int64_t i : range) {
         TransData &td = tc_data[i];
-        float3 *elem = &transform_data.positions[i];
-        copy_v3_v3(td.iloc, *elem);
-        copy_v3_v3(td.center, *elem);
-        td.loc = *elem;
+        float3 &elem = transform_data.positions[i];
+        copy_v3_v3(td.iloc, elem);
+        copy_v3_v3(td.center, elem);
+        td.loc = elem;
 
         td.flag = 0;
         if (use_proportional_edit) {
@@ -114,9 +115,9 @@ static void createTransPointCloudVerts(bContext * /*C*/, TransInfo *t)
         }
 
         if (t->mode == TFM_CURVE_SHRINKFATTEN) {
-          float *value = &transform_data.radii[i];
-          td.val = value;
-          td.ival = *value;
+          float &value = transform_data.radii[i];
+          td.val = &value;
+          td.ival = value;
         }
 
         copy_m3_m3(td.smtx, smtx_base.ptr());

@@ -55,9 +55,9 @@ namespace blender {
 
 namespace ed::space_node {
 
-static void clear_picking_highlight(ListBaseT<bNodeLink> *links)
+static void clear_picking_highlight(ListBaseT<bNodeLink> &links)
 {
-  for (bNodeLink &link : *links) {
+  for (bNodeLink &link : links) {
     link.flag &= ~NODE_LINK_TEMP_HIGHLIGHT;
   }
 }
@@ -86,7 +86,7 @@ static void pick_link(bNodeLinkDrag &nldrag,
                       bNode *node,
                       bNodeLink &link_to_pick)
 {
-  clear_picking_highlight(&snode.edittree->links);
+  clear_picking_highlight(snode.edittree->links);
 
   bNodeLink link = create_drag_link(*link_to_pick.fromnode, *link_to_pick.fromsock);
 
@@ -105,7 +105,7 @@ static void pick_link(bNodeLinkDrag &nldrag,
 
   /* Send changed event to original link->tonode. */
   if (node) {
-    BKE_ntree_update_tag_node_property(snode.edittree, node);
+    BKE_ntree_update_tag_node_property(*snode.edittree, *node);
   }
 }
 
@@ -114,21 +114,21 @@ static void pick_input_link_by_link_intersect(const bContext &C,
                                               bNodeLinkDrag &nldrag,
                                               const float2 &cursor)
 {
-  SpaceNode *snode = CTX_wm_space_node(&C);
-  ARegion *region = CTX_wm_region(&C);
-  bNodeTree &node_tree = *snode->edittree;
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  const ARegion &region = *CTX_wm_region(C);
+  bNodeTree &node_tree = *snode.edittree;
 
   float2 drag_start;
   RNA_float_get_array(op.ptr, "drag_start", drag_start);
-  bNodeSocket *socket = node_find_indicated_socket(*snode, *region, drag_start, SOCK_IN);
-  bNode &node = socket->owner_node();
+  bNodeSocket &socket = *node_find_indicated_socket(snode, region, drag_start, SOCK_IN);
+  bNode &node = socket.owner_node();
 
   /* Distance to test overlapping of cursor on link. */
   const float cursor_link_touch_distance = 12.5f * UI_SCALE_FAC;
 
   bNodeLink *link_to_pick = nullptr;
-  clear_picking_highlight(&node_tree.links);
-  for (bNodeLink *link : socket->directly_linked_links()) {
+  clear_picking_highlight(node_tree.links);
+  for (bNodeLink *link : socket.directly_linked_links()) {
     /* Test if the cursor is near a link. */
     std::array<float2, NODE_LINK_RESOL + 1> coords;
     node_link_bezier_points_evaluated(*link, coords);
@@ -155,24 +155,26 @@ static void pick_input_link_by_link_intersect(const bContext &C,
   if (link_to_pick) {
     /* Highlight is set here and cleared in the next iteration or if the operation finishes. */
     link_to_pick->flag |= NODE_LINK_TEMP_HIGHLIGHT;
-    ED_area_tag_redraw(CTX_wm_area(&C));
+    ED_area_tag_redraw(CTX_wm_area(C));
 
-    if (!node_find_indicated_socket(*snode, *region, cursor, SOCK_IN)) {
-      pick_link(nldrag, *snode, &node, *link_to_pick);
+    if (!node_find_indicated_socket(snode, region, cursor, SOCK_IN)) {
+      pick_link(nldrag, snode, &node, *link_to_pick);
     }
   }
 }
 
-static bool socket_is_available(const bNodeTree *ntree, bNodeSocket *sock, const bool allow_used)
+static bool socket_is_available(const bNodeTree &ntree,
+                                const bNodeSocket &sock,
+                                const bool allow_used)
 {
-  ntree->ensure_topology_cache();
-  if (!sock->is_visible()) {
+  ntree.ensure_topology_cache();
+  if (!sock.is_visible()) {
     return false;
   }
 
-  if (!allow_used && (sock->flag & SOCK_IS_LINKED)) {
+  if (!allow_used && (sock.flag & SOCK_IS_LINKED)) {
     /* Multi input sockets are available (even if used). */
-    if (!(sock->flag & SOCK_MULTI_INPUT)) {
+    if (!(sock.flag & SOCK_MULTI_INPUT)) {
       return false;
     }
   }
@@ -180,14 +182,14 @@ static bool socket_is_available(const bNodeTree *ntree, bNodeSocket *sock, const
   return true;
 }
 
-static bNodeSocket *best_socket_output(bNodeTree *ntree,
-                                       bNode *node,
-                                       bNodeSocket *sock_target,
+static bNodeSocket *best_socket_output(const bNodeTree &ntree,
+                                       bNode &node,
+                                       const bNodeSocket *sock_target,
                                        const bool allow_multiple)
 {
   /* First look for selected output. */
-  for (bNodeSocket &sock : node->outputs) {
-    if (!socket_is_available(ntree, &sock, allow_multiple)) {
+  for (bNodeSocket &sock : node.outputs) {
+    if (!socket_is_available(ntree, sock, allow_multiple)) {
       continue;
     }
 
@@ -197,8 +199,8 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
   }
 
   /* Try to find a socket with a matching name. */
-  for (bNodeSocket &sock : node->outputs) {
-    if (!socket_is_available(ntree, &sock, allow_multiple)) {
+  for (bNodeSocket &sock : node.outputs) {
+    if (!socket_is_available(ntree, sock, allow_multiple)) {
       continue;
     }
 
@@ -211,8 +213,8 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
   }
 
   /* Otherwise settle for the first available socket of the right type. */
-  for (bNodeSocket &sock : node->outputs) {
-    if (!socket_is_available(ntree, &sock, allow_multiple)) {
+  for (bNodeSocket &sock : node.outputs) {
+    if (!socket_is_available(ntree, sock, allow_multiple)) {
       continue;
     }
 
@@ -224,9 +226,9 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
 
   /* If the target is an extend socket, then connect the first available socket that is not
    * already linked to the target node. */
-  ntree->ensure_topology_cache();
+  ntree.ensure_topology_cache();
   if (STREQ(sock_target->idname, "NodeSocketVirtual")) {
-    for (bNodeSocket &output : node->outputs) {
+    for (bNodeSocket &output : node.outputs) {
       if (!output.is_icon_visible()) {
         continue;
       }
@@ -234,7 +236,7 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
       /* Find out if the socket is already linked to the target node. */
       const Span<bNodeSocket *> directly_linked_sockets = output.directly_linked_sockets();
       bool is_output_linked_to_target_node = false;
-      for (bNodeSocket *socket : directly_linked_sockets) {
+      for (const bNodeSocket *socket : directly_linked_sockets) {
         if (&socket->owner_node() == &sock_target->owner_node()) {
           is_output_linked_to_target_node = true;
           break;
@@ -252,8 +254,8 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
 
   /* Always allow linking to an reroute node. The socket type of the reroute sockets might change
    * after the link has been created. */
-  if (node->is_reroute()) {
-    return node->outputs.first();
+  if (node.is_reroute()) {
+    return node.outputs.first();
   }
 
   return nullptr;
@@ -263,13 +265,13 @@ static bNodeSocket *best_socket_output(bNodeTree *ntree,
  * importance is assumed to be the numerical value of the socket type, such that a higher value
  * corresponds to a higher importance. If only_unlinked is true, only input sockets that are
  * unlinked will be considered. */
-static Vector<bNodeSocket *> get_available_sorted_inputs(const bNodeTree *ntree,
-                                                         const bNode *node,
+static Vector<bNodeSocket *> get_available_sorted_inputs(const bNodeTree &ntree,
+                                                         const bNode &node,
                                                          const bool only_unlinked)
 {
   Vector<bNodeSocket *> inputs;
-  for (bNodeSocket &input : node->inputs) {
-    if (socket_is_available(ntree, &input, !only_unlinked)) {
+  for (bNodeSocket &input : node.inputs) {
+    if (socket_is_available(ntree, input, !only_unlinked)) {
       inputs.append(&input);
     }
   }
@@ -282,31 +284,31 @@ static Vector<bNodeSocket *> get_available_sorted_inputs(const bNodeTree *ntree,
 
 static bool snode_autoconnect_input(bContext &C,
                                     SpaceNode &snode,
-                                    bNode *node_fr,
-                                    bNodeSocket *sock_fr,
-                                    bNode *node_to,
-                                    bNodeSocket *sock_to,
+                                    bNode &node_fr,
+                                    bNodeSocket &sock_fr,
+                                    bNode &node_to,
+                                    bNodeSocket &sock_to,
                                     int replace)
 {
-  bNodeTree *ntree = snode.edittree;
+  bNodeTree &ntree = *snode.edittree;
 
   if (replace) {
-    bke::node_remove_socket_links(*ntree, *sock_to);
+    bke::node_remove_socket_links(ntree, sock_to);
   }
 
-  bNodeLink &link = bke::node_add_link(*ntree, *node_fr, *sock_fr, *node_to, *sock_to);
+  bNodeLink &link = bke::node_add_link(ntree, node_fr, sock_fr, node_to, sock_to);
 
   if (link.fromnode->typeinfo->insert_link) {
-    bke::NodeInsertLinkParams params{*ntree, *link.fromnode, link, &C};
+    bke::NodeInsertLinkParams params{ntree, *link.fromnode, link, &C};
     if (!link.fromnode->typeinfo->insert_link(params)) {
-      bke::node_remove_link(ntree, link);
+      bke::node_remove_link(&ntree, link);
       return false;
     }
   }
   if (link.tonode->typeinfo->insert_link) {
-    bke::NodeInsertLinkParams params{*ntree, *link.tonode, link, &C};
+    bke::NodeInsertLinkParams params{ntree, *link.tonode, link, &C};
     if (!link.tonode->typeinfo->insert_link(params)) {
-      bke::node_remove_link(ntree, link);
+      bke::node_remove_link(&ntree, link);
       return false;
     }
   }
@@ -365,8 +367,8 @@ static void snode_autoconnect(bContext &C,
                               const bool allow_multiple,
                               const bool replace)
 {
-  bNodeTree *ntree = snode.edittree;
-  Vector<bNode *> sorted_nodes = get_selected_nodes(*ntree).extract_vector();
+  bNodeTree &ntree = *snode.edittree;
+  Vector<bNode *> sorted_nodes = get_selected_nodes(ntree).extract_vector();
 
   /* Sort nodes left to right. */
   std::ranges::sort(sorted_nodes, [](const bNode *a, const bNode *b) {
@@ -389,32 +391,32 @@ static void snode_autoconnect(bContext &C,
       if (sock_to.flag & SELECT) {
         has_selected_inputs = true;
 
-        if (!socket_is_available(ntree, &sock_to, replace)) {
+        if (!socket_is_available(ntree, sock_to, replace)) {
           continue;
         }
 
         /* Check for an appropriate output socket to connect from. */
-        bNodeSocket *sock_fr = best_socket_output(ntree, node_fr, &sock_to, allow_multiple);
+        bNodeSocket *sock_fr = best_socket_output(ntree, *node_fr, &sock_to, allow_multiple);
         if (!sock_fr) {
           continue;
         }
 
-        if (snode_autoconnect_input(C, snode, node_fr, sock_fr, node_to, &sock_to, replace)) {
+        if (snode_autoconnect_input(C, snode, *node_fr, *sock_fr, *node_to, sock_to, replace)) {
           // numlinks++;
         }
       }
     }
 
     if (!has_selected_inputs) {
-      Vector<bNodeSocket *> inputs = get_available_sorted_inputs(ntree, node_to, !replace);
+      Vector<bNodeSocket *> inputs = get_available_sorted_inputs(ntree, *node_to, !replace);
       for (bNodeSocket *input : inputs) {
         /* Check for an appropriate output socket to connect from. */
-        bNodeSocket *sock_fr = best_socket_output(ntree, node_fr, input, allow_multiple);
+        bNodeSocket *sock_fr = best_socket_output(ntree, *node_fr, input, allow_multiple);
         if (!sock_fr) {
           continue;
         }
 
-        if (snode_autoconnect_input(C, snode, node_fr, sock_fr, node_to, input, replace)) {
+        if (snode_autoconnect_input(C, snode, *node_fr, *sock_fr, *node_to, *input, replace)) {
           // numlinks++;
           break;
         }
@@ -539,7 +541,7 @@ static std::string get_viewer_source_name(const bNodeSocket &socket)
  */
 static bNodeSocket *node_link_viewer_get_socket(bNodeTree &ntree,
                                                 bNode &viewer_node,
-                                                bNodeSocket &src_socket)
+                                                const bNodeSocket &src_socket)
 {
   if (viewer_node.type_legacy != GEO_NODE_VIEWER) {
     /* In viewer nodes in the compositor, only the first input should be linked to. */
@@ -595,13 +597,13 @@ static bool is_viewer_socket(const bNodeSocket &socket)
   return false;
 }
 
-static int get_default_viewer_type(const bContext *C)
+static int get_default_viewer_type(const bContext &C)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode &snode = *CTX_wm_space_node(C);
   return ED_node_is_compositor(snode) ? CMP_NODE_VIEWER : GEO_NODE_VIEWER;
 }
 
-static void remove_links_to_unavailable_viewer_sockets(bNodeTree &btree, bNode &viewer_node)
+static void remove_links_to_unavailable_viewer_sockets(bNodeTree &btree, const bNode &viewer_node)
 {
   for (bNodeLink &link : btree.links.items_mutable()) {
     if (link.tonode == &viewer_node) {
@@ -620,9 +622,9 @@ static bNodeSocket *determine_socket_to_view(bNode &node_to_view)
     if (!socket_can_be_viewed(*socket)) {
       continue;
     }
-    for (bNodeLink *link : socket->directly_linked_links()) {
-      bNodeSocket &target_socket = *link->tosock;
-      bNode &target_node = *link->tonode;
+    for (const bNodeLink *link : socket->directly_linked_links()) {
+      const bNodeSocket &target_socket = *link->tosock;
+      const bNode &target_node = *link->tonode;
       if (is_viewer_socket(target_socket)) {
         if (link->is_muted() || !(target_node.flag & NODE_DO_OUTPUT)) {
           /* This socket is linked to a deactivated viewer, the viewer should be activated. */
@@ -666,8 +668,8 @@ static bNodeSocket *determine_socket_to_view(bNode &node_to_view)
 
     bool is_currently_viewed = false;
     for (const bNodeLink *link : output_socket.directly_linked_links()) {
-      bNodeSocket &target_socket = *link->tosock;
-      bNode &target_node = *link->tonode;
+      const bNodeSocket &target_socket = *link->tosock;
+      const bNode &target_node = *link->tonode;
       if (!is_viewer_socket(target_socket)) {
         continue;
       }
@@ -694,7 +696,7 @@ static void finalize_viewer_link(const bContext &C,
                                  bNode &viewer_node,
                                  bNodeLink &viewer_link)
 {
-  Main *bmain = CTX_data_main(&C);
+  Main &bmain = *CTX_data_main(&C);
   remove_links_to_unavailable_viewer_sockets(*snode.edittree, viewer_node);
   viewer_link.flag &= ~NODE_LINK_MUTED;
   viewer_node.flag &= ~NODE_MUTED;
@@ -711,7 +713,7 @@ static void finalize_viewer_link(const bContext &C,
       item_identifier = item->identifier;
     }
 
-    viewer_path::activate_geometry_node(*bmain, snode, viewer_node, item_identifier);
+    viewer_path::activate_geometry_node(bmain, snode, viewer_node, item_identifier);
   }
   else if (snode.edittree->type == NTREE_COMPOSIT) {
     for (bNode *node : snode.nodetree->all_nodes()) {
@@ -720,8 +722,8 @@ static void finalize_viewer_link(const bContext &C,
       }
     }
   }
-  BKE_ntree_update_tag_active_output_changed(snode.edittree);
-  BKE_main_ensure_invariants(*bmain, snode.edittree->id);
+  BKE_ntree_update_tag_active_output_changed(*snode.edittree);
+  BKE_main_ensure_invariants(bmain, snode.edittree->id);
 }
 
 static const bNode *find_overlapping_node(const bNodeTree &tree,
@@ -735,7 +737,7 @@ static const bNode *find_overlapping_node(const bNodeTree &tree,
     if (ignored_nodes.contains(node)) {
       continue;
     }
-    if (BLI_rctf_isect(&rect, &node->runtime->draw_bounds, nullptr)) {
+    if (BLI_rctf_isect(rect, node->runtime->draw_bounds, nullptr)) {
       return node;
     }
   }
@@ -778,9 +780,9 @@ static void position_viewer_node(const bContext &C,
                                  bNode &viewer_node,
                                  const bNode &node_to_view)
 {
-  ScrArea &area = *CTX_wm_area(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  ARegion &sidebar = *BKE_area_find_region_type(&area, RGN_TYPE_UI);
+  const ScrArea &area = *CTX_wm_area(C);
+  const ARegion &region = *CTX_wm_region(C);
+  const ARegion &sidebar = *BKE_area_find_region_type(&area, RGN_TYPE_UI);
 
   tree.ensure_topology_cache();
 
@@ -800,9 +802,9 @@ static void position_viewer_node(const bContext &C,
   viewer_node.ui_order = tree.all_nodes().size();
   tree_draw_order_update(tree);
 
-  const bool is_new_viewer_node = BLI_rctf_size_x(&viewer_node.runtime->draw_bounds) == 0;
+  const bool is_new_viewer_node = BLI_rctf_size_x(viewer_node.runtime->draw_bounds) == 0;
   if (!is_new_viewer_node &&
-      BLI_rctf_inside_rctf(&region_bounds, &viewer_node.runtime->draw_bounds) &&
+      BLI_rctf_inside_rctf(region_bounds, viewer_node.runtime->draw_bounds) &&
       viewer_node.runtime->draw_bounds.xmin > node_to_view.runtime->draw_bounds.xmax)
   {
     /* Stay at the old viewer position when the viewer node is still in view and on the right side
@@ -814,10 +816,10 @@ static void position_viewer_node(const bContext &C,
   const float default_padding_y = 10;
   const float viewer_width = is_new_viewer_node ?
                                  viewer_node.width * UI_SCALE_FAC :
-                                 BLI_rctf_size_x(&viewer_node.runtime->draw_bounds);
+                                 BLI_rctf_size_x(viewer_node.runtime->draw_bounds);
   const float viewer_height = is_new_viewer_node ?
                                   100 * UI_SCALE_FAC :
-                                  BLI_rctf_size_y(&viewer_node.runtime->draw_bounds);
+                                  BLI_rctf_size_y(viewer_node.runtime->draw_bounds);
 
   const float2 main_candidate{node_to_view.runtime->draw_bounds.xmax + default_padding_x,
                               node_to_view.runtime->draw_bounds.ymax + viewer_height +
@@ -834,13 +836,13 @@ static void position_viewer_node(const bContext &C,
     candidate.ymin = candidate_pos.y - viewer_height;
     candidate.ymax = candidate_pos.y;
 
-    if (!BLI_rctf_inside_rctf(&region_bounds, &candidate)) {
+    if (!BLI_rctf_inside_rctf(region_bounds, candidate)) {
       /* Avoid moving viewer outside of visible region. */
       continue;
     }
 
     rctf padded_candidate = candidate;
-    BLI_rctf_pad(&padded_candidate, default_padding_x - 1, default_padding_y - 1);
+    BLI_rctf_pad(padded_candidate, default_padding_x - 1, default_padding_y - 1);
 
     const bNode *overlapping_node = find_overlapping_node(
         tree, padded_candidate, {&viewer_node, &node_to_view});
@@ -878,7 +880,7 @@ static int view_socket(const bContext &C,
 
   /* Try to reactivate existing viewer connection. */
   for (bNodeLink *link : bsocket_to_view.directly_linked_links()) {
-    bNodeSocket &target_socket = *link->tosock;
+    const bNodeSocket &target_socket = *link->tosock;
     bNode &target_node = *link->tonode;
     if (is_viewer_socket(target_socket) && ELEM(viewer_node, nullptr, &target_node)) {
       finalize_viewer_link(C, snode, target_node, *link);
@@ -897,10 +899,10 @@ static int view_socket(const bContext &C,
   }
   if (viewer_node == nullptr) {
     const float2 socket_location = bsocket_to_view.runtime->location;
-    const int viewer_type = get_default_viewer_type(&C);
+    const int viewer_type = get_default_viewer_type(C);
     const float2 location{socket_location.x / UI_SCALE_FAC + 100,
                           socket_location.y / UI_SCALE_FAC};
-    viewer_node = add_static_node(C, viewer_type, location);
+    viewer_node = &add_static_node(C, viewer_type, location);
   }
 
   bNodeSocket *viewer_bsocket = node_link_viewer_get_socket(btree, *viewer_node, bsocket_to_view);
@@ -923,7 +925,7 @@ static int view_socket(const bContext &C,
   else {
     viewer_link->fromnode = &bnode_to_view;
     viewer_link->fromsock = &bsocket_to_view;
-    BKE_ntree_update_tag_link_changed(&btree);
+    BKE_ntree_update_tag_link_changed(btree);
   }
   finalize_viewer_link(C, snode, *viewer_node, *viewer_link);
   position_viewer_node(C, btree, *viewer_node, bnode_to_view);
@@ -932,9 +934,9 @@ static int view_socket(const bContext &C,
 
 static int node_link_viewer(const bContext &C, bNode &bnode_to_view, bNodeSocket *bsocket_to_view)
 {
-  SpaceNode &snode = *CTX_wm_space_node(&C);
-  bNodeTree *btree = snode.edittree;
-  btree->ensure_topology_cache();
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  bNodeTree &btree = *snode.edittree;
+  btree.ensure_topology_cache();
 
   if (bsocket_to_view == nullptr) {
     bsocket_to_view = determine_socket_to_view(bnode_to_view);
@@ -948,7 +950,7 @@ static int node_link_viewer(const bContext &C, bNode &bnode_to_view, bNodeSocket
     return OPERATOR_CANCELLED;
   }
 
-  return view_socket(C, snode, *btree, bnode_to_view, *bsocket_to_view);
+  return view_socket(C, snode, btree, bnode_to_view, *bsocket_to_view);
 }
 
 /** \} */
@@ -961,14 +963,14 @@ static int node_link_viewer(const bContext &C, bNode &bnode_to_view, bNodeSocket
 
 static wmOperatorStatus node_active_link_viewer_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNode *node = bke::node_get_active(*snode.edittree);
 
   if (!node) {
     return OPERATOR_CANCELLED;
   }
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   bNodeSocket *socket_to_view = nullptr;
   for (bNodeSocket &socket : node->outputs) {
@@ -992,12 +994,12 @@ static bool node_active_link_viewer_poll(bContext *C)
   if (!ED_operator_node_editable(C)) {
     return false;
   }
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
   if (ED_node_is_compositor(snode)) {
     return true;
   }
   if (ED_node_is_geometry(snode)) {
-    if (snode->node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
+    if (snode.node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
       /* The viewer node is not supported in the "Tool" context. */
       return false;
     }
@@ -1087,18 +1089,17 @@ static bool need_drag_link_tooltip(const bNodeTree &node_tree, const bNodeLinkDr
 
 static void draw_draglink_tooltip(const bContext * /*C*/, ARegion * /*region*/, void *arg)
 {
-  bNodeLinkDrag *nldrag = static_cast<bNodeLinkDrag *>(arg);
+  const bNodeLinkDrag &nldrag = *static_cast<bNodeLinkDrag *>(arg);
 
   uchar text_col[4];
   ui::theme::get_color_4ubv(TH_TEXT, text_col);
 
   const int padding = 4 * UI_SCALE_FAC;
-  const float x = nldrag->in_out == SOCK_IN ? nldrag->cursor[0] - 3.3f * padding :
-                                              nldrag->cursor[0];
-  const float y = nldrag->cursor[1] - 2.0f * UI_SCALE_FAC;
+  const float x = nldrag.in_out == SOCK_IN ? nldrag.cursor[0] - 3.3f * padding : nldrag.cursor[0];
+  const float y = nldrag.cursor[1] - 2.0f * UI_SCALE_FAC;
 
-  const bool new_link = nldrag->in_out == nldrag->start_socket->in_out;
-  const bool swap_links = nldrag->swap_links;
+  const bool new_link = nldrag.in_out == nldrag.start_socket->in_out;
+  const bool swap_links = nldrag.swap_links;
 
   const int icon = !swap_links ? ICON_ADD : (new_link ? ICON_ANIM : ICON_UV_SYNC_SELECT);
 
@@ -1110,14 +1111,14 @@ static void draw_draglink_tooltip_activate(const ARegion &region, bNodeLinkDrag 
 {
   if (nldrag.draw_handle == nullptr) {
     nldrag.draw_handle = ED_region_draw_cb_activate(
-        region.runtime->type, draw_draglink_tooltip, &nldrag, REGION_DRAW_POST_PIXEL);
+        *region.runtime->type, draw_draglink_tooltip, &nldrag, REGION_DRAW_POST_PIXEL);
   }
 }
 
 static void draw_draglink_tooltip_deactivate(const ARegion &region, bNodeLinkDrag &nldrag)
 {
   if (nldrag.draw_handle) {
-    ED_region_draw_cb_exit(region.runtime->type, nldrag.draw_handle);
+    ED_region_draw_cb_exit(*region.runtime->type, nldrag.draw_handle);
     nldrag.draw_handle = nullptr;
   }
 }
@@ -1125,7 +1126,7 @@ static void draw_draglink_tooltip_deactivate(const ARegion &region, bNodeLinkDra
 static int node_socket_count_links(const bNodeTree &ntree, const bNodeSocket &socket)
 {
   int count = 0;
-  for (bNodeLink &link : ntree.links) {
+  for (const bNodeLink &link : ntree.links) {
     if (ELEM(&socket, link.fromsock, link.tosock)) {
       count++;
     }
@@ -1135,15 +1136,15 @@ static int node_socket_count_links(const bNodeTree &ntree, const bNodeSocket &so
 
 static bNodeSocket *node_find_linkable_socket(const bNodeTree &ntree,
                                               const bNode *node,
-                                              bNodeSocket *socket_to_match)
+                                              bNodeSocket &socket_to_match)
 {
-  bNodeSocket *first_socket = socket_to_match->in_out == SOCK_IN ? node->inputs.first() :
-                                                                   node->outputs.first();
+  bNodeSocket *first_socket = socket_to_match.in_out == SOCK_IN ? node->inputs.first() :
+                                                                  node->outputs.first();
 
-  bNodeSocket *socket = socket_to_match->next ? socket_to_match->next : first_socket;
-  while (socket != socket_to_match) {
+  bNodeSocket *socket = socket_to_match.next ? socket_to_match.next : first_socket;
+  while (socket != &socket_to_match) {
     if (socket->is_visible()) {
-      const bool sockets_are_compatible = socket->typeinfo == socket_to_match->typeinfo;
+      const bool sockets_are_compatible = socket->typeinfo == socket_to_match.typeinfo;
       if (sockets_are_compatible) {
         const int link_count = node_socket_count_links(ntree, *socket);
         const bool socket_has_capacity = link_count < bke::node_socket_link_limit(*socket);
@@ -1160,23 +1161,23 @@ static bNodeSocket *node_find_linkable_socket(const bNodeTree &ntree,
   return nullptr;
 }
 
-static void displace_links(bNodeTree *ntree, const bNode *node, bNodeLink *inserted_link)
+static void displace_links(bNodeTree &ntree, const bNode *node, bNodeLink &inserted_link)
 {
-  bNodeSocket *linked_socket = node == inserted_link->tonode ? inserted_link->tosock :
-                                                               inserted_link->fromsock;
-  bNodeSocket *replacement_socket = node_find_linkable_socket(*ntree, node, linked_socket);
+  bNodeSocket &linked_socket = *(node == inserted_link.tonode ? inserted_link.tosock :
+                                                                inserted_link.fromsock);
+  bNodeSocket *replacement_socket = node_find_linkable_socket(ntree, node, linked_socket);
 
-  if (linked_socket->is_input()) {
-    BLI_assert(!linked_socket->is_multi_input());
-    ntree->ensure_topology_cache();
+  if (linked_socket.is_input()) {
+    BLI_assert(!linked_socket.is_multi_input());
+    ntree.ensure_topology_cache();
 
-    if (linked_socket->directly_linked_links().is_empty()) {
+    if (linked_socket.directly_linked_links().is_empty()) {
       return;
     }
-    bNodeLink *displaced_link = linked_socket->directly_linked_links().first();
+    bNodeLink *displaced_link = linked_socket.directly_linked_links().first();
 
     if (!replacement_socket) {
-      bke::node_remove_link(ntree, *displaced_link);
+      bke::node_remove_link(&ntree, *displaced_link);
       return;
     }
 
@@ -1184,13 +1185,13 @@ static void displace_links(bNodeTree *ntree, const bNode *node, bNodeLink *inser
 
     if (replacement_socket->is_multi_input()) {
       /* Check for duplicate links when linking to multi input sockets. */
-      for (bNodeLink *existing_link : replacement_socket->runtime->directly_linked_links) {
+      for (const bNodeLink *existing_link : replacement_socket->runtime->directly_linked_links) {
         if (existing_link->fromsock == displaced_link->fromsock) {
-          bke::node_remove_link(ntree, *displaced_link);
+          bke::node_remove_link(&ntree, *displaced_link);
           return;
         }
       }
-      const int multi_input_sort_id = node_socket_count_links(*ntree, *replacement_socket) - 1;
+      const int multi_input_sort_id = node_socket_count_links(ntree, *replacement_socket) - 1;
       displaced_link->multi_input_sort_id = multi_input_sort_id;
     }
 
@@ -1198,14 +1199,14 @@ static void displace_links(bNodeTree *ntree, const bNode *node, bNodeLink *inser
     return;
   }
 
-  for (bNodeLink &link : ntree->links.items_mutable()) {
-    if (link.fromsock == linked_socket) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
+    if (link.fromsock == &linked_socket) {
       if (replacement_socket) {
         link.fromsock = replacement_socket;
         BKE_ntree_update_tag_link_changed(ntree);
       }
       else {
-        bke::node_remove_link(ntree, link);
+        bke::node_remove_link(&ntree, link);
         BKE_ntree_update_tag_link_removed(ntree);
       }
     }
@@ -1219,16 +1220,16 @@ static void node_displace_existing_links(bNodeLinkDrag &nldrag, bNodeTree &ntree
     return;
   }
   if (nldrag.start_socket->is_input()) {
-    displace_links(&ntree, link.fromnode, &link);
+    displace_links(ntree, link.fromnode, link);
   }
   else {
-    displace_links(&ntree, link.tonode, &link);
+    displace_links(ntree, link.tonode, link);
   }
 }
 
 static void node_swap_links(bNodeLinkDrag &nldrag, bNodeTree &ntree)
 {
-  bNodeSocket &linked_socket = *nldrag.hovered_socket;
+  const bNodeSocket &linked_socket = *nldrag.hovered_socket;
   bNodeSocket *start_socket = nldrag.start_socket;
   bNode *start_node = nldrag.start_node;
 
@@ -1262,12 +1263,12 @@ static void node_swap_links(bNodeLinkDrag &nldrag, bNodeTree &ntree)
     }
   }
 
-  BKE_ntree_update_tag_link_changed(&ntree);
+  BKE_ntree_update_tag_link_changed(ntree);
 }
 
-static void node_remove_existing_links_if_needed(bNodeLinkDrag &nldrag, bNodeTree &ntree)
+static void node_remove_existing_links_if_needed(const bNodeLinkDrag &nldrag, bNodeTree &ntree)
 {
-  bNodeSocket &linked_socket = *nldrag.hovered_socket;
+  const bNodeSocket &linked_socket = *nldrag.hovered_socket;
 
   int link_count = node_socket_count_links(ntree, linked_socket);
   const int link_limit = bke::node_socket_link_limit(linked_socket);
@@ -1313,9 +1314,9 @@ static void node_remove_existing_links_if_needed(bNodeLinkDrag &nldrag, bNodeTre
 
 static void add_dragged_links_to_tree(bContext &C, bNodeLinkDrag &nldrag)
 {
-  Main *bmain = CTX_data_main(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  SpaceNode &snode = *CTX_wm_space_node(&C);
+  Main &bmain = *CTX_data_main(&C);
+  ARegion &region = *CTX_wm_region(C);
+  SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &ntree = *snode.edittree;
 
   /* Handle node links already occupying the socket. */
@@ -1344,47 +1345,47 @@ static void add_dragged_links_to_tree(bContext &C, bNodeLinkDrag &nldrag)
 
     /* Before actually adding the link let nodes perform special link insertion handling. */
 
-    bNodeLink *new_link = MEM_new<bNodeLink>(__func__, link);
+    bNodeLink &new_link = *MEM_new<bNodeLink>(__func__, link);
     if (link.fromnode->typeinfo->insert_link) {
-      bke::NodeInsertLinkParams params{ntree, *link.fromnode, *new_link, &C};
+      bke::NodeInsertLinkParams params{ntree, *link.fromnode, new_link, &C};
       if (!link.fromnode->typeinfo->insert_link(params)) {
-        MEM_delete(new_link);
+        MEM_delete(&new_link);
         continue;
       }
     }
     if (link.tonode->typeinfo->insert_link) {
-      bke::NodeInsertLinkParams params{ntree, *link.tonode, *new_link, &C};
+      bke::NodeInsertLinkParams params{ntree, *link.tonode, new_link, &C};
       if (!link.tonode->typeinfo->insert_link(params)) {
-        MEM_delete(new_link);
+        MEM_delete(&new_link);
         continue;
       }
     }
 
-    BLI_addtail(&ntree.links, new_link);
-    BKE_ntree_update_tag_link_added(&ntree, new_link);
+    BLI_addtail(&ntree.links, &new_link);
+    BKE_ntree_update_tag_link_added(ntree, new_link);
   }
 
-  BKE_main_ensure_invariants(*bmain, ntree.id);
+  BKE_main_ensure_invariants(bmain, ntree.id);
 
   /* Ensure drag-link tool-tip is disabled. */
   draw_draglink_tooltip_deactivate(region, nldrag);
 
   ED_workspace_status_text(&C, nullptr);
   ED_region_tag_redraw(&region);
-  clear_picking_highlight(&snode.edittree->links);
+  clear_picking_highlight(snode.edittree->links);
 
   snode.runtime->linkdrag.reset();
 }
 
 static void node_link_cancel(bContext *C, wmOperator *op)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  bNodeTree &ntree = *snode->edittree;
-  bNodeLinkDrag *nldrag = static_cast<bNodeLinkDrag *>(op->customdata);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  bNodeTree &ntree = *snode.edittree;
+  bNodeLinkDrag &nldrag = *static_cast<bNodeLinkDrag *>(op->customdata);
 
   /* Restore pre-existing links. */
-  for (bNodeLink &link : nldrag->links) {
-    if (nldrag->start_socket->is_output() && nldrag->in_out == SOCK_OUT) {
+  for (bNodeLink &link : nldrag.links) {
+    if (nldrag.start_socket->is_output() && nldrag.in_out == SOCK_OUT) {
       /* Dragged from output socket (to create a new link), nothing to restore. */
       continue;
     }
@@ -1392,19 +1393,19 @@ static void node_link_cancel(bContext *C, wmOperator *op)
     bNode *fromnode = nullptr, *tonode = nullptr;
     bNodeSocket *fromsock = nullptr, *tosock = nullptr;
 
-    if (nldrag->start_socket->is_output() && nldrag->in_out == SOCK_IN) {
+    if (nldrag.start_socket->is_output() && nldrag.in_out == SOCK_IN) {
       /* Existing, disconnected (from output socket) link, fixed on an input socket. */
-      fromnode = nldrag->start_node;
-      fromsock = nldrag->start_socket;
+      fromnode = nldrag.start_node;
+      fromsock = nldrag.start_socket;
       tonode = link.tonode;
       tosock = link.tosock;
     }
-    else if (nldrag->start_socket->is_input() && nldrag->in_out == SOCK_OUT) {
+    else if (nldrag.start_socket->is_input() && nldrag.in_out == SOCK_OUT) {
       /* Existing, disconnected (from input socket) link, fixed on an output socket. */
       fromnode = link.fromnode;
       fromsock = link.fromsock;
-      tonode = nldrag->start_node;
-      tosock = nldrag->start_socket;
+      tonode = nldrag.start_node;
+      tosock = nldrag.start_socket;
     }
 
     if (ELEM(nullptr, fromnode, fromsock, tonode, tosock)) {
@@ -1420,7 +1421,7 @@ static void node_link_cancel(bContext *C, wmOperator *op)
       link_restored.multi_input_sort_id = link.multi_input_sort_id;
       /* When drag-disconnected from input socket, order from other links will
        * have changed, so update sort IDs to prevent invalid cases later on. */
-      if (nldrag->start_socket->is_input()) {
+      if (nldrag.start_socket->is_input()) {
         for (bNodeLink *other_link : tosock->directly_linked_links()) {
           if (other_link == &link_restored) {
             continue;
@@ -1448,18 +1449,18 @@ static void node_link_cancel(bContext *C, wmOperator *op)
     }
   }
 
-  draw_draglink_tooltip_deactivate(*CTX_wm_region(C), *nldrag);
-  view2d_edge_pan_cancel(C, &nldrag->pan_data);
-  snode->runtime->linkdrag.reset();
-  clear_picking_highlight(&snode->edittree->links);
-  BKE_ntree_update_tag_link_changed(snode->edittree);
-  BKE_main_ensure_invariants(*CTX_data_main(C), snode->edittree->id);
+  draw_draglink_tooltip_deactivate(*CTX_wm_region(*C), nldrag);
+  view2d_edge_pan_cancel(C, nldrag.pan_data);
+  snode.runtime->linkdrag.reset();
+  clear_picking_highlight(snode.edittree->links);
+  BKE_ntree_update_tag_link_changed(*snode.edittree);
+  BKE_main_ensure_invariants(*CTX_data_main(C), snode.edittree->id);
 }
 
-static void node_link_find_socket(bContext &C, wmOperator &op, const float2 &cursor)
+static void node_link_find_socket(const bContext &C, wmOperator &op, const float2 &cursor)
 {
-  SpaceNode &snode = *CTX_wm_space_node(&C);
-  ARegion &region = *CTX_wm_region(&C);
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  const ARegion &region = *CTX_wm_region(C);
   bNodeLinkDrag &nldrag = *static_cast<bNodeLinkDrag *>(op.customdata);
 
   if (nldrag.in_out == SOCK_OUT) {
@@ -1473,8 +1474,8 @@ static void node_link_find_socket(bContext &C, wmOperator &op, const float2 &cur
         }
 
         /* Skip if tsock is already linked with this output. */
-        bNodeLink *existing_link_connected_to_fromsock = nullptr;
-        for (bNodeLink &existing_link : snode.edittree->links) {
+        const bNodeLink *existing_link_connected_to_fromsock = nullptr;
+        for (const bNodeLink &existing_link : snode.edittree->links) {
           if (existing_link.fromsock == link.fromsock && existing_link.tosock == tsock) {
             existing_link_connected_to_fromsock = &existing_link;
             break;
@@ -1542,7 +1543,7 @@ enum class NodeLinkAction : int {
   Confirm = 3,
 };
 
-wmKeyMap *node_link_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *node_link_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {int(NodeLinkAction::Begin), "BEGIN", 0, "Drag Node-link", ""},
@@ -1559,7 +1560,7 @@ wmKeyMap *node_link_modal_keymap(wmKeyConfig *keyconf)
     return nullptr;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Node Link Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Node Link Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "NODE_OT_link");
 
@@ -1569,13 +1570,13 @@ wmKeyMap *node_link_modal_keymap(wmKeyConfig *keyconf)
 static wmOperatorStatus node_link_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   bNodeLinkDrag &nldrag = *static_cast<bNodeLinkDrag *>(op->customdata);
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
-  view2d_edge_pan_apply_event(C, &nldrag.pan_data, event);
+  view2d_edge_pan_apply_event(C, &nldrag.pan_data, *event);
 
   float2 cursor;
-  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &cursor.x, &cursor.y);
+  ui::view2d_region_to_view(&region.v2d, event->mval[0], event->mval[1], &cursor.x, &cursor.y);
   nldrag.cursor[0] = event->mval[0];
   nldrag.cursor[1] = event->mval[1];
 
@@ -1618,14 +1619,14 @@ static wmOperatorStatus node_link_modal(bContext *C, wmOperator *op, const wmEve
     }
     else {
       node_link_find_socket(*C, *op, cursor);
-      ED_region_tag_redraw(region);
+      ED_region_tag_redraw(&region);
     }
 
     if (need_drag_link_tooltip(*snode.edittree, nldrag)) {
-      draw_draglink_tooltip_activate(*region, nldrag);
+      draw_draglink_tooltip_activate(region, nldrag);
     }
     else {
-      draw_draglink_tooltip_deactivate(*region, nldrag);
+      draw_draglink_tooltip_deactivate(region, nldrag);
     }
   }
 
@@ -1643,7 +1644,7 @@ static void remove_unavailable_links(bNodeTree &tree, bNodeSocket &socket)
   }
 }
 
-static std::unique_ptr<bNodeLinkDrag> node_link_init(ARegion &region,
+static std::unique_ptr<bNodeLinkDrag> node_link_init(const ARegion &region,
                                                      SpaceNode &snode,
                                                      const float2 cursor,
                                                      const bool detach)
@@ -1711,7 +1712,7 @@ static std::unique_ptr<bNodeLinkDrag> node_link_init(ARegion &region,
         bke::node_remove_link(snode.edittree, *link_to_pick);
 
         /* Send changed event to original link->tonode. */
-        BKE_ntree_update_tag_node_property(snode.edittree, &node);
+        BKE_ntree_update_tag_node_property(*snode.edittree, node);
       }
     }
     else {
@@ -1727,31 +1728,31 @@ static std::unique_ptr<bNodeLinkDrag> node_link_init(ARegion &region,
 
 static wmOperatorStatus node_link_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  ARegion &region = *CTX_wm_region(C);
+  const Main &bmain = *CTX_data_main(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   bool detach = RNA_boolean_get(op->ptr, "detach");
 
   int2 mval;
-  WM_event_drag_start_mval(event, &region, mval);
+  WM_event_drag_start_mval(*event, region, mval);
 
   float2 cursor;
   ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &cursor[0], &cursor[1]);
   RNA_float_set_array(op->ptr, "drag_start", cursor);
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), &bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
 
   std::unique_ptr<bNodeLinkDrag> nldrag = node_link_init(region, snode, cursor, detach);
   if (!nldrag) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  view2d_edge_pan_operator_init(C, &nldrag->pan_data, op);
+  view2d_edge_pan_operator_init(C, &nldrag->pan_data, *op);
 
   /* Add icons at the cursor when the link is dragged in empty space. */
   if (need_drag_link_tooltip(*snode.edittree, *nldrag)) {
-    draw_draglink_tooltip_activate(*CTX_wm_region(C), *nldrag);
+    draw_draglink_tooltip_activate(*CTX_wm_region(*C), *nldrag);
   }
   snode.runtime->linkdrag = std::move(nldrag);
   op->customdata = snode.runtime->linkdrag.get();
@@ -1789,7 +1790,7 @@ void NODE_OT_link(wmOperatorType *ot)
                       -UI_PRECISION_FLOAT_MAX,
                       UI_PRECISION_FLOAT_MAX);
 
-  ui::view2d_edge_pan_operator_properties_ex(ot,
+  ui::view2d_edge_pan_operator_properties_ex(*ot,
                                              NODE_EDGE_PAN_INSIDE_PAD,
                                              NODE_EDGE_PAN_OUTSIDE_PAD,
                                              NODE_EDGE_PAN_SPEED_RAMP,
@@ -1808,11 +1809,11 @@ void NODE_OT_link(wmOperatorType *ot)
 static wmOperatorStatus node_make_link_exec(bContext *C, wmOperator *op)
 {
   Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &node_tree = *snode.edittree;
   const bool replace = RNA_boolean_get(op->ptr, "replace");
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), &bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
 
   snode_autoconnect(*C, snode, true, replace);
 
@@ -1852,9 +1853,9 @@ void NODE_OT_link_make(wmOperatorType *ot)
 
 static wmOperatorStatus cut_links_exec(bContext *C, wmOperator *op)
 {
-  Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  const ARegion &region = *CTX_wm_region(C);
+  const Main &bmain = *CTX_data_main(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   Vector<float2> path;
   RNA_BEGIN (op->ptr, itemptr, "path") {
@@ -1875,7 +1876,7 @@ static wmOperatorStatus cut_links_exec(bContext *C, wmOperator *op)
 
   bool found = false;
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), &bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
 
   bNodeTree &node_tree = *snode.edittree;
   node_tree.ensure_topology_cache();
@@ -1890,7 +1891,7 @@ static wmOperatorStatus cut_links_exec(bContext *C, wmOperator *op)
 
       if (!found) {
         /* TODO(sergey): Why did we kill jobs twice? */
-        ED_preview_kill_jobs(CTX_wm_manager(C), &bmain);
+        ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
         found = true;
       }
       links_to_remove.add(&link);
@@ -1960,9 +1961,9 @@ bool all_links_muted(const bNodeSocket &socket)
 
 static wmOperatorStatus mute_links_exec(bContext *C, wmOperator *op)
 {
-  Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  const ARegion &region = *CTX_wm_region(C);
+  const Main &bmain = *CTX_data_main(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const ARegion &region = *CTX_wm_region(*C);
   bNodeTree &ntree = *snode.edittree;
 
   Vector<float2> path;
@@ -1982,7 +1983,7 @@ static wmOperatorStatus mute_links_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), &bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
 
   ntree.ensure_topology_cache();
 
@@ -2012,12 +2013,12 @@ static wmOperatorStatus mute_links_exec(bContext *C, wmOperator *op)
       Stack<bNodeLink *> links;
       links.push_multiple(link->tonode->output_socket(0).directly_linked_links());
       while (!links.is_empty()) {
-        bNodeLink *link = links.pop();
-        bke::node_link_set_mute(ntree, *link, muted);
-        if (!link->tonode->is_reroute()) {
+        bNodeLink &link = *links.pop();
+        bke::node_link_set_mute(ntree, link, muted);
+        if (!link.tonode->is_reroute()) {
           continue;
         }
-        links.push_multiple(link->tonode->output_socket(0).directly_linked_links());
+        links.push_multiple(link.tonode->output_socket(0).directly_linked_links());
       }
     }
     /* Propagate mute status upstream past reroutes, but only if all outputs are muted. */
@@ -2026,13 +2027,13 @@ static wmOperatorStatus mute_links_exec(bContext *C, wmOperator *op)
         Stack<bNodeLink *> links;
         links.push_multiple(link->fromnode->input_socket(0).directly_linked_links());
         while (!links.is_empty()) {
-          bNodeLink *link = links.pop();
-          bke::node_link_set_mute(ntree, *link, muted);
-          if (!link->fromnode->is_reroute()) {
+          bNodeLink &link = *links.pop();
+          bke::node_link_set_mute(ntree, link, muted);
+          if (!link.fromnode->is_reroute()) {
             continue;
           }
-          if (!muted || all_links_muted(*link->fromsock)) {
-            links.push_multiple(link->fromnode->input_socket(0).directly_linked_links());
+          if (!muted || all_links_muted(*link.fromsock)) {
+            links.push_multiple(link.fromnode->input_socket(0).directly_linked_links());
           }
         }
       }
@@ -2076,12 +2077,12 @@ void NODE_OT_links_mute(wmOperatorType *ot)
 
 static wmOperatorStatus detach_links_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
 
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
-  for (bNode *node : ntree.all_nodes()) {
+  for (const bNode *node : ntree.all_nodes()) {
     if (node->is_selected()) {
       bke::node_internal_relink(ntree, *node);
     }
@@ -2113,7 +2114,7 @@ void NODE_OT_links_detach(wmOperatorType *ot)
 
 static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
   bNode *frame = bke::node_get_active(ntree);
   if (!frame || !frame->is_frame()) {
@@ -2131,7 +2132,7 @@ static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator * /*op*/)
   }
 
   tree_draw_order_update(ntree);
-  WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | ND_DISPLAY, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2165,12 +2166,12 @@ struct NodeJoinState {
 static void node_join_attach_recursive(bNodeTree &ntree,
                                        MutableSpan<NodeJoinState> join_states,
                                        bNode *node,
-                                       bNode *frame,
+                                       bNode &frame,
                                        const VectorSet<bNode *> &selected_nodes)
 {
   join_states[node->index()].done = true;
 
-  if (node == frame) {
+  if (node == &frame) {
     join_states[node->index()].descendent = true;
   }
   else if (node->parent) {
@@ -2186,12 +2187,12 @@ static void node_join_attach_recursive(bNodeTree &ntree,
     else if (selected_nodes.contains(node)) {
       /* if parent is not an descendant of the frame, reattach the node */
       bke::node_detach_node(ntree, *node);
-      bke::node_attach_node(ntree, *node, *frame);
+      bke::node_attach_node(ntree, *node, frame);
       join_states[node->index()].descendent = true;
     }
   }
   else if (selected_nodes.contains(node)) {
-    bke::node_attach_node(ntree, *node, *frame);
+    bke::node_attach_node(ntree, *node, frame);
     join_states[node->index()].descendent = true;
   }
 }
@@ -2238,14 +2239,14 @@ bNode *find_common_parent_node(const Span<bNode *> nodes)
 static wmOperatorStatus node_join_in_frame_exec(bContext *C, wmOperator * /*op*/)
 {
   Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
 
   const VectorSet<bNode *> selected_nodes = get_selected_nodes(ntree);
 
-  bNode *frame_node = add_static_node(*C, NODE_FRAME, snode.runtime->cursor);
-  bke::node_set_active(ntree, *frame_node);
-  frame_node->parent = find_common_parent_node(selected_nodes.as_span());
+  bNode &frame_node = add_static_node(*C, NODE_FRAME, snode.runtime->cursor);
+  bke::node_set_active(ntree, frame_node);
+  frame_node.parent = find_common_parent_node(selected_nodes.as_span());
 
   ntree.ensure_topology_cache();
 
@@ -2259,7 +2260,7 @@ static wmOperatorStatus node_join_in_frame_exec(bContext *C, wmOperator * /*op*/
 
   tree_draw_order_update(ntree);
   BKE_main_ensure_invariants(bmain, snode.edittree->id);
-  WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | ND_DISPLAY, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2268,18 +2269,18 @@ static wmOperatorStatus node_join_in_frame_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
 
   /* Convert mouse coordinates to v2d space. */
-  ui::view2d_region_to_view(&region->v2d,
+  ui::view2d_region_to_view(&region.v2d,
                             event->mval[0],
                             event->mval[1],
-                            &snode->runtime->cursor[0],
-                            &snode->runtime->cursor[1]);
+                            &snode.runtime->cursor[0],
+                            &snode.runtime->cursor[1]);
 
-  snode->runtime->cursor[0] /= UI_SCALE_FAC;
-  snode->runtime->cursor[1] /= UI_SCALE_FAC;
+  snode.runtime->cursor[0] /= UI_SCALE_FAC;
+  snode.runtime->cursor[1] /= UI_SCALE_FAC;
 
   return node_join_in_frame_exec(C, op);
 }
@@ -2355,7 +2356,7 @@ static void join_group_inputs(bNodeTree &tree, VectorSet<bNode *> group_inputs, 
         link->fromsock = &new_socket;
         link->fromnode = main_node;
         keep_socket = true;
-        BKE_ntree_update_tag_link_changed(&tree);
+        BKE_ntree_update_tag_link_changed(tree);
       }
       if (keep_socket) {
         new_socket.flag &= ~SOCK_HIDDEN;
@@ -2373,7 +2374,7 @@ static void join_group_inputs(bNodeTree &tree, VectorSet<bNode *> group_inputs, 
 static wmOperatorStatus node_join_nodes_exec(bContext *C, wmOperator *op)
 {
   Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
 
   bNode *active_node = bke::node_get_active(ntree);
@@ -2394,7 +2395,7 @@ static wmOperatorStatus node_join_nodes_exec(bContext *C, wmOperator *op)
   }
 
   BKE_main_ensure_invariants(bmain, snode.edittree->id);
-  WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | ND_DISPLAY, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2417,7 +2418,9 @@ void NODE_OT_join_nodes(wmOperatorType *ot)
 /** \name Attach Operator
  * \{ */
 
-static bNode *node_find_frame_to_attach(ARegion &region, bNodeTree &ntree, const int2 mouse_xy)
+static bNode *node_find_frame_to_attach(const ARegion &region,
+                                        bNodeTree &ntree,
+                                        const int2 mouse_xy)
 {
   /* convert mouse coordinates to v2d space */
   float2 cursor;
@@ -2428,7 +2431,7 @@ static bNode *node_find_frame_to_attach(ARegion &region, bNodeTree &ntree, const
     if (!frame->is_frame() || frame->is_selected()) {
       continue;
     }
-    if (BLI_rctf_isect_pt_v(&frame->runtime->draw_bounds, cursor)) {
+    if (BLI_rctf_isect_pt_v(frame->runtime->draw_bounds, cursor)) {
       return frame;
     }
   }
@@ -2458,8 +2461,8 @@ static bool can_attach_node_to_frame(const bNode &node, const bNode &frame)
 
 static wmOperatorStatus node_attach_invoke(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
-  ARegion &region = *CTX_wm_region(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
   bNode *frame = node_find_frame_to_attach(region, ntree, event->mval);
   if (frame == nullptr) {
@@ -2483,7 +2486,7 @@ static wmOperatorStatus node_attach_invoke(bContext *C, wmOperator * /*op*/, con
 
   if (changed) {
     tree_draw_order_update(ntree);
-    WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+    WM_event_add_notifier(*C, NC_NODE | ND_DISPLAY, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -2514,35 +2517,35 @@ struct NodeDetachstate {
 
 static void node_detach_recursive(bNodeTree &ntree,
                                   MutableSpan<NodeDetachstate> detach_states,
-                                  bNode *node)
+                                  bNode &node)
 {
-  detach_states[node->index()].done = true;
+  detach_states[node.index()].done = true;
 
-  if (node->parent) {
+  if (node.parent) {
     /* Call recursively. */
-    if (!detach_states[node->parent->index()].done) {
-      node_detach_recursive(ntree, detach_states, node->parent);
+    if (!detach_states[node.parent->index()].done) {
+      node_detach_recursive(ntree, detach_states, *node.parent);
     }
 
     /* In any case: if the parent is a descendant, so is the child. */
-    if (detach_states[node->parent->index()].descendent) {
-      detach_states[node->index()].descendent = true;
+    if (detach_states[node.parent->index()].descendent) {
+      detach_states[node.index()].descendent = true;
     }
-    else if (node->is_selected()) {
+    else if (node.is_selected()) {
       /* If parent is not a descendant of a selected node, detach. */
-      bke::node_detach_node(ntree, *node);
-      detach_states[node->index()].descendent = true;
+      bke::node_detach_node(ntree, node);
+      detach_states[node.index()].descendent = true;
     }
   }
-  else if (node->is_selected()) {
-    detach_states[node->index()].descendent = true;
+  else if (node.is_selected()) {
+    detach_states[node.index()].descendent = true;
   }
 }
 
 /* Detach the root nodes in the current selection. */
 static wmOperatorStatus node_detach_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &ntree = *snode.edittree;
 
   Array<NodeDetachstate> detach_states(ntree.all_nodes().size(), NodeDetachstate{false, false});
@@ -2550,12 +2553,12 @@ static wmOperatorStatus node_detach_exec(bContext *C, wmOperator * /*op*/)
   /* Detach nodes recursively. Relative order is preserved here. */
   for (bNode *node : ntree.all_nodes()) {
     if (!detach_states[node->index()].done) {
-      node_detach_recursive(ntree, detach_states, node);
+      node_detach_recursive(ntree, detach_states, *node);
     }
   }
 
   tree_draw_order_update(ntree);
-  WM_event_add_notifier(C, NC_NODE | ND_DISPLAY, nullptr);
+  WM_event_add_notifier(*C, NC_NODE | ND_DISPLAY, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2684,8 +2687,7 @@ void node_insert_on_link_flags_set(SpaceNode &snode,
      * segment. */
     for (int i = 0; i < NODE_LINK_RESOL; i++) {
       /* Check if the node rectangle intersects the line from this point to next one. */
-      if (BLI_rctf_isect_segment(&node_to_insert->runtime->draw_bounds, coords[i], coords[i + 1]))
-      {
+      if (BLI_rctf_isect_segment(node_to_insert->runtime->draw_bounds, coords[i], coords[i + 1])) {
         /* Store the shortest distance to the upper left edge of all intersections found so far. */
         const float node_xy[] = {node_to_insert->runtime->draw_bounds.xmin,
                                  node_to_insert->runtime->draw_bounds.ymax};
@@ -2711,7 +2713,7 @@ void node_insert_on_link_flags_set(SpaceNode &snode,
   }
 }
 
-void node_insert_on_frame_flag_set(SpaceNode &snode, ARegion &region, const int2 &cursor)
+void node_insert_on_frame_flag_set(SpaceNode &snode, const ARegion &region, const int2 &cursor)
 {
   snode.runtime->frame_identifier_to_highlight.reset();
 
@@ -2819,7 +2821,7 @@ void node_insert_on_link_flags(Main &bmain, SpaceNode &snode, bool is_new_node)
     /* Relink the "start" of the existing link to the newly inserted node. */
     old_link->fromnode = node_to_insert;
     old_link->fromsock = best_output;
-    BKE_ntree_update_tag_link_changed(&ntree);
+    BKE_ntree_update_tag_link_changed(ntree);
   }
   else {
     bke::node_remove_link(&ntree, *old_link);
@@ -2856,9 +2858,9 @@ void node_insert_on_link_flags(Main &bmain, SpaceNode &snode, bool is_new_node)
 /** \name Node Insert Offset Operator
  * \{ */
 
-static int get_main_socket_priority(const bNodeSocket *socket)
+static int get_main_socket_priority(const bNodeSocket &socket)
 {
-  switch (socket->type) {
+  switch (socket.type) {
     case SOCK_CUSTOM:
     case SOCK_DYNAMIC:
       return 0;
@@ -2899,7 +2901,7 @@ static int get_main_socket_priority(const bNodeSocket *socket)
 
 bNodeSocket *get_main_socket(bNodeTree &ntree, bNode &node, eNodeSocketInOut in_out)
 {
-  ListBaseT<bNodeSocket> *sockets = (in_out == SOCK_IN) ? &node.inputs : &node.outputs;
+  ListBaseT<bNodeSocket> &sockets = *((in_out == SOCK_IN) ? &node.inputs : &node.outputs);
 
   /* Try to get the main socket based on the socket declaration. */
   bke::node_declaration_ensure(ntree, node);
@@ -2911,7 +2913,7 @@ bNodeSocket *get_main_socket(bNodeTree &ntree, bNode &node, eNodeSocketInOut in_
       if (!socket_decl->is_default_link_socket) {
         continue;
       }
-      bNodeSocket *socket = static_cast<bNodeSocket *>(BLI_findlink(sockets, socket_decl->index));
+      bNodeSocket *socket = static_cast<bNodeSocket *>(BLI_findlink(&sockets, socket_decl->index));
       if (socket && socket->is_visible()) {
         return socket;
       }
@@ -2920,17 +2922,17 @@ bNodeSocket *get_main_socket(bNodeTree &ntree, bNode &node, eNodeSocketInOut in_
 
   /* Find priority range. */
   int maxpriority = -1;
-  for (bNodeSocket &sock : *sockets) {
+  for (const bNodeSocket &sock : sockets) {
     if (sock.flag & SOCK_UNAVAIL) {
       continue;
     }
-    maxpriority = max_ii(get_main_socket_priority(&sock), maxpriority);
+    maxpriority = max_ii(get_main_socket_priority(sock), maxpriority);
   }
 
   /* Try all priorities, starting from 'highest'. */
   for (int priority = maxpriority; priority >= 0; priority--) {
-    for (bNodeSocket &sock : *sockets) {
-      if (!!sock.is_visible() && priority == get_main_socket_priority(&sock)) {
+    for (bNodeSocket &sock : sockets) {
+      if (!!sock.is_visible() && priority == get_main_socket_priority(sock)) {
         return &sock;
       }
     }
@@ -2956,8 +2958,8 @@ static void expand_nodes_mask_in_direction(const Span<const bNode *> nodes,
           continue;
         }
 
-        const bNodeSocket *other_socket = left_to_right ? link->fromsock : link->tosock;
-        const bNode &other_node = other_socket->owner_node();
+        const bNodeSocket &other_socket = *(left_to_right ? link->fromsock : link->tosock);
+        const bNode &other_node = other_socket.owner_node();
         node_value |= mask_to_propagate[other_node.index()];
         if (node_value) {
           break;
@@ -2991,12 +2993,12 @@ static void shift_nodes(bNodeTree &tree,
   }
 }
 
-static bool node_link_insert_offset_ntree(NodeInsertOfsData *iofsd, const bool right_alignment)
+static bool node_link_insert_offset_ntree(NodeInsertOfsData &iofsd, const bool right_alignment)
 {
-  bNodeTree &ntree = *iofsd->ntree;
-  bNode &insert = *iofsd->insert;
-  bNode &prev = *iofsd->prev;
-  bNode &next = *iofsd->next;
+  bNodeTree &ntree = *iofsd.ntree;
+  bNode &insert = *iofsd.insert;
+  const bNode &prev = *iofsd.prev;
+  const bNode &next = *iofsd.next;
 
   ntree.ensure_topology_cache();
 
@@ -3047,7 +3049,7 @@ static bool node_link_insert_offset_ntree(NodeInsertOfsData *iofsd, const bool r
  */
 static wmOperatorStatus node_insert_offset_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
   NodeInsertOfsData *iofsd = static_cast<NodeInsertOfsData *>(op->customdata);
   bool redraw = false;
 
@@ -3077,12 +3079,12 @@ static wmOperatorStatus node_insert_offset_modal(bContext *C, wmOperator *op, co
     }
   }
   if (redraw) {
-    ED_region_tag_redraw(CTX_wm_region(C));
+    ED_region_tag_redraw(CTX_wm_region(*C));
   }
 
   /* end timer + free insert offset data */
   if (duration > NODE_INSOFS_ANIM_DURATION) {
-    WM_event_timer_remove(CTX_wm_manager(C), nullptr, iofsd->anim_timer);
+    WM_event_timer_remove(*CTX_wm_manager(*C), nullptr, iofsd->anim_timer);
 
     for (bNode *node : snode->edittree->all_nodes()) {
       node->runtime->anim_ofsx = 0.0f;
@@ -3102,9 +3104,9 @@ static wmOperatorStatus node_insert_offset_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /*event*/)
 {
-  const SpaceNode *snode = CTX_wm_space_node(C);
-  NodeInsertOfsData *iofsd = snode->runtime->iofsd.get();
-  op->customdata = snode->runtime->iofsd.release();
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
+  NodeInsertOfsData *iofsd = snode.runtime->iofsd.get();
+  op->customdata = snode.runtime->iofsd.release();
 
   if (!iofsd || !iofsd->insert) {
     return OPERATOR_CANCELLED;
@@ -3112,17 +3114,17 @@ static wmOperatorStatus node_insert_offset_invoke(bContext *C,
 
   BLI_assert(U.uiflag & USER_NODE_AUTO_OFFSET);
 
-  iofsd->ntree = snode->edittree;
+  iofsd->ntree = snode.edittree;
 
   const bool offset_applied = node_link_insert_offset_ntree(
-      iofsd, (snode->insert_ofs_dir == SNODE_INSERTOFS_DIR_RIGHT));
+      *iofsd, (snode.insert_ofs_dir == SNODE_INSERTOFS_DIR_RIGHT));
   if (!offset_applied) {
     delete iofsd;
     op->customdata = nullptr;
     return OPERATOR_CANCELLED;
   }
 
-  iofsd->anim_timer = WM_event_timer_add(CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.02);
+  iofsd->anim_timer = &WM_event_timer_add(*CTX_wm_manager(*C), CTX_wm_window(*C), TIMER, 0.02);
 
   /* add temp handler */
   WM_event_add_modal_handler(C, op);

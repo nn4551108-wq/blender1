@@ -75,18 +75,18 @@
 namespace blender {
 
 /* for keyframes and drivers */
-static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
+static int pyrna_struct_anim_args_parse_ex(PointerRNA &ptr,
                                            const char *error_prefix,
                                            const char *path,
                                            const char **r_path_full,
-                                           int *r_index,
+                                           int &r_index,
                                            bool *r_path_no_validate)
 {
-  const bool is_idbase = RNA_struct_is_ID(ptr->type);
+  const bool is_idbase = RNA_struct_is_ID(*ptr.type);
   PropertyRNA *prop;
   PointerRNA r_ptr;
 
-  if (!*ptr) {
+  if (!ptr) {
     PyErr_Format(
         PyExc_TypeError, "%.200s this struct has no data, cannot be animated", error_prefix);
     return -1;
@@ -95,7 +95,7 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
   /* full paths can only be given from ID base */
   if (is_idbase) {
     int path_index = -1;
-    if (RNA_path_resolve_property_full(ptr, path, &r_ptr, &prop, &path_index) == false) {
+    if (RNA_path_resolve_property_full(ptr, path, r_ptr, &prop, &path_index) == false) {
       prop = nullptr;
     }
     else if (path_index != -1) {
@@ -105,14 +105,14 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
                    path);
       return -1;
     }
-    else if (ptr->owner_id != r_ptr.owner_id) {
+    else if (ptr.owner_id != r_ptr.owner_id) {
       PyErr_Format(PyExc_ValueError, "%.200s path spans ID blocks", error_prefix, path);
       return -1;
     }
   }
   else {
-    prop = RNA_struct_find_property(ptr, path);
-    r_ptr = *ptr;
+    prop = RNA_struct_find_property(&ptr, path);
+    r_ptr = ptr;
   }
 
   if (prop == nullptr) {
@@ -128,32 +128,32 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
     /* Don't touch the index. */
   }
   else {
-    if (!RNA_property_animateable(&r_ptr, prop)) {
+    if (!RNA_property_animateable(r_ptr, prop)) {
       PyErr_Format(PyExc_TypeError, "%.200s property \"%s\" not animatable", error_prefix, path);
       return -1;
     }
 
-    if (RNA_property_array_check(prop) == 0) {
-      if ((*r_index) == -1) {
-        *r_index = 0;
+    if (RNA_property_array_check(*prop) == 0) {
+      if ((r_index) == -1) {
+        r_index = 0;
       }
       else {
         PyErr_Format(PyExc_TypeError,
                      "%.200s index %d was given while property \"%s\" is not an array",
                      error_prefix,
-                     *r_index,
+                     r_index,
                      path);
         return -1;
       }
     }
     else {
-      const int array_len = RNA_property_array_length(&r_ptr, prop);
-      if ((*r_index) < -1 || (*r_index) >= array_len) {
+      const int array_len = RNA_property_array_length(&r_ptr, *prop);
+      if ((r_index) < -1 || (r_index) >= array_len) {
         PyErr_Format(PyExc_TypeError,
                      "%.200s index out of range \"%s\", given %d, array length is %d",
                      error_prefix,
                      path,
-                     *r_index,
+                     r_index,
                      array_len);
         return -1;
       }
@@ -164,7 +164,7 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
     *r_path_full = BLI_strdup(path);
   }
   else {
-    const std::optional<std::string> path_full = RNA_path_from_ID_to_property(&r_ptr, prop);
+    const std::optional<std::string> path_full = RNA_path_from_ID_to_property(r_ptr, prop);
     *r_path_full = path_full ? BLI_strdup(path_full->c_str()) : nullptr;
 
     if (*r_path_full == nullptr) {
@@ -176,11 +176,11 @@ static int pyrna_struct_anim_args_parse_ex(PointerRNA *ptr,
   return 0;
 }
 
-static int pyrna_struct_anim_args_parse(PointerRNA *ptr,
+static int pyrna_struct_anim_args_parse(PointerRNA &ptr,
                                         const char *error_prefix,
                                         const char *path,
                                         const char **r_path_full,
-                                        int *r_index)
+                                        int &r_index)
 {
   return pyrna_struct_anim_args_parse_ex(ptr, error_prefix, path, r_path_full, r_index, nullptr);
 }
@@ -188,12 +188,12 @@ static int pyrna_struct_anim_args_parse(PointerRNA *ptr,
 /**
  * Unlike #pyrna_struct_anim_args_parse \a r_path_full may be copied from \a path.
  */
-static int pyrna_struct_anim_args_parse_no_resolve(PointerRNA *ptr,
+static int pyrna_struct_anim_args_parse_no_resolve(const PointerRNA &ptr,
                                                    const char *error_prefix,
                                                    const char *path,
                                                    const char **r_path_full)
 {
-  const bool is_idbase = RNA_struct_is_ID(ptr->type);
+  const bool is_idbase = RNA_struct_is_ID(*ptr.type);
   if (is_idbase) {
     *r_path_full = path;
     return 0;
@@ -204,7 +204,7 @@ static int pyrna_struct_anim_args_parse_no_resolve(PointerRNA *ptr,
     PyErr_Format(PyExc_TypeError,
                  "%.200s could not make path for type %s",
                  error_prefix,
-                 RNA_struct_identifier(ptr->type));
+                 RNA_struct_identifier(ptr.type));
     return -1;
   }
 
@@ -218,11 +218,11 @@ static int pyrna_struct_anim_args_parse_no_resolve(PointerRNA *ptr,
   return 0;
 }
 
-static int pyrna_struct_anim_args_parse_no_resolve_fallback(PointerRNA *ptr,
+static int pyrna_struct_anim_args_parse_no_resolve_fallback(PointerRNA &ptr,
                                                             const char *error_prefix,
                                                             const char *path,
                                                             const char **r_path_full,
-                                                            int *r_index)
+                                                            int &r_index)
 {
   bool path_unresolved = false;
   if (pyrna_struct_anim_args_parse_ex(
@@ -241,15 +241,15 @@ static int pyrna_struct_anim_args_parse_no_resolve_fallback(PointerRNA *ptr,
 }
 
 /* internal use for insert and delete */
-static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
+static int pyrna_struct_keyframe_parse(PointerRNA &ptr,
                                        PyObject *args,
                                        PyObject *kw,
                                        const char *parse_str,
                                        const char *error_prefix,
                                        /* return values */
                                        const char **r_path_full,
-                                       int *r_index,
-                                       float *r_cfra,
+                                       int &r_index,
+                                       float &r_cfra,
                                        const char **r_group_name,
                                        int *r_options,
                                        eBezTriple_KeyframeType *r_keytype)
@@ -268,7 +268,7 @@ static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
                                    parse_str,
                                    const_cast<char **>(kwlist),
                                    &path,
-                                   r_index,
+                                   &r_index,
                                    PyC_ParseOptionalFloat,
                                    &cfra,
                                    r_group_name,
@@ -283,7 +283,7 @@ static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
   if (r_options) {
     if (pyoptions &&
         (pyrna_enum_bitfield_from_set(
-             rna_enum_keying_flag_api_items, pyoptions, r_options, error_prefix) == -1))
+             rna_enum_keying_flag_api_items, pyoptions, *r_options, error_prefix) == -1))
     {
       return -1;
     }
@@ -295,7 +295,7 @@ static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
     int keytype_as_int = 0;
     if (keytype_name && pyrna_enum_value_from_id(rna_enum_beztriple_keyframe_type_items,
                                                  keytype_name,
-                                                 &keytype_as_int,
+                                                 keytype_as_int,
                                                  error_prefix) == -1)
     {
       return -1;
@@ -308,10 +308,10 @@ static int pyrna_struct_keyframe_parse(PointerRNA *ptr,
   }
 
   if (cfra.has_value()) {
-    *r_cfra = *cfra;
+    r_cfra = *cfra;
   }
   else {
-    *r_cfra = CTX_data_scene(BPY_context_get())->r.cfra;
+    r_cfra = CTX_data_scene(BPY_context_get())->r.cfra;
   }
 
   return 0; /* success */
@@ -363,9 +363,9 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
   eBezTriple_KeyframeType keytype = BEZT_KEYTYPE_KEYFRAME;
   int options = 0;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
-  if (pyrna_struct_keyframe_parse(&self->ptr.value(),
+  if (pyrna_struct_keyframe_parse(self->ptr.value(),
                                   args,
                                   kw,
                                   "s"  /* `data_path` */
@@ -378,8 +378,8 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
                                   ":bpy_struct.keyframe_insert()",
                                   "bpy_struct.keyframe_insert()",
                                   &path_full,
-                                  &index,
-                                  &cfra,
+                                  index,
+                                  cfra,
                                   &group_name,
                                   &options,
                                   &keytype) == -1)
@@ -398,7 +398,7 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
    *
    * The depsgraph is only used for evaluating the NLA so this might not be needed in the future.
    */
-  bContext *C = BPY_context_get();
+  const bContext *C = BPY_context_get();
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph,
                                                                                     cfra);
@@ -420,8 +420,8 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
     }
 
     if (prop) {
-      NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
-      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
+      NlaStrip &strip = *static_cast<NlaStrip *>(ptr.data);
+      FCurve *fcu = BKE_fcurve_find(&strip.fcurves, RNA_property_identifier(prop), index);
       if (fcu) {
         SingleKeyingResult key_result = insert_keyframe_direct(ptr,
                                                                *prop,
@@ -449,7 +449,7 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
                                                                       std::nullopt;
       PointerRNA id_pointer = RNA_id_pointer_create(self->ptr->owner_id);
       CombinedKeyingResult combined_result = insert_keyframes(bmain,
-                                                              &id_pointer,
+                                                              id_pointer,
                                                               channel_group,
                                                               {{path_full, {}, index}},
                                                               std::nullopt,
@@ -478,11 +478,11 @@ PyObject *pyrna_struct_keyframe_insert(BPy_StructRNA *self, PyObject *args, PyOb
     return nullptr;
   }
   BKE_report_print_level_set(&reports, CLG_quiet_get() ? RPT_WARNING : RPT_DEBUG);
-  BPy_reports_write_stdout(&reports, nullptr);
+  BPy_reports_write_stdout(reports, nullptr);
   BKE_reports_free(&reports);
 
   if (result) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
   }
 
   return PyBool_FromLong(result);
@@ -516,9 +516,9 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
   float cfra = FLT_MAX;
   const char *group_name = nullptr;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
-  if (pyrna_struct_keyframe_parse(&self->ptr.value(),
+  if (pyrna_struct_keyframe_parse(self->ptr.value(),
                                   args,
                                   kw,
                                   "s"  /* `data_path` */
@@ -531,8 +531,8 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
                                   ":bpy_struct.keyframe_delete()",
                                   "bpy_struct.keyframe_delete()",
                                   &path_full,
-                                  &index,
-                                  &cfra,
+                                  index,
+                                  cfra,
                                   &group_name,
                                   nullptr,
                                   nullptr) == -1)
@@ -552,7 +552,7 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
      */
 
     PointerRNA ptr = *self->ptr;
-    PropertyRNA *prop = nullptr;
+    const PropertyRNA *prop = nullptr;
     const char *prop_name;
 
     /* Retrieve the property identifier from the full path, since we can't get it any other way */
@@ -562,19 +562,18 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
     }
 
     if (prop) {
-      ID *id = ptr.owner_id;
-      NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
-      FCurve *fcu = BKE_fcurve_find(&strip->fcurves, RNA_property_identifier(prop), index);
+      const ID *id = ptr.owner_id;
+      NlaStrip &strip = *static_cast<NlaStrip *>(ptr.data);
+      FCurve &fcu = *BKE_fcurve_find(&strip.fcurves, RNA_property_identifier(prop), index);
 
       /* NOTE: This should be true, or else we wouldn't be able to get here. */
-      BLI_assert(fcu != nullptr);
 
-      if (BKE_fcurve_is_protected(*fcu)) {
+      if (BKE_fcurve_is_protected(fcu)) {
         BKE_reportf(
             &reports,
             RPT_WARNING,
             "Not deleting keyframe for locked F-Curve for NLA Strip influence on %s - %s '%s'",
-            strip->name,
+            strip.name,
             BKE_idtype_idcode_to_name(GS(id->name)),
             id->name + 2);
       }
@@ -587,11 +586,11 @@ PyObject *pyrna_struct_keyframe_delete(BPy_StructRNA *self, PyObject *args, PyOb
         int i;
 
         /* try to find index of beztriple to get rid of */
-        i = BKE_fcurve_bezt_binarysearch_index(fcu->bezt, cfra, fcu->totvert, &found);
+        i = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, cfra, fcu.totvert, found);
         if (found) {
           /* delete the key at the index (will sanity check + do recalc afterwards) */
-          BKE_fcurve_delete_key(fcu, i);
-          BKE_fcurve_handles_recalc(*fcu);
+          BKE_fcurve_delete_key(&fcu, i);
+          BKE_fcurve_handles_recalc(fcu);
           result = true;
         }
       }
@@ -635,7 +634,7 @@ PyObject *pyrna_struct_driver_add(BPy_StructRNA *self, PyObject *args)
   const char *path, *path_full;
   int index = -1;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `path` */
@@ -649,7 +648,7 @@ PyObject *pyrna_struct_driver_add(BPy_StructRNA *self, PyObject *args)
   }
 
   if (pyrna_struct_anim_args_parse(
-          &self->ptr.value(), "bpy_struct.driver_add():", path, &path_full, &index) == -1)
+          self->ptr.value(), "bpy_struct.driver_add():", path, &path_full, index) == -1)
   {
     return nullptr;
   }
@@ -682,17 +681,17 @@ PyObject *pyrna_struct_driver_add(BPy_StructRNA *self, PyObject *args)
       ret = PyList_New(0);
       while ((fcu = BKE_fcurve_find(&adt->drivers, path_full, i++))) {
         tptr = RNA_pointer_create_discrete(id, RNA_FCurve, fcu);
-        PyList_APPEND(ret, pyrna_struct_CreatePyObject(&tptr));
+        PyList_APPEND(ret, pyrna_struct_CreatePyObject(tptr));
       }
     }
     else {
       fcu = BKE_fcurve_find(&adt->drivers, path_full, index);
       tptr = RNA_pointer_create_discrete(id, RNA_FCurve, fcu);
-      ret = pyrna_struct_CreatePyObject(&tptr);
+      ret = pyrna_struct_CreatePyObject(tptr);
     }
 
-    bContext *context = BPY_context_get();
-    WM_event_add_notifier(BPY_context_get(), NC_ANIMATION | ND_FCURVES_ORDER, nullptr);
+    const bContext *context = BPY_context_get();
+    WM_event_add_notifier(*BPY_context_get(), NC_ANIMATION | ND_FCURVES_ORDER, nullptr);
     DEG_id_tag_update(id, ID_RECALC_SYNC_TO_EVAL);
     DEG_relations_tag_update(CTX_data_main(context));
   }
@@ -719,7 +718,7 @@ PyObject *pyrna_struct_driver_remove(BPy_StructRNA *self, PyObject *args)
   const char *path, *path_full;
   int index = -1;
 
-  PYRNA_STRUCT_CHECK_OBJ(self);
+  PYRNA_STRUCT_CHECK_OBJ(*self);
 
   if (!PyArg_ParseTuple(args,
                         "s" /* `path` */
@@ -733,7 +732,7 @@ PyObject *pyrna_struct_driver_remove(BPy_StructRNA *self, PyObject *args)
   }
 
   if (pyrna_struct_anim_args_parse_no_resolve_fallback(
-          &self->ptr.value(), "bpy_struct.driver_remove():", path, &path_full, &index) == -1)
+          self->ptr.value(), "bpy_struct.driver_remove():", path, &path_full, index) == -1)
   {
     return nullptr;
   }
@@ -753,10 +752,10 @@ PyObject *pyrna_struct_driver_remove(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  bContext *context = BPY_context_get();
+  const bContext &context = *BPY_context_get();
   WM_event_add_notifier(context, NC_ANIMATION | ND_FCURVES_ORDER, nullptr);
   DEG_id_tag_update(self->ptr->owner_id, ID_RECALC_ANIMATION);
-  DEG_relations_tag_update(CTX_data_main(context));
+  DEG_relations_tag_update(CTX_data_main(&context));
 
   return PyBool_FromLong(result);
 }

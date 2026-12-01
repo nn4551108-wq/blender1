@@ -230,29 +230,28 @@ void SampleSquarePattern(const FloatImage& image,
                          double y,
                          int half_width,
                          unsigned char** pattern,
-                         int* pattern_stride) {
+                         int& pattern_stride) {
   int width = 2 * half_width + 1;
   // Allocate an aligned block with padding on the end so each row of the
   // pattern starts on a 16-byte boundary.
-  *pattern_stride = PadToAlignment(width, 16);
-  int pattern_size_bytes = *pattern_stride * width;
+  pattern_stride = PadToAlignment(width, 16);
+  int pattern_size_bytes = pattern_stride * width;
   *pattern =
       static_cast<unsigned char*>(aligned_malloc(pattern_size_bytes, 16));
-  SampleRectangularPattern(
-      image, x, y, width, width, *pattern_stride, *pattern);
+  SampleRectangularPattern(image, x, y, width, width, pattern_stride, *pattern);
 }
 
 // NOTE: Caller must free *image with aligned_malloc() from above.
 void FloatArrayToByteArrayWithPadding(const FloatImage& float_image,
                                       unsigned char** image,
-                                      int* image_stride) {
+                                      int& image_stride) {
   // Allocate enough so that accessing 16 elements past the end is fine.
-  *image_stride = float_image.Width() + 16;
+  image_stride = float_image.Width() + 16;
   *image = static_cast<unsigned char*>(
-      aligned_malloc(*image_stride * float_image.Height(), 16));
+      aligned_malloc(image_stride * float_image.Height(), 16));
   for (int i = 0; i < float_image.Height(); ++i) {
     for (int j = 0; j < float_image.Width(); ++j) {
-      (*image)[*image_stride * i + j] =
+      (*image)[image_stride * i + j] =
           static_cast<unsigned char>(255.0 * float_image(i, j, 0));
     }
   }
@@ -269,8 +268,8 @@ bool BruteRegionTracker::Track(const FloatImage& image1,
                                const FloatImage& image2,
                                double x1,
                                double y1,
-                               double* x2,
-                               double* y2) const {
+                               double& x2,
+                               double& y2) const {
   if (!RegionIsInBounds(image1, x1, y1, half_window_size)) {
     LG << "Fell out of image1's window with x1=" << x1 << ", y1=" << y1
        << ", hw=" << half_window_size << ".";
@@ -280,20 +279,20 @@ bool BruteRegionTracker::Track(const FloatImage& image1,
 
   Array3Df image_and_gradient1;
   Array3Df image_and_gradient2;
-  BlurredImageAndDerivativesChannels(image1, 0.9, &image_and_gradient1);
-  BlurredImageAndDerivativesChannels(image2, 0.9, &image_and_gradient2);
+  BlurredImageAndDerivativesChannels(image1, 0.9, image_and_gradient1);
+  BlurredImageAndDerivativesChannels(image2, 0.9, image_and_gradient2);
 
   // Sample the pattern to get it aligned to an image grid.
   unsigned char* pattern;
   int pattern_stride;
   SampleSquarePattern(
-      image_and_gradient1, x1, y1, half_window_size, &pattern, &pattern_stride);
+      image_and_gradient1, x1, y1, half_window_size, &pattern, pattern_stride);
 
   // Convert the search area directly to bytes without sampling.
   unsigned char* search_area;
   int search_area_stride;
   FloatArrayToByteArrayWithPadding(
-      image_and_gradient2, &search_area, &search_area_stride);
+      image_and_gradient2, &search_area, search_area_stride);
 
   // Try all possible locations inside the search area. Yes, everywhere.
   int best_i = -1, best_j = -1, best_sad = INT_MAX;
@@ -325,12 +324,12 @@ bool BruteRegionTracker::Track(const FloatImage& image1,
     return false;
   }
 
-  *x2 = best_j + half_window_size;
-  *y2 = best_i + half_window_size;
+  x2 = best_j + half_window_size;
+  y2 = best_i + half_window_size;
 
   // Calculate the shift done by the fine tracker.
-  double dx2 = *x2 - x1;
-  double dy2 = *y2 - y1;
+  double dx2 = x2 - x1;
+  double dy2 = y2 - y1;
   double fine_shift = sqrt(dx2 * dx2 + dy2 * dy2);
   LG << "Brute shift: dx=" << dx2 << " dy=" << dy2 << ", d=" << fine_shift;
 
@@ -346,13 +345,13 @@ bool BruteRegionTracker::Track(const FloatImage& image1,
                 y1,
                 half_window_size,
                 3,
-                &image_and_gradient1_sampled);
+                image_and_gradient1_sampled);
   SamplePattern(image_and_gradient2,
-                *x2,
-                *y2,
+                x2,
+                y2,
                 half_window_size,
                 3,
-                &image_and_gradient2_sampled);
+                image_and_gradient2_sampled);
 
   // Compute the Pearson product-moment correlation coefficient to check
   // for sanity.

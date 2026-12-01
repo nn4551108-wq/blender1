@@ -73,14 +73,14 @@ struct BakeHighPolyData {
 
 /* `external_engine.cc` */
 
-bool RE_bake_has_engine(const struct Render *re);
+bool RE_bake_has_engine(const struct Render &re);
 
-bool RE_bake_engine(struct Render *re,
-                    struct Depsgraph *depsgraph,
+bool RE_bake_engine(struct Render &re,
+                    struct Depsgraph &depsgraph,
                     struct Object *object,
                     int object_id,
                     const BakePixel pixel_array[],
-                    BakeTargets *targets,
+                    BakeTargets &targets,
                     eScenePassType pass_type,
                     int pass_filter,
                     float result[]);
@@ -89,7 +89,7 @@ bool RE_bake_engine(struct Render *re,
 
 int RE_pass_depth(eScenePassType pass_type);
 
-bool RE_bake_pixels_populate_from_objects(struct Mesh *me_low,
+bool RE_bake_pixels_populate_from_objects(const struct Mesh *me_low,
                                           BakePixel pixel_array_from[],
                                           BakePixel pixel_array_to[],
                                           BakeHighPolyData highpoly[],
@@ -100,18 +100,18 @@ bool RE_bake_pixels_populate_from_objects(struct Mesh *me_low,
                                           float max_ray_distance,
                                           const float mat_low[4][4],
                                           const float mat_cage[4][4],
-                                          struct Mesh *me_cage);
+                                          const struct Mesh *me_cage);
 
-void RE_bake_pixels_populate(struct Mesh *mesh,
+void RE_bake_pixels_populate(const struct Mesh &mesh,
                              struct BakePixel *pixel_array,
                              size_t pixels_num,
-                             const struct BakeTargets *targets,
+                             const struct BakeTargets &targets,
                              StringRef uv_layer,
                              int margin);
 
 void RE_bake_mask_fill(const BakePixel pixel_array[], size_t pixels_num, char *mask);
 
-void RE_bake_margin(struct ImBuf *ibuf,
+void RE_bake_margin(struct ImBuf &ibuf,
                     char *mask,
                     int margin,
                     char margin_type,
@@ -123,7 +123,7 @@ void RE_bake_normal_world_to_object(const BakePixel pixel_array[],
                                     size_t pixels_num,
                                     int depth,
                                     float result[],
-                                    struct Object *ob,
+                                    const struct Object &ob,
                                     const eBakeNormalSwizzle normal_swizzle[3]);
 /**
  * This function converts an object space normal map
@@ -133,7 +133,7 @@ void RE_bake_normal_world_to_tangent(const BakePixel pixel_array[],
                                      size_t pixels_num,
                                      int depth,
                                      float result[],
-                                     struct Mesh *mesh,
+                                     const struct Mesh &mesh,
                                      const eBakeNormalSwizzle normal_swizzle[3],
                                      const float mat[4][4]);
 void RE_bake_normal_world_to_world(const BakePixel pixel_array[],

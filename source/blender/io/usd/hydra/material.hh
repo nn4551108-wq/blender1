@@ -13,7 +13,7 @@ struct Material;
 namespace io::hydra {
 
 /** Build a Hydra material data source. */
-EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Material *material);
+EmittedMaterial build_emitted_material(const PopulateContext &ctx, const Material &material);
 
 }  // namespace io::hydra
 }  // namespace blender

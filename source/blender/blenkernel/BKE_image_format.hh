@@ -28,24 +28,24 @@ enum eImbFileType : int8_t;
 
 /* Init/Copy/Free */
 
-void BKE_image_format_init(ImageFormatData *imf);
-void BKE_image_format_copy(ImageFormatData *imf_dst, const ImageFormatData *imf_src);
-void BKE_image_format_free(ImageFormatData *imf);
+void BKE_image_format_init(ImageFormatData &imf);
+void BKE_image_format_copy(ImageFormatData &imf_dst, const ImageFormatData &imf_src);
+void BKE_image_format_free(ImageFormatData &imf);
 
 /* Updates the color space of the given image format based on its image type. This can be used to
  * set a good default color space when the user changes the image type. See the implementation for
  * more information on the logic. */
-void BKE_image_format_update_color_space_for_type(ImageFormatData *format);
+void BKE_image_format_update_color_space_for_type(ImageFormatData &format);
 
-void BKE_image_format_blend_read_data(BlendDataReader *reader, ImageFormatData *imf);
-void BKE_image_format_blend_write(BlendWriter *writer, ImageFormatData *imf);
+void BKE_image_format_blend_read_data(BlendDataReader &reader, ImageFormatData &imf);
+void BKE_image_format_blend_write(BlendWriter &writer, const ImageFormatData &imf);
 
 /* Sets the media type of the given format that belongs to the given ID. This involves updating the
  * imtype to a default format if it does not match the newly set media type. */
-void BKE_image_format_media_type_set(ImageFormatData *format,
+void BKE_image_format_media_type_set(ImageFormatData &format,
                                      ID *owner_id,
                                      const MediaType media_type);
-void BKE_image_format_set(ImageFormatData *imf, ID *owner_id, const char imtype);
+void BKE_image_format_set(ImageFormatData &imf, ID *owner_id, const char imtype);
 
 /* File Paths */
 
@@ -62,7 +62,7 @@ Vector<bke::path_templates::Error> BKE_image_path_from_imformat(
     const char *relbase,
     const bke::path_templates::VariableMap *template_variables,
     int frame,
-    const ImageFormatData *im_format,
+    const ImageFormatData &im_format,
     bool use_ext,
     bool use_frames,
     const char *suffix);
@@ -89,12 +89,12 @@ Vector<bke::path_templates::Error> BKE_image_path_from_imtype(
  * the first extension should be used (`r_ext[0]`).
  * \return the number of extensions assigned to `r_ext`, 0 for unsupported formats.
  */
-int BKE_image_path_ext_from_imformat(const ImageFormatData *im_format,
+int BKE_image_path_ext_from_imformat(const ImageFormatData &im_format,
                                      const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 int BKE_image_path_ext_from_imtype(const char imtype, const char *r_ext[BKE_IMAGE_PATH_EXT_MAX]);
 
 int BKE_image_path_ext_from_imformat_ensure(MutableCStr filepath,
-                                            const ImageFormatData *im_format);
+                                            const ImageFormatData &im_format);
 int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, char imtype);
 
 /* File Types */
@@ -104,7 +104,7 @@ int BKE_image_path_ext_from_imtype_ensure(MutableCStr filepath, char imtype);
 #define IMA_CHAN_FLAG_RGBA 4
 
 char BKE_ftype_to_imtype(eImbFileType ftype, const ImbFormatOptions *options);
-eImbFileType BKE_imtype_to_ftype(char imtype, ImbFormatOptions *r_options);
+eImbFileType BKE_imtype_to_ftype(char imtype, ImbFormatOptions &r_options);
 
 /* Returns true if the given imtype represents an image. This excludes multi-layer images, use
  * BKE_imtype_is_multi_layer_image to detect those images. */
@@ -128,22 +128,22 @@ char BKE_imtype_from_arg(const char *imtype_arg);
 
 /* Conversion between #ImBuf settings. */
 
-void BKE_image_format_from_imbuf(ImageFormatData *im_format, const ImBuf *imbuf);
-void BKE_image_format_to_imbuf(ImBuf *ibuf, const ImageFormatData *imf);
+void BKE_image_format_from_imbuf(ImageFormatData &im_format, const ImBuf &imbuf);
+void BKE_image_format_to_imbuf(ImBuf &ibuf, const ImageFormatData &imf);
 
-bool BKE_image_format_is_byte(const ImageFormatData *imf);
+bool BKE_image_format_is_byte(const ImageFormatData &imf);
 
 /* Color Management */
 
-void BKE_image_format_color_management_copy(ImageFormatData *imf, const ImageFormatData *imf_src);
-void BKE_image_format_color_management_copy_from_scene(ImageFormatData *imf, const Scene *scene);
+void BKE_image_format_color_management_copy(ImageFormatData &imf, const ImageFormatData &imf_src);
+void BKE_image_format_color_management_copy_from_scene(ImageFormatData &imf, const Scene &scene);
 
 /* Image Output
  *
  * Initialize an image format that can be used for file writing, including
  * color management settings from the scene. */
 
-void BKE_image_format_init_for_write(ImageFormatData *imf,
+void BKE_image_format_init_for_write(ImageFormatData &imf,
                                      const Scene *scene_src,
                                      const ImageFormatData *imf_src,
                                      const bool allow_video = false);

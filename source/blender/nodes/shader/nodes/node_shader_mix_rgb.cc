@@ -80,13 +80,13 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_mix_rgb(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_mix_rgb(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(node->custom1);
+  const char *name = gpu_shader_get_name(node.custom1);
 
   if (name == nullptr) {
     return 0;
@@ -97,9 +97,9 @@ static int gpu_shader_mix_rgb(GPUMaterial *mat,
   const GPUNodeLink *factor_link = in[0].link ? in[0].link : GPU_uniform(in[0]);
   GPU_link(mat, "clamp_value", factor_link, GPU_constant(&min), GPU_constant(&max), &in[0].link);
 
-  int ret = GPU_stack_link(mat, node, name, in, out);
+  int ret = GPU_stack_link(mat, &node, name, in, out);
 
-  if (ret && node->custom2 & SHD_MIXRGB_CLAMP) {
+  if (ret && node.custom2 & SHD_MIXRGB_CLAMP) {
     const float min[3] = {0.0f, 0.0f, 0.0f};
     const float max[3] = {1.0f, 1.0f, 1.0f};
     GPU_link(mat, "clamp_color", out[0].link, GPU_constant(min), GPU_constant(max), &out[0].link);
@@ -124,7 +124,7 @@ class MixRGBFunction : public mf::MultiFunction {
       builder.single_output<ColorGeometry4f>("Color");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -165,7 +165,7 @@ void register_node_type_sh_mix_rgb()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeMixRGB"_ustr, SH_NODE_MIX_RGB_LEGACY);
+  common_node_type_base(ntype, "ShaderNodeMixRGB"_ustr, SH_NODE_MIX_RGB_LEGACY);
   ntype.ui_name = "Mix (Legacy)";
   ntype.ui_description = "Mix two input colors";
   ntype.enum_name_legacy = "MIX_RGB";

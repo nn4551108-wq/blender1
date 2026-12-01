@@ -20,9 +20,9 @@ class Instance : public overlay::Instance {
   Instance() : overlay::Instance(SelectionType::ENABLED) {};
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 }  // namespace blender::draw::select

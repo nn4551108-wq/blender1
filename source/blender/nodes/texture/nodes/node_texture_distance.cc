@@ -26,8 +26,8 @@ static void valuefn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
 {
   float co1[3], co2[3];
 
-  tex_input_vec(co1, in[0], p, thread);
-  tex_input_vec(co2, in[1], p, thread);
+  tex_input_vec(co1, *in[0], p, thread);
+  tex_input_vec(co2, *in[1], p, thread);
 
   *out = len_v3v3(co2, co1);
 }

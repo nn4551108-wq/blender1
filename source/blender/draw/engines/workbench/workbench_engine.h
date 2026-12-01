@@ -19,7 +19,7 @@ extern RenderEngineType DRW_engine_viewport_workbench_type;
 namespace workbench {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 
   static void free_static();
 };

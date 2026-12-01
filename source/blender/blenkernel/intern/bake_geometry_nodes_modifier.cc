@@ -93,11 +93,11 @@ void scene_simulation_states_reset(Scene &scene)
       if (md.type != eModifierType_Nodes) {
         continue;
       }
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-      if (!nmd->runtime->cache) {
+      NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+      if (!nmd.runtime->cache) {
         continue;
       }
-      for (auto item : nmd->runtime->cache->simulation_cache_by_id.items()) {
+      for (auto item : nmd.runtime->cache->simulation_cache_by_id.items()) {
         item.value->reset();
       }
     }

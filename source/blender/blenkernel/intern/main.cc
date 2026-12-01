@@ -88,9 +88,9 @@ Main::~Main()
   this->lock = nullptr;
 }
 
-Main *BKE_main_new()
+Main &BKE_main_new()
 {
-  Main *bmain = MEM_new<Main>(__func__);
+  Main &bmain = *MEM_new<Main>(__func__);
   IMB_colormanagement_working_space_init_default(bmain);
   return bmain;
 }
@@ -115,10 +115,10 @@ void BKE_main_clear(Main &bmain)
   MainListsArray lbarray = BKE_main_lists_get(bmain);
   int a = lbarray.size();
   while (a--) {
-    ListBaseT<ID> *lb = lbarray[a];
+    ListBaseT<ID> &lb = *lbarray[a];
     ID *id, *id_next;
 
-    for (id = lb->first(); id != nullptr; id = id_next) {
+    for (id = lb.first(); id != nullptr; id = id_next) {
       id_next = static_cast<ID *>(id->next);
 #if 1
       BKE_id_free_ex(&bmain, id, free_flag, false);
@@ -181,11 +181,11 @@ void BKE_main_clear(Main &bmain)
 
 #endif
     }
-    lb->clear_no_delete();
+    lb.clear_no_delete();
   }
 
   if (bmain.relations) {
-    BKE_main_relations_free(&bmain);
+    BKE_main_relations_free(bmain);
   }
 
   if (bmain.id_map) {
@@ -197,12 +197,15 @@ void BKE_main_clear(Main &bmain)
   BKE_main_namemap_destroy(&bmain.name_map_global);
 }
 
-void BKE_main_free(Main *bmain)
+void BKE_main_free(const Main *bmain)
 {
   MEM_delete(bmain);
 }
 
-static bool are_ids_from_different_mains_matching(Main *bmain_1, ID *id_1, Main *bmain_2, ID *id_2)
+static bool are_ids_from_different_mains_matching(const Main &bmain_1,
+                                                  ID *id_1,
+                                                  const Main &bmain_2,
+                                                  ID *id_2)
 {
   /* Both IDs should not be null at the same time.
    *
@@ -224,28 +227,28 @@ static bool are_ids_from_different_mains_matching(Main *bmain_1, ID *id_1, Main 
     BLI_assert(!id_1 || !ID_IS_LINKED(id_1));
     BLI_assert(!id_2 || !ID_IS_LINKED(id_2));
 
-    Library *lib_1 = reinterpret_cast<Library *>(id_1);
-    Library *lib_2 = reinterpret_cast<Library *>(id_2);
+    const Library *lib_1 = reinterpret_cast<Library *>(id_1);
+    const Library *lib_2 = reinterpret_cast<Library *>(id_2);
 
     if (lib_1 && lib_2) {
       BLI_assert(STREQ(lib_1->runtime->filepath_abs, lib_2->runtime->filepath_abs));
     }
     if (lib_1) {
-      BLI_assert(!STREQ(lib_1->runtime->filepath_abs, bmain_1->filepath));
+      BLI_assert(!STREQ(lib_1->runtime->filepath_abs, bmain_1.filepath));
       if (lib_2) {
-        BLI_assert(!STREQ(lib_1->runtime->filepath_abs, bmain_2->filepath));
+        BLI_assert(!STREQ(lib_1->runtime->filepath_abs, bmain_2.filepath));
       }
       else {
-        BLI_assert(STREQ(lib_1->runtime->filepath_abs, bmain_2->filepath));
+        BLI_assert(STREQ(lib_1->runtime->filepath_abs, bmain_2.filepath));
       }
     }
     if (lib_2) {
-      BLI_assert(!STREQ(lib_2->runtime->filepath_abs, bmain_2->filepath));
+      BLI_assert(!STREQ(lib_2->runtime->filepath_abs, bmain_2.filepath));
       if (lib_1) {
-        BLI_assert(!STREQ(lib_2->runtime->filepath_abs, bmain_1->filepath));
+        BLI_assert(!STREQ(lib_2->runtime->filepath_abs, bmain_1.filepath));
       }
       else {
-        BLI_assert(STREQ(lib_2->runtime->filepath_abs, bmain_1->filepath));
+        BLI_assert(STREQ(lib_2->runtime->filepath_abs, bmain_1.filepath));
       }
     }
 
@@ -285,14 +288,14 @@ static bool are_ids_from_different_mains_matching(Main *bmain_1, ID *id_1, Main 
   /* In case one Main is the library of the ID from the other Main. */
 
   if (id_1->lib) {
-    if (STREQ(id_1->lib->runtime->filepath_abs, bmain_2->filepath)) {
+    if (STREQ(id_1->lib->runtime->filepath_abs, bmain_2.filepath)) {
       return true;
     }
     return false;
   }
 
   if (id_2->lib) {
-    if (STREQ(id_2->lib->runtime->filepath_abs, bmain_1->filepath)) {
+    if (STREQ(id_2->lib->runtime->filepath_abs, bmain_1.filepath)) {
       return true;
     }
     return false;
@@ -302,8 +305,8 @@ static bool are_ids_from_different_mains_matching(Main *bmain_1, ID *id_1, Main 
   return false;
 }
 
-static void main_merge_add_id_to_move(Main *bmain_dst,
-                                      Map<std::string, Vector<ID *>> &id_map_dst,
+static void main_merge_add_id_to_move(const Main &bmain_dst,
+                                      const Map<std::string, Vector<ID *>> &id_map_dst,
                                       ID *id_src,
                                       id::IDRemapper &id_remapper,
                                       Vector<ID *> &ids_to_move,
@@ -314,10 +317,10 @@ static void main_merge_add_id_to_move(Main *bmain_dst,
   bool is_id_src_from_bmain_dst = false;
   if (is_id_src_linked) {
     BLI_assert(!is_library);
-    Library *ref_src_library = ID_IS_PACKED(id_src) ? id_src->lib->archive_parent_library :
-                                                      id_src->lib;
-    BLI_assert((ref_src_library->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
-    Vector<ID *> id_src_lib_dst = id_map_dst.lookup_default(ref_src_library->runtime->filepath_abs,
+    Library &ref_src_library = *(ID_IS_PACKED(id_src) ? id_src->lib->archive_parent_library :
+                                                        id_src->lib);
+    BLI_assert((ref_src_library.flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
+    Vector<ID *> id_src_lib_dst = id_map_dst.lookup_default(ref_src_library.runtime->filepath_abs,
                                                             {});
     /* The current library of the source ID would be remapped to null, which means that it comes
      * from the destination Main. */
@@ -334,7 +337,7 @@ static void main_merge_add_id_to_move(Main *bmain_dst,
               "ID '%s' defined in source Main as linked from destination Main (file '%s'), but "
               "not found in given destination Main, will be skipped",
               id_src->name,
-              bmain_dst->filepath);
+              bmain_dst.filepath);
     id_remapper.add(id_src, nullptr);
     reports.num_unknown_ids++;
   }
@@ -343,9 +346,9 @@ static void main_merge_add_id_to_move(Main *bmain_dst,
       /* Archive libraries are never moved.
        * When moved, regular libraries need to see their vector of owned archive libraries cleared,
        * since these will remain in the source Main. */
-      Library *lib_src = id_cast<Library *>(id_src);
-      BLI_assert((lib_src->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
-      lib_src->runtime->archived_libraries.clear();
+      Library &lib_src = *id_cast<Library *>(id_src);
+      BLI_assert((lib_src.flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
+      lib_src.runtime->archived_libraries.clear();
       /* Libraries should be added to destination Main before any other ID, to ensure that
        * potential packed IDs can find the required owner 'regular' library for their archive
        * library containers. */
@@ -358,7 +361,7 @@ static void main_merge_add_id_to_move(Main *bmain_dst,
 }
 
 void BKE_main_merge(Main *bmain_dst,
-                    Set<ID *> *force_merge_src_ids,
+                    const Set<ID *> *force_merge_src_ids,
                     Main **r_bmain_src,
                     MainMergeReport &reports)
 {
@@ -373,16 +376,16 @@ void BKE_main_merge(Main *bmain_dst,
     if (id_iter_dst->id_type() == ID_LI) {
       /* Libraries need specific handling, as we want to check them by their filepath, not the IDs
        * themselves. */
-      Library *lib_dst = reinterpret_cast<Library *>(id_iter_dst);
-      if (lib_dst->flag & LIBRARY_FLAG_IS_ARCHIVE) {
+      Library &lib_dst = *reinterpret_cast<Library *>(id_iter_dst);
+      if (lib_dst.flag & LIBRARY_FLAG_IS_ARCHIVE) {
         /* Archive libraries are never merged per-se, since they are only 'namespace' containers
          * for packed linked data. Existing matching archive libraries will be re-used for packed
          * IDs in the destination Main, or new ones will be created as needed. */
-        BLI_assert(lib_dst->archive_parent_library);
+        BLI_assert(lib_dst.archive_parent_library);
         continue;
       }
-      BLI_assert(!id_map_dst.contains(lib_dst->runtime->filepath_abs));
-      id_map_dst.add(lib_dst->runtime->filepath_abs, {id_iter_dst});
+      BLI_assert(!id_map_dst.contains(lib_dst.runtime->filepath_abs));
+      id_map_dst.add(lib_dst.runtime->filepath_abs, {id_iter_dst});
     }
     else if (ID_IS_PACKED(id_iter_dst)) {
       BLI_assert(!id_packed_map_dst.contains(id_iter_dst->deep_hash));
@@ -412,9 +415,9 @@ void BKE_main_merge(Main *bmain_dst,
     BLI_assert(!is_packed || ID_IS_LINKED(id_iter_src));
 
     if (is_library) {
-      Library *lib_src = reinterpret_cast<Library *>(id_iter_src);
-      if (lib_src->flag & LIBRARY_FLAG_IS_ARCHIVE) {
-        BLI_assert(lib_src->archive_parent_library);
+      Library &lib_src = *reinterpret_cast<Library *>(id_iter_src);
+      if (lib_src.flag & LIBRARY_FLAG_IS_ARCHIVE) {
+        BLI_assert(lib_src.archive_parent_library);
         continue;
       }
     }
@@ -427,7 +430,7 @@ void BKE_main_merge(Main *bmain_dst,
       }
       else {
         main_merge_add_id_to_move(
-            bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
+            *bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
       }
     }
     else {
@@ -440,7 +443,7 @@ void BKE_main_merge(Main *bmain_dst,
       }
       if (ids_dst.is_empty()) {
         main_merge_add_id_to_move(
-            bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
+            *bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
         continue;
       }
 
@@ -450,7 +453,7 @@ void BKE_main_merge(Main *bmain_dst,
       if (!force_merge_src_ids || !force_merge_src_ids->contains(id_iter_src)) {
         for (ID *id_iter_dst : ids_dst) {
           if (are_ids_from_different_mains_matching(
-                  bmain_dst, id_iter_dst, bmain_src, id_iter_src))
+                  *bmain_dst, id_iter_dst, *bmain_src, id_iter_src))
           {
             /* There should only ever be one potential match, never more. */
             BLI_assert(!src_has_match_in_dst);
@@ -473,7 +476,7 @@ void BKE_main_merge(Main *bmain_dst,
       }
       if (!src_has_match_in_dst) {
         main_merge_add_id_to_move(
-            bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
+            *bmain_dst, id_map_dst, id_iter_src, id_remapper, ids_to_move, is_library, reports);
       }
     }
   }
@@ -500,7 +503,7 @@ void BKE_main_merge(Main *bmain_dst,
   }
 
   for (ID *id_iter_src : ids_to_move) {
-    BKE_libblock_management_main_remove(bmain_src, id_iter_src);
+    BKE_libblock_management_main_remove(*bmain_src, id_iter_src);
     if (ID_IS_PACKED(id_iter_src)) {
       /* Set the packed ID's library back to the regular library, so that the call to
        * #BKE_libblock_management_main_add() later in that function can select or create a suitable
@@ -534,7 +537,7 @@ void BKE_main_merge(Main *bmain_dst,
    * reproducible case. */
   for (ID *id_iter_src : ids_to_move) {
     BLI_assert((id_iter_src->tag & ID_TAG_NO_MAIN) != 0);
-    BKE_libblock_management_main_add(bmain_dst, id_iter_src);
+    BKE_libblock_management_main_add(*bmain_dst, id_iter_src);
   }
 
   /* The other data has to be remapped once all IDs are in `bmain_dst`, to ensure that additional
@@ -596,7 +599,7 @@ void BKE_main_merge_as_archive_library(Main &bmain_dst,
 
   /* Remove IDs from the source Main and assign them to the external library namespace. */
   for (ID *id : ids_to_move) {
-    BKE_libblock_management_main_remove(&bmain_src, id);
+    BKE_libblock_management_main_remove(bmain_src, id);
     bke::id::id_lib_set(*id, &dst_external_library);
 
     /* Consider these IDs as directly linked and packed. */
@@ -613,7 +616,7 @@ void BKE_main_merge_as_archive_library(Main &bmain_dst,
   /* Add all IDs into the destination Main under the external library. */
   for (ID *id : ids_to_move) {
     BLI_assert((id->tag & ID_TAG_NO_MAIN) != 0);
-    BKE_libblock_management_main_add(&bmain_dst, id);
+    BKE_libblock_management_main_add(bmain_dst, id);
   }
 
   BLI_assert(BKE_main_namemap_validate(bmain_dst));
@@ -634,26 +637,26 @@ bool BKE_main_is_empty(Main *bmain)
   return result;
 }
 
-bool BKE_main_has_issues(const Main *bmain)
+bool BKE_main_has_issues(const Main &bmain)
 {
-  return bmain->has_forward_compatibility_issues || bmain->is_asset_edit_file ||
-         bmain->colorspace.is_missing_opencolorio_config;
+  return bmain.has_forward_compatibility_issues || bmain.is_asset_edit_file ||
+         bmain.colorspace.is_missing_opencolorio_config;
 }
 
-bool BKE_main_needs_overwrite_confirm(const Main *bmain)
+bool BKE_main_needs_overwrite_confirm(const Main &bmain)
 {
-  return bmain->has_forward_compatibility_issues || bmain->is_asset_edit_file ||
-         bmain->colorspace.is_missing_opencolorio_config;
+  return bmain.has_forward_compatibility_issues || bmain.is_asset_edit_file ||
+         bmain.colorspace.is_missing_opencolorio_config;
 }
 
-void BKE_main_lock(Main *bmain)
+void BKE_main_lock(Main &bmain)
 {
-  BLI_spin_lock(reinterpret_cast<SpinLock *>(bmain->lock));
+  BLI_spin_lock(reinterpret_cast<SpinLock *>(bmain.lock));
 }
 
-void BKE_main_unlock(Main *bmain)
+void BKE_main_unlock(Main &bmain)
 {
-  BLI_spin_unlock(reinterpret_cast<SpinLock *>(bmain->lock));
+  BLI_spin_unlock(reinterpret_cast<SpinLock *>(bmain.lock));
 }
 
 static int main_relations_create_idlink_cb(LibraryIDLinkCallbackData *cb_data)
@@ -667,41 +670,41 @@ static int main_relations_create_idlink_cb(LibraryIDLinkCallbackData *cb_data)
 
     /* Add `id_pointer` as child of `self_id`. */
     {
-      MainIDRelationsEntry *entry = bmain_relations->relations_from_pointers->lookup_or_add_cb(
+      MainIDRelationsEntry &entry = *bmain_relations->relations_from_pointers->lookup_or_add_cb(
           self_id, [&]() {
             auto *entry = MEM_new_zeroed<MainIDRelationsEntry>(
                 "main_relations_create_idlink_cb entry");
             entry->session_uid = self_id->session_uid;
             return entry;
           });
-      BLI_assert(entry->session_uid == self_id->session_uid);
-      MainIDRelationsEntryItem *to_id_entry = static_cast<MainIDRelationsEntryItem *>(
+      BLI_assert(entry.session_uid == self_id->session_uid);
+      MainIDRelationsEntryItem &to_id_entry = *static_cast<MainIDRelationsEntryItem *>(
           BLI_mempool_alloc(bmain_relations->entry_items_pool));
-      to_id_entry->next = entry->to_ids;
-      to_id_entry->id_pointer.to = *id_pointer;
-      to_id_entry->session_uid = (*id_pointer != nullptr) ? (*id_pointer)->session_uid :
-                                                            MAIN_ID_SESSION_UID_UNSET;
-      to_id_entry->usage_flag = cb_flag;
-      entry->to_ids = to_id_entry;
+      to_id_entry.next = entry.to_ids;
+      to_id_entry.id_pointer.to = *id_pointer;
+      to_id_entry.session_uid = (*id_pointer != nullptr) ? (*id_pointer)->session_uid :
+                                                           MAIN_ID_SESSION_UID_UNSET;
+      to_id_entry.usage_flag = cb_flag;
+      entry.to_ids = &to_id_entry;
     }
 
     /* Add `self_id` as parent of `id_pointer`. */
     if (*id_pointer != nullptr) {
-      MainIDRelationsEntry *entry = bmain_relations->relations_from_pointers->lookup_or_add_cb(
+      MainIDRelationsEntry &entry = *bmain_relations->relations_from_pointers->lookup_or_add_cb(
           *id_pointer, [&]() {
             auto *entry = MEM_new_zeroed<MainIDRelationsEntry>(
                 "main_relations_create_idlink_cb entry");
             entry->session_uid = (*id_pointer)->session_uid;
             return entry;
           });
-      BLI_assert(entry->session_uid == (*id_pointer)->session_uid);
-      MainIDRelationsEntryItem *from_id_entry = static_cast<MainIDRelationsEntryItem *>(
+      BLI_assert(entry.session_uid == (*id_pointer)->session_uid);
+      MainIDRelationsEntryItem &from_id_entry = *static_cast<MainIDRelationsEntryItem *>(
           BLI_mempool_alloc(bmain_relations->entry_items_pool));
-      from_id_entry->next = entry->from_ids;
-      from_id_entry->id_pointer.from = self_id;
-      from_id_entry->session_uid = self_id->session_uid;
-      from_id_entry->usage_flag = cb_flag;
-      entry->from_ids = from_id_entry;
+      from_id_entry.next = entry.from_ids;
+      from_id_entry.id_pointer.from = self_id;
+      from_id_entry.session_uid = self_id->session_uid;
+      from_id_entry.usage_flag = cb_flag;
+      entry.from_ids = &from_id_entry;
     }
   }
 
@@ -711,7 +714,7 @@ static int main_relations_create_idlink_cb(LibraryIDLinkCallbackData *cb_data)
 void BKE_main_relations_create(Main *bmain, const short flag)
 {
   if (bmain->relations != nullptr) {
-    BKE_main_relations_free(bmain);
+    BKE_main_relations_free(*bmain);
   }
 
   bmain->relations = MEM_new_uninitialized<MainIDRelations>(__func__);
@@ -730,13 +733,13 @@ void BKE_main_relations_create(Main *bmain, const short flag)
                                                   IDWALK_NOP);
 
     /* Ensure all IDs do have an entry, even if they are not connected to any other. */
-    MainIDRelationsEntry *entry = bmain->relations->relations_from_pointers->lookup_or_add_cb(
+    MainIDRelationsEntry &entry = *bmain->relations->relations_from_pointers->lookup_or_add_cb(
         id, [&]() {
           auto *entry = MEM_new_zeroed<MainIDRelationsEntry>("BKE_main_relations_create entry");
           entry->session_uid = id->session_uid;
           return entry;
         });
-    BLI_assert(entry->session_uid == id->session_uid);
+    BLI_assert(entry.session_uid == id->session_uid);
     UNUSED_VARS_NDEBUG(entry);
 
     BKE_library_foreach_ID_link(
@@ -745,25 +748,25 @@ void BKE_main_relations_create(Main *bmain, const short flag)
   FOREACH_MAIN_ID_END;
 }
 
-void BKE_main_relations_free(Main *bmain)
+void BKE_main_relations_free(Main &bmain)
 {
-  if (bmain->relations != nullptr) {
-    for (MainIDRelationsEntry *entry : bmain->relations->relations_from_pointers->values()) {
+  if (bmain.relations != nullptr) {
+    for (const MainIDRelationsEntry *entry : bmain.relations->relations_from_pointers->values()) {
       MEM_delete(entry);
     }
-    MEM_delete(bmain->relations->relations_from_pointers);
-    BLI_mempool_destroy(bmain->relations->entry_items_pool);
-    MEM_delete(bmain->relations);
-    bmain->relations = nullptr;
+    MEM_delete(bmain.relations->relations_from_pointers);
+    BLI_mempool_destroy(bmain.relations->entry_items_pool);
+    MEM_delete(bmain.relations);
+    bmain.relations = nullptr;
   }
 }
 
-void BKE_main_relations_tag_set(Main *bmain, const eMainIDRelationsEntryTags tag, const bool value)
+void BKE_main_relations_tag_set(Main &bmain, const eMainIDRelationsEntryTags tag, const bool value)
 {
-  if (bmain->relations == nullptr) {
+  if (bmain.relations == nullptr) {
     return;
   }
-  for (MainIDRelationsEntry *entry : bmain->relations->relations_from_pointers->values()) {
+  for (MainIDRelationsEntry *entry : bmain.relations->relations_from_pointers->values()) {
     if (value) {
       entry->tags |= tag;
     }
@@ -813,9 +816,9 @@ struct MainLibraryWeakReferenceMap {
   Map<LibWeakRefKey, ID *> map;
 };
 
-MainLibraryWeakReferenceMap *BKE_main_library_weak_reference_create(Main *bmain)
+MainLibraryWeakReferenceMap &BKE_main_library_weak_reference_create(Main *bmain)
 {
-  auto *library_weak_reference_mapping = MEM_new<MainLibraryWeakReferenceMap>(__func__);
+  auto &library_weak_reference_mapping = *MEM_new<MainLibraryWeakReferenceMap>(__func__);
 
   ListBaseT<ID> *lb;
   FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
@@ -835,7 +838,7 @@ MainLibraryWeakReferenceMap *BKE_main_library_weak_reference_create(Main *bmain)
       }
       const LibWeakRefKey key{id_iter->library_weak_reference->library_filepath,
                               id_iter->library_weak_reference->library_id_name};
-      library_weak_reference_mapping->map.add(key, id_iter);
+      library_weak_reference_mapping.map.add(key, id_iter);
     }
     FOREACH_MAIN_LISTBASE_ID_END;
   }
@@ -845,7 +848,7 @@ MainLibraryWeakReferenceMap *BKE_main_library_weak_reference_create(Main *bmain)
 }
 
 void BKE_main_library_weak_reference_destroy(
-    MainLibraryWeakReferenceMap *library_weak_reference_mapping)
+    const MainLibraryWeakReferenceMap *library_weak_reference_mapping)
 {
   MEM_delete(library_weak_reference_mapping);
 }
@@ -880,7 +883,7 @@ void BKE_main_library_weak_reference_add_item(
    * deprecated soon too. */
   library_weak_reference_mapping->map.add(key, new_id);
 
-  BKE_main_library_weak_reference_add(new_id, library_filepath, library_id_name);
+  BKE_main_library_weak_reference_add(*new_id, library_filepath, library_id_name);
 }
 
 void BKE_main_library_weak_reference_update_item(
@@ -931,8 +934,8 @@ ID *BKE_main_library_weak_reference_find(Main *bmain,
   STRNCPY(library_filepath_abs, library_filepath);
   BLI_path_abs(library_filepath_abs, BKE_main_blendfile_path(bmain));
 
-  ListBaseT<ID> *id_list = which_libbase(bmain, GS(library_id_name));
-  for (ID &existing_id : *id_list) {
+  ListBaseT<ID> &id_list = *which_libbase(bmain, GS(library_id_name));
+  for (ID &existing_id : id_list) {
     if (ID_IS_LINKED(&existing_id)) {
       continue;
     }
@@ -956,16 +959,16 @@ ID *BKE_main_library_weak_reference_find(Main *bmain,
   return nullptr;
 }
 
-void BKE_main_library_weak_reference_add(ID *local_id,
+void BKE_main_library_weak_reference_add(ID &local_id,
                                          const char *library_filepath,
                                          const char *library_id_name)
 {
-  if (local_id->library_weak_reference == nullptr) {
-    local_id->library_weak_reference = MEM_new<LibraryWeakReference>(__func__);
+  if (local_id.library_weak_reference == nullptr) {
+    local_id.library_weak_reference = MEM_new<LibraryWeakReference>(__func__);
   }
 
-  STRNCPY(local_id->library_weak_reference->library_filepath, library_filepath);
-  STRNCPY(local_id->library_weak_reference->library_id_name, library_id_name);
+  STRNCPY(local_id.library_weak_reference->library_filepath, library_filepath);
+  STRNCPY(local_id.library_weak_reference->library_id_name, library_id_name);
 }
 
 BlendThumbnail *BKE_main_thumbnail_from_buffer(Main *bmain, const uint8_t *rect, const int size[2])
@@ -1002,7 +1005,7 @@ BlendThumbnail *BKE_main_thumbnail_from_imbuf(Main *bmain, ImBuf *img)
     const size_t data_size = BLEN_THUMB_MEMSIZE(img->x, img->y);
     data = static_cast<BlendThumbnail *>(MEM_new_uninitialized(data_size, __func__));
 
-    IMB_byte_from_float(img); /* Just in case... */
+    IMB_byte_from_float(*img); /* Just in case... */
     data->width = img->x;
     data->height = img->y;
     memcpy(data->rect, img->byte_data(), data_size - sizeof(*data));
@@ -1014,7 +1017,7 @@ BlendThumbnail *BKE_main_thumbnail_from_imbuf(Main *bmain, ImBuf *img)
   return data;
 }
 
-ImBuf *BKE_main_thumbnail_to_imbuf(Main *bmain, BlendThumbnail *data)
+ImBuf *BKE_main_thumbnail_to_imbuf(const Main *bmain, const BlendThumbnail *data)
 {
   ImBuf *img = nullptr;
 
@@ -1033,14 +1036,14 @@ ImBuf *BKE_main_thumbnail_to_imbuf(Main *bmain, BlendThumbnail *data)
   return img;
 }
 
-void BKE_main_thumbnail_create(Main *bmain)
+void BKE_main_thumbnail_create(Main &bmain)
 {
-  MEM_SAFE_DELETE(bmain->blen_thumb);
+  MEM_SAFE_DELETE(bmain.blen_thumb);
 
-  bmain->blen_thumb = static_cast<BlendThumbnail *>(
+  bmain.blen_thumb = static_cast<BlendThumbnail *>(
       MEM_new_zeroed(BLEN_THUMB_MEMSIZE(BLEN_THUMB_SIZE, BLEN_THUMB_SIZE), __func__));
-  bmain->blen_thumb->width = BLEN_THUMB_SIZE;
-  bmain->blen_thumb->height = BLEN_THUMB_SIZE;
+  bmain.blen_thumb->width = BLEN_THUMB_SIZE;
+  bmain.blen_thumb->height = BLEN_THUMB_SIZE;
 }
 
 const char *BKE_main_blendfile_path(const Main *bmain)

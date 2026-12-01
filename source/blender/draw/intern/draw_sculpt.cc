@@ -32,7 +32,7 @@
 
 namespace blender::draw {
 
-float3 SculptBatch::debug_color()
+float3 SculptBatch::debug_color() const
 {
   static float3 colors[9] = {
       {1.0f, 0.2f, 0.2f},
@@ -49,26 +49,26 @@ float3 SculptBatch::debug_color()
   return colors[debug_index % 9];
 }
 
-static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
+static Vector<SculptBatch> sculpt_batches_get_ex(const Object &ob,
                                                  const bool use_wire,
                                                  const Span<pbvh::AttributeRequest> attrs)
 {
   /* pbvh::Tree should always exist for non-empty meshes, created by depsgraph eval. */
-  bke::pbvh::Tree *pbvh = ob->runtime->sculpt_session ?
-                              const_cast<bke::pbvh::Tree *>(bke::object::pbvh_get(*ob)) :
+  bke::pbvh::Tree *pbvh = ob.runtime->sculpt_session ?
+                              const_cast<bke::pbvh::Tree *>(bke::object::pbvh_get(ob)) :
                               nullptr;
   if (!pbvh) {
     return {};
   }
 
   /* TODO(Miguel Pozo): Don't use global context. */
-  const DRWContext *drwctx = DRW_context_get();
-  RegionView3D *rv3d = drwctx->rv3d;
+  const DRWContext &drwctx = *DRW_context_get();
+  const RegionView3D *rv3d = drwctx.rv3d;
   const bool navigating = rv3d && (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING);
 
-  Paint *paint = nullptr;
-  if (drwctx->evil_C != nullptr) {
-    paint = BKE_paint_get_active_from_context(drwctx->evil_C);
+  const Paint *paint = nullptr;
+  if (drwctx.evil_C != nullptr) {
+    paint = BKE_paint_get_active_from_context(drwctx.evil_C);
   }
 
   /* TODO: take into account partial redraw for clipping planes. */
@@ -77,7 +77,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
   /* Transform clipping planes to object space. Transforming a plane with a
    * 4x4 matrix is done by multiplying with the transpose inverse.
    * The inverse cancels out here since we transform by inverse(obmat). */
-  float4x4 tmat = math::transpose(ob->object_to_world());
+  float4x4 tmat = math::transpose(ob.object_to_world());
   for (int i : IndexRange(draw_frustum_planes.size())) {
     draw_frustum_planes[i] = tmat * draw_frustum_planes[i];
   }
@@ -95,7 +95,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
     update_only_visible = true;
   }
 
-  bke::pbvh::update_normals_from_eval(*const_cast<Object *>(ob), *pbvh);
+  bke::pbvh::update_normals_from_eval(*const_cast<Object *>(&ob), *pbvh);
 
   pbvh::DrawCache &draw_data = pbvh::ensure_draw_data(pbvh->draw_data);
 
@@ -114,13 +114,13 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
 
   Span<Batch *> batches;
   if (use_wire) {
-    batches = draw_data.ensure_lines_batches(*ob, {{}, fast_mode}, nodes_to_update);
+    batches = draw_data.ensure_lines_batches(ob, {{}, fast_mode}, nodes_to_update);
   }
   else {
-    batches = draw_data.ensure_tris_batches(*ob, {attrs, fast_mode}, nodes_to_update);
+    batches = draw_data.ensure_tris_batches(ob, {attrs, fast_mode}, nodes_to_update);
   }
 
-  const Span<int> material_indices = draw_data.ensure_material_indices(*ob);
+  const Span<int> material_indices = draw_data.ensure_material_indices(ob);
 
   const int max_material = std::max(0, BKE_object_material_count_eval(ob) - 1);
   Vector<SculptBatch> result_batches;
@@ -143,7 +143,7 @@ static Vector<SculptBatch> sculpt_batches_get_ex(const Object *ob,
   return result_batches;
 }
 
-Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature features)
+Vector<SculptBatch> sculpt_batches_get(const Object &ob, SculptBatchFeature features)
 {
   Vector<pbvh::AttributeRequest, 16> attrs;
 
@@ -156,15 +156,15 @@ Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature feat
     attrs.append(pbvh::CustomRequest::FaceSet);
   }
 
-  const Mesh *mesh = BKE_object_get_original_mesh(ob);
+  const Mesh &mesh = BKE_object_get_original_mesh(ob);
   if (features & SCULPT_BATCH_VERTEX_COLOR) {
-    if (const char *name = mesh->active_color_attribute) {
+    if (const char *name = mesh.active_color_attribute) {
       attrs.append(pbvh::GenericRequest(name));
     }
   }
 
   if (features & SCULPT_BATCH_UV) {
-    const StringRef uv_name = mesh->active_uv_map_name();
+    const StringRef uv_name = mesh.active_uv_map_name();
     if (!uv_name.is_empty()) {
       attrs.append(pbvh::GenericRequest(uv_name));
     }
@@ -173,15 +173,15 @@ Vector<SculptBatch> sculpt_batches_get(const Object *ob, SculptBatchFeature feat
   return sculpt_batches_get_ex(ob, features & SCULPT_BATCH_WIREFRAME, attrs);
 }
 
-Vector<SculptBatch> sculpt_batches_per_material_get(const Object *ob,
+Vector<SculptBatch> sculpt_batches_per_material_get(const Object &ob,
                                                     Span<const GPUMaterial *> materials)
 {
-  BLI_assert(ob->type == OB_MESH);
-  const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+  BLI_assert(ob.type == OB_MESH);
+  const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
 
   VectorSet<std::string> draw_attrs;
   DRW_MeshCDMask cd_needed;
-  DRW_mesh_get_attributes(*ob, mesh, materials, &draw_attrs, &cd_needed);
+  DRW_mesh_get_attributes(ob, mesh, materials, draw_attrs, cd_needed);
 
   Vector<pbvh::AttributeRequest, 16> attrs;
 

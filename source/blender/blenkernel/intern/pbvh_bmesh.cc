@@ -101,9 +101,9 @@ static Bounds<float3> negative_bounds()
 static std::array<BMEdge *, 3> bm_edges_from_tri(BMesh &bm, const Span<BMVert *> v_tri)
 {
   return {
-      BM_edge_create(&bm, v_tri[0], v_tri[1], nullptr, BM_CREATE_NO_DOUBLE),
-      BM_edge_create(&bm, v_tri[1], v_tri[2], nullptr, BM_CREATE_NO_DOUBLE),
-      BM_edge_create(&bm, v_tri[2], v_tri[0], nullptr, BM_CREATE_NO_DOUBLE),
+      BM_edge_create(&bm, *v_tri[0], v_tri[1], nullptr, BM_CREATE_NO_DOUBLE),
+      BM_edge_create(&bm, *v_tri[1], v_tri[2], nullptr, BM_CREATE_NO_DOUBLE),
+      BM_edge_create(&bm, *v_tri[2], v_tri[0], nullptr, BM_CREATE_NO_DOUBLE),
   };
 }
 
@@ -139,19 +139,18 @@ BLI_INLINE std::array<BMVert *, 3> bm_face_as_array(const BMFace &f)
  *
  * Its assumed that \a l_radial_first is never forming the target face.
  */
-static BMFace *bm_face_exists_tri_from_loop_vert(const BMLoop *l_radial_first,
+static BMFace *bm_face_exists_tri_from_loop_vert(const BMLoop &l_radial_first,
                                                  const BMVert *v_opposite)
 {
-  BLI_assert(
-      !ELEM(v_opposite, l_radial_first->v, l_radial_first->next->v, l_radial_first->prev->v));
-  if (l_radial_first->radial_next != l_radial_first) {
-    BMLoop *l_radial_iter = l_radial_first->radial_next;
+  BLI_assert(!ELEM(v_opposite, l_radial_first.v, l_radial_first.next->v, l_radial_first.prev->v));
+  if (l_radial_first.radial_next != &l_radial_first) {
+    BMLoop *l_radial_iter = l_radial_first.radial_next;
     do {
       BLI_assert(l_radial_iter->f->len == 3);
       if (l_radial_iter->prev->v == v_opposite) {
         return l_radial_iter->f;
       }
-    } while ((l_radial_iter = l_radial_iter->radial_next) != l_radial_first);
+    } while ((l_radial_iter = l_radial_iter->radial_next) != &l_radial_first);
   }
   return nullptr;
 }
@@ -197,7 +196,7 @@ static void pbvh_bmesh_node_finalize(BMeshNode &n,
     BM_ELEM_CD_SET_INT(f, cd_face_node_offset, node_index);
 
     /* Update vertices. */
-    BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
+    const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
     const BMLoop *l_iter = l_first;
 
     do {
@@ -349,8 +348,8 @@ static bool pbvh_bmesh_node_limit_ensure(BMesh &bm,
   for (BMFace *f : nodes[node_index].bm_faces_) {
     face_bounds[i] = negative_bounds();
 
-    BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
-    BMLoop *l_iter = l_first;
+    const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
+    const BMLoop *l_iter = l_first;
     do {
       math::min_max(float3(l_iter->v->co), face_bounds[i].min, face_bounds[i].max);
     } while ((l_iter = l_iter->next) != l_first);
@@ -387,21 +386,21 @@ BLI_INLINE int pbvh_bmesh_node_index_from_face(const int cd_face_node_offset, co
   return node_index;
 }
 
-BLI_INLINE BMeshNode *pbvh_bmesh_node_from_vert(MutableSpan<BMeshNode> nodes,
+BLI_INLINE BMeshNode &pbvh_bmesh_node_from_vert(MutableSpan<BMeshNode> nodes,
                                                 const int cd_vert_node_offset,
                                                 const BMVert *key)
 {
-  return &nodes[pbvh_bmesh_node_index_from_vert(cd_vert_node_offset, key)];
+  return nodes[pbvh_bmesh_node_index_from_vert(cd_vert_node_offset, key)];
 }
 
-BLI_INLINE BMeshNode *pbvh_bmesh_node_from_face(MutableSpan<BMeshNode> nodes,
+BLI_INLINE BMeshNode &pbvh_bmesh_node_from_face(MutableSpan<BMeshNode> nodes,
                                                 const int cd_face_node_offset,
                                                 const BMFace *key)
 {
-  return &nodes[pbvh_bmesh_node_index_from_face(cd_face_node_offset, key)];
+  return nodes[pbvh_bmesh_node_index_from_face(cd_face_node_offset, key)];
 }
 
-static BMVert *pbvh_bmesh_vert_create(BMesh &bm,
+static BMVert &pbvh_bmesh_vert_create(BMesh &bm,
                                       MutableSpan<BMeshNode> nodes,
                                       MutableSpan<bool> node_changed,
                                       BMLog &bm_log,
@@ -418,9 +417,9 @@ static BMVert *pbvh_bmesh_vert_create(BMesh &bm,
   BLI_assert((nodes.size() == 1 || node_index) && node_index <= nodes.size());
 
   /* Avoid initializing custom-data because its quite involved. */
-  BMVert *v = BM_vert_create(&bm, co, nullptr, BM_CREATE_NOP);
+  BMVert *v = &BM_vert_create(bm, co, nullptr, BM_CREATE_NOP);
 
-  BM_data_interp_from_verts(&bm, v1, v2, v, 0.5f);
+  BM_data_interp_from_verts(bm, v1, v2, v, 0.5f);
 
   /* This value is logged below. */
   copy_v3_v3(v->no, no);
@@ -432,15 +431,15 @@ static BMVert *pbvh_bmesh_vert_create(BMesh &bm,
   node_changed[node_index] = true;
 
   /* Log the new vertex. */
-  BM_log_vert_added(&bm_log, v, cd_vert_mask_offset);
+  BM_log_vert_added(bm_log, *v, cd_vert_mask_offset);
 
-  return v;
+  return *v;
 }
 
 /**
  * \note Callers are responsible for checking if the face exists before adding.
  */
-static BMFace *pbvh_bmesh_face_create(BMesh &bm,
+static BMFace &pbvh_bmesh_face_create(BMesh &bm,
                                       MutableSpan<BMeshNode> nodes,
                                       MutableSpan<bool> node_changed,
                                       const int cd_face_node_offset,
@@ -448,15 +447,15 @@ static BMFace *pbvh_bmesh_face_create(BMesh &bm,
                                       const int node_index,
                                       const Span<BMVert *> v_tri,
                                       const Span<BMEdge *> e_tri,
-                                      const BMFace *f_example)
+                                      const BMFace &f_example)
 {
   BMeshNode &node = nodes[node_index];
 
   /* Ensure we never add existing face. */
   BLI_assert(!BM_face_exists(v_tri.data(), 3));
 
-  BMFace *f = BM_face_create(&bm, v_tri.data(), e_tri.data(), 3, f_example, BM_CREATE_NOP);
-  f->head.hflag = f_example->head.hflag;
+  BMFace *f = BM_face_create(&bm, v_tri.data(), e_tri.data(), 3, &f_example, BM_CREATE_NOP);
+  f->head.hflag = f_example.head.hflag;
 
   node.bm_faces_.add(f);
   BM_ELEM_CD_SET_INT(f, cd_face_node_offset, node_index);
@@ -466,9 +465,9 @@ static BMFace *pbvh_bmesh_face_create(BMesh &bm,
   node.flag_ &= ~Node::FullyHidden;
 
   /* Log the new face. */
-  BM_log_face_added(&bm_log, f);
+  BM_log_face_added(bm_log, *f);
 
-  return f;
+  return *f;
 }
 
 #define pbvh_bmesh_node_vert_use_count_is_equal(nodes, cd_face_node_offset, node, v, n) \
@@ -481,10 +480,10 @@ static int pbvh_bmesh_node_vert_use_count_at_most(MutableSpan<BMeshNode> nodes,
                                                   const int count_max)
 {
   int count = 0;
-  BMFace *f;
+  const BMFace *f;
 
   BM_FACES_OF_VERT_ITER_BEGIN (f, v) {
-    BMeshNode *f_node = pbvh_bmesh_node_from_face(nodes, cd_face_node_offset, f);
+    const BMeshNode *f_node = &pbvh_bmesh_node_from_face(nodes, cd_face_node_offset, f);
     if (f_node == node) {
       count++;
       if (count == count_max) {
@@ -503,7 +502,7 @@ static std::optional<int> pbvh_bmesh_vert_other_node_find(const int cd_vert_node
                                                           BMVert *v)
 {
   const int current_node = pbvh_bmesh_node_index_from_vert(cd_vert_node_offset, v);
-  BMFace *f;
+  const BMFace *f;
 
   BM_FACES_OF_VERT_ITER_BEGIN (f, v) {
     const int f_node = pbvh_bmesh_node_index_from_face(cd_face_node_offset, f);
@@ -524,16 +523,16 @@ static void pbvh_bmesh_vert_ownership_transfer(MutableSpan<BMeshNode> nodes,
                                                BMVert *v)
 {
   const int current_owner_index = pbvh_bmesh_node_index_from_vert(cd_vert_node_offset, v);
-  BMeshNode *current_owner = &nodes[current_owner_index];
-  current_owner->flag_ |= Node::TopologyUpdated;
+  BMeshNode &current_owner = nodes[current_owner_index];
+  current_owner.flag_ |= Node::TopologyUpdated;
   node_changed[new_owner_index] = true;
 
   BMeshNode *new_owner = &nodes[new_owner_index];
 
-  BLI_assert(current_owner != new_owner);
+  BLI_assert(&current_owner != new_owner);
 
   /* Remove current ownership. */
-  current_owner->bm_unique_verts_.remove(v);
+  current_owner.bm_unique_verts_.remove(v);
 
   /* Set new ownership */
   BM_ELEM_CD_SET_INT(v, cd_vert_node_offset, new_owner_index);
@@ -554,12 +553,12 @@ static void pbvh_bmesh_vert_remove(MutableSpan<BMeshNode> nodes,
   /* Never match for first time. */
   int f_node_index_prev = dyntopo_node_none;
 
-  BMeshNode *v_node = pbvh_bmesh_node_from_vert(nodes, cd_vert_node_offset, v);
-  v_node->bm_unique_verts_.remove(v);
+  BMeshNode &v_node = pbvh_bmesh_node_from_vert(nodes, cd_vert_node_offset, v);
+  v_node.bm_unique_verts_.remove(v);
   BM_ELEM_CD_SET_INT(v, cd_vert_node_offset, dyntopo_node_none);
 
   /* Have to check each neighboring face's node. */
-  BMFace *f;
+  const BMFace *f;
   BM_FACES_OF_VERT_ITER_BEGIN (f, v) {
     const int f_node_index = pbvh_bmesh_node_index_from_face(cd_face_node_offset, f);
 
@@ -567,15 +566,15 @@ static void pbvh_bmesh_vert_remove(MutableSpan<BMeshNode> nodes,
     if (f_node_index_prev != f_node_index) {
       f_node_index_prev = f_node_index;
 
-      BMeshNode *f_node = &nodes[f_node_index];
-      f_node->flag_ |= Node::TopologyUpdated;
+      BMeshNode &f_node = nodes[f_node_index];
+      f_node.flag_ |= Node::TopologyUpdated;
       node_changed[f_node_index] = true;
 
       /* Remove current ownership. */
-      f_node->bm_other_verts_.remove(v);
+      f_node.bm_other_verts_.remove(v);
 
-      BLI_assert(!f_node->bm_unique_verts_.contains(v));
-      BLI_assert(!f_node->bm_other_verts_.contains(v));
+      BLI_assert(!f_node.bm_unique_verts_.contains(v));
+      BLI_assert(!f_node.bm_other_verts_.contains(v));
     }
   }
   BM_FACES_OF_VERT_ITER_END;
@@ -589,15 +588,15 @@ static void pbvh_bmesh_face_remove(MutableSpan<BMeshNode> nodes,
                                    BMFace *f)
 {
   const int node_index = pbvh_bmesh_node_index_from_face(cd_face_node_offset, f);
-  BMeshNode *f_node = &nodes[node_index];
+  BMeshNode &f_node = nodes[node_index];
 
   /* Check if any of this face's vertices need to be removed from the node. */
   const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
   const BMLoop *l_iter = l_first;
   do {
     BMVert *v = l_iter->v;
-    if (pbvh_bmesh_node_vert_use_count_is_equal(nodes, cd_face_node_offset, f_node, v, 1)) {
-      if (f_node->bm_unique_verts_.contains(v)) {
+    if (pbvh_bmesh_node_vert_use_count_is_equal(nodes, cd_face_node_offset, &f_node, v, 1)) {
+      if (f_node.bm_unique_verts_.contains(v)) {
         /* Find a different node that uses 'v'. */
 
         const std::optional<int> new_node = pbvh_bmesh_vert_other_node_find(
@@ -611,20 +610,20 @@ static void pbvh_bmesh_face_remove(MutableSpan<BMeshNode> nodes,
       }
       else {
         /* Remove from other verts. */
-        f_node->bm_other_verts_.remove(v);
+        f_node.bm_other_verts_.remove(v);
       }
     }
   } while ((l_iter = l_iter->next) != l_first);
 
   /* Remove face from node and top level. */
-  f_node->bm_faces_.remove(f);
+  f_node.bm_faces_.remove(f);
   BM_ELEM_CD_SET_INT(f, cd_face_node_offset, dyntopo_node_none);
 
   /* Log removed face. */
-  BM_log_face_removed(&bm_log, f);
+  BM_log_face_removed(bm_log, f);
 
   /* Mark node for update. */
-  f_node->flag_ |= Node::TopologyUpdated;
+  f_node.flag_ |= Node::TopologyUpdated;
   node_changed[node_index] = true;
 }
 
@@ -641,11 +640,11 @@ static Array<BMLoop *> pbvh_bmesh_edge_loops(BMEdge *e)
   return loops;
 }
 
-static void pbvh_bmesh_node_drop_orig(BMeshNode *node)
+static void pbvh_bmesh_node_drop_orig(BMeshNode &node)
 {
-  node->orig_positions_ = {};
-  node->orig_tris_ = {};
-  node->orig_verts_ = {};
+  node.orig_positions_ = {};
+  node.orig_tris_ = {};
+  node.orig_verts_ = {};
 }
 
 /****************************** EdgeQueue *****************************/
@@ -659,7 +658,7 @@ struct EdgeQueue {
   float limit_len_squared;
   float limit_len;
 
-  bool (*edge_queue_tri_in_range)(const EdgeQueue *q, BMFace *f);
+  bool (*edge_queue_tri_in_range)(const EdgeQueue &q, BMFace &f);
 
   std::optional<float3> view_normal;
   bool use_front_face;
@@ -680,48 +679,48 @@ struct EdgeQueueContext {
 #define EDGE_QUEUE_DISABLE(e) \
   BM_elem_flag_disable((CHECK_TYPE_INLINE(e, BMEdge *), e), BM_ELEM_TAG)
 
-static bool edge_queue_tri_in_sphere(const EdgeQueue *queue, BMFace *f)
+static bool edge_queue_tri_in_sphere(const EdgeQueue &queue, BMFace &f)
 {
   std::array<BMVert *, 3> v_tri;
 
   /* Get closest point in triangle to sphere center. */
-  BM_face_as_array_vert_tri(f, v_tri.data());
+  BM_face_as_array_vert_tri(&f, v_tri.data());
 
   float3 c;
-  closest_on_tri_to_point_v3(c, queue->center, v_tri[0]->co, v_tri[1]->co, v_tri[2]->co);
+  closest_on_tri_to_point_v3(c, queue.center, v_tri[0]->co, v_tri[1]->co, v_tri[2]->co);
 
   /* Check if triangle intersects the sphere. */
-  return math::distance_squared(queue->center, c) <= queue->radius_squared;
+  return math::distance_squared(queue.center, c) <= queue.radius_squared;
 }
 
-static bool edge_queue_tri_in_circle(const EdgeQueue *queue, BMFace *f)
+static bool edge_queue_tri_in_circle(const EdgeQueue &queue, BMFace &f)
 {
-  BLI_assert_msg(queue->view_normal, "Must have view normal to be able to project triangle");
+  BLI_assert_msg(queue.view_normal, "Must have view normal to be able to project triangle");
 
   std::array<BMVert *, 3> v_tri;
 
   /* Get closest point in triangle to sphere center. */
-  BM_face_as_array_vert_tri(f, v_tri.data());
+  BM_face_as_array_vert_tri(&f, v_tri.data());
 
   std::array<float3, 3> tri_proj;
-  project_plane_normalized_v3_v3v3(tri_proj[0], v_tri[0]->co, *queue->view_normal);
-  project_plane_normalized_v3_v3v3(tri_proj[1], v_tri[1]->co, *queue->view_normal);
-  project_plane_normalized_v3_v3v3(tri_proj[2], v_tri[2]->co, *queue->view_normal);
+  project_plane_normalized_v3_v3v3(tri_proj[0], v_tri[0]->co, *queue.view_normal);
+  project_plane_normalized_v3_v3v3(tri_proj[1], v_tri[1]->co, *queue.view_normal);
+  project_plane_normalized_v3_v3v3(tri_proj[2], v_tri[2]->co, *queue.view_normal);
 
   float3 c;
-  closest_on_tri_to_point_v3(c, queue->center_proj, tri_proj[0], tri_proj[1], tri_proj[2]);
+  closest_on_tri_to_point_v3(c, queue.center_proj, tri_proj[0], tri_proj[1], tri_proj[2]);
 
   /* Check if triangle intersects the sphere. */
-  return math::distance_squared(queue->center_proj, c) <= queue->radius_squared;
+  return math::distance_squared(queue.center_proj, c) <= queue.radius_squared;
 }
 
 /** Return true if the vertex mask is less than 1.0, false otherwise. */
-static bool check_mask(const EdgeQueueContext *eq_ctx, const BMVert *v)
+static bool check_mask(const EdgeQueueContext &eq_ctx, const BMVert *v)
 {
-  return BM_ELEM_CD_GET_FLOAT(v, eq_ctx->cd_vert_mask_offset) < 1.0f;
+  return BM_ELEM_CD_GET_FLOAT(v, eq_ctx.cd_vert_mask_offset) < 1.0f;
 }
 
-static void edge_queue_insert(const EdgeQueueContext *eq_ctx, BMEdge *e, const float priority)
+static void edge_queue_insert(const EdgeQueueContext &eq_ctx, BMEdge *e, const float priority)
 {
   /* Don't let topology update affect fully masked vertices. This used to
    * have a 50% mask cutoff, with the reasoning that you can't do a 50%
@@ -729,15 +728,15 @@ static void edge_queue_insert(const EdgeQueueContext *eq_ctx, BMEdge *e, const f
    * should already make the brush move the vertices only 50%, which means
    * that topology updates will also happen less frequent, that should be
    * enough. */
-  if ((eq_ctx->cd_vert_mask_offset == -1 ||
+  if ((eq_ctx.cd_vert_mask_offset == -1 ||
        (check_mask(eq_ctx, e->v1) || check_mask(eq_ctx, e->v2))) &&
       !(BM_elem_flag_test_bool(e->v1, BM_ELEM_HIDDEN) ||
         BM_elem_flag_test_bool(e->v2, BM_ELEM_HIDDEN)))
   {
-    BMVert **pair = static_cast<BMVert **>(BLI_mempool_alloc(eq_ctx->pool));
+    BMVert **pair = static_cast<BMVert **>(BLI_mempool_alloc(eq_ctx.pool));
     pair[0] = e->v1;
     pair[1] = e->v2;
-    BLI_heapsimple_insert(eq_ctx->queue->heap, priority, pair);
+    BLI_heapsimple_insert(eq_ctx.queue->heap, priority, pair);
     BLI_assert(EDGE_QUEUE_TEST(e) == false);
     EDGE_QUEUE_ENABLE(e);
   }
@@ -764,7 +763,7 @@ static bool is_boundary_edge(const BMEdge &edge)
 /* Return true if the vertex is adjacent to a boundary edge. */
 static bool is_boundary_vert(const BMVert &vertex)
 {
-  BMEdge *edge = vertex.e;
+  const BMEdge *edge = vertex.e;
   const BMEdge *first_edge = edge;
   if (first_edge == nullptr) {
     return false;
@@ -823,16 +822,16 @@ static float short_edge_queue_priority(const BMEdge &edge)
   return priority;
 }
 
-static void long_edge_queue_edge_add(const EdgeQueueContext *eq_ctx, BMEdge *e)
+static void long_edge_queue_edge_add(const EdgeQueueContext &eq_ctx, BMEdge *e)
 {
   if (!EDGE_QUEUE_TEST(e)) {
-    if (BM_edge_calc_length_squared(e) > eq_ctx->queue->limit_len_squared) {
+    if (BM_edge_calc_length_squared(e) > eq_ctx.queue->limit_len_squared) {
       edge_queue_insert(eq_ctx, e, long_edge_queue_priority(*e));
     }
   }
 }
 
-static void long_edge_queue_edge_add_recursive(const EdgeQueueContext *eq_ctx,
+static void long_edge_queue_edge_add_recursive(const EdgeQueueContext &eq_ctx,
                                                const BMLoop *l_edge,
                                                const BMLoop *l_end,
                                                const float len_sq,
@@ -840,8 +839,8 @@ static void long_edge_queue_edge_add_recursive(const EdgeQueueContext *eq_ctx,
 {
   BLI_assert(len_sq > square_f(limit_len));
 
-  if (eq_ctx->queue->use_front_face) {
-    if (dot_v3v3(l_edge->f->no, *eq_ctx->queue->view_normal) < 0.0f) {
+  if (eq_ctx.queue->use_front_face) {
+    if (dot_v3v3(l_edge->f->no, *eq_ctx.queue->view_normal) < 0.0f) {
       return;
     }
   }
@@ -883,46 +882,46 @@ static void long_edge_queue_edge_add_recursive(const EdgeQueueContext *eq_ctx,
   }
 }
 
-static void short_edge_queue_edge_add(const EdgeQueueContext *eq_ctx, BMEdge *e)
+static void short_edge_queue_edge_add(const EdgeQueueContext &eq_ctx, BMEdge *e)
 {
   if (!EDGE_QUEUE_TEST(e)) {
-    if (BM_edge_calc_length_squared(e) < eq_ctx->queue->limit_len_squared) {
+    if (BM_edge_calc_length_squared(e) < eq_ctx.queue->limit_len_squared) {
       edge_queue_insert(eq_ctx, e, short_edge_queue_priority(*e));
     }
   }
 }
 
-static void long_edge_queue_face_add(const EdgeQueueContext *eq_ctx, BMFace *f)
+static void long_edge_queue_face_add(const EdgeQueueContext &eq_ctx, BMFace *f)
 {
-  if (eq_ctx->queue->use_front_face) {
-    if (dot_v3v3(f->no, *eq_ctx->queue->view_normal) < 0.0f) {
+  if (eq_ctx.queue->use_front_face) {
+    if (dot_v3v3(f->no, *eq_ctx.queue->view_normal) < 0.0f) {
       return;
     }
   }
 
-  if (eq_ctx->queue->edge_queue_tri_in_range(eq_ctx->queue, f)) {
+  if (eq_ctx.queue->edge_queue_tri_in_range(*eq_ctx.queue, *f)) {
     /* Check each edge of the face. */
     const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
     const BMLoop *l_iter = l_first;
     do {
       const float len_sq = BM_edge_calc_length_squared(l_iter->e);
-      if (len_sq > eq_ctx->queue->limit_len_squared) {
+      if (len_sq > eq_ctx.queue->limit_len_squared) {
         long_edge_queue_edge_add_recursive(
-            eq_ctx, l_iter->radial_next, l_iter, len_sq, eq_ctx->queue->limit_len);
+            eq_ctx, l_iter->radial_next, l_iter, len_sq, eq_ctx.queue->limit_len);
       }
     } while ((l_iter = l_iter->next) != l_first);
   }
 }
 
-static void short_edge_queue_face_add(const EdgeQueueContext *eq_ctx, BMFace *f)
+static void short_edge_queue_face_add(const EdgeQueueContext &eq_ctx, BMFace *f)
 {
-  if (eq_ctx->queue->use_front_face) {
-    if (dot_v3v3(f->no, *eq_ctx->queue->view_normal) < 0.0f) {
+  if (eq_ctx.queue->use_front_face) {
+    if (dot_v3v3(f->no, *eq_ctx.queue->view_normal) < 0.0f) {
       return;
     }
   }
 
-  if (eq_ctx->queue->edge_queue_tri_in_range(eq_ctx->queue, f)) {
+  if (eq_ctx.queue->edge_queue_tri_in_range(*eq_ctx.queue, *f)) {
     /* Check each edge of the face. */
     const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
     const BMLoop *l_iter = l_first;
@@ -942,7 +941,7 @@ static void short_edge_queue_face_add(const EdgeQueueContext *eq_ctx, BMFace *f)
  *
  * The highest priority (lowest number) is given to the longest edge.
  */
-static void long_edge_queue_create(const EdgeQueueContext *eq_ctx,
+static void long_edge_queue_create(const EdgeQueueContext &eq_ctx,
                                    const float max_edge_len,
                                    MutableSpan<BMeshNode> nodes,
                                    const float3 &center,
@@ -955,25 +954,25 @@ static void long_edge_queue_create(const EdgeQueueContext *eq_ctx,
       view_normal || (!use_frontface && !use_projected),
       "If either use_frontface or use_projected is specified, view_normal must be non-empty");
 
-  eq_ctx->queue->heap = BLI_heapsimple_new();
-  eq_ctx->queue->center = center;
-  eq_ctx->queue->radius_squared = radius * radius;
-  eq_ctx->queue->limit_len_squared = max_edge_len * max_edge_len;
-  eq_ctx->queue->limit_len = max_edge_len;
+  eq_ctx.queue->heap = &BLI_heapsimple_new();
+  eq_ctx.queue->center = center;
+  eq_ctx.queue->radius_squared = radius * radius;
+  eq_ctx.queue->limit_len_squared = max_edge_len * max_edge_len;
+  eq_ctx.queue->limit_len = max_edge_len;
 
-  eq_ctx->queue->view_normal = view_normal;
+  eq_ctx.queue->view_normal = view_normal;
 
-  eq_ctx->queue->use_front_face = use_frontface;
+  eq_ctx.queue->use_front_face = use_frontface;
 
   if (use_projected && view_normal) {
-    eq_ctx->queue->edge_queue_tri_in_range = edge_queue_tri_in_circle;
-    project_plane_normalized_v3_v3v3(eq_ctx->queue->center_proj, center, *view_normal);
+    eq_ctx.queue->edge_queue_tri_in_range = edge_queue_tri_in_circle;
+    project_plane_normalized_v3_v3v3(eq_ctx.queue->center_proj, center, *view_normal);
   }
   else {
-    eq_ctx->queue->edge_queue_tri_in_range = edge_queue_tri_in_sphere;
+    eq_ctx.queue->edge_queue_tri_in_range = edge_queue_tri_in_sphere;
   }
 
-  for (BMeshNode &node : nodes) {
+  for (const BMeshNode &node : nodes) {
     /* Check leaf nodes marked for topology update. */
     if ((node.flag_ & Node::Leaf) && (node.flag_ & Node::UpdateTopology) &&
         !(node.flag_ & Node::FullyHidden))
@@ -995,7 +994,7 @@ static void long_edge_queue_create(const EdgeQueueContext *eq_ctx,
  *
  * The highest priority (lowest number) is given to the shortest edge.
  */
-static void short_edge_queue_create(const EdgeQueueContext *eq_ctx,
+static void short_edge_queue_create(const EdgeQueueContext &eq_ctx,
                                     const float min_edge_len,
                                     MutableSpan<BMeshNode> nodes,
                                     const float3 &center,
@@ -1008,25 +1007,25 @@ static void short_edge_queue_create(const EdgeQueueContext *eq_ctx,
       view_normal || (!use_frontface && !use_projected),
       "If either use_frontface or use_projected is specified, view_normal must be non-empty");
 
-  eq_ctx->queue->heap = BLI_heapsimple_new();
-  eq_ctx->queue->center = center;
-  eq_ctx->queue->radius_squared = radius * radius;
-  eq_ctx->queue->limit_len_squared = min_edge_len * min_edge_len;
-  eq_ctx->queue->limit_len = min_edge_len;
+  eq_ctx.queue->heap = &BLI_heapsimple_new();
+  eq_ctx.queue->center = center;
+  eq_ctx.queue->radius_squared = radius * radius;
+  eq_ctx.queue->limit_len_squared = min_edge_len * min_edge_len;
+  eq_ctx.queue->limit_len = min_edge_len;
 
-  eq_ctx->queue->view_normal = view_normal;
+  eq_ctx.queue->view_normal = view_normal;
 
-  eq_ctx->queue->use_front_face = use_frontface;
+  eq_ctx.queue->use_front_face = use_frontface;
 
   if (use_projected && view_normal) {
-    eq_ctx->queue->edge_queue_tri_in_range = edge_queue_tri_in_circle;
-    project_plane_normalized_v3_v3v3(eq_ctx->queue->center_proj, center, *view_normal);
+    eq_ctx.queue->edge_queue_tri_in_range = edge_queue_tri_in_circle;
+    project_plane_normalized_v3_v3v3(eq_ctx.queue->center_proj, center, *view_normal);
   }
   else {
-    eq_ctx->queue->edge_queue_tri_in_range = edge_queue_tri_in_sphere;
+    eq_ctx.queue->edge_queue_tri_in_range = edge_queue_tri_in_sphere;
   }
 
-  for (BMeshNode &node : nodes) {
+  for (const BMeshNode &node : nodes) {
     /* Check leaf nodes marked for topology update */
     if ((node.flag_ & Node::Leaf) && (node.flag_ & Node::UpdateTopology) &&
         !(node.flag_ & Node::FullyHidden))
@@ -1062,53 +1061,53 @@ static void merge_edge_data(BMesh &bm, BMEdge &dst, const BMEdge &src)
     dst.head.hflag &= ~BM_ELEM_SMOOTH;
   }
 
-  BM_data_interp_from_edges(&bm, &src, &dst, &dst, 0.5f);
+  BM_data_interp_from_edges(bm, &src, &dst, &dst, 0.5f);
 }
 
-static void pbvh_bmesh_split_edge(const EdgeQueueContext *eq_ctx,
+static void pbvh_bmesh_split_edge(const EdgeQueueContext &eq_ctx,
                                   BMesh &bm,
                                   MutableSpan<BMeshNode> nodes,
                                   MutableSpan<bool> node_changed,
                                   const int cd_vert_node_offset,
                                   const int cd_face_node_offset,
                                   BMLog &bm_log,
-                                  BMEdge *e)
+                                  BMEdge &e)
 {
   /* Get all faces adjacent to the edge. */
-  Array<BMLoop *> edge_loops = pbvh_bmesh_edge_loops(e);
+  Array<BMLoop *> edge_loops = pbvh_bmesh_edge_loops(&e);
 
   /* Create a new vertex in current node at the edge's midpoint. */
-  const float3 midpoint_co = math::midpoint<float3>(e->v1->co, e->v2->co);
-  const float3 midpoint_no = math::normalize(math::midpoint<float3>(e->v1->no, e->v2->no));
+  const float3 midpoint_co = math::midpoint<float3>(e.v1->co, e.v2->co);
+  const float3 midpoint_no = math::normalize(math::midpoint<float3>(e.v1->no, e.v2->no));
 
-  int node_index = BM_ELEM_CD_GET_INT(e->v1, eq_ctx->cd_vert_node_offset);
-  BMVert *v_new = pbvh_bmesh_vert_create(bm,
-                                         nodes,
-                                         node_changed,
-                                         bm_log,
-                                         e->v1,
-                                         e->v2,
-                                         node_index,
-                                         midpoint_co,
-                                         midpoint_no,
-                                         cd_vert_node_offset,
-                                         eq_ctx->cd_vert_mask_offset);
+  int node_index = BM_ELEM_CD_GET_INT(e.v1, eq_ctx.cd_vert_node_offset);
+  BMVert *v_new = &pbvh_bmesh_vert_create(bm,
+                                          nodes,
+                                          node_changed,
+                                          bm_log,
+                                          e.v1,
+                                          e.v2,
+                                          node_index,
+                                          midpoint_co,
+                                          midpoint_no,
+                                          cd_vert_node_offset,
+                                          eq_ctx.cd_vert_mask_offset);
 
   /* For each face, add two new triangles and delete the original. */
   for (const int i : edge_loops.index_range()) {
-    const BMLoop *l_adj = edge_loops[i];
-    BMFace *f_adj = l_adj->f;
+    const BMLoop &l_adj = *edge_loops[i];
+    BMFace *f_adj = l_adj.f;
 
     BLI_assert(f_adj->len == 3);
-    const int ni = BM_ELEM_CD_GET_INT(f_adj, eq_ctx->cd_face_node_offset);
+    const int ni = BM_ELEM_CD_GET_INT(f_adj, eq_ctx.cd_face_node_offset);
 
     /* Find the vertex not in the edge. */
-    BMVert *v_opp = l_adj->prev->v;
+    BMVert *v_opp = l_adj.prev->v;
 
     /* Get e->v1 and e->v2 in the order they appear in the existing face so that the new faces'
      * winding orders match. */
-    BMVert *v1 = l_adj->v;
-    BMVert *v2 = l_adj->next->v;
+    BMVert *v1 = l_adj.v;
+    BMVert *v2 = l_adj.next->v;
 
     if (ni != node_index && i == 0) {
       pbvh_bmesh_vert_ownership_transfer(nodes, node_changed, cd_vert_node_offset, ni, v_new);
@@ -1142,29 +1141,36 @@ static void pbvh_bmesh_split_edge(const EdgeQueueContext *eq_ctx,
     /* Create first face (v1, v_new, v_opp). */
     const std::array<BMVert *, 3> first_tri({v1, v_new, v_opp});
     const std::array<BMEdge *, 3> first_edges = bm_edges_from_tri(bm, first_tri);
-    copy_edge_data(bm, *first_edges[0], *e);
+    copy_edge_data(bm, *first_edges[0], e);
 
-    BMFace *f_new_first = pbvh_bmesh_face_create(
-        bm, nodes, node_changed, cd_face_node_offset, bm_log, ni, first_tri, first_edges, f_adj);
+    BMFace *f_new_first = &pbvh_bmesh_face_create(
+        bm, nodes, node_changed, cd_face_node_offset, bm_log, ni, first_tri, first_edges, *f_adj);
     long_edge_queue_face_add(eq_ctx, f_new_first);
 
     /* Create second face (v_new, v2, v_opp). */
     const std::array<BMVert *, 3> second_tri({v_new, v2, v_opp});
     const std::array<BMEdge *, 3> second_edges{
-        BM_edge_create(&bm, second_tri[0], second_tri[1], nullptr, BM_CREATE_NO_DOUBLE),
-        BM_edge_create(&bm, second_tri[1], second_tri[2], nullptr, BM_CREATE_NO_DOUBLE),
+        BM_edge_create(&bm, *second_tri[0], second_tri[1], nullptr, BM_CREATE_NO_DOUBLE),
+        BM_edge_create(&bm, *second_tri[1], second_tri[2], nullptr, BM_CREATE_NO_DOUBLE),
         first_edges[1],
     };
-    copy_edge_data(bm, *second_edges[0], *e);
+    copy_edge_data(bm, *second_edges[0], e);
 
-    BMFace *f_new_second = pbvh_bmesh_face_create(
-        bm, nodes, node_changed, cd_face_node_offset, bm_log, ni, second_tri, second_edges, f_adj);
+    BMFace *f_new_second = &pbvh_bmesh_face_create(bm,
+                                                   nodes,
+                                                   node_changed,
+                                                   cd_face_node_offset,
+                                                   bm_log,
+                                                   ni,
+                                                   second_tri,
+                                                   second_edges,
+                                                   *f_adj);
     long_edge_queue_face_add(eq_ctx, f_new_second);
 
     /* Delete original */
     pbvh_bmesh_face_remove(
         nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, f_adj);
-    BM_face_kill(&bm, f_adj);
+    BM_face_kill(bm, *f_adj);
 
     /* Ensure new vertex is in the node */
     if (!nodes[ni].bm_unique_verts_.contains(v_new)) {
@@ -1180,10 +1186,10 @@ static void pbvh_bmesh_split_edge(const EdgeQueueContext *eq_ctx,
     }
   }
 
-  BM_edge_kill(&bm, e);
+  BM_edge_kill(bm, e);
 }
 
-static bool pbvh_bmesh_subdivide_long_edges(const EdgeQueueContext *eq_ctx,
+static bool pbvh_bmesh_subdivide_long_edges(const EdgeQueueContext &eq_ctx,
                                             BMesh &bm,
                                             MutableSpan<BMeshNode> nodes,
                                             MutableSpan<bool> node_changed,
@@ -1195,29 +1201,29 @@ static bool pbvh_bmesh_subdivide_long_edges(const EdgeQueueContext *eq_ctx,
 
   bool any_subdivided = false;
 
-  while (!BLI_heapsimple_is_empty(eq_ctx->queue->heap)) {
-    BMVert **pair = static_cast<BMVert **>(BLI_heapsimple_pop_min(eq_ctx->queue->heap));
-    BMVert *v1 = pair[0];
+  while (!BLI_heapsimple_is_empty(eq_ctx.queue->heap)) {
+    BMVert **pair = static_cast<BMVert **>(BLI_heapsimple_pop_min(eq_ctx.queue->heap));
+    BMVert &v1 = *pair[0];
     BMVert *v2 = pair[1];
 
-    BLI_mempool_free(eq_ctx->pool, pair);
+    BLI_mempool_free(eq_ctx.pool, pair);
     pair = nullptr;
 
     /* Check that the edge still exists */
-    BMEdge *e = BM_edge_exists(v1, v2);
+    BMEdge *e = BM_edge_exists(&v1, v2);
     if (!e) {
       continue;
     }
     EDGE_QUEUE_DISABLE(e);
 
-    BLI_assert(len_squared_v3v3(v1->co, v2->co) > eq_ctx->queue->limit_len_squared);
+    BLI_assert(len_squared_v3v3(v1.co, v2->co) > eq_ctx.queue->limit_len_squared);
 
     /* Check that the edge's vertices are still in the Tree. It's
      * possible that an edge collapse has deleted adjacent faces
      * and the node has been split, thus leaving wire edges and
      * associated vertices. */
-    if ((BM_ELEM_CD_GET_INT(e->v1, eq_ctx->cd_vert_node_offset) == dyntopo_node_none) ||
-        (BM_ELEM_CD_GET_INT(e->v2, eq_ctx->cd_vert_node_offset) == dyntopo_node_none))
+    if ((BM_ELEM_CD_GET_INT(e->v1, eq_ctx.cd_vert_node_offset) == dyntopo_node_none) ||
+        (BM_ELEM_CD_GET_INT(e->v2, eq_ctx.cd_vert_node_offset) == dyntopo_node_none))
     {
       continue;
     }
@@ -1225,7 +1231,7 @@ static bool pbvh_bmesh_subdivide_long_edges(const EdgeQueueContext *eq_ctx,
     any_subdivided = true;
 
     pbvh_bmesh_split_edge(
-        eq_ctx, bm, nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, e);
+        eq_ctx, bm, nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, *e);
   }
 
   CLOG_DEBUG(&LOG, "Long edge subdivision took %f seconds.", BLI_time_now_seconds() - start_time);
@@ -1234,7 +1240,7 @@ static bool pbvh_bmesh_subdivide_long_edges(const EdgeQueueContext *eq_ctx,
 }
 
 /** Check whether the \a vert is adjacent to any face which are adjacent to the #edge. */
-static bool vert_in_face_adjacent_to_edge(BMVert &vert, BMEdge &edge)
+static bool vert_in_face_adjacent_to_edge(const BMVert &vert, BMEdge &edge)
 {
   BMIter bm_iter;
   BMFace *face;
@@ -1265,9 +1271,9 @@ static bool vert_in_face_adjacent_to_edge(BMVert &vert, BMEdge &edge)
 static void merge_flap_edge_data(BMesh &bm,
                                  const BMFace *del_face,
                                  const BMFace *flap_face,
-                                 BMEdge *e,
+                                 BMEdge &e,
                                  BMVert *v_del,
-                                 const BMLoop *l_del,
+                                 const BMLoop &l_del,
                                  BMVert *v_conn)
 {
   /*
@@ -1290,11 +1296,11 @@ static void merge_flap_edge_data(BMesh &bm,
 
   /* Faces around `e` (which connects `v_del` to `v_conn`) are to the handled separately from this
    * function. Help troubleshooting cases where these faces are mistakenly considered flaps. */
-  BLI_assert(!BM_edge_in_face(e, del_face));
-  BLI_assert(!BM_edge_in_face(e, flap_face));
+  BLI_assert(!BM_edge_in_face(&e, del_face));
+  BLI_assert(!BM_edge_in_face(&e, flap_face));
 
   /* The `l_del->next->v` and `l_del->prev->v` are v1 and v2, but in an unknown order. */
-  BMEdge *edge_v1_v2 = BM_edge_exists(l_del->next->v, l_del->prev->v);
+  BMEdge *edge_v1_v2 = BM_edge_exists(l_del.next->v, l_del.prev->v);
   if (!edge_v1_v2) {
     CLOG_WARN(&LOG, "Unable to find edge shared between deleting and flap faces");
     return;
@@ -1304,8 +1310,7 @@ static void merge_flap_edge_data(BMesh &bm,
   BLI_assert(BM_edge_in_face(edge_v1_v2, flap_face));
 
   /* Disambiguate v1 from v2: the v2 is adjacent to a face around #e. */
-  BMVert *v2 = vert_in_face_adjacent_to_edge(*edge_v1_v2->v1, *e) ? edge_v1_v2->v1 :
-                                                                    edge_v1_v2->v2;
+  BMVert *v2 = vert_in_face_adjacent_to_edge(*edge_v1_v2->v1, e) ? edge_v1_v2->v1 : edge_v1_v2->v2;
   BMVert *v1 = BM_edge_other_vert(edge_v1_v2, v2);
 
   /* Merge attributes into an edge (v1, v_conn). */
@@ -1383,20 +1388,20 @@ static void try_merge_flap_edge_data_before_dissolve(BMesh &bm, BMFace &face)
     return;
   }
 
-  const BMLoop *l_flap = BM_vert_find_first_loop(v_flap);
-  BLI_assert(l_flap->v == v_flap);
+  const BMLoop &l_flap = *BM_vert_find_first_loop(v_flap);
+  BLI_assert(l_flap.v == v_flap);
 
   /* Edges which are adjacent ot the v_flap. */
-  const BMEdge *edge_1 = l_flap->prev->e;
-  const BMEdge *edge_2 = l_flap->e;
+  const BMEdge &edge_1 = *l_flap.prev->e;
+  const BMEdge &edge_2 = *l_flap.e;
 
-  BLI_assert(BM_edge_face_count(edge_1) == 1);
-  BLI_assert(BM_edge_face_count(edge_2) == 1);
+  BLI_assert(BM_edge_face_count(&edge_1) == 1);
+  BLI_assert(BM_edge_face_count(&edge_2) == 1);
 
-  BMEdge *edge_v1_v2 = l_flap->next->e;
+  BMEdge &edge_v1_v2 = *l_flap.next->e;
 
-  merge_edge_data(bm, *edge_v1_v2, *edge_1);
-  merge_edge_data(bm, *edge_v1_v2, *edge_2);
+  merge_edge_data(bm, edge_v1_v2, edge_1);
+  merge_edge_data(bm, edge_v1_v2, edge_2);
 }
 
 /**
@@ -1414,10 +1419,10 @@ static void try_merge_flap_edge_data_before_dissolve(BMesh &bm, BMFace &face)
  * \param v_conn: A vertex which into which geometry is reconnected to after the edge collapse.
  */
 static void merge_face_edge_data(BMesh &bm,
-                                 BMFace * /*del_face*/,
+                                 const BMFace * /*del_face*/,
                                  BMFace *new_face,
                                  BMVert *v_del,
-                                 const BMLoop *l_del,
+                                 const BMLoop &l_del,
                                  const BMVert *v_conn)
 {
   /* When collapsing an edge (v_conn, v_del) a face (v_conn, v2, v_del) is to be deleted and the
@@ -1447,7 +1452,7 @@ static void merge_face_edge_data(BMesh &bm,
    */
 
   /* The l_del->next->v and l_del->prev->v are v1 and v2, but in an unknown order. */
-  BMEdge *edge_v1_v2 = BM_edge_exists(l_del->next->v, l_del->prev->v);
+  const BMEdge *edge_v1_v2 = BM_edge_exists(l_del.next->v, l_del.prev->v);
   if (!edge_v1_v2) {
     CLOG_WARN(&LOG, "Unable to find edge shared between old and new faces");
     return;
@@ -1483,11 +1488,11 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
                                      const int cd_vert_node_offset,
                                      const int cd_face_node_offset,
                                      BMLog &bm_log,
-                                     BMEdge *e,
+                                     BMEdge &e,
                                      BMVert *v1,
                                      BMVert *v2,
                                      Map<BMVert *, BMVert *> &deleted_verts,
-                                     const EdgeQueueContext *eq_ctx)
+                                     const EdgeQueueContext &eq_ctx)
 {
   const bool v1_on_boundary = is_boundary_vert(*v1);
   const bool v2_on_boundary = is_boundary_vert(*v2);
@@ -1509,8 +1514,8 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
       v_conn = v2;
     }
   }
-  else if (BM_ELEM_CD_GET_FLOAT(v1, eq_ctx->cd_vert_mask_offset) <
-           BM_ELEM_CD_GET_FLOAT(v2, eq_ctx->cd_vert_mask_offset))
+  else if (BM_ELEM_CD_GET_FLOAT(v1, eq_ctx.cd_vert_mask_offset) <
+           BM_ELEM_CD_GET_FLOAT(v2, eq_ctx.cd_vert_mask_offset))
   {
     /* Prefer deleting the vertex that is less masked. */
     v_del = v1;
@@ -1536,7 +1541,7 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
 
     /* Ignore faces around `e`: they will be deleted explicitly later on.
      * Without ignoring these faces the #bm_face_exists_tri_from_loop_vert() triggers an assert. */
-    if (BM_edge_in_face(e, f_del)) {
+    if (BM_edge_in_face(&e, f_del)) {
       continue;
     }
 
@@ -1548,8 +1553,8 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
     /* Check if a face using these vertices already exists. If so, skip adding this face and mark
      * the existing one for deletion as well. Prevents extraneous "flaps" from being created.
      * Check is similar to #BM_face_exists. */
-    if (BMFace *existing_face = bm_face_exists_tri_from_loop_vert(l->next, v_conn)) {
-      merge_flap_edge_data(bm, f_del, existing_face, e, v_del, l, v_conn);
+    if (BMFace *existing_face = bm_face_exists_tri_from_loop_vert(*l->next, v_conn)) {
+      merge_flap_edge_data(bm, f_del, existing_face, e, v_del, *l, v_conn);
 
       deleted_faces.append(existing_face);
     }
@@ -1558,36 +1563,36 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
 
   /* Remove all faces adjacent to the edge. */
   BMLoop *l_adj;
-  while ((l_adj = e->l)) {
-    BMFace *f_adj = l_adj->f;
+  while ((l_adj = e.l)) {
+    BMFace &f_adj = *l_adj->f;
 
     pbvh_bmesh_face_remove(
-        nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, f_adj);
-    BM_face_kill(&bm, f_adj);
+        nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, &f_adj);
+    BM_face_kill(bm, f_adj);
   }
 
   /* Kill the edge. */
-  BLI_assert(BM_edge_is_wire(e));
-  BM_edge_kill(&bm, e);
+  BLI_assert(BM_edge_is_wire(&e));
+  BM_edge_kill(bm, e);
 
   BM_LOOPS_OF_VERT_ITER_BEGIN (l, v_del) {
     /* Get vertices, replace use of v_del with v_conn */
-    BMFace *f = l->f;
+    const BMFace *f = l->f;
 
-    if (bm_face_exists_tri_from_loop_vert(l->next, v_conn)) {
+    if (bm_face_exists_tri_from_loop_vert(*l->next, v_conn)) {
       /* This case is handled above. */
     }
     else {
       const std::array<BMVert *, 3> v_tri{v_conn, l->next->v, l->prev->v};
 
       BLI_assert(!BM_face_exists(v_tri.data(), 3));
-      BMeshNode *n = pbvh_bmesh_node_from_face(nodes, cd_face_node_offset, f);
+      BMeshNode *n = &pbvh_bmesh_node_from_face(nodes, cd_face_node_offset, f);
       const int ni = n - nodes.data();
       const std::array<BMEdge *, 3> e_tri = bm_edges_from_tri(bm, v_tri);
-      BMFace *new_face = pbvh_bmesh_face_create(
-          bm, nodes, node_changed, cd_face_node_offset, bm_log, ni, v_tri, e_tri, f);
+      BMFace *new_face = &pbvh_bmesh_face_create(
+          bm, nodes, node_changed, cd_face_node_offset, bm_log, ni, v_tri, e_tri, *f);
 
-      merge_face_edge_data(bm, f, new_face, v_del, l, v_conn);
+      merge_face_edge_data(bm, f, new_face, v_del, *l, v_conn);
 
       /* Ensure that v_conn is in the new face's node */
       if (!n->bm_unique_verts_.contains(v_conn)) {
@@ -1601,9 +1606,9 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
   for (BMFace *f_del : deleted_faces) {
     /* Get vertices and edges of face. */
     BLI_assert(f_del->len == 3);
-    const BMLoop *l_iter = BM_FACE_FIRST_LOOP(f_del);
-    const std::array<BMVert *, 3> v_tri{l_iter->v, l_iter->next->v, l_iter->next->next->v};
-    const std::array<BMEdge *, 3> e_tri{l_iter->e, l_iter->next->e, l_iter->next->next->e};
+    const BMLoop &l_iter = *BM_FACE_FIRST_LOOP(f_del);
+    const std::array<BMVert *, 3> v_tri{l_iter.v, l_iter.next->v, l_iter.next->next->v};
+    const std::array<BMEdge *, 3> e_tri{l_iter.e, l_iter.next->e, l_iter.next->next->e};
 
     /* if its sa flap face merge its "outer" edge data into "base", so that boundary is propagated
      * from edges which are about to be deleted to the base of the triangle and will stay attached
@@ -1613,13 +1618,13 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
     /* Remove the face */
     pbvh_bmesh_face_remove(
         nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log, f_del);
-    BM_face_kill(&bm, f_del);
+    BM_face_kill(bm, *f_del);
 
     /* Check if any of the face's edges are now unused by any
      * face, if so delete them */
     for (const int j : IndexRange(3)) {
       if (BM_edge_is_wire(e_tri[j])) {
-        BM_edge_kill(&bm, e_tri[j]);
+        BM_edge_kill(bm, *e_tri[j]);
       }
     }
 
@@ -1630,13 +1635,13 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
         pbvh_bmesh_vert_remove(
             nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, v_tri[j]);
 
-        BM_log_vert_removed(&bm_log, v_tri[j], eq_ctx->cd_vert_mask_offset);
+        BM_log_vert_removed(bm_log, v_tri[j], eq_ctx.cd_vert_mask_offset);
 
         if (v_tri[j] == v_conn) {
           v_conn = nullptr;
         }
         deleted_verts.add_new(v_tri[j], nullptr);
-        BM_vert_kill(&bm, v_tri[j]);
+        BM_vert_kill(bm, *v_tri[j]);
       }
     }
   }
@@ -1647,7 +1652,7 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
    * However, if the vertex is on a boundary, do not move it to preserve the shape of the
    * boundary. */
   if (v_conn != nullptr && !is_boundary_vert(*v_conn)) {
-    BM_log_vert_before_modified(&bm_log, v_conn, eq_ctx->cd_vert_mask_offset);
+    BM_log_vert_before_modified(bm_log, v_conn, eq_ctx.cd_vert_mask_offset);
     mid_v3_v3v3(v_conn->co, v_conn->co, v_del->co);
     add_v3_v3(v_conn->no, v_del->no);
     normalize_v3(v_conn->no);
@@ -1665,13 +1670,13 @@ static void pbvh_bmesh_collapse_edge(BMesh &bm,
 
   /* Delete v_del */
   BLI_assert(!BM_vert_face_check(v_del));
-  BM_log_vert_removed(&bm_log, v_del, eq_ctx->cd_vert_mask_offset);
+  BM_log_vert_removed(bm_log, v_del, eq_ctx.cd_vert_mask_offset);
   /* v_conn == nullptr is OK */
   deleted_verts.add_new(v_del, v_conn);
-  BM_vert_kill(&bm, v_del);
+  BM_vert_kill(bm, *v_del);
 }
 
-static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext *eq_ctx,
+static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext &eq_ctx,
                                             const float min_edge_len,
                                             BMesh &bm,
                                             MutableSpan<BMeshNode> nodes,
@@ -1687,11 +1692,11 @@ static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext *eq_ctx,
   /* Deleted verts point to vertices they were merged into, or nullptr when removed. */
   Map<BMVert *, BMVert *> deleted_verts;
 
-  while (!BLI_heapsimple_is_empty(eq_ctx->queue->heap)) {
-    BMVert **pair = static_cast<BMVert **>(BLI_heapsimple_pop_min(eq_ctx->queue->heap));
+  while (!BLI_heapsimple_is_empty(eq_ctx.queue->heap)) {
+    BMVert **pair = static_cast<BMVert **>(BLI_heapsimple_pop_min(eq_ctx.queue->heap));
     BMVert *v1 = pair[0];
     BMVert *v2 = pair[1];
-    BLI_mempool_free(eq_ctx->pool, pair);
+    BLI_mempool_free(eq_ctx.pool, pair);
     pair = nullptr;
 
     /* Check the verts still exists. */
@@ -1715,8 +1720,8 @@ static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext *eq_ctx,
     /* Check that the edge's vertices are still in the Tree. It's possible that
      * an edge collapse has deleted adjacent faces and the node has been split, thus leaving wire
      * edges and associated vertices. */
-    if ((BM_ELEM_CD_GET_INT(e->v1, eq_ctx->cd_vert_node_offset) == dyntopo_node_none) ||
-        (BM_ELEM_CD_GET_INT(e->v2, eq_ctx->cd_vert_node_offset) == dyntopo_node_none))
+    if ((BM_ELEM_CD_GET_INT(e->v1, eq_ctx.cd_vert_node_offset) == dyntopo_node_none) ||
+        (BM_ELEM_CD_GET_INT(e->v2, eq_ctx.cd_vert_node_offset) == dyntopo_node_none))
     {
       continue;
     }
@@ -1729,7 +1734,7 @@ static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext *eq_ctx,
                              cd_vert_node_offset,
                              cd_face_node_offset,
                              bm_log,
-                             e,
+                             *e,
                              v1,
                              v2,
                              deleted_verts,
@@ -1746,8 +1751,8 @@ static bool pbvh_bmesh_collapse_short_edges(const EdgeQueueContext *eq_ctx,
 bool node_raycast_bmesh(BMeshNode &node,
                         const float3 &ray_start,
                         const float3 &ray_normal,
-                        const IsectRayPrecalc *isect_precalc,
-                        float *depth,
+                        const IsectRayPrecalc &isect_precalc,
+                        float &depth,
                         bool use_original,
                         BMVert **r_active_vertex,
                         float3 &r_face_normal)
@@ -1771,7 +1776,7 @@ bool node_raycast_bmesh(BMeshNode &node,
         r_face_normal = math::normal_tri(positions[0], positions[1], positions[2]);
 
         if (r_active_vertex) {
-          const float3 location = ray_start + ray_normal * *depth;
+          const float3 location = ray_start + ray_normal * depth;
           for (int i = 0; i < positions.size(); i++) {
             if (i == 0 || math::distance_squared(location, positions[i]) <
                               math::distance_squared(location, nearest_vertex_co))
@@ -1802,7 +1807,7 @@ bool node_raycast_bmesh(BMeshNode &node,
           r_face_normal = math::normal_tri(positions[0], positions[1], positions[2]);
 
           if (r_active_vertex) {
-            const float3 location = ray_start + ray_normal * *depth;
+            const float3 location = ray_start + ray_normal * depth;
             for (int i = 0; i < positions.size(); i++) {
               if (i == 0 || math::distance_squared(location, positions[i]) <
                                 math::distance_squared(location, nearest_vertex_co))
@@ -1822,9 +1827,9 @@ bool node_raycast_bmesh(BMeshNode &node,
 
 bool raycast_node_detail_bmesh(const BMeshNode &node,
                                const float3 &ray_start,
-                               const IsectRayPrecalc *isect_precalc,
-                               float *depth,
-                               float *r_edge_length)
+                               const IsectRayPrecalc &isect_precalc,
+                               float &depth,
+                               float &r_edge_length)
 {
   if (node.flag_ & Node::FullyHidden) {
     return false;
@@ -1856,7 +1861,7 @@ bool raycast_node_detail_bmesh(const BMeshNode &node,
     const float len3 = len_squared_v3v3(v_tri[2]->co, v_tri[0]->co);
 
     /* Detail returned will be set to the maximum allowed size, so take max here. */
-    *r_edge_length = sqrtf(std::max({len1, len2, len3}));
+    r_edge_length = sqrtf(std::max({len1, len2, len3}));
   }
 
   return hit;
@@ -1865,8 +1870,8 @@ bool raycast_node_detail_bmesh(const BMeshNode &node,
 bool bmesh_node_nearest_to_ray(BMeshNode &node,
                                const float3 &ray_start,
                                const float3 &ray_normal,
-                               float *r_depth,
-                               float *dist_sq,
+                               float &r_depth,
+                               float &dist_sq,
                                const bool use_original)
 {
   bool hit = false;
@@ -1903,7 +1908,7 @@ void bmesh_normals_update(Tree &pbvh, const IndexMask &nodes_to_update)
 {
   const MutableSpan<BMeshNode> nodes = pbvh.nodes<BMeshNode>();
   nodes_to_update.foreach_index([&](const int i) {
-    BMeshNode &node = nodes[i];
+    const BMeshNode &node = nodes[i];
     for (BMFace *face : node.bm_faces_) {
       BM_face_normal_update(face);
     }
@@ -1930,17 +1935,17 @@ struct FastNodeBuildInfo {
  */
 static void pbvh_bmesh_node_limit_ensure_fast(const MutableSpan<BMFace *> nodeinfo,
                                               const Span<Bounds<float3>> face_bounds,
-                                              FastNodeBuildInfo *node,
+                                              FastNodeBuildInfo &node,
                                               MemArena *arena)
 {
-  if (node->totface <= leaf_limit) {
+  if (node.totface <= leaf_limit) {
     return;
   }
 
   /* Calculate bounding box around primitive centroids. */
   Bounds<float3> cb = negative_bounds();
-  for (int i = 0; i < node->totface; i++) {
-    const BMFace *f = nodeinfo[i + node->start];
+  for (int i = 0; i < node.totface; i++) {
+    const BMFace *f = nodeinfo[i + node.start];
     const int face_index = BM_elem_index_get(f);
     const float3 center = math::midpoint(face_bounds[face_index].min, face_bounds[face_index].max);
     math::min_max(center, cb.min, cb.max);
@@ -1954,8 +1959,8 @@ static void pbvh_bmesh_node_limit_ensure_fast(const MutableSpan<BMFace *> nodein
   int num_child2 = 0;
 
   /* Split vertices along the middle line. */
-  const int end = node->start + node->totface;
-  for (int i = node->start; i < end - num_child2; i++) {
+  const int end = node.start + node.totface;
+  for (int i = node.start; i < end - num_child2; i++) {
     const BMFace *f = nodeinfo[i];
     const int face_i = BM_elem_index_get(f);
 
@@ -2008,26 +2013,26 @@ static void pbvh_bmesh_node_limit_ensure_fast(const MutableSpan<BMFace *> nodein
 
   /* At this point, faces should have been split along the array range sequentially,
    * each sequential part belonging to one node only. */
-  BLI_assert((num_child1 + num_child2) == node->totface);
+  BLI_assert((num_child1 + num_child2) == node.totface);
 
   /* Initialize the children. */
-  FastNodeBuildInfo *child1 = static_cast<FastNodeBuildInfo *>(
+  FastNodeBuildInfo &child1 = *static_cast<FastNodeBuildInfo *>(
       BLI_memarena_alloc(arena, sizeof(FastNodeBuildInfo)));
-  FastNodeBuildInfo *child2 = static_cast<FastNodeBuildInfo *>(
+  FastNodeBuildInfo &child2 = *static_cast<FastNodeBuildInfo *>(
       BLI_memarena_alloc(arena, sizeof(FastNodeBuildInfo)));
 
-  node->child1 = child1;
-  node->child2 = child2;
+  node.child1 = &child1;
+  node.child2 = &child2;
 
-  child1->totface = num_child1;
-  child1->start = node->start;
-  child1->child1 = nullptr;
-  child1->child2 = nullptr;
+  child1.totface = num_child1;
+  child1.start = node.start;
+  child1.child1 = nullptr;
+  child1.child2 = nullptr;
 
-  child2->totface = num_child2;
-  child2->start = node->start + num_child1;
-  child2->child1 = nullptr;
-  child2->child2 = nullptr;
+  child2.totface = num_child2;
+  child2.start = node.start + num_child1;
+  child2.child1 = nullptr;
+  child2.child2 = nullptr;
 
   pbvh_bmesh_node_limit_ensure_fast(nodeinfo, face_bounds, child1, arena);
   pbvh_bmesh_node_limit_ensure_fast(nodeinfo, face_bounds, child2, arena);
@@ -2038,7 +2043,7 @@ static void pbvh_bmesh_create_nodes_fast_recursive(Vector<BMeshNode> &nodes,
                                                    const int cd_face_node_offset,
                                                    const Span<BMFace *> nodeinfo,
                                                    const Span<Bounds<float3>> face_bounds,
-                                                   const FastNodeBuildInfo *node,
+                                                   const FastNodeBuildInfo &node,
                                                    const int node_index,
                                                    const int parent_index)
 {
@@ -2046,7 +2051,7 @@ static void pbvh_bmesh_create_nodes_fast_recursive(Vector<BMeshNode> &nodes,
   nodes[node_index].parent_ = parent_index;
 
   /* Two cases, node does not have children or does have children. */
-  if (node->child1) {
+  if (node.child1) {
     int children_offset_ = nodes.size();
 
     nodes[node_index].children_offset_ = children_offset_;
@@ -2056,7 +2061,7 @@ static void pbvh_bmesh_create_nodes_fast_recursive(Vector<BMeshNode> &nodes,
                                            cd_face_node_offset,
                                            nodeinfo,
                                            face_bounds,
-                                           node->child1,
+                                           *node.child1,
                                            children_offset_,
                                            node_index);
     pbvh_bmesh_create_nodes_fast_recursive(nodes,
@@ -2064,7 +2069,7 @@ static void pbvh_bmesh_create_nodes_fast_recursive(Vector<BMeshNode> &nodes,
                                            cd_face_node_offset,
                                            nodeinfo,
                                            face_bounds,
-                                           node->child2,
+                                           *node.child2,
                                            children_offset_ + 1,
                                            node_index);
   }
@@ -2073,11 +2078,11 @@ static void pbvh_bmesh_create_nodes_fast_recursive(Vector<BMeshNode> &nodes,
      * this is an expensive part but it's not so easily thread-able due to vertex node indices. */
 
     nodes[node_index].flag_ |= Node::Leaf;
-    nodes[node_index].bm_faces_.reserve(node->totface);
+    nodes[node_index].bm_faces_.reserve(node.totface);
 
-    const int end = node->start + node->totface;
+    const int end = node.start + node.totface;
 
-    for (int i = node->start; i < end; i++) {
+    for (int i = node.start; i < end; i++) {
       BMFace *f = nodeinfo[i];
 
       /* Update ownership of faces. */
@@ -2114,9 +2119,9 @@ Tree Tree::from_bmesh(BMesh &bm)
   }
 
   const int cd_vert_node_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
+      bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
   const int cd_face_node_offset = CustomData_get_offset_named(
-      &bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
+      bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
 
   /* bounding box array of all faces, no need to recalculate every time. */
   Array<Bounds<float3>> face_bounds(bm.totface);
@@ -2153,7 +2158,7 @@ Tree Tree::from_bmesh(BMesh &bm)
   rootnode.totface = bm.totface;
 
   /* Start recursion, assign faces to nodes accordingly. */
-  pbvh_bmesh_node_limit_ensure_fast(nodeinfo, face_bounds, &rootnode, arena);
+  pbvh_bmesh_node_limit_ensure_fast(nodeinfo, face_bounds, rootnode, arena);
 
   /* We now have all faces assigned to a node,
    * next we need to assign those to the gsets of the nodes. */
@@ -2163,7 +2168,7 @@ Tree Tree::from_bmesh(BMesh &bm)
   Vector<BMeshNode> &nodes = std::get<Vector<BMeshNode>>(pbvh.nodes_);
   nodes.resize(1);
   pbvh_bmesh_create_nodes_fast_recursive(
-      nodes, cd_vert_node_offset, cd_face_node_offset, nodeinfo, face_bounds, &rootnode, 0, -1);
+      nodes, cd_vert_node_offset, cd_face_node_offset, nodeinfo, face_bounds, rootnode, 0, -1);
 
   pbvh.tag_positions_changed(nodes.index_range());
   pbvh.update_bounds_bmesh(bm);
@@ -2171,7 +2176,7 @@ Tree Tree::from_bmesh(BMesh &bm)
 
   threading::parallel_for(nodes.index_range(), 8, [&](const IndexRange range) {
     for (const int i : range) {
-      const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(&nodes[i]);
+      const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(nodes[i]);
       if (std::all_of(faces.begin(),
                       faces.end(),
                       [&](const BMFace *face) { return BM_elem_flag_test(face, BM_ELEM_HIDDEN); }))
@@ -2200,11 +2205,11 @@ bool bmesh_update_topology(BMesh &bm,
                            const bool use_projected)
 {
   const int cd_vert_node_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
+      bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
   const int cd_face_node_offset = CustomData_get_offset_named(
-      &bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
+      bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   bool modified = false;
 
@@ -2227,8 +2232,8 @@ bool bmesh_update_topology(BMesh &bm,
     };
 
     short_edge_queue_create(
-        &eq_ctx, min_edge_len, nodes, center, view_normal, radius, use_frontface, use_projected);
-    modified |= pbvh_bmesh_collapse_short_edges(&eq_ctx,
+        eq_ctx, min_edge_len, nodes, center, view_normal, radius, use_frontface, use_projected);
+    modified |= pbvh_bmesh_collapse_short_edges(eq_ctx,
                                                 min_edge_len,
                                                 bm,
                                                 nodes,
@@ -2253,9 +2258,9 @@ bool bmesh_update_topology(BMesh &bm,
     };
 
     long_edge_queue_create(
-        &eq_ctx, max_edge_len, nodes, center, view_normal, radius, use_frontface, use_projected);
+        eq_ctx, max_edge_len, nodes, center, view_normal, radius, use_frontface, use_projected);
     modified |= pbvh_bmesh_subdivide_long_edges(
-        &eq_ctx, bm, nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log);
+        eq_ctx, bm, nodes, node_changed, cd_vert_node_offset, cd_face_node_offset, bm_log);
     BLI_heapsimple_free(q.heap, nullptr);
     BLI_mempool_destroy(queue_pool);
   }
@@ -2279,8 +2284,8 @@ bool bmesh_update_topology(BMesh &bm,
 
       if (!node.orig_tris_.is_empty()) {
         /* Reallocate original triangle data. */
-        pbvh_bmesh_node_drop_orig(&node);
-        BKE_pbvh_bmesh_node_save_orig(&bm, &bm_log, &node, true);
+        pbvh_bmesh_node_drop_orig(node);
+        BKE_pbvh_bmesh_node_save_orig(&bm, &bm_log, node, true);
       }
     }
   }
@@ -2291,52 +2296,53 @@ bool bmesh_update_topology(BMesh &bm,
 /* Updates a given Tree Node with the original coordinates of the corresponding
  * BMesh vertex. Attempts to retrieve the value from the BMLog, falls back to the vertex's current
  * coordinates if it is either not found in the log or not requested. */
-static void copy_original_vert(BMLog *log, BMeshNode *node, BMVert *v, int i, bool use_original)
+static void copy_original_vert(
+    const BMLog *log, BMeshNode &node, BMVert *v, int i, bool use_original)
 {
   if (!use_original) {
-    node->orig_positions_[i] = v->co;
+    node.orig_positions_[i] = v->co;
   }
   else {
-    const float *origco = BM_log_find_original_vert_co(log, v);
+    const float *origco = BM_log_find_original_vert_co(*log, v);
     if (origco) {
-      node->orig_positions_[i] = origco;
+      node.orig_positions_[i] = origco;
     }
     else {
-      node->orig_positions_[i] = v->co;
+      node.orig_positions_[i] = v->co;
     }
   }
 
-  node->orig_verts_[i] = v;
+  node.orig_verts_[i] = v;
 }
 
 }  // namespace bke::pbvh
 
 void BKE_pbvh_bmesh_node_save_orig(BMesh *bm,
-                                   BMLog *log,
-                                   bke::pbvh::BMeshNode *node,
+                                   const BMLog *log,
+                                   bke::pbvh::BMeshNode &node,
                                    bool use_original)
 {
   /* Skip if original coords/triangles are already saved. */
-  if (!node->orig_tris_.is_empty()) {
+  if (!node.orig_tris_.is_empty()) {
     return;
   }
 
-  const int totvert = node->bm_unique_verts_.size() + node->bm_other_verts_.size();
+  const int totvert = node.bm_unique_verts_.size() + node.bm_other_verts_.size();
 
-  node->orig_positions_.reinitialize(totvert);
-  node->orig_verts_.reinitialize(totvert);
+  node.orig_positions_.reinitialize(totvert);
+  node.orig_verts_.reinitialize(totvert);
 
   VectorSet<BMVert *> vert_map;
   vert_map.reserve(totvert);
 
   /* Copy out the vertices and assign a temporary index. */
   int i = 0;
-  for (BMVert *v : node->bm_unique_verts_) {
+  for (BMVert *v : node.bm_unique_verts_) {
     bke::pbvh::copy_original_vert(log, node, v, i, use_original);
     vert_map.add(v);
     i++;
   }
-  for (BMVert *v : node->bm_other_verts_) {
+  for (BMVert *v : node.bm_other_verts_) {
     bke::pbvh::copy_original_vert(log, node, v, i, use_original);
     vert_map.add(v);
     i++;
@@ -2346,17 +2352,17 @@ void BKE_pbvh_bmesh_node_save_orig(BMesh *bm,
 
   /* Copy the triangles */
   const int tris_num = std::count_if(
-      node->bm_faces_.begin(), node->bm_faces_.end(), [&](const BMFace *face) {
+      node.bm_faces_.begin(), node.bm_faces_.end(), [&](const BMFace *face) {
         return !BM_elem_flag_test_bool(face, BM_ELEM_HIDDEN);
       });
-  node->orig_tris_.reinitialize(tris_num);
+  node.orig_tris_.reinitialize(tris_num);
   i = 0;
-  for (BMFace *f : node->bm_faces_) {
+  for (const BMFace *f : node.bm_faces_) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
     const std::array<BMVert *, 3> verts = bke::pbvh::bm_face_as_array(*f);
-    node->orig_tris_[i] = int3(
+    node.orig_tris_[i] = int3(
         vert_map.index_of(verts[0]), vert_map.index_of(verts[1]), vert_map.index_of(verts[2]));
     i++;
   }
@@ -2365,16 +2371,16 @@ void BKE_pbvh_bmesh_node_save_orig(BMesh *bm,
 void BKE_pbvh_bmesh_after_stroke(BMesh &bm, bke::pbvh::Tree &pbvh)
 {
   const int cd_vert_node_offset = CustomData_get_offset_named(
-      &bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
+      bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
   const int cd_face_node_offset = CustomData_get_offset_named(
-      &bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
+      bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
 
   Vector<bke::pbvh::BMeshNode> &nodes = std::get<Vector<bke::pbvh::BMeshNode>>(pbvh.nodes_);
   Vector<bool> node_changed(nodes.size(), false);
   const IndexRange orig_range = nodes.index_range();
   for (const int i : orig_range) {
-    bke::pbvh::BMeshNode *n = &nodes[i];
-    if (n->flag_ & bke::pbvh::Node::Leaf) {
+    bke::pbvh::BMeshNode &n = nodes[i];
+    if (n.flag_ & bke::pbvh::Node::Leaf) {
       /* Free `orco` / `ortri` data. */
       pbvh_bmesh_node_drop_orig(n);
 
@@ -2396,19 +2402,19 @@ void BKE_pbvh_node_mark_topology_update(bke::pbvh::Node &node)
   node.flag_ |= bke::pbvh::Node::UpdateTopology;
 }
 
-const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_unique_verts(bke::pbvh::BMeshNode *node)
+const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_unique_verts(const bke::pbvh::BMeshNode &node)
 {
-  return node->bm_unique_verts_;
+  return node.bm_unique_verts_;
 }
 
-const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_other_verts(bke::pbvh::BMeshNode *node)
+const Set<BMVert *, 0> &BKE_pbvh_bmesh_node_other_verts(const bke::pbvh::BMeshNode &node)
 {
-  return node->bm_other_verts_;
+  return node.bm_other_verts_;
 }
 
-const Set<BMFace *, 0> &BKE_pbvh_bmesh_node_faces(bke::pbvh::BMeshNode *node)
+const Set<BMFace *, 0> &BKE_pbvh_bmesh_node_faces(const bke::pbvh::BMeshNode &node)
 {
-  return node->bm_faces_;
+  return node.bm_faces_;
 }
 
 }  // namespace blender

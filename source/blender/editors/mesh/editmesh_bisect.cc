@@ -66,23 +66,23 @@ struct BisectData {
   int backup_len;
 };
 
-static void mesh_bisect_interactive_calc(bContext *C,
-                                         wmOperator *op,
+static void mesh_bisect_interactive_calc(const bContext &C,
+                                         wmOperator &op,
                                          float plane_co[3],
                                          float plane_no[3])
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  ARegion *region = CTX_wm_region(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const View3D *v3d = CTX_wm_view3d(C);
+  ARegion &region = *CTX_wm_region(C);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
-  int x_start = RNA_int_get(op->ptr, "xstart");
-  int y_start = RNA_int_get(op->ptr, "ystart");
-  int x_end = RNA_int_get(op->ptr, "xend");
-  int y_end = RNA_int_get(op->ptr, "yend");
-  const bool use_flip = RNA_boolean_get(op->ptr, "flip");
+  int x_start = RNA_int_get(op.ptr, "xstart");
+  int y_start = RNA_int_get(op.ptr, "ystart");
+  int x_end = RNA_int_get(op.ptr, "xend");
+  int y_end = RNA_int_get(op.ptr, "yend");
+  const bool use_flip = RNA_boolean_get(op.ptr, "flip");
 
   /* reference location (some point in front of the view) for finding a point on a plane */
-  const float *co_ref = rv3d->ofs;
+  const float *co_ref = rv3d.ofs;
   float co_a_ss[2] = {float(x_start), float(y_start)};
   float co_b_ss[2] = {float(x_end), float(y_end)};
   float co_delta_ss[2];
@@ -94,7 +94,7 @@ static void mesh_bisect_interactive_calc(bContext *C,
 
   /* view delta */
   sub_v2_v2v2(co_delta_ss, co_a_ss, co_b_ss);
-  ED_view3d_win_to_delta(region, co_delta_ss, zfac, co_b);
+  ED_view3d_win_to_delta(&region, co_delta_ss, zfac, co_b);
 
   /* cross both to get a normal */
   cross_v3_v3v3(plane_no, co_a, co_b);
@@ -116,17 +116,17 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
 
   /* If the properties are set or there is no rv3d,
    * skip modal and exec immediately. */
-  if ((CTX_wm_region_view3d(C) == nullptr) || (RNA_struct_property_is_set(op->ptr, "plane_co") &&
-                                               RNA_struct_property_is_set(op->ptr, "plane_no")))
+  if ((CTX_wm_region_view3d(*C) == nullptr) || (RNA_struct_property_is_set(op->ptr, "plane_co") &&
+                                                RNA_struct_property_is_set(op->ptr, "plane_no")))
   {
     return mesh_bisect_exec(C, op);
   }
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totedgesel != 0) {
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totedgesel != 0) {
       valid_objects++;
     }
   }
@@ -149,11 +149,11 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
   }
 
   if (ret & OPERATOR_RUNNING_MODAL) {
-    wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+    wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
     BisectData *opdata;
 
     opdata = MEM_new_uninitialized<BisectData>("inset_operator_data");
-    gesture->user_data.data = opdata;
+    gesture.user_data.data = opdata;
 
     opdata->backup_len = objects.size();
     opdata->backup = MEM_new_array_zeroed<BisectData::BisectDataBackup>(objects.size(), __func__);
@@ -161,10 +161,10 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
     /* Store the mesh backups. */
     for (const int ob_index : objects.index_range()) {
       Object *obedit = objects[ob_index];
-      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-      if (bm->totedgesel != 0) {
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+      if (bm.totedgesel != 0) {
         opdata->backup[ob_index].is_valid = true;
-        opdata->backup[ob_index].mesh_backup = EDBM_redo_state_store(bm);
+        opdata->backup[ob_index].mesh_backup = EDBM_redo_state_store(&bm);
       }
     }
 
@@ -172,48 +172,48 @@ static wmOperatorStatus mesh_bisect_invoke(bContext *C, wmOperator *op, const wm
     G.moving = G_TRANSFORM_EDIT;
 
     /* Initialize modal callout. */
-    WorkspaceStatus status(C);
+    WorkspaceStatus status(*C);
     status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
     status.item(IFACE_("Draw Cut Line"), ICON_MOUSE_LMB_DRAG);
   }
   return ret;
 }
 
-static void edbm_bisect_exit(BisectData *opdata)
+static void edbm_bisect_exit(BisectData &opdata)
 {
   G.moving = 0;
 
-  for (int ob_index = 0; ob_index < opdata->backup_len; ob_index++) {
-    if (opdata->backup[ob_index].is_valid) {
-      EDBM_redo_state_free(&opdata->backup[ob_index].mesh_backup);
+  for (int ob_index = 0; ob_index < opdata.backup_len; ob_index++) {
+    if (opdata.backup[ob_index].is_valid) {
+      EDBM_redo_state_free(&opdata.backup[ob_index].mesh_backup);
     }
   }
-  MEM_delete(opdata->backup);
+  MEM_delete(opdata.backup);
 }
 
 static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  BisectData *opdata = static_cast<BisectData *>(gesture->user_data.data);
-  BisectData opdata_back = *opdata; /* annoyance, WM_gesture_straightline_modal, frees */
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+  const BisectData &opdata = *static_cast<BisectData *>(gesture.user_data.data);
+  BisectData opdata_back = opdata; /* annoyance, WM_gesture_straightline_modal, frees */
   wmOperatorStatus ret;
 
   ret = WM_gesture_straightline_modal(C, op, event);
 
   /* update or clear modal callout */
-  WorkSpace *workspace = CTX_wm_workspace(C);
+  WorkSpace *workspace = CTX_wm_workspace(*C);
 
   if (workspace) {
-    BKE_workspace_status_clear(workspace);
+    BKE_workspace_status_clear(*workspace);
   }
 
   if (ret & (OPERATOR_FINISHED | OPERATOR_CANCELLED)) {
-    edbm_bisect_exit(&opdata_back);
+    edbm_bisect_exit(opdata_back);
 
 #ifdef USE_GIZMO
     /* Setup gizmos */
     {
-      View3D *v3d = CTX_wm_view3d(C);
+      const View3D *v3d = CTX_wm_view3d(*C);
       if (v3d && (v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0) {
         WM_gizmo_group_type_ensure("MESH_GGT_bisect");
       }
@@ -229,11 +229,11 @@ static wmOperatorStatus mesh_bisect_modal(bContext *C, wmOperator *op, const wmE
 
 static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
 
   /* both can be nullptr, fallbacks values are used */
-  RegionView3D *rv3d = ED_view3d_context_rv3d(C);
+  const RegionView3D *rv3d = ED_view3d_context_rv3d(*C);
 
   wmOperatorStatus ret = OPERATOR_CANCELLED;
 
@@ -251,7 +251,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 
   prop_plane_co = RNA_struct_find_property(op->ptr, "plane_co");
   if (RNA_property_is_set(op->ptr, prop_plane_co)) {
-    RNA_property_float_get_array(op->ptr, prop_plane_co, plane_co);
+    RNA_property_float_get_array(*op->ptr, prop_plane_co, plane_co);
   }
   else {
     copy_v3_v3(plane_co, scene->cursor.location);
@@ -260,7 +260,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 
   prop_plane_no = RNA_struct_find_property(op->ptr, "plane_no");
   if (RNA_property_is_set(op->ptr, prop_plane_no)) {
-    RNA_property_float_get_array(op->ptr, prop_plane_no, plane_no);
+    RNA_property_float_get_array(*op->ptr, prop_plane_no, plane_no);
   }
   else {
     if (rv3d) {
@@ -282,7 +282,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
   /* Modal support */
   /* NOTE: keep this isolated, exec can work without this. */
   if (opdata != nullptr) {
-    mesh_bisect_interactive_calc(C, op, plane_co, plane_no);
+    mesh_bisect_interactive_calc(*C, *op, plane_co, plane_no);
     /* Write back to the props. */
     RNA_property_float_set_array(op->ptr, prop_plane_no, plane_no);
     RNA_property_float_set_array(op->ptr, prop_plane_co, plane_co);
@@ -291,21 +291,21 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
   /* -------------------------------------------------------------------- */
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
+      bmain, scene, CTX_data_view_layer(C), CTX_wm_view3d(*C));
 
   for (const int ob_index : objects.index_range()) {
-    Object *obedit = objects[ob_index];
+    Object &obedit = *objects[ob_index];
     EditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
 
     if (opdata != nullptr) {
       if (opdata->backup[ob_index].is_dirty) {
-        EDBM_redo_state_restore(&opdata->backup[ob_index].mesh_backup, em, bm, false);
+        EDBM_redo_state_restore(&opdata->backup[ob_index].mesh_backup, em, &bm, false);
         opdata->backup[ob_index].is_dirty = false;
       }
     }
 
-    if (bm->totedgesel == 0) {
+    if (bm.totedgesel == 0) {
       continue;
     }
 
@@ -320,13 +320,13 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
     copy_v3_v3(plane_co_local, plane_co);
     copy_v3_v3(plane_no_local, plane_no);
 
-    invert_m4_m4(imat, obedit->object_to_world().ptr());
+    invert_m4_m4(imat, obedit.object_to_world().ptr());
     mul_m4_v3(imat, plane_co_local);
-    mul_transposed_mat3_m4_v3(obedit->object_to_world().ptr(), plane_no_local);
+    mul_transposed_mat3_m4_v3(obedit.object_to_world().ptr(), plane_no_local);
 
     BMOperator bmop;
     EDBM_op_init(
-        bm,
+        &bm,
         &bmop,
         op,
         "bisect_plane geom=%hvef plane_co=%v plane_no=%v dist=%f clear_inner=%b clear_outer=%b",
@@ -336,9 +336,9 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
         thresh,
         clear_inner,
         clear_outer);
-    BMO_op_exec(bm, &bmop);
+    BMO_op_exec(bm, bmop);
 
-    EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+    EDBM_flag_disable_all(&bm, BM_ELEM_SELECT);
 
     if (use_fill) {
       float normal_fill[3];
@@ -350,7 +350,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
       normalize_v3_v3(normal_fill, plane_no_local);
 
       /* Fill */
-      BMO_op_initf(bm,
+      BMO_op_initf(&bm,
                    &bmop_fill,
                    0,
                    "triangle_fill edges=%S normal=%v use_dissolve=%b",
@@ -358,10 +358,10 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
                    "geom_cut.out",
                    normal_fill,
                    true);
-      BMO_op_exec(bm, &bmop_fill);
+      BMO_op_exec(bm, bmop_fill);
 
       /* Copy Attributes */
-      BMO_op_initf(bm,
+      BMO_op_initf(&bm,
                    &bmop_attr,
                    0,
                    "face_attribute_fill faces=%S use_normals=%b use_data=%b",
@@ -369,24 +369,24 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
                    "geom.out",
                    true,
                    true);
-      BMO_op_exec(bm, &bmop_attr);
+      BMO_op_exec(bm, bmop_attr);
 
       BMO_slot_buffer_hflag_enable(
-          bm, bmop_fill.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, true);
+          &bm, bmop_fill.slots_out, "geom.out", BM_FACE, BM_ELEM_SELECT, true);
 
-      BMO_op_finish(bm, &bmop_attr);
-      BMO_op_finish(bm, &bmop_fill);
+      BMO_op_finish(&bm, bmop_attr);
+      BMO_op_finish(&bm, bmop_fill);
     }
 
     BMO_slot_buffer_hflag_enable(
-        bm, bmop.slots_out, "geom_cut.out", BM_VERT | BM_EDGE, BM_ELEM_SELECT, true);
+        &bm, bmop.slots_out, "geom_cut.out", BM_VERT | BM_EDGE, BM_ELEM_SELECT, true);
 
-    if (EDBM_op_finish(bm, &bmop, op, true)) {
+    if (EDBM_op_finish(bm, bmop, op, true)) {
       EDBMUpdate_Params params{};
       params.calc_looptris = true;
       params.calc_normals = false;
       params.is_destructive = true;
-      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(*id_cast<Mesh *>(obedit.data), params);
 
       EDBM_selectmode_flush(bm, em->selectmode);
       EDBM_uvselect_clear(bm);
@@ -398,7 +398,7 @@ static wmOperatorStatus mesh_bisect_exec(bContext *C, wmOperator *op)
 }
 
 #ifdef USE_GIZMO
-static void MESH_GGT_bisect(wmGizmoGroupType *gzgt);
+static void MESH_GGT_bisect(wmGizmoGroupType &gzgt);
 #endif
 
 void MESH_OT_bisect(wmOperatorType *ot)
@@ -444,7 +444,7 @@ void MESH_OT_bisect(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   prop = RNA_def_boolean(ot->srna, "use_fill", false, "Fill", "Fill in the cut");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MASK);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MASK);
 
   RNA_def_boolean(
       ot->srna, "clear_inner", false, "Clear Inner", "Remove geometry behind the plane");
@@ -461,9 +461,9 @@ void MESH_OT_bisect(wmOperatorType *ot)
                        0.00001,
                        0.1);
   /* Without higher precision, the default value displays as zero. */
-  RNA_def_property_ui_range(prop, 0.0, 10.0, 0.01, 5);
+  RNA_def_property_ui_range(*prop, 0.0, 10.0, 0.01, 5);
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
 
 #ifdef USE_GIZMO
   WM_gizmogrouptype_append(MESH_GGT_bisect);
@@ -501,59 +501,58 @@ struct GizmoGroup {
  * This is needed because changing the RNA doesn't cause a redo
  * and we're not using operator UI which does just this.
  */
-static void gizmo_bisect_exec(GizmoGroup *ggd)
+static void gizmo_bisect_exec(GizmoGroup &ggd)
 {
-  wmOperator *op = ggd->data.op;
-  if (op == WM_operator_last_redo(ggd->data.context)) {
-    ED_undo_operator_repeat(ggd->data.context, op);
+  wmOperator *op = ggd.data.op;
+  if (op == WM_operator_last_redo(*ggd.data.context)) {
+    ED_undo_operator_repeat(ggd.data.context, op);
   }
 }
 
-static void gizmo_mesh_bisect_update_from_op(GizmoGroup *ggd)
+static void gizmo_mesh_bisect_update_from_op(GizmoGroup &ggd)
 {
-  wmOperator *op = ggd->data.op;
+  wmOperator &op = *ggd.data.op;
 
   float plane_co[3], plane_no[3];
 
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_co, plane_co);
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_no, plane_no);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_co, plane_co);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_no, plane_no);
 
-  WM_gizmo_set_matrix_location(ggd->translate_z, plane_co);
-  WM_gizmo_set_matrix_location(ggd->rotate_c, plane_co);
+  WM_gizmo_set_matrix_location(*ggd.translate_z, plane_co);
+  WM_gizmo_set_matrix_location(*ggd.rotate_c, plane_co);
   /* translate_c location comes from the property. */
 
-  WM_gizmo_set_matrix_rotation_from_z_axis(ggd->translate_z, plane_no);
+  WM_gizmo_set_matrix_rotation_from_z_axis(*ggd.translate_z, plane_no);
 
-  WM_gizmo_set_scale(ggd->translate_c, 0.2);
+  WM_gizmo_set_scale(*ggd.translate_c, 0.2);
 
-  RegionView3D *rv3d = ED_view3d_context_rv3d(ggd->data.context);
+  const RegionView3D *rv3d = ED_view3d_context_rv3d(*ggd.data.context);
   if (rv3d) {
-    normalize_v3_v3(ggd->data.rotate_axis, rv3d->viewinv[2]);
-    normalize_v3_v3(ggd->data.rotate_up, rv3d->viewinv[1]);
+    normalize_v3_v3(ggd.data.rotate_axis, rv3d->viewinv[2]);
+    normalize_v3_v3(ggd.data.rotate_up, rv3d->viewinv[1]);
 
     /* ensure its orthogonal */
-    project_plane_normalized_v3_v3v3(
-        ggd->data.rotate_up, ggd->data.rotate_up, ggd->data.rotate_axis);
-    normalize_v3(ggd->data.rotate_up);
+    project_plane_normalized_v3_v3v3(ggd.data.rotate_up, ggd.data.rotate_up, ggd.data.rotate_axis);
+    normalize_v3(ggd.data.rotate_up);
 
-    WM_gizmo_set_matrix_rotation_from_z_axis(ggd->translate_c, plane_no);
-    WM_gizmo_set_matrix_rotation_from_z_axis(ggd->rotate_c, ggd->data.rotate_axis);
+    WM_gizmo_set_matrix_rotation_from_z_axis(*ggd.translate_c, plane_no);
+    WM_gizmo_set_matrix_rotation_from_z_axis(*ggd.rotate_c, ggd.data.rotate_axis);
   }
 }
 
 /* depth callbacks */
 static void gizmo_bisect_prop_depth_get(const wmGizmo *gz, wmGizmoProperty *gz_prop, void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
   float *value = static_cast<float *>(value_p);
 
   BLI_assert(gz_prop->type->array_length == 1);
   UNUSED_VARS_NDEBUG(gz_prop);
 
   float plane_co[3], plane_no[3];
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_co, plane_co);
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_no, plane_no);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_co, plane_co);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_no, plane_no);
 
   value[0] = dot_v3v3(plane_no, plane_co) - dot_v3v3(plane_no, gz->matrix_basis[3]);
 }
@@ -562,16 +561,16 @@ static void gizmo_bisect_prop_depth_set(const wmGizmo *gz,
                                         wmGizmoProperty *gz_prop,
                                         const void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
   const float *value = static_cast<const float *>(value_p);
 
   BLI_assert(gz_prop->type->array_length == 1);
   UNUSED_VARS_NDEBUG(gz_prop);
 
   float plane_co[3], plane[4];
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_co, plane_co);
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_no, plane);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_co, plane_co);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_no, plane);
   normalize_v3(plane);
 
   plane[3] = -value[0] - dot_v3v3(plane, gz->matrix_basis[3]);
@@ -579,7 +578,7 @@ static void gizmo_bisect_prop_depth_set(const wmGizmo *gz,
   /* Keep our location, may be offset simply to be inside the viewport. */
   closest_to_plane_normalized_v3(plane_co, plane, plane_co);
 
-  RNA_property_float_set_array(op->ptr, ggd->data.prop_plane_co, plane_co);
+  RNA_property_float_set_array(op.ptr, ggd.data.prop_plane_co, plane_co);
 
   gizmo_bisect_exec(ggd);
 }
@@ -589,27 +588,27 @@ static void gizmo_bisect_prop_translate_get(const wmGizmo *gz,
                                             wmGizmoProperty *gz_prop,
                                             void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
 
   BLI_assert(gz_prop->type->array_length == 3);
   UNUSED_VARS_NDEBUG(gz_prop);
 
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_co, static_cast<float *>(value_p));
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_co, static_cast<float *>(value_p));
 }
 
 static void gizmo_bisect_prop_translate_set(const wmGizmo *gz,
                                             wmGizmoProperty *gz_prop,
                                             const void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
 
   BLI_assert(gz_prop->type->array_length == 3);
   UNUSED_VARS_NDEBUG(gz_prop);
 
   RNA_property_float_set_array(
-      op->ptr, ggd->data.prop_plane_co, static_cast<const float *>(value_p));
+      op.ptr, ggd.data.prop_plane_co, static_cast<const float *>(value_p));
 
   gizmo_bisect_exec(ggd);
 }
@@ -617,23 +616,23 @@ static void gizmo_bisect_prop_translate_set(const wmGizmo *gz,
 /* angle callbacks */
 static void gizmo_bisect_prop_angle_get(const wmGizmo *gz, wmGizmoProperty *gz_prop, void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
   float *value = static_cast<float *>(value_p);
 
   BLI_assert(gz_prop->type->array_length == 1);
   UNUSED_VARS_NDEBUG(gz_prop);
 
   float plane_no[4];
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_no, plane_no);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_no, plane_no);
   normalize_v3(plane_no);
 
   float plane_no_proj[3];
-  project_plane_normalized_v3_v3v3(plane_no_proj, plane_no, ggd->data.rotate_axis);
+  project_plane_normalized_v3_v3v3(plane_no_proj, plane_no, ggd.data.rotate_axis);
 
   if (!is_zero_v3(plane_no_proj)) {
     const float angle = -angle_signed_on_axis_v3v3_v3(
-        plane_no_proj, ggd->data.rotate_up, ggd->data.rotate_axis);
+        plane_no_proj, ggd.data.rotate_up, ggd.data.rotate_axis);
     value[0] = angle;
   }
   else {
@@ -645,76 +644,76 @@ static void gizmo_bisect_prop_angle_set(const wmGizmo *gz,
                                         wmGizmoProperty *gz_prop,
                                         const void *value_p)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
-  wmOperator *op = ggd->data.op;
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gz->parent_gzgroup->customdata);
+  wmOperator &op = *ggd.data.op;
   const float *value = static_cast<const float *>(value_p);
 
   BLI_assert(gz_prop->type->array_length == 1);
   UNUSED_VARS_NDEBUG(gz_prop);
 
   float plane_no[4];
-  RNA_property_float_get_array(op->ptr, ggd->data.prop_plane_no, plane_no);
+  RNA_property_float_get_array(*op.ptr, ggd.data.prop_plane_no, plane_no);
   normalize_v3(plane_no);
 
   float plane_no_proj[3];
-  project_plane_normalized_v3_v3v3(plane_no_proj, plane_no, ggd->data.rotate_axis);
+  project_plane_normalized_v3_v3v3(plane_no_proj, plane_no, ggd.data.rotate_axis);
 
   if (!is_zero_v3(plane_no_proj)) {
     const float angle = -angle_signed_on_axis_v3v3_v3(
-        plane_no_proj, ggd->data.rotate_up, ggd->data.rotate_axis);
+        plane_no_proj, ggd.data.rotate_up, ggd.data.rotate_axis);
     const float angle_delta = angle - angle_compat_rad(value[0], angle);
     if (angle_delta != 0.0f) {
       float mat[3][3];
-      axis_angle_normalized_to_mat3(mat, ggd->data.rotate_axis, angle_delta);
+      axis_angle_normalized_to_mat3(mat, ggd.data.rotate_axis, angle_delta);
       mul_m3_v3(mat, plane_no);
 
       /* re-normalize - seems acceptable */
-      RNA_property_float_set_array(op->ptr, ggd->data.prop_plane_no, plane_no);
+      RNA_property_float_set_array(op.ptr, ggd.data.prop_plane_no, plane_no);
 
       gizmo_bisect_exec(ggd);
     }
   }
 }
 
-static bool gizmo_mesh_bisect_poll(const bContext *C, wmGizmoGroupType *gzgt)
+static bool gizmo_mesh_bisect_poll(const bContext *C, wmGizmoGroupType &gzgt)
 {
-  return ED_gizmo_poll_or_unlink_delayed_from_operator(C, gzgt, "MESH_OT_bisect");
+  return ED_gizmo_poll_or_unlink_delayed_from_operator(*C, gzgt, "MESH_OT_bisect");
 }
 
-static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
+static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  wmOperator *op = WM_operator_last_redo(C);
+  wmOperator *op = WM_operator_last_redo(*C);
 
   if (op == nullptr || !STREQ(op->type->idname, "MESH_OT_bisect")) {
     return;
   }
 
-  GizmoGroup *ggd = MEM_new_zeroed<GizmoGroup>(__func__);
-  gzgroup->customdata = ggd;
+  GizmoGroup &ggd = *MEM_new_zeroed<GizmoGroup>(__func__);
+  gzgroup.customdata = &ggd;
 
-  const wmGizmoType *gzt_arrow = WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
-  const wmGizmoType *gzt_move = WM_gizmotype_find("GIZMO_GT_move_3d", true);
-  const wmGizmoType *gzt_dial = WM_gizmotype_find("GIZMO_GT_dial_3d", true);
+  const wmGizmoType &gzt_arrow = *WM_gizmotype_find("GIZMO_GT_arrow_3d", true);
+  const wmGizmoType &gzt_move = *WM_gizmotype_find("GIZMO_GT_move_3d", true);
+  const wmGizmoType &gzt_dial = *WM_gizmotype_find("GIZMO_GT_dial_3d", true);
 
-  ggd->translate_z = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
-  ggd->translate_c = WM_gizmo_new_ptr(gzt_move, gzgroup, nullptr);
-  ggd->rotate_c = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
+  ggd.translate_z = WM_gizmo_new_ptr(gzt_arrow, gzgroup, nullptr);
+  ggd.translate_c = WM_gizmo_new_ptr(gzt_move, gzgroup, nullptr);
+  ggd.rotate_c = WM_gizmo_new_ptr(gzt_dial, gzgroup, nullptr);
 
-  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_z->color);
-  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->translate_c->color);
-  ui::theme::get_color_3fv(TH_GIZMO_SECONDARY, ggd->rotate_c->color);
+  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd.translate_z->color);
+  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd.translate_c->color);
+  ui::theme::get_color_3fv(TH_GIZMO_SECONDARY, ggd.rotate_c->color);
 
-  RNA_enum_set(ggd->translate_z->ptr, "draw_style", ED_GIZMO_ARROW_STYLE_NORMAL);
-  RNA_enum_set(ggd->translate_c->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_RING_2D);
+  RNA_enum_set(ggd.translate_z->ptr, "draw_style", ED_GIZMO_ARROW_STYLE_NORMAL);
+  RNA_enum_set(ggd.translate_c->ptr, "draw_style", ED_GIZMO_MOVE_STYLE_RING_2D);
 
-  WM_gizmo_set_flag(ggd->translate_c, WM_GIZMO_DRAW_VALUE, true);
-  WM_gizmo_set_flag(ggd->rotate_c, WM_GIZMO_DRAW_VALUE, true);
+  WM_gizmo_set_flag(ggd.translate_c, WM_GIZMO_DRAW_VALUE, true);
+  WM_gizmo_set_flag(ggd.rotate_c, WM_GIZMO_DRAW_VALUE, true);
 
   {
-    ggd->data.context = const_cast<bContext *>(C);
-    ggd->data.op = op;
-    ggd->data.prop_plane_co = RNA_struct_find_property(op->ptr, "plane_co");
-    ggd->data.prop_plane_no = RNA_struct_find_property(op->ptr, "plane_no");
+    ggd.data.context = const_cast<bContext *>(C);
+    ggd.data.op = op;
+    ggd.data.prop_plane_co = RNA_struct_find_property(op->ptr, "plane_co");
+    ggd.data.prop_plane_no = RNA_struct_find_property(op->ptr, "plane_no");
   }
 
   gizmo_mesh_bisect_update_from_op(ggd);
@@ -727,7 +726,7 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
       params.value_set_fn = gizmo_bisect_prop_depth_set;
       params.range_get_fn = nullptr;
       params.user_data = nullptr;
-      WM_gizmo_target_property_def_func(ggd->translate_z, "offset", &params);
+      WM_gizmo_target_property_def_func(ggd.translate_z, "offset", &params);
     }
 
     {
@@ -736,7 +735,7 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
       params.value_set_fn = gizmo_bisect_prop_translate_set;
       params.range_get_fn = nullptr;
       params.user_data = nullptr;
-      WM_gizmo_target_property_def_func(ggd->translate_c, "offset", &params);
+      WM_gizmo_target_property_def_func(ggd.translate_c, "offset", &params);
     }
 
     {
@@ -745,33 +744,33 @@ static void gizmo_mesh_bisect_setup(const bContext *C, wmGizmoGroup *gzgroup)
       params.value_set_fn = gizmo_bisect_prop_angle_set;
       params.range_get_fn = nullptr;
       params.user_data = nullptr;
-      WM_gizmo_target_property_def_func(ggd->rotate_c, "offset", &params);
+      WM_gizmo_target_property_def_func(ggd.rotate_c, "offset", &params);
     }
   }
 }
 
-static void gizmo_mesh_bisect_draw_prepare(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+static void gizmo_mesh_bisect_draw_prepare(const bContext * /*C*/, wmGizmoGroup &gzgroup)
 {
-  GizmoGroup *ggd = static_cast<GizmoGroup *>(gzgroup->customdata);
-  if (ggd->data.op->next) {
-    ggd->data.op = WM_operator_last_redo(ggd->data.context);
+  GizmoGroup &ggd = *static_cast<GizmoGroup *>(gzgroup.customdata);
+  if (ggd.data.op->next) {
+    ggd.data.op = WM_operator_last_redo(*ggd.data.context);
   }
   gizmo_mesh_bisect_update_from_op(ggd);
 }
 
-static void MESH_GGT_bisect(wmGizmoGroupType *gzgt)
+static void MESH_GGT_bisect(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Mesh Bisect";
-  gzgt->idname = "MESH_GGT_bisect";
+  gzgt.name = "Mesh Bisect";
+  gzgt.idname = "MESH_GGT_bisect";
 
-  gzgt->flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE;
+  gzgt.flag = WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE;
 
-  gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_VIEW3D;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
-  gzgt->poll = gizmo_mesh_bisect_poll;
-  gzgt->setup = gizmo_mesh_bisect_setup;
-  gzgt->draw_prepare = gizmo_mesh_bisect_draw_prepare;
+  gzgt.poll = gizmo_mesh_bisect_poll;
+  gzgt.setup = gizmo_mesh_bisect_setup;
+  gzgt.draw_prepare = gizmo_mesh_bisect_draw_prepare;
 }
 
 /** \} */

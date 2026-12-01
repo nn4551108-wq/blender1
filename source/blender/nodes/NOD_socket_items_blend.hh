@@ -14,14 +14,14 @@
 
 namespace blender::nodes::socket_items {
 
-template<typename Accessor> inline void blend_write(BlendWriter *writer, const bNode &node)
+template<typename Accessor> inline void blend_write(BlendWriter &writer, const bNode &node)
 {
   using ItemT = typename Accessor::ItemT;
   const SocketItemsRef<ItemT> items = Accessor::get_items_from_node(const_cast<bNode &>(node));
-  writer->write_struct_array_by_id(
+  writer.write_struct_array_by_id(
       dna::sdna_struct_id_get<ItemT>(), *items.items_num, *items.items);
   for (const ItemT &item : Span(*items.items, *items.items_num)) {
-    Accessor::blend_write_item(writer, item);
+    Accessor::blend_write_item(&writer, item);
   }
 }
 

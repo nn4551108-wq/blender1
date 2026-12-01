@@ -139,26 +139,26 @@ enum eKeyframeExtremeDrawOpts {
 
 /* ******************************* Methods ****************************** */
 
-AnimKeylist *ED_keylist_create();
+AnimKeylist &ED_keylist_create();
 void ED_keylist_free(AnimKeylist *keylist);
-void ED_keylist_prepare_for_direct_access(AnimKeylist *keylist);
+void ED_keylist_prepare_for_direct_access(AnimKeylist &keylist);
 const ActKeyColumn *ED_keylist_find_exact(const AnimKeylist *keylist, float cfra);
 const ActKeyColumn *ED_keylist_find_next(const AnimKeylist *keylist, float cfra);
 const ActKeyColumn *ED_keylist_find_prev(const AnimKeylist *keylist, float cfra);
-const ActKeyColumn *ED_keylist_find_closest(const AnimKeylist *keylist, float cfra);
-const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist *keylist,
+const ActKeyColumn *ED_keylist_find_closest(const AnimKeylist &keylist, float cfra);
+const ActKeyColumn *ED_keylist_find_any_between(const AnimKeylist &keylist,
                                                 const Bounds<float> frame_range);
-bool ED_keylist_is_empty(const AnimKeylist *keylist);
-const ListBaseT<ActKeyColumn> *ED_keylist_listbase(const AnimKeylist *keylist);
-bool ED_keylist_all_keys_frame_range(const AnimKeylist *keylist, Bounds<float> *r_frame_range);
+bool ED_keylist_is_empty(const AnimKeylist &keylist);
+const ListBaseT<ActKeyColumn> &ED_keylist_listbase(const AnimKeylist &keylist);
+bool ED_keylist_all_keys_frame_range(const AnimKeylist &keylist, Bounds<float> *r_frame_range);
 /**
  * Return the selected key-frame's range. If none are selected, return False and
  * do not affect the frame range.
  */
-bool ED_keylist_selected_keys_frame_range(const AnimKeylist *keylist,
+bool ED_keylist_selected_keys_frame_range(const AnimKeylist &keylist,
                                           Bounds<float> *r_frame_range);
-const ActKeyColumn *ED_keylist_array(const AnimKeylist *keylist);
-int64_t ED_keylist_array_len(const AnimKeylist *keylist);
+const ActKeyColumn *ED_keylist_array(const AnimKeylist &keylist);
+int64_t ED_keylist_array_len(const AnimKeylist &keylist);
 
 /* Key-data Generation --------------- */
 
@@ -253,33 +253,33 @@ void action_slot_summary_to_keylist(bAnimContext *ac,
                                     float2 range);
 
 /* Grease Pencil datablock summary (Legacy) */
-void gpencil_to_keylist(bDopeSheet *ads, bGPdata *gpd, AnimKeylist *keylist, bool active);
+void gpencil_to_keylist(const bDopeSheet *ads, bGPdata *gpd, AnimKeylist *keylist, bool active);
 
 /* Grease Pencil Cels. */
-void grease_pencil_cels_to_keylist(AnimData *adt,
-                                   const GreasePencilLayer *gpl,
+void grease_pencil_cels_to_keylist(const AnimData *adt,
+                                   const GreasePencilLayer &gpl,
                                    AnimKeylist *keylist,
                                    int saction_flag);
 
 /* Grease Pencil Layer Group. */
-void grease_pencil_layer_group_to_keylist(AnimData *adt,
+void grease_pencil_layer_group_to_keylist(const AnimData *adt,
                                           const GreasePencilLayerTreeGroup *layer_group,
                                           AnimKeylist *keylist,
                                           const int saction_flag);
 /* Grease Pencil Data-Block. */
-void grease_pencil_data_block_to_keylist(AnimData *adt,
+void grease_pencil_data_block_to_keylist(const AnimData *adt,
                                          const GreasePencil *grease_pencil,
                                          AnimKeylist *keylist,
                                          const int saction_flag,
                                          bool active_layer_only);
 /* Grease Pencil Layer (Legacy) */
-void gpl_to_keylist(bDopeSheet *ads, bGPDlayer *gpl, AnimKeylist *keylist);
+void gpl_to_keylist(const bDopeSheet *ads, bGPDlayer *gpl, AnimKeylist *keylist);
 
 /* Mask */
-void mask_to_keylist(bDopeSheet *ads, MaskLayer *masklay, AnimKeylist *keylist);
+void mask_to_keylist(const bDopeSheet *ads, MaskLayer *masklay, AnimKeylist *keylist);
 
 /* Sequencer strip data. */
-void sequencer_strip_to_keylist(const Strip &strip, AnimKeylist &keylist, Scene &scene);
+void sequencer_strip_to_keylist(const Strip &strip, AnimKeylist &keylist, const Scene &scene);
 
 /* ActKeyColumn API ---------------- */
 
@@ -287,6 +287,6 @@ void sequencer_strip_to_keylist(const Strip &strip, AnimKeylist &keylist, Scene 
 bool actkeyblock_is_valid(const ActKeyColumn *ac);
 
 /** Checks if #ActKeyColumn can be used as a block (i.e. drawn/used to detect "holds"). */
-int actkeyblock_get_valid_hold(const ActKeyColumn *ac);
+int actkeyblock_get_valid_hold(const ActKeyColumn &ac);
 
 }  // namespace blender

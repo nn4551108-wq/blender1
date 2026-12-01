@@ -81,29 +81,29 @@ void GPU_storagebuf_free(gpu::StorageBuf *ssbo)
   delete ssbo;
 }
 
-void GPU_storagebuf_usage_size_set(gpu::StorageBuf *ssbo, size_t usage_size)
+void GPU_storagebuf_usage_size_set(gpu::StorageBuf &ssbo, size_t usage_size)
 {
-  ssbo->usage_size_set(usage_size);
+  ssbo.usage_size_set(usage_size);
 }
 
-size_t GPU_storagebuf_usage_size_get(const gpu::StorageBuf *ssbo)
+size_t GPU_storagebuf_usage_size_get(const gpu::StorageBuf &ssbo)
 {
-  return ssbo->usage_size_get();
+  return ssbo.usage_size_get();
 }
 
-void GPU_storagebuf_update(gpu::StorageBuf *ssbo, const void *data)
+void GPU_storagebuf_update(gpu::StorageBuf &ssbo, const void *data)
 {
-  ssbo->update(data);
+  ssbo.update(data);
 }
 
-void GPU_storagebuf_bind(gpu::StorageBuf *ssbo, int slot)
+void GPU_storagebuf_bind(gpu::StorageBuf &ssbo, int slot)
 {
-  ssbo->bind(slot);
+  ssbo.bind(slot);
 }
 
-void GPU_storagebuf_unbind(gpu::StorageBuf *ssbo)
+void GPU_storagebuf_unbind(gpu::StorageBuf &ssbo)
 {
-  ssbo->unbind();
+  ssbo.unbind();
 }
 
 void GPU_storagebuf_debug_unbind_all()
@@ -111,35 +111,35 @@ void GPU_storagebuf_debug_unbind_all()
   Context::get()->debug_unbind_all_ssbo();
 }
 
-void GPU_storagebuf_clear_to_zero(gpu::StorageBuf *ssbo)
+void GPU_storagebuf_clear_to_zero(gpu::StorageBuf &ssbo)
 {
   GPU_storagebuf_clear(ssbo, 0);
 }
 
-void GPU_storagebuf_clear(gpu::StorageBuf *ssbo, uint32_t clear_value)
+void GPU_storagebuf_clear(gpu::StorageBuf &ssbo, uint32_t clear_value)
 {
-  ssbo->clear(clear_value);
+  ssbo.clear(clear_value);
 }
 
 void GPU_storagebuf_copy_sub_from_vertbuf(
-    gpu::StorageBuf *ssbo, gpu::VertBuf *src, uint dst_offset, uint src_offset, uint copy_size)
+    gpu::StorageBuf &ssbo, gpu::VertBuf *src, uint dst_offset, uint src_offset, uint copy_size)
 {
-  ssbo->copy_sub(src, dst_offset, src_offset, copy_size);
+  ssbo.copy_sub(src, dst_offset, src_offset, copy_size);
 }
 
-void GPU_storagebuf_sync_to_host(gpu::StorageBuf *ssbo)
+void GPU_storagebuf_sync_to_host(gpu::StorageBuf &ssbo)
 {
-  ssbo->async_flush_to_host();
+  ssbo.async_flush_to_host();
 }
 
-void GPU_storagebuf_read(gpu::StorageBuf *ssbo, void *data)
+void GPU_storagebuf_read(gpu::StorageBuf &ssbo, void *data)
 {
-  ssbo->read(data);
+  ssbo.read(data);
 }
 
-void GPU_storagebuf_sync_as_indirect_buffer(gpu::StorageBuf *ssbo)
+void GPU_storagebuf_sync_as_indirect_buffer(gpu::StorageBuf &ssbo)
 {
-  ssbo->sync_as_indirect_buffer();
+  ssbo.sync_as_indirect_buffer();
 }
 
 /** \} */

@@ -201,7 +201,7 @@ class LinearGizmo : public NodeGizmos {
  public:
   void create_gizmos(wmGizmoGroup &gzgroup) override
   {
-    gizmo_ = WM_gizmo_new("GIZMO_GT_arrow_3d", &gzgroup, nullptr);
+    gizmo_ = &WM_gizmo_new("GIZMO_GT_arrow_3d", gzgroup, nullptr);
   }
 
   Vector<wmGizmo *> get_all_gizmos() override
@@ -233,7 +233,7 @@ class LinearGizmo : public NodeGizmos {
     static_assert(int(GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_CROSS) == int(ED_GIZMO_ARROW_STYLE_CROSS));
     RNA_enum_set(gizmo_->ptr, "draw_style", storage.draw_style);
 
-    WM_gizmo_set_line_width(gizmo_, 1.0f);
+    WM_gizmo_set_line_width(*gizmo_, 1.0f);
 
     const float length = (storage.draw_style == GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_BOX) ? 0.8f :
                                                                                         1.0f;
@@ -290,7 +290,7 @@ class LinearGizmo : public NodeGizmos {
         };
     fn_params.value_get_fn =
         [](const wmGizmo * /*gz*/, wmGizmoProperty *gz_prop, void *value_ptr) {
-          LinearGizmo &self = *static_cast<LinearGizmo *>(gz_prop->custom_func.user_data);
+          const LinearGizmo &self = *static_cast<LinearGizmo *>(gz_prop->custom_func.user_data);
           *static_cast<float *>(value_ptr) = self.edit_data_.current_value;
         };
     WM_gizmo_target_property_def_func(gizmo_, "offset", &fn_params);
@@ -309,7 +309,7 @@ class DialGizmo : public NodeGizmos {
  public:
   void create_gizmos(wmGizmoGroup &gzgroup) override
   {
-    gizmo_ = WM_gizmo_new("GIZMO_GT_dial_3d", &gzgroup, nullptr);
+    gizmo_ = &WM_gizmo_new("GIZMO_GT_dial_3d", gzgroup, nullptr);
   }
 
   Vector<wmGizmo *> get_all_gizmos() override
@@ -336,7 +336,7 @@ class DialGizmo : public NodeGizmos {
   void update_style(const NodeGeometryDialGizmo &storage, const bool is_interacting)
   {
     WM_gizmo_set_flag(gizmo_, WM_GIZMO_DRAW_VALUE, true);
-    WM_gizmo_set_line_width(gizmo_, 2.0f);
+    WM_gizmo_set_line_width(*gizmo_, 2.0f);
     RNA_boolean_set(gizmo_->ptr, "wrap_angle", false);
 
     int draw_options = RNA_enum_get(gizmo_->ptr, "draw_options");
@@ -410,7 +410,7 @@ class DialGizmo : public NodeGizmos {
           });
         };
     params.value_get_fn = [](const wmGizmo * /*gz*/, wmGizmoProperty *gz_prop, void *value_ptr) {
-      DialGizmo &self = *static_cast<DialGizmo *>(gz_prop->custom_func.user_data);
+      const DialGizmo &self = *static_cast<DialGizmo *>(gz_prop->custom_func.user_data);
       *static_cast<float *>(value_ptr) = self.edit_data_.current_value;
     };
     WM_gizmo_target_property_def_func(gizmo_, "offset", &params);
@@ -446,17 +446,17 @@ class TransformGizmos : public NodeGizmos {
   {
     /* Translation */
     for (const int axis : IndexRange(3)) {
-      translation_gizmos_[axis] = WM_gizmo_new("GIZMO_GT_arrow_3d", &gzgroup, nullptr);
+      translation_gizmos_[axis] = &WM_gizmo_new("GIZMO_GT_arrow_3d", gzgroup, nullptr);
     }
 
     /* Rotation */
     for (const int axis : IndexRange(3)) {
-      rotation_gizmos_[axis] = WM_gizmo_new("GIZMO_GT_dial_3d", &gzgroup, nullptr);
+      rotation_gizmos_[axis] = &WM_gizmo_new("GIZMO_GT_dial_3d", gzgroup, nullptr);
     }
 
     /* Scale */
     for (const int axis : IndexRange(3)) {
-      scale_gizmos_[axis] = WM_gizmo_new("GIZMO_GT_arrow_3d", &gzgroup, nullptr);
+      scale_gizmos_[axis] = &WM_gizmo_new("GIZMO_GT_arrow_3d", gzgroup, nullptr);
     }
   }
 
@@ -491,7 +491,7 @@ class TransformGizmos : public NodeGizmos {
     float4x4 base_transform_from_socket = math::from_rotation<float4x4>(rotation);
     base_transform_from_socket.location() = position;
 
-    Scene &scene = *CTX_data_scene(&params.C);
+    const Scene &scene = *CTX_data_scene(&params.C);
     const TransformOrientationSlot &orientation_slot = scene.orientation_slots[0];
     transform_orientation_ = orientation_slot.type;
 
@@ -533,8 +533,8 @@ class TransformGizmos : public NodeGizmos {
   void update_translate_style()
   {
     for (const int axis : IndexRange(3)) {
-      wmGizmo *gizmo = translation_gizmos_[axis];
-      get_axis_gizmo_colors(axis, gizmo->color, gizmo->color_hi);
+      wmGizmo &gizmo = *translation_gizmos_[axis];
+      get_axis_gizmo_colors(axis, gizmo.color, gizmo.color_hi);
       WM_gizmo_set_line_width(gizmo, 2.0f);
 
       float start = 0.0f;
@@ -548,60 +548,60 @@ class TransformGizmos : public NodeGizmos {
         length = 0.0f;
       }
 
-      unit_m4(gizmo->matrix_offset);
-      gizmo->matrix_offset[3][2] = start;
-      RNA_float_set(gizmo->ptr, "length", length);
-      WM_gizmo_set_flag(gizmo, WM_GIZMO_DRAW_OFFSET_SCALE, true);
+      unit_m4(gizmo.matrix_offset);
+      gizmo.matrix_offset[3][2] = start;
+      RNA_float_set(gizmo.ptr, "length", length);
+      WM_gizmo_set_flag(&gizmo, WM_GIZMO_DRAW_OFFSET_SCALE, true);
     }
   }
 
   void update_rotate_style()
   {
     for (const int axis : IndexRange(3)) {
-      wmGizmo *gizmo = rotation_gizmos_[axis];
-      get_axis_gizmo_colors(axis, gizmo->color, gizmo->color_hi);
+      wmGizmo &gizmo = *rotation_gizmos_[axis];
+      get_axis_gizmo_colors(axis, gizmo.color, gizmo.color_hi);
 
-      const bool is_interacting = gizmo_is_interacting(*gizmo);
-      int draw_options = RNA_enum_get(gizmo->ptr, "draw_options");
+      const bool is_interacting = gizmo_is_interacting(gizmo);
+      int draw_options = RNA_enum_get(gizmo.ptr, "draw_options");
       /* The clipping currently looks a bit weird without the white circle around the gizmo.
        * However, without clipping it looks also very confusing sometimes. */
       draw_options |= ED_GIZMO_DIAL_DRAW_FLAG_CLIP;
       SET_FLAG_FROM_TEST(draw_options, is_interacting, ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE);
-      RNA_enum_set(gizmo->ptr, "draw_options", draw_options);
+      RNA_enum_set(gizmo.ptr, "draw_options", draw_options);
 
-      WM_gizmo_set_flag(gizmo, WM_GIZMO_DRAW_VALUE, true);
+      WM_gizmo_set_flag(&gizmo, WM_GIZMO_DRAW_VALUE, true);
       WM_gizmo_set_line_width(gizmo, 3.0f);
-      RNA_boolean_set(gizmo->ptr, "wrap_angle", false);
+      RNA_boolean_set(gizmo.ptr, "wrap_angle", false);
     }
   }
 
   void update_scale_style()
   {
     for (const int axis : IndexRange(3)) {
-      wmGizmo *gizmo = scale_gizmos_[axis];
-      get_axis_gizmo_colors(axis, gizmo->color, gizmo->color_hi);
-      RNA_enum_set(gizmo->ptr, "draw_style", ED_GIZMO_ARROW_STYLE_BOX);
+      wmGizmo &gizmo = *scale_gizmos_[axis];
+      get_axis_gizmo_colors(axis, gizmo.color, gizmo.color_hi);
+      RNA_enum_set(gizmo.ptr, "draw_style", ED_GIZMO_ARROW_STYLE_BOX);
 
       const float length = (any_translation_visible_ || any_rotation_visible_) ? 0.775f : 1.0f;
-      RNA_float_set(gizmo->ptr, "length", length);
+      RNA_float_set(gizmo.ptr, "length", length);
 
       WM_gizmo_set_line_width(gizmo, 2.0f);
     }
   }
 
-  void update_translate_transform_and_target_property(GizmosUpdateParams &params,
+  void update_translate_transform_and_target_property(const GizmosUpdateParams &params,
                                                       const float4x4 &base_transform_from_socket)
   {
     for (const int axis_i : IndexRange(3)) {
       const math::Axis axis = math::Axis::from_int(axis_i);
-      wmGizmo *gizmo = translation_gizmos_[axis_i];
-      if (gizmo_is_interacting(*gizmo)) {
+      wmGizmo &gizmo = *translation_gizmos_[axis_i];
+      if (gizmo_is_interacting(gizmo)) {
         continue;
       }
 
       const float4x4 gizmo_transform = get_axis_gizmo_matrix_basis(
           axis, base_transform_from_socket, params);
-      copy_m4_m4(gizmo->matrix_basis, gizmo_transform.ptr());
+      copy_m4_m4(gizmo.matrix_basis, gizmo_transform.ptr());
 
       edit_data_.current_translation[axis_i] = 0.0f;
 
@@ -632,27 +632,28 @@ class TransformGizmos : public NodeGizmos {
         });
       };
       params.value_get_fn = [](const wmGizmo *gz, wmGizmoProperty *gz_prop, void *value_ptr) {
-        TransformGizmos &self = *static_cast<TransformGizmos *>(gz_prop->custom_func.user_data);
+        const TransformGizmos &self = *static_cast<TransformGizmos *>(
+            gz_prop->custom_func.user_data);
         const int axis_i = Span(self.translation_gizmos_).first_index(const_cast<wmGizmo *>(gz));
         *static_cast<float *>(value_ptr) = self.edit_data_.current_translation[axis_i];
       };
-      WM_gizmo_target_property_def_func(gizmo, "offset", &params);
+      WM_gizmo_target_property_def_func(&gizmo, "offset", &params);
     }
   }
 
-  void update_rotate_transform_and_target_property(GizmosUpdateParams &params,
+  void update_rotate_transform_and_target_property(const GizmosUpdateParams &params,
                                                    const float4x4 &base_transform_from_socket)
   {
     for (const int axis_i : IndexRange(3)) {
       const math::Axis axis = math::Axis::from_int(axis_i);
-      wmGizmo *gizmo = rotation_gizmos_[axis_i];
-      if (gizmo_is_interacting(*gizmo)) {
+      wmGizmo &gizmo = *rotation_gizmos_[axis_i];
+      if (gizmo_is_interacting(gizmo)) {
         continue;
       }
 
       const float4x4 gizmo_transform = get_axis_gizmo_matrix_basis(
           axis, base_transform_from_socket, params);
-      copy_m4_m4(gizmo->matrix_basis, gizmo_transform.ptr());
+      copy_m4_m4(gizmo.matrix_basis, gizmo_transform.ptr());
 
       edit_data_.current_rotation[axis_i] = 0.0f;
 
@@ -683,27 +684,28 @@ class TransformGizmos : public NodeGizmos {
         });
       };
       params.value_get_fn = [](const wmGizmo *gz, wmGizmoProperty *gz_prop, void *value_ptr) {
-        TransformGizmos &self = *static_cast<TransformGizmos *>(gz_prop->custom_func.user_data);
+        const TransformGizmos &self = *static_cast<TransformGizmos *>(
+            gz_prop->custom_func.user_data);
         const int axis_i = Span(self.rotation_gizmos_).first_index(const_cast<wmGizmo *>(gz));
         *static_cast<float *>(value_ptr) = self.edit_data_.current_rotation[axis_i];
       };
-      WM_gizmo_target_property_def_func(gizmo, "offset", &params);
+      WM_gizmo_target_property_def_func(&gizmo, "offset", &params);
     }
   }
 
-  void update_scale_transform_and_target_property(GizmosUpdateParams &params,
+  void update_scale_transform_and_target_property(const GizmosUpdateParams &params,
                                                   const float4x4 &base_transform_from_socket)
   {
     for (const int axis_i : IndexRange(3)) {
       const math::Axis axis = math::Axis::from_int(axis_i);
-      wmGizmo *gizmo = scale_gizmos_[axis_i];
-      if (gizmo_is_interacting(*gizmo)) {
+      wmGizmo &gizmo = *scale_gizmos_[axis_i];
+      if (gizmo_is_interacting(gizmo)) {
         continue;
       }
 
       const float4x4 gizmo_transform = get_axis_gizmo_matrix_basis(
           axis, base_transform_from_socket, params);
-      copy_m4_m4(gizmo->matrix_basis, gizmo_transform.ptr());
+      copy_m4_m4(gizmo.matrix_basis, gizmo_transform.ptr());
 
       edit_data_.current_scale[axis_i] = 0.0f;
 
@@ -748,11 +750,12 @@ class TransformGizmos : public NodeGizmos {
         });
       };
       params.value_get_fn = [](const wmGizmo *gz, wmGizmoProperty *gz_prop, void *value_ptr) {
-        TransformGizmos &self = *static_cast<TransformGizmos *>(gz_prop->custom_func.user_data);
+        const TransformGizmos &self = *static_cast<TransformGizmos *>(
+            gz_prop->custom_func.user_data);
         const int axis_i = Span(self.scale_gizmos_).first_index(const_cast<wmGizmo *>(gz));
         *static_cast<float *>(value_ptr) = self.edit_data_.current_scale[axis_i];
       };
-      WM_gizmo_target_property_def_func(gizmo, "offset", &params);
+      WM_gizmo_target_property_def_func(&gizmo, "offset", &params);
     }
   }
 
@@ -839,8 +842,8 @@ static bool has_nested_gizmo_transform(const bke::GeometrySet &geometry,
   if (!geometry.has_instances()) {
     return false;
   }
-  const bke::Instances *instances = geometry.get_instances();
-  for (const bke::InstanceReference &reference : instances->references()) {
+  const bke::Instances &instances = *geometry.get_instances();
+  for (const bke::InstanceReference &reference : instances.references()) {
     if (reference.type() != bke::InstanceReference::Type::GeometrySet) {
       continue;
     }
@@ -861,10 +864,10 @@ static std::optional<float4x4> find_gizmo_geometry_transform_recursive(
   if (!geometry.has_instances()) {
     return std::nullopt;
   }
-  const bke::Instances *instances = geometry.get_instances();
-  const Span<bke::InstanceReference> references = instances->references();
-  const Span<int> handles = instances->reference_handles();
-  const Span<float4x4> transforms = instances->transforms();
+  const bke::Instances &instances = *geometry.get_instances();
+  const Span<bke::InstanceReference> references = instances.references();
+  const Span<int> handles = instances.reference_handles();
+  const Span<float4x4> transforms = instances.transforms();
   for (const int reference_i : references.index_range()) {
     const bke::InstanceReference &reference = references[reference_i];
     if (reference.type() != bke::InstanceReference::Type::GeometrySet) {
@@ -917,36 +920,36 @@ static std::optional<float4x4> find_gizmo_geometry_transform(const bke::Geometry
   return find_gizmo_geometry_transform_recursive(geometry, gizmo_id, identity);
 }
 
-static bool WIDGETGROUP_geometry_nodes_poll(const bContext *C, wmGizmoGroupType * /*gzgt*/)
+static bool WIDGETGROUP_geometry_nodes_poll(const bContext *C, wmGizmoGroupType & /*gzgt*/)
 {
-  ScrArea *area = CTX_wm_area(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  if (v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_MODIFIER)) {
+  ScrArea &area = *CTX_wm_area(*C);
+  const View3D &v3d = *area.spacedata.first_as<View3D>();
+  if (v3d.gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_MODIFIER)) {
     return false;
   }
   return true;
 }
 
-static void WIDGETGROUP_geometry_nodes_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_geometry_nodes_setup(const bContext * /*C*/, wmGizmoGroup &gzgroup)
 {
-  GeometryNodesGizmoGroup *gzgroup_data = MEM_new<GeometryNodesGizmoGroup>(__func__);
-  gzgroup->customdata = gzgroup_data;
-  gzgroup->customdata_free = [](void *data) {
-    auto *gzgroup_data = static_cast<GeometryNodesGizmoGroup *>(data);
+  GeometryNodesGizmoGroup &gzgroup_data = *MEM_new<GeometryNodesGizmoGroup>(__func__);
+  gzgroup.customdata = &gzgroup_data;
+  gzgroup.customdata_free = [](void *data) {
+    const auto *gzgroup_data = static_cast<GeometryNodesGizmoGroup *>(data);
     MEM_delete(gzgroup_data);
   };
 }
 
-static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  auto &gzgroup_data = *static_cast<GeometryNodesGizmoGroup *>(gzgroup->customdata);
+  auto &gzgroup_data = *static_cast<GeometryNodesGizmoGroup *>(gzgroup.customdata);
 
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   if (!v3d) {
     return;
   }
 
-  const wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager *wm = CTX_wm_manager(*C);
   if (wm == nullptr) {
     return;
   }
@@ -978,7 +981,8 @@ static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *
           /* Can't create gizmos without any logged data. */
           return;
         }
-        Object *object_eval = DEG_get_evaluated(depsgraph, const_cast<Object *>(&object_orig));
+        const Object *object_eval = DEG_get_evaluated(depsgraph,
+                                                      const_cast<Object *>(&object_orig));
         if (!object_eval) {
           return;
         }
@@ -989,7 +993,7 @@ static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *
         const nodes::inverse_eval::ElemVariant elem = nodes::gizmos::get_editable_gizmo_elem(
             compute_context, gizmo_node, gizmo_socket);
 
-        bNodeTree &ntree = *nmd_orig.node_group;
+        const bNodeTree &ntree = *nmd_orig.node_group;
         ntree.ensure_topology_cache();
 
         NodeGizmos *node_gizmos = nullptr;
@@ -1003,7 +1007,7 @@ static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *
         else {
           /* There are no gizmos for this node yet, create new ones. */
           std::unique_ptr<NodeGizmos> new_node_gizmos = create_gizmo_node_gizmos(gizmo_node);
-          new_node_gizmos->create_gizmos(*gzgroup);
+          new_node_gizmos->create_gizmos(gzgroup);
           /* Enable undo for all geometry nodes gizmos. */
           for (wmGizmo *gizmo : new_node_gizmos->get_all_gizmos()) {
             gizmo->flag |= WM_GIZMO_NEEDS_UNDO;
@@ -1105,7 +1109,7 @@ static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *
   for (std::unique_ptr<NodeGizmos> &node_gizmos : gzgroup_data.gizmos_by_node.values()) {
     const Vector<wmGizmo *> gizmos = node_gizmos->get_all_gizmos();
     for (wmGizmo *gizmo : gizmos) {
-      WM_gizmo_unlink(&gzgroup->gizmos, gzgroup->parent_gzmap, gizmo, const_cast<bContext *>(C));
+      WM_gizmo_unlink(&gzgroup.gizmos, *gzgroup.parent_gzmap, gizmo, const_cast<bContext *>(C));
     }
   }
 
@@ -1113,26 +1117,26 @@ static void WIDGETGROUP_geometry_nodes_refresh(const bContext *C, wmGizmoGroup *
 }
 
 static void WIDGETGROUP_geometry_nodes_draw_prepare(const bContext * /*C*/,
-                                                    wmGizmoGroup * /*gzgroup*/)
+                                                    wmGizmoGroup & /*gzgroup*/)
 {
 }
 
 }  // namespace ed::view3d::geometry_nodes_gizmos
 
-void VIEW3D_GGT_geometry_nodes(wmGizmoGroupType *gzgt)
+void VIEW3D_GGT_geometry_nodes(wmGizmoGroupType &gzgt)
 {
   using namespace blender::ed::view3d::geometry_nodes_gizmos;
 
-  gzgt->name = "Geometry Nodes Widgets";
-  gzgt->idname = "VIEW3D_GGT_geometry_nodes";
+  gzgt.name = "Geometry Nodes Widgets";
+  gzgt.idname = "VIEW3D_GGT_geometry_nodes";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_3D);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_3D);
 
-  gzgt->poll = WIDGETGROUP_geometry_nodes_poll;
-  gzgt->setup = WIDGETGROUP_geometry_nodes_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->refresh = WIDGETGROUP_geometry_nodes_refresh;
-  gzgt->draw_prepare = WIDGETGROUP_geometry_nodes_draw_prepare;
+  gzgt.poll = WIDGETGROUP_geometry_nodes_poll;
+  gzgt.setup = WIDGETGROUP_geometry_nodes_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.refresh = WIDGETGROUP_geometry_nodes_refresh;
+  gzgt.draw_prepare = WIDGETGROUP_geometry_nodes_draw_prepare;
 }
 
 }  // namespace blender

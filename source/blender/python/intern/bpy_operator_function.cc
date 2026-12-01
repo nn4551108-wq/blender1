@@ -81,9 +81,9 @@ static const char *opname_as_py(const char *opname, char opname_buf[OP_MAX_TYPEN
  * Update view layer dependencies.
  * If there is no active view layer update all view layers.
  */
-static void bpy_op_view_layer_update(bContext *C)
+static void bpy_op_view_layer_update(const bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   BKE_main_view_layers_synced_ensure(bmain);
@@ -91,21 +91,21 @@ static void bpy_op_view_layer_update(bContext *C)
   /* None in background mode. */
   if (view_layer) {
     /* Update the active view layer. */
-    Scene *scene = CTX_data_scene(C);
-    Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
+    Scene &scene = *CTX_data_scene(C);
+    Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(&bmain, scene, view_layer);
     if (depsgraph && !DEG_is_evaluating(depsgraph)) {
       DEG_make_active(depsgraph);
-      BKE_scene_graph_update_tagged(depsgraph, bmain);
+      BKE_scene_graph_update_tagged(depsgraph, &bmain);
     }
   }
   else {
     /* No active view layer: update all view layers in all scenes. */
-    for (Scene &scene_iter : bmain->scenes) {
+    for (Scene &scene_iter : bmain.scenes) {
       for (ViewLayer &vl : scene_iter.view_layers) {
-        Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, &scene_iter, &vl);
+        Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(&bmain, scene_iter, &vl);
         if (depsgraph && !DEG_is_evaluating(depsgraph)) {
           DEG_make_active(depsgraph);
-          BKE_scene_graph_update_tagged(depsgraph, bmain);
+          BKE_scene_graph_update_tagged(depsgraph, &bmain);
         }
       }
     }
@@ -182,7 +182,7 @@ static PyObject *bpy_op_fn_poll_impl(const char *opname, const char *context_str
   if (context_str) {
     int context_int = int(context);
 
-    if (RNA_enum_value_from_id(rna_enum_operator_context_items, context_str, &context_int) == 0) {
+    if (RNA_enum_value_from_id(rna_enum_operator_context_items, context_str, context_int) == 0) {
       char *enum_str = pyrna_enum_repr(rna_enum_operator_context_items);
       PyErr_Format(PyExc_TypeError,
                    "Calling operator \"bpy.ops.%s.poll\" error, "
@@ -197,7 +197,7 @@ static PyObject *bpy_op_fn_poll_impl(const char *opname, const char *context_str
   }
 
   /* main purpose of this function */
-  PyObject *ret = WM_operator_poll_context(C, ot, context) ? Py_True : Py_False;
+  PyObject *ret = WM_operator_poll_context(*C, ot, context) ? Py_True : Py_False;
 
   return Py_NewRef(ret);
 }
@@ -271,7 +271,7 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
   if (context_str) {
     int context_int = int(context);
 
-    if (RNA_enum_value_from_id(rna_enum_operator_context_items, context_str, &context_int) == 0) {
+    if (RNA_enum_value_from_id(rna_enum_operator_context_items, context_str, context_int) == 0) {
       char *enum_str = pyrna_enum_repr(rna_enum_operator_context_items);
       PyErr_Format(PyExc_TypeError,
                    "Calling operator \"bpy.ops.%s\" error, "
@@ -285,21 +285,21 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
     context = wm::OpCallContext(context_int);
   }
 
-  if (WM_operator_poll_context(C, ot, context) == false) {
+  if (WM_operator_poll_context(*C, ot, context) == false) {
     bool msg_free = false;
-    const char *msg = CTX_wm_operator_poll_msg_get(C, &msg_free);
+    const char *msg = CTX_wm_operator_poll_msg_get(*C, msg_free);
     PyErr_Format(PyExc_RuntimeError,
                  "Operator bpy.ops.%.200s.poll() %.200s",
                  opname_as_py(opname, opname_buf),
                  msg ? msg : "failed, context is incorrect");
-    CTX_wm_operator_poll_msg_clear(C);
+    CTX_wm_operator_poll_msg_clear(*C);
     if (msg_free) {
       MEM_delete(msg);
     }
     error_val = -1;
   }
   else {
-    PointerRNA ptr = WM_operator_properties_create_ptr(ot);
+    PointerRNA ptr = WM_operator_properties_create_ptr(*ot);
     WM_operator_properties_sanitize(&ptr, false);
 
     if (kw && PyDict_Size(kw)) {
@@ -324,7 +324,7 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
         PyThreadState *ts = PyEval_SaveThread();
 #endif
 
-        retval = WM_operator_call_py(C, ot, context, &ptr, reports, is_undo);
+        retval = WM_operator_call_py(*C, ot, context, &ptr, reports, is_undo);
 
 #ifdef BPY_RELEASE_GIL
         /* regain GIL */
@@ -339,7 +339,7 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
         /* Restore the print level as this is owned by the operator now. */
         eReportType level = eReportType(reports->printlevel);
         BKE_report_print_level_set(reports, CLG_quiet_get() ? RPT_WARNING : RPT_DEBUG);
-        BPy_reports_write_stdout(reports, nullptr);
+        BPy_reports_write_stdout(*reports, nullptr);
         BKE_report_print_level_set(reports, level);
       }
 
@@ -355,7 +355,7 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
       }
     }
 
-    WM_operator_properties_free(&ptr);
+    WM_operator_properties_free(ptr);
 
 #if 0
     /* if there is some way to know an operator takes args we should use this */
@@ -386,7 +386,7 @@ static std::optional<wmOperatorStatus> bpy_op_fn_call_impl(const char *opname,
 
 static PyObject *bpy_op_fn_call(BPyOpFunction *self, PyObject *args, PyObject *kwargs)
 {
-  bContext *C = BPY_context_get();
+  const bContext *C = BPY_context_get();
   if (C == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_RuntimeError, "Context is None, cannot call an operator");
     return nullptr;
@@ -400,7 +400,7 @@ static PyObject *bpy_op_fn_call(BPyOpFunction *self, PyObject *args, PyObject *k
   }
 
   /* Store the window manager before operator execution to check if it changes. */
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager *wm = CTX_wm_manager(*C);
 
   /* Parse the user's positional args (context string, undo boolean)
    * before forwarding to `bpy_op_fn_call_impl` which expects strict types. */
@@ -426,7 +426,7 @@ static PyObject *bpy_op_fn_call(BPyOpFunction *self, PyObject *args, PyObject *k
   }
 
   /* Post-call: if operator finished and window manager unchanged, update view-layer again. */
-  if ((*result & OPERATOR_FINISHED) && CTX_wm_manager(C) == wm) {
+  if ((*result & OPERATOR_FINISHED) && CTX_wm_manager(*C) == wm) {
     bpy_op_view_layer_update(C);
   }
 
@@ -477,10 +477,10 @@ static PyObject *bpy_op_fn_as_string_impl(const char *opname,
 
   std::string op_string;
   if (error_val == 0) {
-    op_string = WM_operator_pystring_ex(C, nullptr, all_args, macro_args, ot, &ptr);
+    op_string = WM_operator_pystring_ex(C, nullptr, all_args, macro_args, *ot, &ptr);
   }
 
-  WM_operator_properties_free(&ptr);
+  WM_operator_properties_free(ptr);
 
   if (error_val == -1) {
     return nullptr;
@@ -489,9 +489,9 @@ static PyObject *bpy_op_fn_as_string_impl(const char *opname,
   return PyC_UnicodeFromStdStr(op_string);
 }
 
-static PyObject *bpy_op_fn_as_string(BPyOpFunction *self)
+static PyObject *bpy_op_fn_as_string(const BPyOpFunction &self)
 {
-  return bpy_op_fn_as_string_impl(self->idname, nullptr, true, true);
+  return bpy_op_fn_as_string_impl(self.idname, nullptr, true, true);
 }
 
 /** \} */
@@ -509,7 +509,7 @@ static PyObject *bpy_op_fn_get_rna_type_impl(const char *opname)
   }
 
   PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, ot->srna);
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(&ptr));
+  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(ptr));
   return reinterpret_cast<PyObject *>(pyrna);
 }
 
@@ -545,7 +545,7 @@ PyObject *pyop_getrna_type(PyObject * /*self*/, PyObject *value)
 
 static PyObject *bpy_op_fn_get_bl_options_impl(const char *opname)
 {
-  wmOperatorType *ot = WM_operatortype_find(opname, true);
+  const wmOperatorType *ot = WM_operatortype_find(opname, true);
   if (ot == nullptr) {
     PyErr_Format(PyExc_KeyError, "get_bl_options(\"%s\") not found", opname);
     return nullptr;
@@ -603,7 +603,7 @@ static PyObject *bpy_op_fn_str(BPyOpFunction *self)
 static PyObject *bpy_op_fn_repr(BPyOpFunction *self)
 {
   /* Use the same format as the original Python implementation */
-  PyObject *result = bpy_op_fn_as_string(self);
+  PyObject *result = bpy_op_fn_as_string(*self);
   if (!result) {
     /* Fallback to simple string if bpy_op_fn_as_string fails. */
     PyErr_Clear();
@@ -647,7 +647,7 @@ static PyObject *bpy_op_fn_idname_py(BPyOpFunction *self, PyObject * /*args*/)
   return PyUnicode_FromString(idname_py);
 }
 
-static PyObject *bpy_op_fn_get_doc_impl(BPyOpFunction *self)
+static PyObject *bpy_op_fn_get_doc_impl(BPyOpFunction &self)
 {
   /* Get operator signature using Blender format idname:
    * `_op_as_string(self.idname())` where `idname()` returns Blender format. */
@@ -657,12 +657,12 @@ static PyObject *bpy_op_fn_get_doc_impl(BPyOpFunction *self)
     /* Fallback to simple string if `bpy_op_fn_as_string` fails. */
     PyErr_Clear();
     char idname_py[OP_MAX_TYPENAME];
-    WM_operator_py_idname(idname_py, self->idname);
+    WM_operator_py_idname(idname_py, self.idname);
     return PyUnicode_FromFormat("bpy.ops.%s(...)", idname_py);
   }
 
   /* Get RNA type and description using Blender format idname. */
-  PyObject *rna_type = bpy_op_fn_get_rna_type(self, nullptr);
+  PyObject *rna_type = bpy_op_fn_get_rna_type(&self, nullptr);
 
   if (!rna_type) {
     PyErr_Clear();
@@ -685,7 +685,7 @@ static PyObject *bpy_op_fn_get_doc_impl(BPyOpFunction *self)
 
   if (!combined) {
     char idname_py[OP_MAX_TYPENAME];
-    WM_operator_py_idname(idname_py, self->idname);
+    WM_operator_py_idname(idname_py, self.idname);
     return PyUnicode_FromFormat("bpy.ops.%s(...)", idname_py);
   }
 
@@ -714,7 +714,7 @@ static PyMethodDef bpy_op_fn_methods[] = {
 
 static PyObject *bpy_op_fn_get_doc(BPyOpFunction *self, void * /*closure*/)
 {
-  return bpy_op_fn_get_doc_impl(self);
+  return bpy_op_fn_get_doc_impl(*self);
 }
 
 static PyGetSetDef bpy_op_fn_getsetters[] = {

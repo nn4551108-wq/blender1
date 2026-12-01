@@ -320,7 +320,7 @@ Mesh *import_mesh(const PLYImportParams &import_params)
     if (!data) {
       return nullptr;
     }
-    return convert_ply_to_mesh(*data, import_params);
+    return &convert_ply_to_mesh(*data, import_params);
   }
   catch (const std::exception &ex) {
     report_exception(import_params, datablock_name, ex);
@@ -374,7 +374,7 @@ bke::GeometrySet import_geometry_set(const PLYImportParams &import_params)
       point_cloud = nullptr;
       return geometry;
     }
-    mesh = convert_ply_to_mesh(*data, import_params);
+    mesh = &convert_ply_to_mesh(*data, import_params);
     bke::GeometrySet geometry = bke::GeometrySet::from_mesh(mesh);
     mesh = nullptr;
     return geometry;
@@ -385,7 +385,7 @@ bke::GeometrySet import_geometry_set(const PLYImportParams &import_params)
   }
 }
 
-void importer_main(bContext *C, const PLYImportParams &import_params)
+void importer_main(const bContext *C, const PLYImportParams &import_params)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -427,10 +427,11 @@ static void importer_main_impl(Main *bmain,
     PointCloud *point_cloud_in_main = BKE_pointcloud_add(bmain, datablock_name.c_str());
     ob_type = OB_POINTCLOUD;
     ob_data = id_cast<ID *>(point_cloud_in_main);
-    BKE_pointcloud_nomain_to_pointcloud(std::exchange(point_cloud, nullptr), point_cloud_in_main);
+    BKE_pointcloud_nomain_to_pointcloud(*std::exchange(point_cloud, nullptr),
+                                        *point_cloud_in_main);
   }
   else {
-    mesh = convert_ply_to_mesh(*data, import_params);
+    mesh = &convert_ply_to_mesh(*data, import_params);
     if (!mesh) {
       return;
     }
@@ -445,26 +446,26 @@ static void importer_main_impl(Main *bmain,
 
   /* Create mesh and do all prep work. */
   BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
-  LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
-  if (!ID_IS_EDITABLE(lc->collection)) {
+  LayerCollection &lc = BKE_layer_collection_get_active_editable(*view_layer);
+  if (!ID_IS_EDITABLE(lc.collection)) {
     BKE_report(import_params.reports,
                RPT_WARNING,
                "Could not find an editable collection in current scene, imported data will not be "
                "instantiated");
   }
-  Object *obj = BKE_object_add_only_object(bmain, ob_type, datablock_name.c_str());
-  obj->data = ob_data;
-  BKE_collection_object_add(bmain, lc->collection, obj);
+  Object &obj = *BKE_object_add_only_object(bmain, ob_type, datablock_name.c_str());
+  obj.data = ob_data;
+  BKE_collection_object_add(bmain, lc.collection, &obj);
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  if (Base *base = BKE_view_layer_base_find(view_layer, obj)) {
+  if (Base *base = BKE_view_layer_base_find(*view_layer, &obj)) {
     /* `base` will be nullptr if the Object could not be instantiated in the current viewlayer. */
-    BKE_view_layer_base_select_and_set_active(view_layer, base);
+    BKE_view_layer_base_select_and_set_active(*view_layer, *base);
   }
 
   if (ob_type == OB_MESH) {
     BLI_assert(mesh);
     BLI_assert(mesh_in_main);
-    BKE_mesh_nomain_to_mesh(std::exchange(mesh, nullptr), mesh_in_main, obj);
+    BKE_mesh_nomain_to_mesh(*std::exchange(mesh, nullptr), mesh_in_main, &obj);
   }
 
   /* Object matrix and finishing up. */
@@ -487,10 +488,10 @@ static void importer_main_impl(Main *bmain,
    * to transform the spherical harmonics. */
   BKE_object_apply_mat4(obj, obmat4x4, true, false);
 
-  DEG_id_tag_update(&lc->collection->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&lc.collection->id, ID_RECALC_SYNC_TO_EVAL);
   int flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
               ID_RECALC_BASE_FLAGS;
-  DEG_id_tag_update_ex(bmain, &obj->id, flags);
+  DEG_id_tag_update_ex(bmain, &obj.id, flags);
   DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   DEG_relations_tag_update(bmain);
 }

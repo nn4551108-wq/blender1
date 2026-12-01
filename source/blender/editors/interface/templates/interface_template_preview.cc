@@ -33,7 +33,7 @@
 namespace blender::ui {
 
 void template_preview(Layout *layout,
-                      bContext *C,
+                      const bContext *C,
                       ID *id,
                       bool show_buttons,
                       ID *parent,
@@ -85,9 +85,9 @@ void template_preview(Layout *layout,
   }
 
   /* Find or add the uiPreview to the current Region. */
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
   uiPreview *ui_preview = static_cast<uiPreview *>(
-      BLI_findstring(&region->ui_previews, preview_id, offsetof(uiPreview, preview_id)));
+      BLI_findstring(&region.ui_previews, preview_id, offsetof(uiPreview, preview_id)));
 
   if (!ui_preview) {
     ui_preview = MEM_new<uiPreview>(__func__);
@@ -95,7 +95,7 @@ void template_preview(Layout *layout,
     ui_preview->height = short(UI_UNIT_Y * 7.6f);
     ui_preview->id_session_uid = pid->session_uid;
     ui_preview->tag = UI_PREVIEW_TAG_DIRTY;
-    BLI_addtail(&region->ui_previews, ui_preview);
+    BLI_addtail(&region.ui_previews, ui_preview);
   }
   else if (ui_preview->id_session_uid != pid->session_uid) {
     ui_preview->id_session_uid = pid->session_uid;
@@ -110,18 +110,18 @@ void template_preview(Layout *layout,
   }
 
   /* layout */
-  Block *block = layout->block();
+  Block &block = *layout->block();
   Layout *row = &layout->row(false);
   Layout *col = &row->column(false);
 
   /* add preview */
   uiDefBut(
-      block, ButtonType::Extra, "", 0, 0, UI_UNIT_X * 10, ui_preview->height, pid, 0.0, 0.0, "");
+      &block, ButtonType::Extra, "", 0, 0, UI_UNIT_X * 10, ui_preview->height, pid, 0.0, 0.0, "");
   button_func_drawextra_set(block,
                             [pid, pparent, slot, ui_preview](const bContext *C, rcti *rect) {
-                              ED_preview_draw(C, pid, pparent, slot, ui_preview, rect);
+                              ED_preview_draw(C, pid, pparent, slot, *ui_preview, rect);
                             });
-  uiDefIconButV(block,
+  uiDefIconButV(&block,
                 ButtonType::Grip,
                 ICON_GRIP,
                 0,
@@ -152,7 +152,7 @@ void template_preview(Layout *layout,
 
       /* EEVEE preview file has baked lighting so use_preview_world has no effect,
        * just hide the option until this feature is supported. */
-      if (!BKE_scene_uses_blender_eevee(CTX_data_scene(C))) {
+      if (!BKE_scene_uses_blender_eevee(*CTX_data_scene(C))) {
         col->separator();
         col->prop(&material_ptr, "use_preview_world", UI_ITEM_NONE, "", ICON_WORLD);
       }
@@ -163,97 +163,97 @@ void template_preview(Layout *layout,
       PointerRNA texture_ptr = RNA_id_pointer_create(id);
 
       layout->row(true);
-      Button *but = uiDefButV(block,
-                              ButtonType::Row,
-                              IFACE_("Texture"),
-                              0,
-                              0,
-                              UI_UNIT_X * 10,
-                              UI_UNIT_Y,
-                              pr_texture,
-                              10,
-                              TEX_PR_TEXTURE,
-                              "");
-      button_func_set(but, [](bContext &C) {
-        WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+      Button *but = &uiDefButV(&block,
+                               ButtonType::Row,
+                               IFACE_("Texture"),
+                               0,
+                               0,
+                               UI_UNIT_X * 10,
+                               UI_UNIT_Y,
+                               pr_texture,
+                               10,
+                               TEX_PR_TEXTURE,
+                               "");
+      button_func_set(*but, [](const bContext &C) {
+        WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
       });
       if (GS(parent->name) == ID_MA) {
-        but = uiDefButV(block,
-                        ButtonType::Row,
-                        IFACE_("Material"),
-                        0,
-                        0,
-                        UI_UNIT_X * 10,
-                        UI_UNIT_Y,
-                        pr_texture,
-                        10,
-                        TEX_PR_OTHER,
-                        "");
-        button_func_set(but, [](bContext &C) {
-          WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+        but = &uiDefButV(&block,
+                         ButtonType::Row,
+                         IFACE_("Material"),
+                         0,
+                         0,
+                         UI_UNIT_X * 10,
+                         UI_UNIT_Y,
+                         pr_texture,
+                         10,
+                         TEX_PR_OTHER,
+                         "");
+        button_func_set(*but, [](const bContext &C) {
+          WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
         });
       }
       else if (GS(parent->name) == ID_LA) {
-        but = uiDefButV(block,
-                        ButtonType::Row,
-                        CTX_IFACE_(BLT_I18NCONTEXT_ID_LIGHT, "Light"),
-                        0,
-                        0,
-                        UI_UNIT_X * 10,
-                        UI_UNIT_Y,
-                        pr_texture,
-                        10,
-                        TEX_PR_OTHER,
-                        "");
-        button_func_set(but, [](bContext &C) {
-          WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+        but = &uiDefButV(&block,
+                         ButtonType::Row,
+                         CTX_IFACE_(BLT_I18NCONTEXT_ID_LIGHT, "Light"),
+                         0,
+                         0,
+                         UI_UNIT_X * 10,
+                         UI_UNIT_Y,
+                         pr_texture,
+                         10,
+                         TEX_PR_OTHER,
+                         "");
+        button_func_set(*but, [](const bContext &C) {
+          WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
         });
       }
       else if (GS(parent->name) == ID_WO) {
-        but = uiDefButV(block,
-                        ButtonType::Row,
-                        CTX_IFACE_(BLT_I18NCONTEXT_ID_WORLD, "World"),
-                        0,
-                        0,
-                        UI_UNIT_X * 10,
-                        UI_UNIT_Y,
-                        pr_texture,
-                        10,
-                        TEX_PR_OTHER,
-                        "");
-        button_func_set(but, [](bContext &C) {
-          WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+        but = &uiDefButV(&block,
+                         ButtonType::Row,
+                         CTX_IFACE_(BLT_I18NCONTEXT_ID_WORLD, "World"),
+                         0,
+                         0,
+                         UI_UNIT_X * 10,
+                         UI_UNIT_Y,
+                         pr_texture,
+                         10,
+                         TEX_PR_OTHER,
+                         "");
+        button_func_set(*but, [](const bContext &C) {
+          WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
         });
       }
       else if (GS(parent->name) == ID_LS) {
-        but = uiDefButV(block,
-                        ButtonType::Row,
-                        IFACE_("Line Style"),
-                        0,
-                        0,
-                        UI_UNIT_X * 10,
-                        UI_UNIT_Y,
-                        pr_texture,
-                        10,
-                        TEX_PR_OTHER,
-                        "");
-        button_func_set(but, [](bContext &C) {
-          WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+        but = &uiDefButV(&block,
+                         ButtonType::Row,
+                         IFACE_("Line Style"),
+                         0,
+                         0,
+                         UI_UNIT_X * 10,
+                         UI_UNIT_Y,
+                         pr_texture,
+                         10,
+                         TEX_PR_OTHER,
+                         "");
+        button_func_set(*but, [](const bContext &C) {
+          WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
         });
       }
-      but = uiDefButV(block,
-                      ButtonType::Row,
-                      IFACE_("Both"),
-                      0,
-                      0,
-                      UI_UNIT_X * 10,
-                      UI_UNIT_Y,
-                      pr_texture,
-                      10,
-                      TEX_PR_BOTH,
-                      "");
-      button_func_set(but, [](bContext &C) {
-        WM_event_add_notifier(&C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
+      but = &uiDefButV(&block,
+                       ButtonType::Row,
+                       IFACE_("Both"),
+                       0,
+                       0,
+                       UI_UNIT_X * 10,
+                       UI_UNIT_Y,
+                       pr_texture,
+                       10,
+                       TEX_PR_BOTH,
+                       "");
+      button_func_set(*but, [](const bContext &C) {
+        WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_PREVIEW, nullptr);
       });
 
       /* Alpha button for texture preview */

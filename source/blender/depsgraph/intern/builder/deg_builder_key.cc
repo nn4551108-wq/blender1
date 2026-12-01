@@ -68,13 +68,13 @@ std::string OperationKey::identifier() const
 /** \name RNA path
  * \{ */
 
-RNAPathKey::RNAPathKey(ID *id, const char *path, RNAPointerSource source) : id(id), source(source)
+RNAPathKey::RNAPathKey(ID &id, const char *path, RNAPointerSource source) : id(&id), source(source)
 {
   /* Create ID pointer for root of path lookup. */
-  PointerRNA id_ptr = RNA_id_pointer_create(id);
+  PointerRNA id_ptr = RNA_id_pointer_create(&id);
   /* Try to resolve path. */
   int index;
-  if (!RNA_path_resolve_full(&id_ptr, path, &ptr, &prop, &index)) {
+  if (!RNA_path_resolve_full(id_ptr, path, ptr, &prop, &index)) {
     ptr = {};
     prop = nullptr;
   }
@@ -92,7 +92,7 @@ RNAPathKey::RNAPathKey(const PointerRNA &target_prop,
 {
   /* Try to resolve path. */
   int index;
-  if (!RNA_path_resolve_full(&target_prop, rna_path_from_target_prop, &ptr, &prop, &index)) {
+  if (!RNA_path_resolve_full(target_prop, rna_path_from_target_prop, ptr, &prop, &index)) {
     ptr = {};
     prop = nullptr;
   }

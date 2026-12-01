@@ -60,7 +60,7 @@ class Immediate {
   virtual void end() = 0;
 
   /* To be called after polyline SSBO binding. */
-  void polyline_draw_workaround(uint64_t offset);
+  void polyline_draw_workaround(uint64_t offset) const;
 };
 
 }  // namespace gpu

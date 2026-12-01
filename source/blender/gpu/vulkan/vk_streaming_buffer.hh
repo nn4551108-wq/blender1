@@ -44,7 +44,7 @@ class VKStreamingBuffer {
   render_graph::NodeHandle copy_buffer_handle_ = 0;
 
  public:
-  VKStreamingBuffer(VKBuffer &buffer, VkDeviceSize min_offset_alignment);
+  VKStreamingBuffer(const VKBuffer &buffer, VkDeviceSize min_offset_alignment);
   ~VKStreamingBuffer();
 
   /**
@@ -53,7 +53,7 @@ class VKStreamingBuffer {
    */
   VkDeviceSize update(VKContext &context, const void *data, size_t data_size);
 
-  VKResourceWithHandle<VkBuffer> vk_buffer_dst()
+  VKResourceWithHandle<VkBuffer> vk_buffer_dst() const
   {
     return vk_buffer_dst_;
   }

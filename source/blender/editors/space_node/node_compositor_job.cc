@@ -54,34 +54,34 @@ struct CompositorJob {
 };
 
 /* Suspend or resume animation playback if animation is playing. */
-static void set_animation_playback(wmWindowManager *window_manager, const bool enabled)
+static void set_animation_playback(const wmWindowManager &window_manager, const bool enabled)
 {
-  wmWindow *animation_playback_window = ED_window_animation_playing_no_scrub(window_manager);
+  const wmWindow *animation_playback_window = ED_window_animation_playing_no_scrub(window_manager);
   if (animation_playback_window) {
-    bScreen *screen = WM_window_get_active_screen(animation_playback_window);
-    WM_event_timer_sleep(window_manager, animation_playback_window, screen->animtimer, !enabled);
+    bScreen &screen = *WM_window_get_active_screen(animation_playback_window);
+    WM_event_timer_sleep(window_manager, *animation_playback_window, screen.animtimer, !enabled);
   }
 }
 
 static void compositor_job_init(void *compositor_job_data)
 {
-  CompositorJob *compositor_job = static_cast<CompositorJob *>(compositor_job_data);
+  CompositorJob &compositor_job = *static_cast<CompositorJob *>(compositor_job_data);
 
-  Main *bmain = compositor_job->bmain;
-  Scene *scene = compositor_job->scene;
-  ViewLayer *view_layer = compositor_job->view_layer;
+  Main *bmain = compositor_job.bmain;
+  Scene &scene = *compositor_job.scene;
+  ViewLayer *view_layer = compositor_job.view_layer;
 
-  bke::CompositorRuntime &compositor_runtime = scene->runtime->compositor;
+  bke::CompositorRuntime &compositor_runtime = scene.runtime->compositor;
 
   if (!compositor_runtime.preview_depsgraph) {
-    compositor_runtime.preview_depsgraph = DEG_graph_new(
-        bmain, scene, view_layer, DAG_EVAL_RENDER);
+    compositor_runtime.preview_depsgraph = &DEG_graph_new(
+        bmain, &scene, view_layer, DAG_EVAL_RENDER);
     DEG_debug_name_set(compositor_runtime.preview_depsgraph, "COMPOSITOR");
   }
 
   /* Update the viewer layer of the compositor if it changed since the depsgraph was created. */
   if (DEG_get_input_view_layer(compositor_runtime.preview_depsgraph) != view_layer) {
-    DEG_graph_replace_owners(compositor_runtime.preview_depsgraph, bmain, scene, view_layer);
+    DEG_graph_replace_owners(compositor_runtime.preview_depsgraph, bmain, &scene, view_layer);
     DEG_graph_tag_relations_update(compositor_runtime.preview_depsgraph);
   }
 
@@ -91,44 +91,43 @@ static void compositor_job_init(void *compositor_job_data)
    * evaluate_on_framechange. */
   DEG_evaluate_on_refresh(compositor_runtime.preview_depsgraph);
 
-  compositor_job->render = RE_NewInteractiveCompositorRender(scene);
-  if (scene->r.compositor_device == SCE_COMPOSITOR_DEVICE_GPU) {
-    RE_display_ensure_gpu_context(compositor_job->render);
+  compositor_job.render = RE_NewInteractiveCompositorRender(scene);
+  if (scene.r.compositor_device == SCE_COMPOSITOR_DEVICE_GPU) {
+    RE_display_ensure_gpu_context(*compositor_job.render);
     IMB_ensure_gpu_context();
   }
 
   /* Suspend animation playback (if any) until the compositor is done to allow frames to be fully
    * processed. */
-  set_animation_playback(compositor_job->window_manager, false);
+  set_animation_playback(*compositor_job.window_manager, false);
 }
 
-static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *worker_status)
+static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus &worker_status)
 {
-  CompositorJob *compositor_job = static_cast<CompositorJob *>(compositor_job_data);
+  CompositorJob &compositor_job = *static_cast<CompositorJob *>(compositor_job_data);
 
-  RE_test_break_cb(compositor_job->render, &worker_status->stop, [](void *should_stop) -> bool {
+  RE_test_break_cb(*compositor_job.render, &worker_status.stop, [](void *should_stop) -> bool {
     return *static_cast<bool *>(should_stop) || G.is_break;
   });
 
-  BKE_callback_exec_id(
-      compositor_job->bmain, &compositor_job->scene->id, BKE_CB_EVT_COMPOSITE_PRE);
+  BKE_callback_exec_id(compositor_job.bmain, &compositor_job.scene->id, BKE_CB_EVT_COMPOSITE_PRE);
 
-  bke::CompositorRuntime &compositor_runtime = compositor_job->scene->runtime->compositor;
-  Scene *evaluated_scene = DEG_get_evaluated_scene(compositor_runtime.preview_depsgraph);
-  render::CompositorInputData input_data(*compositor_job->render,
-                                         *compositor_job->bmain,
-                                         *evaluated_scene,
-                                         evaluated_scene->r,
+  const bke::CompositorRuntime &compositor_runtime = compositor_job.scene->runtime->compositor;
+  Scene &evaluated_scene = *DEG_get_evaluated_scene(compositor_runtime.preview_depsgraph);
+  render::CompositorInputData input_data(*compositor_job.render,
+                                         *compositor_job.bmain,
+                                         evaluated_scene,
+                                         evaluated_scene.r,
                                          "",
                                          nullptr,
-                                         compositor_job->needed_side_effect_outputs,
-                                         compositor_job->triggered_by_user);
-  if (!(evaluated_scene->r.scemode & R_MULTIVIEW)) {
+                                         compositor_job.needed_side_effect_outputs,
+                                         compositor_job.triggered_by_user);
+  if (!(evaluated_scene.r.scemode & R_MULTIVIEW)) {
     RE_compositor_execute(input_data);
   }
   else {
-    for (SceneRenderView &scene_render_view : evaluated_scene->r.views) {
-      if (!BKE_scene_multiview_is_render_view_active(&evaluated_scene->r, &scene_render_view)) {
+    for (const SceneRenderView &scene_render_view : evaluated_scene.r.views) {
+      if (!BKE_scene_multiview_is_render_view_active(evaluated_scene.r, &scene_render_view)) {
         continue;
       }
       input_data.view_name = scene_render_view.name;
@@ -139,30 +138,30 @@ static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *w
 
 static void compositor_job_complete(void *compositor_job_data)
 {
-  CompositorJob *compositor_job = static_cast<CompositorJob *>(compositor_job_data);
+  CompositorJob &compositor_job = *static_cast<CompositorJob *>(compositor_job_data);
 
-  Scene *scene = compositor_job->scene;
-  BKE_callback_exec_id(compositor_job->bmain, &scene->id, BKE_CB_EVT_COMPOSITE_POST);
+  Scene &scene = *compositor_job.scene;
+  BKE_callback_exec_id(compositor_job.bmain, &scene.id, BKE_CB_EVT_COMPOSITE_POST);
 
-  Scene *evaluated_scene = DEG_get_evaluated_scene(scene->runtime->compositor.preview_depsgraph);
-  scene->runtime->compositor.nodes_evaluation_log = std::move(
-      evaluated_scene->runtime->compositor.nodes_evaluation_log);
+  Scene &evaluated_scene = *DEG_get_evaluated_scene(scene.runtime->compositor.preview_depsgraph);
+  scene.runtime->compositor.nodes_evaluation_log = std::move(
+      evaluated_scene.runtime->compositor.nodes_evaluation_log);
 
   WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
 
   /* Resume animation playback (if any) after the compositor is done. */
-  set_animation_playback(compositor_job->window_manager, true);
+  set_animation_playback(*compositor_job.window_manager, true);
 }
 
 static void compositor_job_cancel(void *compositor_job_data)
 {
-  CompositorJob *compositor_job = static_cast<CompositorJob *>(compositor_job_data);
+  CompositorJob &compositor_job = *static_cast<CompositorJob *>(compositor_job_data);
 
-  Scene *scene = compositor_job->scene;
-  BKE_callback_exec_id(compositor_job->bmain, &scene->id, BKE_CB_EVT_COMPOSITE_CANCEL);
+  Scene &scene = *compositor_job.scene;
+  BKE_callback_exec_id(compositor_job.bmain, &scene.id, BKE_CB_EVT_COMPOSITE_CANCEL);
 
   /* Resume animation playback (if any) after the compositor is done. */
-  set_animation_playback(compositor_job->window_manager, true);
+  set_animation_playback(*compositor_job.window_manager, true);
 }
 
 static void compositor_job_free(void *compositor_job_data)
@@ -170,7 +169,7 @@ static void compositor_job_free(void *compositor_job_data)
   MEM_delete(static_cast<CompositorJob *>(compositor_job_data));
 }
 
-static bool is_compositing_possible(const Scene *scene)
+static bool is_compositing_possible(const Scene &scene)
 {
   if (G.background) {
     return false;
@@ -180,18 +179,18 @@ static bool is_compositing_possible(const Scene *scene)
     return false;
   }
 
-  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+  if (!bke::compositor::is_enabled(scene, bke::compositor::ExecutionMode::Preview)) {
     return false;
   }
 
   /* CPU compositor can always run. */
-  if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
+  if (scene.r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
     return true;
   }
 
   /* The render size exceeds what can be allocated as a GPU texture. */
   int width, height;
-  BKE_render_resolution(&scene->r, false, &width, &height);
+  BKE_render_resolution(scene.r, false, width, height);
   if (width > 8192 || height > 8192) {
     WM_global_report(RPT_ERROR, "Render size too large for GPU, use CPU compositor instead");
     return false;
@@ -212,9 +211,9 @@ static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
   compositor::SideEffectOutputTypes needed_side_effect_outputs =
       compositor::SideEffectOutputTypes::None;
 
-  for (wmWindow &window : window_manager->windows) {
-    bScreen *screen = WM_window_get_active_screen(&window);
-    for (ScrArea &area : screen->areabase) {
+  for (const wmWindow &window : window_manager->windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen.areabase) {
       if (bke::compositor::is_compositor_viewer_visible(area)) {
         needed_side_effect_outputs |= compositor::SideEffectOutputTypes::ViewerNode;
       }
@@ -251,12 +250,12 @@ static eWM_JobFlag get_job_flags(const bool triggered_by_user)
 }
 
 void ED_node_compositor_job(Main *bmain,
-                            Scene *scene,
+                            Scene &scene,
                             ViewLayer *view_layer,
                             const bool triggered_by_user)
 {
   /* Avoid displaying stale warnings/errors of the previously assigned node group. */
-  scene->runtime->compositor.nodes_evaluation_log.reset();
+  scene.runtime->compositor.nodes_evaluation_log.reset();
 
   if (!is_compositing_possible(scene)) {
     return;
@@ -269,27 +268,28 @@ void ED_node_compositor_job(Main *bmain,
     return;
   }
 
-  Image *render_result_image = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
+  Image &render_result_image = *BKE_image_ensure_viewer(
+      *bmain, IMA_TYPE_R_RESULT, "Render Result");
   BKE_image_backup_render(scene, render_result_image, false);
 
   wmWindow *window = window_manager->runtime->winactive ? window_manager->runtime->winactive :
                                                           window_manager->windows.first();
-  wmJob *job = WM_jobs_get(window_manager,
+  wmJob &job = WM_jobs_get(window_manager,
                            window,
-                           scene,
+                           &scene,
                            "Compositing...",
                            get_job_flags(triggered_by_user),
                            WM_JOB_TYPE_COMPOSITE);
 
-  CompositorJob *compositor_job = MEM_new<CompositorJob>("Compositor Job");
-  compositor_job->window_manager = window_manager;
-  compositor_job->bmain = bmain;
-  compositor_job->scene = scene;
-  compositor_job->view_layer = view_layer;
-  compositor_job->needed_side_effect_outputs = needed_side_effect_outputs;
-  compositor_job->triggered_by_user = triggered_by_user;
+  CompositorJob &compositor_job = *MEM_new<CompositorJob>("Compositor Job");
+  compositor_job.window_manager = window_manager;
+  compositor_job.bmain = bmain;
+  compositor_job.scene = &scene;
+  compositor_job.view_layer = view_layer;
+  compositor_job.needed_side_effect_outputs = needed_side_effect_outputs;
+  compositor_job.triggered_by_user = triggered_by_user;
 
-  WM_jobs_customdata_set(job, compositor_job, compositor_job_free);
+  WM_jobs_customdata_set(job, &compositor_job, compositor_job_free);
   WM_jobs_timer(job, 0.1, 0, 0);
   WM_jobs_callbacks_ex(job,
                        compositor_job_start,

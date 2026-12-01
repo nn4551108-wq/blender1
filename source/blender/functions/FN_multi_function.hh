@@ -130,11 +130,10 @@ class MultiFunction : NonCopyable, NonMovable {
    * child classes. No copy of the signature is made, so the caller has to make sure that the
    * signature lives as long as the multi function. It is ok to embed the signature into the child
    * class. */
-  void set_signature(const Signature *signature)
+  void set_signature(const Signature &signature)
   {
     /* Take a pointer as argument, so that it is more obvious that no copy is created. */
-    BLI_assert(signature != nullptr);
-    signature_ref_ = signature;
+    signature_ref_ = &signature;
   }
 
   virtual ExecutionHints get_execution_hints() const;

@@ -54,10 +54,10 @@ static float angle_signed_v2v2_pos(const float v1[2], const float v2[2])
  */
 static float bm_face_calc_poly_normal(const BMFace *f, float n[3])
 {
-  BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
-  BMLoop *l_iter = l_first;
-  const float *v_prev = l_first->prev->v->co;
-  const float *v_curr = l_first->v->co;
+  const BMLoop &l_first = *BM_FACE_FIRST_LOOP(f);
+  const BMLoop *l_iter = &l_first;
+  const float *v_prev = l_first.prev->v->co;
+  const float *v_curr = l_first.v->co;
 
   zero_v3(n);
 
@@ -69,7 +69,7 @@ static float bm_face_calc_poly_normal(const BMFace *f, float n[3])
     v_prev = v_curr;
     v_curr = l_iter->v->co;
 
-  } while (l_iter != l_first);
+  } while (l_iter != &l_first);
 
   return normalize_v3(n);
 }
@@ -84,10 +84,10 @@ static float bm_face_calc_poly_normal_vertex_cos(const BMFace *f,
                                                  float r_no[3],
                                                  const Span<float3> vertexCos)
 {
-  BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
-  BMLoop *l_iter = l_first;
-  const float *v_prev = vertexCos[BM_elem_index_get(l_first->prev->v)];
-  const float *v_curr = vertexCos[BM_elem_index_get(l_first->v)];
+  const BMLoop &l_first = *BM_FACE_FIRST_LOOP(f);
+  const BMLoop *l_iter = &l_first;
+  const float *v_prev = vertexCos[BM_elem_index_get(l_first.prev->v)];
+  const float *v_curr = vertexCos[BM_elem_index_get(l_first.v)];
 
   zero_v3(r_no);
 
@@ -98,7 +98,7 @@ static float bm_face_calc_poly_normal_vertex_cos(const BMFace *f,
     l_iter = l_iter->next;
     v_prev = v_curr;
     v_curr = vertexCos[BM_elem_index_get(l_iter->v)];
-  } while (l_iter != l_first);
+  } while (l_iter != &l_first);
 
   return normalize_v3(r_no);
 }
@@ -178,8 +178,8 @@ void BM_face_calc_point_in_face(const BMFace *f, float r_co[3])
   const BMLoop *ltri[3];
 
   if (f->len == 3) {
-    const BMLoop *l = BM_FACE_FIRST_LOOP(f);
-    ARRAY_SET_ITEMS(ltri, l, l->next, l->prev);
+    const BMLoop &l = *BM_FACE_FIRST_LOOP(f);
+    ARRAY_SET_ITEMS(ltri, &l, l.next, l.prev);
   }
   else {
     /* tessellation here seems overkill when in many cases this will be the center,
@@ -389,9 +389,9 @@ void BM_vert_tri_calc_tangent_edge_pair(BMVert *verts[3], float r_tangent[3])
 
 void BM_face_calc_tangent_from_edge(const BMFace *f, float r_tangent[3])
 {
-  const BMLoop *l_long = BM_face_find_longest_loop(const_cast<BMFace *>(f));
+  const BMLoop &l_long = *BM_face_find_longest_loop(const_cast<BMFace *>(f));
 
-  sub_v3_v3v3(r_tangent, l_long->v->co, l_long->next->v->co);
+  sub_v3_v3v3(r_tangent, l_long.v->co, l_long.next->v->co);
 
   normalize_v3(r_tangent);
 }
@@ -417,15 +417,15 @@ static void bm_face_calc_tangent_from_quad_edge_pair(const BMFace *f, float r_ta
   normalize_v3(r_tangent);
 }
 
-static void bm_face_calc_tangent_pair_from_quad_edge_pair(const BMFace *f,
+static void bm_face_calc_tangent_pair_from_quad_edge_pair(const BMFace &f,
                                                           float r_tangent_a[3],
                                                           float r_tangent_b[3])
 {
-  BLI_assert(f->len == 4);
+  BLI_assert(f.len == 4);
   BMVert *verts[4];
   float vec_a[3], vec_b[3];
 
-  BM_face_as_array_vert_quad(const_cast<BMFace *>(f), verts);
+  BM_face_as_array_vert_quad(const_cast<BMFace *>(&f), verts);
 
   sub_v3_v3v3(vec_a, verts[3]->co, verts[2]->co);
   sub_v3_v3v3(vec_b, verts[0]->co, verts[1]->co);
@@ -445,17 +445,17 @@ void BM_face_calc_tangent_pair_from_edge(const BMFace *f,
                                          float r_tangent_a[3],
                                          float r_tangent_b[3])
 {
-  const BMLoop *l_long = BM_face_find_longest_loop(const_cast<BMFace *>(f));
+  const BMLoop &l_long = *BM_face_find_longest_loop(const_cast<BMFace *>(f));
 
-  sub_v3_v3v3(r_tangent_a, l_long->v->co, l_long->next->v->co);
+  sub_v3_v3v3(r_tangent_a, l_long.v->co, l_long.next->v->co);
   normalize_v3(r_tangent_a);
 
   /* Pick the adjacent loop that is least co-linear. */
   float vec_prev[3], vec_next[3];
   float tmp_prev[3], tmp_next[3];
 
-  sub_v3_v3v3(vec_prev, l_long->prev->v->co, l_long->v->co);
-  sub_v3_v3v3(vec_next, l_long->next->v->co, l_long->next->next->v->co);
+  sub_v3_v3v3(vec_prev, l_long.prev->v->co, l_long.v->co);
+  sub_v3_v3v3(vec_next, l_long.next->v->co, l_long.next->next->v->co);
 
   cross_v3_v3v3(tmp_prev, r_tangent_a, vec_prev);
   cross_v3_v3v3(tmp_next, r_tangent_a, vec_next);
@@ -476,18 +476,18 @@ void BM_face_calc_tangent_from_edge_pair(const BMFace *f, float r_tangent[3])
   else if (f->len == 4) {
     /* Use longest edge pair */
     float r_tangent_dummy[3];
-    bm_face_calc_tangent_pair_from_quad_edge_pair(f, r_tangent, r_tangent_dummy);
+    bm_face_calc_tangent_pair_from_quad_edge_pair(*f, r_tangent, r_tangent_dummy);
   }
   else {
     /* For ngons use two longest disconnected edges */
-    BMLoop *l_long = BM_face_find_longest_loop(const_cast<BMFace *>(f));
-    BMLoop *l_long_other = nullptr;
+    const BMLoop &l_long = *BM_face_find_longest_loop(const_cast<BMFace *>(f));
+    const BMLoop *l_long_other = nullptr;
 
     float len_max_sq = 0.0f;
     float vec_a[3], vec_b[3];
 
-    BMLoop *l_iter = l_long->prev->prev;
-    BMLoop *l_last = l_long->next;
+    const BMLoop *l_iter = l_long.prev->prev;
+    const BMLoop *l_last = l_long.next;
 
     do {
       const float len_sq = len_squared_v3v3(l_iter->v->co, l_iter->next->v->co);
@@ -497,7 +497,7 @@ void BM_face_calc_tangent_from_edge_pair(const BMFace *f, float r_tangent[3])
       }
     } while ((l_iter = l_iter->prev) != l_last);
 
-    sub_v3_v3v3(vec_a, l_long->next->v->co, l_long->v->co);
+    sub_v3_v3v3(vec_a, l_long.next->v->co, l_long.v->co);
     sub_v3_v3v3(vec_b, l_long_other->v->co, l_long_other->next->v->co);
     add_v3_v3v3(r_tangent, vec_a, vec_b);
 
@@ -522,8 +522,8 @@ void BM_face_calc_tangent_from_edge_diagonal(const BMFace *f, float r_tangent[3]
   /* WARNING: O(n^2) loop here, take care! */
   float dist_max_sq = 0.0f;
   do {
-    BMLoop *l_iter_other = l_iter->next;
-    BMLoop *l_iter_last = l_iter->prev;
+    const BMLoop *l_iter_other = l_iter->next;
+    const BMLoop *l_iter_last = l_iter->prev;
     do {
       BLI_assert(!ELEM(l_iter->v, l_iter_other->v, l_iter_other->next->v));
       float co_other[3], vec[3];
@@ -554,7 +554,7 @@ void BM_face_calc_tangent_from_vert_diagonal(const BMFace *f, float r_tangent[3]
   /* WARNING: O(n^2) loop here, take care! */
   float dist_max_sq = 0.0f;
   do {
-    BMLoop *l_iter_other = l_iter->next;
+    const BMLoop *l_iter_other = l_iter->next;
     do {
       float vec[3];
       sub_v3_v3v3(vec, l_iter->v->co, l_iter_other->v->co);
@@ -598,7 +598,7 @@ void BM_face_calc_tangent_pair_auto(const BMFace *f, float r_tangent_a[3], float
   }
   else if (f->len == 4) {
     /* longest edge pair of a quad */
-    bm_face_calc_tangent_pair_from_quad_edge_pair(f, r_tangent_a, r_tangent_b);
+    bm_face_calc_tangent_pair_from_quad_edge_pair(*f, r_tangent_a, r_tangent_b);
   }
   else {
     /* longest edge of an ngon */
@@ -717,42 +717,42 @@ void BM_edge_normals_update(BMEdge *e)
   BM_vert_normal_update(e->v2);
 }
 
-static void bm_loop_normal_accum(const BMLoop *l, float no[3])
+static void bm_loop_normal_accum(const BMLoop &l, float no[3])
 {
   float vec1[3], vec2[3], fac;
 
   /* Same calculation used in BM_mesh_normals_update */
-  sub_v3_v3v3(vec1, l->v->co, l->prev->v->co);
-  sub_v3_v3v3(vec2, l->next->v->co, l->v->co);
+  sub_v3_v3v3(vec1, l.v->co, l.prev->v->co);
+  sub_v3_v3v3(vec2, l.next->v->co, l.v->co);
   normalize_v3(vec1);
   normalize_v3(vec2);
 
   fac = math::safe_acos_approx(-dot_v3v3(vec1, vec2));
 
-  madd_v3_v3fl(no, l->f->no, fac);
+  madd_v3_v3fl(no, l.f->no, fac);
 }
 
-bool BM_vert_calc_normal_ex(const BMVert *v, const char hflag, float r_no[3])
+bool BM_vert_calc_normal_ex(const BMVert &v, const char hflag, float r_no[3])
 {
   int len = 0;
 
   zero_v3(r_no);
 
-  if (v->e) {
-    const BMEdge *e = v->e;
+  if (v.e) {
+    const BMEdge *e = v.e;
     do {
       if (e->l) {
         const BMLoop *l = e->l;
         do {
-          if (l->v == v) {
+          if (l->v == &v) {
             if (BM_elem_flag_test(l->f, hflag)) {
-              bm_loop_normal_accum(l, r_no);
+              bm_loop_normal_accum(*l, r_no);
               len++;
             }
           }
         } while ((l = l->radial_next) != e->l);
       }
-    } while ((e = bmesh_disk_edge_next(e, v)) != v->e);
+    } while ((e = bmesh_disk_edge_next(e, &v)) != v.e);
   }
 
   if (len) {
@@ -762,25 +762,25 @@ bool BM_vert_calc_normal_ex(const BMVert *v, const char hflag, float r_no[3])
   return false;
 }
 
-bool BM_vert_calc_normal(const BMVert *v, float r_no[3])
+bool BM_vert_calc_normal(const BMVert &v, float r_no[3])
 {
   int len = 0;
 
   zero_v3(r_no);
 
-  if (v->e) {
-    const BMEdge *e = v->e;
+  if (v.e) {
+    const BMEdge *e = v.e;
     do {
       if (e->l) {
         const BMLoop *l = e->l;
         do {
-          if (l->v == v) {
-            bm_loop_normal_accum(l, r_no);
+          if (l->v == &v) {
+            bm_loop_normal_accum(*l, r_no);
             len++;
           }
         } while ((l = l->radial_next) != e->l);
       }
-    } while ((e = bmesh_disk_edge_next(e, v)) != v->e);
+    } while ((e = bmesh_disk_edge_next(e, &v)) != v.e);
   }
 
   if (len) {
@@ -804,7 +804,7 @@ void BM_vert_normal_update_all(BMVert *v)
         do {
           if (l->v == v) {
             BM_face_normal_update(l->f);
-            bm_loop_normal_accum(l, v->no);
+            bm_loop_normal_accum(*l, v->no);
             len++;
           }
         } while ((l = l->radial_next) != e->l);
@@ -819,12 +819,12 @@ void BM_vert_normal_update_all(BMVert *v)
 
 void BM_vert_normal_update(BMVert *v)
 {
-  BM_vert_calc_normal(v, v->no);
+  BM_vert_calc_normal(*v, v->no);
 }
 
 float BM_face_calc_normal(const BMFace *f, float r_no[3])
 {
-  BMLoop *l;
+  const BMLoop *l;
 
   /* common cases first */
   switch (f->len) {
@@ -858,7 +858,7 @@ float BM_face_calc_normal_vcos(const BMesh *bm,
                                float r_no[3],
                                const Span<float3> vertexCos)
 {
-  BMLoop *l;
+  const BMLoop *l;
 
   /* must have valid index data */
   BLI_assert((bm->elem_index_dirty & BM_VERT) == 0);
@@ -1070,13 +1070,13 @@ void BM_face_normal_flip_ex(BMesh *bm,
                             const int cd_loop_mdisp_offset,
                             const bool use_loop_mdisp_flip)
 {
-  bmesh_kernel_loop_reverse(bm, f, cd_loop_mdisp_offset, use_loop_mdisp_flip);
+  bmesh_kernel_loop_reverse(*bm, f, cd_loop_mdisp_offset, use_loop_mdisp_flip);
   negate_v3(f->no);
 }
 
 void BM_face_normal_flip(BMesh *bm, BMFace *f)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm->ldata, CD_MDISPS);
   BM_face_normal_flip_ex(bm, f, cd_loop_mdisp_offset, true);
 }
 
@@ -1086,7 +1086,7 @@ bool BM_face_point_inside_test(const BMFace *f, const float co[3])
   Array<float2, BM_DEFAULT_NGON_STACK_SIZE> projverts(f->len);
 
   float co_2d[2];
-  BMLoop *l_iter;
+  const BMLoop *l_iter;
   int i;
 
   BLI_assert(BM_face_is_normal_valid(f));
@@ -1118,7 +1118,7 @@ void BM_face_triangulate(BMesh *bm,
                          /* use for MOD_TRIANGULATE_NGON_BEAUTY only! */
                          Heap *pf_heap)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm->ldata, CD_MDISPS);
   const bool use_beauty = (ngon_method == MOD_TRIANGULATE_NGON_BEAUTY);
   BMLoop *l_first, *l_new;
   BMFace *f_new;
@@ -1261,7 +1261,7 @@ void BM_face_triangulate(BMesh *bm,
 
       /* check for duplicate */
       if (l_new->radial_next != l_new) {
-        BMLoop *l_iter = l_new->radial_next;
+        const BMLoop *l_iter = l_new->radial_next;
         do {
           if ((l_iter->f->len == 3) && (l_new->prev->v == l_iter->prev->v)) [[unlikely]] {
             /* Check the last tri because we swap last f_new with f at the end... */
@@ -1272,9 +1272,9 @@ void BM_face_triangulate(BMesh *bm,
       }
 
       /* copy CD data */
-      BM_elem_attrs_copy(bm, ltri[0], l_new);
-      BM_elem_attrs_copy(bm, ltri[1], l_new->next);
-      BM_elem_attrs_copy(bm, ltri[2], l_new->prev);
+      BM_elem_attrs_copy(*bm, *ltri[0], l_new);
+      BM_elem_attrs_copy(*bm, *ltri[1], l_new->next);
+      BM_elem_attrs_copy(*bm, *ltri[2], l_new->prev);
 
       /* add all but the last face which is swapped and removed (below) */
       if (i != last_tri) {
@@ -1320,7 +1320,7 @@ void BM_face_triangulate(BMesh *bm,
       /* we can't delete the real face, because some of the callers expect it to remain valid.
        * so swap data and delete the last created tri */
       bmesh_face_swap_data(f, f_new);
-      BM_face_kill(bm, f_new);
+      BM_face_kill(*bm, *f_new);
     }
   }
   bm->elem_index_dirty |= BM_FACE;
@@ -1392,8 +1392,8 @@ void BM_face_splits_check_legal(BMesh *bm, BMFace *f, BMLoop *(*loops)[2], int l
     const float2 pair_dir = math::normalize(float2(co_pair[1]) - float2(co_pair[0]));
     for (const int side : IndexRange(2)) {
       const float2 co = float2(co_pair[side]);
-      BMLoop *l_prev = l_pair[side]->prev;
-      BMLoop *l_next = l_pair[side]->next;
+      const BMLoop *l_prev = l_pair[side]->prev;
+      const BMLoop *l_next = l_pair[side]->next;
 
       /* Account for zero length edges, not essential but they shouldn't break the calculation. */
       {
@@ -1457,7 +1457,7 @@ void BM_face_splits_check_legal(BMesh *bm, BMFace *f, BMLoop *(*loops)[2], int l
 #undef EDGE_SHARE_VERT
 }
 
-void BM_face_splits_check_optimal(BMFace *f, BMLoop *(*loops)[2], int len)
+void BM_face_splits_check_optimal(const BMFace *f, BMLoop *(*loops)[2], int len)
 {
   int i;
 

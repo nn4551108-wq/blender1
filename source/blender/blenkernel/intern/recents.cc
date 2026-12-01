@@ -113,7 +113,7 @@ static void recents_init_impl()
     if (!path.empty() && BLI_exists(path.c_str())) {
       /* Read with Blender file API for UTF-8 path support on Windows. */
       size_t size = 0;
-      char *data = BLI_file_read_text_as_mem(path.c_str(), 0, &size);
+      const char *data = BLI_file_read_text_as_mem(path.c_str(), 0, &size);
       std::string content = data ? std::string(data, size) : std::string();
       MEM_delete(data);
       toml::result file_result = toml::try_parse_str(std::move(content), version);
@@ -328,7 +328,7 @@ template<typename T> void Section::set(const std::string &item_key, const T &val
   recents_format_inline_tables(item);
 }
 
-void Section::remove(const std::string &item_key)
+void Section::remove(const std::string &item_key) const
 {
   ensure_init();
   std::lock_guard lock(recents_mutex);
@@ -353,7 +353,7 @@ void Section::remove(const std::string &item_key)
   section_table.erase(item_key);
 }
 
-void Section::remove_section()
+void Section::remove_section() const
 {
   ensure_init();
   std::lock_guard lock(recents_mutex);

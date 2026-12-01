@@ -65,18 +65,18 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryMeshLine *node_storage = MEM_new<NodeGeometryMeshLine>(__func__);
+  NodeGeometryMeshLine &node_storage = *MEM_new<NodeGeometryMeshLine>(__func__);
 
-  node_storage->mode = GEO_NODE_MESH_LINE_MODE_OFFSET;
-  node_storage->count_mode = GEO_NODE_MESH_LINE_COUNT_TOTAL;
+  node_storage.mode = GEO_NODE_MESH_LINE_MODE_OFFSET;
+  node_storage.count_mode = GEO_NODE_MESH_LINE_COUNT_TOTAL;
 
-  node->storage = node_storage;
+  node->storage = &node_storage;
 }
 
 static void node_update(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *count_socket = node->inputs.first();
-  bNodeSocket *resolution_socket = count_socket->next;
+  bNodeSocket &count_socket = *node->inputs.first();
+  bNodeSocket &resolution_socket = *count_socket.next;
 
   const NodeGeometryMeshLine &storage = node_storage(*node);
   const GeometryNodeMeshLineMode mode = GeometryNodeMeshLineMode(storage.mode);
@@ -84,11 +84,11 @@ static void node_update(bNodeTree *ntree, bNode *node)
       storage.count_mode);
 
   bke::node_set_socket_availability(*ntree,
-                                    *resolution_socket,
+                                    resolution_socket,
                                     mode == GEO_NODE_MESH_LINE_MODE_END_POINTS &&
                                         count_mode == GEO_NODE_MESH_LINE_COUNT_RESOLUTION);
   bke::node_set_socket_availability(*ntree,
-                                    *count_socket,
+                                    count_socket,
                                     mode == GEO_NODE_MESH_LINE_MODE_OFFSET ||
                                         count_mode == GEO_NODE_MESH_LINE_COUNT_TOTAL);
 }
@@ -225,7 +225,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshLine"_ustr, GEO_NODE_MESH_PRIMITIVE_LINE);
+  geo_node_type_base(ntype, "GeometryNodeMeshLine"_ustr, GEO_NODE_MESH_PRIMITIVE_LINE);
   ntype.ui_name = "Mesh Line";
   ntype.ui_description = "Generate vertices in a line and connect them with edges";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_LINE";

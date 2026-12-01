@@ -477,7 +477,7 @@ class PassBase {
    * Internal Helpers
    */
 
-  int push_constant_offset(const char *name);
+  int push_constant_offset(const char *name) const;
 
   void clear(GPUFrameBufferBits planes, float4 color, float depth, uint8_t stencil);
 
@@ -1132,11 +1132,11 @@ inline void PassBase<T>::material_set(Manager &manager,
                                       bool deferred_texture_loading,
                                       GPUSamplerFiltering anisotropic_filtering)
 {
-  GPUPass *gpupass = GPU_material_get_pass(material);
-  shader_set(GPU_pass_shader_get(gpupass));
+  GPUPass *gpupass = GPU_material_get_pass(*material);
+  shader_set(GPU_pass_shader_get(*gpupass));
 
   /* Bind all textures needed by the material. */
-  ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(material);
+  ListBaseT<GPUMaterialTexture> textures = GPU_material_textures(*material);
   for (GPUMaterialTexture *tex : ListBaseWrapper<GPUMaterialTexture>(textures)) {
     if (tex->ima) {
       /* Image */
@@ -1186,7 +1186,7 @@ inline void PassBase<T>::material_set(Manager &manager,
     }
   }
 
-  gpu::UniformBuf *ubo = GPU_material_uniform_buffer_get(material);
+  gpu::UniformBuf *ubo = GPU_material_uniform_buffer_get(*material);
   if (ubo != nullptr) {
     bind_ubo(GPU_NODE_TREE_UBO_SLOT, ubo);
   }
@@ -1198,63 +1198,63 @@ inline void PassBase<T>::material_set(Manager &manager,
 /** \name Resource bind Implementation
  * \{ */
 
-template<class T> inline int PassBase<T>::push_constant_offset(const char *name)
+template<class T> inline int PassBase<T>::push_constant_offset(const char *name) const
 {
-  return GPU_shader_get_uniform(shader_, name);
+  return GPU_shader_get_uniform(*shader_, name);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::StorageBuf *buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::UniformBuf *buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::UniformBuf **buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::VertBuf *buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::VertBuf **buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::VertBufPtr &buffer)
 {
   BLI_assert(buffer.get() != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer.get());
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer.get());
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::IndexBuf *buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::IndexBuf **buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_tlas(const char *name, gpu::TopLevelAS *tlas)
 {
   BLI_assert(tlas != nullptr);
-  this->bind_tlas(GPU_shader_get_tlas_binding(shader_, name), tlas);
+  this->bind_tlas(GPU_shader_get_tlas_binding(*shader_, name), tlas);
 }
 
 template<class T> inline void PassBase<T>::bind_ubo(const char *name, gpu::UniformBuf *buffer)
@@ -1397,7 +1397,7 @@ template<class T> inline void PassBase<T>::bind_image(int slot, gpu::Texture *im
 template<class T> inline void PassBase<T>::bind_ssbo(const char *name, gpu::StorageBuf **buffer)
 {
   BLI_assert(buffer != nullptr);
-  this->bind_ssbo(GPU_shader_get_ssbo_binding(shader_, name), buffer);
+  this->bind_ssbo(GPU_shader_get_ssbo_binding(*shader_, name), buffer);
 }
 
 template<class T> inline void PassBase<T>::bind_ubo(const char *name, gpu::UniformBuf **buffer)
@@ -1582,7 +1582,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const int &constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1591,7 +1591,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const uint &constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1600,7 +1600,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const float &constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1609,7 +1609,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const bool &constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1618,7 +1618,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const int *constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1627,7 +1627,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const uint *constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1636,7 +1636,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const float *constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 template<class T>
@@ -1645,7 +1645,7 @@ inline void PassBase<T>::specialize_constant(gpu::Shader *shader,
                                              const bool *constant_value)
 {
   create_command(Type::SpecializeConstant).specialize_constant = {
-      shader, GPU_shader_get_constant(shader, constant_name), constant_value};
+      shader, GPU_shader_get_constant(*shader, constant_name), constant_value};
 }
 
 /** \} */

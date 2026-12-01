@@ -550,7 +550,7 @@ class Armatures : Overlay {
     }
 
     DrawContext ctx = create_draw_context(ob_ref, res, state, ARM_DRAW_MODE_EDIT);
-    draw_armature_edit(&ctx);
+    draw_armature_edit(ctx);
   }
 
   void object_sync(Manager & /*manager*/,
@@ -566,7 +566,7 @@ class Armatures : Overlay {
                                                                        ARM_DRAW_MODE_OBJECT;
 
     DrawContext ctx = create_draw_context(ob_ref, res, state, draw_mode);
-    draw_armature_pose(&ctx);
+    draw_armature_pose(ctx);
   }
 
   void end_sync(Resources &res, const State & /*state*/) final
@@ -606,7 +606,7 @@ class Armatures : Overlay {
 
       using CustomShapeBuf = MutableMapItem<Batch *, std::unique_ptr<BoneInstanceBuf>>;
 
-      Batch *arrow_batch = res.shapes.arrows.get();
+      const Batch *arrow_batch = res.shapes.arrows.get();
       for (CustomShapeBuf item : bb.custom_shape_fill.items()) {
         item.value->end_sync(*bb.shape_fill, item.key);
       }
@@ -643,13 +643,13 @@ class Armatures : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(armature_ps_, view);
   }
 
   /* Public for the time of the Overlay Next port to avoid duplicated logic. */
-  static void draw_armature_pose(Armatures::DrawContext *ctx);
-  static void draw_armature_edit(Armatures::DrawContext *ctx);
+  static void draw_armature_pose(Armatures::DrawContext &ctx);
+  static void draw_armature_edit(Armatures::DrawContext &ctx);
 
   static bool is_pose_mode(const Object *armature_ob, const State &state)
   {

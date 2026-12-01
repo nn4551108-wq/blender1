@@ -50,10 +50,10 @@ void *GHOST_XrContext::s_error_handler_customdata = nullptr;
 /** \name Create, Initialize and Destruct
  * \{ */
 
-GHOST_XrContext::GHOST_XrContext(const GHOST_XrContextCreateInfo *create_info)
+GHOST_XrContext::GHOST_XrContext(const GHOST_XrContextCreateInfo &create_info)
     : oxr_(std::make_unique<OpenXRInstanceData>()),
-      debug_(create_info->context_flag & GHOST_kXrContextDebug),
-      debug_time_(create_info->context_flag & GHOST_kXrContextDebugTime)
+      debug_(create_info.context_flag & GHOST_kXrContextDebug),
+      debug_time_(create_info.context_flag & GHOST_kXrContextDebugTime)
 {
 }
 
@@ -73,7 +73,7 @@ GHOST_XrContext::~GHOST_XrContext()
   }
 }
 
-void GHOST_XrContext::initialize(const GHOST_XrContextCreateInfo *create_info)
+void GHOST_XrContext::initialize(const GHOST_XrContextCreateInfo &create_info)
 {
   initApiLayers();
   initExtensions();
@@ -90,7 +90,7 @@ void GHOST_XrContext::initialize(const GHOST_XrContextCreateInfo *create_info)
   storeInstanceProperties();
 
   /* Multiple bindings may be enabled. Now that we know the runtime in use, settle for one. */
-  gpu_binding_type_ = determineGraphicsBindingTypeToUse(graphics_binding_types, create_info);
+  gpu_binding_type_ = determineGraphicsBindingTypeToUse(graphics_binding_types, &create_info);
 
   printInstanceInfo();
   initDebugMessenger();
@@ -149,7 +149,7 @@ void GHOST_XrContext::storeInstanceProperties()
 /** \name Debug Printing
  * \{ */
 
-void GHOST_XrContext::printSDKVersion()
+void GHOST_XrContext::printSDKVersion() const
 {
   const XrVersion sdk_version = XR_CURRENT_API_VERSION;
 
@@ -160,7 +160,7 @@ void GHOST_XrContext::printSDKVersion()
             XR_VERSION_PATCH(sdk_version));
 }
 
-void GHOST_XrContext::printInstanceInfo()
+void GHOST_XrContext::printInstanceInfo() const
 {
   assert(oxr_->instance != XR_NULL_HANDLE);
 
@@ -172,7 +172,7 @@ void GHOST_XrContext::printInstanceInfo()
             XR_VERSION_PATCH(oxr_->instance_properties.runtimeVersion));
 }
 
-void GHOST_XrContext::printAvailableAPILayersAndExtensionsInfo()
+void GHOST_XrContext::printAvailableAPILayersAndExtensionsInfo() const
 {
   CLOG_INFO(LOG_GHOST_XR, "Available OpenXR API-layers/extensions:");
   for (const XrApiLayerProperties &layer_info : oxr_->layers) {
@@ -183,7 +183,7 @@ void GHOST_XrContext::printAvailableAPILayersAndExtensionsInfo()
   }
 }
 
-void GHOST_XrContext::printExtensionsAndAPILayersToEnable()
+void GHOST_XrContext::printExtensionsAndAPILayersToEnable() const
 {
   for (const char *layer_name : enabled_layers_) {
     CLOG_INFO(LOG_GHOST_XR, "Enabling OpenXR API-Layer: %s", layer_name);
@@ -273,7 +273,7 @@ void GHOST_XrContext::dispatchErrorMessage(const GHOST_XrException *exception) c
   }
 
   /* Potentially destroys GHOST_XrContext */
-  s_error_handler(&error);
+  s_error_handler(error);
 }
 
 void GHOST_XrContext::setErrorHandler(GHOST_XrErrorHandlerFn handler_fn, void *customdata)
@@ -292,7 +292,7 @@ void GHOST_XrContext::setErrorHandler(GHOST_XrErrorHandlerFn handler_fn, void *c
  * \param layer_name: May be nullptr for extensions not belonging to a specific layer.
  */
 void GHOST_XrContext::initExtensionsEx(std::vector<XrExtensionProperties> &extensions,
-                                       const char *layer_name)
+                                       const char *layer_name) const
 {
   uint32_t extension_count = 0;
 
@@ -376,7 +376,7 @@ static bool openxr_extension_is_available(
 /**
  * Gather an array of names for the API-layers to enable.
  */
-void GHOST_XrContext::getAPILayersToEnable(std::vector<const char *> &r_ext_names)
+void GHOST_XrContext::getAPILayersToEnable(std::vector<const char *> &r_ext_names) const
 {
   static std::vector<std::string> try_layers;
 
@@ -447,7 +447,7 @@ static blender::Vector<blender::StringRefNull> openxr_ext_names_from_wm_gpu_bind
  */
 void GHOST_XrContext::getExtensionsToEnable(
     const std::vector<GHOST_TXrGraphicsBinding> &graphics_binding_types,
-    std::vector<const char *> &r_ext_names)
+    std::vector<const char *> &r_ext_names) const
 {
   std::vector<std::string_view> try_ext;
 
@@ -516,20 +516,20 @@ void GHOST_XrContext::getExtensionsToEnable(
  * #GHOST_XrContextCreateInfo.gpu_binding_candidates and available extensions.
  */
 std::vector<GHOST_TXrGraphicsBinding> GHOST_XrContext::determineGraphicsBindingTypesToEnable(
-    const GHOST_XrContextCreateInfo *create_info)
+    const GHOST_XrContextCreateInfo &create_info) const
 {
   std::vector<GHOST_TXrGraphicsBinding> result;
-  assert(create_info->gpu_binding_candidates != nullptr);
-  assert(create_info->gpu_binding_candidates_count > 0);
+  assert(create_info.gpu_binding_candidates != nullptr);
+  assert(create_info.gpu_binding_candidates_count > 0);
 
-  for (uint32_t i = 0; i < create_info->gpu_binding_candidates_count; i++) {
-    assert(create_info->gpu_binding_candidates[i] != GHOST_kXrGraphicsUnknown);
+  for (uint32_t i = 0; i < create_info.gpu_binding_candidates_count; i++) {
+    assert(create_info.gpu_binding_candidates[i] != GHOST_kXrGraphicsUnknown);
     blender::Vector<blender::StringRefNull> extension_names = openxr_ext_names_from_wm_gpu_binding(
-        create_info->gpu_binding_candidates[i]);
+        create_info.gpu_binding_candidates[i]);
     /* Vulkan has 2 extensions if any of these are available we should select the binding. */
     for (blender::StringRefNull extension_name : extension_names) {
       if (openxr_extension_is_available(oxr_->extensions, extension_name)) {
-        result.push_back(create_info->gpu_binding_candidates[i]);
+        result.push_back(create_info.gpu_binding_candidates[i]);
         break;
       }
     }
@@ -575,11 +575,11 @@ GHOST_TXrGraphicsBinding GHOST_XrContext::determineGraphicsBindingTypeToUse(
  * Manage session lifetime and delegate public calls to #GHOST_XrSession.
  * \{ */
 
-void GHOST_XrContext::startSession(const GHOST_XrSessionBeginInfo *begin_info)
+void GHOST_XrContext::startSession(const GHOST_XrSessionBeginInfo &begin_info)
 {
-  custom_funcs_.session_create_fn = begin_info->create_fn;
-  custom_funcs_.session_exit_fn = begin_info->exit_fn;
-  custom_funcs_.session_exit_customdata = begin_info->exit_customdata;
+  custom_funcs_.session_create_fn = begin_info.create_fn;
+  custom_funcs_.session_exit_fn = begin_info.exit_fn;
+  custom_funcs_.session_exit_customdata = begin_info.exit_customdata;
 
   if (session_ == nullptr) {
     session_ = std::make_unique<GHOST_XrSession>(*this);

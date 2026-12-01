@@ -36,7 +36,7 @@ enum {
 };
 
 /** Draw Scene-Markers in time window. */
-void ED_markers_draw(const bContext *C, int flag);
+void ED_markers_draw(const bContext &C, int flag);
 
 /** \} */
 
@@ -81,7 +81,7 @@ ListBaseT<TimeMarker> *ED_scene_markers_get_from_area(const Main &bmain,
  * \param side: (B/L/R) for 'extend' functionality, which side of current frame to use
  */
 int ED_markers_post_apply_transform(
-    ListBaseT<TimeMarker> *markers, Scene *scene, int mode, float value, char side);
+    ListBaseT<TimeMarker> *markers, const Scene &scene, int mode, float value, char side);
 
 /**
  * \return the marker that is closest to `frame`.
@@ -97,19 +97,19 @@ int ED_markers_find_nearest_marker_time(ListBaseT<TimeMarker> *markers, float x)
 
 void ED_markers_get_minmax(ListBaseT<TimeMarker> *markers,
                            short sel,
-                           float *r_first,
-                           float *r_last);
+                           float &r_first,
+                           float &r_last);
 
 /**
  * This function makes a list of all the markers. The only_sel
  * argument is used to specify whether only the selected markers
  * are added.
  */
-void ED_markers_make_cfra_list(ListBaseT<TimeMarker> *markers,
+void ED_markers_make_cfra_list(const ListBaseT<TimeMarker> *markers,
                                ListBaseT<CfraElem> *lb,
                                bool only_selected);
 
-void ED_markers_select_all(ListBaseT<TimeMarker> *markers, int action);
+void ED_markers_select_all(ListBaseT<TimeMarker> &markers, int action);
 
 /**
  * Get the first selected marker.
@@ -119,7 +119,7 @@ TimeMarker *ED_markers_get_first_selected(ListBaseT<TimeMarker> *markers);
 /**
  * Returns true if the marker region is currently visible in the area.
  */
-bool ED_markers_region_visible(const ScrArea *area, const ARegion *region);
+bool ED_markers_region_visible(const ScrArea *area, const ARegion &region);
 
 /** \} */
 
@@ -134,7 +134,7 @@ void ED_operatortypes_marker();
 /**
  * Called in `screen_ops.cc`, #ED_keymap_screen().
  */
-void ED_keymap_marker(wmKeyConfig *keyconf);
+void ED_keymap_marker(wmKeyConfig &keyconf);
 
 /**
  * Debugging only: print debugging prints of list of markers.

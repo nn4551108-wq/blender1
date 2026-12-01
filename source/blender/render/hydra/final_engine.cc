@@ -27,7 +27,7 @@ namespace blender::render::hydra {
 
 void FinalEngine::render()
 {
-  const ViewLayer *view_layer = DEG_get_evaluated_view_layer(depsgraph_);
+  const ViewLayer &view_layer = *DEG_get_evaluated_view_layer(depsgraph_);
 
   char scene_name[MAX_ID_FULL_NAME];
   BKE_id_full_name_get(scene_name, &scene_->id, 0);
@@ -44,7 +44,7 @@ void FinalEngine::render()
   int width = image_res[0] * border[2];
   int height = image_res[1] * border[3];
 
-  pxr::GfCamera camera = gf_camera(camera_object(), image_res, border);
+  pxr::GfCamera camera = gf_camera(*camera_object(), image_res, border);
 
   free_camera_delegate_->SetCamera(camera);
   render_task_delegate_->set_viewport(pxr::GfVec4d(0, 0, width, height));
@@ -52,10 +52,10 @@ void FinalEngine::render()
     light_tasks_delegate_->set_viewport(pxr::GfVec4d(0, 0, width, height));
   }
 
-  RenderResult *rr = RE_engine_get_result(bl_engine_);
-  RenderLayer *rlayer = rr->layers.first();
-  for (RenderPass &rpass : rlayer->passes) {
-    pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
+  RenderResult &rr = *RE_engine_get_result(bl_engine_);
+  const RenderLayer &rlayer = *rr.layers.first();
+  for (const RenderPass &rpass : rlayer.passes) {
+    const pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
     if (!aov_token) {
       CLOG_WARN(LOG_HYDRA_RENDER, "Couldn't find AOV token for render pass: %s", rpass.name);
       continue;
@@ -86,7 +86,7 @@ void FinalEngine::render()
     percent_done = renderer_percent_done();
     BLI_timecode_string_from_time_simple(elapsed_time, BLI_time_now_seconds() - time_begin);
     notify_status(percent_done / 100.0,
-                  std::string(scene_name) + ": " + view_layer->name,
+                  std::string(scene_name) + ": " + view_layer.name,
                   std::string("Render Time: ") + elapsed_time +
                       " | Done: " + std::to_string(int(percent_done)) + "%");
 
@@ -94,10 +94,10 @@ void FinalEngine::render()
       break;
     }
 
-    update_render_result(width, height, view_layer->name);
+    update_render_result(width, height, view_layer.name);
   }
 
-  update_render_result(width, height, view_layer->name);
+  update_render_result(width, height, view_layer.name);
   render_task_delegate_->unbind();
 }
 
@@ -127,21 +127,21 @@ void FinalEngine::notify_status(float progress, const std::string &title, const 
 
 void FinalEngine::update_render_result(int width, int height, const char *layer_name)
 {
-  RenderResult *rr = RE_engine_begin_result(bl_engine_, 0, 0, width, height, layer_name, nullptr);
+  RenderResult &rr = *RE_engine_begin_result(bl_engine_, 0, 0, width, height, layer_name, nullptr);
 
   RenderLayer *rlayer = static_cast<RenderLayer *>(
-      BLI_findstring(&rr->layers, layer_name, offsetof(RenderLayer, name)));
+      BLI_findstring(&rr.layers, layer_name, offsetof(RenderLayer, name)));
 
   if (rlayer) {
     for (RenderPass &rpass : rlayer->passes) {
-      pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
+      const pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
       if (aov_token) {
         render_task_delegate_->read_aov(*aov_token, rpass.ibuf->float_data_for_write());
       }
     }
   }
 
-  RE_engine_end_result(bl_engine_, rr, false, false, false);
+  RE_engine_end_result(bl_engine_, &rr, false, false, false);
 }
 
 }  // namespace blender::render::hydra

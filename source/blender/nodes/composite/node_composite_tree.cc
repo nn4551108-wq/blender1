@@ -38,13 +38,13 @@
 namespace blender {
 
 static void composite_get_from_context(const bContext *C,
-                                       bke::bNodeTreeType * /*treetype*/,
+                                       bke::bNodeTreeType & /*treetype*/,
                                        bNodeTree **r_ntree,
                                        ID **r_id,
                                        ID **r_from)
 {
-  const SpaceNode *snode = CTX_wm_space_node(C);
-  if (snode->node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER) {
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
+  if (snode.node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER) {
     *r_ntree = nullptr;
     Scene *sequencer_scene = CTX_data_sequencer_scene(C);
     if (!sequencer_scene) {
@@ -57,15 +57,15 @@ static void composite_get_from_context(const bContext *C,
 
     bNodeTree *node_group = nullptr;
     if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata) {
-      CompositorEffectVars *comp_data = static_cast<CompositorEffectVars *>(strip->effectdata);
-      node_group = comp_data->node_group;
+      CompositorEffectVars &comp_data = *static_cast<CompositorEffectVars *>(strip->effectdata);
+      node_group = comp_data.node_group;
     }
     else {
-      StripModifierData *smd = seq::modifier_get_active(strip);
+      StripModifierData *smd = seq::modifier_get_active(*strip);
       if (smd && smd->type == eSeqModifierType_Compositor) {
-        SequencerCompositorModifierData *scmd =
-            reinterpret_cast<SequencerCompositorModifierData *>(smd);
-        node_group = scmd->node_group;
+        SequencerCompositorModifierData &scmd =
+            *reinterpret_cast<SequencerCompositorModifierData *>(smd);
+        node_group = scmd.node_group;
       }
     }
 
@@ -77,14 +77,14 @@ static void composite_get_from_context(const bContext *C,
     return;
   }
 
-  Scene *scene = CTX_data_scene(C);
-  SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  Scene &scene = *CTX_data_scene(C);
+  SceneCompositorEffect *effect = bke::compositor::get_active_effect(scene);
   if (!effect || !effect->node_group || ID_MISSING(effect->node_group)) {
     return;
   }
 
-  *r_from = &scene->id;
-  *r_id = &scene->id;
+  *r_from = &scene.id;
+  *r_id = &scene.id;
   *r_ntree = effect->node_group;
 }
 
@@ -107,27 +107,27 @@ static void update(bNodeTree *ntree)
 {
   bke::node_tree_set_output(*ntree);
 
-  ntree_update_reroute_nodes(ntree);
+  ntree_update_reroute_nodes(*ntree);
 }
 
 static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
-                                                  const bke::bNodeSocketType *socket_type)
+                                                  const bke::bNodeSocketType &socket_type)
 {
-  return bke::node_is_static_socket_type(*socket_type) && ELEM(socket_type->type,
-                                                               SOCK_FLOAT,
-                                                               SOCK_INT,
-                                                               SOCK_BOOLEAN,
-                                                               SOCK_VECTOR,
-                                                               SOCK_INT_VECTOR,
-                                                               SOCK_RGBA,
-                                                               SOCK_MATRIX,
-                                                               SOCK_MENU,
-                                                               SOCK_ROTATION,
-                                                               SOCK_STRING,
-                                                               SOCK_OBJECT,
-                                                               SOCK_FONT,
-                                                               SOCK_BUNDLE,
-                                                               SOCK_CLOSURE);
+  return bke::node_is_static_socket_type(socket_type) && ELEM(socket_type.type,
+                                                              SOCK_FLOAT,
+                                                              SOCK_INT,
+                                                              SOCK_BOOLEAN,
+                                                              SOCK_VECTOR,
+                                                              SOCK_INT_VECTOR,
+                                                              SOCK_RGBA,
+                                                              SOCK_MATRIX,
+                                                              SOCK_MENU,
+                                                              SOCK_ROTATION,
+                                                              SOCK_STRING,
+                                                              SOCK_OBJECT,
+                                                              SOCK_FONT,
+                                                              SOCK_BUNDLE,
+                                                              SOCK_CLOSURE);
 }
 
 /**
@@ -171,25 +171,25 @@ bke::bNodeTreeType *ntreeType_Composite;
 
 void register_node_tree_type_cmp()
 {
-  bke::bNodeTreeType *tt = ntreeType_Composite = MEM_new<bke::bNodeTreeType>(__func__);
+  bke::bNodeTreeType &tt = *(ntreeType_Composite = MEM_new<bke::bNodeTreeType>(__func__));
 
-  tt->type = NTREE_COMPOSIT;
-  tt->idname = "CompositorNodeTree"_ustr;
-  tt->group_idname = "CompositorNodeGroup"_ustr;
-  tt->ui_name = N_("Compositor");
-  tt->ui_icon = ICON_NODE_COMPOSITING;
-  tt->ui_description = N_("Create effects and post-process renders, images, and the 3D Viewport");
-  tt->asset_catalog_path_prefix = "Compositing";
+  tt.type = NTREE_COMPOSIT;
+  tt.idname = "CompositorNodeTree"_ustr;
+  tt.group_idname = "CompositorNodeGroup"_ustr;
+  tt.ui_name = N_("Compositor");
+  tt.ui_icon = ICON_NODE_COMPOSITING;
+  tt.ui_description = N_("Create effects and post-process renders, images, and the 3D Viewport");
+  tt.asset_catalog_path_prefix = "Compositing";
 
-  tt->foreach_nodeclass = foreach_nodeclass;
-  tt->update = update;
-  tt->get_from_context = composite_get_from_context;
-  tt->validate_link = composite_validate_link;
-  tt->valid_socket_type = composite_node_tree_socket_type_valid;
+  tt.foreach_nodeclass = foreach_nodeclass;
+  tt.update = update;
+  tt.get_from_context = composite_get_from_context;
+  tt.validate_link = composite_validate_link;
+  tt.valid_socket_type = composite_node_tree_socket_type_valid;
 
-  tt->rna_ext.srna = RNA_CompositorNodeTree;
+  tt.rna_ext.srna = RNA_CompositorNodeTree;
 
-  bke::node_tree_type_add(*tt);
+  bke::node_tree_type_add(tt);
 }
 
 /* *********************************************** */
@@ -208,7 +208,7 @@ void ntreeCompositTagRender(Scene *scene)
       if (effect.node_group && !ID_MISSING(effect.node_group)) {
         for (bNode *node : effect.node_group->all_nodes()) {
           if (node->id == (ID *)scene) {
-            BKE_ntree_update_tag_node_property(effect.node_group, node);
+            BKE_ntree_update_tag_node_property(*effect.node_group, *node);
           }
         }
       }

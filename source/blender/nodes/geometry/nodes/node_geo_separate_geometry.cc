@@ -41,9 +41,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometrySeparateGeometry *data = MEM_new<NodeGeometrySeparateGeometry>(__func__);
-  data->domain = int8_t(AttrDomain::Point);
-  node->storage = data;
+  NodeGeometrySeparateGeometry &data = *MEM_new<NodeGeometrySeparateGeometry>(__func__);
+  data.domain = int8_t(AttrDomain::Point);
+  node->storage = &data;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -109,7 +109,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSeparateGeometry"_ustr, GEO_NODE_SEPARATE_GEOMETRY);
+  geo_node_type_base(ntype, "GeometryNodeSeparateGeometry"_ustr, GEO_NODE_SEPARATE_GEOMETRY);
   ntype.ui_name = "Separate Geometry";
   ntype.ui_description = "Split a geometry into two geometry outputs based on a selection";
   ntype.enum_name_legacy = "SEPARATE_GEOMETRY";

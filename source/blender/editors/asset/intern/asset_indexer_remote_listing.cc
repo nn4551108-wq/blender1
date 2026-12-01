@@ -58,7 +58,7 @@ RemoteListingAssetEntry &RemoteListingAssetEntry::operator=(RemoteListingAssetEn
 
 RemoteListingAssetEntry::~RemoteListingAssetEntry()
 {
-  BLO_datablock_info_free(&datablock_info);
+  BLO_datablock_info_free(datablock_info);
 }
 
 /** \} */

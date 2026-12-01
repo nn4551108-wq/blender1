@@ -93,9 +93,9 @@ static int ViewShape_init(BPy_ViewShape *self, PyObject *args, PyObject *kwds)
                                        &SShape_Type,
                                        &obj))
   {
-    BPy_SShape *py_ss = (BPy_SShape *)obj;
-    self->vs = new ViewShape(py_ss->ss);
-    self->py_ss = (!py_ss->borrowed) ? py_ss : nullptr;
+    BPy_SShape &py_ss = *(BPy_SShape *)obj;
+    self->vs = new ViewShape(py_ss.ss);
+    self->py_ss = (!py_ss.borrowed) ? &py_ss : nullptr;
   }
   else {
     PyErr_SetString(PyExc_TypeError, "invalid argument(s)");
@@ -234,13 +234,13 @@ static int ViewShape_sshape_set(BPy_ViewShape *self, PyObject *value, void * /*c
     PyErr_SetString(PyExc_TypeError, "value must be an SShape");
     return -1;
   }
-  BPy_SShape *py_ss = (BPy_SShape *)value;
-  self->vs->setSShape(py_ss->ss);
+  BPy_SShape &py_ss = *(BPy_SShape *)value;
+  self->vs->setSShape(py_ss.ss);
   if (self->py_ss) {
     Py_DECREF(self->py_ss);
   }
-  if (!py_ss->borrowed) {
-    self->py_ss = py_ss;
+  if (!py_ss.borrowed) {
+    self->py_ss = &py_ss;
     Py_INCREF(self->py_ss);
   }
   return 0;

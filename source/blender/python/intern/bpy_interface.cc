@@ -149,7 +149,7 @@ static bool bpy_context_set_ex(bContext *C,
     context_set = true;
 
     if (C != nullptr) {
-      pyrna_context_init(C);
+      pyrna_context_init(*C);
     }
 
 #ifdef TIME_PY_RUN
@@ -194,7 +194,7 @@ void bpy_context_clear(bContext *C, const PyGILState_STATE *gilstate)
 
     /* See previous comment regarding null check in #bpy_context_set. */
     if (C != nullptr) {
-      pyrna_context_clear(C);
+      pyrna_context_clear(*C);
     }
 
 #ifdef TIME_PY_RUN
@@ -213,7 +213,7 @@ static void bpy_context_end(bContext *C)
   if (C == nullptr) [[unlikely]] {
     return;
   }
-  CTX_wm_operator_poll_msg_clear(C);
+  CTX_wm_operator_poll_msg_clear(*C);
 }
 
 void BPY_context_dict_clear_members_array(void **dict_p,
@@ -262,9 +262,9 @@ void BPY_context_dict_clear_members_array(void **dict_p,
   }
 }
 
-void BPY_text_free_code(Text *text)
+void BPY_text_free_code(Text &text)
 {
-  if (text->compiled) {
+  if (text.compiled) {
     PyGILState_STATE gilstate;
     const bool use_gil = !PyC_IsInterpreterActive();
 
@@ -272,8 +272,8 @@ void BPY_text_free_code(Text *text)
       gilstate = PyGILState_Ensure();
     }
 
-    Py_DECREF((PyObject *)text->compiled);
-    text->compiled = nullptr;
+    Py_DECREF((PyObject *)text.compiled);
+    text.compiled = nullptr;
 
     if (use_gil) {
       PyGILState_Release(gilstate);
@@ -781,12 +781,12 @@ void BPY_python_backtrace(FILE *fp)
    * and this simplifies handling reference counts in the loop. */
   Py_INCREF(frame);
   do {
-    PyCodeObject *code = PyFrame_GetCode(frame);
+    PyCodeObject &code = *PyFrame_GetCode(frame);
     const int line = PyFrame_GetLineNumber(frame);
-    const char *filepath = PyUnicode_AsUTF8(code->co_filename);
-    const char *funcname = PyUnicode_AsUTF8(code->co_name);
+    const char *filepath = PyUnicode_AsUTF8(code.co_filename);
+    const char *funcname = PyUnicode_AsUTF8(code.co_name);
     fprintf(fp, "  File \"%s\", line %d in %s\n", filepath, line, funcname);
-    Py_DECREF(code);
+    Py_DECREF(&code);
     PyFrameObject *frame_next = PyFrame_GetBack(frame);
     Py_DECREF(frame);
     frame = frame_next;
@@ -806,7 +806,7 @@ void BPY_DECREF_RNA_INVALIDATE(void *pyob_ptr)
   const bool do_invalidate = (Py_REFCNT((PyObject *)pyob_ptr) > 1);
   Py_DECREF((PyObject *)pyob_ptr);
   if (do_invalidate) {
-    pyrna_invalidate(static_cast<BPy_DummyPointerRNA *>(pyob_ptr));
+    pyrna_invalidate(*static_cast<BPy_DummyPointerRNA *>(pyob_ptr));
   }
   PyGILState_Release(gilstate);
 }
@@ -832,8 +832,8 @@ void BPY_modules_load_user(bContext *C)
   if (!(G.f & (G_FLAG_SCRIPT_AUTOEXEC | G_FLAG_SCRIPT_AUTOEXEC_FAIL |
                G_FLAG_SCRIPT_AUTOEXEC_FAIL_QUIET)))
   {
-    for (Scene &scene : bmain->scenes) {
-      for (ViewLayer &view_layer : scene.view_layers) {
+    for (const Scene &scene : bmain->scenes) {
+      for (const ViewLayer &view_layer : scene.view_layers) {
         for (const FreestyleModuleConfig &module_conf : view_layer.freestyle_config.modules) {
           if (module_conf.script) {
             G.f |= G_FLAG_SCRIPT_AUTOEXEC_FAIL;
@@ -876,7 +876,7 @@ void BPY_modules_load_user(bContext *C)
 static void bpy_context_log_member_error(const bContext *C, const char *message)
 {
   const bool use_logging_info = CLOG_CHECK(BKE_LOG_CONTEXT, CLG_LEVEL_INFO);
-  const bool use_logging_member = C && CTX_member_logging_get(C);
+  const bool use_logging_member = C && CTX_member_logging_get(*C);
   if (!(use_logging_info || use_logging_member)) {
     return;
   }
@@ -895,7 +895,7 @@ static void bpy_context_log_member_error(const bContext *C, const char *message)
   }
 }
 
-bool BPY_context_member_get(bContext *C, const char *member, bContextDataResult *result)
+bool BPY_context_member_get(const bContext &C, const char *member, bContextDataResult &result)
 {
   PyGILState_STATE gilstate;
   const bool use_gil = !PyC_IsInterpreterActive();
@@ -905,7 +905,7 @@ bool BPY_context_member_get(bContext *C, const char *member, bContextDataResult 
 
   PyObject *pyctx;
   PyObject *item;
-  PointerRNA *ptr = nullptr;
+  const PointerRNA *ptr = nullptr;
   bool done = false;
 
   pyctx = static_cast<PyObject *>(CTX_py_dict_get(C));
@@ -921,7 +921,7 @@ bool BPY_context_member_get(bContext *C, const char *member, bContextDataResult 
     ptr = &reinterpret_cast<BPy_StructRNA *>(item)->ptr.value();
 
     // result->ptr = ((BPy_StructRNA *)item)->ptr;
-    CTX_data_pointer_set_ptr(result, ptr);
+    CTX_data_pointer_set_ptr(result, *ptr);
     CTX_data_type_set(result, ContextDataType::Pointer);
     done = true;
   }
@@ -940,14 +940,14 @@ bool BPY_context_member_get(bContext *C, const char *member, bContextDataResult 
 
         if (BPy_StructRNA_Check(list_item)) {
           ptr = &reinterpret_cast<BPy_StructRNA *>(list_item)->ptr.value();
-          CTX_data_list_add_ptr(result, ptr);
+          CTX_data_list_add_ptr(result, *ptr);
         }
         else {
           /* Log invalid list item type */
           std::string message = std::string("'") + member +
                                 "' list item not a valid type in sequence type '" +
                                 Py_TYPE(list_item)->tp_name + "'";
-          bpy_context_log_member_error(C, message.c_str());
+          bpy_context_log_member_error(&C, message.c_str());
         }
       }
       Py_DECREF(seq_fast);
@@ -960,7 +960,7 @@ bool BPY_context_member_get(bContext *C, const char *member, bContextDataResult 
     if (item) {
       /* Log invalid member type */
       std::string message = std::string("'") + member + "' not a valid type";
-      bpy_context_log_member_error(C, message.c_str());
+      bpy_context_log_member_error(&C, message.c_str());
     }
   }
 

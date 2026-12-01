@@ -123,7 +123,7 @@ static void remove_attributes_recursive(GeometrySet &geometry_set, RemoveAttribu
       remove_attributes(
           drawing->strokes().attributes(),
           [&]() {
-            bke::CurvesGeometry &curves = drawing->strokes_for_write();
+            const bke::CurvesGeometry &curves = drawing->strokes_for_write();
             return curves.attributes_for_write();
           },
           params);
@@ -181,7 +181,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeRemoveAttribute"_ustr, GEO_NODE_REMOVE_ATTRIBUTE);
+  geo_node_type_base(ntype, "GeometryNodeRemoveAttribute"_ustr, GEO_NODE_REMOVE_ATTRIBUTE);
   ntype.ui_name = "Remove Named Attribute";
   ntype.ui_description =
       "Delete an attribute with a specified name from a geometry. Typically used to optimize "

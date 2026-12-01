@@ -35,46 +35,46 @@
 
 namespace blender {
 
-static void alloc_child_particles(ParticleSystem *psys, int tot)
+static void alloc_child_particles(ParticleSystem &psys, int tot)
 {
-  if (psys->child) {
+  if (psys.child) {
     /* only re-allocate if we have to */
-    if (psys->part->childtype && psys->totchild == tot) {
-      std::fill_n(psys->child, tot, ChildParticle{});
+    if (psys.part->childtype && psys.totchild == tot) {
+      std::fill_n(psys.child, tot, ChildParticle{});
       return;
     }
 
-    MEM_delete(psys->child);
-    psys->child = nullptr;
-    psys->totchild = 0;
+    MEM_delete(psys.child);
+    psys.child = nullptr;
+    psys.totchild = 0;
   }
 
-  if (psys->part->childtype) {
-    psys->totchild = tot;
-    if (psys->totchild) {
-      psys->child = MEM_new_array_zeroed<ChildParticle>(psys->totchild, "child_particles");
+  if (psys.part->childtype) {
+    psys.totchild = tot;
+    if (psys.totchild) {
+      psys.child = MEM_new_array_zeroed<ChildParticle>(psys.totchild, "child_particles");
     }
   }
 }
 
-static void distribute_simple_children(Scene *scene,
-                                       Object *ob,
-                                       Mesh *final_mesh,
-                                       Mesh *deform_mesh,
-                                       ParticleSystem *psys,
+static void distribute_simple_children(const Scene *scene,
+                                       Object &ob,
+                                       Mesh &final_mesh,
+                                       const Mesh *deform_mesh,
+                                       ParticleSystem &psys,
                                        const bool use_render_params)
 {
   ChildParticle *cpa = nullptr;
   int i, p;
   const int child_num = psys_get_child_number(scene, psys, use_render_params);
   const int totpart = psys_get_tot_child(scene, psys, use_render_params);
-  RNG *rng = BLI_rng_new_srandom(31415926 + psys->seed + psys->child_seed);
+  RNG *rng = &BLI_rng_new_srandom(31415926 + psys.seed + psys.child_seed);
 
   alloc_child_particles(psys, totpart);
 
-  cpa = psys->child;
+  cpa = psys.child;
   for (i = 0; i < child_num; i++) {
-    for (p = 0; p < psys->totpart; p++, cpa++) {
+    for (p = 0; p < psys.totpart; p++, cpa++) {
       float length = 2.0;
       cpa->parent = p;
 
@@ -90,17 +90,17 @@ static void distribute_simple_children(Scene *scene,
     }
   }
   /* dmcache must be updated for parent particles if children from faces is used */
-  psys_calc_dmcache(ob, final_mesh, deform_mesh, psys);
+  psys_calc_dmcache(ob, final_mesh, deform_mesh, &psys);
 
   BLI_rng_free(rng);
 }
-static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
+static void distribute_grid(Mesh &mesh, ParticleSystem &psys)
 {
   ParticleData *pa = nullptr;
   float min[3], max[3], delta[3], d;
-  const Span<float3> positions = mesh->vert_positions();
-  int totvert = mesh->verts_num, from = psys->part->from;
-  int i, j, k, p, res = psys->part->grid_res, size[3], axis;
+  const Span<float3> positions = mesh.vert_positions();
+  int totvert = mesh.verts_num, from = psys.part->from;
+  int i, j, k, p, res = psys.part->grid_res, size[3], axis;
 
   /* find bounding box of dm */
   if (totvert > 0) {
@@ -138,7 +138,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
   min[1] += d < delta[1] ? d / 2.0f : delta[1] / 2.0f;
   min[2] += d < delta[2] ? d / 2.0f : delta[2] / 2.0f;
 
-  for (i = 0, p = 0, pa = psys->particles; i < res; i++) {
+  for (i = 0, p = 0, pa = psys.particles; i < res; i++) {
     for (j = 0; j < res; j++) {
       for (k = 0; k < res; k++, p++, pa++) {
         pa->fuv[0] = min[0] + float(i) * d;
@@ -154,7 +154,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
   if (from == PART_FROM_VERT) {
     float vec[3];
 
-    pa = psys->particles;
+    pa = psys.particles;
 
     min[0] -= d / 2.0f;
     min[1] -= d / 2.0f;
@@ -178,9 +178,9 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
     int a, a1, a2, a0mul, a1mul, a2mul, totface;
     int amax = from == PART_FROM_FACE ? 3 : 1;
 
-    totface = mesh->totface_legacy;
+    totface = mesh.totface_legacy;
     mface = mface_array = static_cast<MFace *>(
-        CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+        CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
 
     for (a = 0; a < amax; a++) {
       if (a == 0) {
@@ -203,7 +203,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
         for (a2 = 0; a2 < size[(a + 2) % 3]; a2++) {
           mface = mface_array;
 
-          pa = psys->particles + a1 * a1mul + a2 * a2mul;
+          pa = psys.particles + a1 * a1mul + a2 * a2mul;
           copy_v3_v3(co1, pa->fuv);
           co1[a] -= d < delta[a] ? d / 2.0f : delta[a] / 2.0f;
           copy_v3_v3(co2, co1);
@@ -213,7 +213,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
           IsectRayPrecalc isect_precalc;
           float ray_direction[3];
           sub_v3_v3v3(ray_direction, co2, co1);
-          isect_ray_tri_watertight_v3_precalc(&isect_precalc, ray_direction);
+          isect_ray_tri_watertight_v3_precalc(isect_precalc, ray_direction);
 
           /* lets intersect the faces */
           for (i = 0; i < totface; i++, mface++) {
@@ -224,7 +224,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
             copy_v3_v3(v3, positions[mface->v3]);
 
             bool intersects_tri = isect_ray_tri_watertight_v3(
-                co1, &isect_precalc, v1, v2, v3, &lambda, nullptr);
+                co1, isect_precalc, v1, v2, v3, &lambda, nullptr);
             if (intersects_tri) {
               pa1 = (pa + int(lambda * size[a]) * a0mul);
             }
@@ -232,7 +232,7 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
             if (mface->v4 && (!intersects_tri || from == PART_FROM_VOLUME)) {
               copy_v3_v3(v4, positions[mface->v4]);
 
-              if (isect_ray_tri_watertight_v3(co1, &isect_precalc, v1, v3, v4, &lambda, nullptr)) {
+              if (isect_ray_tri_watertight_v3(co1, isect_precalc, v1, v3, v4, &lambda, nullptr)) {
                 pa2 = (pa + int(lambda * size[a]) * a0mul);
               }
             }
@@ -275,8 +275,8 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
     }
   }
 
-  if (psys->part->flag & PART_GRID_HEXAGONAL) {
-    for (i = 0, p = 0, pa = psys->particles; i < res; i++) {
+  if (psys.part->flag & PART_GRID_HEXAGONAL) {
+    for (i = 0, p = 0, pa = psys.particles; i < res; i++) {
       for (j = 0; j < res; j++) {
         for (k = 0; k < res; k++, p++, pa++) {
           if (j % 2) {
@@ -292,10 +292,10 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
     }
   }
 
-  if (psys->part->flag & PART_GRID_INVERT) {
+  if (psys.part->flag & PART_GRID_INVERT) {
     for (i = 0; i < size[0]; i++) {
       for (j = 0; j < size[1]; j++) {
-        pa = psys->particles + res * (i * res + j);
+        pa = psys.particles + res * (i * res + j);
         for (k = 0; k < size[2]; k++, pa++) {
           pa->flag ^= PARS_UNEXIST;
         }
@@ -303,9 +303,9 @@ static void distribute_grid(Mesh *mesh, ParticleSystem *psys)
     }
   }
 
-  if (psys->part->grid_rand > 0.0f) {
-    float rfac = d * psys->part->grid_rand;
-    for (p = 0, pa = psys->particles; p < psys->totpart; p++, pa++) {
+  if (psys.part->grid_rand > 0.0f) {
+    float rfac = d * psys.part->grid_rand;
+    for (p = 0, pa = psys.particles; p < psys.totpart; p++, pa++) {
       if (pa->flag & PARS_UNEXIST) {
         continue;
       }
@@ -325,13 +325,13 @@ static void hammersley_create(float *out, int n, int seed, float amount)
 
   double ofs[2], t;
 
-  rng = BLI_rng_new(31415926 + n + seed);
+  rng = &BLI_rng_new(31415926 + n + seed);
   ofs[0] = BLI_rng_get_double(rng) + double(amount);
   ofs[1] = BLI_rng_get_double(rng) + double(amount);
   BLI_rng_free(rng);
 
   for (int k = 0; k < n; k++) {
-    BLI_hammersley_1d(k, &t);
+    BLI_hammersley_1d(k, t);
 
     out[2 * k + 0] = fmod(double(k) / double(n) + ofs[0], 1.0);
     out[2 * k + 1] = fmod(t + ofs[1], 1.0);
@@ -353,7 +353,7 @@ static void init_mv_jit(float *jit, int num, int seed2, float amount)
   rad2 = (1.0f / float(num));
   rad3 = (sqrtf(float(num)) / float(num));
 
-  rng = BLI_rng_new(31415926 + num + seed2);
+  rng = &BLI_rng_new(31415926 + num + seed2);
   x = 0;
   num2 = 2 * num;
   for (i = 0; i < num2; i += 2) {
@@ -463,33 +463,33 @@ static int distribute_binary_search(const float *sum, int n, float value)
 
 /* NOTE: this function must be thread safe, for `from == PART_FROM_CHILD`. */
 #define ONLY_WORKING_WITH_PA_VERTS 0
-static void distribute_from_verts_exec(ParticleTask *thread, ParticleData *pa, int p)
+static void distribute_from_verts_exec(ParticleTask &thread, ParticleData &pa, int p)
 {
-  ParticleThreadContext *ctx = thread->ctx;
-  MFace *mface;
+  ParticleThreadContext &ctx = *thread.ctx;
+  const MFace *mface;
 
-  mface = static_cast<MFace *>(CustomData_get_layer_for_write(
-      &ctx->mesh->fdata_legacy, CD_MFACE, ctx->mesh->totface_legacy));
+  mface = static_cast<MFace *>(
+      CustomData_get_layer_for_write(ctx.mesh->fdata_legacy, CD_MFACE, ctx.mesh->totface_legacy));
 
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
   /* TODO_PARTICLE - use original index */
-  pa->num = ctx->index[p];
+  pa.num = ctx.index[p];
 
-  zero_v4(pa->fuv);
+  zero_v4(pa.fuv);
 
-  if (pa->num != DMCACHE_NOTFOUND && pa->num < ctx->mesh->verts_num) {
+  if (pa.num != DMCACHE_NOTFOUND && pa.num < ctx.mesh->verts_num) {
 
     /* This finds the first face to contain the emitting vertex,
      * this is not ideal, but is mostly fine as UV seams generally
      * map to equal-colored parts of a texture */
-    for (int i = 0; i < ctx->mesh->totface_legacy; i++, mface++) {
-      if (ELEM(pa->num, mface->v1, mface->v2, mface->v3, mface->v4)) {
-        uint *vert = &mface->v1;
+    for (int i = 0; i < ctx.mesh->totface_legacy; i++, mface++) {
+      if (ELEM(pa.num, mface->v1, mface->v2, mface->v3, mface->v4)) {
+        const uint *vert = &mface->v1;
 
         for (int j = 0; j < 4; j++, vert++) {
-          if (*vert == pa->num) {
-            pa->fuv[j] = 1.0f;
+          if (*vert == pa.num) {
+            pa.fuv[j] = 1.0f;
             break;
           }
         }
@@ -500,134 +500,132 @@ static void distribute_from_verts_exec(ParticleTask *thread, ParticleData *pa, i
   }
 
 #if ONLY_WORKING_WITH_PA_VERTS
-  if (ctx->tree) {
+  if (ctx.tree) {
     std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;
 
     psys_particle_on_dm(
-        ctx->mesh, from, pa->num, pa->num_dmcache, pa->fuv, pa->foffset, co1, 0, 0, 0, orco1, 0);
-    BKE_mesh_orco_verts_transform(ob->data, &orco1, 1, true);
-    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
+        ctx.mesh, from, pa.num, pa.num_dmcache, pa.fuv, pa.foffset, co1, 0, 0, 0, orco1, 0);
+    BKE_mesh_orco_verts_transform(*ob->data, &orco1, 1, true);
+    maxw = ctx.tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     for (w = 0; w < maxw; w++) {
-      pa->verts[w] = ptn->num;
+      pa.verts[w] = ptn->num;
     }
   }
 #endif
 
   BLI_assert(rng_skip_tot >= 0); /* should never be below zero */
   if (rng_skip_tot > 0) {
-    BLI_rng_skip(thread->rng, rng_skip_tot);
+    BLI_rng_skip(thread.rng, rng_skip_tot);
   }
 }
 
-static void distribute_from_faces_exec(ParticleTask *thread, ParticleData *pa, int p)
+static void distribute_from_faces_exec(ParticleTask &thread, ParticleData &pa, int p)
 {
-  ParticleThreadContext *ctx = thread->ctx;
-  Mesh *mesh = ctx->mesh;
+  ParticleThreadContext &ctx = *thread.ctx;
+  Mesh &mesh = *ctx.mesh;
   float randu, randv;
-  int distr = ctx->distr;
+  int distr = ctx.distr;
   int i;
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
-  MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-  MFace *mface;
+  const MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
+  const MFace *mface;
 
-  pa->num = i = ctx->index[p];
+  pa.num = i = ctx.index[p];
   mface = &mfaces[i];
 
   switch (distr) {
     case PART_DISTR_JIT:
-      if (ctx->jitlevel == 1) {
+      if (ctx.jitlevel == 1) {
         if (mface->v4) {
-          psys_uv_to_w(0.5f, 0.5f, mface->v4, pa->fuv);
+          psys_uv_to_w(0.5f, 0.5f, mface->v4, pa.fuv);
         }
         else {
-          psys_uv_to_w(1.0f / 3.0f, 1.0f / 3.0f, mface->v4, pa->fuv);
+          psys_uv_to_w(1.0f / 3.0f, 1.0f / 3.0f, mface->v4, pa.fuv);
         }
       }
       else {
-        float offset = fmod(ctx->jitoff[i] + float(p), float(ctx->jitlevel));
+        float offset = fmod(ctx.jitoff[i] + float(p), float(ctx.jitlevel));
         if (!isnan(offset)) {
-          psys_uv_to_w(
-              ctx->jit[2 * int(offset)], ctx->jit[2 * int(offset) + 1], mface->v4, pa->fuv);
+          psys_uv_to_w(ctx.jit[2 * int(offset)], ctx.jit[2 * int(offset) + 1], mface->v4, pa.fuv);
         }
       }
       break;
     case PART_DISTR_RAND:
-      randu = BLI_rng_get_float(thread->rng);
-      randv = BLI_rng_get_float(thread->rng);
+      randu = BLI_rng_get_float(thread.rng);
+      randv = BLI_rng_get_float(thread.rng);
       rng_skip_tot -= 2;
 
-      psys_uv_to_w(randu, randv, mface->v4, pa->fuv);
+      psys_uv_to_w(randu, randv, mface->v4, pa.fuv);
       break;
   }
-  pa->foffset = 0.0f;
+  pa.foffset = 0.0f;
 
   BLI_assert(rng_skip_tot >= 0); /* should never be below zero */
   if (rng_skip_tot > 0) {
-    BLI_rng_skip(thread->rng, rng_skip_tot);
+    BLI_rng_skip(thread.rng, rng_skip_tot);
   }
 }
 
-static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, int p)
+static void distribute_from_volume_exec(ParticleTask &thread, ParticleData &pa, int p)
 {
-  ParticleThreadContext *ctx = thread->ctx;
-  Mesh *mesh = ctx->mesh;
+  ParticleThreadContext &ctx = *thread.ctx;
+  Mesh &mesh = *ctx.mesh;
   const float *v1, *v2, *v3, *v4;
   float nor[3], co[3];
   float cur_d, min_d, randu, randv;
-  int distr = ctx->distr;
+  int distr = ctx.distr;
   int i, intersect, tot;
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
-  MFace *mface;
-  const Span<float3> positions = mesh->vert_positions();
+  const MFace *mface;
+  const Span<float3> positions = mesh.vert_positions();
 
-  pa->num = i = ctx->index[p];
-  MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+  pa.num = i = ctx.index[p];
+  const MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
   mface = &mfaces[i];
 
   switch (distr) {
     case PART_DISTR_JIT:
-      if (ctx->jitlevel == 1) {
+      if (ctx.jitlevel == 1) {
         if (mface->v4) {
-          psys_uv_to_w(0.5f, 0.5f, mface->v4, pa->fuv);
+          psys_uv_to_w(0.5f, 0.5f, mface->v4, pa.fuv);
         }
         else {
-          psys_uv_to_w(1.0f / 3.0f, 1.0f / 3.0f, mface->v4, pa->fuv);
+          psys_uv_to_w(1.0f / 3.0f, 1.0f / 3.0f, mface->v4, pa.fuv);
         }
       }
       else {
-        float offset = fmod(ctx->jitoff[i] + float(p), float(ctx->jitlevel));
+        float offset = fmod(ctx.jitoff[i] + float(p), float(ctx.jitlevel));
         if (!isnan(offset)) {
-          psys_uv_to_w(
-              ctx->jit[2 * int(offset)], ctx->jit[2 * int(offset) + 1], mface->v4, pa->fuv);
+          psys_uv_to_w(ctx.jit[2 * int(offset)], ctx.jit[2 * int(offset) + 1], mface->v4, pa.fuv);
         }
       }
       break;
     case PART_DISTR_RAND:
-      randu = BLI_rng_get_float(thread->rng);
-      randv = BLI_rng_get_float(thread->rng);
+      randu = BLI_rng_get_float(thread.rng);
+      randv = BLI_rng_get_float(thread.rng);
       rng_skip_tot -= 2;
 
-      psys_uv_to_w(randu, randv, mface->v4, pa->fuv);
+      psys_uv_to_w(randu, randv, mface->v4, pa.fuv);
       break;
   }
-  pa->foffset = 0.0f;
+  pa.foffset = 0.0f;
 
   /* experimental */
-  tot = mesh->totface_legacy;
+  tot = mesh.totface_legacy;
 
-  psys_interpolate_face(mesh,
+  psys_interpolate_face(&mesh,
                         reinterpret_cast<const float (*)[3]>(positions.data()),
-                        reinterpret_cast<const float (*)[3]>(mesh->vert_normals().data()),
-                        mface,
+                        reinterpret_cast<const float (*)[3]>(mesh.vert_normals().data()),
+                        *mface,
                         nullptr,
                         nullptr,
-                        pa->fuv,
+                        pa.fuv,
                         co,
                         nor,
                         nullptr,
@@ -640,9 +638,9 @@ static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, 
   min_d = FLT_MAX;
   intersect = 0;
   mface = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+      CustomData_get_layer_for_write(mesh.fdata_legacy, CD_MFACE, mesh.totface_legacy));
   for (i = 0; i < tot; i++, mface++) {
-    if (i == pa->num) {
+    if (i == pa.num) {
       continue;
     }
 
@@ -653,7 +651,7 @@ static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, 
     if (isect_ray_tri_v3(co, nor, v2, v3, v1, &cur_d, nullptr)) {
       if (cur_d < min_d) {
         min_d = cur_d;
-        pa->foffset = cur_d * 0.5f; /* to the middle of volume */
+        pa.foffset = cur_d * 0.5f; /* to the middle of volume */
         intersect = 1;
       }
     }
@@ -663,22 +661,22 @@ static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, 
       if (isect_ray_tri_v3(co, nor, v4, v1, v3, &cur_d, nullptr)) {
         if (cur_d < min_d) {
           min_d = cur_d;
-          pa->foffset = cur_d * 0.5f; /* to the middle of volume */
+          pa.foffset = cur_d * 0.5f; /* to the middle of volume */
           intersect = 1;
         }
       }
     }
   }
   if (intersect == 0) {
-    pa->foffset = 0.0;
+    pa.foffset = 0.0;
   }
   else {
     switch (distr) {
       case PART_DISTR_JIT:
-        pa->foffset *= ctx->jit[p % (2 * ctx->jitlevel)];
+        pa.foffset *= ctx.jit[p % (2 * ctx.jitlevel)];
         break;
       case PART_DISTR_RAND:
-        pa->foffset *= BLI_rng_get_float(thread->rng);
+        pa.foffset *= BLI_rng_get_float(thread.rng);
         rng_skip_tot--;
         break;
     }
@@ -686,43 +684,43 @@ static void distribute_from_volume_exec(ParticleTask *thread, ParticleData *pa, 
 
   BLI_assert(rng_skip_tot >= 0); /* should never be below zero */
   if (rng_skip_tot > 0) {
-    BLI_rng_skip(thread->rng, rng_skip_tot);
+    BLI_rng_skip(thread.rng, rng_skip_tot);
   }
 }
 
-static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, int p)
+static void distribute_children_exec(ParticleTask &thread, ChildParticle *cpa, int p)
 {
-  ParticleThreadContext *ctx = thread->ctx;
-  Object *ob = ctx->sim.ob;
-  Mesh *mesh = ctx->mesh;
+  ParticleThreadContext &ctx = *thread.ctx;
+  Object *ob = ctx.sim.ob;
+  Mesh *mesh = ctx.mesh;
   float orco1[3], co1[3], nor1[3];
   float randu, randv;
-  int cfrom = ctx->cfrom;
+  int cfrom = ctx.cfrom;
   int i;
   int rng_skip_tot = PSYS_RND_DIST_SKIP; /* count how many rng_* calls won't need skipping */
 
-  MFace *mf;
+  const MFace *mf;
 
-  if (ctx->index[p] < 0) {
+  if (ctx.index[p] < 0) {
     cpa->num = 0;
     cpa->fuv[0] = cpa->fuv[1] = cpa->fuv[2] = cpa->fuv[3] = 0.0f;
     cpa->pa[0] = cpa->pa[1] = cpa->pa[2] = cpa->pa[3] = 0;
     return;
   }
 
-  MFace *mfaces = static_cast<MFace *>(
-      CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
-  mf = &mfaces[ctx->index[p]];
+  const MFace *mfaces = static_cast<MFace *>(
+      CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+  mf = &mfaces[ctx.index[p]];
 
-  randu = BLI_rng_get_float(thread->rng);
-  randv = BLI_rng_get_float(thread->rng);
+  randu = BLI_rng_get_float(thread.rng);
+  randv = BLI_rng_get_float(thread.rng);
   rng_skip_tot -= 2;
 
   psys_uv_to_w(randu, randv, mf->v4, cpa->fuv);
 
-  cpa->num = ctx->index[p];
+  cpa->num = ctx.index[p];
 
-  if (ctx->tree) {
+  if (ctx.tree) {
     std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;  //, do_seams;
     float maxd /* , mind, dd */, totw = 0.0f;
@@ -740,8 +738,8 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
                         nullptr,
                         nullptr,
                         orco1);
-    BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco1, 1, true);
-    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
+    BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &orco1, 1, true);
+    maxw = ctx.tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 
@@ -778,34 +776,34 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
   }
 
   if (rng_skip_tot > 0) { /* should never be below zero */
-    BLI_rng_skip(thread->rng, rng_skip_tot);
+    BLI_rng_skip(thread.rng, rng_skip_tot);
   }
 }
 
 static void exec_distribute_parent(TaskPool *__restrict /*pool*/, void *taskdata)
 {
-  ParticleTask *task = static_cast<ParticleTask *>(taskdata);
-  ParticleSystem *psys = task->ctx->sim.psys;
+  ParticleTask &task = *static_cast<ParticleTask *>(taskdata);
+  ParticleSystem &psys = *task.ctx->sim.psys;
   ParticleData *pa;
   int p;
 
-  BLI_rng_skip(task->rng, PSYS_RND_DIST_SKIP * task->begin);
+  BLI_rng_skip(task.rng, PSYS_RND_DIST_SKIP * task.begin);
 
-  pa = psys->particles + task->begin;
-  switch (psys->part->from) {
+  pa = psys.particles + task.begin;
+  switch (psys.part->from) {
     case PART_FROM_FACE:
-      for (p = task->begin; p < task->end; p++, pa++) {
-        distribute_from_faces_exec(task, pa, p);
+      for (p = task.begin; p < task.end; p++, pa++) {
+        distribute_from_faces_exec(task, *pa, p);
       }
       break;
     case PART_FROM_VOLUME:
-      for (p = task->begin; p < task->end; p++, pa++) {
-        distribute_from_volume_exec(task, pa, p);
+      for (p = task.begin; p < task.end; p++, pa++) {
+        distribute_from_volume_exec(task, *pa, p);
       }
       break;
     case PART_FROM_VERT:
-      for (p = task->begin; p < task->end; p++, pa++) {
-        distribute_from_verts_exec(task, pa, p);
+      for (p = task.begin; p < task.end; p++, pa++) {
+        distribute_from_verts_exec(task, *pa, p);
       }
       break;
     case PART_FROM_CHILD:
@@ -815,31 +813,31 @@ static void exec_distribute_parent(TaskPool *__restrict /*pool*/, void *taskdata
 
 static void exec_distribute_child(TaskPool *__restrict /*pool*/, void *taskdata)
 {
-  ParticleTask *task = static_cast<ParticleTask *>(taskdata);
-  ParticleSystem *psys = task->ctx->sim.psys;
+  ParticleTask &task = *static_cast<ParticleTask *>(taskdata);
+  ParticleSystem &psys = *task.ctx->sim.psys;
   ChildParticle *cpa;
   int p;
 
   /* RNG skipping at the beginning */
-  cpa = psys->child;
-  for (p = 0; p < task->begin; p++, cpa++) {
-    BLI_rng_skip(task->rng, PSYS_RND_DIST_SKIP);
+  cpa = psys.child;
+  for (p = 0; p < task.begin; p++, cpa++) {
+    BLI_rng_skip(task.rng, PSYS_RND_DIST_SKIP);
   }
 
-  for (; p < task->end; p++, cpa++) {
+  for (; p < task.end; p++, cpa++) {
     distribute_children_exec(task, cpa, p);
   }
 }
 
-static void distribute_invalid(ParticleSimulationData *sim, int from)
+static void distribute_invalid(ParticleSimulationData &sim, int from)
 {
-  Scene *scene = sim->scene;
-  ParticleSystem *psys = sim->psys;
-  const bool use_render_params = (DEG_get_mode(sim->depsgraph) == DAG_EVAL_RENDER);
+  const Scene *scene = sim.scene;
+  ParticleSystem *psys = sim.psys;
+  const bool use_render_params = (DEG_get_mode(sim.depsgraph) == DAG_EVAL_RENDER);
 
   if (from == PART_FROM_CHILD) {
     ChildParticle *cpa;
-    int p, totchild = psys_get_tot_child(scene, psys, use_render_params);
+    int p, totchild = psys_get_tot_child(scene, *psys, use_render_params);
 
     if (psys->child && totchild) {
       for (p = 0, cpa = psys->child; p < totchild; p++, cpa++) {
@@ -863,16 +861,16 @@ static void distribute_invalid(ParticleSimulationData *sim, int from)
 }
 
 /* Creates a distribution of coordinates on a Mesh */
-static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
-                                               ParticleSimulationData *sim,
+static int psys_thread_context_init_distribute(ParticleThreadContext &ctx,
+                                               ParticleSimulationData &sim,
                                                int from)
 {
-  Scene *scene = sim->scene;
-  Mesh *final_mesh = sim->psmd->mesh_final;
-  Object *ob = sim->ob;
-  ParticleSystem *psys = sim->psys;
+  const Scene *scene = sim.scene;
+  Mesh *final_mesh = sim.psmd->mesh_final;
+  Object *ob = sim.ob;
+  ParticleSystem *psys = sim.psys;
   ParticleData *pa = nullptr, *tpars = nullptr;
-  ParticleSettings *part;
+  const ParticleSettings *part;
   ParticleSeam *seams = nullptr;
   float3 *tree_positions = nullptr;
   KDTree<float3> *tree = nullptr;
@@ -897,7 +895,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   }
 
   if (!final_mesh->runtime->deformed_only &&
-      !CustomData_get_layer(&final_mesh->fdata_legacy, CD_ORIGINDEX))
+      !CustomData_get_layer(final_mesh->fdata_legacy, CD_ORIGINDEX))
   {
     printf(
         "Can't create particles with the current modifier stack, disable destructive modifiers\n");
@@ -912,14 +910,14 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
   psys_thread_context_init(ctx, sim);
 
-  const bool use_render_params = (DEG_get_mode(sim->depsgraph) == DAG_EVAL_RENDER);
+  const bool use_render_params = (DEG_get_mode(sim.depsgraph) == DAG_EVAL_RENDER);
 
   /* First handle special cases */
   if (from == PART_FROM_CHILD) {
     /* Simple children */
     if (part->childtype != PART_CHILD_FACES) {
       distribute_simple_children(
-          scene, ob, final_mesh, sim->psmd->mesh_original, psys, use_render_params);
+          scene, *ob, *final_mesh, sim.psmd->mesh_original, *psys, use_render_params);
       return 0;
     }
   }
@@ -933,9 +931,9 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         mesh = id_cast<Mesh *>(BKE_id_copy_ex(
             nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE));
       }
-      BKE_mesh_tessface_ensure(mesh);
+      BKE_mesh_tessface_ensure(*mesh);
 
-      distribute_grid(mesh, psys);
+      distribute_grid(*mesh, *psys);
 
       if (mesh != final_mesh) {
         BKE_id_free(nullptr, mesh);
@@ -946,16 +944,16 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   }
 
   /* After this #BKE_mesh_orco_verts_transform can be used safely from multiple threads. */
-  BKE_mesh_texspace_ensure(final_mesh);
+  BKE_mesh_texspace_ensure(*final_mesh);
 
   /* Create trees and original coordinates if needed */
   if (from == PART_FROM_CHILD) {
     distr = PART_DISTR_RAND;
-    rng = BLI_rng_new_srandom(31415926 + psys->seed + psys->child_seed);
+    rng = &BLI_rng_new_srandom(31415926 + psys->seed + psys->child_seed);
     mesh = final_mesh;
 
     /* BMESH ONLY */
-    BKE_mesh_tessface_ensure(mesh);
+    BKE_mesh_tessface_ensure(*mesh);
 
     children = 1;
 
@@ -973,19 +971,19 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
                           nullptr,
                           nullptr,
                           orco);
-      BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco, 1, true);
+      BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &orco, 1, true);
       tree_positions[p] = orco;
     }
 
     tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totpart));
 
-    totpart = psys_get_tot_child(scene, psys, use_render_params);
+    totpart = psys_get_tot_child(scene, *psys, use_render_params);
     cfrom = from = PART_FROM_FACE;
   }
   else {
     distr = part->distr;
 
-    rng = BLI_rng_new_srandom(31415926 + psys->seed);
+    rng = &BLI_rng_new_srandom(31415926 + psys->seed);
 
     if (psys->part->use_modifier_stack) {
       mesh = final_mesh;
@@ -995,15 +993,15 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
           nullptr, static_cast<const ID *>(ob->data), nullptr, LIB_ID_COPY_LOCALIZE));
     }
 
-    BKE_mesh_tessface_ensure(mesh);
+    BKE_mesh_tessface_ensure(*mesh);
 
     /* we need orco for consistent distributions */
-    BKE_mesh_orco_ensure(ob, mesh);
+    BKE_mesh_orco_ensure(*ob, *mesh);
 
     if (from == PART_FROM_VERT) {
       const Span<float3> positions = mesh->vert_positions();
       const float (*orcodata)[3] = static_cast<const float (*)[3]>(
-          CustomData_get_layer(&mesh->vert_data, CD_ORCO));
+          CustomData_get_layer(mesh->vert_data, CD_ORCO));
       int totvert = mesh->verts_num;
 
       tree_positions = MEM_new_array_uninitialized<float3>(totvert, __func__);
@@ -1011,7 +1009,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       for (p = 0; p < totvert; p++) {
         if (orcodata) {
           copy_v3_v3(co, orcodata[p]);
-          BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co, 1, true);
+          BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &co, 1, true);
         }
         else {
           copy_v3_v3(co, positions[p]);
@@ -1053,37 +1051,37 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     float totarea = 0.0f, co1[3], co2[3], co3[3], co4[3];
     const float (*orcodata)[3];
 
-    orcodata = static_cast<const float (*)[3]>(CustomData_get_layer(&mesh->vert_data, CD_ORCO));
+    orcodata = static_cast<const float (*)[3]>(CustomData_get_layer(mesh->vert_data, CD_ORCO));
 
-    MFace *mfaces = static_cast<MFace *>(
-        CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+    const MFace *mfaces = static_cast<MFace *>(
+        CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
     for (i = 0; i < totelem; i++) {
-      MFace *mf = &mfaces[i];
+      const MFace &mf = mfaces[i];
 
       if (orcodata) {
         /* Transform orcos from normalized 0..1 to object space. */
-        copy_v3_v3(co1, orcodata[mf->v1]);
-        copy_v3_v3(co2, orcodata[mf->v2]);
-        copy_v3_v3(co3, orcodata[mf->v3]);
-        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co1, 1, true);
-        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co2, 1, true);
-        BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co3, 1, true);
-        if (mf->v4) {
-          copy_v3_v3(co4, orcodata[mf->v4]);
-          BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &co4, 1, true);
+        copy_v3_v3(co1, orcodata[mf.v1]);
+        copy_v3_v3(co2, orcodata[mf.v2]);
+        copy_v3_v3(co3, orcodata[mf.v3]);
+        BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &co1, 1, true);
+        BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &co2, 1, true);
+        BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &co3, 1, true);
+        if (mf.v4) {
+          copy_v3_v3(co4, orcodata[mf.v4]);
+          BKE_mesh_orco_verts_transform(*id_cast<Mesh *>(ob->data), &co4, 1, true);
         }
       }
       else {
         MutableSpan<float3> positions = mesh->vert_positions_for_write();
-        copy_v3_v3(co1, positions[mf->v1]);
-        copy_v3_v3(co2, positions[mf->v2]);
-        copy_v3_v3(co3, positions[mf->v3]);
-        if (mf->v4) {
-          copy_v3_v3(co4, positions[mf->v4]);
+        copy_v3_v3(co1, positions[mf.v1]);
+        copy_v3_v3(co2, positions[mf.v2]);
+        copy_v3_v3(co3, positions[mf.v3]);
+        if (mf.v4) {
+          copy_v3_v3(co4, positions[mf.v4]);
         }
       }
 
-      cur = mf->v4 ? area_quad_v3(co1, co2, co3, co4) : area_tri_v3(co1, co2, co3);
+      cur = mf.v4 ? area_quad_v3(co1, co2, co3, co4) : area_tri_v3(co1, co2, co3);
 
       maxweight = std::max(cur, maxweight);
 
@@ -1115,14 +1113,14 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       }
     }
     else { /* PART_FROM_FACE / PART_FROM_VOLUME */
-      MFace *mfaces = static_cast<MFace *>(
-          CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
+      const MFace *mfaces = static_cast<MFace *>(
+          CustomData_get_layer_for_write(mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy));
       for (i = 0; i < totelem; i++) {
-        MFace *mf = &mfaces[i];
-        tweight = vweight[mf->v1] + vweight[mf->v2] + vweight[mf->v3];
+        const MFace &mf = mfaces[i];
+        tweight = vweight[mf.v1] + vweight[mf.v2] + vweight[mf.v3];
 
-        if (mf->v4) {
-          tweight += vweight[mf->v4];
+        if (mf.v4) {
+          tweight += vweight[mf.v4];
           tweight /= 4.0f;
         }
         else {
@@ -1237,14 +1235,13 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
     if (from == PART_FROM_VERT) {
       if (mesh->verts_num) {
-        orig_index = static_cast<const int *>(
-            CustomData_get_layer(&mesh->vert_data, CD_ORIGINDEX));
+        orig_index = static_cast<const int *>(CustomData_get_layer(mesh->vert_data, CD_ORIGINDEX));
       }
     }
     else {
       if (mesh->totface_legacy) {
         orig_index = static_cast<const int *>(
-            CustomData_get_layer(&mesh->fdata_legacy, CD_ORIGINDEX));
+            CustomData_get_layer(mesh->fdata_legacy, CD_ORIGINDEX));
       }
     }
 
@@ -1284,24 +1281,24 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   }
 
   /* Setup things for threaded distribution */
-  ctx->tree = tree;
-  ctx->tree_positions = tree_positions;
-  ctx->seams = seams;
-  ctx->totseam = totseam;
-  ctx->sim.psys = psys;
-  ctx->index = particle_element;
-  ctx->jit = jit;
-  ctx->jitlevel = jitlevel;
-  ctx->jitoff = jitter_offset;
-  ctx->weight = element_weight;
-  ctx->maxweight = maxweight;
-  ctx->cfrom = cfrom;
-  ctx->distr = distr;
-  ctx->mesh = mesh;
-  ctx->tpars = tpars;
+  ctx.tree = tree;
+  ctx.tree_positions = tree_positions;
+  ctx.seams = seams;
+  ctx.totseam = totseam;
+  ctx.sim.psys = psys;
+  ctx.index = particle_element;
+  ctx.jit = jit;
+  ctx.jitlevel = jitlevel;
+  ctx.jitoff = jitter_offset;
+  ctx.weight = element_weight;
+  ctx.maxweight = maxweight;
+  ctx.cfrom = cfrom;
+  ctx.distr = distr;
+  ctx.mesh = mesh;
+  ctx.tpars = tpars;
 
   if (children) {
-    alloc_child_particles(psys, totpart);
+    alloc_child_particles(*psys, totpart);
   }
 
   BLI_rng_free(rng);
@@ -1309,30 +1306,30 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   return 1;
 }
 
-static void psys_task_init_distribute(ParticleTask *task, ParticleSimulationData *sim)
+static void psys_task_init_distribute(ParticleTask &task, const ParticleSimulationData &sim)
 {
   /* init random number generator */
-  int seed = 31415926 + sim->psys->seed;
+  int seed = 31415926 + sim.psys->seed;
 
-  task->rng = BLI_rng_new(seed);
+  task.rng = &BLI_rng_new(seed);
 }
 
-static void distribute_particles_on_dm(ParticleSimulationData *sim, int from)
+static void distribute_particles_on_dm(ParticleSimulationData &sim, int from)
 {
   ParticleThreadContext ctx;
-  Mesh *final_mesh = sim->psmd->mesh_final;
+  Mesh *final_mesh = sim.psmd->mesh_final;
 
   /* create a task pool for distribution tasks */
-  if (!psys_thread_context_init_distribute(&ctx, sim, from)) {
+  if (!psys_thread_context_init_distribute(ctx, sim, from)) {
     return;
   }
 
-  TaskPool *task_pool = BLI_task_pool_create(&ctx, TASK_PRIORITY_HIGH);
+  TaskPool &task_pool = *BLI_task_pool_create(&ctx, TASK_PRIORITY_HIGH);
 
-  const int totpart = (from == PART_FROM_CHILD ? sim->psys->totchild : sim->psys->totpart);
-  Vector<ParticleTask> tasks = psys_tasks_create(&ctx, 0, totpart);
+  const int totpart = (from == PART_FROM_CHILD ? sim.psys->totchild : sim.psys->totpart);
+  Vector<ParticleTask> tasks = psys_tasks_create(ctx, 0, totpart);
   for (ParticleTask &task : tasks) {
-    psys_task_init_distribute(&task, sim);
+    psys_task_init_distribute(task, sim);
     if (from == PART_FROM_CHILD) {
       BLI_task_pool_push(task_pool, exec_distribute_child, &task, false, nullptr);
     }
@@ -1342,9 +1339,9 @@ static void distribute_particles_on_dm(ParticleSimulationData *sim, int from)
   }
   BLI_task_pool_work_and_wait(task_pool);
 
-  BLI_task_pool_free(task_pool);
+  BLI_task_pool_free(&task_pool);
 
-  psys_calc_dmcache(sim->ob, final_mesh, sim->psmd->mesh_original, sim->psys);
+  psys_calc_dmcache(*sim.ob, *final_mesh, sim.psmd->mesh_original, sim.psys);
 
   if (ctx.mesh != final_mesh) {
     BKE_id_free(nullptr, ctx.mesh);
@@ -1352,11 +1349,11 @@ static void distribute_particles_on_dm(ParticleSimulationData *sim, int from)
 
   psys_tasks_free(tasks);
 
-  psys_thread_context_free(&ctx);
+  psys_thread_context_free(ctx);
 }
 
 /* ready for future use, to emit particles without geometry */
-static void distribute_particles_on_shape(ParticleSimulationData *sim, int /*from*/)
+static void distribute_particles_on_shape(ParticleSimulationData &sim, int /*from*/)
 {
   distribute_invalid(sim, 0);
 
@@ -1365,23 +1362,23 @@ static void distribute_particles_on_shape(ParticleSimulationData *sim, int /*fro
 
 void distribute_particles(ParticleSimulationData *sim, int from)
 {
-  PARTICLE_PSMD;
+  const PARTICLE_PSMD;
   int distr_error = 0;
 
   if (psmd) {
     if (psmd->mesh_final) {
-      distribute_particles_on_dm(sim, from);
+      distribute_particles_on_dm(*sim, from);
     }
     else {
       distr_error = 1;
     }
   }
   else {
-    distribute_particles_on_shape(sim, from);
+    distribute_particles_on_shape(*sim, from);
   }
 
   if (distr_error) {
-    distribute_invalid(sim, from);
+    distribute_invalid(*sim, from);
 
     fprintf(stderr, "Particle distribution error!\n");
   }

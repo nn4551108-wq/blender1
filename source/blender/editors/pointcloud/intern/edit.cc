@@ -16,17 +16,17 @@ namespace blender::ed::pointcloud {
 PointCloud *copy_selection(const PointCloud &src, const IndexMask &mask)
 {
   if (mask.size() == src.totpoint) {
-    return BKE_pointcloud_copy_for_eval(&src);
+    return BKE_pointcloud_copy_for_eval(src);
   }
-  PointCloud *dst = BKE_pointcloud_new_nomain(src.type, mask.size());
+  PointCloud &dst = BKE_pointcloud_new_nomain(src.type, mask.size());
   bke::gather_attributes(src.attributes(),
                          bke::AttrDomain::Point,
                          bke::AttrDomain::Point,
                          {},
                          mask,
-                         dst->attributes_for_write());
-  pointcloud_copy_parameters(src, *dst);
-  return dst;
+                         dst.attributes_for_write());
+  pointcloud_copy_parameters(src, dst);
+  return &dst;
 }
 
 bool remove_selection(PointCloud &pointcloud)
@@ -40,8 +40,8 @@ bool remove_selection(PointCloud &pointcloud)
     return false;
   }
 
-  PointCloud *pointcloud_new = copy_selection(pointcloud, mask);
-  BKE_pointcloud_nomain_to_pointcloud(pointcloud_new, &pointcloud);
+  PointCloud &pointcloud_new = *copy_selection(pointcloud, mask);
+  BKE_pointcloud_nomain_to_pointcloud(pointcloud_new, pointcloud);
   return true;
 }
 

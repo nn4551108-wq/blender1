@@ -31,7 +31,7 @@ TreeElementAnimData::TreeElementAnimData(TreeElement &legacy_te, AnimData &anim_
   legacy_te.directdata = &anim_data_;
 }
 
-void TreeElementAnimData::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementAnimData::expand(const SpaceOutliner & /*space_outliner*/) const
 {
 
   if (anim_data_.action) {

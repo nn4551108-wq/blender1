@@ -1635,9 +1635,9 @@ static const bUnitCollection *unit_get_system(int system, int type)
   return bUnitSystems[system][type]; /* Select system to use: metric/imperial/other? */
 }
 
-static const bUnitDef *unit_default(const bUnitCollection *usys)
+static const bUnitDef &unit_default(const bUnitCollection &usys)
 {
-  return &usys->units[usys->base_unit];
+  return usys.units[usys.base_unit];
 }
 
 static const bUnitDef *unit_best_fit(double value,
@@ -1666,7 +1666,7 @@ static const bUnitDef *unit_best_fit(double value,
     }
   }
 
-  return unit_default(usys);
+  return &unit_default(*usys);
 }
 
 /* Convert into 2 units and 2 values for "2ft, 3inch" syntax. */
@@ -1674,18 +1674,18 @@ static void unit_dual_convert(double value,
                               const bUnitCollection *usys,
                               bUnitDef const **r_unit_a,
                               bUnitDef const **r_unit_b,
-                              double *r_value_a,
-                              double *r_value_b,
+                              double &r_value_a,
+                              double &r_value_b,
                               const bUnitDef *main_unit)
 {
-  const bUnitDef *unit = (main_unit) ? main_unit : unit_best_fit(value, usys, nullptr, 1);
+  const bUnitDef &unit = *((main_unit) ? main_unit : unit_best_fit(value, usys, nullptr, 1));
 
-  const double scaled_value = value / unit->scalar;
-  *r_value_a = std::trunc(scaled_value) * unit->scalar;
-  *r_value_b = value - (*r_value_a);
+  const double scaled_value = value / unit.scalar;
+  r_value_a = std::trunc(scaled_value) * unit.scalar;
+  r_value_b = value - (r_value_a);
 
-  *r_unit_a = unit;
-  *r_unit_b = unit_best_fit(*r_value_b, usys, *r_unit_a, 1);
+  *r_unit_a = &unit;
+  *r_unit_b = unit_best_fit(r_value_b, usys, *r_unit_a, 1);
 }
 
 static size_t unit_as_string(MutableCStr str,
@@ -1703,7 +1703,7 @@ static size_t unit_as_string(MutableCStr str,
   if (unit == nullptr) {
     if (value == 0.0) {
       /* Use the default units since there is no way to convert. */
-      unit = unit_default(usys);
+      unit = &unit_default(*usys);
     }
     else {
       unit = unit_best_fit(value, usys, nullptr, 1);
@@ -1812,7 +1812,7 @@ static size_t unit_as_string_split_pair(MutableCStr str,
   BLI_assert(prec >= 0);
   const bUnitDef *unit_a, *unit_b;
   double value_a, value_b;
-  unit_dual_convert(value, usys, &unit_a, &unit_b, &value_a, &value_b, main_unit);
+  unit_dual_convert(value, usys, &unit_a, &unit_b, value_a, value_b, main_unit);
 
   /* Check the 2 is a smaller unit. */
   if (unit_b > unit_a) {
@@ -2268,7 +2268,7 @@ static int find_end_of_value_chars(Span<char> str, const int start_ofs)
 static int unit_scale_str(MutableCStr str,
                           char *str_tmp,
                           double scale_pref,
-                          const bUnitDef *unit,
+                          const bUnitDef &unit,
                           const char *replace_str,
                           bool case_sensitive)
 {
@@ -2290,7 +2290,7 @@ static int unit_scale_str(MutableCStr str,
    *
    * NOTE: If these changes don't fit in the buffer properly unit evaluation has failed,
    * just try not to destroy anything while failing. */
-  if (unit->bias != 0.0) {
+  if (unit.bias != 0.0) {
     /* Add the open parenthesis. */
     int prev_op_ofs = find_previous_non_value_char(str.data(), found_ofs);
     if (len + 1 < str_maxncpy) {
@@ -2304,7 +2304,7 @@ static int unit_scale_str(MutableCStr str,
     /* Add the addition sign, the bias, and the close parenthesis after the value. */
     int value_end_ofs = find_end_of_value_chars(str, prev_op_ofs + 2);
     value_end_ofs = std::min(value_end_ofs, found_ofs);
-    int len_bias_num = BLI_snprintf_rlen(str_tmp, TEMP_STR_SIZE, "+%.9g)", unit->bias);
+    int len_bias_num = BLI_snprintf_rlen(str_tmp, TEMP_STR_SIZE, "+%.9g)", unit.bias);
     if (value_end_ofs + len_bias_num < str_maxncpy) {
       memmove(str.data() + value_end_ofs + len_bias_num,
               str.data() + value_end_ofs,
@@ -2321,7 +2321,7 @@ static int unit_scale_str(MutableCStr str,
 
   /* "#" Removed later */
   int len_num = BLI_snprintf_rlen(
-      str_tmp, TEMP_STR_SIZE, "*%.9g" SEP_STR, unit->scalar / scale_pref);
+      str_tmp, TEMP_STR_SIZE, "*%.9g" SEP_STR, unit.scalar / scale_pref);
 
   len_num = std::min(len_num, str_maxncpy);
 
@@ -2352,42 +2352,42 @@ static int unit_scale_str(MutableCStr str,
   return found_ofs + len_num;
 }
 
-static int unit_replace(MutableCStr str, char *str_tmp, double scale_pref, const bUnitDef *unit)
+static int unit_replace(MutableCStr str, char *str_tmp, double scale_pref, const bUnitDef &unit)
 {
-  const bool case_sensitive = (unit->flag & B_UNIT_DEF_CASE_SENSITIVE) != 0;
+  const bool case_sensitive = (unit.flag & B_UNIT_DEF_CASE_SENSITIVE) != 0;
   int ofs = 0;
   ofs += unit_scale_str(
-      str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_short, case_sensitive);
-  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_plural, false);
+      str.drop_front(ofs), str_tmp, scale_pref, unit, unit.name_short, case_sensitive);
+  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit.name_plural, false);
   ofs += unit_scale_str(
-      str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_alt, case_sensitive);
-  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name, false);
+      str.drop_front(ofs), str_tmp, scale_pref, unit, unit.name_alt, case_sensitive);
+  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit.name, false);
   return ofs;
 }
 
-static bool unit_find(const char *str, const bUnitDef *unit)
+static bool unit_find(const char *str, const bUnitDef &unit)
 {
-  const bool case_sensitive = (unit->flag & B_UNIT_DEF_CASE_SENSITIVE) != 0;
-  if (unit_find_str(str, unit->name_short, case_sensitive)) {
+  const bool case_sensitive = (unit.flag & B_UNIT_DEF_CASE_SENSITIVE) != 0;
+  if (unit_find_str(str, unit.name_short, case_sensitive)) {
     return true;
   }
-  if (unit_find_str(str, unit->name_plural, false)) {
+  if (unit_find_str(str, unit.name_plural, false)) {
     return true;
   }
-  if (unit_find_str(str, unit->name_alt, case_sensitive)) {
+  if (unit_find_str(str, unit.name_alt, case_sensitive)) {
     return true;
   }
-  if (unit_find_str(str, unit->name, false)) {
+  if (unit_find_str(str, unit.name, false)) {
     return true;
   }
 
   return false;
 }
 
-static const bUnitDef *unit_find_in_collection(const bUnitCollection *usys, const char *str)
+static const bUnitDef *unit_find_in_collection(const bUnitCollection &usys, const char *str)
 {
-  for (const bUnitDef *unit = usys->units; unit->name; unit++) {
-    if (unit_find(str, unit)) {
+  for (const bUnitDef *unit = usys.units; unit->name; unit++) {
+    if (unit_find(str, *unit)) {
       return unit;
     }
   }
@@ -2400,7 +2400,7 @@ static const bUnitDef *unit_find_in_collection(const bUnitCollection *usys, cons
  * \note This does not handle corner cases like 2 + 2cm + 1 + 2.5mm... We can't support
  * everything.
  */
-static const bUnitDef *unit_detect_from_str(const bUnitCollection *usys,
+static const bUnitDef *unit_detect_from_str(const bUnitCollection &usys,
                                             const char *str,
                                             const char *str_prev)
 {
@@ -2413,7 +2413,7 @@ static const bUnitDef *unit_detect_from_str(const bUnitCollection *usys,
   }
   /* Else, fall back to default unit. */
   if (unit == nullptr) {
-    unit = unit_default(usys);
+    unit = &unit_default(usys);
   }
 
   return unit;
@@ -2426,7 +2426,7 @@ bool BKE_unit_string_contains_unit(const char *str, int type)
     if (!is_valid_unit_collection(usys)) {
       continue;
     }
-    if (unit_find_in_collection(usys, str)) {
+    if (unit_find_in_collection(*usys, str)) {
       return true;
     }
   }
@@ -2461,15 +2461,15 @@ bool BKE_unit_replace_string(
   changed |= unit_distribute_negatives(str);
 
   /* Try to find a default unit from current or previous string. */
-  const bUnitDef *default_unit = unit_detect_from_str(usys, str.data(), str_prev);
+  const bUnitDef &default_unit = *unit_detect_from_str(*usys, str.data(), str_prev);
 
   /* We apply the default unit to the whole expression (default unit is now the reference
    * '1.0' one). */
-  scale_pref_base *= default_unit->scalar;
+  scale_pref_base *= default_unit.scalar;
 
   /* Apply the default unit on the whole expression, this allows to handle nasty cases like
    * '2+2in'. */
-  if (SNPRINTF(str_tmp, "(%s)*%.9g", str.data(), default_unit->scalar) < sizeof(str_tmp)) {
+  if (SNPRINTF(str_tmp, "(%s)*%.9g", str.data(), default_unit.scalar) < sizeof(str_tmp)) {
     STRNCPY(str, str_tmp);
   }
   else {
@@ -2480,7 +2480,7 @@ bool BKE_unit_replace_string(
 
   for (const bUnitDef *unit = usys->units; unit->name; unit++) {
     /* In case there are multiple instances. */
-    while (unit_replace(str, str_tmp, scale_pref_base, unit)) {
+    while (unit_replace(str, str_tmp, scale_pref_base, *unit)) {
       changed = true;
     }
   }
@@ -2502,7 +2502,7 @@ bool BKE_unit_replace_string(
     for (const bUnitDef *unit = usys_iter->units; unit->name; unit++) {
       int ofs = 0;
       /* In case there are multiple instances. */
-      while ((ofs = unit_replace(str.drop_front(ofs), str_tmp, scale_pref_base, unit))) {
+      while ((ofs = unit_replace(str.drop_front(ofs), str_tmp, scale_pref_base, *unit))) {
         changed = true;
       }
     }
@@ -2537,10 +2537,10 @@ bool BKE_unit_replace_string(
 
 void BKE_unit_name_to_alt(MutableCStr str, const char *orig_str, int system, int type)
 {
-  const bUnitCollection *usys = unit_get_system(system, type);
+  const bUnitCollection &usys = *unit_get_system(system, type);
 
   /* Find and substitute all units. */
-  for (const bUnitDef *unit = usys->units; unit->name && !str.is_empty(); unit++) {
+  for (const bUnitDef *unit = usys.units; unit->name && !str.is_empty(); unit++) {
     if (unit->name_alt == nullptr) {
       continue;
     }
@@ -2594,7 +2594,7 @@ double BKE_unit_base_scalar(int system, int type)
 {
   const bUnitCollection *usys = unit_get_system(system, type);
   if (usys) {
-    return unit_default(usys)->scalar;
+    return unit_default(*usys).scalar;
   }
 
   return 1.0;
@@ -2605,17 +2605,17 @@ bool BKE_unit_is_valid(int system, int type)
   return !(system < 0 || system > UNIT_SYSTEM_TOT || type < 0 || type > B_UNIT_TYPE_TOT);
 }
 
-void BKE_unit_system_get(int system, int type, void const **r_usys_pt, int *r_len)
+void BKE_unit_system_get(int system, int type, void const **r_usys_pt, int &r_len)
 {
   const bUnitCollection *usys = unit_get_system(system, type);
   *r_usys_pt = usys;
 
   if (usys == nullptr) {
-    *r_len = 0;
+    r_len = 0;
     return;
   }
 
-  *r_len = usys->length;
+  r_len = usys->length;
 }
 
 int BKE_unit_base_get(const void *usys_pt)
@@ -2640,45 +2640,45 @@ int BKE_preffered_unit_of_type_or_base_get(const UnitSettings &settings, int typ
 
 const char *BKE_unit_name_get(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  return usys->units[index].name;
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  return usys.units[index].name;
 }
 const char *BKE_unit_display_name_get(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  return usys->units[index].name_display;
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  return usys.units[index].name_display;
 }
 const char *BKE_unit_display_name_short_get(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  return usys->units[index].name_short;
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  return usys.units[index].name_short;
 }
 const char *BKE_unit_identifier_get(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  const bUnitDef *unit = &usys->units[index];
-  if (unit->identifier == nullptr) {
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  const bUnitDef &unit = usys.units[index];
+  if (unit.identifier == nullptr) {
     BLI_assert_msg(0, "identifier for this unit is not specified yet");
   }
-  return unit->identifier;
+  return unit.identifier;
 }
 
 double BKE_unit_scalar_get(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  return usys->units[index].scalar;
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  return usys.units[index].scalar;
 }
 
 bool BKE_unit_is_suppressed(const void *usys_pt, int index)
 {
-  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
-  BLI_assert(uint(index) < uint(usys->length));
-  return (usys->units[index].flag & B_UNIT_DEF_SUPPRESS) != 0;
+  const bUnitCollection &usys = *static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys.length));
+  return (usys.units[index].flag & B_UNIT_DEF_SUPPRESS) != 0;
 }
 
 bool BKE_unit_is_adaptive(const UnitSettings &settings, int type)
@@ -2699,7 +2699,7 @@ UnitConversion BKE_unit_preferred_conversion_get(const UnitSettings &settings, i
   const bUnitDef *unit = get_preferred_display_unit_if_used(unit_type, units);
   if (unit == nullptr) {
     /* The preferred unit is adaptive, which picks a unit per value at display time. */
-    unit = unit_default(usys);
+    unit = &unit_default(*usys);
   }
   return {unit->scalar, unit->bias};
 }

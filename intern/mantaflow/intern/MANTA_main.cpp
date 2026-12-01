@@ -42,8 +42,8 @@ namespace blender {
 atomic<int> MANTA::solverID(0);
 int MANTA::with_debug(0);
 
-MANTA::MANTA(int *res, FluidModifierData *fmd)
-    : mCurrentID(++solverID), mMaxRes(fmd->domain->maxres)
+MANTA::MANTA(const int *res, FluidModifierData &fmd)
+    : mCurrentID(++solverID), mMaxRes(fmd.domain->maxres)
 {
   using namespace blender;
   if (with_debug) {
@@ -51,36 +51,36 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
          << ")" << endl;
   }
 
-  FluidDomainSettings *fds = fmd->domain;
-  fds->fluid = this;
+  FluidDomainSettings &fds = *fmd.domain;
+  fds.fluid = this;
 
-  mUsingLiquid = (fds->type == FLUID_DOMAIN_TYPE_LIQUID);
-  mUsingSmoke = (fds->type == FLUID_DOMAIN_TYPE_GAS);
-  mUsingNoise = (fds->flags & FLUID_DOMAIN_USE_NOISE) && mUsingSmoke;
-  mUsingFractions = (fds->flags & FLUID_DOMAIN_USE_FRACTIONS) && mUsingLiquid;
-  mUsingMesh = (fds->flags & FLUID_DOMAIN_USE_MESH) && mUsingLiquid;
-  mUsingDiffusion = (fds->flags & FLUID_DOMAIN_USE_DIFFUSION) && mUsingLiquid;
-  mUsingViscosity = (fds->flags & FLUID_DOMAIN_USE_VISCOSITY) && mUsingLiquid;
-  mUsingMVel = (fds->flags & FLUID_DOMAIN_USE_SPEED_VECTORS) && mUsingLiquid;
-  mUsingGuiding = (fds->flags & FLUID_DOMAIN_USE_GUIDE);
-  mUsingDrops = (fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) && mUsingLiquid;
-  mUsingBubbles = (fds->particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE) && mUsingLiquid;
-  mUsingFloats = (fds->particle_type & FLUID_DOMAIN_PARTICLE_FOAM) && mUsingLiquid;
-  mUsingTracers = (fds->particle_type & FLUID_DOMAIN_PARTICLE_TRACER) && mUsingLiquid;
+  mUsingLiquid = (fds.type == FLUID_DOMAIN_TYPE_LIQUID);
+  mUsingSmoke = (fds.type == FLUID_DOMAIN_TYPE_GAS);
+  mUsingNoise = (fds.flags & FLUID_DOMAIN_USE_NOISE) && mUsingSmoke;
+  mUsingFractions = (fds.flags & FLUID_DOMAIN_USE_FRACTIONS) && mUsingLiquid;
+  mUsingMesh = (fds.flags & FLUID_DOMAIN_USE_MESH) && mUsingLiquid;
+  mUsingDiffusion = (fds.flags & FLUID_DOMAIN_USE_DIFFUSION) && mUsingLiquid;
+  mUsingViscosity = (fds.flags & FLUID_DOMAIN_USE_VISCOSITY) && mUsingLiquid;
+  mUsingMVel = (fds.flags & FLUID_DOMAIN_USE_SPEED_VECTORS) && mUsingLiquid;
+  mUsingGuiding = (fds.flags & FLUID_DOMAIN_USE_GUIDE);
+  mUsingDrops = (fds.particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) && mUsingLiquid;
+  mUsingBubbles = (fds.particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE) && mUsingLiquid;
+  mUsingFloats = (fds.particle_type & FLUID_DOMAIN_PARTICLE_FOAM) && mUsingLiquid;
+  mUsingTracers = (fds.particle_type & FLUID_DOMAIN_PARTICLE_TRACER) && mUsingLiquid;
 
-  mUsingHeat = (fds->active_fields & FLUID_DOMAIN_ACTIVE_HEAT) && mUsingSmoke;
-  mUsingFire = (fds->active_fields & FLUID_DOMAIN_ACTIVE_FIRE) && mUsingSmoke;
-  mUsingColors = (fds->active_fields & FLUID_DOMAIN_ACTIVE_COLORS) && mUsingSmoke;
-  mUsingObstacle = (fds->active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE);
-  mUsingInvel = (fds->active_fields & FLUID_DOMAIN_ACTIVE_INVEL);
-  mUsingOutflow = (fds->active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW);
+  mUsingHeat = (fds.active_fields & FLUID_DOMAIN_ACTIVE_HEAT) && mUsingSmoke;
+  mUsingFire = (fds.active_fields & FLUID_DOMAIN_ACTIVE_FIRE) && mUsingSmoke;
+  mUsingColors = (fds.active_fields & FLUID_DOMAIN_ACTIVE_COLORS) && mUsingSmoke;
+  mUsingObstacle = (fds.active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE);
+  mUsingInvel = (fds.active_fields & FLUID_DOMAIN_ACTIVE_INVEL);
+  mUsingOutflow = (fds.active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW);
 
   /* Simulation constants */
   mResX = res[0]; /* Current size of domain (will adjust with adaptive domain). */
   mResY = res[1];
   mResZ = res[2];
   mTotalCells = mResX * mResY * mResZ;
-  mResGuiding = fds->res;
+  mResGuiding = fds.res;
 
   /* Smoke low res grids. */
   mDensity = nullptr;
@@ -172,7 +172,7 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
   initializeMantaflow();
 
   /* Initialize RNA map with values that Python will need. */
-  initializeRNAMap(fmd);
+  initializeRNAMap(&fmd);
 
   bool initSuccess = true;
   /* Initialize Mantaflow variables in Python. */
@@ -191,7 +191,7 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
     }
 
     if (mUsingDrops || mUsingBubbles || mUsingFloats || mUsingTracers) {
-      mUpresParticle = fds->particle_scale;
+      mUpresParticle = fds.particle_scale;
       mResXParticle = mUpresParticle * mResX;
       mResYParticle = mUpresParticle * mResY;
       mResZParticle = mUpresParticle * mResZ;
@@ -202,7 +202,7 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
     }
 
     if (mUsingMesh) {
-      mUpresMesh = fds->mesh_scale;
+      mUpresMesh = fds.mesh_scale;
       mResXMesh = mUpresMesh * mResX;
       mResYMesh = mUpresMesh * mResY;
       mResZMesh = mUpresMesh * mResZ;
@@ -222,7 +222,7 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
     }
 
     if (mUsingGuiding) {
-      mResGuiding = (fds->guide_parent) ? fds->guide_res : fds->res;
+      mResGuiding = (fds.guide_parent) ? fds.guide_res : fds.res;
       initSuccess &= initGuiding();
     }
     if (mUsingFractions) {
@@ -254,12 +254,12 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
     }
 
     if (mUsingGuiding) {
-      mResGuiding = (fds->guide_parent) ? fds->guide_res : fds->res;
+      mResGuiding = (fds.guide_parent) ? fds.guide_res : fds.res;
       initSuccess &= initGuiding();
     }
 
     if (mUsingNoise) {
-      int amplify = fds->noise_scale;
+      int amplify = fds.noise_scale;
       mResXNoise = amplify * mResX;
       mResYNoise = amplify * mResY;
       mResZNoise = amplify * mResZ;
@@ -613,7 +613,7 @@ static PyObject *manta_python_main_module_create(const char *filename)
 static void manta_python_main_module_activate(PyObject *mod_main)
 {
   PyObject *modules = PyImport_GetModuleDict();
-  PyObject *main_mod_cmp = PyDict_GetItemString(modules, "__main__");
+  const PyObject *main_mod_cmp = PyDict_GetItemString(modules, "__main__");
   if (mod_main == main_mod_cmp) {
     return;
   }
@@ -661,7 +661,7 @@ static PyObject *manta_python_main_module_ensure()
   return manta_main_module;
 }
 
-bool MANTA::runPythonString(vector<string> commands)
+bool MANTA::runPythonString(vector<string> commands) const
 {
   bool success = true;
   PyGILState_STATE gilstate = PyGILState_Ensure();
@@ -701,7 +701,7 @@ bool MANTA::runPythonString(vector<string> commands)
   return success;
 }
 
-void MANTA::initializeMantaflow()
+void MANTA::initializeMantaflow() const
 {
   if (with_debug) {
     cout << "Fluid: Initializing Mantaflow framework" << endl;
@@ -776,46 +776,46 @@ void MANTA::initializeRNAMap(FluidModifierData *fmd)
     return;
   }
 
-  FluidDomainSettings *fds = fmd->domain;
-  bool is2D = (fds->solver_res == 2);
+  FluidDomainSettings &fds = *fmd->domain;
+  bool is2D = (fds.solver_res == 2);
 
   string borderCollisions;
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_LEFT) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_LEFT) == 0) {
     borderCollisions += "x";
   }
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_RIGHT) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_RIGHT) == 0) {
     borderCollisions += "X";
   }
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_FRONT) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_FRONT) == 0) {
     borderCollisions += "y";
   }
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_BACK) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_BACK) == 0) {
     borderCollisions += "Y";
   }
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_BOTTOM) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_BOTTOM) == 0) {
     borderCollisions += "z";
   }
-  if ((fds->border_collisions & FLUID_DOMAIN_BORDER_TOP) == 0) {
+  if ((fds.border_collisions & FLUID_DOMAIN_BORDER_TOP) == 0) {
     borderCollisions += "Z";
   }
 
   string particleTypesStr;
-  if (fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) {
+  if (fds.particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) {
     particleTypesStr += "PtypeSpray";
   }
-  if (fds->particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE) {
+  if (fds.particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE) {
     if (!particleTypesStr.empty()) {
       particleTypesStr += "|";
     }
     particleTypesStr += "PtypeBubble";
   }
-  if (fds->particle_type & FLUID_DOMAIN_PARTICLE_FOAM) {
+  if (fds.particle_type & FLUID_DOMAIN_PARTICLE_FOAM) {
     if (!particleTypesStr.empty()) {
       particleTypesStr += "|";
     }
     particleTypesStr += "PtypeFoam";
   }
-  if (fds->particle_type & FLUID_DOMAIN_PARTICLE_TRACER) {
+  if (fds.particle_type & FLUID_DOMAIN_PARTICLE_TRACER) {
     if (!particleTypesStr.empty()) {
       particleTypesStr += "|";
     }
@@ -828,81 +828,81 @@ void MANTA::initializeRNAMap(FluidModifierData *fmd)
   int particleTypes = (FLUID_DOMAIN_PARTICLE_SPRAY | FLUID_DOMAIN_PARTICLE_BUBBLE |
                        FLUID_DOMAIN_PARTICLE_FOAM | FLUID_DOMAIN_PARTICLE_TRACER);
 
-  string cacheDirectory(fds->cache_directory);
+  string cacheDirectory(fds.cache_directory);
 
-  float viscosity = fds->viscosity_base * pow(10.0f, -fds->viscosity_exponent);
-  float domainSize = std::max({fds->global_size[0], fds->global_size[1], fds->global_size[2]});
+  float viscosity = fds.viscosity_base * pow(10.0f, -fds.viscosity_exponent);
+  float domainSize = std::max({fds.global_size[0], fds.global_size[1], fds.global_size[2]});
 
   string vdbCompressionMethod = "Compression_None";
-  if (fds->openvdb_compression == VDB_COMPRESSION_NONE) {
+  if (fds.openvdb_compression == VDB_COMPRESSION_NONE) {
     vdbCompressionMethod = "Compression_None";
   }
-  else if (fds->openvdb_compression == VDB_COMPRESSION_ZIP) {
+  else if (fds.openvdb_compression == VDB_COMPRESSION_ZIP) {
     vdbCompressionMethod = "Compression_Zip";
   }
-  else if (fds->openvdb_compression == VDB_COMPRESSION_BLOSC) {
+  else if (fds.openvdb_compression == VDB_COMPRESSION_BLOSC) {
     vdbCompressionMethod = "Compression_Blosc";
   }
 
   string vdbPrecisionHalf = "Precision_Half";
-  if (fds->openvdb_data_depth == VDB_PRECISION_FULL_FLOAT) {
+  if (fds.openvdb_data_depth == VDB_PRECISION_FULL_FLOAT) {
     vdbPrecisionHalf = "Precision_Full";
   }
-  else if (fds->openvdb_data_depth == VDB_PRECISION_HALF_FLOAT) {
+  else if (fds.openvdb_data_depth == VDB_PRECISION_HALF_FLOAT) {
     vdbPrecisionHalf = "Precision_Half";
   }
-  else if (fds->openvdb_data_depth == VDB_PRECISION_MINI_FLOAT) {
+  else if (fds.openvdb_data_depth == VDB_PRECISION_MINI_FLOAT) {
     vdbPrecisionHalf = "Precision_Mini";
   }
 
-  mRNAMap["USING_SMOKE"] = getBooleanString(fds->type == FLUID_DOMAIN_TYPE_GAS);
-  mRNAMap["USING_LIQUID"] = getBooleanString(fds->type == FLUID_DOMAIN_TYPE_LIQUID);
-  mRNAMap["USING_COLORS"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_COLORS);
-  mRNAMap["USING_HEAT"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_HEAT);
-  mRNAMap["USING_FIRE"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_FIRE);
-  mRNAMap["USING_NOISE"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_NOISE);
-  mRNAMap["USING_OBSTACLE"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE);
-  mRNAMap["USING_GUIDING"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_GUIDE);
-  mRNAMap["USING_INVEL"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_INVEL);
-  mRNAMap["USING_OUTFLOW"] = getBooleanString(fds->active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW);
-  mRNAMap["USING_LOG_DISSOLVE"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_DISSOLVE_LOG);
-  mRNAMap["USING_DISSOLVE"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_DISSOLVE);
+  mRNAMap["USING_SMOKE"] = getBooleanString(fds.type == FLUID_DOMAIN_TYPE_GAS);
+  mRNAMap["USING_LIQUID"] = getBooleanString(fds.type == FLUID_DOMAIN_TYPE_LIQUID);
+  mRNAMap["USING_COLORS"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_COLORS);
+  mRNAMap["USING_HEAT"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_HEAT);
+  mRNAMap["USING_FIRE"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_FIRE);
+  mRNAMap["USING_NOISE"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_NOISE);
+  mRNAMap["USING_OBSTACLE"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE);
+  mRNAMap["USING_GUIDING"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_GUIDE);
+  mRNAMap["USING_INVEL"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_INVEL);
+  mRNAMap["USING_OUTFLOW"] = getBooleanString(fds.active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW);
+  mRNAMap["USING_LOG_DISSOLVE"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_DISSOLVE_LOG);
+  mRNAMap["USING_DISSOLVE"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_DISSOLVE);
   mRNAMap["DOMAIN_CLOSED"] = getBooleanString(borderCollisions.compare("") == 0);
-  mRNAMap["CACHE_RESUMABLE"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE);
-  mRNAMap["USING_ADAPTIVETIME"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_ADAPTIVE_TIME);
-  mRNAMap["USING_SPEEDVECTORS"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_SPEED_VECTORS);
-  mRNAMap["USING_FRACTIONS"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_FRACTIONS);
-  mRNAMap["DELETE_IN_OBSTACLE"] = getBooleanString(fds->flags & FLUID_DOMAIN_DELETE_IN_OBSTACLE);
-  mRNAMap["USING_DIFFUSION"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_DIFFUSION);
-  mRNAMap["USING_MESH"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_MESH);
-  mRNAMap["USING_IMPROVED_MESH"] = getBooleanString(fds->mesh_generator ==
+  mRNAMap["CACHE_RESUMABLE"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE);
+  mRNAMap["USING_ADAPTIVETIME"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_ADAPTIVE_TIME);
+  mRNAMap["USING_SPEEDVECTORS"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_SPEED_VECTORS);
+  mRNAMap["USING_FRACTIONS"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_FRACTIONS);
+  mRNAMap["DELETE_IN_OBSTACLE"] = getBooleanString(fds.flags & FLUID_DOMAIN_DELETE_IN_OBSTACLE);
+  mRNAMap["USING_DIFFUSION"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_DIFFUSION);
+  mRNAMap["USING_MESH"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_MESH);
+  mRNAMap["USING_IMPROVED_MESH"] = getBooleanString(fds.mesh_generator ==
                                                     FLUID_DOMAIN_MESH_IMPROVED);
-  mRNAMap["USING_SNDPARTS"] = getBooleanString(fds->particle_type & particleTypes);
-  mRNAMap["SNDPARTICLE_BOUNDARY_DELETE"] = getBooleanString(fds->sndparticle_boundary ==
+  mRNAMap["USING_SNDPARTS"] = getBooleanString(fds.particle_type & particleTypes);
+  mRNAMap["SNDPARTICLE_BOUNDARY_DELETE"] = getBooleanString(fds.sndparticle_boundary ==
                                                             SNDPARTICLE_BOUNDARY_DELETE);
-  mRNAMap["SNDPARTICLE_BOUNDARY_PUSHOUT"] = getBooleanString(fds->sndparticle_boundary ==
+  mRNAMap["SNDPARTICLE_BOUNDARY_PUSHOUT"] = getBooleanString(fds.sndparticle_boundary ==
                                                              SNDPARTICLE_BOUNDARY_PUSHOUT);
 
-  mRNAMap["SOLVER_DIM"] = to_string(fds->solver_res);
+  mRNAMap["SOLVER_DIM"] = to_string(fds.solver_res);
   mRNAMap["BOUND_CONDITIONS"] = borderCollisions;
-  mRNAMap["BOUNDARY_WIDTH"] = to_string(fds->boundary_width);
+  mRNAMap["BOUNDARY_WIDTH"] = to_string(fds.boundary_width);
   mRNAMap["RES"] = to_string(mMaxRes);
   mRNAMap["RESX"] = to_string(mResX);
   mRNAMap["RESY"] = (is2D) ? to_string(mResZ) : to_string(mResY);
   mRNAMap["RESZ"] = (is2D) ? to_string(1) : to_string(mResZ);
-  mRNAMap["TIME_SCALE"] = to_string(fds->time_scale);
-  mRNAMap["FRAME_LENGTH"] = to_string(fds->frame_length);
-  mRNAMap["CFL"] = to_string(fds->cfl_condition);
-  mRNAMap["DT"] = to_string(fds->dt);
-  mRNAMap["TIMESTEPS_MIN"] = to_string(fds->timesteps_minimum);
-  mRNAMap["TIMESTEPS_MAX"] = to_string(fds->timesteps_maximum);
-  mRNAMap["TIME_TOTAL"] = to_string(fds->time_total);
-  mRNAMap["TIME_PER_FRAME"] = to_string(fds->time_per_frame);
-  mRNAMap["VORTICITY"] = to_string(fds->vorticity);
-  mRNAMap["FLAME_VORTICITY"] = to_string(fds->flame_vorticity);
-  mRNAMap["NOISE_SCALE"] = to_string(fds->noise_scale);
-  mRNAMap["MESH_SCALE"] = to_string(fds->mesh_scale);
-  mRNAMap["PARTICLE_SCALE"] = to_string(fds->particle_scale);
+  mRNAMap["TIME_SCALE"] = to_string(fds.time_scale);
+  mRNAMap["FRAME_LENGTH"] = to_string(fds.frame_length);
+  mRNAMap["CFL"] = to_string(fds.cfl_condition);
+  mRNAMap["DT"] = to_string(fds.dt);
+  mRNAMap["TIMESTEPS_MIN"] = to_string(fds.timesteps_minimum);
+  mRNAMap["TIMESTEPS_MAX"] = to_string(fds.timesteps_maximum);
+  mRNAMap["TIME_TOTAL"] = to_string(fds.time_total);
+  mRNAMap["TIME_PER_FRAME"] = to_string(fds.time_per_frame);
+  mRNAMap["VORTICITY"] = to_string(fds.vorticity);
+  mRNAMap["FLAME_VORTICITY"] = to_string(fds.flame_vorticity);
+  mRNAMap["NOISE_SCALE"] = to_string(fds.noise_scale);
+  mRNAMap["MESH_SCALE"] = to_string(fds.mesh_scale);
+  mRNAMap["PARTICLE_SCALE"] = to_string(fds.particle_scale);
   mRNAMap["NOISE_RESX"] = to_string(mResXNoise);
   mRNAMap["NOISE_RESY"] = (is2D) ? to_string(mResZNoise) : to_string(mResYNoise);
   mRNAMap["NOISE_RESZ"] = (is2D) ? to_string(1) : to_string(mResZNoise);
@@ -915,84 +915,84 @@ void MANTA::initializeRNAMap(FluidModifierData *fmd)
   mRNAMap["GUIDING_RESX"] = to_string(mResGuiding[0]);
   mRNAMap["GUIDING_RESY"] = (is2D) ? to_string(mResGuiding[2]) : to_string(mResGuiding[1]);
   mRNAMap["GUIDING_RESZ"] = (is2D) ? to_string(1) : to_string(mResGuiding[2]);
-  mRNAMap["MIN_RESX"] = to_string(fds->res_min[0]);
-  mRNAMap["MIN_RESY"] = to_string(fds->res_min[1]);
-  mRNAMap["MIN_RESZ"] = to_string(fds->res_min[2]);
-  mRNAMap["BASE_RESX"] = to_string(fds->base_res[0]);
-  mRNAMap["BASE_RESY"] = to_string(fds->base_res[1]);
-  mRNAMap["BASE_RESZ"] = to_string(fds->base_res[2]);
-  mRNAMap["WLT_STR"] = to_string(fds->noise_strength);
-  mRNAMap["NOISE_POSSCALE"] = to_string(fds->noise_pos_scale);
-  mRNAMap["NOISE_TIMEANIM"] = to_string(fds->noise_time_anim);
-  mRNAMap["COLOR_R"] = to_string(fds->active_color[0]);
-  mRNAMap["COLOR_G"] = to_string(fds->active_color[1]);
-  mRNAMap["COLOR_B"] = to_string(fds->active_color[2]);
-  mRNAMap["BUOYANCY_ALPHA"] = to_string(fds->alpha);
-  mRNAMap["BUOYANCY_BETA"] = to_string(fds->beta);
-  mRNAMap["DISSOLVE_SPEED"] = to_string(fds->diss_speed);
-  mRNAMap["BURNING_RATE"] = to_string(fds->burning_rate);
-  mRNAMap["FLAME_SMOKE"] = to_string(fds->flame_smoke);
-  mRNAMap["IGNITION_TEMP"] = to_string(fds->flame_ignition);
-  mRNAMap["MAX_TEMP"] = to_string(fds->flame_max_temp);
-  mRNAMap["FLAME_SMOKE_COLOR_X"] = to_string(fds->flame_smoke_color[0]);
-  mRNAMap["FLAME_SMOKE_COLOR_Y"] = to_string(fds->flame_smoke_color[1]);
-  mRNAMap["FLAME_SMOKE_COLOR_Z"] = to_string(fds->flame_smoke_color[2]);
+  mRNAMap["MIN_RESX"] = to_string(fds.res_min[0]);
+  mRNAMap["MIN_RESY"] = to_string(fds.res_min[1]);
+  mRNAMap["MIN_RESZ"] = to_string(fds.res_min[2]);
+  mRNAMap["BASE_RESX"] = to_string(fds.base_res[0]);
+  mRNAMap["BASE_RESY"] = to_string(fds.base_res[1]);
+  mRNAMap["BASE_RESZ"] = to_string(fds.base_res[2]);
+  mRNAMap["WLT_STR"] = to_string(fds.noise_strength);
+  mRNAMap["NOISE_POSSCALE"] = to_string(fds.noise_pos_scale);
+  mRNAMap["NOISE_TIMEANIM"] = to_string(fds.noise_time_anim);
+  mRNAMap["COLOR_R"] = to_string(fds.active_color[0]);
+  mRNAMap["COLOR_G"] = to_string(fds.active_color[1]);
+  mRNAMap["COLOR_B"] = to_string(fds.active_color[2]);
+  mRNAMap["BUOYANCY_ALPHA"] = to_string(fds.alpha);
+  mRNAMap["BUOYANCY_BETA"] = to_string(fds.beta);
+  mRNAMap["DISSOLVE_SPEED"] = to_string(fds.diss_speed);
+  mRNAMap["BURNING_RATE"] = to_string(fds.burning_rate);
+  mRNAMap["FLAME_SMOKE"] = to_string(fds.flame_smoke);
+  mRNAMap["IGNITION_TEMP"] = to_string(fds.flame_ignition);
+  mRNAMap["MAX_TEMP"] = to_string(fds.flame_max_temp);
+  mRNAMap["FLAME_SMOKE_COLOR_X"] = to_string(fds.flame_smoke_color[0]);
+  mRNAMap["FLAME_SMOKE_COLOR_Y"] = to_string(fds.flame_smoke_color[1]);
+  mRNAMap["FLAME_SMOKE_COLOR_Z"] = to_string(fds.flame_smoke_color[2]);
   mRNAMap["CURRENT_FRAME"] = to_string(int(fmd->time));
-  mRNAMap["START_FRAME"] = to_string(fds->cache_frame_start);
-  mRNAMap["END_FRAME"] = to_string(fds->cache_frame_end);
-  mRNAMap["CACHE_DATA_FORMAT"] = getCacheFileEnding(fds->cache_data_format);
-  mRNAMap["CACHE_MESH_FORMAT"] = getCacheFileEnding(fds->cache_mesh_format);
-  mRNAMap["CACHE_NOISE_FORMAT"] = getCacheFileEnding(fds->cache_noise_format);
-  mRNAMap["CACHE_PARTICLE_FORMAT"] = getCacheFileEnding(fds->cache_particle_format);
-  mRNAMap["USING_APIC"] = getBooleanString(fds->simulation_method == FLUID_DOMAIN_METHOD_APIC);
-  mRNAMap["FLIP_RATIO"] = to_string(fds->flip_ratio);
-  mRNAMap["PARTICLE_RANDOMNESS"] = to_string(fds->particle_randomness);
-  mRNAMap["PARTICLE_NUMBER"] = to_string(fds->particle_number);
-  mRNAMap["PARTICLE_MINIMUM"] = to_string(fds->particle_minimum);
-  mRNAMap["PARTICLE_MAXIMUM"] = to_string(fds->particle_maximum);
-  mRNAMap["PARTICLE_RADIUS"] = to_string(fds->particle_radius);
-  mRNAMap["FRACTIONS_THRESHOLD"] = to_string(fds->fractions_threshold);
-  mRNAMap["FRACTIONS_DISTANCE"] = to_string(fds->fractions_distance);
-  mRNAMap["MESH_CONCAVE_UPPER"] = to_string(fds->mesh_concave_upper);
-  mRNAMap["MESH_CONCAVE_LOWER"] = to_string(fds->mesh_concave_lower);
-  mRNAMap["MESH_PARTICLE_RADIUS"] = to_string(fds->mesh_particle_radius);
-  mRNAMap["MESH_SMOOTHEN_POS"] = to_string(fds->mesh_smoothen_pos);
-  mRNAMap["MESH_SMOOTHEN_NEG"] = to_string(fds->mesh_smoothen_neg);
-  mRNAMap["PARTICLE_BAND_WIDTH"] = to_string(fds->particle_band_width);
-  mRNAMap["SNDPARTICLE_TAU_MIN_WC"] = to_string(fds->sndparticle_tau_min_wc);
-  mRNAMap["SNDPARTICLE_TAU_MAX_WC"] = to_string(fds->sndparticle_tau_max_wc);
-  mRNAMap["SNDPARTICLE_TAU_MIN_TA"] = to_string(fds->sndparticle_tau_min_ta);
-  mRNAMap["SNDPARTICLE_TAU_MAX_TA"] = to_string(fds->sndparticle_tau_max_ta);
-  mRNAMap["SNDPARTICLE_TAU_MIN_K"] = to_string(fds->sndparticle_tau_min_k);
-  mRNAMap["SNDPARTICLE_TAU_MAX_K"] = to_string(fds->sndparticle_tau_max_k);
-  mRNAMap["SNDPARTICLE_K_WC"] = to_string(fds->sndparticle_k_wc);
-  mRNAMap["SNDPARTICLE_K_TA"] = to_string(fds->sndparticle_k_ta);
-  mRNAMap["SNDPARTICLE_K_B"] = to_string(fds->sndparticle_k_b);
-  mRNAMap["SNDPARTICLE_K_D"] = to_string(fds->sndparticle_k_d);
-  mRNAMap["SNDPARTICLE_L_MIN"] = to_string(fds->sndparticle_l_min);
-  mRNAMap["SNDPARTICLE_L_MAX"] = to_string(fds->sndparticle_l_max);
-  mRNAMap["SNDPARTICLE_POTENTIAL_RADIUS"] = to_string(fds->sndparticle_potential_radius);
-  mRNAMap["SNDPARTICLE_UPDATE_RADIUS"] = to_string(fds->sndparticle_update_radius);
-  mRNAMap["LIQUID_SURFACE_TENSION"] = to_string(fds->surface_tension);
+  mRNAMap["START_FRAME"] = to_string(fds.cache_frame_start);
+  mRNAMap["END_FRAME"] = to_string(fds.cache_frame_end);
+  mRNAMap["CACHE_DATA_FORMAT"] = getCacheFileEnding(fds.cache_data_format);
+  mRNAMap["CACHE_MESH_FORMAT"] = getCacheFileEnding(fds.cache_mesh_format);
+  mRNAMap["CACHE_NOISE_FORMAT"] = getCacheFileEnding(fds.cache_noise_format);
+  mRNAMap["CACHE_PARTICLE_FORMAT"] = getCacheFileEnding(fds.cache_particle_format);
+  mRNAMap["USING_APIC"] = getBooleanString(fds.simulation_method == FLUID_DOMAIN_METHOD_APIC);
+  mRNAMap["FLIP_RATIO"] = to_string(fds.flip_ratio);
+  mRNAMap["PARTICLE_RANDOMNESS"] = to_string(fds.particle_randomness);
+  mRNAMap["PARTICLE_NUMBER"] = to_string(fds.particle_number);
+  mRNAMap["PARTICLE_MINIMUM"] = to_string(fds.particle_minimum);
+  mRNAMap["PARTICLE_MAXIMUM"] = to_string(fds.particle_maximum);
+  mRNAMap["PARTICLE_RADIUS"] = to_string(fds.particle_radius);
+  mRNAMap["FRACTIONS_THRESHOLD"] = to_string(fds.fractions_threshold);
+  mRNAMap["FRACTIONS_DISTANCE"] = to_string(fds.fractions_distance);
+  mRNAMap["MESH_CONCAVE_UPPER"] = to_string(fds.mesh_concave_upper);
+  mRNAMap["MESH_CONCAVE_LOWER"] = to_string(fds.mesh_concave_lower);
+  mRNAMap["MESH_PARTICLE_RADIUS"] = to_string(fds.mesh_particle_radius);
+  mRNAMap["MESH_SMOOTHEN_POS"] = to_string(fds.mesh_smoothen_pos);
+  mRNAMap["MESH_SMOOTHEN_NEG"] = to_string(fds.mesh_smoothen_neg);
+  mRNAMap["PARTICLE_BAND_WIDTH"] = to_string(fds.particle_band_width);
+  mRNAMap["SNDPARTICLE_TAU_MIN_WC"] = to_string(fds.sndparticle_tau_min_wc);
+  mRNAMap["SNDPARTICLE_TAU_MAX_WC"] = to_string(fds.sndparticle_tau_max_wc);
+  mRNAMap["SNDPARTICLE_TAU_MIN_TA"] = to_string(fds.sndparticle_tau_min_ta);
+  mRNAMap["SNDPARTICLE_TAU_MAX_TA"] = to_string(fds.sndparticle_tau_max_ta);
+  mRNAMap["SNDPARTICLE_TAU_MIN_K"] = to_string(fds.sndparticle_tau_min_k);
+  mRNAMap["SNDPARTICLE_TAU_MAX_K"] = to_string(fds.sndparticle_tau_max_k);
+  mRNAMap["SNDPARTICLE_K_WC"] = to_string(fds.sndparticle_k_wc);
+  mRNAMap["SNDPARTICLE_K_TA"] = to_string(fds.sndparticle_k_ta);
+  mRNAMap["SNDPARTICLE_K_B"] = to_string(fds.sndparticle_k_b);
+  mRNAMap["SNDPARTICLE_K_D"] = to_string(fds.sndparticle_k_d);
+  mRNAMap["SNDPARTICLE_L_MIN"] = to_string(fds.sndparticle_l_min);
+  mRNAMap["SNDPARTICLE_L_MAX"] = to_string(fds.sndparticle_l_max);
+  mRNAMap["SNDPARTICLE_POTENTIAL_RADIUS"] = to_string(fds.sndparticle_potential_radius);
+  mRNAMap["SNDPARTICLE_UPDATE_RADIUS"] = to_string(fds.sndparticle_update_radius);
+  mRNAMap["LIQUID_SURFACE_TENSION"] = to_string(fds.surface_tension);
   mRNAMap["FLUID_VISCOSITY"] = to_string(viscosity);
   mRNAMap["FLUID_DOMAIN_SIZE"] = to_string(domainSize);
-  mRNAMap["FLUID_DOMAIN_SIZE_X"] = to_string(fds->global_size[0]);
-  mRNAMap["FLUID_DOMAIN_SIZE_Y"] = to_string(fds->global_size[1]);
-  mRNAMap["FLUID_DOMAIN_SIZE_Z"] = to_string(fds->global_size[2]);
+  mRNAMap["FLUID_DOMAIN_SIZE_X"] = to_string(fds.global_size[0]);
+  mRNAMap["FLUID_DOMAIN_SIZE_Y"] = to_string(fds.global_size[1]);
+  mRNAMap["FLUID_DOMAIN_SIZE_Z"] = to_string(fds.global_size[2]);
   mRNAMap["SNDPARTICLE_TYPES"] = particleTypesStr;
-  mRNAMap["GUIDING_ALPHA"] = to_string(fds->guide_alpha);
-  mRNAMap["GUIDING_BETA"] = to_string(fds->guide_beta);
-  mRNAMap["GUIDING_FACTOR"] = to_string(fds->guide_vel_factor);
-  mRNAMap["GRAVITY_X"] = to_string(fds->gravity_final[0]);
-  mRNAMap["GRAVITY_Y"] = to_string(fds->gravity_final[1]);
-  mRNAMap["GRAVITY_Z"] = to_string(fds->gravity_final[2]);
+  mRNAMap["GUIDING_ALPHA"] = to_string(fds.guide_alpha);
+  mRNAMap["GUIDING_BETA"] = to_string(fds.guide_beta);
+  mRNAMap["GUIDING_FACTOR"] = to_string(fds.guide_vel_factor);
+  mRNAMap["GRAVITY_X"] = to_string(fds.gravity_final[0]);
+  mRNAMap["GRAVITY_Y"] = to_string(fds.gravity_final[1]);
+  mRNAMap["GRAVITY_Z"] = to_string(fds.gravity_final[2]);
   mRNAMap["CACHE_DIR"] = cacheDirectory;
   mRNAMap["COMPRESSION_OPENVDB"] = vdbCompressionMethod;
   mRNAMap["PRECISION_OPENVDB"] = vdbPrecisionHalf;
-  mRNAMap["CLIP_OPENVDB"] = to_string(fds->clipping);
-  mRNAMap["PP_PARTICLE_MAXIMUM"] = to_string(fds->sys_particle_maximum);
-  mRNAMap["USING_VISCOSITY"] = getBooleanString(fds->flags & FLUID_DOMAIN_USE_VISCOSITY);
-  mRNAMap["VISCOSITY_VALUE"] = to_string(fds->viscosity_value);
+  mRNAMap["CLIP_OPENVDB"] = to_string(fds.clipping);
+  mRNAMap["PP_PARTICLE_MAXIMUM"] = to_string(fds.sys_particle_maximum);
+  mRNAMap["USING_VISCOSITY"] = getBooleanString(fds.flags & FLUID_DOMAIN_USE_VISCOSITY);
+  mRNAMap["VISCOSITY_VALUE"] = to_string(fds.viscosity_value);
 
   /* Fluid object names. */
   mRNAMap["NAME_FLAGS"] = FLUID_NAME_FLAGS;
@@ -1217,13 +1217,13 @@ static string escapePath(string const &s)
   return result;
 }
 
-bool MANTA::writeConfiguration(FluidModifierData *fmd, int framenr)
+bool MANTA::writeConfiguration(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::writeConfiguration()" << endl;
   }
 
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings *fds = fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_CONFIG);
   string format = FLUID_DOMAIN_EXTENSION_UNI;
@@ -1259,7 +1259,7 @@ bool MANTA::writeConfiguration(FluidModifierData *fmd, int framenr)
   return (gzclose(gzf) == Z_OK);
 }
 
-bool MANTA::writeData(FluidModifierData *fmd, int framenr)
+bool MANTA::writeData(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::writeData()" << endl;
@@ -1267,11 +1267,11 @@ bool MANTA::writeData(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_DATA);
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
-  string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
+  string resumable_cache = !(fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
   if (mUsingSmoke) {
     ss.str("");
@@ -1288,7 +1288,7 @@ bool MANTA::writeData(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::writeNoise(FluidModifierData *fmd, int framenr)
+bool MANTA::writeNoise(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::writeNoise()" << endl;
@@ -1296,11 +1296,11 @@ bool MANTA::writeNoise(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_NOISE);
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
-  string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
+  string resumable_cache = !(fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
   if (mUsingSmoke && mUsingNoise) {
     ss.str("");
@@ -1311,13 +1311,13 @@ bool MANTA::writeNoise(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::readConfiguration(FluidModifierData *fmd, int framenr)
+bool MANTA::readConfiguration(FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::readConfiguration()" << endl;
   }
 
-  FluidDomainSettings *fds = fmd->domain;
+  FluidDomainSettings *fds = fmd.domain;
   float dummy;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_CONFIG);
@@ -1356,7 +1356,7 @@ bool MANTA::readConfiguration(FluidModifierData *fmd, int framenr)
   return (gzclose(gzf) == Z_OK);
 }
 
-bool MANTA::readData(FluidModifierData *fmd, int framenr, bool resumable)
+bool MANTA::readData(const FluidModifierData &fmd, int framenr, bool resumable)
 {
   if (with_debug) {
     cout << "MANTA::readData()" << endl;
@@ -1368,11 +1368,11 @@ bool MANTA::readData(FluidModifierData *fmd, int framenr, bool resumable)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
   bool result = true;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_DATA);
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
   string resumable_cache = (!resumable) ? "False" : "True";
 
   /* Sanity check: Are cache files present? */
@@ -1399,7 +1399,7 @@ bool MANTA::readData(FluidModifierData *fmd, int framenr, bool resumable)
   return result;
 }
 
-bool MANTA::readNoise(FluidModifierData *fmd, int framenr, bool resumable)
+bool MANTA::readNoise(const FluidModifierData &fmd, int framenr, bool resumable)
 {
   if (with_debug) {
     cout << "MANTA::readNoise()" << endl;
@@ -1411,14 +1411,14 @@ bool MANTA::readNoise(FluidModifierData *fmd, int framenr, bool resumable)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_NOISE);
   string resumable_cache = (!resumable) ? "False" : "True";
 
   /* Support older caches which had more granular file format control. */
-  char format = (!strcmp(fds->cache_id, FLUID_CACHE_VERSION)) ? fds->cache_data_format :
-                                                                fds->cache_noise_format;
+  char format = (!strcmp(fds.cache_id, FLUID_CACHE_VERSION)) ? fds.cache_data_format :
+                                                               fds.cache_noise_format;
   string volume_format = getCacheFileEnding(format);
 
   /* Sanity check: Are cache files present? */
@@ -1434,7 +1434,7 @@ bool MANTA::readNoise(FluidModifierData *fmd, int framenr, bool resumable)
   return (mNoiseFromFile = runPythonString(pythonCommands));
 }
 
-bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
+bool MANTA::readMesh(const FluidModifierData &fmd, int framenr)
 {
   if (with_debug) {
     cout << "MANTA::readMesh()" << endl;
@@ -1460,11 +1460,11 @@ bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_MESH);
-  string mesh_format = getCacheFileEnding(fds->cache_mesh_format);
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
+  string mesh_format = getCacheFileEnding(fds.cache_mesh_format);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
 
   /* Sanity check: Are cache files present? */
   if (!hasMesh(fmd, framenr)) {
@@ -1491,7 +1491,7 @@ bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
   return mMeshFromFile;
 }
 
-bool MANTA::readParticles(FluidModifierData *fmd, int framenr, bool resumable)
+bool MANTA::readParticles(const FluidModifierData &fmd, int framenr, bool resumable)
 {
   if (with_debug) {
     cout << "MANTA::readParticles()" << endl;
@@ -1506,14 +1506,14 @@ bool MANTA::readParticles(FluidModifierData *fmd, int framenr, bool resumable)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   string directory = getDirectory(fmd, FLUID_DOMAIN_DIR_PARTICLES);
   string resumable_cache = (!resumable) ? "False" : "True";
 
   /* Support older caches which had more granular file format control. */
-  char format = (!strcmp(fds->cache_id, FLUID_CACHE_VERSION)) ? fds->cache_data_format :
-                                                                fds->cache_particle_format;
+  char format = (!strcmp(fds.cache_id, FLUID_CACHE_VERSION)) ? fds.cache_data_format :
+                                                               fds.cache_particle_format;
   string volume_format = getCacheFileEnding(format);
 
   /* Sanity check: Are cache files present? */
@@ -1529,7 +1529,7 @@ bool MANTA::readParticles(FluidModifierData *fmd, int framenr, bool resumable)
   return (mParticlesFromFile = runPythonString(pythonCommands));
 }
 
-bool MANTA::readGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
+bool MANTA::readGuiding(const FluidModifierData *fmd, int framenr, bool sourceDomain) const
 {
   if (with_debug) {
     cout << "MANTA::readGuiding()" << endl;
@@ -1544,14 +1544,14 @@ bool MANTA::readGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd->domain;
 
-  string directory = (sourceDomain) ? getDirectory(fmd, FLUID_DOMAIN_DIR_DATA) :
-                                      getDirectory(fmd, FLUID_DOMAIN_DIR_GUIDE);
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
+  string directory = (sourceDomain) ? getDirectory(*fmd, FLUID_DOMAIN_DIR_DATA) :
+                                      getDirectory(*fmd, FLUID_DOMAIN_DIR_GUIDE);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
 
   /* Sanity check: Are cache files present? */
-  if (!hasGuiding(fmd, framenr, sourceDomain)) {
+  if (!hasGuiding(*fmd, framenr, sourceDomain)) {
     return false;
   }
 
@@ -1570,7 +1570,7 @@ bool MANTA::readGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::bakeData(FluidModifierData *fmd, int framenr)
+bool MANTA::bakeData(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::bakeData()" << endl;
@@ -1578,16 +1578,16 @@ bool MANTA::bakeData(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   char cacheDirData[FILE_MAX], cacheDirGuiding[FILE_MAX];
   cacheDirData[0] = '\0';
   cacheDirGuiding[0] = '\0';
 
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
 
-  BLI_path_join(cacheDirData, fds->cache_directory, FLUID_DOMAIN_DIR_DATA);
-  BLI_path_join(cacheDirGuiding, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
+  BLI_path_join(cacheDirData, fds.cache_directory, FLUID_DOMAIN_DIR_DATA);
+  BLI_path_join(cacheDirGuiding, fds.cache_directory, FLUID_DOMAIN_DIR_GUIDE);
   BLI_path_make_safe(cacheDirData);
   BLI_path_make_safe(cacheDirGuiding);
 
@@ -1599,7 +1599,7 @@ bool MANTA::bakeData(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::bakeNoise(FluidModifierData *fmd, int framenr)
+bool MANTA::bakeNoise(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::bakeNoise()" << endl;
@@ -1607,14 +1607,14 @@ bool MANTA::bakeNoise(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   char cacheDirNoise[FILE_MAX];
   cacheDirNoise[0] = '\0';
 
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
 
-  BLI_path_join(cacheDirNoise, fds->cache_directory, FLUID_DOMAIN_DIR_NOISE);
+  BLI_path_join(cacheDirNoise, fds.cache_directory, FLUID_DOMAIN_DIR_NOISE);
   BLI_path_make_safe(cacheDirNoise);
 
   ss.str("");
@@ -1625,7 +1625,7 @@ bool MANTA::bakeNoise(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::bakeMesh(FluidModifierData *fmd, int framenr)
+bool MANTA::bakeMesh(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::bakeMesh()" << endl;
@@ -1633,15 +1633,15 @@ bool MANTA::bakeMesh(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   char cacheDirMesh[FILE_MAX];
   cacheDirMesh[0] = '\0';
 
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
-  string mesh_format = getCacheFileEnding(fds->cache_mesh_format);
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
+  string mesh_format = getCacheFileEnding(fds.cache_mesh_format);
 
-  BLI_path_join(cacheDirMesh, fds->cache_directory, FLUID_DOMAIN_DIR_MESH);
+  BLI_path_join(cacheDirMesh, fds.cache_directory, FLUID_DOMAIN_DIR_MESH);
   BLI_path_make_safe(cacheDirMesh);
 
   ss.str("");
@@ -1652,7 +1652,7 @@ bool MANTA::bakeMesh(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::bakeParticles(FluidModifierData *fmd, int framenr)
+bool MANTA::bakeParticles(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::bakeParticles()" << endl;
@@ -1660,15 +1660,15 @@ bool MANTA::bakeParticles(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   char cacheDirParticles[FILE_MAX];
   cacheDirParticles[0] = '\0';
 
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
-  string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
+  string resumable_cache = !(fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
-  BLI_path_join(cacheDirParticles, fds->cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
+  BLI_path_join(cacheDirParticles, fds.cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
   BLI_path_make_safe(cacheDirParticles);
 
   ss.str("");
@@ -1679,7 +1679,7 @@ bool MANTA::bakeParticles(FluidModifierData *fmd, int framenr)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::bakeGuiding(FluidModifierData *fmd, int framenr)
+bool MANTA::bakeGuiding(const FluidModifierData &fmd, int framenr) const
 {
   if (with_debug) {
     cout << "MANTA::bakeGuiding()" << endl;
@@ -1687,15 +1687,15 @@ bool MANTA::bakeGuiding(FluidModifierData *fmd, int framenr)
 
   ostringstream ss;
   vector<string> pythonCommands;
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
   char cacheDirGuiding[FILE_MAX];
   cacheDirGuiding[0] = '\0';
 
-  string volume_format = getCacheFileEnding(fds->cache_data_format);
-  string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
+  string volume_format = getCacheFileEnding(fds.cache_data_format);
+  string resumable_cache = !(fds.flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
-  BLI_path_join(cacheDirGuiding, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
+  BLI_path_join(cacheDirGuiding, fds.cache_directory, FLUID_DOMAIN_DIR_GUIDE);
   BLI_path_make_safe(cacheDirGuiding);
 
   ss.str("");
@@ -1740,7 +1740,7 @@ bool MANTA::updateVariables(FluidModifierData *fmd)
   return runPythonString(pythonCommands);
 }
 
-bool MANTA::exportSmokeScript(FluidModifierData *fmd)
+bool MANTA::exportSmokeScript(FluidModifierData &fmd)
 {
   if (with_debug) {
     cout << "MANTA::exportSmokeScript()" << endl;
@@ -1749,23 +1749,23 @@ bool MANTA::exportSmokeScript(FluidModifierData *fmd)
   char cacheDir[FILE_MAX] = "\0";
   char cacheDirScript[FILE_MAX] = "\0";
 
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
-  BLI_path_join(cacheDir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
+  BLI_path_join(cacheDir, fds.cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
   BLI_path_make_safe(cacheDir);
   /* Create 'script' subdir if it does not exist already */
   BLI_dir_create_recursive(cacheDir);
   BLI_path_join(cacheDirScript, cacheDir, FLUID_DOMAIN_SMOKE_SCRIPT);
   BLI_path_make_safe(cacheDir);
 
-  bool noise = fds->flags & FLUID_DOMAIN_USE_NOISE;
-  bool heat = fds->active_fields & FLUID_DOMAIN_ACTIVE_HEAT;
-  bool colors = fds->active_fields & FLUID_DOMAIN_ACTIVE_COLORS;
-  bool fire = fds->active_fields & FLUID_DOMAIN_ACTIVE_FIRE;
-  bool obstacle = fds->active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE;
-  bool guiding = fds->active_fields & FLUID_DOMAIN_ACTIVE_GUIDE;
-  bool invel = fds->active_fields & FLUID_DOMAIN_ACTIVE_INVEL;
-  bool outflow = fds->active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW;
+  bool noise = fds.flags & FLUID_DOMAIN_USE_NOISE;
+  bool heat = fds.active_fields & FLUID_DOMAIN_ACTIVE_HEAT;
+  bool colors = fds.active_fields & FLUID_DOMAIN_ACTIVE_COLORS;
+  bool fire = fds.active_fields & FLUID_DOMAIN_ACTIVE_FIRE;
+  bool obstacle = fds.active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE;
+  bool guiding = fds.active_fields & FLUID_DOMAIN_ACTIVE_GUIDE;
+  bool invel = fds.active_fields & FLUID_DOMAIN_ACTIVE_INVEL;
+  bool outflow = fds.active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW;
 
   string manta_script;
 
@@ -1853,7 +1853,7 @@ bool MANTA::exportSmokeScript(FluidModifierData *fmd)
   manta_script += header_main + smoke_standalone + fluid_standalone;
 
   /* Fill in missing variables in script. */
-  string final_script = MANTA::parseScript(manta_script, fmd);
+  string final_script = MANTA::parseScript(manta_script, &fmd);
 
   /* Write script. */
   ofstream myfile;
@@ -1867,7 +1867,7 @@ bool MANTA::exportSmokeScript(FluidModifierData *fmd)
   return true;
 }
 
-bool MANTA::exportLiquidScript(FluidModifierData *fmd)
+bool MANTA::exportLiquidScript(FluidModifierData &fmd)
 {
   if (with_debug) {
     cout << "MANTA::exportLiquidScript()" << endl;
@@ -1876,26 +1876,26 @@ bool MANTA::exportLiquidScript(FluidModifierData *fmd)
   char cacheDir[FILE_MAX] = "\0";
   char cacheDirScript[FILE_MAX] = "\0";
 
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings &fds = *fmd.domain;
 
-  BLI_path_join(cacheDir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
+  BLI_path_join(cacheDir, fds.cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
   BLI_path_make_safe(cacheDir);
   /* Create 'script' subdir if it does not exist already */
   BLI_dir_create_recursive(cacheDir);
   BLI_path_join(cacheDirScript, cacheDir, FLUID_DOMAIN_LIQUID_SCRIPT);
   BLI_path_make_safe(cacheDirScript);
 
-  bool mesh = fds->flags & FLUID_DOMAIN_USE_MESH;
-  bool drops = fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY;
-  bool bubble = fds->particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE;
-  bool floater = fds->particle_type & FLUID_DOMAIN_PARTICLE_FOAM;
-  bool tracer = fds->particle_type & FLUID_DOMAIN_PARTICLE_TRACER;
-  bool obstacle = fds->active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE;
-  bool fractions = fds->flags & FLUID_DOMAIN_USE_FRACTIONS;
-  bool guiding = fds->active_fields & FLUID_DOMAIN_ACTIVE_GUIDE;
-  bool invel = fds->active_fields & FLUID_DOMAIN_ACTIVE_INVEL;
-  bool outflow = fds->active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW;
-  bool viscosity = fds->flags & FLUID_DOMAIN_USE_VISCOSITY;
+  bool mesh = fds.flags & FLUID_DOMAIN_USE_MESH;
+  bool drops = fds.particle_type & FLUID_DOMAIN_PARTICLE_SPRAY;
+  bool bubble = fds.particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE;
+  bool floater = fds.particle_type & FLUID_DOMAIN_PARTICLE_FOAM;
+  bool tracer = fds.particle_type & FLUID_DOMAIN_PARTICLE_TRACER;
+  bool obstacle = fds.active_fields & FLUID_DOMAIN_ACTIVE_OBSTACLE;
+  bool fractions = fds.flags & FLUID_DOMAIN_USE_FRACTIONS;
+  bool guiding = fds.active_fields & FLUID_DOMAIN_ACTIVE_GUIDE;
+  bool invel = fds.active_fields & FLUID_DOMAIN_ACTIVE_INVEL;
+  bool outflow = fds.active_fields & FLUID_DOMAIN_ACTIVE_OUTFLOW;
+  bool viscosity = fds.flags & FLUID_DOMAIN_USE_VISCOSITY;
 
   string manta_script;
 
@@ -1993,7 +1993,7 @@ bool MANTA::exportLiquidScript(FluidModifierData *fmd)
   manta_script += header_main + liquid_standalone + fluid_standalone;
 
   /* Fill in missing variables in script. */
-  string final_script = MANTA::parseScript(manta_script, fmd);
+  string final_script = MANTA::parseScript(manta_script, &fmd);
 
   /* Write script. */
   ofstream myfile;
@@ -2082,7 +2082,7 @@ static void *pyObjectToPointer(PyObject *inputObject)
   PyGILState_STATE gilstate = PyGILState_Ensure();
 
   PyObject *encoded = PyUnicode_AsUTF8String(inputObject);
-  char *result = PyBytes_AsString(encoded);
+  const char *result = PyBytes_AsString(encoded);
 
   Py_DECREF(inputObject);
 
@@ -2138,7 +2138,7 @@ template<class T> static T *getPointer(string pyObjectName, string pyFunctionNam
   return static_cast<T *>(pyObjectToPointer(callPythonFunction(pyObjectName, pyFunctionName)));
 }
 
-int MANTA::getFrame()
+int MANTA::getFrame() const
 {
   if (with_debug) {
     cout << "MANTA::getFrame()" << endl;
@@ -2151,7 +2151,7 @@ int MANTA::getFrame()
   return pyObjectToLong(callPythonFunction(solver, func, true));
 }
 
-float MANTA::getTimestep()
+float MANTA::getTimestep() const
 {
   if (with_debug) {
     cout << "MANTA::getTimestep()" << endl;
@@ -2164,15 +2164,15 @@ float MANTA::getTimestep()
   return (float)pyObjectToDouble(callPythonFunction(solver, func, true));
 }
 
-bool MANTA::needsRealloc(FluidModifierData *fmd)
+bool MANTA::needsRealloc(const FluidModifierData &fmd) const
 {
-  FluidDomainSettings *fds = fmd->domain;
-  return ((fds->res_max[0] - fds->res_min[0]) != mResX ||
-          (fds->res_max[1] - fds->res_min[1]) != mResY ||
-          (fds->res_max[2] - fds->res_min[2]) != mResZ);
+  const FluidDomainSettings &fds = *fmd.domain;
+  return ((fds.res_max[0] - fds.res_min[0]) != mResX ||
+          (fds.res_max[1] - fds.res_min[1]) != mResY ||
+          (fds.res_max[2] - fds.res_min[2]) != mResZ);
 }
 
-void MANTA::adaptTimestep()
+void MANTA::adaptTimestep() const
 {
   if (with_debug) {
     cout << "MANTA::adaptTimestep()" << endl;
@@ -2187,13 +2187,13 @@ void MANTA::adaptTimestep()
   runPythonString(pythonCommands);
 }
 
-void MANTA::updatePointers(FluidModifierData *fmd, bool flush)
+void MANTA::updatePointers(const FluidModifierData &fmd, bool flush)
 {
   if (with_debug) {
     cout << "MANTA::updatePointers()" << endl;
   }
 
-  FluidDomainSettings *fds = fmd->domain;
+  const FluidDomainSettings *fds = fmd.domain;
 
   bool liquid = !flush && (fds->type == FLUID_DOMAIN_TYPE_LIQUID);
   bool smoke = !flush && (fds->type == FLUID_DOMAIN_TYPE_GAS);
@@ -2328,16 +2328,16 @@ void MANTA::updatePointers(FluidModifierData *fmd, bool flush)
   mNoiseFromFile = false;
 }
 
-bool MANTA::hasConfig(FluidModifierData *fmd, int framenr)
+bool MANTA::hasConfig(const FluidModifierData &fmd, int framenr) const
 {
   string extension = FLUID_DOMAIN_EXTENSION_UNI;
   return BLI_exists(
       getFile(fmd, FLUID_DOMAIN_DIR_CONFIG, FLUID_NAME_CONFIG, extension, framenr).c_str());
 }
 
-bool MANTA::hasData(FluidModifierData *fmd, int framenr)
+bool MANTA::hasData(const FluidModifierData &fmd, int framenr) const
 {
-  string extension = getCacheFileEnding(fmd->domain->cache_data_format);
+  string extension = getCacheFileEnding(fmd.domain->cache_data_format);
   bool exists = BLI_exists(
       getFile(fmd, FLUID_DOMAIN_DIR_DATA, FLUID_NAME_DATA, extension, framenr).c_str());
 
@@ -2353,22 +2353,22 @@ bool MANTA::hasData(FluidModifierData *fmd, int framenr)
   return exists;
 }
 
-bool MANTA::hasNoise(FluidModifierData *fmd, int framenr)
+bool MANTA::hasNoise(const FluidModifierData &fmd, int framenr) const
 {
-  string extension = getCacheFileEnding(fmd->domain->cache_data_format);
+  string extension = getCacheFileEnding(fmd.domain->cache_data_format);
   bool exists = BLI_exists(
       getFile(fmd, FLUID_DOMAIN_DIR_NOISE, FLUID_NAME_NOISE, extension, framenr).c_str());
 
   /* Check single file naming. */
   if (!exists) {
-    extension = getCacheFileEnding(fmd->domain->cache_data_format);
+    extension = getCacheFileEnding(fmd.domain->cache_data_format);
     exists = BLI_exists(
         getFile(fmd, FLUID_DOMAIN_DIR_NOISE, FLUID_NAME_DENSITY_NOISE, extension, framenr)
             .c_str());
   }
   /* Check single file naming with deprecated extension. */
   if (!exists) {
-    extension = getCacheFileEnding(fmd->domain->cache_noise_format);
+    extension = getCacheFileEnding(fmd.domain->cache_noise_format);
     exists = BLI_exists(
         getFile(fmd, FLUID_DOMAIN_DIR_NOISE, FLUID_NAME_DENSITY_NOISE, extension, framenr)
             .c_str());
@@ -2380,9 +2380,9 @@ bool MANTA::hasNoise(FluidModifierData *fmd, int framenr)
   return exists;
 }
 
-bool MANTA::hasMesh(FluidModifierData *fmd, int framenr)
+bool MANTA::hasMesh(const FluidModifierData &fmd, int framenr) const
 {
-  string extension = getCacheFileEnding(fmd->domain->cache_mesh_format);
+  string extension = getCacheFileEnding(fmd.domain->cache_mesh_format);
   bool exists = BLI_exists(
       getFile(fmd, FLUID_DOMAIN_DIR_MESH, FLUID_NAME_MESH, extension, framenr).c_str());
 
@@ -2398,22 +2398,22 @@ bool MANTA::hasMesh(FluidModifierData *fmd, int framenr)
   return exists;
 }
 
-bool MANTA::hasParticles(FluidModifierData *fmd, int framenr)
+bool MANTA::hasParticles(const FluidModifierData &fmd, int framenr) const
 {
-  string extension = getCacheFileEnding(fmd->domain->cache_data_format);
+  string extension = getCacheFileEnding(fmd.domain->cache_data_format);
   bool exists = BLI_exists(
       getFile(fmd, FLUID_DOMAIN_DIR_PARTICLES, FLUID_NAME_PARTICLES, extension, framenr).c_str());
 
   /* Check single file naming. */
   if (!exists) {
-    extension = getCacheFileEnding(fmd->domain->cache_data_format);
+    extension = getCacheFileEnding(fmd.domain->cache_data_format);
     exists = BLI_exists(
         getFile(fmd, FLUID_DOMAIN_DIR_PARTICLES, FLUID_NAME_PP_PARTICLES, extension, framenr)
             .c_str());
   }
   /* Check single file naming with deprecated extension. */
   if (!exists) {
-    extension = getCacheFileEnding(fmd->domain->cache_particle_format);
+    extension = getCacheFileEnding(fmd.domain->cache_particle_format);
     exists = BLI_exists(
         getFile(fmd, FLUID_DOMAIN_DIR_PARTICLES, FLUID_NAME_PP_PARTICLES, extension, framenr)
             .c_str());
@@ -2425,11 +2425,11 @@ bool MANTA::hasParticles(FluidModifierData *fmd, int framenr)
   return exists;
 }
 
-bool MANTA::hasGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
+bool MANTA::hasGuiding(const FluidModifierData &fmd, int framenr, bool sourceDomain) const
 {
   string subdirectory = (sourceDomain) ? FLUID_DOMAIN_DIR_DATA : FLUID_DOMAIN_DIR_GUIDE;
   string filename = (sourceDomain) ? FLUID_NAME_DATA : FLUID_NAME_GUIDING;
-  string extension = getCacheFileEnding(fmd->domain->cache_data_format);
+  string extension = getCacheFileEnding(fmd.domain->cache_data_format);
   bool exists = BLI_exists(getFile(fmd, subdirectory, filename, extension, framenr).c_str());
 
   /* Check old file naming. */
@@ -2445,16 +2445,19 @@ bool MANTA::hasGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
   return exists;
 }
 
-string MANTA::getDirectory(FluidModifierData *fmd, string subdirectory)
+string MANTA::getDirectory(const FluidModifierData &fmd, string subdirectory) const
 {
   char directory[FILE_MAX];
-  BLI_path_join(directory, fmd->domain->cache_directory, subdirectory.c_str());
+  BLI_path_join(directory, fmd.domain->cache_directory, subdirectory.c_str());
   BLI_path_make_safe(directory);
   return directory;
 }
 
-string MANTA::getFile(
-    FluidModifierData *fmd, string subdirectory, string fname, string extension, int framenr)
+string MANTA::getFile(const FluidModifierData &fmd,
+                      string subdirectory,
+                      string fname,
+                      string extension,
+                      int framenr) const
 {
   char targetFile[FILE_MAX];
   string path = getDirectory(fmd, subdirectory);

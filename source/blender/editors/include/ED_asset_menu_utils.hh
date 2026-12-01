@@ -42,7 +42,7 @@ void draw_node_menu_for_catalog(const asset_system::AssetCatalogTreeItem &item,
                                 StringRefNull operator_id,
                                 StringRefNull menu_name,
                                 ui::Layout &layout);
-void draw_asset_menu_item(const asset_system::AssetRepresentation *asset,
+void draw_asset_menu_item(const asset_system::AssetRepresentation &asset,
                           StringRefNull opname,
                           wm::OpCallContext operator_call_context,
                           ui::Layout &layout);
@@ -54,7 +54,7 @@ void draw_asset_menu_item(const asset_system::AssetRepresentation *asset,
  *     and the layout will be grayed out in case the asset needs downloading. The passed icon
  *     represents the online asset status.
  */
-void draw_asset_menu_item(const asset_system::AssetRepresentation *asset,
+void draw_asset_menu_item(const asset_system::AssetRepresentation &asset,
                           ui::Layout &layout,
                           FunctionRef<void(ui::Layout &, BIFIconID)> draw_item_fn);
 

@@ -58,10 +58,10 @@ static int groupname_to_code(const char *group)
  * current relative path being read within the filelist root. The returned string needs freeing
  * with #MEM_delete().
  */
-char *current_relpath_append(const FileListReadJob *job_params, const char *filename)
+char *current_relpath_append(const FileListReadJob &job_params, const char *filename)
 {
-  char relbase[sizeof(job_params->cur_relbase)];
-  STRNCPY(relbase, job_params->cur_relbase);
+  char relbase[sizeof(job_params.cur_relbase)];
+  STRNCPY(relbase, job_params.cur_relbase);
 
   /* Early exit, nothing to join. */
   if (!relbase[0]) {
@@ -84,7 +84,7 @@ char *current_relpath_append(const FileListReadJob *job_params, const char *file
 /** \name Common callbacks.
  * \{ */
 
-bool filelist_checkdir_return_always_valid(const FileList * /*filelist*/,
+bool filelist_checkdir_return_always_valid(const FileList & /*filelist*/,
                                            char /*dirpath*/[FILE_MAX_LIBEXTRA],
                                            const bool /*do_change*/)
 {
@@ -105,7 +105,7 @@ static void parent_dir_until_exists_or_default_root(char *dir)
 #endif
 }
 
-bool filelist_checkdir_dir(const FileList * /*filelist*/,
+bool filelist_checkdir_dir(const FileList & /*filelist*/,
                            char dirpath[FILE_MAX_LIBEXTRA],
                            const bool do_change)
 {
@@ -120,7 +120,7 @@ bool filelist_checkdir_dir(const FileList * /*filelist*/,
   return is_valid;
 }
 
-bool filelist_checkdir_lib(const FileList * /*filelist*/,
+bool filelist_checkdir_lib(const FileList & /*filelist*/,
                            char dirpath[FILE_MAX_LIBEXTRA],
                            const bool do_change)
 {
@@ -148,19 +148,19 @@ bool filelist_checkdir_lib(const FileList * /*filelist*/,
 /**
  * \return True if new entries were added to the file list.
  */
-bool filelist_readjob_append_entries(FileListReadJob *job_params,
-                                     ListBaseT<FileListInternEntry> *from_entries,
+bool filelist_readjob_append_entries(FileListReadJob &job_params,
+                                     ListBaseT<FileListInternEntry> &from_entries,
                                      int from_entries_num)
 {
-  BLI_assert(from_entries->count() == from_entries_num);
+  BLI_assert(from_entries.count() == from_entries_num);
   if (from_entries_num <= 0) {
     return false;
   }
 
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
-  std::scoped_lock lock(job_params->lock);
-  BLI_movelisttolist(&filelist->filelist.entries, from_entries);
-  filelist->filelist.entries_num += from_entries_num;
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
+  std::scoped_lock lock(job_params.lock);
+  BLI_movelisttolist(&filelist.filelist.entries, &from_entries);
+  filelist.filelist.entries_num += from_entries_num;
 
   return true;
 }
@@ -241,7 +241,7 @@ static int filelist_add_userfonts(ListBaseT<FileListInternEntry> *entries)
 
 #endif
 
-static int filelist_readjob_list_dir(FileListReadJob *job_params,
+static int filelist_readjob_list_dir(const FileListReadJob &job_params,
                                      const char *root,
                                      ListBaseT<FileListInternEntry> *entries,
                                      const char *filter_glob,
@@ -278,7 +278,7 @@ static int filelist_readjob_list_dir(FileListReadJob *job_params,
       entry->st = files[i].s;
 
       BLI_path_join(full_path, root, files[i].relname);
-      char *target = full_path;
+      const char *target = full_path;
 
       /* Set initial file type and attributes. */
       entry->attributes = BLI_file_attributes(full_path);
@@ -329,7 +329,7 @@ static int filelist_readjob_list_dir(FileListReadJob *job_params,
         }
       }
 
-      filelist_entry_glob_tag(entry, filter_glob);
+      filelist_entry_glob_tag(*entry, filter_glob);
 
 #ifndef WIN32
       /* Set linux-style dot files hidden too. */
@@ -383,18 +383,18 @@ enum ListLibOptions {
 };
 ENUM_OPERATORS(ListLibOptions);
 
-static FileListInternEntry *filelist_readjob_list_lib_group_create(
-    const FileListReadJob *job_params, const int idcode, const char *group_name)
+static FileListInternEntry &filelist_readjob_list_lib_group_create(
+    const FileListReadJob &job_params, const int idcode, const char *group_name)
 {
-  FileListInternEntry *entry = MEM_new<FileListInternEntry>(__func__);
-  entry->relpath = current_relpath_append(job_params, group_name);
-  entry->typeflag |= FILE_TYPE_BLENDERLIB | FILE_TYPE_DIR;
-  entry->blentype = idcode;
+  FileListInternEntry &entry = *MEM_new<FileListInternEntry>(__func__);
+  entry.relpath = current_relpath_append(job_params, group_name);
+  entry.typeflag |= FILE_TYPE_BLENDERLIB | FILE_TYPE_DIR;
+  entry.blentype = idcode;
   return entry;
 }
 
 void filelist_readjob_list_lib_add_datablock(
-    FileListReadJob *job_params,
+    FileListReadJob &job_params,
     ListBaseT<FileListInternEntry> *entries,
     BLODataBlockInfo *datablock_info,
     const bool prefix_relpath_with_group_name,
@@ -402,33 +402,33 @@ void filelist_readjob_list_lib_add_datablock(
     const char *group_name,
     const std::optional<asset_system::OnlineAssetInfo> online_asset_info)
 {
-  FileListInternEntry *entry = MEM_new<FileListInternEntry>(__func__);
+  FileListInternEntry &entry = *MEM_new<FileListInternEntry>(__func__);
   if (prefix_relpath_with_group_name) {
     std::string datablock_path = StringRef(group_name) + SEP_STR + datablock_info->name;
-    entry->relpath = current_relpath_append(job_params, datablock_path.c_str());
+    entry.relpath = current_relpath_append(job_params, datablock_path.c_str());
   }
   else {
-    entry->relpath = current_relpath_append(job_params, datablock_info->name);
+    entry.relpath = current_relpath_append(job_params, datablock_info->name);
   }
-  entry->typeflag |= FILE_TYPE_BLENDERLIB;
+  entry.typeflag |= FILE_TYPE_BLENDERLIB;
   if (datablock_info) {
-    entry->blenderlib_has_no_preview = datablock_info->no_preview_found;
+    entry.blenderlib_has_no_preview = datablock_info->no_preview_found;
 
     if (datablock_info->name[0] == '.') {
-      entry->attributes |= FILE_ATTR_HIDDEN;
+      entry.attributes |= FILE_ATTR_HIDDEN;
     }
 
     if (datablock_info->asset_data) {
 
-      entry->typeflag |= FILE_TYPE_ASSET;
+      entry.typeflag |= FILE_TYPE_ASSET;
       if (online_asset_info) {
-        entry->typeflag |= FILE_TYPE_ASSET_ONLINE;
+        entry.typeflag |= FILE_TYPE_ASSET_ONLINE;
       }
 
-      if (job_params->load_asset_library) {
+      if (job_params.load_asset_library) {
         /* We never want to add assets directly to the "All" library, always add to the actually
          * containing one. */
-        BLI_assert((job_params->load_asset_library->library_type() != ASSET_LIBRARY_ALL));
+        BLI_assert((job_params.load_asset_library->library_type() != ASSET_LIBRARY_ALL));
 
         /* Take ownership over the asset data (shallow copies into unique_ptr managed memory) to
          * pass it on to the asset system. */
@@ -440,26 +440,26 @@ void filelist_readjob_list_lib_add_datablock(
         datablock_info->asset_data = metadata.get();
         datablock_info->free_asset_data = false;
 
-        entry->asset = online_asset_info ?
-                           job_params->load_asset_library->add_external_online_asset(
-                               entry->relpath,
-                               datablock_info->name,
-                               idcode,
-                               std::move(metadata),
-                               *online_asset_info) :
-                           job_params->load_asset_library->add_external_on_disk_asset(
-                               entry->relpath, datablock_info->name, idcode, std::move(metadata));
-        if (job_params->on_asset_added) {
-          (*job_params->on_asset_added)(*entry->get_asset());
+        entry.asset = online_asset_info ?
+                          job_params.load_asset_library->add_external_online_asset(
+                              entry.relpath,
+                              datablock_info->name,
+                              idcode,
+                              std::move(metadata),
+                              *online_asset_info) :
+                          job_params.load_asset_library->add_external_on_disk_asset(
+                              entry.relpath, datablock_info->name, idcode, std::move(metadata));
+        if (job_params.on_asset_added) {
+          (*job_params.on_asset_added)(*entry.get_asset());
         }
       }
     }
   }
-  entry->blentype = idcode;
-  BLI_addtail(entries, entry);
+  entry.blentype = idcode;
+  BLI_addtail(entries, &entry);
 }
 
-static void filelist_readjob_list_lib_add_datablocks(FileListReadJob *job_params,
+static void filelist_readjob_list_lib_add_datablocks(FileListReadJob &job_params,
                                                      ListBaseT<FileListInternEntry> *entries,
                                                      LinkNode *datablock_infos,
                                                      const bool prefix_relpath_with_group_name,
@@ -473,42 +473,42 @@ static void filelist_readjob_list_lib_add_datablocks(FileListReadJob *job_params
   }
 }
 
-static FileListInternEntry *filelist_readjob_list_lib_navigate_to_parent_entry_create(
-    const FileListReadJob *job_params)
+static FileListInternEntry &filelist_readjob_list_lib_navigate_to_parent_entry_create(
+    const FileListReadJob &job_params)
 {
-  FileListInternEntry *entry = MEM_new<FileListInternEntry>(__func__);
-  entry->relpath = current_relpath_append(job_params, FILENAME_PARENT);
-  entry->typeflag |= (FILE_TYPE_BLENDERLIB | FILE_TYPE_DIR);
+  FileListInternEntry &entry = *MEM_new<FileListInternEntry>(__func__);
+  entry.relpath = current_relpath_append(job_params, FILENAME_PARENT);
+  entry.typeflag |= (FILE_TYPE_BLENDERLIB | FILE_TYPE_DIR);
   return entry;
 }
 
 static void filelist_readjob_list_lib_add_from_indexer_entries(
-    FileListReadJob *job_params,
+    FileListReadJob &job_params,
     ListBaseT<FileListInternEntry> *entries,
-    const FileIndexerEntries *indexer_entries,
+    const FileIndexerEntries &indexer_entries,
     const bool prefix_relpath_with_group_name)
 {
-  for (const LinkNode *ln = indexer_entries->entries; ln; ln = ln->next) {
-    FileIndexerEntry *indexer_entry = static_cast<FileIndexerEntry *>(ln->link);
-    const char *group_name = BKE_idtype_idcode_to_name(indexer_entry->idcode);
+  for (const LinkNode *ln = indexer_entries.entries; ln; ln = ln->next) {
+    FileIndexerEntry &indexer_entry = *static_cast<FileIndexerEntry *>(ln->link);
+    const char *group_name = BKE_idtype_idcode_to_name(indexer_entry.idcode);
     filelist_readjob_list_lib_add_datablock(job_params,
                                             entries,
-                                            &indexer_entry->datablock_info,
+                                            &indexer_entry.datablock_info,
                                             prefix_relpath_with_group_name,
-                                            indexer_entry->idcode,
+                                            indexer_entry.idcode,
                                             group_name);
   }
 }
 
-static int filelist_readjob_list_lib_populate_from_index(FileListReadJob *job_params,
+static int filelist_readjob_list_lib_populate_from_index(FileListReadJob &job_params,
                                                          ListBaseT<FileListInternEntry> *entries,
                                                          const ListLibOptions options,
                                                          const int read_from_index,
-                                                         const FileIndexerEntries *indexer_entries)
+                                                         const FileIndexerEntries &indexer_entries)
 {
   int navigate_to_parent_len = 0;
   if (options & LIST_LIB_ADD_PARENT) {
-    FileListInternEntry *entry = filelist_readjob_list_lib_navigate_to_parent_entry_create(
+    FileListInternEntry *entry = &filelist_readjob_list_lib_navigate_to_parent_entry_create(
         job_params);
     BLI_addtail(entries, entry);
     navigate_to_parent_len = 1;
@@ -522,7 +522,7 @@ static int filelist_readjob_list_lib_populate_from_index(FileListReadJob *job_pa
  * \return The number of entries found if the \a root path points to a valid library file.
  *         Otherwise returns no value (#std::nullopt).
  */
-static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
+static std::optional<int> filelist_readjob_list_lib(FileListReadJob &job_params,
                                                     const char *root,
                                                     ListBaseT<FileListInternEntry> *entries,
                                                     const ListLibOptions options,
@@ -560,11 +560,11 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
   if (use_indexer) {
     int read_from_index = 0;
     eFileIndexerResult indexer_result = indexer_runtime->callbacks->read_index(
-        dir, &indexer_entries, &read_from_index, indexer_runtime->user_data);
+        dir, &indexer_entries, read_from_index, indexer_runtime->user_data);
     if (indexer_result == FILE_INDEXER_ENTRIES_LOADED) {
       int entries_read = filelist_readjob_list_lib_populate_from_index(
-          job_params, entries, options, read_from_index, &indexer_entries);
-      ED_file_indexer_entries_clear(&indexer_entries);
+          job_params, entries, options, read_from_index, indexer_entries);
+      ED_file_indexer_entries_clear(indexer_entries);
       return entries_read;
     }
   }
@@ -582,7 +582,7 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
    * the code clean and readable and not counting in a single variable. */
   int navigate_to_parent_len = 0;
   if (options & LIST_LIB_ADD_PARENT) {
-    FileListInternEntry *entry = filelist_readjob_list_lib_navigate_to_parent_entry_create(
+    FileListInternEntry *entry = &filelist_readjob_list_lib_navigate_to_parent_entry_create(
         job_params);
     BLI_addtail(entries, entry);
     navigate_to_parent_len = 1;
@@ -594,7 +594,7 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
   if (has_group) {
     const int idcode = groupname_to_code(group);
     LinkNode *datablock_infos = BLO_blendhandle_get_datablock_info(
-        libfiledata, idcode, options & LIST_LIB_ASSETS_ONLY, &datablock_len);
+        libfiledata, idcode, options & LIST_LIB_ASSETS_ONLY, datablock_len);
     filelist_readjob_list_lib_add_datablocks(
         job_params, entries, datablock_infos, false, idcode, group);
     BLO_datablock_info_linklist_free(datablock_infos);
@@ -607,19 +607,19 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
     for (LinkNode *ln = groups; ln; ln = ln->next) {
       const char *group_name = static_cast<char *>(ln->link);
       const int idcode = groupname_to_code(group_name);
-      FileListInternEntry *group_entry = filelist_readjob_list_lib_group_create(
+      FileListInternEntry *group_entry = &filelist_readjob_list_lib_group_create(
           job_params, idcode, group_name);
       BLI_addtail(entries, group_entry);
 
       if (options & LIST_LIB_RECURSIVE) {
         int group_datablock_len;
         LinkNode *group_datablock_infos = BLO_blendhandle_get_datablock_info(
-            libfiledata, idcode, options & LIST_LIB_ASSETS_ONLY, &group_datablock_len);
+            libfiledata, idcode, options & LIST_LIB_ASSETS_ONLY, group_datablock_len);
         filelist_readjob_list_lib_add_datablocks(
             job_params, entries, group_datablock_infos, true, idcode, group_name);
         if (use_indexer) {
           ED_file_indexer_entries_extend_from_datablock_infos(
-              &indexer_entries, group_datablock_infos, idcode);
+              indexer_entries, group_datablock_infos, idcode);
         }
         BLO_datablock_info_linklist_free(group_datablock_infos);
         datablock_len += group_datablock_len;
@@ -633,8 +633,8 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
 
   /* Update the index. */
   if (use_indexer) {
-    indexer_runtime->callbacks->update_index(dir, &indexer_entries, indexer_runtime->user_data);
-    ED_file_indexer_entries_clear(&indexer_entries);
+    indexer_runtime->callbacks->update_index(dir, indexer_entries, indexer_runtime->user_data);
+    ED_file_indexer_entries_clear(indexer_entries);
   }
 
   /* Return the number of items added to entries. */
@@ -645,7 +645,7 @@ static std::optional<int> filelist_readjob_list_lib(FileListReadJob *job_params,
 static bool filelist_readjob_should_recurse_into_entry(const int max_recursion,
                                                        const bool is_lib,
                                                        const int current_recursion_level,
-                                                       FileListInternEntry *entry)
+                                                       const FileListInternEntry &entry)
 {
   if (max_recursion == 0) {
     /* Recursive loading is disabled. */
@@ -658,20 +658,20 @@ static bool filelist_readjob_should_recurse_into_entry(const int max_recursion,
   /* Show entries when recursion is set to `Blend file` even when `current_recursion_level`
    * exceeds `max_recursion`. */
   if (!is_lib && (current_recursion_level >= max_recursion) &&
-      ((entry->typeflag & (FILE_TYPE_BLENDER | FILE_TYPE_BLENDER_BACKUP)) == 0))
+      ((entry.typeflag & (FILE_TYPE_BLENDER | FILE_TYPE_BLENDER_BACKUP)) == 0))
   {
     return false;
   }
-  if (entry->typeflag & FILE_TYPE_BLENDERLIB) {
+  if (entry.typeflag & FILE_TYPE_BLENDERLIB) {
     /* Libraries are already loaded recursively when recursive loaded is used. No need to add
      * them another time. This loading is done with the `LIST_LIB_RECURSIVE` option. */
     return false;
   }
-  if (!(entry->typeflag & FILE_TYPE_DIR)) {
+  if (!(entry.typeflag & FILE_TYPE_DIR)) {
     /* Cannot recurse into regular file entries. */
     return false;
   }
-  if (FILENAME_IS_CURRPAR(entry->relpath)) {
+  if (FILENAME_IS_CURRPAR(entry.relpath)) {
     /* Don't schedule go to parent entry, (`..`) */
     return false;
   }
@@ -680,47 +680,47 @@ static bool filelist_readjob_should_recurse_into_entry(const int max_recursion,
 }
 
 void filelist_readjob_recursive_dir_add_items(const bool do_lib,
-                                              FileListReadJob *job_params,
-                                              const bool *stop,
-                                              bool *do_update,
-                                              float *progress)
+                                              FileListReadJob &job_params,
+                                              const bool &stop,
+                                              bool &do_update,
+                                              float &progress)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
   ListBaseT<FileListInternEntry> entries = {nullptr};
   BLI_Stack *todo_dirs;
   TodoDir *td_dir;
   char dir[FILE_MAX_LIBEXTRA];
   char filter_glob[FILE_MAXFILE];
-  const char *root = filelist->filelist.root;
-  const int max_recursion = filelist->max_recursion;
+  const char *root = filelist.filelist.root;
+  const int max_recursion = filelist.max_recursion;
   int dirs_done_count = 0, dirs_todo_count = 1;
 
   /* The code below assumes the root ends in a slash. It's also not just the code below; weird
    * things happen when it doesn't end in a slash. Better to just enforce it. */
-  BLI_assert_msg(StringRef(filelist->filelist.root).endswith(SEP_STR), filelist->filelist.root);
+  BLI_assert_msg(StringRef(filelist.filelist.root).endswith(SEP_STR), filelist.filelist.root);
 
-  todo_dirs = BLI_stack_new(sizeof(*td_dir), __func__);
+  todo_dirs = &BLI_stack_new(sizeof(*td_dir), __func__);
   td_dir = static_cast<TodoDir *>(BLI_stack_push_r(todo_dirs));
   td_dir->level = 1;
 
-  STRNCPY(dir, filelist->filelist.root);
-  STRNCPY(filter_glob, filelist->filter_glob);
+  STRNCPY(dir, filelist.filelist.root);
+  STRNCPY(filter_glob, filelist.filter_glob);
 
-  BLI_path_abs(dir, job_params->main_filepath);
+  BLI_path_abs(dir, job_params.main_filepath);
   BLI_path_normalize_dir(dir);
   td_dir->dir = BLI_strdup(dir);
 
   /* Init the file indexer. */
   FileIndexer indexer_runtime{};
-  indexer_runtime.callbacks = filelist->indexer;
+  indexer_runtime.callbacks = filelist.indexer;
   if (indexer_runtime.callbacks->init_user_data) {
     indexer_runtime.user_data = indexer_runtime.callbacks->init_user_data(dir, sizeof(dir));
   }
 
-  while (!BLI_stack_is_empty(todo_dirs) && !(*stop)) {
+  while (!BLI_stack_is_empty(todo_dirs) && !(stop)) {
     int entries_num = 0;
 
-    char *subdir;
+    const char *subdir;
     char rel_subdir[FILE_MAX_LIBEXTRA];
     int recursion_level;
     bool skip_currpar;
@@ -743,7 +743,7 @@ void filelist_readjob_recursive_dir_add_items(const bool do_lib,
     BLI_path_rel(rel_subdir, root);
 
     /* Update the current relative base path within the filelist root. */
-    STRNCPY(job_params->cur_relbase, rel_subdir);
+    STRNCPY(job_params.cur_relbase, rel_subdir);
 
     bool is_lib = false;
     if (do_lib) {
@@ -759,7 +759,7 @@ void filelist_readjob_recursive_dir_add_items(const bool do_lib,
       }
       /* Only load assets when browsing an asset library. For normal file browsing we return all
        * entries. `FLF_ASSETS_ONLY` filter can be enabled/disabled by the user. */
-      if (job_params->load_asset_library) {
+      if (job_params.load_asset_library) {
         list_lib_options |= LIST_LIB_ASSETS_ONLY;
       }
       std::optional<int> lib_entries_num = filelist_readjob_list_lib(
@@ -776,24 +776,24 @@ void filelist_readjob_recursive_dir_add_items(const bool do_lib,
                                               &entries,
                                               filter_glob,
                                               do_lib,
-                                              job_params->main_filepath,
+                                              job_params.main_filepath,
                                               skip_currpar);
     }
 
     for (FileListInternEntry &entry : entries) {
       entry.uid = filelist_uid_generate(filelist);
       if (!entry.name) {
-        entry.name = fileentry_uiname(root, &entry, dir);
+        entry.name = fileentry_uiname(root, entry, dir);
       }
       entry.free_name = true;
 
       if (filelist_readjob_should_recurse_into_entry(
-              max_recursion, is_lib, recursion_level, &entry))
+              max_recursion, is_lib, recursion_level, entry))
       {
         /* We have a directory we want to list, add it to todo list!
          * Using #BLI_path_join works but isn't needed as `root` has a trailing slash. */
         BLI_string_join(dir, root, entry.relpath);
-        BLI_path_abs(dir, job_params->main_filepath);
+        BLI_path_abs(dir, job_params.main_filepath);
         BLI_path_normalize_dir(dir);
         td_dir = static_cast<TodoDir *>(BLI_stack_push_r(todo_dirs));
         td_dir->level = recursion_level + 1;
@@ -802,12 +802,12 @@ void filelist_readjob_recursive_dir_add_items(const bool do_lib,
       }
     }
 
-    if (filelist_readjob_append_entries(job_params, &entries, entries_num)) {
-      *do_update = true;
+    if (filelist_readjob_append_entries(job_params, entries, entries_num)) {
+      do_update = true;
     }
 
     dirs_done_count++;
-    *progress = float(dirs_done_count) / float(dirs_todo_count);
+    progress = float(dirs_done_count) / float(dirs_todo_count);
     MEM_delete(subdir);
   }
 
@@ -831,19 +831,19 @@ void filelist_readjob_recursive_dir_add_items(const bool do_lib,
 }
 
 void filelist_readjob_directories_and_libraries(const bool do_lib,
-                                                FileListReadJob *job_params,
-                                                const bool *stop,
-                                                bool *do_update,
-                                                float *progress)
+                                                FileListReadJob &job_params,
+                                                const bool &stop,
+                                                bool &do_update,
+                                                float &progress)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
 
   //  BLI_assert(filelist->filtered == nullptr);
-  BLI_assert(filelist->filelist.entries.is_empty() &&
-             (filelist->filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
+  BLI_assert(filelist.filelist.entries.is_empty() &&
+             (filelist.filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
 
   /* A valid, but empty directory from now. */
-  filelist->filelist.entries_num = 0;
+  filelist.filelist.entries_num = 0;
 
   filelist_readjob_recursive_dir_add_items(do_lib, job_params, stop, do_update, progress);
 }
@@ -857,25 +857,25 @@ void filelist_readjob_directories_and_libraries(const bool do_lib,
 /**
  * Load asset library data, which currently means loading the asset catalogs for the library.
  */
-void filelist_readjob_load_asset_library_data(FileListReadJob *job_params, bool *do_update)
+void filelist_readjob_load_asset_library_data(FileListReadJob &job_params, bool &do_update)
 {
-  BLI_assert(job_params->filelist->asset_library_ref);
+  BLI_assert(job_params.filelist->asset_library_ref);
 
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
-  *do_update = false;
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
+  do_update = false;
 
   /* See if loading is necessary (and then load). */
-  const bool is_force_reload = job_params->reload_asset_library;
-  if (!filelist->asset_library || is_force_reload) {
-    filelist->asset_library = AS_asset_library_load(job_params->current_main,
-                                                    *job_params->filelist->asset_library_ref);
-    job_params->reload_asset_library = false;
-    *do_update = true;
+  const bool is_force_reload = job_params.reload_asset_library;
+  if (!filelist.asset_library || is_force_reload) {
+    filelist.asset_library = AS_asset_library_load(job_params.current_main,
+                                                   *job_params.filelist->asset_library_ref);
+    job_params.reload_asset_library = false;
+    do_update = true;
   }
 
   /* Not really necessary for this function to do, but otherwise it's up to the caller, and can be
    * forgotten. */
-  job_params->load_asset_library = filelist->asset_library;
+  job_params.load_asset_library = filelist.asset_library;
 }
 
 /** \} */

@@ -14,31 +14,31 @@
 
 namespace blender::bke::subdiv {
 
-void stats_init(SubdivStats *stats)
+void stats_init(SubdivStats &stats)
 {
-  stats->topology_refiner_creation_time = 0.0;
-  stats->subdiv_to_mesh_time = 0.0;
-  stats->subdiv_to_mesh_geometry_time = 0.0;
-  stats->evaluator_creation_time = 0.0;
-  stats->evaluator_refine_time = 0.0;
-  stats->subdiv_to_ccg_time = 0.0;
-  stats->subdiv_to_ccg_elements_time = 0.0;
-  stats->topology_compare_time = 0.0;
+  stats.topology_refiner_creation_time = 0.0;
+  stats.subdiv_to_mesh_time = 0.0;
+  stats.subdiv_to_mesh_geometry_time = 0.0;
+  stats.evaluator_creation_time = 0.0;
+  stats.evaluator_refine_time = 0.0;
+  stats.subdiv_to_ccg_time = 0.0;
+  stats.subdiv_to_ccg_elements_time = 0.0;
+  stats.topology_compare_time = 0.0;
 }
 
-void stats_begin(SubdivStats *stats, StatsValue value)
+void stats_begin(SubdivStats &stats, StatsValue value)
 {
-  stats->begin_timestamp_[value] = BLI_time_now_seconds();
+  stats.begin_timestamp_[value] = BLI_time_now_seconds();
 }
 
-void stats_end(SubdivStats *stats, StatsValue value)
+void stats_end(SubdivStats &stats, StatsValue value)
 {
-  stats->values_[value] = BLI_time_now_seconds() - stats->begin_timestamp_[value];
+  stats.values_[value] = BLI_time_now_seconds() - stats.begin_timestamp_[value];
 }
 
-void stats_reset(SubdivStats *stats, StatsValue value)
+void stats_reset(SubdivStats &stats, StatsValue value)
 {
-  stats->values_[value] = 0.0;
+  stats.values_[value] = 0.0;
 }
 
 void stats_print(const SubdivStats *stats)

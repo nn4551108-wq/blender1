@@ -33,7 +33,7 @@ TEST(SDNAEncodeSubset, partial_subset_roundtrips)
 
   Array<bool> structs_to_write(sdna->structs.size(), false);
   for (const StringRefNull name : {"Object", "Mesh", "Scene", "Camera"}) {
-    const int struct_index = DNA_struct_find_index_without_alias(sdna, name);
+    const int struct_index = DNA_struct_find_index_without_alias(*sdna, name);
     ASSERT_GE(struct_index, 0);
     structs_to_write[struct_index] = true;
   }

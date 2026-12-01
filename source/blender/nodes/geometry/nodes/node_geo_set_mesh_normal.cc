@@ -79,7 +79,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       const fn::Field sharp_edge = params.extract_input<fn::Field<bool>>("Edge Sharpness"_ustr);
       const fn::Field sharp_face = params.extract_input<fn::Field<bool>>("Face Sharpness"_ustr);
       geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-        if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
+        if (const Mesh *mesh = geometry_set.get_mesh_for_write()) {
           /* Evaluate both fields before storing the result to avoid one attribute change
            * potentially affecting the other field evaluation. */
           const bke::MeshFieldContext edge_context(*mesh, bke::AttrDomain::Edge);
@@ -143,7 +143,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       const fn::Field custom_normal = params.extract_input<fn::Field<float3>>(
           "Custom Normal"_ustr);
       geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-        if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
+        if (const Mesh *mesh = geometry_set.get_mesh_for_write()) {
           const bke::AttrDomain domain = bke::AttrDomain(node.custom2);
           bke::try_capture_field_on_geometry(mesh->attributes_for_write(),
                                              bke::MeshFieldContext(*mesh, domain),
@@ -159,7 +159,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       const fn::Field custom_normal = params.extract_input<fn::Field<float3>>(
           "Custom Normal"_ustr);
       geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-        if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
+        if (const Mesh *mesh = geometry_set.get_mesh_for_write()) {
           const bke::MeshFieldContext context(*mesh, bke::AttrDomain::Corner);
           fn::FieldEvaluator evaluator(context, mesh->corners_num);
           Array<float3> corner_normals(mesh->corners_num);
@@ -224,7 +224,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSetMeshNormal"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetMeshNormal"_ustr);
   ntype.ui_name = "Set Mesh Normal";
   ntype.ui_description = "Store a normal vector for each mesh element";
   ntype.nclass = NODE_CLASS_GEOMETRY;

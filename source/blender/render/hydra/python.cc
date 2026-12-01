@@ -60,7 +60,7 @@ static PyObject *engine_create_func(PyObject * /*self*/, PyObject *args)
       engine = new FinalEngine(bl_engine, render_delegate_id);
     }
   }
-  catch (std::runtime_error &e) {
+  catch (const std::runtime_error &e) {
     CLOG_ERROR(LOG_HYDRA_RENDER, "%s", e.what());
   }
 
@@ -101,12 +101,12 @@ static PyObject *engine_update_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  Engine *engine = static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
+  Engine &engine = *static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
   Depsgraph *depsgraph = pyrna_to_pointer<Depsgraph>(pydepsgraph, RNA_Depsgraph);
   bContext *context = pyrna_to_pointer<bContext>(pycontext, RNA_Context);
 
-  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", engine);
-  engine->sync(depsgraph, context);
+  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", &engine);
+  engine.sync(depsgraph, context);
 
   Py_RETURN_NONE;
 }
@@ -122,13 +122,13 @@ static PyObject *engine_render_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  Engine *engine = static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
+  Engine &engine = *static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
 
-  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", engine);
+  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", &engine);
 
   /* Allow Blender to execute other Python scripts. */
   Py_BEGIN_ALLOW_THREADS;
-  engine->render();
+  engine.render();
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -147,14 +147,14 @@ static PyObject *engine_view_draw_func(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
 
-  ViewportEngine *engine = static_cast<ViewportEngine *>(PyLong_AsVoidPtr(pyengine));
+  ViewportEngine &engine = *static_cast<ViewportEngine *>(PyLong_AsVoidPtr(pyengine));
   bContext *context = pyrna_to_pointer<bContext>(pycontext, RNA_Context);
 
-  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", engine);
+  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p", &engine);
 
   /* Allow Blender to execute other Python scripts. */
   Py_BEGIN_ALLOW_THREADS;
-  engine->render(context);
+  engine.render(context);
   Py_END_ALLOW_THREADS;
 
   Py_RETURN_NONE;
@@ -194,10 +194,10 @@ static PyObject *engine_set_render_setting_func(PyObject * /*self*/, PyObject *a
     return nullptr;
   }
 
-  Engine *engine = static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
+  Engine &engine = *static_cast<Engine *>(PyLong_AsVoidPtr(pyengine));
 
-  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p: %s", engine, key);
-  engine->set_render_setting(key, get_setting_val(pyval));
+  CLOG_DEBUG(LOG_HYDRA_RENDER, "Engine %p: %s", &engine, key);
+  engine.set_render_setting(key, get_setting_val(pyval));
 
   Py_RETURN_NONE;
 }
@@ -215,7 +215,7 @@ static PyObject *cache_or_get_image_file_func(PyObject * /*self*/, PyObject *arg
     return nullptr;
   }
 
-  bContext *context = static_cast<bContext *>(PyLong_AsVoidPtr(pycontext));
+  const bContext *context = static_cast<bContext *>(PyLong_AsVoidPtr(pycontext));
   Image *image = static_cast<Image *>(PyLong_AsVoidPtr(pyimage));
 
   std::string image_path = io::hydra::cache_or_get_image_file(

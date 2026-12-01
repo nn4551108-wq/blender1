@@ -24,7 +24,7 @@ struct LibIDMainSortTestContext {
 
   LibIDMainSortTestContext()
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
   ~LibIDMainSortTestContext()
   {
@@ -62,19 +62,19 @@ TEST_F(LibIDMainSortTest, local_ids_1)
   EXPECT_EQ(ctx.bmain->name_map_global, nullptr);
 }
 
-static void change_lib(Main *bmain, ID *id, Library *lib)
+static void change_lib(Main *bmain, ID &id, Library *lib)
 {
-  if (id->lib == lib) {
+  if (id.lib == lib) {
     return;
   }
-  BKE_main_namemap_remove_id(*bmain, *id);
-  bke::id::id_lib_set(*id, lib);
-  BKE_main_namemap_get_unique_name(*bmain, *id, id->name + 2);
+  BKE_main_namemap_remove_id(*bmain, id);
+  bke::id::id_lib_set(id, lib);
+  BKE_main_namemap_get_unique_name(*bmain, id, id.name + 2);
 }
 
-static IDNewNameResult change_name(Main *bmain, ID *id, const char *name, const IDNewNameMode mode)
+static IDNewNameResult change_name(Main &bmain, ID &id, const char *name, const IDNewNameMode mode)
 {
-  return BKE_libblock_rename(*bmain, *id, name, mode);
+  return BKE_libblock_rename(bmain, id, name, mode);
 }
 
 TEST_F(LibIDMainSortTest, linked_ids_1)
@@ -88,22 +88,22 @@ TEST_F(LibIDMainSortTest, linked_ids_1)
   ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "OB_A"));
   ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "OB_B"));
 
-  change_lib(ctx.bmain, id_a, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_a, nullptr);
-  change_lib(ctx.bmain, id_b, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_lib(ctx.bmain, *id_a, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_a, nullptr);
+  change_lib(ctx.bmain, *id_b, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
   EXPECT_TRUE(ctx.bmain->objects.first_as<ID>() == id_c);
   EXPECT_TRUE(ctx.bmain->objects.last_as<ID>() == id_b);
   test_lib_id_main_sort_check_order({id_c, id_a, id_b});
 
-  change_lib(ctx.bmain, id_a, lib_b);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_a, nullptr);
+  change_lib(ctx.bmain, *id_a, lib_b);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_a, nullptr);
   EXPECT_TRUE(ctx.bmain->objects.first_as<ID>() == id_c);
   EXPECT_TRUE(ctx.bmain->objects.last_as<ID>() == id_a);
   test_lib_id_main_sort_check_order({id_c, id_b, id_a});
 
-  change_lib(ctx.bmain, id_b, lib_b);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_lib(ctx.bmain, *id_b, lib_b);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
   EXPECT_TRUE(ctx.bmain->objects.first_as<ID>() == id_c);
   EXPECT_TRUE(ctx.bmain->objects.last_as<ID>() == id_b);
   test_lib_id_main_sort_check_order({id_c, id_a, id_b});
@@ -130,7 +130,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_never)
   IDNewNameResult result;
 
   /* Rename to different root name. */
-  result = change_name(ctx.bmain, id_c, "OB_A", IDNewNameMode::RenameExistingNever);
+  result = change_name(*ctx.bmain, *id_c, "OB_A", IDNewNameMode::RenameExistingNever);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::RENAMED_COLLISION_ADJUSTED);
   //  EXPECT_EQ(result.other_id, id_a);  /* other_id purposely not looked-up currently. */
@@ -144,7 +144,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_never)
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
   /* Rename to same root name. */
-  result = change_name(ctx.bmain, id_c, "OB_A", IDNewNameMode::RenameExistingNever);
+  result = change_name(*ctx.bmain, *id_c, "OB_A", IDNewNameMode::RenameExistingNever);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::UNCHANGED_COLLISION);
   //  EXPECT_EQ(result.other_id, id_a);  /* other_id purposely not looked-up currently. */
@@ -185,7 +185,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_never)
                     "Wrong 'max length' name");
   /* Name too long, needs to be truncated. */
   STRNCPY(future_name, long_name);
-  change_name(ctx.bmain, id_a, future_name, IDNewNameMode::RenameExistingNever);
+  change_name(*ctx.bmain, *id_a, future_name, IDNewNameMode::RenameExistingNever);
   EXPECT_STREQ(id_a->name + 2, future_name);
   EXPECT_STREQ(future_name, long_name);
   EXPECT_TRUE(BKE_main_namemap_get_unique_name(*ctx.bmain, *id_c, future_name));
@@ -207,7 +207,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_always)
   IDNewNameResult result;
 
   /* Rename to different root name. */
-  result = change_name(ctx.bmain, id_c, "OB_A", IDNewNameMode::RenameExistingAlways);
+  result = change_name(*ctx.bmain, *id_c, "OB_A", IDNewNameMode::RenameExistingAlways);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::RENAMED_COLLISION_FORCED);
   EXPECT_EQ(result.other_id, id_a);
@@ -220,7 +220,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_always)
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
   /* Rename to same root name. */
-  result = change_name(ctx.bmain, id_a, "OB_A", IDNewNameMode::RenameExistingAlways);
+  result = change_name(*ctx.bmain, *id_a, "OB_A", IDNewNameMode::RenameExistingAlways);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::RENAMED_COLLISION_FORCED);
   EXPECT_EQ(result.other_id, id_c);
@@ -250,7 +250,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_same_root)
   IDNewNameResult result;
 
   /* Rename to different root name. */
-  result = change_name(ctx.bmain, id_c, "OB_A", IDNewNameMode::RenameExistingSameRoot);
+  result = change_name(*ctx.bmain, *id_c, "OB_A", IDNewNameMode::RenameExistingSameRoot);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::RENAMED_COLLISION_ADJUSTED);
   //  EXPECT_EQ(result.other_id, id_a);  /* other_id purposely not looked-up currently. */
@@ -264,7 +264,7 @@ TEST_F(LibIDMainUniqueNameTest, local_ids_rename_existing_same_root)
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
   /* Rename to same root name. */
-  result = change_name(ctx.bmain, id_c, "OB_A", IDNewNameMode::RenameExistingSameRoot);
+  result = change_name(*ctx.bmain, *id_c, "OB_A", IDNewNameMode::RenameExistingSameRoot);
 
   EXPECT_EQ(result.action, IDNewNameResult::Action::RENAMED_COLLISION_FORCED);
   EXPECT_EQ(result.other_id, id_a);
@@ -292,12 +292,12 @@ TEST_F(LibIDMainUniqueNameTest, linked_ids_1)
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  change_lib(ctx.bmain, id_a, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_a, nullptr);
-  change_lib(ctx.bmain, id_b, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_lib(ctx.bmain, *id_a, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_a, nullptr);
+  change_lib(ctx.bmain, *id_b, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
 
-  change_name(ctx.bmain, id_b, "OB_A", IDNewNameMode::RenameExistingNever);
+  change_name(*ctx.bmain, *id_b, "OB_A", IDNewNameMode::RenameExistingNever);
   EXPECT_STREQ(id_b->name + 2, "OB_A.001");
   EXPECT_STREQ(id_a->name + 2, "OB_A");
   EXPECT_TRUE(ctx.bmain->objects.first_as<ID>() == id_c);
@@ -306,9 +306,9 @@ TEST_F(LibIDMainUniqueNameTest, linked_ids_1)
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  change_lib(ctx.bmain, id_b, lib_b);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
-  change_name(ctx.bmain, id_b, "OB_A", IDNewNameMode::RenameExistingNever);
+  change_lib(ctx.bmain, *id_b, lib_b);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_name(*ctx.bmain, *id_b, "OB_A", IDNewNameMode::RenameExistingNever);
   EXPECT_STREQ(id_b->name + 2, "OB_A");
   EXPECT_STREQ(id_a->name + 2, "OB_A");
   EXPECT_TRUE(ctx.bmain->objects.first_as<ID>() == id_c);
@@ -320,14 +320,14 @@ TEST_F(LibIDMainUniqueNameTest, linked_ids_1)
   EXPECT_EQ(ctx.bmain->name_map_global, nullptr);
 }
 
-static void change_name_global(Main *bmain, ID *id, const char *name)
+static void change_name_global(Main &bmain, ID &id, const char *name)
 {
-  BKE_main_namemap_remove_id(*bmain, *id);
-  BLI_strncpy(id->name + 2, name, MAX_ID_NAME - 2);
+  BKE_main_namemap_remove_id(bmain, id);
+  BLI_strncpy(id.name + 2, name, MAX_ID_NAME - 2);
 
-  BKE_main_global_namemap_get_unique_name(*bmain, *id, id->name + 2);
+  BKE_main_global_namemap_get_unique_name(bmain, id, id.name + 2);
 
-  id_sort_by_name(&bmain->objects.cast<ID>(), id, nullptr);
+  id_sort_by_name(bmain.objects.cast<ID>(), &id, nullptr);
 }
 
 class LibIDMainGlobalUniqueNameTest : public BlenderGTestBase {};
@@ -345,12 +345,12 @@ TEST_F(LibIDMainGlobalUniqueNameTest, linked_ids_1)
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  change_lib(ctx.bmain, id_a, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_a, nullptr);
-  change_lib(ctx.bmain, id_b, lib_b);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_lib(ctx.bmain, *id_a, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_a, nullptr);
+  change_lib(ctx.bmain, *id_b, lib_b);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
 
-  change_name_global(ctx.bmain, id_b, "OB_A");
+  change_name_global(*ctx.bmain, *id_b, "OB_A");
   EXPECT_NE(ctx.bmain->name_map_global, nullptr);
   EXPECT_STREQ(id_b->name + 2, "OB_A.001");
   EXPECT_STREQ(id_a->name + 2, "OB_A");
@@ -360,13 +360,13 @@ TEST_F(LibIDMainGlobalUniqueNameTest, linked_ids_1)
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  change_lib(ctx.bmain, id_b, lib_a);
-  id_sort_by_name(&ctx.bmain->objects.cast<ID>(), id_b, nullptr);
-  change_name_global(ctx.bmain, id_b, "OB_C");
+  change_lib(ctx.bmain, *id_b, lib_a);
+  id_sort_by_name(ctx.bmain->objects.cast<ID>(), id_b, nullptr);
+  change_name_global(*ctx.bmain, *id_b, "OB_C");
   EXPECT_STREQ(id_b->name + 2, "OB_C.001");
   EXPECT_STREQ(id_a->name + 2, "OB_A");
   EXPECT_STREQ(id_c->name + 2, "OB_C");
-  change_name_global(ctx.bmain, id_a, "OB_C");
+  change_name_global(*ctx.bmain, *id_a, "OB_C");
   EXPECT_STREQ(id_b->name + 2, "OB_C.001");
   EXPECT_STREQ(id_a->name + 2, "OB_C.002");
   EXPECT_STREQ(id_c->name + 2, "OB_C");
@@ -376,7 +376,7 @@ TEST_F(LibIDMainGlobalUniqueNameTest, linked_ids_1)
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  change_name(ctx.bmain, id_b, "OB_C", IDNewNameMode::RenameExistingNever);
+  change_name(*ctx.bmain, *id_b, "OB_C", IDNewNameMode::RenameExistingNever);
   EXPECT_STREQ(id_b->name + 2, "OB_C");
   EXPECT_STREQ(id_a->name + 2, "OB_C.002");
   EXPECT_STREQ(id_c->name + 2, "OB_C");
@@ -402,11 +402,11 @@ TEST_F(LibIDMainUniqueNameTest, ids_sorted_by_default)
   EXPECT_EQ(ctx.bmain->name_map_global, nullptr);
 }
 
-static ID *add_id_in_library(Main *bmain, const char *name, Library *lib)
+static ID &add_id_in_library(Main &bmain, const char *name, Library *lib)
 {
-  ID *id = static_cast<ID *>(BKE_id_new(bmain, ID_OB, name));
-  change_lib(bmain, id, lib);
-  id_sort_by_name(&bmain->objects.cast<ID>(), id, nullptr);
+  ID &id = *static_cast<ID *>(BKE_id_new(&bmain, ID_OB, name));
+  change_lib(&bmain, id, lib);
+  id_sort_by_name(bmain.objects.cast<ID>(), &id, nullptr);
   return id;
 }
 
@@ -420,9 +420,9 @@ TEST_F(LibIDMainUniqueNameTest, ids_sorted_by_default_with_libraries)
   ID *id_foo = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
   ID *id_bar = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Bar"));
 
-  ID *id_l1c = add_id_in_library(ctx.bmain, "C", lib_one);
-  ID *id_l2b = add_id_in_library(ctx.bmain, "B", lib_two);
-  ID *id_l1a = add_id_in_library(ctx.bmain, "A", lib_one);
+  ID *id_l1c = &add_id_in_library(*ctx.bmain, "C", lib_one);
+  ID *id_l2b = &add_id_in_library(*ctx.bmain, "B", lib_two);
+  ID *id_l1a = &add_id_in_library(*ctx.bmain, "A", lib_one);
 
   ID *id_baz = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Baz"));
   ID *id_yes = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Yes"));
@@ -469,13 +469,13 @@ TEST_F(LibIDMainUniqueNameTest, name_too_long_handling)
   BLI_STATIC_ASSERT(std::string::traits_type::length(name_c) < MAX_ID_NAME - 2,
                     "Wrong 'max length' name");
 
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_a));
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_b));
-  ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_c));
+  ID &id_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_a));
+  ID &id_b = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_b));
+  ID &id_c = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, name_c));
 
-  EXPECT_STREQ(BKE_id_name(*id_a), name_a_shorten);
-  EXPECT_STREQ(BKE_id_name(*id_b), name_b_shorten);
-  EXPECT_STREQ(BKE_id_name(*id_c), name_c); /* Unchanged */
+  EXPECT_STREQ(BKE_id_name(id_a), name_a_shorten);
+  EXPECT_STREQ(BKE_id_name(id_b), name_b_shorten);
+  EXPECT_STREQ(BKE_id_name(id_c), name_c); /* Unchanged */
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -489,17 +489,17 @@ TEST_F(LibIDMainUniqueNameTest, create_equivalent_numeric_suffixes)
   /* Create names where many of their numeric suffixes are
    * the same number, yet the names are different and thus
    * should be allowed as-is. */
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.000"));
-  ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.003"));
-  ID *id_d = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.3"));
-  ID *id_e = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.0"));
-  ID *id_f = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo."));
-  ID *id_g = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.0123"));
-  ID *id_h = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  ID *id_i = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.."));
-  ID *id_j = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo..001"));
-  ID *id_k = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo..000"));
+  const ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
+  const ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.000"));
+  const ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.003"));
+  const ID *id_d = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.3"));
+  const ID *id_e = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.0"));
+  const ID *id_f = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo."));
+  const ID *id_g = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.0123"));
+  const ID *id_h = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  const ID *id_i = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.."));
+  const ID *id_j = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo..001"));
+  const ID *id_k = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo..000"));
 
   EXPECT_STREQ(id_a->name + 2, "Foo.123");
   EXPECT_STREQ(id_b->name + 2, "Foo.000");
@@ -552,17 +552,17 @@ TEST_F(LibIDMainUniqueNameTest, re_create_equivalent_numeric_suffixes)
   /* Create names where many of their numeric suffixes are
    * the same number, yet the names are different and thus
    * should be allowed as-is. */
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
+  ID &id_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
   ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.001"));
   ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.01"));
   ID *id_d = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.1"));
-  ID *id_e = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  ID &id_e = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
 
-  EXPECT_STREQ(BKE_id_name(*id_a), "Foo.123");
+  EXPECT_STREQ(BKE_id_name(id_a), "Foo.123");
   EXPECT_STREQ(BKE_id_name(*id_b), "Foo.001");
   EXPECT_STREQ(BKE_id_name(*id_c), "Foo.01");
   EXPECT_STREQ(BKE_id_name(*id_d), "Foo.1");
-  EXPECT_STREQ(BKE_id_name(*id_e), "Foo");
+  EXPECT_STREQ(BKE_id_name(id_e), "Foo");
 
   /* Deleting 'Foo.1' will _not_ mark number `1` as available, since its internal multi-usages
    * counter will still be at `2`, for the 'Foo.01' and 'Foo.001' IDs still present.
@@ -600,13 +600,13 @@ TEST_F(LibIDMainUniqueNameTest, zero_suffix_is_never_assigned)
 
   /* Creating these should assign 002 to the first one, but the next
    * ones should start numbers starting from 1: 001 and 003. */
-  ID *id_002 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
-  ID *id_001 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
-  ID *id_003 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
+  const ID &id_002 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
+  const ID &id_001 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
+  const ID &id_003 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.002"));
 
-  EXPECT_STREQ(id_002->name + 2, "Foo.002");
-  EXPECT_STREQ(id_001->name + 2, "Foo.001");
-  EXPECT_STREQ(id_003->name + 2, "Foo.003");
+  EXPECT_STREQ(id_002.name + 2, "Foo.002");
+  EXPECT_STREQ(id_001.name + 2, "Foo.001");
+  EXPECT_STREQ(id_003.name + 2, "Foo.003");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -618,10 +618,10 @@ TEST_F(LibIDMainUniqueNameTest, remove_after_dup_get_original_name)
   LibIDMainSortTestContext ctx;
 
   ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  const ID &id_b = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
 
   EXPECT_STREQ(id_a->name + 2, "Foo");
-  EXPECT_STREQ(id_b->name + 2, "Foo.001");
+  EXPECT_STREQ(id_b.name + 2, "Foo.001");
   BKE_id_free(ctx.bmain, id_a);
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
@@ -660,18 +660,18 @@ TEST_F(LibIDMainUniqueNameTest, name_number_suffix_assignment)
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
   /* Create objects again; they should get suffixes that were just freed up. */
-  ID *id_010 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  EXPECT_STREQ(id_010->name + 2, "Foo.010");
-  ID *id_020 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
-  EXPECT_STREQ(id_020->name + 2, "Foo.020");
+  const ID &id_010 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  EXPECT_STREQ(id_010.name + 2, "Foo.010");
+  const ID &id_020 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.123"));
+  EXPECT_STREQ(id_020.name + 2, "Foo.020");
   /* Suffixes >1k do not get the "use the most proper free one" treatment. */
-  ID *id_2000 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.2000"));
-  EXPECT_STREQ(id_2000->name + 2, "Foo.2000");
+  const ID &id_2000 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.2000"));
+  EXPECT_STREQ(id_2000.name + 2, "Foo.2000");
   /* But smaller than 1k suffixes do get proper empty spots. */
-  ID *id_030 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  EXPECT_STREQ(id_030->name + 2, "Foo.030");
-  ID *id_600 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  EXPECT_STREQ(id_600->name + 2, "Foo.600");
+  const ID &id_030 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  EXPECT_STREQ(id_030.name + 2, "Foo.030");
+  const ID &id_600 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  EXPECT_STREQ(id_600.name + 2, "Foo.600");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -679,8 +679,8 @@ TEST_F(LibIDMainUniqueNameTest, name_number_suffix_assignment)
   ID *id_max = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.999999999"));
   EXPECT_STREQ(id_max->name + 2, "Foo.999999999");
   /* Try with max. possible suffix again: will assign free suffix under 1k. */
-  ID *id_max1 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.999999999"));
-  EXPECT_STREQ(id_max1->name + 2, "Foo.601");
+  const ID &id_max1 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.999999999"));
+  EXPECT_STREQ(id_max1.name + 2, "Foo.601");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -698,12 +698,12 @@ TEST_F(LibIDMainUniqueNameTest, name_number_suffix_assignment)
    * NOTE: The random 3-digits suffix added to the base name is expected to be stable, as the
    * requested base name remains the same. This is why the added numeric suffixes can be predicted
    * here. */
-  ID *id_foo_001_178 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  EXPECT_STREQ(BKE_id_name(*id_foo_001_178), "Foo_001.178");
-  ID *id_foo_001_179 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.2000"));
-  EXPECT_STREQ(BKE_id_name(*id_foo_001_179), "Foo_001.179");
-  ID *id_foo_001_180 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.999999999"));
-  EXPECT_STREQ(BKE_id_name(*id_foo_001_180), "Foo_001.180");
+  ID &id_foo_001_178 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  EXPECT_STREQ(BKE_id_name(id_foo_001_178), "Foo_001.178");
+  ID &id_foo_001_179 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.2000"));
+  EXPECT_STREQ(BKE_id_name(id_foo_001_179), "Foo_001.179");
+  ID &id_foo_001_180 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo.999999999"));
+  EXPECT_STREQ(BKE_id_name(id_foo_001_180), "Foo_001.180");
 
   /* Longer names will be shortened, when no more numeric suffixes are available. */
   for (int i = 0; i < total_object_count; ++i) {
@@ -713,10 +713,10 @@ TEST_F(LibIDMainUniqueNameTest, name_number_suffix_assignment)
   id_max = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "ALongerName.999999999"));
   EXPECT_STREQ(BKE_id_name(*id_max), "ALongerName.999999999");
 
-  ID *id_alongernam = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "ALongerName"));
-  EXPECT_STREQ(BKE_id_name(*id_alongernam), "ALongerNam");
-  ID *id_alongernam001 = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "ALongerName"));
-  EXPECT_STREQ(BKE_id_name(*id_alongernam001), "ALongerNam.001");
+  ID &id_alongernam = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "ALongerName"));
+  EXPECT_STREQ(BKE_id_name(id_alongernam), "ALongerNam");
+  ID &id_alongernam001 = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "ALongerName"));
+  EXPECT_STREQ(BKE_id_name(id_alongernam001), "ALongerNam.001");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -727,24 +727,24 @@ TEST_F(LibIDMainUniqueNameTest, renames_with_duplicates)
 {
   LibIDMainSortTestContext ctx;
 
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Bar"));
+  ID &id_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  ID &id_b = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  ID &id_c = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Bar"));
 
-  EXPECT_STREQ(id_a->name + 2, "Foo");
-  EXPECT_STREQ(id_b->name + 2, "Foo.001");
-  EXPECT_STREQ(id_c->name + 2, "Bar");
+  EXPECT_STREQ(id_a.name + 2, "Foo");
+  EXPECT_STREQ(id_b.name + 2, "Foo.001");
+  EXPECT_STREQ(id_c.name + 2, "Bar");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
-  BKE_libblock_rename(*ctx.bmain, *id_a, "Foo.002");
-  EXPECT_STREQ(id_a->name + 2, "Foo.002");
-  BKE_libblock_rename(*ctx.bmain, *id_b, "Bar");
-  EXPECT_STREQ(id_b->name + 2, "Bar.001");
-  BKE_libblock_rename(*ctx.bmain, *id_c, "Foo");
-  EXPECT_STREQ(id_c->name + 2, "Foo");
-  BKE_libblock_rename(*ctx.bmain, *id_b, "Bar");
-  EXPECT_STREQ(id_b->name + 2, "Bar");
+  BKE_libblock_rename(*ctx.bmain, id_a, "Foo.002");
+  EXPECT_STREQ(id_a.name + 2, "Foo.002");
+  BKE_libblock_rename(*ctx.bmain, id_b, "Bar");
+  EXPECT_STREQ(id_b.name + 2, "Bar.001");
+  BKE_libblock_rename(*ctx.bmain, id_c, "Foo");
+  EXPECT_STREQ(id_c.name + 2, "Foo");
+  BKE_libblock_rename(*ctx.bmain, id_b, "Bar");
+  EXPECT_STREQ(id_b.name + 2, "Bar");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -755,13 +755,13 @@ TEST_F(LibIDMainUniqueNameTest, names_are_unique_per_id_type)
 {
   LibIDMainSortTestContext ctx;
 
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_CA, "Foo"));
-  ID *id_c = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  const ID &id_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
+  const ID &id_b = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_CA, "Foo"));
+  const ID &id_c = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "Foo"));
 
-  EXPECT_STREQ(id_a->name + 2, "Foo");
-  EXPECT_STREQ(id_b->name + 2, "Foo"); /* Different types (OB & CA) can have the same name. */
-  EXPECT_STREQ(id_c->name + 2, "Foo.001");
+  EXPECT_STREQ(id_a.name + 2, "Foo");
+  EXPECT_STREQ(id_b.name + 2, "Foo"); /* Different types (OB & CA) can have the same name. */
+  EXPECT_STREQ(id_c.name + 2, "Foo.001");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -774,11 +774,11 @@ TEST_F(LibIDMainUniqueNameTest, name_huge_number_suffix)
 
   /* Use numeric suffix that is really large: should come through
    * fine, since no duplicates with other names. */
-  ID *id_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "SuperLong.1234567890"));
-  EXPECT_STREQ(id_a->name + 2, "SuperLong.1234567890");
+  const ID &id_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "SuperLong.1234567890"));
+  EXPECT_STREQ(id_a.name + 2, "SuperLong.1234567890");
   /* Now create with the same name again: should get 001 suffix. */
-  ID *id_b = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "SuperLong.1234567890"));
-  EXPECT_STREQ(id_b->name + 2, "SuperLong.001");
+  const ID &id_b = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_OB, "SuperLong.1234567890"));
+  EXPECT_STREQ(id_b.name + 2, "SuperLong.001");
 
   EXPECT_TRUE(BKE_main_namemap_validate(*ctx.bmain));
 
@@ -792,15 +792,15 @@ TEST_F(LibIDMakeLocalTest, brush)
   LibIDMainSortTestContext ctx;
 
   Library *lib_a = static_cast<Library *>(BKE_id_new(ctx.bmain, ID_LI, "LI_A"));
-  ID *br_a = static_cast<ID *>(BKE_id_new(ctx.bmain, ID_BR, "BR_A"));
+  ID &br_a = *static_cast<ID *>(BKE_id_new(ctx.bmain, ID_BR, "BR_A"));
 
   change_lib(ctx.bmain, br_a, lib_a);
 
-  EXPECT_TRUE(BKE_lib_id_make_local(ctx.bmain, br_a, LIB_ID_MAKELOCAL_FORCE_COPY));
-  EXPECT_NE(br_a->newid, nullptr);
+  EXPECT_TRUE(BKE_lib_id_make_local(ctx.bmain, &br_a, LIB_ID_MAKELOCAL_FORCE_COPY));
+  EXPECT_NE(br_a.newid, nullptr);
 
-  EXPECT_TRUE(br_a->newid->flag & ID_FLAG_FAKEUSER);
-  EXPECT_EQ(br_a->newid->us, 1);
+  EXPECT_TRUE(br_a.newid->flag & ID_FLAG_FAKEUSER);
+  EXPECT_EQ(br_a.newid->us, 1);
 }
 
 }  // namespace blender::bke::tests

@@ -86,7 +86,7 @@ static wmOperatorStatus wm_alembic_export_invoke(bContext *C,
 
   RNA_boolean_set(op->ptr, "init_scene_frame_range", true);
 
-  ED_fileselect_ensure_default_filepath(C, op, ".abc");
+  ED_fileselect_ensure_default_filepath(C, *op, ".abc");
 
   WM_event_add_fileselect(C, op);
 
@@ -147,7 +147,7 @@ static wmOperatorStatus wm_alembic_export_exec(bContext *C, wmOperator *op)
   }
 
   const bool as_background_job = RNA_boolean_get(op->ptr, "as_background_job");
-  bool ok = ABC_export(scene, C, filepath, &params, as_background_job);
+  bool ok = ABC_export(scene, *C, filepath, params, as_background_job);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -162,7 +162,7 @@ static void ui_alembic_export_settings(const bContext *C, ui::Layout &layout, Po
     col->prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
     col = &panel->column(false);
-    if (CTX_wm_space_file(C)) {
+    if (CTX_wm_space_file(*C)) {
       ui::Layout &sub = col->column(true, IFACE_("Include"));
       sub.prop(ptr, "selected", UI_ITEM_NONE, IFACE_("Selection Only"), ICON_NONE);
     }
@@ -241,7 +241,7 @@ static void ui_alembic_export_settings(const bContext *C, ui::Layout &layout, Po
 static void wm_alembic_export_draw(bContext *C, wmOperator *op)
 {
   /* Conveniently set start and end frame to match the scene's frame range. */
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   if (scene != nullptr && RNA_boolean_get(op->ptr, "init_scene_frame_range")) {
     RNA_int_set(op->ptr, "start", scene->r.sfra);
@@ -280,7 +280,7 @@ void WM_OT_alembic_export(wmOperatorType *ot)
   ot->check = wm_alembic_export_check;
   ot->flag = OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_ALEMBIC,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -484,7 +484,7 @@ struct CacheFrame {
   int framenr;
 };
 
-static int get_sequence_len(const char *filepath, int *ofs)
+static int get_sequence_len(const char *filepath, int &ofs)
 {
   int frame;
   int numdigit;
@@ -547,31 +547,31 @@ static int get_sequence_len(const char *filepath, int *ofs)
   }
 
   int frame_curr = frames.first().framenr;
-  (*ofs) = frame_curr;
+  (ofs) = frame_curr;
 
-  for (CacheFrame &cache_frame : frames) {
+  for (const CacheFrame &cache_frame : frames) {
     if (cache_frame.framenr != frame_curr) {
       break;
     }
     frame_curr++;
   }
 
-  return frame_curr - (*ofs);
+  return frame_curr - (ofs);
 }
 
 /* ************************************************************************** */
 
-static void ui_alembic_import_settings(const bContext *C, ui::Layout *layout, PointerRNA *ptr)
+static void ui_alembic_import_settings(const bContext *C, ui::Layout &layout, PointerRNA *ptr)
 {
-  layout->use_property_split_set(true);
-  layout->use_property_decorate_set(false);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
-  if (ui::Layout *panel = layout->panel(C, "ABC_import_general", false, IFACE_("General"))) {
+  if (ui::Layout *panel = layout.panel(C, "ABC_import_general", false, IFACE_("General"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  if (ui::Layout *panel = layout->panel(C, "ABC_import_options", false, IFACE_("Options"))) {
+  if (ui::Layout *panel = layout.panel(C, "ABC_import_options", false, IFACE_("Options"))) {
     ui::Layout &col = panel->column(false);
     col.prop(ptr, "relative_path", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col.prop(ptr, "set_frame_range", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -583,7 +583,7 @@ static void ui_alembic_import_settings(const bContext *C, ui::Layout *layout, Po
 
 static void wm_alembic_import_draw(bContext *C, wmOperator *op)
 {
-  ui_alembic_import_settings(C, op->layout, op->ptr);
+  ui_alembic_import_settings(C, *op->layout, op->ptr);
 }
 
 /* op->invoke, opens fileselect if path property not set, otherwise executes */
@@ -616,7 +616,7 @@ static wmOperatorStatus wm_alembic_import_exec(bContext *C, wmOperator *op)
   if (is_sequence) {
     for (const std::string &path : paths) {
       int offset = 0;
-      int sequence_len = get_sequence_len(path.c_str(), &offset);
+      int sequence_len = get_sequence_len(path.c_str(), offset);
       if (sequence_len < 0) {
         BKE_report(op->reports, RPT_ERROR, "Unable to determine ABC sequence length");
         return OPERATOR_CANCELLED;
@@ -627,7 +627,7 @@ static wmOperatorStatus wm_alembic_import_exec(bContext *C, wmOperator *op)
   }
 
   /* Switch out of edit mode to avoid being stuck in it (#54326). */
-  Object *obedit = CTX_data_edit_object(C);
+  const Object *obedit = CTX_data_edit_object(C);
   if (obedit) {
     ed::object::mode_set(C, OB_MODE_OBJECT);
   }
@@ -642,7 +642,7 @@ static wmOperatorStatus wm_alembic_import_exec(bContext *C, wmOperator *op)
   params.validate_meshes = validate_meshes;
   params.always_add_cache_reader = always_add_cache_reader;
 
-  bool ok = ABC_import(C, &params, as_background_job);
+  bool ok = ABC_import(*C, params, as_background_job);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -659,7 +659,7 @@ void WM_OT_alembic_import(wmOperatorType *ot)
   ot->poll = WM_operator_winactive;
   ot->ui = wm_alembic_import_draw;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_ALEMBIC,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,

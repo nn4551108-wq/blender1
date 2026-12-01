@@ -101,8 +101,8 @@ struct MovieReaderCache {
   void invalidate(const std::string &source_filepath);
   void clear();
   void release(MovieReaderCacheEntry &entry);
-  void reader_open(MovieReaderCacheEntry &entry);
-  bool reader_ensure_initialized(MovieReaderCacheEntry &entry);
+  void reader_open(MovieReaderCacheEntry &entry) const;
+  bool reader_ensure_initialized(MovieReaderCacheEntry &entry) const;
   bool remove_oldest_stale_entry();
   void remove_excess_entries();
 };
@@ -224,7 +224,7 @@ MovieReaderAccessor MovieReaderCache::acquire(const MovieReaderKey &key,
   lock.unlock();
 
   reader_open(*best);
-  return MovieReaderAccessor(this, best);
+  return MovieReaderAccessor(*this, *best);
 }
 
 MovieReaderAccessor MovieReaderCache::acquire_any(const MovieReaderKey &key)
@@ -241,7 +241,7 @@ MovieReaderAccessor MovieReaderCache::acquire_any(const MovieReaderKey &key)
       continue;
     }
     const bool candidate_is_initialized = candidate->reader != nullptr &&
-                                          MOV_is_initialized_and_valid(candidate->reader);
+                                          MOV_is_initialized_and_valid(*candidate->reader);
     if (best == nullptr || (candidate_is_initialized && !best_is_initialized) ||
         (candidate_is_initialized == best_is_initialized &&
          candidate->timestamp > best->timestamp))
@@ -271,10 +271,10 @@ MovieReaderAccessor MovieReaderCache::acquire_any(const MovieReaderKey &key)
     std::lock_guard failure_lock(mutex_);
     best->invalidated = true;
   }
-  return MovieReaderAccessor(this, best);
+  return MovieReaderAccessor(*this, *best);
 }
 
-void MovieReaderCache::reader_open(MovieReaderCacheEntry &entry)
+void MovieReaderCache::reader_open(MovieReaderCacheEntry &entry) const
 {
   if (entry.reader != nullptr) {
     return;
@@ -282,22 +282,22 @@ void MovieReaderCache::reader_open(MovieReaderCacheEntry &entry)
 
   const MovieReaderKey &key = entry.key;
   ColorManagedColorspaceSettings colorspace_settings;
-  IMB_colormanagement_colorspace_settings_set(&colorspace_settings, key.colorspace.c_str());
+  IMB_colormanagement_colorspace_settings_set(colorspace_settings, key.colorspace.c_str());
   const std::string &filepath = key.multiview_filepath.empty() ? key.source_filepath :
                                                                  key.multiview_filepath;
-  entry.reader = MOV_open_file(filepath.c_str(),
-                               key.flags | ImBufFlags::PoolPixels,
-                               key.stream_index,
-                               true,
-                               &colorspace_settings);
+  entry.reader = &MOV_open_file(filepath.c_str(),
+                                key.flags | ImBufFlags::PoolPixels,
+                                key.stream_index,
+                                true,
+                                &colorspace_settings);
   if (entry.reader == nullptr) {
     return;
   }
   if (!key.proxy_dir.empty()) {
-    seq_proxy_index_dir_set(entry.reader, key.proxy_dir.c_str());
+    seq_proxy_index_dir_set(*entry.reader, key.proxy_dir.c_str());
   }
   if (!key.multiview_suffix.empty()) {
-    MOV_set_multiview_suffix(entry.reader, key.multiview_suffix.c_str());
+    MOV_set_multiview_suffix(*entry.reader, key.multiview_suffix.c_str());
   }
 
   if (!key.multiview_filepath.empty() && !reader_ensure_initialized(entry)) {
@@ -306,12 +306,12 @@ void MovieReaderCache::reader_open(MovieReaderCacheEntry &entry)
   }
 }
 
-bool MovieReaderCache::reader_ensure_initialized(MovieReaderCacheEntry &entry)
+bool MovieReaderCache::reader_ensure_initialized(MovieReaderCacheEntry &entry) const
 {
   if (entry.reader == nullptr) {
     return false;
   }
-  if (MOV_is_initialized_and_valid(entry.reader)) {
+  if (MOV_is_initialized_and_valid(*entry.reader)) {
     return true;
   }
 
@@ -321,7 +321,7 @@ bool MovieReaderCache::reader_ensure_initialized(MovieReaderCacheEntry &entry)
   }
   IMB_freeImBuf(ibuf);
   entry.frame_index = 0;
-  return MOV_is_initialized_and_valid(entry.reader);
+  return MOV_is_initialized_and_valid(*entry.reader);
 }
 
 void MovieReaderCache::release(MovieReaderCacheEntry &entry)
@@ -369,8 +369,8 @@ void MovieReaderCache::clear()
   }
 }
 
-MovieReaderAccessor::MovieReaderAccessor(MovieReaderCache *cache, MovieReaderCacheEntry *entry)
-    : cache_(cache), entry_(entry)
+MovieReaderAccessor::MovieReaderAccessor(MovieReaderCache &cache, MovieReaderCacheEntry &entry)
+    : cache_(&cache), entry_(&entry)
 {
 }
 
@@ -509,12 +509,12 @@ bool movie_reader_cache_can_produce_frames(const Scene &scene, const Strip &stri
   return bool(movie_reader_cache_acquire_any_base(scene, strip));
 }
 
-MovieReaderCache *movie_reader_cache_create()
+MovieReaderCache &movie_reader_cache_create()
 {
-  return MEM_new<MovieReaderCache>(__func__);
+  return *MEM_new<MovieReaderCache>(__func__);
 }
 
-void movie_reader_cache_destroy(MovieReaderCache *cache)
+void movie_reader_cache_destroy(const MovieReaderCache *cache)
 {
   MEM_delete(cache);
 }

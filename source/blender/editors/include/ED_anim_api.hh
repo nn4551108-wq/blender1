@@ -601,7 +601,7 @@ size_t ANIM_animfilter_action_slot(bAnimContext *ac,
  * to which the filtered animation channels will be placed for use.
  * \param filter_mode: how should the data be filtered - bit-mapping accessed flags.
  */
-size_t ANIM_animdata_filter(bAnimContext *ac,
+size_t ANIM_animdata_filter(bAnimContext &ac,
                             ListBaseT<bAnimListElem> *anim_data,
                             eAnimFilter_Flags filter_mode,
                             void *data,
@@ -614,7 +614,7 @@ size_t ANIM_animdata_filter(bAnimContext *ac,
  * - Clears data and sets the information from Blender Context which is useful
  * \return whether the operation was successful.
  */
-bool ANIM_animdata_get_context(const bContext *C, bAnimContext *ac);
+bool ANIM_animdata_get_context(const bContext &C, bAnimContext *ac);
 
 /**
  * Obtain current anim-data context,
@@ -626,14 +626,14 @@ bool ANIM_animdata_get_context(const bContext *C, bAnimContext *ac);
  * \note This may also update the space data. For example, `SpaceAction::action`
  * is set to the currently active object's Action.
  */
-bool ANIM_animdata_context_getdata(bAnimContext *ac);
+bool ANIM_animdata_context_getdata(bAnimContext &ac);
 
 /**
  * Acts on bAnimListElem eAnim_Update_Flags.
  */
-void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data);
+void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> &anim_data);
 
-void ANIM_animdata_freelist(ListBaseT<bAnimListElem> *anim_data);
+void ANIM_animdata_freelist(ListBaseT<bAnimListElem> &anim_data);
 
 /**
  * Check if the given animation container can contain grease pencil layer keyframes.
@@ -641,7 +641,7 @@ void ANIM_animdata_freelist(ListBaseT<bAnimListElem> *anim_data);
 bool ANIM_animdata_can_have_greasepencil(const eAnimCont_Types type);
 
 bAction *ANIM_active_action_from_area(const Main &bmain,
-                                      Scene *scene,
+                                      const Scene *scene,
                                       ViewLayer *view_layer,
                                       const ScrArea *area,
                                       ID **r_action_user = nullptr);
@@ -706,38 +706,38 @@ struct bAnimChannelType {
 
   /* -- Drawing -- */
   /** Get RGB color that is used to draw the majority of the backdrop. */
-  void (*get_backdrop_color)(bAnimContext *ac, bAnimListElem *ale, float r_color[3]);
+  void (*get_backdrop_color)(bAnimContext &ac, bAnimListElem *ale, float r_color[3]);
 
   /** Get RGB color that represents this channel.
    * \return true when r_color was updated, false when there is no color for this channel.
    */
-  bool (*get_channel_color)(const bAnimListElem *ale, uint8_t r_color[3]);
+  bool (*get_channel_color)(const bAnimListElem &ale, uint8_t r_color[3]);
 
   /** Draw backdrop strip for channel. */
-  void (*draw_backdrop)(bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc);
+  void (*draw_backdrop)(bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc);
   /** Get depth of indentation (relative to the depth channel is nested at). */
-  short (*get_indent_level)(bAnimContext *ac, bAnimListElem *ale);
+  short (*get_indent_level)(const bAnimContext &ac, bAnimListElem *ale);
   /** Get offset in pixels for the start of the channel (in addition to the indent depth). */
-  short (*get_offset)(bAnimContext *ac, bAnimListElem *ale);
+  short (*get_offset)(const bAnimContext &ac, bAnimListElem *ale);
 
   /** Get name (for channel lists). */
   void (*name)(bAnimListElem *ale, char *name);
   /** Get RNA property+pointer for editing the name. */
-  bool (*name_prop)(bAnimListElem *ale, PointerRNA *r_ptr, PropertyRNA **r_prop);
+  bool (*name_prop)(bAnimListElem &ale, PointerRNA &r_ptr, PropertyRNA **r_prop);
   /** Get icon (for channel lists). */
   int (*icon)(bAnimListElem *ale);
 
   /* -- Settings -- */
   /** Check if the given setting is valid in the current context. */
-  bool (*has_setting)(bAnimContext *ac, bAnimListElem *ale, eAnimChannel_Settings setting);
+  bool (*has_setting)(const bAnimContext *ac, bAnimListElem *ale, eAnimChannel_Settings setting);
   /** Get the flag used for this setting. */
-  int (*setting_flag)(bAnimContext *ac, eAnimChannel_Settings setting, bool *r_neg);
+  int (*setting_flag)(bAnimContext *ac, eAnimChannel_Settings setting, bool &r_neg);
   /**
    * Get the pointer to int/short where data is stored,
    * with type being `sizeof(ptr_data)` which should be fine for runtime use.
    * - assume that setting has been checked to be valid for current context.
    */
-  void *(*setting_ptr)(bAnimListElem *ale, eAnimChannel_Settings setting, short *r_type);
+  void *(*setting_ptr)(bAnimListElem &ale, eAnimChannel_Settings setting, short *r_type);
 
   /**
    * Called after a setting was changed via ANIM_channel_setting_set().
@@ -760,9 +760,9 @@ struct bAnimChannelType {
 float ANIM_UI_get_keyframe_scale_factor();
 float ANIM_UI_get_channel_height();
 float ANIM_UI_get_channel_skip();
-float ANIM_UI_get_first_channel_top(View2D *v2d);
+float ANIM_UI_get_first_channel_top(const View2D *v2d);
 float ANIM_UI_get_channel_step();
-float ANIM_UI_get_channels_total_height(View2D *v2d, int item_count);
+float ANIM_UI_get_channels_total_height(const View2D *v2d, int item_count);
 float ANIM_UI_get_channel_name_width();
 float ANIM_UI_get_channel_button_width();
 
@@ -785,21 +785,21 @@ void ANIM_channel_debug_print_info(bAnimContext &ac, bAnimListElem *ale, short i
 /**
  * Retrieves the Action associated with this animation channel.
  */
-bAction *ANIM_channel_action_get(const bAnimListElem *ale);
+bAction *ANIM_channel_action_get(const bAnimListElem &ale);
 
 /**
  * Draw the given channel.
  */
 void ANIM_channel_draw(
-    bAnimContext *ac, bAnimListElem *ale, float yminc, float ymaxc, size_t channel_index);
+    bAnimContext &ac, bAnimListElem *ale, float yminc, float ymaxc, size_t channel_index);
 /**
  * Draw UI widgets the given channel.
  */
-void ANIM_channel_draw_widgets(const bContext *C,
-                               bAnimContext *ac,
+void ANIM_channel_draw_widgets(const bContext &C,
+                               bAnimContext &ac,
                                bAnimListElem *ale,
                                ui::Block *block,
-                               const rctf *rect,
+                               const rctf &rect,
                                size_t channel_index);
 
 /** \} */
@@ -819,7 +819,7 @@ short ANIM_channel_setting_get(bAnimContext *ac,
 /**
  * Change value of some setting for a channel.
  */
-void ANIM_channel_setting_set(bAnimContext *ac,
+void ANIM_channel_setting_set(bAnimContext &ac,
                               bAnimListElem *ale,
                               eAnimChannel_Settings setting,
                               eAnimChannels_SetFlag mode);
@@ -834,28 +834,28 @@ void ANIM_channel_setting_set(bAnimContext *ac,
  * - setting: type of setting to set
  * - on: whether the visibility setting has been enabled or disabled
  */
-void ANIM_flush_setting_anim_channels(bAnimContext *ac,
+void ANIM_flush_setting_anim_channels(bAnimContext &ac,
                                       ListBaseT<bAnimListElem> *anim_data,
-                                      bAnimListElem *ale_setting,
+                                      bAnimListElem &ale_setting,
                                       eAnimChannel_Settings setting,
                                       eAnimChannels_SetFlag mode);
 
-void ANIM_frame_channel_y_extents(bContext *C, bAnimContext *ac);
+void ANIM_frame_channel_y_extents(const bContext *C, bAnimContext &ac);
 
 /**
  * Set selection state of all animation channels in the context.
  */
-void ANIM_anim_channels_select_set(bAnimContext *ac, eAnimChannels_SetFlag sel);
+void ANIM_anim_channels_select_set(bAnimContext &ac, eAnimChannels_SetFlag sel);
 
 /**
  * Toggle selection state of all animation channels in the context.
  */
-void ANIM_anim_channels_select_toggle(bAnimContext *ac);
+void ANIM_anim_channels_select_toggle(bAnimContext &ac);
 
 /**
  * Set the given animation-channel as the active one for the active context.
  */
-void ANIM_set_active_channel(bAnimContext *ac,
+void ANIM_set_active_channel(bAnimContext &ac,
                              void *data,
                              eAnimCont_Types datatype,
                              eAnimFilter_Flags filter,
@@ -865,13 +865,13 @@ void ANIM_set_active_channel(bAnimContext *ac,
 /**
  * Return whether channel is active.
  */
-bool ANIM_is_active_channel(bAnimListElem *ale);
+bool ANIM_is_active_channel(bAnimListElem &ale);
 
 /**
  * Deselects the keys displayed within the open animation editors. Depending on the display
  * settings of those editors, the keys may not be from an action of the selected objects.
  */
-void ANIM_deselect_keys_in_animation_editors(bContext *C);
+void ANIM_deselect_keys_in_animation_editors(bContext &C);
 
 /** \} */
 
@@ -896,7 +896,7 @@ enum eAnimEditDraw_CurrentFrame {
 /**
  * General call for drawing current frame indicator in animation editor.
  */
-void ANIM_draw_cfra(const bContext *C, View2D *v2d, short flag);
+void ANIM_draw_cfra(const bContext *C, const View2D &v2d, short flag);
 
 /** \} */
 
@@ -909,12 +909,12 @@ void ANIM_draw_cfra(const bContext *C, View2D *v2d, short flag);
 /**
  * Draw preview range 'curtains' for highlighting where the animation data is.
  */
-void ANIM_draw_previewrange(const Scene *scene, View2D *v2d, int end_frame_width);
+void ANIM_draw_previewrange(const Scene *scene, const View2D *v2d, int end_frame_width);
 
 /**
  * Draw range of the current sequencer scene strip when using scene time syncing.
  */
-void ANIM_draw_scene_strip_range(const bContext *C, View2D *v2d);
+void ANIM_draw_scene_strip_range(const bContext &C, const View2D &v2d);
 
 /** \} */
 
@@ -927,14 +927,14 @@ void ANIM_draw_scene_strip_range(const bContext *C, View2D *v2d);
 /**
  * Draw frame range guides (for scene frame range) in background.
  */
-void ANIM_draw_framerange(Scene *scene, View2D *v2d);
+void ANIM_draw_framerange(const Scene &scene, const View2D &v2d);
 
 /**
  * Draw manually set intended playback frame range guides for the action in the background.
  * Allows specifying a subset of the Y range of the view.
  */
 void ANIM_draw_action_framerange(
-    AnimData *adt, bAction *action, View2D *v2d, float ymin, float ymax);
+    AnimData *adt, const bAction &action, const View2D &v2d, float ymin, float ymax);
 
 /** \} */
 
@@ -949,7 +949,7 @@ bool ANIM_nla_context_strip_ptr(const bContext *C, PointerRNA *r_ptr);
 
 NlaTrack *ANIM_nla_context_track(const bContext *C);
 NlaStrip *ANIM_nla_context_strip(const bContext *C);
-FCurve *ANIM_graph_context_fcurve(const bContext *C);
+FCurve *ANIM_graph_context_fcurve(const bContext &C);
 
 /** Needed for abstraction between the graph editor and the NLA editor. */
 using PanelTypePollFn = bool (*)(const bContext *C, PanelType *pt);
@@ -959,15 +959,15 @@ using uiListPanelIDFromDataFunc = void (*)(void *data_link, char *r_idname);
 /**
  * Checks if the panels match the active strip / curve, rebuilds them if they don't.
  */
-void ANIM_fmodifier_panels(const bContext *C,
+void ANIM_fmodifier_panels(const bContext &C,
                            ID *owner_id,
-                           ListBaseT<FModifier> *fmodifiers,
+                           ListBaseT<FModifier> &fmodifiers,
                            uiListPanelIDFromDataFunc panel_id_fn);
 
-void ANIM_modifier_panels_register_graph_and_NLA(ARegionType *region_type,
+void ANIM_modifier_panels_register_graph_and_NLA(ARegionType &region_type,
                                                  const char *modifier_panel_prefix,
                                                  PanelTypePollFn poll_function);
-void ANIM_modifier_panels_register_graph_only(ARegionType *region_type,
+void ANIM_modifier_panels_register_graph_only(ARegionType &region_type,
                                               const char *modifier_panel_prefix,
                                               PanelTypePollFn poll_function);
 
@@ -1045,7 +1045,7 @@ void getcolor_fcurve_rainbow(int cur, int tot, float out[3]);
  * Get color to use for NLA Action channel's background.
  * \note color returned includes fine-tuned alpha!
  */
-void nla_action_get_color(AnimData *adt, bAction *act, float color[4]);
+void nla_action_get_color(const AnimData *adt, const bAction *act, float color[4]);
 
 /** \} */
 
@@ -1061,7 +1061,7 @@ void nla_action_get_color(AnimData *adt, bAction *act, float color[4]);
  * \returns true by default, false only when this ale indicates an NLA control curve (like animated
  * influence) or a driver.
  */
-bool ANIM_nla_mapping_allowed(const bAnimListElem *ale);
+bool ANIM_nla_mapping_allowed(const bAnimListElem &ale);
 
 /**
  * Do NLA time remapping, but only if `ANIM_nla_mapping_allowed(ale)` returns `true`.
@@ -1069,7 +1069,7 @@ bool ANIM_nla_mapping_allowed(const bAnimListElem *ale);
  * \see #ANIM_nla_mapping_allowed
  * \see #BKE_nla_tweakedit_remap
  */
-float ANIM_nla_tweakedit_remap(bAnimListElem *ale, float cframe, eNlaTime_ConvertModes mode);
+float ANIM_nla_tweakedit_remap(bAnimListElem &ale, float cframe, eNlaTime_ConvertModes mode);
 
 /**
  * Apply/Unapply NLA mapping to all keyframes in the nominated F-Curve
@@ -1089,7 +1089,7 @@ void ANIM_nla_mapping_apply_fcurve(AnimData *adt, FCurve *fcu, bool restore, boo
  * \deprecated Use `ANIM_nla_time_mapping_get` instead. That can also convert to/from Scene time,
  * but doesn't require modifying the FCurve.
  */
-void ANIM_nla_mapping_apply_if_needed_fcurve(bAnimListElem *ale,
+void ANIM_nla_mapping_apply_if_needed_fcurve(bAnimListElem &ale,
                                              FCurve *fcu,
                                              bool restore,
                                              bool only_keys);
@@ -1100,7 +1100,7 @@ void ANIM_nla_mapping_apply_if_needed_fcurve(bAnimListElem *ale,
  * Perform validation & auto-blending/extend refreshes after some operations
  * \note defined in `space_nla/nla_edit.cc`, not in `animation/`.
  */
-void ED_nla_postop_refresh(bAnimContext *ac);
+void ED_nla_postop_refresh(bAnimContext &ac);
 
 /** \} */
 
@@ -1134,7 +1134,7 @@ enum eAnimUnitConv_Flags {
 /**
  * Get flags used for normalization in `ANIM_unit_mapping_get`.
  */
-short ANIM_get_normalization_flags(SpaceLink *space_link);
+short ANIM_get_normalization_flags(SpaceLink &space_link);
 
 /**
  * Represents a linear polynomial function for the use in mapping data units to View2D units.
@@ -1204,7 +1204,7 @@ struct TimeMapping {
 /**
  * Get unit conversion factor for given ID + F-Curve.
  */
-UnitMapping ANIM_unit_mapping_get(Scene *scene, ID *id, FCurve *fcu, short flag);
+UnitMapping ANIM_unit_mapping_get(const Scene *scene, ID *id, FCurve *fcu, short flag);
 
 /**
  * Returns the strip mapping for the given animfilter element.
@@ -1273,16 +1273,16 @@ void ANIM_id_update(Main *bmain, ID *id);
 /**
  * Tags the given anim list element for refreshes (if applicable) due to Animation Editor editing.
  */
-void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem *ale);
+void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem &ale);
 
 /* data -> channels syncing */
 
 /**
  * Main call to be exported to animation editors.
  */
-void ANIM_sync_animchannels_to_data(const bContext *C);
+void ANIM_sync_animchannels_to_data(const bContext &C);
 
-void ANIM_center_frame(bContext *C, int smooth_viewtx);
+void ANIM_center_frame(const bContext &C, int smooth_viewtx);
 
 /**
  * Add horizontal margin to the rectangle.
@@ -1301,11 +1301,11 @@ rctf ANIM_frame_range_view2d_add_xmargin(const View2D &view_2d, rctf view_rect);
 
 /* generic animation channels */
 void ED_operatortypes_animchannels();
-void ED_keymap_animchannels(wmKeyConfig *keyconf);
+void ED_keymap_animchannels(wmKeyConfig &keyconf);
 
 /* generic time editing */
 void ED_operatortypes_anim();
-void ED_keymap_anim(wmKeyConfig *keyconf);
+void ED_keymap_anim(wmKeyConfig &keyconf);
 
 /* space_graph */
 void ED_operatormacros_graph();
@@ -1326,16 +1326,16 @@ void ED_operatormacros_nla();
  * Action Editor - Action Management.
  * Helper function to find the active AnimData block from the Action Editor context.
  */
-AnimData *ED_actedit_animdata_from_context(const bContext *C, ID **r_adt_id_owner);
+AnimData *ED_actedit_animdata_from_context(const bContext &C, ID **r_adt_id_owner);
 void ED_animedit_unlink_action(
-    bContext *C, ID *id, AnimData *adt, bAction *act, ReportList *reports, bool force_delete);
+    bContext *C, ID *id, AnimData *adt, bAction &act, ReportList *reports, bool force_delete);
 
 /**
  * Set up UI configuration for Drivers Editor
  * (drivers editor window) and RNA (mode switching).
  * \note Currently called from window-manager.
  */
-void ED_drivers_editor_init(bContext *C, ScrArea *area);
+void ED_drivers_editor_init(bContext *C, ScrArea &area);
 
 /**
  * Delete an F-Curve from its owner.
@@ -1362,7 +1362,7 @@ void tag_for_recalc(bMotionPath &motion_path);
 /**
  * Build a partial depsgraph with only the IDs of the given `targets`.
  */
-Depsgraph *animviz_depsgraph_build(Main *bmain,
+Depsgraph &animviz_depsgraph_build(Main *bmain,
                                    Scene *scene,
                                    ViewLayer *view_layer,
                                    Span<MPathTarget> targets);
@@ -1371,7 +1371,7 @@ Depsgraph *animviz_depsgraph_build(Main *bmain,
  * Sets the preview location to be the evaluated world space position on each target.
  * See motionpath::Runtime::preview_location for more info on the preview location.
  */
-void animviz_update_motionpath_preview(Depsgraph &depsgraph, Span<MPathTarget> targets);
+void animviz_update_motionpath_preview(const Depsgraph &depsgraph, Span<MPathTarget> targets);
 /**
  * Clears the preview location on all targets.
  * See motionpath::Runtime::preview_location for more info on the preview location.
@@ -1385,7 +1385,7 @@ void animviz_clear_motionpath_preview(Span<MPathTarget> targets);
  * automatically if it hits an area where the evaluation returns the same result as is already
  * stored in the motion path. This is to minimize the calculations done.
  */
-void animviz_calc_motionpaths(Depsgraph *depsgraph,
+void animviz_calc_motionpaths(Depsgraph &depsgraph,
                               Scene *scene,
                               MutableSpan<MPathTarget> targets,
                               int modified_frame);
@@ -1397,13 +1397,13 @@ void animviz_calc_motionpaths(Depsgraph *depsgraph,
  * \param ob: Object to compute range for (must be provided)
  * \param scene: Used when scene range is chosen.
  */
-void animviz_motionpath_compute_range(Object *ob, Scene *scene);
+void animviz_motionpath_compute_range(Object &ob, const Scene *scene);
 
 /**
  * Populate the given vector with MPathTarget elements for the given object.
  * Will look for pose bones as well.
  */
-void animviz_build_motionpath_targets(Object *ob, Vector<MPathTarget> &r_targets);
+void animviz_build_motionpath_targets(Object &ob, Vector<MPathTarget> &r_targets);
 
 /** \} */
 
@@ -1461,7 +1461,7 @@ void bake_rotation_fcurves(const ChannelbagFCurveMap &channelbag_fcurve_map,
  * channels into a different rotation mode. In contrast to the lower level functions like
  * `convert_rotation_keys`, this tags the dependency graph for updates and sends WM notifiers.
  */
-void convert_to_rotation_mode(bContext &C,
+void convert_to_rotation_mode(const bContext &C,
                               ed::AnimTransformable &transformable,
                               eRotationModes to_mode,
                               bool bake);

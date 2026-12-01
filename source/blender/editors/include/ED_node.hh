@@ -55,7 +55,7 @@ class ItemDeclaration;
 
 namespace ed::space_node {
 
-void tree_update(const bContext *C);
+void tree_update(const bContext &C);
 
 float grid_size_get();
 
@@ -79,7 +79,7 @@ void node_insert_on_link_flags_set(SpaceNode &snode,
 /**
  * Tag the editor to highlight the frame that currently transformed nodes will be attached to.
  */
-void node_insert_on_frame_flag_set(SpaceNode &snode, ARegion &region, const int2 &cursor);
+void node_insert_on_frame_flag_set(SpaceNode &snode, const ARegion &region, const int2 &cursor);
 void node_insert_on_frame_flag_clear(SpaceNode &snode);
 
 /**
@@ -91,8 +91,11 @@ void node_insert_on_link_flags_clear(bNodeTree &node_tree);
 /**
  * Draw a single node socket at default size.
  */
-void node_socket_draw(bNodeSocket *sock, const rcti *rect, const float color[4], float scale);
-void node_draw_nodesocket(const rctf *rect,
+void node_socket_draw(const bNodeSocket &sock,
+                      const rcti &rect,
+                      const float color[4],
+                      float scale);
+void node_draw_nodesocket(const rctf &rect,
                           const float color_inner[4],
                           const float color_outline[4],
                           float outline_thickness,
@@ -112,7 +115,7 @@ std::optional<nodes::FoundNestedNodeID> find_nested_node_id_in_root(
 /**
  * Finds the context object for the node editor, taking pinning into account.
  */
-Object *get_space_editor_object(const bContext *C);
+Object *get_space_editor_object(const bContext &C);
 
 struct ObjectAndModifier {
   const Object *object = nullptr;
@@ -169,9 +172,9 @@ Map<int, bool> &node_can_sync_cache_get(SpaceNode &snode);
 
 void node_tree_interface_draw(bContext &C, ui::Layout &layout, bNodeTree &tree);
 
-const char *node_socket_get_label(const bNodeSocket *socket, const char *panel_label = nullptr);
+const char *node_socket_get_label(const bNodeSocket &socket, const char *panel_label = nullptr);
 
-const char *node_socket_get_description(const bNodeSocket *socket);
+const char *node_socket_get_description(const bNodeSocket &socket);
 
 std::optional<Bounds<float2>> node_bounds(Span<const bNode *> nodes);
 std::optional<Bounds<float2>> node_location_bounds(Span<const bNode *> nodes);

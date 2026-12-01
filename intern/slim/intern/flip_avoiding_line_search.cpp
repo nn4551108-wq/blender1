@@ -101,7 +101,7 @@ static inline double get_smallest_pos_quad_zero(double a, double b, double c)
 
 static inline double get_min_pos_root_2D(const Eigen::MatrixXd &uv,
                                          const Eigen::MatrixXi &F,
-                                         Eigen::MatrixXd &d,
+                                         const Eigen::MatrixXd &d,
                                          int f)
 {
   using namespace std;
@@ -134,7 +134,7 @@ static inline double get_min_pos_root_2D(const Eigen::MatrixXd &uv,
 
 static inline double compute_max_step_from_singularities(const Eigen::MatrixXd &uv,
                                                          const Eigen::MatrixXi &F,
-                                                         Eigen::MatrixXd &d)
+                                                         const Eigen::MatrixXd &d)
 {
   using namespace std;
   double max_step = INFINITY;
@@ -149,7 +149,7 @@ static inline double compute_max_step_from_singularities(const Eigen::MatrixXd &
 
 inline double flip_avoiding_line_search(const Eigen::MatrixXi F,
                                         Eigen::MatrixXd &cur_v,
-                                        Eigen::MatrixXd &dst_v,
+                                        const Eigen::MatrixXd &dst_v,
                                         std::function<double(Eigen::MatrixXd &)> energy,
                                         double cur_energy)
 {

@@ -96,7 +96,7 @@ struct PointerRNAToPython {
    * to obtain a non-const pointer to it. */
   static PyObject *convert(PointerRNA ptr)
   {
-    return pyrna_struct_CreatePyObject(&ptr);
+    return pyrna_struct_CreatePyObject(ptr);
   }
 };
 
@@ -108,8 +108,8 @@ class USDSceneExportContext {
   const USDHierarchyIterator *hierarchy_iterator_ = nullptr;
 
  public:
-  USDSceneExportContext(const USDHierarchyIterator *iter, Depsgraph *depsgraph)
-      : stage_(iter->get_stage()), hierarchy_iterator_(iter)
+  USDSceneExportContext(const USDHierarchyIterator &iter, Depsgraph *depsgraph)
+      : stage_(iter.get_stage()), hierarchy_iterator_(&iter)
   {
     depsgraph_ptr_ = RNA_pointer_create_discrete(nullptr, RNA_Depsgraph, depsgraph);
   }
@@ -344,7 +344,7 @@ void register_hook_converters()
 }
 
 /* Retrieve and report the current Python error. */
-static void handle_python_error(USDHook *hook, ReportList *reports)
+static void handle_python_error(const USDHook &hook, ReportList *reports)
 {
   if (!PyErr_Occurred()) {
     return;
@@ -355,7 +355,7 @@ static void handle_python_error(USDHook *hook, ReportList *reports)
   BKE_reportf(reports,
               RPT_ERROR,
               "An exception occurred invoking USD hook '%s'. Please see the console for details",
-              hook->name);
+              hook.name);
 }
 
 /* Abstract base class to facilitate calling a function with a given
@@ -390,15 +390,15 @@ class USDHookInvoker {
        * against the unlikely error where the hook is de-registered in
        * the callback. This would prevent a crash due to the iterator
        * getting invalidated. */
-      USDHook *hook = hook_iter->get();
+      USDHook &hook = *hook_iter->get();
       ++hook_iter;
 
-      if (!hook->rna_ext.data) {
+      if (!hook.rna_ext.data) {
         continue;
       }
 
       try {
-        PyObject *hook_obj = static_cast<PyObject *>(hook->rna_ext.data);
+        PyObject *hook_obj = static_cast<PyObject *>(hook.rna_ext.data);
 
         if (!PyObject_HasAttrString(hook_obj, function_name())) {
           continue;
@@ -411,7 +411,7 @@ class USDHookInvoker {
       }
       catch (...) {
         BKE_reportf(
-            reports_, RPT_ERROR, "An exception occurred invoking USD hook '%s'", hook->name);
+            reports_, RPT_ERROR, "An exception occurred invoking USD hook '%s'", hook.name);
       }
     }
 
@@ -428,7 +428,7 @@ class USDHookInvoker {
    * python::call_method<void>(hook_obj, function_name(), arg1, arg2); */
   virtual void call_hook(PyObject *hook_obj) = 0;
 
-  virtual void init_in_gil() {};
+  virtual void init_in_gil() const {};
   virtual void release_in_gil() {};
 };
 
@@ -437,7 +437,7 @@ class OnExportInvoker final : public USDHookInvoker {
   USDSceneExportContext hook_context_;
 
  public:
-  OnExportInvoker(const USDHierarchyIterator *iter, Depsgraph *depsgraph, ReportList *reports)
+  OnExportInvoker(const USDHierarchyIterator &iter, Depsgraph *depsgraph, ReportList *reports)
       : USDHookInvoker(reports), hook_context_(iter, depsgraph)
   {
   }
@@ -591,7 +591,7 @@ class OnMaterialImportInvoker final : public USDHookInvoker {
   }
 };
 
-void call_export_hooks(Depsgraph *depsgraph, const USDHierarchyIterator *iter, ReportList *reports)
+void call_export_hooks(Depsgraph *depsgraph, const USDHierarchyIterator &iter, ReportList *reports)
 {
   if (hook_list().empty()) {
     return;
@@ -616,7 +616,7 @@ void call_material_export_hooks(pxr::UsdStageRefPtr stage,
   on_material_export.call();
 }
 
-void call_import_hooks(USDStageReader *archive, ReportList *reports)
+void call_import_hooks(const USDStageReader *archive, ReportList *reports)
 {
   if (hook_list().empty()) {
     return;
@@ -631,13 +631,13 @@ void call_import_hooks(USDStageReader *archive, ReportList *reports)
   prim_map.reserve((readers.size() * 2) + settings.usd_path_to_mat.size());
 
   for (const USDPrimReader *reader : readers) {
-    Object *ob = reader->object();
+    Object &ob = *reader->object();
 
     prim_map.lookup_or_add_default(reader->object_prim_path())
-        .append(RNA_id_pointer_create(&ob->id));
-    if (ob->data) {
+        .append(RNA_id_pointer_create(&ob.id));
+    if (ob.data) {
       prim_map.lookup_or_add_default(reader->data_prim_path())
-          .append(RNA_id_pointer_create(ob->data));
+          .append(RNA_id_pointer_create(ob.data));
     }
   }
 

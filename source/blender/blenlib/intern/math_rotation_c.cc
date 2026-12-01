@@ -34,12 +34,12 @@ namespace blender {
  */
 #define EULER_HYPOT_EPSILON 0.0000375
 
-void unit_axis_angle(float axis[3], float *angle)
+void unit_axis_angle(float axis[3], float &angle)
 {
   axis[0] = 0.0f;
   axis[1] = 1.0f;
   axis[2] = 0.0f;
-  *angle = 0.0f;
+  angle = 0.0f;
 }
 
 void unit_qt(float q[4])
@@ -1084,7 +1084,7 @@ void axis_angle_to_quat(float r[4], const float axis[3], const float angle)
   }
 }
 
-void quat_to_axis_angle(float axis[3], float *angle, const float q[4])
+void quat_to_axis_angle(float axis[3], float &angle, const float q[4])
 {
   float ha, si;
 
@@ -1102,7 +1102,7 @@ void quat_to_axis_angle(float axis[3], float *angle, const float q[4])
   si = sinf(ha);
 
   /* from half-angle to angle */
-  *angle = ha * 2;
+  angle = ha * 2;
 
   /* prevent division by zero for axis conversion */
   if (fabsf(si) < 0.0005f) {
@@ -1126,7 +1126,7 @@ void axis_angle_to_eulO(float eul[3], const short order, const float axis[3], co
   quat_to_eulO(eul, order, q);
 }
 
-void eulO_to_axis_angle(float axis[3], float *angle, const float eul[3], const short order)
+void eulO_to_axis_angle(float axis[3], float &angle, const float eul[3], const short order)
 {
   float q[4];
 
@@ -1197,7 +1197,7 @@ void axis_angle_to_mat4(float R[4][4], const float axis[3], const float angle)
   copy_m4_m3(R, tmat);
 }
 
-void mat3_normalized_to_axis_angle(float axis[3], float *angle, const float mat[3][3])
+void mat3_normalized_to_axis_angle(float axis[3], float &angle, const float mat[3][3])
 {
   float q[4];
 
@@ -1206,7 +1206,7 @@ void mat3_normalized_to_axis_angle(float axis[3], float *angle, const float mat[
   mat3_normalized_to_quat(q, mat);
   quat_to_axis_angle(axis, angle, q);
 }
-void mat3_to_axis_angle(float axis[3], float *angle, const float mat[3][3])
+void mat3_to_axis_angle(float axis[3], float &angle, const float mat[3][3])
 {
   float q[4];
 
@@ -1216,7 +1216,7 @@ void mat3_to_axis_angle(float axis[3], float *angle, const float mat[3][3])
   quat_to_axis_angle(axis, angle, q);
 }
 
-void mat4_normalized_to_axis_angle(float axis[3], float *angle, const float mat[4][4])
+void mat4_normalized_to_axis_angle(float axis[3], float &angle, const float mat[4][4])
 {
   float q[4];
 
@@ -1226,7 +1226,7 @@ void mat4_normalized_to_axis_angle(float axis[3], float *angle, const float mat[
   quat_to_axis_angle(axis, angle, q);
 }
 
-void mat4_to_axis_angle(float axis[3], float *angle, const float mat[4][4])
+void mat4_to_axis_angle(float axis[3], float &angle, const float mat[4][4])
 {
   float q[4];
 
@@ -1326,7 +1326,7 @@ void quat_normalized_to_expmap(float expmap[3], const float q[4])
   BLI_ASSERT_UNIT_QUAT(q);
 
   /* Obtain axis/angle representation. */
-  quat_to_axis_angle(expmap, &angle, q);
+  quat_to_axis_angle(expmap, angle, q);
 
   /* Convert to exponential map. */
   mul_v3_fl(expmap, angle);
@@ -1649,28 +1649,28 @@ static const RotOrderInfo rotOrders[] = {
  * NOTE: since we start at 1 for the values, but arrays index from 0,
  *       there is -1 factor involved in this process...
  */
-static const RotOrderInfo *get_rotation_order_info(const short order)
+static const RotOrderInfo &get_rotation_order_info(const short order)
 {
   BLI_assert(order >= 0 && order <= 6);
   if (order < 1) {
-    return &rotOrders[0];
+    return rotOrders[0];
   }
   if (order < 6) {
-    return &rotOrders[order - 1];
+    return rotOrders[order - 1];
   }
 
-  return &rotOrders[5];
+  return rotOrders[5];
 }
 
 void eulO_to_quat(float q[4], const float e[3], const short order)
 {
-  const RotOrderInfo *R = get_rotation_order_info(order);
-  short i = R->axis[0], j = R->axis[1], k = R->axis[2];
+  const RotOrderInfo &R = get_rotation_order_info(order);
+  short i = R.axis[0], j = R.axis[1], k = R.axis[2];
   double ti, tj, th, ci, cj, ch, si, sj, sh, cc, cs, sc, ss;
   double a[3];
 
   ti = double(e[i]) * 0.5;
-  tj = double(e[j]) * (R->parity ? -0.5 : 0.5);
+  tj = double(e[j]) * (R.parity ? -0.5 : 0.5);
   th = double(e[k]) * 0.5;
 
   ci = cos(ti);
@@ -1694,7 +1694,7 @@ void eulO_to_quat(float q[4], const float e[3], const short order)
   q[2] = float(a[1]);
   q[3] = float(a[2]);
 
-  if (R->parity) {
+  if (R.parity) {
     q[j + 1] = -q[j + 1];
   }
 }
@@ -1709,11 +1709,11 @@ void quat_to_eulO(float e[3], short const order, const float q[4])
 
 void eulO_to_mat3(float M[3][3], const float e[3], const short order)
 {
-  const RotOrderInfo *R = get_rotation_order_info(order);
-  short i = R->axis[0], j = R->axis[1], k = R->axis[2];
+  const RotOrderInfo &R = get_rotation_order_info(order);
+  short i = R.axis[0], j = R.axis[1], k = R.axis[2];
   double ti, tj, th, ci, cj, ch, si, sj, sh, cc, cs, sc, ss;
 
-  if (R->parity) {
+  if (R.parity) {
     ti = -e[i];
     tj = -e[j];
     th = -e[k];
@@ -1753,8 +1753,8 @@ static void mat3_normalized_to_eulo2(const float mat[3][3],
                                      float eul2[3],
                                      const short order)
 {
-  const RotOrderInfo *R = get_rotation_order_info(order);
-  short i = R->axis[0], j = R->axis[1], k = R->axis[2];
+  const RotOrderInfo &R = get_rotation_order_info(order);
+  short i = R.axis[0], j = R.axis[1], k = R.axis[2];
   float cy;
 
   BLI_ASSERT_UNIT_M3(mat);
@@ -1778,7 +1778,7 @@ static void mat3_normalized_to_eulo2(const float mat[3][3],
     copy_v3_v3(eul2, eul1);
   }
 
-  if (R->parity) {
+  if (R.parity) {
     negate_v3(eul1);
     negate_v3(eul2);
   }
@@ -1936,27 +1936,27 @@ void rotate_eulO(float beul[3], const short order, const char axis, const float 
 
 void eulO_to_gimbal_axis(float gmat[3][3], const float eul[3], const short order)
 {
-  const RotOrderInfo *R = get_rotation_order_info(order);
+  const RotOrderInfo &R = get_rotation_order_info(order);
 
   float mat[3][3];
   float teul[3];
 
   /* first axis is local */
   eulO_to_mat3(mat, eul, order);
-  copy_v3_v3(gmat[R->axis[0]], mat[R->axis[0]]);
+  copy_v3_v3(gmat[R.axis[0]], mat[R.axis[0]]);
 
   /* second axis is local minus first rotation */
   copy_v3_v3(teul, eul);
-  teul[R->axis[0]] = 0;
+  teul[R.axis[0]] = 0;
   eulO_to_mat3(mat, teul, order);
-  copy_v3_v3(gmat[R->axis[1]], mat[R->axis[1]]);
+  copy_v3_v3(gmat[R.axis[1]], mat[R.axis[1]]);
 
   /* Last axis is global */
-  zero_v3(gmat[R->axis[2]]);
-  gmat[R->axis[2]][R->axis[2]] = 1;
+  zero_v3(gmat[R.axis[2]]);
+  gmat[R.axis[2]][R.axis[2]] = 1;
 }
 
-void add_eul_euleul(float r_eul[3], float a[3], float b[3], const short order)
+void add_eul_euleul(float r_eul[3], const float a[3], const float b[3], const short order)
 {
   float quat[4], quat_b[4];
 
@@ -1968,7 +1968,7 @@ void add_eul_euleul(float r_eul[3], float a[3], float b[3], const short order)
   quat_to_eulO(r_eul, order, quat);
 }
 
-void sub_eul_euleul(float r_eul[3], float a[3], float b[3], const short order)
+void sub_eul_euleul(float r_eul[3], const float a[3], const float b[3], const short order)
 {
   float quat[4], quat_b[4];
 
@@ -1999,7 +1999,7 @@ void sub_eul_euleul(float r_eul[3], float a[3], float b[3], const short order)
  * - added support for scaling
  */
 
-void mat4_to_dquat(DualQuat *dq, const float basemat[4][4], const float mat[4][4])
+void mat4_to_dquat(DualQuat &dq, const float basemat[4][4], const float mat[4][4])
 {
   float dscale[3], scale[3], basequat[4], mat3[3][3];
   float baseRS[4][4], baseinv[4][4], baseR[4][4], baseRinv[4][4];
@@ -2037,34 +2037,34 @@ void mat4_to_dquat(DualQuat *dq, const float basemat[4][4], const float mat[4][4
     mul_m4_m4m4(S, baseRinv, baseRS);
 
     /* set scaling part */
-    mul_m4_series(dq->scale, basemat, S, baseinv);
-    dq->scale_weight = 1.0f;
+    mul_m4_series(dq.scale, basemat, S, baseinv);
+    dq.scale_weight = 1.0f;
   }
   else {
     /* matrix does not contain scaling */
     copy_m4_m4(R, mat);
-    dq->scale_weight = 0.0f;
+    dq.scale_weight = 0.0f;
   }
 
   /* non-dual part */
-  mat4_to_quat(dq->quat, R);
+  mat4_to_quat(dq.quat, R);
 
   /* dual part */
   const float *t = R[3];
-  const float *q = dq->quat;
-  dq->trans[0] = -0.5f * (t[0] * q[1] + t[1] * q[2] + t[2] * q[3]);
-  dq->trans[1] = 0.5f * (t[0] * q[0] + t[1] * q[3] - t[2] * q[2]);
-  dq->trans[2] = 0.5f * (-t[0] * q[3] + t[1] * q[0] + t[2] * q[1]);
-  dq->trans[3] = 0.5f * (t[0] * q[2] - t[1] * q[1] + t[2] * q[0]);
+  const float *q = dq.quat;
+  dq.trans[0] = -0.5f * (t[0] * q[1] + t[1] * q[2] + t[2] * q[3]);
+  dq.trans[1] = 0.5f * (t[0] * q[0] + t[1] * q[3] - t[2] * q[2]);
+  dq.trans[2] = 0.5f * (-t[0] * q[3] + t[1] * q[0] + t[2] * q[1]);
+  dq.trans[3] = 0.5f * (t[0] * q[2] - t[1] * q[1] + t[2] * q[0]);
 }
 
-void dquat_to_mat4(float R[4][4], const DualQuat *dq)
+void dquat_to_mat4(float R[4][4], const DualQuat &dq)
 {
   float len, q0[4];
   const float *t;
 
   /* regular quaternion */
-  copy_qt_qt(q0, dq->quat);
+  copy_qt_qt(q0, dq.quat);
 
   /* normalize */
   len = sqrtf(dot_qtqt(q0, q0));
@@ -2077,42 +2077,42 @@ void dquat_to_mat4(float R[4][4], const DualQuat *dq)
   quat_to_mat4(R, q0);
 
   /* translation */
-  t = dq->trans;
+  t = dq.trans;
   R[3][0] = 2.0f * (-t[0] * q0[1] + t[1] * q0[0] - t[2] * q0[3] + t[3] * q0[2]) * len;
   R[3][1] = 2.0f * (-t[0] * q0[2] + t[1] * q0[3] + t[2] * q0[0] - t[3] * q0[1]) * len;
   R[3][2] = 2.0f * (-t[0] * q0[3] - t[1] * q0[2] + t[2] * q0[1] + t[3] * q0[0]) * len;
 
   /* scaling */
-  if (dq->scale_weight) {
-    mul_m4_m4m4(R, R, dq->scale);
+  if (dq.scale_weight) {
+    mul_m4_m4m4(R, R, dq.scale);
   }
 }
 
-void add_weighted_dq_dq(DualQuat *dq_sum, const DualQuat *dq, float weight)
+void add_weighted_dq_dq(DualQuat &dq_sum, const DualQuat &dq, float weight)
 {
   bool flipped = false;
 
   /* make sure we interpolate quats in the right direction */
-  if (dot_qtqt(dq->quat, dq_sum->quat) < 0) {
+  if (dot_qtqt(dq.quat, dq_sum.quat) < 0) {
     flipped = true;
     weight = -weight;
   }
 
   /* interpolate rotation and translation */
-  dq_sum->quat[0] += weight * dq->quat[0];
-  dq_sum->quat[1] += weight * dq->quat[1];
-  dq_sum->quat[2] += weight * dq->quat[2];
-  dq_sum->quat[3] += weight * dq->quat[3];
+  dq_sum.quat[0] += weight * dq.quat[0];
+  dq_sum.quat[1] += weight * dq.quat[1];
+  dq_sum.quat[2] += weight * dq.quat[2];
+  dq_sum.quat[3] += weight * dq.quat[3];
 
-  dq_sum->trans[0] += weight * dq->trans[0];
-  dq_sum->trans[1] += weight * dq->trans[1];
-  dq_sum->trans[2] += weight * dq->trans[2];
-  dq_sum->trans[3] += weight * dq->trans[3];
+  dq_sum.trans[0] += weight * dq.trans[0];
+  dq_sum.trans[1] += weight * dq.trans[1];
+  dq_sum.trans[2] += weight * dq.trans[2];
+  dq_sum.trans[3] += weight * dq.trans[3];
 
   /* Interpolate scale - but only if there is scale present. If any dual
    * quaternions without scale are added, they will be compensated for in
    * normalize_dq. */
-  if (dq->scale_weight) {
+  if (dq.scale_weight) {
     float wmat[4][4];
 
     if (flipped) {
@@ -2120,15 +2120,15 @@ void add_weighted_dq_dq(DualQuat *dq_sum, const DualQuat *dq, float weight)
       weight = -weight;
     }
 
-    copy_m4_m4(wmat, const_cast<float (*)[4]>(dq->scale));
+    copy_m4_m4(wmat, const_cast<float (*)[4]>(dq.scale));
     mul_m4_fl(wmat, weight);
-    add_m4_m4m4(dq_sum->scale, dq_sum->scale, wmat);
-    dq_sum->scale_weight += weight;
+    add_m4_m4m4(dq_sum.scale, dq_sum.scale, wmat);
+    dq_sum.scale_weight += weight;
   }
 }
 
-void add_weighted_dq_dq_pivot(DualQuat *dq_sum,
-                              const DualQuat *dq,
+void add_weighted_dq_dq_pivot(DualQuat &dq_sum,
+                              const DualQuat &dq,
                               const float pivot[3],
                               const float weight,
                               const bool compute_scale_matrix)
@@ -2138,8 +2138,8 @@ void add_weighted_dq_dq_pivot(DualQuat *dq_sum,
    * boost without affecting the result. */
 
   /* FIX #32022, #43188, #100373 - bad deformation when combining scaling and rotation. */
-  if (dq->scale_weight) {
-    DualQuat mdq = *dq;
+  if (dq.scale_weight) {
+    DualQuat mdq = dq;
 
     /* Compute the translation induced by scale at the pivot point. */
     float dst[3];
@@ -2163,43 +2163,43 @@ void add_weighted_dq_dq_pivot(DualQuat *dq_sum,
       mdq.scale_weight = 0.0f;
     }
 
-    add_weighted_dq_dq(dq_sum, &mdq, weight);
+    add_weighted_dq_dq(dq_sum, mdq, weight);
   }
   else {
     add_weighted_dq_dq(dq_sum, dq, weight);
   }
 }
 
-void normalize_dq(DualQuat *dq, float totweight)
+void normalize_dq(DualQuat &dq, float totweight)
 {
   const float scale = 1.0f / totweight;
 
-  mul_qt_fl(dq->quat, scale);
-  mul_qt_fl(dq->trans, scale);
+  mul_qt_fl(dq.quat, scale);
+  mul_qt_fl(dq.trans, scale);
 
   /* Handle scale if needed. */
-  if (dq->scale_weight) {
+  if (dq.scale_weight) {
     /* Compensate for any dual quaternions added without scale. This is an
      * optimization so that we can skip the scale part when not needed. */
-    float addweight = totweight - dq->scale_weight;
+    float addweight = totweight - dq.scale_weight;
 
     if (addweight) {
-      dq->scale[0][0] += addweight;
-      dq->scale[1][1] += addweight;
-      dq->scale[2][2] += addweight;
-      dq->scale[3][3] += addweight;
+      dq.scale[0][0] += addweight;
+      dq.scale[1][1] += addweight;
+      dq.scale[2][2] += addweight;
+      dq.scale[3][3] += addweight;
     }
 
-    mul_m4_fl(dq->scale, scale);
-    dq->scale_weight = 1.0f;
+    mul_m4_fl(dq.scale, scale);
+    dq.scale_weight = 1.0f;
   }
 }
 
-void mul_v3m3_dq(float r[3], float R[3][3], DualQuat *dq)
+void mul_v3m3_dq(float r[3], float R[3][3], const DualQuat &dq)
 {
   float M[3][3], t[3], scalemat[3][3], len2;
-  float w = dq->quat[0], x = dq->quat[1], y = dq->quat[2], z = dq->quat[3];
-  float t0 = dq->trans[0], t1 = dq->trans[1], t2 = dq->trans[2], t3 = dq->trans[3];
+  float w = dq.quat[0], x = dq.quat[1], y = dq.quat[2], z = dq.quat[3];
+  float t0 = dq.trans[0], t1 = dq.trans[1], t2 = dq.trans[2], t3 = dq.trans[3];
 
   /* rotation matrix */
   M[0][0] = w * w + x * x - y * y - z * z;
@@ -2214,7 +2214,7 @@ void mul_v3m3_dq(float r[3], float R[3][3], DualQuat *dq)
   M[1][2] = 2 * (y * z + w * x);
   M[2][2] = w * w + z * z - x * x - y * y;
 
-  len2 = dot_qtqt(dq->quat, dq->quat);
+  len2 = dot_qtqt(dq.quat, dq.quat);
   if (len2 > 0.0f) {
     len2 = 1.0f / len2;
   }
@@ -2225,8 +2225,8 @@ void mul_v3m3_dq(float r[3], float R[3][3], DualQuat *dq)
   t[2] = 2 * (-t0 * z + x * t2 + w * t3 - t1 * y);
 
   /* apply scaling */
-  if (dq->scale_weight) {
-    mul_m4_v3(dq->scale, r);
+  if (dq.scale_weight) {
+    mul_m4_v3(dq.scale, r);
   }
 
   /* apply rotation and translation */
@@ -2237,8 +2237,8 @@ void mul_v3m3_dq(float r[3], float R[3][3], DualQuat *dq)
 
   /* Compute crazy-space correction matrix. */
   if (R) {
-    if (dq->scale_weight) {
-      copy_m3_m4(scalemat, dq->scale);
+    if (dq.scale_weight) {
+      copy_m3_m4(scalemat, dq.scale);
       mul_m3_m3m3(R, M, scalemat);
     }
     else {

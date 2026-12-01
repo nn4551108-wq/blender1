@@ -48,9 +48,9 @@ namespace blender {
 
 static void rna_Sound_update(Main * /*bmain*/, Scene *scene, PointerRNA *ptr)
 {
-  bSound *sound = static_cast<bSound *>(ptr->data);
-  seq::media_presence_invalidate_sound(scene, sound);
-  DEG_id_tag_update(&sound->id, ID_RECALC_AUDIO);
+  bSound &sound = *static_cast<bSound *>(ptr->data);
+  seq::media_presence_invalidate_sound(scene, &sound);
+  DEG_id_tag_update(&sound.id, ID_RECALC_AUDIO);
 }
 
 static void rna_Sound_caching_update(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -73,8 +73,8 @@ static void rna_def_sound(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "Sound", "ID");
   RNA_def_struct_sdna(srna, "bSound");
   RNA_def_struct_ui_text(
-      srna, "Sound", "Sound data-block referencing an external or packed sound file");
-  RNA_def_struct_ui_icon(srna, ICON_SOUND);
+      *srna, "Sound", "Sound data-block referencing an external or packed sound file");
+  RNA_def_struct_ui_icon(*srna, ICON_SOUND);
 
   // rna_def_ipo_common(srna);
 
@@ -108,12 +108,12 @@ static void rna_def_sound(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "channels", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "audio_channels");
-  RNA_def_property_enum_items(prop, rna_enum_audio_channels_items);
-  RNA_def_property_enum_default(prop, SOUND_CHANNELS_INVALID);
+  RNA_def_property_enum_items(*prop, rna_enum_audio_channels_items);
+  RNA_def_property_enum_default(*prop, SOUND_CHANNELS_INVALID);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Audio channels", "Definition of audio channels");
 
-  RNA_api_sound(srna);
+  RNA_api_sound(*srna);
 }
 
 void RNA_def_sound(BlenderRNA *brna)

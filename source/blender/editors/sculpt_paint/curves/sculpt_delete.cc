@@ -90,7 +90,7 @@ struct DeleteOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
 
     brush_pos_re_ = stroke_extension.mouse_position;
@@ -151,7 +151,7 @@ struct DeleteOperationExecutor {
   {
     const float4x4 brush_transform_inv = math::invert(brush_transform);
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -200,7 +200,7 @@ struct DeleteOperationExecutor {
     float3 brush_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_wo);
@@ -214,7 +214,7 @@ struct DeleteOperationExecutor {
     }
   }
 
-  void delete_spherical(const float3 &brush_cu, MutableSpan<bool> curves_to_keep)
+  void delete_spherical(const float3 &brush_cu, MutableSpan<bool> curves_to_keep) const
   {
     const float brush_radius_cu = self_->brush_3d_.radius_cu * brush_radius_factor_;
     const float brush_radius_sq_cu = pow2f(brush_radius_cu);

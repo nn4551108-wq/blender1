@@ -49,7 +49,7 @@ TEST(PolynomialCameraIntrinsics, InvertOnFocalCenter) {
   intrinsics.SetRadialDistortion(-0.2, -0.1, -0.05);
 
   double normalized_x, normalized_y;
-  intrinsics.InvertIntrinsics(640.0, 540.0, &normalized_x, &normalized_y);
+  intrinsics.InvertIntrinsics(640.0, 540.0, normalized_x, normalized_y);
 
   EXPECT_NEAR(0.0, normalized_x, 1e-8);
   EXPECT_NEAR(0.0, normalized_y, 1e-8);
@@ -159,7 +159,7 @@ TEST(PolynomialCameraIntrinsics, InvertIntrinsics) {
 
       double normalized_x, normalized_y;
       intrinsics.InvertIntrinsics(
-          distorted_x, distorted_y, &normalized_x, &normalized_y);
+          distorted_x, distorted_y, normalized_x, normalized_y);
 
       EXPECT_NEAR(expected[i][j][0], normalized_x, 1e-6);
       EXPECT_NEAR(expected[i][j][1], normalized_y, 1e-6);
@@ -178,7 +178,7 @@ TEST(PolynomialCameraIntrinsics, ApplyIsInvertibleSimple) {
   for (double y = 0; y < 1000; y += 100) {
     for (double x = 0; x < 1000; x += 100) {
       double normalized_x, normalized_y;
-      intrinsics.InvertIntrinsics(x, y, &normalized_x, &normalized_y);
+      intrinsics.InvertIntrinsics(x, y, normalized_x, normalized_y);
 
       double xp, yp;
       intrinsics.ApplyIntrinsics(normalized_x, normalized_y, &xp, &yp);
@@ -196,12 +196,12 @@ TEST(PolynomialCameraIntrinsics, IdentityDistortBuffer) {
   FloatImage image(h, w);
   image.Fill(0);
 
-  DrawLine(0.0, h / 2.0, w - 1, h / 2.0, 1.0, &image);
-  DrawLine(0.0, h / 4.0, w - 1, h / 4.0, 1.0, &image);
-  DrawLine(0.0, h / 4.0 * 3.0, w - 1.0, h / 4.0 * 3.0, 1.0, &image);
-  DrawLine(w / 2.0, 0.0, w / 2.0, h - 1.0, 1.0, &image);
-  DrawLine(w / 4.0, 0.0, w / 4.0, h - 1.0, 1.0, &image);
-  DrawLine(w / 4.0 * 3.0, 0.0, w / 4.0 * 3.0, h - 1.0, 1.0, &image);
+  DrawLine(0.0, h / 2.0, w - 1, h / 2.0, 1.0, image);
+  DrawLine(0.0, h / 4.0, w - 1, h / 4.0, 1.0, image);
+  DrawLine(0.0, h / 4.0 * 3.0, w - 1.0, h / 4.0 * 3.0, 1.0, image);
+  DrawLine(w / 2.0, 0.0, w / 2.0, h - 1.0, 1.0, image);
+  DrawLine(w / 4.0, 0.0, w / 4.0, h - 1.0, 1.0, image);
+  DrawLine(w / 4.0 * 3.0, 0.0, w / 4.0 * 3.0, h - 1.0, 1.0, image);
 
   PolynomialCameraIntrinsics intrinsics;
   FloatImage distorted_image(h, w);
@@ -228,12 +228,12 @@ TEST(PolynomialCameraIntrinsics, IdentityUndistortBuffer) {
   FloatImage image(h, w);
   image.Fill(0);
 
-  DrawLine(0.0, h / 2.0, w - 1, h / 2.0, 1.0, &image);
-  DrawLine(0.0, h / 4.0, w - 1, h / 4.0, 1.0, &image);
-  DrawLine(0.0, h / 4.0 * 3.0, w - 1.0, h / 4.0 * 3.0, 1.0, &image);
-  DrawLine(w / 2.0, 0.0, w / 2.0, h - 1.0, 1.0, &image);
-  DrawLine(w / 4.0, 0.0, w / 4.0, h - 1.0, 1.0, &image);
-  DrawLine(w / 4.0 * 3.0, 0.0, w / 4.0 * 3.0, h - 1.0, 1.0, &image);
+  DrawLine(0.0, h / 2.0, w - 1, h / 2.0, 1.0, image);
+  DrawLine(0.0, h / 4.0, w - 1, h / 4.0, 1.0, image);
+  DrawLine(0.0, h / 4.0 * 3.0, w - 1.0, h / 4.0 * 3.0, 1.0, image);
+  DrawLine(w / 2.0, 0.0, w / 2.0, h - 1.0, 1.0, image);
+  DrawLine(w / 4.0, 0.0, w / 4.0, h - 1.0, 1.0, image);
+  DrawLine(w / 4.0 * 3.0, 0.0, w / 4.0 * 3.0, h - 1.0, 1.0, image);
 
   PolynomialCameraIntrinsics intrinsics;
   FloatImage distorted_image(h, w);

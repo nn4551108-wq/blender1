@@ -127,7 +127,7 @@ class EvaluationResult {
  *
  * \param rna_path_filter: when given, only F-Curves animating these RNA paths are evaluated.
  */
-EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
+EvaluationResult evaluate_action(const PointerRNA &animated_id_ptr,
                                  Action &action,
                                  slot_handle_t slot_handle,
                                  const AnimationEvalContext &anim_eval_context,
@@ -142,7 +142,7 @@ EvaluationResult evaluate_action(PointerRNA &animated_id_ptr,
  * the given one is an evaluated copy) and update that too.
  * \param rna_path_filter: when given, only F-Curves animating these RNA paths are evaluated.
  */
-void evaluate_and_apply_action(PointerRNA &animated_id_ptr,
+void evaluate_and_apply_action(const PointerRNA &animated_id_ptr,
                                Action &action,
                                slot_handle_t slot_handle,
                                const AnimationEvalContext &anim_eval_context,

@@ -58,7 +58,7 @@ static bool UNUSED_FUNCTION(check_hole_in_region)(BMesh *bm, BMFace *f)
 
   /* Checks if there are any unmarked boundary edges in the face region. */
 
-  BMW_init(&regwalker,
+  BMW_init(regwalker,
            bm,
            BMW_ISLAND,
            BMW_MASK_NOP,
@@ -80,7 +80,7 @@ static bool UNUSED_FUNCTION(check_hole_in_region)(BMesh *bm, BMFace *f)
       }
     }
   }
-  BMW_end(&regwalker);
+  BMW_end(regwalker);
 
   return true;
 }
@@ -88,18 +88,18 @@ static bool UNUSED_FUNCTION(check_hole_in_region)(BMesh *bm, BMFace *f)
 /**
  * Calculates the angle of an edge pair, from a combination of raw angle and normal angle.
  */
-static float bmo_vert_calc_edge_angle_blended(const BMVert *v)
+static float bmo_vert_calc_edge_angle_blended(const BMVert &v)
 {
   BMEdge *e_pair[2];
-  const bool is_edge_pair = BM_vert_edge_pair(v, &e_pair[0], &e_pair[1]);
+  const bool is_edge_pair = BM_vert_edge_pair(&v, &e_pair[0], &e_pair[1]);
 
   BLI_assert(is_edge_pair);
   UNUSED_VARS_NDEBUG(is_edge_pair);
 
   /* Compute the angle between the edges. Start with the raw angle. */
-  BMVert *v_a = BM_edge_other_vert(e_pair[0], v);
-  BMVert *v_b = BM_edge_other_vert(e_pair[1], v);
-  float angle = M_PI - angle_v3v3v3(v_a->co, v->co, v_b->co);
+  const BMVert &v_a = *BM_edge_other_vert(e_pair[0], &v);
+  const BMVert &v_b = *BM_edge_other_vert(e_pair[1], &v);
+  float angle = M_PI - angle_v3v3v3(v_a.co, v.co, v_b.co);
 
   /* There are two ways to measure the angle around a vert with two edges. The first is to
    * measure the raw angle between the two neighboring edges, the second is to measure the
@@ -120,7 +120,7 @@ static float bmo_vert_calc_edge_angle_blended(const BMVert *v)
    * - As angle increases from 90 to 180 degrees, `raw_factor` increases from 0.0 to 1.0.
    */
   BMFace *f_pair[2];
-  if (BM_edge_face_pair(v->e, &f_pair[0], &f_pair[1])) {
+  if (BM_edge_face_pair(v.e, &f_pair[0], &f_pair[1])) {
     /* Due to merges, the normals are not currently trustworthy. Compute them. */
     float no_a[3], no_b[3];
     BM_face_calc_normal(f_pair[0], no_a);
@@ -130,7 +130,7 @@ static float bmo_vert_calc_edge_angle_blended(const BMVert *v)
     const float raw_factor = std::clamp(-dot_v3v3(no_a, no_b), 0.0f, 1.0f);
 
     /* Blend the two ways of computing the angle. */
-    float normal_angle = M_PI - angle_on_axis_v3v3v3_v3(v_a->co, v->co, v_b->co, v->no);
+    float normal_angle = M_PI - angle_on_axis_v3v3v3_v3(v_a.co, v.co, v_b.co, v.no);
     angle = interpf(angle, normal_angle, raw_factor);
   }
 
@@ -140,12 +140,12 @@ static float bmo_vert_calc_edge_angle_blended(const BMVert *v)
 /**
  * A wrapper for #BM_vert_collapse_edge which ensures correct hidden state & merges edge flags.
  */
-static BMEdge *bm_vert_collapse_edge_and_merge(BMesh *bm, BMVert *v, const bool do_del)
+static BMEdge *bm_vert_collapse_edge_and_merge(BMesh &bm, BMVert &v, const bool do_del)
 
 {
   /* Merge the header flags on the two edges that will be merged. */
   BMEdge *e_pair[2];
-  const bool is_edge_pair = BM_vert_edge_pair(v, &e_pair[0], &e_pair[1]);
+  const bool is_edge_pair = BM_vert_edge_pair(&v, &e_pair[0], &e_pair[1]);
 
   BLI_assert(is_edge_pair);
   UNUSED_VARS_NDEBUG(is_edge_pair);
@@ -153,7 +153,7 @@ static BMEdge *bm_vert_collapse_edge_and_merge(BMesh *bm, BMVert *v, const bool 
   BM_elem_flag_merge_ex(e_pair[0], e_pair[1], BM_ELEM_HIDDEN);
 
   /* Dissolve the vertex. */
-  BMEdge *e_new = BM_vert_collapse_edge(bm, v->e, v, do_del, true, true);
+  BMEdge *e_new = BM_vert_collapse_edge(bm, *v.e, v, do_del, true, true);
 
   if (e_new) {
     /* Ensure the result of dissolving never leaves visible edges connected to hidden vertices.
@@ -163,7 +163,7 @@ static BMEdge *bm_vert_collapse_edge_and_merge(BMesh *bm, BMVert *v, const bool 
           BM_elem_flag_test(e_new->v2, BM_ELEM_HIDDEN))
       {
         if (BM_elem_flag_test(e_new, BM_ELEM_SELECT)) {
-          BM_edge_select_set_noflush(bm, e_new, false);
+          BM_edge_select_set_noflush(&bm, e_new, false);
         }
         BM_elem_flag_enable(e_new, BM_ELEM_HIDDEN);
       }
@@ -172,27 +172,27 @@ static BMEdge *bm_vert_collapse_edge_and_merge(BMesh *bm, BMVert *v, const bool 
   return e_new;
 }
 
-static void bm_face_split(BMesh *bm, const short oflag, bool use_edge_delete)
+static void bm_face_split(BMesh &bm, const short oflag, bool use_edge_delete)
 {
   BLI_Stack *edge_delete_verts;
   BMIter iter;
   BMVert *v;
 
   if (use_edge_delete) {
-    edge_delete_verts = BLI_stack_new(sizeof(BMVert *), __func__);
+    edge_delete_verts = &BLI_stack_new(sizeof(BMVert *), __func__);
   }
 
-  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-    if (BMO_vert_flag_test(bm, v, oflag)) {
+  BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
+    if (BMO_vert_flag_test(&bm, v, oflag)) {
       if (BM_vert_is_edge_pair(v) == false) {
         BMIter liter;
         BMLoop *l;
         BM_ITER_ELEM (l, &liter, v, BM_LOOPS_OF_VERT) {
           if (l->f->len > 3) {
-            if (BMO_vert_flag_test(bm, l->next->v, oflag) == 0 &&
-                BMO_vert_flag_test(bm, l->prev->v, oflag) == 0)
+            if (BMO_vert_flag_test(&bm, l->next->v, oflag) == 0 &&
+                BMO_vert_flag_test(&bm, l->prev->v, oflag) == 0)
             {
-              BM_face_split(bm, l->f, l->next, l->prev, nullptr, nullptr, true);
+              BM_face_split(bm, l->f, *l->next, l->prev, nullptr, nullptr, true);
             }
           }
         }
@@ -209,7 +209,7 @@ static void bm_face_split(BMesh *bm, const short oflag, bool use_edge_delete)
       /* remove surrounding edges & faces */
       BLI_stack_pop(edge_delete_verts, &v);
       while (v->e) {
-        BM_edge_kill(bm, v->e);
+        BM_edge_kill(bm, *v->e);
       }
     }
     BLI_stack_free(edge_delete_verts);
@@ -252,7 +252,7 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
       continue;
     }
 
-    BMW_init(&regwalker,
+    BMW_init(regwalker,
              bm,
              BMW_ISLAND_MANIFOLD,
              BMW_MASK_NOP,
@@ -285,7 +285,7 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
       regions.append_as(std::move(faces));
     }
 
-    BMW_end(&regwalker);
+    BMW_end(regwalker);
   }
 
   /* track how many faces we should end up with */
@@ -296,7 +296,7 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
 
     BMFace *f_double;
 
-    BMFace *f_new = BM_faces_join(bm, faces.data(), faces_len, true, &f_double);
+    BMFace *f_new = BM_faces_join(*bm, faces.data(), faces_len, true, &f_double);
 
     if (f_new) [[likely]] {
 
@@ -306,7 +306,7 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
       if (f_double) [[unlikely]] {
         /* `BM_faces_join()` succeeded, but there is a double. Keep the pre-existing face
          * and retain its custom-data. Remove the newly made merge result. */
-        BM_face_kill(bm, f_new);
+        BM_face_kill(*bm, *f_new);
         totface_target -= 1;
         f_new = f_double;
       }
@@ -347,14 +347,14 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
         continue;
       }
       if (BM_vert_is_edge_pair(v)) {
-        bm_vert_collapse_edge_and_merge(bm, v, true);
+        bm_vert_collapse_edge_and_merge(*bm, *v, true);
       }
     }
   }
 
-  BLI_assert(!BMO_error_occurred_at_level(bm, BMO_ERROR_FATAL));
+  BLI_assert(!BMO_error_occurred_at_level(*bm, BMO_ERROR_FATAL));
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "region.out", BM_FACE, FACE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "region.out", BM_FACE, FACE_NEW);
 }
 
 /**
@@ -412,7 +412,7 @@ static bool bmo_vert_touches_unselected_face(BMesh *bm, BMVert *v)
   BMIter iter;
   BMLoop *l_a;
   BM_ITER_ELEM (l_a, &iter, v, BM_LOOPS_OF_VERT) {
-    BMLoop *l_b = BM_loop_other_edge_loop(l_a, v);
+    const BMLoop *l_b = BM_loop_other_edge_loop(l_a, v);
 
     /* `l_a` and `l_b` are now the two edges of the face that share this vert.
      * if both are untagged, return true. */
@@ -446,10 +446,10 @@ static int bmo_vert_tagged_edges_count_at_most(BMesh *bm,
   return retval;
 }
 
-void bmo_dissolve_edges_init(BMOperator *op)
+void bmo_dissolve_edges_init(BMOperator &op)
 {
   /* Set the default not to limit dissolving at all. */
-  BMO_slot_float_set(op->slots_in, "angle_threshold", M_PI);
+  BMO_slot_float_set(op.slots_in, "angle_threshold", M_PI);
 }
 
 void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
@@ -604,14 +604,14 @@ void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
       }
     }
 
-    bm_face_split(bm, VERT_TAG, false);
+    bm_face_split(*bm, VERT_TAG, false);
   }
 
   /* Merge any face pairs that straddle a selected edge. */
   BMO_ITER (e, &eiter, op->slots_in, "edges", BM_EDGE) {
     BMLoop *l_a, *l_b;
     if (BM_edge_loop_pair(e, &l_a, &l_b)) {
-      BM_faces_join_pair(bm, l_a, l_b, false, nullptr);
+      BM_faces_join_pair(*bm, *l_a, l_b, false, nullptr);
     }
   }
 
@@ -619,7 +619,7 @@ void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
    * irrelevant (no loops) because of face merges. */
   BM_ITER_MESH_MUTABLE (e, e_next, &iter, bm, BM_EDGES_OF_MESH) {
     if ((e->l == nullptr) && BMO_edge_flag_test(bm, e, EDGE_ISGC)) {
-      BM_edge_kill(bm, e);
+      BM_edge_kill(*bm, *e);
     }
   }
 
@@ -627,7 +627,7 @@ void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
    * isolated verts (no edges) because of edge dissolves. */
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if ((v->e == nullptr) && BMO_vert_flag_test(bm, v, VERT_ISGC)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 
@@ -668,7 +668,7 @@ void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
       }
 
       /* If the angle at the vert is larger than the threshold, it cannot be merged. */
-      if (bmo_vert_calc_edge_angle_blended(v) > angle_threshold - angle_epsilon) {
+      if (bmo_vert_calc_edge_angle_blended(*v) > angle_threshold - angle_epsilon) {
         BMO_vert_flag_disable(bm, v, VERT_MARK);
         continue;
       }
@@ -687,7 +687,7 @@ void bmo_dissolve_edges_exec(BMesh *bm, BMOperator *op)
         continue;
       }
 
-      bm_vert_collapse_edge_and_merge(bm, v, true);
+      bm_vert_collapse_edge_and_merge(*bm, *v, true);
     }
   }
 }
@@ -707,7 +707,7 @@ void bmo_dissolve_verts_exec(BMesh *bm, BMOperator *op)
   }
 
   if (use_face_split) {
-    bm_face_split(bm, VERT_MARK, false);
+    bm_face_split(*bm, VERT_MARK, false);
   }
 
   if (use_boundary_tear) {
@@ -722,7 +722,7 @@ void bmo_dissolve_verts_exec(BMesh *bm, BMOperator *op)
       }
     }
 
-    bm_face_split(bm, VERT_MARK_TEAR, true);
+    bm_face_split(*bm, VERT_MARK_TEAR, true);
   }
 
   BMO_ITER (v, &oiter, op->slots_in, "verts", BM_VERT) {
@@ -746,7 +746,7 @@ void bmo_dissolve_verts_exec(BMesh *bm, BMOperator *op)
       do {
         e_next = BM_DISK_EDGE_NEXT(e, v);
         if (BM_edge_is_wire(e)) {
-          BM_edge_kill(bm, e);
+          BM_edge_kill(*bm, *e);
         }
       } while ((e = e_next) != e_first);
     }
@@ -771,7 +771,7 @@ void bmo_dissolve_verts_exec(BMesh *bm, BMOperator *op)
       BM_ITER_ELEM (e, &itersub, v, BM_EDGES_OF_VERT) {
         BMLoop *l_a, *l_b;
         if (BM_edge_loop_pair(e, &l_a, &l_b)) {
-          BM_faces_join_pair(bm, l_a, l_b, false, nullptr);
+          BM_faces_join_pair(*bm, *l_a, l_b, false, nullptr);
         }
       }
     }
@@ -781,20 +781,20 @@ void bmo_dissolve_verts_exec(BMesh *bm, BMOperator *op)
    * so do this in a separate pass instead. */
   BM_ITER_MESH_MUTABLE (e, e_next, &iter, bm, BM_EDGES_OF_MESH) {
     if ((e->l == nullptr) && BMO_edge_flag_test(bm, e, EDGE_ISGC)) {
-      BM_edge_kill(bm, e);
+      BM_edge_kill(*bm, *e);
     }
   }
 
   /* final cleanup */
   BMO_ITER (v, &oiter, op->slots_in, "verts", BM_VERT) {
     if (BM_vert_is_edge_pair(v)) {
-      bm_vert_collapse_edge_and_merge(bm, v, false);
+      bm_vert_collapse_edge_and_merge(*bm, *v, false);
     }
   }
 
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if ((v->e == nullptr) && BMO_vert_flag_test(bm, v, VERT_ISGC)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
   /* done with cleanup */
@@ -809,7 +809,7 @@ void bmo_dissolve_limit_exec(BMesh *bm, BMOperator *op)
   const bool do_dissolve_boundaries = BMO_slot_bool_get(op->slots_in, "use_dissolve_boundaries");
   const BMO_Delimit delimit = BMO_Delimit(BMO_slot_int_get(op->slots_in, "delimit"));
 
-  BM_mesh_decimate_dissolve_ex(bm,
+  BM_mesh_decimate_dissolve_ex(*bm,
                                angle_limit,
                                do_dissolve_boundaries,
                                delimit,
@@ -819,7 +819,7 @@ void bmo_dissolve_limit_exec(BMesh *bm, BMOperator *op)
                                einput->len,
                                FACE_NEW);
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "region.out", BM_FACE, FACE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "region.out", BM_FACE, FACE_NEW);
 }
 
 #define EDGE_MARK 1
@@ -908,7 +908,7 @@ void bmo_dissolve_degenerate_exec(BMesh *bm, BMOperator *op)
                 /* add a joining edge and tag for removal */
                 BMLoop *l_split;
                 if (BM_face_split(
-                        bm, l_iter->f, l_iter->prev, l_iter->next, &l_split, nullptr, true))
+                        *bm, l_iter->f, *l_iter->prev, l_iter->next, &l_split, nullptr, true))
                 {
                   BMO_edge_flag_enable(bm, l_split->e, EDGE_COLLAPSE);
                   found = true;
@@ -921,11 +921,11 @@ void bmo_dissolve_degenerate_exec(BMesh *bm, BMOperator *op)
               BMVert *v_new;
               BMEdge *e_new;
               BMLoop *l_split;
-              v_new = BM_edge_split(bm, l_iter->e, l_iter->v, &e_new, len_prev / len_next);
+              v_new = BM_edge_split(*bm, l_iter->e, l_iter->v, &e_new, len_prev / len_next);
               BLI_assert(v_new == l_iter->next->v);
               (void)v_new;
               if (BM_face_split(
-                      bm, l_iter->f, l_iter->prev, l_iter->next, &l_split, nullptr, true))
+                      *bm, l_iter->f, *l_iter->prev, l_iter->next, &l_split, nullptr, true))
               {
                 BMO_edge_flag_enable(bm, l_split->e, EDGE_COLLAPSE);
                 found = true;
@@ -937,11 +937,11 @@ void bmo_dissolve_degenerate_exec(BMesh *bm, BMOperator *op)
               BMVert *v_new;
               BMEdge *e_new;
               BMLoop *l_split;
-              v_new = BM_edge_split(bm, l_iter->prev->e, l_iter->v, &e_new, len_next / len_prev);
+              v_new = BM_edge_split(*bm, l_iter->prev->e, l_iter->v, &e_new, len_next / len_prev);
               BLI_assert(v_new == l_iter->prev->v);
               (void)v_new;
               if (BM_face_split(
-                      bm, l_iter->f, l_iter->prev, l_iter->next, &l_split, nullptr, true))
+                      *bm, l_iter->f, *l_iter->prev, l_iter->next, &l_split, nullptr, true))
               {
                 BMO_edge_flag_enable(bm, l_split->e, EDGE_COLLAPSE);
                 found = true;

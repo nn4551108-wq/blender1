@@ -103,7 +103,7 @@ class Paints : Overlay {
       const eDrawType shading_type = eDrawType(state.v3d->shading.type);
       masked_transparency_support_ = ((shading_type == OB_SOLID) ||
                                       (shading_type >= OB_SOLID &&
-                                       BKE_scene_uses_blender_workbench(state.scene))) &&
+                                       BKE_scene_uses_blender_workbench(*state.scene))) &&
                                      !state.xray_enabled;
       const bool shadeless = shading_type == OB_WIRE;
       const bool draw_contours = state.overlay.wpaint_flag & V3D_OVERLAY_WPAINT_CONTOURS;
@@ -199,7 +199,7 @@ class Paints : Overlay {
 
     switch (state.ctx_mode) {
       case CTX_MODE_PAINT_WEIGHT: {
-        Batch *geom = DRW_cache_mesh_surface_weights_get(ob_ref.object);
+        Batch *geom = DRW_cache_mesh_surface_weights_get(*ob_ref.object);
         if (masked_transparency_support_ && ob_ref.object->dt >= OB_SOLID) {
           weight_masked_transparency_ps_->draw(geom, manager.unique_handle(ob_ref));
         }
@@ -214,7 +214,7 @@ class Paints : Overlay {
       }
       case CTX_MODE_PAINT_TEXTURE: {
         if (show_paint_mask_) {
-          Batch *geom = DRW_cache_mesh_surface_texpaint_single_get(ob_ref.object);
+          Batch *geom = DRW_cache_mesh_surface_texpaint_single_get(*ob_ref.object);
           paint_mask_ps_.draw(geom, manager.unique_handle(ob_ref));
         }
         break;
@@ -236,16 +236,16 @@ class Paints : Overlay {
       const bool in_texture_paint_mode = state.ctx_mode == CTX_MODE_PAINT_TEXTURE;
 
       if ((use_face_selection || show_wires_) && !in_texture_paint_mode) {
-        Batch *geom = DRW_cache_mesh_paint_overlay_edges_get(ob_ref.object);
+        Batch *geom = DRW_cache_mesh_paint_overlay_edges_get(*ob_ref.object);
         paint_region_edge_ps_->push_constant("use_select", use_face_selection);
         paint_region_edge_ps_->draw(geom, manager.unique_handle(ob_ref));
       }
       if (use_face_selection) {
-        Batch *geom = DRW_cache_mesh_paint_overlay_surface_get(ob_ref.object);
+        Batch *geom = DRW_cache_mesh_paint_overlay_surface_get(*ob_ref.object);
         paint_region_face_ps_->draw(geom, manager.unique_handle(ob_ref));
       }
       if (use_vert_selection && !in_texture_paint_mode) {
-        Batch *geom = DRW_cache_mesh_paint_overlay_verts_get(ob_ref.object);
+        Batch *geom = DRW_cache_mesh_paint_overlay_verts_get(*ob_ref.object);
         paint_region_vert_ps_->draw(geom, manager.unique_handle(ob_ref));
       }
     }
@@ -256,7 +256,7 @@ class Paints : Overlay {
     if (!enabled_) {
       return;
     }
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(weight_ps_, view);
     manager.submit(paint_mask_ps_, view);
     /* TODO(fclem): Draw this onto the line frame-buffer to get wide-line and anti-aliasing.

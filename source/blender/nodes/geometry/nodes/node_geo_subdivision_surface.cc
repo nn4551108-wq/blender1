@@ -74,14 +74,14 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
 
 #ifdef WITH_OPENSUBDIV
 
-static void write_vert_creases(Mesh &mesh, const VArray<float> &creases)
+static void write_vert_creases(const Mesh &mesh, const VArray<float> &creases)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   attributes.remove("crease_vert");
   attributes.add<float>("crease_vert", AttrDomain::Point, bke::AttributeInitVArray(creases));
 }
 
-static void write_edge_creases(Mesh &mesh, const VArray<float> &creases)
+static void write_edge_creases(const Mesh &mesh, const VArray<float> &creases)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   attributes.remove("crease_edge");
@@ -154,7 +154,7 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
   subdiv_settings.fvar_linear_interpolation = bke::subdiv::fvar_interpolation_from_uv_smooth(
       uv_smooth);
 
-  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, mesh);
+  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(subdiv_settings, *mesh);
   if (!subdiv) {
     if (mesh_copy) {
       BKE_id_free(nullptr, mesh_copy);
@@ -162,7 +162,7 @@ static Mesh *mesh_subsurf_calc(const Mesh *mesh,
     return nullptr;
   }
 
-  Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
+  Mesh *result = bke::subdiv::subdiv_to_mesh(*subdiv, mesh_settings, *mesh);
   bke::subdiv::free(subdiv);
 
   if (use_creases && result) {
@@ -252,7 +252,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSubdivisionSurface"_ustr, GEO_NODE_SUBDIVISION_SURFACE);
+  geo_node_type_base(ntype, "GeometryNodeSubdivisionSurface"_ustr, GEO_NODE_SUBDIVISION_SURFACE);
   ntype.ui_name = "Subdivision Surface";
   ntype.ui_description =
       "Divide mesh faces to form a smooth surface, using the Catmull-Clark subdivision method";

@@ -137,7 +137,7 @@ class SphereProbeModule {
    * Select which probes are used for rendering.
    * NOTE: Must run after `volume_probe.set_view` as it reads the volume probe data.
    */
-  void set_view(View &view);
+  void set_view(const View &view);
 
   /**
    * Get the resolution of a single cube-map side when rendering probes.
@@ -161,7 +161,7 @@ class SphereProbeModule {
  private:
   /* Return the subdivision level for the requested probe resolution.
    * Result is safely clamped to max resolution. */
-  int subdivision_level_get(const eLightProbeResolution probe_resolution)
+  int subdivision_level_get(const eLightProbeResolution probe_resolution) const
   {
     return max_ii(SPHERE_PROBE_ATLAS_MAX_SUBDIV - int(probe_resolution), 0);
   }
@@ -193,7 +193,7 @@ class SphereProbeModule {
     bool do_render;
   };
 
-  UpdateInfo update_info_from_probe(SphereProbe &probe);
+  UpdateInfo update_info_from_probe(SphereProbe &probe) const;
 
   /**
    * Pop the next reflection probe that requires to be updated.
@@ -220,7 +220,7 @@ class SphereProbeModule {
                                       bool extract_spherical_harmonics,
                                       int extract_sun = -1);
 
-  void sync_display(Vector<SphereProbe *> &probe_active);
+  void sync_display(const Vector<SphereProbe *> &probe_active);
 };
 
 /** \} */

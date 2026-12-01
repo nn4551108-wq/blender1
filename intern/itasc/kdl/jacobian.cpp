@@ -108,12 +108,12 @@ namespace KDL
             dest.twists[i]=frame*src1.twists[i];
     }
 
-    bool Jacobian::operator ==(const Jacobian& arg)
+    bool Jacobian::operator ==(const Jacobian& arg) const
     {
         return Equal((*this),arg);
     }
     
-    bool Jacobian::operator!=(const Jacobian& arg)
+    bool Jacobian::operator!=(const Jacobian& arg) const
     {
         return !Equal((*this),arg);
     }

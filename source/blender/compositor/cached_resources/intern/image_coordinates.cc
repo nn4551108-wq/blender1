@@ -85,10 +85,10 @@ static const char *get_shader_name(const CoordinatesType type)
   return "";
 }
 
-void ImageCoordinates::compute_gpu(Context &context, const CoordinatesType type)
+void ImageCoordinates::compute_gpu(Context &context, const CoordinatesType type) const
 {
-  gpu::Shader *shader = context.get_shader(get_shader_name(type));
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader(get_shader_name(type));
+  GPU_shader_bind(&shader);
 
   const Domain domain = this->result.domain();
   GPU_shader_uniform_2iv(shader, "data_offset", domain.data_offset);
@@ -96,9 +96,9 @@ void ImageCoordinates::compute_gpu(Context &context, const CoordinatesType type)
     GPU_shader_uniform_2iv(shader, "display_size", domain.display_size);
   }
 
-  this->result.bind_as_image(shader, "output_img");
+  this->result.bind_as_image(&shader, "output_img");
 
-  compute_dispatch_threads_at_least(shader, domain.data_size);
+  compute_dispatch_threads_at_least(&shader, domain.data_size);
 
   this->result.unbind_as_image();
   GPU_shader_unbind();

@@ -72,11 +72,11 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryMeshCone *node_storage = MEM_new<NodeGeometryMeshCone>(__func__);
+  NodeGeometryMeshCone &node_storage = *MEM_new<NodeGeometryMeshCone>(__func__);
 
-  node_storage->fill_type = GEO_NODE_MESH_CIRCLE_FILL_NGON;
+  node_storage.fill_type = GEO_NODE_MESH_CIRCLE_FILL_NGON;
 
-  node->storage = node_storage;
+  node->storage = &node_storage;
 }
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -123,20 +123,20 @@ static void node_geo_exec(GeoNodeExecParams params)
   attribute_outputs.side_id = params.get_output_anonymous_attribute_id_if_needed("Side"_ustr);
   attribute_outputs.uv_map_id = params.get_output_anonymous_attribute_id_if_needed("UV Map"_ustr);
 
-  Mesh *mesh = geometry::create_cylinder_or_cone_mesh(radius_top,
-                                                      radius_bottom,
-                                                      depth,
-                                                      circle_segments,
-                                                      side_segments,
-                                                      fill_segments,
-                                                      geometry::ConeFillType(fill),
-                                                      attribute_outputs);
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
+  Mesh &mesh = *geometry::create_cylinder_or_cone_mesh(radius_top,
+                                                       radius_bottom,
+                                                       depth,
+                                                       circle_segments,
+                                                       side_segments,
+                                                       fill_segments,
+                                                       geometry::ConeFillType(fill),
+                                                       attribute_outputs);
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
 
   /* Transform the mesh so that the base of the cone is at the origin. */
-  bke::mesh_translate(*mesh, float3(0.0f, 0.0f, depth * 0.5f), false);
+  bke::mesh_translate(mesh, float3(0.0f, 0.0f, depth * 0.5f), false);
 
-  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
+  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(&mesh));
 }
 
 static void node_rna(StructRNA *srna)
@@ -156,7 +156,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshCone"_ustr, GEO_NODE_MESH_PRIMITIVE_CONE);
+  geo_node_type_base(ntype, "GeometryNodeMeshCone"_ustr, GEO_NODE_MESH_PRIMITIVE_CONE);
   ntype.ui_name = "Cone";
   ntype.ui_description = "Generate a cone mesh";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_CONE";

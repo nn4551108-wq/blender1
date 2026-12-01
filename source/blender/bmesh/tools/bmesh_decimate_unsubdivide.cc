@@ -61,9 +61,9 @@ static int bm_vert_loops_from_vert_edges(const BMVert *v,
 {
   int v_loops_num = 0;
   for (int i = 0; i < v_edges_num; i++) {
-    const BMEdge *e = v_edges[i];
-    if (e->l != nullptr) {
-      BMLoop *l_radial_iter = e->l;
+    const BMEdge &e = *v_edges[i];
+    if (e.l != nullptr) {
+      BMLoop *l_radial_iter = e.l;
       do {
         if (l_radial_iter->v == v) {
           /* Shouldn't be exceeded, more of a guard against corrupt topology. */
@@ -73,7 +73,7 @@ static int bm_vert_loops_from_vert_edges(const BMVert *v,
           }
           v_loops[v_loops_num++] = l_radial_iter;
         }
-      } while ((l_radial_iter = l_radial_iter->radial_next) != e->l);
+      } while ((l_radial_iter = l_radial_iter->radial_next) != e.l);
     }
   }
   return v_loops_num;
@@ -86,10 +86,10 @@ static bool bm_vert_dissolve_fan_makes_double_whole_face(BMLoop **v_loops_all,
   uint edges_from_loop_ear_num = 0;
 
   for (int i = 0; i < v_loops_all_num; i++) {
-    BMLoop *l = v_loops_all[i];
+    BMLoop &l = *v_loops_all[i];
     BMEdge *e_opposite;
-    if (l->f->len > 3) {
-      e_opposite = BM_edge_exists(l->prev->v, l->next->v);
+    if (l.f->len > 3) {
+      e_opposite = BM_edge_exists(l.prev->v, l.next->v);
       if (e_opposite == nullptr) {
         return false;
       }
@@ -98,7 +98,7 @@ static bool bm_vert_dissolve_fan_makes_double_whole_face(BMLoop **v_loops_all,
       }
     }
     else {
-      e_opposite = l->next->e;
+      e_opposite = l.next->e;
     }
     edges_from_loop_ear[edges_from_loop_ear_num++] = e_opposite;
   }
@@ -125,9 +125,9 @@ static bool bm_vert_dissolve_fan_makes_double_with_existing(BMLoop **v_loops_all
                                                             const int v_loops_all_num)
 {
   for (int i = 0; i < v_loops_all_num; i++) {
-    BMLoop *l = v_loops_all[i];
-    if (l->f->len > 3) {
-      if (BM_face_split_check_double_face(l->prev, l->next, 3)) {
+    BMLoop &l = *v_loops_all[i];
+    if (l.f->len > 3) {
+      if (BM_face_split_check_double_face(*l.prev, l.next, 3)) {
         return true;
       }
     }
@@ -162,9 +162,9 @@ static bool bm_vert_dissolve_fan_makes_double_with_self(BMLoop **v_loops_all,
   int v_loops_num = 0;
   for (int i = 0; i < v_loops_all_num; i++) {
     BLI_assert(v_loops_all[i]->v == v_loops_all[0]->v);
-    BMLoop *l = v_loops_all[i];
-    if (l->f->len > 3) {
-      v_loops[v_loops_num++] = l;
+    BMLoop &l = *v_loops_all[i];
+    if (l.f->len > 3) {
+      v_loops[v_loops_num++] = &l;
     }
   }
   if (v_loops_num < 2) {
@@ -371,7 +371,7 @@ static std::optional<VertDissolveMethod> bm_vert_dissolve_fan_or_chain_test(
 /**
  * Dissolve `v` (and only `v`).
  */
-static bool bm_vert_dissolve_fan_or_chain(BMesh *bm, BMVert *v)
+static bool bm_vert_dissolve_fan_or_chain(BMesh &bm, BMVert *v)
 {
   /* Re-test if dissolve is possible.
    * The surrounding geometry may have changed since the first check,
@@ -387,24 +387,24 @@ static bool bm_vert_dissolve_fan_or_chain(BMesh *bm, BMVert *v)
   switch (*dissolve) {
     case VertDissolveMethod::WireChain:
     case VertDissolveMethod::InteriorChain: {
-      return (BM_vert_collapse_edge(bm, v->e, v, true, true, true) != nullptr);
+      return (BM_vert_collapse_edge(bm, *v->e, *v, true, true, true) != nullptr);
     }
     case VertDissolveMethod::BoundaryFan:
     case VertDissolveMethod::InteriorFan: {
       for (int i = 0; i < v_loops_num; i++) {
-        BMLoop *l = v_loops[i];
-        if (l->f->len > 3) {
+        BMLoop &l = *v_loops[i];
+        if (l.f->len > 3) {
           BMLoop *l_new;
-          BLI_assert(l->prev->v != l->next->v);
+          BLI_assert(l.prev->v != l.next->v);
           /* Must have been rejected by #bm_vert_dissolve_fan_or_chain_test.
            * NOTE(@ideasman42): Assert because it's theoretically possible an edit
            * in this loop creates a duplicate (although incredibly unlikely). */
-          BLI_assert(!BM_face_split_check_double_face(l->prev, l->next, 3));
-          BM_face_split(bm, l->f, l->prev, l->next, &l_new, nullptr, true);
-          BM_elem_flag_merge_into(l_new->e, l->e, l->prev->e);
+          BLI_assert(!BM_face_split_check_double_face(*l.prev, l.next, 3));
+          BM_face_split(bm, l.f, *l.prev, l.next, &l_new, nullptr, true);
+          BM_elem_flag_merge_into(l_new->e, l.e, l.prev->e);
         }
       }
-      return BM_vert_dissolve(bm, v);
+      return BM_vert_dissolve(&bm, *v);
     }
   }
 
@@ -553,7 +553,7 @@ void BM_mesh_decimate_unsubdivide_ex(BMesh *bm, const int iterations, const bool
     /* Remove all verts tagged for removal. */
     BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
       if (BM_elem_index_get(v) == VERT_INDEX_DO_COLLAPSE) {
-        bm_vert_dissolve_fan_or_chain(bm, v);
+        bm_vert_dissolve_fan_or_chain(*bm, v);
       }
     }
   }

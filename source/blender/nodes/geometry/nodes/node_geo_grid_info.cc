@@ -155,7 +155,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridInfo"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridInfo"_ustr);
   ntype.ui_name = "Grid Info";
   ntype.ui_description = "Retrieve information about a volume grid";
   ntype.nclass = NODE_CLASS_INPUT;

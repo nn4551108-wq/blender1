@@ -40,11 +40,11 @@ using Alembic::Abc::TimeSampling;
 using Alembic::Abc::TimeSamplingPtr;
 using Alembic::Abc::TimeSamplingType;
 
-static MetaData create_abc_metadata(const Main *bmain, double scene_fps)
+static MetaData create_abc_metadata(const Main &bmain, double scene_fps)
 {
   MetaData abc_metadata;
 
-  std::string abc_user_description(bmain->filepath);
+  std::string abc_user_description(bmain.filepath);
   if (abc_user_description.empty()) {
     abc_user_description = "unknown";
   }
@@ -73,9 +73,9 @@ static MetaData create_abc_metadata(const Main *bmain, double scene_fps)
   return abc_metadata;
 }
 
-static OArchive *create_archive(std::ofstream *abc_ostream,
+static OArchive *create_archive(std::ofstream &abc_ostream,
                                 const std::string &filepath,
-                                MetaData &abc_metadata)
+                                const MetaData &abc_metadata)
 {
   /* Use stream to support unicode character paths on Windows. */
 #ifdef WIN32
@@ -84,16 +84,16 @@ static OArchive *create_archive(std::ofstream *abc_ostream,
 
   UTF16_ENCODE(filepath_cstr);
   std::wstring wstr(filepath_cstr_16);
-  abc_ostream->open(wstr.c_str(), std::ios::out | std::ios::binary);
+  abc_ostream.open(wstr.c_str(), std::ios::out | std::ios::binary);
   UTF16_UN_ENCODE(filepath_cstr);
 #else
-  abc_ostream->open(filepath, std::ios::out | std::ios::binary);
+  abc_ostream.open(filepath, std::ios::out | std::ios::binary);
 #endif
 
   ErrorHandler::Policy policy = ErrorHandler::kThrowPolicy;
 
   Alembic::AbcCoreOgawa::WriteArchive archive_writer;
-  return new OArchive(archive_writer(abc_ostream, abc_metadata), kWrapExisting, policy);
+  return new OArchive(archive_writer(&abc_ostream, abc_metadata), kWrapExisting, policy);
 }
 
 /* Construct list of shutter samples.
@@ -161,17 +161,17 @@ static void get_frames(double scene_fps,
 
 /* ****************************************************************** */
 
-ABCArchive::ABCArchive(const Main *bmain,
-                       const Scene *scene,
+ABCArchive::ABCArchive(const Main &bmain,
+                       const Scene &scene,
                        AlembicExportParams params,
                        const std::string &filepath)
     : archive(nullptr)
 {
-  double scene_fps = scene->frames_per_second();
+  double scene_fps = scene.frames_per_second();
   MetaData abc_metadata = create_abc_metadata(bmain, scene_fps);
 
   /* Create the Archive. */
-  archive = create_archive(&abc_ostream_, filepath, abc_metadata);
+  archive = create_archive(abc_ostream_, filepath, abc_metadata);
 
   /* Create time samples for transforms and shapes. */
   TimeSamplingPtr ts_xform;

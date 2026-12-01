@@ -25,7 +25,7 @@ void ClosureZoneOperation::execute()
       Closure::create(this->zone(), this->get_captured_values(), compute_context_));
 }
 
-Map<std::string, Result *> ClosureZoneOperation::get_captured_values()
+Map<std::string, Result *> ClosureZoneOperation::get_captured_values() const
 {
   Map<std::string, Result *> captured_values;
   for (const bNodeLink *link : this->zone().border_links) {

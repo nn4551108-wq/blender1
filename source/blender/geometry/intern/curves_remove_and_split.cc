@@ -86,7 +86,7 @@ bke::CurvesGeometry remove_points_and_split(const bke::CurvesGeometry &curves,
 
   bke::CurvesGeometry dst_curves(total_points, total_curves);
 
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, curves.vertex_group_names);
 
   MutableSpan<int> new_curve_offsets = dst_curves.offsets_for_write();
   array_utils::copy(dst_curve_counts.as_span(), new_curve_offsets.drop_back(1));

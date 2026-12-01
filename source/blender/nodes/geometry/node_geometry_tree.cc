@@ -30,43 +30,43 @@ namespace blender {
 bke::bNodeTreeType *ntreeType_Geometry;
 
 static void geometry_node_tree_get_from_context(const bContext *C,
-                                                bke::bNodeTreeType * /*treetype*/,
+                                                bke::bNodeTreeType & /*treetype*/,
                                                 bNodeTree **r_ntree,
                                                 ID **r_id,
                                                 ID **r_from)
 {
-  const SpaceNode *snode = CTX_wm_space_node(C);
-  if (snode->node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
-    if (snode->selected_node_group && snode->selected_node_group->type == NTREE_GEOMETRY) {
-      *r_ntree = snode->selected_node_group;
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
+  if (snode.node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
+    if (snode.selected_node_group && snode.selected_node_group->type == NTREE_GEOMETRY) {
+      *r_ntree = snode.selected_node_group;
       return;
     }
     *r_ntree = nullptr;
     return;
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob == nullptr) {
     return;
   }
 
-  const ModifierData *md = BKE_object_active_modifier(ob);
+  const ModifierData *md = BKE_object_active_modifier(*ob);
 
   if (md == nullptr) {
     return;
   }
 
   if (md->type == eModifierType_Nodes) {
-    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
-    if (nmd->node_group != nullptr && !ID_MISSING(nmd->node_group)) {
+    const NodesModifierData &nmd = *reinterpret_cast<const NodesModifierData *>(md);
+    if (nmd.node_group != nullptr && !ID_MISSING(nmd.node_group)) {
       *r_from = &ob->id;
       *r_id = &ob->id;
-      *r_ntree = nmd->node_group;
+      *r_ntree = nmd.node_group;
     }
   }
 }
@@ -76,7 +76,7 @@ static void geometry_node_tree_update(bNodeTree *ntree)
   bke::node_tree_set_output(*ntree);
 
   /* Needed to give correct types to reroutes. */
-  ntree_update_reroute_nodes(ntree);
+  ntree_update_reroute_nodes(*ntree);
 }
 
 static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
@@ -125,10 +125,10 @@ static bool geometry_node_tree_validate_link(eNodeSocketDatatype type_a,
 }
 
 static bool geometry_node_tree_socket_type_valid(bke::bNodeTreeType * /*treetype*/,
-                                                 const bke::bNodeSocketType *socket_type)
+                                                 const bke::bNodeSocketType &socket_type)
 {
-  return bke::node_is_static_socket_type(*socket_type) &&
-         (ELEM(socket_type->type,
+  return bke::node_is_static_socket_type(socket_type) &&
+         (ELEM(socket_type.type,
                SOCK_FLOAT,
                SOCK_VECTOR,
                SOCK_RGBA,
@@ -143,27 +143,27 @@ static bool geometry_node_tree_socket_type_valid(bke::bNodeTreeType * /*treetype
                SOCK_IMAGE,
                SOCK_MATERIAL,
                SOCK_MENU) ||
-          ELEM(socket_type->type, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_FONT, SOCK_SOUND));
+          ELEM(socket_type.type, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_FONT, SOCK_SOUND));
 }
 
 void register_node_tree_type_geo()
 {
-  bke::bNodeTreeType *tt = ntreeType_Geometry = MEM_new<bke::bNodeTreeType>(__func__);
-  tt->type = NTREE_GEOMETRY;
-  tt->idname = "GeometryNodeTree"_ustr;
-  tt->group_idname = "GeometryNodeGroup"_ustr;
-  tt->ui_name = N_("Geometry Node Editor");
-  tt->ui_icon = ICON_GEOMETRY_NODES;
-  tt->ui_description = N_("Advanced geometry editing and tools creation using nodes");
-  tt->asset_catalog_path_prefix = "Geometry Nodes";
-  tt->rna_ext.srna = RNA_GeometryNodeTree;
-  tt->update = geometry_node_tree_update;
-  tt->get_from_context = geometry_node_tree_get_from_context;
-  tt->foreach_nodeclass = foreach_nodeclass;
-  tt->valid_socket_type = geometry_node_tree_socket_type_valid;
-  tt->validate_link = geometry_node_tree_validate_link;
+  bke::bNodeTreeType &tt = *(ntreeType_Geometry = MEM_new<bke::bNodeTreeType>(__func__));
+  tt.type = NTREE_GEOMETRY;
+  tt.idname = "GeometryNodeTree"_ustr;
+  tt.group_idname = "GeometryNodeGroup"_ustr;
+  tt.ui_name = N_("Geometry Node Editor");
+  tt.ui_icon = ICON_GEOMETRY_NODES;
+  tt.ui_description = N_("Advanced geometry editing and tools creation using nodes");
+  tt.asset_catalog_path_prefix = "Geometry Nodes";
+  tt.rna_ext.srna = RNA_GeometryNodeTree;
+  tt.update = geometry_node_tree_update;
+  tt.get_from_context = geometry_node_tree_get_from_context;
+  tt.foreach_nodeclass = foreach_nodeclass;
+  tt.valid_socket_type = geometry_node_tree_socket_type_valid;
+  tt.validate_link = geometry_node_tree_validate_link;
 
-  bke::node_tree_type_add(*tt);
+  bke::node_tree_type_add(tt);
 }
 
 bool is_layer_selection_field(const bNodeTreeInterfaceSocket &socket)

@@ -77,7 +77,7 @@ class MouseCoords {
 
 bool deselect_all_strips(const Scene *scene)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   bool changed = false;
 
   if (ed == nullptr) {
@@ -104,8 +104,8 @@ Strip *strip_under_mouse_get(const Scene *scene, const View2D *v2d, const int mv
     if (strip->channel != mouse_channel) {
       continue;
     }
-    rctf body = strip_bounds_get(scene, strip);
-    if (BLI_rctf_isect_pt_v(&body, mouse_co)) {
+    rctf body = strip_bounds_get(scene, *strip);
+    if (BLI_rctf_isect_pt_v(body, mouse_co)) {
       return strip;
     }
   }
@@ -115,38 +115,38 @@ Strip *strip_under_mouse_get(const Scene *scene, const View2D *v2d, const int mv
 
 VectorSet<Strip *> all_strips_from_context(bContext *C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Editing *ed = seq::editing_get(scene);
   ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
 
   const bool is_preview = sequencer_view_has_preview_poll(C);
   if (is_preview) {
-    return seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
+    return seq::query_rendered_strips(scene, channels, *seqbase, scene->r.cfra, 0);
   }
 
-  return seq::query_all_strips(seqbase);
+  return seq::query_all_strips(*seqbase);
 }
 
 VectorSet<Strip *> selected_strips_from_context(bContext *C)
 {
   const Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
 
   const bool is_preview = sequencer_view_has_preview_poll(C);
 
   if (is_preview) {
-    VectorSet strips = seq::query_rendered_strips(scene, channels, seqbase, scene->r.cfra, 0);
-    strips.remove_if([&](Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
+    VectorSet strips = seq::query_rendered_strips(scene, channels, *seqbase, scene->r.cfra, 0);
+    strips.remove_if([&](const Strip *strip) { return (strip->flag & SEQ_SELECT) == 0; });
     return strips;
   }
 
-  return seq::query_selected_strips(seqbase);
+  return seq::query_selected_strips(*seqbase);
 }
 
-static void select_surrounding_handles(Scene *scene, Strip *test) /* XXX BRING BACK */
+static void select_surrounding_handles(const Scene *scene, const Strip *test) /* XXX BRING BACK */
 {
   Strip *neighbor;
 
@@ -170,13 +170,13 @@ static void select_surrounding_handles(Scene *scene, Strip *test) /* XXX BRING B
 }
 
 /* Used for mouse selection in #SEQUENCER_OT_select. */
-static void select_active_side(ListBaseT<Strip> *seqbase,
+static void select_active_side(ListBaseT<Strip> &seqbase,
                                seq::Side sel_side,
                                int channel,
                                int frame)
 {
 
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if (channel == strip.channel) {
       switch (sel_side) {
         case seq::Side::Left:
@@ -203,12 +203,12 @@ static void select_active_side(ListBaseT<Strip> *seqbase,
 }
 
 /* Used for mouse selection in #SEQUENCER_OT_select_side. */
-static void select_active_side_range(ListBaseT<Strip> *seqbase,
+static void select_active_side_range(ListBaseT<Strip> &seqbase,
                                      const seq::Side sel_side,
                                      const int frame_ranges[seq::MAX_CHANNELS],
                                      const int frame_ignore)
 {
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     if (strip.channel < seq::MAX_CHANNELS) {
       const int frame = frame_ranges[strip.channel];
       if (frame == frame_ignore) {
@@ -239,54 +239,54 @@ static void select_active_side_range(ListBaseT<Strip> *seqbase,
 }
 
 /* Used alongside `select_linked_time` helper function in #SEQUENCER_OT_select. */
-static void select_linked_time_strip(const Scene *scene,
-                                     const Strip *strip_source,
+static void select_linked_time_strip(const Scene &scene,
+                                     const Strip &strip_source,
                                      const eStripHandle handle_clicked)
 {
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(scene->ed);
-  int source_left = strip_source->left_handle();
-  int source_right = strip_source->right_handle(scene);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(scene.ed);
+  int source_left = strip_source.left_handle();
+  int source_right = strip_source.right_handle(&scene);
 
-  for (Strip &strip_dest : *seqbase) {
-    if (strip_source->channel != strip_dest.channel) {
+  for (Strip &strip_dest : seqbase) {
+    if (strip_source.channel != strip_dest.channel) {
       const bool left_match = (strip_dest.left_handle() == source_left);
-      const bool right_match = (strip_dest.right_handle(scene) == source_right);
+      const bool right_match = (strip_dest.right_handle(&scene) == source_right);
 
       if (left_match && right_match) {
         /* Direct match, copy all selection settings. */
         strip_dest.flag &= ~STRIP_ALLSEL;
-        strip_dest.flag |= strip_source->flag & STRIP_ALLSEL;
+        strip_dest.flag |= strip_source.flag & STRIP_ALLSEL;
       }
       else if (left_match && handle_clicked == STRIP_HANDLE_LEFT) {
         strip_dest.flag &= ~(SEQ_SELECT | SEQ_LEFTSEL);
-        strip_dest.flag |= strip_source->flag & (SEQ_SELECT | SEQ_LEFTSEL);
+        strip_dest.flag |= strip_source.flag & (SEQ_SELECT | SEQ_LEFTSEL);
       }
       else if (right_match && handle_clicked == STRIP_HANDLE_RIGHT) {
         strip_dest.flag &= ~(SEQ_SELECT | SEQ_RIGHTSEL);
-        strip_dest.flag |= strip_source->flag & (SEQ_SELECT | SEQ_RIGHTSEL);
+        strip_dest.flag |= strip_source.flag & (SEQ_SELECT | SEQ_RIGHTSEL);
       }
     }
   }
 }
 
-void select_strip_single(Scene *scene, Strip *strip, bool deselect_all)
+void select_strip_single(const Scene *scene, Strip &strip, bool deselect_all)
 {
   if (deselect_all) {
     deselect_all_strips(scene);
   }
 
-  seq::select_active_set(scene, strip);
+  seq::select_active_set(scene, &strip);
 
-  strip->flag |= SEQ_SELECT;
+  strip.flag |= SEQ_SELECT;
 }
 
-rctf strip_bounds_get(const Scene *scene, const Strip *strip)
+rctf strip_bounds_get(const Scene *scene, const Strip &strip)
 {
   rctf bounds;
-  bounds.xmin = strip->left_handle();
-  bounds.xmax = strip->right_handle(scene);
-  bounds.ymin = strip->channel + STRIP_OFSBOTTOM;
-  bounds.ymax = strip->channel + STRIP_OFSTOP;
+  bounds.xmin = strip.left_handle();
+  bounds.xmax = strip.right_handle(scene);
+  bounds.ymin = strip.channel + STRIP_OFSBOTTOM;
+  bounds.ymax = strip.channel + STRIP_OFSTOP;
   return bounds;
 }
 
@@ -326,7 +326,7 @@ Strip *find_neighboring_strip(const Scene *scene, const Strip *test, const seq::
   return nullptr;
 }
 
-bool strip_point_image_isect(const Scene *scene, const Strip *strip, float point_view[2])
+bool strip_point_image_isect(const Scene &scene, const Strip &strip, const float point_view[2])
 {
   const Array<float2> strip_image_quad = seq::image_transform_quad_get(scene, strip);
   return isect_point_quad_v2(point_view,
@@ -336,7 +336,7 @@ bool strip_point_image_isect(const Scene *scene, const Strip *strip, float point
                              strip_image_quad[3]);
 }
 
-void sequencer_select_do_updates(const bContext *C, Scene *scene)
+void sequencer_select_do_updates(const bContext &C, Scene *scene)
 {
   ED_outliner_select_sync_from_sequence_tag(C);
   WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
@@ -357,15 +357,15 @@ static wmOperatorStatus sequencer_de_select_all_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  if (seq::retiming_keys_are_selected(scene) && retiming_overlay_enabled(CTX_wm_space_seq(C))) {
-    return sequencer_retiming_select_all_exec(C, op);
+  if (seq::retiming_keys_are_selected(scene) && retiming_overlay_enabled(*CTX_wm_space_seq(*C))) {
+    return sequencer_retiming_select_all_exec(*C, *op);
   }
 
   VectorSet strips = all_strips_from_context(C);
 
   if (action == SEL_TOGGLE) {
     action = SEL_SELECT;
-    for (Strip *strip : strips) {
+    for (const Strip *strip : strips) {
       if (strip->flag & STRIP_ALLSEL) {
         action = SEL_DESELECT;
         break;
@@ -395,8 +395,8 @@ static wmOperatorStatus sequencer_de_select_all_exec(bContext *C, wmOperator *op
         break;
     }
   }
-  ED_outliner_select_sync_from_sequence_tag(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  ED_outliner_select_sync_from_sequence_tag(*C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -415,7 +415,7 @@ void SEQUENCER_OT_select_all(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -424,17 +424,17 @@ void SEQUENCER_OT_select_all(wmOperatorType *ot)
 /** \name Select Operator
  * \{ */
 
-static void sequencer_select_set_active(Scene *scene, Strip *strip)
+static void sequencer_select_set_active(const Scene *scene, Strip *strip)
 {
   seq::select_active_set(scene, strip);
 }
 
-static void sequencer_select_side_of_frame(const bContext *C,
-                                           const View2D *v2d,
+static void sequencer_select_side_of_frame(const bContext &C,
+                                           const View2D &v2d,
                                            const int mval[2],
                                            Scene *scene)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   const float x = ui::view2d_region_to_view_x(v2d, mval[0]);
   for (Strip &strip_iter : *seq::active_seqbase_get(ed)) {
@@ -447,7 +447,7 @@ static void sequencer_select_side_of_frame(const bContext *C,
   }
 
   {
-    SpaceSeq *sseq = CTX_wm_space_seq(C);
+    const SpaceSeq *sseq = CTX_wm_space_seq(C);
     if (sseq && sseq->flag & SEQ_MARKER_TRANS) {
 
       for (TimeMarker &tmarker : scene->markers) {
@@ -468,7 +468,7 @@ static void sequencer_select_linked_handle(const bContext *C,
                                            Strip *strip,
                                            const eStripHandle handle_clicked)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
   if (!ELEM(handle_clicked, STRIP_HANDLE_LEFT, STRIP_HANDLE_RIGHT)) {
     /* First click selects the strip and its adjacent handles (if valid).
@@ -497,7 +497,7 @@ static void sequencer_select_linked_handle(const bContext *C,
           if ((strip->flag & SEQ_LEFTSEL) && (neighbor->flag & SEQ_RIGHTSEL)) {
             strip->flag |= SEQ_SELECT;
             select_active_side(
-                ed->current_strips(), seq::Side::Left, strip->channel, strip->left_handle());
+                *ed->current_strips(), seq::Side::Left, strip->channel, strip->left_handle());
           }
           else {
             strip->flag |= SEQ_SELECT;
@@ -510,7 +510,7 @@ static void sequencer_select_linked_handle(const bContext *C,
           if ((strip->flag & SEQ_RIGHTSEL) && (neighbor->flag & SEQ_LEFTSEL)) {
             strip->flag |= SEQ_SELECT;
             select_active_side(
-                ed->current_strips(), seq::Side::Right, strip->channel, strip->left_handle());
+                *ed->current_strips(), seq::Side::Right, strip->channel, strip->left_handle());
           }
           else {
             strip->flag |= SEQ_SELECT;
@@ -525,7 +525,7 @@ static void sequencer_select_linked_handle(const bContext *C,
     }
     else {
 
-      select_active_side(ed->current_strips(), sel_side, strip->channel, strip->left_handle());
+      select_active_side(*ed->current_strips(), sel_side, strip->channel, strip->left_handle());
     }
   }
 }
@@ -543,17 +543,17 @@ struct SeqSelectCandidate {
  * (depth (top-most first) or closest to mouse when `center` is true).
  */
 static Strip *strip_select_from_preview(
-    const bContext *C, const int mval[2], const bool toggle, const bool extend, const bool center)
+    const bContext &C, const int mval[2], const bool toggle, const bool extend, const bool center)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
+  const Editing *ed = seq::editing_get(&scene);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
+  const View2D &v2d = *ui::view2d_fromcontext(C);
 
   float mouseco_view[2];
-  ui::view2d_region_to_view(v2d, mval[0], mval[1], &mouseco_view[0], &mouseco_view[1]);
+  ui::view2d_region_to_view(&v2d, mval[0], mval[1], &mouseco_view[0], &mouseco_view[1]);
 
   /* Always update the coordinates (check extended after). */
   const bool use_cycle = (!WM_cursor_test_motion_and_update(mval) || extend || toggle);
@@ -564,20 +564,20 @@ static Strip *strip_select_from_preview(
   const float center_dist_sq_max = square_f(75.0f * U.pixelsize);
   const float center_scale_px[2] = {
       ui::view2d_scale_get_x(v2d),
-      ui::view2d_scale_get_y(v2d),
+      ui::view2d_scale_get_y(&v2d),
   };
 
   VectorSet strips = seq::query_rendered_strips(
-      scene, channels, seqbase, scene->r.cfra, sseq->chanshown);
+      &scene, channels, seqbase, scene.r.cfra, sseq.chanshown);
 
-  Strip *strip_active = seq::select_active_get(scene);
+  Strip *strip_active = seq::select_active_get(&scene);
   Vector<SeqSelectCandidate> strips_ordered;
   for (Strip *strip : strips) {
     bool isect = false;
     float center_dist_sq_test = 0.0f;
     if (center) {
       /* Detect overlapping center points (scaled by the zoom level). */
-      float2 co = seq::image_transform_origin_preview_offset_get(scene, strip);
+      float2 co = seq::image_transform_origin_preview_offset_get(scene, *strip);
       sub_v2_v2(co, mouseco_view);
       mul_v2_v2(co, center_scale_px);
       center_dist_sq_test = len_squared_v2(co);
@@ -590,7 +590,7 @@ static Strip *strip_select_from_preview(
       }
     }
     else {
-      isect = strip_point_image_isect(scene, strip, mouseco_view);
+      isect = strip_point_image_isect(scene, *strip, mouseco_view);
     }
 
     if (isect) {
@@ -640,10 +640,10 @@ static Strip *strip_select_from_preview(
   return strips_ordered.first().strip;
 }
 
-bool handle_is_selected(const Strip *strip, const eStripHandle handle)
+bool handle_is_selected(const Strip &strip, const eStripHandle handle)
 {
-  return ((strip->flag & SEQ_LEFTSEL) && (handle == STRIP_HANDLE_LEFT)) ||
-         ((strip->flag & SEQ_RIGHTSEL) && (handle == STRIP_HANDLE_RIGHT));
+  return ((strip.flag & SEQ_LEFTSEL) && (handle == STRIP_HANDLE_LEFT)) ||
+         ((strip.flag & SEQ_RIGHTSEL) && (handle == STRIP_HANDLE_RIGHT));
 }
 
 /**
@@ -662,7 +662,7 @@ static bool element_already_selected(const StripSelection &selection)
     if (selection.handle == STRIP_HANDLE_NONE) {
       return strip1_already_selected && !(selection.strip1->flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL));
     }
-    return strip1_already_selected && handle_is_selected(selection.strip1, selection.handle);
+    return strip1_already_selected && handle_is_selected(*selection.strip1, selection.handle);
   }
 
   /* If we are here, the strip selection is dual handle. */
@@ -683,7 +683,7 @@ static void sequencer_select_connected_strips(const StripSelection &selection)
     sources.add(selection.strip2);
   }
 
-  for (Strip *source : sources) {
+  for (const Strip *source : sources) {
     VectorSet<Strip *> connections = seq::connected_strips_get(source);
     for (Strip *connection : connections) {
       /* Copy selection settings exactly for connected strips. */
@@ -739,14 +739,14 @@ static void sequencer_copy_handles_to_selected_strips(const Scene *scene,
   }
 }
 
-static void sequencer_select_strip_impl(const Editing *ed,
+static void sequencer_select_strip_impl(const Editing &ed,
                                         Strip *strip,
                                         const eStripHandle handle_clicked,
                                         const bool extend,
                                         const bool deselect,
                                         const bool toggle)
 {
-  const bool is_active = (ed->act_strip == strip);
+  const bool is_active = (ed.act_strip == strip);
 
   /* Exception for active strip handles. */
   if ((handle_clicked != STRIP_HANDLE_NONE) && (strip->flag & SEQ_SELECT) && is_active && toggle) {
@@ -791,16 +791,16 @@ static void sequencer_select_strip_impl(const Editing *ed,
   }
 }
 
-static void select_linked_time(const Scene *scene,
+static void select_linked_time(const Scene &scene,
                                const StripSelection &selection,
                                const bool extend,
                                const bool deselect,
                                const bool toggle)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(&scene);
 
   sequencer_select_strip_impl(ed, selection.strip1, selection.handle, extend, deselect, toggle);
-  select_linked_time_strip(scene, selection.strip1, selection.handle);
+  select_linked_time_strip(scene, *selection.strip1, selection.handle);
 
   if (selection.strip2 != nullptr) {
     eStripHandle strip2_handle_clicked = (selection.handle == STRIP_HANDLE_LEFT) ?
@@ -808,7 +808,7 @@ static void select_linked_time(const Scene *scene,
                                              STRIP_HANDLE_LEFT;
     sequencer_select_strip_impl(
         ed, selection.strip2, strip2_handle_clicked, extend, deselect, toggle);
-    select_linked_time_strip(scene, selection.strip2, strip2_handle_clicked);
+    select_linked_time_strip(scene, *selection.strip2, strip2_handle_clicked);
   }
 }
 
@@ -819,21 +819,21 @@ static void select_linked_time(const Scene *scene,
  * making the full size 15 + 5 = 20px in frames for large strips, 1/4 + 1/12 = 1/3 of the strip
  * size for small ones. */
 static float inner_clickable_handle_size_get(const Scene *scene,
-                                             const Strip *strip,
-                                             const View2D *v2d)
+                                             const Strip &strip,
+                                             const View2D &v2d)
 {
   const float pixelx = ui::view2d_pixel_size_get_x(v2d);
-  const float strip_len = strip->right_handle(scene) - strip->left_handle();
+  const float strip_len = strip.right_handle(scene) - strip.left_handle();
   return min_ff(15.0f * pixelx * U.pixelsize, strip_len / 4);
 }
 
-bool can_select_handle(const Scene *scene, const Strip *strip)
+bool can_select_handle(const Scene *scene, const Strip &strip)
 {
-  if (strip->is_effect_with_inputs()) {
+  if (strip.is_effect_with_inputs()) {
     return false;
   }
 
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
   if (seq::transform_is_locked(channels, strip)) {
     return false;
@@ -843,41 +843,41 @@ bool can_select_handle(const Scene *scene, const Strip *strip)
 }
 
 static void strip_clickable_areas_get(const Scene *scene,
-                                      const Strip *strip,
-                                      const View2D *v2d,
-                                      rctf *r_body,
-                                      rctf *r_left_handle,
-                                      rctf *r_right_handle)
+                                      const Strip &strip,
+                                      const View2D &v2d,
+                                      rctf &r_body,
+                                      rctf &r_left_handle,
+                                      rctf &r_right_handle)
 {
-  *r_body = strip_bounds_get(scene, strip);
-  *r_left_handle = *r_body;
-  *r_right_handle = *r_body;
+  r_body = strip_bounds_get(scene, strip);
+  r_left_handle = r_body;
+  r_right_handle = r_body;
 
   const float handsize = inner_clickable_handle_size_get(scene, strip, v2d);
-  r_left_handle->xmax = r_body->xmin + handsize;
-  r_right_handle->xmin = r_body->xmax - handsize;
+  r_left_handle.xmax = r_body.xmin + handsize;
+  r_right_handle.xmin = r_body.xmax - handsize;
   BLI_rctf_pad(r_left_handle, handsize / 3, 0.0f);
   BLI_rctf_pad(r_right_handle, handsize / 3, 0.0f);
   BLI_rctf_pad(r_body, -handsize, 0.0f);
 }
 
-static rctf strip_clickable_area_get(const Scene *scene, const View2D *v2d, const Strip *strip)
+static rctf strip_clickable_area_get(const Scene *scene, const View2D &v2d, const Strip &strip)
 {
   rctf body, left, right;
-  strip_clickable_areas_get(scene, strip, v2d, &body, &left, &right);
-  BLI_rctf_union(&body, &left);
-  BLI_rctf_union(&body, &right);
+  strip_clickable_areas_get(scene, strip, v2d, body, left, right);
+  BLI_rctf_union(body, left);
+  BLI_rctf_union(body, right);
   return body;
 }
 
 static float strip_to_frame_distance(const Scene *scene,
-                                     const View2D *v2d,
-                                     const Strip *strip,
+                                     const View2D &v2d,
+                                     const Strip &strip,
                                      float timeline_frame)
 {
   rctf body, left, right;
-  strip_clickable_areas_get(scene, strip, v2d, &body, &left, &right);
-  return BLI_rctf_length_x(&body, timeline_frame);
+  strip_clickable_areas_get(scene, strip, v2d, body, left, right);
+  return BLI_rctf_length_x(body, timeline_frame);
 }
 
 /**
@@ -886,8 +886,8 @@ static float strip_to_frame_distance(const Scene *scene,
  * returned.
  */
 static Vector<Strip *> padded_strips_under_mouse_get(const Scene *scene,
-                                                     const View2D *v2d,
-                                                     float mouse_co[2])
+                                                     const View2D &v2d,
+                                                     const float mouse_co[2])
 {
   Editing *ed = seq::editing_get(scene);
 
@@ -900,52 +900,52 @@ static Vector<Strip *> padded_strips_under_mouse_get(const Scene *scene,
     if (strip.channel != int(mouse_co[1])) {
       continue;
     }
-    if (strip.left_handle() > v2d->cur.xmax) {
+    if (strip.left_handle() > v2d.cur.xmax) {
       continue;
     }
-    if (strip.right_handle(scene) < v2d->cur.xmin) {
+    if (strip.right_handle(scene) < v2d.cur.xmin) {
       continue;
     }
-    const rctf body = strip_clickable_area_get(scene, v2d, &strip);
-    if (!BLI_rctf_isect_pt_v(&body, mouse_co)) {
+    const rctf body = strip_clickable_area_get(scene, v2d, strip);
+    if (!BLI_rctf_isect_pt_v(body, mouse_co)) {
       continue;
     }
     strips.append(&strip);
   }
 
   std::ranges::sort(strips, [&](const Strip *strip1, const Strip *strip2) {
-    return strip_to_frame_distance(scene, v2d, strip1, mouse_co[0]) <
-           strip_to_frame_distance(scene, v2d, strip2, mouse_co[0]);
+    return strip_to_frame_distance(scene, v2d, *strip1, mouse_co[0]) <
+           strip_to_frame_distance(scene, v2d, *strip2, mouse_co[0]);
   });
 
   return strips;
 }
 
-static bool strips_are_adjacent(const Scene *scene, const Strip *strip1, const Strip *strip2)
+static bool strips_are_adjacent(const Scene *scene, const Strip &strip1, const Strip &strip2)
 {
-  const int s1_left = strip1->left_handle();
-  const int s1_right = strip1->right_handle(scene);
-  const int s2_left = strip2->left_handle();
-  const int s2_right = strip2->right_handle(scene);
+  const int s1_left = strip1.left_handle();
+  const int s1_right = strip1.right_handle(scene);
+  const int s2_left = strip2.left_handle();
+  const int s2_right = strip2.right_handle(scene);
 
   return s1_right == s2_left || s1_left == s2_right;
 }
 
 static eStripHandle strip_handle_under_cursor_get(const Scene *scene,
-                                                  const Strip *strip,
-                                                  const View2D *v2d,
-                                                  float mouse_co[2])
+                                                  const Strip &strip,
+                                                  const View2D &v2d,
+                                                  const float mouse_co[2])
 {
   if (!can_select_handle(scene, strip)) {
     return STRIP_HANDLE_NONE;
   }
 
   rctf body, left, right;
-  strip_clickable_areas_get(scene, strip, v2d, &body, &left, &right);
-  if (BLI_rctf_isect_pt_v(&left, mouse_co)) {
+  strip_clickable_areas_get(scene, strip, v2d, body, left, right);
+  if (BLI_rctf_isect_pt_v(left, mouse_co)) {
     return STRIP_HANDLE_LEFT;
   }
-  if (BLI_rctf_isect_pt_v(&right, mouse_co)) {
+  if (BLI_rctf_isect_pt_v(right, mouse_co)) {
     return STRIP_HANDLE_RIGHT;
   }
 
@@ -954,20 +954,20 @@ static eStripHandle strip_handle_under_cursor_get(const Scene *scene,
 
 static bool is_mouse_over_both_handles_of_adjacent_strips(const Scene *scene,
                                                           Vector<Strip *> strips,
-                                                          const View2D *v2d,
-                                                          float mouse_co[2])
+                                                          const View2D &v2d,
+                                                          const float mouse_co[2])
 {
   const eStripHandle strip1_handle = strip_handle_under_cursor_get(
-      scene, strips[0], v2d, mouse_co);
+      scene, *strips[0], v2d, mouse_co);
 
   if (strip1_handle == STRIP_HANDLE_NONE) {
     return false;
   }
-  if (!strips_are_adjacent(scene, strips[0], strips[1])) {
+  if (!strips_are_adjacent(scene, *strips[0], *strips[1])) {
     return false;
   }
   const eStripHandle strip2_handle = strip_handle_under_cursor_get(
-      scene, strips[1], v2d, mouse_co);
+      scene, *strips[1], v2d, mouse_co);
   if (strip1_handle == STRIP_HANDLE_RIGHT && strip2_handle != STRIP_HANDLE_LEFT) {
     return false;
   }
@@ -978,11 +978,13 @@ static bool is_mouse_over_both_handles_of_adjacent_strips(const Scene *scene,
   return true;
 }
 
-StripSelection pick_strip_and_handle(const Scene *scene, const View2D *v2d, float mouse_co[2])
+StripSelection pick_strip_and_handle(const Scene *scene,
+                                     const View2D &v2d,
+                                     const float mouse_co[2])
 {
   StripSelection selection;
   /* Do not pick strips when clicking inside time scrub region. */
-  float time_scrub_y = v2d->cur.ymax - UI_TIME_SCRUB_MARGIN_Y / ui::view2d_scale_get_y(v2d);
+  float time_scrub_y = v2d.cur.ymax - UI_TIME_SCRUB_MARGIN_Y / ui::view2d_scale_get_y(&v2d);
   if (mouse_co[1] > time_scrub_y) {
     return selection;
   }
@@ -994,7 +996,7 @@ StripSelection pick_strip_and_handle(const Scene *scene, const View2D *v2d, floa
   }
 
   selection.strip1 = strips[0];
-  selection.handle = strip_handle_under_cursor_get(scene, selection.strip1, v2d, mouse_co);
+  selection.handle = strip_handle_under_cursor_get(scene, *selection.strip1, v2d, mouse_co);
 
   if (strips.size() == 2 &&
       is_mouse_over_both_handles_of_adjacent_strips(scene, strips, v2d, mouse_co))
@@ -1007,10 +1009,10 @@ StripSelection pick_strip_and_handle(const Scene *scene, const View2D *v2d, floa
 
 wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
 {
-  const View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ARegion *region = CTX_wm_region(C);
+  const Editing *ed = seq::editing_get(scene);
+  const ARegion *region = CTX_wm_region(*C);
 
   if (ed == nullptr) {
     return OPERATOR_CANCELLED;
@@ -1020,8 +1022,8 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
     if (!sequencer_view_preview_only_poll(C)) {
       return OPERATOR_CANCELLED;
     }
-    const SpaceSeq *sseq = CTX_wm_space_seq(C);
-    if (sseq->mainb != SEQ_DRAW_IMG_IMBUF) {
+    const SpaceSeq &sseq = *CTX_wm_space_seq(*C);
+    if (sseq.mainb != SEQ_DRAW_IMG_IMBUF) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -1035,47 +1037,47 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
   Strip *strip_key_owner = nullptr;
   SeqRetimingKey *key = retiming_mouseover_key_get(scene, v2d, mouse_co.region, &strip_key_owner);
 
-  if (strip_key_owner != nullptr && retiming_overlay_enabled(CTX_wm_space_seq(C)) &&
-      seq::retiming_show_keys(strip_key_owner))
+  if (strip_key_owner != nullptr && retiming_overlay_enabled(*CTX_wm_space_seq(*C)) &&
+      seq::retiming_show_keys(*strip_key_owner))
   {
     /* If no key was found, the mouse cursor may still intersect with a "fake key" that has not
      * been realized yet. */
     if (key == nullptr) {
-      key = try_to_realize_fake_keys(scene, v2d, strip_key_owner, mouse_co.region);
+      key = try_to_realize_fake_keys(scene, *v2d, *strip_key_owner, mouse_co.region);
     }
     else {
       /* There may be a fake key on either side of the strip. It must be realized. Realizing
        * reallocates the key array, so `key` has to be looked up again. */
-      const int key_frame = seq::retiming_key_frame_get(scene, strip_key_owner, key);
-      seq::realize_fake_keys(scene, strip_key_owner);
-      key = seq::retiming_key_get_by_frame(scene, strip_key_owner, key_frame);
+      const int key_frame = seq::retiming_key_frame_get(*scene, *strip_key_owner, *key);
+      seq::realize_fake_keys(*scene, *strip_key_owner);
+      key = seq::retiming_key_get_by_frame(scene, *strip_key_owner, key_frame);
     }
 
     if (key != nullptr) {
       if (!was_retiming) {
         deselect_all_strips(scene);
-        sequencer_select_do_updates(C, scene);
+        sequencer_select_do_updates(*C, scene);
       }
       /* Attempt to realize any other connected strips' fake keys. */
       if (seq::is_strip_connected(strip_key_owner)) {
-        const int key_frame = seq::retiming_key_frame_get(scene, strip_key_owner, key);
+        const int key_frame = seq::retiming_key_frame_get(*scene, *strip_key_owner, *key);
         VectorSet<Strip *> connections = seq::connected_strips_get(strip_key_owner);
         for (Strip *connection : connections) {
-          if (key_frame == seq::left_fake_key_frame_get(scene, connection) ||
-              key_frame == seq::right_fake_key_frame_get(scene, connection))
+          if (key_frame == seq::left_fake_key_frame_get(*scene, *connection) ||
+              key_frame == seq::right_fake_key_frame_get(*scene, *connection))
           {
-            seq::realize_fake_keys(scene, connection);
+            seq::realize_fake_keys(*scene, *connection);
           }
         }
       }
-      return sequencer_retiming_key_select_exec(C, op, key, strip_key_owner);
+      return sequencer_retiming_key_select_exec(C, *op, key, strip_key_owner);
     }
   }
 
   /* We should only reach here if no retiming selection is happening. */
   if (was_retiming) {
-    seq::retiming_selection_clear(ed);
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+    seq::retiming_selection_clear(*ed);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   }
 
   const bool extend = RNA_boolean_get(op->ptr, "extend");
@@ -1086,10 +1088,10 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
 
   StripSelection selection;
   if (region->regiontype == RGN_TYPE_PREVIEW) {
-    selection.strip1 = strip_select_from_preview(C, mouse_co.region, toggle, extend, center);
+    selection.strip1 = strip_select_from_preview(*C, mouse_co.region, toggle, extend, center);
   }
   else {
-    selection = pick_strip_and_handle(scene, v2d, mouse_co.view);
+    selection = pick_strip_and_handle(scene, *v2d, mouse_co.view);
   }
 
   /* NOTE: `side_of_frame` and `linked_time` functionality is designed to be shared on one
@@ -1098,8 +1100,8 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
     if (!extend && !toggle) {
       deselect_all_strips(scene);
     }
-    select_linked_time(scene, selection, extend, deselect, toggle);
-    sequencer_select_do_updates(C, scene);
+    select_linked_time(*scene, selection, extend, deselect, toggle);
+    sequencer_select_do_updates(*C, scene);
     sequencer_select_set_active(scene, selection.strip1);
     return OPERATOR_FINISHED;
   }
@@ -1109,8 +1111,8 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
     if (!extend && !toggle) {
       deselect_all_strips(scene);
     }
-    sequencer_select_side_of_frame(C, v2d, mouse_co.region, scene);
-    sequencer_select_do_updates(C, scene);
+    sequencer_select_side_of_frame(*C, *v2d, mouse_co.region, scene);
+    sequencer_select_do_updates(*C, scene);
     return OPERATOR_FINISHED;
   }
 
@@ -1120,7 +1122,7 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
       deselect_all_strips(scene);
     }
     sequencer_select_linked_handle(C, selection.strip1, selection.handle);
-    sequencer_select_do_updates(C, scene);
+    sequencer_select_do_updates(*C, scene);
     sequencer_select_set_active(scene, selection.strip1);
     return OPERATOR_FINISHED;
   }
@@ -1128,7 +1130,7 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
   const bool wait_to_deselect_others = RNA_boolean_get(op->ptr, "wait_to_deselect_others");
   const bool already_selected = element_already_selected(selection);
 
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (selection.handle != STRIP_HANDLE_NONE && already_selected) {
     sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
   }
@@ -1154,9 +1156,9 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
   copy_handles_to_sel &= (selection.strip2 == nullptr);
 
   if (copy_handles_to_sel) {
-    copy_to = seq::query_selected_strips(seq::active_seqbase_get(scene->ed));
+    copy_to = seq::query_selected_strips(*seq::active_seqbase_get(scene->ed));
     copy_to.remove(selection.strip1);
-    copy_to.remove_if([](Strip *strip) { return strip->is_effect_with_inputs(); });
+    copy_to.remove_if([](const Strip *strip) { return strip->is_effect_with_inputs(); });
   }
 
   bool changed = false;
@@ -1172,20 +1174,20 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
   /* Nothing to select, but strips might have been deselected, in which case we should update. */
   if (!selection.strip1) {
     if (changed) {
-      sequencer_select_do_updates(C, scene);
+      sequencer_select_do_updates(*C, scene);
     }
     return changed ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
   }
 
   /* Do actual selection. */
-  sequencer_select_strip_impl(ed, selection.strip1, selection.handle, extend, deselect, toggle);
+  sequencer_select_strip_impl(*ed, selection.strip1, selection.handle, extend, deselect, toggle);
   if (selection.strip2 != nullptr) {
     /* Invert handle selection for second strip. */
     eStripHandle strip2_handle_clicked = (selection.handle == STRIP_HANDLE_LEFT) ?
                                              STRIP_HANDLE_RIGHT :
                                              STRIP_HANDLE_LEFT;
     sequencer_select_strip_impl(
-        ed, selection.strip2, strip2_handle_clicked, extend, deselect, toggle);
+        *ed, selection.strip2, strip2_handle_clicked, extend, deselect, toggle);
   }
 
   if (!ignore_connections) {
@@ -1196,7 +1198,7 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
     sequencer_select_connected_strips(selection);
   }
 
-  sequencer_select_do_updates(C, scene);
+  sequencer_select_do_updates(*C, scene);
   sequencer_select_set_active(scene, selection.strip1);
   return OPERATOR_FINISHED;
 }
@@ -1204,14 +1206,14 @@ wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus sequencer_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   const wmOperatorStatus retval = WM_generic_select_invoke(C, op, event);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (region && (region->regiontype == RGN_TYPE_PREVIEW)) {
-    return WM_operator_flag_only_pass_through_on_press(retval, event);
+    return WM_operator_flag_only_pass_through_on_press(retval, *event);
   }
   return retval;
 }
 
-static std::string sequencer_select_get_name(wmOperatorType *ot, PointerRNA *ptr)
+static std::string sequencer_select_get_name(const wmOperatorType &ot, PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "ignore_connections")) {
     return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Select (Unconnected)");
@@ -1249,9 +1251,9 @@ void SEQUENCER_OT_select(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
 
-  WM_operator_properties_mouse_select(ot);
+  WM_operator_properties_mouse_select(*ot);
 
   prop = RNA_def_boolean(
       ot->srna,
@@ -1301,9 +1303,9 @@ void SEQUENCER_OT_select(wmOperatorType *ot)
 /** This operator is only used in the RCS keymap by default and is not exposed in any menus. */
 static wmOperatorStatus sequencer_select_handle_exec(bContext *C, wmOperator *op)
 {
-  const View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return OPERATOR_CANCELLED;
@@ -1311,19 +1313,20 @@ static wmOperatorStatus sequencer_select_handle_exec(bContext *C, wmOperator *op
 
   MouseCoords mouse_co(v2d, RNA_int_get(op->ptr, "mouse_x"), RNA_int_get(op->ptr, "mouse_y"));
 
-  StripSelection selection = pick_strip_and_handle(scene, v2d, mouse_co.view);
+  StripSelection selection = pick_strip_and_handle(scene, *v2d, mouse_co.view);
   if (selection.strip1 == nullptr || selection.handle == STRIP_HANDLE_NONE) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
   /* Ignore clicks on retiming keys. */
   Strip *strip_key_test = nullptr;
-  SeqRetimingKey *key = retiming_mouseover_key_get(scene, v2d, mouse_co.region, &strip_key_test);
+  const SeqRetimingKey *key = retiming_mouseover_key_get(
+      scene, v2d, mouse_co.region, &strip_key_test);
   if (key != nullptr) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (element_already_selected(selection)) {
     sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
@@ -1332,13 +1335,13 @@ static wmOperatorStatus sequencer_select_handle_exec(bContext *C, wmOperator *op
   deselect_all_strips(scene);
 
   /* Do actual selection. */
-  sequencer_select_strip_impl(ed, selection.strip1, selection.handle, false, false, false);
+  sequencer_select_strip_impl(*ed, selection.strip1, selection.handle, false, false, false);
   if (selection.strip2 != nullptr) {
     /* Invert handle selection for second strip */
     eStripHandle strip2_handle_clicked = (selection.handle == STRIP_HANDLE_LEFT) ?
                                              STRIP_HANDLE_RIGHT :
                                              STRIP_HANDLE_LEFT;
-    sequencer_select_strip_impl(ed, selection.strip2, strip2_handle_clicked, false, false, false);
+    sequencer_select_strip_impl(*ed, selection.strip2, strip2_handle_clicked, false, false, false);
   }
 
   const bool ignore_connections = RNA_boolean_get(op->ptr, "ignore_connections");
@@ -1346,8 +1349,8 @@ static wmOperatorStatus sequencer_select_handle_exec(bContext *C, wmOperator *op
     sequencer_select_connected_strips(selection);
   }
 
-  seq::retiming_selection_clear(ed);
-  sequencer_select_do_updates(C, scene);
+  seq::retiming_selection_clear(*ed);
+  sequencer_select_do_updates(*C, scene);
   sequencer_select_set_active(scene, selection.strip1);
   return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
 }
@@ -1356,10 +1359,10 @@ static wmOperatorStatus sequencer_select_handle_invoke(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   int mval[2];
-  WM_event_drag_start_mval(event, region, mval);
+  WM_event_drag_start_mval(*event, region, mval);
 
   RNA_int_set(op->ptr, "mouse_x", mval[0]);
   RNA_int_set(op->ptr, "mouse_y", mval[1]);
@@ -1385,7 +1388,7 @@ void SEQUENCER_OT_select_handle(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
 
   prop = RNA_def_boolean(ot->srna,
                          "ignore_connections",
@@ -1402,9 +1405,9 @@ void SEQUENCER_OT_select_handle(wmOperatorType *ot)
  * \{ */
 
 /* Run recursively to select linked. */
-static bool select_linked_internal(Scene *scene)
+static bool select_linked_internal(const Scene *scene)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return false;
@@ -1412,7 +1415,7 @@ static bool select_linked_internal(Scene *scene)
 
   bool changed = false;
 
-  for (Strip &strip : *seq::active_seqbase_get(ed)) {
+  for (const Strip &strip : *seq::active_seqbase_get(ed)) {
     if ((strip.flag & SEQ_SELECT) == 0) {
       continue;
     }
@@ -1433,9 +1436,9 @@ static bool select_linked_internal(Scene *scene)
 }
 
 /* Select only one linked strip on each side. */
-static bool select_more_less_impl(Scene *scene, bool select_more)
+static bool select_more_less_impl(const Scene *scene, bool select_more)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return false;
@@ -1445,7 +1448,7 @@ static bool select_more_less_impl(Scene *scene, bool select_more)
   const int neighbor_selection_filter = select_more ? 0 : 1;
   const eStripFlag selection_filter = select_more ? SEQ_SELECT : SEQ_FLAG_NONE;
 
-  for (Strip &strip : *seq::active_seqbase_get(ed)) {
+  for (const Strip &strip : *seq::active_seqbase_get(ed)) {
     if ((strip.flag & SEQ_SELECT) != selection_filter) {
       continue;
     }
@@ -1481,9 +1484,9 @@ static wmOperatorStatus sequencer_select_more_exec(bContext *C, wmOperator * /*o
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1517,9 +1520,9 @@ static wmOperatorStatus sequencer_select_less_exec(bContext *C, wmOperator * /*o
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1550,12 +1553,12 @@ static wmOperatorStatus sequencer_select_linked_pick_invoke(bContext *C,
                                                             const wmEvent *event)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  const View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D &v2d = *ui::view2d_fromcontext(*C);
 
   bool extend = RNA_boolean_get(op->ptr, "extend");
 
   float mouse_co[2];
-  ui::view2d_region_to_view(v2d, event->mval[0], event->mval[1], &mouse_co[0], &mouse_co[1]);
+  ui::view2d_region_to_view(&v2d, event->mval[0], event->mval[1], &mouse_co[0], &mouse_co[1]);
 
   /* This works like UV, not mesh. */
   StripSelection mouse_selection = pick_strip_and_handle(scene, v2d, mouse_co);
@@ -1574,9 +1577,9 @@ static wmOperatorStatus sequencer_select_linked_pick_invoke(bContext *C,
     selected = select_linked_internal(scene);
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1617,9 +1620,9 @@ static wmOperatorStatus sequencer_select_linked_exec(bContext *C, wmOperator * /
     selected = select_linked_internal(scene);
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1667,9 +1670,9 @@ static const EnumPropertyItem prop_select_handles_side_types[] = {
 static wmOperatorStatus sequencer_select_handles_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
   int sel_side = RNA_enum_get(op->ptr, "side");
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT) {
       Strip *l_neighbor = find_neighboring_strip(scene, &strip, seq::Side::Left, -1);
       Strip *r_neighbor = find_neighboring_strip(scene, &strip, seq::Side::Right, -1);
@@ -1716,7 +1719,7 @@ static wmOperatorStatus sequencer_select_handles_exec(bContext *C, wmOperator *o
     }
   }
   /* Select strips. */
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if ((strip.flag & SEQ_LEFTSEL) || (strip.flag & SEQ_RIGHTSEL)) {
       if (!(strip.flag & SEQ_SELECT)) {
         strip.flag |= SEQ_SELECT;
@@ -1724,9 +1727,9 @@ static wmOperatorStatus sequencer_select_handles_exec(bContext *C, wmOperator *o
     }
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1763,7 +1766,7 @@ void SEQUENCER_OT_select_handles(wmOperatorType *ot)
 static wmOperatorStatus sequencer_select_side_of_frame_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const int side = RNA_enum_get(op->ptr, "side");
 
@@ -1793,9 +1796,9 @@ static wmOperatorStatus sequencer_select_side_of_frame_exec(bContext *C, wmOpera
     }
   }
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1843,7 +1846,7 @@ void SEQUENCER_OT_select_side_of_frame(wmOperatorType *ot)
 static wmOperatorStatus sequencer_select_side_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
 
   const auto sel_side = RNA_enum_get<seq::Side>(op->ptr, "side");
   const int frame_init = sel_side == seq::Side::Left ? INT_MIN : INT_MAX;
@@ -1852,18 +1855,18 @@ static wmOperatorStatus sequencer_select_side_exec(bContext *C, wmOperator *op)
 
   std::fill_n(frame_ranges, ARRAY_SIZE(frame_ranges), frame_init);
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (const Strip &strip : *ed.current_strips()) {
     if (strip.channel >= seq::MAX_CHANNELS) [[unlikely]] {
       continue;
     }
-    int *frame_limit_p = &frame_ranges[strip.channel];
+    int &frame_limit_p = frame_ranges[strip.channel];
     if (strip.flag & SEQ_SELECT) {
       selected = true;
       if (sel_side == seq::Side::Left) {
-        *frame_limit_p = max_ii(*frame_limit_p, strip.left_handle());
+        frame_limit_p = max_ii(frame_limit_p, strip.left_handle());
       }
       else {
-        *frame_limit_p = min_ii(*frame_limit_p, strip.left_handle());
+        frame_limit_p = min_ii(frame_limit_p, strip.left_handle());
       }
     }
   }
@@ -1872,11 +1875,11 @@ static wmOperatorStatus sequencer_select_side_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  select_active_side_range(ed->current_strips(), sel_side, frame_ranges, frame_init);
+  select_active_side_range(*ed.current_strips(), sel_side, frame_ranges, frame_init);
 
-  ED_outliner_select_sync_from_sequence_tag(C);
+  ED_outliner_select_sync_from_sequence_tag(*C);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1910,15 +1913,15 @@ void SEQUENCER_OT_select_side(wmOperatorType *ot)
 /** \name Box Select Operator
  * \{ */
 
-static bool strip_box_select_rect_image_isect(const Scene *scene,
-                                              const Strip *strip,
-                                              const rctf *rect)
+static bool strip_box_select_rect_image_isect(const Scene &scene,
+                                              const Strip &strip,
+                                              const rctf &rect)
 {
   const Array<float2> strip_image_quad = seq::image_transform_quad_get(scene, strip);
-  float rect_quad[4][2] = {{rect->xmax, rect->ymax},
-                           {rect->xmax, rect->ymin},
-                           {rect->xmin, rect->ymin},
-                           {rect->xmin, rect->ymax}};
+  float rect_quad[4][2] = {{rect.xmax, rect.ymax},
+                           {rect.xmax, rect.ymin},
+                           {rect.xmin, rect.ymin},
+                           {rect.xmin, rect.ymax}};
 
   return strip_point_image_isect(scene, strip, rect_quad[0]) ||
          strip_point_image_isect(scene, strip, rect_quad[1]) ||
@@ -1934,20 +1937,20 @@ static bool strip_box_select_rect_image_isect(const Scene *scene,
              strip_image_quad[3], rect_quad[0], rect_quad[1], rect_quad[2], rect_quad[3]);
 }
 
-static void seq_box_select_strip_from_preview(const bContext *C,
-                                              const rctf *rect,
+static void seq_box_select_strip_from_preview(const bContext &C,
+                                              const rctf &rect,
                                               const eSelectOp mode)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
+  const Editing *ed = seq::editing_get(&scene);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
 
   VectorSet strips = seq::query_rendered_strips(
-      scene, channels, seqbase, scene->r.cfra, sseq->chanshown);
+      &scene, channels, seqbase, scene.r.cfra, sseq.chanshown);
   for (Strip *strip : strips) {
-    if (!strip_box_select_rect_image_isect(scene, strip, rect)) {
+    if (!strip_box_select_rect_image_isect(scene, *strip, rect)) {
       continue;
     }
 
@@ -1964,15 +1967,15 @@ static void seq_box_select_strip_from_preview(const bContext *C,
 static wmOperatorStatus sequencer_box_select_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  if (seq::retiming_keys_are_selected(scene) && retiming_overlay_enabled(CTX_wm_space_seq(C))) {
-    return sequencer_retiming_box_select_exec(C, op);
+  if (seq::retiming_keys_are_selected(scene) && retiming_overlay_enabled(*CTX_wm_space_seq(*C))) {
+    return sequencer_retiming_box_select_exec(*C, op);
   }
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
@@ -1986,25 +1989,25 @@ static wmOperatorStatus sequencer_box_select_exec(bContext *C, wmOperator *op)
   }
 
   rctf rectf;
-  WM_operator_properties_border_to_rctf(op, &rectf);
+  WM_operator_properties_border_to_rctf(*op, rectf);
   ui::view2d_region_to_view_rctf(v2d, &rectf, &rectf);
 
-  ARegion *region = CTX_wm_region(C);
-  if (region->regiontype == RGN_TYPE_PREVIEW) {
+  const ARegion &region = *CTX_wm_region(*C);
+  if (region.regiontype == RGN_TYPE_PREVIEW) {
     if (!sequencer_view_preview_only_poll(C)) {
       return OPERATOR_CANCELLED;
     }
-    seq_box_select_strip_from_preview(C, &rectf, sel_op);
-    sequencer_select_do_updates(C, scene);
+    seq_box_select_strip_from_preview(*C, rectf, sel_op);
+    sequencer_select_do_updates(*C, scene);
     return OPERATOR_FINISHED;
   }
 
   for (Strip &strip : *ed->current_strips()) {
-    rctf rq = strip_bounds_get(scene, &strip);
-    if (BLI_rctf_isect(&rq, &rectf, nullptr)) {
+    rctf rq = strip_bounds_get(scene, strip);
+    if (BLI_rctf_isect(rq, rectf, nullptr)) {
       if (handles) {
         /* Get the clickable handle size, ignoring padding. */
-        float handsize = inner_clickable_handle_size_get(scene, &strip, v2d) * 4;
+        float handsize = inner_clickable_handle_size_get(scene, strip, *v2d) * 4;
 
         /* Right handle. */
         if (rectf.xmax > (strip.right_handle(scene) - handsize)) {
@@ -2059,7 +2062,7 @@ static wmOperatorStatus sequencer_box_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  sequencer_select_do_updates(C, scene);
+  sequencer_select_do_updates(*C, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -2068,11 +2071,11 @@ static wmOperatorStatus sequencer_box_select_invoke(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  const View2D *v2d = ui::view2d_fromcontext(C);
-  ARegion *region = CTX_wm_region(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
-  if (region->regiontype == RGN_TYPE_PREVIEW && !sequencer_view_preview_only_poll(C)) {
+  if (region.regiontype == RGN_TYPE_PREVIEW && !sequencer_view_preview_only_poll(C)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2081,10 +2084,10 @@ static wmOperatorStatus sequencer_box_select_invoke(bContext *C,
   if (tweak) {
     int mval[2];
     float mouse_co[2];
-    WM_event_drag_start_mval(event, region, mval);
+    WM_event_drag_start_mval(*event, region, mval);
     ui::view2d_region_to_view(v2d, mval[0], mval[1], &mouse_co[0], &mouse_co[1]);
 
-    StripSelection selection = pick_strip_and_handle(scene, v2d, mouse_co);
+    StripSelection selection = pick_strip_and_handle(scene, *v2d, mouse_co);
 
     if (selection.strip1 != nullptr) {
       return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
@@ -2092,13 +2095,13 @@ static wmOperatorStatus sequencer_box_select_invoke(bContext *C,
   }
 
   const wmOperatorStatus opstatus = WM_gesture_box_invoke(C, op, event);
-  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(*C);
 
   wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-  if ((sseq->flag & SEQ_CLAMP_VIEW) && gesture->edge_pan_data && scene != nullptr &&
-      region->regiontype == RGN_TYPE_WINDOW)
+  if ((sseq.flag & SEQ_CLAMP_VIEW) && gesture->edge_pan_data && scene != nullptr &&
+      region.regiontype == RGN_TYPE_WINDOW)
   {
-    const rctf view_bounds = sequencer_clamped_view_bounds_get(C, region);
+    const rctf view_bounds = sequencer_clamped_view_bounds_get(*C, region);
     gesture->edge_pan_data->limit.ymin = view_bounds.ymin;
     gesture->edge_pan_data->limit.ymax = view_bounds.ymax;
   }
@@ -2127,8 +2130,8 @@ void SEQUENCER_OT_select_box(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 
   prop = RNA_def_boolean(
       ot->srna,
@@ -2154,14 +2157,14 @@ void SEQUENCER_OT_select_box(wmOperatorType *ot)
 /* -------------------------------------------------------------------- */
 /** \name Lasso Select Operator
  * \{ */
-static bool do_lasso_select_is_origin_inside(const ARegion *region,
+static bool do_lasso_select_is_origin_inside(const ARegion &region,
                                              const rcti *clip_rect,
                                              const Span<int2> mcoords,
                                              const float co_test[2])
 {
   int co_screen[2];
   if (ui::view2d_view_to_region_clip(
-          &region->v2d, co_test[0], co_test[1], &co_screen[0], &co_screen[1]) &&
+          &region.v2d, co_test[0], co_test[1], &co_screen[0], &co_screen[1]) &&
       BLI_rcti_isect_pt_v(clip_rect, co_screen) &&
       BLI_lasso_is_point_inside(mcoords, co_screen[0], co_screen[1], V2D_IS_CLIPPED))
   {
@@ -2173,7 +2176,7 @@ static bool do_lasso_select_is_origin_inside(const ARegion *region,
 static bool rcti_in_lasso(const rcti rect, const Span<int2> mcoords)
 {
   rcti lasso_rect;
-  BLI_lasso_boundbox(&lasso_rect, mcoords);
+  BLI_lasso_boundbox(lasso_rect, mcoords);
   /* Check if edge of strip is in the lasso. */
   if (BLI_lasso_is_edge_inside(
           mcoords, rect.xmin, rect.ymin, rect.xmax, rect.ymin, V2D_IS_CLIPPED) ||
@@ -2188,25 +2191,25 @@ static bool rcti_in_lasso(const rcti rect, const Span<int2> mcoords)
   }
 
   /* Check if lasso is in the strip rect. Used when the lasso is only inside one strip. */
-  if (BLI_rcti_inside_rcti(&rect, &lasso_rect)) {
+  if (BLI_rcti_inside_rcti(rect, lasso_rect)) {
     return true;
   }
   return false;
 }
 
-static bool do_lasso_select_timeline(bContext *C,
+static bool do_lasso_select_timeline(const bContext *C,
                                      const Span<int2> mcoords,
-                                     ARegion *region,
+                                     const ARegion *region,
                                      const eSelectOp sel_op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  Editing &ed = *seq::editing_get(scene);
 
   bool changed = false;
   const bool select = (sel_op != SEL_OP_SUB);
 
-  for (Strip &strip : ed->seqbase) {
-    rctf strip_rct = strip_bounds_get(scene, &strip);
+  for (Strip &strip : ed.seqbase) {
+    rctf strip_rct = strip_bounds_get(scene, strip);
     rcti region_rct;
     ui::view2d_view_to_region_clip(
         &region->v2d, strip_rct.xmin, strip_rct.ymin, &region_rct.xmin, &region_rct.ymin);
@@ -2221,27 +2224,27 @@ static bool do_lasso_select_timeline(bContext *C,
   return changed;
 }
 
-static bool do_lasso_select_preview(bContext *C,
-                                    Editing *ed,
+static bool do_lasso_select_preview(const bContext &C,
+                                    const Editing *ed,
                                     const Span<int2> mcoords,
                                     const eSelectOp sel_op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
   const ARegion *region = CTX_wm_region(C);
 
   bool changed = false;
   rcti rect;
-  BLI_lasso_boundbox(&rect, mcoords);
+  BLI_lasso_boundbox(rect, mcoords);
 
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
 
   VectorSet strips = seq::query_rendered_strips(
-      scene, channels, seqbase, scene->r.cfra, sseq->chanshown);
+      &scene, channels, seqbase, scene.r.cfra, sseq.chanshown);
   for (Strip *strip : strips) {
-    float2 origin = seq::image_transform_origin_preview_offset_get(scene, strip);
-    if (do_lasso_select_is_origin_inside(region, &rect, mcoords, origin)) {
+    float2 origin = seq::image_transform_origin_preview_offset_get(scene, *strip);
+    if (do_lasso_select_is_origin_inside(*region, &rect, mcoords, origin)) {
       changed = true;
       if (ELEM(sel_op, SEL_OP_ADD, SEL_OP_SET)) {
         strip->flag |= SEQ_SELECT;
@@ -2259,9 +2262,9 @@ static bool do_lasso_select_preview(bContext *C,
 static wmOperatorStatus vse_lasso_select_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  ARegion *region = CTX_wm_region(C);
-  Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
-  Editing *ed = seq::editing_get(scene);
+  const ARegion *region = CTX_wm_region(*C);
+  Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, *op);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return OPERATOR_CANCELLED;
@@ -2280,14 +2283,14 @@ static wmOperatorStatus vse_lasso_select_exec(bContext *C, wmOperator *op)
   }
 
   if (region->regiontype == RGN_TYPE_PREVIEW) {
-    changed = do_lasso_select_preview(C, ed, mcoords, sel_op);
+    changed = do_lasso_select_preview(*C, ed, mcoords, sel_op);
   }
   else {
     changed = do_lasso_select_timeline(C, mcoords, region, sel_op);
   }
 
   if (changed) {
-    sequencer_select_do_updates(C, scene);
+    sequencer_select_do_updates(*C, scene);
     return OPERATOR_FINISHED;
   }
 
@@ -2310,17 +2313,17 @@ void SEQUENCER_OT_select_lasso(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  WM_operator_properties_gesture_lasso(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_lasso(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Circle Select Operator
  * \{ */
-static bool strip_circle_select_radius_image_isect(const Scene *scene,
-                                                   const Strip *strip,
-                                                   const int *radius,
+static bool strip_circle_select_radius_image_isect(const Scene &scene,
+                                                   const Strip &strip,
+                                                   const int &radius,
                                                    const float2 mval)
 {
   float2 origin = seq::image_transform_origin_preview_offset_get(scene, strip);
@@ -2329,24 +2332,24 @@ static bool strip_circle_select_radius_image_isect(const Scene *scene,
   float dy = origin.y - float(mval[1]);
   float dist_sq = sqrt(dx * dx + dy * dy);
 
-  return dist_sq <= *radius;
+  return dist_sq <= radius;
 }
 
-static void seq_circle_select_strip_from_preview(bContext *C,
+static void seq_circle_select_strip_from_preview(const bContext &C,
                                                  int radius,
                                                  const float2 mval,
                                                  const eSelectOp mode)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
+  const Editing *ed = seq::editing_get(&scene);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
 
   VectorSet strips = seq::query_rendered_strips(
-      scene, channels, seqbase, scene->r.cfra, sseq->chanshown);
+      &scene, channels, seqbase, scene.r.cfra, sseq.chanshown);
   for (Strip *strip : strips) {
-    if (!strip_circle_select_radius_image_isect(scene, strip, &radius, mval)) {
+    if (!strip_circle_select_radius_image_isect(scene, *strip, radius, mval)) {
       continue;
     }
 
@@ -2360,25 +2363,25 @@ static void seq_circle_select_strip_from_preview(bContext *C,
   }
 }
 
-static bool check_circle_intersection_in_timeline(const rctf *rect,
+static bool check_circle_intersection_in_timeline(const rctf &rect,
                                                   const float xy[2],
                                                   const float x_radius,
                                                   const float y_radius)
 {
   float dx, dy;
 
-  if (xy[0] >= rect->xmin && xy[0] <= rect->xmax) {
+  if (xy[0] >= rect.xmin && xy[0] <= rect.xmax) {
     dx = 0;
   }
   else {
-    dx = (xy[0] < rect->xmin) ? (rect->xmin - xy[0]) : (xy[0] - rect->xmax);
+    dx = (xy[0] < rect.xmin) ? (rect.xmin - xy[0]) : (xy[0] - rect.xmax);
   }
 
-  if (xy[1] >= rect->ymin && xy[1] <= rect->ymax) {
+  if (xy[1] >= rect.ymin && xy[1] <= rect.ymax) {
     dy = 0;
   }
   else {
-    dy = (xy[1] < rect->ymin) ? (rect->ymin - xy[1]) : (xy[1] - rect->ymax);
+    dy = (xy[1] < rect.ymin) ? (rect.ymin - xy[1]) : (xy[1] - rect.ymax);
   }
 
   return ((dx * dx) / (x_radius * x_radius) + (dy * dy) / (y_radius * y_radius) <= 1.0f);
@@ -2387,19 +2390,19 @@ static wmOperatorStatus vse_circle_select_exec(bContext *C, wmOperator *op)
 {
   const int radius = RNA_int_get(op->ptr, "radius");
   const int mval[2] = {RNA_int_get(op->ptr, "x"), RNA_int_get(op->ptr, "y")};
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  const wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
 
   Scene *scene = CTX_data_sequencer_scene(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Editing *ed = seq::editing_get(scene);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   const bool use_pre_deselect = SEL_OP_USE_PRE_DESELECT(sel_op);
 
   if (use_pre_deselect && WM_gesture_is_modal_first(gesture)) {
     deselect_all_strips(scene);
-    sequencer_select_do_updates(C, scene);
+    sequencer_select_do_updates(*C, scene);
   }
 
   if (ed == nullptr) {
@@ -2408,21 +2411,21 @@ static wmOperatorStatus vse_circle_select_exec(bContext *C, wmOperator *op)
 
   float2 view_mval;
   ui::view2d_region_to_view(v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
-  float pixel_radius = radius / ui::view2d_scale_get_x(v2d);
+  float pixel_radius = radius / ui::view2d_scale_get_x(*v2d);
 
   if (region->regiontype == RGN_TYPE_PREVIEW) {
-    seq_circle_select_strip_from_preview(C, pixel_radius, view_mval, sel_op);
-    sequencer_select_do_updates(C, scene);
+    seq_circle_select_strip_from_preview(*C, pixel_radius, view_mval, sel_op);
+    sequencer_select_do_updates(*C, scene);
     return OPERATOR_FINISHED;
   }
 
-  float x_radius = radius / ui::view2d_scale_get_x(v2d);
+  float x_radius = radius / ui::view2d_scale_get_x(*v2d);
   float y_radius = radius / ui::view2d_scale_get_y(v2d);
   bool changed = false;
   for (Strip &strip : *ed->current_strips()) {
-    rctf rq = strip_bounds_get(scene, &strip);
+    rctf rq = strip_bounds_get(scene, strip);
     /* Use custom function to check the distance because in timeline the circle is a ellipse. */
-    if (check_circle_intersection_in_timeline(&rq, view_mval, x_radius, y_radius)) {
+    if (check_circle_intersection_in_timeline(rq, view_mval, x_radius, y_radius)) {
       if (ELEM(sel_op, SEL_OP_ADD, SEL_OP_SET)) {
         strip.flag |= SEQ_SELECT;
       }
@@ -2442,7 +2445,7 @@ static wmOperatorStatus vse_circle_select_exec(bContext *C, wmOperator *op)
     }
   }
   if (changed) {
-    sequencer_select_do_updates(C, scene);
+    sequencer_select_do_updates(*C, scene);
   }
   return OPERATOR_FINISHED;
 }
@@ -2467,8 +2470,8 @@ void SEQUENCER_OT_select_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_circle(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_circle(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 
   prop = RNA_def_boolean(ot->srna,
                          "ignore_connections",
@@ -2531,11 +2534,11 @@ static VectorSet<Strip *> strips_from_context(const Scene *scene, bool is_previe
 {
   const Editing *ed = seq::editing_get(scene);
   ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
 
   VectorSet<Strip *> strips = is_preview ? seq::query_rendered_strips(
-                                               scene, channels, seqbase, scene->r.cfra, 0) :
-                                           seq::query_all_strips(seqbase);
+                                               scene, channels, *seqbase, scene->r.cfra, 0) :
+                                           seq::query_all_strips(*seqbase);
   return strips;
 }
 
@@ -2546,7 +2549,7 @@ static bool strip_uses_data(const Strip *strip)
 }
 
 static bool select_grouped_type(VectorSet<Strip *> strips,
-                                Strip *act_strip,
+                                const Strip *act_strip,
                                 std::optional<int> channel)
 {
   bool changed = false;
@@ -2562,7 +2565,7 @@ static bool select_grouped_type(VectorSet<Strip *> strips,
 }
 
 static bool select_grouped_data(VectorSet<Strip *> strips,
-                                Strip *act_strip,
+                                const Strip *act_strip,
                                 std::optional<int> channel)
 {
   bool changed = false;
@@ -2582,31 +2585,33 @@ static bool select_grouped_data(VectorSet<Strip *> strips,
   };
 
   if (STRIP_HAS_PATH(act_strip) && dirpath) {
-    select_matching([&](Strip *strip) {
+    select_matching([&](const Strip *strip) {
       return STRIP_HAS_PATH(strip) && strip->data && STREQ(strip->data->dirpath, dirpath);
     });
   }
   else if (act_strip->type == STRIP_TYPE_SCENE) {
-    Scene *scene = act_strip->scene;
-    select_matching(
-        [&](Strip *strip) { return strip->type == STRIP_TYPE_SCENE && strip->scene == scene; });
+    const Scene *scene = act_strip->scene;
+    select_matching([&](const Strip *strip) {
+      return strip->type == STRIP_TYPE_SCENE && strip->scene == scene;
+    });
   }
   else if (act_strip->type == STRIP_TYPE_MOVIECLIP) {
-    MovieClip *clip = act_strip->clip;
-    select_matching(
-        [&](Strip *strip) { return strip->type == STRIP_TYPE_MOVIECLIP && strip->clip == clip; });
+    const MovieClip *clip = act_strip->clip;
+    select_matching([&](const Strip *strip) {
+      return strip->type == STRIP_TYPE_MOVIECLIP && strip->clip == clip;
+    });
   }
   else if (act_strip->type == STRIP_TYPE_MASK) {
-    Mask *mask = act_strip->mask;
+    const Mask *mask = act_strip->mask;
     select_matching(
-        [&](Strip *strip) { return strip->type == STRIP_TYPE_MASK && strip->mask == mask; });
+        [&](const Strip *strip) { return strip->type == STRIP_TYPE_MASK && strip->mask == mask; });
   }
 
   return changed;
 }
 
 static bool select_grouped_strips_under_effect(VectorSet<Strip *> strips,
-                                               Strip *act_strip,
+                                               const Strip *act_strip,
                                                std::optional<int> channel)
 {
   bool changed = false;
@@ -2614,7 +2619,7 @@ static bool select_grouped_strips_under_effect(VectorSet<Strip *> strips,
 
   for (const Strip *strip : strips) {
     if ((!channel || strip->channel == *channel) && strip->is_effect() &&
-        seq::relation_is_effect_of_strip(strip, act_strip))
+        seq::relation_is_effect_of_strip(*strip, act_strip))
     {
       effects.add(strip->type);
     }
@@ -2637,7 +2642,7 @@ static bool select_grouped_strips_under_effect(VectorSet<Strip *> strips,
 
 static bool select_grouped_time_overlap(const Scene *scene,
                                         VectorSet<Strip *> strips,
-                                        Strip *act_strip)
+                                        const Strip *act_strip)
 {
   bool changed = false;
 
@@ -2655,7 +2660,7 @@ static bool select_grouped_time_overlap(const Scene *scene,
 
 static bool select_grouped_visual_overlap(const Scene *scene,
                                           VectorSet<Strip *> strips,
-                                          Strip *act_strip)
+                                          const Strip *act_strip)
 {
   Editing *ed = seq::editing_get(scene);
   VectorSet<Strip *> strips_to_select;
@@ -2687,7 +2692,7 @@ static bool select_grouped_visual_overlap(const Scene *scene,
 static wmOperatorStatus sequencer_select_grouped_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(*C);
   Strip *act_strip = seq::select_active_get(scene);
   const bool is_preview = (sseq && (sseq->view == SEQ_VIEW_PREVIEW) &&
                            (sseq->mainb == SEQ_DRAW_IMG_IMBUF));
@@ -2734,8 +2739,8 @@ static wmOperatorStatus sequencer_select_grouped_exec(bContext *C, wmOperator *o
   }
 
   if (changed) {
-    ED_outliner_select_sync_from_sequence_tag(C);
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+    ED_outliner_select_sync_from_sequence_tag(*C);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
     return OPERATOR_FINISHED;
   }
 
@@ -2812,8 +2817,8 @@ static const EnumPropertyItem sequencer_prop_select_by_type_items[] = {
 static wmOperatorStatus sequencer_select_by_type_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  Strip *act_strip = seq::select_active_get(scene);
+  const SpaceSeq *sseq = CTX_wm_space_seq(*C);
+  const Strip *act_strip = seq::select_active_get(scene);
   const bool is_preview = (sseq && (sseq->view == SEQ_VIEW_PREVIEW) &&
                            (sseq->mainb == SEQ_DRAW_IMG_IMBUF));
 
@@ -2853,8 +2858,8 @@ static wmOperatorStatus sequencer_select_by_type_exec(bContext *C, wmOperator *o
   }
 
   if (changed) {
-    ED_outliner_select_sync_from_sequence_tag(C);
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
+    ED_outliner_select_sync_from_sequence_tag(*C);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, scene);
     return OPERATOR_FINISHED;
   }
 

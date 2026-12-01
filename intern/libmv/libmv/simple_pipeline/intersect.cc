@@ -78,8 +78,9 @@ bool EuclideanIntersect(const vector<Marker>& markers,
   vector<Mat34> cameras;
   Mat34 P;
   for (int i = 0; i < markers.size(); ++i) {
-    EuclideanCamera* camera = reconstruction->CameraForImage(markers[i].image);
-    P_From_KRt(K, camera->R, camera->t, &P);
+    const EuclideanCamera& camera =
+        *reconstruction->CameraForImage(markers[i].image);
+    P_From_KRt(K, camera.R, camera.t, P);
     cameras.push_back(P);
   }
 
@@ -92,7 +93,7 @@ bool EuclideanIntersect(const vector<Marker>& markers,
 
   Vec4 Xp;
   LG << "Intersecting with " << markers.size() << " markers.";
-  NViewTriangulateAlgebraic(points, cameras, &Xp);
+  NViewTriangulateAlgebraic(points, cameras, Xp);
 
   // Get euclidean version of the homogeneous point.
   Xp /= Xp(3);
@@ -209,8 +210,9 @@ bool ProjectiveIntersect(const vector<Marker>& markers,
   // Get the cameras to use for the intersection.
   vector<Mat34> cameras;
   for (int i = 0; i < markers.size(); ++i) {
-    ProjectiveCamera* camera = reconstruction->CameraForImage(markers[i].image);
-    cameras.push_back(camera->P);
+    const ProjectiveCamera& camera =
+        *reconstruction->CameraForImage(markers[i].image);
+    cameras.push_back(camera.P);
   }
 
   // Stack the 2D coordinates together as required by NViewTriangulate.
@@ -222,7 +224,7 @@ bool ProjectiveIntersect(const vector<Marker>& markers,
 
   Vec4 X;
   LG << "Intersecting with " << markers.size() << " markers.";
-  NViewTriangulateAlgebraic(points, cameras, &X);
+  NViewTriangulateAlgebraic(points, cameras, X);
   X /= X(3);
 
   typedef LevenbergMarquardt<ProjectiveIntersectCostFunction> Solver;

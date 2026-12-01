@@ -36,7 +36,7 @@ wmOperatorStatus filesel_drop_import_invoke(bContext *C, wmOperator *op, const w
       (directory_prop && RNA_property_is_set(op->ptr, directory_prop)))
   {
     std::string title;
-    PropertyRNA *files_prop = RNA_struct_find_property(op->ptr, "files");
+    const PropertyRNA *files_prop = RNA_struct_find_property(op->ptr, "files");
     if (directory_prop && files_prop) {
       const auto files = paths_from_operator_properties(op->ptr);
       if (files.size() == 1) {
@@ -52,18 +52,18 @@ wmOperatorStatus filesel_drop_import_invoke(bContext *C, wmOperator *op, const w
       title = filepath;
     }
     return WM_operator_props_dialog_popup(
-        C, op, 350, std::move(title), WM_operatortype_name(op->type, op->ptr));
+        *C, op, 350, std::move(title), WM_operatortype_name(*op->type, op->ptr));
   }
 
   WM_event_add_fileselect(C, op);
   return OPERATOR_RUNNING_MODAL;
 }
 
-bool poll_file_object_drop(const bContext *C, bke::FileHandlerType * /*fh*/)
+bool poll_file_object_drop(const bContext *C, bke::FileHandlerType & /*fh*/)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ARegion *region = CTX_wm_region(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
+  const SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!region || region->regiontype != RGN_TYPE_WINDOW) {
     return false;
   }

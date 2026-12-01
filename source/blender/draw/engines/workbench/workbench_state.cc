@@ -98,7 +98,7 @@ static bool operator!=(const View3DShading &a, const View3DShading &b)
   return false;
 }
 
-void SceneState::init(const DRWContext *context,
+void SceneState::init(const DRWContext &context,
                       bool scene_updated,
                       Object *camera_ob /*=nullptr*/)
 {
@@ -106,12 +106,12 @@ void SceneState::init(const DRWContext *context,
   bool reset_taa = reset_taa_next_sample || scene_updated;
   reset_taa_next_sample = false;
 
-  View3D *v3d = context->v3d;
-  RegionView3D *rv3d = context->rv3d;
+  View3D *v3d = context.v3d;
+  RegionView3D *rv3d = context.rv3d;
 
-  scene = DEG_get_evaluated_scene(context->depsgraph);
+  scene = DEG_get_evaluated_scene(context.depsgraph);
 
-  if (assign_if_different(resolution, int2(context->viewport_size_get()))) {
+  if (assign_if_different(resolution, int2(context.viewport_size_get()))) {
     /* In some cases, the viewport can change resolution without a call to `workbench_view_update`.
      * This is the case when dragging a window between two screen with different DPI settings.
      * (See #128712) */
@@ -126,7 +126,7 @@ void SceneState::init(const DRWContext *context,
                &DRW_object_get_data_for_drawing<Camera>(*camera_object) :
                nullptr;
 
-  object_mode = CTX_data_mode_enum_ex(context->object_edit, context->obact, context->object_mode);
+  object_mode = CTX_data_mode_enum_ex(context.object_edit, context.obact, context.object_mode);
 
   /* TODO(@pragma37):
    * Check why Workbench Next exposes OB_MATERIAL, and Workbench exposes OB_RENDER */
@@ -148,7 +148,7 @@ void SceneState::init(const DRWContext *context,
   }
   clip_planes.clear();
   if (new_clip_state & DRW_STATE_CLIP_PLANES) {
-    int plane_len = (bke::region_view3d_lock_flags_get(rv3d) & RV3D_BOXCLIP) ? 4 : 6;
+    int plane_len = (bke::region_view3d_lock_flags_get(*rv3d) & RV3D_BOXCLIP) ? 4 : 6;
     for (auto i : IndexRange(plane_len)) {
       clip_planes.append(rv3d->clip[i]);
     }
@@ -186,7 +186,7 @@ void SceneState::init(const DRWContext *context,
        * (see #149656) */
       background_color = float4(UNPACK3(shading.background_color), 1.0f);
     }
-    else if (World *w = scene->world) {
+    else if (const World *w = scene->world) {
       background_color = float4(w->horr, w->horg, w->horb, 1.0f);
     }
   }
@@ -206,8 +206,8 @@ void SceneState::init(const DRWContext *context,
 
   view_forward = View::default_get().forward();
 
-  bool is_playback = context->is_playback();
-  bool is_navigating = context->is_navigating();
+  bool is_playback = context.is_playback();
+  bool is_navigating = context.is_navigating();
 
   /* Reset complete drawing when navigating or during viewport playback or when
    * leaving one of those states. In case of multires modifier the navigation
@@ -221,7 +221,7 @@ void SceneState::init(const DRWContext *context,
   if (v3d && ELEM(v3d->shading.type, OB_RENDER, OB_MATERIAL)) {
     _samples_len = scene->display.viewport_aa;
   }
-  else if (context->is_scene_render()) {
+  else if (context.is_scene_render()) {
     _samples_len = scene->display.render_aa;
   }
   if (is_navigating || is_playback) {
@@ -282,7 +282,7 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
   if (name.is_empty()) {
     return false;
   }
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
     const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
     return attr && bke::mesh::is_color_attribute(bke::AttributeMetaData{attr.domain, attr.type});
   }
@@ -293,7 +293,7 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
 static bool mesh_has_uv_map_attribute(const Mesh &mesh)
 {
   StringRef active_uv_map = mesh.active_or_default_uv_map_name();
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
     const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, active_uv_map);
     return attr && bke::mesh::is_uv_map(bke::AttributeMetaData{attr.domain, attr.type});
   }
@@ -301,47 +301,46 @@ static bool mesh_has_uv_map_attribute(const Mesh &mesh)
   return bke::mesh::is_uv_map(attributes.lookup_meta_data(active_uv_map));
 }
 
-ObjectState::ObjectState(const DRWContext *draw_ctx,
+ObjectState::ObjectState(const DRWContext &draw_ctx,
                          const SceneState &scene_state,
                          const SceneResources &resources,
-                         Object *ob,
+                         Object &ob,
                          Manager &manager)
 {
-  const bool is_active = (ob == draw_ctx->obact);
+  const bool is_active = (&ob == draw_ctx.obact);
 
   const auto is_gsplat = [&]() {
-    if (ob->type == OB_POINTCLOUD) {
-      const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+    if (ob.type == OB_POINTCLOUD) {
+      const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(ob);
       return pointcloud.type == PointCloudType::GSplat;
     }
     return false;
   };
 
-  sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob, draw_ctx->rv3d) &&
-                !draw_ctx->is_image_render();
-  draw_shadow = scene_state.draw_shadows && (ob->dtx & OB_DRAW_NO_SHADOW_CAST) == 0 &&
+  sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob, draw_ctx.rv3d) && !draw_ctx.is_image_render();
+  draw_shadow = scene_state.draw_shadows && (ob.dtx & OB_DRAW_NO_SHADOW_CAST) == 0 &&
                 !sculpt_pbvh && !is_gsplat() && !(is_active && DRW_object_use_hide_faces(ob));
 
   color_type = eV3DShadingColorType(scene_state.shading.color_type);
 
   /* Don't perform CustomData lookup unless it's really necessary, since it's quite expensive. */
   const auto has_color = [&]() {
-    if (ob->type != OB_MESH) {
+    if (ob.type != OB_MESH) {
       return false;
     }
-    const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
     return mesh_has_color_attribute(mesh);
   };
 
   const auto has_uv = [&]() {
-    if (ob->type != OB_MESH) {
+    if (ob.type != OB_MESH) {
       return false;
     }
-    const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
     return mesh_has_uv_map_attribute(mesh);
   };
 
-  if (color_type == V3D_SHADING_TEXTURE_COLOR && (!has_uv() || ob->dt < OB_TEXTURE)) {
+  if (color_type == V3D_SHADING_TEXTURE_COLOR && (!has_uv() || ob.dt < OB_TEXTURE)) {
     color_type = V3D_SHADING_MATERIAL_COLOR;
   }
   else if (color_type == V3D_SHADING_VERTEX_COLOR && !has_color()) {
@@ -350,13 +349,13 @@ ObjectState::ObjectState(const DRWContext *draw_ctx,
 
   if (sculpt_pbvh) {
     if (color_type == V3D_SHADING_TEXTURE_COLOR &&
-        !ELEM(bke::object::pbvh_get(*ob)->type(), bke::pbvh::Type::Mesh, bke::pbvh::Type::Grids))
+        !ELEM(bke::object::pbvh_get(ob)->type(), bke::pbvh::Type::Mesh, bke::pbvh::Type::Grids))
     {
       /* Force use of material color for sculpt. */
       color_type = V3D_SHADING_MATERIAL_COLOR;
     }
   }
-  else if (ob->type == OB_MESH && !draw_ctx->is_scene_render()) {
+  else if (ob.type == OB_MESH && !draw_ctx.is_scene_render()) {
     /* Force texture or vertex mode if object is in paint mode. */
     const bool is_vertpaint_mode = is_active && (scene_state.object_mode == CTX_MODE_PAINT_VERTEX);
     const bool is_texpaint_mode = is_active && (scene_state.object_mode == CTX_MODE_PAINT_TEXTURE);
@@ -366,13 +365,13 @@ ObjectState::ObjectState(const DRWContext *draw_ctx,
     else if (is_texpaint_mode && has_uv()) {
       color_type = V3D_SHADING_TEXTURE_COLOR;
       show_missing_texture = true;
-      const ImagePaintSettings *imapaint = &scene_state.scene->toolsettings->imapaint;
-      if (imapaint->mode == IMAGEPAINT_MODE_IMAGE) {
-        if (imapaint->canvas) {
-          image_paint_override = MaterialTexture(manager, imapaint->canvas);
+      const ImagePaintSettings &imapaint = scene_state.scene->toolsettings->imapaint;
+      if (imapaint.mode == IMAGEPAINT_MODE_IMAGE) {
+        if (imapaint.canvas) {
+          image_paint_override = MaterialTexture(manager, *imapaint.canvas);
           image_paint_override.sampler_state.extend_x = GPU_SAMPLER_EXTEND_MODE_REPEAT;
           image_paint_override.sampler_state.extend_yz = GPU_SAMPLER_EXTEND_MODE_REPEAT;
-          const bool use_linear_filter = imapaint->interp == IMAGEPAINT_INTERP_LINEAR;
+          const bool use_linear_filter = imapaint.interp == IMAGEPAINT_INTERP_LINEAR;
           image_paint_override.sampler_state.set_filtering_flag_from_test(
               GPU_SAMPLER_FILTERING_LINEAR, use_linear_filter);
         }

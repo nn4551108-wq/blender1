@@ -23,21 +23,21 @@
 namespace blender::ui {
 
 /* Format translation/rotation value as a string based on Blender unit settings. */
-static std::string format_unit_value(float value, PropertySubType subtype, Layout &layout)
+static std::string format_unit_value(float value, PropertySubType subtype, const Layout &layout)
 {
-  const UnitSettings *unit = layout.block()->unit;
+  const UnitSettings &unit = *layout.block()->unit;
   const int unit_type = RNA_SUBTYPE_UNIT(subtype);
 
   /* Change negative zero to regular zero, without altering anything else. */
   value += +0.0f;
-  double value_scaled = BKE_unit_value_scale(*unit, unit_type, value);
+  double value_scaled = BKE_unit_value_scale(unit, unit_type, value);
 
   char new_str[UI_MAX_DRAW_STR];
   BKE_unit_value_as_string(new_str,
                            value_scaled,
                            RNA_TRANSLATION_PREC_DEFAULT,
                            RNA_SUBTYPE_UNIT_VALUE(unit_type),
-                           *unit,
+                           unit,
                            true,
                            true);
   return std::string(new_str);
@@ -63,7 +63,7 @@ static void rotation_mode_menu_callback(bContext * /*C*/, Layout *layout, void *
     const EnumPropertyItem &mode_info = rna_enum_object_rotation_mode_items[i];
     const int yco = -1.5f * UI_UNIT_Y;
     const int width = 9 * UI_UNIT_X;
-    Button *but = uiDefButV(layout->block(),
+    Button &but = uiDefButV(layout->block(),
                             ButtonType::Row,
                             IFACE_(mode_info.name),
                             0,
@@ -88,7 +88,7 @@ static void draw_matrix_template(Layout &layout, PointerRNA &ptr, PropertyRNA &p
   Layout &layout_ = layout.box();
 
   float m4[4][4];
-  RNA_property_float_get_array(&ptr, &prop, &m4[0][0]);
+  RNA_property_float_get_array(ptr, &prop, &m4[0][0]);
 
   /* Show a warning as a matrix with a shear cannot be represented fully
    * by a decomposition.
@@ -108,15 +108,15 @@ static void draw_matrix_template(Layout &layout, PointerRNA &ptr, PropertyRNA &p
   col->use_property_split_set(true);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Location X"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Location X"), ICON_NONE);
   row->label(format_unit_value(loc[0], PROP_TRANSLATION, layout_), ICON_NONE);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Y"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Y"), ICON_NONE);
   row->label(format_unit_value(loc[1], PROP_TRANSLATION, layout_), ICON_NONE);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Z"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Z"), ICON_NONE);
   row->label(format_unit_value(loc[2], PROP_TRANSLATION, layout_), ICON_NONE);
 
   /* Rotation. */
@@ -128,61 +128,61 @@ static void draw_matrix_template(Layout &layout, PointerRNA &ptr, PropertyRNA &p
 
   if (mode_info.value == ROT_MODE_QUAT) {
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Rotation W"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Rotation W"), ICON_NONE);
     row->label(format_coefficient(quat[0]), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("X"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("X"), ICON_NONE);
     row->label(format_coefficient(quat[1]), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Y"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Y"), ICON_NONE);
     row->label(format_coefficient(quat[2]), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Z"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Z"), ICON_NONE);
     row->label(format_coefficient(quat[3]), ICON_NONE);
   }
   else if (mode_info.value == ROT_MODE_AXISANGLE) {
-    quat_to_axis_angle(axis, &angle, quat);
+    quat_to_axis_angle(axis, angle, quat);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Rotation W"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Rotation W"), ICON_NONE);
     row->label(format_unit_value(angle, PROP_ANGLE, layout_), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("X"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("X"), ICON_NONE);
     row->label(format_coefficient(axis[0]), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Y"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Y"), ICON_NONE);
     row->label(format_coefficient(axis[1]), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Z"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Z"), ICON_NONE);
     row->label(format_coefficient(axis[2]), ICON_NONE);
   }
   else { /* Euler modes. */
     quat_to_eulO(eul, mode_info.value, quat);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Rotation X"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Rotation X"), ICON_NONE);
     row->label(format_unit_value(eul[0], PROP_ANGLE, layout_), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Y"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Y"), ICON_NONE);
     row->label(format_unit_value(eul[1], PROP_ANGLE, layout_), ICON_NONE);
 
     row = &col->row(true);
-    uiItemL_respect_property_split(row, IFACE_("Z"), ICON_NONE);
+    uiItemL_respect_property_split(*row, IFACE_("Z"), ICON_NONE);
     row->label(format_unit_value(eul[2], PROP_ANGLE, layout_), ICON_NONE);
   }
 
   /* Mirror RNA enum property drop-down UI - with menu triangle an drop-down items. */
   row = &layout_.row(true);
-  uiItemL_respect_property_split(row, IFACE_("Mode"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Mode"), ICON_NONE);
   Block *block = row->block();
-  Button *but = uiDefMenuBut(block,
+  Button &but = uiDefMenuBut(block,
                              rotation_mode_menu_callback,
                              nullptr,
                              IFACE_(mode_info.name),
@@ -199,15 +199,15 @@ static void draw_matrix_template(Layout &layout, PointerRNA &ptr, PropertyRNA &p
   col->use_property_split_set(true);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Scale X"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Scale X"), ICON_NONE);
   row->label(format_coefficient(size[0]), ICON_NONE);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Y"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Y"), ICON_NONE);
   row->label(format_coefficient(size[1]), ICON_NONE);
 
   row = &col->row(true);
-  uiItemL_respect_property_split(row, IFACE_("Z"), ICON_NONE);
+  uiItemL_respect_property_split(*row, IFACE_("Z"), ICON_NONE);
   row->label(format_coefficient(size[2]), ICON_NONE);
 }
 
@@ -215,8 +215,8 @@ void template_matrix(Layout *layout, PointerRNA *ptr, const StringRefNull propna
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_FLOAT ||
-      RNA_property_subtype(prop) != PROP_MATRIX || RNA_property_array_length(ptr, prop) != 16)
+  if (!prop || RNA_property_type(*prop) != PROP_FLOAT ||
+      RNA_property_subtype(*prop) != PROP_MATRIX || RNA_property_array_length(ptr, *prop) != 16)
   {
     RNA_warning("4x4 Matrix property not found: %s.%s",
                 RNA_struct_identifier(ptr->type),

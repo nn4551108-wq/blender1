@@ -105,7 +105,7 @@ void outliner_operatortypes()
   WM_operatortype_append(OUTLINER_OT_collection_color_tag_set);
 }
 
-void outliner_keymap(wmKeyConfig *keyconf)
+void outliner_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Outliner", SPACE_OUTLINER, RGN_TYPE_WINDOW);
 }

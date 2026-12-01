@@ -27,7 +27,7 @@ TEST_F(GenericSpanTest, TypeConstructor)
 TEST_F(GenericSpanTest, BufferAndSizeConstructor)
 {
   int values[4] = {6, 7, 3, 2};
-  void *buffer = static_cast<void *>(values);
+  const void *buffer = static_cast<void *>(values);
   GSpan span(CPPType::get<int32_t>(), buffer, 4);
   EXPECT_EQ(span.size(), 4);
   EXPECT_FALSE(span.is_empty());

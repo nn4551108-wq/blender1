@@ -40,7 +40,7 @@ float randomize_radius(const BrushGpencilSettings &settings,
   }
 
   if ((settings.flag2 & GP_BRUSH_USE_PRESSURE_RAND_PRESS) != 0) {
-    random_factor *= BKE_curvemapping_evaluateF(settings.curve_rand_pressure, 0, pressure);
+    random_factor *= BKE_curvemapping_evaluateF(*settings.curve_rand_pressure, 0, pressure);
   }
 
   const float randomized_radius = math::interpolate(
@@ -69,7 +69,7 @@ float randomize_opacity(const BrushGpencilSettings &settings,
   }
 
   if ((settings.flag2 & GP_BRUSH_USE_STRENGTH_RAND_PRESS) != 0) {
-    random_factor *= BKE_curvemapping_evaluateF(settings.curve_rand_strength, 0, pressure);
+    random_factor *= BKE_curvemapping_evaluateF(*settings.curve_rand_strength, 0, pressure);
   }
 
   const float randomized_opacity = math::interpolate(
@@ -97,7 +97,7 @@ float randomize_rotation(const BrushGpencilSettings &settings,
   }
 
   if ((settings.flag2 & GP_BRUSH_USE_UV_RAND_PRESS) != 0) {
-    random_factor *= BKE_curvemapping_evaluateF(settings.curve_rand_uv, 0, pressure);
+    random_factor *= BKE_curvemapping_evaluateF(*settings.curve_rand_uv, 0, pressure);
   }
 
   const float random_rotation = random_factor * std::numbers::pi;
@@ -122,7 +122,7 @@ float randomize_rotation(const BrushGpencilSettings &settings,
   }
 
   if ((settings.flag2 & GP_BRUSH_USE_UV_RAND_PRESS) != 0) {
-    random_factor *= BKE_curvemapping_evaluateF(settings.curve_rand_uv, 0, pressure);
+    random_factor *= BKE_curvemapping_evaluateF(*settings.curve_rand_uv, 0, pressure);
   }
 
   const float random_rotation = random_factor * std::numbers::pi;

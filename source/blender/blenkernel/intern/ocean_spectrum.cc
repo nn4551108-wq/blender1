@@ -61,48 +61,48 @@ static float peak_sharpen(const float omega, const float peakomega, const float 
 /**
  * Spectrum-type independent modifications.
  */
-static float ocean_spectrum_wind_and_damp(const Ocean *oc,
+static float ocean_spectrum_wind_and_damp(const Ocean &oc,
                                           const float kx,
                                           const float kz,
                                           const float val)
 {
   const float k2 = kx * kx + kz * kz;
   const float k_mag_inv = 1.0f / k2;
-  const float k_dot_w = (kx * k_mag_inv * oc->_wx) + (kz * k_mag_inv * oc->_wz);
+  const float k_dot_w = (kx * k_mag_inv * oc._wx) + (kz * k_mag_inv * oc._wz);
 
   /* Bias towards wind direction. */
-  float newval = val * pow(fabs(k_dot_w), oc->_wind_alignment);
+  float newval = val * pow(fabs(k_dot_w), oc._wind_alignment);
 
   /* Eliminate wavelengths smaller than cutoff. */
   // val *= exp(-k2 * m_cutoff);
 
   /* Reduce reflected waves. */
   if (k_dot_w < 0.0f) {
-    if (oc->_wind_alignment > 0.0) {
-      newval *= oc->_damp_reflections;
+    if (oc._wind_alignment > 0.0) {
+      newval *= oc._damp_reflections;
     }
   }
 
   return newval;
 }
 
-static float jonswap(const Ocean *oc, const float k2)
+static float jonswap(const Ocean &oc, const float k2)
 {
   /* Get our basic JONSWAP value from #alpha_beta_spectrum. */
   const float k_mag = sqrt(k2);
 
-  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc->_depth);
+  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc._depth);
   const float omega = sqrt(m_omega);
 
-  const float m_fetch = oc->_fetch_jonswap;
+  const float m_fetch = oc._fetch_jonswap;
 
   /* Strictly, this should be a random value from a Gaussian (mean 3.3, variance 0.67),
    * clamped 1.0 to 6.0. */
-  float m_gamma = oc->_sharpen_peak_jonswap;
+  float m_gamma = oc._sharpen_peak_jonswap;
   m_gamma = std::max<double>(m_gamma, 1.0);
   m_gamma = std::min<double>(m_gamma, 6.0);
 
-  const float m_windspeed = oc->_V;
+  const float m_windspeed = oc._V;
 
   /* NOTE(@ideasman42): from upstream project in: `src/EncinoWaves/Spectra.h`,
    * `square(m_windspeed)` is used, *not* `sqrt(m_windspeed)`, this change makes geometry
@@ -113,8 +113,7 @@ static float jonswap(const Ocean *oc, const float k2)
   const float m_alpha = 0.076 * pow(m_dimensionlessFetch, -0.22);
 
   const float m_tau = M_PI * 2;
-  const float m_peakomega = m_tau * 3.5 * fabs(GRAVITY / oc->_V) *
-                            pow(m_dimensionlessFetch, -0.33);
+  const float m_peakomega = m_tau * 3.5 * fabs(GRAVITY / oc._V) * pow(m_dimensionlessFetch, -0.33);
 
   const float beta = 1.25f;
 
@@ -126,7 +125,7 @@ static float jonswap(const Ocean *oc, const float k2)
   return val;
 }
 
-float BLI_ocean_spectrum_piersonmoskowitz(const Ocean *oc, const float kx, const float kz)
+float BLI_ocean_spectrum_piersonmoskowitz(const Ocean &oc, const float kx, const float kz)
 {
   const float k2 = kx * kx + kz * kz;
 
@@ -136,10 +135,10 @@ float BLI_ocean_spectrum_piersonmoskowitz(const Ocean *oc, const float kx, const
   }
 
   /* Get Pierson-Moskowitz value from #alpha_beta_spectrum. */
-  const float peak_omega_PM = 0.87f * GRAVITY / oc->_V;
+  const float peak_omega_PM = 0.87f * GRAVITY / oc._V;
 
   const float k_mag = sqrt(k2);
-  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc->_depth);
+  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc._depth);
 
   const float omega = sqrt(m_omega);
   const float alpha = 0.0081f;
@@ -152,7 +151,7 @@ float BLI_ocean_spectrum_piersonmoskowitz(const Ocean *oc, const float kx, const
   return val;
 }
 
-float BLI_ocean_spectrum_texelmarsenarsloe(const Ocean *oc, const float kx, const float kz)
+float BLI_ocean_spectrum_texelmarsenarsloe(const Ocean &oc, const float kx, const float kz)
 {
   const float k2 = kx * kx + kz * kz;
 
@@ -166,12 +165,12 @@ float BLI_ocean_spectrum_texelmarsenarsloe(const Ocean *oc, const float kx, cons
   val = ocean_spectrum_wind_and_damp(oc, kx, kz, val);
 
   /* TMA modifications to JONSWAP. */
-  const float m_depth = oc->_depth;
+  const float m_depth = oc._depth;
   const float gain = sqrt(m_depth / GRAVITY);
 
   const float k_mag = sqrt(k2);
 
-  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc->_depth);
+  const float m_omega = GRAVITY * k_mag * tanh(k_mag * oc._depth);
   const float omega = sqrt(m_omega);
 
   const float kitaigorodskiiDepth_wh = omega * gain;
@@ -184,7 +183,7 @@ float BLI_ocean_spectrum_texelmarsenarsloe(const Ocean *oc, const float kx, cons
   return val;
 }
 
-float BLI_ocean_spectrum_jonswap(const Ocean *oc, const float kx, const float kz)
+float BLI_ocean_spectrum_jonswap(const Ocean &oc, const float kx, const float kz)
 {
   const float k2 = kx * kx + kz * kz;
 

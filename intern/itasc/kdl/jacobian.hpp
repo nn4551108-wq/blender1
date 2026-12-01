@@ -42,8 +42,8 @@ namespace KDL
 
         Jacobian& operator=(const Jacobian& arg);
 
-        bool operator ==(const Jacobian& arg);
-        bool operator !=(const Jacobian& arg);
+        bool operator ==(const Jacobian& arg) const;
+        bool operator !=(const Jacobian& arg) const;
         
         friend bool Equal(const Jacobian& a,const Jacobian& b,double eps);
         

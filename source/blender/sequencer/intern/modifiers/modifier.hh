@@ -83,7 +83,7 @@ bool modifier_ui_poll(const bContext *C, PanelType *pt);
 
 using PanelDrawFn = void (*)(const bContext *, Panel *);
 
-PanelType *modifier_panel_register(ARegionType *region_type,
+PanelType &modifier_panel_register(ARegionType &region_type,
                                    const eStripModifierType type,
                                    PanelDrawFn draw);
 
@@ -98,9 +98,9 @@ void store_pixel_raw(const float4 pix, float *ptr);
 
 /* Mask sampler for #apply_modifier_op: no mask is present. */
 struct MaskSamplerNone {
-  void begin_row(int64_t /*y*/) {}
-  void apply_mask(const float4 /*input*/, float4 & /*result*/) {}
-  float load_mask_min()
+  void begin_row(int64_t /*y*/) const {}
+  void apply_mask(const float4 /*input*/, const float4 & /*result*/) const {}
+  float load_mask_min() const
   {
     return 0.0f;
   }

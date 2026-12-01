@@ -34,7 +34,7 @@ class MeshBrushCommonTests : public bke::BlenderGTestBase {
 
 TEST_F(MeshBrushCommonTests, calc_vert_neighbors_interior__cube)
 {
-  mesh = geometry::create_cuboid_mesh(float3(1.0, 1.0, 1.0), 2, 2, 2);
+  mesh = &geometry::create_cuboid_mesh(float3(1.0, 1.0, 1.0), 2, 2, 2);
 
   const OffsetIndices faces = mesh->faces();
   const Span<int> corner_verts = mesh->corner_verts();
@@ -74,7 +74,7 @@ TEST_F(MeshBrushCommonTests, calc_vert_neighbors_interior__cube)
 
 TEST_F(MeshBrushCommonTests, calc_vert_neighbors_interior__1D_strip)
 {
-  mesh = geometry::create_grid_mesh(3, 2, 1.0, 1.0, {});
+  mesh = &geometry::create_grid_mesh(3, 2, 1.0, 1.0, {});
 
   const OffsetIndices faces = mesh->faces();
   const Span<int> corner_verts = mesh->corner_verts();

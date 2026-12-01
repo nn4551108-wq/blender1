@@ -23,21 +23,21 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_exec(GeoNodeExecParams params)
 {
-  const Scene *scene = DEG_get_input_scene(params.depsgraph());
+  const Scene &scene = *DEG_get_input_scene(params.depsgraph());
   const float scene_ctime = BKE_scene_ctime_get(scene);
-  const double frame_rate = double(scene->r.frs_sec) / double(scene->r.frs_sec_base);
+  const double frame_rate = double(scene.r.frs_sec) / double(scene.r.frs_sec_base);
   params.set_output("Seconds"_ustr, float(scene_ctime / frame_rate));
   params.set_output("Frame"_ustr, scene_ctime);
 }
 
-static int node_shader_gpu(GPUMaterial *mat,
-                           bNode *node,
+static int node_shader_gpu(GPUMaterial &mat,
+                           bNode &node,
                            bNodeExecData * /*execdata*/,
                            GPUNodeStack *in,
                            GPUNodeStack *out)
 {
   GPU_material_flag_set(mat, GPU_MATFLAG_SCENE_TIME);
-  GPU_stack_link(mat, node, "node_scene_time", in, out, GPU_kernel_globals());
+  GPU_stack_link(mat, &node, "node_scene_time", in, out, &GPU_kernel_globals());
   return 1;
 }
 
@@ -52,7 +52,7 @@ NODE_SHADER_MATERIALX_END
 static void node_register()
 {
   static bke::bNodeType ntype;
-  sh_geo_node_type_base(&ntype, "GeometryNodeInputSceneTime"_ustr, GEO_NODE_INPUT_SCENE_TIME);
+  sh_geo_node_type_base(ntype, "GeometryNodeInputSceneTime"_ustr, GEO_NODE_INPUT_SCENE_TIME);
   ntype.ui_name = "Scene Time";
   ntype.ui_description =
       "Retrieve the current time in the scene's animation in units of seconds or frames";

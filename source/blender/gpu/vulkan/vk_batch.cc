@@ -38,11 +38,12 @@ void VKBatch::draw(int vertex_first, int vertex_count, int instance_first, int i
 
   VKContext &context = *VKContext::get();
   render_graph::VKRenderGraph &graph = context.render_graph();
-  render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
+  const render_graph::VKResourceAccessInfo &resource_access_info =
+      context.reset_and_get_access_info();
 
   const VKVertexAttributeObject &vao = get_vertex_attribute_object(context);
 
-  VKIndexBuffer *index_buffer = index_buffer_get();
+  const VKIndexBuffer *index_buffer = index_buffer_get();
   const bool draw_indexed = index_buffer != nullptr;
 
   VKFrameBuffer &framebuffer = *context.active_framebuffer_get();
@@ -91,7 +92,7 @@ void VKBatch::multi_draw_indirect(StorageBuf *indirect_buf,
                                   const intptr_t offset,
                                   const intptr_t stride)
 {
-  VKStorageBuffer &indirect_buffer = *unwrap(unwrap(indirect_buf));
+  const VKStorageBuffer &indirect_buffer = *unwrap(unwrap(indirect_buf));
   multi_draw_indirect(indirect_buffer, count, offset, stride);
 }
 
@@ -104,11 +105,12 @@ void VKBatch::multi_draw_indirect(const VKStorageBuffer &indirect_buffer,
 
   VKContext &context = *VKContext::get();
   render_graph::VKRenderGraph &graph = context.render_graph();
-  render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
+  const render_graph::VKResourceAccessInfo &resource_access_info =
+      context.reset_and_get_access_info();
 
   const VKVertexAttributeObject &vao = get_vertex_attribute_object(context);
 
-  VKIndexBuffer *index_buffer = index_buffer_get();
+  const VKIndexBuffer *index_buffer = index_buffer_get();
   const bool draw_indexed = index_buffer != nullptr;
 
   /* A zero stride means the commands are tightly packed, matching `glMultiDraw*Indirect`. */

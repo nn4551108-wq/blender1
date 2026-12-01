@@ -25,6 +25,6 @@ void BM_iter_parallel(BMesh *bm,
                       const char itype,
                       TaskParallelMempoolFunc func,
                       void *userdata,
-                      const TaskParallelSettings *settings);
+                      const TaskParallelSettings &settings);
 
 }  // namespace blender

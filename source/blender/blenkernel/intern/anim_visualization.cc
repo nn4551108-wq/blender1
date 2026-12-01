@@ -239,16 +239,16 @@ bMotionPath *ensure(ReportList *reports, Scene *scene, Object *ob, bPoseChannel 
   return mpath;
 }
 
-void blend_write(BlendWriter *writer, bMotionPath *mpath)
+void blend_write(BlendWriter &writer, const bMotionPath *mpath)
 {
   if (mpath == nullptr) {
     return;
   }
 
-  writer->write_struct(mpath, [](BlendStructWriter<bMotionPath> &struct_writer) {
+  writer.write_struct(mpath, [](BlendStructWriter<bMotionPath> &struct_writer) {
     struct_writer.shallow_data.runtime = {};
   });
-  writer->write_struct_array(mpath->length, mpath->points);
+  writer.write_struct_array(mpath->length, mpath->points);
 }
 
 void blend_read_data(BlendDataReader *reader, bMotionPath *mpath)

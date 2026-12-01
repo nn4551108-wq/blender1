@@ -20,7 +20,7 @@ namespace blender {
  * \note All edge tags must be cleared.
  * \note Behavior matches `MOD_solidify.cc`.
  */
-void BM_mesh_wireframe(BMesh *bm,
+void BM_mesh_wireframe(BMesh &bm,
                        float offset,
                        float offset_fac,
                        float offset_fac_vg,

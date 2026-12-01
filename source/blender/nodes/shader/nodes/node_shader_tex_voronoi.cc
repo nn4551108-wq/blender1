@@ -141,15 +141,15 @@ static void node_shader_buts_tex_voronoi(ui::Layout &layout, bContext * /*C*/, P
 
 static void node_shader_init_tex_voronoi(bNodeTree *node_tree, bNode *node)
 {
-  NodeTexVoronoi *tex = MEM_new<NodeTexVoronoi>(__func__);
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->dimensions = node_tree->type == NTREE_COMPOSIT ? 2 : 3;
-  tex->distance = SHD_VORONOI_EUCLIDEAN;
-  tex->feature = SHD_VORONOI_F1;
-  tex->normalize = false;
+  NodeTexVoronoi &tex = *MEM_new<NodeTexVoronoi>(__func__);
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.dimensions = node_tree->type == NTREE_COMPOSIT ? 2 : 3;
+  tex.distance = SHD_VORONOI_EUCLIDEAN;
+  tex.feature = SHD_VORONOI_F1;
+  tex.normalize = false;
 
-  node->storage = tex;
+  node->storage = &tex;
 }
 
 static const char *gpu_shader_get_name(const int feature, const int dimensions)
@@ -197,8 +197,8 @@ static const char *gpu_shader_get_name(const int feature, const int dimensions)
   return nullptr;
 }
 
-static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
-                                       bNode *node,
+static int node_shader_gpu_tex_voronoi(GPUMaterial &mat,
+                                       bNode &node,
                                        bNodeExecData * /*execdata*/,
                                        GPUNodeStack *in,
                                        GPUNodeStack *out)
@@ -206,13 +206,14 @@ static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
-  NodeTexVoronoi *tex = static_cast<NodeTexVoronoi *>(node->storage);
-  float metric = tex->distance;
-  float normalize = tex->normalize;
+  const NodeTexVoronoi &tex = *static_cast<NodeTexVoronoi *>(node.storage);
+  float metric = tex.distance;
+  float normalize = tex.normalize;
 
-  const char *name = gpu_shader_get_name(tex->feature, tex->dimensions);
+  const char *name = gpu_shader_get_name(tex.feature, tex.dimensions);
 
-  return GPU_stack_link(mat, node, name, in, out, GPU_constant(&metric), GPU_constant(&normalize));
+  return GPU_stack_link(
+      mat, &node, name, in, out, GPU_constant(&metric), GPU_constant(&normalize));
 }
 
 static mf::MultiFunction::ExecutionHints voronoi_execution_hints{50, false};
@@ -247,7 +248,7 @@ class VoronoiMetricFunction : public mf::MultiFunction {
           create_signature(3, SHD_VORONOI_SMOOTH_F1, SHD_VORONOI_MINKOWSKI),
           create_signature(4, SHD_VORONOI_SMOOTH_F1, SHD_VORONOI_MINKOWSKI),
       };
-      this->set_signature(&signatures[dimensions + feature * 4 - 1]);
+      this->set_signature(signatures[dimensions + feature * 4 - 1]);
     }
     else {
       static std::array<mf::Signature, 12> signatures{
@@ -266,7 +267,7 @@ class VoronoiMetricFunction : public mf::MultiFunction {
           create_signature(3, SHD_VORONOI_SMOOTH_F1, SHD_VORONOI_EUCLIDEAN),
           create_signature(4, SHD_VORONOI_SMOOTH_F1, SHD_VORONOI_EUCLIDEAN),
       };
-      this->set_signature(&signatures[dimensions + feature * 4 - 1]);
+      this->set_signature(signatures[dimensions + feature * 4 - 1]);
     }
   }
 
@@ -549,7 +550,7 @@ class VoronoiDistToEdgeFunction : public mf::MultiFunction {
         create_signature(3),
         create_signature(4),
     };
-    this->set_signature(&signatures[dimensions - 1]);
+    this->set_signature(signatures[dimensions - 1]);
   }
 
   static mf::Signature create_signature(int dimensions)
@@ -703,7 +704,7 @@ class VoronoiNSphereFunction : public mf::MultiFunction {
         create_signature(3),
         create_signature(4),
     };
-    this->set_signature(&signatures[dimensions - 1]);
+    this->set_signature(signatures[dimensions - 1]);
   }
 
   static mf::Signature create_signature(int dimensions)
@@ -837,7 +838,7 @@ void register_node_type_sh_tex_voronoi()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexVoronoi"_ustr, SH_NODE_TEX_VORONOI);
+  common_node_type_base(ntype, "ShaderNodeTexVoronoi"_ustr, SH_NODE_TEX_VORONOI);
   ntype.ui_name = "Voronoi Texture";
   ntype.ui_description =
       "Generate Worley noise based on the distance to random points. Typically used to generate "

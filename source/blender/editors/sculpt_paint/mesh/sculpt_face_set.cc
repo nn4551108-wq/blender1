@@ -99,13 +99,13 @@ int find_next_available_id(Object &object)
   switch (bke::object::pbvh_get(object)->type()) {
     case bke::pbvh::Type::Mesh:
     case bke::pbvh::Type::Grids: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       return find_next_available_id(mesh);
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
       const int cd_offset = CustomData_get_offset_named(
-          &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+          bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
       if (cd_offset == -1) {
         /* Default face set ID is 1, so the next available id should never be 1 */
         return 2;
@@ -125,9 +125,9 @@ int find_next_available_id(Object &object)
   return 0;
 }
 
-void initialize_none_to_id(Mesh *mesh, const int new_id)
+void initialize_none_to_id(const Mesh &mesh, const int new_id)
 {
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::SpanAttributeWriter<int> face_sets = attributes.lookup_for_write_span<int>(
       ".sculpt_face_set");
   if (!face_sets) {
@@ -142,13 +142,13 @@ void initialize_none_to_id(Mesh *mesh, const int new_id)
   face_sets.finish();
 }
 
-int active_update_and_get(bContext *C, Object &ob, const float mval[2])
+int active_update_and_get(const bContext *C, const Object &ob, const float mval[2])
 {
   if (!ob.runtime->sculpt_session) {
     return face_set_none_id;
   }
 
-  if (!cursor_geometry_info_update(C, mval, false)) {
+  if (!cursor_geometry_info_update(*C, mval, false)) {
     return face_set_none_id;
   }
 
@@ -182,9 +182,9 @@ int ensure_face_sets_bmesh(Object &object)
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   SculptSession &ss = *object.runtime->sculpt_session;
   BMesh &bm = *ss.bm;
-  if (!CustomData_has_layer_named(&bm.pdata, CD_PROP_INT32, ".sculpt_face_set")) {
-    BM_data_layer_add_named(&bm, &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
-    const int offset = CustomData_get_offset_named(&bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+  if (!CustomData_has_layer_named(bm.pdata, CD_PROP_INT32, ".sculpt_face_set")) {
+    BM_data_layer_add_named(bm, bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+    const int offset = CustomData_get_offset_named(bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
     if (offset == -1) {
       return -1;
     }
@@ -196,7 +196,7 @@ int ensure_face_sets_bmesh(Object &object)
     mesh.face_sets_color_default = 1;
     return offset;
   }
-  return CustomData_get_offset_named(&bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+  return CustomData_get_offset_named(bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
 }
 
 Array<int> duplicate_face_sets(const Mesh &mesh)
@@ -291,7 +291,7 @@ static void face_sets_update(const Depsgraph &depsgraph,
                              const IndexMask &node_mask,
                              const FunctionRef<void(Span<int>, MutableSpan<int>)> calc_face_sets)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   bke::SpanAttributeWriter<int> face_sets = ensure_face_sets_mesh(*id_cast<Mesh *>(object.data));
@@ -362,12 +362,12 @@ enum class CreateMode {
 
 static void clear_face_sets(const Depsgraph &depsgraph, Object &object, const IndexMask &node_mask)
 {
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (!attributes.contains(".sculpt_face_set")) {
     return;
   }
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   Array<bool> node_changed(pbvh.nodes_num(), false);
@@ -420,7 +420,7 @@ static wmOperatorStatus create_op_exec(bContext *C, wmOperator *op)
 
   const CreateMode mode = RNA_enum_get<CreateMode>(op->ptr, "mode");
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -434,12 +434,12 @@ static wmOperatorStatus create_op_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const bke::AttributeAccessor attributes = mesh.attributes();
 
-  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, object, false);
 
-  undo::push_begin(scene, object, op);
+  undo::push_begin(scene, object, *op);
 
   const int next_face_set = find_next_available_id(object);
 
@@ -568,7 +568,7 @@ static wmOperatorStatus create_op_exec(bContext *C, wmOperator *op)
 
   undo::push_end(object);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -626,22 +626,22 @@ using FaceSetsFloodFillFn = FunctionRef<bool(int from_face, int edge, int to_fac
 static void init_flood_fill(Object &ob, const FaceSetsFloodFillFn &test_fn)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
-  BitVector<> visited_faces(mesh->faces_num, false);
+  BitVector<> visited_faces(mesh.faces_num, false);
 
-  bke::SpanAttributeWriter<int> face_sets = ensure_face_sets_mesh(*mesh);
+  bke::SpanAttributeWriter<int> face_sets = ensure_face_sets_mesh(mesh);
 
-  const Span<int2> edges = mesh->edges();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const Span<int2> edges = mesh.edges();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_edges = mesh.corner_edges();
 
   if (ss.edge_to_face_map.is_empty()) {
     ss.edge_to_face_map = bke::mesh::build_edge_to_face_map(
         faces, corner_edges, edges.size(), ss.edge_to_face_offsets, ss.edge_to_face_indices);
   }
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan<bool> hide_poly = *attributes.lookup<bool>(".hide_poly", bke::AttrDomain::Face);
   const Set<int> hidden_face_sets = gather_hidden_face_sets(hide_poly, face_sets.span);
 
@@ -719,7 +719,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
 
   const InitMode mode = RNA_enum_get<InitMode>(op->ptr, "mode");
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -727,7 +727,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
 
   ed::sculpt_paint::face_set_overlay_check(*C, *op);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   /* Dyntopo not supported. */
@@ -741,13 +741,13 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
   undo::push_nodes(*depsgraph, ob, node_mask, undo::Type::FaceSet);
 
   const float threshold = RNA_float_get(op->ptr, "threshold");
 
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
   switch (mode) {
     case InitMode::LooseParts: {
@@ -759,12 +759,12 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
       break;
     }
     case InitMode::Materials: {
-      bke::SpanAttributeWriter<int> face_sets = ensure_face_sets_mesh(*mesh);
+      bke::SpanAttributeWriter<int> face_sets = ensure_face_sets_mesh(mesh);
       const VArraySpan<int> material_indices = *attributes.lookup_or_default<int>(
           "material_index", bke::AttrDomain::Face, 0);
       const VArraySpan<bool> hide_poly = *attributes.lookup<bool>(".hide_poly",
                                                                   bke::AttrDomain::Face);
-      for (const int i : IndexRange(mesh->faces_num)) {
+      for (const int i : IndexRange(mesh.faces_num)) {
         if (!hide_poly.is_empty() && hide_poly[i]) {
           continue;
         }
@@ -778,14 +778,14 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
       break;
     }
     case InitMode::Normals: {
-      const Span<float3> face_normals = mesh->face_normals();
+      const Span<float3> face_normals = mesh.face_normals();
       init_flood_fill(ob, [&](const int from_face, const int /*edge*/, const int to_face) -> bool {
         return std::abs(math::dot(face_normals[from_face], face_normals[to_face])) > threshold;
       });
       break;
     }
     case InitMode::UVSeams: {
-      const VArraySpan<bool> uv_seams = *mesh->attributes().lookup_or_default<bool>(
+      const VArraySpan<bool> uv_seams = *mesh.attributes().lookup_or_default<bool>(
           "uv_seam", bke::AttrDomain::Edge, false);
       init_flood_fill(ob,
                       [&](const int /*from_face*/, const int edge, const int /*to_face*/) -> bool {
@@ -803,7 +803,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
       break;
     }
     case InitMode::SharpEdges: {
-      const VArraySpan<bool> sharp_edges = *mesh->attributes().lookup_or_default<bool>(
+      const VArraySpan<bool> sharp_edges = *mesh.attributes().lookup_or_default<bool>(
           "sharp_edge", bke::AttrDomain::Edge, false);
       init_flood_fill(ob,
                       [&](const int /*from_face*/, const int edge, const int /*to_face*/) -> bool {
@@ -821,7 +821,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
       break;
     }
     case InitMode::FaceSetBoundaries: {
-      Array<int> face_sets_copy = duplicate_face_sets(*mesh);
+      Array<int> face_sets_copy = duplicate_face_sets(mesh);
       init_flood_fill(ob, [&](const int from_face, const int /*edge*/, const int to_face) -> bool {
         return face_sets_copy[from_face] == face_sets_copy[to_face];
       });
@@ -833,7 +833,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
 
   pbvh.tag_face_sets_changed(node_mask);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -916,9 +916,9 @@ static void face_hide_update(const Depsgraph &depsgraph,
                              const IndexMask &node_mask,
                              const FunctionRef<void(Span<int>, MutableSpan<bool>)> calc_hide)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   bke::SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
@@ -986,7 +986,7 @@ static void face_hide_update(const Depsgraph &depsgraph,
   pbvh.tag_visibility_changed(node_mask);
 }
 
-static void show_all(Depsgraph &depsgraph, Object &object, const IndexMask &node_mask)
+static void show_all(const Depsgraph &depsgraph, Object &object, const IndexMask &node_mask)
 {
   switch (bke::object::pbvh_get(object)->type()) {
     case bke::pbvh::Type::Mesh:
@@ -1005,11 +1005,11 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
 {
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
 
-  Mesh *mesh = BKE_object_get_original_mesh(&object);
-  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
+  const Mesh &mesh = BKE_object_get_original_mesh(object);
+  BKE_sculptsession_update_for_edit(&depsgraph, object, false);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
@@ -1021,12 +1021,12 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
   const VisibilityMode mode = RNA_enum_get<VisibilityMode>(op->ptr, "mode");
   const int active_face_set = RNA_int_get(op->ptr, "active_face_set");
 
-  undo::push_begin(scene, object, op);
+  undo::push_begin(scene, object, *op);
 
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan<bool> hide_poly = *attributes.lookup<bool>(".hide_poly", bke::AttrDomain::Face);
   const VArraySpan<int> face_sets = *attributes.lookup<int>(".sculpt_face_set",
                                                             bke::AttrDomain::Face);
@@ -1084,8 +1084,8 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
   /* For modes that use the cursor active vertex, update the rotation origin for viewport
    * navigation. */
   if (ELEM(mode, VisibilityMode::Toggle, VisibilityMode::ShowActive)) {
-    Paint *paint = BKE_paint_get_active_from_context(C);
-    bke::PaintRuntime *paint_runtime = paint->runtime;
+    Paint &paint = *BKE_paint_get_active_from_context(C);
+    bke::PaintRuntime *paint_runtime = paint.runtime;
     if (std::holds_alternative<std::monostate>(ss.active_vert())) {
       paint_runtime->last_stroke_valid = false;
     }
@@ -1093,7 +1093,7 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
       float location[3];
       copy_v3_v3(location, ss.active_vert_position(depsgraph, object));
       mul_m4_v3(object.object_to_world().ptr(), location);
-      bke::paint::stroke_set_location(*paint, location);
+      bke::paint::stroke_set_location(paint, location);
     }
   }
 
@@ -1111,7 +1111,7 @@ static wmOperatorStatus change_visibility_invoke(bContext *C, wmOperator *op, co
 {
   Object &ob = *CTX_data_active_object(C);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -1121,7 +1121,7 @@ static wmOperatorStatus change_visibility_invoke(bContext *C, wmOperator *op, co
    * cursor updates. */
   const float mval_fl[2] = {float(event->mval[0]), float(event->mval[1])};
   vert_random_access_ensure(ob);
-  cursor_geometry_info_update(C, mval_fl, false);
+  cursor_geometry_info_update(*C, mval_fl, false);
 
   const int active_face_set = active_face_set_get(ob);
   RNA_int_set(op->ptr, "active_face_set", active_face_set);
@@ -1170,7 +1170,7 @@ static wmOperatorStatus randomize_colors_exec(bContext *C, wmOperator * /*op*/)
 {
   Object &ob = *CTX_data_active_object(C);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -1183,26 +1183,26 @@ static wmOperatorStatus randomize_colors_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
   if (!attributes.contains(".sculpt_face_set")) {
     return OPERATOR_CANCELLED;
   }
 
   const VArray<int> face_sets = *attributes.lookup<int>(".sculpt_face_set", bke::AttrDomain::Face);
-  const int random_index = clamp_i(mesh->faces_num * BLI_hash_int_01(mesh->face_sets_color_seed),
+  const int random_index = clamp_i(mesh.faces_num * BLI_hash_int_01(mesh.face_sets_color_seed),
                                    0,
-                                   max_ii(0, mesh->faces_num - 1));
-  mesh->face_sets_color_default = face_sets[random_index];
+                                   max_ii(0, mesh.faces_num - 1));
+  mesh.face_sets_color_default = face_sets[random_index];
 
-  mesh->face_sets_color_seed += 1;
+  mesh.face_sets_color_seed += 1;
 
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
   pbvh.tag_face_sets_changed(node_mask);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1233,10 +1233,10 @@ static void edit_grow_shrink(const Depsgraph &depsgraph,
                              const EditMode mode,
                              const int active_face_set_id,
                              const bool modify_hidden,
-                             wmOperator *op)
+                             const wmOperator &op)
 {
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -1341,31 +1341,31 @@ static void delete_geometry(Object &ob, const int active_face_set_id, const bool
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(&mesh);
   BMeshCreateParams create_params{};
   create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &create_params);
+  BMesh &bm = BM_mesh_create(allocsize, create_params);
 
   BMeshFromMeshParams convert_params{};
   convert_params.calc_vert_normal = true;
   convert_params.calc_face_normal = true;
-  BM_mesh_bm_from_me(bm, &mesh, &convert_params);
+  BM_mesh_bm_from_me(&bm, &mesh, &convert_params);
 
   BM_mesh_elem_table_init(bm, BM_FACE);
   BM_mesh_elem_table_ensure(bm, BM_FACE);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     const int face_index = BM_elem_index_get(f);
     if (!modify_hidden && !hide_poly.is_empty() && hide_poly[face_index]) {
       continue;
     }
     BM_elem_flag_set(f, BM_ELEM_TAG, face_sets[face_index] == active_face_set_id);
   }
-  BM_mesh_delete_hflag_context(bm, BM_ELEM_TAG, DEL_FACES);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_delete_hflag_context(&bm, BM_ELEM_TAG, DEL_FACES);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
   BMeshToMeshParams bmesh_to_mesh_params{};
   bmesh_to_mesh_params.calc_object_remap = false;
-  BM_mesh_bm_to_me(nullptr, bm, &mesh, &bmesh_to_mesh_params);
+  BM_mesh_bm_to_me(nullptr, &bm, &mesh, &bmesh_to_mesh_params);
 
   BM_mesh_free(bm);
 }
@@ -1377,7 +1377,7 @@ static void edit_fairing(const Depsgraph &depsgraph,
                          const eMeshFairingDepth fair_order,
                          const float strength)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   Mesh &mesh = *id_cast<Mesh *>(ob.data);
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   boundary::ensure_boundary_info(ob);
@@ -1405,7 +1405,7 @@ static void edit_fairing(const Depsgraph &depsgraph,
   }
 
   Array<float3> new_positions = positions;
-  BKE_mesh_prefair_and_fair_verts(&mesh, new_positions, fair_verts.data(), fair_order);
+  BKE_mesh_prefair_and_fair_verts(mesh, new_positions, fair_verts.data(), fair_order);
 
   struct LocalData {
     Vector<float3> translations;
@@ -1481,31 +1481,34 @@ static bool edit_is_operation_valid(const Object &object,
   return true;
 }
 
-static void edit_modify_geometry(
-    bContext *C, Object &ob, const int active_face_set, const bool modify_hidden, wmOperator *op)
+static void edit_modify_geometry(const bContext &C,
+                                 Object &ob,
+                                 const int active_face_set,
+                                 const bool modify_hidden,
+                                 const wmOperator &op)
 {
-  const Scene &scene = *CTX_data_scene(C);
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Scene &scene = *CTX_data_scene(&C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
   undo::geometry_begin(scene, ob, op);
   delete_geometry(ob, active_face_set, modify_hidden);
   undo::geometry_end(ob);
   BKE_sculptsession_free_pbvh(ob);
   BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &mesh);
 }
 
 static void edit_modify_coordinates(
-    bContext *C, Object &ob, const int active_face_set, const EditMode mode, wmOperator *op)
+    const bContext &C, Object &ob, const int active_face_set, const EditMode mode, wmOperator &op)
 {
-  const Scene &scene = *CTX_data_scene(C);
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
+  const Scene &scene = *CTX_data_scene(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
-  const float strength = RNA_float_get(op->ptr, "strength");
+  const float strength = RNA_float_get(op.ptr, "strength");
 
   undo::push_begin(scene, ob, op);
   undo::push_nodes(depsgraph, ob, node_mask, undo::Type::Position);
@@ -1528,14 +1531,14 @@ static void edit_modify_coordinates(
   undo::push_end(ob);
 }
 
-static bool edit_op_init(bContext *C, wmOperator *op)
+static bool edit_op_init(const bContext *C, wmOperator &op)
 {
-  Object *ob = CTX_data_active_object(C);
+  Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  const EditMode mode = RNA_enum_get<EditMode>(op->ptr, "mode");
-  const bool modify_hidden = RNA_boolean_get(op->ptr, "modify_hidden");
+  const EditMode mode = RNA_enum_get<EditMode>(op.ptr, "mode");
+  const bool modify_hidden = RNA_boolean_get(op.ptr, "modify_hidden");
 
-  if (!edit_is_operation_valid(*ob, mode, modify_hidden)) {
+  if (!edit_is_operation_valid(ob, mode, modify_hidden)) {
     return false;
   }
 
@@ -1546,7 +1549,7 @@ static bool edit_op_init(bContext *C, wmOperator *op)
 
 static wmOperatorStatus edit_op_exec(bContext *C, wmOperator *op)
 {
-  if (!edit_op_init(C, op)) {
+  if (!edit_op_init(C, *op)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1564,19 +1567,19 @@ static wmOperatorStatus edit_op_exec(bContext *C, wmOperator *op)
 
   switch (mode) {
     case EditMode::DeleteGeometry:
-      edit_modify_geometry(C, ob, active_face_set, modify_hidden, op);
+      edit_modify_geometry(*C, ob, active_face_set, modify_hidden, *op);
       break;
     case EditMode::Grow:
     case EditMode::Shrink:
-      edit_grow_shrink(depsgraph, scene, ob, mode, active_face_set, modify_hidden, op);
+      edit_grow_shrink(depsgraph, scene, ob, mode, active_face_set, modify_hidden, *op);
       break;
     case EditMode::FairPositions:
     case EditMode::FairTangency:
-      edit_modify_coordinates(C, ob, active_face_set, mode, op);
+      edit_modify_coordinates(*C, ob, active_face_set, mode, *op);
       break;
   }
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1586,18 +1589,18 @@ static wmOperatorStatus edit_op_invoke(bContext *C, wmOperator *op, const wmEven
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   Object &ob = *CTX_data_active_object(C);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   /* Update the current active face set and Vertex as the operator can be used directly from the
    * tool without brush cursor. */
   const float mval_fl[2] = {float(event->mval[0]), float(event->mval[1])};
-  if (!cursor_geometry_info_update(C, mval_fl, false)) {
+  if (!cursor_geometry_info_update(*C, mval_fl, false)) {
     /* The cursor is not over the mesh. Cancel to avoid editing the last updated face set ID. */
     return OPERATOR_CANCELLED;
   }
@@ -1654,7 +1657,7 @@ void SCULPT_OT_face_sets_edit(wmOperatorType *ot)
   };
   RNA_def_enum(ot->srna, "mode", modes, int(EditMode::Grow), "Mode", "");
   prop = RNA_def_float(ot->srna, "strength", 1.0f, 0.0f, 1.0f, "Strength", "", 0.0f, 1.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
 
   ot->prop = RNA_def_boolean(ot->srna,
                              "modify_hidden",
@@ -1677,7 +1680,7 @@ void fill_factor_from_hide_and_mask(const BMesh &bm,
   BLI_assert(faces.size() == r_factors.size());
 
   /* TODO: Avoid overhead of accessing attributes for every bke::pbvh::Tree node. */
-  const int mask_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int mask_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   int i = 0;
   for (BMFace *f : faces) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
@@ -1794,19 +1797,19 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 {
   const Scene &scene = *CTX_data_scene(&C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  BKE_sculptsession_update_for_edit(depsgraph, gesture_data.vc.obact, false);
-  undo::push_begin(scene, *gesture_data.vc.obact, &op);
+  BKE_sculptsession_update_for_edit(depsgraph, *gesture_data.vc.obact, false);
+  undo::push_begin(scene, *gesture_data.vc.obact, op);
 }
 
 static void gesture_apply_mesh(gesture::GestureData &gesture_data, const IndexMask &node_mask)
 {
-  FaceSetOperation *face_set_operation = reinterpret_cast<FaceSetOperation *>(
+  const FaceSetOperation &face_set_operation = *reinterpret_cast<FaceSetOperation *>(
       gesture_data.operation);
-  const int new_face_set = face_set_operation->new_face_set_id;
+  const int new_face_set = face_set_operation.new_face_set_id;
   const Depsgraph &depsgraph = *gesture_data.vc.depsgraph;
   Object &object = *gesture_data.vc.obact;
   Mesh &mesh = *id_cast<Mesh *>(object.data);
-  SculptSession &ss = *gesture_data.ss;
+  const SculptSession &ss = *gesture_data.ss;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   const Span<float3> positions_eval = bke::pbvh::vert_positions_eval(depsgraph, object);
@@ -1916,11 +1919,11 @@ static void gesture_apply_mesh(gesture::GestureData &gesture_data, const IndexMa
 
 static void gesture_apply_bmesh(gesture::GestureData &gesture_data, const IndexMask &node_mask)
 {
-  SculptSession &ss = *gesture_data.ss;
-  FaceSetOperation *face_set_operation = reinterpret_cast<FaceSetOperation *>(
+  const SculptSession &ss = *gesture_data.ss;
+  const FaceSetOperation &face_set_operation = *reinterpret_cast<FaceSetOperation *>(
       gesture_data.operation);
   const Depsgraph &depsgraph = *gesture_data.vc.depsgraph;
-  const int new_face_set = face_set_operation->new_face_set_id;
+  const int new_face_set = face_set_operation.new_face_set_id;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*gesture_data.vc.obact);
   MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
   const int offset = face_set::ensure_face_sets_bmesh(*gesture_data.vc.obact);
@@ -1940,7 +1943,7 @@ static void gesture_apply_bmesh(gesture::GestureData &gesture_data, const IndexM
 
         bool any_updated = false;
 
-        const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(&nodes[i]);
+        const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(nodes[i]);
 
         tls.positions.resize(faces.size());
         const MutableSpan<float3> face_centers = tls.positions;
@@ -1997,25 +2000,25 @@ static void gesture_end(bContext & /*C*/, gesture::GestureData &gesture_data)
   undo::push_end(*gesture_data.vc.obact);
 }
 
-static void init_operation(gesture::GestureData &gesture_data, wmOperator & /*op*/)
+static void init_operation(gesture::GestureData &gesture_data, const wmOperator & /*op*/)
 {
   Object &object = *gesture_data.vc.obact;
   gesture_data.operation = reinterpret_cast<gesture::Operation *>(
       MEM_new_zeroed<FaceSetOperation>(__func__));
 
-  FaceSetOperation *face_set_operation = reinterpret_cast<FaceSetOperation *>(
+  FaceSetOperation &face_set_operation = *reinterpret_cast<FaceSetOperation *>(
       gesture_data.operation);
 
-  face_set_operation->op.begin = gesture_begin;
-  face_set_operation->op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
-  face_set_operation->op.end = gesture_end;
+  face_set_operation.op.begin = gesture_begin;
+  face_set_operation.op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
+  face_set_operation.op.end = gesture_end;
 
-  face_set_operation->new_face_set_id = face_set::find_next_available_id(object);
+  face_set_operation.new_face_set_id = face_set::find_next_available_id(object);
 }
 
 static wmOperatorStatus gesture_box_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2026,7 +2029,7 @@ static wmOperatorStatus gesture_box_invoke(bContext *C, wmOperator *op, const wm
 
 static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -2038,7 +2041,7 @@ static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_lasso_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2049,7 +2052,7 @@ static wmOperatorStatus gesture_lasso_invoke(bContext *C, wmOperator *op, const 
 
 static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -2061,7 +2064,7 @@ static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_line_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2072,7 +2075,7 @@ static wmOperatorStatus gesture_line_invoke(bContext *C, wmOperator *op, const w
 
 static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -2084,7 +2087,7 @@ static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_polyline_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2095,7 +2098,7 @@ static wmOperatorStatus gesture_polyline_invoke(bContext *C, wmOperator *op, con
 
 static wmOperatorStatus gesture_polyline_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -2119,8 +2122,8 @@ void SCULPT_OT_face_set_polyline_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_DEPENDS_ON_CURSOR;
 
-  WM_operator_properties_gesture_polyline(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_polyline(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 }
 
 void SCULPT_OT_face_set_box_gesture(wmOperatorType *ot)
@@ -2137,8 +2140,8 @@ void SCULPT_OT_face_set_box_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  WM_operator_properties_border(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Box);
+  WM_operator_properties_border(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Box);
 }
 
 void SCULPT_OT_face_set_lasso_gesture(wmOperatorType *ot)
@@ -2155,8 +2158,8 @@ void SCULPT_OT_face_set_lasso_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_DEPENDS_ON_CURSOR;
 
-  WM_operator_properties_gesture_lasso(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_lasso(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 }
 
 void SCULPT_OT_face_set_line_gesture(wmOperatorType *ot)
@@ -2173,8 +2176,8 @@ void SCULPT_OT_face_set_line_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
-  gesture::operator_properties(ot, gesture::ShapeType::Line);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
+  gesture::operator_properties(*ot, gesture::ShapeType::Line);
 }
 /** \} */
 

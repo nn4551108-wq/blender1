@@ -35,19 +35,19 @@ struct PointCloudModule {
   }
 
  private:
-  gpu::VertBuf *create_dummy_vbo()
+  gpu::VertBuf *create_dummy_vbo() const
   {
     GPUVertFormat format = {0};
     uint dummy_id = GPU_vertformat_attr_add(
-        &format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
+        format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format_ex(
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format_ex(
         format, GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY);
 
     const float vert[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    GPU_vertbuf_data_alloc(*vbo, 1);
+    GPU_vertbuf_data_alloc(vbo, 1);
     GPU_vertbuf_attr_fill(vbo, dummy_id, vert);
-    return vbo;
+    return &vbo;
   }
 };
 
@@ -61,7 +61,7 @@ void DRW_pointcloud_init(DRWData *drw_data)
   }
 }
 
-void DRW_pointcloud_module_free(PointCloudModule *pointcloud_module)
+void DRW_pointcloud_module_free(const PointCloudModule *pointcloud_module)
 {
   MEM_delete(pointcloud_module);
 }
@@ -95,24 +95,23 @@ Batch *pointcloud_sub_pass_setup_implementation(PassT &sub_ps,
   sub_ps.bind_texture("c", module.dummy_vbo);
   sub_ps.bind_texture("ac", module.dummy_vbo);
 
-  gpu::VertBuf *pos_rad_buf = pointcloud_position_and_radius_get(&pointcloud);
+  gpu::VertBuf *pos_rad_buf = pointcloud_position_and_radius_get(pointcloud);
   sub_ps.bind_texture("ptcloud_pos_rad_tx", is_empty ? module.dummy_vbo : pos_rad_buf);
 
   if (gpu_material != nullptr) {
-    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpu_material);
-    for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(*gpu_material);
+    for (const GPUMaterialAttribute &gpu_attr : gpu_attrs) {
       char sampler_name[32];
       /** NOTE: Reusing curve attribute function. */
       drw_curves_get_attribute_sampler_name(gpu_attr.name, sampler_name);
 
-      gpu::VertBuf **attribute_buf = DRW_pointcloud_evaluated_attribute(&pointcloud,
-                                                                        gpu_attr.name);
+      gpu::VertBuf **attribute_buf = DRW_pointcloud_evaluated_attribute(pointcloud, gpu_attr.name);
       sub_ps.bind_texture(sampler_name,
                           (attribute_buf && !is_empty) ? attribute_buf : &module.dummy_vbo);
     }
   }
 
-  return pointcloud_surface_get(&pointcloud);
+  return pointcloud_surface_get(pointcloud);
 }
 
 Batch *pointcloud_sub_pass_setup(PassMain::Sub &sub_ps,

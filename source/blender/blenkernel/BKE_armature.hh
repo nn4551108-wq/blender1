@@ -153,19 +153,19 @@ struct PoseTree {
 /* Core armature functionality. */
 
 bArmature *BKE_armature_add(Main *bmain, const char *name);
-bArmature *BKE_armature_from_object(Object *ob);
-int BKE_armature_bonelist_count(const ListBaseT<Bone> *lb);
-void BKE_armature_bonelist_free(ListBaseT<Bone> *lb, bool do_id_user);
-void BKE_armature_editbonelist_free(ListBaseT<EditBone> *lb, bool do_id_user);
+bArmature *BKE_armature_from_object(Object &ob);
+int BKE_armature_bonelist_count(const ListBaseT<Bone> &lb);
+void BKE_armature_bonelist_free(ListBaseT<Bone> &lb, bool do_id_user);
+void BKE_armature_editbonelist_free(ListBaseT<EditBone> &lb, bool do_id_user);
 
-void BKE_armature_copy_bone_transforms(bArmature *armature_dst, const bArmature *armature_src);
+void BKE_armature_copy_bone_transforms(bArmature &armature_dst, const bArmature &armature_src);
 
-void BKE_armature_transform(bArmature *arm, const float mat[4][4], bool do_props);
+void BKE_armature_transform(bArmature &arm, const float mat[4][4], bool do_props);
 
 /**
  * Return the posed Armature bounding box in object-local coordinate space.
  */
-std::optional<Bounds<float3>> BKE_armature_min_max(const Object *ob);
+std::optional<Bounds<float3>> BKE_armature_min_max(const Object &ob);
 
 using ForeachBoneFn = FunctionRef<void(int index, const Bone &bone)>;
 /**
@@ -188,7 +188,7 @@ void BKE_armature_foreach_bone(const bArmature &armature, ForeachBoneFn callback
  * \param use_empty_drawtype: When enabled, the draw type of empty custom-objects is taken into
  * account when calculating the bounds.
  */
-void BKE_pchan_minmax(const Object *ob,
+void BKE_pchan_minmax(const Object &ob,
                       bke::PChanBoneConst pchanbone,
                       bool use_empty_drawtype,
                       float3 &r_min,
@@ -205,7 +205,7 @@ void BKE_pchan_minmax(const Object *ob,
  * \param use_select: When true, only consider selected bones. When false, selection state is
  * ignored and all bones are included in the bounds.
  */
-std::optional<Bounds<float3>> BKE_pose_minmax(const Object *ob, bool use_select);
+std::optional<Bounds<float3>> BKE_pose_minmax(const Object &ob, bool use_select);
 
 /**
  * Finds the best possible extension to the name on a particular axis.
@@ -226,10 +226,10 @@ bool bone_autoside_name(char name[64], int strip_number, short axis, float head,
  */
 Bone *BKE_armature_find_bone_name(bArmature *arm, const char *name);
 
-void BKE_armature_bone_hash_make(bArmature *arm);
-void BKE_armature_bone_hash_free(bArmature *arm);
+void BKE_armature_bone_hash_make(bArmature &arm);
+void BKE_armature_bone_hash_free(bArmature &arm);
 
-bool BKE_armature_bone_flag_test_recursive(const Bone *bone, int flag);
+bool BKE_armature_bone_flag_test_recursive(const Bone &bone, int flag);
 
 /**
  * Bone influence factor from envelope distance.
@@ -245,7 +245,7 @@ float distfactor_to_bone(const float3 &position,
  * Updates vectors and matrices on rest-position level, only needed
  * after editing armature itself, now only on reading file.
  */
-void BKE_armature_where_is(bArmature *arm);
+void BKE_armature_where_is(bArmature &arm);
 /**
  * Recursive part, calculates rest-position of entire tree of children.
  * \note Used when exiting edit-mode too.
@@ -255,12 +255,12 @@ void BKE_armature_where_is_bone(Bone *bone, const Bone *bone_parent, bool use_re
  * Clear pointers of object's pose
  * (needed in remap case, since we cannot always wait for a complete pose rebuild).
  */
-void BKE_pose_clear_pointers(bPose *pose);
+void BKE_pose_clear_pointers(bPose &pose);
 /**
  * Update the links for the B-Bone handles from Bone data.
  */
-void BKE_pchan_rebuild_bbone_handles(bPose *pose, bke::PChanBone pchanbone);
-void BKE_pose_channels_clear_with_null_bone(Object *armature_ob, bool do_id_user);
+void BKE_pchan_rebuild_bbone_handles(const bPose *pose, bke::PChanBone pchanbone);
+void BKE_pose_channels_clear_with_null_bone(Object &armature_ob, bool do_id_user);
 /**
  * Only after leave edit-mode, duplicating, validating older files, library syncing.
  *
@@ -268,7 +268,7 @@ void BKE_pose_channels_clear_with_null_bone(Object *armature_ob, bool do_id_user
  *
  * \param bmain: May be NULL, only used to tag depsgraph as being dirty.
  */
-void BKE_pose_rebuild(Main *bmain, Object *ob, bArmature *arm, bool do_id_user);
+void BKE_pose_rebuild(Main *bmain, Object &ob, bArmature &arm, bool do_id_user);
 /**
  * Ensures object's pose is rebuilt if needed.
  *
@@ -296,7 +296,7 @@ void BKE_pose_ensure_bone_indices(const Object &pose_object);
  * \note This is the only function adding poses.
  * \note This only reads anim data from channels, and writes to channels.
  */
-void BKE_pose_where_is(Depsgraph *depsgraph, Scene *scene, Object *ob);
+void BKE_pose_where_is(Depsgraph *depsgraph, Scene *scene, Object &ob);
 /**
  * The main armature solver, does all constraints excluding IK.
  *
@@ -305,8 +305,8 @@ void BKE_pose_where_is(Depsgraph *depsgraph, Scene *scene, Object *ob);
  */
 void BKE_pose_where_is_bone(Depsgraph *depsgraph,
                             Scene *scene,
-                            Object *ob,
-                            bPoseChannel *pchan,
+                            Object &ob,
+                            bPoseChannel &pchan,
                             float ctime,
                             bool do_extra);
 /**
@@ -329,20 +329,20 @@ void mat3_to_vec_roll(const float mat[3][3], float r_vec[3], float *r_roll);
  * Computes roll around the vector that best approximates the matrix.
  * If `vec` is the Y vector from purely rotational `mat`, result should be exact.
  */
-void mat3_vec_to_roll(const float mat[3][3], const float vec[3], float *r_roll);
+void mat3_vec_to_roll(const float mat[3][3], const float vec[3], float &r_roll);
 
 /* Common Conversions Between Coordinate Spaces */
 
 /**
  * Convert World-Space Matrix to Pose-Space Matrix.
  */
-void BKE_armature_mat_world_to_pose(Object *ob, const float inmat[4][4], float outmat[4][4]);
+void BKE_armature_mat_world_to_pose(const Object *ob, const float inmat[4][4], float outmat[4][4]);
 /**
  * Convert World-Space Location to Pose-Space Location
  * \note this cannot be used to convert to pose-space location of the supplied
  * pose-channel into its local space (i.e. *visual*-keyframing).
  */
-void BKE_armature_loc_world_to_pose(Object *ob, const float inloc[3], float outloc[3]);
+void BKE_armature_loc_world_to_pose(const Object *ob, const float inloc[3], float outloc[3]);
 /**
  * Convert Pose-Space Matrix to Bone-Space Matrix.
  * \note this cannot be used to convert to pose-space transforms of the supplied
@@ -375,8 +375,8 @@ void BKE_armature_mat_pose_to_delta(float delta_mat[4][4],
                                     float arm_mat[4][4]);
 
 void BKE_armature_mat_pose_to_bone_ex(Depsgraph *depsgraph,
-                                      Object *ob,
-                                      const bPoseChannel *pchan,
+                                      Object &ob,
+                                      const bPoseChannel &pchan,
                                       const float inmat[4][4],
                                       float outmat[4][4]);
 
@@ -386,11 +386,11 @@ void BKE_armature_mat_pose_to_bone_ex(Depsgraph *depsgraph,
  * \param use_compat: only applies when the `pchan` is in euler rotation mode. It then picks the
  * closest euler values relative to what the `pchan` already has.
  */
-void BKE_pchan_mat3_to_rot(bPoseChannel *pchan, const float mat[3][3], bool use_compat);
+void BKE_pchan_mat3_to_rot(bPoseChannel &pchan, const float mat[3][3], bool use_compat);
 /**
  * Same as #BKE_object_rot_to_mat3().
  */
-void BKE_pchan_rot_to_mat3(const bPoseChannel *pchan, float r_mat[3][3]);
+void BKE_pchan_rot_to_mat3(const bPoseChannel &pchan, float r_mat[3][3]);
 
 /**
  * Returns a quaternion representation of the current rotation of the bone.
@@ -408,7 +408,7 @@ void BKE_pchan_quat_to_rot(bPoseChannel &pchan, const float4 &quat);
  * Apply a 4x4 matrix to the pose bone,
  * similar to #BKE_object_apply_mat4().
  */
-void BKE_pchan_apply_mat4(bPoseChannel *pchan, const float mat[4][4], bool use_compat);
+void BKE_pchan_apply_mat4(bPoseChannel &pchan, const float mat[4][4], bool use_compat);
 /**
  * Convert the loc/rot/size to \a r_chanmat (typically #bPoseChannel.chan_mat).
  */
@@ -424,7 +424,7 @@ void BKE_pchan_calc_mat(bke::PChanBone pchanbone);
  * Simple helper, computes the offset bone matrix:
  * `offs_bone = yoffs(b-1) + root(b) + bonemat(b)`.
  */
-void BKE_bone_offset_matrix_get(const Bone *bone, float offs_bone[4][4]);
+void BKE_bone_offset_matrix_get(const Bone &bone, float offs_bone[4][4]);
 
 /* Transformation inherited from the parent bone. These matrices apply the effects of
  * HINGE/NO_SCALE/NO_LOCAL_LOCATION options over the pchan loc/rot/scale transformations. */
@@ -435,13 +435,13 @@ struct BoneParentTransform {
 };
 
 /* Matrix-like algebra operations on the transform */
-void BKE_bone_parent_transform_clear(BoneParentTransform *bpt);
-void BKE_bone_parent_transform_invert(BoneParentTransform *bpt);
-void BKE_bone_parent_transform_combine(const BoneParentTransform *in1,
-                                       const BoneParentTransform *in2,
-                                       BoneParentTransform *result);
+void BKE_bone_parent_transform_clear(BoneParentTransform &bpt);
+void BKE_bone_parent_transform_invert(BoneParentTransform &bpt);
+void BKE_bone_parent_transform_combine(const BoneParentTransform &in1,
+                                       const BoneParentTransform &in2,
+                                       BoneParentTransform &result);
 
-void BKE_bone_parent_transform_apply(const BoneParentTransform *bpt,
+void BKE_bone_parent_transform_apply(const BoneParentTransform &bpt,
                                      const float inmat[4][4],
                                      float outmat[4][4]);
 
@@ -467,7 +467,7 @@ void BKE_bone_parent_transform_apply(const BoneParentTransform *bpt,
  * (NOTE(@mont29): I don't understand that, so I keep it :p).
  */
 void BKE_bone_parent_transform_calc_from_pchan(bke::PChanBoneConst pchanbone,
-                                               BoneParentTransform *r_bpt);
+                                               BoneParentTransform &r_bpt);
 /**
  * Compute the parent transform using data decoupled from specific data structures.
  *
@@ -482,7 +482,7 @@ void BKE_bone_parent_transform_calc_from_matrices(int bone_flag,
                                                   const float offs_bone[4][4],
                                                   const float parent_arm_mat[4][4],
                                                   const float parent_pose_mat[4][4],
-                                                  BoneParentTransform *r_bpt);
+                                                  BoneParentTransform &r_bpt);
 
 /**
  * Rotation Mode Conversions - Used for Pose-Channels + Objects.
@@ -494,7 +494,7 @@ void BKE_bone_parent_transform_calc_from_matrices(int bone_flag,
 void BKE_rotMode_change_values(float quat[4],
                                float eul[3],
                                float axis[3],
-                               float *angle,
+                               float &angle,
                                eRotationModes oldMode,
                                eRotationModes newMode);
 
@@ -528,20 +528,20 @@ struct BBoneSplineParameters {
 };
 
 /** Sets the location of the pose channel, respecting #bPoseChannel::protectflag. */
-void BKE_pchan_protected_location_set(bPoseChannel *pchan, const float location[3]);
+void BKE_pchan_protected_location_set(bPoseChannel &pchan, const float location[3]);
 /**
  * Sets the rotation of the pose channel, respecting the #bPoseChannel::protectflag. Depending on
  * the current rotation mode, this either modifies quaternion, euler or axis angle.
  */
-void BKE_pchan_protected_rotation_set(bPoseChannel *pchan, const float mat[3][3]);
+void BKE_pchan_protected_rotation_set(bPoseChannel &pchan, const float mat[3][3]);
 /** Sets the location of the pose channel, respecting #bPoseChannel::protectflag. */
-void BKE_pchan_protected_scale_set(bPoseChannel *pchan, const float scale[3]);
+void BKE_pchan_protected_scale_set(bPoseChannel &pchan, const float scale[3]);
 /** Sets the quaternion rotation of the pose channel, respecting #bPoseChannel::protectflag. */
-void BKE_pchan_protected_rotation_quaternion_set(bPoseChannel *pchan, const float quat[4]);
+void BKE_pchan_protected_rotation_quaternion_set(bPoseChannel &pchan, const float quat[4]);
 /** Sets the euler rotation of the pose channel, respecting #bPoseChannel::protectflag. */
-void BKE_pchan_protected_rotation_euler_set(bPoseChannel *pchan, const float rotation_euler[3]);
+void BKE_pchan_protected_rotation_euler_set(bPoseChannel &pchan, const float rotation_euler[3]);
 /** Sets the axis-angle rotation of the pose channel, respecting #bPoseChannel::protectflag. */
-void BKE_pchan_protected_rotation_axisangle_set(bPoseChannel *pchan,
+void BKE_pchan_protected_rotation_axisangle_set(bPoseChannel &pchan,
                                                 const float axis[3],
                                                 float angle);
 
@@ -557,7 +557,7 @@ void BKE_pchan_bbone_handles_get(bke::PChanBoneConst pchanbone,
 void BKE_pchan_bbone_spline_params_get(bke::PChanBoneConst pchanbone,
                                        const bArmature &armature,
                                        bool rest,
-                                       BBoneSplineParameters *param);
+                                       BBoneSplineParameters &param);
 
 /**
  * Fills the array with the desired amount of bone->segments elements.
@@ -572,18 +572,18 @@ void BKE_pchan_bbone_spline_setup(bke::PChanBone pchanbone,
 /**
  * Computes the bezier handle vectors and rolls coming from custom handles.
  */
-void BKE_pchan_bbone_handles_compute(const BBoneSplineParameters *param,
+void BKE_pchan_bbone_handles_compute(const BBoneSplineParameters &param,
                                      float h1[3],
-                                     float *r_roll1,
+                                     float &r_roll1,
                                      float h2[3],
-                                     float *r_roll2,
+                                     float &r_roll2,
                                      bool ease,
                                      bool offsets);
 /**
  * Fills the array with the desired amount of `bone->segments` elements.
  * This calculation is done within unit bone space.
  */
-int BKE_pchan_bbone_spline_compute(BBoneSplineParameters *param,
+int BKE_pchan_bbone_spline_compute(BBoneSplineParameters &param,
                                    bool for_deform,
                                    Mat4 *result_array);
 
@@ -594,7 +594,7 @@ void BKE_pchan_bbone_segments_cache_compute(bke::PChanBone pchanbone, const bArm
 /**
  * Copy cached B-Bone segments from one channel to another.
  */
-void BKE_pchan_bbone_segments_cache_copy(bPoseChannel *pchan, bPoseChannel *pchan_from);
+void BKE_pchan_bbone_segments_cache_copy(bPoseChannel &pchan, const bPoseChannel &pchan_from);
 
 /**
  * Calculate index and blend factor for the two B-Bone segment nodes
@@ -607,8 +607,8 @@ void BKE_pchan_bbone_segments_cache_copy(bPoseChannel *pchan, bPoseChannel *pcha
  */
 void BKE_pchan_bbone_deform_clamp_segment_index(const Bone &bone,
                                                 float head_tail,
-                                                int *r_index,
-                                                float *r_blend_next);
+                                                int &r_index,
+                                                float &r_blend_next);
 
 /**
  * Calculate index and blend factor for the two B-Bone segment nodes
@@ -648,44 +648,45 @@ struct bKinematicConstraint;
 struct bPose;
 struct bSplineIKConstraint;
 
-bPoseChannel *BKE_armature_ik_solver_find_root(bPoseChannel *pchan, bKinematicConstraint *data);
-bPoseChannel *BKE_armature_splineik_solver_find_root(bPoseChannel *pchan,
-                                                     bSplineIKConstraint *data);
+bPoseChannel *BKE_armature_ik_solver_find_root(bPoseChannel *pchan,
+                                               const bKinematicConstraint &data);
+bPoseChannel &BKE_armature_splineik_solver_find_root(bPoseChannel *pchan,
+                                                     const bSplineIKConstraint *data);
 
-void BKE_pose_splineik_init_tree(Scene *scene, Object *ob, float ctime);
+void BKE_pose_splineik_init_tree(const Scene *scene, Object &ob, float ctime);
 void BKE_splineik_execute_tree(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, bPoseChannel *pchan_root, float ctime);
+    Depsgraph *depsgraph, Scene *scene, Object &ob, bPoseChannel &pchan_root, float ctime);
 
-void BKE_pose_pchan_index_rebuild(bPose *pose);
+void BKE_pose_pchan_index_rebuild(bPose &pose);
 
-void BKE_pose_eval_init(Depsgraph *depsgraph, Scene *scene, Object *object);
+void BKE_pose_eval_init(const Depsgraph *depsgraph, const Scene *scene, Object &object);
 
-void BKE_pose_eval_init_ik(Depsgraph *depsgraph, Scene *scene, Object *object);
+void BKE_pose_eval_init_ik(Depsgraph *depsgraph, Scene &scene, Object &object);
 
-void BKE_pose_eval_bone(Depsgraph *depsgraph, Scene *scene, Object *object, int pchan_index);
+void BKE_pose_eval_bone(Depsgraph *depsgraph, Scene *scene, Object &object, int pchan_index);
 
 void BKE_pose_constraints_evaluate(Depsgraph *depsgraph,
                                    Scene *scene,
-                                   Object *object,
+                                   Object &object,
                                    int pchan_index);
 
-void BKE_pose_bone_done(Depsgraph *depsgraph, Object *object, int pchan_index);
+void BKE_pose_bone_done(const Depsgraph *depsgraph, Object &object, int pchan_index);
 
-void BKE_pose_eval_bbone_segments(Depsgraph *depsgraph, Object *object, int pchan_index);
+void BKE_pose_eval_bbone_segments(const Depsgraph *depsgraph, Object &object, int pchan_index);
 
 void BKE_pose_iktree_evaluate(Depsgraph *depsgraph,
                               Scene *scene,
-                              Object *object,
+                              Object &object,
                               int rootchan_index);
 
 void BKE_pose_splineik_evaluate(Depsgraph *depsgraph,
                                 Scene *scene,
-                                Object *object,
+                                Object &object,
                                 int rootchan_index);
 
-void BKE_pose_eval_done(Depsgraph *depsgraph, Object *object);
+void BKE_pose_eval_done(const Depsgraph *depsgraph, Object &object);
 
-void BKE_pose_eval_cleanup(Depsgraph *depsgraph, Scene *scene, Object *object);
+void BKE_pose_eval_cleanup(const Depsgraph *depsgraph, const Scene &scene, Object &object);
 
 /* -------------------------------------------------------------------- */
 /** \name Deform 3D Coordinates by Armature (`armature_deform.cc`)
@@ -773,16 +774,16 @@ struct SelectedBonesResult {
 };
 
 using SelectedBoneCallback = FunctionRef<void(Bone *bone)>;
-SelectedBonesResult BKE_armature_find_selected_bones(const bArmature *armature,
+SelectedBonesResult BKE_armature_find_selected_bones(const bArmature &armature,
                                                      SelectedBoneCallback callback);
 
 using BoneNameSet = Set<std::string>;
 /**
  * Return a set of names of the selected bones.
  */
-BoneNameSet BKE_armature_find_selected_bone_names(const bArmature *armature);
+BoneNameSet BKE_armature_find_selected_bone_names(const bArmature &armature);
 
-BoneNameSet BKE_pose_channel_find_selected_names(const Object *object);
+BoneNameSet BKE_pose_channel_find_selected_names(const Object &object);
 };  // namespace bke
 
 }  // namespace blender

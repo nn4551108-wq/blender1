@@ -80,46 +80,46 @@ static ID *get_evaluated_id(const Depsgraph *deg_graph, ID *id)
 
 Scene *DEG_get_input_scene(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->scene;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.scene;
 }
 
 ViewLayer *DEG_get_input_view_layer(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->view_layer;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.view_layer;
 }
 
 Main *DEG_get_bmain(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->bmain;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.bmain;
 }
 
 eEvaluationMode DEG_get_mode(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->mode;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.mode;
 }
 
 float DEG_get_ctime(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->ctime;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.ctime;
 }
 
 bool DEG_id_type_updated(const Depsgraph *graph, short id_type)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  return deg_graph->id_type_updated[BKE_idtype_idcode_to_index(id_type)] != 0;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  return deg_graph.id_type_updated[BKE_idtype_idcode_to_index(id_type)] != 0;
 }
 
 bool DEG_id_type_any_updated(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
 
   /* Loop over all ID types. */
-  for (char id_type_index : deg_graph->id_type_updated) {
+  for (char id_type_index : deg_graph.id_type_updated) {
     if (id_type_index) {
       return true;
     }
@@ -130,8 +130,8 @@ bool DEG_id_type_any_updated(const Depsgraph *graph)
 
 bool DEG_id_is_user_modified(const Depsgraph *graph, const ID *id)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  const deg::IDNode *id_node = deg_graph->find_id_node(deg::get_original_id(id));
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph.find_id_node(deg::get_original_id(id));
   if (id_node == nullptr) {
     return false;
   }
@@ -139,11 +139,11 @@ bool DEG_id_is_user_modified(const Depsgraph *graph, const ID *id)
 }
 
 bool DEG_scene_component_is_user_modified(const Depsgraph *graph,
-                                          const Scene *scene,
+                                          const Scene &scene,
                                           const eDepsSceneComponentType component_type)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  const deg::IDNode *id_node = deg_graph->find_id_node(deg::get_original_id(&scene->id));
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph.find_id_node(deg::get_original_id(&scene.id));
   if (id_node == nullptr) {
     return false;
   }
@@ -157,8 +157,8 @@ bool DEG_scene_component_is_user_modified(const Depsgraph *graph,
 
 bool DEG_id_type_any_exists(const Depsgraph *depsgraph, short id_type)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->id_type_exist[BKE_idtype_idcode_to_index(id_type)] != 0;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.id_type_exist[BKE_idtype_idcode_to_index(id_type)] != 0;
 }
 
 uint32_t DEG_get_eval_flags_for_id(const Depsgraph *graph, const ID *id)
@@ -172,8 +172,8 @@ uint32_t DEG_get_eval_flags_for_id(const Depsgraph *graph, const ID *id)
     return 0;
   }
 
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  const deg::IDNode *id_node = deg_graph->find_id_node(deg::get_original_id(id));
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph.find_id_node(deg::get_original_id(id));
   if (id_node == nullptr) {
     /* TODO(sergey): Does it mean we need to check set scene? */
     return 0;
@@ -183,8 +183,8 @@ uint32_t DEG_get_eval_flags_for_id(const Depsgraph *graph, const ID *id)
 }
 
 void DEG_get_customdata_mask_for_object(const Depsgraph *graph,
-                                        Object *ob,
-                                        CustomData_MeshMasks *r_mask)
+                                        Object &ob,
+                                        CustomData_MeshMasks &r_mask)
 {
   if (graph == nullptr) {
     /* Happens when converting objects to mesh from a python script
@@ -195,42 +195,42 @@ void DEG_get_customdata_mask_for_object(const Depsgraph *graph,
     return;
   }
 
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  const deg::IDNode *id_node = deg_graph->find_id_node(DEG_get_original(&ob->id));
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::IDNode *id_node = deg_graph.find_id_node(DEG_get_original(&ob.id));
   if (id_node == nullptr) {
     /* TODO(sergey): Does it mean we need to check set scene? */
     return;
   }
 
-  r_mask->vmask |= id_node->customdata_masks.vert_mask;
-  r_mask->emask |= id_node->customdata_masks.edge_mask;
-  r_mask->fmask |= id_node->customdata_masks.face_mask;
-  r_mask->lmask |= id_node->customdata_masks.loop_mask;
-  r_mask->pmask |= id_node->customdata_masks.poly_mask;
+  r_mask.vmask |= id_node->customdata_masks.vert_mask;
+  r_mask.emask |= id_node->customdata_masks.edge_mask;
+  r_mask.fmask |= id_node->customdata_masks.face_mask;
+  r_mask.lmask |= id_node->customdata_masks.loop_mask;
+  r_mask.pmask |= id_node->customdata_masks.poly_mask;
 }
 
 Scene *DEG_get_evaluated_scene(const Depsgraph *graph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  Scene *scene_cow = deg_graph->scene_cow;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  Scene *scene_cow = deg_graph.scene_cow;
   /* TODO(sergey): Shall we expand data-block here? Or is it OK to assume
    * that caller is OK with just a pointer in case scene is not updated yet? */
-  BLI_assert(scene_cow != nullptr && deg::deg_eval_copy_is_expanded(&scene_cow->id));
+  BLI_assert(scene_cow != nullptr && deg::deg_eval_copy_is_expanded(scene_cow->id));
   return scene_cow;
 }
 
 ViewLayer *DEG_get_evaluated_view_layer(const Depsgraph *graph)
 {
   const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  Scene *scene_cow = DEG_get_evaluated_scene(graph);
+  const Scene *scene_cow = DEG_get_evaluated_scene(graph);
   if (scene_cow == nullptr) {
     return nullptr; /* Happens with new, not-yet-built/evaluated graphs. */
   }
   /* Do name-based lookup. */
   /* TODO(sergey): Can this be optimized? */
-  ViewLayer *view_layer_orig = deg_graph->view_layer;
+  const ViewLayer &view_layer_orig = *deg_graph->view_layer;
   ViewLayer *view_layer_cow = static_cast<ViewLayer *>(
-      BLI_findstring(&scene_cow->view_layers, view_layer_orig->name, offsetof(ViewLayer, name)));
+      BLI_findstring(&scene_cow->view_layers, view_layer_orig.name, offsetof(ViewLayer, name)));
   BLI_assert(view_layer_cow != nullptr);
   return view_layer_cow;
 }
@@ -264,9 +264,9 @@ void DEG_get_evaluated_rna_pointer(const Depsgraph *depsgraph,
     /* HACK: Since bone keyframing is quite commonly used,
      * speed things up for this case by doing a special lookup
      * for bones */
-    const Object *ob_eval = id_cast<Object *>(cow_id);
-    bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
-    bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
+    const Object &ob_eval = *id_cast<Object *>(cow_id);
+    const bPoseChannel &pchan = *static_cast<bPoseChannel *>(ptr->data);
+    bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval.pose, pchan.name);
     r_ptr_eval->owner_id = cow_id;
     r_ptr_eval->data = pchan_eval;
     r_ptr_eval->type = ptr->type;
@@ -277,9 +277,9 @@ void DEG_get_evaluated_rna_pointer(const Depsgraph *depsgraph,
      * given the evaluated ID pointer as the new lookup point */
     /* TODO: Find a faster alternative, or implement support for other
      * common types too above (e.g. modifiers) */
-    if (const std::optional<std::string> path = RNA_path_from_ID_to_struct(ptr)) {
+    if (const std::optional<std::string> path = RNA_path_from_ID_to_struct(*ptr)) {
       PointerRNA cow_id_ptr = RNA_id_pointer_create(cow_id);
-      if (!RNA_path_resolve(&cow_id_ptr, path->c_str(), r_ptr_eval, nullptr)) {
+      if (!RNA_path_resolve(cow_id_ptr, path->c_str(), r_ptr_eval, nullptr)) {
         /* Couldn't find evaluated copy of data */
         fprintf(stderr,
                 "%s: Couldn't resolve RNA path ('%s') relative to evaluated ID (%p) for '%s'\n",
@@ -315,7 +315,7 @@ Depsgraph *DEG_get_depsgraph_by_id(const ID &id)
   return id.runtime->depsgraph;
 }
 
-bool DEG_is_original_id(const ID *id)
+bool DEG_is_original_id(const ID &id)
 {
   /* Some explanation of the logic.
    *
@@ -329,48 +329,48 @@ bool DEG_is_original_id(const ID *id)
    * magic which will make them to act as evaluated.
    *
    * NOTE: We consider ID evaluated if ANY of those flags is set. We do NOT require ALL of them. */
-  if (id->tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_LOCALIZED)) {
+  if (id.tag & (ID_TAG_COPIED_ON_EVAL | ID_TAG_LOCALIZED)) {
     return false;
   }
   return true;
 }
 
-bool DEG_is_evaluated_id(const ID *id)
+bool DEG_is_evaluated_id(const ID &id)
 {
   return !DEG_is_original_id(id);
 }
 
 bool DEG_is_fully_evaluated(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
   /* Check whether relations are up to date. */
-  if (deg_graph->need_update_relations) {
+  if (deg_graph.need_update_relations) {
     return false;
   }
   /* Check whether IDs are up to date. */
-  if (!deg_graph->entry_tags.is_empty()) {
+  if (!deg_graph.entry_tags.is_empty()) {
     return false;
   }
   return true;
 }
 
-bool DEG_relations_need_update(const Depsgraph *depsgraph)
+bool DEG_relations_need_update(const Depsgraph &depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->need_update_relations;
+  const deg::Depsgraph &deg_graph = reinterpret_cast<const deg::Depsgraph &>(depsgraph);
+  return deg_graph.need_update_relations;
 }
 
 bool DEG_id_is_fully_evaluated(const Depsgraph *depsgraph, const ID *id_eval)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
   /* Only us the original ID pointer to look up the IDNode, do not dereference it. */
   const ID *id_orig = deg::get_original_id(id_eval);
-  const deg::IDNode *id_node = deg_graph->find_id_node(id_orig);
+  const deg::IDNode *id_node = deg_graph.find_id_node(id_orig);
   if (!id_node) {
     return false;
   }
-  for (deg::ComponentNode *component : id_node->components.values()) {
-    for (deg::OperationNode *operation : component->operations) {
+  for (const deg::ComponentNode *component : id_node->components.values()) {
+    for (const deg::OperationNode *operation : component->operations) {
       if (operation->flag & deg::DEPSOP_FLAG_NEEDS_UPDATE) {
         return false;
       }

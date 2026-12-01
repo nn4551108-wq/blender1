@@ -38,7 +38,7 @@ struct MovieProxyBuilder;
  *
  * When done with playback, use #MOV_close to delete it.
  */
-MovieReader *MOV_open_file(const char *filepath,
+MovieReader &MOV_open_file(const char *filepath,
                            ImBufFlags ib_flags,
                            int streamindex,
                            bool keep_original_colorspace,
@@ -89,59 +89,59 @@ int MOV_get_video_stream_count(MovieReader *anim);
 /**
  * Return the length (in frames) of the movie.
  */
-int MOV_get_duration_frames(const MovieReader *anim);
+int MOV_get_duration_frames(const MovieReader &anim);
 
 /**
  * Return the encoded start offset (in seconds) of the movie.
  */
-double MOV_get_start_offset_seconds(const MovieReader *anim);
+double MOV_get_start_offset_seconds(const MovieReader &anim);
 
 /**
  * Returns the frames per second of the movie, or zero if
  * the information is not available. Note that if you want the
  * most accurate representation, use #MOV_get_fps_num_denom.
  */
-float MOV_get_fps(const MovieReader *anim);
+float MOV_get_fps(const MovieReader &anim);
 
 /**
  * Returns the frames per second of the movie as numerator and
  * denominator. False will be returned if the information is
  * not available.
  */
-bool MOV_get_fps_num_denom(const MovieReader *anim, short &r_fps_num, float &r_fps_denom);
+bool MOV_get_fps_num_denom(const MovieReader &anim, short &r_fps_num, float &r_fps_denom);
 
 /**
  * Get movie image width in pixels.
  */
-int MOV_get_image_width(const MovieReader *anim);
+int MOV_get_image_width(const MovieReader &anim);
 
 /**
  * Get movie image height in pixels.
  */
-int MOV_get_image_height(const MovieReader *anim);
+int MOV_get_image_height(const MovieReader &anim);
 
 /**
  * Returns true if movie playback has been fully initialized
  * and is supported. Note that immediately after #MOV_open_file
  * the playback is not initialized yet.
  */
-bool MOV_is_initialized_and_valid(const MovieReader *anim);
+bool MOV_is_initialized_and_valid(const MovieReader &anim);
 
 /**
  * Gets filename (without the folder) part of the movie.
  */
-void MOV_get_filename(const MovieReader *anim, MutableCStr filename);
+void MOV_get_filename(const MovieReader &anim, MutableCStr filename);
 
 /**
  * Loads metadata of the movie.
  * Metadata is only loaded for already initialized movies.
  */
-IDProperty *MOV_load_metadata(MovieReader *anim);
+IDProperty *MOV_load_metadata(MovieReader &anim);
 
 /**
  * Sets multi-view suffix to be used when building proxies for this movie.
  */
-void MOV_set_multiview_suffix(MovieReader *anim, const char *suffix);
+void MOV_set_multiview_suffix(MovieReader &anim, const char *suffix);
 
 /* -------------------------------------------------------------------- */
 /** \name Movie proxy related functionality
@@ -156,7 +156,7 @@ void MOV_close_proxies(MovieReader *anim);
  * Custom directory to be used for loading or building proxies.
  * By default "BL_proxy" within the directory of the movie file is used.
  */
-void MOV_set_custom_proxy_dir(MovieReader *anim, const char *dir);
+void MOV_set_custom_proxy_dir(MovieReader &anim, const char *dir);
 
 /**
  * Queries which proxies exist for this movie.

@@ -287,7 +287,7 @@ struct GeoNodesUserData : public fn::UserData {
    */
   bool verbose_log = true;
 
-  destruct_ptr<fn::LocalUserData> get_local(LinearAllocator<> &allocator) override;
+  destruct_ptr<fn::LocalUserData> get_local(LinearAllocator<> &allocator) const override;
 
   bool is_stack_limit_reached() const
   {
@@ -304,7 +304,7 @@ struct GeoNodesLocalUserData : public fn::LocalUserData {
   mutable std::optional<eval_log::NodeTreeLogger *> tree_logger_;
 
  public:
-  GeoNodesLocalUserData(GeoNodesUserData & /*user_data*/) {}
+  GeoNodesLocalUserData(const GeoNodesUserData & /*user_data*/) {}
 
   /**
    * Get the current tree logger. This method is not thread-safe, each thread is supposed to have
@@ -533,7 +533,7 @@ class ScopedComputeContextTimer {
   ~ScopedComputeContextTimer()
   {
     const eval_log::TimePoint end = eval_log::Clock::now();
-    auto &user_data = static_cast<GeoNodesUserData &>(*context_.user_data);
+    const auto &user_data = static_cast<GeoNodesUserData &>(*context_.user_data);
     auto &local_user_data = static_cast<GeoNodesLocalUserData &>(*context_.local_user_data);
     const std::chrono::duration duration = end - start_;
     if (user_data.verbose_log || duration > node_timer_log_threshold) {
@@ -562,7 +562,7 @@ class ScopedNodeTimer {
   ~ScopedNodeTimer()
   {
     const eval_log::TimePoint end = eval_log::Clock::now();
-    auto &user_data = static_cast<GeoNodesUserData &>(*context_.user_data);
+    const auto &user_data = static_cast<GeoNodesUserData &>(*context_.user_data);
     auto &local_user_data = static_cast<GeoNodesLocalUserData &>(*context_.local_user_data);
     const std::chrono::duration duration = end - start_;
     if (user_data.verbose_log || duration > node_timer_log_threshold) {
@@ -638,7 +638,7 @@ LazyFunction &build_closure_zone_lazy_function(
     const bke::bNodeTreeZone &zone,
     ZoneBuildInfo &zone_info,
     const ZoneBodyFunction &body_fn,
-    std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info);
+    const std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info);
 
 struct EvaluateClosureFunctionIndices {
   struct {

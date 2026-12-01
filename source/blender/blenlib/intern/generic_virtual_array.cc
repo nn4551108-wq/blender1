@@ -101,7 +101,7 @@ void GVMutableArrayImpl::set_all(const void *src)
   }
 }
 
-void GVMutableArray::fill(const void *value)
+void GVMutableArray::fill(const void *value) const
 {
   const CommonVArrayInfo info = this->common_info();
   if (info.type == CommonVArrayInfo::Type::Span) {
@@ -669,7 +669,7 @@ GVArray GVArray::slice(IndexRange slice) const
 /** \name #GVMutableArray
  * \{ */
 
-GVMutableArray::GVMutableArray(GVMutableArrayImpl *impl) : GVArrayCommon(impl) {}
+GVMutableArray::GVMutableArray(const GVMutableArrayImpl *impl) : GVArrayCommon(impl) {}
 
 GVMutableArray::GVMutableArray(std::shared_ptr<GVMutableArrayImpl> impl)
     : GVArrayCommon(std::move(impl))
@@ -695,7 +695,7 @@ GVMutableArray::operator GVArray() && noexcept
   return varray;
 }
 
-void GVMutableArray::set_all(const void *src)
+void GVMutableArray::set_all(const void *src) const
 {
   this->get_impl()->set_all(src);
 }

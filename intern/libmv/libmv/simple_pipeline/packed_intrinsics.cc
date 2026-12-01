@@ -55,7 +55,7 @@ double PackedIntrinsics::GetParameter(int index) const {
   return parameters_.at(index);
 }
 
-bool PackedIntrinsics::IsParameterDefined(int offset) {
+bool PackedIntrinsics::IsParameterDefined(int offset) const {
   return known_parameters_.at(offset);
 }
 

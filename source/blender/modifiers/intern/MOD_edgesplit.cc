@@ -38,18 +38,18 @@
 namespace blender {
 
 /* For edge split modifier node. */
-Mesh *doEdgeSplit(const Mesh *mesh, EdgeSplitModifierData *emd);
+Mesh &doEdgeSplit(const Mesh &mesh, const EdgeSplitModifierData &emd);
 
-Mesh *doEdgeSplit(const Mesh *mesh, EdgeSplitModifierData *emd)
+Mesh &doEdgeSplit(const Mesh &mesh, const EdgeSplitModifierData &emd)
 {
   Mesh *result;
   BMesh *bm;
   BMIter iter;
   BMEdge *e;
-  const float threshold = cosf(emd->split_angle + 0.000000175f);
-  const bool do_split_angle = (emd->flags & MOD_EDGESPLIT_FROMANGLE) != 0 &&
-                              emd->split_angle < float(M_PI);
-  const bool do_split_all = do_split_angle && emd->split_angle < FLT_EPSILON;
+  const float threshold = cosf(emd.split_angle + 0.000000175f);
+  const bool do_split_angle = (emd.flags & MOD_EDGESPLIT_FROMANGLE) != 0 &&
+                              emd.split_angle < float(M_PI);
+  const bool do_split_all = do_split_angle && emd.split_angle < FLT_EPSILON;
   const bool calc_face_normals = do_split_angle && !do_split_all;
 
   BMeshCreateParams create_params{};
@@ -63,7 +63,7 @@ Mesh *doEdgeSplit(const Mesh *mesh, EdgeSplitModifierData *emd)
   convert_params.cd_mask_extra.emask = CD_MASK_ORIGINDEX;
   convert_params.cd_mask_extra.pmask = CD_MASK_ORIGINDEX;
 
-  bm = BKE_mesh_to_bmesh_ex(mesh, &create_params, &convert_params);
+  bm = &BKE_mesh_to_bmesh_ex(&mesh, create_params, &convert_params);
 
   if (do_split_angle) {
     BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
@@ -84,7 +84,7 @@ Mesh *doEdgeSplit(const Mesh *mesh, EdgeSplitModifierData *emd)
     }
   }
 
-  if (emd->flags & MOD_EDGESPLIT_FROMFLAG) {
+  if (emd.flags & MOD_EDGESPLIT_FROMFLAG) {
     BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
       /* check for 2 or more edge users */
       if ((e->l) && (e->l->next != e->l)) {
@@ -95,17 +95,17 @@ Mesh *doEdgeSplit(const Mesh *mesh, EdgeSplitModifierData *emd)
     }
   }
 
-  BM_mesh_edgesplit(bm, false, true, false);
+  BM_mesh_edgesplit(*bm, false, true, false);
 
   /* Uncomment for troubleshooting. */
   // BM_mesh_is_valid(bm);
 
-  result = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, mesh);
-  BM_mesh_free(bm);
+  result = &BKE_mesh_from_bmesh_for_eval_nomain(*bm, nullptr, mesh);
+  BM_mesh_free(*bm);
 
   geometry::debug_randomize_mesh_order(result);
 
-  return result;
+  return *result;
 }
 
 static void init_data(ModifierData *md)
@@ -117,13 +117,13 @@ static void init_data(ModifierData *md)
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext * /*ctx*/, Mesh *mesh)
 {
   Mesh *result;
-  EdgeSplitModifierData *emd = reinterpret_cast<EdgeSplitModifierData *>(md);
+  const EdgeSplitModifierData &emd = *reinterpret_cast<EdgeSplitModifierData *>(md);
 
-  if (!(emd->flags & (MOD_EDGESPLIT_FROMANGLE | MOD_EDGESPLIT_FROMFLAG))) {
+  if (!(emd.flags & (MOD_EDGESPLIT_FROMANGLE | MOD_EDGESPLIT_FROMFLAG))) {
     return mesh;
   }
 
-  result = doEdgeSplit(mesh, emd);
+  result = &doEdgeSplit(*mesh, emd);
 
   return result;
 }
@@ -132,22 +132,22 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &row = layout.row(true, IFACE_("Edge Angle"));
-  row.prop(ptr, "use_edge_angle", UI_ITEM_NONE, "", ICON_NONE);
+  row.prop(&ptr, "use_edge_angle", UI_ITEM_NONE, "", ICON_NONE);
   ui::Layout &sub = row.row(true);
-  sub.active_set(RNA_boolean_get(ptr, "use_edge_angle"));
-  sub.prop(ptr, "split_angle", UI_ITEM_NONE, "", ICON_NONE);
+  sub.active_set(RNA_boolean_get(&ptr, "use_edge_angle"));
+  sub.prop(&ptr, "split_angle", UI_ITEM_NONE, "", ICON_NONE);
 
-  layout.prop(ptr, "use_edge_sharp", UI_ITEM_NONE, IFACE_("Sharp Edges"), ICON_NONE);
+  layout.prop(&ptr, "use_edge_sharp", UI_ITEM_NONE, IFACE_("Sharp Edges"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_EdgeSplit, panel_draw);
 }

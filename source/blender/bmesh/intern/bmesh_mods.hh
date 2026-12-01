@@ -37,7 +37,7 @@ namespace blender {
  * \note dissolves vert, in more situations than BM_disk_dissolve
  * (e.g. if the vert is part of a wire edge, etc).
  */
-bool BM_vert_dissolve(BMesh *bm, BMVert *v);
+bool BM_vert_dissolve(BMesh *bm, BMVert &v);
 
 /**
  * dissolves all faces around a vert, and removes it.
@@ -65,7 +65,7 @@ bool BM_disk_dissolve(BMesh *bm, BMVert *v);
  *
  * \return The combined face or NULL on failure.
  */
-BMFace *BM_faces_join_pair(BMesh *bm, BMLoop *l_a, BMLoop *l_b, bool do_del, BMFace **r_double);
+BMFace *BM_faces_join_pair(BMesh &bm, BMLoop &l_a, BMLoop *l_b, bool do_del, BMFace **r_double);
 
 /** see: bmesh_polygon_edgenet.hh for #BM_face_split_edgenet */
 
@@ -88,7 +88,7 @@ BMFace *BM_faces_join_pair(BMesh *bm, BMLoop *l_a, BMLoop *l_b, bool do_del, BMF
  * NULL if the split fails.
  */
 BMFace *BM_face_split(
-    BMesh *bm, BMFace *f, BMLoop *l_a, BMLoop *l_b, BMLoop **r_l, BMEdge *example, bool no_double);
+    BMesh &bm, BMFace *f, BMLoop &l_a, BMLoop *l_b, BMLoop **r_l, BMEdge *example, bool no_double);
 
 /**
  * \brief Face Split with intermediate points
@@ -110,7 +110,7 @@ BMFace *BM_face_split(
  */
 BMFace *BM_face_split_n(BMesh *bm,
                         BMFace *f,
-                        BMLoop *l_a,
+                        BMLoop &l_a,
                         BMLoop *l_b,
                         float cos[][3],
                         int n,
@@ -140,9 +140,9 @@ BMFace *BM_face_split_n(BMesh *bm,
  *
  * \returns The New Edge
  */
-BMEdge *BM_vert_collapse_faces(BMesh *bm,
-                               BMEdge *e_kill,
-                               BMVert *v_kill,
+BMEdge *BM_vert_collapse_faces(BMesh &bm,
+                               BMEdge &e_kill,
+                               BMVert &v_kill,
                                float fac,
                                bool do_del,
                                bool join_faces,
@@ -158,9 +158,9 @@ BMEdge *BM_vert_collapse_faces(BMesh *bm,
  * \note To check if collapsing would create duplicate geometry,
  * see: #BM_vert_collapse_check_double_face.
  */
-BMEdge *BM_vert_collapse_edge(BMesh *bm,
-                              BMEdge *e_kill,
-                              BMVert *v_kill,
+BMEdge *BM_vert_collapse_edge(BMesh &bm,
+                              BMEdge &e_kill,
+                              BMVert &v_kill,
                               bool do_del,
                               bool kill_degenerate_faces,
                               bool kill_duplicate_faces);
@@ -168,8 +168,8 @@ BMEdge *BM_vert_collapse_edge(BMesh *bm,
 /**
  * Collapse and edge into a single vertex.
  */
-BMVert *BM_edge_collapse(
-    BMesh *bm, BMEdge *e_kill, BMVert *v_kill, bool do_del, bool kill_degenerate_faces);
+BMVert &BM_edge_collapse(
+    BMesh &bm, BMEdge &e_kill, BMVert *v_kill, bool do_del, bool kill_degenerate_faces);
 
 /**
  * \brief Edge Split
@@ -190,21 +190,21 @@ BMVert *BM_edge_collapse(
  * \param r_e: The newly created edge.
  * \return The new vertex.
  */
-BMVert *BM_edge_split(BMesh *bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac);
+BMVert *BM_edge_split(BMesh &bm, BMEdge *e, BMVert *v, BMEdge **r_e, float fac);
 
 /**
  * \brief Split an edge multiple times evenly
  *
  * \param r_varr: Optional array, verts in between (v1 -> v2)
  */
-BMVert *BM_edge_split_n(BMesh *bm, BMEdge *e, int numcuts, BMVert **r_varr);
+BMVert *BM_edge_split_n(BMesh &bm, BMEdge &e, int numcuts, BMVert **r_varr);
 
 /**
  * Swap v1 & v2
  *
  * \note Typically we shouldn't care about this, however it's used when extruding wire edges.
  */
-void BM_edge_verts_swap(BMEdge *e);
+void BM_edge_verts_swap(BMEdge &e);
 
 /**
  * Calculate the 2 loops which _would_ make up the newly rotated Edge
@@ -220,7 +220,7 @@ void BM_edge_verts_swap(BMEdge *e);
  *
  * \note #BM_edge_rotate_check must have already run.
  */
-[[nodiscard]] bool BM_edge_calc_rotate(BMEdge *e, bool ccw, BMLoop **r_l1, BMLoop **r_l2);
+[[nodiscard]] bool BM_edge_calc_rotate(BMEdge &e, bool ccw, BMLoop **r_l1, BMLoop **r_l2);
 /**
  * \brief Check if Rotate Edge is OK
  *
@@ -233,7 +233,7 @@ void BM_edge_verts_swap(BMEdge *e);
  * Before executing the rotation it's important to check the rotated loops
  * on both faces don't reference the same vertex.
  */
-bool BM_edge_rotate_check(BMEdge *e);
+bool BM_edge_rotate_check(BMEdge &e);
 /**
  * \brief Check if Edge Rotate Gives Degenerate Faces
  *
@@ -245,8 +245,8 @@ bool BM_edge_rotate_check(BMEdge *e);
  * \param l1, l2: are the loops of the proposed verts to rotate too and should
  * be the result of calling #BM_edge_calc_rotate
  */
-bool BM_edge_rotate_check_degenerate(BMEdge *e, BMLoop *l1, BMLoop *l2);
-bool BM_edge_rotate_check_beauty(BMEdge *e, BMLoop *l1, BMLoop *l2);
+bool BM_edge_rotate_check_degenerate(BMEdge &e, BMLoop &l1, BMLoop &l2);
+bool BM_edge_rotate_check_beauty(const BMEdge &e, const BMLoop &l1, const BMLoop &l2);
 /**
  * \brief Rotate Edge
  *
@@ -261,7 +261,7 @@ bool BM_edge_rotate_check_beauty(BMEdge *e, BMLoop *l1, BMLoop *l2);
  *
  * \see header definition for \a check_flag enum.
  */
-BMEdge *BM_edge_rotate(BMesh *bm, BMEdge *e, bool ccw, short check_flag);
+BMEdge *BM_edge_rotate(BMesh *bm, BMEdge &e, bool ccw, short check_flag);
 
 /** Flags for #BM_edge_rotate */
 enum {
@@ -279,7 +279,7 @@ enum {
  * \brief Rip a single face from a vertex fan
  */
 BMVert *BM_face_loop_separate(BMesh *bm, BMLoop *l_sep);
-BMVert *BM_face_loop_separate_multi_isolated(BMesh *bm, BMLoop *l_sep);
-BMVert *BM_face_loop_separate_multi(BMesh *bm, BMLoop **larr, int larr_len);
+BMVert &BM_face_loop_separate_multi_isolated(BMesh &bm, BMLoop &l_sep);
+BMVert &BM_face_loop_separate_multi(BMesh &bm, BMLoop **larr, int larr_len);
 
 }  // namespace blender

@@ -62,7 +62,7 @@ class EdgesOfVertInput final : public bke::MeshFieldInput {
         edges, mesh.verts_num, map_offsets, map_indices);
 
     const bke::MeshFieldContext context{mesh, domain};
-    fn::FieldEvaluator evaluator{context, &mask};
+    fn::FieldEvaluator evaluator{context, mask};
     evaluator.add(vert_index_);
     evaluator.add(sort_index_);
     evaluator.evaluate();
@@ -199,7 +199,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeEdgesOfVertex"_ustr, GEO_NODE_MESH_TOPOLOGY_EDGES_OF_VERTEX);
+      ntype, "GeometryNodeEdgesOfVertex"_ustr, GEO_NODE_MESH_TOPOLOGY_EDGES_OF_VERTEX);
   ntype.ui_name = "Edges of Vertex";
   ntype.ui_description = "Retrieve the edges connected to each vertex";
   ntype.enum_name_legacy = "EDGES_OF_VERTEX";

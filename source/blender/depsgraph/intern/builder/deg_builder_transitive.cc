@@ -40,28 +40,28 @@ enum {
   OP_REACHABLE = 2,
 };
 
-static void deg_graph_tag_paths_recursive(Node *node)
+static void deg_graph_tag_paths_recursive(Node &node)
 {
-  if (node->custom_flags & OP_VISITED) {
+  if (node.custom_flags & OP_VISITED) {
     return;
   }
-  node->custom_flags |= OP_VISITED;
-  for (Relation *rel : node->inlinks) {
-    deg_graph_tag_paths_recursive(rel->from);
+  node.custom_flags |= OP_VISITED;
+  for (Relation *rel : node.inlinks) {
+    deg_graph_tag_paths_recursive(*rel->from);
     /* Do this only in inlinks loop, so the target node does not get
      * flagged. */
     rel->from->custom_flags |= OP_REACHABLE;
   }
 }
 
-void deg_graph_transitive_reduction(Depsgraph *graph)
+void deg_graph_transitive_reduction(Depsgraph &graph)
 {
   int num_removed_relations = 0;
   Vector<Relation *> relations_to_remove;
 
-  for (OperationNode *target : graph->operations) {
+  for (OperationNode *target : graph.operations) {
     /* Clear tags. */
-    for (OperationNode *node : graph->operations) {
+    for (OperationNode *node : graph.operations) {
       node->custom_flags = 0;
     }
     /* Mark nodes from which we can reach the target
@@ -69,7 +69,7 @@ void deg_graph_transitive_reduction(Depsgraph *graph)
      * flagged. */
     target->custom_flags |= OP_VISITED;
     for (Relation *rel : target->inlinks) {
-      deg_graph_tag_paths_recursive(rel->from);
+      deg_graph_tag_paths_recursive(*rel->from);
     }
     /* Remove redundant paths to the target. */
     for (Relation *rel : target->inlinks) {
@@ -91,7 +91,7 @@ void deg_graph_transitive_reduction(Depsgraph *graph)
     relations_to_remove.clear();
   }
   DEG_DEBUG_PRINTF(
-      (blender::Depsgraph *)graph, BUILD, "Removed %d relations\n", num_removed_relations);
+      (blender::Depsgraph *)&graph, BUILD, "Removed %d relations\n", num_removed_relations);
 }
 
 }  // namespace blender::deg

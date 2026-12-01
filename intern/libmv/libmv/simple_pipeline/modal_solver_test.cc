@@ -58,17 +58,17 @@ TEST(ModalSolver, SyntheticCubeSceneMotion) {
   Tracks tracks;
   for (int i = 0; i < num_markers; i++) {
     double x = markers[i].x, y = markers[i].y;
-    intrinsics.InvertIntrinsics(x, y, &x, &y);
+    intrinsics.InvertIntrinsics(x, y, x, y);
     tracks.Insert(markers[i].image, markers[i].track, x, y);
   }
 
   EuclideanReconstruction reconstruction;
-  ModalSolver(tracks, &reconstruction);
+  ModalSolver(tracks, reconstruction);
   EuclideanBundleCommonIntrinsics(tracks,
                                   BUNDLE_NO_INTRINSICS,
                                   BUNDLE_NO_TRANSLATION,
-                                  &reconstruction,
-                                  &intrinsics,
+                                  reconstruction,
+                                  intrinsics,
                                   NULL);
 
   Mat3 expected_rotation;

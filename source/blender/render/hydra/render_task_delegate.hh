@@ -57,13 +57,13 @@ class RenderTaskDelegate {
                      pxr::SdfPath const &base_id);
   virtual ~RenderTaskDelegate() = default;
 
-  pxr::HdTaskSharedPtr task();
+  pxr::HdTaskSharedPtr task() const;
   void set_camera(pxr::SdfPath const &camera_id);
-  bool is_converged();
+  bool is_converged() const;
   virtual void set_viewport(pxr::GfVec4d const &viewport);
   virtual void add_aov(pxr::TfToken const &aov_key);
   virtual void read_aov(pxr::TfToken const &aov_key, void *data);
-  pxr::HdRenderBuffer *get_aov_buffer(pxr::TfToken const &aov_key);
+  pxr::HdRenderBuffer *get_aov_buffer(pxr::TfToken const &aov_key) const;
   virtual void bind();
   virtual void unbind();
 

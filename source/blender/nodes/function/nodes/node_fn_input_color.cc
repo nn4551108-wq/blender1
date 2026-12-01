@@ -25,23 +25,23 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  NodeInputColor *node_storage = static_cast<NodeInputColor *>(bnode.storage);
-  ColorGeometry4f color = (ColorGeometry4f)node_storage->color;
+  const NodeInputColor &node_storage = *static_cast<NodeInputColor *>(bnode.storage);
+  ColorGeometry4f color = (ColorGeometry4f)node_storage.color;
   builder.construct_and_set_matching_fn<mf::CustomMF_Constant<ColorGeometry4f>>(color);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputColor *data = MEM_new<NodeInputColor>(__func__);
-  copy_v4_fl4(data->color, 0.5f, 0.5f, 0.5f, 1.0f);
-  node->storage = data;
+  NodeInputColor &data = *MEM_new<NodeInputColor>(__func__);
+  copy_v4_fl4(data.color, 0.5f, 0.5f, 0.5f, 1.0f);
+  node->storage = &data;
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeInputColor"_ustr, FN_NODE_INPUT_COLOR);
+  fn_node_type_base(ntype, "FunctionNodeInputColor"_ustr, FN_NODE_INPUT_COLOR);
   ntype.ui_name = "Color";
   ntype.ui_description = "Output a color value chosen with the color picker widget";
   ntype.enum_name_legacy = "INPUT_COLOR";

@@ -32,9 +32,9 @@ class PythonInterpreter : public Interpreter {
     _language = "Python";
   }
 
-  void setContext(blender::bContext *C)
+  void setContext(blender::bContext &C)
   {
-    _context = C;
+    _context = &C;
   }
 
   int interpretFile(const string &filename)
@@ -85,7 +85,7 @@ class PythonInterpreter : public Interpreter {
     return 0;
   }
 
-  void reset()
+  void reset() const
   {
     // nothing to do
   }

@@ -134,9 +134,9 @@ static bool curves_poll_impl(bContext *C,
     }
   }
   if (check_surface) {
-    Curves &curves = *id_cast<Curves *>(object->data);
+    const Curves &curves = *id_cast<Curves *>(object->data);
     if (curves.surface == nullptr || curves.surface->type != OB_MESH) {
-      CTX_wm_operator_poll_msg_set(C, "Curves must have a mesh surface object set");
+      CTX_wm_operator_poll_msg_set(*C, "Curves must have a mesh surface object set");
       return false;
     }
   }
@@ -178,9 +178,9 @@ static bool editable_curves_point_domain_poll(bContext *C)
   if (!curves::editable_curves_poll(C)) {
     return false;
   }
-  const Curves *curves_id = id_cast<const Curves *>(CTX_data_active_object(C)->data);
-  if (bke::AttrDomain(curves_id->selection_domain) != bke::AttrDomain::Point) {
-    CTX_wm_operator_poll_msg_set(C, "Only available in point selection mode");
+  const Curves &curves_id = *id_cast<const Curves *>(CTX_data_active_object(C)->data);
+  if (bke::AttrDomain(curves_id.selection_domain) != bke::AttrDomain::Point) {
+    CTX_wm_operator_poll_msg_set(*C, "Only available in point selection mode");
     return false;
   }
   return true;
@@ -261,14 +261,14 @@ static float4 compute_mface_weights_for_position(const Span<float3> positions,
 
 static void try_convert_single_object(Object &curves_ob,
                                       Main &bmain,
-                                      Scene &scene,
-                                      bool *r_could_not_convert_some_curves)
+                                      const Scene &scene,
+                                      bool &r_could_not_convert_some_curves)
 {
   if (curves_ob.type != OB_CURVES) {
     return;
   }
   Curves &curves_id = *id_cast<Curves *>(curves_ob.data);
-  CurvesGeometry &curves = curves_id.geometry.wrap();
+  const CurvesGeometry &curves = curves_id.geometry.wrap();
   if (curves_id.surface == nullptr) {
     return;
   }
@@ -284,7 +284,7 @@ static void try_convert_single_object(Object &curves_ob,
   const Span<int> tri_faces = surface_me.corner_tri_faces();
 
   if (tri_faces.is_empty()) {
-    *r_could_not_convert_some_curves = true;
+    r_could_not_convert_some_curves = true;
   }
 
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
@@ -319,16 +319,16 @@ static void try_convert_single_object(Object &curves_ob,
   psys_free_particles(particle_system);
   settings.type = PART_HAIR;
   settings.totpart = 0;
-  psys_changed_type(&surface_ob, particle_system);
+  psys_changed_type(surface_ob, *particle_system);
 
   MutableSpan<ParticleData> particles{MEM_new_array<ParticleData>(hair_num, __func__), hair_num};
 
   /* The old hair system still uses #MFace, so make sure those are available on the mesh. */
-  BKE_mesh_tessface_calc(&surface_me);
+  BKE_mesh_tessface_calc(surface_me);
 
   /* Prepare utility data structure to map hair roots to #MFace's. */
   const Span<int> mface_to_poly_map{
-      static_cast<const int *>(CustomData_get_layer(&surface_me.fdata_legacy, CD_ORIGINDEX)),
+      static_cast<const int *>(CustomData_get_layer(surface_me.fdata_legacy, CD_ORIGINDEX)),
       surface_me.totface_legacy};
   Array<Vector<int>> poly_to_mface_map(surface_me.faces_num);
   for (const int mface_i : mface_to_poly_map.index_range()) {
@@ -340,7 +340,7 @@ static void try_convert_single_object(Object &curves_ob,
   const bke::CurvesSurfaceTransforms transforms{curves_ob, &surface_ob};
 
   const MFace *mfaces = static_cast<const MFace *>(
-      CustomData_get_layer(&surface_me.fdata_legacy, CD_MFACE));
+      CustomData_get_layer(surface_me.fdata_legacy, CD_MFACE));
   const Span<float3> positions = surface_me.vert_positions();
 
   multi_point_curves.foreach_index([&](const int curve_i, const int new_hair_i) {
@@ -406,16 +406,16 @@ static void try_convert_single_object(Object &curves_ob,
 static wmOperatorStatus curves_convert_to_particle_system_exec(bContext *C, wmOperator *op)
 {
   Main &bmain = *CTX_data_main(C);
-  Scene &scene = *CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
 
   bool could_not_convert_some_curves = false;
 
   Object &active_object = *CTX_data_active_object(C);
-  try_convert_single_object(active_object, bmain, scene, &could_not_convert_some_curves);
+  try_convert_single_object(active_object, bmain, scene, could_not_convert_some_curves);
 
   CTX_DATA_BEGIN (C, Object *, curves_ob, selected_objects) {
     if (curves_ob != &active_object) {
-      try_convert_single_object(*curves_ob, bmain, scene, &could_not_convert_some_curves);
+      try_convert_single_object(*curves_ob, bmain, scene, could_not_convert_some_curves);
     }
   }
   CTX_DATA_END;
@@ -447,9 +447,9 @@ static void CURVES_OT_convert_to_particle_system(wmOperatorType *ot)
 
 namespace convert_from_particle_system {
 
-static bke::CurvesGeometry particles_to_curves(Object &object, ParticleSystem &psys)
+static bke::CurvesGeometry particles_to_curves(const Object &object, const ParticleSystem &psys)
 {
-  ParticleSettings &settings = *psys.part;
+  const ParticleSettings &settings = *psys.part;
   if (psys.part->type != PART_HAIR) {
     return {};
   }
@@ -527,9 +527,9 @@ static wmOperatorStatus curves_convert_from_particle_system_exec(bContext *C, wm
   Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
   ViewLayer &view_layer = *CTX_data_view_layer(C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
   Object *ob_from_orig = object::context_active_object(C);
-  ParticleSystem *psys_orig = static_cast<ParticleSystem *>(
+  const ParticleSystem *psys_orig = static_cast<ParticleSystem *>(
       CTX_data_pointer_get_type(C, "particle_system", RNA_ParticleSystem).data);
   if (psys_orig == nullptr) {
     psys_orig = psys_get_current(ob_from_orig);
@@ -537,23 +537,23 @@ static wmOperatorStatus curves_convert_from_particle_system_exec(bContext *C, wm
   if (psys_orig == nullptr) {
     return OPERATOR_CANCELLED;
   }
-  Object *ob_from_eval = DEG_get_evaluated(&depsgraph, ob_from_orig);
-  ParticleSystem *psys_eval = nullptr;
-  for (ModifierData &md : ob_from_eval->modifiers) {
+  Object &ob_from_eval = *DEG_get_evaluated(&depsgraph, ob_from_orig);
+  const ParticleSystem *psys_eval = nullptr;
+  for (ModifierData &md : ob_from_eval.modifiers) {
     if (md.type != eModifierType_ParticleSystem) {
       continue;
     }
-    ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(&md);
-    if (!STREQ(psmd->psys->name, psys_orig->name)) {
+    const ParticleSystemModifierData &psmd = reinterpret_cast<ParticleSystemModifierData &>(md);
+    if (!STREQ(psmd.psys->name, psys_orig->name)) {
       continue;
     }
-    psys_eval = psmd->psys;
+    psys_eval = psmd.psys;
   }
 
-  Object *ob_new = BKE_object_add(&bmain, &scene, &view_layer, OB_CURVES, psys_eval->name);
-  Curves *curves_id = id_cast<Curves *>(ob_new->data);
+  Object &ob_new = *BKE_object_add(&bmain, &scene, &view_layer, OB_CURVES, psys_eval->name);
+  Curves &curves_id = *id_cast<Curves *>(ob_new.data);
   BKE_object_apply_mat4(ob_new, ob_from_orig->object_to_world().ptr(), true, false);
-  curves_id->geometry.wrap() = particles_to_curves(*ob_from_eval, *psys_eval);
+  curves_id.geometry.wrap() = particles_to_curves(ob_from_eval, *psys_eval);
 
   DEG_relations_tag_update(&bmain);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
@@ -590,8 +590,8 @@ enum class AttachMode {
 static void snap_curves_to_surface_exec_object(Object &curves_ob,
                                                const Object &surface_ob,
                                                const AttachMode attach_mode,
-                                               bool *r_invalid_uvs,
-                                               bool *r_missing_uvs)
+                                               bool &r_invalid_uvs,
+                                               bool &r_missing_uvs)
 {
   Curves &curves_id = *id_cast<Curves *>(curves_ob.data);
   CurvesGeometry &curves = curves_id.geometry.wrap();
@@ -655,7 +655,7 @@ static void snap_curves_to_surface_exec_object(Object &curves_ob,
     }
     case AttachMode::Deform: {
       if (surface_uv_map.is_empty()) {
-        *r_missing_uvs = true;
+        r_missing_uvs = true;
         break;
       }
       using blender::geometry::ReverseUVSampler;
@@ -670,7 +670,7 @@ static void snap_curves_to_surface_exec_object(Object &curves_ob,
           const float2 uv = surface_uv_coords[curve_i];
           ReverseUVSampler::Result lookup_result = reverse_uv_sampler.sample(uv);
           if (lookup_result.type != ReverseUVSampler::ResultType::Ok) {
-            *r_invalid_uvs = true;
+            r_invalid_uvs = true;
             continue;
           }
 
@@ -711,7 +711,7 @@ static wmOperatorStatus snap_curves_to_surface_exec(bContext *C, wmOperator *op)
     if (curves_ob->type != OB_CURVES) {
       continue;
     }
-    Curves &curves_id = *id_cast<Curves *>(curves_ob->data);
+    const Curves &curves_id = *id_cast<Curves *>(curves_ob->data);
     if (curves_id.surface == nullptr) {
       continue;
     }
@@ -719,7 +719,7 @@ static wmOperatorStatus snap_curves_to_surface_exec(bContext *C, wmOperator *op)
       continue;
     }
     snap_curves_to_surface_exec_object(
-        *curves_ob, *curves_id.surface, attach_mode, &found_invalid_uvs, &found_missing_uvs);
+        *curves_ob, *curves_id.surface, attach_mode, found_invalid_uvs, found_missing_uvs);
   }
   CTX_DATA_END;
 
@@ -733,7 +733,7 @@ static wmOperatorStatus snap_curves_to_surface_exec(bContext *C, wmOperator *op)
   }
 
   /* Refresh the entire window to also clear eventual modifier and nodes editor warnings. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -790,7 +790,7 @@ static wmOperatorStatus curves_set_selection_domain_exec(bContext *C, wmOperator
 
     curves_id->selection_domain = char(domain);
 
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
     if (curves.is_empty()) {
       continue;
@@ -805,15 +805,15 @@ static wmOperatorStatus curves_set_selection_domain_exec(bContext *C, wmOperator
     const std::string active_attribute = BKE_attributes_active_name_get(owner).value_or("");
     for (const StringRef selection_name : get_curves_selection_attribute_names(curves)) {
       if (const GVArray src = *attributes.lookup(selection_name, domain)) {
-        auto *dst = new ImplicitSharedValue<GArray<>>(src.type(), src.size(), NoInitialization());
-        src.materialize_to_uninitialized(dst->data.data());
+        auto &dst = *new ImplicitSharedValue<GArray<>>(src.type(), src.size(), NoInitialization());
+        src.materialize_to_uninitialized(dst.data.data());
 
         attributes.remove(selection_name);
         attributes.add(selection_name,
                        domain,
-                       bke::cpp_type_to_attribute_type(dst->data.type()),
-                       bke::AttributeInitShared(dst->data.data(), *dst));
-        dst->remove_user_and_delete_if_last();
+                       bke::cpp_type_to_attribute_type(dst.data.type()),
+                       bke::AttributeInitShared(dst.data.data(), dst));
+        dst.remove_user_and_delete_if_last();
       }
     }
     if (!active_attribute.empty()) {
@@ -823,7 +823,7 @@ static wmOperatorStatus curves_set_selection_domain_exec(bContext *C, wmOperator
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   WM_main_add_notifier(NC_SPACE | ND_SPACE_VIEW3D, nullptr);
@@ -875,7 +875,7 @@ static wmOperatorStatus select_all_exec(bContext *C, wmOperator *op)
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -892,7 +892,7 @@ static void CURVES_OT_select_all(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
@@ -903,7 +903,7 @@ static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
   const float probability = RNA_float_get(op->ptr, "probability");
 
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id->selection_domain);
     const int domain_size = curves.attributes().domain_size(selection_domain);
 
@@ -924,7 +924,7 @@ static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -976,7 +976,7 @@ static wmOperatorStatus select_ends_exec(bContext *C, wmOperator *op)
   const int amount_end = RNA_int_get(op->ptr, "amount_end");
 
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
 
     IndexMaskMemory memory;
     const IndexMask inverted_end_points_mask = end_points(
@@ -1000,7 +1000,7 @@ static wmOperatorStatus select_ends_exec(bContext *C, wmOperator *op)
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -1054,12 +1054,12 @@ static wmOperatorStatus select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
   VectorSet<Curves *> unique_curves = get_unique_editable_curves(*C);
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     select_linked(curves);
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -1081,12 +1081,12 @@ static wmOperatorStatus select_more_exec(bContext *C, wmOperator * /*op*/)
 {
   VectorSet<Curves *> unique_curves = get_unique_editable_curves(*C);
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     select_adjacent(curves, false);
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -1108,12 +1108,12 @@ static wmOperatorStatus select_less_exec(bContext *C, wmOperator * /*op*/)
 {
   VectorSet<Curves *> unique_curves = get_unique_editable_curves(*C);
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     select_adjacent(curves, true);
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -1135,7 +1135,7 @@ namespace split {
 
 static wmOperatorStatus split_exec(bContext *C, wmOperator * /*op*/)
 {
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
   VectorSet<Curves *> unique_curves = get_unique_editable_curves(*C);
   for (Curves *curves_id : unique_curves) {
@@ -1150,7 +1150,7 @@ static wmOperatorStatus split_exec(bContext *C, wmOperator * /*op*/)
     curves.calculate_bezier_auto_handles();
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -1191,7 +1191,7 @@ static wmOperatorStatus surface_set_exec(bContext *C, wmOperator *op)
 
   Object &new_surface_ob = *CTX_data_active_object(C);
 
-  Mesh &new_surface_mesh = *id_cast<Mesh *>(new_surface_ob.data);
+  const Mesh &new_surface_mesh = *id_cast<Mesh *>(new_surface_ob.data);
   const StringRef new_uv_map_name = new_surface_mesh.active_uv_map_name();
 
   CTX_DATA_BEGIN (C, Object *, selected_ob, selected_objects) {
@@ -1212,8 +1212,8 @@ static wmOperatorStatus surface_set_exec(bContext *C, wmOperator *op)
         curves_ob,
         new_surface_ob,
         snap_curves_to_surface::AttachMode::Nearest,
-        &invalid_uvs,
-        &missing_uvs);
+        invalid_uvs,
+        missing_uvs);
 
     /* Add deformation modifier if necessary. */
     ensure_surface_deformation_node_exists(*C, curves_ob);
@@ -1230,8 +1230,8 @@ static wmOperatorStatus surface_set_exec(bContext *C, wmOperator *op)
                        nullptr);
 
     DEG_id_tag_update(&curves_ob.id, ID_RECALC_TRANSFORM);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &curves_id);
-    WM_event_add_notifier(C, NC_NODE | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &curves_id);
+    WM_event_add_notifier(*C, NC_NODE | NA_ADDED, nullptr);
 
     /* Required for deformation. */
     new_surface_ob.modifier_flag |= OB_MODIFIER_FLAG_ADD_REST_POSITION;
@@ -1267,7 +1267,7 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator * /*op*/)
     bke::CurvesGeometry &curves = curves_id->geometry.wrap();
     if (remove_selection(curves, bke::AttrDomain(curves_id->selection_domain))) {
       DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
     }
   }
 
@@ -1307,7 +1307,7 @@ static wmOperatorStatus duplicate_exec(bContext *C, wmOperator * /*op*/)
         break;
     }
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1347,7 +1347,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator * /*op*/)
 
     curves.tag_normals_changed();
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1392,7 +1392,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator * /*op*/)
     curves.calculate_bezier_auto_handles();
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1435,7 +1435,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator *op)
     curves = blender::geometry::convert_curves(curves, selection, dst_type, {}, options);
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1478,7 +1478,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator * /*op*/)
     curves.reverse_curves(selection);
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1540,7 +1540,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator *op)
         curves, curves.curves_range(), VArray<int>::from_span(segment_cuts), {});
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1565,7 +1565,7 @@ static void CURVES_OT_subdivide(wmOperatorType *ot)
 }
 
 /** Add new curves primitive to an existing curves object in edit mode. */
-static void append_primitive_curve(bContext *C,
+static void append_primitive_curve(const bContext *C,
                                    Curves &curves_id,
                                    CurvesGeometry new_curves,
                                    wmOperator &op)
@@ -1577,29 +1577,29 @@ static void append_primitive_curve(bContext *C,
   bke::GeometrySet old_geometry = bke::GeometrySet::from_curves(
       &curves_id, bke::GeometryOwnershipType::ReadOnly);
   bke::GeometrySet new_geometry = bke::GeometrySet::from_curves(
-      bke::curves_new_nomain(std::move(new_curves)));
+      &bke::curves_new_nomain(std::move(new_curves)));
 
   /* Transform primitive according to settings. */
   float3 location;
   float3 rotation;
   float3 scale;
-  object::add_generic_get_opts(C, &op, 'Z', location, rotation, scale, nullptr, nullptr, nullptr);
+  object::add_generic_get_opts(C, op, 'Z', location, rotation, scale, nullptr, nullptr, nullptr);
   const float4x4 transform = math::from_loc_rot_scale<float4x4>(
       location, math::EulerXYZ(rotation), scale);
   blender::geometry::transform_geometry(new_geometry, transform);
 
   bke::GeometrySet joined_geometry = blender::geometry::join_geometries(
       {old_geometry, new_geometry}, {});
-  Curves *joined_curves_id = joined_geometry.get_curves_for_write();
+  Curves &joined_curves_id = *joined_geometry.get_curves_for_write();
   CurvesGeometry &dst_curves = curves_id.geometry.wrap();
-  dst_curves = std::move(joined_curves_id->geometry.wrap());
+  dst_curves = std::move(joined_curves_id.geometry.wrap());
 
   /* Only select the new curves. */
   const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
   const int new_element_num = selection_domain == bke::AttrDomain::Point ? new_points_num :
                                                                            new_curves_num;
   foreach_selection_attribute_writer(
-      dst_curves, selection_domain, [&](bke::GSpanAttributeWriter &selection) {
+      dst_curves, selection_domain, [&](const bke::GSpanAttributeWriter &selection) {
         fill_selection_false(selection.span.drop_back(new_element_num));
         fill_selection_true(selection.span.take_back(new_element_num));
       });
@@ -1640,14 +1640,14 @@ static CurvesGeometry generate_circle_primitive(const float radius)
 
 static wmOperatorStatus exec(bContext *C, wmOperator *op)
 {
-  Object *object = CTX_data_edit_object(C);
-  Curves *active_curves_id = id_cast<Curves *>(object->data);
+  Object &object = *CTX_data_edit_object(C);
+  Curves &active_curves_id = *id_cast<Curves *>(object.data);
 
   const float radius = RNA_float_get(op->ptr, "radius");
-  append_primitive_curve(C, *active_curves_id, generate_circle_primitive(radius), *op);
+  append_primitive_curve(C, active_curves_id, generate_circle_primitive(radius), *op);
 
-  DEG_id_tag_update(&active_curves_id->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, active_curves_id);
+  DEG_id_tag_update(&active_curves_id.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &active_curves_id);
   return OPERATOR_FINISHED;
 }
 
@@ -1664,8 +1664,8 @@ static void CURVES_OT_add_circle(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  object::add_unit_props_radius(ot);
-  object::add_generic_props(ot, true);
+  object::add_unit_props_radius(*ot);
+  object::add_generic_props(*ot, true);
 }
 
 namespace add_bezier {
@@ -1700,14 +1700,14 @@ static CurvesGeometry generate_bezier_primitive(const float radius)
 
 static wmOperatorStatus exec(bContext *C, wmOperator *op)
 {
-  Object *object = CTX_data_edit_object(C);
-  Curves *active_curves_id = id_cast<Curves *>(object->data);
+  Object &object = *CTX_data_edit_object(C);
+  Curves &active_curves_id = *id_cast<Curves *>(object.data);
 
   const float radius = RNA_float_get(op->ptr, "radius");
-  append_primitive_curve(C, *active_curves_id, generate_bezier_primitive(radius), *op);
+  append_primitive_curve(C, active_curves_id, generate_bezier_primitive(radius), *op);
 
-  DEG_id_tag_update(&active_curves_id->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, active_curves_id);
+  DEG_id_tag_update(&active_curves_id.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &active_curves_id);
   return OPERATOR_FINISHED;
 }
 
@@ -1724,8 +1724,8 @@ static void CURVES_OT_add_bezier(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  object::add_unit_props_radius(ot);
-  object::add_generic_props(ot, true);
+  object::add_unit_props_radius(*ot);
+  object::add_generic_props(*ot, true);
 }
 
 namespace set_handle_type {
@@ -1782,7 +1782,7 @@ static wmOperatorStatus exec(bContext *C, wmOperator *op)
     curves.tag_topology_changed();
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -1880,8 +1880,8 @@ void operatormacros_curves()
                                     "Duplicate",
                                     "Make copies of selected elements and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CURVES_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "CURVES_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -1889,17 +1889,17 @@ void operatormacros_curves()
                                     "Extrude Curve and Move",
                                     "Extrude curve and move result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CURVES_OT_extrude");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "CURVES_OT_extrude");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 }
 
-void keymap_curves(wmKeyConfig *keyconf)
+void keymap_curves(wmKeyConfig &keyconf)
 {
   /* Only set in editmode curves, by space_view3d listener. */
-  wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Curves", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = editable_curves_in_edit_mode_poll;
+  wmKeyMap &keymap = *WM_keymap_ensure(keyconf, "Curves", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  keymap.poll = editable_curves_in_edit_mode_poll;
 
   ED_curves_pentool_modal_keymap(keyconf);
 }

@@ -11,13 +11,13 @@ void libmv_byteBufferToFloatImage(const unsigned char* buffer,
                                   int width,
                                   int height,
                                   int channels,
-                                  libmv::FloatImage* image);
+                                  libmv::FloatImage& image);
 
 void libmv_floatBufferToFloatImage(const float* buffer,
                                    int width,
                                    int height,
                                    int channels,
-                                   libmv::FloatImage* image);
+                                   libmv::FloatImage& image);
 
 void libmv_floatImageToFloatBuffer(const libmv::FloatImage& image,
                                    float* buffer);

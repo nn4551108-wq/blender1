@@ -22,7 +22,7 @@ int GetSteerableViewMapDensityF1D::operator()(Interface1D &inter)
   Interface0DIterator it = inter.pointsBegin(_sampling);
   Interface0DIterator itnext = it;
   ++itnext;
-  FEdge *fe;
+  const FEdge *fe;
   uint nSVM;
   vector<float> values;
 

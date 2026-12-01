@@ -105,8 +105,8 @@ static void update_mipmaps_layers(Texture &texture,
    * overhead, needs to be measured. */
   Vector<Texture *, 16> views;
   for (int mipmap : IndexRange(num_mipmaps)) {
-    views.append(GPU_texture_create_view(
-        __func__, &texture, view_format, mipmap, 1, 0, layer_count, false, false));
+    views.append(&GPU_texture_create_view(
+        __func__, texture, view_format, mipmap, 1, 0, layer_count, false, false));
   }
 
   /* Check the bitmask has the correct size, or empty for full update. */
@@ -121,11 +121,11 @@ static void update_mipmaps_layers(Texture &texture,
   bits::foreach_1_index(modified_chunks, [&](const int64_t i) {
     chunks.append(int2(i % chunks_size.x, i / chunks_size.x));
   });
-  StorageBuf *chunk_buf = GPU_storagebuf_create_ex(sizeof(int2) * max_ii(chunks.size(), 1),
-                                                   chunks.is_empty() ? nullptr : chunks.data(),
-                                                   GPU_USAGE_DYNAMIC,
-                                                   __func__);
-  GPU_storagebuf_bind(chunk_buf, GPU_shader_get_ssbo_binding(&shader, "chunk_list"));
+  StorageBuf &chunk_buf = *GPU_storagebuf_create_ex(sizeof(int2) * max_ii(chunks.size(), 1),
+                                                    chunks.is_empty() ? nullptr : chunks.data(),
+                                                    GPU_USAGE_DYNAMIC,
+                                                    __func__);
+  GPU_storagebuf_bind(chunk_buf, GPU_shader_get_ssbo_binding(shader, "chunk_list"));
 
   /* The views cover all layers, so only the destination layer of the dispatch varies. */
   const auto compute_dispatch_layers =
@@ -218,7 +218,7 @@ static void update_mipmaps_layers(Texture &texture,
     GPU_texture_free(view);
   }
   GPU_storagebuf_unbind(chunk_buf);
-  GPU_storagebuf_free(chunk_buf);
+  GPU_storagebuf_free(&chunk_buf);
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_FETCH | GPU_BARRIER_SHADER_IMAGE_ACCESS);
 }
 

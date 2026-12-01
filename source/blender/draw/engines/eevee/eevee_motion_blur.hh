@@ -128,7 +128,7 @@ class MotionBlurModule {
   void render(View &view, gpu::Texture **input_tx, gpu::Texture **output_tx);
 
  private:
-  float shutter_time_to_scene_time(float time);
+  float shutter_time_to_scene_time(float time) const;
 };
 
 /** \} */

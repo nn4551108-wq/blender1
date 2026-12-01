@@ -23,7 +23,7 @@ struct SPZImportParams {
   ReportList *reports = nullptr;
 };
 
-void SPZ_import(bContext *C, const SPZImportParams *import_params);
-PointCloud *SPZ_import_point_cloud(const SPZImportParams *import_params);
+void SPZ_import(const bContext *C, const SPZImportParams &import_params);
+PointCloud *SPZ_import_point_cloud(const SPZImportParams &import_params);
 
 }  // namespace blender

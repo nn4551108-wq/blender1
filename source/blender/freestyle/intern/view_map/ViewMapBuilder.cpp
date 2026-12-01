@@ -41,19 +41,19 @@ using namespace std;
 
 template<typename G, typename I>
 static void findOccludee(FEdge *fe,
-                         G & /*grid*/,
+                         const G & /*grid*/,
                          I &occluders,
                          real epsilon,
                          WFace **oaWFace,
                          Vec3r &u,
                          Vec3r &A,
-                         Vec3r &origin,
-                         Vec3r &edgeDir,
+                         const Vec3r &origin,
+                         const Vec3r &edgeDir,
                          vector<WVertex *> &faceVertices)
 {
-  WFace *face = nullptr;
+  const WFace *face = nullptr;
   if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
+    const FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
     face = (WFace *)fes->face();
   }
   WFace *oface;
@@ -105,7 +105,7 @@ static void findOccludee(FEdge *fe,
               continue;
             }
 
-            WFace *sface = (*ie)->GetbFace();
+            const WFace *sface = (*ie)->GetbFace();
             if (sface == oface) {
               skipFace = true;
               break;
@@ -170,7 +170,7 @@ static void findOccludee(FEdge *fe,
 }
 
 template<typename G, typename I>
-static void findOccludee(FEdge *fe, G &grid, real epsilon, ViewEdge * /*ve*/, WFace **oaFace)
+static void findOccludee(FEdge *fe, G &grid, real epsilon, const ViewEdge * /*ve*/, WFace **oaFace)
 {
   Vec3r A;
   Vec3r edgeDir;
@@ -192,7 +192,7 @@ static void findOccludee(FEdge *fe, G &grid, real epsilon, ViewEdge * /*ve*/, WF
 
   WFace *face = nullptr;
   if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
+    const FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
     face = (WFace *)fes->face();
   }
 
@@ -211,7 +211,7 @@ static int computeVisibility(ViewMap *viewMap,
                              FEdge *fe,
                              G &grid,
                              real epsilon,
-                             ViewEdge * /*ve*/,
+                             const ViewEdge * /*ve*/,
                              WFace **oaWFace,
                              set<ViewShape *> *foundOccluders)
 {
@@ -239,7 +239,7 @@ static int computeVisibility(ViewMap *viewMap,
 
   WFace *face = nullptr;
   if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
+    const FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
     face = (WFace *)fes->face();
   }
   vector<WVertex *> faceVertices;
@@ -328,7 +328,7 @@ static int computeVisibility(ViewMap *viewMap,
             continue;
           }
 
-          WFace *sface = (*ie)->GetbFace();
+          const WFace *sface = (*ie)->GetbFace();
           // WFace *sfacea = (*ie)->GetaFace();
           // if ((sface == oface) || (sfacea == oface))
           if (sface == oface) {
@@ -975,7 +975,7 @@ static void computeVeryFastVisibility(ViewMap *ioViewMap, G &grid, real epsilon)
     }
     fe = (*ve)->fedgeA();
     // Find a FEdge inside the occluder proscenium to test for visibility
-    FEdge *festart = fe;
+    const FEdge *festart = fe;
     while (fe && !fe->isInImage() && fe != festart) {
       fe = fe->nextEdge();
     }
@@ -1055,10 +1055,10 @@ ViewMap *ViewMapBuilder::BuildViewMap(WingedEdge &we,
   computeInitialViewEdges(we);
 
   // Detects cusps
-  computeCusps(_ViewMap);
+  computeCusps(*_ViewMap);
 
   // Compute intersections
-  ComputeIntersections(_ViewMap, sweep_line, epsilon);
+  ComputeIntersections(*_ViewMap, sweep_line, epsilon);
 
   // Compute visibility
   ComputeEdgesVisibility(_ViewMap, we, bbox, sceneNumFaces, iAlgo, epsilon);
@@ -1071,12 +1071,12 @@ static inline real distance2D(const Vec3r &point, const real origin[2])
   return ::hypot((point[0] - origin[0]), (point[1] - origin[1]));
 }
 
-static inline bool crossesProscenium(real proscenium[4], FEdge *fe)
+static inline bool crossesProscenium(const real proscenium[4], FEdge &fe)
 {
   Vec2r min(proscenium[0], proscenium[2]);
   Vec2r max(proscenium[1], proscenium[3]);
-  Vec2r A(fe->vertexA()->getProjectedX(), fe->vertexA()->getProjectedY());
-  Vec2r B(fe->vertexB()->getProjectedX(), fe->vertexB()->getProjectedY());
+  Vec2r A(fe.vertexA()->getProjectedX(), fe.vertexA()->getProjectedY());
+  Vec2r B(fe.vertexB()->getProjectedX(), fe.vertexB()->getProjectedY());
 
   return GeomUtils::intersect2dSeg2dArea(min, max, A, B);
 }
@@ -1087,10 +1087,10 @@ static inline bool insideProscenium(const real proscenium[4], const Vec3r &point
            point[1] > proscenium[3]);
 }
 
-void ViewMapBuilder::CullViewEdges(ViewMap *ioViewMap,
+void ViewMapBuilder::CullViewEdges(ViewMap &ioViewMap,
                                    real viewProscenium[4],
                                    real occluderProscenium[4],
-                                   bool extensiveFEdgeSearch)
+                                   bool extensiveFEdgeSearch) const
 {
   // Cull view edges by marking them as non-displayable.
   // This avoids the complications of trying to delete edges from the ViewMap.
@@ -1124,8 +1124,7 @@ void ViewMapBuilder::CullViewEdges(ViewMap *ioViewMap,
   // replaced ViewMap::viewedges_container throughout the code. For each view edge
   ViewMap::viewedges_container::iterator ve, veend;
 
-  for (ve = ioViewMap->ViewEdges().begin(), veend = ioViewMap->ViewEdges().end(); ve != veend;
-       ve++)
+  for (ve = ioViewMap.ViewEdges().begin(), veend = ioViewMap.ViewEdges().end(); ve != veend; ve++)
   {
     // Overview:
     //    Search for a visible feature edge
@@ -1172,7 +1171,7 @@ void ViewMapBuilder::CullViewEdges(ViewMap *ioViewMap,
       }
 
       // If feature edge crosses the view proscenium
-      if (!(*ve)->isInImage() && crossesProscenium(viewProscenium, fe)) {
+      if (!(*ve)->isInImage() && crossesProscenium(viewProscenium, *fe)) {
         // Then the view edge will be included in the image
         (*ve)->setIsInImage(true);
       }
@@ -1229,7 +1228,7 @@ void ViewMapBuilder::CullViewEdges(ViewMap *ioViewMap,
   // first pass.
   if (extensiveFEdgeSearch) {
     // For each view edge,
-    for (ve = ioViewMap->ViewEdges().begin(), veend = ioViewMap->ViewEdges().end(); ve != veend;
+    for (ve = ioViewMap.ViewEdges().begin(), veend = ioViewMap.ViewEdges().end(); ve != veend;
          ve++)
     {
       if (!(*ve)->isInImage()) {
@@ -1278,7 +1277,7 @@ void ViewMapBuilder::computeInitialViewEdges(WingedEdge &we)
     _pViewEdgeBuilder->setCurrentFId(_currentFId);
     // we want to number the SVertex in a unique way for the while scene.
     _pViewEdgeBuilder->setCurrentSVertexId(_currentFId);
-    _pViewEdgeBuilder->BuildViewEdges(dynamic_cast<WXShape *>(*it),
+    _pViewEdgeBuilder->BuildViewEdges(*dynamic_cast<WXShape *>(*it),
                                       vshape,
                                       _ViewMap->ViewEdges(),
                                       _ViewMap->ViewVertices(),
@@ -1293,10 +1292,10 @@ void ViewMapBuilder::computeInitialViewEdges(WingedEdge &we)
   }
 }
 
-void ViewMapBuilder::computeCusps(ViewMap *ioViewMap)
+void ViewMapBuilder::computeCusps(ViewMap &ioViewMap)
 {
   vector<ViewEdge *> newVEdges;
-  ViewMap::viewedges_container &vedges = ioViewMap->ViewEdges();
+  ViewMap::viewedges_container &vedges = ioViewMap.ViewEdges();
   ViewMap::viewedges_container::iterator ve = vedges.begin(), veend = vedges.end();
   for (; ve != veend; ++ve) {
     if (_pRenderMonitor && _pRenderMonitor->testBreak()) {
@@ -1306,17 +1305,17 @@ void ViewMapBuilder::computeCusps(ViewMap *ioViewMap)
       continue;
     }
     FEdge *fe = (*ve)->fedgeA();
-    FEdge *fefirst = fe;
+    const FEdge *fefirst = fe;
     bool first = true;
     bool positive = true;
     do {
-      FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
-      Vec3r A((fes)->vertexA()->point3d());
-      Vec3r B((fes)->vertexB()->point3d());
+      FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(fe);
+      Vec3r A((fes).vertexA()->point3d());
+      Vec3r B((fes).vertexB()->point3d());
       Vec3r AB(B - A);
       AB.normalize();
       Vec3r m((A + B) / 2.0);
-      Vec3r crossP(AB ^ (fes)->normal());
+      Vec3r crossP(AB ^ (fes).normal());
       crossP.normalize();
       Vec3r viewvector;
       if (_orthographicProjection) {
@@ -1342,8 +1341,7 @@ void ViewMapBuilder::computeCusps(ViewMap *ioViewMap)
           // state changes
           positive = false;
           // creates and insert cusp
-          cusp = dynamic_cast<NonTVertex *>(
-              ioViewMap->InsertViewVertex(fes->vertexA(), newVEdges));
+          cusp = dynamic_cast<NonTVertex *>(ioViewMap.InsertViewVertex(*fes.vertexA(), newVEdges));
           if (cusp) {
             cusp->setNature(cusp->getNature() | Nature::CUSP);
           }
@@ -1353,8 +1351,7 @@ void ViewMapBuilder::computeCusps(ViewMap *ioViewMap)
         // If we're in a negative part, we need a stronger negative value to change
         if (((crossP) * (viewvector)) > 0.1) {
           positive = true;
-          cusp = dynamic_cast<NonTVertex *>(
-              ioViewMap->InsertViewVertex(fes->vertexA(), newVEdges));
+          cusp = dynamic_cast<NonTVertex *>(ioViewMap.InsertViewVertex(*fes.vertexA(), newVEdges));
           if (cusp) {
             cusp->setNature(cusp->getNature() | Nature::CUSP);
           }
@@ -1374,7 +1371,7 @@ void ViewMapBuilder::ComputeCumulativeVisibility(ViewMap *ioViewMap,
                                                  const BBox<Vec3r> &bbox,
                                                  real epsilon,
                                                  bool cull,
-                                                 GridDensityProviderFactory &factory)
+                                                 const GridDensityProviderFactory &factory)
 {
   AutoPtr<GridHelpers::Transform> transform;
   AutoPtr<OccluderSource> source;
@@ -1396,12 +1393,12 @@ void ViewMapBuilder::ComputeCumulativeVisibility(ViewMap *ioViewMap,
   AutoPtr<GridDensityProvider> density(factory.newGridDensityProvider(*source, bbox, *transform));
 
   if (_orthographicProjection) {
-    BoxGrid grid(*source, *density, ioViewMap, _viewpoint, _EnableQI);
+    BoxGrid grid(*source, *density, *ioViewMap, _viewpoint, _EnableQI);
     computeCumulativeVisibility<BoxGrid, BoxGrid::Iterator>(
         ioViewMap, grid, epsilon, _pRenderMonitor);
   }
   else {
-    SphericalGrid grid(*source, *density, ioViewMap, _viewpoint, _EnableQI);
+    SphericalGrid grid(*source, *density, *ioViewMap, _viewpoint, _EnableQI);
     computeCumulativeVisibility<SphericalGrid, SphericalGrid::Iterator>(
         ioViewMap, grid, epsilon, _pRenderMonitor);
   }
@@ -1412,7 +1409,7 @@ void ViewMapBuilder::ComputeDetailedVisibility(ViewMap *ioViewMap,
                                                const BBox<Vec3r> &bbox,
                                                real epsilon,
                                                bool cull,
-                                               GridDensityProviderFactory &factory)
+                                               const GridDensityProviderFactory &factory)
 {
   AutoPtr<GridHelpers::Transform> transform;
   AutoPtr<OccluderSource> source;
@@ -1434,12 +1431,12 @@ void ViewMapBuilder::ComputeDetailedVisibility(ViewMap *ioViewMap,
   AutoPtr<GridDensityProvider> density(factory.newGridDensityProvider(*source, bbox, *transform));
 
   if (_orthographicProjection) {
-    BoxGrid grid(*source, *density, ioViewMap, _viewpoint, _EnableQI);
+    BoxGrid grid(*source, *density, *ioViewMap, _viewpoint, _EnableQI);
     computeDetailedVisibility<BoxGrid, BoxGrid::Iterator>(
         ioViewMap, grid, epsilon, _pRenderMonitor);
   }
   else {
-    SphericalGrid grid(*source, *density, ioViewMap, _viewpoint, _EnableQI);
+    SphericalGrid grid(*source, *density, *ioViewMap, _viewpoint, _EnableQI);
     computeDetailedVisibility<SphericalGrid, SphericalGrid::Iterator>(
         ioViewMap, grid, epsilon, _pRenderMonitor);
   }
@@ -1461,21 +1458,21 @@ void ViewMapBuilder::ComputeEdgesVisibility(ViewMap *ioViewMap,
         cout << "Using ordinary ray casting" << endl;
       }
       BuildGrid(we, bbox, sceneNumFaces);
-      ComputeRayCastingVisibility(ioViewMap, epsilon);
+      ComputeRayCastingVisibility(*ioViewMap, epsilon);
       break;
     case ray_casting_fast:
       if (_global.debug & blender::G_DEBUG_FREESTYLE) {
         cout << "Using fast ray casting" << endl;
       }
       BuildGrid(we, bbox, sceneNumFaces);
-      ComputeFastRayCastingVisibility(ioViewMap, epsilon);
+      ComputeFastRayCastingVisibility(*ioViewMap, epsilon);
       break;
     case ray_casting_very_fast:
       if (_global.debug & blender::G_DEBUG_FREESTYLE) {
         cout << "Using very fast ray casting" << endl;
       }
       BuildGrid(we, bbox, sceneNumFaces);
-      ComputeVeryFastRayCastingVisibility(ioViewMap, epsilon);
+      ComputeVeryFastRayCastingVisibility(*ioViewMap, epsilon);
       break;
     case ray_casting_culled_adaptive_traditional:
       if (_global.debug & blender::G_DEBUG_FREESTYLE) {
@@ -1547,13 +1544,13 @@ void ViewMapBuilder::ComputeEdgesVisibility(ViewMap *ioViewMap,
 static const uint gProgressBarMaxSteps = 10;
 static const uint gProgressBarMinSize = 2000;
 
-void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilon)
+void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap &ioViewMap, real epsilon)
 {
-  vector<ViewEdge *> &vedges = ioViewMap->ViewEdges();
+  vector<ViewEdge *> &vedges = ioViewMap.ViewEdges();
   bool progressBarDisplay = false;
   uint progressBarStep = 0;
   uint vEdgesSize = vedges.size();
-  uint fEdgesSize = ioViewMap->FEdges().size();
+  uint fEdgesSize = ioViewMap.FEdges().size();
 
   if (_pProgressBar != nullptr && fEdgesSize > gProgressBarMinSize) {
     uint progressBarSteps = min(gProgressBarMaxSteps, vEdgesSize);
@@ -1607,7 +1604,7 @@ void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilo
     set<ViewShape *> occluders;
     do {
       if (maxCard < qiMajority) {
-        tmpQI = ComputeRayCastingVisibility(fe, _Grid, epsilon, occluders, &aFace, timestamp++);
+        tmpQI = ComputeRayCastingVisibility(*fe, *_Grid, epsilon, occluders, &aFace, timestamp++);
 
 #if LOGGING
         if (_global.debug & blender::G_DEBUG_FREESTYLE) {
@@ -1629,7 +1626,7 @@ void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilo
       }
       else {
         // ARB: FindOccludee is redundant if ComputeRayCastingVisibility has been called
-        FindOccludee(fe, _Grid, epsilon, &aFace, timestamp++);
+        FindOccludee(*fe, *_Grid, epsilon, &aFace, timestamp++);
 #if LOGGING
         if (_global.debug & blender::G_DEBUG_FREESTYLE) {
           cout << "\tFEdge: occludee only (" << (aFace != nullptr ? "found" : "not found") << ")"
@@ -1686,8 +1683,8 @@ void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilo
       }
       else {
         vector<Polygon3r *>::iterator p = aFaces.begin();
-        WFace *wface = (WFace *)((*p)->userdata);
-        ViewShape *vshape = ioViewMap->viewShape(wface->GetVertex(0)->shape()->GetId());
+        WFace &wface = *(WFace *)((*p)->userdata);
+        ViewShape *vshape = ioViewMap.viewShape(wface.GetVertex(0)->shape()->GetId());
         ++p;
         (*ve)->setaShape(vshape);
       }
@@ -1704,13 +1701,13 @@ void ViewMapBuilder::ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilo
   }
 }
 
-void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real epsilon)
+void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap &ioViewMap, real epsilon)
 {
-  vector<ViewEdge *> &vedges = ioViewMap->ViewEdges();
+  vector<ViewEdge *> &vedges = ioViewMap.ViewEdges();
   bool progressBarDisplay = false;
   uint progressBarStep = 0;
   uint vEdgesSize = vedges.size();
-  uint fEdgesSize = ioViewMap->FEdges().size();
+  uint fEdgesSize = ioViewMap.FEdges().size();
 
   if (_pProgressBar != nullptr && fEdgesSize > gProgressBarMinSize) {
     uint progressBarSteps = min(gProgressBarMaxSteps, vEdgesSize);
@@ -1763,7 +1760,8 @@ void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real ep
     do {
       if (even_test) {
         if (maxCard < qiMajority) {
-          tmpQI = ComputeRayCastingVisibility(fe, _Grid, epsilon, occluders, &aFace, timestamp++);
+          tmpQI = ComputeRayCastingVisibility(
+              *fe, *_Grid, epsilon, occluders, &aFace, timestamp++);
 
           // ARB: This is an error condition, not an alert condition.
           // Some sort of recovery or abort is necessary.
@@ -1780,7 +1778,7 @@ void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real ep
         }
         else {
           // ARB: FindOccludee is redundant if ComputeRayCastingVisibility has been called
-          FindOccludee(fe, _Grid, epsilon, &aFace, timestamp++);
+          FindOccludee(*fe, *_Grid, epsilon, &aFace, timestamp++);
         }
 
         if (aFace) {
@@ -1804,13 +1802,13 @@ void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real ep
       }
       else {
         vector<Polygon3r *>::iterator p = aFaces.begin();
-        WFace *wface = (WFace *)((*p)->userdata);
-        ViewShape *vshape = ioViewMap->viewShape(wface->GetVertex(0)->shape()->GetId());
+        WFace &wface = *(WFace *)((*p)->userdata);
+        ViewShape *vshape = ioViewMap.viewShape(wface.GetVertex(0)->shape()->GetId());
         ++p;
 #if 0
         for (; p != pend; ++p) {
           WFace *f = (WFace *)((*p)->userdata);
-          ViewShape *vs = ioViewMap->viewShape(f->GetVertex(0)->shape()->GetId());
+          ViewShape *vs = ioViewMap.viewShape(f->GetVertex(0)->shape()->GetId());
           if (vs != vshape) {
             sameShape = false;
             break;
@@ -1837,13 +1835,13 @@ void ViewMapBuilder::ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real ep
   }
 }
 
-void ViewMapBuilder::ComputeVeryFastRayCastingVisibility(ViewMap *ioViewMap, real epsilon)
+void ViewMapBuilder::ComputeVeryFastRayCastingVisibility(ViewMap &ioViewMap, real epsilon)
 {
-  vector<ViewEdge *> &vedges = ioViewMap->ViewEdges();
+  vector<ViewEdge *> &vedges = ioViewMap.ViewEdges();
   bool progressBarDisplay = false;
   uint progressBarStep = 0;
   uint vEdgesSize = vedges.size();
-  uint fEdgesSize = ioViewMap->FEdges().size();
+  uint fEdgesSize = ioViewMap.FEdges().size();
 
   if (_pProgressBar != nullptr && fEdgesSize > gProgressBarMinSize) {
     uint progressBarSteps = min(gProgressBarMaxSteps, vEdgesSize);
@@ -1868,11 +1866,11 @@ void ViewMapBuilder::ComputeVeryFastRayCastingVisibility(ViewMap *ioViewMap, rea
     set<ViewShape *> occluders;
 
     fe = (*ve)->fedgeA();
-    qi = ComputeRayCastingVisibility(fe, _Grid, epsilon, occluders, &aFace, timestamp++);
+    qi = ComputeRayCastingVisibility(*fe, *_Grid, epsilon, occluders, &aFace, timestamp++);
     if (aFace) {
       fe->setaFace(*aFace);
-      WFace *wface = (WFace *)(aFace->userdata);
-      ViewShape *vshape = ioViewMap->viewShape(wface->GetVertex(0)->shape()->GetId());
+      WFace &wface = *(WFace *)(aFace->userdata);
+      ViewShape *vshape = ioViewMap.viewShape(wface.GetVertex(0)->shape()->GetId());
       (*ve)->setaShape(vshape);
     }
     else {
@@ -1891,35 +1889,35 @@ void ViewMapBuilder::ComputeVeryFastRayCastingVisibility(ViewMap *ioViewMap, rea
   }
 }
 
-void ViewMapBuilder::FindOccludee(FEdge *fe,
-                                  Grid *iGrid,
+void ViewMapBuilder::FindOccludee(FEdge &fe,
+                                  Grid &iGrid,
                                   real epsilon,
                                   Polygon3r **oaPolygon,
                                   uint timestamp,
                                   Vec3r &u,
-                                  Vec3r &A,
-                                  Vec3r &origin,
-                                  Vec3r &edgeDir,
-                                  vector<WVertex *> &faceVertices)
+                                  const Vec3r &A,
+                                  const Vec3r &origin,
+                                  const Vec3r &edgeDir,
+                                  vector<WVertex *> &faceVertices) const
 {
-  WFace *face = nullptr;
-  if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
-    face = (WFace *)fes->face();
+  const WFace *face = nullptr;
+  if (fe.isSmooth()) {
+    const FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(&fe);
+    face = (WFace *)fes.face();
   }
   OccludersSet occluders;
-  WFace *oface;
+  const WFace *oface;
   bool skipFace;
 
   WVertex::incoming_edge_iterator ie;
   OccludersSet::iterator p, pend;
 
   *oaPolygon = nullptr;
-  if (((fe)->getNature() & Nature::SILHOUETTE) || ((fe)->getNature() & Nature::BORDER)) {
+  if (((fe).getNature() & Nature::SILHOUETTE) || ((fe).getNature() & Nature::BORDER)) {
     occluders.clear();
     // we cast a ray from A in the same direction but looking behind
     Vec3r v(-u[0], -u[1], -u[2]);
-    iGrid->castInfiniteRay(A, v, occluders, timestamp);
+    iGrid.castInfiniteRay(A, v, occluders, timestamp);
 
     bool noIntersection = true;
     real mint = FLT_MAX;
@@ -1959,7 +1957,7 @@ void ViewMapBuilder::FindOccludee(FEdge *fe,
               continue;
             }
 
-            WFace *sface = (*ie)->GetbFace();
+            const WFace *sface = (*ie)->GetbFace();
             if (sface == oface) {
               skipFace = true;
               break;
@@ -1987,7 +1985,7 @@ void ViewMapBuilder::FindOccludee(FEdge *fe,
               *oaPolygon = (*p);
               mint = t;
               noIntersection = false;
-              fe->setOccludeeIntersection(Vec3r(A + t * v));
+              fe.setOccludeeIntersection(Vec3r(A + t * v));
             }
           }
         }
@@ -2001,15 +1999,15 @@ void ViewMapBuilder::FindOccludee(FEdge *fe,
 }
 
 void ViewMapBuilder::FindOccludee(
-    FEdge *fe, Grid *iGrid, real epsilon, Polygon3r **oaPolygon, uint timestamp)
+    FEdge &fe, Grid &iGrid, real epsilon, Polygon3r **oaPolygon, uint timestamp)
 {
   Vec3r A;
   Vec3r edgeDir;
   Vec3r origin;
-  A = Vec3r(((fe)->vertexA()->point3D() + (fe)->vertexB()->point3D()) / 2.0);
-  edgeDir = Vec3r((fe)->vertexB()->point3D() - (fe)->vertexA()->point3D());
+  A = Vec3r(((fe).vertexA()->point3D() + (fe).vertexB()->point3D()) / 2.0);
+  edgeDir = Vec3r((fe).vertexB()->point3D() - (fe).vertexA()->point3D());
   edgeDir.normalize();
-  origin = Vec3r((fe)->vertexA()->point3D());
+  origin = Vec3r((fe).vertexA()->point3D());
   Vec3r u;
   if (_orthographicProjection) {
     u = Vec3r(0.0, 0.0, _viewpoint.z() - A.z());
@@ -2018,17 +2016,17 @@ void ViewMapBuilder::FindOccludee(
     u = Vec3r(_viewpoint - A);
   }
   u.normalize();
-  if (A < iGrid->getOrigin()) {
-    cerr << "Warning: point is out of the grid for fedge " << fe->getId().getFirst() << "-"
-         << fe->getId().getSecond() << endl;
+  if (A < iGrid.getOrigin()) {
+    cerr << "Warning: point is out of the grid for fedge " << fe.getId().getFirst() << "-"
+         << fe.getId().getSecond() << endl;
   }
 
   vector<WVertex *> faceVertices;
 
   WFace *face = nullptr;
-  if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
-    face = (WFace *)fes->face();
+  if (fe.isSmooth()) {
+    const FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(&fe);
+    face = (WFace *)fes.face();
   }
   if (face) {
     face->RetrieveVertexList(faceVertices);
@@ -2037,8 +2035,8 @@ void ViewMapBuilder::FindOccludee(
   FindOccludee(fe, iGrid, epsilon, oaPolygon, timestamp, u, A, origin, edgeDir, faceVertices);
 }
 
-int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
-                                                Grid *iGrid,
+int ViewMapBuilder::ComputeRayCastingVisibility(FEdge &fe,
+                                                Grid &iGrid,
                                                 real epsilon,
                                                 set<ViewShape *> &oOccluders,
                                                 Polygon3r **oaPolygon,
@@ -2051,32 +2049,32 @@ int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
   Vec3r edgeDir;
   Vec3r origin;
 
-  center = fe->center3d();
-  edgeDir = Vec3r(fe->vertexB()->point3D() - fe->vertexA()->point3D());
+  center = fe.center3d();
+  edgeDir = Vec3r(fe.vertexB()->point3D() - fe.vertexA()->point3D());
   edgeDir.normalize();
-  origin = Vec3r(fe->vertexA()->point3D());
+  origin = Vec3r(fe.vertexA()->point3D());
   // Is the edge outside the view frustum ?
-  Vec3r gridOrigin(iGrid->getOrigin());
-  Vec3r gridExtremity(iGrid->getOrigin() + iGrid->gridSize());
+  Vec3r gridOrigin(iGrid.getOrigin());
+  Vec3r gridExtremity(iGrid.getOrigin() + iGrid.gridSize());
 
   if ((center.x() < gridOrigin.x()) || (center.y() < gridOrigin.y()) ||
       (center.z() < gridOrigin.z()) || (center.x() > gridExtremity.x()) ||
       (center.y() > gridExtremity.y()) || (center.z() > gridExtremity.z()))
   {
-    cerr << "Warning: point is out of the grid for fedge " << fe->getId() << endl;
+    cerr << "Warning: point is out of the grid for fedge " << fe.getId() << endl;
     // return 0;
   }
 
 #if 0
-  Vec3r A(fe->vertexA()->point2d());
-  Vec3r B(fe->vertexB()->point2d());
+  Vec3r A(fe.vertexA()->point2d());
+  Vec3r B(fe.vertexB()->point2d());
   int viewport[4];
   SilhouetteGeomEngine::retrieveViewport(viewport);
   if ((A.x() < viewport[0]) || (A.x() > viewport[2]) || (A.y() < viewport[1]) ||
       (A.y() > viewport[3]) || (B.x() < viewport[0]) || (B.x() > viewport[2]) ||
       (B.y() < viewport[1]) || (B.y() > viewport[3]))
   {
-    cerr << "Warning: point is out of the grid for fedge " << fe->getId() << endl;
+    cerr << "Warning: point is out of the grid for fedge " << fe.getId() << endl;
     // return 0;
   }
 #endif
@@ -2093,23 +2091,23 @@ int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
   u.normalize();
 #if 0
   if (_global.debug & blender::G_DEBUG_FREESTYLE) {
-    cout << "grid origin " << iGrid->getOrigin().x() << "," << iGrid->getOrigin().y() << ","
-         << iGrid->getOrigin().z() << endl;
+    cout << "grid origin " << iGrid.getOrigin().x() << "," << iGrid.getOrigin().y() << ","
+         << iGrid.getOrigin().z() << endl;
     cout << "center " << center.x() << "," << center.y() << "," << center.z() << endl;
   }
 #endif
 
-  iGrid->castRay(center, vp, occluders, timestamp);
+  iGrid.castRay(center, vp, occluders, timestamp);
 
   WFace *face = nullptr;
-  if (fe->isSmooth()) {
-    FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
-    face = (WFace *)fes->face();
+  if (fe.isSmooth()) {
+    const FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(&fe);
+    face = (WFace *)fes.face();
   }
   vector<WVertex *> faceVertices;
   WVertex::incoming_edge_iterator ie;
 
-  WFace *oface;
+  const WFace *oface;
   bool skipFace;
   OccludersSet::iterator p, pend;
   if (face) {
@@ -2173,7 +2171,7 @@ int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
             continue;
           }
 
-          WFace *sface = (*ie)->GetbFace();
+          const WFace *sface = (*ie)->GetbFace();
           // WFace *sfacea = (*ie)->GetaFace();
           // if ((sface == oface) || (sfacea == oface)) {
           if (sface == oface) {
@@ -2226,8 +2224,8 @@ int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
             cout << "\t\tIs occluder" << endl;
           }
 #endif
-          WFace *f = (WFace *)((*p)->userdata);
-          ViewShape *vshape = _ViewMap->viewShape(f->GetVertex(0)->shape()->GetId());
+          WFace &f = *(WFace *)((*p)->userdata);
+          ViewShape *vshape = _ViewMap->viewShape(f.GetVertex(0)->shape()->GetId());
           oOccluders.insert(vshape);
           ++qi;
           if (!_EnableQI) {
@@ -2244,7 +2242,7 @@ int ViewMapBuilder::ComputeRayCastingVisibility(FEdge *fe,
   return qi;
 }
 
-void ViewMapBuilder::ComputeIntersections(ViewMap *ioViewMap,
+void ViewMapBuilder::ComputeIntersections(ViewMap &ioViewMap,
                                           intersection_algo iAlgo,
                                           real epsilon)
 {
@@ -2257,7 +2255,7 @@ void ViewMapBuilder::ComputeIntersections(ViewMap *ioViewMap,
   }
 #if 0
   if (_global.debug & blender::G_DEBUG_FREESTYLE) {
-    ViewMap::viewvertices_container &vvertices = ioViewMap->ViewVertices();
+    ViewMap::viewvertices_container &vvertices = ioViewMap.ViewVertices();
     for (ViewMap::viewvertices_container::iterator vv = vvertices.begin(), vvend = vvertices.end();
          vv != vvend;
          ++vv)
@@ -2283,7 +2281,7 @@ struct less_SVertex2D {
     epsilon = eps;
   }
 
-  bool operator()(SVertex *x, SVertex *y)
+  bool operator()(const SVertex *x, const SVertex *y) const
   {
     Vec3r A = x->point2D();
     Vec3r B = y->point2D();
@@ -2325,12 +2323,12 @@ struct less_Intersection {
 };
 
 struct silhouette_binary_rule : public binary_rule<segment, segment> {
-  bool operator()(segment &s1, segment &s2) override
+  bool operator()(segment &s1, segment &s2) const override
   {
-    FEdge *f1 = s1.edge();
-    FEdge *f2 = s2.edge();
+    const FEdge &f1 = *s1.edge();
+    const FEdge *f2 = s2.edge();
 
-    if (!(((f1)->getNature() & Nature::SILHOUETTE) || ((f1)->getNature() & Nature::BORDER)) &&
+    if (!(((f1).getNature() & Nature::SILHOUETTE) || ((f1).getNature() & Nature::BORDER)) &&
         !(((f2)->getNature() & Nature::SILHOUETTE) || ((f2)->getNature() & Nature::BORDER)))
     {
       return false;
@@ -2340,15 +2338,15 @@ struct silhouette_binary_rule : public binary_rule<segment, segment> {
   }
 };
 
-void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsilon)
+void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap &ioViewMap, real epsilon)
 {
-  vector<SVertex *> &svertices = ioViewMap->SVertices();
+  vector<SVertex *> &svertices = ioViewMap.SVertices();
   bool progressBarDisplay = false;
   uint sVerticesSize = svertices.size();
-  uint fEdgesSize = ioViewMap->FEdges().size();
+  uint fEdgesSize = ioViewMap.FEdges().size();
 #if 0
   if (_global.debug & blender::G_DEBUG_FREESTYLE) {
-    ViewMap::fedges_container &fedges = ioViewMap->FEdges();
+    ViewMap::fedges_container &fedges = ioViewMap.FEdges();
     for (ViewMap::fedges_container::const_iterator f = fedges.begin(), end = fedges.end();
          f != end;
          ++f)
@@ -2375,7 +2373,7 @@ void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsi
 
   SweepLine<FEdge *, Vec3r> SL;
 
-  vector<FEdge *> &ioEdges = ioViewMap->FEdges();
+  vector<FEdge *> &ioEdges = ioViewMap.FEdges();
 
   vector<segment *> segments;
 
@@ -2446,43 +2444,43 @@ void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsi
   // create a view vertex for each intersection and linked this one with the intersection object
   vector<intersection *>::iterator i, iend;
   for (i = intersections.begin(), iend = intersections.end(); i != iend; i++) {
-    FEdge *fA = (*i)->EdgeA->edge();
-    FEdge *fB = (*i)->EdgeB->edge();
+    FEdge &fA = *(*i)->EdgeA->edge();
+    FEdge &fB = *(*i)->EdgeB->edge();
 
-    Vec3r A1 = fA->vertexA()->point3D();
-    Vec3r A2 = fA->vertexB()->point3D();
-    Vec3r B1 = fB->vertexA()->point3D();
-    Vec3r B2 = fB->vertexB()->point3D();
+    Vec3r A1 = fA.vertexA()->point3D();
+    Vec3r A2 = fA.vertexB()->point3D();
+    Vec3r B1 = fB.vertexA()->point3D();
+    Vec3r B2 = fB.vertexB()->point3D();
 
-    Vec3r a1 = fA->vertexA()->point2D();
-    Vec3r a2 = fA->vertexB()->point2D();
-    Vec3r b1 = fB->vertexA()->point2D();
-    Vec3r b2 = fB->vertexB()->point2D();
+    Vec3r a1 = fA.vertexA()->point2D();
+    Vec3r a2 = fA.vertexB()->point2D();
+    Vec3r b1 = fB.vertexA()->point2D();
+    Vec3r b2 = fB.vertexB()->point2D();
 
     real ta = (*i)->tA;
     real tb = (*i)->tB;
 
     if ((ta < -epsilon) || (ta > 1 + epsilon)) {
-      cerr << "Warning: 2D intersection out of range for edge " << fA->vertexA()->getId() << " - "
-           << fA->vertexB()->getId() << endl;
+      cerr << "Warning: 2D intersection out of range for edge " << fA.vertexA()->getId() << " - "
+           << fA.vertexB()->getId() << endl;
     }
 
     if ((tb < -epsilon) || (tb > 1 + epsilon)) {
-      cerr << "Warning: 2D intersection out of range for edge " << fB->vertexA()->getId() << " - "
-           << fB->vertexB()->getId() << endl;
+      cerr << "Warning: 2D intersection out of range for edge " << fB.vertexA()->getId() << " - "
+           << fB.vertexB()->getId() << endl;
     }
 
-    real Ta = SilhouetteGeomEngine::ImageToWorldParameter(fA, ta);
-    real Tb = SilhouetteGeomEngine::ImageToWorldParameter(fB, tb);
+    real Ta = SilhouetteGeomEngine::ImageToWorldParameter(&fA, ta);
+    real Tb = SilhouetteGeomEngine::ImageToWorldParameter(&fB, tb);
 
     if ((Ta < -epsilon) || (Ta > 1 + epsilon)) {
-      cerr << "Warning: 3D intersection out of range for edge " << fA->vertexA()->getId() << " - "
-           << fA->vertexB()->getId() << endl;
+      cerr << "Warning: 3D intersection out of range for edge " << fA.vertexA()->getId() << " - "
+           << fA.vertexB()->getId() << endl;
     }
 
     if ((Tb < -epsilon) || (Tb > 1 + epsilon)) {
-      cerr << "Warning: 3D intersection out of range for edge " << fB->vertexA()->getId() << " - "
-           << fB->vertexB()->getId() << endl;
+      cerr << "Warning: 3D intersection out of range for edge " << fB.vertexA()->getId() << " - "
+           << fB.vertexB()->getId() << endl;
     }
 
 #if 0
@@ -2506,15 +2504,15 @@ void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsi
     }
 #endif
 
-    TVertex *tvertex = ioViewMap->CreateTVertex(Vec3r(A1 + Ta * (A2 - A1)),
-                                                Vec3r(a1 + ta * (a2 - a1)),
-                                                fA,
-                                                Vec3r(B1 + Tb * (B2 - B1)),
-                                                Vec3r(b1 + tb * (b2 - b1)),
-                                                fB,
-                                                id);
+    TVertex &tvertex = ioViewMap.CreateTVertex(Vec3r(A1 + Ta * (A2 - A1)),
+                                               Vec3r(a1 + ta * (a2 - a1)),
+                                               fA,
+                                               Vec3r(B1 + Tb * (B2 - B1)),
+                                               Vec3r(b1 + tb * (b2 - b1)),
+                                               fB,
+                                               id);
 
-    (*i)->userdata = tvertex;
+    (*i)->userdata = &tvertex;
     ++id;
   }
 
@@ -2540,9 +2538,9 @@ void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsi
     newEdges.clear();
     newVEdges.clear();
 
-    FEdge *fedge = (*s)->edge();
-    ViewEdge *vEdge = fedge->viewedge();
-    ViewShape *shape = vEdge->viewShape();
+    FEdge &fedge = *(*s)->edge();
+    ViewEdge &vEdge = *fedge.viewedge();
+    ViewShape &shape = *vEdge.viewShape();
 
     vector<intersection *> &eIntersections = (*s)->intersections();
     // we first need to sort these intersections from farther to closer to A
@@ -2551,7 +2549,7 @@ void ViewMapBuilder::ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsi
       edgeVVertices.push_back((TVertex *)(*i)->userdata);
     }
 
-    shape->SplitEdge(fedge, edgeVVertices, ioViewMap->FEdges(), ioViewMap->ViewEdges());
+    shape.SplitEdge(fedge, edgeVVertices, ioViewMap.FEdges(), ioViewMap.ViewEdges());
 
     if (progressBarDisplay) {
       counter--;

@@ -69,20 +69,20 @@ ListBaseT<TreeElement> TreeDisplayLibraries::build_tree(const TreeSourceData &so
       continue;
     }
 
-    TreeStoreElem *tselem = TREESTORE(ten);
-    Library *lib = id_cast<Library *>(tselem->id);
+    TreeStoreElem &tselem = *TREESTORE(ten);
+    Library *lib = id_cast<Library *>(tselem.id);
     BLI_assert(!lib || (GS(lib->id.name) == ID_LI));
     if (!lib || !(lib->runtime->parent || lib->archive_parent_library)) {
       continue;
     }
 
     /* A library with a non-null `parent` is always strictly indirectly linked. */
-    TreeElement *parent = reinterpret_cast<TreeElement *>(
+    TreeElement &parent = *reinterpret_cast<TreeElement *>(
         (lib->archive_parent_library ? lib->archive_parent_library : lib->runtime->parent)
             ->id.newid);
     BLI_remlink(&tree, ten);
-    BLI_addtail(&parent->subtree, ten);
-    ten->parent = parent;
+    BLI_addtail(&parent.subtree, ten);
+    ten->parent = &parent;
   }
   /* restore newid pointers */
   for (ID *library_id : List<ID>(source_data.bmain->libraries)) {
@@ -112,7 +112,7 @@ TreeElement *TreeDisplayLibraries::add_library_contents(Main &mainvar,
       continue;
     }
 
-    ID *id = lbarray[a]->first();
+    const ID *id = lbarray[a]->first();
     const bool is_library = (GS(id->name) == ID_LI) && (lib != nullptr);
 
     /* Don't show deprecated types. */
@@ -121,7 +121,7 @@ TreeElement *TreeDisplayLibraries::add_library_contents(Main &mainvar,
     }
 
     /* check if there's data in current lib */
-    for (ID *id_iter : List<ID>(lbarray[a])) {
+    for (const ID *id_iter : List<ID>(lbarray[a])) {
       if (id_iter->lib == lib) {
         id = id_iter;
         break;
@@ -190,10 +190,10 @@ bool TreeDisplayLibraries::library_id_filter_poll(const Library *lib, ID *id) co
   if (id_filter_get() == ID_GR) {
     /* Don't show child collections of non-scene master collection,
      * they are already shown as children. */
-    Collection *collection = id_cast<Collection *>(id);
+    Collection &collection = *id_cast<Collection *>(id);
     bool has_non_scene_parent = false;
 
-    for (CollectionParent *cparent : List<CollectionParent>(collection->runtime->parents)) {
+    for (const CollectionParent *cparent : List<CollectionParent>(collection.runtime->parents)) {
       if (!(cparent->collection->flag & COLLECTION_IS_MASTER)) {
         has_non_scene_parent = true;
       }

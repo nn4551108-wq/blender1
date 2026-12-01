@@ -47,7 +47,7 @@ class GHOST_WindowX11 : public GHOST_Window {
    * \param context_params: Parameters to use when initializing the context.
    * \param preferred_device: Preferred device to use when new device will be created.
    */
-  GHOST_WindowX11(GHOST_SystemX11 *system,
+  GHOST_WindowX11(GHOST_SystemX11 &system,
                   Display *display,
                   const char *title,
                   int32_t left,
@@ -55,7 +55,7 @@ class GHOST_WindowX11 : public GHOST_Window {
                   uint32_t width,
                   uint32_t height,
                   GHOST_TWindowState state,
-                  GHOST_WindowX11 *parent_window,
+                  const GHOST_WindowX11 *parent_window,
                   GHOST_TDrawingContextType type,
                   const bool is_dialog,
                   const GHOST_ContextParams &context_params,
@@ -116,7 +116,7 @@ class GHOST_WindowX11 : public GHOST_Window {
   /**
    * Return a handle to the x11 window type.
    */
-  Window getXWindow();
+  Window getXWindow() const;
 
   GHOST_TabletData &GetTabletData()
   {
@@ -151,7 +151,7 @@ class GHOST_WindowX11 : public GHOST_Window {
   bool post_init_;
   GHOST_TWindowState post_state_;
 
-  GHOST_TSuccess setDialogHints(GHOST_WindowX11 *parent_window);
+  GHOST_TSuccess setDialogHints(const GHOST_WindowX11 &parent_window);
 
   uint16_t getDPIHint() override;
 

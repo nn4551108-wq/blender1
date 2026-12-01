@@ -85,13 +85,13 @@ class ParamHandle {
  *
  * \{ */
 
-void uv_parametrizer_aspect_ratio(ParamHandle *handle, float aspect_y);
+void uv_parametrizer_aspect_ratio(ParamHandle &handle, float aspect_y);
 
-void uv_prepare_pin_index(ParamHandle *handle, const int bmvertindex, const float uv[2]);
+void uv_prepare_pin_index(ParamHandle &handle, const int bmvertindex, const float uv[2]);
 
-ParamKey uv_find_pin_index(ParamHandle *handle, const int bmvertindex, const float uv[2]);
+ParamKey uv_find_pin_index(const ParamHandle &handle, const int bmvertindex, const float uv[2]);
 
-void uv_parametrizer_face_add(ParamHandle *handle,
+void uv_parametrizer_face_add(ParamHandle &handle,
                               const ParamKey key,
                               const int nverts,
                               const ParamKey *vkeys,
@@ -101,9 +101,9 @@ void uv_parametrizer_face_add(ParamHandle *handle,
                               const bool *pin,
                               const bool *select);
 
-void uv_parametrizer_edge_set_seam(ParamHandle *phandle, const ParamKey *vkeys);
+void uv_parametrizer_edge_set_seam(ParamHandle &phandle, const ParamKey *vkeys);
 
-void uv_parametrizer_construct_end(ParamHandle *phandle,
+void uv_parametrizer_construct_end(ParamHandle &phandle,
                                    bool fill_holes,
                                    bool topology_from_uvs,
                                    int *r_count_failed = nullptr);
@@ -125,17 +125,17 @@ struct ParamSlimOptions {
   bool skip_init = false;
 };
 
-void uv_parametrizer_slim_solve(ParamHandle *phandle,
-                                const ParamSlimOptions *slim_options,
+void uv_parametrizer_slim_solve(ParamHandle &phandle,
+                                const ParamSlimOptions &slim_options,
                                 bool use_original_bounds,
                                 int *count_changed,
                                 int *count_failed);
 
-void uv_parametrizer_slim_live_begin(ParamHandle *phandle, const ParamSlimOptions *slim_options);
-void uv_parametrizer_slim_live_solve_iteration(ParamHandle *phandle);
-void uv_parametrizer_slim_live_end(ParamHandle *phandle);
-void uv_parametrizer_slim_stretch_iteration(ParamHandle *phandle, float blend);
-bool uv_parametrizer_is_slim(const ParamHandle *phandle);
+void uv_parametrizer_slim_live_begin(ParamHandle &phandle, const ParamSlimOptions &slim_options);
+void uv_parametrizer_slim_live_solve_iteration(ParamHandle &phandle);
+void uv_parametrizer_slim_live_end(ParamHandle &phandle);
+void uv_parametrizer_slim_stretch_iteration(ParamHandle &phandle, float blend);
+bool uv_parametrizer_is_slim(const ParamHandle &phandle);
 
 /** \} */
 
@@ -152,12 +152,12 @@ bool uv_parametrizer_is_slim(const ParamHandle *phandle);
  *
  * \{ */
 
-void uv_parametrizer_lscm_begin(ParamHandle *handle,
+void uv_parametrizer_lscm_begin(ParamHandle &handle,
                                 bool live,
                                 bool abf,
                                 bool use_original_bounds);
-void uv_parametrizer_lscm_solve(ParamHandle *handle, int *count_changed, int *count_failed);
-void uv_parametrizer_lscm_end(ParamHandle *handle);
+void uv_parametrizer_lscm_solve(ParamHandle &handle, int *count_changed, int *count_failed);
+void uv_parametrizer_lscm_end(ParamHandle &handle);
 
 /** \} */
 
@@ -165,10 +165,10 @@ void uv_parametrizer_lscm_end(ParamHandle *handle);
 /** \name Stretch
  * \{ */
 
-void uv_parametrizer_stretch_begin(ParamHandle *handle);
-void uv_parametrizer_stretch_blend(ParamHandle *handle, float blend);
-void uv_parametrizer_stretch_iter(ParamHandle *handle);
-void uv_parametrizer_stretch_end(ParamHandle *handle);
+void uv_parametrizer_stretch_begin(ParamHandle &handle);
+void uv_parametrizer_stretch_blend(ParamHandle &handle, float blend);
+void uv_parametrizer_stretch_iter(ParamHandle &handle);
+void uv_parametrizer_stretch_end(ParamHandle &handle);
 
 /** \} */
 
@@ -176,7 +176,7 @@ void uv_parametrizer_stretch_end(ParamHandle *handle);
 /** \name Packing
  * \{ */
 
-void uv_parametrizer_pack(ParamHandle *handle, const UVPackIsland_Params &params);
+void uv_parametrizer_pack(ParamHandle &handle, const UVPackIsland_Params &params);
 
 /** \} */
 
@@ -184,7 +184,7 @@ void uv_parametrizer_pack(ParamHandle *handle, const UVPackIsland_Params &params
 /** \name Original Bounds
  * \{ */
 
-void uv_parametrizer_original_bounds(ParamHandle *phandle);
+void uv_parametrizer_original_bounds(ParamHandle &phandle);
 
 /** \} */
 
@@ -192,7 +192,7 @@ void uv_parametrizer_original_bounds(ParamHandle *phandle);
 /** \name Average area for all charts
  * \{ */
 
-void uv_parametrizer_average(ParamHandle *handle, bool ignore_pinned, bool scale_uv, bool shear);
+void uv_parametrizer_average(ParamHandle &handle, bool ignore_pinned, bool scale_uv, bool shear);
 
 /** \} */
 
@@ -200,8 +200,8 @@ void uv_parametrizer_average(ParamHandle *handle, bool ignore_pinned, bool scale
 /** \name Flushing
  * \{ */
 
-void uv_parametrizer_flush(ParamHandle *handle);
-void uv_parametrizer_flush_restore(ParamHandle *handle);
+void uv_parametrizer_flush(ParamHandle &handle);
+void uv_parametrizer_flush_restore(ParamHandle &handle);
 
 /** \} */
 

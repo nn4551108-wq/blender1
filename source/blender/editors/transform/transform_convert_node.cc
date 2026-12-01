@@ -105,8 +105,8 @@ static bool transform_tied_to_other_node(bNode *node, VectorSet<bNode *> transfo
 {
   /* Check for frame nodes that adjust their size based on the contained child nodes. */
   if (node->is_frame()) {
-    const NodeFrame *data = static_cast<const NodeFrame *>(node->storage);
-    const bool shrinking = data->flag & NODE_FRAME_SHRINK;
+    const NodeFrame &data = *static_cast<const NodeFrame *>(node->storage);
+    const bool shrinking = data.flag & NODE_FRAME_SHRINK;
     const bool is_parent = !node->direct_children_in_frame().is_empty();
 
     if (is_parent && shrinking) {
@@ -116,8 +116,8 @@ static bool transform_tied_to_other_node(bNode *node, VectorSet<bNode *> transfo
 
   /* Now check for child nodes of manually resized frames. */
   while ((node = node->parent)) {
-    const NodeFrame *parent_data = static_cast<const NodeFrame *>(node->storage);
-    const bool parent_shrinking = parent_data->flag & NODE_FRAME_SHRINK;
+    const NodeFrame &parent_data = *static_cast<const NodeFrame *>(node->storage);
+    const bool parent_shrinking = parent_data.flag & NODE_FRAME_SHRINK;
     const bool parent_transformed = transformed_nodes.contains(node);
 
     if (parent_transformed && !parent_shrinking) {
@@ -133,7 +133,7 @@ static VectorSet<bNode *> get_transformed_nodes(bNodeTree &node_tree)
   VectorSet<bNode *> nodes = node_tree.all_nodes();
 
   /* Keep only nodes that are selected or inside a frame that is selected. */
-  nodes.remove_if([&](bNode *node) {
+  nodes.remove_if([&](const bNode *node) {
     const bool node_selected = node->is_selected();
     const bool parent_selected = is_node_parent_select(node);
     return (!node_selected && !parent_selected);
@@ -147,39 +147,39 @@ static VectorSet<bNode *> get_transformed_nodes(bNodeTree &node_tree)
 
 static void createTransNodeData(bContext * /*C*/, TransInfo *t)
 {
-  SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
-  bNodeTree *node_tree = snode->edittree;
+  SpaceNode &snode = *t->area->spacedata.first_as<SpaceNode>();
+  bNodeTree *node_tree = snode.edittree;
   if (!node_tree) {
     return;
   }
 
   /* Custom data to enable edge panning during the node transform. */
-  TransCustomDataNode *customdata = MEM_new<TransCustomDataNode>(__func__);
+  TransCustomDataNode &customdata = *MEM_new<TransCustomDataNode>(__func__);
   view2d_edge_pan_init(t->context,
-                       &customdata->edgepan_data,
+                       &customdata.edgepan_data,
                        NODE_EDGE_PAN_INSIDE_PAD,
                        NODE_EDGE_PAN_OUTSIDE_PAD,
                        NODE_EDGE_PAN_SPEED_RAMP,
                        NODE_EDGE_PAN_MAX_SPEED,
                        NODE_EDGE_PAN_DELAY,
                        NODE_EDGE_PAN_ZOOM_INFLUENCE);
-  customdata->viewrect_prev = customdata->edgepan_data.initial_rect;
-  customdata->is_new_node = t->remove_on_cancel;
+  customdata.viewrect_prev = customdata.edgepan_data.initial_rect;
+  customdata.is_new_node = t->remove_on_cancel;
 
   if (t->region) {
     space_node::node_insert_on_link_flags_set(
-        *snode, *t->region, t->modifiers & MOD_NODE_ATTACH, customdata->is_new_node);
-    space_node::node_insert_on_frame_flag_set(*snode, *t->region, int2(t->mval));
+        snode, *t->region, t->modifiers & MOD_NODE_ATTACH, customdata.is_new_node);
+    space_node::node_insert_on_frame_flag_set(snode, *t->region, int2(t->mval));
   }
 
-  t->custom.type.data = customdata;
+  t->custom.type.data = &customdata;
   t->custom.type.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
-    TransCustomDataNode *data = static_cast<TransCustomDataNode *>(custom_data->data);
+    const TransCustomDataNode *data = static_cast<TransCustomDataNode *>(custom_data->data);
     MEM_delete(data);
     custom_data->data = nullptr;
   };
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* Nodes don't support proportional editing and probably never will. */
   t->flag = t->flag & ~T_PROP_EDIT_ALL;
@@ -189,12 +189,12 @@ static void createTransNodeData(bContext * /*C*/, TransInfo *t)
     return;
   }
 
-  tc->data_len = nodes.size();
-  tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, __func__);
-  tc->data_2d = MEM_new_array_zeroed<TransData2D>(tc->data_len, __func__);
+  tc.data_len = nodes.size();
+  tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, __func__);
+  tc.data_2d = MEM_new_array_zeroed<TransData2D>(tc.data_len, __func__);
 
   for (const int i : nodes.index_range()) {
-    create_transform_data_for_node(tc->data[i], tc->data_2d[i], *nodes[i], UI_SCALE_FAC);
+    create_transform_data_for_node(tc.data[i], tc.data_2d[i], *nodes[i], UI_SCALE_FAC);
   }
 }
 
@@ -206,7 +206,7 @@ static void createTransNodeData(bContext * /*C*/, TransInfo *t)
 
 static void node_snap_grid_apply(TransInfo *t)
 {
-  if (!(transform_snap_is_active(t) &&
+  if (!(transform_snap_is_active(*t) &&
         (t->tsnap.mode & (SCE_SNAP_TO_INCREMENT | SCE_SNAP_TO_GRID))))
   {
     return;
@@ -252,7 +252,7 @@ static void node_snap_grid_apply(TransInfo *t)
   }
 }
 
-static void move_child_nodes(bNode &node, const float2 &delta)
+static void move_child_nodes(const bNode &node, const float2 &delta)
 {
   for (bNode *child : node.direct_children_in_frame()) {
     child->location[0] += delta.x;
@@ -265,7 +265,7 @@ static void move_child_nodes(bNode &node, const float2 &delta)
 
 static bool has_selected_parent(const bNode &node)
 {
-  for (bNode *parent = node.parent; parent; parent = parent->parent) {
+  for (const bNode *parent = node.parent; parent; parent = parent->parent) {
     if (parent->is_selected()) {
       return true;
     }
@@ -282,7 +282,7 @@ static void flushTransNodes(TransInfo *t)
 
   if (t->options & CTX_VIEW2D_EDGE_PAN) {
     if (t->state == TRANS_CANCEL) {
-      view2d_edge_pan_cancel(t->context, &customdata->edgepan_data);
+      view2d_edge_pan_cancel(t->context, customdata->edgepan_data);
     }
     else if (t->region) {
       /* Edge panning functions expect window coordinates, mval is relative to region. */
@@ -296,12 +296,11 @@ static void flushTransNodes(TransInfo *t)
 
   float offset[2] = {0.0f, 0.0f};
   if (t->state != TRANS_CANCEL) {
-    if (t->region &&
-        !BLI_rctf_compare(&customdata->viewrect_prev, &t->region->v2d.cur, FLT_EPSILON))
+    if (t->region && !BLI_rctf_compare(customdata->viewrect_prev, t->region->v2d.cur, FLT_EPSILON))
     {
       /* Additional offset due to change in view2D rect. */
-      BLI_rctf_transform_pt_v(&t->region->v2d.cur, &customdata->viewrect_prev, offset, offset);
-      transformViewUpdate(t);
+      BLI_rctf_transform_pt_v(t->region->v2d.cur, customdata->viewrect_prev, offset, offset);
+      transformViewUpdate(*t);
       customdata->viewrect_prev = t->region->v2d.cur;
     }
   }
@@ -338,22 +337,22 @@ static void flushTransNodes(TransInfo *t)
 
     /* Flush to 2d vector from internally used 3d vector. */
     for (int i = 0; i < tc->data_len; i++) {
-      TransData *td = &tc->data[i];
-      TransData2D *td2d = &tc->data_2d[i];
-      bNode *node = static_cast<bNode *>(td->extra);
+      TransData &td = tc->data[i];
+      const TransData2D &td2d = tc->data_2d[i];
+      bNode &node = *static_cast<bNode *>(td.extra);
 
-      float2 loc = float2(td2d->loc) + offset;
+      float2 loc = float2(td2d.loc) + offset;
 
       /* Weirdo - but the node system is a mix of free 2d elements and DPI sensitive UI. */
       loc /= dpi_fac;
 
-      if (node->is_frame()) {
-        const float2 delta = loc - float2(node->location);
-        move_child_nodes(*node, delta);
+      if (node.is_frame()) {
+        const float2 delta = loc - float2(node.location);
+        move_child_nodes(node, delta);
       }
 
-      node->location[0] = loc.x;
-      node->location[1] = loc.y;
+      node.location[0] = loc.x;
+      node.location[1] = loc.y;
     }
 
     /* Handle intersection with noodles. */
@@ -376,8 +375,8 @@ static void flushTransNodes(TransInfo *t)
 static void special_aftertrans_update__node(bContext *C, TransInfo *t)
 {
   Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
-  bNodeTree *ntree = snode->edittree;
+  SpaceNode &snode = *t->area->spacedata.first_as<SpaceNode>();
+  bNodeTree *ntree = snode.edittree;
   const TransCustomDataNode &customdata = *static_cast<TransCustomDataNode *>(t->custom.type.data);
 
   const bool canceled = (t->state == TRANS_CANCEL);
@@ -400,20 +399,20 @@ static void special_aftertrans_update__node(bContext *C, TransInfo *t)
   }
 
   if (!canceled) {
-    ED_node_post_apply_transform(C, snode->edittree);
+    ED_node_post_apply_transform(C, snode.edittree);
     if (t->modifiers & MOD_NODE_ATTACH) {
-      space_node::node_insert_on_link_flags(*bmain, *snode, customdata.is_new_node);
+      space_node::node_insert_on_link_flags(*bmain, snode, customdata.is_new_node);
     }
   }
 
   space_node::node_insert_on_link_flags_clear(*ntree);
-  space_node::node_insert_on_frame_flag_clear(*snode);
+  space_node::node_insert_on_frame_flag_clear(snode);
 
   wmOperatorType *ot = WM_operatortype_find("NODE_OT_insert_offset", true);
   BLI_assert(ot);
-  PointerRNA ptr = WM_operator_properties_create_ptr(ot);
-  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
-  WM_operator_properties_free(&ptr);
+  PointerRNA ptr = WM_operator_properties_create_ptr(*ot);
+  WM_operator_name_call_ptr(*C, *ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
+  WM_operator_properties_free(ptr);
 }
 
 /** \} */

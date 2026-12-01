@@ -41,14 +41,14 @@ inline void PatchMap::QuadNode::SetChild(int quadrant, int index, bool isLeaf)
   children[quadrant].index = index;
 }
 
-inline void PatchMap::assignRootNode(QuadNode *node, int index)
+inline void PatchMap::assignRootNode(QuadNode &node, int index) const
 {
 
   //  Assign the given index to all children of the node (all leaves)
-  node->SetChildren(index);
+  node.SetChildren(index);
 }
 
-inline PatchMap::QuadNode *PatchMap::assignLeafOrChildNode(QuadNode *node,
+inline PatchMap::QuadNode &PatchMap::assignLeafOrChildNode(QuadNode &node,
                                                            bool isLeaf,
                                                            int quadrant,
                                                            int index)
@@ -58,17 +58,17 @@ inline PatchMap::QuadNode *PatchMap::assignLeafOrChildNode(QuadNode *node,
   //  the node -- creating/assigning a new child node if needed
 
   if (isLeaf) {
-    node->SetChild(quadrant, index, true);
+    node.SetChild(quadrant, index, true);
     return node;
   }
-  if (node->children[quadrant].isSet) {
-    return &_quadtree[node->children[quadrant].index];
+  if (node.children[quadrant].isSet) {
+    return _quadtree[node.children[quadrant].index];
   }
 
   int newChildNodeIndex = (int)_quadtree.size();
   _quadtree.emplace_back();
-  node->SetChild(quadrant, newChildNodeIndex, false);
-  return &_quadtree[newChildNodeIndex];
+  node.SetChild(quadrant, newChildNodeIndex, false);
+  return _quadtree[newChildNodeIndex];
 }
 
 //
@@ -150,7 +150,7 @@ void PatchMap::initializeQuadtree(PatchTable const &patchTable)
     QuadNode *node = &_quadtree[param.GetFaceId() - _minPatchFace];
 
     if (depth == rootDepth) {
-      assignRootNode(node, handle);
+      assignRootNode(*node, handle);
       continue;
     }
 
@@ -165,7 +165,7 @@ void PatchMap::initializeQuadtree(PatchTable const &patchTable)
 
         int quadrant = (vBit << 1) | uBit;
 
-        node = assignLeafOrChildNode(node, (j == depth), quadrant, handle);
+        node = &assignLeafOrChildNode(*node, (j == depth), quadrant, handle);
       }
     }
     else {
@@ -180,7 +180,7 @@ void PatchMap::initializeQuadtree(PatchTable const &patchTable)
       for (int j = rootDepth + 1; j <= depth; ++j, median *= 0.5) {
         int quadrant = transformUVToTriQuadrant(median, u, v, triRotated);
 
-        node = assignLeafOrChildNode(node, (j == depth), quadrant, handle);
+        node = &assignLeafOrChildNode(*node, (j == depth), quadrant, handle);
       }
     }
   }

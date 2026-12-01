@@ -150,11 +150,11 @@ static int count_tris_with_verts(const IMesh &mesh, const Vert *v0, const Vert *
 
 /* What is the starting position, if any, of the edge (v0, v1), in either order, in f? -1 if none.
  */
-static int find_edge_pos_in_tri(const Vert *v0, const Vert *v1, const Face *f)
+static int find_edge_pos_in_tri(const Vert *v0, const Vert *v1, const Face &f)
 {
-  for (int pos : f->index_range()) {
-    int nextpos = f->next_pos(pos);
-    if (((*f)[pos] == v0 && (*f)[nextpos] == v1) || ((*f)[pos] == v1 && (*f)[nextpos] == v0)) {
+  for (int pos : f.index_range()) {
+    int nextpos = f.next_pos(pos);
+    if (((f)[pos] == v0 && (f)[nextpos] == v1) || ((f)[pos] == v1 && (f)[nextpos] == v0)) {
       return pos;
     }
   }
@@ -174,8 +174,8 @@ TEST(mesh_intersect, Mesh)
   faces.append(arena.add_face(verts, 0, {10, 11, 12}));
 
   IMesh mesh(faces);
-  const Face *f = mesh.face(0);
-  EXPECT_TRUE(f->is_tri());
+  const Face &f = *mesh.face(0);
+  EXPECT_TRUE(f.is_tri());
 }
 
 TEST(mesh_intersect, TriangulateTri)
@@ -188,7 +188,7 @@ TEST(mesh_intersect, TriangulateTri)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh im_tri = triangulate_polymesh(mb.imesh, &mb.arena);
+  IMesh im_tri = triangulate_polymesh(mb.imesh, mb.arena);
   EXPECT_EQ(im_tri.faces().size(), 1);
 }
 
@@ -203,7 +203,7 @@ TEST(mesh_intersect, TriangulateQuad)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh im_tri = triangulate_polymesh(mb.imesh, &mb.arena);
+  IMesh im_tri = triangulate_polymesh(mb.imesh, mb.arena);
   EXPECT_EQ(im_tri.faces().size(), 2);
 }
 
@@ -219,7 +219,7 @@ TEST(mesh_intersect, TriangulatePentagon)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh im_tri = triangulate_polymesh(mb.imesh, &mb.arena);
+  IMesh im_tri = triangulate_polymesh(mb.imesh, mb.arena);
   EXPECT_EQ(im_tri.faces().size(), 3);
   if (DO_OBJ) {
     write_obj_mesh(im_tri, "pentagon");
@@ -241,7 +241,7 @@ TEST(mesh_intersect, TriangulateTwoFaces)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh im_tri = triangulate_polymesh(mb.imesh, &mb.arena);
+  IMesh im_tri = triangulate_polymesh(mb.imesh, mb.arena);
   EXPECT_EQ(im_tri.faces().size(), 7);
   if (DO_OBJ) {
     write_obj_mesh(im_tri, "twofaces");
@@ -258,7 +258,7 @@ TEST(mesh_intersect, OneTri)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh imesh = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh imesh = trimesh_self_intersect(mb.imesh, mb.arena);
   imesh.populate_vert();
   EXPECT_EQ(imesh.vert_size(), 3);
   EXPECT_EQ(imesh.face_size(), 1);
@@ -286,7 +286,7 @@ TEST(mesh_intersect, TriTri)
 
   /* Second triangle is smaller and congruent to first, resting on same base, partway along. */
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 6);
   EXPECT_EQ(out.face_size(), 6);
@@ -321,11 +321,11 @@ TEST(mesh_intersect, TriTri)
         EXPECT_EQ(f3->orig, 0);
         EXPECT_EQ(f4->orig, 0);
       }
-      int e03 = find_edge_pos_in_tri(v0, v3, f2);
-      int e34 = find_edge_pos_in_tri(v3, v4, f1);
-      int e45 = find_edge_pos_in_tri(v4, v5, f1);
-      int e05 = find_edge_pos_in_tri(v0, v5, f3);
-      int e15 = find_edge_pos_in_tri(v1, v5, f0);
+      int e03 = find_edge_pos_in_tri(v0, v3, *f2);
+      int e34 = find_edge_pos_in_tri(v3, v4, *f1);
+      int e45 = find_edge_pos_in_tri(v4, v5, *f1);
+      int e05 = find_edge_pos_in_tri(v0, v5, *f3);
+      int e15 = find_edge_pos_in_tri(v1, v5, *f0);
       EXPECT_TRUE(e03 != -1 && e34 != -1 && e45 != -1 && e05 != -1 && e15 != -1);
       if (e03 != -1 && e34 != -1 && e45 != -1 && e05 != -1 && e15 != -1) {
         EXPECT_EQ(f2->edge_orig[e03], 0);
@@ -358,7 +358,7 @@ TEST(mesh_intersect, TriTriReversed)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 6);
   EXPECT_EQ(out.face_size(), 6);
@@ -393,11 +393,11 @@ TEST(mesh_intersect, TriTriReversed)
         EXPECT_EQ(f3->orig, 0);
         EXPECT_EQ(f4->orig, 0);
       }
-      int e03 = find_edge_pos_in_tri(v0, v3, f2);
-      int e34 = find_edge_pos_in_tri(v3, v4, f1);
-      int e45 = find_edge_pos_in_tri(v4, v5, f1);
-      int e05 = find_edge_pos_in_tri(v0, v5, f3);
-      int e15 = find_edge_pos_in_tri(v1, v5, f0);
+      int e03 = find_edge_pos_in_tri(v0, v3, *f2);
+      int e34 = find_edge_pos_in_tri(v3, v4, *f1);
+      int e45 = find_edge_pos_in_tri(v4, v5, *f1);
+      int e05 = find_edge_pos_in_tri(v0, v5, *f3);
+      int e15 = find_edge_pos_in_tri(v1, v5, *f0);
       EXPECT_TRUE(e03 != -1 && e34 != -1 && e45 != -1 && e05 != -1 && e15 != -1);
       if (e03 != -1 && e34 != -1 && e45 != -1 && e05 != -1 && e15 != -1) {
         EXPECT_EQ(f2->edge_orig[e03], 2);
@@ -516,7 +516,7 @@ TEST(mesh_intersect, TwoTris)
         Face *f0 = arena.add_face(f0_verts, 0, {0, 1, 2});
         Face *f1 = arena.add_face(f1_verts, 1, {3, 4, 5});
         IMesh in_mesh({f0, f1});
-        IMesh out_mesh = trimesh_self_intersect(in_mesh, &arena);
+        IMesh out_mesh = trimesh_self_intersect(in_mesh, arena);
         out_mesh.populate_vert();
         EXPECT_EQ(out_mesh.vert_size(), test_tris[test].nv_out);
         EXPECT_EQ(out_mesh.face_size(), test_tris[test].nf_out);
@@ -563,7 +563,7 @@ TEST(mesh_intersect, OverlapCluster)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 16);
   EXPECT_EQ(out.face_size(), 18);
@@ -595,7 +595,7 @@ TEST(mesh_intersect, TriCornerCross1)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 10);
   EXPECT_EQ(out.face_size(), 14);
@@ -627,7 +627,7 @@ TEST(mesh_intersect, TriCornerCross2)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 7);
   EXPECT_EQ(out.face_size(), 8);
@@ -659,7 +659,7 @@ TEST(mesh_intersect, TriCornerCross3)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 10);
   EXPECT_EQ(out.face_size(), 16);
@@ -690,7 +690,7 @@ TEST(mesh_intersect, TetTet)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 11);
   EXPECT_EQ(out.face_size(), 20);
@@ -765,7 +765,7 @@ TEST(mesh_intersect, CubeCubeStep)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 22);
   EXPECT_EQ(out.face_size(), 56);
@@ -775,7 +775,7 @@ TEST(mesh_intersect, CubeCubeStep)
 
   IMeshBuilder mb2(spec);
   IMesh out2 = trimesh_nary_intersect(
-      mb2.imesh, 2, [](int t) { return t < 12 ? 0 : 1; }, false, &mb2.arena);
+      mb2.imesh, 2, [](int t) { return t < 12 ? 0 : 1; }, false, mb2.arena);
   out2.populate_vert();
   EXPECT_EQ(out2.vert_size(), 22);
   EXPECT_EQ(out2.face_size(), 56);
@@ -802,7 +802,7 @@ TEST(mesh_intersect, RectCross)
   )";
 
   IMeshBuilder mb(spec);
-  IMesh out = trimesh_self_intersect(mb.imesh, &mb.arena);
+  IMesh out = trimesh_self_intersect(mb.imesh, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 17);
   EXPECT_EQ(out.face_size(), 28);
@@ -1014,11 +1014,11 @@ static void spheresphere_test(int nrings, double y_offset, bool use_self)
   // write_obj_mesh(mesh, "spheresphere_in");
   IMesh out;
   if (use_self) {
-    out = trimesh_self_intersect(mesh, &arena);
+    out = trimesh_self_intersect(mesh, arena);
   }
   else {
     int nf = sphere_tris_num;
-    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, &arena);
+    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, arena);
   }
   double time_intersect = BLI_time_now_seconds();
   std::cout << "Create time: " << time_create - time_start << "\n";
@@ -1158,11 +1158,11 @@ static void spheregrid_test(int nrings, int grid_level, double z_offset, bool us
   // write_obj_mesh(mesh, "spheregrid_in");
   IMesh out;
   if (use_self) {
-    out = trimesh_self_intersect(mesh, &arena);
+    out = trimesh_self_intersect(mesh, arena);
   }
   else {
     int nf = sphere_tris_num;
-    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, &arena);
+    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, arena);
   }
   double time_intersect = BLI_time_now_seconds();
   std::cout << "Create time: " << time_create - time_start << "\n";
@@ -1226,11 +1226,11 @@ static void gridgrid_test(int x_level_1,
   // write_obj_mesh(mesh, "gridgrid_in");
   IMesh out;
   if (use_self) {
-    out = trimesh_self_intersect(mesh, &arena);
+    out = trimesh_self_intersect(mesh, arena);
   }
   else {
     int nf = grid_tris_1_num;
-    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, &arena);
+    out = trimesh_nary_intersect(mesh, 2, [nf](int t) { return t < nf ? 0 : 1; }, false, arena);
   }
   double time_intersect = BLI_time_now_seconds();
   std::cout << "Create time: " << time_create - time_start << "\n";

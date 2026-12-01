@@ -39,17 +39,17 @@ static void applyBoneEnvelope(TransInfo *t)
 
   ratio = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_increment(t, &ratio);
+  transform_snap_increment(*t, &ratio);
 
-  applyNumInput(&t->num, &ratio);
+  applyNumInput(t->num, &ratio);
 
   t->values_final[0] = ratio;
 
   /* Header print for NumInput. */
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
     SNPRINTF_UTF8(str, IFACE_("Envelope: %s"), c);
   }
   else {
@@ -75,14 +75,14 @@ static void applyBoneEnvelope(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
 
 static void initBoneEnvelope(TransInfo *t, wmOperator * /*op*/)
 {
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING);
+  initMouseInputMode(*t, t->mouse, INPUT_SPRING);
 
   t->idx_max = 0;
   t->num.idx_max = 0;

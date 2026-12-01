@@ -47,8 +47,8 @@ struct ComponentKey {
 struct OperationKey {
   OperationKey() = default;
 
-  OperationKey(const ID *id, NodeType component_type, const char *name, int name_tag = -1)
-      : id(id), component_type(component_type), name(name), name_tag(name_tag)
+  OperationKey(const ID &id, NodeType component_type, const char *name, int name_tag = -1)
+      : id(&id), component_type(component_type), name(name), name_tag(name_tag)
   {
   }
 
@@ -70,11 +70,11 @@ struct OperationKey {
   {
   }
 
-  OperationKey(const ID *id,
+  OperationKey(const ID &id,
                NodeType component_type,
                const char *component_name,
                OperationCode opcode)
-      : id(id), component_type(component_type), component_name(component_name), opcode(opcode)
+      : id(&id), component_type(component_type), component_name(component_name), opcode(opcode)
   {
   }
 
@@ -125,17 +125,17 @@ struct PersistentOperationKey : public OperationKey {
   /* Create the key which identifies the given operation node. */
   PersistentOperationKey(const OperationNode *operation_node)
   {
-    const ComponentNode *component_node = operation_node->owner;
-    const IDNode *id_node = component_node->owner;
+    const ComponentNode &component_node = *operation_node->owner;
+    const IDNode &id_node = *component_node.owner;
 
     /* Copy names over to our object, so that the key stays valid even after the `operation_node`
      * is destroyed. */
-    component_name_storage_ = component_node->name;
+    component_name_storage_ = component_node.name;
     name_storage_ = operation_node->name;
 
     /* Assign fields used by the #OperationKey API. */
-    id = id_node->id_orig;
-    component_type = component_node->type;
+    id = id_node.id_orig;
+    component_type = component_node.type;
     component_name = component_name_storage_.c_str();
     opcode = operation_node->opcode;
     name = name_storage_.c_str();
@@ -165,7 +165,7 @@ struct PersistentOperationKey : public OperationKey {
 };
 
 struct RNAPathKey {
-  RNAPathKey(ID *id, const char *path, RNAPointerSource source);
+  RNAPathKey(ID &id, const char *path, RNAPointerSource source);
   RNAPathKey(const PointerRNA &target_prop,
              const char *rna_path_from_target_prop,
              RNAPointerSource source);

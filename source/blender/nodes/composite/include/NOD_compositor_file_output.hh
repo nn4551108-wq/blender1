@@ -45,8 +45,8 @@ struct FileOutputItemsAccessor : public socket_items::SocketItemsAccessorDefault
   static socket_items::SocketItemsRef<NodeCompositorFileOutputItem> get_items_from_node(
       bNode &node)
   {
-    auto *storage = static_cast<NodeCompositorFileOutput *>(node.storage);
-    return {&storage->items, &storage->items_count, &storage->active_item_index};
+    auto &storage = *static_cast<NodeCompositorFileOutput *>(node.storage);
+    return {&storage.items, &storage.items_count, &storage.active_item_index};
   }
 
   static void copy_item(const NodeCompositorFileOutputItem &source,
@@ -54,13 +54,13 @@ struct FileOutputItemsAccessor : public socket_items::SocketItemsAccessorDefault
   {
     destination = source;
     destination.name = BLI_strdup_null(destination.name);
-    BKE_image_format_copy(&destination.format, &source.format);
+    BKE_image_format_copy(destination.format, source.format);
   }
 
   static void destruct_item(NodeCompositorFileOutputItem *item)
   {
     MEM_SAFE_DELETE(item->name);
-    BKE_image_format_free(&item->format);
+    BKE_image_format_free(item->format);
   }
 
   static void blend_write_item(BlendWriter *writer, const ItemT &item);
@@ -100,17 +100,17 @@ struct FileOutputItemsAccessor : public socket_items::SocketItemsAccessorDefault
                                              const char *name,
                                              std::optional<int> dimensions = std::nullopt)
   {
-    auto *storage = static_cast<NodeCompositorFileOutput *>(node.storage);
-    item.identifier = FileOutputItemsAccessor::find_available_identifier(storage->items,
-                                                                         storage->items_count);
+    const auto &storage = *static_cast<NodeCompositorFileOutput *>(node.storage);
+    item.identifier = FileOutputItemsAccessor::find_available_identifier(storage.items,
+                                                                         storage.items_count);
 
     item.socket_type = socket_type;
     item.vector_socket_dimensions = dimensions.value_or(3);
     socket_items::set_item_name_and_make_unique<FileOutputItemsAccessor>(node, item, name);
 
     item.save_as_render = true;
-    BKE_image_format_init(&item.format);
-    BKE_image_format_update_color_space_for_type(&item.format);
+    BKE_image_format_init(item.format);
+    BKE_image_format_update_color_space_for_type(item.format);
   }
 
   static std::string validate_name(const StringRef name);

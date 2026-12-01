@@ -22,7 +22,7 @@ class TreeElementIDCurve final : public TreeElementID {
  public:
   TreeElementIDCurve(TreeElement &legacy_te, Curve &curve);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_materials() const;

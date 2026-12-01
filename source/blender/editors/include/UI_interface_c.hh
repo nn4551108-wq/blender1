@@ -684,13 +684,13 @@ enum eButGradientType {
  * Used for code that draws its own UI style elements. */
 
 void draw_roundbox_corner_set(int type);
-void draw_roundbox_aa(const rctf *rect, bool filled, float rad, const float color[4]);
-void draw_roundbox_4fv(const rctf *rect, bool filled, float rad, const float col[4]);
+void draw_roundbox_aa(const rctf &rect, bool filled, float rad, const float color[4]);
+void draw_roundbox_4fv(const rctf &rect, bool filled, float rad, const float col[4]);
 void draw_roundbox_3ub_alpha(
-    const rctf *rect, bool filled, float rad, const unsigned char col[3], unsigned char alpha);
+    const rctf &rect, bool filled, float rad, const unsigned char col[3], unsigned char alpha);
 void draw_roundbox_3fv_alpha(
-    const rctf *rect, bool filled, float rad, const float col[3], float alpha);
-void draw_roundbox_4fv_ex(const rctf *rect,
+    const rctf &rect, bool filled, float rad, const float col[3], float alpha);
+void draw_roundbox_4fv_ex(const rctf &rect,
                           const float inner1[4],
                           const float inner2[4],
                           float shade_dir,
@@ -702,7 +702,7 @@ void draw_roundbox_4fv_ex(const rctf *rect,
 int draw_roundbox_corner_get();
 #endif
 
-void draw_dropshadow(const rctf *rct, float radius, float width, float aspect, float alpha);
+void draw_dropshadow(const rctf &rct, float radius, float width, float aspect, float alpha);
 
 void draw_text_underline(int pos_x, int pos_y, int len, int height, const float color[4]);
 
@@ -715,7 +715,7 @@ void draw_text_underline(int pos_x, int pos_y, int len, int height, const float 
  * \param rect: The offsets for the view, not the zones.
  */
 void draw_safe_areas(uint pos,
-                     const rctf *rect,
+                     const rctf &rect,
                      const float title_aspect[2],
                      const float action_aspect[2]);
 
@@ -727,7 +727,7 @@ enum {
 /**
  * Function in use for buttons and for view2d sliders.
  */
-void draw_widget_scroll(uiWidgetColors *wcol, const rcti *rect, const rcti *slider, int state);
+void draw_widget_scroll(uiWidgetColors &wcol, const rcti &rect, const rcti &slider, int state);
 
 /**
  * Shortening string helper.
@@ -746,7 +746,7 @@ void draw_widget_scroll(uiWidgetColors *wcol, const rcti *rect, const rcti *slid
  * as needed starting from the left. NOTE: this should only be set to true if the text
  * field being clipped supports template variables!
  */
-float text_clip_middle_ex(const uiFontStyle *fstyle,
+float text_clip_middle_ex(const uiFontStyle &fstyle,
                           MutableCStr str,
                           float okwidth,
                           float minwidth,
@@ -754,7 +754,7 @@ float text_clip_middle_ex(const uiFontStyle *fstyle,
                           bool clip_right_if_tight = true,
                           bool shorten_template_variables = false);
 
-Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
+Vector<StringRef> text_clip_multiline_middle(const uiFontStyle &fstyle,
                                              const char *str,
                                              MutableCStr clipped_str_buf,
                                              const float max_line_width,
@@ -781,8 +781,8 @@ struct SearchItems;
 
 using ButtonHandleFunc = void (*)(bContext *C, void *arg1, void *arg2);
 using ButtonHandleNFunc = void (*)(bContext *C, void *argN, void *arg2);
-using ButtonHandleHoldFunc = void (*)(bContext *C, ARegion *butregion, Button *but);
-using ButtonCompleteFunc = int (*)(bContext *C, char *str, void *arg);
+using ButtonHandleHoldFunc = void (*)(bContext &C, ARegion *butregion, Button &but);
+using ButtonCompleteFunc = int (*)(const bContext &C, char *str, const void *arg);
 
 /**
  * Signatures of callbacks used to free or copy some 'owned' void pointer data (like e.g.
@@ -814,12 +814,12 @@ template<typename T> void *but_func_argN_copy(const void *argN)
  * Function to compare the identity of two buttons over redraws, to check if they represent the
  * same data, and thus should be considered the same button over redraws.
  */
-using ButtonIdentityCompareFunc = bool (*)(const Button *a, const Button *b);
+using ButtonIdentityCompareFunc = bool (*)(const Button &a, const Button &b);
 
 /* Search types. */
-using ButtonSearchCreateFn = ARegion *(*)(bContext * C,
+using ButtonSearchCreateFn = ARegion *(*)(const bContext &C,
                                           ARegion *butregion,
-                                          ButtonSearch *search_but);
+                                          ButtonSearch &search_but);
 /**
  * `is_first` is typically used to ignore search filtering when the menu is first opened in order
  * to display the full list of options. The value will be false after the button's text is edited
@@ -827,13 +827,16 @@ using ButtonSearchCreateFn = ARegion *(*)(bContext * C,
  */
 using ButtonSearchUpdateFn =
     void (*)(const bContext *C, void *arg, const char *str, SearchItems *items, bool is_first);
-using ButtonSearchContextMenuFn = bool (*)(bContext *C,
+using ButtonSearchContextMenuFn = bool (*)(bContext &C,
                                            void *arg,
                                            void *active,
-                                           const wmEvent *event);
-using ButtonSearchTooltipFn =
-    ARegion *(*)(bContext * C, ARegion *region, const rcti *item_rect, void *arg, void *active);
-using ButtonSearchListenFn = void (*)(const wmRegionListenerParams *params, void *arg);
+                                           const wmEvent &event);
+using ButtonSearchTooltipFn = ARegion *(*)(bContext & C,
+                                           const ARegion *region,
+                                           const rcti &item_rect,
+                                           void *arg,
+                                           void *active);
+using ButtonSearchListenFn = void (*)(const wmRegionListenerParams &params, void *arg);
 
 using BlockHandleFunc = void (*)(bContext *C, void *arg, int event);
 
@@ -861,15 +864,15 @@ struct BlockInteraction_Params {
 };
 
 /** Returns 'user_data', freed by #uiBlockInteractionEndFn. */
-using BlockInteractionBeginFn = void *(*)(bContext * C,
-                                          const BlockInteraction_Params *params,
+using BlockInteractionBeginFn = void *(*)(const bContext *C,
+                                          const BlockInteraction_Params &params,
                                           void *arg1);
-using BlockInteractionEndFn = void (*)(bContext *C,
-                                       const BlockInteraction_Params *params,
+using BlockInteractionEndFn = void (*)(const bContext *C,
+                                       const BlockInteraction_Params &params,
                                        void *arg1,
                                        void *user_data);
-using BlockInteractionUpdateFn = void (*)(bContext *C,
-                                          const BlockInteraction_Params *params,
+using BlockInteractionUpdateFn = void (*)(const bContext *C,
+                                          const BlockInteraction_Params &params,
                                           void *arg1,
                                           void *user_data);
 
@@ -880,37 +883,37 @@ struct BlockInteraction_CallbackData {
   void *arg1;
 };
 
-void block_interaction_set(Block *block, BlockInteraction_CallbackData *callbacks);
+void block_interaction_set(Block &block, const BlockInteraction_CallbackData &callbacks);
 
 /** \} */
 
 /* `interface_query.cc` */
 
-bool but_has_quick_tooltip(const Button *but);
-bool but_is_tool(const Button *but);
+bool but_has_quick_tooltip(const Button &but);
+bool but_is_tool(const Button &but);
 /** File selectors are exempt from UTF8 checks. */
-bool but_is_utf8(const Button *but);
+bool but_is_utf8(const Button &but);
 #define button_is_decorator(but) ((but)->type == ButtonType::Decorator)
 
-bool block_is_empty_ex(const Block *block, bool skip_title);
-bool block_is_empty(const Block *block);
-bool block_can_add_separator(const Block *block);
+bool block_is_empty_ex(const Block &block, bool skip_title);
+bool block_is_empty(const Block &block);
+bool block_can_add_separator(const Block &block);
 /**
  * Return the first default button (activated by "Return") or null.
  */
-const Button *block_active_default_button_find(const Block *block);
+const Button *block_active_default_button_find(const Block &block);
 /**
  * Return true when the block has a default button.
  * Use this for popups to detect when pressing "Return" will run an action.
  */
-bool block_has_active_default_button(const Block *block);
+bool block_has_active_default_button(const Block &block);
 
 /**
  * Find a button under the mouse cursor, ignoring non-interactive ones (like labels). Holding Ctrl
  * over a label button that can be Ctrl-Clicked to turn into an edit button will return that.
  * Labels that are only interactive for the sake of displaying a tooltip are ignored too.
  */
-Button *but_find_mouse_over(const ARegion *region, const wmEvent *event) ATTR_WARN_UNUSED_RESULT;
+Button *but_find_mouse_over(const ARegion *region, const wmEvent &event) ATTR_WARN_UNUSED_RESULT;
 
 uiList *uilist_find_mouse_over(const ARegion *region, const wmEvent *event);
 
@@ -926,21 +929,23 @@ uiList *uilist_find_mouse_over(const ARegion *region, const wmEvent *event);
  */
 struct PopupMenu;
 
-PopupMenu *popup_menu_begin(bContext *C, const char *title, int icon) ATTR_NONNULL();
+PopupMenu &popup_menu_begin(const bContext *C, const char *title, int icon) ATTR_NONNULL();
 /**
  * Directly create a popup menu that is not refreshed on redraw.
  *
  * Only return handler, and set optional title.
  * \param block_name: Assigned to Block.name (useful info for debugging).
  */
-PopupMenu *popup_menu_begin_ex(bContext *C, const char *title, const char *block_name, int icon)
-    ATTR_NONNULL();
+PopupMenu &popup_menu_begin_ex(const bContext *C,
+                               const char *title,
+                               const char *block_name,
+                               int icon) ATTR_NONNULL();
 /**
  * Set the whole structure to work.
  */
-void popup_menu_end(bContext *C, PopupMenu *pup);
-bool popup_menu_end_or_cancel(bContext *C, PopupMenu *pup);
-Layout *popup_menu_layout(PopupMenu *pup);
+void popup_menu_end(bContext &C, PopupMenu &pup);
+bool popup_menu_end_or_cancel(bContext *C, PopupMenu &pup);
+Layout *popup_menu_layout(PopupMenu &pup);
 
 void popup_menu_reports(bContext *C, ReportList *reports) ATTR_NONNULL();
 wmOperatorStatus popup_menu_invoke(bContext *C, const char *idname, ReportList *reports)
@@ -951,24 +956,24 @@ wmOperatorStatus popup_menu_invoke(bContext *C, const char *idname, ReportList *
  * \param is_cancel: If set to true, the popup will be closed as being cancelled (e.g. when
  *                   pressing escape) as opposed to being handled successfully.
  */
-void popup_menu_close(const Block *block, bool is_cancel = false);
+void popup_menu_close(const Block &block, bool is_cancel = false);
 /**
  * Version of #popup_menu_close() that can be called on a button contained in a popup menu
  * block. Convenience since the block may not be available.
  */
-void popup_menu_close_from_but(const Button *but, bool is_cancel = false);
+void popup_menu_close_from_but(const Button &but, bool is_cancel = false);
 
 /**
  * Allow setting menu return value from externals.
  * E.g. WM might need to do this for exiting files correctly.
  */
-void popup_menu_retval_set(const Block *block, int retval, bool enable);
+void popup_menu_retval_set(const Block &block, int retval, bool enable);
 /**
  * Set a dummy panel in the popup `block` to support using layout panels.
  * \param idname: Active #PanelType::idname or #OperatorType::idname in the popup for persistent
  * layout panel state storage at runtime.
  */
-void popup_dummy_panel_set(ARegion *region, Block *block, StringRef idname);
+void popup_dummy_panel_set(ARegion &region, Block &block, StringRef idname);
 /**
  * Gets the persistent layout panels state storage in popups.
  * \param idname: Active #PanelType::idname or #OperatorType::idname in the popup.
@@ -977,7 +982,7 @@ ListBaseT<LayoutPanelState> &popup_persistent_layout_panel_states(StringRef idna
 /**
  * Setting the button makes the popup open from the button instead of the cursor.
  */
-void popup_menu_but_set(PopupMenu *pup, ARegion *butregion, Button *but);
+void popup_menu_but_set(PopupMenu &pup, ARegion *butregion, Button &but);
 
 /* `interface_region_popover.cc` */
 
@@ -995,14 +1000,16 @@ wmOperatorStatus popover_panel_invoke(
 /**
  * \param use_numselect: Assign accelerator keys to buttons.
  */
-Popover *popover_begin(bContext *C, int ui_menu_width, bool from_active_button, bool use_numselect)
-    ATTR_NONNULL(1);
+Popover &popover_begin(const bContext *C,
+                       int ui_menu_width,
+                       bool from_active_button,
+                       bool use_numselect) ATTR_NONNULL(1);
 /**
  * Set the whole structure to work.
  */
-void popover_end(bContext *C, Popover *pup, wmKeyMap *keymap);
-Layout *popover_layout(Popover *pup);
-void popover_once_clear(Popover *pup);
+void popover_end(bContext &C, Popover &pup, wmKeyMap *keymap);
+Layout *popover_layout(Popover &pup);
+void popover_once_clear(Popover &pup);
 
 /* `interface_region_menu_pie.cc` */
 
@@ -1011,10 +1018,10 @@ struct PieMenu;
 
 wmOperatorStatus pie_menu_invoke(bContext *C, const char *idname, const wmEvent *event);
 
-PieMenu *pie_menu_begin(bContext *C, const char *title, int icon, const wmEvent *event)
+PieMenu &pie_menu_begin(const bContext *C, const char *title, int icon, const wmEvent *event)
     ATTR_NONNULL();
-void pie_menu_end(bContext *C, PieMenu *pie);
-Layout *pie_menu_layout(PieMenu *pie);
+void pie_menu_end(bContext &C, PieMenu *pie);
+Layout *pie_menu_layout(PieMenu &pie);
 
 /* `interface_region_menu_popup.cc` */
 
@@ -1025,7 +1032,7 @@ Layout *pie_menu_layout(PieMenu *pie);
 using BlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
 using BlockCancelFunc = void (*)(bContext *C, void *arg1);
 
-void popup_block_invoke(bContext *C,
+void popup_block_invoke(bContext &C,
                         BlockCreateFunc func,
                         void *arg,
                         FreeArgFunc arg_free,
@@ -1037,13 +1044,13 @@ void popup_block_invoke(bContext *C,
  * \param srna_owner: The StructRNA type that owns this popup, this popup should be removed if this
  * type gets unregistered.
  */
-void popup_block_invoke_ex(bContext *C,
+void popup_block_invoke_ex(bContext &C,
                            BlockCreateFunc func,
                            void *arg,
                            FreeArgFunc arg_free,
                            bool can_refresh,
                            StructRNA *srna_owner = nullptr);
-void popup_block_ex(bContext *C,
+void popup_block_ex(bContext &C,
                     BlockCreateFunc func,
                     BlockHandleFunc popup_func,
                     BlockCancelFunc cancel_func,
@@ -1053,7 +1060,7 @@ void popup_block_ex(bContext *C,
 /**
  * Return true when #popup_block_template_confirm and related functions are supported.
  */
-bool popup_block_template_confirm_is_supported(const Block *block);
+bool popup_block_template_confirm_is_supported(const Block &block);
 /**
  * Create confirm & cancel buttons in a popup using callback functions.
  */
@@ -1068,13 +1075,13 @@ void popup_block_template_confirm(Block *block,
  * \param cancel_text: The text to cancel, null for default text or an empty string to hide.
  * \param r_ptr: The pointer for operator properties, set a "confirm" button has been created.
  */
-void popup_block_template_confirm_op(Layout *layout,
+void popup_block_template_confirm_op(Layout &layout,
                                      wmOperatorType *ot,
                                      std::optional<StringRef> confirm_text,
                                      std::optional<StringRef> cancel_text,
                                      const int icon,
                                      bool cancel_default,
-                                     PointerRNA *r_ptr);
+                                     PointerRNA &r_ptr);
 
 #if 0 /* UNUSED */
 void uiPupBlockOperator(bContext *C,
@@ -1083,9 +1090,9 @@ void uiPupBlockOperator(bContext *C,
                         wm::OpCallContext opcontext);
 #endif
 
-void popup_block_close(bContext *C, wmWindow *win, Block *block);
+void popup_block_close(bContext &C, wmWindow *win, Block &block);
 
-bool popup_block_name_exists(const bScreen *screen, StringRef name);
+bool popup_block_name_exists(const bScreen &screen, StringRef name);
 
 bool popup_region_from_operator(const bScreen *screen, const ARegion *region);
 
@@ -1099,16 +1106,16 @@ bool popup_region_from_operator(const bScreen *screen, const ARegion *region);
  * Freeing blocks is done by the screen/ module automatically.
  */
 
-Block *block_begin(const bContext *C, ARegion *region, std::string name, EmbossType emboss);
-Block *block_begin(const bContext *C,
-                   Scene *scene,
-                   wmWindow *window,
+Block *block_begin(const bContext &C, ARegion *region, std::string name, EmbossType emboss);
+Block &block_begin(const bContext *C,
+                   const Scene *scene,
+                   const wmWindow *window,
                    ARegion *region,
                    std::string name,
                    EmbossType emboss);
 
 /** Execute every block's after layout callback. */
-void block_post_layout_callbacks_exec(const bContext *C, ARegion *region, Block *block);
+void block_post_layout_callbacks_exec(const bContext &C, ARegion *region, Block &block);
 
 /**
  * \param postpone_callbacks: After block layout callbacks are postponed, caller must execute
@@ -1117,34 +1124,34 @@ void block_post_layout_callbacks_exec(const bContext *C, ARegion *region, Block 
  * might be no known yet. For example: activating a button may scroll the region view so it can get
  * properly focused, but that requires to build all panels in a region.
  */
-void block_end_ex(const bContext *C,
-                  Main *bmain,
-                  wmWindow *window,
-                  Scene *scene,
+void block_end_ex(const bContext &C,
+                  const Main *bmain,
+                  const wmWindow *window,
+                  const Scene *scene,
                   ARegion *region,
                   Depsgraph *depsgraph,
-                  Block *block,
+                  Block &block,
                   const int xy[2] = nullptr,
                   int r_xy[2] = nullptr,
                   bool postpone_callbacks = false);
-void block_end(const bContext *C, Block *block, bool postpone_callbacks = false);
+void block_end(const bContext &C, Block &block, bool postpone_callbacks = false);
 /**
  * Uses local copy of style, to scale things down, and allow widgets to change stuff.
  */
-void block_draw(const bContext *C, Block *block);
-void blocklist_update_window_matrix(const bContext *C, const ListBaseT<ui::Block> *lb);
-void blocklist_update_view_for_buttons(const bContext *C, const ListBaseT<ui::Block> *lb);
-void blocklist_draw(const bContext *C, const ListBaseT<ui::Block> *lb);
-void block_update_from_old(const bContext *C, Block *block);
+void block_draw(const bContext &C, Block &block);
+void blocklist_update_window_matrix(const bContext &C, const ListBaseT<ui::Block> &lb);
+void blocklist_update_view_for_buttons(const bContext *C, const ListBaseT<ui::Block> &lb);
+void blocklist_draw(const bContext *C, const ListBaseT<ui::Block> &lb);
+void block_update_from_old(const bContext *C, Block &block);
 
 enum {
   BLOCK_THEME_STYLE_REGULAR = 0,
   BLOCK_THEME_STYLE_POPUP = 1,
 };
-void block_theme_style_set(Block *block, char theme_style);
-EmbossType block_emboss_get(Block *block);
-void block_emboss_set(Block *block, EmbossType emboss);
-bool block_is_search_only(const Block *block);
+void block_theme_style_set(Block &block, char theme_style);
+EmbossType block_emboss_get(const Block &block);
+void block_emboss_set(Block &block, EmbossType emboss);
+bool block_is_search_only(const Block &block);
 /**
  * Use when a block must be searched to give accurate results
  * for the whole region but shouldn't be displayed.
@@ -1154,31 +1161,31 @@ void block_set_search_only(Block *block, bool search_only);
 /**
  * Used for operator presets.
  */
-void block_set_active_operator(Block *block, wmOperator *op, const bool free);
+void block_set_active_operator(Block &block, wmOperator &op, const bool free);
 
 /**
  * Can be called with C==NULL.
  */
-void block_free(const bContext *C, Block *block);
+void block_free(const bContext *C, Block &block);
 
-void block_listen(const Block *block, const wmRegionListenerParams *listener_params);
+void block_listen(const Block &block, const wmRegionListenerParams &listener_params);
 
 /**
  * Can be called with C==NULL.
  */
-void blocklist_free(const bContext *C, ARegion *region);
-void blocklist_free_inactive(const bContext *C, ARegion *region);
+void blocklist_free(const bContext *C, ARegion &region);
+void blocklist_free_inactive(const bContext *C, ARegion &region);
 
 /**
  * Is called by notifier.
  */
-void UI_screen_free_active_but_highlight(const bContext *C, bScreen *screen);
-void UI_region_free_active_but_all(bContext *C, ARegion *region);
+void UI_screen_free_active_but_highlight(const bContext &C, const bScreen *screen);
+void UI_region_free_active_but_all(const bContext *C, const ARegion &region);
 
-void block_region_set(Block *block, ARegion *region);
+void block_region_set(Block *block, ARegion &region);
 
 void block_lock_set(Block *block, bool val, const char *lockstr);
-void block_lock_clear(Block *block);
+void block_lock_clear(Block &block);
 
 #define UI_BUTTON_SECTION_MERGE_DISTANCE (UI_UNIT_X * 3)
 /* Separator line between regions if the #uiButtonSectionsAlign is not #None. */
@@ -1194,16 +1201,16 @@ enum class ButtonSectionsAlign : int8_t { None = 1, Top, Bottom };
  *
  * \note This currently only works well for horizontal, header like regions.
  */
-void region_button_sections_draw(const ARegion *region,
+void region_button_sections_draw(const ARegion &region,
                                  int /*THemeColorID*/ colorid,
                                  ButtonSectionsAlign align);
-bool region_button_sections_is_inside_x(const ARegion *region, const int mval_x);
+bool region_button_sections_is_inside_x(const ARegion &region, const int mval_x);
 
 /**
  * Automatic aligning, horizontal or vertical.
  */
-void block_align_begin(Block *block);
-void block_align_end(Block *block);
+void block_align_begin(Block &block);
+void block_align_end(Block &block);
 
 /** Block bounds/position calculation. */
 enum BlockBoundsCalc {
@@ -1223,68 +1230,68 @@ void block_bounds_set_normal(Block *block, int addval);
 /**
  * Used for pull-downs.
  */
-void block_bounds_set_text(Block *block, int addval);
+void block_bounds_set_text(Block &block, int addval);
 /**
  * Used for block popups.
  */
-void block_bounds_set_popup(Block *block, int addval, const int bounds_offset[2]);
+void block_bounds_set_popup(Block &block, int addval, const int bounds_offset[2]);
 /**
  * Used for menu popups.
  */
-void block_bounds_set_menu(Block *block, int addval, const int bounds_offset[2]);
+void block_bounds_set_menu(Block &block, int addval, const int bounds_offset[2]);
 /**
  * Used for centered popups, i.e. splash.
  */
-void block_bounds_set_centered(Block *block, int addval);
-void block_bounds_set_explicit(Block *block, int minx, int miny, int maxx, int maxy);
+void block_bounds_set_centered(Block &block, int addval);
+void block_bounds_set_explicit(Block &block, int minx, int miny, int maxx, int maxy);
 
-int blocklist_min_y_get(ListBaseT<ui::Block> *lb);
+int blocklist_min_y_get(const ListBaseT<ui::Block> &lb);
 
-void block_direction_set(Block *block, char direction);
+void block_direction_set(Block &block, char direction);
 /**
  * This call escapes if there's alignment flags.
  */
-void block_flag_enable(Block *block, int flag);
-void block_flag_disable(Block *block, int flag);
-void block_translate(Block *block, float x, float y);
+void block_flag_enable(Block &block, int flag);
+void block_flag_disable(Block &block, int flag);
+void block_translate(Block &block, float x, float y);
 
-int button_return_value_get(Button *but);
+int button_return_value_get(const Button &but);
 
-Button *button_active_drop_name_button(const bContext *C);
+Button *button_active_drop_name_button(const bContext &C);
 /**
  * Returns true if highlighted button allows drop of names.
  * called in region context.
  */
-bool button_active_drop_name(const bContext *C);
-bool button_active_drop_color(bContext *C);
+bool button_active_drop_name(const bContext &C);
+bool button_active_drop_color(const bContext &C);
 
-void button_flag_enable(Button *but, int64_t flag);
-void button_flag_disable(Button *but, int64_t flag);
-bool button_flag_is_set(Button *but, int64_t flag);
+void button_flag_enable(Button &but, int64_t flag);
+void button_flag_disable(Button &but, int64_t flag);
+bool button_flag_is_set(const Button &but, int64_t flag);
 
-void button_drawflag_enable(Button *but, int flag);
-void button_drawflag_disable(Button *but, int flag);
+void button_drawflag_enable(Button &but, int flag);
+void button_drawflag_disable(Button &but, int flag);
 
-void button_dragflag_enable(Button *but, int flag);
-void button_dragflag_disable(Button *but, int flag);
+void button_dragflag_enable(Button &but, int flag);
+void button_dragflag_disable(Button &but, int flag);
 
-void button_disable(Button *but, const char *disabled_hint);
+void button_disable(Button &but, const char *disabled_hint);
 
-void button_type_set_menu_from_pulldown(Button *but);
+void button_type_set_menu_from_pulldown(Button &but);
 
 /**
  * Sets the button's color, normally only used to recolor the icon. In the
  * special case of ButtonType::Label without icon this is used as text color.
  */
-void button_color_set(Button *but, const uchar color[4]);
+void button_color_set(Button &but, const uchar color[4]);
 
 bool button_is_color_gamma(Button &but);
-const ColorManagedDisplay *button_cm_display_get(Button &but);
+const ColorManagedDisplay *button_cm_display_get(const Button &but);
 
 /**
  * Set at hint that describes the expected value when empty.
  */
-void button_placeholder_set(Button *but, StringRef placeholder_text);
+void button_placeholder_set(Button &but, StringRef placeholder_text);
 
 /**
  * Special button case, only draw it when used actively, for outliner etc.
@@ -1294,26 +1301,26 @@ void button_placeholder_set(Button *but, StringRef placeholder_text);
  * \return false when button removed.
  */
 bool button_active_only_ex(
-    const bContext *C, ARegion *region, Block *block, Button *but, bool remove_on_failure);
-bool button_active_only(const bContext *C, ARegion *region, Block *block, Button *but);
+    const bContext *C, ARegion *region, Block &block, Button *but, bool remove_on_failure);
+bool button_active_only(const bContext *C, ARegion *region, Block &block, Button *but);
 /**
  * \warning This must run after other handlers have been added,
  * otherwise the handler won't be removed, see: #71112.
  */
-bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block *block);
+bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block &block);
 
 /**
  * Simulate button click.
  */
-void button_execute(const bContext *C, ARegion *region, Button *but);
+void button_execute(const bContext *C, ARegion &region, Button &but);
 
-std::optional<std::string> button_online_manual_id(const Button *but) ATTR_WARN_UNUSED_RESULT;
-std::optional<std::string> button_online_manual_id_from_active(const bContext *C)
+std::optional<std::string> button_online_manual_id(const Button &but) ATTR_WARN_UNUSED_RESULT;
+std::optional<std::string> button_online_manual_id_from_active(const bContext &C)
     ATTR_WARN_UNUSED_RESULT;
-bool button_is_userdef(const Button *but);
+bool button_is_userdef(const Button &but);
 
-void *button_func_argN_get(const Button *but);
-void button_poin_menu_argN_set(Button *but,
+void *button_func_argN_get(const Button &but);
+void button_poin_menu_argN_set(Button &but,
                                void *poin,
                                void *argN,
                                ButtonArgNFree func_argN_free_fn,
@@ -1326,7 +1333,7 @@ void button_poin_menu_argN_set(Button *but,
  * - R: RNA
  * - O: operator */
 
-Button *uiDefBut(Block *block,
+Button &uiDefBut(Block *block,
                  ButtonTypeWithPointerType but_and_ptr_type,
                  StringRef str,
                  int x,
@@ -1338,7 +1345,7 @@ Button *uiDefBut(Block *block,
                  float max,
                  std::optional<StringRef> tip);
 template<typename T>
-Button *uiDefButV(Block *block,
+Button &uiDefButV(Block *block,
                   ButtonType type,
                   StringRef str,
                   int x,
@@ -1371,19 +1378,19 @@ Button *uiDefButBit(Block *block,
   if (bit_idx == -1) {
     return nullptr;
   }
-  return uiDefBut(block,
-                  {type, but_pointer_type_for<T>() | ButPointerType::Bit, bit_idx},
-                  str,
-                  x,
-                  y,
-                  width,
-                  height,
-                  poin,
-                  min,
-                  max,
-                  tip);
+  return &uiDefBut(block,
+                   {type, but_pointer_type_for<T>() | ButPointerType::Bit, bit_idx},
+                   str,
+                   x,
+                   y,
+                   width,
+                   height,
+                   poin,
+                   min,
+                   max,
+                   tip);
 }
-Button *uiDefButR(Block *block,
+Button &uiDefButR(Block *block,
                   ButtonType type,
                   std::optional<StringRef> str,
                   int x,
@@ -1396,15 +1403,15 @@ Button *uiDefButR(Block *block,
                   float min,
                   float max,
                   std::optional<StringRef> tip);
-Button *uiDefButR_prop(Block *block,
+Button &uiDefButR_prop(Block *block,
                        ButtonType type,
                        std::optional<StringRef> str,
                        int x,
                        int y,
                        short width,
                        short height,
-                       PointerRNA *ptr,
-                       PropertyRNA *prop,
+                       PointerRNA &ptr,
+                       PropertyRNA &prop,
                        int index,
                        float min,
                        float max,
@@ -1424,7 +1431,7 @@ Button *uiDefButTextBoxR(Block *block,
                          int x,
                          int y,
                          short width);
-Button *uiDefButO(Block *block,
+Button &uiDefButO(Block *block,
                   ButtonType type,
                   StringRefNull opname,
                   wm::OpCallContext opcontext,
@@ -1434,7 +1441,7 @@ Button *uiDefButO(Block *block,
                   short width,
                   short height,
                   std::optional<StringRef> tip);
-Button *uiDefButO_ptr(Block *block,
+Button &uiDefButO_ptr(Block *block,
                       ButtonType type,
                       wmOperatorType *ot,
                       wm::OpCallContext opcontext,
@@ -1445,7 +1452,7 @@ Button *uiDefButO_ptr(Block *block,
                       short height,
                       std::optional<StringRef> tip);
 
-Button *uiDefIconBut(Block *block,
+Button &uiDefIconBut(Block *block,
                      ButtonTypeWithPointerType but_and_ptr_type,
                      int icon,
                      int x,
@@ -1457,7 +1464,7 @@ Button *uiDefIconBut(Block *block,
                      float max,
                      std::optional<StringRef> tip);
 template<typename T>
-Button *uiDefIconButV(Block *block,
+Button &uiDefIconButV(Block *block,
                       ButtonType type,
                       int icon,
                       int x,
@@ -1490,19 +1497,19 @@ Button *uiDefIconButBit(Block *block,
   if (bit_idx == -1) {
     return nullptr;
   }
-  return uiDefIconBut(block,
-                      {type, but_pointer_type_for<T>() | ButPointerType::Bit, bit_idx},
-                      icon,
-                      x,
-                      y,
-                      width,
-                      height,
-                      poin,
-                      min,
-                      max,
-                      tip);
+  return &uiDefIconBut(block,
+                       {type, but_pointer_type_for<T>() | ButPointerType::Bit, bit_idx},
+                       icon,
+                       x,
+                       y,
+                       width,
+                       height,
+                       poin,
+                       min,
+                       max,
+                       tip);
 }
-Button *uiDefIconButR(Block *block,
+Button &uiDefIconButR(Block *block,
                       ButtonType type,
                       int icon,
                       int x,
@@ -1515,20 +1522,20 @@ Button *uiDefIconButR(Block *block,
                       float min,
                       float max,
                       std::optional<StringRef> tip);
-Button *uiDefIconButR_prop(Block *block,
+Button &uiDefIconButR_prop(Block *block,
                            ButtonType type,
                            int icon,
                            int x,
                            int y,
                            short width,
                            short height,
-                           PointerRNA *ptr,
-                           PropertyRNA *prop,
+                           PointerRNA &ptr,
+                           PropertyRNA &prop,
                            int index,
                            float min,
                            float max,
                            std::optional<StringRef> tip);
-Button *uiDefIconButO(Block *block,
+Button &uiDefIconButO(Block *block,
                       ButtonType type,
                       StringRefNull opname,
                       wm::OpCallContext opcontext,
@@ -1538,7 +1545,7 @@ Button *uiDefIconButO(Block *block,
                       short width,
                       short height,
                       std::optional<StringRef> tip);
-Button *uiDefIconButO_ptr(Block *block,
+Button &uiDefIconButO_ptr(Block *block,
                           ButtonType type,
                           wmOperatorType *ot,
                           wm::OpCallContext opcontext,
@@ -1548,7 +1555,7 @@ Button *uiDefIconButO_ptr(Block *block,
                           short width,
                           short height,
                           std::optional<StringRef> tip);
-Button *uiDefIconPreviewBut(Block *block,
+Button &uiDefIconPreviewBut(Block *block,
                             ButtonType type,
                             int icon,
                             int x,
@@ -1559,7 +1566,7 @@ Button *uiDefIconPreviewBut(Block *block,
                             float min,
                             float max,
                             std::optional<StringRef> tip);
-Button *uiDefButImage(
+Button &uiDefButImage(
     Block *block, void *imbuf, int x, int y, short width, short height, const uchar color[4]);
 Button *uiDefButAlert(Block *block, AlertIcon icon, int x, int y, short width, short height);
 /** Button containing both string label and icon. */
@@ -1588,7 +1595,7 @@ Button *uiDefIconTextBut(Block *block,
   return uiDefIconTextBut(
       block, {type, but_pointer_type_for<T>()}, icon, str, x, y, width, height, poin, tip);
 }
-Button *uiDefIconTextButR(Block *block,
+Button &uiDefIconTextButR(Block *block,
                           ButtonType type,
                           int icon,
                           std::optional<StringRefNull> str,
@@ -1600,7 +1607,7 @@ Button *uiDefIconTextButR(Block *block,
                           StringRefNull propname,
                           int index,
                           std::optional<StringRef> tip);
-Button *uiDefIconTextButR_prop(Block *block,
+Button &uiDefIconTextButR_prop(Block *block,
                                ButtonType type,
                                int icon,
                                std::optional<StringRef> str,
@@ -1608,13 +1615,13 @@ Button *uiDefIconTextButR_prop(Block *block,
                                int y,
                                short width,
                                short height,
-                               PointerRNA *ptr,
-                               PropertyRNA *prop,
+                               PointerRNA &ptr,
+                               PropertyRNA &prop,
                                int index,
                                float min,
                                float max,
                                std::optional<StringRef> tip);
-Button *uiDefIconTextButO(Block *block,
+Button &uiDefIconTextButO(Block *block,
                           ButtonType type,
                           StringRefNull,
                           wm::OpCallContext opcontext,
@@ -1625,7 +1632,7 @@ Button *uiDefIconTextButO(Block *block,
                           short width,
                           short height,
                           std::optional<StringRef> tip);
-Button *uiDefIconTextButO_ptr(Block *block,
+Button &uiDefIconTextButO_ptr(Block *block,
                               ButtonType type,
                               wmOperatorType *ot,
                               wm::OpCallContext opcontext,
@@ -1637,10 +1644,10 @@ Button *uiDefIconTextButO_ptr(Block *block,
                               short height,
                               std::optional<StringRef> tip);
 
-void button_enum_prop_value_set(Button *but, int retval);
-void button_retval_set(Button *but, int retval);
+void button_enum_prop_value_set(Button &but, int retval);
+void button_retval_set(Button &but, int retval);
 
-void button_operator_set(Button *but,
+void button_operator_set(Button &but,
                          wmOperatorType *optype,
                          wm::OpCallContext opcontext,
                          const PointerRNA *opptr = nullptr);
@@ -1649,22 +1656,22 @@ void button_operator_set(Button *but,
  * button for tooltips, "Assign Shortcut", etc. without actually making the button execute the
  * operator.
  */
-void button_operator_set_never_call(Button *but);
+void button_operator_set_never_call(Button &but);
 
 /** For passing inputs to ButO buttons. */
-PointerRNA *button_operator_ptr_ensure(Button *but);
+PointerRNA *button_operator_ptr_ensure(Button &but);
 
-void button_context_ptr_set(Block *block, Button *but, StringRef name, const PointerRNA *ptr);
-void button_context_int_set(Block *block, Button *but, StringRef name, int64_t value);
-const PointerRNA *button_context_ptr_get(const Button *but,
+void button_context_ptr_set(Block &block, Button &but, StringRef name, const PointerRNA &ptr);
+void button_context_int_set(Block &block, Button &but, StringRef name, int64_t value);
+const PointerRNA *button_context_ptr_get(const Button &but,
                                          StringRef name,
                                          const StructRNA *type = nullptr);
-std::optional<StringRefNull> button_context_string_get(const Button *but, StringRef name);
-std::optional<int64_t> button_context_int_get(const Button *but, StringRef name);
-const bContextStore *button_context_get(const Button *but);
+std::optional<StringRefNull> button_context_string_get(const Button &but, StringRef name);
+std::optional<int64_t> button_context_int_get(const Button &but, StringRef name);
+const bContextStore *button_context_get(const Button &but);
 
-void button_unit_type_set(Button *but, int unit_type);
-int button_unit_type_get(const Button *but);
+void button_unit_type_set(Button &but, int unit_type);
+int button_unit_type_get(const Button &but);
 
 std::optional<EnumPropertyItem> button_rna_enum_item_get(bContext &C, Button &but);
 
@@ -1683,9 +1690,9 @@ std::string button_string_get_rna_label_context(const Button &but);
 std::string button_string_get_tooltip(bContext &C, Button &but);
 std::string button_string_get_rna_tooltip(bContext &C, Button &but);
 /** Buttons assigned to an operator (common case). */
-std::string button_string_get_operator_keymap(bContext &C, Button &but);
+std::string button_string_get_operator_keymap(const bContext &C, Button &but);
 /** Use for properties that are bound to one of the context cycle, etc. keys. */
-std::string button_string_get_property_keymap(bContext &C, Button &but);
+std::string button_string_get_property_keymap(const bContext &C, Button &but);
 
 std::string button_extra_icon_string_get_label(const ButtonExtraOpIcon &extra_icon);
 std::string button_extra_icon_string_get_tooltip(bContext &C, const ButtonExtraOpIcon &extra_icon);
@@ -1722,9 +1729,9 @@ int icon_colorid_from_report_type(int type);
 int UI_text_colorid_from_report_type(int type);
 
 int icon_from_event_type(short event_type, short event_value);
-int icon_from_keymap_item(const wmKeyMapItem *kmi, int r_icon_mod[KM_MOD_NUM]);
+int icon_from_keymap_item(const wmKeyMapItem &kmi, int r_icon_mod[KM_MOD_NUM]);
 
-Button *uiDefMenuBut(Block *block,
+Button &uiDefMenuBut(Block *block,
                      MenuCreateFunc func,
                      void *arg,
                      StringRef str,
@@ -1733,7 +1740,7 @@ Button *uiDefMenuBut(Block *block,
                      short width,
                      short height,
                      std::optional<StringRef> tip);
-Button *uiDefIconTextMenuBut(Block *block,
+Button &uiDefIconTextMenuBut(Block &block,
                              MenuCreateFunc func,
                              void *arg,
                              int icon,
@@ -1743,7 +1750,7 @@ Button *uiDefIconTextMenuBut(Block *block,
                              short width,
                              short height,
                              std::optional<StringRef> tip);
-Button *uiDefIconMenuBut(Block *block,
+Button &uiDefIconMenuBut(Block *block,
                          MenuCreateFunc func,
                          void *arg,
                          int icon,
@@ -1753,7 +1760,7 @@ Button *uiDefIconMenuBut(Block *block,
                          short height,
                          std::optional<StringRef> tip);
 
-Button *uiDefBlockBut(Block *block,
+Button &uiDefBlockBut(Block *block,
                       BlockCreateFunc func,
                       void *arg,
                       StringRef str,
@@ -1801,7 +1808,7 @@ Button *uiDefBlockButN(Block *block,
 /**
  * Block button containing icon.
  */
-Button *uiDefIconBlockBut(Block *block,
+Button &uiDefIconBlockBut(Block *block,
                           BlockCreateFunc func,
                           void *arg,
                           int icon,
@@ -1814,7 +1821,7 @@ Button *uiDefIconBlockBut(Block *block,
 /**
  * \param arg: The string/name buffer, use #button_func_search_set() below to make this work.
  */
-Button *uiDefSearchBut(Block *block,
+Button &uiDefSearchBut(Block *block,
                        MutableCStr arg,
                        int icon,
                        int x,
@@ -1826,9 +1833,9 @@ Button *uiDefSearchBut(Block *block,
  * Same parameters as for #uiDefSearchBut, with additional operator type and properties,
  * used by callback to call again the right op with the right options (properties values).
  */
-Button *uiDefSearchButO_ptr(Block *block,
+Button &uiDefSearchButO_ptr(Block *block,
                             wmOperatorType *ot,
-                            IDProperty *properties,
+                            const IDProperty *properties,
                             MutableCStr arg,
                             int icon,
                             int x,
@@ -1870,7 +1877,7 @@ ENUM_OPERATORS(AutoPropButsReturn);
  */
 Button *uiDefAutoButR(Block *block,
                       PointerRNA *ptr,
-                      PropertyRNA *prop,
+                      PropertyRNA &prop,
                       int index,
                       std::optional<StringRef> name,
                       int icon,
@@ -1881,7 +1888,7 @@ Button *uiDefAutoButR(Block *block,
                       std::optional<ButtonType> button_type_override = std::nullopt);
 void uiDefAutoButsArrayR(Block *block,
                          PointerRNA *ptr,
-                         PropertyRNA *prop,
+                         PropertyRNA &prop,
                          const int icon,
                          const int x,
                          const int y,
@@ -1895,11 +1902,11 @@ void uiDefAutoButsArrayR(Block *block,
  */
 AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
                                     PointerRNA *ptr,
-                                    bool (*check_prop)(PointerRNA *ptr,
-                                                       PropertyRNA *prop,
+                                    bool (*check_prop)(PointerRNA &ptr,
+                                                       PropertyRNA &prop,
                                                        void *user_data),
                                     void *user_data,
-                                    PropertyRNA *prop_activate_init,
+                                    const PropertyRNA *prop_activate_init,
                                     eButLabelAlign label_align,
                                     bool compact);
 
@@ -1913,7 +1920,7 @@ AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
  * executed for buttons that have the same type and the same callback. So callbacks can assume the
  * button types match.
  */
-void button_func_identity_compare_set(Button *but, ButtonIdentityCompareFunc cmp_fn);
+void button_func_identity_compare_set(Button &but, ButtonIdentityCompareFunc cmp_fn);
 
 /**
  * Public function exported for functions that use #ButtonType::SearchMenu.
@@ -1929,7 +1936,7 @@ void button_func_identity_compare_set(Button *but, ButtonIdentityCompareFunc cmp
  *
  * \return false if there is nothing to add.
  */
-bool search_item_add(SearchItems *items,
+bool search_item_add(SearchItems &items,
                      StringRef name,
                      void *poin,
                      int iconid,
@@ -1952,7 +1959,7 @@ bool search_item_add(SearchItems *items,
  * \param active: When non-null, this item-pointer item will be visible and selected,
  * otherwise the first item will be selected.
  */
-void button_func_search_set(Button *but,
+void button_func_search_set(Button &but,
                             ButtonSearchCreateFn search_create_fn,
                             ButtonSearchUpdateFn search_update_fn,
                             void *arg,
@@ -1961,7 +1968,7 @@ void button_func_search_set(Button *but,
                             ButtonHandleFunc search_exec_fn,
                             void *active);
 template<typename T>
-void button_func_search_set(Button *but,
+void button_func_search_set(Button &but,
                             ButtonSearchCreateFn search_create_fn,
                             ButtonSearchUpdateFn search_update_fn,
                             T *arg,
@@ -1977,15 +1984,15 @@ void button_func_search_set(Button *but,
                          search_exec_fn,
                          active);
 }
-void button_func_search_set_context_menu(Button *but, ButtonSearchContextMenuFn context_menu_fn);
-void button_func_search_set_tooltip(Button *but, ButtonSearchTooltipFn tooltip_fn);
-void button_func_search_set_listen(Button *but, ButtonSearchListenFn listen_fn);
+void button_func_search_set_context_menu(Button &but, ButtonSearchContextMenuFn context_menu_fn);
+void button_func_search_set_tooltip(Button &but, ButtonSearchTooltipFn tooltip_fn);
+void button_func_search_set_listen(Button &but, ButtonSearchListenFn listen_fn);
 /**
  * \param search_sep_string: when not NULL, this string is used as a separator,
  * showing the icon and highlighted text after the last instance of this string.
  */
-void button_func_search_set_sep_string(Button *but, const char *search_sep_string);
-void button_func_search_set_results_are_suggestions(Button *but, bool value);
+void button_func_search_set_sep_string(Button &but, const char *search_sep_string);
+void button_func_search_set_results_are_suggestions(Button &but, bool value);
 
 #define UI_SEARCHBOX_BOUNDS (6.0f * UI_SCALE_FAC)
 #define UI_SEARCHBOX_TRIA_H (12.0f * UI_SCALE_FAC)
@@ -2004,18 +2011,18 @@ int searchbox_size_x_guess(const bContext *C, const ButtonSearchUpdateFn update_
 /**
  * Check if a string is in an existing search box.
  */
-int search_items_find_index(const SearchItems *items, const char *name);
+int search_items_find_index(const SearchItems &items, const char *name);
 
 /**
  * Adds a hint to the button which draws right aligned, grayed out and never clipped.
  */
 void button_hint_drawstr_set(Button *but, const char *string);
-void button_icon_scale_set(Button *but, float scale);
-void button_icon_indicator_number_set(Button *but, const int indicator_number);
-void button_icon_indicator_set(Button *but, const char *string);
-void button_icon_indicator_color_set(Button *but, const uchar color[4]);
+void button_icon_scale_set(Button &but, float scale);
+void button_icon_indicator_number_set(Button &but, const int indicator_number);
+void button_icon_indicator_set(Button &but, const char *string);
+void button_icon_indicator_color_set(Button &but, const uchar color[4]);
 
-void button_node_link_set(Button *but, bNodeSocket *socket, const float draw_color[4]);
+void button_node_link_set(Button &but, bNodeSocket &socket, const float draw_color[4]);
 
 /**
  * Draw the button in a way that works as overlay, with a dark filled circle in the back and the
@@ -2024,26 +2031,26 @@ void button_node_link_set(Button *but, bNodeSocket *socket, const float draw_col
  *
  * Requires embossing to be enabled.
  */
-void button_pushbutton_draw_as_overlay_set(Button *but, bool value);
+void button_pushbutton_draw_as_overlay_set(Button &but, bool value);
 
-void button_number_step_size_set(Button *but, float step_size);
-void button_number_precision_set(Button *but, float precision);
+void button_number_step_size_set(Button &but, float step_size);
+void button_number_precision_set(Button &but, float precision);
 
-void button_number_slider_step_size_set(Button *but, float step_size);
-void button_number_slider_precision_set(Button *but, float precision);
+void button_number_slider_step_size_set(Button &but, float step_size);
+void button_number_slider_precision_set(Button &but, float precision);
 
-void button_label_alpha_factor_set(Button *but, float alpha_factor);
-void button_label_draw_icon_border_set(Button *but, bool use_icon_border);
+void button_label_alpha_factor_set(Button &but, float alpha_factor);
+void button_label_draw_icon_border_set(Button &but, bool use_icon_border);
 
-void button_search_preview_grid_size_set(Button *but, int rows, int cols);
+void button_search_preview_grid_size_set(Button &but, int rows, int cols);
 
-void button_view_item_draw_size_set(Button *but,
+void button_view_item_draw_size_set(Button &but,
                                     const std::optional<int> draw_width = std::nullopt,
                                     const std::optional<int> draw_height = std::nullopt);
 
-void block_func_handle_set(Block *block, BlockHandleFunc func, void *arg);
-void block_func_set(Block *block, ButtonHandleFunc func, void *arg1, void *arg2);
-void block_funcN_set(Block *block,
+void block_func_handle_set(Block &block, BlockHandleFunc func, void *arg);
+void block_func_set(Block &block, ButtonHandleFunc func, void *arg1, void *arg2);
+void block_funcN_set(Block &block,
                      ButtonHandleNFunc funcN,
                      void *argN,
                      void *arg2,
@@ -2053,15 +2060,15 @@ void block_funcN_set(Block *block,
 template<typename T>
 void block_funcN_set(Block *block, ButtonHandleNFunc funcN, T *argN, void *arg2)
 {
-  block_funcN_set(block, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
+  block_funcN_set(*block, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
 }
 
 void text_button_func_rename_set(
-    Button *but, std::function<void(bContext &C, StringRefNull oldname)> rename_func);
+    Button &but, std::function<void(bContext &C, StringRefNull oldname)> rename_func);
 void text_button_func_rename_full_set(
-    Button *but, std::function<void(StringRefNull new_name)> rename_full_func);
-void button_func_set(Button *but, ButtonHandleFunc func, void *arg1, void *arg2);
-void button_funcN_set(Button *but,
+    Button &but, std::function<void(StringRefNull new_name)> rename_full_func);
+void button_func_set(Button &but, ButtonHandleFunc func, void *arg1, void *arg2);
+void button_funcN_set(Button &but,
                       ButtonHandleNFunc funcN,
                       void *argN,
                       void *arg2,
@@ -2071,27 +2078,27 @@ void button_funcN_set(Button *but,
 template<typename T>
 void button_funcN_set(Button *but, ButtonHandleNFunc funcN, T *argN, void *arg2)
 {
-  button_funcN_set(but, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
+  button_funcN_set(*but, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
 }
 
-void button_func_complete_set(Button *but, ButtonCompleteFunc func, void *arg);
+void button_func_complete_set(Button &but, ButtonCompleteFunc func, void *arg);
 
-void button_func_drawextra_set(Block *block,
+void button_func_drawextra_set(Block &block,
                                std::function<void(const bContext *C, rcti *rect)> func);
 
-void button_func_menu_step_set(Button *but, MenuStepFunc func);
+void button_func_menu_step_set(Button &but, MenuStepFunc func);
 
 /**
  * When a button displays a menu, hovering another button that can display one will switch to that
  * menu instead. In some cases that's unexpected, so the feature can be disabled here (as in, this
  * button will not spawn its menu on hover and the previously spawned menu will remain open).
  */
-void button_menu_disable_hover_open(Button *but);
+void button_menu_disable_hover_open(Button &but);
 
-void button_func_tooltip_set(Button *but, ButtonToolTipFunc func, void *arg, FreeArgFunc free_arg);
+void button_func_tooltip_set(Button &but, ButtonToolTipFunc func, void *arg, FreeArgFunc free_arg);
 template<typename T> void button_func_tooltip_set(Button *but, ButtonToolTipFunc func, T *arg)
 {
-  button_func_tooltip_set(but, func, arg, but_func_argN_free<T>);
+  button_func_tooltip_set(*but, func, arg, but_func_argN_free<T>);
 }
 /**
  * Enable a tooltip that appears faster than the usual tooltip. If the button has both a quick and
@@ -2102,7 +2109,7 @@ template<typename T> void button_func_tooltip_set(Button *but, ButtonToolTipFunc
  * - The only purpose of a button is to display this tooltip (like a warning icon with the warning
  *   text in the tooltip).
  */
-void button_func_quick_tooltip_set(Button *but,
+void button_func_quick_tooltip_set(Button &but,
                                    std::function<std::string(const Button *but)> func);
 
 enum TooltipStyle {
@@ -2139,14 +2146,14 @@ struct TooltipImage {
   TooltipImageBackground background = TooltipImageBackground::None;
 };
 
-void button_func_tooltip_custom_set(Button *but,
+void button_func_tooltip_custom_set(Button &but,
                                     ButtonToolTipCustomFunc func,
                                     void *arg,
                                     FreeArgFunc free_arg);
 template<typename T>
 void button_func_tooltip_custom_set(Button *but, ButtonToolTipCustomFunc func, T *arg)
 {
-  button_func_tooltip_custom_set(but, func, arg, but_func_argN_free<T>);
+  button_func_tooltip_custom_set(*but, func, arg, but_func_argN_free<T>);
 }
 
 template<typename Func> void button_func_tooltip_custom_set_cpp(Button &but, Func &&func)
@@ -2191,17 +2198,17 @@ void tooltip_color_field_add(TooltipData &data,
 void tooltip_uibut_python_add(TooltipData &data,
                               bContext &C,
                               Button &but,
-                              ButtonExtraOpIcon *extra_icon);
+                              const ButtonExtraOpIcon *extra_icon);
 
 /**
  * Recreate tool-tip (use to update dynamic tips)
  */
-void button_tooltip_refresh(bContext *C, Button *but);
+void button_tooltip_refresh(bContext &C, Button &but);
 /**
  * Removes tool-tip timer from active but
  * (meaning tool-tip is disabled until it's re-enabled again).
  */
-void button_tooltip_timer_remove(bContext *C, Button *but);
+void button_tooltip_timer_remove(bContext *C, Button &but);
 
 /**
  * Attempt to activate an button referencing an RNA property in the \a region.
@@ -2210,31 +2217,31 @@ void button_tooltip_timer_remove(bContext *C, Button *but);
  * \returns `true` if the button gets activated.
  */
 bool textbutton_activate_rna(const bContext *C,
-                             ARegion *region,
+                             ARegion &region,
                              const void *rna_poin_data,
                              const char *rna_prop_id);
-bool textbutton_activate_rna(const bContext *C,
+bool textbutton_activate_rna(const bContext &C,
                              ARegion *region,
                              const void *rna_poin_data,
                              const char *rna_prop_id,
                              Block &block);
 
-bool textbutton_activate_but(const bContext *C, Button *actbut);
+bool textbutton_activate_but(const bContext &C, const Button *actbut);
 
 /**
  * push a new event onto event queue to activate the given button
  * (usually a text-field) upon entering a popup
  */
-void button_focus_on_enter_event(wmWindow *win, Button *but);
+void button_focus_on_enter_event(wmWindow &win, Button &but);
 
-void button_func_hold_set(Button *but, ButtonHandleHoldFunc func, std::string arg);
+void button_func_hold_set(Button &but, ButtonHandleHoldFunc func, std::string arg);
 
 PointerRNA *button_extra_operator_icon_add(Button *but,
                                            StringRefNull opname,
                                            wm::OpCallContext opcontext,
                                            int icon);
 wmOperatorType *button_extra_operator_icon_optype_get(const ButtonExtraOpIcon *extra_icon);
-PointerRNA *button_extra_operator_icon_opptr_get(const ButtonExtraOpIcon *extra_icon);
+PointerRNA *button_extra_operator_icon_opptr_get(const ButtonExtraOpIcon &extra_icon);
 
 /**
  * Get the scaled size for a preview button (typically #UI_BTyPE_PREVIEW_TILE) based on \a
@@ -2256,23 +2263,23 @@ struct AutoComplete;
 #define AUTOCOMPLETE_FULL_MATCH 1
 #define AUTOCOMPLETE_PARTIAL_MATCH 2
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8);
-void autocomplete_update_name(AutoComplete *autocpl, StringRef name);
-int autocomplete_end(AutoComplete *autocpl, char *autoname);
+AutoComplete &autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8);
+void autocomplete_update_name(AutoComplete &autocpl, StringRef name);
+int autocomplete_end(AutoComplete &autocpl, char *autoname);
 
 /* Button drag-data (interface_drag.cc).
  *
  * Functions to set drag data for buttons. This enables dragging support, whereby the drag data is
  * "dragged", not the button itself. */
 
-void button_drag_set_id(Button *but, ID *id);
+void button_drag_set_id(Button &but, ID *id);
 /**
  * Set an image to display while dragging. This works for any drag type (`WM_DRAG_XXX`).
  * Not to be confused with #button_drag_set_image(), which sets up dragging of an image.
  *
  * Sets #BUT_DRAG_FULL_BUT so the full button can be dragged.
  */
-void button_drag_attach_image(Button *but, const ImBuf *imb, float scale);
+void button_drag_attach_image(Button &but, const ImBuf &imb, float scale);
 
 /**
  * Sets #BUT_DRAG_FULL_BUT so the full button can be dragged.
@@ -2281,25 +2288,25 @@ void button_drag_attach_image(Button *but, const ImBuf *imb, float scale);
  * \param preview_icon: Bigger preview size icon that will be drawn while dragging instead of \a
  * icon.
  */
-void button_drag_set_asset(Button *but,
+void button_drag_set_asset(Button &but,
                            const asset_system::AssetRepresentation *asset,
                            const AssetImportSettings &import_settings,
                            int icon,
                            int preview_icon);
 
-void button_drag_set_rna(Button *but, PointerRNA *ptr);
+void button_drag_set_rna(Button &but, PointerRNA *ptr);
 /**
  * Enable dragging a path from this button.
  * \param path: The path to drag. The passed string may be destructed, button keeps a copy.
  */
-void button_drag_set_path(Button *but, const char *path);
-void button_drag_set_name(Button *but, const char *name);
+void button_drag_set_path(Button &but, const char *path);
+void button_drag_set_name(Button &but, const char *name);
 
 /**
  * Sets #BUT_DRAG_FULL_BUT so the full button can be dragged.
  * \param path: The path to drag. The passed string may be destructed, button keeps a copy.
  */
-void button_drag_set_image(Button *but, const char *path, int icon, const ImBuf *imb, float scale);
+void button_drag_set_image(Button &but, const char *path, int icon, const ImBuf &imb, float scale);
 
 /* Panels
  *
@@ -2307,94 +2314,94 @@ void button_drag_set_image(Button *but, const char *path, int icon, const ImBuf 
  * could use a good cleanup, though how they will function in 2.5 is
  * not clear yet so we postpone that. */
 
-void panels_begin(const bContext *C, ARegion *region);
-void panels_end(const bContext *C, ARegion *region, int *r_x, int *r_y);
+void panels_begin(const bContext &C, ARegion &region);
+void panels_end(const bContext &C, ARegion &region, int &r_x, int &r_y);
 /**
  * Draw panels, selected (panels currently being dragged) on top.
  */
-void panels_draw(const bContext *C, ARegion *region);
+void panels_draw(const bContext *C, ARegion &region);
 
-void panels_do_after_block_layout_fns(const bContext *C, ARegion *region);
+void panels_do_after_block_layout_fns(const bContext &C, ARegion &region);
 
-Panel *panel_find_by_type(ListBaseT<Panel> *lb, const PanelType *pt);
+Panel *panel_find_by_type(ListBaseT<Panel> &lb, const PanelType &pt);
 /**
  * \note \a panel should be return value from #panel_find_by_type and can be NULL.
  */
-Panel *panel_begin(ARegion *region,
-                   ListBaseT<Panel> *lb,
-                   Block *block,
-                   PanelType *pt,
+Panel &panel_begin(const ARegion &region,
+                   ListBaseT<Panel> &lb,
+                   Block &block,
+                   PanelType &pt,
                    Panel *panel,
-                   bool *r_open);
+                   bool &r_open);
 /**
  * Create the panel header button group, used to mark which buttons are part of
  * panel headers for the panel search process that happens later. This Should be
  * called before adding buttons for the panel's header layout.
  */
-void panel_header_buttons_begin(Panel *panel);
+void panel_header_buttons_begin(Panel &panel);
 /**
  * Finish the button group for the panel header to avoid putting panel body buttons in it.
  */
-void panel_header_buttons_end(Panel *panel);
-void panel_end(Panel *panel, int width, int height);
+void panel_header_buttons_end(Panel &panel);
+void panel_end(Panel &panel, int width, int height);
 
 /** Set the name that should be drawn in the UI. Should be a translated string. */
-void panel_drawname_set(Panel *panel, StringRef name);
+void panel_drawname_set(Panel &panel, StringRef name);
 
 /**
  * Set a context for this entire panel and its current layout. This should be used whenever panel
  * callbacks that are called outside of regular drawing might require context. Currently it affects
  * the #PanelType.reorder callback only.
  */
-void panel_context_pointer_set(Panel *panel, const char *name, PointerRNA *ptr);
+void panel_context_pointer_set(Panel &panel, const char *name, const PointerRNA &ptr);
 
 /**
  * Get the panel's expansion state, taking into account
  * expansion set from property search if it applies.
  */
-bool panel_is_closed(const Panel *panel);
-bool panel_is_active(const Panel *panel);
+bool panel_is_closed(const Panel &panel);
+bool panel_is_active(const Panel &panel);
 /**
  * For button layout next to label.
  */
-void panel_label_offset(const Block *block, int *r_x, int *r_y);
-bool panel_should_show_background(const ARegion *region, const PanelType *panel_type);
-int panel_size_y(const Panel *panel);
-bool panel_is_dragging(const Panel *panel);
+void panel_label_offset(const Block &block, int &r_x, int &r_y);
+bool panel_should_show_background(const ARegion &region, const PanelType *panel_type);
+int panel_size_y(const Panel &panel);
+bool panel_is_dragging(const Panel &panel);
 /**
  * Find whether a panel or any of its sub-panels contain a property that matches the search filter,
  * depending on the search process running in #block_apply_search_filter earlier.
  */
-bool panel_matches_search_filter(const Panel *panel);
-bool panel_can_be_pinned(const Panel *panel);
+bool panel_matches_search_filter(const Panel &panel);
+bool panel_can_be_pinned(const Panel &panel);
 
-bool panel_category_is_visible(const ARegion *region);
-bool panel_category_tabs_is_visible(const ARegion *region);
-void panel_category_add(ARegion *region, const char *name, int icon = 0);
-PanelCategoryDyn *panel_category_find(const ARegion *region, const char *idname);
-int panel_category_index_find(ARegion *region, const char *idname);
-PanelCategoryStack *panel_category_active_find(ARegion *region, const char *idname);
-const char *panel_category_active_get(ARegion *region, bool set_fallback);
-void panel_category_active_set(ARegion *region, const char *idname);
+bool panel_category_is_visible(const ARegion &region);
+bool panel_category_tabs_is_visible(const ARegion &region);
+void panel_category_add(ARegion &region, const char *name, int icon = 0);
+PanelCategoryDyn *panel_category_find(const ARegion &region, const char *idname);
+int panel_category_index_find(const ARegion &region, const char *idname);
+PanelCategoryStack *panel_category_active_find(const ARegion &region, const char *idname);
+const char *panel_category_active_get(ARegion &region, bool set_fallback);
+void panel_category_active_set(ARegion &region, const char *idname);
 /** \param index: index of item _in #ARegion.panels_category list_. */
-void panel_category_index_active_set(ARegion *region, const int index);
-void panel_category_active_set_default(ARegion *region, const char *idname);
-void panel_category_clear_all(ARegion *region);
+void panel_category_index_active_set(ARegion &region, const int index);
+void panel_category_active_set_default(ARegion &region, const char *idname);
+void panel_category_clear_all(ARegion &region);
 /**
  * Draw vertical tabs on the left side of the region, one tab per category.
  */
-void panel_category_tabs_draw_all(const bContext *C,
-                                  ARegion *region,
+void panel_category_tabs_draw_all(const bContext &C,
+                                  ARegion &region,
                                   const char *category_id_active);
 /** Scrolls the region's category bar to show the #category. */
-void panel_category_show_tab(const bContext &C, ARegion *region, StringRef category);
+void panel_category_show_tab(const bContext &C, ARegion &region, StringRef category);
 
-void panel_stop_animation(const bContext *C, Panel *panel);
+void panel_stop_animation(const bContext &C, Panel &panel);
 
 /* Panel custom data. */
-PointerRNA *panel_custom_data_get(const Panel *panel);
-PointerRNA *region_panel_custom_data_under_cursor(const bContext *C, const wmEvent *event);
-void panel_custom_data_set(Panel *panel, PointerRNA *custom_data);
+PointerRNA *panel_custom_data_get(const Panel &panel);
+PointerRNA *region_panel_custom_data_under_cursor(const bContext &C, const wmEvent *event);
+void panel_custom_data_set(Panel &panel, PointerRNA &custom_data);
 
 /* Poly-instantiated panels for representing a list of data. */
 /**
@@ -2402,24 +2409,24 @@ void panel_custom_data_set(Panel *panel, PointerRNA *custom_data);
  * having only one panel corresponding to each #PanelType.
  */
 Panel *panel_add_instanced(const bContext *C,
-                           ARegion *region,
-                           ListBaseT<Panel> *panels,
+                           const ARegion &region,
+                           ListBaseT<Panel> &panels,
                            const char *panel_idname,
-                           PointerRNA *custom_data);
+                           PointerRNA &custom_data);
 /**
  * Remove instanced panels from the region's panel list.
  *
  * \note Can be called with NULL \a C, but it should be avoided because
  * handlers might not be removed.
  */
-void panels_free_instanced(const bContext *C, ARegion *region);
+void panels_free_instanced(const bContext *C, ARegion &region);
 
 #define INSTANCED_PANEL_UNIQUE_STR_SIZE 16
 /**
  * Find a unique key to append to the #PanelType.idname for the lookup to the panel's #Block.
  * Needed for instanced panels, where there can be multiple with the same type and identifier.
  */
-void list_panel_unique_str(Panel *panel, char *r_name);
+void list_panel_unique_str(const Panel &panel, char *r_name);
 
 using ListPanelIDFromDataFunc = void (*)(void *data_link, char *r_idname);
 /**
@@ -2431,7 +2438,7 @@ using ListPanelIDFromDataFunc = void (*)(void *data_link, char *r_idname);
  * \param panel_idname_func: Function to find the #PanelType.idname for each item in the data list.
  * For a readability and generality, this lookup happens separately for each type of panel list.
  */
-bool panel_list_matches_data(ARegion *region,
+bool panel_list_matches_data(const ARegion &region,
                              ListBase *data,
                              ListPanelIDFromDataFunc panel_idname_func);
 
@@ -2441,20 +2448,20 @@ bool panel_list_matches_data(ARegion *region,
  * handling WM events. Mostly this is done automatic by modules such
  * as screen/ if ED_KEYMAP_UI is set, or internally in popup functions. */
 
-void region_handlers_add(ListBaseT<wmEventHandler> *handlers);
-void popup_handlers_add(bContext *C,
+void region_handlers_add(ListBaseT<wmEventHandler> &handlers);
+void popup_handlers_add(const bContext &C,
                         ListBaseT<wmEventHandler> *handlers,
                         PopupBlockHandle *popup,
                         char flag);
-void popup_handlers_remove(ListBaseT<wmEventHandler> *handlers, PopupBlockHandle *popup);
-void popup_handlers_remove_all(bContext *C, ListBaseT<wmEventHandler> *handlers);
+void popup_handlers_remove(ListBaseT<wmEventHandler> &handlers, const PopupBlockHandle *popup);
+void popup_handlers_remove_all(bContext *C, ListBaseT<wmEventHandler> &handlers);
 
 /**
  * Tags for refresh popup/menu handlers referencing a #StructRNA that is being unregistered,
  * popups/menus that can't be refreshed or are created using the \a srna_to_unreg reference will
  * be removed.
  */
-void refresh_for_srna_unregister(Main *bmain, StructRNA *srna_to_unreg);
+void refresh_for_srna_unregister(Main *bmain, const StructRNA *srna_to_unreg);
 
 /* Module
  *
@@ -2523,28 +2530,28 @@ enum {
   CNR_ALL = (CNR_TOP_LEFT | CNR_TOP_RIGHT | CNR_BOTTOM_RIGHT | CNR_BOTTOM_LEFT),
 };
 
-void region_message_subscribe(ARegion *region, wmMsgBus *mbus);
+void region_message_subscribe(ARegion &region, wmMsgBus *mbus);
 
 /**
  * This is a bit of a hack but best keep it in one place at least.
  */
-wmOperatorType *button_operatortype_get_from_enum_menu(Button *but, PropertyRNA **r_prop);
+wmOperatorType *button_operatortype_get_from_enum_menu(Button &but, PropertyRNA **r_prop);
 /**
  * This is a bit of a hack but best keep it in one place at least.
  */
-MenuType *button_menutype_get(const Button *but);
+MenuType *button_menutype_get(const Button &but);
 /**
  * This is a bit of a hack but best keep it in one place at least.
  */
-PanelType *button_paneltype_get(const Button *but);
+PanelType *button_paneltype_get(const Button &but);
 /**
  * This is a bit of a hack but best keep it in one place at least.
  */
-std::optional<StringRefNull> button_asset_shelf_type_idname_get(const Button *but);
+std::optional<StringRefNull> button_asset_shelf_type_idname_get(const Button &but);
 
 /* templates */
-void template_header(Layout *layout, bContext *C);
-void template_id(Layout *layout,
+void template_header(Layout *layout, const bContext *C);
+void template_id(Layout &layout,
                  const bContext *C,
                  PointerRNA *ptr,
                  StringRefNull propname,
@@ -2555,9 +2562,9 @@ void template_id(Layout *layout,
                  bool live_icon = false,
                  std::optional<StringRef> text = std::nullopt);
 void template_ID_session_uid(
-    Layout &layout, bContext *C, PointerRNA *ptr, StringRefNull propname, short idcode);
-void template_id_browse(Layout *layout,
-                        bContext *C,
+    Layout &layout, const bContext *C, PointerRNA *ptr, StringRefNull propname, short idcode);
+void template_id_browse(Layout &layout,
+                        const bContext *C,
                         PointerRNA *ptr,
                         StringRefNull propname,
                         const char *newop,
@@ -2566,7 +2573,7 @@ void template_id_browse(Layout *layout,
                         int filter = TEMPLATE_ID_FILTER_ALL,
                         const char *text = nullptr);
 void template_id_preview(Layout *layout,
-                         bContext *C,
+                         const bContext *C,
                          PointerRNA *ptr,
                          StringRefNull propname,
                          const char *newop,
@@ -2581,7 +2588,7 @@ void template_matrix(Layout *layout, PointerRNA *ptr, StringRefNull propname);
  * Version of #template_id using tabs.
  */
 void template_id_tabs(Layout *layout,
-                      bContext *C,
+                      const bContext *C,
                       PointerRNA *ptr,
                       StringRefNull propname,
                       const char *newop,
@@ -2631,7 +2638,7 @@ void template_search(Layout *layout,
                      const char *unlinkop,
                      std::optional<StringRef> text = std::nullopt);
 void template_search_preview(Layout *layout,
-                             bContext *C,
+                             const bContext *C,
                              PointerRNA *ptr,
                              StringRefNull propname,
                              PointerRNA *searchptr,
@@ -2675,23 +2682,23 @@ void template_filepath(Layout *layout,
 void template_path_builder(Layout *layout,
                            PointerRNA *ptr,
                            StringRefNull propname,
-                           PointerRNA *root_ptr,
+                           const PointerRNA *root_ptr,
                            std::optional<StringRefNull> text);
-void template_modifiers(Layout *layout, bContext *C);
-void template_strip_modifiers(Layout *layout, bContext *C);
-void template_scene_compositor_effects(Layout *layout, bContext *C);
+void template_modifiers(const Layout *layout, const bContext *C);
+void template_strip_modifiers(const Layout *layout, const bContext *C);
+void template_scene_compositor_effects(const Layout *layout, const bContext *C);
 
 /**
  * Check if the shader effect panels don't match the data and rebuild the panels if so.
  */
-void template_shader_fx(Layout *layout, bContext *C);
+void template_shader_fx(const Layout *layout, const bContext *C);
 /**
  * Check if the constraint panels don't match the data and rebuild the panels if so.
  */
-void template_constraints(Layout *layout, bContext *C, bool use_bone_constraints);
+void template_constraints(const Layout *layout, const bContext *C, bool use_bone_constraints);
 
 void template_greasepencil_color_preview(Layout *layout,
-                                         bContext *C,
+                                         const bContext *C,
                                          PointerRNA *ptr,
                                          StringRefNull propname,
                                          int rows,
@@ -2699,11 +2706,11 @@ void template_greasepencil_color_preview(Layout *layout,
                                          float scale,
                                          int filter);
 
-void template_operator_redo_properties(Layout *layout, const bContext *C);
+void template_operator_redo_properties(Layout &layout, const bContext &C);
 
 void template_constraint_header(Layout *layout, PointerRNA *ptr);
 void template_preview(Layout *layout,
-                      bContext *C,
+                      const bContext *C,
                       ID *id,
                       bool show_buttons,
                       ID *parent,
@@ -2739,7 +2746,7 @@ enum class CurveMappingLabels : int8_t {
   CRGB,
   HSV,
 };
-void template_curve_mapping(Layout *layout,
+void template_curve_mapping(Layout &layout,
                             PointerRNA *ptr,
                             StringRefNull propname,
                             CurveMappingLabels labels,
@@ -2764,7 +2771,10 @@ void template_color_picker(Layout *layout,
                            bool lock_luminosity,
                            bool cubic);
 void template_palette(Layout *layout, PointerRNA *ptr, StringRefNull propname);
-void template_crypto_picker(Layout *layout, PointerRNA *ptr, StringRefNull propname, int icon);
+void template_crypto_picker(const Layout &layout,
+                            PointerRNA *ptr,
+                            StringRefNull propname,
+                            int icon);
 /**
  * TODO: for now, grouping of layers is determined by dividing up the length of
  * the array of layer bit-flags.
@@ -2786,22 +2796,22 @@ void uiTemplateImage(ui::Layout *layout,
                      bool compact,
                      bool multiview);
 void uiTemplateImageSettings(ui::Layout *layout,
-                             bContext *C,
+                             const bContext *C,
                              PointerRNA *imfptr,
                              bool color_management,
                              const char *panel_idname = nullptr);
 void uiTemplateImageStereo3d(ui::Layout *layout, PointerRNA *stereo3d_format_ptr);
 void uiTemplateImageViews(ui::Layout *layout, PointerRNA *imaptr);
-void uiTemplateImageFormatViews(ui::Layout *layout, PointerRNA *imfptr, PointerRNA *ptr);
+void uiTemplateImageFormatViews(ui::Layout &layout, PointerRNA &imfptr, PointerRNA *ptr);
 void uiTemplateImageLayers(ui::Layout *layout, bContext *C, Image *ima, ImageUser *iuser);
-void uiTemplateImageInfo(ui::Layout *layout, bContext *C, Image *ima, ImageUser *iuser);
+void uiTemplateImageInfo(ui::Layout *layout, const bContext *C, Image *ima, ImageUser *iuser);
 
 namespace ui {
-void template_running_jobs(Layout *layout, bContext *C);
-void button_func_operator_search(Button *but);
+void template_running_jobs(Layout *layout, const bContext *C);
+void button_func_operator_search(Button &but);
 void uiTemplateOperatorSearch(Layout *layout);
 
-void button_func_menu_search(Button *but, const char *single_menu_idname = nullptr);
+void button_func_menu_search(Button &but, const char *single_menu_idname = nullptr);
 void uiTemplateMenuSearch(Layout *layout);
 
 /**
@@ -2810,33 +2820,33 @@ void uiTemplateMenuSearch(Layout *layout);
  * functions can be called on the layout before and after.
  */
 void uiTemplateOperatorPropertyButs(
-    const bContext *C, Layout *layout, wmOperator *op, eButLabelAlign label_align, short flag);
+    const bContext &C, Layout &layout, wmOperator &op, eButLabelAlign label_align, short flag);
 }  // namespace ui
 void template_header3D_mode(ui::Layout *layout, bContext *C);
 void uiTemplateEditModeSelection(ui::Layout *layout, bContext *C);
 namespace ui {
-void uiTemplateReportsBanner(Layout *layout, bContext *C);
-void uiTemplateInputStatus(Layout *layout, bContext *C);
-void uiTemplateStatusInfo(Layout *layout, bContext *C);
+void uiTemplateReportsBanner(Layout *layout, const bContext *C);
+void uiTemplateInputStatus(Layout *layout, const bContext *C);
+void uiTemplateStatusInfo(Layout *layout, const bContext *C);
 void uiTemplateKeymapItemProperties(Layout *layout, PointerRNA *ptr);
 
 bool template_event_from_keymap_item(Layout *layout,
                                      StringRefNull text,
-                                     const wmKeyMapItem *kmi,
+                                     const wmKeyMapItem &kmi,
                                      bool text_fallback);
 
 /* Draw keymap item for status bar. Returns number of items consumed,
  * as X/Y/Z items may get merged to use less space. */
-int template_status_bar_modal_item(Layout *layout,
-                                   wmOperator *op,
+int template_status_bar_modal_item(Layout &layout,
+                                   const wmOperator *op,
                                    const wmKeyMap *keymap,
                                    const EnumPropertyItem *item);
 
-void template_component_menu(Layout *layout,
+void template_component_menu(const Layout *layout,
                              PointerRNA *ptr,
                              StringRefNull propname,
                              StringRef name);
-void template_node_socket(Layout *layout, bContext *C, const float color[4]);
+void template_node_socket(const Layout *layout, const bContext *C, const float color[4]);
 
 /**
  * Draw the main CacheFile properties and operators (file path, scale, etc.), that is those which
@@ -2844,7 +2854,7 @@ void template_node_socket(Layout *layout, bContext *C, const float color[4]);
  */
 void template_cache_file(Layout *layout,
                          const bContext *C,
-                         PointerRNA *ptr,
+                         PointerRNA &ptr,
                          StringRefNull propname);
 
 /**
@@ -2852,22 +2862,22 @@ void template_cache_file(Layout *layout,
  * Returns true if `ptr` has a RNACacheFile, false otherwise. If false, the output parameter is not
  * initialized.
  */
-bool template_cache_file_pointer(PointerRNA *ptr, StringRefNull propname, PointerRNA *r_file_ptr);
+bool template_cache_file_pointer(PointerRNA *ptr, StringRefNull propname, PointerRNA &r_file_ptr);
 
 /**
  * Draw the velocity related properties of the CacheFile.
  */
-void template_cache_file_velocity(Layout *layout, PointerRNA *fileptr);
+void template_cache_file_velocity(Layout *layout, PointerRNA &fileptr);
 
 /**
  * Draw the time related properties of the CacheFile.
  */
-void template_cache_file_time_settings(Layout *layout, PointerRNA *fileptr);
+void template_cache_file_time_settings(Layout *layout, PointerRNA &fileptr);
 
 /**
  * Draw the override layers related properties of the CacheFile.
  */
-void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA *fileptr);
+void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA &fileptr);
 
 /** Default UIList class name, keep in sync with its declaration in `bl_ui/__init__.py`. */
 #define UI_UL_DEFAULT_CLASS_NAME "UI_UL_list"
@@ -2905,9 +2915,9 @@ void uiTemplateTextureUser(ui::Layout *layout, bContext *C);
 /**
  * Button to quickly show texture in Properties Editor texture tab.
  */
-void uiTemplateTextureShow(ui::Layout *layout,
+void uiTemplateTextureShow(const ui::Layout &layout,
                            const bContext *C,
-                           PointerRNA *ptr,
+                           PointerRNA &ptr,
                            PropertyRNA *prop);
 
 void uiTemplateMovieClip(
@@ -2927,7 +2937,7 @@ namespace ui {
 
 void template_colorspace_settings(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_colormanaged_view_settings(Layout *layout,
-                                         bContext *C,
+                                         const bContext *C,
                                          PointerRNA *ptr,
                                          StringRefNull propname);
 
@@ -2941,19 +2951,22 @@ int template_recent_files(Layout *layout,
                           RecentFilesFilter filter = RecentFilesFilter::All,
                           float project_ratio = 0.5f);
 int template_recent_projects(Layout *layout, int rows);
-void template_project_splash(Layout *layout, bContext *C);
-void template_file_select_path(Layout *layout, bContext *C, FileSelectParams *params);
+void template_project_splash(Layout *layout, const bContext *C);
+void template_file_select_path(const Layout *layout, const bContext *C, FileSelectParams *params);
 
 void template_asset_shelf_popover(
     Layout &layout, const bContext &C, StringRefNull asset_shelf_id, StringRef name, int icon);
 
-void template_light_linking_collection(
-    Layout *layout, bContext *C, Layout *context_layout, PointerRNA *ptr, StringRefNull propname);
+void template_light_linking_collection(Layout *layout,
+                                       const bContext *C,
+                                       Layout *context_layout,
+                                       PointerRNA *ptr,
+                                       StringRefNull propname);
 
-void template_bone_collection_tree(Layout *layout, bContext *C);
-void template_grease_pencil_layer_tree(Layout *layout, bContext *C);
+void template_bone_collection_tree(Layout *layout, const bContext *C);
+void template_grease_pencil_layer_tree(Layout *layout, const bContext *C);
 
-void template_project_asset_libraries_tree(Layout *layout, bContext *C);
+void template_project_asset_libraries_tree(Layout *layout, const bContext *C);
 
 void template_tree_interface(Layout *layout, const bContext *C, PointerRNA *ptr);
 /**
@@ -2964,10 +2977,10 @@ void template_node_inputs(Layout *layout, bContext *C, PointerRNA *ptr);
 /**
  * Draw the node group inputs for a compositor effect strip.
  */
-void template_compositor_strip_inputs(Layout *layout, bContext *C, PointerRNA *ptr);
+void template_compositor_strip_inputs(Layout *layout, const bContext *C, PointerRNA *ptr);
 
-void template_collection_importer(Layout *layout, bContext *C);
-void template_collection_exporters(Layout *layout, bContext *C);
+void template_collection_importer(Layout *layout, const bContext *C);
+void template_collection_exporters(Layout *layout, const bContext *C);
 }  // namespace ui
 
 namespace ed::object::shapekey {
@@ -2979,7 +2992,7 @@ namespace ui {
  * \return: True if the list item with unfiltered, unordered index \a item_idx is visible given the
  *          current filter settings.
  */
-bool uilist_item_index_is_filtered_visible(const struct uiList *ui_list, int item_idx);
+bool uilist_item_index_is_filtered_visible(const struct uiList &ui_list, int item_idx);
 
 /* UI Operators */
 struct DragColorHandle {
@@ -2993,21 +3006,21 @@ void menutypes_ui();
 /**
  * \brief User Interface Keymap
  */
-void keymap_ui(wmKeyConfig *keyconf);
+void keymap_ui(wmKeyConfig &keyconf);
 void dropboxes_ui();
 void uilisttypes_ui();
 
-void drop_color_copy(bContext *C, wmDrag *drag, wmDropBox *drop);
-bool drop_color_poll(bContext *C, wmDrag *drag, const wmEvent *event);
+void drop_color_copy(bContext &C, wmDrag &drag, wmDropBox &drop);
+bool drop_color_poll(const bContext &C, wmDrag &drag, const wmEvent *event);
 
-bool context_copy_to_selected_list(bContext *C,
-                                   PointerRNA *ptr,
-                                   PropertyRNA *prop,
-                                   Vector<PointerRNA> *r_lb,
-                                   bool *r_use_path_from_id,
-                                   std::optional<std::string> *r_path);
-bool context_copy_to_selected_check(PointerRNA *ptr,
-                                    PointerRNA *ptr_link,
+bool context_copy_to_selected_list(const bContext *C,
+                                   PointerRNA &ptr,
+                                   PropertyRNA &prop,
+                                   Vector<PointerRNA> &r_lb,
+                                   bool &r_use_path_from_id,
+                                   std::optional<std::string> &r_path);
+bool context_copy_to_selected_check(PointerRNA &ptr,
+                                    PointerRNA &ptr_link,
                                     PropertyRNA *prop,
                                     const char *path,
                                     bool use_path_from_id,
@@ -3015,22 +3028,22 @@ bool context_copy_to_selected_check(PointerRNA *ptr,
                                     PropertyRNA **r_prop);
 
 /* Helpers for Operators */
-Button *context_active_but_get(const bContext *C);
+Button *context_active_but_get(const bContext &C);
 /**
  * Version of #UI_context_active_get() that uses the result of #CTX_wm_region_popup() if set.
  * Does not traverse into parent menus, which may be wanted in some cases.
  */
-Button *context_active_but_get_respect_popup(const bContext *C);
+Button *context_active_but_get_respect_popup(const bContext &C);
 /**
  * Version of #context_active_but_get that also returns RNA property info.
  * Helper function for insert keyframe, reset to default, etc operators.
  *
  * \return active button, NULL if none found or if it doesn't contain valid RNA data.
  */
-Button *context_active_but_prop_get(const bContext *C,
-                                    PointerRNA *r_ptr,
+Button *context_active_but_prop_get(const bContext &C,
+                                    PointerRNA &r_ptr,
                                     PropertyRNA **r_prop,
-                                    int *r_index);
+                                    int &r_index);
 
 /**
  * As above, but for a specified region.
@@ -3038,35 +3051,35 @@ Button *context_active_but_prop_get(const bContext *C,
  * \return active button, NULL if none found or if it doesn't contain valid RNA data.
  */
 Button *region_active_but_prop_get(const ARegion *region,
-                                   PointerRNA *r_ptr,
+                                   PointerRNA &r_ptr,
                                    PropertyRNA **r_prop,
-                                   int *r_index);
+                                   int &r_index);
 
-void context_active_but_prop_handle(bContext *C, bool handle_undo);
-void context_active_but_clear(bContext *C, wmWindow *win, ARegion *region);
+void context_active_but_prop_handle(bContext &C, bool handle_undo);
+void context_active_but_clear(bContext *C, const wmWindow *win, ARegion *region);
 
-wmOperator *context_active_operator_get(const bContext *C);
+wmOperator *context_active_operator_get(const bContext &C);
 /**
  * Helper function for insert keyframe, reset to default, etc operators.
  */
-void context_update_anim_flag(const bContext *C);
-void context_active_but_prop_get_filebrowser(const bContext *C,
-                                             PointerRNA *r_ptr,
+void context_update_anim_flag(const bContext &C);
+void context_active_but_prop_get_filebrowser(const bContext &C,
+                                             PointerRNA &r_ptr,
                                              PropertyRNA **r_prop,
-                                             bool *r_is_undo,
-                                             bool *r_is_userdef);
+                                             bool &r_is_undo,
+                                             bool &r_is_userdef);
 /**
  * For new/open operators.
  *
  * This is for browsing and editing the ID-blocks used.
  */
-void context_active_but_prop_get_templateID(const bContext *C,
-                                            PointerRNA *r_ptr,
+void context_active_but_prop_get_templateID(const bContext &C,
+                                            PointerRNA &r_ptr,
                                             PropertyRNA **r_prop);
-ID *context_active_but_get_tab_ID(bContext *C);
+ID *context_active_but_get_tab_ID(const bContext &C);
 
 Button *region_active_but_get(const ARegion *region);
-Button *region_but_find_rect_over(const ARegion *region, const rcti *rect_px);
+Button *region_but_find_rect_over(const ARegion &region, const rcti &rect_px);
 Block *region_block_find_mouse_over(const ARegion *region, const int xy[2], bool only_clip);
 /**
  * Try to find a search-box region opened from a button in \a button_region.
@@ -3087,26 +3100,26 @@ struct FontStyleDrawParams {
 };
 
 /* Styled text draw */
-void fontstyle_set(const uiFontStyle *fs);
-void fontstyle_draw_ex(const uiFontStyle *fs,
-                       const rcti *rect,
+void fontstyle_set(const uiFontStyle &fs);
+void fontstyle_draw_ex(const uiFontStyle &fs,
+                       const rcti &rect,
                        const char *str,
                        size_t str_len,
                        const uchar col[4],
-                       const FontStyleDrawParams *fs_params,
+                       const FontStyleDrawParams &fs_params,
                        int *r_xofs,
                        int *r_yofs,
                        ResultBLF *r_info);
 
-void fontstyle_draw(const uiFontStyle *fs,
-                    const rcti *rect,
+void fontstyle_draw(const uiFontStyle &fs,
+                    const rcti &rect,
                     const char *str,
                     size_t str_len,
                     const uchar col[4],
-                    const FontStyleDrawParams *fs_params);
+                    const FontStyleDrawParams &fs_params);
 
-void fontstyle_draw_multiline_clipped_ex(const uiFontStyle *fs,
-                                         const rcti *rect,
+void fontstyle_draw_multiline_clipped_ex(const uiFontStyle &fs,
+                                         const rcti &rect,
                                          const char *str,
                                          const uchar col[4],
                                          FontStyleAlign align,
@@ -3116,8 +3129,8 @@ void fontstyle_draw_multiline_clipped_ex(const uiFontStyle *fs,
 /**
  * Draws text with wrapping and shortening using "..." so that it fits into the given rectangle.
  */
-void fontstyle_draw_multiline_clipped(const uiFontStyle *fs,
-                                      const rcti *rect,
+void fontstyle_draw_multiline_clipped(const uiFontStyle &fs,
+                                      const rcti &rect,
                                       const char *str,
                                       const uchar col[4],
                                       FontStyleAlign align);
@@ -3125,8 +3138,8 @@ void fontstyle_draw_multiline_clipped(const uiFontStyle *fs,
 /**
  * Drawn same as #fontstyle_draw, but at 90 degree angle.
  */
-void fontstyle_draw_rotated(const uiFontStyle *fs,
-                            const rcti *rect,
+void fontstyle_draw_rotated(const uiFontStyle &fs,
+                            const rcti &rect,
                             const char *str,
                             const uchar col[4]);
 /**
@@ -3136,11 +3149,11 @@ void fontstyle_draw_rotated(const uiFontStyle *fs,
  * For drawing on-screen labels.
  */
 void fontstyle_draw_simple(
-    const uiFontStyle *fs, float x, float y, const char *str, const uchar col[4]);
+    const uiFontStyle &fs, float x, float y, const char *str, const uchar col[4]);
 /**
  * Same as #fontstyle_draw but draw a colored backdrop.
  */
-void fontstyle_draw_simple_backdrop(const uiFontStyle *fs,
+void fontstyle_draw_simple_backdrop(const uiFontStyle &fs,
                                     float x,
                                     float y,
                                     StringRef str,
@@ -3162,7 +3175,7 @@ int fontstyle_string_width(const uiFontStyle *fs, const char *str) ATTR_WARN_UNU
 int fontstyle_string_width_with_block_aspect(const uiFontStyle *fs,
                                              StringRef str,
                                              float aspect) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
-int fontstyle_height_max(const uiFontStyle *fs);
+int fontstyle_height_max(const uiFontStyle &fs);
 
 /**
  * Triangle 'icon' for panel header and other cases.
@@ -3192,7 +3205,7 @@ void editsource_active_but_test(Button *but);
  * \param region: The region the button is placed in. Make sure this is actually the one the button
  *                is placed in, not just the context region.
  */
-void but_ensure_in_view(const bContext *C, ARegion *region, const Button *but);
+void but_ensure_in_view(const bContext *C, ARegion &region, const Button *but);
 
 /* UI_butstore_ helpers */
 struct ButStore;
@@ -3200,45 +3213,45 @@ struct ButStore;
 /**
  * Create a new button store, the caller must manage and run #butstore_free
  */
-ButStore *butstore_create(Block *block);
+ButStore &butstore_create(Block &block);
 /**
  * NULL all pointers, don't free since the owner needs to be able to inspect.
  */
-void butstore_clear(Block *block);
+void butstore_clear(Block &block);
 /**
  * Map freed buttons from the old block and update pointers.
  */
-void butstore_update(Block *block);
-void butstore_free(Block *block, ButStore *bs_handle);
-bool butstore_is_valid(ButStore *bs_handle);
-bool butstore_is_registered(Block *block, Button *but);
-void butstore_register(ButStore *bs_handle, Button **but_p);
+void butstore_update(Block &block);
+void butstore_free(Block *block, ButStore &bs_handle);
+bool butstore_is_valid(const ButStore &bs_handle);
+bool butstore_is_registered(const Block &block, const Button *but);
+void butstore_register(ButStore &bs_handle, Button **but_p);
 /**
  * Update the pointer for a registered button.
  */
-bool butstore_register_update(Block *block, Button *but_dst, const Button *but_src);
-void butstore_unregister(ButStore *bs_handle, Button **but_p);
+bool butstore_register_update(Block &block, Button *but_dst, const Button *but_src);
+void butstore_unregister(ButStore &bs_handle, Button **but_p);
 
 /* interface_region_tooltip.cc */
 
 /**
  * \param is_quick_tip: See #button_func_quick_tooltip_set for what a quick tooltip is.
  */
-ARegion *tooltip_create_from_button(bContext *C,
-                                    ARegion *butregion,
-                                    Button *but,
+ARegion *tooltip_create_from_button(bContext &C,
+                                    const ARegion *butregion,
+                                    Button &but,
                                     bool is_quick_tip);
-ARegion *tooltip_create_from_button_or_extra_icon(bContext *C,
-                                                  ARegion *butregion,
-                                                  Button *but,
-                                                  ButtonExtraOpIcon *extra_icon,
+ARegion *tooltip_create_from_button_or_extra_icon(bContext &C,
+                                                  const ARegion *butregion,
+                                                  Button &but,
+                                                  const ButtonExtraOpIcon *extra_icon,
                                                   bool is_quick_tip);
-ARegion *tooltip_create_from_gizmo(bContext *C, wmGizmo *gz);
-ARegion *tooltip_create_from_func(bContext *C,
+ARegion *tooltip_create_from_gizmo(bContext &C, wmGizmo &gz);
+ARegion *tooltip_create_from_func(const bContext &C,
                                   FunctionRef<void(TooltipData &data)> create_fn,
                                   const float init_position[2]);
 
-void tooltip_free(bContext *C, bScreen *screen, ARegion *region);
+void tooltip_free(bContext &C, bScreen &screen, ARegion &region);
 
 /**
  * Create a tooltip from search-item tooltip data \a item_tooltip data.
@@ -3247,9 +3260,9 @@ void tooltip_free(bContext *C, bScreen *screen, ARegion *region);
  * \param item_rect: Rectangle of the search item in search region space (#searchbox_butrect())
  *                   which is passed to the tooltip callback.
  */
-ARegion *tooltip_create_from_search_item_generic(bContext *C,
+ARegion *tooltip_create_from_search_item_generic(const bContext &C,
                                                  const ARegion *searchbox_region,
-                                                 const rcti *item_rect,
+                                                 const rcti &item_rect,
                                                  ID *id);
 
 /* How long before a tool-tip shows. */
@@ -3336,27 +3349,27 @@ bool view_item_drag_start(bContext &C, AbstractViewItem &item);
  * \param xy: Coordinate to find a view item at, in window space.
  * \param pad: Extra padding added to the bounding box of the view.
  */
-AbstractView *region_view_find_at(const ARegion *region,
+AbstractView *region_view_find_at(const ARegion &region,
                                   const int xy[2],
                                   int pad,
                                   Block **r_block = nullptr);
-void region_view_scroll_at_borders(bContext *C, wmDropBox &dropbox, const wmEvent *event);
+void region_view_scroll_at_borders(const bContext &C, wmDropBox &dropbox, const wmEvent &event);
 /**
  * \param xy: Coordinate to find a view item at, in window space.
  */
 AbstractViewItem *region_views_find_item_at(const ARegion &region, const int xy[2]);
-AbstractViewItem *region_views_find_active_item(const ARegion *region, const AbstractView *view);
-Button *region_views_find_active_item_but(const ARegion *region);
-void region_views_clear_search_highlight(const ARegion *region);
+AbstractViewItem *region_views_find_active_item(const ARegion &region, const AbstractView *view);
+Button *region_views_find_active_item_but(const ARegion &region);
+void region_views_clear_search_highlight(const ARegion &region);
 
-bool region_panels_fits_only_categories(const ARegion *region);
+bool region_panels_fits_only_categories(const ARegion &region);
 /**
  * Ensures the region is wide enough to draw panels' content.
  * \return true if the region width changed.
  */
-bool panel_region_visible_width_ensure(ARegion *region);
+bool panel_region_visible_width_ensure(ARegion &region);
 
-void register_scene_compositor_effects_panel(ARegionType *region_type);
+void register_scene_compositor_effects_panel(ARegionType &region_type);
 
 enum class ActivationButtonState : int8_t {
   Highlight,
@@ -3375,10 +3388,10 @@ enum class ActivationButtonState : int8_t {
  * \return The center point of the button in window coordinates when successfully activated.
  */
 std::optional<int2> try_activate_rna_button(bContext *C,
-                                            ARegion *region,
+                                            ARegion &region,
                                             ActivationButtonState target_state,
-                                            PointerRNA *ptr,
-                                            PropertyRNA *prop,
+                                            const PointerRNA *ptr,
+                                            const PropertyRNA *prop,
                                             bool warp_cursor_at_button = false,
                                             int index = 0);
 }  // namespace ui

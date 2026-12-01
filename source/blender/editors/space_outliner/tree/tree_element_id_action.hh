@@ -41,7 +41,7 @@ class TreeElementIDAction final : public TreeElementID {
    * show all the Action's slots Otherwise, when using a data-hierarchical tree
    * view (like Scene or View Layer), only the assigned slot is shown.
    */
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 };
 
 }  // namespace ed::outliner

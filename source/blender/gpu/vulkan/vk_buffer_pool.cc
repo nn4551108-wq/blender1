@@ -61,7 +61,7 @@ VKBufferWithOffset VKBufferPool::append(Span<uint8_t> data)
   return result;
 }
 
-void VKBufferPool::ensure_uploaded()
+void VKBufferPool::ensure_uploaded() const
 {
   if (!buffers_.is_empty() && buffer_offset_ != 0) {
     finalize_active_buffer();
@@ -74,10 +74,10 @@ void VKBufferPool::discard()
   buffer_offset_ = 0;
 }
 
-void VKBufferPool::finalize_active_buffer()
+void VKBufferPool::finalize_active_buffer() const
 {
   BLI_assert(!buffers_.is_empty());
-  std::unique_ptr<VKBuffer> &active_buffer = buffers_.last();
+  const std::unique_ptr<VKBuffer> &active_buffer = buffers_.last();
   if (active_buffer->is_mapped()) {
     active_buffer->update_sub_immediately(0, buffer_offset_, data_.data());
   }

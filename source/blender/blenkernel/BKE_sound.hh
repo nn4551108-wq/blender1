@@ -57,7 +57,7 @@ void BKE_sound_force_device(const char *device);
 bSound *BKE_sound_new_file_exists(Main *bmain, const char *filepath, short stream_index = 0);
 bSound *BKE_sound_new_file(Main *bmain, const char *filepath, short stream_index = 0);
 
-void BKE_sound_load(Main *bmain, bSound *sound);
+void BKE_sound_load(const Main *bmain, bSound &sound);
 
 /**
  * High-level pack function.
@@ -65,7 +65,7 @@ void BKE_sound_load(Main *bmain, bSound *sound);
  * Packs sound data from its filepath.
  * Does nothing if sound is already packed.
  */
-void BKE_sound_packfile_ensure(Main *bmain, bSound *sound, ReportList *reports);
+void BKE_sound_packfile_ensure(const Main *bmain, bSound &sound, ReportList *reports);
 
 /** Matches AUD_Channels. */
 enum eSoundChannels {
@@ -98,26 +98,26 @@ struct SoundStreamInfo {
  *
  * \return true on success, false if sound can not be loaded or if the codes is not supported.
  */
-bool BKE_sound_info_get(Main *main, bSound *sound, SoundInfo *sound_info);
+bool BKE_sound_info_get(const Main *main, bSound &sound, SoundInfo &sound_info);
 
 /**
  * Get information about given sound.
  *
  * \return on success, false if sound can not be loaded or if the codes is not supported.
  */
-bool BKE_sound_stream_info_get(Main *main,
+bool BKE_sound_stream_info_get(const Main *main,
                                const char *filepath,
                                int stream,
-                               SoundStreamInfo *sound_info);
+                               SoundStreamInfo &sound_info);
 
 /**
  * Returns the number of audio streams in the given file.
  * Returns 0 if the file cannot be opened.
  */
-int BKE_sound_stream_count(Main *main, const char *filepath);
+int BKE_sound_stream_count(const Main *main, const char *filepath);
 
 #if defined(WITH_AUDASPACE)
-AUD_Device BKE_sound_mixdown(const Scene *scene,
+AUD_Device BKE_sound_mixdown(const Scene &scene,
                              const aud::DeviceSpecs &specs,
                              int start,
                              float volume);
@@ -142,11 +142,11 @@ void BKE_sound_recording_mixdown_read(
 void BKE_sound_recording_mixdown_close(bke::SoundRecording &recording, int64_t sample);
 #endif
 
-void BKE_sound_create_scene(Scene *scene);
-void BKE_sound_ensure_scene(Scene *scene);
+void BKE_sound_create_scene(Scene &scene);
+void BKE_sound_ensure_scene(Scene &scene);
 
 /** Mark the evaluated #Scene's audio animation cache dirty. */
-void BKE_sound_invalidate_scene_audio_animation_cache(Scene *scene);
+void BKE_sound_invalidate_scene_audio_animation_cache(Scene &scene);
 
 /**
  * Explicitly generate framed audio automation with full dependency-graph evaluation. Scenes used
@@ -159,7 +159,7 @@ void BKE_sound_invalidate_scene_audio_animation_cache(Scene *scene);
  * reads it (see #BKE_sound_audio_animation_use), since they read the animation that is replaced.
  */
 bool BKE_sound_bake_animation(
-    Main *bmain, Scene *scene_orig, Depsgraph *depsgraph, int frame_start, int frame_end);
+    Main *bmain, Scene &scene_orig, Depsgraph *depsgraph, int frame_start, int frame_end);
 
 /**
  * Prepare directly evaluable framed audio automation for playback of the #Scene. Dependency-driven
@@ -170,7 +170,7 @@ bool BKE_sound_bake_animation(
  * that readers of #BKE_sound_audio_animation_use hold are not prepared again.
  */
 void BKE_sound_ensure_playback_audio_animation(Main *bmain,
-                                               Scene *scene_orig,
+                                               Scene &scene_orig,
                                                Depsgraph *depsgraph);
 
 /**
@@ -188,7 +188,7 @@ void BKE_sound_discard_outdated_audio_animation(Main *bmain, Depsgraph *depsgrap
  * written in the background. Changes still mark the caches as outdated, they are discarded or
  * prepared again once no reader holds them anymore.
  */
-std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scene *scene);
+std::shared_ptr<bke::SoundAnimationUse> BKE_sound_audio_animation_use(const Scene &scene);
 
 /**
  * Frame at which evaluated audio properties of the #Scene are written, or -1 if they must not be
@@ -217,7 +217,7 @@ void BKE_sound_record_scene_audio_animation(Depsgraph *depsgraph);
  * values of single frames. Its audio is read with #BKE_sound_recording_mixdown_read, which lags
  * behind the evaluated frame and uses the state recorded for the frames that it reads.
  */
-std::shared_ptr<bke::SoundRecording> BKE_sound_recording_ensure(const Scene *scene);
+std::shared_ptr<bke::SoundRecording> BKE_sound_recording_ensure(const Scene &scene);
 /**
  * Readers on other threads hold the lock while reading, the evaluating thread while evaluating
  * and recording a frame, which writes framed values.
@@ -236,21 +236,21 @@ bool BKE_sound_recording_references_recorded(const bke::SoundRecording &recordin
  */
 void BKE_sound_end_scene_audio_recording(Depsgraph *depsgraph);
 
-void BKE_sound_destroy_scene(Scene *scene);
+void BKE_sound_destroy_scene(Scene &scene);
 
 void BKE_sound_lock();
 void BKE_sound_unlock();
 
-void BKE_sound_reset_scene_specs(Scene *scene);
+void BKE_sound_reset_scene_specs(Scene &scene);
 
-void BKE_sound_mute_scene(Scene *scene, bool muted);
+void BKE_sound_mute_scene(const Scene &scene, bool muted);
 
-void BKE_sound_update_fps(Main *bmain, Scene *scene);
+void BKE_sound_update_fps(Main *bmain, Scene &scene);
 
-void BKE_sound_update_scene_listener(Scene *scene);
+void BKE_sound_update_scene_listener(Scene &scene);
 
-AUD_SequenceEntry BKE_sound_scene_add_scene_sound(Scene *scene, Strip *strip);
-AUD_SequenceEntry BKE_sound_add_scene_sound(Scene *scene, Strip *strip);
+AUD_SequenceEntry BKE_sound_scene_add_scene_sound(const Scene &scene, const Strip &strip);
+AUD_SequenceEntry BKE_sound_add_scene_sound(const Scene &scene, const Strip &strip);
 
 void BKE_sound_remove_scene_sound(Scene *scene, AUD_SequenceEntry handle);
 
@@ -262,7 +262,7 @@ void BKE_sound_move_scene_sound(const Scene *scene,
                                 int endframe,
                                 int frameskip,
                                 double audio_offset);
-void BKE_sound_move_scene_sound_defaults(Scene *scene, Strip *strip);
+void BKE_sound_move_scene_sound_defaults(const Scene &scene, const Strip &strip);
 
 /** Join the Sequence with the structure in Audaspace, the second parameter is a #bSound. */
 void BKE_sound_update_scene_sound(const Scene *scene, AUD_SequenceEntry handle, bSound *sound);
@@ -276,8 +276,8 @@ void BKE_sound_update_sequence_handle(const Scene *scene,
                                       AUD_SequenceEntry handle,
                                       AUD_Sound sound_handle);
 
-void BKE_sound_set_scene_volume(Scene *scene, float volume);
-void BKE_sound_set_scene_volume_at_frame(Scene *scene, int frame, float volume);
+void BKE_sound_set_scene_volume(const Scene &scene, float volume);
+void BKE_sound_set_scene_volume_at_frame(const Scene &scene, int frame, float volume);
 
 void BKE_sound_set_scene_sound_volume_at_frame(AUD_SequenceEntry handle,
                                                int frame,
@@ -305,34 +305,34 @@ void BKE_sound_set_scene_sound_pan_at_frame(AUD_SequenceEntry handle,
                                             float pan,
                                             bool animated);
 
-void BKE_sound_update_sequencer(Main *main, bSound *sound);
+void BKE_sound_update_sequencer(Main &main, bSound *sound);
 
 void BKE_sound_play_scene(Scene *scene);
 
-void BKE_sound_stop_scene(Scene *scene);
+void BKE_sound_stop_scene(Scene &scene);
 
 void BKE_sound_seek_scene(Main *bmain, Scene *scene);
 
-double BKE_sound_sync_scene(Scene *scene);
+double BKE_sound_sync_scene(Scene &scene);
 
-void BKE_sound_read_waveform(Main *bmain, bSound *sound, bool *stop);
+void BKE_sound_read_waveform(const Main *bmain, bSound *sound, const bool *stop);
 
 void BKE_sound_update_scene(Depsgraph *depsgraph, Scene *scene);
 
 AUD_Sound BKE_sound_get_factory(void *sound);
 
-float BKE_sound_get_length(Main *bmain, bSound *sound);
+float BKE_sound_get_length(const Main *bmain, bSound &sound);
 
 char **BKE_sound_get_device_names();
 
 typedef void (*SoundJackSyncCallback)(Main *bmain, int mode, double time);
 
 void BKE_sound_jack_sync_callback_set(SoundJackSyncCallback callback);
-void BKE_sound_jack_scene_update(Scene *scene, int mode, double time);
+void BKE_sound_jack_scene_update(Scene &scene, int mode, double time);
 
-void BKE_sound_evaluate(Depsgraph *depsgraph, Main *bmain, bSound *sound);
+void BKE_sound_evaluate(const Depsgraph *depsgraph, const Main *bmain, bSound &sound);
 
-AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip *strip, float fps);
+AUD_Sound BKE_sound_ensure_time_stretch_effect(const Strip &strip, float fps);
 
 void BKE_sound_runtime_state_get_and_clear(const bSound *sound,
                                            AUD_Sound *r_cache,
@@ -345,9 +345,9 @@ void BKE_sound_runtime_state_set(const bSound *sound,
 
 AUD_Sound BKE_sound_playback_handle_get(const bSound *sound);
 
-void BKE_sound_runtime_clear_waveform_loading_tag(bSound *sound);
-bool BKE_sound_runtime_start_waveform_loading(bSound *sound);
-const Vector<float> *BKE_sound_runtime_get_waveform(const bSound *sound);
+void BKE_sound_runtime_clear_waveform_loading_tag(bSound &sound);
+bool BKE_sound_runtime_start_waveform_loading(bSound &sound);
+const Vector<float> *BKE_sound_runtime_get_waveform(const bSound &sound);
 
 #if defined(WITH_AUDASPACE)
 namespace bke {
@@ -373,7 +373,7 @@ float *sound_read_file_buffer(const char *filename,
                               float sthreshold,
                               double samplerate,
                               int stream,
-                              int *length);
+                              int &length);
 
 bool sound_mixdown(AUD_Sequence sequence,
                    unsigned int start,

@@ -75,12 +75,12 @@ AssetShelfSettings::~AssetShelfSettings()
 
 namespace ed::asset::shelf {
 
-void settings_blend_write(BlendWriter *writer, const AssetShelfSettings &settings)
+void settings_blend_write(BlendWriter &writer, const AssetShelfSettings &settings)
 {
-  writer->write_struct(&settings);
+  writer.write_struct(&settings);
 
   BKE_asset_catalog_path_list_blend_write(writer, settings.enabled_catalog_paths);
-  writer->write_string(settings.active_catalog_path);
+  writer.write_string(settings.active_catalog_path);
 }
 
 void settings_blend_read_data(BlendDataReader *reader, AssetShelfSettings &settings)
@@ -139,8 +139,8 @@ static const ListBaseT<AssetCatalogPathLink> *get_enabled_catalog_path_list(
     const AssetShelf &shelf)
 {
   if (use_enabled_catalogs_from_prefs(shelf)) {
-    bUserAssetShelfSettings *pref_settings = BKE_preferences_asset_shelf_settings_get(
-        &U, shelf.idname);
+    const bUserAssetShelfSettings *pref_settings = BKE_preferences_asset_shelf_settings_get(
+        U, shelf.idname);
     return pref_settings ? &pref_settings->enabled_catalog_paths : nullptr;
   }
   return &shelf.settings.enabled_catalog_paths;
@@ -178,7 +178,7 @@ void settings_set_catalog_path_enabled(AssetShelf &shelf,
 {
   if (use_enabled_catalogs_from_prefs(shelf)) {
     if (BKE_preferences_asset_shelf_settings_ensure_catalog_path_enabled(
-            &U, shelf.idname, path.c_str()))
+            U, shelf.idname, path.c_str()))
     {
       U.runtime.is_dirty = true;
     }

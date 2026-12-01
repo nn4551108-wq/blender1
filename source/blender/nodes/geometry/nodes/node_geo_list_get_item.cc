@@ -32,7 +32,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   const bool is_auto_structure_type = storage.structure_type ==
                                       NodeSocketInterfaceStructureType::Auto;
 
-  auto &list = b.add_input(type, "List"_ustr).structure_type(StructureType::List).hide_value();
+  const auto &list =
+      b.add_input(type, "List"_ustr).structure_type(StructureType::List).hide_value();
   b.add_input<decl::Int>("Index"_ustr).min(0).structure_type(StructureType::Dynamic);
   b.add_output(type, "Value"_ustr)
       .propagate_all({list.index()})
@@ -56,15 +57,15 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  auto *storage = MEM_new<NodeGeometryListGetItem>(__func__);
-  node->storage = storage;
+  auto &storage = *MEM_new<NodeGeometryListGetItem>(__func__);
+  node->storage = &storage;
 }
 
 class SocketSearchOp {
  public:
   UString socket_name;
   eNodeSocketDatatype socket_type;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("GeometryNodeListGetItem"_ustr);
     node_storage(node).socket_type = socket_type;
@@ -102,8 +103,9 @@ static void node_rna(StructRNA *srna)
         bke::bNodeTreeType *ntree_type = ntree.typeinfo;
         return enum_items_filter(
             rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-              bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-              return ntree_type->valid_socket_type(ntree_type, socket_type);
+              const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(
+                  item.value);
+              return ntree_type->valid_socket_type(ntree_type, *socket_type);
             });
       });
   RNA_def_node_enum(srna,
@@ -118,7 +120,7 @@ static void node_rna(StructRNA *srna)
  * Needed because #execute_multi_function_on_value_variant does not support types that can't be
  * processed as fields.
  */
-static bke::SocketValueVariant get_single_item(GListPtr &list,
+static bke::SocketValueVariant get_single_item(const GListPtr &list,
                                                const eNodeSocketDatatype socket_type,
                                                const int64_t index)
 {
@@ -147,7 +149,7 @@ static bke::SocketValueVariant get_single_item(GListPtr &list,
   return {};
 }
 
-static bke::SocketValueVariant get_socket_value_item(GListPtr &list, const int64_t index)
+static bke::SocketValueVariant get_socket_value_item(const GListPtr &list, const int64_t index)
 {
   if (const auto *data = std::get_if<GList::ArrayData>(&list->data())) {
     if (list.is_mutable() && data->sharing_info->is_mutable()) {
@@ -222,7 +224,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeListGetItem"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeListGetItem"_ustr);
   ntype.ui_name = "Get List Item";
   ntype.ui_description = "Retrieve a value from a list";
   ntype.nclass = NODE_CLASS_CONVERTER;

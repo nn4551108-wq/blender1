@@ -12,7 +12,7 @@
 
 namespace blender::deg {
 
-MovieClipBackup::MovieClipBackup(const Depsgraph * /*depsgraph*/)
+MovieClipBackup::MovieClipBackup(const Depsgraph & /*depsgraph*/)
 {
   reset();
 }
@@ -23,20 +23,20 @@ void MovieClipBackup::reset()
   cache = nullptr;
 }
 
-void MovieClipBackup::init_from_movieclip(MovieClip *movieclip)
+void MovieClipBackup::init_from_movieclip(MovieClip &movieclip)
 {
-  anim = movieclip->anim;
-  cache = movieclip->cache;
+  anim = movieclip.anim;
+  cache = movieclip.cache;
   /* Clear pointers stored in the movie clip, so they are not freed when copied-on-written
    * datablock is freed for re-allocation. */
-  movieclip->anim = nullptr;
-  movieclip->cache = nullptr;
+  movieclip.anim = nullptr;
+  movieclip.cache = nullptr;
 }
 
-void MovieClipBackup::restore_to_movieclip(MovieClip *movieclip)
+void MovieClipBackup::restore_to_movieclip(MovieClip &movieclip)
 {
-  movieclip->anim = anim;
-  movieclip->cache = cache;
+  movieclip.anim = anim;
+  movieclip.cache = cache;
 
   reset();
 }

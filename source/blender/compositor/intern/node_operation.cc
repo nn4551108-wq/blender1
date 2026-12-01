@@ -33,19 +33,19 @@ namespace blender::compositor {
 NodeOperation::NodeOperation(Context &context, const bNode &node) : Operation(context), node_(node)
 {
   for (const bNodeSocket *output : this->node().output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
-    populate_result(output->identifier, get_node_socket_result_type(output));
+    populate_result(output->identifier, get_node_socket_result_type(*output));
   }
 
   for (const bNodeSocket *input : this->node().input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 
-    const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
+    const InputDescriptor input_descriptor = input_descriptor_from_input_socket(*input);
     declare_input_descriptor(input->identifier, input_descriptor);
   }
 }
@@ -106,7 +106,7 @@ void NodeOperation::evaluate()
 void NodeOperation::compute_results_reference_counts(const Schedule &schedule)
 {
   for (const bNodeSocket *output : this->node().output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -125,7 +125,7 @@ const ComputeContext &NodeOperation::get_compute_context() const
   return *compute_context_;
 }
 
-void NodeOperation::add_warning(nodes::NodeWarningType type, std::string message)
+void NodeOperation::add_warning(nodes::NodeWarningType type, std::string message) const
 {
   nodes::eval_log::NodesEvalLog *log = this->context().nodes_evaluation_log();
   if (!log) {
@@ -151,7 +151,7 @@ void NodeOperation::log_data()
 
   /* Log input values. */
   for (const bNodeSocket *input_socket : this->node().input_sockets()) {
-    if (!is_socket_available(input_socket)) {
+    if (!is_socket_available(*input_socket)) {
       continue;
     }
 
@@ -166,7 +166,7 @@ void NodeOperation::log_data()
 
   /* Log output values. */
   for (const bNodeSocket *output_socket : this->node().output_sockets()) {
-    if (!is_socket_available(output_socket)) {
+    if (!is_socket_available(*output_socket)) {
       continue;
     }
 
@@ -201,7 +201,7 @@ Result *NodeOperation::get_preview_result()
 {
   /* Find the first linked output. */
   for (const bNodeSocket *output : this->node().output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -218,7 +218,7 @@ Result *NodeOperation::get_preview_result()
 
   /* Find the first allocated input. */
   for (const bNodeSocket *input : this->node().input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 

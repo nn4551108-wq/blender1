@@ -42,55 +42,55 @@ struct SkinTransformData {
 
 static SkinTransformData &create_transform_custom_data(TransCustomData &custom_data)
 {
-  SkinTransformData *transform_data = MEM_new<SkinTransformData>(__func__);
-  custom_data.data = transform_data;
+  SkinTransformData &transform_data = *MEM_new<SkinTransformData>(__func__);
+  custom_data.data = &transform_data;
   custom_data.free_cb = [](TransInfo *, TransDataContainer *, TransCustomData *custom_data) {
     MEM_delete(static_cast<SkinTransformData *>(custom_data->data));
     custom_data->data = nullptr;
   };
-  return *transform_data;
+  return transform_data;
 }
 
-static const float *mesh_skin_transdata_center(const TransIslandData *island_data,
+static const float *mesh_skin_transdata_center(const TransIslandData &island_data,
                                                const int island_index,
-                                               BMVert *eve)
+                                               const BMVert &eve)
 {
-  if (!island_data->center.is_empty() && island_index != -1) {
-    return island_data->center[island_index];
+  if (!island_data.center.is_empty() && island_index != -1) {
+    return island_data.center[island_index];
   }
-  return eve->co;
+  return eve.co;
 }
 
-static void mesh_skin_transdata_create(TransDataBasic *td,
+static void mesh_skin_transdata_create(TransDataBasic &td,
                                        float3 &radius,
                                        BMVert *eve,
-                                       const TransIslandData *island_data,
+                                       const TransIslandData &island_data,
                                        const int island_index,
                                        const int cd_skin_radius_offset)
 {
   BLI_assert(BM_elem_flag_test(eve, BM_ELEM_HIDDEN) == 0);
-  td->flag = 0;
+  td.flag = 0;
   const float2 &radius_attr = *static_cast<float2 *>(
       BM_ELEM_CD_GET_VOID_P(eve, cd_skin_radius_offset));
   radius = float3(radius_attr, 0.0f);
-  copy_v3_v3(td->iloc, radius);
-  td->loc = radius;
+  copy_v3_v3(td.iloc, radius);
+  td.loc = radius;
 
   if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-    td->flag |= TD_SELECTED;
+    td.flag |= TD_SELECTED;
   }
 
-  copy_v3_v3(td->center, mesh_skin_transdata_center(island_data, island_index, eve));
-  td->extra = eve;
+  copy_v3_v3(td.center, mesh_skin_transdata_center(island_data, island_index, *eve));
+  td.extra = eve;
 }
 
 static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
 {
   BLI_assert(t->mode == TFM_SKIN_RESIZE);
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
-    Mesh *mesh = id_cast<Mesh *>(tc->obedit->data);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+    EditMesh *em = BKE_editmesh_from_object(*tc->obedit);
+    Mesh &mesh = *id_cast<Mesh *>(tc->obedit->data);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
     BMVert *eve;
     BMIter iter;
     float mtx[3][3], smtx[3][3];
@@ -109,27 +109,27 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
      */
 
     const int cd_skin_radius_offset = CustomData_get_offset_named(
-        &bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+        bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
     if (cd_skin_radius_offset == -1) {
       continue;
     }
 
     /* Support other objects using proportional editing to adjust these, unless connected is
      * enabled. */
-    if ((!prop_mode || (prop_mode & T_PROP_CONNECTED)) && (bm->totvertsel == 0)) {
+    if ((!prop_mode || (prop_mode & T_PROP_CONNECTED)) && (bm.totvertsel == 0)) {
       continue;
     }
 
     int data_len = 0;
     if (prop_mode) {
-      BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
         if (!BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
           data_len++;
         }
       }
     }
     else {
-      data_len = bm->totvertsel;
+      data_len = bm.totvertsel;
     }
 
     if (data_len == 0) {
@@ -148,7 +148,7 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
       const bool calc_island_axismtx = false;
 
       transform_convert_mesh_islands_calc(
-          em, bm, calc_single_islands, calc_island_center, calc_island_axismtx, &island_data);
+          em, bm, calc_single_islands, calc_island_center, calc_island_axismtx, island_data);
     }
 
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
@@ -161,28 +161,28 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
     int *dists_index = nullptr;
     float *dists = nullptr;
     if (prop_mode & T_PROP_CONNECTED) {
-      dists = MEM_new_array_uninitialized<float>(bm->totvert, __func__);
+      dists = MEM_new_array_uninitialized<float>(bm.totvert, __func__);
       if (is_island_center) {
-        dists_index = MEM_new_array_uninitialized<int>(bm->totvert, __func__);
+        dists_index = MEM_new_array_uninitialized<int>(bm.totvert, __func__);
       }
       transform_convert_mesh_connectivity_distance(bm, mtx, dists, dists_index);
     }
 
     /* Create TransDataMirror. */
     if (tc->use_mirror_axis_any) {
-      bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
+      bool use_topology = (mesh.editflag & ME_EDIT_MIRROR_TOPO) != 0;
       bool use_select = (t->flag & T_PROP_EDIT) == 0;
       const bool mirror_axis[3] = {
           bool(tc->use_mirror_axis_x), bool(tc->use_mirror_axis_y), bool(tc->use_mirror_axis_z)};
       transform_convert_mesh_mirrordata_calc(
-          em, bm, use_select, use_topology, mirror_axis, &mirror_data);
+          em, bm, use_select, use_topology, mirror_axis, mirror_data);
 
       if (mirror_data.vert_map) {
         tc->data_mirror_len = mirror_data.mirror_elem_len;
         tc->data_mirror = MEM_new_array_zeroed<TransDataMirror>(mirror_data.mirror_elem_len,
                                                                 __func__);
 
-        BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
+        BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, a) {
           if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
             if (mirror_data.vert_map[a].index != -1) {
               data_len--;
@@ -193,7 +193,7 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
     }
 
     /* Detect CrazySpace [TM]. */
-    transform_convert_mesh_crazyspace_detect(t, tc, &crazyspace_data);
+    transform_convert_mesh_crazyspace_detect(*t, *tc, crazyspace_data);
 
     /* Create TransData. */
     BLI_assert(data_len >= 1);
@@ -209,7 +209,7 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
 
     TransData *td = tc->data;
     TransDataMirror *td_mirror = tc->data_mirror;
-    BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
+    BM_ITER_MESH_INDEX (eve, &iter, &bm, BM_VERTS_OF_MESH, a) {
       if (BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -221,29 +221,29 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
       }
 
       if (mirror_data.vert_map && mirror_data.vert_map[a].index != -1) {
-        mesh_skin_transdata_create(static_cast<TransDataBasic *>(td_mirror),
+        mesh_skin_transdata_create(*static_cast<TransDataBasic *>(td_mirror),
                                    transform_data.radii[radius_mirror_i],
                                    eve,
-                                   &island_data,
+                                   island_data,
                                    island_index,
                                    cd_skin_radius_offset);
 
         int elem_index = mirror_data.vert_map[a].index;
         BMVert *v_src = BM_vert_at_index(bm, elem_index);
-        float2 *radius_src = static_cast<float2 *>(
+        float2 &radius_src = *static_cast<float2 *>(
             BM_ELEM_CD_GET_VOID_P(v_src, cd_skin_radius_offset));
 
         td_mirror->flag |= mirror_data.vert_map[a].flag;
-        td_mirror->loc_src = *radius_src;
+        td_mirror->loc_src = radius_src;
         transform_data.verts[radius_mirror_i] = eve;
         td_mirror++;
         radius_mirror_i++;
       }
       else if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-        mesh_skin_transdata_create(static_cast<TransDataBasic *>(td),
+        mesh_skin_transdata_create(*static_cast<TransDataBasic *>(td),
                                    transform_data.radii[radius_i],
                                    eve,
-                                   &island_data,
+                                   island_data,
                                    island_index,
                                    cd_skin_radius_offset);
 
@@ -282,9 +282,9 @@ static void createTransMeshSkin(bContext * /*C*/, TransInfo *t)
       }
     }
 
-    transform_convert_mesh_islanddata_free(&island_data);
-    transform_convert_mesh_mirrordata_free(&mirror_data);
-    transform_convert_mesh_crazyspace_free(&crazyspace_data);
+    transform_convert_mesh_islanddata_free(island_data);
+    transform_convert_mesh_mirrordata_free(mirror_data);
+    transform_convert_mesh_crazyspace_free(crazyspace_data);
     if (dists) {
       MEM_delete(dists);
     }
@@ -348,8 +348,8 @@ static void recalcData_mesh_skin(TransInfo *t)
                               data->cd_skin_radius_offset);
     }
     DEG_id_tag_update(tc->obedit->data, ID_RECALC_GEOMETRY);
-    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
-    BKE_editmesh_looptris_and_normals_calc(em, BKE_editmesh_bmesh_ensure(tc->obedit));
+    EditMesh &em = *BKE_editmesh_from_object(*tc->obedit);
+    BKE_editmesh_looptris_and_normals_calc(em, *BKE_editmesh_bmesh_ensure(tc->obedit));
   }
 }
 

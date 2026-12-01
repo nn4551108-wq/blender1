@@ -25,8 +25,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryLinearGizmo *storage = MEM_new<NodeGeometryLinearGizmo>(__func__);
-  node->storage = storage;
+  NodeGeometryLinearGizmo &storage = *MEM_new<NodeGeometryLinearGizmo>(__func__);
+  node->storage = &storage;
 }
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -45,19 +45,19 @@ static void node_rna(StructRNA *srna)
                     "",
                     rna_enum_geometry_nodes_gizmo_color_items,
                     NOD_storage_enum_accessors(color_id));
-  prop = RNA_def_node_enum(srna,
-                           "draw_style",
-                           "Draw Style",
-                           "",
-                           rna_enum_geometry_nodes_linear_gizmo_draw_style_items,
-                           NOD_storage_enum_accessors(draw_style));
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_NODETREE);
+  prop = &RNA_def_node_enum(srna,
+                            "draw_style",
+                            "Draw Style",
+                            "",
+                            rna_enum_geometry_nodes_linear_gizmo_draw_style_items,
+                            NOD_storage_enum_accessors(draw_style));
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_NODETREE);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGizmoLinear"_ustr, GEO_NODE_GIZMO_LINEAR);
+  geo_node_type_base(ntype, "GeometryNodeGizmoLinear"_ustr, GEO_NODE_GIZMO_LINEAR);
   ntype.ui_name = "Linear Gizmo";
   ntype.ui_description = "Show a linear gizmo in the viewport for a value";
   ntype.enum_name_legacy = "GIZMO_LINEAR";

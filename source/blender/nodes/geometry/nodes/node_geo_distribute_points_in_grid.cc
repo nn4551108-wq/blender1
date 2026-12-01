@@ -216,12 +216,12 @@ static void node_geo_exec(GeoNodeExecParams params)
       break;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions.size());
-  pointcloud->positions_for_write().copy_from(positions);
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions.size());
+  pointcloud.positions_for_write().copy_from(positions);
 
-  geometry::debug_randomize_point_order(pointcloud);
+  geometry::debug_randomize_point_order(&pointcloud);
 
-  params.set_output("Points"_ustr, GeometrySet::from_pointcloud(pointcloud));
+  params.set_output("Points"_ustr, GeometrySet::from_pointcloud(&pointcloud));
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
@@ -256,7 +256,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeDistributePointsInGrid"_ustr, GEO_NODE_DISTRIBUTE_POINTS_IN_GRID);
+      ntype, "GeometryNodeDistributePointsInGrid"_ustr, GEO_NODE_DISTRIBUTE_POINTS_IN_GRID);
   ntype.ui_name = "Distribute Points in Grid";
   ntype.ui_description = "Generate points inside a volume grid";
   ntype.enum_name_legacy = "DISTRIBUTE_POINTS_IN_GRID";

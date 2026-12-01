@@ -35,38 +35,38 @@
 
 namespace blender {
 
-void MOD_init_texture(MappingInfoModifierData *dmd, const ModifierEvalContext *ctx)
+void MOD_init_texture(MappingInfoModifierData &dmd, const ModifierEvalContext *ctx)
 {
-  Tex *tex = dmd->texture;
+  Tex *tex = dmd.texture;
 
   if (tex == nullptr) {
     return;
   }
 
-  if (tex->ima && BKE_image_is_animated(tex->ima)) {
+  if (tex->ima && BKE_image_is_animated(*tex->ima)) {
     BKE_image_user_frame_calc(tex->ima, &tex->iuser, DEG_get_ctime(ctx->depsgraph));
   }
 }
 
-void MOD_get_texture_coords(MappingInfoModifierData *dmd,
+void MOD_get_texture_coords(const MappingInfoModifierData &dmd,
                             const ModifierEvalContext * /*ctx*/,
-                            Object *ob,
-                            Mesh *mesh,
+                            const Object *ob,
+                            const Mesh &mesh,
                             float (*cos)[3],
                             float (*r_texco)[3])
 {
   /* TODO: to be renamed to `get_texture_coords` once we are done with moving modifiers to Mesh. */
 
-  const int verts_num = mesh->verts_num;
+  const int verts_num = mesh.verts_num;
   int i;
-  int texmapping = dmd->texmapping;
+  int texmapping = dmd.texmapping;
   float mapref_imat[4][4];
 
   if (texmapping == MOD_DISP_MAP_OBJECT) {
-    if (dmd->map_object != nullptr) {
-      Object *map_object = dmd->map_object;
-      if (dmd->map_bone[0] != '\0') {
-        bPoseChannel *pchan = BKE_pose_channel_find_name(map_object->pose, dmd->map_bone);
+    if (dmd.map_object != nullptr) {
+      const Object *map_object = dmd.map_object;
+      if (dmd.map_bone[0] != '\0') {
+        const bPoseChannel *pchan = BKE_pose_channel_find_name(map_object->pose, dmd.map_bone);
         if (pchan) {
           float mat_bone_world[4][4];
           mul_m4_m4m4(mat_bone_world, map_object->object_to_world().ptr(), pchan->pose_mat);
@@ -87,15 +87,14 @@ void MOD_get_texture_coords(MappingInfoModifierData *dmd,
 
   /* UVs need special handling, since they come from faces */
   if (texmapping == MOD_DISP_MAP_UV) {
-    const VectorSet<StringRefNull> uv_map_names = mesh->uv_map_names();
+    const VectorSet<StringRefNull> uv_map_names = mesh.uv_map_names();
     if (!uv_map_names.is_empty()) {
-      const OffsetIndices faces = mesh->faces();
-      const Span<int> corner_verts = mesh->corner_verts();
+      const OffsetIndices faces = mesh.faces();
+      const Span<int> corner_verts = mesh.corner_verts();
       BLI_bitmap *done = BLI_BITMAP_NEW(verts_num, __func__);
-      const StringRef uvname = uv_map_names.contains(dmd->uvlayer_name) ?
-                                   dmd->uvlayer_name :
-                                   mesh->active_uv_map_name();
-      const bke::AttributeAccessor attributes = mesh->attributes();
+      const StringRef uvname = uv_map_names.contains(dmd.uvlayer_name) ? dmd.uvlayer_name :
+                                                                         mesh.active_uv_map_name();
+      const bke::AttributeAccessor attributes = mesh.attributes();
       const VArraySpan uv_map = *attributes.lookup_or_default<float2>(
           uvname, bke::AttrDomain::Corner, float2(0));
 
@@ -121,7 +120,7 @@ void MOD_get_texture_coords(MappingInfoModifierData *dmd,
     texmapping = MOD_DISP_MAP_LOCAL;
   }
 
-  const Span<float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh.vert_positions();
   for (i = 0; i < verts_num; i++, r_texco++) {
     switch (texmapping) {
       case MOD_DISP_MAP_LOCAL:
@@ -144,9 +143,9 @@ void MOD_get_texture_coords(MappingInfoModifierData *dmd,
 void MOD_previous_vcos_store(ModifierData *md, const float (*vert_coords)[3])
 {
   while ((md = md->next) && md->type == eModifierType_Armature) {
-    ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
-    if (amd->multi && amd->vert_coords_prev == nullptr) {
-      amd->vert_coords_prev = MEM_dupalloc(vert_coords);
+    ArmatureModifierData &amd = *reinterpret_cast<ArmatureModifierData *>(md);
+    if (amd.multi && amd.vert_coords_prev == nullptr) {
+      amd.vert_coords_prev = MEM_dupalloc(vert_coords);
     }
     else {
       break;
@@ -159,11 +158,11 @@ void MOD_get_vgroup(const Object *ob,
                     const Mesh *mesh,
                     const char *name,
                     const MDeformVert **dvert,
-                    int *defgrp_index)
+                    int &defgrp_index)
 {
   if (mesh) {
-    *defgrp_index = BKE_id_defgroup_name_index(&mesh->id, name);
-    if (*defgrp_index != -1) {
+    defgrp_index = BKE_id_defgroup_name_index(&mesh->id, name);
+    if (defgrp_index != -1) {
       *dvert = mesh->deform_verts().data();
     }
     else {
@@ -171,22 +170,22 @@ void MOD_get_vgroup(const Object *ob,
     }
   }
   else if (OB_TYPE_SUPPORT_VGROUP(ob->type)) {
-    *defgrp_index = BKE_object_defgroup_name_index(ob, name);
-    if (*defgrp_index != -1 && ob->type == OB_LATTICE) {
-      *dvert = BKE_lattice_deform_verts_get(ob);
+    defgrp_index = BKE_object_defgroup_name_index(*ob, name);
+    if (defgrp_index != -1 && ob->type == OB_LATTICE) {
+      *dvert = BKE_lattice_deform_verts_get(*ob);
     }
     else {
       *dvert = nullptr;
     }
   }
   else {
-    *defgrp_index = -1;
+    defgrp_index = -1;
     *dvert = nullptr;
   }
 }
 
 void MOD_depsgraph_update_object_bone_relation(DepsNodeHandle *node,
-                                               Object *object,
+                                               const Object *object,
                                                const char *bonename,
                                                const char *description)
 {
@@ -194,10 +193,10 @@ void MOD_depsgraph_update_object_bone_relation(DepsNodeHandle *node,
     return;
   }
   if (bonename[0] != '\0' && object->type == OB_ARMATURE) {
-    DEG_add_object_relation(node, object, DEG_OB_COMP_EVAL_POSE, description);
+    DEG_add_object_relation(node, *object, DEG_OB_COMP_EVAL_POSE, description);
   }
   else {
-    DEG_add_object_relation(node, object, DEG_OB_COMP_TRANSFORM, description);
+    DEG_add_object_relation(node, *object, DEG_OB_COMP_TRANSFORM, description);
   }
 }
 

@@ -64,7 +64,7 @@ class WVertex {
 
   /** Copy constructor */
   WVertex(WVertex &iBrother);
-  virtual WVertex *duplicate();
+  virtual WVertex &duplicate();
   virtual ~WVertex() {}
 
   /** accessors */
@@ -78,7 +78,7 @@ class WVertex {
     return _EdgeList;
   }
 
-  inline int GetId()
+  inline int GetId() const
   {
     return _Id;
   }
@@ -111,9 +111,9 @@ class WVertex {
     _Id = id;
   }
 
-  inline void setShape(WShape *iShape)
+  inline void setShape(WShape &iShape)
   {
-    _Shape = iShape;
+    _Shape = &iShape;
   }
 
   inline void setSmooth(bool b)
@@ -161,9 +161,9 @@ class WVertex {
 
    protected:
     friend class WVertex;
-    inline incoming_edge_iterator(WVertex *iVertex, WOEdge *iBegin, WOEdge *iCurrent)
+    inline incoming_edge_iterator(WVertex &iVertex, WOEdge *iBegin, WOEdge *iCurrent)
     {
-      _vertex = iVertex;
+      _vertex = &iVertex;
       _begin = iBegin;
       _current = iCurrent;
     }
@@ -351,7 +351,7 @@ class WOEdge {
 
   /** copy constructor */
   WOEdge(WOEdge &iBrother);
-  virtual WOEdge *duplicate();
+  virtual WOEdge &duplicate();
 
   /** accessors */
 #if 0
@@ -406,7 +406,7 @@ class WOEdge {
     return _vec;
   }
 
-  inline float GetAngle()
+  inline float GetAngle() const
   {
     return _angle;
   }
@@ -524,7 +524,7 @@ class WEdge {
 
   /** Copy constructor */
   WEdge(WEdge &iBrother);
-  virtual WEdge *duplicate();
+  virtual WEdge &duplicate();
 
   virtual ~WEdge()
   {
@@ -550,8 +550,8 @@ class WEdge {
 
     WVertex *wv1 = iEdge1->GetaOEdge()->GetaVertex();
     WVertex *wv2 = iEdge1->GetaOEdge()->GetbVertex();
-    WVertex *wv3 = iEdge2->GetaOEdge()->GetaVertex();
-    WVertex *wv4 = iEdge2->GetaOEdge()->GetbVertex();
+    const WVertex *wv3 = iEdge2->GetaOEdge()->GetaVertex();
+    const WVertex *wv4 = iEdge2->GetaOEdge()->GetbVertex();
 
     if ((wv1 == wv3) || (wv1 == wv4)) {
       return wv1;
@@ -573,17 +573,17 @@ class WEdge {
     return _pbOEdge;
   }
 
-  inline short GetNumberOfOEdges()
+  inline short GetNumberOfOEdges() const
   {
     return _nOEdges;
   }
 
-  inline bool GetMark()
+  inline bool GetMark() const
   {
     return _Mark;
   }
 
-  inline int GetId()
+  inline int GetId() const
   {
     return _Id;
   }
@@ -608,7 +608,7 @@ class WEdge {
     return _paOEdge->GetbFace();
   }
 
-  inline WOEdge *GetOtherOEdge(WOEdge *iOEdge)
+  inline WOEdge *GetOtherOEdge(const WOEdge *iOEdge)
   {
     if (iOEdge == _paOEdge) {
       return _pbOEdge;
@@ -629,15 +629,15 @@ class WEdge {
     _pbOEdge = iEdge;
   }
 
-  inline void AddOEdge(WOEdge *iEdge)
+  inline void AddOEdge(WOEdge &iEdge)
   {
     if (!_paOEdge) {
-      _paOEdge = iEdge;
+      _paOEdge = &iEdge;
       _nOEdges++;
       return;
     }
     if (!_pbOEdge) {
-      _pbOEdge = iEdge;
+      _pbOEdge = &iEdge;
       _nOEdges++;
       return;
     }
@@ -697,11 +697,11 @@ class WFace {
 
   /** copy constructor */
   WFace(WFace &iBrother);
-  virtual WFace *duplicate();
+  virtual WFace &duplicate();
   virtual ~WFace() {}
 
   /** accessors */
-  inline const vector<WOEdge *> &getEdgeList()
+  inline const vector<WOEdge *> &getEdgeList() const
   {
     return _OEdgeList;
   }
@@ -747,7 +747,7 @@ class WFace {
   /** returns the index at which iVertex is stored in the array.
    * returns -1 if iVertex doesn't belong to the face.
    */
-  inline int GetIndex(WVertex *iVertex)
+  inline int GetIndex(const WVertex *iVertex)
   {
     int index = 0;
     for (vector<WOEdge *>::iterator woe = _OEdgeList.begin(), woend = _OEdgeList.end();
@@ -778,7 +778,7 @@ class WFace {
          woe != woend;
          woe++)
     {
-      WFace *af;
+      const WFace *af;
       if ((af = (*woe)->GetaFace())) {
         oWFaces.push_back(af);
       }
@@ -795,9 +795,9 @@ class WFace {
     return _OEdgeList[index]->GetaFace();
   }
 
-  inline WFace *GetBordingFace(WOEdge *iOEdge)
+  inline WFace *GetBordingFace(WOEdge &iOEdge) const
   {
-    return iOEdge->GetaFace();
+    return iOEdge.GetaFace();
   }
 
   inline vector<Vec3f> &GetPerVertexNormals()
@@ -823,7 +823,7 @@ class WFace {
   }
 
   /** Returns the normal of the vertex iVertex for that face */
-  inline Vec3f &GetVertexNormal(WVertex *iVertex)
+  inline Vec3f &GetVertexNormal(const WVertex *iVertex)
   {
     int i = 0;
     int index = 0;
@@ -841,7 +841,7 @@ class WFace {
     return _VerticesNormals[index];
   }
 
-  inline WOEdge *GetNextOEdge(WOEdge *iOEdge)
+  inline WOEdge *GetNextOEdge(const WOEdge *iOEdge)
   {
     bool found = false;
     vector<WOEdge *>::iterator woe, woend, woefirst;
@@ -864,7 +864,7 @@ class WFace {
     return nullptr;
   }
 
-  WOEdge *GetPrevOEdge(WOEdge *iOEdge);
+  WOEdge *GetPrevOEdge(const WOEdge *iOEdge);
 
   inline int numberOfEdges() const
   {
@@ -927,9 +927,9 @@ class WFace {
   }
 
   /** designed to build a specialized WEdge for use in MakeEdge */
-  virtual WEdge *instanciateEdge() const
+  virtual WEdge &instanciateEdge() const
   {
-    return new WEdge;
+    return *new WEdge;
   }
 
   /** Builds an oriented edge
@@ -938,7 +938,7 @@ class WFace {
    *      Vertices at the edge's extremities
    *      The edge is oriented from v1 to v2.
    */
-  virtual WOEdge *MakeEdge(WVertex *v1, WVertex *v2);
+  virtual WOEdge &MakeEdge(WVertex &v1, WVertex *v2);
 
   /** Adds an edge to the edges list */
   inline void AddEdge(WOEdge *iEdge)
@@ -1001,7 +1001,7 @@ class WShape {
 
   /** copy constructor */
   WShape(WShape &iBrother);
-  virtual WShape *duplicate();
+  virtual WShape &duplicate();
 
   virtual ~WShape()
   {
@@ -1046,7 +1046,7 @@ class WShape {
     return _FaceList;
   }
 
-  inline uint GetId()
+  inline uint GetId() const
   {
     return _Id;
   }
@@ -1141,9 +1141,9 @@ class WShape {
   }
 
   /** designed to build a specialized WFace for use in MakeFace */
-  virtual WFace *instanciateFace() const
+  virtual WFace &instanciateFace() const
   {
-    return new WFace;
+    return *new WFace;
   }
 
   /** adds a new face to the shape
@@ -1171,8 +1171,8 @@ class WShape {
    * corresponding to the normal of the vertex iVertexList[i] for that face.
    */
   virtual WFace *MakeFace(vector<WVertex *> &iVertexList,
-                          vector<Vec3f> &iNormalsList,
-                          vector<Vec2f> &iTexCoordsList,
+                          const vector<Vec3f> &iNormalsList,
+                          const vector<Vec2f> &iTexCoordsList,
                           vector<bool> &iFaceEdgeMarksList,
                           uint iMaterialIndex);
 
@@ -1188,7 +1188,7 @@ class WShape {
 
   inline void AddVertex(WVertex *iVertex)
   {
-    iVertex->setShape(this);
+    iVertex->setShape(*this);
     _VertexList.push_back(iVertex);
   }
 
@@ -1268,7 +1268,7 @@ class WShape {
   virtual WFace *MakeFace(vector<WVertex *> &iVertexList,
                           vector<bool> &iFaceEdgeMarksList,
                           uint iMaterialIndex,
-                          WFace *face);
+                          WFace &face);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WShape")
 };
@@ -1313,7 +1313,7 @@ class WingedEdge {
     return _wshapes;
   }
 
-  uint getNumFaces()
+  uint getNumFaces() const
   {
     return _numFaces;
   }
@@ -1341,9 +1341,9 @@ void WOEdge::RetrieveCWOrderedEdges(vector<WEdge *> &oEdges)
 {
   WOEdge *currentOEdge = this;
   do {
-    WOEdge *nextOEdge = currentOEdge->GetbFace()->GetNextOEdge(currentOEdge);
-    oEdges.push_back(nextOEdge->GetOwner());
-    currentOEdge = nextOEdge->GetOwner()->GetOtherOEdge(nextOEdge);
+    WOEdge &nextOEdge = *currentOEdge->GetbFace()->GetNextOEdge(currentOEdge);
+    oEdges.push_back(nextOEdge.GetOwner());
+    currentOEdge = nextOEdge.GetOwner()->GetOtherOEdge(&nextOEdge);
   } while (currentOEdge && (currentOEdge->GetOwner() != GetOwner()));
 }
 

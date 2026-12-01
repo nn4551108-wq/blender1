@@ -173,7 +173,7 @@ int Tracks::NumMarkers() const {
 
 void CoordinatesForMarkersInImage(const vector<Marker>& markers,
                                   int image,
-                                  Mat* coordinates) {
+                                  Mat& coordinates) {
   vector<Vec2> coords;
   for (int i = 0; i < markers.size(); ++i) {
     const Marker& marker = markers[i];
@@ -181,9 +181,9 @@ void CoordinatesForMarkersInImage(const vector<Marker>& markers,
       coords.push_back(Vec2(marker.x, marker.y));
     }
   }
-  coordinates->resize(2, coords.size());
+  coordinates.resize(2, coords.size());
   for (int i = 0; i < coords.size(); i++) {
-    coordinates->col(i) = coords[i];
+    coordinates.col(i) = coords[i];
   }
 }
 

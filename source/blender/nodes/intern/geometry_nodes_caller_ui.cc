@@ -116,7 +116,7 @@ static eval_log::NodeTreeLog *get_root_tree_log(const Object &object, const Node
 static std::optional<ed::space_node::ObjectAndModifier> get_modifier_data(
     Main &bmain, const wmWindowManager &wm, const ModifierSearchData &data)
 {
-  if (ED_screen_animation_playing(&wm)) {
+  if (ED_screen_animation_playing(wm)) {
     /* Work around an issue where the attribute search exec function has stale pointers when data
      * is reallocated when evaluating the node tree, causing a crash. This would be solved by
      * allowing the UI search data to own arbitrary memory rather than just referencing it. */
@@ -128,7 +128,7 @@ static std::optional<ed::space_node::ObjectAndModifier> get_modifier_data(
   if (object == nullptr) {
     return std::nullopt;
   }
-  ModifierData *md = BKE_modifiers_findby_name(object, data.modifier_name);
+  ModifierData *md = BKE_modifiers_findby_name(*object, data.modifier_name);
   if (md == nullptr) {
     return std::nullopt;
   }
@@ -140,30 +140,30 @@ SearchInfo SocketSearchData::info(const bContext &C) const
 {
   if (const auto *modifier_search_data = std::get_if<ModifierSearchData>(&this->search_data)) {
     const std::optional<ed::space_node::ObjectAndModifier> object_and_modifier = get_modifier_data(
-        *CTX_data_main(&C), *CTX_wm_manager(&C), *modifier_search_data);
+        *CTX_data_main(&C), *CTX_wm_manager(C), *modifier_search_data);
     if (!object_and_modifier) {
       return {};
     }
-    const NodesModifierData *nmd = object_and_modifier->nmd;
-    if (nmd->node_group == nullptr || ID_MISSING(nmd->node_group)) {
+    const NodesModifierData &nmd = *object_and_modifier->nmd;
+    if (nmd.node_group == nullptr || ID_MISSING(nmd.node_group)) {
       return {};
     }
-    eval_log::NodeTreeLog *tree_log = get_root_tree_log(*object_and_modifier->object, *nmd);
+    eval_log::NodeTreeLog *tree_log = get_root_tree_log(*object_and_modifier->object, nmd);
     PointerRNA nmd_ptr = RNA_pointer_create_discrete(
         &const_cast<Object *>(object_and_modifier->object)->id,
         RNA_NodesModifier,
-        const_cast<NodesModifierData *>(nmd));
+        const_cast<NodesModifierData *>(&nmd));
     PointerRNA properties_ptr = RNA_pointer_get(&nmd_ptr, "properties");
-    const bNodeTree &node_group = *nmd->node_group;
+    const bNodeTree &node_group = *nmd.node_group;
     const bool is_output = bke::node_find_interface_output_by_identifier(node_group,
                                                                          this->socket_identifier);
     PointerRNA inputs_ptr = RNA_pointer_get(&properties_ptr, is_output ? "outputs" : "inputs");
     PointerRNA socket_props_ptr = RNA_pointer_get(&inputs_ptr, this->socket_identifier);
-    return {tree_log, nmd->node_group, socket_props_ptr};
+    return {tree_log, nmd.node_group, socket_props_ptr};
   }
   if (const auto *operator_search_data = std::get_if<OperatorSearchData>(&this->search_data)) {
     PointerRNA op_ptr = RNA_pointer_create_discrete(
-        &CTX_wm_manager(&C)->id, RNA_Operator, operator_search_data->op);
+        &CTX_wm_manager(C)->id, RNA_Operator, operator_search_data->op);
     PointerRNA properties_ptr = RNA_pointer_get(&op_ptr, "properties");
     PointerRNA inputs_ptr = RNA_pointer_get(&properties_ptr, "inputs");
     PointerRNA socket_props_ptr = RNA_pointer_get(&inputs_ptr, this->socket_identifier);
@@ -228,10 +228,10 @@ static void layer_name_search_exec_fn(bContext *C, void *data_v, void *item_v)
   }
 
   RNA_string_set(&*info.socket_props_ptr, "layer_name", item->c_str());
-  ED_undo_push(C, "Assign Layer Name");
+  ED_undo_push(*C, "Assign Layer Name");
 }
 
-static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
+static void add_layer_name_search_button(const DrawGroupInputsContext &ctx,
                                          ui::Layout &layout,
                                          const bNodeTreeInterfaceSocket &socket,
                                          PointerRNA *socket_props_ptr)
@@ -251,7 +251,7 @@ static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
   ui::Layout &prop_row = split.row(true);
 
   ui::Block *block = prop_row.block();
-  ui::Button *but = uiDefIconTextButR(block,
+  ui::Button &but = uiDefIconTextButR(block,
                                       ui::ButtonType::SearchMenu,
                                       ICON_OUTLINER_DATA_GP_LAYER,
                                       "",
@@ -282,7 +282,7 @@ static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
 static void attribute_search_update_fn(
     const bContext *C, void *arg, const char *str, ui::SearchItems *items, const bool is_first)
 {
-  SocketSearchData &data = *static_cast<SocketSearchData *>(arg);
+  const SocketSearchData &data = *static_cast<SocketSearchData *>(arg);
   const SearchInfo info = data.info(*C);
   if (!info.tree || !info.tree_log) {
     return;
@@ -324,7 +324,7 @@ static void attribute_search_update_fn(
       }
     }
   }
-  ui::attribute_search_add_items(str, data.is_output, attributes.as_span(), items, is_first);
+  ui::attribute_search_add_items(str, data.is_output, attributes.as_span(), *items, is_first);
 }
 
 static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
@@ -332,7 +332,7 @@ static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
   if (item_v == nullptr) {
     return;
   }
-  SocketSearchData &data = *static_cast<SocketSearchData *>(data_v);
+  const SocketSearchData &data = *static_cast<SocketSearchData *>(data_v);
   const auto &item = *static_cast<const eval_log::GeometryAttributeInfo *>(item_v);
   SearchInfo info = data.info(*C);
   if (!info.socket_props_ptr) {
@@ -340,10 +340,10 @@ static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
   }
 
   RNA_string_set(&*info.socket_props_ptr, "attribute_name", item.name.c_str());
-  ED_undo_push(C, "Assign Attribute Name");
+  ED_undo_push(*C, "Assign Attribute Name");
 }
 
-static void add_attribute_search_button(DrawGroupInputsContext &ctx,
+static void add_attribute_search_button(const DrawGroupInputsContext &ctx,
                                         ui::Layout &layout,
                                         PointerRNA *socket_props_ptr,
                                         const bNodeTreeInterfaceSocket &socket)
@@ -354,7 +354,7 @@ static void add_attribute_search_button(DrawGroupInputsContext &ctx,
   }
 
   ui::Block *block = layout.block();
-  ui::Button *but = uiDefIconTextButR(block,
+  ui::Button &but = uiDefIconTextButR(block,
                                       ui::ButtonType::SearchMenu,
                                       ICON_NONE,
                                       "",
@@ -387,7 +387,7 @@ static void add_attribute_search_button(DrawGroupInputsContext &ctx,
 }
 
 static void add_attribute_search_or_value_buttons(
-    DrawGroupInputsContext &ctx,
+    const DrawGroupInputsContext &ctx,
     ui::Layout &layout,
     const bNodeTreeInterfaceSocket &socket,
     PointerRNA *socket_props_ptr,
@@ -495,8 +495,8 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
     }
     case SOCK_FONT: {
       PropertyRNA *prop = RNA_struct_find_property(socket_props_ptr, "value");
-      if (prop && RNA_property_type(prop) == PROP_POINTER) {
-        template_id(&row,
+      if (prop && RNA_property_type(*prop) == PROP_POINTER) {
+        template_id(row,
                     &ctx.C,
                     socket_props_ptr,
                     "value",
@@ -528,8 +528,8 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
     }
     case SOCK_SOUND: {
       PropertyRNA *prop = RNA_struct_find_property(socket_props_ptr, "value");
-      if (prop && RNA_property_type(prop) == PROP_POINTER) {
-        template_id(&row, &ctx.C, socket_props_ptr, "value", nullptr, "SOUND_OT_open", nullptr);
+      if (prop && RNA_property_type(*prop) == PROP_POINTER) {
+        template_id(row, &ctx.C, socket_props_ptr, "value", nullptr, "SOUND_OT_open", nullptr);
       }
       else {
         /* #template_id only supports pointer properties currently. Node tools store
@@ -541,8 +541,8 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
     }
     case SOCK_IMAGE: {
       PropertyRNA *prop = RNA_struct_find_property(socket_props_ptr, "value");
-      if (prop && RNA_property_type(prop) == PROP_POINTER) {
-        template_id(&row,
+      if (prop && RNA_property_type(*prop) == PROP_POINTER) {
+        template_id(row,
                     &ctx.C,
                     socket_props_ptr,
                     "value",
@@ -626,14 +626,14 @@ static std::string get_node_warning_panel_name(const int num_errors,
 static void draw_warnings(const bContext *C,
                           const NodesModifierData &nmd,
                           ui::Layout &layout,
-                          PointerRNA *md_ptr)
+                          PointerRNA &md_ptr)
 {
   if (G.is_rendering) {
     /* Avoid accessing this data while baking in a separate thread. */
     return;
   }
   using namespace eval_log;
-  Object &object = *id_cast<Object *>(md_ptr->owner_id);
+  const Object &object = *id_cast<Object *>(md_ptr.owner_id);
   NodeTreeLog *tree_log = get_root_tree_log(object, nmd);
   if (!tree_log) {
     return;
@@ -651,7 +651,7 @@ static void draw_warnings(const bContext *C,
   const int num_warnings = count_by_type.lookup_default(NodeWarningType::Warning, 0);
   const int num_infos = count_by_type.lookup_default(NodeWarningType::Info, 0);
   const std::string panel_name = get_node_warning_panel_name(num_errors, num_warnings, num_infos);
-  ui::PanelLayout panel = layout.panel_prop(C, md_ptr, "open_warnings_panel");
+  ui::PanelLayout panel = layout.panel_prop(C, &md_ptr, "open_warnings_panel");
   panel.header->label(panel_name, ICON_NONE);
   if (!panel.body) {
     return;
@@ -753,7 +753,9 @@ static void draw_bake_panel(ui::Layout &layout, PointerRNA *modifier_ptr)
   col.prop(modifier_ptr, "bake_directory", UI_ITEM_NONE, IFACE_("Bake Path"), ICON_NONE);
 }
 
-static void draw_named_attributes_panel(ui::Layout &layout, Object &object, NodesModifierData &nmd)
+static void draw_named_attributes_panel(ui::Layout &layout,
+                                        const Object &object,
+                                        const NodesModifierData &nmd)
 {
   if (G.is_rendering) {
     /* Avoid accessing this data while baking in a separate thread. */
@@ -822,31 +824,31 @@ static void draw_named_attributes_panel(ui::Layout &layout, Object &object, Node
 
 static void draw_manage_panel(const bContext *C,
                               ui::Layout &layout,
-                              PointerRNA *modifier_ptr,
-                              NodesModifierData &nmd)
+                              PointerRNA &modifier_ptr,
+                              const NodesModifierData &nmd)
 {
   if (ui::Layout *panel_layout = layout.panel_prop(
-          C, modifier_ptr, "open_bake_panel", IFACE_("Bake")))
+          C, &modifier_ptr, "open_bake_panel", IFACE_("Bake")))
   {
-    draw_bake_panel(*panel_layout, modifier_ptr);
+    draw_bake_panel(*panel_layout, &modifier_ptr);
   }
   if (ui::Layout *panel_layout = layout.panel_prop(
-          C, modifier_ptr, "open_named_attributes_panel", IFACE_("Named Attributes")))
+          C, &modifier_ptr, "open_named_attributes_panel", IFACE_("Named Attributes")))
   {
-    Object &object = *id_cast<Object *>(modifier_ptr->owner_id);
+    const Object &object = *id_cast<Object *>(modifier_ptr.owner_id);
     draw_named_attributes_panel(*panel_layout, object, nmd);
   }
 }
 
 void draw_geometry_nodes_modifier_ui(const bContext &C,
-                                     PointerRNA *modifier_ptr,
+                                     PointerRNA &modifier_ptr,
                                      ui::Layout &layout)
 {
   Main *bmain = CTX_data_main(&C);
   PointerRNA bmain_ptr = RNA_main_pointer_create(bmain);
-  NodesModifierData &nmd = *modifier_ptr->data_as<NodesModifierData>();
-  Object &object = *reinterpret_cast<Object *>(modifier_ptr->owner_id);
-  PointerRNA properties_ptr = RNA_pointer_get(modifier_ptr, "properties");
+  NodesModifierData &nmd = *modifier_ptr.data_as<NodesModifierData>();
+  const Object &object = *reinterpret_cast<Object *>(modifier_ptr.owner_id);
+  PointerRNA properties_ptr = RNA_pointer_get(&modifier_ptr, "properties");
 
   DrawGroupInputsContext ctx{
       C, nmd.node_group, get_root_tree_log(object, nmd), &properties_ptr, &bmain_ptr};
@@ -879,7 +881,7 @@ void draw_geometry_nodes_modifier_ui(const bContext &C,
   if (!(nmd.flag & NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR)) {
     const char *newop = (nmd.node_group == nullptr) ? "node.new_geometry_node_group_assign" :
                                                       "object.geometry_node_tree_copy_assign";
-    template_id(&layout, &C, modifier_ptr, "node_group", newop, nullptr, nullptr);
+    template_id(layout, &C, &modifier_ptr, "node_group", newop, nullptr, nullptr);
   }
 
   if (nmd.node_group != nullptr && !ID_MISSING(nmd.node_group)) {
@@ -907,7 +909,7 @@ void draw_geometry_nodes_modifier_ui(const bContext &C,
 
   if (has_output_attribute(ctx, nmd.node_group)) {
     if (ui::Layout *panel_layout = layout.panel_prop(
-            &C, modifier_ptr, "open_output_attributes_panel", IFACE_("Output Attributes")))
+            &C, &modifier_ptr, "open_output_attributes_panel", IFACE_("Output Attributes")))
     {
       draw_output_attributes_panel(ctx, *panel_layout);
     }
@@ -915,7 +917,7 @@ void draw_geometry_nodes_modifier_ui(const bContext &C,
 
   if ((nmd.flag & NODES_MODIFIER_HIDE_MANAGE_PANEL) == 0) {
     if (ui::Layout *panel_layout = layout.panel_prop(
-            &C, modifier_ptr, "open_manage_panel", IFACE_("Manage")))
+            &C, &modifier_ptr, "open_manage_panel", IFACE_("Manage")))
     {
       draw_manage_panel(&C, *panel_layout, modifier_ptr, nmd);
     }

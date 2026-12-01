@@ -45,7 +45,7 @@ const StringRefNull simple_scene_filename = "usd/usd_simple_scene.blend";
 const StringRefNull materials_filename = "usd/usd_materials_export.blend";
 const StringRefNull output_filename = "output.usd";
 
-static const bNode *find_node_for_type_in_graph(const bNodeTree *nodetree,
+static const bNode *find_node_for_type_in_graph(const bNodeTree &nodetree,
                                                 const UString type_idname);
 
 class UsdExportTest : public BlendfileLoadingBaseTest {
@@ -61,9 +61,9 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
     }
     depsgraph_create(eval_mode);
 
-    context = CTX_create();
-    CTX_data_main_set(context, bfile->main);
-    CTX_data_scene_set(context, bfile->curscene);
+    context = &CTX_create();
+    CTX_data_main_set(*context, bfile->main);
+    CTX_data_scene_set(*context, bfile->curscene);
 
     return true;
   }
@@ -76,7 +76,7 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
   void TearDown() override
   {
     BlendfileLoadingBaseTest::TearDown();
-    CTX_free(context);
+    CTX_free(*context);
     context = nullptr;
 
     if (BLI_exists(output_filename.c_str())) {
@@ -84,7 +84,7 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
     }
   }
 
-  pxr::UsdPrim get_first_child_mesh(const pxr::UsdPrim prim)
+  pxr::UsdPrim get_first_child_mesh(const pxr::UsdPrim prim) const
   {
     for (auto child : prim.GetChildren()) {
       if (child.IsA<pxr::UsdGeomMesh>()) {
@@ -98,7 +98,8 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
    * Loop the sockets on the Blender `bNode`, and fail if any of their values do
    * not match the equivalent Attribute values on the `UsdPrim`.
    */
-  void compare_blender_node_to_usd_prim(const bNode *bsdf_node, const pxr::UsdPrim &bsdf_prim)
+  void compare_blender_node_to_usd_prim(const bNode *bsdf_node,
+                                        const pxr::UsdPrim &bsdf_prim) const
   {
     ASSERT_NE(bsdf_node, nullptr);
     ASSERT_TRUE(bool(bsdf_prim));
@@ -150,10 +151,10 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
     }
   }
 
-  void compare_blender_image_to_usd_image_shader(const bNode *image_node,
-                                                 const pxr::UsdPrim &image_prim)
+  void compare_blender_image_to_usd_image_shader(const bNode &image_node,
+                                                 const pxr::UsdPrim &image_prim) const
   {
-    const Image *image = reinterpret_cast<Image *>(image_node->id);
+    const Image &image = *reinterpret_cast<Image *>(image_node.id);
 
     const pxr::UsdShadeShader image_shader(image_prim);
     const pxr::UsdShadeInput file_input = image_shader.GetInput(pxr::TfToken("file"));
@@ -168,15 +169,15 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
     /* The path is expected to be relative, but that means in Blender the
      * path will start with //.
      */
-    EXPECT_EQ(
-        BLI_path_cmp_normalized(image->filepath + 2, image_prim_asset.GetAssetPath().c_str()), 0);
+    EXPECT_EQ(BLI_path_cmp_normalized(image.filepath + 2, image_prim_asset.GetAssetPath().c_str()),
+              0);
   }
 
   /*
    * Determine if a Blender Mesh matches a UsdGeomMesh prim by checking counts
    * on vertices, faces, face indices, and normals.
    */
-  void compare_blender_mesh_to_usd_prim(const Mesh *mesh, const pxr::UsdGeomMesh &mesh_prim)
+  void compare_blender_mesh_to_usd_prim(const Mesh &mesh, const pxr::UsdGeomMesh &mesh_prim) const
   {
     pxr::VtIntArray face_indices;
     pxr::VtIntArray face_counts;
@@ -190,23 +191,23 @@ class UsdExportTest : public BlendfileLoadingBaseTest {
     mesh_prim.GetPointsAttr().Get(&positions, 0.0);
     mesh_prim.GetNormalsAttr().Get(&normals, 0.0);
 
-    EXPECT_EQ(mesh->verts_num, positions.size());
-    EXPECT_EQ(mesh->faces_num, face_counts.size());
-    EXPECT_EQ(mesh->corners_num, face_indices.size());
-    switch (mesh->normals_domain()) {
+    EXPECT_EQ(mesh.verts_num, positions.size());
+    EXPECT_EQ(mesh.faces_num, face_counts.size());
+    EXPECT_EQ(mesh.corners_num, face_indices.size());
+    switch (mesh.normals_domain()) {
       case bke::MeshNormalDomain::Point: {
         EXPECT_EQ(mesh_prim.GetNormalsInterpolation(), pxr::UsdGeomTokens->vertex);
-        EXPECT_EQ(mesh->verts_num, normals.size());
+        EXPECT_EQ(mesh.verts_num, normals.size());
         break;
       }
       case bke::MeshNormalDomain::Face: {
         EXPECT_EQ(mesh_prim.GetNormalsInterpolation(), pxr::UsdGeomTokens->uniform);
-        EXPECT_EQ(mesh->faces_num, normals.size());
+        EXPECT_EQ(mesh.faces_num, normals.size());
         break;
       }
       case bke::MeshNormalDomain::Corner: {
         EXPECT_EQ(mesh_prim.GetNormalsInterpolation(), pxr::UsdGeomTokens->faceVarying);
-        EXPECT_EQ(mesh->corners_num, normals.size());
+        EXPECT_EQ(mesh.corners_num, normals.size());
         break;
       }
     }
@@ -228,7 +229,7 @@ TEST_F(UsdExportTest, usd_export_rain_mesh)
   params.export_normals = true;
   params.export_uvmaps = false;
 
-  bool result = USD_export(context, output_filename.c_str(), &params, false, nullptr);
+  bool result = USD_export(context, output_filename.c_str(), params, false, nullptr);
   ASSERT_TRUE(result) << "Writing to " << output_filename << " failed!";
 
   pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(output_filename);
@@ -238,7 +239,7 @@ TEST_F(UsdExportTest, usd_export_rain_mesh)
    * Run the mesh comparison for all Meshes in the original scene.
    */
   for (Object &object : bfile->main->objects) {
-    const Mesh *mesh = id_cast<Mesh *>(object.data);
+    const Mesh &mesh = *id_cast<Mesh *>(object.data);
     const StringRefNull object_name(object.id.name + 2);
 
     const pxr::SdfPath sdf_path("/" + pxr::TfMakeValidIdentifier(object_name.c_str()));
@@ -252,10 +253,10 @@ TEST_F(UsdExportTest, usd_export_rain_mesh)
   }
 }
 
-static const bNode *find_node_for_type_in_graph(const bNodeTree *nodetree,
+static const bNode *find_node_for_type_in_graph(const bNodeTree &nodetree,
                                                 const UString type_idname)
 {
-  auto found_nodes = nodetree->nodes_by_type(type_idname);
+  auto found_nodes = nodetree.nodes_by_type(type_idname);
   if (found_nodes.size() == 1) {
     return found_nodes[0];
   }
@@ -296,23 +297,23 @@ TEST_F(UsdExportTest, usd_export_material)
   params.convert_world_material = false;
   params.relative_paths = false;
 
-  const bool result = USD_export(context, output_filename.c_str(), &params, false, nullptr);
+  const bool result = USD_export(context, output_filename.c_str(), params, false, nullptr);
   ASSERT_TRUE(result) << "Unable to export stage to " << output_filename;
 
   pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(output_filename);
   ASSERT_NE(stage, nullptr) << "Unable to open exported stage: " << output_filename;
 
   material->nodetree->ensure_topology_cache();
-  const bNode *bsdf_node = find_node_for_type_in_graph(material->nodetree,
-                                                       "ShaderNodeBsdfPrincipled"_ustr);
+  const bNode &bsdf_node = *find_node_for_type_in_graph(*material->nodetree,
+                                                        "ShaderNodeBsdfPrincipled"_ustr);
 
-  const std::string prim_name = pxr::TfMakeValidIdentifier(bsdf_node->name);
+  const std::string prim_name = pxr::TfMakeValidIdentifier(bsdf_node.name);
   const pxr::UsdPrim bsdf_prim = stage->GetPrimAtPath(
       pxr::SdfPath("/_materials/Material/" + prim_name));
 
-  compare_blender_node_to_usd_prim(bsdf_node, bsdf_prim);
+  compare_blender_node_to_usd_prim(&bsdf_node, bsdf_prim);
 
-  const bNode *image_node = find_node_for_type_in_graph(material->nodetree,
+  const bNode *image_node = find_node_for_type_in_graph(*material->nodetree,
                                                         "ShaderNodeTexImage"_ustr);
   ASSERT_NE(image_node, nullptr);
   ASSERT_NE(image_node->storage, nullptr);
@@ -325,7 +326,7 @@ TEST_F(UsdExportTest, usd_export_material)
   ASSERT_TRUE(bool(image_prim)) << "Unable to find Material prim from exported stage "
                                 << output_filename;
 
-  compare_blender_image_to_usd_image_shader(image_node, image_prim);
+  compare_blender_image_to_usd_image_shader(*image_node, image_prim);
 }
 
 TEST(utilities, make_safe_name)

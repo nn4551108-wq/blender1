@@ -124,42 +124,44 @@ enum eDepsObjectComponentType {
 };
 
 void DEG_add_scene_relation(DepsNodeHandle *node_handle,
-                            Scene *scene,
+                            const Scene &scene,
                             eDepsSceneComponentType component,
                             const char *description);
 void DEG_add_scene_camera_relation(DepsNodeHandle *node_handle,
-                                   Scene *scene,
+                                   Scene &scene,
                                    eDepsObjectComponentType component,
                                    const char *description);
 void DEG_add_object_relation(DepsNodeHandle *node_handle,
-                             Object *object,
+                             const Object &object,
                              eDepsObjectComponentType component,
                              const char *description);
 void DEG_add_collection_geometry_relation(DepsNodeHandle *node_handle,
-                                          Collection *collection,
+                                          const Collection &collection,
                                           const char *description);
 void DEG_add_collection_geometry_customdata_mask(DepsNodeHandle *node_handle,
-                                                 Collection *collection,
-                                                 const CustomData_MeshMasks *masks);
+                                                 Collection &collection,
+                                                 const CustomData_MeshMasks &masks);
 void DEG_add_node_tree_output_relation(DepsNodeHandle *node_handle,
-                                       bNodeTree *node_tree,
+                                       const bNodeTree &node_tree,
                                        const char *description);
 void DEG_add_bone_relation(DepsNodeHandle *handle,
-                           Object *object,
+                           const Object &object,
                            const char *bone_name,
                            eDepsObjectComponentType component,
                            const char *description);
 void DEG_add_object_cache_relation(DepsNodeHandle *handle,
-                                   CacheFile *cache_file,
+                                   const CacheFile &cache_file,
                                    eDepsObjectComponentType component,
                                    const char *description);
-void DEG_add_vfont_relation(DepsNodeHandle *handle, VFont *vfont, const char *description);
-void DEG_add_sound_relation(DepsNodeHandle *handle, bSound *sound, const char *description);
+void DEG_add_vfont_relation(DepsNodeHandle *handle, const VFont &vfont, const char *description);
+void DEG_add_sound_relation(DepsNodeHandle *handle, const bSound &sound, const char *description);
 /**
  * Adds relation from #DEG_OPCODE_GENERIC_DATABLOCK_UPDATE of a given ID.
  * Is used for such entities as textures and images.
  */
-void DEG_add_generic_id_relation(DepsNodeHandle *node_handle, ID *id, const char *description);
+void DEG_add_generic_id_relation(DepsNodeHandle *node_handle,
+                                 const ID *id,
+                                 const char *description);
 
 /**
  * Special function which is used from modifiers' #update_depsgraph() callback
@@ -175,21 +177,21 @@ void DEG_add_depends_on_transform_relation(DepsNodeHandle *node_handle, const ch
  * handle AND the component to the point cache component of the node's ID.
  */
 void DEG_add_object_pointcache_relation(DepsNodeHandle *node_handle,
-                                        Object *object,
+                                        const Object &object,
                                         eDepsObjectComponentType component,
                                         const char *description);
 
 void DEG_add_time_source_relation(DepsNodeHandle *node_handle, const char *description);
 
-void DEG_add_special_eval_flag(DepsNodeHandle *handle, ID *id, uint32_t flag);
+void DEG_add_special_eval_flag(DepsNodeHandle *handle, const ID *id, uint32_t flag);
 void DEG_add_customdata_mask(DepsNodeHandle *handle,
-                             Object *object,
-                             const CustomData_MeshMasks *masks);
+                             const Object *object,
+                             const CustomData_MeshMasks &masks);
 
 ID *DEG_get_id_from_handle(DepsNodeHandle *node_handle);
 Depsgraph *DEG_get_graph_from_handle(DepsNodeHandle *node_handle);
 
-bool DEG_object_has_geometry_component(Object *object);
+bool DEG_object_has_geometry_component(const Object &object);
 
 /* ************************************************ */
 

@@ -31,18 +31,18 @@ bool HybridRegionTracker::Track(const FloatImage& image1,
                                 const FloatImage& image2,
                                 double x1,
                                 double y1,
-                                double* x2,
-                                double* y2) const {
-  double x2_coarse = *x2;
-  double y2_coarse = *y2;
-  if (!coarse_tracker_->Track(image1, image2, x1, y1, &x2_coarse, &y2_coarse)) {
+                                double& x2,
+                                double& y2) const {
+  double x2_coarse = x2;
+  double y2_coarse = y2;
+  if (!coarse_tracker_->Track(image1, image2, x1, y1, x2_coarse, y2_coarse)) {
     LG << "Coarse tracker failed.";
     return false;
   }
 
   double x2_fine = x2_coarse;
   double y2_fine = y2_coarse;
-  if (!fine_tracker_->Track(image1, image2, x1, y1, &x2_fine, &y2_fine)) {
+  if (!fine_tracker_->Track(image1, image2, x1, y1, x2_fine, y2_fine)) {
     LG << "Fine tracker failed.";
     return false;
   }
@@ -58,8 +58,8 @@ bool HybridRegionTracker::Track(const FloatImage& image1,
   // something bad probably happened and we should give up tracking.
   if (fine_shift < 2.0) {
     LG << "Refinement small enough; success.";
-    *x2 = x2_fine;
-    *y2 = y2_fine;
+    x2 = x2_fine;
+    y2 = y2_fine;
     return true;
   }
   LG << "Refinement was too big; failing.";

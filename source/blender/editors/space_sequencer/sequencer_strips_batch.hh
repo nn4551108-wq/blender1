@@ -48,7 +48,7 @@ class StripsDrawBatch {
   float2 view_cur_inv_size_;
 
  public:
-  StripsDrawBatch(const View2D *v2d);
+  StripsDrawBatch(const View2D &v2d);
   ~StripsDrawBatch();
 
   SeqStripDrawData &add_strip(float content_start,

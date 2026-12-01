@@ -85,7 +85,7 @@ static PyObject *pygpu_device__tp_richcmp(BPyGPUDevice *self, PyObject *other, i
   if (!Py_IS_TYPE(other, &BPyGPU_DeviceType)) {
     Py_RETURN_NOTIMPLEMENTED;
   }
-  BPyGPUDevice *other_device = reinterpret_cast<BPyGPUDevice *>(other);
+  const BPyGPUDevice *other_device = reinterpret_cast<BPyGPUDevice *>(other);
   switch (op) {
     case Py_LT:
       return PyBool_FromLong(self->index < other_device->index);

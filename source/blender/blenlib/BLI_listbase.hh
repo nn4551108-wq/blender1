@@ -295,13 +295,13 @@ void BLI_listbase_rotate_last(ListBase *lb, void *vlink) ATTR_NONNULL(1, 2);
 /**
  * Utility functions to avoid first/last references inline all over.
  */
-BLI_INLINE bool BLI_listbase_is_single(const ListBase *lb)
+BLI_INLINE bool BLI_listbase_is_single(const ListBase &lb)
 {
-  return (lb->first_ && lb->first_ == lb->last_);
+  return (lb.first_ && lb.first_ == lb.last_);
 }
-BLI_INLINE bool BLI_listbase_is_empty(const ListBase *lb)
+BLI_INLINE bool BLI_listbase_is_empty(const ListBase &lb)
 {
-  return (lb->first_ == static_cast<void *>(nullptr));
+  return (lb.first_ == static_cast<void *>(nullptr));
 }
 BLI_INLINE void BLI_listbase_clear(ListBase *lb)
 {

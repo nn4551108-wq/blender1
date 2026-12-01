@@ -51,7 +51,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::optional<std::string> uv_map_id = params.get_output_anonymous_attribute_id_if_needed(
       "UV Map"_ustr);
 
-  Mesh *mesh = geometry::create_uv_sphere_mesh(radius, segments_num, rings_num, uv_map_id);
+  Mesh *mesh = &geometry::create_uv_sphere_mesh(radius, segments_num, rings_num, uv_map_id);
   BKE_id_material_eval_ensure_default_slot(reinterpret_cast<ID *>(mesh));
   params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
 }
@@ -60,7 +60,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshUVSphere"_ustr, GEO_NODE_MESH_PRIMITIVE_UV_SPHERE);
+  geo_node_type_base(ntype, "GeometryNodeMeshUVSphere"_ustr, GEO_NODE_MESH_PRIMITIVE_UV_SPHERE);
   ntype.ui_name = "UV Sphere";
   ntype.ui_description =
       "Generate a spherical mesh with quads, except for triangles at the top and bottom";

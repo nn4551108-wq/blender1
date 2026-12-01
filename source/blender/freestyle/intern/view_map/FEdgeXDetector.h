@@ -55,18 +55,18 @@ class FEdgeXDetector {
   virtual void processShapes(WingedEdge &);
 
   // GENERAL STUFF
-  virtual void preProcessShape(WXShape *iWShape);
-  virtual void preProcessFace(WXFace *iFace);
-  virtual void computeCurvatures(WXVertex *iVertex);
+  virtual void preProcessShape(WXShape &iWShape);
+  virtual void preProcessFace(WXFace &iFace);
+  virtual void computeCurvatures(WXVertex &iVertex);
 
   // SILHOUETTE
-  virtual void processSilhouetteShape(WXShape *iWShape);
-  virtual void ProcessSilhouetteFace(WXFace *iFace);
-  virtual void ProcessSilhouetteEdge(WXEdge *iEdge);
+  virtual void processSilhouetteShape(WXShape &iWShape);
+  virtual void ProcessSilhouetteFace(WXFace &iFace);
+  virtual void ProcessSilhouetteEdge(WXEdge &iEdge) const;
 
   // CREASE
-  virtual void processCreaseShape(WXShape *iWShape);
-  virtual void ProcessCreaseEdge(WXEdge *iEdge);
+  virtual void processCreaseShape(WXShape *iWShape) const;
+  virtual void ProcessCreaseEdge(WXEdge &iEdge) const;
 
   /** Sets the minimum angle for detecting crease edges
    *  \param angle:
@@ -91,18 +91,18 @@ class FEdgeXDetector {
   }
 
   // BORDER
-  virtual void processBorderShape(WXShape *iWShape);
-  virtual void ProcessBorderEdge(WXEdge *iEdge);
+  virtual void processBorderShape(WXShape *iWShape) const;
+  virtual void ProcessBorderEdge(WXEdge &iEdge) const;
 
   // RIDGES AND VALLEYS
   virtual void processRidgesAndValleysShape(WXShape *iWShape);
   virtual void ProcessRidgeFace(WXFace *iFace);
 
   // SUGGESTIVE CONTOURS
-  virtual void processSuggestiveContourShape(WXShape *iWShape);
-  virtual void ProcessSuggestiveContourFace(WXFace *iFace);
-  virtual void postProcessSuggestiveContourShape(WXShape *iShape);
-  virtual void postProcessSuggestiveContourFace(WXFace *iFace);
+  virtual void processSuggestiveContourShape(WXShape &iWShape);
+  virtual void ProcessSuggestiveContourFace(WXFace &iFace);
+  virtual void postProcessSuggestiveContourShape(WXShape &iShape) const;
+  virtual void postProcessSuggestiveContourFace(WXFace &iFace) const;
   /** Sets the minimal derivative of the radial curvature for suggestive contours
    *  \param dkr:
    *    The minimal derivative of the radial curvature
@@ -116,15 +116,15 @@ class FEdgeXDetector {
   }
 
   // MATERIAL BOUNDARY
-  virtual void processMaterialBoundaryShape(WXShape *iWShape);
-  virtual void ProcessMaterialBoundaryEdge(WXEdge *iEdge);
+  virtual void processMaterialBoundaryShape(WXShape *iWShape) const;
+  virtual void ProcessMaterialBoundaryEdge(WXEdge &iEdge) const;
 
   // EDGE MARKS
-  virtual void processEdgeMarksShape(WXShape *iShape);
-  virtual void ProcessEdgeMarks(WXEdge *iEdge);
+  virtual void processEdgeMarksShape(WXShape &iShape) const;
+  virtual void ProcessEdgeMarks(WXEdge &iEdge) const;
 
   // EVERYBODY
-  virtual void buildSmoothEdges(WXShape *iShape);
+  virtual void buildSmoothEdges(WXShape &iShape);
 
   /** Sets the current viewpoint */
   inline void setViewpoint(const Vec3f &ivp)

@@ -80,13 +80,13 @@ static std::optional<IndexMask> rna_indices_to_mask(const IndexRange universe,
 }
 
 bool rna_CurvesGeometry_remove_curves(bke::CurvesGeometry &curves,
-                                      ReportList *reports,
+                                      ReportList &reports,
                                       const int *indices_ptr,
                                       const int indices_num)
 {
   IndexMaskMemory memory;
   const std::optional<IndexMask> curves_to_delete = rna_indices_to_mask(
-      curves.curves_range(), indices_ptr, indices_num, *reports, memory);
+      curves.curves_range(), indices_ptr, indices_num, reports, memory);
   if (!curves_to_delete) {
     return false;
   }
@@ -147,14 +147,14 @@ bool rna_CurvesGeometry_reorder_curves(bke::CurvesGeometry &curves,
 }
 
 bool rna_CurvesGeometry_set_types(bke::CurvesGeometry &curves,
-                                  ReportList *reports,
+                                  ReportList &reports,
                                   const int type,
                                   const int *indices_ptr,
                                   const int indices_num)
 {
   IndexMaskMemory memory;
   const std::optional<IndexMask> selection = rna_indices_to_mask(
-      curves.curves_range(), indices_ptr, indices_num, *reports, memory);
+      curves.curves_range(), indices_ptr, indices_num, reports, memory);
   if (!selection) {
     return false;
   }
@@ -187,7 +187,7 @@ static void rna_Curves_remove_curves(Curves *curves_id,
                                      const int indices_num)
 {
   bke::CurvesGeometry &curves = curves_id->geometry.wrap();
-  if (!rna_CurvesGeometry_remove_curves(curves, reports, indices_ptr, indices_num)) {
+  if (!rna_CurvesGeometry_remove_curves(curves, *reports, indices_ptr, indices_num)) {
     return;
   }
 
@@ -245,7 +245,7 @@ static void rna_Curves_set_types(Curves *curves_id,
                                  const int indices_num)
 {
   bke::CurvesGeometry &curves = curves_id->geometry.wrap();
-  if (!rna_CurvesGeometry_set_types(curves, reports, type, indices_ptr, indices_num)) {
+  if (!rna_CurvesGeometry_set_types(curves, *reports, type, indices_ptr, indices_num)) {
     return;
   }
   /* Avoid updates for importers creating curves. */
@@ -275,13 +275,13 @@ static const char *rna_Curves_unit_test_compare(Curves *curves1, Curves *curves2
 
 namespace blender {
 
-void RNA_api_curves(StructRNA *srna)
+void RNA_api_curves(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "add_curves", "rna_Curves_add_curves");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "sizes",
                            1,
@@ -292,13 +292,13 @@ void RNA_api_curves(StructRNA *srna)
                            "The number of points in each curve",
                            1,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "remove_curves", "rna_Curves_remove_curves");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Remove all curves. If indices are provided, remove only the "
                                   "curves with the given indices.");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "indices",
                            1,
@@ -309,15 +309,15 @@ void RNA_api_curves(StructRNA *srna)
                            "The indices of the curves to remove",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "resize_curves", "rna_Curves_resize_curves");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Resize all existing curves. If indices are provided, resize only the curves with the given "
       "indices. If the new size for a curve is smaller, the curve is trimmed. If "
       "the new size for a curve is larger, the new end values are default initialized.");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "sizes",
                            1,
@@ -328,7 +328,7 @@ void RNA_api_curves(StructRNA *srna)
                            "The number of points in each curve",
                            1,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
   parm = RNA_def_int_array(func,
                            "indices",
                            1,
@@ -339,11 +339,11 @@ void RNA_api_curves(StructRNA *srna)
                            "The indices of the curves to resize",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "reorder_curves", "rna_Curves_reorder_curves");
-  RNA_def_function_ui_description(func, "Reorder the curves by the new indices.");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Reorder the curves by the new indices.");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "new_indices",
                            1,
@@ -354,13 +354,13 @@ void RNA_api_curves(StructRNA *srna)
                            "The new index for each of the curves",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "set_types", "rna_Curves_set_types");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Set the curve type. If indices are provided, set only the "
                                   "types with the given curve indices.");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   RNA_def_enum(func, "type", rna_enum_curves_type_items, CURVE_TYPE_CATMULL_ROM, "Type", "");
   parm = RNA_def_int_array(func,
                            "indices",
@@ -372,7 +372,7 @@ void RNA_api_curves(StructRNA *srna)
                            "The indices of the curves to resize",
                            0,
                            INT_MAX);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "unit_test_compare", "rna_Curves_unit_test_compare");
   RNA_def_pointer(func, "curves", "Curves", "", "Curves to compare to");
@@ -388,7 +388,7 @@ void RNA_api_curves(StructRNA *srna)
   /* return value */
   parm = RNA_def_string(
       func, "result", "nothing", 64, "Return value", "String description of result of comparison");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 }  // namespace blender

@@ -48,7 +48,7 @@ enum class PredictDirection {
 // existing position will be overwritten.
 bool PredictMarkerPosition(const Tracks& tracks,
                            const PredictDirection direction,
-                           Marker* marker);
+                           Marker& marker);
 
 }  // namespace mv
 

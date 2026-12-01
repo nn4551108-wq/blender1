@@ -65,7 +65,7 @@ static void verttag_add_adjacent(HeapSimple *heap,
                                  BMVert *v_a,
                                  BMVert **verts_prev,
                                  float *cost,
-                                 const BMCalcPathParams *params)
+                                 const BMCalcPathParams &params)
 {
   const int v_a_index = BM_elem_index_get(v_a);
 
@@ -78,7 +78,7 @@ static void verttag_add_adjacent(HeapSimple *heap,
       if (!BM_elem_flag_test(v_b, BM_ELEM_TAG)) {
         /* We know 'v_b' is not visited, check it out! */
         const int v_b_index = BM_elem_index_get(v_b);
-        const float cost_cut = params->use_topology_distance ? 1.0f : len_v3v3(v_a->co, v_b->co);
+        const float cost_cut = params.use_topology_distance ? 1.0f : len_v3v3(v_a->co, v_b->co);
         const float cost_new = cost[v_a_index] + cost_cut;
 
         if (cost[v_b_index] > cost_new) {
@@ -90,7 +90,7 @@ static void verttag_add_adjacent(HeapSimple *heap,
     }
   }
 
-  if (params->use_step_face) {
+  if (params.use_step_face) {
     BMIter liter;
     BMLoop *l;
     /* Loop over faces of face, but do so by first looping over loops. */
@@ -103,8 +103,8 @@ static void verttag_add_adjacent(HeapSimple *heap,
           if (!BM_elem_flag_test(v_b, BM_ELEM_TAG)) {
             /* We know 'v_b' is not visited, check it out! */
             const int v_b_index = BM_elem_index_get(v_b);
-            const float cost_cut = params->use_topology_distance ? 1.0f :
-                                                                   len_v3v3(v_a->co, v_b->co);
+            const float cost_cut = params.use_topology_distance ? 1.0f :
+                                                                  len_v3v3(v_a->co, v_b->co);
             const float cost_new = cost[v_a_index] + cost_cut;
 
             if (cost[v_b_index] > cost_new) {
@@ -121,10 +121,10 @@ static void verttag_add_adjacent(HeapSimple *heap,
 
 LinkNode *BM_mesh_calc_path_vert(BMesh *bm,
                                  BMVert *v_src,
-                                 BMVert *v_dst,
-                                 const BMCalcPathParams *params,
-                                 bool (*filter_fn)(BMVert *, void *user_data),
-                                 void *user_data)
+                                 const BMVert *v_dst,
+                                 const BMCalcPathParams &params,
+                                 bool (*filter_fn)(const BMVert *, const void *user_data),
+                                 const void *user_data)
 {
   LinkNode *path = nullptr;
   /* #BM_ELEM_TAG flag is used to store visited edges. */
@@ -163,7 +163,7 @@ LinkNode *BM_mesh_calc_path_vert(BMesh *bm,
    */
 
   /* Regular dijkstra shortest path, but over faces instead of vertices. */
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
   BLI_heapsimple_insert(heap, 0.0f, v_src);
   cost[BM_elem_index_get(v_src)] = 0.0f;
 
@@ -199,19 +199,19 @@ LinkNode *BM_mesh_calc_path_vert(BMesh *bm,
 /** \name BM_mesh_calc_path_edge
  * \{ */
 
-static float edgetag_cut_cost_vert(BMEdge *e_a, BMEdge *e_b, BMVert *v)
+static float edgetag_cut_cost_vert(BMEdge *e_a, BMEdge *e_b, const BMVert &v)
 {
-  BMVert *v1 = BM_edge_other_vert(e_a, v);
-  BMVert *v2 = BM_edge_other_vert(e_b, v);
-  return step_cost_3_v3(v1->co, v->co, v2->co);
+  const BMVert &v1 = *BM_edge_other_vert(e_a, &v);
+  const BMVert &v2 = *BM_edge_other_vert(e_b, &v);
+  return step_cost_3_v3(v1.co, v.co, v2.co);
 }
 
-static float edgetag_cut_cost_face(BMEdge *e_a, BMEdge *e_b, BMFace *f)
+static float edgetag_cut_cost_face(const BMEdge &e_a, const BMEdge &e_b, const BMFace *f)
 {
   float e_a_cent[3], e_b_cent[3], f_cent[3];
 
-  mid_v3_v3v3(e_a_cent, e_a->v1->co, e_a->v1->co);
-  mid_v3_v3v3(e_b_cent, e_b->v1->co, e_b->v1->co);
+  mid_v3_v3v3(e_a_cent, e_a.v1->co, e_a.v1->co);
+  mid_v3_v3v3(e_b_cent, e_b.v1->co, e_b.v1->co);
 
   BM_face_calc_center_median_weighted(f, f_cent);
 
@@ -222,13 +222,13 @@ static void edgetag_add_adjacent(HeapSimple *heap,
                                  BMEdge *e_a,
                                  BMEdge **edges_prev,
                                  float *cost,
-                                 const BMCalcPathParams *params)
+                                 const BMCalcPathParams &params)
 {
   const int e_a_index = BM_elem_index_get(e_a);
 
   /* Unlike vert/face, stepping faces disables scanning connected edges
    * and only steps over faces (selecting a ring of edges instead of a loop). */
-  if (params->use_step_face == false || e_a->l == nullptr) {
+  if (params.use_step_face == false || e_a->l == nullptr) {
     BMIter viter;
     BMVert *v;
 
@@ -249,9 +249,9 @@ static void edgetag_add_adjacent(HeapSimple *heap,
         {
           /* We know 'e_b' is not visited, check it out! */
           const int e_b_index = BM_elem_index_get(e_b);
-          const float cost_cut = params->use_topology_distance ?
+          const float cost_cut = params.use_topology_distance ?
                                      1.0f :
-                                     edgetag_cut_cost_vert(e_a, e_b, v);
+                                     edgetag_cut_cost_vert(e_a, e_b, *v);
           const float cost_new = cost[e_a_index] + cost_cut;
 
           if (cost[e_b_index] > cost_new) {
@@ -286,9 +286,9 @@ static void edgetag_add_adjacent(HeapSimple *heap,
         if (!BM_elem_flag_test(e_b, BM_ELEM_TAG)) {
           /* We know 'e_b' is not visited, check it out! */
           const int e_b_index = BM_elem_index_get(e_b);
-          const float cost_cut = params->use_topology_distance ?
+          const float cost_cut = params.use_topology_distance ?
                                      1.0f :
-                                     edgetag_cut_cost_face(e_a, e_b, l_iter->f);
+                                     edgetag_cut_cost_face(*e_a, *e_b, l_iter->f);
           const float cost_new = cost[e_a_index] + cost_cut;
 
           if (cost[e_b_index] > cost_new) {
@@ -304,9 +304,9 @@ static void edgetag_add_adjacent(HeapSimple *heap,
 
 LinkNode *BM_mesh_calc_path_edge(BMesh *bm,
                                  BMEdge *e_src,
-                                 BMEdge *e_dst,
-                                 const BMCalcPathParams *params,
-                                 bool (*filter_fn)(BMEdge *, void *user_data),
+                                 const BMEdge *e_dst,
+                                 const BMCalcPathParams &params,
+                                 bool (*filter_fn)(const BMEdge *, void *user_data),
                                  void *user_data)
 {
   LinkNode *path = nullptr;
@@ -354,7 +354,7 @@ LinkNode *BM_mesh_calc_path_edge(BMesh *bm,
    */
 
   /* Regular dijkstra shortest path, but over edges instead of vertices. */
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
   BLI_heapsimple_insert(heap, 0.0f, e_src);
   cost[BM_elem_index_get(e_src)] = 0.0f;
 
@@ -396,9 +396,9 @@ LinkNode *BM_mesh_calc_path_edge(BMesh *bm,
 /** \name BM_mesh_calc_path_face
  * \{ */
 
-static float facetag_cut_cost_edge(BMFace *f_a,
-                                   BMFace *f_b,
-                                   BMEdge *e,
+static float facetag_cut_cost_edge(const BMFace *f_a,
+                                   const BMFace *f_b,
+                                   BMEdge &e,
                                    const void *const f_endpoints[2])
 {
   float f_a_cent[3];
@@ -408,18 +408,18 @@ static float facetag_cut_cost_edge(BMFace *f_a,
   BM_face_calc_center_median_weighted(f_a, f_a_cent);
   BM_face_calc_center_median_weighted(f_b, f_b_cent);
 #if 0
-  mid_v3_v3v3(e_cent, e->v1->co, e->v2->co);
+  mid_v3_v3v3(e_cent, e.v1->co, e.v2->co);
 #else
   /* For triangle fans it gives better results to pick a point on the edge. */
   {
     float ix_e[3], ix_f[3];
-    isect_line_line_v3(e->v1->co, e->v2->co, f_a_cent, f_b_cent, ix_e, ix_f);
-    const float factor = line_point_factor_v3(ix_e, e->v1->co, e->v2->co);
+    isect_line_line_v3(e.v1->co, e.v2->co, f_a_cent, f_b_cent, ix_e, ix_f);
+    const float factor = line_point_factor_v3(ix_e, e.v1->co, e.v2->co);
     if (factor < 0.0f) {
-      copy_v3_v3(e_cent, e->v1->co);
+      copy_v3_v3(e_cent, e.v1->co);
     }
     else if (factor > 1.0f) {
-      copy_v3_v3(e_cent, e->v2->co);
+      copy_v3_v3(e_cent, e.v2->co);
     }
     else {
       copy_v3_v3(e_cent, ix_e);
@@ -431,9 +431,9 @@ static float facetag_cut_cost_edge(BMFace *f_a,
       f_a_cent, e_cent, f_b_cent, (f_a == f_endpoints[0]), (f_b == f_endpoints[1]));
 }
 
-static float facetag_cut_cost_vert(BMFace *f_a,
-                                   BMFace *f_b,
-                                   BMVert *v,
+static float facetag_cut_cost_vert(const BMFace *f_a,
+                                   const BMFace *f_b,
+                                   const BMVert &v,
                                    const void *const f_endpoints[2])
 {
   float f_a_cent[3];
@@ -443,7 +443,7 @@ static float facetag_cut_cost_vert(BMFace *f_a,
   BM_face_calc_center_median_weighted(f_b, f_b_cent);
 
   return step_cost_3_v3_ex(
-      f_a_cent, v->co, f_b_cent, (f_a == f_endpoints[0]), (f_b == f_endpoints[1]));
+      f_a_cent, v.co, f_b_cent, (f_a == f_endpoints[0]), (f_b == f_endpoints[1]));
 }
 
 static void facetag_add_adjacent(HeapSimple *heap,
@@ -451,7 +451,7 @@ static void facetag_add_adjacent(HeapSimple *heap,
                                  BMFace **faces_prev,
                                  float *cost,
                                  const void *const f_endpoints[2],
-                                 const BMCalcPathParams *params)
+                                 const BMCalcPathParams &params)
 {
   const int f_a_index = BM_elem_index_get(f_a);
 
@@ -469,9 +469,9 @@ static void facetag_add_adjacent(HeapSimple *heap,
         if (!BM_elem_flag_test(f_b, BM_ELEM_TAG)) {
           /* We know 'f_b' is not visited, check it out! */
           const int f_b_index = BM_elem_index_get(f_b);
-          const float cost_cut = params->use_topology_distance ?
+          const float cost_cut = params.use_topology_distance ?
                                      1.0f :
-                                     facetag_cut_cost_edge(f_a, f_b, l_iter->e, f_endpoints);
+                                     facetag_cut_cost_edge(f_a, f_b, *l_iter->e, f_endpoints);
           const float cost_new = cost[f_a_index] + cost_cut;
 
           if (cost[f_b_index] > cost_new) {
@@ -484,7 +484,7 @@ static void facetag_add_adjacent(HeapSimple *heap,
     }
   }
 
-  if (params->use_step_face) {
+  if (params.use_step_face) {
     BMIter liter;
     BMLoop *l_a;
 
@@ -497,9 +497,9 @@ static void facetag_add_adjacent(HeapSimple *heap,
           if (!BM_elem_flag_test(f_b, BM_ELEM_TAG)) {
             /* We know 'f_b' is not visited, check it out! */
             const int f_b_index = BM_elem_index_get(f_b);
-            const float cost_cut = params->use_topology_distance ?
+            const float cost_cut = params.use_topology_distance ?
                                        1.0f :
-                                       facetag_cut_cost_vert(f_a, f_b, l_a->v, f_endpoints);
+                                       facetag_cut_cost_vert(f_a, f_b, *l_a->v, f_endpoints);
             const float cost_new = cost[f_a_index] + cost_cut;
 
             if (cost[f_b_index] > cost_new) {
@@ -517,7 +517,7 @@ static void facetag_add_adjacent(HeapSimple *heap,
 LinkNode *BM_mesh_calc_path_face(BMesh *bm,
                                  BMFace *f_src,
                                  BMFace *f_dst,
-                                 const BMCalcPathParams *params,
+                                 const BMCalcPathParams &params,
                                  bool (*filter_fn)(BMFace *, void *user_data),
                                  void *user_data)
 {
@@ -561,7 +561,7 @@ LinkNode *BM_mesh_calc_path_face(BMesh *bm,
    */
 
   /* Regular dijkstra shortest path, but over faces instead of vertices. */
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
   BLI_heapsimple_insert(heap, 0.0f, f_src);
   cost[BM_elem_index_get(f_src)] = 0.0f;
 

@@ -81,7 +81,7 @@ static void rna_GreasePencilDrawing_remove_curves(ID *grease_pencil_id,
 {
   bke::greasepencil::Drawing &drawing = drawing_ptr->wrap();
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
-  if (!rna_CurvesGeometry_remove_curves(curves, reports, indices_ptr, indices_num)) {
+  if (!rna_CurvesGeometry_remove_curves(curves, *reports, indices_ptr, indices_num)) {
     return;
   }
 
@@ -151,7 +151,7 @@ static void rna_GreasePencilDrawing_set_types(ID *grease_pencil_id,
 {
   bke::greasepencil::Drawing &drawing = drawing_ptr->wrap();
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
-  if (!rna_CurvesGeometry_set_types(curves, reports, type, indices_ptr, indices_num)) {
+  if (!rna_CurvesGeometry_set_types(curves, *reports, type, indices_ptr, indices_num)) {
     return;
   }
   /* Avoid updates for importers. */
@@ -180,9 +180,9 @@ static void rna_GreasePencilDrawing_vertex_group_assign(ID *id,
     return;
   }
 
-  const bDeformGroup *dg = static_cast<const bDeformGroup *>(
+  const bDeformGroup &dg = *static_cast<const bDeformGroup *>(
       BLI_findlink(&grease_pencil.vertex_group_names, vgroup_index));
-  if (dg->flag & DG_LOCK_WEIGHT) {
+  if (dg.flag & DG_LOCK_WEIGHT) {
     BKE_report(reports, RPT_ERROR, "Vertex Group is locked");
     return;
   }
@@ -218,9 +218,9 @@ static void rna_GreasePencilDrawing_vertex_group_remove(ID *id,
     return;
   }
 
-  const bDeformGroup *dg = static_cast<const bDeformGroup *>(
+  const bDeformGroup &dg = *static_cast<const bDeformGroup *>(
       BLI_findlink(&grease_pencil.vertex_group_names, vgroup_index));
-  if (dg->flag & DG_LOCK_WEIGHT) {
+  if (dg.flag & DG_LOCK_WEIGHT) {
     BKE_report(reports, RPT_ERROR, "Vertex Group is locked");
     return;
   }
@@ -237,7 +237,7 @@ static void rna_GreasePencilDrawing_vertex_group_remove(ID *id,
   for (const int i : indices) {
     if (i < dverts_size) {
       MDeformVert *dv = &dverts[i];
-      if (MDeformWeight *dw = BKE_defvert_find_index(dv, def_nr)) {
+      if (const MDeformWeight *dw = BKE_defvert_find_index(dv, def_nr)) {
         BKE_defvert_remove_group(dv, dw);
       }
     }
@@ -281,9 +281,9 @@ static void rna_GreasePencilDrawing_set_vertex_weights(ID *grease_pencil_id,
     return;
   }
 
-  const bDeformGroup *dg = static_cast<const bDeformGroup *>(
+  const bDeformGroup &dg = *static_cast<const bDeformGroup *>(
       BLI_findlink(&grease_pencil.vertex_group_names, vgroup_index));
-  if (dg->flag & DG_LOCK_WEIGHT) {
+  if (dg.flag & DG_LOCK_WEIGHT) {
     BKE_reportf(reports, RPT_ERROR, "Vertex Group \"%s\" is locked", vertex_group_name);
     return;
   }
@@ -453,8 +453,8 @@ static GreasePencilFrame *rna_GreasePencilLayer_current_frame(GreasePencilLayer 
                                                               bContext *C)
 {
   using namespace bke::greasepencil;
-  Scene *scene = CTX_data_scene(C);
-  return static_cast<Layer *>(layer)->frame_at(scene->r.cfra);
+  const Scene &scene = *CTX_data_scene(C);
+  return static_cast<Layer *>(layer)->frame_at(scene.r.cfra);
 }
 
 static GreasePencilLayer *rna_GreasePencil_layer_new(GreasePencil *grease_pencil,
@@ -475,7 +475,7 @@ static GreasePencilLayer *rna_GreasePencil_layer_new(GreasePencil *grease_pencil
     layer = &grease_pencil->add_layer(name);
   }
   if (set_active) {
-    grease_pencil->set_active_layer(layer);
+    grease_pencil->set_active_layer(*layer);
   }
 
   WM_main_add_notifier(NC_GPENCIL | NA_EDITED, grease_pencil);
@@ -744,7 +744,7 @@ static const char *rna_GreasePencil_unit_test_compare(GreasePencil *grease_penci
 
 namespace blender {
 
-void RNA_api_grease_pencil(StructRNA *srna)
+void RNA_api_grease_pencil(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
@@ -762,39 +762,39 @@ void RNA_api_grease_pencil(StructRNA *srna)
                        FLT_MAX);
   parm = RNA_def_string(
       func, "result", "nothing", 64, "Return value", "String description of result of comparison");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
-void RNA_api_grease_pencil_layer_masks(StructRNA *srna)
+void RNA_api_grease_pencil_layer_masks(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "add", "rna_grease_pencil_layer_mask_add");
-  RNA_def_function_ui_description(func, "Add an existing layer as a mask to this layer");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add an existing layer as a mask to this layer");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "Layer to add as a mask");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_pointer(
       func, "mask", "GreasePencilLayerMask", "", "The mask entry referencing the layer");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", "rna_grease_pencil_layer_mask_remove");
-  RNA_def_function_ui_description(func, "Remove a mask from the layer");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove a mask from the layer");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "mask", "GreasePencilLayerMask", "", "Mask to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
 }
 
-void RNA_api_grease_pencil_drawing(StructRNA *srna)
+void RNA_api_grease_pencil_drawing(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "add_strokes", "rna_GreasePencilDrawing_add_curves");
-  RNA_def_function_ui_description(func, "Add new strokes with provided sizes at the end");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add new strokes with provided sizes at the end");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "sizes",
                            1,
@@ -805,13 +805,13 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The number of points in each stroke",
                            1,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "remove_strokes", "rna_GreasePencilDrawing_remove_curves");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Remove all strokes. If indices are provided, remove only the "
                                   "strokes with the given indices.");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "indices",
                            1,
@@ -822,15 +822,15 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The indices of the strokes to remove",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "resize_strokes", "rna_GreasePencilDrawing_resize_curves");
   RNA_def_function_ui_description(
-      func,
+      *func,
       "Resize all existing strokes. If indices are provided, resize only the strokes with the "
       "given indices. If the new size for a stroke is smaller, the stroke is trimmed. If "
       "the new size for a stroke is larger, the new end values are default initialized.");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "sizes",
                            1,
@@ -841,7 +841,7 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The number of points in each stroke",
                            1,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
   parm = RNA_def_int_array(func,
                            "indices",
                            1,
@@ -852,11 +852,11 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The indices of the stroke to resize",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "reorder_strokes", "rna_GreasePencilDrawing_reorder_curves");
-  RNA_def_function_ui_description(func, "Reorder the strokes by the new indices.");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Reorder the strokes by the new indices.");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_int_array(func,
                            "new_indices",
                            1,
@@ -867,13 +867,13 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The new index for each of the strokes",
                            0,
                            10000);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
 
   func = RNA_def_function(srna, "set_types", "rna_GreasePencilDrawing_set_types");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Set the curve type. If indices are provided, set only the "
                                   "types with the given curve indices.");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   RNA_def_enum(func, "type", rna_enum_curves_type_items, CURVE_TYPE_CATMULL_ROM, "Type", "");
   parm = RNA_def_int_array(func,
                            "indices",
@@ -885,20 +885,20 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The indices of the curves to resize",
                            0,
                            INT_MAX);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(
       srna, "tag_positions_changed", "rna_GreasePencilDrawing_tag_positions_changed");
   RNA_def_function_ui_description(
-      func, "Indicate that the positions of points in the drawing have changed");
+      *func, "Indicate that the positions of points in the drawing have changed");
 
   func = RNA_def_function(
       srna, "vertex_group_assign", "rna_GreasePencilDrawing_vertex_group_assign");
-  RNA_def_function_ui_description(func, "Assign points to vertex group");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Assign points to vertex group");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_string(
       func, "vgroup_name", "Group", MAX_NAME, "Vertex Group Name", "Name of the vertex group");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int_array(func,
                            "indices_ptr",
                            1,
@@ -909,17 +909,17 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The point indices to assign the weight to",
                            0,
                            0);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
   parm = RNA_def_float(func, "weight", 0, 0.0f, 1.0f, "", "Vertex weight", 0.0f, 1.0f);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   func = RNA_def_function(
       srna, "vertex_group_remove", "rna_GreasePencilDrawing_vertex_group_remove");
-  RNA_def_function_ui_description(func, "Remove points from vertex group");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove points from vertex group");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_string(
       func, "vgroup_name", "Group", MAX_NAME, "Vertex Group Name", "Name of the vertex group");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int_array(func,
                            "indices_ptr",
                            1,
@@ -930,7 +930,7 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The point indices to remove from the vertex group",
                            0,
                            0);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
 
   static const EnumPropertyItem assign_mode_items[] = {
       {WEIGHT_REPLACE, "REPLACE", 0, "Replace", "Replace"},
@@ -940,15 +940,15 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
   };
   func = RNA_def_function(
       srna, "set_vertex_weights", "rna_GreasePencilDrawing_set_vertex_weights");
-  RNA_def_function_ui_description(func, "Set the weights of vertices in a grease pencil drawing");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Set the weights of vertices in a grease pencil drawing");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_string(func,
                         "vertex_group_name",
                         "Group",
                         MAX_NAME,
                         "Vertex Group Name",
                         "Name of the vertex group");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int_array(func,
                            "indices",
                            1,
@@ -959,7 +959,7 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                            "The point indices in the vertex group to modify",
                            0,
                            0);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
   parm = RNA_def_float_array(func,
                              "weights",
                              1,
@@ -970,18 +970,18 @@ void RNA_api_grease_pencil_drawing(StructRNA *srna)
                              "The weight for each corresponding index in the indices array",
                              0,
                              0);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_DYNAMIC, PARM_REQUIRED);
   parm = RNA_def_enum(func, "assign_mode", assign_mode_items, 0, "", "");
 }
 
-void RNA_api_grease_pencil_frames(StructRNA *srna)
+void RNA_api_grease_pencil_frames(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "new", "rna_Frames_frame_new");
-  RNA_def_function_ui_description(func, "Add a new Grease Pencil frame");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Add a new Grease Pencil frame");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
   parm = RNA_def_int(func,
                      "frame_number",
                      1,
@@ -991,14 +991,14 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame on which the drawing appears",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "frame", "GreasePencilFrame", "", "The newly created frame");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", "rna_Frames_frame_remove");
-  RNA_def_function_ui_description(func, "Remove a Grease Pencil frame");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Remove a Grease Pencil frame");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
   parm = RNA_def_int(func,
                      "frame_number",
                      1,
@@ -1008,11 +1008,11 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame number of the frame to remove",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   func = RNA_def_function(srna, "copy", "rna_Frames_frame_copy");
-  RNA_def_function_ui_description(func, "Copy a Grease Pencil frame");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Copy a Grease Pencil frame");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
   parm = RNA_def_int(func,
                      "from_frame_number",
                      1,
@@ -1022,7 +1022,7 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame number of the source frame",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "to_frame_number",
                      2,
@@ -1032,18 +1032,18 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame number to copy the frame to",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_boolean(func,
                          "instance_drawing",
                          false,
                          "Instance Drawing",
                          "Let the copied frame use the same drawing as the source");
   parm = RNA_def_pointer(func, "copy", "GreasePencilFrame", "", "The newly copied frame");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "move", "rna_Frames_frame_move");
-  RNA_def_function_ui_description(func, "Move a Grease Pencil frame");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Move a Grease Pencil frame");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS | FUNC_USE_SELF_ID);
   parm = RNA_def_int(func,
                      "from_frame_number",
                      1,
@@ -1053,7 +1053,7 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame number of the source frame",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func,
                      "to_frame_number",
                      2,
@@ -1063,41 +1063,41 @@ void RNA_api_grease_pencil_frames(StructRNA *srna)
                      "The frame number to move the frame to",
                      MINAFRAME,
                      MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "moved", "GreasePencilFrame", "", "The moved frame");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
-void RNA_api_grease_pencil_layer(StructRNA *srna)
+void RNA_api_grease_pencil_layer(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "get_frame_at", "rna_GreasePencilLayer_get_frame_at");
-  RNA_def_function_ui_description(func, "Get the frame at given frame number");
+  RNA_def_function_ui_description(*func, "Get the frame at given frame number");
   parm = RNA_def_int(
       func, "frame_number", 1, MINAFRAME, MAXFRAME, "Frame Number", "", MINAFRAME, MAXFRAME);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "frame", "GreasePencilFrame", "Frame", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "current_frame", "rna_GreasePencilLayer_current_frame");
   RNA_def_function_ui_description(
-      func, "The Grease Pencil frame at the current scene time on this layer");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
+      *func, "The Grease Pencil frame at the current scene time on this layer");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
   parm = RNA_def_pointer(func, "frame", "GreasePencilFrame", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
-void RNA_api_grease_pencil_layers(StructRNA *srna)
+void RNA_api_grease_pencil_layers(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "new", "rna_GreasePencil_layer_new");
-  RNA_def_function_ui_description(func, "Add a new Grease Pencil layer");
+  RNA_def_function_ui_description(*func, "Add a new Grease Pencil layer");
   parm = RNA_def_string(func, "name", "GreasePencilLayer", MAX_NAME, "Name", "Name of the layer");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(
       func, "set_active", true, "Set Active", "Set the newly created layer as the active layer");
   parm = RNA_def_pointer(
@@ -1106,85 +1106,85 @@ void RNA_api_grease_pencil_layers(StructRNA *srna)
       "GreasePencilLayerGroup",
       "",
       "The layer group the new layer will be created in (use None for the main stack)");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_RNAPTR);
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The newly created layer");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", "rna_GreasePencil_layer_remove");
-  RNA_def_function_ui_description(func, "Remove a Grease Pencil layer");
+  RNA_def_function_ui_description(*func, "Remove a Grease Pencil layer");
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The layer to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   func = RNA_def_function(srna, "move", "rna_GreasePencil_layer_move");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Move a Grease Pencil layer in the layer group or main stack");
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The layer to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   parm = RNA_def_enum(
       func, "type", rna_enum_tree_node_move_type_items, 1, "", "Direction of movement");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   func = RNA_def_function(srna, "move_top", "rna_GreasePencil_layer_move_top");
   RNA_def_function_ui_description(
-      func, "Move a Grease Pencil layer to the top of the layer group or main stack");
+      *func, "Move a Grease Pencil layer to the top of the layer group or main stack");
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The layer to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   func = RNA_def_function(srna, "move_bottom", "rna_GreasePencil_layer_move_bottom");
   RNA_def_function_ui_description(
-      func, "Move a Grease Pencil layer to the bottom of the layer group or main stack");
+      *func, "Move a Grease Pencil layer to the bottom of the layer group or main stack");
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The layer to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   func = RNA_def_function(
       srna, "move_to_layer_group", "rna_GreasePencil_layer_move_to_layer_group");
-  RNA_def_function_ui_description(func, "Move a Grease Pencil layer into a layer group");
+  RNA_def_function_ui_description(*func, "Move a Grease Pencil layer into a layer group");
   parm = RNA_def_pointer(func, "layer", "GreasePencilLayer", "", "The layer to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   parm = RNA_def_pointer(
       func,
       "layer_group",
       "GreasePencilLayerGroup",
       "",
       "The layer group the layer will be moved into (use None for the main stack)");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
-void RNA_api_grease_pencil_layer_groups(StructRNA *srna)
+void RNA_api_grease_pencil_layer_groups(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "new", "rna_GreasePencil_layer_group_new");
-  RNA_def_function_ui_description(func, "Add a new Grease Pencil layer group");
+  RNA_def_function_ui_description(*func, "Add a new Grease Pencil layer group");
   parm = RNA_def_string(
       func, "name", "GreasePencilLayerGroup", MAX_NAME, "Name", "Name of the layer group");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func,
                          "parent_group",
                          "GreasePencilLayerGroup",
                          "",
                          "The parent layer group the new group will be created in (use None "
                          "for the main stack)");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_RNAPTR);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_RNAPTR);
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The newly created layer group");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", "rna_GreasePencil_layer_group_remove");
-  RNA_def_function_ui_description(func, "Remove a new Grease Pencil layer group");
+  RNA_def_function_ui_description(*func, "Remove a new Grease Pencil layer group");
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The layer group to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   parm = RNA_def_boolean(func,
                          "keep_children",
                          false,
@@ -1192,47 +1192,47 @@ void RNA_api_grease_pencil_layer_groups(StructRNA *srna)
                          "Keep the children nodes of the group and only delete the group itself");
 
   func = RNA_def_function(srna, "move", "rna_GreasePencil_layer_group_move");
-  RNA_def_function_ui_description(func,
+  RNA_def_function_ui_description(*func,
                                   "Move a layer group in the parent layer group or main stack");
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The layer group to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   parm = RNA_def_enum(
       func, "type", rna_enum_tree_node_move_type_items, 1, "", "Direction of movement");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   func = RNA_def_function(srna, "move_top", "rna_GreasePencil_layer_group_move_top");
   RNA_def_function_ui_description(
-      func, "Move a layer group to the top of the parent layer group or main stack");
+      *func, "Move a layer group to the top of the parent layer group or main stack");
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The layer group to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   func = RNA_def_function(srna, "move_bottom", "rna_GreasePencil_layer_group_move_bottom");
   RNA_def_function_ui_description(
-      func, "Move a layer group to the bottom of the parent layer group or main stack");
+      *func, "Move a layer group to the bottom of the parent layer group or main stack");
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The layer group to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   func = RNA_def_function(
       srna, "move_to_layer_group", "rna_GreasePencil_layer_group_move_to_layer_group");
-  RNA_def_function_ui_description(func, "Move a layer group into a parent layer group");
+  RNA_def_function_ui_description(*func, "Move a layer group into a parent layer group");
   parm = RNA_def_pointer(
       func, "layer_group", "GreasePencilLayerGroup", "", "The layer group to move");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   parm = RNA_def_pointer(func,
                          "parent_group",
                          "GreasePencilLayerGroup",
                          "",
                          "The parent layer group the layer group will be moved into (use "
                          "None for the main stack)");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 }  // namespace blender

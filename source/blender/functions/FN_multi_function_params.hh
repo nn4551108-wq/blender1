@@ -74,8 +74,8 @@ class ParamsBuilder {
   GVectorArray &computed_vector_array(int param_index);
 
  private:
-  void assert_current_param_type(ParamType param_type, StringRef expected_name = "");
-  void assert_current_param_name(StringRef expected_name);
+  void assert_current_param_type(ParamType param_type, StringRef expected_name = "") const;
+  void assert_current_param_name(StringRef expected_name) const;
 
   ResourceScope &resource_scope();
 
@@ -128,8 +128,8 @@ class Params {
   GVectorArray &vector_mutable(int param_index, StringRef name = "");
 
  private:
-  void assert_correct_param(int param_index, StringRef name, ParamType param_type);
-  void assert_correct_param(int param_index, StringRef name, ParamCategory category);
+  void assert_correct_param(int param_index, StringRef name, ParamType param_type) const;
+  void assert_correct_param(int param_index, StringRef name, ParamCategory category) const;
 };
 
 /* -------------------------------------------------------------------- */
@@ -287,7 +287,8 @@ inline GVectorArray &ParamsBuilder::computed_vector_array(int param_index)
   return *std::get<GVectorArray *>(actual_params_[param_index]);
 }
 
-inline void ParamsBuilder::assert_current_param_type(ParamType param_type, StringRef expected_name)
+inline void ParamsBuilder::assert_current_param_type(ParamType param_type,
+                                                     StringRef expected_name) const
 {
   UNUSED_VARS_NDEBUG(param_type, expected_name);
 #ifndef NDEBUG
@@ -303,7 +304,7 @@ inline void ParamsBuilder::assert_current_param_type(ParamType param_type, Strin
 #endif
 }
 
-inline void ParamsBuilder::assert_current_param_name(StringRef expected_name)
+inline void ParamsBuilder::assert_current_param_name(StringRef expected_name) const
 {
   UNUSED_VARS_NDEBUG(expected_name);
 #ifndef NDEBUG
@@ -429,7 +430,9 @@ inline GVectorArray &Params::vector_mutable(int param_index, StringRef name)
   return *std::get<GVectorArray *>(builder_->actual_params_[param_index]);
 }
 
-inline void Params::assert_correct_param(int param_index, StringRef name, ParamType param_type)
+inline void Params::assert_correct_param(int param_index,
+                                         StringRef name,
+                                         ParamType param_type) const
 {
   UNUSED_VARS_NDEBUG(param_index, name, param_type);
 #ifndef NDEBUG
@@ -440,7 +443,9 @@ inline void Params::assert_correct_param(int param_index, StringRef name, ParamT
 #endif
 }
 
-inline void Params::assert_correct_param(int param_index, StringRef name, ParamCategory category)
+inline void Params::assert_correct_param(int param_index,
+                                         StringRef name,
+                                         ParamCategory category) const
 {
   UNUSED_VARS_NDEBUG(param_index, name, category);
 #ifndef NDEBUG

@@ -132,7 +132,7 @@ class Sculpts : Overlay {
       bool is_point_domain;
       bool is_valid;
       gpu::VertBufPtr &select_attr_buf = DRW_curves_texture_for_evaluated_attribute(
-          &curves, ".selection", is_point_domain, is_valid);
+          curves, ".selection", is_point_domain, is_valid);
       if (is_valid) {
         /* Evaluate curves and their attributes if necessary. */
         const char *error = nullptr;
@@ -152,7 +152,7 @@ class Sculpts : Overlay {
     if (show_curves_cage_) {
       ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
-      Batch *geometry = DRW_curves_batch_cache_get_sculpt_curves_cage(&curves);
+      Batch *geometry = DRW_curves_batch_cache_get_sculpt_curves_cage(curves);
       sculpt_curve_cage_.draw(geometry, handle);
     }
   }
@@ -169,7 +169,7 @@ class Sculpts : Overlay {
       return;
     }
 
-    bke::pbvh::Tree *pbvh = bke::object::pbvh_get(*ob_ref.object);
+    const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(*ob_ref.object);
     if (!pbvh) {
       /* It is possible to have SculptSession without pbvh::Tree. This happens, for example, when
        * toggling object mode to sculpt then to edit mode. */
@@ -179,7 +179,7 @@ class Sculpts : Overlay {
     /* Using the original object/geometry is necessary because we skip depsgraph updates in sculpt
      * mode to improve performance. This means the evaluated mesh doesn't have the latest face set,
      * visibility, and mask data. */
-    Object *object_orig = DEG_get_original(ob_ref.object);
+    const Object *object_orig = DEG_get_original(ob_ref.object);
     if (!object_orig) {
       BLI_assert_unreachable();
       return;
@@ -205,8 +205,8 @@ class Sculpts : Overlay {
       }
       case bke::pbvh::Type::BMesh: {
         const BMesh &bm = *sculpt_session->bm;
-        if (!CustomData_has_layer_named(&bm.pdata, CD_PROP_FLOAT, ".sculpt_face_set") &&
-            !CustomData_has_layer_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask"))
+        if (!CustomData_has_layer_named(bm.pdata, CD_PROP_FLOAT, ".sculpt_face_set") &&
+            !CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask"))
         {
           return;
         }
@@ -214,7 +214,7 @@ class Sculpts : Overlay {
       }
     }
 
-    const bool use_pbvh = BKE_sculptsession_use_pbvh_draw(ob_ref.object, state.rv3d);
+    const bool use_pbvh = BKE_sculptsession_use_pbvh_draw(*ob_ref.object, state.rv3d);
     if (use_pbvh) {
       ResourceHandleRange handle = manager.unique_handle_for_sculpt(ob_ref);
 
@@ -223,7 +223,7 @@ class Sculpts : Overlay {
                                                   (show_mask_ ? SCULPT_BATCH_MASK :
                                                                 SCULPT_BATCH_DEFAULT);
 
-      for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, sculpt_batch_features_)) {
+      for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, sculpt_batch_features_)) {
         mesh_ps_->draw(batch.batch, handle);
       }
     }
@@ -241,7 +241,7 @@ class Sculpts : Overlay {
     if (!enabled_) {
       return;
     }
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(sculpt_curve_cage_, view);
   }
 
@@ -250,12 +250,12 @@ class Sculpts : Overlay {
     if (!enabled_) {
       return;
     }
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(sculpt_mask_, view);
   }
 
  private:
-  bool everything_selected(const blender::Curves &curves_id)
+  bool everything_selected(const blender::Curves &curves_id) const
   {
     const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
     const VArray<bool> selection = *curves.attributes().lookup_or_default<bool>(

@@ -211,7 +211,7 @@ class OBJMesh : NonCopyable {
 
  private:
   /** Override the mesh from the export scene's object. Takes ownership of the mesh. */
-  void set_mesh(Mesh *mesh);
+  void set_mesh(Mesh &mesh);
   /**
    * Triangulate the mesh pointed to by this object, potentially replacing it with a newly created
    * mesh.

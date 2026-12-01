@@ -31,7 +31,7 @@ namespace blender {
  */
 void bmo_poke_exec(BMesh *bm, BMOperator *op)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm->ldata, CD_MDISPS);
   BMOIter oiter;
   BMFace *f;
 
@@ -69,7 +69,7 @@ void bmo_poke_exec(BMesh *bm, BMOperator *op)
     int i;
 
     bm_face_calc_center_fn(f, f_center);
-    v_center = BM_vert_create(bm, f_center, nullptr, BM_CREATE_NOP);
+    v_center = &BM_vert_create(*bm, f_center, nullptr, BM_CREATE_NOP);
     BMO_vert_flag_enable(bm, v_center, ELE_NEW);
 
     /* handled by BM_loop_interp_from_face */
@@ -92,15 +92,15 @@ void bmo_poke_exec(BMesh *bm, BMOperator *op)
 
       if (i == 0) {
         l_center_example = l_new->prev;
-        BM_loop_interp_from_face(bm, l_center_example, f, true, false);
+        BM_loop_interp_from_face(*bm, *l_center_example, f, true, false);
       }
       else {
-        BM_elem_attrs_copy(bm, l_center_example, l_new->prev);
+        BM_elem_attrs_copy(*bm, *l_center_example, l_new->prev);
       }
 
       /* Copy Loop Data */
-      BM_elem_attrs_copy(bm, l_iter, l_new);
-      BM_elem_attrs_copy(bm, l_iter->next, l_new->next);
+      BM_elem_attrs_copy(*bm, *l_iter, l_new);
+      BM_elem_attrs_copy(*bm, *l_iter->next, l_new->next);
 
       BMO_face_flag_enable(bm, f_new, ELE_NEW);
 
@@ -125,11 +125,11 @@ void bmo_poke_exec(BMesh *bm, BMOperator *op)
     madd_v3_v3fl(v_center->co, v_center->no, offset * offset_fac);
 
     /* Kill Face */
-    BM_face_kill(bm, f);
+    BM_face_kill(*bm, *f);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "verts.out", BM_VERT, ELE_NEW);
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "verts.out", BM_VERT, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, ELE_NEW);
 }
 
 }  // namespace blender

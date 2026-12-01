@@ -369,8 +369,8 @@ void BLI_bitmap_draw_2d_poly_v2i_n(const int xmin,
     while ((span_y_index < span_y_len) && (verts[span_y[span_y_index][0]][1] < ymin)) {
       BLI_assert(verts[span_y[span_y_index][0]][1] < verts[span_y[span_y_index][1]][1]);
       if (verts[span_y[span_y_index][1]][1] >= ymin) {
-        NodeX *n = &node_x[node_x_len++];
-        n->span_y_index = span_y_index;
+        NodeX &n = node_x[node_x_len++];
+        n.span_y_index = span_y_index;
       }
       span_y_index += 1;
     }
@@ -382,8 +382,8 @@ void BLI_bitmap_draw_2d_poly_v2i_n(const int xmin,
     bool do_remove = false;
 
     for (int i = 0, x_ix_prev = INT_MIN; i < node_x_len; i++) {
-      NodeX *n = &node_x[i];
-      const int *s = span_y[n->span_y_index];
+      NodeX &n = node_x[i];
+      const int *s = span_y[n.span_y_index];
       const int *co_prev = verts[s[0]];
       const int *co_curr = verts[s[1]];
 
@@ -393,7 +393,7 @@ void BLI_bitmap_draw_2d_poly_v2i_n(const int xmin,
       const double y = (co_prev[1] - co_curr[1]);
       const double y_px = (pixel_y - co_curr[1]);
       const int x_ix = int(double(co_curr[0]) + ((y_px / y) * x));
-      n->x = x_ix;
+      n.x = x_ix;
 
       if (is_sorted && (x_ix_prev > x_ix)) {
         is_sorted = false;
@@ -464,8 +464,8 @@ void BLI_bitmap_draw_2d_poly_v2i_n(const int xmin,
        * not ideal but sorting once will resolve. */
 
       /* x is initialized for the next pixel_y */
-      NodeX *n = &node_x[node_x_len++];
-      n->span_y_index = span_y_index;
+      NodeX &n = node_x[node_x_len++];
+      n.span_y_index = span_y_index;
       span_y_index += 1;
     }
   }

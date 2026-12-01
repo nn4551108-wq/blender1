@@ -68,7 +68,7 @@ class Graph {
     attributes.set("rankdir", rankdir_to_string(rankdir));
   }
 
-  void set_random_cluster_bgcolors();
+  void set_random_cluster_bgcolors() const;
 };
 
 class Cluster {

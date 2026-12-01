@@ -19,12 +19,12 @@ void CCL_implicit_sharing_init();
 
 /* Texture cache generation. */
 
-bool CCL_resolve_texture_cache(const Image *image,
+bool CCL_resolve_texture_cache(const Image &image,
                                const char *filepath,
                                const char *texture_cache_directory,
                                std::string &r_tx_filepath);
 
-bool CCL_generate_texture_cache(const Image *image,
+bool CCL_generate_texture_cache(const Image &image,
                                 const char *filepath,
                                 const char *texture_cache_directory = "",
                                 const std::function<bool()> &cancel = nullptr);

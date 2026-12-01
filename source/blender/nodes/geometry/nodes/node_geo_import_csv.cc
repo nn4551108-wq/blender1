@@ -79,7 +79,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         auto cached_value = std::make_unique<LoadCsvCache>();
         cached_value->geometry = GeometrySet::from_pointcloud(pointcloud);
 
-        for (Report &report : (import_params.reports)->list) {
+        for (const Report &report : (import_params.reports)->list) {
           cached_value->warnings.append_as(report);
         }
         return cached_value;
@@ -96,7 +96,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportCSV"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeImportCSV"_ustr);
   ntype.ui_name = "Import CSV";
   ntype.ui_description = "Import geometry from an CSV file";
   ntype.nclass = NODE_CLASS_INPUT;

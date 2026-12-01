@@ -37,18 +37,18 @@ namespace blender::ed::transform {
 /** \name Transform (Animation Time Slide)
  * \{ */
 
-static void headerTimeSlide(TransInfo *t, const float sval, char str[UI_MAX_DRAW_STR])
+static void headerTimeSlide(const TransInfo &t, const float sval, char str[UI_MAX_DRAW_STR])
 {
   char tvec[NUM_STR_REP_LEN * 3];
 
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, t->scene->unit);
+  if (hasNumInput(t.num)) {
+    outputNumInput((t.num), tvec, t.scene->unit);
   }
   else {
-    const float *range = static_cast<const float *>(t->custom.mode.data);
+    const float *range = static_cast<const float *>(t.custom.mode.data);
     float minx = range[0];
     float maxx = range[1];
-    float cval = t->values_final[0];
+    float cval = t.values_final[0];
     float val;
 
     val = 2.0f * (cval - sval) / (maxx - minx);
@@ -69,8 +69,8 @@ static void applyTimeSlideValue(TransInfo *t, float sval, float cval)
 
   /* Set value for drawing black line. */
   if (t->spacetype == SPACE_ACTION) {
-    SpaceAction *saction = t->area->spacedata.first_as<SpaceAction>();
-    saction->timeslide = cval;
+    SpaceAction &saction = *t->area->spacedata.first_as<SpaceAction>();
+    saction.timeslide = cval;
   }
 
   /* It doesn't matter whether we apply to t->data or
@@ -131,7 +131,7 @@ static void applyTimeSlideValue(TransInfo *t, float sval, float cval)
 
 static void applyTimeSlide(TransInfo *t)
 {
-  View2D *v2d = static_cast<View2D *>(t->view);
+  const View2D *v2d = static_cast<View2D *>(t->view);
   float cval[2], sval[2];
   const float *range = static_cast<const float *>(t->custom.mode.data);
   float minx = range[0];
@@ -149,13 +149,13 @@ static void applyTimeSlide(TransInfo *t)
 
   /* Handle numeric-input stuff. */
   t->vec[0] = 2.0f * (cval[0] - sval[0]) / (maxx - minx);
-  applyNumInput(&t->num, &t->vec[0]);
+  applyNumInput(t->num, &t->vec[0]);
   t->values_final[0] = (maxx - minx) * t->vec[0] / 2.0f + sval[0];
 
-  headerTimeSlide(t, sval[0], str);
+  headerTimeSlide(*t, sval[0], str);
   applyTimeSlideValue(t, sval[0], t->values_final[0]);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -164,10 +164,10 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
 {
   /* This tool is only really available in the Action Editor. */
   if (t->spacetype == SPACE_ACTION) {
-    SpaceAction *saction = t->area->spacedata.first_as<SpaceAction>();
+    SpaceAction &saction = *t->area->spacedata.first_as<SpaceAction>();
 
     /* Set flag for drawing stuff. */
-    saction->flag |= SACTION_MOVING;
+    saction.flag |= SACTION_MOVING;
   }
   else {
     t->state = TRANS_CANCEL;
@@ -175,10 +175,10 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
 
   t->mode = TFM_TIME_SLIDE;
 
-  initMouseInputMode(t, &t->mouse, INPUT_NONE);
+  initMouseInputMode(*t, t->mouse, INPUT_NONE);
 
   {
-    Scene *scene = t->scene;
+    const Scene *scene = t->scene;
     float *range;
     t->custom.mode.data = range = MEM_new_array_uninitialized<float>(2, "TimeSlide Min/Max");
     t->custom.mode.use_free = true;

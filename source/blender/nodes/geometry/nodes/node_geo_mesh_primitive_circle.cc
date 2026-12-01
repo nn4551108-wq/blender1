@@ -45,11 +45,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryMeshCircle *node_storage = MEM_new<NodeGeometryMeshCircle>(__func__);
+  NodeGeometryMeshCircle &node_storage = *MEM_new<NodeGeometryMeshCircle>(__func__);
 
-  node_storage->fill_type = GEO_NODE_MESH_CIRCLE_FILL_NONE;
+  node_storage.fill_type = GEO_NODE_MESH_CIRCLE_FILL_NONE;
 
-  node->storage = node_storage;
+  node->storage = &node_storage;
 }
 
 static int circle_vert_total(const GeometryNodeMeshCircleFillType fill_type, const int verts_num)
@@ -111,22 +111,22 @@ static Bounds<float3> calculate_bounds_circle(const float radius, const int vert
   return geometry::calculate_bounds_radial_primitive(0.0f, radius, verts_num, 0.0f);
 }
 
-static Mesh *create_circle_mesh(const float radius,
+static Mesh &create_circle_mesh(const float radius,
                                 const int verts_num,
                                 const GeometryNodeMeshCircleFillType fill_type)
 {
-  Mesh *mesh = BKE_mesh_new_nomain(circle_vert_total(fill_type, verts_num),
+  Mesh &mesh = BKE_mesh_new_nomain(circle_vert_total(fill_type, verts_num),
                                    circle_edge_total(fill_type, verts_num),
                                    circle_face_total(fill_type, verts_num),
                                    circle_corner_total(fill_type, verts_num));
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
   if (fill_type != GEO_NODE_MESH_CIRCLE_FILL_NONE) {
-    bke::mesh_smooth_set(*mesh, false);
+    bke::mesh_smooth_set(mesh, false);
   }
 
   /* Assign vertex coordinates. */
@@ -163,7 +163,7 @@ static Mesh *create_circle_mesh(const float radius,
     array_utils::fill_index_range<int>(corner_verts);
     array_utils::fill_index_range<int>(corner_edges);
 
-    mesh->tag_loose_edges_none();
+    mesh.tag_loose_edges_none();
   }
   else if (fill_type == GEO_NODE_MESH_CIRCLE_FILL_TRIANGLE_FAN) {
     for (const int i : face_offsets.index_range()) {
@@ -181,9 +181,9 @@ static Mesh *create_circle_mesh(const float radius,
     }
   }
 
-  mesh->tag_loose_verts_none();
-  mesh->tag_overlapping_none();
-  mesh->bounds_set_eager(calculate_bounds_circle(radius, verts_num));
+  mesh.tag_loose_verts_none();
+  mesh.tag_overlapping_none();
+  mesh.bounds_set_eager(calculate_bounds_circle(radius, verts_num));
 
   return mesh;
 }
@@ -201,7 +201,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  Mesh *mesh = create_circle_mesh(radius, verts_num, fill);
+  Mesh *mesh = &create_circle_mesh(radius, verts_num, fill);
 
   params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
 }
@@ -223,7 +223,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshCircle"_ustr, GEO_NODE_MESH_PRIMITIVE_CIRCLE);
+  geo_node_type_base(ntype, "GeometryNodeMeshCircle"_ustr, GEO_NODE_MESH_PRIMITIVE_CIRCLE);
   ntype.ui_name = "Mesh Circle";
   ntype.ui_description = "Generate a circular ring of edges";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_CIRCLE";

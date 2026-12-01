@@ -45,14 +45,14 @@ void get_lineart_modifier_limits(const Object &ob, ed::greasepencil::LineartLimi
   bool is_first = true;
   for (const ModifierData &md : ob.modifiers) {
     if (md.type == eModifierType_GreasePencilLineart) {
-      const auto *lmd = reinterpret_cast<const GreasePencilLineartModifierData *>(&md);
-      if (is_first || (lmd->flags & LINEART_GPENCIL_USE_CACHE)) {
-        info.min_level = std::min<int>(info.min_level, lmd->level_start);
-        info.max_level = std::max<int>(
-            info.max_level, lmd->use_multiple_levels ? lmd->level_end : lmd->level_start);
-        info.edge_types |= lmd->edge_types;
-        info.shadow_selection = std::max(info.shadow_selection, lmd->shadow_selection);
-        info.silhouette_selection = std::max(info.silhouette_selection, lmd->silhouette_selection);
+      const auto &lmd = reinterpret_cast<const GreasePencilLineartModifierData &>(md);
+      if (is_first || (lmd.flags & LINEART_GPENCIL_USE_CACHE)) {
+        info.min_level = std::min<int>(info.min_level, lmd.level_start);
+        info.max_level = std::max<int>(info.max_level,
+                                       lmd.use_multiple_levels ? lmd.level_end : lmd.level_start);
+        info.edge_types |= lmd.edge_types;
+        info.shadow_selection = std::max(info.shadow_selection, lmd.shadow_selection);
+        info.silhouette_selection = std::max(info.silhouette_selection, lmd.silhouette_selection);
         is_first = false;
       }
     }
@@ -113,22 +113,23 @@ struct LineartBakeJob {
   bool overwrite_frames;
 };
 
-static bool clear_strokes(Object *ob, ModifierData *md, int frame)
+static bool clear_strokes(Object *ob, ModifierData &md, int frame)
 {
-  if (md->type != eModifierType_GreasePencilLineart) {
+  if (md.type != eModifierType_GreasePencilLineart) {
     return false;
   }
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ob->data);
+  const GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(
+      md);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ob->data);
 
-  bke::greasepencil::TreeNode *node = grease_pencil->find_node_by_name(lmd->target_layer);
+  const bke::greasepencil::TreeNode *node = grease_pencil.find_node_by_name(lmd.target_layer);
   if (!node || !node->is_layer()) {
     return false;
   }
-  bke::greasepencil::Layer &layer = node->as_layer();
+  const bke::greasepencil::Layer &layer = node->as_layer();
 
   if (layer.start_frame_at(frame) == frame) {
-    bke::greasepencil::Drawing *drawing = grease_pencil->get_drawing_at(layer, frame);
+    bke::greasepencil::Drawing *drawing = grease_pencil.get_drawing_at(layer, frame);
     if (!drawing) {
       return false;
     }
@@ -138,19 +139,19 @@ static bool clear_strokes(Object *ob, ModifierData *md, int frame)
   return true;
 }
 
-static bool lineart_mod_is_disabled(Scene *scene, GreasePencilLineartModifierData *md)
+static bool lineart_mod_is_disabled(const Scene *scene, GreasePencilLineartModifierData &md)
 {
-  BLI_assert(md->modifier.type == eModifierType_GreasePencilLineart);
+  BLI_assert(md.modifier.type == eModifierType_GreasePencilLineart);
 
   /* Toggle on and off the baked flag as we are only interested in if something else is disabling
    * it. We can assume that the guard function has already toggled this on for all modifiers that
    * are sent here. */
-  md->flags &= ~LINEART_GPENCIL_IS_BAKED;
+  md.flags &= ~LINEART_GPENCIL_IS_BAKED;
 
   bool enabled = BKE_modifier_is_enabled(
-      scene, &md->modifier, eModifierMode_Render | eModifierMode_Realtime);
+      scene, md.modifier, eModifierMode_Render | eModifierMode_Realtime);
 
-  md->flags |= LINEART_GPENCIL_IS_BAKED;
+  md.flags |= LINEART_GPENCIL_IS_BAKED;
 
   return !enabled;
 }
@@ -158,7 +159,7 @@ static bool lineart_mod_is_disabled(Scene *scene, GreasePencilLineartModifierDat
 static bool bake_strokes(Object *ob,
                          Depsgraph *dg,
                          LineartCache **lc,
-                         GreasePencilLineartModifierData *lmd,
+                         GreasePencilLineartModifierData &lmd,
                          int frame,
                          bool is_first)
 {
@@ -167,9 +168,9 @@ static bool bake_strokes(Object *ob,
     return false;
   }
 
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ob->data);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ob->data);
 
-  bke::greasepencil::TreeNode *node = grease_pencil->find_node_by_name(lmd->target_layer);
+  bke::greasepencil::TreeNode *node = grease_pencil.find_node_by_name(lmd.target_layer);
   if (!node || !node->is_layer()) {
     return false;
   }
@@ -177,24 +178,24 @@ static bool bake_strokes(Object *ob,
 
   bke::greasepencil::Drawing *drawing = nullptr;
   if (layer.start_frame_at(frame) == frame) {
-    drawing = grease_pencil->get_drawing_at(layer, frame);
+    drawing = grease_pencil.get_drawing_at(layer, frame);
   }
   else {
-    drawing = grease_pencil->insert_frame(layer, frame);
+    drawing = grease_pencil.insert_frame(layer, frame);
   }
   if (!drawing) [[unlikely]] {
     return false;
   }
 
   LineartCache *local_lc = nullptr;
-  const bool should_compute_again = is_first || !(lmd->flags & LINEART_GPENCIL_USE_CACHE);
+  const bool should_compute_again = is_first || !(lmd.flags & LINEART_GPENCIL_USE_CACHE);
   if (!(*lc)) {
-    MOD_lineart_compute_feature_lines_v3(dg, *lmd, lc, !(ob->dtx & OB_DRAW_IN_FRONT));
+    MOD_lineart_compute_feature_lines_v3(dg, lmd, lc, !(ob->dtx & OB_DRAW_IN_FRONT));
     MOD_lineart_destroy_render_data_v3(lmd);
   }
   else {
     if (should_compute_again) {
-      MOD_lineart_compute_feature_lines_v3(dg, *lmd, &local_lc, !(ob->dtx & OB_DRAW_IN_FRONT));
+      MOD_lineart_compute_feature_lines_v3(dg, lmd, &local_lc, !(ob->dtx & OB_DRAW_IN_FRONT));
       MOD_lineart_destroy_render_data_v3(lmd);
     }
     else {
@@ -202,33 +203,33 @@ static bool bake_strokes(Object *ob,
       local_lc = *lc;
     }
     MOD_lineart_chain_clear_picked_flag(local_lc);
-    lmd->cache = local_lc;
+    lmd.cache = local_lc;
   }
 
   MOD_lineart_gpencil_generate_v3(
-      lmd->cache,
+      lmd.cache,
       ob->world_to_object(),
       dg,
       *drawing,
-      lmd->source_type,
-      lmd->source_object,
-      lmd->source_collection,
-      lmd->level_start,
-      lmd->use_multiple_levels ? lmd->level_end : lmd->level_start,
-      lmd->target_material ? BKE_object_material_index_get(ob, lmd->target_material) : 0,
-      lmd->edge_types,
-      lmd->mask_switches,
-      lmd->material_mask_bits,
-      lmd->intersection_mask,
-      lmd->radius,
-      lmd->opacity,
-      lmd->fill_strokes,
-      lmd->shadow_selection,
-      lmd->silhouette_selection,
-      lmd->source_vertex_group,
-      lmd->vgname,
-      lmd->flags,
-      lmd->calculation_flags);
+      lmd.source_type,
+      lmd.source_object,
+      lmd.source_collection,
+      lmd.level_start,
+      lmd.use_multiple_levels ? lmd.level_end : lmd.level_start,
+      lmd.target_material ? BKE_object_material_index_get(*ob, lmd.target_material) : 0,
+      lmd.edge_types,
+      lmd.mask_switches,
+      lmd.material_mask_bits,
+      lmd.intersection_mask,
+      lmd.radius,
+      lmd.opacity,
+      lmd.fill_strokes,
+      lmd.shadow_selection,
+      lmd.silhouette_selection,
+      lmd.source_vertex_group,
+      lmd.vgname,
+      lmd.flags,
+      lmd.calculation_flags);
 
   if (should_compute_again) {
     MOD_lineart_clear_cache(&local_lc);
@@ -237,17 +238,17 @@ static bool bake_strokes(Object *ob,
   return true;
 }
 
-static bool bake_single_target(LineartBakeJob *bj, Object *ob, int frame)
+static bool bake_single_target(LineartBakeJob &bj, Object *ob, int frame)
 {
   bool touched = false;
   if (G.is_break || ob->type != OB_GREASE_PENCIL) {
     return false;
   }
 
-  if (bj->overwrite_frames) {
+  if (bj.overwrite_frames) {
     for (ModifierData &md : ob->modifiers) {
       if (md.type == eModifierType_GreasePencilLineart) {
-        if (clear_strokes(ob, &md, frame)) {
+        if (clear_strokes(ob, md, frame)) {
           touched = true;
         }
       }
@@ -263,11 +264,10 @@ static bool bake_single_target(LineartBakeJob *bj, Object *ob, int frame)
     if (md.type != eModifierType_GreasePencilLineart) {
       continue;
     }
-    GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(
-        &md);
-    ed::greasepencil::set_lineart_modifier_limits(*lmd, info, is_first);
+    GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
+    ed::greasepencil::set_lineart_modifier_limits(lmd, info, is_first);
 
-    if (bake_strokes(ob, bj->dg, &lc, lmd, frame, is_first)) {
+    if (bake_strokes(ob, bj.dg, &lc, lmd, frame, is_first)) {
       touched = true;
       is_first = false;
     }
@@ -280,78 +280,78 @@ static bool bake_single_target(LineartBakeJob *bj, Object *ob, int frame)
 static void guard_modifiers(LineartBakeJob &bj)
 {
   for (const int object : bj.objects.index_range()) {
-    Object *ob = bj.objects[object];
+    Object &ob = *bj.objects[object];
 
-    for (ModifierData &md : ob->modifiers) {
+    for (ModifierData &md : ob.modifiers) {
       if (md.type == eModifierType_GreasePencilLineart) {
-        GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(
-            &md);
-        lmd->flags |= LINEART_GPENCIL_IS_BAKED;
+        GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(
+            md);
+        lmd.flags |= LINEART_GPENCIL_IS_BAKED;
       }
     }
   }
 }
 
-static void lineart_bake_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void lineart_bake_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  LineartBakeJob *bj = static_cast<LineartBakeJob *>(customdata);
-  bj->stop = &worker_status->stop;
-  bj->do_update = &worker_status->do_update;
-  bj->progress = &worker_status->progress;
+  LineartBakeJob &bj = *static_cast<LineartBakeJob *>(customdata);
+  bj.stop = &worker_status.stop;
+  bj.do_update = &worker_status.do_update;
+  bj.progress = &worker_status.progress;
 
-  guard_modifiers(*bj);
+  guard_modifiers(bj);
 
   BKE_spacedata_draw_locks(REGION_DRAW_LOCK_BAKING);
 
-  for (int frame = bj->frame_begin; frame <= bj->frame_end; frame += bj->frame_increment) {
+  for (int frame = bj.frame_begin; frame <= bj.frame_end; frame += bj.frame_increment) {
 
     if (G.is_break) {
       G.is_break = false;
       break;
     }
 
-    BKE_scene_frame_set(bj->scene, frame);
-    BKE_scene_graph_update_for_newframe(bj->dg);
-    DEG_graph_build_from_view_layer(bj->dg);
+    BKE_scene_frame_set(*bj.scene, frame);
+    BKE_scene_graph_update_for_newframe(bj.dg);
+    DEG_graph_build_from_view_layer(bj.dg);
 
-    for (const int object : bj->objects.index_range()) {
-      Object *ob = bj->objects[object];
+    for (const int object : bj.objects.index_range()) {
+      Object *ob = bj.objects[object];
       if (bake_single_target(bj, ob, frame)) {
         DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
-        WM_event_add_notifier(bj->C, NC_GPENCIL | ND_DATA | NA_EDITED, ob);
+        WM_event_add_notifier(*bj.C, NC_GPENCIL | ND_DATA | NA_EDITED, ob);
       }
     }
 
     /* Update and refresh the progress bar. */
-    *bj->progress = float(frame - bj->frame_begin) / (bj->frame_end - bj->frame_begin);
-    *bj->do_update = true;
+    *bj.progress = float(frame - bj.frame_begin) / (bj.frame_end - bj.frame_begin);
+    *bj.do_update = true;
   }
 
   /* This need to be reset manually. */
   G.is_break = false;
 
   /* Restore original frame. */
-  BKE_scene_frame_set(bj->scene, bj->frame_orig);
-  BKE_scene_graph_update_for_newframe(bj->dg);
+  BKE_scene_frame_set(*bj.scene, bj.frame_orig);
+  BKE_scene_graph_update_for_newframe(bj.dg);
 }
 
 static void lineart_bake_endjob(void *customdata)
 {
-  LineartBakeJob *bj = static_cast<LineartBakeJob *>(customdata);
+  LineartBakeJob &bj = *static_cast<LineartBakeJob *>(customdata);
 
-  WM_locked_interface_set(CTX_wm_manager(bj->C), false);
+  WM_locked_interface_set(*CTX_wm_manager(*bj.C), false);
 
-  WM_main_add_notifier(NC_SCENE | ND_FRAME, bj->scene);
+  WM_main_add_notifier(NC_SCENE | ND_FRAME, bj.scene);
 
-  for (const int object : bj->objects.index_range()) {
-    Object *ob = bj->objects[object];
+  for (const int object : bj.objects.index_range()) {
+    Object *ob = bj.objects[object];
     WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, ob);
   }
 }
 
 static void lineart_bake_job_free(void *customdata)
 {
-  LineartBakeJob *bj = static_cast<LineartBakeJob *>(customdata);
+  const LineartBakeJob *bj = static_cast<LineartBakeJob *>(customdata);
   MEM_delete(bj);
 }
 
@@ -360,7 +360,7 @@ static wmOperatorStatus lineart_bake_common(bContext *C,
                                             bool bake_all_targets,
                                             bool do_background)
 {
-  LineartBakeJob *bj = MEM_new<LineartBakeJob>(__func__);
+  LineartBakeJob &bj = *MEM_new<LineartBakeJob>(__func__);
 
   if (!bake_all_targets) {
     Object *ob = CTX_data_active_object(C);
@@ -369,45 +369,45 @@ static wmOperatorStatus lineart_bake_common(bContext *C,
                        "No active object, or active object isn't a Grease Pencil object");
       return OPERATOR_CANCELLED;
     }
-    bj->objects.append(ob);
+    bj.objects.append(ob);
   }
   else {
     /* #CTX_DATA_BEGIN is not available for iterating in objects while using the job system. */
     CTX_DATA_BEGIN (C, Object *, ob, visible_objects) {
-      for (ModifierData &md : ob->modifiers) {
+      for (const ModifierData &md : ob->modifiers) {
         if (md.type == eModifierType_GreasePencilLineart) {
-          bj->objects.append(ob);
+          bj.objects.append(ob);
           break;
         }
       }
     }
     CTX_DATA_END;
   }
-  bj->C = C;
-  Scene *scene = CTX_data_scene(C);
-  bj->scene = scene;
-  bj->dg = CTX_data_depsgraph_pointer(C);
-  bj->frame_begin = scene->r.sfra;
-  bj->frame_end = scene->r.efra;
-  bj->frame_orig = scene->r.cfra;
-  bj->frame_increment = scene->r.frame_step;
-  bj->overwrite_frames = true;
+  bj.C = C;
+  Scene &scene = *CTX_data_scene(C);
+  bj.scene = &scene;
+  bj.dg = CTX_data_depsgraph_pointer(C);
+  bj.frame_begin = scene.r.sfra;
+  bj.frame_end = scene.r.efra;
+  bj.frame_orig = scene.r.cfra;
+  bj.frame_increment = scene.r.frame_step;
+  bj.overwrite_frames = true;
 
   if (do_background) {
-    wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                                CTX_wm_window(C),
-                                scene,
+    wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                                CTX_wm_window(*C),
+                                &scene,
                                 "Baking Line Art...",
                                 WM_JOB_PROGRESS,
                                 WM_JOB_TYPE_LINEART);
 
-    WM_jobs_customdata_set(wm_job, bj, lineart_bake_job_free);
+    WM_jobs_customdata_set(wm_job, &bj, lineart_bake_job_free);
     WM_jobs_timer(wm_job, 0.1, NC_GPENCIL | ND_DATA | NA_EDITED, NC_GPENCIL | ND_DATA | NA_EDITED);
     WM_jobs_callbacks(wm_job, lineart_bake_startjob, nullptr, nullptr, lineart_bake_endjob);
 
-    WM_locked_interface_set_with_flags(CTX_wm_manager(C), REGION_DRAW_LOCK_BAKING);
+    WM_locked_interface_set_with_flags(*CTX_wm_manager(*C), REGION_DRAW_LOCK_BAKING);
 
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(*C), wm_job);
 
     WM_event_add_modal_handler(C, op);
 
@@ -415,13 +415,13 @@ static wmOperatorStatus lineart_bake_common(bContext *C,
   }
 
   wmJobWorkerStatus worker_status = {};
-  lineart_bake_startjob(bj, &worker_status);
+  lineart_bake_startjob(&bj, worker_status);
 
   /* Need to call endjob manually to clear interface locking status when bake is not called as
    * background task, otherwise spaces like 3d viewport can be unresponsive. */
-  lineart_bake_endjob(bj);
+  lineart_bake_endjob(&bj);
 
-  MEM_delete(bj);
+  MEM_delete(&bj);
 
   return OPERATOR_FINISHED;
 }
@@ -442,41 +442,40 @@ static wmOperatorStatus lineart_bake_strokes_common_modal(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent * /*event*/)
 {
-  Scene *scene = static_cast<Scene *>(op->customdata);
+  const Scene *scene = static_cast<Scene *>(op->customdata);
 
   /* no running blender, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), scene, WM_JOB_TYPE_LINEART)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), scene, WM_JOB_TYPE_LINEART)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
   return OPERATOR_PASS_THROUGH;
 }
 
-static void lineart_gpencil_clear_strokes_exec_common(Object *ob)
+static void lineart_gpencil_clear_strokes_exec_common(Object &ob)
 {
-  for (ModifierData &md : ob->modifiers) {
+  for (ModifierData &md : ob.modifiers) {
     if (md.type != eModifierType_GreasePencilLineart) {
       continue;
     }
-    GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(
-        &md);
-    GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ob->data);
+    GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
+    GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ob.data);
 
-    bke::greasepencil::TreeNode *node = grease_pencil->find_node_by_name(lmd->target_layer);
+    bke::greasepencil::TreeNode *node = grease_pencil.find_node_by_name(lmd.target_layer);
     if (!node || !node->is_layer()) {
       return;
     }
     bke::greasepencil::Layer &layer = node->as_layer();
 
     /* Remove all the keyframes in this layer. */
-    grease_pencil->remove_frames(layer, layer.sorted_keys());
-    grease_pencil->insert_frame(layer, 0);
+    grease_pencil.remove_frames(layer, layer.sorted_keys());
+    grease_pencil.insert_frame(layer, 0);
 
     md.mode |= eModifierMode_Realtime | eModifierMode_Render;
 
-    lmd->flags &= ~LINEART_GPENCIL_IS_BAKED;
+    lmd.flags &= ~LINEART_GPENCIL_IS_BAKED;
   }
-  DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(ob.data, ID_RECALC_GEOMETRY);
 }
 
 static wmOperatorStatus lineart_gpencil_clear_strokes_exec(bContext *C, wmOperator *op)
@@ -488,19 +487,19 @@ static wmOperatorStatus lineart_gpencil_clear_strokes_exec(bContext *C, wmOperat
       if (ob->type != OB_GREASE_PENCIL) {
         continue;
       }
-      lineart_gpencil_clear_strokes_exec_common(ob);
-      WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, ob);
+      lineart_gpencil_clear_strokes_exec_common(*ob);
+      WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, ob);
     }
     CTX_DATA_END;
     BKE_report(op->reports, RPT_INFO, "All Line Art objects are now cleared of bakes");
   }
   else {
-    Object *ob = CTX_data_active_object(C);
-    if (ob->type != OB_GREASE_PENCIL) {
+    Object &ob = *CTX_data_active_object(C);
+    if (ob.type != OB_GREASE_PENCIL) {
       return OPERATOR_CANCELLED;
     }
     lineart_gpencil_clear_strokes_exec_common(ob);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, ob);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, &ob);
     BKE_report(op->reports, RPT_INFO, "Baked strokes are cleared");
   }
 
@@ -508,14 +507,14 @@ static wmOperatorStatus lineart_gpencil_clear_strokes_exec(bContext *C, wmOperat
 }
 
 static std::string lineart_bake_strokes_get_description(bContext * /*C*/,
-                                                        wmOperatorType *ot,
+                                                        wmOperatorType &ot,
                                                         PointerRNA *properties)
 {
   const bool bake_all = RNA_boolean_get(properties, "bake_all");
   if (bake_all) {
     return TIP_("Bake Line Art for all Grease Pencil objects");
   }
-  return ot->description ? CTX_IFACE_(ot->translation_context, ot->description) : "";
+  return ot.description ? CTX_IFACE_(ot.translation_context, ot.description) : "";
 }
 
 static void OBJECT_OT_lineart_bake_strokes(wmOperatorType *ot)
@@ -534,14 +533,14 @@ static void OBJECT_OT_lineart_bake_strokes(wmOperatorType *ot)
 }
 
 static std::string lineart_clear_get_description(bContext * /*C*/,
-                                                 wmOperatorType *ot,
+                                                 wmOperatorType &ot,
                                                  PointerRNA *properties)
 {
   const bool clear_all = RNA_boolean_get(properties, "clear_all");
   if (clear_all) {
     return TIP_("Clear all strokes in all Grease Pencil object");
   }
-  return ot->description ? CTX_IFACE_(ot->translation_context, ot->description) : "";
+  return ot.description ? CTX_IFACE_(ot.translation_context, ot.description) : "";
 }
 
 static void OBJECT_OT_lineart_clear(wmOperatorType *ot)

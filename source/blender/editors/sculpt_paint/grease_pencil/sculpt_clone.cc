@@ -36,7 +36,7 @@ void CloneOperation::on_stroke_begin(const bContext &C, const InputSample &start
 {
   Main &bmain = *CTX_data_main(&C);
   Object &object = *CTX_data_active_object(&C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   this->init_stroke(C, start_sample);
 
@@ -77,7 +77,7 @@ void CloneOperation::on_stroke_begin(const bContext &C, const InputSample &start
          * result in unexpected behavior on the user end. Figure out a way to not rely on view
          * space here and compute the translation offset in layer space instead. */
         float2 view_center(0.0f);
-        if (ED_view3d_project_float_global(&params.region,
+        if (ED_view3d_project_float_global(params.region,
                                            math::transform_point(transform, bounds.center()),
                                            view_center,
                                            V3D_PROJ_TEST_NOP) != V3D_PROJ_RET_OK)

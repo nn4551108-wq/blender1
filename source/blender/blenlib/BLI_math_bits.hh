@@ -23,8 +23,8 @@ MINLINE unsigned int bitscan_forward_uint64(unsigned long long a);
 /* Similar to above, but also clears the bit. */
 
 MINLINE int bitscan_forward_clear_i(int *a);
-MINLINE unsigned int bitscan_forward_clear_uint(unsigned int *a);
-MINLINE unsigned int bitscan_forward_clear_uint64(uint64_t *a);
+MINLINE unsigned int bitscan_forward_clear_uint(unsigned int &a);
+MINLINE unsigned int bitscan_forward_clear_uint64(uint64_t &a);
 
 /* Search the value from MSB to LSB for a set bit. Returns index of this bit. */
 
@@ -35,7 +35,7 @@ MINLINE unsigned int bitscan_reverse_uint64(unsigned long long a);
 /* Similar to above, but also clears the bit. */
 
 MINLINE int bitscan_reverse_clear_i(int *a);
-MINLINE unsigned int bitscan_reverse_clear_uint(unsigned int *a);
+MINLINE unsigned int bitscan_reverse_clear_uint(unsigned int &a);
 
 /* NOTE: Those functions returns 2 to the power of index of highest order bit. */
 

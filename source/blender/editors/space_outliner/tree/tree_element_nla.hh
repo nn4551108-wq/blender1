@@ -29,12 +29,12 @@ class TreeElementNLA final : public AbstractTreeElement {
   TreeElementNLA(TreeElement &legacy_te, AnimData &anim_data);
 
   /** NLA elements have no owner ID, identify them by the animation data. */
-  static const void *persistent_ptr(AnimData &anim_data)
+  static const void *persistent_ptr(const AnimData &anim_data)
   {
     return &anim_data;
   }
 
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 
   std::optional<BIFIconID> get_icon() const override
   {
@@ -51,12 +51,12 @@ class TreeElementNLATrack final : public AbstractTreeElement {
   TreeElementNLATrack(TreeElement &legacy_te, NlaTrack &track);
 
   /** NLA tracks have no owner ID, identify them by the track itself. */
-  static const void *persistent_ptr(NlaTrack &track)
+  static const void *persistent_ptr(const NlaTrack &track)
   {
     return &track;
   }
 
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 
   std::optional<BIFIconID> get_icon() const override
   {

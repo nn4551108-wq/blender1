@@ -74,8 +74,8 @@ CurvesGeometry::CurvesGeometry(const int point_num, const int curve_num)
 
   this->point_num = point_num;
   this->curve_num = curve_num;
-  CustomData_reset(&this->point_data);
-  CustomData_reset(&this->curve_data_legacy);
+  CustomData_reset(this->point_data);
+  CustomData_reset(this->curve_data_legacy);
   new (&this->attribute_storage.wrap()) bke::AttributeStorage();
   this->vertex_group_names.clear_no_delete();
 
@@ -87,7 +87,7 @@ CurvesGeometry::CurvesGeometry(const int point_num, const int curve_num)
 
   if (curve_num > 0) {
     this->curve_offsets = MEM_new_array_uninitialized<int>(size_t(this->curve_num) + 1, __func__);
-    this->runtime->curve_offsets_sharing_info = implicit_sharing::info_for_mem_free(
+    this->runtime->curve_offsets_sharing_info = &implicit_sharing::info_for_mem_free(
         this->curve_offsets);
 #ifndef NDEBUG
     this->offsets_for_write().fill(-1);
@@ -117,14 +117,14 @@ CurvesGeometry::CurvesGeometry(const CurvesGeometry &other)
     other.runtime->custom_knots_sharing_info->add_user();
   }
 
-  CustomData_init_from(&other.point_data, &this->point_data, CD_MASK_MDEFORMVERT, other.point_num);
+  CustomData_init_from(other.point_data, this->point_data, CD_MASK_MDEFORMVERT, other.point_num);
 
   new (&this->attribute_storage.wrap()) AttributeStorage(other.attribute_storage.wrap());
 
   this->point_num = other.point_num;
   this->curve_num = other.curve_num;
 
-  BKE_defgroup_copy_list(&this->vertex_group_names, &other.vertex_group_names);
+  BKE_defgroup_copy_list(this->vertex_group_names, other.vertex_group_names);
   this->vertex_group_active_index = other.vertex_group_active_index;
 
   this->attributes_active_index = other.attributes_active_index;
@@ -176,7 +176,7 @@ CurvesGeometry::CurvesGeometry(CurvesGeometry &&other)
   other.custom_knot_num = 0;
 
   this->point_data = other.point_data;
-  CustomData_reset(&other.point_data);
+  CustomData_reset(other.point_data);
 
   new (&this->attribute_storage.wrap())
       AttributeStorage(std::move(other.attribute_storage.wrap()));
@@ -212,7 +212,7 @@ CurvesGeometry &CurvesGeometry::operator=(CurvesGeometry &&other)
 
 CurvesGeometry::~CurvesGeometry()
 {
-  CustomData_free(&this->point_data);
+  CustomData_free(this->point_data);
   this->attribute_storage.wrap().~AttributeStorage();
   this->vertex_group_names.free_no_destruct();
   if (this->runtime) {
@@ -654,7 +654,7 @@ void CurvesGeometry::nurbs_custom_knots_resize(int knots_num)
 Span<MDeformVert> CurvesGeometry::deform_verts() const
 {
   const MDeformVert *dverts = static_cast<const MDeformVert *>(
-      CustomData_get_layer(&this->point_data, CD_MDEFORMVERT));
+      CustomData_get_layer(this->point_data, CD_MDEFORMVERT));
   if (dverts == nullptr) {
     return {};
   }
@@ -664,12 +664,12 @@ Span<MDeformVert> CurvesGeometry::deform_verts() const
 MutableSpan<MDeformVert> CurvesGeometry::deform_verts_for_write()
 {
   MDeformVert *dvert = static_cast<MDeformVert *>(
-      CustomData_get_layer_for_write(&this->point_data, CD_MDEFORMVERT, this->point_num));
+      CustomData_get_layer_for_write(this->point_data, CD_MDEFORMVERT, this->point_num));
   if (dvert != nullptr) {
     return {dvert, this->point_num};
   }
   return {static_cast<MDeformVert *>(CustomData_add_layer(
-              &this->point_data, CD_MDEFORMVERT, CD_SET_DEFAULT, this->point_num)),
+              this->point_data, CD_MDEFORMVERT, CD_SET_DEFAULT, this->point_num)),
           this->point_num};
 }
 
@@ -1268,7 +1268,7 @@ void CurvesGeometry::resize(const int points_num, const int curves_num)
   BLI_assert(curves_num >= 0 && points_num >= 0);
   if (points_num != this->point_num) {
     this->attribute_storage.wrap().resize(AttrDomain::Point, points_num);
-    CustomData_realloc(&this->point_data, this->points_num(), points_num);
+    CustomData_realloc(this->point_data, this->points_num(), points_num);
     this->point_num = points_num;
   }
   if (curves_num != this->curve_num) {
@@ -1287,7 +1287,7 @@ void CurvesGeometry::resize(const int points_num, const int curves_num)
   this->tag_topology_changed();
 }
 
-void CurvesGeometry::tag_positions_changed()
+void CurvesGeometry::tag_positions_changed() const
 {
   this->runtime->evaluated_position_cache.tag_dirty();
   this->runtime->evaluated_tangent_cache.tag_dirty();
@@ -1306,15 +1306,15 @@ void CurvesGeometry::tag_topology_changed()
   this->runtime->max_material_index_cache.tag_dirty();
   this->runtime->check_type_counts = true;
 }
-void CurvesGeometry::tag_normals_changed()
+void CurvesGeometry::tag_normals_changed() const
 {
   this->runtime->evaluated_normal_cache.tag_dirty();
 }
-void CurvesGeometry::tag_radii_changed()
+void CurvesGeometry::tag_radii_changed() const
 {
   this->runtime->bounds_with_radius_cache.tag_dirty();
 }
-void CurvesGeometry::tag_material_index_changed()
+void CurvesGeometry::tag_material_index_changed() const
 {
   this->runtime->max_material_index_cache.tag_dirty();
 }
@@ -1545,7 +1545,7 @@ CurvesGeometry curves_copy_point_selection(const CurvesGeometry &curves,
 
   CurvesGeometry dst_curves(points_to_copy.size(), curves_to_copy.size());
 
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, curves.vertex_group_names);
 
   threading::parallel_invoke(
       dst_curves.curves_num() > 1024,
@@ -1637,7 +1637,7 @@ CurvesGeometry curves_copy_curve_selection(const CurvesGeometry &curves,
       points_by_curve, curves_to_copy, dst_curves.offsets_for_write());
   dst_curves.resize(dst_points_by_curve.total_size(), dst_curves.curves_num());
 
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, curves.vertex_group_names);
 
   const AttributeAccessor src_attributes = curves.attributes();
   MutableAttributeAccessor dst_attributes = dst_curves.attributes_for_write();
@@ -1795,7 +1795,7 @@ void CurvesGeometry::reverse_curves(const IndexMask &curves_to_reverse)
   this->tag_topology_changed();
 }
 
-void CurvesGeometry::remove_attributes_based_on_types()
+void CurvesGeometry::remove_attributes_based_on_types() const
 {
   MutableAttributeAccessor attributes = this->attributes_for_write();
   if (!this->has_curve_with_type(CURVE_TYPE_BEZIER)) {
@@ -1944,7 +1944,7 @@ AttributeAccessor CurvesGeometry::attributes() const
   return AttributeAccessor(this, curves::get_attribute_accessor_functions());
 }
 
-MutableAttributeAccessor CurvesGeometry::attributes_for_write()
+MutableAttributeAccessor CurvesGeometry::attributes_for_write() const
 {
   return MutableAttributeAccessor(this, curves::get_attribute_accessor_functions());
 }
@@ -1959,16 +1959,16 @@ void CurvesGeometry::blend_read(BlendDataReader &reader)
 {
   this->runtime = MEM_new<bke::CurvesGeometryRuntime>(__func__);
 
-  CustomData_blend_read(&reader, &this->point_data, this->point_num);
-  CustomData_blend_read(&reader, &this->curve_data_legacy, this->curve_num);
+  CustomData_blend_read(reader, this->point_data, this->point_num);
+  CustomData_blend_read(reader, this->curve_data_legacy, this->curve_num);
 
   if (this->curve_offsets) {
     this->runtime->curve_offsets_sharing_info = BLO_read_shared(
-        &reader, &this->curve_offsets, [&]() {
+        reader, &this->curve_offsets, [&]() {
           if (!BLO_read_array(&reader, &this->curve_offsets, int64_t(this->curve_num) + 1)) {
             this->curve_num = 0;
           }
-          return this->curve_offsets ? implicit_sharing::info_for_mem_free(this->curve_offsets) :
+          return this->curve_offsets ? &implicit_sharing::info_for_mem_free(this->curve_offsets) :
                                        nullptr;
         });
   }
@@ -1976,22 +1976,21 @@ void CurvesGeometry::blend_read(BlendDataReader &reader)
   this->attribute_storage.wrap().blend_read(
       reader, [&](const AttrDomain domain) { return this->attributes().domain_size(domain); });
 
-  BLO_read_struct_list(&reader, bDeformGroup, &this->vertex_group_names);
+  BLO_read_struct_list(&reader, bDeformGroup, this->vertex_group_names);
 
   if (this->custom_knot_num) {
-    this->runtime->custom_knots_sharing_info = BLO_read_shared(
-        &reader, &this->custom_knots, [&]() {
-          BLO_read_array_and_validate_size(&reader, &this->custom_knots, &this->custom_knot_num);
-          return this->custom_knots ? implicit_sharing::info_for_mem_free(this->custom_knots) :
-                                      nullptr;
-        });
+    this->runtime->custom_knots_sharing_info = BLO_read_shared(reader, &this->custom_knots, [&]() {
+      BLO_read_array_and_validate_size(&reader, &this->custom_knots, &this->custom_knot_num);
+      return this->custom_knots ? &implicit_sharing::info_for_mem_free(this->custom_knots) :
+                                  nullptr;
+    });
   }
 
   /* Curve types are used as array indices when counting them below. There is always one value per
    * curve when writing, so a different size means the file is corrupt. */
   const VArray<int8_t> types = this->curve_types();
   if (types.size() != this->curve_num) {
-    BLO_read_data_invalidate(&reader, "Invalid curve types");
+    BLO_read_data_invalidate(reader, "Invalid curve types");
     return;
   }
 
@@ -2010,27 +2009,27 @@ void CurvesGeometry::blend_read(BlendDataReader &reader)
 
   /* Older files store curve types in legacy custom data, converted during versioning. */
   if (const void *legacy_types = CustomData_get_layer_named(
-          &this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE))
+          this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE))
   {
     const Span<int8_t> legacy_span(static_cast<const int8_t *>(legacy_types), this->curve_num);
     if (!curve_types_are_valid(VArray<int8_t>::from_span(legacy_span))) {
       any_invalid = true;
       void *legacy_types_for_write = CustomData_get_layer_named_for_write(
-          &this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE, this->curve_num);
+          this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE, this->curve_num);
       sanitize_curve_types({static_cast<int8_t *>(legacy_types_for_write), this->curve_num});
     }
   }
 
   if (any_invalid) {
     BLO_reportf_wrap(
-        BLO_read_data_reports(&reader), RPT_ERROR, "%s", RPT_("Invalid curve type identifiers"));
+        *BLO_read_data_reports(reader), RPT_ERROR, "%s", RPT_("Invalid curve type identifiers"));
   }
 
   /* Recalculate curve type count cache that isn't saved in files. */
   this->update_curve_types();
 }
 
-CurvesGeometry::BlendWriteData::BlendWriteData(BlendWriter *writer, ResourceScope &scope)
+CurvesGeometry::BlendWriteData::BlendWriteData(BlendWriter &writer, ResourceScope &scope)
     : scope(scope),
       point_layers(scope.construct<Vector<CustomDataLayer, 16>>()),
       curve_layers(scope.construct<Vector<CustomDataLayer, 16>>()),
@@ -2041,7 +2040,7 @@ CurvesGeometry::BlendWriteData::BlendWriteData(BlendWriter *writer, ResourceScop
 void CurvesGeometry::blend_write_prepare(CurvesGeometry::BlendWriteData &write_data,
                                          const bool use_5_0_compatibility)
 {
-  CustomData_reset(&this->curve_data_legacy);
+  CustomData_reset(this->curve_data_legacy);
   attribute_storage_blend_write_prepare(
       this->attribute_storage.wrap(),
       use_5_0_compatibility,
@@ -2061,11 +2060,11 @@ void CurvesGeometry::blend_write_prepare(CurvesGeometry::BlendWriteData &write_d
 }
 
 void CurvesGeometry::blend_write(BlendWriter &writer,
-                                 ID &id,
+                                 const ID &id,
                                  const CurvesGeometry::BlendWriteData &write_data)
 {
   CustomData_blend_write(
-      &writer, &this->point_data, write_data.point_layers, this->point_num, CD_MASK_ALL, &id);
+      writer, this->point_data, write_data.point_layers, this->point_num, CD_MASK_ALL, &id);
   this->attribute_storage.wrap().blend_write(writer, write_data.attribute_data);
 
   if (this->curve_offsets) {
@@ -2076,7 +2075,7 @@ void CurvesGeometry::blend_write(BlendWriter &writer,
         [&]() { writer.write_int32_array(this->curve_num + 1, this->curve_offsets); });
   }
 
-  BKE_defbase_blend_write(&writer, &this->vertex_group_names);
+  BKE_defbase_blend_write(writer, this->vertex_group_names);
 
   if (this->custom_knot_num) {
     writer.write_shared(

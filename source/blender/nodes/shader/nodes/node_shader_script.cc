@@ -52,13 +52,13 @@ static void node_shader_buts_script_ex(ui::Layout &layout, bContext *C, PointerR
 
 static void init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderScript *nss = MEM_new<NodeShaderScript>("shader script node");
-  node->storage = nss;
+  NodeShaderScript &nss = *MEM_new<NodeShaderScript>("shader script node");
+  node->storage = &nss;
 }
 
-static void node_free_script(bNode *node)
+static void node_free_script(bNode &node)
 {
-  NodeShaderScript *nss = static_cast<NodeShaderScript *>(node->storage);
+  const NodeShaderScript *nss = static_cast<NodeShaderScript *>(node.storage);
 
   if (nss) {
     if (nss->bytecode) {
@@ -71,11 +71,11 @@ static void node_free_script(bNode *node)
 
 static void node_copy_script(bNodeTree * /*dst_ntree*/, bNode *dest_node, const bNode *src_node)
 {
-  NodeShaderScript *src_nss = static_cast<NodeShaderScript *>(src_node->storage);
-  NodeShaderScript *dest_nss = MEM_dupalloc(src_nss);
+  const NodeShaderScript &src_nss = *static_cast<NodeShaderScript *>(src_node->storage);
+  NodeShaderScript *dest_nss = MEM_dupalloc(&src_nss);
 
-  if (src_nss->bytecode) {
-    dest_nss->bytecode = MEM_dupalloc(src_nss->bytecode);
+  if (src_nss.bytecode) {
+    dest_nss->bytecode = MEM_dupalloc(src_nss.bytecode);
   }
 
   dest_node->storage = dest_nss;
@@ -89,7 +89,7 @@ void register_node_type_sh_script()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeScript"_ustr, SH_NODE_SCRIPT);
+  sh_node_type_base(ntype, "ShaderNodeScript"_ustr, SH_NODE_SCRIPT);
   ntype.ui_name = "Script";
   ntype.ui_description =
       "Generate an OSL shader from a file or text data-block.\nNote: OSL shaders are not "

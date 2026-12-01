@@ -63,10 +63,10 @@ class RNANodeIdentifier {
  * dependency graph which satisfies given RNA pointer or RNA path. */
 class RNANodeQuery {
  public:
-  RNANodeQuery(Depsgraph *depsgraph, DepsgraphBuilder *builder);
+  RNANodeQuery(Depsgraph *depsgraph, DepsgraphBuilder &builder);
   ~RNANodeQuery();
 
-  Node *find_node(const PointerRNA *ptr, const PropertyRNA *prop, RNAPointerSource source);
+  Node *find_node(const PointerRNA &ptr, const PropertyRNA *prop, RNAPointerSource source);
 
  protected:
   Depsgraph *depsgraph_;
@@ -77,7 +77,7 @@ class RNANodeQuery {
 
   /* Construct identifier of the node which corresponds given configuration
    * of RNA property. */
-  RNANodeIdentifier construct_node_identifier(const PointerRNA *ptr,
+  RNANodeIdentifier construct_node_identifier(const PointerRNA &ptr,
                                               const PropertyRNA *prop,
                                               RNAPointerSource source);
 
@@ -98,7 +98,7 @@ class RNANodeQuery {
   static bool contains(const char *prop_identifier, const char *rna_path_component);
 };
 
-bool rna_prop_affects_parameters_node(const PointerRNA *ptr, const PropertyRNA *prop);
+bool rna_prop_affects_parameters_node(const PointerRNA &ptr, const PropertyRNA *prop);
 
 }  // namespace deg
 }  // namespace blender

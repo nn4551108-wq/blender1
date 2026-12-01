@@ -230,7 +230,7 @@ static bke::CurvesGeometry convert_curves_to_bezier(const bke::CurvesGeometry &s
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   dst_curves.fill_curve_types(selection, CURVE_TYPE_BEZIER);
 
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
@@ -280,7 +280,7 @@ static bke::CurvesGeometry convert_curves_to_bezier(const bke::CurvesGeometry &s
         },
         exec_mode::grain_size(512));
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -297,7 +297,7 @@ static bke::CurvesGeometry convert_curves_to_bezier(const bke::CurvesGeometry &s
     bke::curves::fill_points<int8_t>(
         dst_points_by_curve, selection, BEZIER_HANDLE_VECTOR, dst_types_r);
     dst_curves.calculate_bezier_auto_handles();
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -325,7 +325,7 @@ static bke::CurvesGeometry convert_curves_to_bezier(const bke::CurvesGeometry &s
 
     dst_curves.calculate_bezier_auto_handles();
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -408,7 +408,7 @@ static bke::CurvesGeometry convert_curves_to_bezier(const bke::CurvesGeometry &s
         },
         exec_mode::grain_size(512));
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -449,7 +449,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   dst_curves.fill_curve_types(selection, CURVE_TYPE_NURBS);
 
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
@@ -500,7 +500,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
         },
         exec_mode::grain_size(512));
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -553,7 +553,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
           exec_mode::grain_size(4096));
     }
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -597,7 +597,7 @@ static bke::CurvesGeometry convert_curves_to_nurbs(const bke::CurvesGeometry &sr
                                        dst_curves.nurbs_weights_for_write());
     }
 
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }
@@ -658,7 +658,7 @@ static bke::CurvesGeometry convert_curves_to_catmull_rom_or_poly(
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   dst_curves.fill_curve_types(selection, dst_type);
 
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
@@ -694,7 +694,7 @@ static bke::CurvesGeometry convert_curves_to_catmull_rom_or_poly(
   auto convert_from_catmull_rom_or_poly_or_nurbs = [&](const IndexMask &selection) {
     array_utils::copy_group_to_group(
         src_points_by_curve, dst_points_by_curve, selection, src_positions, dst_positions);
-    for (bke::AttributeTransferData &attribute : generic_attributes) {
+    for (const bke::AttributeTransferData &attribute : generic_attributes) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }

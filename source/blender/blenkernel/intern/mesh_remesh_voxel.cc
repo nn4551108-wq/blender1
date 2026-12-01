@@ -47,19 +47,19 @@
 namespace blender {
 
 #ifdef WITH_QUADRIFLOW
-static Mesh *remesh_quadriflow(const Mesh *input_mesh,
+static Mesh *remesh_quadriflow(const Mesh &input_mesh,
                                int target_faces,
                                int seed,
                                bool preserve_sharp,
                                bool preserve_boundary,
                                bool adaptive_scale,
-                               void (*update_cb)(void *, float progress, int *cancel),
+                               void (*update_cb)(void *, float progress, int &cancel),
                                void *update_cb_data)
 {
   using namespace blender::bke;
-  const Span<float3> input_positions = input_mesh->vert_positions();
-  const Span<int> input_corner_verts = input_mesh->corner_verts();
-  const Span<int3> corner_tris = input_mesh->corner_tris();
+  const Span<float3> input_positions = input_mesh.vert_positions();
+  const Span<int> input_corner_verts = input_mesh.corner_verts();
+  const Span<int3> corner_tris = input_mesh.corner_tris();
 
   /* Gather the required data for export to the internal quadriflow mesh format. */
   Array<int3> vert_tris(corner_tris.size());
@@ -99,14 +99,14 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
   }
 
   /* Construct the new output mesh */
-  Mesh *mesh = BKE_mesh_new_nomain(qrd.out_totverts, 0, qrd.out_totfaces, qrd.out_totfaces * 4);
+  Mesh &mesh = BKE_mesh_new_nomain(qrd.out_totverts, 0, qrd.out_totfaces, qrd.out_totfaces * 4);
   BKE_mesh_copy_parameters(mesh, input_mesh);
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
 
   offset_indices::fill_constant_group_size(4, 0, face_offsets);
 
-  mesh->vert_positions_for_write().copy_from(
+  mesh.vert_positions_for_write().copy_from(
       Span(reinterpret_cast<float3 *>(qrd.out_verts), qrd.out_totverts));
 
   for (const int i : IndexRange(qrd.out_totfaces)) {
@@ -117,22 +117,22 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
     corner_verts[loopstart + 3] = qrd.out_faces[loopstart + 3];
   }
 
-  mesh_calc_edges(*mesh, false, false);
+  mesh_calc_edges(mesh, false, false);
 
   MEM_delete(qrd.out_faces);
   MEM_delete(qrd.out_verts);
 
-  return mesh;
+  return &mesh;
 }
 #endif
 
-Mesh *BKE_mesh_remesh_quadriflow(const Mesh *mesh,
+Mesh *BKE_mesh_remesh_quadriflow(const Mesh &mesh,
                                  int target_faces,
                                  int seed,
                                  bool preserve_sharp,
                                  bool preserve_boundary,
                                  bool adaptive_scale,
-                                 void (*update_cb)(void *, float progress, int *cancel),
+                                 void (*update_cb)(void *, float progress, int &cancel),
                                  void *update_cb_data)
 {
 #ifdef WITH_QUADRIFLOW
@@ -148,7 +148,7 @@ Mesh *BKE_mesh_remesh_quadriflow(const Mesh *mesh,
                            update_cb,
                            update_cb_data);
 #else
-  UNUSED_VARS(mesh,
+  UNUSED_VARS(&mesh,
               target_faces,
               seed,
               preserve_sharp,
@@ -162,16 +162,16 @@ Mesh *BKE_mesh_remesh_quadriflow(const Mesh *mesh,
 
 #ifdef WITH_OPENVDB
 static openvdb::FloatGrid::Ptr remesh_voxel_level_set_create(
-    const Mesh *mesh, openvdb::math::Transform::Ptr transform)
+    const Mesh &mesh, openvdb::math::Transform::Ptr transform)
 {
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const Span<int3> corner_tris = mesh->corner_tris();
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int3> corner_tris = mesh.corner_tris();
 
-  std::vector<openvdb::Vec3s> points(mesh->verts_num);
+  std::vector<openvdb::Vec3s> points(mesh.verts_num);
   std::vector<openvdb::Vec3I> triangles(corner_tris.size());
 
-  for (const int i : IndexRange(mesh->verts_num)) {
+  for (const int i : IndexRange(mesh.verts_num)) {
     const float3 &co = positions[i];
     points[i] = openvdb::Vec3s(co.x, co.y, co.z);
   }
@@ -204,11 +204,11 @@ static Mesh *remesh_voxel_volume_to_mesh(const openvdb::FloatGrid::Ptr level_set
     return nullptr;
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(
+  Mesh &mesh = BKE_mesh_new_nomain(
       vertices.size(), 0, quads.size() + tris.size(), quads.size() * 4 + tris.size() * 3);
-  MutableSpan<float3> vert_positions = mesh->vert_positions_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> mesh_corner_verts = mesh->corner_verts_for_write();
+  MutableSpan<float3> vert_positions = mesh.vert_positions_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> mesh_corner_verts = mesh.corner_verts_for_write();
 
   const int triangle_loop_start = quads.size() * 4;
   if (!face_offsets.is_empty()) {
@@ -236,13 +236,13 @@ static Mesh *remesh_voxel_volume_to_mesh(const openvdb::FloatGrid::Ptr level_set
     mesh_corner_verts[loopstart + 2] = tris[i][0];
   }
 
-  mesh_calc_edges(*mesh, false, false);
+  mesh_calc_edges(mesh, false, false);
 
-  return mesh;
+  return &mesh;
 }
 #endif
 
-Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
+Mesh *BKE_mesh_remesh_voxel(const Mesh &mesh,
                             const float voxel_size,
                             const float adaptivity,
                             const float isovalue,
@@ -259,22 +259,22 @@ Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
      * ArithmeticError if the provided value is too low.
      * See #136637 for more details. */
     BKE_modifier_set_error(
-        object, modifier_data, "Voxel size of %f too small to be solved", voxel_size);
+        object, *modifier_data, "Voxel size of %f too small to be solved", voxel_size);
     return nullptr;
   }
   openvdb::FloatGrid::Ptr level_set = remesh_voxel_level_set_create(mesh, transform);
   Mesh *result = remesh_voxel_volume_to_mesh(level_set, isovalue, adaptivity, false);
   if (result != nullptr) {
-    BKE_mesh_copy_parameters(result, mesh);
+    BKE_mesh_copy_parameters(*result, mesh);
   }
   return result;
 #else
-  UNUSED_VARS(mesh, voxel_size, adaptivity, isovalue, object, modifier_data);
+  UNUSED_VARS(&mesh, voxel_size, adaptivity, isovalue, object, modifier_data);
   return nullptr;
 #endif
 }
 
-Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
+Mesh *BKE_mesh_remesh_voxel(const Mesh &mesh,
                             const float voxel_size,
                             const float adaptivity,
                             const float isovalue,
@@ -295,11 +295,11 @@ Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
   openvdb::FloatGrid::Ptr level_set = remesh_voxel_level_set_create(mesh, transform);
   Mesh *result = remesh_voxel_volume_to_mesh(level_set, isovalue, adaptivity, false);
   if (result != nullptr) {
-    BKE_mesh_copy_parameters(result, mesh);
+    BKE_mesh_copy_parameters(*result, mesh);
   }
   return result;
 #else
-  UNUSED_VARS(mesh, voxel_size, adaptivity, isovalue, reports);
+  UNUSED_VARS(&mesh, voxel_size, adaptivity, isovalue, reports);
   return nullptr;
 #endif
 }
@@ -586,7 +586,7 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
       /* Copy vertex group names (otherwise `MeshVertexGroupsAttributeProvider` wont find them -
        * and these would show up as regular attributes afterwards). "vertex_group_active_index" is
        * taken care of via #BKE_mesh_copy_parameters(). */
-      BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+      BKE_defgroup_copy_list(dst.vertex_group_names, src.vertex_group_names);
       sample_vertex_attributes(point_ids,
                                src_corner_verts,
                                src_corner_tris,
@@ -632,10 +632,10 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
   }
 
   if (src.active_color_attribute) {
-    BKE_id_attributes_active_color_set(&dst.id, src.active_color_attribute);
+    BKE_id_attributes_active_color_set(dst.id, src.active_color_attribute);
   }
   if (src.default_color_attribute) {
-    BKE_id_attributes_default_color_set(&dst.id, src.default_color_attribute);
+    BKE_id_attributes_default_color_set(dst.id, src.default_color_attribute);
   }
   if (!src.active_uv_map_name().is_empty()) {
     dst.uv_maps_active_set(src.active_uv_map_name());
@@ -647,13 +647,13 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
 
 }  // namespace bke
 
-Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
+Mesh &BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
 {
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(mesh);
 
   BMeshCreateParams bmesh_create_params{};
   bmesh_create_params.use_toolflags = true;
-  BMesh *bm = BM_mesh_create(&allocsize, &bmesh_create_params);
+  BMesh *bm = &BM_mesh_create(allocsize, bmesh_create_params);
 
   BMeshFromMeshParams bmesh_from_mesh_params{};
   bmesh_from_mesh_params.calc_face_normal = true;
@@ -682,8 +682,8 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
       }
     }
     if (v1 && v2 && (v1 != v2) && !BM_edge_exists(v1, v2)) {
-      BM_face_kill(bm, f);
-      BMEdge *e = BM_edge_create(bm, v1, v2, nullptr, BM_CREATE_NOP);
+      BM_face_kill(*bm, *f);
+      BMEdge *e = BM_edge_create(bm, *v1, v2, nullptr, BM_CREATE_NOP);
       BM_elem_flag_set(e, BM_ELEM_TAG, true);
     }
   }
@@ -692,8 +692,8 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
     if (BM_elem_flag_test(ed, BM_ELEM_TAG)) {
       float co[3];
       mid_v3_v3v3(co, ed->v1->co, ed->v2->co);
-      BMVert *vc = BM_edge_collapse(bm, ed, ed->v1, true, true);
-      copy_v3_v3(vc->co, co);
+      BMVert &vc = BM_edge_collapse(*bm, *ed, ed->v1, true, true);
+      copy_v3_v3(vc.co, co);
     }
   }
 
@@ -719,7 +719,7 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
       BM_elem_flag_set(ed, BM_ELEM_TAG, true);
     }
   }
-  BM_mesh_edgenet(bm, false, true);
+  BM_mesh_edgenet(*bm, false, true);
 
   /* Smooth the result */
   for (int i = 0; i < 4; i++) {
@@ -727,15 +727,15 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
       float co[3];
       zero_v3(co);
       BM_ITER_ELEM (ed, &iter_b, v, BM_EDGES_OF_VERT) {
-        BMVert *vert = BM_edge_other_vert(ed, v);
-        add_v3_v3(co, vert->co);
+        const BMVert &vert = *BM_edge_other_vert(ed, v);
+        add_v3_v3(co, vert.co);
       }
       mul_v3_fl(co, 1.0f / float(BM_vert_edge_count(v)));
       mid_v3_v3v3(v->co, v->co, co);
     }
   }
 
-  BM_mesh_normals_update(bm);
+  BM_mesh_normals_update(*bm);
 
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
   BM_mesh_elem_hflag_enable_all(bm, BM_FACE, BM_ELEM_TAG, false);
@@ -747,9 +747,9 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
 
   BMeshToMeshParams bmesh_to_mesh_params{};
   bmesh_to_mesh_params.calc_object_remap = false;
-  Mesh *result = BKE_mesh_from_bmesh_nomain(bm, &bmesh_to_mesh_params, mesh);
+  Mesh &result = BKE_mesh_from_bmesh_nomain(bm, bmesh_to_mesh_params, *mesh);
 
-  BM_mesh_free(bm);
+  BM_mesh_free(*bm);
   return result;
 }
 

@@ -161,7 +161,7 @@ class Instances {
    * Same as above, but does not deduplicate with existing references.
    */
   int add_new_reference(InstanceReference reference);
-  std::optional<int> find_reference_handle(const InstanceReference &query);
+  std::optional<int> find_reference_handle(const InstanceReference &query) const;
 
   Span<InstanceReference> references() const;
   MutableSpan<InstanceReference> references_for_write();
@@ -206,7 +206,7 @@ class Instances {
   Span<int> reference_user_counts() const;
 
   bke::AttributeAccessor attributes() const;
-  bke::MutableAttributeAccessor attributes_for_write();
+  bke::MutableAttributeAccessor attributes_for_write() const;
 
   bke::AttributeStorage &attribute_storage();
   const bke::AttributeStorage &attribute_storage() const;
@@ -215,11 +215,11 @@ class Instances {
       FunctionRef<void(const GeometrySet &geometry_set)> callback) const;
 
   bool owns_direct_data() const;
-  void ensure_owns_direct_data();
+  void ensure_owns_direct_data() const;
 
   void count_memory(MemoryCounter &memory) const;
 
-  void tag_reference_handles_changed()
+  void tag_reference_handles_changed() const
   {
     reference_user_counts_.tag_dirty();
     unique_ids_cache_.tag_dirty();

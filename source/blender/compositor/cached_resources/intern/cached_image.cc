@@ -65,16 +65,16 @@ bool operator==(const CachedImageKey &a, const CachedImageKey &b)
 
 /* Get the render layer in the given render result specified by the given image user. Returns
  * nullptr if not found. */
-static RenderLayer *get_render_layer(const RenderResult *render_result,
+static RenderLayer *get_render_layer(const RenderResult &render_result,
                                      const ImageUser &image_user)
 {
-  const ListBaseT<RenderLayer> *layers = &render_result->layers;
+  const ListBaseT<RenderLayer> *layers = &render_result.layers;
   return static_cast<RenderLayer *>(BLI_findlink(layers, image_user.layer));
 }
 
 /* Get the index of the pass with the given name in the render layer specified by the given image
  * user in the given render result. Returns -1 if not found. */
-static int get_pass_index(const RenderResult *render_result,
+static int get_pass_index(const RenderResult &render_result,
                           const ImageUser &image_user,
                           const char *name)
 {
@@ -86,9 +86,9 @@ static int get_pass_index(const RenderResult *render_result,
 }
 
 /* Get the render pass in the given render layer specified by the given image user. */
-static RenderPass *get_render_pass(const RenderLayer *render_layer, const ImageUser &image_user)
+static RenderPass *get_render_pass(const RenderLayer &render_layer, const ImageUser &image_user)
 {
-  return static_cast<RenderPass *>(BLI_findlink(&render_layer->passes, image_user.pass));
+  return static_cast<RenderPass *>(BLI_findlink(&render_layer.passes, image_user.pass));
 }
 
 /* Get the render pass in the given render result specified by the given image user. */
@@ -98,12 +98,12 @@ static RenderPass *get_render_pass(const RenderResult *render_result, const Imag
     return nullptr;
   }
 
-  const RenderLayer *render_layer = get_render_layer(render_result, image_user);
+  const RenderLayer *render_layer = get_render_layer(*render_result, image_user);
   if (!render_layer) {
     return nullptr;
   }
 
-  return get_render_pass(render_layer, image_user);
+  return get_render_pass(*render_layer, image_user);
 }
 
 /* Get the index of the view selected in the image user. If the image is not a multi-view image
@@ -166,8 +166,8 @@ static ImageUser compute_image_user_for_pass(const Context &context,
   image_user_for_pass.view = get_view_index(context, render_result, image_user_for_pass);
 
   /* Set the needed pass. */
-  if (BKE_image_is_multilayer(&image)) {
-    image_user_for_pass.pass = get_pass_index(render_result, image_user_for_pass, pass_name);
+  if (BKE_image_is_multilayer(image)) {
+    image_user_for_pass.pass = get_pass_index(*render_result, image_user_for_pass, pass_name);
     BKE_image_multilayer_index(const_cast<RenderResult *>(render_result), &image_user_for_pass);
   }
   else {
@@ -191,22 +191,22 @@ static ImageUser compute_image_user_for_pass(const Context &context,
  * information to it, with IB_DO_NOT_TAKE_OWNERSHIP for buffers since a deep copy is not needed.
  *
  * The caller should free the returned image buffer. */
-static ImBuf *compute_linear_buffer(ImBuf *image_buffer)
+static ImBuf &compute_linear_buffer(const ImBuf &image_buffer)
 {
   /* Do not pass the flags to the allocation function to avoid buffer allocation, but assign them
    * after to retain important information like precision and alpha mode. */
-  ImBuf *linear_image_buffer = IMB_allocImBuf(image_buffer->x, image_buffer->y, ImBufFlags::Zero);
-  linear_image_buffer->color_mode = image_buffer->color_mode;
-  linear_image_buffer->flags = image_buffer->flags;
+  ImBuf &linear_image_buffer = *IMB_allocImBuf(image_buffer.x, image_buffer.y, ImBufFlags::Zero);
+  linear_image_buffer.color_mode = image_buffer.color_mode;
+  linear_image_buffer.flags = image_buffer.flags;
 
   /* Assign the float buffer if it exists, as well as its number of channels. */
-  linear_image_buffer->float_buffer = image_buffer->float_buffer;
-  linear_image_buffer->channels = image_buffer->channels;
+  linear_image_buffer.float_buffer = image_buffer.float_buffer;
+  linear_image_buffer.channels = image_buffer.channels;
 
   /* If no float buffer exists, assign it then compute a float buffer from it. This is the main
    * call of this function. */
-  if (!linear_image_buffer->float_data()) {
-    linear_image_buffer->byte_buffer = image_buffer->byte_buffer;
+  if (!linear_image_buffer.float_data()) {
+    linear_image_buffer.byte_buffer = image_buffer.byte_buffer;
     IMB_float_from_byte(linear_image_buffer);
   }
 
@@ -215,11 +215,11 @@ static ImBuf *compute_linear_buffer(ImBuf *image_buffer)
    * compressed buffer. If not, we fallback to the float buffer already assigned, which is
    * guaranteed to exist as a fallback for compressed textures. */
   const bool is_suitable_compressed_color_space =
-      IMB_colormanagement_space_is_data(image_buffer->byte_buffer.colorspace) ||
-      IMB_colormanagement_space_is_scene_linear(image_buffer->byte_buffer.colorspace);
-  if (image_buffer->ftype == IMB_FTYPE_DDS && is_suitable_compressed_color_space) {
-    linear_image_buffer->ftype = IMB_FTYPE_DDS;
-    linear_image_buffer->filepath = image_buffer->filepath;
+      IMB_colormanagement_space_is_data(image_buffer.byte_buffer.colorspace) ||
+      IMB_colormanagement_space_is_scene_linear(image_buffer.byte_buffer.colorspace);
+  if (image_buffer.ftype == IMB_FTYPE_DDS && is_suitable_compressed_color_space) {
+    linear_image_buffer.ftype = IMB_FTYPE_DDS;
+    linear_image_buffer.filepath = image_buffer.filepath;
   }
 
   return linear_image_buffer;
@@ -249,22 +249,22 @@ static ResultType float_type(const int channels_count)
  * the channels count of the buffer for simple images, while channel IDs are also considered for
  * multi-layer images since 3-channel passes can be RGB without alpha and 4-channel passes can be
  * XYZW 4D vectors. */
-static ResultType get_pass_type(const RenderPass *render_pass)
+static ResultType get_pass_type(const RenderPass &render_pass)
 {
-  switch (render_pass->channels) {
+  switch (render_pass.channels) {
     case 1:
       return ResultType::Float;
     case 2:
       return ResultType::Float2;
     case 3:
-      if (STR_ELEM(render_pass->chan_id, "RGB", "rgb")) {
+      if (STR_ELEM(render_pass.chan_id, "RGB", "rgb")) {
         return ResultType::Color;
       }
       else {
         return ResultType::Float3;
       }
     case 4:
-      if (STR_ELEM(render_pass->chan_id, "RGBA", "rgba")) {
+      if (STR_ELEM(render_pass.chan_id, "RGBA", "rgba")) {
         return ResultType::Color;
       }
       else {
@@ -297,35 +297,35 @@ CachedImage::CachedImage(Context &context,
     return;
   }
 
-  RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, &image);
+  RenderResult *render_result = BKE_image_acquire_renderresult(nullptr, image);
 
   ImageUser image_user_for_pass = compute_image_user_for_pass(
       context, image, render_result, image_user, pass_name);
 
   /* Pass or layer were not found. */
-  if (BKE_image_is_multilayer(&image) && image_user_for_pass.pass == -1) {
-    BKE_image_release_renderresult(nullptr, &image, render_result);
+  if (BKE_image_is_multilayer(image) && image_user_for_pass.pass == -1) {
+    BKE_image_release_renderresult(nullptr, image, render_result);
     return;
   }
 
-  if (BKE_image_is_multilayer(&image)) {
-    const RenderPass *render_pass = get_render_pass(render_result, image_user_for_pass);
+  if (BKE_image_is_multilayer(image)) {
+    const RenderPass &render_pass = *get_render_pass(render_result, image_user_for_pass);
     this->result.set_type(get_pass_type(render_pass));
   }
 
   this->populate_cryptomatte_meta_data(render_result, image_user_for_pass);
 
-  BKE_image_release_renderresult(nullptr, &image, render_result);
+  BKE_image_release_renderresult(nullptr, image, render_result);
 
-  ImBuf *image_buffer = BKE_image_acquire_ibuf(&image, &image_user_for_pass, nullptr);
-  ImBuf *linear_image_buffer = compute_linear_buffer(image_buffer);
+  ImBuf &image_buffer = *BKE_image_acquire_ibuf(&image, &image_user_for_pass, nullptr);
+  ImBuf &linear_image_buffer = compute_linear_buffer(image_buffer);
 
   this->populate_meta_data(image_buffer);
 
-  const bool use_half_float = linear_image_buffer->foptions.flag & OPENEXR_HALF;
+  const bool use_half_float = linear_image_buffer.foptions.flag & OPENEXR_HALF;
   this->result.set_precision(use_half_float ? ResultPrecision::Half : ResultPrecision::Full);
-  if (!BKE_image_is_multilayer(&image)) {
-    this->result.set_type(float_type(linear_image_buffer->channels));
+  if (!BKE_image_is_multilayer(image)) {
+    this->result.set_type(float_type(linear_image_buffer.channels));
   }
 
   /* For GPU, we wrap the texture returned by IMB module and free it ourselves in destructor. For
@@ -334,16 +334,16 @@ CachedImage::CachedImage(Context &context,
     const GPUTextureCreateFlags flags = GPUTextureCreateFlags::HighBitDepth |
                                         GPUTextureCreateFlags::Premultiplied;
     texture_ = IMB_create_gpu_texture("Image Texture", linear_image_buffer, flags);
-    this->result.share_data(texture_);
+    this->result.share_data(*texture_);
   }
   else {
-    const int2 size = int2(image_buffer->x, image_buffer->y);
-    if (linear_image_buffer->channels == 3 && this->result.type() == ResultType::Color) {
+    const int2 size = int2(image_buffer.x, image_buffer.y);
+    if (linear_image_buffer.channels == 3 && this->result.type() == ResultType::Color) {
       /* Color passes with no alpha could be stored in a Float3 type. */
-      Result buffer_result(context, float_type(image_buffer->channels), ResultPrecision::Full);
-      buffer_result.share_data(linear_image_buffer->float_buffer.data,
+      Result buffer_result(context, float_type(image_buffer.channels), ResultPrecision::Full);
+      buffer_result.share_data(linear_image_buffer.float_buffer.data,
                                size,
-                               linear_image_buffer->float_buffer.sharing_info);
+                               linear_image_buffer.float_buffer.sharing_info);
       this->result.allocate_texture(size);
       parallel_for(size, [&](const int2 texel) {
         this->result.store_pixel(texel,
@@ -352,25 +352,25 @@ CachedImage::CachedImage(Context &context,
       buffer_result.release();
     }
     else {
-      this->result.share_data(linear_image_buffer->float_buffer.data,
+      this->result.share_data(linear_image_buffer.float_buffer.data,
                               size,
-                              linear_image_buffer->float_buffer.sharing_info);
+                              linear_image_buffer.float_buffer.sharing_info);
     }
   }
 
-  if (flag_is_set(image_buffer->flags, ImBufFlags::HasDisplayWindow)) {
-    this->result.domain().display_size = int2(image_buffer->display_size);
-    this->result.domain().data_offset = int2(image_buffer->data_offset);
+  if (flag_is_set(image_buffer.flags, ImBufFlags::HasDisplayWindow)) {
+    this->result.domain().display_size = int2(image_buffer.display_size);
+    this->result.domain().data_offset = int2(image_buffer.data_offset);
     this->result.transform(
-        math::from_location<float3x3>(float2(int2(image_buffer->display_offset))));
+        math::from_location<float3x3>(float2(int2(image_buffer.display_offset))));
   }
 
   if (this->result.meta_data.is_cryptomatte_layer()) {
     this->result.domain().realization_options.interpolation = Interpolation::Nearest;
   }
 
-  IMB_freeImBuf(linear_image_buffer);
-  BKE_image_release_ibuf(&image, image_buffer, nullptr);
+  IMB_freeImBuf(&linear_image_buffer);
+  BKE_image_release_ibuf(&image, &image_buffer, nullptr);
 }
 
 void CachedImage::populate_cryptomatte_meta_data(const RenderResult *render_result,
@@ -380,12 +380,12 @@ void CachedImage::populate_cryptomatte_meta_data(const RenderResult *render_resu
     return;
   }
 
-  const RenderLayer *render_layer = get_render_layer(render_result, image_user);
+  const RenderLayer *render_layer = get_render_layer(*render_result, image_user);
   if (!render_layer) {
     return;
   }
 
-  const RenderPass *render_pass = get_render_pass(render_layer, image_user);
+  const RenderPass *render_pass = get_render_pass(*render_layer, image_user);
   if (!render_pass) {
     return;
   }
@@ -432,7 +432,7 @@ void CachedImage::populate_cryptomatte_meta_data(const RenderResult *render_resu
       false);
 }
 
-void CachedImage::populate_meta_data(const ImBuf *image_buffer)
+void CachedImage::populate_meta_data(const ImBuf &image_buffer)
 {
   IMB_metadata_foreach(
       image_buffer,

@@ -117,14 +117,14 @@ static void node_shader_buts_tex_noise(ui::Layout &layout, bContext * /*C*/, Poi
 
 static void node_shader_init_tex_noise(bNodeTree *node_tree, bNode *node)
 {
-  NodeTexNoise *tex = MEM_new<NodeTexNoise>(__func__);
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->dimensions = node_tree->type == NTREE_COMPOSIT ? 2 : 3;
-  tex->type = SHD_NOISE_FBM;
-  tex->normalize = true;
+  NodeTexNoise &tex = *MEM_new<NodeTexNoise>(__func__);
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.dimensions = node_tree->type == NTREE_COMPOSIT ? 2 : 3;
+  tex.type = SHD_NOISE_FBM;
+  tex.normalize = true;
 
-  node->storage = tex;
+  node->storage = &tex;
 }
 
 static const char *gpu_shader_get_name(const int dimensions, const int type)
@@ -162,8 +162,8 @@ static const char *gpu_shader_get_name(const int dimensions, const int type)
   return nullptr;
 }
 
-static int node_shader_gpu_tex_noise(GPUMaterial *mat,
-                                     bNode *node,
+static int node_shader_gpu_tex_noise(GPUMaterial &mat,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
@@ -171,13 +171,13 @@ static int node_shader_gpu_tex_noise(GPUMaterial *mat,
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
-  const NodeTexNoise &storage = node_storage(*node);
+  const NodeTexNoise &storage = node_storage(node);
   float normalize = storage.normalize;
   float compute_color = out[1].hasoutput;
 
   const char *name = gpu_shader_get_name(storage.dimensions, storage.type);
   return GPU_stack_link(
-      mat, node, name, in, out, GPU_constant(&normalize), GPU_constant(&compute_color));
+      mat, &node, name, in, out, GPU_constant(&normalize), GPU_constant(&compute_color));
 }
 
 class NoiseFunction : public mf::MultiFunction {
@@ -218,7 +218,7 @@ class NoiseFunction : public mf::MultiFunction {
         create_signature(3, SHD_NOISE_HETERO_TERRAIN),
         create_signature(4, SHD_NOISE_HETERO_TERRAIN),
     };
-    this->set_signature(&signatures[dimensions + type * 4 - 1]);
+    this->set_signature(signatures[dimensions + type * 4 - 1]);
   }
 
   static mf::Signature create_signature(int dimensions, int type)
@@ -414,7 +414,7 @@ void register_node_type_sh_tex_noise()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexNoise"_ustr, SH_NODE_TEX_NOISE);
+  common_node_type_base(ntype, "ShaderNodeTexNoise"_ustr, SH_NODE_TEX_NOISE);
   ntype.ui_name = "Noise Texture";
   ntype.ui_description = "Generate fractal Perlin noise";
   ntype.enum_name_legacy = "TEX_NOISE";

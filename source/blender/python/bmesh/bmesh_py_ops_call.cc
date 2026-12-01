@@ -28,7 +28,7 @@ namespace blender {
 
 BLI_STATIC_ASSERT(sizeof(PyC_FlagSet) == sizeof(BMO_FlagSet), "size mismatch");
 
-static int bpy_bm_op_as_py_error(BMesh *bm)
+static int bpy_bm_op_as_py_error(BMesh &bm)
 {
   if (BMO_error_occurred_at_level(bm, BMO_ERROR_FATAL)) {
     /* NOTE: we could have multiple errors. */
@@ -51,7 +51,7 @@ static int bpy_bm_op_as_py_error(BMesh *bm)
  * \param descr: Description text.
  */
 static int bpy_slot_from_py_elem_check(BPy_BMElem *value,
-                                       BMesh *bm,
+                                       const BMesh *bm,
                                        const char htype,
                                        /* for error messages */
                                        const char *opname,
@@ -96,8 +96,8 @@ static int bpy_slot_from_py_elem_check(BPy_BMElem *value,
  * \param htype_bmo: The type(s) supported by the target slot.
  * \param descr: Description text.
  */
-static int bpy_slot_from_py_elemseq_check(BPy_BMGeneric *value,
-                                          BMesh *bm,
+static int bpy_slot_from_py_elemseq_check(const BPy_BMGeneric &value,
+                                          const BMesh *bm,
                                           const char htype_py,
                                           const char htype_bmo,
                                           /* for error messages */
@@ -105,7 +105,7 @@ static int bpy_slot_from_py_elemseq_check(BPy_BMGeneric *value,
                                           const char *slot_name,
                                           const char *descr)
 {
-  if (value->bm == nullptr) {
+  if (value.bm == nullptr) {
     PyErr_Format(PyExc_TypeError,
                  "%.200s: keyword \"%.200s\" %.200s, invalidated sequence",
                  opname,
@@ -113,7 +113,7 @@ static int bpy_slot_from_py_elemseq_check(BPy_BMGeneric *value,
                  descr);
     return -1;
   }
-  if (value->bm != bm) { /* we may want to make this check optional by setting 'bm' to nullptr */
+  if (value.bm != bm) { /* we may want to make this check optional by setting 'bm' to nullptr */
     PyErr_Format(PyExc_TypeError,
                  "%.200s: keyword \"%.200s\" %.200s, invalidated sequence",
                  opname,
@@ -142,7 +142,7 @@ static int bpy_slot_from_py_elemseq_check(BPy_BMGeneric *value,
  * Use for giving py args to an operator.
  */
 static int bpy_slot_from_py(BMesh *bm,
-                            BMOperator *bmop,
+                            BMOperator &bmop,
                             BMOpSlot *slot,
                             PyObject *value,
                             /* the are just for exception messages */
@@ -169,7 +169,7 @@ static int bpy_slot_from_py(BMesh *bm,
     case BMO_OP_SLOT_INT: {
       if (slot->slot_subtype.intg == BMO_OP_SLOT_SUBTYPE_INT_ENUM) {
         int enum_val = -1;
-        PyC_FlagSet *items = reinterpret_cast<PyC_FlagSet *>(slot->data.enum_data.flags);
+        const PyC_FlagSet *items = reinterpret_cast<PyC_FlagSet *>(slot->data.enum_data.flags);
         const char *enum_str = PyUnicode_AsUTF8(value);
 
         if (enum_str == nullptr) {
@@ -181,7 +181,7 @@ static int bpy_slot_from_py(BMesh *bm,
           return -1;
         }
 
-        if (PyC_FlagSet_ValueFromID(items, enum_str, &enum_val, slot_name) == -1) {
+        if (PyC_FlagSet_ValueFromID(items, enum_str, enum_val, slot_name) == -1) {
           return -1;
         }
 
@@ -189,9 +189,9 @@ static int bpy_slot_from_py(BMesh *bm,
       }
       else if (slot->slot_subtype.intg == BMO_OP_SLOT_SUBTYPE_INT_FLAG) {
         int flag = 0;
-        PyC_FlagSet *items = reinterpret_cast<PyC_FlagSet *>(slot->data.enum_data.flags);
+        const PyC_FlagSet *items = reinterpret_cast<PyC_FlagSet *>(slot->data.enum_data.flags);
 
-        if (PyC_FlagSet_ToBitfield(items, value, &flag, slot_name) == -1) {
+        if (PyC_FlagSet_ToBitfield(items, value, flag, slot_name) == -1) {
           return -1;
         }
 
@@ -244,7 +244,7 @@ static int bpy_slot_from_py(BMesh *bm,
         return -1;
       }
 
-      BMO_slot_mat_set(bmop, bmop->slots_in, slot_name, pymat->matrix, size);
+      BMO_slot_mat_set(bmop, bmop.slots_in, slot_name, pymat->matrix, size);
       break;
     }
     case BMO_OP_SLOT_VEC: {
@@ -267,7 +267,7 @@ static int bpy_slot_from_py(BMesh *bm,
         }
 
         BMO_slot_buffer_from_single(
-            bmop, slot, &(reinterpret_cast<BPy_BMElem *>(value))->ele->head);
+            &bmop, slot, (reinterpret_cast<BPy_BMElem *>(value))->ele->head);
       }
       else {
         /* there are many ways we could interpret arguments, for now...
@@ -281,7 +281,7 @@ static int bpy_slot_from_py(BMesh *bm,
          */
 
         if (BPy_BMVertSeq_Check(value)) {
-          if (bpy_slot_from_py_elemseq_check(reinterpret_cast<BPy_BMGeneric *>(value),
+          if (bpy_slot_from_py_elemseq_check(*reinterpret_cast<BPy_BMGeneric *>(value),
                                              bm,
                                              BM_VERT,
                                              (slot->slot_subtype.elem & BM_ALL_NOLOOP),
@@ -292,10 +292,10 @@ static int bpy_slot_from_py(BMesh *bm,
             return -1; /* error is set in bpy_slot_from_py_elem_check() */
           }
 
-          BMO_slot_buffer_from_all(bm, bmop, bmop->slots_in, slot_name, BM_VERT);
+          BMO_slot_buffer_from_all(bm, bmop, bmop.slots_in, slot_name, BM_VERT);
         }
         else if (BPy_BMEdgeSeq_Check(value)) {
-          if (bpy_slot_from_py_elemseq_check(reinterpret_cast<BPy_BMGeneric *>(value),
+          if (bpy_slot_from_py_elemseq_check(*reinterpret_cast<BPy_BMGeneric *>(value),
                                              bm,
                                              BM_EDGE,
                                              (slot->slot_subtype.elem & BM_ALL_NOLOOP),
@@ -306,10 +306,10 @@ static int bpy_slot_from_py(BMesh *bm,
             return -1; /* error is set in bpy_slot_from_py_elem_check() */
           }
 
-          BMO_slot_buffer_from_all(bm, bmop, bmop->slots_in, slot_name, BM_EDGE);
+          BMO_slot_buffer_from_all(bm, bmop, bmop.slots_in, slot_name, BM_EDGE);
         }
         else if (BPy_BMFaceSeq_Check(value)) {
-          if (bpy_slot_from_py_elemseq_check(reinterpret_cast<BPy_BMGeneric *>(value),
+          if (bpy_slot_from_py_elemseq_check(*reinterpret_cast<BPy_BMGeneric *>(value),
                                              bm,
                                              BM_FACE,
                                              (slot->slot_subtype.elem & BM_ALL_NOLOOP),
@@ -319,7 +319,7 @@ static int bpy_slot_from_py(BMesh *bm,
           {
             return -1; /* error is set in bpy_slot_from_py_elem_check() */
           }
-          BMO_slot_buffer_from_all(bm, bmop, bmop->slots_in, slot_name, BM_FACE);
+          BMO_slot_buffer_from_all(bm, bmop, bmop.slots_in, slot_name, BM_FACE);
         }
 
         else if (BPy_BMElemSeq_Check(value)) {
@@ -329,7 +329,7 @@ static int bpy_slot_from_py(BMesh *bm,
           uint i;
 
           if (bpy_slot_from_py_elemseq_check(
-                  reinterpret_cast<BPy_BMGeneric *>(value),
+                  *reinterpret_cast<BPy_BMGeneric *>(value),
                   bm,
                   bm_iter_itype_htype_map[(reinterpret_cast<BPy_BMElemSeq *>(value))->itype],
                   (slot->slot_subtype.elem & BM_ALL_NOLOOP),
@@ -345,7 +345,7 @@ static int bpy_slot_from_py(BMesh *bm,
           /* calls bpy_bmelemseq_length() */
           tot = Py_TYPE(value)->tp_as_sequence->sq_length(value);
 
-          BMO_slot_buffer_alloc(bmop, bmop->slots_in, slot_name, tot);
+          BMO_slot_buffer_alloc(bmop, bmop.slots_in, slot_name, tot);
 
           i = 0;
           BM_ITER_BPY_BM_SEQ (ele, &iter, ((BPy_BMElemSeq *)value)) {
@@ -363,7 +363,7 @@ static int bpy_slot_from_py(BMesh *bm,
                                         value,
                                         0,
                                         PY_SSIZE_T_MAX,
-                                        &elem_array_len,
+                                        elem_array_len,
                                         (slot->slot_subtype.elem & BM_ALL_NOLOOP),
                                         true,
                                         true,
@@ -374,7 +374,7 @@ static int bpy_slot_from_py(BMesh *bm,
             return -1;
           }
 
-          BMO_slot_buffer_alloc(bmop, bmop->slots_in, slot_name, elem_array_len);
+          BMO_slot_buffer_alloc(bmop, bmop.slots_in, slot_name, elem_array_len);
           memcpy(slot->data.buf, elem_array, sizeof(void *) * elem_array_len);
           PyMem_FREE(elem_array);
         }
@@ -441,7 +441,7 @@ static int bpy_slot_from_py(BMesh *bm,
                 return -1; /* error is set in bpy_slot_from_py_elem_check() */
               }
 
-              BMO_slot_map_elem_insert(bmop,
+              BMO_slot_map_elem_insert(&bmop,
                                        slot,
                                        (reinterpret_cast<BPy_BMElem *>(arg_key))->ele,
                                        (reinterpret_cast<BPy_BMElem *>(arg_value))->ele);
@@ -479,7 +479,7 @@ static int bpy_slot_from_py(BMesh *bm,
               }
 
               BMO_slot_map_float_insert(
-                  bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_f);
+                  &bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_f);
             }
           }
           break;
@@ -514,7 +514,7 @@ static int bpy_slot_from_py(BMesh *bm,
               }
 
               BMO_slot_map_int_insert(
-                  bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_i);
+                  &bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_i);
             }
           }
           break;
@@ -549,7 +549,7 @@ static int bpy_slot_from_py(BMesh *bm,
               }
 
               BMO_slot_map_bool_insert(
-                  bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_i != 0);
+                  &bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele, value_i != 0);
             }
           }
           break;
@@ -574,7 +574,7 @@ static int bpy_slot_from_py(BMesh *bm,
               }
 
               BMO_slot_map_empty_insert(
-                  bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele);
+                  &bmop, slot, (reinterpret_cast<BPy_BMElem *>(arg_key))->ele);
             }
             Py_DECREF(it);
             if (arg_key) {
@@ -640,8 +640,8 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
       break;
     case BMO_OP_SLOT_ELEMENT_BUF: {
       if (slot->slot_subtype.elem & BMO_OP_SLOT_SUBTYPE_ELEM_IS_SINGLE) {
-        BMHeader *ele = static_cast<BMHeader *>(BMO_slot_buffer_get_single(slot));
-        item = ele ? BPy_BMElem_CreatePyObject(bm, ele) : Py_NewRef(Py_None);
+        BMHeader *ele = static_cast<BMHeader *>(BMO_slot_buffer_get_single(*slot));
+        item = ele ? BPy_BMElem_CreatePyObject(bm, *ele) : Py_NewRef(Py_None);
       }
       else {
         const int size = slot->len;
@@ -650,7 +650,7 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
 
         item = PyList_New(size);
         for (j = 0; j < size; j++) {
-          BMHeader *ele = static_cast<BMHeader *>(buffer[j]);
+          BMHeader &ele = *static_cast<BMHeader *>(buffer[j]);
           PyList_SET_ITEM(item, j, BPy_BMElem_CreatePyObject(bm, ele));
         }
       }
@@ -662,14 +662,14 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
 
       switch (slot->slot_subtype.map) {
         case BMO_OP_SLOT_SUBTYPE_MAP_ELEM: {
-          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(slot_hash) : 0);
+          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(*slot_hash) : 0);
           if (slot_hash) {
-            GHASH_ITER (hash_iter, slot_hash) {
-              BMHeader *ele_key = static_cast<BMHeader *>(BLI_ghashIterator_getKey(&hash_iter));
-              void *ele_val = BLI_ghashIterator_getValue(&hash_iter);
+            GHASH_ITER (hash_iter, *slot_hash) {
+              BMHeader &ele_key = *static_cast<BMHeader *>(BLI_ghashIterator_getKey(hash_iter));
+              void *ele_val = BLI_ghashIterator_getValue(hash_iter);
 
               PyObject *py_key = BPy_BMElem_CreatePyObject(bm, ele_key);
-              PyObject *py_val = BPy_BMElem_CreatePyObject(bm, static_cast<BMHeader *>(ele_val));
+              PyObject *py_val = BPy_BMElem_CreatePyObject(bm, *static_cast<BMHeader *>(ele_val));
 
               PyDict_SetItem(item, py_key, py_val);
               Py_DECREF(py_key);
@@ -679,11 +679,11 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
           break;
         }
         case BMO_OP_SLOT_SUBTYPE_MAP_FLT: {
-          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(slot_hash) : 0);
+          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(*slot_hash) : 0);
           if (slot_hash) {
-            GHASH_ITER (hash_iter, slot_hash) {
-              BMHeader *ele_key = static_cast<BMHeader *>(BLI_ghashIterator_getKey(&hash_iter));
-              void *ele_val = BLI_ghashIterator_getValue(&hash_iter);
+            GHASH_ITER (hash_iter, *slot_hash) {
+              BMHeader &ele_key = *static_cast<BMHeader *>(BLI_ghashIterator_getKey(hash_iter));
+              void *ele_val = BLI_ghashIterator_getValue(hash_iter);
 
               PyObject *py_key = BPy_BMElem_CreatePyObject(bm, ele_key);
               PyObject *py_val = PyFloat_FromDouble(*reinterpret_cast<float *>(&ele_val));
@@ -696,11 +696,11 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
           break;
         }
         case BMO_OP_SLOT_SUBTYPE_MAP_INT: {
-          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(slot_hash) : 0);
+          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(*slot_hash) : 0);
           if (slot_hash) {
-            GHASH_ITER (hash_iter, slot_hash) {
-              BMHeader *ele_key = static_cast<BMHeader *>(BLI_ghashIterator_getKey(&hash_iter));
-              void *ele_val = BLI_ghashIterator_getValue(&hash_iter);
+            GHASH_ITER (hash_iter, *slot_hash) {
+              BMHeader &ele_key = *static_cast<BMHeader *>(BLI_ghashIterator_getKey(hash_iter));
+              void *ele_val = BLI_ghashIterator_getValue(hash_iter);
 
               PyObject *py_key = BPy_BMElem_CreatePyObject(bm, ele_key);
               PyObject *py_val = PyLong_FromLong(*reinterpret_cast<int *>(&ele_val));
@@ -713,11 +713,11 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
           break;
         }
         case BMO_OP_SLOT_SUBTYPE_MAP_BOOL: {
-          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(slot_hash) : 0);
+          item = _PyDict_NewPresized(slot_hash ? BLI_ghash_len(*slot_hash) : 0);
           if (slot_hash) {
-            GHASH_ITER (hash_iter, slot_hash) {
-              BMHeader *ele_key = static_cast<BMHeader *>(BLI_ghashIterator_getKey(&hash_iter));
-              void *ele_val = BLI_ghashIterator_getValue(&hash_iter);
+            GHASH_ITER (hash_iter, *slot_hash) {
+              BMHeader &ele_key = *static_cast<BMHeader *>(BLI_ghashIterator_getKey(hash_iter));
+              void *ele_val = BLI_ghashIterator_getValue(hash_iter);
 
               PyObject *py_key = BPy_BMElem_CreatePyObject(bm, ele_key);
               PyObject *py_val = PyBool_FromLong(*reinterpret_cast<bool *>(&ele_val));
@@ -732,8 +732,8 @@ static PyObject *bpy_slot_to_py(BMesh *bm, BMOpSlot *slot)
         case BMO_OP_SLOT_SUBTYPE_MAP_EMPTY: {
           item = PySet_New(nullptr);
           if (slot_hash) {
-            GHASH_ITER (hash_iter, slot_hash) {
-              BMHeader *ele_key = static_cast<BMHeader *>(BLI_ghashIterator_getKey(&hash_iter));
+            GHASH_ITER (hash_iter, *slot_hash) {
+              BMHeader &ele_key = *static_cast<BMHeader *>(BLI_ghashIterator_getKey(hash_iter));
 
               PyObject *py_key = BPy_BMElem_CreatePyObject(bm, ele_key);
 
@@ -777,7 +777,7 @@ PyObject *BPy_BMO_call(BPy_BMeshOpFunc *self, PyObject *args, PyObject *kw)
     }
 
     /* could complain about entering with exceptions... */
-    BMO_error_clear(bm);
+    BMO_error_clear(*bm);
   }
   else {
     PyErr_SetString(PyExc_TypeError,
@@ -805,24 +805,24 @@ PyObject *BPy_BMO_call(BPy_BMeshOpFunc *self, PyObject *args, PyObject *kw)
                      "%.200s: keyword \"%.200s\" is invalid for this operator",
                      self->opname,
                      slot_name);
-        BMO_op_finish(bm, &bmop);
+        BMO_op_finish(bm, bmop);
         return nullptr;
       }
 
       slot = BMO_slot_get(bmop.slots_in, slot_name);
 
       /* now assign the value */
-      if (bpy_slot_from_py(bm, &bmop, slot, value, self->opname, slot_name) == -1) {
-        BMO_op_finish(bm, &bmop);
+      if (bpy_slot_from_py(bm, bmop, slot, value, self->opname, slot_name) == -1) {
+        BMO_op_finish(bm, bmop);
         return nullptr;
       }
     }
   }
 
-  BMO_op_exec(bm, &bmop);
+  BMO_op_exec(*bm, bmop);
 
   /* from here until the end of the function, no returns, just set 'ret' */
-  if (bpy_bm_op_as_py_error(bm) == -1) [[unlikely]] {
+  if (bpy_bm_op_as_py_error(*bm) == -1) [[unlikely]] {
     ret = nullptr; /* exception raised above */
   }
   else if (bmop.slots_out[0].slot_name == nullptr) {
@@ -836,11 +836,11 @@ PyObject *BPy_BMO_call(BPy_BMeshOpFunc *self, PyObject *args, PyObject *kw)
     for (i = 0; bmop.slots_out[i].slot_name; i++) {
       // BMOpDefine *op_def = opdefines[bmop.type];
       // BMOSlotType *slot_type = op_def->slot_types_out[i];
-      BMOpSlot *slot = &bmop.slots_out[i];
+      BMOpSlot &slot = bmop.slots_out[i];
       PyObject *item;
 
       /* this function doesn't throw exceptions */
-      item = bpy_slot_to_py(bm, slot);
+      item = bpy_slot_to_py(bm, &slot);
       if (item == nullptr) {
         item = Py_NewRef(Py_None);
       }
@@ -849,21 +849,21 @@ PyObject *BPy_BMO_call(BPy_BMeshOpFunc *self, PyObject *args, PyObject *kw)
       /* Temporary code, strip off `.out` while we keep this convention. */
       {
         char slot_name_strip[MAX_SLOTNAME];
-        const char *ch = strchr(slot->slot_name, '.'); /* can't fail! */
-        const int tot = ch - slot->slot_name;
+        const char *ch = strchr(slot.slot_name, '.'); /* can't fail! */
+        const int tot = ch - slot.slot_name;
         BLI_assert(ch != nullptr);
-        memcpy(slot_name_strip, slot->slot_name, tot);
+        memcpy(slot_name_strip, slot.slot_name, tot);
         slot_name_strip[tot] = '\0';
         PyDict_SetItemString(ret, slot_name_strip, item);
       }
 #else
-      PyDict_SetItemString(ret, slot->slot_name, item);
+      PyDict_SetItemString(ret, slot.slot_name, item);
 #endif
       Py_DECREF(item);
     }
   }
 
-  BMO_op_finish(bm, &bmop);
+  BMO_op_finish(bm, bmop);
   return ret;
 }
 

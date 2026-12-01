@@ -1041,7 +1041,7 @@ void OneapiDevice::check_usm(SyclQueue *queue_, const void *usm_ptr, bool allow_
   sycl::queue *queue = reinterpret_cast<sycl::queue *>(queue_);
   sycl::info::device_type device_type =
       queue->get_device().get_info<sycl::info::device::device_type>();
-  sycl::usm::alloc usm_type = get_pointer_type(usm_ptr, queue->get_context());
+  sycl::usm::alloc usm_type = get_pointer_type(*usm_ptr, queue->get_context());
   (void)usm_type;
   const sycl::usm::alloc main_memory_type = sycl::usm::alloc::device;
   assert(usm_type == main_memory_type ||
@@ -1162,8 +1162,8 @@ bool OneapiDevice::usm_memcpy(SyclQueue *queue_, void *dest, void *src, const si
   sycl::queue *queue = reinterpret_cast<sycl::queue *>(queue_);
   OneapiDevice::check_usm(queue_, dest, true);
   OneapiDevice::check_usm(queue_, src, true);
-  sycl::usm::alloc dest_type = get_pointer_type(dest, queue->get_context());
-  sycl::usm::alloc src_type = get_pointer_type(src, queue->get_context());
+  sycl::usm::alloc dest_type = get_pointer_type(*dest, queue->get_context());
+  sycl::usm::alloc src_type = get_pointer_type(*src, queue->get_context());
   /* Unknown here means, that this is not an USM allocation, which implies that this is
    * some generic C++ allocation, so we could use C++ memcpy directly with USM host. */
   if ((dest_type == sycl::usm::alloc::host || dest_type == sycl::usm::alloc::unknown) &&

@@ -40,42 +40,42 @@ namespace blender::ui {
 const char *COLORSPACE_MENU_ID = "UI_MT_color_space_select";
 
 static std::optional<StringRefNull> colorspace_rna_details_from_context(const bContext *C,
-                                                                        PointerRNA *ptr,
+                                                                        PointerRNA &ptr,
                                                                         PropertyRNA **prop)
 {
   std::optional<StringRefNull> parent_path = CTX_data_string_get(C, "colorspace_parent_path");
   if (!parent_path) {
     /* This is the first time called, so we use the active button to get the RNA properties */
     int unused_index = 0;
-    context_active_but_prop_get(C, ptr, prop, &unused_index);
+    context_active_but_prop_get(*C, ptr, prop, unused_index);
     return std::nullopt;
   }
 
   /* Use the stored properties in the bContext */
   std::optional<StringRefNull> prop_name = CTX_data_string_get(C, "colorspace_pointer_prop");
-  *ptr = CTX_data_pointer_get(C, "colorspace_pointer_rna");
-  *prop = RNA_struct_find_property(ptr, prop_name->c_str());
+  ptr = CTX_data_pointer_get(C, "colorspace_pointer_rna");
+  *prop = RNA_struct_find_property(&ptr, prop_name->c_str());
   return parent_path;
 }
 
 static void colorspaces_menu_add_button(ui::Layout &layout,
                                         PointerRNA ptr,
-                                        PropertyRNA *prop,
+                                        const PropertyRNA *prop,
                                         const char *identifier,
                                         const char *name,
                                         const char *description)
 {
   Block *block = layout.block();
-  Button *but = uiDefIconTextBut(block,
-                                 ButtonType::But,
-                                 ICON_BLANK1,
-                                 name,
-                                 0,
-                                 0,
-                                 layout.width(),
-                                 UI_UNIT_Y,
-                                 nullptr,
-                                 std::nullopt);
+  Button &but = *uiDefIconTextBut(block,
+                                  ButtonType::But,
+                                  ICON_BLANK1,
+                                  name,
+                                  0,
+                                  0,
+                                  layout.width(),
+                                  UI_UNIT_Y,
+                                  nullptr,
+                                  std::nullopt);
 
   const std::string prop_name = RNA_property_identifier(prop);
   const int index = IMB_colormanagement_colorspace_get_named_index(identifier);
@@ -99,7 +99,7 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
   /* Get access to the RNA object who we are drawing */
   PointerRNA ptr;
   PropertyRNA *prop = nullptr;
-  std::optional<StringRefNull> parent_path = colorspace_rna_details_from_context(C, &ptr, &prop);
+  std::optional<StringRefNull> parent_path = colorspace_rna_details_from_context(C, ptr, &prop);
 
   /* In case menu is invoked from invalid context. */
   if (!ptr || prop == nullptr) {
@@ -110,7 +110,7 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
   Vector<const ColorSpace *> colorspaces_at_this_level;
 
   /* Loop through color spaces in the config. */
-  ColorManagedConfig &config = IMB_colormanagement_get_config();
+  const ColorManagedConfig &config = IMB_colormanagement_get_config();
   for (const int colorspace_index : IndexRange(config.get_num_active_color_spaces())) {
     const ColorSpace *colorspace = config.get_sorted_color_space_by_index(colorspace_index);
     if (!colorspace) {
@@ -158,8 +158,8 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
   std::ranges::sort(subdirs);
 
   std::ranges::sort(colorspaces_at_this_level, [](const ColorSpace *a, const ColorSpace *b) {
-    return StringRef(IMB_colormanagement_colorspace_get_name(a)) <
-           StringRef(IMB_colormanagement_colorspace_get_name(b));
+    return StringRef(IMB_colormanagement_colorspace_get_name(*a)) <
+           StringRef(IMB_colormanagement_colorspace_get_name(*b));
   });
 
   Layout &col = menu->layout->column(false);
@@ -167,7 +167,7 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
   /* Set context variables so they can be re-used in submenus. */
   const std::string root = (parent_path) ? std::string(parent_path->c_str()) + "/" : "";
   col.context_string_set("colorspace_parent_path", root);
-  col.context_ptr_set("colorspace_pointer_rna", &ptr);
+  col.context_ptr_set("colorspace_pointer_rna", ptr);
   col.context_string_set("colorspace_pointer_prop", RNA_property_identifier(prop));
 
   for (const StringRef &dir : subdirs) {
@@ -185,9 +185,9 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
         col,
         ptr,
         prop,
-        IMB_colormanagement_colorspace_get_name(cs),
-        CTX_IFACE_(BLT_I18NCONTEXT_COLOR_MANAGEMENT, IMB_colormanagement_colorspace_get_name(cs)),
-        TIP_(IMB_colormanagement_colorspace_get_description(cs)));
+        IMB_colormanagement_colorspace_get_name(*cs),
+        CTX_IFACE_(BLT_I18NCONTEXT_COLOR_MANAGEMENT, IMB_colormanagement_colorspace_get_name(*cs)),
+        TIP_(IMB_colormanagement_colorspace_get_description(*cs)));
   }
 
   if (!parent_path) {
@@ -200,12 +200,12 @@ static void colorspaces_menu_draw(const bContext *C, Menu *menu)
   }
 }
 
-MenuType *UI_MT_color_space_select()
+MenuType &UI_MT_color_space_select()
 {
-  MenuType *type = MEM_new_zeroed<MenuType>(__func__);
-  STRNCPY_UTF8(type->idname, COLORSPACE_MENU_ID);
-  type->draw = colorspaces_menu_draw;
-  type->flag = MenuTypeFlag::ContextDependent;
+  MenuType &type = *MEM_new_zeroed<MenuType>(__func__);
+  STRNCPY_UTF8(type.idname, COLORSPACE_MENU_ID);
+  type.draw = colorspaces_menu_draw;
+  type.flag = MenuTypeFlag::ContextDependent;
   return type;
 }
 

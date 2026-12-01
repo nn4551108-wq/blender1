@@ -118,7 +118,7 @@ bool Texture::init_cubemap(int w, int layers, int mip_len, TextureFormat format)
   return this->init_internal();
 }
 
-bool Texture::init_buffer(VertBuf *vbo, TextureFormat format)
+bool Texture::init_buffer(VertBuf &vbo, TextureFormat format)
 {
   /* See to_texture_format(). */
   w_ = GPU_vertbuf_get_vertex_len(vbo);
@@ -127,7 +127,7 @@ bool Texture::init_buffer(VertBuf *vbo, TextureFormat format)
   format_ = format;
   format_flag_ = to_format_flag(format);
   type_ = GPU_TEXTURE_BUFFER;
-  return this->init_internal(vbo);
+  return this->init_internal(&vbo);
 }
 
 bool Texture::init_view(Texture *src,
@@ -400,12 +400,12 @@ gpu::Texture *GPU_texture_create_compressed_2d(const char *name,
   return reinterpret_cast<gpu::Texture *>(tex);
 }
 
-gpu::Texture *GPU_texture_create_from_vertbuf(const char *name, gpu::VertBuf *vert)
+gpu::Texture *GPU_texture_create_from_vertbuf(const char *name, gpu::VertBuf &vert)
 {
 #ifndef NDEBUG
   /* Vertex buffers used for texture buffers must be flagged with:
    * GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY. */
-  BLI_assert_msg(vert->extended_usage_ & GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY,
+  BLI_assert_msg(vert.extended_usage_ & GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY,
                  "Vertex Buffers used for textures should have usage flag "
                  "GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY.");
 #endif
@@ -442,8 +442,8 @@ gpu::Texture *GPU_texture_create_error(int dimension, bool is_array)
                             pixel);
 }
 
-gpu::Texture *GPU_texture_create_view(const char *name,
-                                      gpu::Texture *source_texture,
+gpu::Texture &GPU_texture_create_view(const char *name,
+                                      gpu::Texture &source_texture,
                                       TextureFormat view_format,
                                       int mip_start,
                                       int mip_len,
@@ -462,46 +462,45 @@ gpu::Texture *GPU_texture_create_view(const char *name,
                      (GPU_texture_usage(source_texture) & GPU_TEXTURE_USAGE_FORMAT_VIEW),
                  "Source texture of TextureView must have GPU_TEXTURE_USAGE_FORMAT_VIEW usage "
                  "flag if view texture format is different.");
-  Texture *view = GPUBackend::get()->texture_alloc(name);
-  view->init_view(source_texture,
-                  view_format,
-                  source_texture->type_get(),
-                  mip_start,
-                  mip_len,
-                  layer_start,
-                  layer_len,
-                  cube_as_array,
-                  use_stencil);
+  Texture &view = *GPUBackend::get()->texture_alloc(name);
+  view.init_view(&source_texture,
+                 view_format,
+                 source_texture.type_get(),
+                 mip_start,
+                 mip_len,
+                 layer_start,
+                 layer_len,
+                 cube_as_array,
+                 use_stencil);
 
   /* On integer textures, disable filtering by default, as this is not guaranteed to be
    * consistently supported across backends. */
   if (GPU_texture_has_integer_format(view)) {
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, false);
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, false);
-    view->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK,
-                                                     false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, false);
+    view.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK, false);
   }
 
   return view;
 }
 
 /* ------ Usage ------ */
-eGPUTextureUsage GPU_texture_usage(const gpu::Texture *texture)
+eGPUTextureUsage GPU_texture_usage(const gpu::Texture &texture)
 {
-  return texture->usage_get();
+  return texture.usage_get();
 }
 
 /* ------ Update ------ */
 
-void GPU_texture_update_mipmap(gpu::Texture *texture,
+void GPU_texture_update_mipmap(gpu::Texture &texture,
                                int mip_level,
                                eGPUDataFormat data_format,
                                const void *pixels,
                                uint unpack_row_length)
 {
   int extent[3] = {1, 1, 1}, offset[3] = {0, 0, 0};
-  texture->mip_size_get(mip_level, extent);
-  texture->update_sub(mip_level, offset, extent, data_format, pixels, unpack_row_length);
+  texture.mip_size_get(mip_level, extent);
+  texture.update_sub(mip_level, offset, extent, data_format, pixels, unpack_row_length);
 }
 
 void GPU_texture_update_sub(gpu::Texture *tex,
@@ -520,7 +519,7 @@ void GPU_texture_update_sub(gpu::Texture *tex,
   tex->update_sub(0, offset, extent, data_format, pixels, unpack_row_length);
 }
 
-void GPU_texture_update_sub_from_pixel_buffer(gpu::Texture *texture,
+void GPU_texture_update_sub_from_pixel_buffer(gpu::Texture &texture,
                                               eGPUDataFormat data_format,
                                               GPUPixelBuffer *pixel_buf,
                                               int offset_x,
@@ -532,7 +531,7 @@ void GPU_texture_update_sub_from_pixel_buffer(gpu::Texture *texture,
 {
   int offset[3] = {offset_x, offset_y, offset_z};
   int extent[3] = {width, height, depth};
-  texture->update_sub(offset, extent, data_format, pixel_buf);
+  texture.update_sub(offset, extent, data_format, pixel_buf);
 }
 
 void *GPU_texture_read(Texture *texture, eGPUDataFormat data_format, int mip_level)
@@ -549,7 +548,7 @@ void GPU_texture_read(Texture *texture, eGPUDataFormat data_format, int mip_leve
 {
   BLI_assert(texture);
   BLI_assert_msg(
-      GPU_texture_usage(texture) & GPU_TEXTURE_USAGE_HOST_READ,
+      GPU_texture_usage(*texture) & GPU_TEXTURE_USAGE_HOST_READ,
       "The host-read usage flag must be specified up-front. Only textures which require data "
       "reads should be flagged, allowing the backend to make certain optimizations.");
   texture->read(mip_level, data_format, dst);
@@ -582,14 +581,14 @@ size_t GPU_texture_read_size_get(const Texture *texture, eGPUDataFormat data_for
   return texture->read_size_get(mip_level, data_format);
 }
 
-void GPU_texture_clear(gpu::Texture *tex, eGPUDataFormat data_format, const void *data)
+void GPU_texture_clear(gpu::Texture &tex, eGPUDataFormat data_format, const void *data)
 {
   BLI_assert(data != nullptr); /* Do not accept nullptr as parameter. */
-  BLI_assert(validate_data_format(tex->format_get(), data_format));
+  BLI_assert(validate_data_format(tex.format_get(), data_format));
 
   /* TODO(fclem): Ideally modify the GPU_texture_clear API. */
   double4 clear_data(0xFFFFFFFFu);
-  int comp_len = to_component_len(tex->format_get());
+  int comp_len = to_component_len(tex.format_get());
   switch (data_format) {
     case GPU_DATA_FLOAT:
       for (int i : IndexRange(comp_len)) {
@@ -610,12 +609,12 @@ void GPU_texture_clear(gpu::Texture *tex, eGPUDataFormat data_format, const void
       BLI_assert_msg(0, "Unhandled data format");
       return;
   }
-  tex->clear(clear_data);
+  tex.clear(clear_data);
 }
 
-void GPU_texture_update(gpu::Texture *tex, eGPUDataFormat data_format, const void *data)
+void GPU_texture_update(gpu::Texture &tex, eGPUDataFormat data_format, const void *data)
 {
-  tex->update(data_format, data);
+  tex.update(data_format, data);
 }
 
 /* ------ Binding ------ */
@@ -629,8 +628,8 @@ void GPU_texture_bind_ex(gpu::Texture *texture, GPUSamplerState state, int unit)
 
 void GPU_texture_bind(gpu::Texture *texture, int unit)
 {
-  Texture *tex = texture;
-  Context::get()->state_manager->texture_bind(tex, tex->sampler_state, unit);
+  Texture &tex = *texture;
+  Context::get()->state_manager->texture_bind(&tex, tex.sampler_state, unit);
 }
 
 void GPU_texture_unbind(gpu::Texture *texture)
@@ -661,72 +660,72 @@ void GPU_texture_image_unbind_all()
 
 void GPU_texture_copy(gpu::Texture *dst_, gpu::Texture *src_)
 {
-  Texture *src = src_;
+  Texture &src = *src_;
   Texture *dst = dst_;
-  src->copy_to(dst, IndexRange(1));
+  src.copy_to(dst, IndexRange(1));
 }
 
 void GPU_texture_compare_mode(gpu::Texture *texture, bool use_compare)
 {
-  Texture *tex = texture;
+  Texture &tex = *texture;
   /* Only depth formats does support compare mode. */
-  BLI_assert(!(use_compare) || (tex->format_flag_get() & GPU_FORMAT_DEPTH));
+  BLI_assert(!(use_compare) || (tex.format_flag_get() & GPU_FORMAT_DEPTH));
 
-  tex->sampler_state.type = use_compare ? GPU_SAMPLER_STATE_TYPE_CUSTOM :
-                                          GPU_SAMPLER_STATE_TYPE_PARAMETERS;
-  tex->sampler_state.custom_type = GPU_SAMPLER_CUSTOM_COMPARE;
+  tex.sampler_state.type = use_compare ? GPU_SAMPLER_STATE_TYPE_CUSTOM :
+                                         GPU_SAMPLER_STATE_TYPE_PARAMETERS;
+  tex.sampler_state.custom_type = GPU_SAMPLER_CUSTOM_COMPARE;
 }
 
 void GPU_texture_filter_mode(gpu::Texture *texture, bool use_filter)
 {
-  Texture *tex = texture;
+  Texture &tex = *texture;
   /* Stencil and integer format does not support filtering. */
   BLI_assert(!(use_filter) ||
-             !(tex->format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
-  tex->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
+             !(tex.format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
+  tex.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
 }
 
 void GPU_texture_mipmap_mode(gpu::Texture *texture, bool use_mipmap, bool use_filter)
 {
-  Texture *tex = texture;
+  Texture &tex = *texture;
   /* Stencil and integer format does not support filtering. */
   BLI_assert(!(use_filter || use_mipmap) ||
-             !(tex->format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
-  tex->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, use_mipmap);
-  tex->sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
+             !(tex.format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
+  tex.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_MIPMAP, use_mipmap);
+  tex.sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
 }
 
 void GPU_texture_anisotropic_filter(gpu::Texture *texture, bool use_aniso)
 {
-  Texture *tex = texture;
+  Texture &tex = *texture;
   int samples = use_aniso ? U.anisotropic_filter : 1;
   /* Stencil and integer format does not support filtering. */
   BLI_assert(!(samples > 1) ||
-             !(tex->format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
+             !(tex.format_flag_get() & (GPU_FORMAT_STENCIL | GPU_FORMAT_INTEGER)));
   GPUSamplerFiltering filtering = GPU_anisotropic_filtering_flags(samples);
-  tex->sampler_state.disable_filtering_flag(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK);
-  tex->sampler_state.enable_filtering_flag(filtering);
+  tex.sampler_state.disable_filtering_flag(GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK);
+  tex.sampler_state.enable_filtering_flag(filtering);
 }
 
-void GPU_texture_extend_mode_x(gpu::Texture *texture, GPUSamplerExtendMode extend_mode)
+void GPU_texture_extend_mode_x(gpu::Texture &texture, GPUSamplerExtendMode extend_mode)
 {
-  texture->sampler_state.extend_x = extend_mode;
+  texture.sampler_state.extend_x = extend_mode;
 }
 
-void GPU_texture_extend_mode_y(gpu::Texture *texture, GPUSamplerExtendMode extend_mode)
+void GPU_texture_extend_mode_y(gpu::Texture &texture, GPUSamplerExtendMode extend_mode)
 {
-  texture->sampler_state.extend_yz = extend_mode;
+  texture.sampler_state.extend_yz = extend_mode;
 }
 
-void GPU_texture_extend_mode(gpu::Texture *texture, GPUSamplerExtendMode extend_mode)
+void GPU_texture_extend_mode(gpu::Texture &texture, GPUSamplerExtendMode extend_mode)
 {
-  texture->sampler_state.extend_x = extend_mode;
-  texture->sampler_state.extend_yz = extend_mode;
+  texture.sampler_state.extend_x = extend_mode;
+  texture.sampler_state.extend_yz = extend_mode;
 }
 
-void GPU_texture_swizzle_set(gpu::Texture *texture, const char swizzle[4])
+void GPU_texture_swizzle_set(gpu::Texture &texture, const char swizzle[4])
 {
-  texture->swizzle_set(swizzle);
+  texture.swizzle_set(swizzle);
 }
 
 void GPU_texture_free(gpu::Texture *texture)
@@ -743,14 +742,14 @@ void GPU_texture_free(gpu::Texture *texture)
   }
 }
 
-void GPU_texture_ref(gpu::Texture *texture)
+void GPU_texture_ref(gpu::Texture &texture)
 {
-  texture->refcount++;
+  texture.refcount++;
 }
 
-int GPU_texture_dimensions(const gpu::Texture *texture)
+int GPU_texture_dimensions(const gpu::Texture &texture)
 {
-  GPUTextureType type = texture->type_get();
+  GPUTextureType type = texture.type_get();
   if (type & GPU_TEXTURE_1D) {
     return 1;
   }
@@ -767,50 +766,50 @@ int GPU_texture_dimensions(const gpu::Texture *texture)
   return 1;
 }
 
-int GPU_texture_width(const gpu::Texture *texture)
+int GPU_texture_width(const gpu::Texture &texture)
 {
-  return texture->width_get();
+  return texture.width_get();
 }
 
-int GPU_texture_height(const gpu::Texture *texture)
+int GPU_texture_height(const gpu::Texture &texture)
 {
-  return texture->height_get();
+  return texture.height_get();
 }
 
-int GPU_texture_depth(const gpu::Texture *texture)
+int GPU_texture_depth(const gpu::Texture &texture)
 {
-  return texture->depth_get();
+  return texture.depth_get();
 }
 
-int GPU_texture_layer_count(const gpu::Texture *texture)
+int GPU_texture_layer_count(const gpu::Texture &texture)
 {
-  return texture->layer_count();
+  return texture.layer_count();
 }
 
-int GPU_texture_mip_count(const gpu::Texture *texture)
+int GPU_texture_mip_count(const gpu::Texture &texture)
 {
-  return texture->mip_count();
+  return texture.mip_count();
 }
 
-int GPU_texture_original_width(const gpu::Texture *texture)
+int GPU_texture_original_width(const gpu::Texture &texture)
 {
-  return texture->src_w;
+  return texture.src_w;
 }
 
-int GPU_texture_original_height(const gpu::Texture *texture)
+int GPU_texture_original_height(const gpu::Texture &texture)
 {
-  return texture->src_h;
+  return texture.src_h;
 }
 
-void GPU_texture_original_size_set(gpu::Texture *texture, int w, int h)
+void GPU_texture_original_size_set(gpu::Texture &texture, int w, int h)
 {
-  texture->src_w = w;
-  texture->src_h = h;
+  texture.src_w = w;
+  texture.src_h = h;
 }
 
-TextureFormat GPU_texture_format(const gpu::Texture *texture)
+TextureFormat GPU_texture_format(const gpu::Texture &texture)
 {
-  return texture->format_get();
+  return texture.format_get();
 }
 
 const char *GPU_texture_format_name(TextureFormat texture_format)
@@ -956,72 +955,72 @@ const char *GPU_texture_format_name(TextureFormat texture_format)
   return "";
 }
 
-bool GPU_texture_has_depth_format(const gpu::Texture *texture)
+bool GPU_texture_has_depth_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_DEPTH) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_DEPTH) != 0;
 }
 
-bool GPU_texture_has_stencil_format(const gpu::Texture *texture)
+bool GPU_texture_has_stencil_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_STENCIL) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_STENCIL) != 0;
 }
 
-bool GPU_texture_has_integer_format(const gpu::Texture *texture)
+bool GPU_texture_has_integer_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_INTEGER) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_INTEGER) != 0;
 }
 
-bool GPU_texture_has_float_format(const gpu::Texture *texture)
+bool GPU_texture_has_float_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_FLOAT) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_FLOAT) != 0;
 }
 
-bool GPU_texture_has_normalized_format(const gpu::Texture *texture)
+bool GPU_texture_has_normalized_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_NORMALIZED_INTEGER) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_NORMALIZED_INTEGER) != 0;
 }
 
-bool GPU_texture_has_signed_format(const gpu::Texture *texture)
+bool GPU_texture_has_signed_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_SIGNED) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_SIGNED) != 0;
 }
 
-bool GPU_texture_has_compressed_format(const gpu::Texture *texture)
+bool GPU_texture_has_compressed_format(const gpu::Texture &texture)
 {
-  return (texture->format_flag_get() & GPU_FORMAT_COMPRESSED) != 0;
+  return (texture.format_flag_get() & GPU_FORMAT_COMPRESSED) != 0;
 }
 
-bool GPU_texture_is_cube(const gpu::Texture *texture)
+bool GPU_texture_is_cube(const gpu::Texture &texture)
 {
-  return (texture->type_get() & GPU_TEXTURE_CUBE) != 0;
+  return (texture.type_get() & GPU_TEXTURE_CUBE) != 0;
 }
 
-bool GPU_texture_is_view(const gpu::Texture *texture)
+bool GPU_texture_is_view(const gpu::Texture &texture)
 {
-  return texture->is_texture_view();
+  return texture.is_texture_view();
 }
 
-bool GPU_texture_is_array(const gpu::Texture *texture)
+bool GPU_texture_is_array(const gpu::Texture &texture)
 {
-  return (texture->type_get() & GPU_TEXTURE_ARRAY) != 0;
+  return (texture.type_get() & GPU_TEXTURE_ARRAY) != 0;
 }
 
 #ifndef GPU_NO_USE_PY_REFERENCES
-void **GPU_texture_py_reference_get(gpu::Texture *texture)
+void **GPU_texture_py_reference_get(gpu::Texture &texture)
 {
-  return texture->py_ref;
+  return texture.py_ref;
 }
 
-void GPU_texture_py_reference_set(gpu::Texture *texture, void **py_ref)
+void GPU_texture_py_reference_set(gpu::Texture &texture, void **py_ref)
 {
-  BLI_assert(py_ref == nullptr || texture->py_ref == nullptr);
-  texture->py_ref = py_ref;
+  BLI_assert(py_ref == nullptr || texture.py_ref == nullptr);
+  texture.py_ref = py_ref;
 }
 #endif
 
-void GPU_texture_get_mipmap_size(gpu::Texture *texture, int mip_level, int *r_size)
+void GPU_texture_get_mipmap_size(const gpu::Texture &texture, int mip_level, int *r_size)
 {
-  texture->mip_size_get(mip_level, r_size);
+  texture.mip_size_get(mip_level, r_size);
 }
 
 /** \} */

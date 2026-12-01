@@ -47,17 +47,17 @@ static void png_chunk_create(Vector<uint8_t> &output,
   png_extend_native_int32(output, crc);
 }
 
-static Vector<uint8_t> filtered_rows_from_thumb(const Thumbnail *thumb)
+static Vector<uint8_t> filtered_rows_from_thumb(const Thumbnail &thumb)
 {
   /* In the image data sent to the compression step, each scan-line is preceded by a filter type
    * byte containing the numeric code of the filter algorithm used for that scan-line. */
-  const size_t line_size = thumb->width * 4;
+  const size_t line_size = thumb.width * 4;
   Vector<uint8_t> filtered;
-  size_t final_size = thumb->height * (line_size + 1);
+  size_t final_size = thumb.height * (line_size + 1);
   filtered.reserve(final_size);
-  for (int i = 0; i < thumb->height; i++) {
+  for (int i = 0; i < thumb.height; i++) {
     filtered.append_unchecked(0x00);
-    filtered.extend_unchecked(Span(&thumb->data[i * line_size], line_size));
+    filtered.extend_unchecked(Span(&thumb.data[i * line_size], line_size));
   }
   BLI_assert(final_size == filtered.size());
   return filtered;
@@ -83,9 +83,9 @@ static std::optional<Vector<uint8_t>> zlib_compress(const Vector<uint8_t> &data)
   return compressed;
 }
 
-std::optional<Vector<uint8_t>> blendthumb_create_png_data_from_thumb(const Thumbnail *thumb)
+std::optional<Vector<uint8_t>> blendthumb_create_png_data_from_thumb(const Thumbnail &thumb)
 {
-  if (thumb->data.is_empty()) {
+  if (thumb.data.is_empty()) {
     return std::nullopt;
   }
 
@@ -104,8 +104,8 @@ std::optional<Vector<uint8_t>> blendthumb_create_png_data_from_thumb(const Thumb
   {
     const size_t ihdr_data_final_size = 4 + 4 + 5;
     ihdr_data.reserve(ihdr_data_final_size);
-    png_extend_native_int32(ihdr_data, thumb->width);
-    png_extend_native_int32(ihdr_data, thumb->height);
+    png_extend_native_int32(ihdr_data, thumb.width);
+    png_extend_native_int32(ihdr_data, thumb.height);
     ihdr_data.extend_unchecked({
         0x08, /* Bit Depth. */
         0x06, /* Color Type. */

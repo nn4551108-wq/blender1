@@ -25,7 +25,7 @@ class TreeElementViewCollectionBase final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_VIEW_COLLECTION_BASE;
 
-  TreeElementViewCollectionBase(TreeElement &legacy_te, Scene &scene);
+  TreeElementViewCollectionBase(TreeElement &legacy_te, const Scene &scene);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */

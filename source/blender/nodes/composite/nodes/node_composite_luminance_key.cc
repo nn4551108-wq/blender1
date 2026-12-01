@@ -45,8 +45,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
@@ -55,7 +55,7 @@ static int node_gpu_material(GPUMaterial *material,
   IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
 
   return GPU_stack_link(material,
-                        node,
+                        &node,
                         "node_composite_luminance_matte",
                         inputs,
                         outputs,
@@ -103,7 +103,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeLumaMatte"_ustr, CMP_NODE_LUMA_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeLumaMatte"_ustr, CMP_NODE_LUMA_MATTE);
   ntype.ui_name = "Luminance Key";
   ntype.ui_description = "Create a matte based on luminance (brightness) difference";
   ntype.enum_name_legacy = "LUMA_MATTE";

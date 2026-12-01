@@ -49,16 +49,16 @@ struct GridSearchData {
 };
 
 static Vector<const VolumeGridInfo *> get_grid_names_from_context(const bContext &C,
-                                                                  GridSearchData &data)
+                                                                  const GridSearchData &data)
 {
   using namespace nodes::eval_log;
 
-  SpaceNode *snode = CTX_wm_space_node(&C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
   if (!snode) {
     BLI_assert_unreachable();
     return {};
   }
-  bNodeTree *node_tree = snode->edittree;
+  const bNodeTree *node_tree = snode->edittree;
   if (node_tree == nullptr) {
     BLI_assert_unreachable();
     return {};
@@ -81,7 +81,7 @@ static Vector<const VolumeGridInfo *> get_grid_names_from_context(const bContext
     return {};
   }
   tree_log->ensure_socket_values();
-  NodeLog *node_log = tree_log->find_node_log(node->identifier);
+  const NodeLog *node_log = tree_log->find_node_log(node->identifier);
   if (node_log == nullptr) {
     return {};
   }
@@ -119,7 +119,7 @@ static bool grid_search_item_add(ui::SearchItems &items, const VolumeGridInfo &i
 {
   std::string text = fmt::format(
       "{}" UI_SEP_CHAR_S "{}", item.name, grid_data_type_string(item.grid_type));
-  return search_item_add(&items, text, (void *)&item, ICON_NONE, ui::BUT_HAS_SEP_CHAR, 0);
+  return search_item_add(items, text, (void *)&item, ICON_NONE, ui::BUT_HAS_SEP_CHAR, 0);
 }
 
 static void volume_grid_search_add_items(const StringRef str,
@@ -140,8 +140,7 @@ static void volume_grid_search_add_items(const StringRef str,
     }
     if (!contained) {
       dummy_str = str;
-      search_item_add(
-          &search_items, str, &dummy_str, can_create_grid ? ICON_ADD : ICON_NONE, 0, 0);
+      search_item_add(search_items, str, &dummy_str, can_create_grid ? ICON_ADD : ICON_NONE, 0, 0);
     }
   }
 
@@ -149,7 +148,7 @@ static void volume_grid_search_add_items(const StringRef str,
     /* Allow clearing the text field when the string is empty, but not on the first pass,
      * or opening a name field for the first time would show this search item. */
     dummy_str = str;
-    search_item_add(&search_items, str, &dummy_str, ICON_X, 0, 0);
+    search_item_add(search_items, str, &dummy_str, ICON_X, 0, 0);
   }
 
   /* Don't filter when the menu is first opened, but still run the search
@@ -172,28 +171,28 @@ static void volume_grid_search_add_items(const StringRef str,
 static void grid_search_update_fn(
     const bContext *C, void *arg, const char *str, ui::SearchItems *items, const bool is_first)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
 
-  GridSearchData *data = static_cast<GridSearchData *>(arg);
+  const GridSearchData &data = *static_cast<GridSearchData *>(arg);
 
-  Vector<const VolumeGridInfo *> grids = get_grid_names_from_context(*C, *data);
+  Vector<const VolumeGridInfo *> grids = get_grid_names_from_context(*C, data);
 
   BLI_assert(items);
-  volume_grid_search_add_items(str, data->can_create_grid, grids, *items, is_first);
+  volume_grid_search_add_items(str, data.can_create_grid, grids, *items, is_first);
 }
 
 static void grid_search_exec_fn(bContext *C, void *data_v, void *item_v)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
-  std::string *item = static_cast<std::string *>(item_v);
+  const std::string *item = static_cast<std::string *>(item_v);
   if (item == nullptr) {
     return;
   }
-  SpaceNode *snode = CTX_wm_space_node(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     BLI_assert_unreachable();
     return;
@@ -203,24 +202,24 @@ static void grid_search_exec_fn(bContext *C, void *data_v, void *item_v)
     BLI_assert_unreachable();
     return;
   }
-  GridSearchData *data = static_cast<GridSearchData *>(data_v);
-  bNode *node = node_tree->node_by_id(data->node_id);
+  const GridSearchData &data = *static_cast<GridSearchData *>(data_v);
+  bNode *node = node_tree->node_by_id(data.node_id);
   if (node == nullptr) {
     BLI_assert_unreachable();
     return;
   }
 
-  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data->socket_identifier);
+  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data.socket_identifier);
   if (socket == nullptr) {
     BLI_assert_unreachable();
     return;
   }
   BLI_assert(socket->type == SOCK_STRING);
 
-  bNodeSocketValueString *value = static_cast<bNodeSocketValueString *>(socket->default_value);
-  BLI_strncpy_utf8(value->value, item->c_str(), MAX_NAME);
+  bNodeSocketValueString &value = *static_cast<bNodeSocketValueString *>(socket->default_value);
+  BLI_strncpy_utf8(value.value, item->c_str(), MAX_NAME);
 
-  ED_undo_push(C, "Assign Grid Name");
+  ED_undo_push(*C, "Assign Grid Name");
 }
 
 void node_geometry_add_volume_grid_search_button(const bContext & /*C*/,
@@ -230,7 +229,7 @@ void node_geometry_add_volume_grid_search_button(const bContext & /*C*/,
                                                  const StringRef placeholder)
 {
   ui::Block *block = layout.block();
-  ui::Button *but = uiDefIconTextButR(block,
+  ui::Button &but = uiDefIconTextButR(block,
                                       ui::ButtonType::SearchMenu,
                                       ICON_NONE,
                                       "",
@@ -245,14 +244,14 @@ void node_geometry_add_volume_grid_search_button(const bContext & /*C*/,
   button_placeholder_set(but, placeholder);
 
   const bNodeSocket &socket = *static_cast<const bNodeSocket *>(socket_ptr.data);
-  GridSearchData *data = MEM_new_zeroed<GridSearchData>(__func__);
-  data->node_id = node.identifier;
-  data->can_create_grid = node.is_type("GeometryNodeStoreNamedGrid"_ustr);
-  STRNCPY_UTF8(data->socket_identifier, socket.identifier);
+  GridSearchData &data = *MEM_new_zeroed<GridSearchData>(__func__);
+  data.node_id = node.identifier;
+  data.can_create_grid = node.is_type("GeometryNodeStoreNamedGrid"_ustr);
+  STRNCPY_UTF8(data.socket_identifier, socket.identifier);
 
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
-  button_func_search_set(but, nullptr, grid_search_update_fn, data, grid_search_exec_fn, nullptr);
+  button_func_search_set(but, nullptr, grid_search_update_fn, &data, grid_search_exec_fn, nullptr);
 }
 
 }  // namespace ed::space_node

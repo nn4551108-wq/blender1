@@ -253,7 +253,7 @@ static boolean handle_app1(j_decompress_ptr cinfo)
     }
     length = 0;
     if (STRPREFIX(neogeo, "NeoGeo")) {
-      NeoGeo_Word *neogeo_word = reinterpret_cast<NeoGeo_Word *>(neogeo + 6);
+      const NeoGeo_Word *neogeo_word = reinterpret_cast<NeoGeo_Word *>(neogeo + 6);
       ibuf_quality = neogeo_word->quality;
     }
   }
@@ -270,14 +270,14 @@ static boolean handle_app1(j_decompress_ptr cinfo)
 /** \name Load JPG Image
  * \{ */
 
-static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
+static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct &cinfo,
                                    ImBufFlags flags,
                                    int max_size,
                                    size_t *r_width,
                                    size_t *r_height)
 {
   JSAMPARRAY row_pointer;
-  JSAMPLE *buffer = nullptr;
+  const JSAMPLE *buffer = nullptr;
   int row_stride;
   int x, y, depth, r, g, b, k;
   ImBuf *ibuf = nullptr;
@@ -287,38 +287,38 @@ static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
 
   /* install own app1 handler */
   ibuf_quality = jpeg_default_quality;
-  jpeg_set_marker_processor(cinfo, 0xe1, handle_app1);
-  cinfo->dct_method = JDCT_FLOAT;
-  jpeg_save_markers(cinfo, JPEG_COM, 0xffff);
+  jpeg_set_marker_processor(&cinfo, 0xe1, handle_app1);
+  cinfo.dct_method = JDCT_FLOAT;
+  jpeg_save_markers(&cinfo, JPEG_COM, 0xffff);
 
-  if (jpeg_read_header(cinfo, false) == JPEG_HEADER_OK) {
-    depth = cinfo->num_components;
+  if (jpeg_read_header(&cinfo, false) == JPEG_HEADER_OK) {
+    depth = cinfo.num_components;
 
-    if (cinfo->jpeg_color_space == JCS_YCCK) {
-      cinfo->out_color_space = JCS_CMYK;
+    if (cinfo.jpeg_color_space == JCS_YCCK) {
+      cinfo.out_color_space = JCS_CMYK;
     }
 
     if (r_width) {
-      *r_width = cinfo->image_width;
+      *r_width = cinfo.image_width;
     }
     if (r_height) {
-      *r_height = cinfo->image_height;
+      *r_height = cinfo.image_height;
     }
 
     if (max_size > 0) {
       /* `libjpeg` can more quickly decompress while scaling down to 1/2, 1/4, 1/8,
        * while `libjpeg-turbo` can also do 3/8, 5/8, etc. But max is 1/8. */
-      float scale = float(max_size) / std::max(cinfo->image_width, cinfo->image_height);
-      cinfo->scale_denom = 8;
-      cinfo->scale_num = max_uu(1, min_uu(8, ceill(scale * float(cinfo->scale_denom))));
-      cinfo->dct_method = JDCT_FASTEST;
-      cinfo->dither_mode = JDITHER_ORDERED;
+      float scale = float(max_size) / std::max(cinfo.image_width, cinfo.image_height);
+      cinfo.scale_denom = 8;
+      cinfo.scale_num = max_uu(1, min_uu(8, ceill(scale * float(cinfo.scale_denom))));
+      cinfo.dct_method = JDCT_FASTEST;
+      cinfo.dither_mode = JDITHER_ORDERED;
     }
 
-    jpeg_start_decompress(cinfo);
+    jpeg_start_decompress(&cinfo);
 
-    x = cinfo->output_width;
-    y = cinfo->output_height;
+    x = cinfo.output_width;
+    y = cinfo.output_height;
 
     ImColorMode color_mode = ImColorMode::RGBA;
     if (depth == 1) {
@@ -329,7 +329,7 @@ static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
     }
 
     if (flag_is_set(flags, ImBufFlags::Test)) {
-      jpeg_abort_decompress(cinfo);
+      jpeg_abort_decompress(&cinfo);
       ibuf = IMB_allocImBuf(x, y, ImBufFlags::Zero);
       if (ibuf) {
         ibuf->color_mode = color_mode;
@@ -340,18 +340,18 @@ static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
                                     ImBufFlags::ByteData | ImBufFlags::UninitializedPixels |
                                         (flags & ImBufFlags::PoolPixels))) == nullptr)
     {
-      jpeg_abort_decompress(cinfo);
+      jpeg_abort_decompress(&cinfo);
     }
     else {
       ibuf->color_mode = color_mode;
-      row_stride = cinfo->output_width * depth;
+      row_stride = cinfo.output_width * depth;
 
-      row_pointer = (*cinfo->mem->alloc_sarray)(
-          reinterpret_cast<j_common_ptr>(cinfo), JPOOL_IMAGE, row_stride, 1);
+      row_pointer = (*cinfo.mem->alloc_sarray)(
+          reinterpret_cast<j_common_ptr>(&cinfo), JPOOL_IMAGE, row_stride, 1);
 
       uchar *byte_data = ibuf->byte_data_for_write();
       for (y = ibuf->y - 1; y >= 0; y--) {
-        jpeg_read_scanlines(cinfo, row_pointer, 1);
+        jpeg_read_scanlines(&cinfo, row_pointer, 1);
         rect = byte_data + 4 * y * size_t(ibuf->x);
         buffer = row_pointer[0];
 
@@ -393,7 +393,7 @@ static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
         }
       }
 
-      marker = cinfo->marker_list;
+      marker = cinfo.marker_list;
       while (marker) {
         if (marker->marker != JPEG_COM) {
           goto next_stamp_marker;
@@ -460,25 +460,25 @@ static ImBuf *ibJpegImageFromCinfo(jpeg_decompress_struct *cinfo,
         marker = marker->next;
       }
 
-      jpeg_finish_decompress(cinfo);
+      jpeg_finish_decompress(&cinfo);
     }
 
     if (ibuf) {
       /* Density_unit may be 0 for unknown, 1 for dots/inch, or 2 for dots/cm. */
-      if (cinfo->density_unit == 1) {
+      if (cinfo.density_unit == 1) {
         /* Convert inches to meters. */
-        ibuf->ppm[0] = double(cinfo->X_density) / 0.0254;
-        ibuf->ppm[1] = double(cinfo->Y_density) / 0.0254;
+        ibuf->ppm[0] = double(cinfo.X_density) / 0.0254;
+        ibuf->ppm[1] = double(cinfo.Y_density) / 0.0254;
       }
-      else if (cinfo->density_unit == 2) {
-        ibuf->ppm[0] = double(cinfo->X_density) * 100.0;
-        ibuf->ppm[1] = double(cinfo->Y_density) * 100.0;
+      else if (cinfo.density_unit == 2) {
+        ibuf->ppm[0] = double(cinfo.X_density) * 100.0;
+        ibuf->ppm[1] = double(cinfo.Y_density) * 100.0;
       }
 
       ibuf->ftype = IMB_FTYPE_JPG;
       ibuf->foptions.quality = std::min<char>(ibuf_quality, 100);
     }
-    jpeg_destroy(reinterpret_cast<j_common_ptr>(cinfo));
+    jpeg_destroy(reinterpret_cast<j_common_ptr>(&cinfo));
   }
 
   return ibuf;
@@ -512,7 +512,7 @@ ImBuf *imb_load_jpeg(const uchar *buffer,
   jpeg_create_decompress(cinfo);
   memory_source(cinfo, buffer, size);
 
-  ibuf = ibJpegImageFromCinfo(cinfo, flags, -1, nullptr, nullptr);
+  ibuf = ibJpegImageFromCinfo(*cinfo, flags, -1, nullptr, nullptr);
 
   return ibuf;
 }
@@ -533,8 +533,8 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
                           const ImBufFlags flags,
                           const size_t max_thumb_size,
                           ImFileColorSpace &r_colorspace,
-                          size_t *r_width,
-                          size_t *r_height)
+                          size_t &r_width,
+                          size_t &r_height)
 {
   jpeg_decompress_struct _cinfo, *cinfo = &_cinfo;
   my_error_mgr jerr;
@@ -593,7 +593,7 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
   jpeg_create_decompress(cinfo);
 
   jpeg_stdio_src(cinfo, infile);
-  ImBuf *ibuf = ibJpegImageFromCinfo(cinfo, flags, max_thumb_size, r_width, r_height);
+  ImBuf *ibuf = ibJpegImageFromCinfo(*cinfo, flags, max_thumb_size, &r_width, &r_height);
   fclose(infile);
 
   return ibuf;
@@ -614,7 +614,7 @@ ImBuf *imb_thumbnail_jpeg(const char *filepath,
  * for that, so we hard-code it ourselves. */
 #define MAX_LIBJPEG_MARKER_LENGTH 65533
 
-static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
+static void write_jpeg(jpeg_compress_struct &cinfo, const ImBuf &ibuf)
 {
   JSAMPLE *buffer = nullptr;
   JSAMPROW row_pointer[1];
@@ -622,24 +622,24 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
   char neogeo[128];
   NeoGeo_Word *neogeo_word;
 
-  jpeg_start_compress(cinfo, true);
+  jpeg_start_compress(&cinfo, true);
 
   STRNCPY_UTF8(neogeo, "NeoGeo");
   neogeo_word = reinterpret_cast<NeoGeo_Word *>(neogeo + 6);
   memset(neogeo_word, 0, sizeof(*neogeo_word));
-  neogeo_word->quality = ibuf->foptions.quality;
-  jpeg_write_marker(cinfo, 0xe1, reinterpret_cast<JOCTET *>(neogeo), 10);
-  if (ibuf->metadata()) {
+  neogeo_word->quality = ibuf.foptions.quality;
+  jpeg_write_marker(&cinfo, 0xe1, reinterpret_cast<JOCTET *>(neogeo), 10);
+  if (ibuf.metadata()) {
 
     /* Static storage array for the short metadata. */
     char static_text[1024];
     const size_t static_text_size = ARRAY_SIZE(static_text);
-    for (IDProperty &prop : ibuf->metadata()->data.group) {
+    for (const IDProperty &prop : ibuf.metadata()->data.group) {
       if (prop.type == IDP_STRING) {
         size_t text_len;
         if (STREQ(prop.name, "None")) {
           jpeg_write_marker(
-              cinfo, JPEG_COM, reinterpret_cast<JOCTET *> IDP_string_get(&prop), prop.len);
+              &cinfo, JPEG_COM, reinterpret_cast<JOCTET *> IDP_string_get(&prop), prop.len);
         }
 
         char *text = static_text;
@@ -674,7 +674,7 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
           text_len = MAX_LIBJPEG_MARKER_LENGTH;
         }
         /* Don't write the null byte (not expected by the JPEG format). */
-        jpeg_write_marker(cinfo, JPEG_COM, reinterpret_cast<JOCTET *>(text), uint(text_len));
+        jpeg_write_marker(&cinfo, JPEG_COM, reinterpret_cast<JOCTET *>(text), uint(text_len));
 
         /* TODO(sergey): Ideally we will try to re-use allocation as
          * much as possible. In practice, such long fields don't happen
@@ -688,26 +688,26 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
 
   /* Write ICC profile if there is one associated with the colorspace.
    * Our profiles are only valid for RGB channels. */
-  const ColorSpace *colorspace = ibuf->byte_buffer.colorspace;
-  if (colorspace && cinfo->in_color_space == JCS_RGB) {
-    const Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
+  const ColorSpace *colorspace = ibuf.byte_buffer.colorspace;
+  if (colorspace && cinfo.in_color_space == JCS_RGB) {
+    const Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(*colorspace);
     if (!icc_profile.is_empty()) {
       jpeg_write_icc_profile(
-          cinfo, reinterpret_cast<const JOCTET *>(icc_profile.data()), uint(icc_profile.size()));
+          &cinfo, reinterpret_cast<const JOCTET *>(icc_profile.data()), uint(icc_profile.size()));
     }
   }
 
   row_pointer[0] = MEM_new_array_uninitialized<std::remove_pointer_t<JSAMPROW>>(
-      size_t(cinfo->input_components) * size_t(cinfo->image_width), "jpeg row_pointer");
+      size_t(cinfo.input_components) * size_t(cinfo.image_width), "jpeg row_pointer");
 
-  const uchar *byte_data = ibuf->byte_data();
-  for (y = ibuf->y - 1; y >= 0; y--) {
-    const uchar *rect = byte_data + 4 * y * size_t(ibuf->x);
+  const uchar *byte_data = ibuf.byte_data();
+  for (y = ibuf.y - 1; y >= 0; y--) {
+    const uchar *rect = byte_data + 4 * y * size_t(ibuf.x);
     buffer = row_pointer[0];
 
-    switch (cinfo->in_color_space) {
+    switch (cinfo.in_color_space) {
       case JCS_RGB:
-        for (x = 0; x < ibuf->x; x++) {
+        for (x = 0; x < ibuf.x; x++) {
           *buffer++ = rect[0];
           *buffer++ = rect[1];
           *buffer++ = rect[2];
@@ -715,13 +715,13 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
         }
         break;
       case JCS_GRAYSCALE:
-        for (x = 0; x < ibuf->x; x++) {
+        for (x = 0; x < ibuf.x; x++) {
           *buffer++ = rect[0];
           rect += 4;
         }
         break;
       case JCS_UNKNOWN:
-        memcpy(buffer, rect, 4 * ibuf->x);
+        memcpy(buffer, rect, 4 * ibuf.x);
         break;
       /* default was missing... intentional ? */
       default:
@@ -729,10 +729,10 @@ static void write_jpeg(jpeg_compress_struct *cinfo, ImBuf *ibuf)
         break;
     }
 
-    jpeg_write_scanlines(cinfo, row_pointer, 1);
+    jpeg_write_scanlines(&cinfo, row_pointer, 1);
   }
 
-  jpeg_finish_compress(cinfo);
+  jpeg_finish_compress(&cinfo);
   MEM_delete(row_pointer[0]);
 }
 
@@ -759,51 +759,51 @@ static double jpeg_density_from_ppm(const double ppm[2],
   return error;
 }
 
-static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
+static int init_jpeg(FILE *outfile, jpeg_compress_struct &cinfo, const ImBuf &ibuf)
 {
   int quality;
 
-  quality = ibuf->foptions.quality;
+  quality = ibuf.foptions.quality;
   if (quality <= 0) {
     quality = jpeg_default_quality;
   }
   quality = std::min(quality, 100);
 
-  jpeg_create_compress(cinfo);
-  jpeg_stdio_dest(cinfo, outfile);
+  jpeg_create_compress(&cinfo);
+  jpeg_stdio_dest(&cinfo, outfile);
 
-  cinfo->image_width = ibuf->x;
-  cinfo->image_height = ibuf->y;
+  cinfo.image_width = ibuf.x;
+  cinfo.image_height = ibuf.y;
 
-  cinfo->in_color_space = JCS_RGB;
-  if (ibuf->color_mode == ImColorMode::BW) {
-    cinfo->in_color_space = JCS_GRAYSCALE;
+  cinfo.in_color_space = JCS_RGB;
+  if (ibuf.color_mode == ImColorMode::BW) {
+    cinfo.in_color_space = JCS_GRAYSCALE;
   }
-  switch (cinfo->in_color_space) {
+  switch (cinfo.in_color_space) {
     case JCS_RGB:
-      cinfo->input_components = 3;
+      cinfo.input_components = 3;
       break;
     case JCS_GRAYSCALE:
-      cinfo->input_components = 1;
+      cinfo.input_components = 1;
       break;
     case JCS_UNKNOWN:
-      cinfo->input_components = 4;
+      cinfo.input_components = 4;
       break;
     /* default was missing... intentional ? */
     default:
       /* do nothing */
       break;
   }
-  jpeg_set_defaults(cinfo);
+  jpeg_set_defaults(&cinfo);
 
   /* own settings */
 
-  cinfo->dct_method = JDCT_FLOAT;
-  jpeg_set_quality(cinfo, quality, true);
+  cinfo.dct_method = JDCT_FLOAT;
+  jpeg_set_quality(&cinfo, quality, true);
 
   /* JFIF stores the density as integers in either dots per inch or centimeter.
    * Use whichever unit rounds with the least error. */
-  if (ibuf->ppm[0] > 0.0 && ibuf->ppm[1] > 0.0) {
+  if (ibuf.ppm[0] > 0.0 && ibuf.ppm[1] > 0.0) {
     /* The JFIF unit code & the size of the unit in meters. */
     struct Unit {
       UINT8 code;
@@ -816,12 +816,12 @@ static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
     double error_best = std::numeric_limits<double>::max();
     for (const Unit &unit : units) {
       UINT16 density[2];
-      const double error_test = jpeg_density_from_ppm(ibuf->ppm, unit.scale, density);
+      const double error_test = jpeg_density_from_ppm(ibuf.ppm, unit.scale, density);
       if (error_test < error_best) {
         error_best = error_test;
-        cinfo->density_unit = unit.code;
-        cinfo->X_density = density[0];
-        cinfo->Y_density = density[1];
+        cinfo.density_unit = unit.code;
+        cinfo.X_density = density[0];
+        cinfo.Y_density = density[1];
       }
     }
   }
@@ -829,7 +829,7 @@ static int init_jpeg(FILE *outfile, jpeg_compress_struct *cinfo, ImBuf *ibuf)
   return 0;
 }
 
-static bool save_stdjpeg(const char *filepath, ImBuf *ibuf)
+static bool save_stdjpeg(const char *filepath, const ImBuf &ibuf)
 {
   FILE *outfile;
   jpeg_compress_struct _cinfo, *cinfo = &_cinfo;
@@ -853,9 +853,9 @@ static bool save_stdjpeg(const char *filepath, ImBuf *ibuf)
     return false;
   }
 
-  init_jpeg(outfile, cinfo, ibuf);
+  init_jpeg(outfile, *cinfo, ibuf);
 
-  write_jpeg(cinfo, ibuf);
+  write_jpeg(*cinfo, ibuf);
 
   fclose(outfile);
   jpeg_destroy_compress(cinfo);
@@ -863,10 +863,10 @@ static bool save_stdjpeg(const char *filepath, ImBuf *ibuf)
   return true;
 }
 
-bool imb_savejpeg(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_savejpeg(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
 
-  ibuf->flags = flags;
+  ibuf.flags = flags;
   return save_stdjpeg(filepath, ibuf);
 }
 

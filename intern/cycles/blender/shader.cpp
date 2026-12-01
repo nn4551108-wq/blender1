@@ -222,7 +222,7 @@ static SocketType::Type convert_socket_type(const blender::bNodeSocket &b_socket
 }
 
 static void set_default_value(ShaderInput &input,
-                              blender::bNodeSocket &b_sock,
+                              const blender::bNodeSocket &b_sock,
                               const blender::Main &b_data,
                               const blender::ID &b_id)
 {
@@ -1567,7 +1567,7 @@ static void add_nodes(Scene &scene,
                       const ProxyMap &proxy_input_map,
                       const ProxyMap &proxy_output_map)
 {
-  blender::bNodeTree &localtree = *blender::bke::node_tree_add_tree(
+  blender::bNodeTree &localtree = blender::bke::node_tree_add_tree(
       nullptr, (blender::StringRef(b_ntree.id.name) + " Inlined").c_str(), b_ntree.idname);
   blender::nodes::InlineShaderNodeTreeParams inline_params;
   inline_params.allow_preserving_repeat_zones = false;
@@ -1726,7 +1726,7 @@ void BlenderSync::sync_materials(blender::Depsgraph &b_depsgraph,
   ITER_BEGIN (blender::DEG_iterator_ids_begin,
               blender::DEG_iterator_ids_next,
               blender::DEG_iterator_ids_end,
-              &data,
+              data,
               blender::ID *,
               b_id)
   {
@@ -1988,7 +1988,7 @@ void BlenderSync::sync_lights(blender::Depsgraph &b_depsgraph, bool update_all, 
   ITER_BEGIN (blender::DEG_iterator_ids_begin,
               blender::DEG_iterator_ids_next,
               blender::DEG_iterator_ids_end,
-              &data,
+              data,
               blender::ID *,
               b_id)
   {

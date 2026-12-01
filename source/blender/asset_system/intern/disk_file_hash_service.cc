@@ -37,7 +37,7 @@ DiskFileHashService::~DiskFileHashService()
   release_python();
 }
 
-void DiskFileHashService::release_python()
+void DiskFileHashService::release_python() const
 {
 #ifdef WITH_PYTHON
   constexpr const char *SCRIPT = R"(
@@ -47,7 +47,7 @@ from pathlib import Path
 dfhs.release_service(Path(storage_path))
 )";
   std::unique_ptr locals = bke::idprop::create_group("locals");
-  IDP_AddToGroup(locals.get(), IDP_NewString(this->storage_path_, "storage_path"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(this->storage_path_, "storage_path"));
 
   BPY_run_string_exec_with_locals(nullptr, SCRIPT, *locals);
 #endif
@@ -71,9 +71,9 @@ _result = service.get_hash(Path(filepath), hash_algorithm)
 
   /* Local variables for the script. */
   std::unique_ptr locals = bke::idprop::create_group("locals");
-  IDP_AddToGroup(locals.get(), IDP_NewString(this->storage_path_, "storage_path"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(filepath, "filepath"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(hash_algorithm, "hash_algorithm"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(this->storage_path_, "storage_path"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(filepath, "filepath"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(hash_algorithm, "hash_algorithm"));
 
   /* Run the script. */
   std::optional<IDProperty *> idprop_optptr = BPY_run_string_exec_with_locals_return_idprop(
@@ -138,10 +138,10 @@ _result = service.file_matches(Path(filepath), hash_algorithm, hexhash, size_in_
   const int size_in_bytes_low = int(size_in_bytes & 0xFFFFFFFF);
 
   std::unique_ptr locals = bke::idprop::create_group("locals");
-  IDP_AddToGroup(locals.get(), IDP_NewString(this->storage_path_, "storage_path"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(filepath, "filepath"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(hash_algorithm, "hash_algorithm"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(hexhash, "hexhash"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(this->storage_path_, "storage_path"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(filepath, "filepath"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(hash_algorithm, "hash_algorithm"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(hexhash, "hexhash"));
   IDP_AddToGroup(locals.get(), IDP_NewInt(size_in_bytes_high, "size_in_bytes_high"));
   IDP_AddToGroup(locals.get(), IDP_NewInt(size_in_bytes_low, "size_in_bytes_low"));
 

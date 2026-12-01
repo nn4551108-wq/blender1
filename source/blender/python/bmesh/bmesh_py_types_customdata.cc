@@ -65,15 +65,15 @@ static CustomData *bpy_bm_customdata_get(BMesh *bm, char htype)
   return nullptr;
 }
 
-static CustomDataLayer *bpy_bmlayeritem_get(BPy_BMLayerItem *self)
+static CustomDataLayer *bpy_bmlayeritem_get(BPy_BMLayerItem &self)
 {
-  CustomData *data = bpy_bm_customdata_get(self->bm, self->htype);
-  const eCustomDataType real_type = bpy_bm_layer_type_is_skin(self->type) ?
+  CustomData &data = *bpy_bm_customdata_get(self.bm, self.htype);
+  const eCustomDataType real_type = bpy_bm_layer_type_is_skin(self.type) ?
                                         CD_PROP_FLOAT2 :
-                                        eCustomDataType(self->type);
-  const int index_absolute = CustomData_get_layer_index_n(data, real_type, self->index);
+                                        eCustomDataType(self.type);
+  const int index_absolute = CustomData_get_layer_index_n(data, real_type, self.index);
   if (index_absolute != -1) {
-    return &data->layers[index_absolute];
+    return &data.layers[index_absolute];
   }
 
   PyErr_SetString(PyExc_RuntimeError, "layer has become invalid");
@@ -163,7 +163,7 @@ static PyObject *bpy_bmlayeraccess_collection_get(BPy_BMLayerAccess *self, void 
 
   BPY_BM_CHECK_OBJ(self);
 
-  return BPy_BMLayerCollection_CreatePyObject(self->bm, self->htype, type);
+  return &BPy_BMLayerCollection_CreatePyObject(self->bm, self->htype, type);
 }
 
 PyDoc_STRVAR(
@@ -174,21 +174,21 @@ PyDoc_STRVAR(
     ":type: :class:`bmesh.types.BMLayerItem` | None\n");
 static PyObject *bpy_bmlayercollection_active_get(BPy_BMLayerItem *self, void * /*flag*/)
 {
-  CustomData *data;
+  const CustomData *data;
   int index;
 
   BPY_BM_CHECK_OBJ(self);
 
   data = bpy_bm_customdata_get(self->bm, self->htype);
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
   }
   else {
-    index = CustomData_get_active_layer(data, eCustomDataType(self->type)); /* type relative */
+    index = CustomData_get_active_layer(*data, eCustomDataType(self->type)); /* type relative */
   }
 
   if (index != -1) {
-    return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+    return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
   }
 
   Py_RETURN_NONE;
@@ -219,11 +219,11 @@ PyDoc_STRVAR(
     ":type: str\n");
 static PyObject *bpy_bmlayeritem_name_get(BPy_BMLayerItem *self, void * /*flag*/)
 {
-  CustomDataLayer *layer;
+  const CustomDataLayer *layer;
 
   BPY_BM_CHECK_OBJ(self);
 
-  layer = bpy_bmlayeritem_get(self);
+  layer = bpy_bmlayeritem_get(*self);
   if (layer) {
     return PyUnicode_FromString(layer->name);
   }
@@ -456,7 +456,7 @@ PyDoc_STRVAR(
 static PyObject *bpy_bmlayeritem_copy_from(BPy_BMLayerItem *self, BPy_BMLayerItem *value)
 {
   const char *error_prefix = "layer.copy_from(...)";
-  CustomData *data;
+  const CustomData *data;
 
   if (!BPy_BMLayerItem_Check(value)) {
     PyErr_Format(PyExc_TypeError,
@@ -480,14 +480,14 @@ static PyObject *bpy_bmlayeritem_copy_from(BPy_BMLayerItem *self, BPy_BMLayerIte
 
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
-  if ((bpy_bmlayeritem_get(self) == nullptr) || (bpy_bmlayeritem_get(value) == nullptr)) {
+  if ((bpy_bmlayeritem_get(*self) == nullptr) || (bpy_bmlayeritem_get(*value) == nullptr)) {
     return nullptr;
   }
 
   const eCustomDataType real_type = bpy_bm_layer_type_is_skin(self->type) ?
                                         CD_PROP_FLOAT2 :
                                         eCustomDataType(self->type);
-  BM_data_layer_copy(self->bm, data, real_type, value->index, self->index);
+  BM_data_layer_copy(*self->bm, data, real_type, value->index, self->index);
 
   Py_RETURN_NONE;
 }
@@ -512,35 +512,35 @@ static PyObject *bpy_bmlayercollection_verify(BPy_BMLayerCollection *self)
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
     if (index == -1) {
       /* Because adding CustomData layers to a bmesh will invalidate any existing pointers
        * in Python objects we can't lazily add the associated boolean layers later on. */
-      BM_data_layer_add_named(self->bm, data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
-      BM_data_layer_add_named(self->bm, data, CD_PROP_BOOL, bpy_bm_layer_skin_root_name);
-      BM_data_layer_add_named(self->bm, data, CD_PROP_BOOL, bpy_bm_layer_skin_loose_name);
-      index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+      BM_data_layer_add_named(*self->bm, *data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+      BM_data_layer_add_named(*self->bm, *data, CD_PROP_BOOL, bpy_bm_layer_skin_root_name);
+      BM_data_layer_add_named(*self->bm, *data, CD_PROP_BOOL, bpy_bm_layer_skin_loose_name);
+      index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
     }
     BLI_assert(index != -1);
-    return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+    return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
   }
 
-  index = CustomData_get_active_layer(data, eCustomDataType(self->type)); /* type relative */
+  index = CustomData_get_active_layer(*data, eCustomDataType(self->type)); /* type relative */
 
   if (index == -1) {
-    BM_data_layer_add(self->bm, data, self->type);
+    BM_data_layer_add(*self->bm, *data, self->type);
     index = 0;
   }
   if (self->type == CD_PROP_FLOAT2 && self->htype == BM_LOOP) {
     /* Because adding CustomData layers to a bmesh will invalidate any existing pointers
      * in Py objects we can't lazily add the associated bool layers. So add them all right
      * now. */
-    BM_uv_map_attr_pin_ensure_for_all_layers(self->bm);
+    BM_uv_map_attr_pin_ensure_for_all_layers(*self->bm);
   }
 
   BLI_assert(index >= 0);
 
-  return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+  return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
 }
 
 PyDoc_STRVAR(
@@ -574,44 +574,44 @@ static PyObject *bpy_bmlayercollection_new(BPy_BMLayerCollection *self, PyObject
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    if (CustomData_has_layer_named(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name)) {
+    if (CustomData_has_layer_named(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name)) {
       PyErr_SetString(PyExc_ValueError, "layers.new(): is a singleton, use verify() instead");
       return nullptr;
     }
     /* The name is reserved; user-supplied names are not supported for this composite type. */
-    BM_data_layer_add_named(self->bm, data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
-    BM_data_layer_add_named(self->bm, data, CD_PROP_BOOL, bpy_bm_layer_skin_root_name);
-    BM_data_layer_add_named(self->bm, data, CD_PROP_BOOL, bpy_bm_layer_skin_loose_name);
-    index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    BM_data_layer_add_named(*self->bm, *data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    BM_data_layer_add_named(*self->bm, *data, CD_PROP_BOOL, bpy_bm_layer_skin_root_name);
+    BM_data_layer_add_named(*self->bm, *data, CD_PROP_BOOL, bpy_bm_layer_skin_loose_name);
+    index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
     BLI_assert(index != -1);
-    return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+    return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
   }
 
   if (CustomData_layertype_is_singleton(eCustomDataType(self->type)) &&
-      CustomData_has_layer(data, eCustomDataType(self->type)))
+      CustomData_has_layer(*data, eCustomDataType(self->type)))
   {
     PyErr_SetString(PyExc_ValueError, "layers.new(): is a singleton, use verify() instead");
     return nullptr;
   }
 
   if (name) {
-    BM_data_layer_add_named(self->bm, data, self->type, name);
+    BM_data_layer_add_named(*self->bm, *data, self->type, name);
   }
   else {
-    BM_data_layer_add(self->bm, data, self->type);
+    BM_data_layer_add(*self->bm, *data, self->type);
   }
 
   if (self->type == CD_PROP_FLOAT2 && self->htype == BM_LOOP) {
     /* Because adding CustomData layers to a bmesh will invalidate any existing pointers
      * in Py objects we can't lazily add the associated bool layers. So add them all right
      * now. */
-    BM_uv_map_attr_pin_ensure_for_all_layers(self->bm);
+    BM_uv_map_attr_pin_ensure_for_all_layers(*self->bm);
   }
 
-  index = CustomData_number_of_layers(data, eCustomDataType(self->type)) - 1;
+  index = CustomData_number_of_layers(*data, eCustomDataType(self->type)) - 1;
   BLI_assert(index >= 0);
 
-  return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+  return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
 }
 
 PyDoc_STRVAR(
@@ -645,12 +645,12 @@ static PyObject *bpy_bmlayercollection_remove(BPy_BMLayerCollection *self, BPy_B
 
   data = bpy_bm_customdata_get(self->bm, self->htype);
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    BM_data_layer_free_n(self->bm, data, CD_PROP_FLOAT2, value->index);
-    BM_data_layer_free_named(self->bm, data, bpy_bm_layer_skin_root_name);
-    BM_data_layer_free_named(self->bm, data, bpy_bm_layer_skin_loose_name);
+    BM_data_layer_free_n(*self->bm, *data, CD_PROP_FLOAT2, value->index);
+    BM_data_layer_free_named(self->bm, *data, bpy_bm_layer_skin_root_name);
+    BM_data_layer_free_named(self->bm, *data, bpy_bm_layer_skin_loose_name);
   }
   else {
-    BM_data_layer_free_n(self->bm, data, self->type, value->index);
+    BM_data_layer_free_n(*self->bm, *data, self->type, value->index);
   }
 
   Py_RETURN_NONE;
@@ -671,7 +671,7 @@ static PyObject *bpy_bmlayercollection_keys(BPy_BMLayerCollection *self)
   PyObject *ret;
   PyObject *item;
   int index;
-  CustomData *data;
+  const CustomData *data;
   int tot, i;
 
   BPY_BM_CHECK_OBJ(self);
@@ -679,7 +679,7 @@ static PyObject *bpy_bmlayercollection_keys(BPy_BMLayerCollection *self)
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    if (!CustomData_has_layer_named(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name)) {
+    if (!CustomData_has_layer_named(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name)) {
       return PyList_New(0);
     }
     ret = PyList_New(1);
@@ -688,9 +688,9 @@ static PyObject *bpy_bmlayercollection_keys(BPy_BMLayerCollection *self)
   }
 
   /* Absolute, but no need to make relative. */
-  index = CustomData_get_layer_index(data, eCustomDataType(self->type));
+  index = CustomData_get_layer_index(*data, eCustomDataType(self->type));
 
-  tot = (index != -1) ? CustomData_number_of_layers(data, eCustomDataType(self->type)) : 0;
+  tot = (index != -1) ? CustomData_number_of_layers(*data, eCustomDataType(self->type)) : 0;
 
   ret = PyList_New(tot);
 
@@ -717,7 +717,7 @@ static PyObject *bpy_bmlayercollection_items(BPy_BMLayerCollection *self)
   PyObject *ret;
   PyObject *item;
   int index;
-  CustomData *data;
+  const CustomData *data;
   int tot, i;
 
   BPY_BM_CHECK_OBJ(self);
@@ -725,7 +725,7 @@ static PyObject *bpy_bmlayercollection_items(BPy_BMLayerCollection *self)
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
     if (index == -1) {
       return PyList_New(0);
     }
@@ -733,13 +733,13 @@ static PyObject *bpy_bmlayercollection_items(BPy_BMLayerCollection *self)
     item = PyTuple_New(2);
     PyTuple_SET_ITEMS(item,
                       PyUnicode_FromString(bpy_bm_layer_skin_radius_name),
-                      BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index));
+                      &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index));
     PyList_SET_ITEM(ret, 0, item);
     return ret;
   }
 
-  index = CustomData_get_layer_index(data, eCustomDataType(self->type));
-  tot = (index != -1) ? CustomData_number_of_layers(data, eCustomDataType(self->type)) : 0;
+  index = CustomData_get_layer_index(*data, eCustomDataType(self->type));
+  tot = (index != -1) ? CustomData_number_of_layers(*data, eCustomDataType(self->type)) : 0;
 
   ret = PyList_New(tot);
 
@@ -747,7 +747,7 @@ static PyObject *bpy_bmlayercollection_items(BPy_BMLayerCollection *self)
     item = PyTuple_New(2);
     PyTuple_SET_ITEMS(item,
                       PyUnicode_FromString(data->layers[index].name),
-                      BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, i));
+                      &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, i));
     PyList_SET_ITEM(ret, i++, item);
   }
 
@@ -769,7 +769,7 @@ static PyObject *bpy_bmlayercollection_values(BPy_BMLayerCollection *self)
   PyObject *ret;
   PyObject *item;
   int index;
-  CustomData *data;
+  const CustomData *data;
   int tot, i;
 
   BPY_BM_CHECK_OBJ(self);
@@ -777,23 +777,23 @@ static PyObject *bpy_bmlayercollection_values(BPy_BMLayerCollection *self)
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    index = CustomData_get_named_layer(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
+    index = CustomData_get_named_layer(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
     if (index == -1) {
       return PyList_New(0);
     }
     ret = PyList_New(1);
     PyList_SET_ITEM(
-        ret, 0, BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index));
+        ret, 0, &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index));
     return ret;
   }
 
-  index = CustomData_get_layer_index(data, eCustomDataType(self->type));
-  tot = (index != -1) ? CustomData_number_of_layers(data, eCustomDataType(self->type)) : 0;
+  index = CustomData_get_layer_index(*data, eCustomDataType(self->type));
+  tot = (index != -1) ? CustomData_number_of_layers(*data, eCustomDataType(self->type)) : 0;
 
   ret = PyList_New(tot);
 
   for (i = 0; tot-- > 0; index++) {
-    item = BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, i);
+    item = &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, i);
     PyList_SET_ITEM(ret, i++, item);
   }
 
@@ -833,21 +833,22 @@ static PyObject *bpy_bmlayercollection_get(BPy_BMLayerCollection *self, PyObject
     return nullptr;
   }
 
-  CustomData *data;
+  const CustomData *data;
   int index;
 
   data = bpy_bm_customdata_get(self->bm, self->htype);
   if (bpy_bm_layer_type_is_skin(self->type)) {
     index = STREQ(key, bpy_bm_layer_skin_radius_name) ?
-                CustomData_get_named_layer(data, CD_PROP_FLOAT2, key) :
+                CustomData_get_named_layer(*data, CD_PROP_FLOAT2, key) :
                 -1;
   }
   else {
-    index = CustomData_get_named_layer(data, eCustomDataType(self->type), key); /* type relative */
+    index = CustomData_get_named_layer(
+        *data, eCustomDataType(self->type), key); /* type relative */
   }
 
   if (index != -1) {
-    return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+    return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
   }
 
   return Py_NewRef(def);
@@ -917,23 +918,24 @@ static PyMethodDef bpy_bmelemseq_methods[] = {
 
 static Py_ssize_t bpy_bmlayercollection_length(BPy_BMLayerCollection *self)
 {
-  CustomData *data;
+  const CustomData *data;
 
   BPY_BM_CHECK_INT(self);
 
   data = bpy_bm_customdata_get(self->bm, self->htype);
 
   if (bpy_bm_layer_type_is_skin(self->type)) {
-    return CustomData_has_layer_named(data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name) ? 1 : 0;
+    return CustomData_has_layer_named(*data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name) ? 1 :
+                                                                                              0;
   }
 
-  return CustomData_number_of_layers(data, eCustomDataType(self->type));
+  return CustomData_number_of_layers(*data, eCustomDataType(self->type));
 }
 
 static PyObject *bpy_bmlayercollection_subscript_str(BPy_BMLayerCollection *self,
                                                      const char *keyname)
 {
-  CustomData *data;
+  const CustomData *data;
   int index;
 
   BPY_BM_CHECK_OBJ(self);
@@ -941,16 +943,16 @@ static PyObject *bpy_bmlayercollection_subscript_str(BPy_BMLayerCollection *self
   data = bpy_bm_customdata_get(self->bm, self->htype);
   if (bpy_bm_layer_type_is_skin(self->type)) {
     index = STREQ(keyname, bpy_bm_layer_skin_radius_name) ?
-                CustomData_get_named_layer(data, CD_PROP_FLOAT2, keyname) :
+                CustomData_get_named_layer(*data, CD_PROP_FLOAT2, keyname) :
                 -1;
   }
   else {
     index = CustomData_get_named_layer(
-        data, eCustomDataType(self->type), keyname); /* type relative */
+        *data, eCustomDataType(self->type), keyname); /* type relative */
   }
 
   if (index != -1) {
-    return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+    return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
   }
 
   PyErr_Format(PyExc_KeyError, "BMLayerCollection[key]: key \"%.200s\" not found", keyname);
@@ -971,13 +973,13 @@ static PyObject *bpy_bmlayercollection_subscript_int(BPy_BMLayerCollection *self
   if (keynum >= 0) {
     if (keynum < len) {
       if (bpy_bm_layer_type_is_skin(self->type)) {
-        CustomData *data = bpy_bm_customdata_get(self->bm, self->htype);
+        const CustomData &data = *bpy_bm_customdata_get(self->bm, self->htype);
         const int index = CustomData_get_named_layer(
             data, CD_PROP_FLOAT2, bpy_bm_layer_skin_radius_name);
         BLI_assert(index != -1);
-        return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
+        return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, index);
       }
-      return BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, keynum);
+      return &BPy_BMLayerItem_CreatePyObject(self->bm, self->htype, self->type, keynum);
     }
   }
 
@@ -1022,27 +1024,27 @@ static PyObject *bpy_bmlayercollection_subscript(BPy_BMLayerCollection *self, Py
     return bpy_bmlayercollection_subscript_int(self, i);
   }
   if (PySlice_Check(key)) {
-    PySliceObject *key_slice = reinterpret_cast<PySliceObject *>(key);
+    PySliceObject &key_slice = *reinterpret_cast<PySliceObject *>(key);
     Py_ssize_t step = 1;
 
-    if (key_slice->step != Py_None && !_PyEval_SliceIndex(key_slice->step, &step)) {
+    if (key_slice.step != Py_None && !_PyEval_SliceIndex(key_slice.step, &step)) {
       return nullptr;
     }
     if (step != 1) {
       PyErr_SetString(PyExc_TypeError, "BMLayerCollection[slice]: slice steps not supported");
       return nullptr;
     }
-    if (key_slice->start == Py_None && key_slice->stop == Py_None) {
+    if (key_slice.start == Py_None && key_slice.stop == Py_None) {
       return bpy_bmlayercollection_subscript_slice(self, 0, PY_SSIZE_T_MAX);
     }
 
     Py_ssize_t start = 0, stop = PY_SSIZE_T_MAX;
 
     /* avoid PySlice_GetIndicesEx because it needs to know the length ahead of time. */
-    if (key_slice->start != Py_None && !_PyEval_SliceIndex(key_slice->start, &start)) {
+    if (key_slice.start != Py_None && !_PyEval_SliceIndex(key_slice.start, &start)) {
       return nullptr;
     }
-    if (key_slice->stop != Py_None && !_PyEval_SliceIndex(key_slice->stop, &stop)) {
+    if (key_slice.stop != Py_None && !_PyEval_SliceIndex(key_slice.stop, &stop)) {
       return nullptr;
     }
 
@@ -1073,7 +1075,7 @@ static PyObject *bpy_bmlayercollection_subscript(BPy_BMLayerCollection *self, Py
 static int bpy_bmlayercollection_contains(BPy_BMLayerCollection *self, PyObject *value)
 {
   const char *keyname = PyUnicode_AsUTF8(value);
-  CustomData *data;
+  const CustomData *data;
   int index;
 
   BPY_BM_CHECK_INT(self);
@@ -1086,11 +1088,11 @@ static int bpy_bmlayercollection_contains(BPy_BMLayerCollection *self, PyObject 
   data = bpy_bm_customdata_get(self->bm, self->htype);
   if (bpy_bm_layer_type_is_skin(self->type)) {
     index = STREQ(keyname, bpy_bm_layer_skin_radius_name) ?
-                CustomData_get_named_layer_index(data, CD_PROP_FLOAT2, keyname) :
+                CustomData_get_named_layer_index(*data, CD_PROP_FLOAT2, keyname) :
                 -1;
   }
   else {
-    index = CustomData_get_named_layer_index(data, eCustomDataType(self->type), keyname);
+    index = CustomData_get_named_layer_index(*data, eCustomDataType(self->type), keyname);
   }
 
   return (index != -1) ? 1 : 0;
@@ -1192,23 +1194,23 @@ PyObject *BPy_BMLayerAccess_CreatePyObject(BMesh *bm, const char htype)
   return reinterpret_cast<PyObject *>(self);
 }
 
-PyObject *BPy_BMLayerCollection_CreatePyObject(BMesh *bm, const char htype, int type)
+PyObject &BPy_BMLayerCollection_CreatePyObject(BMesh *bm, const char htype, int type)
 {
-  BPy_BMLayerCollection *self = PyObject_New(BPy_BMLayerCollection, &BPy_BMLayerCollection_Type);
-  self->bm = bm;
-  self->htype = htype;
-  self->type = type;
-  return reinterpret_cast<PyObject *>(self);
+  BPy_BMLayerCollection &self = *PyObject_New(BPy_BMLayerCollection, &BPy_BMLayerCollection_Type);
+  self.bm = bm;
+  self.htype = htype;
+  self.type = type;
+  return reinterpret_cast<PyObject &>(self);
 }
 
-PyObject *BPy_BMLayerItem_CreatePyObject(BMesh *bm, const char htype, int type, int index)
+PyObject &BPy_BMLayerItem_CreatePyObject(BMesh *bm, const char htype, int type, int index)
 {
-  BPy_BMLayerItem *self = PyObject_New(BPy_BMLayerItem, &BPy_BMLayerItem_Type);
-  self->bm = bm;
-  self->htype = htype;
-  self->type = type;
-  self->index = index;
-  return reinterpret_cast<PyObject *>(self);
+  BPy_BMLayerItem &self = *PyObject_New(BPy_BMLayerItem, &BPy_BMLayerItem_Type);
+  self.bm = bm;
+  self.htype = htype;
+  self.type = type;
+  self.index = index;
+  return reinterpret_cast<PyObject &>(self);
 }
 
 void BPy_BM_init_types_customdata()
@@ -1287,18 +1289,18 @@ void BPy_BM_init_types_customdata()
 /**
  * helper function for get/set, nullptr return means the error is set
  */
-static void *bpy_bmlayeritem_ptr_get(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
+static void *bpy_bmlayeritem_ptr_get(BPy_BMElem &py_ele, BPy_BMLayerItem *py_layer)
 {
   void *value;
-  BMElem *ele = py_ele->ele;
-  CustomData *data;
+  BMElem *ele = py_ele.ele;
+  const CustomData *data;
 
   /* error checking */
   if (!BPy_BMLayerItem_Check(py_layer)) [[unlikely]] {
     PyErr_SetString(PyExc_AttributeError, "BMElem[key]: invalid key, must be a BMLayerItem");
     return nullptr;
   }
-  if (py_ele->bm != py_layer->bm) [[unlikely]] {
+  if (py_ele.bm != py_layer->bm) [[unlikely]] {
     PyErr_SetString(PyExc_ValueError, "BMElem[layer]: layer is from another mesh");
     return nullptr;
   }
@@ -1316,7 +1318,7 @@ static void *bpy_bmlayeritem_ptr_get(BPy_BMElem *py_ele, BPy_BMLayerItem *py_lay
   const eCustomDataType real_type = bpy_bm_layer_type_is_skin(py_layer->type) ?
                                         CD_PROP_FLOAT2 :
                                         eCustomDataType(py_layer->type);
-  value = CustomData_bmesh_get_n(data, ele->head.data, real_type, py_layer->index);
+  value = CustomData_bmesh_get_n(*data, ele->head.data, real_type, py_layer->index);
 
   if (value == nullptr) [[unlikely]] {
     /* this should be fairly unlikely but possible if layers move about after we get them */
@@ -1327,7 +1329,7 @@ static void *bpy_bmlayeritem_ptr_get(BPy_BMElem *py_ele, BPy_BMLayerItem *py_lay
   return value;
 }
 
-PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
+PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem &py_ele, BPy_BMLayerItem *py_layer)
 {
   void *value = bpy_bmlayeritem_ptr_get(py_ele, py_layer);
   PyObject *ret;
@@ -1338,7 +1340,7 @@ PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
 
   switch (py_layer->type) {
     case CD_MDEFORMVERT: {
-      ret = BPy_BMDeformVert_CreatePyObject(static_cast<MDeformVert *>(value));
+      ret = &BPy_BMDeformVert_CreatePyObject(*static_cast<MDeformVert *>(value));
       break;
     }
     case CD_PROP_FLOAT: {
@@ -1362,17 +1364,17 @@ PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
       break;
     }
     case CD_PROP_STRING: {
-      MStringProperty *mstring = static_cast<MStringProperty *>(value);
-      ret = PyBytes_FromStringAndSize(mstring->s, mstring->s_len);
+      const MStringProperty &mstring = *static_cast<MStringProperty *>(value);
+      ret = PyBytes_FromStringAndSize(mstring.s, mstring.s_len);
       break;
     }
     case CD_PROP_FLOAT2: {
-      if (py_ele->bm != py_layer->bm) [[unlikely]] {
+      if (py_ele.bm != py_layer->bm) [[unlikely]] {
         PyErr_SetString(PyExc_ValueError, "BMElem[layer]: layer is from another mesh");
         return nullptr;
       }
-      ret = BPy_BMLoopUV_CreatePyObject(
-          py_ele->bm, reinterpret_cast<BMLoop *>(py_ele->ele), py_layer->index);
+      ret = &BPy_BMLoopUV_CreatePyObject(
+          *py_ele.bm, reinterpret_cast<BMLoop *>(py_ele.ele), py_layer->index);
       break;
     }
     case CD_PROP_BYTE_COLOR: {
@@ -1384,7 +1386,7 @@ PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
       break;
     }
     case BPY_BM_LAYER_TYPE_SKIN: {
-      ret = BPy_BMVertSkin_CreatePyObject(py_ele->bm, reinterpret_cast<BMVert *>(py_ele->ele));
+      ret = &BPy_BMVertSkin_CreatePyObject(*py_ele.bm, reinterpret_cast<BMVert *>(py_ele.ele));
       break;
     }
     default: {
@@ -1397,7 +1399,7 @@ PyObject *BPy_BMLayerItem_GetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer)
   return ret;
 }
 
-int BPy_BMLayerItem_SetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer, PyObject *py_value)
+int BPy_BMLayerItem_SetItem(BPy_BMElem &py_ele, BPy_BMLayerItem *py_layer, PyObject *py_value)
 {
   int ret = 0;
   void *value = bpy_bmlayeritem_ptr_get(py_ele, py_layer);
@@ -1408,7 +1410,7 @@ int BPy_BMLayerItem_SetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer, PyObj
 
   switch (py_layer->type) {
     case CD_MDEFORMVERT: {
-      ret = BPy_BMDeformVert_AssignPyObject(static_cast<MDeformVert *>(value), py_value);
+      ret = BPy_BMDeformVert_AssignPyObject(*static_cast<MDeformVert *>(value), py_value);
       break;
     }
     case CD_PROP_FLOAT: {
@@ -1462,7 +1464,7 @@ int BPy_BMLayerItem_SetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer, PyObj
       break;
     }
     case CD_PROP_STRING: {
-      MStringProperty *mstring = static_cast<MStringProperty *>(value);
+      MStringProperty &mstring = *static_cast<MStringProperty *>(value);
       char *tmp_val;
       Py_ssize_t tmp_val_len;
       if (PyBytes_AsStringAndSize(py_value, &tmp_val, &tmp_val_len) == -1) [[unlikely]] {
@@ -1470,25 +1472,25 @@ int BPy_BMLayerItem_SetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer, PyObj
         ret = -1;
       }
       else {
-        tmp_val_len = std::min<ulong>(tmp_val_len, sizeof(mstring->s));
-        memcpy(mstring->s, tmp_val, tmp_val_len);
-        mstring->s_len = tmp_val_len;
+        tmp_val_len = std::min<ulong>(tmp_val_len, sizeof(mstring.s));
+        memcpy(mstring.s, tmp_val, tmp_val_len);
+        mstring.s_len = tmp_val_len;
       }
       break;
     }
     case CD_PROP_FLOAT2: {
-      if (py_ele->bm != py_layer->bm) [[unlikely]] {
+      if (py_ele.bm != py_layer->bm) [[unlikely]] {
         PyErr_SetString(PyExc_ValueError, "BMElem[layer]: layer is from another mesh");
         ret = -1;
       }
       else {
         ret = BPy_BMLoopUV_AssignPyObject(
-            py_ele->bm, reinterpret_cast<BMLoop *>(py_ele->ele), py_value);
+            py_ele.bm, reinterpret_cast<BMLoop *>(py_ele.ele), py_value);
       }
       break;
     }
     case CD_PROP_BYTE_COLOR: {
-      ret = BPy_BMLoopColor_AssignPyObject(static_cast<MLoopCol *>(value), py_value);
+      ret = BPy_BMLoopColor_AssignPyObject(*static_cast<MLoopCol *>(value), py_value);
       break;
     }
     case CD_SHAPEKEY: {
@@ -1505,7 +1507,7 @@ int BPy_BMLayerItem_SetItem(BPy_BMElem *py_ele, BPy_BMLayerItem *py_layer, PyObj
     }
     case BPY_BM_LAYER_TYPE_SKIN: {
       ret = BPy_BMVertSkin_AssignPyObject(
-          py_ele->bm, reinterpret_cast<BMVert *>(py_ele->ele), py_value);
+          py_ele.bm, reinterpret_cast<BMVert *>(py_ele.ele), py_value);
       break;
     }
     default: {

@@ -319,7 +319,7 @@ static void read_shared_array(BlendDataReader &reader,
                               void **data,
                               const ImplicitSharingInfo **sharing_info)
 {
-  *sharing_info = BLO_read_shared(&reader, data, [&]() -> const ImplicitSharingInfo * {
+  *sharing_info = BLO_read_shared(reader, data, [&]() -> const ImplicitSharingInfo * {
     read_array_data(reader, dna_attr_type, size, data);
     if (*data == nullptr) {
       return nullptr;
@@ -338,11 +338,11 @@ static std::optional<GList> read_attr_data(BlendDataReader &reader,
   const CPPType &cpp_type = attribute_type_to_cpp_type(AttrType(dna_attr_type));
   switch (dna_storage_type) {
     case int8_t(AttrStorageType::Array): {
-      BLO_read_struct(&reader, AttributeArray, &dna_attr.data);
-      auto *dna_data = static_cast<blender::AttributeArray *>(dna_attr.data);
+      BLO_read_struct(reader, AttributeArray, &dna_attr.data);
+      auto &dna_data = *static_cast<blender::AttributeArray *>(dna_attr.data);
       dna_attr.data = nullptr;
-      BLI_SCOPED_DEFER([&]() { MEM_delete(dna_data); });
-      auto &data = *dna_data;
+      BLI_SCOPED_DEFER([&]() { MEM_delete(&dna_data); });
+      auto &data = dna_data;
       read_shared_array(reader, dna_attr_type, data.size, &data.data, &data.sharing_info);
       if (data.size != 0 && !data.data) {
         return std::nullopt;
@@ -355,11 +355,11 @@ static std::optional<GList> read_attr_data(BlendDataReader &reader,
       return GList(cpp_type, std::move(array_data), data.size);
     }
     case int8_t(AttrStorageType::Single): {
-      BLO_read_struct(&reader, AttributeSingle, &dna_attr.data);
-      auto *dna_data = static_cast<blender::AttributeSingle *>(dna_attr.data);
+      BLO_read_struct(reader, AttributeSingle, &dna_attr.data);
+      auto &dna_data = *static_cast<blender::AttributeSingle *>(dna_attr.data);
       dna_attr.data = nullptr;
-      BLI_SCOPED_DEFER([&]() { MEM_delete(dna_data); });
-      auto &data = *dna_data;
+      BLI_SCOPED_DEFER([&]() { MEM_delete(&dna_data); });
+      auto &data = dna_data;
       read_shared_array(reader, dna_attr_type, 1, &data.data, &data.sharing_info);
       if (!data.data) {
         return std::nullopt;
@@ -558,7 +558,7 @@ void attribute_storage_blend_write_prepare(AttributeStorage &data,
         const CPPType &cpp_type = attr.data().cpp_type();
         const GPointer value(cpp_type, data->value);
         const int domain_size = get_domain_size(attr.domain());
-        auto &array_data = write_data.scope.construct<GList::ArrayData>(
+        const auto &array_data = write_data.scope.construct<GList::ArrayData>(
             GList::ArrayData::ForValue(value, domain_size));
 
         auto &array_dna = create_dna_array(array_data, domain_size);
@@ -592,8 +592,8 @@ static void write_shared_array(BlendWriter &writer,
   });
 }
 
-AttributeStorage::BlendWriteData::BlendWriteData(BlendWriter *writer, ResourceScope &scope)
-    : writer(writer), scope(scope), attributes(scope.construct<Vector<blender::Attribute, 16>>())
+AttributeStorage::BlendWriteData::BlendWriteData(BlendWriter &writer, ResourceScope &scope)
+    : writer(&writer), scope(scope), attributes(scope.construct<Vector<blender::Attribute, 16>>())
 {
 }
 
@@ -612,21 +612,22 @@ void AttributeStorage::blend_write(BlendWriter &writer,
     writer.write_string(attr_dna.name);
     switch (AttrStorageType(attr_dna.storage_type)) {
       case AttrStorageType::Single: {
-        blender::AttributeSingle *single_dna = static_cast<blender::AttributeSingle *>(
+        const blender::AttributeSingle &single_dna = *static_cast<blender::AttributeSingle *>(
             attr_dna.data);
         write_shared_array(
-            writer, AttrType(attr_dna.data_type), single_dna->data, 1, single_dna->sharing_info);
-        writer.write_struct(single_dna);
+            writer, AttrType(attr_dna.data_type), single_dna.data, 1, single_dna.sharing_info);
+        writer.write_struct(&single_dna);
         break;
       }
       case AttrStorageType::Array: {
-        blender::AttributeArray *array_dna = static_cast<blender::AttributeArray *>(attr_dna.data);
+        const blender::AttributeArray &array_dna = *static_cast<blender::AttributeArray *>(
+            attr_dna.data);
         write_shared_array(writer,
                            AttrType(attr_dna.data_type),
-                           array_dna->data,
-                           array_dna->size,
-                           array_dna->sharing_info);
-        writer.write_struct(array_dna);
+                           array_dna.data,
+                           array_dna.size,
+                           array_dna.sharing_info);
+        writer.write_struct(&array_dna);
         break;
       }
     }
@@ -636,7 +637,8 @@ void AttributeStorage::blend_write(BlendWriter &writer,
   this->dna_attributes_num = 0;
 }
 
-void AttributeStorage::foreach_working_space_color(const IDTypeForeachColorFunctionCallback &fn)
+void AttributeStorage::foreach_working_space_color(
+    const IDTypeForeachColorFunctionCallback &fn) const
 {
   for (const std::unique_ptr<Attribute> &attribute : this->runtime->attributes) {
     if (attribute->data_type() == bke::AttrType::ColorFloat) {

@@ -653,7 +653,7 @@ Vector Rotation::Inverse(const Vector& v) const {
     );
 }
 
-void Rotation::setValue(float* oglmat)
+void Rotation::setValue(const float* oglmat)
 {
     data[0] = *oglmat++; data[3] = *oglmat++; data[6] = *oglmat++; oglmat++;
     data[1] = *oglmat++; data[4] = *oglmat++; data[7] = *oglmat++; oglmat++;
@@ -721,7 +721,7 @@ Frame Frame::Identity() {
 }
 
 
-void Frame::setValue(float* oglmat)
+void Frame::setValue(const float* oglmat)
 {
 	M.setValue(oglmat);
 	p.data[0] = oglmat[12];
@@ -737,7 +737,7 @@ void Frame::getValue(float* oglmat) const
 	oglmat[14] = (float)p.data[2];
 }
 
-void Vector::Set2DPlane(const Frame& F_someframe_XY,const Vector2& v_XY)
+void Vector::Set2DPlane(const Frame& F_someframe_XY,const Vector2& v_XY) const
 // a 3D vector where the 2D vector v is put in the XY plane of the frame
 // F_someframe_XY.
 {
@@ -766,12 +766,12 @@ IMETHOD Vector2::Vector2(double x,double y)
         data[0]=x;data[1]=y;
 }
 
-IMETHOD Vector2::Vector2(double* xy)
+IMETHOD Vector2::Vector2(const double* xy)
 {
         data[0]=xy[0];data[1]=xy[1];
 }
 
-IMETHOD Vector2::Vector2(float* xy)
+IMETHOD Vector2::Vector2(const float* xy)
 {
         data[0]=xy[0];data[1]=xy[1];
 }
@@ -968,7 +968,7 @@ IMETHOD Frame2 operator *(const Frame2& lhs,const Frame2& rhs)
     return Frame2(lhs.M*rhs.M,lhs.M*rhs.p+lhs.p);
 }
 
-IMETHOD Vector2 Frame2::operator *(const Vector2 & arg)
+IMETHOD Vector2 Frame2::operator *(const Vector2 & arg) const
 {
     return M*arg+p;
 }

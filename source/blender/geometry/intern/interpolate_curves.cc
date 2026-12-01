@@ -280,7 +280,7 @@ static AttributesForInterpolation retrieve_attribute_spans(const Span<StringRef>
                                                            const CurvesGeometry &src_from_curves,
                                                            const CurvesGeometry &src_to_curves,
                                                            const bke::AttrDomain domain,
-                                                           CurvesGeometry &dst_curves)
+                                                           const CurvesGeometry &dst_curves)
 {
   AttributesForInterpolation result;
 
@@ -321,7 +321,9 @@ static AttributesForInterpolation retrieve_attribute_spans(const Span<StringRef>
  * Gather a set of all generic attribute IDs to copy to the result curves.
  */
 static AttributesForInterpolation gather_point_attributes_to_interpolate(
-    const CurvesGeometry &from_curves, const CurvesGeometry &to_curves, CurvesGeometry &dst_curves)
+    const CurvesGeometry &from_curves,
+    const CurvesGeometry &to_curves,
+    const CurvesGeometry &dst_curves)
 {
   VectorSet<StringRef> names;
   auto add_attribute = [&](const bke::AttributeIter &iter) {
@@ -357,7 +359,9 @@ static AttributesForInterpolation gather_point_attributes_to_interpolate(
  * Gather a set of all generic attribute IDs to copy to the result curves.
  */
 static AttributesForInterpolation gather_curve_attributes_to_interpolate(
-    const CurvesGeometry &from_curves, const CurvesGeometry &to_curves, CurvesGeometry &dst_curves)
+    const CurvesGeometry &from_curves,
+    const CurvesGeometry &to_curves,
+    const CurvesGeometry &dst_curves)
 {
   VectorSet<StringRef> names;
   auto add_attribute = [&](const bke::AttributeIter &iter) {

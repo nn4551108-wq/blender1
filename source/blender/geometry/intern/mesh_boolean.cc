@@ -221,7 +221,7 @@ static void calc_corner_interpolation(const Mesh &output_mesh,
 
 void interpolate_corner_attributes(bke::MutableAttributeAccessor output_attrs,
                                    const bke::AttributeAccessor input_attrs,
-                                   Mesh *output_mesh,
+                                   const Mesh &output_mesh,
                                    const Mesh *input_mesh,
                                    const Span<int> out_to_in_corner_map,
                                    const Span<int> out_to_in_face_map)
@@ -252,7 +252,7 @@ void interpolate_corner_attributes(bke::MutableAttributeAccessor output_attrs,
     if (!interp) {
       interp.emplace();
       calc_corner_interpolation(
-          *output_mesh, *input_mesh, out_to_in_corner_map, out_to_in_face_map, *interp);
+          output_mesh, *input_mesh, out_to_in_corner_map, out_to_in_face_map, *interp);
     }
 
     if (bke::GSpanAttributeWriter dst = output_attrs.lookup_or_add_for_write_only_span(
@@ -477,13 +477,13 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
                                             Span<float4x4> transforms,
                                             Span<Array<short>> material_remaps,
                                             meshintersect::IMeshArena &arena,
-                                            MeshesToIMeshInfo *r_info)
+                                            MeshesToIMeshInfo &r_info)
 {
   int nmeshes = meshes.size();
   BLI_assert(nmeshes > 0);
-  r_info->meshes = meshes;
-  const int totvert = r_info->mesh_offsets.vert_offsets.total_size();
-  const int faces_num = r_info->mesh_offsets.face_offsets.total_size();
+  r_info.meshes = meshes;
+  const int totvert = r_info.mesh_offsets.vert_offsets.total_size();
+  const int faces_num = r_info.mesh_offsets.face_offsets.total_size();
 
   /* Estimate the number of vertices and faces in the boolean output,
    * so that the memory arena can reserve some space. It is OK if these
@@ -491,11 +491,11 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
   const int estimate_num_outv = 3 * totvert;
   const int estimate_num_outf = 4 * faces_num;
   arena.reserve(estimate_num_outv, estimate_num_outf);
-  r_info->mesh_to_imesh_vert.reinitialize(totvert);
-  r_info->mesh_to_imesh_face.reinitialize(faces_num);
-  r_info->to_target_transform.reinitialize(nmeshes);
-  r_info->has_negative_transform.reinitialize(nmeshes);
-  r_info->material_remaps = material_remaps;
+  r_info.mesh_to_imesh_vert.reinitialize(totvert);
+  r_info.mesh_to_imesh_face.reinitialize(faces_num);
+  r_info.to_target_transform.reinitialize(nmeshes);
+  r_info.has_negative_transform.reinitialize(nmeshes);
+  r_info.material_remaps = material_remaps;
   int v = 0;
   int e = 0;
   int f = 0;
@@ -517,29 +517,29 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
    * When making `Face`s, we also put in the original indices for edges that
    * make up the polygons using the same scheme. */
   for (int mi : meshes.index_range()) {
-    const Mesh *mesh = meshes[mi];
+    const Mesh &mesh = *meshes[mi];
     /* Get matrix that transforms a coordinate in meshes[mi]'s local space
      * to the target space. */
-    r_info->to_target_transform[mi] = transforms.is_empty() ? float4x4::identity() :
-                                                              clean_transform(transforms[mi]);
-    r_info->has_negative_transform[mi] = math::is_negative(r_info->to_target_transform[mi]);
+    r_info.to_target_transform[mi] = transforms.is_empty() ? float4x4::identity() :
+                                                             clean_transform(transforms[mi]);
+    r_info.has_negative_transform[mi] = math::is_negative(r_info.to_target_transform[mi]);
 
     /* All meshes 1 and up will be transformed into the local space of operand 0.
      * Historical behavior of the modifier has been to flip the faces of any meshes
      * that would have a negative transform if you do that. */
-    bool need_face_flip = r_info->has_negative_transform[mi] != r_info->has_negative_transform[0];
+    bool need_face_flip = r_info.has_negative_transform[mi] != r_info.has_negative_transform[0];
 
-    Vector<meshintersect::Vert *> verts(mesh->verts_num);
-    const Span<float3> vert_positions = mesh->vert_positions();
-    const OffsetIndices faces = mesh->faces();
-    const Span<int> corner_verts = mesh->corner_verts();
-    const Span<int> corner_edges = mesh->corner_edges();
+    Vector<meshintersect::Vert *> verts(mesh.verts_num);
+    const Span<float3> vert_positions = mesh.vert_positions();
+    const OffsetIndices faces = mesh.faces();
+    const Span<int> corner_verts = mesh.corner_verts();
+    const Span<int> corner_edges = mesh.corner_edges();
 
     /* Allocate verts
      * Skip the matrix multiplication for each point when there is no transform for a mesh,
      * for example when the first mesh is already in the target space. (Note the logic
      * directly above, which uses an identity matrix with an empty input transform). */
-    if (transforms.is_empty() || r_info->to_target_transform[mi] == float4x4::identity()) {
+    if (transforms.is_empty() || r_info.to_target_transform[mi] == float4x4::identity()) {
       threading::parallel_for(vert_positions.index_range(), 2048, [&](IndexRange range) {
         for (int i : range) {
           float3 co = clean_float3(vert_positions[i]);
@@ -552,7 +552,7 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
     else {
       threading::parallel_for(vert_positions.index_range(), 2048, [&](IndexRange range) {
         for (int i : range) {
-          float3 co = math::transform_point(r_info->to_target_transform[mi],
+          float3 co = math::transform_point(r_info.to_target_transform[mi],
                                             clean_float3(vert_positions[i]));
           mpq3 mco = mpq3(co.x, co.y, co.z);
           double3 dco(mco[0].get_d(), mco[1].get_d(), mco[2].get_d());
@@ -561,7 +561,7 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
       });
     }
     for (int i : vert_positions.index_range()) {
-      r_info->mesh_to_imesh_vert[v] = arena.add_or_find_vert(verts[i]);
+      r_info.mesh_to_imesh_vert[v] = arena.add_or_find_vert(verts[i]);
       ++v;
     }
 
@@ -572,8 +572,8 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
       face_edge_orig.resize(flen);
       for (int i = 0; i < flen; ++i) {
         const int corner_i = face[i];
-        int mverti = r_info->mesh_offsets.vert_offsets[mi][corner_verts[corner_i]];
-        const meshintersect::Vert *fv = r_info->mesh_to_imesh_vert[mverti];
+        int mverti = r_info.mesh_offsets.vert_offsets[mi][corner_verts[corner_i]];
+        const meshintersect::Vert *fv = r_info.mesh_to_imesh_vert[mverti];
         if (need_face_flip) {
           face_vert[flen - i - 1] = fv;
           int iedge = i < flen - 1 ? flen - i - 2 : flen - 1;
@@ -584,12 +584,12 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
           face_edge_orig[i] = e + corner_edges[corner_i];
         }
       }
-      r_info->mesh_to_imesh_face[f] = arena.add_face(face_vert, f, face_edge_orig);
+      r_info.mesh_to_imesh_face[f] = arena.add_face(face_vert, f, face_edge_orig);
       ++f;
     }
-    e += mesh->edges_num;
+    e += mesh.edges_num;
   }
-  return meshintersect::IMesh(r_info->mesh_to_imesh_face);
+  return meshintersect::IMesh(r_info.mesh_to_imesh_face);
 }
 
 /**
@@ -602,18 +602,18 @@ static meshintersect::IMesh meshes_to_imesh(Span<const Mesh *> meshes,
  * For now, we only try to do this if `face` and `orig_face` have the same size.
  * Return the number of non-null MLoops filled in.
  */
-static int fill_orig_loops(const meshintersect::Face *f,
+static int fill_orig_loops(const meshintersect::Face &f,
                            const IndexRange orig_face,
                            const Span<int> orig_corner_verts,
                            int orig_me_index,
-                           MeshesToIMeshInfo &mim,
+                           const MeshesToIMeshInfo &mim,
                            MutableSpan<int> r_orig_loops)
 {
   r_orig_loops.fill(-1);
   const IndexRange orig_mesh_verts_range = mim.mesh_offsets.vert_offsets[orig_me_index];
 
   int orig_mplen = orig_face.size();
-  if (f->size() != orig_mplen) {
+  if (f.size() != orig_mplen) {
     return 0;
   }
   BLI_assert(r_orig_loops.size() == orig_mplen);
@@ -623,7 +623,7 @@ static int fill_orig_loops(const meshintersect::Face *f,
    * This may miss some cases of partial alignment, but that's OK since discovering
    * aligned loops is only an optimization to avoid some re-interpolation.
    */
-  int first_orig_v = f->vert[0]->orig;
+  int first_orig_v = f.vert[0]->orig;
   if (first_orig_v == meshintersect::NO_INDEX) {
     return 0;
   }
@@ -647,7 +647,7 @@ static int fill_orig_loops(const meshintersect::Face *f,
   for (int mp_loop_index = 0; mp_loop_index < orig_mplen; ++mp_loop_index) {
     int orig_mp_loop_index = (mp_loop_index + offset) % orig_mplen;
     const int vert_i = orig_corner_verts[orig_face.start() + orig_mp_loop_index];
-    int fv_orig = f->vert[mp_loop_index]->orig;
+    int fv_orig = f.vert[mp_loop_index]->orig;
     if (fv_orig != meshintersect::NO_INDEX) {
       if (!orig_mesh_verts_range.contains(fv_orig)) {
         fv_orig = meshintersect::NO_INDEX;
@@ -656,7 +656,7 @@ static int fill_orig_loops(const meshintersect::Face *f,
     if (vert_i == fv_orig) {
       const int vert_next =
           orig_corner_verts[orig_face.start() + ((orig_mp_loop_index + 1) % orig_mplen)];
-      int fvnext_orig = f->vert[(mp_loop_index + 1) % orig_mplen]->orig;
+      int fvnext_orig = f.vert[(mp_loop_index + 1) % orig_mplen]->orig;
       if (fvnext_orig != meshintersect::NO_INDEX) {
         if (!orig_mesh_verts_range.contains(fvnext_orig)) {
           fvnext_orig = meshintersect::NO_INDEX;
@@ -674,28 +674,28 @@ static int fill_orig_loops(const meshintersect::Face *f,
 /* For the loops of `face`, see if the face is unchanged from `orig_face`, and if so,
  * copy the Loop attributes from corresponding loops to corresponding loops.
  * Otherwise, interpolate the Loop attributes in the face `orig_face`. */
-static void copy_or_interp_loop_attributes(const meshintersect::IMesh *im,
-                                           Mesh *dest_mesh,
+static void copy_or_interp_loop_attributes(const meshintersect::IMesh &im,
+                                           const Mesh &dest_mesh,
                                            const Span<int> dst_to_src_face_map,
-                                           MeshesToIMeshInfo &mim)
+                                           const MeshesToIMeshInfo &mim)
 {
   const OffsetIndices<int> src_faces = mim.joined_mesh->faces();
   const Span<int> orig_corner_verts = mim.joined_mesh->corner_verts();
-  const OffsetIndices<int> dst_faces = dest_mesh->faces();
+  const OffsetIndices<int> dst_faces = dest_mesh.faces();
 
   Array<int> dst_to_src_corner_map(dst_faces.total_size());
   for (const int face : dst_faces.index_range()) {
-    const meshintersect::Face *f = im->face(face);
-    const int mesh_index = mesh_id_for_face(f->orig, mim.mesh_offsets);
+    const meshintersect::Face &f = *im.face(face);
+    const int mesh_index = mesh_id_for_face(f.orig, mim.mesh_offsets);
     fill_orig_loops(f,
-                    src_faces[f->orig],
+                    src_faces[f.orig],
                     orig_corner_verts,
                     mesh_index,
                     mim,
                     dst_to_src_corner_map.as_mutable_span().slice(dst_faces[face]));
   }
 
-  interpolate_corner_attributes(dest_mesh->attributes_for_write(),
+  interpolate_corner_attributes(dest_mesh.attributes_for_write(),
                                 mim.joined_mesh->attributes(),
                                 dest_mesh,
                                 mim.joined_mesh,
@@ -741,29 +741,29 @@ static void gather_attributes_with_check(const bke::AttributeAccessor src_attrib
  * Convert the output IMesh im to a Blender Mesh,
  * using the information in mim to get all the attributes right.
  */
-static Mesh *imesh_to_mesh(meshintersect::IMesh *im, MeshesToIMeshInfo &mim)
+static Mesh &imesh_to_mesh(meshintersect::IMesh &im, const MeshesToIMeshInfo &mim)
 {
   constexpr int dbg_level = 0;
 
-  im->populate_vert();
-  int out_totvert = im->vert_size();
-  int out_faces_num = im->face_size();
+  im.populate_vert();
+  int out_totvert = im.vert_size();
+  int out_faces_num = im.face_size();
   int out_totloop = 0;
-  for (const meshintersect::Face *f : im->faces()) {
+  for (const meshintersect::Face *f : im.faces()) {
     out_totloop += f->size();
   }
   /* Will calculate edges later. */
-  Mesh *result = BKE_mesh_new_nomain(out_totvert, 0, out_faces_num, out_totloop);
-  BKE_mesh_copy_parameters_for_eval(result, mim.joined_mesh);
-  bke::MutableAttributeAccessor dst_attributes = result->attributes_for_write();
+  Mesh &result = BKE_mesh_new_nomain(out_totvert, 0, out_faces_num, out_totloop);
+  BKE_mesh_copy_parameters_for_eval(result, *mim.joined_mesh);
+  bke::MutableAttributeAccessor dst_attributes = result.attributes_for_write();
 
   static_assert(meshintersect::NO_INDEX == -1);
 
   /* Set the vertex coordinate values and other data. */
-  MutableSpan<float3> positions = result->vert_positions_for_write();
-  threading::parallel_for(im->vert_index_range(), 4096, [&](const IndexRange range) {
+  MutableSpan<float3> positions = result.vert_positions_for_write();
+  threading::parallel_for(im.vert_index_range(), 4096, [&](const IndexRange range) {
     for (const int vert : range) {
-      const meshintersect::Vert *v = im->vert(vert);
+      const meshintersect::Vert *v = im.vert(vert);
       copy_v3fl_v3db(positions[vert], v->co);
     }
   });
@@ -772,7 +772,7 @@ static Mesh *imesh_to_mesh(meshintersect::IMesh *im, MeshesToIMeshInfo &mim)
     Array<int> dst_to_src_vert(out_totvert);
     threading::parallel_for(positions.index_range(), 4096, [&](const IndexRange range) {
       for (const int vert : range) {
-        const meshintersect::Vert *v = im->vert(vert);
+        const meshintersect::Vert *v = im.vert(vert);
         dst_to_src_vert[vert] = v->orig;
       }
     });
@@ -787,31 +787,31 @@ static Mesh *imesh_to_mesh(meshintersect::IMesh *im, MeshesToIMeshInfo &mim)
   {
     OffsetIndices<int> dst_faces;
     if (out_faces_num != 0) {
-      MutableSpan<int> face_offsets = result->face_offsets_for_write();
-      threading::parallel_for(im->face_index_range(), 4096, [&](const IndexRange range) {
+      MutableSpan<int> face_offsets = result.face_offsets_for_write();
+      threading::parallel_for(im.face_index_range(), 4096, [&](const IndexRange range) {
         for (const int face : range) {
-          const meshintersect::Face *f = im->face(face);
+          const meshintersect::Face *f = im.face(face);
           face_offsets[face] = f->size();
         }
       });
       dst_faces = offset_indices::accumulate_counts_to_offsets(face_offsets);
     }
 
-    MutableSpan<int> dst_corner_verts = result->corner_verts_for_write();
-    threading::parallel_for(im->face_index_range(), 4096, [&](const IndexRange range) {
+    MutableSpan<int> dst_corner_verts = result.corner_verts_for_write();
+    threading::parallel_for(im.face_index_range(), 4096, [&](const IndexRange range) {
       for (const int face : range) {
-        const meshintersect::Face *f = im->face(face);
+        const meshintersect::Face *f = im.face(face);
         MutableSpan<int> face_verts = dst_corner_verts.slice(dst_faces[face]);
         for (const int i : face_verts.index_range()) {
-          face_verts[i] = im->lookup_vert(f->vert[i]);
+          face_verts[i] = im.lookup_vert(f->vert[i]);
         }
       }
     });
 
     Array<int> dst_to_src_face(out_faces_num);
-    threading::parallel_for(im->face_index_range(), 4096, [&](const IndexRange range) {
+    threading::parallel_for(im.face_index_range(), 4096, [&](const IndexRange range) {
       for (const int face : range) {
-        const meshintersect::Face *f = im->face(face);
+        const meshintersect::Face *f = im.face(face);
         dst_to_src_face[face] = f->orig;
       }
     });
@@ -839,18 +839,18 @@ static Mesh *imesh_to_mesh(meshintersect::IMesh *im, MeshesToIMeshInfo &mim)
     copy_or_interp_loop_attributes(im, result, dst_to_src_face, mim);
   }
 
-  bke::mesh_calc_edges(*result, false, false);
+  bke::mesh_calc_edges(result, false, false);
 
   {
-    Array<int> dst_to_src_edge(result->edges_num, -1);
-    const OffsetIndices dst_polys = result->faces();
-    const Span<int> dst_corner_edges = result->corner_edges();
-    for (int fi : im->face_index_range()) {
-      const meshintersect::Face *f = im->face(fi);
+    Array<int> dst_to_src_edge(result.edges_num, -1);
+    const OffsetIndices dst_polys = result.faces();
+    const Span<int> dst_corner_edges = result.corner_edges();
+    for (int fi : im.face_index_range()) {
+      const meshintersect::Face &f = *im.face(fi);
       const IndexRange face = dst_polys[fi];
-      for (int j : f->index_range()) {
-        if (f->edge_orig[j] != meshintersect::NO_INDEX) {
-          dst_to_src_edge[dst_corner_edges[face[j]]] = f->edge_orig[j];
+      for (int j : f.index_range()) {
+        if (f.edge_orig[j] != meshintersect::NO_INDEX) {
+          dst_to_src_edge[dst_corner_edges[face[j]]] = f.edge_orig[j];
         }
       }
     }
@@ -863,7 +863,7 @@ static Mesh *imesh_to_mesh(meshintersect::IMesh *im, MeshesToIMeshInfo &mim)
   }
 
   if (dbg_level > 0) {
-    bke::mesh_validate(*result, true);
+    bke::mesh_validate(result, true);
   }
   return result;
 }
@@ -909,21 +909,21 @@ static Mesh *mesh_boolean_mesh_arr(Span<const Mesh *> meshes,
   MeshesToIMeshInfo mim(meshes);
   mim.joined_mesh = joined_mesh;
   meshintersect::IMeshArena arena;
-  meshintersect::IMesh m_in = meshes_to_imesh(meshes, transforms, material_remaps, arena, &mim);
+  meshintersect::IMesh m_in = meshes_to_imesh(meshes, transforms, material_remaps, arena, mim);
   const auto shape_fn = [&](int f) { return mesh_id_for_face(f, mim.mesh_offsets); };
   meshintersect::IMesh m_out = boolean_mesh(
-      m_in, boolean_mode, meshes.size(), shape_fn, use_self, hole_tolerant, nullptr, &arena);
+      m_in, boolean_mode, meshes.size(), shape_fn, use_self, hole_tolerant, nullptr, arena);
   if (dbg_level > 0) {
     std::cout << m_out;
     write_obj_mesh(m_out, "m_out");
   }
 
-  Mesh *result = imesh_to_mesh(&m_out, mim);
+  Mesh &result = imesh_to_mesh(m_out, mim);
 
   /* Store intersecting edge indices. */
   if (r_intersecting_edges != nullptr) {
-    const OffsetIndices faces = result->faces();
-    const Span<int> corner_edges = result->corner_edges();
+    const OffsetIndices faces = result.faces();
+    const Span<int> corner_edges = result.corner_edges();
     for (int fi : m_out.face_index_range()) {
       const meshintersect::Face &face = *m_out.face(fi);
       const IndexRange mesh_face = faces[fi];
@@ -936,7 +936,7 @@ static Mesh *mesh_boolean_mesh_arr(Span<const Mesh *> meshes,
     }
   }
 
-  return result;
+  return &result;
 }
 
 #endif  // WITH_GMP
@@ -954,7 +954,7 @@ static Mesh *mesh_boolean_mesh_arr(Span<const Mesh *> meshes,
  * Function use to say what operand a face is part of, based on the `BM_FACE_TAG`
  * which is set in `bm_mesh_create`.
  */
-static int face_boolean_operand(BMFace *f, void * /*user_data*/)
+static int face_boolean_operand(const BMFace *f, const void * /*user_data*/)
 {
   return BM_elem_flag_test(f, BM_FACE_TAG) ? 0 : 1;
 }
@@ -975,7 +975,7 @@ static int face_boolean_operand(BMFace *f, void * /*user_data*/)
  * that single mesh to BMesh. Issues with that include needing
  * to apply the transforms and material remaps.
  */
-static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
+static BMesh &mesh_bm_concat(Span<const Mesh *> meshes,
                              Span<float4x4> transforms,
                              Span<Array<short>> material_remaps,
                              Array<std::array<BMLoop *, 3>> &r_looptris)
@@ -1010,7 +1010,7 @@ static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
   }
 
   BMeshCreateParams bmesh_create_params{};
-  BMesh *bm = BM_mesh_create(&allocsize, &bmesh_create_params);
+  BMesh &bm = BM_mesh_create(allocsize, bmesh_create_params);
 
   BM_mesh_copy_init_customdata_from_mesh_array(
       bm, const_cast<const Mesh **>(meshes.begin()), meshes_num, &allocsize);
@@ -1025,17 +1025,17 @@ static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
   faces_end[0] = meshes[0]->faces_num;
   for (const int i : meshes.index_range()) {
     /* Append meshes[i] elements and data to bm. */
-    BM_mesh_bm_from_me(bm, meshes[i], &bmesh_from_mesh_params);
+    BM_mesh_bm_from_me(&bm, meshes[i], &bmesh_from_mesh_params);
     if (i > 0) {
       verts_end[i] = verts_end[i - 1] + meshes[i]->verts_num;
       faces_end[i] = faces_end[i - 1] + meshes[i]->faces_num;
       if (is_flip[i]) {
         /* Need to flip face normals to match that of mesh[0]. */
-        const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+        const int cd_loop_mdisp_offset = CustomData_get_offset(bm.ldata, CD_MDISPS);
         BM_mesh_elem_table_ensure(bm, BM_FACE);
         for (int j = faces_end[i - 1]; j < faces_end[i]; j++) {
-          BMFace *efa = bm->ftable[j];
-          BM_face_normal_flip_ex(bm, efa, cd_loop_mdisp_offset, true);
+          BMFace *efa = bm.ftable[j];
+          BM_face_normal_flip_ex(&bm, efa, cd_loop_mdisp_offset, true);
         }
       }
     }
@@ -1043,7 +1043,7 @@ static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
 
   /* Make a triangulation of all polys before transforming vertices
    * so we can use the original normals. */
-  const int looptris_tot = poly_to_tri_count(bm->totface, bm->totloop);
+  const int looptris_tot = poly_to_tri_count(bm.totface, bm.totloop);
   r_looptris.reinitialize(looptris_tot);
   BM_mesh_calc_tessellation_beauty(bm, r_looptris);
 
@@ -1052,7 +1052,7 @@ static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
   BMVert *eve;
   int i = 0;
   int mesh_index = 0;
-  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
     copy_v3_v3(eve->co, math::transform_point(transforms[mesh_index], float3(eve->co)));
     ++i;
     if (i == verts_end[mesh_index]) {
@@ -1065,7 +1065,7 @@ static BMesh *mesh_bm_concat(Span<const Mesh *> meshes,
   BMFace *efa;
   i = 0;
   mesh_index = 0;
-  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, &bm, BM_FACES_OF_MESH) {
     copy_v3_v3(efa->no, math::transform_direction(transforms[mesh_index], float3(efa->no)));
     if (is_negative_transform[mesh_index]) {
       negate_v3(efa->no);
@@ -1113,7 +1113,7 @@ static Mesh *mesh_boolean_float(Span<const Mesh *> meshes,
                                 Span<float4x4> transforms,
                                 Span<Array<short>> material_remaps,
                                 const int boolean_mode,
-                                Vector<int> * /*r_intersecting_edges*/)
+                                const Vector<int> * /*r_intersecting_edges*/)
 {
   BLI_assert(meshes.size() == transforms.size() || transforms.size() == 0);
   BLI_assert(material_remaps.size() == 0 || material_remaps.size() == meshes.size());
@@ -1129,8 +1129,8 @@ static Mesh *mesh_boolean_float(Span<const Mesh *> meshes,
 
   Array<std::array<BMLoop *, 3>> looptris;
   if (meshes.size() == 2) {
-    BMesh *bm = mesh_bm_concat(meshes, transforms, material_remaps, looptris);
-    BM_mesh_intersect(bm,
+    BMesh &bm = mesh_bm_concat(meshes, transforms, material_remaps, looptris);
+    BM_mesh_intersect(&bm,
                       looptris,
                       face_boolean_operand,
                       nullptr,
@@ -1142,7 +1142,7 @@ static Mesh *mesh_boolean_float(Span<const Mesh *> meshes,
                       false,
                       boolean_mode,
                       1e-6f);
-    Mesh *result = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, meshes[0]);
+    Mesh *result = &BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, *meshes[0]);
     BM_mesh_free(bm);
     return result;
   }
@@ -1153,8 +1153,8 @@ static Mesh *mesh_boolean_float(Span<const Mesh *> meshes,
   Array<Array<short>> two_remaps = {material_remaps[0], material_remaps[1]};
   Mesh *prev_result_mesh = nullptr;
   for (const int i : meshes.index_range().drop_back(1)) {
-    BMesh *bm = mesh_bm_concat(two_meshes, two_transforms, two_remaps, looptris);
-    BM_mesh_intersect(bm,
+    BMesh &bm = mesh_bm_concat(two_meshes, two_transforms, two_remaps, looptris);
+    BM_mesh_intersect(&bm,
                       looptris,
                       face_boolean_operand,
                       nullptr,
@@ -1166,7 +1166,7 @@ static Mesh *mesh_boolean_float(Span<const Mesh *> meshes,
                       false,
                       boolean_mode,
                       1e-6f);
-    Mesh *result_i_mesh = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, meshes[0]);
+    Mesh *result_i_mesh = &BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, *meshes[0]);
     BM_mesh_free(bm);
     if (prev_result_mesh != nullptr) {
       /* Except in the first iteration, two_meshes[0] holds the intermediate
@@ -1235,7 +1235,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
                    BooleanOpParameters op_params,
                    Solver solver,
                    Vector<int> *r_intersecting_edges,
-                   BooleanError *r_error)
+                   BooleanError &r_error)
 {
   Mesh *ans = nullptr;
 #ifdef BENCHMARK_TIME
@@ -1243,7 +1243,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
 #endif
   switch (solver) {
     case Solver::Float:
-      r_error->type = BooleanErrorType::NoError;
+      r_error.type = BooleanErrorType::NoError;
       ans = mesh_boolean_float(meshes,
                                transforms,
                                material_remaps,
@@ -1252,7 +1252,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
       break;
     case Solver::MeshArr:
 #ifdef WITH_GMP
-      r_error->type = BooleanErrorType::NoError;
+      r_error.type = BooleanErrorType::NoError;
       ans = mesh_boolean_mesh_arr(meshes,
                                   transforms,
                                   material_remaps,
@@ -1261,7 +1261,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
                                   operation_to_mesh_arr_mode(op_params.boolean_mode),
                                   r_intersecting_edges);
 #else
-      r_error->type = BooleanErrorType::SolverNotAvailable;
+      r_error.type = BooleanErrorType::SolverNotAvailable;
 #endif
       break;
     case Solver::Manifold:
@@ -1269,7 +1269,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
       ans = mesh_boolean_manifold(
           meshes, transforms, material_remaps, op_params, r_intersecting_edges, r_error);
 #else
-      r_error->type = BooleanErrorType::SolverNotAvailable;
+      r_error.type = BooleanErrorType::SolverNotAvailable;
 #endif
       break;
     default:

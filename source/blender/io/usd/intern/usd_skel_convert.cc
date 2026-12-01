@@ -119,10 +119,10 @@ void import_skeleton_curves(Main *bmain,
   const size_t num_samples = samples.size();
 
   /* Create the action on the armature. */
-  bAction *act = animrig::id_action_ensure(bmain, &arm_obj->id);
-  BKE_id_rename(*bmain, act->id, anim_query.GetPrim().GetName().GetText());
+  bAction &act = *animrig::id_action_ensure(bmain, &arm_obj->id);
+  BKE_id_rename(*bmain, act.id, anim_query.GetPrim().GetName().GetText());
 
-  animrig::Channelbag &channelbag = animrig::action_channelbag_ensure(*act, arm_obj->id);
+  animrig::Channelbag &channelbag = animrig::action_channelbag_ensure(act, arm_obj->id);
 
   /* Get the joint paths. */
   const pxr::VtTokenArray joint_order = skel_query.GetJointOrder();
@@ -277,7 +277,7 @@ void import_skeleton_curves(Main *bmain,
           break;
         }
         if (FCurve *fcu = fcurves[k]) {
-          set_fcurve_sample(fcu, bezt_index, frame, t[j]);
+          set_fcurve_sample(*fcu, bezt_index, frame, t[j]);
         }
       }
 
@@ -289,10 +289,10 @@ void import_skeleton_curves(Main *bmain,
         }
         if (FCurve *fcu = fcurves[k]) {
           if (j == 0) {
-            set_fcurve_sample(fcu, bezt_index, frame, re);
+            set_fcurve_sample(*fcu, bezt_index, frame, re);
           }
           else {
-            set_fcurve_sample(fcu, bezt_index, frame, im[j - 1]);
+            set_fcurve_sample(*fcu, bezt_index, frame, im[j - 1]);
           }
         }
       }
@@ -304,7 +304,7 @@ void import_skeleton_curves(Main *bmain,
           break;
         }
         if (FCurve *fcu = fcurves[k]) {
-          set_fcurve_sample(fcu, bezt_index, frame, s[j]);
+          set_fcurve_sample(*fcu, bezt_index, frame, s[j]);
         }
       }
     }
@@ -437,14 +437,14 @@ void import_blendshapes(Main *bmain,
   Mesh *mesh = id_cast<Mesh *>(mesh_obj->data);
 
   /* Insert key to source mesh. */
-  Key *key = BKE_key_add(bmain, id_cast<ID *>(mesh));
-  key->type = KEY_RELATIVE;
+  Key &key = BKE_key_add(bmain, *id_cast<ID *>(mesh));
+  key.type = KEY_RELATIVE;
 
-  mesh->key = key;
+  mesh->key = &key;
 
   /* Insert basis key. */
-  KeyBlock *kb = BKE_keyblock_add(key, "Basis");
-  BKE_keyblock_convert_from_mesh(mesh, key, kb);
+  KeyBlock *kb = &BKE_keyblock_add(key, "Basis");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, *kb);
 
   /* Keep track of the shape-keys we're adding,
    * for validation when creating curves later. */
@@ -488,8 +488,8 @@ void import_blendshapes(Main *bmain,
     shapekey_names.add(blendshapes[i]);
 
     /* Add the key block. */
-    kb = BKE_keyblock_add(key, blendshapes[i].GetString().c_str());
-    BKE_keyblock_convert_from_mesh(mesh, key, kb);
+    kb = &BKE_keyblock_add(key, blendshapes[i].GetString().c_str());
+    BKE_keyblock_convert_from_mesh(*mesh, &key, *kb);
     if (!kb->data) {
       /* Nothing to do. This can happen if the mesh has no vertices. */
       continue;
@@ -613,8 +613,8 @@ void import_blendshapes(Main *bmain,
   }
 
   /* Create the animation and curves. */
-  bAction *act = animrig::id_action_ensure(bmain, &key->id);
-  animrig::Channelbag &channelbag = animrig::action_channelbag_ensure(*act, key->id);
+  bAction &act = *animrig::id_action_ensure(bmain, &key.id);
+  animrig::Channelbag &channelbag = animrig::action_channelbag_ensure(act, key.id);
 
   Set<pxr::TfToken> processed_shapes;
   Vector<FCurve *> curves;
@@ -665,7 +665,7 @@ void import_blendshapes(Main *bmain,
     Span<float> weights = Span(usd_weights.cdata(), usd_weights.size());
     for (int wi = 0; wi < weights.size(); ++wi) {
       if (curves[wi] != nullptr) {
-        set_fcurve_sample(curves[wi], bezt_index, frame, weights[wi]);
+        set_fcurve_sample(*curves[wi], bezt_index, frame, weights[wi]);
       }
     }
 
@@ -707,7 +707,7 @@ static void set_rest_pose(Main *bmain,
         continue;
       }
 
-      bPoseChannel *pchan = BKE_pose_channel_find_name(arm_obj->pose, name->c_str());
+      bPoseChannel &pchan = *BKE_pose_channel_find_name(arm_obj->pose, name->c_str());
 
       pxr::GfMatrix4d xf = rest_xforms.AsConst()[i];
       pxr::GfMatrix4d bind_xf = bind_xforms[i];
@@ -778,7 +778,7 @@ void import_skeleton(Main *bmain,
     return;
   }
 
-  bArmature *arm = id_cast<bArmature *>(arm_obj->data);
+  bArmature &arm = *id_cast<bArmature *>(arm_obj->data);
 
   /* Set the armature to edit mode when creating the bones. */
   ED_armature_to_edit(arm);
@@ -795,7 +795,7 @@ void import_skeleton(Main *bmain,
   for (const pxr::TfToken &joint : joint_order) {
     pxr::SdfPath bone_path(joint);
     const std::string &bone_name = bone_path.GetName();
-    EditBone *bone = ED_armature_ebone_add(arm, bone_name.c_str());
+    EditBone *bone = &ED_armature_ebone_add(arm, bone_name.c_str());
     if (!bone) {
       BKE_reportf(reports,
                   RPT_WARNING,
@@ -871,7 +871,7 @@ void import_skeleton(Main *bmain,
     copy_v3_v3(ebone->head, head.data());
     copy_v3_v3(ebone->tail, tail.data());
 
-    ED_armature_ebone_from_mat4(ebone, mat4);
+    ED_armature_ebone_from_mat4(*ebone, mat4);
 
     if (mat.GetDeterminant() < 0.0) {
       negative_determinant = true;
@@ -929,12 +929,12 @@ void import_skeleton(Main *bmain,
 
     Span<float> bone_lengths = Span(blender_bone_lengths.cdata(), blender_bone_lengths.size());
     for (size_t i = 0; i < num_joints; ++i) {
-      EditBone *bone = edit_bones[i];
-      pxr::GfVec3f head(bone->head);
-      pxr::GfVec3f tail(bone->tail);
+      EditBone &bone = *edit_bones[i];
+      pxr::GfVec3f head(bone.head);
+      pxr::GfVec3f tail(bone.tail);
 
       tail = head + (tail - head).GetNormalized() * bone_lengths[i];
-      copy_v3_v3(bone->tail, tail.data());
+      copy_v3_v3(bone.tail, tail.data());
     }
   }
   else {
@@ -956,7 +956,7 @@ void import_skeleton(Main *bmain,
 
       pxr::GfVec3f avg_child_head(0);
       for (int j : child_bones[i]) {
-        EditBone *child = edit_bones[j];
+        const EditBone *child = edit_bones[j];
         if (!child) {
           continue;
         }
@@ -1003,11 +1003,17 @@ void import_skeleton(Main *bmain,
   }
 
   /* Get out of edit mode. */
-  ED_armature_from_edit(bmain, arm);
+  ED_armature_from_edit(*bmain, &arm);
   ED_armature_edit_free(arm);
 
-  set_rest_pose(
-      bmain, arm_obj, arm, bind_xforms, joint_order, joint_to_bone_map, skel_topology, skel_query);
+  set_rest_pose(bmain,
+                arm_obj,
+                &arm,
+                bind_xforms,
+                joint_order,
+                joint_to_bone_map,
+                skel_topology,
+                skel_query);
 
   if (import_anim && valid_skeleton) {
     import_skeleton_curves(bmain, arm_obj, skel_query, joint_to_bone_map, reports);
@@ -1096,7 +1102,7 @@ void import_mesh_skel_bindings(Object *mesh_obj, const pxr::UsdPrim &prim, Repor
     return;
   }
 
-  Mesh *mesh = id_cast<Mesh *>(mesh_obj->data);
+  const Mesh *mesh = id_cast<Mesh *>(mesh_obj->data);
 
   const pxr::TfToken interp = joint_weights_primvar.GetInterpolation();
 
@@ -1159,10 +1165,10 @@ void import_mesh_skel_bindings(Object *mesh_obj, const pxr::UsdPrim &prim, Repor
   }
 
   /* Add the armature modifier, if one doesn't exist. */
-  if (!BKE_modifiers_findby_type(mesh_obj, eModifierType_Armature)) {
-    ModifierData *md = BKE_modifier_new(eModifierType_Armature);
-    BLI_addtail(&mesh_obj->modifiers, md);
-    BKE_modifiers_persistent_uid_init(*mesh_obj, *md);
+  if (!BKE_modifiers_findby_type(*mesh_obj, eModifierType_Armature)) {
+    ModifierData &md = BKE_modifier_new(eModifierType_Armature);
+    BLI_addtail(&mesh_obj->modifiers, &md);
+    BKE_modifiers_persistent_uid_init(*mesh_obj, md);
   }
 
   /* Create a deform group per joint. */
@@ -1192,8 +1198,8 @@ void import_mesh_skel_bindings(Object *mesh_obj, const pxr::UsdPrim &prim, Repor
         continue;
       }
       const int joint_idx = joint_indices.AsConst()[k];
-      if (bDeformGroup *def_grp = joint_def_grps[joint_idx]) {
-        ed::object::vgroup_vert_add(mesh_obj, def_grp, i, w, WEIGHT_REPLACE);
+      if (const bDeformGroup *def_grp = joint_def_grps[joint_idx]) {
+        ed::object::vgroup_vert_add(*mesh_obj, def_grp, i, w, WEIGHT_REPLACE);
       }
     }
   }

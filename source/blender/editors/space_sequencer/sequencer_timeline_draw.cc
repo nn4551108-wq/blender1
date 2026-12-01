@@ -90,21 +90,21 @@ constexpr int MUTE_ALPHA = 120;
 constexpr float ICON_SIZE = 12.0f;
 constexpr float ICON_SIZE_THUMBNAIL = 20.0f;
 
-Vector<Strip *> sequencer_visible_strips_get(const bContext *C)
+Vector<Strip *> sequencer_visible_strips_get(const bContext &C)
 {
-  return sequencer_visible_strips_get(CTX_data_sequencer_scene(C), ui::view2d_fromcontext(C));
+  return sequencer_visible_strips_get(CTX_data_sequencer_scene(&C), ui::view2d_fromcontext(C));
 }
 
 Vector<Strip *> sequencer_visible_strips_get(const Scene *scene, const View2D *v2d)
 {
-  const Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(scene);
   Vector<Strip *> strips;
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (min_ii(strip.left_handle(), strip.content_start()) > v2d->cur.xmax) {
       continue;
     }
-    if (max_ii(strip.right_handle(scene), strip.content_end(scene)) < v2d->cur.xmin) {
+    if (max_ii(strip.right_handle(scene), strip.content_end(*scene)) < v2d->cur.xmin) {
       continue;
     }
     if (strip.channel + 1.0f < v2d->cur.ymin) {
@@ -118,40 +118,40 @@ Vector<Strip *> sequencer_visible_strips_get(const Scene *scene, const View2D *v
   return strips;
 }
 
-static TimelineDrawContext timeline_draw_context_get(const bContext *C, SeqQuadsBatch *quads_batch)
+static TimelineDrawContext timeline_draw_context_get(const bContext &C, SeqQuadsBatch &quads_batch)
 {
   TimelineDrawContext ctx;
 
-  ctx.C = C;
+  ctx.C = &C;
   ctx.region = CTX_wm_region(C);
-  ctx.scene = CTX_data_sequencer_scene(C);
+  ctx.scene = CTX_data_sequencer_scene(&C);
   ctx.sseq = CTX_wm_space_seq(C);
   ctx.v2d = ui::view2d_fromcontext(C);
 
   ctx.ed = ctx.scene ? seq::editing_get(ctx.scene) : nullptr;
   ctx.channels = ctx.ed ? seq::channels_displayed_get(ctx.ed) : nullptr;
 
-  ctx.viewport = WM_draw_region_get_viewport(ctx.region);
-  ctx.framebuffer_overlay = GPU_viewport_framebuffer_overlay_get(ctx.viewport);
+  ctx.viewport = WM_draw_region_get_viewport(*ctx.region);
+  ctx.framebuffer_overlay = GPU_viewport_framebuffer_overlay_get(*ctx.viewport);
 
-  ctx.pixelx = ui::view2d_pixel_size_get_x(ctx.v2d);
-  ctx.pixely = ui::view2d_pixel_size_get_y(ctx.v2d);
+  ctx.pixelx = ui::view2d_pixel_size_get_x(*ctx.v2d);
+  ctx.pixely = ui::view2d_pixel_size_get_y(*ctx.v2d);
 
   ctx.retiming_selection = seq::retiming_selection_get(ctx.ed);
 
-  ctx.quads = quads_batch;
+  ctx.quads = &quads_batch;
 
   return ctx;
 }
 
-static bool seq_draw_waveforms_poll(const SpaceSeq *sseq, const Strip *strip)
+static bool seq_draw_waveforms_poll(const SpaceSeq &sseq, const Strip &strip)
 {
-  const bool strip_is_valid = strip->type == STRIP_TYPE_SOUND && strip->sound != nullptr;
-  const bool overlays_enabled = (sseq->flag & SEQ_SHOW_OVERLAY) != 0;
-  const bool overlay_option = ((sseq->timeline_overlay.flag & SEQ_TIMELINE_ALL_WAVEFORMS) != 0 ||
-                               (strip->flag & SEQ_AUDIO_DRAW_WAVEFORM));
+  const bool strip_is_valid = strip.type == STRIP_TYPE_SOUND && strip.sound != nullptr;
+  const bool overlays_enabled = (sseq.flag & SEQ_SHOW_OVERLAY) != 0;
+  const bool overlay_option = ((sseq.timeline_overlay.flag & SEQ_TIMELINE_ALL_WAVEFORMS) != 0 ||
+                               (strip.flag & SEQ_AUDIO_DRAW_WAVEFORM));
 
-  if ((sseq->timeline_overlay.flag & SEQ_TIMELINE_NO_WAVEFORMS) != 0) {
+  if ((sseq.timeline_overlay.flag & SEQ_TIMELINE_NO_WAVEFORMS) != 0) {
     return false;
   }
 
@@ -165,7 +165,7 @@ static bool seq_draw_waveforms_poll(const SpaceSeq *sseq, const Strip *strip)
 static bool strip_hides_text_overlay_first(const TimelineDrawContext &ctx,
                                            const StripDrawContext &strip_ctx)
 {
-  return seq_draw_waveforms_poll(ctx.sseq, strip_ctx.strip) ||
+  return seq_draw_waveforms_poll(*ctx.sseq, *strip_ctx.strip) ||
          ELEM(strip_ctx.strip->type, STRIP_TYPE_COLOR, STRIP_TYPE_TEXT);
 }
 
@@ -196,11 +196,11 @@ static void strip_draw_context_set_strip_content_visibility(const TimelineDrawCo
   strip_ctx.can_draw_strip_content = ((strip_ctx.top - strip_ctx.bottom) / ctx.pixely) > threshold;
 }
 
-bool strip_is_too_small_for_retiming(const Scene *scene, const View2D *v2d, const Strip *strip)
+bool strip_is_too_small_for_retiming(const Scene *scene, const View2D &v2d, const Strip &strip)
 {
   float2 threshold{15 * UI_SCALE_FAC, 25 * UI_SCALE_FAC};
   const float height = (STRIP_OFSTOP - STRIP_OFSBOTTOM) / ui::view2d_pixel_size_get_y(v2d);
-  const float length = (strip->right_handle(scene) - strip->left_handle()) /
+  const float length = (strip.right_handle(scene) - strip.left_handle()) /
                        ui::view2d_pixel_size_get_x(v2d);
   return height < threshold.y || length < threshold.x;
 }
@@ -209,8 +209,8 @@ static void strip_draw_context_set_retiming_overlay_visibility(const TimelineDra
                                                                StripDrawContext &strip_ctx)
 {
   strip_ctx.can_draw_retiming_overlay = !strip_is_too_small_for_retiming(
-      ctx.scene, ctx.v2d, strip_ctx.strip);
-  strip_ctx.can_draw_retiming_overlay &= retiming_overlay_enabled(ctx.sseq);
+      ctx.scene, *ctx.v2d, *strip_ctx.strip);
+  strip_ctx.can_draw_retiming_overlay &= retiming_overlay_enabled(*ctx.sseq);
 }
 
 static float strip_header_size_get(const TimelineDrawContext &ctx)
@@ -218,24 +218,24 @@ static float strip_header_size_get(const TimelineDrawContext &ctx)
   return min_ff(0.40f, 20 * UI_SCALE_FAC * ctx.pixely);
 }
 
-static StripDrawContext strip_draw_context_get(const TimelineDrawContext &ctx, Strip *strip)
+static StripDrawContext strip_draw_context_get(const TimelineDrawContext &ctx, Strip &strip)
 {
   using namespace seq;
   StripDrawContext strip_ctx;
-  Scene *scene = ctx.scene;
+  Scene &scene = *ctx.scene;
 
-  strip_ctx.strip = strip;
-  strip_ctx.bottom = strip->channel + STRIP_OFSBOTTOM;
-  strip_ctx.top = strip->channel + STRIP_OFSTOP;
-  strip_ctx.left_handle = strip->left_handle();
-  strip_ctx.right_handle = strip->right_handle(scene);
-  strip_ctx.content_start = strip->content_start();
-  strip_ctx.content_end = strip->content_end(scene);
+  strip_ctx.strip = &strip;
+  strip_ctx.bottom = strip.channel + STRIP_OFSBOTTOM;
+  strip_ctx.top = strip.channel + STRIP_OFSTOP;
+  strip_ctx.left_handle = strip.left_handle();
+  strip_ctx.right_handle = strip.right_handle(&scene);
+  strip_ctx.content_start = strip.content_start();
+  strip_ctx.content_end = strip.content_end(scene);
 
-  if (strip->type == STRIP_TYPE_SOUND && strip->sound != nullptr) {
+  if (strip.type == STRIP_TYPE_SOUND && strip.sound != nullptr) {
     /* Visualize sub-frame sound offsets. */
-    const double sound_offset = (strip->sound->offset_time + strip->sound_offset) *
-                                scene->frames_per_second();
+    const double sound_offset = (strip.sound->offset_time + strip.sound_offset) *
+                                scene.frames_per_second();
     strip_ctx.content_start += sound_offset;
     strip_ctx.content_end += sound_offset;
   }
@@ -251,7 +251,7 @@ static StripDrawContext strip_draw_context_get(const TimelineDrawContext &ctx, S
   strip_draw_context_set_retiming_overlay_visibility(ctx, strip_ctx);
   strip_ctx.strip_is_too_small = (!strip_ctx.can_draw_text_overlay &&
                                   !strip_ctx.can_draw_strip_content);
-  strip_ctx.is_active_strip = strip == select_active_get(scene);
+  strip_ctx.is_active_strip = &strip == select_active_get(&scene);
   strip_ctx.is_single_image = transform_single_image_check(strip);
   strip_ctx.handle_width = strip_handle_draw_size_get(ctx.scene, strip, ctx.pixelx);
   strip_ctx.show_strip_color_tag = (ctx.sseq->timeline_overlay.flag &
@@ -259,16 +259,16 @@ static StripDrawContext strip_draw_context_get(const TimelineDrawContext &ctx, S
 
   /* Determine if strip (or contents of meta strip) has missing data/media. */
   strip_ctx.missing_data_block = !strip_has_valid_data(strip);
-  strip_ctx.missing_media = media_presence_is_missing(scene, strip);
-  strip_ctx.is_connected = is_strip_connected(strip);
+  strip_ctx.missing_media = media_presence_is_missing(&scene, &strip);
+  strip_ctx.is_connected = is_strip_connected(&strip);
   strip_ctx.has_retiming = retiming_has_keys(strip);
-  if (strip->type == STRIP_TYPE_META) {
-    const ListBaseT<Strip> *seqbase = &strip->seqbase;
-    for (const Strip &sub : *seqbase) {
-      if (!strip_has_valid_data(&sub)) {
+  if (strip.type == STRIP_TYPE_META) {
+    const ListBaseT<Strip> &seqbase = strip.seqbase;
+    for (const Strip &sub : seqbase) {
+      if (!strip_has_valid_data(sub)) {
         strip_ctx.missing_data_block = true;
       }
-      if (media_presence_is_missing(scene, &sub)) {
+      if (media_presence_is_missing(&scene, &sub)) {
         strip_ctx.missing_media = true;
       }
     }
@@ -296,12 +296,12 @@ static void strip_draw_context_curve_get(const TimelineDrawContext &ctx,
                                       SEQ_TIMELINE_SHOW_FCURVES) != 0;
   const bool showing_waveform = (strip_ctx.strip->type == STRIP_TYPE_SOUND) &&
                                 !strip_ctx.strip_is_too_small &&
-                                seq_draw_waveforms_poll(ctx.sseq, strip_ctx.strip);
+                                seq_draw_waveforms_poll(*ctx.sseq, *strip_ctx.strip);
   if (showing_curve_overlay || showing_waveform) {
     const char *prop_name = strip_ctx.strip->type == STRIP_TYPE_SOUND ? "volume" : "blend_alpha";
     strip_ctx.curve = id_data_find_fcurve(
         &ctx.scene->id, strip_ctx.strip, RNA_Strip, prop_name, 0, nullptr);
-    if (strip_ctx.curve && BKE_fcurve_is_empty(strip_ctx.curve)) {
+    if (strip_ctx.curve && BKE_fcurve_is_empty(*strip_ctx.curve)) {
       strip_ctx.curve = nullptr;
     }
   }
@@ -316,9 +316,9 @@ static void color3ubv_from_seq(const Scene *curscene,
   if (show_strip_color_tag && uint(strip->color_tag) < STRIP_COLOR_TOT &&
       strip->color_tag != STRIP_COLOR_NONE)
   {
-    const bTheme *btheme = ui::theme::theme_get();
-    const ThemeStripColor *strip_color = &btheme->strip_color[strip->color_tag];
-    copy_v3_v3_uchar(r_col, strip_color->color);
+    const bTheme &btheme = *ui::theme::theme_get();
+    const ThemeStripColor &strip_color = btheme.strip_color[strip->color_tag];
+    copy_v3_v3_uchar(r_col, strip_color.color);
     return;
   }
 
@@ -327,7 +327,7 @@ static void color3ubv_from_seq(const Scene *curscene,
   /* Sometimes the active theme is not the sequencer theme, e.g. when an operator invokes the file
    * browser. This makes sure we get the right color values for the theme. */
   ui::theme::bThemeState theme_state;
-  ui::theme::theme_store(&theme_state);
+  ui::theme::theme_store(theme_state);
   ui::theme::theme_set(SPACE_SEQ, RGN_TYPE_WINDOW);
 
   switch (strip->type) {
@@ -451,13 +451,13 @@ static void color3ubv_from_seq(const Scene *curscene,
       break;
   }
 
-  ui::theme::theme_restore(&theme_state);
+  ui::theme::theme_restore(theme_state);
 }
 
-static void waveform_job_start_if_needed(const bContext *C, const Strip *strip)
+static void waveform_job_start_if_needed(const bContext *C, const Strip &strip)
 {
-  if (BKE_sound_runtime_start_waveform_loading(strip->sound)) {
-    sequencer_preview_add_sound(C, strip);
+  if (BKE_sound_runtime_start_waveform_loading(*strip.sound)) {
+    sequencer_preview_add_sound(*C, strip);
   }
 }
 
@@ -469,20 +469,20 @@ static float align_frame_with_pixel(float frame_coord, float frames_per_pixel)
 static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
                                       const StripDrawContext &strip_ctx)
 {
-  if (!seq_draw_waveforms_poll(ctx.sseq, strip_ctx.strip) || strip_ctx.strip_is_too_small) {
+  if (!seq_draw_waveforms_poll(*ctx.sseq, *strip_ctx.strip) || strip_ctx.strip_is_too_small) {
     return;
   }
 
   PRF_scope_with_name("SeqTimelineWaveform", ProfileCategory::Draw);
 
-  const View2D *v2d = ctx.v2d;
-  Scene *scene = ctx.scene;
-  Strip *strip = strip_ctx.strip;
+  const View2D &v2d = *ctx.v2d;
+  const Scene &scene = *ctx.scene;
+  const Strip &strip = *strip_ctx.strip;
 
   const bool half_style = (ctx.sseq->timeline_overlay.flag & SEQ_TIMELINE_WAVEFORMS_HALF) != 0;
 
-  const float frames_per_pixel = BLI_rctf_size_x(&v2d->cur) / ctx.region->winx;
-  const float samples_per_frame = SOUND_WAVE_SAMPLES_PER_SECOND / scene->frames_per_second();
+  const float frames_per_pixel = BLI_rctf_size_x(v2d.cur) / ctx.region->winx;
+  const float samples_per_frame = SOUND_WAVE_SAMPLES_PER_SECOND / scene.frames_per_second();
   const float samples_per_pixel = samples_per_frame * frames_per_pixel;
   const float bottom = strip_ctx.bottom + ctx.pixely * 2.0f;
   const float top = strip_ctx.strip_content_top;
@@ -495,11 +495,11 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
   const float strip_start_aligned = align_frame_with_pixel(
       strip_ctx.left_handle + ctx.pixelx * 3.0f, frames_per_pixel);
   /* Offset x1 and x2 values, to match view min/max, if strip is out of bounds. */
-  const float draw_start_frame = max_ff(v2d->cur.xmin, strip_start_aligned);
-  const float draw_end_frame = min_ff(v2d->cur.xmax, strip_ctx.right_handle - ctx.pixelx * 3.0f);
+  const float draw_start_frame = max_ff(v2d.cur.xmin, strip_start_aligned);
+  const float draw_end_frame = min_ff(v2d.cur.xmax, strip_ctx.right_handle - ctx.pixelx * 3.0f);
   /* Offset must be also aligned, otherwise waveform flickers when moving left handle. */
-  float sample_start_frame = draw_start_frame - (strip->sound->offset_time + strip->sound_offset) *
-                                                    scene->frames_per_second();
+  float sample_start_frame = draw_start_frame - (strip.sound->offset_time + strip.sound_offset) *
+                                                    scene.frames_per_second();
 
   const int pixels_to_draw = round_fl_to_int((draw_end_frame - draw_start_frame) /
                                              frames_per_pixel);
@@ -510,7 +510,7 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
 
   waveform_job_start_if_needed(ctx.C, strip);
 
-  const Vector<float> *waveform = BKE_sound_runtime_get_waveform(strip->sound);
+  const Vector<float> *waveform = BKE_sound_runtime_get_waveform(*strip.sound);
   if (waveform == nullptr || waveform->is_empty()) {
     return; /* Waveform was not built. */
   }
@@ -525,7 +525,7 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
   float prev_y_mid = y_zero;
   for (int i = 0; i < pixels_to_draw; i++) {
     float timeline_frame = sample_start_frame + i * frames_per_pixel;
-    float frame_index = seq::give_frame_index(scene, strip, timeline_frame) + strip->anim_startofs;
+    float frame_index = seq::give_frame_index(&scene, strip, timeline_frame) + strip.anim_startofs;
     float sample = frame_index * samples_per_frame;
     int sample_index = round_fl_to_int(sample);
 
@@ -553,7 +553,7 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
       }
     }
 
-    float volume = strip->volume;
+    float volume = strip.volume;
     if (strip_ctx.curve != nullptr) {
       float evaltime = draw_start_frame + (i * frames_per_pixel);
       volume = evaluate_fcurve(strip_ctx.curve, evaltime);
@@ -656,7 +656,7 @@ static void drawmeta_contents(const TimelineDrawContext &ctx,
   ListBaseT<SeqTimelineChannel> *meta_channels;
   int offset;
 
-  ListBaseT<Strip> *meta_seqbase = get_seqbase_from_strip(strip_meta, &meta_channels, &offset);
+  ListBaseT<Strip> *meta_seqbase = get_seqbase_from_strip(*strip_meta, &meta_channels, offset);
 
   if (!meta_seqbase || meta_seqbase->is_empty()) {
     return;
@@ -669,7 +669,7 @@ static void drawmeta_contents(const TimelineDrawContext &ctx,
     offset = 0;
   }
 
-  for (Strip &strip : *meta_seqbase) {
+  for (const Strip &strip : *meta_seqbase) {
     chan_min = min_ii(chan_min, strip.channel);
     chan_max = max_ii(chan_max, strip.channel);
   }
@@ -690,21 +690,21 @@ static void drawmeta_contents(const TimelineDrawContext &ctx,
       float y_chan = (strip.channel - chan_min) / float(chan_range) * draw_range;
 
       if (strip.type == STRIP_TYPE_COLOR) {
-        SolidColorVars *colvars = static_cast<SolidColorVars *>(strip.effectdata);
-        rgb_float_to_uchar(col, colvars->col);
+        const SolidColorVars &colvars = *static_cast<SolidColorVars *>(strip.effectdata);
+        rgb_float_to_uchar(col, colvars.col);
       }
       else {
         color3ubv_from_seq(scene, &strip, strip_ctx.show_strip_color_tag, strip_ctx.is_muted, col);
       }
 
-      if (strip_ctx.is_muted || render_is_muted(meta_channels, &strip)) {
+      if (strip_ctx.is_muted || render_is_muted(meta_channels, strip)) {
         col[3] = 64;
       }
       else {
         col[3] = 196;
       }
 
-      const bool missing_data = !strip_has_valid_data(&strip);
+      const bool missing_data = !strip_has_valid_data(strip);
       const bool missing_media = media_presence_is_missing(scene, &strip);
       if (missing_data || missing_media) {
         col[0] = 112;
@@ -733,7 +733,7 @@ static void draw_handle_transform_text(const TimelineDrawContext &ctx,
     return;
   }
 
-  if (handle_is_selected(strip_ctx.strip, handle) == 0 && (G.moving & G_TRANSFORM_SEQ) == 0) {
+  if (handle_is_selected(*strip_ctx.strip, handle) == 0 && (G.moving & G_TRANSFORM_SEQ) == 0) {
     return;
   }
 
@@ -766,76 +766,76 @@ static void draw_handle_transform_text(const TimelineDrawContext &ctx,
   ui::view2d_text_cache_add(ctx.v2d, text_x, text_y, numstr, numstr_len, col);
 }
 
-float strip_handle_draw_size_get(const Scene *scene, const Strip *strip, const float pixelx)
+float strip_handle_draw_size_get(const Scene *scene, const Strip &strip, const float pixelx)
 {
   const float handle_size = pixelx * (5.0f * U.pixelsize);
 
   /* Ensure that the handle is not wider than a quarter of the strip. */
-  return min_ff(handle_size, (float(strip->right_handle(scene) - strip->left_handle()) / 4.0f));
+  return min_ff(handle_size, (float(strip.right_handle(scene) - strip.left_handle()) / 4.0f));
 }
 
-static const char *draw_seq_text_get_name(const Strip *strip)
+static const char *draw_seq_text_get_name(const Strip &strip)
 {
-  const char *name = strip->name + 2;
+  const char *name = strip.name + 2;
   if (name[0] == '\0') {
     name = seq::strip_give_name(strip);
   }
   return name;
 }
 
-static void draw_seq_text_get_source(const Strip *strip, MutableCStr r_source)
+static void draw_seq_text_get_source(const Strip &strip, MutableCStr r_source)
 {
   r_source[0] = '\0';
 
   /* Set source for the most common types. */
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_IMAGE:
     case STRIP_TYPE_MOVIE: {
-      BLI_path_join(r_source, strip->data->dirpath, strip->data->stripdata->filename);
+      BLI_path_join(r_source, strip.data->dirpath, strip.data->stripdata->filename);
       break;
     }
     case STRIP_TYPE_SOUND: {
-      if (strip->sound != nullptr) {
-        if (strip->sound->packedfile != nullptr) {
+      if (strip.sound != nullptr) {
+        if (strip.sound->packedfile != nullptr) {
           /* The sound data has been packed, don't display the path. */
           STRNCPY_UTF8(r_source, "<Packed File>");
         }
         else {
-          STRNCPY_UTF8(r_source, strip->sound->filepath);
+          STRNCPY_UTF8(r_source, strip.sound->filepath);
         }
       }
       break;
     }
     case STRIP_TYPE_MULTICAM: {
-      SNPRINTF_UTF8(r_source, "Channel: %d", strip->multicam_source);
+      SNPRINTF_UTF8(r_source, "Channel: %d", strip.multicam_source);
       break;
     }
     case STRIP_TYPE_TEXT: {
-      const TextVars *textdata = static_cast<TextVars *>(strip->effectdata);
-      STRNCPY_UTF8(r_source, textdata->text_ptr);
+      const TextVars &textdata = *static_cast<TextVars *>(strip.effectdata);
+      STRNCPY_UTF8(r_source, textdata.text_ptr);
       break;
     }
     case STRIP_TYPE_SCENE: {
-      if (strip->scene != nullptr) {
-        if (strip->scene_camera != nullptr) {
+      if (strip.scene != nullptr) {
+        if (strip.scene_camera != nullptr) {
           SNPRINTF_UTF8(
-              r_source, "%s (%s)", strip->scene->id.name + 2, strip->scene_camera->id.name + 2);
+              r_source, "%s (%s)", strip.scene->id.name + 2, strip.scene_camera->id.name + 2);
         }
         else {
-          STRNCPY_UTF8(r_source, strip->scene->id.name + 2);
+          STRNCPY_UTF8(r_source, strip.scene->id.name + 2);
         }
       }
       break;
     }
     case STRIP_TYPE_MOVIECLIP: {
-      if (strip->clip != nullptr) {
-        STRNCPY_UTF8(r_source, strip->clip->id.name + 2);
+      if (strip.clip != nullptr) {
+        STRNCPY_UTF8(r_source, strip.clip->id.name + 2);
       }
       break;
     }
     case STRIP_TYPE_MASK: {
-      if (strip->mask != nullptr) {
-        STRNCPY_UTF8(r_source, strip->mask->id.name + 2);
+      if (strip.mask != nullptr) {
+        STRNCPY_UTF8(r_source, strip.mask->id.name + 2);
       }
       break;
     }
@@ -855,12 +855,12 @@ static size_t draw_seq_text_get_overlay_string(const StripDrawContext &strip_ctx
   int i = 0;
 
   if (flag & SEQ_TIMELINE_SHOW_STRIP_NAME) {
-    text_array[i++] = draw_seq_text_get_name(strip);
+    text_array[i++] = draw_seq_text_get_name(*strip);
   }
 
   char source[FILE_MAX];
   if (flag & SEQ_TIMELINE_SHOW_STRIP_SOURCE) {
-    draw_seq_text_get_source(strip, source);
+    draw_seq_text_get_source(*strip, source);
     if (source[0] != '\0') {
       if (i != 0) {
         text_array[i++] = text_sep;
@@ -872,10 +872,10 @@ static size_t draw_seq_text_get_overlay_string(const StripDrawContext &strip_ctx
         (strip->flag & SEQ_SCENE_STRIPS) == 0)
     {
       BLI_assert(strip->scene_view_layer_name != nullptr);
-      const ViewLayer *view_layer = BKE_view_layer_find(strip->scene,
+      const ViewLayer *view_layer = BKE_view_layer_find(*strip->scene,
                                                         strip->scene_view_layer_name);
       if (view_layer == nullptr) {
-        view_layer = BKE_view_layer_default_render(strip->scene);
+        view_layer = BKE_view_layer_default_render(*strip->scene);
       }
       if (i != 0) {
         text_array[i++] = text_sep;
@@ -900,8 +900,8 @@ static size_t draw_seq_text_get_overlay_string(const StripDrawContext &strip_ctx
 
 static void get_strip_text_color(const StripDrawContext &strip_ctx, uchar r_col[4])
 {
-  const Strip *strip = strip_ctx.strip;
-  const bool active_or_selected = (strip->flag & SEQ_SELECT) || strip_ctx.is_active_strip;
+  const Strip &strip = *strip_ctx.strip;
+  const bool active_or_selected = (strip.flag & SEQ_SELECT) || strip_ctx.is_active_strip;
 
   /* Text: white when selected/active, black otherwise. */
   r_col[0] = r_col[1] = r_col[2] = r_col[3] = 255;
@@ -925,9 +925,9 @@ static void get_strip_text_color(const StripDrawContext &strip_ctx, uchar r_col[
   }
 }
 
-static int get_icon_id_from_strip_type(const Strip *strip)
+static int get_icon_id_from_strip_type(const Strip &strip)
 {
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_SCENE:
       return ICON_SCENE_DATA;
     case STRIP_TYPE_MOVIECLIP:
@@ -972,14 +972,14 @@ static void draw_icon_centered(const TimelineDrawContext &ctx,
                                const uchar color[4],
                                const float size = ICON_SIZE)
 {
-  ui::view2d_view_ortho(ctx.v2d);
-  wmOrtho2_region_pixelspace(ctx.region);
+  ui::view2d_view_ortho(*ctx.v2d);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
   const float icon_size = size * UI_SCALE_FAC;
-  if (BLI_rctf_size_x(&rect) * 1.1f < icon_size * ctx.pixelx ||
-      BLI_rctf_size_y(&rect) * 1.1f < icon_size * ctx.pixely)
+  if (BLI_rctf_size_x(rect) * 1.1f < icon_size * ctx.pixelx ||
+      BLI_rctf_size_y(rect) * 1.1f < icon_size * ctx.pixely)
   {
-    ui::view2d_view_restore(ctx.C);
+    ui::view2d_view_restore(*ctx.C);
     return;
   }
 
@@ -1003,7 +1003,7 @@ static void draw_icon_centered(const TimelineDrawContext &ctx,
                    UI_NO_ICON_OVERLAY_TEXT);
 
   /* Restore view matrix. */
-  ui::view2d_view_restore(ctx.C);
+  ui::view2d_view_restore(*ctx.C);
 }
 
 static void draw_strip_icons(const TimelineDrawContext &ctx,
@@ -1065,9 +1065,9 @@ static void draw_strip_icons(const TimelineDrawContext &ctx,
       rect.ymin = strip.bottom + pad_y;
       rect.ymax = strip.strip_content_top - pad_y;
 
-      const int icon_id = get_icon_id_from_strip_type(strip.strip);
+      const int icon_id = get_icon_id_from_strip_type(*strip.strip);
 
-      const float avail_size = BLI_rctf_size_y(&rect) / ctx.pixely * UI_INV_SCALE_FAC;
+      const float avail_size = BLI_rctf_size_y(rect) / ctx.pixely * UI_INV_SCALE_FAC;
       const float icon_size = min_ff(ICON_SIZE_THUMBNAIL, avail_size);
 
       uchar col[4];
@@ -1143,7 +1143,7 @@ static void draw_seq_text_overlay(const TimelineDrawContext &ctx,
   BLF_set_default();
   float overlay_string_width = BLF_width(BLF_default(), overlay_string, overlay_string_len);
   if ((flag & SEQ_TIMELINE_SHOW_STRIP_DURATION) &&
-      ctx.pixelx * overlay_string_width > BLI_rctf_size_x(&rect))
+      ctx.pixelx * overlay_string_width > BLI_rctf_size_x(rect))
   {
     overlay_string_len = draw_seq_text_get_overlay_string(
         strip_ctx, flag & ~SEQ_TIMELINE_SHOW_STRIP_DURATION, overlay_string);
@@ -1289,7 +1289,7 @@ static void draw_seq_fcurve_overlay(const TimelineDrawContext &ctx,
 static void draw_multicam_highlight(const TimelineDrawContext &ctx,
                                     const StripDrawContext &strip_ctx)
 {
-  Strip *act_strip = seq::select_active_get(ctx.scene);
+  const Strip *act_strip = seq::select_active_get(ctx.scene);
 
   if (strip_ctx.strip != act_strip || act_strip == nullptr) {
     return;
@@ -1304,13 +1304,13 @@ static void draw_multicam_highlight(const TimelineDrawContext &ctx,
     return;
   }
 
-  View2D *v2d = ctx.v2d;
+  const View2D &v2d = *ctx.v2d;
   uchar color[4] = {255, 255, 255, 48};
-  ctx.quads->add_quad(v2d->cur.xmin, channel, v2d->cur.xmax, channel + 1, color);
+  ctx.quads->add_quad(v2d.cur.xmin, channel, v2d.cur.xmax, channel + 1, color);
 }
 
 /* Force redraw, when prefetching and using cache view. */
-static void seq_prefetch_wm_notify(const bContext *C, Scene *scene)
+static void seq_prefetch_wm_notify(const bContext &C, Scene *scene)
 {
   if (seq::prefetch_need_redraw(C, scene)) {
     WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER_PREFETCH, nullptr);
@@ -1319,17 +1319,17 @@ static void seq_prefetch_wm_notify(const bContext *C, Scene *scene)
 
 static void draw_seq_timeline_channels(const TimelineDrawContext &ctx)
 {
-  View2D *v2d = ctx.v2d;
+  const View2D &v2d = *ctx.v2d;
 
   GPU_blend(GPU_BLEND_ALPHA);
   uchar4 color;
   ui::theme::get_color_4ubv(TH_ROW_ALTERNATE, color);
 
   /* Alternating horizontal stripes. */
-  int i = max_ii(1, int(v2d->cur.ymin) - 1);
-  while (i < v2d->cur.ymax) {
+  int i = max_ii(1, int(v2d.cur.ymin) - 1);
+  while (i < v2d.cur.ymax) {
     if (i & 1) {
-      ctx.quads->add_quad(v2d->cur.xmin, i, v2d->cur.xmax, i + 1, color);
+      ctx.quads->add_quad(v2d.cur.xmin, i, v2d.cur.xmax, i + 1, color);
     }
     i++;
   }
@@ -1349,11 +1349,11 @@ static void visible_strips_ordered_get(const TimelineDrawContext &ctx,
   r_bottom_layer.clear();
   r_top_layer.clear();
 
-  Vector<Strip *> strips = sequencer_visible_strips_get(ctx.C);
+  Vector<Strip *> strips = sequencer_visible_strips_get(*ctx.C);
   r_bottom_layer.reserve(strips.size());
 
   for (Strip *strip : strips) {
-    StripDrawContext strip_ctx = strip_draw_context_get(ctx, strip);
+    StripDrawContext strip_ctx = strip_draw_context_get(ctx, *strip);
     if (!flag_is_set(strip->runtime->flag, seq::StripRuntimeFlag::Overlap)) {
       r_bottom_layer.append(strip_ctx);
     }
@@ -1381,7 +1381,7 @@ static void draw_strips_background(const TimelineDrawContext &ctx,
                                    const Vector<StripDrawContext> &strips)
 {
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
   GPU_blend(GPU_BLEND_ALPHA_PREMULT);
 
@@ -1439,8 +1439,8 @@ static void draw_strips_background(const TimelineDrawContext &ctx,
     /* Color band state. */
     if (show_overlay && (strip.strip->type == STRIP_TYPE_COLOR)) {
       data.flags |= GPU_SEQ_FLAG_COLOR_BAND;
-      SolidColorVars *colvars = static_cast<SolidColorVars *>(strip.strip->effectdata);
-      rgb_float_to_uchar(col, colvars->col);
+      const SolidColorVars &colvars = *static_cast<SolidColorVars *>(strip.strip->effectdata);
+      rgb_float_to_uchar(col, colvars.col);
       data.col_color_band = color_pack(col);
     }
 
@@ -1450,26 +1450,26 @@ static void draw_strips_background(const TimelineDrawContext &ctx,
     {
       data.flags |= GPU_SEQ_FLAG_TRANSITION;
 
-      const Strip *input1 = strip.strip->input1;
-      const Strip *input2 = strip.strip->input2;
+      const Strip &input1 = *strip.strip->input1;
+      const Strip &input2 = *strip.strip->input2;
 
       /* Left side. */
-      if (input1->type == STRIP_TYPE_COLOR) {
-        rgb_float_to_uchar(col, (static_cast<const SolidColorVars *>(input1->effectdata))->col);
+      if (input1.type == STRIP_TYPE_COLOR) {
+        rgb_float_to_uchar(col, (static_cast<const SolidColorVars *>(input1.effectdata))->col);
       }
       else {
-        color3ubv_from_seq(scene, input1, strip.show_strip_color_tag, strip.is_muted, col);
+        color3ubv_from_seq(scene, &input1, strip.show_strip_color_tag, strip.is_muted, col);
       }
       data.col_transition_in = color_pack(col);
 
       /* Right side. */
-      if (input2->type == STRIP_TYPE_COLOR) {
-        rgb_float_to_uchar(col, (static_cast<const SolidColorVars *>(input2->effectdata))->col);
+      if (input2.type == STRIP_TYPE_COLOR) {
+        rgb_float_to_uchar(col, (static_cast<const SolidColorVars *>(input2.effectdata))->col);
       }
       else {
-        color3ubv_from_seq(scene, input2, strip.show_strip_color_tag, strip.is_muted, col);
+        color3ubv_from_seq(scene, &input2, strip.show_strip_color_tag, strip.is_muted, col);
         /* If the transition inputs are of the same type, draw the right side slightly darker. */
-        if (input1->type == input2->type) {
+        if (input1.type == input2.type) {
           ui::theme::get_color_shade_3ubv(col, -15, col);
         }
       }
@@ -1500,7 +1500,7 @@ static void strip_data_lock_flags_set(const StripDrawContext &strip,
                                       const TimelineDrawContext &ctx,
                                       SeqStripDrawData &data)
 {
-  if (seq::transform_is_locked(ctx.channels, strip.strip)) {
+  if (seq::transform_is_locked(ctx.channels, *strip.strip)) {
     data.flags |= GPU_SEQ_FLAG_LOCKED;
   }
 }
@@ -1533,7 +1533,7 @@ static void strip_data_outline_params_set(const StripDrawContext &strip,
 
   const bool translating = (G.moving & G_TRANSFORM_SEQ);
 
-  const eSeqOverlapMode overlap_mode = seq::tool_settings_overlap_mode_get(ctx.scene);
+  const eSeqOverlapMode overlap_mode = seq::tool_settings_overlap_mode_get(*ctx.scene);
   const bool use_overwrite = overlap_mode == SEQ_OVERLAP_OVERWRITE;
   const bool overlaps = flag_is_set(strip.strip->runtime->flag, seq::StripRuntimeFlag::Overlap) &&
                         translating;
@@ -1580,11 +1580,11 @@ static void strip_data_handle_flags_set(const StripDrawContext &strip,
   const Scene *scene = ctx.scene;
   const bool selected = strip.strip->flag & SEQ_SELECT;
   /* Handles on left/right side. */
-  if (!seq::transform_is_locked(ctx.channels, strip.strip) &&
-      can_select_handle(scene, strip.strip))
+  if (!seq::transform_is_locked(ctx.channels, *strip.strip) &&
+      can_select_handle(scene, *strip.strip))
   {
-    const bool selected_l = selected && handle_is_selected(strip.strip, STRIP_HANDLE_LEFT);
-    const bool selected_r = selected && handle_is_selected(strip.strip, STRIP_HANDLE_RIGHT);
+    const bool selected_l = selected && handle_is_selected(*strip.strip, STRIP_HANDLE_LEFT);
+    const bool selected_r = selected && handle_is_selected(*strip.strip, STRIP_HANDLE_RIGHT);
     if (selected_l) {
       data.flags |= GPU_SEQ_FLAG_SELECTED_LH;
     }
@@ -1599,7 +1599,7 @@ static void draw_strips_foreground(const TimelineDrawContext &ctx,
                                    const Vector<StripDrawContext> &strips)
 {
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
   GPU_blend(GPU_BLEND_ALPHA_PREMULT);
 
   for (const StripDrawContext &strip : strips) {
@@ -1629,7 +1629,7 @@ static void draw_retiming_segments(const TimelineDrawContext &ctx,
                                    const Vector<StripDrawContext> &strips)
 {
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
   for (const StripDrawContext &strip_ctx : strips) {
     sequencer_retiming_draw_segments(ctx, strip_ctx);
@@ -1650,7 +1650,7 @@ static void draw_strip_texts(const TimelineDrawContext &ctx,
   }
 
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(ctx.region);
+  wmOrtho2_region_pixelspace(*ctx.region);
 
   std::lock_guard lock(seq::text_runtime_mutex_get());
 
@@ -1714,7 +1714,7 @@ static void draw_seq_strips(const TimelineDrawContext &ctx,
 
   PRF_scope_with_name("SeqTimelineStrips", ProfileCategory::Draw);
 
-  ui::view2d_view_ortho(ctx.v2d);
+  ui::view2d_view_ortho(*ctx.v2d);
 
   /* Draw parts of strips below thumbnails. */
   draw_strips_background(ctx, strips_batch, strips);
@@ -1753,7 +1753,7 @@ static void draw_seq_strips(const TimelineDrawContext &ctx,
   draw_strip_icons(ctx, strips);
 
   /* Draw text labels. */
-  ui::view2d_text_cache_draw(ctx.region);
+  ui::view2d_text_cache_draw(*ctx.region);
   GPU_blend(GPU_BLEND_NONE);
 }
 
@@ -1785,7 +1785,7 @@ static void draw_timeline_sfra_efra(const TimelineDrawContext &ctx)
   if (!scene) {
     return;
   }
-  const View2D *v2d = ctx.v2d;
+  const View2D &v2d = *ctx.v2d;
   const Editing *ed = seq::editing_get(scene);
   const int frame_sta = scene->r.sfra;
   /* The VSE timeline uses a different convention of displaying frame ranges, since the VSE has to
@@ -1799,24 +1799,24 @@ static void draw_timeline_sfra_efra(const TimelineDrawContext &ctx)
   ui::theme::get_color_shade_alpha_4ubv(TH_BACK, -10, -100, color);
 
   if (frame_sta < frame_end) {
-    ctx.quads->add_quad(v2d->cur.xmin, v2d->cur.ymin, float(frame_sta), v2d->cur.ymax, color);
-    ctx.quads->add_quad(float(frame_end), v2d->cur.ymin, v2d->cur.xmax, v2d->cur.ymax, color);
+    ctx.quads->add_quad(v2d.cur.xmin, v2d.cur.ymin, float(frame_sta), v2d.cur.ymax, color);
+    ctx.quads->add_quad(float(frame_end), v2d.cur.ymin, v2d.cur.xmax, v2d.cur.ymax, color);
   }
   else {
-    ctx.quads->add_quad(v2d->cur.xmin, v2d->cur.ymin, v2d->cur.xmax, v2d->cur.ymax, color);
+    ctx.quads->add_quad(v2d.cur.xmin, v2d.cur.ymin, v2d.cur.xmax, v2d.cur.ymax, color);
   }
 
   /* Draw frame range boundary. */
   ui::theme::get_color_shade_4ubv(TH_BACK, -60, color);
 
-  ctx.quads->add_line(frame_end, v2d->cur.ymin, frame_end, v2d->cur.ymax, color);
-  ctx.quads->add_line(frame_end, v2d->cur.ymin, frame_end, v2d->cur.ymax, color);
+  ctx.quads->add_line(frame_end, v2d.cur.ymin, frame_end, v2d.cur.ymax, color);
+  ctx.quads->add_line(frame_end, v2d.cur.ymin, frame_end, v2d.cur.ymax, color);
 
   ctx.quads->draw();
 
   /* While in meta strip, draw a checkerboard overlay outside of frame range. */
   if (ed && !ed->metastack.is_empty()) {
-    const MetaStack *ms = ed->metastack.last();
+    const MetaStack &ms = *ed->metastack.last();
 
     uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_2D_CHECKER);
@@ -1825,14 +1825,14 @@ static void draw_timeline_sfra_efra(const TimelineDrawContext &ctx)
     immUniform4f("color2", 1.0f, 1.0f, 1.0f, 0.0f);
     immUniform1i("size", 8);
 
-    immRectf(pos, v2d->cur.xmin, v2d->cur.ymin, ms->disp_range[0], v2d->cur.ymax);
-    immRectf(pos, ms->disp_range[1], v2d->cur.ymin, v2d->cur.xmax, v2d->cur.ymax);
+    immRectf(pos, v2d.cur.xmin, v2d.cur.ymin, ms.disp_range[0], v2d.cur.ymax);
+    immRectf(pos, ms.disp_range[1], v2d.cur.ymin, v2d.cur.xmax, v2d.cur.ymax);
 
     immUnbindProgram();
 
     ui::theme::get_color_shade_4ubv(TH_BACK, -40, color);
-    ctx.quads->add_line(ms->disp_range[0], v2d->cur.ymin, ms->disp_range[0], v2d->cur.ymax, color);
-    ctx.quads->add_line(ms->disp_range[1], v2d->cur.ymin, ms->disp_range[1], v2d->cur.ymax, color);
+    ctx.quads->add_line(ms.disp_range[0], v2d.cur.ymin, ms.disp_range[0], v2d.cur.ymax, color);
+    ctx.quads->add_line(ms.disp_range[1], v2d.cur.ymin, ms.disp_range[1], v2d.cur.ymax, color);
     ctx.quads->draw();
   }
 
@@ -1850,49 +1850,49 @@ struct CacheDrawData {
 /* Draw final cache entries on top of the timeline. */
 static void draw_cache_final_iter_fn(void *userdata, int timeline_frame)
 {
-  CacheDrawData *drawdata = static_cast<CacheDrawData *>(userdata);
+  CacheDrawData &drawdata = *static_cast<CacheDrawData *>(userdata);
 
   /* Same as movie clip cache color, see ED_region_cache_draw_cached_segments. */
   const uchar4 col{108, 108, 210, 255};
 
-  const View2D *v2d = drawdata->v2d;
-  float stripe_top = v2d->cur.ymax - (UI_TIME_SCRUB_MARGIN_Y / ui::view2d_scale_get_y(v2d));
-  float stripe_bot = stripe_top - (UI_TIME_CACHE_MARGIN_Y / ui::view2d_scale_get_y(v2d));
-  drawdata->quads->add_quad(timeline_frame, stripe_bot, timeline_frame + 1, stripe_top, col);
+  const View2D &v2d = *drawdata.v2d;
+  float stripe_top = v2d.cur.ymax - (UI_TIME_SCRUB_MARGIN_Y / ui::view2d_scale_get_y(&v2d));
+  float stripe_bot = stripe_top - (UI_TIME_CACHE_MARGIN_Y / ui::view2d_scale_get_y(&v2d));
+  drawdata.quads->add_quad(timeline_frame, stripe_bot, timeline_frame + 1, stripe_top, col);
 }
 
 /* Draw source cache entries at bottom of the strips. */
 static void draw_cache_source_iter_fn(void *userdata, const Strip *strip, int timeline_frame)
 {
-  CacheDrawData *drawdata = static_cast<CacheDrawData *>(userdata);
+  CacheDrawData &drawdata = *static_cast<CacheDrawData *>(userdata);
 
   const uchar4 col{255, 25, 5, 100};
-  float stripe_bot = strip->channel + STRIP_OFSBOTTOM + drawdata->stripe_ofs_y;
-  float stripe_top = stripe_bot + drawdata->stripe_ht;
-  if (strip->type == STRIP_TYPE_IMAGE && seq::transform_single_image_check(strip)) {
-    drawdata->quads->add_quad(
-        strip->left_handle(), stripe_bot, strip->right_handle(drawdata->scene), stripe_top, col);
+  float stripe_bot = strip->channel + STRIP_OFSBOTTOM + drawdata.stripe_ofs_y;
+  float stripe_top = stripe_bot + drawdata.stripe_ht;
+  if (strip->type == STRIP_TYPE_IMAGE && seq::transform_single_image_check(*strip)) {
+    drawdata.quads->add_quad(
+        strip->left_handle(), stripe_bot, strip->right_handle(drawdata.scene), stripe_top, col);
     return;
   }
-  drawdata->quads->add_quad(timeline_frame, stripe_bot, timeline_frame + 1, stripe_top, col);
+  drawdata.quads->add_quad(timeline_frame, stripe_bot, timeline_frame + 1, stripe_top, col);
 }
 
 static void draw_cache_stripe(const Scene *scene,
-                              const Strip *strip,
+                              const Strip &strip,
                               SeqQuadsBatch &quads,
                               const float stripe_bot,
                               const float stripe_ht,
                               const uchar color[4])
 {
   quads.add_quad(
-      strip->left_handle(), stripe_bot, strip->right_handle(scene), stripe_bot + stripe_ht, color);
+      strip.left_handle(), stripe_bot, strip.right_handle(scene), stripe_bot + stripe_ht, color);
 }
 
-static void draw_cache_background(const bContext *C, const CacheDrawData *draw_data)
+static void draw_cache_background(const bContext &C, const CacheDrawData &draw_data)
 {
-  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
   const View2D *v2d = ui::view2d_fromcontext(C);
-  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
 
   /* NOTE: Final bg color is the same as the movie clip cache color.
    * See ED_region_cache_draw_background.
@@ -1903,12 +1903,12 @@ static void draw_cache_background(const bContext *C, const CacheDrawData *draw_d
   float stripe_bot;
   bool dev_ui = (U.flag & USER_DEVELOPER_UI);
 
-  if (sseq->cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT) {
+  if (sseq.cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT) {
     /* Draw the final cache on top of the timeline */
     float stripe_top = v2d->cur.ymax - (UI_TIME_SCRUB_MARGIN_Y / ui::view2d_scale_get_y(v2d));
     stripe_bot = stripe_top - (UI_TIME_CACHE_MARGIN_Y / ui::view2d_scale_get_y(v2d));
 
-    draw_data->quads->add_quad(scene->r.sfra, stripe_bot, scene->r.efra, stripe_top, bg_final);
+    draw_data.quads->add_quad(scene->r.sfra, stripe_bot, scene->r.efra, stripe_top, bg_final);
   }
 
   if (!dev_ui) {
@@ -1920,25 +1920,25 @@ static void draw_cache_background(const bContext *C, const CacheDrawData *draw_d
   strips.remove_if([&](const Strip *strip) { return strip->type == STRIP_TYPE_SOUND; });
 
   for (const Strip *strip : strips) {
-    stripe_bot = strip->channel + STRIP_OFSBOTTOM + draw_data->stripe_ofs_y;
-    if (sseq->cache_overlay.flag & SEQ_CACHE_SHOW_RAW) {
-      draw_cache_stripe(scene, strip, *draw_data->quads, stripe_bot, draw_data->stripe_ht, bg_raw);
+    stripe_bot = strip->channel + STRIP_OFSBOTTOM + draw_data.stripe_ofs_y;
+    if (sseq.cache_overlay.flag & SEQ_CACHE_SHOW_RAW) {
+      draw_cache_stripe(scene, *strip, *draw_data.quads, stripe_bot, draw_data.stripe_ht, bg_raw);
     }
   }
 }
 
-static void draw_cache_view(const bContext *C)
+static void draw_cache_view(const bContext &C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
   const View2D *v2d = ui::view2d_fromcontext(C);
-  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
 
-  if ((sseq->flag & SEQ_SHOW_OVERLAY) == 0 || (sseq->cache_overlay.flag & SEQ_CACHE_SHOW) == 0) {
+  if ((sseq.flag & SEQ_SHOW_OVERLAY) == 0 || (sseq.cache_overlay.flag & SEQ_CACHE_SHOW) == 0) {
     return;
   }
 
-  float stripe_ofs_y = ui::view2d_region_to_view_y(v2d, 1.0f) - v2d->cur.ymin;
-  float stripe_ht = ui::view2d_region_to_view_y(v2d, 4.0f * UI_SCALE_FAC * U.pixelsize) -
+  float stripe_ofs_y = ui::view2d_region_to_view_y(*v2d, 1.0f) - v2d->cur.ymin;
+  float stripe_ht = ui::view2d_region_to_view_y(*v2d, 4.0f * UI_SCALE_FAC * U.pixelsize) -
                     v2d->cur.ymin;
 
   CLAMP_MAX(stripe_ht, 0.2f);
@@ -1954,11 +1954,11 @@ static void draw_cache_view(const bContext *C)
 
   GPU_blend(GPU_BLEND_ALPHA);
 
-  draw_cache_background(C, &userdata);
-  if (sseq->cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT) {
+  draw_cache_background(C, userdata);
+  if (sseq.cache_overlay.flag & SEQ_CACHE_SHOW_FINAL_OUT) {
     seq::final_image_cache_iterate(scene, &userdata, draw_cache_final_iter_fn);
   }
-  if ((U.flag & USER_DEVELOPER_UI) && (sseq->cache_overlay.flag & SEQ_CACHE_SHOW_RAW)) {
+  if ((U.flag & USER_DEVELOPER_UI) && (sseq.cache_overlay.flag & SEQ_CACHE_SHOW_RAW)) {
     seq::source_image_cache_iterate(scene, &userdata, draw_cache_source_iter_fn);
   }
 
@@ -1966,11 +1966,11 @@ static void draw_cache_view(const bContext *C)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void draw_overlay_frame_indicator(const Scene *scene, const View2D *v2d)
+static void draw_overlay_frame_indicator(const Scene &scene, const View2D &v2d)
 {
-  int overlay_frame = (scene->ed->overlay_frame_flag & SEQ_EDIT_OVERLAY_FRAME_ABS) ?
-                          scene->ed->overlay_frame_abs :
-                          scene->r.cfra + scene->ed->overlay_frame_ofs;
+  int overlay_frame = (scene.ed->overlay_frame_flag & SEQ_EDIT_OVERLAY_FRAME_ABS) ?
+                          scene.ed->overlay_frame_abs :
+                          scene.r.cfra + scene.ed->overlay_frame_ofs;
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
@@ -1984,8 +1984,8 @@ static void draw_overlay_frame_indicator(const Scene *scene, const View2D *v2d)
   immUniformThemeColor(TH_CFRAME);
 
   immBegin(GPU_PRIM_LINES, 2);
-  immVertex2f(pos, overlay_frame, v2d->cur.ymin);
-  immVertex2f(pos, overlay_frame, v2d->cur.ymax);
+  immVertex2f(pos, overlay_frame, v2d.cur.ymin);
+  immVertex2f(pos, overlay_frame, v2d.cur.ymax);
   immEnd();
 
   immUnbindProgram();
@@ -2004,26 +2004,26 @@ static void draw_timeline_grid(const TimelineDrawContext &ctx)
      * *something*. */
     Scene scene = {};
     ui::view2d_draw_lines_x_frames(
-        ctx.v2d, &scene, (ctx.sseq->flag & SEQ_DRAWFRAMES) == 0, false, false);
+        *ctx.v2d, scene, (ctx.sseq->flag & SEQ_DRAWFRAMES) == 0, false, false);
   }
   else {
     ui::view2d_draw_lines_x_frames(
-        ctx.v2d, ctx.scene, (ctx.sseq->flag & SEQ_DRAWFRAMES) == 0, false, false);
+        *ctx.v2d, *ctx.scene, (ctx.sseq->flag & SEQ_DRAWFRAMES) == 0, false, false);
   }
 }
 
 static void draw_timeline_markers(const TimelineDrawContext &ctx)
 {
-  if (!ED_markers_region_visible(CTX_wm_area(ctx.C), ctx.region)) {
+  if (!ED_markers_region_visible(CTX_wm_area(*ctx.C), *ctx.region)) {
     return;
   }
   if (ctx.scene == nullptr) {
     return;
   }
 
-  ui::view2d_view_orthoSpecial(ctx.region, ctx.v2d, true);
-  ED_markers_draw(ctx.C, DRAW_MARKERS_MARGIN);
-  ui::view2d_view_ortho(ctx.v2d);
+  ui::view2d_view_orthoSpecial(ctx.region, *ctx.v2d, true);
+  ED_markers_draw(*ctx.C, DRAW_MARKERS_MARGIN);
+  ui::view2d_view_ortho(*ctx.v2d);
 }
 
 static void draw_timeline_gizmos(const TimelineDrawContext &ctx)
@@ -2037,32 +2037,32 @@ static void draw_timeline_gizmos(const TimelineDrawContext &ctx)
 
 static void draw_timeline_pre_view_callbacks(const TimelineDrawContext &ctx)
 {
-  GPU_framebuffer_bind_no_srgb(ctx.framebuffer_overlay);
+  GPU_framebuffer_bind_no_srgb(*ctx.framebuffer_overlay);
   GPU_depth_test(GPU_DEPTH_NONE);
-  GPU_framebuffer_bind(ctx.framebuffer_overlay);
-  ED_region_draw_cb_draw(ctx.C, ctx.region, REGION_DRAW_PRE_VIEW);
-  GPU_framebuffer_bind_no_srgb(ctx.framebuffer_overlay);
+  GPU_framebuffer_bind(*ctx.framebuffer_overlay);
+  ED_region_draw_cb_draw(ctx.C, *ctx.region, REGION_DRAW_PRE_VIEW);
+  GPU_framebuffer_bind_no_srgb(*ctx.framebuffer_overlay);
 }
 
 static void draw_timeline_post_view_callbacks(const TimelineDrawContext &ctx)
 {
-  GPU_framebuffer_bind(ctx.framebuffer_overlay);
-  ED_region_draw_cb_draw(ctx.C, ctx.region, REGION_DRAW_POST_VIEW);
-  GPU_framebuffer_bind_no_srgb(ctx.framebuffer_overlay);
+  GPU_framebuffer_bind(*ctx.framebuffer_overlay);
+  ED_region_draw_cb_draw(ctx.C, *ctx.region, REGION_DRAW_POST_VIEW);
+  GPU_framebuffer_bind_no_srgb(*ctx.framebuffer_overlay);
 }
 
-void draw_timeline_seq(const bContext *C, const ARegion *region)
+void draw_timeline_seq(const bContext &C, const ARegion *region)
 {
   PRF_scope_with_name("SeqTimelineDraw", ProfileCategory::Draw);
 
   SeqQuadsBatch quads_batch;
-  TimelineDrawContext ctx = timeline_draw_context_get(C, &quads_batch);
-  StripsDrawBatch strips_batch(ctx.v2d);
+  TimelineDrawContext ctx = timeline_draw_context_get(C, quads_batch);
+  StripsDrawBatch strips_batch(*ctx.v2d);
 
   draw_timeline_pre_view_callbacks(ctx);
   ui::theme::frame_buffer_clear(TH_BACK);
 
-  ui::view2d_view_ortho(ctx.v2d);
+  ui::view2d_view_ortho(*ctx.v2d);
   draw_seq_timeline_channels(ctx);
   draw_timeline_grid(ctx);
   draw_timeline_sfra_efra(ctx);
@@ -2076,10 +2076,10 @@ void draw_timeline_seq(const bContext *C, const ARegion *region)
 
   draw_timeline_gizmos(ctx);
 
-  ui::view2d_view_ortho(ctx.v2d);
+  ui::view2d_view_ortho(*ctx.v2d);
   if (ctx.scene) {
     const int fps = round_db_to_int(ctx.scene->frames_per_second());
-    ED_time_scrub_draw(region, ctx.scene, !(ctx.sseq->flag & SEQ_DRAWFRAMES), true, fps);
+    ED_time_scrub_draw(*region, ctx.scene, !(ctx.sseq->flag & SEQ_DRAWFRAMES), true, fps);
   }
 
   if (ctx.scene) {
@@ -2093,26 +2093,26 @@ void draw_timeline_seq_display(const bContext *C, ARegion *region)
   if (!scene) {
     return;
   }
-  const SpaceSeq *sseq = CTX_wm_space_seq(C);
-  View2D *v2d = &region->v2d;
+  const SpaceSeq &sseq = *CTX_wm_space_seq(*C);
+  View2D &v2d = region->v2d;
 
   if (scene->ed != nullptr) {
     ui::view2d_view_ortho(v2d);
-    draw_cache_view(C);
+    draw_cache_view(*C);
     if (scene->ed->overlay_frame_flag & SEQ_EDIT_OVERLAY_FRAME_SHOW) {
-      draw_overlay_frame_indicator(scene, v2d);
+      draw_overlay_frame_indicator(*scene, v2d);
     }
-    ui::view2d_view_restore(C);
+    ui::view2d_view_restore(*C);
   }
 
   ED_time_scrub_draw_current_frame(
-      region, scene, !(sseq->flag & SEQ_DRAWFRAMES), region->winy >= UI_ANIM_MINY);
+      *region, *scene, !(sseq.flag & SEQ_DRAWFRAMES), region->winy >= UI_ANIM_MINY);
 
   if (region->winy > UI_ANIM_MINY) {
     if (const Editing *ed = seq::editing_get(scene)) {
       const ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
-      seq::timeline_boundbox(scene, seqbase, &v2d->tot);
-      const rcti scroller_mask = ED_time_scrub_clamp_scroller_mask(v2d->mask);
+      seq::timeline_boundbox(*scene, seqbase, v2d.tot);
+      const rcti scroller_mask = ED_time_scrub_clamp_scroller_mask(v2d.mask);
       region->v2d.scroll |= V2D_SCROLL_BOTTOM;
       ui::view2d_scrollers_draw(v2d, &scroller_mask);
     }
@@ -2124,16 +2124,16 @@ void draw_timeline_seq_display(const bContext *C, ARegion *region)
 
 static bool blade_paint_cursor_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
-  const bToolRef *tref = area->runtime.tool;
+  const ScrArea &area = *CTX_wm_area(*C);
+  const bToolRef *tref = area.runtime.tool;
   if (tref == nullptr || !STREQ(tref->idname, "builtin.blade")) {
     return false;
   }
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   return scene != nullptr && seq::editing_get(scene) != nullptr;
 }
 
-static wmOperator *box_blade_op_get(wmWindow *win)
+static wmOperator *box_blade_op_get(wmWindow &win)
 {
   return WM_operator_find_modal_by_type(win,
                                         WM_operatortype_find("SEQUENCER_OT_box_blade", false));
@@ -2152,23 +2152,23 @@ static void split_expand_strips(Editing *ed,
   chain.add(strip);
   seq::expand_strips(ed, chain, include);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  for (Strip *strip_chain : chain) {
-    if (seq::transform_is_locked(channels, strip_chain)) {
+  for (const Strip *strip_chain : chain) {
+    if (seq::transform_is_locked(channels, *strip_chain)) {
       return;
     }
   }
   targets.add_multiple(chain.as_span());
 }
 
-static void box_blade_draw(Scene *scene, const ARegion *region, wmOperator *op)
+static void box_blade_draw(const Scene *scene, const ARegion &region, wmOperator &op)
 {
-  Editing *ed = seq::editing_get(scene);
-  const View2D *v2d = &region->v2d;
+  Editing &ed = *seq::editing_get(scene);
+  const View2D &v2d = region.v2d;
 
-  const rctf box_rect = box_blade_rect_get(op, v2d);
-  const bool remove_gaps = RNA_boolean_get(op->ptr, "remove_gaps");
+  const rctf box_rect = box_blade_rect_get(op, &v2d);
+  const bool remove_gaps = RNA_boolean_get(op.ptr, "remove_gaps");
   const bool only_selected = split_only_selected_get(op);
-  const bool ignore_connections = RNA_boolean_get(op->ptr, "ignore_connections");
+  const bool ignore_connections = RNA_boolean_get(op.ptr, "ignore_connections");
   seq::StripRelation include = seq::StripRelation::EffectChain;
   if (!ignore_connections) {
     include |= only_selected ? seq::StripRelation::SelectedConnected :
@@ -2178,15 +2178,15 @@ static void box_blade_draw(Scene *scene, const ARegion *region, wmOperator *op)
 
   /* Gather the strips the cut propagates to, like the split preview does. */
   VectorSet<Strip *> targets;
-  for (Strip &candidate : *ed->current_strips()) {
+  for (Strip &candidate : *ed.current_strips()) {
     if (only_selected && (candidate.flag & SEQ_SELECT) == 0) {
       continue;
     }
-    rctf strip_rect = strip_bounds_get(scene, &candidate);
-    if (!BLI_rctf_isect(&strip_rect, &box_rect, nullptr)) {
+    rctf strip_rect = strip_bounds_get(scene, candidate);
+    if (!BLI_rctf_isect(strip_rect, box_rect, nullptr)) {
       continue;
     }
-    split_expand_strips(ed, &candidate, include, targets);
+    split_expand_strips(&ed, &candidate, include, targets);
   }
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -2196,8 +2196,8 @@ static void box_blade_draw(Scene *scene, const ARegion *region, wmOperator *op)
   /* Paint cursors draw in window space, not region space. */
   auto draw_view_rect = [&](const rctf &rect) {
     rcti rect_region;
-    ui::view2d_view_to_region_rcti(v2d, &rect, &rect_region);
-    BLI_rcti_translate(&rect_region, region->winrct.xmin, region->winrct.ymin);
+    ui::view2d_view_to_region_rcti(&v2d, &rect, &rect_region);
+    BLI_rcti_translate(rect_region, region.winrct.xmin, region.winrct.ymin);
     immRectf(pos, rect_region.xmin, rect_region.ymin, rect_region.xmax, rect_region.ymax);
   };
 
@@ -2207,13 +2207,13 @@ static void box_blade_draw(Scene *scene, const ARegion *region, wmOperator *op)
     /* Slightly brighten all channels that the box touches. */
     immUniformColor4ub(255, 255, 255, 15);
     for (int channel = channel_min; channel <= channel_max; channel++) {
-      draw_view_rect({v2d->cur.xmin, v2d->cur.xmax, float(channel), float(channel + 1)});
+      draw_view_rect({v2d.cur.xmin, v2d.cur.xmax, float(channel), float(channel + 1)});
     }
   }
 
   immUniformThemeColorAlpha(TH_REDALERT, 0.4f);
   for (const Strip *strip : targets) {
-    rctf cut_rect = strip_bounds_get(scene, strip);
+    rctf cut_rect = strip_bounds_get(scene, *strip);
     cut_rect.xmin = max_ff(cut_rect.xmin, rect_frames[0]);
     cut_rect.xmax = min_ff(cut_rect.xmax, rect_frames[1]);
     if (cut_rect.xmin < cut_rect.xmax) {
@@ -2225,7 +2225,7 @@ static void box_blade_draw(Scene *scene, const ARegion *region, wmOperator *op)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static bool split_tool_prop_from_toolsettings(bToolRef *tref,
+static bool split_tool_prop_from_toolsettings(const bToolRef *tref,
                                               const char *identifier,
                                               const bool default_value)
 {
@@ -2239,7 +2239,7 @@ static bool split_tool_prop_from_toolsettings(bToolRef *tref,
   }
 
   PointerRNA tool_props;
-  if (!WM_toolsystem_ref_properties_get_from_operator(tref, ot_split, &tool_props)) {
+  if (!WM_toolsystem_ref_properties_get_from_operator(*tref, ot_split, tool_props)) {
     return default_value;
   }
 
@@ -2252,22 +2252,25 @@ struct BladeSplit {
   VectorSet<Strip *> strips;
 };
 
-static std::optional<BladeSplit> blade_split_get(
-    Scene *scene, const ARegion *region, const wmWindow *win, bToolRef *tref, const int2 &xy)
+static std::optional<BladeSplit> blade_split_get(const Scene *scene,
+                                                 const ARegion &region,
+                                                 const wmWindow &win,
+                                                 const bToolRef *tref,
+                                                 const int2 &xy)
 {
-  const View2D *v2d = &region->v2d;
+  const View2D *v2d = &region.v2d;
   Editing *ed = seq::editing_get(scene);
 
-  const int2 mval = xy - int2(region->winrct.xmin, region->winrct.ymin);
+  const int2 mval = xy - int2(region.winrct.xmin, region.winrct.ymin);
   float2 mouse_co;
   ui::view2d_region_to_view(v2d, mval.x, mval.y, &mouse_co.x, &mouse_co.y);
   const int split_frame = round_fl_to_int(mouse_co.x);
 
-  const wmEvent *event = win->runtime->eventstate;
-  const bool all_channels = (event->modifier & KM_SHIFT) != 0 ||
+  const wmEvent &event = *win.runtime->eventstate;
+  const bool all_channels = (event.modifier & KM_SHIFT) != 0 ||
                             split_tool_prop_from_toolsettings(tref, "all_channels", false);
   const bool only_selected = split_tool_prop_from_toolsettings(tref, "only_selected", false);
-  const bool ignore_connections = !all_channels && ((event->modifier & KM_ALT) != 0 ||
+  const bool ignore_connections = !all_channels && ((event.modifier & KM_ALT) != 0 ||
                                                     split_tool_prop_from_toolsettings(
                                                         tref, "ignore_connections", false));
   seq::StripRelation include = seq::StripRelation::EffectChain;
@@ -2290,7 +2293,7 @@ static std::optional<BladeSplit> blade_split_get(
   /* Check to see if we are at a split point (where two strips directly neighbor one another).
    * If so, then show the tooltip and preview frame even though it's technically not splittable. */
   bool left_neighbor = false, right_neighbor = false;
-  for (Strip &strip : *ed->current_strips()) {
+  for (const Strip &strip : *ed->current_strips()) {
     if (strip.channel == *channel && (!only_selected || (strip.flag & SEQ_SELECT))) {
       left_neighbor |= strip.right_handle(scene) == split_frame;
       right_neighbor |= strip.left_handle() == split_frame;
@@ -2303,13 +2306,13 @@ static std::optional<BladeSplit> blade_split_get(
   return std::nullopt;
 }
 
-static void blade_split_draw(Scene *scene, const ARegion *region, const BladeSplit &split)
+static void blade_split_draw(const Scene *scene, const ARegion &region, const BladeSplit &split)
 {
-  const View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
   const int split_frame = split.frame;
 
   /* Paint cursors draw in window space, not region space. */
-  const float2 region_offset = {float(region->winrct.xmin), float(region->winrct.ymin)};
+  const float2 region_offset = {float(region.winrct.xmin), float(region.winrct.ymin)};
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -2318,18 +2321,18 @@ static void blade_split_draw(Scene *scene, const ARegion *region, const BladeSpl
   if (split.all_channels) {
     const float x = ui::view2d_view_to_region_x(v2d, split_frame) + region_offset.x;
     immUniformThemeColorAlpha(TH_GIZMO_PRIMARY, 0.3f);
-    immRectf(pos, x - 1.5f, region_offset.y, x + 1.5f, region_offset.y + region->winy);
+    immRectf(pos, x - 1.5f, region_offset.y, x + 1.5f, region_offset.y + region.winy);
   }
 
   auto draw_lines = [&](const float expand) {
     for (const Strip *strip : split.strips) {
-      if (!seq::edit_frame_splits_strip(scene, strip, split_frame)) {
+      if (!seq::edit_frame_splits_strip(scene, *strip, split_frame)) {
         continue;
       }
-      const rctf bounds = strip_bounds_get(scene, strip);
+      const rctf bounds = strip_bounds_get(scene, *strip);
       float x, y_bottom, y_top;
-      ui::view2d_view_to_region_fl(v2d, split_frame, bounds.ymin, &x, &y_bottom);
-      ui::view2d_view_to_region_fl(v2d, split_frame, bounds.ymax, &x, &y_top);
+      ui::view2d_view_to_region_fl(&v2d, split_frame, bounds.ymin, &x, &y_bottom);
+      ui::view2d_view_to_region_fl(&v2d, split_frame, bounds.ymax, &x, &y_top);
       immRectf(pos,
                x + region_offset.x - expand,
                y_bottom + region_offset.y - (expand - 1.0f),
@@ -2348,27 +2351,27 @@ static void blade_split_draw(Scene *scene, const ARegion *region, const BladeSpl
   immUnbindProgram();
 }
 
-static void blade_paint_cursor_draw(bContext *C,
+static void blade_paint_cursor_draw(bContext &C,
                                     const int2 &xy,
                                     const float2 & /*tilt*/,
                                     void *customdata)
 {
   wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
 
   if (region != customdata) {
     return;
   }
 
-  if (wmOperator *box_blade_op = box_blade_op_get(win)) {
-    box_blade_draw(scene, region, box_blade_op);
+  if (wmOperator *box_blade_op = box_blade_op_get(*win)) {
+    box_blade_draw(scene, *region, *box_blade_op);
   }
   else if (const std::optional<BladeSplit> split = blade_split_get(
-               scene, region, win, area->runtime.tool, xy))
+               scene, *region, *win, area->runtime.tool, xy))
   {
-    blade_split_draw(scene, region, *split);
+    blade_split_draw(scene, *region, *split);
   }
 }
 
@@ -2379,24 +2382,24 @@ static void blade_paint_cursor_free_fn(void *customdata)
   }
 }
 
-static void WIDGETGROUP_blade_setup(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_blade_setup(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  ARegion *region = CTX_wm_region(C);
-  gzgroup->customdata = WM_cursor_overlay_activate(
+  ARegion *region = CTX_wm_region(*C);
+  gzgroup.customdata = &WM_cursor_overlay_activate(
       SPACE_SEQ, RGN_TYPE_WINDOW, blade_paint_cursor_poll, blade_paint_cursor_draw, region);
-  gzgroup->customdata_free = blade_paint_cursor_free_fn;
+  gzgroup.customdata_free = blade_paint_cursor_free_fn;
 }
 
-void SEQUENCER_GGT_blade(wmGizmoGroupType *gzgt)
+void SEQUENCER_GGT_blade(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Blade Widget";
-  gzgt->idname = "SEQUENCER_GGT_blade";
+  gzgt.name = "Blade Widget";
+  gzgt.idname = "SEQUENCER_GGT_blade";
 
-  gzgt->gzmap_params.spaceid = SPACE_SEQ;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_SEQ;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
-  gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
-  gzgt->setup = WIDGETGROUP_blade_setup;
+  gzgt.poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
+  gzgt.setup = WIDGETGROUP_blade_setup;
 }
 
 static std::string blade_frame_str_get(const Scene *scene, const int frame, const bool timecode)
@@ -2408,19 +2411,19 @@ static std::string blade_frame_str_get(const Scene *scene, const int frame, cons
 
 /* Shown without delay & re-created on every cursor move, unlike regular tooltips. */
 static ARegion *blade_tooltip_init(
-    bContext *C, ARegion *region, int * /*pass*/, double * /*pass_delay*/, bool *r_exit_on_event)
+    bContext &C, ARegion *region, int & /*pass*/, double & /*pass_delay*/, bool &r_exit_on_event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
-  const wmEvent *event = win->runtime->eventstate;
+  wmWindow &win = *CTX_wm_window(C);
+  const ScrArea *area = CTX_wm_area(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
+  const wmEvent *event = win.runtime->eventstate;
 
-  *r_exit_on_event = false;
+  r_exit_on_event = false;
 
   std::string frames_str, timecode_str;
   /* Box blade. */
   if (wmOperator *box_blade_op = box_blade_op_get(win)) {
-    const rctf box_rect = box_blade_rect_get(box_blade_op, &region->v2d);
+    const rctf box_rect = box_blade_rect_get(*box_blade_op, &region->v2d);
     const int2 rect_frames = {round_fl_to_int(box_rect.xmin), round_fl_to_int(box_rect.xmax)};
     auto range_str_get = [&](const bool timecode) {
       return fmt::format("{} " BLI_STR_UTF8_RIGHTWARDS_ARROW " {}  ({})",
@@ -2433,7 +2436,7 @@ static ARegion *blade_tooltip_init(
   }
   /* Regular blade. */
   else if (const std::optional<BladeSplit> split = blade_split_get(
-               scene, region, win, area->runtime.tool, int2(event->xy)))
+               scene, *region, win, area->runtime.tool, int2(event->xy)))
   {
     frames_str = blade_frame_str_get(scene, split->frame, false);
     timecode_str = blade_frame_str_get(scene, split->frame, true);
@@ -2455,26 +2458,26 @@ static ARegion *blade_tooltip_init(
       init_position);
 }
 
-void sequencer_blade_tooltip_show(bContext *C)
+void sequencer_blade_tooltip_show(bContext &C)
 {
   WM_tooltip_immediate_init(
-      C, CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C), blade_tooltip_init);
+      C, *CTX_wm_window(C), CTX_wm_area(C), CTX_wm_region(C), blade_tooltip_init);
 }
 
-static void blade_edit_point_update(bContext *C)
+static void blade_edit_point_update(bContext &C)
 {
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const wmWindow *win = CTX_wm_window(C);
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
+  Scene *scene = CTX_data_sequencer_scene(&C);
   if (scene == nullptr || scene->ed == nullptr) {
     return;
   }
 
   std::optional<int> frame;
-  if (blade_paint_cursor_poll(C)) {
+  if (blade_paint_cursor_poll(&C)) {
     if (const std::optional<BladeSplit> split = blade_split_get(
-            scene, region, win, area->runtime.tool, int2(win->runtime->eventstate->xy)))
+            scene, *region, *win, area->runtime.tool, int2(win->runtime->eventstate->xy)))
     {
       frame = split->frame;
     }
@@ -2485,22 +2488,22 @@ static void blade_edit_point_update(bContext *C)
 static int blade_handler(bContext *C, const wmEvent *event, void * /*user_data*/)
 {
   if (event->type == MOUSEMOVE || ISKEYMODIFIER(event->type)) {
-    blade_edit_point_update(C);
+    blade_edit_point_update(*C);
   }
   if (blade_paint_cursor_poll(C)) {
     if (event->type == MOUSEMOVE || ISKEYMODIFIER(event->type)) {
-      sequencer_blade_tooltip_show(C);
+      sequencer_blade_tooltip_show(*C);
     }
   }
   return WM_UI_HANDLER_CONTINUE;
 }
 
-void sequencer_blade_handlers_add(ARegion *region)
+void sequencer_blade_handlers_add(ARegion &region)
 {
   /* Region init can run more than once, keep a single instance of the handler. */
-  WM_event_remove_ui_handler(&region->runtime->handlers, blade_handler, nullptr, nullptr, false);
+  WM_event_remove_ui_handler(region.runtime->handlers, blade_handler, nullptr, nullptr, false);
   WM_event_add_ui_handler(nullptr,
-                          &region->runtime->handlers,
+                          &region.runtime->handlers,
                           blade_handler,
                           nullptr,
                           nullptr,

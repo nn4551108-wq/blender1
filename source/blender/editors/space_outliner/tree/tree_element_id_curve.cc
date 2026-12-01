@@ -21,7 +21,7 @@ TreeElementIDCurve::TreeElementIDCurve(TreeElement &legacy_te, Curve &curve)
 {
 }
 
-void TreeElementIDCurve::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDCurve::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(curve_.adt);
 

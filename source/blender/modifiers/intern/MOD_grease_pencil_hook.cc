@@ -42,66 +42,66 @@ static void init_data(ModifierData *md)
 {
   auto *gpmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, true);
+  modifier::greasepencil::init_influence_data(gpmd->influence, true);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *gmd = reinterpret_cast<const GreasePencilHookModifierData *>(md);
-  auto *tgmd = reinterpret_cast<GreasePencilHookModifierData *>(target);
+  const auto &gmd = *reinterpret_cast<const GreasePencilHookModifierData *>(md);
+  auto &tgmd = reinterpret_cast<GreasePencilHookModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
+  auto &mmd = *reinterpret_cast<GreasePencilHookModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
+  const auto &mmd = *reinterpret_cast<GreasePencilHookModifierData *>(md);
 
-  return (mmd->object == nullptr);
+  return (mmd.object == nullptr);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
-  if (mmd->object != nullptr) {
-    if (mmd->subtarget[0]) {
+  const auto &mmd = reinterpret_cast<GreasePencilHookModifierData &>(md);
+  if (mmd.object != nullptr) {
+    if (mmd.subtarget[0]) {
       DEG_add_bone_relation(
-          ctx->node, mmd->object, mmd->subtarget, DEG_OB_COMP_BONE, "Hook Modifier");
+          ctx.node, *mmd.object, mmd.subtarget, DEG_OB_COMP_BONE, "Hook Modifier");
     }
-    DEG_add_object_relation(ctx->node, mmd->object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
+    DEG_add_object_relation(ctx.node, *mmd.object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
   }
-  DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
+  DEG_add_object_relation(ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
+  auto &mmd = reinterpret_cast<GreasePencilHookModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilHookModifierData *>(md);
+  const auto &mmd = reinterpret_cast<const GreasePencilHookModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  auto &mmd = reinterpret_cast<GreasePencilHookModifierData &>(md);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 /* Calculate the factor of falloff. */
@@ -131,7 +131,7 @@ static float hook_falloff(const float falloff,
 
   switch (falloff_type) {
     case MOD_GREASE_PENCIL_HOOK_Falloff_Curve:
-      return BKE_curvemapping_evaluateF(curfalloff, 0, fac) * fac_orig;
+      return BKE_curvemapping_evaluateF(*curfalloff, 0, fac) * fac_orig;
     case MOD_GREASE_PENCIL_HOOK_Falloff_Sharp:
       return fac * fac * fac_orig;
     case MOD_GREASE_PENCIL_HOOK_Falloff_Smooth:
@@ -185,7 +185,7 @@ static void deform_drawing(const ModifierData &md,
   float4x4 dmat = mmd.object->object_to_world();
   /* Get world-space matrix of target, corrected for the space the verts are in. */
   if (mmd.subtarget[0]) {
-    bPoseChannel *pchan = BKE_pose_channel_find_name(mmd.object->pose, mmd.subtarget);
+    const bPoseChannel *pchan = BKE_pose_channel_find_name(mmd.object->pose, mmd.subtarget);
     if (pchan) {
       /* Bone target if there's a matching pose-channel. */
       dmat = mmd.object->object_to_world() * float4x4(pchan->pose_mat);
@@ -236,15 +236,15 @@ static void deform_drawing(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   const GreasePencilHookModifierData *mmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
 
   const int current_frame = grease_pencil.runtime->eval_frame;
 
@@ -264,37 +264,37 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  PointerRNA hook_object_ptr = RNA_pointer_get(ptr, "object");
+  PointerRNA hook_object_ptr = RNA_pointer_get(&ptr, "object");
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(false);
-  col.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (hook_object_ptr && RNA_enum_get(&hook_object_ptr, "type") == OB_ARMATURE) {
     PointerRNA hook_object_data_ptr = RNA_pointer_get(&hook_object_ptr, "data");
-    col.prop_search(ptr, "subtarget", &hook_object_data_ptr, "bones", IFACE_("Bone"), ICON_NONE);
+    col.prop_search(&ptr, "subtarget", &hook_object_data_ptr, "bones", IFACE_("Bone"), ICON_NONE);
   }
 
-  layout.prop(ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
-  if (ui::Layout *sub = layout.panel_prop(C, ptr, "open_falloff_panel", IFACE_("Falloff"))) {
+  if (ui::Layout *sub = layout.panel_prop(C, &ptr, "open_falloff_panel", IFACE_("Falloff"))) {
     sub->use_property_split_set(true);
 
-    sub->prop(ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
+    sub->prop(&ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
 
-    bool use_falloff = RNA_enum_get(ptr, "falloff_type") != eWarp_Falloff_None;
+    bool use_falloff = RNA_enum_get(&ptr, "falloff_type") != eWarp_Falloff_None;
 
     ui::Layout &row = sub->row(false);
     row.active_set(use_falloff);
-    row.prop(ptr, "falloff_radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "falloff_radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-    sub->prop(ptr, "use_falloff_uniform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    sub->prop(&ptr, "use_falloff_uniform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-    if (RNA_enum_get(ptr, "falloff_type") == eWarp_Falloff_Curve) {
-      template_curve_mapping(sub,
-                             ptr,
+    if (RNA_enum_get(&ptr, "falloff_type") == eWarp_Falloff_Curve) {
+      template_curve_mapping(*sub,
+                             &ptr,
                              "custom_curve",
                              ui::CurveMappingLabels::None,
                              false,
@@ -306,7 +306,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -316,7 +316,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilHook, panel_draw);
 }

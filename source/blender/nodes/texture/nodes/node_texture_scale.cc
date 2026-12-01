@@ -32,11 +32,11 @@ static void colorfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
 
   np.co = new_co;
 
-  tex_input_vec(scale, in[1], p, thread);
+  tex_input_vec(scale, *in[1], p, thread);
 
   mul_v3_v3v3(new_co, p->co, scale);
 
-  tex_input_rgba(out, in[0], &np, thread);
+  tex_input_rgba(out, *in[0], &np, thread);
 }
 static void exec(void *data,
                  int /*thread*/,

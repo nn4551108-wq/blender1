@@ -126,7 +126,7 @@ class PixelOperation : public Operation {
    * called by the compiler to identify the operation output that provides the result for an input
    * by providing the output socket that the input is linked to. See
    * output_sockets_to_output_identifiers_map_ for more information. */
-  StringRef get_output_identifier_from_output_socket(const bNodeSocket &output_socket);
+  StringRef get_output_identifier_from_output_socket(const bNodeSocket &output_socket) const;
 
   /* Get a reference to the inputs to linked outputs map of the operation. This is called by the
    * compiler to identify the output that each input of the operation is linked to for correct
@@ -140,7 +140,7 @@ class PixelOperation : public Operation {
 
   /* Returns the internal reference count of the operation input with the given identifier. See the
    * inputs_to_reference_counts_map_ member for more information. */
-  int get_internal_input_reference_count(const StringRef &identifier);
+  int get_internal_input_reference_count(const StringRef &identifier) const;
 
   /* Compute and set the initial reference counts of all the results of the operation. The node
    * execution schedule is given as an input. */

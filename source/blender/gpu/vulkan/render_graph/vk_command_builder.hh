@@ -281,15 +281,16 @@ class VKCommandBuilder {
                                bool rendering_active,
                                Barrier &r_barrier,
                                Barrier &r_within_rendering_barrier);
-  void reset_barriers(Barrier &r_barrier);
-  void send_pipeline_barriers(VKCommandBufferInterface &command_buffer, const Barrier &barrier);
+  void reset_barriers(Barrier &r_barrier) const;
+  void send_pipeline_barriers(VKCommandBufferInterface &command_buffer,
+                              const Barrier &barrier) const;
 
   void add_buffer_barriers(VKRenderGraph &render_graph,
                            NodeHandle node_handle,
                            VkPipelineStageFlags node_stages,
                            Barrier &r_barrier);
   void add_buffer_barrier(VkBuffer vk_buffer,
-                          Barrier &r_barrier,
+                          const Barrier &r_barrier,
                           VkAccessFlags src_access_mask,
                           VkAccessFlags dst_access_mask);
   void add_buffer_read_barriers(VKRenderGraph &render_graph,
@@ -309,7 +310,7 @@ class VKCommandBuilder {
                           Barrier &r_barrier,
                           Barrier &r_within_rendering_barrier);
   void add_image_barrier(VkImage vk_image,
-                         Barrier &r_barrier,
+                         const Barrier &r_barrier,
                          VkAccessFlags src_access_mask,
                          VkAccessFlags dst_access_mask,
                          VkImageLayout old_image_layout,
@@ -347,15 +348,16 @@ class VKCommandBuilder {
    *
    * This ensures that when nodes are reordered that they still appear in the right debug group.
    */
-  void activate_debug_group(VKRenderGraph &render_graph,
+  void activate_debug_group(const VKRenderGraph &render_graph,
                             VKCommandBufferInterface &command_buffer,
                             DebugGroups &debug_groups,
-                            NodeHandle node_handle);
+                            NodeHandle node_handle) const;
 
   /**
    * Make sure no debugging groups are active anymore.
    */
-  void finish_debug_groups(VKCommandBufferInterface &command_buffer, DebugGroups &debug_groups);
+  void finish_debug_groups(VKCommandBufferInterface &command_buffer,
+                           DebugGroups &debug_groups) const;
 
  private:
   /**
@@ -402,7 +404,7 @@ class VKCommandBuilder {
    */
   void layer_tracking_resume(VKCommandBufferInterface &command_buffer);
 
-  std::string to_string_barrier(const Barrier &barrier);
+  std::string to_string_barrier(const Barrier &barrier) const;
 };
 
 }  // namespace blender::gpu::render_graph

@@ -308,8 +308,8 @@ void operatormacros_object()
                                     "Duplicate the selected objects and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
   if (ot) {
-    WM_operatortype_macro_define(ot, "OBJECT_OT_duplicate");
-    otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+    WM_operatortype_macro_define(*ot, "OBJECT_OT_duplicate");
+    otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
     RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   }
 
@@ -319,9 +319,9 @@ void operatormacros_object()
       "Duplicate the selected objects, but not their object data, and move them",
       OPTYPE_UNDO | OPTYPE_REGISTER);
   if (ot) {
-    otmacro = WM_operatortype_macro_define(ot, "OBJECT_OT_duplicate");
+    otmacro = &WM_operatortype_macro_define(*ot, "OBJECT_OT_duplicate");
     RNA_boolean_set(otmacro->ptr, "linked", true);
-    otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+    otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
     RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   }
 
@@ -330,11 +330,11 @@ void operatormacros_object()
 
 static bool object_mode_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
   return (!ob || ob->mode == OB_MODE_OBJECT);
 }
 
-void keymap_object(wmKeyConfig *keyconf)
+void keymap_object(wmKeyConfig &keyconf)
 {
   wmKeyMap *keymap;
 

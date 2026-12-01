@@ -40,16 +40,16 @@
 
 namespace blender::ed::sculpt_paint::gesture {
 
-void operator_properties(wmOperatorType *ot, ShapeType shapeType)
+void operator_properties(wmOperatorType &ot, ShapeType shapeType)
 {
-  RNA_def_boolean(ot->srna,
+  RNA_def_boolean(ot.srna,
                   "use_front_faces_only",
                   false,
                   "Front Faces Only",
                   "Affect only faces facing towards the view");
 
   if (shapeType == ShapeType::Line) {
-    RNA_def_boolean(ot->srna,
+    RNA_def_boolean(ot.srna,
                     "use_limit_to_segment",
                     false,
                     "Limit to Segment",
@@ -58,17 +58,17 @@ void operator_properties(wmOperatorType *ot, ShapeType shapeType)
   }
 }
 
-static void init_common(bContext *C, const wmOperator *op, GestureData &gesture_data)
+static void init_common(const bContext &C, const wmOperator &op, GestureData &gesture_data)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   gesture_data.vc = ED_view3d_viewcontext_init(C, depsgraph);
   const Object &object = *gesture_data.vc.obact;
 
   /* Operator properties. */
-  gesture_data.front_faces_only = RNA_boolean_get(op->ptr, "use_front_faces_only");
+  gesture_data.front_faces_only = RNA_boolean_get(op.ptr, "use_front_faces_only");
   gesture_data.selection_type = SelectionType::Inside;
 
-  gesture_data.paint = BKE_paint_get_active_from_context(C);
+  gesture_data.paint = BKE_paint_get_active_from_context(&C);
   gesture_data.brush = BKE_paint_brush_for_read(gesture_data.paint);
 
   /* SculptSession */
@@ -92,21 +92,21 @@ static void init_common(bContext *C, const wmOperator *op, GestureData &gesture_
 
 static void lasso_px_cb(const int x, const int x_end, const int y, void *user_data)
 {
-  GestureData *gesture_data = static_cast<GestureData *>(user_data);
-  LassoData *lasso = &gesture_data->lasso;
-  int index = (y * lasso->width) + x;
-  const int index_end = (y * lasso->width) + x_end;
+  GestureData &gesture_data = *static_cast<GestureData *>(user_data);
+  LassoData &lasso = gesture_data.lasso;
+  int index = (y * lasso.width) + x;
+  const int index_end = (y * lasso.width) + x_end;
   do {
-    lasso->mask_px[index].set();
+    lasso.mask_px[index].set();
   } while (++index != index_end);
 }
 
-std::unique_ptr<GestureData> init_from_polyline(bContext *C, wmOperator *op)
+std::unique_ptr<GestureData> init_from_polyline(const bContext *C, wmOperator &op)
 {
   return init_from_lasso(C, op);
 }
 
-std::unique_ptr<GestureData> init_from_lasso(bContext *C, wmOperator *op)
+std::unique_ptr<GestureData> init_from_lasso(const bContext *C, wmOperator &op)
 {
   const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
   if (mcoords.size() <= 1) {
@@ -116,11 +116,11 @@ std::unique_ptr<GestureData> init_from_lasso(bContext *C, wmOperator *op)
   std::unique_ptr<GestureData> gesture_data = std::make_unique<GestureData>();
   gesture_data->shape_type = ShapeType::Lasso;
 
-  init_common(C, op, *gesture_data);
+  init_common(*C, op, *gesture_data);
 
-  gesture_data->lasso.projviewobjmat = ED_view3d_ob_project_mat_get(gesture_data->vc.rv3d,
-                                                                    gesture_data->vc.obact);
-  BLI_lasso_boundbox(&gesture_data->lasso.boundbox, mcoords);
+  gesture_data->lasso.projviewobjmat = ED_view3d_ob_project_mat_get(*gesture_data->vc.rv3d,
+                                                                    *gesture_data->vc.obact);
+  BLI_lasso_boundbox(gesture_data->lasso.boundbox, mcoords);
   const int lasso_width = 1 + gesture_data->lasso.boundbox.xmax -
                           gesture_data->lasso.boundbox.xmin;
   const int lasso_height = 1 + gesture_data->lasso.boundbox.ymax -
@@ -137,11 +137,11 @@ std::unique_ptr<GestureData> init_from_lasso(bContext *C, wmOperator *op)
                                 gesture_data.get());
 
   BoundBox bb;
-  ED_view3d_clipping_calc(&bb,
+  ED_view3d_clipping_calc(bb,
                           gesture_data->true_clip_planes,
                           gesture_data->vc.region,
                           gesture_data->vc.obact,
-                          &gesture_data->lasso.boundbox);
+                          gesture_data->lasso.boundbox);
 
   gesture_data->gesture_points.reinitialize(mcoords.size());
   for (const int i : mcoords.index_range()) {
@@ -152,7 +152,7 @@ std::unique_ptr<GestureData> init_from_lasso(bContext *C, wmOperator *op)
   return gesture_data;
 }
 
-std::unique_ptr<GestureData> init_from_box(bContext *C, wmOperator *op)
+std::unique_ptr<GestureData> init_from_box(const bContext &C, wmOperator &op)
 {
   std::unique_ptr<GestureData> gesture_data = std::make_unique<GestureData>();
   gesture_data->shape_type = ShapeType::Box;
@@ -160,11 +160,11 @@ std::unique_ptr<GestureData> init_from_box(bContext *C, wmOperator *op)
   init_common(C, op, *gesture_data);
 
   rcti rect;
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(op, rect);
 
   BoundBox bb;
   ED_view3d_clipping_calc(
-      &bb, gesture_data->true_clip_planes, gesture_data->vc.region, gesture_data->vc.obact, &rect);
+      bb, gesture_data->true_clip_planes, gesture_data->vc.region, gesture_data->vc.obact, rect);
 
   gesture_data->gesture_points.reinitialize(4);
 
@@ -209,20 +209,26 @@ static void line_calculate_plane_points(const GestureData &gesture_data,
                                         std::array<float3, 2> &r_offset_plane_points)
 {
   const float3 depth_point = gesture_data.true_view_origin + gesture_data.true_view_normal;
-  ED_view3d_win_to_3d(
-      gesture_data.vc.v3d, gesture_data.vc.region, depth_point, line_points[0], r_plane_points[0]);
-  ED_view3d_win_to_3d(
-      gesture_data.vc.v3d, gesture_data.vc.region, depth_point, line_points[1], r_plane_points[3]);
+  ED_view3d_win_to_3d(gesture_data.vc.v3d,
+                      *gesture_data.vc.region,
+                      depth_point,
+                      line_points[0],
+                      r_plane_points[0]);
+  ED_view3d_win_to_3d(gesture_data.vc.v3d,
+                      *gesture_data.vc.region,
+                      depth_point,
+                      line_points[1],
+                      r_plane_points[3]);
 
   const float3 offset_depth_point = gesture_data.true_view_origin +
                                     gesture_data.true_view_normal * 10.0f;
   ED_view3d_win_to_3d(gesture_data.vc.v3d,
-                      gesture_data.vc.region,
+                      *gesture_data.vc.region,
                       offset_depth_point,
                       line_points[0],
                       r_plane_points[1]);
   ED_view3d_win_to_3d(gesture_data.vc.v3d,
-                      gesture_data.vc.region,
+                      *gesture_data.vc.region,
                       offset_depth_point,
                       line_points[1],
                       r_plane_points[2]);
@@ -233,21 +239,21 @@ static void line_calculate_plane_points(const GestureData &gesture_data,
   r_offset_plane_points[1] = r_plane_points[3] + normal;
 }
 
-std::unique_ptr<GestureData> init_from_line(bContext *C, const wmOperator *op)
+std::unique_ptr<GestureData> init_from_line(const bContext &C, const wmOperator &op)
 {
   std::unique_ptr<GestureData> gesture_data = std::make_unique<GestureData>();
   gesture_data->shape_type = ShapeType::Line;
-  gesture_data->line.use_side_planes = RNA_boolean_get(op->ptr, "use_limit_to_segment");
+  gesture_data->line.use_side_planes = RNA_boolean_get(op.ptr, "use_limit_to_segment");
 
   init_common(C, op, *gesture_data);
 
   gesture_data->gesture_points.reinitialize(2);
-  gesture_data->gesture_points[0] = {float(RNA_int_get(op->ptr, "xstart")),
-                                     float(RNA_int_get(op->ptr, "ystart"))};
-  gesture_data->gesture_points[1] = {float(RNA_int_get(op->ptr, "xend")),
-                                     float(RNA_int_get(op->ptr, "yend"))};
+  gesture_data->gesture_points[0] = {float(RNA_int_get(op.ptr, "xstart")),
+                                     float(RNA_int_get(op.ptr, "ystart"))};
+  gesture_data->gesture_points[1] = {float(RNA_int_get(op.ptr, "xend")),
+                                     float(RNA_int_get(op.ptr, "yend"))};
 
-  gesture_data->line.flip = RNA_boolean_get(op->ptr, "flip");
+  gesture_data->line.flip = RNA_boolean_get(op.ptr, "flip");
 
   std::array<float3, 4> plane_points;
   std::array<float3, 2> offset_plane_points;
@@ -454,21 +460,21 @@ void filter_factors(const GestureData &gesture_data,
 
 void apply(bContext &C, GestureData &gesture_data, wmOperator &op)
 {
-  const Operation *operation = gesture_data.operation;
+  const Operation &operation = *gesture_data.operation;
 
-  operation->begin(C, op, gesture_data);
+  operation.begin(C, op, gesture_data);
 
   for (int symmpass = 0; symmpass <= gesture_data.symm; symmpass++) {
     if (is_symmetry_iteration_valid(symmpass, gesture_data.symm)) {
       flip_for_symmetry_pass(gesture_data, ePaintSymmetryFlags(symmpass));
       update_affected_nodes(gesture_data);
 
-      operation->apply_for_symmetry_pass(C, gesture_data);
+      operation.apply_for_symmetry_pass(C, gesture_data);
     }
   }
 
-  operation->end(C, gesture_data);
+  operation.end(C, gesture_data);
 
-  tag_update_overlays(&C);
+  tag_update_overlays(C);
 }
 }  // namespace blender::ed::sculpt_paint::gesture

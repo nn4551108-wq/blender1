@@ -114,7 +114,7 @@ struct CombOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
 
@@ -203,7 +203,7 @@ struct CombOperationExecutor {
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *curves_ob_orig_);
     const OffsetIndices points_by_curve = curves_orig_->points_by_curve();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, curves_ob_orig_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *curves_ob_orig_);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -244,10 +244,10 @@ struct CombOperationExecutor {
               const float distance_to_brush_re = std::sqrt(distance_to_brush_sq_re);
               /* A falloff that is based on how far away the point is from the stroke. */
               const float radius_falloff = BKE_brush_curve_strength(
-                  brush_, distance_to_brush_re, brush_radius_re);
+                  *brush_, distance_to_brush_re, brush_radius_re);
               const float curve_parameter = current_length * total_length_inv;
               const float curve_falloff = BKE_curvemapping_evaluateF(
-                  &curve_parameter_falloff_mapping, 0, curve_parameter);
+                  curve_parameter_falloff_mapping, 0, curve_parameter);
               /* Combine the falloff and brush strength. */
               const float weight = brush_strength_ * curve_falloff * radius_falloff *
                                    point_factors_[point_i];
@@ -258,7 +258,7 @@ struct CombOperationExecutor {
               float3 new_symm_pos_wo;
               ED_view3d_win_to_3d(
                   ctx_.v3d,
-                  ctx_.region,
+                  *ctx_.region,
                   math::transform_point(transforms_.curves_to_world, old_symm_pos_cu),
                   new_symm_pos_re,
                   new_symm_pos_wo);
@@ -289,13 +289,13 @@ struct CombOperationExecutor {
     float3 brush_start_wo, brush_end_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_prev_re_,
         brush_start_wo);
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_end_wo);
@@ -359,10 +359,10 @@ struct CombOperationExecutor {
 
               /* A falloff that is based on how far away the point is from the stroke. */
               const float radius_falloff = BKE_brush_curve_strength(
-                  brush_, distance_to_brush_cu, brush_radius_cu);
+                  *brush_, distance_to_brush_cu, brush_radius_cu);
               const float curve_parameter = current_length * total_length_inv;
               const float curve_falloff = BKE_curvemapping_evaluateF(
-                  &curve_parameter_falloff_mapping, 0, curve_parameter);
+                  curve_parameter_falloff_mapping, 0, curve_parameter);
               /* Combine the falloff and brush strength. */
               const float weight = brush_strength_ * curve_falloff * radius_falloff *
                                    point_factors_[point_i];

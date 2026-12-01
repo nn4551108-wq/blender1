@@ -65,10 +65,10 @@ class VertBuf;
 
 void GPU_vertbuf_discard(gpu::VertBuf *);
 
-gpu::VertBuf *GPU_vertbuf_calloc();
-gpu::VertBuf *GPU_vertbuf_create_with_format_ex(const GPUVertFormat &format, GPUUsageType usage);
+gpu::VertBuf &GPU_vertbuf_calloc();
+gpu::VertBuf &GPU_vertbuf_create_with_format_ex(const GPUVertFormat &format, GPUUsageType usage);
 
-static inline gpu::VertBuf *GPU_vertbuf_create_with_format(const GPUVertFormat &format)
+static inline gpu::VertBuf &GPU_vertbuf_create_with_format(const GPUVertFormat &format)
 {
   return GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STATIC);
 }
@@ -77,7 +77,7 @@ namespace gpu {
 
 class VertBufDeleter {
  public:
-  void operator()(VertBuf *vbo)
+  void operator()(VertBuf *vbo) const
   {
     GPU_vertbuf_discard(vbo);
   }
@@ -125,7 +125,7 @@ class VertBuf {
   static VertBufPtr from_size_with_format(const int size, GPUUsageType usage = GPU_USAGE_STATIC)
   {
     BLI_assert(size > 0);
-    VertBufPtr buf = VertBufPtr(GPU_vertbuf_create_with_format_ex(FormatT::format(), usage));
+    VertBufPtr buf = VertBufPtr(&GPU_vertbuf_create_with_format_ex(FormatT::format(), usage));
     /* GPU formats needs to be aligned to 4 bytes. */
     buf->allocate(ceil_to_multiple_u(size * sizeof(FormatT), 4) / sizeof(FormatT));
     return buf;
@@ -140,7 +140,7 @@ class VertBuf {
   template<typename T> static VertBufPtr from_span(const Span<T> data)
   {
     BLI_assert(!data.is_empty());
-    VertBufPtr buf = VertBufPtr(GPU_vertbuf_create_with_format_ex(
+    VertBufPtr buf = VertBufPtr(&GPU_vertbuf_create_with_format_ex(
         GenericVertexFormat<T>::format(), GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY));
     /* GPU formats needs to be aligned to 4 bytes. */
     buf->allocate(ceil_to_multiple_u(data.size_in_bytes(), 4) / sizeof(GenericVertexFormat<T>));
@@ -151,7 +151,7 @@ class VertBuf {
   template<typename T> static VertBufPtr from_varray(const VArray<T> &array)
   {
     BLI_assert(!array.is_empty());
-    VertBufPtr buf = VertBufPtr(GPU_vertbuf_create_with_format_ex(
+    VertBufPtr buf = VertBufPtr(&GPU_vertbuf_create_with_format_ex(
         GenericVertexFormat<T>::format(), GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY));
     /* GPU formats needs to be aligned to 4 bytes. */
     buf->allocate(ceil_to_multiple_u(array.size() * sizeof(T), 4) /
@@ -163,7 +163,7 @@ class VertBuf {
   template<typename T> static VertBufPtr device_only(uint size)
   {
     BLI_assert(size > 0);
-    VertBufPtr buf = VertBufPtr(GPU_vertbuf_create_with_format_ex(
+    VertBufPtr buf = VertBufPtr(&GPU_vertbuf_create_with_format_ex(
         GenericVertexFormat<T>::format(),
         GPU_USAGE_DEVICE_ONLY | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY));
     buf->allocate(size);
@@ -255,15 +255,15 @@ class VertBuf {
  * (Download and) fill data with the data from the vertex buffer.
  * NOTE: caller is responsible to reserve enough memory of the data parameter.
  */
-void GPU_vertbuf_read(const gpu::VertBuf *verts, void *data);
+void GPU_vertbuf_read(const gpu::VertBuf &verts, void *data);
 /** Same as discard but does not free. */
-void GPU_vertbuf_clear(gpu::VertBuf *verts);
+void GPU_vertbuf_clear(gpu::VertBuf &verts);
 
 /**
  * Avoid gpu::VertBuf data-block being free but not its data.
  */
-void GPU_vertbuf_handle_ref_add(gpu::VertBuf *verts);
-void GPU_vertbuf_handle_ref_remove(gpu::VertBuf *verts);
+void GPU_vertbuf_handle_ref_add(gpu::VertBuf &verts);
+void GPU_vertbuf_handle_ref_remove(gpu::VertBuf &verts);
 
 void GPU_vertbuf_init_with_format_ex(gpu::VertBuf &verts,
                                      const GPUVertFormat &format,
@@ -273,7 +273,7 @@ void GPU_vertbuf_init_build_on_device(gpu::VertBuf &verts,
                                       const GPUVertFormat &format,
                                       uint v_len);
 
-gpu::VertBuf *GPU_vertbuf_create_on_device(const GPUVertFormat &format, uint v_len);
+gpu::VertBuf &GPU_vertbuf_create_on_device(const GPUVertFormat &format, uint v_len);
 
 #define GPU_vertbuf_init_with_format(verts, format) \
   GPU_vertbuf_init_with_format_ex(verts, format, GPU_USAGE_STATIC)
@@ -299,17 +299,17 @@ void GPU_vertbuf_data_len_set(gpu::VertBuf &verts, uint v_len);
  * to the vertex attribute's type and component count. They're in control of both, so this
  * should not be a problem.
  */
-void GPU_vertbuf_attr_set(gpu::VertBuf *, uint a_idx, uint v_idx, const void *data);
+void GPU_vertbuf_attr_set(gpu::VertBuf &, uint a_idx, uint v_idx, const void *data);
 
 /** Fills a whole vertex (all attributes). Data must match packed layout. */
-void GPU_vertbuf_vert_set(gpu::VertBuf *verts, uint v_idx, const void *data);
+void GPU_vertbuf_vert_set(gpu::VertBuf &verts, uint v_idx, const void *data);
 
 /**
  * Tightly packed, non interleaved input data.
  */
-void GPU_vertbuf_attr_fill(gpu::VertBuf *, uint a_idx, const void *data);
+void GPU_vertbuf_attr_fill(gpu::VertBuf &, uint a_idx, const void *data);
 
-void GPU_vertbuf_attr_fill_stride(gpu::VertBuf *, uint a_idx, uint stride, const void *data);
+void GPU_vertbuf_attr_fill_stride(gpu::VertBuf &, uint a_idx, uint stride, const void *data);
 
 /**
  * For low level access only.
@@ -327,44 +327,44 @@ struct GPUVertBufRaw {
 #endif
 };
 
-GPU_INLINE void *GPU_vertbuf_raw_step(GPUVertBufRaw *a)
+GPU_INLINE void *GPU_vertbuf_raw_step(GPUVertBufRaw &a)
 {
-  unsigned char *data = a->data;
-  a->data += a->stride;
+  unsigned char *data = a.data;
+  a.data += a.stride;
 #ifndef NDEBUG
-  BLI_assert(data < a->_data_end);
+  BLI_assert(data < a._data_end);
 #endif
   return static_cast<void *>(data);
 }
 
-GPU_INLINE uint GPU_vertbuf_raw_used(const GPUVertBufRaw *a)
+GPU_INLINE uint GPU_vertbuf_raw_used(const GPUVertBufRaw &a)
 {
-  return ((a->data - a->data_init) / a->stride);
+  return ((a.data - a.data_init) / a.stride);
 }
 
-void GPU_vertbuf_attr_get_raw_data(gpu::VertBuf *, uint a_idx, GPUVertBufRaw *access);
+void GPU_vertbuf_attr_get_raw_data(gpu::VertBuf &, uint a_idx, GPUVertBufRaw &access);
 
-const GPUVertFormat *GPU_vertbuf_get_format(const gpu::VertBuf *verts);
-uint GPU_vertbuf_get_vertex_alloc(const gpu::VertBuf *verts);
-uint GPU_vertbuf_get_vertex_len(const gpu::VertBuf *verts);
-GPUVertBufStatus GPU_vertbuf_get_status(const gpu::VertBuf *verts);
-void GPU_vertbuf_tag_dirty(gpu::VertBuf *verts);
+const GPUVertFormat &GPU_vertbuf_get_format(const gpu::VertBuf &verts);
+uint GPU_vertbuf_get_vertex_alloc(const gpu::VertBuf &verts);
+uint GPU_vertbuf_get_vertex_len(const gpu::VertBuf &verts);
+GPUVertBufStatus GPU_vertbuf_get_status(const gpu::VertBuf &verts);
+void GPU_vertbuf_tag_dirty(gpu::VertBuf &verts);
 
 /**
  * Should be rename to #GPU_vertbuf_data_upload.
  */
-void GPU_vertbuf_use(gpu::VertBuf *);
-void GPU_vertbuf_bind_as_ssbo(gpu::VertBuf *verts, int binding);
-void GPU_vertbuf_bind_as_texture(gpu::VertBuf *verts, int binding);
+void GPU_vertbuf_use(gpu::VertBuf &);
+void GPU_vertbuf_bind_as_ssbo(gpu::VertBuf &verts, int binding);
+void GPU_vertbuf_bind_as_texture(gpu::VertBuf &verts, int binding);
 
-void GPU_vertbuf_wrap_handle(gpu::VertBuf *verts, uint64_t handle);
+void GPU_vertbuf_wrap_handle(gpu::VertBuf &verts, uint64_t handle);
 
 /**
  * XXX: do not use!
  * This is just a wrapper for the use of the Hair refine workaround.
  * To be used with #GPU_vertbuf_use().
  */
-void GPU_vertbuf_update_sub(gpu::VertBuf *verts, uint start, uint len, const void *data);
+void GPU_vertbuf_update_sub(gpu::VertBuf &verts, uint start, uint len, const void *data);
 
 /* Metrics */
 uint GPU_vertbuf_get_memory_usage();

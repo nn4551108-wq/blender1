@@ -82,24 +82,24 @@ BLI_INLINE int quad_flag(uint q)
 /** \name Box Accessor Functions
  * \{ */
 
-static float box_xmin_get(const BoxPack *box)
+static float box_xmin_get(const BoxPack &box)
 {
-  return box->v[BL]->x;
+  return box.v[BL]->x;
 }
 
-static float box_xmax_get(const BoxPack *box)
+static float box_xmax_get(const BoxPack &box)
 {
-  return box->v[TR]->x;
+  return box.v[TR]->x;
 }
 
-static float box_ymin_get(const BoxPack *box)
+static float box_ymin_get(const BoxPack &box)
 {
-  return box->v[BL]->y;
+  return box.v[BL]->y;
 }
 
-static float box_ymax_get(const BoxPack *box)
+static float box_ymax_get(const BoxPack &box)
 {
-  return box->v[TR]->y;
+  return box.v[TR]->y;
 }
 
 /** \} */
@@ -108,43 +108,43 @@ static float box_ymax_get(const BoxPack *box)
 /** \name Box Placement
  * \{ */
 
-BLI_INLINE void box_v34x_update(BoxPack *box)
+BLI_INLINE void box_v34x_update(BoxPack &box)
 {
-  box->v[TL]->x = box->v[BL]->x;
-  box->v[BR]->x = box->v[TR]->x;
+  box.v[TL]->x = box.v[BL]->x;
+  box.v[BR]->x = box.v[TR]->x;
 }
 
-BLI_INLINE void box_v34y_update(BoxPack *box)
+BLI_INLINE void box_v34y_update(BoxPack &box)
 {
-  box->v[TL]->y = box->v[TR]->y;
-  box->v[BR]->y = box->v[BL]->y;
+  box.v[TL]->y = box.v[TR]->y;
+  box.v[BR]->y = box.v[BL]->y;
 }
 
-static void box_xmin_set(BoxPack *box, const float f)
+static void box_xmin_set(BoxPack &box, const float f)
 {
-  box->v[TR]->x = f + box->w;
-  box->v[BL]->x = f;
+  box.v[TR]->x = f + box.w;
+  box.v[BL]->x = f;
   box_v34x_update(box);
 }
 
-static void box_xmax_set(BoxPack *box, const float f)
+static void box_xmax_set(BoxPack &box, const float f)
 {
-  box->v[BL]->x = f - box->w;
-  box->v[TR]->x = f;
+  box.v[BL]->x = f - box.w;
+  box.v[TR]->x = f;
   box_v34x_update(box);
 }
 
-static void box_ymin_set(BoxPack *box, const float f)
+static void box_ymin_set(BoxPack &box, const float f)
 {
-  box->v[TR]->y = f + box->h;
-  box->v[BL]->y = f;
+  box.v[TR]->y = f + box.h;
+  box.v[BL]->y = f;
   box_v34y_update(box);
 }
 
-static void box_ymax_set(BoxPack *box, const float f)
+static void box_ymax_set(BoxPack &box, const float f)
 {
-  box->v[BL]->y = f - box->h;
-  box->v[TR]->y = f;
+  box.v[BL]->y = f - box.h;
+  box.v[TR]->y = f;
   box_v34y_update(box);
 }
 
@@ -154,12 +154,12 @@ static void box_ymax_set(BoxPack *box, const float f)
 /** \name Box Utils
  * \{ */
 
-static float box_area(const BoxPack *box)
+static float box_area(const BoxPack &box)
 {
-  return box->w * box->h;
+  return box.w * box.h;
 }
 
-static bool box_isect(const BoxPack *box_a, const BoxPack *box_b)
+static bool box_isect(const BoxPack &box_a, const BoxPack &box_b)
 {
   return !(box_xmin_get(box_a) + EPSILON >= box_xmax_get(box_b) ||
            box_ymin_get(box_a) + EPSILON >= box_ymax_get(box_b) ||
@@ -171,10 +171,10 @@ static bool box_isect(const BoxPack *box_a, const BoxPack *box_b)
 
 #ifdef USE_PACK_BIAS
 /* set when used is enabled */
-static void vert_bias_update(BoxVert *v)
+static void vert_bias_update(BoxVert &v)
 {
-  BLI_assert(v->used);
-  v->bias = (v->x * v->y) * EPSILON_BIAS;
+  BLI_assert(v.used);
+  v.bias = (v.x * v.y) * EPSILON_BIAS;
 }
 #endif
 
@@ -190,8 +190,8 @@ static void vert_bias_update(BoxVert *v)
 /* qsort function - sort largest to smallest */
 static int box_areasort(const void *p1, const void *p2)
 {
-  const BoxPack *b1 = static_cast<const BoxPack *>(p1);
-  const BoxPack *b2 = static_cast<const BoxPack *>(p2);
+  const BoxPack &b1 = *static_cast<const BoxPack *>(p1);
+  const BoxPack &b2 = *static_cast<const BoxPack *>(p2);
   const float a1 = box_area(b1);
   const float a2 = box_area(b2);
 
@@ -216,12 +216,12 @@ struct VertSortContext {
 
 static int vertex_sort(const void *p1, const void *p2, void *vs_ctx_p)
 {
-  const VertSortContext *vs_ctx = static_cast<const VertSortContext *>(vs_ctx_p);
+  const VertSortContext &vs_ctx = *static_cast<const VertSortContext *>(vs_ctx_p);
   const BoxVert *v1, *v2;
   float a1, a2;
 
-  v1 = &vs_ctx->vertarray[*(static_cast<const uint *>(p1))];
-  v2 = &vs_ctx->vertarray[*(static_cast<const uint *>(p2))];
+  v1 = &vs_ctx.vertarray[*(static_cast<const uint *>(p1))];
+  v2 = &vs_ctx.vertarray[*(static_cast<const uint *>(p2))];
 
 #ifdef USE_FREE_STRIP
   /* push free verts to the end so we can strip */
@@ -236,8 +236,8 @@ static int vertex_sort(const void *p1, const void *p2, void *vs_ctx_p)
   }
 #endif
 
-  a1 = max_ff(v1->x + vs_ctx->box_width, v1->y + vs_ctx->box_height);
-  a2 = max_ff(v2->x + vs_ctx->box_width, v2->y + vs_ctx->box_height);
+  a1 = max_ff(v1->x + vs_ctx.box_width, v1->y + vs_ctx.box_height);
+  a2 = max_ff(v2->x + vs_ctx.box_width, v2->y + vs_ctx.box_height);
 
 #ifdef USE_PACK_BIAS
   a1 += v1->bias;
@@ -257,7 +257,7 @@ static int vertex_sort(const void *p1, const void *p2, void *vs_ctx_p)
 /** \} */
 
 void BLI_box_pack_2d(
-    BoxPack *boxarray, const uint len, const bool sort_boxes, float *r_tot_x, float *r_tot_y)
+    BoxPack *boxarray, const uint len, const bool sort_boxes, float &r_tot_x, float &r_tot_y)
 {
   uint box_index, verts_pack_len, i, j, k;
   uint *vertex_pack_indices; /* an array of indices used for sorting verts */
@@ -270,8 +270,8 @@ void BLI_box_pack_2d(
   VertSortContext vs_ctx;
 
   if (!len) {
-    *r_tot_x = tot_x;
-    *r_tot_y = tot_y;
+    r_tot_x = tot_x;
+    r_tot_y = tot_y;
     return;
   }
 
@@ -336,14 +336,14 @@ void BLI_box_pack_2d(
   tot_y = box->h;
 
   /* This sets all the vertex locations */
-  box_xmin_set(box, 0.0f);
-  box_ymin_set(box, 0.0f);
+  box_xmin_set(*box, 0.0f);
+  box_ymin_set(*box, 0.0f);
   box->x = box->y = 0.0f;
 
   for (i = 0; i < 4; i++) {
     box->v[i]->used = true;
 #ifdef USE_PACK_BIAS
-    vert_bias_update(box->v[i]);
+    vert_bias_update(*box->v[i]);
 #endif
   }
 
@@ -389,20 +389,20 @@ void BLI_box_pack_2d(
         if (vert->free & quad_flag(j)) {
           switch (j) {
             case BL:
-              box_xmax_set(box, vert->x);
-              box_ymax_set(box, vert->y);
+              box_xmax_set(*box, vert->x);
+              box_ymax_set(*box, vert->y);
               break;
             case TR:
-              box_xmin_set(box, vert->x);
-              box_ymin_set(box, vert->y);
+              box_xmin_set(*box, vert->x);
+              box_ymin_set(*box, vert->y);
               break;
             case TL:
-              box_xmax_set(box, vert->x);
-              box_ymin_set(box, vert->y);
+              box_xmax_set(*box, vert->x);
+              box_ymin_set(*box, vert->y);
               break;
             case BR:
-              box_xmin_set(box, vert->x);
-              box_ymax_set(box, vert->y);
+              box_xmin_set(*box, vert->x);
+              box_ymax_set(*box, vert->y);
               break;
           }
 
@@ -412,9 +412,9 @@ void BLI_box_pack_2d(
           isect = false;
 
           if (/* Constrain boxes to positive X/Y values */
-              box_xmin_get(box) < 0.0f || box_ymin_get(box) < 0.0f ||
+              box_xmin_get(*box) < 0.0f || box_ymin_get(*box) < 0.0f ||
               /* check for last intersected */
-              (vert->isect_cache[j] && box_isect(box, vert->isect_cache[j])))
+              (vert->isect_cache[j] && box_isect(*box, *vert->isect_cache[j])))
           {
             /* Here we check that the last intersected
              * box will intersect with this one using
@@ -428,7 +428,7 @@ void BLI_box_pack_2d(
              * this is really slow, some spatially divided
              * data-structure would be better */
             for (box_test = boxarray; box_test != box; box_test++) {
-              if (box_isect(box, box_test)) {
+              if (box_isect(*box, *box_test)) {
                 /* Store the last intersecting here as cache
                  * for faster checking next time around */
                 vert->isect_cache[j] = box_test;
@@ -441,8 +441,8 @@ void BLI_box_pack_2d(
           if (!isect) {
 
             /* maintain the total width and height */
-            tot_x = max_ff(box_xmax_get(box), tot_x);
-            tot_y = max_ff(box_ymax_get(box), tot_y);
+            tot_x = max_ff(box_xmax_get(*box), tot_x);
+            tot_y = max_ff(box_ymax_get(*box), tot_y);
 
             /* Place the box */
             vert->free &= ~quad_flag(j);
@@ -472,11 +472,11 @@ void BLI_box_pack_2d(
              *
              * We can use `else if` here because only the first
              * box can be at the very bottom left corner. */
-            if (box_xmin_get(box) <= 0) {
+            if (box_xmin_get(*box) <= 0) {
               box->v[TL]->free &= ~(TLF | BLF);
               box->v[BL]->free &= ~(TLF | BLF);
             }
-            else if (box_ymin_get(box) <= 0) {
+            else if (box_ymin_get(*box) <= 0) {
               box->v[BL]->free &= ~(BRF | BLF);
               box->v[BR]->free &= ~(BRF | BLF);
             }
@@ -618,7 +618,7 @@ void BLI_box_pack_2d(
               if (box->v[k]->used == false) {
                 box->v[k]->used = true;
 #ifdef USE_PACK_BIAS
-                vert_bias_update(box->v[k]);
+                vert_bias_update(*box->v[k]);
 #endif
                 vertex_pack_indices[verts_pack_len] = box->v[k]->index;
                 verts_pack_len++;
@@ -627,16 +627,16 @@ void BLI_box_pack_2d(
             /* The Box verts are only used internally
              * Update the box x and y since that's what external
              * functions will see */
-            box->x = box_xmin_get(box);
-            box->y = box_ymin_get(box);
+            box->x = box_xmin_get(*box);
+            box->y = box_ymin_get(*box);
           }
         }
       }
     }
   }
 
-  *r_tot_x = tot_x;
-  *r_tot_y = tot_y;
+  r_tot_x = tot_x;
+  r_tot_y = tot_y;
 
   /* free all the verts, not really needed because they shouldn't be
    * touched anymore but accessing the pointers would crash blender */
@@ -648,17 +648,17 @@ void BLI_box_pack_2d(
   MEM_delete(vs_ctx.vertarray);
 }
 
-void BLI_box_pack_2d_fixedarea(ListBaseT<FixedSizeBoxPack> *boxes,
+void BLI_box_pack_2d_fixedarea(ListBaseT<FixedSizeBoxPack> &boxes,
                                int width,
                                int height,
                                ListBaseT<FixedSizeBoxPack> *packed)
 {
   ListBaseT<FixedSizeBoxPack> spaces = {nullptr};
-  FixedSizeBoxPack *full_rect = MEM_new_zeroed<FixedSizeBoxPack>(__func__);
-  full_rect->w = width;
-  full_rect->h = height;
+  FixedSizeBoxPack &full_rect = *MEM_new_zeroed<FixedSizeBoxPack>(__func__);
+  full_rect.w = width;
+  full_rect.h = height;
 
-  BLI_addhead(&spaces, full_rect);
+  BLI_addhead(&spaces, &full_rect);
 
   /* The basic idea of the algorithm is to keep a list of free spaces in the packing area.
    * Then, for each box to be packed, we try to find a space that can contain it.
@@ -666,7 +666,7 @@ void BLI_box_pack_2d_fixedarea(ListBaseT<FixedSizeBoxPack> *boxes,
    * remaining area, which is reinserted into the free space list.
    * By inserting the smaller remaining spaces first, the algorithm tries to use these
    * smaller spaces first instead of "wasting" a large space. */
-  for (FixedSizeBoxPack &box : boxes->items_mutable()) {
+  for (FixedSizeBoxPack &box : boxes.items_mutable()) {
     for (FixedSizeBoxPack &space : spaces) {
       /* Skip this space if it's too small. */
       if (box.w > space.w || box.h > space.h) {
@@ -676,7 +676,7 @@ void BLI_box_pack_2d_fixedarea(ListBaseT<FixedSizeBoxPack> *boxes,
       /* Pack this box into this space. */
       box.x = space.x;
       box.y = space.y;
-      BLI_remlink(boxes, &box);
+      BLI_remlink(&boxes, &box);
       BLI_addtail(packed, &box);
 
       if (box.w == space.w && box.h == space.h) {

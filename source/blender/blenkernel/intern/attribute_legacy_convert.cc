@@ -159,7 +159,7 @@ static void attribute_legacy_convert_customdata_to_storage(
     }
   }
 
-  for (AttributeToAdd &attribute : attributes_to_add) {
+  for (const AttributeToAdd &attribute : attributes_to_add) {
     bke::GList::ArrayData array_data;
     array_data.data = attribute.array_data;
     array_data.sharing_info = ImplicitSharingPtr<>(attribute.sharing_info);
@@ -179,14 +179,14 @@ static void attribute_legacy_convert_customdata_to_storage(
     custom_data.data.totlayer = 0;
     custom_data.data.maxlayer = 0;
     if (layers_vector.is_empty()) {
-      CustomData_update_typemap(&custom_data.data);
+      CustomData_update_typemap(custom_data.data);
       continue;
     }
     VectorData data = layers_vector.release();
     custom_data.data.layers = data.data;
     custom_data.data.totlayer = data.size;
     custom_data.data.maxlayer = data.capacity;
-    CustomData_update_typemap(&custom_data.data);
+    CustomData_update_typemap(custom_data.data);
   }
 }
 
@@ -241,7 +241,7 @@ void curves_convert_customdata_to_storage(CurvesGeometry &curves)
       {{AttrDomain::Point, {curves.point_data, curves.points_num()}},
        {AttrDomain::Curve, {curves.curve_data_legacy, curves.curves_num()}}},
       curves.attribute_storage.wrap());
-  CustomData_reset(&curves.curve_data_legacy);
+  CustomData_reset(curves.curve_data_legacy);
   /* Update the curve type count again (the first time was done on file-read, where
    * #AttributeStorage data doesn't exist yet for older files). */
   curves.update_curve_types();
@@ -252,7 +252,7 @@ void pointcloud_convert_customdata_to_storage(PointCloud &pointcloud)
   attribute_legacy_convert_customdata_to_storage(
       {{AttrDomain::Point, {pointcloud.pdata_legacy, pointcloud.totpoint}}},
       pointcloud.attribute_storage.wrap());
-  CustomData_reset(&pointcloud.pdata_legacy);
+  CustomData_reset(pointcloud.pdata_legacy);
 }
 
 void grease_pencil_convert_customdata_to_storage(GreasePencil &grease_pencil)
@@ -261,7 +261,7 @@ void grease_pencil_convert_customdata_to_storage(GreasePencil &grease_pencil)
       {{AttrDomain::Layer,
         {grease_pencil.layers_data_legacy, int(grease_pencil.layers().size())}}},
       grease_pencil.attribute_storage.wrap());
-  CustomData_reset(&grease_pencil.layers_data_legacy);
+  CustomData_reset(grease_pencil.layers_data_legacy);
 }
 
 static const CustomData &get_custom_data(const Mesh &mesh, const AttrDomain domain)
@@ -340,7 +340,7 @@ void LegacyMeshInterpolator::copy(const int src_index, const int dst_index, cons
   if (count == 0) {
     return;
   }
-  CustomData_copy_data(&cd_src_, &cd_dst_, src_index, dst_index, count);
+  CustomData_copy_data(cd_src_, cd_dst_, src_index, dst_index, count);
   for (const int i : attrs_src_.index_range()) {
     const GVArraySpan &src = attrs_src_[i];
     GMutableSpan dst = attrs_dst_[i];
@@ -352,8 +352,8 @@ void LegacyMeshInterpolator::mix(Span<int> src_indices,
                                  const std::optional<Span<float>> weights,
                                  const int dst_index) const
 {
-  CustomData_interp(&cd_src_,
-                    &cd_dst_,
+  CustomData_interp(cd_src_,
+                    cd_dst_,
                     src_indices.data(),
                     weights ? weights->data() : nullptr,
                     src_indices.size(),

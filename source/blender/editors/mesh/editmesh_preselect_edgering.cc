@@ -81,15 +81,18 @@ static void edgering_vcos_get_pair(BMVert *v[2],
  * Given two opposite edges in a face, finds the ordering of their vertices so
  * that cut preview lines won't cross each other.
  */
-static void edgering_find_order(BMEdge *eed_last, BMEdge *eed, BMVert *eve_last, BMVert *v[2][2])
+static void edgering_find_order(BMEdge *eed_last,
+                                BMEdge &eed,
+                                const BMVert *eve_last,
+                                BMVert *v[2][2])
 {
-  BMLoop *l = eed->l;
+  BMLoop *l = eed.l;
 
   /* find correct order for v[1] */
-  if (!(BM_edge_in_face(eed, l->f) && BM_edge_in_face(eed_last, l->f))) {
+  if (!(BM_edge_in_face(&eed, l->f) && BM_edge_in_face(eed_last, l->f))) {
     BMIter liter;
     BM_ITER_ELEM (l, &liter, l, BM_LOOPS_OF_LOOP) {
-      if (BM_edge_in_face(eed, l->f) && BM_edge_in_face(eed_last, l->f)) {
+      if (BM_edge_in_face(&eed, l->f) && BM_edge_in_face(eed_last, l->f)) {
         break;
       }
     }
@@ -97,26 +100,26 @@ static void edgering_find_order(BMEdge *eed_last, BMEdge *eed, BMVert *eve_last,
 
   /* this should never happen */
   if (!l) {
-    v[0][0] = eed->v1;
-    v[0][1] = eed->v2;
+    v[0][0] = eed.v1;
+    v[0][1] = eed.v2;
     v[1][0] = eed_last->v1;
     v[1][1] = eed_last->v2;
     return;
   }
 
-  BMLoop *l_other = BM_loop_other_edge_loop(l, eed->v1);
+  const BMLoop *l_other = BM_loop_other_edge_loop(l, eed.v1);
   const bool rev = (l_other == l->prev);
   while (!ELEM(l_other->v, eed_last->v1, eed_last->v2)) {
     l_other = rev ? l_other->prev : l_other->next;
   }
 
   if (l_other->v == eve_last) {
-    v[0][0] = eed->v1;
-    v[0][1] = eed->v2;
+    v[0][0] = eed.v1;
+    v[0][1] = eed.v2;
   }
   else {
-    v[0][0] = eed->v2;
-    v[0][1] = eed->v1;
+    v[0][0] = eed.v2;
+    v[0][1] = eed.v1;
   }
 }
 
@@ -133,24 +136,24 @@ EditMesh_PreSelEdgeRing *EDBM_preselect_edgering_create()
   return MEM_new_zeroed<EditMesh_PreSelEdgeRing>(__func__);
 }
 
-void EDBM_preselect_edgering_destroy(EditMesh_PreSelEdgeRing *psel)
+void EDBM_preselect_edgering_destroy(EditMesh_PreSelEdgeRing &psel)
 {
   EDBM_preselect_edgering_clear(psel);
-  MEM_delete(psel);
+  MEM_delete(&psel);
 }
 
-void EDBM_preselect_edgering_clear(EditMesh_PreSelEdgeRing *psel)
+void EDBM_preselect_edgering_clear(EditMesh_PreSelEdgeRing &psel)
 {
-  MEM_SAFE_DELETE(psel->edges);
-  psel->edges_len = 0;
+  MEM_SAFE_DELETE(psel.edges);
+  psel.edges_len = 0;
 
-  MEM_SAFE_DELETE(psel->verts);
-  psel->verts_len = 0;
+  MEM_SAFE_DELETE(psel.verts);
+  psel.verts_len = 0;
 }
 
-void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float matrix[4][4])
+void EDBM_preselect_edgering_draw(const EditMesh_PreSelEdgeRing &psel, const float matrix[4][4])
 {
-  if ((psel->edges_len == 0) && (psel->verts_len == 0)) {
+  if ((psel.edges_len == 0) && (psel.verts_len == 0)) {
     return;
   }
 
@@ -162,7 +165,7 @@ void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float mat
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  if (psel->edges_len > 0) {
+  if (psel.edges_len > 0) {
     float viewport[4];
     GPU_viewport_size_get_f(viewport);
 
@@ -170,18 +173,18 @@ void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float mat
     immUniform2fv("viewportSize", &viewport[2]);
     immUniformThemeColor3(TH_GIZMO_PRIMARY);
     immUniform1f("lineWidth", U.pixelsize);
-    immBegin(GPU_PRIM_LINES, psel->edges_len * 2);
+    immBegin(GPU_PRIM_LINES, psel.edges_len * 2);
 
-    for (int i = 0; i < psel->edges_len; i++) {
-      immVertex3fv(pos, psel->edges[i][0]);
-      immVertex3fv(pos, psel->edges[i][1]);
+    for (int i = 0; i < psel.edges_len; i++) {
+      immVertex3fv(pos, psel.edges[i][0]);
+      immVertex3fv(pos, psel.edges[i][1]);
     }
 
     immEnd();
     immUnbindProgram();
   }
 
-  if (psel->verts_len > 0) {
+  if (psel.verts_len > 0) {
     GPU_program_point_size(true);
     immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
     immUniformThemeColor3(TH_GIZMO_PRIMARY);
@@ -191,10 +194,10 @@ void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float mat
                  2.0 * U.pixelsize *
                      max_ff(1.0f, ui::theme::get_value_f(TH_VERTEX_SIZE) * float(M_SQRT2) / 2.0f));
 
-    immBegin(GPU_PRIM_POINTS, psel->verts_len);
+    immBegin(GPU_PRIM_POINTS, psel.verts_len);
 
-    for (int i = 0; i < psel->verts_len; i++) {
-      immVertex3fv(pos, psel->verts[i]);
+    for (int i = 0; i < psel.verts_len; i++) {
+      immVertex3fv(pos, psel.verts[i]);
     }
 
     immEnd();
@@ -210,9 +213,9 @@ void EDBM_preselect_edgering_draw(EditMesh_PreSelEdgeRing *psel, const float mat
 }
 
 static void view3d_preselect_mesh_edgering_update_verts_from_edge(
-    EditMesh_PreSelEdgeRing *psel,
-    BMesh * /*bm*/,
-    BMEdge *eed_start,
+    EditMesh_PreSelEdgeRing &psel,
+    const BMesh * /*bm*/,
+    BMEdge &eed_start,
     int previewlines,
     const Span<float3> vert_positions)
 {
@@ -222,7 +225,7 @@ static void view3d_preselect_mesh_edgering_update_verts_from_edge(
 
   verts = MEM_new_array_uninitialized<float[3]>(previewlines, __func__);
 
-  edgering_vcos_get_pair(&eed_start->v1, v_cos, vert_positions);
+  edgering_vcos_get_pair(&eed_start.v1, v_cos, vert_positions);
 
   for (i = 1; i <= previewlines; i++) {
     const float fac = (i / (float(previewlines) + 1));
@@ -230,12 +233,12 @@ static void view3d_preselect_mesh_edgering_update_verts_from_edge(
     tot++;
   }
 
-  psel->verts = verts;
-  psel->verts_len = previewlines;
+  psel.verts = verts;
+  psel.verts_len = previewlines;
 }
 
 static void view3d_preselect_mesh_edgering_update_edges_from_edge(
-    EditMesh_PreSelEdgeRing *psel,
+    EditMesh_PreSelEdgeRing &psel,
     BMesh *bm,
     BMEdge *eed_start,
     int previewlines,
@@ -249,7 +252,7 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
 
   int i, tot = 0;
 
-  BMW_init(&walker,
+  BMW_init(walker,
            bm,
            BMW_EDGERING,
            BMW_MASK_NOP,
@@ -259,7 +262,7 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
            BMW_NIL_LAY,
            BMW_DELIMIT_EDGE_RING_NGONS);
 
-  edge_stack = BLI_stack_new(sizeof(BMEdge *), __func__);
+  edge_stack = &BLI_stack_new(sizeof(BMEdge *), __func__);
 
   eed_last = nullptr;
   for (eed = eed_last = static_cast<BMEdge *>(BMW_begin(&walker, eed_start)); eed;
@@ -267,7 +270,7 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
   {
     BLI_stack_push(edge_stack, &eed);
   }
-  BMW_end(&walker);
+  BMW_end(walker);
 
   eed_start = *static_cast<BMEdge **>(BLI_stack_peek(edge_stack));
 
@@ -292,7 +295,7 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
         eve_last = eed_last->v1;
       }
 
-      edgering_find_order(eed_last, eed, eve_last, v);
+      edgering_find_order(eed_last, *eed, eve_last, v);
       eve_last = v[0][0];
 
       for (i = 1; i <= previewlines; i++) {
@@ -320,7 +323,7 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
     v[1][0] = v[0][0];
     v[1][1] = v[0][1];
 
-    edgering_find_order(eed_last, eed_start, eve_last, v);
+    edgering_find_order(eed_last, *eed_start, eve_last, v);
 
     for (i = 1; i <= previewlines; i++) {
       const float fac = (i / (float(previewlines) + 1));
@@ -340,25 +343,25 @@ static void view3d_preselect_mesh_edgering_update_edges_from_edge(
 
   BLI_stack_free(edge_stack);
 
-  psel->edges = edges;
-  psel->edges_len = tot;
+  psel.edges = edges;
+  psel.edges_len = tot;
 }
 
-void EDBM_preselect_edgering_update_from_edge(EditMesh_PreSelEdgeRing *psel,
+void EDBM_preselect_edgering_update_from_edge(EditMesh_PreSelEdgeRing &psel,
                                               BMesh *bm,
-                                              BMEdge *eed_start,
+                                              BMEdge &eed_start,
                                               int previewlines,
                                               const Span<float3> vert_positions)
 {
   EDBM_preselect_edgering_clear(psel);
 
   if (!vert_positions.is_empty()) {
-    BM_mesh_elem_index_ensure(bm, BM_VERT);
+    BM_mesh_elem_index_ensure(*bm, BM_VERT);
   }
 
-  if (BM_edge_is_any_face_len_test(eed_start, 4)) {
+  if (BM_edge_is_any_face_len_test(&eed_start, 4)) {
     view3d_preselect_mesh_edgering_update_edges_from_edge(
-        psel, bm, eed_start, previewlines, vert_positions);
+        psel, bm, &eed_start, previewlines, vert_positions);
   }
   else {
     view3d_preselect_mesh_edgering_update_verts_from_edge(

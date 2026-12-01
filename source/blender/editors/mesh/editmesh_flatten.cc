@@ -41,18 +41,18 @@ static const EnumPropertyItem prop_method_items[] = {
 
 static wmOperatorStatus edbm_flatten_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const float factor = RNA_float_get(op->ptr, "factor");
   const int method = RNA_enum_get(op->ptr, "method");
   bool lock[3];
   RNA_boolean_get_array(op->ptr, "lock", lock);
   bool changed = false;
-  RegionView3D *rv3d = method == FLATTEN_VIEW ? CTX_wm_region_view3d(C) : nullptr;
+  const RegionView3D *rv3d = method == FLATTEN_VIEW ? CTX_wm_region_view3d(*C) : nullptr;
 
   for (Object *obedit : objects) {
     BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
@@ -83,7 +83,7 @@ static wmOperatorStatus edbm_flatten_exec(bContext *C, wmOperator *op)
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return changed ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -98,10 +98,10 @@ static void edbm_flatten_ui(bContext * /*C*/, wmOperator *op)
   layout.prop(op->ptr, "method", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &lock_row = layout.row(true, IFACE_("Lock"));
-  PropertyRNA *lock_prop = RNA_struct_find_property(op->ptr, "lock");
-  lock_row.prop(op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
+  PropertyRNA &lock_prop = *RNA_struct_find_property(op->ptr, "lock");
+  lock_row.prop(*op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
 }
 
 void MESH_OT_flatten(wmOperatorType *ot)

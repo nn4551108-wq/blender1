@@ -37,15 +37,15 @@ namespace blender {
 /** \name Storage Data
  * \{ */
 
-void node_free_curves(bNode *node)
+void node_free_curves(bNode &node)
 {
-  BKE_curvemapping_free(static_cast<CurveMapping *>(node->storage));
+  BKE_curvemapping_free(static_cast<CurveMapping *>(node.storage));
 }
 
-void node_free_standard_storage(bNode *node)
+void node_free_standard_storage(bNode &node)
 {
-  if (node->storage) {
-    MEM_delete_void(node->storage);
+  if (node.storage) {
+    MEM_delete_void(node.storage);
   }
 }
 
@@ -61,9 +61,11 @@ void node_copy_standard_storage(bNodeTree * /*dest_ntree*/,
   dest_node->storage = MEM_dupalloc_void(src_node->storage);
 }
 
-void *node_initexec_curves(bNodeExecContext * /*context*/, bNode *node, bNodeInstanceKey /*key*/)
+void *node_initexec_curves(const bNodeExecContext & /*context*/,
+                           bNode &node,
+                           bNodeInstanceKey /*key*/)
 {
-  BKE_curvemapping_init(static_cast<CurveMapping *>(node->storage));
+  BKE_curvemapping_init(static_cast<CurveMapping *>(node.storage));
   return nullptr; /* unused return */
 }
 
@@ -73,24 +75,24 @@ void *node_initexec_curves(bNodeExecContext * /*context*/, bNode *node, bNodeIns
 /** \name Updates
  * \{ */
 
-void node_sock_label(bNodeSocket *sock, const char *name)
+void node_sock_label(bNodeSocket &sock, const char *name)
 {
-  STRNCPY_UTF8(sock->label, name);
+  STRNCPY_UTF8(sock.label, name);
 }
 
-void node_sock_label_clear(bNodeSocket *sock)
+void node_sock_label_clear(bNodeSocket &sock)
 {
-  if (sock->label[0] != '\0') {
-    sock->label[0] = '\0';
+  if (sock.label[0] != '\0') {
+    sock.label[0] = '\0';
   }
 }
 
 void node_math_update(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *sock2 = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
-  bNodeSocket *sock3 = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
+  bNodeSocket &sock2 = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
+  bNodeSocket &sock3 = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
   bke::node_set_socket_availability(*ntree,
-                                    *sock2,
+                                    sock2,
                                     !ELEM(node->custom1,
                                           NODE_MATH_SQRT,
                                           NODE_MATH_SIGN,
@@ -115,7 +117,7 @@ void node_math_update(bNodeTree *ntree, bNode *node)
                                               NODE_MATH_SINH,
                                               NODE_MATH_TANH));
   bke::node_set_socket_availability(*ntree,
-                                    *sock3,
+                                    sock3,
                                     ELEM(node->custom1,
                                          NODE_MATH_COMPARE,
                                          NODE_MATH_MULTIPLY_ADD,
@@ -130,50 +132,50 @@ void node_math_update(bNodeTree *ntree, bNode *node)
 /** \name Labels
  * \{ */
 
-void node_blend_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+void node_blend_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_ramp_blend_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_ramp_blend_items, node.custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_COLOR, "Unknown");
   }
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_COLOR, name));
 }
 
-void node_image_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+void node_image_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
-  if (node->id == nullptr) {
-    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
+  if (node.id == nullptr) {
+    STRNCPY(label, IFACE_(node.typeinfo->ui_name.c_str()));
     return;
   }
-  STRNCPY(label, node->id->name + 2);
+  STRNCPY(label, node.id->name + 2);
 }
 
-void node_math_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+void node_math_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_math_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_math_items, node.custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_ID_NODETREE, "Unknown");
   }
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, name));
 }
 
-void node_vector_math_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+void node_vector_math_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_vec_math_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_vec_math_items, node.custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_ID_NODETREE, "Unknown");
   }
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, name));
 }
 
-void node_combsep_color_label(const ListBaseT<bNodeSocket> *sockets, NodeCombSepColorMode mode)
+void node_combsep_color_label(const ListBaseT<bNodeSocket> &sockets, NodeCombSepColorMode mode)
 {
-  bNodeSocket *sock1 = sockets->first();
-  bNodeSocket *sock2 = sock1->next;
-  bNodeSocket *sock3 = sock2->next;
+  bNodeSocket &sock1 = *sockets.first();
+  bNodeSocket &sock2 = *sock1.next;
+  bNodeSocket &sock3 = *sock2.next;
 
   node_sock_label_clear(sock1);
   node_sock_label_clear(sock2);
@@ -219,50 +221,56 @@ bool node_insert_link_default(bke::NodeInsertLinkParams & /*params*/)
 /** \name Default value RNA access
  * \{ */
 
-int node_socket_get_int(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock)
+int node_socket_get_int(bNodeTree *ntree, const bNode * /*node*/, bNodeSocket *sock)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   return RNA_int_get(&ptr, "default_value");
 }
 
-void node_socket_set_int(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, int value)
+void node_socket_set_int(bNodeTree *ntree, const bNode * /*node*/, bNodeSocket *sock, int value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   RNA_int_set(&ptr, "default_value", value);
 }
 
-bool node_socket_get_bool(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock)
+bool node_socket_get_bool(bNodeTree *ntree, const bNode * /*node*/, bNodeSocket *sock)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   return RNA_boolean_get(&ptr, "default_value");
 }
 
-void node_socket_set_bool(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, bool value)
+void node_socket_set_bool(bNodeTree *ntree, const bNode * /*node*/, bNodeSocket *sock, bool value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   RNA_boolean_set(&ptr, "default_value", value);
 }
 
-float node_socket_get_float(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock)
+float node_socket_get_float(bNodeTree *ntree, const bNode * /*node*/, bNodeSocket *sock)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   return RNA_float_get(&ptr, "default_value");
 }
 
-void node_socket_set_float(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, float value)
+void node_socket_set_float(bNodeTree *ntree,
+                           const bNode * /*node*/,
+                           bNodeSocket *sock,
+                           float value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   RNA_float_set(&ptr, "default_value", value);
 }
 
-void node_socket_get_color(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, float *value)
+void node_socket_get_color(bNodeTree *ntree,
+                           const bNode * /*node*/,
+                           bNodeSocket *sock,
+                           float *value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   RNA_float_get_array(&ptr, "default_value", value);
 }
 
 void node_socket_set_color(bNodeTree *ntree,
-                           bNode * /*node*/,
+                           const bNode * /*node*/,
                            bNodeSocket *sock,
                            const float *value)
 {
@@ -270,14 +278,17 @@ void node_socket_set_color(bNodeTree *ntree,
   RNA_float_set_array(&ptr, "default_value", value);
 }
 
-void node_socket_get_vector(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, float *value)
+void node_socket_get_vector(bNodeTree *ntree,
+                            const bNode * /*node*/,
+                            bNodeSocket *sock,
+                            float *value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   RNA_float_get_array(&ptr, "default_value", value);
 }
 
 void node_socket_set_vector(bNodeTree *ntree,
-                            bNode * /*node*/,
+                            const bNode * /*node*/,
                             bNodeSocket *sock,
                             const float *value)
 {
@@ -285,7 +296,10 @@ void node_socket_set_vector(bNodeTree *ntree,
   RNA_float_set_array(&ptr, "default_value", value);
 }
 
-void node_socket_get_rotation(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *sock, float *value)
+void node_socket_get_rotation(bNodeTree *ntree,
+                              const bNode * /*node*/,
+                              bNodeSocket *sock,
+                              float *value)
 {
   PointerRNA ptr = RNA_pointer_create_discrete(id_cast<ID *>(ntree), RNA_NodeSocket, sock);
   float euler[3];
@@ -294,7 +308,7 @@ void node_socket_get_rotation(bNodeTree *ntree, bNode * /*node*/, bNodeSocket *s
 }
 
 void node_socket_set_rotation(bNodeTree *ntree,
-                              bNode * /*node*/,
+                              const bNode * /*node*/,
                               bNodeSocket *sock,
                               const float *value)
 {

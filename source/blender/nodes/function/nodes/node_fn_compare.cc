@@ -106,11 +106,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeFunctionCompare *data = MEM_new<NodeFunctionCompare>(__func__);
-  data->operation = NODE_COMPARE_GREATER_THAN;
-  data->data_type = SOCK_FLOAT;
-  data->mode = NODE_COMPARE_MODE_ELEMENT;
-  node->storage = data;
+  NodeFunctionCompare &data = *MEM_new<NodeFunctionCompare>(__func__);
+  data.operation = NODE_COMPARE_GREATER_THAN;
+  data.data_type = SOCK_FLOAT;
+  data.mode = NODE_COMPARE_MODE_ELEMENT;
+  node->storage = &data;
 }
 
 class SocketSearchOp {
@@ -119,7 +119,7 @@ class SocketSearchOp {
   eNodeSocketDatatype data_type;
   NodeCompareOperation operation;
   NodeCompareMode mode = NODE_COMPARE_MODE_ELEMENT;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("FunctionNodeCompare"_ustr);
     node_storage(node).data_type = data_type;
@@ -252,11 +252,11 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
           "Angle"_ustr, SOCK_VECTOR, NODE_COMPARE_GREATER_THAN, NODE_COMPARE_MODE_DIRECTION});
 }
 
-static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*tree*/, const bNode &node, MutableCStr label)
 {
-  const NodeFunctionCompare *data = (NodeFunctionCompare *)node->storage;
+  const NodeFunctionCompare &data = *(NodeFunctionCompare *)node.storage;
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_compare_operation_items, data->operation, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_compare_operation_items, data.operation, &name);
   if (!enum_label) {
     name = N_("Unknown");
   }
@@ -915,13 +915,13 @@ static const char *gpu_shader_get_name(const eNodeSocketDatatype data_type,
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const NodeFunctionCompare &storage = node_storage(*node);
+  const NodeFunctionCompare &storage = node_storage(node);
   const eNodeSocketDatatype data_type = eNodeSocketDatatype(storage.data_type);
   const NodeCompareOperation operation = NodeCompareOperation(storage.operation);
   const NodeCompareMode mode = NodeCompareMode(storage.mode);
@@ -935,36 +935,36 @@ static int node_gpu_material(GPUMaterial *mat,
   if (ELEM(operation, NODE_COMPARE_COLOR_BRIGHTER, NODE_COMPARE_COLOR_DARKER)) {
     float luminance_coefficients[3];
     IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-    return GPU_stack_link(mat, node, name, in, out, GPU_constant(luminance_coefficients));
+    return GPU_stack_link(mat, &node, name, in, out, GPU_constant(luminance_coefficients));
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void data_type_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  bNode *node = static_cast<bNode *>(ptr->data);
-  NodeFunctionCompare *node_storage = static_cast<NodeFunctionCompare *>(node->storage);
+  bNode &node = *static_cast<bNode *>(ptr->data);
+  NodeFunctionCompare &node_storage = *static_cast<NodeFunctionCompare *>(node.storage);
   const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
 
-  if (node_storage->data_type == SOCK_RGBA && !ELEM(node_storage->operation,
-                                                    NODE_COMPARE_EQUAL,
-                                                    NODE_COMPARE_NOT_EQUAL,
-                                                    NODE_COMPARE_COLOR_BRIGHTER,
-                                                    NODE_COMPARE_COLOR_DARKER))
+  if (node_storage.data_type == SOCK_RGBA && !ELEM(node_storage.operation,
+                                                   NODE_COMPARE_EQUAL,
+                                                   NODE_COMPARE_NOT_EQUAL,
+                                                   NODE_COMPARE_COLOR_BRIGHTER,
+                                                   NODE_COMPARE_COLOR_DARKER))
   {
-    node_storage->operation = NODE_COMPARE_EQUAL;
+    node_storage.operation = NODE_COMPARE_EQUAL;
   }
-  else if ((node_storage->data_type == SOCK_STRING ||
-            is_supported_data_block_type(ntree, node_storage->data_type)) &&
-           !ELEM(node_storage->operation, NODE_COMPARE_EQUAL, NODE_COMPARE_NOT_EQUAL))
+  else if ((node_storage.data_type == SOCK_STRING ||
+            is_supported_data_block_type(ntree, node_storage.data_type)) &&
+           !ELEM(node_storage.operation, NODE_COMPARE_EQUAL, NODE_COMPARE_NOT_EQUAL))
   {
-    node_storage->operation = NODE_COMPARE_EQUAL;
+    node_storage.operation = NODE_COMPARE_EQUAL;
   }
-  else if (node_storage->data_type != SOCK_RGBA &&
-           ELEM(node_storage->operation, NODE_COMPARE_COLOR_BRIGHTER, NODE_COMPARE_COLOR_DARKER))
+  else if (node_storage.data_type != SOCK_RGBA &&
+           ELEM(node_storage.operation, NODE_COMPARE_COLOR_BRIGHTER, NODE_COMPARE_COLOR_DARKER))
   {
-    node_storage->operation = NODE_COMPARE_EQUAL;
+    node_storage.operation = NODE_COMPARE_EQUAL;
   }
 
   rna_Node_socket_update(bmain, scene, ptr);
@@ -1010,7 +1010,7 @@ static void node_rna(StructRNA *srna)
       [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
         *r_free = true;
         bNode *node = static_cast<bNode *>(ptr->data);
-        NodeFunctionCompare *data = static_cast<NodeFunctionCompare *>(node->storage);
+        const NodeFunctionCompare *data = static_cast<NodeFunctionCompare *>(node->storage);
         const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr->owner_id);
 
         if (ELEM(data->data_type, SOCK_FLOAT, SOCK_INT, SOCK_VECTOR)) {
@@ -1045,7 +1045,7 @@ static void node_rna(StructRNA *srna)
                                  [](const EnumPropertyItem & /*item*/) { return false; });
       });
 
-  prop = RNA_def_node_enum(
+  prop = &RNA_def_node_enum(
       srna,
       "data_type",
       "Input Type",
@@ -1062,7 +1062,7 @@ static void node_rna(StructRNA *srna)
                      is_supported_data_block_type(ntree, eNodeSocketDatatype(item.value));
             });
       });
-  RNA_def_property_update_runtime(prop, data_type_update);
+  RNA_def_property_update_runtime(*prop, data_type_update);
 
   RNA_def_node_enum(srna,
                     "mode",
@@ -1076,7 +1076,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeCompare"_ustr, FN_NODE_COMPARE);
+  fn_cmp_node_type_base(ntype, "FunctionNodeCompare"_ustr, FN_NODE_COMPARE);
   ntype.ui_name = "Compare";
   ntype.ui_description = "Perform a comparison operation on the two given inputs";
   ntype.enum_name_legacy = "COMPARE";

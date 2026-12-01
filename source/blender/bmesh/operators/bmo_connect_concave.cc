@@ -39,14 +39,14 @@ namespace blender {
 #define EDGE_OUT (1 << 0)
 #define FACE_OUT (1 << 1)
 
-static bool bm_face_split_by_concave(BMesh *bm,
-                                     BMFace *f_base,
+static bool bm_face_split_by_concave(BMesh &bm,
+                                     BMFace &f_base,
                                      const float eps,
 
                                      MemArena *pf_arena,
                                      Heap *pf_heap)
 {
-  const int f_base_len = f_base->len;
+  const int f_base_len = f_base.len;
   int faces_array_tot = f_base_len - 3;
   int edges_array_tot = f_base_len - 3;
   Array<BMFace *, BM_DEFAULT_NGON_STACK_SIZE> faces_array(faces_array_tot);
@@ -55,12 +55,12 @@ static bool bm_face_split_by_concave(BMesh *bm,
   LinkNode *faces_double = nullptr;
 
   float normal[3];
-  BLI_assert(f_base->len > 3);
+  BLI_assert(f_base.len > 3);
 
-  copy_v3_v3(normal, f_base->no);
+  copy_v3_v3(normal, f_base.no);
 
-  BM_face_triangulate(bm,
-                      f_base,
+  BM_face_triangulate(&bm,
+                      &f_base,
                       faces_array.data(),
                       &faces_array_tot,
                       edges_array.data(),
@@ -78,43 +78,44 @@ static bool bm_face_split_by_concave(BMesh *bm,
     int i;
     for (i = 0; i < faces_array_tot; i++) {
       BMFace *f = faces_array[i];
-      BMO_face_flag_enable(bm, f, FACE_OUT);
+      BMO_face_flag_enable(&bm, f, FACE_OUT);
     }
   }
-  BMO_face_flag_enable(bm, f_base, FACE_OUT);
+  BMO_face_flag_enable(&bm, &f_base, FACE_OUT);
 
   if (edges_array_tot) {
     int i;
 
-    std::sort(
-        edges_array.begin(), edges_array.begin() + edges_array_tot, [](BMEdge *e_a, BMEdge *e_b) {
-          int e_a_concave = (BM_elem_flag_test(e_a->v1, BM_ELEM_TAG) &&
-                             BM_elem_flag_test(e_a->v2, BM_ELEM_TAG));
-          int e_b_concave = (BM_elem_flag_test(e_b->v1, BM_ELEM_TAG) &&
-                             BM_elem_flag_test(e_b->v2, BM_ELEM_TAG));
+    std::sort(edges_array.begin(),
+              edges_array.begin() + edges_array_tot,
+              [](const BMEdge *e_a, const BMEdge *e_b) {
+                int e_a_concave = (BM_elem_flag_test(e_a->v1, BM_ELEM_TAG) &&
+                                   BM_elem_flag_test(e_a->v2, BM_ELEM_TAG));
+                int e_b_concave = (BM_elem_flag_test(e_b->v1, BM_ELEM_TAG) &&
+                                   BM_elem_flag_test(e_b->v2, BM_ELEM_TAG));
 
-          /* merge edges between concave edges last since these
-           * are most likely to remain and be the main dividers */
-          if (e_a_concave != e_b_concave) {
-            return e_a_concave < e_b_concave;
-          }
+                /* merge edges between concave edges last since these
+                 * are most likely to remain and be the main dividers */
+                if (e_a_concave != e_b_concave) {
+                  return e_a_concave < e_b_concave;
+                }
 
-          /* otherwise shortest edges last */
-          const float e_a_len = BM_edge_calc_length_squared(e_a);
-          const float e_b_len = BM_edge_calc_length_squared(e_b);
-          return e_a_len > e_b_len;
-        });
+                /* otherwise shortest edges last */
+                const float e_a_len = BM_edge_calc_length_squared(e_a);
+                const float e_b_len = BM_edge_calc_length_squared(e_b);
+                return e_a_len > e_b_len;
+              });
 
     for (i = 0; i < edges_array_tot; i++) {
       BMLoop *l_pair[2];
       BMEdge *e = edges_array[i];
-      BMO_edge_flag_enable(bm, e, EDGE_OUT);
+      BMO_edge_flag_enable(&bm, e, EDGE_OUT);
 
       if (BM_edge_is_contiguous(e) && BM_edge_loop_pair(e, &l_pair[0], &l_pair[1])) {
         bool ok = true;
         int j;
         for (j = 0; j < 2; j++) {
-          BMLoop *l = l_pair[j];
+          const BMLoop &l = *l_pair[j];
 
           /* check that merging the edge (on this side)
            * wouldn't result in a convex face-loop.
@@ -122,7 +123,7 @@ static bool bm_face_split_by_concave(BMesh *bm,
            * This is the (l->next, l->prev) we would have once joined.
            */
           float cross[3];
-          cross_tri_v3(cross, l->v->co, l->radial_next->next->next->v->co, l->prev->v->co);
+          cross_tri_v3(cross, l.v->co, l.radial_next->next->next->v->co, l.prev->v->co);
 
           if (dot_v3v3(cross, normal) <= eps) {
             ok = false;
@@ -143,7 +144,7 @@ static bool bm_face_split_by_concave(BMesh *bm,
           }
 
           if (f_new) {
-            BMO_face_flag_enable(bm, f_new, FACE_OUT);
+            BMO_face_flag_enable(&bm, f_new, FACE_OUT);
           }
         }
       }
@@ -154,7 +155,7 @@ static bool bm_face_split_by_concave(BMesh *bm,
 
   while (faces_double) {
     LinkNode *next = faces_double->next;
-    BM_face_kill(bm, static_cast<BMFace *>(faces_double->link));
+    BM_face_kill(bm, *static_cast<BMFace *>(faces_double->link));
     MEM_delete(faces_double);
     faces_double = next;
   }
@@ -192,19 +193,19 @@ void bmo_connect_verts_concave_exec(BMesh *bm, BMOperator *op)
   Heap *pf_heap;
 
   pf_arena = BLI_memarena_new(BLI_POLYFILL_ARENA_SIZE, __func__);
-  pf_heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
+  pf_heap = &BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
 
   BMO_ITER (f, &siter, op->slots_in, "faces", BM_FACE) {
     if (f->len > 3 && bm_face_convex_tag_verts(f)) {
-      if (bm_face_split_by_concave(bm, f, FLT_EPSILON, pf_arena, pf_heap)) {
+      if (bm_face_split_by_concave(*bm, *f, FLT_EPSILON, pf_arena, pf_heap)) {
         changed = true;
       }
     }
   }
 
   if (changed) {
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
   }
 
   BLI_memarena_free(pf_arena);

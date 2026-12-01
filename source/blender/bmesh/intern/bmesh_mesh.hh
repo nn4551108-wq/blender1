@@ -21,8 +21,8 @@ namespace blender {
 
 struct BMAllocTemplate;
 
-void BM_mesh_elem_toolflags_ensure(BMesh *bm);
-void BM_mesh_elem_toolflags_clear(BMesh *bm);
+void BM_mesh_elem_toolflags_ensure(BMesh &bm);
+void BM_mesh_elem_toolflags_clear(BMesh &bm);
 
 struct BMeshCreateParams {
   bool use_toolflags : 1;
@@ -37,14 +37,14 @@ struct BMeshCreateParams {
  *
  * \note ob is needed by multires
  */
-BMesh *BM_mesh_create(const BMAllocTemplate *allocsize, const BMeshCreateParams *params);
+BMesh &BM_mesh_create(const BMAllocTemplate &allocsize, const BMeshCreateParams &params);
 
 /**
  * \brief BMesh Free Mesh
  *
  * Frees a BMesh data and its structure.
  */
-void BM_mesh_free(BMesh *bm);
+void BM_mesh_free(BMesh &bm);
 /**
  * \brief BMesh Free Mesh Data
  *
@@ -52,13 +52,13 @@ void BM_mesh_free(BMesh *bm);
  *
  * \note frees mesh, but not actual BMesh struct
  */
-void BM_mesh_data_free(BMesh *bm);
+void BM_mesh_data_free(BMesh &bm);
 /**
  * \brief BMesh Clear Mesh
  *
  * Clear all data in bm
  */
-void BM_mesh_clear(BMesh *bm);
+void BM_mesh_clear(BMesh &bm);
 
 /**
  * \brief BMesh Begin Edit
@@ -73,8 +73,8 @@ void bmesh_edit_begin(BMesh *bm, BMOpTypeFlag type_flag);
  */
 void bmesh_edit_end(BMesh *bm, BMOpTypeFlag type_flag);
 
-void BM_mesh_elem_index_ensure_ex(BMesh *bm, char htype, int elem_offset[4]);
-void BM_mesh_elem_index_ensure(BMesh *bm, char htype);
+void BM_mesh_elem_index_ensure_ex(BMesh &bm, char htype, int elem_offset[4]);
+void BM_mesh_elem_index_ensure(BMesh &bm, char htype);
 /**
  * Array checking/setting macros.
  *
@@ -94,7 +94,7 @@ void BM_mesh_elem_index_validate(
 /**
  * \see #BM_mesh_elem_index_validate the same rationale applies to this function.
  */
-bool BM_mesh_elem_table_check(BMesh *bm);
+bool BM_mesh_elem_table_check(BMesh &bm);
 #endif
 
 /**
@@ -102,33 +102,33 @@ bool BM_mesh_elem_table_check(BMesh *bm);
  */
 void BM_mesh_toolflags_set(BMesh *bm, bool use_toolflags);
 
-void BM_mesh_elem_table_ensure(BMesh *bm, char htype);
+void BM_mesh_elem_table_ensure(BMesh &bm, char htype);
 /* use BM_mesh_elem_table_ensure where possible to avoid full rebuild */
-void BM_mesh_elem_table_init(BMesh *bm, char htype);
-void BM_mesh_elem_table_free(BMesh *bm, char htype);
+void BM_mesh_elem_table_init(BMesh &bm, char htype);
+void BM_mesh_elem_table_free(BMesh &bm, char htype);
 
-BLI_INLINE BMVert *BM_vert_at_index(BMesh *bm, const int index)
+BLI_INLINE BMVert *BM_vert_at_index(BMesh &bm, const int index)
 {
-  BLI_assert((index >= 0) && (index < bm->totvert));
-  BLI_assert((bm->elem_table_dirty & BM_VERT) == 0);
-  return bm->vtable[index];
+  BLI_assert((index >= 0) && (index < bm.totvert));
+  BLI_assert((bm.elem_table_dirty & BM_VERT) == 0);
+  return bm.vtable[index];
 }
-BLI_INLINE BMEdge *BM_edge_at_index(BMesh *bm, const int index)
+BLI_INLINE BMEdge *BM_edge_at_index(BMesh &bm, const int index)
 {
-  BLI_assert((index >= 0) && (index < bm->totedge));
-  BLI_assert((bm->elem_table_dirty & BM_EDGE) == 0);
-  return bm->etable[index];
+  BLI_assert((index >= 0) && (index < bm.totedge));
+  BLI_assert((bm.elem_table_dirty & BM_EDGE) == 0);
+  return bm.etable[index];
 }
-BLI_INLINE BMFace *BM_face_at_index(BMesh *bm, const int index)
+BLI_INLINE BMFace *BM_face_at_index(BMesh &bm, const int index)
 {
-  BLI_assert((index >= 0) && (index < bm->totface));
-  BLI_assert((bm->elem_table_dirty & BM_FACE) == 0);
-  return bm->ftable[index];
+  BLI_assert((index >= 0) && (index < bm.totface));
+  BLI_assert((bm.elem_table_dirty & BM_FACE) == 0);
+  return bm.ftable[index];
 }
 
-BMVert *BM_vert_at_index_find(BMesh *bm, int index);
-BMEdge *BM_edge_at_index_find(BMesh *bm, int index);
-BMFace *BM_face_at_index_find(BMesh *bm, int index);
+BMVert *BM_vert_at_index_find(BMesh &bm, int index);
+BMEdge *BM_edge_at_index_find(BMesh &bm, int index);
+BMFace *BM_face_at_index_find(BMesh &bm, int index);
 BMLoop *BM_loop_at_index_find(BMesh *bm, int index);
 
 /**
@@ -136,16 +136,16 @@ BMLoop *BM_loop_at_index_find(BMesh *bm, int index);
  *
  * \note Try to use #BM_mesh_elem_table_ensure instead.
  */
-BMVert *BM_vert_at_index_find_or_table(BMesh *bm, int index);
-BMEdge *BM_edge_at_index_find_or_table(BMesh *bm, int index);
-BMFace *BM_face_at_index_find_or_table(BMesh *bm, int index);
+BMVert *BM_vert_at_index_find_or_table(BMesh &bm, int index);
+BMEdge *BM_edge_at_index_find_or_table(BMesh &bm, int index);
+BMFace *BM_face_at_index_find_or_table(BMesh &bm, int index);
 
 // XXX
 
 /**
  * Return the amount of element of type 'type' in a given bmesh.
  */
-int BM_mesh_elem_count(BMesh *bm, char htype);
+int BM_mesh_elem_count(const BMesh *bm, char htype);
 
 /**
  * Remaps the vertices, edges and/or faces of the bmesh as indicated by vert/edge/face_idx arrays
@@ -169,8 +169,8 @@ void BM_mesh_remap(BMesh *bm, const uint *vert_idx, const uint *edge_idx, const 
  * \note needed for re-sizing elements (adding/removing tool flags)
  * but could also be used for packing fragmented bmeshes.
  */
-void BM_mesh_rebuild(BMesh *bm,
-                     const BMeshCreateParams *params,
+void BM_mesh_rebuild(BMesh &bm,
+                     const BMeshCreateParams &params,
                      BLI_mempool *vpool,
                      BLI_mempool *epool,
                      BLI_mempool *lpool,
@@ -210,7 +210,7 @@ void BM_mesh_vert_normals_get(BMesh *bm, MutableSpan<float3> normals);
 
 /* Vertex coords access. */
 void BM_mesh_vert_coords_get(const BMesh *bm, MutableSpan<float3> positions);
-Array<float3> BM_mesh_vert_coords_alloc(const BMesh *bm);
+Array<float3> BM_mesh_vert_coords_alloc(const BMesh &bm);
 void BM_mesh_vert_coords_apply(BMesh *bm, Span<float3> vert_coords);
 void BM_mesh_vert_coords_apply_with_mat4(BMesh *bm,
                                          Span<float3> vert_coords,

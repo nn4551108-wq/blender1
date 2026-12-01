@@ -69,12 +69,12 @@ namespace blender {
 
 /**************************** common state *****************************/
 
-static void image_scopes_tag_refresh(ScrArea *area)
+static void image_scopes_tag_refresh(ScrArea &area)
 {
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
 
   /* only while histogram is visible */
-  for (ARegion &region : area->regionbase) {
+  for (const ARegion &region : area.regionbase) {
     if (region.regiontype == RGN_TYPE_TOOL_PROPS && region.flag & RGN_FLAG_HIDDEN) {
       return;
     }
@@ -83,21 +83,21 @@ static void image_scopes_tag_refresh(ScrArea *area)
   sima->scopes.ok = 0;
 }
 
-static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
+static void image_user_refresh_scene(const bContext *C, SpaceImage &sima)
 {
   /* Update scene image user for acquiring render results. */
   Scene *sequencer_scene = CTX_data_sequencer_scene(C);
-  sima->iuser.scene = (sima->iuser.flag & IMA_SHOW_SEQUENCER_SCENE) && sequencer_scene ?
-                          sequencer_scene :
-                          CTX_data_scene(C);
+  sima.iuser.scene = (sima.iuser.flag & IMA_SHOW_SEQUENCER_SCENE) && sequencer_scene ?
+                         sequencer_scene :
+                         CTX_data_scene(C);
 
-  if (sima->image && sima->image->type == IMA_TYPE_R_RESULT) {
+  if (sima.image && sima.image->type == IMA_TYPE_R_RESULT) {
     /* While rendering, prefer scene that is being rendered. */
-    Scene *render_scene = ED_render_job_get_current_scene(C);
+    Scene *render_scene = ED_render_job_get_current_scene(*C);
     if (render_scene) {
-      sima->iuser.scene = render_scene;
+      sima.iuser.scene = render_scene;
       SET_FLAG_FROM_TEST(
-          sima->iuser.flag, render_scene == CTX_data_sequencer_scene(C), IMA_SHOW_SEQUENCER_SCENE);
+          sima.iuser.flag, render_scene == CTX_data_sequencer_scene(C), IMA_SHOW_SEQUENCER_SCENE);
     }
   }
 
@@ -124,10 +124,10 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   simage->overlay.flag = SI_OVERLAY_SHOW_OVERLAYS | SI_OVERLAY_SHOW_GRID_BACKGROUND;
   simage->overlay.passepartout_alpha = 0.5f;
 
-  BKE_imageuser_default(&simage->iuser);
+  BKE_imageuser_default(simage->iuser);
   simage->iuser.flag = IMA_SHOW_STEREO | IMA_ANIM_ALWAYS;
 
-  BKE_scopes_new(&simage->scopes);
+  BKE_scopes_new(simage->scopes);
   simage->sample_line_hist.height = 100;
 
   simage->tile_grid_shape[0] = 1;
@@ -139,27 +139,27 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   simage->mask_info = MaskSpaceInfo();
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* asset shelf */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_ASSET_SHELF;
   region->alignment = RGN_ALIGN_BOTTOM;
   region->flag |= RGN_FLAG_HIDDEN;
 
   /* asset shelf header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_ASSET_SHELF_HEADER;
   region->alignment = RGN_ALIGN_BOTTOM | RGN_ALIGN_HIDE_WITH_PREV;
 
   /* tool header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_TOOL_HEADER;
@@ -167,7 +167,7 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   region->flag = RGN_FLAG_HIDDEN | RGN_FLAG_HIDDEN_BY_USER;
 
   /* buttons/list view */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_UI;
@@ -175,7 +175,7 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   region->flag = RGN_FLAG_HIDDEN;
 
   /* scopes/uv sculpt/paint */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_TOOLS;
@@ -183,7 +183,7 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   region->flag = RGN_FLAG_HIDDEN;
 
   /* main area */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&simage->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -194,29 +194,29 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
 /* Doesn't free the space-link itself. */
 static void image_free(SpaceLink *sl)
 {
-  SpaceImage *simage = reinterpret_cast<SpaceImage *>(sl);
+  SpaceImage &simage = *reinterpret_cast<SpaceImage *>(sl);
 
-  BKE_scopes_free(&simage->scopes);
+  BKE_scopes_free(simage.scopes);
 }
 
 /* spacetype; init callback, add handlers */
-static void image_init(wmWindowManager * /*wm*/, ScrArea *area)
+static void image_init(wmWindowManager * /*wm*/, ScrArea &area)
 {
-  ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Image", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  ListBaseT<wmDropBox> &lb = WM_dropboxmap_find("Image", SPACE_IMAGE, RGN_TYPE_WINDOW);
 
   /* add drop boxes */
-  WM_event_add_dropbox_handler(&area->handlers, lb);
+  WM_event_add_dropbox_handler(area.handlers, lb);
 }
 
-static SpaceLink *image_duplicate(SpaceLink *sl)
+static SpaceLink *image_duplicate(SpaceLink &sl)
 {
-  SpaceImage *simagen = MEM_dupalloc(reinterpret_cast<SpaceImage *>(sl));
+  SpaceImage &simagen = *MEM_dupalloc(reinterpret_cast<SpaceImage *>(&sl));
 
   /* clear or remove stuff from old */
 
-  BKE_scopes_new(&simagen->scopes);
+  BKE_scopes_new(simagen.scopes);
 
-  return reinterpret_cast<SpaceLink *>(simagen);
+  return reinterpret_cast<SpaceLink *>(&simagen);
 }
 
 static void image_operatortypes()
@@ -275,7 +275,7 @@ static void image_operatortypes()
   WM_operatortype_append(IMAGE_OT_tile_fill);
 }
 
-static void image_keymap(wmKeyConfig *keyconf)
+static void image_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
   WM_keymap_ensure(keyconf, "Image", SPACE_IMAGE, RGN_TYPE_WINDOW);
@@ -286,142 +286,142 @@ static void image_dropboxes() {}
 
 static void image_refresh(const bContext *C, ScrArea *area)
 {
-  Scene *scene = CTX_data_scene(C);
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-  Image *ima;
+  const Scene *scene = CTX_data_scene(C);
+  SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+  const Image *ima;
 
   ima = ED_space_image(sima);
   /* Match #BKE_image_editors_update_frame, which keeps the stored frame without Auto Refresh. */
-  if (sima->iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
-    BKE_image_user_frame_calc(ima, &sima->iuser, scene->r.cfra);
+  if (sima.iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+    BKE_image_user_frame_calc(ima, &sima.iuser, scene->r.cfra);
   }
 }
 
-static void image_listener(const wmSpaceTypeListenerParams *params)
+static void image_listener(const wmSpaceTypeListenerParams &params)
 {
-  wmWindow *win = params->window;
-  ScrArea *area = params->area;
-  const wmNotifier *wmn = params->notifier;
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  const wmWindow *win = params.window;
+  ScrArea &area = *params.area;
+  const wmNotifier &wmn = *params.notifier;
+  const SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_WINDOW:
       /* notifier comes from editing color space */
       image_scopes_tag_refresh(area);
-      ED_area_tag_redraw(area);
+      ED_area_tag_redraw(&area);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
           image_scopes_tag_refresh(area);
-          ED_area_tag_refresh(area);
-          ED_area_tag_redraw(area);
+          ED_area_tag_refresh(&area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_OB_ACTIVE:
         case ND_OB_SELECT:
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_MODE:
-          ED_paint_cursor_start(&params->scene->toolsettings->imapaint.paint,
+          ED_paint_cursor_start(&params.scene->toolsettings->imapaint.paint,
                                 ED_image_tools_paint_poll);
 
-          if (wmn->subtype == NS_EDITMODE_MESH) {
-            ED_area_tag_refresh(area);
+          if (wmn.subtype == NS_EDITMODE_MESH) {
+            ED_area_tag_refresh(&area);
           }
-          ED_area_tag_redraw(area);
+          ED_area_tag_redraw(&area);
           break;
         case ND_RENDER_RESULT:
         case ND_RENDER_OPTIONS:
         case ND_COMPO_RESULT:
-          if (ED_space_image_show_render(sima)) {
+          if (ED_space_image_show_render(*sima)) {
             image_scopes_tag_refresh(area);
           }
-          ED_area_tag_redraw(area);
-          const ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
-          WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
+          ED_area_tag_redraw(&area);
+          const ARegion &region = *BKE_area_find_region_type(&area, RGN_TYPE_WINDOW);
+          WM_gizmomap_tag_refresh(region.runtime->gizmo_map);
           break;
       }
       break;
     case NC_IMAGE:
-      if (wmn->reference == sima->image || !wmn->reference) {
-        if (wmn->action != NA_PAINTING) {
+      if (wmn.reference == sima->image || !wmn.reference) {
+        if (wmn.action != NA_PAINTING) {
           image_scopes_tag_refresh(area);
-          ED_area_tag_refresh(area);
-          ED_area_tag_redraw(area);
+          ED_area_tag_refresh(&area);
+          ED_area_tag_redraw(&area);
         }
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_IMAGE) {
+      if (wmn.data == ND_SPACE_IMAGE) {
         image_scopes_tag_refresh(area);
-        ED_area_tag_redraw(area);
+        ED_area_tag_redraw(&area);
       }
       break;
     case NC_MASK: {
-      Scene *scene = WM_window_get_active_scene(win);
+      const Scene *scene = WM_window_get_active_scene(win);
       ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-      BKE_view_layer_synced_ensure(*params->bmain, scene, view_layer);
-      Object *obedit = BKE_view_layer_edit_object_get(view_layer);
+      BKE_view_layer_synced_ensure(*params.bmain, scene, view_layer);
+      const Object *obedit = BKE_view_layer_edit_object_get(view_layer);
       if (ED_space_image_check_show_maskedit(sima, obedit)) {
-        switch (wmn->data) {
+        switch (wmn.data) {
           case ND_SELECT:
-            ED_area_tag_redraw(area);
+            ED_area_tag_redraw(&area);
             break;
           case ND_DATA:
           case ND_DRAW:
             /* causes node-recalc */
-            ED_area_tag_redraw(area);
-            ED_area_tag_refresh(area);
+            ED_area_tag_redraw(&area);
+            ED_area_tag_refresh(&area);
             break;
         }
-        switch (wmn->action) {
+        switch (wmn.action) {
           case NA_SELECTED:
-            ED_area_tag_redraw(area);
+            ED_area_tag_redraw(&area);
             break;
           case NA_EDITED:
             /* causes node-recalc */
-            ED_area_tag_redraw(area);
-            ED_area_tag_refresh(area);
+            ED_area_tag_redraw(&area);
+            ED_area_tag_refresh(&area);
             break;
         }
       }
       break;
     }
     case NC_GEOM: {
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_DATA:
         case ND_SELECT:
           image_scopes_tag_refresh(area);
-          ED_area_tag_refresh(area);
-          ED_area_tag_redraw(area);
+          ED_area_tag_refresh(&area);
+          ED_area_tag_redraw(&area);
           break;
       }
       break;
     }
     case NC_OBJECT: {
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_TRANSFORM:
         case ND_MODIFIER: {
           const Scene *scene = WM_window_get_active_scene(win);
           ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-          BKE_view_layer_synced_ensure(*params->bmain, scene, view_layer);
-          Object *ob = BKE_view_layer_active_object_get(view_layer);
+          BKE_view_layer_synced_ensure(*params.bmain, scene, view_layer);
+          const Object *ob = BKE_view_layer_active_object_get(view_layer);
           /* \note With a geometry nodes modifier, the UVs on `ob` can change in response to
            * any change on `wmn->reference`. If we could track the upstream dependencies,
            * unnecessary redraws could be reduced. Until then, just redraw. See #98594. */
           if (ob && (ob->mode & OB_MODE_EDIT) && sima->mode == SI_MODE_UV) {
             if (sima->lock && ((sima->flag & SI_DRAWSHADOW) || (sima->flag & SI_DRAW_STRETCH))) {
-              ED_area_tag_refresh(area);
-              ED_area_tag_redraw(area);
+              ED_area_tag_refresh(&area);
+              ED_area_tag_redraw(&area);
             }
           }
           else if (ob) {
             if (sima->lock && !(sima->flag & SI_NO_DRAW_UV_GUIDE) &&
                 ELEM(sima->mode, SI_MODE_PAINT, SI_MODE_UV))
             {
-              ED_area_tag_refresh(area);
-              ED_area_tag_redraw(area);
+              ED_area_tag_refresh(&area);
+              ED_area_tag_redraw(&area);
             }
           }
           break;
@@ -431,15 +431,15 @@ static void image_listener(const wmSpaceTypeListenerParams *params)
       break;
     }
     case NC_ID: {
-      if (wmn->action == NA_RENAME) {
-        ED_area_tag_redraw(area);
+      if (wmn.action == NA_RENAME) {
+        ED_area_tag_redraw(&area);
       }
       break;
     }
     case NC_WM:
-      if (wmn->data == ND_UNDO) {
-        ED_area_tag_redraw(area);
-        ED_area_tag_refresh(area);
+      if (wmn.data == ND_UNDO) {
+        ED_area_tag_redraw(&area);
+        ED_area_tag_refresh(&area);
       }
       break;
   }
@@ -451,217 +451,217 @@ static int /*eContextResult*/ image_context(const bContext *C,
                                             const char *member,
                                             bContextDataResult *result)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
 
   if (CTX_data_dir(member)) {
-    CTX_data_dir_set(result, image_context_dir);
+    CTX_data_dir_set(*result, image_context_dir);
     // return CTX_RESULT_OK; /* TODO(@sybren). */
   }
   else if (CTX_data_equals(member, "edit_image")) {
-    CTX_data_id_pointer_set(result, id_cast<ID *>(ED_space_image(sima)));
+    CTX_data_id_pointer_set(*result, id_cast<ID *>(ED_space_image(*sima)));
     return CTX_RESULT_OK;
   }
   else if (CTX_data_equals(member, "edit_mask")) {
-    Mask *mask = ED_space_image_get_mask(sima);
+    Mask *mask = ED_space_image_get_mask(*sima);
     if (mask) {
-      CTX_data_id_pointer_set(result, &mask->id);
+      CTX_data_id_pointer_set(*result, &mask->id);
     }
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_MEMBER_NOT_FOUND;
 }
 
-static void IMAGE_GGT_gizmo2d(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_gizmo2d(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "UV Transform Gizmo";
-  gzgt->idname = "IMAGE_GGT_gizmo2d";
+  gzgt.name = "UV Transform Gizmo";
+  gzgt.idname = "IMAGE_GGT_gizmo2d";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_IMAGE;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_IMAGE;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   ed::transform::ED_widgetgroup_gizmo2d_xform_callbacks_set(gzgt);
 }
 
-static void IMAGE_GGT_gizmo2d_translate(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_gizmo2d_translate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "UV Translate Gizmo";
-  gzgt->idname = "IMAGE_GGT_gizmo2d_translate";
+  gzgt.name = "UV Translate Gizmo";
+  gzgt.idname = "IMAGE_GGT_gizmo2d_translate";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_IMAGE;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_IMAGE;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   ed::transform::ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(gzgt);
 }
 
-static void IMAGE_GGT_gizmo2d_resize(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_gizmo2d_resize(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "UV Transform Gizmo Resize";
-  gzgt->idname = "IMAGE_GGT_gizmo2d_resize";
+  gzgt.name = "UV Transform Gizmo Resize";
+  gzgt.idname = "IMAGE_GGT_gizmo2d_resize";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_IMAGE;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_IMAGE;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   ed::transform::ED_widgetgroup_gizmo2d_resize_callbacks_set(gzgt);
 }
 
-static void IMAGE_GGT_gizmo2d_rotate(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_gizmo2d_rotate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "UV Transform Gizmo Rotate";
-  gzgt->idname = "IMAGE_GGT_gizmo2d_rotate";
+  gzgt.name = "UV Transform Gizmo Rotate";
+  gzgt.idname = "IMAGE_GGT_gizmo2d_rotate";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_DRAW_MODAL_EXCLUDE | WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_IMAGE;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_IMAGE;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
   ed::transform::ED_widgetgroup_gizmo2d_rotate_callbacks_set(gzgt);
 }
 
-static void IMAGE_GGT_navigate(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_navigate(wmGizmoGroupType &gzgt)
 {
   ui::VIEW2D_GGT_navigate_impl(gzgt, "IMAGE_GGT_navigate");
 }
 
-static void IMAGE_GGT_compositor_box_mask(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_box_mask(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Box Mask Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_box_mask";
+  gzgt.name = "Box Mask Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_box_mask";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::box_mask_poll_space_image;
-  gzgt->setup = nodes::gizmos::box_mask_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::box_mask_refresh;
+  gzgt.poll = nodes::gizmos::box_mask_poll_space_image;
+  gzgt.setup = nodes::gizmos::box_mask_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::box_mask_refresh;
 }
 
-static void IMAGE_GGT_compositor_crop(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_crop(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Crop Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_crop";
+  gzgt.name = "Crop Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_crop";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::crop_poll_space_image;
-  gzgt->setup = nodes::gizmos::crop_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::crop_refresh;
+  gzgt.poll = nodes::gizmos::crop_poll_space_image;
+  gzgt.setup = nodes::gizmos::crop_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::crop_refresh;
 }
 
-static void IMAGE_GGT_compositor_glare(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_glare(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Glare Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_glare";
+  gzgt.name = "Glare Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_glare";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::glare_poll_space_image;
-  gzgt->setup = nodes::gizmos::glare_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::glare_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::glare_refresh;
+  gzgt.poll = nodes::gizmos::glare_poll_space_image;
+  gzgt.setup = nodes::gizmos::glare_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::glare_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::glare_refresh;
 }
 
-static void IMAGE_GGT_compositor_corner_pin(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_corner_pin(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Corner Pin Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_corner_pin";
+  gzgt.name = "Corner Pin Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_corner_pin";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::corner_pin_poll_space_image;
-  gzgt->setup = nodes::gizmos::corner_pin_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::corner_pin_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::corner_pin_refresh;
+  gzgt.poll = nodes::gizmos::corner_pin_poll_space_image;
+  gzgt.setup = nodes::gizmos::corner_pin_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::corner_pin_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::corner_pin_refresh;
 }
 
-static void IMAGE_GGT_compositor_ellipse_mask(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_ellipse_mask(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Ellipse Mask Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_ellipse_mask";
+  gzgt.name = "Ellipse Mask Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_ellipse_mask";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::ellipse_mask_poll_space_image;
-  gzgt->setup = nodes::gizmos::ellipse_mask_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::box_mask_refresh;
+  gzgt.poll = nodes::gizmos::ellipse_mask_poll_space_image;
+  gzgt.setup = nodes::gizmos::ellipse_mask_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::box_mask_refresh;
 }
 
-static void IMAGE_GGT_compositor_split(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_split(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Split Node Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_split";
+  gzgt.name = "Split Node Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_split";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::split_poll_space_image;
-  gzgt->setup = nodes::gizmos::split_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::split_refresh;
+  gzgt.poll = nodes::gizmos::split_poll_space_image;
+  gzgt.setup = nodes::gizmos::split_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::split_refresh;
 }
 
-static void IMAGE_GGT_compositor_translate(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_translate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Translate Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_translate";
+  gzgt.name = "Translate Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_translate";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::translate_poll_space_image;
-  gzgt->setup = nodes::gizmos::translate_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::translate_refresh;
+  gzgt.poll = nodes::gizmos::translate_poll_space_image;
+  gzgt.setup = nodes::gizmos::translate_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::translate_refresh;
 }
 
-static void IMAGE_GGT_compositor_transform(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_transform(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Transform Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_transform";
+  gzgt.name = "Transform Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_transform";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::transform_poll_space_image;
-  gzgt->setup = nodes::gizmos::transform_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::transform_refresh;
+  gzgt.poll = nodes::gizmos::transform_poll_space_image;
+  gzgt.setup = nodes::gizmos::transform_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::transform_refresh;
 }
 
-static void IMAGE_GGT_compositor_scale(wmGizmoGroupType *gzgt)
+static void IMAGE_GGT_compositor_scale(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Transform Widget";
-  gzgt->idname = "IMAGE_GGT_compositor_scale";
+  gzgt.name = "Transform Widget";
+  gzgt.idname = "IMAGE_GGT_compositor_scale";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->poll = nodes::gizmos::scale_poll_space_image;
-  gzgt->setup = nodes::gizmos::scale_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
-  gzgt->refresh = nodes::gizmos::scale_refresh;
+  gzgt.poll = nodes::gizmos::scale_poll_space_image;
+  gzgt.setup = nodes::gizmos::scale_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_image;
+  gzgt.refresh = nodes::gizmos::scale_refresh;
 }
 
 static void image_widgets()
 {
   const wmGizmoMapType_Params params{SPACE_IMAGE, RGN_TYPE_WINDOW};
-  wmGizmoMapType *gzmap_type = WM_gizmomaptype_ensure(&params);
+  wmGizmoMapType &gzmap_type = *WM_gizmomaptype_ensure(params);
 
   WM_gizmogrouptype_append(IMAGE_GGT_gizmo2d);
   WM_gizmogrouptype_append(IMAGE_GGT_gizmo2d_translate);
@@ -684,9 +684,9 @@ static void image_widgets()
 /************************** main region ***************************/
 
 /* sets up the fields of the View2D from zoom and offset */
-static void image_main_region_set_view2d(SpaceImage *sima, ARegion *region)
+static void image_main_region_set_view2d(SpaceImage &sima, ARegion &region)
 {
-  Image *ima = ED_space_image(sima);
+  const Image *ima = ED_space_image(sima);
 
   int width, height;
   ED_space_image_get_size(sima, &width, &height);
@@ -698,45 +698,45 @@ static void image_main_region_set_view2d(SpaceImage *sima, ARegion *region)
     h *= ima->aspy / ima->aspx;
   }
 
-  int winx = BLI_rcti_size_x(&region->winrct) + 1;
-  int winy = BLI_rcti_size_y(&region->winrct) + 1;
+  int winx = BLI_rcti_size_x(&region.winrct) + 1;
+  int winy = BLI_rcti_size_y(region.winrct) + 1;
 
-  region->v2d.tot.xmin = 0;
-  region->v2d.tot.ymin = 0;
-  region->v2d.tot.xmax = w;
-  region->v2d.tot.ymax = h;
+  region.v2d.tot.xmin = 0;
+  region.v2d.tot.ymin = 0;
+  region.v2d.tot.xmax = w;
+  region.v2d.tot.ymax = h;
 
-  region->v2d.mask.xmin = region->v2d.mask.ymin = 0;
-  region->v2d.mask.xmax = winx;
-  region->v2d.mask.ymax = winy;
+  region.v2d.mask.xmin = region.v2d.mask.ymin = 0;
+  region.v2d.mask.xmax = winx;
+  region.v2d.mask.ymax = winy;
 
   /* which part of the image space do we see? */
-  float x1 = region->winrct.xmin + (winx - sima->zoom * w) / 2.0f;
-  float y1 = region->winrct.ymin + (winy - sima->zoom * h) / 2.0f;
+  float x1 = region.winrct.xmin + (winx - sima.zoom * w) / 2.0f;
+  float y1 = region.winrct.ymin + (winy - sima.zoom * h) / 2.0f;
 
   /* Add half pixel offsets and corrective translation to match image drawing logic exactly, see
    * compute_screen_space_to_sampler_space_transformation for reference. */
   const float2 corrective_translation = float2(std::numeric_limits<float>::epsilon() * 10e3f);
-  x1 -= sima->zoom * (sima->xof + 0.5f - corrective_translation.x);
-  y1 -= sima->zoom * (sima->yof + 0.5f - corrective_translation.y);
+  x1 -= sima.zoom * (sima.xof + 0.5f - corrective_translation.x);
+  y1 -= sima.zoom * (sima.yof + 0.5f - corrective_translation.y);
 
   /* relative display right */
-  region->v2d.cur.xmin = ((region->winrct.xmin - x1) / sima->zoom);
-  region->v2d.cur.xmax = region->v2d.cur.xmin + (float(winx) / sima->zoom);
+  region.v2d.cur.xmin = ((region.winrct.xmin - x1) / sima.zoom);
+  region.v2d.cur.xmax = region.v2d.cur.xmin + (float(winx) / sima.zoom);
 
   /* relative display left */
-  region->v2d.cur.ymin = ((region->winrct.ymin - y1) / sima->zoom);
-  region->v2d.cur.ymax = region->v2d.cur.ymin + (float(winy) / sima->zoom);
+  region.v2d.cur.ymin = ((region.winrct.ymin - y1) / sima.zoom);
+  region.v2d.cur.ymax = region.v2d.cur.ymin + (float(winy) / sima.zoom);
 
   /* normalize 0.0..1.0 */
-  region->v2d.cur.xmin /= w;
-  region->v2d.cur.xmax /= w;
-  region->v2d.cur.ymin /= h;
-  region->v2d.cur.ymax /= h;
+  region.v2d.cur.xmin /= w;
+  region.v2d.cur.xmax /= w;
+  region.v2d.cur.ymin /= h;
+  region.v2d.cur.ymax /= h;
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void image_main_region_init(wmWindowManager *wm, ARegion *region)
+static void image_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
@@ -745,68 +745,70 @@ static void image_main_region_init(wmWindowManager *wm, ARegion *region)
 
   /* mask polls mode */
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   /* image paint polls for mode */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Paint Curve", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(
+      *wm->runtime->defaultconf, "Paint Curve", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Image Paint", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(
+      *wm->runtime->defaultconf, "Image Paint", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "UV Editor", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "UV Editor", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 
   /* own keymaps */
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Image", SPACE_IMAGE, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Image", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 static void image_main_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Object *obedit = CTX_data_edit_object(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  const Object *obedit = CTX_data_edit_object(C);
   Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
   Mask *mask = nullptr;
-  Scene *scene = CTX_data_scene(C);
-  View2D *v2d = &region->v2d;
-  Image *image = ED_space_image(sima);
+  Scene &scene = *CTX_data_scene(C);
+  const View2D &v2d = region->v2d;
+  const Image *image = ED_space_image(sima);
   /* Typically a render result or viewer image from the compositor. */
   const bool show_viewer = (image && image->source == IMA_SRC_VIEWER);
   const bool show_compositor_viewer = show_viewer && image->type == IMA_TYPE_COMPOSITE;
 
   /* Text info and render region are only relevant for the compositor. */
   const bool show_text_info = show_compositor_viewer &&
-                              (sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS &&
-                               sima->overlay.flag & SI_OVERLAY_DRAW_TEXT_INFO &&
-                               ELEM(sima->mode, SI_MODE_MASK, SI_MODE_VIEW));
+                              (sima.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS &&
+                               sima.overlay.flag & SI_OVERLAY_DRAW_TEXT_INFO &&
+                               ELEM(sima.mode, SI_MODE_MASK, SI_MODE_VIEW));
   const bool show_render_region = show_compositor_viewer &&
-                                  (sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS &&
-                                   sima->overlay.flag & SI_OVERLAY_DRAW_RENDER_REGION &&
-                                   ELEM(sima->mode, SI_MODE_MASK, SI_MODE_VIEW));
+                                  (sima.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS &&
+                                   sima.overlay.flag & SI_OVERLAY_DRAW_RENDER_REGION &&
+                                   ELEM(sima.mode, SI_MODE_MASK, SI_MODE_VIEW));
 
   /* XXX not supported yet, disabling for now */
-  scene->r.scemode &= ~R_COMP_CROP;
+  scene.r.scemode &= ~R_COMP_CROP;
 
   image_user_refresh_scene(C, sima);
 
   /* we set view2d from own zoom and offset each time */
-  image_main_region_set_view2d(sima, region);
+  image_main_region_set_view2d(sima, *region);
 
   /* check for mask (delay draw) */
-  if (!ED_space_image_show_uvedit(sima, obedit) && sima->mode == SI_MODE_MASK) {
+  if (!ED_space_image_show_uvedit(&sima, obedit) && sima.mode == SI_MODE_MASK) {
     mask = ED_space_image_get_mask(sima);
   }
 
   if (show_viewer) {
     BLI_thread_lock(LOCK_DRAW_IMAGE);
   }
-  DRW_draw_view(C);
+  DRW_draw_view(*C);
   if (show_viewer) {
     BLI_thread_unlock(LOCK_DRAW_IMAGE);
   }
@@ -814,10 +816,10 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
   if (show_render_region) {
     int render_size_x, render_size_y;
 
-    BKE_render_resolution(&scene->r, true, &render_size_x, &render_size_y);
+    BKE_render_resolution(scene.r, true, render_size_x, render_size_y);
 
     float zoomx, zoomy;
-    ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
+    ED_space_image_get_zoom(sima, *region, zoomx, zoomy);
     int width, height;
     ED_space_image_get_size(sima, &width, &height);
     int center_x = width / 2;
@@ -826,43 +828,43 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
     int x, y;
     rcti render_region;
     BLI_rcti_init(
-        &render_region, center_x, render_size_x + center_x, center_y, render_size_y + center_y);
+        render_region, center_x, render_size_x + center_x, center_y, render_size_y + center_y);
     ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
 
     ED_region_render_region_draw(
-        x, y, &render_region, zoomx, zoomy, sima->overlay.passepartout_alpha);
+        x, y, render_region, zoomx, zoomy, sima.overlay.passepartout_alpha);
   }
 
-  draw_image_main_helpers(C, region);
+  draw_image_main_helpers(*C, region);
 
   /* Draw Meta data of the image isn't added to the DrawManager as it is
    * used in other areas as well. */
-  if (sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS && sima->flag & SI_DRAW_METADATA) {
+  if (sima.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS && sima.flag & SI_DRAW_METADATA) {
     void *lock;
     /* #ED_space_image_get_zoom temporarily locks the image, so this needs to be done before
      * the image is locked when calling #ED_space_image_acquire_buffer. */
     float zoomx, zoomy;
-    ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
-    ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, 0, false);
+    ED_space_image_get_zoom(sima, *region, zoomx, zoomy);
+    ImBuf *ibuf = ED_space_image_acquire_buffer(&sima, &lock, 0, false);
     if (ibuf) {
       int x, y;
       rctf frame;
-      BLI_rctf_init(&frame, 0.0f, ibuf->x, 0.0f, ibuf->y);
+      BLI_rctf_init(frame, 0.0f, ibuf->x, 0.0f, ibuf->y);
       ui::view2d_view_to_region(&region->v2d, 0.0f, 0.0f, &x, &y);
-      ED_region_image_metadata_draw(x, y, ibuf, &frame, zoomx, zoomy);
+      ED_region_image_metadata_draw(x, y, *ibuf, frame, zoomx, zoomy);
     }
-    ED_space_image_release_buffer(sima, ibuf, lock);
+    ED_space_image_release_buffer(&sima, ibuf, lock);
   }
 
   if (show_text_info) {
 
     int render_size_x, render_size_y;
-    BKE_render_resolution(&scene->r, true, &render_size_x, &render_size_y);
+    BKE_render_resolution(scene.r, true, render_size_x, render_size_y);
 
     /* Use same positioning convention as in 3D View. */
-    const rcti *rect = ED_region_visible_rect(region);
-    int xoffset = rect->xmin + (0.5f * U.widget_unit);
-    int yoffset = rect->ymax - (0.1f * U.widget_unit);
+    const rcti &rect = ED_region_visible_rect(*region);
+    int xoffset = rect.xmin + (0.5f * U.widget_unit);
+    int yoffset = rect.ymax - (0.1f * U.widget_unit);
 
     int viewer_size_x, viewer_size_y;
     ED_space_image_get_size(sima, &viewer_size_x, &viewer_size_y);
@@ -874,7 +876,7 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
   /* sample line */
   ui::view2d_view_ortho(v2d);
   draw_image_sample_line(sima);
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   if (mask) {
     int width, height;
@@ -897,11 +899,11 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
     ED_mask_draw_region(depsgraph,
                         mask,
                         region, /* Mask overlay is drawn by image/overlay engine. */
-                        sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS,
-                        MaskDrawFlag(sima->mask_info.draw_flag & ~MASK_DRAWFLAG_OVERLAY),
-                        MaskDrawType(sima->mask_info.draw_type),
-                        MaskOverlayMode(sima->mask_info.overlay_mode),
-                        sima->mask_info.blend_factor,
+                        sima.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS,
+                        MaskDrawFlag(sima.mask_info.draw_flag & ~MASK_DRAWFLAG_OVERLAY),
+                        MaskDrawType(sima.mask_info.draw_type),
+                        MaskOverlayMode(sima.mask_info.overlay_mode),
+                        sima.mask_info.blend_factor,
                         width,
                         height,
                         aspx,
@@ -911,85 +913,84 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
                         nullptr,
                         C);
   }
-  if ((sima->gizmo_flag & SI_GIZMO_HIDE) == 0) {
+  if ((sima.gizmo_flag & SI_GIZMO_HIDE) == 0) {
     WM_gizmomap_draw(region->runtime->gizmo_map, C, WM_GIZMOMAP_DRAWSTEP_2D);
   }
-  draw_image_cache(C, region);
+  draw_image_cache(*C, *region);
 }
 
-static void image_main_region_listener(const wmRegionListenerParams *params)
+static void image_main_region_listener(const wmRegionListenerParams &params)
 {
-  ScrArea *area = params->area;
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ScrArea *area = params.area;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      if (wmn->data == ND_TOOLSETTINGS) {
+      if (wmn.data == ND_TOOLSETTINGS) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_GEOM:
-      if (ELEM(wmn->data, ND_DATA, ND_SELECT)) {
+      if (ELEM(wmn.data, ND_DATA, ND_SELECT)) {
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       }
       break;
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         ED_region_tag_redraw(region);
       }
-      else if (wmn->data & ND_GPENCIL_EDITMODE) {
+      else if (wmn.data & ND_GPENCIL_EDITMODE) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_IMAGE:
-      if (wmn->action == NA_PAINTING) {
+      if (wmn.action == NA_PAINTING) {
         ED_region_tag_redraw(region);
       }
       WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       break;
     case NC_MASK:
-      if (wmn->action == NA_EDITED) {
+      if (wmn.action == NA_EDITED) {
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       }
-      else if (ELEM(wmn->data, ND_DATA, ND_SELECT)) {
+      else if (ELEM(wmn.data, ND_DATA, ND_SELECT)) {
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       }
       break;
     case NC_MATERIAL:
-      if (wmn->data == ND_SHADING_LINKS) {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+      if (wmn.data == ND_SHADING_LINKS) {
+        const SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
 
-        if (sima->iuser.scene &&
-            (sima->iuser.scene->toolsettings->uv_flag & UV_FLAG_SHOW_SAME_IMAGE))
+        if (sima.iuser.scene &&
+            (sima.iuser.scene->toolsettings->uv_flag & UV_FLAG_SHOW_SAME_IMAGE))
         {
           ED_region_tag_redraw(region);
         }
       }
       break;
     case NC_NODE:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER)) {
+      if (ELEM(wmn.data, ND_LAYER)) {
         ED_region_tag_redraw(region);
       }
-      if (wmn->action == NA_EDITED) {
+      if (wmn.action == NA_EDITED) {
         ED_region_tag_redraw(region);
       }
       /* If a new workspace was chosen, execute the compositor if its viewer result is visible. */
-      if (wmn->data == ND_LAYOUTSET &&
-          bke::compositor::is_compositor_viewer_visible(*params->area))
+      if (wmn.data == ND_LAYOUTSET && bke::compositor::is_compositor_viewer_visible(*params.area))
       {
-        Scene *scene = WM_window_get_active_scene(params->window);
-        ViewLayer *view_layer = WM_window_get_active_view_layer(params->window);
+        Scene &scene = *WM_window_get_active_scene(params.window);
+        const ViewLayer *view_layer = WM_window_get_active_view_layer(params.window);
         Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
         if (depsgraph) {
-          DEG_id_tag_update_for_side_effect_request(depsgraph, &scene->id, ID_RECALC_COMPOSITOR);
+          DEG_id_tag_update_for_side_effect_request(depsgraph, &scene.id, ID_RECALC_COMPOSITOR);
         }
       }
       break;
@@ -999,27 +1000,27 @@ static void image_main_region_listener(const wmRegionListenerParams *params)
 /* *********************** buttons region ************************ */
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void image_buttons_region_init(wmWindowManager *wm, ARegion *region)
+static void image_buttons_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
   ED_region_panels_init(wm, region);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
-std::array<const char *, 4> ED_image_buttons_contexts(const bContext *C)
+std::array<const char *, 4> ED_image_buttons_contexts(const bContext &C)
 {
-  const enum eContextObjectMode mode = CTX_data_mode_enum(C);
+  const enum eContextObjectMode mode = CTX_data_mode_enum(&C);
   std::array<const char *, 4> contexts_base = {nullptr};
 
   const char **contexts = contexts_base.data();
 
-  SpaceImage *sima = CTX_wm_space_image(C);
-  switch (sima->mode) {
+  const SpaceImage &sima = *CTX_wm_space_image(C);
+  switch (sima.mode) {
     case SI_MODE_VIEW:
       break;
     case SI_MODE_PAINT:
@@ -1038,11 +1039,11 @@ std::array<const char *, 4> ED_image_buttons_contexts(const bContext *C)
 
 static void image_buttons_region_layout(const bContext *C, ARegion *region)
 {
-  std::array<const char *, 4> contexts = ED_image_buttons_contexts(C);
+  std::array<const char *, 4> contexts = ED_image_buttons_contexts(*C);
 
-  ED_region_panels_layout_ex(C,
-                             region,
-                             &region->runtime->type->paneltypes,
+  ED_region_panels_layout_ex(*C,
+                             *region,
+                             region->runtime->type->paneltypes,
                              wm::OpCallContext::InvokeRegionWin,
                              contexts.data(),
                              nullptr);
@@ -1050,10 +1051,10 @@ static void image_buttons_region_layout(const bContext *C, ARegion *region)
 
 static void image_buttons_region_draw(const bContext *C, ARegion *region)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Scene *scene = CTX_data_scene(C);
+  SpaceImage *sima = CTX_wm_space_image(*C);
+  const Scene *scene = CTX_data_scene(C);
   /* XXX performance regression if name of scopes category changes! */
-  PanelCategoryStack *category = ui::panel_category_active_find(region, "Scopes");
+  const PanelCategoryStack *category = ui::panel_category_active_find(*region, "Scopes");
 
   /* only update scopes if scope category is active */
   if (category) {
@@ -1063,13 +1064,13 @@ static void image_buttons_region_draw(const bContext *C, ARegion *region)
     if (ibuf) {
       if (!sima->scopes.ok) {
         BKE_histogram_update_sample_line(
-            &sima->sample_line_hist, ibuf, &scene->view_settings, &scene->display_settings);
+            sima->sample_line_hist, *ibuf, &scene->view_settings, scene->display_settings);
       }
       if (sima->image->flag & IMA_VIEW_AS_RENDER) {
-        ED_space_image_scopes_update(C, sima, ibuf, true);
+        ED_space_image_scopes_update(C, *sima, ibuf, true);
       }
       else {
-        ED_space_image_scopes_update(C, sima, ibuf, false);
+        ED_space_image_scopes_update(C, *sima, ibuf, false);
       }
     }
     ED_space_image_release_buffer(sima, ibuf, lock);
@@ -1079,13 +1080,13 @@ static void image_buttons_region_draw(const bContext *C, ARegion *region)
   ED_region_panels_draw(C, region);
 }
 
-static void image_buttons_region_listener(const wmRegionListenerParams *params)
+static void image_buttons_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_TEXTURE:
     case NC_MATERIAL:
       /* sending by texture render job and needed to properly update displaying
@@ -1093,7 +1094,7 @@ static void image_buttons_region_listener(const wmRegionListenerParams *params)
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_MODE:
         case ND_RENDER_RESULT:
         case ND_COMPO_RESULT:
@@ -1102,7 +1103,7 @@ static void image_buttons_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_IMAGE:
-      if (wmn->action != NA_PAINTING) {
+      if (wmn.action != NA_PAINTING) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1110,12 +1111,12 @@ static void image_buttons_region_listener(const wmRegionListenerParams *params)
       ED_region_tag_redraw(region);
       break;
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_BRUSH:
-      if (wmn->action == NA_EDITED) {
+      if (wmn.action == NA_EDITED) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1125,16 +1126,16 @@ static void image_buttons_region_listener(const wmRegionListenerParams *params)
 /* *********************** scopes region ************************ */
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void image_tools_region_init(wmWindowManager *wm, ARegion *region)
+static void image_tools_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
   ED_region_panels_init(wm, region);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 static void image_tools_region_draw(const bContext *C, ARegion *region)
@@ -1142,26 +1143,26 @@ static void image_tools_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void image_tools_region_listener(const wmRegionListenerParams *params)
+static void image_tools_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_GPENCIL:
-      if (wmn->data == ND_DATA || ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (wmn.data == ND_DATA || ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_BRUSH:
       /* NA_SELECTED is used on brush changes */
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_MODE:
         case ND_RENDER_RESULT:
         case ND_COMPO_RESULT:
@@ -1170,7 +1171,7 @@ static void image_tools_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_IMAGE:
-      if (wmn->action != NA_PAINTING) {
+      if (wmn.action != NA_PAINTING) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1184,14 +1185,14 @@ static void image_tools_region_listener(const wmRegionListenerParams *params)
 
 static void image_tools_header_region_draw(const bContext *C, ARegion *region)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  ScrArea &area = *CTX_wm_area(*C);
+  SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
 
   image_user_refresh_scene(C, sima);
 
   ED_region_header_with_button_sections(
-      C,
-      region,
+      *C,
+      *region,
       (RGN_ALIGN_ENUM_FROM_MASK(region->alignment) == RGN_ALIGN_TOP) ?
           ui::ButtonSectionsAlign::Top :
           ui::ButtonSectionsAlign::Bottom);
@@ -1200,30 +1201,30 @@ static void image_tools_header_region_draw(const bContext *C, ARegion *region)
 /************************* header region **************************/
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void image_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void image_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
 
 static void image_header_region_draw(const bContext *C, ARegion *region)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  ScrArea &area = *CTX_wm_area(*C);
+  SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
 
   image_user_refresh_scene(C, sima);
 
   ED_region_header(C, region);
 }
 
-static void image_header_region_listener(const wmRegionListenerParams *params)
+static void image_header_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_MODE:
         case ND_TOOLSETTINGS:
           ED_region_tag_redraw(region);
@@ -1231,7 +1232,7 @@ static void image_header_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_GEOM:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_DATA:
         case ND_SELECT:
           ED_region_tag_redraw(region);
@@ -1239,15 +1240,15 @@ static void image_header_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_BRUSH:
-      if (wmn->action == NA_EDITED) {
+      if (wmn.action == NA_EDITED) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_GPENCIL:
-      if (wmn->data & ND_GPENCIL_EDITMODE) {
+      if (wmn.data & ND_GPENCIL_EDITMODE) {
         ED_region_tag_redraw(region);
       }
-      else if (wmn->action == NA_EDITED) {
+      else if (wmn.action == NA_EDITED) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1255,45 +1256,45 @@ static void image_header_region_listener(const wmRegionListenerParams *params)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void image_asset_shelf_region_init(wmWindowManager *wm, ARegion *region)
+static void image_asset_shelf_region_init(wmWindowManager *wm, ARegion &region)
 {
   using namespace blender::ed;
   wmKeyMap *keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Image Generic", SPACE_IMAGE, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 
-  asset::shelf::region_init(wm, region);
+  asset::shelf::region_init(*wm, region);
 }
 
 static void image_id_remap(ScrArea * /*area*/,
-                           SpaceLink *slink,
+                           SpaceLink &slink,
                            const bke::id::IDRemapper &mappings)
 {
-  SpaceImage *simg = reinterpret_cast<SpaceImage *>(slink);
+  SpaceImage &simg = reinterpret_cast<SpaceImage &>(slink);
 
   if (!mappings.contains_mappings_for_any(FILTER_ID_IM | FILTER_ID_GD_LEGACY | FILTER_ID_MSK)) {
     return;
   }
 
-  mappings.apply(reinterpret_cast<ID **>(&simg->image), ID_REMAP_APPLY_ENSURE_REAL);
-  mappings.apply(reinterpret_cast<ID **>(&simg->gpd), ID_REMAP_APPLY_UPDATE_REFCOUNT);
-  mappings.apply(reinterpret_cast<ID **>(&simg->mask_info.mask), ID_REMAP_APPLY_ENSURE_REAL);
+  mappings.apply(reinterpret_cast<ID **>(&simg.image), ID_REMAP_APPLY_ENSURE_REAL);
+  mappings.apply(reinterpret_cast<ID **>(&simg.gpd), ID_REMAP_APPLY_UPDATE_REFCOUNT);
+  mappings.apply(reinterpret_cast<ID **>(&simg.mask_info.mask), ID_REMAP_APPLY_ENSURE_REAL);
 }
 
-static void image_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void image_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceImage *simg = reinterpret_cast<SpaceImage *>(space_link);
-  const int data_flags = BKE_lib_query_foreachid_process_flags_get(data);
+  SpaceImage &simg = reinterpret_cast<SpaceImage &>(space_link);
+  const int data_flags = BKE_lib_query_foreachid_process_flags_get(*data);
   const bool is_readonly = (data_flags & IDWALK_READONLY) != 0;
 
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(
-      data, simg->image, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg->iuser.scene, IDWALK_CB_DIRECT_WEAK_LINK);
+      data, simg.image, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg.iuser.scene, IDWALK_CB_DIRECT_WEAK_LINK);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(
-      data, simg->mask_info.mask, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg->gpd, IDWALK_CB_USER | IDWALK_CB_DIRECT_WEAK_LINK);
+      data, simg.mask_info.mask, IDWALK_CB_USER_ONE | IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, simg.gpd, IDWALK_CB_USER | IDWALK_CB_DIRECT_WEAK_LINK);
   if (!is_readonly) {
-    simg->scopes.ok = 0;
+    simg.scopes.ok = 0;
   }
 }
 
@@ -1302,15 +1303,15 @@ static void image_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
  * The previous non-uv-edit mode is stored so switching back to the
  * image doesn't always reset the sub-mode.
  */
-static int image_space_subtype_get(ScrArea *area)
+static int image_space_subtype_get(ScrArea &area)
 {
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-  return sima->mode == SI_MODE_UV ? SI_MODE_UV : SI_MODE_VIEW;
+  const SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
+  return sima.mode == SI_MODE_UV ? SI_MODE_UV : SI_MODE_VIEW;
 }
 
-static void image_space_subtype_set(ScrArea *area, int value)
+static void image_space_subtype_set(ScrArea &area, int value)
 {
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+  SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
   if (value == SI_MODE_UV) {
     if (sima->mode != SI_MODE_UV) {
       sima->mode_prev = sima->mode;
@@ -1322,17 +1323,17 @@ static void image_space_subtype_set(ScrArea *area, int value)
   }
 }
 
-static void image_space_subtype_item_extend(bContext * /*C*/,
+static void image_space_subtype_item_extend(bContext & /*C*/,
                                             EnumPropertyItem **item,
-                                            int *totitem)
+                                            int &totitem)
 {
   RNA_enum_items_add(item, totitem, rna_enum_space_image_mode_items);
 }
 
-static StringRefNull image_space_name_get(const ScrArea *area)
+static StringRefNull image_space_name_get(const ScrArea &area)
 {
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima->mode);
+  const SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
+  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima.mode);
   if (index < 0) {
     index = SI_MODE_VIEW;
   }
@@ -1340,10 +1341,10 @@ static StringRefNull image_space_name_get(const ScrArea *area)
   return item.name;
 }
 
-static int image_space_icon_get(const ScrArea *area)
+static int image_space_icon_get(const ScrArea &area)
 {
-  SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima->mode);
+  const SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
+  int index = RNA_enum_from_value(rna_enum_space_image_mode_items, sima.mode);
   if (index < 0) {
     index = SI_MODE_VIEW;
   }
@@ -1351,32 +1352,32 @@ static int image_space_icon_get(const ScrArea *area)
   return item.icon;
 }
 
-static void image_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
+static void image_space_blend_read_data(BlendDataReader & /*reader*/, SpaceLink &sl)
 {
-  SpaceImage *sima = reinterpret_cast<SpaceImage *>(sl);
+  SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
 
-  sima->iuser.scene = nullptr;
-  sima->scopes.waveform_1 = nullptr;
-  sima->scopes.waveform_2 = nullptr;
-  sima->scopes.waveform_3 = nullptr;
-  sima->scopes.vecscope = nullptr;
-  sima->scopes.vecscope_rgb = nullptr;
-  sima->scopes.ok = 0;
+  sima.iuser.scene = nullptr;
+  sima.scopes.waveform_1 = nullptr;
+  sima.scopes.waveform_2 = nullptr;
+  sima.scopes.waveform_3 = nullptr;
+  sima.scopes.vecscope = nullptr;
+  sima.scopes.vecscope_rgb = nullptr;
+  sima.scopes.ok = 0;
 
 /* WARNING: gpencil data is no longer stored directly in sima after 2.5
  * so sacrifice a few old files for now to avoid crashes with new files!
  * committed: r28002 */
 #if 0
-  sima->gpd = newdataadr(fd, sima->gpd);
-  if (sima->gpd) {
-    BKE_annotations_blend_read_data(fd, sima->gpd);
+  sima.gpd = newdataadr(fd, sima.gpd);
+  if (sima.gpd) {
+    BKE_annotations_blend_read_data(fd, sima.gpd);
   }
 #endif
 }
 
-static void image_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void image_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  screen_writer.writer->write_struct_cast<SpaceImage>(sl);
+  screen_writer.writer->write_struct_cast<SpaceImage>(&sl);
 }
 
 /**************************** spacetype *****************************/
@@ -1437,8 +1438,8 @@ void ED_spacetype_image()
   art->draw = image_buttons_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
-  ED_uvedit_buttons_register(art);
-  image_buttons_register(art);
+  ED_uvedit_buttons_register(*art);
+  image_buttons_register(*art);
 
   /* regions: tool(bar) */
   art = MEM_new_zeroed<ARegionType>("spacetype image region");
@@ -1503,10 +1504,10 @@ void ED_spacetype_image()
   art->listener = asset::shelf::header_region_listen;
   art->context = asset::shelf::context;
   BLI_addhead(&st->regiontypes, art);
-  asset::shelf::types_register(art, SPACE_IMAGE);
+  asset::shelf::types_register(*art, SPACE_IMAGE);
 
   /* regions: hud */
-  art = ui::ED_area_type_hud(st->spaceid);
+  art = &ui::ED_area_type_hud(st->spaceid);
   BLI_addhead(&st->regiontypes, art);
 
   BKE_spacetype_register(std::move(st));

@@ -35,14 +35,14 @@ namespace blender {
  * (when rotating in 90 degree increments). While this may seem obscure some NDOF
  * devices have key shortcuts to do this (see #NDOF_BUTTON_ROLL_CW & #NDOF_BUTTON_ROLL_CCW).
  */
-static void view_roll_angle(ARegion *region,
+static void view_roll_angle(ARegion &region,
                             float quat[4],
                             const float orig_quat[4],
                             const float dvec[3],
                             float angle,
                             bool use_axis_view)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   float quat_mul[4];
 
   /* camera axis */
@@ -54,47 +54,47 @@ static void view_roll_angle(ARegion *region,
   normalize_qt(quat);
 
   if (use_axis_view && RV3D_VIEW_IS_AXIS(rv3d->view) && (fabsf(angle) == float(M_PI_2))) {
-    ED_view3d_quat_to_axis_view_and_reset_quat(quat, 0.01f, &rv3d->view, &rv3d->view_axis_roll);
+    ED_view3d_quat_to_axis_view_and_reset_quat(quat, 0.01f, rv3d->view, rv3d->view_axis_roll);
   }
   else {
     rv3d->view = RV3D_VIEW_USER;
   }
 }
 
-static void viewroll_apply(ViewOpsData *vod, int x, int y)
+static void viewroll_apply(ViewOpsData &vod, int x, int y)
 {
   const float current_position[2] = {float(x), float(y)};
-  float angle = BLI_dial_angle(vod->init.dial, current_position);
+  float angle = BLI_dial_angle(*vod.init.dial, current_position);
 
-  if (vod->rv3d->persp == RV3D_CAMOB && (vod->rv3d->rflag & RV3D_FLIP_X) != 0) {
+  if (vod.rv3d->persp == RV3D_CAMOB && (vod.rv3d->rflag & RV3D_FLIP_X) != 0) {
     angle = -angle;
   }
 
   if (angle != 0.0f) {
     view_roll_angle(
-        vod->region, vod->rv3d->viewquat, vod->init.quat, vod->init.mousevec, angle, false);
+        *vod.region, vod.rv3d->viewquat, vod.init.quat, vod.init.mousevec, angle, false);
 
-    if (vod->rv3d->persp == RV3D_CAMOB) {
-      const bool is_camera_lock = ED_view3d_camera_lock_check(vod->v3d, vod->rv3d);
+    if (vod.rv3d->persp == RV3D_CAMOB) {
+      const bool is_camera_lock = ED_view3d_camera_lock_check(*vod.v3d, vod.rv3d);
       if (!is_camera_lock) {
         /* Wrap to prevent poor precision at large values. */
-        vod->rv3d->camroll = angle_wrap_rad(vod->init.camroll - angle);
+        vod.rv3d->camroll = angle_wrap_rad(vod.init.camroll - angle);
       }
     }
   }
 
-  if (vod->use_dyn_ofs) {
+  if (vod.use_dyn_ofs) {
     view3d_orbit_apply_dyn_ofs(
-        vod->rv3d->ofs, vod->init.ofs, vod->init.quat, vod->rv3d->viewquat, vod->dyn_ofs);
+        vod.rv3d->ofs, vod.init.ofs, vod.init.quat, vod.rv3d->viewquat, vod.dyn_ofs);
   }
 
-  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
-    view3d_boxview_sync(vod->area, vod->region);
+  if (bke::region_view3d_lock_flags_get(*vod.rv3d) & RV3D_BOXVIEW) {
+    view3d_boxview_sync(*vod.area, *vod.region);
   }
 
-  ED_view3d_camera_lock_sync(vod->depsgraph, vod->v3d, vod->rv3d);
+  ED_view3d_camera_lock_sync(vod.depsgraph, *vod.v3d, vod.rv3d);
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 }
 
 static wmOperatorStatus viewroll_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -145,8 +145,8 @@ static wmOperatorStatus viewroll_modal(bContext *C, wmOperator *op, const wmEven
 
   switch (event_code) {
     case VIEW_APPLY: {
-      viewroll_apply(vod, event->xy[0], event->xy[1]);
-      if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+      viewroll_apply(*vod, event->xy[0], event->xy[1]);
+      if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
         use_autokey = true;
       }
       break;
@@ -164,7 +164,7 @@ static wmOperatorStatus viewroll_modal(bContext *C, wmOperator *op, const wmEven
   }
 
   if (use_autokey) {
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, true, false);
+    ED_view3d_camera_lock_autokey(*vod->v3d, vod->rv3d, C, true, false);
   }
 
   if ((ret & OPERATOR_RUNNING_MODAL) == 0) {
@@ -195,15 +195,15 @@ static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
   }
   else {
     vod = new ViewOpsData();
-    ED_view3d_context_user_region(C, &vod->v3d, &vod->region);
+    ED_view3d_context_user_region(*C, &vod->v3d, &vod->region);
     vod->rv3d = static_cast<RegionView3D *>(vod->region->regiondata);
   }
 
-  ED_view3d_smooth_view_force_finish(C, vod->v3d, vod->region);
+  ED_view3d_smooth_view_force_finish(C, vod->v3d, *vod->region);
 
   if (vod->depsgraph == nullptr) {
     vod->depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    vod->init_navigation(C, nullptr, &ViewOpsType_roll);
+    vod->init_navigation(C, nullptr, ViewOpsType_roll);
   }
 
   int type = RNA_enum_get(op->ptr, "type");
@@ -211,7 +211,7 @@ static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
   float mousevec[3];
   float quat_new[4];
 
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   if (type == V3D_VIEW_STEPLEFT) {
     angle = -angle;
@@ -223,10 +223,10 @@ static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
 
   normalize_v3_v3(mousevec, vod->rv3d->viewinv[2]);
   negate_v3(mousevec);
-  view_roll_angle(vod->region, quat_new, vod->rv3d->viewquat, mousevec, angle, true);
+  view_roll_angle(*vod->region, quat_new, vod->rv3d->viewquat, mousevec, angle, true);
 
   if (vod->rv3d->persp == RV3D_CAMOB) {
-    const bool is_camera_lock = ED_view3d_camera_lock_check(vod->v3d, vod->rv3d);
+    const bool is_camera_lock = ED_view3d_camera_lock_check(*vod->v3d, vod->rv3d);
     if (!is_camera_lock) {
       /* Wrap to prevent poor precision at large values. */
       vod->rv3d->camroll = angle_wrap_rad(vod->init.camroll - angle);
@@ -243,7 +243,7 @@ static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
     sview_params.dyn_ofs = vod->dyn_ofs;
   }
 
-  ED_view3d_smooth_view(C, vod->v3d, vod->region, smooth_viewtx, &sview_params);
+  ED_view3d_smooth_view(*C, *vod->v3d, *vod->region, smooth_viewtx, sview_params);
 
   viewops_data_free(C, vod);
   op->customdata = nullptr;
@@ -268,24 +268,24 @@ static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEve
      * non-locked view (when in a locked view) makes sense, but modal-interaction with the locked
      * view forwarding to a different view doesn't (hence the check). */
     {
-      ARegion *region = CTX_wm_region(C);
-      if (region->regiontype == RGN_TYPE_WINDOW) {
-        const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
-        if (rv3d->viewlock & RV3D_LOCK_ROTATION) {
+      const ARegion &region = *CTX_wm_region(*C);
+      if (region.regiontype == RGN_TYPE_WINDOW) {
+        const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region.regiondata);
+        if (rv3d.viewlock & RV3D_LOCK_ROTATION) {
           return OPERATOR_PASS_THROUGH;
         }
       }
     }
 
     /* makes op->customdata */
-    vod = viewops_data_create(C, event, &ViewOpsType_roll, false);
+    vod = &viewops_data_create(*C, event, ViewOpsType_roll, false);
 
-    const float start_position[2] = {float(BLI_rcti_cent_x(&vod->region->winrct)),
-                                     float(BLI_rcti_cent_y(&vod->region->winrct))};
-    vod->init.dial = BLI_dial_init(start_position, FLT_EPSILON);
+    const float start_position[2] = {float(BLI_rcti_cent_x(vod->region->winrct)),
+                                     float(BLI_rcti_cent_y(vod->region->winrct))};
+    vod->init.dial = &BLI_dial_init(start_position, FLT_EPSILON);
     op->customdata = vod;
 
-    ED_view3d_smooth_view_force_finish(C, vod->v3d, vod->region);
+    ED_view3d_smooth_view_force_finish(C, vod->v3d, *vod->region);
 
     /* overwrite the mouse vector with the view direction */
     normalize_v3_v3(vod->init.mousevec, vod->rv3d->viewinv[2]);
@@ -293,7 +293,7 @@ static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEve
 
     if (event->type == MOUSEROTATE) {
       vod->init.event_xy[0] = vod->prev.event_xy[0] = event->xy[0];
-      viewroll_apply(vod, event->prev_xy[0], event->prev_xy[1]);
+      viewroll_apply(*vod, event->prev_xy[0], event->prev_xy[1]);
 
       viewops_data_free(C, static_cast<ViewOpsData *>(op->customdata));
       op->customdata = nullptr;

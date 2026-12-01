@@ -35,7 +35,8 @@ string SourceProcessor::template_arguments_mangle(const Scope template_args)
   return args_concat;
 }
 
-string SourceProcessor::template_full_specified_name(metadata::TemplateDefinition &template_def)
+string SourceProcessor::template_full_specified_name(
+    const metadata::TemplateDefinition &template_def)
 {
   SourceProcessor::Parser name_parser(template_def.name_space + template_def.identifier,
                                       error_handler);
@@ -231,7 +232,7 @@ void SourceProcessor::lower_template_instantiation(
   parser.insert_line_number(insert_at, insert_at.line_number(true), instance_filename);
 }
 
-void SourceProcessor::lower_template_dependent_names(Parser &parser)
+void SourceProcessor::lower_template_dependent_names(Parser &parser) const
 {
   parser().foreach_match("tA<..>", [&](const Tokens &toks) {
     if (toks[0].prev() == '.' || (toks[0].prev().prev() == '-' && toks[0].prev() == '>')) {
@@ -257,7 +258,7 @@ void SourceProcessor::lower_pre_template(Parser &parser)
 }
 
 /* Mangle template parameter into the symbol name. */
-void SourceProcessor::lower_template_calls(Parser &parser)
+void SourceProcessor::lower_template_calls(Parser &parser) const
 {
   /* Process templated function calls first to avoid matching them later. */
   parser().foreach_match("A<..>(..)", [&](const vector<Token> &tokens) {
@@ -274,7 +275,7 @@ void SourceProcessor::lower_template_calls(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_template_specialization(Parser &parser)
+void SourceProcessor::lower_template_specialization(Parser &parser) const
 {
   auto process_specialization = [&](const Token specialization_start, const Scope template_args) {
     parser.erase(specialization_start, specialization_start.next().next());
@@ -292,7 +293,7 @@ void SourceProcessor::lower_template_specialization(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::process_template_struct(metadata::TemplateDefinition &template_def,
+void SourceProcessor::process_template_struct(const metadata::TemplateDefinition &template_def,
                                               SourceProcessor::Parser &parser)
 {
   struct DefinitionParser {
@@ -307,7 +308,7 @@ void SourceProcessor::process_template_struct(metadata::TemplateDefinition &temp
     vector<string> arg_list;
 
     /* Parse template declaration. */
-    DefinitionParser(metadata::TemplateDefinition &template_def, ErrorHandler report_error)
+    DefinitionParser(const metadata::TemplateDefinition &template_def, ErrorHandler report_error)
         : def_parser(template_def.definition, report_error)
     {
       template_scope.foreach_scope(ScopeType::TemplateArg, [&](Scope arg) {
@@ -336,7 +337,7 @@ void SourceProcessor::process_template_struct(metadata::TemplateDefinition &temp
     }
 
     lower_template_instantiation(parser,
-                                 Token::invalid(&parser),
+                                 Token::invalid(parser),
                                  tokens[0],
                                  tokens[3].scope(),
                                  template_def,
@@ -348,7 +349,7 @@ void SourceProcessor::process_template_struct(metadata::TemplateDefinition &temp
 }
 
 void SourceProcessor::process_template_function(
-    metadata::TemplateDefinition &template_def,
+    const metadata::TemplateDefinition &template_def,
     SourceProcessor::Parser &parser,
     /* If method, the end token of the template inside the struct. */
     const Token method_end)
@@ -368,7 +369,7 @@ void SourceProcessor::process_template_function(
     vector<string> arg_list;
 
     /* Parse template declaration. */
-    DefinitionParser(metadata::TemplateDefinition &template_def, ErrorHandler report_error)
+    DefinitionParser(const metadata::TemplateDefinition &template_def, ErrorHandler report_error)
         : def_parser(template_def.definition, report_error)
     {
       assert(fn_start.is_valid() && fn_name.is_valid() && fn_args.is_valid() &&
@@ -483,7 +484,7 @@ void SourceProcessor::lower_templates(Parser &parser)
   /* For each template definition, process all instantiation. */
   for (auto [_, template_def] : unique_symbols) {
     if (!template_def.is_struct && !template_def.is_method) {
-      process_template_function(template_def, parser, Token::invalid(&parser));
+      process_template_function(template_def, parser, Token::invalid(parser));
     }
   }
   parser.apply_mutations();

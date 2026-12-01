@@ -354,7 +354,7 @@ class ShadowModule {
 
   void set_lights_data();
 
-  void set_view(View &view, int2 extent);
+  void set_view(const View &view, int2 extent);
 
   /* Update all shadow regions visible inside the view.
    * If called multiple time for the same view, it will only do the depth buffer scanning
@@ -371,7 +371,7 @@ class ShadowModule {
     pass.bind_texture(SHADOW_TILEMAPS_TEX_SLOT, &tilemap_pool.tilemap_tx);
   }
 
-  const ShadowSceneData &get_data()
+  const ShadowSceneData &get_data() const
   {
     return data_;
   }
@@ -395,7 +395,7 @@ class ShadowModule {
   float tilemap_pixel_radius();
 
   /* Returns the maximum number of view per shadow projection for a single update loop. */
-  int max_view_per_tilemap();
+  int max_view_per_tilemap() const;
 };
 
 /** \} */
@@ -475,8 +475,8 @@ class ShadowDirectional : public NonCopyable, NonMovable {
   }
 
  private:
-  IndexRange clipmap_level_range(const Camera &camera);
-  IndexRange cascade_level_range(const Light &light, const Camera &camera);
+  IndexRange clipmap_level_range(const Camera &camera) const;
+  IndexRange cascade_level_range(const Light &light, const Camera &camera) const;
 
   /**
    * Distribute tile-maps in a linear pattern along camera forward vector instead of a clipmap
@@ -488,7 +488,7 @@ class ShadowDirectional : public NonCopyable, NonMovable {
   void cascade_tilemaps_distribution_near_far_points(const Camera &camera,
                                                      const Light &light,
                                                      float3 &near_point,
-                                                     float3 &far_point);
+                                                     float3 &far_point) const;
 
   /* Choose between clip-map and cascade distribution of shadow-map precision depending on the
    * camera projection type and bounds. */

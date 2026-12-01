@@ -40,10 +40,10 @@ class USDPointInstancerWriter final : public USDAbstractWriter {
       int instance_index,
       Map<std::string, int> &proto_index_map,
       Map<std::string, int> &final_proto_index_map,
-      Map<std::string, pxr::SdfPath> &proto_path_map,
+      const Map<std::string, pxr::SdfPath> &proto_path_map,
       pxr::UsdStageRefPtr stage,
       pxr::VtArray<int> &proto_indices,
-      Vector<std::pair<int, int>> &collection_instance_object_count_map);
+      Vector<std::pair<int, int>> &collection_instance_object_count_map) const;
 
   void compact_prototypes(const pxr::UsdGeomPointInstancer &usd_instancer,
                           const pxr::UsdTimeCode time,

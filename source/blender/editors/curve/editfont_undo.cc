@@ -132,7 +132,7 @@ static void uf_arraystore_compact_with_info(UndoFont *um, const UndoFont *uf_ref
 #  ifdef DEBUG_PRINT
   size_t size_expanded_prev, size_compacted_prev;
   BLI_array_store_at_size_calc_memory_usage(
-      &uf_arraystore.bs_stride, &size_expanded_prev, &size_compacted_prev);
+      uf_arraystore.bs_stride, size_expanded_prev, size_compacted_prev);
 #  endif
 
   uf_arraystore_compact(um, uf_ref);
@@ -141,7 +141,7 @@ static void uf_arraystore_compact_with_info(UndoFont *um, const UndoFont *uf_ref
   {
     size_t size_expanded, size_compacted;
     BLI_array_store_at_size_calc_memory_usage(
-        &uf_arraystore.bs_stride, &size_expanded, &size_compacted);
+        uf_arraystore.bs_stride, size_expanded, size_compacted);
 
     const double percent_total = size_expanded ?
                                      ((double(size_compacted) / double(size_expanded)) * 100.0) :
@@ -213,7 +213,7 @@ static void uf_arraystore_free(UndoFont *uf)
     printf("editfont undo store: freeing all data!\n");
 #  endif
 
-    BLI_array_store_at_size_clear(&uf_arraystore.bs_stride);
+    BLI_array_store_at_size_clear(uf_arraystore.bs_stride);
   }
 }
 
@@ -225,53 +225,53 @@ static void uf_arraystore_free(UndoFont *uf)
 /** \name Undo/Redo Helper Functions
  * \{ */
 
-static void undofont_to_editfont(UndoFont *uf, Curve *cu)
+static void undofont_to_editfont(UndoFont &uf, Curve &cu)
 {
-  EditFont *ef = cu->editfont;
+  EditFont &ef = *cu.editfont;
 
   size_t final_size;
 
 #ifdef USE_ARRAY_STORE
-  uf_arraystore_expand(uf);
+  uf_arraystore_expand(&uf);
 #endif
 
-  final_size = sizeof(*ef->textbuf) * (uf->len + 1);
-  memcpy(ef->textbuf, uf->textbuf, final_size);
+  final_size = sizeof(*ef.textbuf) * (uf.len + 1);
+  memcpy(ef.textbuf, uf.textbuf, final_size);
 
-  final_size = sizeof(CharInfo) * (uf->len + 1);
-  memcpy(ef->textbufinfo, uf->textbufinfo, final_size);
+  final_size = sizeof(CharInfo) * (uf.len + 1);
+  memcpy(ef.textbufinfo, uf.textbufinfo, final_size);
 
-  ef->pos = uf->pos;
-  ef->selstart = uf->selstart;
-  ef->selend = uf->selend;
-  ef->len = uf->len;
+  ef.pos = uf.pos;
+  ef.selstart = uf.selstart;
+  ef.selend = uf.selend;
+  ef.len = uf.len;
 
 #ifdef USE_ARRAY_STORE
-  uf_arraystore_expand_clear(uf);
+  uf_arraystore_expand_clear(&uf);
 #endif
 }
 
-static void *undofont_from_editfont(UndoFont *uf, Curve *cu)
+static void *undofont_from_editfont(UndoFont *uf, const Curve &cu)
 {
   BLI_assert(BLI_array_is_zeroed(uf, 1));
 
-  const EditFont *ef = cu->editfont;
+  const EditFont &ef = *cu.editfont;
 
   size_t mem_used_prev = MEM_get_memory_in_use();
 
-  size_t alloc_len = ef->len + 1;
+  size_t alloc_len = ef.len + 1;
 
-  BLI_assert(sizeof(*uf->textbuf) == sizeof(*ef->textbuf));
+  BLI_assert(sizeof(*uf->textbuf) == sizeof(*ef.textbuf));
   uf->textbuf = MEM_new_array_uninitialized<char32_t>(alloc_len, __func__);
-  memcpy(uf->textbuf, ef->textbuf, sizeof(char32_t) * alloc_len);
+  memcpy(uf->textbuf, ef.textbuf, sizeof(char32_t) * alloc_len);
 
   uf->textbufinfo = MEM_new_array<CharInfo>(alloc_len, __func__);
-  memcpy(uf->textbufinfo, ef->textbufinfo, sizeof(CharInfo) * alloc_len);
+  memcpy(uf->textbufinfo, ef.textbufinfo, sizeof(CharInfo) * alloc_len);
 
-  uf->pos = ef->pos;
-  uf->selstart = ef->selstart;
-  uf->selend = ef->selend;
-  uf->len = ef->len;
+  uf->pos = ef.pos;
+  uf->selstart = ef.selstart;
+  uf->selend = ef.selend;
+  uf->len = ef.len;
 
 #ifdef USE_ARRAY_STORE
   {
@@ -292,36 +292,36 @@ static void *undofont_from_editfont(UndoFont *uf, Curve *cu)
   return uf;
 }
 
-static void undofont_free_data(UndoFont *uf)
+static void undofont_free_data(UndoFont &uf)
 {
 #ifdef USE_ARRAY_STORE
   {
     LinkData *link = static_cast<LinkData *>(
-        BLI_findptr(&uf_arraystore.local_links, uf, offsetof(LinkData, data)));
+        BLI_findptr(&uf_arraystore.local_links, &uf, offsetof(LinkData, data)));
     BLI_remlink(&uf_arraystore.local_links, link);
     MEM_delete(link);
   }
-  uf_arraystore_free(uf);
+  uf_arraystore_free(&uf);
 #endif
 
-  if (uf->textbuf) {
-    MEM_delete(uf->textbuf);
+  if (uf.textbuf) {
+    MEM_delete(uf.textbuf);
   }
-  if (uf->textbufinfo) {
-    MEM_delete(uf->textbufinfo);
+  if (uf.textbufinfo) {
+    MEM_delete(uf.textbufinfo);
   }
 }
 
-static Object *editfont_object_from_context(bContext *C)
+static Object *editfont_object_from_context(const bContext *C)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit && obedit->type == OB_FONT) {
-    const Curve *cu = id_cast<Curve *>(obedit->data);
-    const EditFont *ef = cu->editfont;
+    const Curve &cu = *id_cast<Curve *>(obedit->data);
+    const EditFont *ef = cu.editfont;
     if (ef != nullptr) {
       return obedit;
     }
@@ -349,76 +349,76 @@ static bool font_undosys_poll(bContext *C)
   return editfont_object_from_context(C) != nullptr;
 }
 
-static bool font_undosys_step_encode(bContext *C, Main *bmain, UndoStep *us_p)
+static bool font_undosys_step_encode(bContext *C, Main *bmain, UndoStep &us_p)
 {
-  FontUndoStep *us = reinterpret_cast<FontUndoStep *>(us_p);
-  us->scene_ref.ptr = CTX_data_scene(C);
-  us->obedit_ref.ptr = editfont_object_from_context(C);
-  Curve *cu = id_cast<Curve *>(us->obedit_ref.ptr->data);
-  undofont_from_editfont(&us->data, cu);
-  us->step.data_size = us->data.undo_size;
-  cu->editfont->needs_flush_to_id = 1;
+  FontUndoStep &us = reinterpret_cast<FontUndoStep &>(us_p);
+  us.scene_ref.ptr = CTX_data_scene(C);
+  us.obedit_ref.ptr = editfont_object_from_context(C);
+  Curve &cu = *id_cast<Curve *>(us.obedit_ref.ptr->data);
+  undofont_from_editfont(&us.data, cu);
+  us.step.data_size = us.data.undo_size;
+  cu.editfont->needs_flush_to_id = 1;
   bmain->is_memfile_undo_flush_needed = true;
 
   return true;
 }
 
 static void font_undosys_step_decode(
-    bContext *C, Main *bmain, UndoStep *us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
+    bContext &C, Main *bmain, UndoStep &us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
 {
 
-  FontUndoStep *us = reinterpret_cast<FontUndoStep *>(us_p);
-  Object *obedit = us->obedit_ref.ptr;
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  FontUndoStep &us = reinterpret_cast<FontUndoStep &>(us_p);
+  Object *obedit = us.obedit_ref.ptr;
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   /* Pass in an array of 1 (typically used for multi-object edit-mode). */
   ED_undo_object_editmode_validate_scene_from_windows(
-      CTX_wm_manager(C), us->scene_ref.ptr, &scene, &view_layer);
+      CTX_wm_manager(C), us.scene_ref.ptr, &scene, &view_layer);
   ED_undo_object_editmode_restore_helper(scene, view_layer, &obedit, 1, sizeof(Object *));
 
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  undofont_to_editfont(&us->data, cu);
-  DEG_id_tag_update(&cu->id, ID_RECALC_GEOMETRY);
+  Curve &cu = *id_cast<Curve *>(obedit->data);
+  undofont_to_editfont(us.data, cu);
+  DEG_id_tag_update(&cu.id, ID_RECALC_GEOMETRY);
 
-  ED_undo_object_set_active_or_warn(*bmain, scene, view_layer, obedit, us_p->name, &LOG);
+  ED_undo_object_set_active_or_warn(*bmain, scene, *view_layer, obedit, us_p.name, &LOG);
 
   /* Check after setting active (unless undoing into another scene). */
-  BLI_assert(font_undosys_poll(C) || (scene != CTX_data_scene(C)));
+  BLI_assert(font_undosys_poll(&C) || (scene != CTX_data_scene(&C)));
 
-  cu->editfont->needs_flush_to_id = 1;
+  cu.editfont->needs_flush_to_id = 1;
   bmain->is_memfile_undo_flush_needed = true;
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, nullptr);
 }
 
-static void font_undosys_step_free(UndoStep *us_p)
+static void font_undosys_step_free(UndoStep &us_p)
 {
-  FontUndoStep *us = reinterpret_cast<FontUndoStep *>(us_p);
-  undofont_free_data(&us->data);
+  FontUndoStep &us = reinterpret_cast<FontUndoStep &>(us_p);
+  undofont_free_data(us.data);
 }
 
-static void font_undosys_foreach_ID_ref(UndoStep *us_p,
+static void font_undosys_foreach_ID_ref(UndoStep &us_p,
                                         UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                                         void *user_data)
 {
-  FontUndoStep *us = reinterpret_cast<FontUndoStep *>(us_p);
-  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us->scene_ref)));
-  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us->obedit_ref)));
+  FontUndoStep &us = reinterpret_cast<FontUndoStep &>(us_p);
+  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us.scene_ref)));
+  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us.obedit_ref)));
 }
 
-void ED_font_undosys_type(UndoType *ut)
+void ED_font_undosys_type(UndoType &ut)
 {
-  ut->identifier = "EDIT_FONT";
-  ut->poll = font_undosys_poll;
-  ut->step_encode = font_undosys_step_encode;
-  ut->step_decode = font_undosys_step_decode;
-  ut->step_free = font_undosys_step_free;
+  ut.identifier = "EDIT_FONT";
+  ut.poll = font_undosys_poll;
+  ut.step_encode = font_undosys_step_encode;
+  ut.step_decode = font_undosys_step_decode;
+  ut.step_free = font_undosys_step_free;
 
-  ut->step_foreach_ID_ref = font_undosys_foreach_ID_ref;
+  ut.step_foreach_ID_ref = font_undosys_foreach_ID_ref;
 
-  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
+  ut.flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
 
-  ut->step_size = sizeof(FontUndoStep);
+  ut.step_size = sizeof(FontUndoStep);
 }
 
 /** \} */

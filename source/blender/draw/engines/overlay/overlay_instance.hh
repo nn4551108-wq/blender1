@@ -132,25 +132,25 @@ class Instance : public DrawEngine {
   void draw(Manager &manager) final;
 
  private:
-  bool object_is_selected(const ObjectRef &ob_ref);
-  bool object_is_edit_mode(const Object *object);
-  bool object_is_paint_mode(const Object *object);
-  bool object_is_particle_edit_mode(const ObjectRef &ob_ref);
+  bool object_is_selected(const ObjectRef &ob_ref) const;
+  bool object_is_edit_mode(const Object &object) const;
+  bool object_is_paint_mode(const Object *object) const;
+  bool object_is_particle_edit_mode(const ObjectRef &ob_ref) const;
   /* Checks for both curve sculpt and regular sculpt mode. */
-  bool object_is_sculpt_mode(const ObjectRef &ob_ref);
+  bool object_is_sculpt_mode(const ObjectRef &ob_ref) const;
   /* Checks only for sculpt mode. */
-  bool object_is_sculpt_mode(const Object *object);
+  bool object_is_sculpt_mode(const Object &object) const;
   /* Any mode that requires to view the object without distraction. */
   bool object_is_edit_paint_mode(const ObjectRef &ob_ref,
                                  bool in_edit_mode,
                                  bool in_paint_mode,
-                                 bool in_sculpt_mode);
-  bool object_is_in_front(const Object *object, const State &state);
-  bool object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode);
+                                 bool in_sculpt_mode) const;
+  bool object_is_in_front(const Object &object, const State &state) const;
+  bool object_needs_prepass(const ObjectRef &ob_ref, bool in_paint_mode) const;
 
   /* Returns true if the object is rendered transparent by the render engine.
    * Overlays should not rely on the correct depth being available (and do a depth pre-pass). */
-  bool object_is_rendered_transparent(const Object *object, const State &state);
+  bool object_is_rendered_transparent(const Object *object, const State &state) const;
 
   void draw_node(Manager &manager, View &view);
   void draw_v2d(Manager &manager, View &view);

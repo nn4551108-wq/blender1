@@ -44,13 +44,15 @@ class USDShapeReader : public USDGeomReader {
 
   /* Read the pxr:UsdGeomMesh values and convert them to a Blender Mesh,
    * also returning face_indices and counts for further loop processing. */
-  Mesh *mesh_from_prim(Mesh *existing_mesh,
+  Mesh &mesh_from_prim(Mesh *existing_mesh,
                        USDMeshReadParams params,
-                       pxr::VtVec3fArray &positions,
-                       pxr::VtIntArray &face_indices,
-                       pxr::VtIntArray &face_counts) const;
+                       const pxr::VtVec3fArray &positions,
+                       const pxr::VtIntArray &face_indices,
+                       const pxr::VtIntArray &face_counts) const;
 
-  Mesh *read_mesh(Mesh *existing_mesh, USDMeshReadParams params, const char ** /*r_err_str*/);
+  Mesh *read_mesh(Mesh *existing_mesh,
+                  USDMeshReadParams params,
+                  const char ** /*r_err_str*/) const;
 
  public:
   USDShapeReader(const pxr::UsdPrim &prim,
@@ -65,9 +67,9 @@ class USDShapeReader : public USDGeomReader {
 
   /* Returns the generated mesh might be affected by time-varying attributes.
    * This assumes mesh_from_prim() has been called. */
-  bool is_time_varying();
+  bool is_time_varying() const;
 
-  bool topology_changed(const Mesh * /*existing_mesh*/, pxr::UsdTimeCode /*time*/) override
+  bool topology_changed(const Mesh * /*existing_mesh*/, pxr::UsdTimeCode /*time*/) const override
   {
     return false;
   };

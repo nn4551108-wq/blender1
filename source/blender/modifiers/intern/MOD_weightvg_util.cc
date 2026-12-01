@@ -75,7 +75,7 @@ void weightvg_do_map(
     /* Closely matches PROP_SMOOTH and similar. */
     switch (falloff_type) {
       case MOD_WVG_MAPPING_CURVE:
-        fac = BKE_curvemapping_evaluateF(cmap, 0, fac);
+        fac = BKE_curvemapping_evaluateF(*cmap, 0, fac);
         break;
       case MOD_WVG_MAPPING_SHARP:
         fac = fac * fac;
@@ -111,11 +111,11 @@ void weightvg_do_mask(const ModifierEvalContext *ctx,
                       const int *indices,
                       float *org_w,
                       const float *new_w,
-                      Object *ob,
-                      Mesh *mesh,
+                      const Object *ob,
+                      const Mesh *mesh,
                       const float fact,
                       const char defgrp_name[MAX_VGROUP_NAME],
-                      Scene * /*scene*/,
+                      const Scene * /*scene*/,
                       Tex *texture,
                       const int tex_use_channel,
                       const int tex_mapping,
@@ -152,9 +152,9 @@ void weightvg_do_mask(const ModifierEvalContext *ctx,
     t_map.texmapping = tex_mapping;
 
     tex_co = MEM_new_array_zeroed<float[3]>(verts_num, __func__);
-    MOD_get_texture_coords(&t_map, ctx, ob, mesh, nullptr, tex_co);
+    MOD_get_texture_coords(t_map, ctx, ob, *mesh, nullptr, tex_co);
 
-    MOD_init_texture(&t_map, ctx);
+    MOD_init_texture(t_map, ctx);
 
     /* For each weight (vertex), make the mix between org and new weights. */
     for (i = 0; i < num; i++) {
@@ -163,7 +163,7 @@ void weightvg_do_mask(const ModifierEvalContext *ctx,
       float hsv[3]; /* For HSV color space. */
       bool do_color_manage = tex_use_channel != MOD_WVG_MASK_TEX_USE_INT;
 
-      BKE_texture_get_value(texture, tex_co[idx], &texres, do_color_manage);
+      BKE_texture_get_value(texture, tex_co[idx], texres, do_color_manage);
       /* Get the good channel value... */
       switch (tex_use_channel) {
         case MOD_WVG_MASK_TEX_USE_INT:
@@ -325,7 +325,7 @@ void weightvg_ui_common(const bContext *C, PointerRNA *ob_ptr, PointerRNA *ptr, 
   }
 
   if (!has_mask_vertex_group) {
-    template_id(&layout,
+    template_id(layout,
                 C,
                 ptr,
                 "mask_texture",

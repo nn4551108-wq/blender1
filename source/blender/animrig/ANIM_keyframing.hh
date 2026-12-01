@@ -95,7 +95,7 @@ class CombinedKeyingResult {
 
   bool has_errors() const;
 
-  void generate_reports(ReportList *reports, eReportType report_level = RPT_ERROR);
+  void generate_reports(ReportList *reports, eReportType report_level = RPT_ERROR) const;
 };
 
 /**
@@ -105,7 +105,7 @@ class CombinedKeyingResult {
  * For example, for object location/rotation/scale this returns the standard
  * "Object Transforms" channel group name.
  */
-std::optional<StringRefNull> default_channel_group_for_path(const PointerRNA *animated_struct,
+std::optional<StringRefNull> default_channel_group_for_path(const PointerRNA &animated_struct,
                                                             StringRef prop_rna_path);
 
 /* -------------------------------------------------------------------- */
@@ -124,7 +124,7 @@ bool key_insertion_may_create_fcurve(eInsertKeyFlags insert_key_flags);
  * \{ */
 
 /** Ensure FCurve flags are correct for the property type it animates. */
-void update_autoflags_fcurve_direct(FCurve *fcu, PropertyType prop_type);
+void update_autoflags_fcurve_direct(FCurve &fcu, PropertyType prop_type);
 
 /**
  * Return all values of the given PropertyRNA.
@@ -132,7 +132,7 @@ void update_autoflags_fcurve_direct(FCurve *fcu, PropertyType prop_type);
  * array. Otherwise the vector has just 1 element.
  * All property types are cast to float.
  */
-Vector<float> get_property_values(PointerRNA *ptr, PropertyRNA *prop, bool visual_key);
+Vector<float> get_property_values(PointerRNA &ptr, PropertyRNA *prop, bool visual_key);
 
 /**
  * \brief Main key-frame insertion API.
@@ -169,7 +169,7 @@ Vector<float> get_property_values(PointerRNA *ptr, PropertyRNA *prop, bool visua
  * reasons for the failures.
  */
 CombinedKeyingResult insert_keyframes(Main *bmain,
-                                      PointerRNA *struct_pointer,
+                                      PointerRNA &struct_pointer,
                                       std::optional<StringRefNull> channel_group,
                                       const Span<RNAPath> rna_paths,
                                       std::optional<float> scene_frame,
@@ -240,7 +240,7 @@ bool id_frame_has_keyframe(ID *id, float frame);
 /**
  * Get the settings for key-framing from the given scene.
  */
-eInsertKeyFlags get_keyframing_flags(Scene *scene);
+eInsertKeyFlags get_keyframing_flags(const Scene *scene);
 
 /** \} */
 
@@ -270,15 +270,16 @@ bool autokeyframe_cfra_can_key(const Scene *scene, ID *id);
  *
  * \param rna_paths: Only inserts keys on those RNA paths.
  */
-void autokeyframe_object(bContext *C, const Scene *scene, Object *ob, Span<RNAPath> rna_paths);
+void autokeyframe_object(bContext *C, const Scene *scene, Object &ob, Span<RNAPath> rna_paths);
 /**
  * Auto-keyframing feature - for objects
  *
  * \note Context may not always be available,
  * so must check before using it as it's a luxury for a few cases.
  */
-bool autokeyframe_object(bContext *C, Scene *scene, Object *ob, KeyingSet *ks);
-bool autokeyframe_pchan(bContext *C, Scene *scene, Object *ob, bPoseChannel *pchan, KeyingSet *ks);
+bool autokeyframe_object(bContext *C, Scene *scene, Object &ob, KeyingSet *ks);
+bool autokeyframe_pchan(
+    bContext *C, const Scene *scene, Object &ob, bPoseChannel *pchan, KeyingSet *ks);
 /**
  * Auto-keyframing feature - for poses/pose-channels
  *
@@ -290,7 +291,7 @@ bool autokeyframe_pchan(bContext *C, Scene *scene, Object *ob, bPoseChannel *pch
  */
 void autokeyframe_pose_channel(bContext *C,
                                Scene *scene,
-                               Object *ob,
+                               Object &ob,
                                bPoseChannel *pose_channel,
                                Span<RNAPath> rna_paths,
                                short targetless_ik);
@@ -300,9 +301,9 @@ void autokeyframe_pose_channel(bContext *C,
  * properties. This is by design when using buttons. For other callers such as gizmos or sequencer
  * preview transform, creating new animation/keyframes also on non-keyed properties is desired.
  */
-bool autokeyframe_property(bContext *C,
-                           Scene *scene,
-                           PointerRNA *ptr,
+bool autokeyframe_property(const bContext *C,
+                           const Scene *scene,
+                           PointerRNA &ptr,
                            PropertyRNA *prop,
                            int rnaindex,
                            float cfra,

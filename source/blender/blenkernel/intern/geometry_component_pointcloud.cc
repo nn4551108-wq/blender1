@@ -22,8 +22,8 @@ namespace bke {
 
 PointCloudComponent::PointCloudComponent() : GeometryComponent(Type::PointCloud) {}
 
-PointCloudComponent::PointCloudComponent(PointCloud *pointcloud, GeometryOwnershipType ownership)
-    : GeometryComponent(Type::PointCloud), pointcloud_(pointcloud), ownership_(ownership)
+PointCloudComponent::PointCloudComponent(PointCloud &pointcloud, GeometryOwnershipType ownership)
+    : GeometryComponent(Type::PointCloud), pointcloud_(&pointcloud), ownership_(ownership)
 {
 }
 
@@ -34,12 +34,12 @@ PointCloudComponent::~PointCloudComponent()
 
 GeometryComponentPtr PointCloudComponent::copy() const
 {
-  PointCloudComponent *new_component = new PointCloudComponent();
+  PointCloudComponent &new_component = *new PointCloudComponent();
   if (pointcloud_ != nullptr) {
-    new_component->pointcloud_ = BKE_pointcloud_copy_for_eval(pointcloud_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.pointcloud_ = BKE_pointcloud_copy_for_eval(*pointcloud_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void PointCloudComponent::clear()
@@ -58,11 +58,11 @@ bool PointCloudComponent::has_pointcloud() const
   return pointcloud_ != nullptr;
 }
 
-void PointCloudComponent::replace(PointCloud *pointcloud, GeometryOwnershipType ownership)
+void PointCloudComponent::replace(PointCloud &pointcloud, GeometryOwnershipType ownership)
 {
   BLI_assert(this->is_mutable());
   this->clear();
-  pointcloud_ = pointcloud;
+  pointcloud_ = &pointcloud;
   ownership_ = ownership;
 }
 
@@ -83,7 +83,7 @@ PointCloud *PointCloudComponent::get_for_write()
 {
   BLI_assert(this->is_mutable());
   if (ownership_ == GeometryOwnershipType::ReadOnly) {
-    pointcloud_ = BKE_pointcloud_copy_for_eval(pointcloud_);
+    pointcloud_ = BKE_pointcloud_copy_for_eval(*pointcloud_);
     ownership_ = GeometryOwnershipType::Owned;
   }
   return pointcloud_;
@@ -104,7 +104,7 @@ void PointCloudComponent::ensure_owns_direct_data()
   BLI_assert(this->is_mutable());
   if (ownership_ != GeometryOwnershipType::Owned) {
     if (pointcloud_) {
-      pointcloud_ = BKE_pointcloud_copy_for_eval(pointcloud_);
+      pointcloud_ = BKE_pointcloud_copy_for_eval(*pointcloud_);
     }
     ownership_ = GeometryOwnershipType::Owned;
   }
@@ -134,7 +134,7 @@ std::optional<AttributeAccessor> PointCloudComponent::attributes() const
 
 std::optional<MutableAttributeAccessor> PointCloudComponent::attributes_for_write()
 {
-  PointCloud *pointcloud = this->get_for_write();
+  const PointCloud *pointcloud = this->get_for_write();
   return MutableAttributeAccessor(pointcloud, pointcloud_attribute_accessor_functions());
 }
 

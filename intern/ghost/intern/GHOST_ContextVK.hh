@@ -178,9 +178,10 @@ class GHOST_ContextVK : public GHOST_Context {
    * Gets the Vulkan context related resource handles.
    * \return  A boolean success indicator.
    */
-  GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles &r_handles) override;
+  GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles &r_handles) const override;
 
-  GHOST_TSuccess getVulkanSwapChainFormat(GHOST_VulkanSwapChainData *r_swap_chain_data) override;
+  GHOST_TSuccess getVulkanSwapChainFormat(
+      GHOST_VulkanSwapChainData &r_swap_chain_data) const override;
 
   GHOST_TSuccess setVulkanSwapBuffersCallbacks(
       std::function<void(const GHOST_VulkanSwapChainData *, bool)> swap_buffer_draw_callback,

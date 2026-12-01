@@ -148,7 +148,7 @@ class MF_AlignEulerToVector : public mf::MultiFunction {
       builder.single_output<float3>("Rotation");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -263,7 +263,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeAlignEulerToVector"_ustr, FN_NODE_ALIGN_EULER_TO_VECTOR);
+  fn_node_type_base(ntype, "FunctionNodeAlignEulerToVector"_ustr, FN_NODE_ALIGN_EULER_TO_VECTOR);
   ntype.ui_name = "Align Euler to Vector";
   ntype.ui_description = "Orient an Euler rotation along the given direction";
   ntype.enum_name_legacy = "ALIGN_EULER_TO_VECTOR";

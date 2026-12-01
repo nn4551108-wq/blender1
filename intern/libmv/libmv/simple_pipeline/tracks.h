@@ -133,7 +133,7 @@ class Tracks {
 
 void CoordinatesForMarkersInImage(const vector<Marker>& markers,
                                   int image,
-                                  Mat* coordinates);
+                                  Mat& coordinates);
 
 }  // namespace libmv
 

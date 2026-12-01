@@ -13,7 +13,7 @@
 
 namespace blender::deg {
 
-void RootPChanMap::print_debug()
+void RootPChanMap::print_debug() const
 {
   map_.foreach_item([](StringRefNull key, const Set<StringRefNull> &values) {
     printf("  %s : { ", key.data());

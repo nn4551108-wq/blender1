@@ -105,23 +105,23 @@ class CropOperation : public NodeOperation {
 
   void execute_alpha_crop_gpu()
   {
-    gpu::Shader *shader = this->context().get_shader("compositor_alpha_crop");
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *this->context().get_shader("compositor_alpha_crop");
+    GPU_shader_bind(&shader);
 
     const Bounds<int2> bounds = this->compute_cropping_bounds().value();
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
     GPU_shader_uniform_2iv(shader, "upper_bound", bounds.max);
 
     const Result &input_image = this->get_input("Image");
-    input_image.bind_as_texture(shader, "input_tx");
+    input_image.bind_as_texture(&shader, "input_tx");
 
     const Domain domain = this->compute_domain();
 
     Result &output_image = this->get_result("Image");
     output_image.allocate_texture(domain);
-    output_image.bind_as_image(shader, "output_img");
+    output_image.bind_as_image(&shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, domain.data_size);
+    compute_dispatch_threads_at_least(&shader, domain.data_size);
 
     input_image.unbind_as_texture();
     output_image.unbind_as_image();
@@ -163,13 +163,13 @@ class CropOperation : public NodeOperation {
   {
     const Bounds<int2> bounds = this->compute_cropping_bounds().value();
 
-    gpu::Shader *shader = this->context().get_shader("compositor_image_crop_float4");
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *this->context().get_shader("compositor_image_crop_float4");
+    GPU_shader_bind(&shader);
 
     GPU_shader_uniform_2iv(shader, "lower_bound", bounds.min);
 
     const Result &input_image = this->get_input("Image");
-    input_image.bind_as_texture(shader, "input_tx");
+    input_image.bind_as_texture(&shader, "input_tx");
 
     const int2 size = bounds.size();
     Domain domain = input_image.domain();
@@ -179,9 +179,9 @@ class CropOperation : public NodeOperation {
 
     Result &output_image = this->get_result("Image");
     output_image.allocate_texture(domain);
-    output_image.bind_as_image(shader, "output_img");
+    output_image.bind_as_image(&shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, size);
+    compute_dispatch_threads_at_least(&shader, size);
 
     input_image.unbind_as_texture();
     output_image.unbind_as_image();
@@ -209,7 +209,7 @@ class CropOperation : public NodeOperation {
   }
 
   /* Returns true if the operation does nothing and the input can be passed through. */
-  bool is_identity()
+  bool is_identity() const
   {
     const Result &input = this->get_input("Image");
     /* Single value inputs can't be cropped and are returned as is. */
@@ -227,7 +227,7 @@ class CropOperation : public NodeOperation {
     return false;
   }
 
-  std::optional<Bounds<int2>> compute_cropping_bounds()
+  std::optional<Bounds<int2>> compute_cropping_bounds() const
   {
     const Result &input = this->get_input("Image");
     const int2 input_size = input.domain().data_size;
@@ -247,7 +247,7 @@ class CropOperation : public NodeOperation {
 
   /* If true, the region outside of the cropping bounds will be set to a zero alpha value instead
    * of actually cropping the size of the image. */
-  bool is_alpha_crop()
+  bool is_alpha_crop() const
   {
     return this->get_input("Alpha Crop").get_single_value_default<bool>();
   }
@@ -262,7 +262,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeCrop"_ustr, CMP_NODE_CROP);
+  cmp_node_type_base(ntype, "CompositorNodeCrop"_ustr, CMP_NODE_CROP);
   ntype.ui_name = "Crop";
   ntype.ui_description =
       "Crops image to a smaller region, either making the cropped area transparent or resizing "

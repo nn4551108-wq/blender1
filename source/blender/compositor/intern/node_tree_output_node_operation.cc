@@ -26,7 +26,7 @@ class NodeTreeOutputNodeOperation : public NodeOperation {
       : NodeOperation(context, node), operation_(operation)
   {
     for (const bNodeSocket *input : node.input_sockets()) {
-      if (!is_socket_available(input)) {
+      if (!is_socket_available(*input)) {
         continue;
       }
 
@@ -43,7 +43,7 @@ class NodeTreeOutputNodeOperation : public NodeOperation {
   void execute() override
   {
     for (const bNodeSocket *input_socket : this->node().input_sockets()) {
-      if (!is_socket_available(input_socket)) {
+      if (!is_socket_available(*input_socket)) {
         continue;
       }
 
@@ -61,11 +61,11 @@ class NodeTreeOutputNodeOperation : public NodeOperation {
   }
 };
 
-NodeOperation *get_node_tree_output_node_operation(Context &context,
+NodeOperation &get_node_tree_output_node_operation(Context &context,
                                                    const bNode &node,
                                                    Operation &operation)
 {
-  return new NodeTreeOutputNodeOperation(context, node, operation);
+  return *new NodeTreeOutputNodeOperation(context, node, operation);
 }
 
 }  // namespace blender::compositor

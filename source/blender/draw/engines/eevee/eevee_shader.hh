@@ -280,29 +280,29 @@ class ShaderModule {
                                bool use_lightprobe_eval);
 
   gpu::Shader *static_shader_get(eShaderType shader_type);
-  GPUMaterial *material_shader_get(blender::Material *blender_mat,
-                                   bNodeTree *nodetree,
+  GPUMaterial *material_shader_get(blender::Material &blender_mat,
+                                   const bNodeTree *nodetree,
                                    eMaterialPipeline pipeline_type,
                                    eMaterialGeometry geometry_type,
                                    bool deferred_compilation,
                                    blender::Material *default_mat);
-  GPUMaterial *world_shader_get(blender::World *blender_world,
-                                bNodeTree *nodetree,
+  GPUMaterial *world_shader_get(blender::World &blender_world,
+                                const bNodeTree *nodetree,
                                 eMaterialPipeline pipeline_type,
                                 bool deferred_compilation);
 
-  void material_create_info_amend(GPUMaterial *mat, GPUCodegenOutput *codegen);
+  void material_create_info_amend(const GPUMaterial &mat, GPUCodegenOutput &codegen) const;
 
   /** Only to be used by Instance constructor. */
-  static ShaderModule *module_get();
+  static ShaderModule &module_get();
   static void module_free();
 
  private:
-  const char *static_shader_create_info_name_get(eShaderType shader_type);
+  const char *static_shader_create_info_name_get(eShaderType shader_type) const;
   ShaderGroups static_shaders_load(ShaderGroups request_bits, bool block_until_ready);
   void material_create_info_pipelines_amend(eMaterialGeometry geometry_type,
                                             eMaterialPipeline pipeline_type,
-                                            gpu::shader::ShaderCreateInfo &r_info);
+                                            gpu::shader::ShaderCreateInfo &r_info) const;
 };
 
 }  // namespace blender::eevee

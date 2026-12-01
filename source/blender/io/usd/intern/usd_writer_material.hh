@@ -29,7 +29,7 @@ struct USDExportParams;
  */
 pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_context,
                                           pxr::SdfPath usd_path,
-                                          const Material *material,
+                                          const Material &material,
                                           const std::string &active_uvmap_name,
                                           ReportList *reports);
 
@@ -37,7 +37,7 @@ pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_c
  * Create a viewport UsdPreviewSurface material from a Blender material.
  */
 void create_usd_viewport_material(const USDExporterContext &usd_export_context,
-                                  const Material *material,
+                                  const Material &material,
                                   const pxr::UsdShadeMaterial &usd_material);
 
 /**
@@ -46,7 +46,7 @@ void create_usd_viewport_material(const USDExporterContext &usd_export_context,
  */
 pxr::TfToken token_for_input(const StringRef input_name);
 
-void export_texture(bNode *node,
+void export_texture(bNode &node,
                     const pxr::UsdStageRefPtr stage,
                     const bool allow_overwrite = false,
                     ReportList *reports = nullptr);
@@ -65,7 +65,7 @@ void export_texture(Image *ima,
  * This function may return an empty string if the image does not have a filepath
  * assigned and no asset path could be determined.
  */
-std::string get_tex_image_asset_filepath(const bNode *node,
+std::string get_tex_image_asset_filepath(const bNode &node,
                                          const pxr::UsdStageRefPtr stage,
                                          const USDExportParams &export_params);
 

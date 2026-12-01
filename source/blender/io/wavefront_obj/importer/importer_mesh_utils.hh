@@ -36,7 +36,7 @@ Vector<Vector<int>> fixup_invalid_face(Span<float3> vert_positions, Span<int> fa
 /**
  * Apply axes transform to the Object, and clamp object dimensions to the specified value.
  */
-void transform_object(Object *object, const OBJImportParams &import_params);
+void transform_object(Object &object, const OBJImportParams &import_params);
 
 std::string get_geometry_name(const std::string &full_name, char separator);
 

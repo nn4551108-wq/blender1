@@ -40,6 +40,6 @@ void colorspace_from_image_texture(const Image *image, pxr::UsdShadeShader &shad
 void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
                                  const pxr::UsdShadeInput &file_input,
                                  bool is_data,
-                                 Image *image);
+                                 Image &image);
 
 }  // namespace blender::io::usd

@@ -70,8 +70,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused but kept for forward compatibility. */
-  NodeDilateErode *data = MEM_new<NodeDilateErode>(__func__);
-  node->storage = data;
+  NodeDilateErode &data = *MEM_new<NodeDilateErode>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -189,7 +189,7 @@ class DilateErodeOperation : public NodeOperation {
     return horizontal_pass_result;
   }
 
-  void execute_step_vertical_pass(Result &horizontal_pass_result)
+  void execute_step_vertical_pass(const Result &horizontal_pass_result)
   {
     if (this->context().use_gpu()) {
       this->execute_step_vertical_pass_gpu(horizontal_pass_result);
@@ -199,7 +199,7 @@ class DilateErodeOperation : public NodeOperation {
     }
   }
 
-  void execute_step_vertical_pass_gpu(Result &horizontal_pass_result)
+  void execute_step_vertical_pass_gpu(const Result &horizontal_pass_result)
   {
     gpu::Shader *shader = context().get_shader(get_morphological_step_shader_name());
     GPU_shader_bind(shader);
@@ -222,7 +222,7 @@ class DilateErodeOperation : public NodeOperation {
     output_mask.unbind_as_image();
   }
 
-  const char *get_morphological_step_shader_name()
+  const char *get_morphological_step_shader_name() const
   {
     if (this->is_dilation()) {
       return "compositor_morphological_step_dilate";
@@ -230,7 +230,7 @@ class DilateErodeOperation : public NodeOperation {
     return "compositor_morphological_step_erode";
   }
 
-  void execute_step_vertical_pass_cpu(Result &horizontal_pass_result)
+  void execute_step_vertical_pass_cpu(const Result &horizontal_pass_result)
   {
     const Domain domain = compute_domain();
     Result &output_mask = get_result("Mask");
@@ -252,7 +252,7 @@ class DilateErodeOperation : public NodeOperation {
    * The output is written transposed for more efficient execution, see the horizontal pass method
    * for more information. The template argument IsDilate decides if dilation or erosion will be
    * performed. */
-  template<bool IsDilate> void execute_step_pass_cpu(const Result &input, Result &output)
+  template<bool IsDilate> void execute_step_pass_cpu(const Result &input, Result &output) const
   {
     const float limit = IsDilate ? std::numeric_limits<float>::lowest() :
                                    std::numeric_limits<float>::max();
@@ -361,7 +361,7 @@ class DilateErodeOperation : public NodeOperation {
 
   /* Compute an image that marks both masked and unmasked pixels as seed pixels for the jump
    * flooding algorithm. */
-  void compute_distance_threshold_seeds(Result &masked_pixels, Result &unmasked_pixels)
+  void compute_distance_threshold_seeds(Result &masked_pixels, Result &unmasked_pixels) const
   {
     if (this->context().use_gpu()) {
       this->compute_distance_threshold_seeds_gpu(masked_pixels, unmasked_pixels);
@@ -371,7 +371,7 @@ class DilateErodeOperation : public NodeOperation {
     this->compute_distance_threshold_seeds_cpu(masked_pixels, unmasked_pixels);
   }
 
-  void compute_distance_threshold_seeds_gpu(Result &masked_pixels, Result &unmasked_pixels)
+  void compute_distance_threshold_seeds_gpu(Result &masked_pixels, Result &unmasked_pixels) const
   {
     gpu::Shader *shader = this->context().get_shader(
         "compositor_morphological_distance_threshold_seeds", ResultPrecision::Half);
@@ -394,7 +394,7 @@ class DilateErodeOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  void compute_distance_threshold_seeds_cpu(Result &masked_pixels, Result &unmasked_pixels)
+  void compute_distance_threshold_seeds_cpu(Result &masked_pixels, Result &unmasked_pixels) const
   {
     const Result &mask = this->get_input("Mask");
 
@@ -494,7 +494,7 @@ class DilateErodeOperation : public NodeOperation {
    * Common Methods.
    * --------------- */
 
-  bool is_identity()
+  bool is_identity() const
   {
     const Result &input = get_input("Mask");
     if (input.is_single_value()) {
@@ -513,41 +513,41 @@ class DilateErodeOperation : public NodeOperation {
   }
 
   /* Gets the size of the structuring element. See the get_size method for more information. */
-  int get_structuring_element_size()
+  int get_structuring_element_size() const
   {
     return math::abs(this->get_size()) * 2 + 1;
   }
 
   /* Returns true if dilation should be performed, as opposed to erosion. See the get_size()
    * method for more information. */
-  bool is_dilation()
+  bool is_dilation() const
   {
     return this->get_size() > 0;
   }
 
   /* The signed radius of the structuring element, that is, half the structuring element size. The
    * sign indicates either dilation or erosion, where negative values means erosion. */
-  int get_size()
+  int get_size() const
   {
     const float pixel_size = math::average(this->get_input("Mask").domain().pixel_size);
     const int size = this->get_input("Size").get_single_value_default<int>();
     return int(size * pixel_size);
   }
 
-  float get_falloff_size()
+  float get_falloff_size() const
   {
     const float pixel_size = math::average(this->get_input("Mask").domain().pixel_size);
     const float size = this->get_input("Falloff Size").get_single_value_default<float>();
     return math::max(10e-6f, size * pixel_size);
   }
 
-  CMPNodeDilateErodeMethod get_type()
+  CMPNodeDilateErodeMethod get_type() const
   {
     return CMPNodeDilateErodeMethod(
         this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
 
-  int get_falloff()
+  int get_falloff() const
   {
     return this->get_input("Falloff").get_single_value_default<MenuValue>().value;
   }
@@ -562,7 +562,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDilateErode"_ustr, CMP_NODE_DILATEERODE);
+  cmp_node_type_base(ntype, "CompositorNodeDilateErode"_ustr, CMP_NODE_DILATEERODE);
   ntype.ui_name = "Dilate/Erode";
   ntype.ui_description = "Expand and shrink masks";
   ntype.enum_name_legacy = "DILATEERODE";

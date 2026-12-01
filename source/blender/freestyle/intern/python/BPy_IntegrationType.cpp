@@ -79,18 +79,18 @@ static PyObject *Integrator_integrate(PyObject * /*self*/, PyObject *args, PyObj
   IntegrationType t = (obj4) ? IntegrationType_from_BPy_IntegrationType(obj4) : MEAN;
 
   if (BPy_UnaryFunction0DDouble_Check(obj1)) {
-    UnaryFunction0D<double> *fun = ((BPy_UnaryFunction0DDouble *)obj1)->uf0D_double;
-    double res = integrate(*fun, it, it_end, t);
+    UnaryFunction0D<double> &fun = *((BPy_UnaryFunction0DDouble *)obj1)->uf0D_double;
+    double res = integrate(fun, it, it_end, t);
     return PyFloat_FromDouble(res);
   }
   if (BPy_UnaryFunction0DFloat_Check(obj1)) {
-    UnaryFunction0D<float> *fun = ((BPy_UnaryFunction0DFloat *)obj1)->uf0D_float;
-    float res = integrate(*fun, it, it_end, t);
+    UnaryFunction0D<float> &fun = *((BPy_UnaryFunction0DFloat *)obj1)->uf0D_float;
+    float res = integrate(fun, it, it_end, t);
     return PyFloat_FromDouble(res);
   }
   if (BPy_UnaryFunction0DUnsigned_Check(obj1)) {
-    UnaryFunction0D<uint> *fun = ((BPy_UnaryFunction0DUnsigned *)obj1)->uf0D_unsigned;
-    uint res = integrate(*fun, it, it_end, t);
+    UnaryFunction0D<uint> &fun = *((BPy_UnaryFunction0DUnsigned *)obj1)->uf0D_unsigned;
+    uint res = integrate(fun, it, it_end, t);
     return PyLong_FromLong(res);
   }
 
@@ -261,7 +261,7 @@ int IntegrationType_Init(PyObject *module)
 
   // from Integrator import *
   d = PyModule_GetDict(m);
-  for (PyMethodDef *p = module_functions; p->ml_name; p++) {
+  for (const PyMethodDef *p = module_functions; p->ml_name; p++) {
     f = PyDict_GetItemString(d, p->ml_name);
     PyModule_AddObjectRef(module, p->ml_name, f);
   }

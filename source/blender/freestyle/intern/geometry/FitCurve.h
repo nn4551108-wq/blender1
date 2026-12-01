@@ -84,7 +84,7 @@ class FitCurveWrapper {
    *  curve
    *    bezier segments control points
    */
-  void DrawBezierCurve(int n, Vector2 *curve);
+  void DrawBezierCurve(int n, const Vector2 *curve);
 
   /* Vec2d  *d;           Array of digitized points
    * int    first, last;  Indices of first and last pts in region

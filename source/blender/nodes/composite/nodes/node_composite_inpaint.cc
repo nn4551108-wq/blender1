@@ -342,7 +342,7 @@ class InpaintOperation : public NodeOperation {
     });
   }
 
-  int get_max_distance()
+  int get_max_distance() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Size").get_single_value_default<int>();
@@ -359,7 +359,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeInpaint"_ustr, CMP_NODE_INPAINT);
+  cmp_node_type_base(ntype, "CompositorNodeInpaint"_ustr, CMP_NODE_INPAINT);
   ntype.ui_name = "Inpaint";
   ntype.ui_description = "Extend borders of an image into transparent or masked regions";
   ntype.enum_name_legacy = "INPAINT";

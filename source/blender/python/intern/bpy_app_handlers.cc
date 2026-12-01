@@ -453,8 +453,8 @@ static PyObject *choose_arguments(PyObject *func, PyObject *args_all, PyObject *
   if (!PyFunction_Check(func)) {
     return args_all;
   }
-  PyCodeObject *code = reinterpret_cast<PyCodeObject *>(PyFunction_GetCode(func));
-  if (code->co_argcount == 1) {
+  const PyCodeObject &code = *reinterpret_cast<PyCodeObject *>(PyFunction_GetCode(func));
+  if (code.co_argcount == 1) {
     return args_single;
   }
   return args_all;
@@ -480,7 +480,7 @@ void bpy_app_generic_callback(Main * /*main*/,
     /* setup arguments */
     for (int i = 0; i < pointers_num; ++i) {
       PyTuple_SET_ITEM(
-          args_all, i, pyrna_struct_CreatePyObject_with_primitive_support(pointers[i]));
+          args_all, i, pyrna_struct_CreatePyObject_with_primitive_support(*pointers[i]));
     }
     for (int i = pointers_num; i < num_arguments; ++i) {
       PyTuple_SET_ITEM(args_all, i, Py_NewRef(Py_None));
@@ -491,7 +491,7 @@ void bpy_app_generic_callback(Main * /*main*/,
     }
     else {
       PyTuple_SET_ITEM(
-          args_single, 0, pyrna_struct_CreatePyObject_with_primitive_support(pointers[0]));
+          args_single, 0, pyrna_struct_CreatePyObject_with_primitive_support(*pointers[0]));
     }
 
     /* Iterate the list and run the callbacks

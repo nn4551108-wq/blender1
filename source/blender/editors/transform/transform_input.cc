@@ -38,7 +38,7 @@ namespace blender::ed::transform {
 /** Callback for #INPUT_VECTOR. */
 static void InputVector(TransInfo *t, MouseInput *mi, const double mval[2], float output[3])
 {
-  convertViewVec(t, output, mval[0] - mi->imval[0], mval[1] - mi->imval[1]);
+  convertViewVec(*t, output, mval[0] - mi->imval[0], mval[1] - mi->imval[1]);
 }
 
 /** Callback for #INPUT_SPRING. */
@@ -218,23 +218,22 @@ static void InputAngleSpring(TransInfo *t, MouseInput *mi, const double mval[2],
  * - #INPUT_CUSTOM_RATIO_FLIP
  * \{ */
 
-void setCustomPoints(TransInfo * /*t*/,
-                     MouseInput *mi,
+void setCustomPoints(const TransInfo & /*t*/,
+                     MouseInput &mi,
                      const int mval_start[2],
                      const int mval_end[2])
 {
-  mi->custom_points = int4(mval_start[0], mval_start[1], mval_end[0], mval_end[1]);
-  mi->use_custom_points = true;
+  mi.custom_points = int4(mval_start[0], mval_start[1], mval_end[0], mval_end[1]);
+  mi.use_custom_points = true;
 }
 
-void setCustomPointsFromDirection(TransInfo *t, MouseInput *mi, const float2 &dir)
+void setCustomPointsFromDirection(const TransInfo &t, MouseInput &mi, const float2 &dir)
 {
   BLI_ASSERT_UNIT_V2(dir);
   const int win_axis =
-      t->region ? ((abs(int(t->region->winx * dir[0])) + abs(int(t->region->winy * dir[1]))) / 2) :
-                  1;
-  const int2 mval_start = int2(mi->imval + dir * win_axis);
-  const int2 mval_end = int2(mi->imval);
+      t.region ? ((abs(int(t.region->winx * dir[0])) + abs(int(t.region->winy * dir[1]))) / 2) : 1;
+  const int2 mval_start = int2(mi.imval + dir * win_axis);
+  const int2 mval_end = int2(mi.imval);
   setCustomPoints(t, mi, mval_start, mval_end);
 }
 
@@ -244,60 +243,60 @@ void setCustomPointsFromDirection(TransInfo *t, MouseInput *mi, const float2 &di
 /** \name Setup & Handle Mouse Input
  * \{ */
 
-void transform_input_reset(TransInfo *t, const float2 &mval)
+void transform_input_reset(TransInfo &t, const float2 &mval)
 {
-  MouseInput *mi = &t->mouse;
+  MouseInput &mi = t.mouse;
 
-  mi->imval = mval;
+  mi.imval = mval;
 
-  if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
-    mi->angle_data.mval_prev = double2(mi->imval);
-    mi->angle_data.angle = 0.0;
+  if (ELEM(mi.apply, InputAngle, InputAngleSpring)) {
+    mi.angle_data.mval_prev = double2(mi.imval);
+    mi.angle_data.angle = 0.0;
   }
 }
 
 void initMouseInput(
-    TransInfo *t, MouseInput *mi, const float2 &center, const float2 &mval, const bool precision)
+    TransInfo &t, MouseInput &mi, const float2 &center, const float2 &mval, const bool precision)
 {
-  mi->factor = 0;
-  mi->precision = precision;
+  mi.factor = 0;
+  mi.precision = precision;
 
-  mi->center = center;
+  mi.center = center;
 
-  mi->post = nullptr;
+  mi.post = nullptr;
 
   transform_input_reset(t, mval);
 }
 
-static void calcSpringFactor(MouseInput *mi)
+static void calcSpringFactor(MouseInput &mi)
 {
-  float mdir[2] = {float(mi->center[1] - mi->imval[1]), float(mi->center[0] - mi->imval[0])};
+  float mdir[2] = {float(mi.center[1] - mi.imval[1]), float(mi.center[0] - mi.imval[0])};
 
-  mi->factor = len_v2(mdir);
+  mi.factor = len_v2(mdir);
 
-  if (mi->factor == 0.0f) {
-    mi->factor = 1.0f; /* Prevent inf. */
+  if (mi.factor == 0.0f) {
+    mi.factor = 1.0f; /* Prevent inf. */
   }
 }
 
-static int transform_seq_slide_strip_cursor_get(const Strip *strip)
+static int transform_seq_slide_strip_cursor_get(const Strip &strip)
 {
-  if ((strip->flag & SEQ_LEFTSEL) != 0) {
+  if ((strip.flag & SEQ_LEFTSEL) != 0) {
     return WM_CURSOR_LEFT_HANDLE;
   }
-  if ((strip->flag & SEQ_RIGHTSEL) != 0) {
+  if ((strip.flag & SEQ_RIGHTSEL) != 0) {
     return WM_CURSOR_RIGHT_HANDLE;
   }
   return WM_CURSOR_NSEW_SCROLL;
 }
 
-static int transform_seq_slide_cursor_get(TransInfo *t)
+static int transform_seq_slide_cursor_get(TransInfo &t)
 {
-  const Scene *scene = t->scene;
-  VectorSet<Strip *> strips = vse::selected_strips_from_context(t->context);
+  const Scene *scene = t.scene;
+  VectorSet<Strip *> strips = vse::selected_strips_from_context(t.context);
 
   if (strips.size() == 1) {
-    return transform_seq_slide_strip_cursor_get(strips[0]);
+    return transform_seq_slide_strip_cursor_get(*strips[0]);
   }
   if (strips.size() == 2) {
     Strip *strip1 = strips[0];
@@ -315,8 +314,8 @@ static int transform_seq_slide_cursor_get(TransInfo *t)
       return WM_CURSOR_NSEW_SCROLL;
     }
 
-    const int cursor1 = transform_seq_slide_strip_cursor_get(strip1);
-    const int cursor2 = transform_seq_slide_strip_cursor_get(strip2);
+    const int cursor1 = transform_seq_slide_strip_cursor_get(*strip1);
+    const int cursor2 = transform_seq_slide_strip_cursor_get(*strip2);
 
     if (cursor1 == WM_CURSOR_RIGHT_HANDLE && cursor2 == WM_CURSOR_LEFT_HANDLE) {
       return WM_CURSOR_BOTH_HANDLES;
@@ -326,109 +325,109 @@ static int transform_seq_slide_cursor_get(TransInfo *t)
   return WM_CURSOR_NSEW_SCROLL;
 }
 
-void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
+void initMouseInputMode(TransInfo &t, MouseInput &mi, MouseInputMode mode)
 {
-  mi->use_virtual_mval = true;
-  mi->precision_factor = 1.0f / 10.0f;
+  mi.use_virtual_mval = true;
+  mi.precision_factor = 1.0f / 10.0f;
 
   switch (mode) {
     case INPUT_VECTOR:
-      mi->apply = InputVector;
-      t->helpline = HLP_NONE;
+      mi.apply = InputVector;
+      t.helpline = HLP_NONE;
       break;
     case INPUT_SPRING:
       calcSpringFactor(mi);
-      mi->apply = InputSpring;
-      t->helpline = HLP_SPRING;
+      mi.apply = InputSpring;
+      t.helpline = HLP_SPRING;
       break;
     case INPUT_SPRING_FLIP:
       calcSpringFactor(mi);
-      mi->apply = InputSpringFlip;
-      t->helpline = HLP_SPRING;
+      mi.apply = InputSpringFlip;
+      t.helpline = HLP_SPRING;
       break;
     case INPUT_SPRING_DELTA:
       calcSpringFactor(mi);
-      mi->apply = InputSpringDelta;
-      t->helpline = HLP_SPRING;
+      mi.apply = InputSpringDelta;
+      t.helpline = HLP_SPRING;
       break;
     case INPUT_ANGLE:
     case INPUT_ANGLE_SPRING: {
-      mi->use_virtual_mval = false;
-      mi->precision_factor = 1.0f / 30.0f;
-      mi->angle_data.angle = 0.0;
-      mi->angle_data.mval_prev = double2(mi->imval);
+      mi.use_virtual_mval = false;
+      mi.precision_factor = 1.0f / 30.0f;
+      mi.angle_data.angle = 0.0;
+      mi.angle_data.mval_prev = double2(mi.imval);
       if (mode == INPUT_ANGLE) {
-        mi->apply = InputAngle;
+        mi.apply = InputAngle;
       }
       else {
         calcSpringFactor(mi);
-        mi->apply = InputAngleSpring;
+        mi.apply = InputAngleSpring;
       }
-      t->helpline = HLP_ANGLE;
+      t.helpline = HLP_ANGLE;
       break;
     }
     case INPUT_TRACKBALL:
-      mi->precision_factor = 1.0f / 30.0f;
+      mi.precision_factor = 1.0f / 30.0f;
       /* Factor has to become setting or so. */
-      mi->factor = 0.01f;
-      mi->apply = InputTrackBall;
-      t->helpline = HLP_TRACKBALL;
+      mi.factor = 0.01f;
+      mi.apply = InputTrackBall;
+      t.helpline = HLP_TRACKBALL;
       break;
     case INPUT_HORIZONTAL_RATIO:
-      mi->apply = InputHorizontalRatio;
-      t->helpline = HLP_HARROW;
+      mi.apply = InputHorizontalRatio;
+      t.helpline = HLP_HARROW;
       break;
     case INPUT_HORIZONTAL_ABSOLUTE:
-      mi->apply = InputHorizontalAbsolute;
-      t->helpline = HLP_HARROW;
+      mi.apply = InputHorizontalAbsolute;
+      t.helpline = HLP_HARROW;
       break;
     case INPUT_VERTICAL_RATIO:
-      mi->apply = InputVerticalRatio;
-      t->helpline = HLP_VARROW;
+      mi.apply = InputVerticalRatio;
+      t.helpline = HLP_VARROW;
       break;
     case INPUT_VERTICAL_ABSOLUTE:
-      mi->apply = InputVerticalAbsolute;
-      t->helpline = HLP_VARROW;
+      mi.apply = InputVerticalAbsolute;
+      t.helpline = HLP_VARROW;
       break;
     case INPUT_CUSTOM_RATIO:
-      mi->apply = InputCustomRatio;
-      t->helpline = HLP_CARROW;
+      mi.apply = InputCustomRatio;
+      t.helpline = HLP_CARROW;
       break;
     case INPUT_CUSTOM_RATIO_FLIP:
-      mi->apply = InputCustomRatioFlip;
-      t->helpline = HLP_CARROW;
+      mi.apply = InputCustomRatioFlip;
+      t.helpline = HLP_CARROW;
       break;
     case INPUT_ERROR:
-      mi->apply = nullptr;
-      t->helpline = HLP_ERROR;
+      mi.apply = nullptr;
+      t.helpline = HLP_ERROR;
       break;
     case INPUT_ERROR_DASH:
-      mi->apply = nullptr;
-      t->helpline = HLP_ERROR_DASH;
+      mi.apply = nullptr;
+      t.helpline = HLP_ERROR_DASH;
       break;
     case INPUT_NONE:
     default:
-      mi->apply = nullptr;
+      mi.apply = nullptr;
       break;
   }
 
   /* Setup for the mouse cursor: either set a custom one,
    * or hide it if it will be drawn with the helpline. */
-  wmWindow *win = CTX_wm_window(t->context);
-  switch (t->helpline) {
+  wmWindow *win = CTX_wm_window(*t.context);
+  switch (t.helpline) {
     case HLP_NONE:
       /* INPUT_VECTOR, INPUT_CUSTOM_RATIO, INPUT_CUSTOM_RATIO_FLIP. */
-      if (t->flag & T_MODAL) {
-        t->flag |= T_MODAL_CURSOR_SET;
+      if (t.flag & T_MODAL) {
+        t.flag |= T_MODAL_CURSOR_SET;
         WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
       }
       /* Only use special cursor, when tweaking strips with mouse. */
-      if (t->mode == TFM_SEQ_SLIDE) {
-        if ((t->flag & T_MODAL) && transform_mode_edge_seq_slide_use_restore_handle_selection(t)) {
+      if (t.mode == TFM_SEQ_SLIDE) {
+        if ((t.flag & T_MODAL) && transform_mode_edge_seq_slide_use_restore_handle_selection(t)) {
           WM_cursor_modal_set(win, transform_seq_slide_cursor_get(t));
         }
         else {
-          SpaceSeq *sseq = CTX_wm_space_seq(t->context);
+          SpaceSeq *sseq = CTX_wm_space_seq(*t.context);
           if (sseq != nullptr) {
             sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
           }
@@ -442,14 +441,14 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
     case HLP_HARROW:
     case HLP_VARROW:
     case HLP_CARROW:
-      if (t->flag & T_MODAL) {
-        t->flag |= T_MODAL_CURSOR_SET;
+      if (t.flag & T_MODAL) {
+        t.flag |= T_MODAL_CURSOR_SET;
         WM_cursor_modal_set(win, WM_CURSOR_NONE);
       }
       break;
     case HLP_ERROR:
     case HLP_ERROR_DASH:
-      t->flag |= T_MODAL_CURSOR_SET;
+      t.flag |= T_MODAL_CURSOR_SET;
       WM_cursor_modal_set(win, WM_CURSOR_STOP);
       break;
     default:
@@ -457,94 +456,94 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
   }
 }
 
-void setInputPostFct(MouseInput *mi, void (*post)(TransInfo *t, float values[3]))
+void setInputPostFct(MouseInput &mi, void (*post)(TransInfo &t, float values[3]))
 {
-  mi->post = post;
+  mi.post = post;
 }
 
-void applyMouseInput(TransInfo *t, MouseInput *mi, const float2 &mval, float output[3])
+void applyMouseInput(TransInfo &t, MouseInput &mi, const float2 &mval, float output[3])
 {
   double mval_db[2];
 
-  if (mi->use_virtual_mval) {
+  if (mi.use_virtual_mval) {
     /* Update accumulator. */
     double mval_delta[2];
 
-    mval_delta[0] = (mval[0] - mi->imval[0]) - mi->virtual_mval.prev[0];
-    mval_delta[1] = (mval[1] - mi->imval[1]) - mi->virtual_mval.prev[1];
+    mval_delta[0] = (mval[0] - mi.imval[0]) - mi.virtual_mval.prev[0];
+    mval_delta[1] = (mval[1] - mi.imval[1]) - mi.virtual_mval.prev[1];
 
-    mi->virtual_mval.prev[0] += mval_delta[0];
-    mi->virtual_mval.prev[1] += mval_delta[1];
+    mi.virtual_mval.prev[0] += mval_delta[0];
+    mi.virtual_mval.prev[1] += mval_delta[1];
 
-    if (mi->precision) {
-      mval_delta[0] *= double(mi->precision_factor);
-      mval_delta[1] *= double(mi->precision_factor);
+    if (mi.precision) {
+      mval_delta[0] *= double(mi.precision_factor);
+      mval_delta[1] *= double(mi.precision_factor);
     }
 
-    mi->virtual_mval.accum[0] += mval_delta[0];
-    mi->virtual_mval.accum[1] += mval_delta[1];
+    mi.virtual_mval.accum[0] += mval_delta[0];
+    mi.virtual_mval.accum[1] += mval_delta[1];
 
-    mval_db[0] = mi->imval[0] + mi->virtual_mval.accum[0];
-    mval_db[1] = mi->imval[1] + mi->virtual_mval.accum[1];
+    mval_db[0] = mi.imval[0] + mi.virtual_mval.accum[0];
+    mval_db[1] = mi.imval[1] + mi.virtual_mval.accum[1];
   }
   else {
     mval_db[0] = mval[0];
     mval_db[1] = mval[1];
   }
 
-  if (mi->apply != nullptr) {
-    mi->apply(t, mi, mval_db, output);
+  if (mi.apply != nullptr) {
+    mi.apply(&t, &mi, mval_db, output);
   }
 
-  if (mi->post) {
-    mi->post(t, output);
+  if (mi.post) {
+    mi.post(t, output);
   }
 }
 
-void transform_input_update(TransInfo *t, const float fac)
+void transform_input_update(TransInfo &t, const float fac)
 {
-  MouseInput *mi = &t->mouse;
-  float2 offset = fac * (mi->imval - mi->center);
-  mi->imval = t->center2d + offset;
-  mi->factor *= fac;
+  MouseInput &mi = t.mouse;
+  float2 offset = fac * (mi.imval - mi.center);
+  mi.imval = t.center2d + offset;
+  mi.factor *= fac;
 
   float center_old[2];
-  copy_v2_v2(center_old, mi->center);
-  copy_v2_v2(mi->center, t->center2d);
+  copy_v2_v2(center_old, mi.center);
+  copy_v2_v2(mi.center, t.center2d);
 
-  if (mi->use_virtual_mval) {
+  if (mi.use_virtual_mval) {
     /* Update accumulator. */
     double2 mval_delta;
-    sub_v2_v2v2_db(mval_delta, mi->virtual_mval.accum, mi->virtual_mval.prev);
+    sub_v2_v2v2_db(mval_delta, mi.virtual_mval.accum, mi.virtual_mval.prev);
     mval_delta[0] *= fac;
     mval_delta[1] *= fac;
-    copy_v2_v2_db(mi->virtual_mval.accum, mi->virtual_mval.prev);
-    mi->virtual_mval.accum += mval_delta;
+    copy_v2_v2_db(mi.virtual_mval.accum, mi.virtual_mval.prev);
+    mi.virtual_mval.accum += mval_delta;
   }
 
-  if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
+  if (ELEM(mi.apply, InputAngle, InputAngleSpring)) {
     float offset_center[2];
-    sub_v2_v2v2(offset_center, mi->center, center_old);
-    mi->angle_data.mval_prev += double2(float2(offset_center));
+    sub_v2_v2v2(offset_center, mi.center, center_old);
+    mi.angle_data.mval_prev += double2(float2(offset_center));
   }
 
-  if (t->mode == TFM_EDGE_SLIDE) {
-    transform_mode_edge_slide_reproject_input(t);
+  if (t.mode == TFM_EDGE_SLIDE) {
+    transform_mode_edge_slide_reproject_input(&t);
   }
-  else if (t->mode == TFM_VERT_SLIDE) {
-    transform_mode_vert_slide_reproject_input(t);
+  else if (t.mode == TFM_VERT_SLIDE) {
+    transform_mode_vert_slide_reproject_input(&t);
   }
 }
 
-void transform_input_virtual_mval_reset(TransInfo *t)
+void transform_input_virtual_mval_reset(TransInfo &t)
 {
-  MouseInput *mi = &t->mouse;
-  if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
-    mi->angle_data.angle = 0.0;
-    mi->angle_data.mval_prev = double2(mi->imval);
+  MouseInput &mi = t.mouse;
+  if (ELEM(mi.apply, InputAngle, InputAngleSpring)) {
+    mi.angle_data.angle = 0.0;
+    mi.angle_data.mval_prev = double2(mi.imval);
   }
   else {
-    memset(&mi->virtual_mval, 0, sizeof(mi->virtual_mval));
+    memset(&mi.virtual_mval, 0, sizeof(mi.virtual_mval));
   }
 }
 

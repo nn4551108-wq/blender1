@@ -19,7 +19,7 @@ WorkInFlightPtr WorkInFlight::create(uint max_in_flight)
   return WorkInFlightPtr(GPUBackend::get()->work_in_flight_alloc(max_in_flight));
 }
 
-void WorkInFlightDeleter::operator()(WorkInFlight *work_in_flight)
+void WorkInFlightDeleter::operator()(WorkInFlight *work_in_flight) const
 {
   delete work_in_flight;
 }

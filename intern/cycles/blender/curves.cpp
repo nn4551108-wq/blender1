@@ -1219,7 +1219,7 @@ void BlenderSync::sync_hair(BObjectInfo &b_ob_info, Hair &hair)
   hair.tag_update(scene, rebuild);
 }
 
-void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, const int motion_step)
+void BlenderSync::sync_hair_motion(BObjectInfo &b_ob_info, Hair &hair, const int motion_step) const
 {
   /* Skip if nothing exported. */
   if (hair.num_keys() == 0) {

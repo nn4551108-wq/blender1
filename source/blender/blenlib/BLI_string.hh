@@ -708,12 +708,12 @@ template<typename T> inline void BLI_string_debug_size(T *str, const size_t str_
  * Fill `str` with a non-nil value after the trailing nil character,
  * use to ensure buffer sizes passed to string functions are correct.
  */
-void BLI_string_debug_size_after_nil(char *str, size_t str_maxncpy);
+void BLI_string_debug_size_after_nil(const char *str, size_t str_maxncpy);
 #else
 template<typename T> inline void BLI_string_debug_size(T * /*str*/, const size_t /*str_maxncpy*/)
 {
 }
-inline void BLI_string_debug_size_after_nil(char * /*str*/, const size_t /*str_maxncpy*/) {}
+inline void BLI_string_debug_size_after_nil(const char * /*str*/, const size_t /*str_maxncpy*/) {}
 #endif /* !WITH_STRSIZE_DEBUG */
 
 inline void BLI_string_debug_size(MutableCStr str)

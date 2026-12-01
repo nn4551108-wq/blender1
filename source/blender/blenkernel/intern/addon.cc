@@ -33,9 +33,9 @@ static CLG_LogRef LOG = {"addon"};
 /** \name Add-on New/Free
  * \{ */
 
-bAddon *BKE_addon_new()
+bAddon &BKE_addon_new()
 {
-  bAddon *addon = MEM_new<bAddon>("bAddon");
+  bAddon &addon = *MEM_new<bAddon>("bAddon");
   return addon;
 }
 
@@ -48,7 +48,7 @@ bAddon *BKE_addon_ensure(ListBaseT<bAddon> *addon_list, const char *module)
 {
   bAddon *addon = BKE_addon_find(addon_list, module);
   if (addon == nullptr) {
-    addon = BKE_addon_new();
+    addon = &BKE_addon_new();
     STRNCPY(addon->module, module);
     BLI_addtail(addon_list, addon);
   }
@@ -61,18 +61,18 @@ bool BKE_addon_remove_safe(ListBaseT<bAddon> *addon_list, const char *module)
       BLI_findstring(addon_list, module, offsetof(bAddon, module)));
   if (addon) {
     BLI_remlink(addon_list, addon);
-    BKE_addon_free(addon);
+    BKE_addon_free(*addon);
     return true;
   }
   return false;
 }
 
-void BKE_addon_free(bAddon *addon)
+void BKE_addon_free(bAddon &addon)
 {
-  if (addon->prop) {
-    IDP_FreeProperty(addon->prop);
+  if (addon.prop) {
+    IDP_FreeProperty(addon.prop);
   }
-  MEM_delete(addon);
+  MEM_delete(&addon);
 }
 
 /** \} */
@@ -93,7 +93,7 @@ bAddonPrefType *BKE_addon_pref_type_find(const char *idname, bool quiet)
   if (idname[0]) {
     bAddonPrefType *apt;
 
-    apt = static_cast<bAddonPrefType *>(BLI_ghash_lookup(global_addonpreftype_hash, idname));
+    apt = static_cast<bAddonPrefType *>(BLI_ghash_lookup(*global_addonpreftype_hash, idname));
     if (apt) {
       return apt;
     }
@@ -111,25 +111,25 @@ bAddonPrefType *BKE_addon_pref_type_find(const char *idname, bool quiet)
   return nullptr;
 }
 
-void BKE_addon_pref_type_add(bAddonPrefType *apt)
+void BKE_addon_pref_type_add(bAddonPrefType &apt)
 {
-  BLI_ghash_insert(global_addonpreftype_hash, apt->idname, apt);
+  BLI_ghash_insert(*global_addonpreftype_hash, apt.idname, &apt);
 }
 
-void BKE_addon_pref_type_remove(const bAddonPrefType *apt)
+void BKE_addon_pref_type_remove(const bAddonPrefType &apt)
 {
-  BLI_ghash_remove(global_addonpreftype_hash, apt->idname, nullptr, addonpreftype_free);
+  BLI_ghash_remove(*global_addonpreftype_hash, apt.idname, nullptr, addonpreftype_free);
 }
 
 void BKE_addon_pref_type_init()
 {
   BLI_assert(global_addonpreftype_hash == nullptr);
-  global_addonpreftype_hash = BLI_ghash_str_new(__func__);
+  global_addonpreftype_hash = &BLI_ghash_str_new(__func__);
 }
 
 void BKE_addon_pref_type_free()
 {
-  BLI_ghash_free(global_addonpreftype_hash, nullptr, addonpreftype_free);
+  BLI_ghash_free(*global_addonpreftype_hash, nullptr, addonpreftype_free);
   global_addonpreftype_hash = nullptr;
 }
 

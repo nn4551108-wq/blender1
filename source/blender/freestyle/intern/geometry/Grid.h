@@ -39,7 +39,7 @@ typedef vector<Polygon3r *> OccludersSet;
 
 class Cell {
  public:
-  Cell(Vec3r &orig)
+  Cell(const Vec3r &orig)
   {
     _orig = orig;
   }
@@ -53,7 +53,7 @@ class Cell {
     }
   }
 
-  inline const Vec3r &getOrigin()
+  inline const Vec3r &getOrigin() const
   {
     return _orig;
   }
@@ -78,9 +78,9 @@ class GridVisitor {
 
   virtual void examineOccluder(Polygon3r * /*occ*/) {}
 
-  virtual void finishCell(Cell * /*cell*/) {}
+  virtual void finishCell(const Cell * /*cell*/) const {}
 
-  virtual bool stop()
+  virtual bool stop() const
   {
     return false;
   }
@@ -145,7 +145,7 @@ class firstIntersectionGridVisitor : public GridVisitor {
 
   virtual void examineOccluder(Polygon3r *occ);
 
-  virtual bool stop();
+  virtual bool stop() const;
 
   Polygon3r *occluder()
   {
@@ -255,7 +255,7 @@ class Grid {
    *  This method is quite coarse insofar as it adds all cells intersecting the polygon bounding
    * box convex_poly The list of 3D points constituting a convex polygon
    */
-  void insertOccluder(Polygon3r *occluder);
+  void insertOccluder(Polygon3r &occluder);
 
   /** Adds an occluder to the list of occluders */
   void addOccluder(Polygon3r *occluder)
@@ -316,12 +316,12 @@ class Grid {
   }
 
   // ARB profiling only:
-  inline OccludersSet *getOccluders()
+  inline OccludersSet &getOccluders()
   {
-    return &_occluders;
+    return _occluders;
   }
 
-  void displayDebug()
+  void displayDebug() const
   {
     cerr << "Cells nb     : " << _cells_nb << endl;
     cerr << "Cell size    : " << _cell_size << endl;
@@ -352,7 +352,7 @@ class Grid {
   }
 
   /** Returns the cell next to the cell passed as argument. */
-  bool nextRayCell(Vec3u &current_cell, Vec3u &next_cell);
+  bool nextRayCell(const Vec3u &current_cell, Vec3u &next_cell);
 
   uint _timestamp;
 

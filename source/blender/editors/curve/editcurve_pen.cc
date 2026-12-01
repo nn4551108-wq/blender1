@@ -142,33 +142,33 @@ static const EnumPropertyItem prop_close_spline_method[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void update_location_for_2d_curve(const ViewContext *vc, float location[3])
+static void update_location_for_2d_curve(const ViewContext &vc, float location[3])
 {
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
+  const Curve *cu = id_cast<Curve *>(vc.obedit->data);
   if (CU_IS_2D(cu)) {
     const float eps = 1e-6f;
 
     /* Get the view vector to `location`. */
     float view_dir[3];
-    ED_view3d_global_to_vector(vc->rv3d, location, view_dir);
+    ED_view3d_global_to_vector(*vc.rv3d, location, view_dir);
 
     /* Get the plane. */
-    const float *plane_co = vc->obedit->object_to_world().location();
+    const float *plane_co = vc.obedit->object_to_world().location();
     float plane_no[3];
     /* Only normalize to avoid precision errors. */
-    normalize_v3_v3(plane_no, vc->obedit->object_to_world()[2]);
+    normalize_v3_v3(plane_no, vc.obedit->object_to_world()[2]);
 
     if (fabsf(dot_v3v3(view_dir, plane_no)) < eps) {
       /* Can't project on an aligned plane. */
     }
     else {
       float lambda;
-      if (isect_ray_plane_v3_factor(location, view_dir, plane_co, plane_no, &lambda)) {
+      if (isect_ray_plane_v3_factor(location, view_dir, plane_co, plane_no, lambda)) {
         /* Check if we're behind the viewport */
         float location_test[3];
         madd_v3_v3v3fl(location_test, location, view_dir, lambda);
-        if ((vc->rv3d->is_persp == false) ||
-            (mul_project_m4_v3_zfac(vc->rv3d->persmat, location_test) > 0.0f))
+        if ((vc.rv3d->is_persp == false) ||
+            (mul_project_m4_v3_zfac(vc.rv3d->persmat, location_test) > 0.0f))
         {
           copy_v3_v3(location, location_test);
         }
@@ -177,7 +177,7 @@ static void update_location_for_2d_curve(const ViewContext *vc, float location[3
   }
 
   float imat[4][4];
-  invert_m4_m4(imat, vc->obedit->object_to_world().ptr());
+  invert_m4_m4(imat, vc.obedit->object_to_world().ptr());
   mul_m4_v3(imat, location);
 
   if (CU_IS_2D(cu)) {
@@ -185,17 +185,17 @@ static void update_location_for_2d_curve(const ViewContext *vc, float location[3
   }
 }
 
-static void screenspace_to_worldspace(const ViewContext *vc,
+static void screenspace_to_worldspace(const ViewContext &vc,
                                       const float pos_2d[2],
                                       const float depth[3],
                                       float r_pos_3d[3])
 {
-  mul_v3_m4v3(r_pos_3d, vc->obedit->object_to_world().ptr(), depth);
-  ED_view3d_win_to_3d(vc->v3d, vc->region, r_pos_3d, pos_2d, r_pos_3d);
+  mul_v3_m4v3(r_pos_3d, vc.obedit->object_to_world().ptr(), depth);
+  ED_view3d_win_to_3d(vc.v3d, *vc.region, r_pos_3d, pos_2d, r_pos_3d);
   update_location_for_2d_curve(vc, r_pos_3d);
 }
 
-static void screenspace_to_worldspace_int(const ViewContext *vc,
+static void screenspace_to_worldspace_int(const ViewContext &vc,
                                           const int pos_2d[2],
                                           const float depth[3],
                                           float r_pos_3d[3])
@@ -204,29 +204,29 @@ static void screenspace_to_worldspace_int(const ViewContext *vc,
   screenspace_to_worldspace(vc, pos_2d_fl, depth, r_pos_3d);
 }
 
-static bool worldspace_to_screenspace(const ViewContext *vc,
+static bool worldspace_to_screenspace(const ViewContext &vc,
                                       const float pos_3d[3],
                                       float r_pos_2d[2])
 {
   return ED_view3d_project_float_object(
-             vc->region, pos_3d, r_pos_2d, V3D_PROJ_TEST_CLIP_BB | V3D_PROJ_TEST_CLIP_WIN) ==
+             *vc.region, pos_3d, r_pos_2d, V3D_PROJ_TEST_CLIP_BB | V3D_PROJ_TEST_CLIP_WIN) ==
          V3D_PROJ_RET_OK;
 }
 
-static void move_bezt_by_displacement(BezTriple *bezt, const float disp_3d[3])
+static void move_bezt_by_displacement(BezTriple &bezt, const float disp_3d[3])
 {
-  add_v3_v3(bezt->vec[0], disp_3d);
-  add_v3_v3(bezt->vec[1], disp_3d);
-  add_v3_v3(bezt->vec[2], disp_3d);
+  add_v3_v3(bezt.vec[0], disp_3d);
+  add_v3_v3(bezt.vec[1], disp_3d);
+  add_v3_v3(bezt.vec[2], disp_3d);
 }
 
 /**
  * Move entire control point to given worldspace location.
  */
-static void move_bezt_to_location(BezTriple *bezt, const float location[3])
+static void move_bezt_to_location(BezTriple &bezt, const float location[3])
 {
   float disp_3d[3];
-  sub_v3_v3v3(disp_3d, location, bezt->vec[1]);
+  sub_v3_v3v3(disp_3d, location, bezt.vec[1]);
   move_bezt_by_displacement(bezt, disp_3d);
 }
 
@@ -255,7 +255,7 @@ static void remove_handle_movement_constraints(BezTriple *bezt, const bool f1, c
   }
 }
 
-static void move_bezt_handle_or_vertex_by_displacement(const ViewContext *vc,
+static void move_bezt_handle_or_vertex_by_displacement(const ViewContext &vc,
                                                        BezTriple *bezt,
                                                        const int bezt_idx,
                                                        const float disp_2d[2],
@@ -277,7 +277,7 @@ static void move_bezt_handle_or_vertex_by_displacement(const ViewContext *vc,
     float location[3];
     screenspace_to_worldspace(vc, dst, bezt->vec[bezt_idx], location);
     if (bezt_idx == 1) {
-      move_bezt_to_location(bezt, location);
+      move_bezt_to_location(*bezt, location);
     }
     else {
       copy_v3_v3(bezt->vec[bezt_idx], location);
@@ -299,12 +299,12 @@ static void move_bezt_handle_or_vertex_by_displacement(const ViewContext *vc,
   }
 }
 
-static void move_bp_to_location(const ViewContext *vc, BPoint *bp, const float mval[2])
+static void move_bp_to_location(const ViewContext &vc, BPoint &bp, const float mval[2])
 {
   float location[3];
-  screenspace_to_worldspace(vc, mval, bp->vec, location);
+  screenspace_to_worldspace(vc, mval, bp.vec, location);
 
-  copy_v3_v3(bp->vec, location);
+  copy_v3_v3(bp.vec, location);
 }
 
 /**
@@ -312,17 +312,17 @@ static void move_bp_to_location(const ViewContext *vc, BPoint *bp, const float m
  * \param mid_only: Use only the middle point of the three points on a #BezTriple.
  * \param bezt_only: Use only points of Bezier splines.
  */
-static bool get_selected_center(const ListBaseT<Nurb> *nurbs,
+static bool get_selected_center(const ListBaseT<Nurb> &nurbs,
                                 const bool mid_only,
                                 const bool bezt_only,
                                 float r_center[3])
 {
   int end_count = 0;
   zero_v3(r_center);
-  for (Nurb &nu : *nurbs) {
+  for (const Nurb &nu : nurbs) {
     if (nu.type == CU_BEZIER) {
       for (int i = 0; i < nu.pntsu; i++) {
-        BezTriple *bezt = nu.bezt + i;
+        const BezTriple *bezt = nu.bezt + i;
         if (bezt->hide) {
           continue;
         }
@@ -367,30 +367,30 @@ static bool get_selected_center(const ListBaseT<Nurb> *nurbs,
 /**
  * Move all selected points by an amount equivalent to the distance moved by mouse.
  */
-static void move_all_selected_points(const ViewContext *vc,
-                                     const wmEvent *event,
-                                     CurvePenData *cpd,
-                                     ListBaseT<Nurb> *nurbs,
+static void move_all_selected_points(const ViewContext &vc,
+                                     const wmEvent &event,
+                                     const CurvePenData &cpd,
+                                     ListBaseT<Nurb> &nurbs,
                                      const bool bezt_only)
 {
-  const float mval[2] = {float(event->xy[0]), float(event->xy[1])};
-  const float prev_mval[2] = {float(event->prev_xy[0]), float(event->prev_xy[1])};
+  const float mval[2] = {float(event.xy[0]), float(event.xy[1])};
+  const float prev_mval[2] = {float(event.prev_xy[0]), float(event.prev_xy[1])};
   float disp_2d[2];
   sub_v2_v2v2(disp_2d, mval, prev_mval);
 
-  const bool link_handles = cpd->link_handles && !cpd->free_toggle;
-  const bool lock_angle = cpd->lock_angle;
-  const bool move_entire = cpd->move_entire;
+  const bool link_handles = cpd.link_handles && !cpd.free_toggle;
+  const bool lock_angle = cpd.lock_angle;
+  const bool move_entire = cpd.move_entire;
 
   float distance = 0.0f;
   if (lock_angle) {
     float mval_3d[3], center_mid[3];
     get_selected_center(nurbs, true, true, center_mid);
-    screenspace_to_worldspace_int(vc, event->mval, center_mid, mval_3d);
+    screenspace_to_worldspace_int(vc, event.mval, center_mid, mval_3d);
     distance = len_v3v3(center_mid, mval_3d);
   }
 
-  for (Nurb &nu : *nurbs) {
+  for (Nurb &nu : nurbs) {
     if (nu.type == CU_BEZIER) {
       for (int i = 0; i < nu.pntsu; i++) {
         BezTriple *bezt = nu.bezt + i;
@@ -417,10 +417,10 @@ static void move_all_selected_points(const ViewContext *vc,
     }
     else if (!bezt_only) {
       for (int i = 0; i < nu.pntsu; i++) {
-        BPoint *bp = nu.bp + i;
-        if (!bp->hide && (bp->f1 & SELECT)) {
+        BPoint &bp = nu.bp[i];
+        if (!bp.hide && (bp.f1 & SELECT)) {
           float pos[2], dst[2];
-          worldspace_to_screenspace(vc, bp->vec, pos);
+          worldspace_to_screenspace(vc, bp.vec, pos);
           add_v2_v2v2(dst, pos, disp_2d);
           move_bp_to_location(vc, bp, dst);
         }
@@ -434,12 +434,12 @@ static int get_nurb_index(const ListBaseT<Nurb> *nurbs, const Nurb *nurb)
   return BLI_findindex(nurbs, nurb);
 }
 
-static void delete_nurb(Curve *cu, Nurb *nu)
+static void delete_nurb(Curve &cu, Nurb *nu)
 {
-  EditNurb *editnurb = cu->editnurb;
-  ListBaseT<Nurb> *nurbs = &editnurb->nurbs;
+  EditNurb &editnurb = *cu.editnurb;
+  ListBaseT<Nurb> *nurbs = &editnurb.nurbs;
   const int nu_index = get_nurb_index(nurbs, nu);
-  if (cu->actnu == nu_index) {
+  if (cu.actnu == nu_index) {
     BKE_curve_nurb_vert_active_set(cu, nullptr, nullptr);
   }
 
@@ -447,35 +447,35 @@ static void delete_nurb(Curve *cu, Nurb *nu)
   BKE_nurb_free(nu);
 }
 
-static void delete_bezt_from_nurb(const BezTriple *bezt, Nurb *nu, EditNurb *editnurb)
+static void delete_bezt_from_nurb(const BezTriple *bezt, Nurb &nu, EditNurb &editnurb)
 {
-  BLI_assert(nu->type == CU_BEZIER);
+  BLI_assert(nu.type == CU_BEZIER);
   const int index = BKE_curve_nurb_vert_index_get(nu, bezt);
-  nu->pntsu -= 1;
-  memmove(nu->bezt + index, nu->bezt + index + 1, (nu->pntsu - index) * sizeof(BezTriple));
-  BKE_curve_editNurb_keyIndex_delCV(editnurb->keyindex, nu->bezt + index);
+  nu.pntsu -= 1;
+  memmove(nu.bezt + index, nu.bezt + index + 1, (nu.pntsu - index) * sizeof(BezTriple));
+  BKE_curve_editNurb_keyIndex_delCV(*editnurb.keyindex, nu.bezt + index);
 }
 
-static void delete_bp_from_nurb(const BPoint *bp, Nurb *nu, EditNurb *editnurb)
+static void delete_bp_from_nurb(const BPoint *bp, Nurb &nu, EditNurb &editnurb)
 {
-  BLI_assert(nu->type == CU_NURBS || nu->type == CU_POLY);
+  BLI_assert(nu.type == CU_NURBS || nu.type == CU_POLY);
   const int index = BKE_curve_nurb_vert_index_get(nu, bp);
-  nu->pntsu -= 1;
-  memmove(nu->bp + index, nu->bp + index + 1, (nu->pntsu - index) * sizeof(BPoint));
-  BKE_curve_editNurb_keyIndex_delCV(editnurb->keyindex, nu->bp + index);
+  nu.pntsu -= 1;
+  memmove(nu.bp + index, nu.bp + index + 1, (nu.pntsu - index) * sizeof(BPoint));
+  BKE_curve_editNurb_keyIndex_delCV(*editnurb.keyindex, nu.bp + index);
 }
 
 /**
  * Get closest vertex in all nurbs in given #ListBaseT to a given point.
  * Returns true if point is found.
  */
-static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
-                                                 const ListBaseT<Nurb> *nurbs,
+static bool get_closest_vertex_to_point_in_nurbs(const ViewContext &vc,
+                                                 const ListBaseT<Nurb> &nurbs,
                                                  const float point[2],
                                                  Nurb **r_nu,
                                                  BezTriple **r_bezt,
                                                  BPoint **r_bp,
-                                                 int *r_bezt_idx)
+                                                 int &r_bezt_idx)
 {
   *r_nu = nullptr;
   *r_bezt = nullptr;
@@ -490,7 +490,7 @@ static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
   BPoint *closest_bp = nullptr;
   Nurb *closest_bp_nu = nullptr;
 
-  for (Nurb &nu : *nurbs) {
+  for (Nurb &nu : nurbs) {
     if (nu.type == CU_BEZIER) {
       for (int i = 0; i < nu.pntsu; i++) {
         BezTriple *bezt = &nu.bezt[i];
@@ -498,7 +498,7 @@ static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
         int start = 0, end = 3;
 
         /* Consider handles only if visible. Else only consider the middle point of the triple. */
-        int handle_display = vc->v3d->overlay.handle_display;
+        int handle_display = vc.v3d->overlay.handle_display;
         if (handle_display == CURVE_HANDLE_NONE ||
             (handle_display == CURVE_HANDLE_SELECTED && !BEZT_ISSEL_ANY(bezt)))
         {
@@ -522,15 +522,15 @@ static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
     }
     else {
       for (int i = 0; i < nu.pntsu; i++) {
-        BPoint *bp = &nu.bp[i];
+        BPoint &bp = nu.bp[i];
         float bp_vec[2];
 
         /* Update data of closest #BPoint. */
-        if (worldspace_to_screenspace(vc, bp->vec, bp_vec)) {
+        if (worldspace_to_screenspace(vc, bp.vec, bp_vec)) {
           const float dist = len_manhattan_v2v2(bp_vec, point);
           if (dist < min_dist_bp) {
             min_dist_bp = dist;
-            closest_bp = bp;
+            closest_bp = &bp;
             closest_bp_nu = &nu;
           }
         }
@@ -547,7 +547,7 @@ static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
     }
     else {
       *r_bezt = closest_bezt;
-      *r_bezt_idx = closest_handle;
+      r_bezt_idx = closest_handle;
       *r_nu = closest_bezt_nu;
     }
     return true;
@@ -558,15 +558,15 @@ static bool get_closest_vertex_to_point_in_nurbs(const ViewContext *vc,
 /**
  * Interpolate along the Bezier segment by a parameter (between 0 and 1) and get its location.
  */
-static void get_bezier_interpolated_point(const BezTriple *bezt1,
-                                          const BezTriple *bezt2,
+static void get_bezier_interpolated_point(const BezTriple &bezt1,
+                                          const BezTriple &bezt2,
                                           const float parameter,
                                           float r_point[3])
 {
   float tmp1[3], tmp2[3], tmp3[3];
-  interp_v3_v3v3(tmp1, bezt1->vec[1], bezt1->vec[2], parameter);
-  interp_v3_v3v3(tmp2, bezt1->vec[2], bezt2->vec[0], parameter);
-  interp_v3_v3v3(tmp3, bezt2->vec[0], bezt2->vec[1], parameter);
+  interp_v3_v3v3(tmp1, bezt1.vec[1], bezt1.vec[2], parameter);
+  interp_v3_v3v3(tmp2, bezt1.vec[2], bezt2.vec[0], parameter);
+  interp_v3_v3v3(tmp3, bezt2.vec[0], bezt2.vec[1], parameter);
   interp_v3_v3v3(tmp1, tmp1, tmp2, parameter);
   interp_v3_v3v3(tmp2, tmp2, tmp3, parameter);
   interp_v3_v3v3(r_point, tmp1, tmp2, parameter);
@@ -591,38 +591,38 @@ static void calculate_new_bezier_point(const float point_prev[3],
   interp_v3_v3v3(new_right_handle, center_point, handle_next, parameter);
 }
 
-static bool is_cyclic(const Nurb *nu)
+static bool is_cyclic(const Nurb &nu)
 {
-  return nu->flagu & CU_NURB_CYCLIC;
+  return nu.flagu & CU_NURB_CYCLIC;
 }
 
 /**
  * Insert a #BezTriple to a nurb at the location specified by `data`.
  */
-static void insert_bezt_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
+static void insert_bezt_to_nurb(Nurb &nu, const CutData &data, Curve &cu)
 {
-  EditNurb *editnurb = cu->editnurb;
+  EditNurb &editnurb = *cu.editnurb;
 
-  BezTriple *new_bezt_array = MEM_new_array_uninitialized<BezTriple>((nu->pntsu + 1), __func__);
-  const int index = data->bezt_index + 1;
+  BezTriple *new_bezt_array = MEM_new_array_uninitialized<BezTriple>((nu.pntsu + 1), __func__);
+  const int index = data.bezt_index + 1;
   /* Copy all control points before the cut to the new memory. */
-  ED_curve_beztcpy(editnurb, new_bezt_array, nu->bezt, index);
+  ED_curve_beztcpy(editnurb, new_bezt_array, nu.bezt, index);
   BezTriple *new_bezt = new_bezt_array + index;
 
   /* Duplicate control point after the cut. */
   ED_curve_beztcpy(editnurb, new_bezt, new_bezt - 1, 1);
-  copy_v3_v3(new_bezt->vec[1], data->cut_loc);
+  copy_v3_v3(new_bezt->vec[1], data.cut_loc);
 
-  if (index < nu->pntsu) {
+  if (index < nu.pntsu) {
     /* Copy all control points after the cut to the new memory. */
-    ED_curve_beztcpy(editnurb, new_bezt_array + index + 1, nu->bezt + index, nu->pntsu - index);
+    ED_curve_beztcpy(editnurb, new_bezt_array + index + 1, nu.bezt + index, nu.pntsu - index);
   }
 
-  nu->pntsu += 1;
-  BKE_curve_nurb_vert_active_set(cu, nu, nu->bezt + index);
+  nu.pntsu += 1;
+  BKE_curve_nurb_vert_active_set(cu, &nu, nu.bezt + index);
 
   BezTriple *next_bezt;
-  if (is_cyclic(nu) && (index == nu->pntsu - 1)) {
+  if (is_cyclic(nu) && (index == nu.pntsu - 1)) {
     next_bezt = new_bezt_array;
   }
   else {
@@ -630,9 +630,9 @@ static void insert_bezt_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
   }
 
   /* Interpolate radius, tilt, weight */
-  new_bezt->tilt = interpf(next_bezt->tilt, (new_bezt - 1)->tilt, data->parameter);
-  new_bezt->radius = interpf(next_bezt->radius, (new_bezt - 1)->radius, data->parameter);
-  new_bezt->weight = interpf(next_bezt->weight, (new_bezt - 1)->weight, data->parameter);
+  new_bezt->tilt = interpf(next_bezt->tilt, (new_bezt - 1)->tilt, data.parameter);
+  new_bezt->radius = interpf(next_bezt->radius, (new_bezt - 1)->radius, data.parameter);
+  new_bezt->weight = interpf(next_bezt->weight, (new_bezt - 1)->weight, data.parameter);
 
   new_bezt->h1 = new_bezt->h2 = HD_ALIGN;
 
@@ -642,42 +642,42 @@ static void insert_bezt_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
                              new_bezt->vec[2],
                              next_bezt->vec[0],
                              next_bezt->vec[1],
-                             data->parameter);
+                             data.parameter);
 
-  MEM_delete(nu->bezt);
-  nu->bezt = new_bezt_array;
+  MEM_delete(nu.bezt);
+  nu.bezt = new_bezt_array;
   ED_curve_deselect_all(editnurb);
-  BKE_nurb_handles_calc(nu);
+  BKE_nurb_handles_calc(&nu);
   BEZT_SEL_IDX(new_bezt, 1);
 }
 
 /**
  * Insert a #BPoint to a nurb at the location specified by `op_data`.
  */
-static void insert_bp_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
+static void insert_bp_to_nurb(Nurb &nu, const CutData &data, Curve &cu)
 {
-  EditNurb *editnurb = cu->editnurb;
+  EditNurb &editnurb = *cu.editnurb;
 
-  BPoint *new_bp_array = MEM_new_array_uninitialized<BPoint>((nu->pntsu + 1), __func__);
-  const int index = data->bp_index + 1;
+  BPoint *new_bp_array = MEM_new_array_uninitialized<BPoint>((nu.pntsu + 1), __func__);
+  const int index = data.bp_index + 1;
   /* Copy all control points before the cut to the new memory. */
-  ED_curve_bpcpy(editnurb, new_bp_array, nu->bp, index);
+  ED_curve_bpcpy(editnurb, new_bp_array, nu.bp, index);
   BPoint *new_bp = new_bp_array + index;
 
   /* Duplicate control point after the cut. */
   ED_curve_bpcpy(editnurb, new_bp, new_bp - 1, 1);
-  copy_v3_v3(new_bp->vec, data->cut_loc);
+  copy_v3_v3(new_bp->vec, data.cut_loc);
 
-  if (index < nu->pntsu) {
+  if (index < nu.pntsu) {
     /* Copy all control points after the cut to the new memory. */
-    ED_curve_bpcpy(editnurb, new_bp_array + index + 1, nu->bp + index, (nu->pntsu - index));
+    ED_curve_bpcpy(editnurb, new_bp_array + index + 1, nu.bp + index, (nu.pntsu - index));
   }
 
-  nu->pntsu += 1;
-  BKE_curve_nurb_vert_active_set(cu, nu, nu->bp + index);
+  nu.pntsu += 1;
+  BKE_curve_nurb_vert_active_set(cu, &nu, nu.bp + index);
 
-  BPoint *next_bp;
-  if (is_cyclic(nu) && (index == nu->pntsu - 1)) {
+  const BPoint *next_bp;
+  if (is_cyclic(nu) && (index == nu.pntsu - 1)) {
     next_bp = new_bp_array;
   }
   else {
@@ -685,14 +685,14 @@ static void insert_bp_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
   }
 
   /* Interpolate radius, tilt, weight */
-  new_bp->tilt = interpf(next_bp->tilt, (new_bp - 1)->tilt, data->parameter);
-  new_bp->radius = interpf(next_bp->radius, (new_bp - 1)->radius, data->parameter);
-  new_bp->weight = interpf(next_bp->weight, (new_bp - 1)->weight, data->parameter);
+  new_bp->tilt = interpf(next_bp->tilt, (new_bp - 1)->tilt, data.parameter);
+  new_bp->radius = interpf(next_bp->radius, (new_bp - 1)->radius, data.parameter);
+  new_bp->weight = interpf(next_bp->weight, (new_bp - 1)->weight, data.parameter);
 
-  MEM_delete(nu->bp);
-  nu->bp = new_bp_array;
+  MEM_delete(nu.bp);
+  nu.bp = new_bp_array;
   ED_curve_deselect_all(editnurb);
-  BKE_nurb_knot_calc_u(nu);
+  BKE_nurb_knot_calc_u(&nu);
   new_bp->f1 |= SELECT;
 }
 
@@ -712,9 +712,9 @@ static void get_updated_data_for_edge(const float point[2],
                                       const float point2[2],
                                       const int point_idx,
                                       const int resolu_idx,
-                                      float *r_min_dist,
-                                      int *r_min_i,
-                                      float *r_param)
+                                      float &r_min_dist,
+                                      int &r_min_i,
+                                      float &r_param)
 {
   float edge[2], vec1[2], vec2[2];
   sub_v2_v2v2(edge, point1, point2);
@@ -730,17 +730,17 @@ static void get_updated_data_for_edge(const float point[2],
    * rather than an endpoint. */
   if ((dot1 > 0) == (dot2 > 0)) {
     const float perp_dist = len_vec1 * sinf(angle_v2v2(vec1, edge));
-    if (*r_min_dist > perp_dist) {
-      *r_min_dist = perp_dist;
-      *r_min_i = point_idx;
-      *r_param = resolu_idx + len_vec1 * cos_v2v2v2(point, point1, point2) / len_v2(edge);
+    if (r_min_dist > perp_dist) {
+      r_min_dist = perp_dist;
+      r_min_i = point_idx;
+      r_param = resolu_idx + len_vec1 * cos_v2v2v2(point, point1, point2) / len_v2(edge);
     }
   }
   else {
-    if (*r_min_dist > len_vec2) {
-      *r_min_dist = len_vec2;
-      *r_min_i = point_idx;
-      *r_param = resolu_idx;
+    if (r_min_dist > len_vec2) {
+      r_min_dist = len_vec2;
+      r_min_i = point_idx;
+      r_param = resolu_idx;
     }
   }
 }
@@ -749,18 +749,18 @@ static void get_updated_data_for_edge(const float point[2],
  * Update #CutData for a single #Nurb.
  */
 static void update_cut_data_for_nurb(
-    const ViewContext *vc, CutData *cd, Nurb *nu, const int resolu, const float point[2])
+    const ViewContext &vc, CutData &cd, Nurb &nu, const int resolu, const float point[2])
 {
-  float min_dist = cd->min_dist, param = 0.0f;
+  float min_dist = cd.min_dist, param = 0.0f;
   int min_i = 0;
-  const int end = is_cyclic(nu) ? nu->pntsu : nu->pntsu - 1;
+  const int end = is_cyclic(nu) ? nu.pntsu : nu.pntsu - 1;
 
-  if (nu->type == CU_BEZIER) {
+  if (nu.type == CU_BEZIER) {
     for (int i = 0; i < end; i++) {
       float *points = MEM_new_array_uninitialized<float>(3 * (resolu + 1), __func__);
 
-      const BezTriple *bezt1 = nu->bezt + i;
-      const BezTriple *bezt2 = nu->bezt + (i + 1) % nu->pntsu;
+      const BezTriple *bezt1 = nu.bezt + i;
+      const BezTriple *bezt2 = nu.bezt + (i + 1) % nu.pntsu;
 
       /* Calculate all points on curve. */
       for (int j = 0; j < 3; j++) {
@@ -785,53 +785,53 @@ static void update_cut_data_for_nurb(
 
       for (int j = 0; j < resolu; j++) {
         worldspace_to_screenspace(vc, points + 3 * (j + 1), point2);
-        get_updated_data_for_edge(point, point1, point2, i, j, &min_dist, &min_i, &param);
+        get_updated_data_for_edge(point, point1, point2, i, j, min_dist, min_i, param);
         copy_v2_v2(point1, point2);
       }
 
       MEM_delete(points);
     }
-    if (cd->min_dist > min_dist) {
-      cd->min_dist = min_dist;
-      cd->nurb = nu;
-      cd->bezt_index = min_i;
-      cd->parameter = param / resolu;
+    if (cd.min_dist > min_dist) {
+      cd.min_dist = min_dist;
+      cd.nurb = &nu;
+      cd.bezt_index = min_i;
+      cd.parameter = param / resolu;
     }
   }
   else {
     float point1[2], point2[2];
-    worldspace_to_screenspace(vc, nu->bp->vec, point1);
+    worldspace_to_screenspace(vc, nu.bp->vec, point1);
     for (int i = 0; i < end; i++) {
-      worldspace_to_screenspace(vc, (nu->bp + (i + 1) % nu->pntsu)->vec, point2);
-      get_updated_data_for_edge(point, point1, point2, i, 0, &min_dist, &min_i, &param);
+      worldspace_to_screenspace(vc, (nu.bp + (i + 1) % nu.pntsu)->vec, point2);
+      get_updated_data_for_edge(point, point1, point2, i, 0, min_dist, min_i, param);
       copy_v2_v2(point1, point2);
     }
 
-    if (cd->min_dist > min_dist) {
-      cd->min_dist = min_dist;
-      cd->nurb = nu;
-      cd->bp_index = min_i;
-      cd->parameter = param;
+    if (cd.min_dist > min_dist) {
+      cd.min_dist = min_dist;
+      cd.nurb = &nu;
+      cd.bp_index = min_i;
+      cd.parameter = param;
     }
   }
 }
 
 /* Update #CutData for all the Nurbs in the curve. */
-static bool update_cut_data_for_all_nurbs(const ViewContext *vc,
-                                          const ListBaseT<Nurb> *nurbs,
+static bool update_cut_data_for_all_nurbs(const ViewContext &vc,
+                                          const ListBaseT<Nurb> &nurbs,
                                           const float point[2],
                                           const float sel_dist,
-                                          CutData *cd)
+                                          CutData &cd)
 {
-  cd->min_dist = FLT_MAX;
-  for (Nurb &nu : *nurbs) {
-    update_cut_data_for_nurb(vc, cd, &nu, nu.resolu, point);
+  cd.min_dist = FLT_MAX;
+  for (Nurb &nu : nurbs) {
+    update_cut_data_for_nurb(vc, cd, nu, nu.resolu, point);
   }
 
-  return cd->min_dist < sel_dist;
+  return cd.min_dist < sel_dist;
 }
 
-static CutData init_cut_data(const wmEvent *event)
+static CutData init_cut_data(const wmEvent &event)
 {
   CutData cd{};
   cd.bezt_index = 0;
@@ -840,40 +840,40 @@ static CutData init_cut_data(const wmEvent *event)
   cd.parameter = 0.5f;
   cd.has_prev = false;
   cd.has_next = false;
-  cd.mval[0] = event->mval[0];
-  cd.mval[1] = event->mval[1];
+  cd.mval[0] = event.mval[0];
+  cd.mval[1] = event.mval[1];
   return cd;
 }
 
-static bool insert_point_to_segment(const ViewContext *vc, const wmEvent *event)
+static bool insert_point_to_segment(const ViewContext &vc, const wmEvent &event)
 {
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
   CutData cd = init_cut_data(event);
-  const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
+  const float mval[2] = {float(event.mval[0]), float(event.mval[1])};
   const float threshold_dist_px = ED_view3d_select_dist_px() * SEL_DIST_FACTOR;
   const bool near_spline = update_cut_data_for_all_nurbs(
-      vc, BKE_curve_editNurbs_get(cu), mval, threshold_dist_px, &cd);
+      vc, *BKE_curve_editNurbs_get(cu), mval, threshold_dist_px, cd);
 
   if (near_spline && !cd.nurb->hide) {
-    Nurb *nu = cd.nurb;
-    if (nu->type == CU_BEZIER) {
+    Nurb &nu = *cd.nurb;
+    if (nu.type == CU_BEZIER) {
       cd.min_dist = FLT_MAX;
       /* Update cut data at a higher resolution for better accuracy. */
-      update_cut_data_for_nurb(vc, &cd, cd.nurb, 25, mval);
+      update_cut_data_for_nurb(vc, cd, *cd.nurb, 25, mval);
 
-      get_bezier_interpolated_point(&nu->bezt[cd.bezt_index],
-                                    &nu->bezt[(cd.bezt_index + 1) % (nu->pntsu)],
+      get_bezier_interpolated_point(nu.bezt[cd.bezt_index],
+                                    nu.bezt[(cd.bezt_index + 1) % (nu.pntsu)],
                                     cd.parameter,
                                     cd.cut_loc);
 
-      insert_bezt_to_nurb(nu, &cd, cu);
+      insert_bezt_to_nurb(nu, cd, cu);
     }
     else {
       interp_v2_v2v2(cd.cut_loc,
-                     (nu->bp + cd.bp_index)->vec,
-                     (nu->bp + (cd.bp_index + 1) % nu->pntsu)->vec,
+                     (nu.bp + cd.bp_index)->vec,
+                     (nu.bp + (cd.bp_index + 1) % nu.pntsu)->vec,
                      cd.parameter);
-      insert_bp_to_nurb(nu, &cd, cu);
+      insert_bp_to_nurb(nu, cd, cu);
     }
     return true;
   }
@@ -886,9 +886,9 @@ static bool insert_point_to_segment(const ViewContext *vc, const wmEvent *event)
  * define and return only the first detected nu.
  */
 static void get_first_selected_point(
-    Curve *cu, View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp)
+    Curve &cu, const View3D *v3d, Nurb **r_nu, BezTriple **r_bezt, BPoint **r_bp)
 {
-  ListBaseT<Nurb> *nurbs = &cu->editnurb->nurbs;
+  ListBaseT<Nurb> &nurbs = cu.editnurb->nurbs;
   BezTriple *bezt;
   BPoint *bp;
   int a;
@@ -897,7 +897,7 @@ static void get_first_selected_point(
   *r_bezt = nullptr;
   *r_bp = nullptr;
 
-  for (Nurb &nu : *nurbs) {
+  for (Nurb &nu : nurbs) {
     if (nu.type == CU_BEZIER) {
       bezt = nu.bezt;
       a = nu.pntsu;
@@ -934,12 +934,12 @@ static void get_first_selected_point(
 }
 
 static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
-                                                     ListBaseT<Nurb> *nurbs,
-                                                     Curve *cu,
+                                                     ListBaseT<Nurb> &nurbs,
+                                                     Curve &cu,
                                                      const float disp_3d[3])
 {
   int nu_index = 0;
-  for (Nurb &nu1 : *nurbs) {
+  for (Nurb &nu1 : nurbs) {
     if (nu1.type == CU_BEZIER) {
       BezTriple *last_bezt = nu1.bezt + nu1.pntsu - 1;
       const bool first_sel = BEZT_ISSEL_ANY(nu1.bezt);
@@ -947,14 +947,14 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
       if (first_sel) {
         if (last_sel) {
           BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>((nu1.pntsu + 2), __func__);
-          ED_curve_beztcpy(editnurb, new_bezt, nu1.bezt, 1);
-          ED_curve_beztcpy(editnurb, new_bezt + nu1.pntsu + 1, last_bezt, 1);
+          ED_curve_beztcpy(*editnurb, new_bezt, nu1.bezt, 1);
+          ED_curve_beztcpy(*editnurb, new_bezt + nu1.pntsu + 1, last_bezt, 1);
           BEZT_DESEL_ALL(nu1.bezt);
           BEZT_DESEL_ALL(last_bezt);
-          ED_curve_beztcpy(editnurb, new_bezt + 1, nu1.bezt, nu1.pntsu);
+          ED_curve_beztcpy(*editnurb, new_bezt + 1, nu1.bezt, nu1.pntsu);
 
-          move_bezt_by_displacement(new_bezt, disp_3d);
-          move_bezt_by_displacement(new_bezt + nu1.pntsu + 1, disp_3d);
+          move_bezt_by_displacement(*new_bezt, disp_3d);
+          move_bezt_by_displacement(*(new_bezt + nu1.pntsu + 1), disp_3d);
           MEM_delete(nu1.bezt);
           nu1.bezt = new_bezt;
           nu1.pntsu += 2;
@@ -968,10 +968,10 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
         }
         else {
           BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>((nu1.pntsu + 1), __func__);
-          ED_curve_beztcpy(editnurb, new_bezt, nu1.bezt, 1);
+          ED_curve_beztcpy(*editnurb, new_bezt, nu1.bezt, 1);
           BEZT_DESEL_ALL(nu1.bezt);
-          ED_curve_beztcpy(editnurb, new_bezt + 1, nu1.bezt, nu1.pntsu);
-          move_bezt_by_displacement(new_bezt, disp_3d);
+          ED_curve_beztcpy(*editnurb, new_bezt + 1, nu1.bezt, nu1.pntsu);
+          move_bezt_by_displacement(*new_bezt, disp_3d);
           MEM_delete(nu1.bezt);
           nu1.bezt = new_bezt;
           nu1.pntsu++;
@@ -980,20 +980,20 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
           BEZT_DESEL_ALL(new_bezt);
           BEZT_SEL_IDX(new_bezt, 0);
         }
-        cu->actnu = nu_index;
-        cu->actvert = 0;
+        cu.actnu = nu_index;
+        cu.actvert = 0;
       }
       else if (last_sel) {
         BezTriple *new_bezt = MEM_new_array_uninitialized<BezTriple>((nu1.pntsu + 1), __func__);
-        ED_curve_beztcpy(editnurb, new_bezt + nu1.pntsu, last_bezt, 1);
+        ED_curve_beztcpy(*editnurb, new_bezt + nu1.pntsu, last_bezt, 1);
         BEZT_DESEL_ALL(last_bezt);
-        ED_curve_beztcpy(editnurb, new_bezt, nu1.bezt, nu1.pntsu);
-        move_bezt_by_displacement(new_bezt + nu1.pntsu, disp_3d);
+        ED_curve_beztcpy(*editnurb, new_bezt, nu1.bezt, nu1.pntsu);
+        move_bezt_by_displacement(new_bezt[nu1.pntsu], disp_3d);
         MEM_delete(nu1.bezt);
         nu1.bezt = new_bezt;
         nu1.pntsu++;
-        cu->actnu = nu_index;
-        cu->actvert = nu1.pntsu - 1;
+        cu.actnu = nu_index;
+        cu.actvert = nu1.pntsu - 1;
 
         /* Set the new points selection. */
         BEZT_DESEL_ALL(new_bezt + (nu1.pntsu - 1));
@@ -1001,17 +1001,17 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
       }
     }
     else {
-      BPoint *last_bp = nu1.bp + nu1.pntsu - 1;
+      BPoint &last_bp = *(nu1.bp + nu1.pntsu - 1);
       const bool first_sel = nu1.bp->f1 & SELECT;
-      const bool last_sel = last_bp->f1 & SELECT && nu1.pntsu > 1;
+      const bool last_sel = last_bp.f1 & SELECT && nu1.pntsu > 1;
       if (first_sel) {
         if (last_sel) {
           BPoint *new_bp = MEM_new_array_uninitialized<BPoint>((nu1.pntsu + 2), __func__);
-          ED_curve_bpcpy(editnurb, new_bp, nu1.bp, 1);
-          ED_curve_bpcpy(editnurb, new_bp + nu1.pntsu + 1, last_bp, 1);
+          ED_curve_bpcpy(*editnurb, new_bp, nu1.bp, 1);
+          ED_curve_bpcpy(*editnurb, new_bp + nu1.pntsu + 1, &last_bp, 1);
           nu1.bp->f1 &= ~SELECT;
-          last_bp->f1 &= ~SELECT;
-          ED_curve_bpcpy(editnurb, new_bp + 1, nu1.bp, nu1.pntsu);
+          last_bp.f1 &= ~SELECT;
+          ED_curve_bpcpy(*editnurb, new_bp + 1, nu1.bp, nu1.pntsu);
           add_v3_v3(new_bp->vec, disp_3d);
           add_v3_v3((new_bp + nu1.pntsu + 1)->vec, disp_3d);
           MEM_delete(nu1.bp);
@@ -1020,31 +1020,31 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
         }
         else {
           BPoint *new_bp = MEM_new_array_uninitialized<BPoint>((nu1.pntsu + 1), __func__);
-          ED_curve_bpcpy(editnurb, new_bp, nu1.bp, 1);
+          ED_curve_bpcpy(*editnurb, new_bp, nu1.bp, 1);
           nu1.bp->f1 &= ~SELECT;
-          ED_curve_bpcpy(editnurb, new_bp + 1, nu1.bp, nu1.pntsu);
+          ED_curve_bpcpy(*editnurb, new_bp + 1, nu1.bp, nu1.pntsu);
           add_v3_v3(new_bp->vec, disp_3d);
           MEM_delete(nu1.bp);
           nu1.bp = new_bp;
           nu1.pntsu++;
         }
         BKE_nurb_knot_calc_u(&nu1);
-        cu->actnu = nu_index;
-        cu->actvert = 0;
+        cu.actnu = nu_index;
+        cu.actvert = 0;
       }
       else if (last_sel) {
         BPoint *new_bp = MEM_new_array_uninitialized<BPoint>((nu1.pntsu + 1), __func__);
-        ED_curve_bpcpy(editnurb, new_bp, nu1.bp, nu1.pntsu);
-        ED_curve_bpcpy(editnurb, new_bp + nu1.pntsu, last_bp, 1);
-        last_bp->f1 &= ~SELECT;
-        ED_curve_bpcpy(editnurb, new_bp, nu1.bp, nu1.pntsu);
+        ED_curve_bpcpy(*editnurb, new_bp, nu1.bp, nu1.pntsu);
+        ED_curve_bpcpy(*editnurb, new_bp + nu1.pntsu, &last_bp, 1);
+        last_bp.f1 &= ~SELECT;
+        ED_curve_bpcpy(*editnurb, new_bp, nu1.bp, nu1.pntsu);
         add_v3_v3((new_bp + nu1.pntsu)->vec, disp_3d);
         MEM_delete(nu1.bp);
         nu1.bp = new_bp;
         nu1.pntsu++;
         BKE_nurb_knot_calc_u(&nu1);
-        cu->actnu = nu_index;
-        cu->actvert = nu1.pntsu - 1;
+        cu.actnu = nu_index;
+        cu.actvert = nu1.pntsu - 1;
       }
       BKE_curve_nurb_vert_active_validate(cu);
     }
@@ -1055,12 +1055,12 @@ static void extrude_vertices_from_selected_endpoints(EditNurb *editnurb,
 /**
  * Deselect all vertices that are not endpoints.
  */
-static void deselect_all_center_vertices(ListBaseT<Nurb> *nurbs)
+static void deselect_all_center_vertices(ListBaseT<Nurb> &nurbs)
 {
-  for (Nurb &nu1 : *nurbs) {
+  for (Nurb &nu1 : nurbs) {
     if (nu1.pntsu > 1) {
       int start, end;
-      if (is_cyclic(&nu1)) {
+      if (is_cyclic(nu1)) {
         start = 0;
         end = nu1.pntsu;
       }
@@ -1080,36 +1080,36 @@ static void deselect_all_center_vertices(ListBaseT<Nurb> *nurbs)
   }
 }
 
-static bool is_last_bezt(const Nurb *nu, const BezTriple *bezt)
+static bool is_last_bezt(const Nurb &nu, const BezTriple *bezt)
 {
-  return nu->pntsu > 1 && nu->bezt + nu->pntsu - 1 == bezt && !is_cyclic(nu);
+  return nu.pntsu > 1 && nu.bezt + nu.pntsu - 1 == bezt && !is_cyclic(nu);
 }
 
 /**
  * Add new vertices connected to the selected vertices.
  */
-static void extrude_points_from_selected_vertices(const ViewContext *vc,
-                                                  const wmEvent *event,
+static void extrude_points_from_selected_vertices(const ViewContext &vc,
+                                                  const wmEvent &event,
                                                   const eBezTriple_Handle extrude_handle)
 {
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
-  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
+  ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
   float center[3] = {0.0f, 0.0f, 0.0f};
   deselect_all_center_vertices(nurbs);
   bool sel_exists = get_selected_center(nurbs, true, false, center);
 
   float location[3];
   if (sel_exists) {
-    mul_v3_m4v3(location, vc->obedit->object_to_world().ptr(), center);
+    mul_v3_m4v3(location, vc.obedit->object_to_world().ptr(), center);
   }
   else {
-    copy_v3_v3(location, vc->scene->cursor.location);
+    copy_v3_v3(location, vc.scene->cursor.location);
   }
 
-  ED_view3d_win_to_3d_int(vc->v3d, vc->region, location, event->mval, location);
+  ED_view3d_win_to_3d_int(vc.v3d, *vc.region, location, event.mval, location);
 
   update_location_for_2d_curve(vc, location);
-  EditNurb *editnurb = cu->editnurb;
+  EditNurb *editnurb = cu.editnurb;
 
   if (sel_exists) {
     float disp_3d[3];
@@ -1118,8 +1118,8 @@ static void extrude_points_from_selected_vertices(const ViewContext *vc,
     extrude_vertices_from_selected_endpoints(editnurb, nurbs, cu, disp_3d);
   }
   else {
-    Nurb *old_last_nu = editnurb->nurbs.last();
-    ed_editcurve_addvert(cu, editnurb, vc->v3d, location);
+    const Nurb *old_last_nu = editnurb->nurbs.last();
+    ed_editcurve_addvert(&cu, *editnurb, vc.v3d, location);
     Nurb *new_last_nu = editnurb->nurbs.last();
 
     if (old_last_nu != new_last_nu) {
@@ -1132,7 +1132,7 @@ static void extrude_points_from_selected_vertices(const ViewContext *vc,
     }
   }
 
-  FOREACH_SELECTED_BEZT_BEGIN (bezt, cu->editnurb->nurbs) {
+  FOREACH_SELECTED_BEZT_BEGIN (bezt, cu.editnurb->nurbs) {
     if (bezt) {
       bezt->h1 = extrude_handle;
       bezt->h2 = extrude_handle;
@@ -1144,23 +1144,23 @@ static void extrude_points_from_selected_vertices(const ViewContext *vc,
 /**
  * Check if a spline segment is nearby.
  */
-static bool is_spline_nearby(ViewContext *vc,
+static bool is_spline_nearby(ViewContext &vc,
                              wmOperator *op,
-                             const wmEvent *event,
+                             const wmEvent &event,
                              const float sel_dist)
 {
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
-  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
+  const ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
   CutData cd = init_cut_data(event);
 
-  const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
-  const bool nearby = update_cut_data_for_all_nurbs(vc, nurbs, mval, sel_dist, &cd);
+  const float mval[2] = {float(event.mval[0]), float(event.mval[1])};
+  const bool nearby = update_cut_data_for_all_nurbs(vc, nurbs, mval, sel_dist, cd);
 
   if (nearby) {
     if (cd.nurb && (cd.nurb->type == CU_BEZIER) && RNA_boolean_get(op->ptr, "move_segment")) {
       MoveSegmentData *seg_data;
-      CurvePenData *cpd = static_cast<CurvePenData *>(op->customdata);
-      cpd->msd = seg_data = MEM_new_zeroed<MoveSegmentData>(__func__);
+      CurvePenData &cpd = *static_cast<CurvePenData *>(op->customdata);
+      cpd.msd = seg_data = MEM_new_zeroed<MoveSegmentData>(__func__);
       seg_data->bezt_index = cd.bezt_index;
       seg_data->nu = cd.nurb;
       seg_data->t = cd.parameter;
@@ -1170,10 +1170,10 @@ static bool is_spline_nearby(ViewContext *vc,
   return false;
 }
 
-static void move_segment(const ViewContext *vc, MoveSegmentData *seg_data, const wmEvent *event)
+static void move_segment(const ViewContext &vc, MoveSegmentData &seg_data, const wmEvent *event)
 {
-  Nurb *nu = seg_data->nu;
-  BezTriple *bezt1 = nu->bezt + seg_data->bezt_index;
+  Nurb &nu = *seg_data.nu;
+  BezTriple *bezt1 = nu.bezt + seg_data.bezt_index;
   BezTriple *bezt2 = BKE_nurb_bezt_get_next(nu, bezt1);
 
   int h1 = 2, h2 = 0;
@@ -1192,7 +1192,7 @@ static void move_segment(const ViewContext *vc, MoveSegmentData *seg_data, const
     h2 = 2;
   }
 
-  const float t = max_ff(min_ff(seg_data->t, 0.9f), 0.1f);
+  const float t = max_ff(min_ff(seg_data.t, 0.9f), 0.1f);
   const float t_sq = t * t;
   const float t_cu = t_sq * t;
   const float one_minus_t = 1 - t;
@@ -1202,7 +1202,7 @@ static void move_segment(const ViewContext *vc, MoveSegmentData *seg_data, const
   float mouse_3d[3];
   float depth[3];
   /* Use the center of the spline segment as depth. */
-  get_bezier_interpolated_point(bezt1, bezt2, t, depth);
+  get_bezier_interpolated_point(*bezt1, *bezt2, t, depth);
   screenspace_to_worldspace_int(vc, event->mval, depth, mouse_3d);
 
   /*
@@ -1264,23 +1264,23 @@ static void move_segment(const ViewContext *vc, MoveSegmentData *seg_data, const
 /**
  * Toggle between #HD_FREE and #HD_ALIGN handles of the given #BezTriple
  */
-static void toggle_bezt_free_align_handles(BezTriple *bezt)
+static void toggle_bezt_free_align_handles(BezTriple &bezt)
 {
-  if (bezt->h1 != HD_FREE || bezt->h2 != HD_FREE) {
-    bezt->h1 = bezt->h2 = HD_FREE;
+  if (bezt.h1 != HD_FREE || bezt.h2 != HD_FREE) {
+    bezt.h1 = bezt.h2 = HD_FREE;
   }
   else {
-    bezt->h1 = bezt->h2 = HD_ALIGN;
+    bezt.h1 = bezt.h2 = HD_ALIGN;
   }
 }
 
 /**
  * Toggle between #HD_FREE and #HD_ALIGN handles of the all selected #BezTriple
  */
-static void toggle_sel_bezt_free_align_handles(ListBaseT<Nurb> *nurbs)
+static void toggle_sel_bezt_free_align_handles(ListBaseT<Nurb> &nurbs)
 {
-  FOREACH_SELECTED_BEZT_BEGIN (bezt, *nurbs) {
-    toggle_bezt_free_align_handles(bezt);
+  FOREACH_SELECTED_BEZT_BEGIN (bezt, nurbs) {
+    toggle_bezt_free_align_handles(*bezt);
   }
   FOREACH_SELECTED_BEZT_END;
 }
@@ -1288,36 +1288,36 @@ static void toggle_sel_bezt_free_align_handles(ListBaseT<Nurb> *nurbs)
 /**
  * If a point is found under mouse, delete point and return true. Else return false.
  */
-static bool delete_point_under_mouse(const ViewContext *vc, const wmEvent *event)
+static bool delete_point_under_mouse(const ViewContext &vc, const wmEvent &event)
 {
   BezTriple *bezt = nullptr;
   BPoint *bp = nullptr;
   Nurb *nu = nullptr;
   int temp = 0;
-  Curve *cu = id_cast<Curve *>(vc->obedit->data);
-  EditNurb *editnurb = cu->editnurb;
-  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-  const float mouse_point[2] = {float(event->mval[0]), float(event->mval[1])};
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
+  EditNurb *editnurb = cu.editnurb;
+  const ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
+  const float mouse_point[2] = {float(event.mval[0]), float(event.mval[1])};
 
-  get_closest_vertex_to_point_in_nurbs(vc, nurbs, mouse_point, &nu, &bezt, &bp, &temp);
+  get_closest_vertex_to_point_in_nurbs(vc, nurbs, mouse_point, &nu, &bezt, &bp, temp);
   const bool found_point = nu != nullptr;
 
   bool deleted = false;
   if (found_point) {
-    ED_curve_deselect_all(cu->editnurb);
+    ED_curve_deselect_all(*cu.editnurb);
     if (nu) {
       if (nu->type == CU_BEZIER) {
-        BezTriple *next_bezt = BKE_nurb_bezt_get_next(nu, bezt);
-        BezTriple *prev_bezt = BKE_nurb_bezt_get_prev(nu, bezt);
+        BezTriple *next_bezt = BKE_nurb_bezt_get_next(*nu, bezt);
+        BezTriple *prev_bezt = BKE_nurb_bezt_get_prev(*nu, bezt);
         if (next_bezt && prev_bezt) {
-          const int bez_index = BKE_curve_nurb_vert_index_get(nu, bezt);
+          const int bez_index = BKE_curve_nurb_vert_index_get(*nu, bezt);
           const uint span_step[2] = {uint(bez_index), uint(bez_index)};
-          ed_dissolve_bez_segment(prev_bezt, next_bezt, nu, cu, 1, span_step);
+          ed_dissolve_bez_segment(*prev_bezt, *next_bezt, nu, cu, 1, span_step);
         }
-        delete_bezt_from_nurb(bezt, nu, editnurb);
+        delete_bezt_from_nurb(bezt, *nu, *editnurb);
       }
       else {
-        delete_bp_from_nurb(bp, nu, editnurb);
+        delete_bp_from_nurb(bp, *nu, *editnurb);
       }
 
       if (nu->pntsu == 0) {
@@ -1325,7 +1325,7 @@ static bool delete_point_under_mouse(const ViewContext *vc, const wmEvent *event
         nu = nullptr;
       }
       deleted = true;
-      cu->actvert = CU_ACT_NONE;
+      cu.actvert = CU_ACT_NONE;
     }
   }
 
@@ -1336,31 +1336,31 @@ static bool delete_point_under_mouse(const ViewContext *vc, const wmEvent *event
   return deleted;
 }
 
-static void move_adjacent_handle(const ViewContext *vc,
+static void move_adjacent_handle(const ViewContext &vc,
                                  const wmEvent *event,
-                                 ListBaseT<Nurb> *nurbs)
+                                 ListBaseT<Nurb> &nurbs)
 {
-  FOREACH_SELECTED_BEZT_BEGIN (bezt, *nurbs) {
+  FOREACH_SELECTED_BEZT_BEGIN (bezt, nurbs) {
     BezTriple *adj_bezt;
     int bezt_idx;
     if (nu.pntsu == 1) {
       continue;
     }
     if (nu.bezt == bezt) {
-      adj_bezt = BKE_nurb_bezt_get_next(&nu, bezt);
+      adj_bezt = BKE_nurb_bezt_get_next(nu, bezt);
       bezt_idx = 0;
     }
     else if (nu.bezt + nu.pntsu - 1 == bezt) {
-      adj_bezt = BKE_nurb_bezt_get_prev(&nu, bezt);
+      adj_bezt = BKE_nurb_bezt_get_prev(nu, bezt);
       bezt_idx = 2;
     }
     else {
       if (BEZT_ISSEL_IDX(bezt, 0)) {
-        adj_bezt = BKE_nurb_bezt_get_prev(&nu, bezt);
+        adj_bezt = BKE_nurb_bezt_get_prev(nu, bezt);
         bezt_idx = 2;
       }
       else if (BEZT_ISSEL_IDX(bezt, 2)) {
-        adj_bezt = BKE_nurb_bezt_get_next(&nu, bezt);
+        adj_bezt = BKE_nurb_bezt_get_next(nu, bezt);
         bezt_idx = 0;
       }
       else {
@@ -1381,10 +1381,10 @@ static void move_adjacent_handle(const ViewContext *vc,
 /**
  * Close the spline if endpoints are selected consecutively. Return true if cycle was created.
  */
-static bool make_cyclic_if_endpoints(const ViewContext *vc,
-                                     Nurb *sel_nu,
-                                     BezTriple *sel_bezt,
-                                     BPoint *sel_bp)
+static bool make_cyclic_if_endpoints(const ViewContext &vc,
+                                     const Nurb *sel_nu,
+                                     const BezTriple *sel_bezt,
+                                     const BPoint *sel_bp)
 {
   if (sel_bezt || (sel_bp && sel_nu->pntsu > 2)) {
     const bool is_bezt_endpoint = ((sel_nu->type == CU_BEZIER) &&
@@ -1398,20 +1398,20 @@ static bool make_cyclic_if_endpoints(const ViewContext *vc,
     Nurb *nu = nullptr;
     BezTriple *bezt = nullptr;
     BPoint *bp = nullptr;
-    Curve *cu = id_cast<Curve *>(vc->obedit->data);
+    const Curve &cu = *id_cast<Curve *>(vc.obedit->data);
     int bezt_idx;
-    const float mval_fl[2] = {float(vc->mval[0]), float(vc->mval[1])};
+    const float mval_fl[2] = {float(vc.mval[0]), float(vc.mval[1])};
 
     get_closest_vertex_to_point_in_nurbs(
-        vc, &(cu->editnurb->nurbs), mval_fl, &nu, &bezt, &bp, &bezt_idx);
+        vc, (cu.editnurb->nurbs), mval_fl, &nu, &bezt, &bp, bezt_idx);
 
     if (nu == sel_nu &&
         ((nu->type == CU_BEZIER && bezt != sel_bezt &&
           ELEM(bezt, nu->bezt, nu->bezt + nu->pntsu - 1) && bezt_idx == 1) ||
          (nu->type != CU_BEZIER && bp != sel_bp && ELEM(bp, nu->bp, nu->bp + nu->pntsu - 1))))
     {
-      View3D *v3d = vc->v3d;
-      ListBaseT<Nurb> *nurbs = object_editcurve_get(vc->obedit);
+      const View3D *v3d = vc.v3d;
+      ListBaseT<Nurb> &nurbs = *object_editcurve_get(vc.obedit);
       curve_toggle_cyclic(v3d, nurbs, 0);
       return true;
     }
@@ -1419,19 +1419,19 @@ static bool make_cyclic_if_endpoints(const ViewContext *vc,
   return false;
 }
 
-static void init_selected_bezt_handles(ListBaseT<Nurb> *nurbs)
+static void init_selected_bezt_handles(ListBaseT<Nurb> &nurbs)
 {
-  FOREACH_SELECTED_BEZT_BEGIN (bezt, *nurbs) {
+  FOREACH_SELECTED_BEZT_BEGIN (bezt, nurbs) {
     bezt->h1 = bezt->h2 = HD_ALIGN;
     copy_v3_v3(bezt->vec[0], bezt->vec[1]);
     copy_v3_v3(bezt->vec[2], bezt->vec[1]);
     BEZT_DESEL_ALL(bezt);
-    BEZT_SEL_IDX(bezt, is_last_bezt(&nu, bezt) ? 2 : 0);
+    BEZT_SEL_IDX(bezt, is_last_bezt(nu, bezt) ? 2 : 0);
   }
   FOREACH_SELECTED_BEZT_END;
 }
 
-static void toggle_select_bezt(BezTriple *bezt, const int bezt_idx, Curve *cu, Nurb *nu)
+static void toggle_select_bezt(BezTriple *bezt, const int bezt_idx, Curve &cu, const Nurb *nu)
 {
   if (BEZT_ISSEL_IDX(bezt, bezt_idx)) {
     BEZT_DESEL_IDX(bezt, bezt_idx);
@@ -1445,14 +1445,14 @@ static void toggle_select_bezt(BezTriple *bezt, const int bezt_idx, Curve *cu, N
   }
 }
 
-static void toggle_select_bp(BPoint *bp, Curve *cu, Nurb *nu)
+static void toggle_select_bp(BPoint &bp, Curve &cu, const Nurb *nu)
 {
-  if (bp->f1 & SELECT) {
-    bp->f1 &= ~SELECT;
+  if (bp.f1 & SELECT) {
+    bp.f1 &= ~SELECT;
   }
   else {
-    bp->f1 |= SELECT;
-    BKE_curve_nurb_vert_active_set(cu, nu, bp);
+    bp.f1 |= SELECT;
+    BKE_curve_nurb_vert_active_set(cu, nu, &bp);
   }
 }
 
@@ -1484,19 +1484,19 @@ static void toggle_handle_types(BezTriple *bezt, int bezt_idx, CurvePenData *cpd
   }
 }
 
-static void cycle_handles(BezTriple *bezt)
+static void cycle_handles(BezTriple &bezt)
 {
-  if (bezt->h1 == HD_AUTO) {
-    bezt->h1 = bezt->h2 = HD_VECT;
+  if (bezt.h1 == HD_AUTO) {
+    bezt.h1 = bezt.h2 = HD_VECT;
   }
-  else if (bezt->h1 == HD_VECT) {
-    bezt->h1 = bezt->h2 = HD_ALIGN;
+  else if (bezt.h1 == HD_VECT) {
+    bezt.h1 = bezt.h2 = HD_ALIGN;
   }
-  else if (bezt->h1 == HD_ALIGN) {
-    bezt->h1 = bezt->h2 = HD_FREE;
+  else if (bezt.h1 == HD_ALIGN) {
+    bezt.h1 = bezt.h2 = HD_FREE;
   }
   else {
-    bezt->h1 = bezt->h2 = HD_AUTO;
+    bezt.h1 = bezt.h2 = HD_AUTO;
   }
 }
 
@@ -1508,7 +1508,7 @@ enum {
   PEN_MODAL_LOCK_ANGLE
 };
 
-wmKeyMap *curve_pen_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *curve_pen_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {PEN_MODAL_FREE_ALIGN_TOGGLE,
@@ -1546,7 +1546,7 @@ wmKeyMap *curve_pen_modal_keymap(wmKeyConfig *keyconf)
     return nullptr;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Curve Pen Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Curve Pen Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "CURVE_OT_pen");
 
@@ -1556,11 +1556,11 @@ wmKeyMap *curve_pen_modal_keymap(wmKeyConfig *keyconf)
 static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *obedit = CTX_data_edit_object(C);
+  Object &obedit = *CTX_data_edit_object(C);
 
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  Curve *cu = id_cast<Curve *>(vc.obedit->data);
-  ListBaseT<Nurb> *nurbs = &cu->editnurb->nurbs;
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
+  ListBaseT<Nurb> &nurbs = cu.editnurb->nurbs;
   const float threshold_dist_px = ED_view3d_select_dist_px() * SEL_DIST_FACTOR;
 
   BezTriple *bezt = nullptr;
@@ -1608,7 +1608,7 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
       else if (event->val == PEN_MODAL_LINK_HANDLES) {
         cpd->link_handles = !cpd->link_handles;
         if (cpd->link_handles) {
-          move_all_selected_points(&vc, event, cpd, nurbs, false);
+          move_all_selected_points(vc, *event, *cpd, nurbs, false);
         }
       }
       else if (event->val == PEN_MODAL_MOVE_ENTIRE) {
@@ -1623,8 +1623,8 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
     }
     else {
       if (event->val == PEN_MODAL_FREE_ALIGN_TOGGLE) {
-        BezTriple *bezt1 = cpd->msd->nu->bezt + cpd->msd->bezt_index;
-        BezTriple *bezt2 = BKE_nurb_bezt_get_next(cpd->msd->nu, bezt1);
+        BezTriple &bezt1 = cpd->msd->nu->bezt[cpd->msd->bezt_index];
+        BezTriple &bezt2 = *BKE_nurb_bezt_get_next(*cpd->msd->nu, &bezt1);
         toggle_bezt_free_align_handles(bezt1);
         toggle_bezt_free_align_handles(bezt2);
       }
@@ -1633,7 +1633,7 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
 
   if (ISMOUSE_MOTION(event->type)) {
     /* Check if dragging */
-    if (!cpd->dragging && WM_event_drag_test(event, event->prev_press_xy)) {
+    if (!cpd->dragging && WM_event_drag_test(*event, event->prev_press_xy)) {
       cpd->dragging = true;
 
       if (cpd->new_point) {
@@ -1643,20 +1643,20 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
 
     if (cpd->dragging) {
       if (cpd->spline_nearby && move_seg && cpd->msd != nullptr) {
-        MoveSegmentData *seg_data = cpd->msd;
-        move_segment(&vc, seg_data, event);
+        MoveSegmentData &seg_data = *cpd->msd;
+        move_segment(vc, seg_data, event);
         cpd->changed = true;
-        if (seg_data->nu && seg_data->nu->type == CU_BEZIER) {
-          BKE_nurb_handles_calc(seg_data->nu);
+        if (seg_data.nu && seg_data.nu->type == CU_BEZIER) {
+          BKE_nurb_handles_calc(seg_data.nu);
         }
       }
       else if (cpd->move_adjacent) {
-        move_adjacent_handle(&vc, event, nurbs);
+        move_adjacent_handle(vc, event, nurbs);
         cpd->changed = true;
       }
       else if (cpd->new_point || (move_point && !cpd->spline_nearby && cpd->found_point)) {
         /* Move only the bezt handles if it's a new point. */
-        move_all_selected_points(&vc, event, cpd, nurbs, cpd->new_point);
+        move_all_selected_points(vc, *event, *cpd, nurbs, cpd->new_point);
         cpd->changed = true;
       }
     }
@@ -1664,8 +1664,8 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
   else if (ELEM(event->type, LEFTMOUSE)) {
     if (ELEM(event->val, KM_RELEASE, KM_DBL_CLICK)) {
       if (delete_point && !cpd->new_point && !cpd->dragging) {
-        if (ED_curve_editnurb_select_pick(C, event->mval, threshold_dist_px, params)) {
-          cpd->changed = delete_point_under_mouse(&vc, event);
+        if (ED_curve_editnurb_select_pick(*C, event->mval, threshold_dist_px, params)) {
+          cpd->changed = delete_point_under_mouse(vc, *event);
         }
       }
 
@@ -1673,31 +1673,31 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
       if (!cpd->changed && close_spline && close_spline_method == ON_CLICK && cpd->found_point &&
           !cpd->dragging)
       {
-        if (cpd->nu && !is_cyclic(cpd->nu)) {
+        if (cpd->nu && !is_cyclic(*cpd->nu)) {
           copy_v2_v2_int(vc.mval, event->mval);
-          cpd->changed = make_cyclic_if_endpoints(&vc, cpd->nu, cpd->bezt, cpd->bp);
+          cpd->changed = make_cyclic_if_endpoints(vc, cpd->nu, cpd->bezt, cpd->bp);
         }
       }
 
       if (!cpd->changed && (insert_point || extrude_point) && cpd->spline_nearby && !cpd->dragging)
       {
         if (insert_point) {
-          insert_point_to_segment(&vc, event);
+          insert_point_to_segment(vc, *event);
           cpd->new_point = true;
           cpd->changed = true;
         }
         else if (extrude_point) {
-          extrude_points_from_selected_vertices(&vc, event, extrude_handle);
+          extrude_points_from_selected_vertices(vc, *event, extrude_handle);
           cpd->changed = true;
         }
       }
 
       if (!cpd->changed && toggle_vector) {
         int bezt_idx;
-        get_closest_vertex_to_point_in_nurbs(&vc, nurbs, mval_fl, &nu, &bezt, &bp, &bezt_idx);
+        get_closest_vertex_to_point_in_nurbs(vc, nurbs, mval_fl, &nu, &bezt, &bp, bezt_idx);
         if (bezt) {
           if (bezt_idx == 1 && cycle_handle_type) {
-            cycle_handles(bezt);
+            cycle_handles(*bezt);
             cpd->changed = true;
           }
           else {
@@ -1713,19 +1713,19 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
       if (!cpd->selection_made && !cpd->changed) {
         if (cpd->select_multi) {
           int bezt_idx;
-          get_closest_vertex_to_point_in_nurbs(&vc, nurbs, mval_fl, &nu, &bezt, &bp, &bezt_idx);
+          get_closest_vertex_to_point_in_nurbs(vc, nurbs, mval_fl, &nu, &bezt, &bp, bezt_idx);
           if (bezt) {
             toggle_select_bezt(bezt, bezt_idx, cu, nu);
           }
           else if (bp) {
-            toggle_select_bp(bp, cu, nu);
+            toggle_select_bp(*bp, cu, nu);
           }
           else {
-            ED_curve_deselect_all(cu->editnurb);
+            ED_curve_deselect_all(*cu.editnurb);
           }
         }
         else if (select_point) {
-          ED_curve_editnurb_select_pick(C, event->mval, threshold_dist_px, params);
+          ED_curve_editnurb_select_pick(*C, event->mval, threshold_dist_px, params);
         }
       }
 
@@ -1737,9 +1737,9 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
     }
   }
 
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
-  DEG_id_tag_update(obedit->data, 0);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit.data);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
+  DEG_id_tag_update(obedit.data, 0);
 
   return ret;
 }
@@ -1747,9 +1747,9 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
 static wmOperatorStatus curve_pen_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  Curve *cu = id_cast<Curve *>(vc.obedit->data);
-  ListBaseT<Nurb> *nurbs = &cu->editnurb->nurbs;
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
+  Curve &cu = *id_cast<Curve *>(vc.obedit->data);
+  const ListBaseT<Nurb> &nurbs = cu.editnurb->nurbs;
 
   BezTriple *bezt = nullptr;
   BPoint *bp = nullptr;
@@ -1786,13 +1786,13 @@ static wmOperatorStatus curve_pen_invoke(bContext *C, wmOperator *op, const wmEv
     BPoint *bp1;
     int bezt_idx = 0;
     cpd->found_point = get_closest_vertex_to_point_in_nurbs(
-        &vc, nurbs, mval_fl, &nu1, &bezt1, &bp1, &bezt_idx);
+        vc, nurbs, mval_fl, &nu1, &bezt1, &bp1, bezt_idx);
 
     if (move_point && nu1 && !nu1->hide &&
         (bezt || (bezt1 && !BEZT_ISSEL_IDX(bezt1, bezt_idx)) || (bp1 && !(bp1->f1 & SELECT))))
     {
       /* Select the closest bezt or bp. */
-      ED_curve_deselect_all(cu->editnurb);
+      ED_curve_deselect_all(*cu.editnurb);
       if (bezt1) {
         BEZT_SEL_IDX(bezt1, bezt_idx);
         BKE_curve_nurb_vert_active_set(cu, nu1, bezt1);
@@ -1806,25 +1806,25 @@ static wmOperatorStatus curve_pen_invoke(bContext *C, wmOperator *op, const wmEv
     }
     if (cpd->found_point) {
       /* Close the spline on press. */
-      if (close_spline && close_spline_method == ON_PRESS && cpd->nu && !is_cyclic(cpd->nu)) {
+      if (close_spline && close_spline_method == ON_PRESS && cpd->nu && !is_cyclic(*cpd->nu)) {
         copy_v2_v2_int(vc.mval, event->mval);
         cpd->new_point = cpd->changed = cpd->link_handles = make_cyclic_if_endpoints(
-            &vc, cpd->nu, cpd->bezt, cpd->bp);
+            vc, cpd->nu, cpd->bezt, cpd->bp);
       }
     }
     else if (!cpd->changed) {
-      if (is_spline_nearby(&vc, op, event, threshold_dist_px)) {
+      if (is_spline_nearby(vc, op, *event, threshold_dist_px)) {
         cpd->spline_nearby = true;
 
         /* If move segment is disabled, then insert point on key press and set
          * "new_point" to true so that the new point's handles can be controlled. */
         if (insert_point && !move_seg) {
-          insert_point_to_segment(&vc, event);
+          insert_point_to_segment(vc, *event);
           cpd->new_point = cpd->changed = cpd->link_handles = true;
         }
       }
       else if (extrude_point) {
-        extrude_points_from_selected_vertices(&vc, event, extrude_handle);
+        extrude_points_from_selected_vertices(vc, *event, extrude_handle);
         cpd->new_point = cpd->changed = cpd->link_handles = true;
       }
     }
@@ -1850,7 +1850,7 @@ void CURVE_OT_pen(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_mouse_select(ot);
+  WM_operator_properties_mouse_select(*ot);
 
   RNA_def_boolean(ot->srna,
                   "extrude_point",

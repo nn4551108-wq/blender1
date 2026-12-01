@@ -90,7 +90,7 @@ static PyStructSequence_Desc bpyunits_categories_desc = {
  * Simple utility function to initialize #PyStructSequence_Desc
  */
 static PyObject *py_structseq_from_strings(PyTypeObject *py_type,
-                                           PyStructSequence_Desc *py_sseq_desc,
+                                           PyStructSequence_Desc &py_sseq_desc,
                                            const char **str_items)
 {
   PyObject *py_struct_seq;
@@ -101,14 +101,14 @@ static PyObject *py_structseq_from_strings(PyTypeObject *py_type,
 
   /* Initialize array. */
   /* We really populate the contexts' fields here! */
-  for (str_iter = str_items, desc = py_sseq_desc->fields; *str_iter; str_iter++, desc++) {
+  for (str_iter = str_items, desc = py_sseq_desc.fields; *str_iter; str_iter++, desc++) {
     desc->name = const_cast<char *>(*str_iter);
     desc->doc = nullptr;
   }
   /* end sentinel */
   desc->name = desc->doc = nullptr;
 
-  PyStructSequence_InitType(py_type, py_sseq_desc);
+  PyStructSequence_InitType(py_type, &py_sseq_desc);
 
   /* Initialize the Python type. */
   py_struct_seq = PyStructSequence_New(py_type);
@@ -121,21 +121,21 @@ static PyObject *py_structseq_from_strings(PyTypeObject *py_type,
   return py_struct_seq;
 }
 
-static bool bpyunits_validate(const char *usys_str, const char *ucat_str, int *r_usys, int *r_ucat)
+static bool bpyunits_validate(const char *usys_str, const char *ucat_str, int &r_usys, int &r_ucat)
 {
-  *r_usys = BLI_str_index_in_array(usys_str, bpyunits_usystem_items);
-  if (*r_usys < 0) {
+  r_usys = BLI_str_index_in_array(usys_str, bpyunits_usystem_items);
+  if (r_usys < 0) {
     PyErr_Format(PyExc_ValueError, "Unknown unit system specified: %.200s.", usys_str);
     return false;
   }
 
-  *r_ucat = BLI_str_index_in_array(ucat_str, bpyunits_ucategories_items);
-  if (*r_ucat < 0) {
+  r_ucat = BLI_str_index_in_array(ucat_str, bpyunits_ucategories_items);
+  if (r_ucat < 0) {
     PyErr_Format(PyExc_ValueError, "Unknown unit category specified: %.200s.", ucat_str);
     return false;
   }
 
-  if (!BKE_unit_is_valid(*r_usys, *r_ucat)) {
+  if (!BKE_unit_is_valid(r_usys, r_ucat)) {
     PyErr_Format(PyExc_ValueError,
                  "%.200s / %.200s unit system/category combination is not valid.",
                  usys_str,
@@ -201,7 +201,7 @@ static PyObject *bpyunits_to_value(PyObject * /*self*/, PyObject *args, PyObject
     return nullptr;
   }
 
-  if (!bpyunits_validate(usys_str, ucat_str, &usys, &ucat)) {
+  if (!bpyunits_validate(usys_str, ucat_str, usys, ucat)) {
     return nullptr;
   }
 
@@ -301,7 +301,7 @@ static PyObject *bpyunits_to_string(PyObject * /*self*/, PyObject *args, PyObjec
     return nullptr;
   }
 
-  if (!bpyunits_validate(usys_str, ucat_str, &usys, &ucat)) {
+  if (!bpyunits_validate(usys_str, ucat_str, usys, ucat)) {
     return nullptr;
   }
 
@@ -391,12 +391,12 @@ PyObject *BPY_utils_units()
 
   /* bpy.utils.units.system */
   item = py_structseq_from_strings(
-      &BPyUnitsSystemsType, &bpyunits_systems_desc, bpyunits_usystem_items);
+      &BPyUnitsSystemsType, bpyunits_systems_desc, bpyunits_usystem_items);
   PyModule_AddObject(submodule, "systems", item); /* steals ref */
 
   /* bpy.utils.units.categories */
   item = py_structseq_from_strings(
-      &BPyUnitsCategoriesType, &bpyunits_categories_desc, bpyunits_ucategories_items);
+      &BPyUnitsCategoriesType, bpyunits_categories_desc, bpyunits_ucategories_items);
   PyModule_AddObject(submodule, "categories", item); /* steals ref */
 
   return submodule;

@@ -46,23 +46,23 @@ char *BKE_mesh_debug_info(const Mesh *mesh)
       dynstr, "    'runtime->is_original_bmesh': %d,\n", mesh->runtime->is_original_bmesh);
 
   BLI_dynstr_append(dynstr, "    'vert_layers': (\n");
-  CustomData_debug_info_from_layers(&mesh->vert_data, indent8, dynstr);
+  CustomData_debug_info_from_layers(mesh->vert_data, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'edge_layers': (\n");
-  CustomData_debug_info_from_layers(&mesh->edge_data, indent8, dynstr);
+  CustomData_debug_info_from_layers(mesh->edge_data, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'loop_layers': (\n");
-  CustomData_debug_info_from_layers(&mesh->corner_data, indent8, dynstr);
+  CustomData_debug_info_from_layers(mesh->corner_data, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'poly_layers': (\n");
-  CustomData_debug_info_from_layers(&mesh->face_data, indent8, dynstr);
+  CustomData_debug_info_from_layers(mesh->face_data, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "    'tessface_layers': (\n");
-  CustomData_debug_info_from_layers(&mesh->fdata_legacy, indent8, dynstr);
+  CustomData_debug_info_from_layers(mesh->fdata_legacy, indent8, dynstr);
   BLI_dynstr_append(dynstr, "    ),\n");
 
   BLI_dynstr_append(dynstr, "}\n");
@@ -74,7 +74,7 @@ char *BKE_mesh_debug_info(const Mesh *mesh)
 
 void BKE_mesh_debug_print(const Mesh *mesh)
 {
-  char *str = BKE_mesh_debug_info(mesh);
+  const char *str = BKE_mesh_debug_info(mesh);
   puts(str);
   fflush(stdout);
   MEM_delete(str);

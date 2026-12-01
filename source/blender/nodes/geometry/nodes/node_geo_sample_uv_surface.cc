@@ -38,9 +38,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .hide_value()
       .evaluated_geometry_field()
       .description("The mesh UV map to sample. Should not have overlapping faces");
-  auto &sample_uv = b.add_input<decl::Vector>("Sample UV"_ustr)
-                        .description("The coordinates to sample within the UV map")
-                        .structure_type(StructureType::Dynamic);
+  const auto &sample_uv = b.add_input<decl::Vector>("Sample UV"_ustr)
+                              .description("The coordinates to sample within the UV map")
+                              .structure_type(StructureType::Dynamic);
 
   std::array<int, 1> dynamic_inputs = {sample_uv.index()};
   if (node != nullptr) {
@@ -108,7 +108,7 @@ class ReverseUVSampleFunction : public mf::MultiFunction {
       builder.single_output<float3>("Barycentric Weights", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -221,7 +221,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleUVSurface"_ustr, GEO_NODE_SAMPLE_UV_SURFACE);
+  geo_node_type_base(ntype, "GeometryNodeSampleUVSurface"_ustr, GEO_NODE_SAMPLE_UV_SURFACE);
   ntype.ui_name = "Sample UV Surface";
   ntype.ui_description =
       "Calculate the interpolated values of a mesh attribute at a UV coordinate";

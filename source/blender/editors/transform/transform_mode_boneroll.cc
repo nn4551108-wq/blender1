@@ -41,16 +41,16 @@ static void applyBoneRoll(TransInfo *t)
 
   final = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_increment(t, &final);
+  transform_snap_increment(*t, &final);
 
-  applyNumInput(&t->num, &final);
+  applyNumInput(t->num, &final);
 
   t->values_final[0] = final;
 
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
 
     SNPRINTF_UTF8(str, IFACE_("Roll: %s"), &c[0]);
   }
@@ -70,7 +70,7 @@ static void applyBoneRoll(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -79,11 +79,11 @@ static void initBoneRoll(TransInfo *t, wmOperator * /*op*/)
 {
   t->mode = TFM_BONE_ROLL;
 
-  initMouseInputMode(t, &t->mouse, INPUT_ANGLE);
+  initMouseInputMode(*t, t->mouse, INPUT_ANGLE);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
-  initSnapAngleIncrements(t);
+  initSnapAngleIncrements(*t);
 
   copy_v3_fl(t->num.val_inc, t->increment[0]);
   t->num.unit_sys = t->scene->unit.system;

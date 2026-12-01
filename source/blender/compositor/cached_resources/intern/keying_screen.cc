@@ -57,34 +57,34 @@ bool operator==(const KeyingScreenKey &a, const KeyingScreenKey &b)
 
 /* Computes the color and normalized positions of the keying screen markers in the given movie
  * tracking object. The color is computed as the mean color of the search pattern of the marker. */
-static void compute_marker_points(MovieClip *movie_clip,
-                                  MovieClipUser &movie_clip_user,
-                                  MovieTrackingObject *movie_tracking_object,
+static void compute_marker_points(MovieClip &movie_clip,
+                                  const MovieClipUser &movie_clip_user,
+                                  MovieTrackingObject &movie_tracking_object,
                                   Vector<float2> &marker_positions,
                                   Vector<float4> &marker_colors)
 {
   BLI_assert(marker_positions.is_empty());
   BLI_assert(marker_colors.is_empty());
 
-  ImBuf *image_buffer = BKE_movieclip_get_ibuf(movie_clip, &movie_clip_user);
+  ImBuf *image_buffer = BKE_movieclip_get_ibuf(movie_clip, movie_clip_user);
   if (!image_buffer) {
     return;
   }
 
-  for (MovieTrackingTrack &track : movie_tracking_object->tracks) {
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, movie_clip_user.framenr);
-    if (marker->flag & MARKER_DISABLED) {
+  for (MovieTrackingTrack &track : movie_tracking_object.tracks) {
+    const MovieTrackingMarker &marker = *BKE_tracking_marker_get(track, movie_clip_user.framenr);
+    if (marker.flag & MARKER_DISABLED) {
       continue;
     }
 
     /* Skip out of bound markers since they have no corresponding color. */
-    const float2 position = float2(marker->pos) + float2(track.offset);
+    const float2 position = float2(marker.pos) + float2(track.offset);
     if (math::clamp(position, float2(0.0f), float2(1.0f)) != position) {
       continue;
     }
 
     ImBuf *pattern_image_buffer = BKE_tracking_get_pattern_imbuf(
-        image_buffer, &track, marker, true, false);
+        *image_buffer, track, marker, true, false);
     if (!pattern_image_buffer) {
       continue;
     }
@@ -116,18 +116,18 @@ static void compute_marker_points(MovieClip *movie_clip,
 }
 
 /* Get a MovieClipUser with an initialized clip frame number. */
-static MovieClipUser get_movie_clip_user(Context &context, MovieClip *movie_clip)
+static MovieClipUser get_movie_clip_user(const Context &context, const MovieClip &movie_clip)
 {
   MovieClipUser movie_clip_user = {};
   const int scene_frame = context.get_frame_number();
   const int clip_frame = BKE_movieclip_remap_scene_to_clip_frame(movie_clip, scene_frame);
-  BKE_movieclip_user_set_frame(&movie_clip_user, clip_frame);
+  BKE_movieclip_user_set_frame(movie_clip_user, clip_frame);
   return movie_clip_user;
 }
 
 KeyingScreen::KeyingScreen(Context &context,
-                           MovieClip *movie_clip,
-                           MovieTrackingObject *movie_tracking_object,
+                           MovieClip &movie_clip,
+                           MovieTrackingObject &movie_tracking_object,
                            const float smoothness,
                            const float2 pixel_size)
     : result(context.create_result(ResultType::Color))
@@ -159,13 +159,13 @@ KeyingScreen::KeyingScreen(Context &context,
 void KeyingScreen::compute_gpu(Context &context,
                                const float smoothness,
                                Vector<float2> &marker_positions,
-                               const Vector<float4> &marker_colors)
+                               const Vector<float4> &marker_colors) const
 {
-  gpu::Shader *shader = context.get_shader("compositor_keying_screen");
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader("compositor_keying_screen");
+  GPU_shader_bind(&shader);
 
-  GPU_shader_uniform_1f(shader, "smoothness", smoothness);
-  GPU_shader_uniform_1i(shader, "number_of_markers", marker_positions.size());
+  GPU_shader_uniform_1f(&shader, "smoothness", smoothness);
+  GPU_shader_uniform_1i(&shader, "number_of_markers", marker_positions.size());
 
   /* SSBO needs to be aligned to 16 bytes, and since sizeof(float2) is only 8 bytes, we need to add
    * a dummy element at the end for odd sizes to satisfy the alignment requirement. Notice that the
@@ -176,32 +176,32 @@ void KeyingScreen::compute_gpu(Context &context,
     marker_positions.append(float2(0.0f));
   }
 
-  gpu::StorageBuf *positions_ssbo = GPU_storagebuf_create_ex(marker_positions.size() *
-                                                                 sizeof(float2),
-                                                             marker_positions.data(),
-                                                             GPU_USAGE_STATIC,
-                                                             "Marker Positions");
+  gpu::StorageBuf &positions_ssbo = *GPU_storagebuf_create_ex(marker_positions.size() *
+                                                                  sizeof(float2),
+                                                              marker_positions.data(),
+                                                              GPU_USAGE_STATIC,
+                                                              "Marker Positions");
   const int positions_ssbo_location = GPU_shader_get_ssbo_binding(shader, "marker_positions");
   GPU_storagebuf_bind(positions_ssbo, positions_ssbo_location);
 
-  gpu::StorageBuf *colors_ssbo = GPU_storagebuf_create_ex(marker_colors.size() * sizeof(float4),
-                                                          marker_colors.data(),
-                                                          GPU_USAGE_STATIC,
-                                                          "Marker Colors");
+  gpu::StorageBuf &colors_ssbo = *GPU_storagebuf_create_ex(marker_colors.size() * sizeof(float4),
+                                                           marker_colors.data(),
+                                                           GPU_USAGE_STATIC,
+                                                           "Marker Colors");
   const int colors_ssbo_location = GPU_shader_get_ssbo_binding(shader, "marker_colors");
   GPU_storagebuf_bind(colors_ssbo, colors_ssbo_location);
 
-  this->result.bind_as_image(shader, "output_img");
+  this->result.bind_as_image(&shader, "output_img");
 
-  compute_dispatch_threads_at_least(shader, this->result.domain().data_size);
+  compute_dispatch_threads_at_least(&shader, this->result.domain().data_size);
 
   this->result.unbind_as_image();
   GPU_storagebuf_unbind(positions_ssbo);
   GPU_storagebuf_unbind(colors_ssbo);
   GPU_shader_unbind();
 
-  GPU_storagebuf_free(positions_ssbo);
-  GPU_storagebuf_free(colors_ssbo);
+  GPU_storagebuf_free(&positions_ssbo);
+  GPU_storagebuf_free(&colors_ssbo);
 }
 
 void KeyingScreen::compute_cpu(const float smoothness,
@@ -284,7 +284,7 @@ Result &KeyingScreenContainer::get(Context &context,
 
   auto &keying_screen = *cached_keying_screens_for_id.lookup_or_add_cb(key, [&]() {
     return std::make_unique<KeyingScreen>(
-        context, movie_clip, movie_tracking_object, smoothness, pixel_size);
+        context, *movie_clip, *movie_tracking_object, smoothness, pixel_size);
   });
 
   /* Store the current update count to later compare to and check if the movie clip changed. */

@@ -30,10 +30,10 @@ namespace blender {
 
 /* Shadow loading etc. ================== */
 
-LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNode> *shadow_elns,
+LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNode> &shadow_elns,
                                                   int obindex)
 {
-  for (LineartElementLinkNode &eln : *shadow_elns) {
+  for (LineartElementLinkNode &eln : shadow_elns) {
     if (eln.obindex == obindex) {
       return &eln;
     }
@@ -41,11 +41,11 @@ LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNo
   return nullptr;
 }
 
-LineartEdge *lineart_find_matching_edge(LineartElementLinkNode *shadow_eln,
+LineartEdge *lineart_find_matching_edge(LineartElementLinkNode &shadow_eln,
                                         uint64_t edge_identifier)
 {
-  LineartEdge *elist = static_cast<LineartEdge *>(shadow_eln->pointer);
-  for (int i = 0; i < shadow_eln->element_count; i++) {
+  LineartEdge *elist = static_cast<LineartEdge *>(shadow_eln.pointer);
+  for (int i = 0; i < shadow_eln.element_count; i++) {
     if (elist[i].edge_identifier == edge_identifier) {
       return &elist[i];
     }
@@ -53,10 +53,10 @@ LineartEdge *lineart_find_matching_edge(LineartElementLinkNode *shadow_eln,
   return nullptr;
 }
 
-static bool lineart_contour_viewed_from_dark_side(LineartData *ld, LineartEdge *e)
+static bool lineart_contour_viewed_from_dark_side(const LineartData *ld, const LineartEdge &e)
 {
 
-  if (!(e->flags & (MOD_LINEART_EDGE_FLAG_CONTOUR | MOD_LINEART_EDGE_FLAG_CONTOUR_SECONDARY))) {
+  if (!(e.flags & (MOD_LINEART_EDGE_FLAG_CONTOUR | MOD_LINEART_EDGE_FLAG_CONTOUR_SECONDARY))) {
     return false;
   }
   double view_vector[3];
@@ -65,15 +65,15 @@ static bool lineart_contour_viewed_from_dark_side(LineartData *ld, LineartEdge *
   bool side_2_facing_light = false;
   bool side_1_facing_camera = false;
   if (ld->conf.cam_is_persp_secondary) {
-    sub_v3_v3v3_db(light_vector, ld->conf.camera_pos_secondary, e->v1->gloc);
+    sub_v3_v3v3_db(light_vector, ld->conf.camera_pos_secondary, e.v1->gloc);
   }
   else {
     copy_v3_v3_db(light_vector, ld->conf.view_vector_secondary);
   }
-  double dot_light_1 = dot_v3v3_db(light_vector, e->t1->gn);
+  double dot_light_1 = dot_v3v3_db(light_vector, e.t1->gn);
   side_1_facing_light = (dot_light_1 > 0);
-  if (e->t2) {
-    double dot_light_2 = dot_v3v3_db(light_vector, e->t2->gn);
+  if (e.t2) {
+    double dot_light_2 = dot_v3v3_db(light_vector, e.t2->gn);
     side_2_facing_light = (dot_light_2 > 0);
   }
   else {
@@ -81,12 +81,12 @@ static bool lineart_contour_viewed_from_dark_side(LineartData *ld, LineartEdge *
   }
 
   if (ld->conf.cam_is_persp) {
-    sub_v3_v3v3_db(view_vector, ld->conf.camera_pos, e->v1->gloc);
+    sub_v3_v3v3_db(view_vector, ld->conf.camera_pos, e.v1->gloc);
   }
   else {
     copy_v3_v3_db(view_vector, ld->conf.view_vector);
   }
-  double dot_view_1 = dot_v3v3_db(view_vector, e->t1->gn);
+  double dot_view_1 = dot_v3v3_db(view_vector, e.t1->gn);
   side_1_facing_camera = (dot_view_1 > 0);
 
   if ((side_1_facing_camera && (!side_1_facing_light) && side_2_facing_light) ||
@@ -97,9 +97,9 @@ static bool lineart_contour_viewed_from_dark_side(LineartData *ld, LineartEdge *
   return false;
 }
 
-void lineart_register_shadow_cuts(LineartData *ld, LineartEdge *e, LineartEdge *shadow_edge)
+void lineart_register_shadow_cuts(LineartData *ld, LineartEdge *e, const LineartEdge &shadow_edge)
 {
-  for (LineartEdgeSegment &es : shadow_edge->segments) {
+  for (const LineartEdgeSegment &es : shadow_edge.segments) {
     /* Convert to view space cutting points. */
     double la1 = es.ratio;
     double la2 = es.next ? es.next->ratio : 1.0f;
@@ -109,7 +109,8 @@ void lineart_register_shadow_cuts(LineartData *ld, LineartEdge *e, LineartEdge *
           (e->v1->fbcoord[3] - la2 * (e->v1->fbcoord[3] - e->v2->fbcoord[3]));
     uchar shadow_bits = (es.occlusion != 0) ? LRT_SHADOW_MASK_SHADED : LRT_SHADOW_MASK_ILLUMINATED;
 
-    if (lineart_contour_viewed_from_dark_side(ld, e) && shadow_bits == LRT_SHADOW_MASK_ILLUMINATED)
+    if (lineart_contour_viewed_from_dark_side(ld, *e) &&
+        shadow_bits == LRT_SHADOW_MASK_ILLUMINATED)
     {
       shadow_bits = LRT_SHADOW_MASK_SHADED;
     }
@@ -147,39 +148,39 @@ void lineart_register_intersection_shadow_cuts(LineartData *ld,
   /* Keeping it single threaded for now because a simple parallel_for could end up getting the same
    * #shadow_e in different threads. */
   for (int i = 0; i < eln_isect_original->element_count; i++) {
-    LineartEdge *e = &(static_cast<LineartEdge *>(eln_isect_original->pointer))[i];
-    LineartEdge *shadow_e = lineart_find_matching_edge(eln_isect_shadow, e->edge_identifier);
+    LineartEdge &e = (static_cast<LineartEdge *>(eln_isect_original->pointer))[i];
+    const LineartEdge *shadow_e = lineart_find_matching_edge(*eln_isect_shadow, e.edge_identifier);
     if (shadow_e) {
-      lineart_register_shadow_cuts(ld, e, shadow_e);
+      lineart_register_shadow_cuts(ld, &e, *shadow_e);
     }
   }
 }
 
 /* Shadow computation part ================== */
 
-static LineartShadowSegment *lineart_give_shadow_segment(LineartData *ld)
+static LineartShadowSegment *lineart_give_shadow_segment(LineartData &ld)
 {
-  BLI_spin_lock(&ld->lock_cuts);
+  BLI_spin_lock(&ld.lock_cuts);
 
   /* See if there is any already allocated memory we can reuse. */
-  if (ld->wasted_shadow_cuts.first()) {
+  if (ld.wasted_shadow_cuts.first()) {
     LineartShadowSegment *es = static_cast<LineartShadowSegment *>(
-        BLI_pophead(&ld->wasted_shadow_cuts));
-    BLI_spin_unlock(&ld->lock_cuts);
+        BLI_pophead(&ld.wasted_shadow_cuts));
+    BLI_spin_unlock(&ld.lock_cuts);
     memset(es, 0, sizeof(LineartShadowSegment));
     return es;
   }
-  BLI_spin_unlock(&ld->lock_cuts);
+  BLI_spin_unlock(&ld.lock_cuts);
 
   /* Otherwise allocate some new memory. */
   return static_cast<LineartShadowSegment *>(
-      lineart_mem_acquire_thread(&ld->render_data_pool, sizeof(LineartShadowSegment)));
+      lineart_mem_acquire_thread(ld.render_data_pool, sizeof(LineartShadowSegment)));
 }
 
-static void lineart_shadow_segment_slice_get(double *fb_co_1,
-                                             double *fb_co_2,
-                                             double *gloc_1,
-                                             double *gloc_2,
+static void lineart_shadow_segment_slice_get(const double *fb_co_1,
+                                             const double *fb_co_2,
+                                             const double *gloc_1,
+                                             const double *gloc_2,
                                              double ratio,
                                              double at_1,
                                              double at_2,
@@ -224,23 +225,23 @@ static void lineart_shadow_segment_slice_get(double *fb_co_1,
  * `*r_new_xxx` are not touched.
  */
 static bool lineart_do_closest_segment(bool is_persp,
-                                       double *s1_fb_co_1,
-                                       double *s1_fb_co_2,
-                                       double *s2_fb_co_1,
-                                       double *s2_fb_co_2,
-                                       double *s1_gloc_1,
-                                       double *s1_gloc_2,
-                                       double *s2_gloc_1,
-                                       double *s2_gloc_2,
+                                       const double *s1_fb_co_1,
+                                       const double *s1_fb_co_2,
+                                       const double *s2_fb_co_1,
+                                       const double *s2_fb_co_2,
+                                       const double *s1_gloc_1,
+                                       const double *s1_gloc_2,
+                                       const double *s2_gloc_1,
+                                       const double *s2_gloc_2,
                                        double *r_fb_co_1,
                                        double *r_fb_co_2,
                                        double *r_gloc_1,
                                        double *r_gloc_2,
                                        double *r_new_in_the_middle,
                                        double *r_new_in_the_middle_global,
-                                       double *r_new_at,
-                                       bool *is_side_2r,
-                                       bool *use_new_ref)
+                                       double &r_new_at,
+                                       bool &is_side_2r,
+                                       bool &use_new_ref)
 {
   int side = 0;
   int z_index = is_persp ? 3 : 2;
@@ -259,7 +260,7 @@ static bool lineart_do_closest_segment(bool is_persp,
   if (s1_fb_co_2[z_index] >= s2_fb_co_2[z_index]) {
     copy_v4_v4_db(r_fb_co_2, s2_fb_co_2);
     copy_v3_v3_db(r_gloc_2, s2_gloc_2);
-    *is_side_2r = true;
+    is_side_2r = true;
     side++;
   }
   if (s1_fb_co_1[z_index] <= s2_fb_co_1[z_index]) {
@@ -270,19 +271,19 @@ static bool lineart_do_closest_segment(bool is_persp,
   if (s1_fb_co_2[z_index] <= s2_fb_co_2[z_index]) {
     copy_v4_v4_db(r_fb_co_2, s1_fb_co_2);
     copy_v3_v3_db(r_gloc_2, s1_gloc_2);
-    *is_side_2r = false;
+    is_side_2r = false;
     side--;
   }
 
   /* No need to cut in the middle, because one segment completely overlaps the other. */
   if (side) {
     if (side > 0) {
-      *is_side_2r = true;
-      *use_new_ref = true;
+      is_side_2r = true;
+      use_new_ref = true;
     }
     else if (side < 0) {
-      *is_side_2r = false;
-      *use_new_ref = false;
+      is_side_2r = false;
+      use_new_ref = false;
     }
     return false;
   }
@@ -294,16 +295,16 @@ static bool lineart_do_closest_segment(bool is_persp,
   double ga = ratiod(dl, dr, 0);
   double ga_div = s2_fb_co_1[3] * (1.0f - ga) + s2_fb_co_2[3] * ga;
   if (ga_div == 0) {
-    *r_new_at = 0;
+    r_new_at = 0;
     return false;
   }
 
-  *r_new_at = is_persp ? s2_fb_co_2[3] * ga / ga_div : ga;
+  r_new_at = is_persp ? s2_fb_co_2[3] * ga / ga_div : ga;
 
-  interp_v3_v3v3_db(r_new_in_the_middle, s2_fb_co_1, s2_fb_co_2, *r_new_at);
+  interp_v3_v3v3_db(r_new_in_the_middle, s2_fb_co_1, s2_fb_co_2, r_new_at);
   r_new_in_the_middle[3] = interpd(s2_fb_co_2[3], s2_fb_co_1[3], ga);
   interp_v3_v3v3_db(r_new_in_the_middle_global, s1_gloc_1, s1_gloc_2, ga);
-  *use_new_ref = true;
+  use_new_ref = true;
 
   return true;
 }
@@ -339,8 +340,8 @@ static void lineart_shadow_create_shadow_edge_array(LineartData *ld,
     }
     if (e->flags == MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) {
       /* Check if the light contour also doubles as a view contour. */
-      LineartEdge *orig_e = reinterpret_cast<LineartEdge *>(e->t1);
-      if (!orig_e->t2) {
+      const LineartEdge &orig_e = *reinterpret_cast<LineartEdge *>(e->t1);
+      if (!orig_e.t2) {
         e->flags |= MOD_LINEART_EDGE_FLAG_CONTOUR;
       }
       else {
@@ -349,14 +350,14 @@ static void lineart_shadow_create_shadow_edge_array(LineartData *ld,
         double dot_1 = 0, dot_2 = 0;
         double result;
         if (ld->conf.cam_is_persp) {
-          sub_v3_v3v3_db(view_vector, orig_e->v1->gloc, ld->conf.camera_pos);
+          sub_v3_v3v3_db(view_vector, orig_e.v1->gloc, ld->conf.camera_pos);
         }
         else {
           view_vector = ld->conf.view_vector;
         }
 
-        dot_1 = dot_v3v3_db(view_vector, orig_e->t1->gn);
-        dot_2 = dot_v3v3_db(view_vector, orig_e->t2->gn);
+        dot_1 = dot_v3v3_db(view_vector, orig_e.t1->gn);
+        dot_2 = dot_v3v3_db(view_vector, orig_e.t2->gn);
 
         if ((result = dot_1 * dot_2) <= 0 && (dot_1 + dot_2)) {
           /* If this edge is both a light contour and a view contour, mark it for the convenience
@@ -501,21 +502,21 @@ static void lineart_shadow_create_shadow_edge_array(LineartData *ld,
  * all have been tested for closest segments after cutting. And in the diagram it's clear that the
  * left/right side of cuts are likely to be discontinuous, each cut's left side designates the
  * right side of the last segment, and vice-versa. */
-static void lineart_shadow_edge_cut(LineartData *ld,
-                                    LineartShadowEdge *e,
+static void lineart_shadow_edge_cut(LineartData &ld,
+                                    LineartShadowEdge &e,
                                     double start,
                                     double end,
-                                    double *start_gloc,
-                                    double *end_gloc,
-                                    double *start_fb_co,
-                                    double *end_fb_co,
+                                    const double *start_gloc,
+                                    const double *end_gloc,
+                                    const double *start_fb_co,
+                                    const double *end_fb_co,
                                     bool facing_light,
                                     uint32_t target_reference)
 {
   LineartShadowSegment *seg, *i_seg;
   LineartShadowSegment *cut_start_after = static_cast<LineartShadowSegment *>(
-                           e->shadow_segments.first()),
-                       *cut_end_before = e->shadow_segments.last();
+                           e.shadow_segments.first()),
+                       *cut_end_before = e.shadow_segments.last();
   LineartShadowSegment *new_seg_1 = nullptr, *new_seg_2 = nullptr, *seg_1 = nullptr,
                        *seg_2 = nullptr;
   int untouched = 0;
@@ -544,7 +545,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
   /* Begin looking for starting position of the segment. */
   /* Not using a list iteration macro because of it more clear when using for loops to iterate
    * through the segments. */
-  for (LineartShadowSegment &seg : e->shadow_segments) {
+  for (LineartShadowSegment &seg : e.shadow_segments) {
     if (LRT_DOUBLE_CLOSE_ENOUGH(seg.ratio, start)) {
       cut_start_after = &seg;
       new_seg_1 = cut_start_after;
@@ -647,7 +648,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
 
       seg_1 = new_seg_1;
       if (cut_start_after != new_seg_1) {
-        BLI_insertlinkafter(&e->shadow_segments, cut_start_after, new_seg_1);
+        BLI_insertlinkafter(&e.shadow_segments, cut_start_after, new_seg_1);
         copy_v4_v4_db(new_seg_1->fbc1, m_fbc1);
         copy_v3_v3_db(new_seg_1->g1, m_g1);
       }
@@ -667,7 +668,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
 
       seg_2 = new_seg_2;
       if (cut_end_before != new_seg_2) {
-        BLI_insertlinkbefore(&e->shadow_segments, cut_end_before, new_seg_2);
+        BLI_insertlinkbefore(&e.shadow_segments, cut_end_before, new_seg_2);
         copy_v4_v4_db(new_seg_2->fbc2, m_fbc2);
         copy_v3_v3_db(new_seg_2->g2, m_g2);
         /* Need to restore the flag for next segment's reference. */
@@ -679,7 +680,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
     lineart_shadow_segment_slice_get(
         start_fb_co, end_fb_co, start_gloc, end_gloc, seg_2->ratio, start, end, t_fbc2, t_g2);
 
-    if ((has_middle = lineart_do_closest_segment(ld->conf.cam_is_persp,
+    if ((has_middle = lineart_do_closest_segment(ld.conf.cam_is_persp,
                                                  s1_fb_co_1,
                                                  s1_fb_co_2,
                                                  t_fbc1,
@@ -694,20 +695,20 @@ static void lineart_shadow_edge_cut(LineartData *ld,
                                                  r_gloc_2,
                                                  r_new_in_the_middle,
                                                  r_new_in_the_middle_global,
-                                                 &r_new_at,
-                                                 &is_side_2r,
-                                                 &use_new_ref)))
+                                                 r_new_at,
+                                                 is_side_2r,
+                                                 use_new_ref)))
     {
-      LineartShadowSegment *ss_middle = lineart_give_shadow_segment(ld);
-      ss_middle->ratio = interpf(seg_2->ratio, seg_1->ratio, r_new_at);
-      ss_middle->flag = LRT_SHADOW_CASTED |
-                        (use_new_ref ? (facing_light ? LRT_SHADOW_FACING_LIGHT : 0) : seg_1->flag);
-      ss_middle->target_reference = (use_new_ref ? (target_reference) : seg_1->target_reference);
-      copy_v3_v3_db(ss_middle->g1, r_new_in_the_middle_global);
-      copy_v3_v3_db(ss_middle->g2, r_new_in_the_middle_global);
-      copy_v4_v4_db(ss_middle->fbc1, r_new_in_the_middle);
-      copy_v4_v4_db(ss_middle->fbc2, r_new_in_the_middle);
-      BLI_insertlinkafter(&e->shadow_segments, seg_1, ss_middle);
+      LineartShadowSegment &ss_middle = *lineart_give_shadow_segment(ld);
+      ss_middle.ratio = interpf(seg_2->ratio, seg_1->ratio, r_new_at);
+      ss_middle.flag = LRT_SHADOW_CASTED |
+                       (use_new_ref ? (facing_light ? LRT_SHADOW_FACING_LIGHT : 0) : seg_1->flag);
+      ss_middle.target_reference = (use_new_ref ? (target_reference) : seg_1->target_reference);
+      copy_v3_v3_db(ss_middle.g1, r_new_in_the_middle_global);
+      copy_v3_v3_db(ss_middle.g2, r_new_in_the_middle_global);
+      copy_v4_v4_db(ss_middle.fbc1, r_new_in_the_middle);
+      copy_v4_v4_db(ss_middle.fbc2, r_new_in_the_middle);
+      BLI_insertlinkafter(&e.shadow_segments, seg_1, &ss_middle);
     }
     /* Always assign the "closest" value to the segment. */
     copy_v4_v4_db(seg_1->fbc2, r_fb_co_1);
@@ -731,19 +732,19 @@ static void lineart_shadow_edge_cut(LineartData *ld,
   }
 }
 
-static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
-                                              LineartTriangle *tri,
-                                              LineartShadowEdge *sedge,
-                                              double *r_at_1,
-                                              double *r_at_2,
+static bool lineart_shadow_cast_onto_triangle(const LineartData &ld,
+                                              LineartTriangle &tri,
+                                              LineartShadowEdge &sedge,
+                                              double &r_at_1,
+                                              double &r_at_2,
                                               double *r_fb_co_1,
                                               double *r_fb_co_2,
                                               double *r_gloc_1,
                                               double *r_gloc_2,
-                                              bool *r_facing_light)
+                                              bool &r_facing_light)
 {
-  double *LFBC = sedge->fbc1, *RFBC = sedge->fbc2, *FBC0 = tri->v[0]->fbcoord,
-         *FBC1 = tri->v[1]->fbcoord, *FBC2 = tri->v[2]->fbcoord;
+  double *LFBC = sedge.fbc1, *RFBC = sedge.fbc2, *FBC0 = tri.v[0]->fbcoord,
+         *FBC1 = tri.v[1]->fbcoord, *FBC2 = tri.v[2]->fbcoord;
 
   /* Bound box check. Because we have already done occlusion in the shadow camera, so any visual
    * intersection found in this function must mean that the triangle is behind the given line so it
@@ -756,15 +757,15 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
     return false;
   }
 
-  bool is_persp = ld->conf.cam_is_persp;
+  bool is_persp = ld.conf.cam_is_persp;
   double ratio[2];
   int trie[2];
   int pi = 0;
-  if (lineart_line_isec_2d_ignore_line2pos(FBC0, FBC1, LFBC, RFBC, &ratio[pi])) {
+  if (lineart_line_isec_2d_ignore_line2pos(FBC0, FBC1, LFBC, RFBC, ratio[pi])) {
     trie[pi] = 0;
     pi++;
   }
-  if (lineart_line_isec_2d_ignore_line2pos(FBC1, FBC2, LFBC, RFBC, &ratio[pi])) {
+  if (lineart_line_isec_2d_ignore_line2pos(FBC1, FBC2, LFBC, RFBC, ratio[pi])) {
     /* ratio[0] == 1 && ratio[1] == 0 means we found a intersection at the same point of the
      * edge (FBC1), ignore this one and try get the intersection point from the other side of
      * the edge
@@ -779,7 +780,7 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
   if (!pi) {
     return false;
   }
-  if (pi == 1 && lineart_line_isec_2d_ignore_line2pos(FBC2, FBC0, LFBC, RFBC, &ratio[pi])) {
+  if (pi == 1 && lineart_line_isec_2d_ignore_line2pos(FBC2, FBC0, LFBC, RFBC, ratio[pi])) {
 
     if ((trie[0] == 0 && LRT_DOUBLE_CLOSE_ENOUGH(ratio[0], 0.0f) &&
          LRT_DOUBLE_CLOSE_ENOUGH(ratio[1], 1.0f)) ||
@@ -799,18 +800,18 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
   /* Get projected global position. */
 
   double3 gpos1, gpos2;
-  double *v1 = (trie[0] == 0 ? FBC0 : (trie[0] == 1 ? FBC1 : FBC2));
-  double *v2 = (trie[0] == 0 ? FBC1 : (trie[0] == 1 ? FBC2 : FBC0));
-  double *v3 = (trie[1] == 0 ? FBC0 : (trie[1] == 1 ? FBC1 : FBC2));
-  double *v4 = (trie[1] == 0 ? FBC1 : (trie[1] == 1 ? FBC2 : FBC0));
-  double *gv1 = (trie[0] == 0 ? tri->v[0]->gloc :
-                                (trie[0] == 1 ? tri->v[1]->gloc : tri->v[2]->gloc));
-  double *gv2 = (trie[0] == 0 ? tri->v[1]->gloc :
-                                (trie[0] == 1 ? tri->v[2]->gloc : tri->v[0]->gloc));
-  double *gv3 = (trie[1] == 0 ? tri->v[0]->gloc :
-                                (trie[1] == 1 ? tri->v[1]->gloc : tri->v[2]->gloc));
-  double *gv4 = (trie[1] == 0 ? tri->v[1]->gloc :
-                                (trie[1] == 1 ? tri->v[2]->gloc : tri->v[0]->gloc));
+  const double *v1 = (trie[0] == 0 ? FBC0 : (trie[0] == 1 ? FBC1 : FBC2));
+  const double *v2 = (trie[0] == 0 ? FBC1 : (trie[0] == 1 ? FBC2 : FBC0));
+  const double *v3 = (trie[1] == 0 ? FBC0 : (trie[1] == 1 ? FBC1 : FBC2));
+  const double *v4 = (trie[1] == 0 ? FBC1 : (trie[1] == 1 ? FBC2 : FBC0));
+  const double *gv1 = (trie[0] == 0 ? tri.v[0]->gloc :
+                                      (trie[0] == 1 ? tri.v[1]->gloc : tri.v[2]->gloc));
+  const double *gv2 = (trie[0] == 0 ? tri.v[1]->gloc :
+                                      (trie[0] == 1 ? tri.v[2]->gloc : tri.v[0]->gloc));
+  const double *gv3 = (trie[1] == 0 ? tri.v[0]->gloc :
+                                      (trie[1] == 1 ? tri.v[1]->gloc : tri.v[2]->gloc));
+  const double *gv4 = (trie[1] == 0 ? tri.v[1]->gloc :
+                                      (trie[1] == 1 ? tri.v[2]->gloc : tri.v[0]->gloc));
   double gr1 = is_persp ? v1[3] * ratio[0] / (ratio[0] * v1[3] + (1 - ratio[0]) * v2[3]) :
                           ratio[0];
   double gr2 = is_persp ? v3[3] * ratio[1] / (ratio[1] * v3[3] + (1 - ratio[1]) * v4[3]) :
@@ -820,16 +821,16 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
 
   double4 fbc1, fbc2;
 
-  mul_v4_m4v3_db(fbc1, ld->conf.view_projection, gpos1);
-  mul_v4_m4v3_db(fbc2, ld->conf.view_projection, gpos2);
+  mul_v4_m4v3_db(fbc1, ld.conf.view_projection, gpos1);
+  mul_v4_m4v3_db(fbc2, ld.conf.view_projection, gpos2);
   if (is_persp) {
     mul_v3db_db(fbc1, 1.0f / fbc1[3]);
     mul_v3db_db(fbc2, 1.0f / fbc2[3]);
   }
-  fbc1[0] -= ld->conf.shift_x * 2;
-  fbc1[1] -= ld->conf.shift_y * 2;
-  fbc2[0] -= ld->conf.shift_x * 2;
-  fbc2[1] -= ld->conf.shift_y * 2;
+  fbc1[0] -= ld.conf.shift_x * 2;
+  fbc1[1] -= ld.conf.shift_y * 2;
+  fbc2[0] -= ld.conf.shift_x * 2;
+  fbc2[1] -= ld.conf.shift_y * 2;
 
   int use = (fabs(LFBC[0] - RFBC[0]) > fabs(LFBC[1] - RFBC[1])) ? 0 : 1;
   double at1 = ratiod(LFBC[use], RFBC[use], fbc1[use]);
@@ -878,8 +879,8 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
     copy_v3_v3_db(gpos2, t_gpos2);
   }
 
-  *r_at_1 = at1;
-  *r_at_2 = at2;
+  r_at_1 = at1;
+  r_at_2 = at2;
   copy_v4_v4_db(r_fb_co_1, fbc1);
   copy_v4_v4_db(r_fb_co_2, fbc2);
   copy_v3_v3_db(r_gloc_1, gpos1);
@@ -888,14 +889,14 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
   double camera_vector[3];
 
   if (is_persp) {
-    sub_v3_v3v3_db(camera_vector, ld->conf.camera_pos, tri->v[0]->gloc);
+    sub_v3_v3v3_db(camera_vector, ld.conf.camera_pos, tri.v[0]->gloc);
   }
   else {
-    copy_v3_v3_db(camera_vector, ld->conf.view_vector);
+    copy_v3_v3_db(camera_vector, ld.conf.view_vector);
   }
 
-  double dot_f = dot_v3v3_db(camera_vector, tri->gn);
-  *r_facing_light = (dot_f < 0);
+  double dot_f = dot_v3v3_db(camera_vector, tri.gn);
+  r_facing_light = (dot_f < 0);
 
   return true;
 }
@@ -903,14 +904,14 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
 /* The one step all to cast all visible edges in light camera back to other geometries behind them,
  * the result of this step can then be generated as actual LineartEdge's for occlusion test in view
  * camera. */
-static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool do_light_contour)
+static void lineart_shadow_cast(LineartData &ld, bool transform_edge_cuts, bool do_light_contour)
 {
 
-  lineart_shadow_create_shadow_edge_array(ld, transform_edge_cuts, do_light_contour);
+  lineart_shadow_create_shadow_edge_array(&ld, transform_edge_cuts, do_light_contour);
 
   /* Keep it single threaded for now because the loop will write "done" pointers to triangles. */
-  for (int edge_i = 0; edge_i < ld->shadow_edges_count; edge_i++) {
-    LineartShadowEdge *sedge = &ld->shadow_edges[edge_i];
+  for (int edge_i = 0; edge_i < ld.shadow_edges_count; edge_i++) {
+    LineartShadowEdge &sedge = ld.shadow_edges[edge_i];
 
     LineartTriangleThread *tri;
     double at_1, at_2;
@@ -918,30 +919,30 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
     double global_1[3], global_2[3];
     bool facing_light;
 
-    LRT_EDGE_BA_MARCHING_BEGIN(sedge->fbc1, sedge->fbc2)
+    LRT_EDGE_BA_MARCHING_BEGIN(sedge.fbc1, sedge.fbc2)
     {
       for (int i = 0; i < nba->triangle_count; i++) {
         tri = reinterpret_cast<LineartTriangleThread *>(nba->linked_triangles[i]);
-        if (tri->testing_e[0] == reinterpret_cast<LineartEdge *>(sedge) ||
+        if (tri->testing_e[0] == reinterpret_cast<LineartEdge *>(&sedge) ||
             tri->base.mat_occlusion == 0 ||
             lineart_edge_from_triangle(reinterpret_cast<LineartTriangle *>(tri),
-                                       sedge->e_ref,
-                                       ld->conf.allow_overlapping_edges))
+                                       *sedge.e_ref,
+                                       ld.conf.allow_overlapping_edges))
         {
           continue;
         }
-        tri->testing_e[0] = reinterpret_cast<LineartEdge *>(sedge);
+        tri->testing_e[0] = reinterpret_cast<LineartEdge *>(&sedge);
 
         if (lineart_shadow_cast_onto_triangle(ld,
-                                              reinterpret_cast<LineartTriangle *>(tri),
+                                              *reinterpret_cast<LineartTriangle *>(tri),
                                               sedge,
-                                              &at_1,
-                                              &at_2,
+                                              at_1,
+                                              at_2,
                                               fb_co_1,
                                               fb_co_2,
                                               global_1,
                                               global_2,
-                                              &facing_light))
+                                              facing_light))
         {
           lineart_shadow_edge_cut(ld,
                                   sedge,
@@ -955,7 +956,7 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
                                   tri->base.target_reference);
         }
       }
-      LRT_EDGE_BA_MARCHING_NEXT(sedge->fbc1, sedge->fbc2);
+      LRT_EDGE_BA_MARCHING_NEXT(sedge.fbc1, sedge.fbc2);
     }
     LRT_EDGE_BA_MARCHING_END;
   }
@@ -964,16 +965,16 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
 /* For each [segment] on a shadow shadow_edge, 1 LineartEdge will be generated with a cast shadow
  * edge flag (if that segment failed to cast onto anything then it's not generated). The original
  * shadow shadow_edge is optionally generated as a light contour. */
-static bool lineart_shadow_cast_generate_edges(LineartData *ld,
+static bool lineart_shadow_cast_generate_edges(LineartData &ld,
                                                bool do_original_edges,
                                                LineartElementLinkNode **r_veln,
                                                LineartElementLinkNode **r_eeln)
 {
   int tot_edges = 0;
   int tot_orig_edges = 0;
-  for (int i = 0; i < ld->shadow_edges_count; i++) {
-    LineartShadowEdge *sedge = &ld->shadow_edges[i];
-    for (LineartShadowSegment &sseg : sedge->shadow_segments) {
+  for (int i = 0; i < ld.shadow_edges_count; i++) {
+    const LineartShadowEdge &sedge = ld.shadow_edges[i];
+    for (const LineartShadowSegment &sseg : sedge.shadow_segments) {
       if (!(sseg.flag & LRT_SHADOW_CASTED)) {
         continue;
       }
@@ -994,71 +995,70 @@ static bool lineart_shadow_cast_generate_edges(LineartData *ld,
   if (!edge_alloc) {
     return false;
   }
-  LineartElementLinkNode *veln = static_cast<LineartElementLinkNode *>(
-      lineart_mem_acquire(ld->shadow_data_pool, sizeof(LineartElementLinkNode)));
-  LineartElementLinkNode *eeln = static_cast<LineartElementLinkNode *>(
-      lineart_mem_acquire(ld->shadow_data_pool, sizeof(LineartElementLinkNode)));
-  veln->pointer = lineart_mem_acquire(ld->shadow_data_pool, sizeof(LineartVert) * edge_alloc * 2);
-  eeln->pointer = lineart_mem_acquire(ld->shadow_data_pool, sizeof(LineartEdge) * edge_alloc);
+  LineartElementLinkNode &veln = *static_cast<LineartElementLinkNode *>(
+      lineart_mem_acquire(ld.shadow_data_pool, sizeof(LineartElementLinkNode)));
+  LineartElementLinkNode &eeln = *static_cast<LineartElementLinkNode *>(
+      lineart_mem_acquire(ld.shadow_data_pool, sizeof(LineartElementLinkNode)));
+  veln.pointer = lineart_mem_acquire(ld.shadow_data_pool, sizeof(LineartVert) * edge_alloc * 2);
+  eeln.pointer = lineart_mem_acquire(ld.shadow_data_pool, sizeof(LineartEdge) * edge_alloc);
   LineartEdgeSegment *es = static_cast<LineartEdgeSegment *>(
-      lineart_mem_acquire(ld->shadow_data_pool, sizeof(LineartEdgeSegment) * edge_alloc));
-  *r_veln = veln;
-  *r_eeln = eeln;
+      lineart_mem_acquire(ld.shadow_data_pool, sizeof(LineartEdgeSegment) * edge_alloc));
+  *r_veln = &veln;
+  *r_eeln = &eeln;
 
-  veln->element_count = edge_alloc * 2;
-  eeln->element_count = edge_alloc;
+  veln.element_count = edge_alloc * 2;
+  eeln.element_count = edge_alloc;
 
-  LineartVert *vlist = static_cast<LineartVert *>(veln->pointer);
-  LineartEdge *elist = static_cast<LineartEdge *>(eeln->pointer);
+  LineartVert *vlist = static_cast<LineartVert *>(veln.pointer);
+  LineartEdge *elist = static_cast<LineartEdge *>(eeln.pointer);
 
   int ei = 0;
-  for (int i = 0; i < ld->shadow_edges_count; i++) {
-    LineartShadowEdge *sedge = &ld->shadow_edges[i];
-    for (LineartShadowSegment &sseg : sedge->shadow_segments) {
+  for (int i = 0; i < ld.shadow_edges_count; i++) {
+    LineartShadowEdge &sedge = ld.shadow_edges[i];
+    for (const LineartShadowSegment &sseg : sedge.shadow_segments) {
       if (!(sseg.flag & LRT_SHADOW_CASTED)) {
         continue;
       }
       if (!sseg.next) {
         break;
       }
-      LineartEdge *e = &elist[ei];
-      BLI_addtail(&e->segments, &es[ei]);
+      LineartEdge &e = elist[ei];
+      BLI_addtail(&e.segments, &es[ei]);
       LineartVert *v1 = &vlist[ei * 2], *v2 = &vlist[ei * 2 + 1];
       copy_v3_v3_db(v1->gloc, sseg.g2);
       copy_v3_v3_db(v2->gloc, (sseg.next)->g1);
-      e->v1 = v1;
-      e->v2 = v2;
-      e->t1 = reinterpret_cast<LineartTriangle *>(
-          sedge->e_ref); /* See LineartEdge::t1 for usage. */
-      e->t2 = reinterpret_cast<LineartTriangle *>(
-          sedge->e_ref_light_contour ? sedge->e_ref_light_contour : sedge->e_ref);
-      e->target_reference = sseg.target_reference;
-      e->edge_identifier = sedge->e_ref->edge_identifier;
-      e->flags = (MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW |
-                  ((sseg.flag & LRT_SHADOW_FACING_LIGHT) ?
-                       MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT :
-                       0));
+      e.v1 = v1;
+      e.v2 = v2;
+      e.t1 = reinterpret_cast<LineartTriangle *>(sedge.e_ref); /* See LineartEdge::t1 for usage. */
+      e.t2 = reinterpret_cast<LineartTriangle *>(
+          sedge.e_ref_light_contour ? sedge.e_ref_light_contour : sedge.e_ref);
+      e.target_reference = sseg.target_reference;
+      e.edge_identifier = sedge.e_ref->edge_identifier;
+      e.flags = (MOD_LINEART_EDGE_FLAG_PROJECTED_SHADOW |
+                 ((sseg.flag & LRT_SHADOW_FACING_LIGHT) ?
+                      MOD_LINEART_EDGE_FLAG_SHADOW_FACING_LIGHT :
+                      0));
       ei++;
     }
     if (do_original_edges) {
       /* Occlusion-corrected light contour. */
-      LineartEdge *e = &elist[ei];
-      BLI_addtail(&e->segments, &es[ei]);
+      LineartEdge &e = elist[ei];
+      BLI_addtail(&e.segments, &es[ei]);
       LineartVert *v1 = &vlist[ei * 2], *v2 = &vlist[ei * 2 + 1];
-      v1->index = sedge->e_ref->v1->index;
-      v2->index = sedge->e_ref->v2->index;
-      copy_v3_v3_db(v1->gloc, sedge->g1);
-      copy_v3_v3_db(v2->gloc, sedge->g2);
-      uint64_t ref_1 = sedge->e_ref->t1 ? sedge->e_ref->t1->target_reference : 0;
-      uint64_t ref_2 = sedge->e_ref->t2 ? sedge->e_ref->t2->target_reference : 0;
-      e->edge_identifier = sedge->e_ref->edge_identifier;
-      e->target_reference = ((ref_1 << 32) | ref_2);
-      e->v1 = v1;
-      e->v2 = v2;
-      e->t1 = e->t2 = reinterpret_cast<LineartTriangle *>(sedge->e_ref);
-      e->flags = MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR;
-      if (lineart_contour_viewed_from_dark_side(ld, sedge->e_ref)) {
-        lineart_edge_cut(ld, e, 0.0f, 1.0f, 0, 0, LRT_SHADOW_MASK_SHADED);
+      v1->index = sedge.e_ref->v1->index;
+      v2->index = sedge.e_ref->v2->index;
+      copy_v3_v3_db(v1->gloc, sedge.g1);
+      copy_v3_v3_db(v2->gloc, sedge.g2);
+      uint64_t ref_1 = sedge.e_ref->t1 ? sedge.e_ref->t1->target_reference : 0;
+      uint64_t ref_2 = sedge.e_ref->t2 ? sedge.e_ref->t2->target_reference : 0;
+      e.edge_identifier = sedge.e_ref->edge_identifier;
+      e.target_reference = ((ref_1 << 32) | ref_2);
+      e.v1 = v1;
+      e.v2 = v2;
+      e.t1 = e.t2 = reinterpret_cast<LineartTriangle *>(sedge.e_ref);
+      e.flags = MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR;
+      if (lineart_contour_viewed_from_dark_side(&ld, *sedge.e_ref)) {
+        lineart_edge_cut(&ld, &e, 0.0f, 1.0f, 0, 0, LRT_SHADOW_MASK_SHADED);
       }
       ei++;
     }
@@ -1066,17 +1066,17 @@ static bool lineart_shadow_cast_generate_edges(LineartData *ld,
   return true;
 }
 
-static void lineart_shadow_register_silhouette(LineartData *ld)
+static void lineart_shadow_register_silhouette(LineartData &ld)
 {
   /* Keeping it single threaded for now because a simple parallel_for could end up getting the same
    * #sedge->e_ref in different threads. */
-  for (int i = 0; i < ld->shadow_edges_count; i++) {
-    LineartShadowEdge *sedge = &ld->shadow_edges[i];
+  for (int i = 0; i < ld.shadow_edges_count; i++) {
+    LineartShadowEdge &sedge = ld.shadow_edges[i];
 
-    LineartEdge *e = sedge->e_ref;
-    LineartEdgeSegment *es = sedge->es_ref;
-    double es_start = es->ratio, es_end = es->next ? es->next->ratio : 1.0f;
-    for (LineartShadowSegment &sseg : sedge->shadow_segments) {
+    LineartEdge *e = sedge.e_ref;
+    const LineartEdgeSegment &es = *sedge.es_ref;
+    double es_start = es.ratio, es_end = es.next ? es.next->ratio : 1.0f;
+    for (const LineartShadowSegment &sseg : sedge.shadow_segments) {
       if (!(sseg.flag & LRT_SHADOW_CASTED)) {
         continue;
       }
@@ -1089,7 +1089,7 @@ static void lineart_shadow_register_silhouette(LineartData *ld)
 
       double at_start = interpd(es_end, es_start, sseg.ratio);
       double at_end = interpd(es_end, es_start, sseg.next->ratio);
-      lineart_edge_cut(ld, e, at_start, at_end, 0, 0, silhouette_flags);
+      lineart_edge_cut(&ld, e, at_start, at_end, 0, 0, silhouette_flags);
     }
   }
 }
@@ -1097,18 +1097,18 @@ static void lineart_shadow_register_silhouette(LineartData *ld)
 /* To achieve enclosed shape effect, we need to:
  * 1) Show shaded segments against lit background.
  * 2) Erase lit segments against lit background. */
-static void lineart_shadow_register_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
+static void lineart_shadow_register_enclosed_shapes(LineartData *ld, LineartData &shadow_ld)
 {
   LineartEdge *e;
-  for (int i = 0; i < shadow_ld->pending_edges.next; i++) {
-    e = shadow_ld->pending_edges.array[i];
+  for (int i = 0; i < shadow_ld.pending_edges.next; i++) {
+    e = shadow_ld.pending_edges.array[i];
 
     /* Only care about shade-on-light and light-on-light situations, hence we only need
      * non-occluded segments in shadow buffer. */
     if (e->min_occ > 0) {
       continue;
     }
-    for (LineartEdgeSegment &es : e->segments) {
+    for (const LineartEdgeSegment &es : e->segments) {
       if (es.occlusion > 0) {
         continue;
       }
@@ -1155,17 +1155,17 @@ static void lineart_shadow_register_enclosed_shapes(LineartData *ld, LineartData
 bool lineart_main_try_generate_shadow_v3(
     Depsgraph *depsgraph,
     Scene *scene,
-    LineartData *original_ld,
-    GreasePencilLineartModifierData *lmd,
+    const LineartData &original_ld,
+    GreasePencilLineartModifierData &lmd,
     LineartStaticMemPool *shadow_data_pool,
     LineartElementLinkNode **r_veln,
     LineartElementLinkNode **r_eeln,
     ListBaseT<LineartElementLinkNode> *r_calculated_edges_eln_list,
     LineartData **r_shadow_ld_if_reproject)
 {
-  if ((!original_ld->conf.use_shadow && !original_ld->conf.use_light_contour &&
-       !original_ld->conf.shadow_selection) ||
-      (!lmd->light_contour_object))
+  if ((!original_ld.conf.use_shadow && !original_ld.conf.use_light_contour &&
+       !original_ld.conf.shadow_selection) ||
+      (!lmd.light_contour_object))
   {
     return false;
   }
@@ -1177,105 +1177,104 @@ bool lineart_main_try_generate_shadow_v3(
 
   bool is_persp = true;
 
-  if (lmd->light_contour_object->type == OB_LAMP) {
-    Light *la = id_cast<Light *>(lmd->light_contour_object->data);
-    if (la->type == LA_SUN) {
+  if (lmd.light_contour_object->type == OB_LAMP) {
+    const Light &la = *id_cast<Light *>(lmd.light_contour_object->data);
+    if (la.type == LA_SUN) {
       is_persp = false;
     }
   }
 
-  LineartData *ld = MEM_new_uninitialized<LineartData>("LineArt render buffer copied");
-  memcpy(ld, original_ld, sizeof(LineartData));
+  LineartData &ld = *MEM_new_uninitialized<LineartData>("LineArt render buffer copied");
+  memcpy(&ld, &original_ld, sizeof(LineartData));
 
-  BLI_spin_init(&ld->lock_task);
-  BLI_spin_init(&ld->lock_cuts);
-  BLI_spin_init(&ld->render_data_pool.lock_mem);
+  BLI_spin_init(&ld.lock_task);
+  BLI_spin_init(&ld.lock_cuts);
+  BLI_spin_init(&ld.render_data_pool.lock_mem);
 
-  ld->conf.do_shadow_cast = true;
-  ld->shadow_data_pool = shadow_data_pool;
+  ld.conf.do_shadow_cast = true;
+  ld.shadow_data_pool = shadow_data_pool;
 
   /* See LineartData::edge_data_pool for explanation. */
-  if (ld->conf.shadow_selection) {
-    ld->edge_data_pool = shadow_data_pool;
+  if (ld.conf.shadow_selection) {
+    ld.edge_data_pool = shadow_data_pool;
   }
   else {
-    ld->edge_data_pool = &ld->render_data_pool;
+    ld.edge_data_pool = &ld.render_data_pool;
   }
 
-  copy_v3_v3_db(ld->conf.camera_pos_secondary, ld->conf.camera_pos);
-  copy_m4_m4(ld->conf.cam_obmat_secondary, ld->conf.cam_obmat);
+  copy_v3_v3_db(ld.conf.camera_pos_secondary, ld.conf.camera_pos);
+  copy_m4_m4(ld.conf.cam_obmat_secondary, ld.conf.cam_obmat);
 
-  copy_m4_m4(ld->conf.cam_obmat, lmd->light_contour_object->object_to_world().ptr());
-  copy_v3db_v3fl(ld->conf.camera_pos, ld->conf.cam_obmat[3]);
-  ld->conf.cam_is_persp_secondary = ld->conf.cam_is_persp;
-  ld->conf.cam_is_persp = is_persp;
-  ld->conf.near_clip = is_persp ? lmd->shadow_camera_near : -lmd->shadow_camera_far;
-  ld->conf.far_clip = lmd->shadow_camera_far;
-  ld->w = lmd->shadow_camera_size;
-  ld->h = lmd->shadow_camera_size;
+  copy_m4_m4(ld.conf.cam_obmat, lmd.light_contour_object->object_to_world().ptr());
+  copy_v3db_v3fl(ld.conf.camera_pos, ld.conf.cam_obmat[3]);
+  ld.conf.cam_is_persp_secondary = ld.conf.cam_is_persp;
+  ld.conf.cam_is_persp = is_persp;
+  ld.conf.near_clip = is_persp ? lmd.shadow_camera_near : -lmd.shadow_camera_far;
+  ld.conf.far_clip = lmd.shadow_camera_far;
+  ld.w = lmd.shadow_camera_size;
+  ld.h = lmd.shadow_camera_size;
   /* Need to prevent wrong camera configuration so that shadow computation won't stall. */
-  if (!ld->w || !ld->h) {
-    ld->w = ld->h = 200;
+  if (!ld.w || !ld.h) {
+    ld.w = ld.h = 200;
   }
-  if (!ld->conf.near_clip || !ld->conf.far_clip) {
-    ld->conf.near_clip = 0.1f;
-    ld->conf.far_clip = 200.0f;
+  if (!ld.conf.near_clip || !ld.conf.far_clip) {
+    ld.conf.near_clip = 0.1f;
+    ld.conf.far_clip = 200.0f;
   }
-  ld->qtree.recursive_level = is_persp ? LRT_TILE_RECURSIVE_PERSPECTIVE : LRT_TILE_RECURSIVE_ORTHO;
+  ld.qtree.recursive_level = is_persp ? LRT_TILE_RECURSIVE_PERSPECTIVE : LRT_TILE_RECURSIVE_ORTHO;
 
   /* Contour and loose edge from light viewing direction will be cast as shadow, so only
    * force them on. If we need lit/shaded information for other line types, they are then
    * enabled as-is so that cutting positions can also be calculated through shadow projection.
    */
-  if (!ld->conf.shadow_selection) {
-    ld->conf.use_crease = ld->conf.use_material = ld->conf.use_edge_marks =
-        ld->conf.use_intersections = ld->conf.use_light_contour = false;
+  if (!ld.conf.shadow_selection) {
+    ld.conf.use_crease = ld.conf.use_material = ld.conf.use_edge_marks =
+        ld.conf.use_intersections = ld.conf.use_light_contour = false;
   }
   else {
-    ld->conf.use_contour_secondary = true;
-    ld->conf.allow_duplicated_types = true;
+    ld.conf.use_contour_secondary = true;
+    ld.conf.allow_duplicated_types = true;
   }
-  ld->conf.use_loose = true;
-  ld->conf.use_contour = true;
+  ld.conf.use_loose = true;
+  ld.conf.use_contour = true;
 
-  ld->conf.max_occlusion_level = 0; /* No point getting see-through projections there. */
-  ld->conf.use_back_face_culling = false;
+  ld.conf.max_occlusion_level = 0; /* No point getting see-through projections there. */
+  ld.conf.use_back_face_culling = false;
 
   /* Override matrices to light "camera". */
   double proj[4][4], view[4][4], result[4][4];
   float inv[4][4];
   if (is_persp) {
-    lineart_matrix_perspective_44d(proj, DEG2RAD(160), 1, ld->conf.near_clip, ld->conf.far_clip);
+    lineart_matrix_perspective_44d(proj, DEG2RAD(160), 1, ld.conf.near_clip, ld.conf.far_clip);
   }
   else {
-    lineart_matrix_ortho_44d(
-        proj, -ld->w, ld->w, -ld->h, ld->h, ld->conf.near_clip, ld->conf.far_clip);
+    lineart_matrix_ortho_44d(proj, -ld.w, ld.w, -ld.h, ld.h, ld.conf.near_clip, ld.conf.far_clip);
   }
-  invert_m4_m4(inv, ld->conf.cam_obmat);
+  invert_m4_m4(inv, ld.conf.cam_obmat);
   mul_m4db_m4db_m4fl(result, proj, inv);
   copy_m4_m4_db(proj, result);
-  copy_m4_m4_db(ld->conf.view_projection, proj);
+  copy_m4_m4_db(ld.conf.view_projection, proj);
   unit_m4_db(view);
-  copy_m4_m4_db(ld->conf.view, view);
+  copy_m4_m4_db(ld.conf.view, view);
 
   lineart_main_get_view_vector(ld);
 
-  LineartModifierRuntime *runtime = reinterpret_cast<LineartModifierRuntime *>(lmd->runtime);
+  LineartModifierRuntime *runtime = reinterpret_cast<LineartModifierRuntime *>(lmd.runtime);
   Set<const Object *> *included_objects = runtime ? &runtime->object_dependencies : nullptr;
 
   lineart_main_load_geometries(depsgraph,
                                scene,
                                nullptr,
                                ld,
-                               int(lmd->flags) & int(MOD_LINEART_ALLOW_DUPLI_OBJECTS),
+                               int(lmd.flags) & int(MOD_LINEART_ALLOW_DUPLI_OBJECTS),
                                true,
                                nullptr,
                                included_objects);
 
-  if (!ld->geom.vertex_buffer_pointers.first()) {
+  if (!ld.geom.vertex_buffer_pointers.first()) {
     /* No geometry loaded, return early. */
-    lineart_destroy_render_data_keep_init(ld);
-    MEM_delete(ld);
+    lineart_destroy_render_data_keep_init(&ld);
+    MEM_delete(&ld);
     return false;
   }
 
@@ -1290,25 +1289,25 @@ bool lineart_main_try_generate_shadow_v3(
   lineart_main_discard_out_of_frame_edges(ld);
   lineart_main_add_triangles(ld);
   lineart_main_bounding_areas_connect_post(ld);
-  lineart_main_link_lines(ld);
+  lineart_main_link_lines(&ld);
   lineart_main_occlusion_begin(ld);
 
   /* Do shadow cast stuff then get generated vert/edge data. */
   lineart_shadow_cast(ld, true, false);
   bool any_generated = lineart_shadow_cast_generate_edges(ld, true, r_veln, r_eeln);
 
-  if (ld->conf.shadow_selection) {
-    memcpy(r_calculated_edges_eln_list, &ld->geom.line_buffer_pointers, sizeof(ListBase));
+  if (ld.conf.shadow_selection) {
+    memcpy(r_calculated_edges_eln_list, &ld.geom.line_buffer_pointers, sizeof(ListBase));
   }
 
-  if (ld->conf.shadow_enclose_shapes) {
+  if (ld.conf.shadow_enclose_shapes) {
     /* Need loaded data for re-projecting the 3rd time to get shape boundary against lit/shaded
      * region. */
-    (*r_shadow_ld_if_reproject) = ld;
+    (*r_shadow_ld_if_reproject) = &ld;
   }
   else {
-    lineart_destroy_render_data_keep_init(ld);
-    MEM_delete(ld);
+    lineart_destroy_render_data_keep_init(&ld);
+    MEM_delete(&ld);
   }
 
   if (G.debug_value == 4000) {
@@ -1322,8 +1321,8 @@ bool lineart_main_try_generate_shadow_v3(
 bool lineart_main_try_generate_shadow(
     Depsgraph *depsgraph,
     Scene *scene,
-    LineartData *original_ld,
-    LineartGpencilModifierData *lmd_legacy,
+    const LineartData &original_ld,
+    LineartGpencilModifierData &lmd_legacy,
     LineartStaticMemPool *shadow_data_pool,
     LineartElementLinkNode **r_veln,
     LineartElementLinkNode **r_eeln,
@@ -1332,17 +1331,17 @@ bool lineart_main_try_generate_shadow(
 {
   bool ret = false;
   GreasePencilLineartModifierData lmd;
-  bke::greasepencil::convert::lineart_wrap_v3(lmd_legacy, &lmd);
+  bke::greasepencil::convert::lineart_wrap_v3(lmd_legacy, lmd);
   ret = lineart_main_try_generate_shadow_v3(depsgraph,
                                             scene,
                                             original_ld,
-                                            &lmd,
+                                            lmd,
                                             shadow_data_pool,
                                             r_veln,
                                             r_eeln,
                                             r_calculated_edges_eln_list,
                                             r_shadow_ld_if_reproject);
-  bke::greasepencil::convert::lineart_unwrap_v3(lmd_legacy, &lmd);
+  bke::greasepencil::convert::lineart_unwrap_v3(lmd_legacy, lmd);
   return ret;
 }
 
@@ -1354,27 +1353,27 @@ struct LineartShadowFinalizeData {
 
 static void lineart_shadow_transform_task(void *__restrict userdata,
                                           const int element_index,
-                                          const TaskParallelTLS *__restrict /*tls*/)
+                                          const TaskParallelTLS & /*tls*/)
 {
-  LineartShadowFinalizeData *data = static_cast<LineartShadowFinalizeData *>(userdata);
-  LineartData *ld = data->ld;
-  LineartVert *v = &data->v[element_index];
-  mul_v4_m4v3_db(v->fbcoord, ld->conf.view_projection, v->gloc);
-  v->fbcoord[0] -= ld->conf.shift_x * 2;
-  v->fbcoord[1] -= ld->conf.shift_y * 2;
+  LineartShadowFinalizeData &data = *static_cast<LineartShadowFinalizeData *>(userdata);
+  const LineartData &ld = *data.ld;
+  LineartVert &v = data.v[element_index];
+  mul_v4_m4v3_db(v.fbcoord, ld.conf.view_projection, v.gloc);
+  v.fbcoord[0] -= ld.conf.shift_x * 2;
+  v.fbcoord[1] -= ld.conf.shift_y * 2;
 }
 
 static void lineart_shadow_finalize_shadow_edges_task(void *__restrict userdata,
                                                       const int i,
-                                                      const TaskParallelTLS *__restrict /*tls*/)
+                                                      const TaskParallelTLS & /*tls*/)
 {
-  LineartShadowFinalizeData *data = static_cast<LineartShadowFinalizeData *>(userdata);
-  LineartData *ld = data->ld;
-  LineartEdge *e = data->e;
+  LineartShadowFinalizeData &data = *static_cast<LineartShadowFinalizeData *>(userdata);
+  LineartData *ld = data.ld;
+  LineartEdge *e = data.e;
 
   if (e[i].flags & MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) {
     LineartElementLinkNode *eln = lineart_find_matching_eln(
-        &ld->geom.vertex_buffer_pointers, e[i].edge_identifier & LRT_OBINDEX_HIGHER);
+        ld->geom.vertex_buffer_pointers, e[i].edge_identifier & LRT_OBINDEX_HIGHER);
     if (eln) {
       int v1i = (((e[i].edge_identifier) >> 32) & LRT_OBINDEX_LOWER);
       int v2i = (e[i].edge_identifier & LRT_OBINDEX_LOWER);
@@ -1391,34 +1390,31 @@ static void lineart_shadow_finalize_shadow_edges_task(void *__restrict userdata,
   }
 }
 
-void lineart_main_transform_and_add_shadow(LineartData *ld,
-                                           LineartElementLinkNode *veln,
-                                           LineartElementLinkNode *eeln)
+void lineart_main_transform_and_add_shadow(LineartData &ld,
+                                           LineartElementLinkNode &veln,
+                                           LineartElementLinkNode &eeln)
 {
 
   TaskParallelSettings transform_settings;
-  BLI_parallel_range_settings_defaults(&transform_settings);
+  BLI_parallel_range_settings_defaults(transform_settings);
   /* Set the minimum amount of edges a thread has to process. */
   transform_settings.min_iter_per_thread = 8192;
 
   LineartShadowFinalizeData data = {nullptr};
-  data.ld = ld;
-  data.v = static_cast<LineartVert *>(veln->pointer);
-  data.e = static_cast<LineartEdge *>(eeln->pointer);
+  data.ld = &ld;
+  data.v = static_cast<LineartVert *>(veln.pointer);
+  data.e = static_cast<LineartEdge *>(eeln.pointer);
 
   BLI_task_parallel_range(
-      0, veln->element_count, &data, lineart_shadow_transform_task, &transform_settings);
-  BLI_task_parallel_range(0,
-                          eeln->element_count,
-                          &data,
-                          lineart_shadow_finalize_shadow_edges_task,
-                          &transform_settings);
-  for (int i = 0; i < eeln->element_count; i++) {
-    lineart_add_edge_to_array(&ld->pending_edges, &data.e[i]);
+      0, veln.element_count, &data, lineart_shadow_transform_task, transform_settings);
+  BLI_task_parallel_range(
+      0, eeln.element_count, &data, lineart_shadow_finalize_shadow_edges_task, transform_settings);
+  for (int i = 0; i < eeln.element_count; i++) {
+    lineart_add_edge_to_array(&ld.pending_edges, &data.e[i]);
   }
 
-  BLI_addtail(&ld->geom.vertex_buffer_pointers, veln);
-  BLI_addtail(&ld->geom.line_buffer_pointers, eeln);
+  BLI_addtail(&ld.geom.vertex_buffer_pointers, &veln);
+  BLI_addtail(&ld.geom.line_buffer_pointers, &eeln);
 }
 
 void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
@@ -1429,9 +1425,9 @@ void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
   }
 
   if (shadow_ld || ld->conf.shadow_use_silhouette) {
-    lineart_shadow_cast(ld, false, shadow_ld ? true : false);
+    lineart_shadow_cast(*ld, false, shadow_ld ? true : false);
     if (ld->conf.shadow_use_silhouette) {
-      lineart_shadow_register_silhouette(ld);
+      lineart_shadow_register_silhouette(*ld);
     }
   }
 
@@ -1454,7 +1450,7 @@ void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
 
   LineartElementLinkNode *shadow_veln, *shadow_eeln;
 
-  bool any_generated = lineart_shadow_cast_generate_edges(ld, false, &shadow_veln, &shadow_eeln);
+  bool any_generated = lineart_shadow_cast_generate_edges(*ld, false, &shadow_veln, &shadow_eeln);
 
   if (!any_generated) {
     return;
@@ -1470,8 +1466,7 @@ void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
     v[i].fbcoord[1] -= shadow_ld->conf.shift_y * 2;
   }
 
-  lineart_finalize_object_edge_array_reserve(&shadow_ld->pending_edges,
-                                             shadow_eeln->element_count);
+  lineart_finalize_object_edge_array_reserve(shadow_ld->pending_edges, shadow_eeln->element_count);
 
   LineartEdge *se = static_cast<LineartEdge *>(shadow_eeln->pointer);
   for (int i = 0; i < shadow_eeln->element_count; i++) {
@@ -1480,11 +1475,11 @@ void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
 
   shadow_ld->scheduled_count = 0;
 
-  lineart_main_clear_linked_edges(shadow_ld);
+  lineart_main_clear_linked_edges(*shadow_ld);
   lineart_main_link_lines(shadow_ld);
-  lineart_main_occlusion_begin(shadow_ld);
+  lineart_main_occlusion_begin(*shadow_ld);
 
-  lineart_shadow_register_enclosed_shapes(ld, shadow_ld);
+  lineart_shadow_register_enclosed_shapes(ld, *shadow_ld);
 
   if (G.debug_value == 4000) {
     double t_elapsed = BLI_time_now_seconds() - t_start;

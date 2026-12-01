@@ -54,7 +54,7 @@ void AverageAreaGridDensityProvider::initialize(const real proscenium[4], real s
   real cellArea = 0.0;
   uint numFaces = 0;
   for (source.begin(); source.isValid(); source.next()) {
-    Polygon3r &poly(source.getGridSpacePolygon());
+    const Polygon3r &poly(source.getGridSpacePolygon());
     Vec3r min, max;
     poly.getBBox(min, max);
     cellArea += (max[0] - min[0]) * (max[1] - min[1]);
@@ -107,21 +107,21 @@ AverageAreaGridDensityProviderFactory::AverageAreaGridDensityProviderFactory(rea
 }
 
 AutoPtr<GridDensityProvider> AverageAreaGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const real proscenium[4])
+    OccluderSource &source, const real proscenium[4]) const
 {
   return AutoPtr<GridDensityProvider>(
       new AverageAreaGridDensityProvider(source, proscenium, sizeFactor));
 }
 
 AutoPtr<GridDensityProvider> AverageAreaGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform)
+    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform) const
 {
   return AutoPtr<GridDensityProvider>(
       new AverageAreaGridDensityProvider(source, bbox, transform, sizeFactor));
 }
 
 AutoPtr<GridDensityProvider> AverageAreaGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source)
+    OccluderSource &source) const
 {
   return AutoPtr<GridDensityProvider>(new AverageAreaGridDensityProvider(source, sizeFactor));
 }

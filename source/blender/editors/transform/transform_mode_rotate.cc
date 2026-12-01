@@ -47,7 +47,7 @@ struct RotateMatrixCache {
   float mat[3][3];
 };
 
-static void rmat_cache_init(RotateMatrixCache *rmc,
+static void rmat_cache_init(RotateMatrixCache &rmc,
                             const float angle,
                             const float axis[3],
                             const std::optional<int> quadrant)
@@ -63,23 +63,23 @@ static void rmat_cache_init(RotateMatrixCache *rmc,
     UNUSED_VARS_NDEBUG(epsilon, remainder);
     BLI_assert(remainder < epsilon || (float(M_PI_2) - remainder) < epsilon);
   }
-  axis_angle_normalized_to_mat3_with_quadrant(rmc->mat, axis, angle, quadrant);
-  rmc->do_update_matrix = 0;
+  axis_angle_normalized_to_mat3_with_quadrant(rmc.mat, axis, angle, quadrant);
+  rmc.do_update_matrix = 0;
 }
 
-static void rmat_cache_reset(RotateMatrixCache *rmc)
+static void rmat_cache_reset(RotateMatrixCache &rmc)
 {
-  rmc->do_update_matrix = 2;
+  rmc.do_update_matrix = 2;
 }
 
-static void rmat_cache_update(RotateMatrixCache *rmc,
+static void rmat_cache_update(RotateMatrixCache &rmc,
                               const float axis[3],
                               const float angle,
                               const std::optional<int> quadrant)
 {
-  if (rmc->do_update_matrix > 0) {
-    axis_angle_normalized_to_mat3_with_quadrant(rmc->mat, axis, angle, quadrant);
-    rmc->do_update_matrix--;
+  if (rmc.do_update_matrix > 0) {
+    axis_angle_normalized_to_mat3_with_quadrant(rmc.mat, axis, angle, quadrant);
+    rmc.do_update_matrix--;
   }
 }
 
@@ -89,16 +89,16 @@ static void rmat_cache_update(RotateMatrixCache *rmc,
 /** \name Transform (Rotation) Element
  * \{ */
 
-static void transdata_elem_rotate(const TransInfo *t,
+static void transdata_elem_rotate(const TransInfo &t,
                                   const TransDataContainer *tc,
-                                  TransData *td,
+                                  TransData &td,
                                   TransDataExtension *td_ext,
                                   const float axis[3],
                                   const float angle,
                                   const float angle_step,
                                   const bool is_large_rotation,
                                   const std::optional<int> quadrant,
-                                  RotateMatrixCache *rmc)
+                                  RotateMatrixCache &rmc)
 {
   float axis_buffer[3];
   const float *axis_final = axis;
@@ -106,21 +106,21 @@ static void transdata_elem_rotate(const TransInfo *t,
   float angle_final = angle;
   /* When the angle is scaled by a factor, it's no longer a known quadrant angle. */
   std::optional<int> quadrant_final = quadrant;
-  if (t->con.applyRot) {
+  if (t.con.applyRot) {
     copy_v3_v3(axis_buffer, axis);
     axis_final = axis_buffer;
-    t->con.applyRot(t, tc, td, axis_buffer);
-    angle_final = angle * td->factor;
-    if (td->factor != 1.0f) {
+    t.con.applyRot(&t, tc, &td, axis_buffer);
+    angle_final = angle * td.factor;
+    if (td.factor != 1.0f) {
       quadrant_final = std::nullopt;
     }
     /* Even though final angle might be identical to orig value,
      * we have to update the rotation matrix in that case... */
     rmat_cache_reset(rmc);
   }
-  else if (t->flag & T_PROP_EDIT) {
-    angle_final = angle * td->factor;
-    if (td->factor != 1.0f) {
+  else if (t.flag & T_PROP_EDIT) {
+    angle_final = angle * td.factor;
+    if (td.factor != 1.0f) {
       quadrant_final = std::nullopt;
     }
   }
@@ -142,8 +142,8 @@ static void transdata_elem_rotate(const TransInfo *t,
     {
       /* Intermediate step angles are not quadrant angles. */
       axis_angle_normalized_to_mat3_with_quadrant(
-          rmc->mat, axis_final, angle_progress, std::nullopt);
-      ElementRotation(t, tc, td, td_ext, rmc->mat, t->around);
+          rmc.mat, axis_final, angle_progress, std::nullopt);
+      ElementRotation(t, tc, &td, td_ext, rmc.mat, t.around);
     }
     rmat_cache_reset(rmc);
   }
@@ -153,7 +153,7 @@ static void transdata_elem_rotate(const TransInfo *t,
 
   rmat_cache_update(rmc, axis_final, angle_final, quadrant_final);
 
-  ElementRotation(t, tc, td, td_ext, rmc->mat, t->around);
+  ElementRotation(t, tc, &td, td_ext, rmc.mat, t.around);
 }
 
 /** \} */
@@ -162,32 +162,32 @@ static void transdata_elem_rotate(const TransInfo *t,
 /** \name Transform (Rotation)
  * \{ */
 
-static float RotationBetween(TransInfo *t, const float p1[3], const float p2[3])
+static float RotationBetween(TransInfo &t, const float p1[3], const float p2[3])
 {
   float angle, start[3], end[3];
 
-  sub_v3_v3v3(start, p1, t->center_global);
-  sub_v3_v3v3(end, p2, t->center_global);
+  sub_v3_v3v3(start, p1, t.center_global);
+  sub_v3_v3v3(end, p2, t.center_global);
 
   /* Angle around a constraint axis (error prone, will need debug). */
-  if (t->con.applyRot != nullptr && (t->con.mode & CON_APPLY)) {
+  if (t.con.applyRot != nullptr && (t.con.mode & CON_APPLY)) {
     float axis[3];
 
-    t->con.applyRot(t, nullptr, nullptr, axis);
+    t.con.applyRot(&t, nullptr, nullptr, axis);
 
     angle = -angle_signed_on_axis_v3v3_v3(start, end, axis);
   }
   else {
     float mtx[3][3];
 
-    copy_m3_m4(mtx, t->viewmat);
+    copy_m3_m4(mtx, t.viewmat);
 
     mul_m3_v3(mtx, end);
     mul_m3_v3(mtx, start);
 
     angle = (atan2f(start[1], start[0]) - atan2f(end[1], end[0]));
 
-    if (t->flag & T_VIEW_NEGATIVE) {
+    if (t.flag & T_VIEW_NEGATIVE) {
       angle = -angle;
     }
   }
@@ -202,12 +202,12 @@ static float RotationBetween(TransInfo *t, const float p1[3], const float p2[3])
   return angle;
 }
 
-static void ApplySnapRotation(TransInfo *t, float *value)
+static void ApplySnapRotation(TransInfo &t, float *value)
 {
   float point[3];
   getSnapPoint(t, point);
 
-  float dist = RotationBetween(t, t->tsnap.snap_source, point);
+  float dist = RotationBetween(t, t.tsnap.snap_source, point);
   *value = dist;
 }
 
@@ -243,15 +243,15 @@ static void applyRotationValue(TransInfo *t,
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       RotateMatrixCache rmc = {0};
-      rmat_cache_init(&rmc, angle, axis, quadrant);
+      rmat_cache_init(rmc, angle, axis, quadrant);
       for (const int i : range) {
-        TransData *td = &tc->data[i];
+        TransData &td = tc->data[i];
         TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-        if (td->flag & TD_SKIP) {
+        if (td.flag & TD_SKIP) {
           continue;
         }
         transdata_elem_rotate(
-            t, tc, td, td_ext, axis, angle, angle_step, is_large_rotation, quadrant, &rmc);
+            *t, tc, td, td_ext, axis, angle, angle_step, is_large_rotation, quadrant, rmc);
       }
     });
   }
@@ -263,7 +263,7 @@ static bool uv_rotation_in_clip_bounds_test(const TransInfo *t, const float angl
   const float sin_angle = sinf(angle);
   const float *center = t->center_global;
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    TransData *td = tc->data;
+    const TransData *td = tc->data;
     for (int i = 0; i < tc->data_len; i++, td++) {
       if (td->flag & TD_SKIP) {
         continue;
@@ -324,11 +324,11 @@ static bool clip_uv_transform_rotate(const TransInfo *t, float *vec, float *vec_
 static void applyRotation(TransInfo *t)
 {
   float3 axis_final;
-  transform_mode_rotation_axis_get(t, axis_final);
+  transform_mode_rotation_axis_get(*t, axis_final);
 
   float final;
   bool is_large_rotation_limited = false;
-  if (applyNumInput(&t->num, &final)) {
+  if (applyNumInput(t->num, &final)) {
     /* We have to limit the amount of turns to a reasonable number here,
      * to avoid things getting *very* slow, see how applyRotationValue() handles those... */
     const float final_unlimited = final;
@@ -338,23 +338,23 @@ static void applyRotation(TransInfo *t)
   else {
     final = t->values[0] + t->values_modal_offset[0];
     if (!(t->flag & T_INPUT_IS_VALUES_FINAL) &&
-        transform_mode_is_axis_pointing_to_screen(t, axis_final))
+        transform_mode_is_axis_pointing_to_screen(*t, axis_final))
     {
       /* Flip rotation direction if axis is pointing to screen. */
       final = -final;
     }
-    transform_snap_mixed_apply(t, &final);
-    if (!(transform_snap_is_active(t) && validSnap(t))) {
-      transform_snap_increment(t, &final);
+    transform_snap_mixed_apply(*t, &final);
+    if (!(transform_snap_is_active(*t) && validSnap(*t))) {
+      transform_snap_increment(*t, &final);
     }
   }
 
   t->values_final[0] = final;
 
   const std::optional<int> quadrant = transform_angle_to_quadrant_or_null(
-      t, is_large_rotation_limited);
+      *t, is_large_rotation_limited);
 
-  const bool is_large_rotation = hasNumInput(&t->num);
+  const bool is_large_rotation = hasNumInput(t->num);
   applyRotationValue(t, final, axis_final, is_large_rotation, quadrant);
 
   if (t->flag & T_CLIP_UV) {
@@ -368,14 +368,14 @@ static void applyRotation(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   char str[UI_MAX_DRAW_STR];
-  headerRotation(t, str, t->values_final[0]);
+  headerRotation(*t, str, t->values_final[0]);
   ED_area_status_text(t->area, str);
 }
 
-static void applyRotationMatrix(TransInfo *t, float mat_xform[4][4])
+static void applyRotationMatrix(TransInfo &t, float mat_xform[4][4])
 {
   float3 axis_final;
   transform_mode_rotation_axis_get(t, axis_final);
@@ -385,9 +385,9 @@ static void applyRotationMatrix(TransInfo *t, float mat_xform[4][4])
   /* NOTE: is_large_rotation_limited state from applyRotation is not available here,
    * but values_final was already set by applyRotation which skips quadrant in that case. */
   axis_angle_normalized_to_mat3_with_quadrant(
-      mat3, axis_final, t->values_final[0], transform_angle_to_quadrant_or_null(t, false));
+      mat3, axis_final, t.values_final[0], transform_angle_to_quadrant_or_null(t, false));
   copy_m4_m3(mat4, mat3);
-  transform_pivot_set_m4(mat4, t->center_global);
+  transform_pivot_set_m4(mat4, t.center_global);
   mul_m4_m4m4(mat_xform, mat4, mat_xform);
 }
 
@@ -400,18 +400,18 @@ static void initRotation(TransInfo *t, wmOperator * /*op*/)
 
   t->mode = TFM_ROTATION;
 
-  if (transform_mode_affect_only_locations(t)) {
-    WorkspaceStatus status(t->context);
+  if (transform_mode_affect_only_locations(*t)) {
+    WorkspaceStatus status(*t->context);
     status.item(TIP_("Transform is set to only affect location"), ICON_STATUS_WARNING_FILLED);
-    initMouseInputMode(t, &t->mouse, INPUT_ERROR_DASH);
+    initMouseInputMode(*t, t->mouse, INPUT_ERROR_DASH);
   }
   else {
-    initMouseInputMode(t, &t->mouse, INPUT_ANGLE);
+    initMouseInputMode(*t, t->mouse, INPUT_ANGLE);
   }
 
   t->idx_max = 0;
   t->num.idx_max = 0;
-  initSnapAngleIncrements(t);
+  initSnapAngleIncrements(*t);
 
   copy_v3_fl(t->num.val_inc, t->increment[0] * t->increment_precision);
   t->num.unit_sys = t->scene->unit.system;
@@ -422,7 +422,7 @@ static void initRotation(TransInfo *t, wmOperator * /*op*/)
     t->flag |= T_NO_CONSTRAINT;
   }
 
-  transform_mode_default_modal_orientation_set(t, V3D_ORIENT_VIEW);
+  transform_mode_default_modal_orientation_set(*t, V3D_ORIENT_VIEW);
 }
 
 /** \} */

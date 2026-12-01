@@ -15,10 +15,10 @@
 
 namespace blender::ed::outliner {
 
-static void outliner_context_selected_ids(SpaceOutliner *space_outliner,
-                                          bContextDataResult *result)
+static void outliner_context_selected_ids(SpaceOutliner &space_outliner,
+                                          bContextDataResult &result)
 {
-  tree_iterator::all(*space_outliner, [&](const TreeElement *te) {
+  tree_iterator::all(space_outliner, [&](const TreeElement *te) {
     const TreeStoreElem *tse = TREESTORE(te);
     if ((tse->flag & TSE_SELECTED) && ELEM(tse->type, TSE_SOME_ID, TSE_LAYER_COLLECTION)) {
       CTX_data_id_list_add(result, tse->id);
@@ -37,16 +37,16 @@ int /*eContextResult*/ outliner_main_region_context(const bContext *C,
                                                     const char *member,
                                                     bContextDataResult *result)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner *space_outliner = CTX_wm_space_outliner(*C);
 
   if (CTX_data_dir(member)) {
-    CTX_data_dir_set(result, outliner_context_dir);
+    CTX_data_dir_set(*result, outliner_context_dir);
     return CTX_RESULT_OK;
   }
 
   if (CTX_data_equals(member, "id")) {
     const TreeElement *active_element = outliner_find_element_with_flag(
-        &space_outliner->runtime->tree, TSE_ACTIVE);
+        space_outliner->runtime->tree, TSE_ACTIVE);
     if (!active_element) {
       return CTX_RESULT_NO_DATA;
     }
@@ -55,12 +55,12 @@ int /*eContextResult*/ outliner_main_region_context(const bContext *C,
       return CTX_RESULT_NO_DATA;
     }
 
-    CTX_data_id_pointer_set(result, active_tse->id);
+    CTX_data_id_pointer_set(*result, active_tse->id);
     return CTX_RESULT_OK;
   }
 
   if (CTX_data_equals(member, "selected_ids")) {
-    outliner_context_selected_ids(space_outliner, result);
+    outliner_context_selected_ids(*space_outliner, *result);
     return CTX_RESULT_OK;
   }
   /* NOTE: Querying non-ID selection could also work if tree elements stored their matching RNA

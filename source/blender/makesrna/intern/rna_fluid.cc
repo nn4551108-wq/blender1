@@ -64,14 +64,14 @@ static void rna_Fluid_dependency_update(Main *bmain, Scene *scene, PointerRNA *p
 static void rna_Fluid_datacache_reset(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  if (settings->fmd && settings->fmd->domain) {
-    Object *ob = (Object *)ptr->owner_id;
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  if (settings.fmd && settings.fmd->domain) {
+    const Object *ob = (Object *)ptr->owner_id;
     int cache_map = (FLUID_DOMAIN_OUTDATED_DATA | FLUID_DOMAIN_OUTDATED_NOISE |
                      FLUID_DOMAIN_OUTDATED_MESH | FLUID_DOMAIN_OUTDATED_PARTICLES);
 
     /* In replay mode, always invalidate guiding cache too. */
-    if (settings->cache_type == FLUID_DOMAIN_CACHE_REPLAY) {
+    if (settings.cache_type == FLUID_DOMAIN_CACHE_REPLAY) {
       cache_map |= FLUID_DOMAIN_OUTDATED_GUIDE;
     }
     BKE_fluid_cache_free(settings, ob, cache_map);
@@ -82,9 +82,9 @@ static void rna_Fluid_datacache_reset(Main * /*bmain*/, Scene * /*scene*/, Point
 static void rna_Fluid_noisecache_reset(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  if (settings->fmd && settings->fmd->domain) {
-    Object *ob = (Object *)ptr->owner_id;
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  if (settings.fmd && settings.fmd->domain) {
+    const Object *ob = (Object *)ptr->owner_id;
     int cache_map = FLUID_DOMAIN_OUTDATED_NOISE;
     BKE_fluid_cache_free(settings, ob, cache_map);
   }
@@ -94,9 +94,9 @@ static void rna_Fluid_noisecache_reset(Main * /*bmain*/, Scene * /*scene*/, Poin
 static void rna_Fluid_meshcache_reset(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  if (settings->fmd && settings->fmd->domain) {
-    Object *ob = (Object *)ptr->owner_id;
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  if (settings.fmd && settings.fmd->domain) {
+    const Object *ob = (Object *)ptr->owner_id;
     int cache_map = FLUID_DOMAIN_OUTDATED_MESH;
     BKE_fluid_cache_free(settings, ob, cache_map);
   }
@@ -106,9 +106,9 @@ static void rna_Fluid_meshcache_reset(Main * /*bmain*/, Scene * /*scene*/, Point
 static void rna_Fluid_particlescache_reset(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  if (settings->fmd && settings->fmd->domain) {
-    Object *ob = (Object *)ptr->owner_id;
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  if (settings.fmd && settings.fmd->domain) {
+    const Object *ob = (Object *)ptr->owner_id;
     int cache_map = FLUID_DOMAIN_OUTDATED_PARTICLES;
     BKE_fluid_cache_free(settings, ob, cache_map);
   }
@@ -118,9 +118,9 @@ static void rna_Fluid_particlescache_reset(Main * /*bmain*/, Scene * /*scene*/, 
 static void rna_Fluid_guidingcache_reset(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  if (settings->fmd && settings->fmd->domain) {
-    Object *ob = (Object *)ptr->owner_id;
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  if (settings.fmd && settings.fmd->domain) {
+    const Object *ob = (Object *)ptr->owner_id;
     int cache_map = (FLUID_DOMAIN_OUTDATED_DATA | FLUID_DOMAIN_OUTDATED_NOISE |
                      FLUID_DOMAIN_OUTDATED_MESH | FLUID_DOMAIN_OUTDATED_PARTICLES |
                      FLUID_DOMAIN_OUTDATED_GUIDE);
@@ -133,8 +133,8 @@ static void rna_Fluid_guidingcache_reset(Main * /*bmain*/, Scene * /*scene*/, Po
 static void rna_Fluid_effector_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidEffectorSettings *settings = (FluidEffectorSettings *)ptr->data;
-  settings->flags |= FLUID_EFFECTOR_NEEDS_UPDATE;
+  FluidEffectorSettings &settings = *(FluidEffectorSettings *)ptr->data;
+  settings.flags |= FLUID_EFFECTOR_NEEDS_UPDATE;
 #  endif
 
   rna_Fluid_update(bmain, scene, ptr);
@@ -143,8 +143,8 @@ static void rna_Fluid_effector_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 static void rna_Fluid_flow_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidFlowSettings *settings = (FluidFlowSettings *)ptr->data;
-  settings->flags |= FLUID_FLOW_NEEDS_UPDATE;
+  FluidFlowSettings &settings = *(FluidFlowSettings *)ptr->data;
+  settings.flags |= FLUID_FLOW_NEEDS_UPDATE;
 #  endif
 
   rna_Fluid_update(bmain, scene, ptr);
@@ -153,8 +153,8 @@ static void rna_Fluid_flow_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 static void rna_Fluid_domain_data_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  BKE_fluid_modifier_reset(settings->fmd);
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  BKE_fluid_modifier_reset(settings.fmd);
 #  endif
 
   rna_Fluid_datacache_reset(bmain, scene, ptr);
@@ -164,8 +164,8 @@ static void rna_Fluid_domain_data_reset(Main *bmain, Scene *scene, PointerRNA *p
 static void rna_Fluid_domain_noise_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  BKE_fluid_modifier_reset(settings->fmd);
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  BKE_fluid_modifier_reset(settings.fmd);
 #  endif
 
   rna_Fluid_noisecache_reset(bmain, scene, ptr);
@@ -175,8 +175,8 @@ static void rna_Fluid_domain_noise_reset(Main *bmain, Scene *scene, PointerRNA *
 static void rna_Fluid_domain_mesh_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  BKE_fluid_modifier_reset(settings->fmd);
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  BKE_fluid_modifier_reset(settings.fmd);
 #  endif
 
   rna_Fluid_meshcache_reset(bmain, scene, ptr);
@@ -186,8 +186,8 @@ static void rna_Fluid_domain_mesh_reset(Main *bmain, Scene *scene, PointerRNA *p
 static void rna_Fluid_domain_particles_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  BKE_fluid_modifier_reset(settings->fmd);
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  BKE_fluid_modifier_reset(settings.fmd);
 #  endif
 
   rna_Fluid_particlescache_reset(bmain, scene, ptr);
@@ -197,51 +197,51 @@ static void rna_Fluid_domain_particles_reset(Main *bmain, Scene *scene, PointerR
 static void rna_Fluid_reset_dependency(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
 #  ifdef WITH_FLUID
-  FluidDomainSettings *settings = (FluidDomainSettings *)ptr->data;
-  BKE_fluid_modifier_reset(settings->fmd);
+  FluidDomainSettings &settings = *(FluidDomainSettings *)ptr->data;
+  BKE_fluid_modifier_reset(settings.fmd);
 #  endif
 
   rna_Fluid_dependency_update(bmain, scene, ptr);
 }
 
 static void rna_Fluid_parts_create(Main *bmain,
-                                   PointerRNA *ptr,
+                                   PointerRNA &ptr,
                                    const char *pset_name,
                                    const char *parts_name,
                                    const char *psys_name,
                                    int psys_type)
 {
 #  ifndef WITH_FLUID
-  UNUSED_VARS(bmain, ptr, pset_name, parts_name, psys_name, psys_type);
+  UNUSED_VARS(bmain, &ptr, pset_name, parts_name, psys_name, psys_type);
 #  else
-  Object *ob = (Object *)ptr->owner_id;
+  Object &ob = *(Object *)ptr.owner_id;
   BKE_fluid_particle_system_create(
       bmain, ob, pset_name, parts_name, psys_name, eParticleType(psys_type));
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 #  endif
 }
 
-static void rna_Fluid_parts_delete(Main *bmain, PointerRNA *ptr, int ptype)
+static void rna_Fluid_parts_delete(Main *bmain, PointerRNA &ptr, int ptype)
 {
 #  ifndef WITH_FLUID
-  UNUSED_VARS(bmain, ptr, ptype);
+  UNUSED_VARS(bmain, &ptr, ptype);
 #  else
-  Object *ob = (Object *)ptr->owner_id;
+  Object &ob = *(Object *)ptr.owner_id;
   BKE_fluid_particle_system_destroy(ob, ptype);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 #  endif
 }
 
-static bool rna_Fluid_parts_exists(PointerRNA *ptr, int ptype)
+static bool rna_Fluid_parts_exists(PointerRNA &ptr, int ptype)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ParticleSystem *psys;
+  Object &ob = *id_cast<Object *>(ptr.owner_id);
+  const ParticleSystem *psys;
 
-  for (psys = ob->particlesystem.first(); psys; psys = psys->next) {
+  for (psys = ob.particlesystem.first(); psys; psys = psys->next) {
     if (psys->part->type == ptype) {
       return true;
     }
@@ -251,27 +251,31 @@ static bool rna_Fluid_parts_exists(PointerRNA *ptr, int ptype)
 
 static void rna_Fluid_flip_parts_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
-  bool exists = rna_Fluid_parts_exists(ptr, PART_FLUID_FLIP);
+  bool exists = rna_Fluid_parts_exists(*ptr, PART_FLUID_FLIP);
 
   /* Only create a particle system in liquid domain mode.
    * Remove any remaining data from a liquid sim when switching to gas. */
   if (fmd->domain->type != FLUID_DOMAIN_TYPE_LIQUID) {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FLIP);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FLIP);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
     rna_Fluid_domain_data_reset(bmain, scene, ptr);
     return;
   }
 
-  if (ob->type == OB_MESH && !exists) {
-    rna_Fluid_parts_create(
-        bmain, ptr, "LiquidParticleSettings", "Liquid", "Liquid Particle System", PART_FLUID_FLIP);
+  if (ob.type == OB_MESH && !exists) {
+    rna_Fluid_parts_create(bmain,
+                           *ptr,
+                           "LiquidParticleSettings",
+                           "Liquid",
+                           "Liquid Particle System",
+                           PART_FLUID_FLIP);
     fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_FLIP;
   }
   else {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FLIP);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FLIP);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
   }
   rna_Fluid_update(bmain, scene, ptr);
@@ -279,32 +283,32 @@ static void rna_Fluid_flip_parts_update(Main *bmain, Scene *scene, PointerRNA *p
 
 static void rna_Fluid_spray_parts_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
-  bool exists = rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAY);
+  bool exists = rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAY);
 
-  if (ob->type == OB_MESH && !exists) {
+  if (ob.type == OB_MESH && !exists) {
     rna_Fluid_parts_create(
-        bmain, ptr, "SprayParticleSettings", "Spray", "Spray Particle System", PART_FLUID_SPRAY);
+        bmain, *ptr, "SprayParticleSettings", "Spray", "Spray Particle System", PART_FLUID_SPRAY);
     fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_SPRAY;
   }
   else {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAY);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAY);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_SPRAY;
   }
 }
 
 static void rna_Fluid_bubble_parts_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
-  bool exists = rna_Fluid_parts_exists(ptr, PART_FLUID_BUBBLE);
+  bool exists = rna_Fluid_parts_exists(*ptr, PART_FLUID_BUBBLE);
 
-  if (ob->type == OB_MESH && !exists) {
+  if (ob.type == OB_MESH && !exists) {
     rna_Fluid_parts_create(bmain,
-                           ptr,
+                           *ptr,
                            "BubbleParticleSettings",
                            "Bubbles",
                            "Bubble Particle System",
@@ -312,39 +316,39 @@ static void rna_Fluid_bubble_parts_update(Main *bmain, Scene * /*scene*/, Pointe
     fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_BUBBLE;
   }
   else {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_BUBBLE);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_BUBBLE);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_BUBBLE;
   }
 }
 
 static void rna_Fluid_foam_parts_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
-  bool exists = rna_Fluid_parts_exists(ptr, PART_FLUID_FOAM);
+  bool exists = rna_Fluid_parts_exists(*ptr, PART_FLUID_FOAM);
 
-  if (ob->type == OB_MESH && !exists) {
+  if (ob.type == OB_MESH && !exists) {
     rna_Fluid_parts_create(
-        bmain, ptr, "FoamParticleSettings", "Foam", "Foam Particle System", PART_FLUID_FOAM);
+        bmain, *ptr, "FoamParticleSettings", "Foam", "Foam Particle System", PART_FLUID_FOAM);
     fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_FOAM;
   }
   else {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAM);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAM);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FOAM;
   }
 }
 
 static void rna_Fluid_tracer_parts_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
-  bool exists = rna_Fluid_parts_exists(ptr, PART_FLUID_TRACER);
+  bool exists = rna_Fluid_parts_exists(*ptr, PART_FLUID_TRACER);
 
-  if (ob->type == OB_MESH && !exists) {
+  if (ob.type == OB_MESH && !exists) {
     rna_Fluid_parts_create(bmain,
-                           ptr,
+                           *ptr,
                            "TracerParticleSettings",
                            "Tracers",
                            "Tracer Particle System",
@@ -352,26 +356,26 @@ static void rna_Fluid_tracer_parts_update(Main *bmain, Scene * /*scene*/, Pointe
     fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_TRACER;
   }
   else {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_TRACER);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_TRACER);
     fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_TRACER;
   }
 }
 
 static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Object *ob = id_cast<Object *>(ptr->owner_id);
+  const Object &ob = *id_cast<Object *>(ptr->owner_id);
   FluidModifierData *fmd;
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
 
   if (fmd->domain->sndparticle_combined_export == SNDPARTICLE_COMBINED_EXPORT_OFF) {
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAM);
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYBUBBLE);
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAMBUBBLE);
-    rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAMBUBBLE);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAM);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYBUBBLE);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAMBUBBLE);
+    rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAMBUBBLE);
 
-    bool exists_spray = rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAY);
-    bool exists_foam = rna_Fluid_parts_exists(ptr, PART_FLUID_FOAM);
-    bool exists_bubble = rna_Fluid_parts_exists(ptr, PART_FLUID_BUBBLE);
+    bool exists_spray = rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAY);
+    bool exists_foam = rna_Fluid_parts_exists(*ptr, PART_FLUID_FOAM);
+    bool exists_bubble = rna_Fluid_parts_exists(*ptr, PART_FLUID_BUBBLE);
 
     /* Re-add each particle type if enabled and no particle system exists for them anymore. */
     if ((fmd->domain->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) && !exists_spray) {
@@ -385,10 +389,10 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
     }
   }
   else if (fmd->domain->sndparticle_combined_export == SNDPARTICLE_COMBINED_EXPORT_SPRAY_FOAM) {
-    if (ob->type == OB_MESH && !rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAYFOAM)) {
+    if (ob.type == OB_MESH && !rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAYFOAM)) {
 
       rna_Fluid_parts_create(bmain,
-                             ptr,
+                             *ptr,
                              "SprayFoamParticleSettings",
                              "Spray + Foam",
                              "Spray + Foam Particle System",
@@ -397,24 +401,24 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_SPRAY;
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_FOAM;
 
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAY);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYBUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAMBUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAY);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAMBUBBLE);
 
       /* Re-add spray if enabled and no particle system exists for it anymore. */
-      bool exists_bubble = rna_Fluid_parts_exists(ptr, PART_FLUID_BUBBLE);
+      bool exists_bubble = rna_Fluid_parts_exists(*ptr, PART_FLUID_BUBBLE);
       if ((fmd->domain->particle_type & FLUID_DOMAIN_PARTICLE_BUBBLE) && !exists_bubble) {
         rna_Fluid_bubble_parts_update(bmain, scene, ptr);
       }
     }
   }
   else if (fmd->domain->sndparticle_combined_export == SNDPARTICLE_COMBINED_EXPORT_SPRAY_BUBBLE) {
-    if (ob->type == OB_MESH && !rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAYBUBBLE)) {
+    if (ob.type == OB_MESH && !rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAYBUBBLE)) {
 
       rna_Fluid_parts_create(bmain,
-                             ptr,
+                             *ptr,
                              "SprayBubbleParticleSettings",
                              "Spray + Bubbles",
                              "Spray + Bubble Particle System",
@@ -423,24 +427,24 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_SPRAY;
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_BUBBLE;
 
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAY);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_BUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAMBUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAY);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_BUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAMBUBBLE);
 
       /* Re-add foam if enabled and no particle system exists for it anymore. */
-      bool exists_foam = rna_Fluid_parts_exists(ptr, PART_FLUID_FOAM);
+      bool exists_foam = rna_Fluid_parts_exists(*ptr, PART_FLUID_FOAM);
       if ((fmd->domain->particle_type & FLUID_DOMAIN_PARTICLE_FOAM) && !exists_foam) {
         rna_Fluid_foam_parts_update(bmain, scene, ptr);
       }
     }
   }
   else if (fmd->domain->sndparticle_combined_export == SNDPARTICLE_COMBINED_EXPORT_FOAM_BUBBLE) {
-    if (ob->type == OB_MESH && !rna_Fluid_parts_exists(ptr, PART_FLUID_FOAMBUBBLE)) {
+    if (ob.type == OB_MESH && !rna_Fluid_parts_exists(*ptr, PART_FLUID_FOAMBUBBLE)) {
 
       rna_Fluid_parts_create(bmain,
-                             ptr,
+                             *ptr,
                              "FoamBubbleParticleSettings",
                              "Foam + Bubble Particles",
                              "Foam + Bubble Particle System",
@@ -449,14 +453,14 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_FOAM;
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_BUBBLE;
 
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_BUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYBUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_BUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAMBUBBLE);
 
       /* Re-add foam if enabled and no particle system exists for it anymore. */
-      bool exists_spray = rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAY);
+      bool exists_spray = rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAY);
       if ((fmd->domain->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) && !exists_spray) {
         rna_Fluid_spray_parts_update(bmain, scene, ptr);
       }
@@ -465,10 +469,10 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
   else if (fmd->domain->sndparticle_combined_export ==
            SNDPARTICLE_COMBINED_EXPORT_SPRAY_FOAM_BUBBLE)
   {
-    if (ob->type == OB_MESH && !rna_Fluid_parts_exists(ptr, PART_FLUID_SPRAYFOAMBUBBLE)) {
+    if (ob.type == OB_MESH && !rna_Fluid_parts_exists(*ptr, PART_FLUID_SPRAYFOAMBUBBLE)) {
 
       rna_Fluid_parts_create(bmain,
-                             ptr,
+                             *ptr,
                              "SprayFoamBubbleParticleSettings",
                              "Spray + Foam + Bubbles",
                              "Spray + Foam + Bubble Particle System",
@@ -478,12 +482,12 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_FOAM;
       fmd->domain->particle_type |= FLUID_DOMAIN_PARTICLE_BUBBLE;
 
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAY);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_BUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYFOAM);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_SPRAYBUBBLE);
-      rna_Fluid_parts_delete(bmain, ptr, PART_FLUID_FOAMBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAY);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_BUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYFOAM);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_SPRAYBUBBLE);
+      rna_Fluid_parts_delete(bmain, *ptr, PART_FLUID_FOAMBUBBLE);
     }
   }
   else {
@@ -494,60 +498,60 @@ static void rna_Fluid_combined_export_update(Main *bmain, Scene *scene, PointerR
 
 static void rna_Fluid_cache_startframe_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cache_startframe_set(settings, value);
 }
 
 static void rna_Fluid_cache_endframe_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cache_endframe_set(settings, value);
 }
 
 static void rna_Fluid_cachetype_mesh_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cachetype_mesh_set(settings, eFluidDomain_FileFormat(value));
 }
 
 static void rna_Fluid_cachetype_data_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cachetype_data_set(settings, eFluidDomain_FileFormat(value));
 }
 
 static void rna_Fluid_cachetype_particle_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cachetype_particle_set(settings, eFluidDomain_FileFormat(value));
 }
 
 static void rna_Fluid_cachetype_noise_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   BKE_fluid_cachetype_noise_set(settings, eFluidDomain_FileFormat(value));
 }
 
 static void rna_Fluid_cachetype_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
 
-  if (value != settings->cache_type) {
-    settings->cache_type = eFluidDomain_CacheType(value);
-    settings->cache_flag = {};
+  if (value != settings.cache_type) {
+    settings.cache_type = eFluidDomain_CacheType(value);
+    settings.cache_flag = {};
   }
 }
 
 static void rna_Fluid_guide_parent_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
   FluidDomainSettings *fds = static_cast<FluidDomainSettings *>(ptr->data);
-  Object *par = static_cast<Object *>(value.data);
+  const Object *par = static_cast<Object *>(value.data);
 
-  FluidModifierData *fmd_par = nullptr;
+  const FluidModifierData *fmd_par = nullptr;
 
   if (par != nullptr) {
     fmd_par = reinterpret_cast<FluidModifierData *>(
-        BKE_modifiers_findby_type(par, eModifierType_Fluid));
+        BKE_modifiers_findby_type(*par, eModifierType_Fluid));
     if (fmd_par && fmd_par->domain) {
       fds->guide_parent = static_cast<Object *>(value.data);
       copy_v3_v3_int(fds->guide_res, fmd_par->domain->res);
@@ -571,15 +575,15 @@ static const EnumPropertyItem *rna_Fluid_cachetype_mesh_itemf(bContext * /*C*/,
   tmp.identifier = "BOBJECT";
   tmp.name = N_("Binary Object");
   tmp.description = N_("Binary object file format (.bobj.gz)");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FILE_OBJECT;
   tmp.identifier = "OBJECT";
   tmp.name = N_("Object");
   tmp.description = N_("Object file format (.obj)");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -598,29 +602,29 @@ static const EnumPropertyItem *rna_Fluid_cachetype_volume_itemf(bContext * /*C*/
   tmp.identifier = "UNI";
   tmp.name = N_("Uni Cache");
   tmp.description = N_("Uni file format (.uni)");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
 #  ifdef WITH_OPENVDB
   tmp.value = FLUID_DOMAIN_FILE_OPENVDB;
   tmp.identifier = "OPENVDB";
   tmp.name = N_("OpenVDB");
   tmp.description = N_("OpenVDB file format (.vdb)");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 #  endif
 
   /* Support for deprecated `.raw` format. */
-  FluidDomainSettings *fds = static_cast<FluidDomainSettings *>(ptr->data);
-  if (fds->cache_data_format == FLUID_DOMAIN_FILE_RAW ||
-      fds->cache_noise_format == FLUID_DOMAIN_FILE_RAW)
+  const FluidDomainSettings &fds = *static_cast<FluidDomainSettings *>(ptr->data);
+  if (fds.cache_data_format == FLUID_DOMAIN_FILE_RAW ||
+      fds.cache_noise_format == FLUID_DOMAIN_FILE_RAW)
   {
     tmp.value = FLUID_DOMAIN_FILE_RAW;
     tmp.identifier = "RAW";
     tmp.name = N_("Raw Cache");
     tmp.description = N_("Raw file format (.raw)");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -639,9 +643,9 @@ static const EnumPropertyItem *rna_Fluid_cachetype_particle_itemf(bContext * /*C
   tmp.identifier = "UNI";
   tmp.name = N_("Uni Cache");
   tmp.description = N_("Uni file format");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -649,13 +653,13 @@ static const EnumPropertyItem *rna_Fluid_cachetype_particle_itemf(bContext * /*C
 
 static void rna_Fluid_cache_directory_set(PointerRNA *ptr, const char *value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
 
-  if (STREQ(settings->cache_directory, value)) {
+  if (STREQ(settings.cache_directory, value)) {
     return;
   }
 
-  STRNCPY(settings->cache_directory, value);
+  STRNCPY(settings.cache_directory, value);
 
   /* TODO(sebbas): Read cache state in order to set cache bake flags and cache pause frames
    * correctly. */
@@ -667,7 +671,7 @@ static const EnumPropertyItem *rna_Fluid_cobafield_itemf(bContext * /*C*/,
                                                          PropertyRNA * /*prop*/,
                                                          bool *r_free)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  const FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
 
   EnumPropertyItem *item = nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
@@ -678,138 +682,138 @@ static const EnumPropertyItem *rna_Fluid_cobafield_itemf(bContext * /*C*/,
   tmp.icon = 0;
   tmp.name = N_("Flags");
   tmp.description = N_("Flag grid of the fluid domain");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_PRESSURE;
   tmp.identifier = "PRESSURE";
   tmp.icon = 0;
   tmp.name = N_("Pressure");
   tmp.description = N_("Pressure field of the fluid domain");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_VELOCITY_X;
   tmp.identifier = "VELOCITY_X";
   tmp.icon = 0;
   tmp.name = N_("X Velocity");
   tmp.description = N_("X component of the velocity field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_VELOCITY_Y;
   tmp.identifier = "VELOCITY_Y";
   tmp.icon = 0;
   tmp.name = N_("Y Velocity");
   tmp.description = N_("Y component of the velocity field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_VELOCITY_Z;
   tmp.identifier = "VELOCITY_Z";
   tmp.icon = 0;
   tmp.name = N_("Z Velocity");
   tmp.description = N_("Z component of the velocity field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_FORCE_X;
   tmp.identifier = "FORCE_X";
   tmp.icon = 0;
   tmp.name = N_("X Force");
   tmp.description = N_("X component of the force field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_FORCE_Y;
   tmp.identifier = "FORCE_Y";
   tmp.icon = 0;
   tmp.name = N_("Y Force");
   tmp.description = N_("Y component of the force field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = FLUID_DOMAIN_FIELD_FORCE_Z;
   tmp.identifier = "FORCE_Z";
   tmp.icon = 0;
   tmp.name = N_("Z Force");
   tmp.description = N_("Z component of the force field");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
-  if (settings->type == FLUID_DOMAIN_TYPE_GAS) {
+  if (settings.type == FLUID_DOMAIN_TYPE_GAS) {
     tmp.value = FLUID_DOMAIN_FIELD_COLOR_R;
     tmp.identifier = "COLOR_R";
     tmp.icon = 0;
     tmp.name = N_("Red");
     tmp.description = N_("Red component of the color field");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_COLOR_G;
     tmp.identifier = "COLOR_G";
     tmp.icon = 0;
     tmp.name = N_("Green");
     tmp.description = N_("Green component of the color field");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_COLOR_B;
     tmp.identifier = "COLOR_B";
     tmp.icon = 0;
     tmp.name = N_("Blue");
     tmp.description = N_("Blue component of the color field");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_DENSITY;
     tmp.identifier = "DENSITY";
     tmp.icon = 0;
     tmp.name = N_("Density");
     tmp.description = N_("Quantity of soot in the fluid");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_FLAME;
     tmp.identifier = "FLAME";
     tmp.icon = 0;
     tmp.name = N_("Flame");
     tmp.description = N_("Flame field");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_FUEL;
     tmp.identifier = "FUEL";
     tmp.icon = 0;
     tmp.name = N_("Fuel");
     tmp.description = N_("Fuel field");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_HEAT;
     tmp.identifier = "HEAT";
     tmp.icon = 0;
     tmp.name = N_("Heat");
     tmp.description = N_("Temperature of the fluid");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
-  else if (settings->type == FLUID_DOMAIN_TYPE_LIQUID) {
+  else if (settings.type == FLUID_DOMAIN_TYPE_LIQUID) {
     tmp.value = FLUID_DOMAIN_FIELD_PHI;
     tmp.identifier = "PHI";
     tmp.icon = 0;
     tmp.name = N_("Fluid Level Set");
     tmp.description = N_("Level set representation of the fluid");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_PHI_IN;
     tmp.identifier = "PHI_IN";
     tmp.icon = 0;
     tmp.name = N_("Inflow Level Set");
     tmp.description = N_("Level set representation of the inflow");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_PHI_OUT;
     tmp.identifier = "PHI_OUT";
     tmp.icon = 0;
     tmp.name = N_("Outflow Level Set");
     tmp.description = N_("Level set representation of the outflow");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
 
     tmp.value = FLUID_DOMAIN_FIELD_PHI_OBSTACLE;
     tmp.identifier = "PHI_OBSTACLE";
     tmp.icon = 0;
     tmp.name = N_("Obstacle Level Set");
     tmp.description = N_("Level set representation of the obstacles");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -820,7 +824,7 @@ static const EnumPropertyItem *rna_Fluid_data_depth_itemf(bContext * /*C*/,
                                                           PropertyRNA * /*prop*/,
                                                           bool *r_free)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  const FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
 
   EnumPropertyItem *item = nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
@@ -831,25 +835,25 @@ static const EnumPropertyItem *rna_Fluid_data_depth_itemf(bContext * /*C*/,
   tmp.icon = 0;
   tmp.name = N_("Full");
   tmp.description = N_("Use 32-bit floating-point numbers for all data");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   tmp.value = VDB_PRECISION_HALF_FLOAT;
   tmp.identifier = "16";
   tmp.icon = 0;
   tmp.name = N_("Half");
   tmp.description = N_("Use 16-bit floating-point numbers for all data");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
-  if (settings->type == FLUID_DOMAIN_TYPE_LIQUID) {
+  if (settings.type == FLUID_DOMAIN_TYPE_LIQUID) {
     tmp.value = VDB_PRECISION_MINI_FLOAT;
     tmp.identifier = "8";
     tmp.icon = 0;
     tmp.name = N_("Mini");
     tmp.description = N_("Use 8-bit floating-point numbers where possible, otherwise use 16-bit");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -857,7 +861,7 @@ static const EnumPropertyItem *rna_Fluid_data_depth_itemf(bContext * /*C*/,
 
 static void rna_Fluid_domaintype_set(PointerRNA *ptr, int value)
 {
-  FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
   Object *ob = id_cast<Object *>(ptr->owner_id);
   BKE_fluid_domain_type_set(ob, settings, eFluidDomain_Type(value));
   BKE_fluid_fields_sanitize(settings);
@@ -865,31 +869,31 @@ static void rna_Fluid_domaintype_set(PointerRNA *ptr, int value)
 
 static std::optional<std::string> rna_FluidDomainSettings_path(const PointerRNA *ptr)
 {
-  const FluidDomainSettings *settings = static_cast<FluidDomainSettings *>(ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(settings->fmd);
-  char name_esc[sizeof(md->name) * 2];
+  const FluidDomainSettings &settings = *static_cast<FluidDomainSettings *>(ptr->data);
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(settings.fmd);
+  char name_esc[sizeof(md.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
+  BLI_str_escape(name_esc, md.name);
   return fmt::format("modifiers[\"{}\"].domain_settings", name_esc);
 }
 
 static std::optional<std::string> rna_FluidFlowSettings_path(const PointerRNA *ptr)
 {
-  const FluidFlowSettings *settings = static_cast<FluidFlowSettings *>(ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(settings->fmd);
-  char name_esc[sizeof(md->name) * 2];
+  const FluidFlowSettings &settings = *static_cast<FluidFlowSettings *>(ptr->data);
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(settings.fmd);
+  char name_esc[sizeof(md.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
+  BLI_str_escape(name_esc, md.name);
   return fmt::format("modifiers[\"{}\"].flow_settings", name_esc);
 }
 
 static std::optional<std::string> rna_FluidEffectorSettings_path(const PointerRNA *ptr)
 {
-  const FluidEffectorSettings *settings = static_cast<FluidEffectorSettings *>(ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(settings->fmd);
-  char name_esc[sizeof(md->name) * 2];
+  const FluidEffectorSettings &settings = *static_cast<FluidEffectorSettings *>(ptr->data);
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(settings.fmd);
+  char name_esc[sizeof(md.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
+  BLI_str_escape(name_esc, md.name);
   return fmt::format("modifiers[\"{}\"].effector_settings", name_esc);
 }
 
@@ -902,23 +906,23 @@ static std::optional<std::string> rna_FluidEffectorSettings_path(const PointerRN
 static int rna_FluidModifier_grid_get_length(const PointerRNA *ptr,
                                              int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  const FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
-  float *density = nullptr;
+  const FluidDomainSettings &fds = *(FluidDomainSettings *)ptr->data;
+  const float *density = nullptr;
   int size = 0;
 
-  if (fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
+  if (fds.flags & FLUID_DOMAIN_USE_NOISE && fds.fluid) {
     /* high resolution smoke */
     int res[3];
 
-    manta_noise_get_res(fds->fluid, res);
+    manta_noise_get_res(*fds.fluid, res);
     size = res[0] * res[1] * res[2];
 
-    density = manta_noise_get_density(fds->fluid);
+    density = manta_noise_get_density(*fds.fluid);
   }
-  else if (fds->fluid) {
+  else if (fds.fluid) {
     /* regular resolution */
-    size = fds->res[0] * fds->res[1] * fds->res[2];
-    density = manta_smoke_get_density(fds->fluid);
+    size = fds.res[0] * fds.res[1] * fds.res[2];
+    density = manta_smoke_get_density(*fds.fluid);
   }
 
   length[0] = (density) ? size : 0;
@@ -937,18 +941,18 @@ static int rna_FluidModifier_color_grid_get_length(const PointerRNA *ptr,
 static int rna_FluidModifier_velocity_grid_get_length(const PointerRNA *ptr,
                                                       int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  const FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
-  float *vx = nullptr;
-  float *vy = nullptr;
-  float *vz = nullptr;
+  const FluidDomainSettings &fds = *(FluidDomainSettings *)ptr->data;
+  const float *vx = nullptr;
+  const float *vy = nullptr;
+  const float *vz = nullptr;
   int size = 0;
 
   /* Velocity data is always low-resolution. */
-  if (fds->fluid) {
-    size = 3 * fds->res[0] * fds->res[1] * fds->res[2];
-    vx = manta_get_velocity_x(fds->fluid);
-    vy = manta_get_velocity_y(fds->fluid);
-    vz = manta_get_velocity_z(fds->fluid);
+  if (fds.fluid) {
+    size = 3 * fds.res[0] * fds.res[1] * fds.res[2];
+    vx = manta_get_velocity_x(*fds.fluid);
+    vy = manta_get_velocity_y(*fds.fluid);
+    vz = manta_get_velocity_z(*fds.fluid);
   }
 
   length[0] = (vx && vy && vz) ? size : 0;
@@ -958,14 +962,14 @@ static int rna_FluidModifier_velocity_grid_get_length(const PointerRNA *ptr,
 static int rna_FluidModifier_heat_grid_get_length(const PointerRNA *ptr,
                                                   int length[RNA_MAX_ARRAY_DIMENSION])
 {
-  const FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
-  float *heat = nullptr;
+  const FluidDomainSettings &fds = *(FluidDomainSettings *)ptr->data;
+  const float *heat = nullptr;
   int size = 0;
 
   /* Heat data is always low-resolution. */
-  if (fds->fluid) {
-    size = fds->res[0] * fds->res[1] * fds->res[2];
-    heat = manta_smoke_get_heat(fds->fluid);
+  if (fds.fluid) {
+    size = fds.res[0] * fds.res[1] * fds.res[2];
+    heat = manta_smoke_get_heat(*fds.fluid);
   }
 
   length[0] = (heat) ? size : 0;
@@ -977,7 +981,7 @@ static void rna_FluidModifier_density_grid_get(PointerRNA *ptr, float *values)
   FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
   int length[RNA_MAX_ARRAY_DIMENSION];
   int size = rna_FluidModifier_grid_get_length(ptr, length);
-  float *density;
+  const float *density;
 
   if (size == 0) {
     return;
@@ -986,10 +990,10 @@ static void rna_FluidModifier_density_grid_get(PointerRNA *ptr, float *values)
   BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fds->fluid_mutex), THREAD_LOCK_READ);
 
   if (fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
-    density = manta_noise_get_density(fds->fluid);
+    density = manta_noise_get_density(*fds->fluid);
   }
   else {
-    density = manta_smoke_get_density(fds->fluid);
+    density = manta_smoke_get_density(*fds->fluid);
   }
 
   memcpy(values, density, size * sizeof(float));
@@ -1011,9 +1015,9 @@ static void rna_FluidModifier_velocity_grid_get(PointerRNA *ptr, float *values)
 
   BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fds->fluid_mutex), THREAD_LOCK_READ);
 
-  vx = manta_get_velocity_x(fds->fluid);
-  vy = manta_get_velocity_y(fds->fluid);
-  vz = manta_get_velocity_z(fds->fluid);
+  vx = manta_get_velocity_x(*fds->fluid);
+  vy = manta_get_velocity_y(*fds->fluid);
+  vz = manta_get_velocity_z(*fds->fluid);
 
   for (i = 0; i < size; i += 3) {
     *(values++) = *(vx++);
@@ -1041,19 +1045,19 @@ static void rna_FluidModifier_color_grid_get(PointerRNA *ptr, float *values)
   }
   else {
     if (fds->flags & FLUID_DOMAIN_USE_NOISE) {
-      if (manta_noise_has_colors(fds->fluid)) {
-        manta_noise_get_rgba(fds->fluid, values, 0);
+      if (manta_noise_has_colors(*fds->fluid)) {
+        manta_noise_get_rgba(*fds->fluid, values, 0);
       }
       else {
-        manta_noise_get_rgba_fixed_color(fds->fluid, fds->active_color, values, 0);
+        manta_noise_get_rgba_fixed_color(*fds->fluid, fds->active_color, values, 0);
       }
     }
     else {
-      if (manta_smoke_has_colors(fds->fluid)) {
-        manta_smoke_get_rgba(fds->fluid, values, 0);
+      if (manta_smoke_has_colors(*fds->fluid)) {
+        manta_smoke_get_rgba(*fds->fluid, values, 0);
       }
       else {
-        manta_smoke_get_rgba_fixed_color(fds->fluid, fds->active_color, values, 0);
+        manta_smoke_get_rgba_fixed_color(*fds->fluid, fds->active_color, values, 0);
       }
     }
   }
@@ -1066,7 +1070,7 @@ static void rna_FluidModifier_flame_grid_get(PointerRNA *ptr, float *values)
   FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
   int length[RNA_MAX_ARRAY_DIMENSION];
   int size = rna_FluidModifier_grid_get_length(ptr, length);
-  float *flame;
+  const float *flame;
 
   if (size == 0) {
     return;
@@ -1075,10 +1079,10 @@ static void rna_FluidModifier_flame_grid_get(PointerRNA *ptr, float *values)
   BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fds->fluid_mutex), THREAD_LOCK_READ);
 
   if (fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
-    flame = manta_noise_get_flame(fds->fluid);
+    flame = manta_noise_get_flame(*fds->fluid);
   }
   else {
-    flame = manta_smoke_get_flame(fds->fluid);
+    flame = manta_smoke_get_flame(*fds->fluid);
   }
 
   if (flame) {
@@ -1096,7 +1100,7 @@ static void rna_FluidModifier_heat_grid_get(PointerRNA *ptr, float *values)
   FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
   int length[RNA_MAX_ARRAY_DIMENSION];
   int size = rna_FluidModifier_heat_grid_get_length(ptr, length);
-  float *heat;
+  const float *heat;
 
   if (size == 0) {
     return;
@@ -1104,7 +1108,7 @@ static void rna_FluidModifier_heat_grid_get(PointerRNA *ptr, float *values)
 
   BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fds->fluid_mutex), THREAD_LOCK_READ);
 
-  heat = manta_smoke_get_heat(fds->fluid);
+  heat = manta_smoke_get_heat(*fds->fluid);
 
   if (heat != nullptr) {
     /* scale heat values from -2.0-2.0 to -1.0-1.0. */
@@ -1124,7 +1128,7 @@ static void rna_FluidModifier_temperature_grid_get(PointerRNA *ptr, float *value
   FluidDomainSettings *fds = (FluidDomainSettings *)ptr->data;
   int length[RNA_MAX_ARRAY_DIMENSION];
   int size = rna_FluidModifier_grid_get_length(ptr, length);
-  float *flame;
+  const float *flame;
 
   if (size == 0) {
     return;
@@ -1133,10 +1137,10 @@ static void rna_FluidModifier_temperature_grid_get(PointerRNA *ptr, float *value
   BLI_rw_mutex_lock(static_cast<ThreadRWMutex *>(fds->fluid_mutex), THREAD_LOCK_READ);
 
   if (fds->flags & FLUID_DOMAIN_USE_NOISE && fds->fluid) {
-    flame = manta_noise_get_flame(fds->fluid);
+    flame = manta_noise_get_flame(*fds->fluid);
   }
   else {
-    flame = manta_smoke_get_flame(fds->fluid);
+    flame = manta_smoke_get_flame(*fds->fluid);
   }
 
   if (flame) {
@@ -1160,45 +1164,45 @@ static void rna_FluidModifier_temperature_grid_get(PointerRNA *ptr, float *value
 
 static void rna_FluidFlow_density_vgroup_get(PointerRNA *ptr, char *value)
 {
-  FluidFlowSettings *flow = static_cast<FluidFlowSettings *>(ptr->data);
-  rna_object_vgroup_name_index_get(ptr, value, flow->vgroup_density);
+  const FluidFlowSettings &flow = *static_cast<FluidFlowSettings *>(ptr->data);
+  rna_object_vgroup_name_index_get(*ptr, value, flow.vgroup_density);
 }
 
 static int rna_FluidFlow_density_vgroup_length(PointerRNA *ptr)
 {
-  FluidFlowSettings *flow = static_cast<FluidFlowSettings *>(ptr->data);
-  return rna_object_vgroup_name_index_length(ptr, flow->vgroup_density);
+  const FluidFlowSettings &flow = *static_cast<FluidFlowSettings *>(ptr->data);
+  return rna_object_vgroup_name_index_length(*ptr, flow.vgroup_density);
 }
 
 static void rna_FluidFlow_density_vgroup_set(PointerRNA *ptr, const char *value)
 {
-  FluidFlowSettings *flow = static_cast<FluidFlowSettings *>(ptr->data);
-  rna_object_vgroup_name_index_set(ptr, value, &flow->vgroup_density);
+  FluidFlowSettings &flow = *static_cast<FluidFlowSettings *>(ptr->data);
+  rna_object_vgroup_name_index_set(*ptr, value, flow.vgroup_density);
 }
 
 static void rna_FluidFlow_uvlayer_set(PointerRNA *ptr, const char *value)
 {
-  FluidFlowSettings *flow = static_cast<FluidFlowSettings *>(ptr->data);
-  rna_object_uvlayer_name_set(ptr, value, flow->uvlayer_name);
+  FluidFlowSettings &flow = *static_cast<FluidFlowSettings *>(ptr->data);
+  rna_object_uvlayer_name_set(ptr, value, flow.uvlayer_name);
 }
 
 static void rna_Fluid_use_color_ramp_set(PointerRNA *ptr, bool value)
 {
-  FluidDomainSettings *fds = static_cast<FluidDomainSettings *>(ptr->data);
+  FluidDomainSettings &fds = *static_cast<FluidDomainSettings *>(ptr->data);
 
-  fds->use_coba = value;
+  fds.use_coba = value;
 
-  if (value && fds->coba == nullptr) {
-    fds->coba = BKE_colorband_add(false);
+  if (value && fds.coba == nullptr) {
+    fds.coba = &BKE_colorband_add(false);
   }
 }
 
 static void rna_Fluid_flowsource_set(PointerRNA *ptr, int value)
 {
-  FluidFlowSettings *settings = static_cast<FluidFlowSettings *>(ptr->data);
+  FluidFlowSettings &settings = *static_cast<FluidFlowSettings *>(ptr->data);
 
-  if (value != settings->source) {
-    settings->source = eFluidFlow_Source(value);
+  if (value != settings.source) {
+    settings.source = eFluidFlow_Source(value);
   }
 }
 
@@ -1207,7 +1211,7 @@ static const EnumPropertyItem *rna_Fluid_flowsource_itemf(bContext * /*C*/,
                                                           PropertyRNA * /*prop*/,
                                                           bool *r_free)
 {
-  FluidFlowSettings *settings = static_cast<FluidFlowSettings *>(ptr->data);
+  const FluidFlowSettings &settings = *static_cast<FluidFlowSettings *>(ptr->data);
 
   EnumPropertyItem *item = nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
@@ -1218,18 +1222,18 @@ static const EnumPropertyItem *rna_Fluid_flowsource_itemf(bContext * /*C*/,
   tmp.icon = ICON_META_CUBE;
   tmp.name = N_("Mesh");
   tmp.description = N_("Emit fluid from mesh surface or volume");
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
-  if (settings->type != FLUID_FLOW_TYPE_LIQUID) {
+  if (settings.type != FLUID_FLOW_TYPE_LIQUID) {
     tmp.value = FLUID_FLOW_SOURCE_PARTICLES;
     tmp.identifier = "PARTICLES";
     tmp.icon = ICON_PARTICLES;
     tmp.name = N_("Particle System");
     tmp.description = N_("Emit smoke from particles");
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -1237,22 +1241,22 @@ static const EnumPropertyItem *rna_Fluid_flowsource_itemf(bContext * /*C*/,
 
 static void rna_Fluid_flowtype_set(PointerRNA *ptr, int value)
 {
-  FluidFlowSettings *settings = static_cast<FluidFlowSettings *>(ptr->data);
+  FluidFlowSettings &settings = *static_cast<FluidFlowSettings *>(ptr->data);
 
-  if (value != settings->type) {
-    eFluidFlow_Type prev_value = settings->type;
-    settings->type = eFluidFlow_Type(value);
+  if (value != settings.type) {
+    eFluidFlow_Type prev_value = settings.type;
+    settings.type = eFluidFlow_Type(value);
 
     /* Force flow source to mesh for liquids.
      * Also use different surface emission. Liquids should by default not emit around surface. */
     if (value == FLUID_FLOW_TYPE_LIQUID) {
       rna_Fluid_flowsource_set(ptr, FLUID_FLOW_SOURCE_MESH);
-      settings->surface_distance = 0.0f;
+      settings.surface_distance = 0.0f;
     }
     /* Use some surface emission when switching to a gas emitter. Gases should by default emit a
      * bit around surface. */
     if (prev_value == FLUID_FLOW_TYPE_LIQUID) {
-      settings->surface_distance = 1.0f;
+      settings.surface_distance = 1.0f;
     }
   }
 }
@@ -1477,14 +1481,14 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "FluidDomainSettings", nullptr);
-  RNA_def_struct_ui_text(srna, "Domain Settings", "Fluid domain settings");
+  RNA_def_struct_ui_text(*srna, "Domain Settings", "Fluid domain settings");
   RNA_def_struct_sdna(srna, "FluidDomainSettings");
   RNA_def_struct_path_func(srna, "rna_FluidDomainSettings_path");
 
   prop = RNA_def_property(srna, "effector_weights", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "EffectorWeights");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Effector Weights", "");
 
   /* object collections */
@@ -1592,20 +1596,20 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "additional_res", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "adapt_res");
-  RNA_def_property_range(prop, 0, 512);
+  RNA_def_property_range(*prop, 0, 512);
   RNA_def_property_ui_text(prop, "Additional", "Maximum number of additional cells");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "adapt_margin", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "adapt_margin");
-  RNA_def_property_range(prop, 2, 24);
+  RNA_def_property_range(*prop, 2, 24);
   RNA_def_property_ui_text(
       prop, "Margin", "Margin added around fluid to minimize boundary interference");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "adapt_threshold", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.002, 6);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.002, 6);
   RNA_def_property_ui_text(prop,
                            "Threshold",
                            "Minimum amount of fluid grid values (smoke density, fuel and heat) a "
@@ -1623,8 +1627,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "resolution_max", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "maxres");
-  RNA_def_property_range(prop, 6, 10000);
-  RNA_def_property_ui_range(prop, 24, 10000, 2, -1);
+  RNA_def_property_range(*prop, 6, 10000);
+  RNA_def_property_ui_range(*prop, 24, 10000, 2, -1);
   RNA_def_property_ui_text(
       prop,
       "Maximum Resolution",
@@ -1666,13 +1670,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "gravity", PROP_FLOAT, PROP_ACCELERATION);
   RNA_def_property_float_sdna(prop, nullptr, "gravity");
   RNA_def_property_array(prop, 3);
-  RNA_def_property_range(prop, -1000.1, 1000.1);
+  RNA_def_property_range(*prop, -1000.1, 1000.1);
   RNA_def_property_ui_text(prop, "Gravity", "Gravity in X, Y and Z direction");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "domain_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, domain_types);
+  RNA_def_property_enum_items(*prop, domain_types);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_Fluid_domaintype_set", nullptr);
   RNA_def_property_ui_text(prop, "Domain Type", "Change domain type of the simulation");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1687,8 +1691,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "alpha", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "alpha");
-  RNA_def_property_range(prop, -5.0, 5.0);
-  RNA_def_property_ui_range(prop, -5.0, 5.0, 0.02, 5);
+  RNA_def_property_range(*prop, -5.0, 5.0);
+  RNA_def_property_ui_range(*prop, -5.0, 5.0, 0.02, 5);
   RNA_def_property_ui_text(
       prop,
       "Buoyancy Density",
@@ -1697,8 +1701,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "beta", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "beta");
-  RNA_def_property_range(prop, -5.0, 5.0);
-  RNA_def_property_ui_range(prop, -5.0, 5.0, 0.02, 5);
+  RNA_def_property_range(*prop, -5.0, 5.0);
+  RNA_def_property_ui_range(*prop, -5.0, 5.0, 0.02, 5);
   RNA_def_property_ui_text(
       prop,
       "Buoyancy Heat",
@@ -1707,8 +1711,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "dissolve_speed", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "diss_speed");
-  RNA_def_property_range(prop, 1.0, 10000.0);
-  RNA_def_property_ui_range(prop, 1.0, 10000.0, 1, -1);
+  RNA_def_property_range(*prop, 1.0, 10000.0);
+  RNA_def_property_ui_range(*prop, 1.0, 10000.0, 1, -1);
   RNA_def_property_ui_text(
       prop,
       "Dissolve Speed",
@@ -1717,12 +1721,12 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "vorticity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vorticity");
-  RNA_def_property_range(prop, 0.0, 4.0);
+  RNA_def_property_range(*prop, 0.0, 4.0);
   RNA_def_property_ui_text(prop, "Vorticity", "Amount of turbulence and rotation in smoke");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "highres_sampling", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, smoke_highres_sampling_items);
+  RNA_def_property_enum_items(*prop, smoke_highres_sampling_items);
   RNA_def_property_ui_text(prop, "Emitter", "Method for sampling the high resolution flow");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
@@ -1742,27 +1746,27 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   /* flame options */
 
   prop = RNA_def_property(srna, "burning_rate", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01, 4.0);
-  RNA_def_property_ui_range(prop, 0.01, 2.0, 1.0, 5);
+  RNA_def_property_range(*prop, 0.01, 4.0);
+  RNA_def_property_ui_range(*prop, 0.01, 2.0, 1.0, 5);
   RNA_def_property_ui_text(
       prop, "Speed", "Speed of the burning reaction (higher value results in smaller flames)");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "flame_smoke", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 8.0);
-  RNA_def_property_ui_range(prop, 0.0, 4.0, 1.0, 5);
+  RNA_def_property_range(*prop, 0.0, 8.0);
+  RNA_def_property_ui_range(*prop, 0.0, 4.0, 1.0, 5);
   RNA_def_property_ui_text(prop, "Smoke", "Amount of smoke created by burning fuel");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "flame_vorticity", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 2.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1.0, 5);
+  RNA_def_property_range(*prop, 0.0, 2.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1.0, 5);
   RNA_def_property_ui_text(prop, "Vorticity", "Additional vorticity for the flames");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "flame_ignition", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.5, 5.0);
-  RNA_def_property_ui_range(prop, 0.5, 2.5, 1.0, 5);
+  RNA_def_property_range(*prop, 0.5, 5.0);
+  RNA_def_property_ui_range(*prop, 0.5, 2.5, 1.0, 5);
   RNA_def_property_ui_text(
       prop,
       "Minimum",
@@ -1770,8 +1774,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "flame_max_temp", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 1.0, 10.0);
-  RNA_def_property_ui_range(prop, 1.0, 5.0, 1.0, 5);
+  RNA_def_property_range(*prop, 1.0, 10.0);
+  RNA_def_property_ui_range(*prop, 1.0, 5.0, 1.0, 5);
   RNA_def_property_ui_text(
       prop,
       "Maximum",
@@ -1787,29 +1791,29 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "noise_strength", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "noise_strength");
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 10.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10.0, 1, 2);
   RNA_def_property_ui_text(prop, "Strength", "Strength of noise");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_noisecache_reset");
 
   prop = RNA_def_property(srna, "noise_pos_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "noise_pos_scale");
-  RNA_def_property_range(prop, 0.0001, 10.0);
+  RNA_def_property_range(*prop, 0.0001, 10.0);
   RNA_def_property_ui_text(
       prop, "Scale", "Scale of noise (higher value results in larger vortices)");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_noisecache_reset");
 
   prop = RNA_def_property(srna, "noise_time_anim", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "noise_time_anim");
-  RNA_def_property_range(prop, 0.0001, 10.0);
+  RNA_def_property_range(*prop, 0.0001, 10.0);
   RNA_def_property_ui_text(prop, "Time", "Animation time of noise");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_noisecache_reset");
 
   prop = RNA_def_property(srna, "noise_scale", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "noise_scale");
-  RNA_def_property_range(prop, 1, 100);
-  RNA_def_property_ui_range(prop, 1, 10, 1, -1);
+  RNA_def_property_range(*prop, 1, 100);
+  RNA_def_property_ui_range(*prop, 1, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Noise Scale",
                            "The noise simulation is scaled up by this factor (compared to the "
@@ -1827,13 +1831,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "simulation_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "simulation_method");
-  RNA_def_property_enum_items(prop, simulation_methods);
+  RNA_def_property_enum_items(*prop, simulation_methods);
   RNA_def_property_ui_text(prop, "Simulation Method", "Change the underlying simulation method");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_domain_data_reset");
 
   prop = RNA_def_property(srna, "flip_ratio", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_ui_text(
       prop,
       "FLIP Ratio",
@@ -1842,20 +1846,20 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "particle_randomness", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(prop, "Randomness", "Randomness factor for particle sampling");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "particle_number", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 1, 5);
+  RNA_def_property_range(*prop, 1, 5);
   RNA_def_property_ui_text(
       prop, "Number", "Particle number factor (higher value results in more particles)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "particle_min", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "particle_minimum");
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop,
                            "Minimum",
                            "Minimum number of particles per cell (ensures that each cell has at "
@@ -1864,7 +1868,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "particle_max", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "particle_maximum");
-  RNA_def_property_range(prop, 0, 1000);
+  RNA_def_property_range(*prop, 0, 1000);
   RNA_def_property_ui_text(prop,
                            "Maximum",
                            "Maximum number of particles per cell (ensures that each cell has at "
@@ -1872,7 +1876,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "particle_radius", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(prop,
                            "Radius",
                            "Particle radius factor. Increase this value if the simulation appears "
@@ -1880,7 +1884,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "particle_band_width", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1000.0);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
   RNA_def_property_ui_text(
       prop,
       "Width",
@@ -1903,8 +1907,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "fractions_threshold", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.001, 1.0);
-  RNA_def_property_ui_range(prop, 0.01, 1.0, 0.05, -1);
+  RNA_def_property_range(*prop, 0.001, 1.0);
+  RNA_def_property_ui_range(*prop, 0.01, 1.0, 0.05, -1);
   RNA_def_property_ui_text(prop,
                            "Obstacle Threshold",
                            "Determines how much fluid is allowed in an obstacle cell "
@@ -1913,8 +1917,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "fractions_distance", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, -5.0, 5.0);
-  RNA_def_property_ui_range(prop, 0.01, 5.0, 0.1, -1);
+  RNA_def_property_range(*prop, -5.0, 5.0);
+  RNA_def_property_ui_range(*prop, 0.01, 5.0, 0.1, -1);
   RNA_def_property_ui_text(prop,
                            "Obstacle Distance",
                            "Determines how far apart fluid and obstacle are (higher values will "
@@ -1924,7 +1928,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sys_particle_maximum", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "sys_particle_maximum");
-  RNA_def_property_range(prop, 0, INT_MAX);
+  RNA_def_property_range(*prop, 0, INT_MAX);
   RNA_def_property_ui_text(
       prop,
       "System Maximum",
@@ -1940,13 +1944,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "viscosity_value", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 5.0, 1.0, 3);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 5.0, 1.0, 3);
   RNA_def_property_ui_text(prop,
                            "Strength",
                            "Viscosity of liquid (higher values result in more viscous fluids, a "
                            "value of 0 will still apply some viscosity)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   /* Diffusion options. */
@@ -1959,7 +1963,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "surface_tension", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 100.0);
+  RNA_def_property_range(*prop, 0.0, 100.0);
   RNA_def_property_ui_text(
       prop,
       "Tension",
@@ -1968,7 +1972,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "viscosity_base", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "viscosity_base");
-  RNA_def_property_range(prop, 0, 10);
+  RNA_def_property_range(*prop, 0, 10);
   RNA_def_property_ui_text(
       prop,
       "Viscosity Base",
@@ -1977,7 +1981,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "viscosity_exponent", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "viscosity_exponent");
-  RNA_def_property_range(prop, 0, 10);
+  RNA_def_property_range(*prop, 0, 10);
   RNA_def_property_ui_text(
       prop,
       "Viscosity Exponent",
@@ -1988,7 +1992,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   /* Mesh options. */
 
   prop = RNA_def_property(srna, "mesh_concave_upper", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(
       prop,
       "Upper Concavity",
@@ -1996,7 +2000,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_meshcache_reset");
 
   prop = RNA_def_property(srna, "mesh_concave_lower", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(
       prop,
       "Lower Concavity",
@@ -2004,19 +2008,19 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_meshcache_reset");
 
   prop = RNA_def_property(srna, "mesh_smoothen_pos", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop, "Smoothen Pos", "Positive mesh smoothening");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_meshcache_reset");
 
   prop = RNA_def_property(srna, "mesh_smoothen_neg", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 100);
+  RNA_def_property_range(*prop, 0, 100);
   RNA_def_property_ui_text(prop, "Smoothen Neg", "Negative mesh smoothening");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_meshcache_reset");
 
   prop = RNA_def_property(srna, "mesh_scale", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "mesh_scale");
-  RNA_def_property_range(prop, 1, 100);
-  RNA_def_property_ui_range(prop, 1, 10, 1, -1);
+  RNA_def_property_range(*prop, 1, 100);
+  RNA_def_property_ui_range(*prop, 1, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Mesh scale",
                            "The mesh simulation is scaled up by this factor (compared to the base "
@@ -2027,7 +2031,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mesh_generator", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mesh_generator");
-  RNA_def_property_enum_items(prop, fluid_mesh_quality_items);
+  RNA_def_property_enum_items(*prop, fluid_mesh_quality_items);
   RNA_def_property_ui_text(prop, "Mesh generator", "Which particle level set generator to use");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Fluid_update");
 
@@ -2047,7 +2051,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_meshcache_reset");
 
   prop = RNA_def_property(srna, "mesh_particle_radius", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(prop,
                            "Radius",
                            "Particle radius factor (higher value results in larger (meshed) "
@@ -2058,8 +2062,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_min_wavecrest", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_min_wc");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 1000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1000.0, 100.0, 3);
   RNA_def_property_ui_text(prop,
                            "Minimum Wave Crest Potential",
                            "Lower clamping threshold for marking fluid cells as wave crests "
@@ -2068,8 +2072,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_max_wavecrest", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_max_wc");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 1000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1000.0, 100.0, 3);
   RNA_def_property_ui_text(prop,
                            "Maximum Wave Crest Potential",
                            "Upper clamping threshold for marking fluid cells as wave crests "
@@ -2078,8 +2082,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_min_trappedair", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_min_ta");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 10000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10000.0, 100.0, 3);
   RNA_def_property_ui_text(prop,
                            "Minimum Trapped Air Potential",
                            "Lower clamping threshold for marking fluid cells where air is trapped "
@@ -2088,8 +2092,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_max_trappedair", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_max_ta");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 1000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1000.0, 100.0, 3);
   RNA_def_property_ui_text(prop,
                            "Maximum Trapped Air Potential",
                            "Upper clamping threshold for marking fluid cells where air is trapped "
@@ -2098,8 +2102,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_min_energy", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_min_k");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 1000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1000.0, 100.0, 3);
   RNA_def_property_ui_text(
       prop,
       "Minimum Kinetic Energy Potential",
@@ -2109,8 +2113,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_max_energy", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_tau_max_k");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 1000.0, 100.0, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1000.0, 100.0, 3);
   RNA_def_property_ui_text(
       prop,
       "Maximum Kinetic Energy Potential",
@@ -2120,8 +2124,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_sampling_wavecrest", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "sndparticle_k_wc");
-  RNA_def_property_range(prop, 0, 10000);
-  RNA_def_property_ui_range(prop, 0, 10000, 1.0, -1);
+  RNA_def_property_range(*prop, 0, 10000);
+  RNA_def_property_ui_range(*prop, 0, 10000, 1.0, -1);
   RNA_def_property_ui_text(prop,
                            "Wave Crest Sampling",
                            "Maximum number of particles generated per wave crest cell per frame");
@@ -2129,8 +2133,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_sampling_trappedair", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "sndparticle_k_ta");
-  RNA_def_property_range(prop, 0, 10000);
-  RNA_def_property_ui_range(prop, 0, 10000, 1.0, -1);
+  RNA_def_property_range(*prop, 0, 10000);
+  RNA_def_property_ui_range(*prop, 0, 10000, 1.0, -1);
   RNA_def_property_ui_text(prop,
                            "Trapped Air Sampling",
                            "Maximum number of particles generated per trapped air cell per frame");
@@ -2138,8 +2142,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_bubble_buoyancy", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_k_b");
-  RNA_def_property_range(prop, 0.0, 100.0);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 10.0, 2);
+  RNA_def_property_range(*prop, 0.0, 100.0);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 10.0, 2);
   RNA_def_property_ui_text(prop,
                            "Bubble Buoyancy",
                            "Amount of buoyancy force that rises bubbles (high value results in "
@@ -2148,8 +2152,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_bubble_drag", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_k_d");
-  RNA_def_property_range(prop, 0.0, 100.0);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 10.0, 2);
+  RNA_def_property_range(*prop, 0.0, 100.0);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 10.0, 2);
   RNA_def_property_ui_text(prop,
                            "Bubble Drag",
                            "Amount of drag force that moves bubbles along with the fluid (high "
@@ -2158,28 +2162,28 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_life_min", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_l_min");
-  RNA_def_property_range(prop, 0.0, 10000.0);
-  RNA_def_property_ui_range(prop, 0.0, 10000.0, 100.0, 1);
+  RNA_def_property_range(*prop, 0.0, 10000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10000.0, 100.0, 1);
   RNA_def_property_ui_text(prop, "Minimum Lifetime", "Lowest possible particle lifetime");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_particlescache_reset");
 
   prop = RNA_def_property(srna, "sndparticle_life_max", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "sndparticle_l_max");
-  RNA_def_property_range(prop, 0.0, 10000.0);
-  RNA_def_property_ui_range(prop, 0.0, 10000.0, 100.0, 1);
+  RNA_def_property_range(*prop, 0.0, 10000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10000.0, 100.0, 1);
   RNA_def_property_ui_text(prop, "Maximum Lifetime", "Highest possible particle lifetime");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_particlescache_reset");
 
   prop = RNA_def_property(srna, "sndparticle_boundary", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "sndparticle_boundary");
-  RNA_def_property_enum_items(prop, sndparticle_boundary_items);
+  RNA_def_property_enum_items(*prop, sndparticle_boundary_items);
   RNA_def_property_ui_text(
       prop, "Particles in Boundary", "How particles that left the domain are treated");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_particlescache_reset");
 
   prop = RNA_def_property(srna, "sndparticle_combined_export", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "sndparticle_combined_export");
-  RNA_def_property_enum_items(prop, sndparticle_combined_export_items);
+  RNA_def_property_enum_items(*prop, sndparticle_combined_export_items);
   RNA_def_property_ui_text(
       prop,
       "Combined Export",
@@ -2188,8 +2192,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_potential_radius", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "sndparticle_potential_radius");
-  RNA_def_property_range(prop, 1, 4);
-  RNA_def_property_ui_range(prop, 1, 4, 1, -1);
+  RNA_def_property_range(*prop, 1, 4);
+  RNA_def_property_ui_range(*prop, 1, 4, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Potential Radius",
                            "Radius to compute potential for each cell (higher values are slower "
@@ -2198,8 +2202,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sndparticle_update_radius", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "sndparticle_update_radius");
-  RNA_def_property_range(prop, 1, 4);
-  RNA_def_property_ui_range(prop, 1, 4, 1, -1);
+  RNA_def_property_range(*prop, 1, 4);
+  RNA_def_property_ui_range(*prop, 1, 4, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Update Radius",
                            "Radius to compute position update for each particle (higher values "
@@ -2208,8 +2212,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "particle_scale", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "particle_scale");
-  RNA_def_property_range(prop, 1, 100);
-  RNA_def_property_ui_range(prop, 1, 10, 1, -1);
+  RNA_def_property_range(*prop, 1, 100);
+  RNA_def_property_ui_range(*prop, 1, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Particle scale",
                            "The particle simulation is scaled up by this factor (compared to the "
@@ -2245,19 +2249,19 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "guide_alpha", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "guide_alpha");
-  RNA_def_property_range(prop, 1.0, 100.0);
+  RNA_def_property_range(*prop, 1.0, 100.0);
   RNA_def_property_ui_text(prop, "Weight", "Guiding weight (higher value results in greater lag)");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "guide_beta", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "guide_beta");
-  RNA_def_property_range(prop, 1, 50);
+  RNA_def_property_range(*prop, 1, 50);
   RNA_def_property_ui_text(prop, "Size", "Guiding size (higher value results in larger vortices)");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "guide_vel_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "guide_vel_factor");
-  RNA_def_property_range(prop, 0.0, 100.0);
+  RNA_def_property_range(*prop, 0.0, 100.0);
   RNA_def_property_ui_text(
       prop,
       "Velocity Factor",
@@ -2266,7 +2270,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "guide_source", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "guide_source");
-  RNA_def_property_enum_items(prop, fluid_guide_source_items);
+  RNA_def_property_enum_items(*prop, fluid_guide_source_items);
   RNA_def_property_ui_text(prop, "Guiding source", "Choose where to get guiding velocities from");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Fluid_update");
 
@@ -2291,7 +2295,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_frame_start", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "cache_frame_start");
-  RNA_def_property_range(prop, -MAXFRAME, MAXFRAME);
+  RNA_def_property_range(*prop, -MAXFRAME, MAXFRAME);
   RNA_def_property_int_funcs(prop, nullptr, "rna_Fluid_cache_startframe_set", nullptr);
   RNA_def_property_ui_text(
       prop, "Start", "Frame on which the simulation starts (first frame baked)");
@@ -2299,14 +2303,14 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_frame_end", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "cache_frame_end");
-  RNA_def_property_range(prop, -MAXFRAME, MAXFRAME);
+  RNA_def_property_range(*prop, -MAXFRAME, MAXFRAME);
   RNA_def_property_int_funcs(prop, nullptr, "rna_Fluid_cache_endframe_set", nullptr);
   RNA_def_property_ui_text(prop, "End", "Frame on which the simulation stops (last frame baked)");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 
   prop = RNA_def_property(srna, "cache_frame_offset", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "cache_frame_offset");
-  RNA_def_property_range(prop, -MAXFRAME, MAXFRAME);
+  RNA_def_property_range(*prop, -MAXFRAME, MAXFRAME);
   RNA_def_property_ui_text(
       prop,
       "Offset",
@@ -2331,7 +2335,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_mesh_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "cache_mesh_format");
-  RNA_def_property_enum_items(prop, cache_file_type_items);
+  RNA_def_property_enum_items(*prop, cache_file_type_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_Fluid_cachetype_mesh_set", "rna_Fluid_cachetype_mesh_itemf");
   RNA_def_property_ui_text(
@@ -2341,7 +2345,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_data_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "cache_data_format");
-  RNA_def_property_enum_items(prop, cache_file_type_items);
+  RNA_def_property_enum_items(*prop, cache_file_type_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_Fluid_cachetype_data_set", "rna_Fluid_cachetype_volume_itemf");
   RNA_def_property_ui_text(
@@ -2351,7 +2355,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_particle_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "cache_particle_format");
-  RNA_def_property_enum_items(prop, cache_file_type_items);
+  RNA_def_property_enum_items(*prop, cache_file_type_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_Fluid_cachetype_particle_set", "rna_Fluid_cachetype_particle_itemf");
   RNA_def_property_ui_text(
@@ -2361,7 +2365,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_noise_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "cache_noise_format");
-  RNA_def_property_enum_items(prop, cache_file_type_items);
+  RNA_def_property_enum_items(*prop, cache_file_type_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_Fluid_cachetype_noise_set", "rna_Fluid_cachetype_volume_itemf");
   RNA_def_property_ui_text(
@@ -2371,7 +2375,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cache_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "cache_type");
-  RNA_def_property_enum_items(prop, cache_types);
+  RNA_def_property_enum_items(*prop, cache_types);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_Fluid_cachetype_set", nullptr);
   RNA_def_property_ui_text(prop, "Type", "Change the cache type of the simulation");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -2389,7 +2393,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "cache_directory", PROP_STRING, PROP_DIRPATH);
-  RNA_def_property_string_maxlength(prop, FILE_MAX);
+  RNA_def_property_string_maxlength(*prop, FILE_MAX);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_Fluid_cache_directory_set");
   RNA_def_property_string_sdna(prop, nullptr, "cache_directory");
   RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
@@ -2458,13 +2462,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "openvdb_cache_compress_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "openvdb_compression");
-  RNA_def_property_enum_items(prop, prop_compression_items);
+  RNA_def_property_enum_items(*prop, prop_compression_items);
   RNA_def_property_ui_text(prop, "Compression", "Compression method to be used");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_domain_data_reset");
 
   prop = RNA_def_property(srna, "openvdb_data_depth", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "openvdb_data_depth");
-  RNA_def_property_enum_items(prop, fluid_data_depth_items);
+  RNA_def_property_enum_items(*prop, fluid_data_depth_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Fluid_data_depth_itemf");
   RNA_def_property_ui_text(
       prop,
@@ -2476,7 +2480,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "time_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "time_scale");
-  RNA_def_property_range(prop, 0.0001, 10.0);
+  RNA_def_property_range(*prop, 0.0001, 10.0);
   RNA_def_property_ui_text(prop, "Time Scale", "Adjust simulation speed");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
@@ -2490,7 +2494,7 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cfl_condition", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "cfl_condition");
-  RNA_def_property_range(prop, 0.0, 10.0);
+  RNA_def_property_range(*prop, 0.0, 10.0);
   RNA_def_property_ui_text(prop,
                            "CFL",
                            "Maximal velocity per cell (greater CFL numbers will minimize the "
@@ -2499,16 +2503,16 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "timesteps_min", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "timesteps_minimum");
-  RNA_def_property_range(prop, 1, 100);
-  RNA_def_property_ui_range(prop, 0, 100, 1, -1);
+  RNA_def_property_range(*prop, 1, 100);
+  RNA_def_property_ui_range(*prop, 0, 100, 1, -1);
   RNA_def_property_ui_text(
       prop, "Minimum", "Minimum number of simulation steps to perform for one frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
 
   prop = RNA_def_property(srna, "timesteps_max", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "timesteps_maximum");
-  RNA_def_property_range(prop, 1, 100);
-  RNA_def_property_ui_range(prop, 0, 100, 1, -1);
+  RNA_def_property_range(*prop, 1, 100);
+  RNA_def_property_ui_range(*prop, 0, 100, 1, -1);
   RNA_def_property_ui_text(
       prop, "Maximum", "Maximum number of simulation steps to perform for one frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_datacache_reset");
@@ -2522,35 +2526,35 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "slice_axis", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "slice_axis");
-  RNA_def_property_enum_items(prop, axis_slice_position_items);
+  RNA_def_property_enum_items(*prop, axis_slice_position_items);
   RNA_def_property_ui_text(prop, "Axis", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "slice_per_voxel", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "slice_per_voxel");
-  RNA_def_property_range(prop, 0.0, 100.0);
-  RNA_def_property_ui_range(prop, 0.0, 5.0, 0.1, 1);
+  RNA_def_property_range(*prop, 0.0, 100.0);
+  RNA_def_property_ui_range(*prop, 0.0, 5.0, 0.1, 1);
   RNA_def_property_ui_text(
       prop, "Slice Per Voxel", "How many slices per voxel should be generated");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "slice_depth", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "slice_depth");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.1, 3);
   RNA_def_property_ui_text(prop, "Position", "Position of the slice");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "display_thickness", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "display_thickness");
-  RNA_def_property_range(prop, 0.001, 1000.0);
-  RNA_def_property_ui_range(prop, 0.1, 100.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.001, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.1, 100.0, 0.1, 3);
   RNA_def_property_ui_text(prop, "Thickness", "Thickness of smoke display in the viewport");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
 
   prop = RNA_def_property(srna, "display_interpolation", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "interp_method");
-  RNA_def_property_enum_items(prop, interp_method_item);
+  RNA_def_property_enum_items(*prop, interp_method_item);
   RNA_def_property_ui_text(
       prop, "Interpolation", "Interpolation method to use for smoke/fire volumes in solid mode");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
@@ -2567,13 +2571,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "vector_display_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "vector_draw_type");
-  RNA_def_property_enum_items(prop, vector_draw_items);
+  RNA_def_property_enum_items(*prop, vector_draw_items);
   RNA_def_property_ui_text(prop, "Display Type", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "vector_field", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "vector_field");
-  RNA_def_property_enum_items(prop, vector_field_items);
+  RNA_def_property_enum_items(*prop, vector_field_items);
   RNA_def_property_ui_text(prop, "Field", "Vector field to be represented by the display vectors");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
@@ -2599,8 +2603,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "vector_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vector_scale");
-  RNA_def_property_range(prop, 0.0, 1000.0);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0, 1000.0);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 0.1, 3);
   RNA_def_property_ui_text(prop, "Scale", "Multiplier for scaling the vectors");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
@@ -2623,15 +2627,15 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "color_ramp_field", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "coba_field");
-  RNA_def_property_enum_items(prop, coba_field_items);
+  RNA_def_property_enum_items(*prop, coba_field_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_Fluid_cobafield_itemf");
   RNA_def_property_ui_text(prop, "Field", "Simulation field to color map");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "color_ramp_field_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "grid_scale");
-  RNA_def_property_range(prop, 0.001, 100000.0);
-  RNA_def_property_ui_range(prop, 0.001, 1000.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.001, 100000.0);
+  RNA_def_property_ui_range(*prop, 0.001, 1000.0, 0.1, 3);
   RNA_def_property_ui_text(
       prop, "Scale", "Multiplier for scaling the selected field to color map");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
@@ -2644,8 +2648,8 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "clipping", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clipping");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 6);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.1, 6);
   RNA_def_property_ui_text(
       prop,
       "Clipping",
@@ -2654,22 +2658,22 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "gridlines_color_field", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "gridlines_color_field");
-  RNA_def_property_enum_items(prop, gridlines_color_field_items);
+  RNA_def_property_enum_items(*prop, gridlines_color_field_items);
   RNA_def_property_ui_text(
       prop, "Color Gridlines", "Simulation field to color map onto gridlines");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "gridlines_lower_bound", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "gridlines_lower_bound");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 0.1, 6);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 0.1, 6);
   RNA_def_property_ui_text(prop, "Lower Bound", "Lower bound of the highlighting range");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
 
   prop = RNA_def_property(srna, "gridlines_upper_bound", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "gridlines_upper_bound");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 0.1, 6);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 0.1, 6);
   RNA_def_property_ui_text(prop, "Upper Bound", "Upper bound of the highlighting range");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
 
@@ -2681,13 +2685,13 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "gridlines_cell_filter", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "gridlines_cell_filter");
-  RNA_def_property_enum_items(prop, gridlines_cell_filter_items);
+  RNA_def_property_enum_items(*prop, gridlines_cell_filter_items);
   RNA_def_property_ui_text(prop, "Cell Type", "Cell type to be highlighted");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   prop = RNA_def_property(srna, "velocity_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "velocity_scale");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_ui_text(prop, "Velocity Scale", "Factor to control the amount of motion blur");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_update");
 }
@@ -2733,14 +2737,14 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "FluidFlowSettings", nullptr);
-  RNA_def_struct_ui_text(srna, "Flow Settings", "Fluid flow settings");
+  RNA_def_struct_ui_text(*srna, "Flow Settings", "Fluid flow settings");
   RNA_def_struct_sdna(srna, "FluidFlowSettings");
   RNA_def_struct_path_func(srna, "rna_FluidFlowSettings_path");
 
   prop = RNA_def_property(srna, "density", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "density");
-  RNA_def_property_range(prop, 0.0, 10);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1.0, 4);
+  RNA_def_property_range(*prop, 0.0, 10);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1.0, 4);
   RNA_def_property_ui_text(prop, "Density", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
@@ -2751,15 +2755,15 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "fuel_amount", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10);
-  RNA_def_property_ui_range(prop, 0.0, 5.0, 1.0, 4);
+  RNA_def_property_range(*prop, 0.0, 10);
+  RNA_def_property_ui_range(*prop, 0.0, 5.0, 1.0, 4);
   RNA_def_property_ui_text(prop, "Flame Rate", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "temperature", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "temperature");
-  RNA_def_property_range(prop, -10, 10);
-  RNA_def_property_ui_range(prop, -10, 10, 1, 1);
+  RNA_def_property_range(*prop, -10, 10);
+  RNA_def_property_ui_range(*prop, -10, 10, 1, 1);
   RNA_def_property_ui_text(
       prop, "Temperature Difference", "Temperature difference to ambient temperature");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
@@ -2773,20 +2777,20 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "flow_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, flow_type_items);
+  RNA_def_property_enum_items(*prop, flow_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_Fluid_flowtype_set", nullptr);
   RNA_def_property_ui_text(prop, "Flow Type", "Change type of fluid in the simulation");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "flow_behavior", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "behavior");
-  RNA_def_property_enum_items(prop, flow_behavior_items);
+  RNA_def_property_enum_items(*prop, flow_behavior_items);
   RNA_def_property_ui_text(prop, "Flow Behavior", "Change flow behavior in the simulation");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "flow_source", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "source");
-  RNA_def_property_enum_items(prop, flow_sources);
+  RNA_def_property_enum_items(*prop, flow_sources);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_Fluid_flowsource_set", "rna_Fluid_flowsource_itemf");
   RNA_def_property_ui_text(prop, "Source", "Change how fluid is emitted");
@@ -2807,8 +2811,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "velocity_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vel_multi");
-  RNA_def_property_range(prop, -100.0, 100.0);
-  RNA_def_property_ui_range(prop, -2.0, 2.0, 0.05, 5);
+  RNA_def_property_range(*prop, -100.0, 100.0);
+  RNA_def_property_ui_range(*prop, -2.0, 2.0, 0.05, 5);
   RNA_def_property_ui_text(prop,
                            "Source",
                            "Multiplier of source velocity passed to fluid (source velocity is "
@@ -2817,22 +2821,22 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "velocity_normal", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vel_normal");
-  RNA_def_property_range(prop, -100.0, 100.0);
-  RNA_def_property_ui_range(prop, -2.0, 2.0, 0.05, 5);
+  RNA_def_property_range(*prop, -100.0, 100.0);
+  RNA_def_property_ui_range(*prop, -2.0, 2.0, 0.05, 5);
   RNA_def_property_ui_text(prop, "Normal", "Amount of normal directional velocity");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "velocity_random", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vel_random");
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 2.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 2.0, 0.05, 5);
   RNA_def_property_ui_text(prop, "Random", "Amount of random velocity");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "velocity_coord", PROP_FLOAT, PROP_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "vel_coord");
   RNA_def_property_array(prop, 3);
-  RNA_def_property_range(prop, -1000.1, 1000.1);
+  RNA_def_property_range(*prop, -1000.1, 1000.1);
   RNA_def_property_ui_text(
       prop,
       "Initial",
@@ -2840,8 +2844,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "volume_density", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.05, 5);
   RNA_def_property_ui_text(prop,
                            "Volume Emission",
                            "Controls fluid emission from within the mesh (higher value results in "
@@ -2849,8 +2853,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "surface_distance", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 10.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10.0, 0.05, 5);
   RNA_def_property_ui_text(
       prop,
       "Surface Emission",
@@ -2869,8 +2873,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "particle_size", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.1, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.5, 5.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.1, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.5, 5.0, 0.05, 5);
   RNA_def_property_ui_text(prop, "Size", "Particle size in simulation cells");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
@@ -2886,8 +2890,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "subframes", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 200);
-  RNA_def_property_ui_range(prop, 0, 10, 1, -1);
+  RNA_def_property_range(*prop, 0, 200);
+  RNA_def_property_ui_range(*prop, 0, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Subframes",
                            "Number of additional samples to take between frames to improve "
@@ -2910,8 +2914,8 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "texture_map_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "texture_type");
-  RNA_def_property_enum_items(prop, flow_texture_types);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXTURE);
+  RNA_def_property_enum_items(*prop, flow_texture_types);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXTURE);
   RNA_def_property_ui_text(prop, "Mapping", "Texture mapping type");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
@@ -2927,14 +2931,14 @@ static void rna_def_fluid_flow_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "texture_size", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01, 10.0);
-  RNA_def_property_ui_range(prop, 0.1, 5.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.01, 10.0);
+  RNA_def_property_ui_range(*prop, 0.1, 5.0, 0.05, 5);
   RNA_def_property_ui_text(prop, "Size", "Size of texture mapping");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 
   prop = RNA_def_property(srna, "texture_offset", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 200.0);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.0, 200.0);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 0.05, 5);
   RNA_def_property_ui_text(prop, "Offset", "Z-offset of texture mapping");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_flow_reset");
 }
@@ -2978,19 +2982,19 @@ static void rna_def_fluid_effector_settings(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "FluidEffectorSettings", nullptr);
-  RNA_def_struct_ui_text(srna, "Effector Settings", "Smoke collision settings");
+  RNA_def_struct_ui_text(*srna, "Effector Settings", "Smoke collision settings");
   RNA_def_struct_sdna(srna, "FluidEffectorSettings");
   RNA_def_struct_path_func(srna, "rna_FluidEffectorSettings_path");
 
   prop = RNA_def_property(srna, "effector_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, effector_type_items);
+  RNA_def_property_enum_items(*prop, effector_type_items);
   RNA_def_property_ui_text(prop, "Effector Type", "Change type of effector in the simulation");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_effector_reset");
 
   prop = RNA_def_property(srna, "surface_distance", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 10.0, 0.05, 5);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10.0, 0.05, 5);
   RNA_def_property_ui_text(
       prop, "Surface", "Additional distance around mesh surface to consider as effector");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_effector_reset");
@@ -3002,13 +3006,13 @@ static void rna_def_fluid_effector_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "velocity_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "vel_multi");
-  RNA_def_property_range(prop, -100.0, 100.0);
+  RNA_def_property_range(*prop, -100.0, 100.0);
   RNA_def_property_ui_text(prop, "Source", "Multiplier of obstacle velocity");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_effector_reset");
 
   prop = RNA_def_property(srna, "guide_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "guide_mode");
-  RNA_def_property_enum_items(prop, fluid_guide_mode_items);
+  RNA_def_property_enum_items(*prop, fluid_guide_mode_items);
   RNA_def_property_ui_text(prop, "Guiding mode", "How to create guiding velocities");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Fluid_effector_reset");
 
@@ -3018,8 +3022,8 @@ static void rna_def_fluid_effector_settings(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Fluid_effector_reset");
 
   prop = RNA_def_property(srna, "subframes", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 0, 200);
-  RNA_def_property_ui_range(prop, 0, 10, 1, -1);
+  RNA_def_property_range(*prop, 0, 200);
+  RNA_def_property_ui_range(*prop, 0, 10, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Subframes",
                            "Number of additional samples to take between frames to improve "

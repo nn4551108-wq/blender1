@@ -35,12 +35,12 @@ namespace ed::greasepencil {
 
 static wmOperatorStatus grease_pencil_material_reveal_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  for (const int i : IndexRange(object->totcol)) {
-    if (Material *ma = BKE_gpencil_material(object, i + 1)) {
+  for (const int i : IndexRange(object.totcol)) {
+    if (Material *ma = BKE_gpencil_material(&object, i + 1)) {
       MaterialGPencilStyle &gp_style = *ma->gp_style;
       gp_style.flag &= ~GP_MATERIAL_HIDE;
       DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -50,7 +50,7 @@ static wmOperatorStatus grease_pencil_material_reveal_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -78,21 +78,21 @@ static void GREASE_PENCIL_OT_material_reveal(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_material_hide_exec(bContext *C, wmOperator *op)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const bool invert = RNA_boolean_get(op->ptr, "invert");
 
   bool changed = false;
-  const int material_index = object->actcol - 1;
+  const int material_index = object.actcol - 1;
 
-  for (const int i : IndexRange(object->totcol)) {
+  for (const int i : IndexRange(object.totcol)) {
     if (invert && i == material_index) {
       continue;
     }
     if (!invert && i != material_index) {
       continue;
     }
-    if (Material *ma = BKE_object_material_get(object, i + 1)) {
+    if (Material *ma = BKE_object_material_get(&object, i + 1)) {
       MaterialGPencilStyle &gp_style = *ma->gp_style;
       gp_style.flag |= GP_MATERIAL_HIDE;
       DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -102,7 +102,7 @@ static wmOperatorStatus grease_pencil_material_hide_exec(bContext *C, wmOperator
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -134,12 +134,12 @@ static void GREASE_PENCIL_OT_material_hide(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_material_lock_all_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  for (const int i : IndexRange(object->totcol)) {
-    if (Material *ma = BKE_object_material_get(object, i + 1)) {
+  for (const int i : IndexRange(object.totcol)) {
+    if (Material *ma = BKE_object_material_get(&object, i + 1)) {
       MaterialGPencilStyle &gp_style = *ma->gp_style;
       gp_style.flag |= GP_MATERIAL_LOCKED;
       DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -149,7 +149,7 @@ static wmOperatorStatus grease_pencil_material_lock_all_exec(bContext *C, wmOper
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -178,12 +178,12 @@ static void GREASE_PENCIL_OT_material_lock_all(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_material_unlock_all_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  for (const int i : IndexRange(object->totcol)) {
-    if (Material *ma = BKE_object_material_get(object, i + 1)) {
+  for (const int i : IndexRange(object.totcol)) {
+    if (Material *ma = BKE_object_material_get(&object, i + 1)) {
       MaterialGPencilStyle &gp_style = *ma->gp_style;
       gp_style.flag &= ~GP_MATERIAL_LOCKED;
       DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -193,7 +193,7 @@ static wmOperatorStatus grease_pencil_material_unlock_all_exec(bContext *C, wmOp
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -221,13 +221,13 @@ static void GREASE_PENCIL_OT_material_unlock_all(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_material_lock_unused_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  for (const int material_index : IndexRange(object->totcol)) {
+  for (const int material_index : IndexRange(object.totcol)) {
     if (!BKE_object_material_slot_used(object, material_index + 1)) {
-      if (Material *ma = BKE_object_material_get(object, material_index + 1)) {
+      if (Material *ma = BKE_object_material_get(&object, material_index + 1)) {
         MaterialGPencilStyle &gp_style = *ma->gp_style;
         gp_style.flag |= GP_MATERIAL_HIDE | GP_MATERIAL_LOCKED;
         DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -237,7 +237,7 @@ static wmOperatorStatus grease_pencil_material_lock_unused_exec(bContext *C, wmO
   }
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -268,19 +268,19 @@ static wmOperatorStatus grease_pencil_material_lock_unselected_exec(bContext *C,
 {
   using namespace blender::bke;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
   Set<int> materials_used;
 
   for (const MutableDrawingInfo &info : drawings) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return OPERATOR_CANCELLED;
     }
@@ -300,9 +300,9 @@ static wmOperatorStatus grease_pencil_material_lock_unselected_exec(bContext *C,
   /* The material lock must be done outside of the drawing loop to prevent
    * 'retrieve_editable_and_selected_strokes' from returning an incorrect IndexMask.
    */
-  for (const int i : IndexRange(object->totcol)) {
+  for (const int i : IndexRange(object.totcol)) {
     if (!materials_used.contains(i)) {
-      if (Material *ma = BKE_object_material_get(object, i + 1)) {
+      if (Material *ma = BKE_object_material_get(&object, i + 1)) {
         MaterialGPencilStyle &gp_style = *ma->gp_style;
         gp_style.flag |= GP_MATERIAL_LOCKED;
         DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
@@ -313,7 +313,7 @@ static wmOperatorStatus grease_pencil_material_lock_unselected_exec(bContext *C,
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -345,19 +345,19 @@ static wmOperatorStatus grease_pencil_material_copy_to_object_exec(bContext *C, 
 
   Main *bmain = CTX_data_main(C);
   const bool only_active = RNA_boolean_get(op->ptr, "only_active");
-  Object *ob_src = CTX_data_active_object(C);
-  Material *ma_active = BKE_object_material_get(ob_src, ob_src->actcol);
+  Object &ob_src = *CTX_data_active_object(C);
+  const Material *ma_active = BKE_object_material_get(&ob_src, ob_src.actcol);
   if (ma_active == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    if ((ob == ob_src) || (ob->type != OB_GREASE_PENCIL)) {
+    if ((ob == &ob_src) || (ob->type != OB_GREASE_PENCIL)) {
       continue;
     }
     /* Duplicate materials. */
-    for (const int i : IndexRange(ob_src->totcol)) {
-      Material *ma_src = BKE_object_material_get(ob_src, i + 1);
+    for (const int i : IndexRange(ob_src.totcol)) {
+      Material *ma_src = BKE_object_material_get(&ob_src, i + 1);
       if (only_active && ma_src != ma_active) {
         continue;
       }
@@ -373,7 +373,7 @@ static wmOperatorStatus grease_pencil_material_copy_to_object_exec(bContext *C, 
   }
   CTX_DATA_END;
 
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -404,10 +404,10 @@ static void GREASE_PENCIL_OT_material_copy_to_object(wmOperatorType *ot)
 
 static wmOperatorStatus material_isolate_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
-  Material *active_ma = BKE_gpencil_material(ob, ob->actcol);
-  MaterialGPencilStyle *active_material = BKE_gpencil_material_settings(ob, ob->actcol);
+  Object &ob = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
+  const Material *active_ma = BKE_gpencil_material(&ob, ob.actcol);
+  const MaterialGPencilStyle *active_material = BKE_gpencil_material_settings(&ob, ob.actcol);
   MaterialGPencilStyle *gp_style;
 
   eMaterialGPencilStyle_Flag flags = GP_MATERIAL_LOCKED;
@@ -423,9 +423,9 @@ static wmOperatorStatus material_isolate_exec(bContext *C, wmOperator *op)
 
   /* Test whether to isolate or clear all flags */
   Material *ma = nullptr;
-  short *totcol = BKE_object_material_len_p(ob);
-  for (short i = 0; i < *totcol; i++) {
-    ma = BKE_gpencil_material(ob, i + 1);
+  const short &totcol = *BKE_object_material_len_p(ob);
+  for (short i = 0; i < totcol; i++) {
+    ma = BKE_gpencil_material(&ob, i + 1);
     /* Skip if this is the active one */
     if (ELEM(ma, nullptr, active_ma)) {
       continue;
@@ -444,8 +444,8 @@ static wmOperatorStatus material_isolate_exec(bContext *C, wmOperator *op)
   /* Set/Clear flags as appropriate */
   if (isolate) {
     /* Set flags on all "other" colors */
-    for (short i = 0; i < *totcol; i++) {
-      ma = BKE_gpencil_material(ob, i + 1);
+    for (short i = 0; i < totcol; i++) {
+      ma = BKE_gpencil_material(&ob, i + 1);
       if (ma == nullptr) {
         continue;
       }
@@ -459,8 +459,8 @@ static wmOperatorStatus material_isolate_exec(bContext *C, wmOperator *op)
   }
   else {
     /* Clear flags - Restore everything else */
-    for (short i = 0; i < *totcol; i++) {
-      ma = BKE_gpencil_material(ob, i + 1);
+    for (short i = 0; i < totcol; i++) {
+      ma = BKE_gpencil_material(&ob, i + 1);
       if (ma == nullptr) {
         continue;
       }
@@ -471,7 +471,7 @@ static wmOperatorStatus material_isolate_exec(bContext *C, wmOperator *op)
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }

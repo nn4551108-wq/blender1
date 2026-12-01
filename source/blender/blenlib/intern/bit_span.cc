@@ -63,25 +63,25 @@ void MutableBitSpan::reset_all()
   }
 }
 
-void MutableBitSpan::copy_from(const BitSpan other)
+void MutableBitSpan::copy_from(const BitSpan other) const
 {
   BLI_assert(this->size() == other.size());
   copy_from_or(*this, other);
 }
 
-void MutableBitSpan::copy_from(const BoundedBitSpan other)
+void MutableBitSpan::copy_from(const BoundedBitSpan other) const
 {
   BLI_assert(this->size() == other.size());
   copy_from_or(*this, other);
 }
 
-void MutableBoundedBitSpan::copy_from(const BitSpan other)
+void MutableBoundedBitSpan::copy_from(const BitSpan other) const
 {
   BLI_assert(this->size() == other.size());
   copy_from_or(*this, other);
 }
 
-void MutableBoundedBitSpan::copy_from(const BoundedBitSpan other)
+void MutableBoundedBitSpan::copy_from(const BoundedBitSpan other) const
 {
   BLI_assert(this->size() == other.size());
   copy_from_or(*this, other);

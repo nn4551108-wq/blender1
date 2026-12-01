@@ -57,7 +57,7 @@ void extract_face_dot_normals_bmesh(const MeshRenderData &mr, MutableSpan<GPUTyp
   const GPUType invalid_normal = gpu::convert_normal<GPUType>(float3(0));
   threading::parallel_for(IndexRange(mr.faces_num), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      BMFace *face = BM_face_at_index(mr.bm, i);
+      const BMFace *face = BM_face_at_index(*mr.bm, i);
       GPUType value;
       if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
         value = invalid_normal;
@@ -77,7 +77,7 @@ void extract_face_dot_normals_bmesh(const MeshRenderData &mr, MutableSpan<GPUTyp
 gpu::VertBufPtr extract_face_dot_normals(const MeshRenderData &mr, const bool use_hq)
 {
   const GPUVertFormat &format = get_fdots_nor_format(use_hq);
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.faces_num);
   if (use_hq) {
     MutableSpan vbo_data = vbo->data<short4>();

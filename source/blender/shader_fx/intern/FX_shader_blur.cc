@@ -25,15 +25,15 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *fx)
+static void init_data(ShaderFxData &fx)
 {
-  BlurShaderFxData *gpfx = reinterpret_cast<BlurShaderFxData *>(fx);
-  copy_v2_fl(gpfx->radius, 50.0f);
-  gpfx->samples = 8;
-  gpfx->rotation = 0.0f;
+  BlurShaderFxData &gpfx = reinterpret_cast<BlurShaderFxData &>(fx);
+  copy_v2_fl(gpfx.radius, 50.0f);
+  gpfx.samples = 8;
+  gpfx.rotation = 0.0f;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
@@ -42,22 +42,22 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "samples", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "samples", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "use_dof_mode", UI_ITEM_NONE, IFACE_("Use Depth of Field"), ICON_NONE);
+  layout.prop(&ptr, "use_dof_mode", UI_ITEM_NONE, IFACE_("Use Depth of Field"), ICON_NONE);
   ui::Layout &col = layout.column(false);
-  col.active_set(!RNA_boolean_get(ptr, "use_dof_mode"));
-  col.prop(ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.active_set(!RNA_boolean_get(&ptr, "use_dof_mode"));
+  col.prop(&ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   shaderfx_panel_register(region_type, eShaderFxType_Blur, panel_draw);
 }

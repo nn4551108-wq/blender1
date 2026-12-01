@@ -74,7 +74,7 @@ static void set_grease_pencil_color(GeometrySet &geometry_set,
         continue;
       }
 
-      bke::CurvesGeometry &curves = drawing->strokes_for_write();
+      const bke::CurvesGeometry &curves = drawing->strokes_for_write();
       bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
       /* FIXME: The default float value is 0, while the default opacity should be 1. So we have
@@ -132,7 +132,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetGreasePencilColor"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetGreasePencilColor"_ustr);
   ntype.ui_name = "Set Grease Pencil Color";
   ntype.ui_description = "Set color and opacity attributes on Grease Pencil geometry";
   ntype.nclass = NODE_CLASS_GEOMETRY;

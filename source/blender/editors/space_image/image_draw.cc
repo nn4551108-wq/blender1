@@ -57,26 +57,26 @@
 namespace blender {
 
 static void draw_render_info(
-    const bContext *C, Scene *scene, Image *ima, ARegion *region, float zoomx, float zoomy)
+    const bContext &C, const Scene &scene, Image &ima, ARegion *region, float zoomx, float zoomy)
 {
   Render *re = RE_GetSceneRender(scene);
-  Scene *stats_scene = ED_render_job_get_scene(C);
+  const Scene *stats_scene = ED_render_job_get_scene(C);
   if (stats_scene == nullptr) {
-    stats_scene = scene;
+    stats_scene = &scene;
   }
 
   RenderResult *rr = BKE_image_acquire_renderresult(stats_scene, ima);
 
   if (rr && rr->text) {
     float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.25f};
-    ED_region_info_draw(region, rr->text, fill_color, true);
+    ED_region_info_draw(*region, rr->text, fill_color, true);
   }
 
   BKE_image_release_renderresult(stats_scene, ima, rr);
 
   if (re) {
     int total_tiles;
-    const rcti *tiles = RE_engine_get_current_tiles(re, &total_tiles);
+    const rcti *tiles = RE_engine_get_current_tiles(*re, total_tiles);
 
     if (total_tiles) {
       /* find window pixel coordinates of origin */
@@ -96,7 +96,7 @@ static void draw_render_info(
 
       const rcti *tile = tiles;
       for (int i = 0; i < total_tiles; i++, tile++) {
-        immDrawBorderCorners(pos, tile, zoomx, zoomy);
+        immDrawBorderCorners(pos, *tile, zoomx, zoomy);
       }
 
       immUnbindProgram();
@@ -106,8 +106,8 @@ static void draw_render_info(
   }
 }
 
-void ED_image_draw_info(Scene *scene,
-                        ARegion *region,
+void ED_image_draw_info(const Scene *scene,
+                        ARegion &region,
                         bool color_manage,
                         bool use_default_view,
                         int channels,
@@ -121,8 +121,8 @@ void ED_image_draw_info(Scene *scene,
   char str[256];
   int dx = 6;
   /* local coordinate visible rect inside region, to accommodate overlapping ui */
-  const rcti *rect = ED_region_visible_rect(region);
-  const int ymin = rect->ymin;
+  const rcti &rect = ED_region_visible_rect(region);
+  const int ymin = rect.ymin;
   const int dy = ymin + 0.3f * UI_UNIT_Y;
 
 /* text colors */
@@ -146,7 +146,7 @@ void ED_image_draw_info(Scene *scene,
 
   /* noisy, high contrast make impossible to read if lower alpha is used. */
   immUniformColor4ub(0, 0, 0, 190);
-  immRectf(pos, 0, ymin, BLI_rcti_size_x(&region->winrct) + 1, ymin + UI_UNIT_Y);
+  immRectf(pos, 0, ymin, BLI_rcti_size_x(&region.winrct) + 1, ymin + UI_UNIT_Y);
 
   immUnbindProgram();
 
@@ -247,7 +247,7 @@ void ED_image_draw_info(Scene *scene,
                                                     rgba,
                                                     (use_default_view) ? nullptr :
                                                                          &scene->view_settings,
-                                                    &scene->display_settings,
+                                                    scene->display_settings,
                                                     DISPLAY_SPACE_COLOR_INSPECTION);
 
       SNPRINTF_UTF8(str, "  |  Display  R:%-.4f  G:%-.4f  B:%-.4f", rgba[0], rgba[1], rgba[2]);
@@ -287,7 +287,7 @@ void ED_image_draw_info(Scene *scene,
                                                   col,
                                                   (use_default_view) ? nullptr :
                                                                        &scene->view_settings,
-                                                  &scene->display_settings);
+                                                  scene->display_settings);
   }
   else {
     copy_v4_v4(finalcol, col);
@@ -296,11 +296,8 @@ void ED_image_draw_info(Scene *scene,
   GPU_blend(GPU_BLEND_NONE);
   dx += 0.25f * UI_UNIT_X;
 
-  BLI_rcti_init(&color_rect,
-                dx,
-                dx + (1.5f * UI_UNIT_X),
-                ymin + 0.15f * UI_UNIT_Y,
-                ymin + 0.85f * UI_UNIT_Y);
+  BLI_rcti_init(
+      color_rect, dx, dx + (1.5f * UI_UNIT_X), ymin + 0.15f * UI_UNIT_Y, ymin + 0.85f * UI_UNIT_Y);
 
   /* BLF uses immediate mode too, so we must reset our vertex format */
   pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -311,15 +308,15 @@ void ED_image_draw_info(Scene *scene,
     int color_quater_x, color_quater_y;
 
     color_rect_half = color_rect;
-    color_rect_half.xmax = BLI_rcti_cent_x(&color_rect);
+    color_rect_half.xmax = BLI_rcti_cent_x(color_rect);
     /* what color ??? */
     immRectf(pos, color_rect.xmin, color_rect.ymin, color_rect.xmax, color_rect.ymax);
 
     color_rect_half = color_rect;
-    color_rect_half.xmin = BLI_rcti_cent_x(&color_rect);
+    color_rect_half.xmin = BLI_rcti_cent_x(color_rect);
 
-    color_quater_x = BLI_rcti_cent_x(&color_rect_half);
-    color_quater_y = BLI_rcti_cent_y(&color_rect_half);
+    color_quater_x = BLI_rcti_cent_x(color_rect_half);
+    color_quater_y = BLI_rcti_cent_y(color_rect_half);
 
     immUniformColor3ub(UI_ALPHA_CHECKER_DARK, UI_ALPHA_CHECKER_DARK, UI_ALPHA_CHECKER_DARK);
     immRectf(pos,
@@ -358,7 +355,7 @@ void ED_image_draw_info(Scene *scene,
   if (channels == 1) {
     if (fp) {
       rgb_to_hsv(fp[0], fp[0], fp[0], &hue, &sat, &val);
-      rgb_to_yuv(fp[0], fp[0], fp[0], &lum, &u, &v, BLI_YUV_ITU_BT709);
+      rgb_to_yuv(fp[0], fp[0], fp[0], lum, u, v, BLI_YUV_ITU_BT709);
     }
     else if (cp) {
       rgb_to_hsv(
@@ -366,9 +363,9 @@ void ED_image_draw_info(Scene *scene,
       rgb_to_yuv(float(cp[0]) / 255.0f,
                  float(cp[0]) / 255.0f,
                  float(cp[0]) / 255.0f,
-                 &lum,
-                 &u,
-                 &v,
+                 lum,
+                 u,
+                 v,
                  BLI_YUV_ITU_BT709);
     }
 
@@ -383,7 +380,7 @@ void ED_image_draw_info(Scene *scene,
   }
   else if (channels >= 3) {
     rgb_to_hsv(finalcol[0], finalcol[1], finalcol[2], &hue, &sat, &val);
-    rgb_to_yuv(finalcol[0], finalcol[1], finalcol[2], &lum, &u, &v, BLI_YUV_ITU_BT709);
+    rgb_to_yuv(finalcol[0], finalcol[1], finalcol[2], lum, u, v, BLI_YUV_ITU_BT709);
 
     SNPRINTF_UTF8(str, "H:%-.4f", hue);
     BLF_position(blf_mono_font, dx, dy, 0);
@@ -405,12 +402,12 @@ void ED_image_draw_info(Scene *scene,
     BLF_draw(blf_mono_font, str, sizeof(str));
   }
 }
-void draw_image_sample_line(SpaceImage *sima)
+void draw_image_sample_line(const SpaceImage &sima)
 {
-  if (sima->sample_line_hist.flag & HISTO_FLAG_SAMPLELINE) {
-    Histogram *hist = &sima->sample_line_hist;
+  if (sima.sample_line_hist.flag & HISTO_FLAG_SAMPLELINE) {
+    const Histogram &hist = sima.sample_line_hist;
 
-    GPUVertFormat *format = immVertexFormat();
+    GPUVertFormat &format = immVertexFormat();
     uint shdr_dashed_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
     immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
@@ -427,41 +424,41 @@ void draw_image_sample_line(SpaceImage *sima)
     immUniform1f("udash_factor", 0.5f);
 
     immBegin(GPU_PRIM_LINES, 2);
-    immVertex2fv(shdr_dashed_pos, hist->co[0]);
-    immVertex2fv(shdr_dashed_pos, hist->co[1]);
+    immVertex2fv(shdr_dashed_pos, hist.co[0]);
+    immVertex2fv(shdr_dashed_pos, hist.co[1]);
     immEnd();
 
     immUnbindProgram();
   }
 }
 
-void draw_image_main_helpers(const bContext *C, ARegion *region)
+void draw_image_main_helpers(const bContext &C, ARegion *region)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage &sima = *CTX_wm_space_image(C);
   Image *ima = ED_space_image(sima);
 
   const bool show_viewer = (ima && ima->source == IMA_SRC_VIEWER) != 0;
   const bool show_render = (show_viewer && ima->type == IMA_TYPE_R_RESULT) != 0;
   if (ima && show_render) {
     float zoomx, zoomy;
-    ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
-    draw_render_info(C, sima->iuser.scene, ima, region, zoomx, zoomy);
+    ED_space_image_get_zoom(sima, *region, zoomx, zoomy);
+    draw_render_info(C, *sima.iuser.scene, *ima, region, zoomx, zoomy);
   }
 
-  if (sima->mode == SI_MODE_UV) {
-    const Scene *scene = CTX_data_scene(C);
-    const ToolSettings *ts = scene->toolsettings;
-    if (ts->uv_flag & UV_FLAG_CUSTOM_REGION) {
-      draw_image_uv_custom_region(region, ts->uv_custom_region);
+  if (sima.mode == SI_MODE_UV) {
+    const Scene &scene = *CTX_data_scene(&C);
+    const ToolSettings &ts = *scene.toolsettings;
+    if (ts.uv_flag & UV_FLAG_CUSTOM_REGION) {
+      draw_image_uv_custom_region(*region, ts.uv_custom_region);
     }
   }
 }
 
-bool ED_space_image_show_cache(const SpaceImage *sima)
+bool ED_space_image_show_cache(const SpaceImage &sima)
 {
-  Image *image = ED_space_image(sima);
-  Mask *mask = nullptr;
-  if (sima->mode == SI_MODE_MASK) {
+  const Image *image = ED_space_image(sima);
+  const Mask *mask = nullptr;
+  if (sima.mode == SI_MODE_MASK) {
     mask = ED_space_image_get_mask(sima);
   }
   if (image == nullptr && mask == nullptr) {
@@ -474,39 +471,39 @@ bool ED_space_image_show_cache(const SpaceImage *sima)
 }
 
 bool ED_space_image_show_cache_and_mval_over(const SpaceImage *sima,
-                                             ARegion *region,
+                                             ARegion &region,
                                              const int mval[2])
 {
-  const rcti *rect_visible = ED_region_visible_rect(region);
-  if (mval[1] > rect_visible->ymin + (16 * UI_SCALE_FAC)) {
+  const rcti &rect_visible = ED_region_visible_rect(region);
+  if (mval[1] > rect_visible.ymin + (16 * UI_SCALE_FAC)) {
     return false;
   }
-  return ED_space_image_show_cache(sima);
+  return ED_space_image_show_cache(*sima);
 }
 
-void draw_image_cache(const bContext *C, ARegion *region)
+void draw_image_cache(const bContext &C, ARegion &region)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Scene *scene = CTX_data_scene(C);
+  const SpaceImage &sima = *CTX_wm_space_image(C);
+  const Scene &scene = *CTX_data_scene(&C);
   Image *image = ED_space_image(sima);
   ScrArea *area = CTX_wm_area(C);
-  float x, cfra = scene->r.cfra, sfra = scene->r.sfra, efra = scene->r.efra,
-           framelen = region->winx / (efra - sfra + 1);
-  Mask *mask = nullptr;
+  float x, cfra = scene.r.cfra, sfra = scene.r.sfra, efra = scene.r.efra,
+           framelen = region.winx / (efra - sfra + 1);
+  const Mask *mask = nullptr;
 
   if (!ED_space_image_show_cache(sima)) {
-    ED_area_hud_region_set_padding_flag(area, region, false);
+    ED_area_hud_region_set_padding_flag(area, &region, false);
     return;
   }
 
-  ED_area_hud_region_set_padding_flag(area, region, true);
-  if (sima->mode == SI_MODE_MASK) {
+  ED_area_hud_region_set_padding_flag(area, &region, true);
+  if (sima.mode == SI_MODE_MASK) {
     mask = ED_space_image_get_mask(sima);
   }
 
   /* Local coordinate visible rect inside region, to accommodate overlapping ui. */
-  const rcti *rect_visible = ED_region_visible_rect(region);
-  const int region_bottom = rect_visible->ymin;
+  const rcti &rect_visible = ED_region_visible_rect(region);
+  const int region_bottom = rect_visible.ymin;
 
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -521,16 +518,16 @@ void draw_image_cache(const bContext *C, ARegion *region)
     int *points = nullptr;
 
     std::scoped_lock lock(image->runtime->cache_mutex);
-    IMB_cache_get_cache_segments(image->runtime->cache, IMB_PROXY_NONE, 0, &num_segments, &points);
+    IMB_cache_get_cache_segments(*image->runtime->cache, IMB_PROXY_NONE, 0, num_segments, &points);
 
     ED_region_cache_draw_cached_segments(
-        region, num_segments, points, sfra + sima->iuser.offset, efra + sima->iuser.offset);
+        region, num_segments, points, sfra + sima.iuser.offset, efra + sima.iuser.offset);
   }
 
   GPU_blend(GPU_BLEND_NONE);
 
   /* Draw current frame. */
-  x = (cfra - sfra) / (efra - sfra + 1) * region->winx;
+  x = (cfra - sfra) / (efra - sfra + 1) * region.winx;
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -542,15 +539,15 @@ void draw_image_cache(const bContext *C, ARegion *region)
       cfra, x + roundf(framelen / 2), region_bottom + 8.0f * UI_SCALE_FAC);
 
   if (mask != nullptr) {
-    ED_mask_draw_frames(mask, region, cfra, sfra, efra);
+    ED_mask_draw_frames(*mask, region, cfra, sfra, efra);
   }
 }
 
-float ED_space_image_zoom_level(const View2D *v2d, const int grid_dimension)
+float ED_space_image_zoom_level(const View2D &v2d, const int grid_dimension)
 {
   /* UV-space length per pixel */
-  float xzoom = (v2d->cur.xmax - v2d->cur.xmin) / float(v2d->mask.xmax - v2d->mask.xmin);
-  float yzoom = (v2d->cur.ymax - v2d->cur.ymin) / float(v2d->mask.ymax - v2d->mask.ymin);
+  float xzoom = (v2d.cur.xmax - v2d.cur.xmin) / float(v2d.mask.xmax - v2d.mask.xmin);
+  float yzoom = (v2d.cur.ymax - v2d.cur.ymin) / float(v2d.mask.ymax - v2d.mask.ymin);
 
   /* Zoom_factor for UV/Image editor is calculated based on:
    * - Default grid size on startup, which is 256x256 pixels
@@ -561,13 +558,13 @@ float ED_space_image_zoom_level(const View2D *v2d, const int grid_dimension)
   return zoom_factor;
 }
 
-void ED_space_image_grid_steps(SpaceImage *sima,
+void ED_space_image_grid_steps(SpaceImage &sima,
                                float grid_steps_x[SI_GRID_STEPS_LEN],
                                float grid_steps_y[SI_GRID_STEPS_LEN],
                                const int grid_dimension)
 {
   const eSpaceImage_GridShapeSource grid_shape_source = eSpaceImage_GridShapeSource(
-      sima->grid_shape_source);
+      sima.grid_shape_source);
   for (int step = 0; step < SI_GRID_STEPS_LEN; step++) {
     switch (grid_shape_source) {
       case SI_GRID_SHAPE_DYNAMIC:
@@ -575,8 +572,8 @@ void ED_space_image_grid_steps(SpaceImage *sima,
         grid_steps_y[step] = powf(grid_dimension, step - SI_GRID_STEPS_LEN);
         break;
       case SI_GRID_SHAPE_FIXED:
-        grid_steps_x[step] = 1.0f / sima->custom_grid_subdiv[0];
-        grid_steps_y[step] = 1.0f / sima->custom_grid_subdiv[1];
+        grid_steps_x[step] = 1.0f / sima.custom_grid_subdiv[0];
+        grid_steps_y[step] = 1.0f / sima.custom_grid_subdiv[1];
         break;
       case SI_GRID_SHAPE_PIXEL: {
         int pixel_width = IMG_SIZE_FALLBACK;
@@ -615,7 +612,7 @@ float ED_space_image_increment_snap_value(const int grid_dimensions,
   return grid_steps[0];
 }
 
-void draw_image_uv_custom_region(const ARegion *region, const rctf &custom_region)
+void draw_image_uv_custom_region(const ARegion &region, const rctf &custom_region)
 {
   const uint shdr_pos = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -634,7 +631,7 @@ void draw_image_uv_custom_region(const ARegion *region, const rctf &custom_regio
   immUniform1f("udash_factor", 0.5f);
   rcti region_rect;
 
-  ui::view2d_view_to_region_rcti(&region->v2d, &custom_region, &region_rect);
+  ui::view2d_view_to_region_rcti(&region.v2d, &custom_region, &region_rect);
 
   imm_draw_box_wire_2d(
       shdr_pos, region_rect.xmin, region_rect.ymin, region_rect.xmax, region_rect.ymax);

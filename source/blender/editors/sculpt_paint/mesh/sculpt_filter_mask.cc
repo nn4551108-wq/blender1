@@ -572,16 +572,16 @@ static void apply_new_mask_bmesh(const Depsgraph &depsgraph,
                                  const OffsetIndices<int> node_verts,
                                  const Span<float> new_mask)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-  BMesh &bm = *ss.bm;
+  const BMesh &bm = *ss.bm;
 
   Array<bool> node_changed(node_mask.min_array_size(), false);
 
   node_mask.foreach_index(
       [&](const int i, const int pos) {
-        const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+        const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
         const Span<float> new_node_mask = new_mask.slice(node_verts[pos]);
         if (mask_equals_array_bmesh(mask_offset, verts, new_node_mask)) {
           return;
@@ -599,11 +599,11 @@ static void apply_new_mask_bmesh(const Depsgraph &depsgraph,
 
 static void smooth_mask_bmesh(const BMesh &bm,
                               const int mask_offset,
-                              bke::pbvh::BMeshNode &node,
+                              const bke::pbvh::BMeshNode &node,
                               FilterLocalData &tls,
                               MutableSpan<float> new_mask)
 {
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.node_mask.resize(verts.size());
   const MutableSpan<float> node_mask = tls.node_mask;
@@ -618,11 +618,11 @@ static void smooth_mask_bmesh(const BMesh &bm,
 
 static void sharpen_mask_bmesh(const BMesh &bm,
                                const int mask_offset,
-                               bke::pbvh::BMeshNode &node,
+                               const bke::pbvh::BMeshNode &node,
                                FilterLocalData &tls,
                                MutableSpan<float> new_mask)
 {
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.node_mask.resize(verts.size());
   const MutableSpan<float> node_mask = tls.node_mask;
@@ -636,10 +636,10 @@ static void sharpen_mask_bmesh(const BMesh &bm,
 }
 
 static void grow_mask_bmesh(const int mask_offset,
-                            bke::pbvh::BMeshNode &node,
+                            const bke::pbvh::BMeshNode &node,
                             MutableSpan<float> new_mask)
 {
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   BMeshNeighborVerts neighbors;
   int i = 0;
@@ -655,10 +655,10 @@ static void grow_mask_bmesh(const int mask_offset,
 }
 
 static void shrink_mask_bmesh(const int mask_offset,
-                              bke::pbvh::BMeshNode &node,
+                              const bke::pbvh::BMeshNode &node,
                               MutableSpan<float> new_mask)
 {
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   BMeshNeighborVerts neighbors;
   int i = 0;
@@ -674,15 +674,15 @@ static void shrink_mask_bmesh(const int mask_offset,
 }
 
 static bool increase_contrast_mask_bmesh(const Depsgraph &depsgraph,
-                                         Object &object,
+                                         const Object &object,
                                          const int mask_offset,
                                          bke::pbvh::BMeshNode &node,
                                          FilterLocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
-  BMesh &bm = *ss.bm;
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  const BMesh &bm = *ss.bm;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.node_mask.resize(verts.size());
   const MutableSpan<float> node_mask = tls.node_mask;
@@ -705,15 +705,15 @@ static bool increase_contrast_mask_bmesh(const Depsgraph &depsgraph,
 }
 
 static bool decrease_contrast_mask_bmesh(const Depsgraph &depsgraph,
-                                         Object &object,
+                                         const Object &object,
                                          const int mask_offset,
                                          bke::pbvh::BMeshNode &node,
                                          FilterLocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
-  BMesh &bm = *ss.bm;
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  const BMesh &bm = *ss.bm;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   tls.node_mask.resize(verts.size());
   const MutableSpan<float> node_mask = tls.node_mask;
@@ -742,25 +742,25 @@ static wmOperatorStatus sculpt_mask_filter_exec(bContext *C, wmOperator *op)
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   const FilterType filter_type = RNA_enum_get<FilterType>(op->ptr, "filter_type");
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, &ob);
-  BKE_sculpt_mask_layers_ensure(CTX_data_depsgraph_pointer(C), CTX_data_main(C), &ob, mmd);
+  const MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, ob);
+  BKE_sculpt_mask_layers_ensure(CTX_data_depsgraph_pointer(C), CTX_data_main(C), ob, mmd);
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
 
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
 
   int iterations = RNA_int_get(op->ptr, "iterations");
 
@@ -776,7 +776,7 @@ static wmOperatorStatus sculpt_mask_filter_exec(bContext *C, wmOperator *op)
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
       const OffsetIndices<int> faces = mesh.faces();
       const Span<int> corner_verts = mesh.corner_verts();
       const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -895,7 +895,7 @@ static wmOperatorStatus sculpt_mask_filter_exec(bContext *C, wmOperator *op)
     }
     case bke::pbvh::Type::Grids: {
       MutableSpan<bke::pbvh::GridsNode> nodes = pbvh.nodes<bke::pbvh::GridsNode>();
-      SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+      const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
 
       Array<int> node_vert_offset_data;
       OffsetIndices node_offsets = create_node_vert_offsets(
@@ -980,10 +980,9 @@ static wmOperatorStatus sculpt_mask_filter_exec(bContext *C, wmOperator *op)
     }
     case bke::pbvh::Type::BMesh: {
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       vert_random_access_ensure(ob);
-      const int mask_offset = CustomData_get_offset_named(
-          &bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int mask_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
       Array<int> node_vert_offset_data;
       OffsetIndices node_offsets = create_node_vert_offsets_bmesh(
@@ -1074,10 +1073,10 @@ static wmOperatorStatus sculpt_mask_filter_exec(bContext *C, wmOperator *op)
 
   undo::push_end(ob);
 
-  flush_update_step(C, UpdateType::Mask);
-  flush_update_done(C, ob, UpdateType::Mask);
+  flush_update_step(*C, UpdateType::Mask);
+  flush_update_done(*C, ob, UpdateType::Mask);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }

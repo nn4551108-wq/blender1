@@ -91,8 +91,8 @@ static float dist_signed_squared_to_edge(const float2 probe, const float2 uva, c
  */
 static float get_aspect_scaled_extent(const rctf &extent, const UVPackIsland_Params &params)
 {
-  const float width = BLI_rctf_size_x(&extent);
-  const float height = BLI_rctf_size_y(&extent);
+  const float width = BLI_rctf_size_x(extent);
+  const float height = BLI_rctf_size_y(extent);
   return std::max(width / params.target_aspect_y, height);
 }
 
@@ -101,8 +101,8 @@ static float get_aspect_scaled_extent(const rctf &extent, const UVPackIsland_Par
  */
 static float get_aspect_scaled_area(const rctf &extent, const UVPackIsland_Params &params)
 {
-  const float width = BLI_rctf_size_x(&extent);
-  const float height = BLI_rctf_size_y(&extent);
+  const float width = BLI_rctf_size_x(extent);
+  const float height = BLI_rctf_size_y(extent);
   return (width / params.target_aspect_y) * height;
 }
 
@@ -181,7 +181,7 @@ void PackIsland::add_polygon(const Span<float2> uvs, MemArena *arena, Heap *heap
 
   /* Add as triangles. */
   for (int j = 0; j < nfilltri; j++) {
-    uint *tri = tris[j];
+    const uint *tri = tris[j];
     add_triangle(source[tri[0]], source[tri[1]], source[tri[2]]);
   }
 
@@ -485,7 +485,7 @@ static void pack_islands_alpaca_turbo(const int64_t exclude_index,
                                       const Span<std::unique_ptr<UVAABBIsland>> islands,
                                       const float target_aspect_y,
                                       MutableSpan<UVPhi> r_phis,
-                                      rctf *r_extent)
+                                      rctf &r_extent)
 {
   /* Exclude an initial AABB near the origin. */
   float next_u1 = exclude.xmax;
@@ -497,7 +497,7 @@ static void pack_islands_alpaca_turbo(const int64_t exclude_index,
 
   /* Visit every island in order, except the excluded islands at the start. */
   for (int64_t index = exclude_index; index < islands.size(); index++) {
-    UVAABBIsland &island = *islands[index];
+    const UVAABBIsland &island = *islands[index];
     const float dsm_u = island.uv_diagonal.x;
     const float dsm_v = island.uv_diagonal.y;
 
@@ -535,7 +535,7 @@ static void pack_islands_alpaca_turbo(const int64_t exclude_index,
   }
 
   /* Write back extent. */
-  *r_extent = {0.0f, next_u1, 0.0f, next_v1};
+  r_extent = {0.0f, next_u1, 0.0f, next_v1};
 }
 
 /**
@@ -596,7 +596,7 @@ static void pack_islands_alpaca_rotate(const int64_t exclude_index,
                                        const Span<std::unique_ptr<UVAABBIsland>> islands,
                                        const float target_aspect_y,
                                        MutableSpan<UVPhi> r_phis,
-                                       rctf *r_extent)
+                                       rctf &r_extent)
 {
   /* Exclude an initial AABB near the origin. */
   float next_u1 = exclude.xmax;
@@ -613,7 +613,7 @@ static void pack_islands_alpaca_rotate(const int64_t exclude_index,
 
   /* Visit every island in order, except the excluded islands at the start. */
   for (int64_t index = exclude_index; index < islands.size(); index++) {
-    UVAABBIsland &island = *islands[index];
+    const UVAABBIsland &island = *islands[index];
     UVPhi &phi = r_phis[island.index];
     const float uvdiag_x = island.uv_diagonal.x * island.aspect_y;
     float min_dsm = std::min(uvdiag_x, island.uv_diagonal.y);
@@ -691,7 +691,7 @@ static void pack_islands_alpaca_rotate(const int64_t exclude_index,
   }
 
   /* Write back total pack AABB. */
-  *r_extent = {0.0f, next_u1, 0.0f, next_v1};
+  r_extent = {0.0f, next_u1, 0.0f, next_v1};
 }
 
 /**
@@ -703,7 +703,7 @@ static void pack_islands_fast(const int64_t exclude_index,
                               const bool rotate,
                               const float target_aspect_y,
                               MutableSpan<UVPhi> r_phis,
-                              rctf *r_extent)
+                              rctf &r_extent)
 {
   if (rotate) {
     pack_islands_alpaca_rotate(exclude_index, exclude, aabbs, target_aspect_y, r_phis, r_extent);
@@ -759,16 +759,16 @@ static bool pack_islands_optimal_pack_table(const int table_count,
                                             const Span<std::unique_ptr<UVAABBIsland>> aabbs,
                                             const UVPackIsland_Params &params,
                                             MutableSpan<UVPhi> r_phis,
-                                            rctf *r_extent)
+                                            rctf &r_extent)
 {
   if (table_count < island_count) {
     return false;
   }
   rctf extent = {0.0f, large_uv * max_extent, 0.0f, large_uv * max_extent};
-  if (is_larger(extent, *r_extent, params)) {
+  if (is_larger(extent, r_extent, params)) {
     return false;
   }
-  *r_extent = extent;
+  r_extent = extent;
 
   for (int i = 0; i < island_count; i++) {
     UVPhi &phi = r_phis[aabbs[i]->index];
@@ -783,7 +783,7 @@ static bool pack_islands_optimal_pack_table(const int table_count,
 static void pack_islands_optimal_pack(const Span<std::unique_ptr<UVAABBIsland>> aabbs,
                                       const UVPackIsland_Params &params,
                                       MutableSpan<UVPhi> r_phis,
-                                      rctf *r_extent)
+                                      rctf &r_extent)
 {
   if (params.shape_method == ED_UVPACK_SHAPE_AABB) {
     return;
@@ -1103,8 +1103,8 @@ static void pack_islands_optimal_pack(const Span<std::unique_ptr<UVAABBIsland>> 
     if (island_count_patch == n) {
       float max_uv_gobel = large_uv * (a + 1 + sqrtf(0.5f));
       rctf extent = {0.0f, max_uv_gobel, 0.0f, max_uv_gobel};
-      if (is_larger(*r_extent, extent, params)) {
-        *r_extent = extent;
+      if (is_larger(r_extent, extent, params)) {
+        r_extent = extent;
         pack_gobel(aabbs, large_uv, a, r_phis);
       }
       return;
@@ -1116,35 +1116,35 @@ static void pack_islands_optimal_pack(const Span<std::unique_ptr<UVAABBIsland>> 
 static void pack_island_box_pack_2d(const Span<std::unique_ptr<UVAABBIsland>> aabbs,
                                     const UVPackIsland_Params &params,
                                     MutableSpan<UVPhi> r_phis,
-                                    rctf *r_extent)
+                                    rctf &r_extent)
 {
   /* Allocate storage. */
   BoxPack *box_array = MEM_new_array_uninitialized<BoxPack>(size_t(aabbs.size()), __func__);
 
   /* Prepare for box_pack_2d. */
   for (const int64_t i : aabbs.index_range()) {
-    BoxPack *box = box_array + i;
-    box->w = aabbs[i]->uv_diagonal.x / params.target_aspect_y;
-    box->h = aabbs[i]->uv_diagonal.y;
+    BoxPack &box = box_array[i];
+    box.w = aabbs[i]->uv_diagonal.x / params.target_aspect_y;
+    box.h = aabbs[i]->uv_diagonal.y;
   }
 
   const bool sort_boxes = false; /* Use existing ordering from `aabbs`. */
 
   float box_max_u = 0.0f;
   float box_max_v = 0.0f;
-  BLI_box_pack_2d(box_array, int(aabbs.size()), sort_boxes, &box_max_u, &box_max_v);
+  BLI_box_pack_2d(box_array, int(aabbs.size()), sort_boxes, box_max_u, box_max_v);
   box_max_u *= params.target_aspect_y;
   rctf extent = {0.0f, box_max_u, 0.0f, box_max_v};
 
-  if (is_larger(*r_extent, extent, params)) {
-    *r_extent = extent;
+  if (is_larger(r_extent, extent, params)) {
+    r_extent = extent;
     /* Write back box_pack UVs. */
     for (const int64_t i : aabbs.index_range()) {
-      BoxPack *box = box_array + i;
+      const BoxPack &box = box_array[i];
       UVPhi &phi = *static_cast<UVPhi *>(&r_phis[aabbs[i]->index]);
       phi.rotation = 0.0f; /* #BLI_box_pack_2d never rotates. */
-      phi.translation.x = (box->x + box->w * 0.5f) * params.target_aspect_y;
-      phi.translation.y = (box->y + box->h * 0.5f);
+      phi.translation.x = (box.x + box.w * 0.5f) * params.target_aspect_y;
+      phi.translation.y = (box.y + box.h * 0.5f);
     }
   }
 
@@ -1164,7 +1164,7 @@ class Occupancy {
   Occupancy(const float initial_scale);
 
   void increase_scale(); /* Resize the scale of the bitmap and clear it. */
-  void clear();          /* Clear occupancy information. */
+  void clear() const;    /* Clear occupancy information. */
 
   /* Write or Query a triangle on the bitmap. */
   float trace_triangle(const float2 &uv0,
@@ -1174,7 +1174,7 @@ class Occupancy {
                        const bool write) const;
 
   /* Write or Query an island on the bitmap. */
-  float trace_island(const PackIsland *island,
+  float trace_island(const PackIsland &island,
                      const UVPhi phi,
                      const float scale,
                      const float margin,
@@ -1206,7 +1206,7 @@ void Occupancy::increase_scale()
   clear();
 }
 
-void Occupancy::clear()
+void Occupancy::clear() const
 {
   for (int i = 0; i < bitmap_radix * bitmap_radix; i++) {
     bitmap_[i] = terminal;
@@ -1278,20 +1278,20 @@ float Occupancy::trace_triangle(const float2 &uv0,
   /* Iterate in opposite direction to outer search to improve witness effectiveness. */
   for (int y = iy1 - 1; y >= iy0; y--) {
     for (int x = ix1 - 1; x >= ix0; x--) {
-      float *hotspot = &bitmap_[y * bitmap_radix + x];
-      if (!write && *hotspot > epsilon) {
+      float &hotspot = bitmap_[y * bitmap_radix + x];
+      if (!write && hotspot > epsilon) {
         continue;
       }
       const float2 probe(x, y);
       const float distance = signed_distance_fat_triangle(probe, uv0s, uv1s, uv2s);
       if (write) {
-        *hotspot = min_ff(distance, *hotspot);
+        hotspot = min_ff(distance, hotspot);
         continue;
       }
-      const float extent = epsilon - distance - *hotspot;
+      const float extent = epsilon - distance - hotspot;
       if (extent > 0.0f) {
         witness_ = probe;
-        witness_distance_ = *hotspot;
+        witness_distance_ = hotspot;
         return extent; /* Occupied. */
       }
     }
@@ -1328,13 +1328,13 @@ float2 PackIsland::get_diagonal_support(const float scale,
   return float2(sx + sy * 0.7071f + margin, sx * 0.7071f + sy + margin); /* Upper bound. */
 }
 
-float Occupancy::trace_island(const PackIsland *island,
+float Occupancy::trace_island(const PackIsland &island,
                               const UVPhi phi,
                               const float scale,
                               const float margin,
                               const bool write) const
 {
-  const float2 diagonal_support = island->get_diagonal_support(scale, phi.rotation, margin);
+  const float2 diagonal_support = island.get_diagonal_support(scale, phi.rotation, margin);
 
   if (!write) {
     if (phi.translation.x < diagonal_support.x || phi.translation.y < diagonal_support.y) {
@@ -1342,9 +1342,9 @@ float Occupancy::trace_island(const PackIsland *island,
     }
   }
   float matrix[2][2];
-  island->build_transformation(scale, phi.rotation, matrix);
+  island.build_transformation(scale, phi.rotation, matrix);
   float2 pivot_transformed;
-  mul_v2_m2v2(pivot_transformed, matrix, island->pivot_);
+  mul_v2_m2v2(pivot_transformed, matrix, island.pivot_);
 
   /* TODO: Support #ED_UVPACK_SHAPE_AABB. */
 
@@ -1354,15 +1354,15 @@ float Occupancy::trace_island(const PackIsland *island,
 
   const float2 delta = phi.translation - pivot_transformed;
   const uint vert_count = uint(
-      island->triangle_vertices_.size()); /* `uint` is faster than `int`. */
+      island.triangle_vertices_.size()); /* `uint` is faster than `int`. */
   for (uint i = 0; i < vert_count; i += 3) {
     const uint j = (i + triangle_hint_) % vert_count;
     float2 uv0;
     float2 uv1;
     float2 uv2;
-    mul_v2_m2v2(uv0, matrix, island->triangle_vertices_[j]);
-    mul_v2_m2v2(uv1, matrix, island->triangle_vertices_[j + 1]);
-    mul_v2_m2v2(uv2, matrix, island->triangle_vertices_[j + 2]);
+    mul_v2_m2v2(uv0, matrix, island.triangle_vertices_[j]);
+    mul_v2_m2v2(uv1, matrix, island.triangle_vertices_[j + 1]);
+    mul_v2_m2v2(uv2, matrix, island.triangle_vertices_[j + 2]);
     const float extent = trace_triangle(uv0 + delta, uv1 + delta, uv2 + delta, margin, write);
 
     if (!write && extent >= 0.0f) {
@@ -1373,7 +1373,7 @@ float Occupancy::trace_island(const PackIsland *island,
   return -1.0f; /* Available. */
 }
 
-static UVPhi find_best_fit_for_island(const PackIsland *island,
+static UVPhi find_best_fit_for_island(const PackIsland &island,
                                       const int scan_line,
                                       const Occupancy &occupancy,
                                       const float scale,
@@ -1413,10 +1413,10 @@ static UVPhi find_best_fit_for_island(const PackIsland *island,
   phi.rotation = DEG2RADF(angle_90_multiple * 90);
   // phi.reflect = reflect;
   float matrix[2][2];
-  island->build_transformation(scale, phi.rotation, matrix);
+  island.build_transformation(scale, phi.rotation, matrix);
 
   /* Caution, margin is zero for `support_diagonal` as we're tracking the top-right corner. */
-  float2 support_diagonal = island->get_diagonal_support(scale, phi.rotation, 0.0f);
+  float2 support_diagonal = island.get_diagonal_support(scale, phi.rotation, 0.0f);
 
   /* Scan using an "Alpaca"-style search, first horizontally using "less-than". */
   int t = int(ceilf((2 * support_diagonal.x + margin) * occupancy.bitmap_scale_reciprocal));
@@ -1449,9 +1449,9 @@ static float guess_initial_scale(const Span<PackIsland *> islands,
 {
   float sum = 1e-40f;
   for (int64_t i : islands.index_range()) {
-    PackIsland *island = islands[i];
-    sum += island->half_diagonal_.x * 2 * scale + 2 * margin;
-    sum += island->half_diagonal_.y * 2 * scale + 2 * margin;
+    const PackIsland &island = *islands[i];
+    sum += island.half_diagonal_.x * 2 * scale + 2 * margin;
+    sum += island.half_diagonal_.y * 2 * scale + 2 * margin;
   }
   return sqrtf(sum) / 6.0f;
 }
@@ -1472,8 +1472,8 @@ class UVMinimumEnclosingSquareFinder {
 
   UVMinimumEnclosingSquareFinder(const float scale,
                                  const float margin,
-                                 const UVPackIsland_Params *params)
-      : scale_(scale), margin_(margin), params_(params)
+                                 const UVPackIsland_Params &params)
+      : scale_(scale), margin_(margin), params_(&params)
   {
     best_angle = 0.0f;
     best_quad = 0.0f;
@@ -1489,11 +1489,11 @@ class UVMinimumEnclosingSquareFinder {
 
     /* TODO: Once convexhull_2d bugs are fixed, we can use "rotating calipers" to go faster. */
     rctf bounds;
-    BLI_rctf_init_minmax(&bounds);
+    BLI_rctf_init_minmax(bounds);
     for (const int64_t i : indices.index_range()) {
       const float2 &p = points[indices[i]];
       const float uv[2] = {p.x * dir.x + p.y * dir.y, -p.x * dir.y + p.y * dir.x};
-      BLI_rctf_do_minmax_v(&bounds, uv);
+      BLI_rctf_do_minmax_v(bounds, uv);
     }
     bounds.xmin -= margin_;
     bounds.ymin -= margin_;
@@ -1545,7 +1545,7 @@ static bool rotate_inside_square(const Span<std::unique_ptr<UVAABBIsland>> islan
                                  const float scale,
                                  const float margin,
                                  MutableSpan<UVPhi> r_phis,
-                                 rctf *r_extent)
+                                 rctf &r_extent)
 {
   if (island_indices.is_empty()) {
     return false; /* Nothing to do. */
@@ -1564,26 +1564,26 @@ static bool rotate_inside_square(const Span<std::unique_ptr<UVAABBIsland>> islan
     }
   }
 
-  UVMinimumEnclosingSquareFinder square_finder(scale, margin, &params);
-  square_finder.best_quad = get_aspect_scaled_extent(*r_extent, params) * 0.999f;
+  UVMinimumEnclosingSquareFinder square_finder(scale, margin, params);
+  square_finder.best_quad = get_aspect_scaled_extent(r_extent, params) * 0.999f;
 
   float matrix[2][2];
 
   const float aspect_y = 1.0f; /* TODO: Use `islands[0]->aspect_y`. */
   for (const int64_t j : island_indices.index_range()) {
     const int64_t i = island_indices[j]->index;
-    const PackIsland *island = islands[i];
-    if (island->aspect_y != aspect_y) {
+    const PackIsland &island = *islands[i];
+    if (island.aspect_y != aspect_y) {
       return false; /* Aspect ratios are not preserved under rotation. */
     }
-    const float island_scale = island->can_scale_(params) ? scale : 1.0f;
-    island->build_transformation(island_scale, r_phis[i].rotation, matrix);
+    const float island_scale = island.can_scale_(params) ? scale : 1.0f;
+    island.build_transformation(island_scale, r_phis[i].rotation, matrix);
     float2 pivot_transformed;
-    mul_v2_m2v2(pivot_transformed, matrix, island->pivot_);
+    mul_v2_m2v2(pivot_transformed, matrix, island.pivot_);
     float2 delta = r_phis[i].translation - pivot_transformed;
 
-    for (const int64_t k : island->triangle_vertices_.index_range()) {
-      float2 p = island->triangle_vertices_[k];
+    for (const int64_t k : island.triangle_vertices_.index_range()) {
+      float2 p = island.triangle_vertices_[k];
       mul_m2_v2(matrix, p);
       square_finder.points.append(p + delta);
     }
@@ -1605,9 +1605,9 @@ static bool rotate_inside_square(const Span<std::unique_ptr<UVAABBIsland>> islan
   /* Transform phis, rotate by best_angle, then translate back to the origin. No scale. */
   for (const int64_t j : island_indices.index_range()) {
     const int64_t i = island_indices[j]->index;
-    const PackIsland *island = islands[i];
+    const PackIsland &island = *islands[i];
     const float identity_scale = 1.0f; /* Don't rescale the placement, just rotate. */
-    island->build_transformation(identity_scale, square_finder.best_angle, matrix);
+    island.build_transformation(identity_scale, square_finder.best_angle, matrix);
     r_phis[i].rotation += square_finder.best_angle;
     mul_m2_v2(matrix, r_phis[i].translation);
     r_phis[i].translation.x -= square_finder.best_bounds.xmin;
@@ -1615,10 +1615,10 @@ static bool rotate_inside_square(const Span<std::unique_ptr<UVAABBIsland>> islan
   }
 
   /* Write back new extent, translated to the origin. */
-  r_extent->xmin = 0.0f;
-  r_extent->ymin = 0.0f;
-  r_extent->xmax = BLI_rctf_size_x(&square_finder.best_bounds);
-  r_extent->ymax = BLI_rctf_size_y(&square_finder.best_bounds);
+  r_extent.xmin = 0.0f;
+  r_extent.ymin = 0.0f;
+  r_extent.xmax = BLI_rctf_size_x(square_finder.best_bounds);
+  r_extent.ymax = BLI_rctf_size_y(square_finder.best_bounds);
   return true; /* `r_phis` and `r_extent` were modified. */
 }
 
@@ -1645,7 +1645,7 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
                                   const float margin,
                                   const UVPackIsland_Params &params,
                                   MutableSpan<UVPhi> r_phis,
-                                  rctf *r_extent)
+                                  rctf &r_extent)
 {
   if (params.shape_method == ED_UVPACK_SHAPE_AABB) {
     return 0; /* Not yet supported. */
@@ -1689,13 +1689,13 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
     while (traced_islands < i) {
       /* Trace an island that's been solved. (Greedy.) */
       const int64_t island_index = island_indices[traced_islands]->index;
-      PackIsland *island = islands[island_index];
-      const float island_scale = island->can_scale_(params) ? scale : 1.0f;
+      const PackIsland &island = *islands[island_index];
+      const float island_scale = island.can_scale_(params) ? scale : 1.0f;
       occupancy.trace_island(island, phis[island_index], island_scale, margin, true);
       traced_islands++;
     }
 
-    PackIsland *island = islands[island_indices[i]->index];
+    const PackIsland *island = islands[island_indices[i]->index];
     UVPhi phi; /* Create an identity transform. */
 
     if (!island->can_translate_(params)) {
@@ -1721,7 +1721,7 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
     }
 
     for (int angle_90_multiple = 0; angle_90_multiple < max_90_multiple; angle_90_multiple++) {
-      phi = find_best_fit_for_island(island,
+      phi = find_best_fit_for_island(*island,
                                      scan_line,
                                      occupancy,
                                      island_scale,
@@ -1773,7 +1773,7 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
 
     if (i == square_milestone && placed_can_rotate) {
       if (rotate_inside_square(
-              island_indices.take_front(i), islands, params, scale, margin, phis, &extent))
+              island_indices.take_front(i), islands, params, scale, margin, phis, extent))
       {
         scan_line = 0;
         traced_islands = 0;
@@ -1788,7 +1788,7 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
     extent.xmax = std::max(top_right.x, extent.xmax);
     extent.ymax = std::max(top_right.y, extent.ymax);
 
-    if (!is_larger(*r_extent, extent, params)) {
+    if (!is_larger(r_extent, extent, params)) {
       if (i >= square_milestone) {
         return 0; /* Early exit, we already have a better layout. */
       }
@@ -1814,12 +1814,12 @@ static int64_t pack_island_xatlas(const Span<std::unique_ptr<UVAABBIsland>> isla
 
   /* TODO: if (i != island_indices.size()) { ??? } */
 
-  if (!is_larger(*r_extent, extent, params)) {
+  if (!is_larger(r_extent, extent, params)) {
     return 0;
   }
 
   /* Our pack is an improvement on the one passed in. Write it back. */
-  *r_extent = extent;
+  r_extent = extent;
   for (int64_t j = 0; j < i; j++) {
     const int64_t island_index = island_indices[j]->index;
     r_phis[island_index] = phis[island_index];
@@ -1866,16 +1866,16 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
   /* First, copy information from our input into the AABB structure. */
   Array<std::unique_ptr<UVAABBIsland>> aabbs(islands.size());
   for (const int64_t i : islands.index_range()) {
-    PackIsland *pack_island = islands[i];
+    const PackIsland &pack_island = *islands[i];
     float island_scale = scale;
-    if (!pack_island->can_scale_(params)) {
+    if (!pack_island.can_scale_(params)) {
       island_scale = 1.0f;
     }
     std::unique_ptr<UVAABBIsland> aabb = std::make_unique<UVAABBIsland>();
     aabb->index = i;
-    aabb->uv_diagonal.x = pack_island->half_diagonal_.x * 2 * island_scale + 2 * margin;
-    aabb->uv_diagonal.y = pack_island->half_diagonal_.y * 2 * island_scale + 2 * margin;
-    aabb->aspect_y = pack_island->aspect_y;
+    aabb->uv_diagonal.x = pack_island.half_diagonal_.x * 2 * island_scale + 2 * margin;
+    aabb->uv_diagonal.y = pack_island.half_diagonal_.y * 2 * island_scale + 2 * margin;
+    aabb->aspect_y = pack_island.aspect_y;
     aabbs[i] = std::move(aabb);
   }
 
@@ -1933,12 +1933,12 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
   rctf locked_bounds = {0.0f};     /* AABB of islands which can't translate. */
   int64_t locked_island_count = 0; /* Index of first non-locked island. */
   for (int64_t i = 0; i < islands.size(); i++) {
-    PackIsland *pack_island = islands[aabbs[i]->index];
-    if (pack_island->can_translate_(params)) {
+    const PackIsland &pack_island = *islands[aabbs[i]->index];
+    if (pack_island.can_translate_(params)) {
       break;
     }
-    float2 bottom_left = pack_island->pivot_ - pack_island->half_diagonal_;
-    float2 top_right = pack_island->pivot_ + pack_island->half_diagonal_;
+    float2 bottom_left = pack_island.pivot_ - pack_island.half_diagonal_;
+    float2 top_right = pack_island.pivot_ + pack_island.half_diagonal_;
     if (i == 0) {
       locked_bounds.xmin = bottom_left.x;
       locked_bounds.xmax = top_right.x;
@@ -1946,12 +1946,12 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
       locked_bounds.ymax = top_right.y;
     }
     else {
-      BLI_rctf_do_minmax_v(&locked_bounds, bottom_left);
-      BLI_rctf_do_minmax_v(&locked_bounds, top_right);
+      BLI_rctf_do_minmax_v(locked_bounds, bottom_left);
+      BLI_rctf_do_minmax_v(locked_bounds, top_right);
     }
 
     UVPhi &phi = r_phis[aabbs[i]->index]; /* Lock in place. */
-    phi.translation = pack_island->pivot_;
+    phi.translation = pack_island.pivot_;
     sub_v2_v2(phi.translation, params.udim_base_offset);
     phi.rotation = 0.0f;
 
@@ -1981,22 +1981,22 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
                     all_can_rotate,
                     params.target_aspect_y,
                     r_phis,
-                    &extent);
+                    extent);
   rctf fast_extent = extent; /* Remember how large the "fast" packer was. */
 
   /* Call the "optimal" packer. */
   if (locked_island_count == 0) {
-    pack_islands_optimal_pack(slow_aabbs, params, r_phis, &extent);
+    pack_islands_optimal_pack(slow_aabbs, params, r_phis, extent);
   }
 
   /* Call box_pack_2d (slow for large N.) */
   if (locked_island_count == 0) { /* box_pack_2d doesn't yet support locked islands. */
-    pack_island_box_pack_2d(slow_aabbs, params, r_phis, &extent);
+    pack_island_box_pack_2d(slow_aabbs, params, r_phis, extent);
   }
 
   /* Call xatlas (slow for large N.) */
   int64_t max_xatlas = pack_island_xatlas(
-      slow_aabbs, islands, scale, margin, params, r_phis, &extent);
+      slow_aabbs, islands, scale, margin, params, r_phis, extent);
   if (max_xatlas) {
     slow_aabbs = aabbs.as_span().take_front(max_xatlas);
   }
@@ -2007,10 +2007,10 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
    * minimal-bounding-square. Disabled for other cases as users often prefer to avoid diagonal
    * islands. */
   if (all_can_rotate && aabbs.size() > slow_aabbs.size()) {
-    rotate_inside_square(slow_aabbs, islands, params, scale, margin, r_phis, &extent);
+    rotate_inside_square(slow_aabbs, islands, params, scale, margin, r_phis, extent);
   }
 
-  if (BLI_rctf_compare(&extent, &fast_extent, 0.0f)) {
+  if (BLI_rctf_compare(extent, fast_extent, 0.0f)) {
     /* The fast packer was the best so far. Lets just use the fast packer for everything. */
     slow_aabbs = slow_aabbs.take_front(locked_island_count);
     extent = locked_bounds;
@@ -2024,7 +2024,7 @@ static float pack_islands_scale_margin(const Span<PackIsland *> islands,
                     all_can_rotate,
                     params.target_aspect_y,
                     r_phis,
-                    &final_extent);
+                    final_extent);
 
   return get_aspect_scaled_extent(final_extent, params);
 }
@@ -2052,7 +2052,7 @@ static float pack_islands_margin_fraction(const Span<PackIsland *> islands,
 
   Array<UVPhi> phis_a(islands.size());
   Array<UVPhi> phis_b(islands.size());
-  Array<UVPhi> *phis_low = nullptr;
+  const Array<UVPhi> *phis_low = nullptr;
 
   /* Scaling smaller than `min_scale_roundoff` is unlikely to fit and
    * will destroy information in existing UVs. */
@@ -2108,16 +2108,16 @@ static float pack_islands_margin_fraction(const Span<PackIsland *> islands,
     scale = std::max(scale, min_scale_roundoff);
 
     /* Evaluate our `f`. */
-    Array<UVPhi> *phis_target = (phis_low == &phis_a) ? &phis_b : &phis_a;
+    Array<UVPhi> &phis_target = *((phis_low == &phis_a) ? &phis_b : &phis_a);
     const float margin = rescale_margin ? margin_fraction * scale : margin_fraction;
-    const float max_uv = pack_islands_scale_margin(islands, scale, margin, params, *phis_target) /
+    const float max_uv = pack_islands_scale_margin(islands, scale, margin, params, phis_target) /
                          params.target_extent;
     const float value = sqrtf(max_uv) - 1.0f;
 
     if (value <= 0.0f) {
       scale_low = scale;
       value_low = value;
-      phis_low = phis_target;
+      phis_low = &phis_target;
       if (value == 0.0f) {
         break; /* Target hit exactly. */
       }
@@ -2131,7 +2131,7 @@ static float pack_islands_margin_fraction(const Span<PackIsland *> islands,
         break;
       }
       if (!phis_low) {
-        phis_low = phis_target; /* May as well do "something", even if it's wrong. */
+        phis_low = &phis_target; /* May as well do "something", even if it's wrong. */
       }
     }
   }
@@ -2139,9 +2139,9 @@ static float pack_islands_margin_fraction(const Span<PackIsland *> islands,
   if (phis_low) {
     /* Write back best pack as a side-effect. */
     for (const int64_t i : islands.index_range()) {
-      PackIsland *island = islands[i];
-      const float island_scale = island->can_scale_(params) ? scale_low : 1.0f;
-      island->place_(island_scale, (*phis_low)[i]);
+      PackIsland &island = *islands[i];
+      const float island_scale = island.can_scale_(params) ? scale_low : 1.0f;
+      island.place_(island_scale, (*phis_low)[i]);
     }
   }
   return scale_low;
@@ -2154,7 +2154,7 @@ static float calc_margin_from_aabb_length_sum(const Span<PackIsland *> island_ve
    * Attempt to give predictable results not dependent on current UV scale by using
    * `aabb_length_sum` (was "`area`") to multiply the margin by the length (was "area"). */
   double aabb_length_sum = 0.0f;
-  for (PackIsland *island : island_vector) {
+  for (const PackIsland *island : island_vector) {
     float w = island->half_diagonal_.x * 2.0f;
     float h = island->half_diagonal_.y * 2.0f;
     aabb_length_sum += sqrtf(w * h);
@@ -2189,22 +2189,22 @@ static bool overlap_aabb(const float2 &pivot_a,
 
 class OverlapMerger {
  public:
-  static bool overlap(PackIsland *a, PackIsland *b)
+  static bool overlap(PackIsland &a, PackIsland &b)
   {
-    if (a->aspect_y != b->aspect_y) {
+    if (a.aspect_y != b.aspect_y) {
       return false; /* Cannot merge islands with different aspect ratios. */
     }
-    if (!overlap_aabb(a->pivot_, a->half_diagonal_, b->pivot_, b->half_diagonal_)) {
+    if (!overlap_aabb(a.pivot_, a.half_diagonal_, b.pivot_, b.half_diagonal_)) {
       return false; /* AABBs are disjoint => islands are separate. */
     }
-    for (int i = 0; i < a->triangle_vertices_.size(); i += 3) {
-      for (int j = 0; j < b->triangle_vertices_.size(); j += 3) {
-        if (isect_tri_tri_v2(a->triangle_vertices_[i + 0],
-                             a->triangle_vertices_[i + 1],
-                             a->triangle_vertices_[i + 2],
-                             b->triangle_vertices_[j + 0],
-                             b->triangle_vertices_[j + 1],
-                             b->triangle_vertices_[j + 2]))
+    for (int i = 0; i < a.triangle_vertices_.size(); i += 3) {
+      for (int j = 0; j < b.triangle_vertices_.size(); j += 3) {
+        if (isect_tri_tri_v2(a.triangle_vertices_[i + 0],
+                             a.triangle_vertices_[i + 1],
+                             a.triangle_vertices_[i + 2],
+                             b.triangle_vertices_[j + 0],
+                             b.triangle_vertices_[j + 1],
+                             b.triangle_vertices_[j + 2]))
         {
           return true; /* Two triangles overlap => islands overlap. */
         }
@@ -2214,25 +2214,25 @@ class OverlapMerger {
     return false; /* Separate. */
   }
 
-  static void add_geometry(PackIsland *dest, const PackIsland *source)
+  static void add_geometry(PackIsland &dest, const PackIsland &source)
   {
-    for (int64_t i = 0; i < source->triangle_vertices_.size(); i += 3) {
-      dest->add_triangle(source->triangle_vertices_[i],
-                         source->triangle_vertices_[i + 1],
-                         source->triangle_vertices_[i + 2]);
+    for (int64_t i = 0; i < source.triangle_vertices_.size(); i += 3) {
+      dest.add_triangle(source.triangle_vertices_[i],
+                        source.triangle_vertices_[i + 1],
+                        source.triangle_vertices_[i + 2]);
     }
   }
 
   /** Return a new root of the binary tree, with `a` and `b` as leaves. */
-  static PackIsland *merge_islands(const PackIsland *a, const PackIsland *b)
+  static PackIsland &merge_islands(const PackIsland &a, const PackIsland &b)
   {
-    PackIsland *result = new PackIsland();
-    result->aspect_y = sqrtf(a->aspect_y * b->aspect_y);
-    result->caller_index = -1;
-    result->pinned = a->pinned || b->pinned;
+    PackIsland &result = *new PackIsland();
+    result.aspect_y = sqrtf(a.aspect_y * b.aspect_y);
+    result.caller_index = -1;
+    result.pinned = a.pinned || b.pinned;
     add_geometry(result, a);
     add_geometry(result, b);
-    result->calculate_pivot_();
+    result.calculate_pivot_();
     return result;
   }
 
@@ -2254,10 +2254,10 @@ class OverlapMerger {
 
       /* Loop backwards, building a binary tree of all merged islands as we descend. */
       for (int64_t j = sub_islands.size() - 1; j >= 0; j--) {
-        if (overlap(island, sub_islands[j])) {
+        if (overlap(*island, *sub_islands[j])) {
           merge_trace.append(island);
           merge_trace.append(sub_islands[j]);
-          island = merge_islands(island, sub_islands[j]);
+          island = &merge_islands(*island, *sub_islands[j]);
           merge_trace.append(island);
           sub_islands.remove(j);
         }
@@ -2272,22 +2272,22 @@ class OverlapMerger {
 
     /* Must loop backwards, or we will miss sub-sub-islands. */
     for (int64_t i = merge_trace.size() - 3; i >= 0; i -= 3) {
-      PackIsland *sub_a = merge_trace[i];
-      PackIsland *sub_b = merge_trace[i + 1];
+      PackIsland &sub_a = *merge_trace[i];
+      PackIsland &sub_b = *merge_trace[i + 1];
       PackIsland *merge = merge_trace[i + 2];
 
       /* Copy `angle`, `pre_translate` & `pre_rotate_sincos_` from merged island to sub islands. */
-      sub_a->angle = merge->angle;
-      sub_b->angle = merge->angle;
-      sub_a->pre_translate = merge->pre_translate;
-      sub_b->pre_translate = merge->pre_translate;
-      sub_a->pre_rotate_sincos_ = merge->pre_rotate_sincos_;
-      sub_b->pre_rotate_sincos_ = merge->pre_rotate_sincos_;
+      sub_a.angle = merge->angle;
+      sub_b.angle = merge->angle;
+      sub_a.pre_translate = merge->pre_translate;
+      sub_b.pre_translate = merge->pre_translate;
+      sub_a.pre_rotate_sincos_ = merge->pre_rotate_sincos_;
+      sub_b.pre_rotate_sincos_ = merge->pre_rotate_sincos_;
 
       /* If the merged island is pinned, the sub-islands are also pinned to correct scaling. */
       if (merge->pinned) {
-        sub_a->pinned = true;
-        sub_b->pinned = true;
+        sub_a.pinned = true;
+        sub_b.pinned = true;
       }
       delete merge;
     }
@@ -2299,7 +2299,7 @@ class OverlapMerger {
 static void finalize_geometry(const Span<PackIsland *> islands, const UVPackIsland_Params &params)
 {
   MemArena *arena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
-  Heap *heap = BLI_heap_new();
+  Heap *heap = &BLI_heap_new();
   for (const int64_t i : islands.index_range()) {
     islands[i]->finalize_geometry_(params, arena, heap);
     BLI_memarena_clear(arena);

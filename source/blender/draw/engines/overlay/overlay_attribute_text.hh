@@ -64,10 +64,10 @@ class AttributeTexts : Overlay {
     const float4x4 &object_to_world = object.object_to_world();
 
     if (ob_ref.preview_instance_index() >= 0) {
-      const bke::Instances *instances = ob_ref.preview_base_geometry()->get_instances();
-      if (instances->attributes().contains(".viewer")) {
+      const bke::Instances &instances = *ob_ref.preview_base_geometry()->get_instances();
+      if (instances.attributes().contains(".viewer")) {
         add_instance_attributes_to_text_cache(
-            dt, instances->attributes(), object_to_world, ob_ref.preview_instance_index());
+            dt, instances.attributes(), object_to_world, ob_ref.preview_instance_index());
 
         return;
       }
@@ -106,7 +106,7 @@ class AttributeTexts : Overlay {
  private:
   void add_attributes_to_text_cache(DRWTextStore *dt,
                                     bke::AttributeAccessor attribute_accessor,
-                                    const float4x4 &object_to_world)
+                                    const float4x4 &object_to_world) const
   {
     if (!attribute_accessor.contains(".viewer")) {
       return;
@@ -121,7 +121,7 @@ class AttributeTexts : Overlay {
 
   void add_mesh_attributes_to_text_cache(const State &state,
                                          const Mesh &mesh,
-                                         const float4x4 &object_to_world)
+                                         const float4x4 &object_to_world) const
   {
     const bke::AttributeAccessor attributes = mesh.attributes();
     if (!attributes.contains(".viewer")) {
@@ -162,7 +162,7 @@ class AttributeTexts : Overlay {
                 positions[corner_verts[corner_prev]],
                 positions[corner_verts[corner_next]],
                 face_normal,
-                state.rv3d,
+                *state.rv3d,
                 object_to_world,
                 offset_by_type);
           }
@@ -179,7 +179,7 @@ class AttributeTexts : Overlay {
   void add_instance_attributes_to_text_cache(DRWTextStore *dt,
                                              bke::AttributeAccessor attribute_accessor,
                                              const float4x4 &object_to_world,
-                                             int instance_index)
+                                             int instance_index) const
   {
     /* Data from instances are read as a single value from a given index. The data is converted
      * back to an array so one function can handle both instance and object data. */
@@ -189,7 +189,7 @@ class AttributeTexts : Overlay {
     add_values_to_text_cache(dt, attribute, {float3(0, 0, 0)}, object_to_world);
   }
 
-  static void add_text_to_cache(DRWTextStore *dt,
+  static void add_text_to_cache(DRWTextStore &dt,
                                 const float3 &position,
                                 const StringRef text,
                                 const uchar4 &color)
@@ -216,7 +216,7 @@ class AttributeTexts : Overlay {
     const float center_offset = (lines.size() - 1) / 2.0f;
     for (const int i : lines.index_range()) {
       const StringRef line = lines[i];
-      DRW_text_cache_add(dt,
+      DRW_text_cache_add(*dt,
                          position,
                          line.data(),
                          line.size(),
@@ -232,7 +232,7 @@ class AttributeTexts : Overlay {
   void add_values_to_text_cache(DRWTextStore *dt,
                                 const GVArray &values,
                                 const Span<float3> positions,
-                                const float4x4 &object_to_world)
+                                const float4x4 &object_to_world) const
   {
     uchar col[4];
     ui::theme::get_color_4ubv(TH_TEXT_HI, col);
@@ -247,17 +247,17 @@ class AttributeTexts : Overlay {
           char numstr[64];
           const size_t numstr_len = STRNCPY_UTF8_RLEN(numstr, value ? "True" : "False");
           ui::theme::get_color_blend_3ubv(TH_TEXT_HI, value ? TH_SUCCESS : TH_ERROR, 0.5f, col);
-          add_text_to_cache(dt, position, StringRef(numstr, numstr_len), col);
+          add_text_to_cache(*dt, position, StringRef(numstr, numstr_len), col);
         }
         else if constexpr (std::is_same_v<T, int8_t>) {
           char numstr[64];
           const size_t numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%d", int(value));
-          add_text_to_cache(dt, position, StringRef(numstr, numstr_len), col);
+          add_text_to_cache(*dt, position, StringRef(numstr, numstr_len), col);
         }
         else if constexpr (std::is_same_v<T, int>) {
           char numstr[64];
           const size_t numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%d", value);
-          add_text_to_cache(dt, position, StringRef(numstr, numstr_len), col);
+          add_text_to_cache(*dt, position, StringRef(numstr, numstr_len), col);
         }
         else if constexpr (std::is_same_v<T, int2>) {
           char x_str[64], y_str[64];
@@ -269,7 +269,7 @@ class AttributeTexts : Overlay {
         else if constexpr (std::is_same_v<T, float>) {
           char numstr[64];
           const size_t numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%g", value);
-          add_text_to_cache(dt, position, StringRef(numstr, numstr_len), col);
+          add_text_to_cache(*dt, position, StringRef(numstr, numstr_len), col);
         }
         else if constexpr (std::is_same_v<T, float2>) {
           char x_str[64], y_str[64];
@@ -369,7 +369,7 @@ class AttributeTexts : Overlay {
                                           const float3 &prev_corner_pos,
                                           const float3 &next_corner_pos,
                                           const float3 &face_normal,
-                                          const RegionView3D *rv3d,
+                                          const RegionView3D &rv3d,
                                           const float4x4 &object_to_world,
                                           const float offset_scale = 1.0f)
   {

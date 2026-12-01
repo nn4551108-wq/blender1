@@ -126,7 +126,7 @@ class Grid : Overlay {
     }
 
     grid_ubo_.push_update();
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(grid_ps_, view);
   }
 
@@ -152,18 +152,18 @@ class Grid : Overlay {
 
   bool init_space_image(const State &state)
   {
-    const View2D *v2d = &state.region->v2d;
-    SpaceImage *sima = (SpaceImage *)state.space_data;
+    const View2D &v2d = state.region->v2d;
+    SpaceImage &sima = *(SpaceImage *)state.space_data;
 
     /* Grid is currently visible in UV and Image editors, if enabled. */
-    const bool show_grid = bool(sima->overlay.flag & SI_OVERLAY_SHOW_GRID_BACKGROUND);
+    const bool show_grid = bool(sima.overlay.flag & SI_OVERLAY_SHOW_GRID_BACKGROUND);
     if (!show_grid) {
       return false;
     }
 
     /* Configure grid flags s.t. GRID_OVER_IMAGE is taken into account. */
     grid_flag_ = SHOW_GRID | GRID_SIMA;
-    if (sima->flag & SI_GRID_OVER_IMAGE) {
+    if (sima.flag & SI_GRID_OVER_IMAGE) {
       grid_flag_ |= GRID_OVER_IMAGE;
     }
 
@@ -177,20 +177,20 @@ class Grid : Overlay {
     }
 
     /* Clip rectangle can be specified in UV editor view. */
-    grid_ubo_.clip_rect.x = float(sima->tile_grid_shape[0]);
-    grid_ubo_.clip_rect.y = float(sima->tile_grid_shape[1]);
+    grid_ubo_.clip_rect.x = float(sima.tile_grid_shape[0]);
+    grid_ubo_.clip_rect.y = float(sima.tile_grid_shape[1]);
     /* Outline draws lines around tile grid */
     tile_pos_buf_.clear();
-    for (const int x : IndexRange(sima->tile_grid_shape[0])) {
-      for (const int y : IndexRange(sima->tile_grid_shape[1])) {
+    for (const int x : IndexRange(sima.tile_grid_shape[0])) {
+      for (const int y : IndexRange(sima.tile_grid_shape[1])) {
         tile_pos_buf_.append(float4(x, y, 0.0f, 0.0f));
       }
     }
     tile_pos_buf_.push_update();
 
     /* Align the grid to the camera center. */
-    grid_ubo_.offset.x = 0.5f * (v2d->cur.xmax + v2d->cur.xmin);
-    grid_ubo_.offset.y = 0.5f * (v2d->cur.ymax + v2d->cur.ymin);
+    grid_ubo_.offset.x = 0.5f * (v2d.cur.xmax + v2d.cur.xmin);
+    grid_ubo_.offset.y = 0.5f * (v2d.cur.ymax + v2d.cur.ymin);
     /* Restrict center to the clip rect. */
     grid_ubo_.offset = math::clamp(grid_ubo_.offset, float2(0.0f), grid_ubo_.clip_rect);
 
@@ -210,8 +210,7 @@ class Grid : Overlay {
     /* Determine the practical size of the viewport in line steps. */
     const uint lowest_level = std::min(uint(grid_ubo_.level), uint(OVERLAY_GRID_STEPS_LEN - 1));
     const float2 lowest_step = grid_ubo_.steps[lowest_level].xy();
-    float2 viewport_size = float2((v2d->cur.xmax - v2d->cur.xmin),
-                                  (v2d->cur.ymax - v2d->cur.ymin));
+    float2 viewport_size = float2((v2d.cur.xmax - v2d.cur.xmin), (v2d.cur.ymax - v2d.cur.ymin));
     viewport_size = math::min(viewport_size, grid_ubo_.clip_rect);
 
     /* We limit to 8192 lines per axis. This hits the current maximum framebuffer size on
@@ -239,10 +238,10 @@ class Grid : Overlay {
     }
 
     const View3D *v3d = state.v3d;
-    const RegionView3D *rv3d = state.rv3d;
+    const RegionView3D &rv3d = *state.rv3d;
 
     /* Set `grid_flag_` dependent on view configuration. */
-    if (rv3d->is_persp || rv3d->view == RV3D_VIEW_USER) {
+    if (rv3d.is_persp || rv3d.view == RV3D_VIEW_USER) {
       /* Perspective/orthographic; set selected axes and plane (floor = XY) bits. */
       axis_flag_ |= (show_axis_x ? AXIS_X : OVERLAY_GridBits(0));
       axis_flag_ |= (show_axis_y ? AXIS_Y : OVERLAY_GridBits(0));
@@ -263,17 +262,17 @@ class Grid : Overlay {
     else {
       /* Fixed plane orthographic: set axis/plane bits dependent on the view
        * (top, right, left, etc.) that is selected. */
-      if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
+      if (ELEM(rv3d.view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
         axis_flag_ = (show_axis_y ? (AXIS_Y | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
                      (show_axis_z ? (AXIS_Z | GRID_ALIGNED) : OVERLAY_GridBits(0));
         grid_flag_ = (show_ortho ? (PLANE_YZ | GRID_ALIGNED) : OVERLAY_GridBits(0));
       }
-      else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
+      else if (ELEM(rv3d.view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
         axis_flag_ = (show_axis_x ? (AXIS_X | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
                      (show_axis_y ? (AXIS_Y | GRID_ALIGNED) : OVERLAY_GridBits(0));
         grid_flag_ = (show_ortho ? (PLANE_XY | GRID_ALIGNED) : OVERLAY_GridBits(0));
       }
-      else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
+      else if (ELEM(rv3d.view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
         axis_flag_ = (show_axis_x ? (AXIS_X | GRID_ALIGNED) : OVERLAY_GridBits(0)) |
                      (show_axis_z ? (AXIS_Z | GRID_ALIGNED) : OVERLAY_GridBits(0));
         grid_flag_ = (show_ortho ? (PLANE_XZ | GRID_ALIGNED) : OVERLAY_GridBits(0));
@@ -300,7 +299,7 @@ class Grid : Overlay {
 
     /* Query grid scales from unit/scaling; this range suffices for user-visible levels. */
     Array<float, SI_GRID_STEPS_LEN> steps(SI_GRID_STEPS_LEN);
-    ED_view3d_grid_steps(state.scene, v3d, rv3d, steps.data());
+    ED_view3d_grid_steps(*state.scene, *v3d, rv3d, steps.data());
     for (int i : IndexRange(SI_GRID_STEPS_LEN)) {
       /* If the current level is not specified, or the same size as the previous level,
        * we apply a 10x scale to the previous level and use that. */
@@ -313,12 +312,12 @@ class Grid : Overlay {
     }
 
     /* Camera parameters. */
-    float3 drw_view_position = rv3d->viewinv[3], drw_view_forward = rv3d->viewinv[2];
+    float3 drw_view_position = rv3d.viewinv[3], drw_view_forward = rv3d.viewinv[2];
 
     /* Compute distance to a relevant floor point-of-interest from the camera. The grid translates
      * with this point and is only drawn around it. */
     float dist;
-    if (rv3d->is_persp) {
+    if (rv3d.is_persp) {
       /* Scale depends on distance to a point on the floor plane; we interpolate between the
        * point viewed by the camera and the point directly below it, dependent on azimuth. */
       dist = interpolate(abs(drw_view_position.z / drw_view_forward.z),
@@ -328,27 +327,27 @@ class Grid : Overlay {
     else if (bool(grid_flag_ & GRID_ALIGNED) || bool(axis_flag_ & GRID_ALIGNED)) {
       /* #155497: use the same zoom-derived distance as `ED_view3d_grid_view_scale()` for
        * axis-aligned orthographic views. */
-      dist = 10.0f * 12.0f / (state.region->sizex * rv3d->winmat[0][0]);
+      dist = 10.0f * 12.0f / (state.region->sizex * rv3d.winmat[0][0]);
       /* Keep the selected level from going below the smallest available grid step. */
       const float min_step = std::min(grid_ubo_.steps[0].x, grid_ubo_.steps[0].y);
       dist = std::max(dist, min_step);
     }
     else {
       /* Scale is simply specified by orthographic view. */
-      dist = rv3d->dist;
+      dist = rv3d.dist;
     }
 
     /* Extract 2D grid offset for moving grid "with the camera" on the floor plane. */
-    if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
+    if (ELEM(rv3d.view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
       grid_ubo_.offset = drw_view_position.yz();
     }
-    else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
+    else if (ELEM(rv3d.view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
       grid_ubo_.offset = drw_view_position.xy();
     }
-    else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
+    else if (ELEM(rv3d.view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
       grid_ubo_.offset = float2(drw_view_position.x, drw_view_position.z);
     }
-    else if (rv3d->is_persp) {
+    else if (rv3d.is_persp) {
       float3 camera_offs = drw_view_position - dist * drw_view_forward;
       grid_ubo_.offset = camera_offs.xy();
     }
@@ -380,8 +379,8 @@ class Grid : Overlay {
 
     /* Set clipping rectangle for lines, dependent on camera/viewport. */
     /* TODO(not_mark): use for finite grid clipping. */
-    if (rv3d->persp == RV3D_CAMOB && v3d->camera && v3d->camera->type == OB_CAMERA) {
-      Object *camera_object = DEG_get_evaluated(state.depsgraph, v3d->camera);
+    if (rv3d.persp == RV3D_CAMOB && v3d->camera && v3d->camera->type == OB_CAMERA) {
+      Object &camera_object = *DEG_get_evaluated(state.depsgraph, v3d->camera);
       /* Only set the GRID_CAMERA flag when the grid/axis is being drawn. Otherwise this could lead
        * to an out of bound access in the shader. */
       if (grid_flag_) {
@@ -391,19 +390,19 @@ class Grid : Overlay {
         axis_flag_ |= GRID_CAMERA;
       }
 
-      float clip_dist = ((Camera *)(camera_object->data))->clip_end;
+      float clip_dist = ((Camera *)(camera_object.data))->clip_end;
       grid_ubo_.clip_rect = float2(clip_dist);
     }
     else {
-      bool use_clip_end = rv3d->is_persp ||
+      bool use_clip_end = rv3d.is_persp ||
                           ((v3d->flag & (V3D_XR_SESSION_SURFACE | V3D_XR_SESSION_MIRROR)) != 0);
       grid_ubo_.clip_rect = use_clip_end ? float2(v3d->clip_end) :
-                                           float2(std::max(4.0f / rv3d->winmat[0][0],
-                                                           4.0f / rv3d->winmat[1][1]));
+                                           float2(std::max(4.0f / rv3d.winmat[0][0],
+                                                           4.0f / rv3d.winmat[1][1]));
     }
 
     /* This suffices for most cases, and in others we fade to hide it. */
-    if (rv3d->is_persp) {
+    if (rv3d.is_persp) {
       /* In perspective views, we draw a fixed number of lines, but draw them N times
        * at different Z to mitigate flickering. */
       grid_ubo_.num_lines = 151u;
@@ -413,7 +412,7 @@ class Grid : Overlay {
       /* Determine the practical size of the viewport in line steps. */
       const uint lowest_level = std::min(uint(grid_ubo_.level), uint(OVERLAY_GRID_STEPS_LEN - 1));
       const float2 lowest_step = grid_ubo_.steps[lowest_level].xy();
-      float2 viewport_size = float2(1.0f / rv3d->winmat[0][0], 1.0f / rv3d->winmat[1][1]);
+      float2 viewport_size = float2(1.0f / rv3d.winmat[0][0], 1.0f / rv3d.winmat[1][1]);
 
       /* We limit to 8192 lines per axis. This hits the current maximum framebuffer size on
        * the VK roadmap. In addition, lines are faded when they are 2-4 pixels apart. */

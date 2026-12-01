@@ -34,9 +34,9 @@ enum {
   VISUALKEY_SCA,
 };
 
-bool visualkey_can_use(PointerRNA *ptr, PropertyRNA *prop)
+bool visualkey_can_use(PointerRNA *ptr, const PropertyRNA *prop)
 {
-  bConstraint *con = nullptr;
+  const bConstraint *con = nullptr;
   bool has_rigidbody = false;
   bool has_parent = false;
 
@@ -50,27 +50,27 @@ bool visualkey_can_use(PointerRNA *ptr, PropertyRNA *prop)
    *   those structs, allowing us to identify the owner of the data
    */
   if (ptr->type == RNA_Object) {
-    Object *ob = static_cast<Object *>(ptr->data);
-    RigidBodyOb *rbo = ob->rigidbody_object;
+    Object &ob = *static_cast<Object *>(ptr->data);
+    const RigidBodyOb *rbo = ob.rigidbody_object;
 
-    con = ob->constraints.first();
-    has_parent = (ob->parent != nullptr);
+    con = ob.constraints.first();
+    has_parent = (ob.parent != nullptr);
 
     /* Active rigidbody objects only, as only those are affected by sim. */
     has_rigidbody = ((rbo) && (rbo->type == RBO_TYPE_ACTIVE));
   }
   else if (ptr->type == RNA_PoseBone) {
-    bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
+    bPoseChannel &pchan = *static_cast<bPoseChannel *>(ptr->data);
 
-    if (pchan->constflag & (PCHAN_HAS_IK | PCHAN_INFLUENCED_BY_IK)) {
+    if (pchan.constflag & (PCHAN_HAS_IK | PCHAN_INFLUENCED_BY_IK)) {
       /* Spline IK cannot generally be keyed visually, because (at least with the default
        * constraint settings) it requires non-uniform scaling that causes shearing in child bones,
        * which cannot be represented by the bone's loc/rot/scale properties. */
       return true;
     }
 
-    con = pchan->constraints.first();
-    has_parent = (pchan->parent != nullptr);
+    con = pchan.constraints.first();
+    has_parent = (pchan.parent != nullptr);
   }
   else {
     BLI_assert_msg(false,
@@ -194,10 +194,10 @@ bool visualkey_can_use(PointerRNA *ptr, PropertyRNA *prop)
   return false;
 }
 
-Vector<float> visualkey_get_values(PointerRNA *ptr, PropertyRNA *prop)
+Vector<float> visualkey_get_values(PointerRNA &ptr, PropertyRNA &prop)
 {
   Vector<float> values;
-  const char *identifier = RNA_property_identifier(prop);
+  const char *identifier = RNA_property_identifier(&prop);
   float tmat[4][4];
   int rotmode;
 
@@ -208,8 +208,8 @@ Vector<float> visualkey_get_values(PointerRNA *ptr, PropertyRNA *prop)
    *       those structs, allowing us to identify the owner of the data
    * - assume that array_index will be sane
    */
-  if (ptr->type == RNA_Object) {
-    Object *ob = static_cast<Object *>(ptr->data);
+  if (ptr.type == RNA_Object) {
+    const Object *ob = static_cast<Object *>(ptr.data);
     /* Loc code is specific... */
     if (strstr(identifier, "location")) {
       values.extend({ob->object_to_world().location(), 3});
@@ -219,13 +219,13 @@ Vector<float> visualkey_get_values(PointerRNA *ptr, PropertyRNA *prop)
     copy_m4_m4(tmat, ob->object_to_world().ptr());
     rotmode = ob->rotmode;
   }
-  else if (ptr->type == RNA_PoseBone) {
-    Object *ob = id_cast<Object *>(ptr->owner_id);
-    bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
-    Bone *bone = pchan->bone_get(*ob);
+  else if (ptr.type == RNA_PoseBone) {
+    Object &ob = *id_cast<Object *>(ptr.owner_id);
+    bPoseChannel &pchan = *static_cast<bPoseChannel *>(ptr.data);
+    const Bone *bone = pchan.bone_get(ob);
 
-    BKE_armature_mat_pose_to_bone({pchan, bone}, pchan->pose_mat, tmat);
-    rotmode = pchan->rotmode;
+    BKE_armature_mat_pose_to_bone({&pchan, bone}, pchan.pose_mat, tmat);
+    rotmode = pchan.rotmode;
 
     /* Loc code is specific... */
     if (strstr(identifier, "location")) {
@@ -256,7 +256,7 @@ Vector<float> visualkey_get_values(PointerRNA *ptr, PropertyRNA *prop)
   if (strstr(identifier, "rotation_axis_angle")) {
     /* w = 0, x,y,z = 1,2,3 */
     values.resize(4);
-    mat4_to_axis_angle(values.data() + 1, values.data() + 0, tmat);
+    mat4_to_axis_angle(values.data() + 1, values.data()[0], tmat);
     return values;
   }
 

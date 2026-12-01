@@ -224,7 +224,7 @@ class NodeTreeEvaluator {
   PixelCompileUnit &pixel_compile_unit();
 
   /* Get a reference to the node execution schedule being compiled. */
-  const Schedule &schedule();
+  const Schedule &schedule() const;
 
  private:
   /* Computes and sets the reference count for the inputs representing links that cross the border
@@ -242,15 +242,15 @@ class NodeTreeEvaluator {
 
   /* Map the input of the given operation with the identifier of the given input to the value of
    * the given unlinked input. */
-  void map_unlinked_input(const bNodeSocket &input, Operation *operation);
+  void map_unlinked_input(const bNodeSocket &input, Operation &operation);
 
   /* Map each input of the node operation to the result of the output linked to it. Unlinked inputs
    * are internally handled through map_unlinked_input. */
-  void map_node_operation_inputs_to_their_results(const bNode &node, NodeOperation *operation);
+  void map_node_operation_inputs_to_their_results(const bNode &node, NodeOperation &operation);
 
   /* Create one of the concrete subclasses of the PixelOperation based on the context and currently
    * active pixel compile unit. Deleting the operation is the caller's responsibility. */
-  PixelOperation *create_pixel_operation();
+  PixelOperation &create_pixel_operation();
 
   /* Compile the pixel compile unit into a pixel operation, map each input of the operation to
    * the result of the output linked to it, add the newly created operation to the operations
@@ -259,7 +259,7 @@ class NodeTreeEvaluator {
 
   /* Map each input of the pixel operation to the result of the output linked to it. This might
    * also correct the reference counts of the results, see the implementation for more details. */
-  void map_pixel_operation_inputs_to_their_results(PixelOperation *operation);
+  void map_pixel_operation_inputs_to_their_results(PixelOperation &operation);
 
   /* Create one of the concrete subclasses of the ZoneOperation based on the given zone. Deleting
    * the operation is the caller's responsibility. */
@@ -270,7 +270,7 @@ class NodeTreeEvaluator {
   void evaluate_zone(const bke::bNodeTreeZone &zone);
 
   /* Map each input of the zone operation to the result of the output linked to it. */
-  void map_zone_operation_inputs_to_their_results(ZoneOperation *operation);
+  void map_zone_operation_inputs_to_their_results(ZoneOperation &operation);
 
   /* Add the given node to the compile unit. And if the domain of the compile unit is not yet
    * determined or was determined to be an identity domain, update it to the computed domain for
@@ -278,7 +278,7 @@ class NodeTreeEvaluator {
   void add_node_to_pixel_compile_unit(const bNode &node);
 
   /* Returns true if the pixel compile unit operates on single values. */
-  bool is_pixel_compile_unit_single_value();
+  bool is_pixel_compile_unit_single_value() const;
 
   /* Clear the compile unit. This should be called once the compile unit is compiled to ready it to
    * track the next potential compile unit. */
@@ -301,7 +301,7 @@ class NodeTreeEvaluator {
   /* Identify if the number of outputs of the pixel compile unit surpass what is possible. This is
    * essentially the number of outputs that will be added for the nodes in the pixel compile unit
    * in ShaderOperation::populate_results_for_node. */
-  bool pixel_compile_unit_has_too_many_outputs(const bool are_node_previews_needed);
+  bool pixel_compile_unit_has_too_many_outputs(const bool are_node_previews_needed) const;
 
   /* Identify if the number of inputs of the pixel compile unit surpass what is possible. This is
    * essentially the number of inputs that will be added for the nodes in the pixel compile unit in
@@ -312,7 +312,7 @@ class NodeTreeEvaluator {
    * that's because later operations that use the already allocated results will not be evaluated,
    * so they consequently will not release the results that they use and we need to free them
    * manually. */
-  void cancel_evaluation();
+  void cancel_evaluation() const;
 
   /* Get a reference to the compositor context. */
   Context &context();

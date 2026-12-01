@@ -69,19 +69,19 @@ static void node_shader_buts_output_aov(ui::Layout &layout, bContext *C, Pointer
 
 static void node_shader_init_output_aov(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderOutputAOV *aov = MEM_new<NodeShaderOutputAOV>("NodeShaderOutputAOV");
-  node->storage = aov;
+  NodeShaderOutputAOV &aov = *MEM_new<NodeShaderOutputAOV>("NodeShaderOutputAOV");
+  node->storage = &aov;
 }
 
-static int node_shader_gpu_output_aov(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_output_aov(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
   GPUNodeLink *outlink;
-  NodeShaderOutputAOV *aov = static_cast<NodeShaderOutputAOV *>(node->storage);
-  uint hash = BLI_hash_string(aov->name);
+  const NodeShaderOutputAOV &aov = *static_cast<NodeShaderOutputAOV *>(node.storage);
+  uint hash = BLI_hash_string(aov.name);
   /* WORKAROUND: We don't support int/uint constants for now. So make sure the aliasing works.
    * We cast back to uint in GLSL. */
   BLI_STATIC_ASSERT(sizeof(float) == sizeof(uint),
@@ -90,13 +90,13 @@ static int node_shader_gpu_output_aov(GPUMaterial *mat,
 
   GPU_material_flag_set(mat, GPU_MATFLAG_AOV | GPU_MATFLAG_OBJECT_INFO);
   GPU_stack_link(mat,
-                 node,
+                 &node,
                  "node_output_aov",
                  in,
                  out,
                  hash_link,
-                 GPU_kernel_globals(),
-                 GPU_shading_data(),
+                 &GPU_kernel_globals(),
+                 &GPU_shading_data(),
                  &outlink);
   GPU_material_add_output_link_aov(mat, outlink, hash);
   return true;
@@ -111,7 +111,7 @@ void register_node_type_sh_output_aov()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeOutputAOV"_ustr, SH_NODE_OUTPUT_AOV);
+  sh_node_type_base(ntype, "ShaderNodeOutputAOV"_ustr, SH_NODE_OUTPUT_AOV);
   ntype.ui_name = "AOV Output";
   ntype.ui_description =
       "Arbitrary Output Variables.\nProvide custom render passes for arbitrary shader node "

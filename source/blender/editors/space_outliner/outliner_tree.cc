@@ -55,9 +55,9 @@ static eSpaceOutliner_Filter outliner_exclude_filter_get(const SpaceOutliner *sp
 /** \name Persistent Data
  * \{ */
 
-static void outliner_storage_cleanup(SpaceOutliner *space_outliner)
+static void outliner_storage_cleanup(SpaceOutliner &space_outliner)
 {
-  BLI_mempool *ts = space_outliner->treestore;
+  BLI_mempool *ts = space_outliner.treestore;
 
   if (ts) {
     TreeStoreElem *tselem;
@@ -73,8 +73,8 @@ static void outliner_storage_cleanup(SpaceOutliner *space_outliner)
 
     /* cleanup only after reading file or undo step, and always for
      * RNA data-blocks view in order to save memory */
-    if (space_outliner->storeflag & SO_TREESTORE_CLEANUP) {
-      space_outliner->storeflag &= ~SO_TREESTORE_CLEANUP;
+    if (space_outliner.storeflag & SO_TREESTORE_CLEANUP) {
+      space_outliner.storeflag &= ~SO_TREESTORE_CLEANUP;
 
       BLI_mempool_iternew(ts, &iter);
       while ((tselem = static_cast<TreeStoreElem *>(BLI_mempool_iterstep(&iter)))) {
@@ -86,8 +86,8 @@ static void outliner_storage_cleanup(SpaceOutliner *space_outliner)
       if (unused) {
         if (BLI_mempool_len(ts) == unused) {
           BLI_mempool_destroy(ts);
-          space_outliner->treestore = nullptr;
-          space_outliner->runtime->tree_hash = nullptr;
+          space_outliner.treestore = nullptr;
+          space_outliner.runtime->tree_hash = nullptr;
         }
         else {
           TreeStoreElem *tsenew;
@@ -101,51 +101,51 @@ static void outliner_storage_cleanup(SpaceOutliner *space_outliner)
             }
           }
           BLI_mempool_destroy(ts);
-          space_outliner->treestore = new_ts;
-          if (space_outliner->runtime->tree_hash) {
+          space_outliner.treestore = new_ts;
+          if (space_outliner.runtime->tree_hash) {
             /* update hash table to fix broken pointers */
-            space_outliner->runtime->tree_hash->rebuild_from_treestore(*space_outliner->treestore);
+            space_outliner.runtime->tree_hash->rebuild_from_treestore(*space_outliner.treestore);
           }
         }
       }
     }
-    else if (space_outliner->runtime->tree_hash) {
-      space_outliner->runtime->tree_hash->clear_used();
+    else if (space_outliner.runtime->tree_hash) {
+      space_outliner.runtime->tree_hash->clear_used();
     }
   }
 }
 
 static void check_persistent(
-    SpaceOutliner *space_outliner, TreeElement *te, ID *id, short type, short nr)
+    SpaceOutliner &space_outliner, TreeElement &te, ID *id, short type, short nr)
 {
-  if (space_outliner->treestore == nullptr) {
+  if (space_outliner.treestore == nullptr) {
     /* If treestore was not created in `readfile.cc`, create it here. */
-    space_outliner->treestore = BLI_mempool_create(
+    space_outliner.treestore = BLI_mempool_create(
         sizeof(TreeStoreElem), 1, 512, BLI_MEMPOOL_ALLOW_ITER);
   }
-  if (space_outliner->runtime->tree_hash == nullptr) {
-    space_outliner->runtime->tree_hash = treehash::TreeHash::create_from_treestore(
-        *space_outliner->treestore);
+  if (space_outliner.runtime->tree_hash == nullptr) {
+    space_outliner.runtime->tree_hash = treehash::TreeHash::create_from_treestore(
+        *space_outliner.treestore);
   }
 
   /* find any unused tree element in treestore and mark it as used
    * (note that there may be multiple unused elements in case of linked objects) */
-  TreeStoreElem *tselem = space_outliner->runtime->tree_hash->lookup_unused(type, nr, id);
+  TreeStoreElem *tselem = space_outliner.runtime->tree_hash->lookup_unused(type, nr, id);
   if (tselem) {
-    te->store_elem = tselem;
+    te.store_elem = tselem;
     tselem->used = 1;
     return;
   }
 
   /* add 1 element to treestore */
-  tselem = static_cast<TreeStoreElem *>(BLI_mempool_alloc(space_outliner->treestore));
+  tselem = static_cast<TreeStoreElem *>(BLI_mempool_alloc(space_outliner.treestore));
   tselem->type = eTreeStoreElemType(type);
   tselem->nr = type ? nr : 0;
   tselem->id = id;
   tselem->used = 0;
   tselem->flag = TSE_CLOSED;
-  te->store_elem = tselem;
-  space_outliner->runtime->tree_hash->add_element(*tselem);
+  te.store_elem = tselem;
+  space_outliner.runtime->tree_hash->add_element(*tselem);
 }
 
 /** \} */
@@ -154,31 +154,31 @@ static void check_persistent(
 /** \name Tree Management
  * \{ */
 
-void outliner_free_tree(ListBaseT<TreeElement> *tree)
+void outliner_free_tree(ListBaseT<TreeElement> &tree)
 {
-  for (TreeElement &element : tree->items_mutable()) {
-    outliner_free_tree_element(&element, tree);
+  for (TreeElement &element : tree.items_mutable()) {
+    outliner_free_tree_element(element, &tree);
   }
 }
 
-void outliner_cleanup_tree(SpaceOutliner *space_outliner)
+void outliner_cleanup_tree(SpaceOutliner &space_outliner)
 {
-  outliner_free_tree(&space_outliner->runtime->tree);
+  outliner_free_tree(space_outliner.runtime->tree);
   outliner_storage_cleanup(space_outliner);
 }
 
-void outliner_free_tree_element(TreeElement *element, ListBaseT<TreeElement> *parent_subtree)
+void outliner_free_tree_element(TreeElement &element, ListBaseT<TreeElement> *parent_subtree)
 {
-  BLI_assert(BLI_findindex(parent_subtree, element) > -1);
-  BLI_remlink(parent_subtree, element);
+  BLI_assert(BLI_findindex(parent_subtree, &element) > -1);
+  BLI_remlink(parent_subtree, &element);
 
-  outliner_free_tree(&element->subtree);
+  outliner_free_tree(element.subtree);
 
-  if (element->flag & TE_FREE_NAME) {
-    MEM_delete(element->name);
+  if (element.flag & TE_FREE_NAME) {
+    MEM_delete(element.name);
   }
-  element->abstract_element = nullptr;
-  MEM_delete(element);
+  element.abstract_element = nullptr;
+  MEM_delete(&element);
 }
 
 bool outliner_requires_rebuild_on_select_or_active_change(const SpaceOutliner *space_outliner)
@@ -197,7 +197,7 @@ TreeElement *AbstractTreeDisplay::add_id_element(const TreeElementAddParams &par
   /* Real ID, ensure we do not get non-outliner ID types here... */
   BLI_assert(TREESTORE_ID_TYPE(id));
 
-  TreeElement *te = add_element_impl(
+  TreeElement &te = *add_element_impl(
       params,
       TSE_SOME_ID,
       id,
@@ -206,9 +206,9 @@ TreeElement *AbstractTreeDisplay::add_id_element(const TreeElementAddParams &par
       [&](TreeElement &legacy_te) -> std::unique_ptr<AbstractTreeElement> {
         return TreeElementID::create_from_id(legacy_te, *id);
       });
-  BLI_assert_msg(te->abstract_element != nullptr,
+  BLI_assert_msg(te.abstract_element != nullptr,
                  "Expected this ID type to be ported to new Outliner tree-element design");
-  return te;
+  return &te;
 }
 
 TreeElement *AbstractTreeDisplay::add_element_impl(
@@ -241,7 +241,7 @@ TreeElement *AbstractTreeDisplay::add_element_impl(
   /* add to the visual tree */
   BLI_addtail(lb, te);
   /* add to the storage */
-  check_persistent(&space_outliner_, te, persistent_dataptr, type, index);
+  check_persistent(space_outliner_, *te, persistent_dataptr, type, index);
 
   /* if we are searching for something expand to see child elements */
   if (SEARCHING_OUTLINER(&space_outliner_)) {
@@ -270,38 +270,38 @@ TreeElement *AbstractTreeDisplay::add_element_impl(
   return te;
 }
 
-BLI_INLINE void outliner_add_collection_init(TreeElement *te, Collection *collection)
+BLI_INLINE void outliner_add_collection_init(TreeElement &te, Collection &collection)
 {
-  te->name = BKE_collection_ui_name_get(collection);
-  te->directdata = collection;
+  te.name = BKE_collection_ui_name_get(collection);
+  te.directdata = &collection;
 }
 
 BLI_INLINE void outliner_add_collection_objects(AbstractTreeDisplay &tree_display,
                                                 ListBaseT<TreeElement> *tree,
-                                                Collection *collection,
+                                                Collection &collection,
                                                 TreeElement *parent)
 {
-  for (CollectionObject &cob : collection->gobject) {
+  for (CollectionObject &cob : collection.gobject) {
     tree_display.add_id_element({.lb = tree, .parent = parent}, reinterpret_cast<ID *>(cob.ob));
   }
 }
 
-TreeElement *outliner_add_collection_recursive(AbstractTreeDisplay &tree_display,
-                                               SpaceOutliner *space_outliner,
-                                               Collection *collection,
+TreeElement &outliner_add_collection_recursive(AbstractTreeDisplay &tree_display,
+                                               const SpaceOutliner &space_outliner,
+                                               Collection &collection,
                                                TreeElement *ten)
 {
-  outliner_add_collection_init(ten, collection);
+  outliner_add_collection_init(*ten, collection);
 
-  for (CollectionChild &child : collection->children) {
+  for (CollectionChild &child : collection.children) {
     tree_display.add_id_element({.lb = &ten->subtree, .parent = ten}, &child.collection->id);
   }
 
-  if (space_outliner->outlinevis != SO_SCENES) {
+  if (space_outliner.outlinevis != SO_SCENES) {
     outliner_add_collection_objects(tree_display, &ten->subtree, collection, ten);
   }
 
-  return ten;
+  return *ten;
 }
 
 /** \} */
@@ -365,7 +365,7 @@ static int get_sort_index(const tTreeSort &x,
 {
   if (x.idcode == ID_OB) {
     Object *ob = reinterpret_cast<Object *>(x.id);
-    CollectionObject *cob = sort_maps.collection_and_object_to_cob_map.lookup_default(
+    const CollectionObject *cob = sort_maps.collection_and_object_to_cob_map.lookup_default(
         {collection, ob}, nullptr);
     if (cob == nullptr) {
       cob = sort_maps.object_to_any_cob_map.lookup_default(ob, nullptr);
@@ -380,7 +380,7 @@ static int get_sort_index(const tTreeSort &x,
   else {
     Collection *child_col = outliner_collection_from_tree_element(x.te);
     if (child_col != nullptr) {
-      CollectionChild *cc = collection_map.lookup_default(child_col, nullptr);
+      const CollectionChild *cc = collection_map.lookup_default(child_col, nullptr);
       if (cc && cc->sort_index >= 0) {
         return cc->sort_index;
       }
@@ -458,7 +458,7 @@ static int treesort_obtype_alpha(const void *v1, const void *v2)
 #endif
 
 /* sort happens on each subtree individual */
-static void outliner_sort(ListBaseT<TreeElement> *lb)
+static void outliner_sort(ListBaseT<TreeElement> &lb)
 {
   /* Sorting trying to handle these cases:
    * - contents of collections (where contained collections
@@ -471,42 +471,39 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
    *   with bones coming first (and ARE sorted).
    */
 
-  TreeElement *last_te = lb->last();
+  const TreeElement *last_te = lb.last();
   if (last_te == nullptr) {
     return;
   }
-  TreeStoreElem *last_tselem = TREESTORE(last_te);
+  const TreeStoreElem &last_tselem = *TREESTORE(last_te);
 
   /* Check if we are expanding Armature data and if there are bone collections. */
-  const TreeElement *first_te = lb->first();
-  const TreeStoreElem *first_tselem = TREESTORE(first_te);
-  const bool inside_armature_data = ELEM(
-      first_tselem->type, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL);
-  const bool has_armature_data_bone_collections = ELEM(last_tselem->type,
-                                                       TSE_BONE_COLLECTION_BASE);
+  const TreeElement *first_te = lb.first();
+  const TreeStoreElem &first_tselem = *TREESTORE(first_te);
+  const bool inside_armature_data = ELEM(first_tselem.type, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL);
+  const bool has_armature_data_bone_collections = ELEM(last_tselem.type, TSE_BONE_COLLECTION_BASE);
 
   /* Sorting rules; only object lists, ID lists, bones or deform-groups. */
-  if (inside_armature_data || ELEM(last_tselem->type, TSE_DEFGROUP, TSE_ID_BASE) ||
-      ((last_tselem->type == TSE_SOME_ID) && (last_te->idcode == ID_OB)))
+  if (inside_armature_data || ELEM(last_tselem.type, TSE_DEFGROUP, TSE_ID_BASE) ||
+      ((last_tselem.type == TSE_SOME_ID) && (last_te->idcode == ID_OB)))
   {
-    int totelem = lb->count();
+    int totelem = lb.count();
 
     if (totelem > 1) {
       Vector<tTreeSort> tear_vec(totelem);
       tTreeSort *tear = tear_vec.data();
       tTreeSort *tp = tear;
 
-      for (TreeElement &te : *lb) {
-        TreeStoreElem *tselem = TREESTORE(&te);
+      for (TreeElement &te : lb) {
+        const TreeStoreElem &tselem = *TREESTORE(&te);
         tp->te = &te;
         tp->name = te.name;
         tp->idcode = te.idcode;
 
-        if (!ELEM(tselem->type, TSE_SOME_ID, TSE_DEFGROUP, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL))
-        {
+        if (!ELEM(tselem.type, TSE_SOME_ID, TSE_DEFGROUP, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL)) {
           tp->idcode = 0; /* Don't sort this. */
         }
-        if (ELEM(tselem->type, TSE_ID_BASE, TSE_DEFGROUP, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL)) {
+        if (ELEM(tselem.type, TSE_ID_BASE, TSE_DEFGROUP, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL)) {
           tp->idcode = 1; /* Do sort this. */
         }
         tp++;
@@ -531,25 +528,25 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
         }
       }
 
-      lb->clear_no_delete();
+      lb.clear_no_delete();
       tp = tear;
       for (int i = 0; i < totelem; i++, tp++) {
-        BLI_addtail(lb, tp->te);
+        BLI_addtail(&lb, tp->te);
       }
     }
   }
 
-  for (TreeElement &te_iter : *lb) {
-    outliner_sort(&te_iter.subtree);
+  for (TreeElement &te_iter : lb) {
+    outliner_sort(te_iter.subtree);
   }
 }
 
-static void outliner_sort_custom(Main *bmain,
-                                 Scene *scene,
-                                 ListBaseT<TreeElement> *lb,
+static void outliner_sort_custom(const Main *bmain,
+                                 const Scene *scene,
+                                 ListBaseT<TreeElement> &lb,
                                  const OutlinerSortMaps &sort_maps)
 {
-  TreeElement *last_te = lb->last();
+  const TreeElement *last_te = lb.last();
   if (last_te == nullptr) {
     return;
   }
@@ -559,7 +556,7 @@ static void outliner_sort_custom(Main *bmain,
   if (last_te->parent != nullptr) {
     collection = outliner_collection_from_tree_element(last_te->parent);
     if (collection == nullptr) {
-      for (TreeElement *te_parent = last_te->parent; te_parent != nullptr;
+      for (const TreeElement *te_parent = last_te->parent; te_parent != nullptr;
            te_parent = te_parent->parent)
       {
         collection = outliner_collection_from_tree_element(te_parent);
@@ -575,24 +572,24 @@ static void outliner_sort_custom(Main *bmain,
 
   Map<Collection *, CollectionChild *> collection_child_map;
   if (collection != nullptr) {
-    int totelem = lb->count();
+    int totelem = lb.count();
 
     if (totelem >= 1) {
       Vector<tTreeSort> tear_vec(totelem);
       tTreeSort *tear = tear_vec.data();
       tTreeSort *tp = tear;
 
-      for (TreeElement &te : *lb) {
-        TreeStoreElem *tselem = TREESTORE(&te);
+      for (TreeElement &te : lb) {
+        TreeStoreElem &tselem = *TREESTORE(&te);
         tp->te = &te;
         tp->name = te.name;
         tp->idcode = te.idcode;
-        tp->id = tselem->id;
+        tp->id = tselem.id;
 
         if (outliner_is_collection_tree_element(&te)) {
           Collection *child_col = outliner_collection_from_tree_element(&te);
           if (child_col != nullptr) {
-            CollectionChild *cc = BKE_collection_child_find(collection, child_col);
+            CollectionChild *cc = BKE_collection_child_find(*collection, child_col);
             if (cc != nullptr) {
               collection_child_map.add_new(child_col, cc);
             }
@@ -638,34 +635,34 @@ static void outliner_sort_custom(Main *bmain,
         }
       }
 
-      lb->clear_no_delete();
+      lb.clear_no_delete();
       tp = tear;
       for (int i = 0; i < totelem; i++, tp++) {
-        BLI_addtail(lb, tp->te);
+        BLI_addtail(&lb, tp->te);
       }
     }
   }
 
-  for (TreeElement &te_iter : *lb) {
-    outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
+  for (TreeElement &te_iter : lb) {
+    outliner_sort_custom(bmain, scene, te_iter.subtree, sort_maps);
   }
 }
 
-static void map_all_objects_to_collection(Collection *collection, OutlinerSortMaps &sort_maps)
+static void map_all_objects_to_collection(Collection &collection, OutlinerSortMaps &sort_maps)
 {
-  for (CollectionObject &cob : collection->gobject) {
-    sort_maps.collection_and_object_to_cob_map.add_overwrite({collection, cob.ob}, &cob);
+  for (CollectionObject &cob : collection.gobject) {
+    sort_maps.collection_and_object_to_cob_map.add_overwrite({&collection, cob.ob}, &cob);
     sort_maps.object_to_any_cob_map.add_overwrite(cob.ob, &cob);
   }
-  for (CollectionChild &child : collection->children) {
-    map_all_objects_to_collection(child.collection, sort_maps);
+  for (CollectionChild &child : collection.children) {
+    map_all_objects_to_collection(*child.collection, sort_maps);
   }
 }
-static void outliner_sort_custom(Main *bmain, Scene *scene, ListBaseT<TreeElement> *lb)
+static void outliner_sort_custom(const Main *bmain, Scene *scene, ListBaseT<TreeElement> &lb)
 {
   OutlinerSortMaps sort_maps;
   if (scene != nullptr) {
-    map_all_objects_to_collection(scene->master_collection, sort_maps);
+    map_all_objects_to_collection(*scene->master_collection, sort_maps);
   }
 
   outliner_sort_custom(bmain, scene, lb, sort_maps);
@@ -685,24 +682,24 @@ struct OutlinerTreeElementFocus {
  * Bring the outliner scrolling back to where it was in relation to the original focus element
  * Caller is expected to handle redrawing of ARegion.
  */
-static void outliner_restore_scrolling_position(SpaceOutliner *space_outliner,
-                                                ARegion *region,
-                                                OutlinerTreeElementFocus *focus)
+static void outliner_restore_scrolling_position(SpaceOutliner &space_outliner,
+                                                ARegion &region,
+                                                const OutlinerTreeElementFocus &focus)
 {
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region.v2d;
 
-  if (focus->tselem != nullptr) {
+  if (focus.tselem != nullptr) {
     outliner_set_coordinates(region, space_outliner);
 
-    TreeElement *te_new = outliner_find_tree_element(&space_outliner->runtime->tree,
-                                                     focus->tselem);
+    const TreeElement *te_new = outliner_find_tree_element(space_outliner.runtime->tree,
+                                                           focus.tselem);
 
     if (te_new != nullptr) {
       int ys_new = te_new->ys;
-      int ys_old = focus->ys;
+      int ys_old = focus.ys;
 
-      float y_move = std::min(float(ys_new - ys_old), -v2d->cur.ymax);
-      BLI_rctf_translate(&v2d->cur, 0, y_move);
+      float y_move = std::min(float(ys_new - ys_old), -v2d.cur.ymax);
+      BLI_rctf_translate(v2d.cur, 0, y_move);
     }
     else {
       return;
@@ -710,15 +707,15 @@ static void outliner_restore_scrolling_position(SpaceOutliner *space_outliner,
   }
 }
 
-static bool test_collection_callback(TreeElement *te)
+static bool test_collection_callback(const TreeElement *te)
 {
   return outliner_is_collection_tree_element(te);
 }
 
-static bool test_object_callback(TreeElement *te)
+static bool test_object_callback(const TreeElement *te)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
-  return ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB));
+  const TreeStoreElem &tselem = *TREESTORE(te);
+  return ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB));
 }
 
 /**
@@ -728,7 +725,7 @@ static TreeElement *outliner_find_first_desired_element_at_y_recursive(
     const SpaceOutliner *space_outliner,
     TreeElement *te,
     const float limit,
-    bool (*callback_test)(TreeElement *))
+    bool (*callback_test)(const TreeElement *))
 {
   if (callback_test(te)) {
     return te;
@@ -757,16 +754,16 @@ static TreeElement *outliner_find_first_desired_element_at_y_recursive(
  * what we are looking for. If we are past the visible range and we can't find a valid element
  * we return nullptr.
  */
-static TreeElement *outliner_find_first_desired_element_at_y(const SpaceOutliner *space_outliner,
+static TreeElement *outliner_find_first_desired_element_at_y(const SpaceOutliner &space_outliner,
                                                              const float view_co,
                                                              const float view_co_limit)
 {
   TreeElement *te = outliner_find_item_at_y(
-      space_outliner, &space_outliner->runtime->tree, view_co);
+      &space_outliner, space_outliner.runtime->tree, view_co);
 
-  bool (*callback_test)(TreeElement *);
-  if ((space_outliner->outlinevis == SO_VIEW_LAYER) &&
-      (space_outliner->filter & SO_FILTER_NO_COLLECTION))
+  bool (*callback_test)(const TreeElement *);
+  if ((space_outliner.outlinevis == SO_VIEW_LAYER) &&
+      (space_outliner.filter & SO_FILTER_NO_COLLECTION))
   {
     callback_test = test_object_callback;
   }
@@ -776,7 +773,7 @@ static TreeElement *outliner_find_first_desired_element_at_y(const SpaceOutliner
 
   while (te != nullptr) {
     TreeElement *te_sub = outliner_find_first_desired_element_at_y_recursive(
-        space_outliner, te, view_co_limit, callback_test);
+        &space_outliner, te, view_co_limit, callback_test);
     if (te_sub != nullptr) {
       /* Skip the element if it was not visible to start with. */
       if (te->ys + UI_UNIT_Y > view_co_limit) {
@@ -813,23 +810,23 @@ static TreeElement *outliner_find_first_desired_element_at_y(const SpaceOutliner
  * #OutlinerTreeElementFocus struct to retrieve this element later to make sure it is in the same
  * original position as before filtering.
  */
-static void outliner_store_scrolling_position(SpaceOutliner *space_outliner,
-                                              ARegion *region,
-                                              OutlinerTreeElementFocus *focus)
+static void outliner_store_scrolling_position(SpaceOutliner &space_outliner,
+                                              const ARegion &region,
+                                              OutlinerTreeElementFocus &focus)
 {
-  float limit = region->v2d.cur.ymin;
+  float limit = region.v2d.cur.ymin;
 
   outliner_set_coordinates(region, space_outliner);
 
   TreeElement *te = outliner_find_first_desired_element_at_y(
-      space_outliner, region->v2d.cur.ymax, limit);
+      space_outliner, region.v2d.cur.ymax, limit);
 
   if (te != nullptr) {
-    focus->tselem = TREESTORE(te);
-    focus->ys = te->ys;
+    focus.tselem = TREESTORE(te);
+    focus.ys = te->ys;
   }
   else {
-    focus->tselem = nullptr;
+    focus.tselem = nullptr;
   }
 }
 
@@ -837,7 +834,7 @@ static eSpaceOutliner_Filter outliner_exclude_filter_get(const SpaceOutliner *sp
 {
   eSpaceOutliner_Filter exclude_filter = space_outliner->filter & ~SO_FILTER_OB_STATE;
 
-  if ((space_outliner->search_string[0] != 0) && ED_outliner_support_searching(space_outliner)) {
+  if ((space_outliner->search_string[0] != 0) && ED_outliner_support_searching(*space_outliner)) {
     exclude_filter |= SO_FILTER_SEARCH;
   }
   else {
@@ -884,13 +881,13 @@ static bool outliner_element_visible_get(const Main &bmain,
     return true;
   }
 
-  TreeStoreElem *tselem = TREESTORE(te);
-  if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
+  TreeStoreElem &tselem = *TREESTORE(te);
+  if ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
     if ((exclude_filter & SO_FILTER_OB_TYPE) == SO_FILTER_OB_TYPE) {
       return false;
     }
 
-    Object *ob = id_cast<Object *>(tselem->id);
+    Object *ob = id_cast<Object *>(tselem.id);
     Base *base = static_cast<Base *>(te->directdata);
     BLI_assert((base == nullptr) || (base->object == ob));
 
@@ -937,7 +934,7 @@ static bool outliner_element_visible_get(const Main &bmain,
     if (exclude_filter & SO_FILTER_OB_STATE) {
       if (base == nullptr) {
         BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-        base = BKE_view_layer_base_find(view_layer, ob);
+        base = BKE_view_layer_base_find(*view_layer, ob);
 
         if (base == nullptr) {
           return false;
@@ -1032,7 +1029,7 @@ static bool outliner_element_visible_get(const Main &bmain,
   return true;
 }
 
-static bool outliner_filter_has_name(TreeElement *te, const char *name, int flags)
+static bool outliner_filter_has_name(const TreeElement &te, const char *name, int flags)
 {
   /* Use `fnmatch` for shell-style globing.
    * - Case-insensitive (optionally).
@@ -1045,14 +1042,14 @@ static bool outliner_filter_has_name(TreeElement *te, const char *name, int flag
     fn_flag |= FNM_CASEFOLD;
   }
 
-  return fnmatch(name, te->name, fn_flag) == 0;
+  return fnmatch(name, te.name, fn_flag) == 0;
 }
 
-static bool outliner_element_is_collection_or_object(TreeElement *te)
+static bool outliner_element_is_collection_or_object(const TreeElement *te)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem &tselem = *TREESTORE(te);
 
-  if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
+  if ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
     return true;
   }
 
@@ -1064,14 +1061,14 @@ static bool outliner_element_is_collection_or_object(TreeElement *te)
   return false;
 }
 
-static TreeElement *outliner_extract_children_from_subtree(TreeElement *element,
+static TreeElement *outliner_extract_children_from_subtree(TreeElement &element,
                                                            ListBaseT<TreeElement> *parent_subtree)
 {
-  TreeElement *te_next = element->next;
+  TreeElement *te_next = element.next;
 
-  if (outliner_element_is_collection_or_object(element)) {
+  if (outliner_element_is_collection_or_object(&element)) {
     TreeElement *te_prev = nullptr;
-    for (TreeElement *te = element->subtree.last(); te; te = te_prev) {
+    for (TreeElement *te = element.subtree.last(); te; te = te_prev) {
       te_prev = te->prev;
 
       if (!outliner_element_is_collection_or_object(te)) {
@@ -1079,9 +1076,9 @@ static TreeElement *outliner_extract_children_from_subtree(TreeElement *element,
       }
 
       te_next = te;
-      BLI_remlink(&element->subtree, te);
-      BLI_insertlinkafter(parent_subtree, element->prev, te);
-      te->parent = element->parent;
+      BLI_remlink(&element.subtree, te);
+      BLI_insertlinkafter(parent_subtree, element.prev, te);
+      te->parent = element.parent;
     }
   }
 
@@ -1089,35 +1086,35 @@ static TreeElement *outliner_extract_children_from_subtree(TreeElement *element,
   return te_next;
 }
 
-static int outliner_filter_subtree(SpaceOutliner *space_outliner,
+static int outliner_filter_subtree(const SpaceOutliner *space_outliner,
                                    const Main &bmain,
                                    const Scene *scene,
                                    ViewLayer *view_layer,
-                                   ListBaseT<TreeElement> *lb,
+                                   ListBaseT<TreeElement> &lb,
                                    const char *search_string,
                                    const eSpaceOutliner_Filter exclude_filter)
 {
   TreeElement *te, *te_next;
   TreeStoreElem *tselem;
 
-  for (te = lb->first(); te; te = te_next) {
+  for (te = lb.first(); te; te = te_next) {
     te_next = te->next;
     if (outliner_element_visible_get(bmain, scene, view_layer, te, exclude_filter) == false) {
       /* Don't free the tree, but extract the children from the parent and add to this tree. */
       /* This also needs filtering the subtree prior (see #69246). */
       outliner_filter_subtree(
-          space_outliner, bmain, scene, view_layer, &te->subtree, search_string, exclude_filter);
-      te_next = outliner_extract_children_from_subtree(te, lb);
+          space_outliner, bmain, scene, view_layer, te->subtree, search_string, exclude_filter);
+      te_next = outliner_extract_children_from_subtree(*te, &lb);
       continue;
     }
     if ((exclude_filter & SO_FILTER_SEARCH) == 0) {
       /* Filter subtree too. */
       outliner_filter_subtree(
-          space_outliner, bmain, scene, view_layer, &te->subtree, search_string, exclude_filter);
+          space_outliner, bmain, scene, view_layer, te->subtree, search_string, exclude_filter);
       continue;
     }
 
-    if (!outliner_filter_has_name(te, search_string, space_outliner->search_flags)) {
+    if (!outliner_filter_has_name(*te, search_string, space_outliner->search_flags)) {
       /* item isn't something we're looking for, but...
        * - if the subtree is expanded, check if there are any matches that can be easily found
        *     so that searching for "cu" in the default scene will still match the Cube
@@ -1133,11 +1130,11 @@ static int outliner_filter_subtree(SpaceOutliner *space_outliner,
                                                                           bmain,
                                                                           scene,
                                                                           view_layer,
-                                                                          &te->subtree,
+                                                                          te->subtree,
                                                                           search_string,
                                                                           exclude_filter) == 0)
       {
-        outliner_free_tree_element(te, lb);
+        outliner_free_tree_element(*te, &lb);
       }
     }
     else {
@@ -1148,42 +1145,42 @@ static int outliner_filter_subtree(SpaceOutliner *space_outliner,
 
       /* filter subtree too */
       outliner_filter_subtree(
-          space_outliner, bmain, scene, view_layer, &te->subtree, search_string, exclude_filter);
+          space_outliner, bmain, scene, view_layer, te->subtree, search_string, exclude_filter);
     }
   }
 
   /* if there are still items in the list, that means that there were still some matches */
-  return (lb->is_empty() == false);
+  return (lb.is_empty() == false);
 }
 
 static void outliner_filter_tree(const Main &bmain,
-                                 SpaceOutliner *space_outliner,
+                                 SpaceOutliner &space_outliner,
                                  const Scene *scene,
                                  ViewLayer *view_layer)
 {
   char search_buff[sizeof(SpaceOutliner::search_string) + 2];
   const char *search_string;
 
-  const eSpaceOutliner_Filter exclude_filter = outliner_exclude_filter_get(space_outliner);
+  const eSpaceOutliner_Filter exclude_filter = outliner_exclude_filter_get(&space_outliner);
 
   if (exclude_filter == 0) {
     return;
   }
 
-  if (space_outliner->search_flags & SO_FIND_COMPLETE) {
-    search_string = space_outliner->search_string;
+  if (space_outliner.search_flags & SO_FIND_COMPLETE) {
+    search_string = space_outliner.search_string;
   }
   else {
     /* Implicitly add heading/trailing wildcards if needed. */
-    BLI_strncpy_ensure_pad(search_buff, space_outliner->search_string, '*');
+    BLI_strncpy_ensure_pad(search_buff, space_outliner.search_string, '*');
     search_string = search_buff;
   }
 
-  outliner_filter_subtree(space_outliner,
+  outliner_filter_subtree(&space_outliner,
                           bmain,
                           scene,
                           view_layer,
-                          &space_outliner->runtime->tree,
+                          space_outliner.runtime->tree,
                           search_string,
                           exclude_filter);
 }
@@ -1207,30 +1204,30 @@ void outliner_build_tree(Main *mainvar,
                          WorkSpace *workspace,
                          Scene *scene,
                          ViewLayer *view_layer,
-                         SpaceOutliner *space_outliner,
-                         ARegion *region)
+                         SpaceOutliner &space_outliner,
+                         ARegion &region)
 {
   /* Are we looking for something - we want to tag parents to filter child matches
    * - NOT in data-blocks view - searching all data-blocks takes way too long to be useful
    * - this variable is only set once per tree build */
-  if (space_outliner->search_string[0] != 0 && space_outliner->outlinevis != SO_DATA_API &&
+  if (space_outliner.search_string[0] != 0 && space_outliner.outlinevis != SO_DATA_API &&
       ED_outliner_support_searching(space_outliner))
   {
-    space_outliner->search_flags |= SO_SEARCH_RECURSIVE;
+    space_outliner.search_flags |= SO_SEARCH_RECURSIVE;
   }
   else {
-    space_outliner->search_flags &= ~SO_SEARCH_RECURSIVE;
+    space_outliner.search_flags &= ~SO_SEARCH_RECURSIVE;
   }
 
-  if (space_outliner->runtime->tree_hash && (space_outliner->storeflag & SO_TREESTORE_REBUILD) &&
-      space_outliner->treestore)
+  if (space_outliner.runtime->tree_hash && (space_outliner.storeflag & SO_TREESTORE_REBUILD) &&
+      space_outliner.treestore)
   {
-    space_outliner->runtime->tree_hash->rebuild_from_treestore(*space_outliner->treestore);
+    space_outliner.runtime->tree_hash->rebuild_from_treestore(*space_outliner.treestore);
   }
-  space_outliner->storeflag &= ~SO_TREESTORE_REBUILD;
+  space_outliner.storeflag &= ~SO_TREESTORE_REBUILD;
 
-  if (region->runtime->do_draw & RGN_DRAW_NO_REBUILD) {
-    BLI_assert_msg(space_outliner->runtime->tree_display != nullptr,
+  if (region.runtime->do_draw & RGN_DRAW_NO_REBUILD) {
+    BLI_assert_msg(space_outliner.runtime->tree_display != nullptr,
                    "Skipping rebuild before tree was built properly, a full redraw should be "
                    "triggered instead");
     return;
@@ -1241,28 +1238,28 @@ void outliner_build_tree(Main *mainvar,
   // SCOPED_TIMER_AVERAGED("Outliner Rebuild");
 
   OutlinerTreeElementFocus focus;
-  outliner_store_scrolling_position(space_outliner, region, &focus);
+  outliner_store_scrolling_position(space_outliner, region, focus);
 
-  outliner_free_tree(&space_outliner->runtime->tree);
+  outliner_free_tree(space_outliner.runtime->tree);
   outliner_storage_cleanup(space_outliner);
 
-  space_outliner->runtime->tree_display = AbstractTreeDisplay::create_from_display_mode(
-      space_outliner->outlinevis, *space_outliner);
+  space_outliner.runtime->tree_display = AbstractTreeDisplay::create_from_display_mode(
+      space_outliner.outlinevis, space_outliner);
 
   /* All tree displays should be created as sub-classes of AbstractTreeDisplay. */
-  BLI_assert(space_outliner->runtime->tree_display != nullptr);
+  BLI_assert(space_outliner.runtime->tree_display != nullptr);
 
   TreeSourceData source_data{*mainvar, *workspace, *scene, *view_layer};
-  space_outliner->runtime->tree = ListBaseT<TreeElement>{
-      space_outliner->runtime->tree_display->build_tree(source_data)};
+  space_outliner.runtime->tree = ListBaseT<TreeElement>{
+      space_outliner.runtime->tree_display->build_tree(source_data)};
 
-  switch (space_outliner->sort_method) {
+  switch (space_outliner.sort_method) {
     case SO_SORT_ALPHA:
-      outliner_sort(&space_outliner->runtime->tree);
+      outliner_sort(space_outliner.runtime->tree);
       break;
 
     case SO_SORT_CUSTOM:
-      outliner_sort_custom(mainvar, scene, &space_outliner->runtime->tree);
+      outliner_sort_custom(mainvar, scene, space_outliner.runtime->tree);
       break;
 
     case SO_SORT_NONE:
@@ -1274,7 +1271,7 @@ void outliner_build_tree(Main *mainvar,
   }
 
   outliner_filter_tree(*mainvar, space_outliner, scene, view_layer);
-  outliner_restore_scrolling_position(space_outliner, region, &focus);
+  outliner_restore_scrolling_position(space_outliner, region, focus);
 
   /* `ID.newid` pointer is abused when building tree, DO NOT call #BKE_main_id_newptr_and_tag_clear
    * as this expects valid IDs in this pointer, not random unknown data. */

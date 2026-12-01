@@ -29,7 +29,7 @@ Strip *select_active_get(const Scene *scene)
   return ed->act_strip;
 }
 
-void select_active_set(Scene *scene, Strip *strip)
+void select_active_set(const Scene *scene, Strip *strip)
 {
   Editing *ed = editing_get(scene);
 
@@ -40,7 +40,7 @@ void select_active_set(Scene *scene, Strip *strip)
   ed->act_strip = strip;
 }
 
-bool select_active_get_pair(Scene *scene, Strip **r_strip_act, Strip **r_strip_other)
+bool select_active_get_pair(const Scene *scene, Strip **r_strip_act, Strip **r_strip_other)
 {
   Editing *ed = editing_get(scene);
 
@@ -69,7 +69,7 @@ bool select_has_any(const Scene *scene)
 {
   Editing *ed = editing_get(scene);
   if (ed != nullptr) {
-    for (Strip &strip : *ed->current_strips()) {
+    for (const Strip &strip : *ed->current_strips()) {
       if (strip.flag & SEQ_SELECT) {
         return true;
       }

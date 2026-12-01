@@ -28,8 +28,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
@@ -37,8 +37,12 @@ static int node_gpu_material(GPUMaterial *material,
   float luminance_coefficients[3];
   IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
 
-  return GPU_stack_link(
-      material, node, "color_to_luminance", inputs, outputs, GPU_constant(luminance_coefficients));
+  return GPU_stack_link(material,
+                        &node,
+                        "color_to_luminance",
+                        inputs,
+                        outputs,
+                        GPU_constant(luminance_coefficients));
 }
 
 using compositor::Color;
@@ -67,7 +71,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRGBToBW"_ustr, CMP_NODE_RGBTOBW);
+  cmp_node_type_base(ntype, "CompositorNodeRGBToBW"_ustr, CMP_NODE_RGBTOBW);
   ntype.ui_name = "RGB to BW";
   ntype.ui_description = "Convert RGB input into grayscale using luminance";
   ntype.enum_name_legacy = "RGBTOBW";

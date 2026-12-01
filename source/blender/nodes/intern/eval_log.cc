@@ -182,10 +182,10 @@ GeometryInfoLog::GeometryInfoLog(const bke::GeometrySet &geometry_set)
         const auto &volume_component = *static_cast<const bke::VolumeComponent *>(component);
         if (const Volume *volume = volume_component.get()) {
           VolumeInfo &info = this->volume_info.emplace();
-          info.grids.resize(BKE_volume_num_grids(volume));
-          for (const int i : IndexRange(BKE_volume_num_grids(volume))) {
-            const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i);
-            info.grids[i] = {grid->name(), bke::volume_grid::get_type(*grid)};
+          info.grids.resize(BKE_volume_num_grids(*volume));
+          for (const int i : IndexRange(BKE_volume_num_grids(*volume))) {
+            const bke::VolumeGridData &grid = *BKE_volume_grid_get(*volume, i);
+            info.grids[i] = {grid.name(), bke::volume_grid::get_type(grid)};
           }
         }
 #endif /* WITH_OPENVDB */
@@ -253,10 +253,10 @@ ClosureValueLog::ClosureValueLog(Vector<Item> inputs,
     : inputs(std::move(inputs)), outputs(std::move(outputs)), eval_log(std::move(eval_log))
 {
   if (source_location) {
-    const bNodeTree *tree_eval = source_location->tree;
-    const bNodeTree *tree_orig = reinterpret_cast<const bNodeTree *>(
-        DEG_get_original_id(&tree_eval->id));
-    this->source = Source{tree_orig->id.session_uid,
+    const bNodeTree &tree_eval = *source_location->tree;
+    const bNodeTree &tree_orig = *reinterpret_cast<const bNodeTree *>(
+        DEG_get_original_id(&tree_eval.id));
+    this->source = Source{tree_orig.id.session_uid,
                           source_location->closure_output_node_id,
                           source_location->compute_context_hash};
   }
@@ -315,7 +315,7 @@ NodeLog::~NodeLog()
 NodeTreeLog::NodeTreeLog(NodesEvalLog *root_log, Vector<NodeTreeLogger *> tree_loggers)
     : root_log_(root_log), tree_loggers_(std::move(tree_loggers))
 {
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const ComputeContextHash &hash : tree_logger->children_hashes) {
       children_hashes_.add(hash);
     }
@@ -429,7 +429,7 @@ const bke::GeometrySet *ViewerNodeLog::main_geometry() const
         const bke::GVolumeGrid grid = *item.value.get_if<bke::GVolumeGrid>();
         Volume *volume = BKE_id_new_nomain<Volume>(nullptr);
         grid->add_user();
-        BKE_volume_grid_add(volume, grid.get());
+        BKE_volume_grid_add(*volume, grid.get());
         main_geometry_cache_ = bke::GeometrySet::from_volume(volume);
         return;
       }
@@ -456,8 +456,8 @@ void NodeTreeLog::ensure_node_warnings(const NodesModifierData &nmd)
   BKE_library_foreach_ID_link(
       nullptr,
       &nmd.node_group->id,
-      [&](LibraryIDLinkCallbackData *cb_data) {
-        if (ID *id = *cb_data->id_pointer) {
+      [&](const LibraryIDLinkCallbackData *cb_data) {
+        if (const ID *id = *cb_data->id_pointer) {
           if (GS(id->name) == ID_NT) {
             const bNodeTree *tree = reinterpret_cast<const bNodeTree *>(id);
             map.add(id->session_uid, tree);
@@ -476,7 +476,7 @@ void NodeTreeLog::ensure_node_warnings(const Main &bmain)
     return;
   }
   Map<uint32_t, const bNodeTree *> map;
-  FOREACH_NODETREE_BEGIN (const_cast<Main *>(&bmain), tree, id) {
+  FOREACH_NODETREE_BEGIN (*const_cast<Main *>(&bmain), tree, id) {
     map.add_new(tree->id.session_uid, tree);
   }
   FOREACH_NODETREE_END;
@@ -496,7 +496,7 @@ void NodeTreeLog::ensure_node_warnings(
   const bNodeTree *tree = tree_uid ? orig_tree_by_session_uid.lookup_default(*tree_uid, nullptr) :
                                      nullptr;
 
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::WarningWithNode &warning : tree_logger->node_warnings) {
       NodeWarningPropagation propagation = NODE_WARNING_PROPAGATION_ALL;
       if (tree) {
@@ -542,7 +542,7 @@ void NodeTreeLog::ensure_execution_times()
   if (reduced_execution_times_) {
     return;
   }
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::NodeExecutionTime &timings : tree_logger->node_execution_times) {
       const std::chrono::nanoseconds duration = timings.end - timings.start;
       this->lookup_or_add_node_log(timings.node_id).execution_time += duration;
@@ -557,7 +557,7 @@ void NodeTreeLog::ensure_socket_values()
   if (reduced_socket_values_) {
     return;
   }
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::SocketValueLog &value_log_data : tree_logger->input_socket_values) {
       this->lookup_or_add_node_log(value_log_data.node_id)
           .input_values_.add(value_log_data.socket_index, value_log_data.value.get());
@@ -576,7 +576,7 @@ void NodeTreeLog::ensure_viewer_node_logs()
   if (reduced_viewer_node_logs_) {
     return;
   }
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::ViewerNodeLogWithNode &viewer_log : tree_logger->viewer_node_logs) {
       this->viewer_node_logs.add(viewer_log.node_id, viewer_log.viewer_log.get());
     }
@@ -626,7 +626,7 @@ void NodeTreeLog::ensure_used_named_attributes()
     this->used_named_attributes.lookup_or_add_as(attribute_name, usage) |= usage;
   };
 
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::AttributeUsageWithNode &item : tree_logger->used_named_attributes) {
       add_attribute(item.node_id, item.attribute_name, item.usage);
     }
@@ -652,7 +652,7 @@ void NodeTreeLog::ensure_debug_messages()
   if (reduced_debug_messages_) {
     return;
   }
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::DebugMessage &debug_message : tree_logger->debug_messages) {
       this->lookup_or_add_node_log(debug_message.node_id)
           .debug_messages.append(debug_message.message);
@@ -713,9 +713,9 @@ void NodeTreeLog::ensure_node_image_previews()
     return;
   }
 
-  for (NodeTreeLogger *tree_logger : tree_loggers_) {
+  for (const NodeTreeLogger *tree_logger : tree_loggers_) {
     for (const NodeTreeLogger::NodeImagePreview &preview : tree_logger->node_image_previews) {
-      IMB_refImBuf(preview.image_preview);
+      IMB_refImBuf(*preview.image_preview);
       this->lookup_or_add_node_log(preview.node_id).image_preview = preview.image_preview;
     }
   }
@@ -739,7 +739,7 @@ NodeLog &NodeTreeLog::lookup_or_add_node_log(const int32_t identifier)
   return *node_log.get();
 }
 
-ValueLog *NodeTreeLog::find_socket_value_log(const bNodeSocket &query_socket)
+ValueLog *NodeTreeLog::find_socket_value_log(const bNodeSocket &query_socket) const
 {
   /**
    * Geometry nodes does not log values for every socket. That would produce a lot of redundant
@@ -826,7 +826,7 @@ ValueLog *NodeTreeLog::find_socket_value_log(const bNodeSocket &query_socket)
 
 bool NodeTreeLog::try_convert_primitive_socket_value(const GenericValueLog &value_log,
                                                      const CPPType &dst_type,
-                                                     void *dst)
+                                                     void *dst) const
 {
   const void *src_value = value_log.value.get();
   if (!src_value) {
@@ -948,8 +948,8 @@ NodeTreeLog &NodesEvalLog::get_tree_log(const ComputeContextHash &compute_contex
 {
   NodeTreeLog &reduced_tree_log = *tree_logs_.lookup_or_add_cb(compute_context_hash, [&]() {
     Vector<NodeTreeLogger *> tree_logs;
-    for (LocalData &local_data : data_per_thread_) {
-      destruct_ptr<NodeTreeLogger> *tree_log = local_data.tree_logger_by_context.lookup_ptr(
+    for (const LocalData &local_data : data_per_thread_) {
+      const destruct_ptr<NodeTreeLogger> *tree_log = local_data.tree_logger_by_context.lookup_ptr(
           compute_context_hash);
       if (tree_log != nullptr) {
         tree_logs.append(tree_log->get());
@@ -1030,20 +1030,20 @@ struct LogWithNodeEditor {
 
 static LogWithNodeEditor get_root_log(const bContext &C)
 {
-  const SpaceNode *snode = CTX_wm_space_node(&C);
-  if (snode && ED_node_is_geometry(snode)) {
+  const SpaceNode *snode = CTX_wm_space_node(C);
+  if (snode && ED_node_is_geometry(*snode)) {
     return {get_geometry_nodes_root_log(*snode), snode};
   }
 
-  if (snode && !ED_node_is_compositor(snode)) {
+  if (snode && !ED_node_is_compositor(*snode)) {
     return {nullptr, nullptr};
   }
 
   /* First, check if an interactive compositor log corresponds to the active region. */
-  ScrArea *area = CTX_wm_area(&C);
+  ScrArea *area = CTX_wm_area(C);
   if (area && bke::compositor::is_compositor_viewer_visible(*area)) {
     const Scene *scene = CTX_data_scene(&C);
-    if (snode && ED_node_is_compositor(snode)) {
+    if (snode && ED_node_is_compositor(*snode)) {
       return {scene->runtime->compositor.nodes_evaluation_log.get(), snode};
     }
     const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
@@ -1052,25 +1052,25 @@ static LogWithNodeEditor get_root_log(const bContext &C)
 
   /* If not, check if a viewport compositor log corresponds to the active region. */
   if (area && area->spacedata.first()->spacetype == SPACE_VIEW3D) {
-    const ARegion *region = CTX_wm_region(&C);
+    const ARegion *region = CTX_wm_region(C);
     if (region && region->regiontype == RGN_TYPE_WINDOW) {
-      const View3D *view_3d = reinterpret_cast<const View3D *>(area->spacedata.first());
-      const RegionView3D *region_view_3d = static_cast<RegionView3D *>(CTX_wm_region_data(&C));
-      if (bke::compositor::is_viewport_compositor_enabled(*view_3d, *region_view_3d)) {
+      const View3D &view_3d = *reinterpret_cast<const View3D *>(area->spacedata.first());
+      const RegionView3D &region_view_3d = *static_cast<RegionView3D *>(CTX_wm_region_data(C));
+      if (bke::compositor::is_viewport_compositor_enabled(view_3d, region_view_3d)) {
         const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
-        return {region_view_3d->runtime->nodes_evaluation_log.get(), space_node};
+        return {region_view_3d.runtime->nodes_evaluation_log.get(), space_node};
       }
     }
   }
 
   /* If not, check if an interactive compositor log exist for any arbitrary region. */
-  wmWindowManager *window_manager = CTX_wm_manager(&C);
-  for (const wmWindow &window : window_manager->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&window);
-    for (const ScrArea &area : screen->areabase) {
+  const wmWindowManager &window_manager = *CTX_wm_manager(C);
+  for (const wmWindow &window : window_manager.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen.areabase) {
       if (bke::compositor::is_compositor_viewer_visible(area)) {
-        const Scene *scene = CTX_data_scene(&C);
-        NodesEvalLog *log = scene->runtime->compositor.nodes_evaluation_log.get();
+        const Scene &scene = *CTX_data_scene(&C);
+        NodesEvalLog *log = scene.runtime->compositor.nodes_evaluation_log.get();
         if (log) {
           const SpaceNode *space_node = bke::compositor::get_active_compositor_node_editor(C);
           return {log, space_node};
@@ -1080,9 +1080,9 @@ static LogWithNodeEditor get_root_log(const bContext &C)
   }
 
   /* If not, check if a viewport compositor log exist for any arbitrary region. */
-  for (const wmWindow &window : window_manager->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&window);
-    for (const ScrArea &area : screen->areabase) {
+  for (const wmWindow &window : window_manager.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen.areabase) {
       const SpaceLink &space = *area.spacedata.first();
       if (space.spacetype == SPACE_VIEW3D) {
         const View3D &view_3d = reinterpret_cast<const View3D &>(space);
@@ -1131,9 +1131,9 @@ const ViewerNodeLog *NodesEvalLog::find_viewer_node_log_for_path(const ViewerPat
   if (!parsed_path.has_value()) {
     return nullptr;
   }
-  const Object *object = parsed_path->object;
+  const Object &object = *parsed_path->object;
   NodesModifierData *nmd = nullptr;
-  for (ModifierData &md : object->modifiers) {
+  for (ModifierData &md : object.modifiers) {
     if (md.persistent_uid == parsed_path->modifier_uid) {
       if (md.type == eModifierType_Nodes) {
         nmd = reinterpret_cast<NodesModifierData *>(&md);

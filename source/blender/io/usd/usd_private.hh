@@ -47,7 +47,7 @@ struct WorldToDomeLight {
   float color[4]{};
 };
 
-void world_material_to_dome_light(const Scene *scene, WorldToDomeLight &res);
+void world_material_to_dome_light(const Scene &scene, WorldToDomeLight &res);
 
 };  // namespace io::usd
 

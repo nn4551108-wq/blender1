@@ -283,7 +283,7 @@ void sync_sockets_separate_bundle(SpaceNode &snode,
       break;
   }
 
-  auto &storage = *static_cast<NodeSeparateBundle *>(separate_bundle_node.storage);
+  const auto &storage = *static_cast<NodeSeparateBundle *>(separate_bundle_node.storage);
 
   Map<std::string, int> old_identifiers;
   for (const int i : IndexRange(storage.items_num)) {
@@ -301,7 +301,7 @@ void sync_sockets_separate_bundle(SpaceNode &snode,
       new_item.identifier = *old_identifier;
     }
   }
-  BKE_ntree_update_tag_node_property(snode.edittree, &separate_bundle_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, separate_bundle_node);
 }
 
 void sync_sockets_combine_bundle(SpaceNode &snode,
@@ -324,7 +324,7 @@ void sync_sockets_combine_bundle(SpaceNode &snode,
       break;
   }
 
-  auto &storage = *static_cast<NodeCombineBundle *>(combine_bundle_node.storage);
+  const auto &storage = *static_cast<NodeCombineBundle *>(combine_bundle_node.storage);
 
   Map<std::string, int> old_identifiers;
   for (const int i : IndexRange(storage.items_num)) {
@@ -343,7 +343,7 @@ void sync_sockets_combine_bundle(SpaceNode &snode,
     }
   }
 
-  BKE_ntree_update_tag_node_property(snode.edittree, &combine_bundle_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, combine_bundle_node);
 }
 
 void sync_sockets_evaluate_closure(SpaceNode &snode,
@@ -366,7 +366,7 @@ void sync_sockets_evaluate_closure(SpaceNode &snode,
       break;
   }
 
-  auto &storage = *static_cast<NodeEvaluateClosure *>(evaluate_closure_node.storage);
+  const auto &storage = *static_cast<NodeEvaluateClosure *>(evaluate_closure_node.storage);
 
   Map<std::string, int> old_input_identifiers;
   Map<std::string, int> old_output_identifiers;
@@ -402,7 +402,7 @@ void sync_sockets_evaluate_closure(SpaceNode &snode,
       new_item.identifier = *old_identifier;
     }
   }
-  BKE_ntree_update_tag_node_property(snode.edittree, &evaluate_closure_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, evaluate_closure_node);
 }
 
 void sync_sockets_closure(SpaceNode &snode,
@@ -427,7 +427,7 @@ void sync_sockets_closure(SpaceNode &snode,
   }
   const nodes::ClosureSignature &signature = *sync_state.source_signature;
 
-  auto &storage = *static_cast<NodeClosureOutput *>(closure_output_node.storage);
+  const auto &storage = *static_cast<NodeClosureOutput *>(closure_output_node.storage);
 
   Map<std::string, int> old_input_identifiers;
   Map<std::string, int> old_output_identifiers;
@@ -461,8 +461,8 @@ void sync_sockets_closure(SpaceNode &snode,
       new_item.identifier = *old_identifier;
     }
   }
-  BKE_ntree_update_tag_node_property(snode.edittree, &closure_input_node);
-  BKE_ntree_update_tag_node_property(snode.edittree, &closure_output_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, closure_input_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, closure_output_node);
 
   nodes::update_node_declaration_and_sockets(*snode.edittree, closure_input_node);
   nodes::update_node_declaration_and_sockets(*snode.edittree, closure_output_node);
@@ -518,7 +518,7 @@ void sync_sockets_closure_to_list(SpaceNode &snode,
   }
 
   const ClosureSignature &signature = *sync_state.source_signature;
-  auto &storage = *static_cast<GeometryNodeClosureToList *>(closure_to_list_node.storage);
+  const auto &storage = *static_cast<GeometryNodeClosureToList *>(closure_to_list_node.storage);
 
   Map<std::string, int> old_identifiers;
   for (const int i : IndexRange(storage.items_num)) {
@@ -537,7 +537,7 @@ void sync_sockets_closure_to_list(SpaceNode &snode,
     }
   }
 
-  BKE_ntree_update_tag_node_property(snode.edittree, &closure_to_list_node);
+  BKE_ntree_update_tag_node_property(*snode.edittree, closure_to_list_node);
   update_node_declaration_and_sockets(*snode.edittree, closure_to_list_node);
 }
 
@@ -679,10 +679,10 @@ static std::string get_closure_sync_tooltip(const nodes::ClosureSignature &old_s
   return fmt::to_string(string_buffer);
 }
 
-void sync_node(bContext &C, bNode &node, ReportList *reports)
+void sync_node(const bContext &C, bNode &node, ReportList *reports)
 {
   const bke::bNodeZoneType &closure_zone_type = *bke::zone_type_by_node_type(NODE_CLOSURE_OUTPUT);
-  SpaceNode &snode = *CTX_wm_space_node(&C);
+  SpaceNode &snode = *CTX_wm_space_node(C);
   if (node.is_type("NodeEvaluateClosure"_ustr)) {
     sync_sockets_evaluate_closure(snode, node, reports);
   }
@@ -715,7 +715,7 @@ void sync_node(bContext &C, bNode &node, ReportList *reports)
 
 std::string sync_node_description_get(const bContext &C, const bNode &node)
 {
-  const SpaceNode *snode = CTX_wm_space_node(&C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
   if (!snode) {
     return "";
   }
@@ -770,7 +770,7 @@ std::string sync_node_description_get(const bContext &C, const bNode &node)
 
 bool node_can_sync_sockets(const bContext &C, const bNodeTree & /*tree*/, const bNode &node)
 {
-  SpaceNode *snode = CTX_wm_space_node(&C);
+  SpaceNode *snode = CTX_wm_space_node(C);
   if (!snode) {
     return false;
   }
@@ -798,14 +798,14 @@ bool node_can_sync_sockets(const bContext &C, const bNodeTree & /*tree*/, const 
 
 void node_can_sync_cache_clear(Main &bmain)
 {
-  if (wmWindowManager *wm = bmain.wm.first()) {
-    for (wmWindow &window : wm->windows) {
-      bScreen *screen = BKE_workspace_active_screen_get(window.workspace_hook);
-      for (ScrArea &area : screen->areabase) {
-        SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
-        if (sl->spacetype == SPACE_NODE) {
-          SpaceNode *snode = reinterpret_cast<SpaceNode *>(sl);
-          Map<int, bool> &cache = ed::space_node::node_can_sync_cache_get(*snode);
+  if (const wmWindowManager *wm = bmain.wm.first()) {
+    for (const wmWindow &window : wm->windows) {
+      bScreen &screen = *BKE_workspace_active_screen_get(window.workspace_hook);
+      for (ScrArea &area : screen.areabase) {
+        SpaceLink &sl = *area.spacedata.first_as<SpaceLink>();
+        if (sl.spacetype == SPACE_NODE) {
+          SpaceNode &snode = reinterpret_cast<SpaceNode &>(sl);
+          Map<int, bool> &cache = ed::space_node::node_can_sync_cache_get(snode);
           cache.clear();
         }
       }

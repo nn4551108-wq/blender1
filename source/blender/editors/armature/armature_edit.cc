@@ -74,7 +74,7 @@ bArmature *ED_armature_context(const bContext *C)
 
 /* NOTE: these functions are exported to the Object module to be called from the tools there */
 
-void ED_armature_edit_transform(bArmature *arm, const float mat[4][4], const bool do_props)
+void ED_armature_edit_transform(bArmature &arm, const float mat[4][4], const bool do_props)
 {
   float scale = mat4_to_scale(mat); /* store the scale of the matrix here to use on envelopes */
   float mat3[3][3];
@@ -82,11 +82,11 @@ void ED_armature_edit_transform(bArmature *arm, const float mat[4][4], const boo
   copy_m3_m4(mat3, mat);
   normalize_m3(mat3);
   /* Do the rotations */
-  for (EditBone &ebone : *arm->edbo) {
+  for (EditBone &ebone : *arm.edbo) {
     float tmat[3][3];
 
     /* find the current bone's roll matrix */
-    ED_armature_ebone_to_mat3(&ebone, tmat);
+    ED_armature_ebone_to_mat3(ebone, tmat);
 
     /* transform the roll matrix */
     mul_m3_m3m3(tmat, mat3, tmat);
@@ -110,9 +110,9 @@ void ED_armature_edit_transform(bArmature *arm, const float mat[4][4], const boo
   }
 }
 
-void ED_armature_transform(bArmature *arm, const float mat[4][4], const bool do_props)
+void ED_armature_transform(bArmature &arm, const float mat[4][4], const bool do_props)
 {
-  if (arm->edbo) {
+  if (arm.edbo) {
     ED_armature_edit_transform(arm, mat, do_props);
   }
   else {
@@ -121,10 +121,10 @@ void ED_armature_transform(bArmature *arm, const float mat[4][4], const bool do_
 }
 
 void ED_armature_origin_set(
-    Main *bmain, Object *ob, const float cursor[3], int centermode, int around)
+    Main *bmain, Object &ob, const float cursor[3], int centermode, int around)
 {
   const bool is_editmode = BKE_object_is_in_editmode(ob);
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  bArmature &arm = *id_cast<bArmature *>(ob.data);
   float cent[3];
 
   /* Put the armature into edit-mode. */
@@ -135,14 +135,14 @@ void ED_armature_origin_set(
   /* Find the center-point. */
   if (centermode == 2) {
     copy_v3_v3(cent, cursor);
-    invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
-    mul_m4_v3(ob->world_to_object().ptr(), cent);
+    invert_m4_m4(ob.runtime->world_to_object.ptr(), ob.object_to_world().ptr());
+    mul_m4_v3(ob.world_to_object().ptr(), cent);
   }
   else {
     if (around == V3D_AROUND_CENTER_BOUNDS) {
       float min[3], max[3];
       INIT_MINMAX(min, max);
-      for (EditBone &ebone : *arm->edbo) {
+      for (const EditBone &ebone : *arm.edbo) {
         minmax_v3v3_v3(min, max, ebone.head);
         minmax_v3v3_v3(min, max, ebone.tail);
       }
@@ -151,7 +151,7 @@ void ED_armature_origin_set(
     else { /* #V3D_AROUND_CENTER_MEDIAN. */
       int total = 0;
       zero_v3(cent);
-      for (EditBone &ebone : *arm->edbo) {
+      for (const EditBone &ebone : *arm.edbo) {
         total += 2;
         add_v3_v3(cent, ebone.head);
         add_v3_v3(cent, ebone.tail);
@@ -163,21 +163,21 @@ void ED_armature_origin_set(
   }
 
   /* Do the adjustments */
-  for (EditBone &ebone : *arm->edbo) {
+  for (EditBone &ebone : *arm.edbo) {
     sub_v3_v3(ebone.head, cent);
     sub_v3_v3(ebone.tail, cent);
   }
 
   /* Turn the list into an armature */
   if (is_editmode == false) {
-    ED_armature_from_edit(bmain, arm);
+    ED_armature_from_edit(*bmain, &arm);
     ED_armature_edit_free(arm);
   }
 
   /* Adjust object location for new center-point. */
   if (centermode && (is_editmode == false)) {
-    mul_mat3_m4_v3(ob->object_to_world().ptr(), cent); /* omit translation part */
-    add_v3_v3(ob->loc, cent);
+    mul_mat3_m4_v3(ob.object_to_world().ptr(), cent); /* omit translation part */
+    add_v3_v3(ob.loc, cent);
   }
 }
 
@@ -187,7 +187,7 @@ void ED_armature_origin_set(
 /** \name Bone Roll Calculate Operator
  * \{ */
 
-float ED_armature_ebone_roll_to_vector(const EditBone *bone,
+float ED_armature_ebone_roll_to_vector(const EditBone &bone,
                                        const float align_axis[3],
                                        const bool axis_only)
 {
@@ -196,7 +196,7 @@ float ED_armature_ebone_roll_to_vector(const EditBone *bone,
 
   BLI_ASSERT_UNIT_V3(align_axis);
 
-  sub_v3_v3v3(nor, bone->tail, bone->head);
+  sub_v3_v3v3(nor, bone.tail, bone.head);
 
   /* If tail == head or the bone is aligned with the axis... */
   if (normalize_v3(nor) <= FLT_EPSILON ||
@@ -277,7 +277,7 @@ static const EnumPropertyItem prop_calc_roll_types[] = {
 
 static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Object *ob_active = CTX_data_edit_object(C);
@@ -290,13 +290,13 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
                                                     false);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
     bArmature *arm = id_cast<bArmature *>(ob->data);
     bool changed = false;
 
     float imat[3][3];
-    EditBone *ebone;
+    const EditBone *ebone;
 
     if ((type >= CALC_ROLL_NEG_X) && (type <= CALC_ROLL_TAN_NEG_Z)) {
       type = eCalcRollTypes(int(type) - (CALC_ROLL_ACTIVE - CALC_ROLL_NEG_X));
@@ -308,10 +308,10 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
 
     if (type == CALC_ROLL_CURSOR) { /* Cursor */
       float cursor_local[3];
-      const View3DCursor *cursor = &scene->cursor;
+      const View3DCursor &cursor = scene->cursor;
 
       invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
-      copy_v3_v3(cursor_local, cursor->location);
+      copy_v3_v3(cursor_local, cursor.location);
       mul_m4_v3(ob->world_to_object().ptr(), cursor_local);
 
       /* cursor */
@@ -323,7 +323,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
             negate_v3(cursor_rel);
           }
           if (normalize_v3(cursor_rel) != 0.0f) {
-            ebone.roll = ED_armature_ebone_roll_to_vector(&ebone, cursor_rel, axis_only);
+            ebone.roll = ED_armature_ebone_roll_to_vector(ebone, cursor_rel, axis_only);
             changed = true;
           }
         }
@@ -337,7 +337,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
                                  EBONE_EDITABLE(ebone.parent));
 
           if (is_edit || is_edit_parent) {
-            EditBone *ebone_other = ebone.parent;
+            const EditBone *ebone_other = ebone.parent;
             float dir_a[3];
             float dir_b[3];
             float vec[3];
@@ -366,7 +366,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
               }
 
               if (is_edit) {
-                ebone.roll = ED_armature_ebone_roll_to_vector(&ebone, vec, axis_only);
+                ebone.roll = ED_armature_ebone_roll_to_vector(ebone, vec, axis_only);
                 changed = true;
               }
 
@@ -374,7 +374,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
               if (is_edit_parent) {
                 if (ebone.parent->parent == nullptr) {
                   ebone.parent->roll = ED_armature_ebone_roll_to_vector(
-                      ebone.parent, vec, axis_only);
+                      *ebone.parent, vec, axis_only);
                   changed = true;
                 }
               }
@@ -386,7 +386,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
     else {
       float vec[3] = {0.0f, 0.0f, 0.0f};
       if (type == CALC_ROLL_VIEW) { /* View */
-        RegionView3D *rv3d = CTX_wm_region_view3d(C);
+        const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
         if (rv3d == nullptr) {
           BKE_report(op->reports, RPT_ERROR, "No region view3d available");
           return OPERATOR_CANCELLED;
@@ -397,14 +397,14 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
       }
       else if (type == CALC_ROLL_ACTIVE) {
         float mat[3][3];
-        bArmature *arm_active = id_cast<bArmature *>(ob_active->data);
-        ebone = static_cast<EditBone *>(arm_active->act_edbone);
+        bArmature &arm_active = *id_cast<bArmature *>(ob_active->data);
+        ebone = static_cast<EditBone *>(arm_active.act_edbone);
         if (ebone == nullptr) {
           BKE_report(op->reports, RPT_ERROR, "No active bone set");
           return OPERATOR_CANCELLED;
         }
 
-        ED_armature_ebone_to_mat3(ebone, mat);
+        ED_armature_ebone_to_mat3(*ebone, mat);
         copy_v3_v3(vec, mat[2]);
       }
       else if (type < 6) { /* NOTE: always true, check to quiet GCC12.2 `-Warray-bounds`. */
@@ -430,7 +430,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
       for (EditBone &ebone : *arm->edbo) {
         if (animrig::bone_is_visible(arm, &ebone) && EBONE_EDITABLE(&ebone)) {
           /* roll func is a callback which assumes that all is well */
-          ebone.roll = ED_armature_ebone_roll_to_vector(&ebone, vec, axis_only);
+          ebone.roll = ED_armature_ebone_roll_to_vector(ebone, vec, axis_only);
           changed = true;
         }
       }
@@ -439,7 +439,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
     if (arm->flag & ARM_MIRROR_EDIT) {
       for (EditBone &ebone : *arm->edbo) {
         if ((animrig::bone_is_visible(arm, &ebone) && EBONE_EDITABLE(&ebone)) == 0) {
-          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
+          const EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
           if (ebone_mirr &&
               (animrig::bone_is_visible(arm, ebone_mirr) && EBONE_EDITABLE(ebone_mirr)))
           {
@@ -451,7 +451,7 @@ static wmOperatorStatus armature_calc_roll_exec(bContext *C, wmOperator *op)
 
     if (changed) {
       /* NOTE: notifier might evolve. */
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
       DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
     }
   }
@@ -486,31 +486,31 @@ void ARMATURE_OT_calculate_roll(wmOperatorType *ot)
 
 static wmOperatorStatus armature_roll_clear_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const float roll = RNA_float_get(op->ptr, "roll");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bArmature &arm = *id_cast<bArmature *>(ob->data);
     bool changed = false;
 
-    for (EditBone &ebone : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &ebone) && EBONE_EDITABLE(&ebone)) {
+    for (EditBone &ebone : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &ebone) && EBONE_EDITABLE(&ebone)) {
         /* Roll func is a callback which assumes that all is well. */
         ebone.roll = roll;
         changed = true;
       }
     }
 
-    if (arm->flag & ARM_MIRROR_EDIT) {
-      for (EditBone &ebone : *arm->edbo) {
-        if ((animrig::bone_is_visible(arm, &ebone) && EBONE_EDITABLE(&ebone)) == 0) {
-          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
+    if (arm.flag & ARM_MIRROR_EDIT) {
+      for (EditBone &ebone : *arm.edbo) {
+        if ((animrig::bone_is_visible(&arm, &ebone) && EBONE_EDITABLE(&ebone)) == 0) {
+          const EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm.edbo, &ebone);
           if (ebone_mirr &&
-              (animrig::bone_is_visible(arm, ebone_mirr) && EBONE_EDITABLE(ebone_mirr)))
+              (animrig::bone_is_visible(&arm, ebone_mirr) && EBONE_EDITABLE(ebone_mirr)))
           {
             ebone.roll = -ebone_mirr->roll;
             changed = true;
@@ -521,8 +521,8 @@ static wmOperatorStatus armature_roll_clear_exec(bContext *C, wmOperator *op)
 
     if (changed) {
       /* NOTE: notifier might evolve. */
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
-      DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
+      DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
     }
   }
 
@@ -572,17 +572,17 @@ struct EditBonePoint {
 };
 
 /* find chain-tips (i.e. bones without children) */
-static void chains_find_tips(ListBaseT<EditBone> *edbo, ListBaseT<LinkData> *list)
+static void chains_find_tips(ListBaseT<EditBone> &edbo, ListBaseT<LinkData> &list)
 {
-  EditBone *ebo;
+  const EditBone *ebo;
   LinkData *ld;
 
   /* NOTE: this is potentially very slow ... there's got to be a better way. */
-  for (EditBone &curBone : *edbo) {
+  for (EditBone &curBone : edbo) {
     short stop = 0;
 
     /* is this bone contained within any existing chain? (skip if so) */
-    for (LinkData &ld : *list) {
+    for (LinkData &ld : list) {
       for (ebo = static_cast<EditBone *>(ld.data); ebo; ebo = ebo->parent) {
         if (ebo == &curBone) {
           stop = 1;
@@ -602,7 +602,7 @@ static void chains_find_tips(ListBaseT<EditBone> *edbo, ListBaseT<LinkData> *lis
     /* is any existing chain part of the chain formed by this bone? */
     stop = 0;
     for (ebo = curBone.parent; ebo; ebo = ebo->parent) {
-      for (LinkData &ld : *list) {
+      for (LinkData &ld : list) {
         if (ld.data == ebo) {
           ld.data = &curBone;
           stop = 1;
@@ -622,7 +622,7 @@ static void chains_find_tips(ListBaseT<EditBone> *edbo, ListBaseT<LinkData> *lis
     /* add current bone to a new chain */
     ld = MEM_new_zeroed<LinkData>("BoneChain");
     ld->data = &curBone;
-    BLI_addtail(list, ld);
+    BLI_addtail(&list, ld);
   }
 }
 
@@ -632,33 +632,33 @@ static void chains_find_tips(ListBaseT<EditBone> *edbo, ListBaseT<LinkData> *lis
 /** \name Fill Operator
  * \{ */
 
-static void fill_add_joint(EditBone *ebo, short eb_tail, ListBaseT<EditBonePoint> *points)
+static void fill_add_joint(EditBone &ebo, short eb_tail, ListBaseT<EditBonePoint> &points)
 {
   EditBonePoint *ebp;
   float vec[3];
   short found = 0;
 
   if (eb_tail) {
-    copy_v3_v3(vec, ebo->tail);
+    copy_v3_v3(vec, ebo.tail);
   }
   else {
-    copy_v3_v3(vec, ebo->head);
+    copy_v3_v3(vec, ebo.head);
   }
 
-  for (EditBonePoint &ebp : *points) {
+  for (EditBonePoint &ebp : points) {
     if (equals_v3v3(ebp.vec, vec)) {
       if (eb_tail) {
-        if ((ebp.head_owner) && (ebp.head_owner->parent == ebo)) {
+        if ((ebp.head_owner) && (ebp.head_owner->parent == &ebo)) {
           /* so this bone's tail owner is this bone */
-          ebp.tail_owner = ebo;
+          ebp.tail_owner = &ebo;
           found = 1;
           break;
         }
       }
       else {
-        if ((ebp.tail_owner) && (ebo->parent == ebp.tail_owner)) {
+        if ((ebp.tail_owner) && (ebo.parent == ebp.tail_owner)) {
           /* so this bone's head owner is this bone */
-          ebp.head_owner = ebo;
+          ebp.head_owner = &ebo;
           found = 1;
           break;
         }
@@ -671,23 +671,23 @@ static void fill_add_joint(EditBone *ebo, short eb_tail, ListBaseT<EditBonePoint
     ebp = MEM_new_zeroed<EditBonePoint>("EditBonePoint");
 
     if (eb_tail) {
-      copy_v3_v3(ebp->vec, ebo->tail);
-      ebp->tail_owner = ebo;
+      copy_v3_v3(ebp->vec, ebo.tail);
+      ebp->tail_owner = &ebo;
     }
     else {
-      copy_v3_v3(ebp->vec, ebo->head);
-      ebp->head_owner = ebo;
+      copy_v3_v3(ebp->vec, ebo.head);
+      ebp->head_owner = &ebo;
     }
 
-    BLI_addtail(points, ebp);
+    BLI_addtail(&points, ebp);
   }
 }
 
 /* bone adding between selected joints */
 static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene *scene = CTX_data_scene(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   ListBaseT<EditBonePoint> points = {nullptr, nullptr};
   EditBone *newbone = nullptr;
   int count;
@@ -698,11 +698,11 @@ static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
   CTX_DATA_BEGIN_WITH_ID (C, EditBone *, ebone, visible_bones, bArmature *, arm_iter) {
     bool check = false;
     if (!(ebone->flag & BONE_CONNECTED) && (ebone->flag & BONE_ROOTSEL)) {
-      fill_add_joint(ebone, 0, &points);
+      fill_add_joint(*ebone, 0, points);
       check = true;
     }
     if (ebone->flag & BONE_TIPSEL) {
-      fill_add_joint(ebone, 1, &points);
+      fill_add_joint(*ebone, 1, points);
       check = true;
     }
 
@@ -758,14 +758,14 @@ static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
     mul_v3_m4v3(curs, obedit->world_to_object().ptr(), scene->cursor.location);
 
     /* Create a bone */
-    newbone = add_points_bone(obedit, ebp->vec, curs);
+    newbone = &add_points_bone(*obedit, ebp->vec, curs);
 
     /* Copy bone collection membership. */
     if (ebp->head_owner) {
-      ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp->head_owner);
+      ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp->head_owner);
     }
     else {
-      ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp->tail_owner);
+      ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp->tail_owner);
     }
   }
   else if (count == 2) {
@@ -830,7 +830,7 @@ static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
 
     /* add new bone and parent it to the appropriate end */
     if (headtail) {
-      newbone = add_points_bone(obedit, head, tail);
+      newbone = &add_points_bone(*obedit, head, tail);
 
       /* do parenting (will need to set connected flag too) */
       if (headtail == 2) {
@@ -859,16 +859,16 @@ static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
 
       /* Copy bone collection membership. */
       if (ebp_a->head_owner) {
-        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp_a->head_owner);
+        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp_a->head_owner);
       }
       else {
-        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp_a->tail_owner);
+        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp_a->tail_owner);
       }
       if (ebp_b->head_owner) {
-        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp_b->head_owner);
+        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp_b->head_owner);
       }
       else {
-        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, ebp_b->tail_owner);
+        ANIM_armature_bonecoll_assign_from_other_editbone(newbone, *ebp_b->tail_owner);
       }
     }
   }
@@ -879,13 +879,13 @@ static wmOperatorStatus armature_fill_bones_exec(bContext *C, wmOperator *op)
   }
 
   if (newbone) {
-    ED_armature_edit_deselect_all(obedit);
+    ED_armature_edit_deselect_all(*obedit);
     arm->act_edbone = newbone;
     newbone->flag |= BONE_TIPSEL;
   }
 
   /* updates */
-  WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, obedit);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_ARMATURE_STRUCTURE, obedit);
   DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
 
   /* free points */
@@ -920,28 +920,28 @@ void ARMATURE_OT_fill(wmOperatorType *ot)
  * \{ */
 
 /* helper to clear BONE_TRANSFORM flags */
-static void armature_clear_swap_done_flags(bArmature *arm)
+static void armature_clear_swap_done_flags(bArmature &arm)
 {
-  for (EditBone &ebone : *arm->edbo) {
+  for (EditBone &ebone : *arm.edbo) {
     ebone.flag &= ~BONE_TRANSFORM;
   }
 }
 
 static wmOperatorStatus armature_switch_direction_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *ob : objects) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bArmature &arm = *id_cast<bArmature *>(ob->data);
 
     ListBaseT<LinkData> chains = {nullptr, nullptr};
 
     /* get chains of bones (ends on chains) */
-    chains_find_tips(arm->edbo, &chains);
+    chains_find_tips(*arm.edbo, chains);
     if (chains.is_empty()) {
       continue;
     }
@@ -970,7 +970,7 @@ static wmOperatorStatus armature_switch_direction_exec(bContext *C, wmOperator *
         /* skip bone if already handled, see #34123. */
         if ((ebo->flag & BONE_TRANSFORM) == 0) {
           /* only if selected and editable */
-          if (animrig::bone_is_visible(arm, ebo) && EBONE_EDITABLE(ebo)) {
+          if (animrig::bone_is_visible(&arm, ebo) && EBONE_EDITABLE(ebo)) {
             /* swap head and tail coordinates */
             swap_v3_v3(ebo->head, ebo->tail);
 
@@ -995,7 +995,7 @@ static wmOperatorStatus armature_switch_direction_exec(bContext *C, wmOperator *
             /* not swapping this bone, however, if its 'parent' got swapped, unparent us from it
              * as it will be facing in opposite direction
              */
-            if ((parent) && (animrig::bone_is_visible(arm, parent) && EBONE_EDITABLE(parent))) {
+            if ((parent) && (animrig::bone_is_visible(&arm, parent) && EBONE_EDITABLE(parent))) {
               ebo->parent = nullptr;
               ebo->flag &= ~BONE_CONNECTED;
             }
@@ -1021,8 +1021,8 @@ static wmOperatorStatus armature_switch_direction_exec(bContext *C, wmOperator *
     armature_tag_unselect(arm);
 
     /* NOTE: notifier might evolve. */
-    WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
-    DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
+    DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
   }
 
   return OPERATOR_FINISHED;
@@ -1050,57 +1050,59 @@ void ARMATURE_OT_switch_direction(wmOperatorType *ot)
  * \{ */
 
 /* Helper to fix a ebone position if its parent has moved due to alignment. */
-static void fix_connected_bone(EditBone *ebone)
+static void fix_connected_bone(EditBone &ebone)
 {
   float diff[3];
 
-  if (!(ebone->parent) || !(ebone->flag & BONE_CONNECTED) ||
-      equals_v3v3(ebone->parent->tail, ebone->head))
+  if (!(ebone.parent) || !(ebone.flag & BONE_CONNECTED) ||
+      equals_v3v3(ebone.parent->tail, ebone.head))
   {
     return;
   }
 
   /* if the parent has moved we translate child's head and tail accordingly */
-  sub_v3_v3v3(diff, ebone->parent->tail, ebone->head);
-  add_v3_v3(ebone->head, diff);
-  add_v3_v3(ebone->tail, diff);
+  sub_v3_v3v3(diff, ebone.parent->tail, ebone.head);
+  add_v3_v3(ebone.head, diff);
+  add_v3_v3(ebone.tail, diff);
 }
 
 /* helper to recursively find chains of connected bones starting at ebone and fix their position */
-static void fix_editbone_connected_children(ListBaseT<EditBone> *edbo, EditBone *ebone)
+static void fix_editbone_connected_children(ListBaseT<EditBone> &edbo, const EditBone *ebone)
 {
-  for (EditBone &selbone : *edbo) {
+  for (EditBone &selbone : edbo) {
     if ((selbone.parent) && (selbone.parent == ebone) && (selbone.flag & BONE_CONNECTED)) {
-      fix_connected_bone(&selbone);
+      fix_connected_bone(selbone);
       fix_editbone_connected_children(edbo, &selbone);
     }
   }
 }
 
-static void bone_align_to_bone(ListBaseT<EditBone> *edbo, EditBone *selbone, EditBone *actbone)
+static void bone_align_to_bone(ListBaseT<EditBone> &edbo,
+                               EditBone &selbone,
+                               const EditBone &actbone)
 {
   float selboneaxis[3], actboneaxis[3], length;
 
-  sub_v3_v3v3(actboneaxis, actbone->tail, actbone->head);
+  sub_v3_v3v3(actboneaxis, actbone.tail, actbone.head);
   normalize_v3(actboneaxis);
 
-  sub_v3_v3v3(selboneaxis, selbone->tail, selbone->head);
+  sub_v3_v3v3(selboneaxis, selbone.tail, selbone.head);
   length = len_v3(selboneaxis);
 
   mul_v3_fl(actboneaxis, length);
-  add_v3_v3v3(selbone->tail, selbone->head, actboneaxis);
-  selbone->roll = actbone->roll;
+  add_v3_v3v3(selbone.tail, selbone.head, actboneaxis);
+  selbone.roll = actbone.roll;
 
   /* If the bone being aligned has connected descendants they must be moved
    * according to their parent new position, otherwise they would be left
    * in an inconsistent state: connected but away from the parent. */
-  fix_editbone_connected_children(edbo, selbone);
+  fix_editbone_connected_children(edbo, &selbone);
 }
 
 static wmOperatorStatus armature_align_bones_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_edit_object(C);
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  Object &ob = *CTX_data_edit_object(C);
+  bArmature *arm = id_cast<bArmature *>(ob.data);
   EditBone *actbone = CTX_data_active_bone(C);
   EditBone *actmirb = nullptr;
   int num_selected_bones;
@@ -1134,10 +1136,10 @@ static wmOperatorStatus armature_align_bones_exec(bContext *C, wmOperator *op)
      * align it to the parent, as that is the only possible outcome.
      */
     if (actbone->parent) {
-      bone_align_to_bone(arm->edbo, actbone, actbone->parent);
+      bone_align_to_bone(*arm->edbo, *actbone, *actbone->parent);
 
       if ((arm->flag & ARM_MIRROR_EDIT) && (actmirb->parent)) {
-        bone_align_to_bone(arm->edbo, actmirb, actmirb->parent);
+        bone_align_to_bone(*arm->edbo, *actmirb, *actmirb->parent);
       }
 
       BKE_reportf(op->reports, RPT_INFO, "Aligned bone '%s' to parent", actbone->name);
@@ -1156,12 +1158,12 @@ static wmOperatorStatus armature_align_bones_exec(bContext *C, wmOperator *op)
     CTX_DATA_BEGIN (C, EditBone *, ebone, selected_editable_bones) {
       if (ELEM(ebone, actbone, actmirb) == 0) {
         if (ebone->flag & BONE_SELECTED) {
-          bone_align_to_bone(arm->edbo, ebone, actbone);
+          bone_align_to_bone(*arm->edbo, *ebone, *actbone);
         }
         else if ((arm->flag & ARM_MIRROR_EDIT)) {
           /* Need to check for the mirror mode, because when editing multiple armatures with
            * differing mirror settings `actmirb` can be a nullptr. See #146242. */
-          bone_align_to_bone(arm->edbo, ebone, actmirb);
+          bone_align_to_bone(*arm->edbo, *ebone, *actmirb);
         }
       }
     }
@@ -1172,7 +1174,7 @@ static wmOperatorStatus armature_align_bones_exec(bContext *C, wmOperator *op)
   }
 
   /* NOTE: notifier might evolve. */
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, &ob);
   DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
 
   return OPERATOR_FINISHED;
@@ -1201,27 +1203,27 @@ void ARMATURE_OT_align(wmOperatorType *ot)
 
 static wmOperatorStatus armature_split_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bArmature &arm = *id_cast<bArmature *>(ob->data);
 
-    for (EditBone &bone : *arm->edbo) {
+    for (EditBone &bone : *arm.edbo) {
       if (bone.parent && (bone.flag & BONE_SELECTED) != (bone.parent->flag & BONE_SELECTED)) {
         bone.parent = nullptr;
         bone.flag &= ~BONE_CONNECTED;
       }
     }
-    for (EditBone &bone : *arm->edbo) {
-      ED_armature_ebone_select_set(&bone, (bone.flag & BONE_SELECTED) != 0);
+    for (EditBone &bone : *arm.edbo) {
+      ED_armature_ebone_select_set(bone, (bone.flag & BONE_SELECTED) != 0);
     }
 
-    WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
-    DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
+    DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
   }
 
   return OPERATOR_FINISHED;
@@ -1250,11 +1252,11 @@ void ARMATURE_OT_split(wmOperatorType *ot)
 
 static bool armature_delete_ebone_cb(const char *bone_name, void *arm_p)
 {
-  bArmature *arm = static_cast<bArmature *>(arm_p);
-  EditBone *ebone;
+  const bArmature &arm = *static_cast<bArmature *>(arm_p);
+  const EditBone *ebone;
 
-  ebone = ED_armature_ebone_find_name(arm->edbo, bone_name);
-  return (ebone && animrig::bone_is_selected(arm, ebone));
+  ebone = ED_armature_ebone_find_name(arm.edbo, bone_name);
+  return (ebone && animrig::bone_is_selected(&arm, *ebone));
 }
 
 /* previously delete_armature */
@@ -1269,26 +1271,26 @@ static wmOperatorStatus armature_delete_selected_exec(bContext *C, wmOperator * 
     return OPERATOR_CANCELLED;
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
+    bArmature &arm = *id_cast<bArmature *>(obedit->data);
     bool changed = false;
 
     armature_select_mirrored(arm);
 
-    BKE_pose_channels_remove(obedit, armature_delete_ebone_cb, arm);
+    BKE_pose_channels_remove(obedit, armature_delete_ebone_cb, &arm);
 
-    for (curBone = arm->edbo->first(); curBone; curBone = ebone_next) {
+    for (curBone = arm.edbo->first(); curBone; curBone = ebone_next) {
       ebone_next = curBone->next;
-      if (animrig::bone_is_selected(arm, curBone)) {
-        if (curBone == arm->act_edbone) {
-          arm->act_edbone = nullptr;
+      if (animrig::bone_is_selected(&arm, *curBone)) {
+        if (curBone == arm.act_edbone) {
+          arm.act_edbone = nullptr;
         }
-        ED_armature_ebone_remove(arm, curBone);
+        ED_armature_ebone_remove(arm, *curBone);
         changed = true;
       }
     }
@@ -1296,11 +1298,11 @@ static wmOperatorStatus armature_delete_selected_exec(bContext *C, wmOperator * 
     if (changed) {
       changed_multi = true;
 
-      ED_armature_edit_sync_selection(arm->edbo);
+      ED_armature_edit_sync_selection(*arm.edbo);
       BKE_pose_tag_recalc(CTX_data_main(C), obedit->pose);
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, obedit);
-      DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
-      ED_outliner_select_sync_from_edit_bone_tag(C);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, obedit);
+      DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
+      ED_outliner_select_sync_from_edit_bone_tag(*C);
     }
   }
 
@@ -1316,7 +1318,7 @@ static wmOperatorStatus armature_delete_selected_invoke(bContext *C,
                                                         const wmEvent * /*event*/)
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Delete selected bones?"),
                                   nullptr,
@@ -1341,45 +1343,45 @@ void ARMATURE_OT_delete(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 static bool armature_dissolve_ebone_cb(const char *bone_name, void *arm_p)
 {
-  bArmature *arm = static_cast<bArmature *>(arm_p);
-  EditBone *ebone;
+  const bArmature &arm = *static_cast<bArmature *>(arm_p);
+  const EditBone *ebone;
 
-  ebone = ED_armature_ebone_find_name(arm->edbo, bone_name);
+  ebone = ED_armature_ebone_find_name(arm.edbo, bone_name);
   return (ebone && (ebone->flag & BONE_DONE));
 }
 
 static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   EditBone *ebone, *ebone_next;
   bool changed_multi = false;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
+    bArmature &arm = *id_cast<bArmature *>(obedit->data);
     bool changed = false;
 
     /* store for mirror */
     Map<EditBone *, eBone_Flag> ebone_flag_orig;
     int ebone_num = 0;
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (EditBone &ebone : *arm.edbo) {
       ebone.temp.p = nullptr;
       ebone.flag &= ~BONE_DONE;
       ebone_num++;
     }
 
-    if (arm->flag & ARM_MIRROR_EDIT) {
+    if (arm.flag & ARM_MIRROR_EDIT) {
       ebone_flag_orig.reserve(ebone_num);
-      for (EditBone &ebone : *arm->edbo) {
+      for (EditBone &ebone : *arm.edbo) {
         ebone_flag_orig.add(&ebone, ebone.flag);
       }
 
@@ -1392,7 +1394,7 @@ static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator 
       }
     }
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (EditBone &ebone : *arm.edbo) {
       if (ebone.parent && ebone.flag & BONE_CONNECTED) {
         if (ebone.parent->temp.ebone == ebone.parent) {
           /* ignore */
@@ -1409,22 +1411,22 @@ static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator 
     }
 
     /* cleanup multiple used bones */
-    for (EditBone &ebone : *arm->edbo) {
+    for (EditBone &ebone : *arm.edbo) {
       if (ebone.temp.ebone == &ebone) {
         ebone.temp.ebone = nullptr;
       }
     }
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (EditBone &ebone : *arm.edbo) {
       /* break connections for unseen bones */
-      if ((animrig::bone_is_visible(arm, &ebone) &&
-           (ED_armature_ebone_selectflag_get(&ebone) & (BONE_TIPSEL | BONE_SELECTED))) == 0)
+      if ((animrig::bone_is_visible(&arm, &ebone) &&
+           (ED_armature_ebone_selectflag_get(ebone) & (BONE_TIPSEL | BONE_SELECTED))) == 0)
       {
         ebone.temp.ebone = nullptr;
       }
 
-      if ((animrig::bone_is_visible(arm, &ebone) &&
-           (ED_armature_ebone_selectflag_get(&ebone) & (BONE_ROOTSEL | BONE_SELECTED))) == 0)
+      if ((animrig::bone_is_visible(&arm, &ebone) &&
+           (ED_armature_ebone_selectflag_get(ebone) & (BONE_ROOTSEL | BONE_SELECTED))) == 0)
       {
         if (ebone.parent && (ebone.flag & BONE_CONNECTED)) {
           ebone.parent->temp.ebone = nullptr;
@@ -1432,16 +1434,16 @@ static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator 
       }
     }
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (EditBone &ebone : *arm.edbo) {
 
       if (ebone.parent && (ebone.parent->temp.ebone == &ebone)) {
         ebone.flag |= BONE_DONE;
       }
     }
 
-    BKE_pose_channels_remove(obedit, armature_dissolve_ebone_cb, arm);
+    BKE_pose_channels_remove(obedit, armature_dissolve_ebone_cb, &arm);
 
-    for (ebone = arm->edbo->first(); ebone; ebone = ebone_next) {
+    for (ebone = arm.edbo->first(); ebone; ebone = ebone_next) {
       ebone_next = ebone->next;
 
       if (ebone->flag & BONE_DONE) {
@@ -1449,20 +1451,20 @@ static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator 
         ebone->parent->rad_tail = ebone->rad_tail;
         SET_FLAG_FROM_TEST(ebone->parent->flag, ebone->flag & BONE_TIPSEL, BONE_TIPSEL);
 
-        ED_armature_ebone_remove_ex(arm, ebone, false);
+        ED_armature_ebone_remove_ex(arm, *ebone, false);
         changed = true;
       }
     }
 
     if (changed) {
-      for (EditBone &ebone : *arm->edbo) {
+      for (EditBone &ebone : *arm.edbo) {
         if (ebone.parent && ebone.parent->temp.ebone && (ebone.flag & BONE_CONNECTED)) {
           ebone.rad_head = ebone.parent->rad_tail;
         }
       }
 
-      if (arm->flag & ARM_MIRROR_EDIT) {
-        for (EditBone &ebone : *arm->edbo) {
+      if (arm.flag & ARM_MIRROR_EDIT) {
+        for (EditBone &ebone : *arm.edbo) {
           if (const eBone_Flag *flag_p = ebone_flag_orig.lookup_ptr(&ebone)) {
             ebone.flag &= ~*flag_p;
           }
@@ -1472,10 +1474,10 @@ static wmOperatorStatus armature_dissolve_selected_exec(bContext *C, wmOperator 
 
     if (changed) {
       changed_multi = true;
-      ED_armature_edit_sync_selection(arm->edbo);
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, obedit);
-      DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
-      ED_outliner_select_sync_from_edit_bone_tag(C);
+      ED_armature_edit_sync_selection(*arm.edbo);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, obedit);
+      DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
+      ED_outliner_select_sync_from_edit_bone_tag(*C);
     }
   }
 
@@ -1520,13 +1522,13 @@ static wmOperatorStatus armature_hide_exec(bContext *C, wmOperator *op)
   }
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
+    bArmature &arm = *id_cast<bArmature *>(obedit->data);
     bool changed = false;
 
-    for (EditBone &ebone : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &ebone)) {
+    for (EditBone &ebone : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &ebone)) {
         if ((ebone.flag & BONE_SELECTED) != invert) {
           ebone.flag &= ~(BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL);
           ebone.flag |= BONE_HIDDEN_A;
@@ -1538,10 +1540,10 @@ static wmOperatorStatus armature_hide_exec(bContext *C, wmOperator *op)
     if (!changed) {
       continue;
     }
-    ED_armature_edit_sync_selection(arm->edbo);
+    ED_armature_edit_sync_selection(*arm.edbo);
 
-    WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, obedit);
-    DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, obedit);
+    DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
   }
   return OPERATOR_FINISHED;
 }
@@ -1573,18 +1575,18 @@ void ARMATURE_OT_hide(wmOperatorType *ot)
 
 static wmOperatorStatus armature_reveal_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const bool select = RNA_boolean_get(op->ptr, "select");
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    bArmature *arm = id_cast<bArmature *>(obedit->data);
+    bArmature &arm = *id_cast<bArmature *>(obedit->data);
     bool changed = false;
 
-    for (EditBone &ebone : *arm->edbo) {
-      if (ANIM_bonecoll_is_visible_editbone(arm, &ebone)) {
+    for (EditBone &ebone : *arm.edbo) {
+      if (ANIM_bonecoll_is_visible_editbone(&arm, ebone)) {
         if (ebone.flag & BONE_HIDDEN_A) {
           if (!(ebone.flag & BONE_UNSELECTABLE)) {
             SET_FLAG_FROM_TEST(ebone.flag, select, (BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL));
@@ -1596,10 +1598,10 @@ static wmOperatorStatus armature_reveal_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      ED_armature_edit_sync_selection(arm->edbo);
+      ED_armature_edit_sync_selection(*arm.edbo);
 
-      WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, obedit);
-      DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, obedit);
+      DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
     }
   }
   return OPERATOR_FINISHED;

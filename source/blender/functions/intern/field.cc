@@ -175,9 +175,9 @@ UniqueHash FieldHashDeep::ensure(const GFieldRef &field)
 const FieldInputsPtr &FieldInput::field_inputs() const
 {
   field_inputs_mutex_.ensure([&]() {
-    FieldInputs *inputs = MEM_new<FieldInputs>("field_inputs");
-    inputs->inputs.add(*this);
-    field_inputs_ = FieldInputsPtr(inputs);
+    FieldInputs &inputs = *MEM_new<FieldInputs>("field_inputs");
+    inputs.inputs.add(*this);
+    field_inputs_ = FieldInputsPtr(&inputs);
   });
   return field_inputs_;
 }
@@ -305,17 +305,17 @@ static FieldInputsPtr combine_field_inputs(const Span<GField> &fields)
   }
   /* None of the existing #FieldInputs can be reused, create a new #FieldInputs and add all the
    * inputs to it. */
-  FieldInputs *new_field_inputs = MEM_new<FieldInputs>(__func__);
+  FieldInputs &new_field_inputs = *MEM_new<FieldInputs>(__func__);
   for (const GField &field : fields) {
     const FieldInputsPtr &field_inputs_ptr = field.field_inputs();
     if (!field_inputs_ptr) {
       continue;
     }
     for (const FieldInput &field_input : field_inputs_ptr->inputs) {
-      new_field_inputs->inputs.add(field_input);
+      new_field_inputs.inputs.add(field_input);
     }
   }
-  return FieldInputsPtr(new_field_inputs);
+  return FieldInputsPtr(&new_field_inputs);
 }
 
 GField::GField(const GField &other) : variant_(other.variant_)
@@ -524,7 +524,7 @@ const FieldInputsPtr &GField::field_inputs() const
 
 GVArray FieldContext::get_varray_for_input(const FieldInput &field_input,
                                            const IndexMask &mask,
-                                           ResourceScope &scope) const
+                                           const ResourceScope &scope) const
 {
   /* By default ask the field input to create the varray. Another field context might overwrite
    * the context here. */
@@ -541,7 +541,7 @@ GVArray IndexFieldInput::get_index_varray(const IndexMask &mask)
 
 GVArray IndexFieldInput::get_varray_for_context(const fn::FieldContext & /*context*/,
                                                 const IndexMask &mask,
-                                                ResourceScope & /*scope*/) const
+                                                const ResourceScope & /*scope*/) const
 {
   /* TODO: Investigate a similar method to IndexRange::as_span() */
   return get_index_varray(mask);

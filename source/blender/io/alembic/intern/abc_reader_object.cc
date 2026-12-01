@@ -165,7 +165,7 @@ void AbcObjectReader::read_geometry(bke::GeometrySet & /*geometry_set*/,
 }
 
 bool AbcObjectReader::topology_changed(const Mesh * /*existing_mesh*/,
-                                       const Alembic::Abc::ISampleSelector & /*sample_sel*/)
+                                       const Alembic::Abc::ISampleSelector & /*sample_sel*/) const
 {
   /* The default implementation of read_mesh() just returns the original mesh, so never changes the
    * topology. */
@@ -183,7 +183,7 @@ class VisibilityFCurveCreationHelper : public FCurveCreationHelper {
   VisibilityFCurveCreationHelper(Object *object,
                                  const IObject &vis_object,
                                  const IVisibilityProperty &vis_prop)
-      : FCurveCreationHelper(&object->id), vis_object_(vis_object), vis_prop_(vis_prop)
+      : FCurveCreationHelper(object->id), vis_object_(vis_object), vis_prop_(vis_prop)
   {
   }
 
@@ -272,28 +272,28 @@ void AbcObjectReader::setupObjectTransform(const chrono_t time)
   this->read_matrix(transform_from_alembic, time, m_settings->scale, is_constant);
 
   /* Apply the matrix to the object. */
-  BKE_object_apply_mat4(m_object, transform_from_alembic, true, false);
-  BKE_object_to_mat4(m_object, m_object->runtime->object_to_world.ptr());
+  BKE_object_apply_mat4(*m_object, transform_from_alembic, true, false);
+  BKE_object_to_mat4(*m_object, m_object->runtime->object_to_world.ptr());
 
   if (!is_constant || m_settings->always_add_cache_reader) {
-    bConstraint *con = BKE_constraint_add_for_object(
+    bConstraint &con = BKE_constraint_add_for_object(
         m_object, nullptr, CONSTRAINT_TYPE_TRANSFORM_CACHE);
-    bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con->data);
-    STRNCPY(data->object_path, m_iobject.getFullName().c_str());
+    bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
+    STRNCPY(data.object_path, m_iobject.getFullName().c_str());
 
-    data->cache_file = m_settings->cache_file;
-    id_us_plus(&data->cache_file->id);
+    data.cache_file = m_settings->cache_file;
+    id_us_plus(&data.cache_file->id);
   }
 }
 
-Alembic::AbcGeom::IXform AbcObjectReader::xform()
+Alembic::AbcGeom::IXform AbcObjectReader::xform() const
 {
   /* Check that we have an empty object (locator, bone head/tail...). */
   if (IXform::matches(m_iobject.getMetaData())) {
     try {
       return IXform(m_iobject, Alembic::AbcGeom::kWrapExisting);
     }
-    catch (Alembic::Util::Exception &ex) {
+    catch (const Alembic::Util::Exception &ex) {
       CLOG_WARN(&LOG,
                 "Error reading object transform for '%s': %s",
                 m_iobject.getFullName().c_str(),
@@ -311,7 +311,7 @@ Alembic::AbcGeom::IXform AbcObjectReader::xform()
     try {
       return IXform(abc_parent, Alembic::AbcGeom::kWrapExisting);
     }
-    catch (Alembic::Util::Exception &ex) {
+    catch (const Alembic::Util::Exception &ex) {
       CLOG_WARN(&LOG,
                 "Error reading object transform for '%s': %s",
                 abc_parent.getFullName().c_str(),
@@ -328,7 +328,7 @@ Alembic::AbcGeom::IXform AbcObjectReader::xform()
 void AbcObjectReader::read_matrix(float r_mat[4][4] /* local matrix */,
                                   const chrono_t time,
                                   const float scale,
-                                  bool &r_is_constant)
+                                  bool &r_is_constant) const
 {
   IXform ixform = xform();
   if (!ixform) {
@@ -369,16 +369,16 @@ void AbcObjectReader::read_matrix(float r_mat[4][4] /* local matrix */,
 
 void AbcObjectReader::addCacheModifier()
 {
-  ModifierData *md = BKE_modifier_new(eModifierType_MeshSequenceCache);
-  BLI_addtail(&m_object->modifiers, md);
-  BKE_modifiers_persistent_uid_init(*m_object, *md);
+  ModifierData &md = BKE_modifier_new(eModifierType_MeshSequenceCache);
+  BLI_addtail(&m_object->modifiers, &md);
+  BKE_modifiers_persistent_uid_init(*m_object, md);
 
-  MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(md);
+  MeshSeqCacheModifierData &mcmd = reinterpret_cast<MeshSeqCacheModifierData &>(md);
 
-  mcmd->cache_file = m_settings->cache_file;
-  id_us_plus(&mcmd->cache_file->id);
+  mcmd.cache_file = m_settings->cache_file;
+  id_us_plus(&mcmd.cache_file->id);
 
-  STRNCPY(mcmd->object_path, m_iobject.getFullName().c_str());
+  STRNCPY(mcmd.object_path, m_iobject.getFullName().c_str());
 }
 
 void AbcObjectReader::readVisibility()

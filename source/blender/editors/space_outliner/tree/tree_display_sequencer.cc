@@ -33,7 +33,7 @@ TreeDisplaySequencer::TreeDisplaySequencer(SpaceOutliner &space_outliner)
 ListBaseT<TreeElement> TreeDisplaySequencer::build_tree(const TreeSourceData &source_data)
 {
   ListBaseT<TreeElement> tree = {nullptr};
-  Scene *sequencer_scene = source_data.workspace->sequencer_scene;
+  const Scene *sequencer_scene = source_data.workspace->sequencer_scene;
   if (!sequencer_scene) {
     return tree;
   }
@@ -44,7 +44,7 @@ ListBaseT<TreeElement> TreeDisplaySequencer::build_tree(const TreeSourceData &so
   }
 
   for (Strip *strip : List<Strip>(ed->current_strips())) {
-    StripAddOp op = need_add_strip_dup(strip);
+    StripAddOp op = need_add_strip_dup(*strip);
     if (op == StripAddOp::None) {
       add_element<TreeElementStrip>({.lb = &tree}, *strip);
     }
@@ -57,9 +57,9 @@ ListBaseT<TreeElement> TreeDisplaySequencer::build_tree(const TreeSourceData &so
   return tree;
 }
 
-StripAddOp TreeDisplaySequencer::need_add_strip_dup(Strip *strip) const
+StripAddOp TreeDisplaySequencer::need_add_strip_dup(const Strip &strip) const
 {
-  if ((!strip->data) || (!strip->data->stripdata)) {
+  if ((!strip.data) || (!strip.data->stripdata)) {
     return StripAddOp::None;
   }
 
@@ -67,27 +67,27 @@ StripAddOp TreeDisplaySequencer::need_add_strip_dup(Strip *strip) const
    * First check backward, if we found a duplicate
    * sequence before this, don't need it, just return.
    */
-  Strip *p = strip->prev;
+  const Strip *p = strip.prev;
   while (p) {
     if ((!p->data) || (!p->data->stripdata)) {
       p = p->prev;
       continue;
     }
 
-    if (STREQ(p->data->stripdata->filename, strip->data->stripdata->filename)) {
+    if (STREQ(p->data->stripdata->filename, strip.data->stripdata->filename)) {
       return StripAddOp::Noop;
     }
     p = p->prev;
   }
 
-  p = strip->next;
+  p = strip.next;
   while (p) {
     if ((!p->data) || (!p->data->stripdata)) {
       p = p->next;
       continue;
     }
 
-    if (STREQ(p->data->stripdata->filename, strip->data->stripdata->filename)) {
+    if (STREQ(p->data->stripdata->filename, strip.data->stripdata->filename)) {
       return StripAddOp::Add;
     }
     p = p->next;

@@ -32,11 +32,11 @@ class TreeElementGreasePencilNode final : public AbstractTreeElement {
                               GreasePencil &owner_grease_pencil,
                               bke::greasepencil::TreeNode &node);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(GreasePencil &owner_grease_pencil, bke::greasepencil::TreeNode &node);
+  static ID *owner_id(GreasePencil &owner_grease_pencil, const bke::greasepencil::TreeNode &node);
 
   bke::greasepencil::TreeNode &node() const;
   std::optional<BIFIconID> get_icon() const override;

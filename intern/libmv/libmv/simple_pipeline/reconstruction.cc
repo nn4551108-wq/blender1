@@ -95,11 +95,11 @@ const EuclideanPoint* EuclideanReconstruction::PointForTrack(int track) const {
   if (track < 0 || track >= points_.size()) {
     return NULL;
   }
-  const EuclideanPoint* point = &points_[track];
-  if (point->track == -1) {
+  const EuclideanPoint& point = points_[track];
+  if (point.track == -1) {
     return NULL;
   }
-  return point;
+  return &point;
 }
 
 vector<EuclideanPoint> EuclideanReconstruction::AllPoints() const {
@@ -165,11 +165,11 @@ const ProjectivePoint* ProjectiveReconstruction::PointForTrack(
   if (track < 0 || track >= points_.size()) {
     return NULL;
   }
-  const ProjectivePoint* point = &points_[track];
-  if (point->track == -1) {
+  const ProjectivePoint& point = points_[track];
+  if (point.track == -1) {
     return NULL;
   }
-  return point;
+  return &point;
 }
 
 vector<ProjectivePoint> ProjectiveReconstruction::AllPoints() const {

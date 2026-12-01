@@ -78,9 +78,9 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveResample *data = MEM_new<NodeGeometryCurveResample>(__func__);
-  data->keep_last_segment = true;
-  node->storage = data;
+  NodeGeometryCurveResample &data = *MEM_new<NodeGeometryCurveResample>(__func__);
+  data.keep_last_segment = true;
+  node->storage = &data;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -103,9 +103,9 @@ static void node_geo_exec(GeoNodeExecParams params)
           const bke::CurvesFieldContext field_context{*src_curves_id, AttrDomain::Curve};
           bke::CurvesGeometry dst_curves = geometry::resample_to_count(
               src_curves, field_context, selection, count);
-          Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-          bke::curves_copy_parameters(*src_curves_id, *dst_curves_id);
-          geometry.replace_curves(dst_curves_id);
+          Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+          bke::curves_copy_parameters(*src_curves_id, dst_curves_id);
+          geometry.replace_curves(&dst_curves_id);
         }
         if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
           using namespace blender::bke::greasepencil;
@@ -135,9 +135,9 @@ static void node_geo_exec(GeoNodeExecParams params)
           const bke::CurvesFieldContext field_context{*src_curves_id, AttrDomain::Curve};
           bke::CurvesGeometry dst_curves = geometry::resample_to_length(
               src_curves, field_context, selection, length, {}, storage.keep_last_segment);
-          Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-          bke::curves_copy_parameters(*src_curves_id, *dst_curves_id);
-          geometry.replace_curves(dst_curves_id);
+          Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+          bke::curves_copy_parameters(*src_curves_id, dst_curves_id);
+          geometry.replace_curves(&dst_curves_id);
         }
         if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
           using namespace blender::bke::greasepencil;
@@ -165,9 +165,9 @@ static void node_geo_exec(GeoNodeExecParams params)
           const bke::CurvesFieldContext field_context{*src_curves_id, AttrDomain::Curve};
           bke::CurvesGeometry dst_curves = geometry::resample_to_evaluated(
               src_curves, field_context, selection);
-          Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-          bke::curves_copy_parameters(*src_curves_id, *dst_curves_id);
-          geometry.replace_curves(dst_curves_id);
+          Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+          bke::curves_copy_parameters(*src_curves_id, dst_curves_id);
+          geometry.replace_curves(&dst_curves_id);
         }
         if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
           using namespace blender::bke::greasepencil;
@@ -207,7 +207,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeResampleCurve"_ustr, GEO_NODE_RESAMPLE_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeResampleCurve"_ustr, GEO_NODE_RESAMPLE_CURVE);
   ntype.ui_name = "Resample Curve";
   ntype.ui_description = "Generate a poly spline for each input spline";
   ntype.enum_name_legacy = "RESAMPLE_CURVE";

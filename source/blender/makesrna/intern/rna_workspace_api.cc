@@ -65,12 +65,12 @@ static void rna_WorkSpaceTool_setup(ID *id,
   STRNCPY(tref->idname_fallback, idname_fallback);
   STRNCPY(tref_rt.keymap_fallback, keymap_fallback);
 
-  WM_toolsystem_ref_set_from_runtime(C, id_cast<WorkSpace *>(id), tref, &tref_rt, idname);
+  WM_toolsystem_ref_set_from_runtime(*C, *id_cast<WorkSpace *>(id), *tref, tref_rt, idname);
 }
 
 static void rna_WorkSpaceTool_refresh_from_context(ID *id, bToolRef *tref, Main *bmain)
 {
-  WM_toolsystem_ref_sync_from_context(bmain, id_cast<WorkSpace *>(id), tref);
+  WM_toolsystem_ref_sync_from_context(bmain, id_cast<WorkSpace *>(id), *tref);
 }
 
 static PointerRNA rna_WorkSpaceTool_operator_properties(bToolRef *tref,
@@ -81,7 +81,7 @@ static PointerRNA rna_WorkSpaceTool_operator_properties(bToolRef *tref,
 
   if (ot != nullptr) {
     PointerRNA ptr;
-    WM_toolsystem_ref_properties_ensure_from_operator(tref, ot, &ptr);
+    WM_toolsystem_ref_properties_ensure_from_operator(*tref, ot, ptr);
     return ptr;
   }
 
@@ -96,7 +96,7 @@ static PointerRNA rna_WorkSpaceTool_gizmo_group_properties(bToolRef *tref,
   wmGizmoGroupType *gzgt = WM_gizmogrouptype_find(idname, false);
   if (gzgt != nullptr) {
     PointerRNA ptr;
-    WM_toolsystem_ref_properties_ensure_from_gizmo_group(tref, gzgt, &ptr);
+    WM_toolsystem_ref_properties_ensure_from_gizmo_group(*tref, gzgt, ptr);
     return ptr;
   }
   BKE_reportf(reports, RPT_ERROR, "Gizmo group '%s' not found!", idname);
@@ -110,22 +110,22 @@ static PointerRNA rna_WorkSpaceTool_gizmo_group_properties(bToolRef *tref,
 
 namespace blender {
 
-void RNA_api_workspace(StructRNA *srna)
+void RNA_api_workspace(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "status_text_set_internal", "ED_workspace_status_text");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_CONTEXT);
+  RNA_def_function_flag(*func, FUNC_NO_SELF | FUNC_USE_CONTEXT);
   RNA_def_function_ui_description(
-      func, "Set the status bar text, typically key shortcuts for modal operators");
+      *func, "Set the status bar text, typically key shortcuts for modal operators");
   parm = RNA_def_string(
       func, "text", nullptr, 0, "Text", "New string for the status bar, None clears the text");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_property_clear_flag(parm, PROP_NEVER_NULL);
 }
 
-void RNA_api_workspace_tool(StructRNA *srna)
+void RNA_api_workspace_tool(StructRNA &srna)
 {
   PropertyRNA *parm;
   FunctionRNA *func;
@@ -141,21 +141,21 @@ void RNA_api_workspace_tool(StructRNA *srna)
   };
 
   func = RNA_def_function(srna, "setup", "rna_WorkSpaceTool_setup");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_CONTEXT);
-  RNA_def_function_ui_description(func, "Set the tool settings");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func, "Set the tool settings");
 
   parm = RNA_def_string(func, "idname", nullptr, MAX_NAME, "Identifier", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* 'bToolRef_Runtime' */
   parm = RNA_def_property(func, "cursor", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(parm, rna_enum_window_cursor_items);
+  RNA_def_property_enum_items(*parm, rna_enum_window_cursor_items);
   RNA_def_string(func, "keymap", nullptr, KMAP_MAX_NAME, "Key Map", "");
   RNA_def_string(func, "gizmo_group", nullptr, MAX_NAME, "Gizmo Group", "");
   parm = RNA_def_property(func, "brush_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(parm, rna_enum_dummy_NULL_items);
+  RNA_def_property_enum_items(*parm, rna_enum_dummy_NULL_items);
   RNA_def_property_enum_funcs(parm, nullptr, nullptr, "rna_WorkSpaceTool_brush_type_itemf");
-  RNA_def_property_enum_default(parm, -1);
+  RNA_def_property_enum_default(*parm, -1);
   RNA_def_property_ui_text(parm, "Brush Type", "Limit this tool to a specific type of brush");
   RNA_def_string(func, "data_block", nullptr, MAX_NAME, "Data Block", "");
   RNA_def_string(func, "operator", nullptr, MAX_NAME, "Operator", "");
@@ -167,27 +167,27 @@ void RNA_api_workspace_tool(StructRNA *srna)
 
   /* Access tool operator options (optionally create). */
   func = RNA_def_function(srna, "operator_properties", "rna_WorkSpaceTool_operator_properties");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_string(func, "operator", nullptr, 0, "", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return */
   parm = RNA_def_pointer(func, "result", "OperatorProperties", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   /* Access gizmo-group options (optionally create). */
   func = RNA_def_function(
       srna, "gizmo_group_properties", "rna_WorkSpaceTool_gizmo_group_properties");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_string(func, "group", nullptr, 0, "", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return */
   parm = RNA_def_pointer(func, "result", "GizmoGroupProperties", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "refresh_from_context", "rna_WorkSpaceTool_refresh_from_context");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
 }
 
 }  // namespace blender

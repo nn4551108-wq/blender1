@@ -248,22 +248,22 @@ void Procedure::set_entry(Instruction &entry)
 
 Procedure::~Procedure()
 {
-  for (CallInstruction *instruction : call_instructions_) {
+  for (const CallInstruction *instruction : call_instructions_) {
     instruction->~CallInstruction();
   }
-  for (BranchInstruction *instruction : branch_instructions_) {
+  for (const BranchInstruction *instruction : branch_instructions_) {
     instruction->~BranchInstruction();
   }
-  for (DestructInstruction *instruction : destruct_instructions_) {
+  for (const DestructInstruction *instruction : destruct_instructions_) {
     instruction->~DestructInstruction();
   }
-  for (DummyInstruction *instruction : dummy_instructions_) {
+  for (const DummyInstruction *instruction : dummy_instructions_) {
     instruction->~DummyInstruction();
   }
-  for (ReturnInstruction *instruction : return_instructions_) {
+  for (const ReturnInstruction *instruction : return_instructions_) {
     instruction->~ReturnInstruction();
   }
-  for (Variable *variable : variables_) {
+  for (const Variable *variable : variables_) {
     variable->~Variable();
   }
 }
@@ -291,7 +291,7 @@ bool Procedure::validate() const
   return true;
 }
 
-void Procedure::prepare_for_execution()
+void Procedure::prepare_for_execution() const
 {
   for (const CallInstruction *instruction : call_instructions_) {
     instruction->fn().prepare_for_execution();
@@ -692,7 +692,7 @@ class ProcedureDotExport {
     create_edge(entry_node, procedure_.entry());
   }
 
-  bool has_to_be_block_begin(const Instruction &instruction)
+  bool has_to_be_block_begin(const Instruction &instruction) const
   {
     if (instruction.prev().size() != 1) {
       return true;
@@ -706,7 +706,7 @@ class ProcedureDotExport {
     return false;
   }
 
-  const Instruction &get_first_instruction_in_block(const Instruction &representative)
+  const Instruction &get_first_instruction_in_block(const Instruction &representative) const
   {
     const Instruction *current = &representative;
     while (!this->has_to_be_block_begin(*current)) {
@@ -720,7 +720,7 @@ class ProcedureDotExport {
   }
 
   const Instruction *get_next_instruction_in_block(const Instruction &instruction,
-                                                   const Instruction &block_begin)
+                                                   const Instruction &block_begin) const
   {
     const Instruction *next = nullptr;
     switch (instruction.type()) {
@@ -753,7 +753,7 @@ class ProcedureDotExport {
     return next;
   }
 
-  Vector<const Instruction *> get_instructions_in_block(const Instruction &representative)
+  Vector<const Instruction *> get_instructions_in_block(const Instruction &representative) const
   {
     Vector<const Instruction *> instructions;
     const Instruction &begin = this->get_first_instruction_in_block(representative);
@@ -765,7 +765,7 @@ class ProcedureDotExport {
     return instructions;
   }
 
-  void variable_to_string(const Variable *variable, std::stringstream &ss)
+  void variable_to_string(const Variable *variable, std::stringstream &ss) const
   {
     if (variable == nullptr) {
       ss << "null";
@@ -778,12 +778,12 @@ class ProcedureDotExport {
     }
   }
 
-  void instruction_name_format(StringRef name, std::stringstream &ss)
+  void instruction_name_format(StringRef name, std::stringstream &ss) const
   {
     ss << name;
   }
 
-  void instruction_to_string(const CallInstruction &instruction, std::stringstream &ss)
+  void instruction_to_string(const CallInstruction &instruction, std::stringstream &ss) const
   {
     const MultiFunction &fn = instruction.fn();
     this->instruction_name_format(fn.debug_name() + ": ", ss);
@@ -813,18 +813,19 @@ class ProcedureDotExport {
     }
   }
 
-  void instruction_to_string(const DestructInstruction &instruction, std::stringstream &ss)
+  void instruction_to_string(const DestructInstruction &instruction, std::stringstream &ss) const
   {
     instruction_name_format("Destruct ", ss);
     variable_to_string(instruction.variable(), ss);
   }
 
-  void instruction_to_string(const DummyInstruction & /*instruction*/, std::stringstream &ss)
+  void instruction_to_string(const DummyInstruction & /*instruction*/, std::stringstream &ss) const
   {
     instruction_name_format("Dummy ", ss);
   }
 
-  void instruction_to_string(const ReturnInstruction & /*instruction*/, std::stringstream &ss)
+  void instruction_to_string(const ReturnInstruction & /*instruction*/,
+                             std::stringstream &ss) const
   {
     instruction_name_format("Return ", ss);
 
@@ -843,7 +844,7 @@ class ProcedureDotExport {
     }
   }
 
-  void instruction_to_string(const BranchInstruction &instruction, std::stringstream &ss)
+  void instruction_to_string(const BranchInstruction &instruction, std::stringstream &ss) const
   {
     instruction_name_format("Branch ", ss);
     variable_to_string(instruction.condition(), ss);

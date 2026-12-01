@@ -104,13 +104,13 @@ struct SLIMData {
  *    soft_p      Soft penalty factor (can be zero)
  *    slim_energy Energy to minimize
  */
-void slim_precompute(Eigen::MatrixXd &V,
+void slim_precompute(const Eigen::MatrixXd &V,
                      Eigen::MatrixXi &F,
-                     Eigen::MatrixXd &V_init,
+                     const Eigen::MatrixXd &V_init,
                      SLIMData &data,
                      SLIMData::SLIM_ENERGY slim_energy,
-                     Eigen::VectorXi &b,
-                     Eigen::MatrixXd &bc,
+                     const Eigen::VectorXi &b,
+                     const Eigen::MatrixXd &bc,
                      double soft_p);
 
 /* Run iter_num iterations of SLIM

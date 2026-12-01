@@ -105,15 +105,15 @@ struct FileListReadJob {
   FileList *tmp_filelist = nullptr;
 };
 
-[[nodiscard]] char *current_relpath_append(const FileListReadJob *job_params,
+[[nodiscard]] char *current_relpath_append(const FileListReadJob &job_params,
                                            const char *filename) ATTR_MALLOC;
 
-bool filelist_checkdir_return_always_valid(const FileList * /*filelist*/,
+bool filelist_checkdir_return_always_valid(const FileList & /*filelist*/,
                                            char /*dirpath*/[1024 + 258 /*FILE_MAX_LIBEXTRA*/],
                                            const bool /*do_change*/);
 
-bool filelist_readjob_append_entries(FileListReadJob *job_params,
-                                     ListBaseT<FileListInternEntry> *from_entries,
+bool filelist_readjob_append_entries(FileListReadJob &job_params,
+                                     ListBaseT<FileListInternEntry> &from_entries,
                                      int from_entries_num);
 
 /**
@@ -121,7 +121,7 @@ bool filelist_readjob_append_entries(FileListReadJob *job_params,
  *           this requires redesigning things on the caller side for proper ownership management.
  */
 void filelist_readjob_list_lib_add_datablock(
-    FileListReadJob *job_params,
+    FileListReadJob &job_params,
     ListBaseT<FileListInternEntry> *entries,
     BLODataBlockInfo *datablock_info,
     const bool prefix_relpath_with_group_name,
@@ -130,35 +130,35 @@ void filelist_readjob_list_lib_add_datablock(
     const std::optional<asset_system::OnlineAssetInfo> online_asset_info = std::nullopt);
 
 void filelist_readjob_recursive_dir_add_items(const bool do_lib,
-                                              FileListReadJob *job_params,
-                                              const bool *stop,
-                                              bool *do_update,
-                                              float *progress);
+                                              FileListReadJob &job_params,
+                                              const bool &stop,
+                                              bool &do_update,
+                                              float &progress);
 void filelist_readjob_directories_and_libraries(const bool do_lib,
-                                                FileListReadJob *job_params,
-                                                const bool *stop,
-                                                bool *do_update,
-                                                float *progress);
+                                                FileListReadJob &job_params,
+                                                const bool &stop,
+                                                bool &do_update,
+                                                float &progress);
 
-void filelist_readjob_dir(FileListReadJob *job_params,
-                          bool *stop,
-                          bool *do_update,
-                          float *progress);
+void filelist_readjob_dir(FileListReadJob &job_params,
+                          const bool &stop,
+                          bool &do_update,
+                          float &progress);
 
-void filelist_readjob_main_assets_add_items(FileListReadJob *job_params,
-                                            bool * /*stop*/,
-                                            bool *do_update,
-                                            float * /*progress*/);
+void filelist_readjob_main_assets_add_items(FileListReadJob &job_params,
+                                            const bool & /*stop*/,
+                                            bool &do_update,
+                                            const float & /*progress*/);
 
-void filelist_readjob_load_asset_library_data(FileListReadJob *job_params, bool *do_update);
+void filelist_readjob_load_asset_library_data(FileListReadJob &job_params, bool &do_update);
 
-void remote_asset_library_request(FileListReadJob *job_params,
+void remote_asset_library_request(FileListReadJob &job_params,
                                   const asset_system::RemoteLibraryDefinitionRef &library);
-void remote_asset_library_load(FileListReadJob *job_params,
+void remote_asset_library_load(FileListReadJob &job_params,
                                RemoteLibraryRequest &request,
-                               bool *stop,
-                               bool *do_update,
-                               float *progress);
-void filelist_timer_step_remote_asset_library(FileListReadJob *job_params);
+                               const bool &stop,
+                               bool &do_update,
+                               float &progress);
+void filelist_timer_step_remote_asset_library(FileListReadJob &job_params);
 
 }  // namespace blender

@@ -56,7 +56,7 @@ namespace blender::ui {
 
 Button *uiDefAutoButR(Block *block,
                       PointerRNA *ptr,
-                      PropertyRNA *prop,
+                      PropertyRNA &prop,
                       int index,
                       const std::optional<StringRef> name,
                       int icon,
@@ -75,50 +75,50 @@ Button *uiDefAutoButR(Block *block,
       }
 
       if (icon && name && name->is_empty()) {
-        but = uiDefIconButR_prop(block,
-                                 ButtonType::IconToggle,
-                                 icon,
-                                 x,
-                                 y,
-                                 width,
-                                 height,
-                                 ptr,
-                                 prop,
-                                 index,
-                                 0,
-                                 0,
-                                 std::nullopt);
+        but = &uiDefIconButR_prop(block,
+                                  ButtonType::IconToggle,
+                                  icon,
+                                  x,
+                                  y,
+                                  width,
+                                  height,
+                                  *ptr,
+                                  prop,
+                                  index,
+                                  0,
+                                  0,
+                                  std::nullopt);
       }
       else if (icon) {
-        but = uiDefIconTextButR_prop(block,
-                                     ButtonType::IconToggle,
-                                     icon,
-                                     name,
-                                     x,
-                                     y,
-                                     width,
-                                     height,
-                                     ptr,
-                                     prop,
-                                     index,
-                                     0,
-                                     0,
-                                     std::nullopt);
+        but = &uiDefIconTextButR_prop(block,
+                                      ButtonType::IconToggle,
+                                      icon,
+                                      name,
+                                      x,
+                                      y,
+                                      width,
+                                      height,
+                                      *ptr,
+                                      prop,
+                                      index,
+                                      0,
+                                      0,
+                                      std::nullopt);
       }
       else {
-        but = uiDefButR_prop(block,
-                             ButtonType::Checkbox,
-                             name,
-                             x,
-                             y,
-                             width,
-                             height,
-                             ptr,
-                             prop,
-                             index,
-                             0,
-                             0,
-                             std::nullopt);
+        but = &uiDefButR_prop(block,
+                              ButtonType::Checkbox,
+                              name,
+                              x,
+                              y,
+                              width,
+                              height,
+                              *ptr,
+                              prop,
+                              index,
+                              0,
+                              0,
+                              std::nullopt);
       }
       break;
     }
@@ -126,19 +126,19 @@ Button *uiDefAutoButR(Block *block,
     case PROP_FLOAT: {
       if (RNA_property_array_check(prop) && index == -1) {
         if (ELEM(RNA_property_subtype(prop), PROP_COLOR, PROP_COLOR_GAMMA)) {
-          but = uiDefButR_prop(block,
-                               ButtonType::Color,
-                               name,
-                               x,
-                               y,
-                               width,
-                               height,
-                               ptr,
-                               prop,
-                               -1,
-                               0,
-                               0,
-                               std::nullopt);
+          but = &uiDefButR_prop(block,
+                                ButtonType::Color,
+                                name,
+                                x,
+                                y,
+                                width,
+                                height,
+                                *ptr,
+                                prop,
+                                -1,
+                                0,
+                                0,
+                                std::nullopt);
         }
         else {
           return nullptr;
@@ -147,30 +147,30 @@ Button *uiDefAutoButR(Block *block,
       else if (RNA_property_subtype(prop) == PROP_PERCENTAGE ||
                RNA_property_subtype(prop) == PROP_FACTOR)
       {
-        but = uiDefButR_prop(block,
-                             ButtonType::NumSlider,
-                             name,
-                             x,
-                             y,
-                             width,
-                             height,
-                             ptr,
-                             prop,
-                             index,
-                             0,
-                             0,
-                             std::nullopt);
+        but = &uiDefButR_prop(block,
+                              ButtonType::NumSlider,
+                              name,
+                              x,
+                              y,
+                              width,
+                              height,
+                              *ptr,
+                              prop,
+                              index,
+                              0,
+                              0,
+                              std::nullopt);
       }
       else {
         const ButtonType button_type = button_type_override.value_or(ButtonType::Num);
         BLI_assert(ELEM(button_type, ButtonType::Num, ButtonType::NumSlider));
 
-        but = uiDefButR_prop(
-            block, button_type, name, x, y, width, height, ptr, prop, index, 0, 0, std::nullopt);
+        but = &uiDefButR_prop(
+            block, button_type, name, x, y, width, height, *ptr, prop, index, 0, 0, std::nullopt);
       }
 
       if (RNA_property_flag(prop) & PROP_TEXTEDIT_UPDATE) {
-        button_flag_enable(but, BUT_TEXTEDIT_UPDATE);
+        button_flag_enable(*but, BUT_TEXTEDIT_UPDATE);
       }
       break;
     }
@@ -178,28 +178,28 @@ Button *uiDefAutoButR(Block *block,
       const ButtonType button_type = button_type_override.value_or(ButtonType::Menu);
       BLI_assert(ELEM(button_type, ButtonType::Menu, ButtonType::SearchMenu));
       if (icon && name && name->is_empty()) {
-        but = uiDefIconButR_prop(
-            block, button_type, icon, x, y, width, height, ptr, prop, index, 0, 0, std::nullopt);
+        but = &uiDefIconButR_prop(
+            block, button_type, icon, x, y, width, height, *ptr, prop, index, 0, 0, std::nullopt);
       }
       else if (icon) {
-        but = uiDefIconTextButR_prop(block,
-                                     button_type,
-                                     icon,
-                                     std::nullopt,
-                                     x,
-                                     y,
-                                     width,
-                                     height,
-                                     ptr,
-                                     prop,
-                                     index,
-                                     0,
-                                     0,
-                                     std::nullopt);
+        but = &uiDefIconTextButR_prop(block,
+                                      button_type,
+                                      icon,
+                                      std::nullopt,
+                                      x,
+                                      y,
+                                      width,
+                                      height,
+                                      *ptr,
+                                      prop,
+                                      index,
+                                      0,
+                                      0,
+                                      std::nullopt);
       }
       else {
-        but = uiDefButR_prop(
-            block, button_type, name, x, y, width, height, ptr, prop, index, 0, 0, std::nullopt);
+        but = &uiDefButR_prop(
+            block, button_type, name, x, y, width, height, *ptr, prop, index, 0, 0, std::nullopt);
       }
       break;
     }
@@ -210,28 +210,28 @@ Button *uiDefAutoButR(Block *block,
                                          button_type_override.value_or(ButtonType::Text);
       BLI_assert(ELEM(button_type, ButtonType::SearchMenu, ButtonType::Text));
       if (icon && name && name->is_empty()) {
-        but = uiDefIconButR_prop(
-            block, button_type, icon, x, y, width, height, ptr, prop, index, 0, 0, std::nullopt);
+        but = &uiDefIconButR_prop(
+            block, button_type, icon, x, y, width, height, *ptr, prop, index, 0, 0, std::nullopt);
       }
       else if (icon) {
-        but = uiDefIconTextButR_prop(block,
-                                     button_type,
-                                     icon,
-                                     name,
-                                     x,
-                                     y,
-                                     width,
-                                     height,
-                                     ptr,
-                                     prop,
-                                     index,
-                                     0,
-                                     0,
-                                     std::nullopt);
+        but = &uiDefIconTextButR_prop(block,
+                                      button_type,
+                                      icon,
+                                      name,
+                                      x,
+                                      y,
+                                      width,
+                                      height,
+                                      *ptr,
+                                      prop,
+                                      index,
+                                      0,
+                                      0,
+                                      std::nullopt);
       }
       else {
-        but = uiDefButR_prop(
-            block, button_type, name, x, y, width, height, ptr, prop, index, 0, 0, std::nullopt);
+        but = &uiDefButR_prop(
+            block, button_type, name, x, y, width, height, *ptr, prop, index, 0, 0, std::nullopt);
       }
       if (search_flag) {
         button_configure_search(but,
@@ -246,42 +246,42 @@ Button *uiDefAutoButR(Block *block,
       if (RNA_property_flag(prop) & PROP_TEXTEDIT_UPDATE) {
         /* TEXTEDIT_UPDATE is usually used for search buttons. For these we also want
          * the 'x' icon to clear search string, so setting VALUE_CLEAR flag, too. */
-        button_flag_enable(but, BUT_TEXTEDIT_UPDATE | BUT_VALUE_CLEAR);
+        button_flag_enable(*but, BUT_TEXTEDIT_UPDATE | BUT_VALUE_CLEAR);
       }
       break;
     }
     case PROP_POINTER: {
       if (icon == 0) {
-        const PointerRNA pptr = RNA_property_pointer_get(ptr, prop);
-        icon = RNA_struct_ui_icon(pptr.type ? pptr.type : RNA_property_pointer_type(ptr, prop));
+        const PointerRNA pptr = RNA_property_pointer_get(ptr, &prop);
+        icon = RNA_struct_ui_icon(pptr.type ? pptr.type : RNA_property_pointer_type(ptr, &prop));
       }
       if (icon == ICON_DOT) {
         icon = 0;
       }
 
-      but = uiDefIconTextButR_prop(block,
-                                   ButtonType::SearchMenu,
-                                   icon,
-                                   name,
-                                   x,
-                                   y,
-                                   width,
-                                   height,
-                                   ptr,
-                                   prop,
-                                   index,
-                                   0,
-                                   0,
-                                   std::nullopt);
+      but = &uiDefIconTextButR_prop(block,
+                                    ButtonType::SearchMenu,
+                                    icon,
+                                    name,
+                                    x,
+                                    y,
+                                    width,
+                                    height,
+                                    *ptr,
+                                    prop,
+                                    index,
+                                    0,
+                                    0,
+                                    std::nullopt);
       button_configure_search(but, ptr, prop, nullptr, nullptr, nullptr, false);
       break;
     }
     case PROP_COLLECTION: {
       char text[256];
-      SNPRINTF_UTF8(text, IFACE_("%d items"), RNA_property_collection_length(ptr, prop));
-      but = uiDefBut(
+      SNPRINTF_UTF8(text, IFACE_("%d items"), RNA_property_collection_length(ptr, &prop));
+      but = &uiDefBut(
           block, ButtonType::Label, text, x, y, width, height, nullptr, 0, 0, std::nullopt);
-      button_flag_enable(but, BUT_DISABLED);
+      button_flag_enable(*but, BUT_DISABLED);
       break;
     }
     default:
@@ -294,7 +294,7 @@ Button *uiDefAutoButR(Block *block,
 
 void uiDefAutoButsArrayR(Block *block,
                          PointerRNA *ptr,
-                         PropertyRNA *prop,
+                         PropertyRNA &prop,
                          const int icon,
                          const int x,
                          const int y,
@@ -308,20 +308,20 @@ void uiDefAutoButsArrayR(Block *block,
 
   const int item_width = tot_width / len;
 
-  block_align_begin(block);
+  block_align_begin(*block);
   for (int i = 0; i < len; i++) {
     uiDefAutoButR(block, ptr, prop, i, "", icon, x + i * item_width, y, item_width, height);
   }
-  block_align_end(block);
+  block_align_end(*block);
 }
 
 AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
                                     PointerRNA *ptr,
-                                    bool (*check_prop)(PointerRNA *ptr,
-                                                       PropertyRNA *prop,
+                                    bool (*check_prop)(PointerRNA &ptr,
+                                                       PropertyRNA &prop,
                                                        void *user_data),
                                     void *user_data,
-                                    PropertyRNA *prop_activate_init,
+                                    const PropertyRNA *prop_activate_init,
                                     const eButLabelAlign label_align,
                                     const bool compact)
 {
@@ -330,21 +330,21 @@ AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
   std::optional<StringRefNull> name;
 
   RNA_STRUCT_BEGIN (ptr, prop) {
-    const int flag = RNA_property_flag(prop);
+    const int flag = RNA_property_flag(*prop);
 
     if (flag & PROP_HIDDEN) {
       continue;
     }
-    if (check_prop && check_prop(ptr, prop, user_data) == 0) {
+    if (check_prop && check_prop(*ptr, *prop, user_data) == 0) {
       return_info |= PROP_BUTS_ANY_FAILED_CHECK;
       continue;
     }
 
-    const PropertyType type = RNA_property_type(prop);
+    const PropertyType type = RNA_property_type(*prop);
     switch (label_align) {
       case BUT_LABEL_ALIGN_COLUMN:
       case BUT_LABEL_ALIGN_SPLIT_COLUMN: {
-        const bool is_boolean = (type == PROP_BOOLEAN && !RNA_property_array_check(prop));
+        const bool is_boolean = (type == PROP_BOOLEAN && !RNA_property_array_check(*prop));
 
         name = RNA_property_ui_name(prop);
 
@@ -379,7 +379,7 @@ AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
       col->activate_init_set(true);
     }
 
-    col->prop(ptr, prop, -1, 0, compact ? ITEM_R_COMPACT : UI_ITEM_NONE, name, ICON_NONE);
+    col->prop(*ptr, *prop, -1, 0, compact ? ITEM_R_COMPACT : UI_ITEM_NONE, name, ICON_NONE);
     return_info &= ~PROP_BUTS_NONE_ADDED;
 
     if (use_activate_init) {
@@ -391,9 +391,9 @@ AutoPropButsReturn uiDefAutoButsRNA(Layout *layout,
   return return_info;
 }
 
-void button_func_identity_compare_set(Button *but, ButtonIdentityCompareFunc cmp_fn)
+void button_func_identity_compare_set(Button &but, ButtonIdentityCompareFunc cmp_fn)
 {
-  but->identity_cmp_func = cmp_fn;
+  but.identity_cmp_func = cmp_fn;
 }
 
 /** \} */
@@ -415,7 +415,7 @@ struct CollItemSearch {
 static bool add_collection_search_item(CollItemSearch &cis,
                                        const bool requires_exact_data_name,
                                        const bool has_id_icon,
-                                       SearchItems *items)
+                                       SearchItems &items)
 {
 
   /* If no item has its own icon to display, libraries can use the library icons rather than the
@@ -440,9 +440,9 @@ static bool add_collection_search_item(CollItemSearch &cis,
 void rna_collection_search_update_fn(
     const bContext *C, void *arg, const char *str, SearchItems *items, const bool is_first)
 {
-  RNACollectionSearch *data = static_cast<RNACollectionSearch *>(arg);
-  const int flag = RNA_property_flag(data->target_prop);
-  const bool is_ptr_target = (RNA_property_type(data->target_prop) == PROP_POINTER);
+  RNACollectionSearch &data = *static_cast<RNACollectionSearch *>(arg);
+  const int flag = RNA_property_flag(*data.target_prop);
+  const bool is_ptr_target = (RNA_property_type(*data.target_prop) == PROP_POINTER);
   /* For non-pointer properties, UI code acts entirely based on the item's name. So the name has to
    * match the RNA name exactly. So only for pointer properties, the name can be modified to add
    * further UI hints. */
@@ -454,18 +454,18 @@ void rna_collection_search_update_fn(
   /* The string search API requires pointer stability. */
   Vector<std::unique_ptr<CollItemSearch>> items_list;
 
-  if (data->search_prop != nullptr) {
+  if (data.search_prop != nullptr) {
     /* build a temporary list of relevant items first */
-    RNA_PROP_BEGIN (&data->search_ptr, itemptr, data->search_prop) {
+    RNA_PROP_BEGIN (&data.search_ptr, itemptr, data.search_prop) {
       if (flag & PROP_ID_SELF_CHECK) {
-        if (itemptr.data == data->target_ptr.owner_id) {
+        if (itemptr.data == data.target_ptr.owner_id) {
           continue;
         }
       }
 
       /* use filter */
       if (is_ptr_target) {
-        if (RNA_property_pointer_poll(&data->target_ptr, data->target_prop, &itemptr) == 0) {
+        if (RNA_property_pointer_poll(data.target_ptr, data.target_prop, itemptr) == 0) {
           continue;
         }
       }
@@ -473,9 +473,9 @@ void rna_collection_search_update_fn(
       int name_prefix_offset = 0;
       int iconid = ICON_NONE;
       bool has_sep_char = false;
-      const bool is_id = itemptr.type && RNA_struct_is_ID(itemptr.type);
+      const bool is_id = itemptr.type && RNA_struct_is_ID(*itemptr.type);
 
-      char *name;
+      const char *name;
       if (is_id) {
         const ID *id = static_cast<ID *>(itemptr.data);
 
@@ -492,7 +492,7 @@ void rna_collection_search_update_fn(
         }
 
         if (requires_exact_data_name) {
-          name = RNA_struct_name_get_alloc(&itemptr, name_buf, nullptr);
+          name = RNA_struct_name_get_alloc(itemptr, name_buf, nullptr);
         }
         else {
           BKE_id_full_name_ui_prefix_get(name_buf, id, true, UI_SEP_CHAR, &name_prefix_offset);
@@ -502,8 +502,8 @@ void rna_collection_search_update_fn(
           has_sep_char = ID_IS_LINKED(id);
         }
       }
-      else if (data->item_search_prop) {
-        name = RNA_property_string_get_alloc(&itemptr, data->item_search_prop, name_buf, nullptr);
+      else if (data.item_search_prop) {
+        name = RNA_property_string_get_alloc(itemptr, data.item_search_prop, name_buf, nullptr);
       }
       else if (itemptr.type == RNA_ActionSlot) {
         /* FIXME: This special case is fairly annoying.
@@ -515,9 +515,9 @@ void rna_collection_search_update_fn(
          * #RNA_property_ui_icon).
          */
         PropertyRNA *prop = RNA_struct_find_property(&itemptr, "name_display");
-        name = RNA_property_string_get_alloc(&itemptr, prop, name_buf, nullptr);
+        name = RNA_property_string_get_alloc(itemptr, prop, name_buf, nullptr);
         /* Also show an icon for the data-block type that each slot is intended for. */
-        animrig::Slot &slot = reinterpret_cast<ActionSlot *>(itemptr.data)->wrap();
+        const animrig::Slot &slot = reinterpret_cast<ActionSlot *>(itemptr.data)->wrap();
         iconid = icon_from_idcode(slot.idtype);
         /* So indentation is kept when no icon is present. */
         if (iconid == ICON_NONE) {
@@ -525,7 +525,7 @@ void rna_collection_search_update_fn(
         }
       }
       else {
-        name = RNA_struct_name_get_alloc(&itemptr, name_buf, nullptr);
+        name = RNA_struct_name_get_alloc(itemptr, name_buf, nullptr);
       }
 
       if (name) {
@@ -556,16 +556,16 @@ void rna_collection_search_update_fn(
     }
   }
   else {
-    BLI_assert(RNA_property_type(data->target_prop) == PROP_STRING);
+    BLI_assert(RNA_property_type(*data.target_prop) == PROP_STRING);
     const eStringPropertySearchFlag search_flag = RNA_property_string_search_flag(
-        data->target_prop);
+        *data.target_prop);
     BLI_assert(search_flag & PROP_STRING_SEARCH_SUPPORTED);
 
     const bool show_extra_info = (G.debug_value == 102);
 
     RNA_property_string_search(C,
-                               &data->target_ptr,
-                               data->target_prop,
+                               data.target_ptr,
+                               *data.target_prop,
                                str,
                                [&](StringPropertySearchVisitParams visit_params) {
                                  auto cis = std::make_unique<CollItemSearch>();
@@ -602,7 +602,7 @@ void rna_collection_search_update_fn(
 
   if (skip_filter) {
     for (std::unique_ptr<CollItemSearch> &cis : items_list) {
-      if (!add_collection_search_item(*cis, requires_exact_data_name, has_id_icon, items)) {
+      if (!add_collection_search_item(*cis, requires_exact_data_name, has_id_icon, *items)) {
         break;
       }
     }
@@ -615,7 +615,7 @@ void rna_collection_search_update_fn(
 
     const Vector<CollItemSearch *> filtered_items = search.query(str);
     for (CollItemSearch *cis : filtered_items) {
-      if (!add_collection_search_item(*cis, requires_exact_data_name, has_id_icon, items)) {
+      if (!add_collection_search_item(*cis, requires_exact_data_name, has_id_icon, *items)) {
         break;
       }
     }
@@ -636,12 +636,12 @@ int icon_from_id(const ID *id)
 
   /* exception for objects */
   if (GS(id->name) == ID_OB) {
-    Object *ob = id_cast<Object *>(const_cast<ID *>(id));
+    const Object &ob = *id_cast<Object *>(const_cast<ID *>(id));
 
-    if (ob->type == OB_EMPTY) {
+    if (ob.type == OB_EMPTY) {
       return ICON_EMPTY_DATA;
     }
-    return icon_from_id(static_cast<const ID *>(ob->data));
+    return icon_from_id(static_cast<const ID *>(ob.data));
   }
 
   /* otherwise get it through RNA, creating the pointer
@@ -776,25 +776,25 @@ int calc_float_precision(int prec, double value)
   return prec;
 }
 
-std::optional<std::string> button_online_manual_id(const Button *but)
+std::optional<std::string> button_online_manual_id(const Button &but)
 {
-  if (but->rnapoin && but->rnaprop) {
+  if (but.rnapoin && but.rnaprop) {
     return fmt::format(
-        "{}.{}", RNA_struct_identifier(but->rnapoin.type), RNA_property_identifier(but->rnaprop));
+        "{}.{}", RNA_struct_identifier(but.rnapoin.type), RNA_property_identifier(but.rnaprop));
   }
-  if (but->optype) {
+  if (but.optype) {
     char idname[OP_MAX_TYPENAME];
-    const size_t idname_len = WM_operator_py_idname(idname, but->optype->idname);
+    const size_t idname_len = WM_operator_py_idname(idname, but.optype->idname);
     return std::string(idname, idname_len);
   }
 
   return std::nullopt;
 }
 
-std::optional<std::string> button_online_manual_id_from_active(const bContext *C)
+std::optional<std::string> button_online_manual_id_from_active(const bContext &C)
 {
-  if (Button *but = context_active_but_get_respect_popup(C)) {
-    return button_online_manual_id(but);
+  if (const Button *but = context_active_but_get_respect_popup(C)) {
+    return button_online_manual_id(*but);
   }
   return std::nullopt;
 }
@@ -804,10 +804,10 @@ std::optional<std::string> button_online_manual_id_from_active(const bContext *C
 /* -------------------------------------------------------------------- */
 /** \name Button Ensure In View
  * \{ */
-static rctf but_rect_to_view(const Button *but, const ARegion *region, const View2D *v2d)
+static rctf but_rect_to_view(const Button &but, const ARegion &region, const View2D *v2d)
 {
   rctf region_rect;
-  block_to_region_rctf(region, but->block, &region_rect, &but->rect);
+  block_to_region_rctf(region, *but.block, region_rect, but.rect);
 
   rctf view_rect;
   view2d_region_to_view_rctf(v2d, &region_rect, &view_rect);
@@ -822,39 +822,39 @@ static rctf but_rect_to_view(const Button *but, const ARegion *region, const Vie
  *
  * \return true if anything changed.
  */
-static bool view2d_cur_ensure_rect_in_view(View2D *v2d, const rctf *rect)
+static bool view2d_cur_ensure_rect_in_view(View2D &v2d, const rctf &rect)
 {
   const float rect_width = BLI_rctf_size_x(rect);
   const float rect_height = BLI_rctf_size_y(rect);
 
-  rctf *cur = &v2d->cur;
+  rctf &cur = v2d.cur;
   const float cur_width = BLI_rctf_size_x(cur);
   const float cur_height = BLI_rctf_size_y(cur);
 
   bool changed = false;
 
   /* Snap to bottom edge. Also use if rect is higher than view bounds (could be a parameter). */
-  if ((cur->ymin > rect->ymin) || (rect_height > cur_height)) {
-    cur->ymin = rect->ymin;
-    cur->ymax = cur->ymin + cur_height;
+  if ((cur.ymin > rect.ymin) || (rect_height > cur_height)) {
+    cur.ymin = rect.ymin;
+    cur.ymax = cur.ymin + cur_height;
     changed = true;
   }
   /* Snap to upper edge. */
-  else if (cur->ymax < rect->ymax) {
-    cur->ymax = rect->ymax;
-    cur->ymin = cur->ymax - cur_height;
+  else if (cur.ymax < rect.ymax) {
+    cur.ymax = rect.ymax;
+    cur.ymin = cur.ymax - cur_height;
     changed = true;
   }
   /* Snap to left edge. Also use if rect is wider than view bounds. */
-  else if ((cur->xmin > rect->xmin) || (rect_width > cur_width)) {
-    cur->xmin = rect->xmin;
-    cur->xmax = cur->xmin + cur_width;
+  else if ((cur.xmin > rect.xmin) || (rect_width > cur_width)) {
+    cur.xmin = rect.xmin;
+    cur.xmax = cur.xmin + cur_width;
     changed = true;
   }
   /* Snap to right edge. */
-  else if (cur->xmax < rect->xmax) {
-    cur->xmax = rect->xmax;
-    cur->xmin = cur->xmax - cur_width;
+  else if (cur.xmax < rect.xmax) {
+    cur.xmax = rect.xmax;
+    cur.xmin = cur.xmax - cur_width;
     changed = true;
   }
   else {
@@ -864,23 +864,23 @@ static bool view2d_cur_ensure_rect_in_view(View2D *v2d, const rctf *rect)
   return changed;
 }
 
-void but_ensure_in_view(const bContext *C, ARegion *region, const Button *but)
+void but_ensure_in_view(const bContext *C, ARegion &region, const Button *but)
 {
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region.v2d;
   /* Uninitialized view or region that doesn't use View2D. */
-  if ((v2d->flag & V2D_IS_INIT) == 0) {
+  if ((v2d.flag & V2D_IS_INIT) == 0) {
     return;
   }
 
-  rctf rect = but_rect_to_view(but, region, v2d);
+  rctf rect = but_rect_to_view(*but, region, &v2d);
 
   const int margin = UI_UNIT_X * 0.5f;
-  BLI_rctf_pad(&rect, margin, margin);
+  BLI_rctf_pad(rect, margin, margin);
 
-  const bool changed = view2d_cur_ensure_rect_in_view(v2d, &rect);
+  const bool changed = view2d_cur_ensure_rect_in_view(v2d, rect);
   if (changed) {
-    view2d_curRect_changed(C, v2d);
-    ED_region_tag_redraw_no_rebuild(region);
+    view2d_curRect_changed(*C, v2d);
+    ED_region_tag_redraw_no_rebuild(&region);
   }
 }
 
@@ -911,17 +911,17 @@ struct ButStoreElem {
   Button **but_p;
 };
 
-ButStore *butstore_create(Block *block)
+ButStore &butstore_create(Block &block)
 {
-  ButStore *bs_handle = MEM_new_zeroed<ButStore>(__func__);
+  ButStore &bs_handle = *MEM_new_zeroed<ButStore>(__func__);
 
-  bs_handle->block = block;
-  BLI_addtail(&block->butstore, bs_handle);
+  bs_handle.block = &block;
+  BLI_addtail(&block.butstore, &bs_handle);
 
   return bs_handle;
 }
 
-void butstore_free(Block *block, ButStore *bs_handle)
+void butstore_free(Block *block, ButStore &bs_handle)
 {
   /* NOTE(@ideasman42): Workaround for button store being moved into new block,
    * which then can't use the previous buttons state
@@ -931,26 +931,26 @@ void butstore_free(Block *block, ButStore *bs_handle)
    *
    * Ideally we would manage moving the 'ButStore', keeping a correct state.
    * All things considered this is the most straightforward fix. */
-  if (block != bs_handle->block && bs_handle->block != nullptr) {
-    block = bs_handle->block;
+  if (block != bs_handle.block && bs_handle.block != nullptr) {
+    block = bs_handle.block;
   }
 
-  bs_handle->items.free_no_destruct();
-  BLI_assert(BLI_findindex(&block->butstore, bs_handle) != -1);
-  BLI_remlink(&block->butstore, bs_handle);
+  bs_handle.items.free_no_destruct();
+  BLI_assert(BLI_findindex(&block->butstore, &bs_handle) != -1);
+  BLI_remlink(&block->butstore, &bs_handle);
 
-  MEM_delete(bs_handle);
+  MEM_delete(&bs_handle);
 }
 
-bool butstore_is_valid(ButStore *bs_handle)
+bool butstore_is_valid(const ButStore &bs_handle)
 {
-  return (bs_handle->block != nullptr);
+  return (bs_handle.block != nullptr);
 }
 
-bool butstore_is_registered(Block *block, Button *but)
+bool butstore_is_registered(const Block &block, const Button *but)
 {
-  for (ButStore &bs_handle : block->butstore) {
-    for (ButStoreElem &bs_elem : bs_handle.items) {
+  for (const ButStore &bs_handle : block.butstore) {
+    for (const ButStoreElem &bs_elem : bs_handle.items) {
       if (*bs_elem.but_p == but) {
         return true;
       }
@@ -960,20 +960,20 @@ bool butstore_is_registered(Block *block, Button *but)
   return false;
 }
 
-void butstore_register(ButStore *bs_handle, Button **but_p)
+void butstore_register(ButStore &bs_handle, Button **but_p)
 {
-  ButStoreElem *bs_elem = MEM_new_zeroed<ButStoreElem>(__func__);
+  ButStoreElem &bs_elem = *MEM_new_zeroed<ButStoreElem>(__func__);
   BLI_assert(*but_p);
-  bs_elem->but_p = but_p;
+  bs_elem.but_p = but_p;
 
-  BLI_addtail(&bs_handle->items, bs_elem);
+  BLI_addtail(&bs_handle.items, &bs_elem);
 }
 
-void butstore_unregister(ButStore *bs_handle, Button **but_p)
+void butstore_unregister(ButStore &bs_handle, Button **but_p)
 {
-  for (ButStoreElem &bs_elem : bs_handle->items.items_mutable()) {
+  for (ButStoreElem &bs_elem : bs_handle.items.items_mutable()) {
     if (bs_elem.but_p == but_p) {
-      BLI_remlink(&bs_handle->items, &bs_elem);
+      BLI_remlink(&bs_handle.items, &bs_elem);
       MEM_delete(&bs_elem);
     }
   }
@@ -981,11 +981,11 @@ void butstore_unregister(ButStore *bs_handle, Button **but_p)
   BLI_assert(0);
 }
 
-bool butstore_register_update(Block *block, Button *but_dst, const Button *but_src)
+bool butstore_register_update(Block &block, Button *but_dst, const Button *but_src)
 {
   bool found = false;
 
-  for (ButStore &bs_handle : block->butstore) {
+  for (ButStore &bs_handle : block.butstore) {
     for (ButStoreElem &bs_elem : bs_handle.items) {
       if (*bs_elem.but_p == but_src) {
         *bs_elem.but_p = but_dst;
@@ -997,9 +997,9 @@ bool butstore_register_update(Block *block, Button *but_dst, const Button *but_s
   return found;
 }
 
-void butstore_clear(Block *block)
+void butstore_clear(Block &block)
 {
-  for (ButStore &bs_handle : block->butstore) {
+  for (ButStore &bs_handle : block.butstore) {
     bs_handle.block = nullptr;
     for (ButStoreElem &bs_elem : bs_handle.items) {
       *bs_elem.but_p = nullptr;
@@ -1007,27 +1007,27 @@ void butstore_clear(Block *block)
   }
 }
 
-void butstore_update(Block *block)
+void butstore_update(Block &block)
 {
   /* move this list to the new block */
-  if (block->oldblock) {
-    if (block->oldblock->butstore.first_) {
-      BLI_movelisttolist(&block->butstore, &block->oldblock->butstore);
+  if (block.oldblock) {
+    if (block.oldblock->butstore.first_) {
+      BLI_movelisttolist(&block.butstore, &block.oldblock->butstore);
     }
   }
 
-  if (block->butstore.first_ == nullptr) [[likely]] {
+  if (block.butstore.first_ == nullptr) [[likely]] {
     return;
   }
 
   /* warning, loop-in-loop, in practice we only store <10 buttons at a time,
    * so this isn't going to be a problem, if that changes old-new mapping can be cached first */
-  for (ButStore &bs_handle : block->butstore) {
-    BLI_assert(ELEM(bs_handle.block, nullptr, block) ||
-               (block->oldblock && block->oldblock == bs_handle.block));
+  for (ButStore &bs_handle : block.butstore) {
+    BLI_assert(ELEM(bs_handle.block, nullptr, &block) ||
+               (block.oldblock && block.oldblock == bs_handle.block));
 
-    if (bs_handle.block == block->oldblock) {
-      bs_handle.block = block;
+    if (bs_handle.block == block.oldblock) {
+      bs_handle.block = &block;
 
       for (ButStoreElem &bs_elem : bs_handle.items) {
         if (*bs_elem.but_p) {

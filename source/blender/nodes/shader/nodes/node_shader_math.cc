@@ -92,13 +92,11 @@ static void sh_node_math_declare(NodeDeclarationBuilder &b)
 
 static void math_input_defaults(bNode &node, const NodeMathOperation mode)
 {
-  bNodeSocket *socket_2 = bke::node_find_socket(node, SOCK_IN, "Value_001"_ustr);
-  BLI_assert(socket_2 != nullptr);
-  float &value_2 = socket_2->default_value_typed<bNodeSocketValueFloat>()->value;
+  bNodeSocket &socket_2 = *bke::node_find_socket(node, SOCK_IN, "Value_001"_ustr);
+  float &value_2 = socket_2.default_value_typed<bNodeSocketValueFloat>()->value;
 
-  bNodeSocket *socket_3 = bke::node_find_socket(node, SOCK_IN, "Value_002"_ustr);
-  BLI_assert(socket_3 != nullptr);
-  float &value_3 = socket_3->default_value_typed<bNodeSocketValueFloat>()->value;
+  bNodeSocket &socket_3 = *bke::node_find_socket(node, SOCK_IN, "Value_002"_ustr);
+  float &value_3 = socket_3.default_value_typed<bNodeSocketValueFloat>()->value;
 
   switch (mode) {
     case NODE_MATH_MULTIPLY:
@@ -128,7 +126,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   NodeMathOperation mode = NODE_MATH_ADD;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("ShaderNodeMath"_ustr);
     node.custom1 = mode;
@@ -176,17 +174,17 @@ static const char *gpu_shader_get_name(int mode)
   return info->shader_name.c_str();
 }
 
-static int gpu_shader_math(GPUMaterial *mat,
-                           bNode *node,
+static int gpu_shader_math(GPUMaterial &mat,
+                           bNode &node,
                            bNodeExecData * /*execdata*/,
                            GPUNodeStack *in,
                            GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(node->custom1);
+  const char *name = gpu_shader_get_name(node.custom1);
   if (name != nullptr) {
-    int ret = GPU_stack_link(mat, node, name, in, out);
+    int ret = GPU_stack_link(mat, &node, name, in, out);
 
-    if (ret && node->custom2 & SHD_MATH_CLAMP) {
+    if (ret && node.custom2 & SHD_MATH_CLAMP) {
       float min[3] = {0.0f, 0.0f, 0.0f};
       float max[3] = {1.0f, 1.0f, 1.0f};
       GPU_link(
@@ -458,7 +456,7 @@ void register_node_type_sh_math()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeMath"_ustr, SH_NODE_MATH);
+  common_node_type_base(ntype, "ShaderNodeMath"_ustr, SH_NODE_MATH);
   ntype.ui_name = "Math";
   ntype.ui_description = "Perform math operations";
   ntype.enum_name_legacy = "MATH";

@@ -123,7 +123,7 @@ bool Float::matches(const bNodeSocket &socket) const
   if (socket.typeinfo->subtype != this->subtype) {
     return false;
   }
-  bNodeSocketValueFloat &value = *static_cast<bNodeSocketValueFloat *>(socket.default_value);
+  const bNodeSocketValueFloat &value = *static_cast<bNodeSocketValueFloat *>(socket.default_value);
   if (value.min != this->soft_min_value) {
     return false;
   }
@@ -216,7 +216,7 @@ bool Int::matches(const bNodeSocket &socket) const
   if (socket.typeinfo->subtype != this->subtype) {
     return false;
   }
-  bNodeSocketValueInt &value = *static_cast<bNodeSocketValueInt *>(socket.default_value);
+  const bNodeSocketValueInt &value = *static_cast<bNodeSocketValueInt *>(socket.default_value);
   if (value.min != this->soft_min_value) {
     return false;
   }
@@ -272,7 +272,7 @@ bNodeSocket &Vector::build(bNodeTree &ntree, bNode &node) const
 {
   const UString idname = *bke::node_static_socket_type(
       SOCK_VECTOR, this->subtype, this->dimensions);
-  bNodeSocket &socket = *bke::node_add_socket(
+  bNodeSocket &socket = bke::node_add_socket(
       ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
   bNodeSocketValueVector &value = *static_cast<bNodeSocketValueVector *>(socket.default_value);
@@ -362,7 +362,7 @@ bNodeSocket &IntVector::build(bNodeTree &ntree, bNode &node) const
 {
   const UString idname = *bke::node_static_socket_type(
       SOCK_INT_VECTOR, this->subtype, this->dimensions);
-  bNodeSocket &socket = *bke::node_add_socket(
+  bNodeSocket &socket = bke::node_add_socket(
       ntree, node, this->in_out, idname, this->identifier.ref(), this->name.ref());
   this->set_common_flags(socket);
   bNodeSocketValueIntVector &value = *static_cast<bNodeSocketValueIntVector *>(
@@ -773,7 +773,7 @@ MenuBuilder &MenuBuilder::static_items(const EnumPropertyItem *items,
 
   std::lock_guard lock{mutex};
   decl_->items = items_by_enum_ptr.lookup_or_add_cb({items, filter_fn}, [&]() {
-    bke::RuntimeNodeEnumItems *runtime_items = new bke::RuntimeNodeEnumItems();
+    bke::RuntimeNodeEnumItems &runtime_items = *new bke::RuntimeNodeEnumItems();
     for (const EnumPropertyItem *item = items; item->identifier; item++) {
       if (filter_fn && !filter_fn(*item)) {
         continue;
@@ -783,9 +783,9 @@ MenuBuilder &MenuBuilder::static_items(const EnumPropertyItem *items,
       runtime_item.description = item->description;
       runtime_item.identifier = item->value;
       runtime_item.icon = item->icon;
-      runtime_items->items.append(std::move(runtime_item));
+      runtime_items.items.append(std::move(runtime_item));
     }
-    return ImplicitSharingPtr<bke::RuntimeNodeEnumItems>(runtime_items);
+    return ImplicitSharingPtr<bke::RuntimeNodeEnumItems>(&runtime_items);
   });
   return *this;
 }
@@ -918,7 +918,7 @@ void ClosureBuilder::create_signature(
 
 bNodeSocket &IDSocketDeclaration::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(
+  bNodeSocket &socket = bke::node_add_socket(
       ntree, node, this->in_out, this->idname, this->identifier.ref(), this->name.ref());
   if (this->default_value_fn) {
     ID *id = this->default_value_fn(node);
@@ -967,12 +967,12 @@ bNodeSocket &IDSocketDeclaration::update_or_build(bNodeTree &ntree,
 
 bNodeSocket &Geometry::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(ntree,
-                                              node,
-                                              this->in_out,
-                                              "NodeSocketGeometry"_ustr,
-                                              this->identifier.ref(),
-                                              this->name.ref());
+  bNodeSocket &socket = bke::node_add_socket(ntree,
+                                             node,
+                                             this->in_out,
+                                             "NodeSocketGeometry"_ustr,
+                                             this->identifier.ref(),
+                                             this->name.ref());
   this->set_common_flags(socket);
   return socket;
 }
@@ -1041,12 +1041,12 @@ GeometryBuilder &GeometryBuilder::only_instances(bool value)
 
 bNodeSocket &Shader::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(ntree,
-                                              node,
-                                              this->in_out,
-                                              "NodeSocketShader"_ustr,
-                                              this->identifier.ref(),
-                                              this->name.ref());
+  bNodeSocket &socket = bke::node_add_socket(ntree,
+                                             node,
+                                             this->in_out,
+                                             "NodeSocketShader"_ustr,
+                                             this->identifier.ref(),
+                                             this->name.ref());
   this->set_common_flags(socket);
   return socket;
 }
@@ -1083,12 +1083,12 @@ bool Shader::can_connect(const bNodeSocket &socket) const
 
 bNodeSocket &Extend::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(ntree,
-                                              node,
-                                              this->in_out,
-                                              "NodeSocketVirtual"_ustr,
-                                              this->identifier.ref(),
-                                              this->name.ref());
+  bNodeSocket &socket = bke::node_add_socket(ntree,
+                                             node,
+                                             this->in_out,
+                                             "NodeSocketVirtual"_ustr,
+                                             this->identifier.ref(),
+                                             this->name.ref());
   return socket;
 }
 
@@ -1120,12 +1120,12 @@ bNodeSocket &Extend::update_or_build(bNodeTree & /*ntree*/,
 
 bNodeSocket &Dynamic::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(ntree,
-                                              node,
-                                              this->in_out,
-                                              "NodeSocketDynamic"_ustr,
-                                              this->identifier.ref(),
-                                              this->name.ref());
+  bNodeSocket &socket = bke::node_add_socket(ntree,
+                                             node,
+                                             this->in_out,
+                                             "NodeSocketDynamic"_ustr,
+                                             this->identifier.ref(),
+                                             this->name.ref());
   this->set_common_flags(socket);
   return socket;
 }
@@ -1164,7 +1164,7 @@ bNodeSocket &Dynamic::update_or_build(bNodeTree &ntree, bNode &node, bNodeSocket
 
 bNodeSocket &Custom::build(bNodeTree &ntree, bNode &node) const
 {
-  bNodeSocket &socket = *bke::node_add_socket(
+  bNodeSocket &socket = bke::node_add_socket(
       ntree, node, this->in_out, idname_, this->identifier.ref(), this->name.ref());
   if (this->init_socket_fn) {
     this->init_socket_fn(node, socket, "interface");

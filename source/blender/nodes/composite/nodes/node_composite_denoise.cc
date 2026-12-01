@@ -98,8 +98,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeDenoise *ndg = MEM_new<NodeDenoise>(__func__);
-  node->storage = ndg;
+  NodeDenoise &ndg = *MEM_new<NodeDenoise>(__func__);
+  node->storage = &ndg;
 }
 
 static bool is_oidn_supported()
@@ -139,8 +139,8 @@ using namespace blender::compositor;
  * for more information. */
 [[maybe_unused]] static bool oidn_progress_monitor_function(void *user_ptr, double /*n*/)
 {
-  const Context *context = static_cast<const Context *>(user_ptr);
-  return !context->is_canceled();
+  const Context &context = *static_cast<const Context *>(user_ptr);
+  return !context.is_canceled();
 }
 
 class DenoiseOperation : public NodeOperation {
@@ -165,7 +165,7 @@ class DenoiseOperation : public NodeOperation {
     /* For GPU, we download the input into a temporary result and mark it to be freed later, and
      * since it is temporary, we also perform denoising in-place. */
     Result denoise_input = this->context().create_result(input_image.type());
-    Result *denoise_output = nullptr;
+    const Result *denoise_output = nullptr;
     if (this->context().use_gpu()) {
       Result input_image_cpu = input_image.download_to_cpu();
       denoise_input.share_data(input_image_cpu);
@@ -292,21 +292,21 @@ class DenoiseOperation : public NodeOperation {
    * auxiliary passes are considered clean. If it is set to CMP_NODE_DENOISE_PREFILTER_FAST on the
    * other hand, the auxiliary passes are assumed to be noisy and are thus not clean, and will be
    * denoised while denoising the main image. */
-  bool auxiliary_passes_are_clean()
+  bool auxiliary_passes_are_clean() const
   {
     return get_prefilter_mode() != CMP_NODE_DENOISE_PREFILTER_FAST;
   }
 
   /* Returns whether the auxiliary passes should be denoised, see the auxiliary_passes_are_clean
    * method for more information. */
-  bool should_denoise_auxiliary_passes()
+  bool should_denoise_auxiliary_passes() const
   {
     return get_prefilter_mode() == CMP_NODE_DENOISE_PREFILTER_ACCURATE;
   }
 
 #ifdef WITH_OPENIMAGEDENOISE
 #  if OIDN_VERSION_MAJOR >= 2
-  oidn::Quality get_quality()
+  oidn::Quality get_quality() const
   {
     const CMPNodeDenoiseQuality node_quality = this->get_quality_mode();
 
@@ -342,7 +342,7 @@ class DenoiseOperation : public NodeOperation {
   }
 #  endif /* OIDN_VERSION_MAJOR >= 2 */
 
-  void set_filter_quality([[maybe_unused]] oidn::FilterRef &filter)
+  void set_filter_quality([[maybe_unused]] oidn::FilterRef &filter) const
   {
 #  if OIDN_VERSION_MAJOR >= 2
     oidn::Quality quality = this->get_quality();
@@ -351,18 +351,18 @@ class DenoiseOperation : public NodeOperation {
   }
 #endif /* WITH_OPENIMAGEDENOISE */
 
-  bool use_hdr()
+  bool use_hdr() const
   {
     return this->get_input("HDR").get_single_value_default<bool>();
   }
 
-  CMPNodeDenoisePrefilter get_prefilter_mode()
+  CMPNodeDenoisePrefilter get_prefilter_mode() const
   {
     return CMPNodeDenoisePrefilter(
         this->get_input("Prefilter").get_single_value_default<MenuValue>().value);
   }
 
-  CMPNodeDenoiseQuality get_quality_mode()
+  CMPNodeDenoiseQuality get_quality_mode() const
   {
     return CMPNodeDenoiseQuality(
         this->get_input("Quality").get_single_value_default<MenuValue>().value);
@@ -378,7 +378,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDenoise"_ustr, CMP_NODE_DENOISE);
+  cmp_node_type_base(ntype, "CompositorNodeDenoise"_ustr, CMP_NODE_DENOISE);
   ntype.ui_name = "Denoise";
   ntype.ui_description = "Denoise renders from Cycles and other ray tracing renderers";
   ntype.enum_name_legacy = "DENOISE";

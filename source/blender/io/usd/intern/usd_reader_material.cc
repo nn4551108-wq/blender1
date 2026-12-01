@@ -98,23 +98,23 @@ static const pxr::TfToken UsdTransform2d("UsdTransform2d", pxr::TfToken::Immorta
 using io::usd::ShaderToNodeMap;
 
 /* Add a node of the given type at the given location coordinates. */
-static bNode *add_node(bNodeTree *ntree, const int type, const float2 loc)
+static bNode &add_node(bNodeTree &ntree, const int type, const float2 loc)
 {
-  bNode *new_node = bke::node_add_static_node(nullptr, *ntree, type);
-  new_node->location[0] = loc.x;
-  new_node->location[1] = loc.y;
+  bNode &new_node = *bke::node_add_static_node(nullptr, ntree, type);
+  new_node.location[0] = loc.x;
+  new_node.location[1] = loc.y;
 
   return new_node;
 }
 
 /* Connect the output socket of node 'source' to the input socket of node 'dest'. */
-static void link_nodes(bNodeTree *ntree,
-                       bNode *source,
+static void link_nodes(bNodeTree &ntree,
+                       bNode &source,
                        const StringRefNull sock_out,
                        bNode *dest,
                        const StringRefNull sock_in)
 {
-  bNodeSocket *source_socket = bke::node_find_socket(*source, SOCK_OUT, UString(sock_out));
+  bNodeSocket *source_socket = bke::node_find_socket(source, SOCK_OUT, UString(sock_out));
   if (!source_socket) {
     CLOG_ERROR(&LOG, "Couldn't find output socket %s", sock_out.c_str());
     return;
@@ -127,8 +127,8 @@ static void link_nodes(bNodeTree *ntree,
   }
 
   /* Only add the link if this is the first one to be connected. */
-  if (bke::node_count_socket_links(*ntree, *dest_socket) == 0) {
-    bke::node_add_link(*ntree, *source, *source_socket, *dest, *dest_socket);
+  if (bke::node_count_socket_links(ntree, *dest_socket) == 0) {
+    bke::node_add_link(ntree, source, *source_socket, *dest, *dest_socket);
   }
 }
 
@@ -159,9 +159,9 @@ static Vector<int> get_udim_tiles(const std::string &file_path)
   /* Extract the tile numbers from all files on disk. */
   ListBaseT<LinkData> tiles = {nullptr, nullptr};
   int tile_start, tile_range;
-  bool result = BKE_image_get_tile_info(base_udim_path, &tiles, &tile_start, &tile_range);
+  bool result = BKE_image_get_tile_info(base_udim_path, &tiles, tile_start, tile_range);
   if (result) {
-    for (LinkData &tile : tiles) {
+    for (const LinkData &tile : tiles) {
       int tile_number = POINTER_AS_INT(tile.data);
       udim_tiles.append(tile_number);
     }
@@ -173,13 +173,13 @@ static Vector<int> get_udim_tiles(const std::string &file_path)
 }
 
 /* Add tiles with the given indices to the given image. */
-static void add_udim_tiles(Image *image, const Vector<int> &indices)
+static void add_udim_tiles(Image &image, const Vector<int> &indices)
 {
-  image->source = IMA_SRC_TILED;
+  image.source = IMA_SRC_TILED;
 
   /* All images are created with a default, 1001, first tile. If this tile does not end up being
    * used, it should be removed. */
-  ImageTile *first_tile = BKE_image_get_tile(image, 0);
+  ImageTile *first_tile = BKE_image_get_tile(&image, 0);
   bool remove_first = true;
 
   for (int tile_number : indices) {
@@ -190,7 +190,7 @@ static void add_udim_tiles(Image *image, const Vector<int> &indices)
   }
 
   if (remove_first) {
-    BKE_image_remove_tile(image, first_tile);
+    BKE_image_remove_tile(&image, first_tile);
   }
 }
 
@@ -372,18 +372,18 @@ static pxr::UsdShadeInput get_input(const pxr::UsdShadeShader &usd_shader,
   return input;
 }
 
-static bNodeSocket *get_input_socket(bNode *node,
+static bNodeSocket *get_input_socket(bNode &node,
                                      const StringRefNull identifier,
                                      ReportList *reports)
 {
-  bNodeSocket *sock = bke::node_find_socket(*node, SOCK_IN, UString(identifier));
+  bNodeSocket *sock = bke::node_find_socket(node, SOCK_IN, UString(identifier));
   if (!sock) {
     BKE_reportf(reports,
                 RPT_ERROR,
                 "%s: Error: Couldn't get input socket %s for node %s",
                 __func__,
                 identifier.c_str(),
-                node->idname);
+                node.idname);
   }
 
   return sock;
@@ -454,17 +454,17 @@ Material *USDMaterialReader::add_material(const pxr::UsdShadeMaterial &usd_mater
   std::string mtl_name = usd_material.GetPrim().GetName().GetString();
 
   /* Create the material. */
-  Material *mtl = BKE_material_add(&bmain_, mtl_name.c_str());
-  id_us_min(&mtl->id);
+  Material &mtl = *BKE_material_add(&bmain_, mtl_name.c_str());
+  id_us_min(&mtl.id);
 
   if (read_usd_preview) {
-    import_usd_preview(mtl, usd_material);
+    import_usd_preview(&mtl, usd_material);
   }
 
   /* Load custom properties directly from the Material's prim. */
-  set_id_props_from_prim(&mtl->id, usd_material.GetPrim());
+  set_id_props_from_prim(&mtl.id, usd_material.GetPrim());
 
-  return mtl;
+  return &mtl;
 }
 
 void USDMaterialReader::import_usd_preview(Material *mtl,
@@ -494,31 +494,30 @@ void USDMaterialReader::import_usd_preview_nodes(Material *mtl,
 
   /* Create the Material's node tree containing the principled BSDF
    * and output shaders. */
-  bNodeTree *ntree = mtl->nodetree;
-  BLI_assert(ntree != nullptr);
+  bNodeTree &ntree = *mtl->nodetree;
 
   /* Create the Principled BSDF shader node. */
-  bNode *principled = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, {0.0f, 300.0f});
+  bNode &principled = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, {0.0f, 300.0f});
 
   /* Create the material output node. */
-  bNode *output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, {300.0f, 300.0f});
+  bNode &output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, {300.0f, 300.0f});
 
   /* Connect the Principled BSDF node to the output node. */
-  link_nodes(ntree, principled, "BSDF", output, "Surface");
+  link_nodes(ntree, principled, "BSDF", &output, "Surface");
 
   /* Recursively create the principled shader input networks. */
-  set_principled_node_inputs(principled, ntree, usd_shader);
+  set_principled_node_inputs(principled, &ntree, usd_shader);
 
   /* Process displacement if we have a valid displacement source. */
   if (pxr::UsdShadeShader disp_shader = usd_material.ComputeDisplacementSource()) {
-    if (set_displacement_node_inputs(ntree, output, disp_shader)) {
+    if (set_displacement_node_inputs(ntree, &output, disp_shader)) {
       mtl->displacement_method = MA_DISPLACEMENT_BOTH;
     }
   }
 
-  bke::node_set_active(*ntree, *output);
+  bke::node_set_active(ntree, output);
 
-  BKE_ntree_update_after_single_tree_change(bmain_, *ntree);
+  BKE_ntree_update_after_single_tree_change(bmain_, ntree);
 
   /* Optionally, set the material blend mode. */
   if (params_.set_material_blend) {
@@ -528,7 +527,7 @@ void USDMaterialReader::import_usd_preview_nodes(Material *mtl,
   }
 }
 
-void USDMaterialReader::set_principled_node_inputs(bNode *principled,
+void USDMaterialReader::set_principled_node_inputs(bNode &principled,
                                                    bNodeTree *ntree,
                                                    const pxr::UsdShadeShader &usd_shader) const
 {
@@ -545,7 +544,7 @@ void USDMaterialReader::set_principled_node_inputs(bNode *principled,
   if (pxr::UsdShadeInput diffuse_input = usd_shader.GetInput(usdtokens::diffuseColor)) {
     ExtraLinkInfo extra;
     extra.is_color_corrected = true;
-    set_node_input(diffuse_input, principled, "Base Color", ntree, column, context, extra);
+    set_node_input(diffuse_input, &principled, "Base Color", ntree, column, context, extra);
   }
 
   float emission_strength = 0.0f;
@@ -553,35 +552,35 @@ void USDMaterialReader::set_principled_node_inputs(bNode *principled,
     ExtraLinkInfo extra;
     extra.is_color_corrected = true;
     if (set_node_input(
-            emissive_input, principled, "Emission Color", ntree, column, context, extra))
+            emissive_input, &principled, "Emission Color", ntree, column, context, extra))
     {
       emission_strength = 1.0f;
     }
   }
 
-  bNodeSocket *emission_strength_sock = bke::node_find_socket(
-      *principled, SOCK_IN, "Emission Strength"_ustr);
-  emission_strength_sock->default_value_typed<bNodeSocketValueFloat>()->value = emission_strength;
+  bNodeSocket &emission_strength_sock = *bke::node_find_socket(
+      principled, SOCK_IN, "Emission Strength"_ustr);
+  emission_strength_sock.default_value_typed<bNodeSocketValueFloat>()->value = emission_strength;
 
   if (pxr::UsdShadeInput specular_input = usd_shader.GetInput(usdtokens::specularColor)) {
-    set_node_input(specular_input, principled, "Specular Tint", ntree, column, context);
+    set_node_input(specular_input, &principled, "Specular Tint", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput metallic_input = usd_shader.GetInput(usdtokens::metallic)) {
-    set_node_input(metallic_input, principled, "Metallic", ntree, column, context);
+    set_node_input(metallic_input, &principled, "Metallic", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput roughness_input = usd_shader.GetInput(usdtokens::roughness)) {
-    set_node_input(roughness_input, principled, "Roughness", ntree, column, context);
+    set_node_input(roughness_input, &principled, "Roughness", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput coat_input = usd_shader.GetInput(usdtokens::clearcoat)) {
-    set_node_input(coat_input, principled, "Coat Weight", ntree, column, context);
+    set_node_input(coat_input, &principled, "Coat Weight", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput coat_roughness_input = usd_shader.GetInput(usdtokens::clearcoatRoughness))
   {
-    set_node_input(coat_roughness_input, principled, "Coat Roughness", ntree, column, context);
+    set_node_input(coat_roughness_input, &principled, "Coat Roughness", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput opacity_input = usd_shader.GetInput(usdtokens::opacity)) {
@@ -603,24 +602,24 @@ void USDMaterialReader::set_principled_node_inputs(bNode *principled,
     if (opacity_threshold == 0.0f && !is_alpha_exception) {
       extra.is_inverted = true;
       set_node_input(
-          opacity_input, principled, "Transmission Weight", ntree, column, context, extra);
+          opacity_input, &principled, "Transmission Weight", ntree, column, context, extra);
     }
     else {
       extra.opacity_threshold = opacity_threshold;
-      set_node_input(opacity_input, principled, "Alpha", ntree, column, context, extra);
+      set_node_input(opacity_input, &principled, "Alpha", ntree, column, context, extra);
     }
   }
 
   if (pxr::UsdShadeInput ior_input = usd_shader.GetInput(usdtokens::ior)) {
-    set_node_input(ior_input, principled, "IOR", ntree, column, context);
+    set_node_input(ior_input, &principled, "IOR", ntree, column, context);
   }
 
   if (pxr::UsdShadeInput normal_input = usd_shader.GetInput(usdtokens::normal)) {
-    set_node_input(normal_input, principled, "Normal", ntree, column, context);
+    set_node_input(normal_input, &principled, "Normal", ntree, column, context);
   }
 }
 
-bool USDMaterialReader::set_displacement_node_inputs(bNodeTree *ntree,
+bool USDMaterialReader::set_displacement_node_inputs(bNodeTree &ntree,
                                                      bNode *output,
                                                      const pxr::UsdShadeShader &usd_shader) const
 {
@@ -630,7 +629,7 @@ bool USDMaterialReader::set_displacement_node_inputs(bNodeTree *ntree,
     return false;
   }
 
-  bNode *displacement_node = add_node(ntree, SH_NODE_DISPLACEMENT, {0.0f, -100.0f});
+  bNode &displacement_node = add_node(ntree, SH_NODE_DISPLACEMENT, {0.0f, -100.0f});
 
   /* The context struct keeps track of the locations for adding
    * input nodes. */
@@ -642,19 +641,19 @@ bool USDMaterialReader::set_displacement_node_inputs(bNodeTree *ntree,
   const StringRefNull height = "Height";
   ExtraLinkInfo extra;
   extra.is_color_corrected = false;
-  set_node_input(displacement_input, displacement_node, height, ntree, column, context, extra);
+  set_node_input(displacement_input, &displacement_node, height, &ntree, column, context, extra);
 
   /* If the displacement input is not connected, then this is "constant" displacement which is
    * a lossy conversion from the UsdPreviewSurface. We adjust the Height input assuming a
    * Midlevel of 0.5 and Scale of 1 as that closely matches the scene in `usdview`. */
   if (!displacement_input.HasConnectedSource()) {
-    bNodeSocket *sock_height = bke::node_find_socket(*displacement_node, SOCK_IN, UString(height));
-    bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel"_ustr);
-    bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale"_ustr);
+    bNodeSocket &sock_height = *bke::node_find_socket(displacement_node, SOCK_IN, UString(height));
+    bNodeSocket &sock_mid = *bke::node_find_socket(displacement_node, SOCK_IN, "Midlevel"_ustr);
+    bNodeSocket &sock_scale = *bke::node_find_socket(displacement_node, SOCK_IN, "Scale"_ustr);
 
-    sock_height->default_value_typed<bNodeSocketValueFloat>()->value += 0.5f;
-    sock_mid->default_value_typed<bNodeSocketValueFloat>()->value = 0.5f;
-    sock_scale->default_value_typed<bNodeSocketValueFloat>()->value = 1.0f;
+    sock_height.default_value_typed<bNodeSocketValueFloat>()->value += 0.5f;
+    sock_mid.default_value_typed<bNodeSocketValueFloat>()->value = 0.5f;
+    sock_scale.default_value_typed<bNodeSocketValueFloat>()->value = 1.0f;
   }
 
   /* Connect the Displacement node to the output node. */
@@ -703,10 +702,10 @@ bool USDMaterialReader::set_node_input(const pxr::UsdShadeInput &usd_input,
   switch (sock->type) {
     case SOCK_FLOAT:
       if (val.IsHolding<float>()) {
-        bNodeSocketValueFloat *sock_val = sock->default_value_typed<bNodeSocketValueFloat>();
-        sock_val->value = val.UncheckedGet<float>();
+        bNodeSocketValueFloat &sock_val = *sock->default_value_typed<bNodeSocketValueFloat>();
+        sock_val.value = val.UncheckedGet<float>();
         if (extra.is_inverted) {
-          sock_val->value = 1.0f - sock_val->value;
+          sock_val.value = 1.0f - sock_val.value;
         }
         return true;
       }
@@ -754,14 +753,14 @@ struct IntermediateNode {
   StringRefNull sock_output_name;
 };
 
-static IntermediateNode add_normal_map(bNodeTree *ntree, int column, NodePlacementContext &ctx)
+static IntermediateNode add_normal_map(bNodeTree &ntree, int column, NodePlacementContext &ctx)
 {
   const float2 loc = ctx.compute_node_loc(column);
 
   /* Currently, the Normal Map node has Tangent Space as the default,
    * which is what we need, so we don't need to explicitly set it. */
   IntermediateNode normal_map{};
-  normal_map.node = add_node(ntree, SH_NODE_NORMAL_MAP, loc);
+  normal_map.node = &add_node(ntree, SH_NODE_NORMAL_MAP, loc);
   normal_map.sock_input_name = "Color";
   normal_map.sock_output_name = "Normal";
 
@@ -769,7 +768,7 @@ static IntermediateNode add_normal_map(bNodeTree *ntree, int column, NodePlaceme
 }
 
 static IntermediateNode add_scale_bias(const pxr::UsdShadeShader &usd_shader,
-                                       bNodeTree *ntree,
+                                       bNodeTree &ntree,
                                        int column,
                                        bool feeds_normal_map,
                                        NodePlacementContext &ctx)
@@ -812,7 +811,7 @@ static IntermediateNode add_scale_bias(const pxr::UsdShadeShader &usd_shader,
   bNode *node = ctx.get_cached_node(usd_shader, tag);
 
   if (!node) {
-    node = add_node(ntree, SH_NODE_VECTOR_MATH, loc);
+    node = &add_node(ntree, SH_NODE_VECTOR_MATH, loc);
     ctx.cache_node(usd_shader, node, tag);
   }
 
@@ -821,37 +820,37 @@ static IntermediateNode add_scale_bias(const pxr::UsdShadeShader &usd_shader,
   scale_bias.sock_input_name = "Vector";
   scale_bias.sock_output_name = "Vector";
 
-  bNodeSocket *sock_scale = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_001"_ustr);
-  bNodeSocket *sock_bias = bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_002"_ustr);
-  copy_v3_v3(sock_scale->default_value_typed<bNodeSocketValueVector>()->value, scale.data());
-  copy_v3_v3(sock_bias->default_value_typed<bNodeSocketValueVector>()->value, bias.data());
+  bNodeSocket &sock_scale = *bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_001"_ustr);
+  bNodeSocket &sock_bias = *bke::node_find_socket(*scale_bias.node, SOCK_IN, "Vector_002"_ustr);
+  copy_v3_v3(sock_scale.default_value_typed<bNodeSocketValueVector>()->value, scale.data());
+  copy_v3_v3(sock_bias.default_value_typed<bNodeSocketValueVector>()->value, bias.data());
 
   return scale_bias;
 }
 
-static IntermediateNode add_scale_bias_adjust(bNodeTree *ntree,
+static IntermediateNode add_scale_bias_adjust(bNodeTree &ntree,
                                               int column,
                                               NodePlacementContext &ctx)
 {
   const float2 loc = ctx.compute_node_loc(column);
 
   IntermediateNode adjust{};
-  adjust.node = add_node(ntree, SH_NODE_VECTOR_MATH, loc);
+  adjust.node = &add_node(ntree, SH_NODE_VECTOR_MATH, loc);
   adjust.node->custom1 = NODE_VECTOR_MATH_MULTIPLY_ADD;
   adjust.sock_input_name = "Vector";
   adjust.sock_output_name = "Vector";
 
-  bNodeSocket *sock_scale = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_001"_ustr);
-  bNodeSocket *sock_bias = bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_002"_ustr);
-  copy_v3_fl3(sock_scale->default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
-  copy_v3_fl3(sock_bias->default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
+  bNodeSocket &sock_scale = *bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_001"_ustr);
+  bNodeSocket &sock_bias = *bke::node_find_socket(*adjust.node, SOCK_IN, "Vector_002"_ustr);
+  copy_v3_fl3(sock_scale.default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
+  copy_v3_fl3(sock_bias.default_value_typed<bNodeSocketValueVector>()->value, 0.5f, 0.5f, 0.5f);
 
   return adjust;
 }
 
 static IntermediateNode add_separate_color(const pxr::UsdShadeShader &usd_shader,
                                            const pxr::TfToken &usd_source_name,
-                                           bNodeTree *ntree,
+                                           bNodeTree &ntree,
                                            int column,
                                            NodePlacementContext &ctx)
 {
@@ -866,7 +865,7 @@ static IntermediateNode add_separate_color(const pxr::UsdShadeShader &usd_shader
     if (!node) {
       const float2 loc = ctx.compute_node_loc(column);
 
-      node = add_node(ntree, SH_NODE_SEPARATE_COLOR, loc);
+      node = &add_node(ntree, SH_NODE_SEPARATE_COLOR, loc);
       ctx.cache_node(usd_shader, node, tag);
     }
 
@@ -887,7 +886,7 @@ static IntermediateNode add_separate_color(const pxr::UsdShadeShader &usd_shader
   return separate_color;
 }
 
-static IntermediateNode add_lessthan(bNodeTree *ntree,
+static IntermediateNode add_lessthan(bNodeTree &ntree,
                                      float threshold,
                                      int column,
                                      NodePlacementContext &ctx)
@@ -895,35 +894,35 @@ static IntermediateNode add_lessthan(bNodeTree *ntree,
   const float2 loc = ctx.compute_node_loc(column);
 
   IntermediateNode lessthan{};
-  lessthan.node = add_node(ntree, SH_NODE_MATH, loc);
+  lessthan.node = &add_node(ntree, SH_NODE_MATH, loc);
   lessthan.node->custom1 = NODE_MATH_LESS_THAN;
   lessthan.sock_input_name = "Value";
   lessthan.sock_output_name = "Value";
 
-  bNodeSocket *thresh_sock = bke::node_find_socket(*lessthan.node, SOCK_IN, "Value_001"_ustr);
-  thresh_sock->default_value_typed<bNodeSocketValueFloat>()->value = threshold;
+  bNodeSocket &thresh_sock = *bke::node_find_socket(*lessthan.node, SOCK_IN, "Value_001"_ustr);
+  thresh_sock.default_value_typed<bNodeSocketValueFloat>()->value = threshold;
 
   return lessthan;
 }
 
-static IntermediateNode add_oneminus(bNodeTree *ntree, int column, NodePlacementContext &ctx)
+static IntermediateNode add_oneminus(bNodeTree &ntree, int column, NodePlacementContext &ctx)
 {
   const float2 loc = ctx.compute_node_loc(column);
 
   /* An "invert" node : 1.0f - Value_001 */
   IntermediateNode oneminus{};
-  oneminus.node = add_node(ntree, SH_NODE_MATH, loc);
+  oneminus.node = &add_node(ntree, SH_NODE_MATH, loc);
   oneminus.node->custom1 = NODE_MATH_SUBTRACT;
   oneminus.sock_input_name = "Value_001";
   oneminus.sock_output_name = "Value";
 
-  bNodeSocket *val_sock = blender::bke::node_find_socket(*oneminus.node, SOCK_IN, "Value"_ustr);
-  val_sock->default_value_typed<bNodeSocketValueFloat>()->value = 1.0f;
+  bNodeSocket &val_sock = *blender::bke::node_find_socket(*oneminus.node, SOCK_IN, "Value"_ustr);
+  val_sock.default_value_typed<bNodeSocketValueFloat>()->value = 1.0f;
 
   return oneminus;
 }
 
-static void configure_displacement(const pxr::UsdShadeShader &usd_shader, bNode *displacement_node)
+static void configure_displacement(const pxr::UsdShadeShader &usd_shader, bNode &displacement_node)
 {
   /* Transform the scale-bias values into something that the Displacement node
    * can understand. */
@@ -943,10 +942,10 @@ static void configure_displacement(const pxr::UsdShadeShader &usd_shader, bNode 
   const float scale_avg = (scale[0] + scale[1] + scale[2]) / 3.0f;
   const float bias_avg = (bias[0] + bias[1] + bias[2]) / 3.0f;
 
-  bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel"_ustr);
-  bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale"_ustr);
-  sock_mid->default_value_typed<bNodeSocketValueFloat>()->value = -1.0f * (bias_avg / scale_avg);
-  sock_scale->default_value_typed<bNodeSocketValueFloat>()->value = scale_avg;
+  bNodeSocket &sock_mid = *bke::node_find_socket(displacement_node, SOCK_IN, "Midlevel"_ustr);
+  bNodeSocket &sock_scale = *bke::node_find_socket(displacement_node, SOCK_IN, "Scale"_ustr);
+  sock_mid.default_value_typed<bNodeSocketValueFloat>()->value = -1.0f * (bias_avg / scale_avg);
+  sock_scale.default_value_typed<bNodeSocketValueFloat>()->value = scale_avg;
 }
 
 static pxr::UsdShadeShader node_graph_output_source(const pxr::UsdShadeNodeGraph &node_graph,
@@ -1028,13 +1027,13 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
     IntermediateNode normal_map{};
     const bool is_normal_map = dest_socket_name == "Normal";
     if (is_normal_map) {
-      normal_map = add_normal_map(ntree, column + shift, ctx);
+      normal_map = add_normal_map(*ntree, column + shift, ctx);
       shift++;
     }
 
     /* Create a Separate Color node if necessary. */
     IntermediateNode separate_color = add_separate_color(
-        source_shader, source_name, ntree, column + shift, ctx);
+        source_shader, source_name, *ntree, column + shift, ctx);
     if (separate_color.node) {
       shift++;
     }
@@ -1042,10 +1041,10 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
     /* Create a Scale-Bias adjustment node or fill in Displacement settings if necessary. */
     IntermediateNode scale_bias{};
     if (dest_socket_name == "Height") {
-      configure_displacement(source_shader, dest_node);
+      configure_displacement(source_shader, *dest_node);
     }
     else {
-      scale_bias = add_scale_bias(source_shader, ntree, column + shift, is_normal_map, ctx);
+      scale_bias = add_scale_bias(source_shader, *ntree, column + shift, is_normal_map, ctx);
     }
 
     /* Wire up any intermediate nodes that are present. Keep track of the
@@ -1055,8 +1054,8 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
 
     /* Handle opacity inversion if necessary. */
     if (extra.is_inverted) {
-      IntermediateNode invert = add_oneminus(ntree, column + 1, ctx);
-      link_nodes(ntree, invert.node, invert.sock_output_name, target_node, target_sock_name);
+      IntermediateNode invert = add_oneminus(*ntree, column + 1, ctx);
+      link_nodes(*ntree, *invert.node, invert.sock_output_name, target_node, target_sock_name);
       target_node = invert.node;
       target_sock_name = invert.sock_input_name;
     }
@@ -1065,14 +1064,14 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
       /* If a scale-bias node is required, we need to re-adjust the output
        * so it can be passed into the NormalMap node properly. */
       if (scale_bias.node) {
-        IntermediateNode re_adjust = add_scale_bias_adjust(ntree, column + shift, ctx);
-        link_nodes(ntree,
-                   scale_bias.node,
+        IntermediateNode re_adjust = add_scale_bias_adjust(*ntree, column + shift, ctx);
+        link_nodes(*ntree,
+                   *scale_bias.node,
                    scale_bias.sock_output_name,
                    re_adjust.node,
                    re_adjust.sock_input_name);
-        link_nodes(ntree,
-                   re_adjust.node,
+        link_nodes(*ntree,
+                   *re_adjust.node,
                    re_adjust.sock_output_name,
                    normal_map.node,
                    normal_map.sock_input_name);
@@ -1086,24 +1085,25 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
         target_sock_name = normal_map.sock_input_name;
       }
 
-      link_nodes(ntree, normal_map.node, normal_map.sock_output_name, dest_node, dest_socket_name);
+      link_nodes(
+          *ntree, *normal_map.node, normal_map.sock_output_name, dest_node, dest_socket_name);
     }
     else if (scale_bias.node) {
       if (separate_color.node) {
-        link_nodes(ntree,
-                   separate_color.node,
+        link_nodes(*ntree,
+                   *separate_color.node,
                    separate_color.sock_output_name,
                    target_node,
                    target_sock_name);
-        link_nodes(ntree,
-                   scale_bias.node,
+        link_nodes(*ntree,
+                   *scale_bias.node,
                    scale_bias.sock_output_name,
                    separate_color.node,
                    separate_color.sock_input_name);
       }
       else {
         link_nodes(
-            ntree, scale_bias.node, scale_bias.sock_output_name, dest_node, dest_socket_name);
+            *ntree, *scale_bias.node, scale_bias.sock_output_name, dest_node, dest_socket_name);
       }
       target_node = scale_bias.node;
       target_sock_name = scale_bias.sock_input_name;
@@ -1111,8 +1111,8 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
     }
     else if (separate_color.node) {
       if (extra.opacity_threshold == 0.0f || dest_socket_name != "Alpha") {
-        link_nodes(ntree,
-                   separate_color.node,
+        link_nodes(*ntree,
+                   *separate_color.node,
                    separate_color.sock_output_name,
                    target_node,
                    target_sock_name);
@@ -1125,14 +1125,14 @@ bool USDMaterialReader::follow_connection(const pxr::UsdShadeInput &usd_input,
     if (extra.opacity_threshold > 0.0f) {
       /* USD defines the threshold as >= but Blender does not have that operation. Use < instead
        * and then invert it. */
-      IntermediateNode lessthan = add_lessthan(ntree, extra.opacity_threshold, column + 1, ctx);
-      IntermediateNode invert = add_oneminus(ntree, column + 1, ctx);
+      IntermediateNode lessthan = add_lessthan(*ntree, extra.opacity_threshold, column + 1, ctx);
+      IntermediateNode invert = add_oneminus(*ntree, column + 1, ctx);
       link_nodes(
-          ntree, lessthan.node, lessthan.sock_output_name, invert.node, invert.sock_input_name);
-      link_nodes(ntree, invert.node, invert.sock_output_name, dest_node, dest_socket_name);
+          *ntree, *lessthan.node, lessthan.sock_output_name, invert.node, invert.sock_input_name);
+      link_nodes(*ntree, *invert.node, invert.sock_output_name, dest_node, dest_socket_name);
       if (separate_color.node) {
-        link_nodes(ntree,
-                   separate_color.node,
+        link_nodes(*ntree,
+                   *separate_color.node,
                    separate_color.sock_output_name,
                    lessthan.node,
                    lessthan.sock_input_name);
@@ -1194,7 +1194,7 @@ void USDMaterialReader::convert_usd_uv_texture(const pxr::UsdShadeShader &usd_sh
     const float2 loc = ctx.compute_node_loc(column);
 
     /* Create the Texture Image node. */
-    tex_image = add_node(ntree, SH_NODE_TEX_IMAGE, loc);
+    tex_image = &add_node(*ntree, SH_NODE_TEX_IMAGE, loc);
 
     /* Cache newly created node. */
     ctx.cache_node(usd_shader, tex_image);
@@ -1208,7 +1208,7 @@ void USDMaterialReader::convert_usd_uv_texture(const pxr::UsdShadeShader &usd_sh
   /* Get the source socket name. */
   const StringRefNull source_socket_name = usd_source_name == usdtokens::a ? "Alpha" : "Color";
 
-  link_nodes(ntree, tex_image, source_socket_name, dest_node, dest_socket_name);
+  link_nodes(*ntree, *tex_image, source_socket_name, dest_node, dest_socket_name);
 
   /* Connect the texture image node "Vector" input. */
   if (pxr::UsdShadeInput st_input = usd_shader.GetInput(usdtokens::st)) {
@@ -1233,14 +1233,14 @@ void USDMaterialReader::convert_usd_transform_2d(const pxr::UsdShadeShader &usd_
     const float2 loc = ctx.compute_node_loc(column);
 
     /* Create the MAPPING node. */
-    mapping = add_node(ntree, SH_NODE_MAPPING, loc);
+    mapping = &add_node(*ntree, SH_NODE_MAPPING, loc);
 
     /* Cache newly created node. */
     ctx.cache_node(usd_shader, mapping);
 
     mapping->custom1 = TEXMAP_TYPE_POINT;
 
-    if (bNodeSocket *scale_socket = get_input_socket(mapping, "Scale", reports())) {
+    if (bNodeSocket *scale_socket = get_input_socket(*mapping, "Scale", reports())) {
       if (pxr::UsdShadeInput scale_input = get_input(usd_shader, usdtokens::scale)) {
         pxr::VtValue val;
         if (scale_input.Get(&val) && val.CanCast<pxr::GfVec2f>()) {
@@ -1251,7 +1251,7 @@ void USDMaterialReader::convert_usd_transform_2d(const pxr::UsdShadeShader &usd_
       }
     }
 
-    if (bNodeSocket *loc_socket = get_input_socket(mapping, "Location", reports())) {
+    if (bNodeSocket *loc_socket = get_input_socket(*mapping, "Location", reports())) {
       if (pxr::UsdShadeInput trans_input = get_input(usd_shader, usdtokens::translation)) {
         pxr::VtValue val;
         if (trans_input.Get(&val) && val.CanCast<pxr::GfVec2f>()) {
@@ -1262,7 +1262,7 @@ void USDMaterialReader::convert_usd_transform_2d(const pxr::UsdShadeShader &usd_
       }
     }
 
-    if (bNodeSocket *rot_socket = get_input_socket(mapping, "Rotation", reports())) {
+    if (bNodeSocket *rot_socket = get_input_socket(*mapping, "Rotation", reports())) {
       if (pxr::UsdShadeInput rot_input = get_input(usd_shader, usdtokens::rotation)) {
         pxr::VtValue val;
         if (rot_input.Get(&val) && val.CanCast<float>()) {
@@ -1275,7 +1275,7 @@ void USDMaterialReader::convert_usd_transform_2d(const pxr::UsdShadeShader &usd_
   }
 
   /* Connect to destination node input. */
-  link_nodes(ntree, mapping, "Vector", dest_node, dest_socket_name);
+  link_nodes(*ntree, *mapping, "Vector", dest_node, dest_socket_name);
 
   /* Connect the mapping node "Vector" input. */
   if (pxr::UsdShadeInput in_input = usd_shader.GetInput(usdtokens::in)) {
@@ -1393,24 +1393,24 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
   }
 
   if (!udim_tiles.is_empty()) {
-    add_udim_tiles(image, udim_tiles);
+    add_udim_tiles(*image, udim_tiles);
   }
 
   tex_image->id = &image->id;
 
-  colorspace_to_image_texture(usd_shader, file_input, !extra.is_color_corrected, image);
+  colorspace_to_image_texture(usd_shader, file_input, !extra.is_color_corrected, *image);
 
-  NodeTexImage *storage = static_cast<NodeTexImage *>(tex_image->storage);
-  storage->extension = get_image_extension(usd_shader, storage->extension);
+  NodeTexImage &storage = *static_cast<NodeTexImage *>(tex_image->storage);
+  storage.extension = get_image_extension(usd_shader, storage.extension);
 
   if (import_textures && imported_file_source_path != file_path) {
     ensure_usd_source_path_prop(imported_file_source_path, &image->id);
   }
 
   if (import_textures && params_.import_textures_mode == TexImportMode::Pack &&
-      !BKE_image_has_packedfile(image))
+      !BKE_image_has_packedfile(*image))
   {
-    BKE_image_packfiles(nullptr, image, ID_BLEND_PATH(&bmain_, &image->id));
+    BKE_image_packfiles(nullptr, *image, ID_BLEND_PATH(&bmain_, &image->id));
     if (BLI_is_dir(temp_textures_dir())) {
       BLI_delete(temp_textures_dir(), true, true);
     }
@@ -1435,7 +1435,7 @@ void USDMaterialReader::convert_usd_primvar_reader_float2(const pxr::UsdShadeSha
     const float2 loc = ctx.compute_node_loc(column);
 
     /* Create the UV Map node. */
-    uv_map = add_node(ntree, SH_NODE_UVMAP, loc);
+    uv_map = &add_node(*ntree, SH_NODE_UVMAP, loc);
 
     /* Cache newly created node. */
     ctx.cache_node(usd_shader, uv_map);
@@ -1465,15 +1465,15 @@ void USDMaterialReader::convert_usd_primvar_reader_float2(const pxr::UsdShadeSha
       if (varname_input.Get(&varname_val) && varname_val.CanCastToTypeid(typeid(std::string))) {
         std::string varname = varname_val.Cast<std::string>().Get<std::string>();
         if (!varname.empty()) {
-          NodeShaderUVMap *storage = static_cast<NodeShaderUVMap *>(uv_map->storage);
-          STRNCPY(storage->uv_map, varname.c_str());
+          NodeShaderUVMap &storage = *static_cast<NodeShaderUVMap *>(uv_map->storage);
+          STRNCPY(storage.uv_map, varname.c_str());
         }
       }
     }
   }
 
   /* Connect to destination node input. */
-  link_nodes(ntree, uv_map, "UV", dest_node, dest_socket_name);
+  link_nodes(*ntree, *uv_map, "UV", dest_node, dest_socket_name);
 }
 
 void USDMaterialReader::convert_usd_primvar_reader_generic(const pxr::UsdShadeShader &usd_shader,
@@ -1494,7 +1494,7 @@ void USDMaterialReader::convert_usd_primvar_reader_generic(const pxr::UsdShadeSh
     const float2 loc = ctx.compute_node_loc(column);
 
     /* Create the attribute node. */
-    attribute = add_node(ntree, SH_NODE_ATTRIBUTE, loc);
+    attribute = &add_node(*ntree, SH_NODE_ATTRIBUTE, loc);
 
     /* Cache newly created node. */
     ctx.cache_node(usd_shader, attribute);
@@ -1524,8 +1524,8 @@ void USDMaterialReader::convert_usd_primvar_reader_generic(const pxr::UsdShadeSh
       if (varname_input.Get(&varname_val) && varname_val.CanCastToTypeid(typeid(std::string))) {
         std::string varname = varname_val.Cast<std::string>().Get<std::string>();
         if (!varname.empty()) {
-          NodeShaderAttribute *storage = static_cast<NodeShaderAttribute *>(attribute->storage);
-          STRNCPY(storage->name, varname.c_str());
+          NodeShaderAttribute &storage = *static_cast<NodeShaderAttribute *>(attribute->storage);
+          STRNCPY(storage.name, varname.c_str());
         }
       }
     }
@@ -1533,21 +1533,21 @@ void USDMaterialReader::convert_usd_primvar_reader_generic(const pxr::UsdShadeSh
 
   /* Connect to destination node input. */
   if (ELEM(output_type, "float", "int")) {
-    link_nodes(ntree, attribute, "Fac", dest_node, dest_socket_name);
+    link_nodes(*ntree, *attribute, "Fac", dest_node, dest_socket_name);
   }
   else if (ELEM(output_type, "float3", "float4")) {
-    link_nodes(ntree, attribute, "Color", dest_node, dest_socket_name);
+    link_nodes(*ntree, *attribute, "Color", dest_node, dest_socket_name);
   }
   else if (ELEM(output_type, "vector", "normal", "point")) {
-    link_nodes(ntree, attribute, "Vector", dest_node, dest_socket_name);
+    link_nodes(*ntree, *attribute, "Vector", dest_node, dest_socket_name);
   }
 }
 
-void build_material_map(const Main *bmain, Map<std::string, Material *> &r_mat_map)
+void build_material_map(const Main &bmain, Map<std::string, Material *> &r_mat_map)
 {
   BLI_assert_msg(r_mat_map.is_empty(), "The incoming material map should be empty");
 
-  for (Material &material : bmain->materials) {
+  for (Material &material : bmain.materials) {
     r_mat_map.add_new(material.id.name + 2, &material);
   }
 }

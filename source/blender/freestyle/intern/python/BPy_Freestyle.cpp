@@ -68,7 +68,7 @@ static PyObject *Freestyle_getCurrentScene(PyObject * /*self*/)
   }
   blender::PointerRNA ptr_scene = RNA_pointer_create_discrete(
       &scene->id, blender::RNA_Scene, scene);
-  return pyrna_struct_CreatePyObject(&ptr_scene);
+  return pyrna_struct_CreatePyObject(ptr_scene);
 }
 
 #include "DNA_material_types.h"
@@ -215,7 +215,7 @@ PyDoc_STRVAR(
 static PyObject *Freestyle_evaluateColorRamp(PyObject * /*self*/, PyObject *args)
 {
   blender::BPy_StructRNA *py_srna;
-  blender::ColorBand *coba;
+  const blender::ColorBand *coba;
   float in, out[4];
 
   if (!PyArg_ParseTuple(args,
@@ -289,9 +289,9 @@ static PyObject *Freestyle_evaluateCurveMappingF(PyObject * /*self*/, PyObject *
   /* disable extrapolation if enabled */
   if (cumap->flag & blender::CUMA_EXTEND_EXTRAPOLATE) {
     cumap->flag &= ~blender::CUMA_EXTEND_EXTRAPOLATE;
-    BKE_curvemapping_changed(cumap, false);
+    BKE_curvemapping_changed(*cumap, false);
   }
-  return PyFloat_FromDouble(BKE_curvemapping_evaluateF(cumap, cur, value));
+  return PyFloat_FromDouble(BKE_curvemapping_evaluateF(*cumap, cur, value));
 }
 
 /*-----------------------Freestyle module docstring----------------------------*/

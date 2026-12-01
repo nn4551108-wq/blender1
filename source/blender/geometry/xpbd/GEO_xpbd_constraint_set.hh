@@ -39,11 +39,11 @@ class ConstraintSet {
   virtual StringRefNull debug_name() const = 0;
   virtual void solve_sequential(const ConstraintSetParams &params,
                                 GaussSeidelUpdater &updater,
-                                const IndexMask &mask) = 0;
+                                const IndexMask &mask) const = 0;
   virtual void reset_forces() = 0;
   virtual ConstraintColoring color_constraints(LinearAllocator<> &memory) const = 0;
 
-  void solve_sequential_all(const ConstraintSetParams &params, GaussSeidelUpdater &updater)
+  void solve_sequential_all(const ConstraintSetParams &params, GaussSeidelUpdater &updater) const
   {
     this->solve_sequential(params, updater, IndexMask(constraints_num_));
   }

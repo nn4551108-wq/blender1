@@ -56,7 +56,7 @@ static PyObject *pyrna_WindowManager_clipboard_get(PyObject * /*self*/, void * /
 {
   int text_len = 0;
   /* No need for UTF8 validation as #PyC_UnicodeFromBytesAndSize handles invalid byte sequences. */
-  char *text = WM_clipboard_text_get(false, false, &text_len);
+  const char *text = WM_clipboard_text_get(false, false, text_len);
   PyObject *result = PyC_UnicodeFromBytesAndSize(text ? text : "", text_len);
   if (text != nullptr) {
     MEM_delete(text);
@@ -165,8 +165,8 @@ PyDoc_STRVAR(
     "   :rtype: memoryview\n");
 static PyObject *bpy_rna_window_screenshot(PyObject *self, PyObject *args, PyObject *kwds)
 {
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(self);
-  wmWindow *win = static_cast<wmWindow *>(pyrna->ptr->data);
+  BPy_StructRNA &pyrna = *reinterpret_cast<BPy_StructRNA *>(self);
+  wmWindow *win = static_cast<wmWindow *>(pyrna.ptr->data);
 
   std::optional<rcti> region;
   bool use_alpha = false;
@@ -213,7 +213,7 @@ static PyObject *bpy_rna_window_screenshot(PyObject *self, PyObject *args, PyObj
     safe.xmax = max_ii(safe.xmin, safe.xmax);
     safe.ymax = max_ii(safe.ymin, safe.ymax);
 
-    const int2 crop_size = {BLI_rcti_size_x(&safe), BLI_rcti_size_y(&safe)};
+    const int2 crop_size = {BLI_rcti_size_x(&safe), BLI_rcti_size_y(safe)};
     if (crop_size.x > 0 && crop_size.y > 0) {
       const size_t row_bytes = size_t(crop_size.x) * 4;
       const size_t src_stride = size_t(dumprect_size[0]) * 4;
@@ -261,7 +261,7 @@ static PyObject *bpy_rna_window_screenshot(PyObject *self, PyObject *args, PyObj
   info.ndim = 3;
   info.shape = shape;
   info.strides = strides;
-  return PyC_MemoryView_FromBufferOwned(&info);
+  return PyC_MemoryView_FromBufferOwned(info);
 }
 
 #ifdef __GNUC__

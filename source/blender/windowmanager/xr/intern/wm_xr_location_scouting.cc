@@ -54,16 +54,16 @@ namespace blender {
 /** \name Location Scouting Captures
  * \{ */
 
-bool wm_xr_location_scouting_is_captures_empty(Scene *scene)
+bool wm_xr_location_scouting_is_captures_empty(Scene &scene)
 {
-  PointerRNA scene_ptr = RNA_id_pointer_create(&scene->id);
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene.id);
   PropertyRNA *captures_prop = RNA_struct_find_property(&scene_ptr, "vr_captures");
 
   if (captures_prop == nullptr) {
     return true;
   }
 
-  if (RNA_property_collection_is_empty(&scene_ptr, captures_prop)) {
+  if (RNA_property_collection_is_empty(&scene_ptr, *captures_prop)) {
     /* Empty capture collection. */
     return true;
   }
@@ -71,7 +71,7 @@ bool wm_xr_location_scouting_is_captures_empty(Scene *scene)
   return false;
 }
 
-std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capture(Scene *scene)
+std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capture(Scene &scene)
 {
   /* Workaround: To allow for conditionally registering the location scouting capture collection on
    *             the Scene while not polluting the main DNA Scene struct, and generally keep the
@@ -84,15 +84,14 @@ std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capt
     return std::nullopt;
   }
 
-  PointerRNA scene_ptr = RNA_id_pointer_create(&scene->id);
-  PropertyRNA *captures_prop = RNA_struct_find_property(&scene_ptr, "vr_captures");
-  BLI_assert(captures_prop != nullptr);
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene.id);
+  PropertyRNA &captures_prop = *RNA_struct_find_property(&scene_ptr, "vr_captures");
 
   PropertyRNA *idx_prop = RNA_struct_find_property(&scene_ptr, "vr_captures_selected");
   const int capture_idx = RNA_property_int_get(&scene_ptr, idx_prop);
 
   PointerRNA current_capture;
-  RNA_property_collection_lookup_int(&scene_ptr, captures_prop, capture_idx, &current_capture);
+  RNA_property_collection_lookup_int(scene_ptr, captures_prop, capture_idx, current_capture);
 
   /* Captured pose (location / orientation). */
   PropertyRNA *location_prop = RNA_struct_find_property(&current_capture, "location");
@@ -100,8 +99,8 @@ std::optional<XrLocationScoutingCapture> wm_xr_location_scouting_get_active_capt
 
   float3 capture_location;
   float4 capture_orientation;
-  RNA_property_float_get_array(&current_capture, location_prop, capture_location);
-  RNA_property_float_get_array(&current_capture, orientation_prop, capture_orientation);
+  RNA_property_float_get_array(current_capture, location_prop, capture_location);
+  RNA_property_float_get_array(current_capture, orientation_prop, capture_orientation);
 
   GHOST_XrPose capture_pose;
   capture_pose.is_active = true;
@@ -145,9 +144,9 @@ static GHOST_XrPose wm_xr_location_scouting_capture_to_ghost_pose(
 /** \name Location Scouting Viewfinder Logic
  * \{ */
 
-static const char *wm_xr_viewfinder_get_hand_user_path(const XrSessionSettings *settings)
+static const char *wm_xr_viewfinder_get_hand_user_path(const XrSessionSettings &settings)
 {
-  switch (settings->viewfinder_hand) {
+  switch (settings.viewfinder_hand) {
     case XR_VIEWFINDER_HAND_LEFT:
       return "/user/hand/left";
     case XR_VIEWFINDER_HAND_RIGHT:
@@ -158,12 +157,12 @@ static const char *wm_xr_viewfinder_get_hand_user_path(const XrSessionSettings *
   }
 }
 
-static wmXrController *wm_xr_viewfinder_get_controller(const XrSessionSettings *settings,
-                                                       const wmXrSessionState *state)
+static wmXrController *wm_xr_viewfinder_get_controller(const XrSessionSettings &settings,
+                                                       const wmXrSessionState &state)
 {
   const char *user_path = wm_xr_viewfinder_get_hand_user_path(settings);
 
-  for (wmXrController &controller : state->controllers) {
+  for (wmXrController &controller : state.controllers) {
     if (STREQ(controller.subaction_path, user_path) && controller.grip_active) {
       return &controller;
     }
@@ -172,9 +171,9 @@ static wmXrController *wm_xr_viewfinder_get_controller(const XrSessionSettings *
   return nullptr;
 }
 
-static StringRefNull wm_xr_viewfinder_get_active_mode_str(const wmXrSessionState *state)
+static StringRefNull wm_xr_viewfinder_get_active_mode_str(const wmXrSessionState &state)
 {
-  switch (state->viewfinder.active_mode) {
+  switch (state.viewfinder.active_mode) {
     case XR_VIEWFINDER_MODE_LIVE:
       return "active_action_live";
     case XR_VIEWFINDER_MODE_PLAYBACK:
@@ -186,25 +185,25 @@ static StringRefNull wm_xr_viewfinder_get_active_mode_str(const wmXrSessionState
   return "";
 }
 
-static int wm_xr_viewfinder_get_active_action_idx(const wmXrSessionState *state)
+static int wm_xr_viewfinder_get_active_action_idx(const wmXrSessionState &state)
 {
-  switch (state->viewfinder.active_mode) {
+  switch (state.viewfinder.active_mode) {
     case XR_VIEWFINDER_MODE_LIVE:
-      return int(state->viewfinder.active_action_live);
+      return int(state.viewfinder.active_action_live);
     case XR_VIEWFINDER_MODE_PLAYBACK:
-      return int(state->viewfinder.active_action_playback);
+      return int(state.viewfinder.active_action_playback);
     case XR_VIEWFINDER_MODE_CONFIRM:
-      return int(state->viewfinder.active_action_confirm);
+      return int(state.viewfinder.active_action_confirm);
   }
 
   return 0;
 }
 
-bool wm_xr_viewfinder_operator_event_match_hand(bContext *C, const wmEvent *event)
+bool wm_xr_viewfinder_operator_event_match_hand(const bContext &C, const wmEvent *event)
 {
-  XrSessionSettings *settings = &CTX_wm_manager(C)->xr.session_settings;
+  const XrSessionSettings &settings = CTX_wm_manager(C)->xr.session_settings;
 
-  if (!settings->viewfinder_enabled) {
+  if (!settings.viewfinder_enabled) {
     return false;
   }
 
@@ -212,37 +211,37 @@ bool wm_xr_viewfinder_operator_event_match_hand(bContext *C, const wmEvent *even
     return false;
   }
 
-  wmXrActionData *actiondata = static_cast<wmXrActionData *>(event->customdata);
-  return STREQ(actiondata->user_path, wm_xr_viewfinder_get_hand_user_path(settings));
+  const wmXrActionData &actiondata = *static_cast<wmXrActionData *>(event->customdata);
+  return STREQ(actiondata.user_path, wm_xr_viewfinder_get_hand_user_path(settings));
 }
 
-static rctf wm_xr_viewfinder_get_rect(const bContext *C, const XrSessionSettings *settings)
+static rctf wm_xr_viewfinder_get_rect(const bContext *C, const XrSessionSettings &settings)
 {
-  const RenderData *scene_render_settings = &CTX_data_scene(C)->r;
+  const RenderData &scene_render_settings = CTX_data_scene(C)->r;
 
   /* Use scene render aspect ratio. */
-  const float render_x = scene_render_settings->xsch * scene_render_settings->xasp;
-  const float render_y = scene_render_settings->ysch * scene_render_settings->yasp;
+  const float render_x = scene_render_settings.xsch * scene_render_settings.xasp;
+  const float render_y = scene_render_settings.ysch * scene_render_settings.yasp;
   const float render_aspect_ratio = render_y / render_x;
 
   constexpr float minimum_width = 4.3f;
-  const float viewfinder_width = minimum_width + settings->viewfinder_scale;
+  const float viewfinder_width = minimum_width + settings.viewfinder_scale;
   const float viewfinder_height = viewfinder_width * render_aspect_ratio;
 
   rctf viewfinder_rect = {};
-  BLI_rctf_resize(&viewfinder_rect, viewfinder_width, viewfinder_height);
+  BLI_rctf_resize(viewfinder_rect, viewfinder_width, viewfinder_height);
 
   return viewfinder_rect;
 }
 
-static float wm_xr_viewfinder_get_pp_overscan(const XrSessionSettings *settings)
+static float wm_xr_viewfinder_get_pp_overscan(const XrSessionSettings &settings)
 {
   /* Turn the user-facing 0 -> 1 factor into a 1 -> 1.5 factor. */
-  return (settings->viewfinder_passepartout_overscan * 0.5) + 1.0f;
+  return (settings.viewfinder_passepartout_overscan * 0.5) + 1.0f;
 }
 
-static bool wm_xr_viewfinder_get_capture_mat(const XrSessionSettings *settings,
-                                             const wmXrSessionState *state,
+static bool wm_xr_viewfinder_get_capture_mat(const XrSessionSettings &settings,
+                                             const wmXrSessionState &state,
                                              const float viewfinder_height,
                                              float r_mat[4][4])
 {
@@ -267,7 +266,7 @@ static bool wm_xr_viewfinder_get_capture_mat(const XrSessionSettings *settings,
   return true;
 }
 
-static void wm_xr_viewfinder_transform_update_smoothed(wmXrSessionState *state,
+static void wm_xr_viewfinder_transform_update_smoothed(wmXrSessionState &state,
                                                        float raw_capture_mat[4][4],
                                                        float r_smoothed_mat[4][4])
 {
@@ -278,36 +277,36 @@ static void wm_xr_viewfinder_transform_update_smoothed(wmXrSessionState *state,
   mat4_to_loc_quat(raw_capture_position, raw_capture_orientation_quat, raw_capture_mat);
 
   const double current_time = BLI_time_now_seconds();
-  const double delta_t = current_time - state->viewfinder.smoothing_delta_t;
+  const double delta_t = current_time - state.viewfinder.smoothing_delta_t;
 
   /* Delta-T threshold used to reset smoothing when switching between Playback/Live mode. */
   constexpr double delta_t_threshold = 0.25;
 
-  if (state->viewfinder.smoothing_delta_t != 0.0 && delta_t < delta_t_threshold) {
+  if (state.viewfinder.smoothing_delta_t != 0.0 && delta_t < delta_t_threshold) {
     /* Apply exponential movement smoothing. */
     constexpr float movement_smoothing_speed = 25.0f;
     const float clamped_delta = min_ff(delta_t, 0.1f);
     const float factor = 1.0f - exp(-clamped_delta * movement_smoothing_speed);
 
-    interp_v3_v3v3(state->viewfinder.capture_position,
-                   state->viewfinder.capture_position,
+    interp_v3_v3v3(state.viewfinder.capture_position,
+                   state.viewfinder.capture_position,
                    raw_capture_position,
                    factor);
-    interp_qt_qtqt(state->viewfinder.capture_orientation_quat,
-                   state->viewfinder.capture_orientation_quat,
+    interp_qt_qtqt(state.viewfinder.capture_orientation_quat,
+                   state.viewfinder.capture_orientation_quat,
                    raw_capture_orientation_quat,
                    factor);
   }
   else {
     /* Initialize smoothing, or reset if delta_t threshold was exceeded. */
-    copy_v3_v3(state->viewfinder.capture_position, raw_capture_position);
-    copy_qt_qt(state->viewfinder.capture_orientation_quat, raw_capture_orientation_quat);
+    copy_v3_v3(state.viewfinder.capture_position, raw_capture_position);
+    copy_qt_qt(state.viewfinder.capture_orientation_quat, raw_capture_orientation_quat);
   }
 
-  state->viewfinder.smoothing_delta_t = current_time;
+  state.viewfinder.smoothing_delta_t = current_time;
 
-  quat_to_mat4(r_smoothed_mat, state->viewfinder.capture_orientation_quat);
-  copy_v3_v3(r_smoothed_mat[3], state->viewfinder.capture_position);
+  quat_to_mat4(r_smoothed_mat, state.viewfinder.capture_orientation_quat);
+  copy_v3_v3(r_smoothed_mat[3], state.viewfinder.capture_position);
 }
 
 /** \} */
@@ -316,28 +315,28 @@ static void wm_xr_viewfinder_transform_update_smoothed(wmXrSessionState *state,
 /** \name Location Scouting Viewfinder Live/Playback View Rendering
  * \{ */
 
-void wm_xr_viewfinder_render_view(wmXrData *xr_data)
+void wm_xr_viewfinder_render_view(wmXrData &xr_data)
 {
-  wmXrSessionState *state = &xr_data->runtime->session_state;
-  XrSessionSettings *settings = &xr_data->session_settings;
+  wmXrSessionState &state = xr_data.runtime->session_state;
+  const XrSessionSettings &settings = xr_data.session_settings;
 
-  if (!settings->viewfinder_enabled) {
+  if (!settings.viewfinder_enabled) {
     return;
   }
 
   float viewfinder_render_viewmat[4][4] = {};
 
-  Camera *cam_render_data = state->viewfinder.render_cam_data_id; /* Allocated ID. */
+  Camera *cam_render_data = state.viewfinder.render_cam_data_id; /* Allocated ID. */
   CameraParams cam_render_params;
-  BKE_camera_params_init(&cam_render_params);
+  BKE_camera_params_init(cam_render_params);
 
-  bContext *xr_context = WM_xr_session_context_get(xr_data);
+  const bContext *xr_context = WM_xr_session_context_get(xr_data);
   Scene *scene = CTX_data_scene(xr_context);
 
-  switch (state->viewfinder.active_mode) {
+  switch (state.viewfinder.active_mode) {
     case XR_VIEWFINDER_MODE_LIVE: {
       const rctf viewfinder_rect = wm_xr_viewfinder_get_rect(xr_context, settings);
-      const float viewfinder_height = BLI_rctf_size_y(&viewfinder_rect);
+      const float viewfinder_height = BLI_rctf_size_y(viewfinder_rect);
 
       float raw_capture_mat[4][4];
       if (!wm_xr_viewfinder_get_capture_mat(settings, state, viewfinder_height, raw_capture_mat)) {
@@ -352,24 +351,24 @@ void wm_xr_viewfinder_render_view(wmXrData *xr_data)
 
       invert_m4_m4(viewfinder_render_viewmat, viewfinder_capture_mat);
 
-      cam_render_params.lens = state->viewfinder.capture_lens_focal;
+      cam_render_params.lens = state.viewfinder.capture_lens_focal;
       SET_FLAG_FROM_TEST(
-          cam_render_data->dof.flag, state->viewfinder.capture_dof_enabled, CAM_DOF_ENABLED);
-      cam_render_data->dof.aperture_fstop = state->viewfinder.capture_dof_fstop;
-      cam_render_data->dof.focus_distance = state->viewfinder.capture_dof_distance;
+          cam_render_data->dof.flag, state.viewfinder.capture_dof_enabled, CAM_DOF_ENABLED);
+      cam_render_data->dof.aperture_fstop = state.viewfinder.capture_dof_fstop;
+      cam_render_data->dof.focus_distance = state.viewfinder.capture_dof_distance;
 
       break;
     }
     case XR_VIEWFINDER_MODE_PLAYBACK:
     case XR_VIEWFINDER_MODE_CONFIRM: {
-      auto capture = wm_xr_location_scouting_get_active_capture(scene);
+      auto capture = wm_xr_location_scouting_get_active_capture(*scene);
       if (!capture.has_value()) {
         /* Nothing to draw, early return. */
         return;
       }
 
       const GHOST_XrPose capture_pose = wm_xr_location_scouting_capture_to_ghost_pose(*capture);
-      wm_xr_pose_to_imat(&capture_pose, viewfinder_render_viewmat);
+      wm_xr_pose_to_imat(capture_pose, viewfinder_render_viewmat);
       cam_render_params.lens = capture->lens_focal;
 
       SET_FLAG_FROM_TEST(cam_render_data->dof.flag, capture->dof_enabled, CAM_DOF_ENABLED);
@@ -385,31 +384,31 @@ void wm_xr_viewfinder_render_view(wmXrData *xr_data)
 
   /* Compute obtained camera parameter from Live / Playback for render, using scene render
    * aspect ratio. */
-  const RenderData *render_settings = &scene->r;
-  BKE_camera_params_compute_viewplane(&cam_render_params,
-                                      render_settings->xsch,
-                                      render_settings->ysch,
-                                      render_settings->xasp,
-                                      render_settings->yasp);
+  const RenderData &render_settings = scene->r;
+  BKE_camera_params_compute_viewplane(cam_render_params,
+                                      render_settings.xsch,
+                                      render_settings.ysch,
+                                      render_settings.xasp,
+                                      render_settings.yasp);
   /* In Live mode, scale viewplane by passepartout overscan. */
-  if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE) {
-    BLI_rctf_mul(&cam_render_params.viewplane, wm_xr_viewfinder_get_pp_overscan(settings));
+  if (state.viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE) {
+    BLI_rctf_mul(cam_render_params.viewplane, wm_xr_viewfinder_get_pp_overscan(settings));
   }
 
-  BKE_camera_params_compute_matrix(&cam_render_params);
+  BKE_camera_params_compute_matrix(cam_render_params);
 
   float viewfinder_winmat[4][4];
   copy_m4_m4(viewfinder_winmat, cam_render_params.winmat);
 
   /* Set viewfinder View3D draw flags, using base XR draw flags with some overridden exceptions. */
-  int viewfinder_draw_flags = V3D_OFSDRAW_OVERRIDE_SCENE_SETTINGS | settings->draw_flags;
+  int viewfinder_draw_flags = V3D_OFSDRAW_OVERRIDE_SCENE_SETTINGS | settings.draw_flags;
   viewfinder_draw_flags &= ~V3D_OFSDRAW_SHOW_SELECTION;      /* Always hide selection outlines. */
   viewfinder_draw_flags &= ~V3D_OFSDRAW_XR_SHOW_CONTROLLERS; /* Always hide other XR controller. */
   viewfinder_draw_flags &= ~V3D_OFSDRAW_XR_SHOW_CUSTOM_OVERLAYS; /* Always hide XR overlays. */
 
   /* Always enable DoF in the View3D settings used by in the viewfinder rendered view
    * for Workbench. */
-  View3DShading viewfinder_shading_settings = settings->shading;
+  View3DShading viewfinder_shading_settings = settings.shading;
   viewfinder_shading_settings.flag |= V3D_SHADING_DEPTH_OF_FIELD;
 
   /* Shim Viewfinder Camera Object to override the View3D with for rendering and pass it our
@@ -420,19 +419,19 @@ void wm_xr_viewfinder_render_view(wmXrData *xr_data)
 
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(xr_context);
   ED_view3d_draw_offscreen_simple(depsgraph,
-                                  scene,
+                                  *scene,
                                   &viewfinder_shading_settings,
                                   xr_context,
-                                  settings->shading.type,
-                                  settings->object_type_exclude_viewport,
-                                  settings->object_type_exclude_select,
+                                  settings.shading.type,
+                                  settings.object_type_exclude_viewport,
+                                  settings.object_type_exclude_select,
                                   wmXrViewfinderState::view_resolution,
                                   wmXrViewfinderState::view_resolution,
                                   viewfinder_draw_flags,
                                   viewfinder_render_viewmat,
                                   viewfinder_winmat,
-                                  settings->clip_start,
-                                  settings->clip_end,
+                                  settings.clip_start,
+                                  settings.clip_end,
                                   1.0f,
                                   true,
                                   false,
@@ -440,8 +439,8 @@ void wm_xr_viewfinder_render_view(wmXrData *xr_data)
                                   nullptr,
                                   true,
                                   &viewfinder_cam_ob,
-                                  state->viewfinder.offscreen,
-                                  state->viewfinder.viewport);
+                                  *state.viewfinder.offscreen,
+                                  state.viewfinder.viewport);
 }
 
 /** \} */
@@ -455,16 +454,16 @@ void wm_xr_viewfinder_render_view(wmXrData *xr_data)
  *       UI in XR, and long-term should be replaced with a proper XR UI Toolkit.
  * \{ */
 
-static ui::Block *wm_xr_viewfinder_ui_block_begin(const bContext *C, ui::EmbossType emboss)
+static ui::Block &wm_xr_viewfinder_ui_block_begin(const bContext &C, ui::EmbossType emboss)
 {
-  ui::Block *block = ui::block_begin(C, nullptr, __func__, emboss);
+  ui::Block &block = *ui::block_begin(C, nullptr, __func__, emboss);
 
   /* Since there are no windows in XR, use a dummy constant window size as aspect. */
   const int2 win_size = {1600 * 2, 900 * 2};
   const rcti winrct = {0, win_size[0] - 1, 0, win_size[1] - 1};
 
-  wmGetProjectionMatrix(block->winmat, &winrct);
-  block->aspect = 2.0f / fabsf(win_size[0] * block->winmat[0][0]);
+  wmGetProjectionMatrix(block.winmat, winrct);
+  block.aspect = 2.0f / fabsf(win_size[0] * block.winmat[0][0]);
 
   ui::block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_KEEP_OPEN | ui::BLOCK_NO_WIN_CLIP);
   ui::block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP); /* Can also use REGULAR here. */
@@ -472,7 +471,7 @@ static ui::Block *wm_xr_viewfinder_ui_block_begin(const bContext *C, ui::EmbossT
   return block;
 }
 
-static void wm_xr_viewfinder_ui_block_draw(const bContext *C, ui::Block *block)
+static void wm_xr_viewfinder_ui_block_draw(const bContext *C, const ui::Block &block)
 {
   /* This is a stripped down version of #ui::block_draw without background drawing (which relies
    * on window coordinates), while also keeping the transform matrix from the outside GPU context
@@ -483,18 +482,18 @@ static void wm_xr_viewfinder_ui_block_draw(const bContext *C, ui::Block *block)
    * TODO(@brainzman): Switch to a uniform size, and resize existing XR UI widgets accordingly.
    */
   ARegion region = {};
-  BLI_rcti_init(&region.winrct, 0, 1680, 0, 1760);
+  BLI_rcti_init(region.winrct, 0, 1680, 0, 1760);
 
   GPU_blend(GPU_BLEND_ALPHA);
   ui::widgetbase_draw_cache_begin();
 
   uiStyle style = *ui::style_get_dpi();
-  for (ui::Button &but : block->buttons()) {
+  for (ui::Button &but : block.buttons()) {
     rcti rect;
-    button_to_pixelrect(&rect, &region, block, &but);
+    button_to_pixelrect(rect, region, block, &but);
 
     if (rect.xmin < rect.xmax && rect.ymin < rect.ymax) {
-      draw_button(C, &region, &style, &but, &rect);
+      draw_button(C, region, style, but, rect);
     }
   }
 
@@ -502,10 +501,10 @@ static void wm_xr_viewfinder_ui_block_draw(const bContext *C, ui::Block *block)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static ui::Layout &wm_xr_viewfinder_ui_layout(ui::Block *block)
+static ui::Layout &wm_xr_viewfinder_ui_layout(ui::Block &block)
 {
-  const uiStyle *style = ui::style_get_dpi();
-  const int viewfinder_width = style->widget.points * 50 * UI_SCALE_FAC;
+  const uiStyle &style = *ui::style_get_dpi();
+  const int viewfinder_width = style.widget.points * 50 * UI_SCALE_FAC;
 
   using namespace blender;
   return ui::block_layout(block,
@@ -522,49 +521,49 @@ static ui::Layout &wm_xr_viewfinder_ui_layout(ui::Block *block)
 static ui::Block *wm_xr_viewfinder_ui_mode_tabs_block(const bContext *C,
                                                       const wmXrSessionState *state)
 {
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::Emboss);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::Emboss);
 
   const float tab_width = UI_UNIT_X * 10.5f;
 
-  ui::Button *but = uiDefBut(block,
-                             ui::ButtonType::Tab,
-                             "Live Camera View",
-                             0,
-                             0,
-                             tab_width,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             "");
-  button_func_pushed_state_set(but, [&state](const ui::Button &) -> bool {
+  ui::Button *but = &uiDefBut(&block,
+                              ui::ButtonType::Tab,
+                              "Live Camera View",
+                              0,
+                              0,
+                              tab_width,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              "");
+  button_func_pushed_state_set(*but, [&state](const ui::Button &) -> bool {
     return state->viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE;
   });
 
-  but = uiDefBut(block,
-                 ui::ButtonType::Tab,
-                 "Image Playback",
-                 tab_width,
-                 0,
-                 tab_width,
-                 UI_UNIT_Y,
-                 nullptr,
-                 0,
-                 0,
-                 "");
-  button_func_pushed_state_set(but, [&state](const ui::Button &) -> bool {
+  but = &uiDefBut(&block,
+                  ui::ButtonType::Tab,
+                  "Image Playback",
+                  tab_width,
+                  0,
+                  tab_width,
+                  UI_UNIT_Y,
+                  nullptr,
+                  0,
+                  0,
+                  "");
+  button_func_pushed_state_set(*but, [&state](const ui::Button &) -> bool {
     return state->viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK;
   });
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_xr_viewfinder_ui_settings_left_label_block(const bContext *C,
                                                                 const wmXrSessionState *state)
 {
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::Emboss);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::Emboss);
   ui::Layout &layout = wm_xr_viewfinder_ui_layout(block);
 
   if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK) {
@@ -577,19 +576,19 @@ static ui::Block *wm_xr_viewfinder_ui_settings_left_label_block(const bContext *
     layout.label("Confirm: Delete this shot?", ICON_NONE);
   }
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_xr_viewfinder_ui_settings_right_label_block(const bContext *C,
                                                                  const wmXrSessionState *state)
 {
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::Emboss);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::Emboss);
   ui::Layout &layout = wm_xr_viewfinder_ui_layout(block);
 
-  Scene *scene = CTX_data_scene(C);
-  PointerRNA scene_ptr = RNA_id_pointer_create(&scene->id);
+  Scene &scene = *CTX_data_scene(C);
+  PointerRNA scene_ptr = RNA_id_pointer_create(&scene.id);
 
   /* Note: unsafe, relies on the VR add-on being loaded. */
   PropertyRNA *captures_len_prop = RNA_struct_find_property(&scene_ptr, "vr_captures");
@@ -629,44 +628,44 @@ static ui::Block *wm_xr_viewfinder_ui_settings_right_label_block(const bContext 
 
   layout.label(settings_right_side_label.c_str(), ICON_NONE);
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_xr_viewfinder_ui_action_label_block(const bContext *C,
                                                          const wmXrSessionState *state)
 {
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::None);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::None);
   ui::Layout &layout = wm_xr_viewfinder_ui_layout(block);
 
-  const StringRefNull active_action_prop = wm_xr_viewfinder_get_active_mode_str(state);
-  int active_action_idx = wm_xr_viewfinder_get_active_action_idx(state);
+  const StringRefNull active_action_prop = wm_xr_viewfinder_get_active_mode_str(*state);
+  int active_action_idx = wm_xr_viewfinder_get_active_action_idx(*state);
 
   PointerRNA ptr = RNA_pointer_create_discrete(
-      &CTX_wm_manager(C)->id, RNA_XrViewfinderState, (void *)&state->viewfinder);
+      &CTX_wm_manager(*C)->id, RNA_XrViewfinderState, (void *)&state->viewfinder);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, active_action_prop.c_str());
 
   const char *active_action_label;
   RNA_property_enum_name(nullptr, &ptr, prop, active_action_idx, &active_action_label);
   layout.label(active_action_label, ICON_NONE);
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_xr_viewfinder_ui_action_enum_block(const bContext *C,
                                                         const wmXrSessionState *state)
 {
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::Emboss);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::Emboss);
   ui::Layout &layout = wm_xr_viewfinder_ui_layout(block);
   ui::Layout &row = layout.row(true);
 
   layout.scale_y_set(1.1f);
 
   PointerRNA ptr = RNA_pointer_create_discrete(
-      &CTX_wm_manager(C)->id, RNA_XrViewfinderState, (void *)&state->viewfinder);
+      &CTX_wm_manager(*C)->id, RNA_XrViewfinderState, (void *)&state->viewfinder);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "active_action_live");
 
   if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE) {
@@ -675,48 +674,48 @@ static ui::Block *wm_xr_viewfinder_ui_action_enum_block(const bContext *C,
     layout.ui_units_x_set(8.0f); /* Width hack. */
 
     ui::Layout &sub1 = row.row(true);
-    sub1.prop_enum(&ptr, prop, XR_VIEWFINDER_ACTION_LIVE_LENS, "", ICON_NONE);
-    sub1.prop_enum(&ptr, prop, XR_VIEWFINDER_ACTION_LIVE_DOF, "", ICON_NONE);
+    sub1.prop_enum(&ptr, *prop, XR_VIEWFINDER_ACTION_LIVE_LENS, "", ICON_NONE);
+    sub1.prop_enum(&ptr, *prop, XR_VIEWFINDER_ACTION_LIVE_DOF, "", ICON_NONE);
 
     ui::Layout &sub2 = row.row(true);
     /* Show these controls greyed-out if DoF is disabled. */
     sub2.enabled_set(state->viewfinder.capture_dof_enabled);
-    sub2.prop_enum(&ptr, prop, XR_VIEWFINDER_ACTION_LIVE_FOCUS, "", ICON_NONE);
-    sub2.prop_enum(&ptr, prop, XR_VIEWFINDER_ACTION_LIVE_APERTURE, "", ICON_NONE);
+    sub2.prop_enum(&ptr, *prop, XR_VIEWFINDER_ACTION_LIVE_FOCUS, "", ICON_NONE);
+    sub2.prop_enum(&ptr, *prop, XR_VIEWFINDER_ACTION_LIVE_APERTURE, "", ICON_NONE);
   }
   else {
     /* Playback and Confirm mode, directly draw the full enum prop. */
     layout.scale_x_set(15.0f); /* Width hack. */
 
-    const StringRefNull active_action_prop = wm_xr_viewfinder_get_active_mode_str(state);
+    const StringRefNull active_action_prop = wm_xr_viewfinder_get_active_mode_str(*state);
     row.prop(
         &ptr, active_action_prop.c_str(), ui::ITEM_R_EXPAND | ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
   }
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_xr_viewfinder_ui_missing_captures_label_block(const bContext *C,
                                                                    const wmXrSessionState *state)
 {
-  const bool empty_captures = wm_xr_location_scouting_is_captures_empty(CTX_data_scene(C));
+  const bool empty_captures = wm_xr_location_scouting_is_captures_empty(*CTX_data_scene(C));
 
-  ui::Block *block = wm_xr_viewfinder_ui_block_begin(C, ui::EmbossType::Emboss);
+  ui::Block &block = wm_xr_viewfinder_ui_block_begin(*C, ui::EmbossType::Emboss);
   ui::Layout &layout = wm_xr_viewfinder_ui_layout(block);
 
   if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK && empty_captures) {
     layout.label("No shots captured yet.", ICON_NONE);
   }
 
-  ui::block_end(C, block);
+  ui::block_end(*C, block);
 
-  return block;
+  return &block;
 }
 
 static void wm_xr_viewfinder_ui_draw_widgets(const bContext *C,
-                                             const wmXrSessionState *state,
+                                             const wmXrSessionState &state,
                                              const rctf &viewfinder_rect)
 {
   using BlockFuncPtr = decltype(&wm_xr_viewfinder_ui_mode_tabs_block);
@@ -725,8 +724,8 @@ static void wm_xr_viewfinder_ui_draw_widgets(const bContext *C,
     GPU_matrix_translate_3f(x_off, y_off, 0.0f);
     GPU_matrix_scale_1f(0.02f);
 
-    ui::Block *block = block_func(C, state);
-    wm_xr_viewfinder_ui_block_draw(C, block);
+    const ui::Block *block = block_func(C, &state);
+    wm_xr_viewfinder_ui_block_draw(C, *block);
 
     GPU_matrix_pop();
   };
@@ -737,7 +736,7 @@ static void wm_xr_viewfinder_ui_draw_widgets(const bContext *C,
   draw_block(wm_xr_viewfinder_ui_mode_tabs_block, mode_tabs_x, mode_tabs_y);
 
   const float settings_left_label_x = viewfinder_rect.xmin + 0.05f;
-  const float settings_right_label_x = state->viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE ?
+  const float settings_right_label_x = state.viewfinder.active_mode == XR_VIEWFINDER_MODE_LIVE ?
                                            viewfinder_rect.xmax - 3.7f :
                                            viewfinder_rect.xmax - 0.8f;
   const float settings_label_y = viewfinder_rect.ymax + 0.47f;
@@ -751,7 +750,7 @@ static void wm_xr_viewfinder_ui_draw_widgets(const bContext *C,
   const float action_label_y = viewfinder_rect.ymin - 0.15f;
 
   float action_enum_x = 0.0f;
-  switch (state->viewfinder.active_mode) {
+  switch (state.viewfinder.active_mode) {
     case XR_VIEWFINDER_MODE_LIVE:
       action_enum_x = viewfinder_rect.xmax - 1.6f;
       break;
@@ -782,16 +781,17 @@ static void wm_xr_viewfinder_ui_draw_widgets(const bContext *C,
 /** \name Location Scouting world-space gizmos drawing
  * \{ */
 
-static void wm_xr_viewfinder_gizmo_draw_capture_camera(const bContext *C, wmXrSessionState *state)
+static void wm_xr_viewfinder_gizmo_draw_capture_camera(const bContext *C,
+                                                       const wmXrSessionState &state)
 {
   /* NOTE: This duplicates logic from the Python add-on VIEW3D_GGT_vr_captures gizmo, not ideal. */
-  if (state->viewfinder.active_mode != XR_VIEWFINDER_MODE_PLAYBACK ||
-      state->viewfinder.playback_show_active_capture_in_space_enabled == false)
+  if (state.viewfinder.active_mode != XR_VIEWFINDER_MODE_PLAYBACK ||
+      state.viewfinder.playback_show_active_capture_in_space_enabled == false)
   {
     return;
   }
 
-  const auto capture = wm_xr_location_scouting_get_active_capture(CTX_data_scene(C));
+  const auto capture = wm_xr_location_scouting_get_active_capture(*CTX_data_scene(C));
   if (!capture.has_value()) {
     return;
   }
@@ -799,16 +799,16 @@ static void wm_xr_viewfinder_gizmo_draw_capture_camera(const bContext *C, wmXrSe
   float capture_mat[4][4];
 
   const GHOST_XrPose capture_pose = wm_xr_location_scouting_capture_to_ghost_pose(*capture);
-  wm_xr_pose_to_mat(&capture_pose, capture_mat);
+  wm_xr_pose_to_mat(capture_pose, capture_mat);
 
   /* Compute focal. */
   constexpr float sensor_fit_fac = 36 * 2; /* Twice the default Camera sensor fit (36mm). */
   const float focal = capture->lens_focal / sensor_fit_fac;
 
   /* Compute aspect. */
-  const RenderData *render_settings = &CTX_data_scene(C)->r;
-  const float render_x = render_settings->xsch * render_settings->xasp;
-  const float render_y = render_settings->ysch * render_settings->yasp;
+  const RenderData &render_settings = CTX_data_scene(C)->r;
+  const float render_x = render_settings.xsch * render_settings.xasp;
+  const float render_y = render_settings.ysch * render_settings.yasp;
   const float aspect_x = render_x < render_y ? render_x / render_y : 1;
   const float aspect_y = render_x > render_y ? render_y / render_x : 1;
   /* Base aspect to match native Blender Camera Gizmo (using Auto Sensor Fit). */
@@ -824,7 +824,7 @@ static void wm_xr_viewfinder_gizmo_draw_capture_camera(const bContext *C, wmXrSe
 
   constexpr float color[4] = {0.25f, 0.81f, 1.0f, 1.0f};
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
@@ -879,11 +879,11 @@ static void wm_xr_viewfinder_ui_draw_background(const rctf &viewfinder_rect)
   ui::theme::get_color_3fv(TH_TAB_ACTIVE, background_col);
 
   rctf background_rect = viewfinder_rect;
-  BLI_rctf_pad(&background_rect, 0.2f, 0.6f);
-  BLI_rctf_translate(&background_rect, 0.0f, -0.1f);
+  BLI_rctf_pad(background_rect, 0.2f, 0.6f);
+  BLI_rctf_translate(background_rect, 0.0f, -0.1f);
 
   rctf outline_rect = viewfinder_rect;
-  BLI_rctf_pad(&outline_rect, 0.08f, 0.08f);
+  BLI_rctf_pad(outline_rect, 0.08f, 0.08f);
 
   rctf tabs_bg_rect = {.xmin = background_rect.xmin,
                        .xmax = background_rect.xmin + 4.55f,
@@ -893,19 +893,19 @@ static void wm_xr_viewfinder_ui_draw_background(const rctf &viewfinder_rect)
   GPU_matrix_push();
   /* Workaround: regain precision on the rect side by a factor of 100. */
   GPU_matrix_scale_1f(0.01f);
-  BLI_rctf_mul(&background_rect, 100);
-  BLI_rctf_mul(&tabs_bg_rect, 100);
-  BLI_rctf_mul(&outline_rect, 100);
+  BLI_rctf_mul(background_rect, 100);
+  BLI_rctf_mul(tabs_bg_rect, 100);
+  BLI_rctf_mul(outline_rect, 100);
 
   GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
 
   GPU_matrix_translate_3f(0.0f, 0.0f, -1.5f);
 
-  ui::draw_roundbox_3fv_alpha(&tabs_bg_rect, true, 16, background_col, 1.0f);
+  ui::draw_roundbox_3fv_alpha(tabs_bg_rect, true, 16, background_col, 1.0f);
   GPU_matrix_translate_3f(0.0f, 0.0f, 0.5f);
-  ui::draw_roundbox_3fv_alpha(&background_rect, true, 16, background_col, 1.0f);
+  ui::draw_roundbox_3fv_alpha(background_rect, true, 16, background_col, 1.0f);
   GPU_matrix_translate_3f(0.0f, 0.0f, 0.5f);
-  ui::draw_roundbox_4fv(&outline_rect, true, 0, wmXrViewfinderState::accent_color);
+  ui::draw_roundbox_4fv(outline_rect, true, 0, wmXrViewfinderState::accent_color);
 
   GPU_matrix_pop();
 }
@@ -915,7 +915,7 @@ static void wm_xr_viewfinder_ui_draw_texture(gpu::Texture *texture,
                                              const rctf &uv,
                                              const float color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint texco = GPU_vertformat_attr_add(format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -934,18 +934,18 @@ static void wm_xr_viewfinder_ui_draw_texture(gpu::Texture *texture,
 }
 
 static void wm_xr_viewfinder_ui_draw_view_texture(const bContext *C,
-                                                  const wmXrSessionState *state,
+                                                  const wmXrSessionState &state,
                                                   const rctf &viewfinder_rect)
 {
   PointerRNA scene_ptr = RNA_id_pointer_create(&CTX_data_scene(C)->id);
-  const bool empty_captures = wm_xr_location_scouting_is_captures_empty(CTX_data_scene(C));
+  const bool empty_captures = wm_xr_location_scouting_is_captures_empty(*CTX_data_scene(C));
 
-  if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK && empty_captures) {
+  if (state.viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK && empty_captures) {
     return;
   }
 
   /* Obtain the Viewfinder view texture we computed in #wm_xr_draw_view. */
-  gpu::Texture *view_tex = GPU_offscreen_color_texture(state->viewfinder.offscreen);
+  gpu::Texture *view_tex = GPU_offscreen_color_texture(*state.viewfinder.offscreen);
 
   constexpr rctf tex_uv = {0.0f, 1.0f, 0.0f, 1.0f};
   constexpr float tex_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -953,22 +953,22 @@ static void wm_xr_viewfinder_ui_draw_view_texture(const bContext *C,
   wm_xr_viewfinder_ui_draw_texture(view_tex, viewfinder_rect, tex_uv, tex_color);
 }
 
-static void wm_xr_viewfinder_ui_draw_backside_logo_texture(const wmXrSessionState *state,
+static void wm_xr_viewfinder_ui_draw_backside_logo_texture(const wmXrSessionState &state,
                                                            const rctf &viewfinder_rect)
 {
-  gpu::Texture *logo_tex = state->viewfinder.backside_logo_texture;
+  gpu::Texture *logo_tex = state.viewfinder.backside_logo_texture;
   if (logo_tex == nullptr) {
     return;
   }
 
   /* Fit logo within viewfinder while maintaining aspect ratio. */
-  const float logo_aspect = GPU_texture_width(logo_tex) / GPU_texture_height(logo_tex);
-  const float logo_width = BLI_rctf_size_x(&viewfinder_rect);
-  const float logo_height = BLI_rctf_size_y(&viewfinder_rect);
+  const float logo_aspect = GPU_texture_width(*logo_tex) / GPU_texture_height(*logo_tex);
+  const float logo_width = BLI_rctf_size_x(viewfinder_rect);
+  const float logo_height = BLI_rctf_size_y(viewfinder_rect);
   const float width = min_ff(logo_width, logo_height * logo_aspect);
 
   rctf logo_rect = viewfinder_rect;
-  BLI_rctf_resize(&logo_rect, width, width / logo_aspect);
+  BLI_rctf_resize(logo_rect, width, width / logo_aspect);
 
   /* Flip UV coords for horizontal mirror to draw on the backside of the viewfinder. */
   const rctf tex_uv = {1.0f, 0.0f, 0.0f, 1.0f};
@@ -976,27 +976,27 @@ static void wm_xr_viewfinder_ui_draw_backside_logo_texture(const wmXrSessionStat
   wm_xr_viewfinder_ui_draw_texture(logo_tex, logo_rect, tex_uv, wmXrViewfinderState::accent_color);
 }
 
-static void wm_xr_viewfinder_ui_draw_capture_overlays(const XrSessionSettings *settings,
-                                                      const wmXrSessionState *state,
+static void wm_xr_viewfinder_ui_draw_capture_overlays(const XrSessionSettings &settings,
+                                                      const wmXrSessionState &state,
                                                       const rctf &vf_rect)
 {
   /* Only draw overlays in Live capture mode, early return if there's no overlay to be drawn. */
-  if (state->viewfinder.active_mode != XR_VIEWFINDER_MODE_LIVE) {
+  if (state.viewfinder.active_mode != XR_VIEWFINDER_MODE_LIVE) {
     return;
   }
   rctf capture_rect = vf_rect;
-  BLI_rctf_resize(&capture_rect,
-                  BLI_rctf_size_x(&vf_rect) / wm_xr_viewfinder_get_pp_overscan(settings),
-                  BLI_rctf_size_y(&vf_rect) / wm_xr_viewfinder_get_pp_overscan(settings));
+  BLI_rctf_resize(capture_rect,
+                  BLI_rctf_size_x(vf_rect) / wm_xr_viewfinder_get_pp_overscan(settings),
+                  BLI_rctf_size_y(vf_rect) / wm_xr_viewfinder_get_pp_overscan(settings));
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   GPU_blend(GPU_BLEND_ALPHA);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* Passepartout. */
-  immUniformColor4f(0.0f, 0.0f, 0.0f, settings->viewfinder_passepartout_opacity);
+  immUniformColor4f(0.0f, 0.0f, 0.0f, settings.viewfinder_passepartout_opacity);
 
   /* Main passepartout dark border strips. */
   immRectf(pos, vf_rect.xmin, capture_rect.ymax, vf_rect.xmax, vf_rect.ymax);
@@ -1014,10 +1014,10 @@ static void wm_xr_viewfinder_ui_draw_capture_overlays(const XrSessionSettings *s
   immEnd();
 
   /* Crosshair. */
-  if (settings->viewfinder_crosshair_enabled) {
-    const float center_x = BLI_rctf_cent_x(&capture_rect);
-    const float center_y = BLI_rctf_cent_y(&capture_rect);
-    const float crosshair_size = BLI_rctf_size_y(&capture_rect) * 0.1f;
+  if (settings.viewfinder_crosshair_enabled) {
+    const float center_x = BLI_rctf_cent_x(capture_rect);
+    const float center_y = BLI_rctf_cent_y(capture_rect);
+    const float crosshair_size = BLI_rctf_size_y(capture_rect) * 0.1f;
 
     constexpr float base_col[4] = {1.0f, 1.0f, 0.0f, 0.8f};
     constexpr float focus_hit_col[4] = {0.0f, 1.0f, 1.0f, 0.8f};
@@ -1026,13 +1026,13 @@ static void wm_xr_viewfinder_ui_draw_capture_overlays(const XrSessionSettings *s
     /* Interval during which the cursor changes color to indicate focus hit status. */
     constexpr double focus_hit_time = 0.15;
     const double last_focus_hit_delta = BLI_time_now_seconds() -
-                                        state->viewfinder.last_focus_hit_time;
+                                        state.viewfinder.last_focus_hit_time;
 
     const float *crosshair_col = base_col;
 
     /* Focus hit indicator color. */
     if (last_focus_hit_delta < focus_hit_time) {
-      crosshair_col = state->viewfinder.last_focus_hit_success ? focus_hit_col : focus_miss_col;
+      crosshair_col = state.viewfinder.last_focus_hit_success ? focus_hit_col : focus_miss_col;
     }
 
     immUniformColor4fv(crosshair_col);
@@ -1050,12 +1050,12 @@ static void wm_xr_viewfinder_ui_draw_capture_overlays(const XrSessionSettings *s
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void wm_xr_viewfinder_ui_draw_capture_flash(wmXrSessionState *state,
+static void wm_xr_viewfinder_ui_draw_capture_flash(wmXrSessionState &state,
                                                    const rctf &viewfinder_rect)
 {
   /* Do not apply the flash effect if we're in playback mode. */
-  if (state->viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK) {
-    state->viewfinder.last_flash_trigger_time = 0.0;
+  if (state.viewfinder.active_mode == XR_VIEWFINDER_MODE_PLAYBACK) {
+    state.viewfinder.last_flash_trigger_time = 0.0;
     return;
   }
 
@@ -1063,13 +1063,13 @@ static void wm_xr_viewfinder_ui_draw_capture_flash(wmXrSessionState *state,
   constexpr float full_flash_alpha = 0.3f;
 
   const double last_flash_delta = BLI_time_now_seconds() -
-                                  state->viewfinder.last_flash_trigger_time;
+                                  state.viewfinder.last_flash_trigger_time;
 
   if (last_flash_delta < flash_duration_sec) {
     const float flash_progress = last_flash_delta / flash_duration_sec;
     const float flash_alpha = interpf(0.0f, full_flash_alpha, flash_progress);
 
-    GPUVertFormat *flash_format = immVertexFormat();
+    GPUVertFormat &flash_format = immVertexFormat();
     uint flash_pos = GPU_vertformat_attr_add(flash_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
     GPU_blend(GPU_BLEND_ALPHA);
@@ -1086,10 +1086,10 @@ static void wm_xr_viewfinder_ui_draw_capture_flash(wmXrSessionState *state,
 }
 
 void wm_xr_viewfinder_draw(const bContext *C,
-                           const XrSessionSettings *settings,
-                           wmXrSessionState *state)
+                           const XrSessionSettings &settings,
+                           wmXrSessionState &state)
 {
-  if (!settings->viewfinder_enabled) {
+  if (!settings.viewfinder_enabled) {
     return;
   }
 
@@ -1097,7 +1097,7 @@ void wm_xr_viewfinder_draw(const bContext *C,
 
   /* Initial transform setup. */
   float viewfinder_mat[4][4];
-  const float viewfinder_height = BLI_rctf_size_y(&viewfinder_rect);
+  const float viewfinder_height = BLI_rctf_size_y(viewfinder_rect);
   if (!wm_xr_viewfinder_get_capture_mat(settings, state, viewfinder_height, viewfinder_mat)) {
     return;
   }

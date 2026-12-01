@@ -66,7 +66,7 @@ class STLMeshHelper {
    */
   bool add_triangle(const PackedTriangle &data);
 
-  Mesh *to_mesh();
+  Mesh &to_mesh();
 };
 
 }  // namespace io::stl

@@ -106,7 +106,7 @@ struct ExpressionTypeParser
           error(t, Diag::FunctionCallNotAllowedInReferenceDefinition);
         }
         auto sym = scope.lookup_function(table, call.identifier(), call.parameters(), scope);
-        SymbolFunction &fn = sym.unwrap(err);
+        const SymbolFunction &fn = sym.unwrap(err);
         if (fn.is_constexpr && !fn.is_error) {
           /* Implement builtin type casts. */
           auto [param1, param2, param3, param4] = call.parameters().splat_4();
@@ -397,7 +397,7 @@ struct ExpressionTypeParser
     return {type, value, /* is_temporary */ false};
   }
 
-  ExpressionResult string_literal(const ast::Node & /*t*/)
+  ExpressionResult string_literal(const ast::Node & /*t*/) const
   {
     return *table.str_cls;
   }
@@ -498,7 +498,7 @@ struct ExpressionTypeParser
     return *table.err_cls;
   }
 
-  ExpressionResult subscript_parameter(ast::Subscript &sub)
+  ExpressionResult subscript_parameter(const ast::Subscript &sub)
   {
     return sub_expression(sub, sub.expr(), 0);
   }
@@ -885,7 +885,7 @@ struct ExpressionTypeParser
   }
 
   /* Pipe error if existing. */
-  void error(std::optional<AstNodeException> &err)
+  void error(const std::optional<AstNodeException> &err)
   {
     if (err) {
       error(err->node, err->diag, err->param1, err->param2, err->param3);

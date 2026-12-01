@@ -19,19 +19,19 @@ namespace blender {
 
 /* own includes */
 
-static void gizmo_blank_draw(const bContext * /*C*/, wmGizmo * /*gz*/)
+static void gizmo_blank_draw(const bContext * /*C*/, wmGizmo & /*gz*/)
 {
   /* pass */
 }
 
 static wmOperatorStatus gizmo_blank_invoke(bContext * /*C*/,
-                                           wmGizmo * /*gz*/,
+                                           wmGizmo & /*gz*/,
                                            const wmEvent * /*event*/)
 {
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int gizmo_blank_test_select(bContext * /*C*/, wmGizmo * /*gz*/, const int /*mval*/[2])
+static int gizmo_blank_test_select(bContext * /*C*/, wmGizmo & /*gz*/, const int /*mval*/[2])
 {
   return 0;
 }
@@ -40,17 +40,17 @@ static int gizmo_blank_test_select(bContext * /*C*/, wmGizmo * /*gz*/, const int
 /** \name Blank Gizmo API
  * \{ */
 
-static void GIZMO_GT_blank_3d(wmGizmoType *gzt)
+static void GIZMO_GT_blank_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_blank_3d";
+  gzt.idname = "GIZMO_GT_blank_3d";
 
   /* API callbacks. */
-  gzt->draw = gizmo_blank_draw;
-  gzt->invoke = gizmo_blank_invoke;
-  gzt->test_select = gizmo_blank_test_select;
+  gzt.draw = gizmo_blank_draw;
+  gzt.invoke = gizmo_blank_invoke;
+  gzt.test_select = gizmo_blank_test_select;
 
-  gzt->struct_size = sizeof(wmGizmo);
+  gzt.struct_size = sizeof(wmGizmo);
 }
 
 void ED_gizmotypes_blank_3d()

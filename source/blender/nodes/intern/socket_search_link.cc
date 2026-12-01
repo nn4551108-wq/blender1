@@ -103,7 +103,7 @@ void LinkSearchOpParams::connect_socket(bNode &new_node, bNodeSocket &new_socket
 
 bNode &LinkSearchOpParams::add_node(UString idname)
 {
-  bNode *node = bke::node_add_node(&C, node_tree, idname);
+  bNode *node = &bke::node_add_node(&C, node_tree, idname);
   BLI_assert(node != nullptr);
   added_nodes_.append(node);
   return *node;

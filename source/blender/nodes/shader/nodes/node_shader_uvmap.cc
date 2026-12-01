@@ -36,14 +36,14 @@ static void node_shader_buts_uvmap(ui::Layout &layout, bContext *C, PointerRNA *
   layout.prop(ptr, "from_instancer", ui::ITEM_R_SPLIT_EMPTY_NAME, std::nullopt, ICON_NONE);
 
   if (!RNA_boolean_get(ptr, "from_instancer")) {
-    Object *object = ed::space_node::get_space_editor_object(C);
+    Object *object = ed::space_node::get_space_editor_object(*C);
 
     if (object && object->type == OB_MESH) {
-      Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+      const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
       if (depsgraph) {
-        Object *object_eval = DEG_get_evaluated(depsgraph, object);
-        PointerRNA dataptr = RNA_id_pointer_create(object_eval->data);
+        Object &object_eval = *DEG_get_evaluated(depsgraph, object);
+        PointerRNA dataptr = RNA_id_pointer_create(object_eval.data);
         layout.prop_search(ptr, "uv_map", &dataptr, "uv_layers", "", ICON_GROUP_UVS);
         return;
       }
@@ -55,24 +55,24 @@ static void node_shader_buts_uvmap(ui::Layout &layout, bContext *C, PointerRNA *
 
 static void node_shader_init_uvmap(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderUVMap *attr = MEM_new<NodeShaderUVMap>("NodeShaderUVMap");
-  node->storage = attr;
+  NodeShaderUVMap &attr = *MEM_new<NodeShaderUVMap>("NodeShaderUVMap");
+  node->storage = &attr;
 }
 
-static int node_shader_gpu_uvmap(GPUMaterial *mat,
-                                 bNode *node,
+static int node_shader_gpu_uvmap(GPUMaterial &mat,
+                                 bNode &node,
                                  bNodeExecData * /*execdata*/,
                                  GPUNodeStack *in,
                                  GPUNodeStack *out)
 {
-  NodeShaderUVMap *attr = static_cast<NodeShaderUVMap *>(node->storage);
+  const NodeShaderUVMap &attr = *static_cast<NodeShaderUVMap *>(node.storage);
 
   /* NOTE: using CD_AUTO_FROM_NAME instead of CD_MTFACE as geometry nodes may overwrite data which
    * will also change the eCustomDataType. This will also make EEVEE and Cycles consistent. See
    * #93179. */
-  GPUNodeLink *mtface = GPU_attribute(mat, CD_AUTO_FROM_NAME, attr->uv_map);
+  GPUNodeLink *mtface = GPU_attribute(&mat, CD_AUTO_FROM_NAME, attr.uv_map);
 
-  GPU_stack_link(mat, node, "node_uvmap", in, out, mtface);
+  GPU_stack_link(mat, &node, "node_uvmap", in, out, mtface);
 
   node_shader_gpu_bump_tex_coord(mat, node, &out[0].link);
 
@@ -83,8 +83,8 @@ NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
   /* NODE: "From Instances" not implemented */
-  NodeShaderUVMap *attr = static_cast<NodeShaderUVMap *>(node_->storage);
-  NodeItem res = texcoord_node(NodeItem::Type::Vector2, attr->uv_map);
+  const NodeShaderUVMap &attr = *static_cast<NodeShaderUVMap *>(node_->storage);
+  NodeItem res = texcoord_node(NodeItem::Type::Vector2, attr.uv_map);
   return res;
 }
 #endif
@@ -99,7 +99,7 @@ void register_node_type_sh_uvmap()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeUVMap"_ustr, SH_NODE_UVMAP);
+  sh_node_type_base(ntype, "ShaderNodeUVMap"_ustr, SH_NODE_UVMAP);
   ntype.ui_name = "UV Map";
   ntype.ui_description =
       "Retrieve a UV map from the geometry, or the default fallback if none is specified";

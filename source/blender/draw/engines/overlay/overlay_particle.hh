@@ -51,7 +51,7 @@ class Particles : Overlay {
 
     const bool is_transform = (G.moving & G_TRANSFORM_OBJ) != 0;
 
-    const ParticleEditSettings *edit_settings = PE_settings(const_cast<Scene *>(state.scene));
+    const ParticleEditSettings *edit_settings = PE_settings(*const_cast<Scene *>(state.scene));
     if (edit_settings) {
       show_weight_ = (edit_settings->brushtype == PE_BRUSH_WEIGHT);
       show_point_inner_ = edit_settings->selectmode == SCE_SELECT_POINT;
@@ -135,7 +135,7 @@ class Particles : Overlay {
      */
     Object *object_eval = ob_ref.object;
     Object *object_orig = DEG_get_original(object_eval);
-    Scene *scene_orig = const_cast<Scene *>(DEG_get_original(state.scene));
+    Scene &scene_orig = *const_cast<Scene *>(DEG_get_original(state.scene));
     PTCacheEdit *edit = PE_create_current(state.depsgraph, scene_orig, object_orig);
     if (edit == nullptr) {
       /* Happens when trying to edit particles in EMITTER mode without having them cached. */
@@ -147,7 +147,7 @@ class Particles : Overlay {
             ListBaseWrapper<ParticleSystem> particle_systems_eval) -> ParticleSystem * {
       int psys_index = 0;
       for (ParticleSystem *psys_orig : particle_systems_orig) {
-        if (PE_get_current_from_psys(psys_orig) == edit) {
+        if (PE_get_current_from_psys(*psys_orig) == edit) {
           return particle_systems_eval.get(psys_index);
         }
         psys_index++;
@@ -168,15 +168,15 @@ class Particles : Overlay {
                                                                   ob_ref.particles_matrix());
 
     {
-      Batch *geom = DRW_cache_particles_get_edit_strands(ob, psys, edit, show_weight_);
+      Batch *geom = DRW_cache_particles_get_edit_strands(ob, *psys, *edit, show_weight_);
       edit_edge_ps_->draw(geom, handle);
     }
     if (show_point_inner_) {
-      Batch *geom = DRW_cache_particles_get_edit_inner_points(ob, psys, edit);
+      Batch *geom = DRW_cache_particles_get_edit_inner_points(ob, *psys, *edit);
       edit_vert_ps_->draw(geom, handle);
     }
     if (show_point_tip_) {
-      Batch *geom = DRW_cache_particles_get_edit_tip_points(ob, psys, edit);
+      Batch *geom = DRW_cache_particles_get_edit_tip_points(ob, *psys, *edit);
       edit_vert_ps_->draw(geom, handle);
     }
   }
@@ -190,17 +190,17 @@ class Particles : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    Object &ob = *ob_ref.object;
 
     ResourceHandleRange handle = {};
 
-    for (ParticleSystem *psys : ListBaseWrapper<ParticleSystem>(&ob->particlesystem)) {
-      if (!DRW_object_is_visible_psys_in_active_context(ob, psys)) {
+    for (ParticleSystem *psys : ListBaseWrapper<ParticleSystem>(&ob.particlesystem)) {
+      if (!DRW_object_is_visible_psys_in_active_context(&ob, psys)) {
         continue;
       }
 
-      const ParticleSettings *part = psys->part;
-      const int draw_as = (part->draw_as == PART_DRAW_REND) ? part->ren_as : part->draw_as;
+      const ParticleSettings &part = *psys->part;
+      const int draw_as = (part.draw_as == PART_DRAW_REND) ? part.ren_as : part.draw_as;
 
       if (ELEM(draw_as, PART_DRAW_NOT, PART_DRAW_OB, PART_DRAW_GR)) {
         /* Skip early, before we try to create a handle, since we can't create these for ObjectRefs
@@ -215,18 +215,18 @@ class Particles : Overlay {
 
       auto set_color = [&](PassMain::Sub &sub) {
         /* NOTE(fclem): Is color even useful in our modern context? */
-        Material *ma = BKE_object_material_get_eval(ob, part->omat);
-        sub.push_constant("ucolor", float4(ma ? float3(&ma->r) : float3(0.6f), part->draw_size));
+        const Material *ma = BKE_object_material_get_eval(ob, part.omat);
+        sub.push_constant("ucolor", float4(ma ? float3(&ma->r) : float3(0.6f), part.draw_size));
       };
 
       Batch *geom = nullptr;
       switch (draw_as) {
         case PART_DRAW_PATH:
-          if ((state.is_wireframe_mode == false) && (part->draw_as == PART_DRAW_REND)) {
+          if ((state.is_wireframe_mode == false) && (part.draw_as == PART_DRAW_REND)) {
             /* Render engine should have rendered it already. */
             break;
           }
-          geom = DRW_cache_particles_get_hair(ob, psys, nullptr);
+          geom = DRW_cache_particles_get_hair(ob, *psys, nullptr);
           hair_ps_->push_constant("use_coloring", true); /* TODO */
           hair_ps_->draw(geom, handle, res.select_id(ob_ref).get());
           break;
@@ -242,18 +242,18 @@ class Particles : Overlay {
            * set and they need to revert to PART_DRAW_DOT. */
           // BLI_assert_unreachable();
         case PART_DRAW_DOT:
-          geom = DRW_cache_particles_get_dots(ob, psys);
+          geom = DRW_cache_particles_get_dots(ob, *psys);
           set_color(*dot_ps_);
           dot_ps_->draw(geom, handle, res.select_id(ob_ref).get());
           break;
         case PART_DRAW_AXIS:
-          geom = DRW_cache_particles_get_dots(ob, psys);
+          geom = DRW_cache_particles_get_dots(ob, *psys);
           set_color(*shape_ps_);
           shape_ps_->push_constant("shape_type", int(PART_SHAPE_AXIS));
           shape_ps_->draw_expand(geom, GPU_PRIM_LINES, 3, 1, handle, res.select_id(ob_ref).get());
           break;
         case PART_DRAW_CIRC:
-          geom = DRW_cache_particles_get_dots(ob, psys);
+          geom = DRW_cache_particles_get_dots(ob, *psys);
           set_color(*shape_ps_);
           shape_ps_->push_constant("shape_type", int(PART_SHAPE_CIRCLE));
           shape_ps_->draw_expand(geom,
@@ -264,7 +264,7 @@ class Particles : Overlay {
                                  res.select_id(ob_ref).get());
           break;
         case PART_DRAW_CROSS:
-          geom = DRW_cache_particles_get_dots(ob, psys);
+          geom = DRW_cache_particles_get_dots(ob, *psys);
           set_color(*shape_ps_);
           shape_ps_->push_constant("shape_type", int(PART_SHAPE_CROSS));
           shape_ps_->draw_expand(geom, GPU_PRIM_LINES, 3, 1, handle, res.select_id(ob_ref).get());
@@ -288,7 +288,7 @@ class Particles : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(particle_ps_, view);
   }
 
@@ -298,7 +298,7 @@ class Particles : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(edit_particle_ps_, view);
   }
 };

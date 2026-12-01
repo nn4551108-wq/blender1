@@ -73,15 +73,15 @@ void VKStateManager::texture_unbind_all()
 
 void VKStateManager::image_bind(Texture *texture_, int binding)
 {
-  VKTexture *texture = unwrap(texture_);
-  images_.bind(texture, binding, TextureWriteFormat(texture->format_get()), this);
+  VKTexture &texture = *unwrap(texture_);
+  images_.bind(&texture, binding, TextureWriteFormat(texture.format_get()), *this);
   is_dirty = true;
 }
 
 void VKStateManager::image_unbind(Texture *texture_)
 {
-  VKTexture *texture = unwrap(texture_);
-  images_.unbind(texture, this);
+  const VKTexture *texture = unwrap(texture_);
+  images_.unbind(texture, *this);
   is_dirty = true;
 }
 
@@ -98,7 +98,7 @@ void VKStateManager::uniform_buffer_bind(VKUniformBuffer *uniform_buffer, int bi
   is_dirty = true;
 }
 
-void VKStateManager::uniform_buffer_unbind(VKUniformBuffer *uniform_buffer)
+void VKStateManager::uniform_buffer_unbind(const VKUniformBuffer *uniform_buffer)
 {
   uniform_buffers_.unbind(uniform_buffer);
   is_dirty = true;
@@ -119,7 +119,7 @@ void VKStateManager::texel_buffer_bind(VKVertexBuffer &vertex_buffer, int bindin
   is_dirty = true;
 }
 
-void VKStateManager::texel_buffer_unbind(VKVertexBuffer &vertex_buffer)
+void VKStateManager::texel_buffer_unbind(const VKVertexBuffer &vertex_buffer)
 {
   textures_.unbind(&vertex_buffer);
   is_dirty = true;
@@ -134,7 +134,7 @@ void VKStateManager::storage_buffer_bind(BindSpaceStorageBuffers::Type resource_
   is_dirty = true;
 }
 
-void VKStateManager::storage_buffer_unbind(void *resource)
+void VKStateManager::storage_buffer_unbind(const void *resource)
 {
   storage_buffers_.unbind(resource);
   is_dirty = true;
@@ -152,7 +152,7 @@ void VKStateManager::toplevelas_bind(VKTopLevelAS &tlas, int slot)
   is_dirty = true;
 }
 
-void VKStateManager::toplevelas_unbind(void *resource)
+void VKStateManager::toplevelas_unbind(const void *resource)
 {
   acceleration_structures_.unbind(resource);
   is_dirty = true;

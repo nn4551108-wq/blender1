@@ -67,7 +67,7 @@ class NormalizeOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "minimum", minimum);
     GPU_shader_uniform_1f(shader, "scale", scale);
 
-    Result &input_image = this->get_input("Value");
+    const Result &input_image = this->get_input("Value");
     input_image.bind_as_texture(shader, "input_tx");
 
     const Domain domain = this->compute_domain();
@@ -84,7 +84,7 @@ class NormalizeOperation : public NodeOperation {
 
   void execute_cpu(const float minimum, const float scale)
   {
-    Result &image = this->get_input("Value");
+    const Result &image = this->get_input("Value");
 
     const Domain domain = this->compute_domain();
     Result &output = this->get_result("Value");
@@ -108,7 +108,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeNormalize"_ustr, CMP_NODE_NORMALIZE);
+  cmp_node_type_base(ntype, "CompositorNodeNormalize"_ustr, CMP_NODE_NORMALIZE);
   ntype.ui_name = "Normalize";
   ntype.ui_description =
       "Map values to 0 to 1 range, based on the minimum and maximum pixel values";

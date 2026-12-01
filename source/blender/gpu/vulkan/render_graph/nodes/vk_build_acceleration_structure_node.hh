@@ -55,7 +55,7 @@ class VKBuildAccelerationStructureNode
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     for (const VKResourceWithHandle<VkBuffer> &buffer : create_info.src_buffers) {
       BLI_assert(buffer != VK_NULL_HANDLE);
@@ -87,7 +87,7 @@ class VKBuildAccelerationStructureNode
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     data.vk_acceleration_structure_build_geometry_info.geometryCount = uint32_t(
         data.vk_acceleration_structure_geometries.size());
@@ -95,7 +95,7 @@ class VKBuildAccelerationStructureNode
         data.vk_acceleration_structure_geometries.data();
 
     command_buffer.build_acceleration_structure(
-        &data.vk_acceleration_structure_build_geometry_info,
+        data.vk_acceleration_structure_build_geometry_info,
         data.vk_acceleration_structure_build_range_infos.data());
   }
 };

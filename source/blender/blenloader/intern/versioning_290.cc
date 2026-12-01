@@ -88,18 +88,18 @@ namespace blender {
 /* Make preferences read-only, use `versioning_userdef.cc`. */
 #define U (*((const UserDef *)&U))
 
-static eSpaceSeq_Proxy_RenderSize get_sequencer_render_size(Main *bmain)
+static eSpaceSeq_Proxy_RenderSize get_sequencer_render_size(Main &bmain)
 {
   eSpaceSeq_Proxy_RenderSize render_size = eSpaceSeq_Proxy_RenderSize(100);
 
-  for (bScreen &screen : bmain->screens) {
+  for (bScreen &screen : bmain.screens) {
     for (ScrArea &area : screen.areabase) {
       for (SpaceLink &sl : area.spacedata) {
         switch (sl.spacetype) {
           case SPACE_SEQ: {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            if (sseq->mainb == SEQ_DRAW_IMG_IMBUF) {
-              render_size = eSpaceSeq_Proxy_RenderSize(sseq->render_size);
+            const SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            if (sseq.mainb == SEQ_DRAW_IMG_IMBUF) {
+              render_size = eSpaceSeq_Proxy_RenderSize(sseq.render_size);
               break;
             }
           }
@@ -111,24 +111,23 @@ static eSpaceSeq_Proxy_RenderSize get_sequencer_render_size(Main *bmain)
   return render_size;
 }
 
-static bool can_use_proxy(const Strip *strip, IMB_Proxy_Size psize)
+static bool can_use_proxy(const Strip &strip, IMB_Proxy_Size psize)
 {
-  if (strip->data->proxy == nullptr) {
+  if (strip.data->proxy == nullptr) {
     return false;
   }
-  short size_flags = strip->data->proxy->build_size_flags;
-  return (strip->flag & SEQ_USE_PROXY) != 0 && psize != IMB_PROXY_NONE &&
-         (size_flags & psize) != 0;
+  short size_flags = strip.data->proxy->build_size_flags;
+  return (strip.flag & SEQ_USE_PROXY) != 0 && psize != IMB_PROXY_NONE && (size_flags & psize) != 0;
 }
 
 /* image_size is width or height depending what RNA property is converted - X or Y. */
-static void strip_convert_transform_animation(const Strip *strip,
-                                              const Scene *scene,
+static void strip_convert_transform_animation(const Strip &strip,
+                                              const Scene &scene,
                                               const char *path,
                                               const int image_size,
                                               const int scene_size)
 {
-  if (scene->adt == nullptr || scene->adt->action == nullptr) {
+  if (scene.adt == nullptr || scene.adt->action == nullptr) {
     return;
   }
 
@@ -137,9 +136,9 @@ static void strip_convert_transform_animation(const Strip *strip,
   const eStripFlag use_crop_flag = eStripFlag(1 << 17);
 
   /* Convert offset animation, but only if crop is not used. */
-  if ((strip->flag & use_transform_flag) != 0 && (strip->flag & use_crop_flag) == 0) {
-    FCurve *fcu = BKE_fcurve_find(&scene->adt->action->curves, path, 0);
-    if (fcu != nullptr && !BKE_fcurve_is_empty(fcu)) {
+  if ((strip.flag & use_transform_flag) != 0 && (strip.flag & use_crop_flag) == 0) {
+    FCurve *fcu = BKE_fcurve_find(&scene.adt->action->curves, path, 0);
+    if (fcu != nullptr && !BKE_fcurve_is_empty(*fcu)) {
       BezTriple *bezt = fcu->bezt;
       for (int i = 0; i < fcu->totvert; i++, bezt++) {
         /* Same math as with old_image_center_*, but simplified. */
@@ -150,35 +149,35 @@ static void strip_convert_transform_animation(const Strip *strip,
     }
   }
   else { /* Else, remove offset animation. */
-    FCurve *fcu = BKE_fcurve_find(&scene->adt->action->curves, path, 0);
-    BLI_remlink(&scene->adt->action->curves, fcu);
+    FCurve *fcu = BKE_fcurve_find(&scene.adt->action->curves, path, 0);
+    BLI_remlink(&scene.adt->action->curves, fcu);
     BKE_fcurve_free(fcu);
   }
 }
 
-static void strip_convert_transform_crop(const Scene *scene,
-                                         Strip *strip,
+static void strip_convert_transform_crop(const Scene &scene,
+                                         Strip &strip,
                                          const eSpaceSeq_Proxy_RenderSize render_size)
 {
-  if (strip->data->transform == nullptr) {
-    strip->data->transform = MEM_new<StripTransform>(__func__);
+  if (strip.data->transform == nullptr) {
+    strip.data->transform = MEM_new<StripTransform>(__func__);
   }
-  if (strip->data->crop == nullptr) {
-    strip->data->crop = MEM_new<StripCrop>(__func__);
+  if (strip.data->crop == nullptr) {
+    strip.data->crop = MEM_new<StripCrop>(__func__);
   }
 
-  StripCrop *c = strip->data->crop;
-  StripTransform *t = strip->data->transform;
-  int old_image_center_x = scene->r.xsch / 2;
-  int old_image_center_y = scene->r.ysch / 2;
-  int image_size_x = scene->r.xsch;
-  int image_size_y = scene->r.ysch;
+  StripCrop *c = strip.data->crop;
+  StripTransform &t = *strip.data->transform;
+  int old_image_center_x = scene.r.xsch / 2;
+  int old_image_center_y = scene.r.ysch / 2;
+  int image_size_x = scene.r.xsch;
+  int image_size_y = scene.r.ysch;
 
   /* Hard-coded legacy bit-flags which have been removed. */
   const eStripFlag use_transform_flag = eStripFlag(1 << 16);
   const eStripFlag use_crop_flag = eStripFlag(1 << 17);
 
-  const StripElem *s_elem = strip->data->stripdata;
+  const StripElem *s_elem = strip.data->stripdata;
   if (s_elem != nullptr) {
     image_size_x = s_elem->orig_width;
     image_size_y = s_elem->orig_height;
@@ -190,34 +189,34 @@ static void strip_convert_transform_crop(const Scene *scene,
   }
 
   /* Default scale. */
-  if (t->scale_x == 0.0f && t->scale_y == 0.0f) {
-    t->scale_x = 1.0f;
-    t->scale_y = 1.0f;
+  if (t.scale_x == 0.0f && t.scale_y == 0.0f) {
+    t.scale_x = 1.0f;
+    t.scale_y = 1.0f;
   }
 
   /* Clear crop if it was unused. This must happen before converting values. */
-  if ((strip->flag & use_crop_flag) == 0) {
+  if ((strip.flag & use_crop_flag) == 0) {
     c->bottom = c->top = c->left = c->right = 0;
   }
 
-  if ((strip->flag & use_transform_flag) == 0) {
-    t->xofs = t->yofs = 0;
+  if ((strip.flag & use_transform_flag) == 0) {
+    t.xofs = t.yofs = 0;
 
     /* Reverse scale to fit for strips not using offset. */
-    float project_aspect = float(scene->r.xsch) / float(scene->r.ysch);
+    float project_aspect = float(scene.r.xsch) / float(scene.r.ysch);
     float image_aspect = float(image_size_x) / float(image_size_y);
     if (project_aspect > image_aspect) {
-      t->scale_x = project_aspect / image_aspect;
+      t.scale_x = project_aspect / image_aspect;
     }
     else {
-      t->scale_y = image_aspect / project_aspect;
+      t.scale_y = image_aspect / project_aspect;
     }
   }
 
-  if ((strip->flag & use_crop_flag) != 0 && (strip->flag & use_transform_flag) == 0) {
+  if ((strip.flag & use_crop_flag) != 0 && (strip.flag & use_transform_flag) == 0) {
     /* Calculate image offset. */
-    float s_x = scene->r.xsch / image_size_x;
-    float s_y = scene->r.ysch / image_size_y;
+    float s_x = scene.r.xsch / image_size_x;
+    float s_y = scene.r.ysch / image_size_y;
     old_image_center_x += c->right * s_x - c->left * s_x;
     old_image_center_y += c->top * s_y - c->bottom * s_y;
 
@@ -225,70 +224,70 @@ static void strip_convert_transform_crop(const Scene *scene,
     int cropped_image_size_x = image_size_x - c->right - c->left;
     int cropped_image_size_y = image_size_y - c->top - c->bottom;
     c->bottom = c->top = c->left = c->right = 0;
-    t->scale_x *= float(image_size_x) / float(cropped_image_size_x);
-    t->scale_y *= float(image_size_y) / float(cropped_image_size_y);
+    t.scale_x *= float(image_size_x) / float(cropped_image_size_x);
+    t.scale_y *= float(image_size_y) / float(cropped_image_size_y);
   }
 
-  if ((strip->flag & use_transform_flag) != 0) {
+  if ((strip.flag & use_transform_flag) != 0) {
     /* Convert image offset. */
-    old_image_center_x = image_size_x / 2 - c->left + t->xofs;
-    old_image_center_y = image_size_y / 2 - c->bottom + t->yofs;
+    old_image_center_x = image_size_x / 2 - c->left + t.xofs;
+    old_image_center_y = image_size_y / 2 - c->bottom + t.yofs;
 
     /* Preserve original image size. */
-    t->scale_x = t->scale_y = std::max(float(image_size_x) / float(scene->r.xsch),
-                                       float(image_size_y) / float(scene->r.ysch));
+    t.scale_x = t.scale_y = std::max(float(image_size_x) / float(scene.r.xsch),
+                                     float(image_size_y) / float(scene.r.ysch));
 
     /* Convert crop. */
-    if ((strip->flag & use_crop_flag) != 0) {
-      c->top /= t->scale_x;
-      c->bottom /= t->scale_x;
-      c->left /= t->scale_x;
-      c->right /= t->scale_x;
+    if ((strip.flag & use_crop_flag) != 0) {
+      c->top /= t.scale_x;
+      c->bottom /= t.scale_x;
+      c->left /= t.scale_x;
+      c->right /= t.scale_x;
     }
   }
 
-  t->xofs = old_image_center_x - scene->r.xsch / 2;
-  t->yofs = old_image_center_y - scene->r.ysch / 2;
+  t.xofs = old_image_center_x - scene.r.xsch / 2;
+  t.yofs = old_image_center_y - scene.r.ysch / 2;
 
-  char name_esc[(sizeof(strip->name) - 2) * 2], *path;
-  BLI_str_escape(name_esc, strip->name + 2);
+  char name_esc[(sizeof(strip.name) - 2) * 2], *path;
+  BLI_str_escape(name_esc, strip.name + 2);
 
   path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].transform.offset_x", name_esc);
-  strip_convert_transform_animation(strip, scene, path, image_size_x, scene->r.xsch);
+  strip_convert_transform_animation(strip, scene, path, image_size_x, scene.r.xsch);
   MEM_delete(path);
   path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].transform.offset_y", name_esc);
-  strip_convert_transform_animation(strip, scene, path, image_size_y, scene->r.ysch);
+  strip_convert_transform_animation(strip, scene, path, image_size_y, scene.r.ysch);
   MEM_delete(path);
 
-  strip->flag &= ~use_transform_flag;
-  strip->flag &= ~use_crop_flag;
+  strip.flag &= ~use_transform_flag;
+  strip.flag &= ~use_crop_flag;
 }
 
-static void strip_convert_transform_crop_lb(const Scene *scene,
-                                            const ListBaseT<Strip> *lb,
+static void strip_convert_transform_crop_lb(const Scene &scene,
+                                            const ListBaseT<Strip> &lb,
                                             const eSpaceSeq_Proxy_RenderSize render_size)
 {
 
-  for (Strip &strip : *lb) {
+  for (Strip &strip : lb) {
     if (!ELEM(strip.type, STRIP_TYPE_SOUND, STRIP_TYPE_SOUND_HD)) {
-      strip_convert_transform_crop(scene, &strip, render_size);
+      strip_convert_transform_crop(scene, strip, render_size);
     }
     if (strip.type == STRIP_TYPE_META) {
-      strip_convert_transform_crop_lb(scene, &strip.seqbase, render_size);
+      strip_convert_transform_crop_lb(scene, strip.seqbase, render_size);
     }
   }
 }
 
-static void strip_convert_transform_animation_2(const Scene *scene,
+static void strip_convert_transform_animation_2(const Scene &scene,
                                                 const char *path,
                                                 const float scale_to_fit_factor)
 {
-  if (scene->adt == nullptr || scene->adt->action == nullptr) {
+  if (scene.adt == nullptr || scene.adt->action == nullptr) {
     return;
   }
 
-  FCurve *fcu = BKE_fcurve_find(&scene->adt->action->curves, path, 0);
-  if (fcu != nullptr && !BKE_fcurve_is_empty(fcu)) {
+  FCurve *fcu = BKE_fcurve_find(&scene.adt->action->curves, path, 0);
+  if (fcu != nullptr && !BKE_fcurve_is_empty(*fcu)) {
     BezTriple *bezt = fcu->bezt;
     for (int i = 0; i < fcu->totvert; i++, bezt++) {
       /* Same math as with old_image_center_*, but simplified. */
@@ -299,17 +298,17 @@ static void strip_convert_transform_animation_2(const Scene *scene,
   }
 }
 
-static void strip_convert_transform_crop_2(const Scene *scene,
-                                           Strip *strip,
+static void strip_convert_transform_crop_2(const Scene &scene,
+                                           Strip &strip,
                                            const eSpaceSeq_Proxy_RenderSize render_size)
 {
-  const StripElem *s_elem = strip->data->stripdata;
+  const StripElem *s_elem = strip.data->stripdata;
   if (s_elem == nullptr) {
     return;
   }
 
-  StripCrop *c = strip->data->crop;
-  StripTransform *t = strip->data->transform;
+  StripCrop &c = *strip.data->crop;
+  StripTransform &t = *strip.data->transform;
   int image_size_x = s_elem->orig_width;
   int image_size_y = s_elem->orig_height;
 
@@ -319,17 +318,17 @@ static void strip_convert_transform_crop_2(const Scene *scene,
   }
 
   /* Calculate scale factor, so image fits in preview area with original aspect ratio. */
-  const float scale_to_fit_factor = std::min(float(scene->r.xsch) / float(image_size_x),
-                                             float(scene->r.ysch) / float(image_size_y));
-  t->scale_x *= scale_to_fit_factor;
-  t->scale_y *= scale_to_fit_factor;
-  c->top /= scale_to_fit_factor;
-  c->bottom /= scale_to_fit_factor;
-  c->left /= scale_to_fit_factor;
-  c->right /= scale_to_fit_factor;
+  const float scale_to_fit_factor = std::min(float(scene.r.xsch) / float(image_size_x),
+                                             float(scene.r.ysch) / float(image_size_y));
+  t.scale_x *= scale_to_fit_factor;
+  t.scale_y *= scale_to_fit_factor;
+  c.top /= scale_to_fit_factor;
+  c.bottom /= scale_to_fit_factor;
+  c.left /= scale_to_fit_factor;
+  c.right /= scale_to_fit_factor;
 
-  char name_esc[(sizeof(strip->name) - 2) * 2], *path;
-  BLI_str_escape(name_esc, strip->name + 2);
+  char name_esc[(sizeof(strip.name) - 2) * 2], *path;
+  BLI_str_escape(name_esc, strip.name + 2);
   path = BLI_sprintfN("sequence_editor.sequences_all[\"%s\"].transform.scale_x", name_esc);
   strip_convert_transform_animation_2(scene, path, scale_to_fit_factor);
   MEM_delete(path);
@@ -350,24 +349,24 @@ static void strip_convert_transform_crop_2(const Scene *scene,
   MEM_delete(path);
 }
 
-static void strip_convert_transform_crop_lb_2(const Scene *scene,
-                                              const ListBaseT<Strip> *lb,
+static void strip_convert_transform_crop_lb_2(const Scene &scene,
+                                              const ListBaseT<Strip> &lb,
                                               const eSpaceSeq_Proxy_RenderSize render_size)
 {
 
-  for (Strip &strip : *lb) {
+  for (Strip &strip : lb) {
     if (!ELEM(strip.type, STRIP_TYPE_SOUND, STRIP_TYPE_SOUND_HD)) {
-      strip_convert_transform_crop_2(scene, &strip, render_size);
+      strip_convert_transform_crop_2(scene, strip, render_size);
     }
     if (strip.type == STRIP_TYPE_META) {
-      strip_convert_transform_crop_lb_2(scene, &strip.seqbase, render_size);
+      strip_convert_transform_crop_lb_2(scene, strip.seqbase, render_size);
     }
   }
 }
 
-static void seq_update_meta_disp_range(Scene *scene)
+static void seq_update_meta_disp_range(const Scene &scene)
 {
-  Editing *ed = seq::editing_get(scene);
+  Editing *ed = seq::editing_get(&scene);
 
   if (ed == nullptr) {
     return;
@@ -377,7 +376,7 @@ static void seq_update_meta_disp_range(Scene *scene)
     /* Update ms->disp_range from meta. */
     if (ms.disp_range[0] == ms.disp_range[1]) {
       ms.disp_range[0] = ms.parent_strip->left_handle();
-      ms.disp_range[1] = ms.parent_strip->right_handle(scene);
+      ms.disp_range[1] = ms.parent_strip->right_handle(&scene);
     }
 
     /* Update meta strip endpoints. */
@@ -385,38 +384,38 @@ static void seq_update_meta_disp_range(Scene *scene)
     ms.parent_strip->right_handle_set(scene, ms.disp_range[1]);
 
     /* Recalculate effects using meta strip. */
-    ListBaseT<Strip> *old_seqbasep = ms.old_strip ? &ms.old_strip->seqbase : &ed->seqbase;
-    for (Strip &strip : *old_seqbasep) {
+    ListBaseT<Strip> &old_seqbasep = *(ms.old_strip ? &ms.old_strip->seqbase : &ed->seqbase);
+    for (Strip &strip : old_seqbasep) {
       if (strip.input2) {
         strip.start = strip.startdisp = max_ii(strip.input1->startdisp, strip.input2->startdisp);
         strip.enddisp = min_ii(strip.input1->enddisp, strip.input2->enddisp);
       }
     }
 
-    MetaStack *active_ms = seq::meta_stack_active_get(ed);
-    active_ms->old_strip = ms.parent_strip;
+    MetaStack &active_ms = *seq::meta_stack_active_get(ed);
+    active_ms.old_strip = ms.parent_strip;
   }
 }
 
-static void version_node_socket_duplicate(bNodeTree *ntree,
+static void version_node_socket_duplicate(bNodeTree &ntree,
                                           const int node_type,
                                           const char *old_name,
                                           const char *new_name)
 {
   /* Duplicate a link going into the original socket. */
-  for (bNodeLink &link : ntree->links.items_mutable()) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
     if (link.tonode->type_legacy == node_type) {
-      bNode *node = link.tonode;
-      bNodeSocket *dest_socket = bke::node_find_socket(*node, SOCK_IN, UString(new_name));
+      bNode &node = *link.tonode;
+      bNodeSocket *dest_socket = bke::node_find_socket(node, SOCK_IN, UString(new_name));
       BLI_assert(dest_socket);
       if (STREQ(link.tosock->name, old_name)) {
-        bke::node_add_link(*ntree, *link.fromnode, *link.fromsock, *node, *dest_socket);
+        bke::node_add_link(ntree, *link.fromnode, *link.fromsock, node, *dest_socket);
       }
     }
   }
 
   /* Duplicate the default value from the old socket and assign it to the new socket. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy == node_type) {
       bNodeSocket *source_socket = bke::node_find_socket(node, SOCK_IN, UString(old_name));
       bNodeSocket *dest_socket = bke::node_find_socket(node, SOCK_IN, UString(new_name));
@@ -429,7 +428,7 @@ static void version_node_socket_duplicate(bNodeTree *ntree,
   }
 }
 
-void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
+void do_versions_after_linking_290(const FileData * /*fd*/, Main *bmain)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 290, 1)) {
     /* Patch old grease pencil modifiers material filter. */
@@ -437,130 +436,130 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
       for (GpencilModifierData &md : ob.greasepencil_modifiers) {
         switch (md.type) {
           case eGpencilModifierType_Array: {
-            ArrayGpencilModifierData *gpmd = reinterpret_cast<ArrayGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            ArrayGpencilModifierData &gpmd = reinterpret_cast<ArrayGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Color: {
-            ColorGpencilModifierData *gpmd = reinterpret_cast<ColorGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            ColorGpencilModifierData &gpmd = reinterpret_cast<ColorGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Hook: {
-            HookGpencilModifierData *gpmd = reinterpret_cast<HookGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            HookGpencilModifierData &gpmd = reinterpret_cast<HookGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Lattice: {
-            LatticeGpencilModifierData *gpmd = reinterpret_cast<LatticeGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            LatticeGpencilModifierData &gpmd = reinterpret_cast<LatticeGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Mirror: {
-            MirrorGpencilModifierData *gpmd = reinterpret_cast<MirrorGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            MirrorGpencilModifierData &gpmd = reinterpret_cast<MirrorGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Multiply: {
-            MultiplyGpencilModifierData *gpmd = reinterpret_cast<MultiplyGpencilModifierData *>(
-                &md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            MultiplyGpencilModifierData &gpmd = reinterpret_cast<MultiplyGpencilModifierData &>(
+                md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Noise: {
-            NoiseGpencilModifierData *gpmd = reinterpret_cast<NoiseGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            NoiseGpencilModifierData &gpmd = reinterpret_cast<NoiseGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Offset: {
-            OffsetGpencilModifierData *gpmd = reinterpret_cast<OffsetGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            OffsetGpencilModifierData &gpmd = reinterpret_cast<OffsetGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Opacity: {
-            OpacityGpencilModifierData *gpmd = reinterpret_cast<OpacityGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            OpacityGpencilModifierData &gpmd = reinterpret_cast<OpacityGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Simplify: {
-            SimplifyGpencilModifierData *gpmd = reinterpret_cast<SimplifyGpencilModifierData *>(
-                &md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            SimplifyGpencilModifierData &gpmd = reinterpret_cast<SimplifyGpencilModifierData &>(
+                md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Smooth: {
-            SmoothGpencilModifierData *gpmd = reinterpret_cast<SmoothGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            SmoothGpencilModifierData &gpmd = reinterpret_cast<SmoothGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Subdiv: {
-            SubdivGpencilModifierData *gpmd = reinterpret_cast<SubdivGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            SubdivGpencilModifierData &gpmd = reinterpret_cast<SubdivGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Texture: {
-            TextureGpencilModifierData *gpmd = reinterpret_cast<TextureGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            TextureGpencilModifierData &gpmd = reinterpret_cast<TextureGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
           case eGpencilModifierType_Thick: {
-            ThickGpencilModifierData *gpmd = reinterpret_cast<ThickGpencilModifierData *>(&md);
-            if (gpmd->materialname[0] != '\0') {
-              gpmd->material = static_cast<Material *>(
-                  BLI_findstring(&bmain->materials, gpmd->materialname, offsetof(ID, name) + 2));
-              gpmd->materialname[0] = '\0';
+            ThickGpencilModifierData &gpmd = reinterpret_cast<ThickGpencilModifierData &>(md);
+            if (gpmd.materialname[0] != '\0') {
+              gpmd.material = static_cast<Material *>(
+                  BLI_findstring(&bmain->materials, gpmd.materialname, offsetof(ID, name) + 2));
+              gpmd.materialname[0] = '\0';
             }
             break;
           }
@@ -571,19 +570,19 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
     }
 
     /* Patch first frame for old files. */
-    Scene *scene = bmain->scenes.first();
+    const Scene *scene = bmain->scenes.first();
     if (scene != nullptr) {
       for (Object &ob : bmain->objects) {
         if (ob.type != OB_GPENCIL_LEGACY) {
           continue;
         }
-        bGPdata *gpd = id_cast<bGPdata *>(ob.data);
-        for (bGPDlayer &gpl : gpd->layers) {
-          bGPDframe *gpf = gpl.frames.first();
+        bGPdata &gpd = *id_cast<bGPdata *>(ob.data);
+        for (bGPDlayer &gpl : gpd.layers) {
+          const bGPDframe *gpf = gpl.frames.first();
           if (gpf && gpf->framenum > scene->r.sfra) {
-            bGPDframe *gpf_dup = BKE_annotations_frame_duplicate(gpf, true);
-            gpf_dup->framenum = scene->r.sfra;
-            BLI_addhead(&gpl.frames, gpf_dup);
+            bGPDframe &gpf_dup = *BKE_annotations_frame_duplicate(gpf, true);
+            gpf_dup.framenum = scene->r.sfra;
+            BLI_addhead(&gpl.frames, &gpf_dup);
           }
         }
       }
@@ -592,7 +591,7 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 291, 1)) {
     for (Collection &collection : bmain->collections) {
-      if (BKE_collection_cycles_fix(bmain, &collection)) {
+      if (BKE_collection_cycles_fix(bmain, collection)) {
         printf(
             "WARNING: Cycle detected in collection '%s', fixed as best as possible.\n"
             "You may have to reconstruct your View Layers...\n",
@@ -614,7 +613,7 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
      * To play safe we move all the inputs beyond 18 to their rightful new place.
      * In case users are doing unexpected things with not-really supported keyframeable channels.
      */
-    version_node_socket_index_animdata(bmain, NTREE_SHADER, SH_NODE_BSDF_PRINCIPLED, 18, 1, 22);
+    version_node_socket_index_animdata(*bmain, NTREE_SHADER, SH_NODE_BSDF_PRINCIPLED, 18, 1, 22);
   }
 
   /* Convert all Multires displacement to Catmull-Clark subdivision limit surface. */
@@ -622,9 +621,9 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Multires) {
-          MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(&md);
-          if (mmd->simple) {
-            multires_do_versions_simple_to_catmull_clark(&ob, mmd);
+          MultiresModifierData &mmd = reinterpret_cast<MultiresModifierData &>(md);
+          if (mmd.simple) {
+            multires_do_versions_simple_to_catmull_clark(ob, mmd);
           }
         }
       }
@@ -633,11 +632,11 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 292, 2)) {
 
-    eSpaceSeq_Proxy_RenderSize render_size = get_sequencer_render_size(bmain);
+    eSpaceSeq_Proxy_RenderSize render_size = get_sequencer_render_size(*bmain);
 
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        strip_convert_transform_crop_lb(&scene, &scene.ed->seqbase, render_size);
+        strip_convert_transform_crop_lb(scene, scene.ed->seqbase, render_size);
       }
     }
   }
@@ -647,7 +646,7 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
      * Armature obdata. */
     for (Object &ob : bmain->objects) {
       if (ob.type == OB_ARMATURE) {
-        BKE_pose_rebuild(bmain, &ob, id_cast<bArmature *>(ob.data), true);
+        BKE_pose_rebuild(bmain, ob, *id_cast<bArmature *>(ob.data), true);
       }
     }
 
@@ -658,23 +657,23 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
       }
     }
 
-    eSpaceSeq_Proxy_RenderSize render_size = get_sequencer_render_size(bmain);
-    for (Scene &scene : bmain->scenes) {
+    eSpaceSeq_Proxy_RenderSize render_size = get_sequencer_render_size(*bmain);
+    for (const Scene &scene : bmain->scenes) {
       if (scene.ed != nullptr) {
-        strip_convert_transform_crop_lb_2(&scene, &scene.ed->seqbase, render_size);
+        strip_convert_transform_crop_lb_2(scene, scene.ed->seqbase, render_size);
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 16)) {
-    for (Scene &scene : bmain->scenes) {
-      seq_update_meta_disp_range(&scene);
+    for (const Scene &scene : bmain->scenes) {
+      seq_update_meta_disp_range(scene);
     }
 
     /* Add a separate socket for Grid node X and Y size. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_node_socket_duplicate(ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Size X", "Size Y");
+        version_node_socket_duplicate(*ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Size X", "Size Y");
       }
       FOREACH_NODETREE_END;
     }
@@ -697,50 +696,50 @@ void do_versions_after_linking_290(FileData * /*fd*/, Main *bmain)
    */
 }
 
-static void panels_remove_x_closed_flag_recursive(Panel *panel)
+static void panels_remove_x_closed_flag_recursive(Panel &panel)
 {
-  const bool was_closed_x = panel->flag & PNL_UNUSED_1;
-  const bool was_closed_y = panel->flag & PNL_CLOSED; /* That value was the Y closed flag. */
+  const bool was_closed_x = panel.flag & PNL_UNUSED_1;
+  const bool was_closed_y = panel.flag & PNL_CLOSED; /* That value was the Y closed flag. */
 
-  SET_FLAG_FROM_TEST(panel->flag, was_closed_x || was_closed_y, PNL_CLOSED);
+  SET_FLAG_FROM_TEST(panel.flag, was_closed_x || was_closed_y, PNL_CLOSED);
 
   /* Clear the old PNL_CLOSEDX flag. */
-  panel->flag &= ~PNL_UNUSED_1;
+  panel.flag &= ~PNL_UNUSED_1;
 
-  for (Panel &child_panel : panel->children) {
-    panels_remove_x_closed_flag_recursive(&child_panel);
+  for (Panel &child_panel : panel.children) {
+    panels_remove_x_closed_flag_recursive(child_panel);
   }
 }
 
-static void do_versions_point_attributes(CustomData *pdata)
+static void do_versions_point_attributes(CustomData &pdata)
 {
   /* Change to generic named float/float3 attributes. */
   constexpr eCustomDataType CD_LOCATION = eCustomDataType(43);
   constexpr eCustomDataType CD_RADIUS = eCustomDataType(44);
 
-  for (int i = 0; i < pdata->totlayer; i++) {
-    CustomDataLayer *layer = &pdata->layers[i];
-    if (layer->type == CD_LOCATION) {
-      STRNCPY_UTF8(layer->name, "Position");
-      layer->type = CD_PROP_FLOAT3;
+  for (int i = 0; i < pdata.totlayer; i++) {
+    CustomDataLayer &layer = pdata.layers[i];
+    if (layer.type == CD_LOCATION) {
+      STRNCPY_UTF8(layer.name, "Position");
+      layer.type = CD_PROP_FLOAT3;
     }
-    else if (layer->type == CD_RADIUS) {
-      STRNCPY_UTF8(layer->name, "Radius");
-      layer->type = CD_PROP_FLOAT;
+    else if (layer.type == CD_RADIUS) {
+      STRNCPY_UTF8(layer.name, "Radius");
+      layer.type = CD_PROP_FLOAT;
     }
   }
 }
 
-static void do_versions_point_attribute_names(CustomData *pdata)
+static void do_versions_point_attribute_names(CustomData &pdata)
 {
   /* Change from capital initial letter to lower case (#82693). */
-  for (int i = 0; i < pdata->totlayer; i++) {
-    CustomDataLayer *layer = &pdata->layers[i];
-    if (layer->type == CD_PROP_FLOAT3 && STREQ(layer->name, "Position")) {
-      STRNCPY_UTF8(layer->name, "position");
+  for (int i = 0; i < pdata.totlayer; i++) {
+    CustomDataLayer &layer = pdata.layers[i];
+    if (layer.type == CD_PROP_FLOAT3 && STREQ(layer.name, "Position")) {
+      STRNCPY_UTF8(layer.name, "position");
     }
-    else if (layer->type == CD_PROP_FLOAT && STREQ(layer->name, "Radius")) {
-      STRNCPY_UTF8(layer->name, "radius");
+    else if (layer.type == CD_PROP_FLOAT && STREQ(layer.name, "Radius")) {
+      STRNCPY_UTF8(layer.name, "radius");
     }
   }
 }
@@ -749,20 +748,20 @@ static void do_versions_point_attribute_names(CustomData *pdata)
  * change. Since 2.91 FCurves are computed slightly differently, which requires this update to keep
  * the same animation result. Previous versions scaled down overlapping handles during evaluation.
  * This function applies the old correction to the actual animation data instead. */
-static void do_versions_291_fcurve_handles_limit(FCurve *fcu)
+static void do_versions_291_fcurve_handles_limit(FCurve &fcu)
 {
   uint i = 1;
-  for (BezTriple *bezt = fcu->bezt; i < fcu->totvert; i++, bezt++) {
+  for (BezTriple *bezt = fcu.bezt; i < fcu.totvert; i++, bezt++) {
     /* Only adjust bezier key-frames. */
     if (bezt->ipo != BEZT_IPO_BEZ) {
       continue;
     }
 
-    BezTriple *nextbezt = bezt + 1;
+    BezTriple &nextbezt = bezt[1];
     const float v1[2] = {bezt->vec[1][0], bezt->vec[1][1]};
     const float v2[2] = {bezt->vec[2][0], bezt->vec[2][1]};
-    const float v3[2] = {nextbezt->vec[0][0], nextbezt->vec[0][1]};
-    const float v4[2] = {nextbezt->vec[1][0], nextbezt->vec[1][1]};
+    const float v3[2] = {nextbezt.vec[0][0], nextbezt.vec[0][1]};
+    const float v4[2] = {nextbezt.vec[1][0], nextbezt.vec[1][1]};
 
     /* If the handles have no length, no need to do any corrections. */
     if (v1[0] == v2[0] && v3[0] == v4[0]) {
@@ -789,31 +788,31 @@ static void do_versions_291_fcurve_handles_limit(FCurve *fcu)
     /* Current key-frame's right handle: */
     madd_v2_v2v2fl(bezt->vec[2], v1, delta1, -factor); /* vec[2] = v1 - factor * delta1 */
     /* Next key-frame's left handle: */
-    madd_v2_v2v2fl(nextbezt->vec[0], v4, delta2, -factor); /* vec[0] = v4 - factor * delta2 */
+    madd_v2_v2v2fl(nextbezt.vec[0], v4, delta2, -factor); /* vec[0] = v4 - factor * delta2 */
   }
 }
 
-static void version_node_join_geometry_for_multi_input_socket(bNodeTree *ntree)
+static void version_node_join_geometry_for_multi_input_socket(bNodeTree &ntree)
 {
-  for (bNodeLink &link : ntree->links.items_mutable()) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
     if (link.tonode->type_legacy == GEO_NODE_JOIN_GEOMETRY &&
         !(link.tosock->flag & SOCK_MULTI_INPUT))
     {
       link.tosock = link.tonode->inputs.first();
     }
   }
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy == GEO_NODE_JOIN_GEOMETRY) {
-      bNodeSocket *socket = node.inputs.first();
-      socket->flag |= SOCK_MULTI_INPUT;
-      socket->limit = 4095;
-      bke::node_remove_socket(*ntree, node, *socket->next);
+      bNodeSocket &socket = *node.inputs.first();
+      socket.flag |= SOCK_MULTI_INPUT;
+      socket.limit = 4095;
+      bke::node_remove_socket(ntree, node, *socket.next);
     }
   }
 }
 
 /* NOLINTNEXTLINE: readability-function-size */
-void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
+void blo_do_versions_290(FileData *fd, const Library * /*lib*/, Main *bmain)
 {
   UNUSED_VARS(fd);
 
@@ -821,7 +820,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     /* In this range, the extrude manifold could generate meshes with degenerated face. */
     for (Mesh &me : bmain->meshes) {
       const MPoly *polys = static_cast<const MPoly *>(
-          CustomData_get_layer(&me.face_data, CD_MPOLY));
+          CustomData_get_layer(me.face_data, CD_MPOLY));
       for (const int i : IndexRange(me.faces_num)) {
         if (polys[i].totloop == 2) {
           std::string message = fmt::format(
@@ -841,18 +840,18 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     {
       short id_codes[] = {ID_BR, ID_PAL};
       for (int i = 0; i < ARRAY_SIZE(id_codes); i++) {
-        ListBaseT<ID> *lb = which_libbase(bmain, id_codes[i]);
-        BKE_main_id_repair_duplicate_names_listbase(bmain, lb);
+        ListBaseT<ID> &lb = *which_libbase(bmain, id_codes[i]);
+        BKE_main_id_repair_duplicate_names_listbase(*bmain, lb);
       }
     }
 
-    if (!DNA_struct_member_exists(fd->filesdna, "SpaceImage", "float", "uv_opacity")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "SpaceImage", "float", "uv_opacity")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_IMAGE) {
-              SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-              sima->uv_opacity = 1.0f;
+              SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+              sima.uv_opacity = 1.0f;
             }
           }
         }
@@ -860,18 +859,19 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Init Grease Pencil new random curves. */
-    if (!DNA_struct_member_exists(fd->filesdna, "BrushGpencilSettings", "float", "random_hue")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "BrushGpencilSettings", "float", "random_hue")) {
       for (Brush &brush : bmain->brushes) {
         if ((brush.gpencil_settings) && (brush.gpencil_settings->curve_rand_pressure == nullptr)) {
-          brush.gpencil_settings->curve_rand_pressure = BKE_curvemapping_add(
+          brush.gpencil_settings->curve_rand_pressure = &BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
-          brush.gpencil_settings->curve_rand_strength = BKE_curvemapping_add(
+          brush.gpencil_settings->curve_rand_strength = &BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
-          brush.gpencil_settings->curve_rand_uv = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-          brush.gpencil_settings->curve_rand_hue = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-          brush.gpencil_settings->curve_rand_saturation = BKE_curvemapping_add(
+          brush.gpencil_settings->curve_rand_uv = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+          brush.gpencil_settings->curve_rand_hue = &BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
-          brush.gpencil_settings->curve_rand_value = BKE_curvemapping_add(
+          brush.gpencil_settings->curve_rand_saturation = &BKE_curvemapping_add(
+              1, 0.0f, 0.0f, 1.0f, 1.0f);
+          brush.gpencil_settings->curve_rand_value = &BKE_curvemapping_add(
               1, 0.0f, 0.0f, 1.0f, 1.0f);
         }
       }
@@ -891,20 +891,20 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Initialize parameters of the new Nishita sky model. */
-    if (!DNA_struct_member_exists(fd->filesdna, "NodeTexSky", "float", "sun_size")) {
-      FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "NodeTexSky", "float", "sun_size")) {
+      FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
         if (ntree->type == NTREE_SHADER) {
           for (bNode &node : ntree->nodes) {
             if (node.type_legacy == SH_NODE_TEX_SKY && node.storage) {
-              NodeTexSky *tex = static_cast<NodeTexSky *>(node.storage);
-              tex->sun_disc = true;
-              tex->sun_size = DEG2RADF(0.545);
-              tex->sun_elevation = M_PI_2;
-              tex->sun_rotation = 0.0f;
-              tex->altitude = 0.0f;
-              tex->air_density = 1.0f;
-              tex->aerosol_density = 1.0f;
-              tex->ozone_density = 1.0f;
+              NodeTexSky &tex = *static_cast<NodeTexSky *>(node.storage);
+              tex.sun_disc = true;
+              tex.sun_size = DEG2RADF(0.545);
+              tex.sun_elevation = M_PI_2;
+              tex.sun_rotation = 0.0f;
+              tex.altitude = 0.0f;
+              tex.air_density = 1.0f;
+              tex.aerosol_density = 1.0f;
+              tex.ozone_density = 1.0f;
             }
           }
         }
@@ -922,8 +922,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
        * Both view and render layers because conversion only happens after linking. */
       bool use_optix = false;
       bool use_denoising = false;
-      for (ViewLayer &view_layer : scene.view_layers) {
-        IDProperty *cview_layer = version_cycles_properties_from_view_layer(&view_layer);
+      for (const ViewLayer &view_layer : scene.view_layers) {
+        const IDProperty *cview_layer = version_cycles_properties_from_view_layer(view_layer);
         if (cview_layer) {
           use_denoising = use_denoising ||
                           version_cycles_property_boolean(cview_layer, "use_denoising", false);
@@ -931,8 +931,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
                       version_cycles_property_boolean(cview_layer, "use_optix_denoising", false);
         }
       }
-      for (SceneRenderLayer &render_layer : scene.r.layers) {
-        IDProperty *crender_layer = version_cycles_properties_from_render_layer(&render_layer);
+      for (const SceneRenderLayer &render_layer : scene.r.layers) {
+        const IDProperty *crender_layer = version_cycles_properties_from_render_layer(
+            render_layer);
         if (crender_layer) {
           use_denoising = use_denoising ||
                           version_cycles_property_boolean(crender_layer, "use_denoising", false);
@@ -963,14 +964,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       /* Enable denoising in all view layer if there was no denoising before,
        * so that enabling the scene settings auto enables it for all view layers. */
       if (!use_denoising) {
-        for (ViewLayer &view_layer : scene.view_layers) {
-          IDProperty *cview_layer = version_cycles_properties_from_view_layer(&view_layer);
+        for (const ViewLayer &view_layer : scene.view_layers) {
+          IDProperty *cview_layer = version_cycles_properties_from_view_layer(view_layer);
           if (cview_layer) {
             version_cycles_property_boolean_set(cview_layer, "use_denoising", true);
           }
         }
-        for (SceneRenderLayer &render_layer : scene.r.layers) {
-          IDProperty *crender_layer = version_cycles_properties_from_render_layer(&render_layer);
+        for (const SceneRenderLayer &render_layer : scene.r.layers) {
+          IDProperty *crender_layer = version_cycles_properties_from_render_layer(render_layer);
           if (crender_layer) {
             version_cycles_property_boolean_set(crender_layer, "use_denoising", true);
           }
@@ -981,7 +982,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 290, 6)) {
     /* Transition to saving expansion for all of a modifier's sub-panels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "ModifierData", "short", "ui_expand_flag")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "ModifierData", "short", "ui_expand_flag")) {
       for (Object &object : bmain->objects) {
         for (ModifierData &md : object.modifiers) {
           if (md.mode & eModifierMode_Expanded_DEPRECATED) {
@@ -995,7 +996,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* EEVEE Motion blur new parameters. */
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "float", "motion_blur_depth_scale"))
+    if (!DNA_struct_member_exists(*fd->filesdna, "SceneEEVEE", "float", "motion_blur_depth_scale"))
     {
       for (Scene &scene : bmain->scenes) {
         scene.eevee.motion_blur_depth_scale = 100.0f;
@@ -1003,14 +1004,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       }
     }
 
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "int", "motion_blur_steps")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "SceneEEVEE", "int", "motion_blur_steps")) {
       for (Scene &scene : bmain->scenes) {
         scene.eevee.motion_blur_steps = 1;
       }
     }
 
     /* Transition to saving expansion for all of a constraint's sub-panels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "bConstraint", "short", "ui_expand_flag")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "bConstraint", "short", "ui_expand_flag")) {
       for (Object &object : bmain->objects) {
         for (bConstraint &con : object.constraints) {
           if (con.flag & CONSTRAINT_EXPAND_DEPRECATED) {
@@ -1024,7 +1025,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Transition to saving expansion for all of grease pencil modifier's sub-panels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "GpencilModifierData", "short", "ui_expand_flag"))
+    if (!DNA_struct_member_exists(*fd->filesdna, "GpencilModifierData", "short", "ui_expand_flag"))
     {
       for (Object &object : bmain->objects) {
         for (GpencilModifierData &md : object.greasepencil_modifiers) {
@@ -1039,7 +1040,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Transition to saving expansion for all of an effect's sub-panels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "ShaderFxData", "short", "ui_expand_flag")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "ShaderFxData", "short", "ui_expand_flag")) {
       for (Object &object : bmain->objects) {
         for (ShaderFxData &fx : object.shader_fx) {
           if (fx.mode & eShaderFxMode_Expanded_DEPRECATED) {
@@ -1053,14 +1054,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Refactor bevel profile type to use an enum. */
-    if (!DNA_struct_member_exists(fd->filesdna, "BevelModifierData", "short", "profile_type")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "BevelModifierData", "short", "profile_type")) {
       for (Object &object : bmain->objects) {
         for (ModifierData &md : object.modifiers) {
           if (md.type == eModifierType_Bevel) {
-            BevelModifierData *bmd = reinterpret_cast<BevelModifierData *>(&md);
-            bool use_custom_profile = bmd->flags & MOD_BEVEL_CUSTOM_PROFILE_DEPRECATED;
-            bmd->profile_type = use_custom_profile ? MOD_BEVEL_PROFILE_CUSTOM :
-                                                     MOD_BEVEL_PROFILE_SUPERELLIPSE;
+            BevelModifierData &bmd = reinterpret_cast<BevelModifierData &>(md);
+            bool use_custom_profile = bmd.flags & MOD_BEVEL_CUSTOM_PROFILE_DEPRECATED;
+            bmd.profile_type = use_custom_profile ? MOD_BEVEL_PROFILE_CUSTOM :
+                                                    MOD_BEVEL_PROFILE_SUPERELLIPSE;
           }
         }
       }
@@ -1070,9 +1071,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &object : bmain->objects) {
       for (ModifierData &md : object.modifiers) {
         if (md.type == eModifierType_Ocean) {
-          OceanModifierData *omd = reinterpret_cast<OceanModifierData *>(&md);
-          omd->wave_alignment *= 0.1f;
-          omd->sharpen_peak_jonswap *= 0.1f;
+          OceanModifierData &omd = reinterpret_cast<OceanModifierData &>(md);
+          omd.wave_alignment *= 0.1f;
+          omd.sharpen_peak_jonswap *= 0.1f;
         }
       }
     }
@@ -1081,14 +1082,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 291, 1)) {
 
     /* Initialize additional parameter of the Nishita sky model and change altitude unit. */
-    if (!DNA_struct_member_exists(fd->filesdna, "NodeTexSky", "float", "sun_intensity")) {
-      FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "NodeTexSky", "float", "sun_intensity")) {
+      FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
         if (ntree->type == NTREE_SHADER) {
           for (bNode &node : ntree->nodes) {
             if (node.type_legacy == SH_NODE_TEX_SKY && node.storage) {
-              NodeTexSky *tex = static_cast<NodeTexSky *>(node.storage);
-              tex->sun_intensity = 1.0f;
-              tex->altitude *= 0.001f;
+              NodeTexSky &tex = *static_cast<NodeTexSky *>(node.storage);
+              tex.sun_intensity = 1.0f;
+              tex.altitude *= 0.001f;
             }
           }
         }
@@ -1097,14 +1098,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Refactor bevel affect type to use an enum. */
-    if (!DNA_struct_member_exists(fd->filesdna, "BevelModifierData", "char", "affect_type")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "BevelModifierData", "char", "affect_type")) {
       for (Object &object : bmain->objects) {
         for (ModifierData &md : object.modifiers) {
           if (md.type == eModifierType_Bevel) {
-            BevelModifierData *bmd = reinterpret_cast<BevelModifierData *>(&md);
-            const bool use_vertex_bevel = bmd->flags & MOD_BEVEL_VERT_DEPRECATED;
-            bmd->affect_type = use_vertex_bevel ? MOD_BEVEL_AFFECT_VERTICES :
-                                                  MOD_BEVEL_AFFECT_EDGES;
+            BevelModifierData &bmd = reinterpret_cast<BevelModifierData &>(md);
+            const bool use_vertex_bevel = bmd.flags & MOD_BEVEL_VERT_DEPRECATED;
+            bmd.affect_type = use_vertex_bevel ? MOD_BEVEL_AFFECT_VERTICES :
+                                                 MOD_BEVEL_AFFECT_EDGES;
           }
         }
       }
@@ -1112,32 +1113,33 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* Initialize additional velocity parameter for #CacheFile's. */
     if (!DNA_struct_member_exists(
-            fd->filesdna, "MeshSeqCacheModifierData", "float", "velocity_scale"))
+            *fd->filesdna, "MeshSeqCacheModifierData", "float", "velocity_scale"))
     {
       for (Object &object : bmain->objects) {
         for (ModifierData &md : object.modifiers) {
           if (md.type == eModifierType_MeshSequenceCache) {
-            MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(&md);
-            mcmd->velocity_scale = 1.0f;
+            MeshSeqCacheModifierData &mcmd = reinterpret_cast<MeshSeqCacheModifierData &>(md);
+            mcmd.velocity_scale = 1.0f;
           }
         }
       }
     }
 
-    if (!DNA_struct_member_exists(fd->filesdna, "CacheFile", "char", "velocity_unit")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "CacheFile", "char", "velocity_unit")) {
       for (CacheFile &cache_file : bmain->cachefiles) {
         STRNCPY_UTF8(cache_file.velocity_name, ".velocities");
         cache_file.velocity_unit = CACHEFILE_VELOCITY_UNIT_SECOND;
       }
     }
 
-    if (!DNA_struct_member_exists(fd->filesdna, "OceanModifierData", "int", "viewport_resolution"))
+    if (!DNA_struct_member_exists(
+            *fd->filesdna, "OceanModifierData", "int", "viewport_resolution"))
     {
       for (Object &object : bmain->objects) {
         for (ModifierData &md : object.modifiers) {
           if (md.type == eModifierType_Ocean) {
-            OceanModifierData *omd = reinterpret_cast<OceanModifierData *>(&md);
-            omd->viewport_resolution = omd->resolution;
+            OceanModifierData &omd = reinterpret_cast<OceanModifierData &>(md);
+            omd.viewport_resolution = omd.resolution;
           }
         }
       }
@@ -1148,7 +1150,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (ARegion &region : area.regionbase) {
           for (Panel &panel : region.panels) {
-            panels_remove_x_closed_flag_recursive(&panel);
+            panels_remove_x_closed_flag_recursive(panel);
           }
         }
       }
@@ -1174,7 +1176,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* PointCloud attributes. */
     for (PointCloud &pointcloud : bmain->pointclouds) {
-      do_versions_point_attributes(&pointcloud.pdata_legacy);
+      do_versions_point_attributes(pointcloud.pdata_legacy);
     }
 
     /* Show outliner mode column by default. */
@@ -1182,9 +1184,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
 
-            space_outliner->flag |= SO_MODE_COLUMN;
+            space_outliner.flag |= SO_MODE_COLUMN;
           }
         }
       }
@@ -1194,9 +1196,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &object : bmain->objects) {
       for (ModifierData &md : object.modifiers) {
         if (md.type == eModifierType_Boolean) {
-          BooleanModifierData *bmd = reinterpret_cast<BooleanModifierData *>(&md);
-          bmd->solver = eBooleanModifierSolver_Float;
-          bmd->flag = eBooleanModifierFlag_Object;
+          BooleanModifierData &bmd = reinterpret_cast<BooleanModifierData &>(md);
+          bmd.solver = eBooleanModifierSolver_Float;
+          bmd.flag = eBooleanModifierFlag_Object;
         }
       }
     }
@@ -1210,7 +1212,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
         if (fcu.totvert < 2 || fcu.bezt == nullptr) {
           continue;
         }
-        do_versions_291_fcurve_handles_limit(&fcu);
+        do_versions_291_fcurve_handles_limit(fcu);
       }
     }
 
@@ -1226,7 +1228,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Add custom profile and bevel mode to curve bevels. */
-    if (!DNA_struct_member_exists(fd->filesdna, "Curve", "char", "bevel_mode")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Curve", "char", "bevel_mode")) {
       for (Curve &curve : bmain->curves) {
         if (curve.bevobj != nullptr) {
           curve.bevel_mode = CU_BEV_MODE_OBJECT;
@@ -1241,16 +1243,16 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Fluid) {
-          FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
-          if (fmd->domain != nullptr) {
-            if (!fmd->domain->coba_field && fmd->domain->type == FLUID_DOMAIN_TYPE_LIQUID) {
-              fmd->domain->coba_field = FLUID_DOMAIN_FIELD_PHI;
+          FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
+          if (fmd.domain != nullptr) {
+            if (!fmd.domain->coba_field && fmd.domain->type == FLUID_DOMAIN_TYPE_LIQUID) {
+              fmd.domain->coba_field = FLUID_DOMAIN_FIELD_PHI;
             }
-            fmd->domain->grid_scale = 1.0;
-            fmd->domain->gridlines_upper_bound = 1.0;
-            fmd->domain->vector_scale_with_magnitude = true;
+            fmd.domain->grid_scale = 1.0;
+            fmd.domain->gridlines_upper_bound = 1.0;
+            fmd.domain->vector_scale_with_magnitude = true;
             const float grid_lines[4] = {1.0, 0.0, 0.0, 1.0};
-            copy_v4_v4(fmd->domain->gridlines_range_color, grid_lines);
+            copy_v4_v4(fmd.domain->gridlines_range_color, grid_lines);
           }
         }
       }
@@ -1259,14 +1261,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 291, 6)) {
     /* Darken Inactive Overlay. */
-    if (!DNA_struct_member_exists(fd->filesdna, "View3DOverlay", "float", "fade_alpha")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "View3DOverlay", "float", "fade_alpha")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              v3d->overlay.fade_alpha = 0.40f;
-              v3d->overlay.flag |= V3D_OVERLAY_FADE_INACTIVE;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              v3d.overlay.fade_alpha = 0.40f;
+              v3d.overlay.flag |= V3D_OVERLAY_FADE_INACTIVE;
             }
           }
         }
@@ -1274,7 +1276,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Unify symmetry as a mesh property. */
-    if (!DNA_struct_member_exists(fd->filesdna, "Mesh", "char", "symmetry")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Mesh", "char", "symmetry")) {
       for (Mesh &mesh : bmain->meshes) {
         /* The previous flags used to store mesh symmetry in edit-mode match the new ones that are
          * used in #Mesh.symmetry. */
@@ -1290,8 +1292,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
           continue;
         }
 
-        MeshSeqCacheModifierData *data = reinterpret_cast<MeshSeqCacheModifierData *>(&md);
-        data->read_flag |= MOD_MESHSEQ_INTERPOLATE_VERTICES;
+        MeshSeqCacheModifierData &data = reinterpret_cast<MeshSeqCacheModifierData &>(md);
+        data.read_flag |= MOD_MESHSEQ_INTERPOLATE_VERTICES;
       }
     }
   }
@@ -1303,14 +1305,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 291, 8)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "WorkSpaceDataRelation", "int", "parentid")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "WorkSpaceDataRelation", "int", "parentid")) {
       for (WorkSpace &workspace : bmain->workspaces) {
         for (WorkSpaceDataRelation &relation : workspace.hook_layout_relations.items_mutable()) {
           relation.parent = blo_read_get_new_globaldata_address(fd, relation.parent);
           BLI_assert(relation.parentid == 0);
           if (relation.parent != nullptr) {
-            for (wmWindowManager &wm : bmain->wm) {
-              wmWindow *win = static_cast<wmWindow *>(
+            for (const wmWindowManager &wm : bmain->wm) {
+              const wmWindow *win = static_cast<wmWindow *>(
                   BLI_findptr(&wm.windows, relation.parent, offsetof(wmWindow, workspace_hook)));
               if (win != nullptr) {
                 relation.parentid = win->winid;
@@ -1331,13 +1333,13 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* UV/Image show overlay option. */
-    if (!DNA_struct_exists(fd->filesdna, "SpaceImageOverlay")) {
+    if (!DNA_struct_exists(*fd->filesdna, "SpaceImageOverlay")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &space : area.spacedata) {
             if (space.spacetype == SPACE_IMAGE) {
-              SpaceImage *sima = reinterpret_cast<SpaceImage *>(&space);
-              sima->overlay.flag = SI_OVERLAY_SHOW_OVERLAYS;
+              SpaceImage &sima = reinterpret_cast<SpaceImage &>(space);
+              sima.overlay.flag = SI_OVERLAY_SHOW_OVERLAYS;
             }
           }
         }
@@ -1359,8 +1361,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_IMAGE: {
-              SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-              sima->flag &= ~SI_FLAG_UNUSED_20;
+              SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+              sima.flag &= ~SI_FLAG_UNUSED_20;
               break;
             }
           }
@@ -1369,14 +1371,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     if (!DNA_struct_member_exists(
-            fd->filesdna, "FluidModifierData", "float", "fractions_distance"))
+            *fd->filesdna, "FluidModifierData", "float", "fractions_distance"))
     {
       for (Object &ob : bmain->objects) {
         for (ModifierData &md : ob.modifiers) {
           if (md.type == eModifierType_Fluid) {
-            FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
-            if (fmd->domain) {
-              fmd->domain->fractions_distance = 0.5;
+            FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
+            if (fmd.domain) {
+              fmd.domain->fractions_distance = 0.5;
             }
           }
         }
@@ -1389,39 +1391,39 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       const int LEGACY_REFINE_RADIAL_DISTORTION_K1 = (1 << 2);
 
       for (MovieClip &clip : bmain->movieclips) {
-        MovieTracking *tracking = &clip.tracking;
-        MovieTrackingSettings *settings = &tracking->settings;
+        MovieTracking &tracking = clip.tracking;
+        MovieTrackingSettings &settings = tracking.settings;
         TrackingRefineCameraFlag new_refine_camera_intrinsics = REFINE_NO_INTRINSICS;
 
-        if (settings->refine_camera_intrinsics & REFINE_FOCAL_LENGTH) {
+        if (settings.refine_camera_intrinsics & REFINE_FOCAL_LENGTH) {
           new_refine_camera_intrinsics |= REFINE_FOCAL_LENGTH;
         }
 
-        if (settings->refine_camera_intrinsics & REFINE_PRINCIPAL_POINT) {
+        if (settings.refine_camera_intrinsics & REFINE_PRINCIPAL_POINT) {
           new_refine_camera_intrinsics |= REFINE_PRINCIPAL_POINT;
         }
 
         /* The end goal is to enable radial distortion refinement if either K1 or K2 were set for
          * refinement. It is enough to only check for L1 it was not possible to refine K2 without
          * K1. */
-        if (settings->refine_camera_intrinsics & LEGACY_REFINE_RADIAL_DISTORTION_K1) {
+        if (settings.refine_camera_intrinsics & LEGACY_REFINE_RADIAL_DISTORTION_K1) {
           new_refine_camera_intrinsics |= REFINE_RADIAL_DISTORTION;
         }
 
-        settings->refine_camera_intrinsics = new_refine_camera_intrinsics;
+        settings.refine_camera_intrinsics = new_refine_camera_intrinsics;
       }
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 292, 5)) {
     /* Initialize the opacity of the overlay wireframe */
-    if (!DNA_struct_member_exists(fd->filesdna, "View3DOverlay", "float", "wireframe_opacity")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "View3DOverlay", "float", "wireframe_opacity")) {
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              v3d->overlay.wireframe_opacity = 1.0f;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              v3d.overlay.wireframe_opacity = 1.0f;
             }
           }
         }
@@ -1433,10 +1435,10 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            if (space_outliner->filter_state == SO_FILTER_OB_HIDDEN) {
-              space_outliner->filter_state = SO_FILTER_OB_VISIBLE;
-              space_outliner->filter |= SO_FILTER_OB_STATE_INVERSE;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            if (space_outliner.filter_state == SO_FILTER_OB_HIDDEN) {
+              space_outliner.filter_state = SO_FILTER_OB_VISIBLE;
+              space_outliner.filter |= SO_FILTER_OB_STATE_INVERSE;
             }
           }
         }
@@ -1446,11 +1448,11 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_WeightVGProximity) {
-          WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(
-              &md);
-          if (wmd->cmap_curve == nullptr) {
-            wmd->cmap_curve = BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
-            BKE_curvemapping_init(wmd->cmap_curve);
+          WeightVGProximityModifierData &wmd = reinterpret_cast<WeightVGProximityModifierData &>(
+              md);
+          if (wmd.cmap_curve == nullptr) {
+            wmd.cmap_curve = &BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
+            BKE_curvemapping_init(wmd.cmap_curve);
           }
         }
       }
@@ -1458,11 +1460,11 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* PointCloud attributes names. */
     for (PointCloud &pointcloud : bmain->pointclouds) {
-      do_versions_point_attribute_names(&pointcloud.pdata_legacy);
+      do_versions_point_attribute_names(pointcloud.pdata_legacy);
     }
 
     /* Cryptomatte render pass */
-    if (!DNA_struct_member_exists(fd->filesdna, "ViewLayer", "short", "cryptomatte_levels")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "ViewLayer", "short", "cryptomatte_levels")) {
       for (Scene &scene : bmain->scenes) {
         for (ViewLayer &view_layer : scene.view_layers) {
           view_layer.cryptomatte_levels = 6;
@@ -1477,11 +1479,11 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Nodes) {
-          NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-          IDProperty *nmd_properties = nmd->settings_legacy.properties;
+          NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+          IDProperty &nmd_properties = *nmd.settings_legacy.properties;
 
-          BLI_assert(nmd_properties->type == IDP_GROUP);
-          for (IDProperty &nmd_socket_idprop : nmd_properties->data.group) {
+          BLI_assert(nmd_properties.type == IDP_GROUP);
+          for (IDProperty &nmd_socket_idprop : nmd_properties.data.group) {
             nmd_socket_idprop.flag |= IDP_FLAG_OVERRIDABLE_LIBRARY;
           }
         }
@@ -1511,18 +1513,18 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Convert `NodeCryptomatte->storage->matte_id` to `NodeCryptomatte->storage->entries` */
-    if (!DNA_struct_exists(fd->filesdna, "CryptomatteEntry")) {
+    if (!DNA_struct_exists(*fd->filesdna, "CryptomatteEntry")) {
       for (Scene &scene : bmain->scenes) {
         if (scene.nodetree) {
           for (bNode &node : scene.nodetree->nodes) {
             if (node.type_legacy == CMP_NODE_CRYPTOMATTE_LEGACY) {
               if (version_node_ensure_storage_or_invalidate(node)) {
-                NodeCryptomatte *storage = static_cast<NodeCryptomatte *>(node.storage);
-                char *matte_id = storage->matte_id;
-                if ((matte_id == nullptr) || (storage->matte_id[0] == '\0')) {
+                NodeCryptomatte &storage = *static_cast<NodeCryptomatte *>(node.storage);
+                const char *matte_id = storage.matte_id;
+                if ((matte_id == nullptr) || (storage.matte_id[0] == '\0')) {
                   continue;
                 }
-                BKE_cryptomatte_matte_id_to_entries(storage, storage->matte_id);
+                BKE_cryptomatte_matte_id_to_entries(storage, storage.matte_id);
               }
             }
           }
@@ -1535,11 +1537,11 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SEQ) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->flag |= SEQ_SHOW_OVERLAY;
-            sseq->timeline_overlay.flag |= SEQ_TIMELINE_SHOW_STRIP_NAME |
-                                           SEQ_TIMELINE_SHOW_STRIP_SOURCE |
-                                           SEQ_TIMELINE_SHOW_STRIP_DURATION;
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.flag |= SEQ_SHOW_OVERLAY;
+            sseq.timeline_overlay.flag |= SEQ_TIMELINE_SHOW_STRIP_NAME |
+                                          SEQ_TIMELINE_SHOW_STRIP_SOURCE |
+                                          SEQ_TIMELINE_SHOW_STRIP_DURATION;
           }
         }
       }
@@ -1557,7 +1559,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
     for (Scene &scene : bmain->scenes) {
       if (scene.toolsettings->sequencer_tool_settings == nullptr) {
-        scene.toolsettings->sequencer_tool_settings = seq::tool_settings_init();
+        scene.toolsettings->sequencer_tool_settings = &seq::tool_settings_init();
       }
     }
   }
@@ -1568,21 +1570,22 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_PROPERTIES) {
-            SpaceProperties *space_properties = reinterpret_cast<SpaceProperties *>(&space);
-            space_properties->outliner_sync = PROPERTIES_SYNC_AUTO;
+            SpaceProperties &space_properties = reinterpret_cast<SpaceProperties &>(space);
+            space_properties.outliner_sync = PROPERTIES_SYNC_AUTO;
           }
         }
       }
     }
 
     /* Ensure that new viscosity strength field is initialized correctly. */
-    if (!DNA_struct_member_exists(fd->filesdna, "FluidModifierData", "float", "viscosity_value")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "FluidModifierData", "float", "viscosity_value"))
+    {
       for (Object &ob : bmain->objects) {
         for (ModifierData &md : ob.modifiers) {
           if (md.type == eModifierType_Fluid) {
-            FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
-            if (fmd->domain != nullptr) {
-              fmd->domain->viscosity_value = 0.05;
+            FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
+            if (fmd.domain != nullptr) {
+              fmd.domain->viscosity_value = 0.05;
             }
           }
         }
@@ -1591,8 +1594,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 292, 10)) {
-    if (!DNA_struct_exists(fd->filesdna, "NodeSetAlpha")) {
-      FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    if (!DNA_struct_exists(*fd->filesdna, "NodeSetAlpha")) {
+      FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
         if (ntree->type != NTREE_COMPOSIT) {
           continue;
         }
@@ -1600,15 +1603,15 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
           if (node.type_legacy != CMP_NODE_SETALPHA) {
             continue;
           }
-          NodeSetAlpha *storage = MEM_new<NodeSetAlpha>("NodeSetAlpha");
-          storage->mode = CMP_NODE_SETALPHA_MODE_REPLACE_ALPHA;
-          node.storage = storage;
+          NodeSetAlpha &storage = *MEM_new<NodeSetAlpha>("NodeSetAlpha");
+          storage.mode = CMP_NODE_SETALPHA_MODE_REPLACE_ALPHA;
+          node.storage = &storage;
         }
       }
       FOREACH_NODETREE_END;
     }
 
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed == nullptr) {
         continue;
@@ -1620,14 +1623,14 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   /* Enable "Save as Render" option for file output node by default (apply view transform to image
    * on save) */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 292, 11)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_COMPOSIT) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == CMP_NODE_OUTPUT_FILE) {
             for (bNodeSocket &sock : node.inputs) {
-              NodeImageMultiFileSocket *simf = static_cast<NodeImageMultiFileSocket *>(
+              NodeImageMultiFileSocket &simf = *static_cast<NodeImageMultiFileSocket *>(
                   sock.storage);
-              simf->save_as_render = true;
+              simf.save_as_render = true;
             }
           }
         }
@@ -1637,23 +1640,23 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 1)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_node_socket_name(ntree, GEO_NODE_MESH_BOOLEAN, "Geometry A", "Geometry 1");
-        version_node_socket_name(ntree, GEO_NODE_MESH_BOOLEAN, "Geometry B", "Geometry 2");
+        version_node_socket_name(*ntree, GEO_NODE_MESH_BOOLEAN, "Geometry A", "Geometry 1");
+        version_node_socket_name(*ntree, GEO_NODE_MESH_BOOLEAN, "Geometry B", "Geometry 2");
       }
     }
     FOREACH_NODETREE_END;
 
     /* Init grease pencil default curve resolution. */
-    if (!DNA_struct_member_exists(fd->filesdna, "bGPdata", "int", "curve_edit_resolution")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "bGPdata", "int", "curve_edit_resolution")) {
       for (bGPdata &gpd : bmain->gpencils) {
         gpd.curve_edit_resolution = GP_DEFAULT_CURVE_RESOLUTION;
         gpd.flag |= GP_DATA_CURVE_ADAPTIVE_RESOLUTION;
       }
     }
     /* Init grease pencil curve editing error threshold. */
-    if (!DNA_struct_member_exists(fd->filesdna, "bGPdata", "float", "curve_edit_threshold")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "bGPdata", "float", "curve_edit_threshold")) {
       for (bGPdata &gpd : bmain->gpencils) {
         gpd.curve_edit_threshold = GP_DEFAULT_CURVE_ERROR;
         gpd.curve_edit_corner_angle = GP_DEFAULT_CURVE_EDIT_CORNER_ANGLE;
@@ -1664,15 +1667,15 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 292, 14) ||
       ((bmain->versionfile == 293) && !MAIN_VERSION_FILE_ATLEAST(bmain, 293, 1)))
   {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type != NTREE_GEOMETRY) {
         continue;
       }
       for (bNode &node : ntree->nodes) {
         if (node.type_legacy == GEO_NODE_OBJECT_INFO && node.storage == nullptr) {
-          NodeGeometryObjectInfo *data = MEM_new<NodeGeometryObjectInfo>(__func__);
-          data->transform_space = GEO_NODE_TRANSFORM_SPACE_RELATIVE;
-          node.storage = data;
+          NodeGeometryObjectInfo &data = *MEM_new<NodeGeometryObjectInfo>(__func__);
+          data.transform_space = GEO_NODE_TRANSFORM_SPACE_RELATIVE;
+          node.storage = &data;
         }
       }
     }
@@ -1681,7 +1684,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 1)) {
     /* Grease pencil layer transform matrix. */
-    if (!DNA_struct_member_exists(fd->filesdna, "bGPDlayer", "float", "location[0]")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "bGPDlayer", "float", "location[0]")) {
       for (bGPdata &gpd : bmain->gpencils) {
         for (bGPDlayer &gpl : gpd.layers) {
           zero_v3(gpl.location);
@@ -1702,13 +1705,13 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 5)) {
     /* Change Nishita sky model Altitude unit. */
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_SHADER) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == SH_NODE_TEX_SKY && node.storage) {
             if (version_node_ensure_storage_or_invalidate(node)) {
-              NodeTexSky *tex = static_cast<NodeTexSky *>(node.storage);
-              tex->altitude *= 1000.0f;
+              NodeTexSky &tex = *static_cast<NodeTexSky *>(node.storage);
+              tex.altitude *= 1000.0f;
             }
           }
         }
@@ -1723,8 +1726,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &space : area.spacedata) {
           /* Enable Outliner render visibility column. */
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            space_outliner->show_restrict_flags |= SO_RESTRICT_RENDER;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            space_outliner.show_restrict_flags |= SO_RESTRICT_RENDER;
           }
         }
       }
@@ -1732,16 +1735,16 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 7)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_node_join_geometry_for_multi_input_socket(ntree);
+        version_node_join_geometry_for_multi_input_socket(*ntree);
       }
     }
     FOREACH_NODETREE_END;
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 9)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "SceneEEVEE", "float", "bokeh_overblur")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "SceneEEVEE", "float", "bokeh_overblur")) {
       for (Scene &scene : bmain->scenes) {
         scene.eevee.bokeh_neighbor_max = 10.0f;
         scene.eevee.bokeh_overblur = 5.0f;
@@ -1749,7 +1752,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Add sub-panels for FModifiers, which requires a field to store expansion. */
-    if (!DNA_struct_member_exists(fd->filesdna, "FModifier", "short", "ui_expand_flag")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "FModifier", "short", "ui_expand_flag")) {
       for (bAction &act : bmain->actions) {
         for (FCurve &fcu : act.curves) {
           for (FModifier &fcm : fcu.modifiers) {
@@ -1791,17 +1794,17 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_SEQ: {
-              SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-              if (ELEM(sseq->render_size,
+              SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+              if (ELEM(sseq.render_size,
                        SEQ_RENDER_SIZE_PROXY_100,
                        SEQ_RENDER_SIZE_PROXY_75,
                        SEQ_RENDER_SIZE_PROXY_50,
                        SEQ_RENDER_SIZE_PROXY_25))
               {
-                sseq->flag |= SEQ_USE_PROXIES;
+                sseq.flag |= SEQ_USE_PROXIES;
               }
-              if (sseq->render_size == SEQ_RENDER_SIZE_FULL_DEPRECATED) {
-                sseq->render_size = SEQ_RENDER_SIZE_PROXY_100;
+              if (sseq.render_size == SEQ_RENDER_SIZE_FULL_DEPRECATED) {
+                sseq.render_size = SEQ_RENDER_SIZE_PROXY_100;
               }
             }
           }
@@ -1813,8 +1816,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_SPREADSHEET) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
             ARegion *new_footer = do_versions_add_region_if_not_found(
                 regionbase, RGN_TYPE_FOOTER, "footer for spreadsheet", RGN_TYPE_HEADER);
             if (new_footer != nullptr) {
@@ -1840,7 +1843,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 14)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "Light", "float", "diff_fac")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Light", "float", "diff_fac")) {
       for (Light &light : bmain->lights) {
         light.diff_fac = 1.0f;
         light.volume_fac = 1.0f;
@@ -1861,9 +1864,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 16)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_GEOMETRY) {
-        version_node_socket_name(ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Size", "Size X");
+        version_node_socket_name(*ntree, GEO_NODE_MESH_PRIMITIVE_GRID, "Size", "Size X");
       }
       FOREACH_NODETREE_END;
     }
@@ -1871,10 +1874,10 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     /* The CU_2D flag has been removed. */
     for (Curve &cu : bmain->curves) {
 #define CU_2D (1 << 3)
-      ListBaseT<Nurb> *nurbs = BKE_curve_nurbs_get(&cu);
+      ListBaseT<Nurb> &nurbs = *BKE_curve_nurbs_get(cu);
       bool is_2d = true;
 
-      for (Nurb &nu : *nurbs) {
+      for (Nurb &nu : nurbs) {
         if (nu.flag & CU_2D) {
           nu.flag &= ~eNurbFlag(CU_2D);
         }
@@ -1890,7 +1893,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 293, 18)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "bArmature", "float", "axes_position")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "bArmature", "float", "axes_position")) {
       /* Convert the axes draw position to its old default (tip of bone). */
       for (bArmature &arm : bmain->armatures) {
         arm.axes_position = 1.0;
@@ -1898,7 +1901,7 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     /* Initialize the spread parameter for area lights. */
-    if (!DNA_struct_member_exists(fd->filesdna, "Light", "float", "area_spread")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Light", "float", "area_spread")) {
       for (Light &la : bmain->lights) {
         la.area_spread = DEG2RADF(180.0f);
       }
@@ -1908,8 +1911,8 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_NODE) {
-            SpaceNode *snode = reinterpret_cast<SpaceNode *>(&sl);
-            for (bNodeTreePath &path : snode->treepath) {
+            SpaceNode &snode = reinterpret_cast<SpaceNode &>(sl);
+            for (bNodeTreePath &path : snode.treepath) {
               STRNCPY_UTF8(path.display_name, path.node_name);
             }
           }
@@ -1923,9 +1926,9 @@ void blo_do_versions_290(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Mirror) {
-          MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(&md);
+          MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
           /* This was the previous hard-coded value. */
-          mmd->bisect_threshold = 0.001f;
+          mmd.bisect_threshold = 0.001f;
         }
       }
     }

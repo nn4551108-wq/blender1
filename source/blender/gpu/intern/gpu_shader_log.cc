@@ -44,7 +44,7 @@ void Shader::print_log(Span<StringRefNull> sources,
                        const char *log,
                        const char *stage,
                        const bool error,
-                       GPULogParser *parser)
+                       const GPULogParser &parser)
 {
   const char line_prefix[] = "      | ";
   char err_col[] = "\033[31;1m";
@@ -54,7 +54,7 @@ void Shader::print_log(Span<StringRefNull> sources,
   std::string sources_combined = fmt::to_string(fmt::join(sources, ""));
   DynStr *dynstr = BLI_dynstr_new();
 
-  if (!CLG_color_support_get(&LOG)) {
+  if (!CLG_color_support_get(LOG)) {
     err_col[0] = warn_col[0] = info_col[0] = reset_col[0] = '\0';
   }
 
@@ -109,7 +109,7 @@ void Shader::print_log(Span<StringRefNull> sources,
     }
 
     GPULogItem log_item;
-    log_line = parser->parse_line(sources_combined.c_str(), log_line, log_item);
+    log_line = parser.parse_line(sources_combined.c_str(), log_line, log_item);
 
     /* Empty line, skip. */
     if ((log_item.cursor.row == -1) && ELEM(log_line[0], '\n', '\0')) {
@@ -392,7 +392,7 @@ void printf_begin(Context *ctx)
   }
   StorageBuf *printf_buf = GPU_storagebuf_create(GPU_SHADER_PRINTF_MAX_CAPACITY *
                                                  sizeof(uint32_t));
-  GPU_storagebuf_clear_to_zero(printf_buf);
+  GPU_storagebuf_clear_to_zero(*printf_buf);
   ctx->printf_buf.append(printf_buf);
 }
 
@@ -407,11 +407,11 @@ void printf_end(Context *ctx)
   if (ctx->printf_buf.is_empty()) {
     return;
   }
-  StorageBuf *printf_buf = ctx->printf_buf.pop_last();
+  StorageBuf &printf_buf = *ctx->printf_buf.pop_last();
 
   Vector<uint32_t> data(GPU_SHADER_PRINTF_MAX_CAPACITY);
   GPU_storagebuf_read(printf_buf, data.data());
-  GPU_storagebuf_free(printf_buf);
+  GPU_storagebuf_free(&printf_buf);
 
   uint32_t data_len = data[0];
   if (data_len == 0) {

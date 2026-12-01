@@ -21,10 +21,10 @@
 namespace blender {
 
 /* Check whether point is inside grease pencil stroke. */
-static bool check_point_in_stroke(bGPDstroke *stroke, float x, float y)
+static bool check_point_in_stroke(const bGPDstroke &stroke, float x, float y)
 {
   int count = 0;
-  bGPDspoint *points = stroke->points;
+  const bGPDspoint *points = stroke.points;
 
   /* Count intersections of horizontal ray coming from the point.
    * Point will be inside layer if and only if number of intersection
@@ -34,7 +34,7 @@ static bool check_point_in_stroke(bGPDstroke *stroke, float x, float y)
    * work, but such situation is crappy anyway.
    */
 
-  for (int i = 0, prev = stroke->totpoints - 1; i < stroke->totpoints; prev = i, i++) {
+  for (int i = 0, prev = stroke.totpoints - 1; i < stroke.totpoints; prev = i, i++) {
     if ((points[i].y < y && points[prev].y >= y) || (points[prev].y < y && points[i].y >= y)) {
       float fac = (y - points[i].y) / (points[prev].y - points[i].y);
 
@@ -48,15 +48,15 @@ static bool check_point_in_stroke(bGPDstroke *stroke, float x, float y)
 }
 
 /* Check whether point is inside any stroke of grease pencil layer. */
-static bool check_point_in_layer(bGPDlayer *layer, float x, float y)
+static bool check_point_in_layer(bGPDlayer &layer, float x, float y)
 {
-  bGPDframe *frame = layer->frames.first();
+  bGPDframe *frame = layer.frames.first();
 
   while (frame) {
-    bGPDstroke *stroke = frame->strokes.first();
+    const bGPDstroke *stroke = frame->strokes.first();
 
     while (stroke) {
-      if (check_point_in_stroke(stroke, x, y)) {
+      if (check_point_in_stroke(*stroke, x, y)) {
         return true;
       }
 
@@ -69,9 +69,9 @@ static bool check_point_in_layer(bGPDlayer *layer, float x, float y)
 }
 
 /* Get features detected by libmv and create tracks on the clip for them. */
-static void detect_retrieve_libmv_features(MovieTracking *tracking,
+static void detect_retrieve_libmv_features(const MovieTracking *tracking,
                                            ListBaseT<MovieTrackingTrack> *tracksbase,
-                                           libmv_Features *features,
+                                           const libmv_Features *features,
                                            int framenr,
                                            int width,
                                            int height,
@@ -95,22 +95,22 @@ static void detect_retrieve_libmv_features(MovieTracking *tracking,
     yu = (y + 0.5) / height;
 
     if (layer) {
-      ok = check_point_in_layer(layer, xu, yu) != place_outside_layer;
+      ok = check_point_in_layer(*layer, xu, yu) != place_outside_layer;
     }
 
     if (ok) {
-      MovieTrackingTrack *track = BKE_tracking_track_add(
-          tracking, tracksbase, xu, yu, framenr, width, height);
-      track->flag |= TRACK_SELECT;
-      track->pat_flag |= TRACK_SELECT;
-      track->search_flag |= TRACK_SELECT;
+      MovieTrackingTrack &track = BKE_tracking_track_add(
+          *tracking, tracksbase, xu, yu, framenr, width, height);
+      track.flag |= TRACK_SELECT;
+      track.pat_flag |= TRACK_SELECT;
+      track.search_flag |= TRACK_SELECT;
     }
   }
 }
 
-static void run_configured_detector(MovieTracking *tracking,
+static void run_configured_detector(const MovieTracking *tracking,
                                     ListBaseT<MovieTrackingTrack> *tracksbase,
-                                    ImBuf *ibuf,
+                                    const ImBuf &ibuf,
                                     int framenr,
                                     bGPDlayer *layer,
                                     bool place_outside_layer,
@@ -118,24 +118,24 @@ static void run_configured_detector(MovieTracking *tracking,
 {
   libmv_Features *features = nullptr;
 
-  if (ibuf->float_data()) {
-    features = libmv_detectFeaturesFloat(ibuf->float_data(), ibuf->x, ibuf->y, 4, options);
+  if (ibuf.float_data()) {
+    features = libmv_detectFeaturesFloat(ibuf.float_data(), ibuf.x, ibuf.y, 4, options);
   }
-  else if (ibuf->byte_data()) {
-    features = libmv_detectFeaturesByte(ibuf->byte_data(), ibuf->x, ibuf->y, 4, options);
+  else if (ibuf.byte_data()) {
+    features = libmv_detectFeaturesByte(ibuf.byte_data(), ibuf.x, ibuf.y, 4, options);
   }
 
   if (features != nullptr) {
     detect_retrieve_libmv_features(
-        tracking, tracksbase, features, framenr, ibuf->x, ibuf->y, layer, place_outside_layer);
+        tracking, tracksbase, features, framenr, ibuf.x, ibuf.y, layer, place_outside_layer);
 
     libmv_featuresDestroy(features);
   }
 }
 
-void BKE_tracking_detect_fast(MovieTracking *tracking,
+void BKE_tracking_detect_fast(const MovieTracking *tracking,
                               ListBaseT<MovieTrackingTrack> *tracksbase,
-                              ImBuf *ibuf,
+                              const ImBuf &ibuf,
                               int framenr,
                               int margin,
                               int min_trackness,
@@ -154,9 +154,9 @@ void BKE_tracking_detect_fast(MovieTracking *tracking,
       tracking, tracksbase, ibuf, framenr, layer, place_outside_layer, &options);
 }
 
-void BKE_tracking_detect_harris(MovieTracking *tracking,
+void BKE_tracking_detect_harris(const MovieTracking *tracking,
                                 ListBaseT<MovieTrackingTrack> *tracksbase,
-                                ImBuf *ibuf,
+                                const ImBuf &ibuf,
                                 int framenr,
                                 int margin,
                                 float threshold,

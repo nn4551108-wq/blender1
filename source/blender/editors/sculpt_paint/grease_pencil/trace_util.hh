@@ -34,7 +34,7 @@ struct Trace;
 #endif
 
 Bitmap *create_bitmap(const int2 &size);
-void free_bitmap(Bitmap *bm);
+void free_bitmap(const Bitmap *bm);
 
 /**
  * ThresholdFn separates foreground/background pixels by turning a color value into a bool.
@@ -43,7 +43,7 @@ void free_bitmap(Bitmap *bm);
  *     bool fn(const ColorGeometry4b &color);
  */
 template<typename ThresholdFn> Bitmap *image_to_bitmap(const ImBuf &ibuf, ThresholdFn fn);
-ImBuf *bitmap_to_image(const Bitmap &bm);
+ImBuf &bitmap_to_image(const Bitmap &bm);
 
 /* Policy for resolving ambiguity during decomposition of bitmaps into paths. */
 enum class TurnPolicy : int8_t {
@@ -79,7 +79,7 @@ struct TraceParams {
 /**
  * Trace boundaries in the bitmap.
  */
-Trace *trace_bitmap(const TraceParams &params, Bitmap &bm);
+Trace *trace_bitmap(const TraceParams &params, const Bitmap &bm);
 void free_trace(Trace *trace);
 
 /**

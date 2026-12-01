@@ -67,12 +67,12 @@ PreviewImageRuntime::~PreviewImageRuntime() = default;
 
 }  // namespace bke
 
-static PreviewImage *previewimg_deferred_create(const char *filepath, ThumbSource source)
+static PreviewImage &previewimg_deferred_create(const char *filepath, ThumbSource source)
 {
-  PreviewImage *prv = BKE_previewimg_create();
-  prv->runtime->deferred_loading_data = std::make_unique<bke::PreviewDeferredLoadingData>();
-  prv->runtime->deferred_loading_data->filepath = filepath;
-  prv->runtime->deferred_loading_data->source = source;
+  PreviewImage &prv = BKE_previewimg_create();
+  prv.runtime->deferred_loading_data = std::make_unique<bke::PreviewDeferredLoadingData>();
+  prv.runtime->deferred_loading_data->filepath = filepath;
+  prv.runtime->deferred_loading_data->source = source;
   return prv;
 }
 
@@ -115,16 +115,16 @@ static bool previewimg_free_or_defer(PreviewImage **prv)
   return true;
 }
 
-PreviewImage *BKE_previewimg_create()
+PreviewImage &BKE_previewimg_create()
 {
-  PreviewImage *prv = MEM_new<PreviewImage>(__func__);
+  PreviewImage &prv = *MEM_new<PreviewImage>(__func__);
 
   for (int i = 0; i < NUM_ICON_SIZES; i++) {
-    prv->flag[i] |= PRV_CHANGED;
-    prv->changed_timestamp[i] = 0;
+    prv.flag[i] |= PRV_CHANGED;
+    prv.changed_timestamp[i] = 0;
   }
 
-  prv->runtime = MEM_new<bke::PreviewImageRuntime>(__func__);
+  prv.runtime = MEM_new<bke::PreviewImageRuntime>(__func__);
   return prv;
 }
 
@@ -161,22 +161,22 @@ void BKE_preview_images_free()
   cache.clear();
 }
 
-void BKE_previewimg_clear_single(PreviewImage *prv, enum eIconSizes size)
+void BKE_previewimg_clear_single(PreviewImage &prv, enum eIconSizes size)
 {
-  MEM_SAFE_DELETE(prv->rect[size]);
-  if (prv->runtime->gputexture[size]) {
-    GPU_texture_free(prv->runtime->gputexture[size]);
+  MEM_SAFE_DELETE(prv.rect[size]);
+  if (prv.runtime->gputexture[size]) {
+    GPU_texture_free(prv.runtime->gputexture[size]);
   }
-  prv->h[size] = prv->w[size] = 0;
-  prv->flag[size] |= PRV_CHANGED;
-  prv->flag[size] &= ~PRV_USER_EDITED;
-  prv->changed_timestamp[size] = 0;
+  prv.h[size] = prv.w[size] = 0;
+  prv.flag[size] |= PRV_CHANGED;
+  prv.flag[size] &= ~PRV_USER_EDITED;
+  prv.changed_timestamp[size] = 0;
 }
 
 void BKE_previewimg_clear(PreviewImage *prv)
 {
   for (int i = 0; i < NUM_ICON_SIZES; i++) {
-    BKE_previewimg_clear_single(prv, eIconSizes(i));
+    BKE_previewimg_clear_single(*prv, eIconSizes(i));
   }
 }
 
@@ -186,24 +186,24 @@ PreviewImage *BKE_previewimg_copy(const PreviewImage *prv)
     return nullptr;
   }
 
-  PreviewImage *prv_img = MEM_new<PreviewImage>(__func__);
-  *prv_img = dna::shallow_copy(*prv);
-  prv_img->runtime = MEM_new<bke::PreviewImageRuntime>(__func__, *prv->runtime);
+  PreviewImage &prv_img = *MEM_new<PreviewImage>(__func__);
+  prv_img = dna::shallow_copy(*prv);
+  prv_img.runtime = MEM_new<bke::PreviewImageRuntime>(__func__, *prv->runtime);
 
   for (int i = 0; i < NUM_ICON_SIZES; i++) {
     if (prv->rect[i]) {
-      prv_img->rect[i] = MEM_dupalloc(prv->rect[i]);
+      prv_img.rect[i] = MEM_dupalloc(prv->rect[i]);
     }
-    prv_img->runtime->gputexture[i] = nullptr;
+    prv_img.runtime->gputexture[i] = nullptr;
   }
 
-  return prv_img;
+  return &prv_img;
 }
 
-void BKE_previewimg_id_copy(ID *new_id, const ID *old_id)
+void BKE_previewimg_id_copy(ID &new_id, const ID *old_id)
 {
   PreviewImage **old_prv_p = BKE_previewimg_id_get_p(old_id);
-  PreviewImage **new_prv_p = BKE_previewimg_id_get_p(new_id);
+  PreviewImage **new_prv_p = BKE_previewimg_id_get_p(&new_id);
 
   if (old_prv_p && *old_prv_p) {
     BLI_assert(new_prv_p != nullptr && ELEM(*new_prv_p, nullptr, *old_prv_p));
@@ -213,7 +213,7 @@ void BKE_previewimg_id_copy(ID *new_id, const ID *old_id)
     //          return;  /* Failure. */
     //      }
     *new_prv_p = BKE_previewimg_copy(*old_prv_p);
-    new_id->icon_id = (*new_prv_p)->runtime->icon_id = 0;
+    new_id.icon_id = (*new_prv_p)->runtime->icon_id = 0;
   }
 }
 
@@ -251,7 +251,7 @@ PreviewImage *BKE_previewimg_id_get(const ID *id)
   return prv_p ? *prv_p : nullptr;
 }
 
-void BKE_previewimg_id_free(ID *id)
+void BKE_previewimg_id_free(const ID *id)
 {
   PreviewImage **prv_p = BKE_previewimg_id_get_p(id);
   if (prv_p) {
@@ -267,12 +267,12 @@ PreviewImage *BKE_previewimg_id_ensure(ID *id)
   }
 
   if (*prv_p == nullptr) {
-    *prv_p = BKE_previewimg_create();
+    *prv_p = &BKE_previewimg_create();
   }
   return *prv_p;
 }
 
-void BKE_previewimg_id_custom_set(ID *id, const char *filepath)
+void BKE_previewimg_id_custom_set(const ID *id, const char *filepath)
 {
   PreviewImage **prv = BKE_previewimg_id_get_p(id);
 
@@ -280,20 +280,20 @@ void BKE_previewimg_id_custom_set(ID *id, const char *filepath)
    * generated here still. */
 
   previewimg_free_or_defer(prv);
-  *prv = previewimg_deferred_create(filepath, THB_SOURCE_IMAGE);
+  *prv = &previewimg_deferred_create(filepath, THB_SOURCE_IMAGE);
 
   /* Can't lazy-render the preview on access. ID previews are saved to files and we want them to be
    * there in time. Not only if something happened to have accessed it meanwhile. */
   for (int i = 0; i < NUM_ICON_SIZES; i++) {
-    BKE_previewimg_ensure(*prv, i);
+    BKE_previewimg_ensure(**prv, i);
     /* Prevent auto-updates. */
     (*prv)->flag[i] |= PRV_USER_EDITED;
   }
 }
 
-bool BKE_previewimg_id_supports_jobs(const ID *id)
+bool BKE_previewimg_id_supports_jobs(const ID &id)
 {
-  return ELEM(GS(id->name), ID_OB, ID_MA, ID_TE, ID_LA, ID_WO, ID_IM, ID_BR, ID_GR, ID_SCE);
+  return ELEM(GS(id.name), ID_OB, ID_MA, ID_TE, ID_LA, ID_WO, ID_IM, ID_BR, ID_GR, ID_SCE);
 }
 
 PreviewImage *BKE_previewimg_cached_get(const char *name)
@@ -307,7 +307,7 @@ PreviewImage *BKE_previewimg_cached_ensure(const char *name)
   BLI_assert(BLI_thread_is_main());
 
   PreviewImage *prv = get_cached_previews_map().lookup_or_add_cb_as(
-      name, [&]() { return BKE_previewimg_create(); });
+      name, [&]() { return &BKE_previewimg_create(); });
   BLI_assert(prv);
   return prv;
 }
@@ -346,7 +346,7 @@ PreviewImage *BKE_previewimg_cached_thumbnail_read(const char *name,
   }
 
   if (!prv) {
-    prv = previewimg_deferred_create(filepath, ThumbSource(source));
+    prv = &previewimg_deferred_create(filepath, ThumbSource(source));
     force_update = true;
   }
 
@@ -366,14 +366,14 @@ PreviewImage *BKE_previewimg_cached_thumbnail_read(const char *name,
   return prv;
 }
 
-PreviewImage *BKE_previewimg_online_thumbnail_read(const char *name,
+PreviewImage &BKE_previewimg_online_thumbnail_read(const char *name,
                                                    const char *dst_filepath,
                                                    const bool force_update,
                                                    const bool count_users)
 {
-  PreviewImage *preview = BKE_previewimg_cached_thumbnail_read(
+  PreviewImage &preview = *BKE_previewimg_cached_thumbnail_read(
       name, dst_filepath, THB_SOURCE_DIRECT, force_update, count_users);
-  preview->runtime->deferred_loading_data->is_online = true;
+  preview.runtime->deferred_loading_data->is_online = true;
 
   return preview;
 }
@@ -390,21 +390,21 @@ void BKE_previewimg_cached_release(const char *name)
   }
 }
 
-void BKE_previewimg_ensure(PreviewImage *prv, const int size)
+void BKE_previewimg_ensure(PreviewImage &prv, const int size)
 {
-  if (!prv->runtime->deferred_loading_data) {
+  if (!prv.runtime->deferred_loading_data) {
     return;
   }
 
-  const bool do_icon = ((size == ICON_SIZE_ICON) && !prv->rect[ICON_SIZE_ICON]);
-  const bool do_preview = ((size == ICON_SIZE_PREVIEW) && !prv->rect[ICON_SIZE_PREVIEW]);
+  const bool do_icon = ((size == ICON_SIZE_ICON) && !prv.rect[ICON_SIZE_ICON]);
+  const bool do_preview = ((size == ICON_SIZE_PREVIEW) && !prv.rect[ICON_SIZE_PREVIEW]);
 
   if (!(do_icon || do_preview)) {
     /* Nothing to do. */
     return;
   }
 
-  const bke::PreviewDeferredLoadingData &prv_deferred = *prv->runtime->deferred_loading_data;
+  const bke::PreviewDeferredLoadingData &prv_deferred = *prv.runtime->deferred_loading_data;
   int icon_w, icon_h;
 
   ImBuf *thumb = IMB_thumb_manage(prv_deferred.filepath.c_str(), THB_LARGE, prv_deferred.source);
@@ -416,11 +416,11 @@ void BKE_previewimg_ensure(PreviewImage *prv, const int size)
   IMB_premultiply_alpha(thumb);
 
   if (do_preview) {
-    prv->w[ICON_SIZE_PREVIEW] = thumb->x;
-    prv->h[ICON_SIZE_PREVIEW] = thumb->y;
-    prv->rect[ICON_SIZE_PREVIEW] = reinterpret_cast<uint *>(
+    prv.w[ICON_SIZE_PREVIEW] = thumb->x;
+    prv.h[ICON_SIZE_PREVIEW] = thumb->y;
+    prv.rect[ICON_SIZE_PREVIEW] = reinterpret_cast<uint *>(
         MEM_dupalloc<uint8_t>(thumb->byte_data()));
-    prv->flag[ICON_SIZE_PREVIEW] &= ~(PRV_CHANGED | PRV_USER_EDITED | PRV_RENDERING);
+    prv.flag[ICON_SIZE_PREVIEW] &= ~(PRV_CHANGED | PRV_USER_EDITED | PRV_RENDERING);
   }
   if (do_icon) {
     if (thumb->x > thumb->y) {
@@ -436,47 +436,46 @@ void BKE_previewimg_ensure(PreviewImage *prv, const int size)
     }
 
     IMB_scale(thumb, icon_w, icon_h, IMBScaleFilter::Box, false);
-    prv->w[ICON_SIZE_ICON] = icon_w;
-    prv->h[ICON_SIZE_ICON] = icon_h;
-    prv->rect[ICON_SIZE_ICON] = reinterpret_cast<uint *>(
-        MEM_dupalloc<uint8_t>(thumb->byte_data()));
-    prv->flag[ICON_SIZE_ICON] &= ~(PRV_CHANGED | PRV_USER_EDITED | PRV_RENDERING);
+    prv.w[ICON_SIZE_ICON] = icon_w;
+    prv.h[ICON_SIZE_ICON] = icon_h;
+    prv.rect[ICON_SIZE_ICON] = reinterpret_cast<uint *>(MEM_dupalloc<uint8_t>(thumb->byte_data()));
+    prv.flag[ICON_SIZE_ICON] &= ~(PRV_CHANGED | PRV_USER_EDITED | PRV_RENDERING);
   }
   IMB_freeImBuf(thumb);
 }
 
-bool BKE_previewimg_is_online(const PreviewImage *prv)
+bool BKE_previewimg_is_online(const PreviewImage &prv)
 {
-  if (!prv->runtime->deferred_loading_data) {
+  if (!prv.runtime->deferred_loading_data) {
     return false;
   }
 
-  return prv->runtime->deferred_loading_data->is_online;
+  return prv.runtime->deferred_loading_data->is_online;
 }
 
-std::optional<blender::StringRefNull> BKE_previewimg_deferred_filepath_get(const PreviewImage *prv)
+std::optional<blender::StringRefNull> BKE_previewimg_deferred_filepath_get(const PreviewImage &prv)
 {
-  if (!prv->runtime->deferred_loading_data) {
+  if (!prv.runtime->deferred_loading_data) {
     return std::nullopt;
   }
 
-  return prv->runtime->deferred_loading_data->filepath;
+  return prv.runtime->deferred_loading_data->filepath;
 }
 
-std::optional<int> BKE_previewimg_deferred_thumb_source_get(const PreviewImage *prv)
+std::optional<int> BKE_previewimg_deferred_thumb_source_get(const PreviewImage &prv)
 {
-  if (!prv->runtime->deferred_loading_data) {
+  if (!prv.runtime->deferred_loading_data) {
     return std::nullopt;
   }
 
-  return prv->runtime->deferred_loading_data->source;
+  return prv.runtime->deferred_loading_data->source;
 }
 
-ImBuf *BKE_previewimg_to_imbuf(const PreviewImage *prv, const int size)
+ImBuf *BKE_previewimg_to_imbuf(const PreviewImage &prv, const int size)
 {
-  const uint w = prv->w[size];
-  const uint h = prv->h[size];
-  const uint *rect = prv->rect[size];
+  const uint w = prv.w[size];
+  const uint h = prv.h[size];
+  const uint *rect = prv.rect[size];
 
   ImBuf *ima = nullptr;
 
@@ -489,17 +488,17 @@ ImBuf *BKE_previewimg_to_imbuf(const PreviewImage *prv, const int size)
   return ima;
 }
 
-void BKE_previewimg_render_start(PreviewImage *prv, const int size, const bool using_job)
+void BKE_previewimg_render_start(PreviewImage &prv, const int size, const bool using_job)
 {
   BLI_assert(BLI_thread_is_main());
 
-  prv->flag[size] |= PRV_RENDERING;
-  prv->runtime->tag[size] &= ~PRV_TAG_RESTART_RENDERING;
+  prv.flag[size] |= PRV_RENDERING;
+  prv.runtime->tag[size] &= ~PRV_TAG_RESTART_RENDERING;
 
   /* When rendering as a job in another thread, tag so that main thread will not
    * free it and defer deletion to the job. */
   if (using_job) {
-    prv->runtime->tag[size] |= PRV_TAG_DEFERRED_RENDERING;
+    prv.runtime->tag[size] |= PRV_TAG_DEFERRED_RENDERING;
   }
 }
 
@@ -545,40 +544,40 @@ void BKE_previewimg_render_end(PreviewImage *prv,
   }
 }
 
-bool BKE_previewimg_render_restart(PreviewImage *prv, const int size)
+bool BKE_previewimg_render_restart(PreviewImage &prv, const int size)
 {
   BLI_assert(BLI_thread_is_main());
 
-  if (prv->flag[size] & PRV_USER_EDITED) {
+  if (prv.flag[size] & PRV_USER_EDITED) {
     /* Don't modify custom previews. */
     return false;
   }
 
-  if (prv->runtime->tag[size] & PRV_TAG_RESTART_RENDERING) {
-    prv->runtime->tag[size] &= ~PRV_TAG_RESTART_RENDERING;
+  if (prv.runtime->tag[size] & PRV_TAG_RESTART_RENDERING) {
+    prv.runtime->tag[size] &= ~PRV_TAG_RESTART_RENDERING;
     return true;
   }
 
   return false;
 }
 
-bool BKE_previewimg_is_rendering(const PreviewImage *prv, const int size)
+bool BKE_previewimg_is_rendering(const PreviewImage &prv, const int size)
 {
-  return (prv->flag[size] & PRV_RENDERING);
+  return (prv.flag[size] & PRV_RENDERING);
 }
 
-bool BKE_previewimg_is_finished(const PreviewImage *prv, const int size)
+bool BKE_previewimg_is_finished(const PreviewImage &prv, const int size)
 {
-  return !(prv->flag[size] & PRV_RENDERING) &&
-         !(prv->runtime->tag[size] & PRV_TAG_RESTART_RENDERING);
+  return !(prv.flag[size] & PRV_RENDERING) &&
+         !(prv.runtime->tag[size] & PRV_TAG_RESTART_RENDERING);
 }
 
-bool BKE_previewimg_is_invalid(const PreviewImage *prv, const int size)
+bool BKE_previewimg_is_invalid(const PreviewImage &prv, const int size)
 {
-  return (prv->runtime->tag[size] & PRV_TAG_DEFERRED_INVALID) != 0;
+  return (prv.runtime->tag[size] & PRV_TAG_DEFERRED_INVALID) != 0;
 }
 
-void BKE_previewimg_blend_write(BlendWriter *writer, const PreviewImage *prv)
+void BKE_previewimg_blend_write(BlendWriter &writer, const PreviewImage *prv)
 {
   /* Note we write previews also for undo steps. It takes up some memory,
    * but not doing so would causes all previews to be re-rendered after
@@ -588,22 +587,22 @@ void BKE_previewimg_blend_write(BlendWriter *writer, const PreviewImage *prv)
     return;
   }
 
-  writer->write_struct(prv, [writer](BlendStructWriter<PreviewImage> &struct_writer) {
+  writer.write_struct(prv, [&writer](BlendStructWriter<PreviewImage> &struct_writer) {
     struct_writer.shallow_data.runtime = nullptr;
-    if (!writer->is_undo()) {
+    if (!writer.is_undo()) {
       struct_writer.shallow_data.changed_timestamp[0] = 0;
       struct_writer.shallow_data.changed_timestamp[1] = 0;
     }
   });
   if (prv->rect[0]) {
-    writer->write_uint32_array(prv->w[0] * prv->h[0], prv->rect[0]);
+    writer.write_uint32_array(prv->w[0] * prv->h[0], prv->rect[0]);
   }
   if (prv->rect[1]) {
-    writer->write_uint32_array(prv->w[1] * prv->h[1], prv->rect[1]);
+    writer.write_uint32_array(prv->w[1] * prv->h[1], prv->rect[1]);
   }
 }
 
-void BKE_previewimg_blend_read(BlendDataReader *reader, PreviewImage *prv)
+void BKE_previewimg_blend_read(BlendDataReader &reader, PreviewImage *prv)
 {
   if (prv == nullptr) {
     return;
@@ -613,7 +612,7 @@ void BKE_previewimg_blend_read(BlendDataReader *reader, PreviewImage *prv)
 
   for (int i = 0; i < NUM_ICON_SIZES; i++) {
     if (prv->rect[i]) {
-      if (!BLO_read_array(reader, &prv->rect[i], int64_t(prv->w[i]) * prv->h[i])) {
+      if (!BLO_read_array(&reader, &prv->rect[i], int64_t(prv->w[i]) * prv->h[i])) {
         prv->w[i] = 0;
         prv->h[i] = 0;
       }

@@ -37,7 +37,7 @@
 
 namespace blender::draw {
 
-static void volume_batch_cache_clear(Volume *volume);
+static void volume_batch_cache_clear(Volume &volume);
 
 /* ---------------------------------------------------------------------- */
 /* Volume gpu::Batch Cache */
@@ -61,18 +61,18 @@ struct VolumeBatchCache {
 
 /* gpu::Batch cache management. */
 
-static bool volume_batch_cache_valid(Volume *volume)
+static bool volume_batch_cache_valid(const Volume &volume)
 {
-  VolumeBatchCache *cache = volume->batch_cache;
+  const VolumeBatchCache *cache = volume.batch_cache;
   return (cache && cache->is_dirty == false);
 }
 
-static void volume_batch_cache_init(Volume *volume)
+static void volume_batch_cache_init(Volume &volume)
 {
-  VolumeBatchCache *cache = volume->batch_cache;
+  VolumeBatchCache *cache = volume.batch_cache;
 
   if (!cache) {
-    volume->batch_cache = cache = MEM_new_zeroed<VolumeBatchCache>(__func__);
+    volume.batch_cache = cache = MEM_new_zeroed<VolumeBatchCache>(__func__);
   }
   else {
     memset(cache, 0, sizeof(*cache));
@@ -81,7 +81,7 @@ static void volume_batch_cache_init(Volume *volume)
   cache->is_dirty = false;
 }
 
-void DRW_volume_batch_cache_validate(Volume *volume)
+void DRW_volume_batch_cache_validate(Volume &volume)
 {
   if (!volume_batch_cache_valid(volume)) {
     volume_batch_cache_clear(volume);
@@ -89,15 +89,15 @@ void DRW_volume_batch_cache_validate(Volume *volume)
   }
 }
 
-static VolumeBatchCache *volume_batch_cache_get(Volume *volume)
+static VolumeBatchCache *volume_batch_cache_get(Volume &volume)
 {
   DRW_volume_batch_cache_validate(volume);
-  return volume->batch_cache;
+  return volume.batch_cache;
 }
 
-void DRW_volume_batch_cache_dirty_tag(Volume *volume, int mode)
+void DRW_volume_batch_cache_dirty_tag(Volume &volume, int mode)
 {
-  VolumeBatchCache *cache = volume->batch_cache;
+  VolumeBatchCache *cache = volume.batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -110,9 +110,9 @@ void DRW_volume_batch_cache_dirty_tag(Volume *volume, int mode)
   }
 }
 
-static void volume_batch_cache_clear(Volume *volume)
+static void volume_batch_cache_clear(Volume &volume)
 {
-  VolumeBatchCache *cache = volume->batch_cache;
+  VolumeBatchCache *cache = volume.batch_cache;
   if (!cache) {
     return;
   }
@@ -128,10 +128,10 @@ static void volume_batch_cache_clear(Volume *volume)
   MEM_SAFE_DELETE(cache->selection_surface);
 }
 
-void DRW_volume_batch_cache_free(Volume *volume)
+void DRW_volume_batch_cache_free(Volume &volume)
 {
   volume_batch_cache_clear(volume);
-  MEM_SAFE_DELETE(volume->batch_cache);
+  MEM_SAFE_DELETE(volume.batch_cache);
 }
 struct VolumeWireframeUserData {
   Volume *volume;
@@ -141,11 +141,11 @@ struct VolumeWireframeUserData {
 static void drw_volume_wireframe_cb(
     void *userdata, const float (*verts)[3], const int (*edges)[2], int totvert, int totedge)
 {
-  VolumeWireframeUserData *data = static_cast<VolumeWireframeUserData *>(userdata);
-  Scene *scene = data->scene;
-  Volume *volume = data->volume;
-  VolumeBatchCache *cache = volume->batch_cache;
-  const bool do_hq_normals = (scene->r.perf_flag & SCE_PERF_HQ_NORMALS) != 0 ||
+  VolumeWireframeUserData &data = *static_cast<VolumeWireframeUserData *>(userdata);
+  const Scene &scene = *data.scene;
+  Volume &volume = *data.volume;
+  VolumeBatchCache &cache = *volume.batch_cache;
+  const bool do_hq_normals = (scene.r.perf_flag & SCE_PERF_HQ_NORMALS) != 0 ||
                              GPU_use_hq_normals_workaround();
 
   /* Create vertex buffer. */
@@ -156,184 +156,183 @@ static void drw_volume_wireframe_cb(
 
   static const GPUVertFormat format = [&]() {
     GPUVertFormat format{};
-    attr_id.pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-    attr_id.nor_id = GPU_vertformat_attr_add(&format, "nor", gpu::VertAttrType::SNORM_10_10_10_2);
+    attr_id.pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    attr_id.nor_id = GPU_vertformat_attr_add(format, "nor", gpu::VertAttrType::SNORM_10_10_10_2);
     return format;
   }();
 
   static const GPUVertFormat format_hq = [&]() {
     GPUVertFormat format{};
-    attr_id.pos_hq_id = GPU_vertformat_attr_add(
-        &format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    attr_id.pos_hq_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     attr_id.nor_hq_id = GPU_vertformat_attr_add(
-        &format, "nor", gpu::VertAttrType::SNORM_16_16_16_16);
+        format, "nor", gpu::VertAttrType::SNORM_16_16_16_16);
     return format;
   }();
 
   uint pos_id = do_hq_normals ? attr_id.pos_hq_id : attr_id.pos_id;
   uint nor_id = do_hq_normals ? attr_id.nor_hq_id : attr_id.nor_id;
 
-  cache->face_wire.pos_nor_in_order = GPU_vertbuf_create_with_format(do_hq_normals ? format_hq :
+  cache.face_wire.pos_nor_in_order = &GPU_vertbuf_create_with_format(do_hq_normals ? format_hq :
                                                                                      format);
-  GPU_vertbuf_data_alloc(*cache->face_wire.pos_nor_in_order, totvert);
-  GPU_vertbuf_attr_fill(cache->face_wire.pos_nor_in_order, pos_id, verts);
+  GPU_vertbuf_data_alloc(*cache.face_wire.pos_nor_in_order, totvert);
+  GPU_vertbuf_attr_fill(*cache.face_wire.pos_nor_in_order, pos_id, verts);
   const float3 normal(1.0f, 0.0f, 0.0f);
   if (do_hq_normals) {
     const int1010102_norm packed_normal = gpu::convert_normal<int1010102_norm>(normal);
-    GPU_vertbuf_attr_fill_stride(cache->face_wire.pos_nor_in_order, nor_id, 0, &packed_normal);
+    GPU_vertbuf_attr_fill_stride(*cache.face_wire.pos_nor_in_order, nor_id, 0, &packed_normal);
   }
   else {
     const short4 packed_normal = gpu::convert_normal<short4>(normal);
-    GPU_vertbuf_attr_fill_stride(cache->face_wire.pos_nor_in_order, nor_id, 0, &packed_normal);
+    GPU_vertbuf_attr_fill_stride(*cache.face_wire.pos_nor_in_order, nor_id, 0, &packed_normal);
   }
 
   /* Create wiredata. */
-  gpu::VertBuf *vbo_wiredata = GPU_vertbuf_calloc();
+  gpu::VertBuf &vbo_wiredata = GPU_vertbuf_calloc();
   DRW_vertbuf_create_wiredata(vbo_wiredata, totvert);
 
-  if (volume->display.wireframe_type == VOLUME_WIREFRAME_POINTS) {
+  if (volume.display.wireframe_type == VOLUME_WIREFRAME_POINTS) {
     /* Create batch. */
-    cache->face_wire.batch = MEM_new<Batch>(
-        __func__, GPU_batch_create(GPU_PRIM_POINTS, cache->face_wire.pos_nor_in_order, nullptr));
+    cache.face_wire.batch = MEM_new<Batch>(
+        __func__, &GPU_batch_create(GPU_PRIM_POINTS, cache.face_wire.pos_nor_in_order, nullptr));
   }
   else {
     /* Create edge index buffer. */
     GPUIndexBufBuilder elb;
-    GPU_indexbuf_init(&elb, GPU_PRIM_LINES, totedge, totvert);
+    GPU_indexbuf_init(elb, GPU_PRIM_LINES, totedge, totvert);
     for (int i = 0; i < totedge; i++) {
-      GPU_indexbuf_add_line_verts(&elb, edges[i][0], edges[i][1]);
+      GPU_indexbuf_add_line_verts(elb, edges[i][0], edges[i][1]);
     }
-    gpu::IndexBuf *ibo = GPU_indexbuf_build(&elb);
+    gpu::IndexBuf *ibo = &GPU_indexbuf_build(elb);
 
     /* Create batch. */
-    cache->face_wire.batch = MEM_new<Batch>(
+    cache.face_wire.batch = MEM_new<Batch>(
         __func__,
-        GPU_batch_create_ex(
-            GPU_PRIM_LINES, cache->face_wire.pos_nor_in_order, ibo, GPU_BATCH_OWNS_INDEX));
+        &GPU_batch_create_ex(
+            GPU_PRIM_LINES, cache.face_wire.pos_nor_in_order, ibo, GPU_BATCH_OWNS_INDEX));
   }
 
-  GPU_batch_vertbuf_add(cache->face_wire.batch->gpu_batch(), vbo_wiredata, true);
+  GPU_batch_vertbuf_add(*cache.face_wire.batch->gpu_batch(), &vbo_wiredata, true);
 }
 
-Batch *DRW_volume_batch_cache_get_wireframes_face(Volume *volume)
+Batch *DRW_volume_batch_cache_get_wireframes_face(Volume &volume)
 {
-  if (volume->display.wireframe_type == VOLUME_WIREFRAME_NONE) {
+  if (volume.display.wireframe_type == VOLUME_WIREFRAME_NONE) {
     return nullptr;
   }
 
-  VolumeBatchCache *cache = volume_batch_cache_get(volume);
+  VolumeBatchCache &cache = *volume_batch_cache_get(volume);
 
-  if (cache->face_wire.batch == nullptr) {
+  if (cache.face_wire.batch == nullptr) {
     const bke::VolumeGridData *volume_grid = BKE_volume_grid_active_get_for_read(volume);
     if (volume_grid == nullptr) {
       return nullptr;
     }
 
     /* Create wireframe from OpenVDB tree. */
-    const DRWContext *draw_ctx = DRW_context_get();
+    const DRWContext &draw_ctx = *DRW_context_get();
     VolumeWireframeUserData userdata;
-    userdata.volume = volume;
-    userdata.scene = draw_ctx->scene;
-    BKE_volume_grid_wireframe(volume, volume_grid, drw_volume_wireframe_cb, &userdata);
+    userdata.volume = &volume;
+    userdata.scene = draw_ctx.scene;
+    BKE_volume_grid_wireframe(volume, *volume_grid, drw_volume_wireframe_cb, &userdata);
   }
 
-  return cache->face_wire.batch;
+  return cache.face_wire.batch;
 }
 
 static void drw_volume_selection_surface_cb(
     void *userdata, float (*verts)[3], int (*tris)[3], int totvert, int tottris)
 {
-  Volume *volume = static_cast<Volume *>(userdata);
-  VolumeBatchCache *cache = volume->batch_cache;
+  Volume &volume = *static_cast<Volume *>(userdata);
+  VolumeBatchCache &cache = *volume.batch_cache;
 
   static uint pos_id;
   static const GPUVertFormat format = [&]() {
     GPUVertFormat format{};
-    pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     return format;
   }();
 
   /* Create vertex buffer. */
-  gpu::VertBuf *vbo_surface = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo_surface, totvert);
+  gpu::VertBuf &vbo_surface = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo_surface, totvert);
   GPU_vertbuf_attr_fill(vbo_surface, pos_id, verts);
 
   /* Create index buffer. */
   GPUIndexBufBuilder elb;
-  GPU_indexbuf_init(&elb, GPU_PRIM_TRIS, tottris, totvert);
+  GPU_indexbuf_init(elb, GPU_PRIM_TRIS, tottris, totvert);
   for (int i = 0; i < tottris; i++) {
-    GPU_indexbuf_add_tri_verts(&elb, UNPACK3(tris[i]));
+    GPU_indexbuf_add_tri_verts(elb, UNPACK3(tris[i]));
   }
-  gpu::IndexBuf *ibo_surface = GPU_indexbuf_build(&elb);
+  gpu::IndexBuf *ibo_surface = &GPU_indexbuf_build(elb);
 
-  cache->selection_surface = MEM_new<Batch>(
+  cache.selection_surface = MEM_new<Batch>(
       __func__,
-      GPU_batch_create_ex(
-          GPU_PRIM_TRIS, vbo_surface, ibo_surface, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX));
+      &GPU_batch_create_ex(
+          GPU_PRIM_TRIS, &vbo_surface, ibo_surface, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX));
 }
 
-Batch *DRW_volume_batch_cache_get_selection_surface(Volume *volume)
+Batch *DRW_volume_batch_cache_get_selection_surface(Volume &volume)
 {
-  VolumeBatchCache *cache = volume_batch_cache_get(volume);
-  if (cache->selection_surface == nullptr) {
+  VolumeBatchCache &cache = *volume_batch_cache_get(volume);
+  if (cache.selection_surface == nullptr) {
     const bke::VolumeGridData *volume_grid = BKE_volume_grid_active_get_for_read(volume);
     if (volume_grid == nullptr) {
       return nullptr;
     }
     BKE_volume_grid_selection_surface(
-        volume, volume_grid, drw_volume_selection_surface_cb, volume);
+        volume, *volume_grid, drw_volume_selection_surface_cb, &volume);
   }
-  return cache->selection_surface;
+  return cache.selection_surface;
 }
 
-static DRWVolumeGrid *volume_grid_cache_get(const Volume *volume,
-                                            const bke::VolumeGridData *grid,
-                                            VolumeBatchCache *cache)
+static DRWVolumeGrid &volume_grid_cache_get(const Volume &volume,
+                                            const bke::VolumeGridData &grid,
+                                            VolumeBatchCache &cache)
 {
-  const std::string name = bke::volume_grid::get_name(*grid);
+  const std::string name = bke::volume_grid::get_name(grid);
 
   /* Return cached grid. */
-  for (DRWVolumeGrid &cache_grid : cache->grids) {
+  for (DRWVolumeGrid &cache_grid : cache.grids) {
     if (cache_grid.name == name) {
-      return &cache_grid;
+      return cache_grid;
     }
   }
 
   /* Allocate new grid. */
-  DRWVolumeGrid *cache_grid = MEM_new_zeroed<DRWVolumeGrid>(__func__);
-  cache_grid->name = BLI_strdup(name.c_str());
-  BLI_addtail(&cache->grids, cache_grid);
+  DRWVolumeGrid &cache_grid = *MEM_new_zeroed<DRWVolumeGrid>(__func__);
+  cache_grid.name = BLI_strdup(name.c_str());
+  BLI_addtail(&cache.grids, &cache_grid);
 
   /* TODO: can we load this earlier, avoid accessing the global and take
    * advantage of dependency graph multi-threading? */
   BKE_volume_load(volume, G.main);
 
   /* Test if we support textures with the number of channels. */
-  size_t channels = bke::volume_grid::get_channels_num(bke::volume_grid::get_type(*grid));
+  size_t channels = bke::volume_grid::get_channels_num(bke::volume_grid::get_type(grid));
   if (!ELEM(channels, 1, 3)) {
     return cache_grid;
   }
 
   DenseFloatVolumeGrid dense_grid;
-  if (BKE_volume_grid_dense_floats(volume, grid, &dense_grid)) {
-    cache_grid->texture_to_object = float4x4(dense_grid.texture_to_object);
-    cache_grid->object_to_texture = math::invert(cache_grid->texture_to_object);
+  if (BKE_volume_grid_dense_floats(&volume, &grid, &dense_grid)) {
+    cache_grid.texture_to_object = float4x4(dense_grid.texture_to_object);
+    cache_grid.object_to_texture = math::invert(cache_grid.texture_to_object);
 
     /* Create GPU texture. */
     gpu::TextureFormat format = (channels == 3) ? gpu::TextureFormat::SFLOAT_16_16_16 :
                                                   gpu::TextureFormat::SFLOAT_16;
-    cache_grid->texture = GPU_texture_create_3d("volume_grid",
-                                                UNPACK3(dense_grid.resolution),
-                                                1,
-                                                format,
-                                                GPU_TEXTURE_USAGE_SHADER_READ,
-                                                dense_grid.voxels);
+    cache_grid.texture = GPU_texture_create_3d("volume_grid",
+                                               UNPACK3(dense_grid.resolution),
+                                               1,
+                                               format,
+                                               GPU_TEXTURE_USAGE_SHADER_READ,
+                                               dense_grid.voxels);
     /* The texture can be null if the resolution along one axis is larger than
      * GL_MAX_3D_TEXTURE_SIZE. */
-    if (cache_grid->texture != nullptr) {
-      GPU_texture_swizzle_set(cache_grid->texture, (channels == 3) ? "rgb1" : "rrr1");
-      GPU_texture_extend_mode(cache_grid->texture, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
-      BKE_volume_dense_float_grid_clear(&dense_grid);
+    if (cache_grid.texture != nullptr) {
+      GPU_texture_swizzle_set(*cache_grid.texture, (channels == 3) ? "rgb1" : "rrr1");
+      GPU_texture_extend_mode(*cache_grid.texture, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+      BKE_volume_dense_float_grid_clear(dense_grid);
     }
     else {
       MEM_delete(dense_grid.voxels);
@@ -344,12 +343,12 @@ static DRWVolumeGrid *volume_grid_cache_get(const Volume *volume,
   return cache_grid;
 }
 
-DRWVolumeGrid *DRW_volume_batch_cache_get_grid(Volume *volume,
-                                               const bke::VolumeGridData *volume_grid)
+DRWVolumeGrid *DRW_volume_batch_cache_get_grid(Volume &volume,
+                                               const bke::VolumeGridData &volume_grid)
 {
-  VolumeBatchCache *cache = volume_batch_cache_get(volume);
-  DRWVolumeGrid *grid = volume_grid_cache_get(volume, volume_grid, cache);
-  return (grid->texture != nullptr) ? grid : nullptr;
+  VolumeBatchCache &cache = *volume_batch_cache_get(volume);
+  DRWVolumeGrid &grid = volume_grid_cache_get(volume, volume_grid, cache);
+  return (grid.texture != nullptr) ? &grid : nullptr;
 }
 
 }  // namespace blender::draw

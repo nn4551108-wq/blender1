@@ -60,7 +60,7 @@ class FlipOperation : public NodeOperation {
     GPU_shader_uniform_1b(shader, "flip_x", this->get_flip_x());
     GPU_shader_uniform_1b(shader, "flip_y", this->get_flip_y());
 
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
     input.bind_as_texture(shader, "input_tx");
 
     const Domain domain = compute_domain();
@@ -80,7 +80,7 @@ class FlipOperation : public NodeOperation {
     const bool flip_x = this->get_flip_x();
     const bool flip_y = this->get_flip_y();
 
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image");
@@ -99,12 +99,12 @@ class FlipOperation : public NodeOperation {
     });
   }
 
-  bool get_flip_x()
+  bool get_flip_x() const
   {
     return this->get_input("Flip X").get_single_value_default<bool>();
   }
 
-  bool get_flip_y()
+  bool get_flip_y() const
   {
     return this->get_input("Flip Y").get_single_value_default<bool>();
   }
@@ -119,7 +119,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeFlip"_ustr, CMP_NODE_FLIP);
+  cmp_node_type_base(ntype, "CompositorNodeFlip"_ustr, CMP_NODE_FLIP);
   ntype.ui_name = "Flip";
   ntype.ui_description = "Flip an image along a defined axis";
   ntype.enum_name_legacy = "FLIP";

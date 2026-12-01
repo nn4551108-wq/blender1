@@ -50,17 +50,17 @@ static void node_declare(NodeDeclarationBuilder &b)
       .align_with_previous();
   b.add_output<decl::Float>("Plane"_ustr).structure_type(StructureType::Dynamic);
 
-  b.add_layout([](ui::Layout &layout, bContext *C, PointerRNA *ptr) {
+  b.add_layout([](ui::Layout &layout, const bContext *C, PointerRNA *ptr) {
     bNode *node = ptr->data_as<bNode>();
 
-    template_id(&layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
+    template_id(layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
 
     if (node->id) {
       MovieClip *clip = reinterpret_cast<MovieClip *>(node->id);
-      MovieTracking *tracking = &clip->tracking;
+      MovieTracking &tracking = clip->tracking;
       MovieTrackingObject *tracking_object;
       PointerRNA tracking_ptr = RNA_pointer_create_discrete(
-          &clip->id, RNA_MovieTracking, tracking);
+          &clip->id, RNA_MovieTracking, &tracking);
 
       ui::Layout &col = layout.column(false);
       col.prop_search(ptr, "tracking_object", &tracking_ptr, "objects", "", ICON_OBJECT_DATA);
@@ -100,30 +100,30 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  NodePlaneTrackDeformData *data = MEM_new<NodePlaneTrackDeformData>(__func__);
-  node->storage = data;
+  NodePlaneTrackDeformData &data = *MEM_new<NodePlaneTrackDeformData>(__func__);
+  node->storage = &data;
 }
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = node_ptr->data_as<bNode>();
-  NodePlaneTrackDeformData &data = node_storage(*node);
+  bNode &node = *node_ptr->data_as<bNode>();
+  NodePlaneTrackDeformData &data = node_storage(node);
 
-  const Scene *scene = CTX_data_scene(C);
-  MovieClip *movie_clip = scene->clip;
+  const Scene &scene = *CTX_data_scene(C);
+  MovieClip *movie_clip = scene.clip;
   if (!movie_clip) {
     return;
   }
 
-  node->id = &movie_clip->id;
+  node.id = &movie_clip->id;
   id_us_plus(&movie_clip->id);
 
-  MovieTracking *tracking = &movie_clip->tracking;
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-  STRNCPY_UTF8(data.tracking_object, tracking_object->name);
+  const MovieTracking &tracking = movie_clip->tracking;
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+  STRNCPY_UTF8(data.tracking_object, tracking_object.name);
 
-  if (tracking_object->active_plane_track) {
-    STRNCPY_UTF8(data.plane_track_name, tracking_object->active_plane_track->name);
+  if (tracking_object.active_plane_track) {
+    STRNCPY_UTF8(data.plane_track_name, tracking_object.active_plane_track->name);
   }
 }
 
@@ -164,7 +164,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
 
   void execute_gpu(const Array<float4x4> homography_matrices)
   {
-    gpu::UniformBuf *homography_matrices_buffer = GPU_uniformbuf_create_ex(
+    gpu::UniformBuf &homography_matrices_buffer = *GPU_uniformbuf_create_ex(
         homography_matrices.size() * sizeof(float4x4),
         homography_matrices.data(),
         "Plane Track Deform Homography Matrices");
@@ -175,13 +175,13 @@ class PlaneTrackDeformOperation : public NodeOperation {
     smaa(context(), plane_mask, anti_aliased_plane_mask);
     plane_mask.release();
 
-    Result &output_image = get_result("Image");
+    const Result &output_image = get_result("Image");
     if (output_image.should_compute()) {
       this->compute_plane_gpu(
           homography_matrices, homography_matrices_buffer, anti_aliased_plane_mask);
     }
 
-    GPU_uniformbuf_free(homography_matrices_buffer);
+    GPU_uniformbuf_free(&homography_matrices_buffer);
 
     Result &output_mask = get_result("Plane");
     if (output_mask.should_compute()) {
@@ -192,8 +192,8 @@ class PlaneTrackDeformOperation : public NodeOperation {
   }
 
   void compute_plane_gpu(const Array<float4x4> &homography_matrices,
-                         gpu::UniformBuf *homography_matrices_buffer,
-                         Result &plane_mask)
+                         gpu::UniformBuf &homography_matrices_buffer,
+                         const Result &plane_mask)
   {
     gpu::Shader *shader = context().get_shader("compositor_plane_deform_motion_blur");
     GPU_shader_bind(shader);
@@ -208,7 +208,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
     GPU_texture_anisotropic_filter(input_image, true);
     /* We actually need zero boundary conditions, but we sampled using extended boundaries then
      * multiply by the anti-aliased plane mask to get better quality anti-aliased planes. */
-    GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+    GPU_texture_extend_mode(*input_image, GPU_SAMPLER_EXTEND_MODE_EXTEND);
     input_image.bind_as_texture(shader, "input_tx");
 
     plane_mask.bind_as_texture(shader, "mask_tx");
@@ -228,7 +228,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
   }
 
   Result compute_plane_mask_gpu(const Array<float4x4> &homography_matrices,
-                                gpu::UniformBuf *homography_matrices_buffer)
+                                gpu::UniformBuf &homography_matrices_buffer)
   {
     gpu::Shader *shader = context().get_shader("compositor_plane_deform_motion_blur_mask");
     GPU_shader_bind(shader);
@@ -259,7 +259,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
     smaa(context(), plane_mask, anti_aliased_plane_mask);
     plane_mask.release();
 
-    Result &output_image = get_result("Image");
+    const Result &output_image = get_result("Image");
     if (output_image.should_compute()) {
       this->compute_plane_cpu(homography_matrices, anti_aliased_plane_mask);
     }
@@ -272,9 +272,9 @@ class PlaneTrackDeformOperation : public NodeOperation {
     anti_aliased_plane_mask.release();
   }
 
-  void compute_plane_cpu(const Array<float4x4> &homography_matrices, Result &plane_mask)
+  void compute_plane_cpu(const Array<float4x4> &homography_matrices, const Result &plane_mask)
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     const Domain domain = compute_domain();
     Result &output = get_result("Image");
@@ -352,9 +352,9 @@ class PlaneTrackDeformOperation : public NodeOperation {
 
   Domain compute_domain() override
   {
-    MovieTrackingPlaneTrack *plane_track = this->get_plane_track();
+    const MovieTrackingPlaneTrack *plane_track = this->get_plane_track();
 
-    Result &input_image = this->get_input("Image");
+    const Result &input_image = this->get_input("Image");
     if (input_image.is_single_value() || !plane_track) {
       return input_image.domain();
     }
@@ -365,7 +365,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
     return domain;
   }
 
-  Array<float4x4> compute_homography_matrices(MovieTrackingPlaneTrack *plane_track)
+  Array<float4x4> compute_homography_matrices(MovieTrackingPlaneTrack *plane_track) const
   {
     /* We evaluate at the frames in the range [frame - shutter, frame + shutter], if no motion blur
      * is enabled or the motion blur samples is set to 1, we just evaluate at the current frame. */
@@ -377,10 +377,10 @@ class PlaneTrackDeformOperation : public NodeOperation {
     Array<float4x4> matrices(samples);
     for (int i = 0; i < samples; i++) {
       const float frame = start_frame + frame_step * i;
-      const float clip_frame = BKE_movieclip_remap_scene_to_clip_frame(get_movie_clip(), frame);
+      const float clip_frame = BKE_movieclip_remap_scene_to_clip_frame(*get_movie_clip(), frame);
 
       float corners[4][2];
-      BKE_tracking_plane_marker_get_subframe_corners(plane_track, clip_frame, corners);
+      BKE_tracking_plane_marker_get_subframe_corners(*plane_track, clip_frame, corners);
 
       /* Compute a 2D projection matrix that projects from the corners of the image in normalized
        * coordinates into the corners of the tracking plane. */
@@ -396,7 +396,7 @@ class PlaneTrackDeformOperation : public NodeOperation {
     return matrices;
   }
 
-  MovieTrackingPlaneTrack *get_plane_track()
+  MovieTrackingPlaneTrack *get_plane_track() const
   {
     MovieClip *movie_clip = get_movie_clip();
 
@@ -405,45 +405,45 @@ class PlaneTrackDeformOperation : public NodeOperation {
     }
 
     MovieTrackingObject *tracking_object = BKE_tracking_object_get_named(
-        &movie_clip->tracking, node_storage(node()).tracking_object);
+        movie_clip->tracking, node_storage(node()).tracking_object);
 
     if (!tracking_object) {
       return nullptr;
     }
 
-    return BKE_tracking_object_find_plane_track_with_name(tracking_object,
+    return BKE_tracking_object_find_plane_track_with_name(*tracking_object,
                                                           node_storage(node()).plane_track_name);
   }
 
-  int2 get_movie_clip_size()
+  int2 get_movie_clip_size() const
   {
     MovieClipUser user = {};
-    BKE_movieclip_user_set_frame(&user, context().get_frame_number());
+    BKE_movieclip_user_set_frame(user, context().get_frame_number());
 
     int2 size;
-    BKE_movieclip_get_size(get_movie_clip(), &user, &size.x, &size.y);
+    BKE_movieclip_get_size(*get_movie_clip(), &user, &size.x, &size.y);
     return size;
   }
 
-  int get_motion_blur_samples()
+  int get_motion_blur_samples() const
   {
     const int samples = math::clamp(
         this->get_input("Motion Blur Samples").get_single_value_default<int>(), 1, 64);
     return this->use_motion_blur() ? samples : 1;
   }
 
-  float get_motion_blur_shutter()
+  float get_motion_blur_shutter() const
   {
     return math::clamp(
         this->get_input("Motion Blur Shutter").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  bool use_motion_blur()
+  bool use_motion_blur() const
   {
     return this->get_input("Motion Blur").get_single_value_default<bool>();
   }
 
-  MovieClip *get_movie_clip()
+  MovieClip *get_movie_clip() const
   {
     return reinterpret_cast<MovieClip *>(node().id);
   }
@@ -458,7 +458,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodePlaneTrackDeform"_ustr, CMP_NODE_PLANETRACKDEFORM);
+  cmp_node_type_base(ntype, "CompositorNodePlaneTrackDeform"_ustr, CMP_NODE_PLANETRACKDEFORM);
   ntype.ui_name = "Plane Track Deform";
   ntype.ui_description =
       "Replace flat planes in footage by another image, detected by plane tracks from motion "

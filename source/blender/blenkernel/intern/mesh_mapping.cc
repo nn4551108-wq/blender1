@@ -67,8 +67,8 @@ void BKE_mesh_vert_corner_tri_map_create(MeshElemMap **r_map,
   /* assign corner_tri-edge users */
   for (i = 0; i < tris_num; i++) {
     for (int j = 3; j--;) {
-      MeshElemMap *map_ele = &map[corner_verts[corner_tris[i][j]]];
-      map_ele->indices[map_ele->count++] = i;
+      MeshElemMap &map_ele = map[corner_verts[corner_tris[i][j]]];
+      map_ele.indices[map_ele.count++] = i;
     }
   }
 
@@ -108,8 +108,8 @@ void BKE_mesh_origindex_map_create(MeshElemMap **r_map,
   /* Assign face-tessellation users. */
   for (i = 0; i < totfinal; i++) {
     if (final_origindex[i] != ORIGINDEX_NONE) {
-      MeshElemMap *map_ele = &map[final_origindex[i]];
-      map_ele->indices[map_ele->count++] = i;
+      MeshElemMap &map_ele = map[final_origindex[i]];
+      map_ele.indices[map_ele.count++] = i;
     }
   }
 
@@ -136,8 +136,8 @@ void BKE_mesh_origindex_map_create_corner_tri(MeshElemMap **r_map,
 
   /* Assign face-tessellation users. */
   for (int i = 0; i < corner_tris_num; i++) {
-    MeshElemMap *map_ele = &map[corner_tri_faces[i]];
-    map_ele->indices[map_ele->count++] = i;
+    MeshElemMap &map_ele = map[corner_tri_faces[i]];
+    map_ele.indices[map_ele.count++] = i;
   }
 
   *r_map = map;
@@ -681,17 +681,17 @@ int *BKE_mesh_calc_smoothgroups_bitflags(int edges_num,
 
 #define MISLAND_DEFAULT_BUFSIZE 64
 
-void BKE_mesh_loop_islands_init(MeshIslandStore *island_store,
+void BKE_mesh_loop_islands_init(MeshIslandStore &island_store,
                                 const short item_type,
                                 const int items_num,
                                 const short island_type,
                                 const short innercut_type)
 {
-  MemArena *mem = island_store->mem;
+  MemArena *mem = island_store.mem;
 
   if (mem == nullptr) {
     mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
-    island_store->mem = mem;
+    island_store.mem = mem;
   }
   /* else memarena should be cleared */
 
@@ -700,91 +700,91 @@ void BKE_mesh_loop_islands_init(MeshIslandStore *island_store,
   BLI_assert(ELEM(
       island_type, MISLAND_TYPE_VERT, MISLAND_TYPE_EDGE, MISLAND_TYPE_POLY, MISLAND_TYPE_LOOP));
 
-  island_store->item_type = item_type;
-  island_store->items_to_islands_num = items_num;
-  island_store->items_to_islands = static_cast<int *>(
-      BLI_memarena_alloc(mem, sizeof(*island_store->items_to_islands) * size_t(items_num)));
+  island_store.item_type = item_type;
+  island_store.items_to_islands_num = items_num;
+  island_store.items_to_islands = static_cast<int *>(
+      BLI_memarena_alloc(mem, sizeof(*island_store.items_to_islands) * size_t(items_num)));
 
-  island_store->island_type = island_type;
-  island_store->islands_num_alloc = MISLAND_DEFAULT_BUFSIZE;
-  island_store->islands = static_cast<MeshElemMap **>(
-      BLI_memarena_alloc(mem, sizeof(*island_store->islands) * island_store->islands_num_alloc));
+  island_store.island_type = island_type;
+  island_store.islands_num_alloc = MISLAND_DEFAULT_BUFSIZE;
+  island_store.islands = static_cast<MeshElemMap **>(
+      BLI_memarena_alloc(mem, sizeof(*island_store.islands) * island_store.islands_num_alloc));
 
-  island_store->innercut_type = innercut_type;
-  island_store->innercuts = static_cast<MeshElemMap **>(
-      BLI_memarena_alloc(mem, sizeof(*island_store->innercuts) * island_store->islands_num_alloc));
+  island_store.innercut_type = innercut_type;
+  island_store.innercuts = static_cast<MeshElemMap **>(
+      BLI_memarena_alloc(mem, sizeof(*island_store.innercuts) * island_store.islands_num_alloc));
 }
 
-void BKE_mesh_loop_islands_clear(MeshIslandStore *island_store)
+void BKE_mesh_loop_islands_clear(MeshIslandStore &island_store)
 {
-  island_store->item_type = MISLAND_TYPE_NONE;
-  island_store->items_to_islands_num = 0;
-  island_store->items_to_islands = nullptr;
+  island_store.item_type = MISLAND_TYPE_NONE;
+  island_store.items_to_islands_num = 0;
+  island_store.items_to_islands = nullptr;
 
-  island_store->island_type = MISLAND_TYPE_NONE;
-  island_store->islands_num = 0;
-  island_store->islands = nullptr;
+  island_store.island_type = MISLAND_TYPE_NONE;
+  island_store.islands_num = 0;
+  island_store.islands = nullptr;
 
-  island_store->innercut_type = MISLAND_TYPE_NONE;
-  island_store->innercuts = nullptr;
+  island_store.innercut_type = MISLAND_TYPE_NONE;
+  island_store.innercuts = nullptr;
 
-  if (island_store->mem) {
-    BLI_memarena_clear(island_store->mem);
+  if (island_store.mem) {
+    BLI_memarena_clear(island_store.mem);
   }
 
-  island_store->islands_num_alloc = 0;
+  island_store.islands_num_alloc = 0;
 }
 
-void BKE_mesh_loop_islands_free(MeshIslandStore *island_store)
+void BKE_mesh_loop_islands_free(MeshIslandStore &island_store)
 {
-  if (island_store->mem) {
-    BLI_memarena_free(island_store->mem);
-    island_store->mem = nullptr;
+  if (island_store.mem) {
+    BLI_memarena_free(island_store.mem);
+    island_store.mem = nullptr;
   }
 }
 
-void BKE_mesh_loop_islands_add(MeshIslandStore *island_store,
+void BKE_mesh_loop_islands_add(MeshIslandStore &island_store,
                                const int item_num,
                                const int *items_indices,
                                const int num_island_items,
-                               int *island_item_indices,
+                               const int *island_item_indices,
                                const int num_innercut_items,
-                               int *innercut_item_indices)
+                               const int *innercut_item_indices)
 {
-  MemArena *mem = island_store->mem;
+  MemArena *mem = island_store.mem;
 
   MeshElemMap *isld, *innrcut;
-  const int curr_island_idx = island_store->islands_num++;
-  const size_t curr_num_islands = size_t(island_store->islands_num);
+  const int curr_island_idx = island_store.islands_num++;
+  const size_t curr_num_islands = size_t(island_store.islands_num);
   int i = item_num;
 
   while (i--) {
-    island_store->items_to_islands[items_indices[i]] = curr_island_idx;
+    island_store.items_to_islands[items_indices[i]] = curr_island_idx;
   }
 
-  if (curr_num_islands > island_store->islands_num_alloc) [[unlikely]] {
+  if (curr_num_islands > island_store.islands_num_alloc) [[unlikely]] {
     MeshElemMap **islds, **innrcuts;
 
-    island_store->islands_num_alloc *= 2;
+    island_store.islands_num_alloc *= 2;
     islds = static_cast<MeshElemMap **>(
-        BLI_memarena_alloc(mem, sizeof(*islds) * island_store->islands_num_alloc));
-    memcpy(islds, island_store->islands, sizeof(*islds) * (curr_num_islands - 1));
-    island_store->islands = islds;
+        BLI_memarena_alloc(mem, sizeof(*islds) * island_store.islands_num_alloc));
+    memcpy(islds, island_store.islands, sizeof(*islds) * (curr_num_islands - 1));
+    island_store.islands = islds;
 
     innrcuts = static_cast<MeshElemMap **>(
-        BLI_memarena_alloc(mem, sizeof(*innrcuts) * island_store->islands_num_alloc));
-    memcpy(innrcuts, island_store->innercuts, sizeof(*innrcuts) * (curr_num_islands - 1));
-    island_store->innercuts = innrcuts;
+        BLI_memarena_alloc(mem, sizeof(*innrcuts) * island_store.islands_num_alloc));
+    memcpy(innrcuts, island_store.innercuts, sizeof(*innrcuts) * (curr_num_islands - 1));
+    island_store.innercuts = innrcuts;
   }
 
-  island_store->islands[curr_island_idx] = isld = static_cast<MeshElemMap *>(
+  island_store.islands[curr_island_idx] = isld = static_cast<MeshElemMap *>(
       BLI_memarena_alloc(mem, sizeof(*isld)));
   isld->count = num_island_items;
   isld->indices = static_cast<int *>(
       BLI_memarena_alloc(mem, sizeof(*isld->indices) * size_t(num_island_items)));
   memcpy(isld->indices, island_item_indices, sizeof(*isld->indices) * size_t(num_island_items));
 
-  island_store->innercuts[curr_island_idx] = innrcut = static_cast<MeshElemMap *>(
+  island_store.innercuts[curr_island_idx] = innrcut = static_cast<MeshElemMap *>(
       BLI_memarena_alloc(mem, sizeof(*innrcut)));
   innrcut->count = num_innercut_items;
   innrcut->indices = static_cast<int *>(
@@ -800,7 +800,7 @@ static bool mesh_calc_islands_loop_face_uv(const int totedge,
                                            const Span<bool> uv_seams,
                                            const OffsetIndices<int> faces,
                                            const Span<int> corner_edges,
-                                           MeshIslandStore *r_island_store)
+                                           MeshIslandStore &r_island_store)
 {
   int *face_groups = nullptr;
   int num_face_groups;
@@ -930,7 +930,7 @@ bool BKE_mesh_calc_islands_loop_face_edgeseam(const Span<float3> vert_positions,
                                               const OffsetIndices<int> faces,
                                               const Span<int> /*corner_verts*/,
                                               const Span<int> corner_edges,
-                                              MeshIslandStore *r_island_store)
+                                              MeshIslandStore &r_island_store)
 {
   UNUSED_VARS(vert_positions);
   return mesh_calc_islands_loop_face_uv(

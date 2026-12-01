@@ -45,14 +45,14 @@ static wmOperatorStatus wm_spz_import_exec(bContext *C, wmOperator *op)
 
   for (const std::string &path : paths) {
     params.filepath = path;
-    SPZ_import(C, &params);
+    SPZ_import(C, params);
   }
 
   Scene *scene = CTX_data_scene(C);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -73,7 +73,7 @@ void WM_OT_spz_import(wmOperatorType *ot)
   ot->poll = WM_operator_winactive;
   ot->flag = OPTYPE_UNDO;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,

@@ -69,7 +69,7 @@ class FileListWrapper {
 
  public:
   explicit FileListWrapper(eFileSelectType filesel_type)
-      : file_list_(filelist_new(filesel_type, /*is_from_global_asset_list=*/true),
+      : file_list_(&filelist_new(filesel_type, /*is_from_global_asset_list=*/true),
                    filelist_free_fn)
   {
   }
@@ -112,7 +112,7 @@ class AssetList : NonCopyable {
   void iterate(AssetListIterFn fn) const;
   int size() const;
   void tag_main_data_dirty() const;
-  void remap_id(ID *id_old, ID *id_new) const;
+  void remap_id(const ID *id_old, const ID *id_new) const;
 };
 
 AssetList::AssetList(eFileSelectType filesel_type, const AssetLibraryReference &asset_library_ref)
@@ -122,7 +122,7 @@ AssetList::AssetList(eFileSelectType filesel_type, const AssetLibraryReference &
 
 void AssetList::setup()
 {
-  FileList *files = filelist_;
+  FileList &files = *filelist_;
   std::string asset_lib_path = AS_asset_library_root_path_from_library_ref(library_ref_);
 
   /* Relevant bits from file_refresh(). */
@@ -131,7 +131,7 @@ void AssetList::setup()
   filelist_setsorting(files, FILE_SORT_ASSET_CATALOG, false);
 
   const bool use_asset_indexer = !USER_DEVELOPER_TOOL_TEST(&U, no_asset_indexing);
-  filelist_setindexer(files, use_asset_indexer ? &index::file_indexer_asset : &file_indexer_noop);
+  filelist_setindexer(&files, use_asset_indexer ? &index::file_indexer_asset : &file_indexer_noop);
 
   char dirpath[FILE_MAX_LIBEXTRA] = "";
   if (!asset_lib_path.empty()) {
@@ -142,9 +142,9 @@ void AssetList::setup()
 
 void AssetList::ensure_updated()
 {
-  FileList *files = filelist_;
+  FileList &files = *filelist_;
 
-  filelist_setlibrary(files, &library_ref_);
+  filelist_setlibrary(&files, &library_ref_);
 
   const bool show_online = ELEM(
       U.asset_access, AssetAccess::OnlineAndOffline, AssetAccess::OnlyOnline);
@@ -167,10 +167,10 @@ void AssetList::ensure_updated()
 
 void AssetList::fetch(const bContext &C)
 {
-  FileList *files = filelist_;
+  FileList &files = *filelist_;
 
   if (filelist_needs_force_reset(files)) {
-    filelist_readjob_stop(files, CTX_wm_manager(&C));
+    filelist_readjob_stop(&files, CTX_wm_manager(C));
     filelist_clear_from_reset_tag(files);
   }
 
@@ -185,7 +185,7 @@ void AssetList::fetch(const bContext &C)
 
 void AssetList::ensure_blocking(const bContext &C)
 {
-  FileList *files = filelist_;
+  FileList &files = *filelist_;
 
   if (filelist_needs_force_reset(files)) {
     filelist_clear_from_reset_tag(files);
@@ -201,22 +201,22 @@ void AssetList::ensure_blocking(const bContext &C)
 
 bool AssetList::needs_refetch() const
 {
-  return filelist_needs_force_reset(filelist_) || filelist_needs_reading(filelist_);
+  return filelist_needs_force_reset(*filelist_) || filelist_needs_reading(*filelist_);
 }
 
 bool AssetList::is_loaded() const
 {
-  return filelist_is_ready(filelist_);
+  return filelist_is_ready(*filelist_);
 }
 
 asset_system::AssetLibrary *AssetList::asset_library() const
 {
-  return reinterpret_cast<asset_system::AssetLibrary *>(filelist_asset_library(filelist_));
+  return reinterpret_cast<asset_system::AssetLibrary *>(filelist_asset_library(*filelist_));
 }
 
 void AssetList::iterate(AssetListIterFn fn) const
 {
-  FileList *files = filelist_;
+  FileList &files = *filelist_;
   const int numfiles = filelist_files_ensure(files);
 
   for (int i = 0; i < numfiles; i++) {
@@ -235,10 +235,10 @@ void AssetList::clear(wmWindowManager *wm)
 {
   /* Based on #ED_fileselect_clear() */
 
-  FileList *files = filelist_;
-  filelist_readjob_stop(files, wm);
+  FileList &files = *filelist_;
+  filelist_readjob_stop(&files, wm);
   filelist_freelib(files);
-  filelist_clear(files);
+  filelist_clear(&files);
   filelist_tag_force_reset(files);
 
   WM_main_add_notifier(NC_ASSET | ND_ASSET_LIST, nullptr);
@@ -248,8 +248,8 @@ void AssetList::clear_current_file_assets(wmWindowManager *wm)
 {
   /* Based on #ED_fileselect_clear_main_assets() */
 
-  FileList *files = filelist_;
-  filelist_readjob_stop(files, wm);
+  FileList &files = *filelist_;
+  filelist_readjob_stop(&files, wm);
   filelist_freelib(files);
   filelist_tag_force_reset_mainfiles(files);
   filelist_tag_reload_asset_library(files);
@@ -288,22 +288,22 @@ bool AssetList::listen(const wmNotifier &notifier)
  */
 int AssetList::size() const
 {
-  return filelist_files_ensure(filelist_);
+  return filelist_files_ensure(*filelist_);
 }
 
 void AssetList::tag_main_data_dirty() const
 {
-  if (filelist_needs_reset_on_main_changes(filelist_)) {
-    if (!filelist_is_ready(filelist_)) {
-      filelist_tag_force_reset(filelist_);
+  if (filelist_needs_reset_on_main_changes(*filelist_)) {
+    if (!filelist_is_ready(*filelist_)) {
+      filelist_tag_force_reset(*filelist_);
     }
     else {
-      filelist_tag_force_reset_mainfiles(filelist_);
+      filelist_tag_force_reset_mainfiles(*filelist_);
     }
   }
 }
 
-void AssetList::remap_id(ID * /*id_old*/, ID * /*id_new*/) const
+void AssetList::remap_id(const ID * /*id_old*/, const ID * /*id_new*/) const
 {
   /* Trigger full re-fetch of the file list if main data was changed, don't even attempt remap
    * pointers. We could give file list types a id-remap callback, but it's probably not worth it.
@@ -354,14 +354,14 @@ static AssetList *lookup_list(const AssetLibraryReference &library_ref)
 
 void storage_tag_main_data_dirty()
 {
-  for (AssetList &list : libraries_map().values()) {
+  for (const AssetList &list : libraries_map().values()) {
     list.tag_main_data_dirty();
   }
 }
 
-void storage_id_remap(ID *id_old, ID *id_new)
+void storage_id_remap(const ID *id_old, const ID *id_new)
 {
-  for (AssetList &list : libraries_map().values()) {
+  for (const AssetList &list : libraries_map().values()) {
     list.remap_id(id_old, id_new);
   }
 }
@@ -411,17 +411,17 @@ static std::tuple<AssetList &, is_new_t> ensure_list_storage(
 
 /** \} */
 
-void asset_reading_region_listen_fn(const wmRegionListenerParams *params)
+void asset_reading_region_listen_fn(const wmRegionListenerParams &params)
 {
-  const wmNotifier *wmn = params->notifier;
-  ARegion *region = params->region;
+  const wmNotifier &wmn = *params.notifier;
+  ARegion *region = params.region;
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ASSET:
-      if (ELEM(wmn->data, ND_ASSET_LIST_READING, ND_ASSET_LIST_PREVIEW)) {
+      if (ELEM(wmn.data, ND_ASSET_LIST_READING, ND_ASSET_LIST_PREVIEW)) {
         ED_region_tag_refresh_ui(region);
       }
-      if (ELEM(wmn->action, NA_DOWNLOAD_FINISHED)) {
+      if (ELEM(wmn.action, NA_DOWNLOAD_FINISHED)) {
         ED_region_tag_refresh_ui(region);
       }
       break;
@@ -443,14 +443,14 @@ static void on_save_post(Main *main,
 /** \name C-API
  * \{ */
 
-void storage_fetch(const AssetLibraryReference *library_reference, const bContext *C)
+void storage_fetch(const AssetLibraryReference &library_reference, const bContext *C)
 {
-  std::optional filesel_type = asset_library_reference_to_fileselect_type(*library_reference);
+  std::optional filesel_type = asset_library_reference_to_fileselect_type(library_reference);
   if (!filesel_type) {
     return;
   }
 
-  auto [list, is_new] = ensure_list_storage(*library_reference, *filesel_type);
+  auto [list, is_new] = ensure_list_storage(library_reference, *filesel_type);
   list.ensure_updated();
 
   if (is_new || list.needs_refetch()) {
@@ -476,9 +476,9 @@ void storage_fetch_blocking(const AssetLibraryReference &library_reference, cons
   }
 }
 
-bool is_loaded(const AssetLibraryReference *library_reference)
+bool is_loaded(const AssetLibraryReference &library_reference)
 {
-  AssetList *list = lookup_list(*library_reference);
+  const AssetList *list = lookup_list(library_reference);
   if (!list) {
     return false;
   }
@@ -490,19 +490,19 @@ bool is_loaded(const AssetLibraryReference *library_reference)
 
 static void foreach_visible_asset_browser_showing_library(
     const AssetLibraryReference &library_reference,
-    const wmWindowManager *wm,
+    const wmWindowManager &wm,
     const FunctionRef<void(SpaceFile &sfile)> fn)
 {
-  for (const wmWindow &win : wm->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (const ScrArea &area : screen->areabase) {
+  for (const wmWindow &win : wm.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (const ScrArea &area : screen.areabase) {
       /* Only needs to cover visible file/asset browsers, since others are already cleared through
        * area exiting. */
       if (area.spacetype == SPACE_FILE) {
-        SpaceFile *sfile = area.spacedata.first_as<SpaceFile>();
-        if (sfile->browse_mode == FILE_BROWSE_MODE_ASSETS) {
-          if (sfile->asset_params && sfile->asset_params->asset_library_ref == library_reference) {
-            fn(*sfile);
+        SpaceFile &sfile = *area.spacedata.first_as<SpaceFile>();
+        if (sfile.browse_mode == FILE_BROWSE_MODE_ASSETS) {
+          if (sfile.asset_params && sfile.asset_params->asset_library_ref == library_reference) {
+            fn(sfile);
           }
         }
       }
@@ -520,7 +520,7 @@ void clear(const AssetLibraryReference *library_reference, wmWindowManager *wm)
   /* Only needs to cover visible file/asset browsers, since others are already cleared through area
    * exiting. */
   foreach_visible_asset_browser_showing_library(
-      *library_reference, wm, [&](SpaceFile &sfile) { ED_fileselect_clear(wm, &sfile); });
+      *library_reference, *wm, [&](SpaceFile &sfile) { ED_fileselect_clear(wm, sfile); });
 
   /* Always clear the all library when clearing a nested one. */
   if (library_reference->type != ASSET_LIBRARY_ALL) {
@@ -534,7 +534,7 @@ void clear(const AssetLibraryReference *library_reference, wmWindowManager *wm)
       }
 
       foreach_visible_asset_browser_showing_library(
-          all_lib_ref, wm, [&](SpaceFile &sfile) { ED_fileselect_clear_main_assets(wm, &sfile); });
+          all_lib_ref, *wm, [&](SpaceFile &sfile) { ED_fileselect_clear_main_assets(wm, sfile); });
     }
     else {
       if (all_lib_list) {
@@ -542,17 +542,17 @@ void clear(const AssetLibraryReference *library_reference, wmWindowManager *wm)
       }
 
       foreach_visible_asset_browser_showing_library(
-          all_lib_ref, wm, [&](SpaceFile &sfile) { ED_fileselect_clear(wm, &sfile); });
+          all_lib_ref, *wm, [&](SpaceFile &sfile) { ED_fileselect_clear(wm, sfile); });
     }
   }
 }
 
 void clear(const AssetLibraryReference *library_reference, const bContext *C)
 {
-  clear(library_reference, CTX_wm_manager(C));
+  clear(library_reference, CTX_wm_manager(*C));
 }
 
-void clear_all_library(const bContext *C)
+void clear_all_library(const bContext &C)
 {
   const AssetLibraryReference all_lib_ref = asset_system::all_library_reference();
   clear(&all_lib_ref, CTX_wm_manager(C));
@@ -563,15 +563,15 @@ void on_remote_assets_downloaded(wmWindowManager &wm,
                                  const StringRef downloaded_file_abspath)
 {
   for (const wmWindow &win : wm.windows) {
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (const ScrArea &area : screen->areabase) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (const ScrArea &area : screen.areabase) {
       /* Only needs to cover visible file/asset browsers, since others are already cleared through
        * area exiting. */
       if (area.spacetype == SPACE_FILE) {
-        SpaceFile *sfile = area.spacedata.first_as<SpaceFile>();
-        if (sfile->browse_mode == FILE_BROWSE_MODE_ASSETS) {
+        const SpaceFile &sfile = *area.spacedata.first_as<SpaceFile>();
+        if (sfile.browse_mode == FILE_BROWSE_MODE_ASSETS) {
           filelist_remote_asset_library_refresh_online_assets_status(
-              sfile->files, library_url, downloaded_file_abspath);
+              *sfile.files, library_url, downloaded_file_abspath);
         }
       }
     }
@@ -579,23 +579,23 @@ void on_remote_assets_downloaded(wmWindowManager &wm,
 
   for (AssetList &list : libraries_map().values()) {
     filelist_remote_asset_library_refresh_online_assets_status(
-        list.filelist_, library_url, downloaded_file_abspath);
+        *list.filelist_, library_url, downloaded_file_abspath);
   }
 
   WM_event_add_notifier_ex(&wm, nullptr, NC_ASSET | NA_DOWNLOAD_FINISHED, nullptr);
 }
 
-bool has_list_storage_for_library(const AssetLibraryReference *library_reference)
+bool has_list_storage_for_library(const AssetLibraryReference &library_reference)
 {
-  return lookup_list(*library_reference) != nullptr;
+  return lookup_list(library_reference) != nullptr;
 }
 
-bool has_asset_browser_storage_for_library(const AssetLibraryReference *library_reference,
-                                           const bContext *C)
+bool has_asset_browser_storage_for_library(const AssetLibraryReference &library_reference,
+                                           const bContext &C)
 {
   bool has_asset_browser = false;
   foreach_visible_asset_browser_showing_library(
-      *library_reference, CTX_wm_manager(C), [&](SpaceFile & /*sfile*/) {
+      library_reference, *CTX_wm_manager(C), [&](const SpaceFile & /*sfile*/) {
         has_asset_browser = true;
       });
 
@@ -604,7 +604,7 @@ bool has_asset_browser_storage_for_library(const AssetLibraryReference *library_
 
 void iterate(const AssetLibraryReference &library_reference, AssetListIterFn fn)
 {
-  AssetList *list = lookup_list(library_reference);
+  const AssetList *list = lookup_list(library_reference);
   if (list) {
     list->iterate(fn);
   }
@@ -620,14 +620,14 @@ asset_system::AssetLibrary *library_get_once_available(
   return list->asset_library();
 }
 
-bool listen(const wmNotifier *notifier)
+bool listen(const wmNotifier &notifier)
 {
-  return AssetList::listen(*notifier);
+  return AssetList::listen(notifier);
 }
 
 int size(const AssetLibraryReference *library_reference)
 {
-  AssetList *list = lookup_list(*library_reference);
+  const AssetList *list = lookup_list(*library_reference);
   if (list) {
     return list->size();
   }

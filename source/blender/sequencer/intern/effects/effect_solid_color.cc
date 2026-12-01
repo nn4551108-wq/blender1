@@ -18,27 +18,27 @@
 
 namespace blender::seq {
 
-static void init_solid_color(Strip *strip)
+static void init_solid_color(Strip &strip)
 {
-  strip->effectdata = MEM_new<SolidColorVars>("solidcolor");
+  strip.effectdata = MEM_new<SolidColorVars>("solidcolor");
 }
 
-static void free_solid_color(Strip *strip, const bool /*do_id_user*/)
+static void free_solid_color(Strip &strip, const bool /*do_id_user*/)
 {
-  if (strip->effectdata) {
-    SolidColorVars *data = static_cast<SolidColorVars *>(strip->effectdata);
+  if (strip.effectdata) {
+    const SolidColorVars *data = static_cast<SolidColorVars *>(strip.effectdata);
     MEM_delete(data);
-    strip->effectdata = nullptr;
+    strip.effectdata = nullptr;
   }
 }
 
-static StripEarlyOut early_out_color(const Strip * /*strip*/, float /*fac*/)
+static StripEarlyOut early_out_color(const Strip & /*strip*/, float /*fac*/)
 {
   return StripEarlyOut::NoInput;
 }
 
-static SeqResult do_solid_color(const RenderData * /*context*/,
-                                SeqRenderState * /*state*/,
+static SeqResult do_solid_color(const RenderData & /*context*/,
+                                SeqRenderState & /*state*/,
                                 Strip *strip,
                                 float /*timeline_frame*/,
                                 float /*fac*/,
@@ -48,17 +48,17 @@ static SeqResult do_solid_color(const RenderData * /*context*/,
   PRF_scope_with_name("SeqFxColor", ProfileCategory::Draw);
   SeqResult out;
 
-  const SolidColorVars *cv = static_cast<const SolidColorVars *>(strip->effectdata);
-  out.image = IMB_allocImBuf(cv->width, cv->height, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
+  const SolidColorVars &cv = *static_cast<const SolidColorVars *>(strip->effectdata);
+  out.image = IMB_allocImBuf(cv.width, cv.height, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
 
   uchar color[4];
-  rgb_float_to_uchar(color, cv->col);
+  rgb_float_to_uchar(color, cv.col);
   color[3] = 255;
 
   uchar *byte_data = out.image->byte_data_for_write();
   threading::parallel_for(IndexRange(out.image->y), 64, [&](const IndexRange y_range) {
     uchar *dst = byte_data + y_range.first() * out.image->x * 4;
-    uchar *dst_end = dst + y_range.size() * out.image->x * 4;
+    const uchar *dst_end = dst + y_range.size() * out.image->x * 4;
     while (dst < dst_end) {
       memcpy(dst, color, sizeof(color));
       dst += 4;

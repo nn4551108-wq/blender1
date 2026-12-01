@@ -27,18 +27,18 @@ namespace blender {
  * Rotate edges where every edge has its own faces (we can rotate in any order).
  */
 static void bm_rotate_edges_simple(BMesh *bm,
-                                   BMOperator *op,
+                                   BMOperator &op,
                                    const short check_flag,
                                    const bool use_ccw)
 {
   BMOIter siter;
   BMEdge *e;
 
-  BMO_ITER (e, &siter, op->slots_in, "edges", BM_EDGE) {
+  BMO_ITER (e, &siter, op.slots_in, "edges", BM_EDGE) {
     /* This ends up being called twice, could add option to not to call check in
      * #BM_edge_rotate to get some extra speed. */
-    if (BM_edge_rotate_check(e)) {
-      BMEdge *e_rotate = BM_edge_rotate(bm, e, use_ccw, check_flag);
+    if (BM_edge_rotate_check(*e)) {
+      BMEdge *e_rotate = BM_edge_rotate(bm, *e, use_ccw, check_flag);
       if (e_rotate != nullptr) {
         BMO_edge_flag_enable(bm, e_rotate, EDGE_OUT);
       }
@@ -59,16 +59,16 @@ static float bm_edge_calc_rotate_cost(const BMEdge *e)
 /**
  * Check if this edge is a boundary: Are more than one of the connected faces edges rotating too?
  */
-static bool bm_edge_rotate_is_boundary(const BMEdge *e)
+static bool bm_edge_rotate_is_boundary(const BMEdge &e)
 {
   /* Number of adjacent shared faces. */
   int count = 0;
-  BMLoop *l_radial_iter = e->l;
+  const BMLoop *l_radial_iter = e.l;
   do {
     /* Skip this edge. */
-    BMLoop *l_iter = l_radial_iter->next;
+    const BMLoop *l_iter = l_radial_iter->next;
     do {
-      BMEdge *e_iter = l_iter->e;
+      const BMEdge *e_iter = l_iter->e;
       const int e_iter_index = BM_elem_index_get(e_iter);
       if (e_iter_index != -1) {
         if (count == 1) {
@@ -78,7 +78,7 @@ static bool bm_edge_rotate_is_boundary(const BMEdge *e)
         break;
       }
     } while ((l_iter = l_iter->next) != l_radial_iter);
-  } while ((l_radial_iter = l_radial_iter->radial_next) != e->l);
+  } while ((l_radial_iter = l_radial_iter->radial_next) != e.l);
   return true;
 }
 
@@ -87,13 +87,13 @@ static bool bm_edge_rotate_is_boundary(const BMEdge *e)
  * edges which could not rotate need to be re-considered after neighbors are rotated.
  */
 static void bm_rotate_edges_shared(
-    BMesh *bm, BMOperator *op, short check_flag, const bool use_ccw, const int edges_len)
+    BMesh &bm, BMOperator &op, short check_flag, const bool use_ccw, const int edges_len)
 {
-  Heap *heap = BLI_heap_new_ex(edges_len);
+  Heap *heap = &BLI_heap_new_ex(edges_len);
   HeapNode **eheap_table = MEM_new_array_uninitialized<HeapNode *>(edges_len, __func__);
 
   BMEdge **edges = reinterpret_cast<BMEdge **>(
-      BMO_SLOT_AS_BUFFER(BMO_slot_get(op->slots_in, "edges")));
+      BMO_SLOT_AS_BUFFER(BMO_slot_get(op.slots_in, "edges")));
   int edges_len_rotate = 0;
 
   /* Never read edges with this value in the `eheap_table` since they have been freed. */
@@ -102,10 +102,10 @@ static void bm_rotate_edges_shared(
   {
     BMIter iter;
     BMEdge *e;
-    BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
       BM_elem_index_set(e, -1); /* set_dirty! */
     }
-    bm->elem_index_dirty |= BM_EDGE;
+    bm.elem_index_dirty |= BM_EDGE;
   }
 
   for (int i = 0; i < edges_len; i++) {
@@ -134,11 +134,11 @@ static void bm_rotate_edges_shared(
         BMEdge *e = edges[i];
         BLI_assert(eheap_table[i] == nullptr);
 
-        bool ok = (BM_elem_index_get(e) != -1) && BM_edge_rotate_check(e);
+        bool ok = (BM_elem_index_get(e) != -1) && BM_edge_rotate_check(*e);
 
         if (ok) {
           if (pass_type == PASS_TYPE_BOUNDARY) {
-            ok = bm_edge_rotate_is_boundary(e);
+            ok = bm_edge_rotate_is_boundary(*e);
           }
         }
 
@@ -176,10 +176,10 @@ static void bm_rotate_edges_shared(
       eheap_table[e_best_index] = nullptr;
 
       /* No problem if this fails, re-evaluate if faces connected to this edge are touched. */
-      if (BM_edge_rotate_check(e_best)) {
-        BMEdge *e_rotate = BM_edge_rotate(bm, e_best, use_ccw, check_flag);
+      if (BM_edge_rotate_check(*e_best)) {
+        BMEdge *e_rotate = BM_edge_rotate(&bm, *e_best, use_ccw, check_flag);
         if (e_rotate != nullptr) {
-          BMO_edge_flag_enable(bm, e_rotate, EDGE_OUT);
+          BMO_edge_flag_enable(&bm, e_rotate, EDGE_OUT);
 
           /* invalidate so we don't try touch this again. */
           BM_elem_index_set(e_rotate, -1); /* set_dirty! */
@@ -206,7 +206,7 @@ static void bm_rotate_edges_shared(
               if ((e_iter_index != -1) && (eheap_table[e_iter_index] == nullptr)) {
                 /* Once freed, they cannot be accessed via connected geometry. */
                 BLI_assert(eheap_table[e_iter_index] != edge_free_id);
-                if (BM_edge_rotate_check(e_iter)) {
+                if (BM_edge_rotate_check(*e_iter)) {
                   /* Previously degenerate, now valid. */
                   float cost = bm_edge_calc_rotate_cost(e_iter);
                   eheap_table[e_iter_index] = BLI_heap_insert(heap, cost, e_iter);
@@ -259,13 +259,13 @@ void bmo_rotate_edges_exec(BMesh *bm, BMOperator *op)
   }
 
   if (is_simple) {
-    bm_rotate_edges_simple(bm, op, check_flag, use_ccw);
+    bm_rotate_edges_simple(bm, *op, check_flag, use_ccw);
   }
   else {
-    bm_rotate_edges_shared(bm, op, check_flag, use_ccw, edges_len);
+    bm_rotate_edges_shared(*bm, *op, check_flag, use_ccw, edges_len);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
 }
 
 }  // namespace blender

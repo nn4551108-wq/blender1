@@ -38,12 +38,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .evaluated_geometry_field()
       .description(
           "Splits the faces of the input mesh into groups which can be sampled individually");
-  auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr)
-                              .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
-                              .structure_type(StructureType::Dynamic);
-  auto &sample_group_id = b.add_input<decl::Int>("Sample Group ID"_ustr)
-                              .hide_value()
-                              .structure_type(StructureType::Dynamic);
+  const auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr)
+                                    .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
+                                    .structure_type(StructureType::Dynamic);
+  const auto &sample_group_id = b.add_input<decl::Int>("Sample Group ID"_ustr)
+                                    .hide_value()
+                                    .structure_type(StructureType::Dynamic);
 
   std::array<int, 2> dynamic_inputs = {sample_position.index(), sample_group_id.index()};
   if (node != nullptr) {
@@ -111,7 +111,7 @@ class SampleNearestSurfaceFunction : public mf::MultiFunction {
       builder.single_output<bool>("Is Valid", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void prepare_for_execution() const override
@@ -289,7 +289,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, "GeometryNodeSampleNearestSurface"_ustr, GEO_NODE_SAMPLE_NEAREST_SURFACE);
+      ntype, "GeometryNodeSampleNearestSurface"_ustr, GEO_NODE_SAMPLE_NEAREST_SURFACE);
   ntype.ui_name = "Sample Nearest Surface";
   ntype.ui_description =
       "Calculate the interpolated value of a mesh attribute on the closest point of its surface";

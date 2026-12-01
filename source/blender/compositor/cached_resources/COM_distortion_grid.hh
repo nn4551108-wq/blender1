@@ -57,7 +57,7 @@ class DistortionGrid : public CachedResource {
   /* The calibration size is the size of the image where the tracking camera was calibrated, this
    * is the size of the movie clip in most cases. */
   DistortionGrid(Context &context,
-                 MovieClip *movie_clip,
+                 const MovieClip &movie_clip,
                  Domain domain,
                  DistortionType type,
                  int2 calibration_size);

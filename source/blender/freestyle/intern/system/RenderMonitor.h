@@ -17,9 +17,9 @@ namespace Freestyle {
 
 class RenderMonitor {
  public:
-  inline RenderMonitor(blender::Render *re)
+  inline RenderMonitor(blender::Render &re)
   {
-    _re = re;
+    _re = &re;
   }
 
   virtual ~RenderMonitor() {}
@@ -28,7 +28,7 @@ class RenderMonitor {
   {
     if (_re && !info.empty()) {
       _re->i.infostr = info.c_str();
-      _re->display->stats_draw(&_re->i);
+      _re->display->stats_draw(_re->i);
       _re->i.infostr = nullptr;
     }
   }

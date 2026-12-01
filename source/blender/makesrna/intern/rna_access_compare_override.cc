@@ -60,12 +60,12 @@ static CLG_LogRef LOG = {"rna.access_compare_override"};
  * #RNA_find_real_ID_and_path, since in overrides we also consider shape keys as embedded data, not
  * only root node trees and master collections.
  */
-ID *RNA_property_override_property_real_id_owner(Main * /*bmain*/,
-                                                 PointerRNA *ptr,
+ID *RNA_property_override_property_real_id_owner(const Main * /*bmain*/,
+                                                 PointerRNA &ptr,
                                                  PropertyRNA *prop,
                                                  std::optional<std::string> *r_rna_path)
 {
-  ID *id = ptr->owner_id;
+  ID *id = ptr.owner_id;
   ID *owner_id = id;
   const char *rna_path_prefix = nullptr;
 
@@ -117,109 +117,109 @@ ID *RNA_property_override_property_real_id_owner(Main * /*bmain*/,
   return nullptr;
 }
 
-int RNA_property_override_flag(PropertyRNA *prop)
+int RNA_property_override_flag(PropertyRNA &prop)
 {
   return rna_ensure_property(prop)->flag_override;
 }
 
-static RNAPropOverrideApply property_override_apply_get(PropertyRNA *prop)
+static RNAPropOverrideApply property_override_apply_get(PropertyRNA &prop)
 {
   /* IDProps always use default callback. */
-  if (prop->magic != RNA_MAGIC || prop->override_apply == nullptr) {
+  if (prop.magic != RNA_MAGIC || prop.override_apply == nullptr) {
     return rna_property_override_apply_default;
   }
-  return prop->override_apply;
+  return prop.override_apply;
 }
 
-bool RNA_property_overridable_get(const PointerRNA *ptr, PropertyRNA *prop)
+bool RNA_property_overridable_get(const PointerRNA *ptr, PropertyRNA &prop)
 {
-  if (prop->magic == RNA_MAGIC) {
+  if (prop.magic == RNA_MAGIC) {
     /* Special handling for insertions of constraints or modifiers... */
     /* TODO: Note We may want to add a more generic system to RNA
      * (like a special property in struct of items)
      * if we get more overridable collections,
      * for now we can live with those special-cases handling I think. */
     if (RNA_struct_is_a(ptr->type, RNA_Constraint)) {
-      bConstraint *con = static_cast<bConstraint *>(ptr->data);
-      if (con->flag & CONSTRAINT_OVERRIDE_LIBRARY_LOCAL) {
+      const bConstraint &con = *static_cast<bConstraint *>(ptr->data);
+      if (con.flag & CONSTRAINT_OVERRIDE_LIBRARY_LOCAL) {
         return true;
       }
     }
-    else if (!RNA_struct_in_public_namespace(ptr->type)) {
+    else if (!RNA_struct_in_public_namespace(*ptr->type)) {
       if (const std::optional<AncestorPointerRNA> ancestor =
-              RNA_struct_search_closest_ancestor_by_type(ptr, RNA_Modifier))
+              RNA_struct_search_closest_ancestor_by_type(*ptr, RNA_Modifier))
       {
-        ModifierData *mod = static_cast<ModifierData *>(ancestor->data);
-        if (mod->flag & eModifierFlag_OverrideLibrary_Local) {
+        const ModifierData &mod = *static_cast<ModifierData *>(ancestor->data);
+        if (mod.flag & eModifierFlag_OverrideLibrary_Local) {
           return true;
         }
       }
     }
     else if (RNA_struct_is_a(ptr->type, RNA_Modifier)) {
-      ModifierData *mod = static_cast<ModifierData *>(ptr->data);
-      if (mod->flag & eModifierFlag_OverrideLibrary_Local) {
+      const ModifierData &mod = *static_cast<ModifierData *>(ptr->data);
+      if (mod.flag & eModifierFlag_OverrideLibrary_Local) {
         return true;
       }
     }
     else if (RNA_struct_is_a(ptr->type, RNA_NlaTrack)) {
-      NlaTrack *nla_track = static_cast<NlaTrack *>(ptr->data);
-      if (nla_track->flag & NLATRACK_OVERRIDELIBRARY_LOCAL) {
+      const NlaTrack &nla_track = *static_cast<NlaTrack *>(ptr->data);
+      if (nla_track.flag & NLATRACK_OVERRIDELIBRARY_LOCAL) {
         return true;
       }
     }
     else if (RNA_struct_is_a(ptr->type, RNA_CameraBackgroundImage)) {
-      CameraBGImage *bgpic = static_cast<CameraBGImage *>(ptr->data);
-      if (bgpic->flag & CAM_BGIMG_FLAG_OVERRIDE_LIBRARY_LOCAL) {
+      const CameraBGImage &bgpic = *static_cast<CameraBGImage *>(ptr->data);
+      if (bgpic.flag & CAM_BGIMG_FLAG_OVERRIDE_LIBRARY_LOCAL) {
         return true;
       }
     }
     else if (RNA_struct_is_a(ptr->type, RNA_BoneCollection)) {
-      BoneCollection *bcoll = static_cast<BoneCollection *>(ptr->data);
-      if (bcoll->flags & BONE_COLLECTION_OVERRIDE_LIBRARY_LOCAL) {
+      const BoneCollection &bcoll = *static_cast<BoneCollection *>(ptr->data);
+      if (bcoll.flags & BONE_COLLECTION_OVERRIDE_LIBRARY_LOCAL) {
         return true;
       }
     }
     /* If this is a RNA-defined property (real or 'virtual' IDProp),
      * we want to use RNA prop flag. */
-    return !(prop->flag_override & PROPOVERRIDE_NO_COMPARISON) &&
-           (prop->flag_override & PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+    return !(prop.flag_override & PROPOVERRIDE_NO_COMPARISON) &&
+           (prop.flag_override & PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   }
   /* If this is a real 'pure' IDProp (aka custom property), we want to use the IDProp flag. */
-  IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
-  return (idprop->flag & IDP_FLAG_OVERRIDABLE_LIBRARY) != 0;
+  const IDProperty &idprop = reinterpret_cast<IDProperty &>(prop);
+  return (idprop.flag & IDP_FLAG_OVERRIDABLE_LIBRARY) != 0;
 }
 
-bool RNA_property_overridable_library_set(PointerRNA * /*ptr*/,
-                                          PropertyRNA *prop,
+bool RNA_property_overridable_library_set(const PointerRNA & /*ptr*/,
+                                          PropertyRNA &prop,
                                           const bool is_overridable)
 {
   /* Only works for pure custom properties IDProps. */
-  if (prop->magic != RNA_MAGIC) {
-    IDProperty *idprop = reinterpret_cast<IDProperty *>(prop);
+  if (prop.magic != RNA_MAGIC) {
+    IDProperty &idprop = reinterpret_cast<IDProperty &>(prop);
     constexpr eIDPropertyFlag flags = IDP_FLAG_OVERRIDABLE_LIBRARY | IDP_FLAG_STATIC_TYPE;
-    idprop->flag = is_overridable ? (idprop->flag | flags) : (idprop->flag & ~flags);
+    idprop.flag = is_overridable ? (idprop.flag | flags) : (idprop.flag & ~flags);
     return true;
   }
 
   return false;
 }
 
-bool RNA_property_overridden(PointerRNA *ptr, PropertyRNA *prop)
+bool RNA_property_overridden(PointerRNA &ptr, PropertyRNA *prop)
 {
   const std::optional<std::string> rna_path = RNA_path_from_ID_to_property(ptr, prop);
-  ID *id = ptr->owner_id;
+  ID *id = ptr.owner_id;
 
   if (!rna_path || id == nullptr || !ID_IS_OVERRIDE_LIBRARY(id)) {
     return false;
   }
 
-  return (BKE_lib_override_library_property_find(id->override_library, rna_path->c_str()) !=
+  return (BKE_lib_override_library_property_find(*id->override_library, rna_path->c_str()) !=
           nullptr);
 }
 
-bool RNA_property_comparable(PointerRNA * /*ptr*/, PropertyRNA *prop)
+bool RNA_property_comparable(const PointerRNA * /*ptr*/, PropertyRNA *prop)
 {
-  prop = rna_ensure_property(prop);
+  prop = rna_ensure_property(*prop);
 
   return !(prop->flag_override & PROPOVERRIDE_NO_COMPARISON);
 }
@@ -230,8 +230,8 @@ static void rna_property_override_collection_subitem_lookup(
     RNAPropertyOverrideApplyContext &rnaapply_ctx);
 
 bool RNA_property_copy(Main *bmain,
-                       PointerRNA &to_ptr,
-                       PointerRNA &from_ptr,
+                       const PointerRNA &to_ptr,
+                       const PointerRNA &from_ptr,
                        PropertyRNA *to_prop,
                        PropertyRNA *from_prop,
                        int to_index,
@@ -246,7 +246,7 @@ bool RNA_property_copy(Main *bmain,
    *   the property is expected to know what to do then. */
   const bool ignore_editable = flag_is_set(flag, RNAPropertyCopyFlag::IgnoreNonEditable) ||
                                (removed_opop && removed_opop->operation == LIBOVERRIDE_OP_CUSTOM);
-  if (!ignore_editable && !RNA_property_editable(&to_ptr, to_prop)) {
+  if (!ignore_editable && !RNA_property_editable(to_ptr, *to_prop)) {
     return false;
   }
   /* Additional check in case affected properties are not the same (also covers IDProperty cases).
@@ -254,12 +254,12 @@ bool RNA_property_copy(Main *bmain,
   if (to_prop != from_prop) {
     /* Different properties must also share the same apply callback, otherwise
      * #rna_property_override_operation_apply cannot handle them. */
-    if (property_override_apply_get(to_prop) != property_override_apply_get(from_prop)) {
+    if (property_override_apply_get(*to_prop) != property_override_apply_get(*from_prop)) {
       return false;
     }
     /* Apply callbacks switch on the destination property type only, and read the source value with
      * type-specific accessors, so both properties must be of the same type. */
-    if (RNA_property_type(to_prop) != RNA_property_type(from_prop)) {
+    if (RNA_property_type(*to_prop) != RNA_property_type(*from_prop)) {
       return false;
     }
   }
@@ -297,15 +297,15 @@ bool RNA_property_copy(Main *bmain,
 }
 
 bool RNA_property_copy(Main *bmain,
-                       PointerRNA *ptr,
-                       PointerRNA *fromptr,
+                       const PointerRNA &ptr,
+                       const PointerRNA &fromptr,
                        PropertyRNA *prop,
                        int index,
                        IDOverrideLibraryProperty *removed_oprop,
                        IDOverrideLibraryPropertyOperation *removed_opop)
 {
   return RNA_property_copy(
-      bmain, *ptr, *fromptr, prop, prop, index, index, {}, removed_oprop, removed_opop);
+      bmain, ptr, fromptr, prop, prop, index, index, {}, removed_oprop, removed_opop);
 }
 
 static int rna_property_override_diff(Main *bmain,
@@ -319,14 +319,14 @@ static int rna_property_override_diff(Main *bmain,
                                       eRNAOverrideMatchResult *r_report_flags);
 
 bool RNA_property_equals(
-    Main *bmain, PointerRNA *ptr_a, PointerRNA *ptr_b, PropertyRNA *prop, eRNACompareMode mode)
+    Main *bmain, PointerRNA &ptr_a, PointerRNA &ptr_b, PropertyRNA &prop, eRNACompareMode mode)
 {
   BLI_assert(ELEM(mode, RNA_EQ_STRICT, RNA_EQ_UNSET_MATCH_ANY, RNA_EQ_UNSET_MATCH_NONE));
 
   PropertyRNAOrID prop_a, prop_b;
 
-  rna_property_rna_or_id_get(prop, ptr_a, &prop_a);
-  rna_property_rna_or_id_get(prop, ptr_b, &prop_b);
+  rna_property_rna_or_id_get(prop, ptr_a, prop_a);
+  rna_property_rna_or_id_get(prop, ptr_b, prop_b);
 
   return (rna_property_override_diff(
               bmain, &prop_a, &prop_b, nullptr, 0, mode, nullptr, eRNAOverrideMatch{}, nullptr) ==
@@ -360,9 +360,9 @@ bool RNA_struct_equals(Main *bmain, PointerRNA *ptr_a, PointerRNA *ptr_b, eRNACo
 
   RNA_property_collection_begin(ptr_a, iterprop, &iter);
   for (; iter.valid; RNA_property_collection_next(&iter)) {
-    PropertyRNA *prop = static_cast<PropertyRNA *>(iter.ptr.data);
+    PropertyRNA &prop = *static_cast<PropertyRNA *>(iter.ptr.data);
 
-    if (!RNA_property_equals(bmain, ptr_a, ptr_b, prop, mode)) {
+    if (!RNA_property_equals(bmain, *ptr_a, *ptr_b, prop, mode)) {
       equals = false;
       break;
     }
@@ -476,8 +476,8 @@ static int rna_property_override_diff(Main *bmain,
   }
 
   eRNAOverrideMatch diff_flags = flags;
-  if (!RNA_property_overridable_get(prop_a->ptr, prop_a->rawprop) ||
-      (!ELEM(RNA_property_type(prop_a->rawprop), PROP_POINTER, PROP_COLLECTION) &&
+  if (!RNA_property_overridable_get(prop_a->ptr, *prop_a->rawprop) ||
+      (!ELEM(RNA_property_type(*prop_a->rawprop), PROP_POINTER, PROP_COLLECTION) &&
        !RNA_property_editable_flag(prop_a->ptr, prop_a->rawprop)))
   {
     diff_flags &= ~RNA_OVERRIDE_COMPARE_CREATE;
@@ -510,7 +510,7 @@ static bool rna_property_override_operation_store(Main *bmain,
                                                   PropertyRNA *prop_local,
                                                   PropertyRNA *prop_reference,
                                                   PropertyRNA *prop_storage,
-                                                  IDOverrideLibraryProperty *op)
+                                                  IDOverrideLibraryProperty &op)
 {
   int len_local, len_reference, len_storage = 0;
   bool changed = false;
@@ -520,16 +520,16 @@ static bool rna_property_override_operation_store(Main *bmain,
   }
 
   /* Runtime definitions may have changed since the operation was created. */
-  const PropertyType type = RNA_property_type(prop_local);
-  if (type != RNA_property_type(prop_reference) || type != RNA_property_type(prop_storage)) {
+  const PropertyType type = RNA_property_type(*prop_local);
+  if (type != RNA_property_type(*prop_reference) || type != RNA_property_type(*prop_storage)) {
     return changed;
   }
 
   /* get the length of the array to work with */
-  len_local = RNA_property_array_length(ptr_local, prop_local);
-  len_reference = RNA_property_array_length(ptr_reference, prop_reference);
+  len_local = RNA_property_array_length(ptr_local, *prop_local);
+  len_reference = RNA_property_array_length(ptr_reference, *prop_reference);
   if (prop_storage) {
-    len_storage = RNA_property_array_length(ptr_storage, prop_storage);
+    len_storage = RNA_property_array_length(ptr_storage, *prop_storage);
   }
 
   if (len_local != len_reference || len_local != len_storage) {
@@ -569,14 +569,14 @@ static bool rna_property_override_operation_store(Main *bmain,
     CLOG_ERROR(
         &LOG,
         "'%s' gives unmatching or nullptr RNA store callbacks, should not happen (%d vs. %d)",
-        op->rna_path,
+        op.rna_path,
         prop_local->magic == RNA_MAGIC,
         prop_reference->magic == RNA_MAGIC);
     BLI_assert_unreachable();
     return changed;
   }
 
-  for (IDOverrideLibraryPropertyOperation &opop : op->operations) {
+  for (IDOverrideLibraryPropertyOperation &opop : op.operations) {
     /* Only needed for diff operations. */
     if (!ELEM(
             opop.operation, LIBOVERRIDE_OP_ADD, LIBOVERRIDE_OP_SUBTRACT, LIBOVERRIDE_OP_MULTIPLY))
@@ -612,9 +612,9 @@ static bool rna_property_override_operation_apply(Main *bmain,
   PropertyRNA *prop_dst = rnaapply_ctx.prop_dst;
   PropertyRNA *prop_src = rnaapply_ctx.prop_src;
   PropertyRNA *prop_storage = rnaapply_ctx.prop_storage;
-  IDOverrideLibraryPropertyOperation *opop = rnaapply_ctx.liboverride_operation;
+  const IDOverrideLibraryPropertyOperation &opop = *rnaapply_ctx.liboverride_operation;
 
-  const short override_op = opop->operation;
+  const short override_op = opop.operation;
 
   if (!BKE_lib_override_library_property_operation_operands_validate(
           opop, ptr_dst, ptr_src, ptr_storage, prop_dst, prop_src, prop_storage))
@@ -626,12 +626,12 @@ static bool rna_property_override_operation_apply(Main *bmain,
     return true;
   }
 
-  RNAPropOverrideApply override_apply = property_override_apply_get(prop_dst);
-  if (property_override_apply_get(prop_src) != override_apply) {
+  RNAPropOverrideApply override_apply = property_override_apply_get(*prop_dst);
+  if (property_override_apply_get(*prop_src) != override_apply) {
     override_apply = nullptr;
   }
   if (override_apply && prop_storage &&
-      property_override_apply_get(prop_storage) != override_apply)
+      property_override_apply_get(*prop_storage) != override_apply)
   {
     override_apply = nullptr;
   }
@@ -649,10 +649,10 @@ static bool rna_property_override_operation_apply(Main *bmain,
   }
 
   /* get the length of the array to work with */
-  rnaapply_ctx.len_dst = RNA_property_array_length(ptr_dst, prop_dst);
-  rnaapply_ctx.len_src = RNA_property_array_length(ptr_src, prop_src);
+  rnaapply_ctx.len_dst = RNA_property_array_length(ptr_dst, *prop_dst);
+  rnaapply_ctx.len_src = RNA_property_array_length(ptr_src, *prop_src);
   if (prop_storage) {
-    rnaapply_ctx.len_storage = RNA_property_array_length(ptr_storage, prop_storage);
+    rnaapply_ctx.len_storage = RNA_property_array_length(ptr_storage, *prop_storage);
   }
 
   if (rnaapply_ctx.len_dst != rnaapply_ctx.len_src ||
@@ -697,8 +697,8 @@ static bool rna_property_override_definition_matches(const PropertyRNA &a, const
 }
 
 bool RNA_struct_override_matches(Main *bmain,
-                                 PointerRNA *ptr_local,
-                                 PointerRNA *ptr_reference,
+                                 PointerRNA &ptr_local,
+                                 PointerRNA &ptr_reference,
                                  const char *root_path,
                                  const size_t root_path_len,
                                  IDOverrideLibrary *liboverride,
@@ -709,8 +709,8 @@ bool RNA_struct_override_matches(Main *bmain,
   PropertyRNA *iterprop;
   bool matching = true;
 
-  BLI_assert(rna_struct_override_type_matches(ptr_local->type, ptr_reference->type));
-  BLI_assert(ptr_local->owner_id && ptr_reference->owner_id);
+  BLI_assert(rna_struct_override_type_matches(ptr_local.type, ptr_reference.type));
+  BLI_assert(ptr_local.owner_id && ptr_reference.owner_id);
 
   const bool ignore_non_overridable = (flags & RNA_OVERRIDE_COMPARE_IGNORE_NON_OVERRIDABLE) != 0;
   const bool ignore_overridden = (flags & RNA_OVERRIDE_COMPARE_IGNORE_OVERRIDDEN) != 0;
@@ -735,7 +735,7 @@ bool RNA_struct_override_matches(Main *bmain,
   }
 #endif
 
-  if (ptr_local->owner_id == ptr_local->data && GS(ptr_local->owner_id->name) == ID_OB) {
+  if (ptr_local.owner_id == ptr_local.data && GS(ptr_local.owner_id->name) == ID_OB) {
     /* Our beloved pose's bone cross-data pointers. Usually, depsgraph evaluation would
      * ensure this is valid, but in some situations (like hidden collections etc.) this won't
      * be the case, so we need to take care of this ourselves.
@@ -746,28 +746,28 @@ bool RNA_struct_override_matches(Main *bmain,
      * missing updates (possibly due to dependencies?). Since calling this function on same ID
      * several time is almost free, and safe even in a threaded context as long as it has been done
      * at least once first outside of threaded processing, we do it another time here. */
-    Object *ob_local = id_cast<Object *>(ptr_local->owner_id);
-    if (ob_local->type == OB_ARMATURE) {
-      Object *ob_reference = id_cast<Object *>(ptr_local->owner_id->override_library->reference);
-      BLI_assert(ob_local->data != nullptr);
-      BLI_assert(ob_reference->data != nullptr);
-      BKE_pose_ensure(bmain, ob_local, id_cast<bArmature *>(ob_local->data), true);
-      BKE_pose_ensure(bmain, ob_reference, id_cast<bArmature *>(ob_reference->data), true);
+    Object &ob_local = *id_cast<Object *>(ptr_local.owner_id);
+    if (ob_local.type == OB_ARMATURE) {
+      Object &ob_reference = *id_cast<Object *>(ptr_local.owner_id->override_library->reference);
+      BLI_assert(ob_local.data != nullptr);
+      BLI_assert(ob_reference.data != nullptr);
+      BKE_pose_ensure(bmain, &ob_local, id_cast<bArmature *>(ob_local.data), true);
+      BKE_pose_ensure(bmain, &ob_reference, id_cast<bArmature *>(ob_reference.data), true);
     }
   }
 
-  iterprop = RNA_struct_iterator_property(ptr_local->type);
+  iterprop = RNA_struct_iterator_property(ptr_local.type);
 
-  for (RNA_property_collection_begin(ptr_local, iterprop, &iter); iter.valid;
+  for (RNA_property_collection_begin(&ptr_local, iterprop, &iter); iter.valid;
        RNA_property_collection_next(&iter))
   {
     PropertyRNA *rawprop_local = static_cast<PropertyRNA *>(iter.ptr.data);
     PropertyRNA *rawprop_reference = rawprop_local;
-    if (ptr_local->type != ptr_reference->type) {
+    if (ptr_local.type != ptr_reference.type) {
       /* Use each side's own definition, including defaults, access callbacks, and custom
        * property array element types. */
       rawprop_reference = rawprop_local->magic == RNA_MAGIC ?
-                              RNA_struct_find_property(ptr_reference, rawprop_local->identifier) :
+                              RNA_struct_find_property(&ptr_reference, rawprop_local->identifier) :
                               reinterpret_cast<PropertyRNA *>(rna_idproperty_find(
                                   ptr_reference,
                                   reinterpret_cast<IDProperty *>(rawprop_local)->name));
@@ -779,8 +779,8 @@ bool RNA_struct_override_matches(Main *bmain,
     PropertyRNAOrID prop_local;
     PropertyRNAOrID prop_reference;
 
-    rna_property_rna_or_id_get(rawprop_local, ptr_local, &prop_local);
-    rna_property_rna_or_id_get(rawprop_reference, ptr_reference, &prop_reference);
+    rna_property_rna_or_id_get(*rawprop_local, ptr_local, prop_local);
+    rna_property_rna_or_id_get(*rawprop_reference, ptr_reference, prop_reference);
 
     BLI_assert(prop_local.rnaprop != nullptr);
     BLI_assert(prop_local.is_idprop == prop_reference.is_idprop);
@@ -799,8 +799,8 @@ bool RNA_struct_override_matches(Main *bmain,
       }
       if (ELEM(a.type, PROP_POINTER, PROP_COLLECTION) &&
           !rna_struct_override_type_matches(
-              RNA_property_pointer_type(ptr_local, rawprop_local),
-              RNA_property_pointer_type(ptr_reference, rawprop_reference)))
+              RNA_property_pointer_type(&ptr_local, rawprop_local),
+              RNA_property_pointer_type(&ptr_reference, rawprop_reference)))
       {
         continue;
       }
@@ -812,12 +812,12 @@ bool RNA_struct_override_matches(Main *bmain,
       continue;
     }
 
-    if (ignore_non_overridable && !RNA_property_overridable_get(prop_local.ptr, rawprop_local)) {
+    if (ignore_non_overridable && !RNA_property_overridable_get(prop_local.ptr, *rawprop_local)) {
       continue;
     }
 
     if (!prop_local.is_idprop &&
-        RNA_property_override_flag(prop_local.rnaprop) & PROPOVERRIDE_IGNORE)
+        RNA_property_override_flag(*prop_local.rnaprop) & PROPOVERRIDE_IGNORE)
     {
       continue;
     }
@@ -895,7 +895,7 @@ bool RNA_struct_override_matches(Main *bmain,
     CLOG_DEBUG(&LOG, "Override Checking %s", rna_path->c_str());
 
     if (ignore_overridden) {
-      IDOverrideLibraryProperty *op = BKE_lib_override_library_property_find(liboverride,
+      IDOverrideLibraryProperty *op = BKE_lib_override_library_property_find(*liboverride,
                                                                              rna_path->c_str());
       if (op != nullptr) {
         BKE_lib_override_library_operations_tag(op, LIBOVERRIDE_PROP_OP_TAG_UNUSED, false);
@@ -935,10 +935,10 @@ bool RNA_struct_override_matches(Main *bmain,
 
     if (diff != 0) {
       /* XXX TODO: refine this for per-item overriding of arrays... */
-      IDOverrideLibraryProperty *op = BKE_lib_override_library_property_find(liboverride,
+      IDOverrideLibraryProperty *op = BKE_lib_override_library_property_find(*liboverride,
                                                                              rna_path->c_str());
-      IDOverrideLibraryPropertyOperation *opop = static_cast<IDOverrideLibraryPropertyOperation *>(
-          op ? op->operations.first_ : nullptr);
+      const IDOverrideLibraryPropertyOperation *opop =
+          static_cast<IDOverrideLibraryPropertyOperation *>(op ? op->operations.first_ : nullptr);
 
       if (op != nullptr) {
         /* Only set all operations from this property as used (via
@@ -958,7 +958,7 @@ bool RNA_struct_override_matches(Main *bmain,
       {
         /* We are allowed to restore to reference's values. */
         if (ELEM(nullptr, op, opop) || opop->operation == LIBOVERRIDE_OP_NOOP) {
-          if (RNA_property_editable(ptr_local, rawprop_local)) {
+          if (RNA_property_editable(ptr_local, *rawprop_local)) {
             /* This property should be restored to its reference value. This should not be done
              * here, since this code may be called from non-main thread (modifying data through RNA
              * is not thread safe). */
@@ -969,8 +969,8 @@ bool RNA_struct_override_matches(Main *bmain,
               opop_tmp.subitem_local_index = -1;
 
               RNAPropertyOverrideApplyContext rnaapply_ctx;
-              rnaapply_ctx.ptr_dst = *ptr_local;
-              rnaapply_ctx.ptr_src = *ptr_reference;
+              rnaapply_ctx.ptr_dst = ptr_local;
+              rnaapply_ctx.ptr_src = ptr_reference;
               rnaapply_ctx.prop_dst = rawprop_local;
               rnaapply_ctx.prop_src = rawprop_reference;
               rnaapply_ctx.liboverride_operation = &opop_tmp;
@@ -981,7 +981,7 @@ bool RNA_struct_override_matches(Main *bmain,
                 CLOG_DEBUG(&LOG,
                            "Restored forbidden liboverride `%s` for override data '%s'",
                            rna_path->c_str(),
-                           ptr_local->owner_id->name);
+                           ptr_local.owner_id->name);
                 if (r_report_flags) {
                   *r_report_flags |= RNA_OVERRIDE_MATCH_RESULT_RESTORED;
                 }
@@ -990,33 +990,33 @@ bool RNA_struct_override_matches(Main *bmain,
                 CLOG_DEBUG(&LOG,
                            "Failed to restore forbidden liboverride `%s` for override data '%s'",
                            rna_path->c_str(),
-                           ptr_local->owner_id->name);
+                           ptr_local.owner_id->name);
               }
             }
             else {
               if (op == nullptr) {
                 /* An override property is needed, create a temp one if necessary. */
                 op = BKE_lib_override_library_property_get(
-                    liboverride, rna_path->c_str(), nullptr);
+                    *liboverride, rna_path->c_str(), nullptr);
                 BKE_lib_override_library_operations_tag(op, LIBOVERRIDE_PROP_OP_TAG_UNUSED, true);
               }
-              IDOverrideLibraryPropertyOperation *opop_restore =
-                  BKE_lib_override_library_property_operation_get(op,
-                                                                  LIBOVERRIDE_OP_REPLACE,
-                                                                  nullptr,
-                                                                  nullptr,
-                                                                  {},
-                                                                  {},
-                                                                  -1,
-                                                                  -1,
-                                                                  false,
-                                                                  nullptr,
-                                                                  nullptr);
+              IDOverrideLibraryPropertyOperation &opop_restore =
+                  *BKE_lib_override_library_property_operation_get(op,
+                                                                   LIBOVERRIDE_OP_REPLACE,
+                                                                   nullptr,
+                                                                   nullptr,
+                                                                   {},
+                                                                   {},
+                                                                   -1,
+                                                                   -1,
+                                                                   false,
+                                                                   nullptr,
+                                                                   nullptr);
               /* Do not use `BKE_lib_override_library_operations_tag` here, as the property may be
                * a valid one that has other operations that needs to remain (e.g. from a template,
                * a NOOP operation to enforce no change on that property, etc.). */
               op->tag |= LIBOVERRIDE_PROP_TAG_NEEDS_RETORE;
-              opop_restore->tag |= LIBOVERRIDE_PROP_TAG_NEEDS_RETORE;
+              opop_restore.tag |= LIBOVERRIDE_PROP_TAG_NEEDS_RETORE;
               BKE_lib_override_library_tag_set(
                   *liboverride, IDOverrideLibraryTag::TAG_NEEDS_RESTORE, true);
 
@@ -1024,7 +1024,7 @@ bool RNA_struct_override_matches(Main *bmain,
                   &LOG,
                   "Tagging for restoration forbidden liboverride `%s` for override data '%s'",
                   rna_path->c_str(),
-                  ptr_local->owner_id->name);
+                  ptr_local.owner_id->name);
               if (r_report_flags) {
                 *r_report_flags |= RNA_OVERRIDE_MATCH_RESULT_RESTORE_TAGGED;
               }
@@ -1062,7 +1062,7 @@ bool RNA_struct_override_matches(Main *bmain,
     _num_time_global++;
     _sum_time_diffing += _delta_time_diffing;
     _num_time_diffing++;
-    printf("ID: %s\n", ((ID *)ptr_local->owner_id)->name);
+    printf("ID: %s\n", ((ID *)ptr_local.owner_id)->name);
     printf("time end      (%s): %.6f\n", __func__, _delta_time);
     printf("time averaged (%s): %.6f (total: %.6f, in %d runs)\n",
            __func__,
@@ -1100,8 +1100,8 @@ bool RNA_struct_override_store(Main *bmain,
     PointerRNA data_reference, data_local;
     PropertyRNA *prop_reference, *prop_local;
 
-    if (RNA_path_resolve_property(ptr_local, op.rna_path, &data_local, &prop_local) &&
-        RNA_path_resolve_property(ptr_reference, op.rna_path, &data_reference, &prop_reference))
+    if (RNA_path_resolve_property(ptr_local, op.rna_path, data_local, &prop_local) &&
+        RNA_path_resolve_property(ptr_reference, op.rna_path, data_reference, &prop_reference))
     {
       PointerRNA data_storage;
       PropertyRNA *prop_storage = nullptr;
@@ -1109,7 +1109,7 @@ bool RNA_struct_override_store(Main *bmain,
       /* It is totally OK if this does not success,
        * only a subset of override operations actually need storage. */
       if (ptr_storage && (ptr_storage->owner_id != nullptr)) {
-        RNA_path_resolve_property(ptr_storage, op.rna_path, &data_storage, &prop_storage);
+        RNA_path_resolve_property(ptr_storage, op.rna_path, data_storage, &prop_storage);
       }
 
       if (rna_property_override_operation_store(bmain,
@@ -1119,7 +1119,7 @@ bool RNA_struct_override_store(Main *bmain,
                                                 prop_local,
                                                 prop_reference,
                                                 prop_storage,
-                                                &op))
+                                                op))
       {
         changed = true;
       }
@@ -1137,23 +1137,23 @@ static bool rna_property_override_collection_subitem_name_id_match(
     const int item_name_len,
     const bool do_id_pointer,
     const std::optional<ID *> &item_id,
-    PointerRNA *ptr_item_name)
+    PointerRNA &ptr_item_name)
 {
-  BLI_assert(!do_id_pointer || RNA_struct_is_ID(ptr_item_name->type));
+  BLI_assert(!do_id_pointer || RNA_struct_is_ID(*ptr_item_name.type));
 
   bool is_match = false;
 
   if (do_id_pointer) {
-    if (*item_id != static_cast<ID *>(ptr_item_name->data)) {
+    if (*item_id != static_cast<ID *>(ptr_item_name.data)) {
       /* If the ID pointer does not match, then there is no match, no need to check the
        * name itself. */
       return is_match;
     }
   }
 
-  PropertyRNA *nameprop = ptr_item_name->type->nameproperty;
+  PropertyRNA *nameprop = ptr_item_name.type->nameproperty;
   char name_buf[256];
-  char *name;
+  const char *name;
   int namelen;
 
   name = RNA_property_string_get_alloc(ptr_item_name, nameprop, name_buf, &namelen);
@@ -1168,13 +1168,13 @@ static bool rna_property_override_collection_subitem_name_id_match(
 }
 
 static bool rna_property_override_collection_subitem_name_id_lookup(
-    PointerRNA *ptr,
+    PointerRNA &ptr,
     PropertyRNA *prop,
     const char *item_name,
     const int item_name_len,
     const bool do_id_pointer,
     const std::optional<ID *> &item_id,
-    PointerRNA *r_ptr_item_name)
+    PointerRNA &r_ptr_item_name)
 {
   /* NOTE: This code is very similar to the one from #RNA_property_collection_lookup_string_index,
    * but it adds an extra early check on matching ID pointer.
@@ -1183,18 +1183,18 @@ static bool rna_property_override_collection_subitem_name_id_lookup(
    * name-matched item found by #RNA_property_collection_lookup_string, and not potential other
    * items having the same name. */
   if (do_id_pointer) {
-    BLI_assert(RNA_property_type(prop) == PROP_COLLECTION);
+    BLI_assert(RNA_property_type(*prop) == PROP_COLLECTION);
 
     /* We cannot use a potential `CollectionPropertyRNA->lookupstring` here. */
     CollectionPropertyIterator iter;
 
-    RNA_property_collection_begin(ptr, prop, &iter);
+    RNA_property_collection_begin(&ptr, prop, &iter);
     for (; iter.valid; RNA_property_collection_next(&iter)) {
       if (iter.ptr && iter.ptr.type->nameproperty) {
         if (rna_property_override_collection_subitem_name_id_match(
-                item_name, item_name_len, do_id_pointer, item_id, &iter.ptr))
+                item_name, item_name_len, do_id_pointer, item_id, iter.ptr))
         {
-          *r_ptr_item_name = iter.ptr;
+          r_ptr_item_name = iter.ptr;
           break;
         }
       }
@@ -1202,30 +1202,30 @@ static bool rna_property_override_collection_subitem_name_id_lookup(
     RNA_property_collection_end(&iter);
 
     if (!iter.valid) {
-      *r_ptr_item_name = {};
+      r_ptr_item_name = {};
     }
 
     return iter.valid;
   }
 
-  return RNA_property_collection_lookup_string(ptr, prop, item_name, r_ptr_item_name);
+  return RNA_property_collection_lookup_string(ptr, *prop, item_name, r_ptr_item_name);
 }
 
 static void rna_property_override_collection_subitem_name_index_lookup(
-    PointerRNA *ptr,
+    PointerRNA &ptr,
     PropertyRNA *prop,
     const char *item_name,
     const std::optional<ID *> &item_id,
     const int item_index,
     /* Never use index-only lookup to validate a match (unless no item name (+ id) was given). */
     const bool ignore_index_only_lookup,
-    PointerRNA *r_ptr_item_name,
-    PointerRNA *r_ptr_item_index)
+    PointerRNA &r_ptr_item_name,
+    PointerRNA &r_ptr_item_index)
 {
-  r_ptr_item_name->invalidate();
-  r_ptr_item_index->invalidate();
+  r_ptr_item_name.invalidate();
+  r_ptr_item_index.invalidate();
 
-  const bool do_id_pointer = item_id && RNA_struct_is_ID(RNA_property_pointer_type(ptr, prop));
+  const bool do_id_pointer = item_id && RNA_struct_is_ID(*RNA_property_pointer_type(&ptr, prop));
 
   const int item_name_len = item_name ? int(strlen(item_name)) : 0;
 
@@ -1235,12 +1235,12 @@ static void rna_property_override_collection_subitem_name_index_lookup(
    * typically index lookup will be faster than name lookup.
    */
   if (item_index != -1) {
-    if (RNA_property_collection_lookup_int(ptr, prop, item_index, r_ptr_item_index)) {
-      if (item_name && r_ptr_item_index->has_type()) {
+    if (RNA_property_collection_lookup_int(ptr, *prop, item_index, r_ptr_item_index)) {
+      if (item_name && r_ptr_item_index.has_type()) {
         if (rna_property_override_collection_subitem_name_id_match(
                 item_name, item_name_len, do_id_pointer, item_id, r_ptr_item_index))
         {
-          *r_ptr_item_name = *r_ptr_item_index;
+          r_ptr_item_name = r_ptr_item_index;
           return;
         }
       }
@@ -1255,14 +1255,14 @@ static void rna_property_override_collection_subitem_name_index_lookup(
    * if the name (+ id) only lookup fails, no matching item was found, even if index-only would
    * have matched. */
   if (ignore_index_only_lookup) {
-    r_ptr_item_index->invalidate();
+    r_ptr_item_index.invalidate();
   }
 
   /* Then, lookup by name (+ id) only. */
   if (rna_property_override_collection_subitem_name_id_lookup(
           ptr, prop, item_name, item_name_len, do_id_pointer, item_id, r_ptr_item_name))
   {
-    r_ptr_item_index->invalidate();
+    r_ptr_item_index.invalidate();
     return;
   }
 
@@ -1273,21 +1273,21 @@ static void rna_property_override_collection_subitem_name_index_lookup(
 static void rna_property_override_collection_subitem_lookup(
     RNAPropertyOverrideApplyContext &rnaapply_ctx)
 {
-  PointerRNA *ptr_dst = &rnaapply_ctx.ptr_dst;
-  PointerRNA *ptr_src = &rnaapply_ctx.ptr_src;
-  PointerRNA *ptr_storage = &rnaapply_ctx.ptr_storage;
-  PropertyRNA *prop_dst = rnaapply_ctx.prop_dst;
+  PointerRNA &ptr_dst = rnaapply_ctx.ptr_dst;
+  PointerRNA &ptr_src = rnaapply_ctx.ptr_src;
+  PointerRNA &ptr_storage = rnaapply_ctx.ptr_storage;
+  PropertyRNA &prop_dst = *rnaapply_ctx.prop_dst;
   PropertyRNA *prop_src = rnaapply_ctx.prop_src;
   PropertyRNA *prop_storage = rnaapply_ctx.prop_storage;
-  PointerRNA *ptr_item_dst = &rnaapply_ctx.ptr_item_dst;
-  PointerRNA *ptr_item_src = &rnaapply_ctx.ptr_item_src;
-  PointerRNA *ptr_item_storage = &rnaapply_ctx.ptr_item_storage;
-  IDOverrideLibraryProperty *op = rnaapply_ctx.liboverride_property;
+  PointerRNA &ptr_item_dst = rnaapply_ctx.ptr_item_dst;
+  PointerRNA &ptr_item_src = rnaapply_ctx.ptr_item_src;
+  PointerRNA &ptr_item_storage = rnaapply_ctx.ptr_item_storage;
+  const IDOverrideLibraryProperty *op = rnaapply_ctx.liboverride_property;
   IDOverrideLibraryPropertyOperation *opop = rnaapply_ctx.liboverride_operation;
 
   if ((RNA_property_type(prop_dst) != PROP_COLLECTION ||
-       RNA_property_type(prop_src) != PROP_COLLECTION ||
-       (prop_storage != nullptr && RNA_property_type(prop_storage) != PROP_COLLECTION)) ||
+       RNA_property_type(*prop_src) != PROP_COLLECTION ||
+       (prop_storage != nullptr && RNA_property_type(*prop_storage) != PROP_COLLECTION)) ||
       (opop->subitem_local_name == nullptr && opop->subitem_reference_name == nullptr &&
        opop->subitem_local_index == -1 && opop->subitem_reference_index == -1))
   {
@@ -1301,10 +1301,10 @@ static void rna_property_override_collection_subitem_lookup(
                                                  std::optional(opop->subitem_reference_id) :
                                                  std::nullopt;
 
-  ptr_item_dst->invalidate();
-  ptr_item_src->invalidate();
+  ptr_item_dst.invalidate();
+  ptr_item_src.invalidate();
   if (prop_storage != nullptr) {
-    ptr_item_storage->invalidate();
+    ptr_item_storage.invalidate();
   }
 
   /* If there is an item ID, there should _always_ be a valid item name too. */
@@ -1326,16 +1326,16 @@ static void rna_property_override_collection_subitem_lookup(
                                                              subitem_local_id,
                                                              opop->subitem_local_index,
                                                              ignore_index_only_lookup,
-                                                             &ptr_item_src_name,
-                                                             &ptr_item_src_index);
+                                                             ptr_item_src_name,
+                                                             ptr_item_src_index);
   rna_property_override_collection_subitem_name_index_lookup(ptr_dst,
-                                                             prop_dst,
+                                                             &prop_dst,
                                                              opop->subitem_reference_name,
                                                              subitem_reference_id,
                                                              opop->subitem_reference_index,
                                                              ignore_index_only_lookup,
-                                                             &ptr_item_dst_name,
-                                                             &ptr_item_dst_index);
+                                                             ptr_item_dst_name,
+                                                             ptr_item_dst_index);
   /* This is rather fragile, but the fact that local override IDs may have a different name
    * than their linked reference makes it necessary.
    * Basically, here we are considering that if we cannot find the original linked ID in
@@ -1350,14 +1350,14 @@ static void rna_property_override_collection_subitem_lookup(
   {
     rna_property_override_collection_subitem_name_index_lookup(
         ptr_dst,
-        prop_dst,
+        &prop_dst,
         opop->subitem_local_name,
         {},
         opop->subitem_reference_index != -1 ? opop->subitem_reference_index :
                                               opop->subitem_local_index,
         ignore_index_only_lookup,
-        &ptr_item_dst_name,
-        &ptr_item_dst_index);
+        ptr_item_dst_name,
+        ptr_item_dst_index);
   }
 
   /* For historical compatibility reasons, we fallback to reference if no local item info is given,
@@ -1365,14 +1365,14 @@ static void rna_property_override_collection_subitem_lookup(
   if (opop->subitem_reference_name == nullptr && opop->subitem_local_name != nullptr) {
     rna_property_override_collection_subitem_name_index_lookup(
         ptr_dst,
-        prop_dst,
+        &prop_dst,
         opop->subitem_local_name,
         {},
         opop->subitem_reference_index != -1 ? opop->subitem_reference_index :
                                               opop->subitem_local_index,
         ignore_index_only_lookup,
-        &ptr_item_dst_name,
-        &ptr_item_dst_index);
+        ptr_item_dst_name,
+        ptr_item_dst_index);
   }
   else if (opop->subitem_reference_name != nullptr && opop->subitem_local_name == nullptr) {
     rna_property_override_collection_subitem_name_index_lookup(ptr_src,
@@ -1383,18 +1383,18 @@ static void rna_property_override_collection_subitem_lookup(
                                                                    opop->subitem_local_index :
                                                                    opop->subitem_reference_index,
                                                                ignore_index_only_lookup,
-                                                               &ptr_item_src_name,
-                                                               &ptr_item_src_index);
+                                                               ptr_item_src_name,
+                                                               ptr_item_src_index);
   }
   if (opop->subitem_reference_index == -1 && opop->subitem_local_index != -1) {
     rna_property_override_collection_subitem_name_index_lookup(ptr_dst,
-                                                               prop_dst,
+                                                               &prop_dst,
                                                                nullptr,
                                                                {},
                                                                opop->subitem_local_index,
                                                                ignore_index_only_lookup,
-                                                               &ptr_item_dst_name,
-                                                               &ptr_item_dst_index);
+                                                               ptr_item_dst_name,
+                                                               ptr_item_dst_index);
   }
   else if (opop->subitem_reference_index != -1 && opop->subitem_local_index == -1) {
     rna_property_override_collection_subitem_name_index_lookup(ptr_src,
@@ -1403,8 +1403,8 @@ static void rna_property_override_collection_subitem_lookup(
                                                                {},
                                                                opop->subitem_reference_index,
                                                                ignore_index_only_lookup,
-                                                               &ptr_item_src_name,
-                                                               &ptr_item_src_index);
+                                                               ptr_item_src_name,
+                                                               ptr_item_src_index);
   }
 
   /* For storage, simply lookup by name first, and fallback to indices. */
@@ -1415,8 +1415,8 @@ static void rna_property_override_collection_subitem_lookup(
                                                                subitem_local_id,
                                                                opop->subitem_local_index,
                                                                ignore_index_only_lookup,
-                                                               &ptr_item_storage_name,
-                                                               &ptr_item_storage_index);
+                                                               ptr_item_storage_name,
+                                                               ptr_item_storage_index);
     if (!ptr_item_storage_name) {
       rna_property_override_collection_subitem_name_index_lookup(ptr_storage,
                                                                  prop_storage,
@@ -1424,8 +1424,8 @@ static void rna_property_override_collection_subitem_lookup(
                                                                  subitem_reference_id,
                                                                  opop->subitem_reference_index,
                                                                  ignore_index_only_lookup,
-                                                                 &ptr_item_storage_name,
-                                                                 &ptr_item_storage_index);
+                                                                 ptr_item_storage_name,
+                                                                 ptr_item_storage_index);
     }
     if (!ptr_item_storage_name && !ptr_item_storage_index) {
       rna_property_override_collection_subitem_name_index_lookup(ptr_storage,
@@ -1434,8 +1434,8 @@ static void rna_property_override_collection_subitem_lookup(
                                                                  {},
                                                                  opop->subitem_local_index,
                                                                  ignore_index_only_lookup,
-                                                                 &ptr_item_storage_name,
-                                                                 &ptr_item_storage_index);
+                                                                 ptr_item_storage_name,
+                                                                 ptr_item_storage_index);
     }
   }
 
@@ -1445,24 +1445,24 @@ static void rna_property_override_collection_subitem_lookup(
   if ((ptr_item_src_name.has_type() || ptr_item_dst_name.has_type()) &&
       !(ptr_item_src_index.has_type() && ptr_item_dst_index.has_type()))
   {
-    *ptr_item_src = ptr_item_src_name;
-    *ptr_item_dst = ptr_item_dst_name;
+    ptr_item_src = ptr_item_src_name;
+    ptr_item_dst = ptr_item_dst_name;
     if (prop_storage != nullptr) {
-      *ptr_item_storage = ptr_item_storage_name;
+      ptr_item_storage = ptr_item_storage_name;
     }
   }
   else if (ptr_item_src_index.has_type() || ptr_item_dst_index.has_type()) {
-    *ptr_item_src = ptr_item_src_index;
-    *ptr_item_dst = ptr_item_dst_index;
+    ptr_item_src = ptr_item_src_index;
+    ptr_item_dst = ptr_item_dst_index;
     if (prop_storage != nullptr) {
-      *ptr_item_storage = ptr_item_storage_index;
+      ptr_item_storage = ptr_item_storage_index;
     }
   }
 
   /* Note that there is no reason to report in case no item is expected, i.e. in case subitem name
    * and index are invalid. This can often happen when inserting new items (constraint,
    * modifier...) in a collection that supports it. */
-  if (!ptr_item_dst->has_type() &&
+  if (!ptr_item_dst.has_type() &&
       ((opop->subitem_reference_name != nullptr && opop->subitem_reference_name[0] != '\0') ||
        opop->subitem_reference_index != -1))
   {
@@ -1471,9 +1471,9 @@ static void rna_property_override_collection_subitem_lookup(
                opop->subitem_reference_name != nullptr ? opop->subitem_reference_name : "",
                opop->subitem_reference_index,
                op->rna_path,
-               ptr_dst->owner_id->name);
+               ptr_dst.owner_id->name);
   }
-  if (!ptr_item_src->has_type() &&
+  if (!ptr_item_src.has_type() &&
       ((opop->subitem_local_name != nullptr && opop->subitem_local_name[0] != '\0') ||
        opop->subitem_local_index != -1))
   {
@@ -1482,22 +1482,24 @@ static void rna_property_override_collection_subitem_lookup(
                opop->subitem_local_name != nullptr ? opop->subitem_local_name : "",
                opop->subitem_local_index,
                op->rna_path,
-               ptr_src->owner_id->name);
+               ptr_src.owner_id->name);
   }
 }
 
-static void rna_property_override_check_resync(Main *bmain,
-                                               PointerRNA *ptr_dst,
-                                               PointerRNA *ptr_src,
-                                               PointerRNA *ptr_item_dst,
-                                               PointerRNA *ptr_item_src)
+static void rna_property_override_check_resync(const Main *bmain,
+                                               PointerRNA &ptr_dst,
+                                               PointerRNA &ptr_src,
+                                               PointerRNA &ptr_item_dst,
+                                               PointerRNA &ptr_item_src)
 {
   ID *id_owner_src = RNA_property_override_property_real_id_owner(
       bmain, ptr_src, nullptr, nullptr);
   ID *id_owner_dst = RNA_property_override_property_real_id_owner(
       bmain, ptr_dst, nullptr, nullptr);
-  ID *id_src = RNA_property_override_property_real_id_owner(bmain, ptr_item_src, nullptr, nullptr);
-  ID *id_dst = RNA_property_override_property_real_id_owner(bmain, ptr_item_dst, nullptr, nullptr);
+  const ID *id_src = RNA_property_override_property_real_id_owner(
+      bmain, ptr_item_src, nullptr, nullptr);
+  const ID *id_dst = RNA_property_override_property_real_id_owner(
+      bmain, ptr_item_dst, nullptr, nullptr);
 
   BLI_assert(ID_IS_OVERRIDE_LIBRARY_REAL(id_owner_src));
 
@@ -1552,10 +1554,10 @@ static void rna_property_override_check_resync(Main *bmain,
 static void rna_property_override_apply_ex(Main *bmain,
                                            RNAPropertyOverrideApplyContext &rnaapply_ctx)
 {
-  IDOverrideLibraryProperty *op = rnaapply_ctx.liboverride_property;
+  IDOverrideLibraryProperty &op = *rnaapply_ctx.liboverride_property;
   const bool do_insert = rnaapply_ctx.do_insert;
 
-  for (IDOverrideLibraryPropertyOperation &opop : op->operations) {
+  for (IDOverrideLibraryPropertyOperation &opop : op.operations) {
     if (opop.operation == LIBOVERRIDE_OP_NOOP) {
       continue;
     }
@@ -1564,7 +1566,7 @@ static void rna_property_override_apply_ex(Main *bmain,
         !ELEM(opop.operation, LIBOVERRIDE_OP_INSERT_AFTER, LIBOVERRIDE_OP_INSERT_BEFORE))
     {
       if (!do_insert) {
-        CLOG_DEBUG(&LOG, "Skipping insert override operations in first pass (%s)", op->rna_path);
+        CLOG_DEBUG(&LOG, "Skipping insert override operations in first pass (%s)", op.rna_path);
       }
       continue;
     }
@@ -1576,7 +1578,7 @@ static void rna_property_override_apply_ex(Main *bmain,
     if (!rna_property_override_operation_apply(bmain, rnaapply_ctx)) {
       CLOG_DEBUG(&LOG,
                  "Failed to apply '%s' override operation on %s\n",
-                 op->rna_path,
+                 op.rna_path,
                  rnaapply_ctx.ptr_src.owner_id->name);
     }
   }
@@ -1589,8 +1591,8 @@ static void rna_property_override_apply_ex(Main *bmain,
  * non-null value are then assumed as 'mistakes', and ignored (not applied).
  */
 static bool override_apply_property_check_skip(Main *bmain,
-                                               PointerRNA *id_ptr_dst,
-                                               PointerRNA *id_ptr_src,
+                                               PointerRNA &id_ptr_dst,
+                                               PointerRNA &id_ptr_src,
                                                RNAPropertyOverrideApplyContext &rnaapply_ctx)
 {
   UNUSED_VARS_NDEBUG(bmain, id_ptr_src);
@@ -1599,9 +1601,10 @@ static bool override_apply_property_check_skip(Main *bmain,
     return false;
   }
 
-  if (!RNA_struct_is_ID(RNA_property_pointer_type(&rnaapply_ctx.ptr_dst, rnaapply_ctx.prop_dst))) {
+  if (!RNA_struct_is_ID(*RNA_property_pointer_type(&rnaapply_ctx.ptr_dst, rnaapply_ctx.prop_dst)))
+  {
     BLI_assert(!RNA_struct_is_ID(
-        RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)));
+        *RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)));
     return false;
   }
 
@@ -1612,7 +1615,7 @@ static bool override_apply_property_check_skip(Main *bmain,
     CLOG_DEBUG(&LOG,
                "%s: Ignoring local override on ID pointer custom property '%s', as requested by "
                "RNA_OVERRIDE_APPLY_FLAG_IGNORE_ID_POINTERS flag",
-               id_ptr_dst->owner_id->name,
+               id_ptr_dst.owner_id->name,
                op->rna_path);
     return true;
   }
@@ -1620,15 +1623,15 @@ static bool override_apply_property_check_skip(Main *bmain,
   switch (op->rna_prop_type) {
     case PROP_POINTER: {
       if ((op->operations.first()->flag & LIBOVERRIDE_OP_FLAG_IDPOINTER_MATCH_REFERENCE) == 0) {
-        BLI_assert(id_ptr_src->owner_id == RNA_property_override_property_real_id_owner(
-                                               bmain, &rnaapply_ctx.ptr_src, nullptr, nullptr));
-        BLI_assert(id_ptr_dst->owner_id == RNA_property_override_property_real_id_owner(
-                                               bmain, &rnaapply_ctx.ptr_dst, nullptr, nullptr));
+        BLI_assert(id_ptr_src.owner_id == RNA_property_override_property_real_id_owner(
+                                              bmain, rnaapply_ctx.ptr_src, nullptr, nullptr));
+        BLI_assert(id_ptr_dst.owner_id == RNA_property_override_property_real_id_owner(
+                                              bmain, rnaapply_ctx.ptr_dst, nullptr, nullptr));
 
         CLOG_DEBUG(&LOG,
                    "%s: Ignoring local override on ID pointer property '%s', as requested by "
                    "RNA_OVERRIDE_APPLY_FLAG_IGNORE_ID_POINTERS flag",
-                   id_ptr_dst->owner_id->name,
+                   id_ptr_dst.owner_id->name,
                    op->rna_path);
         return true;
       }
@@ -1641,7 +1644,7 @@ static bool override_apply_property_check_skip(Main *bmain,
       CLOG_DEBUG(&LOG,
                  "%s: Ignoring all local override on ID pointer collection property '%s', as "
                  "requested by RNA_OVERRIDE_APPLY_FLAG_IGNORE_ID_POINTERS flag",
-                 id_ptr_dst->owner_id->name,
+                 id_ptr_dst.owner_id->name,
                  op->rna_path);
       return true;
     }
@@ -1684,14 +1687,14 @@ void RNA_struct_override_apply(Main *bmain,
       rnaapply_ctx.liboverride = liboverride;
       rnaapply_ctx.liboverride_property = &op;
 
-      if (!(RNA_path_resolve_property_and_item_pointer(id_ptr_dst,
+      if (!(RNA_path_resolve_property_and_item_pointer(*id_ptr_dst,
                                                        op.rna_path,
-                                                       &rnaapply_ctx.ptr_dst,
+                                                       rnaapply_ctx.ptr_dst,
                                                        &rnaapply_ctx.prop_dst,
                                                        &rnaapply_ctx.ptr_item_dst) &&
-            RNA_path_resolve_property_and_item_pointer(id_ptr_src,
+            RNA_path_resolve_property_and_item_pointer(*id_ptr_src,
                                                        op.rna_path,
-                                                       &rnaapply_ctx.ptr_src,
+                                                       rnaapply_ctx.ptr_src,
                                                        &rnaapply_ctx.prop_src,
                                                        &rnaapply_ctx.ptr_item_src)))
       {
@@ -1701,18 +1704,18 @@ void RNA_struct_override_apply(Main *bmain,
                    static_cast<ID *>(id_ptr_src->owner_id)->name,
                    op.rna_path,
                    RNA_path_resolve_property(
-                       id_ptr_dst, op.rna_path, &rnaapply_ctx.ptr_dst, &rnaapply_ctx.prop_dst),
+                       id_ptr_dst, op.rna_path, rnaapply_ctx.ptr_dst, &rnaapply_ctx.prop_dst),
                    RNA_path_resolve_property(
-                       id_ptr_src, op.rna_path, &rnaapply_ctx.ptr_src, &rnaapply_ctx.prop_src));
+                       id_ptr_src, op.rna_path, rnaapply_ctx.ptr_src, &rnaapply_ctx.prop_src));
         continue;
       }
 
       /* It is totally OK if this does not success,
        * only a subset of override operations actually need storage. */
       if (id_ptr_storage && (id_ptr_storage->owner_id != nullptr)) {
-        RNA_path_resolve_property_and_item_pointer(id_ptr_storage,
+        RNA_path_resolve_property_and_item_pointer(*id_ptr_storage,
                                                    op.rna_path,
-                                                   &rnaapply_ctx.ptr_storage,
+                                                   rnaapply_ctx.ptr_storage,
                                                    &rnaapply_ctx.prop_storage,
                                                    &rnaapply_ctx.ptr_item_storage);
       }
@@ -1726,29 +1729,27 @@ void RNA_struct_override_apply(Main *bmain,
             (op.operations.first()->flag & LIBOVERRIDE_OP_FLAG_IDPOINTER_MATCH_REFERENCE) != 0)
         {
           BLI_assert(RNA_struct_is_ID(
-              RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)));
+              *RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)));
           BLI_assert(id_ptr_src->owner_id == RNA_property_override_property_real_id_owner(
-                                                 bmain, &rnaapply_ctx.ptr_src, nullptr, nullptr));
+                                                 bmain, rnaapply_ctx.ptr_src, nullptr, nullptr));
           BLI_assert(id_ptr_dst->owner_id == RNA_property_override_property_real_id_owner(
-                                                 bmain, &rnaapply_ctx.ptr_dst, nullptr, nullptr));
+                                                 bmain, rnaapply_ctx.ptr_dst, nullptr, nullptr));
 
           PointerRNA prop_ptr_src = RNA_property_pointer_get(&rnaapply_ctx.ptr_src,
                                                              rnaapply_ctx.prop_src);
           PointerRNA prop_ptr_dst = RNA_property_pointer_get(&rnaapply_ctx.ptr_dst,
                                                              rnaapply_ctx.prop_dst);
           rna_property_override_check_resync(
-              bmain, id_ptr_dst, id_ptr_src, &prop_ptr_dst, &prop_ptr_src);
+              bmain, *id_ptr_dst, *id_ptr_src, prop_ptr_dst, prop_ptr_src);
         }
         else if (op.rna_prop_type == PROP_COLLECTION) {
           if (RNA_struct_is_ID(
-                  RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)))
+                  *RNA_property_pointer_type(&rnaapply_ctx.ptr_src, rnaapply_ctx.prop_src)))
           {
-            BLI_assert(id_ptr_src->owner_id ==
-                       RNA_property_override_property_real_id_owner(
-                           bmain, &rnaapply_ctx.ptr_src, nullptr, nullptr));
-            BLI_assert(id_ptr_dst->owner_id ==
-                       RNA_property_override_property_real_id_owner(
-                           bmain, &rnaapply_ctx.ptr_dst, nullptr, nullptr));
+            BLI_assert(id_ptr_src->owner_id == RNA_property_override_property_real_id_owner(
+                                                   bmain, rnaapply_ctx.ptr_src, nullptr, nullptr));
+            BLI_assert(id_ptr_dst->owner_id == RNA_property_override_property_real_id_owner(
+                                                   bmain, rnaapply_ctx.ptr_dst, nullptr, nullptr));
 
             for (IDOverrideLibraryPropertyOperation &opop : op.operations) {
               if ((opop.flag & LIBOVERRIDE_OP_FLAG_IDPOINTER_MATCH_REFERENCE) == 0) {
@@ -1759,17 +1760,17 @@ void RNA_struct_override_apply(Main *bmain,
               rna_property_override_collection_subitem_lookup(rnaapply_ctx);
 
               rna_property_override_check_resync(bmain,
-                                                 id_ptr_dst,
-                                                 id_ptr_src,
-                                                 &rnaapply_ctx.ptr_item_dst,
-                                                 &rnaapply_ctx.ptr_item_src);
+                                                 *id_ptr_dst,
+                                                 *id_ptr_src,
+                                                 rnaapply_ctx.ptr_item_dst,
+                                                 rnaapply_ctx.ptr_item_src);
             }
             rnaapply_ctx.liboverride_operation = nullptr;
           }
         }
       }
 
-      if (override_apply_property_check_skip(bmain, id_ptr_dst, id_ptr_src, rnaapply_ctx)) {
+      if (override_apply_property_check_skip(bmain, *id_ptr_dst, *id_ptr_src, rnaapply_ctx)) {
         continue;
       }
 
@@ -1781,9 +1782,9 @@ void RNA_struct_override_apply(Main *bmain,
   if (RNA_struct_is_a(id_ptr_dst->type, RNA_ID)) {
     ID *id_dst = static_cast<ID *>(id_ptr_dst->data);
     ID *id_src = static_cast<ID *>(id_ptr_src->data);
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id_dst);
-    if (id_type->lib_override_apply_post != nullptr) {
-      id_type->lib_override_apply_post(id_dst, id_src);
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id_dst);
+    if (id_type.lib_override_apply_post != nullptr) {
+      id_type.lib_override_apply_post(id_dst, id_src);
     }
   }
 
@@ -1792,8 +1793,8 @@ void RNA_struct_override_apply(Main *bmain,
 #endif
 }
 
-IDOverrideLibraryProperty *RNA_property_override_property_find(Main *bmain,
-                                                               PointerRNA *ptr,
+IDOverrideLibraryProperty *RNA_property_override_property_find(const Main *bmain,
+                                                               PointerRNA &ptr,
                                                                PropertyRNA *prop,
                                                                ID **r_owner_id)
 {
@@ -1802,14 +1803,14 @@ IDOverrideLibraryProperty *RNA_property_override_property_find(Main *bmain,
   *r_owner_id = RNA_property_override_property_real_id_owner(bmain, ptr, prop, &rna_path);
   if (rna_path) {
     IDOverrideLibraryProperty *op = BKE_lib_override_library_property_find(
-        (*r_owner_id)->override_library, rna_path->c_str());
+        *(*r_owner_id)->override_library, rna_path->c_str());
     return op;
   }
   return nullptr;
 }
 
-IDOverrideLibraryProperty *RNA_property_override_property_get(Main *bmain,
-                                                              PointerRNA *ptr,
+IDOverrideLibraryProperty *RNA_property_override_property_get(const Main *bmain,
+                                                              PointerRNA &ptr,
                                                               PropertyRNA *prop,
                                                               bool *r_created)
 {
@@ -1822,22 +1823,23 @@ IDOverrideLibraryProperty *RNA_property_override_property_get(Main *bmain,
   ID *id = RNA_property_override_property_real_id_owner(bmain, ptr, prop, &rna_path);
   if (rna_path) {
     IDOverrideLibraryProperty *op = BKE_lib_override_library_property_get(
-        id->override_library, rna_path->c_str(), r_created);
+        *id->override_library, rna_path->c_str(), r_created);
     return op;
   }
   return nullptr;
 }
 
 IDOverrideLibraryPropertyOperation *RNA_property_override_property_operation_find(
-    Main *bmain,
-    PointerRNA *ptr,
+    const Main *bmain,
+    PointerRNA &ptr,
     PropertyRNA *prop,
     const int index,
     const bool strict,
     bool *r_strict)
 {
   ID *owner_id;
-  IDOverrideLibraryProperty *op = RNA_property_override_property_find(bmain, ptr, prop, &owner_id);
+  const IDOverrideLibraryProperty *op = RNA_property_override_property_find(
+      bmain, ptr, prop, &owner_id);
 
   if (!op) {
     return nullptr;
@@ -1848,8 +1850,8 @@ IDOverrideLibraryPropertyOperation *RNA_property_override_property_operation_fin
 }
 
 IDOverrideLibraryPropertyOperation *RNA_property_override_property_operation_get(
-    Main *bmain,
-    PointerRNA *ptr,
+    const Main *bmain,
+    PointerRNA &ptr,
     PropertyRNA *prop,
     const eID_OverrideLib_Op operation,
     const int index,
@@ -1871,21 +1873,21 @@ IDOverrideLibraryPropertyOperation *RNA_property_override_property_operation_get
       op, operation, nullptr, nullptr, {}, {}, index, index, strict, r_strict, r_created);
 }
 
-static void rna_property_liboverride_status(Main *bmain,
-                                            PointerRNA *ptr,
+static void rna_property_liboverride_status(const Main *bmain,
+                                            PointerRNA &ptr,
                                             PropertyRNA *prop,
                                             const int index,
                                             eRNAOverrideStatus &r_override_status)
 {
-  if (!ID_IS_OVERRIDE_LIBRARY(ptr->owner_id)) {
+  if (!ID_IS_OVERRIDE_LIBRARY(ptr.owner_id)) {
     return;
   }
 
-  if (RNA_property_overridable_get(ptr, prop) && RNA_property_editable_flag(ptr, prop)) {
+  if (RNA_property_overridable_get(&ptr, *prop) && RNA_property_editable_flag(&ptr, prop)) {
     r_override_status |= eRNAOverrideStatus::LibOverridable;
   }
 
-  IDOverrideLibraryPropertyOperation *opop = RNA_property_override_property_operation_find(
+  const IDOverrideLibraryPropertyOperation *opop = RNA_property_override_property_operation_find(
       bmain, ptr, prop, index, false, nullptr);
   if (!opop) {
     return;
@@ -1899,7 +1901,7 @@ static void rna_property_liboverride_status(Main *bmain,
   }
 }
 
-eRNAOverrideStatus RNA_property_override_library_status(Main *bmain,
+eRNAOverrideStatus RNA_property_override_library_status(const Main *bmain,
                                                         PointerRNA *ptr,
                                                         PropertyRNA *prop,
                                                         const int index)
@@ -1910,7 +1912,7 @@ eRNAOverrideStatus RNA_property_override_library_status(Main *bmain,
     return override_status;
   }
 
-  rna_property_liboverride_status(bmain, ptr, prop, index, override_status);
+  rna_property_liboverride_status(bmain, *ptr, prop, index, override_status);
 
   return override_status;
 }

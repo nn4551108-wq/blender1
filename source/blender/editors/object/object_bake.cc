@@ -100,11 +100,11 @@ struct MultiresBakeJob {
   bool use_low_resolution_mesh;
 };
 
-static bool multiresbake_check(bContext *C, wmOperator *op)
+static bool multiresbake_check(const bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   Object *ob;
-  Mesh *mesh;
+  const Mesh *mesh;
   MultiresModifierData *mmd;
   bool ok = true;
   int a;
@@ -121,7 +121,7 @@ static bool multiresbake_check(bContext *C, wmOperator *op)
     }
 
     mesh = id_cast<Mesh *>(ob->data);
-    mmd = get_multires_modifier(scene, ob, false);
+    mmd = get_multires_modifier(scene, *ob, false);
 
     /* Multi-resolution should be and be last in the stack */
     if (ok && mmd) {
@@ -130,7 +130,7 @@ static bool multiresbake_check(bContext *C, wmOperator *op)
       ok = mmd->totlvl > 0;
 
       for (md = static_cast<ModifierData *>(mmd->modifier.next); md && ok; md = md->next) {
-        if (BKE_modifier_is_enabled(scene, md, eModifierMode_Realtime)) {
+        if (BKE_modifier_is_enabled(scene, *md, eModifierMode_Realtime)) {
           ok = false;
         }
       }
@@ -166,9 +166,9 @@ static bool multiresbake_check(bContext *C, wmOperator *op)
           ok = false;
         }
         else {
-          for (ImageTile &tile : ima->tiles) {
+          for (const ImageTile &tile : ima->tiles) {
             ImageUser iuser;
-            BKE_imageuser_default(&iuser);
+            BKE_imageuser_default(iuser);
             iuser.tile = tile.tile_number;
 
             ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
@@ -213,7 +213,7 @@ enum ClearFlag {
   CLEAR_DISPLACEMENT = 2,
 };
 
-static void clear_single_image(Image *image, ClearFlag flag)
+static void clear_single_image(Image &image, ClearFlag flag)
 {
   const float vec_alpha[4] = {0.0f, 0.0f, 0.0f, 0.0f};
   const float vec_solid[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -222,27 +222,27 @@ static void clear_single_image(Image *image, ClearFlag flag)
   const float disp_alpha[4] = {0.5f, 0.5f, 0.5f, 0.0f};
   const float disp_solid[4] = {0.5f, 0.5f, 0.5f, 1.0f};
 
-  if ((image->id.tag & ID_TAG_DOIT) == 0) {
-    for (ImageTile &tile : image->tiles) {
+  if ((image.id.tag & ID_TAG_DOIT) == 0) {
+    for (const ImageTile &tile : image.tiles) {
       ImageUser iuser;
-      BKE_imageuser_default(&iuser);
+      BKE_imageuser_default(iuser);
       iuser.tile = tile.tile_number;
 
-      ImBuf *ibuf = BKE_image_acquire_ibuf(image, &iuser, nullptr);
+      ImBuf *ibuf = BKE_image_acquire_ibuf(&image, &iuser, nullptr);
 
       if (flag == CLEAR_TANGENT_NORMAL) {
-        IMB_rectfill(ibuf, ibuf->can_contain_alpha() ? nor_alpha : nor_solid);
+        IMB_rectfill(*ibuf, ibuf->can_contain_alpha() ? nor_alpha : nor_solid);
       }
       else if (flag == CLEAR_DISPLACEMENT) {
-        IMB_rectfill(ibuf, ibuf->can_contain_alpha() ? disp_alpha : disp_solid);
+        IMB_rectfill(*ibuf, ibuf->can_contain_alpha() ? disp_alpha : disp_solid);
       }
       else {
-        IMB_rectfill(ibuf, ibuf->can_contain_alpha() ? vec_alpha : vec_solid);
+        IMB_rectfill(*ibuf, ibuf->can_contain_alpha() ? vec_alpha : vec_solid);
       }
 
-      image->id.tag |= ID_TAG_DOIT;
+      image.id.tag |= ID_TAG_DOIT;
 
-      BKE_image_release_ibuf(image, ibuf, nullptr);
+      BKE_image_release_ibuf(&image, ibuf, nullptr);
     }
   }
 }
@@ -257,7 +257,7 @@ static void clear_images_poly(const Span<Image *> ob_image_array, const ClearFla
 
   for (Image *image : ob_image_array) {
     if (image) {
-      clear_single_image(image, flag);
+      clear_single_image(*image, flag);
     }
   }
 
@@ -268,9 +268,9 @@ static void clear_images_poly(const Span<Image *> ob_image_array, const ClearFla
   }
 }
 
-static wmOperatorStatus multiresbake_image_exec_locked(bContext *C, wmOperator *op)
+static wmOperatorStatus multiresbake_image_exec_locked(const bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   int objects_baked = 0;
 
   if (!multiresbake_check(C, op)) {
@@ -322,7 +322,7 @@ static wmOperatorStatus multiresbake_image_exec_locked(bContext *C, wmOperator *
     bake.ob_image = bake_object_image_get_array(object);
 
     bake.base_mesh = id_cast<Mesh *>(object.data);
-    bake.multires_modifier = get_multires_modifier(scene, &object, false);
+    bake.multires_modifier = get_multires_modifier(scene, object, false);
 
     RE_multires_bake_images(bake);
 
@@ -340,23 +340,23 @@ static wmOperatorStatus multiresbake_image_exec_locked(bContext *C, wmOperator *
 /**
  * Multi-resolution-bake adopted for job-system executing.
  */
-static void init_multiresbake_job(bContext *C, MultiresBakeJob *bkj)
+static void init_multiresbake_job(const bContext *C, MultiresBakeJob &bkj)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   /* backup scene settings, so their changing in UI would take no effect on baker */
-  bkj->scene = scene;
-  bkj->bake_margin = scene->r.bake.margin;
-  if (scene->r.bake.type == R_BAKE_NORMALS) {
-    bkj->bake_margin_type = R_BAKE_EXTEND;
+  bkj.scene = &scene;
+  bkj.bake_margin = scene.r.bake.margin;
+  if (scene.r.bake.type == R_BAKE_NORMALS) {
+    bkj.bake_margin_type = R_BAKE_EXTEND;
   }
   else {
-    bkj->bake_margin_type = eBakeMarginType(scene->r.bake.margin_type);
+    bkj.bake_margin_type = eBakeMarginType(scene.r.bake.margin_type);
   }
-  bkj->type = eBakeType(scene->r.bake.type);
-  bkj->displacement_space = eBakeSpace(scene->r.bake.displacement_space);
-  bkj->use_low_resolution_mesh = scene->r.bake.flag & R_BAKE_LORES_MESH;
-  bkj->bake_clear = scene->r.bake.flag & R_BAKE_CLEAR;
+  bkj.type = eBakeType(scene.r.bake.type);
+  bkj.displacement_space = eBakeSpace(scene.r.bake.displacement_space);
+  bkj.use_low_resolution_mesh = scene.r.bake.flag & R_BAKE_LORES_MESH;
+  bkj.bake_clear = scene.r.bake.flag & R_BAKE_CLEAR;
 
   CTX_DATA_BEGIN (C, Base *, base, selected_editable_bases) {
     Object &object = *base->object;
@@ -364,33 +364,33 @@ static void init_multiresbake_job(bContext *C, MultiresBakeJob *bkj)
 
     multires_flush_sculpt_updates(&object);
 
-    MultiresBakerJobData *data = MEM_new<MultiresBakerJobData>(__func__);
+    MultiresBakerJobData &data = *MEM_new<MultiresBakerJobData>(__func__);
 
-    data->ob_image = bake_object_image_get_array(object);
+    data.ob_image = bake_object_image_get_array(object);
 
-    data->base_mesh = id_cast<Mesh *>(object.data);
-    data->multires_modifier = get_multires_modifier(scene, &object, false);
+    data.base_mesh = id_cast<Mesh *>(object.data);
+    data.multires_modifier = get_multires_modifier(&scene, object, false);
 
-    BLI_addtail(&bkj->data, data);
+    BLI_addtail(&bkj.data, &data);
   }
   CTX_DATA_END;
 }
 
-static void multiresbake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
+static void multiresbake_startjob(void *bkv, wmJobWorkerStatus &worker_status)
 {
-  MultiresBakeJob *bkj = static_cast<MultiresBakeJob *>(bkv);
+  MultiresBakeJob &bkj = *static_cast<MultiresBakeJob *>(bkv);
   int baked_objects = 0, tot_obj;
 
-  tot_obj = bkj->data.count();
+  tot_obj = bkj.data.count();
 
-  if (bkj->bake_clear) { /* clear images */
-    for (MultiresBakerJobData &data : bkj->data) {
+  if (bkj.bake_clear) { /* clear images */
+    for (const MultiresBakerJobData &data : bkj.data) {
       ClearFlag clear_flag = ClearFlag(0);
 
-      if (bkj->type == R_BAKE_NORMALS) {
+      if (bkj.type == R_BAKE_NORMALS) {
         clear_flag = CLEAR_TANGENT_NORMAL;
       }
-      else if (bkj->type == R_BAKE_DISPLACEMENT) {
+      else if (bkj.type == R_BAKE_DISPLACEMENT) {
         clear_flag = CLEAR_DISPLACEMENT;
       }
 
@@ -398,15 +398,15 @@ static void multiresbake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
     }
   }
 
-  for (MultiresBakerJobData &data : bkj->data) {
+  for (MultiresBakerJobData &data : bkj.data) {
     MultiresBakeRender bake;
 
     /* copy data stored in job descriptor */
-    bake.bake_margin = bkj->bake_margin;
-    bake.bake_margin_type = eBakeMarginType(bkj->bake_margin_type);
-    bake.type = bkj->type;
-    bake.displacement_space = bkj->displacement_space;
-    bake.use_low_resolution_mesh = bkj->use_low_resolution_mesh;
+    bake.bake_margin = bkj.bake_margin;
+    bake.bake_margin_type = eBakeMarginType(bkj.bake_margin_type);
+    bake.type = bkj.type;
+    bake.displacement_space = bkj.displacement_space;
+    bake.use_low_resolution_mesh = bkj.use_low_resolution_mesh;
     bake.ob_image = data.ob_image;
 
     bake.base_mesh = data.base_mesh;
@@ -416,9 +416,9 @@ static void multiresbake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
     bake.num_total_objects = tot_obj;
     bake.num_baked_objects = baked_objects;
 
-    bake.stop = &worker_status->stop;
-    bake.do_update = &worker_status->do_update;
-    bake.progress = &worker_status->progress;
+    bake.stop = &worker_status.stop;
+    bake.do_update = &worker_status.do_update;
+    bake.progress = &worker_status.progress;
 
     RE_multires_bake_images(bake);
 
@@ -430,10 +430,10 @@ static void multiresbake_startjob(void *bkv, wmJobWorkerStatus *worker_status)
 
 static void multiresbake_freejob(void *bkv)
 {
-  MultiresBakeJob *bkj = static_cast<MultiresBakeJob *>(bkv);
+  MultiresBakeJob &bkj = *static_cast<MultiresBakeJob *>(bkv);
   MultiresBakerJobData *data, *next;
 
-  data = bkj->data.first();
+  data = bkj.data.first();
   while (data) {
     next = data->next;
     /* delete here, since this delete will be called from main thread */
@@ -441,40 +441,40 @@ static void multiresbake_freejob(void *bkv)
     data = next;
   }
 
-  MEM_delete(bkj);
+  MEM_delete(&bkj);
 }
 
-static wmOperatorStatus multiresbake_image_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus multiresbake_image_exec(const bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   if (!multiresbake_check(C, op)) {
     return OPERATOR_CANCELLED;
   }
 
-  MultiresBakeJob *bkr = MEM_new_zeroed<MultiresBakeJob>(__func__);
+  MultiresBakeJob &bkr = *MEM_new_zeroed<MultiresBakeJob>(__func__);
   init_multiresbake_job(C, bkr);
 
-  if (!bkr->data.first_) {
+  if (!bkr.data.first_) {
     BKE_report(op->reports, RPT_ERROR, "No objects found to bake from");
-    MEM_delete(bkr);
+    MEM_delete(&bkr);
     return OPERATOR_CANCELLED;
   }
 
   /* setup job */
-  wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                              CTX_wm_window(C),
+  wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                              CTX_wm_window(*C),
                               scene,
                               "Baking Multires...",
                               WM_JOB_EXCL_RENDER | WM_JOB_PRIORITY | WM_JOB_PROGRESS,
                               WM_JOB_TYPE_OBJECT_BAKE_TEXTURE);
-  WM_jobs_customdata_set(wm_job, bkr, multiresbake_freejob);
+  WM_jobs_customdata_set(wm_job, &bkr, multiresbake_freejob);
   WM_jobs_timer(wm_job, 0.5, NC_IMAGE, 0); /* TODO: only draw bake image, can we enforce this. */
   WM_jobs_callbacks(wm_job, multiresbake_startjob, nullptr, nullptr, nullptr);
 
   G.is_break = false;
 
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
+  WM_jobs_start(CTX_wm_manager(*C), wm_job);
   WM_cursor_wait(false);
 
   /* add modal handler for ESC */
@@ -491,7 +491,8 @@ static wmOperatorStatus objects_bake_render_modal(bContext *C,
                                                   const wmEvent *event)
 {
   /* no running blender, remove handler and pass through */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_BAKE_TEXTURE))
+  if (!WM_jobs_has_running(
+          *CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_BAKE_TEXTURE))
   {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
@@ -507,15 +508,15 @@ static wmOperatorStatus objects_bake_render_modal(bContext *C,
   return OPERATOR_PASS_THROUGH;
 }
 
-static bool is_multires_bake(Scene *scene)
+static bool is_multires_bake(const Scene &scene)
 {
-  if (ELEM(scene->r.bake.type,
+  if (ELEM(scene.r.bake.type,
            R_BAKE_NORMALS,
            R_BAKE_DISPLACEMENT,
            R_BAKE_VECTOR_DISPLACEMENT,
            R_BAKE_AO))
   {
-    return scene->r.bake.flag & R_BAKE_MULTIRES;
+    return scene.r.bake.flag & R_BAKE_MULTIRES;
   }
 
   return false;
@@ -530,14 +531,14 @@ static wmOperatorStatus objects_bake_render_invoke(bContext *C,
 
   result = multiresbake_image_exec(C, op);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_RESULT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_RESULT, scene);
 
   return result;
 }
 
 static wmOperatorStatus bake_image_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   wmOperatorStatus result = OPERATOR_CANCELLED;
 
   if (!is_multires_bake(scene)) {
@@ -547,7 +548,7 @@ static wmOperatorStatus bake_image_exec(bContext *C, wmOperator *op)
 
   result = multiresbake_image_exec_locked(C, op);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_RESULT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_RESULT, &scene);
 
   return result;
 }

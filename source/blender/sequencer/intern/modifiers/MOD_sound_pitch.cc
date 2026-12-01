@@ -31,7 +31,7 @@ static void pitchmodifier_init_data(StripModifierData *smd)
 static void pitchmodifier_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   layout.use_property_split_set(true);
 
@@ -52,7 +52,7 @@ static void pitchmodifier_draw(const bContext * /*C*/, Panel *panel)
   col.prop(ptr, "quality", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void pitchmodifier_register(ARegionType *region_type)
+static void pitchmodifier_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_Pitch, pitchmodifier_draw);
 }

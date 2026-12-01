@@ -18,13 +18,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Rotation>("Rotation"_ustr).align_with_previous();
 };
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "invert_rotation", in, out);
+  return GPU_stack_link(mat, &node, "invert_rotation", in, out);
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -37,7 +37,7 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeInvertRotation"_ustr, FN_NODE_INVERT_ROTATION);
+  fn_cmp_node_type_base(ntype, "FunctionNodeInvertRotation"_ustr, FN_NODE_INVERT_ROTATION);
   ntype.ui_name = "Invert Rotation";
   ntype.ui_description = "Compute the inverse of the given rotation";
   ntype.enum_name_legacy = "INVERT_ROTATION";

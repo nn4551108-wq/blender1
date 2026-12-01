@@ -837,7 +837,7 @@ static void string_join_array_test_truncate(const char *strings[],
       MutableCStr(buffer, BUFFER_SIZE), strings, strings_num);
 
   { /* Ensure the allocated version is the same. */
-    char *buffer_alloc = BLI_string_join_arrayN(strings, strings_num);
+    const char *buffer_alloc = BLI_string_join_arrayN(strings, strings_num);
     EXPECT_STREQ(buffer_alloc, buffer);
     MEM_delete(buffer_alloc);
   }
@@ -858,7 +858,7 @@ static void string_join_array_with_sep_char_test_truncate(const char *strings[],
       MutableCStr(buffer, BUFFER_SIZE), '|', strings, strings_num);
 
   { /* Ensure the allocated version is the same. */
-    char *buffer_alloc = BLI_string_join_array_by_sep_charN('|', strings, strings_num);
+    const char *buffer_alloc = BLI_string_join_array_by_sep_charN('|', strings, strings_num);
     EXPECT_STREQ(buffer_alloc, buffer);
     MEM_delete(buffer_alloc);
   }
@@ -953,7 +953,7 @@ class StringFindSplitWords : public testing::Test {
   void testStringFindSplitWords(const string &str,
                                 const size_t max_length,
                                 initializer_list<WordInfo> expected_words_info_init,
-                                int max_words = -1)
+                                int max_words = -1) const
   {
     const vector<WordInfo> expected_words_info = expected_words_info_init;
     if (max_words != -1) {
@@ -980,7 +980,7 @@ class StringFindSplitWords : public testing::Test {
   }
 
   void testStringFindSplitWords(const string &str,
-                                initializer_list<WordInfo> expected_words_info_init)
+                                initializer_list<WordInfo> expected_words_info_init) const
   {
     testStringFindSplitWords(str, str.length(), expected_words_info_init);
   }
@@ -1181,21 +1181,21 @@ class StringCasecmpNatural : public testing::Test {
 
   using CompareWordsArray = vector<std::array<const char *, 2>>;
 
-  void testReturnsZeroForAll(const CompareWordsArray &items)
+  void testReturnsZeroForAll(const CompareWordsArray &items) const
   {
     for (const auto &item : items) {
       int res = BLI_strcasecmp_natural(item[0], item[1]);
       EXPECT_EQ(res, 0);
     }
   }
-  void testReturnsLessThanZeroForAll(const CompareWordsArray &items)
+  void testReturnsLessThanZeroForAll(const CompareWordsArray &items) const
   {
     for (const auto &item : items) {
       int res = BLI_strcasecmp_natural(item[0], item[1]);
       EXPECT_LT(res, 0);
     }
   }
-  void testReturnsMoreThanZeroForAll(const CompareWordsArray &items)
+  void testReturnsMoreThanZeroForAll(const CompareWordsArray &items) const
   {
     for (const auto &item : items) {
       int res = BLI_strcasecmp_natural(item[0], item[1]);
@@ -1203,7 +1203,7 @@ class StringCasecmpNatural : public testing::Test {
     }
   }
 
-  CompareWordsArray copyWithSwappedWords(const CompareWordsArray &items)
+  CompareWordsArray copyWithSwappedWords(const CompareWordsArray &items) const
   {
     CompareWordsArray ret_array;
 
@@ -1398,7 +1398,7 @@ class StringEscape : public testing::Test {
 
   using CompareWordsArray = vector<std::array<const char *, 2>>;
 
-  void testEscapeWords(const CompareWordsArray &items)
+  void testEscapeWords(const CompareWordsArray &items) const
   {
     size_t dst_test_len;
     char dst_test[64]; /* Must be big enough for all input. */

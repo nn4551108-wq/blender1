@@ -48,7 +48,7 @@ struct BMPartialUpdate {
  * All Tagged & Connected, see: #BM_mesh_partial_create_from_verts
  * Operate on everything that's tagged as well as connected geometry.
  */
-[[nodiscard]] BMPartialUpdate *BM_mesh_partial_create_from_verts(
+[[nodiscard]] BMPartialUpdate &BM_mesh_partial_create_from_verts(
     BMesh &bm, const BMPartialUpdate_Params &params, BitSpan verts_mask, int verts_mask_count);
 
 /**
@@ -56,7 +56,7 @@ struct BMPartialUpdate {
  *
  * Reduces computations when transforming isolated regions.
  */
-[[nodiscard]] BMPartialUpdate *BM_mesh_partial_create_from_verts_group_single(
+[[nodiscard]] BMPartialUpdate &BM_mesh_partial_create_from_verts_group_single(
     BMesh &bm, const BMPartialUpdate_Params &params, BitSpan verts_mask, int verts_mask_count);
 
 /**
@@ -78,9 +78,9 @@ struct BMPartialUpdate {
  * - -1: Don't use grouping logic (include any face that contains a vertex with this group).
  * \param verts_group_count: The number of non-zero values in `verts_groups`.
  */
-[[nodiscard]] BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
+[[nodiscard]] BMPartialUpdate &BM_mesh_partial_create_from_verts_group_multi(
     BMesh &bm, const BMPartialUpdate_Params &params, Span<int> verts_group, int verts_group_count);
 
-void BM_mesh_partial_destroy(BMPartialUpdate *bmpinfo) ATTR_NONNULL(1);
+void BM_mesh_partial_destroy(const BMPartialUpdate *bmpinfo) ATTR_NONNULL(1);
 
 }  // namespace blender

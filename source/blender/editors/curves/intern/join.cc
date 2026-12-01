@@ -25,7 +25,7 @@
 
 namespace blender::ed::curves {
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -63,7 +63,7 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     transforms[i] = world_to_active * objects[i]->object_to_world();
     const Curves *orig_curves = id_cast<const Curves *>(objects[i]->data);
     references[i] = reference_by_orig_curves.lookup_or_add_cb(orig_curves, [&]() {
-      auto geometry = bke::GeometrySet::from_curves(BKE_curves_copy_for_eval(orig_curves));
+      auto geometry = bke::GeometrySet::from_curves(BKE_curves_copy_for_eval(*orig_curves));
       return instances.add_new_reference(std::move(geometry));
     });
   }
@@ -79,8 +79,8 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Curves *realized_curves = realized_geometry.get_curves_for_write();
-  active_curves.geometry.wrap() = std::move(realized_curves->geometry.wrap());
+  Curves &realized_curves = *realized_geometry.get_curves_for_write();
+  active_curves.geometry.wrap() = std::move(realized_curves.geometry.wrap());
 
   for (Object *object : objects.as_span().drop_front(1)) {
     object::base_free_and_unlink(bmain, scene, object);
@@ -89,8 +89,8 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&active_object->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }

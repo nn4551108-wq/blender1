@@ -31,46 +31,47 @@ class GpuEvalOutput : public VolatileEvalOutput<GPUVertexBuffer,
                 const PatchTable *patch_table,
                 EvaluatorCache *evaluator_cache = nullptr);
 
-  gpu::StorageBuf *create_patch_arrays_buf() override;
+  gpu::StorageBuf *create_patch_arrays_buf() const override;
 
-  gpu::StorageBuf *get_patch_index_buf() override
+  gpu::StorageBuf *get_patch_index_buf() const override
   {
     return getPatchTable()->GetPatchIndexBuffer();
   }
 
-  gpu::StorageBuf *get_patch_param_buf() override
+  gpu::StorageBuf *get_patch_param_buf() const override
   {
     return getPatchTable()->GetPatchParamBuffer();
   }
 
-  gpu::VertBuf *get_source_buf() override
+  gpu::VertBuf *get_source_buf() const override
   {
     return getSrcBuffer()->get_vertex_buffer();
   }
 
-  gpu::VertBuf *get_source_data_buf() override
+  gpu::VertBuf *get_source_data_buf() const override
   {
     return getSrcVertexDataBuffer()->get_vertex_buffer();
   }
 
-  gpu::StorageBuf *create_face_varying_patch_array_buf(const int face_varying_channel) override;
+  gpu::StorageBuf *create_face_varying_patch_array_buf(
+      const int face_varying_channel) const override;
 
-  gpu::StorageBuf *get_face_varying_patch_index_buf(const int face_varying_channel) override
+  gpu::StorageBuf *get_face_varying_patch_index_buf(const int face_varying_channel) const override
   {
-    GPUPatchTable *patch_table = getFVarPatchTable(face_varying_channel);
-    return patch_table->GetFVarPatchIndexBuffer(face_varying_channel);
+    const GPUPatchTable &patch_table = *getFVarPatchTable(face_varying_channel);
+    return patch_table.GetFVarPatchIndexBuffer(face_varying_channel);
   }
 
-  gpu::StorageBuf *get_face_varying_patch_param_buf(const int face_varying_channel) override
+  gpu::StorageBuf *get_face_varying_patch_param_buf(const int face_varying_channel) const override
   {
-    GPUPatchTable *patch_table = getFVarPatchTable(face_varying_channel);
-    return patch_table->GetFVarPatchParamBuffer(face_varying_channel);
+    const GPUPatchTable &patch_table = *getFVarPatchTable(face_varying_channel);
+    return patch_table.GetFVarPatchParamBuffer(face_varying_channel);
   }
 
-  gpu::VertBuf *get_face_varying_source_buf(const int face_varying_channel) override
+  gpu::VertBuf *get_face_varying_source_buf(const int face_varying_channel) const override
   {
-    GPUVertexBuffer *vertex_buffer = getFVarSrcBuffer(face_varying_channel);
-    return vertex_buffer->get_vertex_buffer();
+    GPUVertexBuffer &vertex_buffer = *getFVarSrcBuffer(face_varying_channel);
+    return vertex_buffer.get_vertex_buffer();
   }
 };
 

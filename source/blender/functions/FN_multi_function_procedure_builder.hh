@@ -128,7 +128,7 @@ inline void ProcedureBuilder::set_cursor_after_loop(Loop &loop)
 inline void ProcedureBuilder::set_cursor(Span<ProcedureBuilder *> builders)
 {
   cursors_.clear();
-  for (ProcedureBuilder *builder : builders) {
+  for (const ProcedureBuilder *builder : builders) {
     cursors_.extend(builder->cursors_);
   }
 }
@@ -182,7 +182,7 @@ inline void ProcedureBuilder::add_output_parameter(Variable &variable)
 
 inline void ProcedureBuilder::link_to_cursors(Instruction *instruction)
 {
-  for (InstructionCursor &cursor : cursors_) {
+  for (const InstructionCursor &cursor : cursors_) {
     cursor.set_next(*procedure_, instruction);
   }
 }

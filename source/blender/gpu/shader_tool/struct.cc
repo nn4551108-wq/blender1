@@ -19,7 +19,7 @@ using namespace shader::parser::ast;
 using namespace metadata;
 
 /* `class` -> `struct` */
-void SourceProcessor::lower_classes(Parser &parser)
+void SourceProcessor::lower_classes(Parser &parser) const
 {
   parser().foreach_token(Class, [&](const Token &token) {
     if (token.prev() != Enum) {
@@ -29,7 +29,7 @@ void SourceProcessor::lower_classes(Parser &parser)
 }
 
 /* Search for constructor definition in active code. These are not supported. */
-void SourceProcessor::lint_constructors(Parser &parser)
+void SourceProcessor::lint_constructors(const Parser &parser)
 {
   parser().foreach_struct([&](Token, Scope, Token struct_name, Scope struct_scope) {
     struct_scope.foreach_match("A(..)", [&](const Tokens &t) {
@@ -45,7 +45,7 @@ void SourceProcessor::lint_constructors(Parser &parser)
 
 /* Forward declaration of types are not supported and makes no sense in a shader program where
  * there is no pointers. */
-void SourceProcessor::lint_forward_declared_structs(Parser &parser)
+void SourceProcessor::lint_forward_declared_structs(const Parser &parser)
 {
   parser().foreach_match("sA;", [&](const Tokens &t) {
     if (t[0].scope().type() == ScopeType::Global) {
@@ -194,7 +194,7 @@ void SourceProcessor::lower_implicit_member(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_this_keyword(Parser &parser)
+void SourceProcessor::lower_this_keyword(Parser &parser) const
 {
   /* NOTE: We need to avoid the case of `a * this->b` being replaced as 2 dereferences. */
 
@@ -491,7 +491,7 @@ void SourceProcessor::lower_structured_bindings(Parser &parser)
         return;
       }
 
-      Token after_symbol = Token::invalid(&parser);
+      Token after_symbol = Token::invalid(parser);
       string struct_type;
       if (symbol_name.next(1) == '(') {
         after_symbol = symbol_name.next(1).scope().back().next();

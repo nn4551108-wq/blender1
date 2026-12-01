@@ -61,12 +61,12 @@ struct BendCustomData {
 /** \name Transform (Bend) Element
  * \{ */
 
-static void transdata_elem_bend(const TransInfo *t,
+static void transdata_elem_bend(const TransInfo &t,
                                 const TransDataContainer *tc,
-                                TransData *td,
+                                TransData &td,
                                 TransDataExtension *td_ext,
                                 float angle,
-                                const BendCustomData *bend_data,
+                                const BendCustomData &bend_data,
                                 const float warp_sta_local[3],
                                 const float /*warp_end_local*/[3],
                                 const float warp_end_radius_local[3],
@@ -75,7 +75,7 @@ static void transdata_elem_bend(const TransInfo *t,
                                 bool is_clamp)
 {
   if (angle == 0.0f) [[unlikely]] {
-    copy_v3_v3(td->loc, td->iloc);
+    copy_v3_v3(td.loc, td.iloc);
     return;
   }
 
@@ -84,29 +84,29 @@ static void transdata_elem_bend(const TransInfo *t,
   float delta[3];
   float fac, fac_scaled;
 
-  copy_v3_v3(vec, td->iloc);
-  mul_m3_v3(td->mtx, vec);
+  copy_v3_v3(vec, td.iloc);
+  mul_m3_v3(td.mtx, vec);
 
   fac = line_point_factor_v3(vec, warp_sta_local, warp_end_radius_local);
   if (is_clamp) {
     CLAMP(fac, 0.0f, 1.0f);
   }
 
-  if (t->options & CTX_GPENCIL_STROKES) {
+  if (t.options & CTX_GPENCIL_STROKES) {
     /* Grease pencil multi-frame falloff. */
-    float *gp_falloff = static_cast<float *>(td->extra);
+    const float *gp_falloff = static_cast<float *>(td.extra);
     if (gp_falloff != nullptr) {
-      fac_scaled = fac * td->factor * *gp_falloff;
+      fac_scaled = fac * td.factor * *gp_falloff;
     }
     else {
-      fac_scaled = fac * td->factor;
+      fac_scaled = fac * td.factor;
     }
   }
   else {
-    fac_scaled = fac * td->factor;
+    fac_scaled = fac * td.factor;
   }
 
-  axis_angle_normalized_to_mat3(mat, bend_data->warp_nor, angle * fac_scaled);
+  axis_angle_normalized_to_mat3(mat, bend_data.warp_nor, angle * fac_scaled);
   interp_v3_v3v3(delta, warp_sta_local, warp_end_radius_local, fac_scaled);
   sub_v3_v3(delta, warp_sta_local);
 
@@ -117,15 +117,15 @@ static void transdata_elem_bend(const TransInfo *t,
   mul_m3_v3(mat, vec);
   add_v3_v3(vec, pivot_local);
 
-  mul_m3_v3(td->smtx, vec);
+  mul_m3_v3(td.smtx, vec);
 
   /* Rotation. */
-  if ((t->flag & T_POINTS) == 0) {
-    ElementRotation(t, tc, td, td_ext, mat, V3D_AROUND_LOCAL_ORIGINS);
+  if ((t.flag & T_POINTS) == 0) {
+    ElementRotation(t, tc, &td, td_ext, mat, V3D_AROUND_LOCAL_ORIGINS);
   }
 
   /* Location. */
-  copy_v3_v3(td->loc, vec);
+  copy_v3_v3(td.loc, vec);
 }
 
 /** \} */
@@ -150,7 +150,7 @@ static void Bend(TransInfo *t)
   float pivot_global[3];
   float warp_end_radius_global[3];
   char str[UI_MAX_DRAW_STR];
-  const BendCustomData *bend_data = static_cast<const BendCustomData *>(t->custom.mode.data);
+  const BendCustomData &bend_data = *static_cast<const BendCustomData *>(t->custom.mode.data);
   const bool is_clamp = (t->flag & T_ALT_TRANSFORM) == 0;
 
   union {
@@ -164,7 +164,7 @@ static void Bend(TransInfo *t)
   copy_v2_v2(values.vector, t->values);
 
   /* Zero without a 3D view or when the mouse is over the 3D cursor, the radius is zero then. */
-  const bool has_init_dist = bend_data->warp_init_dist != 0.0f;
+  const bool has_init_dist = bend_data.warp_init_dist != 0.0f;
 
 #if 0
   snapGrid(t, angle_rad);
@@ -174,27 +174,27 @@ static void Bend(TransInfo *t)
   if (t->tsnap.mode & SCE_SNAP_TO_INCREMENT) {
     const float radius_snap = 0.1f;
     const float snap_hack = has_init_dist ?
-                                (t->increment[0] * bend_data->warp_init_dist) / radius_snap :
+                                (t->increment[0] * bend_data.warp_init_dist) / radius_snap :
                                 1.0f;
     values.scale *= snap_hack;
-    transform_snap_increment(t, values.vector);
+    transform_snap_increment(*t, values.vector);
     values.scale /= snap_hack;
   }
 #endif
 
-  if (applyNumInput(&t->num, values.vector)) {
+  if (applyNumInput(t->num, values.vector)) {
     if (has_init_dist) {
-      values.scale = values.scale / bend_data->warp_init_dist;
+      values.scale = values.scale / bend_data.warp_init_dist;
     }
   }
 
   copy_v2_v2(t->values_final, values.vector);
 
   /* Header print for NumInput. */
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN * 2];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
 
     SNPRINTF_UTF8(str,
                   IFACE_("Bend Angle: %s, Radius: %s, Alt: Clamp %s"),
@@ -207,28 +207,28 @@ static void Bend(TransInfo *t)
     SNPRINTF_UTF8(str,
                   IFACE_("Bend Angle: %.3f, Radius: %.4f, Alt: Clamp %s"),
                   RAD2DEGF(values.angle),
-                  values.scale * bend_data->warp_init_dist,
+                  values.scale * bend_data.warp_init_dist,
                   WM_bool_as_string(is_clamp));
   }
 
   values.angle *= -1.0f;
-  values.scale *= bend_data->warp_init_dist;
+  values.scale *= bend_data.warp_init_dist;
 
   /* Calculate `data->warp_end` from `data->warp_end_init`. */
-  copy_v3_v3(warp_end_radius_global, bend_data->warp_end);
-  dist_ensure_v3_v3fl(warp_end_radius_global, bend_data->warp_sta, values.scale);
+  copy_v3_v3(warp_end_radius_global, bend_data.warp_end);
+  dist_ensure_v3_v3fl(warp_end_radius_global, bend_data.warp_sta, values.scale);
   /* Done. */
 
   /* Calculate pivot. */
-  copy_v3_v3(pivot_global, bend_data->warp_sta);
+  copy_v3_v3(pivot_global, bend_data.warp_sta);
   if (values.angle > 0.0f) {
     madd_v3_v3fl(pivot_global,
-                 bend_data->warp_tan,
+                 bend_data.warp_tan,
                  -values.scale * shell_angle_to_dist(float(M_PI_2) - values.angle));
   }
   else {
     madd_v3_v3fl(pivot_global,
-                 bend_data->warp_tan,
+                 bend_data.warp_tan,
                  +values.scale * shell_angle_to_dist(float(M_PI_2) + values.angle));
   }
 
@@ -241,26 +241,26 @@ static void Bend(TransInfo *t)
     float pivot_local[3];
 
     if (tc->use_local_mat) {
-      sub_v3_v3v3(warp_sta_local, bend_data->warp_sta, tc->mat[3]);
-      sub_v3_v3v3(warp_end_local, bend_data->warp_end, tc->mat[3]);
+      sub_v3_v3v3(warp_sta_local, bend_data.warp_sta, tc->mat[3]);
+      sub_v3_v3v3(warp_end_local, bend_data.warp_end, tc->mat[3]);
       sub_v3_v3v3(warp_end_radius_local, warp_end_radius_global, tc->mat[3]);
       sub_v3_v3v3(pivot_local, pivot_global, tc->mat[3]);
     }
     else {
-      copy_v3_v3(warp_sta_local, bend_data->warp_sta);
-      copy_v3_v3(warp_end_local, bend_data->warp_end);
+      copy_v3_v3(warp_sta_local, bend_data.warp_sta);
+      copy_v3_v3(warp_end_local, bend_data.warp_end);
       copy_v3_v3(warp_end_radius_local, warp_end_radius_global);
       copy_v3_v3(pivot_local, pivot_global);
     }
 
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
+        TransData &td = tc->data[i];
         TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-        if (td->flag & TD_SKIP) {
+        if (td.flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_bend(t,
+        transdata_elem_bend(*t,
                             tc,
                             td,
                             td_ext,
@@ -275,7 +275,7 @@ static void Bend(TransInfo *t)
     });
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -288,11 +288,11 @@ static void initBend(TransInfo *t, wmOperator * /*op*/)
 
   t->mode = TFM_BEND;
 
-  initMouseInputMode(t, &t->mouse, INPUT_ANGLE_SPRING);
+  initMouseInputMode(*t, t->mouse, INPUT_ANGLE_SPRING);
 
   t->idx_max = 1;
   t->num.idx_max = 1;
-  initSnapAngleIncrements(t);
+  initSnapAngleIncrements(*t);
 
   copy_v3_fl(t->num.val_inc, t->increment[0]);
   t->num.unit_sys = t->scene->unit.system;
@@ -302,7 +302,7 @@ static void initBend(TransInfo *t, wmOperator * /*op*/)
 
   // copy_v3_v3(t->center, ED_view3d_cursor3d_get(t->scene, t->view));
   if ((t->flag & T_OVERRIDE_CENTER) == 0) {
-    calculateCenterCursor(t, t->center_global);
+    calculateCenterCursor(*t, t->center_global);
   }
   calculateCenterLocal(t, t->center_global);
 
@@ -312,7 +312,7 @@ static void initBend(TransInfo *t, wmOperator * /*op*/)
   copy_v3_v3(data->warp_sta, curs);
   if (t->spacetype == SPACE_VIEW3D) {
     ED_view3d_win_to_3d(
-        t->area->spacedata.first_as<View3D>(), t->region, curs, t->mval, data->warp_end);
+        t->area->spacedata.first_as<View3D>(), *t->region, curs, t->mval, data->warp_end);
   }
   else {
     copy_v3_v3(data->warp_end, curs); /* Dummy value. */

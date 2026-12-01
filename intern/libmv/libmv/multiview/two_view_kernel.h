@@ -42,8 +42,8 @@ struct NormalizedSolver {
     // Normalize the data.
     Mat3 T1, T2;
     Mat x1_normalized, x2_normalized;
-    NormalizePoints(x1, &x1_normalized, &T1);
-    NormalizePoints(x2, &x2_normalized, &T2);
+    NormalizePoints(x1, x1_normalized, T1);
+    NormalizePoints(x2, x2_normalized, T2);
 
     Solver::Solve(x1_normalized, x2_normalized, models);
 
@@ -65,8 +65,8 @@ struct IsotropicNormalizedSolver {
     // Normalize the data.
     Mat3 T1, T2;
     Mat x1_normalized, x2_normalized;
-    NormalizeIsotropicPoints(x1, &x1_normalized, &T1);
-    NormalizeIsotropicPoints(x2, &x2_normalized, &T2);
+    NormalizeIsotropicPoints(x1, x1_normalized, T1);
+    NormalizeIsotropicPoints(x2, x2_normalized, T2);
 
     Solver::Solve(x1_normalized, x2_normalized, models);
 

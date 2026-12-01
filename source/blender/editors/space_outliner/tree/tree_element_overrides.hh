@@ -53,7 +53,7 @@ class TreeElementOverridesBase final : public AbstractTreeElement {
     return &id;
   }
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   StringRefNull get_warning() const override;
 };
@@ -135,7 +135,7 @@ class TreeElementOverridesPropertyOperation final : public TreeElementOverridesP
    * override property.
    */
   IDOverrideLibraryPropertyOperation *get_override_operation_from_id(
-      ID &id, IDOverrideLibraryProperty &override_property) const;
+      const ID &id, IDOverrideLibraryProperty &override_property) const;
 
  private:
   std::optional<PointerRNA> get_collection_ptr() const;

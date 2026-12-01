@@ -144,8 +144,8 @@ class Context : public compositor::Context {
 
   int2 get_render_size() const
   {
-    Render *render = RE_GetSceneRender(&input_data_.scene);
-    RenderResult *render_result = RE_AcquireResultRead(render);
+    Render *render = RE_GetSceneRender(input_data_.scene);
+    const RenderResult *render_result = RE_AcquireResultRead(render);
 
     /* If a render result already exist, use its size, since the compositor operates on the render
      * settings at which the render happened. Otherwise, use the size from the render data. */
@@ -154,7 +154,7 @@ class Context : public compositor::Context {
       size = int2(render_result->rectx, render_result->recty);
     }
     else {
-      BKE_render_resolution(&input_data_.render_data, true, &size.x, &size.y);
+      BKE_render_resolution(input_data_.render_data, true, size.x, size.y);
     }
 
     RE_ReleaseResult(render);
@@ -193,56 +193,57 @@ class Context : public compositor::Context {
     return domain;
   }
 
-  void write_output_image(const compositor::Result &result)
+  void write_output_image(const compositor::Result &result) const
   {
-    Render *render = RE_GetSceneRender(&input_data_.scene);
+    Render *render = RE_GetSceneRender(input_data_.scene);
     RenderResult *render_result = RE_AcquireResultWrite(render);
 
     if (render_result) {
-      RenderView *render_view = RE_RenderViewGetByName(render_result,
-                                                       input_data_.view_name.c_str());
-      ImBuf *image_buffer = RE_RenderViewEnsureImBuf(render_result, render_view);
+      RenderView &render_view = *RE_RenderViewGetByName(*render_result,
+                                                        input_data_.view_name.c_str());
+      ImBuf &image_buffer = *RE_RenderViewEnsureImBuf(*render_result, render_view);
       render_result->have_combined = true;
 
       if (result.is_single_value()) {
-        float *data = MEM_new_array_uninitialized<float>(
+        const float *data = MEM_new_array_uninitialized<float>(
             4 * size_t(render_result->rectx) * size_t(render_result->recty), __func__);
-        image_buffer->assign_float_data(data);
+        image_buffer.assign_float_data(data);
         IMB_rectfill(image_buffer, result.get_single_value<compositor::Color>());
       }
       else if (this->use_gpu()) {
         GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-        float *output_buffer = static_cast<float *>(GPU_texture_read(result, GPU_DATA_FLOAT, 0));
-        image_buffer->assign_float_data(output_buffer);
+        const float *output_buffer = static_cast<float *>(
+            GPU_texture_read(result, GPU_DATA_FLOAT, 0));
+        image_buffer.assign_float_data(output_buffer);
       }
       else {
         if (result.sharing_info()) {
-          image_buffer->float_buffer = ImBufFloatBuffer{
+          image_buffer.float_buffer = ImBufFloatBuffer{
               .data = static_cast<const float *>(result.cpu_data().data()),
               .sharing_info = result.sharing_info(),
               .colorspace = nullptr};
         }
         else {
-          float *data = MEM_new_array_uninitialized<float>(
+          const float *data = MEM_new_array_uninitialized<float>(
               4 * size_t(render_result->rectx) * size_t(render_result->recty), __func__);
-          image_buffer->assign_float_data(data);
-          std::memcpy(image_buffer->float_data_for_write(),
+          image_buffer.assign_float_data(data);
+          std::memcpy(image_buffer.float_data_for_write(),
                       result.cpu_data().data(),
                       render_result->rectx * render_result->recty * 4 * sizeof(float));
         }
       }
 
       /* Compositor output is scene linear, previous pixels were replaced. */
-      image_buffer->float_buffer.colorspace = nullptr;
+      image_buffer.float_buffer.colorspace = nullptr;
 
       /* Free outdated GPU texture. */
-      IMB_free_gpu_textures(image_buffer);
+      IMB_free_gpu_textures(&image_buffer);
       IMB_partial_update_mark_full(image_buffer);
     }
     RE_ReleaseResult(render);
   }
 
-  void write_output(compositor::Result &result)
+  void write_output(const compositor::Result &result)
   {
     using namespace compositor;
 
@@ -267,7 +268,7 @@ class Context : public compositor::Context {
     delete realization_operation;
   }
 
-  bool should_cache_viewer_result()
+  bool should_cache_viewer_result() const
   {
     /* Caching disabled. */
     if (!flag_is_set(this->get_render_data().compositor_cache_flags, SCE_COMPOSITOR_CACHE_FRAMES))
@@ -294,139 +295,139 @@ class Context : public compositor::Context {
 
   void write_viewer_image(const compositor::Result &viewer_result)
   {
-    Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
+    Image *image = BKE_image_ensure_viewer(*G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
 
     ImageUser image_user = {};
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
                                                                 input_data_.view_name.c_str());
     image_user.view = view_identifier;
 
-    if (BKE_scene_multiview_is_render_view_first(&input_data_.render_data,
+    if (BKE_scene_multiview_is_render_view_first(input_data_.render_data,
                                                  input_data_.view_name.c_str()))
     {
-      BKE_image_ensure_viewer_views(&input_data_.render_data, image, &image_user);
+      BKE_image_ensure_viewer_views(input_data_.render_data, *image, image_user);
     }
 
     BLI_thread_lock(LOCK_DRAW_IMAGE);
 
     void *lock;
-    ImBuf *image_buffer = BKE_image_acquire_ibuf_gpu(image, &image_user, &lock);
+    ImBuf &image_buffer = *BKE_image_acquire_ibuf_gpu(image, &image_user, &lock);
 
     const int2 size = viewer_result.is_single_value() ? this->get_render_size() :
                                                         viewer_result.domain().data_size;
 
     /* The image buffer has a different size than the viewer result, set the new size and free all
      * data to be reallocated later. */
-    if (int2(image_buffer->x, image_buffer->y) != size) {
-      IMB_free_byte_pixels(image_buffer);
-      IMB_free_float_pixels(image_buffer);
-      IMB_free_gpu_textures(image_buffer);
-      image_buffer->x = size.x;
-      image_buffer->y = size.y;
+    if (int2(image_buffer.x, image_buffer.y) != size) {
+      IMB_free_byte_pixels(&image_buffer);
+      IMB_free_float_pixels(&image_buffer);
+      IMB_free_gpu_textures(&image_buffer);
+      image_buffer.x = size.x;
+      image_buffer.y = size.y;
     }
 
     if (this->use_gpu()) {
       /* If using GPU, free any potential previous CPU data. */
-      IMB_free_float_pixels(image_buffer);
+      IMB_free_float_pixels(&image_buffer);
 
       /* Allocate a GPU texture if using GPU and no texture exists or one exists but with a
        * different format. */
-      if (!image_buffer->gpu.texture ||
-          GPU_texture_format(image_buffer->gpu.texture) != viewer_result.get_gpu_texture_format())
+      if (!image_buffer.gpu.texture ||
+          GPU_texture_format(*image_buffer.gpu.texture) != viewer_result.get_gpu_texture_format())
       {
         gpu::TextureFormat format = viewer_result.get_gpu_texture_format();
         gpu::Texture *texture = GPU_texture_create_2d(
             __func__, size.x, size.y, 1, format, GPU_TEXTURE_USAGE_GENERAL, nullptr);
-        IMB_assign_gpu_texture(image_buffer, texture);
+        IMB_assign_gpu_texture(&image_buffer, texture);
       }
     }
     else {
       /* If not using GPU, free any potential previous GPU data. */
-      IMB_free_gpu_textures(image_buffer);
+      IMB_free_gpu_textures(&image_buffer);
     }
 
     if (this->use_gpu()) {
       if (viewer_result.is_single_value()) {
-        GPU_texture_clear(image_buffer->gpu.texture,
+        GPU_texture_clear(*image_buffer.gpu.texture,
                           GPU_DATA_FLOAT,
                           viewer_result.get_single_value<compositor::Color>());
       }
       else {
-        GPU_texture_copy(image_buffer->gpu.texture, viewer_result);
+        GPU_texture_copy(image_buffer.gpu.texture, viewer_result);
       }
-      image_buffer->userflags |= IB_HOST_BUFFER_INVALID;
+      image_buffer.userflags |= IB_HOST_BUFFER_INVALID;
     }
     else {
       if (viewer_result.is_single_value()) {
-        IMB_alloc_float_pixels(image_buffer, 4, false);
+        IMB_alloc_float_pixels(&image_buffer, 4, false);
         IMB_rectfill(image_buffer, viewer_result.get_single_value<compositor::Color>());
       }
       else if (viewer_result.sharing_info()) {
-        image_buffer->channels = 4;
-        image_buffer->float_buffer = ImBufFloatBuffer{
+        image_buffer.channels = 4;
+        image_buffer.float_buffer = ImBufFloatBuffer{
             .data = static_cast<const float *>(viewer_result.cpu_data().data()),
             .sharing_info = viewer_result.sharing_info(),
             .colorspace = nullptr};
       }
-      else if (viewer_result.cpu_data().data() != image_buffer->float_data()) {
-        IMB_alloc_float_pixels(image_buffer, 4, false);
-        std::memcpy(image_buffer->float_data_for_write(),
+      else if (viewer_result.cpu_data().data() != image_buffer.float_data()) {
+        IMB_alloc_float_pixels(&image_buffer, 4, false);
+        std::memcpy(image_buffer.float_data_for_write(),
                     viewer_result.cpu_data().data(),
                     size.x * size.y * 4 * sizeof(float));
       }
     }
 
     if (!viewer_result.is_single_value()) {
-      image_buffer->flags |= ImBufFlags::HasDisplayWindow;
+      image_buffer.flags |= ImBufFlags::HasDisplayWindow;
       const int2 display_offset = int2(viewer_result.domain().transformation.location());
-      copy_v2_v2_int(image_buffer->display_size, viewer_result.domain().display_size);
-      copy_v2_v2_int(image_buffer->display_offset, display_offset);
-      copy_v2_v2_int(image_buffer->data_offset, viewer_result.domain().data_offset);
+      copy_v2_v2_int(image_buffer.display_size, viewer_result.domain().display_size);
+      copy_v2_v2_int(image_buffer.display_offset, display_offset);
+      copy_v2_v2_int(image_buffer.data_offset, viewer_result.domain().data_offset);
     }
     else {
-      image_buffer->flags &= ~ImBufFlags::HasDisplayWindow;
+      image_buffer.flags &= ~ImBufFlags::HasDisplayWindow;
     }
 
     if (viewer_result.meta_data.is_non_color_data) {
       image->flag &= ~IMA_VIEW_AS_RENDER;
-      image_buffer->float_buffer.colorspace = IMB_colormanagement_space_get_named(
+      image_buffer.float_buffer.colorspace = IMB_colormanagement_space_get_named(
           IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
     }
     else {
       image->flag |= IMA_VIEW_AS_RENDER;
-      image_buffer->float_buffer.colorspace = IMB_colormanagement_space_get_named(
+      image_buffer.float_buffer.colorspace = IMB_colormanagement_space_get_named(
           IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
     }
 
     if (this->should_cache_viewer_result()) {
       /* Duplicate the viewer image buffer to store in the cache, making sure to manually
        * duplicate the GPU texture since it is not done in IMB_dupImBuf. */
-      ImBuf *cached_buffer = IMB_dupImBuf(image_buffer);
+      ImBuf *cached_buffer = IMB_dupImBuf(&image_buffer);
       if (this->use_gpu()) {
         gpu::Texture *texture = GPU_texture_create_2d(
             __func__,
-            GPU_texture_width(image_buffer->gpu.texture),
-            GPU_texture_height(image_buffer->gpu.texture),
+            GPU_texture_width(*image_buffer.gpu.texture),
+            GPU_texture_height(*image_buffer.gpu.texture),
             1,
-            GPU_texture_format(image_buffer->gpu.texture),
+            GPU_texture_format(*image_buffer.gpu.texture),
             GPU_TEXTURE_USAGE_GENERAL,
             nullptr);
-        GPU_texture_copy(texture, image_buffer->gpu.texture);
+        GPU_texture_copy(texture, image_buffer.gpu.texture);
         IMB_assign_gpu_texture(cached_buffer, texture);
       }
 
-      const Scene *original_scene = DEG_get_original(&this->get_scene());
-      original_scene->runtime->compositor.cache.add_frame(
+      const Scene &original_scene = *DEG_get_original(&this->get_scene());
+      original_scene.runtime->compositor.cache.add_frame(
           this->get_frame_number(), view_identifier, cached_buffer);
     }
 
     IMB_partial_update_mark_full(image_buffer);
-    BKE_image_release_ibuf(image, image_buffer, lock);
+    BKE_image_release_ibuf(image, &image_buffer, lock);
     BLI_thread_unlock(LOCK_DRAW_IMAGE);
     viewer_was_written_ = true;
   }
 
-  void write_viewer(compositor::Result &viewer_result) override
+  void write_viewer(const compositor::Result &viewer_result) override
   {
     using namespace compositor;
 
@@ -452,9 +453,9 @@ class Context : public compositor::Context {
     delete realization_operation;
   }
 
-  compositor::ResultType get_pass_data_type(const RenderPass *pass)
+  compositor::ResultType get_pass_data_type(const RenderPass &pass) const
   {
-    switch (pass->channels) {
+    switch (pass.channels) {
       case 1:
         return compositor::ResultType::Float;
       case 2:
@@ -462,7 +463,7 @@ class Context : public compositor::Context {
       case 3:
         return compositor::ResultType::Float3;
       case 4:
-        if (StringRef(pass->chan_id) == "XYZW") {
+        if (StringRef(pass.chan_id) == "XYZW") {
           return compositor::ResultType::Float4;
         }
         else {
@@ -476,22 +477,22 @@ class Context : public compositor::Context {
     return compositor::ResultType::Float;
   }
 
-  compositor::ResultType get_pass_type(const RenderPass *pass)
+  compositor::ResultType get_pass_type(const RenderPass &pass) const
   {
-    switch (pass->channels) {
+    switch (pass.channels) {
       case 1:
         return compositor::ResultType::Float;
       case 2:
         return compositor::ResultType::Float2;
       case 3:
-        if (StringRef(pass->chan_id) == "RGB") {
+        if (StringRef(pass.chan_id) == "RGB") {
           return compositor::ResultType::Color;
         }
         else {
           return compositor::ResultType::Float3;
         }
       case 4:
-        if (StringRef(pass->chan_id) == "XYZW") {
+        if (StringRef(pass.chan_id) == "XYZW") {
           return compositor::ResultType::Float4;
         }
         else {
@@ -522,13 +523,13 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
-    ViewLayer *view_layer = static_cast<ViewLayer *>(
+    const ViewLayer *view_layer = static_cast<ViewLayer *>(
         BLI_findlink(&scene->view_layers, view_layer_id));
     if (!view_layer) {
       return this->get_invalid_pass();
     }
 
-    Render *render = RE_GetSceneRender(scene);
+    Render *render = RE_GetSceneRender(*scene);
     if (!render) {
       return this->get_invalid_pass();
     }
@@ -546,7 +547,7 @@ class Context : public compositor::Context {
     }
 
     RenderPass *render_pass = RE_pass_find_by_name(
-        render_layer, pass_name, this->get_view_name().data());
+        *render_layer, pass_name, this->get_view_name().data());
     if (!render_pass) {
       return this->get_invalid_pass();
     }
@@ -555,27 +556,27 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
-    compositor::Result pass_data = this->create_result(this->get_pass_data_type(render_pass));
+    compositor::Result pass_data = this->create_result(this->get_pass_data_type(*render_pass));
     if (this->use_gpu()) {
       gpu::Texture *pass_texture = IMB_acquire_gpu_texture(
           __func__,
           render_pass->ibuf,
           GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
       render->result_has_gpu_texture_caches = true;
-      pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
-      pass_data.share_data(pass_texture);
+      pass_data.set_precision(compositor::Result::precision(GPU_texture_format(*pass_texture)));
+      pass_data.share_data(*pass_texture);
       cached_gpu_passes_.append(pass_texture);
     }
     else {
       /* Don't assume render will keep pass data stored, add our own reference. */
-      IMB_refImBuf(render_pass->ibuf);
+      IMB_refImBuf(*render_pass->ibuf);
       pass_data.share_data(render_pass->ibuf->float_buffer.data,
                            int2(render_pass->ibuf->x, render_pass->ibuf->y),
                            render_pass->ibuf->float_buffer.sharing_info);
       cached_cpu_passes_.append(render_pass->ibuf);
     }
 
-    compositor::Result pass = this->create_result(this->get_pass_type(render_pass));
+    compositor::Result pass = this->create_result(this->get_pass_type(*render_pass));
     if (pass.type() != pass_data.type()) {
       compositor::ConversionOperation conversion_operation(*this, pass_data.type(), pass.type());
       conversion_operation.map_input_to_result(&pass_data);
@@ -685,56 +686,57 @@ class Context : public compositor::Context {
   /* Checks if a cached viewer result exists for the current frame. If no cache is found, false is
    * returned and nothing is done. If the cache exists, write it to the viewer image and return
    * true. */
-  bool write_frame_cache()
+  bool write_frame_cache() const
   {
-    const Scene *original_scene = DEG_get_original(&this->get_scene());
+    const Scene &original_scene = *DEG_get_original(&this->get_scene());
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
                                                                 input_data_.view_name.c_str());
-    ImBuf *cached_buffer = original_scene->runtime->compositor.cache.get_frame(
+    ImBuf *cached_buffer = original_scene.runtime->compositor.cache.get_frame(
         this->get_frame_number(), view_identifier);
     if (!cached_buffer) {
       return false;
     }
 
-    Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
+    Image *image = BKE_image_ensure_viewer(*G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
 
     ImageUser image_user = {nullptr};
     image_user.view = view_identifier;
 
-    if (BKE_scene_multiview_is_render_view_first(&input_data_.render_data,
+    if (BKE_scene_multiview_is_render_view_first(input_data_.render_data,
                                                  input_data_.view_name.c_str()))
     {
-      BKE_image_ensure_viewer_views(&input_data_.render_data, image, &image_user);
+      BKE_image_ensure_viewer_views(input_data_.render_data, *image, image_user);
     }
 
     BLI_thread_lock(LOCK_DRAW_IMAGE);
 
     void *lock;
-    ImBuf *image_buffer = BKE_image_acquire_ibuf_gpu(image, &image_user, &lock);
+    ImBuf &image_buffer = *BKE_image_acquire_ibuf_gpu(image, &image_user, &lock);
 
-    image_buffer->x = cached_buffer->x;
-    image_buffer->y = cached_buffer->y;
-    copy_v2_v2_int(image_buffer->display_size, cached_buffer->display_size);
-    copy_v2_v2_int(image_buffer->data_offset, cached_buffer->data_offset);
-    copy_v2_v2_int(image_buffer->display_offset, cached_buffer->display_offset);
-    image_buffer->color_mode = cached_buffer->color_mode;
-    image_buffer->channels = cached_buffer->channels;
-    image_buffer->flags = cached_buffer->flags;
-    image_buffer->byte_buffer = cached_buffer->byte_buffer;
-    image_buffer->float_buffer = cached_buffer->float_buffer;
-    IMB_free_gpu_textures(image_buffer);
+    image_buffer.x = cached_buffer->x;
+    image_buffer.y = cached_buffer->y;
+    copy_v2_v2_int(image_buffer.display_size, cached_buffer->display_size);
+    copy_v2_v2_int(image_buffer.data_offset, cached_buffer->data_offset);
+    copy_v2_v2_int(image_buffer.display_offset, cached_buffer->display_offset);
+    image_buffer.color_mode = cached_buffer->color_mode;
+    image_buffer.channels = cached_buffer->channels;
+    image_buffer.flags = cached_buffer->flags;
+    image_buffer.byte_buffer = cached_buffer->byte_buffer;
+    image_buffer.float_buffer = cached_buffer->float_buffer;
+    IMB_free_gpu_textures(&image_buffer);
     if (cached_buffer->gpu.texture) {
-      gpu::Texture *texture = GPU_texture_create_2d(__func__,
-                                                    GPU_texture_width(cached_buffer->gpu.texture),
-                                                    GPU_texture_height(cached_buffer->gpu.texture),
-                                                    1,
-                                                    GPU_texture_format(cached_buffer->gpu.texture),
-                                                    GPU_TEXTURE_USAGE_GENERAL,
-                                                    nullptr);
+      gpu::Texture *texture = GPU_texture_create_2d(
+          __func__,
+          GPU_texture_width(*cached_buffer->gpu.texture),
+          GPU_texture_height(*cached_buffer->gpu.texture),
+          1,
+          GPU_texture_format(*cached_buffer->gpu.texture),
+          GPU_TEXTURE_USAGE_GENERAL,
+          nullptr);
       GPU_texture_copy(texture, cached_buffer->gpu.texture);
-      IMB_assign_gpu_texture(image_buffer, texture);
+      IMB_assign_gpu_texture(&image_buffer, texture);
     }
-    image_buffer->userflags = cached_buffer->userflags;
+    image_buffer.userflags = cached_buffer->userflags;
 
     if (IMB_colormanagement_space_is_data(cached_buffer->float_buffer.colorspace)) {
       image->flag &= ~IMA_VIEW_AS_RENDER;
@@ -746,7 +748,7 @@ class Context : public compositor::Context {
     IMB_freeImBuf(cached_buffer);
 
     IMB_partial_update_mark_full(image_buffer);
-    BKE_image_release_ibuf(image, image_buffer, lock);
+    BKE_image_release_ibuf(image, &image_buffer, lock);
     BLI_thread_unlock(LOCK_DRAW_IMAGE);
 
     return true;
@@ -779,9 +781,9 @@ class Context : public compositor::Context {
       if (this->viewer_compute_context() && needs_viewer_output && !viewer_was_written_ &&
           !this->is_canceled())
       {
-        Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
+        Image *image = BKE_image_ensure_viewer(*G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
         BLI_thread_lock(LOCK_DRAW_IMAGE);
-        BKE_image_free_buffers_ex(image, true);
+        BKE_image_free_buffers_ex(*image, true);
         BLI_thread_unlock(LOCK_DRAW_IMAGE);
       }
     });
@@ -864,15 +866,15 @@ class Compositor {
        * render system GPU context, use the DRW context directly, while for threaded rendering when
        * we have a render system GPU context, use the render's system GPU context to avoid blocking
        * with the global DST. */
-      GHOST_IContext *re_system_gpu_context = RE_system_gpu_context_get(&render_);
+      GHOST_IContext *re_system_gpu_context = RE_system_gpu_context_get(render_);
       if (BLI_thread_is_main() || re_system_gpu_context == nullptr) {
         DRW_gpu_context_enable();
         context.set_gpu_supported(DRW_gpu_context_is_enabled());
       }
       else if (re_system_gpu_context) {
-        WM_system_gpu_context_activate(re_system_gpu_context);
+        WM_system_gpu_context_activate(*re_system_gpu_context);
 
-        void *re_blender_gpu_context = RE_blender_gpu_context_ensure(&render_);
+        void *re_blender_gpu_context = RE_blender_gpu_context_ensure(render_);
 
         GPU_render_begin();
         GPU_context_active_set(static_cast<GPUContext *>(re_blender_gpu_context));
@@ -900,14 +902,14 @@ class Compositor {
     if (context.use_gpu()) {
       gpu::TexturePool::get().reset();
 
-      GHOST_IContext *re_system_gpu_context = RE_system_gpu_context_get(&render_);
+      const GHOST_IContext *re_system_gpu_context = RE_system_gpu_context_get(render_);
       if (BLI_thread_is_main() || re_system_gpu_context == nullptr) {
         DRW_gpu_context_disable();
       }
       else {
         GPU_context_active_set(nullptr);
         GPU_render_end();
-        GHOST_IContext *re_system_gpu_context = RE_system_gpu_context_get(&render_);
+        GHOST_IContext &re_system_gpu_context = *RE_system_gpu_context_get(render_);
         WM_system_gpu_context_release(re_system_gpu_context);
       }
     }

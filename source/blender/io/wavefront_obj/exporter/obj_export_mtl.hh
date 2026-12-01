@@ -86,6 +86,6 @@ struct MTLMaterial {
   float normal_strength{-1.0f};
 };
 
-MTLMaterial mtlmaterial_for_material(const Material *material);
+MTLMaterial mtlmaterial_for_material(const Material &material);
 }  // namespace io::obj
 }  // namespace blender

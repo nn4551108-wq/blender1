@@ -29,7 +29,7 @@
 
 namespace blender::draw {
 
-static void lattice_batch_cache_clear(Lattice *lt);
+static void lattice_batch_cache_clear(Lattice &lt);
 
 /* ---------------------------------------------------------------------- */
 /* Lattice Interface, direct access to basic data. */
@@ -50,7 +50,7 @@ static int edge_len_calc(int u, int v, int w)
   return (((((u - 1) * v) + ((v - 1) * u)) * w) + ((w - 1) * (u * v)));
 }
 
-static int lattice_render_verts_len_get(Lattice *lt)
+static int lattice_render_verts_len_get(const Lattice *lt)
 {
   if (lt->editlatt) {
     lt = lt->editlatt->latt;
@@ -68,7 +68,7 @@ static int lattice_render_verts_len_get(Lattice *lt)
   return vert_len_calc(u, v, w);
 }
 
-static int lattice_render_edges_len_get(Lattice *lt)
+static int lattice_render_edges_len_get(const Lattice *lt)
 {
   if (lt->editlatt) {
     lt = lt->editlatt->latt;
@@ -114,49 +114,49 @@ enum {
   LR_DATATYPE_OVERLAY = 1 << 2,
 };
 
-static LatticeRenderData *lattice_render_data_create(Lattice *lt, const int types)
+static LatticeRenderData &lattice_render_data_create(Lattice *lt, const int types)
 {
-  LatticeRenderData *rdata = MEM_new_zeroed<LatticeRenderData>(__func__);
-  rdata->types = types;
+  LatticeRenderData &rdata = *MEM_new_zeroed<LatticeRenderData>(__func__);
+  rdata.types = types;
 
   if (lt->editlatt) {
-    EditLatt *editlatt = lt->editlatt;
-    lt = editlatt->latt;
+    EditLatt &editlatt = *lt->editlatt;
+    lt = editlatt.latt;
 
-    rdata->edit_latt = editlatt;
+    rdata.edit_latt = &editlatt;
 
-    rdata->dvert = lt->dvert;
+    rdata.dvert = lt->dvert;
 
     if (types & (LR_DATATYPE_VERT)) {
-      rdata->vert_len = lattice_render_verts_len_get(lt);
+      rdata.vert_len = lattice_render_verts_len_get(lt);
     }
     if (types & (LR_DATATYPE_EDGE)) {
-      rdata->edge_len = lattice_render_edges_len_get(lt);
+      rdata.edge_len = lattice_render_edges_len_get(lt);
     }
     if (types & LR_DATATYPE_OVERLAY) {
-      rdata->actbp = lt->actbp;
+      rdata.actbp = lt->actbp;
     }
   }
   else {
-    rdata->dvert = nullptr;
+    rdata.dvert = nullptr;
 
     if (types & (LR_DATATYPE_VERT)) {
-      rdata->vert_len = lattice_render_verts_len_get(lt);
+      rdata.vert_len = lattice_render_verts_len_get(lt);
     }
     if (types & (LR_DATATYPE_EDGE)) {
-      rdata->edge_len = lattice_render_edges_len_get(lt);
+      rdata.edge_len = lattice_render_edges_len_get(lt);
       /* No edge data. */
     }
   }
 
-  rdata->bp = lt->def;
+  rdata.bp = lt->def;
 
-  rdata->dims.u_len = lt->pntsu;
-  rdata->dims.v_len = lt->pntsv;
-  rdata->dims.w_len = lt->pntsw;
+  rdata.dims.u_len = lt->pntsu;
+  rdata.dims.v_len = lt->pntsv;
+  rdata.dims.w_len = lt->pntsw;
 
-  rdata->show_only_outside = (lt->flag & LT_OUTSIDE) != 0;
-  rdata->actbp = lt->actbp;
+  rdata.show_only_outside = (lt->flag & LT_OUTSIDE) != 0;
+  rdata.actbp = lt->actbp;
 
   return rdata;
 }
@@ -171,23 +171,23 @@ static void lattice_render_data_free(LatticeRenderData *rdata)
   MEM_delete(rdata);
 }
 
-static int lattice_render_data_verts_len_get(const LatticeRenderData *rdata)
+static int lattice_render_data_verts_len_get(const LatticeRenderData &rdata)
 {
-  BLI_assert(rdata->types & LR_DATATYPE_VERT);
-  return rdata->vert_len;
+  BLI_assert(rdata.types & LR_DATATYPE_VERT);
+  return rdata.vert_len;
 }
 
-static int lattice_render_data_edges_len_get(const LatticeRenderData *rdata)
+static int lattice_render_data_edges_len_get(const LatticeRenderData &rdata)
 {
-  BLI_assert(rdata->types & LR_DATATYPE_EDGE);
-  return rdata->edge_len;
+  BLI_assert(rdata.types & LR_DATATYPE_EDGE);
+  return rdata.edge_len;
 }
 
-static const BPoint *lattice_render_data_vert_bpoint(const LatticeRenderData *rdata,
+static const BPoint &lattice_render_data_vert_bpoint(const LatticeRenderData &rdata,
                                                      const int vert_idx)
 {
-  BLI_assert(rdata->types & LR_DATATYPE_VERT);
-  return &rdata->bp[vert_idx];
+  BLI_assert(rdata.types & LR_DATATYPE_VERT);
+  return rdata.bp[vert_idx];
 }
 
 /* ---------------------------------------------------------------------- */
@@ -215,15 +215,15 @@ struct LatticeBatchCache {
 
 /* gpu::Batch cache management. */
 
-static bool lattice_batch_cache_valid(Lattice *lt)
+static bool lattice_batch_cache_valid(const Lattice &lt)
 {
-  LatticeBatchCache *cache = lt->batch_cache;
+  const LatticeBatchCache *cache = lt.batch_cache;
 
   if (cache == nullptr) {
     return false;
   }
 
-  if (cache->is_editmode != (lt->editlatt != nullptr)) {
+  if (cache->is_editmode != (lt.editlatt != nullptr)) {
     return false;
   }
 
@@ -231,9 +231,9 @@ static bool lattice_batch_cache_valid(Lattice *lt)
     return false;
   }
 
-  if ((cache->dims.u_len != lt->pntsu) || (cache->dims.v_len != lt->pntsv) ||
-      (cache->dims.w_len != lt->pntsw) ||
-      (cache->show_only_outside != ((lt->flag & LT_OUTSIDE) != 0)))
+  if ((cache->dims.u_len != lt.pntsu) || (cache->dims.v_len != lt.pntsv) ||
+      (cache->dims.w_len != lt.pntsw) ||
+      (cache->show_only_outside != ((lt.flag & LT_OUTSIDE) != 0)))
   {
     return false;
   }
@@ -241,28 +241,28 @@ static bool lattice_batch_cache_valid(Lattice *lt)
   return true;
 }
 
-static void lattice_batch_cache_init(Lattice *lt)
+static void lattice_batch_cache_init(Lattice &lt)
 {
-  LatticeBatchCache *cache = lt->batch_cache;
+  LatticeBatchCache *cache = lt.batch_cache;
 
   if (!cache) {
-    lt->batch_cache = cache = MEM_new_zeroed<LatticeBatchCache>(__func__);
+    lt.batch_cache = cache = MEM_new_zeroed<LatticeBatchCache>(__func__);
   }
   else {
     memset(cache, 0, sizeof(*cache));
   }
 
-  cache->dims.u_len = lt->pntsu;
-  cache->dims.v_len = lt->pntsv;
-  cache->dims.w_len = lt->pntsw;
-  cache->show_only_outside = (lt->flag & LT_OUTSIDE) != 0;
+  cache->dims.u_len = lt.pntsu;
+  cache->dims.v_len = lt.pntsv;
+  cache->dims.w_len = lt.pntsw;
+  cache->show_only_outside = (lt.flag & LT_OUTSIDE) != 0;
 
-  cache->is_editmode = lt->editlatt != nullptr;
+  cache->is_editmode = lt.editlatt != nullptr;
 
   cache->is_dirty = false;
 }
 
-void DRW_lattice_batch_cache_validate(Lattice *lt)
+void DRW_lattice_batch_cache_validate(Lattice &lt)
 {
   if (!lattice_batch_cache_valid(lt)) {
     lattice_batch_cache_clear(lt);
@@ -270,14 +270,14 @@ void DRW_lattice_batch_cache_validate(Lattice *lt)
   }
 }
 
-static LatticeBatchCache *lattice_batch_cache_get(Lattice *lt)
+static LatticeBatchCache *lattice_batch_cache_get(Lattice &lt)
 {
-  return lt->batch_cache;
+  return lt.batch_cache;
 }
 
-void DRW_lattice_batch_cache_dirty_tag(Lattice *lt, int mode)
+void DRW_lattice_batch_cache_dirty_tag(Lattice &lt, int mode)
 {
-  LatticeBatchCache *cache = lt->batch_cache;
+  LatticeBatchCache *cache = lt.batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -294,9 +294,9 @@ void DRW_lattice_batch_cache_dirty_tag(Lattice *lt, int mode)
   }
 }
 
-static void lattice_batch_cache_clear(Lattice *lt)
+static void lattice_batch_cache_clear(Lattice &lt)
 {
-  LatticeBatchCache *cache = lt->batch_cache;
+  LatticeBatchCache *cache = lt.batch_cache;
   if (!cache) {
     return;
   }
@@ -309,63 +309,63 @@ static void lattice_batch_cache_clear(Lattice *lt)
   GPU_INDEXBUF_DISCARD_SAFE(cache->edges);
 }
 
-void DRW_lattice_batch_cache_free(Lattice *lt)
+void DRW_lattice_batch_cache_free(Lattice &lt)
 {
   lattice_batch_cache_clear(lt);
-  MEM_SAFE_DELETE(lt->batch_cache);
+  MEM_SAFE_DELETE(lt.batch_cache);
 }
 
 /* gpu::Batch cache usage. */
-static gpu::VertBuf *lattice_batch_cache_get_pos(LatticeRenderData *rdata,
-                                                 LatticeBatchCache *cache,
+static gpu::VertBuf *lattice_batch_cache_get_pos(LatticeRenderData &rdata,
+                                                 LatticeBatchCache &cache,
                                                  bool use_weight,
                                                  const int actdef)
 {
-  BLI_assert(rdata->types & LR_DATATYPE_VERT);
+  BLI_assert(rdata.types & LR_DATATYPE_VERT);
 
-  if (cache->pos == nullptr) {
+  if (cache.pos == nullptr) {
     GPUVertFormat format = {0};
     struct {
       uint pos, col;
     } attr_id;
 
-    attr_id.pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    attr_id.pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     if (use_weight) {
-      attr_id.col = GPU_vertformat_attr_add(&format, "weight", gpu::VertAttrType::SFLOAT_32);
+      attr_id.col = GPU_vertformat_attr_add(format, "weight", gpu::VertAttrType::SFLOAT_32);
     }
 
     const int vert_len = lattice_render_data_verts_len_get(rdata);
 
-    cache->pos = GPU_vertbuf_create_with_format(format);
-    GPU_vertbuf_data_alloc(*cache->pos, vert_len);
+    cache.pos = &GPU_vertbuf_create_with_format(format);
+    GPU_vertbuf_data_alloc(*cache.pos, vert_len);
     for (int i = 0; i < vert_len; i++) {
-      const BPoint *bp = lattice_render_data_vert_bpoint(rdata, i);
-      GPU_vertbuf_attr_set(cache->pos, attr_id.pos, i, bp->vec);
+      const BPoint &bp = lattice_render_data_vert_bpoint(rdata, i);
+      GPU_vertbuf_attr_set(*cache.pos, attr_id.pos, i, bp.vec);
 
       if (use_weight) {
         const float no_active_weight = 666.0f;
-        float weight = (actdef > -1) ? BKE_defvert_find_weight(rdata->dvert + i, actdef) :
+        float weight = (actdef > -1) ? BKE_defvert_find_weight(rdata.dvert + i, actdef) :
                                        no_active_weight;
-        GPU_vertbuf_attr_set(cache->pos, attr_id.col, i, &weight);
+        GPU_vertbuf_attr_set(*cache.pos, attr_id.col, i, &weight);
       }
     }
   }
 
-  return cache->pos;
+  return cache.pos;
 }
 
 static gpu::IndexBuf *lattice_batch_cache_get_edges(LatticeRenderData *rdata,
-                                                    LatticeBatchCache *cache)
+                                                    LatticeBatchCache &cache)
 {
   BLI_assert(rdata->types & (LR_DATATYPE_VERT | LR_DATATYPE_EDGE));
 
-  if (cache->edges == nullptr) {
-    const int vert_len = lattice_render_data_verts_len_get(rdata);
-    const int edge_len = lattice_render_data_edges_len_get(rdata);
+  if (cache.edges == nullptr) {
+    const int vert_len = lattice_render_data_verts_len_get(*rdata);
+    const int edge_len = lattice_render_data_edges_len_get(*rdata);
 
     GPUIndexBufBuilder builder;
-    GPU_indexbuf_init(&builder, GPU_PRIM_LINES, edge_len, vert_len);
-    MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+    GPU_indexbuf_init(builder, GPU_PRIM_LINES, edge_len, vert_len);
+    MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
     /* The buffer is allocated with **all** edges (see #lattice_render_edges_len_get()), but with
      * the LT_OUTSIDE flag not all are drawn. So fill those gaps with zeros to hide redundant
      * edges. */
@@ -403,41 +403,41 @@ static gpu::IndexBuf *lattice_batch_cache_get_edges(LatticeRenderData *rdata,
       BLI_assert(line_index == edge_len);
     }
 
-    cache->edges = GPU_indexbuf_build_ex(&builder, 0, vert_len, false);
+    cache.edges = &GPU_indexbuf_build_ex(builder, 0, vert_len, false);
   }
 
-  return cache->edges;
+  return cache.edges;
 }
 
-static void lattice_batch_cache_create_overlay_batches(Lattice *lt)
+static void lattice_batch_cache_create_overlay_batches(Lattice &lt)
 {
   /* Since LR_DATATYPE_OVERLAY is slow to generate, generate them all at once */
   int options = LR_DATATYPE_VERT | LR_DATATYPE_OVERLAY;
 
-  LatticeBatchCache *cache = lattice_batch_cache_get(lt);
-  LatticeRenderData *rdata = lattice_render_data_create(lt, options);
+  LatticeBatchCache &cache = *lattice_batch_cache_get(lt);
+  LatticeRenderData &rdata = lattice_render_data_create(&lt, options);
 
-  if (cache->overlay_verts == nullptr) {
+  if (cache.overlay_verts == nullptr) {
     static struct {
       uint pos, data;
     } attr_id;
     static const GPUVertFormat format = [&]() {
       GPUVertFormat format{};
-      attr_id.pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-      attr_id.data = GPU_vertformat_attr_add(&format, "data", gpu::VertAttrType::UINT_32);
+      attr_id.pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+      attr_id.data = GPU_vertformat_attr_add(format, "data", gpu::VertAttrType::UINT_32);
       return format;
     }();
 
     const int vert_len = lattice_render_data_verts_len_get(rdata);
 
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-    GPU_vertbuf_data_alloc(*vbo, vert_len);
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+    GPU_vertbuf_data_alloc(vbo, vert_len);
     for (int i = 0; i < vert_len; i++) {
-      const BPoint *bp = lattice_render_data_vert_bpoint(rdata, i);
+      const BPoint &bp = lattice_render_data_vert_bpoint(rdata, i);
 
       uint32_t vflag = 0;
-      if (bp->f1 & SELECT) {
-        if (i == rdata->actbp) {
+      if (bp.f1 & SELECT) {
+        if (i == rdata.actbp) {
           vflag |= VFLAG_VERT_ACTIVE;
         }
         else {
@@ -445,64 +445,65 @@ static void lattice_batch_cache_create_overlay_batches(Lattice *lt)
         }
       }
 
-      GPU_vertbuf_attr_set(vbo, attr_id.pos, i, bp->vec);
+      GPU_vertbuf_attr_set(vbo, attr_id.pos, i, bp.vec);
       GPU_vertbuf_attr_set(vbo, attr_id.data, i, &vflag);
     }
 
-    cache->overlay_verts = MEM_new<Batch>(
-        __func__, GPU_batch_create_ex(GPU_PRIM_POINTS, vbo, nullptr, GPU_BATCH_OWNS_VBO));
+    cache.overlay_verts = MEM_new<Batch>(
+        __func__, &GPU_batch_create_ex(GPU_PRIM_POINTS, &vbo, nullptr, GPU_BATCH_OWNS_VBO));
   }
 
-  lattice_render_data_free(rdata);
+  lattice_render_data_free(&rdata);
 }
 
-Batch *DRW_lattice_batch_cache_get_all_edges(Lattice *lt, bool use_weight, const int actdef)
+Batch *DRW_lattice_batch_cache_get_all_edges(Lattice &lt, bool use_weight, const int actdef)
 {
-  LatticeBatchCache *cache = lattice_batch_cache_get(lt);
+  LatticeBatchCache &cache = *lattice_batch_cache_get(lt);
 
-  if (cache->all_edges == nullptr) {
+  if (cache.all_edges == nullptr) {
     /* create batch from Lattice */
-    LatticeRenderData *rdata = lattice_render_data_create(lt, LR_DATATYPE_VERT | LR_DATATYPE_EDGE);
+    LatticeRenderData &rdata = lattice_render_data_create(&lt,
+                                                          LR_DATATYPE_VERT | LR_DATATYPE_EDGE);
 
-    cache->all_edges = MEM_new<Batch>(
+    cache.all_edges = MEM_new<Batch>(
         __func__,
-        GPU_batch_create(GPU_PRIM_LINES,
-                         lattice_batch_cache_get_pos(rdata, cache, use_weight, actdef),
-                         lattice_batch_cache_get_edges(rdata, cache)));
+        &GPU_batch_create(GPU_PRIM_LINES,
+                          lattice_batch_cache_get_pos(rdata, cache, use_weight, actdef),
+                          lattice_batch_cache_get_edges(&rdata, cache)));
 
-    lattice_render_data_free(rdata);
+    lattice_render_data_free(&rdata);
   }
 
-  return cache->all_edges;
+  return cache.all_edges;
 }
 
-Batch *DRW_lattice_batch_cache_get_all_verts(Lattice *lt)
+Batch *DRW_lattice_batch_cache_get_all_verts(Lattice &lt)
 {
-  LatticeBatchCache *cache = lattice_batch_cache_get(lt);
+  LatticeBatchCache &cache = *lattice_batch_cache_get(lt);
 
-  if (cache->all_verts == nullptr) {
-    LatticeRenderData *rdata = lattice_render_data_create(lt, LR_DATATYPE_VERT);
+  if (cache.all_verts == nullptr) {
+    LatticeRenderData &rdata = lattice_render_data_create(&lt, LR_DATATYPE_VERT);
 
-    cache->all_verts = MEM_new<Batch>(
+    cache.all_verts = MEM_new<Batch>(
         __func__,
-        GPU_batch_create(
+        &GPU_batch_create(
             GPU_PRIM_POINTS, lattice_batch_cache_get_pos(rdata, cache, false, -1), nullptr));
 
-    lattice_render_data_free(rdata);
+    lattice_render_data_free(&rdata);
   }
 
-  return cache->all_verts;
+  return cache.all_verts;
 }
 
-Batch *DRW_lattice_batch_cache_get_edit_verts(Lattice *lt)
+Batch *DRW_lattice_batch_cache_get_edit_verts(Lattice &lt)
 {
-  LatticeBatchCache *cache = lattice_batch_cache_get(lt);
+  LatticeBatchCache &cache = *lattice_batch_cache_get(lt);
 
-  if (cache->overlay_verts == nullptr) {
+  if (cache.overlay_verts == nullptr) {
     lattice_batch_cache_create_overlay_batches(lt);
   }
 
-  return cache->overlay_verts;
+  return cache.overlay_verts;
 }
 
 }  // namespace blender::draw

@@ -62,9 +62,9 @@ struct FinalImageCache {
   }
 };
 
-static FinalImageCache *ensure_final_image_cache(Scene *scene)
+static FinalImageCache *ensure_final_image_cache(Scene &scene)
 {
-  FinalImageCache **cache = &scene->ed->runtime->final_image_cache;
+  FinalImageCache **cache = &scene.ed->runtime->final_image_cache;
   if (*cache == nullptr) {
     *cache = MEM_new<FinalImageCache>(__func__);
   }
@@ -79,7 +79,7 @@ static FinalImageCache *query_final_image_cache(const Scene *scene)
   return scene->ed->runtime->final_image_cache;
 }
 
-ImBuf *final_image_cache_get(Scene *scene,
+ImBuf *final_image_cache_get(const Scene *scene,
                              float timeline_frame,
                              int view_id,
                              int display_channel,
@@ -104,7 +104,7 @@ ImBuf *final_image_cache_get(Scene *scene,
   }
 
   if (res) {
-    IMB_refImBuf(res);
+    IMB_refImBuf(*res);
   }
   return res;
 }
@@ -124,12 +124,12 @@ void final_image_cache_put(Scene *scene,
   const FinalImageCache::Key key = {
       int(math::round(timeline_frame)), view_id, display_channel, image_size};
 
-  IMB_refImBuf(image);
+  IMB_refImBuf(*image);
 
   std::lock_guard lock(final_image_cache_mutex);
-  FinalImageCache *cache = ensure_final_image_cache(scene);
+  FinalImageCache &cache = *ensure_final_image_cache(*scene);
 
-  cache->map_.add_or_modify(
+  cache.map_.add_or_modify(
       key,
       [&](ImBuf **value) { *value = image; },
       [&](ImBuf **existing) {
@@ -140,7 +140,7 @@ void final_image_cache_put(Scene *scene,
       });
 }
 
-void final_image_cache_invalidate_frame_range(Scene *scene,
+void final_image_cache_invalidate_frame_range(const Scene *scene,
                                               const float timeline_frame_start,
                                               const float timeline_frame_end)
 {
@@ -165,29 +165,29 @@ void final_image_cache_invalidate_frame_range(Scene *scene,
 void final_image_cache_clear(Scene *scene)
 {
   std::lock_guard lock(final_image_cache_mutex);
-  FinalImageCache *cache = query_final_image_cache(scene);
+  const FinalImageCache *cache = query_final_image_cache(scene);
   if (cache != nullptr) {
     scene->ed->runtime->final_image_cache->clear();
   }
 }
 
-void final_image_cache_destroy(Scene *scene)
+void final_image_cache_destroy(Scene &scene)
 {
   std::lock_guard lock(final_image_cache_mutex);
-  FinalImageCache *cache = query_final_image_cache(scene);
+  FinalImageCache *cache = query_final_image_cache(&scene);
   if (cache != nullptr) {
-    BLI_assert(cache == scene->ed->runtime->final_image_cache);
-    MEM_delete(scene->ed->runtime->final_image_cache);
-    scene->ed->runtime->final_image_cache = nullptr;
+    BLI_assert(cache == scene.ed->runtime->final_image_cache);
+    MEM_delete(scene.ed->runtime->final_image_cache);
+    scene.ed->runtime->final_image_cache = nullptr;
   }
 }
 
-void final_image_cache_iterate(Scene *scene,
+void final_image_cache_iterate(const Scene *scene,
                                void *userdata,
                                void callback_iter(void *userdata, int timeline_frame))
 {
   std::lock_guard lock(final_image_cache_mutex);
-  FinalImageCache *cache = query_final_image_cache(scene);
+  const FinalImageCache *cache = query_final_image_cache(scene);
   if (cache == nullptr) {
     return;
   }
@@ -204,8 +204,8 @@ size_t final_image_cache_calc_memory_size(const Scene *scene)
     return 0;
   }
   size_t size = 0;
-  for (ImBuf *frame : cache->map_.values()) {
-    size += IMB_get_size_in_memory(frame);
+  for (const ImBuf *frame : cache->map_.values()) {
+    size += IMB_get_size_in_memory(*frame);
   }
   return size;
 }
@@ -213,7 +213,7 @@ size_t final_image_cache_calc_memory_size(const Scene *scene)
 size_t final_image_cache_get_image_count(const Scene *scene)
 {
   std::lock_guard lock(final_image_cache_mutex);
-  FinalImageCache *cache = query_final_image_cache(scene);
+  const FinalImageCache *cache = query_final_image_cache(scene);
   if (cache == nullptr) {
     return 0;
   }
@@ -238,11 +238,11 @@ bool final_image_cache_evict(Scene *scene)
   int cur_prefetch_end = std::numeric_limits<int>::min();
   if (scene->ed->cache_flag & SEQ_CACHE_STORE_FINAL_OUT) {
     /* Only activate the prefetch guards if the cache is active. */
-    seq_prefetch_get_time_range(scene, &cur_prefetch_start, &cur_prefetch_end);
+    seq_prefetch_get_time_range(scene, cur_prefetch_start, cur_prefetch_end);
   }
   const bool prefetch_loops_around = cur_prefetch_start > cur_prefetch_end;
 
-  ScenePlaybackRange timeline = scene_playback_range_get(scene);
+  ScenePlaybackRange timeline = scene_playback_range_get(*scene);
   /* If we wrap around, treat the timeline start as the playback head position.
    * This is to try to mitigate un-needed cache evictions. */
   const int cur_frame = prefetch_loops_around ? timeline.start_frame : scene->r.cfra;

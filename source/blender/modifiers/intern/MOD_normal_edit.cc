@@ -40,9 +40,9 @@
 
 namespace blender {
 
-static void generate_vert_coordinates(Mesh *mesh,
-                                      Object *ob,
-                                      Object *ob_center,
+static void generate_vert_coordinates(const Mesh &mesh,
+                                      const Object *ob,
+                                      const Object *ob_center,
                                       const float offset[3],
                                       const int verts_num,
                                       float (*r_cos)[3],
@@ -54,8 +54,8 @@ static void generate_vert_coordinates(Mesh *mesh,
 
   INIT_MINMAX(min_co, max_co);
 
-  const Span<float3> positions = mesh->vert_positions();
-  for (int i = 0; i < mesh->verts_num; i++) {
+  const Span<float3> positions = mesh.vert_positions();
+  for (int i = 0; i < mesh.verts_num; i++) {
     copy_v3_v3(r_cos[i], positions[i]);
     if (r_size != nullptr && ob_center == nullptr) {
       minmax_v3v3_v3(min_co, max_co, r_cos[i]);
@@ -200,10 +200,10 @@ static void faces_check_flip(Mesh &mesh, MutableSpan<float3> nos, const Span<flo
   bke::mesh_flip_faces(mesh, faces_to_flip);
 }
 
-static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
-                                         const ModifierEvalContext * /*ctx*/,
-                                         Object *ob,
-                                         Mesh *mesh,
+static void normalEditModifier_do_radial(const NormalEditModifierData &enmd,
+                                         const ModifierEvalContext & /*ctx*/,
+                                         const Object *ob,
+                                         Mesh &mesh,
                                          MutableSpan<short2> clnors,
                                          MutableSpan<float3> corner_normals,
                                          const short mix_mode,
@@ -218,9 +218,9 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
                                          MutableSpan<int> corner_edges,
                                          const OffsetIndices<int> faces)
 {
-  Object *ob_target = enmd->target;
+  const Object *ob_target = enmd.target;
 
-  const bool do_facenors_fix = (enmd->flag & MOD_NORMALEDIT_NO_POLYNORS_FIX) == 0;
+  const bool do_facenors_fix = (enmd.flag & MOD_NORMALEDIT_NO_POLYNORS_FIX) == 0;
 
   float (*cos)[3] = MEM_new_array_uninitialized<float[3]>(size_t(vert_positions.size()), __func__);
   Array<float3> nos(corner_verts.size());
@@ -228,7 +228,7 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
 
   BLI_bitmap *done_verts = BLI_BITMAP_NEW(size_t(vert_positions.size()), __func__);
 
-  generate_vert_coordinates(mesh, ob, ob_target, enmd->offset, vert_positions.size(), cos, &size);
+  generate_vert_coordinates(mesh, ob, ob_target, enmd.offset, vert_positions.size(), cos, &size);
 
   /**
    * size gives us our spheroid coefficients `(A, B, C)`.
@@ -304,17 +304,17 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
   }
 
   if (do_facenors_fix) {
-    faces_check_flip(*mesh, nos, mesh->face_normals_true());
+    faces_check_flip(mesh, nos, mesh.face_normals_true());
   }
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", bke::AttrDomain::Face);
   bke::mesh::normals_corner_custom_set(vert_positions,
                                        faces,
                                        corner_verts,
                                        corner_edges,
-                                       mesh->vert_to_face_map(),
-                                       mesh->vert_normals_true(),
-                                       mesh->face_normals_true(),
+                                       mesh.vert_to_face_map(),
+                                       mesh.vert_normals_true(),
+                                       mesh.face_normals_true(),
                                        sharp_faces,
                                        sharp_edges,
                                        nos,
@@ -324,10 +324,10 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
   MEM_delete(done_verts);
 }
 
-static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
-                                              const ModifierEvalContext * /*ctx*/,
-                                              Object *ob,
-                                              Mesh *mesh,
+static void normalEditModifier_do_directional(const NormalEditModifierData &enmd,
+                                              const ModifierEvalContext & /*ctx*/,
+                                              const Object &ob,
+                                              Mesh &mesh,
                                               MutableSpan<short2> clnors,
                                               MutableSpan<float3> corner_normals,
                                               const short mix_mode,
@@ -342,10 +342,10 @@ static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
                                               MutableSpan<int> corner_edges,
                                               const OffsetIndices<int> faces)
 {
-  Object *ob_target = enmd->target;
+  const Object &ob_target = *enmd.target;
 
-  const bool do_facenors_fix = (enmd->flag & MOD_NORMALEDIT_NO_POLYNORS_FIX) == 0;
-  const bool use_parallel_normals = (enmd->flag & MOD_NORMALEDIT_USE_DIRECTION_PARALLEL) != 0;
+  const bool do_facenors_fix = (enmd.flag & MOD_NORMALEDIT_NO_POLYNORS_FIX) == 0;
+  const bool use_parallel_normals = (enmd.flag & MOD_NORMALEDIT_USE_DIRECTION_PARALLEL) != 0;
 
   Array<float3> nos(corner_verts.size());
 
@@ -355,14 +355,14 @@ static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
   /* Get target's center coordinates in ob local coordinates. */
   float mat[4][4];
 
-  invert_m4_m4(mat, ob->object_to_world().ptr());
-  mul_m4_m4m4(mat, mat, ob_target->object_to_world().ptr());
+  invert_m4_m4(mat, ob.object_to_world().ptr());
+  mul_m4_m4m4(mat, mat, ob_target.object_to_world().ptr());
   copy_v3_v3(target_co, mat[3]);
 
   if (use_parallel_normals) {
     float no[3];
 
-    sub_v3_v3v3(no, target_co, enmd->offset);
+    sub_v3_v3v3(no, target_co, enmd.offset);
     normalize_v3(no);
 
     for (i = corner_verts.size(); i--;) {
@@ -371,7 +371,7 @@ static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
   }
   else {
     float (*cos)[3] = MEM_new_array_uninitialized<float[3]>(size_t(positions.size()), __func__);
-    generate_vert_coordinates(mesh, ob, ob_target, nullptr, positions.size(), cos, nullptr);
+    generate_vert_coordinates(mesh, &ob, &ob_target, nullptr, positions.size(), cos, nullptr);
 
     BLI_bitmap *done_verts = BLI_BITMAP_NEW(size_t(positions.size()), __func__);
 
@@ -407,55 +407,55 @@ static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
   }
 
   if (do_facenors_fix) {
-    faces_check_flip(*mesh, nos, mesh->face_normals_true());
+    faces_check_flip(mesh, nos, mesh.face_normals_true());
   }
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", bke::AttrDomain::Face);
   bke::mesh::normals_corner_custom_set(positions,
                                        faces,
                                        corner_verts,
                                        corner_edges,
-                                       mesh->vert_to_face_map(),
-                                       mesh->vert_normals_true(),
-                                       mesh->face_normals_true(),
+                                       mesh.vert_to_face_map(),
+                                       mesh.vert_normals_true(),
+                                       mesh.face_normals_true(),
                                        sharp_faces,
                                        sharp_edges,
                                        nos,
                                        clnors);
 }
 
-static bool is_valid_target(NormalEditModifierData *enmd)
+static bool is_valid_target(const NormalEditModifierData &enmd)
 {
-  if (enmd->mode == MOD_NORMALEDIT_MODE_RADIAL) {
+  if (enmd.mode == MOD_NORMALEDIT_MODE_RADIAL) {
     return true;
   }
-  if ((enmd->mode == MOD_NORMALEDIT_MODE_DIRECTIONAL) && enmd->target) {
+  if ((enmd.mode == MOD_NORMALEDIT_MODE_DIRECTIONAL) && enmd.target) {
     return true;
   }
   return false;
 }
 
-static bool is_valid_target_with_error(const Object *ob, NormalEditModifierData *enmd)
+static bool is_valid_target_with_error(const Object *ob, NormalEditModifierData &enmd)
 {
   if (is_valid_target(enmd)) {
     return true;
   }
-  BKE_modifier_set_error(ob, reinterpret_cast<ModifierData *>(enmd), "Invalid target settings");
+  BKE_modifier_set_error(ob, reinterpret_cast<ModifierData &>(enmd), "Invalid target settings");
   return false;
 }
 
-static Mesh *normalEditModifier_do(NormalEditModifierData *enmd,
-                                   const ModifierEvalContext *ctx,
+static Mesh *normalEditModifier_do(NormalEditModifierData &enmd,
+                                   const ModifierEvalContext &ctx,
                                    Object *ob,
                                    Mesh *mesh)
 {
-  const bool use_invert_vgroup = ((enmd->flag & MOD_NORMALEDIT_INVERT_VGROUP) != 0);
-  const bool use_current_clnors = !((enmd->mix_mode == MOD_NORMALEDIT_MIX_COPY) &&
-                                    (enmd->mix_factor == 1.0f) && (enmd->defgrp_name[0] == '\0') &&
-                                    (enmd->mix_limit == float(M_PI)));
+  const bool use_invert_vgroup = ((enmd.flag & MOD_NORMALEDIT_INVERT_VGROUP) != 0);
+  const bool use_current_clnors = !((enmd.mix_mode == MOD_NORMALEDIT_MIX_COPY) &&
+                                    (enmd.mix_factor == 1.0f) && (enmd.defgrp_name[0] == '\0') &&
+                                    (enmd.mix_limit == float(M_PI)));
 
   /* Do not run that modifier at all if auto-smooth is disabled! */
-  if (!is_valid_target_with_error(ctx->object, enmd) || mesh->corners_num == 0) {
+  if (!is_valid_target_with_error(ctx.object, enmd) || mesh->corners_num == 0) {
     return mesh;
   }
 
@@ -503,18 +503,18 @@ static Mesh *normalEditModifier_do(NormalEditModifierData *enmd,
                                     corner_normals);
   }
 
-  MOD_get_vgroup(ob, result, enmd->defgrp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ob, result, enmd.defgrp_name, &dvert, defgrp_index);
 
-  if (enmd->mode == MOD_NORMALEDIT_MODE_RADIAL) {
+  if (enmd.mode == MOD_NORMALEDIT_MODE_RADIAL) {
     normalEditModifier_do_radial(enmd,
                                  ctx,
                                  ob,
-                                 result,
+                                 *result,
                                  custom_nors_dst.span,
                                  corner_normals,
-                                 enmd->mix_mode,
-                                 enmd->mix_factor,
-                                 enmd->mix_limit,
+                                 enmd.mix_mode,
+                                 enmd.mix_factor,
+                                 enmd.mix_limit,
                                  dvert,
                                  defgrp_index,
                                  use_invert_vgroup,
@@ -524,16 +524,16 @@ static Mesh *normalEditModifier_do(NormalEditModifierData *enmd,
                                  corner_edges,
                                  faces);
   }
-  else if (enmd->mode == MOD_NORMALEDIT_MODE_DIRECTIONAL) {
+  else if (enmd.mode == MOD_NORMALEDIT_MODE_DIRECTIONAL) {
     normalEditModifier_do_directional(enmd,
                                       ctx,
-                                      ob,
-                                      result,
+                                      *ob,
+                                      *result,
                                       custom_nors_dst.span,
                                       corner_normals,
-                                      enmd->mix_mode,
-                                      enmd->mix_factor,
-                                      enmd->mix_limit,
+                                      enmd.mix_mode,
+                                      enmd.mix_factor,
+                                      enmd.mix_limit,
                                       dvert,
                                       defgrp_index,
                                       use_invert_vgroup,
@@ -558,43 +558,43 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(enmd, modifier);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  NormalEditModifierData *enmd = reinterpret_cast<NormalEditModifierData *>(md);
+  const NormalEditModifierData &enmd = *reinterpret_cast<NormalEditModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (enmd->defgrp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (enmd.defgrp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  NormalEditModifierData *enmd = reinterpret_cast<NormalEditModifierData *>(md);
+  NormalEditModifierData &enmd = reinterpret_cast<NormalEditModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&enmd->target), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&enmd.target), IDWALK_CB_NOP);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  NormalEditModifierData *enmd = reinterpret_cast<NormalEditModifierData *>(md);
+  const NormalEditModifierData &enmd = *reinterpret_cast<NormalEditModifierData *>(md);
 
   return !is_valid_target(enmd);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  NormalEditModifierData *enmd = reinterpret_cast<NormalEditModifierData *>(md);
-  if (enmd->target) {
-    DEG_add_object_relation(ctx->node, enmd->target, DEG_OB_COMP_TRANSFORM, "NormalEdit Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "NormalEdit Modifier");
+  const NormalEditModifierData &enmd = reinterpret_cast<NormalEditModifierData &>(md);
+  if (enmd.target) {
+    DEG_add_object_relation(ctx.node, *enmd.target, DEG_OB_COMP_TRANSFORM, "NormalEdit Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "NormalEdit Modifier");
   }
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   return normalEditModifier_do(
-      reinterpret_cast<NormalEditModifierData *>(md), ctx, ctx->object, mesh);
+      *reinterpret_cast<NormalEditModifierData *>(md), *ctx, ctx->object, mesh);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -602,19 +602,19 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  int mode = RNA_enum_get(ptr, "mode");
+  int mode = RNA_enum_get(&ptr, "mode");
 
-  layout.prop(ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &col = layout.column(false);
   col.active_set(mode == MOD_NORMALEDIT_MODE_DIRECTIONAL);
-  col.prop(ptr, "use_direction_parallel", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_direction_parallel", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -625,7 +625,7 @@ static void mix_mode_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -647,7 +647,7 @@ static void offset_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   int mode = RNA_enum_get(ptr, "mode");
   PointerRNA target_ptr = RNA_pointer_get(ptr, "target");
@@ -661,9 +661,9 @@ static void offset_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_NormalEdit, panel_draw);
   modifier_subpanel_register(region_type, "mix", "Mix", nullptr, mix_mode_panel_draw, panel_type);
   modifier_subpanel_register(

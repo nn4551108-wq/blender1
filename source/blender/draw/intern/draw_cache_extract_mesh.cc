@@ -108,14 +108,14 @@ static bool use_normals_simplify(const Scene &scene, const MeshRenderData &mr)
   return false;
 }
 
-void mesh_buffer_cache_create_requested(TaskGraph & /*task_graph*/,
+void mesh_buffer_cache_create_requested(const TaskGraph & /*task_graph*/,
                                         const Scene &scene,
                                         MeshBatchCache &cache,
                                         MeshBufferCache &mbc,
                                         const Span<IBOType> ibo_requests,
                                         const Span<VBOType> vbo_requests,
-                                        Object &object,
-                                        Mesh &mesh,
+                                        const Object &object,
+                                        const Mesh &mesh,
                                         const bool is_editmode,
                                         const bool is_paint_mode,
                                         const bool do_final,

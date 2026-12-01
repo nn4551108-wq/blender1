@@ -74,7 +74,7 @@ void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char 
     return;
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
   undo::push_begin_ex(scene, ob, undo_name);
 
   vert_random_access_ensure(ob);
@@ -89,14 +89,14 @@ void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char 
   }
 }
 
-static void finish_pivot_change(bContext *C, Object &ob)
+static void finish_pivot_change(const bContext &C, Object &ob)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   ARegion *region = CTX_wm_region(C);
 
   /* Update the viewport navigation rotation origin. */
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  bke::paint::stroke_set_location(*paint, ss.pivot_pos);
+  Paint &paint = *BKE_paint_get_active_from_context(&C);
+  bke::paint::stroke_set_location(paint, ss.pivot_pos);
 
   ED_region_tag_redraw(region);
   WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);
@@ -213,11 +213,11 @@ static void transform_node_mesh(const Sculpt &sd,
                                 const std::array<float4x4, 8> &transform_mats,
                                 const MeshAttributeData &attribute_data,
                                 const bke::pbvh::MeshNode &node,
-                                Object &object,
+                                const Object &object,
                                 TransformLocalData &tls,
                                 const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
   const Span<int> verts = node.verts();
   const OrigPositionData orig_data = orig_position_data_get_mesh(object, node);
@@ -272,13 +272,13 @@ static void transform_node_grids(const Sculpt &sd,
 
 static void transform_node_bmesh(const Sculpt &sd,
                                  const std::array<float4x4, 8> &transform_mats,
-                                 bke::pbvh::BMeshNode &node,
-                                 Object &object,
+                                 const bke::pbvh::BMeshNode &node,
+                                 const Object &object,
                                  TransformLocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
@@ -305,7 +305,7 @@ static void sculpt_transform_all_vertices(const Depsgraph &depsgraph, const Scul
 {
   undo::restore_position_from_undo_step(depsgraph, ob);
 
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
 
   std::array<float4x4, 8> transform_mats = transform_matrices_init(
@@ -319,7 +319,7 @@ static void sculpt_transform_all_vertices(const Depsgraph &depsgraph, const Scul
   threading::EnumerableThreadSpecific<TransformLocalData> all_tls;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
       const MeshAttributeData attribute_data(mesh);
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
       const PositionDeformData position_data(depsgraph, ob);
@@ -379,7 +379,7 @@ BLI_NOINLINE static void apply_kelvinet_to_translations(const KelvinletParams &p
 {
   for (const int i : positions.index_range()) {
     BKE_kelvinlet_grab_triscale(
-        translations[i], &params, positions[i], elastic_transform_pivot, translations[i]);
+        translations[i], params, positions[i], elastic_transform_pivot, translations[i]);
   }
 }
 
@@ -389,7 +389,7 @@ static void elastic_transform_node_mesh(const Sculpt &sd,
                                         const float3 &elastic_transform_pivot,
                                         const MeshAttributeData &attribute_data,
                                         const bke::pbvh::MeshNode &node,
-                                        Object &object,
+                                        const Object &object,
                                         TransformLocalData &tls,
                                         const PositionDeformData &position_data)
 {
@@ -450,13 +450,13 @@ static void elastic_transform_node_bmesh(const Sculpt &sd,
                                          const KelvinletParams &params,
                                          const float4x4 &elastic_transform_mat,
                                          const float3 &elastic_transform_pivot,
-                                         bke::pbvh::BMeshNode &node,
-                                         Object &object,
+                                         const bke::pbvh::BMeshNode &node,
+                                         const Object &object,
                                          TransformLocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   tls.factors.resize(verts.size());
@@ -499,7 +499,7 @@ static void transform_radius_elastic(const Depsgraph &depsgraph,
   const float force = 1.0f;
   const float shear_modulus = 1.0f;
   const float poisson_ratio = 0.4f;
-  BKE_kelvinlet_init_params(&params, transform_radius, force, shear_modulus, poisson_ratio);
+  BKE_kelvinlet_init_params(params, transform_radius, force, shear_modulus, poisson_ratio);
 
   threading::EnumerableThreadSpecific<TransformLocalData> all_tls;
   for (ePaintSymmetryFlags symmpass = PAINT_SYMM_NONE; symmpass <= symm; symmpass++) {
@@ -513,7 +513,7 @@ static void transform_radius_elastic(const Depsgraph &depsgraph,
     float4x4 elastic_transform_mat = transform_mats[symm_area];
     switch (pbvh.type()) {
       case bke::pbvh::Type::Mesh: {
-        Mesh &mesh = *id_cast<Mesh *>(ob.data);
+        const Mesh &mesh = *id_cast<Mesh *>(ob.data);
         MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
         const PositionDeformData position_data(depsgraph, ob);
         const MeshAttributeData attribute_data(mesh);
@@ -566,16 +566,16 @@ static void transform_radius_elastic(const Depsgraph &depsgraph,
   pbvh.flush_bounds_to_parents();
 }
 
-void update_modal_transform(bContext *C, Object &ob)
+void update_modal_transform(const bContext *C, Object &ob)
 {
-  ToolSettings &ts = *CTX_data_tool_settings(C);
-  Sculpt &sd = *(ts.sculpt);
+  const ToolSettings &ts = *CTX_data_tool_settings(C);
+  const Sculpt &sd = *(ts.sculpt);
   SculptSession &ss = *ob.runtime->sculpt_session;
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
   if ((ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) == 0) {
     vert_random_access_ensure(ob);
-    BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+    BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
     switch (sd.transform_mode) {
       case SCULPT_TRANSFORM_MODE_ALL_VERTICES: {
@@ -586,14 +586,14 @@ void update_modal_transform(bContext *C, Object &ob)
         const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
         float transform_radius;
 
-        if (BKE_brush_use_locked_size(&sd.paint, &brush)) {
-          transform_radius = BKE_brush_unprojected_radius_get(&sd.paint, &brush);
+        if (BKE_brush_use_locked_size(sd.paint, brush)) {
+          transform_radius = BKE_brush_unprojected_radius_get(sd.paint, &brush);
         }
         else {
-          ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+          ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
 
           transform_radius = paint_calc_object_space_radius(
-              vc, ss.init_pivot_pos, BKE_brush_radius_get(&sd.paint, &brush));
+              vc, ss.init_pivot_pos, BKE_brush_radius_get(sd.paint, &brush));
         }
 
         transform_radius_elastic(*depsgraph, sd, ob, transform_radius);
@@ -610,16 +610,16 @@ void update_modal_transform(bContext *C, Object &ob)
   copy_v3_v3(ss.prev_pivot_scale, ss.pivot_scale);
 
   if ((ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) == 0) {
-    flush_update_step(C, UpdateType::Position);
+    flush_update_step(*C, UpdateType::Position);
   }
 }
 
-void cancel_modal_transform(bContext *C, Object &ob)
+void cancel_modal_transform(const bContext *C, Object &ob)
 {
   /* Canceling "Elastic" transforms (due to its #TransformDisplacementMode::Incremental nature),
    * requires restoring positions from undo. For "All Vertices" there is no benefit in using the
    * transform system to update to original positions either. */
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
   undo::restore_position_from_undo_step(depsgraph, ob);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -627,20 +627,20 @@ void cancel_modal_transform(bContext *C, Object &ob)
   pbvh.update_bounds(depsgraph, ob);
 }
 
-void end_transform(bContext *C, Object &ob)
+void end_transform(const bContext *C, Object &ob)
 {
-  ToolSettings &ts = *CTX_data_tool_settings(C);
+  const ToolSettings &ts = *CTX_data_tool_settings(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
   /* Pivot only transformations don't push undo steps */
   if (ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) {
     BLI_assert(ss.filter_cache == nullptr);
-    finish_pivot_change(C, ob);
+    finish_pivot_change(*C, ob);
     return;
   }
   MEM_delete(ss.filter_cache);
   ss.filter_cache = nullptr;
   undo::push_end(ob);
-  flush_update_done(C, ob, UpdateType::Position);
+  flush_update_done(*C, ob, UpdateType::Position);
 }
 
 enum class PivotPositionMode {
@@ -680,7 +680,9 @@ static EnumPropertyItem prop_sculpt_pivot_position_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static bool set_pivot_depends_on_cursor(bContext & /*C*/, wmOperatorType & /*ot*/, PointerRNA *ptr)
+static bool set_pivot_depends_on_cursor(const bContext & /*C*/,
+                                        const wmOperatorType & /*ot*/,
+                                        PointerRNA *ptr)
 {
   if (!ptr) {
     return true;
@@ -802,7 +804,7 @@ static float3 average_unmasked_position(const Depsgraph &depsgraph,
             LocalData &tls = all_tls.local();
             node_mask.slice(range).foreach_index([&](const int i) {
               const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-                  &const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
+                  const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
               const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
               tls.factors.resize(verts.size());
@@ -930,7 +932,7 @@ static float3 average_mask_border_position(const Depsgraph &depsgraph,
             LocalData &tls = all_tls.local();
             node_mask.slice(range).foreach_index([&](const int i) {
               const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-                  &const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
+                  const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
               const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
               tls.masks.resize(verts.size());
@@ -964,13 +966,13 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
 
   const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   switch (mode) {
     case PivotPositionMode::Origin:
@@ -984,21 +986,21 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
       break;
     case PivotPositionMode::ActiveVert: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-      if (cursor_geometry_info_update(C, mval, false)) {
+      if (cursor_geometry_info_update(*C, mval, false)) {
         ss.pivot_pos = ss.active_vert_position(*depsgraph, ob);
       }
       break;
     }
     case PivotPositionMode::CursorSurface: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-      if (std::optional<float3> stroke_location = stroke_get_location_bvh(C, mval, false)) {
+      if (std::optional<float3> stroke_location = stroke_get_location_bvh(*C, mval, false)) {
         ss.pivot_pos = *stroke_location;
       }
       break;
     }
   }
 
-  finish_pivot_change(C, ob);
+  finish_pivot_change(*C, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1014,9 +1016,9 @@ static wmOperatorStatus set_pivot_position_invoke(bContext *C,
 
 static bool set_pivot_position_poll_property(const bContext * /*C*/,
                                              wmOperator *op,
-                                             const PropertyRNA *prop)
+                                             const PropertyRNA &prop)
 {
-  if (STRPREFIX(RNA_property_identifier(prop), "mouse_")) {
+  if (STRPREFIX(RNA_property_identifier(&prop), "mouse_")) {
     const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
     return ELEM(mode, PivotPositionMode::CursorSurface, PivotPositionMode::ActiveVert);
   }

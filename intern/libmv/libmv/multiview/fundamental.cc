@@ -42,16 +42,16 @@ static void EliminateRow(const Mat34& P, int row, Mat* X) {
   }
 }
 
-void ProjectionsFromFundamental(const Mat3& F, Mat34* P1, Mat34* P2) {
-  *P1 << Mat3::Identity(), Vec3::Zero();
+void ProjectionsFromFundamental(const Mat3& F, Mat34& P1, Mat34& P2) {
+  P1 << Mat3::Identity(), Vec3::Zero();
   Vec3 e2;
   Mat3 Ft = F.transpose();
-  Nullspace(&Ft, &e2);
-  *P2 << CrossProductMatrix(e2) * F, e2;
+  Nullspace(Ft, e2);
+  P2 << CrossProductMatrix(e2) * F, e2;
 }
 
 // Adapted from vgg_F_from_P.
-void FundamentalFromProjections(const Mat34& P1, const Mat34& P2, Mat3* F) {
+void FundamentalFromProjections(const Mat34& P1, const Mat34& P2, Mat3& F) {
   Mat X[3];
   Mat Y[3];
   Mat XY;
@@ -63,15 +63,15 @@ void FundamentalFromProjections(const Mat34& P1, const Mat34& P2, Mat3* F) {
 
   for (int i = 0; i < 3; ++i) {
     for (int j = 0; j < 3; ++j) {
-      VerticalStack(X[j], Y[i], &XY);
-      (*F)(i, j) = XY.determinant();
+      VerticalStack(X[j], Y[i], XY);
+      (F)(i, j) = XY.determinant();
     }
   }
 }
 
 // HZ 11.1 pag.279 (x1 = x, x2 = x')
 // http://www.cs.unc.edu/~marc/tutorial/node54.html
-static double EightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
+static double EightPointSolver(const Mat& x1, const Mat& x2, Mat3& F) {
   DCHECK_EQ(x1.rows(), 2);
   DCHECK_GE(x1.cols(), 8);
   DCHECK_EQ(x1.rows(), x2.rows());
@@ -92,21 +92,21 @@ static double EightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
   }
 
   Vec9 f;
-  double smaller_singular_value = Nullspace(&A, &f);
-  *F = Map<RMat3>(f.data());
+  double smaller_singular_value = Nullspace(A, f);
+  F = Map<RMat3>(f.data());
   return smaller_singular_value;
 }
 
 // HZ 11.1.1 pag.280
-void EnforceFundamentalRank2Constraint(Mat3* F) {
-  Eigen::JacobiSVD<Mat3> USV(*F, Eigen::ComputeFullU | Eigen::ComputeFullV);
+void EnforceFundamentalRank2Constraint(Mat3& F) {
+  Eigen::JacobiSVD<Mat3> USV(F, Eigen::ComputeFullU | Eigen::ComputeFullV);
   Vec3 d = USV.singularValues();
   d(2) = 0.0;
-  *F = USV.matrixU() * d.asDiagonal() * USV.matrixV().transpose();
+  F = USV.matrixU() * d.asDiagonal() * USV.matrixV().transpose();
 }
 
 // HZ 11.2 pag.281 (x1 = x, x2 = x')
-double NormalizedEightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
+double NormalizedEightPointSolver(const Mat& x1, const Mat& x2, Mat3& F) {
   DCHECK_EQ(x1.rows(), 2);
   DCHECK_GE(x1.cols(), 8);
   DCHECK_EQ(x1.rows(), x2.rows());
@@ -114,11 +114,11 @@ double NormalizedEightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
 
   // Normalize the data.
   Mat3 T1, T2;
-  PreconditionerFromPoints(x1, &T1);
-  PreconditionerFromPoints(x2, &T2);
+  PreconditionerFromPoints(x1, T1);
+  PreconditionerFromPoints(x2, T2);
   Mat x1_normalized, x2_normalized;
-  ApplyTransformationToPoints(x1, T1, &x1_normalized);
-  ApplyTransformationToPoints(x2, T2, &x2_normalized);
+  ApplyTransformationToPoints(x1, T1, x1_normalized);
+  ApplyTransformationToPoints(x2, T2, x2_normalized);
 
   // Estimate the fundamental matrix.
   double smaller_singular_value =
@@ -126,7 +126,7 @@ double NormalizedEightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
   EnforceFundamentalRank2Constraint(F);
 
   // Denormalize the fundamental matrix.
-  *F = T2.transpose() * (*F) * T1;
+  F = T2.transpose() * (F)*T1;
 
   return smaller_singular_value;
 }
@@ -135,7 +135,7 @@ double NormalizedEightPointSolver(const Mat& x1, const Mat& x2, Mat3* F) {
 // http://www.cs.unc.edu/~marc/tutorial/node55.html
 double FundamentalFrom7CorrespondencesLinear(const Mat& x1,
                                              const Mat& x2,
-                                             std::vector<Mat3>* F) {
+                                             std::vector<Mat3>& F) {
   DCHECK_EQ(x1.rows(), 2);
   DCHECK_EQ(x1.cols(), 7);
   DCHECK_EQ(x1.rows(), x2.rows());
@@ -161,7 +161,7 @@ double FundamentalFrom7CorrespondencesLinear(const Mat& x1,
 
   // Find the two F matrices in the nullspace of A.
   Vec9 f1, f2;
-  double s = Nullspace2(&A, &f1, &f2);
+  double s = Nullspace2(A, f1, f2);
   Mat3 F1 = Map<RMat3>(f1.data());
   Mat3 F2 = Map<RMat3>(f2.data());
 
@@ -198,14 +198,14 @@ double FundamentalFrom7CorrespondencesLinear(const Mat& x1,
 
   // Build the fundamental matrix for each solution.
   for (int kk = 0; kk < num_roots; ++kk) {
-    F->push_back(F1 + roots[kk] * F2);
+    F.push_back(F1 + roots[kk] * F2);
   }
   return s;
 }
 
 double FundamentalFromCorrespondences7Point(const Mat& x1,
                                             const Mat& x2,
-                                            std::vector<Mat3>* F) {
+                                            std::vector<Mat3>& F) {
   DCHECK_EQ(x1.rows(), 2);
   DCHECK_GE(x1.cols(), 7);
   DCHECK_EQ(x1.rows(), x2.rows());
@@ -213,28 +213,28 @@ double FundamentalFromCorrespondences7Point(const Mat& x1,
 
   // Normalize the data.
   Mat3 T1, T2;
-  PreconditionerFromPoints(x1, &T1);
-  PreconditionerFromPoints(x2, &T2);
+  PreconditionerFromPoints(x1, T1);
+  PreconditionerFromPoints(x2, T2);
   Mat x1_normalized, x2_normalized;
-  ApplyTransformationToPoints(x1, T1, &x1_normalized);
-  ApplyTransformationToPoints(x2, T2, &x2_normalized);
+  ApplyTransformationToPoints(x1, T1, x1_normalized);
+  ApplyTransformationToPoints(x2, T2, x2_normalized);
 
   // Estimate the fundamental matrix.
-  double smaller_singular_value = FundamentalFrom7CorrespondencesLinear(
-      x1_normalized, x2_normalized, &(*F));
+  double smaller_singular_value =
+      FundamentalFrom7CorrespondencesLinear(x1_normalized, x2_normalized, (F));
 
-  for (int k = 0; k < F->size(); ++k) {
-    Mat3& Fmat = (*F)[k];
+  for (int k = 0; k < F.size(); ++k) {
+    Mat3& Fmat = (F)[k];
     // Denormalize the fundamental matrix.
     Fmat = T2.transpose() * Fmat * T1;
   }
   return smaller_singular_value;
 }
 
-void NormalizeFundamental(const Mat3& F, Mat3* F_normalized) {
-  *F_normalized = F / FrobeniusNorm(F);
-  if ((*F_normalized)(2, 2) < 0) {
-    *F_normalized *= -1;
+void NormalizeFundamental(const Mat3& F, Mat3& F_normalized) {
+  F_normalized = F / FrobeniusNorm(F);
+  if ((F_normalized)(2, 2) < 0) {
+    F_normalized *= -1;
   }
 }
 
@@ -266,8 +266,8 @@ double SymmetricEpipolarDistance(const Mat& F, const Vec2& x1, const Vec2& x2) {
 void EssentialFromFundamental(const Mat3& F,
                               const Mat3& K1,
                               const Mat3& K2,
-                              Mat3* E) {
-  *E = K2.transpose() * F * K1;
+                              Mat3& E) {
+  E = K2.transpose() * F * K1;
 }
 
 // HZ 9.6 pag 257 (formula 9.12)
@@ -275,34 +275,34 @@ void EssentialFromFundamental(const Mat3& F,
 void FundamentalFromEssential(const Mat3& E,
                               const Mat3& K1,
                               const Mat3& K2,
-                              Mat3* F) {
-  *F = K2.inverse().transpose() * E * K1.inverse();
+                              Mat3& F) {
+  F = K2.inverse().transpose() * E * K1.inverse();
 }
 
 void RelativeCameraMotion(const Mat3& R1,
                           const Vec3& t1,
                           const Mat3& R2,
                           const Vec3& t2,
-                          Mat3* R,
-                          Vec3* t) {
-  *R = R2 * R1.transpose();
-  *t = t2 - (*R) * t1;
+                          Mat3& R,
+                          Vec3& t) {
+  R = R2 * R1.transpose();
+  t = t2 - (R)*t1;
 }
 
 // HZ 9.6 pag 257
 void EssentialFromRt(
-    const Mat3& R1, const Vec3& t1, const Mat3& R2, const Vec3& t2, Mat3* E) {
+    const Mat3& R1, const Vec3& t1, const Mat3& R2, const Vec3& t2, Mat3& E) {
   Mat3 R;
   Vec3 t;
-  RelativeCameraMotion(R1, t1, R2, t2, &R, &t);
+  RelativeCameraMotion(R1, t1, R2, t2, R, t);
   Mat3 Tx = CrossProductMatrix(t);
-  *E = Tx * R;
+  E = Tx * R;
 }
 
 // HZ 9.6 pag 259 (Result 9.19)
 void MotionFromEssential(const Mat3& E,
-                         std::vector<Mat3>* Rs,
-                         std::vector<Vec3>* ts) {
+                         std::vector<Mat3>& Rs,
+                         std::vector<Vec3>& ts) {
   Eigen::JacobiSVD<Mat3> USV(E, Eigen::ComputeFullU | Eigen::ComputeFullV);
   Mat3 U = USV.matrixU();
   Mat3 Vt = USV.matrixV().transpose();
@@ -326,17 +326,17 @@ void MotionFromEssential(const Mat3& E,
   Mat3 U_W_Vt = U * W * Vt;
   Mat3 U_Wt_Vt = U * W.transpose() * Vt;
 
-  Rs->resize(4);
-  (*Rs)[0] = U_W_Vt;
-  (*Rs)[1] = U_W_Vt;
-  (*Rs)[2] = U_Wt_Vt;
-  (*Rs)[3] = U_Wt_Vt;
+  Rs.resize(4);
+  (Rs)[0] = U_W_Vt;
+  (Rs)[1] = U_W_Vt;
+  (Rs)[2] = U_Wt_Vt;
+  (Rs)[3] = U_Wt_Vt;
 
-  ts->resize(4);
-  (*ts)[0] = U.col(2);
-  (*ts)[1] = -U.col(2);
-  (*ts)[2] = U.col(2);
-  (*ts)[3] = -U.col(2);
+  ts.resize(4);
+  (ts)[0] = U.col(2);
+  (ts)[1] = -U.col(2);
+  (ts)[2] = U.col(2);
+  (ts)[3] = -U.col(2);
 }
 
 int MotionFromEssentialChooseSolution(const std::vector<Mat3>& Rs,
@@ -353,13 +353,13 @@ int MotionFromEssentialChooseSolution(const std::vector<Mat3>& Rs,
   Vec3 t1;
   R1.setIdentity();
   t1.setZero();
-  P_From_KRt(K1, R1, t1, &P1);
+  P_From_KRt(K1, R1, t1, P1);
   for (int i = 0; i < 4; ++i) {
     const Mat3& R2 = Rs[i];
     const Vec3& t2 = ts[i];
-    P_From_KRt(K2, R2, t2, &P2);
+    P_From_KRt(K2, R2, t2, P2);
     Vec3 X;
-    TriangulateDLT(P1, x1, P2, x2, &X);
+    TriangulateDLT(P1, x1, P2, x2, X);
     double d1 = Depth(R1, t1, X);
     double d2 = Depth(R2, t2, X);
     // Test if point is front to the two cameras.
@@ -375,22 +375,22 @@ bool MotionFromEssentialAndCorrespondence(const Mat3& E,
                                           const Vec2& x1,
                                           const Mat3& K2,
                                           const Vec2& x2,
-                                          Mat3* R,
-                                          Vec3* t) {
+                                          Mat3& R,
+                                          Vec3& t) {
   std::vector<Mat3> Rs;
   std::vector<Vec3> ts;
-  MotionFromEssential(E, &Rs, &ts);
+  MotionFromEssential(E, Rs, ts);
   int solution = MotionFromEssentialChooseSolution(Rs, ts, K1, x1, K2, x2);
   if (solution >= 0) {
-    *R = Rs[solution];
-    *t = ts[solution];
+    R = Rs[solution];
+    t = ts[solution];
     return true;
   } else {
     return false;
   }
 }
 
-void FundamentalToEssential(const Mat3& F, Mat3* E) {
+void FundamentalToEssential(const Mat3& F, Mat3& E) {
   Eigen::JacobiSVD<Mat3> svd(F, Eigen::ComputeFullU | Eigen::ComputeFullV);
 
   // See Hartley & Zisserman page 294, result 11.1, which shows how to get the
@@ -406,7 +406,7 @@ void FundamentalToEssential(const Mat3& F, Mat3* E) {
   Vec3 diag;
   diag << s, s, 0;
 
-  *E = svd.matrixU() * diag.asDiagonal() * svd.matrixV().transpose();
+  E = svd.matrixU() * diag.asDiagonal() * svd.matrixV().transpose();
 }
 
 // Default settings for fundamental estimation which should be suitable
@@ -456,8 +456,8 @@ class TerminationCheckingCallback : public ceres::IterationCallback {
   TerminationCheckingCallback(const Mat& x1,
                               const Mat& x2,
                               const EstimateFundamentalOptions& options,
-                              Mat3* F)
-      : options_(options), x1_(x1), x2_(x2), F_(F) {}
+                              Mat3& F)
+      : options_(options), x1_(x1), x2_(x2), F_(&F) {}
 
   virtual ceres::CallbackReturnType operator()(
       const ceres::IterationSummary& summary) {
@@ -493,13 +493,13 @@ bool EstimateFundamentalFromCorrespondences(
     const Mat& x1,
     const Mat& x2,
     const EstimateFundamentalOptions& options,
-    Mat3* F) {
+    Mat3& F) {
   // Step 1: Algebraic fundamental estimation.
 
   // Assume algebraic estimation always succeeds,
   NormalizedEightPointSolver(x1, x2, F);
 
-  LG << "Estimated matrix after algebraic estimation:\n" << *F;
+  LG << "Estimated matrix after algebraic estimation:\n" << F;
 
   // Step 2: Refine matrix using Ceres minimizer.
   ceres::Problem problem;
@@ -514,7 +514,7 @@ bool EstimateFundamentalFromCorrespondences(
                                         9>(
             fundamental_symmetric_epipolar_cost_function),
         NULL,
-        F->data());
+        F.data());
   }
 
   // Configure the solve.
@@ -533,7 +533,7 @@ bool EstimateFundamentalFromCorrespondences(
 
   VLOG(1) << "Summary:\n" << summary.FullReport();
 
-  LG << "Final refined matrix:\n" << *F;
+  LG << "Final refined matrix:\n" << F;
 
   return summary.IsSolutionUsable();
 }

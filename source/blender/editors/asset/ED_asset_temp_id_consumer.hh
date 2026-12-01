@@ -33,7 +33,7 @@ AssetTempIDConsumer *temp_id_consumer_create(const asset_system::AssetRepresenta
 void temp_id_consumer_free(AssetTempIDConsumer **consumer);
 ID *temp_id_consumer_ensure_local_id(AssetTempIDConsumer *consumer,
                                      ID_Type id_type,
-                                     Main *bmain,
+                                     const Main *bmain,
                                      ReportList *reports);
 
 }  // namespace ed::asset

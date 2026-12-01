@@ -40,13 +40,13 @@ static void ComputeTrackingEquation(const Array3Df& image_and_gradient1,
                                     double x2,
                                     double y2,
                                     int half_width,
-                                    float* gxx,
-                                    float* gxy,
-                                    float* gyy,
-                                    float* ex,
-                                    float* ey) {
-  *gxx = *gxy = *gyy = 0;
-  *ex = *ey = 0;
+                                    float& gxx,
+                                    float& gxy,
+                                    float& gyy,
+                                    float& ex,
+                                    float& ey) {
+  gxx = gxy = gyy = 0;
+  ex = ey = 0;
   for (int r = -half_width; r <= half_width; ++r) {
     for (int c = -half_width; c <= half_width; ++c) {
       float xx1 = x1 + c;
@@ -57,11 +57,11 @@ static void ComputeTrackingEquation(const Array3Df& image_and_gradient1,
       float J = SampleLinear(image_and_gradient2, yy2, xx2, 0);
       float gx = SampleLinear(image_and_gradient2, yy2, xx2, 1);
       float gy = SampleLinear(image_and_gradient2, yy2, xx2, 2);
-      *gxx += gx * gx;
-      *gxy += gx * gy;
-      *gyy += gy * gy;
-      *ex += (I - J) * gx;
-      *ey += (I - J) * gy;
+      gxx += gx * gx;
+      gxy += gx * gy;
+      gyy += gy * gy;
+      ex += (I - J) * gx;
+      ey += (I - J) * gy;
     }
   }
 }
@@ -92,8 +92,8 @@ bool KltRegionTracker::Track(const FloatImage& image1,
                              const FloatImage& image2,
                              double x1,
                              double y1,
-                             double* x2,
-                             double* y2) const {
+                             double& x2,
+                             double& y2) const {
   if (!RegionIsInBounds(image1, x1, y1, half_window_size)) {
     LG << "Fell out of image1's window with x1=" << x1 << ", y1=" << y1
        << ", hw=" << half_window_size << ".";
@@ -102,15 +102,15 @@ bool KltRegionTracker::Track(const FloatImage& image1,
 
   Array3Df image_and_gradient1;
   Array3Df image_and_gradient2;
-  BlurredImageAndDerivativesChannels(image1, sigma, &image_and_gradient1);
-  BlurredImageAndDerivativesChannels(image2, sigma, &image_and_gradient2);
+  BlurredImageAndDerivativesChannels(image1, sigma, image_and_gradient1);
+  BlurredImageAndDerivativesChannels(image2, sigma, image_and_gradient2);
 
   int i;
   float dx = 0, dy = 0;
   for (i = 0; i < max_iterations; ++i) {
     // Check that the entire image patch is within the bounds of the images.
-    if (!RegionIsInBounds(image2, *x2, *y2, half_window_size)) {
-      LG << "Fell out of image2's window with x2=" << *x2 << ", y2=" << *y2
+    if (!RegionIsInBounds(image2, x2, y2, half_window_size)) {
+      LG << "Fell out of image2's window with x2=" << x2 << ", y2=" << y2
          << ", hw=" << half_window_size << ".";
       return false;
     }
@@ -121,14 +121,14 @@ bool KltRegionTracker::Track(const FloatImage& image1,
                             image_and_gradient2,
                             x1,
                             y1,
-                            *x2,
-                            *y2,
+                            x2,
+                            y2,
                             half_window_size,
-                            &gxx,
-                            &gxy,
-                            &gyy,
-                            &ex,
-                            &ey);
+                            gxx,
+                            gxy,
+                            gyy,
+                            ex,
+                            ey);
 
     // Solve the tracking equation
     //
@@ -141,8 +141,8 @@ bool KltRegionTracker::Track(const FloatImage& image1,
     dy = (gxx * ey - gxy * ex) / determinant;
 
     // Update the position with the solved displacement.
-    *x2 += dx;
-    *y2 += dy;
+    x2 += dx;
+    y2 += dy;
 
     // Check for the quality of the solution, but not until having already
     // updated the position with our best estimate. The reason to do the update
@@ -154,7 +154,7 @@ bool KltRegionTracker::Track(const FloatImage& image1,
       LG << "Determinant " << determinant << " is too small; failing tracking.";
       return false;
     }
-    LG << "x=" << *x2 << ", y=" << *y2 << ", dx=" << dx << ", dy=" << dy
+    LG << "x=" << x2 << ", y=" << y2 << ", dx=" << dx << ", dy=" << dy
        << ", det=" << determinant;
 
     // If the update is small, then we probably found the target.

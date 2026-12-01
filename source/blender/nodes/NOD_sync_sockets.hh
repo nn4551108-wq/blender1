@@ -26,7 +26,7 @@ namespace nodes {
  * Sync the sockets of that node if possible. For example, a Separate Bundle node will be updated
  * to match a linked Combine Bundle if one is found.
  */
-void sync_node(bContext &C, bNode &node, ReportList *reports);
+void sync_node(const bContext &C, bNode &node, ReportList *reports);
 
 /**
  * Get a description of what syncing the node would do. This can be used as tooltip.

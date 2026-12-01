@@ -240,9 +240,9 @@ inline SocketValueVariant::SocketValueVariant(T &&value)
 template<typename T>
 inline SocketValueVariant &SocketValueVariant::construct_in(void *ptr, T &&value)
 {
-  SocketValueVariant *value_variant = new (ptr) SocketValueVariant();
-  value_variant->emplace<std::decay_t<T>>(std::forward<T>(value));
-  return *value_variant;
+  SocketValueVariant &value_variant = *new (ptr) SocketValueVariant();
+  value_variant.emplace<std::decay_t<T>>(std::forward<T>(value));
+  return value_variant;
 }
 
 template<typename T> inline SocketValueVariant SocketValueVariant::from(T &&value)

@@ -29,11 +29,12 @@ static string get_prefix(Scope ns_scope)
   return prefix;
 }
 
-TemplateDefinition SourceProcessor::parse_template_definition(SourceProcessor::Parser &parser,
-                                                              Token template_tok,
-                                                              bool is_method,
-                                                              Scope ns_scope,
-                                                              const std::string &filepath)
+TemplateDefinition SourceProcessor::parse_template_definition(
+    const SourceProcessor::Parser &parser,
+    Token template_tok,
+    bool is_method,
+    Scope ns_scope,
+    const std::string &filepath) const
 {
   Token def_start = template_tok;
   Scope template_args = def_start.next().scope();
@@ -67,10 +68,10 @@ TemplateDefinition SourceProcessor::parse_template_definition(SourceProcessor::P
   return symbol;
 }
 
-void SourceProcessor::parse_namespace_symbols(SourceProcessor::Parser &parser,
+void SourceProcessor::parse_namespace_symbols(const SourceProcessor::Parser &parser,
                                               Scope ns,
                                               metadata::Source &metadata,
-                                              const std::string &filepath)
+                                              const std::string &filepath) const
 {
   ns.foreach_scope(ScopeType::Namespace, [&](const Scope &ns) {
     parse_namespace_symbols(parser, ns, metadata, filepath);
@@ -168,7 +169,7 @@ void SourceProcessor::parse_namespace_symbols(SourceProcessor::Parser &parser,
   ns.foreach_token(Template, [&](Token t) { process_templates(ns, t, false); });
 }
 
-void SourceProcessor::parse_local_symbols(Parser &parser)
+void SourceProcessor::parse_local_symbols(const Parser &parser)
 {
   parse_namespace_symbols(parser, parser(), metadata_, filepath_);
 }
@@ -393,7 +394,7 @@ void SourceProcessor::lower_namespaces(Parser &parser)
   } while (parser.apply_mutations());
 }
 
-void SourceProcessor::lower_scope_resolution_operators(Parser &parser)
+void SourceProcessor::lower_scope_resolution_operators(Parser &parser) const
 {
   parser().foreach_match<true>("::", [&](const vector<Token> &tokens) {
     if (tokens[0].scope().type() == ScopeType::Attribute) {

@@ -185,7 +185,7 @@ static void join_instances(const Span<const GeometryComponent *> src_components,
 }
 
 static void join_volumes(const Span<const GeometryComponent *> /*src_components*/,
-                         GeometrySet & /*result*/)
+                         const GeometrySet & /*result*/)
 {
   /* Not yet supported. Joining volume grids with the same name requires resampling of at least one
    * of the grids. The cell size of the resulting volume has to be determined somehow. */

@@ -76,7 +76,7 @@ namespace blender {
  */
 static bool act_markers_make_local_poll(bContext *C)
 {
-  SpaceAction *sact = CTX_wm_space_action(C);
+  const SpaceAction *sact = CTX_wm_space_action(*C);
 
   /* 1) */
   if (sact == nullptr) {
@@ -89,9 +89,9 @@ static bool act_markers_make_local_poll(bContext *C)
   }
 
   /* 3) */
-  const Main *bmain = CTX_data_main(C);
-  bAction *active_action = ANIM_active_action_from_area(
-      *bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_area(C));
+  const Main &bmain = *CTX_data_main(C);
+  const bAction *active_action = ANIM_active_action_from_area(
+      bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_area(*C));
   if (!active_action) {
     return false;
   }
@@ -102,16 +102,16 @@ static bool act_markers_make_local_poll(bContext *C)
   }
 
   /* 5) */
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  return !ts->lock_markers;
+  const ToolSettings &ts = *CTX_data_tool_settings(C);
+  return !ts.lock_markers;
 }
 
 static wmOperatorStatus act_markers_make_local_exec(bContext *C, wmOperator * /*op*/)
 {
   ListBaseT<TimeMarker> *markers = ED_context_get_markers(C);
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   bAction *act = ANIM_active_action_from_area(
-      *bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_area(C));
+      bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_area(*C));
 
   TimeMarker *marker, *markern = nullptr;
 
@@ -133,12 +133,12 @@ static wmOperatorStatus act_markers_make_local_exec(bContext *C, wmOperator * /*
 
   /* Now enable the "show pose-markers only" setting,
    * so that we can see that something did happen. */
-  SpaceAction *sact = CTX_wm_space_action(C);
-  sact->flag |= SACTION_POSEMARKERS_SHOW;
+  SpaceAction &sact = *CTX_wm_space_action(*C);
+  sact.flag |= SACTION_POSEMARKERS_SHOW;
 
   /* notifiers - both sets, as this change affects both */
-  WM_event_add_notifier(C, NC_SCENE | ND_MARKERS, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_MARKERS, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_MARKERS, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_MARKERS, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -165,7 +165,7 @@ void ACTION_OT_markers_make_local(wmOperatorType *ot)
  * \{ */
 
 /* Get the min/max keyframes. */
-static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const short onlySel)
+static bool get_keyframe_extents(bAnimContext &ac, float &min, float &max, const short onlySel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -176,36 +176,36 @@ static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const
    *      Commented it, was breaking things (eg. the "auto preview range" tool). */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE /* | ANIMFILTER_SEL */ |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* set large values to try to override */
-  *min = 999999999.0f;
-  *max = -999999999.0f;
+  min = 999999999.0f;
+  max = -999999999.0f;
 
   /* check if any channels to set range with */
   if (anim_data.first_) {
     /* go through channels, finding max extents */
     for (bAnimListElem &ale : anim_data) {
       if (ale.datatype == ALE_GPFRAME) {
-        bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
+        const bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale.data);
 
         /* Find GP-frame which is less than or equal to current-frame. */
-        for (bGPDframe &gpf : gpl->frames) {
+        for (const bGPDframe &gpf : gpl.frames) {
           if (!onlySel || (gpf.flag & GP_FRAME_SELECT)) {
             const float framenum = float(gpf.framenum);
-            *min = min_ff(*min, framenum);
-            *max = max_ff(*max, framenum);
+            min = min_ff(min, framenum);
+            max = max_ff(max, framenum);
             found = true;
           }
         }
       }
       else if (ale.datatype == ALE_MASKLAY) {
-        MaskLayer *masklay = static_cast<MaskLayer *>(ale.data);
+        const MaskLayer &masklay = *static_cast<MaskLayer *>(ale.data);
         /* Find mask layer which is less than or equal to current-frame. */
-        for (MaskLayerShape &masklay_shape : masklay->splines_shapes) {
+        for (const MaskLayerShape &masklay_shape : masklay.splines_shapes) {
           const float framenum = float(masklay_shape.frame);
-          *min = min_ff(*min, framenum);
-          *max = max_ff(*max, framenum);
+          min = min_ff(min, framenum);
+          max = max_ff(max, framenum);
           found = true;
         }
       }
@@ -216,46 +216,46 @@ static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const
           if (onlySel && !frame.is_selected()) {
             continue;
           }
-          *min = min_ff(*min, float(key));
-          *max = max_ff(*max, float(key));
+          min = min_ff(min, float(key));
+          max = max_ff(max, float(key));
           found = true;
         }
       }
       else {
-        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        const FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
         float tmin, tmax;
 
         /* get range and apply necessary scaling before processing */
         if (BKE_fcurve_calc_range(fcu, &tmin, &tmax, onlySel)) {
-          tmin = ANIM_nla_tweakedit_remap(&ale, tmin, NLATIME_CONVERT_MAP);
-          tmax = ANIM_nla_tweakedit_remap(&ale, tmax, NLATIME_CONVERT_MAP);
+          tmin = ANIM_nla_tweakedit_remap(ale, tmin, NLATIME_CONVERT_MAP);
+          tmax = ANIM_nla_tweakedit_remap(ale, tmax, NLATIME_CONVERT_MAP);
 
           /* Try to set cur using these values,
            * if they're more extreme than previously set values. */
-          *min = min_ff(*min, tmin);
-          *max = max_ff(*max, tmax);
+          min = min_ff(min, tmin);
+          max = max_ff(max, tmax);
           found = true;
         }
       }
     }
 
-    if (fabsf(*max - *min) < 0.001f) {
-      *min -= 0.0005f;
-      *max += 0.0005f;
+    if (fabsf(max - min) < 0.001f) {
+      min -= 0.0005f;
+      max += 0.0005f;
     }
 
     /* free memory */
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
   else {
     /* set default range */
-    if (ac->scene) {
-      *min = float(ac->scene->r.sfra);
-      *max = float(ac->scene->r.efra);
+    if (ac.scene) {
+      min = float(ac.scene->r.sfra);
+      max = float(ac.scene->r.efra);
     }
     else {
-      *min = -5;
-      *max = 100;
+      min = -5;
+      max = 100;
     }
   }
 
@@ -275,7 +275,7 @@ static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op
   float min, max;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   if (ac.scene == nullptr) {
@@ -283,7 +283,7 @@ static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op
   }
 
   /* set the range directly */
-  if (!get_keyframe_extents(&ac, &min, &max, true)) {
+  if (!get_keyframe_extents(ac, min, max, true)) {
     return OPERATOR_CANCELLED;
   }
   scene = ac.scene;
@@ -297,7 +297,7 @@ static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op
 
   /* set notifier that things have changed */
   /* XXX err... there's nothing for frame ranges yet, but this should do fine too */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, ac.scene);
 
   return OPERATOR_FINISHED;
 }
@@ -330,7 +330,7 @@ void ACTION_OT_previewrange_set(wmOperatorType *ot)
  * \param r_max: Top y-extent of channel.
  * \return Success of finding a selected channel.
  */
-static bool actkeys_channels_get_selected_extents(bAnimContext *ac, float *r_min, float *r_max)
+static bool actkeys_channels_get_selected_extents(bAnimContext &ac, float &r_min, float &r_max)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   bAnimListElem *ale;
@@ -341,21 +341,21 @@ static bool actkeys_channels_get_selected_extents(bAnimContext *ac, float *r_min
 
   /* get all items - we need to do it this way */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_LIST_CHANNELS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through all channels, finding the first one that's selected */
-  float ymax = ANIM_UI_get_first_channel_top(&ac->region->v2d);
+  float ymax = ANIM_UI_get_first_channel_top(&ac.region->v2d);
   const float channel_step = ANIM_UI_get_channel_step();
   for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step) {
     const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
 
     /* must be selected... */
-    if (acf && acf->has_setting(ac, ale, ACHANNEL_SETTING_SELECT) &&
-        ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_SELECT))
+    if (acf && acf->has_setting(&ac, ale, ACHANNEL_SETTING_SELECT) &&
+        ANIM_channel_setting_get(&ac, ale, ACHANNEL_SETTING_SELECT))
     {
       /* update best estimate */
-      *r_min = ymax - ANIM_UI_get_channel_height();
-      *r_max = ymax;
+      r_min = ymax - ANIM_UI_get_channel_height();
+      r_max = ymax;
 
       /* is this high enough priority yet? */
       found = acf->channel_role;
@@ -370,12 +370,12 @@ static bool actkeys_channels_get_selected_extents(bAnimContext *ac, float *r_min
   }
 
   /* free all temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return (found != 0);
 }
 
-static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
+static wmOperatorStatus actkeys_viewall(const bContext &C, const bool only_sel)
 {
   bAnimContext ac;
   View2D *v2d;
@@ -389,7 +389,7 @@ static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
   v2d = &ac.region->v2d;
 
   /* set the horizontal range, with an extra offset so that the extreme keys will be in view */
-  found = get_keyframe_extents(&ac, &min, &max, only_sel);
+  found = get_keyframe_extents(ac, min, max, only_sel);
 
   if (only_sel && (found == false)) {
     return OPERATOR_CANCELLED;
@@ -397,7 +397,7 @@ static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
 
   if (fabsf(max - min) < 1.0f) {
     /* Exception - center the single keyframe. */
-    float xwidth = BLI_rctf_size_x(&v2d->cur);
+    float xwidth = BLI_rctf_size_x(v2d->cur);
 
     v2d->cur.xmin = min - xwidth / 2.0f;
     v2d->cur.xmax = max + xwidth / 2.0f;
@@ -415,25 +415,25 @@ static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
     /* view all -> the summary channel is usually the shows everything,
      * and resides right at the top... */
     v2d->cur.ymax = 0.0f;
-    v2d->cur.ymin = float(-BLI_rcti_size_y(&v2d->mask));
+    v2d->cur.ymin = float(-BLI_rcti_size_y(v2d->mask));
   }
   else {
     /* locate first selected channel (or the active one), and frame those */
     float ymin = v2d->cur.ymin;
     float ymax = v2d->cur.ymax;
 
-    if (actkeys_channels_get_selected_extents(&ac, &ymin, &ymax)) {
+    if (actkeys_channels_get_selected_extents(ac, ymin, ymax)) {
       /* recenter the view so that this range is in the middle */
       float ymid = (ymax - ymin) / 2.0f + ymin;
       float x_center;
 
-      ui::view2d_center_get(v2d, &x_center, nullptr);
-      ui::view2d_center_set(v2d, x_center, ymid);
+      ui::view2d_center_get(*v2d, &x_center, nullptr);
+      ui::view2d_center_set(*v2d, x_center, ymid);
     }
   }
 
   /* do View2D syncing */
-  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), v2d, V2D_LOCK_COPY);
+  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), *v2d, V2D_LOCK_COPY);
 
   /* just redraw this view */
   ED_area_tag_redraw(CTX_wm_area(C));
@@ -446,13 +446,13 @@ static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
 static wmOperatorStatus actkeys_viewall_exec(bContext *C, wmOperator * /*op*/)
 {
   /* whole range */
-  return actkeys_viewall(C, false);
+  return actkeys_viewall(*C, false);
 }
 
 static wmOperatorStatus actkeys_viewsel_exec(bContext *C, wmOperator * /*op*/)
 {
   /* only selected */
-  return actkeys_viewall(C, true);
+  return actkeys_viewall(*C, true);
 }
 
 /* ......... */
@@ -495,8 +495,8 @@ void ACTION_OT_view_selected(wmOperatorType *ot)
 
 static wmOperatorStatus actkeys_view_frame_exec(bContext *C, wmOperator *op)
 {
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
-  ANIM_center_frame(C, smooth_viewtx);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
+  ANIM_center_frame(*C, smooth_viewtx);
 
   return OPERATOR_FINISHED;
 }
@@ -524,7 +524,7 @@ void ACTION_OT_view_frame(wmOperatorType *ot)
 
 /* NOTE: the backend code for this is shared with the graph editor */
 
-static bool copy_action_keys(bAnimContext *ac)
+static bool copy_action_keys(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -532,18 +532,18 @@ static bool copy_action_keys(bAnimContext *ac)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* copy keyframes */
-  const bool ok = copy_animedit_keys(ac, &anim_data);
+  const bool ok = copy_animedit_keys(ac, anim_data);
 
   /* clean up */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return ok;
 }
 
-static eKeyPasteError paste_action_keys(bAnimContext *ac,
+static eKeyPasteError paste_action_keys(bAnimContext &ac,
                                         const eKeyPasteOffset offset_mode,
                                         const eKeyMergeMode merge_mode,
                                         bool flip)
@@ -566,13 +566,13 @@ static eKeyPasteError paste_action_keys(bAnimContext *ac,
     const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                      ANIMFILTER_LIST_CHANNELS | ANIMFILTER_NODUPLIS |
                                      ANIMFILTER_SEL;
-    ANIM_animdata_filter(ac, &anim_data, filter, ac->data, ac->datatype);
+    ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
     for (const bAnimListElem &ale : anim_data) {
       if (ale.datatype == ALE_ACTION_SLOT) {
         paste_context.num_slots_selected++;
       }
     }
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 
   /* Find F-Curves to paste into, in two stages.
@@ -587,16 +587,16 @@ static eKeyPasteError paste_action_keys(bAnimContext *ac,
                                      ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY |
                                      ANIMFILTER_NODUPLIS;
     paste_context.num_fcurves_selected = ANIM_animdata_filter(
-        ac, &anim_data, filter | ANIMFILTER_SEL, ac->data, ac->datatype);
+        ac, &anim_data, filter | ANIMFILTER_SEL, ac.data, ac.datatype);
     if (paste_context.num_fcurves_selected == 0) {
-      ANIM_animdata_filter(ac, &anim_data, filter, ac->data, ac->datatype);
+      ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
     }
   }
 
-  const eKeyPasteError ok = paste_animedit_keys(ac, &anim_data, paste_context);
+  const eKeyPasteError ok = paste_animedit_keys(ac, anim_data, paste_context);
 
   /* clean up */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return ok;
 }
@@ -613,15 +613,15 @@ static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* copy keyframes */
   if (ac.datatype == ANIMCONT_GPENCIL) {
-    if (ED_gpencil_anim_copybuf_copy(&ac) == false &&
+    if (ED_gpencil_anim_copybuf_copy(ac) == false &&
         ed::greasepencil::grease_pencil_copy_keyframes(
-            &ac, get_grease_pencil_keyframe_clipboard()) == false)
+            ac, get_grease_pencil_keyframe_clipboard()) == false)
     {
       /* check if anything ended up in the buffer */
       BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
@@ -635,10 +635,10 @@ static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
   }
   else {
     /* Both copy function needs to be evaluated to account for mixed selection */
-    const bool kf_ok = copy_action_keys(&ac);
-    const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
+    const bool kf_ok = copy_action_keys(ac);
+    const bool gpf_ok = ED_gpencil_anim_copybuf_copy(ac) ||
                         ed::greasepencil::grease_pencil_copy_keyframes(
-                            &ac, get_grease_pencil_keyframe_clipboard());
+                            ac, get_grease_pencil_keyframe_clipboard());
 
     if (!kf_ok && !gpf_ok) {
       BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
@@ -675,7 +675,7 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
   bool gpframes_inbuf = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -684,9 +684,9 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
 
   /* paste keyframes */
   if (ac.datatype == ANIMCONT_GPENCIL) {
-    if (ED_gpencil_anim_copybuf_paste(&ac, offset_mode) == false &&
+    if (ED_gpencil_anim_copybuf_paste(ac, offset_mode) == false &&
         ed::greasepencil::grease_pencil_paste_keyframes(
-            &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard()) == false)
+            ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard()) == false)
     {
       BKE_report(op->reports, RPT_ERROR, "No data in the internal clipboard to paste");
       return OPERATOR_CANCELLED;
@@ -701,11 +701,11 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
   }
   else {
     /* Both paste function needs to be evaluated to account for mixed selection */
-    const eKeyPasteError kf_empty = paste_action_keys(&ac, offset_mode, merge_mode, flipped);
+    const eKeyPasteError kf_empty = paste_action_keys(ac, offset_mode, merge_mode, flipped);
     /* non-zero return means an error occurred while trying to paste */
-    gpframes_inbuf = ED_gpencil_anim_copybuf_paste(&ac, offset_mode) ||
+    gpframes_inbuf = ED_gpencil_anim_copybuf_paste(ac, offset_mode) ||
                      ed::greasepencil::grease_pencil_paste_keyframes(
-                         &ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
+                         ac, offset_mode, merge_mode, get_grease_pencil_keyframe_clipboard());
 
     /* Only report an error if nothing was pasted, i.e. when both FCurve and GPencil failed. */
     if (!gpframes_inbuf) {
@@ -727,16 +727,16 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
 
   /* Grease Pencil needs extra update to refresh the added keyframes. */
   if (ac.datatype == ANIMCONT_GPENCIL || gpframes_inbuf) {
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA, nullptr);
   }
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
 static std::string actkeys_paste_get_description(bContext * /*C*/,
-                                                 wmOperatorType * /*ot*/,
+                                                 wmOperatorType & /*ot*/,
                                                  PointerRNA *ptr)
 {
   /* Custom description if the 'flipped' option is used. */
@@ -801,52 +801,52 @@ static const EnumPropertyItem prop_actkeys_insertkey_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void insert_gpencil_key(bAnimContext *ac,
-                               bAnimListElem *ale,
+static void insert_gpencil_key(const bAnimContext &ac,
+                               bAnimListElem &ale,
                                const eGP_GetFrame_Mode add_frame_mode,
                                bGPdata **gpd_old)
 {
-  Scene *scene = ac->scene;
-  bGPdata *gpd = id_cast<bGPdata *>(ale->id);
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
-  BKE_annotations_layer_frame_get(gpl, scene->r.cfra, add_frame_mode);
+  const Scene &scene = *ac.scene;
+  bGPdata *gpd = id_cast<bGPdata *>(ale.id);
+  bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
+  BKE_annotations_layer_frame_get(gpl, scene.r.cfra, add_frame_mode);
   /* Check if the gpd changes to tag only once. */
   if (gpd != *gpd_old) {
-    BKE_annotations_tag(gpd);
+    BKE_annotations_tag(*gpd);
     *gpd_old = gpd;
   }
 }
 
-static void insert_grease_pencil_key(bAnimContext *ac,
-                                     bAnimListElem *ale,
+static void insert_grease_pencil_key(const bAnimContext &ac,
+                                     bAnimListElem &ale,
                                      const bool hold_previous)
 {
   using namespace blender::bke::greasepencil;
-  Layer *layer = static_cast<Layer *>(ale->data);
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale->id);
-  const int current_frame_number = ac->scene->r.cfra;
+  Layer &layer = *static_cast<Layer *>(ale.data);
+  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
+  const int current_frame_number = ac.scene->r.cfra;
 
-  if (layer->frames().contains(current_frame_number)) {
+  if (layer.frames().contains(current_frame_number)) {
     return;
   }
 
   bool changed = false;
   if (hold_previous) {
-    const std::optional<int> active_frame_number = layer->start_frame_at(current_frame_number);
+    const std::optional<int> active_frame_number = layer.start_frame_at(current_frame_number);
     if (!active_frame_number) {
       /* There is no active frame to hold to, or it's an end frame. Therefore just insert a blank
        * frame. */
-      changed |= grease_pencil->insert_frame(*layer, current_frame_number) != nullptr;
+      changed |= grease_pencil->insert_frame(layer, current_frame_number) != nullptr;
     }
     else {
       /* Duplicate the active frame. */
       changed = grease_pencil->insert_duplicate_frame(
-          *layer, *active_frame_number, current_frame_number, false);
+          layer, *active_frame_number, current_frame_number, false);
     }
   }
   else {
     /* Insert a blank frame. */
-    changed |= grease_pencil->insert_frame(*layer, current_frame_number) != nullptr;
+    changed |= grease_pencil->insert_frame(layer, current_frame_number) != nullptr;
   }
 
   if (changed) {
@@ -854,28 +854,28 @@ static void insert_grease_pencil_key(bAnimContext *ac,
   }
 }
 
-static void insert_fcurve_key(bAnimContext *ac,
-                              bAnimListElem *ale,
+static void insert_fcurve_key(bAnimContext &ac,
+                              bAnimListElem &ale,
                               const AnimationEvalContext anim_eval_context,
                               eInsertKeyFlags flag)
 {
   using namespace blender::animrig;
-  FCurve *fcu = static_cast<FCurve *>(ale->key_data);
+  FCurve *fcu = static_cast<FCurve *>(ale.key_data);
 
-  ReportList *reports = ac->reports;
-  Scene *scene = ac->scene;
-  ToolSettings *ts = scene->toolsettings;
+  ReportList *reports = ac.reports;
+  const Scene &scene = *ac.scene;
+  const ToolSettings *ts = scene.toolsettings;
 
   /* These asserts are ensuring that the fcurve we're keying lives on an Action,
    * rather than being e.g. an fcurve a driver or NLA Strip. This should
    * always hold true for this function, since all the other cases take
    * different code paths before getting here. */
-  BLI_assert(ale->owner == nullptr);
-  BLI_assert(ale->fcurve_owner_id != nullptr);
-  BLI_assert(GS(ale->fcurve_owner_id->name) == ID_AC);
+  BLI_assert(ale.owner == nullptr);
+  BLI_assert(ale.fcurve_owner_id != nullptr);
+  BLI_assert(GS(ale.fcurve_owner_id->name) == ID_AC);
 
-  bAction *action = reinterpret_cast<bAction *>(ale->fcurve_owner_id);
-  ID *id = action_slot_get_id_for_keying(*ale->bmain, action->wrap(), ale->slot_handle, ale->id);
+  const bAction &action = *reinterpret_cast<bAction *>(ale.fcurve_owner_id);
+  ID *id = action_slot_get_id_for_keying(*ale.bmain, action.wrap(), ale.slot_handle, ale.id);
 
   /* If we found an unambiguous ID to use for keying the channel, go through the
    * normal keyframing code path.  Otherwise, just directly key the fcurve
@@ -884,8 +884,8 @@ static void insert_fcurve_key(bAnimContext *ac,
     const std::optional<StringRefNull> channel_group = fcu->grp ? std::optional(fcu->grp->name) :
                                                                   std::nullopt;
     PointerRNA id_rna_pointer = RNA_id_pointer_create(id);
-    CombinedKeyingResult result = insert_keyframes(ac->bmain,
-                                                   &id_rna_pointer,
+    CombinedKeyingResult result = insert_keyframes(ac.bmain,
+                                                   id_rna_pointer,
                                                    channel_group,
                                                    {{fcu->rna_path(), {}, fcu->array_index}},
                                                    std::nullopt,
@@ -899,7 +899,7 @@ static void insert_fcurve_key(bAnimContext *ac,
   else {
     /* TODO: when layered action strips are allowed to have time offsets, that
      * mapping will need to be handled here. */
-    assert_baklava_phase_1_invariants(action->wrap());
+    assert_baklava_phase_1_invariants(action.wrap());
 
     /* Adjust current frame for NLA-scaling. */
     const float cfra = ANIM_nla_tweakedit_remap(
@@ -911,7 +911,7 @@ static void insert_fcurve_key(bAnimContext *ac,
     insert_vert_fcurve(fcu, {cfra, curval}, settings, eInsertKeyFlags{});
   }
 
-  ale->update |= ANIM_UPDATE_DEFAULT;
+  ale.update |= ANIM_UPDATE_DEFAULT;
 }
 
 static void insert_nla_curve_key(bAnimListElem &ale,
@@ -920,21 +920,21 @@ static void insert_nla_curve_key(bAnimListElem &ale,
 {
   using namespace blender::animrig;
   NlaStrip *strip = static_cast<NlaStrip *>(ale.owner);
-  FCurve *fcu = static_cast<FCurve *>(ale.data);
+  FCurve &fcu = *static_cast<FCurve *>(ale.data);
   PointerRNA ptr = RNA_pointer_create_discrete(ale.id, RNA_NlaStrip, strip);
-  PropertyRNA *prop = RNA_struct_find_property(&ptr, fcu->rna_path().c_str());
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, fcu.rna_path().c_str());
   if (!prop) {
     return;
   }
 
   const KeyframeSettings key_settings = get_keyframe_settings((flag & INSERTKEY_NO_USERPREF) == 0);
-  const Vector<float> rna_values = get_property_values(&ptr, prop, /* visual_keyframing= */ false);
-  if (fcu->array_index >= rna_values.size()) {
+  const Vector<float> rna_values = get_property_values(ptr, prop, /* visual_keyframing= */ false);
+  if (fcu.array_index >= rna_values.size()) {
     return;
   }
 
   const SingleKeyingResult result = insert_vert_fcurve(
-      fcu, {anim_eval_context.eval_time, rna_values[fcu->array_index]}, key_settings, flag);
+      &fcu, {anim_eval_context.eval_time, rna_values[fcu.array_index]}, key_settings, flag);
 
   if (result == SingleKeyingResult::SUCCESS) {
     ale.update |= ANIM_UPDATE_DEFAULT;
@@ -942,13 +942,13 @@ static void insert_nla_curve_key(bAnimListElem &ale,
 }
 
 /* this function is responsible for inserting new keyframes */
-static void insert_action_keys(bAnimContext *ac, short mode)
+static void insert_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  Scene *scene = ac->scene;
-  ToolSettings *ts = scene->toolsettings;
+  const Scene &scene = *ac.scene;
+  const ToolSettings &ts = *scene.toolsettings;
   eInsertKeyFlags flag;
 
   eGP_GetFrame_Mode add_frame_mode;
@@ -964,35 +964,35 @@ static void insert_action_keys(bAnimContext *ac, short mode)
     filter |= ANIMFILTER_ACTGROUPED;
   }
 
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Init keyframing flag. */
-  flag = animrig::get_keyframing_flags(scene);
+  flag = animrig::get_keyframing_flags(&scene);
 
   /* GPLayers specific flags */
-  if (ts->gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) {
+  if (ts.gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) {
     add_frame_mode = GP_GETFRAME_ADD_COPY;
   }
   else {
     add_frame_mode = GP_GETFRAME_ADD_NEW;
   }
-  const bool grease_pencil_hold_previous = ((ts->gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) != 0);
+  const bool grease_pencil_hold_previous = ((ts.gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST) != 0);
 
   /* insert keyframes */
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-      ac->depsgraph, float(scene->r.cfra));
+      ac.depsgraph, float(scene.r.cfra));
   for (bAnimListElem &ale : anim_data) {
     switch (ale.type) {
       case ANIMTYPE_GPLAYER:
-        insert_gpencil_key(ac, &ale, add_frame_mode, &gpd_old);
+        insert_gpencil_key(ac, ale, add_frame_mode, &gpd_old);
         break;
 
       case ANIMTYPE_GREASE_PENCIL_LAYER:
-        insert_grease_pencil_key(ac, &ale, grease_pencil_hold_previous);
+        insert_grease_pencil_key(ac, ale, grease_pencil_hold_previous);
         break;
 
       case ANIMTYPE_FCURVE:
-        insert_fcurve_key(ac, &ale, anim_eval_context, flag);
+        insert_fcurve_key(ac, ale, anim_eval_context, flag);
         break;
 
       case ANIMTYPE_NLACURVE:
@@ -1004,8 +1004,8 @@ static void insert_action_keys(bAnimContext *ac, short mode)
     }
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1016,7 +1016,7 @@ static wmOperatorStatus actkeys_insertkey_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1028,16 +1028,16 @@ static wmOperatorStatus actkeys_insertkey_exec(bContext *C, wmOperator *op)
   /* what channels to affect? */
   mode = RNA_enum_get(op->ptr, "type");
 
-  ANIM_deselect_keys_in_animation_editors(C);
+  ANIM_deselect_keys_in_animation_editors(*C);
 
   /* insert keyframes */
-  insert_action_keys(&ac, mode);
+  insert_action_keys(ac, mode);
 
   /* set notifier that keyframes have changed */
   if (ac.datatype == ANIMCONT_GPENCIL) {
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1067,7 +1067,7 @@ void ACTION_OT_keyframe_insert(wmOperatorType *ot)
 /** \name Keyframes: Duplicate Operator
  * \{ */
 
-static bool duplicate_action_keys(bAnimContext *ac)
+static bool duplicate_action_keys(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1076,7 +1076,7 @@ static bool duplicate_action_keys(bAnimContext *ac)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through filtered data and delete selected keys */
   for (bAnimListElem &ale : anim_data) {
@@ -1093,7 +1093,7 @@ static bool duplicate_action_keys(bAnimContext *ac)
           static_cast<GreasePencilLayer *>(ale.data)->wrap());
     }
     else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed |= ED_masklayer_frames_duplicate(ac->bmain, static_cast<MaskLayer *>(ale.data));
+      changed |= ED_masklayer_frames_duplicate(ac.bmain, static_cast<MaskLayer *>(ale.data));
     }
     else {
       BLI_assert(0);
@@ -1102,8 +1102,8 @@ static bool duplicate_action_keys(bAnimContext *ac)
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return changed;
 }
@@ -1115,17 +1115,17 @@ static wmOperatorStatus actkeys_duplicate_exec(bContext *C, wmOperator * /*op*/)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* duplicate keyframes */
-  if (!duplicate_action_keys(&ac)) {
+  if (!duplicate_action_keys(ac)) {
     return OPERATOR_CANCELLED;
   }
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1151,7 +1151,7 @@ void ACTION_OT_duplicate(wmOperatorType *ot)
 /** \name Keyframes: Delete Operator
  * \{ */
 
-static bool delete_action_keys(bAnimContext *ac)
+static bool delete_action_keys(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1160,7 +1160,7 @@ static bool delete_action_keys(bAnimContext *ac)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through filtered data and delete selected keys */
   for (bAnimListElem &ale : anim_data) {
@@ -1170,16 +1170,16 @@ static bool delete_action_keys(bAnimContext *ac)
       changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
     }
     else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
+      GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ale.id);
       changed = ed::greasepencil::remove_all_selected_frames(
-          *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+          grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
 
       if (changed) {
-        DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
       }
     }
     else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed = ED_masklayer_frames_delete(ac->bmain, static_cast<MaskLayer *>(ale.data));
+      changed = ED_masklayer_frames_delete(ac.bmain, static_cast<MaskLayer *>(ale.data));
     }
     else {
       FCurve *fcu = static_cast<FCurve *>(ale.key_data);
@@ -1187,8 +1187,8 @@ static bool delete_action_keys(bAnimContext *ac)
         changed = BKE_fcurve_delete_keys_selected(*fcu);
       }
 
-      if (changed && BKE_fcurve_is_empty(fcu)) {
-        ED_anim_ale_fcurve_delete(*ac, ale);
+      if (changed && BKE_fcurve_is_empty(*fcu)) {
+        ED_anim_ale_fcurve_delete(ac, ale);
         ale.key_data = nullptr;
       }
     }
@@ -1199,8 +1199,8 @@ static bool delete_action_keys(bAnimContext *ac)
     }
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return changed_final;
 }
@@ -1212,17 +1212,17 @@ static wmOperatorStatus actkeys_delete_exec(bContext *C, wmOperator * /*op*/)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* delete keyframes */
-  if (!delete_action_keys(&ac)) {
+  if (!delete_action_keys(ac)) {
     return OPERATOR_CANCELLED;
   }
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_REMOVED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_REMOVED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1232,7 +1232,7 @@ static wmOperatorStatus actkeys_delete_invoke(bContext *C,
                                               const wmEvent * /*event*/)
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Delete selected keyframes?"),
                                   nullptr,
@@ -1257,7 +1257,7 @@ void ACTION_OT_delete(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 /** \} */
@@ -1266,7 +1266,7 @@ void ACTION_OT_delete(wmOperatorType *ot)
 /** \name Keyframes: Clean Operator
  * \{ */
 
-static void clean_action_keys(bAnimContext *ac, float thresh, bool clean_chan)
+static void clean_action_keys(bAnimContext &ac, float thresh, bool clean_chan)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1279,18 +1279,18 @@ static void clean_action_keys(bAnimContext *ac, float thresh, bool clean_chan)
     filter |= ANIMFILTER_SEL;
   }
 
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   const bool only_selected_keys = !clean_chan;
   /* loop through filtered data and clean curves */
   for (bAnimListElem &ale : anim_data) {
-    clean_fcurve(&ale, thresh, clean_chan, only_selected_keys);
+    clean_fcurve(ale, thresh, clean_chan, only_selected_keys);
 
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1302,7 +1302,7 @@ static wmOperatorStatus actkeys_clean_exec(bContext *C, wmOperator *op)
   bool clean_chan;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1316,16 +1316,16 @@ static wmOperatorStatus actkeys_clean_exec(bContext *C, wmOperator *op)
   clean_chan = RNA_boolean_get(op->ptr, "channels");
 
   /* clean keyframes */
-  clean_action_keys(&ac, thresh, clean_chan);
+  clean_action_keys(ac, thresh, clean_chan);
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
 static std::string actkeys_clean_get_description(bContext * /*C*/,
-                                                 wmOperatorType * /*ot*/,
+                                                 wmOperatorType & /*ot*/,
                                                  PointerRNA *ptr)
 {
   /* Custom description based on the 'channels' property */
@@ -1366,7 +1366,7 @@ void ACTION_OT_clean(wmOperatorType *ot)
  * \{ */
 
 /* Evaluates the curves between each selected keyframe on each frame, and keys the value. */
-static void bake_action_keys(bAnimContext *ac)
+static void bake_action_keys(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1374,17 +1374,17 @@ static void bake_action_keys(bAnimContext *ac)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through filtered data and add keys between selected keyframes on every frame. */
   for (bAnimListElem &ale : anim_data) {
-    animrig::bake_fcurve_segments(static_cast<FCurve *>(ale.key_data));
+    animrig::bake_fcurve_segments(*static_cast<FCurve *>(ale.key_data));
 
     ale.update |= ANIM_UPDATE_DEPS;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1394,7 +1394,7 @@ static wmOperatorStatus actkeys_bake_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1404,10 +1404,10 @@ static wmOperatorStatus actkeys_bake_exec(bContext *C, wmOperator *op)
   }
 
   /* sample keyframes */
-  bake_action_keys(&ac);
+  bake_action_keys(ac);
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1464,7 +1464,7 @@ static const EnumPropertyItem prop_actkeys_expo_types[] = {
 };
 
 /* this function is responsible for setting extrapolation mode for keyframes */
-static void setexpo_action_keys(bAnimContext *ac, short mode)
+static void setexpo_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1472,7 +1472,7 @@ static void setexpo_action_keys(bAnimContext *ac, short mode)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_SEL | ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through setting mode per F-Curve */
   for (bAnimListElem &ale : anim_data) {
@@ -1510,8 +1510,8 @@ static void setexpo_action_keys(bAnimContext *ac, short mode)
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1522,7 +1522,7 @@ static wmOperatorStatus actkeys_expo_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1535,10 +1535,10 @@ static wmOperatorStatus actkeys_expo_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* set handle type */
-  setexpo_action_keys(&ac, mode);
+  setexpo_action_keys(ac, mode);
 
   /* set notifier that keyframe properties have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1574,7 +1574,7 @@ static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1587,14 +1587,14 @@ static wmOperatorStatus actkeys_ipo_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* set handle type */
-  ANIM_animdata_keyframe_callback(&ac,
+  ANIM_animdata_keyframe_callback(ac,
                                   (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                    ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
                                    ANIMFILTER_FCURVESONLY),
                                   ANIM_editkeyframes_ipo(mode));
 
   /* set notifier that keyframe properties have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1618,7 +1618,7 @@ void ACTION_OT_interpolation_type(wmOperatorType *ot)
   /* id-props */
   ot->prop = RNA_def_enum(
       ot->srna, "type", rna_enum_beztriple_interpolation_mode_items, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_ACTION);
 }
 
 /** \} */
@@ -1633,7 +1633,7 @@ static wmOperatorStatus actkeys_easing_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1641,14 +1641,14 @@ static wmOperatorStatus actkeys_easing_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* set handle type */
-  ANIM_animdata_keyframe_callback(&ac,
+  ANIM_animdata_keyframe_callback(ac,
                                   (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                    ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
                                    ANIMFILTER_FCURVESONLY),
                                   ANIM_editkeyframes_easing(mode));
 
   /* set notifier that keyframe properties have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1681,7 +1681,7 @@ void ACTION_OT_easing_type(wmOperatorType *ot)
  * \{ */
 
 /* this function is responsible for setting handle-type of selected keyframes */
-static void sethandles_action_keys(bAnimContext *ac, short mode)
+static void sethandles_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1692,7 +1692,7 @@ static void sethandles_action_keys(bAnimContext *ac, short mode)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through setting flags for handles
    * NOTE: we do not supply KeyframeEditData to the looper yet.
@@ -1710,8 +1710,8 @@ static void sethandles_action_keys(bAnimContext *ac, short mode)
     }
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1722,7 +1722,7 @@ static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1735,10 +1735,10 @@ static wmOperatorStatus actkeys_handletype_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* set handle type */
-  sethandles_action_keys(&ac, mode);
+  sethandles_action_keys(ac, mode);
 
   /* set notifier that keyframe properties have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1769,7 +1769,7 @@ void ACTION_OT_handle_type(wmOperatorType *ot)
  * \{ */
 
 /* this function is responsible for setting keyframe type for keyframes */
-static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mode)
+static void setkeytype_action_keys(bAnimContext &ac, eBezTriple_KeyframeType mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -1778,7 +1778,7 @@ static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mod
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through setting BezTriple interpolation
    * NOTE: we do not supply KeyframeEditData to the looper yet.
@@ -1809,8 +1809,8 @@ static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mod
     }
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -1820,7 +1820,7 @@ static wmOperatorStatus actkeys_keytype_exec(bContext *C, wmOperator *op)
   bAnimContext ac;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1830,10 +1830,10 @@ static wmOperatorStatus actkeys_keytype_exec(bContext *C, wmOperator *op)
   }
 
   const int mode = RNA_enum_get(op->ptr, "type");
-  setkeytype_action_keys(&ac, eBezTriple_KeyframeType(mode));
+  setkeytype_action_keys(ac, eBezTriple_KeyframeType(mode));
 
   /* set notifier that keyframe properties have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME_PROP, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1882,21 +1882,21 @@ static wmOperatorStatus actkeys_framejump_exec(bContext *C, wmOperator * /*op*/)
   KeyframeEditData ked{};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* init edit data */
   /* loop over action data, averaging values */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     switch (ale.datatype) {
       case ALE_GPFRAME: {
-        bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
+        const bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale.data);
 
-        for (bGPDframe &gpf : gpl->frames) {
+        for (const bGPDframe &gpf : gpl.frames) {
           /* only if selected */
           if (!(gpf.flag & GP_FRAME_SELECT)) {
             continue;
@@ -1925,9 +1925,9 @@ static wmOperatorStatus actkeys_framejump_exec(bContext *C, wmOperator * /*op*/)
 
       case ALE_FCURVE: {
         FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, false, true);
         ANIM_fcurve_keyframes_loop(&ked, fcurve, nullptr, bezt_calc_average, nullptr);
-        ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, true, true);
+        ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, true, true);
         break;
       }
 
@@ -1936,17 +1936,17 @@ static wmOperatorStatus actkeys_framejump_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set the new current frame value, based on the average time */
   if (ked.i1) {
-    Scene *scene = ac.scene;
-    scene->r.cfra = round_fl_to_int(ked.f1 / ked.i1);
-    scene->r.subframe = 0.0f;
+    Scene &scene = *ac.scene;
+    scene.r.cfra = round_fl_to_int(ked.f1 / ked.i1);
+    scene.r.subframe = 0.0f;
   }
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, ac.scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1999,7 +1999,7 @@ static const EnumPropertyItem prop_actkeys_snap_types[] = {
 };
 
 /* this function is responsible for snapping keyframes to frame-times */
-static void snap_action_keys(bAnimContext *ac, short mode)
+static void snap_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -2008,57 +2008,57 @@ static void snap_action_keys(bAnimContext *ac, short mode)
   KeyframeEditFunc edit_cb;
 
   /* filter data */
-  if (ELEM(ac->datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
+  if (ELEM(ac.datatype, ANIMCONT_GPENCIL, ANIMCONT_MASK)) {
     filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT);
   }
   else {
     filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
               ANIMFILTER_NODUPLIS);
   }
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* get beztriple editing callbacks */
   edit_cb = ANIM_editkeyframes_snap(mode);
 
-  ked.scene = ac->scene;
+  ked.scene = ac.scene;
   if (mode == ACTKEYS_SNAP_NEAREST_MARKER) {
-    ked.time_marker_list.first_ = (ac->markers) ? ac->markers->first_ : nullptr;
-    ked.time_marker_list.last_ = (ac->markers) ? ac->markers->last() : nullptr;
+    ked.time_marker_list.first_ = (ac.markers) ? ac.markers->first_ : nullptr;
+    ked.time_marker_list.last_ = (ac.markers) ? ac.markers->last() : nullptr;
   }
 
   /* snap keyframes */
   for (bAnimListElem &ale : anim_data) {
     if (ale.type == ANIMTYPE_GPLAYER) {
-      ED_gpencil_layer_snap_frames(static_cast<bGPDlayer *>(ale.data), ac->scene, mode);
+      ED_gpencil_layer_snap_frames(static_cast<bGPDlayer *>(ale.data), ac.scene, mode);
     }
     else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-      GreasePencilLayer *layer = static_cast<GreasePencilLayer *>(ale.data);
+      GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ale.id);
+      GreasePencilLayer &layer = *static_cast<GreasePencilLayer *>(ale.data);
 
       const bool changed = ed::greasepencil::snap_selected_frames(
-          *grease_pencil, layer->wrap(), *(ac->scene), static_cast<eEditKeyframes_Snap>(mode));
+          grease_pencil, layer.wrap(), *(ac.scene), static_cast<eEditKeyframes_Snap>(mode));
 
       if (changed) {
-        DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
       }
     }
     else if (ale.type == ANIMTYPE_MASKLAYER) {
-      ED_masklayer_snap_frames(static_cast<MaskLayer *>(ale.data), ac->scene, mode);
+      ED_masklayer_snap_frames(static_cast<MaskLayer *>(ale.data), ac.scene, mode);
     }
     else {
-      FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, false);
-      ANIM_fcurve_keyframes_loop(&ked, fcurve, nullptr, edit_cb, BKE_fcurve_handles_recalc);
+      FCurve &fcurve = *static_cast<FCurve *>(ale.key_data);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcurve, false, false);
+      ANIM_fcurve_keyframes_loop(&ked, &fcurve, nullptr, edit_cb, BKE_fcurve_handles_recalc);
       BKE_fcurve_merge_duplicate_keys(
           fcurve, SELECT, false); /* only use handles in graph editor */
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, true, false);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcurve, true, false);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -2069,7 +2069,7 @@ static wmOperatorStatus actkeys_snap_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2077,10 +2077,10 @@ static wmOperatorStatus actkeys_snap_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* snap keyframes */
-  snap_action_keys(&ac, mode);
+  snap_action_keys(ac, mode);
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2132,7 +2132,7 @@ static const EnumPropertyItem prop_actkeys_mirror_types[] = {
 };
 
 /* this function is responsible for mirroring keyframes */
-static void mirror_action_keys(bAnimContext *ac, short mode)
+static void mirror_action_keys(bAnimContext &ac, short mode)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
@@ -2143,12 +2143,12 @@ static void mirror_action_keys(bAnimContext *ac, short mode)
   /* get beztriple editing callbacks */
   edit_cb = ANIM_editkeyframes_mirror(mode);
 
-  ked.scene = ac->scene;
+  ked.scene = ac.scene;
 
   /* for 'first selected marker' mode, need to find first selected marker first! */
   /* XXX should this be made into a helper func in the API? */
   if (mode == ACTKEYS_MIRROR_MARKER) {
-    TimeMarker *marker = ED_markers_get_first_selected(ac->markers);
+    const TimeMarker *marker = ED_markers_get_first_selected(ac.markers);
 
     if (marker) {
       ked.f1 = float(marker->frame);
@@ -2161,22 +2161,22 @@ static void mirror_action_keys(bAnimContext *ac, short mode)
   /* filter data */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* mirror keyframes */
   for (bAnimListElem &ale : anim_data) {
     if (ale.type == ANIMTYPE_GPLAYER) {
-      ED_gpencil_layer_mirror_frames(static_cast<bGPDlayer *>(ale.data), ac->scene, mode);
+      ED_gpencil_layer_mirror_frames(static_cast<bGPDlayer *>(ale.data), ac.scene, mode);
     }
     else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-      GreasePencilLayer *layer = static_cast<GreasePencilLayer *>(ale.data);
+      GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ale.id);
+      GreasePencilLayer &layer = *static_cast<GreasePencilLayer *>(ale.data);
 
       const bool changed = ed::greasepencil::mirror_selected_frames(
-          *grease_pencil, layer->wrap(), *(ac->scene), static_cast<eEditKeyframes_Mirror>(mode));
+          grease_pencil, layer.wrap(), *(ac.scene), static_cast<eEditKeyframes_Mirror>(mode));
 
       if (changed) {
-        DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
       }
     }
     else if (ale.type == ANIMTYPE_MASKLAYER) {
@@ -2184,16 +2184,16 @@ static void mirror_action_keys(bAnimContext *ac, short mode)
     }
     else {
       FCurve *fcurve = static_cast<FCurve *>(ale.key_data);
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, false, false);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, false, false);
       ANIM_fcurve_keyframes_loop(&ked, fcurve, nullptr, edit_cb, BKE_fcurve_handles_recalc);
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve, true, false);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcurve, true, false);
     }
 
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -2204,7 +2204,7 @@ static wmOperatorStatus actkeys_mirror_exec(bContext *C, wmOperator *op)
   short mode;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2212,10 +2212,10 @@ static wmOperatorStatus actkeys_mirror_exec(bContext *C, wmOperator *op)
   mode = RNA_enum_get(op->ptr, "type");
 
   /* mirror keyframes */
-  mirror_action_keys(&ac, mode);
+  mirror_action_keys(ac, mode);
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }

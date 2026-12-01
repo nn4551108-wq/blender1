@@ -20,12 +20,12 @@ ViewLayerBuilderPipeline::ViewLayerBuilderPipeline(blender::Depsgraph *graph)
 
 void ViewLayerBuilderPipeline::build_nodes(DepsgraphNodeBuilder &node_builder)
 {
-  node_builder.build_view_layer(scene_, view_layer_, DEG_ID_LINKED_DIRECTLY);
+  node_builder.build_view_layer(*scene_, *view_layer_, DEG_ID_LINKED_DIRECTLY);
 }
 
 void ViewLayerBuilderPipeline::build_relations(DepsgraphRelationBuilder &relation_builder)
 {
-  relation_builder.build_view_layer(scene_, view_layer_, DEG_ID_LINKED_DIRECTLY);
+  relation_builder.build_view_layer(*scene_, *view_layer_, DEG_ID_LINKED_DIRECTLY);
 }
 
 }  // namespace blender::deg

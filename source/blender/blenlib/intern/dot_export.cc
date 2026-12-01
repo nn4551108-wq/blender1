@@ -38,16 +38,16 @@ Cluster &Graph::new_cluster(StringRef label)
 
 UndirectedEdge &UndirectedGraph::new_edge(NodePort a, NodePort b)
 {
-  UndirectedEdge *edge = new UndirectedEdge(a, b);
-  edges_.append(std::unique_ptr<UndirectedEdge>(edge));
-  return *edge;
+  UndirectedEdge &edge = *new UndirectedEdge(a, b);
+  edges_.append(std::unique_ptr<UndirectedEdge>(&edge));
+  return edge;
 }
 
 DirectedEdge &DirectedGraph::new_edge(NodePort from, NodePort to)
 {
-  DirectedEdge *edge = new DirectedEdge(from, to);
-  edges_.append(std::unique_ptr<DirectedEdge>(edge));
-  return *edge;
+  DirectedEdge &edge = *new DirectedEdge(from, to);
+  edges_.append(std::unique_ptr<DirectedEdge>(&edge));
+  return edge;
 }
 
 void Cluster::set_parent_cluster(Cluster *new_parent)
@@ -96,7 +96,7 @@ void Node::set_parent_cluster(Cluster *cluster)
 /** \name Utility Methods
  * \{ */
 
-void Graph::set_random_cluster_bgcolors()
+void Graph::set_random_cluster_bgcolors() const
 {
   for (Cluster *cluster : top_level_clusters_) {
     cluster->set_random_cluster_bgcolors();
@@ -117,7 +117,7 @@ void Cluster::set_random_cluster_bgcolors()
 
 bool Cluster::contains(Node &node) const
 {
-  Cluster *current = node.parent_cluster();
+  const Cluster *current = node.parent_cluster();
   while (current != nullptr) {
     if (current == this) {
       return true;
@@ -171,11 +171,11 @@ void Graph::export__declare_nodes_and_clusters(std::stringstream &ss) const
   attributes.export__as_bracket_list(ss);
   ss << "\n\n";
 
-  for (Node *node : top_level_nodes_) {
+  for (const Node *node : top_level_nodes_) {
     node->export__as_declaration(ss);
   }
 
-  for (Cluster *cluster : top_level_clusters_) {
+  for (const Cluster *cluster : top_level_clusters_) {
     cluster->export__declare_nodes_and_clusters(ss);
   }
 }
@@ -188,11 +188,11 @@ void Cluster::export__declare_nodes_and_clusters(std::stringstream &ss) const
   attributes.export__as_bracket_list(ss);
   ss << "\n\n";
 
-  for (Node *node : nodes_) {
+  for (const Node *node : nodes_) {
     node->export__as_declaration(ss);
   }
 
-  for (Cluster *cluster : children_) {
+  for (const Cluster *cluster : children_) {
     cluster->export__declare_nodes_and_clusters(ss);
   }
 

@@ -10,7 +10,7 @@
 
 namespace blender::fn {
 
-destruct_ptr<LocalUserData> UserData::get_local(LinearAllocator<> & /*allocator*/)
+destruct_ptr<LocalUserData> UserData::get_local(LinearAllocator<> & /*allocator*/) const
 {
   return {};
 }

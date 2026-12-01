@@ -20,12 +20,12 @@
 
 namespace blender {
 
-void filelist_readjob_main_assets_add_items(FileListReadJob *job_params,
-                                            bool * /*stop*/,
-                                            bool *do_update,
-                                            float * /*progress*/)
+void filelist_readjob_main_assets_add_items(FileListReadJob &job_params,
+                                            const bool & /*stop*/,
+                                            bool &do_update,
+                                            const float & /*progress*/)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  FileList *filelist = job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
 
   FileListInternEntry *entry;
   ListBaseT<FileListInternEntry> tmp_entries = {nullptr};
@@ -34,9 +34,9 @@ void filelist_readjob_main_assets_add_items(FileListReadJob *job_params,
 
   /* Make sure no IDs are added/removed/reallocated in the main thread while this is running in
    * parallel. */
-  BKE_main_lock(job_params->current_main);
+  BKE_main_lock(*job_params.current_main);
 
-  FOREACH_MAIN_ID_BEGIN (job_params->current_main, id_iter) {
+  FOREACH_MAIN_ID_BEGIN (job_params.current_main, id_iter) {
     if (!id_iter->asset_data || ID_IS_LINKED(id_iter)) {
       continue;
     }
@@ -50,22 +50,22 @@ void filelist_readjob_main_assets_add_items(FileListReadJob *job_params,
     entry->free_name = false;
     entry->typeflag |= FILE_TYPE_BLENDERLIB | FILE_TYPE_ASSET;
     entry->blentype = GS(id_iter->name);
-    entry->uid = filelist_uid_generate(filelist);
+    entry->uid = filelist_uid_generate(*filelist);
     entry->local_data.preview_image = BKE_asset_metadata_preview_get_from_id(id_iter->asset_data,
                                                                              id_iter);
     entry->local_data.id = id_iter;
-    if (job_params->load_asset_library) {
-      entry->asset = job_params->load_asset_library->add_local_id_asset(*id_iter);
+    if (job_params.load_asset_library) {
+      entry->asset = job_params.load_asset_library->add_local_id_asset(*id_iter);
     }
     entries_num++;
     BLI_addtail(&tmp_entries, entry);
   }
   FOREACH_MAIN_ID_END;
 
-  BKE_main_unlock(job_params->current_main);
+  BKE_main_unlock(*job_params.current_main);
 
   if (entries_num) {
-    *do_update = true;
+    do_update = true;
 
     BLI_movelisttolist(&filelist->filelist.entries, &tmp_entries);
     filelist->filelist.entries_num += entries_num;
@@ -73,30 +73,30 @@ void filelist_readjob_main_assets_add_items(FileListReadJob *job_params,
   }
 }
 
-static void filelist_readjob_main_assets(FileListReadJob *job_params,
-                                         bool *stop,
-                                         bool *do_update,
-                                         float *progress)
+static void filelist_readjob_main_assets(FileListReadJob &job_params,
+                                         const bool &stop,
+                                         bool &do_update,
+                                         float &progress)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
-  BLI_assert(filelist->filelist.entries.is_empty() &&
-             (filelist->filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
+  BLI_assert(filelist.filelist.entries.is_empty() &&
+             (filelist.filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
 
   filelist_readjob_load_asset_library_data(job_params, do_update);
 
   /* A valid, but empty file-list from now. */
-  filelist->filelist.entries_num = 0;
+  filelist.filelist.entries_num = 0;
 
   filelist_readjob_main_assets_add_items(job_params, stop, do_update, progress);
 }
 
-void filelist_set_readjob_current_file_asset_library(FileList *filelist)
+void filelist_set_readjob_current_file_asset_library(FileList &filelist)
 {
-  filelist->check_dir_fn = filelist_checkdir_return_always_valid;
-  filelist->read_job_fn = filelist_readjob_main_assets;
-  filelist->prepare_filter_fn = prepare_filter_asset_library;
-  filelist->filter_fn = is_filtered_main_assets;
-  filelist->tags |= FILELIST_TAGS_USES_MAIN_DATA | FILELIST_TAGS_NO_THREADS |
-                    FILELIST_TAGS_APPLY_FUZZY_SEARCH;
+  filelist.check_dir_fn = filelist_checkdir_return_always_valid;
+  filelist.read_job_fn = filelist_readjob_main_assets;
+  filelist.prepare_filter_fn = prepare_filter_asset_library;
+  filelist.filter_fn = is_filtered_main_assets;
+  filelist.tags |= FILELIST_TAGS_USES_MAIN_DATA | FILELIST_TAGS_NO_THREADS |
+                   FILELIST_TAGS_APPLY_FUZZY_SEARCH;
 }
 }  // namespace blender

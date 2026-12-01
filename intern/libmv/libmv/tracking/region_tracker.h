@@ -41,8 +41,8 @@ class RegionTracker {
                      const FloatImage& image2,
                      double x1,
                      double y1,
-                     double* x2,
-                     double* y2) const = 0;
+                     double& x2,
+                     double& y2) const = 0;
 };
 
 }  // namespace libmv

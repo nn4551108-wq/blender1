@@ -19,7 +19,7 @@ USDMetaballWriter::USDMetaballWriter(const USDExporterContext &ctx) : USDGeneric
 
 bool USDMetaballWriter::is_supported(const HierarchyContext *context) const
 {
-  Scene *scene = DEG_get_input_scene(usd_export_context_.depsgraph);
+  Scene &scene = *DEG_get_input_scene(usd_export_context_.depsgraph);
   return is_basis_ball(scene, context->object) && USDGenericMeshWriter::is_supported(context);
 }
 
@@ -32,24 +32,24 @@ bool USDMetaballWriter::check_is_animated(const HierarchyContext & /*context*/) 
 
 Mesh *USDMetaballWriter::get_export_mesh(Object *object_eval, bool &r_needsfree)
 {
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object_eval);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*object_eval);
   if (mesh_eval != nullptr) {
     /* Mesh_eval only exists when generative modifiers are in use. */
     r_needsfree = false;
     return mesh_eval;
   }
   r_needsfree = true;
-  return BKE_mesh_new_from_object(usd_export_context_.depsgraph, object_eval, false, false, true);
+  return BKE_mesh_new_from_object(usd_export_context_.depsgraph, *object_eval, false, false, true);
 }
 
-void USDMetaballWriter::free_export_mesh(Mesh *mesh)
+void USDMetaballWriter::free_export_mesh(Mesh *mesh) const
 {
   BKE_id_free(nullptr, mesh);
 }
 
-bool USDMetaballWriter::is_basis_ball(Scene *scene, Object *ob) const
+bool USDMetaballWriter::is_basis_ball(Scene &scene, Object *ob) const
 {
-  const Object *basis_ob = BKE_mball_basis_find(*usd_export_context_.bmain, scene, ob);
+  const Object *basis_ob = &BKE_mball_basis_find(*usd_export_context_.bmain, scene, ob);
   return ob == basis_ob;
 }
 

@@ -77,7 +77,7 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
     }
 
     /* Check embedded IDs (the animatable ones currently are only node trees). */
-    bNodeTree *node_tree = bke::node_tree_from_id(related_id);
+    bNodeTree *node_tree = bke::node_tree_from_id(*related_id);
     if (node_tree) {
       related_ids.append_non_duplicates(&node_tree->id);
     }
@@ -85,15 +85,15 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
     /* No action found on current ID, add related IDs to the ID Vector. */
     switch (GS(related_id->name)) {
       case ID_OB: {
-        Object *ob = reinterpret_cast<Object *>(related_id);
-        if (!ob->data) {
+        Object &ob = *reinterpret_cast<Object *>(related_id);
+        if (!ob.data) {
           break;
         }
-        ID *data = ob->data;
+        ID *data = ob.data;
         if (ID_REAL_USERS(data) == 1) {
           related_ids.append_non_duplicates(data);
         }
-        for (ParticleSystem &particle_system : ob->particlesystem) {
+        for (ParticleSystem &particle_system : ob.particlesystem) {
           if (!particle_system.part) {
             continue;
           }
@@ -107,10 +107,10 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
 
       case ID_KE: {
         /* Shape-keys. */
-        Key *key = reinterpret_cast<Key *>(related_id);
+        const Key &key = *reinterpret_cast<Key *>(related_id);
         /* Shape-keys are not embedded but there is currently no way to reuse them. */
         BLI_assert(ID_REAL_USERS(related_id) == 1);
-        related_ids.append_non_duplicates(key->from);
+        related_ids.append_non_duplicates(key.from);
         break;
       }
 
@@ -129,7 +129,7 @@ Vector<ID *> find_related_ids(Main &bmain, ID &id)
         FOREACH_MAIN_LISTBASE_ID_BEGIN (&bmain.objects, object_id) {
           ob = reinterpret_cast<Object *>(object_id);
           bool object_uses_particle_settings = false;
-          for (ParticleSystem &particle_system : ob->particlesystem) {
+          for (const ParticleSystem &particle_system : ob->particlesystem) {
             if (!particle_system.part) {
               continue;
             }
@@ -172,7 +172,7 @@ static bAction *find_related_action(Main &bmain, ID &id)
 {
   Vector<ID *> related_ids = find_related_ids(bmain, id);
 
-  for (ID *related_id : related_ids) {
+  for (const ID *related_id : related_ids) {
     Action *action = get_action(*related_id);
     if (action && BKE_id_is_editable(&bmain, &action->id)) {
       /* Returning the first action found means highest priority has the action closest in the
@@ -202,14 +202,13 @@ bAction *id_action_ensure(Main *bmain, ID *id)
       char actname[sizeof(id->name) - 2];
       if (id->flag & ID_FLAG_EMBEDDED_DATA) {
         /* When the ID is embedded, use the name of the owner ID for clarity. */
-        ID *owner_id = BKE_id_owner_get(id);
+        ID &owner_id = *BKE_id_owner_get(id);
         /* If the ID is embedded it should have an owner. */
-        BLI_assert(owner_id != nullptr);
-        SNPRINTF_UTF8(actname, DATA_("%sAction"), owner_id->name + 2);
+        SNPRINTF_UTF8(actname, DATA_("%sAction"), owner_id.name + 2);
       }
       else if (GS(id->name) == ID_KE) {
-        Key *key = reinterpret_cast<Key *>(id);
-        SNPRINTF_UTF8(actname, DATA_("%sAction"), key->from->name + 2);
+        const Key &key = *reinterpret_cast<Key *>(id);
+        SNPRINTF_UTF8(actname, DATA_("%sAction"), key.from->name + 2);
       }
       else {
         SNPRINTF_UTF8(actname, DATA_("%sAction"), id->name + 2);
@@ -268,15 +267,15 @@ void animdata_fcurve_delete(AnimData *adt, FCurve *fcu)
   BKE_fcurve_free(fcu);
 }
 
-bool animdata_remove_empty_action(AnimData *adt)
+bool animdata_remove_empty_action(AnimData &adt)
 {
-  if (adt->action != nullptr) {
-    bAction *act = adt->action;
-    DEG_id_tag_update(&act->id, ID_RECALC_ANIMATION_NO_FLUSH);
-    Action &action = act->wrap();
-    if (action.is_empty() && (adt->flag & ADT_NLA_EDIT_ON) == 0) {
-      id_us_min(&act->id);
-      adt->action = nullptr;
+  if (adt.action != nullptr) {
+    bAction &act = *adt.action;
+    DEG_id_tag_update(&act.id, ID_RECALC_ANIMATION_NO_FLUSH);
+    const Action &action = act.wrap();
+    if (action.is_empty() && (adt.flag & ADT_NLA_EDIT_ON) == 0) {
+      id_us_min(&act.id);
+      adt.action = nullptr;
       return true;
     }
   }
@@ -310,10 +309,10 @@ const FCurve *fcurve_find_by_rna_path(const AnimData &adt,
   /* Iterate the layers top-down, as higher-up animation overrides (or at least can override)
    * lower-down animation. */
   for (int layer_idx = action.layer_array_num - 1; layer_idx >= 0; layer_idx--) {
-    const Layer *layer = action.layer(layer_idx);
+    const Layer &layer = action.layer(layer_idx);
 
     /* TODO: refactor this into something nicer once we have different strip types. */
-    for (const Strip *strip : layer->strips()) {
+    for (const Strip *strip : layer.strips()) {
       switch (strip->type()) {
         case Strip::Type::Keyframe: {
           const StripKeyframeData &strip_data = strip->data<StripKeyframeData>(action);

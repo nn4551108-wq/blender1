@@ -46,20 +46,20 @@ ImBuf *imb_load_dpx(const uchar *mem,
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_dpx(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_dpx(const ImBuf &ibuf, ImBufFlags flags)
 {
   int bits_per_sample = 8;
-  if (ibuf->foptions.flag & CINEON_10BIT) {
+  if (ibuf.foptions.flag & CINEON_10BIT) {
     bits_per_sample = 10;
   }
-  else if (ibuf->foptions.flag & CINEON_12BIT) {
+  else if (ibuf.foptions.flag & CINEON_12BIT) {
     bits_per_sample = 12;
   }
-  else if (ibuf->foptions.flag & CINEON_16BIT) {
+  else if (ibuf.foptions.flag & CINEON_16BIT) {
     bits_per_sample = 16;
   }
 
-  const int file_channels = ibuf->color_mode_channels_get();
+  const int file_channels = ibuf.color_mode_channels_get();
   const TypeDesc data_format = bits_per_sample == 8 ? TypeDesc::UINT8 : TypeDesc::UINT16;
 
   WriteContext ctx = imb_create_write_context("dpx", ibuf, flags);
@@ -73,7 +73,7 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_dpx(ImBuf *ibuf, ImBufFl
   file_spec.attribute("dpx:LowData", 0);
   file_spec.attribute("dpx:LowQuantity", 0.0f);
 
-  if (ibuf->foptions.flag & CINEON_LOG) {
+  if (ibuf.foptions.flag & CINEON_LOG) {
     /* VERIFY: This matches previous code but seems odd. Needs a comment if confirmed. */
     file_spec.attribute("dpx:Transfer", "Printing density");
     file_spec.attribute("dpx:HighQuantity", 2.048f);
@@ -92,13 +92,13 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_dpx(ImBuf *ibuf, ImBufFl
   return {ctx, file_spec};
 }
 
-bool imb_save_dpx(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_dpx(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_dpx(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_dpx(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_dpx(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_dpx(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

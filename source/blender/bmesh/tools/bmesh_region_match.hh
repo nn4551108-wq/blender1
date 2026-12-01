@@ -20,9 +20,9 @@ namespace blender {
  * \param faces_region: A single, contiguous face-region.
  * \return A list of matching null-terminated face-region arrays.
  */
-int BM_mesh_region_match(BMesh *bm,
+int BM_mesh_region_match(BMesh &bm,
                          BMFace **faces_region,
                          uint faces_region_len,
-                         ListBaseT<LinkData> *r_face_regions);
+                         ListBaseT<LinkData> &r_face_regions);
 
 }  // namespace blender

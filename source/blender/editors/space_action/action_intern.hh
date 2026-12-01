@@ -36,19 +36,19 @@ void action_buttons_register(ARegionType *art);
 /**
  * Left hand part.
  */
-void draw_channel_names(bContext *C,
-                        bAnimContext *ac,
-                        ARegion *region,
+void draw_channel_names(const bContext &C,
+                        bAnimContext &ac,
+                        ARegion &region,
                         const ListBaseT<bAnimListElem> &anim_data);
 /**
  * Draw keyframes in each channel.
  */
-void draw_channel_strips(bAnimContext *ac,
-                         SpaceAction *saction,
-                         ARegion *region,
-                         ListBaseT<bAnimListElem> *anim_data);
+void draw_channel_strips(bAnimContext &ac,
+                         SpaceAction &saction,
+                         const ARegion &region,
+                         ListBaseT<bAnimListElem> &anim_data);
 
-void timeline_draw_cache(const SpaceAction *saction, const Object *ob, const Scene *scene);
+void timeline_draw_cache(const SpaceAction &saction, const Object *ob, const Scene &scene);
 
 /* ***************************************** */
 /* `action_select.cc` */
@@ -144,6 +144,6 @@ enum eActKeys_Mirror_Mode {
 /* `action_ops.cc` */
 
 void action_operatortypes();
-void action_keymap(wmKeyConfig *keyconf);
+void action_keymap(wmKeyConfig &keyconf);
 
 }  // namespace blender

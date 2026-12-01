@@ -73,7 +73,7 @@ bool BlenderObjectCulling::test(const Scene &scene,
   float3 bb[8];
   std::array<blender::float3, 8> boundbox;
   if (const std::optional<blender::Bounds<blender::float3>> bounds =
-          BKE_object_boundbox_eval_cached_get(&b_ob))
+          BKE_object_boundbox_eval_cached_get(b_ob))
   {
     boundbox = blender::bounds::corners(*bounds);
   }

@@ -116,7 +116,7 @@ class BuilderStack {
     return stack_.is_empty();
   }
 
-  void print_backtrace(std::ostream &stream);
+  void print_backtrace(std::ostream &stream) const;
 
   template<class... Args> ScopedEntry trace(const Args &...args)
   {

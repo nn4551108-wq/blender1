@@ -23,7 +23,7 @@ namespace blender {
 
 void PixelBitmapDrawer::init_vertex_attributes()
 {
-  GPUVertFormat *vert_format = immVertexFormat();
+  GPUVertFormat &vert_format = immVertexFormat();
   this->pos = GPU_vertformat_attr_add(vert_format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   this->texco = GPU_vertformat_attr_add(vert_format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
 }
@@ -51,7 +51,7 @@ void PixelBitmapDrawer::draw(const float x,
                              const void *rect,
                              const float scale_x,
                              const float scale_y,
-                             const float color[4])
+                             const float color[4]) const
 {
   const float draw_width = img_w * scale_x;
   const float draw_height = img_h * scale_y;
@@ -76,21 +76,21 @@ void PixelBitmapDrawer::draw(const float x,
                                    gpu::TextureFormat::SFLOAT_16_16_16,
                                    gpu::TextureFormat::SFLOAT_16);
   eGPUDataFormat gpu_data_format = use_float_data ? GPU_DATA_FLOAT : GPU_DATA_UBYTE;
-  GPU_texture_update(tex, gpu_data_format, rect);
+  GPU_texture_update(*tex, gpu_data_format, rect);
 
   GPU_texture_filter_mode(tex, use_filter);
   if (use_mipmap) {
     GPU_texture_update_mipmap_chain(tex);
     GPU_texture_mipmap_mode(tex, true, true);
   }
-  GPU_texture_extend_mode(tex, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*tex, GPU_SAMPLER_EXTEND_MODE_EXTEND);
 
   GPU_texture_bind(tex, 0);
 
   /* NOTE: Shader could be null for GLSL OCIO drawing, it is fine, since
    * it does not need color. */
   static const float white[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  if (this->shader != nullptr && GPU_shader_get_uniform(this->shader, "color") != -1) {
+  if (this->shader != nullptr && GPU_shader_get_uniform(*this->shader, "color") != -1) {
     immUniformColor4fv((color) ? color : white);
   }
 
@@ -118,7 +118,7 @@ void PixelBitmapDrawer::draw(const float x,
   GPU_texture_free(tex);
 }
 
-void ED_draw_imbuf(const ImBuf *ibuf,
+void ED_draw_imbuf(const ImBuf &ibuf,
                    float x,
                    float y,
                    bool use_filter,
@@ -130,32 +130,32 @@ void ED_draw_imbuf(const ImBuf *ibuf,
   using namespace blender::gpu;
 
   /* Early out */
-  if (ibuf->byte_data() == nullptr && ibuf->float_data() == nullptr) {
+  if (ibuf.byte_data() == nullptr && ibuf.float_data() == nullptr) {
     return;
   }
 
   PixelBitmapDrawer drawer;
 
-  const ColorSpace *colorspace = ibuf->float_data() ? ibuf->float_buffer.colorspace :
-                                                      ibuf->byte_buffer.colorspace;
-  const bool predivide = ibuf->float_data() != nullptr;
+  const ColorSpace *colorspace = ibuf.float_data() ? ibuf.float_buffer.colorspace :
+                                                     ibuf.byte_buffer.colorspace;
+  const bool predivide = ibuf.float_data() != nullptr;
   if (!IMB_colormanagement_setup_glsl_draw_from_space(
-          view_settings, display_settings, colorspace, ibuf->dither, predivide, false))
+          view_settings, *display_settings, colorspace, ibuf.dither, predivide, false))
   {
     return;
   }
 
   const void *texture_data = nullptr;
   TextureFormat format = TextureFormat::Invalid;
-  if (ibuf->float_data()) {
-    texture_data = ibuf->float_data();
-    if (ibuf->channels == 1) {
+  if (ibuf.float_data()) {
+    texture_data = ibuf.float_data();
+    if (ibuf.channels == 1) {
       format = TextureFormat::SFLOAT_16;
     }
-    else if (ibuf->channels == 3) {
+    else if (ibuf.channels == 3) {
       format = TextureFormat::SFLOAT_16_16_16;
     }
-    else if (ibuf->channels == 4) {
+    else if (ibuf.channels == 4) {
       format = TextureFormat::SFLOAT_16_16_16_16;
     }
     else {
@@ -163,19 +163,19 @@ void ED_draw_imbuf(const ImBuf *ibuf,
     }
   }
   else {
-    texture_data = ibuf->byte_data();
+    texture_data = ibuf.byte_data();
     format = TextureFormat::UNORM_8_8_8_8;
   }
 
   if (format != TextureFormat::Invalid) {
-    drawer.draw(x, y, ibuf->x, ibuf->y, format, use_filter, texture_data, zoom_x, zoom_y, nullptr);
+    drawer.draw(x, y, ibuf.x, ibuf.y, format, use_filter, texture_data, zoom_x, zoom_y, nullptr);
   }
 
   IMB_colormanagement_finish_glsl_draw();
 }
 
-void ED_draw_imbuf_ctx(const bContext *C,
-                       const ImBuf *ibuf,
+void ED_draw_imbuf_ctx(const bContext &C,
+                       const ImBuf &ibuf,
                        float x,
                        float y,
                        bool use_filter,
@@ -188,40 +188,40 @@ void ED_draw_imbuf_ctx(const bContext *C,
   ED_draw_imbuf(ibuf, x, y, use_filter, view_settings, display_settings, zoom_x, zoom_y);
 }
 
-void immDrawBorderCorners(uint pos, const rcti *border, float zoomx, float zoomy)
+void immDrawBorderCorners(uint pos, const rcti &border, float zoomx, float zoomy)
 {
   float delta_x = 4.0f * UI_SCALE_FAC / zoomx;
   float delta_y = 4.0f * UI_SCALE_FAC / zoomy;
 
-  delta_x = min_ff(delta_x, border->xmax - border->xmin);
-  delta_y = min_ff(delta_y, border->ymax - border->ymin);
+  delta_x = min_ff(delta_x, border.xmax - border.xmin);
+  delta_y = min_ff(delta_y, border.ymax - border.ymin);
 
   /* left bottom corner */
   immBegin(GPU_PRIM_LINE_STRIP, 3);
-  immVertex2f(pos, border->xmin, border->ymin + delta_y);
-  immVertex2f(pos, border->xmin, border->ymin);
-  immVertex2f(pos, border->xmin + delta_x, border->ymin);
+  immVertex2f(pos, border.xmin, border.ymin + delta_y);
+  immVertex2f(pos, border.xmin, border.ymin);
+  immVertex2f(pos, border.xmin + delta_x, border.ymin);
   immEnd();
 
   /* left top corner */
   immBegin(GPU_PRIM_LINE_STRIP, 3);
-  immVertex2f(pos, border->xmin, border->ymax - delta_y);
-  immVertex2f(pos, border->xmin, border->ymax);
-  immVertex2f(pos, border->xmin + delta_x, border->ymax);
+  immVertex2f(pos, border.xmin, border.ymax - delta_y);
+  immVertex2f(pos, border.xmin, border.ymax);
+  immVertex2f(pos, border.xmin + delta_x, border.ymax);
   immEnd();
 
   /* right bottom corner */
   immBegin(GPU_PRIM_LINE_STRIP, 3);
-  immVertex2f(pos, border->xmax - delta_x, border->ymin);
-  immVertex2f(pos, border->xmax, border->ymin);
-  immVertex2f(pos, border->xmax, border->ymin + delta_y);
+  immVertex2f(pos, border.xmax - delta_x, border.ymin);
+  immVertex2f(pos, border.xmax, border.ymin);
+  immVertex2f(pos, border.xmax, border.ymin + delta_y);
   immEnd();
 
   /* right top corner */
   immBegin(GPU_PRIM_LINE_STRIP, 3);
-  immVertex2f(pos, border->xmax - delta_x, border->ymax);
-  immVertex2f(pos, border->xmax, border->ymax);
-  immVertex2f(pos, border->xmax, border->ymax - delta_y);
+  immVertex2f(pos, border.xmax - delta_x, border.ymax);
+  immVertex2f(pos, border.xmax, border.ymax);
+  immVertex2f(pos, border.xmax, border.ymax - delta_y);
   immEnd();
 }
 

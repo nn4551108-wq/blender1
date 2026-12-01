@@ -82,9 +82,9 @@ TEST_F(ColorManagementConfigSwitchTest, colorspace_pointers_survive_switch)
   Vector<TrackedBuffer> buffers;
   for (const int float_role : {COLOR_ROLE_SCENE_LINEAR, COLOR_ROLE_DATA}) {
     ImBuf *ibuf = IMB_allocImBuf(4, 4, ImBufFlags::ByteData | ImBufFlags::FloatData);
-    IMB_colormanagement_assign_byte_colorspace(ibuf, byte_role);
+    IMB_colormanagement_assign_byte_colorspace(*ibuf, byte_role);
     IMB_colormanagement_assign_float_colorspace(
-        ibuf, IMB_colormanagement_role_colorspace_name_get(float_role));
+        *ibuf, IMB_colormanagement_role_colorspace_name_get(float_role));
 
     ASSERT_NE(ibuf->byte_buffer.colorspace, nullptr);
     ASSERT_NE(ibuf->float_buffer.colorspace, nullptr);
@@ -174,9 +174,9 @@ TEST_F(ColorManagementConfigSwitchTest, removed_colorspace_is_retained)
   ASSERT_TRUE(IMB_colormanagement_switch_config(extra_config.c_str()));
   ASSERT_NE(IMB_colormanagement_space_get_named(extra_colorspace_name), nullptr);
 
-  ImBuf *ibuf = IMB_allocImBuf(4, 4, ImBufFlags::FloatData);
+  ImBuf &ibuf = *IMB_allocImBuf(4, 4, ImBufFlags::FloatData);
   IMB_colormanagement_assign_float_colorspace(ibuf, extra_colorspace_name);
-  const ColorSpace *colorspace = ibuf->float_buffer.colorspace;
+  const ColorSpace *colorspace = ibuf.float_buffer.colorspace;
   ASSERT_NE(colorspace, nullptr);
 
   float expected_pixel[3] = {0.5f, 0.25f, 0.125f};
@@ -189,14 +189,14 @@ TEST_F(ColorManagementConfigSwitchTest, removed_colorspace_is_retained)
    *   does not exist in the blender config. */
   ASSERT_TRUE(IMB_colormanagement_switch_config(config.c_str()));
 
-  EXPECT_EQ(ibuf->float_buffer.colorspace, colorspace);
+  EXPECT_EQ(ibuf.float_buffer.colorspace, colorspace);
   EXPECT_EQ(IMB_colormanagement_space_get_named(extra_colorspace_name), nullptr);
 
   float pixel[3] = {0.5f, 0.25f, 0.125f};
   IMB_colormanagement_colorspace_to_scene_linear_v3(pixel, colorspace);
   EXPECT_V3_NEAR(pixel, expected_pixel, 1e-6f);
 
-  IMB_freeImBuf(ibuf);
+  IMB_freeImBuf(&ibuf);
 }
 
 TEST_F(ColorManagementConfigSwitchTest, active_inactive_color_spaces_by_index)
@@ -219,7 +219,7 @@ class ColorManagementInteropIDTest : public ColorManagementConfigSwitchTest {
 
   void SetUp() override
   {
-    bmain_ = BKE_main_new();
+    bmain_ = &BKE_main_new();
   }
 
   void TearDown() override
@@ -231,8 +231,8 @@ class ColorManagementInteropIDTest : public ColorManagementConfigSwitchTest {
 
 TEST_F(ColorManagementInteropIDTest, stored_color_spaces_resolve_by_interop_id)
 {
-  Image *image = BKE_id_new<Image>(bmain_, "image");
-  ColorManagedColorspaceSettings &settings = image->colorspace_settings;
+  Image &image = *BKE_id_new<Image>(bmain_, "image");
+  ColorManagedColorspaceSettings &settings = image.colorspace_settings;
 
   /* Resolve as if reading a file storing name and interop_id. */
   auto resolve = [&](const char *name, const char *interop_id) -> std::string {
@@ -243,12 +243,12 @@ TEST_F(ColorManagementInteropIDTest, stored_color_spaces_resolve_by_interop_id)
   };
 
   /* Set along with the name, except for roles. */
-  IMB_colormanagement_colorspace_settings_set(&settings, "Non-Color");
+  IMB_colormanagement_colorspace_settings_set(settings, "Non-Color");
   EXPECT_STREQ(settings.interop_id, "data");
-  IMB_colormanagement_colorspace_settings_set(&settings, "scene_linear");
+  IMB_colormanagement_colorspace_settings_set(settings, "scene_linear");
   EXPECT_STREQ(settings.interop_id, "");
   /* Color spaces with non-primary interop IDs don't store it. */
-  IMB_colormanagement_colorspace_settings_set(&settings, "Filmic sRGB");
+  IMB_colormanagement_colorspace_settings_set(settings, "Filmic sRGB");
   EXPECT_STREQ(settings.interop_id, "");
 
   /* The interop ID takes precedence name. */
@@ -267,8 +267,8 @@ TEST_F(ColorManagementInteropIDTest, stored_color_spaces_resolve_by_interop_id)
 
   /* Names set in the same config resolve to themselves. */
   for (const char *name : {"Filmic sRGB", "AgX Base sRGB", "sRGB", "Non-Color"}) {
-    IMB_colormanagement_colorspace_settings_set(&settings, "Linear Rec.709");
-    IMB_colormanagement_colorspace_settings_set(&settings, name);
+    IMB_colormanagement_colorspace_settings_set(settings, "Linear Rec.709");
+    IMB_colormanagement_colorspace_settings_set(settings, name);
     const std::string interop_id = settings.interop_id;
     EXPECT_EQ(resolve(name, interop_id.c_str()), name);
   }
@@ -333,7 +333,7 @@ class ColorManagementProjectConfigTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain_ = BKE_main_new();
+    bmain_ = &BKE_main_new();
     BKE_blender_project_init("test", BKE_tempdir_session());
 
     colormanage_environment_setup_for_test(std::nullopt, std::nullopt);
@@ -348,7 +348,7 @@ class ColorManagementProjectConfigTest : public bke::BlenderGTestBase {
   }
 
   /* Switch to the config at #path, a file path or `ocio://` URI. */
-  bool switch_to_project_config(const StringRef path)
+  bool switch_to_project_config(const StringRef path) const
   {
     BKE_blender_project_write_callback(
         bmain_, [&](bke::BlenderProject *project) { project->set_ocio_config_path(path); });
@@ -357,7 +357,7 @@ class ColorManagementProjectConfigTest : public bke::BlenderGTestBase {
   }
 
   /* Switch back to the blender config, by leaving the project. */
-  bool switch_to_blender_config()
+  bool switch_to_blender_config() const
   {
     BKE_blender_project_clear();
     return colormanage_config_reload(bmain_) &&

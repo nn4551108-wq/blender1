@@ -103,12 +103,12 @@ bool duplicate_fcurve_keys(FCurve *fcu)
 /** \name Various Tools
  * \{ */
 
-void clean_fcurve(bAnimListElem *ale,
+void clean_fcurve(bAnimListElem &ale,
                   float thresh,
                   bool cleardefault,
                   const bool only_selected_keys)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->key_data);
+  FCurve *fcu = static_cast<FCurve *>(ale.key_data);
   BezTriple *old_bezts, *bezt, *beztn;
   BezTriple *lastb;
   int totCount, i;
@@ -128,7 +128,7 @@ void clean_fcurve(bAnimListElem *ale,
 
   /* now insert first keyframe, as it should be ok */
   bezt = old_bezts;
-  animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+  animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
   if (!(bezt->f2 & SELECT)) {
     lastb = fcu->bezt;
     lastb->f1 = lastb->f2 = lastb->f3 = eBezTriple_Flag{};
@@ -160,7 +160,7 @@ void clean_fcurve(bAnimListElem *ale,
     cur[1] = bezt->vec[1][1];
 
     if (only_selected_keys && !(bezt->f2 & SELECT)) {
-      animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+      animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
       lastb = (fcu->bezt + (fcu->totvert - 1));
       lastb->f1 = lastb->f2 = lastb->f3 = eBezTriple_Flag{};
       continue;
@@ -177,7 +177,7 @@ void clean_fcurve(bAnimListElem *ale,
         if (cur[1] > next[1]) {
           if (IS_EQT(cur[1], prev[1], thresh) == 0) {
             /* add new keyframe */
-            animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+            animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
           }
         }
       }
@@ -185,7 +185,7 @@ void clean_fcurve(bAnimListElem *ale,
         /* only add if values are a considerable distance apart */
         if (IS_EQT(cur[1], prev[1], thresh) == 0) {
           /* add new keyframe */
-          animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+          animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
         }
       }
     }
@@ -195,18 +195,18 @@ void clean_fcurve(bAnimListElem *ale,
         /* does current have same value as previous and next? */
         if (IS_EQT(cur[1], prev[1], thresh) == 0) {
           /* add new keyframe */
-          animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+          animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
         }
         else if (IS_EQT(cur[1], next[1], thresh) == 0) {
           /* add new keyframe */
-          animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+          animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
         }
       }
       else {
         /* add if value doesn't equal that of previous */
         if (IS_EQT(cur[1], prev[1], thresh) == 0) {
           /* add new keyframe */
-          animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+          animrig::insert_bezt_fcurve(*fcu, bezt, eInsertKeyFlags{});
         }
       }
     }
@@ -223,12 +223,12 @@ void clean_fcurve(bAnimListElem *ale,
     float default_value = 0.0f;
     PointerRNA ptr;
     PropertyRNA *prop;
-    PointerRNA id_ptr = RNA_id_pointer_create(ale->id);
+    PointerRNA id_ptr = RNA_id_pointer_create(ale.id);
 
     /* get property to read from, and get value as appropriate */
-    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
-      if (RNA_property_type(prop) == PROP_FLOAT) {
-        default_value = RNA_property_float_get_default_index(&ptr, prop, fcu->array_index);
+    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), ptr, &prop)) {
+      if (RNA_property_type(*prop) == PROP_FLOAT) {
+        default_value = RNA_property_float_get_default_index(ptr, *prop, fcu->array_index);
       }
     }
 
@@ -236,10 +236,10 @@ void clean_fcurve(bAnimListElem *ale,
       BKE_fcurve_delete_keys_all(*fcu);
 
       /* check if curve is really unused and if it is, return signal for deletion */
-      if (BKE_fcurve_is_empty(fcu)) {
-        AnimData *adt = ale->adt;
+      if (BKE_fcurve_is_empty(*fcu)) {
+        AnimData *adt = ale.adt;
         animrig::animdata_fcurve_delete(adt, fcu);
-        ale->key_data = nullptr;
+        ale.key_data = nullptr;
       }
     }
   }
@@ -252,26 +252,26 @@ void clean_fcurve(bAnimListElem *ale,
  * \param r_segment_len: returns the number of curve points in the segment.
  * \return whether such a segment was found or not.
  */
-static bool find_fcurve_segment(FCurve *fcu,
+static bool find_fcurve_segment(const FCurve &fcu,
                                 const int start_index,
-                                int *r_segment_start_idx,
-                                int *r_segment_len)
+                                int &r_segment_start_idx,
+                                int &r_segment_len)
 {
-  *r_segment_start_idx = 0;
-  *r_segment_len = 0;
+  r_segment_start_idx = 0;
+  r_segment_len = 0;
 
   bool in_segment = false;
 
-  for (int i = start_index; i < fcu->totvert; i++) {
-    const bool point_is_selected = fcu->bezt[i].f2 & SELECT;
-    const bool point_is_ignored = fcu->bezt[i].f2 & BEZT_FLAG_IGNORE_TAG;
+  for (int i = start_index; i < fcu.totvert; i++) {
+    const bool point_is_selected = fcu.bezt[i].f2 & SELECT;
+    const bool point_is_ignored = fcu.bezt[i].f2 & BEZT_FLAG_IGNORE_TAG;
 
     if (point_is_selected && !point_is_ignored) {
       if (!in_segment) {
-        *r_segment_start_idx = i;
+        r_segment_start_idx = i;
         in_segment = true;
       }
-      (*r_segment_len)++;
+      (r_segment_len)++;
     }
     else if (in_segment) {
       /* If the curve point is not selected then we have reached the end of the selected curve
@@ -285,12 +285,12 @@ static bool find_fcurve_segment(FCurve *fcu,
   return in_segment;
 }
 
-ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu)
+ListBaseT<FCurveSegment> find_fcurve_segments(const FCurve &fcu)
 {
   ListBaseT<FCurveSegment> segments = {nullptr, nullptr};
 
   /* Ignore baked curves. */
-  if (!fcu->bezt) {
+  if (!fcu.bezt) {
     return segments;
   }
 
@@ -298,7 +298,7 @@ ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu)
   int segment_len = 0;
   int current_index = 0;
 
-  while (find_fcurve_segment(fcu, current_index, &segment_start_idx, &segment_len)) {
+  while (find_fcurve_segment(fcu, current_index, segment_start_idx, segment_len)) {
     FCurveSegment *segment;
     segment = MEM_new_zeroed<FCurveSegment>("FCurveSegment");
     segment->start_index = segment_start_idx;
@@ -309,58 +309,60 @@ ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu)
   return segments;
 }
 
-static const BezTriple *fcurve_segment_start_get(FCurve *fcu, int index)
+static const BezTriple &fcurve_segment_start_get(const FCurve &fcu, int index)
 {
-  const BezTriple *start_bezt = index - 1 >= 0 ? &fcu->bezt[index - 1] : &fcu->bezt[index];
+  const BezTriple &start_bezt = *(index - 1 >= 0 ? &fcu.bezt[index - 1] : &fcu.bezt[index]);
   return start_bezt;
 }
 
-static const BezTriple *fcurve_segment_end_get(FCurve *fcu, int index)
+static const BezTriple &fcurve_segment_end_get(const FCurve &fcu, int index)
 {
-  const BezTriple *end_bezt = index < fcu->totvert ? &fcu->bezt[index] : &fcu->bezt[index - 1];
+  const BezTriple &end_bezt = *(index < fcu.totvert ? &fcu.bezt[index] : &fcu.bezt[index - 1]);
   return end_bezt;
 }
 
 /* ---------------- */
 
-void blend_to_neighbor_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void blend_to_neighbor_fcurve_segment(FCurve &fcu,
+                                      const FCurveSegment &segment,
+                                      const float factor)
 {
   const BezTriple *target_bezt;
   /* Find which key to blend towards. */
   if (factor < 0) {
-    target_bezt = fcurve_segment_start_get(fcu, segment->start_index);
+    target_bezt = &fcurve_segment_start_get(fcu, segment.start_index);
   }
   else {
-    target_bezt = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+    target_bezt = &fcurve_segment_end_get(fcu, segment.start_index + segment.length);
   }
   const float lerp_factor = fabs(factor);
   /* Blend each key individually. */
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(target_bezt->vec[1][1], fcu->bezt[i].vec[1][1], lerp_factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    const float key_y_value = interpf(target_bezt->vec[1][1], fcu.bezt[i].vec[1][1], lerp_factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-float get_default_rna_value(const FCurve *fcu, PropertyRNA *prop, PointerRNA *ptr)
+float get_default_rna_value(const FCurve &fcu, PropertyRNA &prop, PointerRNA &ptr)
 {
-  const int len = RNA_property_array_length(ptr, prop);
+  const int len = RNA_property_array_length(&ptr, prop);
 
   float default_value = 0;
   /* Find the default value of that property. */
   switch (RNA_property_type(prop)) {
     case PROP_BOOLEAN:
       if (len) {
-        default_value = float(RNA_property_boolean_get_default_index(ptr, prop, fcu->array_index));
+        default_value = float(RNA_property_boolean_get_default_index(ptr, prop, fcu.array_index));
       }
       else {
-        default_value = float(RNA_property_boolean_get_default(ptr, prop));
+        default_value = float(RNA_property_boolean_get_default(&ptr, prop));
       }
       break;
     case PROP_INT:
       if (len) {
-        default_value = RNA_property_int_get_default_index(ptr, prop, fcu->array_index);
+        default_value = RNA_property_int_get_default_index(ptr, prop, fcu.array_index);
       }
       else {
         default_value = RNA_property_int_get_default(ptr, prop);
@@ -368,7 +370,7 @@ float get_default_rna_value(const FCurve *fcu, PropertyRNA *prop, PointerRNA *pt
       break;
     case PROP_FLOAT:
       if (len) {
-        default_value = RNA_property_float_get_default_index(ptr, prop, fcu->array_index);
+        default_value = RNA_property_float_get_default_index(ptr, prop, fcu.array_index);
       }
       else {
         default_value = RNA_property_float_get_default(ptr, prop);
@@ -381,44 +383,44 @@ float get_default_rna_value(const FCurve *fcu, PropertyRNA *prop, PointerRNA *pt
   return default_value;
 }
 
-void blend_to_default_fcurve(PointerRNA *id_ptr, FCurve *fcu, const float factor)
+void blend_to_default_fcurve(const PointerRNA *id_ptr, FCurve &fcu, const float factor)
 {
   PointerRNA ptr;
   PropertyRNA *prop;
 
   /* Check if path is valid. */
-  if (!RNA_path_resolve_property(id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+  if (!RNA_path_resolve_property(id_ptr, fcu.rna_path_parsed(), ptr, &prop)) {
     return;
   }
 
-  const float default_value = get_default_rna_value(fcu, prop, &ptr);
+  const float default_value = get_default_rna_value(fcu, *prop, ptr);
 
   /* Blend selected keys to default. */
-  for (int i = 0; i < fcu->totvert; i++) {
-    if (!(fcu->bezt[i].f2 & SELECT)) {
+  for (int i = 0; i < fcu.totvert; i++) {
+    if (!(fcu.bezt[i].f2 & SELECT)) {
       continue;
     }
-    const float key_y_value = interpf(default_value, fcu->bezt[i].vec[1][1], factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    const float key_y_value = interpf(default_value, fcu.bezt[i].vec[1][1], factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-void scale_average_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void scale_average_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
   float y = 0;
 
   /* Find first the average of the y values to then use it in the final calculation. */
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    y += fcu->bezt[i].vec[1][1];
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    y += fcu.bezt[i].vec[1][1];
   }
 
-  const float y_average = y / segment->length;
+  const float y_average = y / segment.length;
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(y_average, fcu->bezt[i].vec[1][1], 1 - factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    const float key_y_value = interpf(y_average, fcu.bezt[i].vec[1][1], 1 - factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
@@ -429,55 +431,55 @@ struct ButterworthCoefficients {
   int filter_order;
 };
 
-ButterworthCoefficients *ED_anim_allocate_butterworth_coefficients(const int filter_order)
+ButterworthCoefficients &ED_anim_allocate_butterworth_coefficients(const int filter_order)
 {
-  ButterworthCoefficients *bw_coeff = MEM_new_zeroed<ButterworthCoefficients>(
+  ButterworthCoefficients &bw_coeff = *MEM_new_zeroed<ButterworthCoefficients>(
       "Butterworth Coefficients");
-  bw_coeff->filter_order = filter_order;
-  bw_coeff->d1 = MEM_new_array_zeroed<double>(filter_order, "coeff filtered");
-  bw_coeff->d2 = MEM_new_array_zeroed<double>(filter_order, "coeff samples");
-  bw_coeff->A = MEM_new_array_zeroed<double>(filter_order, "Butterworth A");
+  bw_coeff.filter_order = filter_order;
+  bw_coeff.d1 = MEM_new_array_zeroed<double>(filter_order, "coeff filtered");
+  bw_coeff.d2 = MEM_new_array_zeroed<double>(filter_order, "coeff samples");
+  bw_coeff.A = MEM_new_array_zeroed<double>(filter_order, "Butterworth A");
   return bw_coeff;
 }
 
-void ED_anim_free_butterworth_coefficients(ButterworthCoefficients *bw_coeff)
+void ED_anim_free_butterworth_coefficients(const ButterworthCoefficients &bw_coeff)
 {
-  MEM_delete(bw_coeff->d1);
-  MEM_delete(bw_coeff->d2);
-  MEM_delete(bw_coeff->A);
-  MEM_delete(bw_coeff);
+  MEM_delete(bw_coeff.d1);
+  MEM_delete(bw_coeff.d2);
+  MEM_delete(bw_coeff.A);
+  MEM_delete(&bw_coeff);
 }
 
 void ED_anim_calculate_butterworth_coefficients(const float cutoff_frequency,
                                                 const float sampling_frequency,
-                                                ButterworthCoefficients *bw_coeff)
+                                                ButterworthCoefficients &bw_coeff)
 {
   double s = double(sampling_frequency);
   const double a = tan(M_PI * cutoff_frequency / s);
   const double a2 = a * a;
   double r;
-  for (int i = 0; i < bw_coeff->filter_order; ++i) {
-    r = sin(M_PI * (2.0 * i + 1.0) / (4.0 * bw_coeff->filter_order));
+  for (int i = 0; i < bw_coeff.filter_order; ++i) {
+    r = sin(M_PI * (2.0 * i + 1.0) / (4.0 * bw_coeff.filter_order));
     s = a2 + 2.0 * a * r + 1.0;
-    bw_coeff->A[i] = a2 / s;
-    bw_coeff->d1[i] = 2.0 * (1 - a2) / s;
-    bw_coeff->d2[i] = -(a2 - 2.0 * a * r + 1.0) / s;
+    bw_coeff.A[i] = a2 / s;
+    bw_coeff.d1[i] = 2.0 * (1 - a2) / s;
+    bw_coeff.d2[i] = -(a2 - 2.0 * a * r + 1.0) / s;
   }
 }
 
 static double butterworth_filter_value(
-    double x, double *w0, double *w1, double *w2, ButterworthCoefficients *bw_coeff)
+    double x, double *w0, double *w1, double *w2, const ButterworthCoefficients &bw_coeff)
 {
-  for (int i = 0; i < bw_coeff->filter_order; i++) {
-    w0[i] = bw_coeff->d1[i] * w1[i] + bw_coeff->d2[i] * w2[i] + x;
-    x = bw_coeff->A[i] * (w0[i] + 2.0 * w1[i] + w2[i]);
+  for (int i = 0; i < bw_coeff.filter_order; i++) {
+    w0[i] = bw_coeff.d1[i] * w1[i] + bw_coeff.d2[i] * w2[i] + x;
+    x = bw_coeff.A[i] * (w0[i] + 2.0 * w1[i] + w2[i]);
     w2[i] = w1[i];
     w1[i] = w0[i];
   }
   return x;
 }
 
-static float butterworth_calculate_blend_value(float *samples,
+static float butterworth_calculate_blend_value(const float *samples,
                                                const float *filtered_values,
                                                const int start_index,
                                                const int end_index,
@@ -522,16 +524,16 @@ static float butterworth_calculate_blend_value(float *samples,
   return 0;
 }
 
-void butterworth_smooth_fcurve_segment(FCurve *fcu,
-                                       FCurveSegment *segment,
-                                       float *samples,
+void butterworth_smooth_fcurve_segment(FCurve &fcu,
+                                       const FCurveSegment &segment,
+                                       const float *samples,
                                        const int sample_count,
                                        const float factor,
                                        const int blend_in_out,
                                        const int sample_rate,
-                                       ButterworthCoefficients *bw_coeff)
+                                       const ButterworthCoefficients &bw_coeff)
 {
-  const int filter_order = bw_coeff->filter_order;
+  const int filter_order = bw_coeff.filter_order;
 
   float *filtered_values = MEM_new_array_zeroed<float>(sample_count,
                                                        "Butterworth Filtered FCurve Values");
@@ -565,9 +567,9 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
     filtered_values[i] = float(filtered_value) + bwd_offset;
   }
 
-  const int segment_end_index = segment->start_index + segment->length;
-  BezTriple left_bezt = fcu->bezt[segment->start_index];
-  BezTriple right_bezt = fcu->bezt[segment_end_index - 1];
+  const int segment_end_index = segment.start_index + segment.length;
+  BezTriple left_bezt = fcu.bezt[segment.start_index];
+  BezTriple right_bezt = fcu.bezt[segment_end_index - 1];
 
   const int samples_start_index = filter_order * sample_rate;
   const int samples_end_index = int(right_bezt.vec[1][0] - left_bezt.vec[1][0] + filter_order) *
@@ -576,19 +578,19 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
   const int blend_in_out_clamped = min_ii(blend_in_out,
                                           (samples_end_index - samples_start_index) / 2);
 
-  for (int i = segment->start_index; i < segment_end_index; i++) {
+  for (int i = segment.start_index; i < segment_end_index; i++) {
     float blend_in_out_factor;
     if (blend_in_out_clamped == 0) {
       blend_in_out_factor = 1;
     }
-    else if (i < segment->start_index + segment->length / 2) {
-      blend_in_out_factor = min_ff(float(i - segment->start_index) / blend_in_out_clamped, 1.0f);
+    else if (i < segment.start_index + segment.length / 2) {
+      blend_in_out_factor = min_ff(float(i - segment.start_index) / blend_in_out_clamped, 1.0f);
     }
     else {
       blend_in_out_factor = min_ff(float(segment_end_index - i - 1) / blend_in_out_clamped, 1.0f);
     }
 
-    const float x_delta = fcu->bezt[i].vec[1][0] - left_bezt.vec[1][0] + filter_order;
+    const float x_delta = fcu.bezt[i].vec[1][0] - left_bezt.vec[1][0] + filter_order;
     /* Using round() instead of casting to int. Casting would introduce a stepping issue when the
      * x-value is just below a full frame. */
     const int filter_index = round(x_delta * sample_rate);
@@ -603,7 +605,7 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
         filtered_values[filter_index], blend_value, blend_in_out_factor);
     const float key_y_value = interpf(blended_value, samples[filter_index], factor);
 
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 
   MEM_delete(filtered_values);
@@ -640,17 +642,17 @@ void ED_ANIM_get_1d_gauss_kernel(const float sigma, const int kernel_size, doubl
   }
 }
 
-void smooth_fcurve_segment(FCurve *fcu,
-                           FCurveSegment *segment,
+void smooth_fcurve_segment(FCurve &fcu,
+                           const FCurveSegment &segment,
                            const float *original_values,
-                           float *samples,
+                           const float *samples,
                            const int sample_count,
                            const float factor,
                            const int kernel_size,
                            const double *kernel)
 {
-  const int segment_end_index = segment->start_index + segment->length;
-  const float segment_start_x = fcu->bezt[segment->start_index].vec[1][0];
+  const int segment_end_index = segment.start_index + segment.length;
+  const float segment_start_x = fcu.bezt[segment.start_index].vec[1][0];
   float *filtered_samples = MEM_dupalloc(samples);
   for (int i = kernel_size; i < sample_count - kernel_size; i++) {
     /* Apply the kernel. */
@@ -663,8 +665,8 @@ void smooth_fcurve_segment(FCurve *fcu,
     filtered_samples[i] = filter_result;
   }
 
-  for (int i = segment->start_index; i < segment_end_index; i++) {
-    const float sample_index_f = (fcu->bezt[i].vec[1][0] - segment_start_x) + kernel_size;
+  for (int i = segment.start_index; i < segment_end_index; i++) {
+    const float sample_index_f = (fcu.bezt[i].vec[1][0] - segment_start_x) + kernel_size;
     /* Using round() instead of (int). The latter would create stepping on x-values that are just
      * below a full frame. */
     const int sample_index = round(sample_index_f);
@@ -678,8 +680,8 @@ void smooth_fcurve_segment(FCurve *fcu,
                                         filtered_samples[sample_index],
                                         std::abs(sample_index_f - sample_index));
     const float key_y_value = interpf(
-        filter_result, original_values[i - segment->start_index], factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+        filter_result, original_values[i - segment.start_index], factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
   MEM_delete(filtered_samples);
 }
@@ -693,16 +695,16 @@ static float ease_sigmoid_function(const float x, const float width, const float
   return (y + 1) * 0.5f;
 }
 
-void ease_fcurve_segment(FCurve *fcu,
-                         FCurveSegment *segment,
+void ease_fcurve_segment(FCurve &fcu,
+                         const FCurveSegment &segment,
                          const float factor,
                          const float width)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple &left_key = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_key = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
-  const float key_x_range = right_key->vec[1][0] - left_key->vec[1][0];
-  const float key_y_range = right_key->vec[1][1] - left_key->vec[1][1];
+  const float key_x_range = right_key.vec[1][0] - left_key.vec[1][0];
+  const float key_y_range = right_key.vec[1][1] - left_key.vec[1][1];
 
   /* Happens if there is only 1 key on the FCurve. Needs to be skipped because it
    * would be a divide by 0. */
@@ -715,41 +717,41 @@ void ease_fcurve_segment(FCurve *fcu,
   const float y_min = ease_sigmoid_function(-1, width, shift);
   const float y_max = ease_sigmoid_function(1, width, shift);
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
     /* Mapping the x-location of the key within the segment to a -1/1 range. */
-    const float x = ((fcu->bezt[i].vec[1][0] - left_key->vec[1][0]) / key_x_range) * 2 - 1;
+    const float x = ((fcu.bezt[i].vec[1][0] - left_key.vec[1][0]) / key_x_range) * 2 - 1;
     const float y = ease_sigmoid_function(x, width, shift);
     /* Normalizing the y value to the min and max to ensure that the keys at the end are not
      * detached from the rest of the animation. */
     const float blend = (y - y_min) * (1 / (y_max - y_min));
 
-    const float key_y_value = left_key->vec[1][1] + key_y_range * blend;
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    const float key_y_value = left_key.vec[1][1] + key_y_range * blend;
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-void blend_offset_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void blend_offset_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple &left_key = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_key = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
   float y_delta;
 
   if (factor > 0) {
-    const BezTriple segment_last_key = fcu->bezt[segment->start_index + segment->length - 1];
-    y_delta = right_key->vec[1][1] - segment_last_key.vec[1][1];
+    const BezTriple segment_last_key = fcu.bezt[segment.start_index + segment.length - 1];
+    y_delta = right_key.vec[1][1] - segment_last_key.vec[1][1];
   }
   else {
-    const BezTriple segment_first_key = fcu->bezt[segment->start_index];
-    y_delta = left_key->vec[1][1] - segment_first_key.vec[1][1];
+    const BezTriple segment_first_key = fcu.bezt[segment.start_index];
+    y_delta = left_key.vec[1][1] - segment_first_key.vec[1][1];
   }
 
   const float offset_value = y_delta * fabs(factor);
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = fcu->bezt[i].vec[1][1] + offset_value;
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    const float key_y_value = fcu.bezt[i].vec[1][1] + offset_value;
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
@@ -776,13 +778,13 @@ static float s_curve(float x, float slope, float width, float height, float xshi
   return y;
 }
 
-void blend_to_ease_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void blend_to_ease_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple &left_key = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_key = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
-  const float key_x_range = right_key->vec[1][0] - left_key->vec[1][0];
-  const float key_y_range = right_key->vec[1][1] - left_key->vec[1][1];
+  const float key_x_range = right_key.vec[1][0] - left_key.vec[1][0];
+  const float key_y_range = right_key.vec[1][1] - left_key.vec[1][1];
 
   /* Happens if there is only 1 key on the FCurve. Needs to be skipped because it
    * would be a divide by 0. */
@@ -804,50 +806,50 @@ void blend_to_ease_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const flo
     xy_shift = 0.0;
   }
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
 
-    const float x = (fcu->bezt[i].vec[1][0] - left_key->vec[1][0]) / key_x_range;
+    const float x = (fcu.bezt[i].vec[1][0] - left_key.vec[1][0]) / key_x_range;
     const float ease = s_curve(x, slope, width, height, xy_shift, xy_shift);
-    const float base = left_key->vec[1][1] + key_y_range * ease;
+    const float base = left_key.vec[1][1] + key_y_range * ease;
 
     float y_delta;
     if (factor > 0) {
-      y_delta = base - fcu->bezt[i].vec[1][1];
+      y_delta = base - fcu.bezt[i].vec[1][1];
     }
     else {
-      y_delta = fcu->bezt[i].vec[1][1] - base;
+      y_delta = fcu.bezt[i].vec[1][1] - base;
     }
 
-    const float key_y_value = fcu->bezt[i].vec[1][1] + y_delta * factor;
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    const float key_y_value = fcu.bezt[i].vec[1][1] + y_delta * factor;
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-bool match_slope_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+bool match_slope_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple *left_key = &fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple *right_key = &fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
   BezTriple beyond_key;
   const BezTriple *reference_key;
 
   if (factor >= 0) {
     /* Stop the function if there is no key beyond the right neighboring one. */
-    if (segment->start_index + segment->length >= fcu->totvert - 1) {
+    if (segment.start_index + segment.length >= fcu.totvert - 1) {
       return false;
     }
     reference_key = right_key;
-    beyond_key = fcu->bezt[segment->start_index + segment->length + 1];
+    beyond_key = fcu.bezt[segment.start_index + segment.length + 1];
   }
   else {
     /* Stop the function if there is no key beyond the left neighboring one. */
-    if (segment->start_index <= 1) {
+    if (segment.start_index <= 1) {
       return false;
     }
     reference_key = left_key;
-    beyond_key = fcu->bezt[segment->start_index - 2];
+    beyond_key = fcu.bezt[segment.start_index - 2];
   }
 
   /* This delta values are used to get the relationship between the bookend keys and the
@@ -860,33 +862,33 @@ bool match_slope_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float
     return false;
   }
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
 
     /* These new deltas are used to determine the relationship between the current key and the
      * bookend ones. */
-    const float new_x_delta = fcu->bezt[i].vec[1][0] - reference_key->vec[1][0];
+    const float new_x_delta = fcu.bezt[i].vec[1][0] - reference_key->vec[1][0];
     const float new_y_delta = new_x_delta * y_delta / x_delta;
 
-    const float delta = reference_key->vec[1][1] + new_y_delta - fcu->bezt[i].vec[1][1];
+    const float delta = reference_key->vec[1][1] + new_y_delta - fcu.bezt[i].vec[1][1];
 
-    const float key_y_value = fcu->bezt[i].vec[1][1] + delta * fabs(factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    const float key_y_value = fcu.bezt[i].vec[1][1] + delta * fabs(factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
   return true;
 }
 
 /* ---------------- */
 
-void shear_fcurve_segment(FCurve *fcu,
-                          FCurveSegment *segment,
+void shear_fcurve_segment(FCurve &fcu,
+                          const FCurveSegment &segment,
                           const float factor,
                           tShearDirection direction)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple &left_key = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_key = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
-  const float key_x_range = right_key->vec[1][0] - left_key->vec[1][0];
-  const float key_y_range = right_key->vec[1][1] - left_key->vec[1][1];
+  const float key_x_range = right_key.vec[1][0] - left_key.vec[1][0];
+  const float key_y_range = right_key.vec[1][1] - left_key.vec[1][1];
 
   /* Happens if there is only 1 key on the FCurve. Needs to be skipped because it
    * would be a divide by 0. */
@@ -894,32 +896,32 @@ void shear_fcurve_segment(FCurve *fcu,
     return;
   }
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
     /* For easy calculation of the curve, the values are normalized. */
     float normalized_x;
     if (direction == SHEAR_FROM_LEFT) {
-      normalized_x = (fcu->bezt[i].vec[1][0] - left_key->vec[1][0]) / key_x_range;
+      normalized_x = (fcu.bezt[i].vec[1][0] - left_key.vec[1][0]) / key_x_range;
     }
     else {
-      normalized_x = (right_key->vec[1][0] - fcu->bezt[i].vec[1][0]) / key_x_range;
+      normalized_x = (right_key.vec[1][0] - fcu.bezt[i].vec[1][0]) / key_x_range;
     }
 
     const float y_delta = key_y_range * normalized_x;
 
-    const float key_y_value = fcu->bezt[i].vec[1][1] + y_delta * factor;
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    const float key_y_value = fcu.bezt[i].vec[1][1] + y_delta * factor;
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-void push_pull_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void push_pull_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
-  const BezTriple *left_key = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+  const BezTriple &left_key = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_key = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
-  const float key_x_range = right_key->vec[1][0] - left_key->vec[1][0];
-  const float key_y_range = right_key->vec[1][1] - left_key->vec[1][1];
+  const float key_x_range = right_key.vec[1][0] - left_key.vec[1][0];
+  const float key_y_range = right_key.vec[1][1] - left_key.vec[1][1];
 
   /* Happens if there is only 1 key on the FCurve. Needs to be skipped because it
    * would be a divide by 0. */
@@ -927,88 +929,89 @@ void push_pull_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float f
     return;
   }
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
     /* For easy calculation of the curve, the values are normalized. */
-    const float normalized_x = (fcu->bezt[i].vec[1][0] - left_key->vec[1][0]) / key_x_range;
+    const float normalized_x = (fcu.bezt[i].vec[1][0] - left_key.vec[1][0]) / key_x_range;
 
-    const float linear = left_key->vec[1][1] + key_y_range * normalized_x;
+    const float linear = left_key.vec[1][1] + key_y_range * normalized_x;
 
-    const float delta = fcu->bezt[i].vec[1][1] - linear;
+    const float delta = fcu.bezt[i].vec[1][1] - linear;
 
     const float key_y_value = linear + delta * factor;
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-void time_offset_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float frame_offset)
+void time_offset_fcurve_segment(FCurve &fcu,
+                                const FCurveSegment &segment,
+                                const float frame_offset)
 {
   /* Two bookend keys of the fcurve are needed to be able to cycle the values. */
-  const BezTriple *last_key = &fcu->bezt[fcu->totvert - 1];
-  const BezTriple *first_key = &fcu->bezt[0];
+  const BezTriple &last_key = fcu.bezt[fcu.totvert - 1];
+  const BezTriple &first_key = fcu.bezt[0];
 
-  const float fcu_x_range = last_key->vec[1][0] - first_key->vec[1][0];
-  const float fcu_y_range = last_key->vec[1][1] - first_key->vec[1][1];
+  const float fcu_x_range = last_key.vec[1][0] - first_key.vec[1][0];
+  const float fcu_y_range = last_key.vec[1][1] - first_key.vec[1][1];
 
-  const float first_key_x = first_key->vec[1][0];
+  const float first_key_x = first_key.vec[1][0];
 
   /* If we operate directly on the fcurve there will be a feedback loop
    * so we need to capture the "y" values on an array to then apply them on a second loop. */
-  float *y_values = MEM_new_array_zeroed<float>(segment->length, "Time Offset Samples");
+  float *y_values = MEM_new_array_zeroed<float>(segment.length, "Time Offset Samples");
 
-  for (int i = 0; i < segment->length; i++) {
+  for (int i = 0; i < segment.length; i++) {
     /* This simulates the fcu curve moving in time. */
-    const float time = fcu->bezt[segment->start_index + i].vec[1][0] + frame_offset;
+    const float time = fcu.bezt[segment.start_index + i].vec[1][0] + frame_offset;
     /* Need to normalize time to first_key to specify that as the wrapping point. */
     const float wrapped_time = floored_fmod(time - first_key_x, fcu_x_range) + first_key_x;
     const float delta_y = fcu_y_range * floorf((time - first_key_x) / fcu_x_range);
 
-    const float key_y_value = evaluate_fcurve(fcu, wrapped_time) + delta_y;
+    const float key_y_value = evaluate_fcurve(&fcu, wrapped_time) + delta_y;
     y_values[i] = key_y_value;
   }
 
-  for (int i = 0; i < segment->length; i++) {
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[segment->start_index + i], y_values[i]);
+  for (int i = 0; i < segment.length; i++) {
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[segment.start_index + i], y_values[i]);
   }
   MEM_delete(y_values);
 }
 
 /* ---------------- */
 
-void scale_from_fcurve_segment_neighbor(FCurve *fcu,
-                                        FCurveSegment *segment,
+void scale_from_fcurve_segment_neighbor(FCurve &fcu,
+                                        const FCurveSegment &segment,
                                         const float factor,
                                         const FCurveSegmentAnchor anchor)
 {
   const BezTriple *reference_key;
   switch (anchor) {
     case FCurveSegmentAnchor::LEFT:
-      reference_key = fcurve_segment_start_get(fcu, segment->start_index);
+      reference_key = &fcurve_segment_start_get(fcu, segment.start_index);
       break;
     case FCurveSegmentAnchor::RIGHT:
-      reference_key = fcurve_segment_end_get(fcu, segment->start_index + segment->length);
+      reference_key = &fcurve_segment_end_get(fcu, segment.start_index + segment.length);
       break;
   }
 
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(fcu->bezt[i].vec[1][1], reference_key->vec[1][1], factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    const float key_y_value = interpf(fcu.bezt[i].vec[1][1], reference_key->vec[1][1], factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
 /* ---------------- */
 
-void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float factor)
+void breakdown_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, const float factor)
 {
-  const BezTriple *left_bezt = fcurve_segment_start_get(fcu, segment->start_index);
-  const BezTriple *right_bezt = fcurve_segment_end_get(fcu,
-                                                       segment->start_index + segment->length);
+  const BezTriple &left_bezt = fcurve_segment_start_get(fcu, segment.start_index);
+  const BezTriple &right_bezt = fcurve_segment_end_get(fcu, segment.start_index + segment.length);
 
   const float lerp_factor = (factor + 1) / 2;
-  for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(right_bezt->vec[1][1], left_bezt->vec[1][1], lerp_factor);
-    BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
+  for (int i = segment.start_index; i < segment.start_index + segment.length; i++) {
+    const float key_y_value = interpf(right_bezt.vec[1][1], left_bezt.vec[1][1], lerp_factor);
+    BKE_fcurve_keyframe_move_value_with_handles(fcu.bezt[i], key_y_value);
   }
 }
 
@@ -1019,33 +1022,33 @@ void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float f
  * \{ */
 
 /* Check if the keyframe interpolation type is supported */
-static bool prepare_for_decimate(FCurve *fcu, int i)
+static bool prepare_for_decimate(FCurve &fcu, int i)
 {
-  switch (fcu->bezt[i].ipo) {
+  switch (fcu.bezt[i].ipo) {
     case BEZT_IPO_BEZ:
       /* We do not need to do anything here as the keyframe already has the required setting.
        */
       return true;
     case BEZT_IPO_LIN:
       /* Convert to a linear bezt curve to be able to use the decimation algorithm. */
-      fcu->bezt[i].ipo = BEZT_IPO_BEZ;
-      fcu->bezt[i].h1 = HD_FREE;
-      fcu->bezt[i].h2 = HD_FREE;
+      fcu.bezt[i].ipo = BEZT_IPO_BEZ;
+      fcu.bezt[i].h1 = HD_FREE;
+      fcu.bezt[i].h2 = HD_FREE;
 
       if (i != 0) {
         float h1[3];
-        sub_v3_v3v3(h1, fcu->bezt[i - 1].vec[1], fcu->bezt[i].vec[1]);
+        sub_v3_v3v3(h1, fcu.bezt[i - 1].vec[1], fcu.bezt[i].vec[1]);
         mul_v3_fl(h1, 1.0f / 3.0f);
-        add_v3_v3(h1, fcu->bezt[i].vec[1]);
-        copy_v3_v3(fcu->bezt[i].vec[0], h1);
+        add_v3_v3(h1, fcu.bezt[i].vec[1]);
+        copy_v3_v3(fcu.bezt[i].vec[0], h1);
       }
 
-      if (i + 1 != fcu->totvert) {
+      if (i + 1 != fcu.totvert) {
         float h2[3];
-        sub_v3_v3v3(h2, fcu->bezt[i + 1].vec[1], fcu->bezt[i].vec[1]);
+        sub_v3_v3v3(h2, fcu.bezt[i + 1].vec[1], fcu.bezt[i].vec[1]);
         mul_v3_fl(h2, 1.0f / 3.0f);
-        add_v3_v3(h2, fcu->bezt[i].vec[1]);
-        copy_v3_v3(fcu->bezt[i].vec[2], h2);
+        add_v3_v3(h2, fcu.bezt[i].vec[1]);
+        copy_v3_v3(fcu.bezt[i].vec[2], h2);
       }
       return true;
     default:
@@ -1055,7 +1058,7 @@ static bool prepare_for_decimate(FCurve *fcu, int i)
 }
 
 /* Decimate the given curve segment. */
-static void decimate_fcurve_segment(FCurve *fcu,
+static void decimate_fcurve_segment(FCurve &fcu,
                                     int bezt_segment_start_idx,
                                     int bezt_segment_len,
                                     float remove_ratio,
@@ -1067,7 +1070,7 @@ static void decimate_fcurve_segment(FCurve *fcu,
    * are not the start/end point of the curve. BKE_curve_decimate_bezt_array
    * has a check that prevents removal of the first and last index in the
    * passed array. */
-  if (bezt_segment_len + bezt_segment_start_idx != fcu->totvert &&
+  if (bezt_segment_len + bezt_segment_start_idx != fcu.totvert &&
       prepare_for_decimate(fcu, bezt_segment_len + bezt_segment_start_idx))
   {
     bezt_segment_len++;
@@ -1079,7 +1082,7 @@ static void decimate_fcurve_segment(FCurve *fcu,
 
   const int target_fcurve_verts = ceil(bezt_segment_len - selected_len * remove_ratio);
 
-  BKE_curve_decimate_bezt_array(&fcu->bezt[bezt_segment_start_idx],
+  BKE_curve_decimate_bezt_array(&fcu.bezt[bezt_segment_start_idx],
                                 bezt_segment_len,
                                 12, /* The actual resolution displayed in the viewport is dynamic
                                      * so we just pick a value that preserves the curve shape. */
@@ -1090,9 +1093,9 @@ static void decimate_fcurve_segment(FCurve *fcu,
                                 target_fcurve_verts);
 }
 
-bool decimate_fcurve(bAnimListElem *ale, float remove_ratio, float error_sq_max)
+bool decimate_fcurve(bAnimListElem &ale, float remove_ratio, float error_sq_max)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->key_data);
+  FCurve *fcu = static_cast<FCurve *>(ale.key_data);
   /* Check if the curve actually has any points. */
   if (fcu == nullptr || fcu->bezt == nullptr || fcu->totvert == 0) {
     return true;
@@ -1104,7 +1107,7 @@ bool decimate_fcurve(bAnimListElem *ale, float remove_ratio, float error_sq_max)
 
   for (int i = 0; i < fcu->totvert; i++) {
     /* Ignore keyframes that are not supported. */
-    if (!prepare_for_decimate(fcu, i)) {
+    if (!prepare_for_decimate(*fcu, i)) {
       can_decimate_all_selected = false;
       fcu->bezt[i].f2 |= BEZT_FLAG_IGNORE_TAG;
     }
@@ -1112,9 +1115,9 @@ bool decimate_fcurve(bAnimListElem *ale, float remove_ratio, float error_sq_max)
     fcu->bezt[i].f2 &= ~BEZT_FLAG_TEMP_TAG;
   }
 
-  ListBaseT<FCurveSegment> segments = find_fcurve_segments(fcu);
-  for (FCurveSegment &segment : segments) {
-    decimate_fcurve_segment(fcu, segment.start_index, segment.length, remove_ratio, error_sq_max);
+  ListBaseT<FCurveSegment> segments = find_fcurve_segments(*fcu);
+  for (const FCurveSegment &segment : segments) {
+    decimate_fcurve_segment(*fcu, segment.start_index, segment.length, remove_ratio, error_sq_max);
   }
   segments.free_no_destruct();
 
@@ -1123,10 +1126,10 @@ bool decimate_fcurve(bAnimListElem *ale, float remove_ratio, float error_sq_max)
   fcu->totvert = 0;
 
   for (int i = 0; i < old_totvert; i++) {
-    BezTriple *bezt = (old_bezts + i);
-    bezt->f2 &= ~BEZT_FLAG_IGNORE_TAG;
-    if ((bezt->f2 & BEZT_FLAG_TEMP_TAG) == 0) {
-      animrig::insert_bezt_fcurve(fcu, bezt, eInsertKeyFlags{});
+    BezTriple &bezt = (old_bezts[i]);
+    bezt.f2 &= ~BEZT_FLAG_IGNORE_TAG;
+    if ((bezt.f2 & BEZT_FLAG_TEMP_TAG) == 0) {
+      animrig::insert_bezt_fcurve(*fcu, &bezt, eInsertKeyFlags{});
     }
   }
   /* now free the memory used by the old BezTriples */
@@ -1149,17 +1152,17 @@ struct tSmooth_Bezt {
   float y1, y2, y3;    /* averaged before/new/after y-values */
 };
 
-void smooth_fcurve(FCurve *fcu)
+void smooth_fcurve(FCurve &fcu)
 {
   int totSel = 0;
 
-  if (fcu->bezt == nullptr) {
+  if (fcu.bezt == nullptr) {
     return;
   }
 
   /* first loop through - count how many verts are selected */
-  BezTriple *bezt = fcu->bezt;
-  for (int i = 0; i < fcu->totvert; i++, bezt++) {
+  BezTriple *bezt = fcu.bezt;
+  for (int i = 0; i < fcu.totvert; i++, bezt++) {
     if (BEZT_ISSEL_ANY(bezt)) {
       totSel++;
     }
@@ -1173,8 +1176,8 @@ void smooth_fcurve(FCurve *fcu)
     tsb = tarray = MEM_new_array_zeroed<tSmooth_Bezt>(totSel, "tSmooth_Bezt Array");
 
     /* populate tarray with data of selected points */
-    bezt = fcu->bezt;
-    for (int i = 0, x = 0; (i < fcu->totvert) && (x < totSel); i++, bezt++) {
+    bezt = fcu.bezt;
+    for (int i = 0, x = 0; (i < fcu.totvert) && (x < totSel); i++, bezt++) {
       if (BEZT_ISSEL_ANY(bezt)) {
         /* tsb simply needs pointer to vec, and index */
         tsb->h1 = &bezt->vec[0][1];
@@ -1204,16 +1207,16 @@ void smooth_fcurve(FCurve *fcu)
       /* Don't touch end points (otherwise, curves slowly explode,
        * as we don't have enough data there). */
       if (ELEM(i, 0, (totSel - 1)) == 0) {
-        const tSmooth_Bezt *tP1 = tsb - 1;
+        const tSmooth_Bezt &tP1 = *(tsb - 1);
         const tSmooth_Bezt *tP2 = (i - 2 > 0) ? (tsb - 2) : (nullptr);
-        const tSmooth_Bezt *tN1 = tsb + 1;
+        const tSmooth_Bezt &tN1 = tsb[1];
         const tSmooth_Bezt *tN2 = (i + 2 < totSel) ? (tsb + 2) : (nullptr);
 
-        const float p1 = *tP1->h2;
-        const float p2 = (tP2) ? (*tP2->h2) : (*tP1->h2);
+        const float p1 = *tP1.h2;
+        const float p2 = (tP2) ? (*tP2->h2) : (*tP1.h2);
         const float c1 = *tsb->h2;
-        const float n1 = *tN1->h2;
-        const float n2 = (tN2) ? (*tN2->h2) : (*tN1->h2);
+        const float n1 = *tN1.h2;
+        const float n2 = (tN2) ? (*tN2->h2) : (*tN1.h2);
 
         /* calculate previous and next, then new position by averaging these */
         tsb->y1 = (3 * p2 + 5 * p1 + 2 * c1 + n1 + n2) / 12;
@@ -1242,7 +1245,7 @@ void smooth_fcurve(FCurve *fcu)
   }
 
   /* recalculate handles */
-  BKE_fcurve_handles_recalc(*fcu);
+  BKE_fcurve_handles_recalc(fcu);
 }
 
 /** \} */
@@ -1275,8 +1278,8 @@ bool KeyframeCopyBuffer::is_single_fcurve() const
     return false;
   }
 
-  const animrig::Channelbag *channelbag = this->keyframe_data.channelbag(0);
-  return channelbag->fcurves().size() == 1;
+  const animrig::Channelbag &channelbag = *this->keyframe_data.channelbag(0);
+  return channelbag.fcurves().size() == 1;
 }
 
 bool KeyframeCopyBuffer::is_bone(const FCurve &fcurve) const
@@ -1366,21 +1369,21 @@ void ANIM_fcurves_copybuf_free()
 
 /* ------------------- */
 
-static bool is_animating_bone(const bAnimListElem *ale)
+static bool is_animating_bone(const bAnimListElem &ale)
 {
-  BLI_assert(ale->datatype == ALE_FCURVE);
+  BLI_assert(ale.datatype == ALE_FCURVE);
 
-  if (!ale->id || ale->id->id_type() != ID_OB) {
+  if (!ale.id || ale.id->id_type() != ID_OB) {
     return false;
   }
 
-  Object *ob = reinterpret_cast<Object *>(ale->id);
-  if (ob->type != OB_ARMATURE) {
+  const Object &ob = *reinterpret_cast<Object *>(ale.id);
+  if (ob.type != OB_ARMATURE) {
     return false;
   }
 
-  FCurve *fcurve = static_cast<FCurve *>(ale->key_data);
-  const StringRefNull rna_path = fcurve->rna_path();
+  const FCurve &fcurve = *static_cast<FCurve *>(ale.key_data);
+  const StringRefNull rna_path = fcurve.rna_path();
   if (rna_path.is_empty()) {
     return false;
   }
@@ -1390,7 +1393,7 @@ static bool is_animating_bone(const bAnimListElem *ale)
     return false;
   }
 
-  bPoseChannel *pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
+  const bPoseChannel *pchan = BKE_pose_channel_find_name(ob.pose, bone_name);
   return pchan != nullptr;
 };
 
@@ -1434,14 +1437,14 @@ class SlotMapper {
   /**
    * Ensure a Channelbag exists in the keyframe copy buffer for the F-Curve this 'ale' points to.
    */
-  Channelbag &channelbag_for_ale(const bAnimListElem *ale)
+  Channelbag &channelbag_for_ale(const bAnimListElem &ale)
   {
     /* Slots really only exist with F-Curves from Actions. */
     const Action *map_key_action;
     slot_handle_t map_key_handle;
-    if (ale->fcurve_owner_id->id_type() == ID_AC) {
-      map_key_action = &reinterpret_cast<bAction *>(ale->fcurve_owner_id)->wrap();
-      map_key_handle = ale->slot_handle;
+    if (ale.fcurve_owner_id->id_type() == ID_AC) {
+      map_key_action = &reinterpret_cast<bAction *>(ale.fcurve_owner_id)->wrap();
+      map_key_handle = ale.slot_handle;
     }
     else {
       map_key_action = nullptr;
@@ -1473,7 +1476,7 @@ class SlotMapper {
     /* Determine the slot identifier. */
     StringRef slot_identifier;
     if (map_key_action) {
-      const Slot *ale_slot = map_key_action->slot_for_handle(ale->slot_handle);
+      const Slot *ale_slot = map_key_action->slot_for_handle(ale.slot_handle);
       BLI_assert_msg(ale_slot, "Slot for copied keyframes is expected to exist.");
       slot_identifier = ale_slot->identifier;
     }
@@ -1483,7 +1486,7 @@ class SlotMapper {
     this->buffer.slot_identifiers.add(internal_slot_handle, slot_identifier);
 
     /* ale->id might be nullptr on unassigned slots. */
-    this->buffer.slot_animated_ids.add_new(internal_slot_handle, ale->id);
+    this->buffer.slot_animated_ids.add_new(internal_slot_handle, ale.id);
 
     return channelbag;
   }
@@ -1491,7 +1494,7 @@ class SlotMapper {
 
 }  // namespace
 
-bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
+bool copy_animedit_keys(const bAnimContext &ac, const ListBaseT<bAnimListElem> &anim_data)
 {
   using namespace blender::ed::animation;
   using namespace blender::animrig;
@@ -1500,7 +1503,7 @@ bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 
   SlotMapper slot_mapper{*keyframe_copy_buffer};
 
-  for (const bAnimListElem &ale : *anim_data) {
+  for (const bAnimListElem &ale : anim_data) {
     BLI_assert(ale.datatype == ALE_FCURVE);
     const FCurve *fcu = static_cast<const FCurve *>(ale.key_data);
 
@@ -1522,10 +1525,10 @@ bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
       continue;
     }
 
-    Channelbag &channelbag = slot_mapper.channelbag_for_ale(&ale);
+    Channelbag &channelbag = slot_mapper.channelbag_for_ale(ale);
 
     /* Create an F-Curve on this ChannelBag. */
-    FCurve &fcurve_copy = *BKE_fcurve_create();
+    FCurve &fcurve_copy = BKE_fcurve_create();
     fcurve_copy.rna_path_set(fcu->rna_path());
     fcurve_copy.array_index = fcu->array_index;
     channelbag.fcurve_append(fcurve_copy);
@@ -1537,13 +1540,13 @@ bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 
     /* Detect if this is a bone. We do that here rather than during pasting
      * because ID pointers will get invalidated on undo / loading another file. */
-    if (is_animating_bone(&ale)) {
+    if (is_animating_bone(ale)) {
       keyframe_copy_buffer->bone_fcurves.add(&fcurve_copy);
     }
 
     /* Add selected keyframes to the buffer F-Curve. */
     int bezt_index = 0;
-    BezTriple *bezt = fcu->bezt;
+    const BezTriple *bezt = fcu->bezt;
     for (; bezt_index < fcu->totvert; bezt_index++, bezt++) {
       /* Don't copy if only a handle is selected. */
       if (!BEZT_ISSEL_IDX(bezt, 1)) {
@@ -1552,7 +1555,7 @@ bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 
       /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
        * remain as-is in the buffer. */
-      animrig::insert_bezt_fcurve(&fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
+      animrig::insert_bezt_fcurve(fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
 
       /* Keep track of the extremities. */
       const float bezt_frame = bezt->vec[1][0];
@@ -1561,7 +1564,7 @@ bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
     }
   }
 
-  keyframe_copy_buffer->current_frame = ac->scene->r.cfra;
+  keyframe_copy_buffer->current_frame = ac.scene->r.cfra;
 
 #ifndef NDEBUG
   /* TODO: remove this call completely when slot-aware copy-pasting has been implemented. */
@@ -1948,9 +1951,9 @@ static void do_curve_mirror_flippping(const FCurve &fcurve, BezTriple &bezt)
 }
 
 /* helper for paste_animedit_keys() - performs the actual pasting */
-static void paste_animedit_keys_fcurve(FCurve *fcu,
+static void paste_animedit_keys_fcurve(FCurve &fcu,
                                        const FCurve &fcurve_in_copy_buffer,
-                                       float offset[2],
+                                       const float offset[2],
                                        const eKeyMergeMode merge_mode,
                                        bool flip)
 {
@@ -1958,7 +1961,7 @@ static void paste_animedit_keys_fcurve(FCurve *fcu,
   int i;
 
   /* First de-select existing FCurve's keyframes */
-  for (i = 0, bezt = fcu->bezt; i < fcu->totvert; i++, bezt++) {
+  for (i = 0, bezt = fcu.bezt; i < fcu.totvert; i++, bezt++) {
     BEZT_DESEL_ALL(bezt);
   }
 
@@ -1970,7 +1973,7 @@ static void paste_animedit_keys_fcurve(FCurve *fcu,
 
     case KEYFRAME_PASTE_MERGE_OVER:
       /* remove all keys */
-      BKE_fcurve_delete_keys_all(*fcu);
+      BKE_fcurve_delete_keys_all(fcu);
       break;
 
     case KEYFRAME_PASTE_MERGE_OVER_RANGE:
@@ -1991,14 +1994,14 @@ static void paste_animedit_keys_fcurve(FCurve *fcu,
       /* remove keys in range */
       if (f_min < f_max) {
         /* select verts in range for removal */
-        for (i = 0, bezt = fcu->bezt; i < fcu->totvert; i++, bezt++) {
+        for (i = 0, bezt = fcu.bezt; i < fcu.totvert; i++, bezt++) {
           if ((f_min < bezt[0].vec[1][0]) && (bezt[0].vec[1][0] < f_max)) {
             bezt->f2 |= BEZT_FLAG_SELECT;
           }
         }
 
         /* remove frames in the range */
-        BKE_fcurve_delete_keys_selected(*fcu);
+        BKE_fcurve_delete_keys_selected(fcu);
       }
       break;
     }
@@ -2028,7 +2031,7 @@ static void paste_animedit_keys_fcurve(FCurve *fcu,
   }
 
   /* recalculate F-Curve's handles? */
-  BKE_fcurve_handles_recalc(*fcu);
+  BKE_fcurve_handles_recalc(fcu);
 }
 }  // namespace ed::animation
 
@@ -2093,19 +2096,19 @@ const EnumPropertyItem rna_enum_keyframe_paste_merge_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static float paste_get_y_offset(const bAnimContext *ac,
+static float paste_get_y_offset(const bAnimContext &ac,
                                 const FCurve &fcurve_in_copy_buffer,
-                                const bAnimListElem *ale,
+                                const bAnimListElem &ale,
                                 const eKeyPasteValueOffset value_offset_mode)
 {
-  BLI_assert(ale->datatype == ALE_FCURVE);
-  const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-  const float cfra = BKE_scene_frame_get(ac->scene);
+  BLI_assert(ale.datatype == ALE_FCURVE);
+  const FCurve *fcu = static_cast<const FCurve *>(ale.data);
+  const float cfra = BKE_scene_frame_get(*ac.scene);
 
   switch (value_offset_mode) {
     case KEYFRAME_PASTE_VALUE_OFFSET_CURSOR: {
-      const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
-      const float offset = sipo->cursorVal - fcurve_in_copy_buffer.bezt[0].vec[1][1];
+      const SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(ac.sl);
+      const float offset = sipo.cursorVal - fcurve_in_copy_buffer.bezt[0].vec[1][1];
       return offset;
     }
 
@@ -2118,7 +2121,7 @@ static float paste_get_y_offset(const bAnimContext *ac,
     case KEYFRAME_PASTE_VALUE_OFFSET_LEFT_KEY: {
       bool replace;
       const int fcu_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, cfra, fcu->totvert, &replace);
+          fcu->bezt, cfra, fcu->totvert, replace);
       const BezTriple left_key = fcu->bezt[max_ii(fcu_index - 1, 0)];
       const float offset = left_key.vec[1][1] - fcurve_in_copy_buffer.bezt[0].vec[1][1];
       return offset;
@@ -2127,7 +2130,7 @@ static float paste_get_y_offset(const bAnimContext *ac,
     case KEYFRAME_PASTE_VALUE_OFFSET_RIGHT_KEY: {
       bool replace;
       const int fcu_index = BKE_fcurve_bezt_binarysearch_index(
-          fcu->bezt, cfra, fcu->totvert, &replace);
+          fcu->bezt, cfra, fcu->totvert, replace);
       const BezTriple right_key = fcu->bezt[min_ii(fcu_index, fcu->totvert - 1)];
       const float offset = right_key.vec[1][1] -
                            fcurve_in_copy_buffer.bezt[fcurve_in_copy_buffer.totvert - 1].vec[1][1];
@@ -2141,8 +2144,8 @@ static float paste_get_y_offset(const bAnimContext *ac,
   return 0.0f;
 }
 
-eKeyPasteError paste_animedit_keys(bAnimContext *ac,
-                                   ListBaseT<bAnimListElem> *anim_data,
+eKeyPasteError paste_animedit_keys(bAnimContext &ac,
+                                   ListBaseT<bAnimListElem> &anim_data,
                                    const KeyframePasteContext &paste_context)
 {
   using namespace blender::ed::animation;
@@ -2150,13 +2153,13 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
   if (!keyframe_copy_buffer || keyframe_copy_buffer->is_empty()) {
     return KEYFRAME_PASTE_NOTHING_TO_PASTE;
   }
-  if (anim_data->is_empty()) {
+  if (anim_data.is_empty()) {
     return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
   }
 
-  const Scene *scene = (ac->scene);
+  const Scene *scene = (ac.scene);
   const bool from_single = keyframe_copy_buffer->is_single_fcurve();
-  const bool to_single = anim_data->is_single();
+  const bool to_single = anim_data.is_single();
   float offset[2] = {0, 0};
 
   /* methods of offset */
@@ -2177,22 +2180,22 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
 
   if (from_single && to_single) {
     /* 1:1 match, no tricky checking, just paste. */
-    bAnimListElem *ale = anim_data->first();
-    FCurve *fcu = static_cast<FCurve *>(ale->data); /* destination F-Curve */
+    bAnimListElem &ale = *anim_data.first();
+    FCurve &fcu = *static_cast<FCurve *>(ale.data); /* destination F-Curve */
     const FCurve &fcurve_in_copy_buffer =
         *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
 
     offset[1] = paste_get_y_offset(
         ac, fcurve_in_copy_buffer, ale, paste_context.value_offset_mode);
 
-    ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcu, false, false);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcu, false, false);
     paste_animedit_keys_fcurve(
         fcu, fcurve_in_copy_buffer, offset, paste_context.merge_mode, false);
-    ANIM_nla_mapping_apply_if_needed_fcurve(ale, fcu, true, false);
+    ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcu, true, false);
 
-    ale->update |= ANIM_UPDATE_DEFAULT;
+    ale.update |= ANIM_UPDATE_DEFAULT;
 
-    ANIM_animdata_update(ac, anim_data);
+    ANIM_animdata_update(&ac, anim_data);
 
     return KEYFRAME_PASTE_OK;
   }
@@ -2208,27 +2211,27 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
   for (const pastebuf_match_func matcher : matchers) {
     bool found_match = false;
 
-    for (bAnimListElem &ale : *anim_data) {
+    for (bAnimListElem &ale : anim_data) {
       /* See if there is an F-Curve in the copy buffer that matches this ALE. */
       const FCurve *fcurve_in_copy_buffer = pastebuf_find_matching_copybuf_item(
-          matcher, ac->bmain, ale, from_single, to_single, paste_context);
+          matcher, ac.bmain, ale, from_single, to_single, paste_context);
       if (!fcurve_in_copy_buffer) {
         continue;
       }
 
       /* Copy the relevant data from the matching buffer curve. */
       offset[1] = paste_get_y_offset(
-          ac, *fcurve_in_copy_buffer, &ale, paste_context.value_offset_mode);
+          ac, *fcurve_in_copy_buffer, ale, paste_context.value_offset_mode);
 
       /* Do the actual pasting. */
-      FCurve *fcurve_to_paste_into = static_cast<FCurve *>(ale.data);
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, false, false);
+      FCurve &fcurve_to_paste_into = *static_cast<FCurve *>(ale.data);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcurve_to_paste_into, false, false);
       paste_animedit_keys_fcurve(fcurve_to_paste_into,
                                  *fcurve_in_copy_buffer,
                                  offset,
                                  paste_context.merge_mode,
                                  paste_context.flip);
-      ANIM_nla_mapping_apply_if_needed_fcurve(&ale, fcurve_to_paste_into, true, false);
+      ANIM_nla_mapping_apply_if_needed_fcurve(ale, &fcurve_to_paste_into, true, false);
 
       found_match = true;
       ale.update |= ANIM_UPDATE_DEFAULT;
@@ -2240,7 +2243,7 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
     }
   }
 
-  ANIM_animdata_update(ac, anim_data);
+  ANIM_animdata_update(&ac, anim_data);
 
   return KEYFRAME_PASTE_OK;
 }

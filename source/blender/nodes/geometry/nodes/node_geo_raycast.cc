@@ -104,9 +104,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryRaycast *data = MEM_new<NodeGeometryRaycast>(__func__);
-  data->data_type = CD_PROP_FLOAT;
-  node->storage = data;
+  NodeGeometryRaycast &data = *MEM_new<NodeGeometryRaycast>(__func__);
+  data.data_type = CD_PROP_FLOAT;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -212,7 +212,7 @@ class RaycastFunction : public mf::MultiFunction {
       builder.single_output<float3>("Barycentric Weight", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -388,7 +388,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeRaycast"_ustr, GEO_NODE_RAYCAST);
+  geo_node_type_base(ntype, "GeometryNodeRaycast"_ustr, GEO_NODE_RAYCAST);
   ntype.ui_name = "Raycast";
   ntype.ui_description =
       "Cast rays from the context geometry onto a target geometry, and retrieve information from "

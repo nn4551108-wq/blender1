@@ -133,7 +133,7 @@ using BlendStructWriterTypedFn =
 struct BlendWriter {
   WriteData *wd = nullptr;
 
-  explicit BlendWriter(WriteData *wd);
+  explicit BlendWriter(WriteData &wd);
 
   /**
    * Sometimes different data is written depending on whether the file is saved to disk or used for
@@ -173,10 +173,10 @@ struct BlendWriter {
                                            const void *data,
                                            BlendStructWriterFn fn = nullptr);
   void write_struct_list_by_name(const char *struct_name,
-                                 ListBase *list,
+                                 const ListBase *list,
                                  BlendStructWriterFn fn = nullptr);
   void write_struct_list_by_id(int struct_id,
-                               const ListBase *list,
+                               const ListBase &list,
                                BlendStructWriterFn fn = nullptr);
 
   /**
@@ -308,7 +308,7 @@ struct BlendWriter {
   }
 
   template<typename T>
-  void write_struct_list(const ListBaseT<T> *list, BlendStructWriterTypedFn<T> fn = nullptr)
+  void write_struct_list(const ListBaseT<T> &list, BlendStructWriterTypedFn<T> fn = nullptr)
   {
     this->write_struct_list_by_id(
         dna::sdna_struct_id_get<T>(), list, blo_blend_struct_writer_fn_typed(T, fn));
@@ -434,7 +434,7 @@ struct BLO_Write_IDBuffer {
 
  public:
   BLO_Write_IDBuffer(ID &id, bool is_undo, bool is_placeholder);
-  BLO_Write_IDBuffer(ID &id, BlendWriter *writer);
+  BLO_Write_IDBuffer(ID &id, const BlendWriter &writer);
 
   ID *get()
   {
@@ -485,7 +485,7 @@ void *blo_read_raw_address_impl(BlendDataReader *reader, const void *old_address
  * NOTE: Currently the usage of the type info is very minimal/basic, it does a loose check on
  * the data size and marks the blend file as invalid when it's mismatched.
  */
-void *blo_read_struct_impl(BlendDataReader *reader, const void *old_address, size_t expected_size);
+void *blo_read_struct_impl(BlendDataReader &reader, const void *old_address, size_t expected_size);
 #define BLO_read_struct(reader, struct_name, ptr_p) \
   (*((void **)ptr_p) = blo_read_struct_impl(reader, *((void **)ptr_p), sizeof(struct_name)))
 
@@ -493,7 +493,7 @@ void *blo_read_struct_impl(BlendDataReader *reader, const void *old_address, siz
  * Like #BLO_read_struct, but mark the blend file as invalid (with an error report) when the
  * pointer was non-null but failed to resolve.
  */
-void *blo_read_struct_nonnull_impl(BlendDataReader *reader,
+void *blo_read_struct_nonnull_impl(BlendDataReader &reader,
                                    const void *old_address,
                                    size_t expected_size);
 #define BLO_read_struct_nonnull(reader, struct_name, ptr_p) \
@@ -509,7 +509,7 @@ void *blo_read_struct_nonnull_impl(BlendDataReader *reader,
  *   found item is expected to also be read as part of its array/list storage reading.
  * - Doing temporary access to deprecated data as part of some versioning code.
  */
-void *blo_read_struct_no_us_impl(BlendDataReader *reader,
+void *blo_read_struct_no_us_impl(BlendDataReader &reader,
                                  const void *old_address,
                                  size_t expected_size);
 
@@ -523,7 +523,7 @@ void *blo_read_struct_no_us_impl(BlendDataReader *reader,
 /**
  * Like #BLO_read_struct_no_us, but with the same nonnull semantics as #BLO_read_struct_nonnull.
  */
-void *blo_read_struct_no_us_nonnull_impl(BlendDataReader *reader,
+void *blo_read_struct_no_us_nonnull_impl(BlendDataReader &reader,
                                          const void *old_address,
                                          size_t expected_size);
 
@@ -537,7 +537,7 @@ void *blo_read_struct_no_us_nonnull_impl(BlendDataReader *reader,
  *
  * Somewhat mirrors #BlendWriter::write_struct_array_by_name.
  */
-void *BLO_read_struct_by_name_array(BlendDataReader *reader,
+void *BLO_read_struct_by_name_array(BlendDataReader &reader,
                                     StringRef struct_name,
                                     int64_t items_num,
                                     const void *old_address);
@@ -549,7 +549,7 @@ void *BLO_read_struct_by_name_array(BlendDataReader *reader,
  */
 void BLO_read_struct_list_with_size(BlendDataReader *reader,
                                     size_t expected_elem_size,
-                                    ListBase *list);
+                                    ListBase &list);
 
 #define BLO_read_struct_list(reader, struct_name, list) \
   BLO_read_struct_list_with_size(reader, sizeof(struct_name), list)
@@ -559,28 +559,28 @@ void BLO_read_struct_list_with_size(BlendDataReader *reader,
  * modifiers. `type_size_fn` returns the size of the derived struct for data read as base
  * struct. Data too small for its type is freed and the blend file is marked as invalid.
  */
-void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
+void BLO_read_struct_list_with_type_size(BlendDataReader &reader,
                                          size_t base_size,
-                                         ListBase *list,
+                                         ListBase &list,
                                          FunctionRef<size_t(const void *data)> type_size_fn);
-void *blo_read_struct_with_type_size_impl(BlendDataReader *reader,
+void *blo_read_struct_with_type_size_impl(BlendDataReader &reader,
                                           const void *old_address,
                                           size_t base_size,
                                           FunctionRef<size_t(const void *data)> type_size_fn);
 
 template<typename T>
 void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
-                                         ListBaseT<T> *list,
+                                         ListBaseT<T> &list,
                                          FunctionRef<size_t(const T &data)> type_size_fn)
 {
   BLO_read_struct_list_with_type_size(
-      reader, sizeof(T), reinterpret_cast<ListBase *>(list), [&](const void *data) {
+      *reader, sizeof(T), reinterpret_cast<ListBase &>(list), [&](const void *data) {
         return type_size_fn(*static_cast<const T *>(data));
       });
 }
 
 template<typename T>
-void BLO_read_struct_with_type_size(BlendDataReader *reader,
+void BLO_read_struct_with_type_size(BlendDataReader &reader,
                                     T **ptr_p,
                                     FunctionRef<size_t(const T &data)> type_size_fn)
 {
@@ -634,7 +634,7 @@ void BLO_read_array_and_validate_size(BlendDataReader *reader,
  * Read an array of pointers, converting between 32/64-bit pointer sizes if needed.
  * Same size mismatch handling as #BLO_read_array.
  */
-[[nodiscard]] bool blo_read_pointer_array_impl(BlendDataReader *reader,
+[[nodiscard]] bool blo_read_pointer_array_impl(BlendDataReader &reader,
                                                int64_t array_size,
                                                void **ptr_p);
 
@@ -644,7 +644,7 @@ template<typename T, typename SizeT>
                                           T **ptr_p,
                                           const SizeT array_size)
 {
-  return blo_read_pointer_array_impl(reader, array_size, reinterpret_cast<void **>(ptr_p));
+  return blo_read_pointer_array_impl(*reader, array_size, reinterpret_cast<void **>(ptr_p));
 }
 
 template<typename T, typename SizeT>
@@ -653,7 +653,7 @@ void BLO_read_pointer_array_and_validate_size(BlendDataReader *reader,
                                               T **ptr_p,
                                               SizeT *array_size)
 {
-  if (!blo_read_pointer_array_impl(reader, *array_size, reinterpret_cast<void **>(ptr_p))) {
+  if (!blo_read_pointer_array_impl(*reader, *array_size, reinterpret_cast<void **>(ptr_p))) {
     *array_size = 0;
   }
 }
@@ -667,7 +667,7 @@ void BLO_read_string(BlendDataReader *reader, const char **ptr_p);
 /* Misc. */
 
 ImplicitSharingInfoAndData blo_read_shared_impl(
-    BlendDataReader *reader,
+    BlendDataReader &reader,
     const void **ptr_p,
     FunctionRef<const ImplicitSharingInfo *()> read_fn);
 
@@ -676,7 +676,7 @@ ImplicitSharingInfoAndData blo_read_shared_impl(
  * sharing-info. If not, call the provided function to actually read the data now.
  */
 template<typename T>
-const ImplicitSharingInfo *BLO_read_shared(BlendDataReader *reader,
+const ImplicitSharingInfo *BLO_read_shared(BlendDataReader &reader,
                                            T **data_ptr,
                                            FunctionRef<const ImplicitSharingInfo *()> read_fn)
 {
@@ -688,14 +688,14 @@ const ImplicitSharingInfo *BLO_read_shared(BlendDataReader *reader,
   return shared_data.sharing_info;
 }
 
-int BLO_read_fileversion_get(BlendDataReader *reader);
-bool BLO_read_data_is_undo(BlendDataReader *reader);
-void BLO_read_data_globmap_add(BlendDataReader *reader, void *oldaddr, void *newaddr);
-void BLO_read_glob_list(BlendDataReader *reader, ListBase *list);
-BlendFileReadReport *BLO_read_data_reports(BlendDataReader *reader);
-void BLO_read_data_invalidate(BlendDataReader *reader, const char *message);
+int BLO_read_fileversion_get(const BlendDataReader &reader);
+bool BLO_read_data_is_undo(const BlendDataReader &reader);
+void BLO_read_data_globmap_add(BlendDataReader &reader, const void *oldaddr, void *newaddr);
+void BLO_read_glob_list(BlendDataReader &reader, ListBase &list);
+BlendFileReadReport *BLO_read_data_reports(BlendDataReader &reader);
+void BLO_read_data_invalidate(BlendDataReader &reader, const char *message);
 struct Library *BLO_read_data_current_library(BlendDataReader *reader);
-void BLO_read_data_set_need_preview_render_restart(BlendDataReader *reader);
+void BLO_read_data_set_need_preview_render_restart(BlendDataReader &reader);
 
 /** \} */
 
@@ -715,10 +715,10 @@ void BLO_read_data_set_need_preview_render_restart(BlendDataReader *reader);
  * prevent linked data to point to local IDs.
  * \return the new address of the given ID pointer, or null if not found.
  */
-ID *BLO_read_get_new_id_address(BlendLibReader *reader,
-                                ID *self_id,
+ID *BLO_read_get_new_id_address(BlendLibReader &reader,
+                                const ID *self_id,
                                 const bool is_linked_only,
-                                ID *id) ATTR_NONNULL(2);
+                                const ID *id) ATTR_NONNULL(2);
 
 /**
  * Search for the new address of the ID for the given `session_uid`.
@@ -731,14 +731,14 @@ ID *BLO_read_get_new_id_address(BlendLibReader *reader,
  * coming from the previous, existing Main data, when it is preserved in newly read Main.
  * See e.g. the #scene_undo_preserve code-path.
  */
-ID *BLO_read_get_new_id_address_from_session_uid(BlendLibReader *reader, uint session_uid)
+ID *BLO_read_get_new_id_address_from_session_uid(const BlendLibReader *reader, uint session_uid)
     ATTR_NONNULL(1);
 
 /* Misc. */
 
-bool BLO_read_lib_is_undo(BlendLibReader *reader);
-Main *BLO_read_lib_get_main(BlendLibReader *reader);
-BlendFileReadReport *BLO_read_lib_reports(BlendLibReader *reader);
+bool BLO_read_lib_is_undo(const BlendLibReader &reader);
+Main *BLO_read_lib_get_main(BlendLibReader &reader);
+BlendFileReadReport *BLO_read_lib_reports(BlendLibReader &reader);
 
 /** \} */
 
@@ -753,7 +753,7 @@ BlendFileReadReport *BLO_read_lib_reports(BlendLibReader *reader);
  * NOTE(@ideasman42) a kludge but better than doubling up on prints,
  * we could alternatively have a versions of a report function which forces printing.
  */
-void BLO_reportf_wrap(BlendFileReadReport *reports, eReportType type, const char *format, ...)
+void BLO_reportf_wrap(BlendFileReadReport &reports, eReportType type, const char *format, ...)
     ATTR_PRINTF_FORMAT(3, 4);
 
 /** \} */

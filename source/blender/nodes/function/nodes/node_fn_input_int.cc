@@ -25,22 +25,22 @@ static void node_declare(NodeDeclarationBuilder &b)
   ;
 }
 
-static int gpu_shader_int(GPUMaterial *mat,
-                          bNode *node,
+static int gpu_shader_int(GPUMaterial &mat,
+                          bNode &node,
                           bNodeExecData * /*execdata*/,
                           GPUNodeStack * /*in*/,
                           GPUNodeStack *out)
 {
-  NodeInputInt *node_storage = static_cast<NodeInputInt *>(node->storage);
-  int integer = node_storage->integer;
+  const NodeInputInt &node_storage = *static_cast<NodeInputInt *>(node.storage);
+  int integer = node_storage.integer;
   return GPU_link(mat, "set_int", GPU_uniform(&integer), &out->link);
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  NodeInputInt *node_storage = static_cast<NodeInputInt *>(bnode.storage);
-  builder.construct_and_set_matching_fn<mf::CustomMF_Constant<int>>(node_storage->integer);
+  const NodeInputInt &node_storage = *static_cast<NodeInputInt *>(bnode.storage);
+  builder.construct_and_set_matching_fn<mf::CustomMF_Constant<int>>(node_storage.integer);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -54,15 +54,15 @@ NODE_SHADER_MATERIALX_END
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputInt *data = MEM_new<NodeInputInt>(__func__);
-  node->storage = data;
+  NodeInputInt &data = *MEM_new<NodeInputInt>(__func__);
+  node->storage = &data;
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeInputInt"_ustr, FN_NODE_INPUT_INT);
+  common_node_type_base(ntype, "FunctionNodeInputInt"_ustr, FN_NODE_INPUT_INT);
   ntype.ui_name = "Integer";
   ntype.ui_description =
       "Provide an integer value that can be connected to other nodes in the tree";

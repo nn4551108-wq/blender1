@@ -109,7 +109,7 @@ template<typename CallFn, typename... ParamTags> class CustomMF : public MultiFu
           }
         }(),
         ...);
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override
@@ -465,7 +465,7 @@ template<typename T> class CustomMF_Constant : public MultiFunction {
   {
     SignatureBuilder builder{"Constant", signature_};
     builder.single_output<T>("Value");
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override

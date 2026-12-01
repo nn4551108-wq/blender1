@@ -79,8 +79,8 @@ int userpref_ui_asset_libraries_count()
   if (USER_EXPERIMENTAL_TEST(&U, use_remote_asset_libraries)) {
     int count = U.asset_libraries.count() + FIXED_ITEMS_COUNT;
     /* A row for each repository with extension libraries. */
-    for (bUserExtensionRepo &repo : U.extension_repos) {
-      for (bUserAssetLibrary &user_library : U.asset_libraries) {
+    for (const bUserExtensionRepo &repo : U.extension_repos) {
+      for (const bUserAssetLibrary &user_library : U.asset_libraries) {
         if (BKE_preferences_extension_asset_library_repo_get(&U, &user_library) == &repo) {
           count++;
           break;
@@ -113,7 +113,7 @@ static std::optional<int> userpref_ui_asset_libraries_index_from_user_library(
 
 void AssetLibraryProjectHeading::build_row(ui::Layout &row)
 {
-  bke::BlenderProject *project = BKE_blender_project_get(G_MAIN);
+  const bke::BlenderProject *project = BKE_blender_project_get(G_MAIN);
   if (project) {
     row.label(project->get_name(), ICON_PROJECT);
   }

@@ -37,10 +37,10 @@ struct MenuSwitchItemsAccessor : public socket_items::SocketItemsAccessorDefault
 
   static socket_items::SocketItemsRef<NodeEnumItem> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeMenuSwitch *>(node.storage);
-    return {&storage->enum_definition.items_array,
-            &storage->enum_definition.items_num,
-            &storage->enum_definition.active_index};
+    auto &storage = *static_cast<NodeMenuSwitch *>(node.storage);
+    return {&storage.enum_definition.items_array,
+            &storage.enum_definition.items_num,
+            &storage.enum_definition.active_index};
   }
 
   static void copy_item(const NodeEnumItem &src, NodeEnumItem &dst)
@@ -66,8 +66,8 @@ struct MenuSwitchItemsAccessor : public socket_items::SocketItemsAccessorDefault
 
   static void init_with_name(bNode &node, NodeEnumItem &item, const char *name)
   {
-    auto *storage = static_cast<NodeMenuSwitch *>(node.storage);
-    item.identifier = storage->enum_definition.next_identifier++;
+    auto &storage = *static_cast<NodeMenuSwitch *>(node.storage);
+    item.identifier = storage.enum_definition.next_identifier++;
     socket_items::set_item_name_and_make_unique<MenuSwitchItemsAccessor>(node, item, name);
   }
 

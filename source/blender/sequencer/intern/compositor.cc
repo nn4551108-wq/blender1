@@ -168,14 +168,14 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
   }
 }
 
-static std::optional<int> get_socket_dimension(const bNodeTreeInterfaceSocket *socket,
+static std::optional<int> get_socket_dimension(const bNodeTreeInterfaceSocket &socket,
                                                const eNodeSocketDatatype socket_type)
 {
   if (socket_type == SOCK_VECTOR) {
-    return static_cast<bNodeSocketValueVector *>(socket->socket_data)->dimensions;
+    return static_cast<bNodeSocketValueVector *>(socket.socket_data)->dimensions;
   }
   if (socket_type == SOCK_INT_VECTOR) {
-    return static_cast<bNodeSocketValueIntVector *>(socket->socket_data)->dimensions;
+    return static_cast<bNodeSocketValueIntVector *>(socket.socket_data)->dimensions;
   }
   return {};
 }
@@ -188,12 +188,12 @@ void set_input_result_from_rna(PointerRNA &inputs_ptr,
   PointerRNA input_props_ptr = RNA_pointer_get(&inputs_ptr, socket.identifier);
   result.allocate_single_value();
   set_single_input_from_rna_value(
-      &input_props_ptr, socket_type, result, get_socket_dimension(&socket, socket_type));
+      &input_props_ptr, socket_type, result, get_socket_dimension(socket, socket_type));
 }
 
 StringRef CompositorContext::get_view_name() const
 {
-  return BKE_scene_multiview_render_view_name_get(&this->render_data_.scene->r,
+  return BKE_scene_multiview_render_view_name_get(this->render_data_.scene->r,
                                                   this->render_data_.view_id);
 }
 
@@ -226,8 +226,8 @@ void CompositorContext::create_result_from_input(compositor::Result &result, ImB
 
   /* GPU path: do necessary color space conversions (if any) to linear space on the GPU. */
   const bool input_is_byte = input.float_data() == nullptr;
-  const char *input_colorspace = input_is_byte ? IMB_colormanagement_get_byte_colorspace(&input) :
-                                                 IMB_colormanagement_get_float_colorspace(&input);
+  const char *input_colorspace = input_is_byte ? IMB_colormanagement_get_byte_colorspace(input) :
+                                                 IMB_colormanagement_get_float_colorspace(input);
   const char *linear_colorspace = IMB_colormanagement_role_colorspace_name_get(
       COLOR_ROLE_SCENE_LINEAR);
 
@@ -255,10 +255,10 @@ void CompositorContext::create_result_from_input(compositor::Result &result, ImB
                                                         "seq_comp_input");
       if (input_tex) {
         if (input_is_byte) {
-          GPU_texture_update(input_tex, GPU_DATA_UBYTE, input.byte_data());
+          GPU_texture_update(*input_tex, GPU_DATA_UBYTE, input.byte_data());
         }
         else {
-          GPU_texture_update(input_tex, GPU_DATA_FLOAT, input.float_data());
+          GPU_texture_update(*input_tex, GPU_DATA_FLOAT, input.float_data());
         }
 
         /* Allocate compositor result texture. We use global compositor precision even
@@ -293,7 +293,7 @@ void CompositorContext::create_result_from_input(compositor::Result &result, ImB
      * if conversion above has failed. */
     ensure_ibuf_is_linear_space(&input, true);
     result.allocate_texture(size);
-    GPU_texture_update(result, GPU_DATA_FLOAT, input.float_data());
+    GPU_texture_update(*result, GPU_DATA_FLOAT, input.float_data());
   }
 }
 
@@ -329,7 +329,7 @@ void CompositorContext::write_output(const compositor::Result &result, ImBuf &im
 
   if (result.is_single_value()) {
     compositor::Color color = result.get_single_value<compositor::Color>();
-    IMB_rectfill(&image, color);
+    IMB_rectfill(image, color);
     image.color_mode = color.a < 1.0f ? ImColorMode::RGBA : ImColorMode::RGB;
     return;
   }
@@ -365,11 +365,11 @@ void CompositorContext::write_output(const compositor::Result &result, ImBuf &im
     IMB_alloc_float_pixels(&image, 4, false);
     std::memcpy(image.float_data_for_write(),
                 result.cpu_data().data(),
-                IMB_get_pixel_count(&image) * sizeof(float) * 4);
+                IMB_get_pixel_count(image) * sizeof(float) * 4);
   }
   const char *to_colorspace = IMB_colormanagement_role_colorspace_name_get(
       COLOR_ROLE_SCENE_LINEAR);
-  IMB_colormanagement_assign_float_colorspace(&image, to_colorspace);
+  IMB_colormanagement_assign_float_colorspace(image, to_colorspace);
 }
 
 void CompositorContext::write_outputs(const bNodeTree &node_group,
@@ -388,8 +388,8 @@ void CompositorContext::write_outputs(const bNodeTree &node_group,
   }
 }
 
-void CompositorContext::set_output_refcount(const bNodeTree &node_group,
-                                            compositor::NodeGroupOperation &node_group_operation)
+void CompositorContext::set_output_refcount(
+    const bNodeTree &node_group, compositor::NodeGroupOperation &node_group_operation) const
 {
   using namespace compositor;
 

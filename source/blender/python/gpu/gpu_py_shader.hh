@@ -33,7 +33,7 @@ struct BPyGPUShader {
   bool is_builtin;
 };
 
-[[nodiscard]] PyObject *BPyGPUShader_CreatePyObject(gpu::Shader *shader, bool is_builtin);
+[[nodiscard]] PyObject *BPyGPUShader_CreatePyObject(gpu::Shader &shader, bool is_builtin);
 [[nodiscard]] PyObject *bpygpu_shader_init();
 
 /* gpu_py_shader_create_info.cc */
@@ -68,8 +68,8 @@ struct BPyGPUShaderCreateInfo {
   size_t constants_total_size;
 };
 
-[[nodiscard]] PyObject *BPyGPUStageInterfaceInfo_CreatePyObject(GPUStageInterfaceInfo *interface);
-[[nodiscard]] PyObject *BPyGPUShaderCreateInfo_CreatePyObject(GPUShaderCreateInfo *info);
-[[nodiscard]] bool bpygpu_shader_is_polyline(gpu::Shader *shader);
+[[nodiscard]] PyObject *BPyGPUStageInterfaceInfo_CreatePyObject(GPUStageInterfaceInfo &interface);
+[[nodiscard]] PyObject *BPyGPUShaderCreateInfo_CreatePyObject(GPUShaderCreateInfo &info);
+[[nodiscard]] bool bpygpu_shader_is_polyline(const gpu::Shader *shader);
 
 }  // namespace blender

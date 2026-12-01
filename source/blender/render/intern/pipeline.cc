@@ -153,17 +153,20 @@ static struct {
 /** \name Callbacks
  * \{ */
 
-static void render_callback_exec_string(Render *re, Main *bmain, eCbEvent evt, const char *str)
+static void render_callback_exec_string(const Render &re,
+                                        Main *bmain,
+                                        eCbEvent evt,
+                                        const char *str)
 {
-  if (re->r.scemode & R_BUTS_PREVIEW) {
+  if (re.r.scemode & R_BUTS_PREVIEW) {
     return;
   }
   BKE_callback_exec_string(bmain, str, evt);
 }
 
-static void render_callback_exec_id(Render *re, Main *bmain, ID *id, eCbEvent evt)
+static void render_callback_exec_id(const Render &re, Main *bmain, ID *id, eCbEvent evt)
 {
-  if (re->r.scemode & R_BUTS_PREVIEW) {
+  if (re.r.scemode & R_BUTS_PREVIEW) {
     return;
   }
   BKE_callback_exec_id(bmain, id, evt);
@@ -175,9 +178,9 @@ static void render_callback_exec_id(Render *re, Main *bmain, ID *id, eCbEvent ev
 /** \name Allocation & Free
  * \{ */
 
-static bool do_write_image_or_movie(Render *re,
-                                    Main *bmain,
-                                    Scene *scene,
+static bool do_write_image_or_movie(Render &re,
+                                    const Main *bmain,
+                                    const Scene &scene,
                                     const int totvideos,
                                     const char *filepath_override,
                                     const bool write_anim_or_still);
@@ -191,13 +194,13 @@ static bool default_break(void * /*arg*/)
   return G.is_break == true;
 }
 
-static void stats_update(void *arg, RenderStats *rs)
+static void stats_update(void *arg, const RenderStats &rs)
 {
-  if (rs->infostr == nullptr) {
+  if (rs.infostr == nullptr) {
     return;
   }
 
-  Render *re = static_cast<Render *>(arg);
+  const Render &re = *static_cast<Render *>(arg);
 
   /* Compositor calls this from multiple threads, mutex lock to ensure we don't
    * get garbled output. */
@@ -208,25 +211,25 @@ static void stats_update(void *arg, RenderStats *rs)
    * progress string will be displayed on the UI. */
   const bool show_info = G.background && CLOG_CHECK(&LOG, CLG_LEVEL_INFO);
   if (show_info) {
-    CLOG_INFO(&LOG, "Fra: %d | %s", rs->cfra, rs->infostr);
+    CLOG_INFO(&LOG, "Fra: %d | %s", rs.cfra, rs.infostr);
     /* Flush stdout to be sure python callbacks are printing stuff after blender. */
     fflush(stdout);
   }
 
   /* NOTE: using G_MAIN seems valid here???
    * Not sure it's actually even used anyway, we could as well pass nullptr? */
-  render_callback_exec_string(re, G_MAIN, BKE_CB_EVT_RENDER_STATS, rs->infostr);
+  render_callback_exec_string(re, G_MAIN, BKE_CB_EVT_RENDER_STATS, rs.infostr);
 
   if (show_info) {
     fflush(stdout);
   }
 }
 
-void RE_ReferenceRenderResult(RenderResult *rr)
+void RE_ReferenceRenderResult(RenderResult &rr)
 {
   /* There is no need to lock as the user-counted render results are protected by mutex at the
    * higher call stack level. */
-  ++rr->user_counter;
+  ++rr.user_counter;
 }
 
 void RE_FreeRenderResult(RenderResult *rr)
@@ -234,19 +237,19 @@ void RE_FreeRenderResult(RenderResult *rr)
   render_result_free(rr);
 }
 
-ImBuf *RE_RenderLayerGetPassImBuf(RenderLayer *rl, const char *name, const char *viewname)
+ImBuf *RE_RenderLayerGetPassImBuf(RenderLayer &rl, const char *name, const char *viewname)
 {
   RenderPass *rpass = RE_pass_find_by_name(rl, name, viewname);
   return rpass ? rpass->ibuf : nullptr;
 }
 
-float *RE_RenderLayerGetPass(RenderLayer *rl, const char *name, const char *viewname)
+float *RE_RenderLayerGetPass(RenderLayer &rl, const char *name, const char *viewname)
 {
   ImBuf *ibuf = RE_RenderLayerGetPassImBuf(rl, name, viewname);
   return ibuf ? ibuf->float_data_for_write() : nullptr;
 }
 
-RenderLayer *RE_GetRenderLayer(RenderResult *rr, const char *name)
+RenderLayer *RE_GetRenderLayer(const RenderResult *rr, const char *name)
 {
   if (rr == nullptr) {
     return nullptr;
@@ -256,21 +259,21 @@ RenderLayer *RE_GetRenderLayer(RenderResult *rr, const char *name)
       BLI_findstring(&rr->layers, name, offsetof(RenderLayer, name)));
 }
 
-bool RE_HasSingleLayer(Render *re)
+bool RE_HasSingleLayer(const Render &re)
 {
-  return (re->r.scemode & R_SINGLE_LAYER);
+  return (re.r.scemode & R_SINGLE_LAYER);
 }
 
-RenderResult *RE_MultilayerConvert(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty)
+RenderResult &RE_MultilayerConvert(
+    ExrReadHandle &exrhandle, const char *colorspace, bool predivide, int rectx, int recty)
 {
   return render_result_new_from_exr(exrhandle, colorspace, predivide, rectx, recty);
 }
 
-RenderLayer *render_get_single_layer(Render *re, RenderResult *rr)
+RenderLayer *render_get_single_layer(const Render &re, RenderResult *rr)
 {
-  if (re->single_view_layer[0]) {
-    RenderLayer *rl = RE_GetRenderLayer(rr, re->single_view_layer);
+  if (re.single_view_layer[0]) {
+    RenderLayer *rl = RE_GetRenderLayer(rr, re.single_view_layer);
 
     if (rl) {
       return rl;
@@ -280,13 +283,13 @@ RenderLayer *render_get_single_layer(Render *re, RenderResult *rr)
   return rr->layers.first();
 }
 
-static bool render_scene_has_layers_to_render(Scene *scene, ViewLayer *single_layer)
+static bool render_scene_has_layers_to_render(const Scene *scene, const ViewLayer *single_layer)
 {
   if (single_layer) {
     return true;
   }
 
-  for (ViewLayer &view_layer : scene->view_layers) {
+  for (const ViewLayer &view_layer : scene->view_layers) {
     if (view_layer.flag & VIEW_LAYER_RENDER) {
       return true;
     }
@@ -365,48 +368,48 @@ Scene *RE_GetScene(Render *re)
   return nullptr;
 }
 
-void RE_SetScene(Render *re, Scene *sce)
+void RE_SetScene(Render *re, Scene &sce)
 {
   if (re) {
-    re->scene = sce;
+    re->scene = &sce;
   }
 }
 
-void RE_AcquireResultImageViews(Render *re, RenderResult *rr)
+void RE_AcquireResultImageViews(Render *re, RenderResult &rr)
 {
-  *rr = RenderResult();
+  rr = RenderResult();
 
   if (re) {
     BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_READ);
 
     if (re->result) {
-      rr->rectx = re->result->rectx;
-      rr->recty = re->result->recty;
+      rr.rectx = re->result->rectx;
+      rr.recty = re->result->recty;
 
-      copy_v2_v2_db(rr->ppm, re->result->ppm);
+      copy_v2_v2_db(rr.ppm, re->result->ppm);
 
       /* creates a temporary duplication of views */
-      render_result_views_shallowcopy(rr, re->result);
+      render_result_views_shallowcopy(&rr, re->result);
 
-      RenderView *rv = rr->views.first();
-      rr->have_combined = (rv->ibuf != nullptr);
+      const RenderView &rv = *rr.views.first();
+      rr.have_combined = (rv.ibuf != nullptr);
 
       /* single layer */
-      RenderLayer *rl = render_get_single_layer(re, re->result);
+      RenderLayer *rl = render_get_single_layer(*re, re->result);
 
       /* The render result uses shallow initialization, and the caller is not expected to
        * explicitly free it. So simply assign the buffers as a shallow copy here as well. */
 
       if (rl) {
-        if (rv->ibuf == nullptr) {
-          for (RenderView &rview : rr->views) {
-            rview.ibuf = RE_RenderLayerGetPassImBuf(rl, RE_PASSNAME_COMBINED, rview.name);
+        if (rv.ibuf == nullptr) {
+          for (RenderView &rview : rr.views) {
+            rview.ibuf = RE_RenderLayerGetPassImBuf(*rl, RE_PASSNAME_COMBINED, rview.name);
           }
         }
       }
 
-      rr->layers = re->result->layers;
-      rr->stamp_data = re->result->stamp_data;
+      rr.layers = re->result->layers;
+      rr.stamp_data = re->result->stamp_data;
     }
   }
 }
@@ -421,9 +424,9 @@ void RE_ReleaseResultImageViews(Render *re, RenderResult *rr)
   }
 }
 
-void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
+void RE_AcquireResultImage(Render *re, RenderResult &rr, const int view_id)
 {
-  *rr = RenderResult();
+  rr = RenderResult();
 
   if (re) {
     BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_READ);
@@ -432,33 +435,33 @@ void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
       RenderLayer *rl;
       RenderView *rv;
 
-      rr->rectx = re->result->rectx;
-      rr->recty = re->result->recty;
+      rr.rectx = re->result->rectx;
+      rr.recty = re->result->recty;
 
-      copy_v2_v2_db(rr->ppm, re->result->ppm);
+      copy_v2_v2_db(rr.ppm, re->result->ppm);
 
       /* `scene.rd.actview` view. */
-      rv = RE_RenderViewGetById(re->result, view_id);
-      rr->have_combined = (rv->ibuf != nullptr);
+      rv = RE_RenderViewGetById(*re->result, view_id);
+      rr.have_combined = (rv->ibuf != nullptr);
 
       /* The render result uses shallow initialization, and the caller is not expected to
        * explicitly free it. So simply assign the buffers as a shallow copy here as well.
        *
        * The thread safety is ensured via the `re->resultmutex`. */
-      rr->ibuf = rv->ibuf;
+      rr.ibuf = rv->ibuf;
 
       /* active layer */
-      rl = render_get_single_layer(re, re->result);
+      rl = render_get_single_layer(*re, re->result);
 
       if (rl) {
         if (rv->ibuf == nullptr) {
-          rr->ibuf = RE_RenderLayerGetPassImBuf(rl, RE_PASSNAME_COMBINED, rv->name);
+          rr.ibuf = RE_RenderLayerGetPassImBuf(*rl, RE_PASSNAME_COMBINED, rv->name);
         }
       }
 
-      rr->layers = re->result->layers;
-      rr->views = re->result->views;
-      rr->stamp_data = re->result->stamp_data;
+      rr.layers = re->result->layers;
+      rr.views = re->result->views;
+      rr.stamp_data = re->result->stamp_data;
     }
   }
 }
@@ -470,31 +473,31 @@ void RE_ReleaseResultImage(Render *re)
   }
 }
 
-void RE_ResultGet32(Render *re, uint8_t *dst)
+void RE_ResultGet32(Render &re, uint8_t *dst)
 {
   RenderResult rres;
-  const int view_id = BKE_scene_multiview_view_id_get(&re->r, re->viewname);
+  const int view_id = BKE_scene_multiview_view_id_get(&re.r, re.viewname);
 
-  RE_AcquireResultImageViews(re, &rres);
-  render_result_rect_get_pixels(&rres,
+  RE_AcquireResultImageViews(&re, rres);
+  render_result_rect_get_pixels(rres,
                                 dst,
-                                re->rectx,
-                                re->recty,
-                                &re->scene->view_settings,
-                                &re->scene->display_settings,
+                                re.rectx,
+                                re.recty,
+                                &re.scene->view_settings,
+                                re.scene->display_settings,
                                 view_id);
-  RE_ReleaseResultImageViews(re, &rres);
+  RE_ReleaseResultImageViews(&re, &rres);
 }
 
-bool RE_ResultIsMultiView(RenderResult *rr)
+bool RE_ResultIsMultiView(RenderResult &rr)
 {
-  RenderView *view = rr->views.first();
+  const RenderView *view = rr.views.first();
   return (view && (view->next || view->name[0]));
 }
 
-RenderStats *RE_GetStats(Render *re)
+RenderStats &RE_GetStats(Render &re)
 {
-  return &re->i;
+  return re.i;
 }
 
 Render *RE_NewRender(const void *owner)
@@ -511,36 +514,36 @@ Render *RE_NewRender(const void *owner)
     re->owner = owner;
   }
 
-  RE_display_init(re);
+  RE_display_init(*re);
 
   return re;
 }
 
-ViewRender *RE_NewViewRender(RenderEngineType *engine_type)
+ViewRender &RE_NewViewRender(RenderEngineType *engine_type)
 {
-  ViewRender *view_render = MEM_new<ViewRender>("new view render");
-  view_render->engine = RE_engine_create(engine_type);
+  ViewRender &view_render = *MEM_new<ViewRender>("new view render");
+  view_render.engine = &RE_engine_create(engine_type);
   return view_render;
 }
 
-Render *RE_GetSceneRender(const Scene *scene)
+Render *RE_GetSceneRender(const Scene &scene)
 {
-  return RE_GetRender(DEG_get_original_id(&scene->id));
+  return RE_GetRender(DEG_get_original_id(&scene.id));
 }
 
-Render *RE_NewSceneRender(const Scene *scene)
+Render *RE_NewSceneRender(const Scene &scene)
 {
-  return RE_NewRender(DEG_get_original_id(&scene->id));
+  return RE_NewRender(DEG_get_original_id(&scene.id));
 }
 
-Render *RE_NewInteractiveCompositorRender(const Scene *scene)
+Render *RE_NewInteractiveCompositorRender(const Scene &scene)
 {
-  const void *owner = DEG_get_original_id(&scene->id);
+  const void *owner = DEG_get_original_id(&scene.id);
 
   return RenderGlobal.interactive_compositor_renders.lookup_or_add_cb(owner, [&]() {
-    Render *render = MEM_new<Render>("New Interactive Compositor Render");
-    render->owner = owner;
-    return render;
+    Render &render = *MEM_new<Render>("New Interactive Compositor Render");
+    render.owner = owner;
+    return &render;
   });
 }
 
@@ -551,7 +554,7 @@ void RE_FreeRender(Render *re)
   MEM_delete(re);
 }
 
-void RE_FreeViewRender(ViewRender *view_render)
+void RE_FreeViewRender(const ViewRender *view_render)
 {
   MEM_delete(view_render);
 }
@@ -595,34 +598,34 @@ void RE_FreeAllPersistentData()
   for (Render *re : RenderGlobal.render_list) {
     if (re->engine != nullptr) {
       BLI_assert(!(re->engine->flag & RE_ENGINE_RENDERING));
-      RE_engine_free(re->engine);
+      RE_engine_free(*re->engine);
       re->engine = nullptr;
     }
   }
 }
 
-static void re_gpu_texture_caches_free(Render *re)
+static void re_gpu_texture_caches_free(Render &re)
 {
   /* Free persistent compositor that may be using these textures. */
-  if (re->compositor) {
-    RE_compositor_free(*re);
+  if (re.compositor) {
+    RE_compositor_free(re);
   }
 
   /* Free textures. */
-  if (re->result_has_gpu_texture_caches) {
-    RenderResult *result = RE_AcquireResultWrite(re);
+  if (re.result_has_gpu_texture_caches) {
+    RenderResult *result = RE_AcquireResultWrite(&re);
     if (result != nullptr) {
-      render_result_free_gpu_texture_caches(result);
+      render_result_free_gpu_texture_caches(*result);
     }
-    re->result_has_gpu_texture_caches = false;
-    RE_ReleaseResult(re);
+    re.result_has_gpu_texture_caches = false;
+    RE_ReleaseResult(&re);
   }
 }
 
 void RE_FreeGPUTextureCaches()
 {
   for (Render *re : RenderGlobal.render_list) {
-    re_gpu_texture_caches_free(re);
+    re_gpu_texture_caches_free(*re);
   }
 }
 
@@ -630,7 +633,7 @@ void RE_FreeUnusedGPUResources()
 {
   BLI_assert(BLI_thread_is_main());
 
-  wmWindowManager *wm = G_MAIN->wm.first();
+  const wmWindowManager *wm = G_MAIN->wm.first();
 
   for (Render *re : RenderGlobal.render_list) {
     bool do_free = true;
@@ -638,9 +641,9 @@ void RE_FreeUnusedGPUResources()
     /* Don't free scenes being rendered or composited. Note there is no
      * race condition here because we are on the main thread and new jobs can only
      * be started from the main thread. */
-    if (WM_jobs_has_running(wm, re->owner, WM_JOB_TYPE_RENDER) ||
-        WM_jobs_has_running(wm, re->owner, WM_JOB_TYPE_COMPOSITE) ||
-        WM_jobs_has_running(wm, re->owner, WM_JOB_TYPE_OBJECT_BAKE))
+    if (WM_jobs_has_running(*wm, re->owner, WM_JOB_TYPE_RENDER) ||
+        WM_jobs_has_running(*wm, re->owner, WM_JOB_TYPE_COMPOSITE) ||
+        WM_jobs_has_running(*wm, re->owner, WM_JOB_TYPE_OBJECT_BAKE))
     {
       do_free = false;
     }
@@ -664,8 +667,8 @@ void RE_FreeUnusedGPUResources()
         continue;
       }
 
-      const bScreen *screen = WM_window_get_active_screen(&win);
-      for (const ScrArea &area : screen->areabase) {
+      const bScreen &screen = *WM_window_get_active_screen(&win);
+      for (const ScrArea &area : screen.areabase) {
         const SpaceLink &space = *area.spacedata.first();
 
         if (space.spacetype == SPACE_NODE) {
@@ -686,7 +689,7 @@ void RE_FreeUnusedGPUResources()
     }
 
     if (do_free) {
-      re_gpu_texture_caches_free(re);
+      re_gpu_texture_caches_free(*re);
       if (re->display && !re->display_shared) {
         re->display->free_gpu_context();
       }
@@ -696,7 +699,7 @@ void RE_FreeUnusedGPUResources()
       Render *interactive_compositor_render =
           RenderGlobal.interactive_compositor_renders.lookup_default(re->owner, nullptr);
       if (interactive_compositor_render) {
-        re_gpu_texture_caches_free(interactive_compositor_render);
+        re_gpu_texture_caches_free(*interactive_compositor_render);
         if (interactive_compositor_render->display &&
             !interactive_compositor_render->display_shared)
         {
@@ -707,13 +710,13 @@ void RE_FreeUnusedGPUResources()
   }
 }
 
-static void re_free_persistent_data(Render *re)
+static void re_free_persistent_data(Render &re)
 {
   /* If engine is currently rendering, just wait for it to be freed when it finishes rendering.
    */
-  if (re->engine && !(re->engine->flag & RE_ENGINE_RENDERING)) {
-    RE_engine_free(re->engine);
-    re->engine = nullptr;
+  if (re.engine && !(re.engine->flag & RE_ENGINE_RENDERING)) {
+    RE_engine_free(*re.engine);
+    re.engine = nullptr;
   }
 }
 
@@ -721,14 +724,14 @@ void RE_FreePersistentData(const Scene *scene)
 {
   /* Render engines can be kept around for quick re-render, this clears all or one scene. */
   if (scene) {
-    Render *re = RE_GetSceneRender(scene);
+    Render *re = RE_GetSceneRender(*scene);
     if (re) {
-      re_free_persistent_data(re);
+      re_free_persistent_data(*re);
     }
   }
   else {
     for (Render *re : RenderGlobal.render_list) {
-      re_free_persistent_data(re);
+      re_free_persistent_data(*re);
     }
   }
 }
@@ -740,195 +743,195 @@ void RE_FreePersistentData(const Scene *scene)
  * \{ */
 
 static void re_init_resolution(
-    Render *re, Render *source, int winx, int winy, const rcti *disprect)
+    Render &re, const Render *source, int winx, int winy, const rcti *disprect)
 {
-  re->winx = winx;
-  re->winy = winy;
+  re.winx = winx;
+  re.winy = winy;
   if (source && (source->r.mode & R_BORDER)) {
     /* NOTE(@sergey): doesn't seem original bordered `disprect` is storing anywhere
      * after insertion on black happening in #do_render_engine(),
      * so for now simply re-calculate `disprect` using border from source renderer. */
 
-    re->disprect.xmin = source->r.border.xmin * winx;
-    re->disprect.xmax = source->r.border.xmax * winx;
+    re.disprect.xmin = source->r.border.xmin * winx;
+    re.disprect.xmax = source->r.border.xmax * winx;
 
-    re->disprect.ymin = source->r.border.ymin * winy;
-    re->disprect.ymax = source->r.border.ymax * winy;
+    re.disprect.ymin = source->r.border.ymin * winy;
+    re.disprect.ymax = source->r.border.ymax * winy;
 
-    re->rectx = BLI_rcti_size_x(&re->disprect);
-    re->recty = BLI_rcti_size_y(&re->disprect);
+    re.rectx = BLI_rcti_size_x(&re.disprect);
+    re.recty = BLI_rcti_size_y(re.disprect);
 
     /* copy border itself, since it could be used by external engines */
-    re->r.border = source->r.border;
+    re.r.border = source->r.border;
   }
   else if (disprect) {
-    re->disprect = *disprect;
-    re->rectx = BLI_rcti_size_x(&re->disprect);
-    re->recty = BLI_rcti_size_y(&re->disprect);
+    re.disprect = *disprect;
+    re.rectx = BLI_rcti_size_x(&re.disprect);
+    re.recty = BLI_rcti_size_y(re.disprect);
   }
   else {
-    re->disprect.xmin = re->disprect.ymin = 0;
-    re->disprect.xmax = winx;
-    re->disprect.ymax = winy;
-    re->rectx = winx;
-    re->recty = winy;
+    re.disprect.xmin = re.disprect.ymin = 0;
+    re.disprect.xmax = winx;
+    re.disprect.ymax = winy;
+    re.rectx = winx;
+    re.recty = winy;
   }
 }
 
-void render_copy_renderdata(RenderData *to, const RenderData *from)
+void render_copy_renderdata(RenderData &to, const RenderData &from)
 {
   /* Mostly shallow copy referencing pointers in scene renderdata. */
-  BKE_curvemapping_free_data(&to->mblur_shutter_curve);
+  BKE_curvemapping_free_data(&to.mblur_shutter_curve);
 
-  *to = dna::shallow_copy(*from);
+  to = dna::shallow_copy(from);
 
-  BKE_curvemapping_copy_data(&to->mblur_shutter_curve, &from->mblur_shutter_curve);
+  BKE_curvemapping_copy_data(to.mblur_shutter_curve, from.mblur_shutter_curve);
 }
 
-void RE_InitState(Render *re,
-                  Render *source,
-                  const RenderData *rd,
-                  ListBaseT<ViewLayer> * /*render_layers*/,
-                  ViewLayer *single_layer,
+void RE_InitState(Render &re,
+                  const Render *source,
+                  const RenderData &rd,
+                  const ListBaseT<ViewLayer> & /*render_layers*/,
+                  const ViewLayer *single_layer,
                   int winx,
                   int winy,
                   const rcti *disprect)
 {
-  bool had_freestyle = (re->r.mode & R_EDGE_FRS) != 0;
+  bool had_freestyle = (re.r.mode & R_EDGE_FRS) != 0;
 
-  re->ok = true; /* maybe flag */
+  re.ok = true; /* maybe flag */
 
-  re->i.starttime = BLI_time_now_seconds();
+  re.i.starttime = BLI_time_now_seconds();
 
   /* copy render data and render layers for thread safety */
-  render_copy_renderdata(&re->r, rd);
-  re->single_view_layer[0] = '\0';
+  render_copy_renderdata(re.r, rd);
+  re.single_view_layer[0] = '\0';
 
   if (source) {
     /* reuse border flags from source renderer */
-    re->r.mode &= ~(R_BORDER | R_CROP);
-    re->r.mode |= source->r.mode & (R_BORDER | R_CROP);
+    re.r.mode &= ~(R_BORDER | R_CROP);
+    re.r.mode |= source->r.mode & (R_BORDER | R_CROP);
 
     /* dimensions shall be shared between all renderers */
-    re->r.xsch = source->r.xsch;
-    re->r.ysch = source->r.ysch;
-    re->r.size = source->r.size;
+    re.r.xsch = source->r.xsch;
+    re.r.ysch = source->r.ysch;
+    re.r.size = source->r.size;
   }
 
   re_init_resolution(re, source, winx, winy, disprect);
 
   /* disable border if it's a full render anyway */
-  if (re->r.border.xmin == 0.0f && re->r.border.xmax == 1.0f && re->r.border.ymin == 0.0f &&
-      re->r.border.ymax == 1.0f)
+  if (re.r.border.xmin == 0.0f && re.r.border.xmax == 1.0f && re.r.border.ymin == 0.0f &&
+      re.r.border.ymax == 1.0f)
   {
-    re->r.mode &= ~R_BORDER;
+    re.r.mode &= ~R_BORDER;
   }
 
-  if (re->rectx < 1 || re->recty < 1 ||
-      (BKE_imtype_is_movie(rd->im_format.imtype) && (re->rectx < 16 || re->recty < 16)))
+  if (re.rectx < 1 || re.recty < 1 ||
+      (BKE_imtype_is_movie(rd.im_format.imtype) && (re.rectx < 16 || re.recty < 16)))
   {
-    BKE_report(re->reports, RPT_ERROR, "Image too small");
-    re->ok = false;
+    BKE_report(re.reports, RPT_ERROR, "Image too small");
+    re.ok = false;
     return;
   }
 
   if (single_layer) {
-    STRNCPY_UTF8(re->single_view_layer, single_layer->name);
-    re->r.scemode |= R_SINGLE_LAYER;
+    STRNCPY_UTF8(re.single_view_layer, single_layer->name);
+    re.r.scemode |= R_SINGLE_LAYER;
   }
   else {
-    re->r.scemode &= ~R_SINGLE_LAYER;
+    re.r.scemode &= ~R_SINGLE_LAYER;
   }
 
   /* if preview render, we try to keep old result */
-  BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+  BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
 
-  if (re->r.scemode & R_BUTS_PREVIEW) {
-    if (had_freestyle || (re->r.mode & R_EDGE_FRS)) {
+  if (re.r.scemode & R_BUTS_PREVIEW) {
+    if (had_freestyle || (re.r.mode & R_EDGE_FRS)) {
       /* freestyle manipulates render layers so always have to free */
-      render_result_free(re->result);
-      re->result = nullptr;
+      render_result_free(re.result);
+      re.result = nullptr;
     }
-    else if (re->result) {
+    else if (re.result) {
       bool have_layer = false;
 
-      if (re->single_view_layer[0] == '\0' && re->result->layers.first()) {
+      if (re.single_view_layer[0] == '\0' && re.result->layers.first()) {
         have_layer = true;
       }
       else {
-        for (RenderLayer &rl : re->result->layers) {
-          if (STREQ(rl.name, re->single_view_layer)) {
+        for (const RenderLayer &rl : re.result->layers) {
+          if (STREQ(rl.name, re.single_view_layer)) {
             have_layer = true;
           }
         }
       }
 
-      if (re->result->rectx == re->rectx && re->result->recty == re->recty && have_layer) {
+      if (re.result->rectx == re.rectx && re.result->recty == re.recty && have_layer) {
         /* keep render result, this avoids flickering black tiles
          * when the preview changes */
       }
       else {
         /* free because resolution changed */
-        render_result_free(re->result);
-        re->result = nullptr;
+        render_result_free(re.result);
+        re.result = nullptr;
       }
     }
   }
   else {
 
     /* make empty render result, so display callbacks can initialize */
-    render_result_free(re->result);
-    re->result = MEM_new<RenderResult>("new render result");
-    re->result->rectx = re->rectx;
-    re->result->recty = re->recty;
-    BKE_scene_ppm_get(&re->r, re->result->ppm);
-    render_result_view_new(re->result, "");
+    render_result_free(re.result);
+    re.result = MEM_new<RenderResult>("new render result");
+    re.result->rectx = re.rectx;
+    re.result->recty = re.recty;
+    BKE_scene_ppm_get(re.r, re.result->ppm);
+    render_result_view_new(*re.result, "");
   }
 
-  BLI_rw_mutex_unlock(&re->resultmutex);
+  BLI_rw_mutex_unlock(&re.resultmutex);
 
   RE_init_threadcount(re);
 }
 
-void RE_display_update_cb(Render *re, void *handle, void (*f)(void *handle, RenderResult *rr))
+void RE_display_update_cb(Render &re, void *handle, void (*f)(void *handle, RenderResult *rr))
 {
-  re->display->display_update_cb = f;
-  re->display->duh = handle;
+  re.display->display_update_cb = f;
+  re.display->duh = handle;
 }
-void RE_current_scene_update_cb(Render *re, void *handle, void (*f)(void *handle, Scene *scene))
+void RE_current_scene_update_cb(Render &re, void *handle, void (*f)(void *handle, Scene *scene))
 {
-  re->display->current_scene_update_cb = f;
-  re->display->suh = handle;
+  re.display->current_scene_update_cb = f;
+  re.display->suh = handle;
 }
-void RE_stats_draw_cb(Render *re, void *handle, void (*f)(void *handle, RenderStats *rs))
+void RE_stats_draw_cb(Render &re, void *handle, void (*f)(void *handle, const RenderStats &rs))
 {
-  re->display->stats_draw_cb = f;
-  re->display->sdh = handle;
+  re.display->stats_draw_cb = f;
+  re.display->sdh = handle;
 }
-void RE_progress_cb(Render *re, void *handle, void (*f)(void *handle, float))
+void RE_progress_cb(Render &re, void *handle, void (*f)(void *handle, float))
 {
-  re->display->progress_cb = f;
-  re->display->prh = handle;
-}
-
-void RE_draw_lock_cb(Render *re, void *handle, void (*f)(void *handle, bool lock))
-{
-  re->display->draw_lock_cb = f;
-  re->display->dlh = handle;
+  re.display->progress_cb = f;
+  re.display->prh = handle;
 }
 
-void RE_test_break_cb(Render *re, void *handle, bool (*f)(void *handle))
+void RE_draw_lock_cb(Render &re, void *handle, void (*f)(void *handle, bool lock))
 {
-  re->display->test_break_cb = f;
-  re->display->tbh = handle;
+  re.display->draw_lock_cb = f;
+  re.display->dlh = handle;
 }
 
-void RE_prepare_viewlayer_cb(Render *re,
+void RE_test_break_cb(Render &re, void *handle, bool (*f)(void *handle))
+{
+  re.display->test_break_cb = f;
+  re.display->tbh = handle;
+}
+
+void RE_prepare_viewlayer_cb(Render &re,
                              void *handle,
-                             bool (*f)(void *handle, ViewLayer *vl, Depsgraph *depsgraph))
+                             bool (*f)(void *handle, const ViewLayer *vl, Depsgraph *depsgraph))
 {
-  re->prepare_viewlayer_cb = f;
-  re->prepare_vl_handle = handle;
+  re.prepare_viewlayer_cb = f;
+  re.prepare_vl_handle = handle;
 }
 
 /** \} */
@@ -937,22 +940,22 @@ void RE_prepare_viewlayer_cb(Render *re,
 /** \name Display and GPU context
  * \{ */
 
-void RE_display_init(Render *re)
+void RE_display_init(Render &re)
 {
-  re->display_shared = false;
-  re->display = std::make_shared<RenderDisplay>();
+  re.display_shared = false;
+  re.display = std::make_shared<RenderDisplay>();
 
-  re->display->display_update_cb = result_rcti_nothing;
-  re->display->current_scene_update_cb = current_scene_nothing;
-  re->display->progress_cb = float_nothing;
-  re->display->test_break_cb = default_break;
-  re->display->stats_draw_cb = stats_update;
-  re->display->sdh = re;
+  re.display->display_update_cb = result_rcti_nothing;
+  re.display->current_scene_update_cb = current_scene_nothing;
+  re.display->progress_cb = float_nothing;
+  re.display->test_break_cb = default_break;
+  re.display->stats_draw_cb = stats_update;
+  re.display->sdh = &re;
 }
 
-void RE_display_ensure_gpu_context(Render *re)
+void RE_display_ensure_gpu_context(Render &re)
 {
-  re->display->ensure_system_gpu_context();
+  re.display->ensure_system_gpu_context();
 }
 
 void RE_display_share(Render *re, const Render *parent_re)
@@ -967,22 +970,22 @@ void RE_display_share(Render *re, const Render *parent_re)
   re->display = parent_re->display;
 }
 
-void RE_display_free(Render *re)
+void RE_display_free(Render &re)
 {
   /* Re-initializing with a new RenderDisplay will free the GPU contexts and all callbacks. */
   RE_display_init(re);
 }
 
-GHOST_IContext *RE_system_gpu_context_get(Render *re)
+GHOST_IContext *RE_system_gpu_context_get(Render &re)
 {
-  RenderDisplay *display = re->display.get();
-  return display->system_gpu_context;
+  RenderDisplay &display = *re.display.get();
+  return display.system_gpu_context;
 }
 
-void *RE_blender_gpu_context_ensure(Render *re)
+void *RE_blender_gpu_context_ensure(Render &re)
 {
-  RenderDisplay *display = re->display.get();
-  return display->ensure_blender_gpu_context();
+  RenderDisplay &display = *re.display.get();
+  return display.ensure_blender_gpu_context();
 }
 
 /** \} */
@@ -998,76 +1001,76 @@ void *RE_blender_gpu_context_ensure(Render *re)
 /* ************  This part uses API, for rendering Blender scenes ********** */
 
 /* make sure disprect is not affected by the render border */
-static void render_result_disprect_to_full_resolution(Render *re)
+static void render_result_disprect_to_full_resolution(Render &re)
 {
-  re->disprect.xmin = re->disprect.ymin = 0;
-  re->disprect.xmax = re->winx;
-  re->disprect.ymax = re->winy;
-  re->rectx = re->winx;
-  re->recty = re->winy;
+  re.disprect.xmin = re.disprect.ymin = 0;
+  re.disprect.xmax = re.winx;
+  re.disprect.ymax = re.winy;
+  re.rectx = re.winx;
+  re.recty = re.winy;
 }
 
-static void render_result_uncrop(Render *re)
+static void render_result_uncrop(Render &re)
 {
   /* when using border render with crop disabled, insert render result into
    * full size with black pixels outside */
-  if (re->result && (re->r.mode & R_BORDER)) {
-    if ((re->r.mode & R_CROP) == 0) {
+  if (re.result && (re.r.mode & R_BORDER)) {
+    if ((re.r.mode & R_CROP) == 0) {
       RenderResult *rres;
 
       /* backup */
-      const rcti orig_disprect = re->disprect;
-      const int orig_rectx = re->rectx, orig_recty = re->recty;
+      const rcti orig_disprect = re.disprect;
+      const int orig_rectx = re.rectx, orig_recty = re.recty;
 
-      BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+      BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
 
       /* sub-rect for merge call later on */
-      re->result->tilerect = re->disprect;
+      re.result->tilerect = re.disprect;
 
       /* weak is: it chances disprect from border */
       render_result_disprect_to_full_resolution(re);
 
-      rres = render_result_new(re, &re->disprect, RR_ALL_LAYERS, RR_ALL_VIEWS);
-      rres->stamp_data = BKE_stamp_data_copy(re->result->stamp_data);
+      rres = render_result_new(&re, re.disprect, RR_ALL_LAYERS, RR_ALL_VIEWS);
+      rres->stamp_data = BKE_stamp_data_copy(re.result->stamp_data);
 
-      render_result_clone_passes(re, rres, nullptr);
+      render_result_clone_passes(re, *rres, nullptr);
       render_result_passes_allocated_ensure(rres);
 
-      render_result_merge(rres, re->result);
-      render_result_free(re->result);
-      re->result = rres;
+      render_result_merge(*rres, *re.result);
+      render_result_free(re.result);
+      re.result = rres;
 
       /* Weak, the display callback wants an active render-layer pointer. */
-      re->result->renlay = render_get_single_layer(re, re->result);
+      re.result->renlay = render_get_single_layer(re, re.result);
 
-      BLI_rw_mutex_unlock(&re->resultmutex);
+      BLI_rw_mutex_unlock(&re.resultmutex);
 
-      re->display->display_update(re->result);
+      re.display->display_update(re.result);
 
       /* restore the disprect from border */
-      re->disprect = orig_disprect;
-      re->rectx = orig_rectx;
-      re->recty = orig_recty;
+      re.disprect = orig_disprect;
+      re.rectx = orig_rectx;
+      re.recty = orig_recty;
     }
   }
 }
 
 /* Render scene into render result, with a render engine. */
-static void do_render_engine(Render *re)
+static void do_render_engine(Render &re)
 {
-  Object *camera = RE_GetCamera(re);
+  const Object *camera = RE_GetCamera(re);
   /* also check for camera here */
   if (camera == nullptr) {
-    BKE_report(re->reports, RPT_ERROR, "Cannot render, no camera");
+    BKE_report(re.reports, RPT_ERROR, "Cannot render, no camera");
     G.is_break = true;
     return;
   }
 
   /* now use renderdata and camera to set viewplane */
-  RE_SetCamera(re, camera);
+  RE_SetCamera(re, *camera);
 
-  re->display->current_scene_update(re->scene);
-  RE_engine_render(re, false);
+  re.display->current_scene_update(re.scene);
+  RE_engine_render(&re, false);
 
   /* when border render, check if we have to insert it in black */
   render_result_uncrop(re);
@@ -1075,31 +1078,31 @@ static void do_render_engine(Render *re)
 
 /* Render scene into render result, within a compositor node tree.
  * Uses the same image dimensions, does not recursively perform compositing. */
-static void do_render_compositor_scene(Render *re, Scene *sce, int cfra)
+static void do_render_compositor_scene(Render &re, Scene &sce, int cfra)
 {
-  Render *resc = RE_NewSceneRender(sce);
-  int winx = re->winx, winy = re->winy;
+  Render &resc = *RE_NewSceneRender(sce);
+  int winx = re.winx, winy = re.winy;
 
-  sce->r.cfra = cfra;
+  sce.r.cfra = cfra;
 
   BKE_scene_camera_switch_update(sce);
 
   /* exception: scene uses its own size (unfinished code) */
   if (false) {
-    BKE_render_resolution(&sce->r, false, &winx, &winy);
+    BKE_render_resolution(sce.r, false, winx, winy);
   }
 
   /* initial setup */
-  RE_InitState(resc, re, &sce->r, &sce->view_layers, nullptr, winx, winy, &re->disprect);
+  RE_InitState(resc, &re, sce.r, sce.view_layers, nullptr, winx, winy, &re.disprect);
 
   /* We still want to use "Render Cache" setting from the original (main) scene. */
-  resc->r.scemode = (resc->r.scemode & ~R_EXR_CACHE_FILE) | (re->r.scemode & R_EXR_CACHE_FILE);
+  resc.r.scemode = (resc.r.scemode & ~R_EXR_CACHE_FILE) | (re.r.scemode & R_EXR_CACHE_FILE);
 
   /* still unsure entity this... */
-  resc->main = re->main;
-  resc->scene = sce;
+  resc.main = re.main;
+  resc.scene = &sce;
 
-  RE_display_share(resc, re);
+  RE_display_share(&resc, &re);
 
   do_render_engine(resc);
 
@@ -1171,7 +1174,7 @@ static VectorSet<Scene *> get_scenes_that_needs_render_by_compositor(Scene &pipe
   bool is_first_enabled_effect = true;
   VectorSet<Scene *> needed_scenes_to_render;
   VectorSet<const bNodeTree *> node_trees_already_searched;
-  for (SceneCompositorEffect &effect : pipeline_scene.compositor_effects) {
+  for (const SceneCompositorEffect &effect : pipeline_scene.compositor_effects) {
     if (!bke::compositor::is_effect_enabled(effect, bke::compositor::ExecutionMode::Render)) {
       continue;
     }
@@ -1186,7 +1189,8 @@ static VectorSet<Scene *> get_scenes_that_needs_render_by_compositor(Scene &pipe
 }
 
 /* Render all scenes needed by the compositor. */
-static void do_render_compositor_scenes(Render *re, VectorSet<Scene *> &needed_scenes_to_render)
+static void do_render_compositor_scenes(Render &re,
+                                        const VectorSet<Scene *> &needed_scenes_to_render)
 {
   bool a_scene_was_rendered = false;
   for (Scene *scene : needed_scenes_to_render) {
@@ -1196,7 +1200,7 @@ static void do_render_compositor_scenes(Render *re, VectorSet<Scene *> &needed_s
     Scene *original_scene = DEG_get_original(scene);
 
     /* The pipeline scene was already rendered. */
-    if (original_scene == re->scene) {
+    if (original_scene == re.scene) {
       continue;
     }
 
@@ -1204,13 +1208,13 @@ static void do_render_compositor_scenes(Render *re, VectorSet<Scene *> &needed_s
       continue;
     }
 
-    do_render_compositor_scene(re, original_scene, re->scene->r.cfra);
+    do_render_compositor_scene(re, *original_scene, re.scene->r.cfra);
     a_scene_was_rendered = true;
   }
 
   /* If a scene was rendered, switch back to the current scene. */
   if (a_scene_was_rendered) {
-    re->display->current_scene_update(re->scene);
+    re.display->current_scene_update(re.scene);
   }
 }
 
@@ -1297,18 +1301,18 @@ static bool scene_has_any_compositor_output(const Scene &scene)
 
 /* Render compositor nodes, along with any scenes required for them.
  * The result will be output into a compositing render layer in the render result. */
-static void do_render_compositor(Render *re)
+static void do_render_compositor(Render &re)
 {
   bool update_newframe = false;
 
   VectorSet<Scene *> needed_scenes_to_render = get_scenes_that_needs_render_by_compositor(
-      *re->pipeline_scene_eval);
+      *re.pipeline_scene_eval);
 
   /* Render the pipeline scene because the compositor is disabled and thus we do a simple render,
    * or the compositor is enabled and requires the scene to be rendered. */
-  if (!bke::compositor::is_enabled(*re->pipeline_scene_eval,
+  if (!bke::compositor::is_enabled(*re.pipeline_scene_eval,
                                    bke::compositor::ExecutionMode::Render) ||
-      needed_scenes_to_render.contains(re->pipeline_scene_eval))
+      needed_scenes_to_render.contains(re.pipeline_scene_eval))
   {
     /* render the frames
      * it could be optimized to render only the needed view
@@ -1317,46 +1321,46 @@ static void do_render_compositor(Render *re)
     do_render_engine(re);
   }
   else {
-    re->i.cfra = re->r.cfra;
+    re.i.cfra = re.r.cfra;
 
     /* ensure new result gets added, like for regular renders */
-    BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+    BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
 
-    render_result_free(re->result);
-    if ((re->r.mode & R_CROP) == 0) {
+    render_result_free(re.result);
+    if ((re.r.mode & R_CROP) == 0) {
       render_result_disprect_to_full_resolution(re);
     }
-    re->result = render_result_new(re, &re->disprect, RR_ALL_LAYERS, RR_ALL_VIEWS);
+    re.result = render_result_new(&re, re.disprect, RR_ALL_LAYERS, RR_ALL_VIEWS);
 
-    BLI_rw_mutex_unlock(&re->resultmutex);
+    BLI_rw_mutex_unlock(&re.resultmutex);
 
     /* Scene render process already updates animsys. */
     update_newframe = true;
 
     /* The compositor does not have a group output, skip writing the render result. See
      * R_SKIP_WRITE for more information. */
-    if (!scene_has_compositor_output(*re->pipeline_scene_eval)) {
-      re->flag |= R_SKIP_WRITE;
+    if (!scene_has_compositor_output(*re.pipeline_scene_eval)) {
+      re.flag |= R_SKIP_WRITE;
     }
   }
 
   /* swap render result */
-  if (re->r.scemode & R_SINGLE_LAYER) {
-    BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+  if (re.r.scemode & R_SINGLE_LAYER) {
+    BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
     render_result_single_layer_end(re);
-    BLI_rw_mutex_unlock(&re->resultmutex);
+    BLI_rw_mutex_unlock(&re.resultmutex);
   }
 
-  if (!re->display->test_break()) {
-    if (bke::compositor::is_enabled(*re->pipeline_scene_eval,
+  if (!re.display->test_break()) {
+    if (bke::compositor::is_enabled(*re.pipeline_scene_eval,
                                     bke::compositor::ExecutionMode::Render))
     {
       /* checks if there are render-result nodes that need scene */
-      if ((re->r.scemode & R_SINGLE_LAYER) == 0) {
+      if ((re.r.scemode & R_SINGLE_LAYER) == 0) {
         do_render_compositor_scenes(re, needed_scenes_to_render);
       }
 
-      if (!re->display->test_break()) {
+      if (!re.display->test_break()) {
         if (update_newframe) {
           /* If we have consistent depsgraph now would be a time to update them. */
         }
@@ -1366,41 +1370,41 @@ static void do_render_compositor(Render *re)
 
         CLOG_STR_INFO(&LOG, "Executing compositor");
 
-        re->i.infostr = IFACE_("Compositing");
-        re->display->stats_draw(&re->i);
-        re->i.infostr = nullptr;
+        re.i.infostr = IFACE_("Compositing");
+        re.display->stats_draw(re.i);
+        re.i.infostr = nullptr;
 
         compositor::RenderContext compositor_render_context;
-        compositor_render_context.is_animation_render = re->flag & R_ANIMATION;
-        for (RenderView &rv : re->result->views) {
-          RE_compositor_execute(render::CompositorInputData(*re,
-                                                            *re->main,
-                                                            *re->pipeline_scene_eval,
-                                                            re->r,
+        compositor_render_context.is_animation_render = re.flag & R_ANIMATION;
+        for (const RenderView &rv : re.result->views) {
+          RE_compositor_execute(render::CompositorInputData(re,
+                                                            *re.main,
+                                                            *re.pipeline_scene_eval,
+                                                            re.r,
                                                             rv.name,
                                                             &compositor_render_context,
                                                             needed_side_effects_outputs,
                                                             false));
         }
-        compositor_render_context.save_file_outputs(re->pipeline_scene_eval);
+        compositor_render_context.save_file_outputs(re.pipeline_scene_eval);
       }
     }
   }
 
   /* Weak: the display callback wants an active render-layer pointer. */
-  if (re->result != nullptr) {
-    re->result->renlay = render_get_single_layer(re, re->result);
-    re->display->display_update(re->result);
+  if (re.result != nullptr) {
+    re.result->renlay = render_get_single_layer(re, re.result);
+    re.display->display_update(re.result);
   }
 }
 
-static void renderresult_set_passes_metadata(Render *re)
+static void renderresult_set_passes_metadata(Render &re)
 {
-  RenderResult *render_result = re->result;
+  RenderResult &render_result = *re.result;
 
-  BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+  BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
 
-  for (RenderLayer &render_layer : render_result->layers) {
+  for (RenderLayer &render_layer : render_result.layers) {
     for (RenderPass &render_pass : render_layer.passes.items_reversed()) {
       if (render_pass.ibuf) {
         BKE_imbuf_stamp_info(render_result, render_pass.ibuf);
@@ -1408,43 +1412,43 @@ static void renderresult_set_passes_metadata(Render *re)
     }
   }
 
-  BLI_rw_mutex_unlock(&re->resultmutex);
+  BLI_rw_mutex_unlock(&re.resultmutex);
 }
 
-static void renderresult_stampinfo(Render *re)
+static void renderresult_stampinfo(Render &re)
 {
   RenderResult rres;
   int nr = 0;
 
   /* this is the basic trick to get the displayed float or char rect from render result */
-  for (RenderView &rv : re->result->views) {
+  for (const RenderView &rv : re.result->views) {
     RE_SetActiveRenderView(re, rv.name);
-    RE_AcquireResultImage(re, &rres, nr);
+    RE_AcquireResultImage(&re, rres, nr);
 
     if (rres.ibuf != nullptr) {
-      Object *ob_camera_eval = DEG_get_evaluated(re->pipeline_depsgraph, RE_GetCamera(re));
-      BKE_image_stamp_buf(re->scene,
+      Object *ob_camera_eval = DEG_get_evaluated(re.pipeline_depsgraph, RE_GetCamera(re));
+      BKE_image_stamp_buf(re.scene,
                           ob_camera_eval,
-                          (re->scene->r.stamp & R_STAMP_STRIPMETA) ? rres.stamp_data : nullptr,
-                          rres.ibuf);
-      IMB_partial_update_mark_full(rres.ibuf);
+                          (re.scene->r.stamp & R_STAMP_STRIPMETA) ? rres.stamp_data : nullptr,
+                          *rres.ibuf);
+      IMB_partial_update_mark_full(*rres.ibuf);
     }
 
-    RE_ReleaseResultImage(re);
+    RE_ReleaseResultImage(&re);
     nr++;
   }
 }
 
-bool RE_seq_render_active(Scene *scene, const RenderData *rd)
+bool RE_seq_render_active(const Scene &scene, const RenderData &rd)
 {
-  Editing *ed = scene->ed;
+  const Editing *ed = scene.ed;
 
-  if (!(rd->scemode & R_DOSEQ) || !ed || !ed->seqbase.first_) {
+  if (!(rd.scemode & R_DOSEQ) || !ed || !ed->seqbase.first_) {
     return false;
   }
 
-  for (Strip &strip : ed->seqbase) {
-    if (strip.type != STRIP_TYPE_SOUND && !seq::render_is_muted(&ed->channels, &strip)) {
+  for (const Strip &strip : ed->seqbase) {
+    if (strip.type != STRIP_TYPE_SOUND && !seq::render_is_muted(&ed->channels, strip)) {
       return true;
     }
   }
@@ -1458,193 +1462,187 @@ static bool seq_result_needs_float(const ImageFormatData &im_format)
 }
 
 /* Render sequencer strips into render result. */
-static void do_render_sequencer(Render *re)
+static void do_render_sequencer(Render &re)
 {
   static int recurs_depth = 0;
   RenderResult *rr; /* don't assign re->result here as it might change during give_ibuf_seq */
-  int cfra = re->r.cfra;
+  int cfra = re.r.cfra;
   seq::RenderData context;
   int view_id, tot_views;
   int re_x, re_y;
 
   CLOG_STR_INFO(&LOG, "Executing sequencer");
 
-  re->i.cfra = cfra;
+  re.i.cfra = cfra;
 
   recurs_depth++;
 
-  if ((re->r.mode & R_BORDER) && (re->r.mode & R_CROP) == 0) {
+  if ((re.r.mode & R_BORDER) && (re.r.mode & R_CROP) == 0) {
     /* if border rendering is used and cropping is disabled, final buffer should
      * be as large as the whole frame */
-    re_x = re->winx;
-    re_y = re->winy;
+    re_x = re.winx;
+    re_y = re.winy;
   }
   else {
-    re_x = re->result->rectx;
-    re_y = re->result->recty;
+    re_x = re.result->rectx;
+    re_y = re.result->recty;
   }
 
-  tot_views = BKE_scene_multiview_num_views_get(&re->r);
+  tot_views = BKE_scene_multiview_num_views_get(re.r);
   Vector<ImBuf *> ibuf_arr(tot_views);
 
-  render_new_render_data(re->main,
-                         re->pipeline_depsgraph,
-                         re->scene,
-                         re_x,
-                         re_y,
-                         SEQ_RENDER_SIZE_SCENE,
-                         re,
-                         &context);
+  render_new_render_data(
+      re.main, re.pipeline_depsgraph, re.scene, re_x, re_y, SEQ_RENDER_SIZE_SCENE, &re, context);
 
   /* The render-result gets destroyed during the rendering, so we first collect all ibufs
    * and then we populate the final render-result. */
 
   for (view_id = 0; view_id < tot_views; view_id++) {
     context.view_id = view_id;
-    ImBuf *out = render_give_ibuf(&context, cfra, 0);
+    ImBuf *out = render_give_ibuf(context, cfra, 0);
     if (out != nullptr) {
-      bool make_float = seq_result_needs_float(re->r.im_format);
+      bool make_float = seq_result_needs_float(re.r.im_format);
       out = IMB_makeSingleUser(out);
       seq::ensure_ibuf_is_linear_space(out, make_float);
     }
     ibuf_arr[view_id] = out;
   }
 
-  rr = re->result;
+  rr = re.result;
 
-  BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
-  render_result_views_new(rr, &re->r);
-  BLI_rw_mutex_unlock(&re->resultmutex);
+  BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
+  render_result_views_new(*rr, re.r);
+  BLI_rw_mutex_unlock(&re.resultmutex);
 
   for (view_id = 0; view_id < tot_views; view_id++) {
-    RenderView *rv = RE_RenderViewGetById(rr, view_id);
-    BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+    const RenderView &rv = *RE_RenderViewGetById(*rr, view_id);
+    BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
 
     if (ibuf_arr[view_id]) {
       /* copy ibuf into combined pixel rect */
-      RE_render_result_rect_from_ibuf(rr, ibuf_arr[view_id], view_id);
+      RE_render_result_rect_from_ibuf(*rr, *ibuf_arr[view_id], view_id);
 
-      if (ibuf_arr[view_id]->metadata() && (re->scene->r.stamp & R_STAMP_STRIPMETA)) {
+      if (ibuf_arr[view_id]->metadata() && (re.scene->r.stamp & R_STAMP_STRIPMETA)) {
         /* ensure render stamp info first */
         BKE_render_result_stamp_info(nullptr, nullptr, rr, true);
-        BKE_stamp_info_from_imbuf(rr, ibuf_arr[view_id]);
+        BKE_stamp_info_from_imbuf(*rr, *ibuf_arr[view_id]);
       }
 
       if (recurs_depth == 0) { /* With nested scenes, only free on top-level. */
-        Editing *ed = re->pipeline_scene_eval->ed;
+        Editing *ed = re.pipeline_scene_eval->ed;
         if (ed) {
-          seq::relations_free_imbuf(re->pipeline_scene_eval, &ed->seqbase, true);
-          seq::cache_cleanup(re->pipeline_scene_eval, seq::CacheCleanup::FinalAndIntra);
+          seq::relations_free_imbuf(*re.pipeline_scene_eval, ed->seqbase, true);
+          seq::cache_cleanup(re.pipeline_scene_eval, seq::CacheCleanup::FinalAndIntra);
         }
       }
       IMB_freeImBuf(ibuf_arr[view_id]);
     }
     else {
       /* render result is delivered empty in most cases, nevertheless we handle all cases */
-      render_result_rect_fill_zero(rr, view_id);
+      render_result_rect_fill_zero(*rr, view_id);
     }
 
-    BLI_rw_mutex_unlock(&re->resultmutex);
+    BLI_rw_mutex_unlock(&re.resultmutex);
 
     /* would mark display buffers as invalid */
-    RE_SetActiveRenderView(re, rv->name);
-    re->display->display_update(re->result);
+    RE_SetActiveRenderView(re, rv.name);
+    re.display->display_update(re.result);
   }
 
   recurs_depth--;
 
   /* just in case this flag went missing at some point */
-  re->r.scemode |= R_DOSEQ;
+  re.r.scemode |= R_DOSEQ;
 
   /* set overall progress of sequence rendering */
-  if (re->r.efra != re->r.sfra) {
-    re->display->progress(float(cfra - re->r.sfra) / (re->r.efra - re->r.sfra));
+  if (re.r.efra != re.r.sfra) {
+    re.display->progress(float(cfra - re.r.sfra) / (re.r.efra - re.r.sfra));
   }
   else {
-    re->display->progress(1.0f);
+    re.display->progress(1.0f);
   }
 }
 
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
 /* Render full pipeline, using render engine, sequencer and compositing nodes. */
-static void do_render_full_pipeline(Render *re)
+static void do_render_full_pipeline(Render &re)
 {
   bool render_seq = false;
 
-  re->display->current_scene_update_cb(re->display->suh, re->scene);
+  re.display->current_scene_update_cb(re.display->suh, re.scene);
 
-  BKE_scene_camera_switch_update(re->scene);
+  BKE_scene_camera_switch_update(*re.scene);
 
-  re->i.starttime = BLI_time_now_seconds();
+  re.i.starttime = BLI_time_now_seconds();
 
   /* ensure no rendered results are cached from previous animated sequences */
-  BKE_image_all_free_anim_ibufs(re->main, re->r.cfra);
+  BKE_image_all_free_anim_ibufs(*re.main, re.r.cfra);
 
-  if (RE_engine_render(re, true)) {
+  if (RE_engine_render(&re, true)) {
     /* in this case external render overrides all */
   }
-  else if (RE_seq_render_active(re->scene, &re->r)) {
+  else if (RE_seq_render_active(*re.scene, re.r)) {
     /* NOTE: do_render_sequencer() frees rect32 when sequencer returns float images. */
-    if (!re->display->test_break()) {
+    if (!re.display->test_break()) {
       do_render_sequencer(re);
       render_seq = true;
     }
 
-    re->display->stats_draw(&re->i);
-    re->display->display_update(re->result);
+    re.display->stats_draw(re.i);
+    re.display->display_update(re.result);
   }
   else {
     do_render_compositor(re);
   }
 
-  re->i.lastframetime = BLI_time_now_seconds() - re->i.starttime;
+  re.i.lastframetime = BLI_time_now_seconds() - re.i.starttime;
 
-  re->display->stats_draw(&re->i);
+  re.display->stats_draw(re.i);
 
   /* save render result stamp if needed */
-  if (re->result != nullptr) {
+  if (re.result != nullptr) {
     /* sequence rendering should have taken care of that already */
-    if (!(render_seq && (re->scene->r.stamp & R_STAMP_STRIPMETA))) {
-      Object *ob_camera_eval = DEG_get_evaluated(re->pipeline_depsgraph, RE_GetCamera(re));
-      BKE_render_result_stamp_info(re->scene, ob_camera_eval, re->result, false);
+    if (!(render_seq && (re.scene->r.stamp & R_STAMP_STRIPMETA))) {
+      Object *ob_camera_eval = DEG_get_evaluated(re.pipeline_depsgraph, RE_GetCamera(re));
+      BKE_render_result_stamp_info(re.scene, ob_camera_eval, re.result, false);
     }
 
     renderresult_set_passes_metadata(re);
 
     /* stamp image info here */
-    if ((re->scene->r.stamp & R_STAMP_ALL) && (re->scene->r.stamp & R_STAMP_DRAW)) {
+    if ((re.scene->r.stamp & R_STAMP_ALL) && (re.scene->r.stamp & R_STAMP_DRAW)) {
       renderresult_stampinfo(re);
-      re->display->display_update(re->result);
+      re.display->display_update(re.result);
     }
   }
 }
 
 static bool check_valid_compositing_camera(const Main &bmain,
-                                           Scene *scene,
-                                           Object *camera_override,
+                                           Scene &scene,
+                                           const Object *camera_override,
                                            ReportList *reports)
 {
-  if (bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Render)) {
-    for (SceneCompositorEffect &effect : scene->compositor_effects) {
+  if (bke::compositor::is_enabled(scene, bke::compositor::ExecutionMode::Render)) {
+    for (SceneCompositorEffect &effect : scene.compositor_effects) {
       if (!bke::compositor::is_effect_enabled(effect, bke::compositor::ExecutionMode::Render)) {
         continue;
       }
 
       for (bNode *node : effect.node_group->all_nodes()) {
         if (node->type_legacy == CMP_NODE_R_LAYERS && !node->is_muted()) {
-          Scene *sce = node->id ? id_cast<Scene *>(node->id) : scene;
-          if (sce->camera == nullptr) {
-            sce->camera = BKE_view_layer_camera_find(
-                bmain, sce, BKE_view_layer_default_render(sce));
+          Scene &sce = *(node->id ? id_cast<Scene *>(node->id) : &scene);
+          if (sce.camera == nullptr) {
+            sce.camera = BKE_view_layer_camera_find(
+                bmain, &sce, BKE_view_layer_default_render(sce));
           }
-          if (sce->camera == nullptr) {
+          if (sce.camera == nullptr) {
             /* all render layers nodes need camera */
             BKE_reportf(reports,
                         RPT_ERROR,
                         "No camera found in scene \"%s\" (used in compositing of scene \"%s\")",
-                        sce->id.name + 2,
-                        scene->id.name + 2);
+                        sce.id.name + 2,
+                        scene.id.name + 2);
             return false;
           }
         }
@@ -1654,16 +1652,16 @@ static bool check_valid_compositing_camera(const Main &bmain,
     return true;
   }
 
-  const bool ok = (camera_override != nullptr || scene->camera != nullptr);
+  const bool ok = (camera_override != nullptr || scene.camera != nullptr);
   if (!ok) {
-    BKE_reportf(reports, RPT_ERROR, "No camera found in scene \"%s\"", scene->id.name + 2);
+    BKE_reportf(reports, RPT_ERROR, "No camera found in scene \"%s\"", scene.id.name + 2);
   }
 
   return ok;
 }
 
 static bool check_valid_camera_multiview(const Main &bmain,
-                                         Scene *scene,
+                                         const Scene *scene,
                                          Object *camera,
                                          ReportList *reports)
 {
@@ -1673,12 +1671,12 @@ static bool check_valid_camera_multiview(const Main &bmain,
     return true;
   }
 
-  for (SceneRenderView &srv : scene->r.views) {
-    if (BKE_scene_multiview_is_render_view_active(&scene->r, &srv)) {
+  for (const SceneRenderView &srv : scene->r.views) {
+    if (BKE_scene_multiview_is_render_view_active(scene->r, &srv)) {
       active_view = true;
 
       if (scene->r.views_format == SCE_VIEWS_FORMAT_MULTIVIEW) {
-        Object *view_camera;
+        const Object *view_camera;
         view_camera = BKE_camera_multiview_render(bmain, scene, camera, srv.name);
 
         if (view_camera == camera) {
@@ -1704,33 +1702,33 @@ static bool check_valid_camera_multiview(const Main &bmain,
 }
 
 static int check_valid_camera(const Main &bmain,
-                              Scene *scene,
-                              Object *camera_override,
+                              Scene &scene,
+                              const Object *camera_override,
                               ReportList *reports)
 {
-  if (camera_override == nullptr && scene->camera == nullptr) {
-    scene->camera = BKE_view_layer_camera_find(bmain, scene, BKE_view_layer_default_render(scene));
+  if (camera_override == nullptr && scene.camera == nullptr) {
+    scene.camera = BKE_view_layer_camera_find(bmain, &scene, BKE_view_layer_default_render(scene));
   }
 
-  if (!check_valid_camera_multiview(bmain, scene, scene->camera, reports)) {
+  if (!check_valid_camera_multiview(bmain, &scene, scene.camera, reports)) {
     return false;
   }
 
-  if (RE_seq_render_active(scene, &scene->r)) {
-    if (scene->ed) {
-      for (Strip &strip : scene->ed->seqbase) {
+  if (RE_seq_render_active(scene, scene.r)) {
+    if (scene.ed) {
+      for (Strip &strip : scene.ed->seqbase) {
         if ((strip.type == STRIP_TYPE_SCENE) && ((strip.flag & SEQ_SCENE_STRIPS) == 0) &&
             (strip.scene != nullptr))
         {
           if (!strip.scene_camera) {
             if (!strip.scene->camera &&
                 !BKE_view_layer_camera_find(
-                    bmain, strip.scene, BKE_view_layer_default_render(strip.scene)))
+                    bmain, strip.scene, BKE_view_layer_default_render(*strip.scene)))
             {
               /* camera could be unneeded due to composite nodes */
-              Object *override = (strip.scene == scene) ? camera_override : nullptr;
+              const Object *override = (strip.scene == &scene) ? camera_override : nullptr;
 
-              if (!check_valid_compositing_camera(bmain, strip.scene, override, reports)) {
+              if (!check_valid_compositing_camera(bmain, *strip.scene, override, reports)) {
                 return false;
               }
             }
@@ -1752,15 +1750,15 @@ static int check_valid_camera(const Main &bmain,
 
 /* Identify if the compositor can run on the GPU. Currently, this only checks if the compositor is
  * set to GPU and the render size exceeds what can be allocated as a texture in it. */
-static bool is_compositing_possible_on_gpu(Scene *scene, ReportList *reports)
+static bool is_compositing_possible_on_gpu(const Scene &scene, ReportList *reports)
 {
   /* CPU compositor can always run. */
-  if (scene->r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
+  if (scene.r.compositor_device != SCE_COMPOSITOR_DEVICE_GPU) {
     return true;
   }
 
   int width, height;
-  BKE_render_resolution(&scene->r, false, &width, &height);
+  BKE_render_resolution(scene.r, false, width, height);
   if (width > 8192 || height > 8192) {
     BKE_report(reports, RPT_ERROR, "Render size too large for GPU, use CPU compositor instead");
     return false;
@@ -1769,11 +1767,13 @@ static bool is_compositing_possible_on_gpu(Scene *scene, ReportList *reports)
   return true;
 }
 
-bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, ReportList *reports)
+bool RE_disable_save_output_allowed(const bool is_animation,
+                                    const Scene &scene,
+                                    ReportList *reports)
 {
   const bool save_output = (scene.r.mode & R_SAVE_OUTPUT) != 0;
   const bool do_compositing = (scene.r.scemode & R_DOCOMP) != 0;
-  const bool do_sequencer = RE_seq_render_active(&scene, &scene.r);
+  const bool do_sequencer = RE_seq_render_active(scene, scene.r);
 
   if (is_animation && do_sequencer && !save_output) {
     BKE_report(reports, RPT_ERROR, "Render output disabled in Output properties");
@@ -1799,30 +1799,28 @@ bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, Repor
 }
 
 bool RE_is_rendering_allowed(const Main &bmain,
-                             Scene *scene,
-                             ViewLayer *single_layer,
-                             Object *camera_override,
+                             Scene &scene,
+                             const ViewLayer *single_layer,
+                             const Object *camera_override,
                              ReportList *reports)
 {
-  if (scene->r.mode & R_BORDER) {
-    if (scene->r.border.xmax <= scene->r.border.xmin ||
-        scene->r.border.ymax <= scene->r.border.ymin)
-    {
+  if (scene.r.mode & R_BORDER) {
+    if (scene.r.border.xmax <= scene.r.border.xmin || scene.r.border.ymax <= scene.r.border.ymin) {
       BKE_report(reports, RPT_ERROR, "No border area selected");
       return false;
     }
   }
 
-  if (RE_seq_render_active(scene, &scene->r)) {
+  if (RE_seq_render_active(scene, scene.r)) {
     /* Sequencer */
-    if (scene->r.mode & R_BORDER) {
+    if (scene.r.mode & R_BORDER) {
       BKE_report(reports, RPT_ERROR, "Border rendering is not supported by sequencer");
       return false;
     }
   }
-  else if (bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Render)) {
+  else if (bke::compositor::is_enabled(scene, bke::compositor::ExecutionMode::Render)) {
     /* Compositor */
-    if (!scene_has_any_compositor_output(*scene)) {
+    if (!scene_has_any_compositor_output(scene)) {
       BKE_report(reports, RPT_ERROR, "No Group Output or File Output nodes in scene");
       return false;
     }
@@ -1833,7 +1831,7 @@ bool RE_is_rendering_allowed(const Main &bmain,
   }
   else {
     /* Regular Render */
-    if (!render_scene_has_layers_to_render(scene, single_layer)) {
+    if (!render_scene_has_layers_to_render(&scene, single_layer)) {
       BKE_report(reports, RPT_ERROR, "All render layers are disabled");
       return false;
     }
@@ -1847,42 +1845,42 @@ bool RE_is_rendering_allowed(const Main &bmain,
   return true;
 }
 
-static void update_physics_cache(Render *re,
-                                 Scene *scene,
+static void update_physics_cache(Render &re,
+                                 Scene &scene,
                                  ViewLayer *view_layer,
                                  const bool /*anim_init*/)
 {
   PTCacheBaker baker;
 
   memset(&baker, 0, sizeof(baker));
-  baker.bmain = re->main;
-  baker.scene = scene;
+  baker.bmain = re.main;
+  baker.scene = &scene;
   baker.view_layer = view_layer;
-  baker.depsgraph = BKE_scene_ensure_depsgraph(re->main, scene, view_layer);
+  baker.depsgraph = BKE_scene_ensure_depsgraph(re.main, scene, view_layer);
   baker.bake = false;
   baker.render = true;
   baker.anim_init = true;
   baker.quick_step = 1;
 
-  BKE_ptcache_bake(&baker);
+  BKE_ptcache_bake(baker);
 }
 
-void RE_SetActiveRenderView(Render *re, const char *viewname)
+void RE_SetActiveRenderView(Render &re, const char *viewname)
 {
-  STRNCPY(re->viewname, viewname);
+  STRNCPY(re.viewname, viewname);
 }
 
-const char *RE_GetActiveRenderView(Render *re)
+const char *RE_GetActiveRenderView(const Render &re)
 {
-  return re->viewname;
+  return re.viewname;
 }
 
 /** Evaluating scene options for general Blender render. */
-static bool render_init_from_main(Render *re,
-                                  const RenderData *rd,
+static bool render_init_from_main(Render &re,
+                                  const RenderData &rd,
                                   Main *bmain,
-                                  Scene *scene,
-                                  ViewLayer *single_layer,
+                                  Scene &scene,
+                                  const ViewLayer *single_layer,
                                   Object *camera_override,
                                   const bool anim,
                                   const bool anim_init)
@@ -1893,23 +1891,23 @@ static bool render_init_from_main(Render *re,
   /* Reset the runtime flags before rendering, but only if this init is not an inter-animation
    * init, since some flags needs to be kept across the entire animation. */
   if (!anim) {
-    re->flag = 0;
+    re.flag = 0;
   }
 
   /* r.xsch and r.ysch has the actual view window size
    * r.border is the clipping rect */
 
   /* calculate actual render result and display size */
-  BKE_render_resolution(rd, false, &winx, &winy);
+  BKE_render_resolution(rd, false, winx, winy);
 
   /* We always render smaller part, inserting it in larger image is compositor business,
    * it uses 'disprect' for it. */
-  if (scene->r.mode & R_BORDER) {
-    disprect.xmin = rd->border.xmin * winx;
-    disprect.xmax = rd->border.xmax * winx;
+  if (scene.r.mode & R_BORDER) {
+    disprect.xmin = rd.border.xmin * winx;
+    disprect.xmax = rd.border.xmax * winx;
 
-    disprect.ymin = rd->border.ymin * winy;
-    disprect.ymax = rd->border.ymax * winy;
+    disprect.ymin = rd.border.ymin * winy;
+    disprect.ymax = rd.border.ymax * winy;
   }
   else {
     disprect.xmin = disprect.ymin = 0;
@@ -1917,14 +1915,14 @@ static bool render_init_from_main(Render *re,
     disprect.ymax = winy;
   }
 
-  re->main = bmain;
-  re->scene = scene;
-  re->camera_override = camera_override;
-  re->viewname[0] = '\0';
+  re.main = bmain;
+  re.scene = &scene;
+  re.camera_override = camera_override;
+  re.viewname[0] = '\0';
 
   /* not too nice, but it survives anim-border render */
   if (anim) {
-    re->disprect = disprect;
+    re.disprect = disprect;
     return true;
   }
 
@@ -1939,76 +1937,76 @@ static bool render_init_from_main(Render *re,
     update_physics_cache(re, scene, view_layer, anim_init);
   }
 
-  if (single_layer || scene->r.scemode & R_SINGLE_LAYER) {
-    BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+  if (single_layer || scene.r.scemode & R_SINGLE_LAYER) {
+    BLI_rw_mutex_lock(&re.resultmutex, THREAD_LOCK_WRITE);
     render_result_single_layer_begin(re);
-    BLI_rw_mutex_unlock(&re->resultmutex);
+    BLI_rw_mutex_unlock(&re.resultmutex);
   }
 
-  RE_InitState(re, nullptr, &scene->r, &scene->view_layers, single_layer, winx, winy, &disprect);
-  if (!re->ok) { /* if an error was printed, abort */
+  RE_InitState(re, nullptr, scene.r, scene.view_layers, single_layer, winx, winy, &disprect);
+  if (!re.ok) { /* if an error was printed, abort */
     return false;
   }
 
   return true;
 }
 
-void RE_SetReports(Render *re, ReportList *reports)
+void RE_SetReports(Render &re, ReportList *reports)
 {
-  re->reports = reports;
+  re.reports = reports;
 }
 
-static void render_update_depsgraph(Render *re)
+static void render_update_depsgraph(Render &re)
 {
-  Scene *scene = re->scene;
-  BKE_scene_camera_switch_update(re->scene);
-  DEG_evaluate_on_framechange(re->pipeline_depsgraph, BKE_scene_frame_get(scene));
-  BKE_scene_update_sound(re->pipeline_depsgraph, re->main);
+  const Scene &scene = *re.scene;
+  BKE_scene_camera_switch_update(*re.scene);
+  DEG_evaluate_on_framechange(re.pipeline_depsgraph, BKE_scene_frame_get(scene));
+  BKE_scene_update_sound(re.pipeline_depsgraph, re.main);
 }
 
-static void render_init_depsgraph(Render *re)
+static void render_init_depsgraph(Render &re)
 {
-  Scene *scene = re->scene;
-  ViewLayer *view_layer = BKE_view_layer_default_render(re->scene);
+  Scene *scene = re.scene;
+  ViewLayer *view_layer = BKE_view_layer_default_render(*re.scene);
 
-  re->pipeline_depsgraph = DEG_graph_new(re->main, scene, view_layer, DAG_EVAL_RENDER);
-  DEG_debug_name_set(re->pipeline_depsgraph, "RENDER PIPELINE");
+  re.pipeline_depsgraph = &DEG_graph_new(re.main, scene, view_layer, DAG_EVAL_RENDER);
+  DEG_debug_name_set(re.pipeline_depsgraph, "RENDER PIPELINE");
 
   /* Make sure there is a correct evaluated scene pointer. */
-  DEG_graph_build_for_render_pipeline(re->pipeline_depsgraph);
+  DEG_graph_build_for_render_pipeline(re.pipeline_depsgraph);
 
   /* Update immediately so we have proper evaluated scene. */
   render_update_depsgraph(re);
 
-  re->pipeline_scene_eval = DEG_get_evaluated_scene(re->pipeline_depsgraph);
+  re.pipeline_scene_eval = DEG_get_evaluated_scene(re.pipeline_depsgraph);
 }
 
 /* Free data only needed during rendering operation. */
-static void render_pipeline_free(Render *re)
+static void render_pipeline_free(Render &re)
 {
-  if (re->engine && !RE_engine_use_persistent_data(re->engine)) {
-    RE_engine_free(re->engine);
-    re->engine = nullptr;
+  if (re.engine && !RE_engine_use_persistent_data(*re.engine)) {
+    RE_engine_free(*re.engine);
+    re.engine = nullptr;
   }
 
   /* Destroy compositor that was using pipeline depsgraph. */
-  RE_compositor_free(*re);
+  RE_compositor_free(re);
 
   /* Destroy pipeline depsgraph. */
-  if (re->pipeline_depsgraph != nullptr) {
-    DEG_graph_free(re->pipeline_depsgraph);
-    re->pipeline_depsgraph = nullptr;
-    re->pipeline_scene_eval = nullptr;
+  if (re.pipeline_depsgraph != nullptr) {
+    DEG_graph_free(re.pipeline_depsgraph);
+    re.pipeline_depsgraph = nullptr;
+    re.pipeline_scene_eval = nullptr;
   }
 
   /* Destroy the opengl context in the correct thread. */
   RE_display_free(re);
 }
 
-void RE_RenderFrame(Render *re,
+void RE_RenderFrame(Render &re,
                     Main *bmain,
-                    Scene *scene,
-                    ViewLayer *single_layer,
+                    Scene &scene,
+                    const ViewLayer *single_layer,
                     Object *camera_override,
                     const int frame,
                     const float subframe,
@@ -2016,22 +2014,22 @@ void RE_RenderFrame(Render *re,
 {
   CLOG_INFO(&LOG, "Rendering frame %d", frame);
 
-  render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_INIT);
+  render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_INIT);
 
   /* Ugly global still...
    * is to prevent preview events and signal subdivision-surface etc to make full resolution. */
   G.is_rendering = true;
 
-  scene->r.cfra = frame;
-  scene->r.subframe = subframe;
+  scene.r.cfra = frame;
+  scene.r.subframe = subframe;
 
   if (render_init_from_main(
-          re, &scene->r, bmain, scene, single_layer, camera_override, false, false))
+          re, scene.r, bmain, scene, single_layer, camera_override, false, false))
   {
-    RenderData rd = dna::shallow_copy(scene->r);
+    RenderData rd = dna::shallow_copy(scene.r);
     MEM_reset_peak_memory();
 
-    render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_PRE);
+    render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_PRE);
 
     /* Reduce GPU memory usage so renderer has more space. */
     RE_FreeGPUTextureCaches();
@@ -2040,7 +2038,7 @@ void RE_RenderFrame(Render *re,
 
     do_render_full_pipeline(re);
 
-    const bool should_write = write_still && !(re->flag & R_SKIP_WRITE);
+    const bool should_write = write_still && !(re.flag & R_SKIP_WRITE);
     bool is_written = false;
     if (should_write && !G.is_break) {
       if (BKE_imtype_is_movie(rd.im_format.imtype)) {
@@ -2052,17 +2050,17 @@ void RE_RenderFrame(Render *re,
         const char *relbase = BKE_main_blendfile_path(bmain);
         path_templates::VariableMap template_variables;
         BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-          BKE_add_template_variables_general(template_variables, &scene->id, project);
+          BKE_add_template_variables_general(template_variables, &scene.id, project);
         });
-        BKE_add_template_variables_for_render_path(template_variables, *scene);
+        BKE_add_template_variables_for_render_path(template_variables, scene);
 
         const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
             filepath_override,
             rd.pic,
             relbase,
             &template_variables,
-            scene->r.cfra,
-            &rd.im_format,
+            scene.r.cfra,
+            rd.im_format,
             (rd.scemode & R_EXTENSION) != 0,
             false,
             nullptr);
@@ -2072,22 +2070,20 @@ void RE_RenderFrame(Render *re,
               re, bmain, scene, 0, filepath_override, write_still);
         }
         else {
-          BKE_report_path_template_errors(re->reports, RPT_ERROR, rd.pic, errors);
+          BKE_report_path_template_errors(re.reports, RPT_ERROR, rd.pic, errors);
         }
       }
     }
 
     /* Keep after file save. */
-    render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_POST);
+    render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_POST);
     if (is_written) {
-      render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_WRITE);
+      render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_WRITE);
     }
   }
 
-  render_callback_exec_id(re,
-                          re->main,
-                          &scene->id,
-                          G.is_break ? BKE_CB_EVT_RENDER_CANCEL : BKE_CB_EVT_RENDER_COMPLETE);
+  render_callback_exec_id(
+      re, re.main, &scene.id, G.is_break ? BKE_CB_EVT_RENDER_CANCEL : BKE_CB_EVT_RENDER_COMPLETE);
 
   render_pipeline_free(re);
 
@@ -2098,60 +2094,60 @@ void RE_RenderFrame(Render *re,
 #ifdef WITH_FREESTYLE
 
 /* Not freestyle specific, currently only used by free-style. */
-static void change_renderdata_engine(Render *re, const char *new_engine)
+static void change_renderdata_engine(Render &re, const char *new_engine)
 {
-  if (!STREQ(re->r.engine, new_engine)) {
-    if (re->engine) {
-      RE_engine_free(re->engine);
-      re->engine = nullptr;
+  if (!STREQ(re.r.engine, new_engine)) {
+    if (re.engine) {
+      RE_engine_free(*re.engine);
+      re.engine = nullptr;
     }
-    STRNCPY(re->r.engine, new_engine);
+    STRNCPY(re.r.engine, new_engine);
   }
 }
 
-static bool use_eevee_for_freestyle_render(Render *re)
+static bool use_eevee_for_freestyle_render(const Render &re)
 {
-  RenderEngineType *type = RE_engines_find(re->r.engine);
-  return !(type->flag & RE_USE_CUSTOM_FREESTYLE);
+  const RenderEngineType &type = *RE_engines_find(re.r.engine);
+  return !(type.flag & RE_USE_CUSTOM_FREESTYLE);
 }
 
-void RE_RenderFreestyleStrokes(Render *re, Main *bmain, Scene *scene, const bool render)
+void RE_RenderFreestyleStrokes(Render &re, Main *bmain, Scene &scene, const bool render)
 {
-  if (render_init_from_main(re, &scene->r, bmain, scene, nullptr, nullptr, false, false)) {
+  if (render_init_from_main(re, scene.r, bmain, scene, nullptr, nullptr, false, false)) {
     if (render) {
       char scene_engine[32];
-      STRNCPY(scene_engine, re->r.engine);
+      STRNCPY(scene_engine, re.r.engine);
       if (use_eevee_for_freestyle_render(re)) {
         change_renderdata_engine(re, RE_engine_id_BLENDER_EEVEE);
       }
 
-      RE_engine_render(re, false);
+      RE_engine_render(&re, false);
 
       change_renderdata_engine(re, scene_engine);
     }
   }
 }
 
-void RE_RenderFreestyleExternal(Render *re)
+void RE_RenderFreestyleExternal(Render &re)
 {
-  if (re->display->test_break()) {
+  if (re.display->test_break()) {
     return;
   }
 
   FRS_init_stroke_renderer(re);
 
-  for (RenderView &rv : re->result->views) {
+  for (const RenderView &rv : re.result->views) {
     RE_SetActiveRenderView(re, rv.name);
 
     FRS_begin_stroke_rendering(re);
 
-    for (ViewLayer &view_layer : re->scene->view_layers) {
-      if ((re->r.scemode & R_SINGLE_LAYER) && !STREQ(view_layer.name, re->single_view_layer)) {
+    for (ViewLayer &view_layer : re.scene->view_layers) {
+      if ((re.r.scemode & R_SINGLE_LAYER) && !STREQ(view_layer.name, re.single_view_layer)) {
         continue;
       }
 
-      if (FRS_is_freestyle_enabled(&view_layer)) {
-        FRS_do_stroke_rendering(re, &view_layer);
+      if (FRS_is_freestyle_enabled(view_layer)) {
+        FRS_do_stroke_rendering(re, view_layer);
       }
     }
 
@@ -2169,8 +2165,8 @@ void RE_RenderFreestyleExternal(Render *re)
 bool RE_WriteRenderViewsMovie(ReportList *reports,
                               RenderResult *rr,
                               const bke::BlenderProject *project,
-                              Scene *scene,
-                              const RenderData *rd,
+                              const Scene &scene,
+                              const RenderData &rd,
                               MovieWriter **movie_writers,
                               const int totvideos,
                               bool preview)
@@ -2182,27 +2178,27 @@ bool RE_WriteRenderViewsMovie(ReportList *reports,
   }
 
   ImageFormatData image_format;
-  BKE_image_format_init_for_write(&image_format, scene, nullptr, true);
+  BKE_image_format_init_for_write(image_format, &scene, nullptr, true);
 
-  const bool is_mono = !RE_ResultIsMultiView(rr);
-  const float dither = scene->r.dither_intensity;
+  const bool is_mono = !RE_ResultIsMultiView(*rr);
+  const float dither = scene.r.dither_intensity;
 
   if (is_mono || (image_format.views_format == R_IMF_VIEWS_INDIVIDUAL)) {
     int view_id;
     for (view_id = 0; view_id < totvideos; view_id++) {
-      const char *suffix = BKE_scene_multiview_view_id_suffix_get(&scene->r, view_id);
-      ImBuf *ibuf = RE_render_result_rect_to_ibuf(rr, &rd->im_format, dither, view_id);
+      const char *suffix = BKE_scene_multiview_view_id_suffix_get(scene.r, view_id);
+      ImBuf *ibuf = &RE_render_result_rect_to_ibuf(*rr, rd.im_format, dither, view_id);
 
-      IMB_colormanagement_imbuf_for_write(ibuf, true, false, &image_format);
+      IMB_colormanagement_imbuf_for_write(ibuf, true, false, image_format);
 
       BLI_assert(movie_writers[view_id] != nullptr);
       if (!MOV_write_append(movie_writers[view_id],
-                            scene,
+                            &scene,
                             project,
                             rd,
-                            &image_format,
-                            preview ? scene->r.psfra : scene->r.sfra,
-                            scene->r.cfra,
+                            image_format,
+                            preview ? scene.r.psfra : scene.r.sfra,
+                            scene.r.cfra,
                             ibuf,
                             suffix,
                             reports))
@@ -2213,7 +2209,7 @@ bool RE_WriteRenderViewsMovie(ReportList *reports,
       /* imbuf knows which rects are not part of ibuf */
       IMB_freeImBuf(ibuf);
     }
-    CLOG_INFO_NOCHECK(&LOG, "Video append frame %d", scene->r.cfra);
+    CLOG_INFO_NOCHECK(&LOG, "Video append frame %d", scene.r.cfra);
   }
   else { /* R_IMF_VIEWS_STEREO_3D */
     const char *names[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
@@ -2224,22 +2220,22 @@ bool RE_WriteRenderViewsMovie(ReportList *reports,
 
     for (i = 0; i < 2; i++) {
       int view_id = BLI_findstringindex(&rr->views, names[i], offsetof(RenderView, name));
-      ibuf_arr[i] = RE_render_result_rect_to_ibuf(rr, &rd->im_format, dither, view_id);
+      ibuf_arr[i] = &RE_render_result_rect_to_ibuf(*rr, rd.im_format, dither, view_id);
 
-      IMB_colormanagement_imbuf_for_write(ibuf_arr[i], true, false, &image_format);
+      IMB_colormanagement_imbuf_for_write(ibuf_arr[i], true, false, image_format);
     }
 
-    ibuf_arr[2] = IMB_stereo3d_ImBuf(&image_format, ibuf_arr[0], ibuf_arr[1]);
+    ibuf_arr[2] = IMB_stereo3d_ImBuf(image_format, *ibuf_arr[0], ibuf_arr[1]);
 
     if (ibuf_arr[2]) {
       BLI_assert(movie_writers[0] != nullptr);
       if (!MOV_write_append(movie_writers[0],
-                            scene,
+                            &scene,
                             project,
                             rd,
-                            &image_format,
-                            preview ? scene->r.psfra : scene->r.sfra,
-                            scene->r.cfra,
+                            image_format,
+                            preview ? scene.r.psfra : scene.r.sfra,
+                            scene.r.cfra,
                             ibuf_arr[2],
                             "",
                             reports))
@@ -2260,14 +2256,14 @@ bool RE_WriteRenderViewsMovie(ReportList *reports,
     }
   }
 
-  BKE_image_format_free(&image_format);
+  BKE_image_format_free(image_format);
 
   return ok;
 }
 
-static bool do_write_image_or_movie(Render *re,
-                                    Main *bmain,
-                                    Scene *scene,
+static bool do_write_image_or_movie(Render &re,
+                                    const Main *bmain,
+                                    const Scene &scene,
                                     const int totvideos,
                                     const char *filepath_override,
                                     const bool write_anim_or_still)
@@ -2276,27 +2272,21 @@ static bool do_write_image_or_movie(Render *re,
   RenderResult rres;
   double render_time;
   bool ok = true;
-  RenderEngineType *re_type = RE_engines_find(re->r.engine);
+  const RenderEngineType &re_type = *RE_engines_find(re.r.engine);
 
   /* Only disable file writing if postprocessing is also disabled. */
-  const bool do_write_file = (!(re_type->flag & RE_USE_NO_IMAGE_SAVE) ||
-                              (re_type->flag & RE_USE_POSTPROCESS)) &&
+  const bool do_write_file = (!(re_type.flag & RE_USE_NO_IMAGE_SAVE) ||
+                              (re_type.flag & RE_USE_POSTPROCESS)) &&
                              write_anim_or_still;
 
   if (do_write_file) {
-    RE_AcquireResultImageViews(re, &rres);
+    RE_AcquireResultImageViews(&re, rres);
 
     /* write movie or image */
-    if (BKE_imtype_is_movie(scene->r.im_format.imtype)) {
+    if (BKE_imtype_is_movie(scene.r.im_format.imtype)) {
       BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-        RE_WriteRenderViewsMovie(re->reports,
-                                 &rres,
-                                 project,
-                                 scene,
-                                 &re->r,
-                                 re->movie_writers.data(),
-                                 totvideos,
-                                 false);
+        RE_WriteRenderViewsMovie(
+            re.reports, &rres, project, scene, re.r, re.movie_writers.data(), totvideos, false);
       });
     }
     else {
@@ -2307,43 +2297,43 @@ static bool do_write_image_or_movie(Render *re,
         const char *relbase = BKE_main_blendfile_path(bmain);
         path_templates::VariableMap template_variables;
         BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-          BKE_add_template_variables_general(template_variables, &scene->id, project);
+          BKE_add_template_variables_general(template_variables, &scene.id, project);
         });
-        BKE_add_template_variables_for_render_path(template_variables, *scene);
+        BKE_add_template_variables_for_render_path(template_variables, scene);
 
         const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
             filepath,
-            scene->r.pic,
+            scene.r.pic,
             relbase,
             &template_variables,
-            scene->r.cfra,
-            &scene->r.im_format,
-            (scene->r.scemode & R_EXTENSION) != 0,
+            scene.r.cfra,
+            scene.r.im_format,
+            (scene.r.scemode & R_EXTENSION) != 0,
             true,
             nullptr);
         if (!errors.is_empty()) {
-          BKE_report_path_template_errors(re->reports, RPT_ERROR, scene->r.pic, errors);
+          BKE_report_path_template_errors(re.reports, RPT_ERROR, scene.r.pic, errors);
           ok = false;
         }
       }
 
       /* write images as individual images or stereo */
       if (ok) {
-        ok = BKE_image_render_write(re->reports, &rres, scene, true, filepath);
+        ok = BKE_image_render_write(re.reports, &rres, scene, true, filepath);
       }
     }
 
-    RE_ReleaseResultImageViews(re, &rres);
+    RE_ReleaseResultImageViews(&re, &rres);
   }
 
-  render_time = re->i.lastframetime;
-  re->i.lastframetime = BLI_time_now_seconds() - re->i.starttime;
+  render_time = re.i.lastframetime;
+  re.i.lastframetime = BLI_time_now_seconds() - re.i.starttime;
 
-  BLI_timecode_string_from_time_simple(filepath, re->i.lastframetime);
+  BLI_timecode_string_from_time_simple(filepath, re.i.lastframetime);
   std::string message = fmt::format("Time: {}", filepath);
 
   if (do_write_file && ok) {
-    BLI_timecode_string_from_time_simple(filepath, re->i.lastframetime - render_time);
+    BLI_timecode_string_from_time_simple(filepath, re.i.lastframetime - render_time);
     message = fmt::format("{} (Saving: {})", message, filepath);
   }
 
@@ -2365,37 +2355,37 @@ static bool do_write_image_or_movie(Render *re,
   return ok;
 }
 
-static void get_videos_dimensions(const Render *re,
-                                  const RenderData *rd,
-                                  const ImageFormatData *imf,
-                                  size_t *r_width,
-                                  size_t *r_height)
+static void get_videos_dimensions(const Render &re,
+                                  const RenderData &rd,
+                                  const ImageFormatData &imf,
+                                  size_t &r_width,
+                                  size_t &r_height)
 {
   size_t width, height;
-  if (re->r.mode & R_BORDER) {
-    if ((re->r.mode & R_CROP) == 0) {
-      width = re->winx;
-      height = re->winy;
+  if (re.r.mode & R_BORDER) {
+    if ((re.r.mode & R_CROP) == 0) {
+      width = re.winx;
+      height = re.winy;
     }
     else {
-      width = re->rectx;
-      height = re->recty;
+      width = re.rectx;
+      height = re.recty;
     }
   }
   else {
-    width = re->rectx;
-    height = re->recty;
+    width = re.rectx;
+    height = re.recty;
   }
 
   BKE_scene_multiview_videos_dimensions_get(rd, imf, width, height, r_width, r_height);
 }
 
-static void re_movie_free_all(Render *re)
+static void re_movie_free_all(Render &re)
 {
-  for (MovieWriter *writer : re->movie_writers) {
+  for (MovieWriter *writer : re.movie_writers) {
     MOV_write_end(writer);
   }
-  re->movie_writers.clear_and_shrink();
+  re.movie_writers.clear_and_shrink();
 }
 
 static void touch_file(const char *filepath)
@@ -2414,10 +2404,10 @@ static void touch_file(const char *filepath)
   }
 }
 
-void RE_RenderAnim(Render *re,
+void RE_RenderAnim(Render &re,
                    Main *bmain,
-                   Scene *scene,
-                   ViewLayer *single_layer,
+                   Scene &scene,
+                   const ViewLayer *single_layer,
                    Object *camera_override,
                    int sfra,
                    int efra,
@@ -2432,34 +2422,34 @@ void RE_RenderAnim(Render *re,
 
   /* Call hooks before taking a copy of scene->r, so user can alter the render settings prior to
    * copying (e.g. alter the output path). */
-  render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_INIT);
+  render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_INIT);
 
-  RenderData rd = dna::shallow_copy(scene->r);
+  RenderData rd = dna::shallow_copy(scene.r);
   const int cfra_old = rd.cfra;
   const float subframe_old = rd.subframe;
   int nfra, totrendered = 0, totskipped = 0;
 
   /* do not fully call for each frame, it initializes & pops output window */
-  if (!render_init_from_main(re, &rd, bmain, scene, single_layer, camera_override, false, true)) {
+  if (!render_init_from_main(re, rd, bmain, scene, single_layer, camera_override, false, true)) {
     return;
   }
 
-  RenderEngineType *re_type = RE_engines_find(re->r.engine);
+  const RenderEngineType &re_type = *RE_engines_find(re.r.engine);
 
   /* Image format for writing. */
   ImageFormatData image_format;
-  BKE_image_format_init_for_write(&image_format, scene, nullptr, true);
+  BKE_image_format_init_for_write(image_format, &scene, nullptr, true);
 
-  const int totvideos = BKE_scene_multiview_num_videos_get(&rd, &image_format);
+  const int totvideos = BKE_scene_multiview_num_videos_get(rd, image_format);
   const bool is_movie = BKE_imtype_is_movie(image_format.imtype);
   const bool is_multiview_name = ((rd.scemode & R_MULTIVIEW) != 0 &&
                                   (image_format.views_format == R_IMF_VIEWS_INDIVIDUAL));
-  const bool write_anim = (scene->r.mode & R_SAVE_OUTPUT);
+  const bool write_anim = (scene.r.mode & R_SAVE_OUTPUT);
 
   /* Disable file writing if postprocessing is also disabled or if it's explicitly disabled by the
    * user. */
-  const bool do_write_file = (!(re_type->flag & RE_USE_NO_IMAGE_SAVE) ||
-                              (re_type->flag & RE_USE_POSTPROCESS)) &&
+  const bool do_write_file = (!(re_type.flag & RE_USE_NO_IMAGE_SAVE) ||
+                              (re_type.flag & RE_USE_POSTPROCESS)) &&
                              write_anim;
   const bool write_audio = is_movie && do_write_file &&
                            rd.ffcodecdata.audio_codec_id_get() != FFMPEG_CODEC_ID_NONE;
@@ -2468,22 +2458,22 @@ void RE_RenderAnim(Render *re,
 
   if (is_movie && do_write_file) {
     size_t width, height;
-    get_videos_dimensions(re, &rd, &image_format, &width, &height);
+    get_videos_dimensions(re, rd, image_format, width, height);
 
     bool is_error = false;
-    re->movie_writers.reserve(totvideos);
+    re.movie_writers.reserve(totvideos);
     for (int i = 0; i < totvideos; i++) {
-      const char *suffix = is_multiview_name ? BKE_scene_multiview_view_id_suffix_get(&re->r, i) :
+      const char *suffix = is_multiview_name ? BKE_scene_multiview_view_id_suffix_get(re.r, i) :
                                                "";
       MovieWriter *writer = BKE_blender_project_read_callback(
           bmain, [&](const bke::BlenderProject *project) {
-            return MOV_write_begin(re->pipeline_scene_eval,
+            return MOV_write_begin(re.pipeline_scene_eval,
                                    project,
-                                   &re->r,
-                                   &image_format,
+                                   re.r,
+                                   image_format,
                                    width,
                                    height,
-                                   re->reports,
+                                   re.reports,
                                    false,
                                    suffix);
           });
@@ -2491,12 +2481,12 @@ void RE_RenderAnim(Render *re,
         is_error = true;
         break;
       }
-      re->movie_writers.append(writer);
+      re.movie_writers.append(writer);
     }
 
     if (is_error) {
       re_movie_free_all(re);
-      BKE_image_format_free(&image_format);
+      BKE_image_format_free(image_format);
       render_pipeline_free(re);
       return;
     }
@@ -2506,11 +2496,11 @@ void RE_RenderAnim(Render *re,
    * to make full resolution is also set by caller renderwin.c */
   G.is_rendering = true;
 
-  re->flag |= R_ANIMATION;
-  DEG_graph_id_tag_update(re->main, re->pipeline_depsgraph, &re->scene->id, ID_RECALC_AUDIO_MUTE);
+  re.flag |= R_ANIMATION;
+  DEG_graph_id_tag_update(re.main, re.pipeline_depsgraph, &re.scene->id, ID_RECALC_AUDIO_MUTE);
 
-  scene->r.subframe = 0.0f;
-  for (nfra = sfra, scene->r.cfra = sfra; scene->r.cfra <= efra; scene->r.cfra++) {
+  scene.r.subframe = 0.0f;
+  for (nfra = sfra, scene.r.cfra = sfra; scene.r.cfra <= efra; scene.r.cfra++) {
     CLOG_INFO(&LOG, "Rendering frame %d", nfra);
 
     char filepath[FILE_MAX];
@@ -2531,21 +2521,21 @@ void RE_RenderAnim(Render *re,
      */
     {
       float ctime = BKE_scene_ctime_get(scene);
-      AnimData *adt = BKE_animdata_from_id(&scene->id);
+      AnimData *adt = BKE_animdata_from_id(&scene.id);
       const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-          re->pipeline_depsgraph, ctime);
-      BKE_animsys_evaluate_animdata(&scene->id, adt, &anim_eval_context, ADT_RECALC_ALL, false);
+          re.pipeline_depsgraph, ctime);
+      BKE_animsys_evaluate_animdata(&scene.id, adt, anim_eval_context, ADT_RECALC_ALL, false);
     }
 
     render_update_depsgraph(re);
     if (write_audio) {
-      BKE_sound_record_scene_audio_animation(re->pipeline_depsgraph);
+      BKE_sound_record_scene_audio_animation(re.pipeline_depsgraph);
     }
 
     /* Only border now, TODO(ton): camera lens. */
-    render_init_from_main(re, &rd, bmain, scene, single_layer, camera_override, true, false);
+    render_init_from_main(re, rd, bmain, scene, single_layer, camera_override, true, false);
 
-    if (nfra != scene->r.cfra) {
+    if (nfra != scene.r.cfra) {
       /* Skip this frame, but could update for physics and particles system. */
       continue;
     }
@@ -2556,17 +2546,17 @@ void RE_RenderAnim(Render *re,
     if (is_movie == false && do_write_file) {
       path_templates::VariableMap template_variables;
       BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-        BKE_add_template_variables_general(template_variables, &scene->id, project);
+        BKE_add_template_variables_general(template_variables, &scene.id, project);
       });
-      BKE_add_template_variables_for_render_path(template_variables, *scene);
+      BKE_add_template_variables_for_render_path(template_variables, scene);
 
       const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
           filepath,
           rd.pic,
           BKE_main_blendfile_path(bmain),
           &template_variables,
-          scene->r.cfra,
-          &image_format,
+          scene.r.cfra,
+          image_format,
           (rd.scemode & R_EXTENSION) != 0,
           true,
           nullptr);
@@ -2574,7 +2564,7 @@ void RE_RenderAnim(Render *re,
       /* The filepath cannot be parsed, so we can't save the renders anywhere.
        * So we just cancel. */
       if (!errors.is_empty()) {
-        BKE_report_path_template_errors(re->reports, RPT_ERROR, rd.pic, errors);
+        BKE_report_path_template_errors(re.reports, RPT_ERROR, rd.pic, errors);
         /* We have to set the `is_break` flag here so that final cleanup code
          * recognizes that the render has failed. */
         G.is_break = true;
@@ -2593,12 +2583,12 @@ void RE_RenderAnim(Render *re,
           bool is_skip = false;
           char filepath_view[FILE_MAX];
 
-          for (SceneRenderView &srv : scene->r.views) {
-            if (!BKE_scene_multiview_is_render_view_active(&scene->r, &srv)) {
+          for (const SceneRenderView &srv : scene.r.views) {
+            if (!BKE_scene_multiview_is_render_view_active(scene.r, &srv)) {
               continue;
             }
 
-            BKE_scene_multiview_filepath_get(&srv, filepath, filepath_view);
+            BKE_scene_multiview_filepath_get(srv, filepath, filepath_view);
             if (BLI_exists(filepath_view)) {
               is_skip = true;
               CLOG_INFO(
@@ -2620,12 +2610,12 @@ void RE_RenderAnim(Render *re,
         else {
           char filepath_view[FILE_MAX];
 
-          for (SceneRenderView &srv : scene->r.views) {
-            if (!BKE_scene_multiview_is_render_view_active(&scene->r, &srv)) {
+          for (const SceneRenderView &srv : scene.r.views) {
+            if (!BKE_scene_multiview_is_render_view_active(scene.r, &srv)) {
               continue;
             }
 
-            BKE_scene_multiview_filepath_get(&srv, filepath, filepath_view);
+            BKE_scene_multiview_filepath_get(srv, filepath, filepath_view);
 
             touch_file(filepath);
           }
@@ -2633,18 +2623,18 @@ void RE_RenderAnim(Render *re,
       }
     }
 
-    re->r.cfra = scene->r.cfra; /* weak.... */
-    re->r.subframe = scene->r.subframe;
+    re.r.cfra = scene.r.cfra; /* weak.... */
+    re.r.subframe = scene.r.subframe;
 
     /* run callbacks before rendering, before the scene is updated */
-    render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_PRE);
+    render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_PRE);
 
     do_render_full_pipeline(re);
     totrendered++;
 
-    const bool should_write = !(re->flag & R_SKIP_WRITE);
+    const bool should_write = !(re.flag & R_SKIP_WRITE);
     bool is_written = false;
-    if (re->display->test_break() == 0) {
+    if (re.display->test_break() == 0) {
       if (!G.is_break && should_write) {
         is_written = do_write_image_or_movie(re, bmain, scene, totvideos, nullptr, write_anim);
         if (!is_written) {
@@ -2659,9 +2649,9 @@ void RE_RenderAnim(Render *re,
     /* A written frame is complete, even if cancelled during file save. */
     if (is_written || !G.is_break) {
       /* keep after file save */
-      render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_POST);
+      render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_POST);
       if (is_written) {
-        render_callback_exec_id(re, re->main, &scene->id, BKE_CB_EVT_RENDER_WRITE);
+        render_callback_exec_id(re, re.main, &scene.id, BKE_CB_EVT_RENDER_WRITE);
       }
     }
 
@@ -2678,12 +2668,12 @@ void RE_RenderAnim(Render *re,
           else {
             char filepath_view[FILE_MAX];
 
-            for (SceneRenderView &srv : scene->r.views) {
-              if (!BKE_scene_multiview_is_render_view_active(&scene->r, &srv)) {
+            for (const SceneRenderView &srv : scene.r.views) {
+              if (!BKE_scene_multiview_is_render_view_active(scene.r, &srv)) {
                 continue;
               }
 
-              BKE_scene_multiview_filepath_get(&srv, filepath, filepath_view);
+              BKE_scene_multiview_filepath_get(srv, filepath, filepath_view);
 
               if (BLI_file_size(filepath_view) == 0) {
                 /* BLI_exists(filepath_view) is implicit */
@@ -2702,20 +2692,18 @@ void RE_RenderAnim(Render *re,
     re_movie_free_all(re);
   }
 
-  BKE_image_format_free(&image_format);
+  BKE_image_format_free(image_format);
 
   if (totskipped && totrendered == 0) {
-    BKE_report(re->reports, RPT_INFO, "No frames rendered, skipped to not overwrite");
+    BKE_report(re.reports, RPT_INFO, "No frames rendered, skipped to not overwrite");
   }
 
-  scene->r.cfra = cfra_old;
-  scene->r.subframe = subframe_old;
+  scene.r.cfra = cfra_old;
+  scene.r.subframe = subframe_old;
 
-  render_callback_exec_id(re,
-                          re->main,
-                          &scene->id,
-                          G.is_break ? BKE_CB_EVT_RENDER_CANCEL : BKE_CB_EVT_RENDER_COMPLETE);
-  BKE_sound_reset_scene_specs(re->pipeline_scene_eval);
+  render_callback_exec_id(
+      re, re.main, &scene.id, G.is_break ? BKE_CB_EVT_RENDER_CANCEL : BKE_CB_EVT_RENDER_COMPLETE);
+  BKE_sound_reset_scene_specs(*re.pipeline_scene_eval);
 
   render_pipeline_free(re);
 
@@ -2723,7 +2711,7 @@ void RE_RenderAnim(Render *re,
   G.is_rendering = false;
 }
 
-void RE_PreviewRender(Render *re, Main *bmain, Scene *sce)
+void RE_PreviewRender(Render &re, Main *bmain, Scene &sce)
 {
   /* Ensure within GPU render boundary. */
   const bool use_gpu = GPU_backend_get_type() != GPU_BACKEND_NONE;
@@ -2731,25 +2719,25 @@ void RE_PreviewRender(Render *re, Main *bmain, Scene *sce)
     GPU_render_begin();
   }
 
-  Object *camera;
+  const Object *camera;
   int winx, winy;
 
-  BKE_render_resolution(&sce->r, false, &winx, &winy);
+  BKE_render_resolution(sce.r, false, winx, winy);
 
-  RE_InitState(re, nullptr, &sce->r, &sce->view_layers, nullptr, winx, winy, nullptr);
+  RE_InitState(re, nullptr, sce.r, sce.view_layers, nullptr, winx, winy, nullptr);
 
-  re->main = bmain;
-  re->scene = sce;
+  re.main = bmain;
+  re.scene = &sce;
 
   camera = RE_GetCamera(re);
-  RE_SetCamera(re, camera);
+  RE_SetCamera(re, *camera);
 
-  RE_engine_render(re, false);
+  RE_engine_render(&re, false);
 
   /* No persistent data for preview render. */
-  if (re->engine) {
-    RE_engine_free(re->engine);
-    re->engine = nullptr;
+  if (re.engine) {
+    RE_engine_free(*re.engine);
+    re.engine = nullptr;
   }
 
   /* Close GPU render boundary. */
@@ -2768,7 +2756,7 @@ bool RE_ReadRenderResult(Scene *scene, Scene *scenode)
   rcti disprect;
 
   /* calculate actual render result and display size */
-  BKE_render_resolution(&scene->r, false, &winx, &winy);
+  BKE_render_resolution(scene->r, false, winx, winy);
 
   /* only in movie case we render smaller part */
   if (scene->r.mode & R_BORDER) {
@@ -2789,18 +2777,18 @@ bool RE_ReadRenderResult(Scene *scene, Scene *scenode)
   }
 
   /* get render: it can be called from UI with draw callbacks */
-  re = RE_GetSceneRender(scene);
+  re = RE_GetSceneRender(*scene);
   if (re == nullptr) {
-    re = RE_NewSceneRender(scene);
+    re = RE_NewSceneRender(*scene);
   }
-  RE_InitState(re, nullptr, &scene->r, &scene->view_layers, nullptr, winx, winy, &disprect);
+  RE_InitState(*re, nullptr, scene->r, scene->view_layers, nullptr, winx, winy, &disprect);
   re->scene = scene;
 
   BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
-  success = render_result_exr_file_cache_read(re);
+  success = render_result_exr_file_cache_read(*re);
   BLI_rw_mutex_unlock(&re->resultmutex);
 
-  render_result_uncrop(re);
+  render_result_uncrop(*re);
 
   return success;
 }
@@ -2835,19 +2823,20 @@ void RE_layer_load_from_file(
   if (ibuf && (ibuf->byte_data() || ibuf->float_data())) {
     if (ibuf->x == layer->rectx && ibuf->y == layer->recty) {
       if (ibuf->float_data() == nullptr) {
-        IMB_float_from_byte(ibuf);
+        IMB_float_from_byte(*ibuf);
       }
 
       rpass->ibuf->float_buffer = ibuf->float_buffer;
-      IMB_partial_update_mark_full(rpass->ibuf);
+      IMB_partial_update_mark_full(*rpass->ibuf);
     }
     else {
       if ((ibuf->x - x >= layer->rectx) && (ibuf->y - y >= layer->recty)) {
         if (ibuf->float_data() == nullptr) {
-          IMB_float_from_byte(ibuf);
+          IMB_float_from_byte(*ibuf);
         }
-        IMB_copy_rect(rpass->ibuf, ibuf, int2(x, y), int2(0, 0), int2(layer->rectx, layer->recty));
-        IMB_partial_update_mark_full(rpass->ibuf);
+        IMB_copy_rect(
+            rpass->ibuf, *ibuf, int2(x, y), int2(0, 0), int2(layer->rectx, layer->recty));
+        IMB_partial_update_mark_full(*rpass->ibuf);
       }
       else {
         BKE_reportf(reports,
@@ -2873,21 +2862,21 @@ void RE_result_load_from_file(RenderResult *result, ReportList *reports, const c
   }
 }
 
-bool RE_layers_have_name(RenderResult *result)
+bool RE_layers_have_name(RenderResult &result)
 {
-  switch (BLI_listbase_count_at_most(&result->layers, 2)) {
+  switch (BLI_listbase_count_at_most(&result.layers, 2)) {
     case 0:
       return false;
     case 1:
-      return ((result->layers.first())->name[0] != '\0');
+      return ((result.layers.first())->name[0] != '\0');
     default:
       return true;
   }
 }
 
-bool RE_passes_have_name(RenderLayer *rl)
+bool RE_passes_have_name(const RenderLayer &rl)
 {
-  for (RenderPass &rp : rl->passes) {
+  for (const RenderPass &rp : rl.passes) {
     if (!STREQ(rp.name, "Combined")) {
       return true;
     }
@@ -2896,9 +2885,9 @@ bool RE_passes_have_name(RenderLayer *rl)
   return false;
 }
 
-RenderPass *RE_pass_find_by_name(RenderLayer *rl, const char *name, const char *viewname)
+RenderPass *RE_pass_find_by_name(RenderLayer &rl, const char *name, const char *viewname)
 {
-  for (RenderPass &rp : rl->passes.items_reversed()) {
+  for (RenderPass &rp : rl.passes.items_reversed()) {
     if (STREQ(rp.name, name)) {
       if (viewname == nullptr || viewname[0] == '\0') {
         return &rp;
@@ -2911,28 +2900,28 @@ RenderPass *RE_pass_find_by_name(RenderLayer *rl, const char *name, const char *
   return nullptr;
 }
 
-RenderPass *RE_create_gp_pass(RenderResult *rr, const char *layername, const char *viewname)
+RenderPass &RE_create_gp_pass(RenderResult &rr, const char *layername, const char *viewname)
 {
-  RenderLayer *rl = RE_GetRenderLayer(rr, layername);
+  RenderLayer *rl = RE_GetRenderLayer(&rr, layername);
   /* only create render layer if not exist */
   if (!rl) {
     rl = MEM_new<RenderLayer>(layername);
-    BLI_addtail(&rr->layers, rl);
+    BLI_addtail(&rr.layers, rl);
     STRNCPY(rl->name, layername);
     rl->layflag = SCE_LAY_SOLID;
     rl->passflag = SCE_PASS_COMBINED;
-    rl->rectx = rr->rectx;
-    rl->recty = rr->recty;
+    rl->rectx = rr.rectx;
+    rl->recty = rr.recty;
   }
 
   /* Clear previous pass if exist or the new image will be over previous one. */
-  RenderPass *rp = RE_pass_find_by_name(rl, RE_PASSNAME_COMBINED, viewname);
+  RenderPass *rp = RE_pass_find_by_name(*rl, RE_PASSNAME_COMBINED, viewname);
   if (rp) {
     IMB_freeImBuf(rp->ibuf);
     BLI_freelinkN(&rl->passes, rp);
   }
   /* create a totally new pass */
-  return render_layer_add_pass(rr, rl, 4, RE_PASSNAME_COMBINED, viewname, "RGBA", true);
+  return render_layer_add_pass(rr, *rl, 4, RE_PASSNAME_COMBINED, viewname, "RGBA", true);
 }
 
 /** \} */
@@ -2941,21 +2930,21 @@ RenderPass *RE_create_gp_pass(RenderResult *rr, const char *layername, const cha
 /** \name Miscellaneous Public Render API
  * \{ */
 
-bool RE_allow_render_generic_object(Object *ob)
+bool RE_allow_render_generic_object(const Object &ob)
 {
   /* override not showing object when duplis are used with particles */
-  if (ob->transflag & OB_DUPLIPARTS) {
+  if (ob.transflag & OB_DUPLIPARTS) {
     /* pass */ /* let particle system(s) handle showing vs. not showing */
   }
-  else if (ob->transflag & OB_DUPLI) {
+  else if (ob.transflag & OB_DUPLI) {
     return false;
   }
   return true;
 }
 
-void RE_init_threadcount(Render *re)
+void RE_init_threadcount(Render &re)
 {
-  re->r.threads = BKE_render_num_threads(&re->r);
+  re.r.threads = BKE_render_num_threads(&re.r);
 }
 
 /** \} */

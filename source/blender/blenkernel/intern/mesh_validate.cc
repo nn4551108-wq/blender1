@@ -487,7 +487,7 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
 
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+      layer.sharing_info = &implicit_sharing::info_for_mem_free(dst_data);
     }
   }
 
@@ -516,7 +516,7 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
 
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.data = dst;
-      layer.sharing_info = CustomData_make_layer_sharing_info(
+      layer.sharing_info = &CustomData_make_layer_sharing_info(
           cd_type, dst, new_faces.total_size());
     }
   }
@@ -525,7 +525,7 @@ static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
   mesh.corners_num = new_faces.total_size();
   mesh.face_offset_indices = new_face_offsets.release().data;
   mesh.runtime->face_offsets_sharing_info->remove_user_and_delete_if_last();
-  mesh.runtime->face_offsets_sharing_info = implicit_sharing::info_for_mem_free(
+  mesh.runtime->face_offsets_sharing_info = &implicit_sharing::info_for_mem_free(
       mesh.face_offset_indices);
 
   mesh.tag_topology_changed();
@@ -565,7 +565,7 @@ static void remove_invalid_edges(Mesh &mesh, const IndexMask &valid_edges)
 
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+      layer.sharing_info = &implicit_sharing::info_for_mem_free(dst_data);
     }
   }
 
@@ -780,7 +780,7 @@ static void validate_float_attribute(const bke::AttributeIter &iter,
                                      const int floats_per_item,
                                      const bool verbose,
                                      bool &all_attributes_valid,
-                                     Mesh *mesh_mut)
+                                     const Mesh *mesh_mut)
 {
   const GVArraySpan span = *iter.get();
   const Span<float> float_span(static_cast<const float *>(span.data()),
@@ -806,7 +806,7 @@ static void validate_float_attribute(const bke::AttributeIter &iter,
 static void validate_bool_attribute(const bke::AttributeIter &iter,
                                     const bool verbose,
                                     bool &all_attributes_valid,
-                                    Mesh *mesh_mut)
+                                    const Mesh *mesh_mut)
 {
   const VArraySpan<bool> span = *iter.get<bool>();
   const Span<int8_t> int_span = span.cast<int8_t>();
@@ -828,7 +828,7 @@ static void validate_bool_attribute(const bke::AttributeIter &iter,
   }
 }
 
-static bool validate_generic_attributes(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+static bool validate_generic_attributes(const Mesh &mesh, const bool verbose, const Mesh *mesh_mut)
 {
   bool all_attributes_valid = true;
   mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
@@ -877,7 +877,7 @@ static bool validate_generic_attributes(const Mesh &mesh, const bool verbose, Me
 static bool validate_mdisps(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
 {
   const MDisps *mdisps = static_cast<const MDisps *>(
-      CustomData_get_layer(&mesh.corner_data, CD_MDISPS));
+      CustomData_get_layer(mesh.corner_data, CD_MDISPS));
   if (!mdisps) {
     return true;
   }
@@ -902,7 +902,7 @@ static bool validate_mdisps(const Mesh &mesh, const bool verbose, Mesh *mesh_mut
 
   if (mesh_mut) {
     if (MDisps *mdisp_mut = static_cast<MDisps *>(
-            CustomData_get_layer_for_write(&mesh_mut->corner_data, CD_MDISPS, mesh.corners_num)))
+            CustomData_get_layer_for_write(mesh_mut->corner_data, CD_MDISPS, mesh.corners_num)))
     {
       invalid.foreach_index(
           [&](const int i) {

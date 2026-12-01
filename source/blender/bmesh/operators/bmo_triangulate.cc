@@ -38,7 +38,7 @@ void bmo_triangulate_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_hflag_enable(bm, op->slots_in, "faces", BM_FACE, BM_ELEM_TAG, false);
 
   BM_mesh_triangulate(
-      bm, quad_method, ngon_method, 4, true, op, slot_facemap_out, slot_facemap_double_out);
+      *bm, quad_method, ngon_method, 4, true, op, slot_facemap_out, slot_facemap_double_out);
 
   BMO_slot_buffer_from_enabled_hflag(bm, op, op->slots_out, "edges.out", BM_EDGE, BM_ELEM_TAG);
   BMO_slot_buffer_from_enabled_hflag(bm, op, op->slots_out, "faces.out", BM_FACE, BM_ELEM_TAG);
@@ -68,7 +68,7 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_vec_get(op->slots_in, "normal", normal);
 
-  BLI_scanfill_begin(&sf_ctx);
+  BLI_scanfill_begin(sf_ctx);
 
   BMO_ITER (e, &siter, op->slots_in, "edges", BM_EDGE) {
     ScanFillVert *sf_verts[2];
@@ -81,13 +81,13 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
 
     for (i = 0; i < 2; i++) {
       sf_verts[i] = sf_vert_map.lookup_or_add_cb(e_verts[i], [&]() {
-        ScanFillVert *sf_vert = BLI_scanfill_vert_add(&sf_ctx, e_verts[i]->co);
+        ScanFillVert *sf_vert = BLI_scanfill_vert_add(sf_ctx, e_verts[i]->co);
         sf_vert->tmp.p = e_verts[i];
         return sf_vert;
       });
     }
 
-    /* sf_edge = */ BLI_scanfill_edge_add(&sf_ctx, UNPACK2(sf_verts));
+    /* sf_edge = */ BLI_scanfill_edge_add(sf_ctx, UNPACK2(sf_verts));
     // sf_edge->tmp.p = e; /* UNUSED */
   }
   nors_tot = sf_vert_map.size();
@@ -103,7 +103,7 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
     nors = MEM_new_array_uninitialized<SortNormal>(nors_tot, __func__);
 
     for (sf_vert = sf_ctx.fillvertbase.first(), i = 0; sf_vert; sf_vert = sf_vert->next, i++) {
-      BMVert *v = static_cast<BMVert *>(sf_vert->tmp.p);
+      BMVert &v = *static_cast<BMVert *>(sf_vert->tmp.p);
       BMIter eiter;
       BMEdge *e_pair[2];
       uint e_index = 0;
@@ -111,9 +111,9 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
       nors[i].value = -1.0f;
 
       /* only use if 'is_degenerate' stays true */
-      add_v3_v3(normal, v->no);
+      add_v3_v3(normal, v.no);
 
-      BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
+      BM_ITER_ELEM (e, &eiter, &v, BM_EDGES_OF_VERT) {
         if (BMO_edge_flag_test(bm, e, EDGE_MARK)) {
           if (e_index == 2) {
             e_index = 0;
@@ -128,8 +128,8 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
 
         is_degenerate = false;
 
-        sub_v3_v3v3(dir_a, v->co, BM_edge_other_vert(e_pair[0], v)->co);
-        sub_v3_v3v3(dir_b, v->co, BM_edge_other_vert(e_pair[1], v)->co);
+        sub_v3_v3v3(dir_a, v.co, BM_edge_other_vert(e_pair[0], &v)->co);
+        sub_v3_v3v3(dir_b, v.co, BM_edge_other_vert(e_pair[1], &v)->co);
 
         cross_v3_v3v3(nors[i].no, dir_a, dir_b);
         nors[i].value = len_squared_v3(nors[i].no);
@@ -173,7 +173,7 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
     normal[2] = 1.0f;
   }
 
-  BLI_scanfill_calc_ex(&sf_ctx, scanfill_flag, normal);
+  BLI_scanfill_calc_ex(sf_ctx, scanfill_flag, normal);
 
   /* if we have existing faces, base winding on those */
   if (calc_winding) {
@@ -220,15 +220,15 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
     }
   }
 
-  BLI_scanfill_end(&sf_ctx);
+  BLI_scanfill_end(sf_ctx);
 
   if (use_beauty) {
     BMOperator bmop;
 
     BMO_op_initf(bm, &bmop, op->flag, "beautify_fill faces=%ff edges=%Fe", ELE_NEW, EDGE_MARK);
-    BMO_op_exec(bm, &bmop);
+    BMO_op_exec(*bm, bmop);
     BMO_slot_buffer_flag_enable(bm, bmop.slots_out, "geom.out", BM_FACE | BM_EDGE, ELE_NEW);
-    BMO_op_finish(bm, &bmop);
+    BMO_op_finish(bm, bmop);
   }
 
   if (use_dissolve) {
@@ -248,7 +248,7 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
             [[likely]]
         {
           BMFace *f_double;
-          BMFace *f_new = BM_faces_join_pair(bm, e->l, e->l->radial_next, false, &f_double);
+          BMFace *f_new = BM_faces_join_pair(*bm, *e->l, e->l->radial_next, false, &f_double);
 
           if (f_double) [[unlikely]] {
             /* NOTE(@ideasman42): Regarding duplicate faces.
@@ -267,17 +267,17 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
              *   so we only have to deal with final duplicates (not intermediate ones).
              */
             if (f_new) {
-              BM_face_kill(bm, f_new);
+              BM_face_kill(*bm, *f_new);
             }
-            BM_edge_kill(bm, e);
+            BM_edge_kill(*bm, *e);
           }
           else if (f_new) {
             BMO_face_flag_enable(bm, f_new, ELE_NEW);
-            BM_edge_kill(bm, e);
+            BM_edge_kill(*bm, *e);
           }
         }
         else if (e->l == nullptr) {
-          BM_edge_kill(bm, e);
+          BM_edge_kill(*bm, *e);
         }
         else {
           /* Edges with 1 or 3+ faces attached,
@@ -287,7 +287,8 @@ void bmo_triangle_fill_exec(BMesh *bm, BMOperator *op)
     }
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_EDGE | BM_FACE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(
+      bm, *op, op->slots_out, "geom.out", BM_EDGE | BM_FACE, ELE_NEW);
 }
 
 }  // namespace blender

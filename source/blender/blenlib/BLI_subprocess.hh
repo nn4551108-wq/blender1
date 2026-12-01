@@ -109,7 +109,7 @@ class SharedMemory : NonCopyable {
     return data_;
   }
 
-  size_t get_size()
+  size_t get_size() const
   {
     return data_size_;
   }

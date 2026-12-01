@@ -36,7 +36,7 @@ FCurve *create_fcurve(animrig::Channelbag &channelbag,
                       const int sample_count);
 
 /* Utility: fill in a single fcurve sample at the provided index. */
-void set_fcurve_sample(FCurve *fcu, int64_t sample_index, const float frame, const float value);
+void set_fcurve_sample(FCurve &fcu, int64_t sample_index, const float frame, const float value);
 
 /**
  * Recursively invoke the given function on the given armature object's bones.
@@ -81,7 +81,7 @@ pxr::TfToken build_usd_joint_path(const Bone &bone, bool allow_unicode);
  *                    skipped
  * \param allow_unicode: Whether to allow unicode bone names to be used
  */
-void create_pose_joints(pxr::UsdSkelAnimation &skel_anim,
+void create_pose_joints(const pxr::UsdSkelAnimation &skel_anim,
                         const Object &obj,
                         const Map<StringRef, const Bone *> *deform_map,
                         bool allow_unicode);

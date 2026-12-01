@@ -107,52 +107,52 @@ static void idp_free_property_recurse(IDProperty *prop,
 
 #define GETPROP(prop, i) &(IDP_property_array_get(prop)[i])
 
-IDProperty *IDP_NewIDPArray(const StringRef name)
+IDProperty &IDP_NewIDPArray(const StringRef name)
 {
-  IDProperty *prop = MEM_new<IDProperty>("IDProperty prop array");
-  prop->type = IDP_IDPARRAY;
-  prop->len = 0;
-  name.copy_utf8_truncated(prop->name);
+  IDProperty &prop = *MEM_new<IDProperty>("IDProperty prop array");
+  prop.type = IDP_IDPARRAY;
+  prop.len = 0;
+  name.copy_utf8_truncated(prop.name);
 
   return prop;
 }
 
-IDProperty *IDP_CopyIDPArray(const IDProperty *array, const int flag)
+IDProperty &IDP_CopyIDPArray(const IDProperty *array, const int flag)
 {
   /* don't use MEM_dupalloc because this may be part of an array */
   BLI_assert(array->type == IDP_IDPARRAY);
 
-  IDProperty *narray = MEM_new<IDProperty>(__func__, *array);
+  IDProperty &narray = *MEM_new<IDProperty>(__func__, *array);
 
-  narray->data.pointer = MEM_dupalloc_void(array->data.pointer);
-  for (int i = 0; i < narray->len; i++) {
+  narray.data.pointer = MEM_dupalloc_void(array->data.pointer);
+  for (int i = 0; i < narray.len; i++) {
     /* OK, the copy functions always allocate a new structure,
      * which doesn't work here.  instead, simply copy the
      * contents of the new structure into the array cell,
      * then free it.  this makes for more maintainable
      * code than simply re-implementing the copy functions
      * in this loop. */
-    IDProperty *tmp = IDP_CopyProperty_ex(GETPROP(narray, i), flag);
-    memcpy(GETPROP(narray, i), tmp, sizeof(IDProperty));
+    const IDProperty *tmp = &IDP_CopyProperty_ex(GETPROP(&narray, i), flag);
+    memcpy(GETPROP(&narray, i), tmp, sizeof(IDProperty));
     MEM_delete(tmp);
   }
 
   return narray;
 }
 
-static void IDP_FreeIDPArray(IDProperty *prop, const bool do_id_user, const int recursion_depth)
+static void IDP_FreeIDPArray(IDProperty &prop, const bool do_id_user, const int recursion_depth)
 {
-  BLI_assert(prop->type == IDP_IDPARRAY);
+  BLI_assert(prop.type == IDP_IDPARRAY);
 
-  for (int i = 0; i < prop->len; i++) {
-    idp_free_property_content_recurse(GETPROP(prop, i), do_id_user, recursion_depth + 1);
+  for (int i = 0; i < prop.len; i++) {
+    idp_free_property_content_recurse(GETPROP(&prop, i), do_id_user, recursion_depth + 1);
   }
 
-  if (prop->data.pointer) {
-    MEM_delete(static_cast<IDProperty *>(prop->data.pointer));
+  if (prop.data.pointer) {
+    MEM_delete(static_cast<IDProperty *>(prop.data.pointer));
   }
 }
-void IDP_SetIndexArray(IDProperty *prop, int index, IDProperty *item)
+void IDP_SetIndexArray(IDProperty *prop, int index, const IDProperty *item)
 {
   BLI_assert(prop->type == IDP_IDPARRAY);
 
@@ -175,12 +175,12 @@ IDProperty *IDP_GetIndexArray(IDProperty *prop, int index)
   return GETPROP(prop, index);
 }
 
-void IDP_AppendArray(IDProperty *prop, IDProperty *item)
+void IDP_AppendArray(IDProperty &prop, const IDProperty *item)
 {
-  BLI_assert(prop->type == IDP_IDPARRAY);
+  BLI_assert(prop.type == IDP_IDPARRAY);
 
-  IDP_ResizeIDPArray(prop, prop->len + 1);
-  IDP_SetIndexArray(prop, prop->len - 1, item);
+  IDP_ResizeIDPArray(prop, prop.len + 1);
+  IDP_SetIndexArray(&prop, prop.len - 1, item);
 }
 
 static void idp_group_children_map_ensure(IDProperty &prop)
@@ -206,103 +206,103 @@ static int idp_resize_grow_size_calc(const int newsize)
   return int(std::min<int64_t>(newsize_test, std::numeric_limits<int>::max()));
 }
 
-void IDP_ResizeIDPArray(IDProperty *prop, int newlen)
+void IDP_ResizeIDPArray(IDProperty &prop, int newlen)
 {
-  BLI_assert(prop->type == IDP_IDPARRAY);
+  BLI_assert(prop.type == IDP_IDPARRAY);
 
   /* first check if the array buffer size has room */
-  if (newlen <= prop->totallen) {
-    if (newlen < prop->len && prop->totallen - newlen < IDP_ARRAY_REALLOC_LIMIT) {
-      for (int i = newlen; i < prop->len; i++) {
-        IDP_ClearProperty(GETPROP(prop, i));
+  if (newlen <= prop.totallen) {
+    if (newlen < prop.len && prop.totallen - newlen < IDP_ARRAY_REALLOC_LIMIT) {
+      for (int i = newlen; i < prop.len; i++) {
+        IDP_ClearProperty(GETPROP(&prop, i));
       }
 
-      prop->len = newlen;
+      prop.len = newlen;
       return;
     }
-    if (newlen >= prop->len) {
-      prop->len = newlen;
+    if (newlen >= prop.len) {
+      prop.len = newlen;
       return;
     }
   }
 
   /* free trailing items */
-  if (newlen < prop->len) {
+  if (newlen < prop.len) {
     /* newlen is smaller */
-    for (int i = newlen; i < prop->len; i++) {
-      IDP_ClearProperty(GETPROP(prop, i));
+    for (int i = newlen; i < prop.len; i++) {
+      IDP_ClearProperty(GETPROP(&prop, i));
     }
   }
 
   const int newsize = idp_resize_grow_size_calc(newlen);
-  IDProperty *old_array = static_cast<IDProperty *>(prop->data.pointer);
+  IDProperty *old_array = static_cast<IDProperty *>(prop.data.pointer);
   IDProperty *new_array = MEM_new_array<IDProperty>(size_t(newsize), __func__);
-  std::copy_n(old_array, std::min(prop->len, newlen), new_array);
+  std::copy_n(old_array, std::min(prop.len, newlen), new_array);
   MEM_delete(old_array);
-  prop->data.pointer = new_array;
-  prop->len = newlen;
-  prop->totallen = newsize;
+  prop.data.pointer = new_array;
+  prop.len = newlen;
+  prop.totallen = newsize;
 }
 
 /* ----------- Numerical Array Type ----------- */
 static void idp_resize_group_array(
-    IDProperty *prop, int newlen, void *newarr, const bool do_id_users, const int recursion_depth)
+    IDProperty &prop, int newlen, void *newarr, const bool do_id_users, const int recursion_depth)
 {
-  if (prop->subtype != IDP_GROUP) {
+  if (prop.subtype != IDP_GROUP) {
     return;
   }
 
-  if (newlen >= prop->len) {
+  if (newlen >= prop.len) {
     /* bigger */
     IDProperty **array = static_cast<IDProperty **>(newarr);
-    for (int a = prop->len; a < newlen; a++) {
+    for (int a = prop.len; a < newlen; a++) {
       array[a] = bke::idprop::create_group("IDP_ResizeArray group").release();
     }
   }
   else {
     /* smaller */
-    IDProperty **array = static_cast<IDProperty **>(prop->data.pointer);
+    IDProperty **array = static_cast<IDProperty **>(prop.data.pointer);
 
-    for (int a = newlen; a < prop->len; a++) {
+    for (int a = newlen; a < prop.len; a++) {
       idp_free_property_recurse(array[a], do_id_users, recursion_depth + 1);
     }
   }
 }
 
 template<typename T>
-static void idp_array_reallocate(IDProperty *prop, const int newlen, const int newsize)
+static void idp_array_reallocate(IDProperty &prop, const int newlen, const int newsize)
 {
-  T *old_data = static_cast<T *>(prop->data.pointer);
+  T *old_data = static_cast<T *>(prop.data.pointer);
   T *new_data = MEM_new_array_uninitialized<T>(size_t(newsize), __func__);
-  const int copy_num = std::min(prop->len, newlen);
+  const int copy_num = std::min(prop.len, newlen);
   std::copy_n(old_data, copy_num, new_data);
   std::fill_n(new_data + copy_num, newsize - copy_num, T{});
   MEM_delete(old_data);
-  prop->data.pointer = new_data;
+  prop.data.pointer = new_data;
 }
 
-void IDP_ResizeArray(IDProperty *prop, int newlen)
+void IDP_ResizeArray(IDProperty &prop, int newlen)
 {
-  const bool is_grow = newlen >= prop->len;
+  const bool is_grow = newlen >= prop.len;
 
   /* first check if the array buffer size has room */
-  if (newlen <= prop->totallen && prop->totallen - newlen < IDP_ARRAY_REALLOC_LIMIT) {
-    idp_resize_group_array(prop, newlen, prop->data.pointer, true, 0);
-    prop->len = newlen;
+  if (newlen <= prop.totallen && prop.totallen - newlen < IDP_ARRAY_REALLOC_LIMIT) {
+    idp_resize_group_array(prop, newlen, prop.data.pointer, true, 0);
+    prop.len = newlen;
     return;
   }
 
   const int newsize = idp_resize_grow_size_calc(newlen);
   if (is_grow == false) {
-    idp_resize_group_array(prop, newlen, prop->data.pointer, true, 0);
+    idp_resize_group_array(prop, newlen, prop.data.pointer, true, 0);
   }
 
-  if (prop->type == IDP_STRING) {
+  if (prop.type == IDP_STRING) {
     idp_array_reallocate<char>(prop, newlen, newsize);
   }
   else {
-    BLI_assert(prop->type == IDP_ARRAY);
-    switch (eIDPropertyType(prop->subtype)) {
+    BLI_assert(prop.type == IDP_ARRAY);
+    switch (eIDPropertyType(prop.subtype)) {
       case IDP_INT:
         idp_array_reallocate<int>(prop, newlen, newsize);
         break;
@@ -325,46 +325,46 @@ void IDP_ResizeArray(IDProperty *prop, int newlen)
   }
 
   if (is_grow == true) {
-    idp_resize_group_array(prop, newlen, prop->data.pointer, true, 0);
+    idp_resize_group_array(prop, newlen, prop.data.pointer, true, 0);
   }
 
-  prop->len = newlen;
-  prop->totallen = newsize;
+  prop.len = newlen;
+  prop.totallen = newsize;
 }
 
-static void IDP_FreeArray(IDProperty *prop, const bool do_id_user, const int recursion_depth)
+static void IDP_FreeArray(IDProperty &prop, const bool do_id_user, const int recursion_depth)
 {
-  if (prop->data.pointer) {
+  if (prop.data.pointer) {
     idp_resize_group_array(prop, 0, nullptr, do_id_user, recursion_depth);
-    MEM_delete_void(prop->data.pointer);
+    MEM_delete_void(prop.data.pointer);
   }
 }
 
-IDPropertyUIData *IDP_ui_data_copy(const IDProperty *prop)
+IDPropertyUIData &IDP_ui_data_copy(const IDProperty &prop)
 {
-  IDPropertyUIData *dst_ui_data = MEM_dupalloc(prop->ui_data);
+  IDPropertyUIData &dst_ui_data = *MEM_dupalloc(prop.ui_data);
 
   /* Copy extra type specific data. */
   switch (IDP_ui_data_type(prop)) {
     case IDP_UI_DATA_TYPE_STRING: {
-      const IDPropertyUIDataString *src = reinterpret_cast<const IDPropertyUIDataString *>(
-          prop->ui_data);
-      IDPropertyUIDataString *dst = reinterpret_cast<IDPropertyUIDataString *>(dst_ui_data);
-      dst->default_value = MEM_dupalloc(src->default_value);
+      const IDPropertyUIDataString &src = *reinterpret_cast<const IDPropertyUIDataString *>(
+          prop.ui_data);
+      IDPropertyUIDataString &dst = reinterpret_cast<IDPropertyUIDataString &>(dst_ui_data);
+      dst.default_value = MEM_dupalloc(src.default_value);
       break;
     }
     case IDP_UI_DATA_TYPE_ID: {
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      const IDPropertyUIDataInt *src = reinterpret_cast<const IDPropertyUIDataInt *>(
-          prop->ui_data);
-      IDPropertyUIDataInt *dst = reinterpret_cast<IDPropertyUIDataInt *>(dst_ui_data);
-      dst->default_array = MEM_dupalloc(src->default_array);
-      dst->enum_items = MEM_dupalloc(src->enum_items);
-      for (const int64_t i : IndexRange(src->enum_items_num)) {
-        const IDPropertyUIDataEnumItem &src_item = src->enum_items[i];
-        IDPropertyUIDataEnumItem &dst_item = dst->enum_items[i];
+      const IDPropertyUIDataInt &src = *reinterpret_cast<const IDPropertyUIDataInt *>(
+          prop.ui_data);
+      IDPropertyUIDataInt &dst = reinterpret_cast<IDPropertyUIDataInt &>(dst_ui_data);
+      dst.default_array = MEM_dupalloc(src.default_array);
+      dst.enum_items = MEM_dupalloc(src.enum_items);
+      for (const int64_t i : IndexRange(src.enum_items_num)) {
+        const IDPropertyUIDataEnumItem &src_item = src.enum_items[i];
+        IDPropertyUIDataEnumItem &dst_item = dst.enum_items[i];
         dst_item.identifier = BLI_strdup(src_item.identifier);
         dst_item.name = BLI_strdup_null(src_item.name);
         dst_item.description = BLI_strdup_null(src_item.description);
@@ -372,17 +372,17 @@ IDPropertyUIData *IDP_ui_data_copy(const IDProperty *prop)
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      const IDPropertyUIDataBool *src = reinterpret_cast<const IDPropertyUIDataBool *>(
-          prop->ui_data);
-      IDPropertyUIDataBool *dst = reinterpret_cast<IDPropertyUIDataBool *>(dst_ui_data);
-      dst->default_array = MEM_dupalloc(src->default_array);
+      const IDPropertyUIDataBool &src = *reinterpret_cast<const IDPropertyUIDataBool *>(
+          prop.ui_data);
+      IDPropertyUIDataBool &dst = reinterpret_cast<IDPropertyUIDataBool &>(dst_ui_data);
+      dst.default_array = MEM_dupalloc(src.default_array);
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      const IDPropertyUIDataFloat *src = reinterpret_cast<const IDPropertyUIDataFloat *>(
-          prop->ui_data);
-      IDPropertyUIDataFloat *dst = reinterpret_cast<IDPropertyUIDataFloat *>(dst_ui_data);
-      dst->default_array = MEM_dupalloc(src->default_array);
+      const IDPropertyUIDataFloat &src = *reinterpret_cast<const IDPropertyUIDataFloat *>(
+          prop.ui_data);
+      IDPropertyUIDataFloat &dst = reinterpret_cast<IDPropertyUIDataFloat &>(dst_ui_data);
+      dst.default_array = MEM_dupalloc(src.default_array);
       break;
     }
     case IDP_UI_DATA_TYPE_UNSUPPORTED: {
@@ -390,48 +390,48 @@ IDPropertyUIData *IDP_ui_data_copy(const IDProperty *prop)
     }
   }
 
-  dst_ui_data->description = MEM_dupalloc(prop->ui_data->description);
+  dst_ui_data.description = MEM_dupalloc(prop.ui_data->description);
 
   return dst_ui_data;
 }
 
-static IDProperty *idp_generic_copy(const IDProperty *prop, const int /*flag*/)
+static IDProperty &idp_generic_copy(const IDProperty &prop, const int /*flag*/)
 {
-  IDProperty *newp = MEM_new<IDProperty>(__func__);
+  IDProperty &newp = *MEM_new<IDProperty>(__func__);
 
-  STRNCPY(newp->name, prop->name);
-  newp->type = prop->type;
-  newp->flag = prop->flag;
-  newp->data.val = prop->data.val;
-  newp->data.val2 = prop->data.val2;
+  STRNCPY(newp.name, prop.name);
+  newp.type = prop.type;
+  newp.flag = prop.flag;
+  newp.data.val = prop.data.val;
+  newp.data.val2 = prop.data.val2;
 
-  if (prop->ui_data != nullptr) {
-    newp->ui_data = IDP_ui_data_copy(prop);
+  if (prop.ui_data != nullptr) {
+    newp.ui_data = &IDP_ui_data_copy(prop);
   }
 
   return newp;
 }
 
-static IDProperty *IDP_CopyArray(const IDProperty *prop, const int flag)
+static IDProperty &IDP_CopyArray(const IDProperty &prop, const int flag)
 {
-  BLI_assert(prop->type == IDP_ARRAY);
-  IDProperty *newp = idp_generic_copy(prop, flag);
+  BLI_assert(prop.type == IDP_ARRAY);
+  IDProperty &newp = idp_generic_copy(prop, flag);
 
-  if (prop->data.pointer) {
-    newp->data.pointer = MEM_dupalloc_void(prop->data.pointer);
+  if (prop.data.pointer) {
+    newp.data.pointer = MEM_dupalloc_void(prop.data.pointer);
 
-    if (prop->subtype == IDP_GROUP) {
-      IDProperty **array = static_cast<IDProperty **>(newp->data.pointer);
+    if (prop.subtype == IDP_GROUP) {
+      IDProperty **array = static_cast<IDProperty **>(newp.data.pointer);
       int a;
 
-      for (a = 0; a < prop->len; a++) {
-        array[a] = IDP_CopyProperty_ex(array[a], flag);
+      for (a = 0; a < prop.len; a++) {
+        array[a] = &IDP_CopyProperty_ex(array[a], flag);
       }
     }
   }
-  newp->len = prop->len;
-  newp->subtype = prop->subtype;
-  newp->totallen = prop->totallen;
+  newp.len = prop.len;
+  newp.subtype = prop.subtype;
+  newp.totallen = prop.totallen;
 
   return newp;
 }
@@ -442,19 +442,19 @@ static IDProperty *IDP_CopyArray(const IDProperty *prop, const int flag)
 /** \name String Functions (IDProperty String API)
  * \{ */
 
-IDProperty *IDP_NewStringMaxSize(const char *st,
+IDProperty &IDP_NewStringMaxSize(const char *st,
                                  const size_t st_maxncpy,
                                  const StringRef name,
                                  const eIDPropertyFlag flags)
 {
-  IDProperty *prop = MEM_new<IDProperty>("IDProperty string");
+  IDProperty &prop = *MEM_new<IDProperty>("IDProperty string");
 
   if (st == nullptr) {
-    prop->data.pointer = MEM_new_array_uninitialized<char>(DEFAULT_ALLOC_FOR_NULL_STRINGS,
-                                                           "id property string 1");
-    *IDP_string_get(prop) = '\0';
-    prop->totallen = DEFAULT_ALLOC_FOR_NULL_STRINGS;
-    prop->len = 1; /* nullptr string, has len of 1 to account for null byte. */
+    prop.data.pointer = MEM_new_array_uninitialized<char>(DEFAULT_ALLOC_FOR_NULL_STRINGS,
+                                                          "id property string 1");
+    *IDP_string_get(&prop) = '\0';
+    prop.totallen = DEFAULT_ALLOC_FOR_NULL_STRINGS;
+    prop.len = 1; /* nullptr string, has len of 1 to account for null byte. */
   }
   else {
     /* Include null terminator '\0'. */
@@ -467,47 +467,47 @@ IDProperty *IDP_NewStringMaxSize(const char *st,
     }
     const int stlen = int(stlen_bytes) + 1;
 
-    prop->data.pointer = MEM_new_array_uninitialized<char>(size_t(stlen), "id property string 2");
-    prop->len = prop->totallen = stlen;
+    prop.data.pointer = MEM_new_array_uninitialized<char>(size_t(stlen), "id property string 2");
+    prop.len = prop.totallen = stlen;
 
     /* Ensured above, must always be true otherwise null terminator assignment will be invalid. */
     BLI_assert(stlen > 0);
     if (stlen > 1) {
-      memcpy(prop->data.pointer, st, size_t(stlen));
+      memcpy(prop.data.pointer, st, size_t(stlen));
     }
-    IDP_string_get(prop)[stlen - 1] = '\0';
+    IDP_string_get(&prop)[stlen - 1] = '\0';
   }
 
-  prop->type = IDP_STRING;
-  name.copy_utf8_truncated(prop->name);
-  prop->flag = flags;
+  prop.type = IDP_STRING;
+  name.copy_utf8_truncated(prop.name);
+  prop.flag = flags;
 
   return prop;
 }
 
-IDProperty *IDP_NewString(const char *st, const StringRef name, const eIDPropertyFlag flags)
+IDProperty &IDP_NewString(const char *st, const StringRef name, const eIDPropertyFlag flags)
 {
   return IDP_NewStringMaxSize(st, 0, name, flags);
 }
 
-IDProperty *IDP_NewString(const StringRef value, const StringRef name, const eIDPropertyFlag flags)
+IDProperty &IDP_NewString(const StringRef value, const StringRef name, const eIDPropertyFlag flags)
 {
   BLI_assert(value.size() >= 0);
   /* Adding one is needed for the null byte. */
   return IDP_NewStringMaxSize(value.data(), size_t(value.size()) + 1, name, flags);
 }
 
-static IDProperty *IDP_CopyString(const IDProperty *prop, const int flag)
+static IDProperty &IDP_CopyString(const IDProperty &prop, const int flag)
 {
-  BLI_assert(prop->type == IDP_STRING);
-  IDProperty *newp = idp_generic_copy(prop, flag);
+  BLI_assert(prop.type == IDP_STRING);
+  IDProperty &newp = idp_generic_copy(prop, flag);
 
-  if (prop->data.pointer) {
-    newp->data.pointer = MEM_dupalloc_void(prop->data.pointer);
+  if (prop.data.pointer) {
+    newp.data.pointer = MEM_dupalloc_void(prop.data.pointer);
   }
-  newp->len = prop->len;
-  newp->subtype = prop->subtype;
-  newp->totallen = prop->totallen;
+  newp.len = prop.len;
+  newp.subtype = prop.subtype;
+  newp.totallen = prop.totallen;
 
   return newp;
 }
@@ -529,7 +529,7 @@ void IDP_AssignStringMaxSize(IDProperty *prop, const char *st, const size_t st_m
       src_len = strlen(st);
     }
     const int stlen = int(src_len) + 1;
-    IDP_ResizeArray(prop, stlen);
+    IDP_ResizeArray(*prop, stlen);
     memcpy(prop->data.pointer, st, size_t(stlen));
     IDP_string_get(prop)[stlen - 1] = '\0';
     return;
@@ -538,7 +538,7 @@ void IDP_AssignStringMaxSize(IDProperty *prop, const char *st, const size_t st_m
   const bool is_byte = prop->subtype == IDP_STRING_SUB_BYTE;
   const int stlen = int((st_maxncpy > 0) ? BLI_strnlen(st, st_maxncpy - 1) : strlen(st)) +
                     (is_byte ? 0 : 1);
-  IDP_ResizeArray(prop, stlen);
+  IDP_ResizeArray(*prop, stlen);
   if (stlen > 0) {
     memcpy(prop->data.pointer, st, size_t(stlen));
     if (is_byte == false) {
@@ -579,20 +579,20 @@ void IDP_EnumItemsFree(IDPropertyUIDataEnumItem *items, const int items_num)
   MEM_SAFE_DELETE(items);
 }
 
-static void IDP_int_ui_data_free_enum_items(IDPropertyUIDataInt *ui_data)
+static void IDP_int_ui_data_free_enum_items(IDPropertyUIDataInt &ui_data)
 {
-  IDP_EnumItemsFree(ui_data->enum_items, ui_data->enum_items_num);
-  ui_data->enum_items = nullptr;
+  IDP_EnumItemsFree(ui_data.enum_items, ui_data.enum_items_num);
+  ui_data.enum_items = nullptr;
 }
 
-const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty *prop)
+const IDPropertyUIDataEnumItem *IDP_EnumItemFind(const IDProperty &prop)
 {
-  BLI_assert(prop->type == IDP_INT);
-  const IDPropertyUIDataInt *ui_data = reinterpret_cast<const IDPropertyUIDataInt *>(
-      prop->ui_data);
+  BLI_assert(prop.type == IDP_INT);
+  const IDPropertyUIDataInt &ui_data = *reinterpret_cast<const IDPropertyUIDataInt *>(
+      prop.ui_data);
 
-  const int value = IDP_int_get(prop);
-  for (const IDPropertyUIDataEnumItem &item : Span(ui_data->enum_items, ui_data->enum_items_num)) {
+  const int value = IDP_int_get(&prop);
+  for (const IDPropertyUIDataEnumItem &item : Span(ui_data.enum_items, ui_data.enum_items_num)) {
     if (item.value == value) {
       return &item;
     }
@@ -645,33 +645,33 @@ bool IDP_EnumItemsValidate(const IDPropertyUIDataEnumItem *items,
 /** \name ID Type (IDProperty ID API)
  * \{ */
 
-static IDProperty *IDP_CopyID(const IDProperty *prop, const int flag)
+static IDProperty &IDP_CopyID(const IDProperty &prop, const int flag)
 {
-  BLI_assert(prop->type == IDP_ID);
-  IDProperty *newp = idp_generic_copy(prop, flag);
+  BLI_assert(prop.type == IDP_ID);
+  IDProperty &newp = idp_generic_copy(prop, flag);
 
-  newp->data.pointer = prop->data.pointer;
+  newp.data.pointer = prop.data.pointer;
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-    id_us_plus(IDP_ID_get(newp));
+    id_us_plus(IDP_ID_get(&newp));
   }
 
   return newp;
 }
 
-void IDP_AssignID(IDProperty *prop, ID *id, const int flag)
+void IDP_AssignID(IDProperty &prop, ID *id, const int flag)
 {
-  BLI_assert(prop->type == IDP_ID);
+  BLI_assert(prop.type == IDP_ID);
   /* Do not assign embedded IDs to IDProperties. */
   BLI_assert(!id || (id->flag & ID_FLAG_EMBEDDED_DATA) == 0);
 
-  if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0 && IDP_ID_get(prop) != nullptr) {
-    id_us_min(IDP_ID_get(prop));
+  if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0 && IDP_ID_get(&prop) != nullptr) {
+    id_us_min(IDP_ID_get(&prop));
   }
 
-  prop->data.pointer = id;
+  prop.data.pointer = id;
 
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-    id_us_plus(IDP_ID_get(prop));
+    id_us_plus(IDP_ID_get(&prop));
   }
 }
 
@@ -684,14 +684,14 @@ void IDP_AssignID(IDProperty *prop, ID *id, const int flag)
 /**
  * Checks if a property with the same name as prop exists, and if so replaces it.
  */
-static IDProperty *IDP_CopyGroup(const IDProperty *prop, const int flag)
+static IDProperty &IDP_CopyGroup(const IDProperty &prop, const int flag)
 {
-  BLI_assert(prop->type == IDP_GROUP);
-  IDProperty *newp = idp_generic_copy(prop, flag);
-  newp->subtype = prop->subtype;
+  BLI_assert(prop.type == IDP_GROUP);
+  IDProperty &newp = idp_generic_copy(prop, flag);
+  newp.subtype = prop.subtype;
 
-  for (IDProperty &link : prop->data.group) {
-    IDP_AddToGroup(newp, IDP_CopyProperty_ex(&link, flag));
+  for (const IDProperty &link : prop.data.group) {
+    IDP_AddToGroup(&newp, &IDP_CopyProperty_ex(&link, flag));
   }
 
   return newp;
@@ -702,7 +702,7 @@ void IDP_SyncGroupValues(IDProperty *dest, const IDProperty *src)
   BLI_assert(dest->type == IDP_GROUP);
   BLI_assert(src->type == IDP_GROUP);
 
-  for (IDProperty &prop : src->data.group) {
+  for (const IDProperty &prop : src->data.group) {
     IDProperty *other = IDP_GetPropertyFromGroup(dest, prop.name);
     if (other && prop.type == other->type) {
       switch (prop.type) {
@@ -716,7 +716,7 @@ void IDP_SyncGroupValues(IDProperty *dest, const IDProperty *src)
           IDP_SyncGroupValues(other, &prop);
           break;
         default: {
-          IDP_ReplaceInGroup_ex(dest, IDP_CopyProperty(&prop), other, 0);
+          IDP_ReplaceInGroup_ex(*dest, &IDP_CopyProperty(&prop), other, 0);
           break;
         }
       }
@@ -735,7 +735,7 @@ void IDP_SyncGroupTypes(IDProperty *dest, const IDProperty *src, const bool do_a
           (do_arraylen && ELEM(prop_dst.type, IDP_ARRAY, IDP_IDPARRAY) &&
            (prop_src->len != prop_dst.len)))
       {
-        IDP_ReplaceInGroup_ex(dest, IDP_CopyProperty(prop_src), &prop_dst, 0);
+        IDP_ReplaceInGroup_ex(*dest, &IDP_CopyProperty(prop_src), &prop_dst, 0);
       }
       else if (prop_dst.type == IDP_GROUP) {
         IDP_SyncGroupTypes(&prop_dst, prop_src, do_arraylen);
@@ -752,30 +752,30 @@ void IDP_ReplaceGroupInGroup(IDProperty *dest, const IDProperty *src)
   BLI_assert(dest->type == IDP_GROUP);
   BLI_assert(src->type == IDP_GROUP);
 
-  for (IDProperty &prop : src->data.group) {
+  for (const IDProperty &prop : src->data.group) {
     IDProperty *old_dest_prop = IDP_GetPropertyFromGroup(dest, prop.name);
-    IDP_ReplaceInGroup_ex(dest, IDP_CopyProperty(&prop), old_dest_prop, 0);
+    IDP_ReplaceInGroup_ex(*dest, &IDP_CopyProperty(&prop), old_dest_prop, 0);
   }
 }
 
-void IDP_ReplaceInGroup_ex(IDProperty *group,
+void IDP_ReplaceInGroup_ex(IDProperty &group,
                            IDProperty *prop,
                            IDProperty *prop_exist,
                            const int flag)
 {
-  BLI_assert(group->type == IDP_GROUP);
-  BLI_assert(prop_exist == IDP_GetPropertyFromGroup(group, prop->name));
+  BLI_assert(group.type == IDP_GROUP);
+  BLI_assert(prop_exist == IDP_GetPropertyFromGroup(&group, prop->name));
 
   if (prop_exist != nullptr) {
     /* Insert the new property at the same position as the old one in the linked list. */
-    BLI_insertlinkreplace(&group->data.group, prop_exist, prop);
-    BLI_assert(group->data.children_map);
-    group->data.children_map->children.remove_contained(prop_exist);
-    group->data.children_map->children.add_new(prop);
+    BLI_insertlinkreplace(&group.data.group, prop_exist, prop);
+    BLI_assert(group.data.children_map);
+    group.data.children_map->children.remove_contained(prop_exist);
+    group.data.children_map->children.add_new(prop);
     IDP_FreeProperty_ex(prop_exist, (flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0);
   }
   else {
-    IDP_AddToGroup(group, prop);
+    IDP_AddToGroup(&group, prop);
   }
 }
 
@@ -783,7 +783,7 @@ void IDP_ReplaceInGroup(IDProperty *group, IDProperty *prop)
 {
   IDProperty *prop_exist = IDP_GetPropertyFromGroup(group, prop->name);
 
-  IDP_ReplaceInGroup_ex(group, prop, prop_exist, 0);
+  IDP_ReplaceInGroup_ex(*group, prop, prop_exist, 0);
 }
 
 void IDP_MergeGroup_ex(IDProperty *dest,
@@ -795,7 +795,7 @@ void IDP_MergeGroup_ex(IDProperty *dest,
   BLI_assert(src->type == IDP_GROUP);
 
   if (do_overwrite) {
-    for (IDProperty &prop : src->data.group) {
+    for (const IDProperty &prop : src->data.group) {
       if (prop.type == IDP_GROUP) {
         IDProperty *prop_exist = IDP_GetPropertyFromGroup(dest, prop.name);
 
@@ -805,12 +805,12 @@ void IDP_MergeGroup_ex(IDProperty *dest,
         }
       }
 
-      IDProperty *copy = IDP_CopyProperty_ex(&prop, flag);
-      IDP_ReplaceInGroup_ex(dest, copy, IDP_GetPropertyFromGroup(dest, copy->name), flag);
+      IDProperty &copy = IDP_CopyProperty_ex(&prop, flag);
+      IDP_ReplaceInGroup_ex(*dest, &copy, IDP_GetPropertyFromGroup(dest, copy.name), flag);
     }
   }
   else {
-    for (IDProperty &prop : src->data.group) {
+    for (const IDProperty &prop : src->data.group) {
       IDProperty *prop_exist = IDP_GetPropertyFromGroup(dest, prop.name);
       if (prop_exist != nullptr) {
         if (prop.type == IDP_GROUP) {
@@ -819,7 +819,7 @@ void IDP_MergeGroup_ex(IDProperty *dest,
         }
       }
       else {
-        IDP_AddToGroup(dest, IDP_CopyProperty_ex(&prop, flag));
+        IDP_AddToGroup(dest, &IDP_CopyProperty_ex(&prop, flag));
       }
     }
   }
@@ -893,15 +893,15 @@ IDProperty *IDP_GetPropertyTypeFromGroup(const IDProperty *prop,
  * This is because all ID Property freeing functions free only direct data (not the ID Property
  * struct itself), but for Groups the child properties *are* considered
  * direct data. */
-static void IDP_FreeGroup(IDProperty *prop, const bool do_id_user, const int recursion_depth)
+static void IDP_FreeGroup(IDProperty &prop, const bool do_id_user, const int recursion_depth)
 {
-  BLI_assert(prop->type == IDP_GROUP);
+  BLI_assert(prop.type == IDP_GROUP);
 
-  MEM_SAFE_DELETE(prop->data.children_map);
-  for (IDProperty &loop : prop->data.group) {
+  MEM_SAFE_DELETE(prop.data.children_map);
+  for (IDProperty &loop : prop.data.group) {
     idp_free_property_content_recurse(&loop, do_id_user, recursion_depth + 1);
   }
-  prop->data.group.free_no_destruct();
+  prop.data.group.free_no_destruct();
 }
 
 std::optional<StringRefNull> IDP_group_lookup_string(const IDProperty &group, StringRef name)
@@ -962,97 +962,97 @@ std::optional<Span<float>> IDP_group_lookup_float_array(const IDProperty &group,
 /** \name Main Functions  (IDProperty Main API)
  * \{ */
 
-int IDP_coerce_to_int_or_zero(const IDProperty *prop)
+int IDP_coerce_to_int_or_zero(const IDProperty &prop)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_INT:
-      return IDP_int_get(prop);
+      return IDP_int_get(&prop);
     case IDP_DOUBLE:
-      return int(IDP_double_get(prop));
+      return int(IDP_double_get(&prop));
     case IDP_FLOAT:
-      return int(IDP_float_get(prop));
+      return int(IDP_float_get(&prop));
     case IDP_BOOLEAN:
-      return int(IDP_bool_get(prop));
+      return int(IDP_bool_get(&prop));
     default:
       return 0;
   }
 }
 
-double IDP_coerce_to_double_or_zero(const IDProperty *prop)
+double IDP_coerce_to_double_or_zero(const IDProperty &prop)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_DOUBLE:
-      return IDP_double_get(prop);
+      return IDP_double_get(&prop);
     case IDP_FLOAT:
-      return double(IDP_float_get(prop));
+      return double(IDP_float_get(&prop));
     case IDP_INT:
-      return double(IDP_int_get(prop));
+      return double(IDP_int_get(&prop));
     case IDP_BOOLEAN:
-      return double(IDP_bool_get(prop));
+      return double(IDP_bool_get(&prop));
     default:
       return 0.0;
   }
 }
 
-float IDP_coerce_to_float_or_zero(const IDProperty *prop)
+float IDP_coerce_to_float_or_zero(const IDProperty &prop)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_FLOAT:
-      return IDP_float_get(prop);
+      return IDP_float_get(&prop);
     case IDP_DOUBLE:
-      return float(IDP_double_get(prop));
+      return float(IDP_double_get(&prop));
     case IDP_INT:
-      return float(IDP_int_get(prop));
+      return float(IDP_int_get(&prop));
     case IDP_BOOLEAN:
-      return float(IDP_bool_get(prop));
+      return float(IDP_bool_get(&prop));
     default:
       return 0.0f;
   }
 }
 
-static IDProperty *IDP_CopyStruct(const IDProperty *prop, const int flag)
+static IDProperty &IDP_CopyStruct(const IDProperty &prop, const int flag)
 {
-  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+  const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop.type);
   BLI_assert(info);
-  IDProperty *newp = idp_generic_copy(prop, flag);
-  if (prop->data.pointer) {
-    newp->data.pointer = info->copy(prop->data.pointer, flag);
+  IDProperty &newp = idp_generic_copy(prop, flag);
+  if (prop.data.pointer) {
+    newp.data.pointer = info->copy(prop.data.pointer, flag);
   }
   return newp;
 }
 
-IDProperty *IDP_CopyProperty_ex(const IDProperty *prop, const int flag)
+IDProperty &IDP_CopyProperty_ex(const IDProperty *prop, const int flag)
 {
   switch (prop->type) {
     case IDP_GROUP:
-      return IDP_CopyGroup(prop, flag);
+      return IDP_CopyGroup(*prop, flag);
     case IDP_STRING:
-      return IDP_CopyString(prop, flag);
+      return IDP_CopyString(*prop, flag);
     case IDP_ID:
-      return IDP_CopyID(prop, flag);
+      return IDP_CopyID(*prop, flag);
     case IDP_ARRAY:
-      return IDP_CopyArray(prop, flag);
+      return IDP_CopyArray(*prop, flag);
     case IDP_IDPARRAY:
       return IDP_CopyIDPArray(prop, flag);
     IDP_ANY_STRUCT_TYPE_CASE:
-      return IDP_CopyStruct(prop, flag);
+      return IDP_CopyStruct(*prop, flag);
     default:
-      return idp_generic_copy(prop, flag);
+      return idp_generic_copy(*prop, flag);
   }
 }
 
-IDProperty *IDP_CopyProperty(const IDProperty *prop)
+IDProperty &IDP_CopyProperty(const IDProperty *prop)
 {
   return IDP_CopyProperty_ex(prop, 0);
 }
 
 void IDP_CopyPropertyContent(IDProperty *dst, const IDProperty *src)
 {
-  IDProperty *idprop_tmp = IDP_CopyProperty(src);
-  idprop_tmp->prev = dst->prev;
-  idprop_tmp->next = dst->next;
-  std::swap(*dst, *idprop_tmp);
-  IDP_FreeProperty(idprop_tmp);
+  IDProperty &idprop_tmp = IDP_CopyProperty(src);
+  idprop_tmp.prev = dst->prev;
+  idprop_tmp.next = dst->next;
+  std::swap(*dst, idprop_tmp);
+  IDP_FreeProperty(&idprop_tmp);
 }
 
 IDProperty *IDP_GetProperties(ID *id)
@@ -1120,9 +1120,9 @@ bool IDP_EqualsProperties_ex(const IDProperty *prop1,
             p1,
             p2);
         printf("    p1: ");
-        IDP_print(prop1);
+        IDP_print(*prop1);
         printf("    p2: ");
-        IDP_print(prop2);
+        IDP_print(*prop2);
       }
     }
 #endif
@@ -1316,21 +1316,21 @@ IDProperty *IDP_NewInt(const int value, const blender::StringRef name, const eID
   return IDP_New(IDP_INT, &prop_template, name, flags);
 }
 
-void IDP_ui_data_free_unique_contents(IDPropertyUIData *ui_data,
+void IDP_ui_data_free_unique_contents(IDPropertyUIData &ui_data,
                                       const eIDPropertyUIDataType type,
-                                      const IDPropertyUIData *other)
+                                      const IDPropertyUIData &other)
 {
-  if (ui_data->description != other->description) {
-    MEM_SAFE_DELETE(ui_data->description);
+  if (ui_data.description != other.description) {
+    MEM_SAFE_DELETE(ui_data.description);
   }
 
   switch (type) {
     case IDP_UI_DATA_TYPE_STRING: {
-      const IDPropertyUIDataString *other_string =
-          reinterpret_cast<const IDPropertyUIDataString *>(other);
-      IDPropertyUIDataString *ui_data_string = reinterpret_cast<IDPropertyUIDataString *>(ui_data);
-      if (ui_data_string->default_value != other_string->default_value) {
-        MEM_SAFE_DELETE(ui_data_string->default_value);
+      const IDPropertyUIDataString &other_string =
+          reinterpret_cast<const IDPropertyUIDataString &>(other);
+      IDPropertyUIDataString &ui_data_string = reinterpret_cast<IDPropertyUIDataString &>(ui_data);
+      if (ui_data_string.default_value != other_string.default_value) {
+        MEM_SAFE_DELETE(ui_data_string.default_value);
       }
       break;
     }
@@ -1338,31 +1338,31 @@ void IDP_ui_data_free_unique_contents(IDPropertyUIData *ui_data,
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      const IDPropertyUIDataInt *other_int = reinterpret_cast<const IDPropertyUIDataInt *>(other);
-      IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(ui_data);
-      if (ui_data_int->default_array != other_int->default_array) {
-        MEM_SAFE_DELETE(ui_data_int->default_array);
+      const IDPropertyUIDataInt &other_int = reinterpret_cast<const IDPropertyUIDataInt &>(other);
+      IDPropertyUIDataInt &ui_data_int = reinterpret_cast<IDPropertyUIDataInt &>(ui_data);
+      if (ui_data_int.default_array != other_int.default_array) {
+        MEM_SAFE_DELETE(ui_data_int.default_array);
       }
-      if (ui_data_int->enum_items != other_int->enum_items) {
+      if (ui_data_int.enum_items != other_int.enum_items) {
         IDP_int_ui_data_free_enum_items(ui_data_int);
       }
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      const IDPropertyUIDataBool *other_bool = reinterpret_cast<const IDPropertyUIDataBool *>(
+      const IDPropertyUIDataBool &other_bool = reinterpret_cast<const IDPropertyUIDataBool &>(
           other);
-      IDPropertyUIDataBool *ui_data_bool = reinterpret_cast<IDPropertyUIDataBool *>(ui_data);
-      if (ui_data_bool->default_array != other_bool->default_array) {
-        MEM_SAFE_DELETE(ui_data_bool->default_array);
+      IDPropertyUIDataBool &ui_data_bool = reinterpret_cast<IDPropertyUIDataBool &>(ui_data);
+      if (ui_data_bool.default_array != other_bool.default_array) {
+        MEM_SAFE_DELETE(ui_data_bool.default_array);
       }
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      const IDPropertyUIDataFloat *other_float = reinterpret_cast<const IDPropertyUIDataFloat *>(
+      const IDPropertyUIDataFloat &other_float = reinterpret_cast<const IDPropertyUIDataFloat &>(
           other);
-      IDPropertyUIDataFloat *ui_data_float = reinterpret_cast<IDPropertyUIDataFloat *>(ui_data);
-      if (ui_data_float->default_array != other_float->default_array) {
-        MEM_SAFE_DELETE(ui_data_float->default_array);
+      IDPropertyUIDataFloat &ui_data_float = reinterpret_cast<IDPropertyUIDataFloat &>(ui_data);
+      if (ui_data_float.default_array != other_float.default_array) {
+        MEM_SAFE_DELETE(ui_data_float.default_array);
       }
       break;
     }
@@ -1372,31 +1372,31 @@ void IDP_ui_data_free_unique_contents(IDPropertyUIData *ui_data,
   }
 }
 
-static void ui_data_free(IDPropertyUIData *ui_data, const eIDPropertyUIDataType type)
+static void ui_data_free(IDPropertyUIData &ui_data, const eIDPropertyUIDataType type)
 {
   switch (type) {
     case IDP_UI_DATA_TYPE_STRING: {
-      IDPropertyUIDataString *ui_data_string = reinterpret_cast<IDPropertyUIDataString *>(ui_data);
-      MEM_SAFE_DELETE(ui_data_string->default_value);
+      IDPropertyUIDataString &ui_data_string = reinterpret_cast<IDPropertyUIDataString &>(ui_data);
+      MEM_SAFE_DELETE(ui_data_string.default_value);
       break;
     }
     case IDP_UI_DATA_TYPE_ID: {
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(ui_data);
-      MEM_SAFE_DELETE(ui_data_int->default_array);
+      IDPropertyUIDataInt &ui_data_int = reinterpret_cast<IDPropertyUIDataInt &>(ui_data);
+      MEM_SAFE_DELETE(ui_data_int.default_array);
       IDP_int_ui_data_free_enum_items(ui_data_int);
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      IDPropertyUIDataBool *ui_data_bool = reinterpret_cast<IDPropertyUIDataBool *>(ui_data);
-      MEM_SAFE_DELETE(ui_data_bool->default_array);
+      IDPropertyUIDataBool &ui_data_bool = reinterpret_cast<IDPropertyUIDataBool &>(ui_data);
+      MEM_SAFE_DELETE(ui_data_bool.default_array);
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      IDPropertyUIDataFloat *ui_data_float = reinterpret_cast<IDPropertyUIDataFloat *>(ui_data);
-      MEM_SAFE_DELETE(ui_data_float->default_array);
+      IDPropertyUIDataFloat &ui_data_float = reinterpret_cast<IDPropertyUIDataFloat &>(ui_data);
+      MEM_SAFE_DELETE(ui_data_float.default_array);
       break;
     }
     case IDP_UI_DATA_TYPE_UNSUPPORTED: {
@@ -1404,15 +1404,15 @@ static void ui_data_free(IDPropertyUIData *ui_data, const eIDPropertyUIDataType 
     }
   }
 
-  MEM_SAFE_DELETE(ui_data->description);
+  MEM_SAFE_DELETE(ui_data.description);
 
-  MEM_delete(ui_data);
+  MEM_delete(&ui_data);
 }
 
-void IDP_ui_data_free(IDProperty *prop)
+void IDP_ui_data_free(IDProperty &prop)
 {
-  ui_data_free(prop->ui_data, IDP_ui_data_type(prop));
-  prop->ui_data = nullptr;
+  ui_data_free(*prop.ui_data, IDP_ui_data_type(prop));
+  prop.ui_data = nullptr;
 }
 
 static void idp_free_property_content_recurse(IDProperty *prop,
@@ -1436,16 +1436,16 @@ static void idp_free_property_content_recurse(IDProperty *prop,
     case IDP_BOOLEAN:
       break;
     case IDP_ARRAY:
-      IDP_FreeArray(prop, do_id_user, recursion_depth);
+      IDP_FreeArray(*prop, do_id_user, recursion_depth);
       break;
     case IDP_STRING:
       IDP_FreeString(prop);
       break;
     case IDP_GROUP:
-      IDP_FreeGroup(prop, do_id_user, recursion_depth);
+      IDP_FreeGroup(*prop, do_id_user, recursion_depth);
       break;
     case IDP_IDPARRAY:
-      IDP_FreeIDPArray(prop, do_id_user, recursion_depth);
+      IDP_FreeIDPArray(*prop, do_id_user, recursion_depth);
       break;
     case IDP_ID:
       if (do_id_user) {
@@ -1464,7 +1464,7 @@ static void idp_free_property_content_recurse(IDProperty *prop,
   }
 
   if (prop->ui_data != nullptr) {
-    IDP_ui_data_free(prop);
+    IDP_ui_data_free(*prop);
   }
 }
 
@@ -1556,62 +1556,64 @@ void IDP_foreach_property(IDProperty *id_property_root,
   idp_foreach_property_recurse(id_property_root, type_filter, 0, callback);
 }
 
-static void idp_blend_write_recurse(BlendWriter *writer,
+static void idp_blend_write_recurse(BlendWriter &writer,
                                     const IDProperty *prop,
                                     const int recursion_depth);
-static void IDP_WriteProperty_OnlyData(const IDProperty *prop,
-                                       BlendWriter *writer,
+static void IDP_WriteProperty_OnlyData(const IDProperty &prop,
+                                       BlendWriter &writer,
                                        const int recursion_depth);
 
-static void write_ui_data(const IDProperty *prop, BlendWriter *writer)
+static void write_ui_data(const IDProperty &prop, BlendWriter &writer)
 {
-  IDPropertyUIData *ui_data = prop->ui_data;
+  IDPropertyUIData &ui_data = *prop.ui_data;
 
-  writer->write_string(ui_data->description);
+  writer.write_string(ui_data.description);
 
   switch (IDP_ui_data_type(prop)) {
     case IDP_UI_DATA_TYPE_STRING: {
-      IDPropertyUIDataString *ui_data_string = reinterpret_cast<IDPropertyUIDataString *>(ui_data);
-      writer->write_string(ui_data_string->default_value);
-      writer->write_struct_cast<IDPropertyUIDataString>(ui_data);
+      const IDPropertyUIDataString &ui_data_string = reinterpret_cast<IDPropertyUIDataString &>(
+          ui_data);
+      writer.write_string(ui_data_string.default_value);
+      writer.write_struct_cast<IDPropertyUIDataString>(&ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_ID: {
-      writer->write_struct_cast<IDPropertyUIDataID>(ui_data);
+      writer.write_struct_cast<IDPropertyUIDataID>(&ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(ui_data);
-      if (prop->type == IDP_ARRAY) {
-        writer->write_int32_array(uint(ui_data_int->default_array_len),
-                                  static_cast<int32_t *>(ui_data_int->default_array));
+      IDPropertyUIDataInt &ui_data_int = reinterpret_cast<IDPropertyUIDataInt &>(ui_data);
+      if (prop.type == IDP_ARRAY) {
+        writer.write_int32_array(uint(ui_data_int.default_array_len),
+                                 static_cast<int32_t *>(ui_data_int.default_array));
       }
-      writer->write_struct_array(ui_data_int->enum_items_num, ui_data_int->enum_items);
-      for (const int64_t i : IndexRange(ui_data_int->enum_items_num)) {
-        IDPropertyUIDataEnumItem &item = ui_data_int->enum_items[i];
-        writer->write_string(item.identifier);
-        writer->write_string(item.name);
-        writer->write_string(item.description);
+      writer.write_struct_array(ui_data_int.enum_items_num, ui_data_int.enum_items);
+      for (const int64_t i : IndexRange(ui_data_int.enum_items_num)) {
+        const IDPropertyUIDataEnumItem &item = ui_data_int.enum_items[i];
+        writer.write_string(item.identifier);
+        writer.write_string(item.name);
+        writer.write_string(item.description);
       }
-      writer->write_struct_cast<IDPropertyUIDataInt>(ui_data);
+      writer.write_struct_cast<IDPropertyUIDataInt>(&ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      IDPropertyUIDataBool *ui_data_bool = reinterpret_cast<IDPropertyUIDataBool *>(ui_data);
-      if (prop->type == IDP_ARRAY) {
-        writer->write_int8_array(uint(ui_data_bool->default_array_len),
-                                 const_cast<const int8_t *>(ui_data_bool->default_array));
+      IDPropertyUIDataBool &ui_data_bool = reinterpret_cast<IDPropertyUIDataBool &>(ui_data);
+      if (prop.type == IDP_ARRAY) {
+        writer.write_int8_array(uint(ui_data_bool.default_array_len),
+                                const_cast<const int8_t *>(ui_data_bool.default_array));
       }
-      writer->write_struct_cast<IDPropertyUIDataBool>(ui_data);
+      writer.write_struct_cast<IDPropertyUIDataBool>(&ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      IDPropertyUIDataFloat *ui_data_float = reinterpret_cast<IDPropertyUIDataFloat *>(ui_data);
-      if (prop->type == IDP_ARRAY) {
-        writer->write_double_array(uint(ui_data_float->default_array_len),
-                                   ui_data_float->default_array);
+      const IDPropertyUIDataFloat &ui_data_float = reinterpret_cast<IDPropertyUIDataFloat &>(
+          ui_data);
+      if (prop.type == IDP_ARRAY) {
+        writer.write_double_array(uint(ui_data_float.default_array_len),
+                                  ui_data_float.default_array);
       }
-      writer->write_struct_cast<IDPropertyUIDataFloat>(ui_data);
+      writer.write_struct_cast<IDPropertyUIDataFloat>(&ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_UNSUPPORTED: {
@@ -1621,33 +1623,33 @@ static void write_ui_data(const IDProperty *prop, BlendWriter *writer)
   }
 }
 
-static void IDP_WriteArray(const IDProperty *prop, BlendWriter *writer, const int recursion_depth)
+static void IDP_WriteArray(const IDProperty &prop, BlendWriter &writer, const int recursion_depth)
 {
   /* Remember to set #IDProperty.totallen to len in the linking code! */
-  if (prop->data.pointer) {
+  if (prop.data.pointer) {
     /* Only write the actual data (`prop->len`), not the whole allocated buffer (`prop->totallen`).
      */
-    switch (eIDPropertyType(prop->subtype)) {
+    switch (eIDPropertyType(prop.subtype)) {
       case IDP_GROUP: {
-        writer->write_pointer_array(uint32_t(prop->len), prop->data.pointer);
+        writer.write_pointer_array(uint32_t(prop.len), prop.data.pointer);
 
-        IDProperty **array = static_cast<IDProperty **>(prop->data.pointer);
-        for (int i = 0; i < prop->len; i++) {
+        IDProperty **array = static_cast<IDProperty **>(prop.data.pointer);
+        for (int i = 0; i < prop.len; i++) {
           idp_blend_write_recurse(writer, array[i], recursion_depth + 1);
         }
         break;
       }
       case IDP_DOUBLE:
-        writer->write_double_array(uint32_t(prop->len), static_cast<double *>(prop->data.pointer));
+        writer.write_double_array(uint32_t(prop.len), static_cast<double *>(prop.data.pointer));
         break;
       case IDP_INT:
-        writer->write_int32_array(uint32_t(prop->len), static_cast<int *>(prop->data.pointer));
+        writer.write_int32_array(uint32_t(prop.len), static_cast<int *>(prop.data.pointer));
         break;
       case IDP_FLOAT:
-        writer->write_float_array(uint32_t(prop->len), static_cast<float *>(prop->data.pointer));
+        writer.write_float_array(uint32_t(prop.len), static_cast<float *>(prop.data.pointer));
         break;
       case IDP_BOOLEAN:
-        writer->write_int8_array(uint32_t(prop->len), static_cast<int8_t *>(prop->data.pointer));
+        writer.write_int8_array(uint32_t(prop.len), static_cast<int8_t *>(prop.data.pointer));
         break;
       case IDP_STRING:
       case IDP_ARRAY:
@@ -1660,13 +1662,13 @@ static void IDP_WriteArray(const IDProperty *prop, BlendWriter *writer, const in
   }
 }
 
-static void IDP_WriteIDPArray(const IDProperty *prop,
-                              BlendWriter *writer,
+static void IDP_WriteIDPArray(const IDProperty &prop,
+                              BlendWriter &writer,
                               const int recursion_depth)
 {
   /* Remember to set #IDProperty.totallen to len in the linking code! */
-  if (prop->data.pointer) {
-    const IDProperty *array = static_cast<const IDProperty *>(prop->data.pointer);
+  if (prop.data.pointer) {
+    const IDProperty *array = static_cast<const IDProperty *>(prop.data.pointer);
 
     /* Recursion depth limit also needs to be handled here, as IDP arrays are written in a single
      * call, without going through a call to `idp_blend_write_recurse`. */
@@ -1676,56 +1678,56 @@ static void IDP_WriteIDPArray(const IDProperty *prop,
                  "likely caused by a buggy script or add-on. The data in property '%s' will not "
                  "be written in the blend-file or memfile undo step",
                  MAX_IDPROP_DEPTH_LEVEL_FOR_WRITE,
-                 prop->name);
-      IDProperty *empty_prop_idparray = IDP_NewIDPArray(prop->name);
-      IDP_ResizeIDPArray(empty_prop_idparray, prop->len);
+                 prop.name);
+      IDProperty &empty_prop_idparray = IDP_NewIDPArray(prop.name);
+      IDP_ResizeIDPArray(empty_prop_idparray, prop.len);
 
-      IDProperty *empty_array = static_cast<IDProperty *>(empty_prop_idparray->data.pointer);
-      for (int a = 0; a < empty_prop_idparray->len; a++) {
+      IDProperty *empty_array = static_cast<IDProperty *>(empty_prop_idparray.data.pointer);
+      for (int a = 0; a < empty_prop_idparray.len; a++) {
         empty_array[a].type = IDP_INT;
         empty_array[a].subtype = 0;
         IDP_int_set(&empty_array[a], 0);
         STRNCPY(empty_array[a].name, array[a].name);
       }
 
-      writer->write_struct_array_at_address(
-          empty_prop_idparray->len, prop->data.pointer, empty_array);
-      for (int a = 0; a < empty_prop_idparray->len; a++) {
-        IDP_WriteProperty_OnlyData(&empty_array[a], writer, recursion_depth + 1);
+      writer.write_struct_array_at_address(
+          empty_prop_idparray.len, prop.data.pointer, empty_array);
+      for (int a = 0; a < empty_prop_idparray.len; a++) {
+        IDP_WriteProperty_OnlyData(empty_array[a], writer, recursion_depth + 1);
       }
 
-      IDP_FreeProperty_ex(empty_prop_idparray, false);
+      IDP_FreeProperty_ex(&empty_prop_idparray, false);
       return;
     }
 
-    writer->write_struct_array(prop->len, array);
-    for (int a = 0; a < prop->len; a++) {
-      IDP_WriteProperty_OnlyData(&array[a], writer, recursion_depth + 1);
+    writer.write_struct_array(prop.len, array);
+    for (int a = 0; a < prop.len; a++) {
+      IDP_WriteProperty_OnlyData(array[a], writer, recursion_depth + 1);
     }
   }
 }
 
-static void IDP_WriteString(const IDProperty *prop, BlendWriter *writer)
+static void IDP_WriteString(const IDProperty &prop, BlendWriter &writer)
 {
   /* Remember to set #IDProperty.totallen to len in the linking code! */
   /* Do not use #BlendWriter::write_string here, since 'bytes' sub-type of IDProperties may not be
    * null-terminated. */
-  writer->write_char_array(uint(prop->len), static_cast<char *>(prop->data.pointer));
+  writer.write_char_array(uint(prop.len), static_cast<char *>(prop.data.pointer));
 }
 
-static void IDP_WriteGroup(const IDProperty *prop, BlendWriter *writer, const int recursion_depth)
+static void IDP_WriteGroup(const IDProperty &prop, BlendWriter &writer, const int recursion_depth)
 {
-  for (IDProperty &loop : prop->data.group) {
+  for (const IDProperty &loop : prop.data.group) {
     idp_blend_write_recurse(writer, &loop, recursion_depth + 1);
   }
 }
 
 /* Functions to read/write ID Properties */
-static void IDP_WriteProperty_OnlyData(const IDProperty *prop,
-                                       BlendWriter *writer,
+static void IDP_WriteProperty_OnlyData(const IDProperty &prop,
+                                       BlendWriter &writer,
                                        const int recursion_depth)
 {
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_INT:
     case IDP_FLOAT:
     case IDP_DOUBLE:
@@ -1745,20 +1747,20 @@ static void IDP_WriteProperty_OnlyData(const IDProperty *prop,
       IDP_WriteIDPArray(prop, writer, recursion_depth);
       break;
     IDP_ANY_STRUCT_TYPE_CASE: {
-      if (prop->data.pointer) {
-        const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type);
+      if (prop.data.pointer) {
+        const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop.type);
         BLI_assert(info);
-        info->blend_write(writer, prop->data.pointer);
+        info->blend_write(&writer, prop.data.pointer);
       }
       break;
     }
   }
-  if (prop->ui_data != nullptr) {
+  if (prop.ui_data != nullptr) {
     write_ui_data(prop, writer);
   }
 }
 
-static void idp_blend_write_recurse(BlendWriter *writer,
+static void idp_blend_write_recurse(BlendWriter &writer,
                                     const IDProperty *prop,
                                     const int recursion_depth)
 {
@@ -1774,18 +1776,18 @@ static void idp_blend_write_recurse(BlendWriter *writer,
     empty_prop.subtype = 0;
     IDP_int_set(&empty_prop, 0);
     STRNCPY(empty_prop.name, prop->name);
-    writer->write_struct_at_address(prop, &empty_prop);
-    IDP_WriteProperty_OnlyData(&empty_prop, writer, recursion_depth);
+    writer.write_struct_at_address(prop, &empty_prop);
+    IDP_WriteProperty_OnlyData(empty_prop, writer, recursion_depth);
     return;
   }
 
-  writer->write_struct(prop, [](BlendStructWriter<IDProperty> &struct_writer) {
+  writer.write_struct(prop, [](BlendStructWriter<IDProperty> &struct_writer) {
     struct_writer.shallow_data.data.children_map = nullptr;
   });
-  IDP_WriteProperty_OnlyData(prop, writer, recursion_depth);
+  IDP_WriteProperty_OnlyData(*prop, writer, recursion_depth);
 }
 
-void IDP_BlendWrite(BlendWriter *writer, const IDProperty *prop)
+void IDP_BlendWrite(BlendWriter &writer, const IDProperty *prop)
 {
   idp_blend_write_recurse(writer, prop, 0);
 }
@@ -1794,40 +1796,40 @@ static void IDP_DirectLinkProperty(IDProperty *prop,
                                    BlendDataReader *reader,
                                    const int recursion_depth);
 
-static void read_ui_data(IDProperty *prop, BlendDataReader *reader)
+static void read_ui_data(IDProperty &prop, BlendDataReader *reader)
 {
   /* NOTE: null UI data can happen when opening more recent files with unknown types of
    * IDProperties. */
 
   switch (IDP_ui_data_type(prop)) {
     case IDP_UI_DATA_TYPE_STRING: {
-      BLO_read_struct(reader, IDPropertyUIDataString, &prop->ui_data);
-      if (prop->ui_data) {
-        IDPropertyUIDataString *ui_data_string = reinterpret_cast<IDPropertyUIDataString *>(
-            prop->ui_data);
-        BLO_read_string(reader, &ui_data_string->default_value);
+      BLO_read_struct(*reader, IDPropertyUIDataString, &prop.ui_data);
+      if (prop.ui_data) {
+        IDPropertyUIDataString &ui_data_string = *reinterpret_cast<IDPropertyUIDataString *>(
+            prop.ui_data);
+        BLO_read_string(reader, &ui_data_string.default_value);
       }
       break;
     }
     case IDP_UI_DATA_TYPE_ID: {
-      BLO_read_struct(reader, IDPropertyUIDataID, &prop->ui_data);
+      BLO_read_struct(*reader, IDPropertyUIDataID, &prop.ui_data);
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      BLO_read_struct(reader, IDPropertyUIDataInt, &prop->ui_data);
-      IDPropertyUIDataInt *ui_data_int = reinterpret_cast<IDPropertyUIDataInt *>(prop->ui_data);
-      if (prop->type == IDP_ARRAY) {
+      BLO_read_struct(*reader, IDPropertyUIDataInt, &prop.ui_data);
+      IDPropertyUIDataInt &ui_data_int = *reinterpret_cast<IDPropertyUIDataInt *>(prop.ui_data);
+      if (prop.type == IDP_ARRAY) {
         BLO_read_array_and_validate_size(
-            reader, &ui_data_int->default_array, &ui_data_int->default_array_len);
+            reader, &ui_data_int.default_array, &ui_data_int.default_array_len);
       }
       else {
-        ui_data_int->default_array = nullptr;
-        ui_data_int->default_array_len = 0;
+        ui_data_int.default_array = nullptr;
+        ui_data_int.default_array_len = 0;
       }
       BLO_read_array_and_validate_size(
-          reader, &ui_data_int->enum_items, &ui_data_int->enum_items_num);
-      for (const int64_t i : IndexRange(ui_data_int->enum_items_num)) {
-        IDPropertyUIDataEnumItem &item = ui_data_int->enum_items[i];
+          reader, &ui_data_int.enum_items, &ui_data_int.enum_items_num);
+      for (const int64_t i : IndexRange(ui_data_int.enum_items_num)) {
+        IDPropertyUIDataEnumItem &item = ui_data_int.enum_items[i];
         BLO_read_string(reader, &item.identifier);
         BLO_read_string(reader, &item.name);
         BLO_read_string(reader, &item.description);
@@ -1835,9 +1837,9 @@ static void read_ui_data(IDProperty *prop, BlendDataReader *reader)
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      BLO_read_struct(reader, IDPropertyUIDataBool, &prop->ui_data);
-      IDPropertyUIDataBool *ui_data_bool = reinterpret_cast<IDPropertyUIDataBool *>(prop->ui_data);
-      if (prop->type == IDP_ARRAY) {
+      BLO_read_struct(*reader, IDPropertyUIDataBool, &prop.ui_data);
+      IDPropertyUIDataBool *ui_data_bool = reinterpret_cast<IDPropertyUIDataBool *>(prop.ui_data);
+      if (prop.type == IDP_ARRAY) {
         BLO_read_array_and_validate_size(
             reader, &ui_data_bool->default_array, &ui_data_bool->default_array_len);
       }
@@ -1848,10 +1850,10 @@ static void read_ui_data(IDProperty *prop, BlendDataReader *reader)
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      BLO_read_struct(reader, IDPropertyUIDataFloat, &prop->ui_data);
+      BLO_read_struct(*reader, IDPropertyUIDataFloat, &prop.ui_data);
       IDPropertyUIDataFloat *ui_data_float = reinterpret_cast<IDPropertyUIDataFloat *>(
-          prop->ui_data);
-      if (prop->type == IDP_ARRAY) {
+          prop.ui_data);
+      if (prop.type == IDP_ARRAY) {
         BLO_read_array_and_validate_size(
             reader, &ui_data_float->default_array, &ui_data_float->default_array_len);
       }
@@ -1864,70 +1866,70 @@ static void read_ui_data(IDProperty *prop, BlendDataReader *reader)
     case IDP_UI_DATA_TYPE_UNSUPPORTED: {
       BLI_assert_unreachable();
       /* Do not attempt to read unknown data. */
-      prop->ui_data = nullptr;
+      prop.ui_data = nullptr;
       break;
     }
   }
 
-  if (prop->ui_data) {
-    BLO_read_string(reader, &prop->ui_data->description);
+  if (prop.ui_data) {
+    BLO_read_string(reader, &prop.ui_data->description);
   }
 }
 
-static void IDP_DirectLinkIDPArray(IDProperty *prop,
+static void IDP_DirectLinkIDPArray(IDProperty &prop,
                                    BlendDataReader *reader,
                                    const int recursion_depth)
 {
   /* since we didn't save the extra buffer, set totallen to len */
-  prop->totallen = prop->len;
+  prop.totallen = prop.len;
   BLO_read_array_and_validate_size(
-      reader, reinterpret_cast<IDProperty **>(&prop->data.pointer), &prop->len);
+      reader, reinterpret_cast<IDProperty **>(&prop.data.pointer), &prop.len);
 
-  IDProperty *array = static_cast<IDProperty *>(prop->data.pointer);
+  IDProperty *array = static_cast<IDProperty *>(prop.data.pointer);
 
   /* NOTE:, idp-arrays didn't exist in 2.4x, so the pointer will be cleared
    * there's not really anything we can do to correct this, at least don't crash */
   if (array == nullptr) {
-    prop->len = 0;
-    prop->totallen = 0;
+    prop.len = 0;
+    prop.totallen = 0;
   }
 
-  for (int i = 0; i < prop->len; i++) {
+  for (int i = 0; i < prop.len; i++) {
     IDP_DirectLinkProperty(&array[i], reader, recursion_depth + 1);
   }
 }
 
-static void IDP_DirectLinkArray(IDProperty *prop,
+static void IDP_DirectLinkArray(IDProperty &prop,
                                 BlendDataReader *reader,
                                 const int recursion_depth)
 {
   /* since we didn't save the extra buffer, set totallen to len */
-  prop->totallen = prop->len;
+  prop.totallen = prop.len;
 
-  switch (eIDPropertyType(prop->subtype)) {
+  switch (eIDPropertyType(prop.subtype)) {
     case IDP_GROUP: {
-      BLO_read_pointer_array_and_validate_size(reader, &prop->data.pointer, &prop->len);
-      IDProperty **array = static_cast<IDProperty **>(prop->data.pointer);
-      for (int i = 0; i < prop->len; i++) {
+      BLO_read_pointer_array_and_validate_size(reader, &prop.data.pointer, &prop.len);
+      IDProperty **array = static_cast<IDProperty **>(prop.data.pointer);
+      for (int i = 0; i < prop.len; i++) {
         IDP_DirectLinkProperty(array[i], reader, recursion_depth + 1);
       }
       break;
     }
     case IDP_DOUBLE:
       BLO_read_array_and_validate_size(
-          reader, reinterpret_cast<double **>(&prop->data.pointer), &prop->len);
+          reader, reinterpret_cast<double **>(&prop.data.pointer), &prop.len);
       break;
     case IDP_INT:
       BLO_read_array_and_validate_size(
-          reader, reinterpret_cast<int **>(&prop->data.pointer), &prop->len);
+          reader, reinterpret_cast<int **>(&prop.data.pointer), &prop.len);
       break;
     case IDP_FLOAT:
       BLO_read_array_and_validate_size(
-          reader, reinterpret_cast<float **>(&prop->data.pointer), &prop->len);
+          reader, reinterpret_cast<float **>(&prop.data.pointer), &prop.len);
       break;
     case IDP_BOOLEAN:
       BLO_read_array_and_validate_size(
-          reader, reinterpret_cast<int8_t **>(&prop->data.pointer), &prop->len);
+          reader, reinterpret_cast<int8_t **>(&prop.data.pointer), &prop.len);
       break;
     case IDP_STRING:
     case IDP_ARRAY:
@@ -1938,37 +1940,37 @@ static void IDP_DirectLinkArray(IDProperty *prop,
       break;
   }
 
-  if (prop->data.pointer == nullptr) {
-    prop->len = 0;
-    prop->totallen = 0;
+  if (prop.data.pointer == nullptr) {
+    prop.len = 0;
+    prop.totallen = 0;
   }
 }
 
-static void IDP_DirectLinkString(IDProperty *prop, BlendDataReader *reader)
+static void IDP_DirectLinkString(IDProperty &prop, BlendDataReader *reader)
 {
   BLO_read_array_and_validate_size(
-      reader, reinterpret_cast<char **>(&prop->data.pointer), &prop->len);
+      reader, reinterpret_cast<char **>(&prop.data.pointer), &prop.len);
   /* Since we didn't save the extra string buffer, set totallen to len. */
-  prop->totallen = prop->len;
+  prop.totallen = prop.len;
 }
 
-static void IDP_DirectLinkGroup(IDProperty *prop,
+static void IDP_DirectLinkGroup(IDProperty &prop,
                                 BlendDataReader *reader,
                                 const int recursion_depth)
 {
-  ListBaseT<IDProperty> *lb = &prop->data.group;
-  prop->data.children_map = nullptr;
+  ListBaseT<IDProperty> &lb = prop.data.group;
+  prop.data.children_map = nullptr;
 
   BLO_read_struct_list(reader, IDProperty, lb);
 
-  if (!prop->data.group.is_empty()) {
-    idp_group_children_map_ensure(*prop);
+  if (!prop.data.group.is_empty()) {
+    idp_group_children_map_ensure(prop);
   }
 
   /* Link child id properties now. */
-  for (IDProperty &loop : prop->data.group) {
+  for (IDProperty &loop : prop.data.group) {
     IDP_DirectLinkProperty(&loop, reader, recursion_depth + 1);
-    if (!prop->data.children_map->children.add(&loop)) {
+    if (!prop.data.children_map->children.add(&loop)) {
       CLOG_WARN(&LOG, "duplicate ID property '%s' in group", loop.name);
     }
   }
@@ -2000,16 +2002,16 @@ static void IDP_DirectLinkProperty(IDProperty *prop,
 
   switch (prop->type) {
     case IDP_GROUP:
-      IDP_DirectLinkGroup(prop, reader, recursion_depth);
+      IDP_DirectLinkGroup(*prop, reader, recursion_depth);
       break;
     case IDP_STRING:
-      IDP_DirectLinkString(prop, reader);
+      IDP_DirectLinkString(*prop, reader);
       break;
     case IDP_ARRAY:
-      IDP_DirectLinkArray(prop, reader, recursion_depth);
+      IDP_DirectLinkArray(*prop, reader, recursion_depth);
       break;
     case IDP_IDPARRAY:
-      IDP_DirectLinkIDPArray(prop, reader, recursion_depth);
+      IDP_DirectLinkIDPArray(*prop, reader, recursion_depth);
       break;
     case IDP_DOUBLE:
       /* NOTE: this is endianness-sensitive. */
@@ -2041,7 +2043,7 @@ static void IDP_DirectLinkProperty(IDProperty *prop,
   }
 
   if (prop->ui_data != nullptr) {
-    read_ui_data(prop, reader);
+    read_ui_data(*prop, reader);
   }
 }
 
@@ -2049,7 +2051,7 @@ void IDP_BlendReadData_impl(BlendDataReader *reader, IDProperty **prop, const ch
 {
   if (*prop) {
     if ((*prop)->type == IDP_GROUP) {
-      IDP_DirectLinkGroup(*prop, reader, 0);
+      IDP_DirectLinkGroup(**prop, reader, 0);
     }
     else {
       /* corrupt file! */
@@ -2061,29 +2063,29 @@ void IDP_BlendReadData_impl(BlendDataReader *reader, IDProperty **prop, const ch
   }
 }
 
-eIDPropertyUIDataType IDP_ui_data_type(const IDProperty *prop)
+eIDPropertyUIDataType IDP_ui_data_type(const IDProperty &prop)
 {
-  if (prop->type == IDP_STRING) {
+  if (prop.type == IDP_STRING) {
     return IDP_UI_DATA_TYPE_STRING;
   }
-  if (prop->type == IDP_ID) {
+  if (prop.type == IDP_ID) {
     return IDP_UI_DATA_TYPE_ID;
   }
-  if (prop->type == IDP_INT || (prop->type == IDP_ARRAY && prop->subtype == IDP_INT)) {
+  if (prop.type == IDP_INT || (prop.type == IDP_ARRAY && prop.subtype == IDP_INT)) {
     return IDP_UI_DATA_TYPE_INT;
   }
-  if (ELEM(prop->type, IDP_FLOAT, IDP_DOUBLE) ||
-      (prop->type == IDP_ARRAY && ELEM(prop->subtype, IDP_FLOAT, IDP_DOUBLE)))
+  if (ELEM(prop.type, IDP_FLOAT, IDP_DOUBLE) ||
+      (prop.type == IDP_ARRAY && ELEM(prop.subtype, IDP_FLOAT, IDP_DOUBLE)))
   {
     return IDP_UI_DATA_TYPE_FLOAT;
   }
-  if (prop->type == IDP_BOOLEAN || (prop->type == IDP_ARRAY && prop->subtype == IDP_BOOLEAN)) {
+  if (prop.type == IDP_BOOLEAN || (prop.type == IDP_ARRAY && prop.subtype == IDP_BOOLEAN)) {
     return IDP_UI_DATA_TYPE_BOOLEAN;
   }
   return IDP_UI_DATA_TYPE_UNSUPPORTED;
 }
 
-bool IDP_ui_data_supported(const IDProperty *prop)
+bool IDP_ui_data_supported(const IDProperty &prop)
 {
   return IDP_ui_data_type(prop) != IDP_UI_DATA_TYPE_UNSUPPORTED;
 }
@@ -2092,35 +2094,35 @@ static IDPropertyUIData *ui_data_alloc(const eIDPropertyUIDataType type)
 {
   switch (type) {
     case IDP_UI_DATA_TYPE_STRING: {
-      IDPropertyUIDataString *ui_data = MEM_new<IDPropertyUIDataString>(__func__);
-      return &ui_data->base;
+      IDPropertyUIDataString &ui_data = *MEM_new<IDPropertyUIDataString>(__func__);
+      return &ui_data.base;
     }
     case IDP_UI_DATA_TYPE_ID: {
-      IDPropertyUIDataID *ui_data = MEM_new<IDPropertyUIDataID>(__func__);
-      return &ui_data->base;
+      IDPropertyUIDataID &ui_data = *MEM_new<IDPropertyUIDataID>(__func__);
+      return &ui_data.base;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      IDPropertyUIDataInt *ui_data = MEM_new<IDPropertyUIDataInt>(__func__);
-      ui_data->min = INT_MIN;
-      ui_data->max = INT_MAX;
-      ui_data->soft_min = INT_MIN;
-      ui_data->soft_max = INT_MAX;
-      ui_data->step = 1;
-      return &ui_data->base;
+      IDPropertyUIDataInt &ui_data = *MEM_new<IDPropertyUIDataInt>(__func__);
+      ui_data.min = INT_MIN;
+      ui_data.max = INT_MAX;
+      ui_data.soft_min = INT_MIN;
+      ui_data.soft_max = INT_MAX;
+      ui_data.step = 1;
+      return &ui_data.base;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      IDPropertyUIDataBool *ui_data = MEM_new<IDPropertyUIDataBool>(__func__);
-      return &ui_data->base;
+      IDPropertyUIDataBool &ui_data = *MEM_new<IDPropertyUIDataBool>(__func__);
+      return &ui_data.base;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      IDPropertyUIDataFloat *ui_data = MEM_new<IDPropertyUIDataFloat>(__func__);
-      ui_data->min = -FLT_MAX;
-      ui_data->max = FLT_MAX;
-      ui_data->soft_min = -FLT_MAX;
-      ui_data->soft_max = FLT_MAX;
-      ui_data->step = 1.0f;
-      ui_data->precision = 3;
-      return &ui_data->base;
+      IDPropertyUIDataFloat &ui_data = *MEM_new<IDPropertyUIDataFloat>(__func__);
+      ui_data.min = -FLT_MAX;
+      ui_data.max = FLT_MAX;
+      ui_data.soft_min = -FLT_MAX;
+      ui_data.soft_max = FLT_MAX;
+      ui_data.step = 1.0f;
+      ui_data.precision = 3;
+      return &ui_data.base;
     }
     case IDP_UI_DATA_TYPE_UNSUPPORTED: {
       /* UI data not supported for remaining types, this shouldn't be called in those cases. */
@@ -2131,21 +2133,21 @@ static IDPropertyUIData *ui_data_alloc(const eIDPropertyUIDataType type)
   return nullptr;
 }
 
-IDPropertyUIData *IDP_ui_data_ensure(IDProperty *prop)
+IDPropertyUIData *IDP_ui_data_ensure(IDProperty &prop)
 {
-  if (prop->ui_data != nullptr) {
-    return prop->ui_data;
+  if (prop.ui_data != nullptr) {
+    return prop.ui_data;
   }
-  prop->ui_data = ui_data_alloc(IDP_ui_data_type(prop));
-  return prop->ui_data;
+  prop.ui_data = ui_data_alloc(IDP_ui_data_type(prop));
+  return prop.ui_data;
 }
 
-static IDPropertyUIData *convert_base_ui_data(IDPropertyUIData *src,
+static IDPropertyUIData &convert_base_ui_data(IDPropertyUIData &src,
                                               const eIDPropertyUIDataType dst_type)
 {
-  IDPropertyUIData *dst = ui_data_alloc(dst_type);
-  *dst = *src;
-  src->description = nullptr;
+  IDPropertyUIData &dst = *ui_data_alloc(dst_type);
+  dst = src;
+  src.description = nullptr;
   return dst;
 }
 
@@ -2162,8 +2164,8 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
         case IDP_UI_DATA_TYPE_BOOLEAN:
         case IDP_UI_DATA_TYPE_FLOAT:
         case IDP_UI_DATA_TYPE_ID: {
-          IDPropertyUIData *dst = convert_base_ui_data(src, dst_type);
-          ui_data_free(src, src_type);
+          IDPropertyUIData *dst = &convert_base_ui_data(*src, dst_type);
+          ui_data_free(*src, src_type);
           return dst;
         }
         case IDP_UI_DATA_TYPE_UNSUPPORTED:
@@ -2179,8 +2181,8 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
         case IDP_UI_DATA_TYPE_INT:
         case IDP_UI_DATA_TYPE_BOOLEAN:
         case IDP_UI_DATA_TYPE_FLOAT: {
-          IDPropertyUIData *dst = convert_base_ui_data(src, dst_type);
-          ui_data_free(src, src_type);
+          IDPropertyUIData *dst = &convert_base_ui_data(*src, dst_type);
+          ui_data_free(*src, src_type);
           return dst;
         }
         case IDP_UI_DATA_TYPE_UNSUPPORTED:
@@ -2189,48 +2191,48 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
       break;
     }
     case IDP_UI_DATA_TYPE_INT: {
-      IDPropertyUIDataInt *src_int = reinterpret_cast<IDPropertyUIDataInt *>(src);
+      const IDPropertyUIDataInt *src_int = reinterpret_cast<IDPropertyUIDataInt *>(src);
       switch (dst_type) {
         case IDP_UI_DATA_TYPE_INT:
           return src;
         case IDP_UI_DATA_TYPE_ID:
         case IDP_UI_DATA_TYPE_STRING: {
-          IDPropertyUIData *dst = convert_base_ui_data(src, dst_type);
-          ui_data_free(src, src_type);
+          IDPropertyUIData *dst = &convert_base_ui_data(*src, dst_type);
+          ui_data_free(*src, src_type);
           return dst;
         }
         case IDP_UI_DATA_TYPE_BOOLEAN: {
-          IDPropertyUIDataBool *dst = reinterpret_cast<IDPropertyUIDataBool *>(
-              convert_base_ui_data(src, dst_type));
-          dst->default_value = src_int->default_value != 0;
+          IDPropertyUIDataBool &dst = reinterpret_cast<IDPropertyUIDataBool &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.default_value = src_int->default_value != 0;
           if (src_int->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<int8_t>(
+            dst.default_array = MEM_new_array_uninitialized<int8_t>(
                 size_t(src_int->default_array_len), __func__);
             for (int i = 0; i < src_int->default_array_len; i++) {
-              dst->default_array[i] = src_int->default_array[i] != 0;
+              dst.default_array[i] = src_int->default_array[i] != 0;
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_FLOAT: {
-          IDPropertyUIDataFloat *dst = reinterpret_cast<IDPropertyUIDataFloat *>(
-              convert_base_ui_data(src, dst_type));
-          dst->min = double(src_int->min);
-          dst->max = double(src_int->max);
-          dst->soft_min = double(src_int->soft_min);
-          dst->soft_max = double(src_int->soft_max);
-          dst->step = float(src_int->step);
-          dst->default_value = double(src_int->default_value);
+          IDPropertyUIDataFloat &dst = reinterpret_cast<IDPropertyUIDataFloat &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.min = double(src_int->min);
+          dst.max = double(src_int->max);
+          dst.soft_min = double(src_int->soft_min);
+          dst.soft_max = double(src_int->soft_max);
+          dst.step = float(src_int->step);
+          dst.default_value = double(src_int->default_value);
           if (src_int->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<double>(
+            dst.default_array = MEM_new_array_uninitialized<double>(
                 size_t(src_int->default_array_len), __func__);
             for (int i = 0; i < src_int->default_array_len; i++) {
-              dst->default_array[i] = double(src_int->default_array[i]);
+              dst.default_array[i] = double(src_int->default_array[i]);
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_UNSUPPORTED:
           break;
@@ -2238,52 +2240,52 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
       break;
     }
     case IDP_UI_DATA_TYPE_BOOLEAN: {
-      IDPropertyUIDataBool *src_bool = reinterpret_cast<IDPropertyUIDataBool *>(src);
+      const IDPropertyUIDataBool *src_bool = reinterpret_cast<IDPropertyUIDataBool *>(src);
       switch (dst_type) {
         case IDP_UI_DATA_TYPE_BOOLEAN:
           return src;
         case IDP_UI_DATA_TYPE_ID:
         case IDP_UI_DATA_TYPE_STRING: {
-          IDPropertyUIData *dst = convert_base_ui_data(src, dst_type);
-          ui_data_free(src, src_type);
+          IDPropertyUIData *dst = &convert_base_ui_data(*src, dst_type);
+          ui_data_free(*src, src_type);
           return dst;
         }
         case IDP_UI_DATA_TYPE_INT: {
-          IDPropertyUIDataInt *dst = reinterpret_cast<IDPropertyUIDataInt *>(
-              convert_base_ui_data(src, dst_type));
-          dst->min = 0;
-          dst->max = 1;
-          dst->soft_min = 0;
-          dst->soft_max = 1;
-          dst->step = 1;
-          dst->default_value = int(src_bool->default_value);
+          IDPropertyUIDataInt &dst = reinterpret_cast<IDPropertyUIDataInt &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.min = 0;
+          dst.max = 1;
+          dst.soft_min = 0;
+          dst.soft_max = 1;
+          dst.step = 1;
+          dst.default_value = int(src_bool->default_value);
           if (src_bool->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<int>(
+            dst.default_array = MEM_new_array_uninitialized<int>(
                 size_t(src_bool->default_array_len), __func__);
             for (int i = 0; i < src_bool->default_array_len; i++) {
-              dst->default_array[i] = int(src_bool->default_array[i]);
+              dst.default_array[i] = int(src_bool->default_array[i]);
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_FLOAT: {
-          IDPropertyUIDataFloat *dst = reinterpret_cast<IDPropertyUIDataFloat *>(
-              convert_base_ui_data(src, dst_type));
-          dst->min = 0.0;
-          dst->max = 1.0;
-          dst->soft_min = 0.0;
-          dst->soft_max = 1.0;
-          dst->step = 1.0;
+          IDPropertyUIDataFloat &dst = reinterpret_cast<IDPropertyUIDataFloat &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.min = 0.0;
+          dst.max = 1.0;
+          dst.soft_min = 0.0;
+          dst.soft_max = 1.0;
+          dst.step = 1.0;
           if (src_bool->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<double>(
+            dst.default_array = MEM_new_array_uninitialized<double>(
                 size_t(src_bool->default_array_len), __func__);
             for (int i = 0; i < src_bool->default_array_len; i++) {
-              dst->default_array[i] = src_bool->default_array[i] == 0 ? 0.0 : 1.0;
+              dst.default_array[i] = src_bool->default_array[i] == 0 ? 0.0 : 1.0;
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_UNSUPPORTED:
           break;
@@ -2291,48 +2293,48 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
       break;
     }
     case IDP_UI_DATA_TYPE_FLOAT: {
-      IDPropertyUIDataFloat *src_float = reinterpret_cast<IDPropertyUIDataFloat *>(src);
+      const IDPropertyUIDataFloat *src_float = reinterpret_cast<IDPropertyUIDataFloat *>(src);
       switch (dst_type) {
         case IDP_UI_DATA_TYPE_FLOAT:
           return src;
         case IDP_UI_DATA_TYPE_ID:
         case IDP_UI_DATA_TYPE_STRING:
-          return convert_base_ui_data(src, dst_type);
+          return &convert_base_ui_data(*src, dst_type);
         case IDP_UI_DATA_TYPE_INT: {
           auto clamp_double_to_int = [](const double value) {
             return int(std::clamp<double>(value, INT_MIN, INT_MAX));
           };
-          IDPropertyUIDataInt *dst = reinterpret_cast<IDPropertyUIDataInt *>(
-              convert_base_ui_data(src, dst_type));
-          dst->min = clamp_double_to_int(src_float->min);
-          dst->max = clamp_double_to_int(src_float->max);
-          dst->soft_min = clamp_double_to_int(src_float->soft_min);
-          dst->soft_max = clamp_double_to_int(src_float->soft_max);
-          dst->step = clamp_double_to_int(src_float->step);
-          dst->default_value = clamp_double_to_int(src_float->default_value);
+          IDPropertyUIDataInt &dst = reinterpret_cast<IDPropertyUIDataInt &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.min = clamp_double_to_int(src_float->min);
+          dst.max = clamp_double_to_int(src_float->max);
+          dst.soft_min = clamp_double_to_int(src_float->soft_min);
+          dst.soft_max = clamp_double_to_int(src_float->soft_max);
+          dst.step = clamp_double_to_int(src_float->step);
+          dst.default_value = clamp_double_to_int(src_float->default_value);
           if (src_float->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<int>(
+            dst.default_array = MEM_new_array_uninitialized<int>(
                 size_t(src_float->default_array_len), __func__);
             for (int i = 0; i < src_float->default_array_len; i++) {
-              dst->default_array[i] = clamp_double_to_int(src_float->default_array[i]);
+              dst.default_array[i] = clamp_double_to_int(src_float->default_array[i]);
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_BOOLEAN: {
-          IDPropertyUIDataBool *dst = reinterpret_cast<IDPropertyUIDataBool *>(
-              convert_base_ui_data(src, dst_type));
-          dst->default_value = src_float->default_value > 0.0f;
+          IDPropertyUIDataBool &dst = reinterpret_cast<IDPropertyUIDataBool &>(
+              convert_base_ui_data(*src, dst_type));
+          dst.default_value = src_float->default_value > 0.0f;
           if (src_float->default_array) {
-            dst->default_array = MEM_new_array_uninitialized<int8_t>(
+            dst.default_array = MEM_new_array_uninitialized<int8_t>(
                 size_t(src_float->default_array_len), __func__);
             for (int i = 0; i < src_float->default_array_len; i++) {
-              dst->default_array[i] = src_float->default_array[i] > 0.0f;
+              dst.default_array[i] = src_float->default_array[i] > 0.0f;
             }
           }
-          ui_data_free(src, src_type);
-          return &dst->base;
+          ui_data_free(*src, src_type);
+          return &dst.base;
         }
         case IDP_UI_DATA_TYPE_UNSUPPORTED:
           break;
@@ -2342,7 +2344,7 @@ IDPropertyUIData *IDP_TryConvertUIData(IDPropertyUIData *src,
     case IDP_UI_DATA_TYPE_UNSUPPORTED:
       break;
   }
-  ui_data_free(src, src_type);
+  ui_data_free(*src, src_type);
   return nullptr;
 }
 
@@ -2453,7 +2455,7 @@ const IDPropertyStructTypeInfo *IDP_struct_type_info(const eIDPropertyType type)
 bool IDP_contains_struct_type(IDProperty *prop)
 {
   bool contains_struct = false;
-  IDP_foreach_property(prop, eIDPropertyTypeFilter(0), [&](IDProperty *child) {
+  IDP_foreach_property(prop, eIDPropertyTypeFilter(0), [&](const IDProperty *child) {
     if (is_idp_struct_type(eIDPropertyType(child->type))) {
       contains_struct = true;
     }
@@ -2480,17 +2482,17 @@ void IDP_struct_type_exit()
   idp_struct_types_by_rna().clear();
 }
 
-IDProperty *IDP_NewStruct(const StringRef name,
+IDProperty &IDP_NewStruct(const StringRef name,
                           const IDPropertyStructTypeInfo &type_info,
                           const eIDPropertyFlag flags)
 {
   BLI_assert(IDP_struct_type_info(type_info.idp_type) == &type_info);
 
-  IDProperty *prop = MEM_new<IDProperty>(__func__);
-  prop->type = type_info.idp_type;
-  prop->flag = flags;
-  name.copy_utf8_truncated(prop->name);
-  prop->data.pointer = type_info.create_default();
+  IDProperty &prop = *MEM_new<IDProperty>(__func__);
+  prop.type = type_info.idp_type;
+  prop.flag = flags;
+  name.copy_utf8_truncated(prop.name);
+  prop.data.pointer = type_info.create_default();
   return prop;
 }
 

@@ -406,12 +406,12 @@ class ZCombineOperation : public NodeOperation {
     return mask;
   }
 
-  bool use_alpha()
+  bool use_alpha() const
   {
     return this->get_input("Use Alpha").get_single_value_default<bool>();
   }
 
-  bool use_anti_aliasing()
+  bool use_anti_aliasing() const
   {
     return this->get_input("Anti-Alias").get_single_value_default<bool>();
   }
@@ -426,7 +426,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeZcombine"_ustr, CMP_NODE_ZCOMBINE);
+  cmp_node_type_base(ntype, "CompositorNodeZcombine"_ustr, CMP_NODE_ZCOMBINE);
   ntype.ui_name = "Depth Combine";
   ntype.ui_description = "Combine two images using depth maps";
   ntype.enum_name_legacy = "ZCOMBINE";

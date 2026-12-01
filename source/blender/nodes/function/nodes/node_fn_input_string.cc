@@ -35,21 +35,21 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  NodeInputString *node_storage = static_cast<NodeInputString *>(bnode.storage);
-  std::string string = std::string((node_storage->string) ? node_storage->string : "");
+  const NodeInputString &node_storage = *static_cast<NodeInputString *>(bnode.storage);
+  std::string string = std::string((node_storage.string) ? node_storage.string : "");
   builder.construct_and_set_matching_fn<mf::CustomMF_Constant<std::string>>(std::move(string));
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputString *storage = MEM_new<NodeInputString>(__func__);
-  storage->textbox_state.visible_lines = 1;
-  node->storage = storage;
+  NodeInputString &storage = *MEM_new<NodeInputString>(__func__);
+  storage.textbox_state.visible_lines = 1;
+  node->storage = &storage;
 }
 
-static void node_storage_free(bNode *node)
+static void node_storage_free(bNode &node)
 {
-  NodeInputString *storage = static_cast<NodeInputString *>(node->storage);
+  const NodeInputString *storage = static_cast<NodeInputString *>(node.storage);
   if (storage == nullptr) {
     return;
   }
@@ -61,26 +61,26 @@ static void node_storage_free(bNode *node)
 
 static void node_storage_copy(bNodeTree * /*dst_ntree*/, bNode *dest_node, const bNode *src_node)
 {
-  NodeInputString *source_storage = static_cast<NodeInputString *>(src_node->storage);
+  const NodeInputString &source_storage = *static_cast<NodeInputString *>(src_node->storage);
   NodeInputString *destination_storage = static_cast<NodeInputString *>(
-      MEM_dupalloc(source_storage));
+      MEM_dupalloc(&source_storage));
 
-  if (source_storage->string) {
-    destination_storage->string = MEM_dupalloc(source_storage->string);
+  if (source_storage.string) {
+    destination_storage->string = MEM_dupalloc(source_storage.string);
   }
   dest_node->storage = destination_storage;
 }
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  const NodeInputString *storage = static_cast<const NodeInputString *>(node.storage);
-  writer.write_string(storage->string);
+  const NodeInputString &storage = *static_cast<const NodeInputString *>(node.storage);
+  writer.write_string(storage.string);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
-  NodeInputString *storage = static_cast<NodeInputString *>(node.storage);
-  BLO_read_string(&reader, &storage->string);
+  NodeInputString &storage = *static_cast<NodeInputString *>(node.storage);
+  BLO_read_string(&reader, &storage.string);
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -110,7 +110,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeInputString"_ustr, FN_NODE_INPUT_STRING);
+  common_node_type_base(ntype, "FunctionNodeInputString"_ustr, FN_NODE_INPUT_STRING);
   ntype.ui_name = "String";
   ntype.ui_description = "Provide a string value that can be connected to other nodes in the tree";
   ntype.enum_name_legacy = "INPUT_STRING";

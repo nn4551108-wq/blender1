@@ -40,16 +40,16 @@ namespace blender::ed::transform {
 /** \name Transform (Resize)
  * \{ */
 
-static float ResizeBetween(TransInfo *t, const float p1[3], const float p2[3])
+static float ResizeBetween(TransInfo &t, const float p1[3], const float p2[3])
 {
   float d1[3], d2[3], len_d1;
 
-  sub_v3_v3v3(d1, p1, t->center_global);
-  sub_v3_v3v3(d2, p2, t->center_global);
+  sub_v3_v3v3(d1, p1, t.center_global);
+  sub_v3_v3v3(d2, p2, t.center_global);
 
-  if (t->con.applyRot != nullptr && (t->con.mode & CON_APPLY)) {
-    mul_m3_v3(t->con.pmtx, d1);
-    mul_m3_v3(t->con.pmtx, d2);
+  if (t.con.applyRot != nullptr && (t.con.mode & CON_APPLY)) {
+    mul_m3_v3(t.con.pmtx, d1);
+    mul_m3_v3(t.con.pmtx, d2);
   }
 
   project_v3_v3v3(d1, d1, d2);
@@ -62,12 +62,12 @@ static float ResizeBetween(TransInfo *t, const float p1[3], const float p2[3])
   return len_d1 != 0.0f ? len_v3(d2) / len_d1 : TRANSFORM_DIST_INVALID;
 }
 
-static void ApplySnapResize(TransInfo *t, float vec[3])
+static void ApplySnapResize(TransInfo &t, float vec[3])
 {
   float point[3];
   getSnapPoint(t, point);
 
-  float dist = ResizeBetween(t, t->tsnap.snap_source, point);
+  float dist = ResizeBetween(t, t.tsnap.snap_source, point);
   if (dist != TRANSFORM_DIST_INVALID) {
     copy_v3_fl(vec, dist);
   }
@@ -81,7 +81,7 @@ static void ApplySnapResize(TransInfo *t, float vec[3])
  */
 static void constrain_scale_to_boundary(const float numerator,
                                         const float denominator,
-                                        float *scale)
+                                        float &scale)
 {
   /* It's possible the numerator or denominator can be very close to zero due to so-called
    * "catastrophic cancellation". See #102923 for an example. We use epsilon tests here to
@@ -92,7 +92,7 @@ static void constrain_scale_to_boundary(const float numerator,
     /* The origin of the scale is very near the edge of the boundary. */
     if (numerator < -epsilon) {
       /* Negative scale will wrap around and put us outside the boundary. */
-      *scale = 0.0f; /* Hold at the boundary instead. */
+      scale = 0.0f; /* Hold at the boundary instead. */
     }
     return; /* Nothing else we can do without more info. */
   }
@@ -105,12 +105,12 @@ static void constrain_scale_to_boundary(const float numerator,
 
   if (denominator < 0.0f) {
     /* Scale origin is outside boundary, only make scale bigger. */
-    *scale = std::max(*scale, correction);
+    scale = std::max(scale, correction);
     return;
   }
 
   /* Scale origin is inside boundary, the "regular" case, limit maximum scale. */
-  *scale = std::min(*scale, correction);
+  scale = std::min(scale, correction);
 }
 
 static bool clip_uv_transform_resize(TransInfo *t, float vec[2])
@@ -121,8 +121,8 @@ static bool clip_uv_transform_resize(TransInfo *t, float vec[2])
   float base_offset[2] = {0.0f, 0.0f};
 
   /* If tiled image then constrain to correct/closest UDIM tile, else 0-1 UV space. */
-  const SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
-  BKE_image_find_nearest_tile_with_offset(sima->image, t->center_global, base_offset);
+  const SpaceImage &sima = *t->area->spacedata.first_as<SpaceImage>();
+  BKE_image_find_nearest_tile_with_offset(sima.image, t->center_global, base_offset);
 
   /* Assume no change is required. */
   float scale = 1.0f;
@@ -130,9 +130,9 @@ static bool clip_uv_transform_resize(TransInfo *t, float vec[2])
   /* Are we scaling U and V together, or just one axis? */
   const bool adjust_u = !(t->con.mode & CON_AXIS1);
   const bool adjust_v = !(t->con.mode & CON_AXIS0);
-  const bool use_local_center = transdata_check_local_center(t, t->around);
+  const bool use_local_center = transdata_check_local_center(*t, t->around);
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    for (TransData *td = tc->data; td < tc->data + tc->data_len; td++) {
+    for (const TransData *td = tc->data; td < tc->data + tc->data_len; td++) {
 
       /* Get scale origin. */
       const float *scale_origin = use_local_center ? td->center : t->center_global;
@@ -144,20 +144,20 @@ static bool clip_uv_transform_resize(TransInfo *t, float vec[2])
       if (adjust_u) {
         /* Update U against the left border. */
         constrain_scale_to_boundary(
-            scale_origin[0] - base_offset[0], scale_origin[0] - min[0], &scale);
+            scale_origin[0] - base_offset[0], scale_origin[0] - min[0], scale);
 
         /* Now the right border, negated, because `-1.0 / -1.0 = 1.0`. */
         constrain_scale_to_boundary(
-            base_offset[0] + t->aspect[0] - scale_origin[0], max[0] - scale_origin[0], &scale);
+            base_offset[0] + t->aspect[0] - scale_origin[0], max[0] - scale_origin[0], scale);
       }
 
       /* Do the same for the V co-ordinate. */
       if (adjust_v) {
         constrain_scale_to_boundary(
-            scale_origin[1] - base_offset[1], scale_origin[1] - min[1], &scale);
+            scale_origin[1] - base_offset[1], scale_origin[1] - min[1], scale);
 
         constrain_scale_to_boundary(
-            base_offset[1] + t->aspect[1] - scale_origin[1], max[1] - scale_origin[1], &scale);
+            base_offset[1] + t->aspect[1] - scale_origin[1], max[1] - scale_origin[1], scale);
       }
     }
   }
@@ -181,18 +181,18 @@ static void applyResize(TransInfo *t)
     copy_v3_fl(t->values_final, ratio);
     add_v3_v3(t->values_final, t->values_modal_offset);
 
-    transform_snap_increment(t, t->values_final);
+    transform_snap_increment(*t, t->values_final);
 
-    if (applyNumInput(&t->num, t->values_final)) {
-      constraintNumInput(t, t->values_final);
+    if (applyNumInput(t->num, t->values_final)) {
+      constraintNumInput(*t, t->values_final);
     }
 
-    transform_snap_mixed_apply(t, t->values_final);
+    transform_snap_mixed_apply(*t, t->values_final);
   }
 
   size_to_mat3(mat, t->values_final);
   if (t->con.mode & CON_APPLY) {
-    t->con.applySize(t, nullptr, nullptr, mat);
+    t->con.applySize(*t, nullptr, nullptr, mat);
 
     /* Only so we have re-usable value with redo. */
     float pvec[3] = {0.0f, 0.0f, 0.0f};
@@ -205,10 +205,10 @@ static void applyResize(TransInfo *t)
         pvec[j++] = t->values_final[i];
       }
     }
-    headerResize(t, pvec, str);
+    headerResize(*t, pvec, str);
   }
   else {
-    headerResize(t, t->values_final, str);
+    headerResize(*t, t->values_final, str);
   }
 
   copy_m3_m3(t->mat, mat); /* Used in gizmo. */
@@ -216,11 +216,11 @@ static void applyResize(TransInfo *t)
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
-        if (td->flag & TD_SKIP) {
+        const TransData &td = tc->data[i];
+        if (td.flag & TD_SKIP) {
           continue;
         }
-        ElementResize(t, tc, i, mat);
+        ElementResize(*t, *tc, i, mat);
       }
     });
   }
@@ -230,12 +230,12 @@ static void applyResize(TransInfo *t)
     size_to_mat3(mat, t->values_final);
 
     if (t->con.mode & CON_APPLY) {
-      t->con.applySize(t, nullptr, nullptr, mat);
+      t->con.applySize(*t, nullptr, nullptr, mat);
     }
 
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
       for (i = 0; i < tc->data_len; i++) {
-        ElementResize(t, tc, i, mat);
+        ElementResize(*t, *tc, i, mat);
       }
 
       /* Not ideal, see #clipUVData code-comment. */
@@ -245,16 +245,16 @@ static void applyResize(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
 
-static void resize_transform_matrix_fn(TransInfo *t, float mat_xform[4][4])
+static void resize_transform_matrix_fn(TransInfo &t, float mat_xform[4][4])
 {
   float mat4[4][4];
-  copy_m4_m3(mat4, t->mat);
-  transform_pivot_set_m4(mat4, t->center_global);
+  copy_m4_m3(mat4, t.mat);
+  transform_pivot_set_m4(mat4, t.center_global);
   mul_m4_m4m4(mat_xform, mat4, mat_xform);
 }
 
@@ -264,7 +264,7 @@ static void initResize(TransInfo *t, wmOperator *op)
   if (op) {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "mouse_dir_constraint");
     if (prop) {
-      RNA_property_float_get_array(op->ptr, prop, mouse_dir_constraint);
+      RNA_property_float_get_array(*op->ptr, prop, mouse_dir_constraint);
     }
     else {
       /* Resize is expected to have this property. */
@@ -275,14 +275,14 @@ static void initResize(TransInfo *t, wmOperator *op)
     zero_v3(mouse_dir_constraint);
   }
 
-  const bool only_location = transform_mode_affect_only_locations(t);
+  const bool only_location = transform_mode_affect_only_locations(*t);
   if (only_location) {
-    WorkspaceStatus status(t->context);
+    WorkspaceStatus status(*t->context);
     status.item(TIP_("Transform is set to only affect location"), ICON_STATUS_WARNING_FILLED);
   }
 
   if (is_zero_v3(mouse_dir_constraint)) {
-    initMouseInputMode(t, &t->mouse, only_location ? INPUT_ERROR_DASH : INPUT_SPRING_FLIP);
+    initMouseInputMode(*t, t->mouse, only_location ? INPUT_ERROR_DASH : INPUT_SPRING_FLIP);
   }
   else {
     int mval_start[2], mval_end[2];
@@ -308,9 +308,9 @@ static void initResize(TransInfo *t, wmOperator *op)
     mval_end[0] = t->center2d[0] + mval_dir[0];
     mval_end[1] = t->center2d[1] + mval_dir[1];
 
-    setCustomPoints(t, &t->mouse, mval_end, mval_start);
+    setCustomPoints(*t, t->mouse, mval_end, mval_start);
 
-    initMouseInputMode(t, &t->mouse, only_location ? INPUT_ERROR_DASH : INPUT_CUSTOM_RATIO);
+    initMouseInputMode(*t, t->mouse, only_location ? INPUT_ERROR_DASH : INPUT_CUSTOM_RATIO);
   }
 
   t->num.val_flag[0] |= NUM_NULL_ONE;
@@ -336,7 +336,7 @@ static void initResize(TransInfo *t, wmOperator *op)
   t->num.unit_type[1] = B_UNIT_NONE;
   t->num.unit_type[2] = B_UNIT_NONE;
 
-  transform_mode_default_modal_orientation_set(t, V3D_ORIENT_GLOBAL);
+  transform_mode_default_modal_orientation_set(*t, V3D_ORIENT_GLOBAL);
 }
 
 /** \} */

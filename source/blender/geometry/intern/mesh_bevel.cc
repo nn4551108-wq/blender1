@@ -1087,13 +1087,13 @@ static float3 slide_dist(const ExtendableMesh &emesh, int e, int v, float d)
 
 /* Is co not on the edge e? If not, return the closer end of e in ret_closer_v. */
 static bool is_outside_edge(const ExtendableMesh &emesh,
-                            EdgeHalf *eh,
+                            const EdgeHalf &eh,
                             const float co[3],
-                            int *ret_closer_v)
+                            int &ret_closer_v)
 {
   // Actually, BMesh's is_outside_edge uses e->v1 and e->v2.
-  int v1 = emesh.src_edges[eh->e][0];
-  int v2 = emesh.src_edges[eh->e][1];
+  int v1 = emesh.src_edges[eh.e][0];
+  int v2 = emesh.src_edges[eh.e][1];
   float3 l1 = emesh.vert_position(v1);
   float3 u_dir = emesh.vert_position(v2) - l1;
   float3 h = float3(co[0], co[1], co[2]) - l1;
@@ -1101,11 +1101,11 @@ static bool is_outside_edge(const ExtendableMesh &emesh,
   u_dir /= lenu;
   float lambda = math::dot(u_dir, h);
   if (lambda <= -BEVEL_EPSILON_BIG * lenu) {
-    *ret_closer_v = v1;
+    ret_closer_v = v1;
     return true;
   }
   if (lambda >= (1.0f + BEVEL_EPSILON_BIG) * lenu) {
-    *ret_closer_v = v2;
+    ret_closer_v = v2;
     return true;
   }
   return false;
@@ -1113,11 +1113,15 @@ static bool is_outside_edge(const ExtendableMesh &emesh,
 
 /* co should be approximately on the plane between e1 and e2, which share common vert v and common
  * face f (which cannot be -1). Is it between those edges, sweeping CCW? */
-static bool point_between_edges(
-    const ExtendableMesh &emesh, const float co[3], int v, int f, EdgeHalf *e1, EdgeHalf *e2)
+static bool point_between_edges(const ExtendableMesh &emesh,
+                                const float co[3],
+                                int v,
+                                int f,
+                                const EdgeHalf &e1,
+                                const EdgeHalf &e2)
 {
-  int v1 = geom::edge_other_vert(emesh, e1->e, v);
-  int v2 = geom::edge_other_vert(emesh, e2->e, v);
+  int v1 = geom::edge_other_vert(emesh, e1.e, v);
+  int v2 = geom::edge_other_vert(emesh, e2.e, v);
   float3 dir1 = emesh.vert_position(v) - emesh.vert_position(v1);
   float3 dir2 = emesh.vert_position(v) - emesh.vert_position(v2);
   float3 dirco = emesh.vert_position(v) - float3(co[0], co[1], co[2]);
@@ -1138,8 +1142,8 @@ static bool point_between_edges(
 }
 
 static float3 offset_meet(const ExtendableMesh &emesh,
-                          EdgeHalf *e1,
-                          EdgeHalf *e2,
+                          const EdgeHalf &e1,
+                          const EdgeHalf &e2,
                           int v,
                           int f,
                           bool edges_between,
@@ -1149,16 +1153,16 @@ static float3 offset_meet(const ExtendableMesh &emesh,
   /* `dir1` points from e1's far end toward `v`; `dir2` points from `v` away along e2.
    * This asymmetry matches the BMesh convention and ensures that `cross(dir1, norm_v1)`
    * gives a perpendicular that points into the face (i.e. toward the bevel offset). */
-  float3 dir1 = v_co - emesh.vert_position(geom::edge_other_vert(emesh, e1->e, v));
-  float3 dir2 = emesh.vert_position(geom::edge_other_vert(emesh, e2->e, v)) - v_co;
+  float3 dir1 = v_co - emesh.vert_position(geom::edge_other_vert(emesh, e1.e, v));
+  float3 dir2 = emesh.vert_position(geom::edge_other_vert(emesh, e2.e, v)) - v_co;
 
   float3 dir1n = float3(0.0f);
   float3 dir2p = float3(0.0f);
   if (edges_between) {
-    EdgeHalf *e1next = e1->next;
-    EdgeHalf *e2prev = e2->prev;
-    dir1n = emesh.vert_position(geom::edge_other_vert(emesh, e1next->e, v)) - v_co;
-    dir2p = v_co - emesh.vert_position(geom::edge_other_vert(emesh, e2prev->e, v));
+    const EdgeHalf &e1next = *e1.next;
+    const EdgeHalf &e2prev = *e2.prev;
+    dir1n = emesh.vert_position(geom::edge_other_vert(emesh, e1next.e, v)) - v_co;
+    dir2p = v_co - emesh.vert_position(geom::edge_other_vert(emesh, e2prev.e, v));
   }
 
   float ang = float(math::angle_between(math::normalize(dir1), math::normalize(dir2)));
@@ -1176,7 +1180,7 @@ static float3 offset_meet(const ExtendableMesh &emesh,
     }
     else {
       int fcount = 0;
-      for (EdgeHalf *eloop = e1; eloop != e2; eloop = eloop->next) {
+      for (const EdgeHalf *eloop = &e1; eloop != &e2; eloop = eloop->next) {
         if (eloop->fnext != -1) {
           norm_v += emesh.src_face_normals[eloop->fnext];
           fcount++;
@@ -1191,15 +1195,15 @@ static float3 offset_meet(const ExtendableMesh &emesh,
     }
     float3 dir_sum = dir1 + dir2;
     norm_perp1 = math::normalize(math::cross(dir_sum, norm_v));
-    float d = math::max(e1->offset_r, e2->offset_l);
+    float d = math::max(e1.offset_r, e2.offset_l);
     d = d / math::cos(ang / 2.0f);
     meetco = v_co + norm_perp1 * d;
   }
   else if (math::abs(ang - float(M_PI)) < BEVEL_EPSILON_ANG) {
     /* Special case: e1 and e2 are anti-parallel, so bevel is into a zero-area face.
      * Just make the offset point on the common line, at offset distance from v. */
-    float d = math::max(e1->offset_r, e2->offset_l);
-    meetco = slide_dist(emesh, e2->e, v, d);
+    float d = math::max(e1.offset_r, e2.offset_l);
+    meetco = slide_dist(emesh, e2.e, v, d);
   }
   else {
     /* Get normal to plane where meet point should be, using cross product instead of the face
@@ -1226,7 +1230,7 @@ static float3 offset_meet(const ExtendableMesh &emesh,
     else {
       /* Separate faces; get face normals at corners for each edge separately. */
       norm_v1 = math::normalize(math::cross(dir1n, dir1));
-      int f_curr = e1->fnext;
+      int f_curr = e1.fnext;
       if (math::dot(norm_v1,
                     f_curr != -1 ? emesh.src_face_normals[f_curr] : emesh.src_vert_normals[v]) <
           0.0f)
@@ -1234,7 +1238,7 @@ static float3 offset_meet(const ExtendableMesh &emesh,
         norm_v1 = -norm_v1;
       }
       norm_v2 = math::normalize(math::cross(dir2, dir2p));
-      f_curr = e2->fprev;
+      f_curr = e2.fprev;
       if (math::dot(norm_v2,
                     f_curr != -1 ? emesh.src_face_normals[f_curr] : emesh.src_vert_normals[v]) <
           0.0f)
@@ -1248,9 +1252,9 @@ static float3 offset_meet(const ExtendableMesh &emesh,
     norm_perp1 = math::normalize(math::cross(dir1, norm_v1));
     norm_perp2 = math::normalize(math::cross(dir2, norm_v2));
 
-    float3 off1a = v_co + norm_perp1 * e1->offset_r;
+    float3 off1a = v_co + norm_perp1 * e1.offset_r;
     float3 off1b = off1a + dir1;
-    float3 off2a = v_co + norm_perp2 * e2->offset_l;
+    float3 off2a = v_co + norm_perp2 * e2.offset_l;
     float3 off2b = off2a + dir2;
 
     float3 isect2;
@@ -1266,19 +1270,19 @@ static float3 offset_meet(const ExtendableMesh &emesh,
        * edge itself. This can happen if the angle between them is > 180 degrees, or if
        * the offset amount is > the edge length. */
       int closer_v;
-      if (e1->offset_r == 0.0f && is_outside_edge(emesh, e1, meetco, &closer_v)) {
+      if (e1.offset_r == 0.0f && is_outside_edge(emesh, e1, meetco, closer_v)) {
         meetco = emesh.vert_position(closer_v);
       }
-      if (e2->offset_l == 0.0f && is_outside_edge(emesh, e2, meetco, &closer_v)) {
+      if (e2.offset_l == 0.0f && is_outside_edge(emesh, e2, meetco, closer_v)) {
         meetco = emesh.vert_position(closer_v);
       }
-      if (edges_between && e1->offset_r > 0.0f && e2->offset_l > 0.0f) {
+      if (edges_between && e1.offset_r > 0.0f && e2.offset_l > 0.0f) {
         /* Try to drop meetco to a face between e1 and e2. */
         if (isect_kind == 2) {
           /* Lines didn't meet in 3D: get average of meetco and isect2. */
           meetco = math::midpoint(meetco, isect2);
         }
-        for (EdgeHalf *e_loop = e1; e_loop != e2; e_loop = e_loop->next) {
+        for (const EdgeHalf *e_loop = &e1; e_loop != &e2; e_loop = e_loop->next) {
           int fnext = e_loop->fnext;
           if (fnext == -1) {
             continue;
@@ -1295,7 +1299,7 @@ static float3 offset_meet(const ExtendableMesh &emesh,
               continue;
             }
           }
-          if (point_between_edges(emesh, dropco, v, fnext, e_loop, e_loop->next)) {
+          if (point_between_edges(emesh, dropco, v, fnext, *e_loop, *e_loop->next)) {
             meetco = dropco;
             break;
           }
@@ -1328,41 +1332,41 @@ static NewVert *mesh_vert(VMesh *vm, int i, int j, int k)
  * equivalent; this function maps any (i, j, k) to the one canonical
  * representative in the stored range.
  */
-static NewVert *mesh_vert_canon(VMesh *vm, int i, int j, int k)
+static NewVert &mesh_vert_canon(VMesh &vm, int i, int j, int k)
 {
-  const int n = vm->count;
-  const int ns = vm->seg;
+  const int n = vm.count;
+  const int ns = vm.seg;
   const int ns2 = ns / 2;
   const int odd = ns % 2;
   BLI_assert(0 <= i && i <= n && 0 <= j && j <= ns && 0 <= k && k <= ns);
 
   if (!odd && j == ns2 && k == ns2) {
-    return mesh_vert(vm, 0, j, k);
+    return *mesh_vert(&vm, 0, j, k);
   }
   if (j <= ns2 - 1 + odd && k <= ns2) {
-    return mesh_vert(vm, i, j, k);
+    return *mesh_vert(&vm, i, j, k);
   }
   if (k <= ns2) {
-    return mesh_vert(vm, (i + n - 1) % n, k, ns - j);
+    return *mesh_vert(&vm, (i + n - 1) % n, k, ns - j);
   }
-  return mesh_vert(vm, (i + 1) % n, ns - k, j);
+  return *mesh_vert(&vm, (i + 1) % n, ns - k, j);
 }
 
 /* Returns true when (i, j, k) is the canonical representative of its equivalence class. */
-static bool is_canon(const VMesh *vm, int i, int j, int k)
+static bool is_canon(const VMesh &vm, int i, int j, int k)
 {
-  const int ns2 = vm->seg / 2;
-  if (vm->seg % 2 == 1) {
+  const int ns2 = vm.seg / 2;
+  if (vm.seg % 2 == 1) {
     return (j <= ns2 && k <= ns2);
   }
   return ((j < ns2 && k <= ns2) || (j == ns2 && k == ns2 && i == 0));
 }
 
 /* Copies coordinates and vertex indices from canonical grid positions to all equivalent ones. */
-static void vmesh_copy_equiv_verts(VMesh *vm)
+static void vmesh_copy_equiv_verts(VMesh &vm)
 {
-  const int n = vm->count;
-  const int ns = vm->seg;
+  const int n = vm.count;
+  const int ns = vm.seg;
   const int ns2 = ns / 2;
   for (int i = 0; i < n; i++) {
     for (int j = 0; j <= ns2; j++) {
@@ -1370,34 +1374,34 @@ static void vmesh_copy_equiv_verts(VMesh *vm)
         if (is_canon(vm, i, j, k)) {
           continue;
         }
-        NewVert *v1 = mesh_vert(vm, i, j, k);
-        NewVert *v0 = mesh_vert_canon(vm, i, j, k);
-        v1->co = v0->co;
-        v1->v = v0->v;
+        NewVert &v1 = *mesh_vert(&vm, i, j, k);
+        const NewVert &v0 = mesh_vert_canon(vm, i, j, k);
+        v1.co = v0.co;
+        v1.v = v0.v;
       }
     }
   }
 }
 
 /* Returns the centroid of the center polygon of vm. */
-static float3 vmesh_center(VMesh *vm)
+static float3 vmesh_center(VMesh &vm)
 {
-  const int n = vm->count;
-  const int ns2 = vm->seg / 2;
-  if (vm->seg % 2) {
+  const int n = vm.count;
+  const int ns2 = vm.seg / 2;
+  if (vm.seg % 2) {
     float3 cent(0.0f);
     for (int i = 0; i < n; i++) {
-      cent += mesh_vert(vm, i, ns2, ns2)->co;
+      cent += mesh_vert(&vm, i, ns2, ns2)->co;
     }
     return cent * (1.0f / float(n));
   }
-  return mesh_vert(vm, 0, ns2, ns2)->co;
+  return mesh_vert(&vm, 0, ns2, ns2)->co;
 }
 
 /* Returns the average of four NewVert positions. */
-static float3 avg4(const NewVert *v0, const NewVert *v1, const NewVert *v2, const NewVert *v3)
+static float3 avg4(const NewVert &v0, const NewVert &v1, const NewVert &v2, const NewVert &v3)
 {
-  return (v0->co + v1->co + v2->co + v3->co) * 0.25f;
+  return (v0.co + v1.co + v2.co + v3.co) * 0.25f;
 }
 
 /** \} */
@@ -1692,8 +1696,8 @@ template<typename T> [[maybe_unused]] static void print_span(Span<T> span, const
       for (int j = 0; j <= ns2; j++) {
         fmt::print("    ({},{}): ", i, j);
         for (int k = 0; k < ns; k++) {
-          const NewVert *nv = geom::mesh_vert(vmp, i, j, k);
-          fmt::print("({},({:.3f},{:.3f},{:.3f})) ", nv->v, nv->co[0], nv->co[1], nv->co[2]);
+          const NewVert &nv = *geom::mesh_vert(vmp, i, j, k);
+          fmt::print("({},({:.3f},{:.3f},{:.3f})) ", nv.v, nv.co[0], nv.co[1], nv.co[2]);
         }
         fmt::println("");
       }
@@ -1884,15 +1888,17 @@ template<typename T> [[maybe_unused]] static void print_span(Span<T> span, const
 
 /* Forward declarations for profile:: helpers needed in the first construct:: block. */
 namespace profile {
-static void set_profile_params(const BevelState &state, const BevVert *bv, BoundVert *bndv);
-static void move_profile_plane(BoundVert *bndv, float3 bmvert_co);
+static void set_profile_params(const BevelState &state, const BevVert &bv, BoundVert &bndv);
+static void move_profile_plane(BoundVert &bndv, float3 bmvert_co);
 }  // namespace profile
 
 namespace construct {
 
 /* Forward declarations for miter adjustment functions defined after build_boundary. */
-static void adjust_miter_coords(const BevelState &state, BevVert *bv, EdgeHalf *emiter);
-static void adjust_miter_inner_coords(const BevelState &state, BevVert *bv, EdgeHalf *emiter);
+static void adjust_miter_coords(const BevelState &state, const BevVert &bv, EdgeHalf &emiter);
+static void adjust_miter_inner_coords(const BevelState &state,
+                                      BevVert &bv,
+                                      const EdgeHalf *emiter);
 
 /* Assume e1 and e2 both share some vert. Do they share a face?
  * If they share a face then there is some corner around e1 that is in a face
@@ -1943,11 +1949,11 @@ static int bev_ccw_test(const ExtendableMesh &emesh, const int a, const int b, c
  *
  * Add edges to bv->edges in order that keeps adjacent edges sharing
  * a unique face, if possible. */
-static bool fast_bevel_edge_order(const ExtendableMesh &emesh, BevVert *bv, bool is_edge_bevel)
+static bool fast_bevel_edge_order(const ExtendableMesh &emesh, BevVert &bv, bool is_edge_bevel)
 {
-  int ntot = bv->edgecount;
+  int ntot = bv.edgecount;
 
-  EdgeHalf *eh = &bv->edges[0];
+  EdgeHalf *eh = &bv.edges[0];
   int e = eh->e;
   if (emesh.src_edge_to_face[e].is_empty()) {
     return false;
@@ -1956,17 +1962,17 @@ static bool fast_bevel_edge_order(const ExtendableMesh &emesh, BevVert *bv, bool
   for (int i = 1; i < ntot; i++) {
     int num_shared_face = 0;
     int first_suc = -1;
-    for (const int e2 : emesh.src_vert_to_edge[bv->v]) {
+    for (const int e2 : emesh.src_vert_to_edge[bv.v]) {
       bool used = false;
       for (int k = 0; k < i; k++) {
-        if (bv->edges[k].e == e2) {
+        if (bv.edges[k].e == e2) {
           used = true;
           break;
         }
       }
       /* In edge-bevel mode, wire edges are stored separately and excluded from the ring.
        * In vertex-bevel mode, wire edges participate in the ring ordering like BMesh does. */
-      if (used || (is_edge_bevel && bv->wire_edges.as_span().contains(e2))) {
+      if (used || (is_edge_bevel && bv.wire_edges.as_span().contains(e2))) {
         continue;
       }
 
@@ -1983,12 +1989,12 @@ static bool fast_bevel_edge_order(const ExtendableMesh &emesh, BevVert *bv, bool
       }
     }
     if (num_shared_face == 1 || (i == 1 && num_shared_face == 2)) {
-      eh = &bv->edges[i];
+      eh = &bv.edges[i];
       eh->e = e = first_suc;
     }
     else {
       for (int k = 1; k < i; k++) {
-        bv->edges[k].e = -1;
+        bv.edges[k].e = -1;
       }
       return false;
     }
@@ -2008,26 +2014,26 @@ static bool fast_bevel_edge_order(const ExtendableMesh &emesh, BevVert *bv, bool
  * The path will be recorded in bv->edges and used edges will be marked.
  */
 static int bevel_edge_order_extend(const ExtendableMesh &emesh,
-                                   BevVert *bv,
+                                   BevVert &bv,
                                    int i,
                                    bool is_edge_bevel)
 {
   Vector<int, 4> sucs;
   Vector<int, 16> save_path;
 
-  int e = bv->edges[i].e;
+  int e = bv.edges[i].e;
 
-  for (const int e2 : emesh.src_vert_to_edge[bv->v]) {
+  for (const int e2 : emesh.src_vert_to_edge[bv.v]) {
     bool used = false;
     for (int k = 0; k <= i; k++) {
-      if (bv->edges[k].e == e2) {
+      if (bv.edges[k].e == e2) {
         used = true;
         break;
       }
     }
     /* Exclude wire edges from the face-connected successor search only in edge-bevel mode.
      * In vertex-bevel mode they remain in the ring and the face search simply finds nothing. */
-    if (!used && !(is_edge_bevel && bv->wire_edges.as_span().contains(e2))) {
+    if (!used && !(is_edge_bevel && bv.wire_edges.as_span().contains(e2))) {
       if (edges_face_connected_at_vert(emesh, e, e2)) {
         sucs.append(e2);
       }
@@ -2040,25 +2046,25 @@ static int bevel_edge_order_extend(const ExtendableMesh &emesh,
   int j = i;
   for (int sucindex = 0; sucindex < nsucs; sucindex++) {
     int nexte = sucs[sucindex];
-    bv->edges[j + 1].e = nexte;
+    bv.edges[j + 1].e = nexte;
     int tryj = bevel_edge_order_extend(emesh, bv, j + 1, is_edge_bevel);
     if (tryj > bestj ||
-        (tryj == bestj && edges_face_connected_at_vert(emesh, bv->edges[tryj].e, bv->edges[0].e)))
+        (tryj == bestj && edges_face_connected_at_vert(emesh, bv.edges[tryj].e, bv.edges[0].e)))
     {
       bestj = tryj;
       save_path.clear();
       for (int k = j + 1; k <= bestj; k++) {
-        save_path.append(bv->edges[k].e);
+        save_path.append(bv.edges[k].e);
       }
     }
     for (int k = j + 1; k <= tryj; k++) {
-      bv->edges[k].e = -1;
+      bv.edges[k].e = -1;
     }
   }
 
   if (bestj > j) {
     for (int k = j + 1; k <= bestj; k++) {
-      bv->edges[k].e = save_path[k - (j + 1)];
+      bv.edges[k].e = save_path[k - (j + 1)];
     }
   }
   return bestj;
@@ -2067,35 +2073,35 @@ static int bevel_edge_order_extend(const ExtendableMesh &emesh,
 /* Fill in bv->edges with a good ordering of non-wire edges around bv->v.
  * Use only edges where wire_edges is not set (if edge beveling, others are wire).
  * first_e is a good edge to start with. */
-static BoundVert *add_new_bound_vert(BevVert *bv, const float3 &co)
+static BoundVert &add_new_bound_vert(BevVert &bv, const float3 &co)
 {
   auto new_bv = std::make_unique<BoundVert>();
-  BoundVert *v = new_bv.get();
-  bv->owned_bound_verts.append(std::move(new_bv));
-  v->nv.co = co;
-  if (!bv->vmesh) {
-    bv->vmesh = std::make_unique<VMesh>();
+  BoundVert &v = *new_bv.get();
+  bv.owned_bound_verts.append(std::move(new_bv));
+  v.nv.co = co;
+  if (!bv.vmesh) {
+    bv.vmesh = std::make_unique<VMesh>();
   }
-  VMesh *vm = bv->vmesh.get();
-  if (vm->boundstart == nullptr) {
-    vm->boundstart = v;
-    v->next = v->prev = v;
+  VMesh &vm = *bv.vmesh.get();
+  if (vm.boundstart == nullptr) {
+    vm.boundstart = &v;
+    v.next = v.prev = &v;
   }
   else {
-    v->prev = vm->boundstart->prev;
-    v->next = vm->boundstart;
-    v->prev->next = v;
-    vm->boundstart->prev = v;
+    v.prev = vm.boundstart->prev;
+    v.next = vm.boundstart;
+    v.prev->next = &v;
+    vm.boundstart->prev = &v;
   }
-  v->index = vm->count++;
+  v.index = vm.count++;
   /* `profile.super_r` of 1.0 is the PRO_LINE_R (straight-line profile) value. */
-  v->profile.super_r = 1.0f;
+  v.profile.super_r = 1.0f;
   return v;
 }
 
-static void adjust_bound_vert(BoundVert *bndv, const float3 &co)
+static void adjust_bound_vert(BoundVert &bndv, const float3 &co)
 {
-  bndv->nv.co = co;
+  bndv.nv.co = co;
 }
 
 /* If a beveled edge has a seam (check_seam == true) or a sharp (check_sharp == true),
@@ -2110,7 +2116,7 @@ static void adjust_bound_vert(BoundVert *bndv, const float3 &co)
  *
  * TODO: This approach doesn't work for terminal edges or miters. */
 static void check_edge_data_seam_sharp_edges(const BevelState &state,
-                                             BevVert *bv,
+                                             BevVert &bv,
                                              bool check_seam,
                                              bool check_sharp)
 {
@@ -2149,8 +2155,8 @@ static void check_edge_data_seam_sharp_edges(const BevelState &state,
     return true;
   };
 
-  EdgeHalf *e = &bv->edges[0];
-  EdgeHalf *efirst = &bv->edges[0];
+  EdgeHalf *e = &bv.edges[0];
+  const EdgeHalf *efirst = &bv.edges[0];
 
   /* Get to first edge with the seam or sharp property. */
   while (hasnot(e)) {
@@ -2194,22 +2200,22 @@ static void check_edge_data_seam_sharp_edges(const BevelState &state,
 
 /* Sets the #any_seam property for a #BevVert and all its #BoundVert's. */
 static void set_bound_vert_seams(const BevelState &state,
-                                 BevVert *bv,
+                                 BevVert &bv,
                                  bool mark_seam,
                                  bool mark_sharp)
 {
-  bv->any_seam = false;
-  BoundVert *v = bv->vmesh->boundstart;
+  bv.any_seam = false;
+  BoundVert *v = bv.vmesh->boundstart;
   do {
     v->any_seam = false;
-    for (EdgeHalf *e = v->efirst; e; e = e->next) {
+    for (const EdgeHalf *e = v->efirst; e; e = e->next) {
       v->any_seam |= e->is_seam;
       if (e == v->elast) {
         break;
       }
     }
-    bv->any_seam |= v->any_seam;
-  } while ((v = v->next) != bv->vmesh->boundstart);
+    bv.any_seam |= v->any_seam;
+  } while ((v = v->next) != bv.vmesh->boundstart);
 
   if (mark_seam) {
     check_edge_data_seam_sharp_edges(state, bv, true, false);
@@ -2220,13 +2226,13 @@ static void set_bound_vert_seams(const BevelState &state,
 }
 
 static float3 offset_in_plane(const ExtendableMesh &emesh,
-                              EdgeHalf *e,
+                              const EdgeHalf &e,
                               const float3 *plane_no,
                               bool left)
 {
-  int v = e->is_rev ? emesh.src_edges[e->e][1] : emesh.src_edges[e->e][0];
+  int v = e.is_rev ? emesh.src_edges[e.e][1] : emesh.src_edges[e.e][0];
   float3 v_co = emesh.vert_position(v);
-  float3 other_co = emesh.vert_position(geom::edge_other_vert(emesh, e->e, v));
+  float3 other_co = emesh.vert_position(geom::edge_other_vert(emesh, e.e, v));
   float3 dir = math::normalize(other_co - v_co);
   float3 no;
   if (plane_no) {
@@ -2244,24 +2250,24 @@ static float3 offset_in_plane(const ExtendableMesh &emesh,
 
   float3 fdir = left ? math::normalize(math::cross(dir, no)) :
                        math::normalize(math::cross(no, dir));
-  return v_co + fdir * (left ? e->offset_l : e->offset_r);
+  return v_co + fdir * (left ? e.offset_l : e.offset_r);
 }
 
-static void build_boundary_vertex_only(const BevelState &state, BevVert *bv, bool construct)
+static void build_boundary_vertex_only(const BevelState &state, BevVert &bv, bool construct)
 {
   BLI_assert(state.params.affect_type == BevelAffect::Vertices);
 
-  EdgeHalf *efirst = &bv->edges[0];
+  EdgeHalf *efirst = &bv.edges[0];
   EdgeHalf *e = efirst;
   do {
-    const float3 co = geom::slide_dist(state.emesh, e->e, bv->v, e->offset_l);
+    const float3 co = geom::slide_dist(state.emesh, e->e, bv.v, e->offset_l);
     if (construct) {
-      BoundVert *v = add_new_bound_vert(bv, co);
-      v->efirst = v->elast = e;
-      e->leftv = e->rightv = v;
+      BoundVert &v = add_new_bound_vert(bv, co);
+      v.efirst = v.elast = e;
+      e->leftv = e->rightv = &v;
     }
     else {
-      adjust_bound_vert(e->leftv, co);
+      adjust_bound_vert(*e->leftv, co);
     }
   } while ((e = e->next) != efirst);
 
@@ -2271,146 +2277,146 @@ static void build_boundary_vertex_only(const BevelState &state, BevVert *bv, boo
      * Only needed when the segment count is odd (the "affect_vertices_odd" condition), since
      * `uv_layer_info.face_component` is only populated for odd segment counts. */
     if (state.params.segments % 2 == 1) {
-      if (!bv->any_seam && !state.uv_layer_info.contig_uv_maps_around_vert(state.emesh, bv->v)) {
-        bv->any_seam = true;
+      if (!bv.any_seam && !state.uv_layer_info.contig_uv_maps_around_vert(state.emesh, bv.v)) {
+        bv.any_seam = true;
       }
     }
-    VMesh *vm = bv->vmesh.get();
-    if (vm->count == 2) {
-      vm->mesh_kind = MeshKind::None;
+    VMesh &vm = *bv.vmesh.get();
+    if (vm.count == 2) {
+      vm.mesh_kind = MeshKind::None;
     }
     else if (state.params.segments == 1) {
-      vm->mesh_kind = MeshKind::Poly;
+      vm.mesh_kind = MeshKind::Poly;
     }
     else {
-      vm->mesh_kind = MeshKind::Adj;
+      vm.mesh_kind = MeshKind::Adj;
     }
   }
 }
 
 static void build_boundary_terminal_edge(const BevelState &state,
-                                         BevVert *bv,
-                                         EdgeHalf *efirst,
+                                         BevVert &bv,
+                                         EdgeHalf &efirst,
                                          const bool construct)
 {
   const ExtendableMesh &emesh = state.emesh;
-  EdgeHalf *e = efirst;
-  if (bv->edgecount == 2) {
+  EdgeHalf *e = &efirst;
+  if (bv.edgecount == 2) {
     /* Only 2 edges in, so terminate the edge with an artificial vertex on the unbeveled edge. */
     const float3 *no = e->fprev != -1 ?
                            &emesh.src_face_normals[e->fprev] :
                            (e->fnext != -1 ? &emesh.src_face_normals[e->fnext] : nullptr);
-    const float3 co1 = offset_in_plane(emesh, e, no, true);
+    const float3 co1 = offset_in_plane(emesh, *e, no, true);
     if (construct) {
-      BoundVert *bndv = add_new_bound_vert(bv, co1);
-      bndv->efirst = bndv->elast = bndv->ebev = e;
-      e->leftv = bndv;
+      BoundVert &bndv = add_new_bound_vert(bv, co1);
+      bndv.efirst = bndv.elast = bndv.ebev = e;
+      e->leftv = &bndv;
     }
     else {
-      adjust_bound_vert(e->leftv, co1);
+      adjust_bound_vert(*e->leftv, co1);
     }
     no = e->fnext != -1 ? &emesh.src_face_normals[e->fnext] :
                           (e->fprev != -1 ? &emesh.src_face_normals[e->fprev] : nullptr);
-    const float3 co2 = offset_in_plane(emesh, e, no, false);
+    const float3 co2 = offset_in_plane(emesh, *e, no, false);
     if (construct) {
-      BoundVert *bndv = add_new_bound_vert(bv, co2);
-      bndv->efirst = bndv->elast = e;
-      e->rightv = bndv;
+      BoundVert &bndv = add_new_bound_vert(bv, co2);
+      bndv.efirst = bndv.elast = e;
+      e->rightv = &bndv;
     }
     else {
-      adjust_bound_vert(e->rightv, co2);
+      adjust_bound_vert(*e->rightv, co2);
     }
     /* Make artificial extra point along unbeveled edge, and form triangle. */
-    const float3 co_slide = geom::slide_dist(emesh, e->next->e, bv->v, e->offset_l);
+    const float3 co_slide = geom::slide_dist(emesh, e->next->e, bv.v, e->offset_l);
     if (construct) {
-      BoundVert *bndv = add_new_bound_vert(bv, co_slide);
-      bndv->efirst = bndv->elast = e->next;
-      e->next->leftv = e->next->rightv = bndv;
+      BoundVert &bndv = add_new_bound_vert(bv, co_slide);
+      bndv.efirst = bndv.elast = e->next;
+      e->next->leftv = e->next->rightv = &bndv;
       set_bound_vert_seams(state, bv, state.mark_seam, state.mark_sharp);
     }
     else {
-      adjust_bound_vert(e->next->leftv, co_slide);
+      adjust_bound_vert(*e->next->leftv, co_slide);
     }
   }
   else {
     /* More than 2 edges in. Put on-edge verts on all the other edges and join with the beveled
      * edge to make a poly or adj mesh, because e->prev has offset 0 and offset_meet will put
      * co on that edge. */
-    const float3 co1 = geom::offset_meet(emesh, e->prev, e, bv->v, e->fprev, false, nullptr);
+    const float3 co1 = geom::offset_meet(emesh, *e->prev, *e, bv.v, e->fprev, false, nullptr);
     if (construct) {
-      BoundVert *bndv = add_new_bound_vert(bv, co1);
-      bndv->efirst = e->prev;
-      bndv->elast = bndv->ebev = e;
-      e->leftv = bndv;
-      e->prev->leftv = e->prev->rightv = bndv;
+      BoundVert &bndv = add_new_bound_vert(bv, co1);
+      bndv.efirst = e->prev;
+      bndv.elast = bndv.ebev = e;
+      e->leftv = &bndv;
+      e->prev->leftv = e->prev->rightv = &bndv;
     }
     else {
-      adjust_bound_vert(e->leftv, co1);
+      adjust_bound_vert(*e->leftv, co1);
     }
     e = e->next;
-    const float3 co2 = geom::offset_meet(emesh, e->prev, e, bv->v, e->fprev, false, nullptr);
+    const float3 co2 = geom::offset_meet(emesh, *e->prev, *e, bv.v, e->fprev, false, nullptr);
     if (construct) {
-      BoundVert *bndv = add_new_bound_vert(bv, co2);
-      bndv->efirst = e->prev;
-      bndv->elast = e;
-      e->leftv = e->rightv = bndv;
-      e->prev->rightv = bndv;
+      BoundVert &bndv = add_new_bound_vert(bv, co2);
+      bndv.efirst = e->prev;
+      bndv.elast = e;
+      e->leftv = e->rightv = &bndv;
+      e->prev->rightv = &bndv;
     }
     else {
-      adjust_bound_vert(e->leftv, co2);
+      adjust_bound_vert(*e->leftv, co2);
     }
-    float d = efirst->offset_l_spec;
+    float d = efirst.offset_l_spec;
     if (!state.params.custom_profile_samples.is_empty() || state.params.shape < 0.25f) {
       d *= math::sqrt(2.0f);
     }
-    for (e = e->next; e->next != efirst; e = e->next) {
-      const float3 co = geom::slide_dist(emesh, e->e, bv->v, d);
+    for (e = e->next; e->next != &efirst; e = e->next) {
+      const float3 co = geom::slide_dist(emesh, e->e, bv.v, d);
       if (construct) {
-        BoundVert *bndv = add_new_bound_vert(bv, co);
-        bndv->efirst = bndv->elast = e;
-        e->leftv = e->rightv = bndv;
+        BoundVert &bndv = add_new_bound_vert(bv, co);
+        bndv.efirst = bndv.elast = e;
+        e->leftv = e->rightv = &bndv;
       }
       else {
-        adjust_bound_vert(e->leftv, co);
+        adjust_bound_vert(*e->leftv, co);
       }
     }
-    if (bv->edgecount >= 3) {
+    if (bv.edgecount >= 3) {
       /* Special case: snap profile to the plane of the adjacent two edges.
        * Mirrors the BMesh #build_boundary_terminal_edge logic (BMesh lines 3441-3447).
        * This is intentionally outside the `if (construct)` block so that it also
        * runs on adjustment passes, matching BMesh behavior. */
-      BoundVert *bndv = bv->vmesh->boundstart;
-      BLI_assert(bndv->ebev != nullptr);
+      BoundVert &bndv = *bv.vmesh->boundstart;
+      BLI_assert(bndv.ebev != nullptr);
       profile::set_profile_params(state, bv, bndv);
-      profile::move_profile_plane(bndv, state.emesh.src_positions[bv->v]);
+      profile::move_profile_plane(bndv, state.emesh.src_positions[bv.v]);
     }
     if (construct) {
       set_bound_vert_seams(state, bv, state.mark_seam, state.mark_sharp);
 
       /* Set the mesh kind for the terminal face, mirroring BMesh's
        * #build_boundary_terminal_edge (BMesh lines 3452-3471). */
-      VMesh *vm = bv->vmesh.get();
-      if (vm->count == 2 && bv->edgecount == 3) {
-        vm->mesh_kind = MeshKind::None;
+      VMesh &vm = *bv.vmesh.get();
+      if (vm.count == 2 && bv.edgecount == 3) {
+        vm.mesh_kind = MeshKind::None;
       }
-      else if (vm->count == 3) {
+      else if (vm.count == 3) {
         /* Use TRI_FAN unless the extra point is coplanar with the profile
          * (custom-profile case), in which case POLY avoids overhanging edges. */
         bool use_tri_fan = true;
         if (!state.params.custom_profile_samples.is_empty()) {
-          BoundVert *bndv = efirst->leftv;
+          const BoundVert *bndv = efirst.leftv;
           float4 profile_plane = math::plane_from_point_normal(bndv->profile.plane_co,
                                                                bndv->profile.plane_no);
           /* The extra BoundVert placed along the non-adjacent edge. */
-          bndv = efirst->rightv->next;
+          bndv = efirst.rightv->next;
           if (math::dist_squared_to_plane(bndv->nv.co, profile_plane) < geom::BEVEL_EPSILON_BIG) {
             use_tri_fan = false;
           }
         }
-        vm->mesh_kind = use_tri_fan ? MeshKind::TriFan : MeshKind::Poly;
+        vm.mesh_kind = use_tri_fan ? MeshKind::TriFan : MeshKind::Poly;
       }
       else {
-        vm->mesh_kind = MeshKind::Poly;
+        vm.mesh_kind = MeshKind::Poly;
       }
     }
   }
@@ -2418,10 +2424,10 @@ static void build_boundary_terminal_edge(const BevelState &state,
 
 /* Return the next EdgeHalf after from_e that is beveled.
  * If from_e is nullptr, find the first beveled edge. */
-static EdgeHalf *next_bev(BevVert *bv, EdgeHalf *from_e)
+static EdgeHalf *next_bev(BevVert &bv, EdgeHalf *from_e)
 {
   if (from_e == nullptr) {
-    from_e = &bv->edges.last();
+    from_e = &bv.edges.last();
   }
   EdgeHalf *e = from_e;
   do {
@@ -2444,10 +2450,13 @@ enum AngleKind { ANGLE_SMALLER, ANGLE_STRAIGHT, ANGLE_LARGER };
 
 /* Return whether the angle swept from e1 to e2 around v is less than, equal to,
  * or larger than 180 degrees. */
-static AngleKind edges_angle_kind(const ExtendableMesh &emesh, EdgeHalf *e1, EdgeHalf *e2, int v)
+static AngleKind edges_angle_kind(const ExtendableMesh &emesh,
+                                  const EdgeHalf &e1,
+                                  const EdgeHalf &e2,
+                                  int v)
 {
-  int v1 = geom::edge_other_vert(emesh, e1->e, v);
-  int v2 = geom::edge_other_vert(emesh, e2->e, v);
+  int v1 = geom::edge_other_vert(emesh, e1.e, v);
+  int v2 = geom::edge_other_vert(emesh, e2.e, v);
   float3 dir1 = emesh.vert_position(v) - emesh.vert_position(v1);
   float3 dir2 = emesh.vert_position(v) - emesh.vert_position(v2);
   dir1 = math::normalize(dir1);
@@ -2461,11 +2470,11 @@ static AngleKind edges_angle_kind(const ExtendableMesh &emesh, EdgeHalf *e1, Edg
   /* Angles are in [0, pi]. Need to compare cross product with normal to see if reflex. */
   float3 cross = math::normalize(math::cross(dir1, dir2));
   float3 no;
-  if (e1->fnext != -1) {
-    no = emesh.src_face_normals[e1->fnext];
+  if (e1.fnext != -1) {
+    no = emesh.src_face_normals[e1.fnext];
   }
-  else if (e2->fprev != -1) {
-    no = emesh.src_face_normals[e2->fprev];
+  else if (e2.fprev != -1) {
+    no = emesh.src_face_normals[e2.fprev];
   }
   else {
     no = emesh.src_vert_normals[v];
@@ -2482,7 +2491,7 @@ static AngleKind edges_angle_kind(const ExtendableMesh &emesh, EdgeHalf *e1, Edg
  * traversing outward from the bevel vertex) that contains `v`.
  * Mirrors the role of #BevelParams::miter_outer / #BevelParams::miter_inner in
  * `bmesh_bevel.cc` but using a per-corner bool instead of global mode enums. */
-static bool edge_has_miter(const BevelState &state, const EdgeHalf *e, int v)
+static bool edge_has_miter(const BevelState &state, const EdgeHalf &e, int v)
 {
   if (state.all_miters_off) {
     return false;
@@ -2491,10 +2500,10 @@ static bool edge_has_miter(const BevelState &state, const EdgeHalf *e, int v)
     return true;
   }
   /* Per-corner lookup: find the corner in e->fnext at vertex v. */
-  if (e->fnext == -1) {
+  if (e.fnext == -1) {
     return false;
   }
-  const IndexRange face = state.emesh.src_faces[e->fnext];
+  const IndexRange face = state.emesh.src_faces[e.fnext];
   const Span<int> face_verts = state.emesh.src_corner_verts.slice(face);
   for (const int i : face_verts.index_range()) {
     if (face_verts[i] == v) {
@@ -2505,10 +2514,10 @@ static bool edge_has_miter(const BevelState &state, const EdgeHalf *e, int v)
   return false;
 }
 
-static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
+static void build_boundary(const BevelState &state, BevVert &bv, bool construct)
 {
   const ExtendableMesh &emesh = state.emesh;
-  if (bv->edgecount <= 1) {
+  if (bv.edgecount <= 1) {
     return;
   }
 
@@ -2517,12 +2526,12 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
     return;
   }
 
-  VMesh *vm = bv->vmesh.get();
+  VMesh *vm = bv.vmesh.get();
 
-  EdgeHalf *efirst = next_bev(bv, nullptr);
-  BLI_assert(efirst->is_bev);
+  EdgeHalf &efirst = *next_bev(bv, nullptr);
+  BLI_assert(efirst.is_bev);
 
-  if (bv->selcount == 1) {
+  if (bv.selcount == 1) {
     /* Special case: only one beveled edge in. */
     build_boundary_terminal_edge(state, bv, efirst, construct);
     return;
@@ -2533,7 +2542,7 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
   /* There is more than one beveled edge.
    * We make BoundVerts to connect the sides of the beveled edges.
    * Non-beveled edges in between will just join to the appropriate juncture point. */
-  EdgeHalf *e = efirst;
+  EdgeHalf *e = &efirst;
   EdgeHalf *e2;
   do {
     BLI_assert(e->is_bev);
@@ -2546,29 +2555,29 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
 
     float3 co;
     if (between == 0) {
-      co = geom::offset_meet(emesh, e, e2, bv->v, e->fnext, false, nullptr);
+      co = geom::offset_meet(emesh, *e, *e2, bv.v, e->fnext, false, nullptr);
     }
     else {
-      co = geom::offset_meet(emesh, e, e2, bv->v, -1, true, nullptr);
+      co = geom::offset_meet(emesh, *e, *e2, bv.v, -1, true, nullptr);
     }
 
     if (construct) {
-      BoundVert *v = add_new_bound_vert(bv, co);
-      v->efirst = e;
-      v->elast = e2;
-      v->ebev = e2;
-      e->rightv = v;
-      e2->leftv = v;
+      BoundVert &v = add_new_bound_vert(bv, co);
+      v.efirst = e;
+      v.elast = e2;
+      v.ebev = e2;
+      e->rightv = &v;
+      e2->leftv = &v;
       for (EdgeHalf *e3 = e->next; e3 != e2; e3 = e3->next) {
-        e3->leftv = e3->rightv = v;
+        e3->leftv = e3->rightv = &v;
       }
-      AngleKind ang_kind = edges_angle_kind(emesh, e, e2, bv->v);
+      AngleKind ang_kind = edges_angle_kind(emesh, *e, *e2, bv.v);
 
       /* Are we doing special mitering?
        * There can only be one outer (reflex) miter; `emiter` is set to its edge.
        * Outer corners (ANGLE_LARGER) -> patch miter; inner (ANGLE_SMALLER) -> arc miter.
        * No miter is added when #edge_has_miter returns false for this edge. */
-      const bool want_miter = edge_has_miter(state, e, bv->v);
+      const bool want_miter = edge_has_miter(state, *e, bv.v);
       const bool do_outer_miter = (want_miter && !emiter && ang_kind == ANGLE_LARGER);
       const bool do_inner_miter = (want_miter && ang_kind == ANGLE_SMALLER);
 
@@ -2576,23 +2585,23 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
         if (ang_kind == ANGLE_LARGER) {
           emiter = e;
         }
-        BoundVert *v1 = v;
-        v1->ebev = nullptr;
+        BoundVert &v1 = v;
+        v1.ebev = nullptr;
         BoundVert *v2 = nullptr;
         if (do_outer_miter) {
           /* Patch miter: insert extra BoundVert v2 between the two bevel offsets. */
-          v2 = add_new_bound_vert(bv, co);
+          v2 = &add_new_bound_vert(bv, co);
         }
-        BoundVert *v3 = add_new_bound_vert(bv, co);
-        v3->ebev = e2;
-        v3->efirst = e2;
-        v3->elast = e2;
-        e2->leftv = v3;
+        BoundVert &v3 = add_new_bound_vert(bv, co);
+        v3.ebev = e2;
+        v3.efirst = e2;
+        v3.elast = e2;
+        e2->leftv = &v3;
         if (do_outer_miter) {
           /* Wire v2 as the middle patch vertex. Mirrors BMesh lines 3699-3717. */
-          v1->is_patch_start = true;
+          v1.is_patch_start = true;
           v2->ebev = nullptr;
-          v1->elast = e;
+          v1.elast = e;
           if (e->next == e2) {
             v2->efirst = nullptr;
             v2->elast = nullptr;
@@ -2608,10 +2617,10 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
         else {
           /* Arc miter: v1 is the arc start, v3 carries the left bevel. Mirrors BMesh lines
            * 3720-3745. */
-          v1->is_arc_start = true;
-          v1->profile.middle = co;
+          v1.is_arc_start = true;
+          v1.profile.middle = co;
           if (e->next == e2) {
-            v1->elast = v1->efirst;
+            v1.elast = v1.efirst;
           }
           else {
             int bet2 = between / 2;
@@ -2620,7 +2629,7 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
             /* Put first half of in-between edges at profile index 0, second half at index seg.
              * If between is odd, the middle one goes at seg/2. */
             for (EdgeHalf *e3 = e->next; e3 != e2; e3 = e3->next) {
-              v1->elast = e3;
+              v1.elast = e3;
               if (i < bet2) {
                 e3->profile_index = 0;
               }
@@ -2637,35 +2646,35 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
       }
     }
     else {
-      AngleKind ang_kind = edges_angle_kind(emesh, e, e2, bv->v);
-      const bool want_miter = edge_has_miter(state, e, bv->v);
+      AngleKind ang_kind = edges_angle_kind(emesh, *e, *e2, bv.v);
+      const bool want_miter = edge_has_miter(state, *e, bv.v);
       const bool do_outer_miter = (want_miter && !emiter && ang_kind == ANGLE_LARGER);
       const bool do_inner_miter = (want_miter && ang_kind == ANGLE_SMALLER);
       if (do_outer_miter || do_inner_miter) {
         if (ang_kind == ANGLE_LARGER) {
           emiter = e;
         }
-        BoundVert *v1 = e->rightv;
+        BoundVert &v1 = *e->rightv;
         BoundVert *v2 = nullptr;
         BoundVert *v3;
         if (do_outer_miter) {
-          v2 = v1->next;
+          v2 = v1.next;
           v3 = v2->next;
         }
         else {
-          v3 = v1->next;
+          v3 = v1.next;
         }
         adjust_bound_vert(v1, co);
         if (v2) {
-          adjust_bound_vert(v2, co);
+          adjust_bound_vert(*v2, co);
         }
-        adjust_bound_vert(v3, co);
+        adjust_bound_vert(*v3, co);
       }
       else {
-        adjust_bound_vert(e->rightv, co);
+        adjust_bound_vert(*e->rightv, co);
       }
     }
-  } while ((e = e2) != efirst);
+  } while ((e = e2) != &efirst);
 
   /* Adjust miter BoundVert positions now that the full ring of BoundVerts is known.
    * Mirrors #adjust_miter_inner_coords and #adjust_miter_coords in `bmesh_bevel.cc`. */
@@ -2673,7 +2682,7 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
     adjust_miter_inner_coords(state, bv, emiter);
   }
   if (emiter) {
-    adjust_miter_coords(state, bv, emiter);
+    adjust_miter_coords(state, bv, *emiter);
   }
 
   if (construct) {
@@ -2682,7 +2691,7 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
     if (vm->count == 2) {
       vm->mesh_kind = MeshKind::None;
     }
-    else if (efirst->seg == 1) {
+    else if (efirst.seg == 1) {
       vm->mesh_kind = MeshKind::Poly;
     }
     else {
@@ -2701,59 +2710,59 @@ static void build_boundary(const BevelState &state, BevVert *bv, bool construct)
 /* Adjusts the positions of the outer (patch) miter BoundVerts v1 and v3 so they lie on
  * the planes through the adjacent BoundVerts.  Ported from #adjust_miter_coords in
  * `bmesh_bevel.cc`. */
-static void adjust_miter_coords(const BevelState &state, BevVert *bv, EdgeHalf *emiter)
+static void adjust_miter_coords(const BevelState &state, const BevVert &bv, EdgeHalf &emiter)
 {
-  BoundVert *v1 = emiter->rightv;
+  BoundVert &v1 = *emiter.rightv;
   BoundVert *v3;
-  if (v1->is_patch_start) {
+  if (v1.is_patch_start) {
     /* Patch miter: v2 is between v1 and v3. */
-    v3 = v1->next->next;
+    v3 = v1.next->next;
   }
   else {
     /* Arc miter: no v2. */
-    v3 = v1->next;
+    v3 = v1.next;
   }
-  BoundVert *v1prev = v1->prev;
-  BoundVert *v3next = v3->next;
+  const BoundVert &v1prev = *v1.prev;
+  const BoundVert &v3next = *v3->next;
 
-  float3 co2 = v1->nv.co;
-  if (v1->is_arc_start) {
-    v1->profile.middle = co2;
+  float3 co2 = v1.nv.co;
+  if (v1.is_arc_start) {
+    v1.profile.middle = co2;
   }
 
   /* Fallback slide distance: offset divided by half-segment-count.
    * Matches BMesh's `d = bp->offset / (bp->seg / 2.0f)`. */
-  const float d = emiter->offset_l / (float(state.params.segments) / 2.0f);
+  const float d = emiter.offset_l / (float(state.params.segments) / 2.0f);
 
   /* co1: intersection of the line through co2 in the direction of emiter->e
    * with the plane whose normal is that direction and which passes through v1prev. */
-  int vother = geom::edge_other_vert(state.emesh, emiter->e, bv->v);
-  float3 edge_dir = math::normalize(state.emesh.src_positions[bv->v] -
+  int vother = geom::edge_other_vert(state.emesh, emiter.e, bv.v);
+  float3 edge_dir = math::normalize(state.emesh.src_positions[bv.v] -
                                     state.emesh.src_positions[vother]);
   float3 line_p = co2 + d * edge_dir;
-  float3 co1 = math::isect_line_plane(co2, line_p, v1prev->nv.co, edge_dir).value_or(line_p);
+  float3 co1 = math::isect_line_plane(co2, line_p, v1prev.nv.co, edge_dir).value_or(line_p);
   adjust_bound_vert(v1, co1);
 
   /* co3: same idea but using the other side of the miter (edge of v3). */
-  EdgeHalf *emiter_other = v3->elast;
-  vother = geom::edge_other_vert(state.emesh, emiter_other->e, bv->v);
-  edge_dir = math::normalize(state.emesh.src_positions[bv->v] - state.emesh.src_positions[vother]);
+  const EdgeHalf &emiter_other = *v3->elast;
+  vother = geom::edge_other_vert(state.emesh, emiter_other.e, bv.v);
+  edge_dir = math::normalize(state.emesh.src_positions[bv.v] - state.emesh.src_positions[vother]);
   line_p = co2 + d * edge_dir;
-  float3 co3 = math::isect_line_plane(co2, line_p, v3next->nv.co, edge_dir).value_or(line_p);
-  adjust_bound_vert(v3, co3);
+  float3 co3 = math::isect_line_plane(co2, line_p, v3next.nv.co, edge_dir).value_or(line_p);
+  adjust_bound_vert(*v3, co3);
 }
 
 /* Adjusts the positions of inner (arc) miter BoundVerts by spreading them along the edge
  * directions according to the per-corner spread value.  Ported from
  * #adjust_miter_inner_coords in `bmesh_bevel.cc`. */
-static void adjust_miter_inner_coords(const BevelState &state, BevVert *bv, EdgeHalf *emiter)
+static void adjust_miter_inner_coords(const BevelState &state, BevVert &bv, const EdgeHalf *emiter)
 {
-  BoundVert *vstart = bv->vmesh->boundstart;
+  BoundVert *vstart = bv.vmesh->boundstart;
   BoundVert *v = vstart;
   do {
     if (v->is_arc_start) {
-      BoundVert *v3 = v->next;
-      EdgeHalf *e = v->efirst;
+      BoundVert &v3 = *v->next;
+      const EdgeHalf *e = v->efirst;
       if (e != emiter) {
         float3 co = v->nv.co;
 
@@ -2763,7 +2772,7 @@ static void adjust_miter_inner_coords(const BevelState &state, BevVert *bv, Edge
           const IndexRange face = state.emesh.src_faces[e->fnext];
           const Span<int> face_verts = state.emesh.src_corner_verts.slice(face);
           for (const int i : face_verts.index_range()) {
-            if (face_verts[i] == bv->v) {
+            if (face_verts[i] == bv.v) {
               corner = face.start() + i;
               break;
             }
@@ -2773,18 +2782,18 @@ static void adjust_miter_inner_coords(const BevelState &state, BevVert *bv, Edge
                                  state.params.spread[corner] :
                                  0.0f;
 
-        int vother = geom::edge_other_vert(state.emesh, e->e, bv->v);
+        int vother = geom::edge_other_vert(state.emesh, e->e, bv.v);
         float3 edge_dir = math::normalize(state.emesh.src_positions[vother] -
-                                          state.emesh.src_positions[bv->v]);
+                                          state.emesh.src_positions[bv.v]);
         v->nv.co = co + edge_dir * spread;
 
-        e = v3->elast;
-        vother = geom::edge_other_vert(state.emesh, e->e, bv->v);
+        e = v3.elast;
+        vother = geom::edge_other_vert(state.emesh, e->e, bv.v);
         edge_dir = math::normalize(state.emesh.src_positions[vother] -
-                                   state.emesh.src_positions[bv->v]);
-        v3->nv.co = co + edge_dir * spread;
+                                   state.emesh.src_positions[bv.v]);
+        v3.nv.co = co + edge_dir * spread;
       }
-      v = v3->next;
+      v = v3.next;
     }
     else {
       v = v->next;
@@ -2793,33 +2802,33 @@ static void adjust_miter_inner_coords(const BevelState &state, BevVert *bv, Edge
 }
 
 static void find_bevel_edge_order(const ExtendableMesh &emesh,
-                                  BevVert *bv,
+                                  BevVert &bv,
                                   int first_e,
                                   bool is_edge_bevel)
 {
-  int ntot = bv->edgecount;
+  int ntot = bv.edgecount;
   for (int i = 0;;) {
-    bv->edges[i].e = first_e;
+    bv.edges[i].e = first_e;
     if (i == 0 && fast_bevel_edge_order(emesh, bv, is_edge_bevel)) {
       break;
     }
     i = bevel_edge_order_extend(emesh, bv, i, is_edge_bevel);
     i++;
-    if (i >= bv->edgecount) {
+    if (i >= bv.edgecount) {
       break;
     }
     first_e = -1;
-    for (const int e : emesh.src_vert_to_edge[bv->v]) {
+    for (const int e : emesh.src_vert_to_edge[bv.v]) {
       bool used = false;
       for (int k = 0; k < i; k++) {
-        if (bv->edges[k].e == e) {
+        if (bv.edges[k].e == e) {
           used = true;
           break;
         }
       }
       /* In edge-bevel mode, skip wire edges (they are in wire_edges, not the ring).
        * In vertex-bevel mode, all edges including wires participate in the ring. */
-      if (used || (is_edge_bevel && bv->wire_edges.as_span().contains(e))) {
+      if (used || (is_edge_bevel && bv.wire_edges.as_span().contains(e))) {
         continue;
       }
       if (first_e == -1) {
@@ -2832,11 +2841,11 @@ static void find_bevel_edge_order(const ExtendableMesh &emesh,
     }
   }
   for (int i = 0; i < ntot; i++) {
-    EdgeHalf *eh = &bv->edges[i];
-    EdgeHalf *eh2 = (i == bv->edgecount - 1) ? &bv->edges[0] : &bv->edges[i + 1];
-    int e = eh->e;
-    int e2 = eh2->e;
-    if (eh->fnext != -1 || eh2->fprev != -1) {
+    EdgeHalf &eh = bv.edges[i];
+    EdgeHalf &eh2 = *((i == bv.edgecount - 1) ? &bv.edges[0] : &bv.edges[i + 1]);
+    int e = eh.e;
+    int e2 = eh2.e;
+    if (eh.fnext != -1 || eh2.fprev != -1) {
       continue;
     }
     int bestf = -1;
@@ -2847,7 +2856,7 @@ static void find_bevel_edge_order(const ExtendableMesh &emesh,
       }
       const IndexRange corners = emesh.face_corners(f);
       for (const int c : corners) {
-        if (emesh.corner_vert(c) != bv->v) {
+        if (emesh.corner_vert(c) != bv.v) {
           continue;
         }
         /* Mirror BMesh's `l->v == bv->v` preference: prefer the face where the corner
@@ -2870,7 +2879,7 @@ static void find_bevel_edge_order(const ExtendableMesh &emesh,
       }
     }
     if (bestf != -1) {
-      eh->fnext = eh2->fprev = bestf;
+      eh.fnext = eh2.fprev = bestf;
     }
   }
 }
@@ -2883,22 +2892,22 @@ static void find_bevel_edge_order(const ExtendableMesh &emesh,
  * \{ */
 
 /* Forward declaration (defined in the second construct block). */
-static EdgeHalf *find_edge_half_for_edge(BevVert *bv, int edge_index);
+static EdgeHalf *find_edge_half_for_edge(BevVert &bv, int edge_index);
 
 /* Given an #EdgeHalf `e`, find the #EdgeHalf at the other end of its edge.
  * If the other end has a #BevVert, return that #EdgeHalf (and set `r_bvother`). */
 static EdgeHalf *find_other_end_edge_half(const BevelState &state,
-                                          EdgeHalf *e,
+                                          const EdgeHalf &e,
                                           BevVert **r_bvother)
 {
-  const int2 verts = state.emesh.src_edges[e->e];
-  int vother = e->is_rev ? verts[0] : verts[1];
+  const int2 verts = state.emesh.src_edges[e.e];
+  int vother = e.is_rev ? verts[0] : verts[1];
   BevVert *bvo = state.vert_hash.lookup_default(vother, nullptr);
   if (bvo) {
     if (r_bvother) {
       *r_bvother = bvo;
     }
-    EdgeHalf *eother = find_edge_half_for_edge(bvo, e->e);
+    EdgeHalf *eother = find_edge_half_for_edge(*bvo, e.e);
     BLI_assert(eother != nullptr);
     return eother;
   }
@@ -2927,7 +2936,7 @@ static EdgeHalf *next_edgehalf_bev(const BevelState &state,
 {
   /* Case 1: The next EdgeHalf is the other side of the original edge. */
   if (!toward_bv) {
-    return find_other_end_edge_half(state, start_edge, r_bv);
+    return find_other_end_edge_half(state, *start_edge, r_bv);
   }
 
   /* Case 2: The next EdgeHalf is across a BevVert from the current EdgeHalf. */
@@ -3013,7 +3022,7 @@ static void regularize_profile_orientation(const BevelState &state, int edge_ind
   if (!start_bv) {
     return;
   }
-  EdgeHalf *start_edgehalf = find_edge_half_for_edge(start_bv, edge_index);
+  EdgeHalf *start_edgehalf = find_edge_half_for_edge(*start_bv, edge_index);
   if (!start_edgehalf || !start_edgehalf->is_bev || start_edgehalf->visited_rpo) {
     return;
   }
@@ -3309,9 +3318,9 @@ static void find_even_superellipse_chords(int n,
  * boundvert's centroid to the original vertex for a non-custom profile, or in the case of a
  * custom profile, the average "height" of the profile points along its centerline.
  */
-static float find_profile_fullness(BevelState *bs)
+static float find_profile_fullness(const BevelState &bs)
 {
-  int nseg = bs->params.segments;
+  int nseg = bs.params.segments;
   constexpr int circle_fullness_segs = 11;
   static const float circle_fullness[circle_fullness_segs] = {
       0.0f,
@@ -3328,25 +3337,25 @@ static float find_profile_fullness(BevelState *bs)
   };
 
   float fullness;
-  if (!bs->params.custom_profile_samples.is_empty()) {
+  if (!bs.params.custom_profile_samples.is_empty()) {
     fullness = 0.0f;
     for (int i = 0; i < nseg; i++) {
-      fullness += float(bs->pro_spacing.xvals[i] + bs->pro_spacing.yvals[i]) / (2.0f * nseg);
+      fullness += float(bs.pro_spacing.xvals[i] + bs.pro_spacing.yvals[i]) / (2.0f * nseg);
     }
   }
   else {
-    if (bs->pro_super_r == PRO_LINE_R) {
+    if (bs.pro_super_r == PRO_LINE_R) {
       fullness = 0.0f;
     }
-    else if (bs->pro_super_r == PRO_CIRCLE_R && nseg > 0 && nseg <= circle_fullness_segs) {
+    else if (bs.pro_super_r == PRO_CIRCLE_R && nseg > 0 && nseg <= circle_fullness_segs) {
       fullness = circle_fullness[nseg - 1];
     }
     else {
       if (nseg % 2 == 0) {
-        fullness = 2.4506f * bs->params.shape - 0.00000300f * nseg - 0.6266f;
+        fullness = 2.4506f * bs.params.shape - 0.00000300f * nseg - 0.6266f;
       }
       else {
-        fullness = 2.3635f * bs->params.shape + 0.000152f * nseg - 0.6060f;
+        fullness = 2.3635f * bs.params.shape + 0.000152f * nseg - 0.6060f;
       }
     }
   }
@@ -3364,17 +3373,17 @@ static float find_profile_fullness(BevelState *bs)
  * \param pro_spacing: The struct to fill. Changes depending on whether there needs
  * to be a separate miter profile.
  */
-static void set_profile_spacing(BevelState *bs, ProfileSpacing *pro_spacing, bool custom)
+static void set_profile_spacing(BevelState &bs, ProfileSpacing &pro_spacing, bool custom)
 {
-  int segments = bs->params.segments;
+  int segments = bs.params.segments;
 
   if (segments <= 1) {
-    pro_spacing->seg_2 = 0;
+    pro_spacing.seg_2 = 0;
     return;
   }
 
-  int seg_2 = std::max(power_of_2_max_i(bs->params.segments), 4);
-  bs->pro_spacing.seg_2 = seg_2;
+  int seg_2 = std::max(power_of_2_max_i(bs.params.segments), 4);
+  bs.pro_spacing.seg_2 = seg_2;
 
   /**
    * Helper lambda: linearly resamples the pre-sampled custom profile at `n` evenly spaced
@@ -3383,7 +3392,7 @@ static void set_profile_spacing(BevelState *bs, ProfileSpacing *pro_spacing, boo
    * the new resolution (typically `seg_2`, a power-of-two used during subdivision).
    */
   auto fill_from_custom = [&](Array<double> &r_xvals, Array<double> &r_yvals, int n) {
-    const Span<float2> src = bs->params.custom_profile_samples.as_span();
+    const Span<float2> src = bs.params.custom_profile_samples.as_span();
     const int src_n = int(src.size()) - 1; /* Number of source segments. */
     r_xvals = Array<double>(n + 1);
     r_yvals = Array<double>(n + 1);
@@ -3408,30 +3417,29 @@ static void set_profile_spacing(BevelState *bs, ProfileSpacing *pro_spacing, boo
   /* Sample the seg_2 segments used during vertex mesh subdivision. */
   if (seg_2 != segments) {
     if (custom) {
-      fill_from_custom(pro_spacing->xvals_2, pro_spacing->yvals_2, seg_2);
+      fill_from_custom(pro_spacing.xvals_2, pro_spacing.yvals_2, seg_2);
     }
     else {
-      pro_spacing->xvals_2 = Array<double>(seg_2 + 1);
-      pro_spacing->yvals_2 = Array<double>(seg_2 + 1);
+      pro_spacing.xvals_2 = Array<double>(seg_2 + 1);
+      pro_spacing.yvals_2 = Array<double>(seg_2 + 1);
       find_even_superellipse_chords(
-          seg_2, bs->pro_super_r, pro_spacing->xvals_2, pro_spacing->yvals_2);
+          seg_2, bs.pro_super_r, pro_spacing.xvals_2, pro_spacing.yvals_2);
     }
   }
 
   /* Sample the input number of segments. */
   if (custom) {
-    fill_from_custom(pro_spacing->xvals, pro_spacing->yvals, segments);
+    fill_from_custom(pro_spacing.xvals, pro_spacing.yvals, segments);
   }
   else {
-    pro_spacing->xvals = Array<double>(segments + 1);
-    pro_spacing->yvals = Array<double>(segments + 1);
-    find_even_superellipse_chords(
-        segments, bs->pro_super_r, pro_spacing->xvals, pro_spacing->yvals);
+    pro_spacing.xvals = Array<double>(segments + 1);
+    pro_spacing.yvals = Array<double>(segments + 1);
+    find_even_superellipse_chords(segments, bs.pro_super_r, pro_spacing.xvals, pro_spacing.yvals);
   }
 
   if (seg_2 == segments) {
-    pro_spacing->xvals_2 = pro_spacing->xvals;
-    pro_spacing->yvals_2 = pro_spacing->yvals;
+    pro_spacing.xvals_2 = pro_spacing.xvals;
+    pro_spacing.yvals_2 = pro_spacing.yvals;
   }
 }
 
@@ -3464,15 +3472,15 @@ static float3 project_to_edge(const ExtendableMesh &emesh,
  * Sets `profile.start/middle/end/plane_co/plane_no/proj_dir/super_r` for a #BoundVert.
  * Ported from BMesh's #set_profile_params; edge access uses #ExtendableMesh instead of BMesh.
  */
-static void set_profile_params(const BevelState &state, const BevVert *bv, BoundVert *bndv)
+static void set_profile_params(const BevelState &state, const BevVert &bv, BoundVert &bndv)
 {
   bool do_linear_interp = true;
-  const EdgeHalf *e = bndv->ebev;
-  Profile &pro = bndv->profile;
+  const EdgeHalf *e = bndv.ebev;
+  Profile &pro = bndv.profile;
   const ExtendableMesh &emesh = state.emesh;
 
-  const float3 start = bndv->nv.co;
-  const float3 end = bndv->next->nv.co;
+  const float3 start = bndv.nv.co;
+  const float3 end = bndv.next->nv.co;
 
   if (e) {
     do_linear_interp = false;
@@ -3497,10 +3505,10 @@ static void set_profile_params(const BevelState &state, const BevVert *bv, Bound
 
     if (geom::nearly_parallel(d1, d2)) {
       /* Start, middle, end are collinear. */
-      const float3 v_co = emesh.src_positions[bv->v];
+      const float3 v_co = emesh.src_positions[bv.v];
       pro.middle = v_co;
 
-      if (e->prev->is_bev && e->next->is_bev && bv->selcount >= 3) {
+      if (e->prev->is_bev && e->next->is_bev && bv.selcount >= 3) {
         const int2 eprev_verts = emesh.src_edges[e->prev->e];
         const int2 enext_verts = emesh.src_edges[e->next->e];
         float3 d3 = math::normalize(emesh.vert_position(eprev_verts[0]) -
@@ -3539,7 +3547,7 @@ static void set_profile_params(const BevelState &state, const BevVert *bv, Bound
     }
     pro.plane_co = start;
   }
-  else if (bndv->is_arc_start) {
+  else if (bndv.is_arc_start) {
     pro.start = start;
     pro.end = end;
     pro.super_r = PRO_CIRCLE_R;
@@ -3550,7 +3558,7 @@ static void set_profile_params(const BevelState &state, const BevVert *bv, Bound
   }
   else if (state.params.affect_type == BevelAffect::Vertices) {
     pro.start = start;
-    pro.middle = emesh.src_positions[bv->v];
+    pro.middle = emesh.src_positions[bv.v];
     pro.end = end;
     pro.super_r = state.pro_super_r;
     pro.plane_co = float3(0.0f);
@@ -3577,9 +3585,9 @@ static void set_profile_params(const BevelState &state, const BevVert *bv, Bound
  * #calculate_vm_profiles from resetting the parameters.
  * Currently used only in #build_boundary_terminal_edge.
  */
-static void move_profile_plane(BoundVert *bndv, const float3 bmvert_co)
+static void move_profile_plane(BoundVert &bndv, const float3 bmvert_co)
 {
-  Profile &pro = bndv->profile;
+  Profile &pro = bndv.profile;
 
   /* Only do this if projecting, and start, end, and proj_dir are not coplanar. */
   if (math::is_zero(float3(pro.proj_dir))) {
@@ -3618,21 +3626,21 @@ static void move_profile_plane(BoundVert *bndv, const float3 bmvert_co)
  * Sets `special_params = true` on both to prevent recalculation.
  * Mirrors BMesh's #move_weld_profile_planes.
  */
-static void move_weld_profile_planes(BoundVert *bndv1, BoundVert *bndv2, const float3 v_co)
+static void move_weld_profile_planes(BoundVert &bndv1, BoundVert *bndv2, const float3 v_co)
 {
   /* Only do this if projecting. */
-  if (math::is_zero(float3(bndv1->profile.proj_dir)) ||
+  if (math::is_zero(float3(bndv1.profile.proj_dir)) ||
       math::is_zero(float3(bndv2->profile.proj_dir)))
   {
     return;
   }
-  const float3 d1 = v_co - float3(bndv1->nv.co);
+  const float3 d1 = v_co - float3(bndv1.nv.co);
   const float3 d2 = v_co - float3(bndv2->nv.co);
   float3 no = math::cross(d1, d2);
   float l1;
   no = math::normalize_and_get_length(no, l1);
 
-  float3 no2 = math::cross(d1, float3(bndv1->profile.proj_dir));
+  float3 no2 = math::cross(d1, float3(bndv1.profile.proj_dir));
   float l2;
   no2 = math::normalize_and_get_length(no2, l2);
   float3 no3 = math::cross(d2, float3(bndv2->profile.proj_dir));
@@ -3643,14 +3651,14 @@ static void move_weld_profile_planes(BoundVert *bndv1, BoundVert *bndv2, const f
     const float dot1 = math::abs(math::dot(no, no2));
     const float dot2 = math::abs(math::dot(no, no3));
     if (math::abs(dot1 - 1.0f) > geom::BEVEL_EPSILON_D) {
-      bndv1->profile.plane_no = no;
+      bndv1.profile.plane_no = no;
     }
     if (math::abs(dot2 - 1.0f) > geom::BEVEL_EPSILON_D) {
       bndv2->profile.plane_no = no;
     }
   }
 
-  bndv1->profile.special_params = true;
+  bndv1.profile.special_params = true;
   bndv2->profile.special_params = true;
 }
 
@@ -3705,9 +3713,12 @@ static void calculate_profile_segments(const Profile &pro,
  * applying the superellipse (or custom profile) 2D-to-3D mapping and projection.
  * No-op when `params.segments == 1`.
  */
-static void calculate_profile(BevelState &state, BoundVert *bndv, bool reversed, bool /*miter*/)
+static void calculate_profile(const BevelState &state,
+                              BoundVert &bndv,
+                              bool reversed,
+                              bool /*miter*/)
 {
-  Profile &pro = bndv->profile;
+  Profile &pro = bndv.profile;
   const ProfileSpacing &pro_spacing = state.pro_spacing;
 
   if (state.params.segments <= 1) {
@@ -3766,30 +3777,30 @@ static void calculate_profile(BevelState &state, BoundVert *bndv, bool reversed,
  * When `nseg == params.segments`, indexes into `prof_co`;
  * otherwise uses the higher-resolution `prof_co_2` with sub-sampling.
  */
-static float3 get_profile_point(const BevelState &state, const Profile *pro, int i, int nseg)
+static float3 get_profile_point(const BevelState &state, const Profile &pro, int i, int nseg)
 {
   if (state.params.segments == 1) {
-    return (i == 0 ? pro->start : pro->end);
+    return (i == 0 ? pro.start : pro.end);
   }
   if (nseg == state.params.segments) {
-    BLI_assert(!pro->prof_co.is_empty());
-    return pro->prof_co[i];
+    BLI_assert(!pro.prof_co.is_empty());
+    return pro.prof_co[i];
   }
   BLI_assert(is_power_of_2_i(nseg) && nseg <= state.pro_spacing.seg_2);
   const int subsample_spacing = state.pro_spacing.seg_2 / nseg;
-  return pro->prof_co_2[i * subsample_spacing];
+  return pro.prof_co_2[i * subsample_spacing];
 }
 
 /**
  * Sets profile parameters for all #BoundVert entries of `vm` and computes
  * their profile coordinate arrays. This is the last step before vertex creation.
  */
-static void calculate_vm_profiles(BevelState &state, BevVert *bv, VMesh *vm)
+static void calculate_vm_profiles(const BevelState &state, const BevVert &bv, VMesh &vm)
 {
-  BoundVert *bndv = vm->boundstart;
+  BoundVert *bndv = vm.boundstart;
   do {
     if (!bndv->profile.special_params) {
-      set_profile_params(state, bv, bndv);
+      set_profile_params(state, bv, *bndv);
     }
     bool miter_profile = false;
     bool reverse_profile = false;
@@ -3799,8 +3810,8 @@ static void calculate_vm_profiles(BevelState &state, BevVert *bv, VMesh *vm)
       /* Don't bother reversing the profile if it's a miter profile. */
       reverse_profile = !bndv->is_profile_start && !miter_profile;
     }
-    calculate_profile(state, bndv, reverse_profile, miter_profile);
-  } while ((bndv = bndv->next) != vm->boundstart);
+    calculate_profile(state, *bndv, reverse_profile, miter_profile);
+  } while ((bndv = bndv->next) != vm.boundstart);
 }
 
 /** \} */
@@ -3833,10 +3844,10 @@ void BevelState::initialize_profile_data()
   }
 
   profile::set_profile_spacing(
-      this, &this->pro_spacing, !this->params.custom_profile_samples.is_empty());
+      *this, this->pro_spacing, !this->params.custom_profile_samples.is_empty());
 
   if (this->params.segments > 1) {
-    this->pro_spacing.fullness = profile::find_profile_fullness(this);
+    this->pro_spacing.fullness = profile::find_profile_fullness(*this);
   }
 }
 
@@ -3857,7 +3868,7 @@ void BevelState::uv_init()
 namespace construct {
 
 /* Forward declaration -- defined in the ADJ vmesh subdivision section below. */
-static VMesh adj_vmesh(BevelState &state, BevVert *bv);
+static VMesh adj_vmesh(const BevelState &state, BevVert &bv);
 
 /* -------------------------------------------------------------------- */
 /** \name Representative face / edge selection
@@ -3902,10 +3913,10 @@ static bool face_point_inside_test(const ExtendableMesh &emesh, const int f, con
  * Mirrors BMesh's #get_incident_edges.
  */
 static void get_incident_edges(
-    const ExtendableMesh &emesh, const int f, const int v_idx, int *r_e1, int *r_e2)
+    const ExtendableMesh &emesh, const int f, const int v_idx, int &r_e1, int &r_e2)
 {
-  *r_e1 = -1;
-  *r_e2 = -1;
+  r_e1 = -1;
+  r_e2 = -1;
   if (f < 0) {
     return;
   }
@@ -3915,11 +3926,11 @@ static void get_incident_edges(
   for (const int e : corner_edges.slice(faces[f])) {
     const int2 &ev = edges[e];
     if (ev[0] == v_idx || ev[1] == v_idx) {
-      if (*r_e1 < 0) {
-        *r_e1 = e;
+      if (r_e1 < 0) {
+        r_e1 = e;
       }
-      else if (*r_e2 < 0) {
-        *r_e2 = e;
+      else if (r_e2 < 0) {
+        r_e2 = e;
       }
     }
   }
@@ -3933,7 +3944,7 @@ static void get_incident_edges(
  * Mirrors BMesh's #find_face_internal_boundverts.
  */
 static int find_face_internal_boundverts(const ExtendableMesh &emesh,
-                                         const BevVert *bv,
+                                         const BevVert &bv,
                                          const int f,
                                          BoundVert *(r_internal[3]))
 {
@@ -3942,9 +3953,8 @@ static int find_face_internal_boundverts(const ExtendableMesh &emesh,
     return 0;
   }
   int n_internal = 0;
-  VMesh *vm = bv->vmesh.get();
-  BLI_assert(vm != nullptr);
-  BoundVert *v = vm->boundstart;
+  VMesh &vm = *bv.vmesh.get();
+  BoundVert *v = vm.boundstart;
   do {
     if (face_point_inside_test(emesh, f, float3(v->nv.co))) {
       r_internal[n_internal++] = v;
@@ -3952,7 +3962,7 @@ static int find_face_internal_boundverts(const ExtendableMesh &emesh,
         break;
       }
     }
-  } while ((v = v->next) != vm->boundstart);
+  } while ((v = v->next) != vm.boundstart);
   for (int i = n_internal; i < 3; i++) {
     r_internal[i] = nullptr;
   }
@@ -3965,17 +3975,16 @@ static int find_face_internal_boundverts(const ExtendableMesh &emesh,
  * BoundVerts that are already inside `f` are used as-is.
  * Mirrors BMesh's #projected_boundary_area.
  */
-static float projected_boundary_area(const BevelState &state, BevVert *bv, const int f)
+static float projected_boundary_area(const BevelState &state, BevVert &bv, const int f)
 {
   const ExtendableMesh &emesh = state.emesh;
-  VMesh *vm = bv->vmesh.get();
-  BLI_assert(vm != nullptr);
+  VMesh &vm = *bv.vmesh.get();
 
   const float3 no = emesh.src_face_normals[f];
   const float3x3 axis_mat = math::axis_dominant_to_m3(no);
 
   int e1 = -1, e2 = -1;
-  get_incident_edges(emesh, f, bv->v, &e1, &e2);
+  get_incident_edges(emesh, f, bv.v, e1, e2);
   BLI_assert(e1 >= 0 && e2 >= 0);
 
   BoundVert *unsnapped[3];
@@ -3989,9 +3998,9 @@ static float projected_boundary_area(const BevelState &state, BevVert *bv, const
   const float3 e2v1 = positions[ev2[0]];
   const float3 e2v2 = positions[ev2[1]];
 
-  const int count = vm->count;
+  const int count = vm.count;
   Array<float2, 16> proj_co(count);
-  BoundVert *v = vm->boundstart;
+  const BoundVert *v = vm.boundstart;
   int i = 0;
   do {
     const float3 co = v->nv.co;
@@ -4006,7 +4015,7 @@ static float projected_boundary_area(const BevelState &state, BevVert *bv, const
       proj_co[i] = float2(axis_mat * (d1_sq <= d2_sq ? snap1 : snap2));
     }
     ++i;
-  } while ((v = v->next) != vm->boundstart);
+  } while ((v = v->next) != vm.boundstart);
 
   return area_poly_v2(reinterpret_cast<const float (*)[2]>(proj_co.data()), count);
 }
@@ -4016,9 +4025,9 @@ static float projected_boundary_area(const BevelState &state, BevVert *bv, const
  * polygon would result in a degenerate (near-zero area) UV polygon.
  * Mirrors BMesh's #is_bad_uv_poly.
  */
-static bool is_bad_uv_poly(const BevelState &state, BevVert *bv, const int frep)
+static bool is_bad_uv_poly(const BevelState &state, BevVert &bv, const int frep)
 {
-  BLI_assert(bv->vmesh != nullptr);
+  BLI_assert(bv.vmesh != nullptr);
   const float area = projected_boundary_area(state, bv, frep);
   return area < 1e-4f; /* BEVEL_EPSILON_BIG */
 }
@@ -4129,48 +4138,48 @@ static int choose_rep_face(const BevelState &state, const Span<int> faces)
  * Face indices are original mesh indices; -1 means none.
  * If `r_fother` is non-null, a secondary candidate (or -1) is stored there.
  */
-static int boundvert_rep_face(const BoundVert *v, int *r_fother)
+static int boundvert_rep_face(const BoundVert &v, int *r_fother)
 {
   int frep;
   int frep2 = -1;
 
-  if (v->ebev) {
-    frep = v->ebev->fprev;
-    if (v->efirst->fprev != frep) {
-      frep2 = v->efirst->fprev;
+  if (v.ebev) {
+    frep = v.ebev->fprev;
+    if (v.efirst->fprev != frep) {
+      frep2 = v.efirst->fprev;
     }
   }
-  else if (v->efirst) {
-    frep = v->efirst->fprev;
+  else if (v.efirst) {
+    frep = v.efirst->fprev;
     if (frep >= 0) {
-      if (v->elast->fnext != frep) {
-        frep2 = v->elast->fnext;
+      if (v.elast->fnext != frep) {
+        frep2 = v.elast->fnext;
       }
-      else if (v->efirst->fnext != frep) {
-        frep2 = v->efirst->fnext;
+      else if (v.efirst->fnext != frep) {
+        frep2 = v.efirst->fnext;
       }
-      else if (v->elast->fprev != frep) {
-        frep2 = v->elast->fprev;
-      }
-    }
-    else if (v->efirst->fnext >= 0) {
-      frep = v->efirst->fnext;
-      if (v->elast->fnext != frep) {
-        frep2 = v->elast->fnext;
+      else if (v.elast->fprev != frep) {
+        frep2 = v.elast->fprev;
       }
     }
-    else if (v->elast->fprev >= 0) {
-      frep = v->elast->fprev;
+    else if (v.efirst->fnext >= 0) {
+      frep = v.efirst->fnext;
+      if (v.elast->fnext != frep) {
+        frep2 = v.elast->fnext;
+      }
+    }
+    else if (v.elast->fprev >= 0) {
+      frep = v.elast->fprev;
     }
   }
-  else if (v->prev->elast) {
-    frep = v->prev->elast->fnext;
-    if (v->next->efirst) {
+  else if (v.prev->elast) {
+    frep = v.prev->elast->fnext;
+    if (v.next->efirst) {
       if (frep >= 0) {
-        frep2 = v->next->efirst->fprev;
+        frep2 = v.next->efirst->fprev;
       }
       else {
-        frep = v->next->efirst->fprev;
+        frep = v.next->efirst->fprev;
       }
     }
   }
@@ -4292,17 +4301,17 @@ static void snap_edges_for_vmesh_vert(const int i,
  * duplicates, then calls #choose_rep_face on the shortlist.
  * Mirrors BMesh's #frep_for_center_poly.
  */
-static int frep_for_center_poly(const BevelState &state, const BevVert *bv)
+static int frep_for_center_poly(const BevelState &state, const BevVert &bv)
 {
-  const bool consider_all_faces = (bv->selcount == 1 || state.affect_vertices_odd);
+  const bool consider_all_faces = (bv.selcount == 1 || state.affect_vertices_odd);
 
   /* Collect candidates (at most edgecount, one per edge). */
-  Array<int> fchoices(bv->edgecount, -1);
+  Array<int> fchoices(bv.edgecount, -1);
   int fcount = 0;
   int any_f = -1;
 
-  for (int i = 0; i < bv->edgecount; i++) {
-    const EdgeHalf &e = bv->edges[i];
+  for (int i = 0; i < bv.edgecount; i++) {
+    const EdgeHalf &e = bv.edges[i];
     if (!e.is_bev && !consider_all_faces) {
       continue;
     }
@@ -4325,7 +4334,7 @@ static int frep_for_center_poly(const BevelState &state, const BevVert *bv)
     if (!already_there) {
       if (state.uv_layer_info.has_uv_maps) {
         /* Skip candidates that would produce a degenerate UV polygon. */
-        if (is_bad_uv_poly(state, const_cast<BevVert *>(bv), bmf)) {
+        if (is_bad_uv_poly(state, *const_cast<BevVert *>(&bv), bmf)) {
           continue;
         }
       }
@@ -4350,18 +4359,18 @@ static int frep_for_center_poly(const BevelState &state, const BevVert *bv)
  * arc (and intermediate arc verts for multi-segment bevels). Returns the new face index,
  * or -1 when degenerate (fewer than 3 verts).
  */
-static int bevel_build_poly(BevelState &state, BevVert *bv)
+static int bevel_build_poly(BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  const int ns = vm->seg;
+  VMesh &vm = *bv.vmesh.get();
+  const int ns = vm.seg;
 
   /* Gather per-boundvert data for UV snap: frep, its two incident edges, and unsnapped verts. */
   const ExtendableMesh &emesh = state.emesh;
   const int frep = frep_for_center_poly(state, bv);
   int frep_e1 = -1, frep_e2 = -1;
   BoundVert *frep_unsnapped[3] = {nullptr, nullptr, nullptr};
-  if (bv->any_seam && frep >= 0) {
-    get_incident_edges(emesh, frep, bv->v, &frep_e1, &frep_e2);
+  if (bv.any_seam && frep >= 0) {
+    get_incident_edges(emesh, frep, bv.v, frep_e1, frep_e2);
     find_face_internal_boundverts(emesh, bv, frep, frep_unsnapped);
   }
 
@@ -4369,13 +4378,13 @@ static int bevel_build_poly(BevelState &state, BevVert *bv)
   Vector<int, 32> corner_reps;
   Vector<int, 32> corner_snaps;
 
-  BoundVert *bndv = vm->boundstart;
+  const BoundVert *bndv = vm.boundstart;
   do {
     const int bndv_i = bndv->index;
     /* Lambda to append one corner's data. */
     auto append_corner = [&](int vert_idx) {
       verts.append(vert_idx);
-      if (frep >= 0 && bv->any_seam) {
+      if (frep >= 0 && bv.any_seam) {
         /* With a seam-adjacent frep: snap to the closer incident edge, unless this
          * boundvert is in frep_unsnapped (internal to the face). */
         corner_reps.append(frep);
@@ -4391,19 +4400,19 @@ static int bevel_build_poly(BevelState &state, BevVert *bv)
       }
       else {
         /* No seam: each boundvert uses its own rep face, no snapping. */
-        corner_reps.append(boundvert_rep_face(bndv, nullptr));
+        corner_reps.append(boundvert_rep_face(*bndv, nullptr));
         corner_snaps.append(-1);
       }
     };
     (void)bndv_i;
 
-    append_corner(geom::mesh_vert(vm, bndv_i, 0, 0)->v);
+    append_corner(geom::mesh_vert(&vm, bndv_i, 0, 0)->v);
     if (bndv->ebev && ns > 1) {
       for (int k = 1; k < ns; k++) {
         /* Profile-arc intermediate verts: use the same snap rules as the boundvert corner. */
-        const int pv = geom::mesh_vert(vm, bndv_i, 0, k)->v;
+        const int pv = geom::mesh_vert(&vm, bndv_i, 0, k)->v;
         verts.append(pv);
-        if (frep >= 0 && bv->any_seam) {
+        if (frep >= 0 && bv.any_seam) {
           corner_reps.append(frep);
           if (frep_e1 >= 0 && frep_e2 >= 0) {
             const float3 co = emesh.vert_position(pv);
@@ -4417,12 +4426,12 @@ static int bevel_build_poly(BevelState &state, BevVert *bv)
           }
         }
         else {
-          corner_reps.append(boundvert_rep_face(bndv, nullptr));
+          corner_reps.append(boundvert_rep_face(*bndv, nullptr));
           corner_snaps.append(-1);
         }
       }
     }
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 
   if (verts.size() < 3) {
     return -1;
@@ -4432,8 +4441,8 @@ static int bevel_build_poly(BevelState &state, BevVert *bv)
 #ifdef BEVEL_DEBUG
   {
     fmt::println("bevel_build_poly: bv->v={} any_seam={} frep={} ns={} n_verts={}",
-                 bv->v,
-                 bv->any_seam,
+                 bv.v,
+                 bv.any_seam,
                  frep,
                  ns,
                  int(verts.size()));
@@ -4451,19 +4460,19 @@ static int bevel_build_poly(BevelState &state, BevVert *bv)
  * (same as #bevel_build_poly) and then fanning triangles from the last ring vertex,
  * mirroring BMesh's approach of splitting from `BM_FACE_FIRST_LOOP(f)->prev->v`.
  */
-static void bevel_build_trifan(BevelState &state, BevVert *bv)
+static void bevel_build_trifan(BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  const int ns = vm->seg;
-  BLI_assert(ns == 1 || bv->selcount == 1);
+  VMesh &vm = *bv.vmesh.get();
+  const int ns = vm.seg;
+  BLI_assert(ns == 1 || bv.selcount == 1);
 
   /* Build the same per-corner data as bevel_build_poly. */
   const ExtendableMesh &emesh = state.emesh;
-  const int frep = (bv->any_seam) ? frep_for_center_poly(state, bv) : -1;
+  const int frep = (bv.any_seam) ? frep_for_center_poly(state, bv) : -1;
   int frep_e1 = -1, frep_e2 = -1;
   BoundVert *frep_unsnapped[3] = {nullptr, nullptr, nullptr};
-  if (bv->any_seam && frep >= 0) {
-    get_incident_edges(emesh, frep, bv->v, &frep_e1, &frep_e2);
+  if (bv.any_seam && frep >= 0) {
+    get_incident_edges(emesh, frep, bv.v, frep_e1, frep_e2);
     find_face_internal_boundverts(emesh, bv, frep, frep_unsnapped);
   }
 
@@ -4472,12 +4481,12 @@ static void bevel_build_trifan(BevelState &state, BevVert *bv)
   Vector<int, 32> ring_reps;
   Vector<int, 32> ring_snaps;
 
-  BoundVert *bndv = vm->boundstart;
+  const BoundVert *bndv = vm.boundstart;
   do {
     const int bndv_i = bndv->index;
     auto append_ring_corner = [&](int vert_idx) {
       ring.append(vert_idx);
-      if (frep >= 0 && bv->any_seam) {
+      if (frep >= 0 && bv.any_seam) {
         ring_reps.append(frep);
         const bool is_unsnapped = ELEM(
             bndv, frep_unsnapped[0], frep_unsnapped[1], frep_unsnapped[2]);
@@ -4490,19 +4499,19 @@ static void bevel_build_trifan(BevelState &state, BevVert *bv)
         }
       }
       else {
-        ring_reps.append(boundvert_rep_face(bndv, nullptr));
+        ring_reps.append(boundvert_rep_face(*bndv, nullptr));
         ring_snaps.append(-1);
       }
     };
-    append_ring_corner(geom::mesh_vert(vm, bndv_i, 0, 0)->v);
+    append_ring_corner(geom::mesh_vert(&vm, bndv_i, 0, 0)->v);
     if (bndv->ebev && ns > 1) {
       for (int k = 1; k < ns; k++) {
-        ring.append(geom::mesh_vert(vm, bndv_i, 0, k)->v);
-        ring_reps.append(frep >= 0 && bv->any_seam ? frep : boundvert_rep_face(bndv, nullptr));
+        ring.append(geom::mesh_vert(&vm, bndv_i, 0, k)->v);
+        ring_reps.append(frep >= 0 && bv.any_seam ? frep : boundvert_rep_face(*bndv, nullptr));
         ring_snaps.append(-1);
       }
     }
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 
   if (ring.size() < 3) {
     return;
@@ -4530,48 +4539,48 @@ static void bevel_build_trifan(BevelState &state, BevVert *bv)
  * M_NONE with two boundary verts and vertex bevel: places intermediate profile
  * verts and, if the original vertex had no adjacent faces, creates the connecting edges.
  */
-static void bevel_vert_two_edges(BevelState &state, BevVert *bv)
+static void bevel_vert_two_edges(BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  BLI_assert(vm->count == 2 && state.params.affect_type == BevelAffect::Vertices);
+  VMesh &vm = *bv.vmesh.get();
+  BLI_assert(vm.count == 2 && state.params.affect_type == BevelAffect::Vertices);
 
-  const int ns = vm->seg;
-  const int v1 = geom::mesh_vert(vm, 0, 0, 0)->v;
-  const int v2 = geom::mesh_vert(vm, 1, 0, 0)->v;
+  const int ns = vm.seg;
+  const int v1 = geom::mesh_vert(&vm, 0, 0, 0)->v;
+  const int v2 = geom::mesh_vert(&vm, 1, 0, 0)->v;
 
   if (ns > 1) {
     /* Set up a linear profile from v1 to v2 through the original vert. */
-    BoundVert *bndv0 = vm->boundstart;
-    Profile &pro = bndv0->profile;
+    BoundVert &bndv0 = *vm.boundstart;
+    Profile &pro = bndv0.profile;
     pro.super_r = state.pro_super_r;
-    pro.start = geom::mesh_vert(vm, 0, 0, 0)->co;
-    pro.end = geom::mesh_vert(vm, 1, 0, 0)->co;
-    pro.middle = state.emesh.src_positions[bv->v];
+    pro.start = geom::mesh_vert(&vm, 0, 0, 0)->co;
+    pro.end = geom::mesh_vert(&vm, 1, 0, 0)->co;
+    pro.middle = state.emesh.src_positions[bv.v];
     pro.plane_co = float3(0.0f);
     pro.plane_no = float3(0.0f);
     pro.proj_dir = float3(0.0f);
     profile::calculate_profile(state, bndv0, false, false);
 
     for (int k = 1; k < ns; k++) {
-      const float3 co = profile::get_profile_point(state, &pro, k, ns);
-      const int nv = state.emesh.vert_create(co, bv->v);
-      geom::mesh_vert(vm, 0, 0, k)->co = co;
-      geom::mesh_vert(vm, 0, 0, k)->v = nv;
+      const float3 co = profile::get_profile_point(state, pro, k, ns);
+      const int nv = state.emesh.vert_create(co, bv.v);
+      geom::mesh_vert(&vm, 0, 0, k)->co = co;
+      geom::mesh_vert(&vm, 0, 0, k)->v = nv;
     }
-    geom::mesh_vert(vm, 0, 0, ns)->co = geom::mesh_vert(vm, 1, 0, 0)->co;
-    geom::mesh_vert(vm, 0, 0, ns)->v = v2;
+    geom::mesh_vert(&vm, 0, 0, ns)->co = geom::mesh_vert(&vm, 1, 0, 0)->co;
+    geom::mesh_vert(&vm, 0, 0, ns)->v = v2;
 
     /* Mirror to the second BoundVert arc (reversed). */
     for (int k = 1; k < ns; k++) {
-      geom::mesh_vert(vm, 1, 0, ns - k)->co = geom::mesh_vert(vm, 0, 0, k)->co;
-      geom::mesh_vert(vm, 1, 0, ns - k)->v = geom::mesh_vert(vm, 0, 0, k)->v;
+      geom::mesh_vert(&vm, 1, 0, ns - k)->co = geom::mesh_vert(&vm, 0, 0, k)->co;
+      geom::mesh_vert(&vm, 1, 0, ns - k)->v = geom::mesh_vert(&vm, 0, 0, k)->v;
     }
   }
 
   /* Create edges between successive arc verts if the original vertex had no faces. */
   for (int k = 0; k < ns; k++) {
-    const int va = geom::mesh_vert(vm, 0, 0, k)->v;
-    const int vb = geom::mesh_vert(vm, 0, 0, k + 1)->v;
+    const int va = geom::mesh_vert(&vm, 0, 0, k)->v;
+    const int vb = geom::mesh_vert(&vm, 0, 0, k + 1)->v;
     if (va >= 0 && vb >= 0) {
       state.emesh.edge_create(va, vb);
     }
@@ -4586,11 +4595,11 @@ static void bevel_vert_two_edges(BevelState &state, BevVert *bv)
  * Each face receives a representative original face example chosen by the same
  * lexicographic tie-breaking rule as BMesh's #bevel_build_rings.
  */
-static void bevel_build_rings(BevelState &state, BevVert *bv)
+static void bevel_build_rings(BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  const int n_bndv = vm->count;
-  const int ns = vm->seg;
+  VMesh &vm = *bv.vmesh.get();
+  const int n_bndv = vm.count;
+  const int ns = vm.seg;
   const int ns2 = ns / 2;
   const int odd = ns % 2;
   BLI_assert(n_bndv >= 3 && ns > 1);
@@ -4598,10 +4607,10 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
   /* Compute the representative face for each BoundVert sector. */
   Array<int> bndv_rep_faces(n_bndv, -1);
   {
-    BoundVert *bv_iter = vm->boundstart;
+    const BoundVert *bv_iter = vm.boundstart;
     do {
-      bndv_rep_faces[bv_iter->index] = boundvert_rep_face(bv_iter, nullptr);
-    } while ((bv_iter = bv_iter->next) != vm->boundstart);
+      bndv_rep_faces[bv_iter->index] = boundvert_rep_face(*bv_iter, nullptr);
+    } while ((bv_iter = bv_iter->next) != vm.boundstart);
   }
 
   /* For odd segment counts, pre-compute which rep wins the center-line tie-break
@@ -4621,7 +4630,7 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
     }
   }
 
-  BoundVert *bndv = vm->boundstart;
+  const BoundVert *bndv = vm.boundstart;
   do {
     const int i = bndv->index;
     const int inext = bndv->next->index;
@@ -4648,10 +4657,10 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
     for (int j = 0; j < ns2; j++) {
       for (int k = 0; k < ns2 + odd; k++) {
         /* Quad with lower-left corner at (i, j, k). */
-        const int va = geom::mesh_vert(vm, i, j, k)->v;
-        const int vb = geom::mesh_vert(vm, i, j, k + 1)->v;
-        const int vc = geom::mesh_vert(vm, i, j + 1, k + 1)->v;
-        const int vd = geom::mesh_vert(vm, i, j + 1, k)->v;
+        const int va = geom::mesh_vert(&vm, i, j, k)->v;
+        const int vb = geom::mesh_vert(&vm, i, j, k + 1)->v;
+        const int vc = geom::mesh_vert(&vm, i, j + 1, k + 1)->v;
+        const int vd = geom::mesh_vert(&vm, i, j + 1, k)->v;
         if (va < 0 || vb < 0 || vc < 0 || vd < 0) {
           continue;
         }
@@ -4745,7 +4754,7 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
     (void)inext;
     (void)iprev;
     (void)fc;
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 
   /* Center ngon for odd segment count. */
   if (odd) {
@@ -4757,24 +4766,24 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
      * quad loop above. For vertex bevel, fall back to build_center_ngon style logic. */
     if (state.params.affect_type != BevelAffect::Vertices) {
       /* center_vert_snap_edge and center_face_interp were accumulated per bndv. */
-      const bool have_seam = bv->any_seam;
+      const bool have_seam = bv.any_seam;
       const int cfrep = center_frep;
-      bndv = vm->boundstart;
+      bndv = vm.boundstart;
       do {
         const int ci = bndv->index;
-        center_verts_vec.append(geom::mesh_vert(vm, ci, ns2, ns2)->v);
+        center_verts_vec.append(geom::mesh_vert(&vm, ci, ns2, ns2)->v);
         center_reps_vec.append(have_seam ? cfrep : bndv_rep_faces[ci]);
         center_snaps_vec.append(center_snap_edges[ci]);
-      } while ((bndv = bndv->next) != vm->boundstart);
+      } while ((bndv = bndv->next) != vm.boundstart);
     }
     else {
       /* Vertex bevel center poly: same as build_center_ngon. */
-      bndv = vm->boundstart;
+      bndv = vm.boundstart;
       do {
-        center_verts_vec.append(geom::mesh_vert(vm, bndv->index, ns2, ns2)->v);
+        center_verts_vec.append(geom::mesh_vert(&vm, bndv->index, ns2, ns2)->v);
         center_reps_vec.append(-1);
         center_snaps_vec.append(-1);
-      } while ((bndv = bndv->next) != vm->boundstart);
+      } while ((bndv = bndv->next) != vm.boundstart);
     }
 
     if (center_verts_vec.size() >= 3) {
@@ -4785,12 +4794,12 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
   }
 
   /* Tag the vmesh center-column edges as #NewEdgeKind::MidEdge. */
-  bndv = vm->boundstart;
+  bndv = vm.boundstart;
   do {
     const int i = bndv->index;
     for (int j = 0; j < ns2; j++) {
-      const int va = geom::mesh_vert(vm, i, j, ns2)->v;
-      const int vb = geom::mesh_vert(vm, i, j + 1, ns2)->v;
+      const int va = geom::mesh_vert(&vm, i, j, ns2)->v;
+      const int vb = geom::mesh_vert(&vm, i, j + 1, ns2)->v;
       if (va >= 0 && vb >= 0) {
         const int mid_edge = state.emesh.find_edge(va, vb);
         if (mid_edge >= 0) {
@@ -4798,7 +4807,7 @@ static void bevel_build_rings(BevelState &state, BevVert *bv)
         }
       }
     }
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 }
 
 /** \} */
@@ -4867,8 +4876,8 @@ static int bev_rebuild_polygon(BevelState &state, const int f_idx)
     if (bv && bv->vmesh) {
       /* This corner's vertex is a beveled vertex.
        * Replace it with the arc of new boundary ring vertices. */
-      EdgeHalf *e = find_edge_half_for_edge(bv, e_idx);
-      EdgeHalf *eprev = find_edge_half_for_edge(bv, e_prev_idx);
+      EdgeHalf *e = find_edge_half_for_edge(*bv, e_idx);
+      EdgeHalf *eprev = find_edge_half_for_edge(*bv, e_prev_idx);
       BLI_assert(e && eprev);
 
       /* The original beveled edge used as the example for arc segments,
@@ -4894,7 +4903,7 @@ static int bev_rebuild_polygon(BevelState &state, const int f_idx)
         go_ccw = count_ccw_edges_between(eprev, e) < count_ccw_edges_between(e, eprev);
       }
 
-      VMesh *vm = bv->vmesh.get();
+      VMesh &vm = *bv->vmesh.get();
       BoundVert *vstart;
       BoundVert *vend;
       if (go_ccw) {
@@ -4909,16 +4918,16 @@ static int bev_rebuild_polygon(BevelState &state, const int f_idx)
       BLI_assert(vstart && vend);
 
       /* Emit the starting corner vertex. */
-      vv.append(geom::mesh_vert(vm, vstart->index, 0, 0)->v);
+      vv.append(geom::mesh_vert(&vm, vstart->index, 0, 0)->v);
       orig_v.append(bv->v);
       orig_e.append(bme);
 
-      BoundVert *v = vstart;
+      const BoundVert *v = vstart;
       while (v != vend) {
         if (go_ccw) {
           const int i = v->index;
-          for (int k = 1; k <= vm->seg; k++) {
-            const int nv = geom::mesh_vert(vm, i, 0, k)->v;
+          for (int k = 1; k <= vm.seg; k++) {
+            const int nv = geom::mesh_vert(&vm, i, 0, k)->v;
             if (nv >= 0) {
               vv.append(nv);
               orig_v.append(bv->v);
@@ -4929,8 +4938,8 @@ static int bev_rebuild_polygon(BevelState &state, const int f_idx)
         }
         else {
           const int i = v->prev->index;
-          for (int k = vm->seg - 1; k >= 0; k--) {
-            const int nv = geom::mesh_vert(vm, i, 0, k)->v;
+          for (int k = vm.seg - 1; k >= 0; k--) {
+            const int nv = geom::mesh_vert(&vm, i, 0, k)->v;
             if (nv >= 0) {
               vv.append(nv);
               orig_v.append(bv->v);
@@ -5098,11 +5107,11 @@ static void bevel_rebuild_existing_polygons(BevelState &state,
  * Returns the #EdgeHalf in `bv` whose beveled edge index equals `edge_index`,
  * or `nullptr` if not found.
  */
-static EdgeHalf *find_edge_half_for_edge(BevVert *bv, const int edge_index)
+static EdgeHalf *find_edge_half_for_edge(BevVert &bv, const int edge_index)
 {
-  for (int i = 0; i < bv->edgecount; i++) {
-    if (bv->edges[i].e == edge_index) {
-      return &bv->edges[i];
+  for (int i = 0; i < bv.edgecount; i++) {
+    if (bv.edges[i].e == edge_index) {
+      return &bv.edges[i];
     }
   }
   return nullptr;
@@ -5112,11 +5121,11 @@ static EdgeHalf *find_edge_half_for_edge(BevVert *bv, const int edge_index)
  * Returns true when `bv` is a "weld cross": 4 edges, 2 beveled, opposite each other.
  * Matches BMesh's #bevvert_is_weld_cross.
  */
-static bool bevvert_is_weld_cross(const BevVert *bv)
+static bool bevvert_is_weld_cross(const BevVert &bv)
 {
-  return (bv->edgecount == 4 && bv->selcount == 2 &&
-          ((bv->edges[0].is_bev && bv->edges[2].is_bev) ||
-           (bv->edges[1].is_bev && bv->edges[3].is_bev)));
+  return (
+      bv.edgecount == 4 && bv.selcount == 2 &&
+      ((bv.edges[0].is_bev && bv.edges[2].is_bev) || (bv.edges[1].is_bev && bv.edges[3].is_bev)));
 }
 
 /**
@@ -5155,8 +5164,8 @@ static void bevel_build_edge_polygons(BevelState &state, const int edge_index)
     return;
   }
 
-  EdgeHalf *e1 = find_edge_half_for_edge(bv1, edge_index);
-  EdgeHalf *e2 = find_edge_half_for_edge(bv2, edge_index);
+  EdgeHalf *e1 = find_edge_half_for_edge(*bv1, edge_index);
+  EdgeHalf *e2 = find_edge_half_for_edge(*bv2, edge_index);
   if (!e1 || !e2) {
     return;
   }
@@ -5350,7 +5359,7 @@ static void bevel_build_edge_polygons(BevelState &state, const int edge_index)
    * find the adjacent non-beveled edges (bme_prev, bme_next).  If their seam status
    * disagrees, clear seam on all arc edges.  Then set the example for each arc edge
    * to bme_prev so that other attributes (bevel weight, sharp, etc.) propagate. */
-  auto weld_cross_attrs_copy = [&](BevVert *bv, VMesh *vm, int vmindex, EdgeHalf *e) {
+  auto weld_cross_attrs_copy = [&](const BevVert *bv, VMesh *vm, int vmindex, const EdgeHalf *e) {
     int e_prev = -1;
     int e_next = -1;
     for (int i = 0; i < 4; i++) {
@@ -5385,10 +5394,10 @@ static void bevel_build_edge_polygons(BevelState &state, const int edge_index)
     }
   };
 
-  if (bevvert_is_weld_cross(bv1)) {
+  if (bevvert_is_weld_cross(*bv1)) {
     weld_cross_attrs_copy(bv1, vm1, i1, e1);
   }
-  if (bevvert_is_weld_cross(bv2)) {
+  if (bevvert_is_weld_cross(*bv2)) {
     weld_cross_attrs_copy(bv2, vm2, i2, e2);
   }
 }
@@ -5399,37 +5408,37 @@ static void bevel_build_edge_polygons(BevelState &state, const int edge_index)
 /** \name VMesh building
  * \{ */
 
-static BoundVert *pipe_test(const BevelState &state, BevVert *bv);
-static VMesh pipe_adj_vmesh(BevelState &state, BevVert *bv, BoundVert *vpipe);
-static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv);
+static BoundVert *pipe_test(const BevelState &state, BevVert &bv);
+static VMesh pipe_adj_vmesh(const BevelState &state, BevVert &bv, const BoundVert &vpipe);
+static VMesh square_out_adj_vmesh(const BevelState &state, BevVert &bv);
 
 /**
  * Main vmesh builder for a single beveled vertex.
  * Allocates the #NewVert grid, creates boundary vertices in #ExtendableMesh,
  * computes profile coordinates, then dispatches to the appropriate per-kind builder.
  */
-static void build_vmesh(BevelState &state, BevVert *bv)
+static void build_vmesh(BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  const int n = vm->count;
-  const int ns = vm->seg;
+  VMesh &vm = *bv.vmesh.get();
+  const int n = vm.count;
+  const int ns = vm.seg;
   const int ns2 = ns / 2;
 
   /* Allocate the grid. */
-  vm->mesh = Array<NewVert>(n * (ns2 + 1) * (ns + 1), NewVert{-1, float3(0.0f)});
+  vm.mesh = Array<NewVert>(n * (ns2 + 1) * (ns + 1), NewVert{-1, float3(0.0f)});
 
   /* Detect the weld case: exactly two beveled edges welding together. */
-  const bool weld = (bv->selcount == 2) && (vm->count == 2);
+  const bool weld = (bv.selcount == 2) && (vm.count == 2);
   BoundVert *weld1 = nullptr;
   BoundVert *weld2 = nullptr;
 
   /* Create mesh vertices for each BoundVert's (i, 0, 0) position. */
-  BoundVert *bndv = vm->boundstart;
+  BoundVert *bndv = vm.boundstart;
   do {
     const int i = bndv->index;
-    geom::mesh_vert(vm, i, 0, 0)->co = bndv->nv.co;
-    geom::mesh_vert(vm, i, 0, 0)->v = state.emesh.vert_create(float3(bndv->nv.co), bv->v);
-    bndv->nv.v = geom::mesh_vert(vm, i, 0, 0)->v;
+    geom::mesh_vert(&vm, i, 0, 0)->co = bndv->nv.co;
+    geom::mesh_vert(&vm, i, 0, 0)->v = state.emesh.vert_create(float3(bndv->nv.co), bv.v);
+    bndv->nv.v = geom::mesh_vert(&vm, i, 0, 0)->v;
 
     if (weld && bndv->ebev) {
       if (!weld1) {
@@ -5439,52 +5448,52 @@ static void build_vmesh(BevelState &state, BevVert *bv)
         weld2 = bndv;
       }
     }
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 
   /* For the weld case, set profile parameters and move the profile planes before
    * calculate_vm_profiles runs (which skips BoundVerts with special_params == true).
    * Mirrors BMesh's build_vmesh (BMesh lines 6484-6486). */
   if (weld && weld1 && weld2) {
-    profile::set_profile_params(state, bv, weld1);
-    profile::set_profile_params(state, bv, weld2);
-    profile::move_weld_profile_planes(weld1, weld2, state.emesh.src_positions[bv->v]);
+    profile::set_profile_params(state, bv, *weld1);
+    profile::set_profile_params(state, bv, *weld2);
+    profile::move_weld_profile_planes(*weld1, weld2, state.emesh.src_positions[bv.v]);
   }
 
   /* Calculate profiles for non-ADJ kinds; ADJ computes its own via adj_vmesh. */
   profile::calculate_vm_profiles(state, bv, vm);
 
   /* Fill boundary arc verts (j=0, k=1..ns-1) for non-ADJ. */
-  bndv = vm->boundstart;
+  bndv = vm.boundstart;
   do {
     const int i = bndv->index;
     /* Last arc vert shares with the next BoundVert's first. */
-    geom::mesh_vert(vm, i, 0, ns)->co = bndv->next->nv.co;
-    geom::mesh_vert(vm, i, 0, ns)->v = bndv->next->nv.v;
+    geom::mesh_vert(&vm, i, 0, ns)->co = bndv->next->nv.co;
+    geom::mesh_vert(&vm, i, 0, ns)->v = bndv->next->nv.v;
 
-    if (vm->mesh_kind != MeshKind::Adj) {
+    if (vm.mesh_kind != MeshKind::Adj) {
       for (int k = 1; k < ns; k++) {
         if (bndv->ebev) {
-          const float3 co = profile::get_profile_point(state, &bndv->profile, k, ns);
-          geom::mesh_vert(vm, i, 0, k)->co = co;
+          const float3 co = profile::get_profile_point(state, bndv->profile, k, ns);
+          geom::mesh_vert(&vm, i, 0, k)->co = co;
           if (!weld) {
-            geom::mesh_vert(vm, i, 0, k)->v = state.emesh.vert_create(co, bv->v);
+            geom::mesh_vert(&vm, i, 0, k)->v = state.emesh.vert_create(co, bv.v);
           }
         }
         else if (n == 2 && !bndv->ebev) {
           /* Non-beveled side of a weld: mirror from the other BoundVert. */
-          geom::mesh_vert(vm, i, 0, k)->co = geom::mesh_vert(vm, 1 - i, 0, ns - k)->co;
-          geom::mesh_vert(vm, i, 0, k)->v = geom::mesh_vert(vm, 1 - i, 0, ns - k)->v;
+          geom::mesh_vert(&vm, i, 0, k)->co = geom::mesh_vert(&vm, 1 - i, 0, ns - k)->co;
+          geom::mesh_vert(&vm, i, 0, k)->v = geom::mesh_vert(&vm, 1 - i, 0, ns - k)->v;
         }
       }
     }
-  } while ((bndv = bndv->next) != vm->boundstart);
+  } while ((bndv = bndv->next) != vm.boundstart);
 
   /* Weld case: build a blended profile between the two weld BoundVerts. */
   if (weld) {
-    vm->mesh_kind = MeshKind::None;
+    vm.mesh_kind = MeshKind::None;
     for (int k = 1; k < ns; k++) {
-      const float3 &v_w1 = geom::mesh_vert(vm, weld1->index, 0, k)->co;
-      const float3 &v_w2 = geom::mesh_vert(vm, weld2->index, 0, ns - k)->co;
+      const float3 &v_w1 = geom::mesh_vert(&vm, weld1->index, 0, k)->co;
+      const float3 &v_w2 = geom::mesh_vert(&vm, weld2->index, 0, ns - k)->co;
       float3 co;
       /* TODO: handle BEVEL_PROFILE_CUSTOM weld blending. */
       if (weld1->profile.super_r == profile::PRO_LINE_R &&
@@ -5500,18 +5509,19 @@ static void build_vmesh(BevelState &state, BevVert *bv)
       else {
         co = (v_w1 + v_w2) * 0.5f;
       }
-      const int nv = state.emesh.vert_create(co, bv->v);
-      geom::mesh_vert(vm, weld1->index, 0, k)->co = co;
-      geom::mesh_vert(vm, weld1->index, 0, k)->v = nv;
+      const int nv = state.emesh.vert_create(co, bv.v);
+      geom::mesh_vert(&vm, weld1->index, 0, k)->co = co;
+      geom::mesh_vert(&vm, weld1->index, 0, k)->v = nv;
     }
     for (int k = 1; k < ns; k++) {
-      geom::mesh_vert(vm, weld2->index, 0, ns - k)->co =
-          geom::mesh_vert(vm, weld1->index, 0, k)->co;
-      geom::mesh_vert(vm, weld2->index, 0, ns - k)->v = geom::mesh_vert(vm, weld1->index, 0, k)->v;
+      geom::mesh_vert(&vm, weld2->index, 0, ns - k)->co =
+          geom::mesh_vert(&vm, weld1->index, 0, k)->co;
+      geom::mesh_vert(&vm, weld2->index, 0, ns - k)->v =
+          geom::mesh_vert(&vm, weld1->index, 0, k)->v;
     }
   }
 
-  switch (vm->mesh_kind) {
+  switch (vm.mesh_kind) {
     case MeshKind::None:
       if (n == 2 && state.params.affect_type == BevelAffect::Vertices) {
         bevel_vert_two_edges(state, bv);
@@ -5526,14 +5536,14 @@ static void build_vmesh(BevelState &state, BevVert *bv)
     case MeshKind::Adj: {
       /* Compute the ADJ interior coordinates via cubic subdivision. */
       VMesh vm_adj;
-      BoundVert *vpipe = pipe_test(state, bv);
-      if (state.pro_super_r == profile::PRO_SQUARE_R && bv->selcount >= 3 && (ns % 2 == 0) &&
+      const BoundVert *vpipe = pipe_test(state, bv);
+      if (state.pro_super_r == profile::PRO_SQUARE_R && bv.selcount >= 3 && (ns % 2 == 0) &&
           state.params.custom_profile_samples.is_empty())
       {
         vm_adj = square_out_adj_vmesh(state, bv);
       }
       else if (vpipe) {
-        vm_adj = pipe_adj_vmesh(state, bv, vpipe);
+        vm_adj = pipe_adj_vmesh(state, bv, *vpipe);
       }
       else {
         vm_adj = adj_vmesh(state, bv);
@@ -5549,9 +5559,9 @@ static void build_vmesh(BevelState &state, BevVert *bv)
               continue;
             }
             const float3 co = geom::mesh_vert(&vm_adj, i, j, k)->co;
-            const int nv = state.emesh.vert_create(co, bv->v);
-            geom::mesh_vert(vm, i, j, k)->co = co;
-            geom::mesh_vert(vm, i, j, k)->v = nv;
+            const int nv = state.emesh.vert_create(co, bv.v);
+            geom::mesh_vert(&vm, i, j, k)->co = co;
+            geom::mesh_vert(&vm, i, j, k)->v = nv;
           }
         }
       }
@@ -5626,14 +5636,14 @@ static VMesh new_adj_vmesh(int count, int seg, BoundVert *bounds)
 }
 
 /* Fills frac[0..ns] with cumulative arc-length fractions along ring 0 of vmesh row i. */
-static void fill_vmesh_fracs(VMesh *vm, MutableSpan<float> frac, int i)
+static void fill_vmesh_fracs(VMesh &vm, MutableSpan<float> frac, int i)
 {
-  const int ns = vm->seg;
+  const int ns = vm.seg;
   frac[0] = 0.0f;
   float total = 0.0f;
   for (int k = 0; k < ns; k++) {
-    total += math::distance(geom::mesh_vert(vm, i, 0, k)->co,
-                            geom::mesh_vert(vm, i, 0, k + 1)->co);
+    total += math::distance(geom::mesh_vert(&vm, i, 0, k)->co,
+                            geom::mesh_vert(&vm, i, 0, k + 1)->co);
     frac[k + 1] = total;
   }
   if (total > 0.0f) {
@@ -5648,15 +5658,15 @@ static void fill_vmesh_fracs(VMesh *vm, MutableSpan<float> frac, int i)
 
 /* Fills frac[0..ns] with cumulative arc-length fractions along bndv's profile. */
 static void fill_profile_fracs(const BevelState &state,
-                               const BoundVert *bndv,
+                               const BoundVert &bndv,
                                MutableSpan<float> frac,
                                const int ns)
 {
   frac[0] = 0.0f;
   float total = 0.0f;
-  float3 co = bndv->nv.co;
+  float3 co = bndv.nv.co;
   for (int k = 0; k < ns; k++) {
-    const float3 nextco = profile::get_profile_point(state, &bndv->profile, k + 1, ns);
+    const float3 nextco = profile::get_profile_point(state, bndv.profile, k + 1, ns);
     total += math::distance(co, nextco);
     frac[k + 1] = total;
     co = nextco;
@@ -5672,20 +5682,20 @@ static void fill_profile_fracs(const BevelState &state,
 }
 
 /* Returns index i such that frac[i] <= f <= frac[i+1], and sets r_rest to the remainder. */
-static int interp_range(const Span<float> frac, const int n, const float f, float *r_rest)
+static int interp_range(const Span<float> frac, const int n, const float f, float &r_rest)
 {
   for (int i = 0; i < n; i++) {
     if (f <= frac[i + 1]) {
       float rest = f - frac[i];
-      *r_rest = (rest == 0.0f) ? 0.0f : rest / (frac[i + 1] - frac[i]);
-      if (i == n - 1 && *r_rest == 1.0f) {
+      r_rest = (rest == 0.0f) ? 0.0f : rest / (frac[i + 1] - frac[i]);
+      if (i == n - 1 && r_rest == 1.0f) {
         i = n;
-        *r_rest = 0.0f;
+        r_rest = 0.0f;
       }
       return i;
     }
   }
-  *r_rest = 0.0f;
+  r_rest = 0.0f;
   return n;
 }
 
@@ -5703,18 +5713,18 @@ static VMesh interp_vmesh(const BevelState &state, VMesh &vm_in, int nseg)
   Array<float, 8> new_frac(nseg + 1);
   Array<float, 8> prev_new_frac(nseg + 1);
 
-  fill_vmesh_fracs(&vm_in, prev_frac, n_bndv - 1);
-  BoundVert *bndv = vm_in.boundstart;
-  fill_profile_fracs(state, bndv->prev, prev_new_frac, nseg);
+  fill_vmesh_fracs(vm_in, prev_frac, n_bndv - 1);
+  const BoundVert *bndv = vm_in.boundstart;
+  fill_profile_fracs(state, *bndv->prev, prev_new_frac, nseg);
 
   for (int i = 0; i < n_bndv; i++) {
-    fill_vmesh_fracs(&vm_in, frac, i);
-    fill_profile_fracs(state, bndv, new_frac, nseg);
+    fill_vmesh_fracs(vm_in, frac, i);
+    fill_profile_fracs(state, *bndv, new_frac, nseg);
     for (int j = 0; j <= nseg2 - 1 + odd; j++) {
       for (int k = 0; k <= nseg2; k++) {
         float restk, restkprev;
-        int k_in = interp_range(frac, ns_in, new_frac[k], &restk);
-        int k_in_prev = interp_range(prev_frac, ns_in, prev_new_frac[nseg - j], &restkprev);
+        int k_in = interp_range(frac, ns_in, new_frac[k], restk);
+        int k_in_prev = interp_range(prev_frac, ns_in, prev_new_frac[nseg - j], restkprev);
         int j_in = ns_in - k_in_prev;
         float restj = -restkprev;
         if (restj > -geom::BEVEL_EPSILON_D) {
@@ -5726,16 +5736,16 @@ static VMesh interp_vmesh(const BevelState &state, VMesh &vm_in, int nseg)
         }
         float3 co;
         if (restj < geom::BEVEL_EPSILON_D && restk < geom::BEVEL_EPSILON_D) {
-          co = geom::mesh_vert_canon(&vm_in, i, j_in, k_in)->co;
+          co = geom::mesh_vert_canon(vm_in, i, j_in, k_in).co;
         }
         else {
           const int j0inc = (restj < geom::BEVEL_EPSILON_D || j_in == ns_in) ? 0 : 1;
           const int k0inc = (restk < geom::BEVEL_EPSILON_D || k_in == ns_in) ? 0 : 1;
           float3 quad[4];
-          quad[0] = geom::mesh_vert_canon(&vm_in, i, j_in, k_in)->co;
-          quad[1] = geom::mesh_vert_canon(&vm_in, i, j_in, k_in + k0inc)->co;
-          quad[2] = geom::mesh_vert_canon(&vm_in, i, j_in + j0inc, k_in + k0inc)->co;
-          quad[3] = geom::mesh_vert_canon(&vm_in, i, j_in + j0inc, k_in)->co;
+          quad[0] = geom::mesh_vert_canon(vm_in, i, j_in, k_in).co;
+          quad[1] = geom::mesh_vert_canon(vm_in, i, j_in, k_in + k0inc).co;
+          quad[2] = geom::mesh_vert_canon(vm_in, i, j_in + j0inc, k_in + k0inc).co;
+          quad[3] = geom::mesh_vert_canon(vm_in, i, j_in + j0inc, k_in).co;
           interp_bilinear_quad_v3(reinterpret_cast<float (*)[3]>(quad), restk, restj, co);
         }
         geom::mesh_vert(&vm_out, i, j, k)->co = co;
@@ -5746,9 +5756,9 @@ static VMesh interp_vmesh(const BevelState &state, VMesh &vm_in, int nseg)
     prev_new_frac = new_frac;
   }
   if (!odd) {
-    geom::mesh_vert(&vm_out, 0, nseg2, nseg2)->co = geom::vmesh_center(&vm_in);
+    geom::mesh_vert(&vm_out, 0, nseg2, nseg2)->co = geom::vmesh_center(vm_in);
   }
-  geom::vmesh_copy_equiv_verts(&vm_out);
+  geom::vmesh_copy_equiv_verts(vm_out);
   return vm_out;
 }
 
@@ -5777,26 +5787,26 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
         acc += co * -2.0f;
         co += acc * (-1.0f / 6.0f);
       }
-      geom::mesh_vert_canon(&vm_out, i, 0, 2 * k)->co = co;
+      geom::mesh_vert_canon(vm_out, i, 0, 2 * k).co = co;
     }
   }
 
   /* Adjust odd boundary vertices from profile. */
-  BoundVert *bndv = vm_out.boundstart;
+  const BoundVert *bndv = vm_out.boundstart;
   for (int i = 0; i < n_boundary; i++) {
     for (int k = 1; k < ns_out; k += 2) {
-      float3 co = profile::get_profile_point(state, &bndv->profile, k, ns_out);
+      float3 co = profile::get_profile_point(state, bndv->profile, k, ns_out);
       if (state.params.custom_profile_samples.is_empty()) {
-        float3 acc = geom::mesh_vert_canon(&vm_out, i, 0, k - 1)->co +
-                     geom::mesh_vert_canon(&vm_out, i, 0, k + 1)->co;
+        float3 acc = geom::mesh_vert_canon(vm_out, i, 0, k - 1).co +
+                     geom::mesh_vert_canon(vm_out, i, 0, k + 1).co;
         acc += co * -2.0f;
         co += acc * (-1.0f / 6.0f);
       }
-      geom::mesh_vert_canon(&vm_out, i, 0, k)->co = co;
+      geom::mesh_vert_canon(vm_out, i, 0, k).co = co;
     }
     bndv = bndv->next;
   }
-  geom::vmesh_copy_equiv_verts(&vm_out);
+  geom::vmesh_copy_equiv_verts(vm_out);
 
   /* Copy adjusted boundary back into vm_in. */
   for (int i = 0; i < n_boundary; i++) {
@@ -5804,17 +5814,17 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
       geom::mesh_vert(&vm_in, i, 0, k)->co = geom::mesh_vert(&vm_out, i, 0, 2 * k)->co;
     }
   }
-  geom::vmesh_copy_equiv_verts(&vm_in);
+  geom::vmesh_copy_equiv_verts(vm_in);
 
   /* New face vertices. */
   for (int i = 0; i < n_boundary; i++) {
     for (int j = 0; j < ns_in2; j++) {
       for (int k = 0; k < ns_in2; k++) {
         geom::mesh_vert(&vm_out, i, 2 * j + 1, 2 * k + 1)->co = geom::avg4(
-            geom::mesh_vert(&vm_in, i, j, k),
-            geom::mesh_vert(&vm_in, i, j, k + 1),
-            geom::mesh_vert(&vm_in, i, j + 1, k),
-            geom::mesh_vert(&vm_in, i, j + 1, k + 1));
+            *geom::mesh_vert(&vm_in, i, j, k),
+            *geom::mesh_vert(&vm_in, i, j, k + 1),
+            *geom::mesh_vert(&vm_in, i, j + 1, k),
+            *geom::mesh_vert(&vm_in, i, j + 1, k + 1));
       }
     }
   }
@@ -5824,10 +5834,10 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
     for (int j = 0; j < ns_in2; j++) {
       for (int k = 1; k <= ns_in2; k++) {
         geom::mesh_vert(&vm_out, i, 2 * j + 1, 2 * k)->co = geom::avg4(
-            geom::mesh_vert(&vm_in, i, j, k),
-            geom::mesh_vert(&vm_in, i, j + 1, k),
-            geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k - 1),
-            geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k + 1));
+            *geom::mesh_vert(&vm_in, i, j, k),
+            *geom::mesh_vert(&vm_in, i, j + 1, k),
+            geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k - 1),
+            geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k + 1));
       }
     }
   }
@@ -5837,10 +5847,10 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
     for (int j = 1; j < ns_in2; j++) {
       for (int k = 0; k < ns_in2; k++) {
         geom::mesh_vert(&vm_out, i, 2 * j, 2 * k + 1)->co = geom::avg4(
-            geom::mesh_vert(&vm_in, i, j, k),
-            geom::mesh_vert(&vm_in, i, j, k + 1),
-            geom::mesh_vert_canon(&vm_out, i, 2 * j - 1, 2 * k + 1),
-            geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k + 1));
+            *geom::mesh_vert(&vm_in, i, j, k),
+            *geom::mesh_vert(&vm_in, i, j, k + 1),
+            geom::mesh_vert_canon(vm_out, i, 2 * j - 1, 2 * k + 1),
+            geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k + 1));
       }
     }
   }
@@ -5851,14 +5861,14 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
   for (int i = 0; i < n_boundary; i++) {
     for (int j = 1; j < ns_in2; j++) {
       for (int k = 1; k <= ns_in2; k++) {
-        const float3 co1 = geom::avg4(geom::mesh_vert_canon(&vm_out, i, 2 * j, 2 * k - 1),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j, 2 * k + 1),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j - 1, 2 * k),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k));
-        const float3 co2 = geom::avg4(geom::mesh_vert_canon(&vm_out, i, 2 * j - 1, 2 * k - 1),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k - 1),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j - 1, 2 * k + 1),
-                                      geom::mesh_vert_canon(&vm_out, i, 2 * j + 1, 2 * k + 1));
+        const float3 co1 = geom::avg4(geom::mesh_vert_canon(vm_out, i, 2 * j, 2 * k - 1),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j, 2 * k + 1),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j - 1, 2 * k),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k));
+        const float3 co2 = geom::avg4(geom::mesh_vert_canon(vm_out, i, 2 * j - 1, 2 * k - 1),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k - 1),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j - 1, 2 * k + 1),
+                                      geom::mesh_vert_canon(vm_out, i, 2 * j + 1, 2 * k + 1));
         const float3 co = co1 + co2 * beta_interior +
                           geom::mesh_vert(&vm_in, i, j, k)->co * gamma_interior;
         geom::mesh_vert(&vm_out, i, 2 * j, 2 * k)->co = co;
@@ -5866,7 +5876,7 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
     }
   }
 
-  geom::vmesh_copy_equiv_verts(&vm_out);
+  geom::vmesh_copy_equiv_verts(vm_out);
 
   /* Special center vertex (Sabin modification). */
   const float gamma_c = geom::sabin_gamma(n_boundary);
@@ -5889,7 +5899,7 @@ static VMesh cubic_subdiv(const BevelState &state, VMesh &vm_in)
   for (int i = 0; i < n_boundary; i++) {
     const int inext = (i + 1) % n_boundary;
     for (int k = 0; k <= ns_out; k++) {
-      const float3 pco = profile::get_profile_point(state, &bndv->profile, k, ns_out);
+      const float3 pco = profile::get_profile_point(state, bndv->profile, k, ns_out);
       geom::mesh_vert(&vm_out, i, 0, k)->co = pco;
       if (k >= ns_in && k < ns_out) {
         geom::mesh_vert(&vm_out, inext, ns_out - k, 0)->co = pco;
@@ -6014,7 +6024,7 @@ static VMesh make_cube_corner_square(const int nseg)
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j <= ns2; j++) {
       for (int k = 0; k <= ns2; k++) {
-        if (!geom::is_canon(&vm, i, j, k)) {
+        if (!geom::is_canon(vm, i, j, k)) {
           continue;
         }
         float3 co;
@@ -6025,7 +6035,7 @@ static VMesh make_cube_corner_square(const int nseg)
       }
     }
   }
-  geom::vmesh_copy_equiv_verts(&vm);
+  geom::vmesh_copy_equiv_verts(vm);
   return vm;
 }
 
@@ -6077,7 +6087,7 @@ static VMesh make_cube_corner_square_in(const int nseg)
  * + snap pipeline would trip the `z == 0` assertion in #snap_to_superellipsoid
  * (the square cases assume a 2-D cross-section, not a 3-D superellipsoid).
  */
-static VMesh make_cube_corner_adj_vmesh(BevelState &state)
+static VMesh make_cube_corner_adj_vmesh(const BevelState &state)
 {
   const float r = state.pro_super_r;
   const int nseg = state.params.segments;
@@ -6167,7 +6177,7 @@ static VMesh make_cube_corner_adj_vmesh(BevelState &state)
   for (int i = 0; i < 3; i++) {
     geom::mesh_vert(&vm0, i, 0, 0)->co = unit_bv[i].nv.co;
     /* Sample the profile midpoint at k=1 out of seg=2. */
-    const float3 pt = profile::get_profile_point(state, &unit_bv[i].profile, 1, 2);
+    const float3 pt = profile::get_profile_point(state, unit_bv[i].profile, 1, 2);
     geom::mesh_vert(&vm0, i, 0, 1)->co = pt;
   }
 
@@ -6183,7 +6193,7 @@ static VMesh make_cube_corner_adj_vmesh(BevelState &state)
     }
   }
   geom::mesh_vert(&vm0, 0, 1, 1)->co = cen;
-  geom::vmesh_copy_equiv_verts(&vm0);
+  geom::vmesh_copy_equiv_verts(vm0);
 
   /* Subdivide until seg >= nseg, then resample. */
   VMesh vm1 = std::move(vm0);
@@ -6221,25 +6231,25 @@ static float3 closer_v3_v3v3v3(const float3 &a, const float3 &b, const float3 &v
  * Return the boundary vert whose ebev is one of the pipe edges, and
  * whose next boundary vert has a beveled, non-pipe edge.
  */
-static BoundVert *pipe_test(const BevelState &state, BevVert *bv)
+static BoundVert *pipe_test(const BevelState &state, BevVert &bv)
 {
-  VMesh *vm = bv->vmesh.get();
-  if (vm->count < 3 || vm->count > 4 || bv->selcount < 3 || bv->selcount > 4) {
+  VMesh &vm = *bv.vmesh.get();
+  if (vm.count < 3 || vm.count > 4 || bv.selcount < 3 || bv.selcount > 4) {
     return nullptr;
   }
 
-  const float3 bv_co = state.emesh.src_positions[bv->v];
+  const float3 bv_co = state.emesh.src_positions[bv.v];
 
   /* Find v1, v2, v3 all with beveled edges, where v1 and v3 have collinear edges. */
-  EdgeHalf *epipe = nullptr;
-  BoundVert *v1 = vm->boundstart;
+  const EdgeHalf *epipe = nullptr;
+  BoundVert *v1 = vm.boundstart;
   float3 dir1, dir3;
   do {
-    BoundVert *v2 = v1->next;
-    BoundVert *v3 = v2->next;
-    if (v1->ebev && v2->ebev && v3->ebev) {
-      const int other_v1 = geom::edge_other_vert(state.emesh, v1->ebev->e, bv->v);
-      const int other_v3 = geom::edge_other_vert(state.emesh, v3->ebev->e, bv->v);
+    const BoundVert &v2 = *v1->next;
+    const BoundVert *v3 = v2.next;
+    if (v1->ebev && v2.ebev && v3->ebev) {
+      const int other_v1 = geom::edge_other_vert(state.emesh, v1->ebev->e, bv.v);
+      const int other_v3 = geom::edge_other_vert(state.emesh, v3->ebev->e, bv.v);
       const float3 co_v1 = state.emesh.src_positions[other_v1];
       const float3 co_v3 = state.emesh.src_positions[other_v3];
 
@@ -6250,17 +6260,17 @@ static BoundVert *pipe_test(const BevelState &state, BevVert *bv)
         break;
       }
     }
-  } while ((v1 = v1->next) != vm->boundstart);
+  } while ((v1 = v1->next) != vm.boundstart);
 
   if (!epipe) {
     return nullptr;
   }
 
   /* Check face planes: all should have normals perpendicular to epipe. */
-  for (int i = 0; i < bv->edgecount; i++) {
-    EdgeHalf *e = &bv->edges[i];
-    if (e->fnext >= 0) {
-      const float3 face_no = state.emesh.src_face_normals[e->fnext];
+  for (int i = 0; i < bv.edgecount; i++) {
+    const EdgeHalf &e = bv.edges[i];
+    if (e.fnext >= 0) {
+      const float3 face_no = state.emesh.src_face_normals[e.fnext];
       if (math::abs(math::dot(dir1, face_no)) > geom::BEVEL_EPSILON_BIG) {
         return nullptr;
       }
@@ -6273,26 +6283,29 @@ static BoundVert *pipe_test(const BevelState &state, BevVert *bv)
  * Snap co to the closest point on the profile for vpipe projected onto the plane
  * containing co with normal in the direction of edge vpipe->ebev.
  */
-static float3 snap_to_pipe_profile(
-    const BevelState &state, BevVert *bv, BoundVert *vpipe, bool midline, const float3 &co)
+static float3 snap_to_pipe_profile(const BevelState &state,
+                                   const BevVert &bv,
+                                   const BoundVert &vpipe,
+                                   bool midline,
+                                   const float3 &co)
 {
-  Profile *pro = &vpipe->profile;
-  EdgeHalf *e = vpipe->ebev;
+  const Profile &pro = vpipe.profile;
+  const EdgeHalf *e = vpipe.ebev;
 
-  if (math::is_equal(pro->start, pro->end, geom::BEVEL_EPSILON_D)) {
-    return pro->start;
+  if (math::is_equal(pro.start, pro.end, geom::BEVEL_EPSILON_D)) {
+    return pro.start;
   }
 
   /* Get a plane with the normal pointing along the beveled edge. */
-  const int other_v = geom::edge_other_vert(state.emesh, e->e, bv->v);
-  const float3 v_co = state.emesh.src_positions[bv->v];
+  const int other_v = geom::edge_other_vert(state.emesh, e->e, bv.v);
+  const float3 v_co = state.emesh.src_positions[bv.v];
   const float3 other_co = state.emesh.src_positions[other_v];
   const float3 edir = v_co - other_co;
   const float4 plane = math::plane_from_point_normal(co, edir);
 
-  const float3 start_plane = math::closest_to_plane(plane, pro->start);
-  const float3 end_plane = math::closest_to_plane(plane, pro->end);
-  const float3 middle_plane = math::closest_to_plane(plane, pro->middle);
+  const float3 start_plane = math::closest_to_plane(plane, pro.start);
+  const float3 end_plane = math::closest_to_plane(plane, pro.end);
+  const float3 middle_plane = math::closest_to_plane(plane, pro.middle);
 
   float4x4 m;
   if (geom::make_unit_square_map(start_plane, middle_plane, end_plane, m)) {
@@ -6301,7 +6314,7 @@ static float3 snap_to_pipe_profile(
     if (invert_ok) {
       /* Transform co and project it onto superellipse. */
       float3 p = math::transform_point(minv, co);
-      snap_to_superellipsoid(p, pro->super_r, midline);
+      snap_to_superellipsoid(p, pro.super_r, midline);
       return math::transform_point(m, p);
     }
   }
@@ -6314,22 +6327,22 @@ static float3 snap_to_pipe_profile(
  * We want to make an ADJ mesh but then snap the vertices to the profile in a plane
  * perpendicular to the pipes.
  */
-static VMesh pipe_adj_vmesh(BevelState &state, BevVert *bv, BoundVert *vpipe)
+static VMesh pipe_adj_vmesh(const BevelState &state, BevVert &bv, const BoundVert &vpipe)
 {
   /* Some unnecessary overhead running this subdivision with custom profile snapping later on. */
   VMesh vm = adj_vmesh(state, bv);
 
   /* Now snap all interior coordinates to be on the epipe profile. */
-  const int n_bndv = bv->vmesh->count;
-  const int ns = bv->vmesh->seg;
+  const int n_bndv = bv.vmesh->count;
+  const int ns = bv.vmesh->seg;
   const int half_ns = ns / 2;
-  const int ipipe1 = vpipe->index;
-  const int ipipe2 = vpipe->next->next->index;
+  const int ipipe1 = vpipe.index;
+  const int ipipe2 = vpipe.next->next->index;
 
   for (int i = 0; i < n_bndv; i++) {
     for (int j = 1; j <= half_ns; j++) {
       for (int k = 0; k <= half_ns; k++) {
-        if (!geom::is_canon(&vm, i, j, k)) {
+        if (!geom::is_canon(vm, i, j, k)) {
           continue;
         }
         /* With a custom profile just copy the shape of the profile at each ring. */
@@ -6392,30 +6405,30 @@ static VMesh pipe_adj_vmesh(BevelState &state, BevVert *bv, BoundVert *vpipe)
  * At the moment, this is not called for odd number of segments, though code does something if it
  * is.
  */
-static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
+static VMesh square_out_adj_vmesh(const BevelState &state, BevVert &bv)
 {
-  const int n_bndv = bv->vmesh->count;
-  const int ns = bv->vmesh->seg;
+  const int n_bndv = bv.vmesh->count;
+  const int ns = bv.vmesh->seg;
   const int ns2 = ns / 2;
   const int odd = ns % 2;
   float ns2inv = 1.0f / float(ns2);
-  VMesh vm = new_adj_vmesh(n_bndv, ns, bv->vmesh->boundstart);
+  VMesh vm = new_adj_vmesh(n_bndv, ns, bv.vmesh->boundstart);
   const int clstride = ns2 + 1;
   Array<float3, 8> centerline(clstride * n_bndv);
   Array<bool, 8> cset(n_bndv, false);
 
-  const float3 bv_co = state.emesh.src_positions[bv->v];
+  const float3 bv_co = state.emesh.src_positions[bv.v];
 
   /* Find on_edge, place on bndv[i]'s elast where offset line would meet,
    * taking min-distance-to bv->v with position where next sector's offset line would meet. */
-  BoundVert *bndv = vm.boundstart;
+  const BoundVert *bndv = vm.boundstart;
   for (int i = 0; i < n_bndv; i++) {
     const float3 bndco = bndv->nv.co;
-    EdgeHalf *e1 = bndv->efirst;
-    EdgeHalf *e2 = bndv->elast;
+    const EdgeHalf *e1 = bndv->efirst;
+    const EdgeHalf *e2 = bndv->elast;
     AngleKind ang_kind = ANGLE_STRAIGHT;
     if (e1 && e2) {
-      ang_kind = edges_angle_kind(state.emesh, e1, e2, bv->v);
+      ang_kind = edges_angle_kind(state.emesh, *e1, *e2, bv.v);
     }
     if (bndv->is_patch_start) {
       centerline[clstride * i] = math::midpoint(bndv->nv.co, bndv->next->nv.co);
@@ -6438,8 +6451,8 @@ static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
       /* Leave cset[i] where it was - probably false, unless i == n - 1. */
     }
     else if (ang_kind == ANGLE_SMALLER) {
-      const int e1_other_v = geom::edge_other_vert(state.emesh, e1->e, bv->v);
-      const int e2_other_v = geom::edge_other_vert(state.emesh, e2->e, bv->v);
+      const int e1_other_v = geom::edge_other_vert(state.emesh, e1->e, bv.v);
+      const int e2_other_v = geom::edge_other_vert(state.emesh, e2->e, bv.v);
       const float3 e1_other_co = state.emesh.src_positions[e1_other_v];
       const float3 e2_other_co = state.emesh.src_positions[e2_other_v];
       const float3 dir1 = float3(bv_co) - e1_other_co;
@@ -6502,11 +6515,11 @@ static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
   for (int i = 0; i < n_bndv; i++) {
     if (!cset[i]) {
       float3 &on_edge_cur = centerline[clstride * i];
-      EdgeHalf *e1 = bndv->next->efirst;
+      const EdgeHalf *e1 = bndv->next->efirst;
       float3 co1 = bndv->nv.co;
       float3 co2 = bndv->next->nv.co;
       if (e1) {
-        const int e1_other_v = geom::edge_other_vert(state.emesh, e1->e, bv->v);
+        const int e1_other_v = geom::edge_other_vert(state.emesh, e1->e, bv.v);
         const float3 e1_other_co = state.emesh.src_positions[e1_other_v];
         if (bndv->prev->is_arc_start && bndv->next->is_arc_start) {
           float3 meet1, meet2;
@@ -6580,7 +6593,7 @@ static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
   if (!odd) {
     geom::mesh_vert(&vm, 0, ns2, ns2)->co = bv_co;
   }
-  geom::vmesh_copy_equiv_verts(&vm);
+  geom::vmesh_copy_equiv_verts(vm);
 
   /* Fill in interior points by interpolation from edges to center-lines. */
   bndv = vm.boundstart;
@@ -6612,7 +6625,7 @@ static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
     bndv = bndv->next;
   }
 
-  geom::vmesh_copy_equiv_verts(&vm);
+  geom::vmesh_copy_equiv_verts(vm);
   return vm;
 }
 
@@ -6622,7 +6635,7 @@ static VMesh square_out_adj_vmesh(BevelState &state, BevVert *bv)
  * 0 when the count is 3 but other conditions are not met,
  * and -1 when it definitely should not use this path.
  */
-static int tri_corner_test(const BevelState &state, const BevVert *bv)
+static int tri_corner_test(const BevelState &state, const BevVert &bv)
 {
   /* Custom profiles and vertex-only mode skip this path. */
   if (state.params.affect_type == BevelAffect::Vertices ||
@@ -6630,17 +6643,17 @@ static int tri_corner_test(const BevelState &state, const BevVert *bv)
   {
     return -1;
   }
-  if (bv->vmesh->count != 3) {
+  if (bv.vmesh->count != 3) {
     return 0;
   }
 
-  const float offset = bv->edges[0].offset_l;
+  const float offset = bv.edges[0].offset_l;
   int in_plane_e = 0;
   float totang = 0.0f;
   const ExtendableMesh &emesh = state.emesh;
 
-  for (int i = 0; i < bv->edgecount; i++) {
-    const EdgeHalf &e = bv->edges[i];
+  for (int i = 0; i < bv.edgecount; i++) {
+    const EdgeHalf &e = bv.edges[i];
     /* Compute the signed dihedral angle of this edge from its two adjacent face normals. */
     float ang = 0.0f;
     if (e.fprev >= 0 && e.fnext >= 0) {
@@ -6649,7 +6662,7 @@ static int tri_corner_test(const BevelState &state, const BevVert *bv)
       ang = float(math::angle_between(no_prev, no_next));
       /* Negate for concave (the dihedral is > PI). */
       if (math::dot(math::cross(no_prev, no_next),
-                    emesh.src_positions[bv->v] - state.face_center(e.fprev)) < 0.0f)
+                    emesh.src_positions[bv.v] - state.face_center(e.fprev)) < 0.0f)
       {
         ang = -ang;
       }
@@ -6669,7 +6682,7 @@ static int tri_corner_test(const BevelState &state, const BevVert *bv)
     totang += ang;
   }
 
-  if (in_plane_e != bv->edgecount - 3) {
+  if (in_plane_e != bv.edgecount - 3) {
     return -1;
   }
   const float angdiff = math::abs(math::abs(totang) - 3.0f * float(M_PI_2));
@@ -6678,7 +6691,7 @@ static int tri_corner_test(const BevelState &state, const BevVert *bv)
   {
     return -1;
   }
-  if (bv->edgecount != 3 || bv->selcount != 3) {
+  if (bv.edgecount != 3 || bv.selcount != 3) {
     return 0;
   }
   return 1;
@@ -6688,21 +6701,21 @@ static int tri_corner_test(const BevelState &state, const BevVert *bv)
  * Builds the ADJ vmesh for a tri-corner bevel using the cube-corner superellipsoid snap approach.
  * Equivalent to BMesh's #tri_corner_adj_vmesh.
  */
-static VMesh tri_corner_adj_vmesh(BevelState &state, BevVert *bv)
+static VMesh tri_corner_adj_vmesh(const BevelState &state, BevVert &bv)
 {
-  BoundVert *bndv = bv->vmesh->boundstart;
+  const BoundVert *bndv = bv.vmesh->boundstart;
   const float3 co0 = bndv->nv.co;
   bndv = bndv->next;
   const float3 co1 = bndv->nv.co;
   bndv = bndv->next;
   const float3 co2 = bndv->nv.co;
 
-  const float3 v_co = state.emesh.src_positions[bv->v];
+  const float3 v_co = state.emesh.src_positions[bv.v];
   const float4x4 mat = make_unit_cube_map(co0, co1, co2, v_co);
 
   VMesh vm = make_cube_corner_adj_vmesh(state);
   /* Set the correct BoundVert ring (the canonical helper builds with nullptr). */
-  vm.boundstart = bv->vmesh->boundstart;
+  vm.boundstart = bv.vmesh->boundstart;
 
   const int ns = vm.seg;
   const int ns2 = ns / 2;
@@ -6723,10 +6736,10 @@ static VMesh tri_corner_adj_vmesh(BevelState &state, BevVert *bv)
  * resampling to the target with #interp_vmesh.
  * Dispatches to #tri_corner_adj_vmesh for the cube-corner special case.
  */
-static VMesh adj_vmesh(BevelState &state, BevVert *bv)
+static VMesh adj_vmesh(const BevelState &state, BevVert &bv)
 {
-  const int n_bndv = bv->vmesh->count;
-  const int nseg = bv->vmesh->seg;
+  const int n_bndv = bv.vmesh->count;
+  const int nseg = bv.vmesh->seg;
 
   /* Same as the bevel of 3 edges of a vertex in a cube: use the superellipsoid snap path. */
   if (n_bndv == 3 && tri_corner_test(state, bv) != -1 &&
@@ -6735,14 +6748,14 @@ static VMesh adj_vmesh(BevelState &state, BevVert *bv)
     return tri_corner_adj_vmesh(state, bv);
   }
 
-  VMesh vm0 = new_adj_vmesh(n_bndv, 2, bv->vmesh->boundstart);
+  VMesh vm0 = new_adj_vmesh(n_bndv, 2, bv.vmesh->boundstart);
 
   /* Seed mesh: boundary from BoundVert coords, mid-arc from profile at k=1. */
   float3 center(0.0f);
-  BoundVert *bndv = vm0.boundstart;
+  const BoundVert *bndv = vm0.boundstart;
   for (int i = 0; i < n_bndv; i++) {
     geom::mesh_vert(&vm0, i, 0, 0)->co = bndv->nv.co;
-    const float3 pt = profile::get_profile_point(state, &bndv->profile, 1, 2);
+    const float3 pt = profile::get_profile_point(state, bndv->profile, 1, 2);
     geom::mesh_vert(&vm0, i, 0, 1)->co = pt;
     center += float3(bndv->nv.co);
     bndv = bndv->next;
@@ -6750,7 +6763,7 @@ static VMesh adj_vmesh(BevelState &state, BevVert *bv)
   center /= float(n_bndv);
 
   /* Center vertex position using fullness. */
-  const float3 v_co = state.emesh.src_positions[bv->v];
+  const float3 v_co = state.emesh.src_positions[bv.v];
   const float3 center_dir = v_co - center;
   if (math::length_squared(center_dir) > geom::BEVEL_EPSILON_SQ) {
     const float fullness = state.pro_spacing.fullness;
@@ -6759,7 +6772,7 @@ static VMesh adj_vmesh(BevelState &state, BevVert *bv)
   else {
     geom::mesh_vert(&vm0, 0, 1, 1)->co = center;
   }
-  geom::vmesh_copy_equiv_verts(&vm0);
+  geom::vmesh_copy_equiv_verts(vm0);
 
   /* Subdivide until seg >= nseg.
    * Use do..while so that cubic_subdiv always runs at least once, matching bmesh_bevel.cc.
@@ -6867,20 +6880,20 @@ static void bevel_vert_construct(BevelState &state, int v)
   bv->vmesh->seg = state.params.segments;
 
   const bool is_edge_bevel = (state.params.affect_type != BevelAffect::Vertices);
-  find_bevel_edge_order(emesh, bv, first_e, is_edge_bevel);
+  find_bevel_edge_order(emesh, *bv, first_e, is_edge_bevel);
 
   for (int i = 0; i < tot_edges; i++) {
-    EdgeHalf *eh = &bv->edges[i];
-    int e = eh->e;
+    EdgeHalf &eh = bv->edges[i];
+    int e = eh.e;
     bool is_selected = (state.params.affect_type != BevelAffect::Vertices &&
                         state.selection.contains(e));
     if (is_selected) {
-      eh->is_bev = true;
-      eh->seg = state.params.segments;
+      eh.is_bev = true;
+      eh.seg = state.params.segments;
     }
 
     const int2 edge_verts = emesh.edge_verts(e);
-    eh->is_rev = (edge_verts[1] == v);
+    eh.is_rev = (edge_verts[1] == v);
   }
 
   if (tot_edges > 1) {
@@ -6906,11 +6919,11 @@ static void bevel_vert_construct(BevelState &state, int v)
 
   /* Link the next/prev ring and compute offsets and seam flags for each EdgeHalf. */
   for (int i = 0; i < tot_edges; i++) {
-    EdgeHalf *eh = &bv->edges[i];
-    eh->next = &bv->edges[(i + 1) % tot_edges];
-    eh->prev = &bv->edges[(i + tot_edges - 1) % tot_edges];
+    EdgeHalf &eh = bv->edges[i];
+    eh.next = &bv->edges[(i + 1) % tot_edges];
+    eh.prev = &bv->edges[(i + tot_edges - 1) % tot_edges];
 
-    if (eh->is_bev) {
+    if (eh.is_bev) {
       /* Determine which end of the edge contains this vertex.
        * `edges()[e][0]` is the source end and `[1]` is the destination end.
        * Left and right offsets are selected from the corresponding index pair.
@@ -6920,40 +6933,40 @@ static void bevel_vert_construct(BevelState &state, int v)
        * stand looking from source to destination (on the positive normal side),
        * so we switch "left" and "right" at the source end.
        */
-      const int2 &ev = emesh.src_edges[eh->e];
+      const int2 &ev = emesh.src_edges[eh.e];
       const bool at_src = (ev[0] == v);
       if (at_src) {
-        eh->offset_l = state.params.offsets[1][eh->e];
-        eh->offset_r = state.params.offsets[0][eh->e];
+        eh.offset_l = state.params.offsets[1][eh.e];
+        eh.offset_r = state.params.offsets[0][eh.e];
       }
       else {
-        eh->offset_l = state.params.offsets[2][eh->e];
-        eh->offset_r = state.params.offsets[3][eh->e];
+        eh.offset_l = state.params.offsets[2][eh.e];
+        eh.offset_r = state.params.offsets[3][eh.e];
       }
-      eh->offset_l_spec = eh->offset_l;
-      eh->offset_r_spec = eh->offset_r;
+      eh.offset_l_spec = eh.offset_l;
+      eh.offset_r_spec = eh.offset_r;
     }
     else if (state.params.affect_type == BevelAffect::Vertices) {
       /* Vertex bevel: all edges incident to the selected vertex slide by the same amount.
        * offsets[0] is a per-vertex array; index by v to get the slide distance for this vertex.
        * offset_r is not used in vertex bevel mode. */
-      eh->offset_l = eh->offset_l_spec = state.params.offsets[0][v];
-      eh->offset_r = eh->offset_r_spec = 0.0f;
+      eh.offset_l = eh.offset_l_spec = state.params.offsets[0][v];
+      eh.offset_r = eh.offset_r_spec = 0.0f;
     }
     else {
-      eh->offset_l = eh->offset_l_spec = 0.0f;
-      eh->offset_r = eh->offset_r_spec = 0.0f;
+      eh.offset_l = eh.offset_l_spec = 0.0f;
+      eh.offset_r = eh.offset_r_spec = 0.0f;
     }
 
     /* An edge half is a seam when its two adjacent faces have discontinuous UV data,
      * or when one of those faces is absent (boundary edge). Mirrors the BMesh logic
      * in #bev_vert_construct. */
-    if (eh->fprev != -1 && eh->fnext != -1) {
-      eh->is_seam = !state.uv_layer_info.contig_uv_maps_across_edge(
-          emesh, eh->e, eh->fprev, eh->fnext);
+    if (eh.fprev != -1 && eh.fnext != -1) {
+      eh.is_seam = !state.uv_layer_info.contig_uv_maps_across_edge(
+          emesh, eh.e, eh.fprev, eh.fnext);
     }
     else {
-      eh->is_seam = true;
+      eh.is_seam = true;
     }
   }
 
@@ -7210,8 +7223,8 @@ static void merge_uvs(BevelState &state)
 
     /* --- Pass 1: source corners at original bevel vertices ------------------- */
     for (auto item : state.uv_vert_maps[uv_i].items()) {
-      Vector<UVVertBucket> &uv_vert_buckets = item.value;
-      for (UVVertBucket &bucket : uv_vert_buckets) {
+      const Vector<UVVertBucket> &uv_vert_buckets = item.value;
+      for (const UVVertBucket &bucket : uv_vert_buckets) {
         if (bucket.size() <= 1) {
           continue;
         }
@@ -7302,8 +7315,8 @@ static void bevel_extend_edge_data(BevelState &state)
     if (!bv || !bv->vmesh) {
       continue;
     }
-    VMesh *vm = bv->vmesh.get();
-    if (vm->mesh_kind == MeshKind::TriFan || bv->selcount < 2) {
+    VMesh &vm = *bv->vmesh.get();
+    if (vm.mesh_kind == MeshKind::TriFan || bv->selcount < 2) {
       continue;
     }
 
@@ -7311,11 +7324,11 @@ static void bevel_extend_edge_data(BevelState &state)
      * This is the edge e such that e->rightv == bcur (the BoundVert with seam_len > 0).
      * In #check_edge_data_seam_sharp_edges, seam_len is set on e->rightv,
      * where e is the EdgeHalf that HAS the seam property.  So the example edge is e->e. */
-    auto find_example_edge_for_flag = [&](BoundVert *bcur, bool is_seam_flag) -> int {
+    auto find_example_edge_for_flag = [&](const BoundVert *bcur, bool is_seam_flag) -> int {
       for (int ei = 0; ei < bv->edgecount; ei++) {
-        EdgeHalf *eh = &bv->edges[ei];
-        if (eh->rightv == bcur) {
-          return eh->e;
+        const EdgeHalf &eh = bv->edges[ei];
+        if (eh.rightv == bcur) {
+          return eh.e;
         }
       }
       (void)is_seam_flag;
@@ -7327,9 +7340,9 @@ static void bevel_extend_edge_data(BevelState &state)
     auto extend_arcs = [&](BoundVert *&bcur, int extend_len, int example) {
       const int idx_end = bcur->index + extend_len;
       for (int i = bcur->index; i < idx_end; i++) {
-        for (int k = 0; k < vm->seg; k++) {
-          const int va = geom::mesh_vert(vm, i % vm->count, 0, k)->v;
-          const int vb = geom::mesh_vert(vm, i % vm->count, 0, k + 1)->v;
+        for (int k = 0; k < vm.seg; k++) {
+          const int va = geom::mesh_vert(&vm, i % vm.count, 0, k)->v;
+          const int vb = geom::mesh_vert(&vm, i % vm.count, 0, k + 1)->v;
           if (va >= 0 && vb >= 0) {
             const int arc_edge = state.emesh.find_edge(va, vb);
             if (arc_edge >= 0 && example >= 0) {
@@ -7337,8 +7350,8 @@ static void bevel_extend_edge_data(BevelState &state)
             }
           }
         }
-        const int va = geom::mesh_vert(vm, i % vm->count, 0, vm->seg)->v;
-        const int vb = geom::mesh_vert(vm, (i + 1) % vm->count, 0, 0)->v;
+        const int va = geom::mesh_vert(&vm, i % vm.count, 0, vm.seg)->v;
+        const int vb = geom::mesh_vert(&vm, (i + 1) % vm.count, 0, 0)->v;
         if (va >= 0 && vb >= 0) {
           const int spoke_edge = state.emesh.find_edge(va, vb);
           if (spoke_edge >= 0 && example >= 0) {
@@ -7350,12 +7363,12 @@ static void bevel_extend_edge_data(BevelState &state)
     };
 
     /* Process seam extension. */
-    BoundVert *bcur = vm->boundstart;
-    BoundVert *start = bcur;
+    BoundVert *bcur = vm.boundstart;
+    const BoundVert *start = bcur;
     do {
       const int extend_len = bcur->seam_len;
       if (extend_len > 0) {
-        if (!vm->boundstart->seam_len && start == vm->boundstart) {
+        if (!vm.boundstart->seam_len && start == vm.boundstart) {
           start = bcur;
         }
         const int example = find_example_edge_for_flag(bcur, true);
@@ -7367,12 +7380,12 @@ static void bevel_extend_edge_data(BevelState &state)
     } while (bcur != start);
 
     /* Process sharp extension (analogous, using sharp_len). */
-    bcur = vm->boundstart;
+    bcur = vm.boundstart;
     start = bcur;
     do {
       const int extend_len = bcur->sharp_len;
       if (extend_len > 0) {
-        if (!vm->boundstart->sharp_len && start == vm->boundstart) {
+        if (!vm.boundstart->sharp_len && start == vm.boundstart) {
           start = bcur;
         }
         const int example = find_example_edge_for_flag(bcur, false);
@@ -7453,17 +7466,17 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
   const int n_new_faces = emesh.new_faces_num();
   const int n_new_corners = int(new_corner_verts.size());
 
-  Mesh *dst = BKE_mesh_new_nomain(n_surv_verts + n_new_verts,
+  Mesh &dst = BKE_mesh_new_nomain(n_surv_verts + n_new_verts,
                                   n_surv_edges + n_new_edges,
                                   n_surv_faces + n_new_faces,
                                   n_surv_corners + n_new_corners);
-  BKE_mesh_copy_parameters_for_eval(dst, &src_mesh);
+  BKE_mesh_copy_parameters_for_eval(dst, src_mesh);
 
-  MutableSpan<float3> dst_positions = dst->vert_positions_for_write();
-  MutableSpan<int2> dst_edges = dst->edges_for_write();
-  MutableSpan<int> dst_face_offsets = dst->face_offsets_for_write();
-  MutableSpan<int> dst_corner_verts = dst->corner_verts_for_write();
-  MutableSpan<int> dst_corner_edges = dst->corner_edges_for_write();
+  MutableSpan<float3> dst_positions = dst.vert_positions_for_write();
+  MutableSpan<int2> dst_edges = dst.edges_for_write();
+  MutableSpan<int> dst_face_offsets = dst.face_offsets_for_write();
+  MutableSpan<int> dst_corner_verts = dst.corner_verts_for_write();
+  MutableSpan<int> dst_corner_edges = dst.corner_edges_for_write();
 
   /* Maps any combined (original + new) vertex index to the destination index. */
   auto mixed_vert_map = [&](const int v) -> int {
@@ -7525,7 +7538,7 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
   }
 
   const bke::AttributeAccessor src_attrs = src_mesh.attributes();
-  bke::MutableAttributeAccessor dst_attrs = dst->attributes_for_write();
+  bke::MutableAttributeAccessor dst_attrs = dst.attributes_for_write();
   const VectorSet<StringRefNull> uv_names = src_mesh.uv_map_names();
 
   const Span<int> vert_src_by_dst = emesh.new_vert_examples();
@@ -7734,8 +7747,8 @@ static std::optional<Mesh *> build_output_mesh(const BevelState &state,
     }
   }
 
-  BLI_assert(bke::mesh_is_valid(*dst));
-  return dst;
+  BLI_assert(bke::mesh_is_valid(dst));
+  return &dst;
 }
 
 /** \} */
@@ -7778,7 +7791,7 @@ std::optional<Mesh *> mesh_bevel(const Mesh &src_mesh,
     construct::bevel_vert_construct(state, v);
     BevVert *bv = state.vert_hash.lookup_default(v, nullptr);
     if (bv) {
-      construct::build_boundary(state, bv, true);
+      construct::build_boundary(state, *bv, true);
     }
   });
 
@@ -7810,7 +7823,7 @@ std::optional<Mesh *> mesh_bevel(const Mesh &src_mesh,
     /* Record the number of new faces before build_vmesh so that all faces it creates can
      * be tagged as #NewFaceKind::VERTEX_FACE for the #BevelAttributeOutputs output field. */
     const int faces_before = state.emesh.new_faces_num();
-    construct::build_vmesh(state, bv);
+    construct::build_vmesh(state, *bv);
     const int faces_after = state.emesh.new_faces_num();
     MutableSpan<NewFaceKind> kinds = state.emesh.new_face_kinds();
     for (int nf = faces_before; nf < faces_after; nf++) {

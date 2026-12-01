@@ -35,10 +35,10 @@ void material_stroke_fill_toggles_to_attributes(Main &bmain,
                                                 const std::optional<Set<GreasePencil *>> &filter,
                                                 BlendFileReadReport &reports);
 
-void lineart_wrap_v3(const LineartGpencilModifierData *lmd_legacy,
-                     GreasePencilLineartModifierData *lmd);
-void lineart_unwrap_v3(LineartGpencilModifierData *lmd_legacy,
-                       const GreasePencilLineartModifierData *lmd);
+void lineart_wrap_v3(const LineartGpencilModifierData &lmd_legacy,
+                     GreasePencilLineartModifierData &lmd);
+void lineart_unwrap_v3(LineartGpencilModifierData &lmd_legacy,
+                       const GreasePencilLineartModifierData &lmd);
 
 }  // namespace bke::greasepencil::convert
 }  // namespace blender

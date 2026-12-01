@@ -72,7 +72,7 @@ class GHOST_System : public GHOST_ISystem {
   GHOST_IContext *createOffscreenContext(GHOST_GPUSettings gpu_settings) override = 0;
 
   /** \copydoc #GHOST_ISystem::validWindow */
-  bool validWindow(GHOST_IWindow *window) override;
+  bool validWindow(const GHOST_IWindow &window) const override;
 
   /** \copydoc #GHOST_ISystem::useNativePixel */
   bool useNativePixel() override;
@@ -197,7 +197,7 @@ class GHOST_System : public GHOST_ISystem {
    ***************************************************************************************/
 
   /** \copydoc #GHOST_ISystem::setIconGenerator */
-  void setIconGenerator(const GHOST_IconGenerator *icon_generator) override;
+  void setIconGenerator(const GHOST_IconGenerator &icon_generator) override;
   const GHOST_IconGenerator *icon_generator_ = nullptr;
 
   /** \copydoc #GHOST_ISystem::showMessageBox */
@@ -267,7 +267,7 @@ class GHOST_System : public GHOST_ISystem {
   void initDebug(GHOST_Debug debug) override;
 
   /** \copydoc #GHOST_ISystem::isDebugEnabled */
-  bool isDebugEnabled() override;
+  bool isDebugEnabled() const override;
 
  protected:
   /** \copydoc #GHOST_ISystem::init */

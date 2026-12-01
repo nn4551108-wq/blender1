@@ -208,7 +208,7 @@ static int operator_editmesh_face_select(bContext *C)
 {
   Object *obedit = CTX_data_edit_object(C);
   if (obedit && obedit->type == OB_MESH) {
-    EditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh *em = BKE_editmesh_from_object(*obedit);
     if (em && em->selectmode & SCE_SELECT_FACE) {
       return 1;
     }
@@ -226,23 +226,23 @@ void ED_operatormacros_mesh()
                                     "Loop Cut and Slide",
                                     "Cut mesh loop and slide it",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_loopcut");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_edge_slide");
+  WM_operatortype_macro_define(*ot, "MESH_OT_loopcut");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_edge_slide");
 
   ot = WM_operatortype_append_macro("MESH_OT_offset_edge_loops_slide",
                                     "Offset Edge Slide",
                                     "Offset edge loop slide",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_offset_edge_loops");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_edge_slide");
+  WM_operatortype_macro_define(*ot, "MESH_OT_offset_edge_loops");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_edge_slide");
   RNA_boolean_set(otmacro->ptr, "single_side", true);
 
   ot = WM_operatortype_append_macro("MESH_OT_duplicate_move",
                                     "Add Duplicate",
                                     "Duplicate mesh and move",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -250,8 +250,8 @@ void ED_operatormacros_mesh()
                                     "Rip",
                                     "Rip polygons and move the result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_rip");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_rip");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -259,8 +259,8 @@ void ED_operatormacros_mesh()
                                     "Extend Vertices",
                                     "Extend vertices and move the result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_rip_edge");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_rip_edge");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -268,8 +268,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Region and Move",
                                     "Extrude region and move result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_region");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_region");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -278,9 +278,9 @@ void ED_operatormacros_mesh()
       "Extrude Manifold",
       "Extrude, dissolves edges whose faces form a flat surface and intersect new edges",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_region");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_region");
   RNA_boolean_set(otmacro->ptr, "use_dissolve_ortho_edges", true);
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
   RNA_boolean_set(otmacro->ptr, "use_automerge_and_split", true);
@@ -289,8 +289,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Region and Move",
                                     "Extrude region together along the average normal",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_context");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_context");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -298,8 +298,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Region and Shrink/Fatten",
                                     "Extrude region together along local normals",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_region");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_shrink_fatten");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_region");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_shrink_fatten");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -307,8 +307,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Individual Faces and Move",
                                     "Extrude each individual face separately along local normals",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_faces_indiv");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_shrink_fatten");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_faces_indiv");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_shrink_fatten");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -316,8 +316,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Only Edges and Move",
                                     "Extrude edges and move result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_edges_indiv");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_edges_indiv");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -325,8 +325,8 @@ void ED_operatormacros_mesh()
                                     "Extrude Only Vertices and Move",
                                     "Extrude vertices and move result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_verts_indiv");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_verts_indiv");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -334,8 +334,8 @@ void ED_operatormacros_mesh()
                                     "Face at Cursor Move",
                                     nullptr,
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_polybuild_face_at_cursor");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_polybuild_face_at_cursor");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -343,8 +343,8 @@ void ED_operatormacros_mesh()
                                     "Split at Cursor Move",
                                     nullptr,
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_polybuild_split_at_cursor");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_polybuild_split_at_cursor");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -352,8 +352,8 @@ void ED_operatormacros_mesh()
                                     "Transform at Cursor Move",
                                     nullptr,
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_polybuild_transform_at_cursor");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_polybuild_transform_at_cursor");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -361,17 +361,17 @@ void ED_operatormacros_mesh()
                                     "Extrude at Cursor Move",
                                     nullptr,
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MESH_OT_polybuild_transform_at_cursor");
-  otmacro = WM_operatortype_macro_define(ot, "MESH_OT_extrude_edges_indiv");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MESH_OT_polybuild_transform_at_cursor");
+  otmacro = &WM_operatortype_macro_define(*ot, "MESH_OT_extrude_edges_indiv");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 }
 
-void ED_keymap_mesh(wmKeyConfig *keyconf)
+void ED_keymap_mesh(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Mesh", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = ED_operator_editmesh;
+  wmKeyMap &keymap = *WM_keymap_ensure(keyconf, "Mesh", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  keymap.poll = ED_operator_editmesh;
 
   knifetool_modal_keymap(keyconf);
   point_normals_modal_keymap(keyconf);

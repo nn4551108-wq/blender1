@@ -560,8 +560,8 @@ uchar Mathutils_RegisterCallback(Mathutils_Callback *cb)
 
 int _BaseMathObject_CheckCallback(BaseMathObject *self)
 {
-  Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (cb->check(self) != -1) [[likely]] {
+  Mathutils_Callback &cb = *mathutils_callbacks[self->cb_type];
+  if (cb.check(self) != -1) [[likely]] {
     return 0;
   }
   return -1;
@@ -571,8 +571,8 @@ int _BaseMathObject_ReadCallback(BaseMathObject *self)
 {
   /* NOTE: use macros to check for nullptr. */
 
-  Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (cb->get(self, self->cb_subtype) != -1) [[likely]] {
+  Mathutils_Callback &cb = *mathutils_callbacks[self->cb_type];
+  if (cb.get(self, self->cb_subtype) != -1) [[likely]] {
     return 0;
   }
 
@@ -584,8 +584,8 @@ int _BaseMathObject_ReadCallback(BaseMathObject *self)
 
 int _BaseMathObject_WriteCallback(BaseMathObject *self)
 {
-  Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (cb->set(self, self->cb_subtype) != -1) [[likely]] {
+  Mathutils_Callback &cb = *mathutils_callbacks[self->cb_type];
+  if (cb.set(self, self->cb_subtype) != -1) [[likely]] {
     return 0;
   }
 
@@ -597,8 +597,8 @@ int _BaseMathObject_WriteCallback(BaseMathObject *self)
 
 int _BaseMathObject_ReadIndexCallback(BaseMathObject *self, int index)
 {
-  Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (cb->get_index(self, self->cb_subtype, index) != -1) [[likely]] {
+  Mathutils_Callback &cb = *mathutils_callbacks[self->cb_type];
+  if (cb.get_index(self, self->cb_subtype, index) != -1) [[likely]] {
     return 0;
   }
 
@@ -611,8 +611,8 @@ int _BaseMathObject_ReadIndexCallback(BaseMathObject *self, int index)
 
 int _BaseMathObject_WriteIndexCallback(BaseMathObject *self, int index)
 {
-  Mathutils_Callback *cb = mathutils_callbacks[self->cb_type];
-  if (cb->set_index(self, self->cb_subtype, index) != -1) [[likely]] {
+  Mathutils_Callback &cb = *mathutils_callbacks[self->cb_type];
+  if (cb.set_index(self, self->cb_subtype, index) != -1) [[likely]] {
     return 0;
   }
 
@@ -634,7 +634,7 @@ void _BaseMathObject_RaiseNotFrozenExc(const BaseMathObject *self)
       PyExc_TypeError, "%s is not frozen (mutable), call freeze first", Py_TYPE(self)->tp_name);
 }
 
-int _BaseMathObject_ResizeOkOrRaiseExc(BaseMathObject *self, const char *error_prefix)
+int _BaseMathObject_ResizeOkOrRaiseExc(const BaseMathObject *self, const char *error_prefix)
 {
   if (self->flag & BASE_MATH_FLAG_IS_FROZEN) [[unlikely]] {
     PyErr_Format(PyExc_ValueError, "%s: cannot resize frozen data", error_prefix);
@@ -657,7 +657,7 @@ int _BaseMathObject_ResizeOkOrRaiseExc(BaseMathObject *self, const char *error_p
   return 0;
 }
 
-int _BaseMathObject_RaiseBufferViewExc(BaseMathObject *self, Py_buffer *view, int flags)
+int _BaseMathObject_RaiseBufferViewExc(BaseMathObject *self, const Py_buffer *view, int flags)
 {
   if (view == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_BufferError, "null view in get-buffer is obsolete");
@@ -753,12 +753,12 @@ int BaseMathObject_clear(BaseMathObject *self)
 
 /** Only to validate assumptions when debugging. */
 #ifndef NDEBUG
-static bool BaseMathObject_is_tracked(BaseMathObject *self)
+static bool BaseMathObject_is_tracked(BaseMathObject &self)
 {
-  PyObject *cb_user = self->cb_user;
-  self->cb_user = reinterpret_cast<PyObject *>(uintptr_t(-1));
-  bool is_tracked = PyObject_GC_IsTracked(reinterpret_cast<PyObject *>(self));
-  self->cb_user = cb_user;
+  PyObject *cb_user = self.cb_user;
+  self.cb_user = reinterpret_cast<PyObject *>(uintptr_t(-1));
+  bool is_tracked = PyObject_GC_IsTracked(reinterpret_cast<PyObject *>(&self));
+  self.cb_user = cb_user;
   return is_tracked;
 }
 #endif /* !NDEBUG */
@@ -771,15 +771,15 @@ void BaseMathObject_dealloc(BaseMathObject *self)
   }
 
   if (self->cb_user) {
-    BLI_assert(BaseMathObject_is_tracked(self) == true);
+    BLI_assert(BaseMathObject_is_tracked(*self) == true);
     PyObject_GC_UnTrack(self);
     BaseMathObject_clear(self);
   }
   else if (!BaseMathObject_CheckExact(self)) {
     /* Subclassed types get an extra track (in Pythons internal `subtype_dealloc` function). */
-    BLI_assert(BaseMathObject_is_tracked(self) == true);
+    BLI_assert(BaseMathObject_is_tracked(*self) == true);
     PyObject_GC_UnTrack(self);
-    BLI_assert(BaseMathObject_is_tracked(self) == false);
+    BLI_assert(BaseMathObject_is_tracked(*self) == false);
   }
 
   Py_TYPE(self)->tp_free(self);  // PyObject_DEL(self); /* breaks sub-types. */
@@ -796,7 +796,7 @@ PyObject *_BaseMathObject_new_impl(PyTypeObject *root_type, PyTypeObject *base_t
   if (ELEM(base_type, nullptr, root_type)) {
     obj = _PyObject_GC_New(root_type);
     if (obj) {
-      BLI_assert(BaseMathObject_is_tracked((BaseMathObject *)obj) == false);
+      BLI_assert(BaseMathObject_is_tracked(*(BaseMathObject *)obj) == false);
     }
   }
   else {
@@ -804,9 +804,9 @@ PyObject *_BaseMathObject_new_impl(PyTypeObject *root_type, PyTypeObject *base_t
      * (because `root_type` is flagged for GC). */
     obj = base_type->tp_alloc(base_type, 0);
     if (obj) {
-      BLI_assert(BaseMathObject_is_tracked((BaseMathObject *)obj) == true);
+      BLI_assert(BaseMathObject_is_tracked(*(BaseMathObject *)obj) == true);
       PyObject_GC_UnTrack(obj);
-      BLI_assert(BaseMathObject_is_tracked((BaseMathObject *)obj) == false);
+      BLI_assert(BaseMathObject_is_tracked(*(BaseMathObject *)obj) == false);
     }
   }
 

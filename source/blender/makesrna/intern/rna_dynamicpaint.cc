@@ -53,34 +53,34 @@ namespace blender {
 
 static std::optional<std::string> rna_DynamicPaintCanvasSettings_path(const PointerRNA *ptr)
 {
-  const DynamicPaintCanvasSettings *settings = static_cast<DynamicPaintCanvasSettings *>(
+  const DynamicPaintCanvasSettings &settings = *static_cast<DynamicPaintCanvasSettings *>(
       ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(settings->pmd);
-  char name_esc[sizeof(md->name) * 2];
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(settings.pmd);
+  char name_esc[sizeof(md.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
+  BLI_str_escape(name_esc, md.name);
   return fmt::format("modifiers[\"{}\"].canvas_settings", name_esc);
 }
 
 static std::optional<std::string> rna_DynamicPaintBrushSettings_path(const PointerRNA *ptr)
 {
-  const DynamicPaintBrushSettings *settings = static_cast<DynamicPaintBrushSettings *>(ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(settings->pmd);
-  char name_esc[sizeof(md->name) * 2];
+  const DynamicPaintBrushSettings &settings = *static_cast<DynamicPaintBrushSettings *>(ptr->data);
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(settings.pmd);
+  char name_esc[sizeof(md.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
+  BLI_str_escape(name_esc, md.name);
   return fmt::format("modifiers[\"{}\"].brush_settings", name_esc);
 }
 
 static std::optional<std::string> rna_DynamicPaintSurface_path(const PointerRNA *ptr)
 {
-  const DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(ptr->data);
-  const ModifierData *md = reinterpret_cast<ModifierData *>(surface->canvas->pmd);
-  char name_esc[sizeof(md->name) * 2];
-  char name_esc_surface[sizeof(surface->name) * 2];
+  const DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(ptr->data);
+  const ModifierData &md = *reinterpret_cast<ModifierData *>(surface.canvas->pmd);
+  char name_esc[sizeof(md.name) * 2];
+  char name_esc_surface[sizeof(surface.name) * 2];
 
-  BLI_str_escape(name_esc, md->name);
-  BLI_str_escape(name_esc_surface, surface->name);
+  BLI_str_escape(name_esc, md.name);
+  BLI_str_escape(name_esc_surface, surface.name);
   return fmt::format(
       "modifiers[\"{}\"].canvas_settings.canvas_surfaces[\"{}\"]", name_esc, name_esc_surface);
 }
@@ -98,20 +98,20 @@ static void rna_DynamicPaintSurfaces_updateFrames(Main * /*bmain*/,
                                                   Scene * /*scene*/,
                                                   PointerRNA *ptr)
 {
-  dynamicPaint_cacheUpdateFrames(static_cast<DynamicPaintSurface *>(ptr->data));
+  dynamicPaint_cacheUpdateFrames(*static_cast<DynamicPaintSurface *>(ptr->data));
 }
 
 static void rna_DynamicPaintSurface_reset(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  dynamicPaint_resetSurface(scene, static_cast<DynamicPaintSurface *>(ptr->data));
+  dynamicPaint_resetSurface(scene, *static_cast<DynamicPaintSurface *>(ptr->data));
   rna_DynamicPaint_redoModifier(bmain, scene, ptr);
 }
 
 static void rna_DynamicPaintSurface_initialcolortype(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(ptr->data);
+  DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(ptr->data);
 
-  surface->init_layername[0] = '\0';
+  surface.init_layername[0] = '\0';
   dynamicPaint_clearSurface(scene, surface);
   rna_DynamicPaint_redoModifier(bmain, scene, ptr);
 }
@@ -120,29 +120,29 @@ static void rna_DynamicPaintSurface_uniqueName(Main * /*bmain*/,
                                                Scene * /*scene*/,
                                                PointerRNA *ptr)
 {
-  dynamicPaintSurface_setUniqueName(static_cast<DynamicPaintSurface *>(ptr->data),
+  dynamicPaintSurface_setUniqueName(*static_cast<DynamicPaintSurface *>(ptr->data),
                                     (static_cast<DynamicPaintSurface *>(ptr->data))->name);
 }
 
 static void rna_DynamicPaintSurface_changeType(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  dynamicPaintSurface_updateType(static_cast<DynamicPaintSurface *>(ptr->data));
-  dynamicPaint_resetSurface(scene, static_cast<DynamicPaintSurface *>(ptr->data));
+  dynamicPaintSurface_updateType(*static_cast<DynamicPaintSurface *>(ptr->data));
+  dynamicPaint_resetSurface(scene, *static_cast<DynamicPaintSurface *>(ptr->data));
   rna_DynamicPaintSurface_reset(bmain, scene, ptr);
 }
 
 static void rna_DynamicPaintSurfaces_changeFormat(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(ptr->data);
+  DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(ptr->data);
 
   /* Only #MOD_DPAINT_SURFACE_F_VERTEX supports #MOD_DPAINT_SURFACE_T_WEIGHT. */
-  if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ &&
-      surface->type == MOD_DPAINT_SURFACE_T_WEIGHT)
+  if (surface.format == MOD_DPAINT_SURFACE_F_IMAGESEQ &&
+      surface.type == MOD_DPAINT_SURFACE_T_WEIGHT)
   {
-    surface->type = MOD_DPAINT_SURFACE_T_PAINT;
+    surface.type = MOD_DPAINT_SURFACE_T_PAINT;
   }
 
-  dynamicPaintSurface_updateType(static_cast<DynamicPaintSurface *>(ptr->data));
+  dynamicPaintSurface_updateType(*static_cast<DynamicPaintSurface *>(ptr->data));
   rna_DynamicPaintSurface_reset(bmain, scene, ptr);
 }
 
@@ -159,12 +159,12 @@ static void rna_DynamicPaintSurface_reset_dependency(Main *bmain, Scene *scene, 
 
 static PointerRNA rna_PaintSurface_active_get(PointerRNA *ptr)
 {
-  DynamicPaintCanvasSettings *canvas = static_cast<DynamicPaintCanvasSettings *>(ptr->data);
-  DynamicPaintSurface *surface = canvas->surfaces.first();
+  DynamicPaintCanvasSettings &canvas = *static_cast<DynamicPaintCanvasSettings *>(ptr->data);
+  DynamicPaintSurface *surface = canvas.surfaces.first();
   int id = 0;
 
   for (; surface; surface = surface->next) {
-    if (id == canvas->active_sur) {
+    if (id == canvas.active_sur) {
       return RNA_pointer_create_with_parent(*ptr, RNA_DynamicPaintSurface, surface);
     }
     id++;
@@ -174,44 +174,44 @@ static PointerRNA rna_PaintSurface_active_get(PointerRNA *ptr)
 
 static void rna_DynamicPaint_surfaces_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  DynamicPaintCanvasSettings *canvas = static_cast<DynamicPaintCanvasSettings *>(ptr->data);
+  DynamicPaintCanvasSettings &canvas = *static_cast<DynamicPaintCanvasSettings *>(ptr->data);
 #  if 0
   rna_iterator_array_begin(
-      iter, ptr,(void *)canvas->surfaces, sizeof(PaintSurface), canvas->totsur, 0, 0);
+      iter, ptr,(void *)canvas.surfaces, sizeof(PaintSurface), canvas.totsur, 0, 0);
 #  endif
-  rna_iterator_listbase_begin(iter, ptr, &canvas->surfaces, nullptr);
+  rna_iterator_listbase_begin(iter, ptr, &canvas.surfaces, nullptr);
 }
 
 static int rna_Surface_active_point_index_get(PointerRNA *ptr)
 {
-  DynamicPaintCanvasSettings *canvas = static_cast<DynamicPaintCanvasSettings *>(ptr->data);
-  return canvas->active_sur;
+  const DynamicPaintCanvasSettings &canvas = *static_cast<DynamicPaintCanvasSettings *>(ptr->data);
+  return canvas.active_sur;
 }
 
 static void rna_Surface_active_point_index_set(PointerRNA *ptr, int value)
 {
-  DynamicPaintCanvasSettings *canvas = static_cast<DynamicPaintCanvasSettings *>(ptr->data);
-  canvas->active_sur = value;
+  DynamicPaintCanvasSettings &canvas = *static_cast<DynamicPaintCanvasSettings *>(ptr->data);
+  canvas.active_sur = value;
 }
 
 static void rna_Surface_active_point_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  DynamicPaintCanvasSettings *canvas = static_cast<DynamicPaintCanvasSettings *>(ptr->data);
+  const DynamicPaintCanvasSettings &canvas = *static_cast<DynamicPaintCanvasSettings *>(ptr->data);
 
   *min = 0;
-  *max = canvas->surfaces.count() - 1;
+  *max = canvas.surfaces.count() - 1;
 }
 
 /* uvlayer */
 static void rna_DynamicPaint_uvlayer_set(PointerRNA *ptr, const char *value)
 {
-  DynamicPaintCanvasSettings *canvas = (static_cast<DynamicPaintSurface *>(ptr->data))->canvas;
-  DynamicPaintSurface *surface = canvas->surfaces.first();
+  DynamicPaintCanvasSettings &canvas = *(static_cast<DynamicPaintSurface *>(ptr->data))->canvas;
+  DynamicPaintSurface *surface = canvas.surfaces.first();
   int id = 0;
 
   for (; surface; surface = surface->next) {
-    if (id == canvas->active_sur) {
+    if (id == canvas.active_sur) {
       rna_object_uvlayer_name_set(ptr, value, surface->uvlayer_name);
       return;
     }
@@ -222,9 +222,9 @@ static void rna_DynamicPaint_uvlayer_set(PointerRNA *ptr, const char *value)
 /* is point cache used */
 static bool rna_DynamicPaint_is_cache_user_get(PointerRNA *ptr)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(ptr->data);
+  const DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(ptr->data);
 
-  return (surface->format != MOD_DPAINT_SURFACE_F_IMAGESEQ) ? true : false;
+  return (surface.format != MOD_DPAINT_SURFACE_F_IMAGESEQ) ? true : false;
 }
 
 /* Does output layer exist. */
@@ -238,7 +238,7 @@ static const EnumPropertyItem *rna_DynamicPaint_surface_type_itemf(bContext * /*
                                                                    PropertyRNA * /*prop*/,
                                                                    bool *r_free)
 {
-  DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(ptr->data);
+  const DynamicPaintSurface &surface = *static_cast<DynamicPaintSurface *>(ptr->data);
 
   EnumPropertyItem *item = nullptr;
   EnumPropertyItem tmp = {0, "", 0, "", ""};
@@ -249,24 +249,24 @@ static const EnumPropertyItem *rna_DynamicPaint_surface_type_itemf(bContext * /*
   tmp.identifier = "PAINT";
   tmp.name = "Paint";
   tmp.icon = ICON_TPAINT_HLT;
-  RNA_enum_item_add(&item, &totitem, &tmp);
+  RNA_enum_item_add(&item, totitem, tmp);
 
   /* Displace */
-  if (ELEM(surface->format, MOD_DPAINT_SURFACE_F_VERTEX, MOD_DPAINT_SURFACE_F_IMAGESEQ)) {
+  if (ELEM(surface.format, MOD_DPAINT_SURFACE_F_VERTEX, MOD_DPAINT_SURFACE_F_IMAGESEQ)) {
     tmp.value = MOD_DPAINT_SURFACE_T_DISPLACE;
     tmp.identifier = "DISPLACE";
     tmp.name = "Displace";
     tmp.icon = ICON_MOD_DISPLACE;
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
   /* Weight */
-  if (surface->format == MOD_DPAINT_SURFACE_F_VERTEX) {
+  if (surface.format == MOD_DPAINT_SURFACE_F_VERTEX) {
     tmp.value = MOD_DPAINT_SURFACE_T_WEIGHT;
     tmp.identifier = "WEIGHT";
     tmp.name = "Weight";
     tmp.icon = ICON_MOD_VERTEX_WEIGHT;
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
   /* Height waves */
@@ -275,10 +275,10 @@ static const EnumPropertyItem *rna_DynamicPaint_surface_type_itemf(bContext * /*
     tmp.identifier = "WAVE";
     tmp.name = "Waves";
     tmp.icon = ICON_MOD_WAVE;
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -299,7 +299,7 @@ static void rna_def_canvas_surfaces(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "DynamicPaintSurfaces");
   srna = RNA_def_struct(brna, "DynamicPaintSurfaces", nullptr);
   RNA_def_struct_sdna(srna, "DynamicPaintCanvasSettings");
-  RNA_def_struct_ui_text(srna, "Canvas Surfaces", "Collection of Dynamic Paint Canvas surfaces");
+  RNA_def_struct_ui_text(*srna, "Canvas Surfaces", "Collection of Dynamic Paint Canvas surfaces");
 
   prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -372,20 +372,20 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   /* Surface */
   srna = RNA_def_struct(brna, "DynamicPaintSurface", nullptr);
   RNA_def_struct_sdna(srna, "DynamicPaintSurface");
-  RNA_def_struct_ui_text(srna, "Paint Surface", "A canvas surface layer");
+  RNA_def_struct_ui_text(*srna, "Paint Surface", "A canvas surface layer");
   RNA_def_struct_path_func(srna, "rna_DynamicPaintSurface_path");
 
   prop = RNA_def_property(srna, "surface_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_sdna(prop, nullptr, "format");
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_surface_format);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_surface_format);
   RNA_def_property_ui_text(prop, "Format", "Surface Format");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaintSurfaces_changeFormat");
 
   prop = RNA_def_property(srna, "surface_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_surface_type);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_surface_type);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_DynamicPaint_surface_type_itemf");
   RNA_def_property_ui_text(prop, "Surface Type", "Surface Type");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaintSurface_changeType");
@@ -416,12 +416,12 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_dissolve", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flags", MOD_DPAINT_DISSOLVE);
   RNA_def_property_ui_text(prop, "Dissolve", "Enable to make surface changes disappear over time");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SIMULATION);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SIMULATION);
 
   prop = RNA_def_property(srna, "dissolve_speed", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "diss_speed");
-  RNA_def_property_range(prop, 1.0, 10000.0);
-  RNA_def_property_ui_range(prop, 1.0, 10000.0, 5, -1);
+  RNA_def_property_range(*prop, 1.0, 10000.0);
+  RNA_def_property_ui_range(*prop, 1.0, 10000.0, 5, -1);
   RNA_def_property_ui_text(
       prop, "Dissolve Time", "Approximately in how many frames should dissolve happen");
 
@@ -430,8 +430,8 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Dry", "Enable to make surface wetness dry over time");
 
   prop = RNA_def_property(srna, "dry_speed", PROP_INT, PROP_TIME);
-  RNA_def_property_range(prop, 1.0, 10000.0);
-  RNA_def_property_ui_range(prop, 1.0, 10000.0, 5, -1);
+  RNA_def_property_range(*prop, 1.0, 10000.0);
+  RNA_def_property_ui_range(*prop, 1.0, 10000.0, 5, -1);
   RNA_def_property_ui_text(
       prop, "Dry Time", "Approximately in how many frames should drying happen");
 
@@ -440,8 +440,8 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
    */
   prop = RNA_def_property(srna, "image_resolution", PROP_INT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 16.0, 4096.0);
-  RNA_def_property_ui_range(prop, 16.0, 4096.0, 1, -1);
+  RNA_def_property_range(*prop, 16.0, 4096.0);
+  RNA_def_property_ui_range(*prop, 16.0, 4096.0, 1, -1);
   RNA_def_property_ui_text(prop, "Resolution", "Output image resolution");
 
   prop = RNA_def_property(srna, "uv_layer", PROP_STRING, PROP_NONE);
@@ -452,23 +452,23 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   prop = RNA_def_property(srna, "frame_start", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "start_frame");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 1.0, MAXFRAMEF);
-  RNA_def_property_ui_range(prop, 1.0, 9999, 1, -1);
+  RNA_def_property_range(*prop, 1.0, MAXFRAMEF);
+  RNA_def_property_ui_range(*prop, 1.0, 9999, 1, -1);
   RNA_def_property_ui_text(prop, "Start Frame", "Simulation start frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaintSurfaces_updateFrames");
 
   prop = RNA_def_property(srna, "frame_end", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "end_frame");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 1.0, MAXFRAMEF);
-  RNA_def_property_ui_range(prop, 1.0, 9999.0, 1, -1);
+  RNA_def_property_range(*prop, 1.0, MAXFRAMEF);
+  RNA_def_property_ui_range(*prop, 1.0, 9999.0, 1, -1);
   RNA_def_property_ui_text(prop, "End Frame", "Simulation end frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaintSurfaces_updateFrames");
 
   prop = RNA_def_property(srna, "frame_substeps", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "substeps");
-  RNA_def_property_range(prop, 0.0, 20.0);
-  RNA_def_property_ui_range(prop, 0.0, 10, 1, -1);
+  RNA_def_property_range(*prop, 0.0, 20.0);
+  RNA_def_property_ui_range(*prop, 0.0, 10, 1, -1);
   RNA_def_property_ui_text(
       prop, "Sub-Steps", "Do extra frames between scene frames to ensure smooth motion");
 
@@ -483,16 +483,16 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "brush_influence_scale", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "influence_scale");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Influence Scale", "Adjust influence brush objects have on this surface");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
   prop = RNA_def_property(srna, "brush_radius_scale", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "radius_scale");
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Radius Scale", "Adjust radius of proximity brushes or particles for this surface");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
@@ -503,7 +503,7 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "init_color_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_init_color_type);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_init_color_type);
   RNA_def_property_ui_text(prop, "Initial Color", "");
   RNA_def_property_update(prop,
                           NC_MATERIAL | ND_SHADING_DRAW | ND_MODIFIER,
@@ -532,7 +532,7 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
    */
   prop = RNA_def_property(srna, "effect_ui", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_effecttype);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_effecttype);
   RNA_def_property_ui_text(prop, "Effect Type", "");
 
   prop = RNA_def_property(srna, "use_dry_log", PROP_BOOLEAN, PROP_NONE);
@@ -554,22 +554,22 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spread_speed", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spread_speed");
-  RNA_def_property_range(prop, 0.001, 10.0);
-  RNA_def_property_ui_range(prop, 0.01, 5.0, 1, 2);
+  RNA_def_property_range(*prop, 0.001, 10.0);
+  RNA_def_property_ui_range(*prop, 0.01, 5.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Spread Speed", "How fast spread effect moves on the canvas surface");
 
   prop = RNA_def_property(srna, "color_dry_threshold", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "color_dry_threshold");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Color Dry", "The wetness level when colors start to shift to the background");
 
   prop = RNA_def_property(srna, "color_spread_speed", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "color_spread_speed");
-  RNA_def_property_range(prop, 0.0, 2.0);
-  RNA_def_property_ui_range(prop, 0.0, 2.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 2.0);
+  RNA_def_property_ui_range(*prop, 0.0, 2.0, 1, 2);
   RNA_def_property_ui_text(prop, "Color Spread", "How fast colors get mixed within wet paint");
 
   prop = RNA_def_property(srna, "use_drip", PROP_BOOLEAN, PROP_NONE);
@@ -587,27 +587,27 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "shrink_speed", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "shrink_speed");
-  RNA_def_property_range(prop, 0.001, 10.0);
-  RNA_def_property_ui_range(prop, 0.01, 5.0, 1, 2);
+  RNA_def_property_range(*prop, 0.001, 10.0);
+  RNA_def_property_ui_range(*prop, 0.01, 5.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Shrink Speed", "How fast shrink effect moves on the canvas surface");
 
   prop = RNA_def_property(srna, "effector_weights", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "EffectorWeights");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Effector Weights", "");
 
   prop = RNA_def_property(srna, "drip_velocity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "drip_vel");
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Velocity", "How much surface velocity affects dripping");
 
   prop = RNA_def_property(srna, "drip_acceleration", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "drip_acc");
-  RNA_def_property_range(prop, -200.0f, 200.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, -200.0f, 200.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Acceleration", "How much surface acceleration affects dripping");
 
   /*
@@ -643,20 +643,20 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Use Output", "Save this output layer");
 
   /* to check if output name exists */
-  func = RNA_def_function(srna, "output_exists", "rna_DynamicPaint_is_output_exists");
-  RNA_def_function_ui_description(func, "Checks if surface output layer of given name exists");
+  func = RNA_def_function(*srna, "output_exists", "rna_DynamicPaint_is_output_exists");
+  RNA_def_function_ui_description(*func, "Checks if surface output layer of given name exists");
   parm = RNA_def_pointer(func, "object", "Object", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
   parm = RNA_def_int(func, "index", 0, 0, 1, "Index", "", 0, 1);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_boolean(func, "exists", false, "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   prop = RNA_def_property(srna, "depth_clamp", PROP_FLOAT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 0.00, 50.0);
-  RNA_def_property_ui_range(prop, 0.00, 5.0, 1, 2);
+  RNA_def_property_range(*prop, 0.00, 50.0);
+  RNA_def_property_ui_range(*prop, 0.00, 5.0, 1, 2);
   RNA_def_property_ui_text(
       prop,
       "Max Displace",
@@ -666,21 +666,21 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
   prop = RNA_def_property(srna, "displace_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "disp_factor");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, -50.0, 50.0);
-  RNA_def_property_ui_range(prop, -5.0, 5.0, 1, 2);
+  RNA_def_property_range(*prop, -50.0, 50.0);
+  RNA_def_property_ui_range(*prop, -5.0, 5.0, 1, 2);
   RNA_def_property_ui_text(
       prop, "Displace Factor", "Strength of displace when applied to the mesh");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
   prop = RNA_def_property(srna, "image_fileformat", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_image_fileformat);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_image_fileformat);
   RNA_def_property_ui_text(prop, "File Format", "");
 
   prop = RNA_def_property(srna, "displace_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "disp_type");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_displace_type);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_displace_type);
   RNA_def_property_ui_text(prop, "Data Type", "");
 
   prop = RNA_def_property(srna, "use_incremental_displace", PROP_BOOLEAN, PROP_NONE);
@@ -692,28 +692,28 @@ static void rna_def_canvas_surface(BlenderRNA *brna)
 
   /* wave simulator settings */
   prop = RNA_def_property(srna, "wave_damping", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.01, 1.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.01, 1.0, 1, 2);
   RNA_def_property_ui_text(prop, "Damping", "Wave damping factor");
 
   prop = RNA_def_property(srna, "wave_speed", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01, 5.0);
-  RNA_def_property_ui_range(prop, 0.20, 4.0, 1, 2);
+  RNA_def_property_range(*prop, 0.01, 5.0);
+  RNA_def_property_ui_range(*prop, 0.20, 4.0, 1, 2);
   RNA_def_property_ui_text(prop, "Speed", "Wave propagation speed");
 
   prop = RNA_def_property(srna, "wave_timescale", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.01, 3.0);
-  RNA_def_property_ui_range(prop, 0.01, 1.5, 1, 2);
+  RNA_def_property_range(*prop, 0.01, 3.0);
+  RNA_def_property_ui_range(*prop, 0.01, 1.5, 1, 2);
   RNA_def_property_ui_text(prop, "Timescale", "Wave time scaling factor");
 
   prop = RNA_def_property(srna, "wave_spring", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.01, 1.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.01, 1.0, 1, 2);
   RNA_def_property_ui_text(prop, "Spring", "Spring force that pulls water level back to zero");
 
   prop = RNA_def_property(srna, "wave_smoothness", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.1, 5.0, 1, 2);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.1, 5.0, 1, 2);
   RNA_def_property_ui_text(prop,
                            "Smoothness",
                            "Limit maximum steepness of wave slope between simulation points "
@@ -743,7 +743,7 @@ static void rna_def_dynamic_paint_canvas_settings(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "DynamicPaintCanvasSettings", nullptr);
-  RNA_def_struct_ui_text(srna, "Canvas Settings", "Dynamic Paint canvas settings");
+  RNA_def_struct_ui_text(*srna, "Canvas Settings", "Dynamic Paint canvas settings");
   RNA_def_struct_sdna(srna, "DynamicPaintCanvasSettings");
   RNA_def_struct_path_func(srna, "rna_DynamicPaintCanvasSettings_path");
 
@@ -803,7 +803,7 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "DynamicPaintBrushSettings", nullptr);
-  RNA_def_struct_ui_text(srna, "Brush Settings", "Brush settings");
+  RNA_def_struct_ui_text(*srna, "Brush Settings", "Brush settings");
   RNA_def_struct_sdna(srna, "DynamicPaintBrushSettings");
   RNA_def_struct_path_func(srna, "rna_DynamicPaintBrushSettings_path");
 
@@ -818,8 +818,8 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "paint_alpha", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "alpha");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 5, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 5, 2);
   RNA_def_property_ui_text(prop, "Paint Alpha", "Paint alpha");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
@@ -830,8 +830,8 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "paint_wetness", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "wetness");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 5, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 5, 2);
   RNA_def_property_ui_text(
       prop,
       "Paint Wetness",
@@ -845,18 +845,18 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "wave_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_brush_wave_type);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_brush_wave_type);
   RNA_def_property_ui_text(prop, "Wave Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SIMULATION);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SIMULATION);
 
   prop = RNA_def_property(srna, "wave_factor", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, -2.0, 2.0);
-  RNA_def_property_ui_range(prop, -1.0, 1.0, 5, 2);
+  RNA_def_property_range(*prop, -2.0, 2.0);
+  RNA_def_property_ui_range(*prop, -1.0, 1.0, 5, 2);
   RNA_def_property_ui_text(prop, "Factor", "Multiplier for wave influence of this brush");
 
   prop = RNA_def_property(srna, "wave_clamp", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.00, 50.0);
-  RNA_def_property_ui_range(prop, 0.00, 5.0, 1, 2);
+  RNA_def_property_range(*prop, 0.00, 50.0);
+  RNA_def_property_ui_range(*prop, 0.00, 5.0, 1, 2);
   RNA_def_property_ui_text(
       prop,
       "Clamp Waves",
@@ -868,14 +868,14 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
       prop, "Do Smudge", "Make this brush to smudge existing paint as it moves");
 
   prop = RNA_def_property(srna, "smudge_strength", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 5, 2);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 5, 2);
   RNA_def_property_ui_text(prop, "Smudge Strength", "Smudge effect strength");
 
   prop = RNA_def_property(srna, "velocity_max", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "max_velocity");
-  RNA_def_property_range(prop, 0.0001, 10.0);
-  RNA_def_property_ui_range(prop, 0.1, 2.0, 5, 2);
+  RNA_def_property_range(*prop, 0.0001, 10.0);
+  RNA_def_property_ui_range(*prop, 0.1, 2.0, 5, 2);
   RNA_def_property_ui_text(
       prop, "Max Velocity", "Velocity considered as maximum influence (Blender units per frame)");
 
@@ -904,14 +904,14 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "paint_source", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_sdna(prop, nullptr, "collision");
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_collisiontype);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_collisiontype);
   RNA_def_property_ui_text(prop, "Paint Source", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
   prop = RNA_def_property(srna, "paint_distance", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "paint_distance");
-  RNA_def_property_range(prop, 0.0, 500.0);
-  RNA_def_property_ui_range(prop, 0.0, 500.0, 10, 3);
+  RNA_def_property_range(*prop, 0.0, 500.0);
+  RNA_def_property_ui_range(*prop, 0.0, 500.0, 10, 3);
   RNA_def_property_ui_text(
       prop, "Proximity Distance", "Maximum distance from brush to mesh surface to affect paint");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
@@ -924,9 +924,9 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "proximity_falloff", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_enum_sdna(prop, nullptr, "proximity_falloff");
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_prox_falloff);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_prox_falloff);
   RNA_def_property_ui_text(prop, "Falloff", "Proximity falloff type");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_BRUSH);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_BRUSH);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
   prop = RNA_def_property(srna, "use_proximity_project", PROP_BOOLEAN, PROP_NONE);
@@ -939,7 +939,7 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "ray_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "ray_dir");
-  RNA_def_property_enum_items(prop, prop_dynamicpaint_brush_ray_dir);
+  RNA_def_property_enum_items(*prop, prop_dynamicpaint_brush_ray_dir);
   RNA_def_property_ui_text(
       prop,
       "Ray Direction",
@@ -975,15 +975,15 @@ static void rna_def_dynamic_paint_brush_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "solid_radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "particle_radius");
-  RNA_def_property_range(prop, 0.01, 10.0);
-  RNA_def_property_ui_range(prop, 0.01, 2.0, 5, 3);
+  RNA_def_property_range(*prop, 0.01, 10.0);
+  RNA_def_property_ui_range(*prop, 0.01, 2.0, 5, 3);
   RNA_def_property_ui_text(prop, "Solid Radius", "Radius that will be painted solid");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 
   prop = RNA_def_property(srna, "smooth_radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "particle_smooth");
-  RNA_def_property_range(prop, 0.0, 10.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 5, -1);
+  RNA_def_property_range(*prop, 0.0, 10.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 5, -1);
   RNA_def_property_ui_text(prop, "Smooth Radius", "Smooth falloff added after solid radius");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_DynamicPaint_redoModifier");
 

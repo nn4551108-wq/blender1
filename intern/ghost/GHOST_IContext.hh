@@ -75,7 +75,7 @@ class GHOST_IContext {
    * \param r_handles: After calling this structure is filled with
    *     the vulkan handles of the context.
    */
-  virtual GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles &r_handles) = 0;
+  virtual GHOST_TSuccess getVulkanHandles(GHOST_VulkanHandles &r_handles) const = 0;
 
   /**
    * Acquire the current swap-chain format.
@@ -85,7 +85,7 @@ class GHOST_IContext {
    *     the size of the frame buffer and image in pixels.
    */
   virtual GHOST_TSuccess getVulkanSwapChainFormat(
-      GHOST_VulkanSwapChainData *r_swap_chain_data) = 0;
+      GHOST_VulkanSwapChainData &r_swap_chain_data) const = 0;
 
   /**
    * Set the pre and post callbacks for vulkan swap-chain in the given context.

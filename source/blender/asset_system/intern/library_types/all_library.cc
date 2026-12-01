@@ -33,7 +33,7 @@ void AllAssetLibrary::force_remote_listing_download() const
 {
   /* This includes the online essentials as a separate library, if loaded. */
   AssetLibrary::foreach_loaded(
-      [&](AssetLibrary &nested) {
+      [&](const AssetLibrary &nested) {
         const std::optional<StringRefNull> url = nested.remote_url();
         if (url.has_value()) {
           remote_library_request_download(

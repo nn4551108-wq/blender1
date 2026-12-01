@@ -20,7 +20,7 @@ namespace blender::image_engine {
 class ShaderModule {
  private:
   struct ShaderDeleter {
-    void operator()(gpu::Shader *shader)
+    void operator()(gpu::Shader *shader) const
     {
       GPU_SHADER_FREE_SAFE(shader);
     }
@@ -43,7 +43,7 @@ class ShaderModule {
   static void module_free();
 
  private:
-  ShaderPtr shader(const char *create_info_name)
+  ShaderPtr shader(const char *create_info_name) const
   {
     return ShaderPtr(GPU_shader_create_from_info_name(create_info_name));
   }

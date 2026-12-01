@@ -73,7 +73,7 @@ static wmOperatorStatus particle_system_add_exec(bContext *C, wmOperator * /*op*
 {
   Main *bmain = CTX_data_main(C);
   Object *ob = ed::object::context_object(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   if (!scene || !ob) {
     return OPERATOR_CANCELLED;
@@ -81,8 +81,8 @@ static wmOperatorStatus particle_system_add_exec(bContext *C, wmOperator * /*op*
 
   object_add_particle_system(bmain, scene, ob, nullptr);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -106,7 +106,7 @@ static wmOperatorStatus particle_system_remove_exec(bContext *C, wmOperator * /*
 {
   Main *bmain = CTX_data_main(C);
   Object *ob = ed::object::context_object(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   int mode_orig;
 
@@ -125,13 +125,13 @@ static wmOperatorStatus particle_system_remove_exec(bContext *C, wmOperator * /*
     if ((ob->mode & OB_MODE_PARTICLE_EDIT) == 0) {
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       if (BKE_view_layer_active_object_get(view_layer) == ob) {
-        WM_event_add_notifier(C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
+        WM_event_add_notifier(*C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -193,7 +193,7 @@ static wmOperatorStatus new_particle_settings_exec(bContext *C, wmOperator * /*o
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -243,7 +243,7 @@ static wmOperatorStatus new_particle_target_exec(bContext *C, wmOperator * /*op*
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -292,7 +292,7 @@ static wmOperatorStatus remove_particle_target_exec(bContext *C, wmOperator * /*
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -331,7 +331,7 @@ static wmOperatorStatus target_move_up_exec(bContext *C, wmOperator * /*op*/)
       BLI_insertlinkbefore(&psys->targets, pt->prev, pt);
 
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
       break;
     }
   }
@@ -370,7 +370,7 @@ static wmOperatorStatus target_move_down_exec(bContext *C, wmOperator * /*op*/)
       BLI_insertlinkafter(&psys->targets, pt->next, pt);
 
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
       break;
     }
   }
@@ -401,9 +401,9 @@ static wmOperatorStatus dupliob_refresh_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  psys_check_group_weights(psys->part);
+  psys_check_group_weights(*psys->part);
   DEG_id_tag_update(&psys->part->id, ID_RECALC_GEOMETRY | ID_RECALC_PSYS_REDO);
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -439,7 +439,7 @@ static wmOperatorStatus dupliob_move_up_exec(bContext *C, wmOperator * /*op*/)
       BLI_insertlinkbefore(&part->instance_weights, dw.prev, &dw);
 
       DEG_id_tag_update(&part->id, ID_RECALC_GEOMETRY | ID_RECALC_PSYS_REDO);
-      WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, nullptr);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, nullptr);
       break;
     }
   }
@@ -475,12 +475,12 @@ static wmOperatorStatus copy_particle_dupliob_exec(bContext *C, wmOperator * /*o
     if (dw.flag & PART_DUPLIW_CURRENT) {
       dw.flag &= ~PART_DUPLIW_CURRENT;
 
-      ParticleDupliWeight *new_dw = MEM_dupalloc(&dw);
-      new_dw->flag |= PART_DUPLIW_CURRENT;
-      BLI_addhead(&part->instance_weights, new_dw);
+      ParticleDupliWeight &new_dw = *MEM_dupalloc(&dw);
+      new_dw.flag |= PART_DUPLIW_CURRENT;
+      BLI_addhead(&part->instance_weights, &new_dw);
 
       DEG_id_tag_update(&part->id, ID_RECALC_GEOMETRY | ID_RECALC_PSYS_REDO);
-      WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, nullptr);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, nullptr);
       break;
     }
   }
@@ -527,7 +527,7 @@ static wmOperatorStatus remove_particle_dupliob_exec(bContext *C, wmOperator * /
   }
 
   DEG_id_tag_update(&part->id, ID_RECALC_GEOMETRY | ID_RECALC_PSYS_REDO);
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -565,7 +565,7 @@ static wmOperatorStatus dupliob_move_down_exec(bContext *C, wmOperator * /*op*/)
       BLI_insertlinkafter(&part->instance_weights, dw.next, &dw);
 
       DEG_id_tag_update(&part->id, ID_RECALC_GEOMETRY | ID_RECALC_PSYS_REDO);
-      WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, nullptr);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, nullptr);
       break;
     }
   }
@@ -587,10 +587,10 @@ void PARTICLE_OT_dupliob_move_down(wmOperatorType *ot)
 
 /************************ connect/disconnect hair operators *********************/
 
-static void disconnect_hair(Depsgraph *depsgraph, Scene *scene, Object *ob, ParticleSystem *psys)
+static void disconnect_hair(Depsgraph *depsgraph, Scene &scene, Object *ob, ParticleSystem *psys)
 {
   Object *object_eval = DEG_get_evaluated(depsgraph, ob);
-  ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
+  const ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
   ParticleSystemModifierData *psmd_eval = psys_get_modifier(object_eval, psys_eval);
   ParticleEditSettings *pset = PE_settings(scene);
   ParticleData *pa;
@@ -618,7 +618,7 @@ static void disconnect_hair(Depsgraph *depsgraph, Scene *scene, Object *ob, Part
       point++;
     }
 
-    psys_mat_hair_to_global(ob, psmd_eval->mesh_final, psys->part->from, pa, hairmat);
+    psys_mat_hair_to_global(*ob, psmd_eval->mesh_final, psys->part->from, pa, hairmat);
 
     for (k = 0, key = pa->hair; k < pa->totkey; k++, key++) {
       mul_m4_v3(hairmat, key->co);
@@ -655,16 +655,16 @@ static wmOperatorStatus disconnect_hair_exec(bContext *C, wmOperator *op)
 
   if (all) {
     for (ParticleSystem &psys : ob->particlesystem) {
-      disconnect_hair(depsgraph, scene, ob, &psys);
+      disconnect_hair(depsgraph, *scene, ob, &psys);
     }
   }
   else {
     psys = psys_get_current(ob);
-    disconnect_hair(depsgraph, scene, ob, psys);
+    disconnect_hair(depsgraph, *scene, ob, psys);
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -692,7 +692,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
                                Scene *scene,
                                Object *ob,
                                ParticleSystem *psys,
-                               Object *target_ob,
+                               Object &target_ob,
                                ParticleSystem *target_psys,
                                PTCacheEdit *target_edit,
                                const float from_mat[4][4],
@@ -701,8 +701,8 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
                                bool to_global)
 {
   Object *object_eval = DEG_get_evaluated(depsgraph, ob);
-  ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
-  ParticleSystemModifierData *target_psmd = psys_get_modifier(object_eval, psys_eval);
+  const ParticleSystem *psys_eval = psys_eval_get(depsgraph, ob, psys);
+  ParticleSystemModifierData &target_psmd = *psys_get_modifier(object_eval, psys_eval);
   ParticleData *pa, *tpa;
   PTCacheEditPoint *edit_point;
   PTCacheEditKey *ekey;
@@ -716,7 +716,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
   float from_ob_imat[4][4], to_ob_imat[4][4];
   float from_imat[4][4], to_imat[4][4];
 
-  if (!target_psmd->mesh_final) {
+  if (!target_psmd.mesh_final) {
     return false;
   }
   if (!psys->part || psys->part->type != PART_HAIR) {
@@ -729,20 +729,20 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
   edit_point = target_edit ? target_edit->points : nullptr;
 
   invert_m4_m4(from_ob_imat, ob->object_to_world().ptr());
-  invert_m4_m4(to_ob_imat, target_ob->object_to_world().ptr());
+  invert_m4_m4(to_ob_imat, target_ob.object_to_world().ptr());
   invert_m4_m4(from_imat, from_mat);
   invert_m4_m4(to_imat, to_mat);
 
   const bool use_dm_final_indices = (target_psys->part->use_modifier_stack &&
-                                     !target_psmd->mesh_final->runtime->deformed_only);
+                                     !target_psmd.mesh_final->runtime->deformed_only);
 
-  if (use_dm_final_indices || !target_psmd->mesh_original) {
-    mesh = target_psmd->mesh_final;
+  if (use_dm_final_indices || !target_psmd.mesh_original) {
+    mesh = target_psmd.mesh_final;
   }
   else {
-    mesh = target_psmd->mesh_original;
+    mesh = target_psmd.mesh_original;
   }
-  target_mesh = target_psmd->mesh_final;
+  target_mesh = target_psmd.mesh_final;
   if (mesh == nullptr) {
     return false;
   }
@@ -751,7 +751,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
   mesh = id_cast<Mesh *>(BKE_id_copy_ex(nullptr, &mesh->id, nullptr, LIB_ID_COPY_LOCALIZE));
 
   /* BMESH_ONLY, deform dm may not have tessface */
-  BKE_mesh_tessface_ensure(mesh);
+  BKE_mesh_tessface_ensure(*mesh);
 
   numverts = mesh->verts_num;
   MutableSpan<float3> positions = mesh->vert_positions_for_write();
@@ -762,7 +762,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
   }
 
   if (mesh->totface_legacy != 0) {
-    mface = static_cast<const MFace *>(CustomData_get_layer(&mesh->fdata_legacy, CD_MFACE));
+    mface = static_cast<const MFace *>(CustomData_get_layer(mesh->fdata_legacy, CD_MFACE));
     legacy_faces_bvhtree = mesh->bvh_legacy_faces();
   }
   else if (mesh->edges_num != 0) {
@@ -794,7 +794,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
       BVHTreeNearest nearest;
       nearest.index = -1;
       nearest.dist_sq = FLT_MAX;
-      BLI_bvhtree_find_nearest(legacy_faces_bvhtree.tree,
+      BLI_bvhtree_find_nearest(*legacy_faces_bvhtree.tree,
                                from_co,
                                &nearest,
                                legacy_faces_bvhtree.nearest_callback,
@@ -839,7 +839,7 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
       }
       else {
         tpa->num_dmcache = psys_particle_dm_face_lookup(
-            target_psmd->mesh_final, target_psmd->mesh_original, tpa->num, tpa->fuv, nullptr);
+            *target_psmd.mesh_final, target_psmd.mesh_original, tpa->num, tpa->fuv, nullptr);
       }
     }
     else {
@@ -861,12 +861,12 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
       float offset[3];
 
       if (to_global) {
-        copy_m4_m4(imat, target_ob->object_to_world().ptr());
+        copy_m4_m4(imat, target_ob.object_to_world().ptr());
       }
       else {
         /* NOTE: using target_dm here, which is in target_ob object space and has full modifiers.
          */
-        psys_mat_hair_to_object(target_ob, target_mesh, target_psys->part->from, tpa, hairmat);
+        psys_mat_hair_to_object(&target_ob, target_mesh, target_psys->part->from, tpa, hairmat);
         invert_m4_m4(imat, hairmat);
       }
       mul_m4_m4m4(imat, imat, to_imat);
@@ -921,12 +921,12 @@ static bool remap_hair_emitter(Depsgraph *depsgraph,
 
   psys_free_path_cache(target_psys, target_edit);
 
-  PE_update_object(depsgraph, scene, target_ob, 0);
+  PE_update_object(depsgraph, *scene, &target_ob, 0);
 
   return true;
 }
 
-static bool connect_hair(Depsgraph *depsgraph, Scene *scene, Object *ob, ParticleSystem *psys)
+static bool connect_hair(Depsgraph *depsgraph, Scene *scene, Object &ob, ParticleSystem *psys)
 {
   bool ok;
 
@@ -936,13 +936,13 @@ static bool connect_hair(Depsgraph *depsgraph, Scene *scene, Object *ob, Particl
 
   ok = remap_hair_emitter(depsgraph,
                           scene,
-                          ob,
+                          &ob,
                           psys,
                           ob,
                           psys,
                           psys->edit,
-                          ob->object_to_world().ptr(),
-                          ob->object_to_world().ptr(),
+                          ob.object_to_world().ptr(),
+                          ob.object_to_world().ptr(),
                           psys->flag & PSYS_GLOBAL_HAIR,
                           false);
   if (ok) {
@@ -967,12 +967,12 @@ static wmOperatorStatus connect_hair_exec(bContext *C, wmOperator *op)
 
   if (all) {
     for (ParticleSystem &psys : ob->particlesystem) {
-      any_connected |= connect_hair(depsgraph, scene, ob, &psys);
+      any_connected |= connect_hair(depsgraph, scene, *ob, &psys);
     }
   }
   else {
     psys = psys_get_current(ob);
-    any_connected |= connect_hair(depsgraph, scene, ob, psys);
+    any_connected |= connect_hair(depsgraph, scene, *ob, psys);
   }
 
   if (!any_connected) {
@@ -983,7 +983,7 @@ static wmOperatorStatus connect_hair_exec(bContext *C, wmOperator *op)
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1015,9 +1015,9 @@ static void copy_particle_edit(Depsgraph *depsgraph,
                                Scene *scene,
                                Object *ob,
                                ParticleSystem *psys,
-                               ParticleSystem *psys_from)
+                               ParticleSystem &psys_from)
 {
-  PTCacheEdit *edit_from = psys_from->edit, *edit;
+  PTCacheEdit *edit_from = psys_from.edit, *edit;
   ParticleData *pa;
   KEY_K;
   POINT_P;
@@ -1061,22 +1061,22 @@ static void copy_particle_edit(Depsgraph *depsgraph,
   update_world_cos(ob, edit);
 
   recalc_lengths(edit);
-  recalc_emitter_field(depsgraph, ob, psys);
-  PE_update_object(depsgraph, scene, ob, true);
+  recalc_emitter_field(depsgraph, ob, *psys);
+  PE_update_object(depsgraph, *scene, ob, true);
 }
 
-static void remove_particle_systems_from_object(Object *ob_to)
+static void remove_particle_systems_from_object(Object &ob_to)
 {
   ModifierData *md, *md_next;
 
-  if (ob_to->type != OB_MESH) {
+  if (ob_to.type != OB_MESH) {
     return;
   }
-  if (!ob_to->data || !ID_IS_EDITABLE(ob_to->data) || ID_IS_OVERRIDE_LIBRARY(ob_to->data)) {
+  if (!ob_to.data || !ID_IS_EDITABLE(ob_to.data) || ID_IS_OVERRIDE_LIBRARY(ob_to.data)) {
     return;
   }
 
-  for (md = ob_to->modifiers.first(); md; md = md_next) {
+  for (md = ob_to.modifiers.first(); md; md = md_next) {
     md_next = md->next;
 
     /* remove all particle system modifiers as well,
@@ -1087,8 +1087,8 @@ static void remove_particle_systems_from_object(Object *ob_to)
              eModifierType_DynamicPaint,
              eModifierType_Fluid))
     {
-      BLI_remlink(&ob_to->modifiers, md);
-      BKE_modifier_free(md);
+      BLI_remlink(&ob_to.modifiers, md);
+      BKE_modifier_free(*md);
     }
   }
 
@@ -1100,7 +1100,7 @@ static bool copy_particle_systems_to_object(const bContext *C,
                                             Scene *scene,
                                             Object *ob_from,
                                             ParticleSystem *single_psys_from,
-                                            Object *ob_to,
+                                            Object &ob_to,
                                             int space,
                                             bool duplicate_settings)
 {
@@ -1112,10 +1112,10 @@ static bool copy_particle_systems_to_object(const bContext *C,
   CustomData_MeshMasks cdmask = {0};
   int i, totpsys;
 
-  if (ob_to->type != OB_MESH) {
+  if (ob_to.type != OB_MESH) {
     return false;
   }
-  if (!ob_to->data || !BKE_id_is_editable(bmain, static_cast<const ID *>(ob_to->data))) {
+  if (!ob_to.data || !BKE_id_is_editable(bmain, static_cast<const ID *>(ob_to.data))) {
     return false;
   }
 
@@ -1139,14 +1139,14 @@ static bool copy_particle_systems_to_object(const bContext *C,
                                                            "temporary particle system array");
 
   for (psys_from = PSYS_FROM_FIRST, i = 0; psys_from; psys_from = PSYS_FROM_NEXT(psys_from), i++) {
-    psys = BKE_object_copy_particlesystem(psys_from, 0);
+    psys = &BKE_object_copy_particlesystem(*psys_from, 0);
     tmp_psys[i] = psys;
 
     if (psys_start == nullptr) {
       psys_start = psys;
     }
 
-    psys_emitter_customdata_mask(psys, &cdmask);
+    psys_emitter_customdata_mask(*psys, cdmask);
   }
   /* to iterate source and target psys in sync,
    * we need to know where the newly added psys start
@@ -1161,23 +1161,23 @@ static bool copy_particle_systems_to_object(const bContext *C,
     psys = tmp_psys[i];
 
     /* append to the object */
-    BLI_addtail(&ob_to->particlesystem, psys);
-    psys_unique_name(ob_to, psys, psys->name);
+    BLI_addtail(&ob_to.particlesystem, psys);
+    psys_unique_name(&ob_to, psys, psys->name);
 
     /* add a particle system modifier for each system */
-    md = BKE_modifier_new(eModifierType_ParticleSystem);
+    md = &BKE_modifier_new(eModifierType_ParticleSystem);
     psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
     /* push on top of the stack, no use trying to reproduce old stack order */
-    BKE_modifiers_add_at_end_if_possible(ob_to, md);
-    BKE_modifiers_persistent_uid_init(*ob_to, *md);
+    BKE_modifiers_add_at_end_if_possible(ob_to, *md);
+    BKE_modifiers_persistent_uid_init(ob_to, *md);
 
     SNPRINTF_UTF8(md->name, "ParticleSystem %i", i);
-    BKE_modifier_unique_name(&ob_to->modifiers, reinterpret_cast<ModifierData *>(psmd));
+    BKE_modifier_unique_name(&ob_to.modifiers, reinterpret_cast<ModifierData *>(psmd));
 
     psmd->psys = psys;
 
     if (psys_from->edit) {
-      copy_particle_edit(depsgraph, scene, ob_to, psys, psys_from);
+      copy_particle_edit(depsgraph, scene, &ob_to, psys, *psys_from);
     }
 
     if (duplicate_settings) {
@@ -1202,7 +1202,7 @@ static bool copy_particle_systems_to_object(const bContext *C,
         break;
       case PAR_COPY_SPACE_WORLD:
         from_mat = ob_from->object_to_world().ptr();
-        to_mat = ob_to->object_to_world().ptr();
+        to_mat = ob_to.object_to_world().ptr();
         break;
       default:
         /* should not happen */
@@ -1210,7 +1210,7 @@ static bool copy_particle_systems_to_object(const bContext *C,
         BLI_assert(false);
         break;
     }
-    if (ob_from != ob_to) {
+    if (ob_from != &ob_to) {
       remap_hair_emitter(depsgraph,
                          scene,
                          ob_from,
@@ -1232,14 +1232,14 @@ static bool copy_particle_systems_to_object(const bContext *C,
 #undef PSYS_FROM_NEXT
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&ob_to->id, ID_RECALC_GEOMETRY);
-  WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, ob_to);
+  DEG_id_tag_update(&ob_to.id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, &ob_to);
   return true;
 }
 
 static bool copy_particle_systems_poll(bContext *C)
 {
-  Object *ob;
+  const Object *ob;
   if (!ED_operator_object_active_local_editable(C)) {
     return false;
   }
@@ -1277,10 +1277,10 @@ static wmOperatorStatus copy_particle_systems_exec(bContext *C, wmOperator *op)
     if (ob_from != ob_to) {
       bool changed = false;
       if (remove_target_particles) {
-        remove_particle_systems_from_object(ob_to);
+        remove_particle_systems_from_object(*ob_to);
         changed = true;
       }
-      if (copy_particle_systems_to_object(C, scene, ob_from, psys_from, ob_to, space, false)) {
+      if (copy_particle_systems_to_object(C, scene, ob_from, psys_from, *ob_to, space, false)) {
         changed = true;
       }
       else {
@@ -1350,12 +1350,12 @@ static bool duplicate_particle_systems_poll(bContext *C)
   if (!ED_operator_object_active_local_editable(C)) {
     return false;
   }
-  Object *ob = ed::object::context_active_object(C);
-  if (ob->particlesystem.is_empty()) {
+  const Object &ob = *ed::object::context_active_object(C);
+  if (ob.particlesystem.is_empty()) {
     return false;
   }
-  if (ob->mode != OB_MODE_OBJECT) {
-    CTX_wm_operator_poll_msg_set(C, "Object must be in object mode");
+  if (ob.mode != OB_MODE_OBJECT) {
+    CTX_wm_operator_poll_msg_set(*C, "Object must be in object mode");
     return false;
   }
   return true;
@@ -1365,16 +1365,16 @@ static wmOperatorStatus duplicate_particle_systems_exec(bContext *C, wmOperator 
 {
   const bool duplicate_settings = RNA_boolean_get(op->ptr, "use_duplicate_settings");
   Scene *scene = CTX_data_scene(C);
-  Object *ob = ed::object::context_active_object(C);
+  Object &ob = *ed::object::context_active_object(C);
   /* Context pointer is only valid in the Properties Editor. */
   ParticleSystem *psys = static_cast<ParticleSystem *>(
       CTX_data_pointer_get_type(C, "particle_system", RNA_ParticleSystem).data);
   if (psys == nullptr) {
-    psys = psys_get_current(ob);
+    psys = psys_get_current(&ob);
   }
 
   copy_particle_systems_to_object(
-      C, scene, ob, psys, ob, PAR_COPY_SPACE_OBJECT, duplicate_settings);
+      C, scene, &ob, psys, ob, PAR_COPY_SPACE_OBJECT, duplicate_settings);
   return OPERATOR_FINISHED;
 }
 
@@ -1402,12 +1402,12 @@ static bool remove_all_particle_systems_poll(bContext *C)
   if (!ED_operator_object_active_local_editable(C)) {
     return false;
   }
-  const Object *ob = ed::object::context_active_object(C);
-  if (ob->particlesystem.is_empty()) {
+  const Object &ob = *ed::object::context_active_object(C);
+  if (ob.particlesystem.is_empty()) {
     return false;
   }
-  if (ob->mode != OB_MODE_OBJECT) {
-    CTX_wm_operator_poll_msg_set(C, "Object must be in object mode");
+  if (ob.mode != OB_MODE_OBJECT) {
+    CTX_wm_operator_poll_msg_set(*C, "Object must be in object mode");
     return false;
   }
   return true;
@@ -1416,7 +1416,7 @@ static wmOperatorStatus particle_system_remove_all_exec(bContext *C, wmOperator 
 {
   Main *bmain = CTX_data_main(C);
   Object *ob = ed::object::context_object(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   if (!scene || !ob) {
@@ -1435,13 +1435,13 @@ static wmOperatorStatus particle_system_remove_all_exec(bContext *C, wmOperator 
     if ((ob->mode & OB_MODE_PARTICLE_EDIT) == 0) {
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
       if (BKE_view_layer_active_object_get(view_layer) == ob) {
-        WM_event_add_notifier(C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
+        WM_event_add_notifier(*C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE, ob);
-  WM_event_add_notifier(C, NC_OBJECT | ND_POINTCACHE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_PARTICLE, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_POINTCACHE, ob);
 
   return OPERATOR_FINISHED;
 }

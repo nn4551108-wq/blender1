@@ -56,9 +56,9 @@ namespace blender {
 static PointerRNA rna_ViewLayer_active_layer_collection_get(PointerRNA *ptr)
 {
   const Scene *scene = id_cast<const Scene *>(ptr->owner_id);
-  ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer &view_layer = *static_cast<ViewLayer *>(ptr->data);
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    BKE_view_layer_synced_ensure(*bmain, scene, &view_layer);
   }
   LayerCollection *lc = BKE_view_layer_active_collection_get(view_layer);
   return RNA_pointer_create_with_parent(*ptr, RNA_LayerCollection, lc);
@@ -69,14 +69,14 @@ static void rna_ViewLayer_active_layer_collection_set(PointerRNA *ptr,
                                                       ReportList * /*reports*/)
 {
   const Scene *scene = id_cast<const Scene *>(ptr->owner_id);
-  ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
+  ViewLayer &view_layer = *static_cast<ViewLayer *>(ptr->data);
   LayerCollection *lc = static_cast<LayerCollection *>(value.data);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    BKE_view_layer_synced_ensure(*bmain, scene, &view_layer);
   }
   const int index = BKE_layer_collection_findindex(view_layer, lc);
   if (index != -1) {
-    BKE_layer_collection_activate(view_layer, lc);
+    BKE_layer_collection_activate(&view_layer, *lc);
   }
 }
 
@@ -84,7 +84,7 @@ static PointerRNA rna_LayerObjects_active_object_get(PointerRNA *ptr)
 {
   const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   }
   return RNA_id_pointer_create(
@@ -97,14 +97,14 @@ static void rna_LayerObjects_active_object_set(PointerRNA *ptr,
 {
   const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  Main *bmain = ptr->owner_id->owner_bmain_for_write();
+  const Main *bmain = ptr->owner_id->owner_bmain_for_write();
   if (!bmain) {
     return;
   }
   if (value) {
-    Object *ob = static_cast<Object *>(value.data);
+    const Object *ob = static_cast<Object *>(value.data);
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    Base *basact_test = BKE_view_layer_base_find(view_layer, ob);
+    Base *basact_test = BKE_view_layer_base_find(*view_layer, ob);
     if (basact_test != nullptr) {
       view_layer->basact = basact_test;
     }
@@ -121,37 +121,37 @@ static void rna_LayerObjects_active_object_set(PointerRNA *ptr,
   }
 }
 
-size_t rna_ViewLayer_path_buffer_get(const ViewLayer *view_layer, MutableCStr r_rna_path)
+size_t rna_ViewLayer_path_buffer_get(const ViewLayer &view_layer, MutableCStr r_rna_path)
 {
-  char name_esc[sizeof(view_layer->name) * 2];
-  BLI_str_escape(name_esc, view_layer->name);
+  char name_esc[sizeof(view_layer.name) * 2];
+  BLI_str_escape(name_esc, view_layer.name);
 
   return SNPRINTF_RLEN(r_rna_path, "view_layers[\"%s\"]", name_esc);
 }
 
 static std::optional<std::string> rna_ViewLayer_path(const PointerRNA *ptr)
 {
-  const ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  char rna_path[sizeof(view_layer->name) * 3];
+  const ViewLayer &view_layer = *static_cast<ViewLayer *>(ptr->data);
+  char rna_path[sizeof(view_layer.name) * 3];
   rna_ViewLayer_path_buffer_get(view_layer, rna_path);
   return rna_path;
 }
 
 static IDProperty **rna_ViewLayer_idprops(PointerRNA *ptr)
 {
-  ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  return &view_layer->id_properties;
+  ViewLayer &view_layer = *static_cast<ViewLayer *>(ptr->data);
+  return &view_layer.id_properties;
 }
 
 static IDProperty **rna_ViewLayer_system_idprops(PointerRNA *ptr)
 {
-  ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
-  return &view_layer->system_properties;
+  ViewLayer &view_layer = *static_cast<ViewLayer *>(ptr->data);
+  return &view_layer.system_properties;
 }
 
 static bool rna_LayerCollection_visible_get(LayerCollection *layer_collection, bContext *C)
 {
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
 
   if ((v3d == nullptr) || ((v3d->flag & V3D_LOCAL_COLLECTIONS) == 0)) {
     return (layer_collection->runtime_flag & LAYER_COLLECTION_VISIBLE_VIEW_LAYER) != 0;
@@ -166,38 +166,38 @@ static bool rna_LayerCollection_visible_get(LayerCollection *layer_collection, b
 
 static void rna_ViewLayer_update_render_passes(ID *id, Main *bmain)
 {
-  Scene *scene = id_cast<Scene *>(id);
-  BKE_ntree_update_tag_id_changed(bmain, &scene->id);
+  Scene &scene = *id_cast<Scene *>(id);
+  BKE_ntree_update_tag_id_changed(*bmain, &scene.id);
   BKE_ntree_update(*bmain);
 
-  RenderEngineType *engine_type = RE_engines_find(scene->r.engine);
-  if (engine_type->update_render_passes) {
-    RenderEngine *engine = RE_engine_create(engine_type);
+  RenderEngineType &engine_type = *RE_engines_find(scene.r.engine);
+  if (engine_type.update_render_passes) {
+    RenderEngine *engine = &RE_engine_create(&engine_type);
     if (engine) {
-      for (ViewLayer &view_layer : scene->view_layers) {
-        BKE_view_layer_verify_aov(engine, scene, &view_layer);
+      for (ViewLayer &view_layer : scene.view_layers) {
+        BKE_view_layer_verify_aov(engine, &scene, view_layer);
       }
     }
-    RE_engine_free(engine);
+    RE_engine_free(*engine);
     engine = nullptr;
   }
 }
 
 static PointerRNA rna_ViewLayer_objects_get(CollectionPropertyIterator *iter)
 {
-  ListBaseIterator *internal = &iter->internal.listbase;
+  ListBaseIterator &internal = iter->internal.listbase;
 
   /* we are actually iterating a ObjectBase list */
-  Base *base = reinterpret_cast<Base *>(internal->link);
-  return RNA_id_pointer_create(reinterpret_cast<ID *>(base->object));
+  Base &base = *reinterpret_cast<Base *>(internal.link);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(base.object));
 }
 
 static bool rna_ViewLayer_objects_selected_skip(CollectionPropertyIterator *iter, void * /*data*/)
 {
-  ListBaseIterator *internal = &iter->internal.listbase;
-  Base *base = reinterpret_cast<Base *>(internal->link);
+  ListBaseIterator &internal = iter->internal.listbase;
+  const Base &base = *reinterpret_cast<Base *>(internal.link);
 
-  if ((base->flag & BASE_SELECTED) != 0) {
+  if ((base.flag & BASE_SELECTED) != 0) {
     return false;
   }
 
@@ -208,8 +208,8 @@ static PointerRNA rna_ViewLayer_depsgraph_get(PointerRNA *ptr)
 {
   ID *id = ptr->owner_id;
   if (GS(id->name) == ID_SCE) {
-    Scene *scene = id_cast<Scene *>(id);
-    ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
+    const Scene &scene = *id_cast<Scene *>(id);
+    const ViewLayer *view_layer = static_cast<ViewLayer *>(ptr->data);
     Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
     return RNA_pointer_create_with_parent(*ptr, RNA_Depsgraph, depsgraph);
   }
@@ -222,7 +222,7 @@ static void rna_ViewLayer_remove_aov(ViewLayer *view_layer, ReportList *reports,
     BKE_reportf(reports, RPT_ERROR, "AOV not found in view-layer '%s'", view_layer->name);
     return;
   }
-  BKE_view_layer_remove_aov(view_layer, aov);
+  BKE_view_layer_remove_aov(*view_layer, aov);
 }
 
 static void rna_LayerObjects_selected_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
@@ -237,7 +237,7 @@ static void rna_ViewLayer_update_tagged(ID *id_ptr,
                                         Main *bmain,
                                         ReportList *reports)
 {
-  Scene *scene = id_cast<Scene *>(id_ptr);
+  Scene &scene = *id_cast<Scene *>(id_ptr);
   Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
 
   if (DEG_is_evaluating(depsgraph)) {
@@ -266,88 +266,88 @@ static void rna_ViewLayer_update_tagged(ID *id_ptr,
 
 static void rna_ObjectBase_select_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Base *base = static_cast<Base *>(ptr->data);
-  short mode = (base->flag & BASE_SELECTED) ? ed::object::BA_SELECT : ed::object::BA_DESELECT;
-  ed::object::base_select(base, ed::object::eObjectSelect_Mode(mode));
+  Base &base = *static_cast<Base *>(ptr->data);
+  short mode = (base.flag & BASE_SELECTED) ? ed::object::BA_SELECT : ed::object::BA_DESELECT;
+  ed::object::base_select(&base, ed::object::eObjectSelect_Mode(mode));
 }
 
 static void rna_ObjectBase_hide_viewport_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
   BKE_view_layer_need_resync_tag(view_layer);
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, &scene);
 }
 
 static void rna_LayerCollection_name_get(PointerRNA *ptr, char *value)
 {
-  ID *id = id_cast<ID *>((static_cast<LayerCollection *>(ptr->data))->collection);
-  strcpy(value, id->name + 2);
+  const ID &id = *id_cast<ID *>((static_cast<LayerCollection *>(ptr->data))->collection);
+  strcpy(value, id.name + 2);
 }
 
 int rna_LayerCollection_name_length(PointerRNA *ptr)
 {
-  ID *id = id_cast<ID *>((static_cast<LayerCollection *>(ptr->data))->collection);
-  return strlen(id->name + 2);
+  const ID &id = *id_cast<ID *>((static_cast<LayerCollection *>(ptr->data))->collection);
+  return strlen(id.name + 2);
 }
 
-static void rna_LayerCollection_flag_set(PointerRNA *ptr,
+static void rna_LayerCollection_flag_set(PointerRNA &ptr,
                                          const bool value,
                                          const eLayerCollection_Flag flag)
 {
-  LayerCollection *layer_collection = static_cast<LayerCollection *>(ptr->data);
-  Collection *collection = layer_collection->collection;
+  LayerCollection &layer_collection = *static_cast<LayerCollection *>(ptr.data);
+  const Collection &collection = *layer_collection.collection;
 
-  if (collection->flag & COLLECTION_IS_MASTER) {
+  if (collection.flag & COLLECTION_IS_MASTER) {
     return;
   }
 
   if (value) {
-    layer_collection->flag |= flag;
+    layer_collection.flag |= flag;
   }
   else {
-    layer_collection->flag &= ~flag;
+    layer_collection.flag &= ~flag;
   }
 }
 
 static void rna_LayerCollection_exclude_set(PointerRNA *ptr, bool value)
 {
-  rna_LayerCollection_flag_set(ptr, value, LAYER_COLLECTION_EXCLUDE);
+  rna_LayerCollection_flag_set(*ptr, value, LAYER_COLLECTION_EXCLUDE);
 }
 
 static void rna_LayerCollection_holdout_set(PointerRNA *ptr, bool value)
 {
-  rna_LayerCollection_flag_set(ptr, value, LAYER_COLLECTION_HOLDOUT);
+  rna_LayerCollection_flag_set(*ptr, value, LAYER_COLLECTION_HOLDOUT);
 }
 
 static void rna_LayerCollection_indirect_only_set(PointerRNA *ptr, bool value)
 {
-  rna_LayerCollection_flag_set(ptr, value, LAYER_COLLECTION_INDIRECT_ONLY);
+  rna_LayerCollection_flag_set(*ptr, value, LAYER_COLLECTION_INDIRECT_ONLY);
 }
 
 static void rna_LayerCollection_hide_viewport_set(PointerRNA *ptr, bool value)
 {
-  rna_LayerCollection_flag_set(ptr, value, LAYER_COLLECTION_HIDE);
+  rna_LayerCollection_flag_set(*ptr, value, LAYER_COLLECTION_HIDE);
 }
 
 static void rna_LayerCollection_exclude_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, lc);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  LayerCollection &lc = *static_cast<LayerCollection *>(ptr->data);
+  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, &lc);
 
   /* Set/Unset it recursively to match the behavior of excluding via the menu or shortcuts. */
-  const bool exclude = (lc->flag & LAYER_COLLECTION_EXCLUDE) != 0;
+  const bool exclude = (lc.flag & LAYER_COLLECTION_EXCLUDE) != 0;
   BKE_layer_collection_set_flag(lc, LAYER_COLLECTION_EXCLUDE, exclude);
 
-  BKE_view_layer_need_resync_tag(view_layer);
+  BKE_view_layer_need_resync_tag(*view_layer);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
   if (!exclude) {
     /* We need to update animation of objects added back to the scene through enabling this view
      * layer. */
-    FOREACH_OBJECT_BEGIN (bmain, scene, view_layer, ob) {
+    FOREACH_OBJECT_BEGIN (bmain, &scene, view_layer, ob) {
       DEG_id_tag_update(&ob->id, ID_RECALC_ANIMATION);
     }
     FOREACH_OBJECT_END;
@@ -356,19 +356,19 @@ static void rna_LayerCollection_exclude_update(Main *bmain, Scene * /*scene*/, P
   DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   if (exclude) {
-    ed::object::base_active_refresh(bmain, scene, view_layer);
+    ed::object::base_active_refresh(*bmain, scene, view_layer);
   }
 }
 
 static void rna_LayerCollection_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, lc);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  const LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
+  ViewLayer &view_layer = *BKE_view_layer_find_from_collection(scene, lc);
 
   BKE_view_layer_need_resync_tag(view_layer);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
 
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   WM_main_add_notifier(NC_IMAGE | ND_LAYER_CONTENT, nullptr);
@@ -383,10 +383,10 @@ static bool rna_LayerCollection_has_selected_objects(LayerCollection *lc,
                                                      Main *bmain,
                                                      ViewLayer *view_layer)
 {
-  for (Scene &scene : bmain->scenes) {
-    for (ViewLayer &scene_view_layer : scene.view_layers) {
+  for (const Scene &scene : bmain->scenes) {
+    for (const ViewLayer &scene_view_layer : scene.view_layers) {
       if (&scene_view_layer == view_layer) {
-        return BKE_layer_collection_has_selected_objects(*bmain, &scene, view_layer, lc);
+        return BKE_layer_collection_has_selected_objects(*bmain, &scene, view_layer, *lc);
       }
     }
   }
@@ -395,26 +395,26 @@ static bool rna_LayerCollection_has_selected_objects(LayerCollection *lc,
 
 void rna_LayerCollection_children_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, lc);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  LayerCollection &lc = *static_cast<LayerCollection *>(ptr->data);
+  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, &lc);
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
   }
-  rna_iterator_listbase_begin(iter, ptr, &lc->layer_collections, nullptr);
+  rna_iterator_listbase_begin(iter, ptr, &lc.layer_collections, nullptr);
 }
 
 static bool rna_LayerCollection_children_lookupint(PointerRNA *ptr, int key, PointerRNA *r_ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  const LayerCollection &lc = *static_cast<LayerCollection *>(ptr->data);
   /* TODO: replace by using RNA ancestors. */
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, lc);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, &lc);
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
   }
   LayerCollection *child = static_cast<LayerCollection *>(
-      BLI_findlink(&lc->layer_collections, key));
+      BLI_findlink(&lc.layer_collections, key));
   if (!child) {
     return false;
   }
@@ -426,14 +426,14 @@ static bool rna_LayerCollection_children_lookupstring(PointerRNA *ptr,
                                                       const char *key,
                                                       PointerRNA *r_ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  LayerCollection *lc = static_cast<LayerCollection *>(ptr->data);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  LayerCollection &lc = *static_cast<LayerCollection *>(ptr->data);
   /* TODO: replace by using RNA ancestors. */
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, lc);
-  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, &lc);
+  if (const Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    BKE_view_layer_synced_ensure(*bmain, &scene, view_layer);
   }
-  for (LayerCollection &child : lc->layer_collections) {
+  for (LayerCollection &child : lc.layer_collections) {
     if (STREQ(child.collection->id.name + 2, key)) {
       rna_pointer_create_with_ancestors(*ptr, RNA_LayerCollection, &child, *r_ptr);
       return true;
@@ -455,8 +455,8 @@ static void rna_def_layer_collection(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "LayerCollection", nullptr);
-  RNA_def_struct_ui_text(srna, "Layer Collection", "Layer collection");
-  RNA_def_struct_ui_icon(srna, ICON_OUTLINER_COLLECTION);
+  RNA_def_struct_ui_text(*srna, "Layer Collection", "Layer collection");
+  RNA_def_struct_ui_icon(*srna, ICON_OUTLINER_COLLECTION);
 
   prop = RNA_def_property(srna, "collection", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -493,14 +493,14 @@ static void rna_def_layer_collection(BlenderRNA *brna)
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_LayerCollection_exclude_set");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Exclude from View Layer", "Exclude from view layer");
-  RNA_def_property_ui_icon(prop, ICON_CHECKBOX_HLT, -1);
+  RNA_def_property_ui_icon(*prop, ICON_CHECKBOX_HLT, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_LAYER, "rna_LayerCollection_exclude_update");
 
   prop = RNA_def_property(srna, "holdout", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", LAYER_COLLECTION_HOLDOUT);
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_LayerCollection_holdout_set");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_ui_icon(prop, ICON_HOLDOUT_OFF, 1);
+  RNA_def_property_ui_icon(*prop, ICON_HOLDOUT_OFF, 1);
   RNA_def_property_ui_text(prop, "Holdout", "Mask out objects in collection from view layer");
   RNA_def_property_update(prop, NC_SCENE | ND_LAYER, "rna_LayerCollection_update");
 
@@ -508,7 +508,7 @@ static void rna_def_layer_collection(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", LAYER_COLLECTION_INDIRECT_ONLY);
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_LayerCollection_indirect_only_set");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_ui_icon(prop, ICON_INDIRECT_ONLY_OFF, 1);
+  RNA_def_property_ui_icon(*prop, ICON_INDIRECT_ONLY_OFF, 1);
   RNA_def_property_ui_text(
       prop,
       "Indirect Only",
@@ -519,17 +519,17 @@ static void rna_def_layer_collection(BlenderRNA *brna)
   prop = RNA_def_property(srna, "hide_viewport", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", LAYER_COLLECTION_HIDE);
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_LayerCollection_hide_viewport_set");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
-  RNA_def_property_ui_icon(prop, ICON_HIDE_OFF, -1);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_ui_icon(*prop, ICON_HIDE_OFF, -1);
   RNA_def_property_ui_text(prop, "Hide in Viewport", "Temporarily hide in viewport");
   RNA_def_property_update(prop, NC_SCENE | ND_LAYER_CONTENT, "rna_LayerCollection_update");
 
-  func = RNA_def_function(srna, "visible_get", "rna_LayerCollection_visible_get");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "visible_get", "rna_LayerCollection_visible_get");
+  RNA_def_function_ui_description(*func,
                                   "Whether this collection is visible, take into account the "
                                   "collection parent and the viewport");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
-  RNA_def_function_return(func, RNA_def_boolean(func, "result", false, "", ""));
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
+  RNA_def_function_return(func, *RNA_def_boolean(func, "result", false, "", ""));
 
   /* Run-time flags. */
   prop = RNA_def_property(srna, "is_visible", PROP_BOOLEAN, PROP_NONE);
@@ -541,18 +541,18 @@ static void rna_def_layer_collection(BlenderRNA *brna)
                            "Whether this collection is visible for the view layer, take into "
                            "account the collection parent");
 
-  func = RNA_def_function(srna, "has_objects", "rna_LayerCollection_has_objects");
-  RNA_def_function_ui_description(func, "");
-  RNA_def_function_return(func, RNA_def_boolean(func, "result", false, "", ""));
+  func = RNA_def_function(*srna, "has_objects", "rna_LayerCollection_has_objects");
+  RNA_def_function_ui_description(*func, "");
+  RNA_def_function_return(func, *RNA_def_boolean(func, "result", false, "", ""));
 
   func = RNA_def_function(
-      srna, "has_selected_objects", "rna_LayerCollection_has_selected_objects");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "");
+      *srna, "has_selected_objects", "rna_LayerCollection_has_selected_objects");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "");
   prop = RNA_def_pointer(
       func, "view_layer", "ViewLayer", "", "View layer the layer collection belongs to");
-  RNA_def_parameter_flags(prop, PropertyFlag(0), PARM_REQUIRED);
-  RNA_def_function_return(func, RNA_def_boolean(func, "result", false, "", ""));
+  RNA_def_parameter_flags(*prop, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_function_return(func, *RNA_def_boolean(func, "result", false, "", ""));
 }
 
 static void rna_def_layer_objects(BlenderRNA *brna, PropertyRNA *cprop)
@@ -563,7 +563,7 @@ static void rna_def_layer_objects(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "LayerObjects");
   srna = RNA_def_struct(brna, "LayerObjects", nullptr);
   RNA_def_struct_sdna(srna, "ViewLayer");
-  RNA_def_struct_ui_text(srna, "Layer Objects", "Collections of objects");
+  RNA_def_struct_ui_text(*srna, "Layer Objects", "Collections of objects");
 
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Object");
@@ -601,10 +601,10 @@ static void rna_def_object_base(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ObjectBase", nullptr);
   RNA_def_struct_sdna(srna, "Base");
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Object Base",
       "An object instance in a View Layer (currently never exposed in Python API)");
-  RNA_def_struct_ui_icon(srna, ICON_OBJECT_DATA);
+  RNA_def_struct_ui_icon(*srna, ICON_OBJECT_DATA);
 
   prop = RNA_def_property(srna, "object", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "object");
@@ -619,8 +619,8 @@ static void rna_def_object_base(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", BASE_HIDDEN);
   RNA_def_property_flag(prop, PROP_LIB_EXCEPTION);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE); /* The update callback does tagging. */
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
-  RNA_def_property_ui_icon(prop, ICON_HIDE_OFF, -1);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_ui_icon(*prop, ICON_HIDE_OFF, -1);
   RNA_def_property_ui_text(prop, "Hide in Viewport", "Temporarily hide in viewport");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_ObjectBase_hide_viewport_update");
@@ -633,18 +633,18 @@ void RNA_def_view_layer(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ViewLayer", nullptr);
-  RNA_def_struct_ui_text(srna, "View Layer", "View layer");
-  RNA_def_struct_ui_icon(srna, ICON_RENDER_RESULT);
+  RNA_def_struct_ui_text(*srna, "View Layer", "View layer");
+  RNA_def_struct_ui_icon(*srna, ICON_RENDER_RESULT);
   RNA_def_struct_path_func(srna, "rna_ViewLayer_path");
   RNA_def_struct_idprops_func(srna, "rna_ViewLayer_idprops");
   RNA_def_struct_system_idprops_func(srna, "rna_ViewLayer_system_idprops");
 
   rna_def_view_layer_common(brna, srna, true);
 
-  func = RNA_def_function(srna, "update_render_passes", "rna_ViewLayer_update_render_passes");
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "update_render_passes", "rna_ViewLayer_update_render_passes");
+  RNA_def_function_ui_description(*func,
                                   "Requery the enabled render passes from the render engine");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_NO_SELF);
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_NO_SELF);
 
   prop = RNA_def_property(srna, "layer_collection", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "LayerCollection");
@@ -703,7 +703,7 @@ void RNA_def_view_layer(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_LAYER, nullptr);
 
   /* Freestyle */
-  rna_def_freestyle_settings(brna);
+  rna_def_freestyle_settings(*brna);
 
   prop = RNA_def_property(srna, "freestyle_settings", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
@@ -720,16 +720,16 @@ void RNA_def_view_layer(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
 
   /* debug update routine */
-  func = RNA_def_function(srna, "update", "rna_ViewLayer_update_tagged");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "update", "rna_ViewLayer_update_tagged");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
   RNA_def_function_ui_description(
-      func, "Update data tagged to be updated from previous access to data or operators");
+      *func, "Update data tagged to be updated from previous access to data or operators");
 
   /* Dependency Graph */
   prop = RNA_def_property(srna, "depsgraph", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Depsgraph");
   RNA_def_property_flag_hide_from_ui_workaround(prop);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_ui_text(prop, "Dependency Graph", "Dependencies in the scene data");
   RNA_def_property_pointer_funcs(prop, "rna_ViewLayer_depsgraph_get", nullptr, nullptr, nullptr);
 

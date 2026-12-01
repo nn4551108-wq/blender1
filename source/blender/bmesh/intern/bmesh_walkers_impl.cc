@@ -31,18 +31,18 @@ namespace blender {
 /** \name Mask Flag Checks
  * \{ */
 
-static bool bmw_mask_check_vert(BMWalker *walker, BMVert *v)
+static bool bmw_mask_check_vert(BMWalker &walker, const BMVert *v)
 {
-  if ((walker->flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(v, BM_ELEM_HIDDEN)) {
+  if ((walker.flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(v, BM_ELEM_HIDDEN)) {
     return false;
   }
-  if (walker->mask_vert && !BMO_vert_flag_test(walker->bm, v, walker->mask_vert)) {
+  if (walker.mask_vert && !BMO_vert_flag_test(walker.bm, v, walker.mask_vert)) {
     return false;
   }
   return true;
 }
 
-static bool bmw_mask_check_edge(BMWalker *walker, BMEdge *e)
+static bool bmw_mask_check_edge(BMWalker *walker, const BMEdge *e)
 {
   if ((walker->flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(e, BM_ELEM_HIDDEN)) {
     return false;
@@ -53,12 +53,12 @@ static bool bmw_mask_check_edge(BMWalker *walker, BMEdge *e)
   return true;
 }
 
-static bool bmw_mask_check_face(BMWalker *walker, BMFace *f)
+static bool bmw_mask_check_face(BMWalker &walker, const BMFace *f)
 {
-  if ((walker->flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
+  if ((walker.flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
     return false;
   }
-  if (walker->mask_face && !BMO_face_flag_test(walker->bm, f, walker->mask_face)) {
+  if (walker.mask_face && !BMO_face_flag_test(walker.bm, f, walker.mask_face)) {
     return false;
   }
   return true;
@@ -73,9 +73,9 @@ static bool bmw_mask_check_face(BMWalker *walker, BMFace *f)
 /**
  * Check for a wire edge, taking ignoring hidden.
  */
-static bool bmw_edge_is_wire(const BMWalker *walker, const BMEdge *e)
+static bool bmw_edge_is_wire(const BMWalker &walker, const BMEdge *e)
 {
-  if (walker->flag & BMW_FLAG_TEST_HIDDEN) {
+  if (walker.flag & BMW_FLAG_TEST_HIDDEN) {
     /* Check if this is a wire edge, ignoring hidden faces. */
     if (BM_edge_is_wire(e)) {
       return true;
@@ -99,24 +99,24 @@ static bool bmw_edge_is_wire(const BMWalker *walker, const BMEdge *e)
  * \todo Add restriction flag/callback for wire edges.
  * \{ */
 
-static void bmw_VertShellWalker_visitEdge(BMWalker *walker, BMEdge *e)
+static void bmw_VertShellWalker_visitEdge(BMWalker &walker, BMEdge *e)
 {
   BMwShellWalker *shellWalk = nullptr;
 
-  if (walker->visit_set->contains(e)) {
+  if (walker.visit_set->contains(e)) {
     return;
   }
 
-  if (!bmw_mask_check_edge(walker, e)) {
+  if (!bmw_mask_check_edge(&walker, e)) {
     return;
   }
 
   shellWalk = static_cast<BMwShellWalker *>(BMW_state_add(walker));
   shellWalk->curedge = e;
-  walker->visit_set->add(e);
+  walker.visit_set->add(e);
 }
 
-static void bmw_VertShellWalker_begin(BMWalker *walker, void *data)
+static void bmw_VertShellWalker_begin(BMWalker &walker, void *data)
 {
   BMIter eiter;
   BMHeader *h = static_cast<BMHeader *>(data);
@@ -150,8 +150,8 @@ static void bmw_VertShellWalker_begin(BMWalker *walker, void *data)
 
 static void *bmw_VertShellWalker_yield(BMWalker *walker)
 {
-  BMwShellWalker *shellWalk = static_cast<BMwShellWalker *>(BMW_current_state(walker));
-  return shellWalk->curedge;
+  BMwShellWalker &shellWalk = *static_cast<BMwShellWalker *>(BMW_current_state(walker));
+  return shellWalk.curedge;
 }
 
 static void *bmw_VertShellWalker_step(BMWalker *walker)
@@ -170,7 +170,7 @@ static void *bmw_VertShellWalker_step(BMWalker *walker)
   for (i = 0; i < 2; i++) {
     v = i ? e->v2 : e->v1;
     BM_ITER_ELEM (e2, &iter, v, BM_EDGES_OF_VERT) {
-      bmw_VertShellWalker_visitEdge(walker, e2);
+      bmw_VertShellWalker_visitEdge(*walker, e2);
     }
   }
 
@@ -204,7 +204,7 @@ static void *bmw_VertShellWalker_step(BMWalker *walker)
         v_old = BM_edge_other_vert(curedge, shellWalk.base);
 
         /* Push a new state onto the stack. */
-        newState = BMW_state_add(walker);
+        newState = BMW_state_add(*walker);
         walker->visit_set->add(curedge);
 
         /* Populate the new state. */
@@ -230,11 +230,11 @@ static void *bmw_VertShellWalker_step(BMWalker *walker)
  * \note this is mainly useful to loop over a shell delimited by edges.
  * \{ */
 
-static void bmw_LoopShellWalker_visitLoop(BMWalker *walker, BMLoop *l)
+static void bmw_LoopShellWalker_visitLoop(BMWalker &walker, BMLoop *l)
 {
   BMwLoopShellWalker *shellWalk = nullptr;
 
-  if (walker->visit_set->contains(l)) {
+  if (walker.visit_set->contains(l)) {
     return;
   }
 
@@ -244,10 +244,10 @@ static void bmw_LoopShellWalker_visitLoop(BMWalker *walker, BMLoop *l)
 
   shellWalk = static_cast<BMwLoopShellWalker *>(BMW_state_add(walker));
   shellWalk->curloop = l;
-  walker->visit_set->add(l);
+  walker.visit_set->add(l);
 }
 
-static void bmw_LoopShellWalker_begin(BMWalker *walker, void *data)
+static void bmw_LoopShellWalker_begin(BMWalker &walker, void *data)
 {
   BMIter iter;
   BMHeader *h = static_cast<BMHeader *>(data);
@@ -294,35 +294,35 @@ static void bmw_LoopShellWalker_begin(BMWalker *walker, void *data)
 
 static void *bmw_LoopShellWalker_yield(BMWalker *walker)
 {
-  BMwLoopShellWalker *shellWalk = static_cast<BMwLoopShellWalker *>(BMW_current_state(walker));
-  return shellWalk->curloop;
+  BMwLoopShellWalker &shellWalk = *static_cast<BMwLoopShellWalker *>(BMW_current_state(walker));
+  return shellWalk.curloop;
 }
 
-static void bmw_LoopShellWalker_step_impl(BMWalker *walker, BMLoop *l)
+static void bmw_LoopShellWalker_step_impl(BMWalker &walker, BMLoop &l)
 {
   BMEdge *e_edj_pair[2];
   int i;
 
   /* Seems paranoid, but one caller also walks edges. */
-  BLI_assert(l->head.htype == BM_LOOP);
+  BLI_assert(l.head.htype == BM_LOOP);
 
-  bmw_LoopShellWalker_visitLoop(walker, l->next);
-  bmw_LoopShellWalker_visitLoop(walker, l->prev);
+  bmw_LoopShellWalker_visitLoop(walker, l.next);
+  bmw_LoopShellWalker_visitLoop(walker, l.prev);
 
-  e_edj_pair[0] = l->e;
-  e_edj_pair[1] = l->prev->e;
+  e_edj_pair[0] = l.e;
+  e_edj_pair[1] = l.prev->e;
 
   for (i = 0; i < 2; i++) {
     BMEdge *e = e_edj_pair[i];
-    if (bmw_mask_check_edge(walker, e)) {
+    if (bmw_mask_check_edge(&walker, e)) {
       BMLoop *l_iter, *l_first;
 
       l_iter = l_first = e->l;
       do {
-        BMLoop *l_radial = (l_iter->v == l->v) ? l_iter : l_iter->next;
-        BLI_assert(l_radial->v == l->v);
-        if (l != l_radial) {
-          bmw_LoopShellWalker_visitLoop(walker, l_radial);
+        BMLoop &l_radial = *((l_iter->v == l.v) ? l_iter : l_iter->next);
+        BLI_assert(l_radial.v == l.v);
+        if (&l != &l_radial) {
+          bmw_LoopShellWalker_visitLoop(walker, &l_radial);
         }
       } while ((l_iter = l_iter->radial_next) != l_first);
     }
@@ -338,7 +338,7 @@ static void *bmw_LoopShellWalker_step(BMWalker *walker)
   swalk = &owalk;
 
   l = swalk->curloop;
-  bmw_LoopShellWalker_step_impl(walker, l);
+  bmw_LoopShellWalker_step_impl(*walker, *l);
 
   return l;
 }
@@ -358,32 +358,32 @@ static void *bmw_LoopShellWalker_step(BMWalker *walker)
  * - verts and edges are stored in `visit_set_alt`.
  * \{ */
 
-static void bmw_LoopShellWalker_visitEdgeWire(BMWalker *walker, BMEdge *e)
+static void bmw_LoopShellWalker_visitEdgeWire(BMWalker &walker, BMEdge *e)
 {
   BMwLoopShellWireWalker *shellWalk = nullptr;
 
   BLI_assert(bmw_edge_is_wire(walker, e));
 
-  if (walker->visit_set_alt->contains(e)) {
+  if (walker.visit_set_alt->contains(e)) {
     return;
   }
 
-  if (!bmw_mask_check_edge(walker, e)) {
+  if (!bmw_mask_check_edge(&walker, e)) {
     return;
   }
 
   shellWalk = static_cast<BMwLoopShellWireWalker *>(BMW_state_add(walker));
   shellWalk->curelem = reinterpret_cast<BMElem *>(e);
-  walker->visit_set_alt->add(e);
+  walker.visit_set_alt->add(e);
 }
 
-static void bmw_LoopShellWireWalker_visitVert(BMWalker *walker, BMVert *v, const BMEdge *e_from)
+static void bmw_LoopShellWireWalker_visitVert(BMWalker &walker, BMVert *v, const BMEdge *e_from)
 {
   BMEdge *e;
 
   BLI_assert(v->head.htype == BM_VERT);
 
-  if (walker->visit_set_alt->contains(v)) {
+  if (walker.visit_set_alt->contains(v)) {
     return;
   }
 
@@ -409,10 +409,10 @@ static void bmw_LoopShellWireWalker_visitVert(BMWalker *walker, BMVert *v, const
     }
   } while ((e = BM_DISK_EDGE_NEXT(e, v)) != v->e);
 
-  walker->visit_set_alt->add(v);
+  walker.visit_set_alt->add(v);
 }
 
-static void bmw_LoopShellWireWalker_begin(BMWalker *walker, void *data)
+static void bmw_LoopShellWireWalker_begin(BMWalker &walker, void *data)
 {
   BMHeader *h = static_cast<BMHeader *>(data);
 
@@ -424,28 +424,28 @@ static void bmw_LoopShellWireWalker_begin(BMWalker *walker, void *data)
 
   switch (h->htype) {
     case BM_LOOP: {
-      BMLoop *l = reinterpret_cast<BMLoop *>(h);
-      bmw_LoopShellWireWalker_visitVert(walker, l->v, nullptr);
+      BMLoop &l = *reinterpret_cast<BMLoop *>(h);
+      bmw_LoopShellWireWalker_visitVert(walker, l.v, nullptr);
       break;
     }
 
     case BM_VERT: {
-      BMVert *v = reinterpret_cast<BMVert *>(h);
-      if (v->e) {
-        bmw_LoopShellWireWalker_visitVert(walker, v, nullptr);
+      BMVert &v = *reinterpret_cast<BMVert *>(h);
+      if (v.e) {
+        bmw_LoopShellWireWalker_visitVert(walker, &v, nullptr);
       }
       break;
     }
     case BM_EDGE: {
-      BMEdge *e = reinterpret_cast<BMEdge *>(h);
-      if (bmw_mask_check_edge(walker, e)) {
-        bmw_LoopShellWireWalker_visitVert(walker, e->v1, nullptr);
-        bmw_LoopShellWireWalker_visitVert(walker, e->v2, nullptr);
+      BMEdge &e = *reinterpret_cast<BMEdge *>(h);
+      if (bmw_mask_check_edge(&walker, &e)) {
+        bmw_LoopShellWireWalker_visitVert(walker, e.v1, nullptr);
+        bmw_LoopShellWireWalker_visitVert(walker, e.v2, nullptr);
       }
-      else if (e->l) {
+      else if (e.l) {
         BMLoop *l_iter, *l_first;
 
-        l_iter = l_first = e->l;
+        l_iter = l_first = e.l;
         do {
           bmw_LoopShellWalker_visitLoop(walker, l_iter);
           bmw_LoopShellWalker_visitLoop(walker, l_iter->next);
@@ -464,9 +464,9 @@ static void bmw_LoopShellWireWalker_begin(BMWalker *walker, void *data)
 
 static void *bmw_LoopShellWireWalker_yield(BMWalker *walker)
 {
-  BMwLoopShellWireWalker *shellWalk = static_cast<BMwLoopShellWireWalker *>(
+  BMwLoopShellWireWalker &shellWalk = *static_cast<BMwLoopShellWireWalker *>(
       BMW_current_state(walker));
-  return shellWalk->curelem;
+  return shellWalk.curelem;
 }
 
 static void *bmw_LoopShellWireWalker_step(BMWalker *walker)
@@ -477,23 +477,23 @@ static void *bmw_LoopShellWireWalker_step(BMWalker *walker)
   swalk = &owalk;
 
   if (swalk->curelem->head.htype == BM_LOOP) {
-    BMLoop *l = reinterpret_cast<BMLoop *>(swalk->curelem);
+    BMLoop &l = *reinterpret_cast<BMLoop *>(swalk->curelem);
 
-    bmw_LoopShellWalker_step_impl(walker, l);
+    bmw_LoopShellWalker_step_impl(*walker, l);
 
-    bmw_LoopShellWireWalker_visitVert(walker, l->v, nullptr);
+    bmw_LoopShellWireWalker_visitVert(*walker, l.v, nullptr);
 
-    return l;
+    return &l;
   }
 
-  BMEdge *e = reinterpret_cast<BMEdge *>(swalk->curelem);
+  BMEdge &e = *reinterpret_cast<BMEdge *>(swalk->curelem);
 
-  BLI_assert(e->head.htype == BM_EDGE);
+  BLI_assert(e.head.htype == BM_EDGE);
 
-  bmw_LoopShellWireWalker_visitVert(walker, e->v1, e);
-  bmw_LoopShellWireWalker_visitVert(walker, e->v2, e);
+  bmw_LoopShellWireWalker_visitVert(*walker, e.v1, &e);
+  bmw_LoopShellWireWalker_visitVert(*walker, e.v2, &e);
 
-  return e;
+  return &e;
 }
 
 /** \} */
@@ -505,24 +505,24 @@ static void *bmw_LoopShellWireWalker_step(BMWalker *walker)
  * to via visiting connected faces.
  * \{ */
 
-static void bmw_FaceShellWalker_visitEdge(BMWalker *walker, BMEdge *e)
+static void bmw_FaceShellWalker_visitEdge(BMWalker &walker, BMEdge *e)
 {
   BMwShellWalker *shellWalk = nullptr;
 
-  if (walker->visit_set->contains(e)) {
+  if (walker.visit_set->contains(e)) {
     return;
   }
 
-  if (!bmw_mask_check_edge(walker, e)) {
+  if (!bmw_mask_check_edge(&walker, e)) {
     return;
   }
 
   shellWalk = static_cast<BMwShellWalker *>(BMW_state_add(walker));
   shellWalk->curedge = e;
-  walker->visit_set->add(e);
+  walker.visit_set->add(e);
 }
 
-static void bmw_FaceShellWalker_begin(BMWalker *walker, void *data)
+static void bmw_FaceShellWalker_begin(BMWalker &walker, void *data)
 {
   BMEdge *e = static_cast<BMEdge *>(data);
   bmw_FaceShellWalker_visitEdge(walker, e);
@@ -530,8 +530,8 @@ static void bmw_FaceShellWalker_begin(BMWalker *walker, void *data)
 
 static void *bmw_FaceShellWalker_yield(BMWalker *walker)
 {
-  BMwShellWalker *shellWalk = static_cast<BMwShellWalker *>(BMW_current_state(walker));
-  return shellWalk->curedge;
+  BMwShellWalker &shellWalk = *static_cast<BMwShellWalker *>(BMW_current_state(walker));
+  return shellWalk.curedge;
 }
 
 static void *bmw_FaceShellWalker_step(BMWalker *walker)
@@ -552,7 +552,7 @@ static void *bmw_FaceShellWalker_step(BMWalker *walker)
     do {
       BM_ITER_ELEM (e2, &iter, l_iter->f, BM_EDGES_OF_FACE) {
         if (e2 != e) {
-          bmw_FaceShellWalker_visitEdge(walker, e2);
+          bmw_FaceShellWalker_visitEdge(*walker, e2);
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
@@ -571,11 +571,11 @@ static void *bmw_FaceShellWalker_step(BMWalker *walker)
  * Walk from a vertex to all connected vertices.
  * \{ */
 
-static void bmw_ConnectedVertexWalker_visitVertex(BMWalker *walker, BMVert *v)
+static void bmw_ConnectedVertexWalker_visitVertex(BMWalker &walker, BMVert *v)
 {
   BMwConnectedVertexWalker *vwalk;
 
-  if (walker->visit_set->contains(v)) {
+  if (walker.visit_set->contains(v)) {
     /* Already visited. */
     return;
   }
@@ -587,10 +587,10 @@ static void bmw_ConnectedVertexWalker_visitVertex(BMWalker *walker, BMVert *v)
 
   vwalk = static_cast<BMwConnectedVertexWalker *>(BMW_state_add(walker));
   vwalk->curvert = v;
-  walker->visit_set->add(v);
+  walker.visit_set->add(v);
 }
 
-static void bmw_ConnectedVertexWalker_begin(BMWalker *walker, void *data)
+static void bmw_ConnectedVertexWalker_begin(BMWalker &walker, void *data)
 {
   BMVert *v = static_cast<BMVert *>(data);
   bmw_ConnectedVertexWalker_visitVertex(walker, v);
@@ -598,9 +598,9 @@ static void bmw_ConnectedVertexWalker_begin(BMWalker *walker, void *data)
 
 static void *bmw_ConnectedVertexWalker_yield(BMWalker *walker)
 {
-  BMwConnectedVertexWalker *vwalk = static_cast<BMwConnectedVertexWalker *>(
+  BMwConnectedVertexWalker &vwalk = *static_cast<BMwConnectedVertexWalker *>(
       BMW_current_state(walker));
-  return vwalk->curvert;
+  return vwalk.curvert;
 }
 
 static void *bmw_ConnectedVertexWalker_step(BMWalker *walker)
@@ -618,7 +618,7 @@ static void *bmw_ConnectedVertexWalker_step(BMWalker *walker)
   BM_ITER_ELEM (e, &iter, v, BM_EDGES_OF_VERT) {
     v2 = BM_edge_other_vert(e, v);
     if (!walker->visit_set->contains(v2)) {
-      bmw_ConnectedVertexWalker_visitVertex(walker, v2);
+      bmw_ConnectedVertexWalker_visitVertex(*walker, v2);
     }
   }
 
@@ -640,24 +640,24 @@ static void *bmw_ConnectedVertexWalker_step(BMWalker *walker)
  * \todo Add restriction flag/callback for wire edges.
  * \{ */
 
-static void bmw_IslandboundWalker_begin(BMWalker *walker, void *data)
+static void bmw_IslandboundWalker_begin(BMWalker &walker, void *data)
 {
-  BMLoop *l = static_cast<BMLoop *>(data);
+  BMLoop &l = *static_cast<BMLoop *>(data);
   BMwIslandboundWalker *iwalk = nullptr;
 
   iwalk = static_cast<BMwIslandboundWalker *>(BMW_state_add(walker));
 
-  iwalk->base = iwalk->curloop = l;
-  iwalk->lastv = l->v;
+  iwalk->base = iwalk->curloop = &l;
+  iwalk->lastv = l.v;
 
-  walker->visit_set->add(data);
+  walker.visit_set->add(data);
 }
 
 static void *bmw_IslandboundWalker_yield(BMWalker *walker)
 {
-  BMwIslandboundWalker *iwalk = static_cast<BMwIslandboundWalker *>(BMW_current_state(walker));
+  BMwIslandboundWalker &iwalk = *static_cast<BMwIslandboundWalker *>(BMW_current_state(walker));
 
-  return iwalk->curloop;
+  return iwalk.curloop;
 }
 
 static void *bmw_IslandboundWalker_step(BMWalker *walker)
@@ -665,7 +665,7 @@ static void *bmw_IslandboundWalker_step(BMWalker *walker)
   BMwIslandboundWalker *iwalk, owalk;
   BMVert *v;
   BMEdge *e;
-  BMFace *f;
+  const BMFace *f;
   BMLoop *l;
 
   memcpy(&owalk, BMW_current_state(walker), sizeof(owalk));
@@ -689,7 +689,7 @@ static void *bmw_IslandboundWalker_step(BMWalker *walker)
       f = l->f;
       e = l->e;
 
-      if (!bmw_mask_check_face(walker, f)) {
+      if (!bmw_mask_check_face(*walker, f)) {
         l = l->radial_next;
         break;
       }
@@ -710,7 +710,7 @@ static void *bmw_IslandboundWalker_step(BMWalker *walker)
   }
 
   walker->visit_set->add(l);
-  iwalk = static_cast<BMwIslandboundWalker *>(BMW_state_add(walker));
+  iwalk = static_cast<BMwIslandboundWalker *>(BMW_state_add(*walker));
   iwalk->base = owalk.base;
 
 #if 0
@@ -738,7 +738,7 @@ static void *bmw_IslandboundWalker_step(BMWalker *walker)
  * \todo Add restriction flag/callback for wire edges.
  * \{ */
 
-static void bmw_IslandWalker_begin(BMWalker *walker, void *data)
+static void bmw_IslandWalker_begin(BMWalker &walker, void *data)
 {
   BMwIslandWalker *iwalk = nullptr;
 
@@ -747,16 +747,16 @@ static void bmw_IslandWalker_begin(BMWalker *walker, void *data)
   }
 
   iwalk = static_cast<BMwIslandWalker *>(BMW_state_add(walker));
-  walker->visit_set->add(data);
+  walker.visit_set->add(data);
 
   iwalk->cur = static_cast<BMFace *>(data);
 }
 
 static void *bmw_IslandWalker_yield(BMWalker *walker)
 {
-  BMwIslandWalker *iwalk = static_cast<BMwIslandWalker *>(BMW_current_state(walker));
+  BMwIslandWalker &iwalk = *static_cast<BMwIslandWalker *>(BMW_current_state(walker));
 
-  return iwalk->cur;
+  return iwalk.cur;
 }
 
 static void *bmw_IslandWalker_step_ex(BMWalker *walker, bool only_manifold)
@@ -781,7 +781,7 @@ static void *bmw_IslandWalker_step_ex(BMWalker *walker, bool only_manifold)
       /* Check other faces (not this one), ensure only one other Can be walked onto. */
       l_radial_iter = l_iter->radial_next;
       do {
-        if (bmw_mask_check_face(walker, l_radial_iter->f)) {
+        if (bmw_mask_check_face(*walker, l_radial_iter->f)) {
           face_count++;
           if (face_count == 3) {
             break;
@@ -798,7 +798,7 @@ static void *bmw_IslandWalker_step_ex(BMWalker *walker, bool only_manifold)
     while ((l_radial_iter = l_radial_iter->radial_next) != l_iter) {
       BMFace *f = l_radial_iter->f;
 
-      if (!bmw_mask_check_face(walker, f)) {
+      if (!bmw_mask_check_face(*walker, f)) {
         continue;
       }
 
@@ -811,7 +811,7 @@ static void *bmw_IslandWalker_step_ex(BMWalker *walker, bool only_manifold)
         continue;
       }
 
-      iwalk = static_cast<BMwIslandWalker *>(BMW_state_add(walker));
+      iwalk = static_cast<BMwIslandWalker *>(BMW_state_add(*walker));
       iwalk->cur = f;
       walker->visit_set->add(f);
       break;
@@ -843,20 +843,23 @@ static void *bmw_IslandManifoldWalker_step(BMWalker *walker)
  * \{ */
 
 /* utility function to see if an edge is a part of an ngon boundary */
-static bool bm_edge_is_single(BMEdge *e)
+static bool bm_edge_is_single(const BMEdge &e)
 {
-  return (BM_edge_is_boundary(e) && (e->l->f->len > 4) &&
-          (BM_edge_is_boundary(e->l->next->e) || BM_edge_is_boundary(e->l->prev->e)));
+  return (BM_edge_is_boundary(&e) && (e.l->f->len > 4) &&
+          (BM_edge_is_boundary(e.l->next->e) || BM_edge_is_boundary(e.l->prev->e)));
 }
 
-static bool bmw_EdgeLoopWalker_delimit_by_mark(
-    BMWalker *walker, BMVert *v, BMEdge *e, BMLoop *l, bool (*edge_mark_check_fn)(const BMEdge *))
+static bool bmw_EdgeLoopWalker_delimit_by_mark(const BMWalker &walker,
+                                               BMVert *v,
+                                               const BMEdge *e,
+                                               const BMLoop *l,
+                                               bool (*edge_mark_check_fn)(const BMEdge *))
 {
   /* When starting on a mark, stop when the next edge does not have the mark.
    * Otherwise, stop when any edge connected to the next vert has the mark. */
   if (edge_mark_check_fn(e)) {
     if (!edge_mark_check_fn(l->e) &&
-        !((walker->flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(l->e, BM_ELEM_HIDDEN)) &&
+        !((walker.flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(l->e, BM_ELEM_HIDDEN)) &&
         !BM_edge_is_wire(l->e))
     {
       return true;
@@ -867,7 +870,7 @@ static bool bmw_EdgeLoopWalker_delimit_by_mark(
     BMEdge *e_other;
     BM_ITER_ELEM (e_other, &eiter, v, BM_EDGES_OF_VERT) {
       if (edge_mark_check_fn(e_other) &&
-          !((walker->flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(e_other, BM_ELEM_HIDDEN)) &&
+          !((walker.flag & BMW_FLAG_TEST_HIDDEN) && BM_elem_flag_test(e_other, BM_ELEM_HIDDEN)) &&
           !BM_edge_is_wire(e_other))
       {
         return true;
@@ -877,12 +880,12 @@ static bool bmw_EdgeLoopWalker_delimit_by_mark(
   return false;
 }
 
-static bool bmw_EdgeLoopWalker_delimit_mark_check(BMWalker *walker,
+static bool bmw_EdgeLoopWalker_delimit_mark_check(const BMWalker &walker,
                                                   BMVert *v,
-                                                  BMEdge *e,
-                                                  BMLoop *l)
+                                                  const BMEdge *e,
+                                                  const BMLoop *l)
 {
-  if ((walker->delimit & BMW_DELIMIT_EDGE_MARK_SEAM) &&
+  if ((walker.delimit & BMW_DELIMIT_EDGE_MARK_SEAM) &&
       bmw_EdgeLoopWalker_delimit_by_mark(
           walker,
           v,
@@ -892,7 +895,7 @@ static bool bmw_EdgeLoopWalker_delimit_mark_check(BMWalker *walker,
   {
     return true;
   }
-  if ((walker->delimit & BMW_DELIMIT_EDGE_MARK_SHARP) &&
+  if ((walker.delimit & BMW_DELIMIT_EDGE_MARK_SHARP) &&
       bmw_EdgeLoopWalker_delimit_by_mark(
           walker,
           v,
@@ -905,7 +908,7 @@ static bool bmw_EdgeLoopWalker_delimit_mark_check(BMWalker *walker,
   return false;
 }
 
-static void bmw_EdgeLoopWalker_begin(BMWalker *walker, void *data)
+static void bmw_EdgeLoopWalker_begin(BMWalker &walker, void *data)
 {
   BMwEdgeLoopWalker *lwalk = nullptr, owalk, *owalk_pt;
   BMEdge *e = static_cast<BMEdge *>(data);
@@ -922,12 +925,12 @@ static void bmw_EdgeLoopWalker_begin(BMWalker *walker, void *data)
   v = e->v1;
 
   lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(walker));
-  walker->visit_set->add(e);
+  walker.visit_set->add(e);
 
   lwalk->cur = lwalk->start = e;
   lwalk->lastv = lwalk->startv = v;
   lwalk->is_boundary = BM_edge_is_boundary(e);
-  lwalk->is_single = (lwalk->is_boundary && bm_edge_is_single(e));
+  lwalk->is_single = (lwalk->is_boundary && bm_edge_is_single(*e));
 
   /**
    * Detect an NGon (face-hub)
@@ -1024,7 +1027,7 @@ static void bmw_EdgeLoopWalker_begin(BMWalker *walker, void *data)
   }
 
   /* Rewind. */
-  while ((owalk_pt = static_cast<BMwEdgeLoopWalker *>(BMW_current_state(walker)))) {
+  while ((owalk_pt = static_cast<BMwEdgeLoopWalker *>(BMW_current_state(&walker)))) {
     owalk = *(owalk_pt);
     BMW_walk(walker);
   }
@@ -1034,15 +1037,15 @@ static void bmw_EdgeLoopWalker_begin(BMWalker *walker, void *data)
 
   lwalk->lastv = lwalk->startv = BM_edge_other_vert(owalk.cur, lwalk->lastv);
 
-  walker->visit_set->clear();
-  walker->visit_set->add(owalk.cur);
+  walker.visit_set->clear();
+  walker.visit_set->add(owalk.cur);
 }
 
 static void *bmw_EdgeLoopWalker_yield(BMWalker *walker)
 {
-  BMwEdgeLoopWalker *lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_current_state(walker));
+  BMwEdgeLoopWalker &lwalk = *static_cast<BMwEdgeLoopWalker *>(BMW_current_state(walker));
 
-  return lwalk->cur;
+  return lwalk.cur;
 }
 
 static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
@@ -1073,7 +1076,7 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
           /* Never step onto a boundary edge, this gives odd-results. */
           (BM_edge_is_boundary(nexte) == false))
       {
-        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(walker));
+        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(*walker));
         lwalk->cur = nexte;
         lwalk->lastv = v;
 
@@ -1096,7 +1099,7 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
         if ((nexte->l == nullptr) && bmw_mask_check_edge(walker, nexte) &&
             !walker->visit_set->contains(nexte))
         {
-          lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(walker));
+          lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(*walker));
           lwalk->cur = nexte;
           lwalk->lastv = v;
 
@@ -1136,13 +1139,13 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
       l = nullptr;
     }
 
-    if (l && bmw_EdgeLoopWalker_delimit_mark_check(walker, v, e, l)) {
+    if (l && bmw_EdgeLoopWalker_delimit_mark_check(*walker, v, e, l)) {
       l = nullptr;
     }
 
     if (l != nullptr) {
       if (l != e->l && bmw_mask_check_edge(walker, l->e) && !walker->visit_set->contains(l->e)) {
-        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(walker));
+        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(*walker));
         lwalk->cur = l->e;
         lwalk->lastv = v;
 
@@ -1171,7 +1174,7 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
     if ((walker->delimit & BMW_DELIMIT_EDGE_LOOP_OUTER_CORNERS) != 0 &&
         has_corner_delimit == false)
     {
-      if (vert_edge_tot == 2 && bm_edge_is_single(e) == false) {
+      if (vert_edge_tot == 2 && bm_edge_is_single(*e) == false) {
         has_corner_delimit = true;
       }
     }
@@ -1193,20 +1196,20 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
       } while (true);
     }
 
-    if (l && bmw_EdgeLoopWalker_delimit_mark_check(walker, v, e, l)) {
+    if (l && bmw_EdgeLoopWalker_delimit_mark_check(*walker, v, e, l)) {
       l = nullptr;
     }
 
     /* Stop at delimiting n-gons here so that Rewind picks the correct edge to start from. */
     if (l && (walker->delimit & BMW_DELIMIT_EDGE_LOOP_NGONS) != 0) {
-      if (owalk.is_single != bm_edge_is_single(l->e)) {
+      if (owalk.is_single != bm_edge_is_single(*l->e)) {
         l = nullptr;
       }
     }
 
     if (l != nullptr) {
       if (l != e->l && bmw_mask_check_edge(walker, l->e) && !walker->visit_set->contains(l->e)) {
-        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(walker));
+        lwalk = static_cast<BMwEdgeLoopWalker *>(BMW_state_add(*walker));
         lwalk->cur = l->e;
         lwalk->lastv = v;
 
@@ -1236,19 +1239,19 @@ static void *bmw_EdgeLoopWalker_step(BMWalker *walker)
  * Check whether the face loop should includes the face specified
  * by the given #BMLoop.
  */
-static bool bmw_FaceLoopWalker_include_face(BMWalker *walker, BMLoop *l)
+static bool bmw_FaceLoopWalker_include_face(BMWalker &walker, const BMLoop &l)
 {
   /* Face must have degree 4. */
-  if (l->f->len != 4) {
+  if (l.f->len != 4) {
     return false;
   }
 
-  if (!bmw_mask_check_face(walker, l->f)) {
+  if (!bmw_mask_check_face(walker, l.f)) {
     return false;
   }
 
   /* The face must not have been already visited. */
-  if (walker->visit_set->contains(l->f) && walker->visit_set_alt->contains(l->e)) {
+  if (walker.visit_set->contains(l.f) && walker.visit_set_alt->contains(l.e)) {
     return false;
   }
 
@@ -1256,31 +1259,31 @@ static bool bmw_FaceLoopWalker_include_face(BMWalker *walker, BMLoop *l)
 }
 
 /* Check whether the face loop can start from the given edge. */
-static bool bmw_FaceLoopWalker_edge_begins_loop(BMWalker *walker, BMEdge *e)
+static bool bmw_FaceLoopWalker_edge_begins_loop(BMWalker &walker, const BMEdge &e)
 {
   /* There is no face loop starting from a wire edge. */
-  if (BM_edge_is_wire(e)) {
+  if (BM_edge_is_wire(&e)) {
     return false;
   }
 
   /* Don't start a loop from a boundary edge if it cannot be extended to cover any faces. */
-  if (BM_edge_is_boundary(e)) {
-    if (!bmw_FaceLoopWalker_include_face(walker, e->l)) {
+  if (BM_edge_is_boundary(&e)) {
+    if (!bmw_FaceLoopWalker_include_face(walker, *e.l)) {
       return false;
     }
   }
 
   /* Don't start a face loop from non-manifold edges. */
-  if (!BM_edge_is_manifold(e)) {
+  if (!BM_edge_is_manifold(&e)) {
     return false;
   }
 
   return true;
 }
 
-static bool bmw_FaceLoopWalker_delimit_check(BMFace *f_a,
-                                             BMEdge *e,
-                                             BMFace *f_b,
+static bool bmw_FaceLoopWalker_delimit_check(const BMFace *f_a,
+                                             const BMEdge *e,
+                                             const BMFace *f_b,
                                              const BMWDelimitFlag delimit)
 {
   if (delimit & (BMW_DELIMIT_EDGE_MARK_SEAM | BMW_DELIMIT_EDGE_MARK_SHARP)) {
@@ -1301,10 +1304,10 @@ static bool bmw_FaceLoopWalker_delimit_check(BMFace *f_a,
   return false;
 }
 
-static void bmw_FaceLoopWalker_begin(BMWalker *walker, void *data)
+static void bmw_FaceLoopWalker_begin(BMWalker &walker, void *data)
 {
   BMwFaceLoopWalker *lwalk, owalk, *owalk_pt;
-  BMEdge *e = static_cast<BMEdge *>(data);
+  BMEdge &e = *static_cast<BMEdge *>(data);
   // BMesh *bm = walker->bm;              /* UNUSED */
   // int fcount = BM_edge_face_count(e);  /* UNUSED */
 
@@ -1313,12 +1316,12 @@ static void bmw_FaceLoopWalker_begin(BMWalker *walker, void *data)
   }
 
   lwalk = static_cast<BMwFaceLoopWalker *>(BMW_state_add(walker));
-  lwalk->l = e->l;
+  lwalk->l = e.l;
   lwalk->no_calc = false;
-  walker->visit_set->add(lwalk->l->f);
+  walker.visit_set->add(lwalk->l->f);
 
   /* Rewind. */
-  while ((owalk_pt = static_cast<BMwFaceLoopWalker *>(BMW_current_state(walker)))) {
+  while ((owalk_pt = static_cast<BMwFaceLoopWalker *>(BMW_current_state(&walker)))) {
     owalk = *(owalk_pt);
     BMW_walk(walker);
   }
@@ -1327,20 +1330,20 @@ static void bmw_FaceLoopWalker_begin(BMWalker *walker, void *data)
   *lwalk = owalk;
   lwalk->no_calc = false;
 
-  walker->visit_set_alt->clear();
-  walker->visit_set_alt->add(lwalk->l->e);
+  walker.visit_set_alt->clear();
+  walker.visit_set_alt->add(lwalk->l->e);
 
-  walker->visit_set->clear();
-  walker->visit_set->add(lwalk->l->f);
+  walker.visit_set->clear();
+  walker.visit_set->add(lwalk->l->f);
 
   /* When starting on a delimiting edge, add both sides so both directions are walked. */
   if (bmw_FaceLoopWalker_delimit_check(
-          lwalk->l->f, lwalk->l->e, lwalk->l->radial_next->f, walker->delimit))
+          lwalk->l->f, lwalk->l->e, lwalk->l->radial_next->f, walker.delimit))
   {
-    BMwFaceLoopWalker *lwalk_alt = static_cast<BMwFaceLoopWalker *>(BMW_state_add(walker));
-    lwalk_alt->l = lwalk->l->radial_next;
-    lwalk_alt->no_calc = false;
-    walker->visit_set->add(lwalk_alt->l->f);
+    BMwFaceLoopWalker &lwalk_alt = *static_cast<BMwFaceLoopWalker *>(BMW_state_add(walker));
+    lwalk_alt.l = lwalk->l->radial_next;
+    lwalk_alt.no_calc = false;
+    walker.visit_set->add(lwalk_alt.l->f);
   }
 }
 
@@ -1371,7 +1374,7 @@ static void *bmw_FaceLoopWalker_step(BMWalker *walker)
     return f;
   }
 
-  if (!bmw_FaceLoopWalker_include_face(walker, l)) {
+  if (!bmw_FaceLoopWalker_include_face(*walker, *l)) {
     l = lwalk->l;
     l = l->next->next;
     if (!BM_edge_is_manifold(l->e)) {
@@ -1380,8 +1383,8 @@ static void *bmw_FaceLoopWalker_step(BMWalker *walker)
     l = l->radial_next;
   }
 
-  if (bmw_FaceLoopWalker_include_face(walker, l)) {
-    lwalk = static_cast<BMwFaceLoopWalker *>(BMW_state_add(walker));
+  if (bmw_FaceLoopWalker_include_face(*walker, *l)) {
+    lwalk = static_cast<BMwFaceLoopWalker *>(BMW_state_add(*walker));
     lwalk->l = l;
 
     if (l->f->len != 4 || bmw_FaceLoopWalker_delimit_check(f, l->e, l->f, walker->delimit)) {
@@ -1410,7 +1413,7 @@ static void *bmw_FaceLoopWalker_step(BMWalker *walker)
  * tuned to match behavior users expect (dating back to v2.4x).
  * \{ */
 
-static bool bmw_EdgeringWalker_delimit_check(BMEdge *e, const BMWDelimitFlag delimit)
+static bool bmw_EdgeringWalker_delimit_check(const BMEdge *e, const BMWDelimitFlag delimit)
 {
   if (!BM_edge_is_manifold(e)) {
     return false;
@@ -1426,25 +1429,25 @@ static bool bmw_EdgeringWalker_delimit_check(BMEdge *e, const BMWDelimitFlag del
     }
   }
   if (delimit & BMW_DELIMIT_FACE_MARK_MATERIAL) {
-    BMLoop *l = e->l;
-    if (l->f->mat_nr != l->radial_next->f->mat_nr) {
+    const BMLoop &l = *e->l;
+    if (l.f->mat_nr != l.radial_next->f->mat_nr) {
       return true;
     }
   }
   return false;
 }
 
-static void bmw_EdgeringWalker_begin(BMWalker *walker, void *data)
+static void bmw_EdgeringWalker_begin(BMWalker &walker, void *data)
 {
   BMwEdgeringWalker *lwalk, owalk, *owalk_pt;
-  BMEdge *e = static_cast<BMEdge *>(data);
+  BMEdge &e = *static_cast<BMEdge *>(data);
 
   lwalk = static_cast<BMwEdgeringWalker *>(BMW_state_add(walker));
-  lwalk->l = e->l;
+  lwalk->l = e.l;
   lwalk->no_calc = false;
 
   if (!lwalk->l) {
-    lwalk->wireedge = e;
+    lwalk->wireedge = &e;
     return;
   }
 
@@ -1452,18 +1455,18 @@ static void bmw_EdgeringWalker_begin(BMWalker *walker, void *data)
    * NOTE(@ideasman42): Ideally starting from a delimiting edge would scan in both directions,
    * but supporting that with the current walker logic is quite involved,
    * especially for a corner case. */
-  if (bmw_EdgeringWalker_delimit_check(e, walker->delimit)) {
+  if (bmw_EdgeringWalker_delimit_check(&e, walker.delimit)) {
     lwalk->l = nullptr;
-    lwalk->wireedge = e;
+    lwalk->wireedge = &e;
     return;
   }
 
   lwalk->wireedge = nullptr;
 
-  walker->visit_set->add(lwalk->l->e);
+  walker.visit_set->add(lwalk->l->e);
 
   /* Rewind. */
-  while ((owalk_pt = static_cast<BMwEdgeringWalker *>(BMW_current_state(walker)))) {
+  while ((owalk_pt = static_cast<BMwEdgeringWalker *>(BMW_current_state(&walker)))) {
     owalk = *(owalk_pt);
     BMW_walk(walker);
   }
@@ -1471,23 +1474,23 @@ static void bmw_EdgeringWalker_begin(BMWalker *walker, void *data)
   lwalk = static_cast<BMwEdgeringWalker *>(BMW_state_add(walker));
   *lwalk = owalk;
 
-  const bool delimit_ngon = (walker->delimit & BMW_DELIMIT_EDGE_RING_NGONS) != 0;
+  const bool delimit_ngon = (walker.delimit & BMW_DELIMIT_EDGE_RING_NGONS) != 0;
   if (delimit_ngon ? (lwalk->l->f->len != 4) : (lwalk->l->f->len % 2 != 0)) {
     lwalk->l = lwalk->l->radial_next;
   }
 
-  walker->visit_set->clear();
-  walker->visit_set->add(lwalk->l->e);
+  walker.visit_set->clear();
+  walker.visit_set->add(lwalk->l->e);
 
   /* Add both sides so both directions are walked. */
   if (lwalk->l->radial_next != lwalk->l) {
     /* When `no_calc` is true, the walker hit a delimiting edge and can't step further,
      * so add the alt walker to traverse the ring in the opposite direction. See #157860. */
     if (lwalk->no_calc || (delimit_ngon ? (lwalk->l->f->len != 4) : (lwalk->l->f->len % 2 != 0))) {
-      BMwEdgeringWalker *lwalk_alt = static_cast<BMwEdgeringWalker *>(BMW_state_add(walker));
-      lwalk_alt->l = lwalk->l->radial_next;
-      lwalk_alt->wireedge = nullptr;
-      lwalk_alt->no_calc = false;
+      BMwEdgeringWalker &lwalk_alt = *static_cast<BMwEdgeringWalker *>(BMW_state_add(walker));
+      lwalk_alt.l = lwalk->l->radial_next;
+      lwalk_alt.wireedge = nullptr;
+      lwalk_alt.no_calc = false;
     }
   }
 }
@@ -1540,7 +1543,7 @@ static void *bmw_EdgeringWalker_step(BMWalker *walker)
     l = l->radial_next;
     l = l->next->next;
 
-    if ((l->f->len != 4) || !EDGE_CHECK(l->e) || !bmw_mask_check_face(walker, l->f)) {
+    if ((l->f->len != 4) || !EDGE_CHECK(l->e) || !bmw_mask_check_face(*walker, l->f)) {
       l = owalk.l->next->next;
     }
     /* Only walk to manifold edge. */
@@ -1557,7 +1560,7 @@ static void *bmw_EdgeringWalker_step(BMWalker *walker)
       i -= 2;
     }
 
-    if ((len <= 0) || (len % 2 != 0) || !EDGE_CHECK(l->e) || !bmw_mask_check_face(walker, l->f)) {
+    if ((len <= 0) || (len % 2 != 0) || !EDGE_CHECK(l->e) || !bmw_mask_check_face(*walker, l->f)) {
       l = owalk.l;
       i = len;
       while (i > 0) {
@@ -1570,7 +1573,7 @@ static void *bmw_EdgeringWalker_step(BMWalker *walker)
   }
 
   if (step_ok) {
-    lwalk = static_cast<BMwEdgeringWalker *>(BMW_state_add(walker));
+    lwalk = static_cast<BMwEdgeringWalker *>(BMW_state_add(*walker));
     lwalk->l = l;
     lwalk->wireedge = nullptr;
     lwalk->no_calc = bmw_EdgeringWalker_delimit_check(l->e, walker->delimit);
@@ -1589,20 +1592,20 @@ static void *bmw_EdgeringWalker_step(BMWalker *walker)
 /** \name Boundary Edge Walker
  * \{ */
 
-static void bmw_EdgeboundaryWalker_begin(BMWalker *walker, void *data)
+static void bmw_EdgeboundaryWalker_begin(BMWalker &walker, void *data)
 {
   BMwEdgeboundaryWalker *lwalk;
   BMEdge *e = static_cast<BMEdge *>(data);
 
   BLI_assert(BM_edge_is_boundary(e));
 
-  if (walker->visit_set->contains(e)) {
+  if (walker.visit_set->contains(e)) {
     return;
   }
 
   lwalk = static_cast<BMwEdgeboundaryWalker *>(BMW_state_add(walker));
   lwalk->e = e;
-  walker->visit_set->add(e);
+  walker.visit_set->add(e);
 }
 
 static void *bmw_EdgeboundaryWalker_yield(BMWalker *walker)
@@ -1644,7 +1647,7 @@ static void *bmw_EdgeboundaryWalker_step(BMWalker *walker)
           continue;
         }
 
-        lwalk = static_cast<BMwEdgeboundaryWalker *>(BMW_state_add(walker));
+        lwalk = static_cast<BMwEdgeboundaryWalker *>(BMW_state_add(*walker));
         walker->visit_set->add(e_other);
 
         lwalk->e = e_other;
@@ -1677,18 +1680,18 @@ static void *bmw_EdgeboundaryWalker_step(BMWalker *walker)
  *   see #bmw_UVEdgeWalker_step boundary edge handling logic.
  * \{ */
 
-static void bmw_UVEdgeWalker_begin(BMWalker *walker, void *data)
+static void bmw_UVEdgeWalker_begin(BMWalker &walker, void *data)
 {
   BMwUVEdgeWalker *lwalk;
   BMLoop *l = static_cast<BMLoop *>(data);
 
-  if (walker->visit_set->contains(l)) {
+  if (walker.visit_set->contains(l)) {
     return;
   }
 
   lwalk = static_cast<BMwUVEdgeWalker *>(BMW_state_add(walker));
   lwalk->l = l;
-  walker->visit_set->add(l);
+  walker.visit_set->add(l);
 }
 
 static void *bmw_UVEdgeWalker_yield(BMWalker *walker)
@@ -1729,11 +1732,11 @@ static void *bmw_UVEdgeWalker_step(BMWalker *walker)
     l_pivot = i ? l->next : l;
     BM_ITER_ELEM (l_radial, &liter, l_pivot->v, BM_LOOPS_OF_VERT) {
       BMLoop *l_radial_first = l_radial;
-      void *data_pivot = BM_ELEM_CD_GET_VOID_P(l_pivot, offset);
+      const void *data_pivot = BM_ELEM_CD_GET_VOID_P(l_pivot, offset);
 
       do {
         BMLoop *l_other;
-        void *data_other;
+        const void *data_other;
 
         if (walker->visit_set->contains(l_radial)) {
           continue;
@@ -1752,7 +1755,7 @@ static void *bmw_UVEdgeWalker_step(BMWalker *walker)
           continue;
         }
 
-        lwalk = static_cast<BMwUVEdgeWalker *>(BMW_state_add(walker));
+        lwalk = static_cast<BMwUVEdgeWalker *>(BMW_state_add(*walker));
         walker->visit_set->add(l_radial);
 
         lwalk->l = l_radial;
@@ -1767,7 +1770,7 @@ static void *bmw_UVEdgeWalker_step(BMWalker *walker)
         if (BM_edge_is_boundary(l_boundary->e) && bmw_mask_check_edge(walker, l_boundary->e) &&
             walker->visit_set->add(l_boundary))
         {
-          lwalk = static_cast<BMwUVEdgeWalker *>(BMW_state_add(walker));
+          lwalk = static_cast<BMwUVEdgeWalker *>(BMW_state_add(*walker));
           lwalk->l = l_boundary;
         }
       }
@@ -1783,12 +1786,12 @@ static void *bmw_UVEdgeWalker_step(BMWalker *walker)
 /** \name Non-manifold Edge Walker
  * \{ */
 
-static void bmw_NonManifoldedgeWalker_begin(BMWalker *walker, void *data)
+static void bmw_NonManifoldedgeWalker_begin(BMWalker &walker, void *data)
 {
   BMwNonManifoldEdgeLoopWalker *lwalk;
   BMEdge *e = static_cast<BMEdge *>(data);
 
-  if (walker->visit_set->contains(e)) {
+  if (walker.visit_set->contains(e)) {
     return;
   }
 
@@ -1798,7 +1801,7 @@ static void bmw_NonManifoldedgeWalker_begin(BMWalker *walker, void *data)
   lwalk->startv = e->v1;
   lwalk->lastv = e->v1;
   lwalk->face_count = BM_edge_face_count(e);
-  walker->visit_set->add(e);
+  walker.visit_set->add(e);
 }
 
 static void *bmw_NonManifoldedgeWalker_yield(BMWalker *walker)
@@ -1881,7 +1884,7 @@ static void *bmw_NonManifoldedgeWalker_step(BMWalker *walker)
   if (l_cur != nullptr) {
     BLI_assert(!walker->visit_set->contains(l_cur->e));
     BLI_assert(BM_edge_face_count(l_cur->e) == face_count);
-    lwalk = static_cast<BMwNonManifoldEdgeLoopWalker *>(BMW_state_add(walker));
+    lwalk = static_cast<BMwNonManifoldEdgeLoopWalker *>(BMW_state_add(*walker));
     lwalk->lastv = v;
     lwalk->cur = l_cur->e;
     lwalk->face_count = face_count;

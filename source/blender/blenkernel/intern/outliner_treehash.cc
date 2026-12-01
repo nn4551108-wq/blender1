@@ -127,15 +127,14 @@ void TreeHash::add_element(TreeStoreElem &elem)
 
 void TreeHash::remove_element(TreeStoreElem &elem)
 {
-  TseGroup *group = lookup_group(elem);
-  BLI_assert(group != nullptr);
+  TseGroup &group = *lookup_group(elem);
 
-  if (group->elems.size() <= 1) {
+  if (group.elems.size() <= 1) {
     /* One element -> remove group completely. */
     elem_groups_.remove(TreeStoreElemKey(elem));
   }
   else {
-    group->remove_element(elem);
+    group.remove_element(elem);
   }
 }
 

@@ -19,11 +19,11 @@ namespace blender {
 
 /* *** Parallel iterations over range of integer values. *** */
 
-static void task_range_iter_func(void *userdata, int index, const TaskParallelTLS *__restrict tls)
+static void task_range_iter_func(void *userdata, int index, const TaskParallelTLS &tls)
 {
   int *data = static_cast<int *>(userdata);
   data[index] = index;
-  *(static_cast<int *>(tls->userdata_chunk)) += index;
+  *(static_cast<int *>(tls.userdata_chunk)) += index;
   //  printf("%d, %d, %d\n", index, data[index], *((int *)tls->userdata_chunk));
 }
 
@@ -31,9 +31,9 @@ static void task_range_iter_reduce_func(const void *__restrict /*userdata*/,
                                         void *__restrict join_v,
                                         void *__restrict userdata_chunk)
 {
-  int *join = static_cast<int *>(join_v);
-  int *chunk = static_cast<int *>(userdata_chunk);
-  *join += *chunk;
+  int &join = *static_cast<int *>(join_v);
+  const int &chunk = *static_cast<int *>(userdata_chunk);
+  join += chunk;
   //  printf("%d, %d\n", data[ITEMS_NUM], *((int *)userdata_chunk));
 }
 
@@ -45,14 +45,14 @@ TEST(task, RangeIter)
   BLI_threadapi_init();
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.min_iter_per_thread = 1;
 
   settings.userdata_chunk = &sum;
   settings.userdata_chunk_size = sizeof(sum);
   settings.func_reduce = task_range_iter_reduce_func;
 
-  BLI_task_parallel_range(0, ITEMS_NUM, data, task_range_iter_func, &settings);
+  BLI_task_parallel_range(0, ITEMS_NUM, data, task_range_iter_func, settings);
 
   /* Those checks should ensure us all items of the listbase were processed once, and only once
    * as expected. */
@@ -71,15 +71,15 @@ TEST(task, RangeIter)
 
 static void task_mempool_iter_func(void *userdata,
                                    MempoolIterData *item,
-                                   const TaskParallelTLS *__restrict /*tls*/)
+                                   const TaskParallelTLS & /*tls*/)
 {
   int *data = reinterpret_cast<int *>(item);
-  int *count = static_cast<int *>(userdata);
+  int &count = *static_cast<int *>(userdata);
 
   EXPECT_TRUE(data != nullptr);
 
   *data += 1;
-  std::atomic_ref(*count).fetch_sub(1);
+  std::atomic_ref(count).fetch_sub(1);
 }
 
 TEST(task, MempoolIter)
@@ -124,9 +124,9 @@ TEST(task, MempoolIter)
   }
 
   TaskParallelSettings settings;
-  BLI_parallel_mempool_settings_defaults(&settings);
+  BLI_parallel_mempool_settings_defaults(settings);
 
-  BLI_task_parallel_mempool(mempool, &items_num, task_mempool_iter_func, &settings);
+  BLI_task_parallel_mempool(mempool, &items_num, task_mempool_iter_func, settings);
 
   /* Those checks should ensure us all items of the mempool were processed once, and only once - as
    * expected. */
@@ -149,20 +149,20 @@ struct TaskMemPool_Chunk {
 
 static void task_mempool_iter_tls_func(void * /*userdata*/,
                                        MempoolIterData *item,
-                                       const TaskParallelTLS *__restrict tls)
+                                       const TaskParallelTLS &tls)
 {
-  TaskMemPool_Chunk *task_data = static_cast<TaskMemPool_Chunk *>(tls->userdata_chunk);
+  TaskMemPool_Chunk &task_data = *static_cast<TaskMemPool_Chunk *>(tls.userdata_chunk);
   int *data = reinterpret_cast<int *>(item);
 
   EXPECT_TRUE(data != nullptr);
-  if (task_data->accumulate_items == nullptr) {
-    task_data->accumulate_items = MEM_new_zeroed<ListBaseT<LinkData>>(__func__);
+  if (task_data.accumulate_items == nullptr) {
+    task_data.accumulate_items = MEM_new_zeroed<ListBaseT<LinkData>>(__func__);
   }
 
   /* Flip to prove this has been touched. */
   *data = -*data;
 
-  BLI_addtail(task_data->accumulate_items, BLI_genericNodeN(data));
+  BLI_addtail(task_data.accumulate_items, BLI_genericNodeN(data));
 }
 
 static void task_mempool_iter_tls_reduce(const void *__restrict /*userdata*/,
@@ -170,20 +170,20 @@ static void task_mempool_iter_tls_reduce(const void *__restrict /*userdata*/,
                                          void *__restrict chunk)
 {
   TaskMemPool_Chunk *join_chunk = static_cast<TaskMemPool_Chunk *>(chunk_join);
-  TaskMemPool_Chunk *data_chunk = static_cast<TaskMemPool_Chunk *>(chunk);
+  TaskMemPool_Chunk &data_chunk = *static_cast<TaskMemPool_Chunk *>(chunk);
 
-  if (data_chunk->accumulate_items != nullptr) {
+  if (data_chunk.accumulate_items != nullptr) {
     if (join_chunk->accumulate_items == nullptr) {
       join_chunk->accumulate_items = MEM_new_zeroed<ListBaseT<LinkData>>(__func__);
     }
-    BLI_movelisttolist(join_chunk->accumulate_items, data_chunk->accumulate_items);
+    BLI_movelisttolist(join_chunk->accumulate_items, data_chunk.accumulate_items);
   }
 }
 
 static void task_mempool_iter_tls_free(const void * /*userdata*/, void *__restrict userdata_chunk)
 {
-  TaskMemPool_Chunk *task_data = static_cast<TaskMemPool_Chunk *>(userdata_chunk);
-  MEM_delete(task_data->accumulate_items);
+  const TaskMemPool_Chunk &task_data = *static_cast<TaskMemPool_Chunk *>(userdata_chunk);
+  MEM_delete(task_data.accumulate_items);
 }
 
 TEST(task, MempoolIterTLS)
@@ -202,7 +202,7 @@ TEST(task, MempoolIterTLS)
   }
 
   TaskParallelSettings settings;
-  BLI_parallel_mempool_settings_defaults(&settings);
+  BLI_parallel_mempool_settings_defaults(settings);
 
   TaskMemPool_Chunk tls_data;
   tls_data.accumulate_items = nullptr;
@@ -213,15 +213,15 @@ TEST(task, MempoolIterTLS)
   settings.func_free = task_mempool_iter_tls_free;
   settings.func_reduce = task_mempool_iter_tls_reduce;
 
-  BLI_task_parallel_mempool(mempool, nullptr, task_mempool_iter_tls_func, &settings);
+  BLI_task_parallel_mempool(mempool, nullptr, task_mempool_iter_tls_func, settings);
 
   EXPECT_EQ(tls_data.accumulate_items->count(), ITEMS_NUM);
 
   /* Check that all elements are added into the list once. */
   int number_accum = 0;
   for (LinkData &link : *tls_data.accumulate_items) {
-    int *data = (int *)link.data;
-    number_accum += *data;
+    const int &data = *(int *)link.data;
+    number_accum += data;
   }
   EXPECT_EQ(number_accum, (ITEMS_NUM * (ITEMS_NUM + 1)) / 2);
 

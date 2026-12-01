@@ -49,7 +49,7 @@ void draw_keyframe_shape(const float x,
                          const eBezTriple_KeyframeType key_type,
                          const eKeyframeShapeDrawOpts mode,
                          const float alpha,
-                         const KeyframeShaderBindings *sh_bindings,
+                         const KeyframeShaderBindings &sh_bindings,
                          const short handle_type,
                          const short extreme_type)
 {
@@ -174,11 +174,11 @@ void draw_keyframe_shape(const float x,
     }
   }
 
-  immAttr1f(sh_bindings->size_id, size);
-  immAttr4ubv(sh_bindings->color_id, fill_col);
-  immAttr4ubv(sh_bindings->outline_color_id, outline_col);
-  immAttr1u(sh_bindings->flags_id, flags);
-  immVertex2f(sh_bindings->pos_id, x, y);
+  immAttr1f(sh_bindings.size_id, size);
+  immAttr4ubv(sh_bindings.color_id, fill_col);
+  immAttr4ubv(sh_bindings.outline_color_id, outline_col);
+  immAttr1u(sh_bindings.flags_id, flags);
+  immVertex2f(sh_bindings.pos_id, x, y);
 }
 
 /* Common attributes shared between the draw calls. */
@@ -204,52 +204,52 @@ struct DrawKeylistUIData {
   bool show_ipo;
 };
 
-static void channel_ui_data_init(DrawKeylistUIData *ctx,
-                                 View2D *v2d,
+static void channel_ui_data_init(DrawKeylistUIData &ctx,
+                                 const View2D &v2d,
                                  float yscale_fac,
                                  bool channel_locked,
                                  eSAction_Flag saction_flag)
 {
   /* locked channels are less strongly shown, as feedback for locked channels in DopeSheet */
   /* TODO: allow this opacity factor to be themed? */
-  ctx->alpha = channel_locked ? 0.25f : 1.0f;
+  ctx.alpha = channel_locked ? 0.25f : 1.0f;
 
-  ctx->icon_size = U.widget_unit * 0.5f * yscale_fac;
-  ctx->half_icon_size = 0.5f * ctx->icon_size;
-  ctx->smaller_size = 0.35f * ctx->icon_size;
-  ctx->ipo_size = 0.1f * ctx->icon_size;
-  ctx->gpencil_size = ctx->smaller_size * 0.8f;
-  ctx->screenspace_margin = (0.35f * float(UI_UNIT_X)) / ui::view2d_scale_get_x(v2d);
+  ctx.icon_size = U.widget_unit * 0.5f * yscale_fac;
+  ctx.half_icon_size = 0.5f * ctx.icon_size;
+  ctx.smaller_size = 0.35f * ctx.icon_size;
+  ctx.ipo_size = 0.1f * ctx.icon_size;
+  ctx.gpencil_size = ctx.smaller_size * 0.8f;
+  ctx.screenspace_margin = (0.35f * float(UI_UNIT_X)) / ui::view2d_scale_get_x(v2d);
 
-  ctx->show_ipo = (saction_flag & SACTION_SHOW_INTERPOLATION) != 0;
+  ctx.show_ipo = (saction_flag & SACTION_SHOW_INTERPOLATION) != 0;
 
-  ui::theme::get_color_4fv(TH_LONGKEY_SELECT, ctx->sel_color);
-  ui::theme::get_color_4fv(TH_LONGKEY, ctx->unsel_color);
-  ui::theme::get_color_4fv(TH_DOPESHEET_IPOLINE, ctx->ipo_color_linear);
-  ui::theme::get_color_4fv(TH_DOPESHEET_IPOCONST, ctx->ipo_color_constant);
-  ui::theme::get_color_4fv(TH_DOPESHEET_IPOOTHER, ctx->ipo_color_other);
-  ui::theme::get_color_4fv(TH_KEYTYPE_KEYFRAME, ctx->ipo_color_mix);
+  ui::theme::get_color_4fv(TH_LONGKEY_SELECT, ctx.sel_color);
+  ui::theme::get_color_4fv(TH_LONGKEY, ctx.unsel_color);
+  ui::theme::get_color_4fv(TH_DOPESHEET_IPOLINE, ctx.ipo_color_linear);
+  ui::theme::get_color_4fv(TH_DOPESHEET_IPOCONST, ctx.ipo_color_constant);
+  ui::theme::get_color_4fv(TH_DOPESHEET_IPOOTHER, ctx.ipo_color_other);
+  ui::theme::get_color_4fv(TH_KEYTYPE_KEYFRAME, ctx.ipo_color_mix);
 
-  ctx->sel_color[3] *= ctx->alpha;
-  ctx->unsel_color[3] *= ctx->alpha;
-  ctx->ipo_color_linear[3] *= ctx->alpha;
-  ctx->ipo_color_constant[3] *= ctx->alpha;
-  ctx->ipo_color_other[3] *= ctx->alpha;
-  ctx->ipo_color_mix[3] *= ctx->alpha * 0.5f;
+  ctx.sel_color[3] *= ctx.alpha;
+  ctx.unsel_color[3] *= ctx.alpha;
+  ctx.ipo_color_linear[3] *= ctx.alpha;
+  ctx.ipo_color_constant[3] *= ctx.alpha;
+  ctx.ipo_color_other[3] *= ctx.alpha;
+  ctx.ipo_color_mix[3] *= ctx.alpha * 0.5f;
 
-  copy_v4_v4(ctx->sel_mhcol, ctx->sel_color);
-  ctx->sel_mhcol[3] *= 0.8f;
-  copy_v4_v4(ctx->unsel_mhcol, ctx->unsel_color);
-  ctx->unsel_mhcol[3] *= 0.8f;
+  copy_v4_v4(ctx.sel_mhcol, ctx.sel_color);
+  ctx.sel_mhcol[3] *= 0.8f;
+  copy_v4_v4(ctx.unsel_mhcol, ctx.unsel_color);
+  ctx.unsel_mhcol[3] *= 0.8f;
 }
 
-static void draw_keylist_block_gpencil(const DrawKeylistUIData *ctx,
-                                       const ActKeyColumn *ab,
+static void draw_keylist_block_gpencil(const DrawKeylistUIData &ctx,
+                                       const ActKeyColumn &ab,
                                        float ypos)
 {
   ui::draw_roundbox_corner_set(ui::CNR_TOP_RIGHT | ui::CNR_BOTTOM_RIGHT);
   float size = 1.0f;
-  switch (ab->next->key_type) {
+  switch (ab.next->key_type) {
     case BEZT_KEYTYPE_BREAKDOWN:
     case BEZT_KEYTYPE_MOVEHOLD:
     case BEZT_KEYTYPE_JITTER:
@@ -264,83 +264,83 @@ static void draw_keylist_block_gpencil(const DrawKeylistUIData *ctx,
   }
 
   rctf box;
-  box.xmin = ab->cfra;
-  box.xmax = min_ff(ab->next->cfra - (ctx->screenspace_margin * size), ab->next->cfra);
-  box.ymin = ypos - ctx->gpencil_size;
-  box.ymax = ypos + ctx->gpencil_size;
+  box.xmin = ab.cfra;
+  box.xmax = min_ff(ab.next->cfra - (ctx.screenspace_margin * size), ab.next->cfra);
+  box.ymin = ypos - ctx.gpencil_size;
+  box.ymax = ypos + ctx.gpencil_size;
 
   ui::draw_roundbox_4fv(
-      &box, true, 0.25f * float(UI_UNIT_X), (ab->block.sel) ? ctx->sel_mhcol : ctx->unsel_mhcol);
+      box, true, 0.25f * float(UI_UNIT_X), (ab.block.sel) ? ctx.sel_mhcol : ctx.unsel_mhcol);
 }
 
-static void draw_keylist_block_moving_hold(const DrawKeylistUIData *ctx,
-                                           const ActKeyColumn *ab,
+static void draw_keylist_block_moving_hold(const DrawKeylistUIData &ctx,
+                                           const ActKeyColumn &ab,
                                            float ypos)
 {
   rctf box;
-  box.xmin = ab->cfra;
-  box.xmax = ab->next->cfra;
-  box.ymin = ypos - ctx->smaller_size;
-  box.ymax = ypos + ctx->smaller_size;
+  box.xmin = ab.cfra;
+  box.xmax = ab.next->cfra;
+  box.ymin = ypos - ctx.smaller_size;
+  box.ymax = ypos + ctx.smaller_size;
 
-  ui::draw_roundbox_4fv(&box, true, 3.0f, (ab->block.sel) ? ctx->sel_mhcol : ctx->unsel_mhcol);
+  ui::draw_roundbox_4fv(box, true, 3.0f, (ab.block.sel) ? ctx.sel_mhcol : ctx.unsel_mhcol);
 }
 
-static void draw_keylist_block_standard(const DrawKeylistUIData *ctx,
-                                        const ActKeyColumn *ab,
+static void draw_keylist_block_standard(const DrawKeylistUIData &ctx,
+                                        const ActKeyColumn &ab,
                                         float ypos)
 {
   /* The bar needs to be an odd number of pixels high for proper alignment. */
-  const int height = int(0.45f * (ctx->icon_size)) * 2 - 1;
+  const int height = int(0.45f * (ctx.icon_size)) * 2 - 1;
   rctf box;
-  box.xmin = ab->cfra;
-  box.xmax = ab->next->cfra;
+  box.xmin = ab.cfra;
+  box.xmax = ab.next->cfra;
   box.ymin = round(ypos - (float(height) * 0.5f));
   box.ymax = box.ymin + height;
 
-  ui::draw_roundbox_4fv(&box, true, 3.0f, (ab->block.sel) ? ctx->sel_color : ctx->unsel_color);
+  ui::draw_roundbox_4fv(box, true, 3.0f, (ab.block.sel) ? ctx.sel_color : ctx.unsel_color);
 }
 
-static void draw_keylist_block_interpolation_line(const DrawKeylistUIData *ctx,
-                                                  const ActKeyColumn *ab,
+static void draw_keylist_block_interpolation_line(const DrawKeylistUIData &ctx,
+                                                  const ActKeyColumn &ab,
                                                   float ypos)
 {
   rctf box;
-  box.xmin = ab->cfra;
-  box.xmax = ab->next->cfra;
-  box.ymin = ypos - ctx->ipo_size;
-  box.ymax = ypos + ctx->ipo_size;
+  box.xmin = ab.cfra;
+  box.xmax = ab.next->cfra;
+  box.ymin = ypos - ctx.ipo_size;
+  box.ymax = ypos + ctx.ipo_size;
 
   /* Color for interpolation lines based on their type */
   const float *color = nullptr;
 
   constexpr short IPO_FLAGS = ACTKEYBLOCK_FLAG_IPO_OTHER | ACTKEYBLOCK_FLAG_IPO_LINEAR |
                               ACTKEYBLOCK_FLAG_IPO_CONSTANT;
-  if (ab->block.conflict & IPO_FLAGS) {
+  if (ab.block.conflict & IPO_FLAGS) {
     /* This is a summary line that combines multiple interpolation modes. */
-    color = ctx->ipo_color_mix;
+    color = ctx.ipo_color_mix;
   }
-  else if (ab->block.flag & ACTKEYBLOCK_FLAG_IPO_OTHER) {
-    color = ctx->ipo_color_other;
+  else if (ab.block.flag & ACTKEYBLOCK_FLAG_IPO_OTHER) {
+    color = ctx.ipo_color_other;
   }
-  else if (ab->block.flag & ACTKEYBLOCK_FLAG_IPO_LINEAR) {
-    color = ctx->ipo_color_linear;
+  else if (ab.block.flag & ACTKEYBLOCK_FLAG_IPO_LINEAR) {
+    color = ctx.ipo_color_linear;
   }
-  else if (ab->block.flag & ACTKEYBLOCK_FLAG_IPO_CONSTANT) {
-    color = ctx->ipo_color_constant;
+  else if (ab.block.flag & ACTKEYBLOCK_FLAG_IPO_CONSTANT) {
+    color = ctx.ipo_color_constant;
   }
   else {
     /* No line to draw. */
     return;
   }
 
-  ui::draw_roundbox_4fv(&box, true, 3.0f, color);
+  ui::draw_roundbox_4fv(box, true, 3.0f, color);
 }
 
-static void draw_keylist_block(const DrawKeylistUIData *ctx, const ActKeyColumn *ab, float ypos)
+static void draw_keylist_block(const DrawKeylistUIData &ctx, const ActKeyColumn &ab, float ypos)
 {
   /* Draw grease pencil bars between keyframes. */
-  if ((ab->next != nullptr) && (ab->block.flag & ACTKEYBLOCK_FLAG_GPENCIL)) {
+  if ((ab.next != nullptr) && (ab.block.flag & ACTKEYBLOCK_FLAG_GPENCIL)) {
     draw_keylist_block_gpencil(ctx, ab, ypos);
   }
   else {
@@ -358,32 +358,32 @@ static void draw_keylist_block(const DrawKeylistUIData *ctx, const ActKeyColumn 
         draw_keylist_block_standard(ctx, ab, ypos);
       }
     }
-    if (ctx->show_ipo && actkeyblock_is_valid(ab) && (ab->block.flag)) {
+    if (ctx.show_ipo && actkeyblock_is_valid(&ab) && (ab.block.flag)) {
       /* draw an interpolation line */
       draw_keylist_block_interpolation_line(ctx, ab, ypos);
     }
   }
 }
 
-static void draw_keylist_blocks(const DrawKeylistUIData *ctx,
+static void draw_keylist_blocks(const DrawKeylistUIData &ctx,
                                 const ActKeyColumn *keys,
                                 const int key_len,
                                 float ypos)
 {
   for (int i = 0; i < key_len; i++) {
-    const ActKeyColumn *ab = &keys[i];
+    const ActKeyColumn &ab = keys[i];
     draw_keylist_block(ctx, ab, ypos);
   }
 }
 
-static bool draw_keylist_is_visible_key(const View2D *v2d, const ActKeyColumn *ak)
+static bool draw_keylist_is_visible_key(const View2D &v2d, const ActKeyColumn &ak)
 {
-  return IN_RANGE_INCL(ak->cfra, v2d->cur.xmin, v2d->cur.xmax);
+  return IN_RANGE_INCL(ak.cfra, v2d.cur.xmin, v2d.cur.xmax);
 }
 
-static void draw_keylist_keys(const DrawKeylistUIData *ctx,
-                              View2D *v2d,
-                              const KeyframeShaderBindings *sh_bindings,
+static void draw_keylist_keys(const DrawKeylistUIData &ctx,
+                              const View2D &v2d,
+                              const KeyframeShaderBindings &sh_bindings,
                               const ActKeyColumn *keys,
                               const int key_len,
                               float ypos,
@@ -392,22 +392,22 @@ static void draw_keylist_keys(const DrawKeylistUIData *ctx,
   short handle_type = KEYFRAME_HANDLE_NONE, extreme_type = KEYFRAME_EXTREME_NONE;
 
   for (int i = 0; i < key_len; i++) {
-    const ActKeyColumn *ak = &keys[i];
+    const ActKeyColumn &ak = keys[i];
     if (draw_keylist_is_visible_key(v2d, ak)) {
-      if (ctx->show_ipo) {
-        handle_type = ak->handle_type;
+      if (ctx.show_ipo) {
+        handle_type = ak.handle_type;
       }
       if (saction_flag & SACTION_SHOW_EXTREMES) {
-        extreme_type = ak->extreme_type;
+        extreme_type = ak.extreme_type;
       }
 
-      draw_keyframe_shape(ak->cfra,
+      draw_keyframe_shape(ak.cfra,
                           ypos,
-                          ctx->icon_size,
-                          (ak->sel & SELECT),
-                          eBezTriple_KeyframeType(ak->key_type),
+                          ctx.icon_size,
+                          (ak.sel & SELECT),
+                          eBezTriple_KeyframeType(ak.key_type),
                           KEYFRAME_SHAPE_BOTH,
-                          ctx->alpha,
+                          ctx.alpha,
                           sh_bindings,
                           handle_type,
                           extreme_type);
@@ -465,24 +465,24 @@ struct ChannelListElement {
   MaskLayer *masklay;
 };
 
-static void build_channel_keylist(ChannelListElement *elem, float2 range)
+static void build_channel_keylist(ChannelListElement &elem, float2 range)
 {
-  switch (elem->type) {
+  switch (elem.type) {
     case ChannelType::SUMMARY: {
-      summary_to_keylist(elem->ac, elem->keylist, elem->saction_flag, range);
+      summary_to_keylist(elem.ac, elem.keylist, elem.saction_flag, range);
       break;
     }
     case ChannelType::SCENE: {
-      scene_to_keylist(elem->ads, elem->sce, elem->keylist, elem->saction_flag, range);
+      scene_to_keylist(elem.ads, elem.sce, elem.keylist, elem.saction_flag, range);
       break;
     }
     case ChannelType::OBJECT: {
-      ob_to_keylist(elem->ads, elem->ob, elem->keylist, elem->saction_flag, range);
+      ob_to_keylist(elem.ads, elem.ob, elem.keylist, elem.saction_flag, range);
       break;
     }
     case ChannelType::FCURVE: {
       fcurve_to_keylist(
-          elem->adt, elem->fcu, elem->keylist, elem->saction_flag, range, elem->use_nla_remapping);
+          elem.adt, elem.fcu, elem.keylist, elem.saction_flag, range, elem.use_nla_remapping);
       break;
     }
     case ChannelType::ACTION_LAYERED: {
@@ -495,91 +495,91 @@ static void build_channel_keylist(ChannelListElement *elem, float2 range)
        * below because in practice the only distinction between these cases is
        * where they get the slot from. In this case, we get it from `elem`'s
        * ADT. */
-      BLI_assert(elem->act);
-      BLI_assert(elem->adt);
-      action_slot_summary_to_keylist(elem->ac,
-                                     elem->animated_id,
-                                     elem->act->wrap(),
-                                     elem->adt->slot_handle,
-                                     elem->keylist,
-                                     elem->saction_flag,
+      BLI_assert(elem.act);
+      BLI_assert(elem.adt);
+      action_slot_summary_to_keylist(elem.ac,
+                                     elem.animated_id,
+                                     elem.act->wrap(),
+                                     elem.adt->slot_handle,
+                                     elem.keylist,
+                                     elem.saction_flag,
                                      range);
       break;
     }
     case ChannelType::ACTION_SLOT: {
-      BLI_assert(elem->act);
-      BLI_assert(elem->action_slot);
-      action_slot_summary_to_keylist(elem->ac,
-                                     elem->animated_id,
-                                     elem->act->wrap(),
-                                     elem->action_slot->handle,
-                                     elem->keylist,
-                                     elem->saction_flag,
+      BLI_assert(elem.act);
+      BLI_assert(elem.action_slot);
+      action_slot_summary_to_keylist(elem.ac,
+                                     elem.animated_id,
+                                     elem.act->wrap(),
+                                     elem.action_slot->handle,
+                                     elem.keylist,
+                                     elem.saction_flag,
                                      range);
       break;
     }
     case ChannelType::ACTION_LEGACY: {
-      action_to_keylist(elem->adt, elem->act, elem->keylist, elem->saction_flag, range);
+      action_to_keylist(elem.adt, elem.act, elem.keylist, elem.saction_flag, range);
       break;
     }
     case ChannelType::ACTION_GROUP: {
-      action_group_to_keylist(elem->adt, elem->agrp, elem->keylist, elem->saction_flag, range);
+      action_group_to_keylist(elem.adt, elem.agrp, elem.keylist, elem.saction_flag, range);
       break;
     }
     case ChannelType::GREASE_PENCIL_CELS: {
       grease_pencil_cels_to_keylist(
-          elem->adt, elem->grease_pencil_layer, elem->keylist, elem->saction_flag);
+          elem.adt, *elem.grease_pencil_layer, elem.keylist, elem.saction_flag);
       break;
     }
     case ChannelType::GREASE_PENCIL_GROUP: {
       grease_pencil_layer_group_to_keylist(
-          elem->adt, elem->grease_pencil_layer_group, elem->keylist, elem->saction_flag);
+          elem.adt, elem.grease_pencil_layer_group, elem.keylist, elem.saction_flag);
       break;
     }
     case ChannelType::GREASE_PENCIL_DATA: {
-      if (elem->ac->datatype != ANIMCONT_GPENCIL && elem->adt) {
-        action_to_keylist(elem->adt, elem->adt->action, elem->keylist, elem->saction_flag, range);
+      if (elem.ac->datatype != ANIMCONT_GPENCIL && elem.adt) {
+        action_to_keylist(elem.adt, elem.adt->action, elem.keylist, elem.saction_flag, range);
       }
       grease_pencil_data_block_to_keylist(
-          elem->adt, elem->grease_pencil, elem->keylist, elem->saction_flag, false);
+          elem.adt, elem.grease_pencil, elem.keylist, elem.saction_flag, false);
       break;
     }
     case ChannelType::GREASE_PENCIL_LAYER: {
-      gpl_to_keylist(elem->ads, elem->gpl, elem->keylist);
+      gpl_to_keylist(elem.ads, elem.gpl, elem.keylist);
       break;
     }
     case ChannelType::MASK_LAYER: {
-      mask_to_keylist(elem->ads, elem->masklay, elem->keylist);
+      mask_to_keylist(elem.ads, elem.masklay, elem.keylist);
       break;
     }
   }
 }
 
-static void draw_channel_blocks(ChannelListElement *elem, View2D *v2d)
+static void draw_channel_blocks(const ChannelListElement &elem, const View2D &v2d)
 {
   DrawKeylistUIData ctx;
-  channel_ui_data_init(&ctx, v2d, elem->yscale_fac, elem->channel_locked, elem->saction_flag);
+  channel_ui_data_init(ctx, v2d, elem.yscale_fac, elem.channel_locked, elem.saction_flag);
 
-  const int key_len = ED_keylist_array_len(elem->keylist);
-  const ActKeyColumn *keys = ED_keylist_array(elem->keylist);
-  draw_keylist_blocks(&ctx, keys, key_len, elem->ypos);
+  const int key_len = ED_keylist_array_len(*elem.keylist);
+  const ActKeyColumn *keys = ED_keylist_array(*elem.keylist);
+  draw_keylist_blocks(ctx, keys, key_len, elem.ypos);
 }
 
-static void draw_channel_keys(ChannelListElement *elem,
-                              View2D *v2d,
-                              const KeyframeShaderBindings *sh_bindings)
+static void draw_channel_keys(const ChannelListElement &elem,
+                              const View2D &v2d,
+                              const KeyframeShaderBindings &sh_bindings)
 {
   DrawKeylistUIData ctx;
-  channel_ui_data_init(&ctx, v2d, elem->yscale_fac, elem->channel_locked, elem->saction_flag);
+  channel_ui_data_init(ctx, v2d, elem.yscale_fac, elem.channel_locked, elem.saction_flag);
 
-  const int key_len = ED_keylist_array_len(elem->keylist);
-  const ActKeyColumn *keys = ED_keylist_array(elem->keylist);
-  draw_keylist_keys(&ctx, v2d, sh_bindings, keys, key_len, elem->ypos, elem->saction_flag);
+  const int key_len = ED_keylist_array_len(*elem.keylist);
+  const ActKeyColumn *keys = ED_keylist_array(*elem.keylist);
+  draw_keylist_keys(ctx, v2d, sh_bindings, keys, key_len, elem.ypos, elem.saction_flag);
 }
 
-static void prepare_channel_for_drawing(ChannelListElement *elem)
+static void prepare_channel_for_drawing(ChannelListElement &elem)
 {
-  ED_keylist_prepare_for_direct_access(elem->keylist);
+  ED_keylist_prepare_for_direct_access(*elem.keylist);
 }
 
 /** List of channels that are actually drawn because they are in view. */
@@ -592,50 +592,50 @@ ChannelDrawList *ED_channel_draw_list_create()
   return MEM_new_zeroed<ChannelDrawList>(__func__);
 }
 
-static void channel_list_build_keylists(ChannelDrawList *channel_list, float2 range)
+static void channel_list_build_keylists(ChannelDrawList &channel_list, float2 range)
 {
-  for (ChannelListElement &elem : channel_list->channels) {
-    build_channel_keylist(&elem, range);
-    prepare_channel_for_drawing(&elem);
+  for (ChannelListElement &elem : channel_list.channels) {
+    build_channel_keylist(elem, range);
+    prepare_channel_for_drawing(elem);
   }
 }
 
-static void channel_list_draw_blocks(ChannelDrawList *channel_list, View2D *v2d)
+static void channel_list_draw_blocks(const ChannelDrawList &channel_list, const View2D &v2d)
 {
-  for (ChannelListElement &elem : channel_list->channels) {
-    draw_channel_blocks(&elem, v2d);
+  for (const ChannelListElement &elem : channel_list.channels) {
+    draw_channel_blocks(elem, v2d);
   }
 }
 
-static int channel_visible_key_len(const View2D *v2d, const ListBaseT<ActKeyColumn> *keys)
+static int channel_visible_key_len(const View2D &v2d, const ListBaseT<ActKeyColumn> &keys)
 {
   /* count keys */
   uint len = 0;
 
-  for (ActKeyColumn &ak : *keys) {
+  for (const ActKeyColumn &ak : keys) {
     /* Optimization: if keyframe doesn't appear within 5 units (screenspace)
      * in visible area, don't draw.
      * This might give some improvements,
      * since we current have to flip between view/region matrices.
      */
-    if (draw_keylist_is_visible_key(v2d, &ak)) {
+    if (draw_keylist_is_visible_key(v2d, ak)) {
       len++;
     }
   }
   return len;
 }
 
-static int channel_list_visible_key_len(const ChannelDrawList *channel_list, const View2D *v2d)
+static int channel_list_visible_key_len(const ChannelDrawList &channel_list, const View2D &v2d)
 {
   uint len = 0;
-  for (ChannelListElement &elem : channel_list->channels) {
-    const ListBaseT<ActKeyColumn> *keys = ED_keylist_listbase(elem.keylist);
+  for (const ChannelListElement &elem : channel_list.channels) {
+    const ListBaseT<ActKeyColumn> &keys = ED_keylist_listbase(*elem.keylist);
     len += channel_visible_key_len(v2d, keys);
   }
   return len;
 }
 
-static void channel_list_draw_keys(ChannelDrawList *channel_list, View2D *v2d)
+static void channel_list_draw_keys(const ChannelDrawList &channel_list, const View2D &v2d)
 {
   const int visible_key_len = channel_list_visible_key_len(channel_list, v2d);
   if (visible_key_len == 0) {
@@ -644,7 +644,7 @@ static void channel_list_draw_keys(ChannelDrawList *channel_list, View2D *v2d)
 
   GPU_blend(GPU_BLEND_ALPHA);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   KeyframeShaderBindings sh_bindings;
 
   sh_bindings.pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -658,11 +658,11 @@ static void channel_list_draw_keys(ChannelDrawList *channel_list, View2D *v2d)
   GPU_program_point_size(true);
   immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
   immUniform1f("outline_scale", 1.0f);
-  immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d->mask) + 1, BLI_rcti_size_y(&v2d->mask) + 1);
+  immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d.mask) + 1, BLI_rcti_size_y(v2d.mask) + 1);
   immBegin(GPU_PRIM_POINTS, visible_key_len);
 
-  for (ChannelListElement &elem : channel_list->channels) {
-    draw_channel_keys(&elem, v2d, &sh_bindings);
+  for (const ChannelListElement &elem : channel_list.channels) {
+    draw_channel_keys(elem, v2d, sh_bindings);
   }
 
   immEnd();
@@ -672,129 +672,128 @@ static void channel_list_draw_keys(ChannelDrawList *channel_list, View2D *v2d)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void channel_list_draw(ChannelDrawList *channel_list, View2D *v2d)
+static void channel_list_draw(const ChannelDrawList &channel_list, const View2D &v2d)
 {
   channel_list_draw_blocks(channel_list, v2d);
   channel_list_draw_keys(channel_list, v2d);
 }
 
-void ED_channel_list_flush(ChannelDrawList *channel_list, View2D *v2d)
+void ED_channel_list_flush(ChannelDrawList &channel_list, const View2D &v2d)
 {
-  channel_list_build_keylists(channel_list, {v2d->cur.xmin, v2d->cur.xmax});
+  channel_list_build_keylists(channel_list, {v2d.cur.xmin, v2d.cur.xmax});
   channel_list_draw(channel_list, v2d);
 }
 
-void ED_channel_list_free(ChannelDrawList *channel_list)
+void ED_channel_list_free(ChannelDrawList &channel_list)
 {
-  for (ChannelListElement &elem : channel_list->channels) {
+  for (ChannelListElement &elem : channel_list.channels) {
     ED_keylist_free(elem.keylist);
   }
-  channel_list->channels.free_no_destruct();
-  MEM_delete(channel_list);
+  channel_list.channels.free_no_destruct();
+  MEM_delete(&channel_list);
 }
 
-static ChannelListElement *channel_list_add_element(ChannelDrawList *channel_list,
+static ChannelListElement &channel_list_add_element(ChannelDrawList &channel_list,
                                                     ChannelType elem_type,
                                                     float ypos,
                                                     float yscale_fac,
                                                     eSAction_Flag saction_flag)
 {
-  ChannelListElement *draw_elem = MEM_new_zeroed<ChannelListElement>(__func__);
-  BLI_addtail(&channel_list->channels, draw_elem);
-  draw_elem->type = elem_type;
-  draw_elem->keylist = ED_keylist_create();
-  draw_elem->ypos = ypos;
-  draw_elem->yscale_fac = yscale_fac;
-  draw_elem->saction_flag = saction_flag;
+  ChannelListElement &draw_elem = *MEM_new_zeroed<ChannelListElement>(__func__);
+  BLI_addtail(&channel_list.channels, &draw_elem);
+  draw_elem.type = elem_type;
+  draw_elem.keylist = &ED_keylist_create();
+  draw_elem.ypos = ypos;
+  draw_elem.yscale_fac = yscale_fac;
+  draw_elem.saction_flag = saction_flag;
   return draw_elem;
 }
 
 /* *************************** Channel Drawing Functions *************************** */
 
-void ED_add_summary_channel(ChannelDrawList *channel_list,
+void ED_add_summary_channel(ChannelDrawList &channel_list,
                             bAnimContext *ac,
                             float ypos,
                             float yscale_fac,
                             int saction_flag)
 {
   saction_flag &= ~SACTION_SHOW_EXTREMES;
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::SUMMARY, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ac = ac;
+  draw_elem.ac = ac;
 }
 
-void ED_add_scene_channel(ChannelDrawList *channel_list,
-                          bDopeSheet *ads,
+void ED_add_scene_channel(ChannelDrawList &channel_list,
+                          bDopeSheet &ads,
                           Scene *sce,
                           float ypos,
                           float yscale_fac,
                           int saction_flag)
 {
   saction_flag &= ~SACTION_SHOW_EXTREMES;
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::SCENE, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->sce = sce;
+  draw_elem.ads = &ads;
+  draw_elem.sce = sce;
 }
 
-void ED_add_object_channel(ChannelDrawList *channel_list,
-                           bDopeSheet *ads,
+void ED_add_object_channel(ChannelDrawList &channel_list,
+                           bDopeSheet &ads,
                            Object *ob,
                            float ypos,
                            float yscale_fac,
                            int saction_flag)
 {
   saction_flag &= ~SACTION_SHOW_EXTREMES;
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::OBJECT, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->ob = ob;
+  draw_elem.ads = &ads;
+  draw_elem.ob = ob;
 }
 
-void ED_add_fcurve_channel(ChannelDrawList *channel_list,
-                           bAnimListElem *ale,
-                           FCurve *fcu,
+void ED_add_fcurve_channel(ChannelDrawList &channel_list,
+                           bAnimListElem &ale,
+                           FCurve &fcu,
                            float ypos,
                            float yscale_fac,
                            int saction_flag)
 {
-  const bool locked = (fcu->flag & FCURVE_PROTECTED) ||
-                      ((fcu->grp) && (fcu->grp->flag & AGRP_PROTECTED)) ||
-                      ((ale->adt && ale->adt->action) &&
-                       (!ID_IS_EDITABLE(ale->adt->action) ||
-                        ID_IS_OVERRIDE_LIBRARY(ale->adt->action)));
+  const bool locked = (fcu.flag & FCURVE_PROTECTED) ||
+                      ((fcu.grp) && (fcu.grp->flag & AGRP_PROTECTED)) ||
+                      ((ale.adt && ale.adt->action) && (!ID_IS_EDITABLE(ale.adt->action) ||
+                                                        ID_IS_OVERRIDE_LIBRARY(ale.adt->action)));
 
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::FCURVE, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->animated_id = ale->id;
-  draw_elem->adt = ale->adt;
-  draw_elem->fcu = fcu;
-  draw_elem->channel_locked = locked;
-  draw_elem->use_nla_remapping = ANIM_nla_mapping_allowed(ale);
+  draw_elem.animated_id = ale.id;
+  draw_elem.adt = ale.adt;
+  draw_elem.fcu = &fcu;
+  draw_elem.channel_locked = locked;
+  draw_elem.use_nla_remapping = ANIM_nla_mapping_allowed(ale);
 }
 
-void ED_add_action_group_channel(ChannelDrawList *channel_list,
-                                 bAnimListElem *ale,
-                                 bActionGroup *agrp,
+void ED_add_action_group_channel(ChannelDrawList &channel_list,
+                                 bAnimListElem &ale,
+                                 bActionGroup &agrp,
                                  float ypos,
                                  float yscale_fac,
                                  int saction_flag)
 {
-  bool locked = (agrp->flag & AGRP_PROTECTED) ||
-                ((ale->adt && ale->adt->action) &&
-                 (!ID_IS_EDITABLE(ale->adt->action) || ID_IS_OVERRIDE_LIBRARY(ale->adt->action)));
+  bool locked = (agrp.flag & AGRP_PROTECTED) ||
+                ((ale.adt && ale.adt->action) &&
+                 (!ID_IS_EDITABLE(ale.adt->action) || ID_IS_OVERRIDE_LIBRARY(ale.adt->action)));
 
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::ACTION_GROUP, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->animated_id = ale->id;
-  draw_elem->adt = ale->adt;
-  draw_elem->agrp = agrp;
-  draw_elem->channel_locked = locked;
+  draw_elem.animated_id = ale.id;
+  draw_elem.adt = ale.adt;
+  draw_elem.agrp = &agrp;
+  draw_elem.channel_locked = locked;
 }
 
-void ED_add_action_layered_channel(ChannelDrawList *channel_list,
-                                   bAnimContext *ac,
-                                   bAnimListElem *ale,
+void ED_add_action_layered_channel(ChannelDrawList &channel_list,
+                                   bAnimContext &ac,
+                                   bAnimListElem &ale,
                                    bAction *action,
                                    const float ypos,
                                    const float yscale_fac,
@@ -805,18 +804,18 @@ void ED_add_action_layered_channel(ChannelDrawList *channel_list,
   const bool locked = (!ID_IS_EDITABLE(action) || ID_IS_OVERRIDE_LIBRARY(action));
   saction_flag &= ~SACTION_SHOW_EXTREMES;
 
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::ACTION_LAYERED, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ac = ac;
-  draw_elem->animated_id = ale->id;
-  draw_elem->adt = ale->adt;
-  draw_elem->act = action;
-  draw_elem->channel_locked = locked;
+  draw_elem.ac = &ac;
+  draw_elem.animated_id = ale.id;
+  draw_elem.adt = ale.adt;
+  draw_elem.act = action;
+  draw_elem.channel_locked = locked;
 }
 
-void ED_add_action_slot_channel(ChannelDrawList *channel_list,
-                                bAnimContext *ac,
-                                bAnimListElem *ale,
+void ED_add_action_slot_channel(ChannelDrawList &channel_list,
+                                bAnimContext &ac,
+                                bAnimListElem &ale,
                                 animrig::Action &action,
                                 animrig::Slot &slot,
                                 const float ypos,
@@ -826,103 +825,103 @@ void ED_add_action_slot_channel(ChannelDrawList *channel_list,
   const bool locked = (ID_IS_LINKED(&action) || ID_IS_OVERRIDE_LIBRARY(&action));
   saction_flag &= ~SACTION_SHOW_EXTREMES;
 
-  ChannelListElement *draw_elem = channel_list_add_element(
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::ACTION_SLOT, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ac = ac;
-  draw_elem->animated_id = ale->id;
-  draw_elem->adt = ale->adt;
-  draw_elem->act = &action;
-  draw_elem->action_slot = &slot;
-  draw_elem->channel_locked = locked;
+  draw_elem.ac = &ac;
+  draw_elem.animated_id = ale.id;
+  draw_elem.adt = ale.adt;
+  draw_elem.act = &action;
+  draw_elem.action_slot = &slot;
+  draw_elem.channel_locked = locked;
 }
 
-void ED_add_grease_pencil_datablock_channel(ChannelDrawList *channel_list,
-                                            bAnimContext *ac,
-                                            bAnimListElem *ale,
+void ED_add_grease_pencil_datablock_channel(ChannelDrawList &channel_list,
+                                            bAnimContext &ac,
+                                            bAnimListElem &ale,
                                             const GreasePencil *grease_pencil,
                                             const float ypos,
                                             const float yscale_fac,
                                             int saction_flag)
 {
-  ChannelListElement *draw_elem = channel_list_add_element(channel_list,
+  ChannelListElement &draw_elem = channel_list_add_element(channel_list,
                                                            ChannelType::GREASE_PENCIL_DATA,
                                                            ypos,
                                                            yscale_fac,
                                                            eSAction_Flag(saction_flag));
   /* GreasePencil properties can be animated via an Action, so the GP-related
    * animation data is not limited to GP drawings. */
-  draw_elem->animated_id = ale->id;
-  draw_elem->adt = ale->adt;
-  draw_elem->act = ale->adt ? ale->adt->action : nullptr;
-  draw_elem->grease_pencil = grease_pencil;
-  draw_elem->ac = ac;
+  draw_elem.animated_id = ale.id;
+  draw_elem.adt = ale.adt;
+  draw_elem.act = ale.adt ? ale.adt->action : nullptr;
+  draw_elem.grease_pencil = grease_pencil;
+  draw_elem.ac = &ac;
 }
 
-void ED_add_grease_pencil_cels_channel(ChannelDrawList *channel_list,
-                                       bDopeSheet *ads,
-                                       const GreasePencilLayer *layer,
+void ED_add_grease_pencil_cels_channel(ChannelDrawList &channel_list,
+                                       bDopeSheet &ads,
+                                       const GreasePencilLayer &layer,
                                        const float ypos,
                                        const float yscale_fac,
                                        int saction_flag)
 {
-  ChannelListElement *draw_elem = channel_list_add_element(channel_list,
+  ChannelListElement &draw_elem = channel_list_add_element(channel_list,
                                                            ChannelType::GREASE_PENCIL_CELS,
                                                            ypos,
                                                            yscale_fac,
                                                            eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->grease_pencil_layer = layer;
-  draw_elem->channel_locked = layer->wrap().is_locked();
+  draw_elem.ads = &ads;
+  draw_elem.grease_pencil_layer = &layer;
+  draw_elem.channel_locked = layer.wrap().is_locked();
 }
 
-void ED_add_grease_pencil_layer_group_channel(ChannelDrawList *channel_list,
-                                              bDopeSheet *ads,
-                                              const GreasePencilLayerTreeGroup *layer_group,
+void ED_add_grease_pencil_layer_group_channel(ChannelDrawList &channel_list,
+                                              bDopeSheet &ads,
+                                              const GreasePencilLayerTreeGroup &layer_group,
                                               const float ypos,
                                               const float yscale_fac,
                                               int saction_flag)
 {
-  ChannelListElement *draw_elem = channel_list_add_element(channel_list,
+  ChannelListElement &draw_elem = channel_list_add_element(channel_list,
                                                            ChannelType::GREASE_PENCIL_GROUP,
                                                            ypos,
                                                            yscale_fac,
                                                            eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->grease_pencil_layer_group = layer_group;
-  draw_elem->channel_locked = layer_group->wrap().is_locked();
+  draw_elem.ads = &ads;
+  draw_elem.grease_pencil_layer_group = &layer_group;
+  draw_elem.channel_locked = layer_group.wrap().is_locked();
 }
 
-void ED_add_grease_pencil_layer_legacy_channel(ChannelDrawList *channel_list,
-                                               bDopeSheet *ads,
-                                               bGPDlayer *gpl,
+void ED_add_grease_pencil_layer_legacy_channel(ChannelDrawList &channel_list,
+                                               bDopeSheet &ads,
+                                               bGPDlayer &gpl,
                                                float ypos,
                                                float yscale_fac,
                                                int saction_flag)
 {
-  bool locked = (gpl->flag & GP_LAYER_LOCKED) != 0;
-  ChannelListElement *draw_elem = channel_list_add_element(channel_list,
+  bool locked = (gpl.flag & GP_LAYER_LOCKED) != 0;
+  ChannelListElement &draw_elem = channel_list_add_element(channel_list,
                                                            ChannelType::GREASE_PENCIL_LAYER,
                                                            ypos,
                                                            yscale_fac,
                                                            eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->gpl = gpl;
-  draw_elem->channel_locked = locked;
+  draw_elem.ads = &ads;
+  draw_elem.gpl = &gpl;
+  draw_elem.channel_locked = locked;
 }
 
-void ED_add_mask_layer_channel(ChannelDrawList *channel_list,
-                               bDopeSheet *ads,
-                               MaskLayer *masklay,
+void ED_add_mask_layer_channel(ChannelDrawList &channel_list,
+                               bDopeSheet &ads,
+                               MaskLayer &masklay,
                                float ypos,
                                float yscale_fac,
                                int saction_flag)
 {
-  bool locked = (masklay->flag & MASK_LAYERFLAG_LOCKED) != 0;
-  ChannelListElement *draw_elem = channel_list_add_element(
+  bool locked = (masklay.flag & MASK_LAYERFLAG_LOCKED) != 0;
+  ChannelListElement &draw_elem = channel_list_add_element(
       channel_list, ChannelType::MASK_LAYER, ypos, yscale_fac, eSAction_Flag(saction_flag));
-  draw_elem->ads = ads;
-  draw_elem->masklay = masklay;
-  draw_elem->channel_locked = locked;
+  draw_elem.ads = &ads;
+  draw_elem.masklay = &masklay;
+  draw_elem.channel_locked = locked;
 }
 
 }  // namespace blender

@@ -65,7 +65,7 @@ void IDNode::init_copy_on_write(ID *id_cow_hint)
    * it is actually needed. */
   if (id_cow_hint != nullptr) {
     // BLI_assert(deg_eval_copy_is_needed(id_orig));
-    if (deg_eval_copy_is_needed(id_orig)) {
+    if (deg_eval_copy_is_needed(*id_orig)) {
       id_cow = id_cow_hint;
 
       /* While `id_cow->orig_id == id` should be `true` most of the time (a same 'orig' ID should
@@ -79,7 +79,7 @@ void IDNode::init_copy_on_write(ID *id_cow_hint)
       id_cow = id_orig;
     }
   }
-  else if (deg_eval_copy_is_needed(id_orig)) {
+  else if (deg_eval_copy_is_needed(*id_orig)) {
     id_cow = BKE_libblock_alloc_notest(GS(id_orig->name));
     /* No need to call #BKE_libblock_runtime_ensure here, this will be done by
      * #BKE_libblock_copy_in_lib when #deg_expand_eval_copy_datablock is executed. */
@@ -142,7 +142,7 @@ ComponentNode *IDNode::add_component(NodeType type, const StringRef name)
   if (!comp_node) {
     DepsNodeFactory *factory = type_get_factory(type);
     BLI_assert(factory);
-    comp_node = static_cast<ComponentNode *>(factory->create_node(this->id_orig, "", name));
+    comp_node = static_cast<ComponentNode *>(&factory->create_node(this->id_orig, "", name));
 
     /* Register. */
     ComponentIDKey key(type, comp_node->name);
@@ -164,7 +164,7 @@ void IDNode::tag_update(Depsgraph *graph, eUpdateSource source)
   }
 }
 
-void IDNode::finalize_build(Depsgraph *graph)
+void IDNode::finalize_build(const Depsgraph &graph)
 {
   /* Finalize build of all components. */
   for (ComponentNode *comp_node : components.values()) {
@@ -176,7 +176,7 @@ void IDNode::finalize_build(Depsgraph *graph)
 IDComponentsMask IDNode::get_visible_components_mask() const
 {
   IDComponentsMask result = 0;
-  for (ComponentNode *comp_node : components.values()) {
+  for (const ComponentNode *comp_node : components.values()) {
     if (comp_node->possibly_affects_visible_id) {
       const int component_type_as_int = int(comp_node->type);
       BLI_assert(component_type_as_int < 64);

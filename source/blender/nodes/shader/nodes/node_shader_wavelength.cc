@@ -24,8 +24,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Color"_ustr);
 }
 
-static int node_shader_gpu_wavelength(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_wavelength(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
@@ -36,8 +36,9 @@ static int node_shader_gpu_wavelength(GPUMaterial *mat,
   IMB_colormanagement_wavelength_to_rgb_table(data, size);
 
   float layer;
-  GPUNodeLink *ramp_texture = GPU_color_band(mat, size, data, &layer);
-  return GPU_stack_link(mat, node, "node_wavelength", in, out, ramp_texture, GPU_constant(&layer));
+  GPUNodeLink *ramp_texture = &GPU_color_band(mat, size, data, layer);
+  return GPU_stack_link(
+      mat, &node, "node_wavelength", in, out, ramp_texture, GPU_constant(&layer));
 }
 
 }  // namespace nodes::node_shader_wavelength_cc
@@ -49,7 +50,7 @@ void register_node_type_sh_wavelength()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeWavelength"_ustr, SH_NODE_WAVELENGTH);
+  sh_node_type_base(ntype, "ShaderNodeWavelength"_ustr, SH_NODE_WAVELENGTH);
   ntype.ui_name = "Wavelength";
   ntype.ui_description = "Convert a wavelength value to an RGB value";
   ntype.enum_name_legacy = "WAVELENGTH";

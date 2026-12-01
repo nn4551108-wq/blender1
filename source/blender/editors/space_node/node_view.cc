@@ -50,7 +50,7 @@ static bool space_node_active_view_poll(bContext *C)
   if (!ED_operator_node_active(C)) {
     return false;
   }
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -62,7 +62,7 @@ static bool space_node_composite_active_view_poll(bContext *C)
   if (!composite_node_active(C)) {
     return false;
   }
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -75,22 +75,25 @@ static bool space_node_composite_active_view_poll(bContext *C)
 /** \name View All Operator
  * \{ */
 
-bool space_node_view_flag(
-    bContext &C, SpaceNode &snode, ARegion &region, const int node_flag, const int smooth_viewtx)
+bool space_node_view_flag(const bContext &C,
+                          SpaceNode &snode,
+                          ARegion &region,
+                          const int node_flag,
+                          const int smooth_viewtx)
 {
-  const float oldwidth = BLI_rctf_size_x(&region.v2d.cur);
-  const float oldheight = BLI_rctf_size_y(&region.v2d.cur);
+  const float oldwidth = BLI_rctf_size_x(region.v2d.cur);
+  const float oldheight = BLI_rctf_size_y(region.v2d.cur);
 
   const float old_aspect = oldwidth / oldheight;
 
   rctf cur_new;
-  BLI_rctf_init_minmax(&cur_new);
+  BLI_rctf_init_minmax(cur_new);
 
   int tot = 0;
   if (snode.edittree) {
     for (const bNode *node : snode.edittree->all_nodes()) {
       if ((node->flag & node_flag) == node_flag) {
-        BLI_rctf_union(&cur_new, &node->runtime->draw_bounds);
+        BLI_rctf_union(cur_new, node->runtime->draw_bounds);
         tot++;
       }
     }
@@ -100,8 +103,8 @@ bool space_node_view_flag(
     return false;
   }
 
-  const float width = BLI_rctf_size_x(&cur_new);
-  const float height = BLI_rctf_size_y(&cur_new);
+  const float width = BLI_rctf_size_x(cur_new);
+  const float height = BLI_rctf_size_y(cur_new);
   const float new_aspect = width / height;
 
   if (old_aspect < new_aspect) {
@@ -116,24 +119,24 @@ bool space_node_view_flag(
   }
 
   /* add some padding */
-  BLI_rctf_scale(&cur_new, 1.1f);
+  BLI_rctf_scale(cur_new, 1.1f);
 
-  ui::view2d_smooth_view(&C, &region, &cur_new, smooth_viewtx);
+  ui::view2d_smooth_view(C, region, &cur_new, smooth_viewtx);
 
   return true;
 }
 
 static wmOperatorStatus node_view_all_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  ARegion &region = *CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   /* is this really needed? */
-  snode->xof = 0;
-  snode->yof = 0;
+  snode.xof = 0;
+  snode.yof = 0;
 
-  if (space_node_view_flag(*C, *snode, *region, 0, smooth_viewtx)) {
+  if (space_node_view_flag(*C, snode, region, 0, smooth_viewtx)) {
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -162,11 +165,11 @@ void NODE_OT_view_all(wmOperatorType *ot)
 
 static wmOperatorStatus node_view_selected_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  ARegion &region = *CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
-  if (space_node_view_flag(*C, *snode, *region, NODE_SELECT, smooth_viewtx)) {
+  if (space_node_view_flag(*C, snode, region, NODE_SELECT, smooth_viewtx)) {
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -202,8 +205,8 @@ struct NodeViewMove {
 
 static wmOperatorStatus snode_bg_viewmove_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
+  ARegion *region = CTX_wm_region(*C);
   NodeViewMove *nvm = static_cast<NodeViewMove *>(op->customdata);
 
   switch (event->type) {
@@ -254,9 +257,9 @@ static wmOperatorStatus snode_bg_viewmove_modal(bContext *C, wmOperator *op, con
 
 static wmOperatorStatus snode_bg_viewmove_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
+  Main &bmain = *CTX_data_main(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
+  const ARegion *region = CTX_wm_region(*C);
   NodeViewMove *nvm;
   Image *ima;
   ImBuf *ibuf;
@@ -295,7 +298,7 @@ static wmOperatorStatus snode_bg_viewmove_invoke(bContext *C, wmOperator *op, co
 
 static void snode_bg_viewmove_cancel(bContext * /*C*/, wmOperator *op)
 {
-  NodeViewMove *nvm = static_cast<NodeViewMove *>(op->customdata);
+  const NodeViewMove *nvm = static_cast<NodeViewMove *>(op->customdata);
   MEM_delete(nvm);
   op->customdata = nullptr;
 }
@@ -329,34 +332,34 @@ struct backImageZoomData {
   float2 offset;
 };
 
-static void backimage_zoom_init(bContext *C, wmOperator *op)
+static void backimage_zoom_init(bContext &C, wmOperator &op)
 {
-  BLI_assert(space_node_composite_active_view_poll(C));
+  BLI_assert(space_node_composite_active_view_poll(&C));
 
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode &snode = *CTX_wm_space_node(C);
 
-  backImageZoomData *zdata = MEM_new_zeroed<backImageZoomData>(__func__);
-  op->customdata = zdata;
+  backImageZoomData &zdata = *MEM_new_zeroed<backImageZoomData>(__func__);
+  op.customdata = &zdata;
 
-  zdata->factor = RNA_float_get(op->ptr, "factor");
-  zdata->offset = {snode->xof, snode->yof}; /* Current img offset for execute. */
+  zdata.factor = RNA_float_get(op.ptr, "factor");
+  zdata.offset = {snode.xof, snode.yof}; /* Current img offset for execute. */
 }
 
 static wmOperatorStatus backimage_zoom_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
+  ARegion *region = CTX_wm_region(*C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
 
   /* If executed without invoking, initialize the customdata here. */
   if (op->customdata == nullptr) {
-    backimage_zoom_init(C, op);
+    backimage_zoom_init(*C, *op);
   }
 
-  backImageZoomData *zdata = static_cast<backImageZoomData *>(op->customdata);
+  const backImageZoomData *zdata = static_cast<backImageZoomData *>(op->customdata);
 
-  snode->zoom *= zdata->factor;
-  snode->xof = zdata->offset.x;
-  snode->yof = zdata->offset.y;
+  snode.zoom *= zdata->factor;
+  snode.xof = zdata->offset.x;
+  snode.yof = zdata->offset.y;
 
   ED_region_tag_redraw(region);
   WM_main_add_notifier(NC_NODE | ND_DISPLAY, nullptr);
@@ -370,10 +373,10 @@ static wmOperatorStatus backimage_zoom_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus backimage_zoom_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const ARegion *region = CTX_wm_region(*C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
 
-  backimage_zoom_init(C, op);
+  backimage_zoom_init(*C, *op);
   backImageZoomData *zdata = static_cast<backImageZoomData *>(op->customdata);
 
   /* If the not set in the preference, no need to do all the checks below. */
@@ -424,9 +427,9 @@ void NODE_OT_backimage_zoom(wmOperatorType *ot)
 
 static wmOperatorStatus backimage_fit_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
+  Main &bmain = *CTX_data_main(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
+  ARegion *region = CTX_wm_region(*C);
 
   Image *ima;
   ImBuf *ibuf;
@@ -500,34 +503,34 @@ struct ImageSampleInfo {
 
 static void sample_draw(const bContext *C, ARegion *region, void *arg_info)
 {
-  Scene *scene = CTX_data_scene(C);
-  ImageSampleInfo *info = static_cast<ImageSampleInfo *>(arg_info);
+  const Scene *scene = CTX_data_scene(C);
+  const ImageSampleInfo &info = *static_cast<ImageSampleInfo *>(arg_info);
 
-  if (info->draw) {
+  if (info.draw) {
     ED_image_draw_info(scene,
-                       region,
-                       info->color_manage,
+                       *region,
+                       info.color_manage,
                        false,
-                       info->channels,
-                       info->x,
-                       info->y,
-                       info->col,
-                       info->colf,
-                       info->linearcol);
+                       info.channels,
+                       info.x,
+                       info.y,
+                       info.col,
+                       info.colf,
+                       info.linearcol);
   }
 }
 
 }  // namespace ed::space_node
 
 bool ED_space_node_get_position(
-    Main *bmain, SpaceNode *snode, ARegion *region, const int mval[2], float fpos[2])
+    Main *bmain, const SpaceNode &snode, const ARegion &region, const int mval[2], float fpos[2])
 {
-  if (!ED_node_is_compositor(snode) || (snode->flag & SNODE_BACKDRAW) == 0) {
+  if (!ED_node_is_compositor(snode) || (snode.flag & SNODE_BACKDRAW) == 0) {
     return false;
   }
 
   void *lock;
-  Image *ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+  Image *ima = BKE_image_ensure_viewer(*bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
   if (!ibuf) {
     BKE_image_release_ibuf(ima, ibuf, lock);
@@ -535,19 +538,17 @@ bool ED_space_node_get_position(
   }
 
   /* map the mouse coords to the backdrop image space */
-  float bufx = ibuf->x * snode->zoom;
-  float bufy = ibuf->y * snode->zoom;
-  fpos[0] = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region->winx - snode->xof) / bufx + 0.5f :
-                           0.0f);
-  fpos[1] = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f :
-                           0.0f);
+  float bufx = ibuf->x * snode.zoom;
+  float bufy = ibuf->y * snode.zoom;
+  fpos[0] = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region.winx - snode.xof) / bufx + 0.5f : 0.0f);
+  fpos[1] = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region.winy - snode.yof) / bufy + 0.5f : 0.0f);
 
   BKE_image_release_ibuf(ima, ibuf, lock);
   return true;
 }
 
 bool ED_space_node_color_sample(
-    Main *bmain, SpaceNode *snode, ARegion *region, const int mval[2], float r_col[3])
+    Main *bmain, const SpaceNode &snode, const ARegion &region, const int mval[2], float r_col[3])
 {
   void *lock;
   Image *ima;
@@ -555,24 +556,24 @@ bool ED_space_node_color_sample(
   float fx, fy, bufx, bufy;
   bool ret = false;
 
-  if (!ED_node_is_compositor(snode) || (snode->flag & SNODE_BACKDRAW) == 0) {
+  if (!ED_node_is_compositor(snode) || (snode.flag & SNODE_BACKDRAW) == 0) {
     /* use viewer image for color sampling only if we're in compositor tree
      * with backdrop enabled
      */
     return false;
   }
 
-  ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+  ima = BKE_image_ensure_viewer(*bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
   ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
   if (!ibuf) {
     return false;
   }
 
   /* map the mouse coords to the backdrop image space */
-  bufx = ibuf->x * snode->zoom;
-  bufy = ibuf->y * snode->zoom;
-  fx = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region->winx - snode->xof) / bufx + 0.5f : 0.0f);
-  fy = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f : 0.0f);
+  bufx = ibuf->x * snode.zoom;
+  bufy = ibuf->y * snode.zoom;
+  fx = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region.winx - snode.xof) / bufx + 0.5f : 0.0f);
+  fy = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region.winy - snode.yof) / bufy + 0.5f : 0.0f);
 
   if (fx >= 0.0f && fy >= 0.0f && fx < 1.0f && fy < 1.0f) {
     const float *fp;
@@ -602,12 +603,12 @@ bool ED_space_node_color_sample(
 
 namespace ed::space_node {
 
-static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
+static void sample_apply(const bContext &C, wmOperator &op, const wmEvent *event)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
-  ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op->customdata);
+  Main &bmain = *CTX_data_main(&C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
+  const ARegion *region = CTX_wm_region(C);
+  ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op.customdata);
   void *lock;
   Image *ima;
   ImBuf *ibuf;
@@ -621,7 +622,7 @@ static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
   }
 
   if (!ibuf->byte_data()) {
-    IMB_byte_from_float(ibuf);
+    IMB_byte_from_float(*ibuf);
   }
 
   /* map the mouse coords to the backdrop image space */
@@ -687,20 +688,20 @@ static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
   ED_area_tag_redraw(CTX_wm_area(C));
 }
 
-static void sample_exit(bContext *C, wmOperator *op)
+static void sample_exit(const bContext &C, wmOperator &op)
 {
-  ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op->customdata);
+  ImageSampleInfo &info = *static_cast<ImageSampleInfo *>(op.customdata);
 
   ED_node_sample_set(nullptr);
-  ED_region_draw_cb_exit(info->art, info->draw_handle);
+  ED_region_draw_cb_exit(*info.art, info.draw_handle);
   ED_area_tag_redraw(CTX_wm_area(C));
-  MEM_delete(info);
+  MEM_delete(&info);
 }
 
 static wmOperatorStatus sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
+  ARegion *region = CTX_wm_region(*C);
   ImageSampleInfo *info;
 
   /* Don't handle events intended for nodes (which rely on click/drag distinction).
@@ -709,17 +710,17 @@ static wmOperatorStatus sample_invoke(bContext *C, wmOperator *op, const wmEvent
     return OPERATOR_PASS_THROUGH;
   }
 
-  if (!ED_node_is_compositor(snode) || !(snode->flag & SNODE_BACKDRAW)) {
+  if (!ED_node_is_compositor(*snode) || !(snode->flag & SNODE_BACKDRAW)) {
     return OPERATOR_CANCELLED;
   }
 
   info = MEM_new_zeroed<ImageSampleInfo>("ImageSampleInfo");
   info->art = region->runtime->type;
   info->draw_handle = ED_region_draw_cb_activate(
-      region->runtime->type, sample_draw, info, REGION_DRAW_POST_PIXEL);
+      *region->runtime->type, sample_draw, info, REGION_DRAW_POST_PIXEL);
   op->customdata = info;
 
-  sample_apply(C, op, event);
+  sample_apply(*C, *op, event);
 
   WM_event_add_modal_handler(C, op);
 
@@ -732,12 +733,12 @@ static wmOperatorStatus sample_modal(bContext *C, wmOperator *op, const wmEvent 
     case LEFTMOUSE:
     case RIGHTMOUSE: /* XXX hardcoded */
       if (event->val == KM_RELEASE) {
-        sample_exit(C, op);
+        sample_exit(*C, *op);
         return OPERATOR_CANCELLED;
       }
       break;
     case MOUSEMOVE:
-      sample_apply(C, op, event);
+      sample_apply(*C, *op, event);
       break;
     default: {
       break;
@@ -749,7 +750,7 @@ static wmOperatorStatus sample_modal(bContext *C, wmOperator *op, const wmEvent 
 
 static void sample_cancel(bContext *C, wmOperator *op)
 {
-  sample_exit(C, op);
+  sample_exit(*C, *op);
 }
 
 void NODE_OT_backimage_sample(wmOperatorType *ot)

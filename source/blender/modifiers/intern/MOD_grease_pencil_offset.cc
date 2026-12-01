@@ -41,36 +41,36 @@ static void init_data(ModifierData *md)
 {
   auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(omd, modifier);
-  modifier::greasepencil::init_influence_data(&omd->influence, false);
+  modifier::greasepencil::init_influence_data(omd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOffsetModifierData *>(md);
-  auto *tomd = reinterpret_cast<GreasePencilOffsetModifierData *>(target);
+  const auto &omd = *reinterpret_cast<const GreasePencilOffsetModifierData *>(md);
+  auto &tomd = reinterpret_cast<GreasePencilOffsetModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tomd->influence);
+  modifier::greasepencil::free_influence_data(tomd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&omd->influence, &tomd->influence, flag);
+  modifier::greasepencil::copy_influence_data(omd.influence, tomd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&omd->influence);
+  auto &omd = *reinterpret_cast<GreasePencilOffsetModifierData *>(md);
+  modifier::greasepencil::free_influence_data(omd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&omd->influence, ob, walk, user_data);
+  auto &omd = reinterpret_cast<GreasePencilOffsetModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(omd.influence, ob, walk, user_data);
 }
 
-static void update_depsgraph(ModifierData * /*md*/, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData & /*md*/, const ModifierUpdateDepsgraphContext &ctx)
 {
   DEG_add_object_relation(
-      ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Offset Modifier");
+      ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Offset Modifier");
 }
 
 static void apply_stroke_transform(const GreasePencilOffsetModifierData &omd,
@@ -235,7 +235,7 @@ static void modify_stroke_by_material(const Object &ob,
                                       const IndexMask &curves_mask,
                                       bke::CurvesGeometry &curves)
 {
-  const short *totcolp = BKE_object_material_len_p(const_cast<Object *>(&ob));
+  const short *totcolp = BKE_object_material_len_p(*const_cast<Object *>(&ob));
   const short totcol = totcolp ? *totcolp : 0;
 
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
@@ -358,17 +358,17 @@ static void modify_drawing_by_layer(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
   using modifier::greasepencil::LayerDrawingInfo;
 
-  auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
+  const auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -396,56 +396,56 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  const auto offset_mode = RNA_enum_get<GreasePencilOffsetModifierMode>(ptr, "offset_mode");
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  const auto offset_mode = RNA_enum_get<GreasePencilOffsetModifierMode>(&ptr, "offset_mode");
 
   layout.use_property_split_set(true);
   if (ui::Layout *general_panel = layout.panel_prop(
-          C, ptr, "open_general_panel", IFACE_("General")))
+          C, &ptr, "open_general_panel", IFACE_("General")))
   {
     general_panel->use_property_split_set(true);
-    general_panel->prop(ptr, "location", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    general_panel->prop(ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    general_panel->prop(ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    general_panel->prop(&ptr, "location", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    general_panel->prop(&ptr, "rotation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    general_panel->prop(&ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   LayoutPanelState *advanced_panel_state = BKE_panel_layout_panel_state_ensure(
-      panel, "advanced", true);
+      *panel, "advanced", true);
   PointerRNA advanced_state_ptr = RNA_pointer_create_discrete(
       nullptr, RNA_LayoutPanelState, advanced_panel_state);
   if (ui::Layout *advanced_panel = layout.panel_prop(
           C, &advanced_state_ptr, "is_open", IFACE_("Advanced")))
   {
-    advanced_panel->prop(ptr, "offset_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    advanced_panel->prop(&ptr, "offset_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-    advanced_panel->prop(ptr, "stroke_location", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
-    advanced_panel->prop(ptr, "stroke_rotation", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
-    advanced_panel->prop(ptr, "stroke_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
+    advanced_panel->prop(&ptr, "stroke_location", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+    advanced_panel->prop(&ptr, "stroke_rotation", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
+    advanced_panel->prop(&ptr, "stroke_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
 
     ui::Layout &col = advanced_panel->column(true);
     switch (offset_mode) {
       case MOD_GREASE_PENCIL_OFFSET_RANDOM:
         advanced_panel->prop(
-            ptr, "use_uniform_random_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-        advanced_panel->prop(ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+            &ptr, "use_uniform_random_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        advanced_panel->prop(&ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
         break;
       case MOD_GREASE_PENCIL_OFFSET_STROKE:
-        col.prop(ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Stroke Step"), ICON_NONE);
-        col.prop(ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+        col.prop(&ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Stroke Step"), ICON_NONE);
+        col.prop(&ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
         break;
       case MOD_GREASE_PENCIL_OFFSET_MATERIAL:
-        col.prop(ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Material Step"), ICON_NONE);
-        col.prop(ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+        col.prop(&ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Material Step"), ICON_NONE);
+        col.prop(&ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
         break;
       case MOD_GREASE_PENCIL_OFFSET_LAYER:
-        col.prop(ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Layer Step"), ICON_NONE);
-        col.prop(ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+        col.prop(&ptr, "stroke_step", UI_ITEM_NONE, IFACE_("Layer Step"), ICON_NONE);
+        col.prop(&ptr, "stroke_start_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
         break;
     }
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -455,24 +455,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilOffset, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOffsetModifierData *>(md);
+  const auto &omd = reinterpret_cast<const GreasePencilOffsetModifierData &>(md);
 
-  writer->write_struct(omd);
-  modifier::greasepencil::write_influence_data(writer, &omd->influence);
+  writer.write_struct(&omd);
+  modifier::greasepencil::write_influence_data(writer, omd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
+  auto &omd = reinterpret_cast<GreasePencilOffsetModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &omd->influence);
+  modifier::greasepencil::read_influence_data(reader, omd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilOffset = {

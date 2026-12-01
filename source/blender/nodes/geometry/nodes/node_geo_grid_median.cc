@@ -163,7 +163,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridMedian"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridMedian"_ustr);
   ntype.ui_name = "Grid Median";
   ntype.ui_description =
       "Apply median (box) filter smoothing to a voxel. The median value from surrounding "

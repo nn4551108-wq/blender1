@@ -66,8 +66,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeDisplaceData *data = MEM_new<NodeDisplaceData>(__func__);
-  node->storage = data;
+  NodeDisplaceData &data = *MEM_new<NodeDisplaceData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -125,8 +125,8 @@ class DisplaceOperation : public NodeOperation {
 
     const Extension extension_x = this->get_extension_mode_x();
     const Extension extension_y = this->get_extension_mode_y();
-    GPU_texture_extend_mode_x(input_image, map_extension_mode_to_extend_mode(extension_x));
-    GPU_texture_extend_mode_y(input_image, map_extension_mode_to_extend_mode(extension_y));
+    GPU_texture_extend_mode_x(*input_image, map_extension_mode_to_extend_mode(extension_x));
+    GPU_texture_extend_mode_y(*input_image, map_extension_mode_to_extend_mode(extension_y));
     input_image.bind_as_texture(shader, "input_tx");
 
     const Result &displacement = this->get_input("Displacement");
@@ -285,7 +285,7 @@ class DisplaceOperation : public NodeOperation {
     return "compositor_displace";
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = static_cast<CMPNodeInterpolation>(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -303,7 +303,7 @@ class DisplaceOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     const CMPExtensionMode extension_x = static_cast<CMPExtensionMode>(
         this->get_input("Extension X").get_single_value_default<MenuValue>().value);
@@ -319,7 +319,7 @@ class DisplaceOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     const CMPExtensionMode extension_y = static_cast<CMPExtensionMode>(
         this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
@@ -345,7 +345,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDisplace"_ustr, CMP_NODE_DISPLACE);
+  cmp_node_type_base(ntype, "CompositorNodeDisplace"_ustr, CMP_NODE_DISPLACE);
   ntype.ui_name = "Displace";
   ntype.ui_description = "Displace pixel position using an offset vector";
   ntype.enum_name_legacy = "DISPLACE";

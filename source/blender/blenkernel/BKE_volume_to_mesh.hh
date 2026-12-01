@@ -46,7 +46,7 @@ struct OpenVDBMeshData {
   }
 };
 
-Mesh *volume_to_mesh(const openvdb::GridBase &grid,
+Mesh &volume_to_mesh(const openvdb::GridBase &grid,
                      const VolumeToMeshResolution &resolution,
                      float threshold,
                      float adaptivity);

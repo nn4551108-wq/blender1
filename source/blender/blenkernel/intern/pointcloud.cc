@@ -65,103 +65,103 @@ static void pointcloud_copy_data(Main * /*bmain*/,
                                  const ID *id_src,
                                  const int /*flag*/)
 {
-  PointCloud *pointcloud_dst = id_cast<PointCloud *>(id_dst);
-  const PointCloud *pointcloud_src = id_cast<const PointCloud *>(id_src);
-  pointcloud_dst->mat = MEM_dupalloc(pointcloud_src->mat);
+  PointCloud &pointcloud_dst = *id_cast<PointCloud *>(id_dst);
+  const PointCloud &pointcloud_src = *id_cast<const PointCloud *>(id_src);
+  pointcloud_dst.mat = MEM_dupalloc(pointcloud_src.mat);
 
-  new (&pointcloud_dst->attribute_storage.wrap())
-      bke::AttributeStorage(pointcloud_src->attribute_storage.wrap());
+  new (&pointcloud_dst.attribute_storage.wrap())
+      bke::AttributeStorage(pointcloud_src.attribute_storage.wrap());
 
-  pointcloud_dst->runtime = new bke::PointCloudRuntime();
-  pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
-  pointcloud_dst->runtime->bounds_with_radius_cache =
-      pointcloud_src->runtime->bounds_with_radius_cache;
-  pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
-  if (pointcloud_src->runtime->bake_materials) {
-    pointcloud_dst->runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
-        *pointcloud_src->runtime->bake_materials);
+  pointcloud_dst.runtime = new bke::PointCloudRuntime();
+  pointcloud_dst.runtime->bounds_cache = pointcloud_src.runtime->bounds_cache;
+  pointcloud_dst.runtime->bounds_with_radius_cache =
+      pointcloud_src.runtime->bounds_with_radius_cache;
+  pointcloud_dst.runtime->bvh_cache = pointcloud_src.runtime->bvh_cache;
+  if (pointcloud_src.runtime->bake_materials) {
+    pointcloud_dst.runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
+        *pointcloud_src.runtime->bake_materials);
   }
 
-  pointcloud_dst->pointcloud_batch_cache = nullptr;
-  pointcloud_dst->gsplat_batch_cache = nullptr;
+  pointcloud_dst.pointcloud_batch_cache = nullptr;
+  pointcloud_dst.gsplat_batch_cache = nullptr;
 }
 
 static void pointcloud_free_data(ID *id)
 {
-  PointCloud *pointcloud = id_cast<PointCloud *>(id);
-  BKE_animdata_free(&pointcloud->id, false);
+  PointCloud &pointcloud = *id_cast<PointCloud *>(id);
+  BKE_animdata_free(&pointcloud.id, false);
   BKE_pointcloud_batch_cache_free(pointcloud);
-  pointcloud->attribute_storage.wrap().~AttributeStorage();
-  MEM_SAFE_DELETE(pointcloud->mat);
-  delete pointcloud->runtime;
+  pointcloud.attribute_storage.wrap().~AttributeStorage();
+  MEM_SAFE_DELETE(pointcloud.mat);
+  delete pointcloud.runtime;
 }
 
 static void pointcloud_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  PointCloud *pointcloud = id_cast<PointCloud *>(id);
-  for (int i = 0; i < pointcloud->totcol; i++) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, pointcloud->mat[i], IDWALK_CB_USER);
+  PointCloud &pointcloud = *id_cast<PointCloud *>(id);
+  for (int i = 0; i < pointcloud.totcol; i++) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, pointcloud.mat[i], IDWALK_CB_USER);
   }
 }
 
 static void pointcloud_foreach_working_space_color(ID *id,
                                                    const IDTypeForeachColorFunctionCallback &fn)
 {
-  PointCloud *pointcloud = id_cast<PointCloud *>(id);
-  pointcloud->attribute_storage.wrap().foreach_working_space_color(fn);
+  const PointCloud &pointcloud = *id_cast<PointCloud *>(id);
+  pointcloud.attribute_storage.wrap().foreach_working_space_color(fn);
 }
 
 static void pointcloud_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
   using namespace blender::bke;
-  PointCloud *pointcloud = id_cast<PointCloud *>(id);
+  PointCloud &pointcloud = *id_cast<PointCloud *>(id);
 
   ResourceScope scope;
-  bke::AttributeStorage::BlendWriteData attribute_data{writer, scope};
+  bke::AttributeStorage::BlendWriteData attribute_data{*writer, scope};
   attribute_storage_blend_write_prepare(
-      pointcloud->attribute_storage.wrap(),
+      pointcloud.attribute_storage.wrap(),
       !writer->is_undo(),
-      [&](const AttrDomain /*domain*/) { return pointcloud->totpoint; },
+      [&](const AttrDomain /*domain*/) { return pointcloud.totpoint; },
       attribute_data);
 
   if (attribute_data.attributes.is_empty()) {
-    pointcloud->attribute_storage.dna_attributes = nullptr;
-    pointcloud->attribute_storage.dna_attributes_num = 0;
+    pointcloud.attribute_storage.dna_attributes = nullptr;
+    pointcloud.attribute_storage.dna_attributes_num = 0;
   }
   else {
-    pointcloud->attribute_storage.dna_attributes = attribute_data.attributes.data();
-    pointcloud->attribute_storage.dna_attributes_num = attribute_data.attributes.size();
+    pointcloud.attribute_storage.dna_attributes = attribute_data.attributes.data();
+    pointcloud.attribute_storage.dna_attributes_num = attribute_data.attributes.size();
   }
-  writer->generated_pointer_tag(pointcloud->attribute_storage.dna_attributes);
+  writer->generated_pointer_tag(pointcloud.attribute_storage.dna_attributes);
 
-  CustomData_reset(&pointcloud->pdata_legacy);
+  CustomData_reset(pointcloud.pdata_legacy);
 
   /* Write LibData */
   writer->write_id_struct(
-      id_address, pointcloud, [](BlendStructWriter<PointCloud> &struct_writer) {
+      id_address, &pointcloud, [](BlendStructWriter<PointCloud> &struct_writer) {
         struct_writer.generated_ptr(offsetof(PointCloud, attribute_storage.dna_attributes));
       });
-  BKE_id_blend_write(writer, &pointcloud->id);
+  BKE_id_blend_write(*writer, pointcloud.id);
 
   /* Direct data */
-  pointcloud->attribute_storage.wrap().blend_write(*writer, attribute_data);
+  pointcloud.attribute_storage.wrap().blend_write(*writer, attribute_data);
 
-  writer->write_pointer_array(pointcloud->totcol, pointcloud->mat);
+  writer->write_pointer_array(pointcloud.totcol, pointcloud.mat);
 }
 
 static void pointcloud_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  PointCloud *pointcloud = id_cast<PointCloud *>(id);
+  PointCloud &pointcloud = *id_cast<PointCloud *>(id);
 
   /* Geometry */
-  CustomData_blend_read(reader, &pointcloud->pdata_legacy, pointcloud->totpoint);
-  pointcloud->attribute_storage.wrap().blend_read(
-      *reader, [&](const bke::AttrDomain /*domain*/) { return pointcloud->totpoint; });
+  CustomData_blend_read(*reader, pointcloud.pdata_legacy, pointcloud.totpoint);
+  pointcloud.attribute_storage.wrap().blend_read(
+      *reader, [&](const bke::AttrDomain /*domain*/) { return pointcloud.totpoint; });
 
   /* Materials */
-  BLO_read_pointer_array_and_validate_size(reader, &pointcloud->mat, &pointcloud->totcol);
+  BLO_read_pointer_array_and_validate_size(reader, &pointcloud.mat, &pointcloud.totcol);
 
-  pointcloud->runtime = new bke::PointCloudRuntime();
+  pointcloud.runtime = new bke::PointCloudRuntime();
 }
 
 IDTypeInfo IDType_ID_PT = {
@@ -227,37 +227,37 @@ PointCloud *BKE_pointcloud_add(Main *bmain, const char *name)
   return pointcloud;
 }
 
-PointCloud *BKE_pointcloud_new_nomain(const PointCloudType type, const int totpoint)
+PointCloud &BKE_pointcloud_new_nomain(const PointCloudType type, const int totpoint)
 {
-  PointCloud *pointcloud = static_cast<PointCloud *>(BKE_libblock_alloc(
+  PointCloud &pointcloud = *static_cast<PointCloud *>(BKE_libblock_alloc(
       nullptr, ID_PT, BKE_idtype_idcode_to_name(ID_PT), LIB_ID_CREATE_LOCALIZE));
 
-  BKE_libblock_init_empty(&pointcloud->id);
+  BKE_libblock_init_empty(&pointcloud.id);
 
-  pointcloud->type = type;
-  pointcloud->totpoint = totpoint;
+  pointcloud.type = type;
+  pointcloud.totpoint = totpoint;
 
-  pointcloud->attributes_for_write().add<float3>(
+  pointcloud.attributes_for_write().add<float3>(
       "position", bke::AttrDomain::Point, bke::AttributeInitConstruct());
 
   return pointcloud;
 }
 
-void BKE_pointcloud_nomain_to_pointcloud(PointCloud *pointcloud_src, PointCloud *pointcloud_dst)
+void BKE_pointcloud_nomain_to_pointcloud(PointCloud &pointcloud_src, PointCloud &pointcloud_dst)
 {
-  BLI_assert(pointcloud_src->id.tag & ID_TAG_NO_MAIN);
+  BLI_assert(pointcloud_src.id.tag & ID_TAG_NO_MAIN);
 
-  pointcloud_dst->type = pointcloud_src->type;
+  pointcloud_dst.type = pointcloud_src.type;
 
-  pointcloud_dst->totpoint = pointcloud_src->totpoint;
-  pointcloud_dst->attribute_storage.wrap() = std::move(pointcloud_src->attribute_storage.wrap());
+  pointcloud_dst.totpoint = pointcloud_src.totpoint;
+  pointcloud_dst.attribute_storage.wrap() = std::move(pointcloud_src.attribute_storage.wrap());
 
-  pointcloud_dst->runtime->bounds_cache = pointcloud_src->runtime->bounds_cache;
-  pointcloud_dst->runtime->bounds_with_radius_cache =
-      pointcloud_src->runtime->bounds_with_radius_cache;
-  pointcloud_dst->runtime->bvh_cache = pointcloud_src->runtime->bvh_cache;
+  pointcloud_dst.runtime->bounds_cache = pointcloud_src.runtime->bounds_cache;
+  pointcloud_dst.runtime->bounds_with_radius_cache =
+      pointcloud_src.runtime->bounds_with_radius_cache;
+  pointcloud_dst.runtime->bvh_cache = pointcloud_src.runtime->bvh_cache;
 
-  BKE_id_free(nullptr, pointcloud_src);
+  BKE_id_free(nullptr, &pointcloud_src);
 }
 
 std::optional<Bounds<float3>> PointCloud::bounds_min_max(const bool use_radius) const
@@ -311,7 +311,7 @@ bke::AttributeAccessor PointCloud::attributes() const
   return bke::AttributeAccessor(this, bke::pointcloud_attribute_accessor_functions());
 }
 
-bke::MutableAttributeAccessor PointCloud::attributes_for_write()
+bke::MutableAttributeAccessor PointCloud::attributes_for_write() const
 {
   return bke::MutableAttributeAccessor(this, bke::pointcloud_attribute_accessor_functions());
 }
@@ -321,9 +321,11 @@ bool BKE_pointcloud_attribute_required(const PointCloud * /*pointcloud*/, const 
   return name == ATTR_POSITION;
 }
 
-void BKE_pointcloud_material_remap(PointCloud *pointcloud, const uint *remap, const int remap_num)
+void BKE_pointcloud_material_remap(const PointCloud &pointcloud,
+                                   const uint *remap,
+                                   const int remap_num)
 {
-  BKE_material_attr_indices_remap(pointcloud->attributes_for_write(), remap, remap_num);
+  BKE_material_attr_indices_remap(pointcloud.attributes_for_write(), remap, remap_num);
 }
 
 void pointcloud_copy_parameters(const PointCloud &src, PointCloud &dst)
@@ -365,14 +367,14 @@ void pointcloud_resize(PointCloud &pointcloud, const int size)
 
 /* Dependency Graph */
 
-PointCloud *BKE_pointcloud_copy_for_eval(const PointCloud *pointcloud_src)
+PointCloud *BKE_pointcloud_copy_for_eval(const PointCloud &pointcloud_src)
 {
   return reinterpret_cast<PointCloud *>(
-      BKE_id_copy_ex(nullptr, &pointcloud_src->id, nullptr, LIB_ID_COPY_LOCALIZE));
+      BKE_id_copy_ex(nullptr, &pointcloud_src.id, nullptr, LIB_ID_COPY_LOCALIZE));
 }
 
 static void pointcloud_evaluate_modifiers(Depsgraph *depsgraph,
-                                          Scene *scene,
+                                          const Scene *scene,
                                           Object *object,
                                           bke::GeometrySet &geometry_set)
 {
@@ -382,25 +384,25 @@ static void pointcloud_evaluate_modifiers(Depsgraph *depsgraph,
   ModifierApplyFlag apply_flag = use_render ? MOD_APPLY_RENDER : MOD_APPLY_USECACHE;
   const ModifierEvalContext mectx = {depsgraph, object, apply_flag};
 
-  BKE_modifiers_clear_errors(object);
+  BKE_modifiers_clear_errors(*object);
 
   /* Get effective list of modifiers to execute. Some effects like shape keys
    * are added as virtual modifiers before the user created modifiers. */
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(object, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(*object, virtual_modifier_data);
 
   /* Evaluate modifiers. */
   for (; md; md = md->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    if (!BKE_modifier_is_enabled(scene, md, required_mode)) {
+    if (!BKE_modifier_is_enabled(scene, *md, required_mode)) {
       continue;
     }
 
     bke::ScopedModifierTimer modifier_timer{*md};
 
     if (mti->modify_geometry_set) {
-      mti->modify_geometry_set(md, &mectx, &geometry_set);
+      mti->modify_geometry_set(md, &mectx, geometry_set);
     }
   }
 }
@@ -415,7 +417,7 @@ static PointCloud *take_pointcloud_ownership_from_geometry_set(bke::GeometrySet 
   PointCloud *pointcloud = pointcloud_component.release();
   if (pointcloud != nullptr) {
     /* Add back, but as read-only non-owning component. */
-    pointcloud_component.replace(pointcloud, bke::GeometryOwnershipType::ReadOnly);
+    pointcloud_component.replace(*pointcloud, bke::GeometryOwnershipType::ReadOnly);
   }
   else {
     /* The component was empty, we can also remove it. */
@@ -424,28 +426,28 @@ static PointCloud *take_pointcloud_ownership_from_geometry_set(bke::GeometrySet 
   return pointcloud;
 }
 
-void BKE_pointcloud_data_update(Depsgraph *depsgraph, Scene *scene, Object *object)
+void BKE_pointcloud_data_update(Depsgraph *depsgraph, const Scene *scene, Object &object)
 {
   /* Free any evaluated data and restore original data. */
   BKE_object_free_derived_caches(object);
 
   /* Evaluate modifiers. */
-  PointCloud *pointcloud = id_cast<PointCloud *>(object->data);
+  PointCloud *pointcloud = id_cast<PointCloud *>(object.data);
   bke::GeometrySet geometry_set = bke::GeometrySet::from_pointcloud(
       pointcloud, bke::GeometryOwnershipType::ReadOnly);
-  pointcloud_evaluate_modifiers(depsgraph, scene, object, geometry_set);
+  pointcloud_evaluate_modifiers(depsgraph, scene, &object, geometry_set);
 
   PointCloud *pointcloud_eval = take_pointcloud_ownership_from_geometry_set(geometry_set);
 
   /* If the geometry set did not contain a point cloud, we still create an empty one. */
   if (pointcloud_eval == nullptr) {
-    pointcloud_eval = BKE_pointcloud_new_nomain(pointcloud->type, 0);
+    pointcloud_eval = &BKE_pointcloud_new_nomain(pointcloud->type, 0);
   }
 
   /* Assign evaluated object. */
   const bool eval_is_owned = pointcloud_eval != pointcloud;
-  BKE_object_eval_assign_data(object, &pointcloud_eval->id, eval_is_owned);
-  object->runtime->geometry_set_eval = new bke::GeometrySet(std::move(geometry_set));
+  BKE_object_eval_assign_data(object, pointcloud_eval->id, eval_is_owned);
+  object.runtime->geometry_set_eval = new bke::GeometrySet(std::move(geometry_set));
 }
 
 void PointCloud::tag_positions_changed()
@@ -455,45 +457,45 @@ void PointCloud::tag_positions_changed()
   this->runtime->bvh_cache.tag_dirty();
 }
 
-void PointCloud::tag_radii_changed()
+void PointCloud::tag_radii_changed() const
 {
   this->runtime->bounds_with_radius_cache.tag_dirty();
 }
 
 /* Draw Cache */
 
-void (*BKE_pointcloud_batch_cache_dirty_tag_cb)(PointCloud *pointcloud, int mode) = nullptr;
-void (*BKE_pointcloud_batch_cache_free_cb)(PointCloud *pointcloud) = nullptr;
-void (*BKE_gsplat_batch_cache_dirty_tag_cb)(PointCloud *pointcloud, int mode) = nullptr;
-void (*BKE_gsplat_batch_cache_free_cb)(PointCloud *pointcloud) = nullptr;
+void (*BKE_pointcloud_batch_cache_dirty_tag_cb)(PointCloud &pointcloud, int mode) = nullptr;
+void (*BKE_pointcloud_batch_cache_free_cb)(PointCloud &pointcloud) = nullptr;
+void (*BKE_gsplat_batch_cache_dirty_tag_cb)(PointCloud &pointcloud, int mode) = nullptr;
+void (*BKE_gsplat_batch_cache_free_cb)(PointCloud &pointcloud) = nullptr;
 
-void BKE_pointcloud_batch_cache_dirty_tag(PointCloud *pointcloud, int mode)
+void BKE_pointcloud_batch_cache_dirty_tag(PointCloud &pointcloud, int mode)
 {
-  if (pointcloud->pointcloud_batch_cache) {
+  if (pointcloud.pointcloud_batch_cache) {
     BKE_pointcloud_batch_cache_dirty_tag_cb(pointcloud, mode);
   }
-  if (pointcloud->gsplat_batch_cache) {
+  if (pointcloud.gsplat_batch_cache) {
     BKE_gsplat_batch_cache_dirty_tag_cb(pointcloud, mode);
   }
 }
 
-void BKE_pointcloud_batch_cache_free(PointCloud *pointcloud)
+void BKE_pointcloud_batch_cache_free(PointCloud &pointcloud)
 {
-  if (pointcloud->pointcloud_batch_cache) {
+  if (pointcloud.pointcloud_batch_cache) {
     BKE_pointcloud_batch_cache_free_cb(pointcloud);
   }
-  if (pointcloud->gsplat_batch_cache) {
+  if (pointcloud.gsplat_batch_cache) {
     BKE_gsplat_batch_cache_free_cb(pointcloud);
   }
 }
 
 namespace bke {
 
-PointCloud *pointcloud_new_no_attributes(const PointCloudType type, const int totpoint)
+PointCloud &pointcloud_new_no_attributes(const PointCloudType type, const int totpoint)
 {
-  PointCloud *pointcloud = BKE_id_new_nomain<PointCloud>(nullptr);
-  pointcloud->type = type;
-  pointcloud->totpoint = totpoint;
+  PointCloud &pointcloud = *BKE_id_new_nomain<PointCloud>(nullptr);
+  pointcloud.type = type;
+  pointcloud.totpoint = totpoint;
   return pointcloud;
 }
 

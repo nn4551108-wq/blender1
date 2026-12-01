@@ -58,10 +58,10 @@ struct CallData {
   void read_back()
   {
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
-    GPU_storagebuf_read(ssbo, data.data());
+    GPU_storagebuf_read(*ssbo, data.data());
   }
 
-  void validate()
+  void validate() const
   {
     /* Check the results. */
     EXPECT_EQ(float_in, data[0]);
@@ -112,7 +112,7 @@ struct Shader {
 
   void bind(CallData &call_data)
   {
-    GPU_storagebuf_bind(call_data.ssbo, GPU_shader_get_ssbo_binding(shader, "data_out"));
+    GPU_storagebuf_bind(*call_data.ssbo, GPU_shader_get_ssbo_binding(*shader, "data_out"));
   }
 
   void update_push_constants(const CallData &call_data)

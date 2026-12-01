@@ -22,24 +22,24 @@ void USDGeomReader::add_cache_modifier()
     return;
   }
 
-  ModifierData *md = BKE_modifier_new(eModifierType_MeshSequenceCache);
-  BLI_addtail(&object_->modifiers, md);
-  BKE_modifiers_persistent_uid_init(*object_, *md);
+  ModifierData &md = BKE_modifier_new(eModifierType_MeshSequenceCache);
+  BLI_addtail(&object_->modifiers, &md);
+  BKE_modifiers_persistent_uid_init(*object_, md);
 
-  MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(md);
+  MeshSeqCacheModifierData &mcmd = reinterpret_cast<MeshSeqCacheModifierData &>(md);
 
-  mcmd->cache_file = settings_->get_cache_file();
-  id_us_plus(&mcmd->cache_file->id);
-  mcmd->read_flag = import_params_.mesh_read_flag;
+  mcmd.cache_file = settings_->get_cache_file();
+  id_us_plus(&mcmd.cache_file->id);
+  mcmd.read_flag = import_params_.mesh_read_flag;
 
-  STRNCPY(mcmd->object_path, prim_.GetPath().GetString().c_str());
+  STRNCPY(mcmd.object_path, prim_.GetPath().GetString().c_str());
 }
 
 void USDGeomReader::add_subdiv_modifier()
 {
-  ModifierData *md = BKE_modifier_new(eModifierType_Subsurf);
-  BLI_addtail(&object_->modifiers, md);
-  BKE_modifiers_persistent_uid_init(*object_, *md);
+  ModifierData &md = BKE_modifier_new(eModifierType_Subsurf);
+  BLI_addtail(&object_->modifiers, &md);
+  BKE_modifiers_persistent_uid_init(*object_, md);
 }
 
 }  // namespace blender::io::usd

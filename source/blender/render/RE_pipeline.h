@@ -176,16 +176,16 @@ struct Render *RE_NewRender(const void *owner);
 struct Render *RE_GetRender(const void *owner);
 
 struct Scene;
-struct Render *RE_NewSceneRender(const struct Scene *scene);
-struct Render *RE_GetSceneRender(const struct Scene *scene);
+struct Render *RE_NewSceneRender(const struct Scene &scene);
+struct Render *RE_GetSceneRender(const struct Scene &scene);
 
 struct RenderEngineType;
-struct ViewRender *RE_NewViewRender(struct RenderEngineType *engine_type);
+struct ViewRender &RE_NewViewRender(struct RenderEngineType *engine_type);
 
 /* Creates a new render for interactive compositing of the given scene. If an existing render
  * exists for the given scene, it is returned instead. See interactive_compositor_renders in
  * RenderGlobal for more information. */
-struct Render *RE_NewInteractiveCompositorRender(const struct Scene *scene);
+struct Render *RE_NewInteractiveCompositorRender(const struct Scene &scene);
 
 /* Assign default dummy callbacks. */
 
@@ -195,7 +195,7 @@ struct Render *RE_NewInteractiveCompositorRender(const struct Scene *scene);
  * Only call this while you know it will remove the link too.
  */
 void RE_FreeRender(struct Render *re);
-void RE_FreeViewRender(struct ViewRender *view_render);
+void RE_FreeViewRender(const struct ViewRender *view_render);
 /**
  * Only called on exit.
  */
@@ -241,14 +241,14 @@ void RE_FreeRenderResult(struct RenderResult *rr);
  */
 struct RenderResult *RE_AcquireResultRead(struct Render *re);
 struct RenderResult *RE_AcquireResultWrite(struct Render *re);
-void RE_ReferenceRenderResult(struct RenderResult *rr);
+void RE_ReferenceRenderResult(struct RenderResult &rr);
 void RE_ReleaseResult(struct Render *re);
 /**
  * Same as #RE_AcquireResultImage but creating the necessary views to store the result
  * fill provided result struct with a copy of thew views of what is done so far the
  * #RenderResult.views #ListBaseT needs to be freed after with #RE_ReleaseResultImageViews
  */
-void RE_AcquireResultImageViews(struct Render *re, struct RenderResult *rr);
+void RE_AcquireResultImageViews(struct Render *re, struct RenderResult &rr);
 /**
  * Clear temporary #RenderResult struct.
  */
@@ -259,18 +259,18 @@ void RE_ReleaseResultImageViews(struct Render *re, struct RenderResult *rr);
  * This #RenderResult struct is the only exception to the rule of a #RenderResult
  * always having at least one #RenderView.
  */
-void RE_AcquireResultImage(struct Render *re, struct RenderResult *rr, int view_id);
+void RE_AcquireResultImage(struct Render *re, struct RenderResult &rr, int view_id);
 void RE_ReleaseResultImage(struct Render *re);
 void RE_SwapResult(struct Render *re, struct RenderResult **rr);
 void RE_ClearResult(struct Render *re);
-struct RenderStats *RE_GetStats(struct Render *re);
+struct RenderStats &RE_GetStats(struct Render &re);
 
 /**
  * Caller is responsible for allocating `dst` in correct size!
  */
-void RE_ResultGet32(Render *re, uint8_t *dst);
+void RE_ResultGet32(Render &re, uint8_t *dst);
 
-bool RE_ResultIsMultiView(struct RenderResult *rr);
+bool RE_ResultIsMultiView(struct RenderResult &rr);
 
 void RE_render_result_full_channel_name(char *fullname,
                                         const char *layname,
@@ -279,31 +279,31 @@ void RE_render_result_full_channel_name(char *fullname,
                                         const char *chan_id,
                                         int channel);
 
-struct ImBuf *RE_render_result_rect_to_ibuf(struct RenderResult *rr,
-                                            const struct ImageFormatData *imf,
+struct ImBuf &RE_render_result_rect_to_ibuf(struct RenderResult &rr,
+                                            const struct ImageFormatData &imf,
                                             const float dither,
                                             int view_id);
-void RE_render_result_rect_from_ibuf(struct RenderResult *rr,
-                                     const struct ImBuf *ibuf,
+void RE_render_result_rect_from_ibuf(struct RenderResult &rr,
+                                     const struct ImBuf &ibuf,
                                      int view_id);
 
-struct RenderLayer *RE_GetRenderLayer(struct RenderResult *rr, const char *name);
-float *RE_RenderLayerGetPass(struct RenderLayer *rl, const char *name, const char *viewname);
-struct ImBuf *RE_RenderLayerGetPassImBuf(struct RenderLayer *rl,
+struct RenderLayer *RE_GetRenderLayer(const struct RenderResult *rr, const char *name);
+float *RE_RenderLayerGetPass(struct RenderLayer &rl, const char *name, const char *viewname);
+struct ImBuf *RE_RenderLayerGetPassImBuf(struct RenderLayer &rl,
                                          const char *name,
                                          const char *viewname);
 
-bool RE_HasSingleLayer(struct Render *re);
+bool RE_HasSingleLayer(const struct Render &re);
 
 /**
  * Add passes for grease pencil.
  * Create a render-layer and render-pass for grease-pencil layer.
  */
-struct RenderPass *RE_create_gp_pass(struct RenderResult *rr,
+struct RenderPass &RE_create_gp_pass(struct RenderResult &rr,
                                      const char *layername,
                                      const char *viewname);
 
-void RE_create_render_pass(struct RenderResult *rr,
+void RE_create_render_pass(struct RenderResult &rr,
                            const char *name,
                            int channels,
                            const char *chan_id,
@@ -315,11 +315,11 @@ void RE_create_render_pass(struct RenderResult *rr,
  * Obligatory initialize call, doesn't change during entire render sequence.
  * \param disprect: is optional. if NULL it assumes full window render.
  */
-void RE_InitState(struct Render *re,
-                  struct Render *source,
-                  const struct RenderData *rd,
-                  ListBaseT<ViewLayer> *render_layers,
-                  struct ViewLayer *single_layer,
+void RE_InitState(struct Render &re,
+                  const struct Render *source,
+                  const struct RenderData &rd,
+                  const ListBaseT<ViewLayer> &render_layers,
+                  const struct ViewLayer *single_layer,
                   int winx,
                   int winy,
                   const rcti *disprect);
@@ -329,30 +329,30 @@ void RE_InitState(struct Render *re,
  *
  * \return camera override if set.
  */
-struct Object *RE_GetCamera(struct Render *re);
-void RE_SetOverrideCamera(struct Render *re, struct Object *cam_ob);
+struct Object *RE_GetCamera(struct Render &re);
+void RE_SetOverrideCamera(struct Render &re, struct Object *cam_ob);
 /**
  * Per render, there's one persistent view-plane. Parts will set their own view-planes.
  *
  * \note call this after #RE_InitState().
  */
-void RE_SetCamera(struct Render *re, const struct Object *cam_ob);
+void RE_SetCamera(struct Render &re, const struct Object &cam_ob);
 
 /**
  * Get current view and window transform.
  */
-void RE_GetViewPlane(struct Render *re, rctf *r_viewplane, rcti *r_disprect);
+void RE_GetViewPlane(const struct Render &re, rctf &r_viewplane, rcti &r_disprect);
 
 /**
  * Set the render threads based on the command-line and auto-threads setting.
  */
-void RE_init_threadcount(Render *re);
+void RE_init_threadcount(Render &re);
 
 bool RE_WriteRenderViewsMovie(struct ReportList *reports,
                               struct RenderResult *rr,
                               const bke::BlenderProject *project,
-                              struct Scene *scene,
-                              const struct RenderData *rd,
+                              const struct Scene &scene,
+                              const struct RenderData &rd,
                               struct MovieWriter **movie_writers,
                               int totvideos,
                               bool preview);
@@ -366,10 +366,10 @@ bool RE_WriteRenderViewsMovie(struct ReportList *reports,
  * (e.g. rendering from Python) when an additional save action for is inconvenient.
  * This is the default behavior for #RE_RenderAnim.
  */
-void RE_RenderFrame(struct Render *re,
+void RE_RenderFrame(struct Render &re,
                     struct Main *bmain,
-                    struct Scene *scene,
-                    struct ViewLayer *single_layer,
+                    struct Scene &scene,
+                    const struct ViewLayer *single_layer,
                     struct Object *camera_override,
                     int frame,
                     float subframe,
@@ -377,78 +377,82 @@ void RE_RenderFrame(struct Render *re,
 /**
  * A version of #RE_RenderFrame that saves images to disk.
  */
-void RE_RenderAnim(struct Render *re,
+void RE_RenderAnim(struct Render &re,
                    struct Main *bmain,
-                   struct Scene *scene,
-                   struct ViewLayer *single_layer,
+                   struct Scene &scene,
+                   const struct ViewLayer *single_layer,
                    struct Object *camera_override,
                    int sfra,
                    int efra,
                    int tfra);
 #ifdef WITH_FREESTYLE
-void RE_RenderFreestyleStrokes(struct Render *re,
+void RE_RenderFreestyleStrokes(struct Render &re,
                                struct Main *bmain,
-                               struct Scene *scene,
+                               struct Scene &scene,
                                bool render);
-void RE_RenderFreestyleExternal(struct Render *re);
+void RE_RenderFreestyleExternal(struct Render &re);
 #endif
 
-void RE_SetActiveRenderView(struct Render *re, const char *viewname);
-const char *RE_GetActiveRenderView(struct Render *re);
+void RE_SetActiveRenderView(struct Render &re, const char *viewname);
+const char *RE_GetActiveRenderView(const struct Render &re);
 
 /**
  * Error reporting.
  */
-void RE_SetReports(struct Render *re, struct ReportList *reports);
+void RE_SetReports(struct Render &re, struct ReportList *reports);
 
 /**
  * Main preview render call.
  */
-void RE_PreviewRender(struct Render *re, struct Main *bmain, struct Scene *scene);
+void RE_PreviewRender(struct Render &re, struct Main *bmain, struct Scene &scene);
 
 /**
  * Only the temp file!
  */
 bool RE_ReadRenderResult(struct Scene *scene, struct Scene *scenode);
 
-struct RenderResult *RE_MultilayerConvert(
-    ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
+struct RenderResult &RE_MultilayerConvert(
+    ExrReadHandle &exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
 
 /*
  * Display, event callbacks and GPU contexts
  */
 
-void RE_display_init(Render *re);
-void RE_display_ensure_gpu_context(Render *re);
+void RE_display_init(Render &re);
+void RE_display_ensure_gpu_context(Render &re);
 void RE_display_share(Render *re, const Render *parent_re);
-void RE_display_free(Render *re);
+void RE_display_free(Render &re);
 
-void RE_display_update_cb(struct Render *re,
+void RE_display_update_cb(struct Render &re,
                           void *handle,
                           void (*f)(void *handle, RenderResult *rr));
-void RE_stats_draw_cb(struct Render *re, void *handle, void (*f)(void *handle, RenderStats *rs));
-void RE_progress_cb(struct Render *re, void *handle, void (*f)(void *handle, float));
-void RE_draw_lock_cb(struct Render *re, void *handle, void (*f)(void *handle, bool lock));
-void RE_test_break_cb(struct Render *re, void *handle, bool (*f)(void *handle));
-void RE_prepare_viewlayer_cb(struct Render *re,
+void RE_stats_draw_cb(struct Render &re,
+                      void *handle,
+                      void (*f)(void *handle, const RenderStats &rs));
+void RE_progress_cb(struct Render &re, void *handle, void (*f)(void *handle, float));
+void RE_draw_lock_cb(struct Render &re, void *handle, void (*f)(void *handle, bool lock));
+void RE_test_break_cb(struct Render &re, void *handle, bool (*f)(void *handle));
+void RE_prepare_viewlayer_cb(struct Render &re,
                              void *handle,
-                             bool (*f)(void *handle, ViewLayer *vl, struct Depsgraph *depsgraph));
-void RE_current_scene_update_cb(struct Render *re,
+                             bool (*f)(void *handle,
+                                       const ViewLayer *vl,
+                                       struct Depsgraph *depsgraph));
+void RE_current_scene_update_cb(struct Render &re,
                                 void *handle,
                                 void (*f)(void *handle, struct Scene *scene));
 
-GHOST_IContext *RE_system_gpu_context_get(Render *re);
-void *RE_blender_gpu_context_ensure(Render *re);
+GHOST_IContext *RE_system_gpu_context_get(Render &re);
+void *RE_blender_gpu_context_ensure(Render &re);
 
-bool RE_seq_render_active(struct Scene *scene, const struct RenderData *rd);
+bool RE_seq_render_active(const struct Scene &scene, const struct RenderData &rd);
 
 /**
  * Used in the interface to decide whether to show layers or passes.
  */
-bool RE_layers_have_name(struct RenderResult *result);
-bool RE_passes_have_name(struct RenderLayer *rl);
+bool RE_layers_have_name(struct RenderResult &result);
+bool RE_passes_have_name(const struct RenderLayer &rl);
 
-struct RenderPass *RE_pass_find_by_name(struct RenderLayer *rl,
+struct RenderPass *RE_pass_find_by_name(struct RenderLayer &rl,
                                         const char *name,
                                         const char *viewname);
 
@@ -457,14 +461,14 @@ struct RenderPass *RE_pass_find_by_name(struct RenderLayer *rl,
  * The pass takes ownership of the data, and creates an implicit sharing handle to allow its
  * sharing with other users.
  */
-void RE_pass_set_buffer_data(struct RenderPass *pass, float *data);
+void RE_pass_set_buffer_data(struct RenderPass &pass, const float *data);
 
-void RE_GetCameraWindow(struct Render *re, const struct Object *camera, float r_winmat[4][4]);
+void RE_GetCameraWindow(struct Render &re, const struct Object &camera, float r_winmat[4][4]);
 /**
  * Must be called after #RE_GetCameraWindow(), does not change `re->winmat`.
  */
-void RE_GetCameraWindowWithOverscan(const struct Render *re, float overscan, float r_winmat[4][4]);
-void RE_GetCameraModelMatrix(const struct Render *re,
+void RE_GetCameraWindowWithOverscan(const struct Render &re, float overscan, float r_winmat[4][4]);
+void RE_GetCameraModelMatrix(const struct Render &re,
                              const struct Object *camera,
                              float r_modelmat[4][4]);
 
@@ -476,34 +480,36 @@ void RE_GetWindowMatrixWithOverscan(bool is_ortho,
                                     float r_winmat[4][4]);
 
 struct Scene *RE_GetScene(struct Render *re);
-void RE_SetScene(struct Render *re, struct Scene *sce);
+void RE_SetScene(struct Render *re, struct Scene &sce);
 
 /* When rendering an animation, saving files is required, either through scene saving or through
  * a compositor File Output node. */
-bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, ReportList *reports);
+bool RE_disable_save_output_allowed(const bool is_animation,
+                                    const Scene &scene,
+                                    ReportList *reports);
 
 bool RE_is_rendering_allowed(const Main &bmain,
-                             struct Scene *scene,
-                             struct ViewLayer *single_layer,
-                             struct Object *camera_override,
+                             struct Scene &scene,
+                             const struct ViewLayer *single_layer,
+                             const struct Object *camera_override,
                              struct ReportList *reports);
 
-bool RE_allow_render_generic_object(struct Object *ob);
+bool RE_allow_render_generic_object(const struct Object &ob);
 
 /******* defined in `render_result.cc` *********/
 
 bool RE_HasCombinedLayer(const RenderResult *result);
-bool RE_HasFloatPixels(const RenderResult *result);
-bool RE_RenderResult_is_stereo(const RenderResult *result);
-struct RenderView *RE_RenderViewGetById(struct RenderResult *rr, int view_id);
-struct RenderView *RE_RenderViewGetByName(struct RenderResult *rr, const char *viewname);
+bool RE_HasFloatPixels(const RenderResult &result);
+bool RE_RenderResult_is_stereo(const RenderResult &result);
+struct RenderView *RE_RenderViewGetById(struct RenderResult &rr, int view_id);
+struct RenderView *RE_RenderViewGetByName(struct RenderResult &rr, const char *viewname);
 
-RenderResult *RE_DuplicateRenderResult(RenderResult *rr);
+RenderResult &RE_DuplicateRenderResult(const RenderResult &rr);
 
-struct ImBuf *RE_RenderPassEnsureImBuf(RenderPass *render_pass);
-struct ImBuf *RE_RenderViewEnsureImBuf(const RenderResult *render_result, RenderView *render_view);
+struct ImBuf *RE_RenderPassEnsureImBuf(RenderPass &render_pass);
+struct ImBuf *RE_RenderViewEnsureImBuf(const RenderResult &render_result, RenderView &render_view);
 
 /* Returns true if the pass is a color (as opposite of data) and needs to be color managed. */
-bool RE_RenderPassIsColor(const RenderPass *render_pass);
+bool RE_RenderPassIsColor(const RenderPass &render_pass);
 
 }  // namespace blender

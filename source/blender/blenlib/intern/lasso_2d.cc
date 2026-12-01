@@ -18,23 +18,23 @@
 
 namespace blender {
 
-void BLI_lasso_boundbox(rcti *rect, const Span<int2> mcoords)
+void BLI_lasso_boundbox(rcti &rect, const Span<int2> mcoords)
 {
-  rect->xmin = rect->xmax = mcoords[0][0];
-  rect->ymin = rect->ymax = mcoords[0][1];
+  rect.xmin = rect.xmax = mcoords[0][0];
+  rect.ymin = rect.ymax = mcoords[0][1];
 
   for (const int64_t a : mcoords.index_range().drop_front(1)) {
-    if (mcoords[a][0] < rect->xmin) {
-      rect->xmin = mcoords[a][0];
+    if (mcoords[a][0] < rect.xmin) {
+      rect.xmin = mcoords[a][0];
     }
-    else if (mcoords[a][0] > rect->xmax) {
-      rect->xmax = mcoords[a][0];
+    else if (mcoords[a][0] > rect.xmax) {
+      rect.xmax = mcoords[a][0];
     }
-    if (mcoords[a][1] < rect->ymin) {
-      rect->ymin = mcoords[a][1];
+    if (mcoords[a][1] < rect.ymin) {
+      rect.ymin = mcoords[a][1];
     }
-    else if (mcoords[a][1] > rect->ymax) {
-      rect->ymax = mcoords[a][1];
+    else if (mcoords[a][1] > rect.ymax) {
+      rect.ymax = mcoords[a][1];
     }
   }
 }

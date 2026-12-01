@@ -51,7 +51,7 @@ static void calc_annotation_input_chains_from_bm(BMesh *bm, Vector<ToAnnotationC
       .use_vert_junction = true,
   };
   BM_mesh_edgeloops_find(
-      bm, &eloops, [](BMEdge *e) { return BM_elem_flag_test(e, BM_ELEM_TAG); }, &params);
+      bm, &eloops, [](const BMEdge *e) { return BM_elem_flag_test(e, BM_ELEM_TAG); }, &params);
 
   for (BMEdgeLoopStore &el_store : eloops) {
     ToAnnotationChain chain;
@@ -165,8 +165,8 @@ static bool edge_shares_face_with_tagged_edge(BMEdge *e, BMVert *v)
   BMIter liter;
 
   BM_ITER_ELEM (l, &liter, e, BM_LOOPS_OF_EDGE) {
-    BMLoop *l_other = BM_loop_other_edge_loop(l, v);
-    BMEdge *e_other = l_other->e;
+    const BMLoop &l_other = *BM_loop_other_edge_loop(l, v);
+    const BMEdge *e_other = l_other.e;
     if (BM_elem_flag_test(e_other, BM_ELEM_TAG)) {
       return true;
     }
@@ -186,8 +186,8 @@ static void calculate_verts(const StrokeData &stroke_data,
 
   if (method == TO_ANNOTATION_PROJECT) {
     for (const int i : IndexRange(verts_num)) {
-      BMVert *v = r_chain.verts[i];
-      const float3 v_co = float3(v->co);
+      BMVert &v = *r_chain.verts[i];
+      const float3 v_co = float3(v.co);
       float3 v_co_best = v_co;
       float dist_sq_best = FLT_MAX;
       bool has_best = false;
@@ -243,18 +243,18 @@ static void calculate_verts(const StrokeData &stroke_data,
        */
       BMIter iter;
       BMEdge *e;
-      BM_ITER_ELEM (e, &iter, v, BM_EDGES_OF_VERT) {
+      BM_ITER_ELEM (e, &iter, &v, BM_EDGES_OF_VERT) {
         if (!BM_elem_flag_test(e, BM_ELEM_TAG)) {
-          if (edge_shares_face_with_tagged_edge(e, v)) {
-            BMVert *v_other = BM_edge_other_vert(e, v);
-            float3 ray_dir = math::normalize(float3(v_other->co) - float3(v->co));
+          if (edge_shares_face_with_tagged_edge(e, &v)) {
+            const BMVert &v_other = *BM_edge_other_vert(e, &v);
+            float3 ray_dir = math::normalize(float3(v_other.co) - float3(v.co));
             check_intersection_fn(ray_dir);
           }
         }
       }
 
       if (!has_best) {
-        float3 ray_dir = float3(v->no);
+        float3 ray_dir = float3(v.no);
         if (math::length_squared(ray_dir) > math::square(normal_length_epsilon)) {
           ray_dir = math::normalize(ray_dir);
           check_intersection_fn(ray_dir);
@@ -272,7 +272,7 @@ static void calculate_verts(const StrokeData &stroke_data,
         if (lock_z) {
           new_co.z = v_co.z;
         }
-        copy_v3_v3(v->co, new_co);
+        copy_v3_v3(v.co, new_co);
       }
     }
   }
@@ -281,8 +281,8 @@ static void calculate_verts(const StrokeData &stroke_data,
     sample_stroke_positions(stroke_data, r_chain, method, stroke_positions);
 
     for (const int i : IndexRange(verts_num)) {
-      BMVert *v = r_chain.verts[i];
-      const float3 v_co = float3(v->co);
+      BMVert &v = *r_chain.verts[i];
+      const float3 v_co = float3(v.co);
       float3 new_co = math::interpolate(v_co, stroke_positions[i], factor);
       if (lock_x) {
         new_co.x = v_co.x;
@@ -293,7 +293,7 @@ static void calculate_verts(const StrokeData &stroke_data,
       if (lock_z) {
         new_co.z = v_co.z;
       }
-      copy_v3_v3(v->co, new_co);
+      copy_v3_v3(v.co, new_co);
     }
   }
 }
@@ -305,7 +305,7 @@ void bmo_fit_edge_loops_to_annotation_exec(BMesh *bm, BMOperator *op)
   const bool lock_x = BMO_slot_bool_get(op->slots_in, "lock_x");
   const bool lock_y = BMO_slot_bool_get(op->slots_in, "lock_y");
   const bool lock_z = BMO_slot_bool_get(op->slots_in, "lock_z");
-  Vector<Span<float3>> *stroke_data_in = static_cast<Vector<Span<float3>> *>(
+  const Vector<Span<float3>> *stroke_data_in = static_cast<Vector<Span<float3>> *>(
       BMO_slot_ptr_get(op->slots_in, "strokes"));
 
   BM_mesh_elem_hflag_disable_all(bm, BM_EDGE, BM_ELEM_TAG, false);
@@ -330,7 +330,7 @@ void bmo_fit_edge_loops_to_annotation_exec(BMesh *bm, BMOperator *op)
       continue;
     }
 
-    StrokeData *stroke_best = nullptr;
+    const StrokeData *stroke_best = nullptr;
     float3 points_fallback[2];
     StrokeData stroke_fallback;
 

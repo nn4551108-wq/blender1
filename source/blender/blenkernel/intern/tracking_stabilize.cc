@@ -101,20 +101,20 @@ struct StabContext {
   bool use_animation;
 };
 
-static TrackStabilizationBase *access_stabilization_baseline_data(StabContext *ctx,
+static TrackStabilizationBase *access_stabilization_baseline_data(const StabContext &ctx,
                                                                   MovieTrackingTrack *track)
 {
-  return ctx->private_track_data->lookup_default(track, nullptr);
+  return ctx.private_track_data->lookup_default(track, nullptr);
 }
 
-static void attach_stabilization_baseline_data(StabContext *ctx,
+static void attach_stabilization_baseline_data(StabContext &ctx,
                                                MovieTrackingTrack *track,
                                                TrackStabilizationBase *private_data)
 {
-  ctx->private_track_data->add(track, private_data);
+  ctx.private_track_data->add(track, private_data);
 }
 
-static void discard_stabilization_baseline_data(TrackStabilizationBase *val)
+static void discard_stabilization_baseline_data(const TrackStabilizationBase *val)
 {
   if (val != nullptr) {
     MEM_delete(val);
@@ -123,73 +123,73 @@ static void discard_stabilization_baseline_data(TrackStabilizationBase *val)
 
 /* == access animated values for given frame == */
 
-static FCurve *retrieve_stab_animation(MovieClip *clip, const char *data_path, int idx)
+static FCurve *retrieve_stab_animation(MovieClip &clip, const char *data_path, int idx)
 {
-  return id_data_find_fcurve(&clip->id,
-                             &clip->tracking.stabilization,
+  return id_data_find_fcurve(&clip.id,
+                             &clip.tracking.stabilization,
                              RNA_MovieTrackingStabilization,
                              data_path,
                              idx,
                              nullptr);
 }
 
-static FCurve *retrieve_track_weight_animation(MovieClip *clip, MovieTrackingTrack *track)
+static FCurve *retrieve_track_weight_animation(MovieClip &clip, MovieTrackingTrack *track)
 {
-  return id_data_find_fcurve(&clip->id, track, RNA_MovieTrackingTrack, "weight_stab", 0, nullptr);
+  return id_data_find_fcurve(&clip.id, track, RNA_MovieTrackingTrack, "weight_stab", 0, nullptr);
 }
 
 static float fetch_from_fcurve(const FCurve *animationCurve,
                                int framenr,
-                               StabContext *ctx,
+                               const StabContext *ctx,
                                float default_value)
 {
   if (ctx && ctx->use_animation && animationCurve) {
-    int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(ctx->clip, framenr);
+    int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(*ctx->clip, framenr);
     return evaluate_fcurve(animationCurve, scene_framenr);
   }
   return default_value;
 }
 
-static float get_animated_locinf(StabContext *ctx, int framenr)
+static float get_animated_locinf(const StabContext &ctx, int framenr)
 {
-  return fetch_from_fcurve(ctx->locinf, framenr, ctx, ctx->stab->locinf);
+  return fetch_from_fcurve(ctx.locinf, framenr, &ctx, ctx.stab->locinf);
 }
 
-static float get_animated_rotinf(StabContext *ctx, int framenr)
+static float get_animated_rotinf(const StabContext &ctx, int framenr)
 {
-  return fetch_from_fcurve(ctx->rotinf, framenr, ctx, ctx->stab->rotinf);
+  return fetch_from_fcurve(ctx.rotinf, framenr, &ctx, ctx.stab->rotinf);
 }
 
-static float get_animated_scaleinf(StabContext *ctx, int framenr)
+static float get_animated_scaleinf(const StabContext &ctx, int framenr)
 {
-  return fetch_from_fcurve(ctx->scaleinf, framenr, ctx, ctx->stab->scaleinf);
+  return fetch_from_fcurve(ctx.scaleinf, framenr, &ctx, ctx.stab->scaleinf);
 }
 
-static void get_animated_target_pos(StabContext *ctx, int framenr, float target_pos[2])
+static void get_animated_target_pos(const StabContext &ctx, int framenr, float target_pos[2])
 {
-  target_pos[0] = fetch_from_fcurve(ctx->target_pos[0], framenr, ctx, ctx->stab->target_pos[0]);
-  target_pos[1] = fetch_from_fcurve(ctx->target_pos[1], framenr, ctx, ctx->stab->target_pos[1]);
+  target_pos[0] = fetch_from_fcurve(ctx.target_pos[0], framenr, &ctx, ctx.stab->target_pos[0]);
+  target_pos[1] = fetch_from_fcurve(ctx.target_pos[1], framenr, &ctx, ctx.stab->target_pos[1]);
 }
 
-static float get_animated_target_rot(StabContext *ctx, int framenr)
+static float get_animated_target_rot(const StabContext &ctx, int framenr)
 {
-  return fetch_from_fcurve(ctx->target_rot, framenr, ctx, ctx->stab->target_rot);
+  return fetch_from_fcurve(ctx.target_rot, framenr, &ctx, ctx.stab->target_rot);
 }
 
-static float get_animated_target_scale(StabContext *ctx, int framenr)
+static float get_animated_target_scale(const StabContext &ctx, int framenr)
 {
-  return fetch_from_fcurve(ctx->target_scale, framenr, ctx, ctx->stab->scale);
+  return fetch_from_fcurve(ctx.target_scale, framenr, &ctx, ctx.stab->scale);
 }
 
-static float get_animated_weight(StabContext *ctx, MovieTrackingTrack *track, int framenr)
+static float get_animated_weight(const StabContext &ctx, MovieTrackingTrack &track, int framenr)
 {
-  TrackStabilizationBase *working_data = access_stabilization_baseline_data(ctx, track);
+  const TrackStabilizationBase *working_data = access_stabilization_baseline_data(ctx, &track);
   if (working_data && working_data->track_weight_curve) {
-    int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(ctx->clip, framenr);
+    int scene_framenr = BKE_movieclip_remap_clip_to_scene_frame(*ctx.clip, framenr);
     return evaluate_fcurve(working_data->track_weight_curve, scene_framenr);
   }
   /* Use weight at global 'current frame' as fallback default. */
-  return track->weight_stab;
+  return track.weight_stab;
 }
 
 static void use_values_from_fcurves(StabContext *ctx, bool toggle)
@@ -202,22 +202,22 @@ static void use_values_from_fcurves(StabContext *ctx, bool toggle)
 /* Prepare per call private working area.
  * Used for access to possibly animated values: retrieve available F-Curves.
  */
-static StabContext *init_stabilization_working_context(MovieClip *clip)
+static StabContext &init_stabilization_working_context(MovieClip &clip)
 {
-  StabContext *ctx = MEM_new_zeroed<StabContext>("2D stabilization animation runtime data");
-  ctx->clip = clip;
-  ctx->tracking = &clip->tracking;
-  ctx->stab = &clip->tracking.stabilization;
-  ctx->private_track_data = MEM_new<Map<MovieTrackingTrack *, TrackStabilizationBase *>>(
+  StabContext &ctx = *MEM_new_zeroed<StabContext>("2D stabilization animation runtime data");
+  ctx.clip = &clip;
+  ctx.tracking = &clip.tracking;
+  ctx.stab = &clip.tracking.stabilization;
+  ctx.private_track_data = MEM_new<Map<MovieTrackingTrack *, TrackStabilizationBase *>>(
       "2D stabilization per track private working data");
-  ctx->locinf = retrieve_stab_animation(clip, "influence_location", 0);
-  ctx->rotinf = retrieve_stab_animation(clip, "influence_rotation", 0);
-  ctx->scaleinf = retrieve_stab_animation(clip, "influence_scale", 0);
-  ctx->target_pos[0] = retrieve_stab_animation(clip, "target_pos", 0);
-  ctx->target_pos[1] = retrieve_stab_animation(clip, "target_pos", 1);
-  ctx->target_rot = retrieve_stab_animation(clip, "target_rot", 0);
-  ctx->target_scale = retrieve_stab_animation(clip, "target_zoom", 0);
-  ctx->use_animation = true;
+  ctx.locinf = retrieve_stab_animation(clip, "influence_location", 0);
+  ctx.rotinf = retrieve_stab_animation(clip, "influence_rotation", 0);
+  ctx.scaleinf = retrieve_stab_animation(clip, "influence_scale", 0);
+  ctx.target_pos[0] = retrieve_stab_animation(clip, "target_pos", 0);
+  ctx.target_pos[1] = retrieve_stab_animation(clip, "target_pos", 1);
+  ctx.target_rot = retrieve_stab_animation(clip, "target_rot", 0);
+  ctx.target_scale = retrieve_stab_animation(clip, "target_zoom", 0);
+  ctx.use_animation = true;
   return ctx;
 }
 
@@ -232,7 +232,7 @@ static StabContext *init_stabilization_working_context(MovieClip *clip)
 static void discard_stabilization_working_context(StabContext *ctx)
 {
   if (ctx != nullptr) {
-    for (TrackStabilizationBase *data : ctx->private_track_data->values()) {
+    for (const TrackStabilizationBase *data : ctx->private_track_data->values()) {
       discard_stabilization_baseline_data(data);
     }
     MEM_delete(ctx->private_track_data);
@@ -240,62 +240,62 @@ static void discard_stabilization_working_context(StabContext *ctx)
   }
 }
 
-static bool is_init_for_stabilization(StabContext *ctx, MovieTrackingTrack *track)
+static bool is_init_for_stabilization(const StabContext &ctx, MovieTrackingTrack *track)
 {
-  TrackStabilizationBase *working_data = access_stabilization_baseline_data(ctx, track);
+  const TrackStabilizationBase *working_data = access_stabilization_baseline_data(ctx, track);
   return (working_data != nullptr && working_data->is_init_for_stabilization);
 }
 
-static bool is_usable_for_stabilization(StabContext *ctx, MovieTrackingTrack *track)
+static bool is_usable_for_stabilization(const StabContext &ctx, MovieTrackingTrack &track)
 {
-  return (track->flag & TRACK_USE_2D_STAB) && is_init_for_stabilization(ctx, track);
+  return (track.flag & TRACK_USE_2D_STAB) && is_init_for_stabilization(ctx, &track);
 }
 
-static bool is_effectively_disabled(StabContext *ctx,
-                                    MovieTrackingTrack *track,
-                                    MovieTrackingMarker *marker)
+static bool is_effectively_disabled(const StabContext &ctx,
+                                    MovieTrackingTrack &track,
+                                    const MovieTrackingMarker &marker)
 {
-  return (marker->flag & MARKER_DISABLED) ||
-         (EPSILON_WEIGHT > get_animated_weight(ctx, track, marker->framenr));
+  return (marker.flag & MARKER_DISABLED) ||
+         (EPSILON_WEIGHT > get_animated_weight(ctx, track, marker.framenr));
 }
 
-static int search_closest_marker_index(MovieTrackingTrack *track, int ref_frame)
+static int search_closest_marker_index(MovieTrackingTrack &track, int ref_frame)
 {
   const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, ref_frame);
-  return marker - track->markers;
+  return marker - track.markers;
 }
 
 static void retrieve_next_higher_usable_frame(
-    StabContext *ctx, MovieTrackingTrack *track, int i, int ref_frame, int *next_higher)
+    const StabContext &ctx, MovieTrackingTrack &track, int i, int ref_frame, int &next_higher)
 {
-  MovieTrackingMarker *markers = track->markers;
-  int end = track->markersnr;
+  MovieTrackingMarker *markers = track.markers;
+  int end = track.markersnr;
   BLI_assert(0 <= i && i < end);
 
   while (i < end &&
-         (markers[i].framenr < ref_frame || is_effectively_disabled(ctx, track, &markers[i])))
+         (markers[i].framenr < ref_frame || is_effectively_disabled(ctx, track, markers[i])))
   {
     i++;
   }
-  if (i < end && markers[i].framenr < *next_higher) {
+  if (i < end && markers[i].framenr < next_higher) {
     BLI_assert(markers[i].framenr >= ref_frame);
-    *next_higher = markers[i].framenr;
+    next_higher = markers[i].framenr;
   }
 }
 
 static void retrieve_next_lower_usable_frame(
-    StabContext *ctx, MovieTrackingTrack *track, int i, int ref_frame, int *next_lower)
+    const StabContext &ctx, MovieTrackingTrack &track, int i, int ref_frame, int &next_lower)
 {
-  MovieTrackingMarker *markers = track->markers;
-  BLI_assert(0 <= i && i < track->markersnr);
+  MovieTrackingMarker *markers = track.markers;
+  BLI_assert(0 <= i && i < track.markersnr);
   while (i >= 0 &&
-         (markers[i].framenr > ref_frame || is_effectively_disabled(ctx, track, &markers[i])))
+         (markers[i].framenr > ref_frame || is_effectively_disabled(ctx, track, markers[i])))
   {
     i--;
   }
-  if (0 <= i && markers[i].framenr > *next_lower) {
+  if (0 <= i && markers[i].framenr > next_lower) {
     BLI_assert(markers[i].framenr <= ref_frame);
-    *next_lower = markers[i].framenr;
+    next_lower = markers[i].framenr;
   }
 }
 
@@ -305,32 +305,32 @@ static void retrieve_next_lower_usable_frame(
  * frame. We search both for the next lower and next higher position, to allow
  * the caller to interpolate gaps and to extrapolate at the ends of the
  * definition range. */
-static void find_next_working_frames(StabContext *ctx,
+static void find_next_working_frames(const StabContext &ctx,
                                      int framenr,
-                                     int *next_lower,
-                                     int *next_higher)
+                                     int &next_lower,
+                                     int &next_higher)
 {
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(ctx->tracking);
+  MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(*ctx.tracking);
 
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
-    if (is_usable_for_stabilization(ctx, &track)) {
-      int startpoint = search_closest_marker_index(&track, framenr);
-      retrieve_next_higher_usable_frame(ctx, &track, startpoint, framenr, next_higher);
-      retrieve_next_lower_usable_frame(ctx, &track, startpoint, framenr, next_lower);
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
+    if (is_usable_for_stabilization(ctx, track)) {
+      int startpoint = search_closest_marker_index(track, framenr);
+      retrieve_next_higher_usable_frame(ctx, track, startpoint, framenr, next_higher);
+      retrieve_next_lower_usable_frame(ctx, track, startpoint, framenr, next_lower);
     }
   }
 }
 
 /* Find active (enabled) marker closest to the reference frame. */
-static MovieTrackingMarker *get_closest_marker(StabContext *ctx,
-                                               MovieTrackingTrack *track,
+static MovieTrackingMarker *get_closest_marker(const StabContext &ctx,
+                                               MovieTrackingTrack &track,
                                                int ref_frame)
 {
   int next_lower = MINAFRAME;
   int next_higher = MAXFRAME;
   int i = search_closest_marker_index(track, ref_frame);
-  retrieve_next_higher_usable_frame(ctx, track, i, ref_frame, &next_higher);
-  retrieve_next_lower_usable_frame(ctx, track, i, ref_frame, &next_lower);
+  retrieve_next_higher_usable_frame(ctx, track, i, ref_frame, next_higher);
+  retrieve_next_lower_usable_frame(ctx, track, i, ref_frame, next_lower);
 
   if ((next_higher - ref_frame) < (ref_frame - next_lower)) {
     return BKE_tracking_marker_get_exact(track, next_higher);
@@ -344,19 +344,19 @@ static MovieTrackingMarker *get_closest_marker(StabContext *ctx,
  * tracking marker on the exact requested frame is output with the full weight
  * of this track, while gaps in the data sequence cause the weight to go to zero.
  */
-static MovieTrackingMarker *get_tracking_data_point(StabContext *ctx,
-                                                    MovieTrackingTrack *track,
+static MovieTrackingMarker *get_tracking_data_point(const StabContext &ctx,
+                                                    MovieTrackingTrack &track,
                                                     int framenr,
-                                                    float *r_weight)
+                                                    float &r_weight)
 {
   MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, framenr);
   if (marker != nullptr && !(marker->flag & MARKER_DISABLED)) {
-    *r_weight = get_animated_weight(ctx, track, framenr);
+    r_weight = get_animated_weight(ctx, track, framenr);
     return marker;
   }
 
   /* No marker at this frame (=gap) or marker disabled. */
-  *r_weight = 0.0f;
+  r_weight = 0.0f;
   return nullptr;
 }
 
@@ -397,11 +397,11 @@ static void setup_pivot(const float ref_pos[2], float r_pivot[2])
  *               relative to the stabilization anchor_frame,
  *               in normalized (0...1) coordinates.
  */
-static void translation_contribution(TrackStabilizationBase *track_ref,
-                                     MovieTrackingMarker *marker,
+static void translation_contribution(const TrackStabilizationBase &track_ref,
+                                     const MovieTrackingMarker &marker,
                                      float result_offset[2])
 {
-  add_v2_v2v2(result_offset, track_ref->stabilization_offset_base, marker->pos);
+  add_v2_v2v2(result_offset, track_ref.stabilization_offset_base, marker.pos);
 }
 
 /* Similar to the ::translation_contribution(), the rotation contribution is
@@ -441,21 +441,21 @@ static void translation_contribution(TrackStabilizationBase *track_ref,
  * poison the calculated average. When the quality factor goes towards zero,
  * the weight of this contribution should be reduced accordingly.
  */
-static float rotation_contribution(TrackStabilizationBase *track_ref,
-                                   MovieTrackingMarker *marker,
+static float rotation_contribution(const TrackStabilizationBase &track_ref,
+                                   const MovieTrackingMarker &marker,
                                    const float aspect,
                                    const float pivot[2],
-                                   float *result_angle,
-                                   float *result_scale)
+                                   float &result_angle,
+                                   float &result_scale)
 {
   float len, quality;
   float pos[2];
-  sub_v2_v2v2(pos, marker->pos, pivot);
+  sub_v2_v2v2(pos, marker.pos, pivot);
 
   pos[0] *= aspect;
-  mul_m2_v2(track_ref->stabilization_rotation_base, pos);
+  mul_m2_v2(track_ref.stabilization_rotation_base, pos);
 
-  *result_angle = atan2f(pos[1], pos[0]);
+  result_angle = atan2f(pos[1], pos[0]);
 
   len = len_v2(pos);
 
@@ -463,8 +463,8 @@ static float rotation_contribution(TrackStabilizationBase *track_ref,
   quality = 1 - expf(-len * len / SCALE_ERROR_LIMIT_BIAS * SCALE_ERROR_LIMIT_BIAS);
   len += SCALE_ERROR_LIMIT_BIAS;
 
-  *result_scale = len * track_ref->stabilization_scale_base;
-  BLI_assert(0.0 < *result_scale);
+  result_scale = len * track_ref.stabilization_scale_base;
+  BLI_assert(0.0 < result_scale);
 
   return quality;
 }
@@ -512,44 +512,43 @@ static void compensate_rotation_center(const int size,
  *       correct non the less. But under normal operation conditions,
  *       a result of `false` should disable the stabilization function
  */
-static bool average_track_contributions(StabContext *ctx,
+static bool average_track_contributions(StabContext &ctx,
                                         int framenr,
                                         float aspect,
                                         float r_translation[2],
                                         float r_pivot[2],
-                                        float *r_angle,
-                                        float *r_scale_step)
+                                        float &r_angle,
+                                        float &r_scale_step)
 {
   bool ok;
   float weight_sum;
-  MovieTracking *tracking = ctx->tracking;
-  MovieTrackingStabilization *stab = &tracking->stabilization;
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(ctx->tracking);
+  MovieTracking &tracking = *ctx.tracking;
+  MovieTrackingStabilization &stab = tracking.stabilization;
+  MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(*ctx.tracking);
   float ref_pos[2];
-  BLI_assert(stab->flag & TRACKING_2D_STABILIZATION);
+  BLI_assert(stab.flag & TRACKING_2D_STABILIZATION);
 
   zero_v2(r_translation);
-  *r_scale_step = 0.0f; /* logarithm */
-  *r_angle = 0.0f;
+  r_scale_step = 0.0f; /* logarithm */
+  r_angle = 0.0f;
 
   zero_v2(ref_pos);
 
   ok = false;
   weight_sum = 0.0f;
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
     if (!is_init_for_stabilization(ctx, &track)) {
       continue;
     }
     if (track.flag & TRACK_USE_2D_STAB) {
       float weight = 0.0f;
-      MovieTrackingMarker *marker = get_tracking_data_point(ctx, &track, framenr, &weight);
+      const MovieTrackingMarker *marker = get_tracking_data_point(ctx, track, framenr, weight);
       if (marker) {
-        TrackStabilizationBase *stabilization_base = access_stabilization_baseline_data(ctx,
-                                                                                        &track);
-        BLI_assert(stabilization_base != nullptr);
+        TrackStabilizationBase &stabilization_base = *access_stabilization_baseline_data(ctx,
+                                                                                         &track);
         float offset[2];
         weight_sum += weight;
-        translation_contribution(stabilization_base, marker, offset);
+        translation_contribution(stabilization_base, *marker, offset);
         r_translation[0] += weight * offset[0];
         r_translation[1] += weight * offset[1];
         ref_pos[0] += weight * marker->pos[0];
@@ -568,34 +567,33 @@ static bool average_track_contributions(StabContext *ctx,
   r_translation[1] /= weight_sum;
   setup_pivot(ref_pos, r_pivot);
 
-  if (!(stab->flag & TRACKING_STABILIZE_ROTATION)) {
+  if (!(stab.flag & TRACKING_STABILIZE_ROTATION)) {
     return ok;
   }
 
   ok = false;
   weight_sum = 0.0f;
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
     if (!is_init_for_stabilization(ctx, &track)) {
       continue;
     }
     if (track.flag & TRACK_USE_2D_STAB_ROT) {
       float weight = 0.0f;
-      MovieTrackingMarker *marker = get_tracking_data_point(ctx, &track, framenr, &weight);
+      const MovieTrackingMarker *marker = get_tracking_data_point(ctx, track, framenr, weight);
       if (marker) {
-        TrackStabilizationBase *stabilization_base = access_stabilization_baseline_data(ctx,
-                                                                                        &track);
-        BLI_assert(stabilization_base != nullptr);
+        TrackStabilizationBase &stabilization_base = *access_stabilization_baseline_data(ctx,
+                                                                                         &track);
         float rotation, scale, quality;
         quality = rotation_contribution(
-            stabilization_base, marker, aspect, r_pivot, &rotation, &scale);
+            stabilization_base, *marker, aspect, r_pivot, rotation, scale);
         const float quality_weight = weight * quality;
         weight_sum += quality_weight;
-        *r_angle += rotation * quality_weight;
-        if (stab->flag & TRACKING_STABILIZE_SCALE) {
-          *r_scale_step += logf(scale) * quality_weight;
+        r_angle += rotation * quality_weight;
+        if (stab.flag & TRACKING_STABILIZE_SCALE) {
+          r_scale_step += logf(scale) * quality_weight;
         }
         else {
-          *r_scale_step = 0;
+          r_scale_step = 0;
         }
         /* NOTE: Use original marker weight and not the scaled one with the proximity here to allow
          * simple stabilization setups when there is a single track in a close proximity of the
@@ -605,15 +603,15 @@ static bool average_track_contributions(StabContext *ctx,
     }
   }
   if (ok) {
-    *r_scale_step /= weight_sum;
-    *r_angle /= weight_sum;
+    r_scale_step /= weight_sum;
+    r_angle /= weight_sum;
   }
   else {
     /* We reach this point because translation could be calculated,
      * but rotation/scale found no data to work on.
      */
-    *r_scale_step = 0.0f;
-    *r_angle = 0.0f;
+    r_scale_step = 0.0f;
+    r_angle = 0.0f;
   }
   return true;
 }
@@ -625,18 +623,18 @@ static bool average_track_contributions(StabContext *ctx,
  * a neighboring frame is used. Thus this function can be used to calculate
  * a starting point on initialization.
  */
-static void average_marker_positions(StabContext *ctx, int framenr, float r_ref_pos[2])
+static void average_marker_positions(StabContext &ctx, int framenr, float r_ref_pos[2])
 {
   bool ok = false;
   float weight_sum;
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(ctx->tracking);
+  MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(*ctx.tracking);
 
   zero_v2(r_ref_pos);
   weight_sum = 0.0f;
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
     if (track.flag & TRACK_USE_2D_STAB) {
       float weight = 0.0f;
-      MovieTrackingMarker *marker = get_tracking_data_point(ctx, &track, framenr, &weight);
+      const MovieTrackingMarker *marker = get_tracking_data_point(ctx, track, framenr, weight);
       if (marker) {
         weight_sum += weight;
         r_ref_pos[0] += weight * marker->pos[0];
@@ -655,14 +653,14 @@ static void average_marker_positions(StabContext *ctx, int framenr, float r_ref_
      */
     int next_lower = MINAFRAME;
     int next_higher = MAXFRAME;
-    use_values_from_fcurves(ctx, true);
-    for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+    use_values_from_fcurves(&ctx, true);
+    for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
       /* NOTE: we deliberately do not care if this track
        *       is already initialized for stabilization. */
       if (track.flag & TRACK_USE_2D_STAB) {
-        int startpoint = search_closest_marker_index(&track, framenr);
-        retrieve_next_higher_usable_frame(ctx, &track, startpoint, framenr, &next_higher);
-        retrieve_next_lower_usable_frame(ctx, &track, startpoint, framenr, &next_lower);
+        int startpoint = search_closest_marker_index(track, framenr);
+        retrieve_next_higher_usable_frame(ctx, track, startpoint, framenr, next_higher);
+        retrieve_next_lower_usable_frame(ctx, track, startpoint, framenr, next_lower);
       }
     }
     if (next_lower >= MINFRAME) {
@@ -673,7 +671,7 @@ static void average_marker_positions(StabContext *ctx, int framenr, float r_ref_
     else if (next_higher < MAXFRAME) {
       average_marker_positions(ctx, next_higher, r_ref_pos);
     }
-    use_values_from_fcurves(ctx, false);
+    use_values_from_fcurves(&ctx, false);
   }
 }
 
@@ -687,15 +685,15 @@ static void average_marker_positions(StabContext *ctx, int framenr, float r_ref_
  * Returns truth if both measurements could actually be retrieved.
  * Otherwise output parameters remain unaltered
  */
-static bool interpolate_averaged_track_contributions(StabContext *ctx,
+static bool interpolate_averaged_track_contributions(StabContext &ctx,
                                                      int framenr,
                                                      int frame_a,
                                                      int frame_b,
                                                      const float aspect,
                                                      float r_translation[2],
                                                      float r_pivot[2],
-                                                     float *r_angle,
-                                                     float *r_scale_step)
+                                                     float &r_angle,
+                                                     float &r_scale_step)
 {
   float t, s;
   float trans_a[2], trans_b[2];
@@ -711,21 +709,19 @@ static bool interpolate_averaged_track_contributions(StabContext *ctx,
   t = (float(framenr) - frame_a) / (frame_b - frame_a);
   s = 1.0f - t;
 
-  success = average_track_contributions(
-      ctx, frame_a, aspect, trans_a, pivot_a, &angle_a, &scale_a);
+  success = average_track_contributions(ctx, frame_a, aspect, trans_a, pivot_a, angle_a, scale_a);
   if (!success) {
     return false;
   }
-  success = average_track_contributions(
-      ctx, frame_b, aspect, trans_b, pivot_b, &angle_b, &scale_b);
+  success = average_track_contributions(ctx, frame_b, aspect, trans_b, pivot_b, angle_b, scale_b);
   if (!success) {
     return false;
   }
 
   interp_v2_v2v2(r_translation, trans_a, trans_b, t);
   interp_v2_v2v2(r_pivot, pivot_a, pivot_b, t);
-  *r_scale_step = s * scale_a + t * scale_b;
-  *r_angle = s * angle_a + t * angle_b;
+  r_scale_step = s * scale_a + t * scale_b;
+  r_angle = s * angle_a + t * angle_b;
   return true;
 }
 
@@ -744,17 +740,17 @@ static bool interpolate_averaged_track_contributions(StabContext *ctx,
  *       Initialization includes disabled tracks, since they might be enabled
  *       through automation later.
  */
-static int establish_track_initialization_order(StabContext *ctx, TrackInitOrder *order)
+static int establish_track_initialization_order(const StabContext &ctx, TrackInitOrder *order)
 {
   size_t tracknr = 0;
-  MovieTracking *tracking = ctx->tracking;
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(tracking);
-  int anchor_frame = tracking->stabilization.anchor_frame;
+  const MovieTracking &tracking = *ctx.tracking;
+  MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(tracking);
+  int anchor_frame = tracking.stabilization.anchor_frame;
 
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
-    MovieTrackingMarker *marker;
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
+    const MovieTrackingMarker *marker;
     order[tracknr].data = &track;
-    marker = get_closest_marker(ctx, &track, anchor_frame);
+    marker = get_closest_marker(ctx, track, anchor_frame);
     if (marker != nullptr && (track.flag & (TRACK_USE_2D_STAB | TRACK_USE_2D_STAB_ROT))) {
       order[tracknr].sort_value = abs(marker->framenr - anchor_frame);
       order[tracknr].reference_frame = marker->framenr;
@@ -819,8 +815,8 @@ static int establish_track_initialization_order(StabContext *ctx, TrackInitOrder
  *
  * NOTE: when done, this track is marked as initialized
  */
-static void init_track_for_stabilization(StabContext *ctx,
-                                         MovieTrackingTrack *track,
+static void init_track_for_stabilization(const StabContext &ctx,
+                                         MovieTrackingTrack &track,
                                          int reference_frame,
                                          float aspect,
                                          const float average_translation[2],
@@ -829,50 +825,48 @@ static void init_track_for_stabilization(StabContext *ctx,
                                          const float average_scale_step)
 {
   float pos[2], angle, len;
-  TrackStabilizationBase *local_data = access_stabilization_baseline_data(ctx, track);
-  MovieTrackingMarker *marker = BKE_tracking_marker_get_exact(track, reference_frame);
+  TrackStabilizationBase &local_data = *access_stabilization_baseline_data(ctx, &track);
+  MovieTrackingMarker &marker = *BKE_tracking_marker_get_exact(track, reference_frame);
   /* Logic for initialization order ensures there *is* a marker on that
    * very frame.
    */
-  BLI_assert(marker != nullptr);
-  BLI_assert(local_data != nullptr);
 
   /* Per track baseline value for translation. */
-  sub_v2_v2v2(local_data->stabilization_offset_base, average_translation, marker->pos);
+  sub_v2_v2v2(local_data.stabilization_offset_base, average_translation, marker.pos);
 
   /* Per track baseline value for rotation. */
-  sub_v2_v2v2(pos, marker->pos, pivot);
+  sub_v2_v2v2(pos, marker.pos, pivot);
 
   pos[0] *= aspect;
   angle = average_angle - atan2f(pos[1], pos[0]);
-  angle_to_mat2(local_data->stabilization_rotation_base, angle);
+  angle_to_mat2(local_data.stabilization_rotation_base, angle);
 
   /* Per track baseline value for zoom. */
   len = len_v2(pos) + SCALE_ERROR_LIMIT_BIAS;
-  local_data->stabilization_scale_base = expf(average_scale_step) / len;
+  local_data.stabilization_scale_base = expf(average_scale_step) / len;
 
-  local_data->is_init_for_stabilization = true;
+  local_data.is_init_for_stabilization = true;
 }
 
-static void init_all_tracks(StabContext *ctx, float aspect)
+static void init_all_tracks(StabContext &ctx, float aspect)
 {
   size_t track_len = 0;
-  MovieClip *clip = ctx->clip;
-  MovieTracking *tracking = ctx->tracking;
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(tracking);
+  MovieClip *clip = ctx.clip;
+  const MovieTracking &tracking = *ctx.tracking;
+  MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(tracking);
   TrackInitOrder *order;
 
   /* Attempt to start initialization at anchor_frame.
    * By definition, offset contribution is zero there.
    */
-  int reference_frame = tracking->stabilization.anchor_frame;
+  int reference_frame = tracking.stabilization.anchor_frame;
   float average_angle = 0, average_scale_step = 0;
   float average_translation[2], average_pos[2], pivot[2];
   zero_v2(average_translation);
   zero_v2(pivot);
 
   /* Initialize private working data. */
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_camera_object.tracks) {
     TrackStabilizationBase *local_data = access_stabilization_baseline_data(ctx, &track);
     if (!local_data) {
       local_data = MEM_new_zeroed<TrackStabilizationBase>(
@@ -880,7 +874,7 @@ static void init_all_tracks(StabContext *ctx, float aspect)
       attach_stabilization_baseline_data(ctx, &track, local_data);
     }
     BLI_assert(local_data != nullptr);
-    local_data->track_weight_curve = retrieve_track_weight_animation(clip, &track);
+    local_data->track_weight_curve = retrieve_track_weight_animation(*clip, &track);
     local_data->is_init_for_stabilization = false;
 
     track_len++;
@@ -904,7 +898,7 @@ static void init_all_tracks(StabContext *ctx, float aspect)
   setup_pivot(average_pos, pivot);
 
   for (int i = 0; i < track_len; i++) {
-    MovieTrackingTrack *track = order[i].data;
+    MovieTrackingTrack &track = *order[i].data;
     if (reference_frame != order[i].reference_frame) {
       reference_frame = order[i].reference_frame;
       average_track_contributions(ctx,
@@ -912,8 +906,8 @@ static void init_all_tracks(StabContext *ctx, float aspect)
                                   aspect,
                                   average_translation,
                                   pivot,
-                                  &average_angle,
-                                  &average_scale_step);
+                                  average_angle,
+                                  average_scale_step);
     }
     init_track_for_stabilization(ctx,
                                  track,
@@ -941,21 +935,21 @@ cleanup:
  *
  * NOTE: when returning `false`, output parameters are reset to neutral values.
  */
-static bool stabilization_determine_offset_for_frame(StabContext *ctx,
+static bool stabilization_determine_offset_for_frame(StabContext &ctx,
                                                      int framenr,
                                                      float aspect,
                                                      float r_translation[2],
                                                      float r_pivot[2],
-                                                     float *r_angle,
-                                                     float *r_scale_step)
+                                                     float &r_angle,
+                                                     float &r_scale_step)
 {
   bool success = false;
 
   /* Early output if stabilization is disabled. */
-  if ((ctx->stab->flag & TRACKING_2D_STABILIZATION) == 0) {
+  if ((ctx.stab->flag & TRACKING_2D_STABILIZATION) == 0) {
     zero_v2(r_translation);
-    *r_scale_step = 0.0f;
-    *r_angle = 0.0f;
+    r_scale_step = 0.0f;
+    r_angle = 0.0f;
     return false;
   }
 
@@ -968,8 +962,8 @@ static bool stabilization_determine_offset_for_frame(StabContext *ctx,
      */
     int next_lower = MINAFRAME;
     int next_higher = MAXFRAME;
-    use_values_from_fcurves(ctx, true);
-    find_next_working_frames(ctx, framenr, &next_lower, &next_higher);
+    use_values_from_fcurves(&ctx, true);
+    find_next_working_frames(ctx, framenr, next_lower, next_higher);
     if (next_lower >= MINFRAME && next_higher < MAXFRAME) {
       success = interpolate_averaged_track_contributions(ctx,
                                                          framenr,
@@ -993,7 +987,7 @@ static bool stabilization_determine_offset_for_frame(StabContext *ctx,
       success = average_track_contributions(
           ctx, next_lower, aspect, r_translation, r_pivot, r_angle, r_scale_step);
     }
-    use_values_from_fcurves(ctx, false);
+    use_values_from_fcurves(&ctx, false);
   }
   return success;
 }
@@ -1009,7 +1003,7 @@ static bool stabilization_determine_offset_for_frame(StabContext *ctx,
  *               _compensate_ the determined frame movement.
  *               Otherwise, the effective target movement is returned.
  */
-static void stabilization_calculate_data(StabContext *ctx,
+static void stabilization_calculate_data(const StabContext &ctx,
                                          int framenr,
                                          int size,
                                          float aspect,
@@ -1017,21 +1011,21 @@ static void stabilization_calculate_data(StabContext *ctx,
                                          float scale_step,
                                          float r_translation[2],
                                          float r_pivot[2],
-                                         float *r_scale,
-                                         float *r_angle)
+                                         float &r_scale,
+                                         float &r_angle)
 {
   float target_pos[2], target_scale;
   float scaleinf = get_animated_scaleinf(ctx, framenr);
 
-  if (ctx->stab->flag & TRACKING_STABILIZE_SCALE) {
-    *r_scale = expf(scale_step * scaleinf); /* Averaged in log scale */
+  if (ctx.stab->flag & TRACKING_STABILIZE_SCALE) {
+    r_scale = expf(scale_step * scaleinf); /* Averaged in log scale */
   }
   else {
-    *r_scale = 1.0f;
+    r_scale = 1.0f;
   }
 
   mul_v2_fl(r_translation, get_animated_locinf(ctx, framenr));
-  *r_angle *= get_animated_rotinf(ctx, framenr);
+  r_angle *= get_animated_rotinf(ctx, framenr);
 
   /* Compensate for a target frame position.
    * This allows to follow tracking / panning shots in a semi manual fashion,
@@ -1039,10 +1033,10 @@ static void stabilization_calculate_data(StabContext *ctx,
    */
   get_animated_target_pos(ctx, framenr, target_pos);
   sub_v2_v2(r_translation, target_pos);
-  *r_angle -= get_animated_target_rot(ctx, framenr);
+  r_angle -= get_animated_target_rot(ctx, framenr);
   target_scale = get_animated_target_scale(ctx, framenr);
   if (target_scale != 0.0f) {
-    *r_scale /= target_scale;
+    r_scale /= target_scale;
     /* target_scale is an expected/intended reference zoom value */
   }
 
@@ -1057,9 +1051,9 @@ static void stabilization_calculate_data(StabContext *ctx,
    */
   if (do_compensate) {
     mul_v2_fl(r_translation, -1.0f);
-    *r_angle *= -1.0f;
-    if (*r_scale != 0.0f) {
-      *r_scale = 1.0f / *r_scale;
+    r_angle *= -1.0f;
+    if (r_scale != 0.0f) {
+      r_scale = 1.0f / r_scale;
     }
   }
 }
@@ -1112,20 +1106,21 @@ static void stabilization_data_to_mat4(float pixel_aspect,
  *
  * NOTE: all tracks need to be initialized before calling this function.
  */
-static float calculate_autoscale_factor(StabContext *ctx, int size, float aspect)
+static float calculate_autoscale_factor(StabContext &ctx, int size, float aspect)
 {
-  MovieTrackingStabilization *stab = ctx->stab;
-  MovieTrackingObject *tracking_camera_object = BKE_tracking_object_get_camera(ctx->tracking);
-  float pixel_aspect = ctx->tracking->camera.pixel_aspect;
+  const MovieTrackingStabilization &stab = *ctx.stab;
+  const MovieTrackingObject &tracking_camera_object = *BKE_tracking_object_get_camera(
+      *ctx.tracking);
+  float pixel_aspect = ctx.tracking->camera.pixel_aspect;
   int height = size, width = aspect * size;
 
   int sfra = INT_MAX, efra = INT_MIN;
   float scale = 1.0f, scale_step = 0.0f;
 
   /* Calculate maximal frame range of tracks where stabilization is active. */
-  for (MovieTrackingTrack &track : tracking_camera_object->tracks) {
+  for (const MovieTrackingTrack &track : tracking_camera_object.tracks) {
     if ((track.flag & TRACK_USE_2D_STAB) ||
-        ((stab->flag & TRACKING_STABILIZE_ROTATION) && (track.flag & TRACK_USE_2D_STAB_ROT)))
+        ((stab.flag & TRACKING_STABILIZE_ROTATION) && (track.flag & TRACK_USE_2D_STAB_ROT)))
     {
       int first_frame = track.markers[0].framenr;
       int last_frame = track.markers[track.markersnr - 1].framenr;
@@ -1134,7 +1129,7 @@ static float calculate_autoscale_factor(StabContext *ctx, int size, float aspect
     }
   }
 
-  use_values_from_fcurves(ctx, true);
+  use_values_from_fcurves(&ctx, true);
   for (int cfra = sfra; cfra <= efra; cfra++) {
     float translation[2], pivot[2], angle, tmp_scale;
     float mat[4][4];
@@ -1143,17 +1138,9 @@ static float calculate_autoscale_factor(StabContext *ctx, int size, float aspect
     const bool do_compensate = true;
     /* Calculate stabilization parameters for the current frame. */
     stabilization_determine_offset_for_frame(
-        ctx, cfra, aspect, translation, pivot, &angle, &scale_step);
-    stabilization_calculate_data(ctx,
-                                 cfra,
-                                 size,
-                                 aspect,
-                                 do_compensate,
-                                 scale_step,
-                                 translation,
-                                 pivot,
-                                 &tmp_scale,
-                                 &angle);
+        ctx, cfra, aspect, translation, pivot, angle, scale_step);
+    stabilization_calculate_data(
+        ctx, cfra, size, aspect, do_compensate, scale_step, translation, pivot, tmp_scale, angle);
     /* Compose transformation matrix. */
     /* NOTE: Here we operate in NON-COMPENSATED coordinates, meaning we have
      * to construct transformation matrix using proper pivot point.
@@ -1221,10 +1208,10 @@ static float calculate_autoscale_factor(StabContext *ctx, int size, float aspect
       }
     }
   }
-  if (stab->maxscale > 0.0f) {
-    scale = min_ff(scale, stab->maxscale);
+  if (stab.maxscale > 0.0f) {
+    scale = min_ff(scale, stab.maxscale);
   }
-  use_values_from_fcurves(ctx, false);
+  use_values_from_fcurves(&ctx, false);
 
   return scale;
 }
@@ -1237,56 +1224,55 @@ static float calculate_autoscale_factor(StabContext *ctx, int size, float aspect
  *       turns out to be tricky, hard to maintain and generally not worth the
  *       effort. Thus we'll re-initialize on every frame.
  */
-static StabContext *init_stabilizer(MovieClip *clip, int size, float aspect)
+static StabContext &init_stabilizer(MovieClip &clip, int size, float aspect)
 {
-  StabContext *ctx = init_stabilization_working_context(clip);
-  BLI_assert(ctx != nullptr);
+  StabContext &ctx = init_stabilization_working_context(clip);
   init_all_tracks(ctx, aspect);
-  if (ctx->stab->flag & TRACKING_AUTOSCALE) {
-    ctx->stab->scale = 1.0;
-    ctx->stab->scale = calculate_autoscale_factor(ctx, size, aspect);
+  if (ctx.stab->flag & TRACKING_AUTOSCALE) {
+    ctx.stab->scale = 1.0;
+    ctx.stab->scale = calculate_autoscale_factor(ctx, size, aspect);
   }
   /* By default, just use values for the global current frame. */
-  use_values_from_fcurves(ctx, false);
+  use_values_from_fcurves(&ctx, false);
   return ctx;
 }
 
 /* === public interface functions === */
 
-void BKE_tracking_stabilization_data_get(MovieClip *clip,
+void BKE_tracking_stabilization_data_get(MovieClip &clip,
                                          int framenr,
                                          int width,
                                          int height,
                                          float translation[2],
-                                         float *scale,
-                                         float *angle)
+                                         float &scale,
+                                         float &angle)
 {
   StabContext *ctx = nullptr;
-  MovieTracking *tracking = &clip->tracking;
-  bool enabled = (tracking->stabilization.flag & TRACKING_2D_STABILIZATION);
+  const MovieTracking &tracking = clip.tracking;
+  bool enabled = (tracking.stabilization.flag & TRACKING_2D_STABILIZATION);
   /* Might become a parameter of a stabilization compositor node. */
   bool do_compensate = true;
   float scale_step = 0.0f;
-  float pixel_aspect = tracking->camera.pixel_aspect;
+  float pixel_aspect = tracking.camera.pixel_aspect;
   float aspect = float(width) * pixel_aspect / height;
   int size = height;
   float pivot[2];
 
   if (enabled) {
-    ctx = init_stabilizer(clip, size, aspect);
+    ctx = &init_stabilizer(clip, size, aspect);
   }
 
   if (enabled && stabilization_determine_offset_for_frame(
-                     ctx, framenr, aspect, translation, pivot, angle, &scale_step))
+                     *ctx, framenr, aspect, translation, pivot, angle, scale_step))
   {
     stabilization_calculate_data(
-        ctx, framenr, size, aspect, do_compensate, scale_step, translation, pivot, scale, angle);
-    compensate_rotation_center(size, aspect, *angle, *scale, pivot, translation);
+        *ctx, framenr, size, aspect, do_compensate, scale_step, translation, pivot, scale, angle);
+    compensate_rotation_center(size, aspect, angle, scale, pivot, translation);
   }
   else {
     zero_v2(translation);
-    *scale = 1.0f;
-    *angle = 0.0f;
+    scale = 1.0f;
+    angle = 0.0f;
   }
   discard_stabilization_working_context(ctx);
 }
@@ -1300,28 +1286,28 @@ struct TrackingStabilizeFrameInterpolationData {
 
 static void tracking_stabilize_frame_interpolation_cb(void *__restrict userdata,
                                                       const int y,
-                                                      const TaskParallelTLS *__restrict /*tls*/)
+                                                      const TaskParallelTLS & /*tls*/)
 {
-  TrackingStabilizeFrameInterpolationData *data =
-      static_cast<TrackingStabilizeFrameInterpolationData *>(userdata);
-  ImBuf *ibuf = data->ibuf;
-  ImBuf *tmpibuf = data->tmpibuf;
-  float (*mat)[4] = data->mat;
+  TrackingStabilizeFrameInterpolationData &data =
+      *static_cast<TrackingStabilizeFrameInterpolationData *>(userdata);
+  const ImBuf &ibuf = *data.ibuf;
+  ImBuf *tmpibuf = data.tmpibuf;
+  float (*mat)[4] = data.mat;
 
   float vec[3] = {0.0f, float(y), 0.0f};
   float rvec[3];
 
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     /* Float image. */
     float4 *dst = reinterpret_cast<float4 *>(tmpibuf->float_data_for_write()) + y * tmpibuf->x;
-    if (data->tracking_filter == TRACKING_FILTER_BILINEAR) {
+    if (data.tracking_filter == TRACKING_FILTER_BILINEAR) {
       for (int x = 0; x < tmpibuf->x; x++, dst++) {
         vec[0] = float(x);
         mul_v3_m4v3(rvec, mat, vec);
         *dst = imbuf::interpolate_bilinear_border_fl(ibuf, rvec[0], rvec[1]);
       }
     }
-    else if (data->tracking_filter == TRACKING_FILTER_BICUBIC) {
+    else if (data.tracking_filter == TRACKING_FILTER_BICUBIC) {
       for (int x = 0; x < tmpibuf->x; x++, dst++) {
         vec[0] = float(x);
         mul_v3_m4v3(rvec, mat, vec);
@@ -1337,17 +1323,17 @@ static void tracking_stabilize_frame_interpolation_cb(void *__restrict userdata,
       }
     }
   }
-  else if (ibuf->byte_data()) {
+  else if (ibuf.byte_data()) {
     /* Byte image. */
     uchar4 *dst = reinterpret_cast<uchar4 *>(tmpibuf->byte_data_for_write()) + y * tmpibuf->x;
-    if (data->tracking_filter == TRACKING_FILTER_BILINEAR) {
+    if (data.tracking_filter == TRACKING_FILTER_BILINEAR) {
       for (int x = 0; x < tmpibuf->x; x++, dst++) {
         vec[0] = float(x);
         mul_v3_m4v3(rvec, mat, vec);
         *dst = imbuf::interpolate_bilinear_border_byte(ibuf, rvec[0], rvec[1]);
       }
     }
-    else if (data->tracking_filter == TRACKING_FILTER_BICUBIC) {
+    else if (data.tracking_filter == TRACKING_FILTER_BICUBIC) {
       for (int x = 0; x < tmpibuf->x; x++, dst++) {
         vec[0] = float(x);
         mul_v3_m4v3(rvec, mat, vec);
@@ -1366,14 +1352,14 @@ static void tracking_stabilize_frame_interpolation_cb(void *__restrict userdata,
 }
 
 ImBuf *BKE_tracking_stabilize_frame(
-    MovieClip *clip, int framenr, ImBuf *ibuf, float translation[2], float *scale, float *angle)
+    MovieClip &clip, int framenr, ImBuf &ibuf, float translation[2], float *scale, float *angle)
 {
   float tloc[2], tscale, tangle;
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingStabilization *stab = &tracking->stabilization;
+  const MovieTracking &tracking = clip.tracking;
+  const MovieTrackingStabilization &stab = tracking.stabilization;
   ImBuf *tmpibuf;
-  int width = ibuf->x, height = ibuf->y;
-  float pixel_aspect = tracking->camera.pixel_aspect;
+  int width = ibuf.x, height = ibuf.y;
+  float pixel_aspect = tracking.camera.pixel_aspect;
   float mat[4][4];
 
   if (translation) {
@@ -1385,7 +1371,7 @@ ImBuf *BKE_tracking_stabilize_frame(
   }
 
   /* Perform early output if no stabilization is used. */
-  if ((stab->flag & TRACKING_2D_STABILIZATION) == 0) {
+  if ((stab.flag & TRACKING_2D_STABILIZATION) == 0) {
     if (translation) {
       zero_v2(translation);
     }
@@ -1398,26 +1384,25 @@ ImBuf *BKE_tracking_stabilize_frame(
       *angle = 0.0f;
     }
 
-    return ibuf;
+    return &ibuf;
   }
 
   /* Allocate frame for stabilization result, copy alpha mode and color-space. */
   ImBufFlags ibuf_flags = ImBufFlags::Zero;
-  if (ibuf->byte_data()) {
+  if (ibuf.byte_data()) {
     ibuf_flags |= ImBufFlags::ByteData;
   }
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     ibuf_flags |= ImBufFlags::FloatData;
   }
 
-  tmpibuf = IMB_allocImBuf(ibuf->x, ibuf->y, ibuf_flags);
-  tmpibuf->color_mode = ibuf->color_mode;
-  IMB_colormanagement_copy_settings(ibuf, tmpibuf);
+  tmpibuf = IMB_allocImBuf(ibuf.x, ibuf.y, ibuf_flags);
+  tmpibuf->color_mode = ibuf.color_mode;
+  IMB_colormanagement_copy_settings(ibuf, *tmpibuf);
 
   /* Calculate stabilization matrix. */
-  BKE_tracking_stabilization_data_get(clip, framenr, width, height, tloc, &tscale, &tangle);
-  BKE_tracking_stabilization_data_to_mat4(
-      ibuf->x, ibuf->y, pixel_aspect, tloc, tscale, tangle, mat);
+  BKE_tracking_stabilization_data_get(clip, framenr, width, height, tloc, tscale, tangle);
+  BKE_tracking_stabilization_data_to_mat4(ibuf.x, ibuf.y, pixel_aspect, tloc, tscale, tangle, mat);
 
   /* The following code visits each nominal target grid position
    * and picks interpolated data "backwards" from source.
@@ -1425,16 +1410,16 @@ ImBuf *BKE_tracking_stabilize_frame(
   invert_m4(mat);
 
   TrackingStabilizeFrameInterpolationData data = {};
-  data.ibuf = ibuf;
+  data.ibuf = &ibuf;
   data.tmpibuf = tmpibuf;
   data.mat = mat;
-  data.tracking_filter = TrackingStabilizationFilter(tracking->stabilization.filter);
+  data.tracking_filter = TrackingStabilizationFilter(tracking.stabilization.filter);
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = (tmpibuf->y > 128);
   BLI_task_parallel_range(
-      0, tmpibuf->y, &data, tracking_stabilize_frame_interpolation_cb, &settings);
+      0, tmpibuf->y, &data, tracking_stabilize_frame_interpolation_cb, settings);
 
   if (translation) {
     copy_v2_v2(translation, tloc);
@@ -1454,7 +1439,7 @@ ImBuf *BKE_tracking_stabilize_frame(
 void BKE_tracking_stabilization_data_to_mat4(int buffer_width,
                                              int buffer_height,
                                              float pixel_aspect,
-                                             float translation[2],
+                                             const float translation[2],
                                              float scale,
                                              float angle,
                                              float r_mat[4][4])

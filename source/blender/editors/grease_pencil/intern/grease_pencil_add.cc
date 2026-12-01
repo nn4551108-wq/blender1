@@ -1080,14 +1080,14 @@ static constexpr std::array<int, 16> monkey_line_offsets({
 static int add_material_from_template(Main &bmain, Object &ob, const ColorTemplate &pct)
 {
   int index;
-  Material *ma = BKE_grease_pencil_object_material_ensure_by_name(
-      &bmain, &ob, DATA_(pct.name), &index);
+  Material &ma = *BKE_grease_pencil_object_material_ensure_by_name(
+      &bmain, ob, DATA_(pct.name), index);
 
-  copy_v4_v4(ma->gp_style->stroke_rgba, pct.line);
-  srgb_to_linearrgb_v4(ma->gp_style->stroke_rgba, ma->gp_style->stroke_rgba);
+  copy_v4_v4(ma.gp_style->stroke_rgba, pct.line);
+  srgb_to_linearrgb_v4(ma.gp_style->stroke_rgba, ma.gp_style->stroke_rgba);
 
-  copy_v4_v4(ma->gp_style->fill_rgba, pct.fill);
-  srgb_to_linearrgb_v4(ma->gp_style->fill_rgba, ma->gp_style->fill_rgba);
+  copy_v4_v4(ma.gp_style->fill_rgba, pct.fill);
+  srgb_to_linearrgb_v4(ma.gp_style->fill_rgba, ma.gp_style->fill_rgba);
 
   return index;
 }
@@ -1161,7 +1161,7 @@ void create_blank(Main &bmain, Object &object, const int frame_number)
   object.actcol = material_index + 1;
 
   Layer &new_layer = grease_pencil.add_layer(DATA_("Layer"));
-  grease_pencil.set_active_layer(&new_layer);
+  grease_pencil.set_active_layer(new_layer);
   grease_pencil.insert_frame(new_layer, frame_number);
 }
 
@@ -1180,7 +1180,7 @@ void create_stroke(Main &bmain, Object &object, const float4x4 &matrix, const in
 
   Layer &layer_color = grease_pencil.add_layer(DATA_("Color"));
   Layer &layer_lines = grease_pencil.add_layer(DATA_("Lines"));
-  grease_pencil.set_active_layer(&layer_lines);
+  grease_pencil.set_active_layer(layer_lines);
 
   /* NOTE: We assume that this keyframe insertion can't fail. */
   Drawing &drawing_lines = *grease_pencil.insert_frame(layer_lines, frame_number);
@@ -1267,7 +1267,7 @@ void create_suzanne(Main &bmain, Object &object, const float4x4 &matrix, const i
 
   Layer &layer_fills = grease_pencil.add_layer(DATA_("Fills"));
   Layer &layer_lines = grease_pencil.add_layer(DATA_("Lines"));
-  grease_pencil.set_active_layer(&layer_lines);
+  grease_pencil.set_active_layer(layer_lines);
 
   Drawing &drawing_lines = *grease_pencil.insert_frame(layer_lines, frame_number);
   Drawing &drawing_fills = *grease_pencil.insert_frame(layer_fills, frame_number);

@@ -55,40 +55,40 @@ class ObjectRef;
 /** \name Expose via BKE callbacks
  * \{ */
 
-void DRW_curve_batch_cache_dirty_tag(Curve *cu, int mode);
-void DRW_curve_batch_cache_validate(Curve *cu);
-void DRW_curve_batch_cache_free(Curve *cu);
+void DRW_curve_batch_cache_dirty_tag(Curve &cu, int mode);
+void DRW_curve_batch_cache_validate(Curve &cu);
+void DRW_curve_batch_cache_free(Curve &cu);
 
-void DRW_mesh_batch_cache_dirty_tag(Mesh *mesh, eMeshBatchDirtyMode mode);
+void DRW_mesh_batch_cache_dirty_tag(Mesh &mesh, eMeshBatchDirtyMode mode);
 void DRW_mesh_batch_cache_validate(Mesh &mesh);
-void DRW_mesh_batch_cache_free(draw::MeshBatchCache *batch_cache);
+void DRW_mesh_batch_cache_free(draw::MeshBatchCache &batch_cache);
 
-void DRW_lattice_batch_cache_dirty_tag(Lattice *lt, int mode);
-void DRW_lattice_batch_cache_validate(Lattice *lt);
-void DRW_lattice_batch_cache_free(Lattice *lt);
+void DRW_lattice_batch_cache_dirty_tag(Lattice &lt, int mode);
+void DRW_lattice_batch_cache_validate(Lattice &lt);
+void DRW_lattice_batch_cache_free(Lattice &lt);
 
-void DRW_particle_batch_cache_dirty_tag(ParticleSystem *psys, int mode);
-void DRW_particle_batch_cache_free(ParticleSystem *psys);
+void DRW_particle_batch_cache_dirty_tag(ParticleSystem &psys, int mode);
+void DRW_particle_batch_cache_free(ParticleSystem &psys);
 
-void DRW_curves_batch_cache_dirty_tag(Curves *curves, int mode);
-void DRW_curves_batch_cache_validate(Curves *curves);
+void DRW_curves_batch_cache_dirty_tag(Curves &curves, int mode);
+void DRW_curves_batch_cache_validate(Curves &curves);
 void DRW_curves_batch_cache_free(Curves *curves);
 
-void DRW_pointcloud_batch_cache_dirty_tag(PointCloud *pointcloud, int mode);
-void DRW_pointcloud_batch_cache_validate(PointCloud *pointcloud);
-void DRW_pointcloud_batch_cache_free(PointCloud *pointcloud);
+void DRW_pointcloud_batch_cache_dirty_tag(PointCloud &pointcloud, int mode);
+void DRW_pointcloud_batch_cache_validate(PointCloud &pointcloud);
+void DRW_pointcloud_batch_cache_free(PointCloud &pointcloud);
 
-void DRW_gsplat_batch_cache_dirty_tag(PointCloud *pointcloud, int mode);
-void DRW_gsplat_batch_cache_validate(PointCloud *pointcloud);
-void DRW_gsplat_batch_cache_free(PointCloud *pointcloud);
+void DRW_gsplat_batch_cache_dirty_tag(PointCloud &pointcloud, int mode);
+void DRW_gsplat_batch_cache_validate(PointCloud &pointcloud);
+void DRW_gsplat_batch_cache_free(PointCloud &pointcloud);
 
-void DRW_volume_batch_cache_dirty_tag(Volume *volume, int mode);
-void DRW_volume_batch_cache_validate(Volume *volume);
-void DRW_volume_batch_cache_free(Volume *volume);
+void DRW_volume_batch_cache_dirty_tag(Volume &volume, int mode);
+void DRW_volume_batch_cache_validate(Volume &volume);
+void DRW_volume_batch_cache_free(Volume &volume);
 
-void DRW_grease_pencil_batch_cache_dirty_tag(GreasePencil *grease_pencil, int mode);
-void DRW_grease_pencil_batch_cache_validate(GreasePencil *grease_pencil);
-void DRW_grease_pencil_batch_cache_free(GreasePencil *grease_pencil);
+void DRW_grease_pencil_batch_cache_dirty_tag(GreasePencil &grease_pencil, int mode);
+void DRW_grease_pencil_batch_cache_validate(GreasePencil &grease_pencil);
+void DRW_grease_pencil_batch_cache_free(GreasePencil &grease_pencil);
 
 /** \} */
 
@@ -96,16 +96,16 @@ void DRW_grease_pencil_batch_cache_free(GreasePencil *grease_pencil);
 /** \name Garbage Collection
  * \{ */
 
-void DRW_batch_cache_free_old(Object *ob, int ctime);
+void DRW_batch_cache_free_old(const Object &ob, int ctime);
 
 /**
  * Thread safety need to be assured by caller. Don't call this during drawing.
  * \note For now this only free the shading batches / VBO if any cd layers is not needed anymore.
  */
-void DRW_mesh_batch_cache_free_old(Mesh *mesh, int ctime);
-void DRW_curves_batch_cache_free_old(Curves *curves, int ctime);
-void DRW_pointcloud_batch_cache_free_old(PointCloud *pointcloud, int ctime);
-void DRW_gsplat_batch_cache_free_old(PointCloud *pointcloud, int ctime);
+void DRW_mesh_batch_cache_free_old(Mesh &mesh, int ctime);
+void DRW_curves_batch_cache_free_old(Curves &curves, int ctime);
+void DRW_pointcloud_batch_cache_free_old(PointCloud &pointcloud, int ctime);
+void DRW_gsplat_batch_cache_free_old(PointCloud &pointcloud, int ctime);
 
 /** \} */
 
@@ -113,7 +113,7 @@ void DRW_gsplat_batch_cache_free_old(PointCloud *pointcloud, int ctime);
 /** \name Generic
  * \{ */
 
-void DRW_vertbuf_create_wiredata(gpu::VertBuf *vbo, int vert_len);
+void DRW_vertbuf_create_wiredata(gpu::VertBuf &vbo, int vert_len);
 
 /** \} */
 
@@ -121,13 +121,13 @@ void DRW_vertbuf_create_wiredata(gpu::VertBuf *vbo, int vert_len);
 /** \name Curve
  * \{ */
 
-void DRW_curve_batch_cache_create_requested(Object *ob, const Scene *scene);
+void DRW_curve_batch_cache_create_requested(Object &ob, const Scene *scene);
 
-Batch *DRW_curve_batch_cache_get_wire_edge(Curve *cu);
-Batch *DRW_curve_batch_cache_get_wire_edge_viewer_attribute(Curve *cu);
-Batch *DRW_curve_batch_cache_get_normal_edge(Curve *cu);
-Batch *DRW_curve_batch_cache_get_edit_edges(Curve *cu);
-Batch *DRW_curve_batch_cache_get_edit_verts(Curve *cu);
+Batch *DRW_curve_batch_cache_get_wire_edge(Curve &cu);
+Batch *DRW_curve_batch_cache_get_wire_edge_viewer_attribute(Curve &cu);
+Batch *DRW_curve_batch_cache_get_normal_edge(Curve &cu);
+Batch *DRW_curve_batch_cache_get_edit_edges(Curve &cu);
+Batch *DRW_curve_batch_cache_get_edit_verts(Curve &cu);
 
 /** \} */
 
@@ -135,9 +135,9 @@ Batch *DRW_curve_batch_cache_get_edit_verts(Curve *cu);
 /** \name Lattice
  * \{ */
 
-Batch *DRW_lattice_batch_cache_get_all_edges(Lattice *lt, bool use_weight, int actdef);
-Batch *DRW_lattice_batch_cache_get_all_verts(Lattice *lt);
-Batch *DRW_lattice_batch_cache_get_edit_verts(Lattice *lt);
+Batch *DRW_lattice_batch_cache_get_all_edges(Lattice &lt, bool use_weight, int actdef);
+Batch *DRW_lattice_batch_cache_get_all_verts(Lattice &lt);
+Batch *DRW_lattice_batch_cache_get_edit_verts(Lattice &lt);
 
 /** \} */
 
@@ -151,17 +151,17 @@ Batch *DRW_lattice_batch_cache_get_edit_verts(Lattice *lt);
  * \return A pointer to location where the texture will be
  * stored, which will be filled by #DRW_shgroup_curves_create_sub.
  */
-gpu::VertBufPtr &DRW_curves_texture_for_evaluated_attribute(Curves *curves,
+gpu::VertBufPtr &DRW_curves_texture_for_evaluated_attribute(Curves &curves,
                                                             StringRef name,
                                                             bool &r_is_point_domain,
                                                             bool &r_valid_attribute);
 
-Batch *DRW_curves_batch_cache_get_edit_points(Curves *curves);
-Batch *DRW_curves_batch_cache_get_sculpt_curves_cage(Curves *curves);
-Batch *DRW_curves_batch_cache_get_edit_curves_handles(Curves *curves);
-Batch *DRW_curves_batch_cache_get_edit_curves_lines(Curves *curves);
+Batch *DRW_curves_batch_cache_get_edit_points(Curves &curves);
+Batch *DRW_curves_batch_cache_get_sculpt_curves_cage(Curves &curves);
+Batch *DRW_curves_batch_cache_get_edit_curves_handles(Curves &curves);
+Batch *DRW_curves_batch_cache_get_edit_curves_lines(Curves &curves);
 
-void DRW_curves_batch_cache_create_requested(Object *ob);
+void DRW_curves_batch_cache_create_requested(Object &ob);
 
 /** \} */
 
@@ -169,13 +169,13 @@ void DRW_curves_batch_cache_create_requested(Object *ob);
 /** \name PointCloud
  * \{ */
 
-gpu::VertBuf *DRW_pointcloud_position_and_radius_buffer_get(Object *ob);
+gpu::VertBuf *DRW_pointcloud_position_and_radius_buffer_get(const Object &ob);
 
-gpu::VertBuf **DRW_pointcloud_evaluated_attribute(PointCloud *pointcloud, StringRef name);
-Batch *DRW_pointcloud_batch_cache_get_dots(Object *ob);
-Batch *DRW_pointcloud_batch_cache_get_edit_dots(Object *ob);
+gpu::VertBuf **DRW_pointcloud_evaluated_attribute(PointCloud &pointcloud, StringRef name);
+Batch *DRW_pointcloud_batch_cache_get_dots(const Object &ob);
+Batch *DRW_pointcloud_batch_cache_get_edit_dots(const Object &ob);
 
-void DRW_pointcloud_batch_cache_create_requested(Object *ob);
+void DRW_pointcloud_batch_cache_create_requested(const Object &ob);
 
 /** \} */
 
@@ -183,11 +183,11 @@ void DRW_pointcloud_batch_cache_create_requested(Object *ob);
 /** \name GSplat
  * \{ */
 
-gpu::VertBuf **DRW_gsplat_evaluated_attribute(PointCloud *pointcloud, StringRef name);
-Batch *DRW_gsplat_batch_cache_get_dots(Object *ob);
-Batch *DRW_gsplat_batch_cache_get_edit_dots(Object *ob);
+gpu::VertBuf **DRW_gsplat_evaluated_attribute(PointCloud &pointcloud, StringRef name);
+Batch *DRW_gsplat_batch_cache_get_dots(const Object &ob);
+Batch *DRW_gsplat_batch_cache_get_edit_dots(const Object &ob);
 
-void DRW_gsplat_batch_cache_create_requested(Object *ob);
+void DRW_gsplat_batch_cache_create_requested(const Object &ob);
 
 /** \} */
 
@@ -195,8 +195,8 @@ void DRW_gsplat_batch_cache_create_requested(Object *ob);
 /** \name Volume
  * \{ */
 
-Batch *DRW_volume_batch_cache_get_wireframes_face(Volume *volume);
-Batch *DRW_volume_batch_cache_get_selection_surface(Volume *volume);
+Batch *DRW_volume_batch_cache_get_wireframes_face(Volume &volume);
+Batch *DRW_volume_batch_cache_get_selection_surface(Volume &volume);
 
 /** \} */
 
@@ -207,7 +207,7 @@ Batch *DRW_volume_batch_cache_get_selection_surface(Volume *volume);
 /**
  * Can be called for any surface type. Batch *mesh is the final mesh.
  */
-void DRW_mesh_batch_cache_create_requested(TaskGraph &task_graph,
+void DRW_mesh_batch_cache_create_requested(const TaskGraph &task_graph,
                                            Object &ob,
                                            Mesh &mesh,
                                            const Scene &scene,
@@ -222,14 +222,14 @@ Batch *DRW_mesh_batch_cache_get_edge_detection(Mesh &mesh, bool *r_is_manifold);
 Batch *DRW_mesh_batch_cache_get_surface(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_paint_overlay_surface(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_paint_overlay_edges(Mesh &mesh);
-Span<Batch *> DRW_mesh_batch_cache_get_surface_shaded(Object &object,
+Span<Batch *> DRW_mesh_batch_cache_get_surface_shaded(const Object &object,
                                                       Mesh &mesh,
                                                       Span<const GPUMaterial *> materials);
 
-Span<Batch *> DRW_mesh_batch_cache_get_surface_texpaint(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_surface_texpaint_single(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_surface_vertpaint(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_surface_sculpt(Object &object, Mesh &mesh);
+Span<Batch *> DRW_mesh_batch_cache_get_surface_texpaint(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_surface_texpaint_single(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_surface_vertpaint(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_surface_sculpt(const Object &object, Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_surface_weights(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_sculpt_overlays(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_surface_viewer_attribute(Mesh &mesh);
@@ -282,16 +282,16 @@ Batch *DRW_mesh_batch_cache_get_wireframes_face(Mesh &mesh);
  * The `cache->tot_area` and `cache->tot_uv_area` update are calculation are
  * only valid after calling `DRW_mesh_batch_cache_create_requested`.
  */
-Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_area(Object &object,
+Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_area(const Object &object,
                                                           Mesh &mesh,
                                                           float **tot_area,
                                                           float **tot_uv_area);
-Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_angle(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_edituv_faces(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_edituv_wireframe(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_edituv_edges(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_edituv_verts(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_edituv_facedots(Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_faces_stretch_angle(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_faces(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_wireframe(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_edges(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_verts(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_edituv_facedots(const Object &object, Mesh &mesh);
 
 /** \} */
 
@@ -299,9 +299,9 @@ Batch *DRW_mesh_batch_cache_get_edituv_facedots(Object &object, Mesh &mesh);
 /** \name For Image UV Editor
  * \{ */
 
-Batch *DRW_mesh_batch_cache_get_uv_faces(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_all_uv_wireframe(Object &object, Mesh &mesh);
-Batch *DRW_mesh_batch_cache_get_uv_wireframe(Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_uv_faces(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_all_uv_wireframe(const Object &object, Mesh &mesh);
+Batch *DRW_mesh_batch_cache_get_uv_wireframe(const Object &object, Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_edit_mesh_analysis(Mesh &mesh);
 
 /** \} */
@@ -343,18 +343,18 @@ enum {
 /** \name Particles
  * \{ */
 
-Batch *DRW_particles_batch_cache_get_hair(Object *object, ParticleSystem *psys, ModifierData *md);
-Batch *DRW_particles_batch_cache_get_dots(Object *object, ParticleSystem *psys);
+Batch *DRW_particles_batch_cache_get_hair(Object &object, ParticleSystem &psys, ModifierData *md);
+Batch *DRW_particles_batch_cache_get_dots(Object &object, ParticleSystem &psys);
 Batch *DRW_particles_batch_cache_get_edit_strands(Object *object,
-                                                  ParticleSystem *psys,
-                                                  PTCacheEdit *edit,
+                                                  ParticleSystem &psys,
+                                                  PTCacheEdit &edit,
                                                   bool use_weight);
 Batch *DRW_particles_batch_cache_get_edit_inner_points(Object *object,
-                                                       ParticleSystem *psys,
-                                                       PTCacheEdit *edit);
+                                                       ParticleSystem &psys,
+                                                       PTCacheEdit &edit);
 Batch *DRW_particles_batch_cache_get_edit_tip_points(Object *object,
-                                                     ParticleSystem *psys,
-                                                     PTCacheEdit *edit);
+                                                     ParticleSystem &psys,
+                                                     PTCacheEdit &edit);
 
 /** \} */
 

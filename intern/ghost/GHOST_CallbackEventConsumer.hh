@@ -17,7 +17,7 @@
  * \param event: The event received.
  * \param user_data: The callback's user data, supplied to #GHOST_CreateSystem.
  */
-using GHOST_EventCallbackProcPtr = bool (*)(const GHOST_IEvent *event,
+using GHOST_EventCallbackProcPtr = bool (*)(const GHOST_IEvent &event,
                                             GHOST_TUserDataPtr user_data);
 
 /**

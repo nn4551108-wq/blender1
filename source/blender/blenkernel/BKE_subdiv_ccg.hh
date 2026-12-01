@@ -36,19 +36,19 @@ struct Subdiv;
 
 /** Functor which evaluates mask value at a given (u, v) of given ptex face. */
 struct SubdivCCGMaskEvaluator {
-  float (*eval_mask)(SubdivCCGMaskEvaluator *mask_evaluator,
+  float (*eval_mask)(SubdivCCGMaskEvaluator &mask_evaluator,
                      int ptex_face_index,
                      float u,
                      float v);
 
   /** Free the data, not the evaluator itself. */
-  void (*free)(SubdivCCGMaskEvaluator *mask_evaluator);
+  void (*free)(SubdivCCGMaskEvaluator &mask_evaluator);
 
   void *user_data;
 };
 
 /** Return true if mesh has mask and evaluator can be used. */
-bool BKE_subdiv_ccg_mask_init_from_paint(SubdivCCGMaskEvaluator *mask_evaluator, const Mesh *mesh);
+bool BKE_subdiv_ccg_mask_init_from_paint(SubdivCCGMaskEvaluator &mask_evaluator, const Mesh &mesh);
 
 /** \} */
 

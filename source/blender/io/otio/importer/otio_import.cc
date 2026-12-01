@@ -127,7 +127,7 @@ static std::optional<StripType> strip_type_from_identifier(const std::string *id
   int type;
   if (!identifier ||
       !RNA_property_enum_value(
-          nullptr, &ptr, RNA_struct_find_property(&ptr, "type"), identifier->c_str(), &type))
+          nullptr, &ptr, RNA_struct_find_property(&ptr, "type"), identifier->c_str(), type))
   {
     return std::nullopt;
   }
@@ -165,21 +165,21 @@ static void place_strip(StripImportContext &ctx,
                         SerializableObjectWithMetadata &object)
 {
   strip->handles_set(ctx.scene, start, start + duration);
-  if (auto *item = dynamic_cast<Item *>(&object); item && !item->enabled()) {
+  if (const auto *item = dynamic_cast<Item *>(&object); item && !item->enabled()) {
     strip->flag |= SEQ_MUTE;
   }
   seq::transform_shuffle_vertical(&seqbase, {strip}, ctx.scene);
   ctx.strip_metadata.append({strip, &object});
 }
 
-static Strip *add_image_strip(StripImportContext &ctx,
+static Strip &add_image_strip(StripImportContext &ctx,
                               ListBaseT<Strip> &seqbase,
                               seq::LoadData &load_data,
                               const std::string &dirpath,
                               const Span<std::string> filenames)
 {
   load_data.image.count = filenames.size();
-  Strip *strip = seq::add_image_strip(ctx.bmain, ctx.scene, &seqbase, &load_data);
+  Strip &strip = seq::add_image_strip(ctx.bmain, *ctx.scene, &seqbase, load_data);
   seq::add_image_set_directory(strip, dirpath.c_str());
   for (const int i : filenames.index_range()) {
     seq::add_image_load_file(ctx.scene, strip, i, filenames[i].c_str());
@@ -208,32 +208,32 @@ static Strip *clip_to_strip(StripImportContext &ctx,
   const int media_start = to_frames(ctx, media_time);
 
   seq::LoadData load_data;
-  seq::add_load_data_init(&load_data, clip.name().c_str(), nullptr, start - media_start, channel);
+  seq::add_load_data_init(load_data, clip.name().c_str(), nullptr, start - media_start, channel);
   load_data.allow_invalid_file = true;
   if (const std::optional<eSeqImageFitMethod> fit_method = resolve_fit_method(clip)) {
     load_data.fit_method = *fit_method;
   }
 
-  if (auto *external = dynamic_cast<ExternalReference *>(reference)) {
+  if (const auto *external = dynamic_cast<ExternalReference *>(reference)) {
     const std::string filepath = url_to_filepath(external->target_url());
     STRNCPY(load_data.path, filepath.c_str());
     if (is_audio) {
-      Strip *strip = seq::add_sound_strip(ctx.bmain, ctx.scene, &seqbase, &load_data);
+      Strip *strip = seq::add_sound_strip(ctx.bmain, ctx.scene, &seqbase, load_data);
       if (strip) {
         strip->sound_offset = media_start / ctx.fps - media_time.to_seconds();
       }
       return strip;
     }
     if (!BLI_path_extension_check_array(filepath.c_str(), imb_ext_image)) {
-      return seq::add_movie_strip(ctx.bmain, ctx.scene, &seqbase, &load_data);
+      return seq::add_movie_strip(ctx.bmain, *ctx.scene, &seqbase, load_data);
     }
     char dirpath[FILE_MAX], filename[FILE_MAXFILE];
     BLI_path_split_dir_file(filepath.c_str(), dirpath, filename);
     load_data.start_frame = start;
-    return add_image_strip(ctx, seqbase, load_data, dirpath, {filename});
+    return &add_image_strip(ctx, seqbase, load_data, dirpath, {filename});
   }
 
-  if (auto *sequence = dynamic_cast<ImageSequenceReference *>(reference)) {
+  if (const auto *sequence = dynamic_cast<ImageSequenceReference *>(reference)) {
     Vector<std::string> filenames;
     for (const int i : IndexRange(sequence->number_of_images_in_sequence())) {
       char filename[FILE_MAX];
@@ -244,12 +244,12 @@ static Strip *clip_to_strip(StripImportContext &ctx,
                                sequence->start_frame() + i * sequence->frame_step());
       filenames.append(filename);
     }
-    return add_image_strip(
+    return &add_image_strip(
         ctx, seqbase, load_data, url_to_filepath(sequence->target_url_base()), filenames);
   }
 
   std::optional<StripType> type;
-  if (auto *generator = dynamic_cast<GeneratorReference *>(reference)) {
+  if (const auto *generator = dynamic_cast<GeneratorReference *>(reference)) {
     const std::string kind = generator->generator_kind();
     type = strip_type_from_identifier(&kind);
     if (!type) {
@@ -270,7 +270,7 @@ static Strip *clip_to_strip(StripImportContext &ctx,
     load_data.start_frame = start;
     load_data.effect.type = *type;
     load_data.effect.length = duration;
-    return seq::add_effect_strip(ctx.scene, &seqbase, &load_data);
+    return &seq::add_effect_strip(*ctx.scene, &seqbase, load_data);
   }
 
   if (strip_type_from_identifier(strip_metadata_string(clip, "type")) == STRIP_TYPE_SCENE) {
@@ -279,7 +279,7 @@ static Strip *clip_to_strip(StripImportContext &ctx,
                                        ctx.bmain, ID_SCE, scene_name->c_str())) :
                                    nullptr;
     if (load_data.scene) {
-      return seq::add_scene_strip(ctx.scene, &seqbase, &load_data);
+      return &seq::add_scene_strip(*ctx.scene, &seqbase, load_data);
     }
   }
 
@@ -308,7 +308,7 @@ static void add_strip_effects(StripImportContext &ctx,
     if (!type || seq::effect_type_get_min_num_inputs(*type) != 1) {
       continue;
     }
-    auto *time_warp = dynamic_cast<LinearTimeWarp *>(effect.value);
+    const auto *time_warp = dynamic_cast<LinearTimeWarp *>(effect.value);
     if (time_warp && time_warp->time_scalar() < 0.0) {
       input.flag |= SEQ_REVERSE_FRAMES;
       if (time_warp->time_scalar() == -1.0) {
@@ -318,19 +318,19 @@ static void add_strip_effects(StripImportContext &ctx,
 
     seq::LoadData load_data;
     seq::add_load_data_init(
-        &load_data, effect->name().c_str(), nullptr, input.left_handle(), input.channel + 1);
+        load_data, effect->name().c_str(), nullptr, input.left_handle(), input.channel + 1);
     load_data.effect.type = *type;
     load_data.effect.input1 = &input;
-    Strip *strip = seq::add_effect_strip(ctx.scene, &seqbase, &load_data);
-    SET_FLAG_FROM_TEST(strip->flag, !effect->enabled(), SEQ_MUTE);
+    Strip &strip = seq::add_effect_strip(*ctx.scene, &seqbase, load_data);
+    SET_FLAG_FROM_TEST(strip.flag, !effect->enabled(), SEQ_MUTE);
 
     if (time_warp) {
-      SpeedControlVars *speed = static_cast<SpeedControlVars *>(strip->effectdata);
-      speed->speed_control_type = SEQ_SPEED_MULTIPLY;
-      speed->speed_fader = std::abs(time_warp->time_scalar());
+      SpeedControlVars &speed = *static_cast<SpeedControlVars *>(strip.effectdata);
+      speed.speed_control_type = SEQ_SPEED_MULTIPLY;
+      speed.speed_fader = std::abs(time_warp->time_scalar());
     }
     place_strip(ctx,
-                strip,
+                &strip,
                 seqbase,
                 input.left_handle(),
                 input.right_handle(ctx.scene) - input.left_handle(),
@@ -339,9 +339,9 @@ static void add_strip_effects(StripImportContext &ctx,
 }
 
 static void import_stack(StripImportContext &ctx,
-                         Stack &stack,
+                         const Stack &stack,
                          ListBaseT<Strip> &seqbase,
-                         ListBaseT<SeqTimelineChannel> &channels,
+                         const ListBaseT<SeqTimelineChannel> &channels,
                          int origin);
 
 static Strip *import_item(StripImportContext &ctx,
@@ -356,10 +356,10 @@ static Strip *import_item(StripImportContext &ctx,
   if (auto *clip = dynamic_cast<Clip *>(&item)) {
     strip = clip_to_strip(ctx, *clip, seqbase, channel, start, duration, is_audio);
   }
-  else if (auto *stack = dynamic_cast<Stack *>(&item)) {
+  else if (const auto *stack = dynamic_cast<Stack *>(&item)) {
     seq::LoadData load_data;
-    seq::add_load_data_init(&load_data, stack->name().c_str(), nullptr, start, channel);
-    strip = seq::add_meta_strip(ctx.scene, &seqbase, &load_data);
+    seq::add_load_data_init(load_data, stack->name().c_str(), nullptr, start, channel);
+    strip = &seq::add_meta_strip(*ctx.scene, &seqbase, load_data);
     import_stack(ctx,
                  *stack,
                  strip->seqbase,
@@ -382,13 +382,13 @@ static void add_transition(StripImportContext &ctx,
                            Strip &from,
                            Strip &to)
 {
-  from.right_handle_set(ctx.scene,
+  from.right_handle_set(*ctx.scene,
                         from.right_handle(ctx.scene) - to_frames(ctx, transition.in_offset()));
-  to.left_handle_set(ctx.scene, to.left_handle() + to_frames(ctx, transition.out_offset()));
+  to.left_handle_set(*ctx.scene, to.left_handle() + to_frames(ctx, transition.out_offset()));
 
   seq::LoadData load_data;
   seq::add_load_data_init(
-      &load_data, transition.name().c_str(), nullptr, from.right_handle(ctx.scene), from.channel);
+      load_data, transition.name().c_str(), nullptr, from.right_handle(ctx.scene), from.channel);
   std::optional<StripType> type = strip_type_from_identifier(
       strip_metadata_string(transition, "type"));
   if (!type) {
@@ -397,13 +397,13 @@ static void add_transition(StripImportContext &ctx,
   load_data.effect.type = type.value_or(STRIP_TYPE_CROSS);
   load_data.effect.input1 = &from;
   load_data.effect.input2 = &to;
-  Strip *strip = seq::add_effect_strip(ctx.scene, &seqbase, &load_data);
-  SET_FLAG_FROM_TEST(strip->flag, !transition.enabled(), SEQ_MUTE);
-  ctx.strip_metadata.append({strip, &transition});
+  Strip &strip = seq::add_effect_strip(*ctx.scene, &seqbase, load_data);
+  SET_FLAG_FROM_TEST(strip.flag, !transition.enabled(), SEQ_MUTE);
+  ctx.strip_metadata.append({&strip, &transition});
 }
 
 static void import_track(StripImportContext &ctx,
-                         Track &track,
+                         const Track &track,
                          ListBaseT<Strip> &seqbase,
                          const int channel,
                          const int origin)
@@ -434,9 +434,9 @@ static void import_track(StripImportContext &ctx,
 }
 
 static void import_stack(StripImportContext &ctx,
-                         Stack &stack,
+                         const Stack &stack,
                          ListBaseT<Strip> &seqbase,
-                         ListBaseT<SeqTimelineChannel> &channels,
+                         const ListBaseT<SeqTimelineChannel> &channels,
                          const int origin)
 {
   int channel = 0;
@@ -468,11 +468,11 @@ static void add_pending_effects(StripImportContext &ctx)
 
     seq::LoadData load_data;
     seq::add_load_data_init(
-        &load_data, pending.clip->name().c_str(), nullptr, pending.start, pending.channel);
+        load_data, pending.clip->name().c_str(), nullptr, pending.start, pending.channel);
     load_data.effect.type = pending.type;
-    load_data.effect.input1 = input1 ? seq::lookup_strip_by_name(editing, input1->c_str()) :
+    load_data.effect.input1 = input1 ? seq::lookup_strip_by_name(*editing, input1->c_str()) :
                                        nullptr;
-    load_data.effect.input2 = input2 ? seq::lookup_strip_by_name(editing, input2->c_str()) :
+    load_data.effect.input2 = input2 ? seq::lookup_strip_by_name(*editing, input2->c_str()) :
                                        nullptr;
     if (!load_data.effect.input1 || !load_data.effect.input2) {
       BKE_reportf(ctx.params.reports,
@@ -481,18 +481,18 @@ static void add_pending_effects(StripImportContext &ctx)
                   pending.clip->name().c_str());
       continue;
     }
-    Strip *strip = seq::add_effect_strip(ctx.scene, pending.seqbase, &load_data);
+    Strip *strip = &seq::add_effect_strip(*ctx.scene, pending.seqbase, load_data);
     place_strip(ctx, strip, *pending.seqbase, pending.start, pending.duration, *pending.clip);
   }
 }
 
-static void import_markers(StripImportContext &ctx, Stack &stack, const int origin)
+static void import_markers(StripImportContext &ctx, const Stack &stack, const int origin)
 {
   for (const SerializableObject::Retainer<Marker> &otio_marker : stack.markers()) {
-    TimeMarker *marker = MEM_new<TimeMarker>(__func__);
-    marker->frame = origin + to_frames(ctx, otio_marker->marked_range().start_time());
-    STRNCPY(marker->name, otio_marker->name().c_str());
-    BLI_addtail(&ctx.scene->markers, marker);
+    TimeMarker &marker = *MEM_new<TimeMarker>(__func__);
+    marker.frame = origin + to_frames(ctx, otio_marker->marked_range().start_time());
+    STRNCPY(marker.name, otio_marker->name().c_str());
+    BLI_addtail(&ctx.scene->markers, &marker);
   }
 }
 
@@ -544,22 +544,22 @@ SerializableObject *read_otio_file_with_workarounds(
   return SerializableObject::from_json_string(json.str(), error_status);
 }
 
-static Scene *import_scene(bContext *C, const std::string &name)
+static Scene &import_scene(const bContext *C, const std::string &name)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  if (!scene || (scene->ed && !BLI_listbase_is_empty(&scene->ed->seqbase))) {
-    scene = BKE_scene_add(CTX_data_main(C), name.empty() ? DATA_("OTIO Import") : name.c_str());
+  if (!scene || (scene->ed && !BLI_listbase_is_empty(scene->ed->seqbase))) {
+    scene = &BKE_scene_add(CTX_data_main(C), name.empty() ? DATA_("OTIO Import") : name.c_str());
   }
   seq::editing_ensure(scene);
-  return scene;
+  return *scene;
 }
 
-Scene *importer_main(bContext *C, const OTIOImportParams &params)
+Scene *importer_main(const bContext *C, const OTIOImportParams &params)
 {
   opentimelineio::OPENTIMELINEIO_VERSION_NS::ErrorStatus error_status;
   SerializableObject::Retainer<SerializableObject> object(
       read_otio_file_with_workarounds(params.filepath, &error_status));
-  auto *timeline = dynamic_cast<Timeline *>(object.value);
+  const auto *timeline = dynamic_cast<Timeline *>(object.value);
   if (!timeline) {
     CLOG_ERROR(&LOG,
                "Failed to read OTIO file '%s': %s",
@@ -570,7 +570,7 @@ Scene *importer_main(bContext *C, const OTIOImportParams &params)
   }
 
   Main *bmain = CTX_data_main(C);
-  Scene *scene = import_scene(C, timeline->name());
+  Scene *scene = &import_scene(C, timeline->name());
 
   const std::optional<RationalTime> global_start = timeline->global_start_time();
   if (global_start) {

@@ -21,8 +21,8 @@ namespace blender {
 
 /* prototypes */
 struct Stereo3DData;
-static void imb_stereo3d_write_doit(Stereo3DData *s3d_data, const Stereo3dFormat *s3d);
-static void imb_stereo3d_read_doit(Stereo3DData *s3d_data, const Stereo3dFormat *s3d);
+static void imb_stereo3d_write_doit(const Stereo3DData &s3d_data, const Stereo3dFormat &s3d);
+static void imb_stereo3d_read_doit(const Stereo3DData &s3d_data, const Stereo3dFormat &s3d);
 
 struct Stereo3DData {
   struct {
@@ -39,12 +39,12 @@ struct Stereo3DData {
 /** \name Local Functions
  * \{ */
 
-static void imb_stereo3d_write_anaglyph(const Stereo3DData *s3d, enum eStereo3dAnaglyphType mode)
+static void imb_stereo3d_write_anaglyph(const Stereo3DData &s3d, enum eStereo3dAnaglyphType mode)
 {
   int x, y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
@@ -61,10 +61,10 @@ static void imb_stereo3d_write_anaglyph(const Stereo3DData *s3d, enum eStereo3dA
   g = anaglyph_encoding[mode][1];
   b = anaglyph_encoding[mode][2];
 
-  if (s3d->is_float) {
-    float *rect_left = s3d->rectf.left;
-    float *rect_right = s3d->rectf.right;
-    float *rect_to = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    float *rect_left = s3d.rectf.left;
+    float *rect_right = s3d.rectf.right;
+    float *rect_to = s3d.rectf.stereo;
 
     if (channels == 3) {
       for (y = 0; y < height; y++) {
@@ -99,9 +99,9 @@ static void imb_stereo3d_write_anaglyph(const Stereo3DData *s3d, enum eStereo3dA
     }
   }
   else {
-    uchar *rect_left = s3d->rect.left;
-    uchar *rect_right = s3d->rect.right;
-    uchar *rect_to = s3d->rect.stereo;
+    uchar *rect_left = s3d.rect.left;
+    uchar *rect_right = s3d.rect.right;
+    uchar *rect_to = s3d.rect.stereo;
 
     if (channels == 3) {
       for (y = 0; y < height; y++) {
@@ -137,22 +137,22 @@ static void imb_stereo3d_write_anaglyph(const Stereo3DData *s3d, enum eStereo3dA
   }
 }
 
-static void imb_stereo3d_write_interlace(const Stereo3DData *s3d,
+static void imb_stereo3d_write_interlace(const Stereo3DData &s3d,
                                          enum eStereo3dInterlaceType mode,
                                          const bool swap)
 {
   int x, y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
 
-  if (s3d->is_float) {
-    const float *rect_left = s3d->rectf.left;
-    const float *rect_right = s3d->rectf.right;
-    float *rect_to = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    const float *rect_left = s3d.rectf.left;
+    const float *rect_right = s3d.rectf.right;
+    float *rect_to = s3d.rectf.stereo;
 
     switch (mode) {
       case S3D_INTERLACE_ROW: {
@@ -273,9 +273,9 @@ static void imb_stereo3d_write_interlace(const Stereo3DData *s3d,
     }
   }
   else {
-    const uchar *rect_left = s3d->rect.left;
-    const uchar *rect_right = s3d->rect.right;
-    uchar *rect_to = s3d->rect.stereo;
+    const uchar *rect_left = s3d.rect.left;
+    const uchar *rect_right = s3d.rect.right;
+    uchar *rect_to = s3d.rect.stereo;
 
     switch (mode) {
       case S3D_INTERLACE_ROW: {
@@ -395,12 +395,12 @@ static void imb_stereo3d_write_interlace(const Stereo3DData *s3d,
 }
 
 /* stereo3d output (s3d->rectf.stereo) is always unsqueezed */
-static void imb_stereo3d_write_sidebyside(const Stereo3DData *s3d, const bool crosseyed)
+static void imb_stereo3d_write_sidebyside(const Stereo3DData &s3d, const bool crosseyed)
 {
   int y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width * 2;
@@ -408,10 +408,10 @@ static void imb_stereo3d_write_sidebyside(const Stereo3DData *s3d, const bool cr
   const int l = int(crosseyed);
   const int r = !l;
 
-  if (s3d->is_float) {
-    const float *rect_left = s3d->rectf.left;
-    const float *rect_right = s3d->rectf.right;
-    float *rect_to = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    const float *rect_left = s3d.rectf.left;
+    const float *rect_right = s3d.rectf.right;
+    float *rect_to = s3d.rectf.stereo;
 
     for (y = 0; y < height; y++) {
       float *to = rect_to + stride_to * y * channels;
@@ -425,9 +425,9 @@ static void imb_stereo3d_write_sidebyside(const Stereo3DData *s3d, const bool cr
     }
   }
   else {
-    const uchar *rect_left = s3d->rect.left;
-    const uchar *rect_right = s3d->rect.right;
-    uchar *rect_to = s3d->rect.stereo;
+    const uchar *rect_left = s3d.rect.left;
+    const uchar *rect_right = s3d.rect.right;
+    uchar *rect_to = s3d.rect.stereo;
 
     for (y = 0; y < height; y++) {
       uchar *to = rect_to + stride_to * y * channels;
@@ -443,20 +443,20 @@ static void imb_stereo3d_write_sidebyside(const Stereo3DData *s3d, const bool cr
 }
 
 /* stereo3d output (s3d->rectf.stereo) is always unsqueezed */
-static void imb_stereo3d_write_topbottom(const Stereo3DData *s3d)
+static void imb_stereo3d_write_topbottom(const Stereo3DData &s3d)
 {
   int y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
 
-  if (s3d->is_float) {
-    const float *rect_left = s3d->rectf.left;
-    const float *rect_right = s3d->rectf.right;
-    float *rect_to = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    const float *rect_left = s3d.rectf.left;
+    const float *rect_right = s3d.rectf.right;
+    float *rect_to = s3d.rectf.stereo;
 
     for (y = 0; y < height; y++) {
       float *to = rect_to + stride_to * y * channels;
@@ -471,9 +471,9 @@ static void imb_stereo3d_write_topbottom(const Stereo3DData *s3d)
     }
   }
   else {
-    const uchar *rect_left = s3d->rect.left;
-    const uchar *rect_right = s3d->rect.right;
-    uchar *rect_to = s3d->rect.stereo;
+    const uchar *rect_left = s3d.rect.left;
+    const uchar *rect_right = s3d.rect.right;
+    uchar *rect_to = s3d.rect.stereo;
 
     for (y = 0; y < height; y++) {
       uchar *to = rect_to + stride_to * y * channels;
@@ -499,25 +499,25 @@ void IMB_stereo3d_write_dimensions(const char mode,
                                    const bool is_squeezed,
                                    const size_t width,
                                    const size_t height,
-                                   size_t *r_width,
-                                   size_t *r_height)
+                                   size_t &r_width,
+                                   size_t &r_height)
 {
   switch (mode) {
     case S3D_DISPLAY_SIDEBYSIDE: {
-      *r_width = is_squeezed ? width : width * 2;
-      *r_height = height;
+      r_width = is_squeezed ? width : width * 2;
+      r_height = height;
       break;
     }
     case S3D_DISPLAY_TOPBOTTOM: {
-      *r_width = width;
-      *r_height = is_squeezed ? height : height * 2;
+      r_width = width;
+      r_height = is_squeezed ? height : height * 2;
       break;
     }
     case S3D_DISPLAY_ANAGLYPH:
     case S3D_DISPLAY_INTERLACE:
     default: {
-      *r_width = width;
-      *r_height = height;
+      r_width = width;
+      r_height = height;
       break;
     }
   }
@@ -527,25 +527,25 @@ void IMB_stereo3d_read_dimensions(const char mode,
                                   const bool is_squeezed,
                                   const size_t width,
                                   const size_t height,
-                                  size_t *r_width,
-                                  size_t *r_height)
+                                  size_t &r_width,
+                                  size_t &r_height)
 {
   switch (mode) {
     case S3D_DISPLAY_SIDEBYSIDE: {
-      *r_width = is_squeezed ? width / 2 : width;
-      *r_height = height;
+      r_width = is_squeezed ? width / 2 : width;
+      r_height = height;
       break;
     }
     case S3D_DISPLAY_TOPBOTTOM: {
-      *r_width = width;
-      *r_height = is_squeezed ? height / 2 : height;
+      r_width = width;
+      r_height = is_squeezed ? height / 2 : height;
       break;
     }
     case S3D_DISPLAY_ANAGLYPH:
     case S3D_DISPLAY_INTERLACE:
     default: {
-      *r_width = width;
-      *r_height = height;
+      r_width = width;
+      r_height = height;
       break;
     }
   }
@@ -558,15 +558,15 @@ void IMB_stereo3d_read_dimensions(const char mode,
  * \{ */
 
 static void imb_stereo3d_squeeze_ImBuf(ImBuf *ibuf,
-                                       const Stereo3dFormat *s3d,
+                                       const Stereo3dFormat &s3d,
                                        const size_t x,
                                        const size_t y)
 {
-  if (ELEM(s3d->display_mode, S3D_DISPLAY_SIDEBYSIDE, S3D_DISPLAY_TOPBOTTOM) == false) {
+  if (ELEM(s3d.display_mode, S3D_DISPLAY_SIDEBYSIDE, S3D_DISPLAY_TOPBOTTOM) == false) {
     return;
   }
 
-  if ((s3d->flag & S3D_SQUEEZED_FRAME) == 0) {
+  if ((s3d.flag & S3D_SQUEEZED_FRAME) == 0) {
     return;
   }
 
@@ -574,15 +574,15 @@ static void imb_stereo3d_squeeze_ImBuf(ImBuf *ibuf,
 }
 
 static void imb_stereo3d_unsqueeze_ImBuf(ImBuf *ibuf,
-                                         const Stereo3dFormat *s3d,
+                                         const Stereo3dFormat &s3d,
                                          const size_t x,
                                          const size_t y)
 {
-  if (ELEM(s3d->display_mode, S3D_DISPLAY_SIDEBYSIDE, S3D_DISPLAY_TOPBOTTOM) == false) {
+  if (ELEM(s3d.display_mode, S3D_DISPLAY_SIDEBYSIDE, S3D_DISPLAY_TOPBOTTOM) == false) {
     return;
   }
 
-  if ((s3d->flag & S3D_SQUEEZED_FRAME) == 0) {
+  if ((s3d.flag & S3D_SQUEEZED_FRAME) == 0) {
     return;
   }
 
@@ -595,7 +595,7 @@ static void imb_stereo3d_unsqueeze_ImBuf(ImBuf *ibuf,
 /** \name Preparing To Call The Write Functions
  * \{ */
 
-static void imb_stereo3d_data_init(Stereo3DData *s3d_data,
+static void imb_stereo3d_data_init(Stereo3DData &s3d_data,
                                    const bool is_float,
                                    const size_t x,
                                    const size_t y,
@@ -607,78 +607,78 @@ static void imb_stereo3d_data_init(Stereo3DData *s3d_data,
                                    float *rectf_right,
                                    float *rectf_stereo)
 {
-  s3d_data->is_float = is_float;
-  s3d_data->x = x;
-  s3d_data->y = y;
-  s3d_data->channels = channels;
-  s3d_data->rect.left = reinterpret_cast<uchar *>(rect_left);
-  s3d_data->rect.right = reinterpret_cast<uchar *>(rect_right);
-  s3d_data->rect.stereo = reinterpret_cast<uchar *>(rect_stereo);
-  s3d_data->rectf.left = rectf_left;
-  s3d_data->rectf.right = rectf_right;
-  s3d_data->rectf.stereo = rectf_stereo;
+  s3d_data.is_float = is_float;
+  s3d_data.x = x;
+  s3d_data.y = y;
+  s3d_data.channels = channels;
+  s3d_data.rect.left = reinterpret_cast<uchar *>(rect_left);
+  s3d_data.rect.right = reinterpret_cast<uchar *>(rect_right);
+  s3d_data.rect.stereo = reinterpret_cast<uchar *>(rect_stereo);
+  s3d_data.rectf.left = rectf_left;
+  s3d_data.rectf.right = rectf_right;
+  s3d_data.rectf.stereo = rectf_stereo;
 }
 
-ImBuf *IMB_stereo3d_ImBuf(const ImageFormatData *im_format, ImBuf *ibuf_left, ImBuf *ibuf_right)
+ImBuf *IMB_stereo3d_ImBuf(const ImageFormatData &im_format, ImBuf &ibuf_left, ImBuf *ibuf_right)
 {
   ImBuf *ibuf_stereo = nullptr;
   Stereo3DData s3d_data = {{nullptr}};
   size_t width, height;
-  const bool is_byte = ibuf_left->byte_data() && ibuf_right->byte_data();
-  const bool is_float = ibuf_left->float_data() && ibuf_right->float_data() &&
-                        !(is_byte && im_format->depth <= 8);
+  const bool is_byte = ibuf_left.byte_data() && ibuf_right->byte_data();
+  const bool is_float = ibuf_left.float_data() && ibuf_right->float_data() &&
+                        !(is_byte && im_format.depth <= 8);
 
   if (!(is_float || is_byte)) {
     return nullptr;
   }
 
   IMB_stereo3d_write_dimensions(
-      im_format->stereo3d_format.display_mode, false, ibuf_left->x, ibuf_left->y, &width, &height);
+      im_format.stereo3d_format.display_mode, false, ibuf_left.x, ibuf_left.y, width, height);
   ibuf_stereo = IMB_allocImBuf(width, height, ImBufFlags::Zero);
-  ibuf_stereo->color_mode = ibuf_left->color_mode;
+  ibuf_stereo->color_mode = ibuf_left.color_mode;
 
   if (is_float) {
-    IMB_alloc_float_pixels(ibuf_stereo, ibuf_left->channels);
-    ibuf_stereo->float_buffer.colorspace = ibuf_left->float_buffer.colorspace;
+    IMB_alloc_float_pixels(ibuf_stereo, ibuf_left.channels);
+    ibuf_stereo->float_buffer.colorspace = ibuf_left.float_buffer.colorspace;
   }
   else {
     IMB_alloc_byte_pixels(ibuf_stereo);
-    ibuf_stereo->byte_buffer.colorspace = ibuf_left->byte_buffer.colorspace;
+    ibuf_stereo->byte_buffer.colorspace = ibuf_left.byte_buffer.colorspace;
   }
 
-  ibuf_stereo->flags = ibuf_left->flags;
+  ibuf_stereo->flags = ibuf_left.flags;
 
-  imb_stereo3d_data_init(&s3d_data,
+  imb_stereo3d_data_init(s3d_data,
                          is_float,
-                         ibuf_left->x,
-                         ibuf_left->y,
-                         ibuf_left->channels,
-                         reinterpret_cast<int *>(ibuf_left->byte_data_for_write()),
+                         ibuf_left.x,
+                         ibuf_left.y,
+                         ibuf_left.channels,
+                         reinterpret_cast<int *>(ibuf_left.byte_data_for_write()),
                          reinterpret_cast<int *>(ibuf_right->byte_data_for_write()),
                          reinterpret_cast<int *>(ibuf_stereo->byte_data_for_write()),
-                         ibuf_left->float_data_for_write(),
+                         ibuf_left.float_data_for_write(),
                          ibuf_right->float_data_for_write(),
                          ibuf_stereo->float_data_for_write());
 
-  imb_stereo3d_write_doit(&s3d_data, &im_format->stereo3d_format);
-  imb_stereo3d_squeeze_ImBuf(ibuf_stereo, &im_format->stereo3d_format, ibuf_left->x, ibuf_left->y);
+  imb_stereo3d_write_doit(s3d_data, im_format.stereo3d_format);
+  imb_stereo3d_squeeze_ImBuf(ibuf_stereo, im_format.stereo3d_format, ibuf_left.x, ibuf_left.y);
 
   return ibuf_stereo;
 }
 
-static void imb_stereo3d_write_doit(Stereo3DData *s3d_data, const Stereo3dFormat *s3d)
+static void imb_stereo3d_write_doit(const Stereo3DData &s3d_data, const Stereo3dFormat &s3d)
 {
-  switch (s3d->display_mode) {
+  switch (s3d.display_mode) {
     case S3D_DISPLAY_ANAGLYPH:
-      imb_stereo3d_write_anaglyph(s3d_data, eStereo3dAnaglyphType(s3d->anaglyph_type));
+      imb_stereo3d_write_anaglyph(s3d_data, eStereo3dAnaglyphType(s3d.anaglyph_type));
       break;
     case S3D_DISPLAY_INTERLACE:
       imb_stereo3d_write_interlace(s3d_data,
-                                   eStereo3dInterlaceType(s3d->interlace_type),
-                                   (s3d->flag & S3D_INTERLACE_SWAP) != 0);
+                                   eStereo3dInterlaceType(s3d.interlace_type),
+                                   (s3d.flag & S3D_INTERLACE_SWAP) != 0);
       break;
     case S3D_DISPLAY_SIDEBYSIDE:
-      imb_stereo3d_write_sidebyside(s3d_data, (s3d->flag & S3D_SIDEBYSIDE_CROSSEYED) != 0);
+      imb_stereo3d_write_sidebyside(s3d_data, (s3d.flag & S3D_SIDEBYSIDE_CROSSEYED) != 0);
       break;
     case S3D_DISPLAY_TOPBOTTOM:
       imb_stereo3d_write_topbottom(s3d_data);
@@ -694,12 +694,12 @@ static void imb_stereo3d_write_doit(Stereo3DData *s3d_data, const Stereo3dFormat
 /** \name Reading Stereo ImBuf's
  * \{ */
 
-static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAnaglyphType mode)
+static void imb_stereo3d_read_anaglyph(const Stereo3DData &s3d, enum eStereo3dAnaglyphType mode)
 {
   int x, y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
@@ -716,14 +716,14 @@ static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAn
   g = anaglyph_encoding[mode][1];
   b = anaglyph_encoding[mode][2];
 
-  if (s3d->is_float) {
-    float *rect_left = s3d->rectf.left;
-    float *rect_right = s3d->rectf.right;
-    float *rect_from = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    float *rect_left = s3d.rectf.left;
+    float *rect_right = s3d.rectf.right;
+    const float *rect_from = s3d.rectf.stereo;
 
     if (channels == 3) {
       for (y = 0; y < height; y++) {
-        float *from = rect_from + stride_from * y * 3;
+        const float *from = rect_from + stride_from * y * 3;
         float *to[2] = {
             rect_left + stride_to * y * 3,
             rect_right + stride_to * y * 3,
@@ -738,7 +738,7 @@ static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAn
     }
     else if (channels == 4) {
       for (y = 0; y < height; y++) {
-        float *from = rect_from + stride_from * y * 4;
+        const float *from = rect_from + stride_from * y * 4;
         float *to[2] = {
             rect_left + stride_to * y * 4,
             rect_right + stride_to * y * 4,
@@ -754,13 +754,13 @@ static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAn
     }
   }
   else {
-    uchar *rect_left = s3d->rect.left;
-    uchar *rect_right = s3d->rect.right;
-    uchar *rect_from = s3d->rect.stereo;
+    uchar *rect_left = s3d.rect.left;
+    uchar *rect_right = s3d.rect.right;
+    const uchar *rect_from = s3d.rect.stereo;
 
     if (channels == 3) {
       for (y = 0; y < height; y++) {
-        uchar *from = rect_from + stride_from * y * 3;
+        const uchar *from = rect_from + stride_from * y * 3;
         uchar *to[2] = {
             rect_left + stride_to * y * 3,
             rect_right + stride_to * y * 3,
@@ -775,7 +775,7 @@ static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAn
     }
     else if (channels == 4) {
       for (y = 0; y < height; y++) {
-        uchar *from = rect_from + stride_from * y * 4;
+        const uchar *from = rect_from + stride_from * y * 4;
         uchar *to[2] = {
             rect_left + stride_to * y * 4,
             rect_right + stride_to * y * 4,
@@ -792,22 +792,22 @@ static void imb_stereo3d_read_anaglyph(const Stereo3DData *s3d, enum eStereo3dAn
   }
 }
 
-static void imb_stereo3d_read_interlace(const Stereo3DData *s3d,
+static void imb_stereo3d_read_interlace(const Stereo3DData &s3d,
                                         enum eStereo3dInterlaceType mode,
                                         const bool swap)
 {
   int x, y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
 
-  if (s3d->is_float) {
-    float *rect_left = s3d->rectf.left;
-    float *rect_right = s3d->rectf.right;
-    const float *rect_from = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    float *rect_left = s3d.rectf.left;
+    float *rect_right = s3d.rectf.right;
+    const float *rect_from = s3d.rectf.stereo;
 
     switch (mode) {
       case S3D_INTERLACE_ROW: {
@@ -928,9 +928,9 @@ static void imb_stereo3d_read_interlace(const Stereo3DData *s3d,
     }
   }
   else {
-    uchar *rect_left = s3d->rect.right;
-    uchar *rect_right = s3d->rect.left;
-    const uchar *rect_from = s3d->rect.stereo;
+    uchar *rect_left = s3d.rect.right;
+    uchar *rect_right = s3d.rect.left;
+    const uchar *rect_from = s3d.rect.stereo;
 
     switch (mode) {
       case S3D_INTERLACE_ROW: {
@@ -1050,12 +1050,12 @@ static void imb_stereo3d_read_interlace(const Stereo3DData *s3d,
 }
 
 /* stereo input (s3d->rectf.stereo) is always unsqueezed */
-static void imb_stereo3d_read_sidebyside(const Stereo3DData *s3d, const bool crosseyed)
+static void imb_stereo3d_read_sidebyside(const Stereo3DData &s3d, const bool crosseyed)
 {
   int y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width * 2;
   const int stride_to = width;
@@ -1063,10 +1063,10 @@ static void imb_stereo3d_read_sidebyside(const Stereo3DData *s3d, const bool cro
   const int l = int(crosseyed);
   const int r = !l;
 
-  if (s3d->is_float) {
-    float *rect_left = s3d->rectf.left;
-    float *rect_right = s3d->rectf.right;
-    const float *rect_from = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    float *rect_left = s3d.rectf.left;
+    float *rect_right = s3d.rectf.right;
+    const float *rect_from = s3d.rectf.stereo;
 
     for (y = 0; y < height; y++) {
       const float *from = rect_from + stride_from * y * channels;
@@ -1080,9 +1080,9 @@ static void imb_stereo3d_read_sidebyside(const Stereo3DData *s3d, const bool cro
     }
   }
   else {
-    uchar *rect_left = s3d->rect.left;
-    uchar *rect_right = s3d->rect.right;
-    const uchar *rect_from = s3d->rect.stereo;
+    uchar *rect_left = s3d.rect.left;
+    uchar *rect_right = s3d.rect.right;
+    const uchar *rect_from = s3d.rect.stereo;
 
     /* always RGBA input/output */
     for (y = 0; y < height; y++) {
@@ -1099,20 +1099,20 @@ static void imb_stereo3d_read_sidebyside(const Stereo3DData *s3d, const bool cro
 }
 
 /* stereo input (s3d->rectf.stereo) is always unsqueezed */
-static void imb_stereo3d_read_topbottom(const Stereo3DData *s3d)
+static void imb_stereo3d_read_topbottom(const Stereo3DData &s3d)
 {
   int y;
-  size_t width = s3d->x;
-  size_t height = s3d->y;
-  const size_t channels = s3d->channels;
+  size_t width = s3d.x;
+  size_t height = s3d.y;
+  const size_t channels = s3d.channels;
 
   const int stride_from = width;
   const int stride_to = width;
 
-  if (s3d->is_float) {
-    float *rect_left = s3d->rectf.left;
-    float *rect_right = s3d->rectf.right;
-    const float *rect_from = s3d->rectf.stereo;
+  if (s3d.is_float) {
+    float *rect_left = s3d.rectf.left;
+    float *rect_right = s3d.rectf.right;
+    const float *rect_from = s3d.rectf.stereo;
 
     for (y = 0; y < height; y++) {
       const float *from = rect_from + stride_from * y * channels;
@@ -1126,9 +1126,9 @@ static void imb_stereo3d_read_topbottom(const Stereo3DData *s3d)
     }
   }
   else {
-    uchar *rect_left = s3d->rect.left;
-    uchar *rect_right = s3d->rect.right;
-    const uchar *rect_from = s3d->rect.stereo;
+    uchar *rect_left = s3d.rect.left;
+    uchar *rect_right = s3d.rect.right;
+    const uchar *rect_from = s3d.rect.stereo;
 
     for (y = 0; y < height; y++) {
       const uchar *from = rect_from + stride_from * y * channels;
@@ -1149,85 +1149,85 @@ static void imb_stereo3d_read_topbottom(const Stereo3DData *s3d)
 /** \name Preparing To Call The Read Functions
  * \{ */
 
-void IMB_ImBufFromStereo3d(const Stereo3dFormat *s3d,
-                           ImBuf *ibuf_stereo3d,
+void IMB_ImBufFromStereo3d(const Stereo3dFormat &s3d,
+                           ImBuf &ibuf_stereo3d,
                            ImBuf **r_ibuf_left,
                            ImBuf **r_ibuf_right)
 {
   Stereo3DData s3d_data = {{nullptr}};
   ImBuf *ibuf_left, *ibuf_right;
   size_t width, height;
-  const bool is_float = (ibuf_stereo3d->float_data() != nullptr);
+  const bool is_float = (ibuf_stereo3d.float_data() != nullptr);
 
-  IMB_stereo3d_read_dimensions(s3d->display_mode,
-                               ((s3d->flag & S3D_SQUEEZED_FRAME) == 0),
-                               ibuf_stereo3d->x,
-                               ibuf_stereo3d->y,
-                               &width,
-                               &height);
+  IMB_stereo3d_read_dimensions(s3d.display_mode,
+                               ((s3d.flag & S3D_SQUEEZED_FRAME) == 0),
+                               ibuf_stereo3d.x,
+                               ibuf_stereo3d.y,
+                               width,
+                               height);
 
   ibuf_left = IMB_allocImBuf(width, height, ImBufFlags::Zero);
   ibuf_right = IMB_allocImBuf(width, height, ImBufFlags::Zero);
-  ibuf_left->color_mode = ibuf_right->color_mode = ibuf_stereo3d->color_mode;
+  ibuf_left->color_mode = ibuf_right->color_mode = ibuf_stereo3d.color_mode;
 
   if (is_float) {
-    IMB_alloc_float_pixels(ibuf_left, ibuf_stereo3d->channels);
-    IMB_alloc_float_pixels(ibuf_right, ibuf_stereo3d->channels);
-    ibuf_left->float_buffer.colorspace = ibuf_stereo3d->float_buffer.colorspace;
-    ibuf_right->float_buffer.colorspace = ibuf_stereo3d->float_buffer.colorspace;
+    IMB_alloc_float_pixels(ibuf_left, ibuf_stereo3d.channels);
+    IMB_alloc_float_pixels(ibuf_right, ibuf_stereo3d.channels);
+    ibuf_left->float_buffer.colorspace = ibuf_stereo3d.float_buffer.colorspace;
+    ibuf_right->float_buffer.colorspace = ibuf_stereo3d.float_buffer.colorspace;
   }
   else {
     IMB_alloc_byte_pixels(ibuf_left);
     IMB_alloc_byte_pixels(ibuf_right);
-    ibuf_left->byte_buffer.colorspace = ibuf_stereo3d->byte_buffer.colorspace;
-    ibuf_right->byte_buffer.colorspace = ibuf_stereo3d->byte_buffer.colorspace;
+    ibuf_left->byte_buffer.colorspace = ibuf_stereo3d.byte_buffer.colorspace;
+    ibuf_right->byte_buffer.colorspace = ibuf_stereo3d.byte_buffer.colorspace;
   }
 
-  ibuf_left->flags = ibuf_stereo3d->flags;
-  ibuf_right->flags = ibuf_stereo3d->flags;
+  ibuf_left->flags = ibuf_stereo3d.flags;
+  ibuf_right->flags = ibuf_stereo3d.flags;
 
   /* we always work with unsqueezed formats */
-  IMB_stereo3d_write_dimensions(s3d->display_mode,
-                                ((s3d->flag & S3D_SQUEEZED_FRAME) == 0),
-                                ibuf_stereo3d->x,
-                                ibuf_stereo3d->y,
-                                &width,
-                                &height);
-  imb_stereo3d_unsqueeze_ImBuf(ibuf_stereo3d, s3d, width, height);
+  IMB_stereo3d_write_dimensions(s3d.display_mode,
+                                ((s3d.flag & S3D_SQUEEZED_FRAME) == 0),
+                                ibuf_stereo3d.x,
+                                ibuf_stereo3d.y,
+                                width,
+                                height);
+  imb_stereo3d_unsqueeze_ImBuf(&ibuf_stereo3d, s3d, width, height);
 
-  imb_stereo3d_data_init(&s3d_data,
+  imb_stereo3d_data_init(s3d_data,
                          is_float,
                          ibuf_left->x,
                          ibuf_left->y,
                          ibuf_left->channels,
                          reinterpret_cast<int *>(ibuf_left->byte_data_for_write()),
                          reinterpret_cast<int *>(ibuf_right->byte_data_for_write()),
-                         reinterpret_cast<int *>(ibuf_stereo3d->byte_data_for_write()),
+                         reinterpret_cast<int *>(ibuf_stereo3d.byte_data_for_write()),
                          ibuf_left->float_data_for_write(),
                          ibuf_right->float_data_for_write(),
-                         ibuf_stereo3d->float_data_for_write());
+                         ibuf_stereo3d.float_data_for_write());
 
-  imb_stereo3d_read_doit(&s3d_data, s3d);
+  imb_stereo3d_read_doit(s3d_data, s3d);
 
-  IMB_freeImBuf(ibuf_stereo3d);
+  IMB_freeImBuf(&ibuf_stereo3d);
 
   *r_ibuf_left = ibuf_left;
   *r_ibuf_right = ibuf_right;
 }
 
-static void imb_stereo3d_read_doit(Stereo3DData *s3d_data, const Stereo3dFormat *s3d)
+static void imb_stereo3d_read_doit(const Stereo3DData &s3d_data, const Stereo3dFormat &s3d)
 {
-  switch (s3d->display_mode) {
+  switch (s3d.display_mode) {
     case S3D_DISPLAY_ANAGLYPH:
-      imb_stereo3d_read_anaglyph(s3d_data, eStereo3dAnaglyphType(s3d->anaglyph_type));
+      imb_stereo3d_read_anaglyph(s3d_data, eStereo3dAnaglyphType(s3d.anaglyph_type));
       break;
     case S3D_DISPLAY_INTERLACE:
       imb_stereo3d_read_interlace(s3d_data,
-                                  eStereo3dInterlaceType(s3d->interlace_type),
-                                  (s3d->flag & S3D_INTERLACE_SWAP) != 0);
+                                  eStereo3dInterlaceType(s3d.interlace_type),
+                                  (s3d.flag & S3D_INTERLACE_SWAP) != 0);
       break;
     case S3D_DISPLAY_SIDEBYSIDE:
-      imb_stereo3d_read_sidebyside(s3d_data, (s3d->flag & S3D_SIDEBYSIDE_CROSSEYED) != 0);
+      imb_stereo3d_read_sidebyside(s3d_data, (s3d.flag & S3D_SIDEBYSIDE_CROSSEYED) != 0);
       break;
     case S3D_DISPLAY_TOPBOTTOM:
       imb_stereo3d_read_topbottom(s3d_data);

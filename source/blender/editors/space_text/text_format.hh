@@ -46,18 +46,18 @@ enum {
 #define FMT_CONT_ALL \
   (FMT_CONT_QUOTESINGLE | FMT_CONT_QUOTEDOUBLE | FMT_CONT_TRIPLE | FMT_CONT_COMMENT_C)
 
-int flatten_string(const SpaceText *st, FlattenString *fs, const char *in);
-void flatten_string_free(FlattenString *fs);
+int flatten_string(const SpaceText *st, FlattenString &fs, const char *in);
+void flatten_string_free(const FlattenString &fs);
 /**
  * Takes a string within `fs->buf` and returns its length.
  */
-int flatten_string_strlen(FlattenString *fs, const char *str);
+int flatten_string_strlen(const FlattenString &fs, const char *str);
 
 /**
  * Ensures the format string for the given line is long enough, reallocating
  * as needed. Allocation is done here, alone, to ensure consistency.
  */
-int text_check_format_len(TextLine *line, unsigned int len);
+int text_check_format_len(TextLine &line, unsigned int len);
 /**
  * Fill the string with formatting constant,
  * advancing \a str_p and \a fmt_p
@@ -87,7 +87,7 @@ struct TextFormatType {
    *
    * See: `FMT_TYPE_*` enums below
    */
-  void (*format_line)(SpaceText *st, TextLine *line, bool do_next);
+  void (*format_line)(const SpaceText &st, TextLine &line, bool do_next);
   /** Null terminated extensions. */
   const char **ext;
 

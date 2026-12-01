@@ -9,7 +9,7 @@
 namespace blender::draw::compositor_engine {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 };
 
 }  // namespace blender::draw::compositor_engine

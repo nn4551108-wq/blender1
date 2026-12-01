@@ -24,7 +24,7 @@ struct OpenSubdiv_EvaluatorCache {
   OpenSubdiv_EvaluatorCacheImpl *impl;
 };
 
-OpenSubdiv_EvaluatorCache *openSubdiv_createEvaluatorCache(eOpenSubdivEvaluator evaluator_type);
+OpenSubdiv_EvaluatorCache &openSubdiv_createEvaluatorCache(eOpenSubdivEvaluator evaluator_type);
 
 void openSubdiv_deleteEvaluatorCache(OpenSubdiv_EvaluatorCache *evaluator_cache);
 

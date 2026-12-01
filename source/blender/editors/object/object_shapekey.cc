@@ -58,20 +58,20 @@ namespace blender::ed::object {
 /** \name Shape Key Lock Checks
  * \{ */
 
-bool shape_key_report_if_locked(const Object *obedit, ReportList *reports)
+bool shape_key_report_if_locked(const Object &obedit, ReportList *reports)
 {
-  KeyBlock *key_block;
+  const KeyBlock *key_block;
 
-  switch (obedit->type) {
+  switch (obedit.type) {
     case OB_MESH:
-      key_block = ED_mesh_get_edit_shape_key(id_cast<Mesh *>(obedit->data));
+      key_block = ED_mesh_get_edit_shape_key(*id_cast<Mesh *>(obedit.data));
       break;
     case OB_SURF:
     case OB_CURVES_LEGACY:
-      key_block = ED_curve_get_edit_shape_key(id_cast<Curve *>(obedit->data));
+      key_block = ED_curve_get_edit_shape_key(*id_cast<Curve *>(obedit.data));
       break;
     case OB_LATTICE:
-      key_block = ED_lattice_get_edit_shape_key(id_cast<Lattice *>(obedit->data));
+      key_block = ED_lattice_get_edit_shape_key(*id_cast<Lattice *>(obedit.data));
       break;
     default:
       return false;
@@ -79,7 +79,7 @@ bool shape_key_report_if_locked(const Object *obedit, ReportList *reports)
 
   if (key_block && (key_block->flag & KEYBLOCK_LOCKED_SHAPE) != 0) {
     if (reports) {
-      BKE_reportf(reports, RPT_ERROR, "The active shape key of %s is locked", obedit->id.name + 2);
+      BKE_reportf(reports, RPT_ERROR, "The active shape key of %s is locked", obedit.id.name + 2);
     }
     return true;
   }
@@ -87,13 +87,13 @@ bool shape_key_report_if_locked(const Object *obedit, ReportList *reports)
   return false;
 }
 
-bool shape_key_report_if_active_locked(Object *ob, ReportList *reports)
+bool shape_key_report_if_active_locked(Object &ob, ReportList *reports)
 {
   const KeyBlock *kb = BKE_keyblock_from_object(ob);
 
   if (kb && (kb->flag & KEYBLOCK_LOCKED_SHAPE) != 0) {
     if (reports) {
-      BKE_reportf(reports, RPT_ERROR, "The active shape key of %s is locked", ob->id.name + 2);
+      BKE_reportf(reports, RPT_ERROR, "The active shape key of %s is locked", ob.id.name + 2);
     }
     return true;
   }
@@ -140,7 +140,7 @@ bool shape_key_is_selected(const Object &object, const KeyBlock &kb, const int k
 /** \name Add Shape Key Function
  * \{ */
 
-static void object_shape_key_add(bContext *C, Object *ob, const bool from_mix)
+static void object_shape_key_add(const bContext *C, Object &ob, const bool from_mix)
 {
   Main *bmain = CTX_data_main(C);
   KeyBlock *kb = BKE_object_shapekey_insert(bmain, ob, nullptr, from_mix);
@@ -148,18 +148,18 @@ static void object_shape_key_add(bContext *C, Object *ob, const bool from_mix)
     /* Shapekeys created via this operator should get default value 1.0. */
     kb->curval = 1.0f;
 
-    Key *key = BKE_key_from_object(ob);
+    Key &key = *BKE_key_from_object(&ob);
     /* for absolute shape keys, new keys may not be added last */
-    ob->shapenr = BLI_findindex(&key->block, kb) + 1;
+    ob.shapenr = BLI_findindex(&key.block, kb) + 1;
 
     /* Explicitly deselect current selection when adding a new key, rather than
      * relying on the tree view's state. This is problematic when the same data is
      * shown in more than one view instance, see #161071. */
-    for (KeyBlock &other : key->block) {
+    for (KeyBlock &other : key.block) {
       SET_FLAG_FROM_TEST(other.flag, &other == kb, KEYBLOCK_SEL);
     }
 
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
   }
 }
 
@@ -170,30 +170,30 @@ static void object_shape_key_add(bContext *C, Object *ob, const bool from_mix)
  * \{ */
 
 void shape_key_mirror(
-    Object *ob, KeyBlock *kb, const bool use_topology, int &totmirr, int &totfail)
+    Object &ob, KeyBlock &kb, const bool use_topology, int &totmirr, int &totfail)
 {
-  char *tag_elem = MEM_new_array_zeroed<char>(kb->totelem, "shape_key_mirror");
+  char *tag_elem = MEM_new_array_zeroed<char>(kb.totelem, "shape_key_mirror");
 
-  if (ob->type == OB_MESH) {
-    Mesh *mesh = id_cast<Mesh *>(ob->data);
+  if (ob.type == OB_MESH) {
+    const Mesh &mesh = *id_cast<Mesh *>(ob.data);
     int i1, i2;
     float *fp1, *fp2;
     float tvec[3];
 
     ED_mesh_mirror_spatial_table_begin(ob, nullptr);
 
-    for (i1 = 0; i1 < mesh->verts_num; i1++) {
+    for (i1 = 0; i1 < mesh.verts_num; i1++) {
       i2 = mesh_get_x_mirror_vert(ob, nullptr, i1, use_topology);
       if (i2 == i1) {
-        fp1 = (static_cast<float *>(kb->data)) + i1 * 3;
+        fp1 = (static_cast<float *>(kb.data)) + i1 * 3;
         fp1[0] = -fp1[0];
         tag_elem[i1] = 1;
         totmirr++;
       }
       else if (i2 != -1) {
         if (tag_elem[i1] == 0 && tag_elem[i2] == 0) {
-          fp1 = (static_cast<float *>(kb->data)) + i1 * 3;
-          fp2 = (static_cast<float *>(kb->data)) + i2 * 3;
+          fp1 = (static_cast<float *>(kb.data)) + i1 * 3;
+          fp2 = (static_cast<float *>(kb.data)) + i2 * 3;
 
           copy_v3_v3(tvec, fp1);
           copy_v3_v3(fp1, fp2);
@@ -211,10 +211,10 @@ void shape_key_mirror(
       }
     }
 
-    ED_mesh_mirror_spatial_table_end(ob);
+    ED_mesh_mirror_spatial_table_end(&ob);
   }
-  else if (ob->type == OB_LATTICE) {
-    const Lattice *lt = id_cast<const Lattice *>(ob->data);
+  else if (ob.type == OB_LATTICE) {
+    const Lattice *lt = id_cast<const Lattice *>(ob.data);
     int i1, i2;
     float *fp1, *fp2;
     int u, v, w;
@@ -234,17 +234,17 @@ void shape_key_mirror(
           int u_inv = (lt->pntsu - 1) - u;
           float tvec[3];
           if (u == u_inv) {
-            i1 = BKE_lattice_index_from_uvw(lt, u, v, w);
-            fp1 = (static_cast<float *>(kb->data)) + i1 * 3;
+            i1 = BKE_lattice_index_from_uvw(*lt, u, v, w);
+            fp1 = (static_cast<float *>(kb.data)) + i1 * 3;
             fp1[0] = -fp1[0];
             totmirr++;
           }
           else {
-            i1 = BKE_lattice_index_from_uvw(lt, u, v, w);
-            i2 = BKE_lattice_index_from_uvw(lt, u_inv, v, w);
+            i1 = BKE_lattice_index_from_uvw(*lt, u, v, w);
+            i2 = BKE_lattice_index_from_uvw(*lt, u_inv, v, w);
 
-            fp1 = (static_cast<float *>(kb->data)) + i1 * 3;
-            fp2 = (static_cast<float *>(kb->data)) + i2 * 3;
+            fp1 = (static_cast<float *>(kb.data)) + i1 * 3;
+            fp2 = (static_cast<float *>(kb.data)) + i2 * 3;
 
             copy_v3_v3(tvec, fp1);
             copy_v3_v3(fp1, fp2);
@@ -262,27 +262,27 @@ void shape_key_mirror(
 }
 
 static bool object_shape_key_mirror(
-    bContext *C, Object *ob, int *r_totmirr, int *r_totfail, bool use_topology)
+    const bContext *C, Object &ob, int &r_totmirr, int &r_totfail, bool use_topology)
 {
-  Key *key;
+  const Key *key;
   int totmirr = 0, totfail = 0;
 
-  *r_totmirr = *r_totfail = 0;
+  r_totmirr = r_totfail = 0;
 
-  key = BKE_key_from_object(ob);
+  key = BKE_key_from_object(&ob);
   if (key == nullptr) {
     return false;
   }
 
-  if (KeyBlock *kb = static_cast<KeyBlock *>(BLI_findlink(&key->block, ob->shapenr - 1))) {
-    shape_key_mirror(ob, kb, use_topology, totmirr, totfail);
+  if (KeyBlock *kb = static_cast<KeyBlock *>(BLI_findlink(&key->block, ob.shapenr - 1))) {
+    shape_key_mirror(ob, *kb, use_topology, totmirr, totfail);
   }
 
-  *r_totmirr = totmirr;
-  *r_totfail = totfail;
+  r_totmirr = totmirr;
+  r_totfail = totfail;
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   return true;
 }
@@ -295,8 +295,8 @@ static bool object_shape_key_mirror(
 
 static bool shape_key_poll(bContext *C)
 {
-  Object *ob = context_object(C);
-  ID *data = (ob) ? ob->data : nullptr;
+  const Object *ob = context_object(C);
+  const ID *data = (ob) ? ob->data : nullptr;
 
   return (ob != nullptr && ID_IS_EDITABLE(ob) && !ID_IS_OVERRIDE_LIBRARY(ob) && data != nullptr &&
           ID_IS_EDITABLE(data) && !ID_IS_OVERRIDE_LIBRARY(data));
@@ -308,12 +308,12 @@ static bool shape_key_exists_poll(bContext *C)
 
   return (shape_key_poll(C) &&
           /* check a keyblock exists */
-          (BKE_keyblock_from_object(ob) != nullptr));
+          (BKE_keyblock_from_object(*ob) != nullptr));
 }
 
 static bool shape_key_mode_poll(bContext *C)
 {
-  Object *ob = context_object(C);
+  const Object *ob = context_object(C);
 
   return (shape_key_poll(C) && ob->mode != OB_MODE_EDIT);
 }
@@ -324,14 +324,14 @@ static bool shape_key_mode_exists_poll(bContext *C)
 
   return (shape_key_mode_poll(C) &&
           /* check a keyblock exists */
-          (BKE_keyblock_from_object(ob) != nullptr));
+          (BKE_keyblock_from_object(*ob) != nullptr));
 }
 
 static bool shape_key_move_poll(bContext *C)
 {
   /* Same as shape_key_mode_exists_poll above, but ensure we have at least two shapes! */
   Object *ob = context_object(C);
-  Key *key = BKE_key_from_object(ob);
+  const Key *key = BKE_key_from_object(ob);
 
   return (shape_key_mode_poll(C) && key != nullptr && key->totkey > 1);
 }
@@ -344,19 +344,19 @@ static bool shape_key_move_poll(bContext *C)
 
 static wmOperatorStatus shape_key_add_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_object(C);
+  Object &ob = *context_object(C);
   const bool from_mix = RNA_boolean_get(op->ptr, "from_mix");
 
   object_shape_key_add(C, ob, from_mix);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(CTX_data_main(C));
 
   return OPERATOR_FINISHED;
 }
 
 static std::string shape_key_add_get_description(bContext * /*C*/,
-                                                 wmOperatorType * /*ot*/,
+                                                 wmOperatorType & /*ot*/,
                                                  PointerRNA *ptr)
 {
   const bool do_from_mix = RNA_boolean_get(ptr, "from_mix");
@@ -398,13 +398,13 @@ void OBJECT_OT_shape_key_add(wmOperatorType *ot)
 
 static wmOperatorStatus shape_key_copy_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = context_object(C);
-  Key *key = BKE_key_from_object(ob);
+  Object &ob = *context_object(C);
+  Key &key = *BKE_key_from_object(&ob);
 
   /* List selected shape keys. */
   blender::Vector<KeyBlock *> to_duplicate;
-  for (auto [index, keyblock] : key->block.enumerate()) {
-    const bool is_selected = shape_key_is_selected(*ob, keyblock, index);
+  for (auto [index, keyblock] : key.block.enumerate()) {
+    const bool is_selected = shape_key_is_selected(ob, keyblock, index);
 
     /* Deselect all keys, so that only new ones are selected. */
     keyblock.flag &= ~KEYBLOCK_SEL;
@@ -420,16 +420,16 @@ static wmOperatorStatus shape_key_copy_exec(bContext *C, wmOperator * /*op*/)
 
   KeyBlock *kb_new = nullptr;
   for (KeyBlock *kb_src : to_duplicate) {
-    kb_new = BKE_keyblock_duplicate(key, kb_src);
+    kb_new = &BKE_keyblock_duplicate(key, *kb_src);
     kb_new->flag |= KEYBLOCK_SEL;
   }
 
   if (kb_new != nullptr) {
-    ob->shapenr = BLI_findindex(&key->block, kb_new) + 1;
+    ob.shapenr = BLI_findindex(&key.block, kb_new) + 1;
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(CTX_data_main(C));
   return OPERATOR_FINISHED;
 }
@@ -464,7 +464,8 @@ static wmOperatorStatus shape_key_remove_exec(bContext *C, wmOperator *op)
     }
 
     if (RNA_boolean_get(op->ptr, "apply_mix")) {
-      float *arr = BKE_key_evaluate_object_ex(ob, nullptr, nullptr, 0, std::nullopt, ob->data);
+      const float *arr = BKE_key_evaluate_object_ex(
+          *ob, nullptr, nullptr, 0, std::nullopt, ob->data);
       MEM_delete(arr);
     }
     changed = BKE_object_shapekey_free(bmain, ob);
@@ -510,7 +511,7 @@ static wmOperatorStatus shape_key_remove_exec(bContext *C, wmOperator *op)
    * extra careful here, because the deletion of the last shapekey can delete the entire Key ID,
    * making our `key` reference (from the code above) invalid. */
   if (ob->shapenr == 0) {
-    Key *key = BKE_key_from_object(ob);
+    const Key *key = BKE_key_from_object(ob);
     if (key && key->totkey > 0) {
       ob->shapenr = 1;
     }
@@ -519,7 +520,7 @@ static wmOperatorStatus shape_key_remove_exec(bContext *C, wmOperator *op)
   if (changed) {
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
     DEG_relations_tag_update(CTX_data_main(C));
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
     return OPERATOR_FINISHED;
   }
@@ -528,9 +529,9 @@ static wmOperatorStatus shape_key_remove_exec(bContext *C, wmOperator *op)
 
 static bool shape_key_remove_poll_property(const bContext * /*C*/,
                                            wmOperator *op,
-                                           const PropertyRNA *prop)
+                                           const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   const bool do_all = RNA_enum_get(op->ptr, "all");
 
   /* Only show seed for randomize action! */
@@ -541,7 +542,7 @@ static bool shape_key_remove_poll_property(const bContext * /*C*/,
 }
 
 static std::string shape_key_remove_get_description(bContext * /*C*/,
-                                                    wmOperatorType * /*ot*/,
+                                                    wmOperatorType & /*ot*/,
                                                     PointerRNA *ptr)
 {
   const bool do_apply_mix = RNA_boolean_get(ptr, "apply_mix");
@@ -602,7 +603,7 @@ static wmOperatorStatus shape_key_clear_exec(bContext *C, wmOperator * /*op*/)
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -640,7 +641,7 @@ static wmOperatorStatus shape_key_retime_exec(bContext *C, wmOperator * /*op*/)
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -668,7 +669,7 @@ void OBJECT_OT_shape_key_retime(wmOperatorType *ot)
 
 static wmOperatorStatus shape_key_mirror_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = context_object(C);
+  Object &ob = *context_object(C);
   int totmirr = 0, totfail = 0;
   bool use_topology = RNA_boolean_get(op->ptr, "use_topology");
 
@@ -676,7 +677,7 @@ static wmOperatorStatus shape_key_mirror_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (!object_shape_key_mirror(C, ob, &totmirr, &totfail, use_topology)) {
+  if (!object_shape_key_mirror(C, ob, totmirr, totfail, use_topology)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -686,7 +687,7 @@ static wmOperatorStatus shape_key_mirror_exec(bContext *C, wmOperator *op)
 }
 
 static std::string shape_key_mirror_get_description(bContext * /*C*/,
-                                                    wmOperatorType * /*ot*/,
+                                                    wmOperatorType & /*ot*/,
                                                     PointerRNA *ptr)
 {
   const bool do_use_topology = RNA_boolean_get(ptr, "use_topology");
@@ -771,7 +772,7 @@ static wmOperatorStatus shape_key_move_exec(bContext *C, wmOperator *op)
       if (new_index < 0) {
         continue;
       }
-      changed |= BKE_keyblock_move(ob, index, new_index);
+      changed |= BKE_keyblock_move(*ob, index, new_index);
     }
   }
   else { /* Moving downwards. */
@@ -795,7 +796,7 @@ static wmOperatorStatus shape_key_move_exec(bContext *C, wmOperator *op)
           break;
       }
       bottom_index--;
-      changed |= BKE_keyblock_move(ob, index, new_index);
+      changed |= BKE_keyblock_move(*ob, index, new_index);
     }
   }
 
@@ -804,7 +805,7 @@ static wmOperatorStatus shape_key_move_exec(bContext *C, wmOperator *op)
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
@@ -867,13 +868,13 @@ static wmOperatorStatus shape_key_lock_exec(bContext *C, wmOperator *op)
     }
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
 }
 
 static std::string shape_key_lock_get_description(bContext * /*C*/,
-                                                  wmOperatorType * /*op*/,
+                                                  wmOperatorType & /*op*/,
                                                   PointerRNA *ptr)
 {
   const int action = RNA_enum_get(ptr, "action");
@@ -931,16 +932,16 @@ static bool shape_key_make_basis_poll(bContext *C)
     return false;
   }
 
-  Object *ob = context_object(C);
+  const Object &ob = *context_object(C);
   /* 0 = nothing active, 1 = basis key active. */
-  return ob->shapenr > 1;
+  return ob.shapenr > 1;
 }
 
 static wmOperatorStatus shape_key_make_basis_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = context_object(C);
-  Key *key = BKE_key_from_object(ob);
-  KeyBlock *old_basis_key = key->block.first();
+  Object &ob = *context_object(C);
+  Key &key = *BKE_key_from_object(&ob);
+  KeyBlock *old_basis_key = key.block.first();
 
   /* Make the new basis by moving the active key to index 0. */
   const int from_index = -1; /* Interpreted as "the active key". */
@@ -958,33 +959,33 @@ static wmOperatorStatus shape_key_make_basis_exec(bContext *C, wmOperator * /*op
    * matter much, as it's treated as special anyway, but keeping it relative to another key makes
    * no sense. For the old basis key (which just became a normal key), it would otherwise still be
    * relative to itself, effectively disabling it. */
-  KeyBlock *new_basis_key = key->block.first();
-  new_basis_key->relative = 0;
+  KeyBlock &new_basis_key = *key.block.first();
+  new_basis_key.relative = 0;
   old_basis_key->relative = 0;
 
   /* Apply new basis key on original data. This is needed so that creating new shape-keys will
    * start from the new basis shape. */
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_MESH: {
-      Mesh *mesh = id_cast<Mesh *>(ob->data);
-      BKE_keyblock_convert_to_mesh(new_basis_key, mesh->vert_positions_for_write());
+      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      BKE_keyblock_convert_to_mesh(new_basis_key, mesh.vert_positions_for_write());
       break;
     }
     case OB_CURVES_LEGACY:
     case OB_SURF:
       BKE_keyblock_convert_to_curve(new_basis_key,
-                                    id_cast<Curve *>(ob->data),
-                                    BKE_curve_nurbs_get(id_cast<Curve *>(ob->data)));
+                                    id_cast<Curve *>(ob.data),
+                                    *BKE_curve_nurbs_get(*id_cast<Curve *>(ob.data)));
       break;
     case OB_LATTICE:
-      BKE_keyblock_convert_to_lattice(new_basis_key, id_cast<Lattice *>(ob->data));
+      BKE_keyblock_convert_to_lattice(new_basis_key, *id_cast<Lattice *>(ob.data));
       break;
     default:
       break;
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   return OPERATOR_FINISHED;
 }
@@ -1018,12 +1019,12 @@ static bool shape_key_apply_to_basis_poll(bContext *C)
     return false;
   }
 
-  Object *ob = context_object(C);
-  if (ob->type != OB_MESH) {
+  const Object &ob = *context_object(C);
+  if (ob.type != OB_MESH) {
     return false;
   }
   /* 0 = nothing active, 1 = basis key active. */
-  return ob->shapenr > 1;
+  return ob.shapenr > 1;
 }
 
 static void add_arrays(const MutableSpan<float3> a, const Span<float3> b)
@@ -1039,18 +1040,18 @@ static void add_arrays(const MutableSpan<float3> a, const Span<float3> b)
 static wmOperatorStatus shape_key_apply_to_basis_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Object *ob = context_object(C);
-  Key *key = BKE_key_from_object(ob);
-  KeyBlock *basis_key = key->block.first();
-  MutableSpan<float3> basis_data(static_cast<float3 *>(basis_key->data), basis_key->totelem);
-  Mesh &mesh = id_cast<Mesh &>(*ob->data);
+  Object &ob = *context_object(C);
+  Key &key = *BKE_key_from_object(&ob);
+  KeyBlock &basis_key = *key.block.first();
+  MutableSpan<float3> basis_data(static_cast<float3 *>(basis_key.data), basis_key.totelem);
+  Mesh &mesh = id_cast<Mesh &>(*ob.data);
 
   MutableSpan<float3> positions = mesh.vert_positions_for_write();
 
   int locked_count = 0;
-  Array<bool> keys_to_process(key->block.count(), false);
-  for (const auto [i, kb] : key->block.enumerate()) {
-    if (!shape_key_is_selected(*ob, kb, i)) {
+  Array<bool> keys_to_process(key.block.count(), false);
+  for (const auto [i, kb] : key.block.enumerate()) {
+    if (!shape_key_is_selected(ob, kb, i)) {
       continue;
     }
     if (kb.flag & KEYBLOCK_LOCKED_SHAPE) {
@@ -1084,18 +1085,18 @@ static wmOperatorStatus shape_key_apply_to_basis_exec(bContext *C, wmOperator *o
   basis_data.copy_from(positions);
 
   Set<KeyBlock *> processed_keys;
-  for (const auto [i, kb] : key->block.enumerate()) {
+  for (const auto [i, kb] : key.block.enumerate()) {
     if (keys_to_process[i]) {
       processed_keys.add_new(&kb);
     }
   }
   for (KeyBlock *kb : processed_keys) {
-    BKE_object_shapekey_remove(bmain, ob, kb);
+    BKE_object_shapekey_remove(bmain, &ob, kb);
   }
 
   if (const std::optional<Array<bool>> dependent = BKE_keyblock_get_dependent_keys(key, 0)) {
-    for (const auto [i, kb] : key->block.enumerate()) {
-      if (&kb == basis_key) {
+    for (const auto [i, kb] : key.block.enumerate()) {
+      if (&kb == &basis_key) {
         continue;
       }
       if (!(*dependent)[i]) {
@@ -1107,10 +1108,10 @@ static wmOperatorStatus shape_key_apply_to_basis_exec(bContext *C, wmOperator *o
   }
 
   /* Make the basis key active. */
-  ob->shapenr = 1;
+  ob.shapenr = 1;
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   return OPERATOR_FINISHED;
 }

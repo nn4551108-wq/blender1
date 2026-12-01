@@ -37,22 +37,22 @@ struct ViewSettings {
   pxr::GfVec4i border;
   pxr::GfCamera camera;
 
-  ViewSettings(bContext *context);
+  ViewSettings(const bContext &context);
 
-  int width();
-  int height();
+  int width() const;
+  int height() const;
 };
 
-ViewSettings::ViewSettings(bContext *context)
+ViewSettings::ViewSettings(const bContext &context)
 {
-  View3D *view3d = CTX_wm_view3d(context);
-  RegionView3D *region_data = static_cast<RegionView3D *>(CTX_wm_region_data(context));
-  ARegion *region = CTX_wm_region(context);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(context);
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
+  const View3D &view3d = *CTX_wm_view3d(context);
+  const RegionView3D &region_data = *static_cast<RegionView3D *>(CTX_wm_region_data(context));
+  const ARegion &region = *CTX_wm_region(context);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&context);
+  const Scene *scene = DEG_get_evaluated_scene(depsgraph);
 
-  screen_width = region->winx;
-  screen_height = region->winy;
+  screen_width = region.winx;
+  screen_height = region.winy;
 
   /* Apply the render border. */
   int x1 = 0, y1 = 0;
@@ -61,11 +61,11 @@ ViewSettings::ViewSettings(bContext *context)
   rctf border_rect;
   if (BKE_camera_view_render_border(scene,
                                     depsgraph,
-                                    view3d,
+                                    &view3d,
                                     region_data,
                                     screen_width,
                                     screen_height,
-                                    &border_rect,
+                                    border_rect,
                                     nullptr))
   {
     x1 = std::max(std::min(int(border_rect.xmin), screen_width), 0);
@@ -85,12 +85,12 @@ ViewSettings::ViewSettings(bContext *context)
                                   float(height()) / screen_height));
 }
 
-int ViewSettings::width()
+int ViewSettings::width() const
 {
   return border[2] - border[0];
 }
 
-int ViewSettings::height()
+int ViewSettings::height() const
 {
   return border[3] - border[1];
 }
@@ -100,14 +100,14 @@ DrawTexture::DrawTexture()
   float coords[8] = {0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0};
 
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, 4);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, 4);
   GPU_vertbuf_attr_fill(vbo, 0, coords);
   GPU_vertbuf_attr_fill(vbo, 1, coords);
 
-  batch_ = GPU_batch_create_ex(GPU_PRIM_TRI_FAN, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  batch_ = &GPU_batch_create_ex(GPU_PRIM_TRI_FAN, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 }
 
 DrawTexture::~DrawTexture()
@@ -136,9 +136,9 @@ void DrawTexture::create_from_buffer(pxr::HdRenderBuffer *buffer)
     data_format = GPU_DATA_FLOAT;
   }
 
-  if (texture_ && (GPU_texture_width(texture_) != buffer->GetWidth() ||
-                   GPU_texture_height(texture_) != buffer->GetHeight() ||
-                   GPU_texture_format(texture_) != texture_format))
+  if (texture_ && (GPU_texture_width(*texture_) != buffer->GetWidth() ||
+                   GPU_texture_height(*texture_) != buffer->GetHeight() ||
+                   GPU_texture_format(*texture_) != texture_format))
   {
     GPU_texture_free(texture_);
     texture_ = nullptr;
@@ -154,8 +154,8 @@ void DrawTexture::create_from_buffer(pxr::HdRenderBuffer *buffer)
                                      nullptr);
   }
 
-  void *data = buffer->Map();
-  GPU_texture_update(texture_, data_format, data);
+  const void *data = buffer->Map();
+  GPU_texture_update(*texture_, data_format, data);
   buffer->Unmap();
 }
 
@@ -172,7 +172,7 @@ void DrawTexture::draw(gpu::Shader *shader, const pxr::GfVec4d &viewport, gpu::T
   GPU_matrix_translate_2f(viewport[0], viewport[1]);
   GPU_matrix_scale_2f(viewport[2] - viewport[0], viewport[3] - viewport[1]);
   GPU_batch_set_shader(batch_, shader);
-  GPU_batch_draw(batch_);
+  GPU_batch_draw(*batch_);
   GPU_matrix_pop();
 }
 
@@ -183,7 +183,7 @@ gpu::Texture *DrawTexture::texture() const
 
 void ViewportEngine::render()
 {
-  ViewSettings view_settings(context_);
+  ViewSettings view_settings(*context_);
   if (view_settings.width() * view_settings.height() == 0) {
     return;
   };
@@ -199,7 +199,7 @@ void ViewportEngine::render()
   render_task_delegate_->add_aov(pxr::HdAovTokens->color);
   render_task_delegate_->add_aov(pxr::HdAovTokens->depth);
 
-  gpu::FrameBuffer *view_framebuffer = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &view_framebuffer = *GPU_framebuffer_active_get();
   render_task_delegate_->bind();
 
   auto t = tasks();
@@ -257,7 +257,7 @@ void ViewportEngine::render(bContext *context)
 
 const Object *ViewportEngine::camera_object() const
 {
-  const View3D *v3d = context_ ? CTX_wm_view3d(context_) : nullptr;
+  const View3D *v3d = context_ ? CTX_wm_view3d(*context_) : nullptr;
   if (v3d && v3d->camera) {
     return DEG_get_evaluated(depsgraph_, v3d->camera);
   }

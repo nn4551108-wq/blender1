@@ -27,19 +27,19 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *fx)
+static void init_data(ShaderFxData &fx)
 {
-  RimShaderFxData *gpfx = reinterpret_cast<RimShaderFxData *>(fx);
-  ARRAY_SET_ITEMS(gpfx->offset, 50, -100);
-  ARRAY_SET_ITEMS(gpfx->rim_rgb, 1.0f, 1.0f, 0.5f);
-  ARRAY_SET_ITEMS(gpfx->mask_rgb, 0.0f, 0.0f, 0.0f);
-  gpfx->mode = eShaderFxRimMode_Overlay;
+  RimShaderFxData &gpfx = reinterpret_cast<RimShaderFxData &>(fx);
+  ARRAY_SET_ITEMS(gpfx.offset, 50, -100);
+  ARRAY_SET_ITEMS(gpfx.rim_rgb, 1.0f, 1.0f, 0.5f);
+  ARRAY_SET_ITEMS(gpfx.mask_rgb, 0.0f, 0.0f, 0.0f);
+  gpfx.mode = eShaderFxRimMode_Overlay;
 
-  ARRAY_SET_ITEMS(gpfx->blur, 0, 0);
-  gpfx->samples = 2;
+  ARRAY_SET_ITEMS(gpfx.blur, 0, 0);
+  gpfx.samples = 2;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
@@ -48,14 +48,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "rim_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "mask_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "mode", UI_ITEM_NONE, IFACE_("Blend Mode"), ICON_NONE);
-  layout.prop(ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "rim_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mask_color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", UI_ITEM_NONE, IFACE_("Blend Mode"), ICON_NONE);
+  layout.prop(&ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
@@ -64,7 +64,7 @@ static void blur_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -72,18 +72,18 @@ static void blur_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "samples", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = shaderfx_panel_register(region_type, eShaderFxType_Rim, panel_draw);
+  PanelType &panel_type = shaderfx_panel_register(region_type, eShaderFxType_Rim, panel_draw);
   shaderfx_subpanel_register(region_type, "blur", "Blur", nullptr, blur_panel_draw, panel_type);
 }
 
-static void foreach_working_space_color(ShaderFxData *fx,
+static void foreach_working_space_color(ShaderFxData &fx,
                                         const IDTypeForeachColorFunctionCallback &fn)
 {
-  RimShaderFxData *gpfx = reinterpret_cast<RimShaderFxData *>(fx);
-  fn.single(gpfx->rim_rgb);
-  fn.single(gpfx->mask_rgb);
+  RimShaderFxData &gpfx = reinterpret_cast<RimShaderFxData &>(fx);
+  fn.single(gpfx.rim_rgb);
+  fn.single(gpfx.mask_rgb);
 }
 
 ShaderFxTypeInfo shaderfx_Type_Rim = {

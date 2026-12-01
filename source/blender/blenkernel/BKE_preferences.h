@@ -50,20 +50,20 @@ bool exists();
 /**
  * \note For remote asset libraries, use #BKE_preferences_remote_asset_library_add().
  */
-struct bUserAssetLibrary *BKE_preferences_asset_library_add(struct UserDef *userdef,
+struct bUserAssetLibrary &BKE_preferences_asset_library_add(struct UserDef *userdef,
                                                             const char *name,
                                                             const char *dirpath) ATTR_NONNULL(1);
-struct bUserAssetLibrary *BKE_preferences_project_asset_library_add(
+struct bUserAssetLibrary &BKE_preferences_project_asset_library_add(
     struct UserDef *userdef,
     const char *name,
     const char *dirpath,
     std::optional<UUID> uuid = std::nullopt) ATTR_NONNULL(1);
-struct bUserAssetLibrary *BKE_preferences_remote_asset_library_add(struct UserDef *userdef,
+struct bUserAssetLibrary &BKE_preferences_remote_asset_library_add(struct UserDef *userdef,
                                                                    const char *name,
                                                                    const char *remote_url,
                                                                    const char *auth_token)
     ATTR_NONNULL(1, 3);
-bUserAssetLibrary *BKE_preferences_project_remote_asset_library_add(UserDef *userdef,
+bUserAssetLibrary &BKE_preferences_project_remote_asset_library_add(UserDef *userdef,
                                                                     const char *name,
                                                                     const char *remote_url,
                                                                     const char *auth_token)
@@ -97,7 +97,7 @@ struct bUserExtensionRepo *BKE_preferences_extension_asset_library_repo_get(
  *   #asset_system::remote_library_cache_directory_path_from_url() (or
  *   #asset_system::online_essentials_cache_directory_path() in case of the online essentials URL).
  */
-void BKE_preferences_remote_asset_library_url_set(bUserAssetLibrary *library,
+void BKE_preferences_remote_asset_library_url_set(bUserAssetLibrary &library,
                                                   StringRef remote_url);
 
 /**
@@ -106,7 +106,7 @@ void BKE_preferences_remote_asset_library_url_set(bUserAssetLibrary *library,
  * - Copies \a auth_token into #bUserAssetLibrary.auth_token, trimming any trailing and leading
  *   white-space.
  */
-void BKE_preferences_remote_asset_library_auth_token_set(bUserAssetLibrary *library,
+void BKE_preferences_remote_asset_library_auth_token_set(bUserAssetLibrary &library,
                                                          StringRef auth_token);
 
 /**
@@ -116,7 +116,7 @@ void BKE_preferences_remote_asset_library_auth_token_set(bUserAssetLibrary *libr
 void BKE_preferences_asset_library_remove(struct UserDef *userdef,
                                           struct bUserAssetLibrary *library) ATTR_NONNULL();
 
-void BKE_preferences_asset_library_name_set(struct UserDef *userdef,
+void BKE_preferences_asset_library_name_set(const struct UserDef *userdef,
                                             struct bUserAssetLibrary *library,
                                             const char *name) ATTR_NONNULL();
 
@@ -175,10 +175,10 @@ bool BKE_preferences_asset_library_is_valid(const UserDef *userdef,
 void BKE_preferences_asset_library_default_add(struct UserDef *userdef) ATTR_NONNULL();
 
 void BKE_preferences_asset_library_read_data(struct BlendDataReader *reader,
-                                             struct bUserAssetLibrary *library);
+                                             struct bUserAssetLibrary &library);
 
-void BKE_preferences_asset_library_write_data(struct BlendWriter *writer,
-                                              const struct bUserAssetLibrary *library);
+void BKE_preferences_asset_library_write_data(struct BlendWriter &writer,
+                                              const struct bUserAssetLibrary &library);
 
 /** \} */
 
@@ -186,33 +186,33 @@ void BKE_preferences_asset_library_write_data(struct BlendWriter *writer,
 /** \name Extension Repositories
  * \{ */
 
-bUserExtensionRepo *BKE_preferences_extension_repo_add(UserDef *userdef,
+bUserExtensionRepo &BKE_preferences_extension_repo_add(UserDef &userdef,
                                                        const char *name,
                                                        const char *module,
                                                        const char *custom_dirpath);
-void BKE_preferences_extension_repo_remove(UserDef *userdef, bUserExtensionRepo *repo);
-bUserExtensionRepo *BKE_preferences_extension_repo_add_default_remote(UserDef *userdef);
-bUserExtensionRepo *BKE_preferences_extension_repo_add_default_user(UserDef *userdef);
-bUserExtensionRepo *BKE_preferences_extension_repo_add_default_system(UserDef *userdef);
+void BKE_preferences_extension_repo_remove(UserDef &userdef, bUserExtensionRepo &repo);
+bUserExtensionRepo &BKE_preferences_extension_repo_add_default_remote(UserDef &userdef);
+bUserExtensionRepo &BKE_preferences_extension_repo_add_default_user(UserDef &userdef);
+bUserExtensionRepo &BKE_preferences_extension_repo_add_default_system(UserDef &userdef);
 /** Create all default repositories, only use when repositories are empty. */
-void BKE_preferences_extension_repo_add_defaults_all(UserDef *userdef);
+void BKE_preferences_extension_repo_add_defaults_all(UserDef &userdef);
 
-void BKE_preferences_extension_repo_name_set(UserDef *userdef,
-                                             bUserExtensionRepo *repo,
+void BKE_preferences_extension_repo_name_set(const UserDef &userdef,
+                                             bUserExtensionRepo &repo,
                                              const char *name);
-void BKE_preferences_extension_repo_module_set(UserDef *userdef,
-                                               bUserExtensionRepo *repo,
+void BKE_preferences_extension_repo_module_set(const UserDef &userdef,
+                                               bUserExtensionRepo &repo,
                                                const char *module);
 
-void BKE_preferences_extension_repo_custom_dirpath_set(bUserExtensionRepo *repo, const char *path);
-size_t BKE_preferences_extension_repo_dirpath_get(const bUserExtensionRepo *repo,
+void BKE_preferences_extension_repo_custom_dirpath_set(bUserExtensionRepo &repo, const char *path);
+size_t BKE_preferences_extension_repo_dirpath_get(const bUserExtensionRepo &repo,
                                                   MutableCStr dirpath);
 
 /**
  * Returns a user editable directory associated with this repository.
  * Needed so extensions may have local data.
  */
-size_t BKE_preferences_extension_repo_user_dirpath_get(const bUserExtensionRepo *repo,
+size_t BKE_preferences_extension_repo_user_dirpath_get(const bUserExtensionRepo &repo,
                                                        MutableCStr dirpath);
 
 /**
@@ -220,23 +220,23 @@ size_t BKE_preferences_extension_repo_user_dirpath_get(const bUserExtensionRepo 
  * use this as an additional safely check before performing destructive operations
  * such as recursive file removal to prevent file/memory corruption causing user data loss.
  */
-bool BKE_preferences_extension_repo_module_is_valid(const bUserExtensionRepo *repo);
+bool BKE_preferences_extension_repo_module_is_valid(const bUserExtensionRepo &repo);
 
-bUserExtensionRepo *BKE_preferences_extension_repo_find_index(const UserDef *userdef, int index);
-bUserExtensionRepo *BKE_preferences_extension_repo_find_by_module(const UserDef *userdef,
+bUserExtensionRepo *BKE_preferences_extension_repo_find_index(const UserDef &userdef, int index);
+bUserExtensionRepo *BKE_preferences_extension_repo_find_by_module(const UserDef &userdef,
                                                                   const char *module);
 /**
  * Using a full URL/remote path to find a repository that shares its prefix.
  */
 bUserExtensionRepo *BKE_preferences_extension_repo_find_by_remote_url_prefix(
-    const UserDef *userdef, const char *remote_url_full, const bool only_enabled);
-int BKE_preferences_extension_repo_get_index(const UserDef *userdef,
+    const UserDef &userdef, const char *remote_url_full, const bool only_enabled);
+int BKE_preferences_extension_repo_get_index(const UserDef &userdef,
                                              const bUserExtensionRepo *repo);
 
 void BKE_preferences_extension_repo_read_data(struct BlendDataReader *reader,
-                                              bUserExtensionRepo *repo);
-void BKE_preferences_extension_repo_write_data(struct BlendWriter *writer,
-                                               const bUserExtensionRepo *repo);
+                                              bUserExtensionRepo &repo);
+void BKE_preferences_extension_repo_write_data(struct BlendWriter &writer,
+                                               const bUserExtensionRepo &repo);
 
 /** \} */
 
@@ -261,9 +261,9 @@ void BKE_preferences_remote_to_name(const char *remote_url, char name[64 /*MAX_N
 /** \name #bUserAssetShelvesSettings
  * \{ */
 
-bUserAssetShelfSettings *BKE_preferences_asset_shelf_settings_get(const UserDef *userdef,
+bUserAssetShelfSettings *BKE_preferences_asset_shelf_settings_get(const UserDef &userdef,
                                                                   const char *shelf_idname);
-bool BKE_preferences_asset_shelf_settings_is_catalog_path_enabled(const UserDef *userdef,
+bool BKE_preferences_asset_shelf_settings_is_catalog_path_enabled(const UserDef &userdef,
                                                                   const char *shelf_idname,
                                                                   const char *catalog_path);
 /**
@@ -271,7 +271,7 @@ bool BKE_preferences_asset_shelf_settings_is_catalog_path_enabled(const UserDef 
  * settings in the Preferences if necessary.
  * \return true if the catalog was newly enabled. The Preferences should be tagged as dirty then.
  */
-bool BKE_preferences_asset_shelf_settings_ensure_catalog_path_enabled(UserDef *userdef,
+bool BKE_preferences_asset_shelf_settings_ensure_catalog_path_enabled(UserDef &userdef,
                                                                       const char *shelf_idname,
                                                                       const char *catalog_path);
 /**
@@ -280,11 +280,11 @@ bool BKE_preferences_asset_shelf_settings_ensure_catalog_path_enabled(UserDef *u
  * \return true if the catalog was enabled and got disabled. The Preferences should be tagged as
  * dirty then.
  */
-bool BKE_preferences_asset_shelf_settings_disable_catalog_path(UserDef *userdef,
+bool BKE_preferences_asset_shelf_settings_disable_catalog_path(const UserDef &userdef,
                                                                const char *shelf_idname,
                                                                const char *catalog_path);
 
-const EnumPropertyItem *BKE_preferences_active_section_itemf(const UserDef *userdef, bool *r_free);
+const EnumPropertyItem *BKE_preferences_active_section_itemf(const UserDef &userdef, bool &r_free);
 /** \} */
 
 }  // namespace blender

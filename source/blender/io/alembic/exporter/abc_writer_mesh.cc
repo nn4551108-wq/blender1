@@ -61,17 +61,17 @@ namespace io::alembic {
 
 /* NOTE: Alembic's polygon winding order is clockwise, to match with RenderMan. */
 
-static void get_topology(Mesh *mesh,
+static void get_topology(const Mesh &mesh,
                          std::vector<int32_t> &face_verts,
                          std::vector<int32_t> &loop_counts);
-static void get_edge_creases(Mesh *mesh,
+static void get_edge_creases(const Mesh &mesh,
                              std::vector<int32_t> &indices,
                              std::vector<int32_t> &lengths,
                              std::vector<float> &sharpnesses);
-static void get_vert_creases(Mesh *mesh,
+static void get_vert_creases(const Mesh &mesh,
                              std::vector<int32_t> &indices,
                              std::vector<float> &sharpnesses);
-static void get_loop_normals(const Mesh *mesh, std::vector<Imath::V3f> &normals);
+static void get_loop_normals(const Mesh &mesh, std::vector<Imath::V3f> &normals);
 
 /* Get the last subdiv modifier ignoring subsequent particle systems modifiers, regardless of
  * enable/disable status.
@@ -144,17 +144,17 @@ void ABCGenericMeshWriter::create_alembic_objects(const HierarchyContext *contex
   }
 
   if (context->object->data->id_type() == ID_ME) {
-    Mesh *mesh = id_cast<Mesh *>(context->object->data);
-    if (mesh->active_color_attribute && mesh->default_color_attribute) {
+    const Mesh &mesh = *id_cast<Mesh *>(context->object->data);
+    if (mesh.active_color_attribute && mesh.default_color_attribute) {
       /* We need to the get the valid versions of the names as the attributes are exported with
        * validated names. */
       OStringProperty active_color_attribute(abc_custom_data_container_,
                                              ABC_ACTIVE_COLOR_ATTRIBUTE_PROPNAME);
-      active_color_attribute.set(get_valid_abc_name(mesh->active_color_attribute));
+      active_color_attribute.set(get_valid_abc_name(mesh.active_color_attribute));
 
       OStringProperty default_color_attribute(abc_custom_data_container_,
                                               ABC_DEFAULT_COLOR_ATTRIBUTE_PROPNAME);
-      default_color_attribute.set(get_valid_abc_name(mesh->default_color_attribute));
+      default_color_attribute.set(get_valid_abc_name(mesh.default_color_attribute));
     }
   }
 }
@@ -167,7 +167,7 @@ Alembic::Abc::OObject ABCGenericMeshWriter::get_alembic_object() const
   return abc_poly_mesh_;
 }
 
-Alembic::Abc::OCompoundProperty ABCGenericMeshWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCGenericMeshWriter::abc_prop_for_custom_props() const
 {
   if (is_subd_) {
     return abc_schema_prop_for_custom_props(abc_subdiv_schema_);
@@ -177,7 +177,7 @@ Alembic::Abc::OCompoundProperty ABCGenericMeshWriter::abc_prop_for_custom_props(
 
 bool ABCGenericMeshWriter::export_as_subdivision_surface(Object *ob_eval) const
 {
-  ModifierData *md = ob_eval->modifiers.last();
+  const ModifierData *md = ob_eval->modifiers.last();
 
   for (; md; md = md->prev) {
     /* This modifier has been temporarily disabled by SubdivModifierDisabler,
@@ -207,7 +207,7 @@ void ABCGenericMeshWriter::do_write(HierarchyContext &context)
   }
 
   /* Ensure data exists if currently in edit mode. */
-  BKE_mesh_wrapper_ensure_mdata(mesh);
+  BKE_mesh_wrapper_ensure_mdata(*mesh);
 
   if (args_.export_params->triangulate) {
     const bool tag_only = false;
@@ -218,11 +218,11 @@ void ABCGenericMeshWriter::do_write(HierarchyContext &context)
     BMeshFromMeshParams bmesh_from_mesh_params{};
     bmesh_from_mesh_params.calc_face_normal = true;
     bmesh_from_mesh_params.calc_vert_normal = true;
-    BMesh *bm = BKE_mesh_to_bmesh_ex(mesh, &bmesh_create_params, &bmesh_from_mesh_params);
+    BMesh &bm = BKE_mesh_to_bmesh_ex(mesh, bmesh_create_params, &bmesh_from_mesh_params);
 
     BM_mesh_triangulate(bm, quad_method, ngon_method, 4, tag_only, nullptr, nullptr, nullptr);
 
-    Mesh *triangulated_mesh = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, mesh);
+    Mesh *triangulated_mesh = &BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, *mesh);
     BM_mesh_free(bm);
 
     if (needsfree) {
@@ -243,10 +243,10 @@ void ABCGenericMeshWriter::do_write(HierarchyContext &context)
 
   try {
     if (is_subd_) {
-      write_subd(context, mesh);
+      write_subd(context, *mesh);
     }
     else {
-      write_mesh(context, mesh);
+      write_mesh(context, *mesh);
     }
 
     if (needsfree) {
@@ -261,18 +261,18 @@ void ABCGenericMeshWriter::do_write(HierarchyContext &context)
   }
 }
 
-void ABCGenericMeshWriter::free_export_mesh(Mesh *mesh)
+void ABCGenericMeshWriter::free_export_mesh(Mesh *mesh) const
 {
   BKE_id_free(nullptr, mesh);
 }
 
-void ABCGenericMeshWriter::write_mesh(HierarchyContext &context, Mesh *mesh)
+void ABCGenericMeshWriter::write_mesh(const HierarchyContext &context, const Mesh &mesh)
 {
   std::vector<Imath::V3f> points, normals;
   std::vector<int32_t> face_verts, loop_counts;
   std::vector<Imath::V3f> velocities;
 
-  get_positions(mesh->vert_positions(), points);
+  get_positions(mesh.vert_positions(), points);
   get_topology(mesh, face_verts, loop_counts);
 
   if (args_.export_params->face_sets) {
@@ -285,7 +285,7 @@ void ABCGenericMeshWriter::write_mesh(HierarchyContext &context, Mesh *mesh)
   UVSample uvs_and_indices;
 
   if (args_.export_params->uvs) {
-    const char *name = get_uv_sample(uvs_and_indices, m_custom_data_config, *mesh);
+    const char *name = get_uv_sample(uvs_and_indices, m_custom_data_config, mesh);
 
     if (!uvs_and_indices.indices.empty() && !uvs_and_indices.uvs.empty()) {
       OV2fGeomParam::Sample uv_sample;
@@ -297,7 +297,7 @@ void ABCGenericMeshWriter::write_mesh(HierarchyContext &context, Mesh *mesh)
       mesh_sample.setUVs(uv_sample);
     }
 
-    write_uv_maps(abc_poly_mesh_schema_.getArbGeomParams(), m_custom_data_config, *mesh);
+    write_uv_maps(abc_poly_mesh_schema_.getArbGeomParams(), m_custom_data_config, mesh);
   }
 
   if (args_.export_params->normals) {
@@ -316,11 +316,11 @@ void ABCGenericMeshWriter::write_mesh(HierarchyContext &context, Mesh *mesh)
     write_generated_coordinates(abc_poly_mesh_schema_.getArbGeomParams(), m_custom_data_config);
   }
 
-  if (get_velocities(mesh->attributes(), velocities)) {
+  if (get_velocities(mesh.attributes(), velocities)) {
     mesh_sample.setVelocities(V3fArraySample(velocities));
   }
 
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   mesh_sample.setSelfBounds(bounding_box_);
 
   abc_poly_mesh_schema_.set(mesh_sample);
@@ -328,14 +328,14 @@ void ABCGenericMeshWriter::write_mesh(HierarchyContext &context, Mesh *mesh)
   write_arb_geo_params(mesh, *context.object, abc_poly_mesh_schema_.getNumSamples());
 }
 
-void ABCGenericMeshWriter::write_subd(HierarchyContext &context, Mesh *mesh)
+void ABCGenericMeshWriter::write_subd(HierarchyContext &context, const Mesh &mesh)
 {
   std::vector<float> edge_crease_sharpness, vert_crease_sharpness;
   std::vector<Imath::V3f> points;
   std::vector<int32_t> face_verts, loop_counts;
   std::vector<int32_t> edge_crease_indices, edge_crease_lengths, vert_crease_indices;
 
-  get_positions(mesh->vert_positions(), points);
+  get_positions(mesh.vert_positions(), points);
   get_topology(mesh, face_verts, loop_counts);
   get_edge_creases(mesh, edge_crease_indices, edge_crease_lengths, edge_crease_sharpness);
   get_vert_creases(mesh, vert_crease_indices, vert_crease_sharpness);
@@ -349,7 +349,7 @@ void ABCGenericMeshWriter::write_subd(HierarchyContext &context, Mesh *mesh)
 
   UVSample sample;
   if (args_.export_params->uvs) {
-    const char *name = get_uv_sample(sample, m_custom_data_config, *mesh);
+    const char *name = get_uv_sample(sample, m_custom_data_config, mesh);
 
     if (!sample.indices.empty() && !sample.uvs.empty()) {
       OV2fGeomParam::Sample uv_sample;
@@ -361,7 +361,7 @@ void ABCGenericMeshWriter::write_subd(HierarchyContext &context, Mesh *mesh)
       subdiv_sample.setUVs(uv_sample);
     }
 
-    write_uv_maps(abc_subdiv_schema_.getArbGeomParams(), m_custom_data_config, *mesh);
+    write_uv_maps(abc_subdiv_schema_.getArbGeomParams(), m_custom_data_config, mesh);
   }
 
   if (args_.export_params->orcos) {
@@ -426,7 +426,7 @@ void ABCGenericMeshWriter::write_subd(HierarchyContext &context, Mesh *mesh)
     abc_subdiv_render_levels_.set(subsurf_data->renderLevels);
   }
 
-  update_bounding_box(context.object);
+  update_bounding_box(*context.object);
   subdiv_sample.setSelfBounds(bounding_box_);
   abc_subdiv_schema_.set(subdiv_sample);
 
@@ -450,7 +450,7 @@ static void write_empty_samples(OFaceSet &face_set, const size_t num_geom_sample
 }
 
 template<typename Schema>
-void ABCGenericMeshWriter::write_face_sets(Object *object, Mesh *mesh, Schema &schema)
+void ABCGenericMeshWriter::write_face_sets(const Object *object, const Mesh &mesh, Schema &schema)
 {
   std::map<std::string, std::vector<int32_t>> geo_groups;
   get_geo_groups(object, mesh, geo_groups);
@@ -484,7 +484,7 @@ void ABCGenericMeshWriter::write_face_sets(Object *object, Mesh *mesh, Schema &s
   }
 }
 
-void ABCGenericMeshWriter::write_arb_geo_params(Mesh *mesh,
+void ABCGenericMeshWriter::write_arb_geo_params(const Mesh &mesh,
                                                 const Object &object,
                                                 const size_t num_geom_samples)
 {
@@ -496,7 +496,7 @@ void ABCGenericMeshWriter::write_arb_geo_params(Mesh *mesh,
     arb_geom_params = abc_poly_mesh_.getSchema().getArbGeomParams();
   }
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
   if (attribute_maps_) {
     /* Write empty samples for attributes up until this frame, so everything lines up. */
@@ -542,7 +542,7 @@ void ABCGenericMeshWriter::write_arb_geo_params(Mesh *mesh,
                                     param_maps,
                                     iter,
                                     timesample_index(),
-                                    mesh->faces(),
+                                    mesh.faces(),
                                     BKE_id_name(object.id),
                                     num_geom_samples - 1);
   });
@@ -563,18 +563,19 @@ AttributeParamMaps &ABCGenericMeshWriter::get_attribute_param_maps()
   return *attribute_maps_.get();
 }
 
-void ABCGenericMeshWriter::get_geo_groups(Object *object,
-                                          Mesh *mesh,
-                                          std::map<std::string, std::vector<int32_t>> &geo_groups)
+void ABCGenericMeshWriter::get_geo_groups(
+    const Object *object,
+    const Mesh &mesh,
+    std::map<std::string, std::vector<int32_t>> &geo_groups) const
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan<int> material_indices = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Face, 0);
 
   for (const int i : material_indices.index_range()) {
     short mnr = material_indices[i];
 
-    Material *mat = BKE_object_material_get_eval(object, mnr + 1);
+    const Material *mat = BKE_object_material_get_eval(*object, mnr + 1);
 
     if (!mat) {
       continue;
@@ -591,13 +592,13 @@ void ABCGenericMeshWriter::get_geo_groups(Object *object,
   }
 
   if (geo_groups.empty()) {
-    Material *mat = BKE_object_material_get_eval(object, 1);
+    const Material *mat = BKE_object_material_get_eval(*object, 1);
 
     std::string name = (mat) ? args_.hierarchy_iterator->get_id_name(&mat->id) : "default";
 
     std::vector<int32_t> faceArray;
 
-    for (int i = 0, e = mesh->faces().size(); i < e; i++) {
+    for (int i = 0, e = mesh.faces().size(); i < e; i++) {
       faceArray.push_back(i);
     }
 
@@ -607,12 +608,12 @@ void ABCGenericMeshWriter::get_geo_groups(Object *object,
 
 /* NOTE: Alembic's polygon winding order is clockwise, to match with RenderMan. */
 
-static void get_topology(Mesh *mesh,
+static void get_topology(const Mesh &mesh,
                          std::vector<int32_t> &face_verts,
                          std::vector<int32_t> &loop_counts)
 {
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   face_verts.clear();
   loop_counts.clear();
@@ -631,7 +632,7 @@ static void get_topology(Mesh *mesh,
   }
 }
 
-static void get_edge_creases(Mesh *mesh,
+static void get_edge_creases(const Mesh &mesh,
                              std::vector<int32_t> &indices,
                              std::vector<int32_t> &lengths,
                              std::vector<float> &sharpnesses)
@@ -640,14 +641,14 @@ static void get_edge_creases(Mesh *mesh,
   lengths.clear();
   sharpnesses.clear();
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const bke::AttributeReader attribute = attributes.lookup<float>("crease_edge",
                                                                   bke::AttrDomain::Edge);
   if (!attribute) {
     return;
   }
   const VArraySpan creases(*attribute);
-  const Span<int2> edges = mesh->edges();
+  const Span<int2> edges = mesh.edges();
   for (const int i : edges.index_range()) {
     const float crease = std::clamp(creases[i], 0.0f, 1.0f);
 
@@ -661,14 +662,14 @@ static void get_edge_creases(Mesh *mesh,
   lengths.resize(sharpnesses.size(), 2);
 }
 
-static void get_vert_creases(Mesh *mesh,
+static void get_vert_creases(const Mesh &mesh,
                              std::vector<int32_t> &indices,
                              std::vector<float> &sharpnesses)
 {
   indices.clear();
   sharpnesses.clear();
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const bke::AttributeReader attribute = attributes.lookup<float>("crease_vert",
                                                                   bke::AttrDomain::Point);
   if (!attribute) {
@@ -685,22 +686,22 @@ static void get_vert_creases(Mesh *mesh,
   }
 }
 
-static void get_loop_normals(const Mesh *mesh, std::vector<Imath::V3f> &normals)
+static void get_loop_normals(const Mesh &mesh, std::vector<Imath::V3f> &normals)
 {
   normals.clear();
 
-  switch (mesh->normals_domain()) {
+  switch (mesh.normals_domain()) {
     case bke::MeshNormalDomain::Point: {
       /* If all faces are smooth shaded, and there are no custom normals, we don't need to
        * export normals at all. This is also done by other software, see #71246. */
       break;
     }
     case bke::MeshNormalDomain::Face: {
-      normals.resize(mesh->corners_num);
+      normals.resize(mesh.corners_num);
       MutableSpan dst_normals(reinterpret_cast<float3 *>(normals.data()), normals.size());
 
-      const OffsetIndices faces = mesh->faces();
-      const Span<float3> face_normals = mesh->face_normals();
+      const OffsetIndices faces = mesh.faces();
+      const Span<float3> face_normals = mesh.face_normals();
       threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
         for (const int i : range) {
           float3 y_up;
@@ -711,12 +712,12 @@ static void get_loop_normals(const Mesh *mesh, std::vector<Imath::V3f> &normals)
       break;
     }
     case bke::MeshNormalDomain::Corner: {
-      normals.resize(mesh->corners_num);
+      normals.resize(mesh.corners_num);
       MutableSpan dst_normals(reinterpret_cast<float3 *>(normals.data()), normals.size());
 
       /* NOTE: data needs to be written in the reverse order. */
-      const OffsetIndices faces = mesh->faces();
-      const Span<float3> corner_normals = mesh->corner_normals();
+      const OffsetIndices faces = mesh.faces();
+      const Span<float3> corner_normals = mesh.corner_normals();
       threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
         for (const int i : range) {
           const IndexRange face = faces[i];
@@ -734,7 +735,7 @@ ABCMeshWriter::ABCMeshWriter(const ABCWriterConstructorArgs &args) : ABCGenericM
 
 Mesh *ABCMeshWriter::get_export_mesh(Object *object_eval, bool & /*r_needsfree*/)
 {
-  return BKE_object_get_evaluated_mesh(object_eval);
+  return BKE_object_get_evaluated_mesh(*object_eval);
 }
 
 }  // namespace io::alembic

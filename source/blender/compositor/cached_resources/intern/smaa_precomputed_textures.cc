@@ -40,7 +40,7 @@ SMAAPrecomputedTextures::~SMAAPrecomputedTextures()
   this->area_texture.release();
 }
 
-void SMAAPrecomputedTextures::bind_search_texture(gpu::Shader *shader,
+void SMAAPrecomputedTextures::bind_search_texture(const gpu::Shader *shader,
                                                   const char *sampler_name) const
 {
   const int texture_image_unit = GPU_shader_get_sampler_binding(shader, sampler_name);
@@ -52,7 +52,7 @@ void SMAAPrecomputedTextures::unbind_search_texture() const
   GPU_texture_unbind(search_texture_);
 }
 
-void SMAAPrecomputedTextures::bind_area_texture(gpu::Shader *shader,
+void SMAAPrecomputedTextures::bind_area_texture(const gpu::Shader *shader,
                                                 const char *sampler_name) const
 {
   const int texture_image_unit = GPU_shader_get_sampler_binding(shader, sampler_name);
@@ -73,7 +73,7 @@ void SMAAPrecomputedTextures::compute_gpu()
                                           gpu::TextureFormat::UNORM_8,
                                           GPU_TEXTURE_USAGE_SHADER_READ,
                                           nullptr);
-  GPU_texture_update(search_texture_, GPU_DATA_UBYTE, searchTexBytes);
+  GPU_texture_update(*search_texture_, GPU_DATA_UBYTE, searchTexBytes);
   GPU_texture_filter_mode(search_texture_, true);
 
   area_texture_ = GPU_texture_create_2d("SMAA Area",
@@ -83,7 +83,7 @@ void SMAAPrecomputedTextures::compute_gpu()
                                         gpu::TextureFormat::UNORM_8_8,
                                         GPU_TEXTURE_USAGE_SHADER_READ,
                                         nullptr);
-  GPU_texture_update(area_texture_, GPU_DATA_UBYTE, areaTexBytes);
+  GPU_texture_update(*area_texture_, GPU_DATA_UBYTE, areaTexBytes);
   GPU_texture_filter_mode(area_texture_, true);
 }
 

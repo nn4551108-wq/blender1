@@ -188,9 +188,9 @@ struct TomlProjectVariable {
   }
 };
 
-static void project_variable_add(BlenderProject *project, TomlProjectVariable project_variable)
+static void project_variable_add(BlenderProject &project, TomlProjectVariable project_variable)
 {
-  ProjectVariable *new_var = project->new_variable(project_variable.name, project_variable.type);
+  ProjectVariable *new_var = project.new_variable(project_variable.name, project_variable.type);
   toml::value value = project_variable.value;
 
   switch (project_variable.type) {
@@ -234,7 +234,7 @@ struct TomlAssetLibrary {
 
     std::string import_method_str = toml::find<std::string>(v, "import_method");
     if (!RNA_enum_value_from_identifier(
-            rna_enum_asset_import_method_items, import_method_str.c_str(), &this->import_method))
+            rna_enum_asset_import_method_items, import_method_str.c_str(), this->import_method))
     {
       toml::value var = v.at("import_method");
       std::string err = toml::format_error("Invalid Project asset library import method",
@@ -266,13 +266,13 @@ struct TomlAssetLibrary {
 static void project_asset_library_add(TomlAssetLibrary project_asset_library)
 {
   if (project_asset_library.is_remote_asset_lib) {
-    bUserAssetLibrary *new_library = BKE_preferences_project_remote_asset_library_add(
+    bUserAssetLibrary &new_library = BKE_preferences_project_remote_asset_library_add(
         &U,
         project_asset_library.name.c_str(),
         project_asset_library.url.c_str(),
         project_asset_library.access_token.c_str());
 
-    new_library->import_method = project_asset_library.import_method;
+    new_library.import_method = project_asset_library.import_method;
     return;
   }
 
@@ -287,24 +287,24 @@ static void project_asset_library_add(TomlAssetLibrary project_asset_library)
     }
   }
 
-  bUserAssetLibrary *new_library = BKE_preferences_project_asset_library_add(
+  bUserAssetLibrary &new_library = BKE_preferences_project_asset_library_add(
       &U, project_asset_library.name.c_str(), project_asset_library.path.c_str(), uuid);
 
   if (invalid_uuid) {
     /* User passed an invalid UUID, disable the library and set the invalid_uuid string so we can
      * notify the user about this in the UI.
      */
-    new_library->flag |= ASSET_LIBRARY_DISABLED;
-    new_library->invalid_uuid = BLI_strdup(project_asset_library.uuid.c_str());
+    new_library.flag |= ASSET_LIBRARY_DISABLED;
+    new_library.invalid_uuid = BLI_strdup(project_asset_library.uuid.c_str());
   }
 
   if (project_asset_library.use_relative_path) {
-    new_library->flag |= ASSET_LIBRARY_RELATIVE_PATH;
+    new_library.flag |= ASSET_LIBRARY_RELATIVE_PATH;
   }
-  new_library->import_method = project_asset_library.import_method;
+  new_library.import_method = project_asset_library.import_method;
 }
 
-static void create_blender_project_from_toml(Main *bmain,
+static void create_blender_project_from_toml(const Main *bmain,
                                              std::string toml_path,
                                              std::string project_root_path)
 {
@@ -335,11 +335,11 @@ static void create_blender_project_from_toml(Main *bmain,
     throw std::invalid_argument(
         "Couldn't initialize the project because the project name was empty");
   }
-  BlenderProject *project = BKE_blender_project_get(bmain);
+  BlenderProject &project = *BKE_blender_project_get(bmain);
 
   if (config_values.contains("ocio_config")) {
     auto ocio_config_path = config_values.at("ocio_config").as_string();
-    project->set_ocio_config_path(ocio_config_path);
+    project.set_ocio_config_path(ocio_config_path);
   }
 
   if (config_values.contains("variables")) {
@@ -358,20 +358,20 @@ static void create_blender_project_from_toml(Main *bmain,
 
   if (config_values.contains("splash_image")) {
     auto splash_image_path = config_values.at("splash_image").as_string();
-    project->set_splash_image_path(splash_image_path);
+    project.set_splash_image_path(splash_image_path);
   }
 
   // TODO: check if we didn't access any of the parsed toml variables
   // We need to build the toml lib with "TOML11_ENABLE_ACCESS_CHECK" to do this though.
 
   /* Done loading, mark project as non dirty. */
-  project->is_dirty = false;
+  project.is_dirty = false;
 }
 
-static toml::ordered_array project_variables_to_toml(BlenderProject *project)
+static toml::ordered_array project_variables_to_toml(const BlenderProject &project)
 {
   toml::ordered_array toml_array;
-  for (auto &project_variable : project->variables) {
+  for (const auto &project_variable : project.variables) {
     toml::ordered_table variable_data = {{"name", std::string(project_variable->name_get())}};
 
     ProjectVariableType type = project_variable->type_get();
@@ -457,12 +457,12 @@ static toml::ordered_array project_asset_libraries_to_toml()
   return toml_array;
 }
 
-static toml::ordered_table create_toml_from_blender_project(BlenderProject *project)
+static toml::ordered_table create_toml_from_blender_project(const BlenderProject &project)
 {
   toml::ordered_table toml_table = {{"schema_version", project_schema_version},
-                                    {"name", std::string(project->get_name())}};
+                                    {"name", std::string(project.get_name())}};
 
-  StringRefNull ocio_config_path = project->get_ocio_config_path();
+  StringRefNull ocio_config_path = project.get_ocio_config_path();
   if (!ocio_config_path.is_empty()) {
     toml_table["ocio_config"] = std::string(ocio_config_path);
   }
@@ -477,7 +477,7 @@ static toml::ordered_table create_toml_from_blender_project(BlenderProject *proj
     toml_table["asset_libraries"] = asset_libraries;
   }
 
-  StringRefNull splash_image_path = project->get_splash_image_path();
+  StringRefNull splash_image_path = project.get_splash_image_path();
   if (!splash_image_path.is_empty()) {
     toml_table["splash_image"] = std::string(splash_image_path);
   }
@@ -487,7 +487,7 @@ static toml::ordered_table create_toml_from_blender_project(BlenderProject *proj
 
 }  // namespace bke
 
-void BKE_blender_project_config_autosave(Main *bmain)
+void BKE_blender_project_config_autosave(const Main *bmain)
 {
   if (!(U.pref_flag & USER_PREF_FLAG_PROJECT_SAVE)) {
     return;
@@ -499,7 +499,7 @@ void BKE_blender_project_config_autosave(Main *bmain)
   }
 }
 
-bool BKE_blender_project_config_file_write(Main *bmain)
+bool BKE_blender_project_config_file_write(const Main *bmain)
 {
   bke::BlenderProject *project = BKE_blender_project_get(bmain);
   if (project == nullptr) {
@@ -515,7 +515,7 @@ bool BKE_blender_project_config_file_write(Main *bmain)
 
   std::string toml_path = config_dir + SEP_STR + BLENDER_PROJECT_CONFIG_FILE;
 
-  toml::ordered_table toml_config = create_toml_from_blender_project(project);
+  toml::ordered_table toml_config = create_toml_from_blender_project(*project);
 
   /* This blender::fstream is needed to properly handle utf-8 paths on Windows. */
   blender::fstream config_file(toml_path, std::ios::out | std::ios::binary);
@@ -543,7 +543,7 @@ bool BKE_blender_project_config_file_write(Main *bmain)
   return true;
 }
 
-bool BKE_blender_project_init_from_root_path(Main *bmain, std::string project_root_path)
+bool BKE_blender_project_init_from_root_path(const Main *bmain, std::string project_root_path)
 {
   if (!BLI_is_dir(project_root_path.c_str())) {
     CLOG_ERROR(&LOG, "Project root path '%s', is not a directory", project_root_path.c_str());

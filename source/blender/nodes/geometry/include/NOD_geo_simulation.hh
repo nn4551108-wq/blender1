@@ -36,8 +36,8 @@ struct SimulationItemsAccessor : public socket_items::SocketItemsAccessorDefault
 
   static socket_items::SocketItemsRef<NodeSimulationItem> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeGeometrySimulationOutput *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeGeometrySimulationOutput *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const NodeSimulationItem &src, NodeSimulationItem &dst)
@@ -85,9 +85,9 @@ struct SimulationItemsAccessor : public socket_items::SocketItemsAccessorDefault
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometrySimulationOutput *>(node.storage);
+    auto &storage = *static_cast<NodeGeometrySimulationOutput *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<SimulationItemsAccessor>(node, item, name);
   }
 

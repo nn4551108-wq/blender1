@@ -40,8 +40,8 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .align_with_previous();
 
-  b.add_layout([](ui::Layout &layout, bContext *context, PointerRNA *node_pointer) {
-    template_id(&layout, context, node_pointer, "clip", nullptr, "CLIP_OT_open", nullptr);
+  b.add_layout([](ui::Layout &layout, const bContext *context, PointerRNA *node_pointer) {
+    template_id(layout, context, node_pointer, "clip", nullptr, "CLIP_OT_open", nullptr);
   });
 
   b.add_input<decl::Int>("Frame"_ustr)
@@ -72,10 +72,10 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = node_ptr->data_as<bNode>();
-  Scene *scene = CTX_data_scene(C);
-  node->id = id_cast<ID *>(scene->clip);
-  id_us_plus(node->id);
+  bNode &node = *node_ptr->data_as<bNode>();
+  Scene &scene = *CTX_data_scene(C);
+  node.id = id_cast<ID *>(scene.clip);
+  id_us_plus(node.id);
 }
 
 using namespace blender::compositor;
@@ -103,12 +103,12 @@ class Stabilize2DOperation : public NodeOperation {
     const int width = input.domain().data_size.x;
     const int height = input.domain().data_size.y;
     const int frame = this->get_input("Frame").get_single_value_default<int>();
-    const int frame_number = BKE_movieclip_remap_scene_to_clip_frame(movie_clip, frame);
+    const int frame_number = BKE_movieclip_remap_scene_to_clip_frame(*movie_clip, frame);
 
     float2 translation;
     float scale, rotation;
     BKE_tracking_stabilization_data_get(
-        movie_clip, frame_number, width, height, translation, &scale, &rotation);
+        *movie_clip, frame_number, width, height, translation, scale, rotation);
 
     float3x3 transformation = math::from_loc_rot_scale<float3x3>(
         translation * input.domain().pixel_size, math::AngleRadian(rotation), float2(scale));
@@ -124,7 +124,7 @@ class Stabilize2DOperation : public NodeOperation {
     output.get_realization_options().extension_y = this->get_extension_mode_y();
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = CMPNodeInterpolation(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -142,7 +142,7 @@ class Stabilize2DOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     const CMPExtensionMode extension_x = CMPExtensionMode(
         this->get_input("Extension X").get_single_value_default<MenuValue>().value);
@@ -158,7 +158,7 @@ class Stabilize2DOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     const CMPExtensionMode extension_y = CMPExtensionMode(
         this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
@@ -174,12 +174,12 @@ class Stabilize2DOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  bool do_inverse_stabilization()
+  bool do_inverse_stabilization() const
   {
     return this->get_input("Invert").get_single_value_default<bool>();
   }
 
-  MovieClip *get_movie_clip()
+  MovieClip *get_movie_clip() const
   {
     return reinterpret_cast<MovieClip *>(node().id);
   }
@@ -199,7 +199,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeStabilize"_ustr, CMP_NODE_STABILIZE2D);
+  cmp_node_type_base(ntype, "CompositorNodeStabilize"_ustr, CMP_NODE_STABILIZE2D);
   ntype.ui_name = "Stabilize 2D";
   ntype.ui_description = "Stabilize footage using 2D stabilization motion tracking settings";
   ntype.enum_name_legacy = "STABILIZE2D";

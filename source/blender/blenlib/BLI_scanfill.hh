@@ -81,8 +81,8 @@ struct ScanFillFace {
 
 /* scanfill.cc */
 
-struct ScanFillVert *BLI_scanfill_vert_add(ScanFillContext *sf_ctx, const float vec[3]);
-struct ScanFillEdge *BLI_scanfill_edge_add(ScanFillContext *sf_ctx,
+struct ScanFillVert *BLI_scanfill_vert_add(ScanFillContext &sf_ctx, const float vec[3]);
+struct ScanFillEdge *BLI_scanfill_edge_add(ScanFillContext &sf_ctx,
                                            struct ScanFillVert *v1,
                                            struct ScanFillVert *v2);
 
@@ -102,13 +102,13 @@ enum {
   /* checks valid edge users - can skip for simple loops */
   BLI_SCANFILL_CALC_LOOSE = (1 << 4),
 };
-void BLI_scanfill_begin(ScanFillContext *sf_ctx);
-unsigned int BLI_scanfill_calc(ScanFillContext *sf_ctx, int flag);
-unsigned int BLI_scanfill_calc_ex(ScanFillContext *sf_ctx, int flag, const float nor_proj[3]);
-void BLI_scanfill_end(ScanFillContext *sf_ctx);
+void BLI_scanfill_begin(ScanFillContext &sf_ctx);
+unsigned int BLI_scanfill_calc(ScanFillContext &sf_ctx, int flag);
+unsigned int BLI_scanfill_calc_ex(ScanFillContext &sf_ctx, int flag, const float nor_proj[3]);
+void BLI_scanfill_end(ScanFillContext &sf_ctx);
 
-void BLI_scanfill_begin_arena(ScanFillContext *sf_ctx, struct MemArena *arena);
-void BLI_scanfill_end_arena(ScanFillContext *sf_ctx, struct MemArena *arena);
+void BLI_scanfill_begin_arena(ScanFillContext &sf_ctx, struct MemArena &arena);
+void BLI_scanfill_end_arena(ScanFillContext &sf_ctx, struct MemArena *arena);
 
 /* scanfill_utils.cc */
 
@@ -117,7 +117,7 @@ void BLI_scanfill_end_arena(ScanFillContext *sf_ctx, struct MemArena *arena);
  *
  * \return false if no changes were made.
  */
-bool BLI_scanfill_calc_self_isect(ScanFillContext *sf_ctx,
+bool BLI_scanfill_calc_self_isect(ScanFillContext &sf_ctx,
                                   ListBaseT<ScanFillVert> *remvertbase,
                                   ListBaseT<ScanFillEdge> *remedgebase);
 

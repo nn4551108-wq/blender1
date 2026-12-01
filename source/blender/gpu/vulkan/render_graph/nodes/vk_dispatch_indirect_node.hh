@@ -50,7 +50,9 @@ class VKDispatchIndirectNode
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  static void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  static void set_node_data(Node &node,
+                            const Storage & /* storage */,
+                            const CreateInfo &create_info)
   {
     node.dispatch_indirect = create_info.dispatch_indirect_node;
   }
@@ -60,7 +62,7 @@ class VKDispatchIndirectNode
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     create_info.resources.build_links(resources, links);
     ResourceWithStamp buffer_resource = resources.get_buffer(
@@ -74,7 +76,7 @@ class VKDispatchIndirectNode
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> storage_push_constants,
-                      VKBoundPipelines &r_bound_pipelines) override
+                      VKBoundPipelines &r_bound_pipelines) const override
   {
     vk_pipeline_data_build_commands(command_buffer,
                                     data.pipeline_data,

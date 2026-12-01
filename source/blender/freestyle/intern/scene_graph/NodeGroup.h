@@ -38,10 +38,10 @@ class NodeGroup : public Node {
   virtual void DetachChildren();
 
   /** Detached the specified child */
-  virtual void DetachChild(Node *iChild);
+  virtual void DetachChild(const Node *iChild);
 
   /** Retrieve children */
-  virtual void RetrieveChildren(vector<Node *> &oNodes);
+  virtual void RetrieveChildren(vector<Node *> &oNodes) const;
 
   /** Renders every children */
   //  virtual void Render(Renderer *iRenderer);
@@ -53,7 +53,7 @@ class NodeGroup : public Node {
   virtual const BBox<Vec3r> &UpdateBBox();
 
   /** Returns the number of children */
-  virtual int numberOfChildren()
+  virtual int numberOfChildren() const
   {
     return _Children.size();
   }

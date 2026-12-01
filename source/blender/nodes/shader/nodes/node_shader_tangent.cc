@@ -34,14 +34,14 @@ static void node_shader_buts_tangent(ui::Layout &layout, bContext *C, PointerRNA
   layout.prop(ptr, "direction_type", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
 
   if (RNA_enum_get(ptr, "direction_type") == SHD_TANGENT_UVMAP) {
-    Object *object = ed::space_node::get_space_editor_object(C);
+    Object *object = ed::space_node::get_space_editor_object(*C);
 
     if (object && object->type == OB_MESH) {
-      Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+      const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
       if (depsgraph) {
-        Object *object_eval = DEG_get_evaluated(depsgraph, object);
-        PointerRNA dataptr = RNA_id_pointer_create(object_eval->data);
+        Object &object_eval = *DEG_get_evaluated(depsgraph, object);
+        PointerRNA dataptr = RNA_id_pointer_create(object_eval.data);
         layout.prop_search(ptr, "uv_map", &dataptr, "uv_layers", "", ICON_GROUP_UVS);
         return;
       }
@@ -57,30 +57,30 @@ static void node_shader_buts_tangent(ui::Layout &layout, bContext *C, PointerRNA
 
 static void node_shader_init_tangent(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderTangent *attr = MEM_new<NodeShaderTangent>("NodeShaderTangent");
-  attr->axis = SHD_TANGENT_AXIS_Z;
-  node->storage = attr;
+  NodeShaderTangent &attr = *MEM_new<NodeShaderTangent>("NodeShaderTangent");
+  attr.axis = SHD_TANGENT_AXIS_Z;
+  node->storage = &attr;
 }
 
-static int node_shader_gpu_tangent(GPUMaterial *mat,
-                                   bNode *node,
+static int node_shader_gpu_tangent(GPUMaterial &mat,
+                                   bNode &node,
                                    bNodeExecData * /*execdata*/,
                                    GPUNodeStack *in,
                                    GPUNodeStack *out)
 {
-  NodeShaderTangent *attr = static_cast<NodeShaderTangent *>(node->storage);
+  const NodeShaderTangent &attr = *static_cast<NodeShaderTangent *>(node.storage);
 
-  if (attr->direction_type == SHD_TANGENT_UVMAP) {
+  if (attr.direction_type == SHD_TANGENT_UVMAP) {
     return GPU_stack_link(
-        mat, node, "node_tangentmap", in, out, GPU_attribute(mat, CD_TANGENT, attr->uv_map));
+        mat, &node, "node_tangentmap", in, out, GPU_attribute(&mat, CD_TANGENT, attr.uv_map));
   }
 
-  GPUNodeLink *orco = GPU_attribute(mat, CD_ORCO, "");
+  GPUNodeLink *orco = GPU_attribute(&mat, CD_ORCO, "");
 
-  if (attr->axis == SHD_TANGENT_AXIS_X) {
+  if (attr.axis == SHD_TANGENT_AXIS_X) {
     GPU_link(mat, "tangent_orco_x", orco, &orco);
   }
-  else if (attr->axis == SHD_TANGENT_AXIS_Y) {
+  else if (attr.axis == SHD_TANGENT_AXIS_Y) {
     GPU_link(mat, "tangent_orco_y", orco, &orco);
   }
   else {
@@ -88,7 +88,7 @@ static int node_shader_gpu_tangent(GPUMaterial *mat,
   }
 
   return GPU_stack_link(
-      mat, node, "node_tangent", in, out, orco, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_tangent", in, out, orco, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -109,7 +109,7 @@ void register_node_type_sh_tangent()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeTangent"_ustr, SH_NODE_TANGENT);
+  sh_node_type_base(ntype, "ShaderNodeTangent"_ustr, SH_NODE_TANGENT);
   ntype.ui_name = "Tangent";
   ntype.ui_description = "Generate a tangent direction for the Anisotropic BSDF";
   ntype.enum_name_legacy = "TANGENT";

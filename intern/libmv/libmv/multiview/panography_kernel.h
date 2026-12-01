@@ -34,7 +34,7 @@ namespace kernel {
 
 struct TwoPointSolver {
   enum { MINIMUM_SAMPLES = 2 };
-  static void Solve(const Mat& x1, const Mat& x2, vector<Mat3>* Hs);
+  static void Solve(const Mat& x1, const Mat& x2, vector<Mat3>& Hs);
 };
 
 typedef two_view::kernel::

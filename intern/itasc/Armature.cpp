@@ -169,8 +169,8 @@ void Armature::pushQ(CacheTS timestamp)
 bool Armature::popQ(CacheTS timestamp)
 {
 	if (m_qCCh >= 0) {
-		double* item;
-		item = (double *)m_cache->getPreviousCacheItem(this, m_qCCh, &timestamp);
+		const double* item;
+		item = (double *)m_cache->getPreviousCacheItem(this, m_qCCh, timestamp);
 		if (item && m_qCTs != timestamp) {
 			double* q = m_qKdl(0);
 			memcpy(q, item, m_qKdl.rows()*sizeof(double));
@@ -276,7 +276,7 @@ double Armature::getMaxJointChange()
 	return maxJoint;
 }
 
-double Armature::getMaxEndEffectorChange()
+double Armature::getMaxEndEffectorChange() const
 {
 	if (!m_finalized)
 		return 0.0;
@@ -380,10 +380,10 @@ bool Armature::finalize()
 		return false;
 	initialize(m_njoint, m_noutput, m_neffector);
 	for (i=c=0; i<m_nconstraint; i++) {
-		JointConstraint_struct* pConstraint = m_constraints[i];
-		for (j=0; j<pConstraint->v_nr; j++, c++) {
-			m_Cq(c,pConstraint->segment->second.q_nr+j) = 1.0;
-			m_Wy(c) = pConstraint->values[j].alpha/*/(pConstraint->values.tolerance*pConstraint->values.feedback)*/;
+		const JointConstraint_struct& pConstraint = *m_constraints[i];
+		for (j=0; j<pConstraint.v_nr; j++, c++) {
+			m_Cq(c,pConstraint.segment->second.q_nr+j) = 1.0;
+			m_Wy(c) = pConstraint.values[j].alpha/*/(pConstraint->values.tolerance*pConstraint->values.feedback)*/;
 		}
 	}
 	m_jacsolver= new KDL::TreeJntToJacSolver(m_tree);
@@ -436,7 +436,7 @@ bool Armature::setJointArray(const KDL::JntArray& joints)
 	return true;
 }
 
-const KDL::JntArray& Armature::getJointArray()
+const KDL::JntArray& Armature::getJointArray() const
 {
 	return m_qKdl;
 }
@@ -610,10 +610,10 @@ bool Armature::updateJoint(const Timestamp& timestamp, JointLockCallback& callba
 end_loop:
 	// check if there any other unlocked joint
 	for ( ; q_nr<m_nq; ) {
-		Joint_struct* joint = &m_joints[q_nr];
-		if (!joint->locked)
+		const Joint_struct& joint = m_joints[q_nr];
+		if (!joint.locked)
 			unlocked++;
-		q_nr += joint->ndof;
+		q_nr += joint.ndof;
 	}
 	// if all joints have been locked no need to run the solver again
 	return (unlocked) ? locked : false;
@@ -652,14 +652,14 @@ void Armature::updateJacobian()
 	m_updated = true;
 }
 
-const Frame& Armature::getPose(const unsigned int ee)
+const Frame& Armature::getPose(const unsigned int ee) const
 {
 	if (!m_finalized)
 		return F_identity;
 	return (ee >= m_nee) ? F_identity : m_effectors[ee].pose;
 }
 
-bool Armature::getRelativeFrame(Frame& result, const std::string& segment_name, const std::string& base_name)
+bool Armature::getRelativeFrame(Frame& result, const std::string& segment_name, const std::string& base_name) const
 {
 	if (!m_finalized)
 		return false;
@@ -695,19 +695,19 @@ void Armature::updateControlOutput(const Timestamp& timestamp)
 
 	// scan through the constraints and call the callback functions
 	for (iConstraint=0, it=m_constraints.begin(); it!=m_constraints.end(); it++, iConstraint++) {
-		JointConstraint_struct* pConstraint = *it;
+		JointConstraint_struct& pConstraint = **it;
 		unsigned int nr, i;
-		for (i=0, nr = pConstraint->segment->second.q_nr; i<pConstraint->v_nr; i++, nr++) {
-			*(double *)&pConstraint->value[i].y = m_qKdl[nr];
-			*(double *)&pConstraint->value[i].ydot = m_qdotKdl[nr];
+		for (i=0, nr = pConstraint.segment->second.q_nr; i<pConstraint.v_nr; i++, nr++) {
+			*(double *)&pConstraint.value[i].y = m_qKdl[nr];
+			*(double *)&pConstraint.value[i].ydot = m_qdotKdl[nr];
 		}
-		if (pConstraint->function && (pConstraint->substep || (!timestamp.reiterate && !timestamp.substep))) {
-			(*pConstraint->function)(timestamp, pConstraint->values, pConstraint->v_nr, pConstraint->param);
+		if (pConstraint.function && (pConstraint.substep || (!timestamp.reiterate && !timestamp.substep))) {
+			(*pConstraint.function)(timestamp, pConstraint.values, pConstraint.v_nr, pConstraint.param);
 		}
 		// recompute the weight in any case, that's the most likely modification
-		for (i=0, nr=pConstraint->y_nr; i<pConstraint->v_nr; i++, nr++) {
-			m_Wy(nr) = pConstraint->values[i].alpha/*/(pConstraint->values.tolerance*pConstraint->values.feedback)*/;
-			m_ydot(nr)=pConstraint->value[i].yddot+pConstraint->values[i].feedback*(pConstraint->value[i].yd-pConstraint->value[i].y);
+		for (i=0, nr=pConstraint.y_nr; i<pConstraint.v_nr; i++, nr++) {
+			m_Wy(nr) = pConstraint.values[i].alpha/*/(pConstraint->values.tolerance*pConstraint->values.feedback)*/;
+			m_ydot(nr)=pConstraint.value[i].yddot+pConstraint.values[i].feedback*(pConstraint.value[i].yd-pConstraint.value[i].y);
 		}
 	}
 }

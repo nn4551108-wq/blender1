@@ -51,7 +51,7 @@ class TintOperation : public GreasePencilStrokeOperation {
 
   void tint_strokes(const bke::CurvesGeometry &strokes,
                     const OffsetIndices<int> points_by_curve,
-                    const Brush *brush,
+                    const Brush &brush,
                     const Span<float2> screen_space_positions,
                     const float2 mouse_position,
                     const float radius,
@@ -70,32 +70,32 @@ class TintOperation : public GreasePencilStrokeOperation {
 void TintOperation::on_stroke_begin(const bContext &C, const InputSample & /*start_sample*/)
 {
   using namespace blender::bke::greasepencil;
-  Scene *scene = CTX_data_scene(&C);
-  Paint *paint = BKE_paint_get_active_from_context(&C);
-  Brush *brush = BKE_paint_brush(paint);
+  const Scene *scene = CTX_data_scene(&C);
+  Paint &paint = *BKE_paint_get_active_from_context(&C);
+  Brush &brush = *BKE_paint_brush(&paint);
 
-  BKE_curvemapping_init(brush->gpencil_settings->curve_sensitivity);
-  BKE_curvemapping_init(brush->gpencil_settings->curve_strength);
+  BKE_curvemapping_init(brush.gpencil_settings->curve_sensitivity);
+  BKE_curvemapping_init(brush.gpencil_settings->curve_strength);
 
-  if (brush->gpencil_settings == nullptr) {
+  if (brush.gpencil_settings == nullptr) {
     BKE_brush_init_gpencil_settings(brush);
   }
-  BLI_assert(brush->gpencil_settings != nullptr);
+  BLI_assert(brush.gpencil_settings != nullptr);
 
-  BKE_curvemapping_init(brush->curve_distance_falloff);
+  BKE_curvemapping_init(brush.curve_distance_falloff);
 
-  radius_ = BKE_brush_radius_get(paint, brush);
-  strength_ = BKE_brush_alpha_get(paint, brush);
-  active_layer_only_ = ((brush->gpencil_settings->flag & GP_BRUSH_ACTIVE_LAYER_ONLY) != 0);
+  radius_ = BKE_brush_radius_get(paint, &brush);
+  strength_ = BKE_brush_alpha_get(paint, &brush);
+  active_layer_only_ = ((brush.gpencil_settings->flag & GP_BRUSH_ACTIVE_LAYER_ONLY) != 0);
 
   float4 color_linear;
   color_linear[3] = 1.0f;
-  copy_v3_v3(color_linear, BKE_brush_color_get(paint, brush));
+  copy_v3_v3(color_linear, BKE_brush_color_get(&paint, &brush));
 
   color_ = ColorGeometry4f(color_linear);
 
-  Object *obact = CTX_data_active_object(&C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact->data);
+  Object &obact = *CTX_data_active_object(&C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact.data);
 
   if (active_layer_only_) {
     /* Tint only on the drawings of the active layer. */
@@ -115,27 +115,27 @@ void TintOperation::on_stroke_begin(const bContext &C, const InputSample & /*sta
     return;
   }
 
-  ARegion *region = CTX_wm_region(&C);
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  Object *ob_eval = DEG_get_evaluated(depsgraph, obact);
+  const ARegion *region = CTX_wm_region(C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &obact);
 
   screen_positions_per_drawing_.reinitialize(drawings_.size());
 
   threading::parallel_for_each(drawings_, [&](const MutableDrawingInfo &drawing_info) {
     const int drawing_index = (&drawing_info - drawings_.data());
 
-    bke::CurvesGeometry &strokes = drawing_info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &strokes = drawing_info.drawing.strokes_for_write();
     const Layer &layer = grease_pencil.layer(drawing_info.layer_index);
 
     screen_positions_per_drawing_[drawing_index].reinitialize(strokes.points_num());
 
     bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-            ob_eval, *obact, drawing_info.drawing);
+            ob_eval, obact, drawing_info.drawing);
 
     for (const int point : strokes.points_range()) {
       ED_view3d_project_float_global(
-          region,
+          *region,
           math::transform_point(layer.to_world_space(*ob_eval), deformation.positions[point]),
           screen_positions_per_drawing_[drawing_index][point],
           V3D_PROJ_TEST_NOP);
@@ -145,7 +145,7 @@ void TintOperation::on_stroke_begin(const bContext &C, const InputSample & /*sta
 
 void TintOperation::tint_strokes(const bke::CurvesGeometry &strokes,
                                  const OffsetIndices<int> points_by_curve,
-                                 const Brush *brush,
+                                 const Brush &brush,
                                  const Span<float2> screen_space_positions,
                                  const float2 mouse_position,
                                  const float radius,
@@ -204,7 +204,7 @@ void TintOperation::tint_fills(const bke::CurvesGeometry &strokes,
     if (!bbox.has_value()) {
       return false;
     }
-    Bounds<float2> &box = bbox.value();
+    const Bounds<float2> &box = bbox.value();
     if (mouse.x < box.min.x || mouse.x > box.max.x || mouse.y < box.min.y || mouse.y > box.max.y) {
       return false;
     }
@@ -250,11 +250,11 @@ void TintOperation::execute_tint(const bContext &C, const InputSample &extension
   }
 
   using namespace blender::bke::greasepencil;
-  Scene *scene = CTX_data_scene(&C);
-  Object *obact = CTX_data_active_object(&C);
+  Scene &scene = *CTX_data_scene(&C);
+  Object &obact = *CTX_data_active_object(&C);
 
-  Paint *paint = &scene->toolsettings->gp_paint->paint;
-  Brush *brush = BKE_paint_brush(paint);
+  Paint *paint = &scene.toolsettings->gp_paint->paint;
+  const Brush &brush = *BKE_paint_brush(paint);
 
   /* Get the brush's data. */
   const float2 mouse_position = extension_sample.mouse_position;
@@ -262,11 +262,11 @@ void TintOperation::execute_tint(const bContext &C, const InputSample &extension
   float strength = strength_;
   if (BKE_brush_use_size_pressure(brush)) {
     radius *= BKE_curvemapping_evaluateF(
-        brush->gpencil_settings->curve_sensitivity, 0, extension_sample.pressure);
+        *brush.gpencil_settings->curve_sensitivity, 0, extension_sample.pressure);
   }
   if (BKE_brush_use_alpha_pressure(brush)) {
     strength *= BKE_curvemapping_evaluateF(
-        brush->gpencil_settings->curve_strength, 0, extension_sample.pressure);
+        *brush.gpencil_settings->curve_strength, 0, extension_sample.pressure);
   }
   /* Attenuate factor to get a smoother tinting. */
   float fill_strength = strength / 100.0f;
@@ -275,15 +275,15 @@ void TintOperation::execute_tint(const bContext &C, const InputSample &extension
   fill_strength = math::clamp(fill_strength, 0.0f, 1.0f);
 
   const bool tint_strokes = ELEM(
-      brush->gpencil_settings->vertex_mode, GPPAINT_MODE_STROKE, GPPAINT_MODE_BOTH);
+      brush.gpencil_settings->vertex_mode, GPPAINT_MODE_STROKE, GPPAINT_MODE_BOTH);
   const bool tint_fills = ELEM(
-      brush->gpencil_settings->vertex_mode, GPPAINT_MODE_FILL, GPPAINT_MODE_BOTH);
+      brush.gpencil_settings->vertex_mode, GPPAINT_MODE_FILL, GPPAINT_MODE_BOTH);
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact.data);
 
   std::atomic<bool> changed = false;
   const auto execute_tint_on_drawing = [&](Drawing &drawing, const int drawing_index) {
-    bke::CurvesGeometry &strokes = drawing.strokes_for_write();
+    const bke::CurvesGeometry &strokes = drawing.strokes_for_write();
 
     MutableSpan<ColorGeometry4f> vertex_colors = drawing.vertex_colors_for_write();
     MutableSpan<ColorGeometry4f> fill_colors = drawing.fill_colors_for_write();
@@ -330,7 +330,7 @@ void TintOperation::execute_tint(const bContext &C, const InputSample &extension
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 

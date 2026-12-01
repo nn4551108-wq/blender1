@@ -95,21 +95,21 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryBake *data = MEM_new<NodeGeometryBake>(__func__);
-  node->storage = data;
+  NodeGeometryBake &data = *MEM_new<NodeGeometryBake>(__func__);
+  node->storage = &data;
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<BakeItemsAccessor>(*node);
-  MEM_delete(reinterpret_cast<NodeGeometryBake *>(node->storage));
+  socket_items::destruct_array<BakeItemsAccessor>(node);
+  MEM_delete(reinterpret_cast<NodeGeometryBake *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeGeometryBake &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeGeometryBake>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeGeometryBake>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<BakeItemsAccessor>(*src_node, *dst_node);
 }
@@ -122,12 +122,12 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void draw_bake_items(const bContext *C, ui::Layout &layout, PointerRNA node_ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(node_ptr.owner_id);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(node_ptr.owner_id);
   bNode &node = *static_cast<bNode *>(node_ptr.data);
-  NodeGeometryBake &storage = node_storage(node);
+  const NodeGeometryBake &storage = node_storage(node);
 
   if (ui::Layout *panel = layout.panel(C, "bake_items", false, IFACE_("Bake Items"))) {
-    socket_items::ui::draw_items_list_with_operators<BakeItemsAccessor>(C, panel, tree, node);
+    socket_items::ui::draw_items_list_with_operators<BakeItemsAccessor>(C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<BakeItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           const NodeGeometryBakeItem &active_item = storage.items[storage.active_index];
@@ -198,7 +198,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
 
   void execute_impl(lf::Params &params, const lf::Context &context) const final
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     GeoNodesLocalUserData &local_user_data = *static_cast<GeoNodesLocalUserData *>(
         context.local_user_data);
     if (!user_data.call_data->self_object()) {
@@ -225,10 +225,10 @@ class LazyFunctionForBakeNode final : public LazyFunction {
       this->set_default_outputs(params);
       return;
     }
-    if (auto *info = std::get_if<sim_output::ReadSingle>(&behavior->behavior)) {
+    if (const auto *info = std::get_if<sim_output::ReadSingle>(&behavior->behavior)) {
       this->output_cached_state(params, user_data, behavior->data_block_map, info->values);
     }
-    else if (auto *info = std::get_if<sim_output::ReadInterpolated>(&behavior->behavior)) {
+    else if (const auto *info = std::get_if<sim_output::ReadInterpolated>(&behavior->behavior)) {
       this->output_mixed_cached_state(params,
                                       behavior->data_block_map,
                                       *user_data.compute_context,
@@ -239,7 +239,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
     else if (std::get_if<sim_output::PassThrough>(&behavior->behavior)) {
       this->pass_through(params, user_data, behavior->data_block_map);
     }
-    else if (auto *info = std::get_if<sim_output::StoreNewState>(&behavior->behavior)) {
+    else if (const auto *info = std::get_if<sim_output::StoreNewState>(&behavior->behavior)) {
       this->store(params, user_data, behavior->data_block_map, *info);
     }
     else if (auto *info = std::get_if<sim_output::ReadError>(&behavior->behavior)) {
@@ -260,7 +260,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
   }
 
   void pass_through(lf::Params &params,
-                    GeoNodesUserData &user_data,
+                    const GeoNodesUserData &user_data,
                     bke::bake::BakeDataBlockMap *data_block_map) const
   {
     std::optional<bake::BakeValues> bake_values = this->get_bake_values_from_inputs(
@@ -277,7 +277,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
   }
 
   void store(lf::Params &params,
-             GeoNodesUserData &user_data,
+             const GeoNodesUserData &user_data,
              bke::bake::BakeDataBlockMap *data_block_map,
              const sim_output::StoreNewState &info) const
   {
@@ -292,7 +292,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
   }
 
   void output_cached_state(lf::Params &params,
-                           GeoNodesUserData &user_data,
+                           const GeoNodesUserData &user_data,
                            bke::bake::BakeDataBlockMap *data_block_map,
                            const bake::BakeValues &bake_values) const
   {
@@ -382,7 +382,7 @@ class LazyFunctionForBakeNode final : public LazyFunction {
 static void node_extra_info(NodeExtraInfoParams &params)
 {
   BakeDrawContext ctx;
-  if (!get_bake_draw_context(&params.C, params.node, ctx)) {
+  if (!get_bake_draw_context(params.C, params.node, ctx)) {
     return;
   }
   if (!ctx.is_bakeable_in_current_context) {
@@ -402,7 +402,7 @@ static void node_layout(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
   BakeDrawContext ctx;
   const bNode &node = *static_cast<const bNode *>(ptr->data);
-  if (!get_bake_draw_context(C, node, ctx)) {
+  if (!get_bake_draw_context(*C, node, ctx)) {
     return;
   }
   layout.active_set(ctx.is_bakeable_in_current_context);
@@ -422,7 +422,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 
   BakeDrawContext ctx;
   const bNode &node = *static_cast<const bNode *>(ptr->data);
-  if (!get_bake_draw_context(C, node, ctx)) {
+  if (!get_bake_draw_context(*C, node, ctx)) {
     return;
   }
 
@@ -475,10 +475,10 @@ static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<BakeItemsAccessor>(&writer, node);
+  socket_items::blend_write<BakeItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<BakeItemsAccessor>(&reader, node);
 }
@@ -486,7 +486,7 @@ static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeBake"_ustr, GEO_NODE_BAKE);
+  geo_node_type_base(ntype, "GeometryNodeBake"_ustr, GEO_NODE_BAKE);
   ntype.ui_name = "Bake";
   ntype.ui_description = "Cache the incoming data so that it can be used without recomputation";
   ntype.enum_name_legacy = "BAKE";
@@ -511,7 +511,7 @@ NOD_REGISTER_NODE(node_register)
 
 namespace nodes {
 
-bool get_bake_draw_context(const bContext *C, const bNode &node, BakeDrawContext &r_ctx)
+bool get_bake_draw_context(const bContext &C, const bNode &node, BakeDrawContext &r_ctx)
 {
   BLI_assert(ELEM(node.type_legacy, GEO_NODE_BAKE, GEO_NODE_SIMULATION_OUTPUT));
   r_ctx.node = &node;
@@ -575,9 +575,9 @@ bool get_bake_draw_context(const bContext *C, const bNode &node, BakeDrawContext
       }
     }
   }
-  const Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(&C);
   r_ctx.frame_range = bke::bake::get_node_bake_frame_range(
-      *scene, *r_ctx.object, *r_ctx.nmd, r_ctx.bake->id);
+      scene, *r_ctx.object, *r_ctx.nmd, r_ctx.bake->id);
   r_ctx.bake_still = node.type_legacy == GEO_NODE_BAKE &&
                      r_ctx.bake->bake_mode == NODES_MODIFIER_BAKE_MODE_STILL;
   r_ctx.is_baked = r_ctx.baked_range.has_value();
@@ -635,7 +635,7 @@ void draw_bake_button_row(const BakeDrawContext &ctx, ui::Layout &layout, const 
                             ICON_NONE,
                             wm::OpCallContext::InvokeDefault,
                             UI_ITEM_NONE);
-    WM_operator_properties_id_lookup_set_from_id(&ptr, &ctx.object->id);
+    WM_operator_properties_id_lookup_set_from_id(&ptr, ctx.object->id);
     RNA_string_set(&ptr, "modifier_name", ctx.nmd->modifier.name);
     RNA_int_set(&ptr, "bake_id", ctx.bake->id);
   }
@@ -650,7 +650,7 @@ void draw_bake_button_row(const BakeDrawContext &ctx, ui::Layout &layout, const 
                                      ICON_PACKAGE,
                                      wm::OpCallContext::InvokeDefault,
                                      UI_ITEM_NONE);
-          WM_operator_properties_id_lookup_set_from_id(&ptr, &ctx.object->id);
+          WM_operator_properties_id_lookup_set_from_id(&ptr, ctx.object->id);
           RNA_string_set(&ptr, "modifier_name", ctx.nmd->modifier.name);
           RNA_int_set(&ptr, "bake_id", ctx.bake->id);
         }
@@ -660,7 +660,7 @@ void draw_bake_button_row(const BakeDrawContext &ctx, ui::Layout &layout, const 
                                      ICON_UGLYPACKAGE,
                                      wm::OpCallContext::InvokeDefault,
                                      UI_ITEM_NONE);
-          WM_operator_properties_id_lookup_set_from_id(&ptr, &ctx.object->id);
+          WM_operator_properties_id_lookup_set_from_id(&ptr, ctx.object->id);
           RNA_string_set(&ptr, "modifier_name", ctx.nmd->modifier.name);
           RNA_int_set(&ptr, "bake_id", ctx.bake->id);
         }
@@ -682,14 +682,14 @@ void draw_bake_button_row(const BakeDrawContext &ctx, ui::Layout &layout, const 
                                  ICON_TRASH,
                                  wm::OpCallContext::InvokeDefault,
                                  UI_ITEM_NONE);
-      WM_operator_properties_id_lookup_set_from_id(&ptr, &ctx.object->id);
+      WM_operator_properties_id_lookup_set_from_id(&ptr, ctx.object->id);
       RNA_string_set(&ptr, "modifier_name", ctx.nmd->modifier.name);
       RNA_int_set(&ptr, "bake_id", ctx.bake->id);
     }
   }
 }
 
-void draw_common_bake_settings(bContext *C, BakeDrawContext &ctx, ui::Layout &layout)
+void draw_common_bake_settings(const bContext *C, BakeDrawContext &ctx, ui::Layout &layout)
 {
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -705,8 +705,8 @@ void draw_common_bake_settings(bContext *C, BakeDrawContext &ctx, ui::Layout &la
     ui::Layout &subsubcol = subcol.column(true);
     const bool use_custom_path = ctx.bake->flag & NODES_MODIFIER_BAKE_CUSTOM_PATH;
     subsubcol.active_set(use_custom_path);
-    Main *bmain = CTX_data_main(C);
-    auto bake_path = bke::bake::get_node_bake_path(*bmain, *ctx.object, *ctx.nmd, ctx.bake->id);
+    const Main &bmain = *CTX_data_main(C);
+    auto bake_path = bke::bake::get_node_bake_path(bmain, *ctx.object, *ctx.nmd, ctx.bake->id);
 
     char placeholder_path[FILE_MAX] = "";
     if (StringRef(ctx.bake->directory).is_empty() &&
@@ -715,12 +715,12 @@ void draw_common_bake_settings(bContext *C, BakeDrawContext &ctx, ui::Layout &la
     {
       STRNCPY(placeholder_path, bake_path->bake_dir->c_str());
       if (BLI_path_is_rel(ctx.nmd->bake_directory)) {
-        BLI_path_rel(placeholder_path, BKE_main_blendfile_path(bmain));
+        BLI_path_rel(placeholder_path, BKE_main_blendfile_path(&bmain));
       }
     }
 
-    subsubcol.prop(&ctx.bake_rna,
-                   RNA_struct_find_property(&ctx.bake_rna, "directory"),
+    subsubcol.prop(ctx.bake_rna,
+                   *RNA_struct_find_property(&ctx.bake_rna, "directory"),
                    -1,
                    0,
                    UI_ITEM_NONE,

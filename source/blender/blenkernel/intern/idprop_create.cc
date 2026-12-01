@@ -62,7 +62,7 @@ std::unique_ptr<IDProperty, IDPropertyDeleter> create(const StringRef prop_name,
                                                       const StringRefNull value,
                                                       const eIDPropertyFlag flags)
 {
-  IDProperty *property = IDP_NewString(value.c_str(), prop_name, flags);
+  IDProperty *property = &IDP_NewString(value.c_str(), prop_name, flags);
   return std::unique_ptr<IDProperty, IDPropertyDeleter>(property);
 }
 
@@ -91,14 +91,14 @@ static std::unique_ptr<IDProperty, IDPropertyDeleter> array_create(const StringR
   return std::unique_ptr<IDProperty, IDPropertyDeleter>(property);
 }
 
-static void array_values_set(IDProperty *property,
+static void array_values_set(IDProperty &property,
                              const void *values,
                              size_t values_len,
                              size_t value_size)
 {
   BLI_assert(values);
-  BLI_assert(property->len == values_len);
-  memcpy(IDP_array_voidp_get(property), values, values_len * value_size);
+  BLI_assert(property.len == values_len);
+  memcpy(IDP_array_voidp_get(&property), values, values_len * value_size);
 }
 
 /**
@@ -126,8 +126,10 @@ std::unique_ptr<IDProperty, IDPropertyDeleter> create_array(StringRef prop_name,
   BLI_assert(values_len > 0);
   std::unique_ptr<IDProperty, IDPropertyDeleter> property = array_create(
       prop_name, id_property_subtype, values_len, flags);
-  array_values_set(
-      property.get(), static_cast<const void *>(values.data()), values_len, sizeof(PrimitiveType));
+  array_values_set(*property.get(),
+                   static_cast<const void *>(values.data()),
+                   values_len,
+                   sizeof(PrimitiveType));
   return property;
 }
 

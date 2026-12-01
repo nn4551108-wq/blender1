@@ -29,7 +29,7 @@ static void copy_layer_groups_without_layers(GreasePencil &dst_grease_pencil,
 {
   using namespace bke::greasepencil;
   /* Note: Don't loop over all children, just the direct children. */
-  for (GreasePencilLayerTreeNode &node : src_parent.children) {
+  for (const GreasePencilLayerTreeNode &node : src_parent.children) {
     if (!node.wrap().is_group()) {
       continue;
     }
@@ -97,10 +97,10 @@ static bke::CurvesGeometry join_curves(const GreasePencil &src_grease_pencil,
     }
     const float4x4 &transform = transforms_to_apply[src_curves_i];
     src_curves.transform(transform);
-    Curves *src_curves_id = bke::curves_new_nomain(std::move(src_curves));
-    src_curves_id->mat = MEM_dupalloc(src_grease_pencil.material_array);
-    src_curves_id->totcol = src_grease_pencil.material_array_num;
-    src_geometries[src_curves_i].replace_curves(src_curves_id);
+    Curves &src_curves_id = bke::curves_new_nomain(std::move(src_curves));
+    src_curves_id.mat = MEM_dupalloc(src_grease_pencil.material_array);
+    src_curves_id.totcol = src_grease_pencil.material_array_num;
+    src_geometries[src_curves_i].replace_curves(&src_curves_id);
   }
   bke::GeometrySet joined_geometry = geometry::join_geometries(src_geometries, {});
   if (joined_geometry.has_curves()) {
@@ -249,10 +249,10 @@ void merge_layers(const GreasePencil &src_grease_pencil,
       const Vector<int> &src_drawing_indices = src_drawing_indices_by_frame[key_i];
       const Vector<float4x4> &src_transforms = src_transforms_by_frame[key_i];
 
-      GreasePencilFrame *frame = dst_layer.add_frame(key, value.duration);
+      GreasePencilFrame &frame = *dst_layer.add_frame(key, value.duration);
       /* Copy frame parameters. */
-      frame->flag = value.frame.flag;
-      frame->type = value.frame.type;
+      frame.flag = value.frame.flag;
+      frame.type = value.frame.type;
 
       /* In case drawings are shared in the source, keep sharing the drawings if possible. */
       int index = unique_src_indices_per_drawing.index_of_try(src_drawing_indices);
@@ -265,7 +265,7 @@ void merge_layers(const GreasePencil &src_grease_pencil,
       else {
         index = index + dst_drawing_start_index;
       }
-      frame->drawing_index = index;
+      frame.drawing_index = index;
     }
 
     dst_layer.tag_frames_map_changed();

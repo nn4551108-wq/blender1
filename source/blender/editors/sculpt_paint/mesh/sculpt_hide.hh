@@ -42,7 +42,7 @@ bool vert_all_faces_visible_get(Span<bool> hide_poly, GroupedSpan<int> vert_to_f
 bool vert_all_faces_visible_get(Span<bool> hide_poly,
                                 const SubdivCCG &subdiv_ccg,
                                 SubdivCCGCoord vert);
-bool vert_all_faces_visible_get(BMVert *vert);
+bool vert_all_faces_visible_get(const BMVert *vert);
 
 }  // namespace ed::sculpt_paint::hide
 

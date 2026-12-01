@@ -140,7 +140,7 @@ static void node_geo_exec(GeoNodeExecParams params)
               operands.first().get_for_write().grid_for_write(result_token));
           const openvdb::math::Transform &transform = result_grid.transform();
 
-          for (bke::GVolumeGrid &volume_grid : operands.as_mutable_span().drop_front(1)) {
+          for (const bke::GVolumeGrid &volume_grid : operands.as_mutable_span().drop_front(1)) {
             bke::VolumeTreeAccessToken operand_token;
             const GridType &operand_grid = static_cast<const GridType &>(
                 volume_grid.get().grid(operand_token));
@@ -185,7 +185,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridTopologyBoolean"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridTopologyBoolean"_ustr);
   ntype.ui_name = "Grid Topology Boolean";
   ntype.ui_description = "Combine the topology of multiple grids";
   ntype.nclass = NODE_CLASS_GEOMETRY;

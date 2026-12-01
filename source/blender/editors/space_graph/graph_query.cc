@@ -23,7 +23,7 @@ ListBaseT<bAnimListElem> get_editable_fcurves(bAnimContext &ac)
     filter |= ANIMFILTER_SEL;
   }
 
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
   return anim_data;
 }
 

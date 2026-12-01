@@ -48,56 +48,56 @@ static constexpr float node_locy_top = 300.0f;
 static constexpr float node_locy_step = 300.0f;
 
 /* Add a node of the given type at the given location. */
-static bNode *add_node(bNodeTree *ntree, int type, float x, float y)
+static bNode &add_node(bNodeTree &ntree, int type, float x, float y)
 {
-  bNode *node = bke::node_add_static_node(nullptr, *ntree, type);
-  node->location[0] = x;
-  node->location[1] = y;
+  bNode &node = *bke::node_add_static_node(nullptr, ntree, type);
+  node.location[0] = x;
+  node.location[1] = y;
   return node;
 }
 
-static void link_sockets(bNodeTree *ntree,
-                         bNode *from_node,
+static void link_sockets(bNodeTree &ntree,
+                         bNode &from_node,
                          const char *from_node_id,
-                         bNode *to_node,
+                         bNode &to_node,
                          const char *to_node_id)
 {
-  bNodeSocket *from_sock{bke::node_find_socket(*from_node, SOCK_OUT, UString(from_node_id))};
-  bNodeSocket *to_sock{bke::node_find_socket(*to_node, SOCK_IN, UString(to_node_id))};
+  bNodeSocket *from_sock{bke::node_find_socket(from_node, SOCK_OUT, UString(from_node_id))};
+  bNodeSocket *to_sock{bke::node_find_socket(to_node, SOCK_IN, UString(to_node_id))};
   BLI_assert(from_sock && to_sock);
-  bke::node_add_link(*ntree, *from_node, *from_sock, *to_node, *to_sock);
+  bke::node_add_link(ntree, from_node, *from_sock, to_node, *to_sock);
 }
 
-static void set_socket_float(const char *socket_id, const float value, bNode *node)
+static void set_socket_float(const char *socket_id, const float value, bNode &node)
 {
-  bNodeSocket *socket{bke::node_find_socket(*node, SOCK_IN, UString(socket_id))};
+  bNodeSocket *socket{bke::node_find_socket(node, SOCK_IN, UString(socket_id))};
   BLI_assert(socket && socket->type == SOCK_FLOAT);
-  bNodeSocketValueFloat *dst = socket->default_value_typed<bNodeSocketValueFloat>();
-  dst->value = value;
+  bNodeSocketValueFloat &dst = *socket->default_value_typed<bNodeSocketValueFloat>();
+  dst.value = value;
 }
 
-static void set_socket_rgb(const char *socket_id, float vr, float vg, float vb, bNode *node)
+static void set_socket_rgb(const char *socket_id, float vr, float vg, float vb, bNode &node)
 {
-  bNodeSocket *socket{bke::node_find_socket(*node, SOCK_IN, UString(socket_id))};
+  bNodeSocket *socket{bke::node_find_socket(node, SOCK_IN, UString(socket_id))};
   BLI_assert(socket && socket->type == SOCK_RGBA);
-  bNodeSocketValueRGBA *dst = socket->default_value_typed<bNodeSocketValueRGBA>();
-  dst->value[0] = vr;
-  dst->value[1] = vg;
-  dst->value[2] = vb;
-  dst->value[3] = 1.0f;
+  bNodeSocketValueRGBA &dst = *socket->default_value_typed<bNodeSocketValueRGBA>();
+  dst.value[0] = vr;
+  dst.value[1] = vg;
+  dst.value[2] = vb;
+  dst.value[3] = 1.0f;
 }
 
-static void set_socket_vector(const char *socket_id, float vx, float vy, float vz, bNode *node)
+static void set_socket_vector(const char *socket_id, float vx, float vy, float vz, bNode &node)
 {
-  bNodeSocket *socket{bke::node_find_socket(*node, SOCK_IN, UString(socket_id))};
+  bNodeSocket *socket{bke::node_find_socket(node, SOCK_IN, UString(socket_id))};
   BLI_assert(socket && socket->type == SOCK_VECTOR);
-  bNodeSocketValueVector *dst = socket->default_value_typed<bNodeSocketValueVector>();
-  dst->value[0] = vx;
-  dst->value[1] = vy;
-  dst->value[2] = vz;
+  bNodeSocketValueVector &dst = *socket->default_value_typed<bNodeSocketValueVector>();
+  dst.value[0] = vx;
+  dst.value[1] = vy;
+  dst.value[2] = vz;
 }
 
-static float set_bsdf_float_param(bNode *bsdf,
+static float set_bsdf_float_param(bNode &bsdf,
                                   const ufbx_material_map &umap,
                                   const char *socket,
                                   float def,
@@ -114,7 +114,7 @@ static float set_bsdf_float_param(bNode *bsdf,
   return value;
 }
 
-static float3 set_bsdf_color_param(bNode *bsdf,
+static float3 set_bsdf_color_param(bNode &bsdf,
                                    const ufbx_material_map &umap,
                                    const char *socket,
                                    float3 def,
@@ -130,18 +130,18 @@ static float3 set_bsdf_color_param(bNode *bsdf,
   return value;
 }
 
-static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const ufbx_material &fmat)
+static void set_bsdf_socket_values(bNode &bsdf, Material &mat, const ufbx_material &fmat)
 {
   float3 base_color = set_bsdf_color_param(bsdf, fmat.pbr.base_color, "Base Color", float3(0.8f));
-  mat->r = base_color.x;
-  mat->g = base_color.y;
-  mat->b = base_color.z;
+  mat.r = base_color.x;
+  mat.g = base_color.y;
+  mat.b = base_color.z;
 
   float roughness = set_bsdf_float_param(bsdf, fmat.pbr.roughness, "Roughness", 0.5f);
-  mat->roughness = roughness;
+  mat.roughness = roughness;
 
   float metallic = set_bsdf_float_param(bsdf, fmat.pbr.metalness, "Metallic", 0.0f);
-  mat->metallic = metallic;
+  mat.metallic = metallic;
 
   set_bsdf_float_param(bsdf, fmat.pbr.specular_ior, "IOR", 1.5f, 1.0f, 1000.0f);
 
@@ -159,8 +159,7 @@ static void set_bsdf_socket_values(bNode *bsdf, Material *mat, const ufbx_materi
     const ufbx_material_map &specular = blender_phong && !fmat.pbr.specular_factor.has_value ?
                                             fmat.fbx.specular_factor :
                                             fmat.pbr.specular_factor;
-    mat->spec = set_bsdf_float_param(
-        bsdf, specular, "Specular IOR Level", 0.25f, 0.0f, 1.0f, 2.0f);
+    mat.spec = set_bsdf_float_param(bsdf, specular, "Specular IOR Level", 0.25f, 0.0f, 1.0f, 2.0f);
   }
   if (fmat.features.specular.enabled) {
     set_bsdf_color_param(bsdf, fmat.pbr.specular_color, "Specular Tint", float3(1.0f));
@@ -251,11 +250,11 @@ static Image *load_texture_image(Main *bmain, const std::string &file_dir, const
   }
 
   /* Use embedded data for this image, if we haven't done that yet. */
-  if (tex.content.size > 0 && (image == nullptr || !BKE_image_has_packedfile(image))) {
-    BKE_image_free_buffers(image); /* Free cached placeholder images. */
+  if (tex.content.size > 0 && (image == nullptr || !BKE_image_has_packedfile(*image))) {
+    BKE_image_free_buffers(*image); /* Free cached placeholder images. */
     char *data_dup = MEM_new_array_uninitialized<char>(tex.content.size, __func__);
     memcpy(data_dup, tex.content.data, tex.content.size);
-    BKE_image_packfiles_from_mem(nullptr, image, data_dup, tex.content.size);
+    BKE_image_packfiles_from_mem(nullptr, *image, data_dup, tex.content.size);
 
     /* Make sure the image is not marked as "generated". */
     image->source = IMA_SRC_FILE;
@@ -313,46 +312,44 @@ static const FbxStdTextureToSocket fbx_std_to_socket[] = {
 
 static void add_image_texture(Main *bmain,
                               const std::string &file_dir,
-                              bNodeTree *ntree,
-                              bNode *bsdf,
+                              bNodeTree &ntree,
+                              bNode &bsdf,
                               const ufbx_material &fmat,
-                              const ufbx_texture *ftex,
+                              const ufbx_texture &ftex,
                               const char *socket_name,
                               float node_locy,
                               const StringRef default_uv,
                               Set<StringRefNull> &done_bsdf_inputs)
 {
-  Image *image = load_texture_image(bmain, file_dir, *ftex);
-  BLI_assert(image != nullptr);
+  Image &image = *load_texture_image(bmain, file_dir, ftex);
 
   /* Set "non-color" color space for all "data" textures. */
   if (!STR_ELEM(
           socket_name, "Base Color", "Specular Tint", "Sheen Tint", "Coat Tint", "Emission Color"))
   {
     IMB_colormanagement_colorspace_settings_set(
-        &image->colorspace_settings,
-        IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
+        image.colorspace_settings, IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
   }
 
   /* Add texture node and any UV transformations if needed. */
-  bNode *image_node = add_node(ntree, SH_NODE_TEX_IMAGE, node_locx_image, node_locy);
+  bNode *image_node = &add_node(ntree, SH_NODE_TEX_IMAGE, node_locx_image, node_locy);
   BLI_assert(image_node);
-  image_node->id = &image->id;
-  NodeTexImage *tex_image = static_cast<NodeTexImage *>(image_node->storage);
+  image_node->id = &image.id;
+  NodeTexImage &tex_image = *static_cast<NodeTexImage *>(image_node->storage);
 
   /* Wrap mode. */
-  tex_image->extension = SHD_IMAGE_EXTENSION_REPEAT;
-  if (ftex->wrap_u == UFBX_WRAP_CLAMP || ftex->wrap_v == UFBX_WRAP_CLAMP) {
-    tex_image->extension = SHD_IMAGE_EXTENSION_EXTEND;
+  tex_image.extension = SHD_IMAGE_EXTENSION_REPEAT;
+  if (ftex.wrap_u == UFBX_WRAP_CLAMP || ftex.wrap_v == UFBX_WRAP_CLAMP) {
+    tex_image.extension = SHD_IMAGE_EXTENSION_EXTEND;
   }
 
   /* UV transform and UV set. Only explicitly bind the UV set when it is not the
    * default UV of all material users. */
-  const StringRef uv_set(ftex->uv_set.data, ftex->uv_set.length);
+  const StringRef uv_set(ftex.uv_set.data, ftex.uv_set.length);
   const bool use_named_uv = !uv_set.is_empty() && uv_set != default_uv;
   bNode *uv_node = nullptr;
-  if (use_named_uv || ftex->has_uv_transform) {
-    uv_node = add_node(
+  if (use_named_uv || ftex.has_uv_transform) {
+    uv_node = &add_node(
         ntree, use_named_uv ? SH_NODE_UVMAP : SH_NODE_TEX_COORD, node_locx_texcoord, node_locy);
     if (use_named_uv) {
       auto &storage = *static_cast<NodeShaderUVMap *>(uv_node->storage);
@@ -360,37 +357,37 @@ static void add_image_texture(Main *bmain,
     }
   }
 
-  if (ftex->has_uv_transform) {
-    bNode *mapping = add_node(ntree, SH_NODE_MAPPING, node_locx_mapping, node_locy);
-    mapping->custom1 = TEXMAP_TYPE_TEXTURE;
+  if (ftex.has_uv_transform) {
+    bNode &mapping = add_node(ntree, SH_NODE_MAPPING, node_locx_mapping, node_locy);
+    mapping.custom1 = TEXMAP_TYPE_TEXTURE;
     set_socket_vector("Location",
-                      ftex->uv_transform.translation.x,
-                      ftex->uv_transform.translation.y,
-                      ftex->uv_transform.translation.z,
+                      ftex.uv_transform.translation.x,
+                      ftex.uv_transform.translation.y,
+                      ftex.uv_transform.translation.z,
                       mapping);
-    ufbx_vec3 rot = ufbx_quat_to_euler(ftex->uv_transform.rotation, UFBX_ROTATION_ORDER_XYZ);
+    ufbx_vec3 rot = ufbx_quat_to_euler(ftex.uv_transform.rotation, UFBX_ROTATION_ORDER_XYZ);
     set_socket_vector("Rotation", -rot.x, -rot.y, -rot.z, mapping);
     set_socket_vector("Scale",
-                      1.0f / ftex->uv_transform.scale.x,
-                      1.0f / ftex->uv_transform.scale.y,
-                      1.0f / ftex->uv_transform.scale.z,
+                      1.0f / ftex.uv_transform.scale.x,
+                      1.0f / ftex.uv_transform.scale.y,
+                      1.0f / ftex.uv_transform.scale.z,
                       mapping);
 
-    link_sockets(ntree, uv_node, "UV", mapping, "Vector");
-    link_sockets(ntree, mapping, "Vector", image_node, "Vector");
+    link_sockets(ntree, *uv_node, "UV", mapping, "Vector");
+    link_sockets(ntree, mapping, "Vector", *image_node, "Vector");
   }
   else if (uv_node != nullptr) {
-    link_sockets(ntree, uv_node, "UV", image_node, "Vector");
+    link_sockets(ntree, *uv_node, "UV", *image_node, "Vector");
   }
 
   done_bsdf_inputs.add(socket_name);
   if (STREQ(socket_name, "Normal")) {
-    bNode *normal_node = add_node(ntree, SH_NODE_NORMAL_MAP, node_locx_normalmap, node_locy);
+    bNode &normal_node = add_node(ntree, SH_NODE_NORMAL_MAP, node_locx_normalmap, node_locy);
     if (use_named_uv) {
-      auto &storage = *static_cast<NodeShaderNormalMap *>(normal_node->storage);
+      auto &storage = *static_cast<NodeShaderNormalMap *>(normal_node.storage);
       uv_set.copy_utf8_truncated(storage.uv_map);
     }
-    link_sockets(ntree, image_node, "Color", normal_node, "Color");
+    link_sockets(ntree, *image_node, "Color", normal_node, "Color");
     link_sockets(ntree, normal_node, "Normal", bsdf, "Normal");
 
     /* Normal strength: Blender exports it as BumpFactor in FBX built-in properties. */
@@ -401,17 +398,17 @@ static void add_image_texture(Main *bmain,
     set_socket_float("Strength", normal_strength, normal_node);
   }
   else {
-    link_sockets(ntree, image_node, "Color", bsdf, socket_name);
+    link_sockets(ntree, *image_node, "Color", bsdf, socket_name);
 
     if (STREQ(socket_name, "Base Color") && !done_bsdf_inputs.contains("Alpha")) {
       /* Link base color alpha (if we have one) to output alpha. */
       void *lock;
-      ImBuf *ibuf = BKE_image_acquire_ibuf(image, nullptr, &lock);
+      ImBuf *ibuf = BKE_image_acquire_ibuf(&image, nullptr, &lock);
       bool has_alpha = ibuf != nullptr && ibuf->can_contain_alpha();
-      BKE_image_release_ibuf(image, ibuf, lock);
+      BKE_image_release_ibuf(&image, ibuf, lock);
 
       if (has_alpha) {
-        link_sockets(ntree, image_node, "Alpha", bsdf, "Alpha");
+        link_sockets(ntree, *image_node, "Alpha", bsdf, "Alpha");
         done_bsdf_inputs.add("Alpha");
       }
     }
@@ -420,8 +417,8 @@ static void add_image_texture(Main *bmain,
 
 static void add_image_textures(Main *bmain,
                                const std::string &file_dir,
-                               bNodeTree *ntree,
-                               bNode *bsdf,
+                               bNodeTree &ntree,
+                               bNode &bsdf,
                                const ufbx_material &fmat,
                                const StringRef default_uv)
 {
@@ -455,7 +452,7 @@ static void add_image_textures(Main *bmain,
                       ntree,
                       bsdf,
                       fmat,
-                      map->texture,
+                      *map->texture,
                       entry.socket,
                       node_locy,
                       default_uv,
@@ -482,7 +479,7 @@ static void add_image_textures(Main *bmain,
                       ntree,
                       bsdf,
                       fmat,
-                      ftex,
+                      *ftex,
                       entry.socket,
                       node_locy,
                       default_uv,
@@ -491,25 +488,25 @@ static void add_image_textures(Main *bmain,
   }
 }
 
-static Material *import_material(Main *bmain,
+static Material &import_material(Main &bmain,
                                  const std::string &base_dir,
                                  const ufbx_material &fmat,
                                  const StringRef default_uv)
 {
-  Material *mat = BKE_material_add(bmain, fmat.name.data);
-  id_us_min(&mat->id);
+  Material &mat = *BKE_material_add(&bmain, fmat.name.data);
+  id_us_min(&mat.id);
 
-  bNodeTree *ntree = mat->nodetree;
-  bNode *bsdf = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, node_locx_bsdf, node_locy_top);
-  bNode *output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, node_locx_output, node_locy_top);
+  bNodeTree &ntree = *mat.nodetree;
+  bNode &bsdf = add_node(ntree, SH_NODE_BSDF_PRINCIPLED, node_locx_bsdf, node_locy_top);
+  bNode &output = add_node(ntree, SH_NODE_OUTPUT_MATERIAL, node_locx_output, node_locy_top);
   set_bsdf_socket_values(bsdf, mat, fmat);
-  add_image_textures(bmain, base_dir, ntree, bsdf, fmat, default_uv);
+  add_image_textures(&bmain, base_dir, ntree, bsdf, fmat, default_uv);
   link_sockets(ntree, bsdf, "BSDF", output, "Surface");
-  bke::node_set_active(*ntree, *output);
+  bke::node_set_active(ntree, output);
 
-  mat->nodetree = ntree;
+  mat.nodetree = &ntree;
 
-  BKE_ntree_update_after_single_tree_change(*bmain, *mat->nodetree);
+  BKE_ntree_update_after_single_tree_change(bmain, *mat.nodetree);
 
   return mat;
 }
@@ -566,7 +563,7 @@ void import_materials(Main &bmain,
       mat = id_cast<Material *>(BKE_libblock_find_name(&bmain, ID_MA, fmat->name.data));
     }
     if (mat == nullptr) {
-      mat = import_material(&bmain, base_dir, *fmat, default_uvs.lookup_default(fmat, {}));
+      mat = &import_material(bmain, base_dir, *fmat, default_uvs.lookup_default(fmat, {}));
       if (params.use_custom_props) {
         read_custom_properties(fmat->props, mat->id, params.props_enum_as_string);
       }

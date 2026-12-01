@@ -32,7 +32,7 @@ namespace ed::asset {
  * Return an index that can be used to uniquely identify \a library, assuming
  * that all relevant indices were created with this function.
  */
-int library_reference_to_enum_value(const AssetLibraryReference *library);
+int library_reference_to_enum_value(const AssetLibraryReference &library);
 /**
  * Return an asset library reference matching the index returned by
  * #library_reference_to_enum_value().

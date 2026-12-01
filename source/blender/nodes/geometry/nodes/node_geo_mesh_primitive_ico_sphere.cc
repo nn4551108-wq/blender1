@@ -62,7 +62,7 @@ static Bounds<float3> calculate_bounds_ico_sphere(const float radius, const int 
   return {bounds_min, bounds_max};
 }
 
-static Mesh *create_ico_sphere_mesh(const int subdivisions,
+static Mesh &create_ico_sphere_mesh(const int subdivisions,
                                     const float radius,
                                     const std::optional<std::string> &uv_map_id)
 {
@@ -79,14 +79,14 @@ static Mesh *create_ico_sphere_mesh(const int subdivisions,
   BMeshCreateParams bmesh_create_params{};
   bmesh_create_params.use_toolflags = true;
   const BMAllocTemplate allocsize = {0, 0, 0, 0};
-  BMesh *bm = BM_mesh_create(&allocsize, &bmesh_create_params);
-  BM_data_layer_add_named(bm, &bm->ldata, CD_PROP_FLOAT2, "UVMap");
+  BMesh &bm = BM_mesh_create(allocsize, bmesh_create_params);
+  BM_data_layer_add_named(bm, bm.ldata, CD_PROP_FLOAT2, "UVMap");
   /* Make sure the associated boolean layers exists as well. Normally this would be done when
    * adding a UV layer via python or when copying from Mesh, but when we 'manually' create the UV
    * layer we need to make sure the boolean layers exist as well. */
   BM_uv_map_attr_pin_ensure_for_all_layers(bm);
 
-  BMO_op_callf(bm,
+  BMO_op_callf(&bm,
                BMO_FLAG_DEFAULTS,
                "create_icosphere subdivisions=%i radius=%f matrix=%m4 calc_uvs=%b",
                subdivisions,
@@ -96,14 +96,14 @@ static Mesh *create_ico_sphere_mesh(const int subdivisions,
 
   BMeshToMeshParams params{};
   params.calc_object_remap = false;
-  Mesh *mesh = BKE_id_new_nomain<Mesh>(nullptr);
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
-  BM_mesh_bm_to_me(nullptr, bm, mesh, &params);
+  Mesh &mesh = *BKE_id_new_nomain<Mesh>(nullptr);
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
+  BM_mesh_bm_to_me(nullptr, &bm, &mesh, &params);
   BM_mesh_free(bm);
 
   /* The code above generates a "UVMap" attribute. The code below renames that attribute, we don't
    * have a simple utility for that yet though so there is some overhead right now. */
-  MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (create_uv_map) {
     const VArraySpan orig_uv_map = *attributes.lookup<float2>("UVMap");
     if (SpanAttributeWriter<float2> uv_map = attributes.lookup_or_add_for_write_only_span<float2>(
@@ -115,9 +115,9 @@ static Mesh *create_ico_sphere_mesh(const int subdivisions,
   }
   attributes.remove("UVMap");
 
-  geometry::debug_randomize_mesh_order(mesh);
+  geometry::debug_randomize_mesh_order(&mesh);
 
-  mesh->bounds_set_eager(calculate_bounds_ico_sphere(radius, subdivisions));
+  mesh.bounds_set_eager(calculate_bounds_ico_sphere(radius, subdivisions));
 
   return mesh;
 }
@@ -130,7 +130,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::optional<std::string> uv_map_id = params.get_output_anonymous_attribute_id_if_needed(
       "UV Map"_ustr);
 
-  Mesh *mesh = create_ico_sphere_mesh(subdivisions, radius, uv_map_id);
+  Mesh *mesh = &create_ico_sphere_mesh(subdivisions, radius, uv_map_id);
   params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
 }
 
@@ -138,7 +138,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshIcoSphere"_ustr, GEO_NODE_MESH_PRIMITIVE_ICO_SPHERE);
+  geo_node_type_base(ntype, "GeometryNodeMeshIcoSphere"_ustr, GEO_NODE_MESH_PRIMITIVE_ICO_SPHERE);
   ntype.ui_name = "Ico Sphere";
   ntype.ui_description = "Generate a spherical mesh that consists of equally sized triangles";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_ICO_SPHERE";

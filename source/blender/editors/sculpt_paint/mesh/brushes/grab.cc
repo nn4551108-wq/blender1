@@ -69,10 +69,10 @@ static void calc_faces(const Depsgraph &depsgraph,
                        const float3 &offset,
                        const MeshAttributeData &attribute_data,
                        const bke::pbvh::MeshNode &node,
-                       Object &object,
+                       const Object &object,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const OrigPositionData orig_data = orig_position_data_get_mesh(object, node);
@@ -123,7 +123,7 @@ static void calc_grids(const Depsgraph &depsgraph,
                        const Brush &brush,
                        const float4x4 &mat,
                        const float3 &offset,
-                       bke::pbvh::GridsNode &node,
+                       const bke::pbvh::GridsNode &node,
                        LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -176,17 +176,17 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float4x4 &mat,
                        const float3 &offset,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
@@ -316,7 +316,7 @@ void geometry_preview_lines_update(Depsgraph &depsgraph,
     return;
   }
 
-  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, object, false);
 
   const Mesh &mesh = *id_cast<const Mesh *>(object.data);
   /* Always grab active shape key if the sculpt happens on shapekey. */

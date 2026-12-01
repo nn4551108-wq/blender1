@@ -45,7 +45,7 @@
 
 namespace blender::io::otio {
 
-static bool skip_property(PointerRNA &ptr, PropertyRNA *prop)
+static bool skip_property(const PointerRNA &ptr, PropertyRNA &prop)
 {
   static const Set<StringRef> properties_stored_by_otio = {
       "name",
@@ -72,7 +72,7 @@ static bool skip_property(PointerRNA &ptr, PropertyRNA *prop)
       "connections",
   };
 
-  const StringRef identifier = RNA_property_identifier(prop);
+  const StringRef identifier = RNA_property_identifier(&prop);
   if (RNA_property_deprecated(prop)) {
     return true;
   }
@@ -82,7 +82,7 @@ static bool skip_property(PointerRNA &ptr, PropertyRNA *prop)
   if (ELEM(RNA_property_type(prop), PROP_POINTER, PROP_COLLECTION)) {
     return false;
   }
-  return !RNA_property_editable_flag(&ptr, prop) && identifier != "type";
+  return !RNA_property_editable_flag(&ptr, &prop) && identifier != "type";
 }
 
 static std::any pointer_value(PointerRNA &ptr)
@@ -90,7 +90,7 @@ static std::any pointer_value(PointerRNA &ptr)
   if (!ptr.data) {
     return {};
   }
-  if (RNA_struct_is_ID(ptr.type)) {
+  if (RNA_struct_is_ID(*ptr.type)) {
     return std::string(static_cast<ID *>(ptr.data)->name + 2);
   }
   if (RNA_struct_is_a(ptr.type, RNA_Strip)) {
@@ -102,25 +102,25 @@ static std::any pointer_value(PointerRNA &ptr)
   return rna_to_dictionary(ptr);
 }
 
-static std::any property_value(PointerRNA &ptr, PropertyRNA *prop)
+static std::any property_value(PointerRNA &ptr, PropertyRNA &prop)
 {
   const int length = RNA_property_array_length(&ptr, prop);
 
   switch (RNA_property_type(prop)) {
     case PROP_BOOLEAN: {
       if (length == 0) {
-        return RNA_property_boolean_get(&ptr, prop);
+        return RNA_property_boolean_get(&ptr, &prop);
       }
       Array<bool> values(length);
-      RNA_property_boolean_get_array(&ptr, prop, values.data());
+      RNA_property_boolean_get_array(ptr, &prop, values.data());
       return AnyVector(values.begin(), values.end());
     }
     case PROP_INT: {
       if (length == 0) {
-        return int64_t(RNA_property_int_get(&ptr, prop));
+        return int64_t(RNA_property_int_get(&ptr, &prop));
       }
       Array<int> values(length);
-      RNA_property_int_get_array(&ptr, prop, values.data());
+      RNA_property_int_get_array(ptr, &prop, values.data());
       AnyVector vector;
       for (const int value : values) {
         vector.push_back(int64_t(value));
@@ -129,10 +129,10 @@ static std::any property_value(PointerRNA &ptr, PropertyRNA *prop)
     }
     case PROP_FLOAT: {
       if (length == 0) {
-        return double(RNA_property_float_get(&ptr, prop));
+        return double(RNA_property_float_get(&ptr, &prop));
       }
       Array<float> values(length);
-      RNA_property_float_get_array(&ptr, prop, values.data());
+      RNA_property_float_get_array(ptr, &prop, values.data());
       AnyVector vector;
       for (const float value : values) {
         vector.push_back(double(value));
@@ -140,23 +140,23 @@ static std::any property_value(PointerRNA &ptr, PropertyRNA *prop)
       return vector;
     }
     case PROP_STRING:
-      return RNA_property_string_get(&ptr, prop);
+      return RNA_property_string_get(ptr, &prop);
     case PROP_ENUM: {
       const char *identifier;
       if (!RNA_property_enum_identifier(
-              nullptr, &ptr, prop, RNA_property_enum_get(&ptr, prop), &identifier))
+              nullptr, &ptr, &prop, RNA_property_enum_get(&ptr, &prop), &identifier))
       {
         return {};
       }
       return std::string(identifier);
     }
     case PROP_POINTER: {
-      PointerRNA pointer = RNA_property_pointer_get(&ptr, prop);
+      PointerRNA pointer = RNA_property_pointer_get(&ptr, &prop);
       return pointer_value(pointer);
     }
     case PROP_COLLECTION: {
       AnyVector vector;
-      RNA_PROP_BEGIN (&ptr, item, prop) {
+      RNA_PROP_BEGIN (&ptr, item, &prop) {
         std::any value = pointer_value(item);
         if (value.has_value()) {
           vector.push_back(value);
@@ -173,10 +173,10 @@ AnyDictionary rna_to_dictionary(PointerRNA &ptr)
 {
   AnyDictionary dictionary;
   RNA_STRUCT_BEGIN_SKIP_RNA_TYPE (&ptr, prop) {
-    if (skip_property(ptr, prop)) {
+    if (skip_property(ptr, *prop)) {
       continue;
     }
-    std::any value = property_value(ptr, prop);
+    std::any value = property_value(ptr, *prop);
     if (value.has_value()) {
       dictionary[RNA_property_identifier(prop)] = value;
     }
@@ -212,21 +212,21 @@ AnyVector hex_to_color(const std::string &hex)
   return AnyVector{double(color.x), double(color.y), double(color.z)};
 }
 
-static void set_number(PointerRNA &ptr, PropertyRNA *prop, const int index, const double value)
+static void set_number(PointerRNA &ptr, PropertyRNA &prop, const int index, const double value)
 {
   const bool is_array = index >= 0;
   switch (RNA_property_type(prop)) {
     case PROP_BOOLEAN:
-      is_array ? RNA_property_boolean_set_index(&ptr, prop, index, value != 0.0) :
-                 RNA_property_boolean_set(&ptr, prop, value != 0.0);
+      is_array ? RNA_property_boolean_set_index(&ptr, &prop, index, value != 0.0) :
+                 RNA_property_boolean_set(&ptr, &prop, value != 0.0);
       break;
     case PROP_INT:
-      is_array ? RNA_property_int_set_index(&ptr, prop, index, int(value)) :
-                 RNA_property_int_set(&ptr, prop, int(value));
+      is_array ? RNA_property_int_set_index(&ptr, &prop, index, int(value)) :
+                 RNA_property_int_set(&ptr, &prop, int(value));
       break;
     case PROP_FLOAT:
-      is_array ? RNA_property_float_set_index(&ptr, prop, index, float(value)) :
-                 RNA_property_float_set(&ptr, prop, float(value));
+      is_array ? RNA_property_float_set_index(&ptr, &prop, index, float(value)) :
+                 RNA_property_float_set(&ptr, &prop, float(value));
       break;
     default:
       break;
@@ -235,10 +235,10 @@ static void set_number(PointerRNA &ptr, PropertyRNA *prop, const int index, cons
 
 static void insert_keyframes(Main *bmain,
                              PointerRNA &ptr,
-                             PropertyRNA *prop,
+                             PropertyRNA &prop,
                              const AnyVector &keyframes)
 {
-  const std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop);
+  const std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, &prop);
   if (!path || RNA_property_array_check(prop)) {
     return;
   }
@@ -262,20 +262,23 @@ static void insert_keyframes(Main *bmain,
   }
 }
 
-static PointerRNA find_by_name(
-    Main *bmain, Editing *editing, PointerRNA &owner, StructRNA *type, const std::string &name)
+static PointerRNA find_by_name(Main *bmain,
+                               Editing *editing,
+                               PointerRNA &owner,
+                               const StructRNA &type,
+                               const std::string &name)
 {
   if (RNA_struct_is_ID(type)) {
-    ID *id = BKE_libblock_find_name(bmain, RNA_type_to_ID_code(type), name.c_str());
+    ID *id = BKE_libblock_find_name(bmain, RNA_type_to_ID_code(&type), name.c_str());
     return RNA_id_pointer_create(id);
   }
-  if (RNA_struct_is_a(type, RNA_Strip) && editing) {
-    Strip *strip = seq::lookup_strip_by_name(editing, name.c_str());
+  if (RNA_struct_is_a(&type, RNA_Strip) && editing) {
+    Strip *strip = seq::lookup_strip_by_name(*editing, name.c_str());
     return RNA_pointer_create_discrete(owner.owner_id, RNA_Strip, strip);
   }
-  if (RNA_struct_is_a(type, RNA_ViewLayer) && RNA_struct_is_a(owner.type, RNA_SceneStrip)) {
+  if (RNA_struct_is_a(&type, RNA_ViewLayer) && RNA_struct_is_a(owner.type, RNA_SceneStrip)) {
     Scene *scene = static_cast<Strip *>(owner.data)->scene;
-    if (ViewLayer *view_layer = scene ? BKE_view_layer_find(scene, name.c_str()) : nullptr) {
+    if (ViewLayer *view_layer = scene ? BKE_view_layer_find(*scene, name.c_str()) : nullptr) {
       return RNA_pointer_create_id_subdata(scene->id, RNA_ViewLayer, view_layer);
     }
   }
@@ -292,13 +295,13 @@ static void add_modifiers(Main *bmain, Editing *editing, PointerRNA &ptr, const 
                                        nullptr;
     int type;
     if (!type_name ||
-        !RNA_enum_value_from_id(rna_enum_strip_modifier_type_items, type_name->c_str(), &type))
+        !RNA_enum_value_from_id(rna_enum_strip_modifier_type_items, type_name->c_str(), type))
     {
       continue;
     }
-    StripModifierData *smd = seq::modifier_new(strip, nullptr, eStripModifierType(type));
-    seq::modifier_persistent_uid_init(*strip, *smd);
-    PointerRNA modifier_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_StripModifier, smd);
+    StripModifierData &smd = *seq::modifier_new(*strip, nullptr, eStripModifierType(type));
+    seq::modifier_persistent_uid_init(*strip, smd);
+    PointerRNA modifier_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_StripModifier, &smd);
     rna_from_dictionary(bmain, editing, *dictionary, modifier_ptr);
   }
 }
@@ -306,10 +309,10 @@ static void add_modifiers(Main *bmain, Editing *editing, PointerRNA &ptr, const 
 static void resize_collection(PointerRNA &ptr, const StringRef name, const int size)
 {
   if (RNA_struct_is_a(ptr.type, RNA_CurveMap) && name == "points") {
-    CurveMap *curve_map = static_cast<CurveMap *>(ptr.data);
-    MEM_SAFE_DELETE(curve_map->curve);
-    curve_map->curve = MEM_new_array<CurveMapPoint>(size, __func__);
-    curve_map->totpoint = size;
+    CurveMap &curve_map = *static_cast<CurveMap *>(ptr.data);
+    MEM_SAFE_DELETE(curve_map.curve);
+    curve_map.curve = MEM_new_array<CurveMapPoint>(size, __func__);
+    curve_map.totpoint = size;
   }
   else if (RNA_struct_is_a(ptr.type, RNA_SoundEqualizerModifier) && name == "graphics") {
     StripModifierData *smd = static_cast<StripModifierData *>(ptr.data);
@@ -344,9 +347,9 @@ static float *curve_mapping_clip(PointerRNA &ptr, const StringRef name)
 }
 
 static void set_property(
-    Main *bmain, Editing *editing, PointerRNA &ptr, PropertyRNA *prop, const std::any &value)
+    Main *bmain, Editing *editing, PointerRNA &ptr, PropertyRNA &prop, const std::any &value)
 {
-  const StringRef name = RNA_property_identifier(prop);
+  const StringRef name = RNA_property_identifier(&prop);
 
   switch (RNA_property_type(prop)) {
     case PROP_BOOLEAN:
@@ -377,29 +380,29 @@ static void set_property(
     }
     case PROP_STRING:
       if (const std::string *string = std::any_cast<std::string>(&value)) {
-        RNA_property_string_set(&ptr, prop, string->c_str());
+        RNA_property_string_set(ptr, &prop, string->c_str());
       }
       break;
     case PROP_ENUM: {
       const std::string *identifier = std::any_cast<std::string>(&value);
       int enum_value;
       if (identifier &&
-          RNA_property_enum_value(nullptr, &ptr, prop, identifier->c_str(), &enum_value))
+          RNA_property_enum_value(nullptr, &ptr, &prop, identifier->c_str(), enum_value))
       {
-        RNA_property_enum_set(&ptr, prop, enum_value);
+        RNA_property_enum_set(&ptr, &prop, enum_value);
       }
       break;
     }
     case PROP_POINTER: {
       if (const std::string *target_name = std::any_cast<std::string>(&value)) {
         PointerRNA target = find_by_name(
-            bmain, editing, ptr, RNA_property_pointer_type(&ptr, prop), *target_name);
-        if (target.data && RNA_property_editable_flag(&ptr, prop)) {
-          RNA_property_pointer_set(&ptr, prop, target, nullptr);
+            bmain, editing, ptr, *RNA_property_pointer_type(&ptr, &prop), *target_name);
+        if (target.data && RNA_property_editable_flag(&ptr, &prop)) {
+          RNA_property_pointer_set(&ptr, &prop, target, nullptr);
         }
       }
       else if (const AnyDictionary *dictionary = std::any_cast<AnyDictionary>(&value)) {
-        PointerRNA child = RNA_property_pointer_get(&ptr, prop);
+        PointerRNA child = RNA_property_pointer_get(&ptr, &prop);
         if (child.data) {
           rna_from_dictionary(bmain, editing, *dictionary, child);
           if (RNA_struct_is_a(child.type, RNA_CurveMapping)) {
@@ -420,7 +423,7 @@ static void set_property(
       }
       resize_collection(ptr, name, items->size());
       int i = 0;
-      RNA_PROP_BEGIN (&ptr, item, prop) {
+      RNA_PROP_BEGIN (&ptr, item, &prop) {
         if (i < items->size()) {
           if (const AnyDictionary *dictionary = std::any_cast<AnyDictionary>(&(*items)[i])) {
             rna_from_dictionary(bmain, editing, *dictionary, item);
@@ -441,18 +444,18 @@ void rna_from_dictionary(Main *bmain,
 {
   for (const auto &[key, value] : dictionary) {
     PropertyRNA *prop = RNA_struct_find_property(&ptr, key.c_str());
-    if (!prop || skip_property(ptr, prop)) {
+    if (!prop || skip_property(ptr, *prop)) {
       continue;
     }
-    if (ELEM(RNA_property_type(prop), PROP_POINTER, PROP_COLLECTION) ||
+    if (ELEM(RNA_property_type(*prop), PROP_POINTER, PROP_COLLECTION) ||
         RNA_property_editable_flag(&ptr, prop))
     {
-      set_property(bmain, editing, ptr, prop, value);
+      set_property(bmain, editing, ptr, *prop, value);
     }
   }
 }
 
-void add_foreign_metadata(IDProperty *properties, SerializableObjectWithMetadata &object)
+void add_foreign_metadata(const IDProperty *properties, SerializableObjectWithMetadata &object)
 {
   IDProperty *otio_metadata = properties ? IDP_GetPropertyFromGroup(properties, "otio_metadata") :
                                            nullptr;
@@ -462,7 +465,7 @@ void add_foreign_metadata(IDProperty *properties, SerializableObjectWithMetadata
 
   /* Any data we imported from other video editors was converted to custom properties stored under
    * #otio_metadata. Here, on export, we convert those properties back to metadata. */
-  IDP_foreach_property(otio_metadata, IDP_TYPE_FILTER_STRING, [&](IDProperty *prop) {
+  IDP_foreach_property(otio_metadata, IDP_TYPE_FILTER_STRING, [&](const IDProperty *prop) {
     std::any value;
     if (!STREQ(prop->name, "blender") &&
         deserialize_json_from_string(IDP_string_get(prop), &value, nullptr))

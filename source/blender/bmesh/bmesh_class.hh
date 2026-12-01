@@ -561,14 +561,14 @@ enum {
 #define BM_ELEM_SELECT_UV_EDGE BM_ELEM_SEAM
 
 struct BPy_BMGeneric;
-extern void bpy_bm_generic_invalidate(struct BPy_BMGeneric *self);
+extern void bpy_bm_generic_invalidate(struct BPy_BMGeneric &self);
 
-using BMElemFilterFunc = bool (*)(const BMElem *, void *user_data);
-using BMVertFilterFunc = bool (*)(const BMVert *, void *user_data);
-using BMEdgeFilterFunc = bool (*)(const BMEdge *, void *user_data);
+using BMElemFilterFunc = bool (*)(const BMElem *, const void *user_data);
+using BMVertFilterFunc = bool (*)(const BMVert *, const void *user_data);
+using BMEdgeFilterFunc = bool (*)(const BMEdge *, const void *user_data);
 using BMFaceFilterFunc = bool (*)(const BMFace *, void *user_data);
-using BMLoopFilterFunc = bool (*)(const BMLoop *, void *user_data);
-using BMLoopPairFilterFunc = bool (*)(const BMLoop *, const BMLoop *, void *user_data);
+using BMLoopFilterFunc = bool (*)(const BMLoop &, void *user_data);
+using BMLoopPairFilterFunc = bool (*)(const BMLoop *, const BMLoop *, const void *user_data);
 
 /* defines */
 #define BM_ELEM_CD_SET_INT(ele, offset, f) \

@@ -356,7 +356,7 @@ class GenericGraphExecutor {
 
   ~GenericGraphExecutor()
   {
-    if (TaskPool *task_pool = task_pool_.load()) {
+    if (const TaskPool *task_pool = task_pool_.load()) {
       BLI_task_pool_free(task_pool);
     }
     threading::parallel_for(node_states_.index_range(), 1024, [&](const IndexRange range) {
@@ -433,7 +433,7 @@ class GenericGraphExecutor {
     this->run_task(current_task, local_data);
 
     if (TaskPool *task_pool = task_pool_.load()) {
-      BLI_task_pool_work_and_wait(task_pool);
+      BLI_task_pool_work_and_wait(*task_pool);
     }
   }
 
@@ -500,7 +500,7 @@ class GenericGraphExecutor {
     });
   }
 
-  void destruct_node_state(const Node &node, NodeState &node_state)
+  void destruct_node_state(const Node &node, NodeState &node_state) const
   {
     if (node.is_function()) {
       const LazyFunction &fn = static_cast<const FunctionNode &>(node).function();
@@ -774,7 +774,9 @@ class GenericGraphExecutor {
         });
   }
 
-  void schedule_node(LockedNode &locked_node, CurrentTask &current_task, const bool is_priority)
+  void schedule_node(LockedNode &locked_node,
+                     CurrentTask &current_task,
+                     const bool is_priority) const
   {
     BLI_assert(locked_node.node.is_function());
     switch (locked_node.node_state.schedule_state) {
@@ -981,8 +983,8 @@ class GenericGraphExecutor {
         });
   }
 
-  void assert_expected_outputs_have_been_computed(LockedNode &locked_node,
-                                                  const LocalData &local_data)
+  void assert_expected_outputs_have_been_computed(const LockedNode &locked_node,
+                                                  const LocalData &local_data) const
   {
     const FunctionNode &node = static_cast<const FunctionNode &>(locked_node.node);
     const NodeState &node_state = locked_node.node_state;
@@ -1011,7 +1013,7 @@ class GenericGraphExecutor {
     }
   }
 
-  void finish_node_if_possible(LockedNode &locked_node)
+  void finish_node_if_possible(LockedNode &locked_node) const
   {
     const Node &node = locked_node.node;
     NodeState &node_state = locked_node.node_state;
@@ -1057,7 +1059,7 @@ class GenericGraphExecutor {
     }
   }
 
-  void destruct_input_value_if_exists(InputState &input_state, const CPPType &type)
+  void destruct_input_value_if_exists(InputState &input_state, const CPPType &type) const
   {
     if (input_state.value != nullptr) {
       type.destruct(input_state.value);
@@ -1083,7 +1085,7 @@ class GenericGraphExecutor {
         });
   }
 
-  void set_input_unused(LockedNode &locked_node, const InputSocket &input_socket)
+  void set_input_unused(LockedNode &locked_node, const InputSocket &input_socket) const
   {
     NodeState &node_state = locked_node.node_state;
     const int input_index = input_socket.index();
@@ -1120,7 +1122,7 @@ class GenericGraphExecutor {
     return result;
   }
 
-  void *set_input_required(LockedNode &locked_node, const InputSocket &input_socket)
+  void *set_input_required(LockedNode &locked_node, const InputSocket &input_socket) const
   {
     BLI_assert(&locked_node.node == &input_socket.node());
     NodeState &node_state = locked_node.node_state;
@@ -1226,7 +1228,7 @@ class GenericGraphExecutor {
   void forward_value_to_input(LockedNode &locked_node,
                               InputState &input_state,
                               GMutablePointer value,
-                              CurrentTask &current_task)
+                              CurrentTask &current_task) const
   {
     NodeState &node_state = locked_node.node_state;
 
@@ -1317,10 +1319,10 @@ class GenericGraphExecutor {
     /* All nodes are pushed as a single task in the pool. This avoids unnecessary threading
      * overhead when the nodes are fast to compute. */
     BLI_task_pool_push(
-        task_pool_.load(),
+        *task_pool_.load(),
         [](TaskPool *pool, void *data) {
           GenericGraphExecutor &executor = *static_cast<GenericGraphExecutor *>(
-              BLI_task_pool_user_data(pool));
+              BLI_task_pool_user_data(*pool));
           ScheduledNodes &scheduled_nodes = *static_cast<ScheduledNodes *>(data);
           CurrentTask new_current_task;
           new_current_task.scheduled_nodes = std::move(scheduled_nodes);

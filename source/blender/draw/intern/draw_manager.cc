@@ -179,13 +179,13 @@ void Manager::end_sync()
 
   /* Dispatch compute to finalize the resources on GPU. Save a bit of CPU time. */
   uint thread_groups = divide_ceil_u(resource_len_, DRW_FINALIZE_GROUP_SIZE);
-  gpu::Shader *shader = DRW_shader_draw_resource_finalize_get();
-  GPU_shader_bind(shader);
-  GPU_shader_uniform_1i(shader, "resource_len", resource_len_);
-  GPU_storagebuf_bind(matrix_buf.current(), GPU_shader_get_ssbo_binding(shader, "matrix_buf"));
-  GPU_storagebuf_bind(bounds_buf.current(), GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
-  GPU_storagebuf_bind(infos_buf.current(), GPU_shader_get_ssbo_binding(shader, "infos_buf"));
-  GPU_compute_dispatch(shader, thread_groups, 1, 1);
+  gpu::Shader &shader = *DRW_shader_draw_resource_finalize_get();
+  GPU_shader_bind(&shader);
+  GPU_shader_uniform_1i(&shader, "resource_len", resource_len_);
+  GPU_storagebuf_bind(*matrix_buf.current(), GPU_shader_get_ssbo_binding(shader, "matrix_buf"));
+  GPU_storagebuf_bind(*bounds_buf.current(), GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
+  GPU_storagebuf_bind(*infos_buf.current(), GPU_shader_get_ssbo_binding(shader, "infos_buf"));
+  GPU_compute_dispatch(&shader, thread_groups, 1, 1);
   GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
 
   DRW_submission_end();
@@ -193,13 +193,13 @@ void Manager::end_sync()
   GPU_debug_group_end();
 }
 
-void Manager::debug_bind()
+void Manager::debug_bind() const
 {
   gpu::StorageBuf *gpu_buf = DebugDraw::get().gpu_draw_buf_get();
   if (gpu_buf == nullptr) {
     return;
   }
-  GPU_storagebuf_bind(gpu_buf, DRW_DEBUG_DRAW_SLOT);
+  GPU_storagebuf_bind(*gpu_buf, DRW_DEBUG_DRAW_SLOT);
 #ifndef DISABLE_DEBUG_SHADER_PRINT_BARRIER
   /* Add a barrier to allow multiple shader writing to the same buffer. */
   GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
@@ -208,13 +208,13 @@ void Manager::debug_bind()
 
 void Manager::resource_bind()
 {
-  GPU_storagebuf_bind(matrix_buf.current(), DRW_OBJ_MAT_SLOT);
-  GPU_storagebuf_bind(infos_buf.current(), DRW_OBJ_INFOS_SLOT);
-  GPU_storagebuf_bind(attributes_buf, DRW_OBJ_ATTR_SLOT);
-  GPU_uniformbuf_bind(layer_attributes_buf, DRW_LAYER_ATTR_UBO_SLOT);
+  GPU_storagebuf_bind(*matrix_buf.current(), DRW_OBJ_MAT_SLOT);
+  GPU_storagebuf_bind(*infos_buf.current(), DRW_OBJ_INFOS_SLOT);
+  GPU_storagebuf_bind(*attributes_buf, DRW_OBJ_ATTR_SLOT);
+  GPU_uniformbuf_bind(*layer_attributes_buf, DRW_LAYER_ATTR_UBO_SLOT);
 }
 
-uint64_t Manager::fingerprint_get()
+uint64_t Manager::fingerprint_get() const
 {
   /* Covers new sync cycle, added resources and different #Manager. */
   return sync_counter_ | (uint64_t(resource_len_) << 32);
@@ -304,7 +304,7 @@ void Manager::generate_commands(PassSimple &pass)
   pass.draw_commands_buf_.generate_commands(pass.headers_, pass.commands_, pass.sub_passes_);
 }
 
-void Manager::warm_shader_specialization(PassMain &pass)
+void Manager::warm_shader_specialization(const PassMain &pass) const
 {
   if (pass.is_empty()) {
     return;
@@ -313,7 +313,7 @@ void Manager::warm_shader_specialization(PassMain &pass)
   pass.warm_shader_specialization(state);
 }
 
-void Manager::warm_shader_specialization(PassSimple &pass)
+void Manager::warm_shader_specialization(const PassSimple &pass) const
 {
   if (pass.is_empty()) {
     return;

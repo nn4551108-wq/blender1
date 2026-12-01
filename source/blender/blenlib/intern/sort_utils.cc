@@ -26,12 +26,12 @@ struct SortAnyByPtr {
 
 int BLI_sortutil_cmp_float(const void *a_, const void *b_)
 {
-  const SortAnyByFloat *a = static_cast<const SortAnyByFloat *>(a_);
-  const SortAnyByFloat *b = static_cast<const SortAnyByFloat *>(b_);
-  if (a->sort_value > b->sort_value) {
+  const SortAnyByFloat &a = *static_cast<const SortAnyByFloat *>(a_);
+  const SortAnyByFloat &b = *static_cast<const SortAnyByFloat *>(b_);
+  if (a.sort_value > b.sort_value) {
     return 1;
   }
-  if (a->sort_value < b->sort_value) {
+  if (a.sort_value < b.sort_value) {
     return -1;
   }
 
@@ -40,12 +40,12 @@ int BLI_sortutil_cmp_float(const void *a_, const void *b_)
 
 int BLI_sortutil_cmp_float_reverse(const void *a_, const void *b_)
 {
-  const SortAnyByFloat *a = static_cast<const SortAnyByFloat *>(a_);
-  const SortAnyByFloat *b = static_cast<const SortAnyByFloat *>(b_);
-  if (a->sort_value < b->sort_value) {
+  const SortAnyByFloat &a = *static_cast<const SortAnyByFloat *>(a_);
+  const SortAnyByFloat &b = *static_cast<const SortAnyByFloat *>(b_);
+  if (a.sort_value < b.sort_value) {
     return 1;
   }
-  if (a->sort_value > b->sort_value) {
+  if (a.sort_value > b.sort_value) {
     return -1;
   }
 
@@ -54,12 +54,12 @@ int BLI_sortutil_cmp_float_reverse(const void *a_, const void *b_)
 
 int BLI_sortutil_cmp_int(const void *a_, const void *b_)
 {
-  const SortAnyByInt *a = static_cast<const SortAnyByInt *>(a_);
-  const SortAnyByInt *b = static_cast<const SortAnyByInt *>(b_);
-  if (a->sort_value > b->sort_value) {
+  const SortAnyByInt &a = *static_cast<const SortAnyByInt *>(a_);
+  const SortAnyByInt &b = *static_cast<const SortAnyByInt *>(b_);
+  if (a.sort_value > b.sort_value) {
     return 1;
   }
-  if (a->sort_value < b->sort_value) {
+  if (a.sort_value < b.sort_value) {
     return -1;
   }
 
@@ -68,12 +68,12 @@ int BLI_sortutil_cmp_int(const void *a_, const void *b_)
 
 int BLI_sortutil_cmp_int_reverse(const void *a_, const void *b_)
 {
-  const SortAnyByInt *a = static_cast<const SortAnyByInt *>(a_);
-  const SortAnyByInt *b = static_cast<const SortAnyByInt *>(b_);
-  if (a->sort_value < b->sort_value) {
+  const SortAnyByInt &a = *static_cast<const SortAnyByInt *>(a_);
+  const SortAnyByInt &b = *static_cast<const SortAnyByInt *>(b_);
+  if (a.sort_value < b.sort_value) {
     return 1;
   }
-  if (a->sort_value > b->sort_value) {
+  if (a.sort_value > b.sort_value) {
     return -1;
   }
 

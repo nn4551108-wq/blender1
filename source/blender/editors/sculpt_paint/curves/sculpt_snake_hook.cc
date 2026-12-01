@@ -97,7 +97,7 @@ struct SnakeHookOperatorExecutor {
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
 
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
 
@@ -172,7 +172,7 @@ struct SnakeHookOperatorExecutor {
 
     MutableSpan<float3> positions_cu = curves_->positions_for_write();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -196,14 +196,14 @@ struct SnakeHookOperatorExecutor {
             }
 
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, std::sqrt(distance_to_brush_sq_re), brush_radius_re);
+                *brush_, std::sqrt(distance_to_brush_sq_re), brush_radius_re);
             const float weight = brush_strength_ * radius_falloff * curve_factors_[curve_i];
 
             const float2 new_symm_pos_re = old_symm_pos_re + brush_pos_diff_re_ * weight;
             float3 new_symm_pos_wo;
             ED_view3d_win_to_3d(
                 ctx_.v3d,
-                ctx_.region,
+                *ctx_.region,
                 math::transform_point(transforms_.curves_to_world, old_symm_pos_cu),
                 new_symm_pos_re,
                 new_symm_pos_wo);
@@ -227,13 +227,13 @@ struct SnakeHookOperatorExecutor {
     float3 brush_start_wo, brush_end_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_prev_re_,
         brush_start_wo);
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_end_wo);
@@ -281,7 +281,7 @@ struct SnakeHookOperatorExecutor {
             const float distance_to_brush_cu = std::sqrt(distance_to_brush_sq_cu);
 
             const float radius_falloff = BKE_brush_curve_strength(
-                brush_, distance_to_brush_cu, brush_radius_cu);
+                *brush_, distance_to_brush_cu, brush_radius_cu);
             const float weight = brush_strength_ * radius_falloff * curve_factors_[curve_i];
 
             const float3 translation_eval = weight * brush_diff_cu;

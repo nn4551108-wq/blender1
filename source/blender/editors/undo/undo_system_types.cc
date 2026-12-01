@@ -44,19 +44,19 @@ void ED_undosys_type_init()
   BKE_undosys_type_append(ED_undosys_type_grease_pencil);
 
   /* Paint Modes */
-  BKE_UNDOSYS_TYPE_IMAGE = BKE_undosys_type_append(ED_image_undosys_type);
+  BKE_UNDOSYS_TYPE_IMAGE = &BKE_undosys_type_append(ED_image_undosys_type);
 
-  BKE_UNDOSYS_TYPE_SCULPT = BKE_undosys_type_append(ed::sculpt_paint::undo::register_type);
+  BKE_UNDOSYS_TYPE_SCULPT = &BKE_undosys_type_append(ed::sculpt_paint::undo::register_type);
 
-  BKE_UNDOSYS_TYPE_PARTICLE = BKE_undosys_type_append(ED_particle_undosys_type);
+  BKE_UNDOSYS_TYPE_PARTICLE = &BKE_undosys_type_append(ED_particle_undosys_type);
 
-  BKE_UNDOSYS_TYPE_PAINTCURVE = BKE_undosys_type_append(ED_paintcurve_undosys_type);
+  BKE_UNDOSYS_TYPE_PAINTCURVE = &BKE_undosys_type_append(ED_paintcurve_undosys_type);
 
   /* Text editor */
-  BKE_UNDOSYS_TYPE_TEXT = BKE_undosys_type_append(ED_text_undosys_type);
+  BKE_UNDOSYS_TYPE_TEXT = &BKE_undosys_type_append(ED_text_undosys_type);
 
   /* Keep global undo last (as a fallback). */
-  BKE_UNDOSYS_TYPE_MEMFILE = BKE_undosys_type_append(ED_memfile_undosys_type);
+  BKE_UNDOSYS_TYPE_MEMFILE = &BKE_undosys_type_append(ED_memfile_undosys_type);
 }
 
 void ED_undosys_type_free()

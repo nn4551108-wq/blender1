@@ -43,17 +43,17 @@ namespace blender::ed::space_node {
 /** \name Backdrop Gizmo
  * \{ */
 
-void NODE_GGT_backdrop_transform(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_transform(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Backdrop Transform Widget";
-  gzgt->idname = "NODE_GGT_backdrop_transform";
+  gzgt.name = "Backdrop Transform Widget";
+  gzgt.idname = "NODE_GGT_backdrop_transform";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::viewer_poll;
-  gzgt->setup = nodes::gizmos::viewer_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->refresh = nodes::gizmos::viewer_refresh;
+  gzgt.poll = nodes::gizmos::viewer_poll;
+  gzgt.setup = nodes::gizmos::viewer_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.refresh = nodes::gizmos::viewer_refresh;
 }
 
 /** \} */
@@ -62,18 +62,18 @@ void NODE_GGT_backdrop_transform(wmGizmoGroupType *gzgt)
 /** \name Crop Gizmo
  * \{ */
 
-void NODE_GGT_backdrop_crop(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_crop(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Backdrop Crop Widget";
-  gzgt->idname = "NODE_GGT_backdrop_crop";
+  gzgt.name = "Backdrop Crop Widget";
+  gzgt.idname = "NODE_GGT_backdrop_crop";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::crop_poll_space_node;
-  gzgt->setup = nodes::gizmos::crop_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::crop_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::crop_refresh;
+  gzgt.poll = nodes::gizmos::crop_poll_space_node;
+  gzgt.setup = nodes::gizmos::crop_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::crop_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::crop_refresh;
 }
 
 /** \} */
@@ -82,18 +82,18 @@ void NODE_GGT_backdrop_crop(wmGizmoGroupType *gzgt)
 /** \name Box Mask
  * \{ */
 
-void NODE_GGT_backdrop_box_mask(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_box_mask(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Backdrop Box Mask Widget";
-  gzgt->idname = "NODE_GGT_backdrop_box_mask";
+  gzgt.name = "Backdrop Box Mask Widget";
+  gzgt.idname = "NODE_GGT_backdrop_box_mask";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::box_mask_poll_space_node;
-  gzgt->setup = nodes::gizmos::box_mask_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::box_mask_refresh;
+  gzgt.poll = nodes::gizmos::box_mask_poll_space_node;
+  gzgt.setup = nodes::gizmos::box_mask_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::box_mask_refresh;
 }
 
 /** \} */
@@ -102,18 +102,18 @@ void NODE_GGT_backdrop_box_mask(wmGizmoGroupType *gzgt)
 /** \name Ellipse Mask
  * \{ */
 
-void NODE_GGT_backdrop_ellipse_mask(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_ellipse_mask(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Backdrop Ellipse Mask Widget";
-  gzgt->idname = "NODE_GGT_backdrop_ellipse_mask";
+  gzgt.name = "Backdrop Ellipse Mask Widget";
+  gzgt.idname = "NODE_GGT_backdrop_ellipse_mask";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::ellipse_mask_poll_space_node;
-  gzgt->setup = nodes::gizmos::ellipse_mask_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::box_mask_refresh;
+  gzgt.poll = nodes::gizmos::ellipse_mask_poll_space_node;
+  gzgt.setup = nodes::gizmos::ellipse_mask_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::box_mask_refresh;
 }
 
 /** \} */
@@ -122,18 +122,18 @@ void NODE_GGT_backdrop_ellipse_mask(wmGizmoGroupType *gzgt)
 /** \name Glare
  * \{ */
 
-void NODE_GGT_backdrop_glare(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_glare(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Glare Widget";
-  gzgt->idname = "NODE_GGT_glare";
+  gzgt.name = "Glare Widget";
+  gzgt.idname = "NODE_GGT_glare";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::glare_poll_space_node;
-  gzgt->setup = nodes::gizmos::glare_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::glare_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::glare_refresh;
+  gzgt.poll = nodes::gizmos::glare_poll_space_node;
+  gzgt.setup = nodes::gizmos::glare_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::glare_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::glare_refresh;
 }
 
 /** \} */
@@ -142,18 +142,18 @@ void NODE_GGT_backdrop_glare(wmGizmoGroupType *gzgt)
 /** \name Corner Pin
  * \{ */
 
-void NODE_GGT_backdrop_corner_pin(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_corner_pin(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Corner Pin Widget";
-  gzgt->idname = "NODE_GGT_backdrop_corner_pin";
+  gzgt.name = "Corner Pin Widget";
+  gzgt.idname = "NODE_GGT_backdrop_corner_pin";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::corner_pin_poll_space_node;
-  gzgt->setup = nodes::gizmos::corner_pin_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::corner_pin_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::corner_pin_refresh;
+  gzgt.poll = nodes::gizmos::corner_pin_poll_space_node;
+  gzgt.setup = nodes::gizmos::corner_pin_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::corner_pin_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::corner_pin_refresh;
 }
 
 /** \} */
@@ -162,18 +162,18 @@ void NODE_GGT_backdrop_corner_pin(wmGizmoGroupType *gzgt)
 /** \name Split
  * \{ */
 
-void NODE_GGT_backdrop_split(wmGizmoGroupType *gzgt)
+void NODE_GGT_backdrop_split(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Split Widget";
-  gzgt->idname = "NODE_GGT_backdrop_split";
+  gzgt.name = "Split Widget";
+  gzgt.idname = "NODE_GGT_backdrop_split";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::split_poll_space_node;
-  gzgt->setup = nodes::gizmos::split_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::split_refresh;
+  gzgt.poll = nodes::gizmos::split_poll_space_node;
+  gzgt.setup = nodes::gizmos::split_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::split_refresh;
 }
 
 /** \} */
@@ -182,18 +182,18 @@ void NODE_GGT_backdrop_split(wmGizmoGroupType *gzgt)
 /** \name Translate
  * \{ */
 
-void NODE_GGT_compositor_translate(wmGizmoGroupType *gzgt)
+void NODE_GGT_compositor_translate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Translate Widget";
-  gzgt->idname = "NODE_GGT_compositor_translate";
+  gzgt.name = "Translate Widget";
+  gzgt.idname = "NODE_GGT_compositor_translate";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::translate_poll_space_node;
-  gzgt->setup = nodes::gizmos::translate_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::translate_refresh;
+  gzgt.poll = nodes::gizmos::translate_poll_space_node;
+  gzgt.setup = nodes::gizmos::translate_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::translate_refresh;
 }
 
 /** \} */
@@ -202,18 +202,18 @@ void NODE_GGT_compositor_translate(wmGizmoGroupType *gzgt)
 /** \name Transform
  * \{ */
 
-void NODE_GGT_compositor_transform(wmGizmoGroupType *gzgt)
+void NODE_GGT_compositor_transform(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Transform Widget";
-  gzgt->idname = "NODE_GGT_compositor_transform";
+  gzgt.name = "Transform Widget";
+  gzgt.idname = "NODE_GGT_compositor_transform";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::transform_poll_space_node;
-  gzgt->setup = nodes::gizmos::transform_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::transform_refresh;
+  gzgt.poll = nodes::gizmos::transform_poll_space_node;
+  gzgt.setup = nodes::gizmos::transform_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::transform_refresh;
 }
 
 /** \} */
@@ -222,18 +222,18 @@ void NODE_GGT_compositor_transform(wmGizmoGroupType *gzgt)
 /** \name Scale
  * \{ */
 
-void NODE_GGT_compositor_scale(wmGizmoGroupType *gzgt)
+void NODE_GGT_compositor_scale(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Scale Widget";
-  gzgt->idname = "NODE_GGT_compositor_scale";
+  gzgt.name = "Scale Widget";
+  gzgt.idname = "NODE_GGT_compositor_scale";
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_PERSISTENT;
 
-  gzgt->poll = nodes::gizmos::scale_poll_space_node;
-  gzgt->setup = nodes::gizmos::scale_setup;
-  gzgt->setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
-  gzgt->draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
-  gzgt->refresh = nodes::gizmos::scale_refresh;
+  gzgt.poll = nodes::gizmos::scale_poll_space_node;
+  gzgt.setup = nodes::gizmos::scale_setup;
+  gzgt.setup_keymap = WM_gizmogroup_setup_keymap_generic_maybe_drag;
+  gzgt.draw_prepare = nodes::gizmos::bbox_draw_prepare_space_node;
+  gzgt.refresh = nodes::gizmos::scale_refresh;
 }
 
 /** \} */

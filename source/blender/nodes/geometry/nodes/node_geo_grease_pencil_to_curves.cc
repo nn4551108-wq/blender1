@@ -74,10 +74,10 @@ static void node_geo_exec(GeoNodeExecParams params)
       return;
     }
     const bke::CurvesGeometry &layer_strokes = drawing->strokes();
-    Curves *curves_id = bke::curves_new_nomain(layer_strokes);
-    curves_id->mat = MEM_dupalloc(grease_pencil->material_array);
-    curves_id->totcol = grease_pencil->material_array_num;
-    GeometrySet curves_geometry = GeometrySet::from_curves(curves_id);
+    Curves &curves_id = bke::curves_new_nomain(layer_strokes);
+    curves_id.mat = MEM_dupalloc(grease_pencil->material_array);
+    curves_id.totcol = grease_pencil->material_array_num;
+    GeometrySet curves_geometry = GeometrySet::from_curves(&curves_id);
     curves_geometry.set_name(layer.name());
     handles[pos] = instances->add_reference(std::move(curves_geometry));
     transforms[pos] = transform;
@@ -147,7 +147,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeGreasePencilToCurves"_ustr, GEO_NODE_GREASE_PENCIL_TO_CURVES);
+      ntype, "GeometryNodeGreasePencilToCurves"_ustr, GEO_NODE_GREASE_PENCIL_TO_CURVES);
   ntype.ui_name = "Grease Pencil to Curves";
   ntype.ui_description = "Convert Grease Pencil layers into curve instances";
   ntype.enum_name_legacy = "GREASE_PENCIL_TO_CURVES";

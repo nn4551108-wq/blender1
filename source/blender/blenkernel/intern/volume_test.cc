@@ -23,7 +23,7 @@ class VolumeTest : public BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -34,20 +34,20 @@ class VolumeTest : public BlenderGTestBase {
 
 TEST_F(VolumeTest, add_grid_with_name_and_find)
 {
-  Volume *volume = BKE_id_new<Volume>(bmain, nullptr);
+  Volume &volume = *BKE_id_new<Volume>(bmain, nullptr);
   GVolumeGrid grid{VOLUME_GRID_FLOAT};
   grid.get_for_write().set_name("My Grid");
   const VolumeGridData *grid_data = grid.release();
   BKE_volume_grid_add(volume, *grid_data);
   EXPECT_EQ(grid_data, BKE_volume_grid_find(volume, "My Grid"));
   EXPECT_TRUE(grid_data->is_mutable());
-  BKE_id_free(bmain, volume);
+  BKE_id_free(bmain, &volume);
 }
 
 TEST_F(VolumeTest, add_grid_in_two_volumes)
 {
-  Volume *volume_a = BKE_id_new<Volume>(bmain, nullptr);
-  Volume *volume_b = BKE_id_new<Volume>(bmain, nullptr);
+  Volume &volume_a = *BKE_id_new<Volume>(bmain, nullptr);
+  Volume &volume_b = *BKE_id_new<Volume>(bmain, nullptr);
   GVolumeGrid grid{VOLUME_GRID_FLOAT};
   grid.get_for_write().set_name("My Grid");
   const VolumeGridData *grid_data = grid.release();
@@ -58,13 +58,13 @@ TEST_F(VolumeTest, add_grid_in_two_volumes)
   EXPECT_FALSE(grid_data->is_mutable());
 
   VolumeGridData *grid_from_a = BKE_volume_grid_get_for_write(volume_a, 0);
-  const VolumeGridData *grid_from_b = BKE_volume_grid_get(volume_b, 0);
+  const VolumeGridData &grid_from_b = *BKE_volume_grid_get(volume_b, 0);
   EXPECT_NE(grid_data, grid_from_a);
   EXPECT_TRUE(grid_from_a->is_mutable());
-  EXPECT_TRUE(grid_from_b->is_mutable());
+  EXPECT_TRUE(grid_from_b.is_mutable());
 
-  BKE_id_free(bmain, volume_a);
-  BKE_id_free(bmain, volume_b);
+  BKE_id_free(bmain, &volume_a);
+  BKE_id_free(bmain, &volume_b);
 }
 
 }  // namespace blender::bke::tests

@@ -71,11 +71,11 @@ struct TokenPastingBuffer : lexit::TokenBuffer {
        * Do not free old string to not invalidate the StringRefs inside the atomization map.
        * Cost is relatively small. */
       pasted_tokens_str.append(std::make_unique<std::string>());
-      std::string *new_str_ptr = pasted_tokens_str.last().get();
-      new_str_ptr->resize(str_ptr->size() * 2);
-      std::memcpy(new_str_ptr->data(), str_ptr->data(), str_ptr->size());
+      std::string &new_str_ptr = *pasted_tokens_str.last().get();
+      new_str_ptr.resize(str_ptr->size() * 2);
+      std::memcpy(new_str_ptr.data(), str_ptr->data(), str_ptr->size());
       /* Continue logic with new string buffer. */
-      str_ptr = new_str_ptr;
+      str_ptr = &new_str_ptr;
     }
 
     /* Copy token string. */
@@ -672,7 +672,7 @@ struct TokenStream {
       }
       return *this;
     }
-    const Iterator &operator*()
+    const Iterator &operator*() const
     {
       return *this;
     }
@@ -777,7 +777,7 @@ struct Preprocessor {
       TokenStreamPool *stack;
       int index;
 
-      void operator()(TokenStream * /*stream*/)
+      void operator()(const TokenStream * /*stream*/)
       {
         stack->free_indices.push_back(index);
       }
@@ -852,7 +852,7 @@ struct Preprocessor {
  public:
   Preprocessor(const std::string_view str)
       : lex_(str),
-        out_stream_(Token::invalid(&lex_),
+        out_stream_(Token::invalid(lex_),
                     lex_.hash("return"),
                     lex_.hash("thread"),
                     lex_.hash("device"),
@@ -981,7 +981,7 @@ struct Preprocessor {
     out_stream_.optimize(entry_points.as_span());
   }
 
-  std::string result_get()
+  std::string result_get() const
   {
     return out_stream_.str();
   }
@@ -1065,7 +1065,7 @@ struct Preprocessor {
   /**
    * Parse macro parameters and advance the token cursor.
    */
-  BLI_NOINLINE Vector<TokenAtom> parse_macro_params(Token &tok)
+  BLI_NOINLINE Vector<TokenAtom> parse_macro_params(Token &tok) const
   {
     Vector<TokenAtom> macro_parameters;
     while (true) {
@@ -1391,7 +1391,7 @@ struct Preprocessor {
    */
   template<typename IToken>
   BLI_NOINLINE Vector<TokenRange<IToken>> parse_macro_args(const Vector<TokenAtom> &params,
-                                                           IToken &tok)
+                                                           IToken &tok) const
   {
     Vector<TokenRange<IToken>> args;
     for (const TokenAtom param_atom : params) {
@@ -1545,7 +1545,7 @@ struct Preprocessor {
         *result << lex_[int(tok)];
       }
       else if (macro_id != Directive::invalid()) {
-        Macro &macro = get_macro(macro_id);
+        const Macro &macro = get_macro(macro_id);
         auto [replacement, macro_end] = expand_macro(Token(lex_[int(tok)]), macro);
         *result << *replacement;
         tok = lex_[int(macro_end)];
@@ -1603,12 +1603,12 @@ struct Preprocessor {
   std::string new_lines_buf = std::string(lex_.line_offsets.size(), '\n');
 
   /* Return a string with the amount of newline character between line_start and line_end. */
-  StringRef new_lines(Line line_start, Line line_end)
+  StringRef new_lines(Line line_start, Line line_end) const
   {
     return StringRef(new_lines_buf).substr(0, int(line_end) - int(line_start));
   }
 
-  Token skip_directive_newlines(Token tok)
+  Token skip_directive_newlines(Token tok) const
   {
     while (tok == Backslash && tok.next() == NewLine) {
       tok = tok.next().next();

@@ -32,9 +32,9 @@ class SceneHash : public SceneVisitor {
   VISIT_DECL(NodeViewLayer);
   VISIT_DECL(IndexedFaceSet);
 
-  string toString();
+  string toString() const;
 
-  inline bool match()
+  inline bool match() const
   {
     return _sum == _prevSum;
   }

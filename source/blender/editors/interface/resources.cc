@@ -1135,13 +1135,13 @@ const bTheme *theme_get()
   return U.themes.first();
 }
 
-void theme_store(bThemeState *theme_state)
+void theme_store(bThemeState &theme_state)
 {
-  *theme_state = g_theme_state;
+  theme_state = g_theme_state;
 }
-void theme_restore(const bThemeState *theme_state)
+void theme_restore(const bThemeState &theme_state)
 {
-  g_theme_state = *theme_state;
+  g_theme_state = theme_state;
 }
 
 void get_color_shade_alpha_4ubv(int colorid, int coloffset, int alphaoffset, uchar col[4])
@@ -1556,8 +1556,8 @@ void frame_buffer_clear(int colorid)
 
 int get_menu_shadow_width()
 {
-  const bTheme *btheme = theme_get();
-  return int(btheme->tui.menu_shadow_width * UI_SCALE_FAC);
+  const bTheme &btheme = *theme_get();
+  return int(btheme.tui.menu_shadow_width * UI_SCALE_FAC);
 }
 
 void make_axis_color(const uchar col[3], const char axis, uchar r_col[3])

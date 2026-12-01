@@ -50,8 +50,8 @@ Depsgraph::Depsgraph(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluati
       scene(scene),
       view_layer(view_layer),
       mode(mode),
-      frame(BKE_scene_frame_get(scene)),
-      ctime(BKE_scene_ctime_get(scene)),
+      frame(BKE_scene_frame_get(*scene)),
+      ctime(BKE_scene_ctime_get(*scene)),
       scene_cow(nullptr),
       is_active(false),
       use_visibility_optimization(true),
@@ -83,8 +83,8 @@ Depsgraph::~Depsgraph()
 TimeSourceNode *Depsgraph::add_time_source()
 {
   if (time_source == nullptr) {
-    DepsNodeFactory *factory = type_get_factory(NodeType::TIMESOURCE);
-    time_source = static_cast<TimeSourceNode *>(factory->create_node(nullptr, "", "Time Source"));
+    const DepsNodeFactory &factory = *type_get_factory(NodeType::TIMESOURCE);
+    time_source = static_cast<TimeSourceNode *>(&factory.create_node(nullptr, "", "Time Source"));
   }
   return time_source;
 }
@@ -109,8 +109,8 @@ IDNode *Depsgraph::add_id_node(ID *id, ID *id_cow_hint)
   BLI_assert((id->tag & ID_TAG_COPIED_ON_EVAL) == 0);
   IDNode *id_node = find_id_node(id);
   if (!id_node) {
-    DepsNodeFactory *factory = type_get_factory(NodeType::ID_REF);
-    id_node = static_cast<IDNode *>(factory->create_node(id, "", id->name));
+    const DepsNodeFactory &factory = *type_get_factory(NodeType::ID_REF);
+    id_node = static_cast<IDNode *>(&factory.create_node(id, "", id->name));
     id_node->init_copy_on_write(id_cow_hint);
     /* Register node in ID hash.
      *
@@ -125,9 +125,10 @@ IDNode *Depsgraph::add_id_node(ID *id, ID *id_cow_hint)
 }
 
 template<typename FilterFunc>
-static void clear_id_nodes_conditional(Depsgraph::IDDepsNodes *id_nodes, const FilterFunc &filter)
+static void clear_id_nodes_conditional(const Depsgraph::IDDepsNodes &id_nodes,
+                                       const FilterFunc &filter)
 {
-  for (IDNode *id_node : *id_nodes) {
+  for (IDNode *id_node : id_nodes) {
     if (id_node->id_cow == nullptr) {
       /* This means builder "stole" ownership of the evaluated
        * datablock for its own dirty needs. */
@@ -141,7 +142,7 @@ static void clear_id_nodes_conditional(Depsgraph::IDDepsNodes *id_nodes, const F
        * scene). */
       continue;
     }
-    if (!deg_eval_copy_is_expanded(id_node->id_cow)) {
+    if (!deg_eval_copy_is_expanded(*id_node->id_cow)) {
       continue;
     }
     const ID_Type id_type = GS(id_node->id_cow->name);
@@ -156,8 +157,8 @@ void Depsgraph::clear_id_nodes()
   /* Free memory used by ID nodes. */
 
   /* Stupid workaround to ensure we free IDs in a proper order. */
-  clear_id_nodes_conditional(&id_nodes, [](ID_Type id_type) { return id_type == ID_SCE; });
-  clear_id_nodes_conditional(&id_nodes, [](ID_Type id_type) { return id_type != ID_PA; });
+  clear_id_nodes_conditional(id_nodes, [](ID_Type id_type) { return id_type == ID_SCE; });
+  clear_id_nodes_conditional(id_nodes, [](ID_Type id_type) { return id_type != ID_PA; });
 
   for (IDNode *id_node : id_nodes) {
     delete id_node;
@@ -166,7 +167,7 @@ void Depsgraph::clear_id_nodes()
   id_hash.clear();
   id_nodes.clear();
   /* Clear physics relation caches. */
-  clear_physics_relations(this);
+  clear_physics_relations(*this);
 
   light_linking_cache.clear();
 }
@@ -185,8 +186,8 @@ Relation *Depsgraph::add_new_relation(Node *from, Node *to, const char *descript
 #ifndef NDEBUG
   if (from->type == NodeType::OPERATION && to->type == NodeType::OPERATION) {
     OperationNode *operation_from = static_cast<OperationNode *>(from);
-    OperationNode *operation_to = static_cast<OperationNode *>(to);
-    BLI_assert(operation_to->owner->type != NodeType::COPY_ON_EVAL ||
+    OperationNode &operation_to = *static_cast<OperationNode *>(to);
+    BLI_assert(operation_to.owner->type != NodeType::COPY_ON_EVAL ||
                operation_from->owner->type == NodeType::COPY_ON_EVAL);
   }
 #endif
@@ -205,7 +206,7 @@ Relation *Depsgraph::add_new_relation(Node *from, Node *to, const char *descript
 
 Relation *Depsgraph::check_nodes_connected(const Node *from,
                                            const Node *to,
-                                           const char *description)
+                                           const char *description) const
 {
   for (Relation *rel : from->outlinks) {
     BLI_assert(rel->from == from);
@@ -276,11 +277,11 @@ ID *Depsgraph::get_cow_id(const ID *id_orig) const
 /* **************** */
 /* Public Graph API */
 
-Depsgraph *DEG_graph_new(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluationMode mode)
+Depsgraph &DEG_graph_new(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluationMode mode)
 {
-  deg::Depsgraph *deg_depsgraph = new deg::Depsgraph(bmain, scene, view_layer, mode);
-  deg::register_graph(deg_depsgraph);
-  return reinterpret_cast<Depsgraph *>(deg_depsgraph);
+  deg::Depsgraph &deg_depsgraph = *new deg::Depsgraph(bmain, scene, view_layer, mode);
+  deg::register_graph(&deg_depsgraph);
+  return reinterpret_cast<Depsgraph &>(deg_depsgraph);
 }
 
 void DEG_graph_replace_owners(Depsgraph *depsgraph,
@@ -288,19 +289,19 @@ void DEG_graph_replace_owners(Depsgraph *depsgraph,
                               Scene *scene,
                               ViewLayer *view_layer)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
 
-  const bool do_update_register = deg_graph->bmain != bmain;
-  if (do_update_register && deg_graph->bmain != nullptr) {
-    deg::unregister_graph(deg_graph);
+  const bool do_update_register = deg_graph.bmain != bmain;
+  if (do_update_register && deg_graph.bmain != nullptr) {
+    deg::unregister_graph(&deg_graph);
   }
 
-  deg_graph->bmain = bmain;
-  deg_graph->scene = scene;
-  deg_graph->view_layer = view_layer;
+  deg_graph.bmain = bmain;
+  deg_graph.scene = scene;
+  deg_graph.view_layer = view_layer;
 
   if (do_update_register) {
-    deg::register_graph(deg_graph);
+    deg::register_graph(&deg_graph);
   }
 }
 
@@ -317,8 +318,8 @@ void DEG_graph_free(Depsgraph *graph)
 
 bool DEG_is_evaluating(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->is_evaluating;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.is_evaluating;
 }
 
 bool DEG_is_active(const Depsgraph *depsgraph)
@@ -330,33 +331,33 @@ bool DEG_is_active(const Depsgraph *depsgraph)
      * cases. */
     return false;
   }
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->is_active;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.is_active;
 }
 
 void DEG_make_active(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->is_active = true;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.is_active = true;
   /* TODO(sergey): Copy data from evaluated state to original. */
 }
 
 void DEG_make_inactive(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->is_active = false;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.is_active = false;
 }
 
 void DEG_disable_visibility_optimization(Depsgraph *depsgraph)
 {
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  deg_graph->use_visibility_optimization = false;
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  deg_graph.use_visibility_optimization = false;
 }
 
 uint64_t DEG_get_update_count(const Depsgraph *depsgraph)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
-  return deg_graph->update_count;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  return deg_graph.update_count;
 }
 
 }  // namespace blender

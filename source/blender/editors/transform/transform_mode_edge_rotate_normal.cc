@@ -33,27 +33,28 @@ namespace blender::ed::transform {
 /** \name Transform (Normal Rotation)
  * \{ */
 
-static void storeCustomLNorValue(TransDataContainer *tc, BMesh *bm)
+static void storeCustomLNorValue(TransDataContainer &tc, BMesh &bm)
 {
-  BMLoopNorEditDataArray *lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
+  BMLoopNorEditDataArray &lnors_ed_arr = BM_loop_normal_editdata_array_init(bm, false);
   // BMLoopNorEditData *lnor_ed = lnors_ed_arr->lnor_editdata;
 
-  tc->custom.mode.data = lnors_ed_arr;
-  tc->custom.mode.free_cb = freeCustomNormalArray;
+  tc.custom.mode.data = &lnors_ed_arr;
+  tc.custom.mode.free_cb = freeCustomNormalArray;
 }
 
 void freeCustomNormalArray(TransInfo *t, TransDataContainer *tc, TransCustomData *custom_data)
 {
-  BMLoopNorEditDataArray *lnors_ed_arr = static_cast<BMLoopNorEditDataArray *>(custom_data->data);
+  BMLoopNorEditDataArray &lnors_ed_arr = *static_cast<BMLoopNorEditDataArray *>(custom_data->data);
 
   if (t->state == TRANS_CANCEL) {
-    BMLoopNorEditData *lnor_ed = lnors_ed_arr->lnor_editdata;
-    BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+    BMLoopNorEditData *lnor_ed = lnors_ed_arr.lnor_editdata;
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
     /* Restore custom loop normal on cancel. */
-    for (int i = 0; i < lnors_ed_arr->totloop; i++, lnor_ed++) {
-      BKE_lnor_space_custom_normal_to_data(
-          bm->lnor_spacearr->lspacearr[lnor_ed->loop_index], lnor_ed->niloc, lnor_ed->clnors_data);
+    for (int i = 0; i < lnors_ed_arr.totloop; i++, lnor_ed++) {
+      BKE_lnor_space_custom_normal_to_data(*bm->lnor_spacearr->lspacearr[lnor_ed->loop_index],
+                                           lnor_ed->niloc,
+                                           lnor_ed->clnors_data);
     }
   }
 
@@ -69,23 +70,23 @@ static void applyNormalRotation(TransInfo *t)
   char str[UI_MAX_DRAW_STR];
 
   float3 axis_final;
-  transform_mode_rotation_axis_get(t, axis_final);
+  transform_mode_rotation_axis_get(*t, axis_final);
 
   float angle;
-  if (applyNumInput(&t->num, &angle)) {
+  if (applyNumInput(t->num, &angle)) {
     /* Pass. */
   }
   else {
     angle = t->values[0] + t->values_modal_offset[0];
     if (!(t->flag & T_INPUT_IS_VALUES_FINAL) &&
-        transform_mode_is_axis_pointing_to_screen(t, axis_final))
+        transform_mode_is_axis_pointing_to_screen(*t, axis_final))
     {
       /* Flip rotation direction if axis is pointing to screen. */
       angle = -angle;
     }
-    transform_snap_mixed_apply(t, &angle);
-    if (!(transform_snap_is_active(t) && validSnap(t))) {
-      transform_snap_increment(t, &angle);
+    transform_snap_mixed_apply(*t, &angle);
+    if (!(transform_snap_is_active(*t) && validSnap(*t))) {
+      transform_snap_increment(*t, &angle);
     }
   }
 
@@ -95,23 +96,23 @@ static void applyNormalRotation(TransInfo *t)
   t->values_final[0] = angle;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+    const BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
-    BMLoopNorEditDataArray *lnors_ed_arr = static_cast<BMLoopNorEditDataArray *>(
+    BMLoopNorEditDataArray &lnors_ed_arr = *static_cast<BMLoopNorEditDataArray *>(
         tc->custom.mode.data);
-    BMLoopNorEditData *lnor_ed = lnors_ed_arr->lnor_editdata;
+    BMLoopNorEditData *lnor_ed = lnors_ed_arr.lnor_editdata;
 
-    headerRotation(t, str, angle);
+    headerRotation(*t, str, angle);
 
-    for (int i = 0; i < lnors_ed_arr->totloop; i++, lnor_ed++) {
+    for (int i = 0; i < lnors_ed_arr.totloop; i++, lnor_ed++) {
       mul_v3_m3v3(lnor_ed->nloc, mat, lnor_ed->niloc);
 
       BKE_lnor_space_custom_normal_to_data(
-          bm->lnor_spacearr->lspacearr[lnor_ed->loop_index], lnor_ed->nloc, lnor_ed->clnors_data);
+          *bm->lnor_spacearr->lspacearr[lnor_ed->loop_index], lnor_ed->nloc, lnor_ed->clnors_data);
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -126,11 +127,11 @@ static void initNormalRotation(TransInfo *t, wmOperator * /*op*/)
 
   t->mode = TFM_NORMAL_ROTATION;
 
-  initMouseInputMode(t, &t->mouse, INPUT_ANGLE);
+  initMouseInputMode(*t, t->mouse, INPUT_ANGLE);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
-  initSnapAngleIncrements(t);
+  initSnapAngleIncrements(*t);
 
   copy_v3_fl(t->num.val_inc, t->increment[0] * t->increment_precision);
   t->num.unit_sys = t->scene->unit.system;
@@ -138,14 +139,14 @@ static void initNormalRotation(TransInfo *t, wmOperator * /*op*/)
   t->num.unit_type[0] = B_UNIT_ROTATION;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(tc->obedit);
 
     BKE_editmesh_lnorspace_update(bm);
 
-    storeCustomLNorValue(tc, bm);
+    storeCustomLNorValue(*tc, bm);
   }
 
-  transform_mode_default_modal_orientation_set(t, V3D_ORIENT_VIEW);
+  transform_mode_default_modal_orientation_set(*t, V3D_ORIENT_VIEW);
 }
 
 /** \} */

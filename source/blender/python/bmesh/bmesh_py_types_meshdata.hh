@@ -29,17 +29,23 @@ struct MDeformVert;
 struct MLoopCol;
 struct BMesh;
 
-[[nodiscard]] int BPy_BMLoopUV_AssignPyObject(struct BMesh *bm, BMLoop *loop, PyObject *value);
-[[nodiscard]] PyObject *BPy_BMLoopUV_CreatePyObject(struct BMesh *bm, BMLoop *loop, int layer);
+[[nodiscard]] int BPy_BMLoopUV_AssignPyObject(const struct BMesh *bm,
+                                              BMLoop *loop,
+                                              PyObject *value);
+[[nodiscard]] PyObject &BPy_BMLoopUV_CreatePyObject(const struct BMesh &bm,
+                                                    BMLoop *loop,
+                                                    int layer);
 
-[[nodiscard]] int BPy_BMVertSkin_AssignPyObject(struct BMesh *bm, BMVert *vert, PyObject *value);
-[[nodiscard]] PyObject *BPy_BMVertSkin_CreatePyObject(struct BMesh *bm, BMVert *vert);
+[[nodiscard]] int BPy_BMVertSkin_AssignPyObject(const struct BMesh *bm,
+                                                BMVert *vert,
+                                                PyObject *value);
+[[nodiscard]] PyObject &BPy_BMVertSkin_CreatePyObject(const struct BMesh &bm, BMVert *vert);
 
-[[nodiscard]] int BPy_BMLoopColor_AssignPyObject(struct MLoopCol *mloopcol, PyObject *value);
+[[nodiscard]] int BPy_BMLoopColor_AssignPyObject(struct MLoopCol &mloopcol, PyObject *value);
 [[nodiscard]] PyObject *BPy_BMLoopColor_CreatePyObject(struct MLoopCol *mloopcol);
 
-[[nodiscard]] int BPy_BMDeformVert_AssignPyObject(struct MDeformVert *dvert, PyObject *value);
-[[nodiscard]] PyObject *BPy_BMDeformVert_CreatePyObject(struct MDeformVert *dvert);
+[[nodiscard]] int BPy_BMDeformVert_AssignPyObject(struct MDeformVert &dvert, PyObject *value);
+[[nodiscard]] PyObject &BPy_BMDeformVert_CreatePyObject(struct MDeformVert &dvert);
 
 /* call to init all types */
 void BPy_BM_init_types_meshdata();

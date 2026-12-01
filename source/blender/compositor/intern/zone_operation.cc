@@ -28,11 +28,11 @@ ZoneOperation::ZoneOperation(Context &context,
 {
   /* Declare inputs. */
   for (const bNodeSocket *input : this->zone().input_node()->input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(input),
+    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(*input),
                                                              InputRealizationMode::None};
     this->declare_input_descriptor(input->identifier, input_descriptor);
   }
@@ -50,7 +50,7 @@ ZoneOperation::ZoneOperation(Context &context,
     }
     outputs_already_considered.add_new(output);
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
+    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(*output),
                                                              InputRealizationMode::None};
     const std::string input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
     this->declare_input_descriptor(input_identifier, input_descriptor);
@@ -58,18 +58,18 @@ ZoneOperation::ZoneOperation(Context &context,
 
   /* Declare outputs. */
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
-    this->populate_result(output->identifier, get_node_socket_result_type(output));
+    this->populate_result(output->identifier, get_node_socket_result_type(*output));
   }
 }
 
 void ZoneOperation::compute_results_reference_counts(const Schedule &schedule)
 {
   for (const bNodeSocket *output : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -93,7 +93,7 @@ void ZoneOperation::log_data()
 
   /* Log output values. */
   for (const bNodeSocket *output_socket : this->zone().output_node()->output_sockets()) {
-    if (!is_socket_available(output_socket)) {
+    if (!is_socket_available(*output_socket)) {
       continue;
     }
 
@@ -103,7 +103,7 @@ void ZoneOperation::log_data()
 
   /* Log input values. */
   for (const bNodeSocket *input_socket : this->zone().input_node()->input_sockets()) {
-    if (!is_socket_available(input_socket)) {
+    if (!is_socket_available(*input_socket)) {
       continue;
     }
 

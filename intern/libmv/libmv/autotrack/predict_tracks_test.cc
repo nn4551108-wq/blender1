@@ -29,7 +29,7 @@
 
 namespace mv {
 
-static void AddMarker(int frame, float x, float y, Tracks* tracks) {
+static void AddMarker(int frame, float x, float y, Tracks& tracks) {
   Marker marker;
   marker.clip = marker.track = 0;
   marker.frame = frame;
@@ -37,26 +37,26 @@ static void AddMarker(int frame, float x, float y, Tracks* tracks) {
   marker.center.y() = y;
   marker.patch.coordinates << x - 1, y - 1, x + 1, y - 1, x + 1, y + 1, x - 1,
       y + 1;
-  tracks->AddMarker(marker);
+  tracks.AddMarker(marker);
 }
 
 TEST(PredictMarkerPosition, EasyLinearMotion) {
   Tracks tracks;
-  AddMarker(0, 1.0, 0.0, &tracks);
-  AddMarker(1, 2.0, 5.0, &tracks);
-  AddMarker(2, 3.0, 10.0, &tracks);
-  AddMarker(3, 4.0, 15.0, &tracks);
-  AddMarker(4, 5.0, 20.0, &tracks);
-  AddMarker(5, 6.0, 25.0, &tracks);
-  AddMarker(6, 7.0, 30.0, &tracks);
-  AddMarker(7, 8.0, 35.0, &tracks);
+  AddMarker(0, 1.0, 0.0, tracks);
+  AddMarker(1, 2.0, 5.0, tracks);
+  AddMarker(2, 3.0, 10.0, tracks);
+  AddMarker(3, 4.0, 15.0, tracks);
+  AddMarker(4, 5.0, 20.0, tracks);
+  AddMarker(5, 6.0, 25.0, tracks);
+  AddMarker(6, 7.0, 30.0, tracks);
+  AddMarker(7, 8.0, 35.0, tracks);
 
   Marker predicted;
   predicted.clip = 0;
   predicted.track = 0;
   predicted.frame = 8;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
   EXPECT_LT(error, 0.1);
@@ -74,21 +74,21 @@ TEST(PredictMarkerPosition, EasyLinearMotion) {
 
 TEST(PredictMarkerPosition, EasyBackwardLinearMotion) {
   Tracks tracks;
-  AddMarker(8, 1.0, 0.0, &tracks);
-  AddMarker(7, 2.0, 5.0, &tracks);
-  AddMarker(6, 3.0, 10.0, &tracks);
-  AddMarker(5, 4.0, 15.0, &tracks);
-  AddMarker(4, 5.0, 20.0, &tracks);
-  AddMarker(3, 6.0, 25.0, &tracks);
-  AddMarker(2, 7.0, 30.0, &tracks);
-  AddMarker(1, 8.0, 35.0, &tracks);
+  AddMarker(8, 1.0, 0.0, tracks);
+  AddMarker(7, 2.0, 5.0, tracks);
+  AddMarker(6, 3.0, 10.0, tracks);
+  AddMarker(5, 4.0, 15.0, tracks);
+  AddMarker(4, 5.0, 20.0, tracks);
+  AddMarker(3, 6.0, 25.0, tracks);
+  AddMarker(2, 7.0, 30.0, tracks);
+  AddMarker(1, 8.0, 35.0, tracks);
 
   Marker predicted;
   predicted.clip = 0;
   predicted.track = 0;
   predicted.frame = 0;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   LG << predicted;
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
@@ -107,13 +107,13 @@ TEST(PredictMarkerPosition, EasyBackwardLinearMotion) {
 
 TEST(PredictMarkerPosition, TwoFrameGap) {
   Tracks tracks;
-  AddMarker(0, 1.0, 0.0, &tracks);
-  AddMarker(1, 2.0, 5.0, &tracks);
-  AddMarker(2, 3.0, 10.0, &tracks);
-  AddMarker(3, 4.0, 15.0, &tracks);
-  AddMarker(4, 5.0, 20.0, &tracks);
-  AddMarker(5, 6.0, 25.0, &tracks);
-  AddMarker(6, 7.0, 30.0, &tracks);
+  AddMarker(0, 1.0, 0.0, tracks);
+  AddMarker(1, 2.0, 5.0, tracks);
+  AddMarker(2, 3.0, 10.0, tracks);
+  AddMarker(3, 4.0, 15.0, tracks);
+  AddMarker(4, 5.0, 20.0, tracks);
+  AddMarker(5, 6.0, 25.0, tracks);
+  AddMarker(6, 7.0, 30.0, tracks);
   // Missing frame 7!
 
   Marker predicted;
@@ -121,7 +121,7 @@ TEST(PredictMarkerPosition, TwoFrameGap) {
   predicted.track = 0;
   predicted.frame = 8;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
   EXPECT_LT(error, 0.1);
@@ -129,10 +129,10 @@ TEST(PredictMarkerPosition, TwoFrameGap) {
 
 TEST(PredictMarkerPosition, FourFrameGap) {
   Tracks tracks;
-  AddMarker(0, 1.0, 0.0, &tracks);
-  AddMarker(1, 2.0, 5.0, &tracks);
-  AddMarker(2, 3.0, 10.0, &tracks);
-  AddMarker(3, 4.0, 15.0, &tracks);
+  AddMarker(0, 1.0, 0.0, tracks);
+  AddMarker(1, 2.0, 5.0, tracks);
+  AddMarker(2, 3.0, 10.0, tracks);
+  AddMarker(3, 4.0, 15.0, tracks);
   // Missing frames 4, 5, 6, 7.
 
   Marker predicted;
@@ -140,7 +140,7 @@ TEST(PredictMarkerPosition, FourFrameGap) {
   predicted.track = 0;
   predicted.frame = 8;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
   EXPECT_LT(error, 2.0);  // Generous error due to larger prediction window.
@@ -148,13 +148,13 @@ TEST(PredictMarkerPosition, FourFrameGap) {
 
 TEST(PredictMarkerPosition, MultipleGaps) {
   Tracks tracks;
-  AddMarker(0, 1.0, 0.0, &tracks);
-  AddMarker(1, 2.0, 5.0, &tracks);
-  AddMarker(2, 3.0, 10.0, &tracks);
+  AddMarker(0, 1.0, 0.0, tracks);
+  AddMarker(1, 2.0, 5.0, tracks);
+  AddMarker(2, 3.0, 10.0, tracks);
   // AddMarker(3, 4.0, 15.0, &tracks);   // Note the 3-frame gap.
   // AddMarker(4, 5.0, 20.0, &tracks);
   // AddMarker(5, 6.0, 25.0, &tracks);
-  AddMarker(6, 7.0, 30.0, &tracks);  // Intermediate measurement.
+  AddMarker(6, 7.0, 30.0, tracks);  // Intermediate measurement.
   // AddMarker(7, 8.0, 35.0, &tracks);
 
   Marker predicted;
@@ -162,7 +162,7 @@ TEST(PredictMarkerPosition, MultipleGaps) {
   predicted.track = 0;
   predicted.frame = 8;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
   EXPECT_LT(error, 1.0);  // Generous error due to larger prediction window.
@@ -172,21 +172,21 @@ TEST(PredictMarkerPosition, MarkersInRandomOrder) {
   Tracks tracks;
 
   // This is the same as the easy, except that the tracks are randomly ordered.
-  AddMarker(0, 1.0, 0.0, &tracks);
-  AddMarker(2, 3.0, 10.0, &tracks);
-  AddMarker(7, 8.0, 35.0, &tracks);
-  AddMarker(5, 6.0, 25.0, &tracks);
-  AddMarker(4, 5.0, 20.0, &tracks);
-  AddMarker(3, 4.0, 15.0, &tracks);
-  AddMarker(6, 7.0, 30.0, &tracks);
-  AddMarker(1, 2.0, 5.0, &tracks);
+  AddMarker(0, 1.0, 0.0, tracks);
+  AddMarker(2, 3.0, 10.0, tracks);
+  AddMarker(7, 8.0, 35.0, tracks);
+  AddMarker(5, 6.0, 25.0, tracks);
+  AddMarker(4, 5.0, 20.0, tracks);
+  AddMarker(3, 4.0, 15.0, tracks);
+  AddMarker(6, 7.0, 30.0, tracks);
+  AddMarker(1, 2.0, 5.0, tracks);
 
   Marker predicted;
   predicted.clip = 0;
   predicted.track = 0;
   predicted.frame = 8;
 
-  PredictMarkerPosition(tracks, PredictDirection::AUTO, &predicted);
+  PredictMarkerPosition(tracks, PredictDirection::AUTO, predicted);
   double error = (libmv::Vec2f(9.0, 40.0) - predicted.center).norm();
   LG << "Got error: " << error;
   EXPECT_LT(error, 0.1);

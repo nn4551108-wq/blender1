@@ -103,59 +103,59 @@ namespace blender {
 
 void ED_view3d_update_viewmat(const Depsgraph *depsgraph,
                               const Scene *scene,
-                              View3D *v3d,
-                              ARegion *region,
+                              const View3D *v3d,
+                              ARegion &region,
                               const float viewmat[4][4],
                               const float winmat[4][4],
                               const rcti *rect,
                               bool offscreen)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   /* setup window matrices */
   if (winmat) {
-    copy_m4_m4(rv3d->winmat, winmat);
+    copy_m4_m4(rv3d.winmat, winmat);
   }
   else {
-    view3d_winmatrix_set(depsgraph, region, v3d, rect);
+    view3d_winmatrix_set(depsgraph, region, *v3d, rect);
   }
 
   /* setup view matrix */
   if (viewmat) {
-    copy_m4_m4(rv3d->viewmat, viewmat);
+    copy_m4_m4(rv3d.viewmat, viewmat);
   }
   else {
     float rect_scale[2];
     if (rect) {
-      rect_scale[0] = float(BLI_rcti_size_x(rect)) / float(region->winx);
-      rect_scale[1] = float(BLI_rcti_size_y(rect)) / float(region->winy);
+      rect_scale[0] = float(BLI_rcti_size_x(rect)) / float(region.winx);
+      rect_scale[1] = float(BLI_rcti_size_y(*rect)) / float(region.winy);
     }
     /* NOTE: calls BKE_object_where_is_calc for camera... */
     view3d_viewmatrix_set(depsgraph, scene, v3d, rv3d, rect ? rect_scale : nullptr);
   }
   /* update utility matrices */
-  mul_m4_m4m4(rv3d->persmat, rv3d->winmat, rv3d->viewmat);
-  invert_m4_m4(rv3d->persinv, rv3d->persmat);
-  invert_m4_m4(rv3d->viewinv, rv3d->viewmat);
+  mul_m4_m4m4(rv3d.persmat, rv3d.winmat, rv3d.viewmat);
+  invert_m4_m4(rv3d.persinv, rv3d.persmat);
+  invert_m4_m4(rv3d.viewinv, rv3d.viewmat);
 
   /* calculate GLSL view dependent values */
 
   /* store window coordinates scaling/offset */
-  if (!offscreen && rv3d->persp == RV3D_CAMOB && v3d->camera) {
+  if (!offscreen && rv3d.persp == RV3D_CAMOB && v3d->camera) {
     rctf cameraborder;
     cameraborder = BKE_camera_view_border(
-        scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, false);
-    rv3d->runtime->viewcamtexcofac[0] = float(region->winx) / BLI_rctf_size_x(&cameraborder);
-    rv3d->runtime->viewcamtexcofac[1] = float(region->winy) / BLI_rctf_size_y(&cameraborder);
+        *scene, depsgraph, *v3d, rv3d, region.winx, region.winy, false, false, false);
+    rv3d.runtime->viewcamtexcofac[0] = float(region.winx) / BLI_rctf_size_x(cameraborder);
+    rv3d.runtime->viewcamtexcofac[1] = float(region.winy) / BLI_rctf_size_y(cameraborder);
 
-    rv3d->runtime->viewcamtexcofac[2] = -rv3d->runtime->viewcamtexcofac[0] * cameraborder.xmin /
-                                        float(region->winx);
-    rv3d->runtime->viewcamtexcofac[3] = -rv3d->runtime->viewcamtexcofac[1] * cameraborder.ymin /
-                                        float(region->winy);
+    rv3d.runtime->viewcamtexcofac[2] = -rv3d.runtime->viewcamtexcofac[0] * cameraborder.xmin /
+                                       float(region.winx);
+    rv3d.runtime->viewcamtexcofac[3] = -rv3d.runtime->viewcamtexcofac[1] * cameraborder.ymin /
+                                       float(region.winy);
   }
   else {
-    rv3d->runtime->viewcamtexcofac[0] = rv3d->runtime->viewcamtexcofac[1] = 1.0f;
-    rv3d->runtime->viewcamtexcofac[2] = rv3d->runtime->viewcamtexcofac[3] = 0.0f;
+    rv3d.runtime->viewcamtexcofac[0] = rv3d.runtime->viewcamtexcofac[1] = 1.0f;
+    rv3d.runtime->viewcamtexcofac[2] = rv3d.runtime->viewcamtexcofac[3] = 0.0f;
   }
 
   /* Calculate pixel-size factor once, this is used for lights and object-centers. */
@@ -165,83 +165,83 @@ void ED_view3d_update_viewmat(const Depsgraph *depsgraph,
     float v1[3], v2[3];
     float len_px, len_sc;
 
-    v1[0] = rv3d->persmat[0][0];
-    v1[1] = rv3d->persmat[1][0];
-    v1[2] = rv3d->persmat[2][0];
+    v1[0] = rv3d.persmat[0][0];
+    v1[1] = rv3d.persmat[1][0];
+    v1[2] = rv3d.persmat[2][0];
 
-    v2[0] = rv3d->persmat[0][1];
-    v2[1] = rv3d->persmat[1][1];
-    v2[2] = rv3d->persmat[2][1];
+    v2[0] = rv3d.persmat[0][1];
+    v2[1] = rv3d.persmat[1][1];
+    v2[2] = rv3d.persmat[2][1];
 
     len_px = 2.0f / sqrtf(min_ff(len_squared_v3(v1), len_squared_v3(v2)));
 
     if (rect) {
-      len_sc = float(max_ii(BLI_rcti_size_x(rect), BLI_rcti_size_y(rect)));
+      len_sc = float(max_ii(BLI_rcti_size_x(rect), BLI_rcti_size_y(*rect)));
     }
     else {
-      len_sc = float(std::max(region->winx, region->winy));
+      len_sc = float(std::max(region.winx, region.winy));
     }
 
-    rv3d->pixsize = len_px / len_sc;
+    rv3d.pixsize = len_px / len_sc;
   }
 }
 
-static void view3d_main_region_setup_view(Depsgraph *depsgraph,
-                                          Scene *scene,
-                                          View3D *v3d,
-                                          ARegion *region,
+static void view3d_main_region_setup_view(const Depsgraph *depsgraph,
+                                          const Scene *scene,
+                                          const View3D *v3d,
+                                          ARegion &region,
                                           const float viewmat[4][4],
                                           const float winmat[4][4],
                                           const rcti *rect)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   ED_view3d_update_viewmat(depsgraph, scene, v3d, region, viewmat, winmat, rect, false);
 
   /* Set for GPU drawing. */
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 }
 
-static void view3d_main_region_setup_offscreen(Depsgraph *depsgraph,
+static void view3d_main_region_setup_offscreen(const Depsgraph *depsgraph,
                                                const Scene *scene,
-                                               View3D *v3d,
-                                               ARegion *region,
+                                               const View3D *v3d,
+                                               ARegion &region,
                                                const float viewmat[4][4],
                                                const float winmat[4][4])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   ED_view3d_update_viewmat(depsgraph, scene, v3d, region, viewmat, winmat, nullptr, true);
 
   /* Set for GPU drawing. */
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 }
 
 static bool view3d_stereo3d_active(wmWindow *win,
-                                   const Scene *scene,
-                                   View3D *v3d,
-                                   RegionView3D *rv3d)
+                                   const Scene &scene,
+                                   const View3D &v3d,
+                                   const RegionView3D *rv3d)
 {
-  if ((scene->r.scemode & R_MULTIVIEW) == 0) {
+  if ((scene.r.scemode & R_MULTIVIEW) == 0) {
     return false;
   }
 
-  if ((v3d->camera == nullptr) || (v3d->camera->type != OB_CAMERA) || rv3d->persp != RV3D_CAMOB) {
+  if ((v3d.camera == nullptr) || (v3d.camera->type != OB_CAMERA) || rv3d->persp != RV3D_CAMOB) {
     return false;
   }
 
-  switch (v3d->stereo3d_camera) {
+  switch (v3d.stereo3d_camera) {
     case STEREO_MONO_ID:
       return false;
       break;
     case STEREO_3D_ID:
       /* win will be nullptr when calling this from the selection or draw loop. */
-      if ((win == nullptr) || (WM_stereo3d_enabled(win, true) == false)) {
+      if ((win == nullptr) || (WM_stereo3d_enabled(*win, true) == false)) {
         return false;
       }
-      if (((scene->r.views_format & SCE_VIEWS_FORMAT_MULTIVIEW) != 0) &&
-          !BKE_scene_multiview_is_stereo3d(&scene->r))
+      if (((scene.r.views_format & SCE_VIEWS_FORMAT_MULTIVIEW) != 0) &&
+          !BKE_scene_multiview_is_stereo3d(scene.r))
       {
         return false;
       }
@@ -265,117 +265,117 @@ static bool view3d_stereo3d_active(wmWindow *win,
  * #main_region_setup_view() code to account for that.
  */
 static void view3d_stereo3d_setup(
-    Depsgraph *depsgraph, Scene *scene, View3D *v3d, ARegion *region, const rcti *rect)
+    const Depsgraph *depsgraph, const Scene &scene, View3D &v3d, ARegion &region, const rcti *rect)
 {
   bool is_left;
   const char *names[2] = {STEREO_LEFT_NAME, STEREO_RIGHT_NAME};
   const char *viewname;
 
   /* show only left or right camera */
-  if (v3d->stereo3d_camera != STEREO_3D_ID) {
-    v3d->multiview_eye = v3d->stereo3d_camera;
+  if (v3d.stereo3d_camera != STEREO_3D_ID) {
+    v3d.multiview_eye = v3d.stereo3d_camera;
   }
 
-  is_left = v3d->multiview_eye == STEREO_LEFT_ID;
+  is_left = v3d.multiview_eye == STEREO_LEFT_ID;
   viewname = names[is_left ? STEREO_LEFT_ID : STEREO_RIGHT_ID];
 
   /* update the viewport matrices with the new camera */
-  if (scene->r.views_format == SCE_VIEWS_FORMAT_STEREO_3D) {
+  if (scene.r.views_format == SCE_VIEWS_FORMAT_STEREO_3D) {
     Camera *data, *data_eval;
     float viewmat[4][4];
     float shiftx;
 
-    data = id_cast<Camera *>(v3d->camera->data);
+    data = id_cast<Camera *>(v3d.camera->data);
     data_eval = DEG_get_evaluated(depsgraph, data);
 
     shiftx = data_eval->shiftx;
 
     BLI_thread_lock(LOCK_VIEW3D);
-    data_eval->shiftx = BKE_camera_multiview_shift_x(&scene->r, v3d->camera, viewname);
+    data_eval->shiftx = BKE_camera_multiview_shift_x(&scene.r, *v3d.camera, viewname);
 
-    BKE_camera_multiview_view_matrix(&scene->r, v3d->camera, is_left, viewmat);
-    view3d_main_region_setup_view(depsgraph, scene, v3d, region, viewmat, nullptr, rect);
+    BKE_camera_multiview_view_matrix(&scene.r, v3d.camera, is_left, viewmat);
+    view3d_main_region_setup_view(depsgraph, &scene, &v3d, region, viewmat, nullptr, rect);
 
     data_eval->shiftx = shiftx;
     BLI_thread_unlock(LOCK_VIEW3D);
   }
   else { /* SCE_VIEWS_FORMAT_MULTIVIEW */
     float viewmat[4][4];
-    Object *view_ob = v3d->camera;
+    Object *view_ob = v3d.camera;
     Object *camera = BKE_camera_multiview_render(
-        *DEG_get_bmain(depsgraph), scene, v3d->camera, viewname);
+        *DEG_get_bmain(depsgraph), &scene, v3d.camera, viewname);
 
     BLI_thread_lock(LOCK_VIEW3D);
-    v3d->camera = camera;
+    v3d.camera = camera;
 
-    BKE_camera_multiview_view_matrix(&scene->r, camera, false, viewmat);
-    view3d_main_region_setup_view(depsgraph, scene, v3d, region, viewmat, nullptr, rect);
+    BKE_camera_multiview_view_matrix(&scene.r, camera, false, viewmat);
+    view3d_main_region_setup_view(depsgraph, &scene, &v3d, region, viewmat, nullptr, rect);
 
-    v3d->camera = view_ob;
+    v3d.camera = view_ob;
     BLI_thread_unlock(LOCK_VIEW3D);
   }
 }
 
 #ifdef WITH_XR_OPENXR
-static void view3d_xr_mirror_setup(const wmWindowManager *wm,
-                                   Depsgraph *depsgraph,
-                                   Scene *scene,
-                                   View3D *v3d,
-                                   ARegion *region,
+static void view3d_xr_mirror_setup(const wmWindowManager &wm,
+                                   const Depsgraph *depsgraph,
+                                   const Scene *scene,
+                                   View3D &v3d,
+                                   ARegion &region,
                                    const rcti *rect)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   float viewmat[4][4];
-  const float lens_old = v3d->lens;
+  const float lens_old = v3d.lens;
 
-  if (!WM_xr_session_state_viewer_pose_matrix_info_get(&wm->xr, viewmat, &v3d->lens)) {
+  if (!WM_xr_session_state_viewer_pose_matrix_info_get(wm.xr, viewmat, v3d.lens)) {
     /* Can't get info from XR session, use fallback values. */
     copy_m4_m4(viewmat, rv3d->viewmat);
-    v3d->lens = lens_old;
+    v3d.lens = lens_old;
   }
-  view3d_main_region_setup_view(depsgraph, scene, v3d, region, viewmat, nullptr, rect);
+  view3d_main_region_setup_view(depsgraph, scene, &v3d, region, viewmat, nullptr, rect);
 
   /* Set draw flags. */
-  SET_FLAG_FROM_TEST(v3d->flag2,
-                     (wm->xr.session_settings.draw_flags & V3D_OFSDRAW_XR_SHOW_CONTROLLERS) != 0,
+  SET_FLAG_FROM_TEST(v3d.flag2,
+                     (wm.xr.session_settings.draw_flags & V3D_OFSDRAW_XR_SHOW_CONTROLLERS) != 0,
                      V3D_XR_SHOW_CONTROLLERS);
-  SET_FLAG_FROM_TEST(v3d->flag2,
-                     (wm->xr.session_settings.draw_flags & V3D_OFSDRAW_XR_SHOW_CUSTOM_OVERLAYS) !=
+  SET_FLAG_FROM_TEST(v3d.flag2,
+                     (wm.xr.session_settings.draw_flags & V3D_OFSDRAW_XR_SHOW_CUSTOM_OVERLAYS) !=
                          0,
                      V3D_XR_SHOW_CUSTOM_OVERLAYS);
   /* Hide navigation gizmo since it gets distorted if the view matrix has a scale factor. */
-  v3d->gizmo_flag |= V3D_GIZMO_HIDE_NAVIGATE;
+  v3d.gizmo_flag |= V3D_GIZMO_HIDE_NAVIGATE;
 
   /* Reset overridden View3D data. */
-  v3d->lens = lens_old;
+  v3d.lens = lens_old;
 }
 #endif /* WITH_XR_OPENXR */
 
 void ED_view3d_draw_setup_view(const wmWindowManager *wm,
                                wmWindow *win,
-                               Depsgraph *depsgraph,
-                               Scene *scene,
-                               ARegion *region,
-                               View3D *v3d,
+                               const Depsgraph *depsgraph,
+                               const Scene *scene,
+                               ARegion &region,
+                               View3D &v3d,
                                const float viewmat[4][4],
                                const float winmat[4][4],
                                const rcti *rect)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
 #ifdef WITH_XR_OPENXR
   /* Setup the view matrix. */
   if (ED_view3d_is_region_xr_mirror_active(wm, v3d, region)) {
-    view3d_xr_mirror_setup(wm, depsgraph, scene, v3d, region, rect);
+    view3d_xr_mirror_setup(*wm, depsgraph, scene, v3d, region, rect);
   }
   else
 #endif
-      if (view3d_stereo3d_active(win, scene, v3d, rv3d))
+      if (view3d_stereo3d_active(win, *scene, v3d, rv3d))
   {
-    view3d_stereo3d_setup(depsgraph, scene, v3d, region, rect);
+    view3d_stereo3d_setup(depsgraph, *scene, v3d, region, rect);
   }
   else {
-    view3d_main_region_setup_view(depsgraph, scene, v3d, region, viewmat, winmat, rect);
+    view3d_main_region_setup_view(depsgraph, scene, &v3d, region, viewmat, winmat, rect);
   }
 
 #ifndef WITH_XR_OPENXR
@@ -389,23 +389,26 @@ void ED_view3d_draw_setup_view(const wmWindowManager *wm,
 /** \name Draw View Border
  * \{ */
 
-static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, View3D *v3d)
+static void drawviewborder(const Scene *scene,
+                           const Depsgraph *depsgraph,
+                           ARegion &region,
+                           View3D &v3d)
 {
   float x1, x2, y1, y2;
   float x1i, x2i, y1i, y2i;
 
-  Camera *ca = nullptr;
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const Camera *ca = nullptr;
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
-  if (v3d->camera == nullptr) {
+  if (v3d.camera == nullptr) {
     return;
   }
-  if (v3d->camera->type == OB_CAMERA) {
-    ca = id_cast<Camera *>(v3d->camera->data);
+  if (v3d.camera->type == OB_CAMERA) {
+    ca = id_cast<Camera *>(v3d.camera->data);
   }
 
   const rctf viewborder = BKE_camera_view_border(
-      scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, true);
+      *scene, depsgraph, v3d, *rv3d, region.winx, region.winy, false, false, true);
   /* the offsets */
   x1 = viewborder.xmin;
   y1 = viewborder.ymin;
@@ -438,8 +441,8 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
     /* Apply roll. */
     if (roll != 0.0f || is_flipped_x) {
       GPU_matrix_push();
-      const int center_x = region->winx / 2;
-      const int center_y = region->winy / 2;
+      const int center_x = region.winx / 2;
+      const int center_y = region.winy / 2;
       GPU_matrix_translate_2f(center_x, center_y);
       if (is_flipped_x) {
         GPU_matrix_scale_2f(-1.0f, 1.0f);
@@ -452,10 +455,10 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
 
     /* passepartout, specified in camera edit buttons */
     if (ca && (ca->flag & CAM_SHOWPASSEPARTOUT) && ca->passepartalpha > 0.000001f &&
-        v3d->flag2 & V3D_SHOW_CAMERA_PASSEPARTOUT)
+        v3d.flag2 & V3D_SHOW_CAMERA_PASSEPARTOUT)
     {
-      const float winx = (region->winx + 1);
-      const float winy = (region->winy + 1);
+      const float winx = (region.winx + 1);
+      const float winy = (region.winy + 1);
 
       float alpha = 1.0f;
 
@@ -506,7 +509,7 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
   }
 
   /* When overlays are disabled, only show camera outline & passepartout. */
-  if (v3d->flag2 & V3D_HIDE_OVERLAYS || !(v3d->flag2 & V3D_SHOW_CAMERA_GUIDES)) {
+  if (v3d.flag2 & V3D_HIDE_OVERLAYS || !(v3d.flag2 & V3D_SHOW_CAMERA_GUIDES)) {
     if (roll != 0.0f || is_flipped_x) {
       GPU_matrix_pop();
     }
@@ -526,7 +529,7 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
     immUniform1f("udash_factor", 0.5f);
 
     /* outer line not to confuse with object selection */
-    if (v3d->flag2 & V3D_LOCK_CAMERA) {
+    if (v3d.flag2 & V3D_LOCK_CAMERA) {
       immUniformThemeColor(TH_REDALERT);
       imm_draw_box_wire_2d(shdr_pos, x1i - 1, y1i - 1, x2i + 1, y2i + 1);
     }
@@ -549,11 +552,11 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
   }
 
   /* safety border */
-  if (ca && (v3d->flag2 & V3D_SHOW_CAMERA_GUIDES)) {
+  if (ca && (v3d.flag2 & V3D_SHOW_CAMERA_GUIDES)) {
     GPU_blend(GPU_BLEND_ALPHA);
 
     ED_draw_composition_guides(
-        shdr_pos, ca->composition_guide_flags, &viewborder, ca->composition_guide_color);
+        shdr_pos, ca->composition_guide_flags, viewborder, ca->composition_guide_color);
 
     if (ca->flag & CAM_SHOW_SAFE_MARGINS) {
       rctf margins_rect{};
@@ -566,7 +569,7 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
       immUniformThemeColorAlpha(TH_VIEW_OVERLAY, 0.75f);
 
       ui::draw_safe_areas(
-          shdr_pos, &margins_rect, scene->safe_areas.title, scene->safe_areas.action);
+          shdr_pos, margins_rect, scene->safe_areas.title, scene->safe_areas.action);
 
       if (ca->flag & CAM_SHOW_SAFE_CENTER) {
         rctf center_rect{};
@@ -575,7 +578,7 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
         center_rect.ymin = y1;
         center_rect.ymax = y2;
         ui::draw_safe_areas(shdr_pos,
-                            &center_rect,
+                            center_rect,
                             scene->safe_areas.title_center,
                             scene->safe_areas.action_center);
       }
@@ -629,13 +632,13 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
   /* end dashed lines */
 
   /* camera name - draw in highlighted text color */
-  if (ca && ((v3d->overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0) && (ca->flag & CAM_SHOWNAME)) {
+  if (ca && ((v3d.overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0) && (ca->flag & CAM_SHOWNAME)) {
     ui::theme::font_theme_color_set(BLF_default(), TH_TEXT_HI);
     BLF_draw_default(x1i,
                      y1i - (0.7f * U.widget_unit),
                      0.0f,
-                     v3d->camera->id.name + 2,
-                     sizeof(v3d->camera->id.name) - 2);
+                     v3d.camera->id.name + 2,
+                     sizeof(v3d.camera->id.name) - 2);
   }
 
   if (roll != 0.0f || is_flipped_x) {
@@ -643,7 +646,7 @@ static void drawviewborder(Scene *scene, Depsgraph *depsgraph, ARegion *region, 
   }
 }
 
-static void drawrenderborder(ARegion *region, View3D *v3d)
+static void drawrenderborder(const ARegion &region, const View3D &v3d)
 {
   /* use the same program for everything */
   uint shdr_pos = GPU_vertformat_attr_add(
@@ -663,10 +666,10 @@ static void drawrenderborder(ARegion *region, View3D *v3d)
   immUniform1f("udash_factor", 0.5f);
 
   imm_draw_box_wire_2d(shdr_pos,
-                       v3d->render_border.xmin * region->winx,
-                       v3d->render_border.ymin * region->winy,
-                       v3d->render_border.xmax * region->winx,
-                       v3d->render_border.ymax * region->winy);
+                       v3d.render_border.xmin * region.winx,
+                       v3d.render_border.ymin * region.winy,
+                       v3d.render_border.xmax * region.winx,
+                       v3d.render_border.ymax * region.winy);
 
   immUnbindProgram();
 }
@@ -677,53 +680,53 @@ static void drawrenderborder(ARegion *region, View3D *v3d)
 /** \name Other Elements
  * \{ */
 
-float ED_scene_grid_scale(const Scene *scene, const char **r_grid_unit)
+float ED_scene_grid_scale(const Scene &scene, const char **r_grid_unit)
 {
   /* apply units */
-  if (scene->unit.system) {
+  if (scene.unit.system) {
     const void *usys;
     int len;
 
-    BKE_unit_system_get(scene->unit.system, B_UNIT_LENGTH, &usys, &len);
+    BKE_unit_system_get(scene.unit.system, B_UNIT_LENGTH, &usys, len);
 
     if (usys) {
       int i = BKE_unit_base_get(usys);
       if (r_grid_unit) {
         *r_grid_unit = IFACE_(BKE_unit_display_name_get(usys, i));
       }
-      return float(BKE_unit_scalar_get(usys, i)) / scene->unit.scale_length;
+      return float(BKE_unit_scalar_get(usys, i)) / scene.unit.scale_length;
     }
   }
 
   return 1.0f;
 }
 
-float ED_view3d_grid_scale(const Scene *scene, const View3D *v3d, const char **r_grid_unit)
+float ED_view3d_grid_scale(const Scene &scene, const View3D &v3d, const char **r_grid_unit)
 {
-  return v3d->grid * ED_scene_grid_scale(scene, r_grid_unit);
+  return v3d.grid * ED_scene_grid_scale(scene, r_grid_unit);
 }
 
 #define STEPS_LEN 8
-static void view3d_grid_steps_ex(const Scene *scene,
-                                 const View3D *v3d,
-                                 const RegionView3D *rv3d,
+static void view3d_grid_steps_ex(const Scene &scene,
+                                 const View3D &v3d,
+                                 const RegionView3D &rv3d,
                                  float r_grid_steps[STEPS_LEN],
                                  void const **r_usys_pt,
                                  int *r_len)
 {
   const void *usys;
   int len;
-  BKE_unit_system_get(scene->unit.system, B_UNIT_LENGTH, &usys, &len);
-  float grid_scale = v3d->grid;
+  BKE_unit_system_get(scene.unit.system, B_UNIT_LENGTH, &usys, len);
+  float grid_scale = v3d.grid;
   BLI_assert(STEPS_LEN >= len);
 
   if (usys) {
-    if (rv3d->view == RV3D_VIEW_USER) {
+    if (rv3d.view == RV3D_VIEW_USER) {
       /* Skip steps */
       len = BKE_unit_base_get(usys) + 1;
     }
 
-    grid_scale /= scene->unit.scale_length;
+    grid_scale /= scene.unit.scale_length;
 
     int i;
     for (i = 0; i < len; i++) {
@@ -736,9 +739,9 @@ static void view3d_grid_steps_ex(const Scene *scene,
   }
   else {
     len = STEPS_LEN;
-    if (rv3d->view != RV3D_VIEW_USER) {
+    if (rv3d.view != RV3D_VIEW_USER) {
       /* Allow 3 more subdivisions. */
-      grid_scale /= powf(v3d->gridsubdiv, 3);
+      grid_scale /= powf(v3d.gridsubdiv, 3);
     }
     int subdiv = 1;
     for (int i = 0;; i++) {
@@ -747,7 +750,7 @@ static void view3d_grid_steps_ex(const Scene *scene,
       if (i == STEPS_LEN - 1) {
         break;
       }
-      subdiv *= v3d->gridsubdiv;
+      subdiv *= v3d.gridsubdiv;
     }
   }
   if (r_usys_pt) {
@@ -758,9 +761,9 @@ static void view3d_grid_steps_ex(const Scene *scene,
   }
 }
 
-void ED_view3d_grid_steps(const Scene *scene,
-                          const View3D *v3d,
-                          const RegionView3D *rv3d,
+void ED_view3d_grid_steps(const Scene &scene,
+                          const View3D &v3d,
+                          const RegionView3D &rv3d,
                           float r_grid_steps[STEPS_LEN])
 {
   view3d_grid_steps_ex(scene, v3d, rv3d, r_grid_steps, nullptr, nullptr);
@@ -768,21 +771,21 @@ void ED_view3d_grid_steps(const Scene *scene,
 
 float ED_view3d_grid_view_scale(const Scene *scene,
                                 const View3D *v3d,
-                                const ARegion *region,
+                                const ARegion &region,
                                 const char **r_grid_unit)
 {
   float grid_scale;
-  const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (!rv3d->is_persp && RV3D_VIEW_IS_AXIS(rv3d->view)) {
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  if (!rv3d.is_persp && RV3D_VIEW_IS_AXIS(rv3d.view)) {
     /* Decrease the distance between grid snap points depending on zoom.
      *
      * Snap to the grid level that is actually drawn prominently by the overlay. See
      * grid_ubo_.level in overlay engine. */
-    float dist = 10.0f * 12.0f / (region->sizex * rv3d->winmat[0][0]);
+    float dist = 10.0f * 12.0f / (region.sizex * rv3d.winmat[0][0]);
     float grid_steps[STEPS_LEN];
     const void *usys;
     int grid_steps_len;
-    view3d_grid_steps_ex(scene, v3d, rv3d, grid_steps, &usys, &grid_steps_len);
+    view3d_grid_steps_ex(*scene, *v3d, rv3d, grid_steps, &usys, &grid_steps_len);
     int i = 0;
     while (true) {
       grid_scale = grid_steps[i];
@@ -801,7 +804,7 @@ float ED_view3d_grid_view_scale(const Scene *scene,
     }
   }
   else {
-    grid_scale = ED_view3d_grid_scale(scene, v3d, r_grid_unit);
+    grid_scale = ED_view3d_grid_scale(*scene, *v3d, r_grid_unit);
   }
 
   return grid_scale;
@@ -809,7 +812,7 @@ float ED_view3d_grid_view_scale(const Scene *scene,
 
 #undef STEPS_LEN
 
-static void draw_view_axis(RegionView3D *rv3d, const rcti *rect)
+static void draw_view_axis(const RegionView3D &rv3d, const rcti &rect)
 {
   const float k = U.rvisize * UI_SCALE_FAC; /* axis size */
   /* axis alpha offset (rvibright has range 0-10) */
@@ -820,14 +823,14 @@ static void draw_view_axis(RegionView3D *rv3d, const rcti *rect)
    * - Unit size offset so small text doesn't draw outside the screen
    * - Extra X offset because of the panel expander.
    */
-  const float startx = rect->xmax - (k + UI_UNIT_X * 1.5);
-  const float starty = rect->ymax - (k + UI_UNIT_Y);
+  const float startx = rect.xmax - (k + UI_UNIT_X * 1.5);
+  const float starty = rect.ymax - (k + UI_UNIT_Y);
 
   float axis_pos[3][2];
   float axis_col[3][4];
 
   int axis_order[3] = {0, 1, 2};
-  axis_sort_v3(rv3d->viewinv[2], axis_order);
+  axis_sort_v3(rv3d.viewinv[2], axis_order);
 
   for (int axis_i = 0; axis_i < 3; axis_i++) {
     int i = axis_order[axis_i];
@@ -835,7 +838,7 @@ static void draw_view_axis(RegionView3D *rv3d, const rcti *rect)
     /* get position of each axis tip on screen */
     float vec[3] = {0.0f};
     vec[i] = 1.0f;
-    mul_qt_v3(rv3d->viewquat, vec);
+    mul_qt_v3(rv3d.viewquat, vec);
     axis_pos[i][0] = startx + vec[0] * k;
     axis_pos[i][1] = starty + vec[1] * k;
 
@@ -849,7 +852,7 @@ static void draw_view_axis(RegionView3D *rv3d, const rcti *rect)
   GPU_line_smooth(true);
   GPU_blend(GPU_BLEND_ALPHA);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
@@ -883,29 +886,29 @@ static void draw_view_axis(RegionView3D *rv3d, const rcti *rect)
 /**
  * Draw center and axis of rotation for ongoing 3D mouse navigation.
  */
-static void draw_ndof_guide_orbit_axis(const RegionView3D *rv3d)
+static void draw_ndof_guide_orbit_axis(const RegionView3D &rv3d)
 {
   float o[3];   /* center of rotation */
   float end[3]; /* endpoints for drawing */
 
   float color[4] = {0.0f, 0.42f, 1.0f, 1.0f}; /* bright blue so it matches device LEDs */
 
-  negate_v3_v3(o, rv3d->ofs);
+  negate_v3_v3(o, rv3d.ofs);
 
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_depth_mask(false); /* Don't overwrite the Z-buffer. */
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_SMOOTH_COLOR);
 
-  if (rv3d->runtime->ndof_rot_angle != 0.0f) {
+  if (rv3d.runtime->ndof_rot_angle != 0.0f) {
     /* -- draw rotation axis -- */
     float scaled_axis[3];
-    const float scale = rv3d->dist;
-    mul_v3_v3fl(scaled_axis, rv3d->runtime->ndof_rot_axis, scale);
+    const float scale = rv3d.dist;
+    mul_v3_v3fl(scaled_axis, rv3d.runtime->ndof_rot_axis, scale);
 
     immBegin(GPU_PRIM_LINE_STRIP, 3);
     color[3] = 0; /* more transparent toward the ends */
@@ -914,7 +917,7 @@ static void draw_ndof_guide_orbit_axis(const RegionView3D *rv3d)
     immVertex3fv(pos, end);
 
 #  if 0
-    color[3] = 0.2f + fabsf(rv3d->rot_angle); /* modulate opacity with angle */
+    color[3] = 0.2f + fabsf(rv3d.rot_angle); /* modulate opacity with angle */
     /* ^^ neat idea, but angle is frame-rate dependent, so it's usually close to 0.2 */
 #  endif
 
@@ -936,13 +939,13 @@ static void draw_ndof_guide_orbit_axis(const RegionView3D *rv3d)
       const float step = 2.0f * float(M_PI / ROT_AXIS_DETAIL);
 
       float q[4]; /* rotate ring so it's perpendicular to axis */
-      const int upright = fabsf(rv3d->runtime->ndof_rot_axis[2]) >= 0.95f;
+      const int upright = fabsf(rv3d.runtime->ndof_rot_axis[2]) >= 0.95f;
       if (!upright) {
         const float up[3] = {0.0f, 0.0f, 1.0f};
         float vis_angle, vis_axis[3];
 
-        cross_v3_v3v3(vis_axis, up, rv3d->runtime->ndof_rot_axis);
-        vis_angle = acosf(dot_v3v3(up, rv3d->runtime->ndof_rot_axis));
+        cross_v3_v3v3(vis_axis, up, rv3d.runtime->ndof_rot_axis);
+        vis_angle = acosf(dot_v3v3(up, rv3d.runtime->ndof_rot_axis));
         axis_angle_to_quat(q, vis_axis, vis_angle);
       }
 
@@ -987,13 +990,13 @@ static void draw_ndof_guide_orbit_axis(const RegionView3D *rv3d)
   GPU_depth_mask(true);
 }
 
-static void draw_ndof_guide_orbit_center(const RegionView3D *rv3d)
+static void draw_ndof_guide_orbit_center(const RegionView3D &rv3d)
 {
   uchar color[4] = {0, 108, 255, 255}; /* bright blue so it matches device LEDs */
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_depth_mask(false); /* Don't overwrite the Z-buffer. */
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
 
@@ -1003,7 +1006,7 @@ static void draw_ndof_guide_orbit_center(const RegionView3D *rv3d)
   immBegin(GPU_PRIM_POINTS, 1);
   immAttr4ubv(col, color);
   float center[3];
-  negate_v3_v3(center, rv3d->ndof_ofs);
+  negate_v3_v3(center, rv3d.ndof_ofs);
   immVertex3fv(pos, center);
   immEnd();
   immUnbindProgram();
@@ -1017,18 +1020,18 @@ static void draw_ndof_guide_orbit_center(const RegionView3D *rv3d)
 /**
  * Render and camera border
  */
-static void view3d_draw_border(const bContext *C, ARegion *region)
+static void view3d_draw_border(const bContext &C, ARegion &region)
 {
-  Scene *scene = CTX_data_scene(C);
-  Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const Scene *scene = CTX_data_scene(&C);
+  const Depsgraph *depsgraph = CTX_data_expect_evaluated_depsgraph(&C);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   View3D *v3d = CTX_wm_view3d(C);
 
-  if (rv3d->persp == RV3D_CAMOB) {
-    drawviewborder(scene, depsgraph, region, v3d);
+  if (rv3d.persp == RV3D_CAMOB) {
+    drawviewborder(scene, depsgraph, region, *v3d);
   }
   else if (v3d->flag2 & V3D_RENDER_BORDER) {
-    drawrenderborder(region, v3d);
+    drawrenderborder(region, *v3d);
   }
 }
 
@@ -1041,7 +1044,7 @@ static void view3d_draw_border(const bContext *C, ARegion *region)
 /**
  * Draw Info
  */
-static void view3d_draw_grease_pencil(const bContext * /*C*/)
+static void view3d_draw_grease_pencil(const bContext & /*C*/)
 {
   /* TODO: viewport. */
 }
@@ -1049,17 +1052,17 @@ static void view3d_draw_grease_pencil(const bContext * /*C*/)
 /**
  * Viewport Name
  */
-static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
+static const char *view3d_get_name(const View3D &v3d, const RegionView3D &rv3d)
 {
   const char *name = nullptr;
   const bool is_locked = bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION;
 
-  switch (rv3d->view) {
+  switch (rv3d.view) {
     case RV3D_VIEW_FRONT:
       if (is_locked) {
         name = IFACE_("Front");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Front Orthographic");
       }
       else {
@@ -1070,7 +1073,7 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       if (is_locked) {
         name = IFACE_("Back");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Back Orthographic");
       }
       else {
@@ -1081,7 +1084,7 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       if (is_locked) {
         name = IFACE_("Top");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Top Orthographic");
       }
       else {
@@ -1092,7 +1095,7 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       if (is_locked) {
         name = IFACE_("Bottom");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Bottom Orthographic");
       }
       else {
@@ -1103,7 +1106,7 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       if (is_locked) {
         name = IFACE_("Right");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Right Orthographic");
       }
       else {
@@ -1114,7 +1117,7 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       if (is_locked) {
         name = IFACE_("Left");
       }
-      else if (rv3d->persp == RV3D_ORTHO) {
+      else if (rv3d.persp == RV3D_ORTHO) {
         name = IFACE_("Left Orthographic");
       }
       else {
@@ -1123,20 +1126,20 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
       break;
 
     default:
-      if (rv3d->persp == RV3D_CAMOB) {
-        if ((v3d->camera) && (v3d->camera->type == OB_CAMERA)) {
-          const Camera *cam = id_cast<const Camera *>(v3d->camera->data);
-          if (cam->type == CAM_PERSP) {
+      if (rv3d.persp == RV3D_CAMOB) {
+        if ((v3d.camera) && (v3d.camera->type == OB_CAMERA)) {
+          const Camera &cam = *id_cast<const Camera *>(v3d.camera->data);
+          if (cam.type == CAM_PERSP) {
             name = IFACE_("Camera Perspective");
           }
-          else if (cam->type == CAM_ORTHO) {
+          else if (cam.type == CAM_ORTHO) {
             name = IFACE_("Camera Orthographic");
           }
-          else if (cam->type == CAM_PANO) {
+          else if (cam.type == CAM_PANO) {
             name = IFACE_("Camera Panoramic");
           }
           else {
-            BLI_assert(cam->type == CAM_CUSTOM);
+            BLI_assert(cam.type == CAM_CUSTOM);
             name = IFACE_("Camera Custom");
           }
         }
@@ -1145,20 +1148,20 @@ static const char *view3d_get_name(View3D *v3d, RegionView3D *rv3d)
         }
       }
       else {
-        name = (rv3d->persp == RV3D_ORTHO) ? IFACE_("User Orthographic") :
-                                             IFACE_("User Perspective");
+        name = (rv3d.persp == RV3D_ORTHO) ? IFACE_("User Orthographic") :
+                                            IFACE_("User Perspective");
       }
   }
 
   return name;
 }
 
-static void draw_viewport_name(ARegion *region, View3D *v3d, int xoffset, int *yoffset)
+static void draw_viewport_name(ARegion &region, const View3D *v3d, int xoffset, int &yoffset)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   /* Append text directly, the inline buffer avoids allocating in practice. */
   fmt::memory_buffer name;
-  name.append(StringRef(view3d_get_name(v3d, rv3d)));
+  name.append(StringRef(view3d_get_name(*v3d, *rv3d)));
 
   if (RV3D_VIEW_IS_AXIS(rv3d->view) && (rv3d->view_axis_roll != RV3D_VIEW_AXIS_ROLL_0)) {
     const char *axis_roll;
@@ -1187,7 +1190,7 @@ static void draw_viewport_name(ARegion *region, View3D *v3d, int xoffset, int *y
 
   /* Indicate that the view is flipped. */
   if (rv3d->persp == RV3D_CAMOB) {
-    const eRegionView3D_ViewFlipRoll flip_roll = ED_view3d_effective_flip_axis(rv3d);
+    const eRegionView3D_ViewFlipRoll flip_roll = ED_view3d_effective_flip_axis(*rv3d);
 
     switch (flip_roll) {
       case eRegionView3D_ViewFlipRoll::FlipOther:
@@ -1216,8 +1219,8 @@ static void draw_viewport_name(ARegion *region, View3D *v3d, int xoffset, int *y
     }
   }
 
-  *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
-  BLF_draw_default(xoffset, *yoffset, 0.0f, name.data(), name.size());
+  yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+  BLF_draw_default(xoffset, yoffset, 0.0f, name.data(), name.size());
 }
 
 static bool is_grease_pencil_with_layer_keyframe(const Object &ob)
@@ -1241,14 +1244,14 @@ static bool is_grease_pencil_with_layer_keyframe(const Object &ob)
  * collection, object name, bone name (if available).
  */
 static void draw_selected_name(const Main &bmain,
-                               const View3D *v3d,
-                               Scene *scene,
+                               const View3D &v3d,
+                               const Scene &scene,
                                ViewLayer *view_layer,
                                Object *ob,
                                int xoffset,
-                               int *yoffset)
+                               int &yoffset)
 {
-  const int cfra = scene->r.cfra;
+  const int cfra = scene.r.cfra;
   const char *msg_pin = " (Soloed)";
   const char *msg_sep = " : ";
   /* Breadcrumbs separator (right angle chevron). */
@@ -1269,9 +1272,9 @@ static void draw_selected_name(const Main &bmain,
    */
 
   if ((ob == nullptr) || (ob->mode == OB_MODE_OBJECT)) {
-    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-    LayerCollection *layer_collection = BKE_view_layer_active_collection_get(view_layer);
-    info_array[i++] = BKE_collection_ui_name_get(layer_collection->collection);
+    BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
+    const LayerCollection &layer_collection = *BKE_view_layer_active_collection_get(*view_layer);
+    info_array[i++] = BKE_collection_ui_name_get(*layer_collection.collection);
     if (ob != nullptr) {
       info_array[i++] = " | ";
     }
@@ -1291,21 +1294,21 @@ static void draw_selected_name(const Main &bmain,
 
     /* name(s) to display depends on type of object */
     if (ob->type == OB_ARMATURE) {
-      bArmature *arm = id_cast<bArmature *>(ob->data);
+      const bArmature &arm = *id_cast<bArmature *>(ob->data);
 
       /* show name of active bone too (if possible) */
-      if (arm->edbo) {
-        if (arm->act_edbone) {
+      if (arm.edbo) {
+        if (arm.act_edbone) {
           info_array[i++] = msg_sep_ob;
-          info_array[i++] = arm->act_edbone->name;
+          info_array[i++] = arm.act_edbone->name;
         }
       }
       else if (ob->mode & OB_MODE_POSE) {
-        if (arm->act_bone) {
+        if (arm.act_bone) {
 
           if (ANIM_bonecoll_is_visible_actbone(arm)) {
             info_array[i++] = msg_sep_ob;
-            info_array[i++] = arm->act_bone->name;
+            info_array[i++] = arm.act_bone->name;
           }
         }
       }
@@ -1316,19 +1319,19 @@ static void draw_selected_name(const Main &bmain,
       if (ob->type == OB_MESH && ob->mode & OB_MODE_WEIGHT_PAINT) {
         Object *armobj = BKE_object_pose_armature_get(ob);
         if (armobj && armobj->mode & OB_MODE_POSE) {
-          bArmature *arm = id_cast<bArmature *>(armobj->data);
-          if (arm->act_bone) {
+          const bArmature &arm = *id_cast<bArmature *>(armobj->data);
+          if (arm.act_bone) {
             if (ANIM_bonecoll_is_visible_actbone(arm)) {
               info_array[i++] = msg_sep_ob;
-              info_array[i++] = arm->act_bone->name;
+              info_array[i++] = arm.act_bone->name;
             }
           }
         }
       }
 
-      Key *key = BKE_key_from_object(ob);
+      const Key *key = BKE_key_from_object(ob);
       if (key) {
-        KeyBlock *kb = static_cast<KeyBlock *>(BLI_findlink(&key->block, ob->shapenr - 1));
+        const KeyBlock *kb = static_cast<KeyBlock *>(BLI_findlink(&key->block, ob->shapenr - 1));
         if (kb) {
           info_array[i++] = msg_sep;
           info_array[i++] = kb->name;
@@ -1351,8 +1354,8 @@ static void draw_selected_name(const Main &bmain,
     }
   }
 
-  if (v3d->flag2 & V3D_SHOW_VIEWER) {
-    if (!v3d->viewer_path.path.is_empty()) {
+  if (v3d.flag2 & V3D_SHOW_VIEWER) {
+    if (!v3d.viewer_path.path.is_empty()) {
       info_array[i++] = IFACE_(" (Viewer)");
     }
   }
@@ -1366,8 +1369,8 @@ static void draw_selected_name(const Main &bmain,
 
   BLI_string_join_array(info, info_array, i);
 
-  *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
-  BLF_draw_default(xoffset, *yoffset, 0.0f, info, sizeof(info));
+  yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+  BLF_draw_default(xoffset, yoffset, 0.0f, info, sizeof(info));
 }
 
 static float4 get_low_fps_color()
@@ -1413,9 +1416,9 @@ static void get_fps_string(const Scene *scene, MutableCStr printable)
  * Draw animation related info:
  * frame-number, marker name (if any), active keying set (if any), and frames per second.
  */
-static void draw_frame_info(Scene *scene, int xoffset, int *yoffset)
+static void draw_frame_info(const Scene &scene, int xoffset, int &yoffset)
 {
-  const int cfra = scene->r.cfra;
+  const int cfra = scene.r.cfra;
   const char *msg_sep = " | ";
 
   /* Info can contain:
@@ -1430,7 +1433,7 @@ static void draw_frame_info(Scene *scene, int xoffset, int *yoffset)
   /* 8 4-bytes chars (complex writing systems like Devanagari in UTF8 encoding) */
   char printable[32];
   printable[0] = '\0';
-  get_fps_string(scene, printable);
+  get_fps_string(&scene, printable);
 
   if (U.uiflag & USER_SHOW_FPS && printable[0] != '\0') {
     info += msg_sep;
@@ -1446,7 +1449,7 @@ static void draw_frame_info(Scene *scene, int xoffset, int *yoffset)
     }
 
     /* Draw scene active keying set name, if set. */
-    KeyingSet *active_ks = animrig::scene_get_active_keyingset(scene);
+    const KeyingSet *active_ks = animrig::scene_get_active_keyingset(&scene);
 
     if (active_ks) {
       info += msg_sep;
@@ -1454,45 +1457,44 @@ static void draw_frame_info(Scene *scene, int xoffset, int *yoffset)
     }
   }
 
-  *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
-  BLF_draw_default(xoffset, *yoffset, 0.0f, info.c_str(), info.size());
+  yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+  BLF_draw_default(xoffset, yoffset, 0.0f, info.c_str(), info.size());
 }
 
 static void draw_grid_unit_name(
-    Scene *scene, ARegion *region, View3D *v3d, int xoffset, int *yoffset)
+    const Scene *scene, ARegion &region, const View3D &v3d, int xoffset, int &yoffset)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (!rv3d->is_persp && RV3D_VIEW_IS_AXIS(rv3d->view)) {
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  if (!rv3d.is_persp && RV3D_VIEW_IS_AXIS(rv3d.view)) {
     const char *grid_unit = nullptr;
-    ED_view3d_grid_view_scale(scene, v3d, region, &grid_unit);
+    ED_view3d_grid_view_scale(scene, &v3d, region, &grid_unit);
 
     if (grid_unit) {
       char numstr[32] = "";
-      if (v3d->grid != 1.0f) {
-        SNPRINTF_UTF8(
-            numstr, "%s " BLI_STR_UTF8_MULTIPLICATION_SIGN " %.4g", grid_unit, v3d->grid);
+      if (v3d.grid != 1.0f) {
+        SNPRINTF_UTF8(numstr, "%s " BLI_STR_UTF8_MULTIPLICATION_SIGN " %.4g", grid_unit, v3d.grid);
       }
 
-      *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
-      BLF_draw_default(xoffset, *yoffset, 0.0f, numstr[0] ? numstr : grid_unit, sizeof(numstr));
+      yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+      BLF_draw_default(xoffset, yoffset, 0.0f, numstr[0] ? numstr : grid_unit, sizeof(numstr));
     }
   }
 }
 
-static void draw_performance_stats(Depsgraph *depsgraph,
-                                   Scene *scene,
-                                   View3D *v3d,
+static void draw_performance_stats(const Depsgraph *depsgraph,
+                                   const Scene &scene,
+                                   const View3D &v3d,
                                    const float text_color[4],
                                    const int xoffset,
-                                   int *yoffset,
+                                   int &yoffset,
                                    const int line_height)
 {
-  const float fps_target = float(scene->frames_per_second());
+  const float fps_target = float(scene.frames_per_second());
   const float target_time = 1.0f / fps_target;
 
   std::optional<double> last_eval_time = DEG_get_last_evaluation_time(depsgraph);
-  const float sync_time = v3d->runtime.last_sync_time;
-  const float submission_time = v3d->runtime.last_submission_time;
+  const float sync_time = v3d.runtime.last_sync_time;
+  const float submission_time = v3d.runtime.last_submission_time;
   const float total_time = (last_eval_time ? *last_eval_time : 0.0f) + sync_time + submission_time;
 
   /* Translated labels for each stat row. */
@@ -1512,8 +1514,8 @@ static void draw_performance_stats(Depsgraph *depsgraph,
   const int xoffset2 = xoffset + int(longest_label) + (0.5f * U.widget_unit);
 
   const auto draw_time_stat = [&](const StringRef label, const std::optional<float> time_value) {
-    *yoffset -= line_height;
-    BLF_draw_default(xoffset, *yoffset, 0.0f, label.data(), label.size());
+    yoffset -= line_height;
+    BLF_draw_default(xoffset, yoffset, 0.0f, label.data(), label.size());
     if (time_value) {
       /* Draw time in red when its over the target time per frame. */
       if (*time_value > target_time) {
@@ -1521,34 +1523,34 @@ static void draw_performance_stats(Depsgraph *depsgraph,
         BLF_color4fv(font_id, alert_rgb);
       }
       std::string value_string = fmt::format("{:.2f} ms", *time_value * 1000.0f);
-      BLF_draw_default(xoffset2, *yoffset, 0.0f, value_string.c_str(), value_string.size());
+      BLF_draw_default(xoffset2, yoffset, 0.0f, value_string.c_str(), value_string.size());
       /* Reset the color. */
       BLF_color4fv(font_id, text_color);
     }
   };
 
-  *yoffset -= line_height;
+  yoffset -= line_height;
   draw_time_stat(labels[EVAL_TIME], last_eval_time);
   draw_time_stat(labels[SYNC_TIME], sync_time);
   draw_time_stat(labels[TOTAL], total_time);
 }
 
-void view3d_draw_region_info(const bContext *C, ARegion *region)
+void view3d_draw_region_info(const bContext &C, ARegion &region)
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  View3D *v3d = CTX_wm_view3d(C);
-  Scene *scene = CTX_data_scene(C);
-  Main *bmain = CTX_data_main(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
+  View3D &v3d = *CTX_wm_view3d(C);
+  Scene *scene = CTX_data_scene(&C);
+  Main *bmain = CTX_data_main(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
 
 #ifdef WITH_INPUT_NDOF
   if (U.ndof_flag & NDOF_SHOW_GUIDE_ORBIT_AXIS) {
-    if ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) == 0) {
+    if ((bke::region_view3d_lock_flags_get(*rv3d) & RV3D_LOCK_ROTATION) == 0) {
       /* It only makes sense to show when orbiting. */
       if (rv3d->runtime->ndof_rot_angle != 0.0f) {
         /* TODO: draw something else (but not this) during fly mode. */
-        draw_ndof_guide_orbit_axis(rv3d);
+        draw_ndof_guide_orbit_axis(*rv3d);
       }
     }
   }
@@ -1558,10 +1560,10 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
     if (NDOF_IS_ORBIT_AROUND_CENTER_MODE(&U) && (U.ndof_flag & NDOF_ORBIT_CENTER_AUTO)) {
       if (rv3d->ndof_flag & RV3D_NDOF_OFS_IS_VALID) {
         /* When the center is locked, the auto-center is not used. */
-        if (!(v3d->ob_center_cursor || v3d->ob_center)) {
+        if (!(v3d.ob_center_cursor || v3d.ob_center)) {
           /* It only makes sense to show when orbiting. */
           if (rv3d->runtime->ndof_rot_angle != 0.0f) {
-            draw_ndof_guide_orbit_center(rv3d);
+            draw_ndof_guide_orbit_center(*rv3d);
           }
         }
       }
@@ -1573,14 +1575,14 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
   ED_region_pixelspace(region);
 
   /* local coordinate visible rect inside region, to accommodate overlapping ui */
-  const rcti *rect = ED_region_visible_rect(region);
+  const rcti &rect = ED_region_visible_rect(region);
 
   view3d_draw_border(C, region);
   view3d_draw_grease_pencil(C);
 
   BLF_batch_draw_begin();
 
-  if (v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_NAVIGATE)) {
+  if (v3d.gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_NAVIGATE)) {
     /* pass */
   }
   else {
@@ -1589,23 +1591,23 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
         /* The gizmo handles its own drawing. */
         break;
       case USER_MINI_AXIS_TYPE_MINIMAL:
-        if (region->alignment != RGN_ALIGN_QSPLIT ||
-            region->runtime->quadview_index == bke::ARegionQuadviewIndex::TopRight)
+        if (region.alignment != RGN_ALIGN_QSPLIT ||
+            region.runtime->quadview_index == bke::ARegionQuadviewIndex::TopRight)
         {
-          draw_view_axis(rv3d, rect);
+          draw_view_axis(*rv3d, rect);
         }
       case USER_MINI_AXIS_TYPE_NONE:
         break;
     }
   }
 
-  if ((v3d->flag2 & V3D_HIDE_OVERLAYS) == 0) {
-    int xoffset = rect->xmin + (0.5f * U.widget_unit);
-    int yoffset = rect->ymax - (0.1f * U.widget_unit);
+  if ((v3d.flag2 & V3D_HIDE_OVERLAYS) == 0) {
+    int xoffset = rect.xmin + (0.5f * U.widget_unit);
+    int yoffset = rect.ymax - (0.1f * U.widget_unit);
 
-    const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+    const uiFontStyle &fstyle = *UI_FSTYLE_WIDGET;
     ui::fontstyle_set(fstyle);
-    BLF_default_size(fstyle->points);
+    BLF_default_size(fstyle.points);
     BLF_set_default();
 
     const int font_id = BLF_default();
@@ -1617,44 +1619,44 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
     BLF_shadow(font_id, FontShadowType::Outline, shadow_color);
 
     /* If in Quad-view only draw on the top-left region. */
-    bool region_ok = (region->alignment != RGN_ALIGN_QSPLIT ||
-                      region->runtime->quadview_index == bke::ARegionQuadviewIndex::TopLeft);
+    bool region_ok = (region.alignment != RGN_ALIGN_QSPLIT ||
+                      region.runtime->quadview_index == bke::ARegionQuadviewIndex::TopLeft);
 
-    if ((v3d->overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0) {
+    if ((v3d.overlay.flag & V3D_OVERLAY_HIDE_TEXT) == 0) {
       if (U.uiflag & USER_SHOW_VIEWPORTNAME) {
-        draw_viewport_name(region, v3d, xoffset, &yoffset);
+        draw_viewport_name(region, &v3d, xoffset, yoffset);
       }
 
-      if (v3d->gridflag & (V3D_SHOW_FLOOR | V3D_SHOW_X | V3D_SHOW_Y | V3D_SHOW_Z) && region_ok) {
+      if (v3d.gridflag & (V3D_SHOW_FLOOR | V3D_SHOW_X | V3D_SHOW_Y | V3D_SHOW_Z) && region_ok) {
         /* Draw current unit scale below the viewport name. */
-        draw_grid_unit_name(scene, region, v3d, xoffset, &yoffset);
+        draw_grid_unit_name(scene, region, v3d, xoffset, yoffset);
       }
 
       if (U.uiflag & USER_DRAWVIEWINFO && region_ok) {
         BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
         Object *ob = BKE_view_layer_active_object_get(view_layer);
-        draw_selected_name(*bmain, v3d, scene, view_layer, ob, xoffset, &yoffset);
+        draw_selected_name(*bmain, v3d, *scene, view_layer, ob, xoffset, yoffset);
         BLF_color4fv(font_id, text_color);
 
         /* Draw current frame, marker, and active keying set, if any. */
-        draw_frame_info(scene, xoffset, &yoffset);
+        draw_frame_info(*scene, xoffset, yoffset);
         BLF_color4fv(font_id, text_color);
       }
 
       if (region_ok) {
-        DRW_draw_region_engine_info(xoffset, &yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
+        DRW_draw_region_engine_info(xoffset, yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
       }
     }
 
-    if (v3d->overlay.flag & V3D_OVERLAY_PERFORMANCE && region_ok) {
+    if (v3d.overlay.flag & V3D_OVERLAY_PERFORMANCE && region_ok) {
       draw_performance_stats(
-          depsgraph, scene, v3d, text_color, xoffset, &yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
+          depsgraph, *scene, v3d, text_color, xoffset, yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
     }
 
-    if (v3d->overlay.flag & V3D_OVERLAY_STATS && region_ok) {
-      View3D *v3d_local = v3d->localvd ? v3d : nullptr;
+    if (v3d.overlay.flag & V3D_OVERLAY_STATS && region_ok) {
+      View3D *v3d_local = v3d.localvd ? &v3d : nullptr;
       ED_info_draw_stats(
-          bmain, scene, view_layer, v3d_local, xoffset, &yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
+          bmain, scene, view_layer, v3d_local, xoffset, yoffset, VIEW3D_OVERLAY_LINEHEIGHT);
     }
 
     /* Set the size back to the default hard-coded size. Otherwise anyone drawing after this,
@@ -1673,14 +1675,14 @@ void view3d_draw_region_info(const bContext *C, ARegion *region)
 /** \name Draw Viewport Contents
  * \{ */
 
-static void view3d_draw_view(const bContext *C, ARegion *region)
+static void view3d_draw_view(const bContext &C, ARegion &region)
 {
   ED_view3d_draw_setup_view(CTX_wm_manager(C),
                             CTX_wm_window(C),
-                            CTX_data_expect_evaluated_depsgraph(C),
-                            CTX_data_scene(C),
+                            CTX_data_expect_evaluated_depsgraph(&C),
+                            CTX_data_scene(&C),
                             region,
-                            CTX_wm_view3d(C),
+                            *CTX_wm_view3d(C),
                             nullptr,
                             nullptr,
                             nullptr);
@@ -1689,28 +1691,28 @@ static void view3d_draw_view(const bContext *C, ARegion *region)
   DRW_draw_view(C);
 }
 
-RenderEngineType *ED_view3d_engine_type(const Scene *scene, int drawtype)
+RenderEngineType *ED_view3d_engine_type(const Scene &scene, int drawtype)
 {
   /*
    * Temporary viewport draw modes until we have a proper system.
    * all modes are done in the draw manager, except external render
    * engines like Cycles.
    */
-  RenderEngineType *type = RE_engines_find(scene->r.engine);
+  RenderEngineType *type = RE_engines_find(scene.r.engine);
   if (drawtype == OB_MATERIAL && (type->flag & RE_USE_EEVEE_VIEWPORT)) {
     return RE_engines_find(RE_engine_id_BLENDER_EEVEE);
   }
   return type;
 }
 
-static void view3d_update_viewer_path(const bContext *C)
+static void view3d_update_viewer_path(const bContext &C)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  WorkSpace *workspace = CTX_wm_workspace(C);
+  View3D &v3d = *CTX_wm_view3d(C);
+  const WorkSpace &workspace = *CTX_wm_workspace(C);
   /* Always use viewer path from workspace, pinning is not supported currently. */
-  if (!BKE_viewer_path_equal(&v3d->viewer_path, &workspace->viewer_path)) {
-    BKE_viewer_path_clear(&v3d->viewer_path);
-    BKE_viewer_path_copy(&v3d->viewer_path, &workspace->viewer_path);
+  if (!BKE_viewer_path_equal(v3d.viewer_path, workspace.viewer_path)) {
+    BKE_viewer_path_clear(v3d.viewer_path);
+    BKE_viewer_path_copy(v3d.viewer_path, workspace.viewer_path);
   }
 }
 
@@ -1718,10 +1720,10 @@ void view3d_main_region_draw(const bContext *C, ARegion *region)
 {
   using namespace blender::draw;
   Main *bmain = CTX_data_main(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  View3D &v3d = *CTX_wm_view3d(*C);
 
-  view3d_update_viewer_path(C);
-  view3d_draw_view(C, region);
+  view3d_update_viewer_path(*C);
+  view3d_draw_view(*C, *region);
 
   DRW_cache_free_old_subdiv();
   DRW_cache_free_old_batches(bmain);
@@ -1730,7 +1732,7 @@ void view3d_main_region_draw(const bContext *C, ARegion *region)
   /* No depth test for drawing action zones afterwards. */
   GPU_depth_test(GPU_DEPTH_NONE);
 
-  v3d->runtime.flag &= ~V3D_RUNTIME_DEPTHBUF_OVERRIDDEN;
+  v3d.runtime.flag &= ~V3D_RUNTIME_DEPTHBUF_OVERRIDDEN;
   /* TODO: Clear cache? */
 }
 
@@ -1740,37 +1742,37 @@ void view3d_main_region_draw(const bContext *C, ARegion *region)
 /** \name Off-screen Drawing
  * \{ */
 
-static void view3d_stereo3d_setup_offscreen(Depsgraph *depsgraph,
-                                            const Scene *scene,
-                                            View3D *v3d,
-                                            ARegion *region,
+static void view3d_stereo3d_setup_offscreen(const Depsgraph *depsgraph,
+                                            const Scene &scene,
+                                            View3D &v3d,
+                                            ARegion &region,
                                             const float winmat[4][4],
                                             const char *viewname)
 {
   /* update the viewport matrices with the new camera */
-  if (scene->r.views_format == SCE_VIEWS_FORMAT_STEREO_3D) {
+  if (scene.r.views_format == SCE_VIEWS_FORMAT_STEREO_3D) {
     float viewmat[4][4];
     const bool is_left = STREQ(viewname, STEREO_LEFT_NAME);
 
-    BKE_camera_multiview_view_matrix(&scene->r, v3d->camera, is_left, viewmat);
-    view3d_main_region_setup_offscreen(depsgraph, scene, v3d, region, viewmat, winmat);
+    BKE_camera_multiview_view_matrix(&scene.r, v3d.camera, is_left, viewmat);
+    view3d_main_region_setup_offscreen(depsgraph, &scene, &v3d, region, viewmat, winmat);
   }
   else { /* SCE_VIEWS_FORMAT_MULTIVIEW */
     float viewmat[4][4];
-    Object *camera = BKE_camera_multiview_render(
-        *DEG_get_bmain(depsgraph), scene, v3d->camera, viewname);
+    const Object *camera = BKE_camera_multiview_render(
+        *DEG_get_bmain(depsgraph), &scene, v3d.camera, viewname);
 
-    BKE_camera_multiview_view_matrix(&scene->r, camera, false, viewmat);
-    view3d_main_region_setup_offscreen(depsgraph, scene, v3d, region, viewmat, winmat);
+    BKE_camera_multiview_view_matrix(&scene.r, camera, false, viewmat);
+    view3d_main_region_setup_offscreen(depsgraph, &scene, &v3d, region, viewmat, winmat);
   }
 }
 
 void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
-                              const Scene *scene,
+                              const Scene &scene,
                               eDrawType drawtype,
-                              View3D *v3d,
-                              ARegion *region,
-                              bContext *context,
+                              View3D &v3d,
+                              ARegion &region,
+                              const bContext *context,
                               int winx,
                               int winy,
                               const float viewmat[4][4],
@@ -1780,12 +1782,12 @@ void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
                               const char *viewname,
                               const bool do_color_management,
                               const bool restore_rv3d_mats,
-                              GPUOffScreen *ofs,
+                              GPUOffScreen &ofs,
                               GPUViewport *viewport)
 {
   using namespace blender::draw;
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  RenderEngineType *engine_type = ED_view3d_engine_type(scene, drawtype);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const RenderEngineType &engine_type = *ED_view3d_engine_type(scene, drawtype);
 
   /* Store `orig` variables. */
   struct {
@@ -1806,27 +1808,27 @@ void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
     RV3DMatrixStore *rv3d_mats;
     eRegionView3D_Persp rv3d_persp;
   } orig{};
-  orig.v3d_shading_type = eDrawType(v3d->shading.type);
-  orig.region_winx = region->winx;
-  orig.region_winy = region->winy;
-  orig.region_winrct = region->winrct;
-  orig.rv3d_persp = rv3d->persp;
-  orig.rv3d_mats = ED_view3d_mats_rv3d_backup(static_cast<RegionView3D *>(region->regiondata));
+  orig.v3d_shading_type = eDrawType(v3d.shading.type);
+  orig.region_winx = region.winx;
+  orig.region_winy = region.winy;
+  orig.region_winrct = region.winrct;
+  orig.rv3d_persp = rv3d.persp;
+  orig.rv3d_mats = &ED_view3d_mats_rv3d_backup(*static_cast<RegionView3D *>(region.regiondata));
 
-  ui::theme::theme_store(&orig.theme_state);
+  ui::theme::theme_store(orig.theme_state);
   ui::theme::theme_set(SPACE_VIEW3D, RGN_TYPE_WINDOW);
 
   /* Set temporary new size. */
-  region->winx = winx;
-  region->winy = winy;
-  region->winrct.xmin = 0;
-  region->winrct.ymin = 0;
-  region->winrct.xmax = winx;
-  region->winrct.ymax = winy;
+  region.winx = winx;
+  region.winy = winy;
+  region.winrct.xmin = 0;
+  region.winrct.ymin = 0;
+  region.winrct.xmax = winx;
+  region.winrct.ymax = winy;
 
   /* There are too many functions inside the draw manager that check the shading type,
    * so use a temporary override instead. */
-  v3d->shading.type = drawtype;
+  v3d.shading.type = drawtype;
 
   /* Set flags. */
   G.f |= G_FLAG_RENDER_VIEWPORT;
@@ -1843,22 +1845,22 @@ void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
   GPU_matrix_identity_set();
 
   if ((viewname != nullptr && viewname[0] != '\0') && (viewmat == nullptr) &&
-      rv3d->persp == RV3D_CAMOB && v3d->camera)
+      rv3d.persp == RV3D_CAMOB && v3d.camera)
   {
     view3d_stereo3d_setup_offscreen(depsgraph, scene, v3d, region, winmat, viewname);
   }
   else {
-    view3d_main_region_setup_offscreen(depsgraph, scene, v3d, region, viewmat, winmat);
+    view3d_main_region_setup_offscreen(depsgraph, &scene, &v3d, region, viewmat, winmat);
   }
 
   if (viewport) {
-    GPU_viewport_tag_update(viewport);
+    GPU_viewport_tag_update(*viewport);
   }
 
   /* main drawing call */
   DRW_draw_render_loop_offscreen(depsgraph,
                                  engine_type,
-                                 region,
+                                 &region,
                                  v3d,
                                  context,
                                  is_image_render,
@@ -1871,21 +1873,21 @@ void ED_view3d_draw_offscreen(Depsgraph *depsgraph,
   GPU_matrix_pop();
 
   /* Restore all `orig` members. */
-  region->winx = orig.region_winx;
-  region->winy = orig.region_winy;
-  region->winrct = orig.region_winrct;
+  region.winx = orig.region_winx;
+  region.winy = orig.region_winy;
+  region.winrct = orig.region_winrct;
 
   /* Optionally do _not_ restore rv3d matrices (e.g. they are used/stored in the ImBuff for
    * reprojection, see texture_paint_image_from_view_exec()). */
   if (restore_rv3d_mats) {
-    ED_view3d_mats_rv3d_restore(static_cast<RegionView3D *>(region->regiondata), orig.rv3d_mats);
+    ED_view3d_mats_rv3d_restore(*static_cast<RegionView3D *>(region.regiondata), orig.rv3d_mats);
   }
   MEM_delete(orig.rv3d_mats);
-  rv3d->persp = orig.rv3d_persp;
+  rv3d.persp = orig.rv3d_persp;
 
-  ui::theme::theme_restore(&orig.theme_state);
+  ui::theme::theme_restore(orig.theme_state);
 
-  v3d->shading.type = orig.v3d_shading_type;
+  v3d.shading.type = orig.v3d_shading_type;
 
   G.f &= ~G_FLAG_RENDER_VIEWPORT;
 }
@@ -1900,9 +1902,9 @@ static void view3d_draw_offscreen_set_overlay_defaults(View3D &v3d)
 }
 
 void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
-                                     Scene *scene,
-                                     View3DShading *shading_override,
-                                     bContext *context,
+                                     const Scene &scene,
+                                     const View3DShading *shading_override,
+                                     const bContext *context,
                                      eDrawType drawtype,
                                      int object_type_exclude_viewport_override,
                                      int object_type_exclude_select_override,
@@ -1920,7 +1922,7 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
                                      const char *viewname,
                                      const bool do_color_management,
                                      Object *camera_override,
-                                     GPUOffScreen *ofs,
+                                     GPUOffScreen &ofs,
                                      GPUViewport *viewport)
 {
   View3D v3d = dna::shallow_zero_initialize();
@@ -1935,7 +1937,7 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
   region.regiondata = &rv3d;
   region.regiontype = RGN_TYPE_WINDOW;
 
-  View3DShading *source_shading_settings = &scene->display.shading;
+  const View3DShading *source_shading_settings = &scene.display.shading;
   if (draw_flags & V3D_OFSDRAW_OVERRIDE_SCENE_SETTINGS && shading_override != nullptr) {
     source_shading_settings = shading_override;
   }
@@ -2011,8 +2013,8 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
   ED_view3d_draw_offscreen(depsgraph,
                            scene,
                            drawtype,
-                           &v3d,
-                           &region,
+                           v3d,
+                           region,
                            context,
                            winx,
                            winy,
@@ -2028,10 +2030,10 @@ void ED_view3d_draw_offscreen_simple(Depsgraph *depsgraph,
 }
 
 ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
-                                      Scene *scene,
+                                      const Scene *scene,
                                       eDrawType drawtype,
                                       View3D *v3d,
-                                      ARegion *region,
+                                      ARegion &region,
                                       int sizex,
                                       int sizey,
                                       ImBufFlags imbuf_flag,
@@ -2044,7 +2046,7 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
                                       /* output vars */
                                       char err_out[256])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   const bool draw_sky = (alpha_mode == R_ADDSKY);
 
   /* view state */
@@ -2056,9 +2058,9 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
                                           gpu::TextureFormat::SFLOAT_16_16_16_16 :
                                           gpu::TextureFormat::UNORM_8_8_8_8;
 
-  if (ofs && ((GPU_offscreen_width(ofs) != sizex) || (GPU_offscreen_height(ofs) != sizey))) {
+  if (ofs && ((GPU_offscreen_width(*ofs) != sizex) || (GPU_offscreen_height(*ofs) != sizey))) {
     /* If offscreen has already been created, recreate with the same format. */
-    desired_format = GPU_offscreen_format(ofs);
+    desired_format = GPU_offscreen_format(*ofs);
     /* sizes differ, can't reuse */
     ofs = nullptr;
   }
@@ -2087,26 +2089,26 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
     }
   }
 
-  GPU_offscreen_bind(ofs, true);
+  GPU_offscreen_bind(*ofs, true);
 
   /* read in pixels & stamp */
-  ImBuf *ibuf = IMB_allocImBuf(sizex, sizey, imbuf_flag);
+  ImBuf &ibuf = *IMB_allocImBuf(sizex, sizey, imbuf_flag);
 
   /* render 3d view */
   if (use_camera_view_bounds && rv3d->persp == RV3D_CAMOB && v3d->camera) {
     CameraParams params;
     Object *camera = BKE_camera_multiview_render(
         *DEG_get_bmain(depsgraph), scene, v3d->camera, viewname);
-    const Object *camera_eval = DEG_get_evaluated(depsgraph, camera);
+    const Object &camera_eval = *DEG_get_evaluated(depsgraph, camera);
 
-    BKE_camera_params_init(&params);
+    BKE_camera_params_init(params);
     /* fallback for non camera objects */
     params.clip_start = v3d->clip_start;
     params.clip_end = v3d->clip_end;
-    BKE_camera_params_from_object(&params, camera_eval);
-    BKE_camera_multiview_params(&scene->r, &params, camera_eval, viewname);
-    BKE_camera_params_compute_viewplane(&params, sizex, sizey, scene->r.xasp, scene->r.yasp);
-    BKE_camera_params_compute_matrix(&params);
+    BKE_camera_params_from_object(params, &camera_eval);
+    BKE_camera_multiview_params(&scene->r, params, camera_eval, viewname);
+    BKE_camera_params_compute_viewplane(params, sizex, sizey, scene->r.xasp, scene->r.yasp);
+    BKE_camera_params_compute_matrix(params);
 
     is_ortho = params.is_ortho;
     copy_m4_m4(winmat, params.winmat);
@@ -2116,7 +2118,7 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
     float clip_start, clipend;
 
     is_ortho = ED_view3d_viewplane_get(
-        depsgraph, v3d, rv3d, sizex, sizey, &viewplane, &clip_start, &clipend, nullptr);
+        depsgraph, *v3d, *rv3d, sizex, sizey, &viewplane, &clip_start, &clipend, nullptr);
     if (is_ortho) {
       orthographic_m4(winmat,
                       viewplane.xmin,
@@ -2147,11 +2149,11 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
    * When using workbench the color differences haven't been reported as a bug. But users also use
    * the viewport rendering to render Eevee scenes. In the later situation the saved colors are
    * totally wrong. */
-  const bool do_color_management = (ibuf->float_data() == nullptr);
+  const bool do_color_management = (ibuf.float_data() == nullptr);
   ED_view3d_draw_offscreen(depsgraph,
-                           scene,
+                           *scene,
                            drawtype,
-                           v3d,
+                           *v3d,
                            region,
                            nullptr,
                            sizex,
@@ -2163,39 +2165,39 @@ ImBuf *ED_view3d_draw_offscreen_imbuf(Depsgraph *depsgraph,
                            viewname,
                            do_color_management,
                            restore_rv3d_mats,
-                           ofs,
+                           *ofs,
                            viewport);
 
-  if (ibuf->float_data()) {
-    GPU_offscreen_read_color(ofs, GPU_DATA_FLOAT, ibuf->float_data_for_write());
+  if (ibuf.float_data()) {
+    GPU_offscreen_read_color(*ofs, GPU_DATA_FLOAT, ibuf.float_data_for_write());
   }
-  else if (ibuf->byte_data()) {
-    GPU_offscreen_read_color(ofs, GPU_DATA_UBYTE, ibuf->byte_data_for_write());
+  else if (ibuf.byte_data()) {
+    GPU_offscreen_read_color(*ofs, GPU_DATA_UBYTE, ibuf.byte_data_for_write());
   }
 
   /* unbind */
   GPU_offscreen_unbind(ofs, true);
 
   if (own_ofs) {
-    GPU_offscreen_free(ofs);
+    GPU_offscreen_free(*ofs);
   }
 
   DRW_gpu_context_disable();
 
   if (old_fb) {
-    GPU_framebuffer_bind(old_fb);
+    GPU_framebuffer_bind(*old_fb);
   }
 
-  if (ibuf->float_data() && ibuf->byte_data()) {
+  if (ibuf.float_data() && ibuf.byte_data()) {
     IMB_byte_from_float(ibuf);
   }
 
-  return ibuf;
+  return &ibuf;
 }
 
 ImBuf *ED_view3d_draw_offscreen_imbuf_simple(Depsgraph *depsgraph,
-                                             Scene *scene,
-                                             View3DShading *shading_override,
+                                             const Scene &scene,
+                                             const View3DShading *shading_override,
                                              eDrawType drawtype,
                                              Object *camera,
                                              int width,
@@ -2224,7 +2226,7 @@ ImBuf *ED_view3d_draw_offscreen_imbuf_simple(Depsgraph *depsgraph,
   region.regiontype = RGN_TYPE_WINDOW;
 
   v3d.camera = camera;
-  View3DShading *source_shading_settings = &scene->display.shading;
+  const View3DShading *source_shading_settings = &scene.display.shading;
   if (draw_flags & V3D_OFSDRAW_OVERRIDE_SCENE_SETTINGS && shading_override != nullptr) {
     source_shading_settings = shading_override;
   }
@@ -2275,15 +2277,15 @@ ImBuf *ED_view3d_draw_offscreen_imbuf_simple(Depsgraph *depsgraph,
 
   {
     CameraParams params;
-    const Object *view_camera_eval = DEG_get_evaluated(
+    const Object &view_camera_eval = *DEG_get_evaluated(
         depsgraph,
-        BKE_camera_multiview_render(*DEG_get_bmain(depsgraph), scene, v3d.camera, viewname));
+        BKE_camera_multiview_render(*DEG_get_bmain(depsgraph), &scene, v3d.camera, viewname));
 
-    BKE_camera_params_init(&params);
-    BKE_camera_params_from_object(&params, view_camera_eval);
-    BKE_camera_multiview_params(&scene->r, &params, view_camera_eval, viewname);
-    BKE_camera_params_compute_viewplane(&params, width, height, scene->r.xasp, scene->r.yasp);
-    BKE_camera_params_compute_matrix(&params);
+    BKE_camera_params_init(params);
+    BKE_camera_params_from_object(params, &view_camera_eval);
+    BKE_camera_multiview_params(&scene.r, params, view_camera_eval, viewname);
+    BKE_camera_params_compute_viewplane(params, width, height, scene.r.xasp, scene.r.yasp);
+    BKE_camera_params_compute_matrix(params);
 
     copy_m4_m4(rv3d.winmat, params.winmat);
     v3d.clip_start = params.clip_start;
@@ -2295,10 +2297,10 @@ ImBuf *ED_view3d_draw_offscreen_imbuf_simple(Depsgraph *depsgraph,
   invert_m4_m4(rv3d.persinv, rv3d.viewinv);
 
   return ED_view3d_draw_offscreen_imbuf(depsgraph,
-                                        scene,
+                                        &scene,
                                         eDrawType(v3d.shading.type),
                                         &v3d,
-                                        &region,
+                                        region,
                                         width,
                                         height,
                                         imbuf_flag,
@@ -2347,7 +2349,7 @@ bool ED_view3d_clipping_test(const RegionView3D *rv3d, const float co[3], const 
  * \note Only use in object mode.
  */
 static void validate_object_select_id(const Main &bmain,
-                                      Depsgraph *depsgraph,
+                                      const Depsgraph *depsgraph,
                                       const Scene *scene,
                                       ViewLayer *view_layer,
                                       ARegion *region,
@@ -2358,7 +2360,7 @@ static void validate_object_select_id(const Main &bmain,
   if (v3d->runtime.flag & V3D_RUNTIME_DEPTHBUF_OVERRIDDEN) {
     return;
   }
-  Object *obact_eval = DEG_get_evaluated(depsgraph, obact);
+  const Object *obact_eval = DEG_get_evaluated(depsgraph, obact);
 
   BLI_assert(region->regiontype == RGN_TYPE_WINDOW);
   UNUSED_VARS_NDEBUG(region);
@@ -2384,7 +2386,7 @@ static void validate_object_select_id(const Main &bmain,
 
   if (obact_eval && ((obact_eval->base_flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0)) {
     BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-    Base *base = BKE_view_layer_base_find(view_layer, obact);
+    Base *base = BKE_view_layer_base_find(*view_layer, obact);
     DRW_select_buffer_context_create(depsgraph, {base}, -1);
   }
 
@@ -2393,7 +2395,7 @@ static void validate_object_select_id(const Main &bmain,
 
 /* Avoid calling this function multiple times in sequence to prevent frequent CPU-GPU
  * synchronization (which can be very slow). */
-static void view3d_gpu_read_Z_pixels(GPUViewport *viewport, rcti *rect, void *data)
+static void view3d_gpu_read_Z_pixels(GPUViewport &viewport, const rcti &rect, void *data)
 {
   gpu::Texture *depth_tx = GPU_viewport_depth_texture(viewport);
 
@@ -2404,11 +2406,11 @@ static void view3d_gpu_read_Z_pixels(GPUViewport *viewport, rcti *rect, void *da
                                     GPU_ATTACHMENT_NONE,
                                 });
 
-  GPU_framebuffer_bind(depth_read_fb);
-  GPU_framebuffer_read_depth(depth_read_fb,
-                             rect->xmin,
-                             rect->ymin,
-                             BLI_rcti_size_x(rect),
+  GPU_framebuffer_bind(*depth_read_fb);
+  GPU_framebuffer_read_depth(*depth_read_fb,
+                             rect.xmin,
+                             rect.ymin,
+                             BLI_rcti_size_x(&rect),
                              BLI_rcti_size_y(rect),
                              GPU_DATA_FLOAT,
                              data);
@@ -2417,15 +2419,15 @@ static void view3d_gpu_read_Z_pixels(GPUViewport *viewport, rcti *rect, void *da
   GPU_framebuffer_free(depth_read_fb);
 }
 
-void ED_view3d_select_id_validate(const ViewContext *vc)
+void ED_view3d_select_id_validate(const ViewContext &vc)
 {
   validate_object_select_id(
-      *vc->bmain, vc->depsgraph, vc->scene, vc->view_layer, vc->region, vc->v3d, vc->obact);
+      *vc.bmain, vc.depsgraph, vc.scene, vc.view_layer, vc.region, vc.v3d, vc.obact);
 }
 
-int ED_view3d_backbuf_sample_size_clamp(ARegion *region, const float dist)
+int ED_view3d_backbuf_sample_size_clamp(const ARegion &region, const float dist)
 {
-  return int(min_ff(ceilf(dist), float(max_ii(region->winx, region->winy))));
+  return int(min_ff(ceilf(dist), float(max_ii(region.winx, region.winy))));
 }
 
 /** \} */
@@ -2434,72 +2436,72 @@ int ED_view3d_backbuf_sample_size_clamp(ARegion *region, const float dist)
 /** \name Z-Depth Utilities
  * \{ */
 
-void view3d_depths_rect_create(ARegion *region, rcti *rect, ViewDepths *r_d)
+void view3d_depths_rect_create(ARegion &region, rcti &rect, ViewDepths &r_d)
 {
   /* clamp rect by region */
   rcti r{};
   r.xmin = 0;
-  r.xmax = region->winx - 1;
+  r.xmax = region.winx - 1;
   r.ymin = 0;
-  r.ymax = region->winy - 1;
+  r.ymax = region.winy - 1;
 
   /* Constrain rect to depth bounds */
-  BLI_rcti_isect(&r, rect, rect);
+  BLI_rcti_isect(&r, rect, &rect);
 
   /* assign values to compare with the ViewDepths */
-  int x = rect->xmin;
-  int y = rect->ymin;
+  int x = rect.xmin;
+  int y = rect.ymin;
 
-  int w = BLI_rcti_size_x(rect);
+  int w = BLI_rcti_size_x(&rect);
   int h = BLI_rcti_size_y(rect);
 
   if (w <= 0 || h <= 0) {
-    r_d->depths = nullptr;
+    r_d.depths = nullptr;
     return;
   }
 
-  r_d->x = x;
-  r_d->y = y;
-  r_d->w = w;
-  r_d->h = h;
+  r_d.x = x;
+  r_d.y = y;
+  r_d.w = w;
+  r_d.h = h;
 
-  r_d->depths = MEM_new_array_uninitialized<float>(w * h, "View depths Subset");
+  r_d.depths = MEM_new_array_uninitialized<float>(w * h, "View depths Subset");
 
   {
-    GPUViewport *viewport = WM_draw_region_get_viewport(region);
-    view3d_gpu_read_Z_pixels(viewport, rect, r_d->depths);
+    GPUViewport &viewport = *WM_draw_region_get_viewport(region);
+    view3d_gpu_read_Z_pixels(viewport, rect, r_d.depths);
     /* Range is assumed to be this as they are never changed. */
-    r_d->depth_range[0] = 0.0;
-    r_d->depth_range[1] = 1.0;
+    r_d.depth_range[0] = 0.0;
+    r_d.depth_range[1] = 1.0;
   }
 }
 
 /* NOTE: with NOUVEAU drivers the #glReadPixels() is very slow. #24339. */
-static ViewDepths *view3d_depths_create(ARegion *region)
+static ViewDepths &view3d_depths_create(ARegion &region)
 {
-  ViewDepths *d = MEM_new_zeroed<ViewDepths>("ViewDepths");
+  ViewDepths &d = *MEM_new_zeroed<ViewDepths>("ViewDepths");
 
-  GPUViewport *viewport = WM_draw_region_get_viewport(region);
-  gpu::Texture *depth_tx = GPU_viewport_depth_texture(viewport);
-  d->w = GPU_texture_width(depth_tx);
-  d->h = GPU_texture_height(depth_tx);
-  d->depths = static_cast<float *>(GPU_texture_read(depth_tx, GPU_DATA_FLOAT, 0));
+  GPUViewport &viewport = *WM_draw_region_get_viewport(region);
+  gpu::Texture &depth_tx = *GPU_viewport_depth_texture(viewport);
+  d.w = GPU_texture_width(depth_tx);
+  d.h = GPU_texture_height(depth_tx);
+  d.depths = static_cast<float *>(GPU_texture_read(&depth_tx, GPU_DATA_FLOAT, 0));
   /* Assumed to be this as they are never changed. */
-  d->depth_range[0] = 0.0;
-  d->depth_range[1] = 1.0;
+  d.depth_range[0] = 0.0;
+  d.depth_range[1] = 1.0;
 
   return d;
 }
 
-float view3d_depth_near_ex(ViewDepths *d, int r_xy[2])
+float view3d_depth_near_ex(const ViewDepths &d, int r_xy[2])
 {
   /* Convert to float for comparisons. */
-  const float near = float(d->depth_range[0]);
-  const float far_real = float(d->depth_range[1]);
+  const float near = float(d.depth_range[0]);
+  const float far_real = float(d.depth_range[1]);
   float far = far_real;
 
-  const float *depths = d->depths;
-  const int depth_num = int(d->w) * int(d->h); /* Cast to avoid short overflow. */
+  const float *depths = d.depths;
+  const int depth_num = int(d.w) * int(d.h); /* Cast to avoid short overflow. */
 
   /* Far is both the starting 'far' value
    * and the closest value found. */
@@ -2513,8 +2515,8 @@ float view3d_depth_near_ex(ViewDepths *d, int r_xy[2])
       }
     }
     if (index_found != -1) {
-      r_xy[0] = d->x + (index_found % int(d->w));
-      r_xy[1] = d->y + (index_found / int(d->w));
+      r_xy[0] = d.x + (index_found % int(d.w));
+      r_xy[1] = d.y + (index_found / int(d.w));
     }
   }
   else {
@@ -2529,104 +2531,104 @@ float view3d_depth_near_ex(ViewDepths *d, int r_xy[2])
   return far == far_real ? FLT_MAX : far;
 }
 
-float view3d_depth_near(ViewDepths *d)
+float view3d_depth_near(const ViewDepths &d)
 {
   return view3d_depth_near_ex(d, nullptr);
 }
 
 void ED_view3d_depth_override(Depsgraph *depsgraph,
                               ARegion *region,
-                              View3D *v3d,
-                              Object * /* obact */,
+                              View3D &v3d,
+                              const Object * /* obact */,
                               eV3DDepthOverrideMode mode,
                               bool use_overlay,
                               ViewDepths **r_depths)
 {
-  if (v3d->runtime.flag & V3D_RUNTIME_DEPTHBUF_OVERRIDDEN) {
+  if (v3d.runtime.flag & V3D_RUNTIME_DEPTHBUF_OVERRIDDEN) {
     /* Force redraw if `r_depths` is required. */
     if (!r_depths || *r_depths != nullptr) {
       return;
     }
   }
   ui::theme::bThemeState theme_state;
-  Scene *scene = DEG_get_evaluated_scene(depsgraph);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const Scene *scene = DEG_get_evaluated_scene(depsgraph);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
 
-  eView3D_Flag flag = v3d->flag;
-  eView3D_Flag2 flag2 = v3d->flag2;
+  eView3D_Flag flag = v3d.flag;
+  eView3D_Flag2 flag2 = v3d.flag2;
   /* Setting these temporarily is not nice */
-  v3d->flag &= ~V3D_SELECT_OUTLINE;
+  v3d.flag &= ~V3D_SELECT_OUTLINE;
 
-  if (v3d->flag2 & V3D_HIDE_OVERLAYS) {
+  if (v3d.flag2 & V3D_HIDE_OVERLAYS) {
     use_overlay = false;
   }
 
   if (!use_overlay) {
-    v3d->flag2 |= V3D_HIDE_OVERLAYS;
+    v3d.flag2 |= V3D_HIDE_OVERLAYS;
   }
 
   /* Tools may request depth outside of regular drawing code. */
-  ui::theme::theme_store(&theme_state);
+  ui::theme::theme_store(theme_state);
   ui::theme::theme_set(SPACE_VIEW3D, RGN_TYPE_WINDOW);
 
   ED_view3d_draw_setup_view(
-      G_MAIN->wm.first(), nullptr, depsgraph, scene, region, v3d, nullptr, nullptr, nullptr);
+      G_MAIN->wm.first(), nullptr, depsgraph, scene, *region, v3d, nullptr, nullptr, nullptr);
 
   /* get surface depth without bias */
-  rv3d->rflag |= RV3D_ZOFFSET_DISABLED;
+  rv3d.rflag |= RV3D_ZOFFSET_DISABLED;
 
   /* Needed in cases the 3D Viewport isn't already setup. */
-  WM_draw_region_viewport_ensure(scene, region, SPACE_VIEW3D);
-  WM_draw_region_viewport_bind(region);
+  WM_draw_region_viewport_ensure(scene, *region, SPACE_VIEW3D);
+  WM_draw_region_viewport_bind(*region);
 
-  GPUViewport *viewport = WM_draw_region_get_viewport(region);
+  GPUViewport *viewport = WM_draw_region_get_viewport(*region);
   /* When Blender is starting, a click event can trigger a depth test while the viewport is not
    * yet available. */
   if (viewport != nullptr) {
     switch (mode) {
       case V3D_DEPTH_ALL:
-        DRW_draw_depth_loop(depsgraph, region, v3d, viewport, true, false, false);
+        DRW_draw_depth_loop(depsgraph, region, &v3d, *viewport, true, false, false);
         break;
       case V3D_DEPTH_NO_GPENCIL:
-        DRW_draw_depth_loop(depsgraph, region, v3d, viewport, false, false, false);
+        DRW_draw_depth_loop(depsgraph, region, &v3d, *viewport, false, false, false);
         break;
       case V3D_DEPTH_GPENCIL_ONLY:
-        DRW_draw_depth_loop(depsgraph, region, v3d, viewport, true, false, false);
+        DRW_draw_depth_loop(depsgraph, region, &v3d, *viewport, true, false, false);
         break;
       case V3D_DEPTH_OBJECT_ONLY:
-        DRW_draw_depth_loop(depsgraph, region, v3d, viewport, false, false, true);
+        DRW_draw_depth_loop(depsgraph, region, &v3d, *viewport, false, false, true);
         break;
       case V3D_DEPTH_SELECTED_ONLY:
-        DRW_draw_depth_loop(depsgraph, region, v3d, viewport, false, true, false);
+        DRW_draw_depth_loop(depsgraph, region, &v3d, *viewport, false, true, false);
         break;
     }
 
     if (r_depths) {
       if (*r_depths) {
-        ED_view3d_depths_free(*r_depths);
+        ED_view3d_depths_free(**r_depths);
       }
-      *r_depths = view3d_depths_create(region);
+      *r_depths = &view3d_depths_create(*region);
     }
   }
 
-  WM_draw_region_viewport_unbind(region);
+  WM_draw_region_viewport_unbind(*region);
 
-  rv3d->rflag &= ~RV3D_ZOFFSET_DISABLED;
+  rv3d.rflag &= ~RV3D_ZOFFSET_DISABLED;
 
   /* Restore. */
-  v3d->flag = flag;
-  v3d->flag2 = flag2;
-  v3d->runtime.flag |= V3D_RUNTIME_DEPTHBUF_OVERRIDDEN;
+  v3d.flag = flag;
+  v3d.flag2 = flag2;
+  v3d.runtime.flag |= V3D_RUNTIME_DEPTHBUF_OVERRIDDEN;
 
-  ui::theme::theme_restore(&theme_state);
+  ui::theme::theme_restore(theme_state);
 }
 
-void ED_view3d_depths_free(ViewDepths *depths)
+void ED_view3d_depths_free(const ViewDepths &depths)
 {
-  if (depths->depths) {
-    MEM_delete(depths->depths);
+  if (depths.depths) {
+    MEM_delete(depths.depths);
   }
-  MEM_delete(depths);
+  MEM_delete(&depths);
 }
 
 bool ED_view3d_has_depth_buffer_updated(const Depsgraph *depsgraph, const View3D *v3d)
@@ -2670,35 +2672,35 @@ bool ED_view3d_has_depth_buffer_updated(const Depsgraph *depsgraph, const View3D
 void ED_view3d_datamask(const Main &bmain,
                         const Scene *scene,
                         ViewLayer *view_layer,
-                        const View3D *v3d,
-                        CustomData_MeshMasks *r_cddata_masks)
+                        const View3D &v3d,
+                        CustomData_MeshMasks &r_cddata_masks)
 {
   /* NOTE(@ideasman42): as this function runs continuously while idle
    * (from #wm_event_do_depsgraph) take care to avoid expensive lookups.
    * While they won't hurt performance noticeably, they will increase CPU usage while idle. */
-  if (ELEM(v3d->shading.type, OB_TEXTURE, OB_MATERIAL, OB_RENDER)) {
-    r_cddata_masks->lmask |= CD_MASK_PROP_FLOAT2 | CD_MASK_PROP_BYTE_COLOR;
-    r_cddata_masks->vmask |= CD_MASK_ORCO | CD_MASK_PROP_COLOR;
+  if (ELEM(v3d.shading.type, OB_TEXTURE, OB_MATERIAL, OB_RENDER)) {
+    r_cddata_masks.lmask |= CD_MASK_PROP_FLOAT2 | CD_MASK_PROP_BYTE_COLOR;
+    r_cddata_masks.vmask |= CD_MASK_ORCO | CD_MASK_PROP_COLOR;
   }
-  else if (v3d->shading.type == OB_SOLID) {
-    if (v3d->shading.color_type == V3D_SHADING_TEXTURE_COLOR) {
-      r_cddata_masks->lmask |= CD_MASK_PROP_FLOAT2;
+  else if (v3d.shading.type == OB_SOLID) {
+    if (v3d.shading.color_type == V3D_SHADING_TEXTURE_COLOR) {
+      r_cddata_masks.lmask |= CD_MASK_PROP_FLOAT2;
     }
-    if (v3d->shading.color_type == V3D_SHADING_VERTEX_COLOR) {
-      r_cddata_masks->lmask |= CD_MASK_PROP_BYTE_COLOR;
-      r_cddata_masks->vmask |= CD_MASK_ORCO | CD_MASK_PROP_COLOR;
+    if (v3d.shading.color_type == V3D_SHADING_VERTEX_COLOR) {
+      r_cddata_masks.lmask |= CD_MASK_PROP_BYTE_COLOR;
+      r_cddata_masks.vmask |= CD_MASK_ORCO | CD_MASK_PROP_COLOR;
     }
   }
 
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  Object *obact = BKE_view_layer_active_object_get(view_layer);
+  const Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact) {
     switch (obact->type) {
       case OB_MESH: {
         switch (obact->mode) {
           case OB_MODE_EDIT: {
-            if (v3d->overlay.edit_flag & V3D_OVERLAY_EDIT_WEIGHT) {
-              r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+            if (v3d.overlay.edit_flag & V3D_OVERLAY_EDIT_WEIGHT) {
+              r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
             }
             break;
           }
@@ -2716,16 +2718,16 @@ void ED_view3d_datamask(const Main &bmain,
 void ED_view3d_screen_datamask(const Main &bmain,
                                const Scene *scene,
                                ViewLayer *view_layer,
-                               const bScreen *screen,
-                               CustomData_MeshMasks *r_cddata_masks)
+                               const bScreen &screen,
+                               CustomData_MeshMasks &r_cddata_masks)
 {
-  CustomData_MeshMasks_update(r_cddata_masks, &CD_MASK_BAREMESH);
+  CustomData_MeshMasks_update(r_cddata_masks, CD_MASK_BAREMESH);
 
   /* Check if we need UV or color data due to the view mode. */
-  for (const ScrArea &area : screen->areabase) {
+  for (const ScrArea &area : screen.areabase) {
     if (area.spacetype == SPACE_VIEW3D) {
       ED_view3d_datamask(
-          bmain, scene, view_layer, area.spacedata.first_as<View3D>(), r_cddata_masks);
+          bmain, scene, view_layer, *area.spacedata.first_as<View3D>(), r_cddata_masks);
     }
   }
 }
@@ -2753,32 +2755,32 @@ struct RV3DMatrixStore {
   float pixsize;
 };
 
-RV3DMatrixStore *ED_view3d_mats_rv3d_backup(RegionView3D *rv3d)
+RV3DMatrixStore &ED_view3d_mats_rv3d_backup(const RegionView3D &rv3d)
 {
-  RV3DMatrixStore *rv3dmat = MEM_new_uninitialized<RV3DMatrixStore>(__func__);
-  copy_m4_m4(rv3dmat->winmat, rv3d->winmat);
-  copy_m4_m4(rv3dmat->viewmat, rv3d->viewmat);
-  copy_m4_m4(rv3dmat->persmat, rv3d->persmat);
-  copy_m4_m4(rv3dmat->persinv, rv3d->persinv);
-  copy_m4_m4(rv3dmat->viewinv, rv3d->viewinv);
-  copy_v4_v4(rv3dmat->viewcamtexcofac, rv3d->runtime->viewcamtexcofac);
-  rv3dmat->pixsize = rv3d->pixsize;
+  RV3DMatrixStore &rv3dmat = *MEM_new_uninitialized<RV3DMatrixStore>(__func__);
+  copy_m4_m4(rv3dmat.winmat, rv3d.winmat);
+  copy_m4_m4(rv3dmat.viewmat, rv3d.viewmat);
+  copy_m4_m4(rv3dmat.persmat, rv3d.persmat);
+  copy_m4_m4(rv3dmat.persinv, rv3d.persinv);
+  copy_m4_m4(rv3dmat.viewinv, rv3d.viewinv);
+  copy_v4_v4(rv3dmat.viewcamtexcofac, rv3d.runtime->viewcamtexcofac);
+  rv3dmat.pixsize = rv3d.pixsize;
   return rv3dmat;
 }
 
-void ED_view3d_mats_rv3d_restore(RegionView3D *rv3d, RV3DMatrixStore *rv3dmat_pt)
+void ED_view3d_mats_rv3d_restore(RegionView3D &rv3d, const RV3DMatrixStore *rv3dmat_pt)
 {
-  RV3DMatrixStore *rv3dmat = rv3dmat_pt;
-  copy_m4_m4(rv3d->winmat, rv3dmat->winmat);
-  copy_m4_m4(rv3d->viewmat, rv3dmat->viewmat);
-  copy_m4_m4(rv3d->persmat, rv3dmat->persmat);
-  copy_m4_m4(rv3d->persinv, rv3dmat->persinv);
-  copy_m4_m4(rv3d->viewinv, rv3dmat->viewinv);
-  copy_v4_v4(rv3d->runtime->viewcamtexcofac, rv3dmat->viewcamtexcofac);
-  rv3d->pixsize = rv3dmat->pixsize;
+  const RV3DMatrixStore &rv3dmat = *rv3dmat_pt;
+  copy_m4_m4(rv3d.winmat, rv3dmat.winmat);
+  copy_m4_m4(rv3d.viewmat, rv3dmat.viewmat);
+  copy_m4_m4(rv3d.persmat, rv3dmat.persmat);
+  copy_m4_m4(rv3d.persinv, rv3dmat.persinv);
+  copy_m4_m4(rv3d.viewinv, rv3dmat.viewinv);
+  copy_v4_v4(rv3d.runtime->viewcamtexcofac, rv3dmat.viewcamtexcofac);
+  rv3d.pixsize = rv3dmat.pixsize;
 }
 
-void ED_view3D_mats_rv3d_free(RV3DMatrixStore *rv3d_mat)
+void ED_view3D_mats_rv3d_free(const RV3DMatrixStore *rv3d_mat)
 {
   MEM_delete(rv3d_mat);
 }
@@ -2789,9 +2791,9 @@ void ED_view3D_mats_rv3d_free(RV3DMatrixStore *rv3d_mat)
 /** \name FPS Drawing
  * \{ */
 
-void ED_scene_draw_fps(const Scene *scene, int xoffset, int *yoffset)
+void ED_scene_draw_fps(const Scene *scene, int xoffset, int &yoffset)
 {
-  *yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
+  yoffset -= VIEW3D_OVERLAY_LINEHEIGHT;
 
   SceneFPS_State state;
   if (!ED_scene_fps_average_calc(scene, &state)) {
@@ -2803,7 +2805,7 @@ void ED_scene_draw_fps(const Scene *scene, int xoffset, int *yoffset)
   printable[0] = '\0';
   get_fps_string(scene, printable);
 
-  BLF_draw_default(xoffset, *yoffset, 0.0f, printable, sizeof(printable));
+  BLF_draw_default(xoffset, yoffset, 0.0f, printable, sizeof(printable));
 }
 
 /** \} */
@@ -2812,33 +2814,36 @@ void ED_scene_draw_fps(const Scene *scene, int xoffset, int *yoffset)
 /** \name Calculate Render Border
  * \{ */
 
-static bool view3d_main_region_do_render_draw(const Scene *scene)
+static bool view3d_main_region_do_render_draw(const Scene &scene)
 {
-  RenderEngineType *type = RE_engines_find(scene->r.engine);
+  const RenderEngineType *type = RE_engines_find(scene.r.engine);
   return (type && type->view_update && type->view_draw);
 }
 
-bool ED_view3d_calc_render_border(
-    const Scene *scene, Depsgraph *depsgraph, View3D *v3d, ARegion *region, rcti *r_rect)
+bool ED_view3d_calc_render_border(const Scene &scene,
+                                  const Depsgraph *depsgraph,
+                                  const View3D &v3d,
+                                  const ARegion &region,
+                                  rcti &r_rect)
 {
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region.regiondata);
 
   /* Test if there is a 3d view rendering. */
-  if (v3d->shading.type != OB_RENDER || !view3d_main_region_do_render_draw(scene)) {
+  if (v3d.shading.type != OB_RENDER || !view3d_main_region_do_render_draw(scene)) {
     return false;
   }
 
   rctf border;
   if (!BKE_camera_view_render_border(
-          scene, depsgraph, v3d, rv3d, region->winx, region->winy, &border, nullptr))
+          &scene, depsgraph, &v3d, *rv3d, region.winx, region.winy, border, nullptr))
   {
     return false;
   }
 
-  BLI_rcti_rctf_copy_floor(r_rect, &border);
+  BLI_rcti_rctf_copy_floor(r_rect, border);
 
-  BLI_rcti_translate(r_rect, region->winrct.xmin, region->winrct.ymin);
-  BLI_rcti_isect(&region->winrct, r_rect, r_rect);
+  BLI_rcti_translate(r_rect, region.winrct.xmin, region.winrct.ymin);
+  BLI_rcti_isect(&region.winrct, r_rect, &r_rect);
 
   return true;
 }
@@ -2849,21 +2854,21 @@ bool ED_view3d_calc_render_border(
 /** \name Viewport color picker
  * \{ */
 
-bool ViewportColorSampleSession::init(ARegion *region)
+bool ViewportColorSampleSession::init(ARegion &region)
 {
   GPUViewport *viewport = WM_draw_region_get_viewport(region);
   if (viewport == nullptr) {
     return false;
   }
 
-  gpu::Texture *color_tex = GPU_viewport_color_texture(viewport, 0);
+  gpu::Texture *color_tex = GPU_viewport_color_texture(*viewport, 0);
   if (color_tex == nullptr) {
     return false;
   }
 
-  tex_w = GPU_texture_width(color_tex);
-  tex_h = GPU_texture_height(color_tex);
-  BLI_rcti_init(&valid_rect, 0, min_ii(region->winx, tex_w) - 1, 0, min_ii(region->winy, tex_h));
+  tex_w = GPU_texture_width(*color_tex);
+  tex_h = GPU_texture_height(*color_tex);
+  BLI_rcti_init(valid_rect, 0, min_ii(region.winx, tex_w) - 1, 0, min_ii(region.winy, tex_h));
 
   /* Copying pixels from textures only works when HOST_READ usage is enabled on them.
    * However, doing so can have performance impact, which we don't want for the viewport.
@@ -2889,7 +2894,7 @@ bool ViewportColorSampleSession::init(ARegion *region)
   return true;
 }
 
-bool ViewportColorSampleSession::sample(const int mval[2], float r_col[3])
+bool ViewportColorSampleSession::sample(const int mval[2], float r_col[3]) const
 {
   if (tex == nullptr || data == nullptr) {
     return false;

@@ -82,35 +82,35 @@ void MOV_close(MovieReader *anim)
   MEM_delete(anim);
 }
 
-void MOV_get_filename(const MovieReader *anim, MutableCStr filename)
+void MOV_get_filename(const MovieReader &anim, MutableCStr filename)
 {
-  BLI_path_split_file_part(anim->filepath, filename);
+  BLI_path_split_file_part(anim.filepath, filename);
 }
 
-IDProperty *MOV_load_metadata(MovieReader *anim)
+IDProperty *MOV_load_metadata(MovieReader &anim)
 {
-  if (anim->state == MovieReader::State::Valid) {
+  if (anim.state == MovieReader::State::Valid) {
 #ifdef WITH_FFMPEG
-    BLI_assert(anim->format_ctx != nullptr);
-    av_log(anim->format_ctx, AV_LOG_DEBUG, "METADATA FETCH\n");
+    BLI_assert(anim.format_ctx != nullptr);
+    av_log(anim.format_ctx, AV_LOG_DEBUG, "METADATA FETCH\n");
 
-    AVDictionaryEntry *entry = nullptr;
+    const AVDictionaryEntry *entry = nullptr;
     while (true) {
-      entry = av_dict_get(anim->format_ctx->metadata, "", entry, AV_DICT_IGNORE_SUFFIX);
+      entry = av_dict_get(anim.format_ctx->metadata, "", entry, AV_DICT_IGNORE_SUFFIX);
       if (entry == nullptr) {
         break;
       }
 
       /* Delay creation of the property group until there is actual metadata to put in there. */
-      IMB_metadata_ensure(&anim->metadata);
-      IMB_metadata_set_field(anim->metadata, entry->key, entry->value);
+      IMB_metadata_ensure(&anim.metadata);
+      IMB_metadata_set_field(anim.metadata, entry->key, entry->value);
     }
 #endif
   }
-  return anim->metadata;
+  return anim.metadata;
 }
 
-static void probe_video_colorspace(MovieReader *anim, char r_colorspace_name[IM_MAX_SPACE])
+static void probe_video_colorspace(MovieReader &anim, char r_colorspace_name[IM_MAX_SPACE])
 {
   /* Use default role as fallback (i.e. it is an unknown combination of colorspace and primaries)
    */
@@ -118,18 +118,18 @@ static void probe_video_colorspace(MovieReader *anim, char r_colorspace_name[IM_
                    IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DEFAULT_BYTE),
                    IM_MAX_SPACE);
 
-  if (anim->state == MovieReader::State::Uninitialized) {
-    if (!anim_getnew(anim)) {
+  if (anim.state == MovieReader::State::Uninitialized) {
+    if (!anim_getnew(&anim)) {
       return;
     }
   }
 
 #ifdef WITH_FFMPEG
   /* Note that the ffmpeg enums are documented to match CICP codes. */
-  const int cicp[4] = {anim->codec_ctx->color_primaries,
-                       anim->codec_ctx->color_trc,
-                       anim->codec_ctx->colorspace,
-                       anim->codec_ctx->color_range};
+  const int cicp[4] = {anim.codec_ctx->color_primaries,
+                       anim.codec_ctx->color_trc,
+                       anim.codec_ctx->colorspace,
+                       anim.codec_ctx->color_range};
   const ColorSpace *colorspace = IMB_colormanagement_space_from_cicp(
       cicp, ColorManagedFileOutput::Video);
 
@@ -138,11 +138,11 @@ static void probe_video_colorspace(MovieReader *anim, char r_colorspace_name[IM_
   }
 
   BLI_strncpy_utf8(
-      r_colorspace_name, IMB_colormanagement_colorspace_get_name(colorspace), IM_MAX_SPACE);
+      r_colorspace_name, IMB_colormanagement_colorspace_get_name(*colorspace), IM_MAX_SPACE);
 #endif /* WITH_FFMPEG */
 }
 
-MovieReader *MOV_open_file(const char *filepath,
+MovieReader &MOV_open_file(const char *filepath,
                            const ImBufFlags ib_flags,
                            const int streamindex,
                            const bool keep_original_colorspace,
@@ -168,49 +168,49 @@ MovieReader *MOV_open_file(const char *filepath,
       /* Try to initialize colorspace from the FFmpeg stream by interpreting color information from
        * it. */
       char file_colorspace[IM_MAX_SPACE];
-      probe_video_colorspace(anim, file_colorspace);
+      probe_video_colorspace(*anim, file_colorspace);
       STRNCPY_UTF8(anim->colorspace, file_colorspace);
       if (colorspace_settings) {
         /* Copy the used colorspace into output argument. */
-        IMB_colormanagement_colorspace_settings_set(colorspace_settings, file_colorspace);
+        IMB_colormanagement_colorspace_settings_set(*colorspace_settings, file_colorspace);
       }
     }
   }
-  return anim;
+  return *anim;
 }
 
-bool MOV_is_initialized_and_valid(const MovieReader *anim)
+bool MOV_is_initialized_and_valid(const MovieReader &anim)
 {
 #if !defined(WITH_FFMPEG)
-  UNUSED_VARS(anim);
+  UNUSED_VARS(&anim);
 #endif
 
 #ifdef WITH_FFMPEG
-  if (anim->codec_ctx != nullptr) {
+  if (anim.codec_ctx != nullptr) {
     return true;
   }
 #endif
   return false;
 }
 
-void MOV_set_multiview_suffix(MovieReader *anim, const char *suffix)
+void MOV_set_multiview_suffix(MovieReader &anim, const char *suffix)
 {
-  STRNCPY(anim->suffix, suffix);
+  STRNCPY(anim.suffix, suffix);
 }
 
 #ifdef WITH_FFMPEG
 
-static double ffmpeg_stream_start_time_get(const AVStream *stream)
+static double ffmpeg_stream_start_time_get(const AVStream &stream)
 {
-  if (stream->start_time == AV_NOPTS_VALUE) {
+  if (stream.start_time == AV_NOPTS_VALUE) {
     return 0.0;
   }
 
-  return stream->start_time * av_q2d(stream->time_base);
+  return stream.start_time * av_q2d(stream.time_base);
 }
 
-static int ffmpeg_container_frame_count_get(const AVFormatContext *format_ctx,
-                                            const AVStream *video_stream,
+static int ffmpeg_container_frame_count_get(const AVFormatContext &format_ctx,
+                                            const AVStream &video_stream,
                                             const double frame_rate)
 {
   /* Find audio stream to guess the duration of the video.
@@ -221,9 +221,9 @@ static int ffmpeg_container_frame_count_get(const AVFormatContext *format_ctx,
   const double video_start = ffmpeg_stream_start_time_get(video_stream);
   double audio_start = 0;
 
-  for (int i = 0; i < format_ctx->nb_streams; i++) {
-    if (format_ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-      AVStream *audio_stream = format_ctx->streams[i];
+  for (int i = 0; i < format_ctx.nb_streams; i++) {
+    if (format_ctx.streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+      const AVStream &audio_stream = *format_ctx.streams[i];
       audio_start = ffmpeg_stream_start_time_get(audio_stream);
       break;
     }
@@ -232,25 +232,25 @@ static int ffmpeg_container_frame_count_get(const AVFormatContext *format_ctx,
   double stream_dur;
 
   if (video_start > audio_start) {
-    stream_dur = double(format_ctx->duration) / AV_TIME_BASE - (video_start - audio_start);
+    stream_dur = double(format_ctx.duration) / AV_TIME_BASE - (video_start - audio_start);
   }
   else {
     /* The video stream starts before or at the same time as the audio stream!
      * We have to assume that the video stream is as long as the full format_ctx->duration.
      */
-    stream_dur = double(format_ctx->duration) / AV_TIME_BASE;
+    stream_dur = double(format_ctx.duration) / AV_TIME_BASE;
   }
 
   return lround(stream_dur * frame_rate);
 }
 
 static int ffmpeg_frame_count_get(const AVFormatContext *format_ctx,
-                                  const AVStream *video_stream,
+                                  const AVStream &video_stream,
                                   const double frame_rate)
 {
   /* Use stream duration to determine frame count. */
-  if (video_stream->duration != AV_NOPTS_VALUE) {
-    const double stream_dur = video_stream->duration * av_q2d(video_stream->time_base);
+  if (video_stream.duration != AV_NOPTS_VALUE) {
+    const double stream_dur = video_stream.duration * av_q2d(video_stream.time_base);
     return lround(stream_dur * frame_rate);
   }
 
@@ -258,12 +258,12 @@ static int ffmpeg_frame_count_get(const AVFormatContext *format_ctx,
    * This is because the video stream duration can be shorter than the `format_ctx->duration`.
    */
   if (format_ctx->duration != AV_NOPTS_VALUE) {
-    return ffmpeg_container_frame_count_get(format_ctx, video_stream, frame_rate);
+    return ffmpeg_container_frame_count_get(*format_ctx, video_stream, frame_rate);
   }
 
   /* Read frame count from the stream if we can. Note, that this value can not be trusted. */
-  if (video_stream->nb_frames != 0) {
-    return video_stream->nb_frames;
+  if (video_stream.nb_frames != 0) {
+    return video_stream.nb_frames;
   }
 
   /* The duration has not been set, happens for single JPEG2000 images.
@@ -313,7 +313,7 @@ static AVFormatContext *init_format_context(const char *filepath,
   /* Find the video stream. */
   r_stream_index = -1;
   for (int i = 0; i < format_ctx->nb_streams; i++) {
-    if (ffmpeg_stream_counts_as_video(format_ctx, format_ctx->streams[i])) {
+    if (ffmpeg_stream_counts_as_video(format_ctx, *format_ctx->streams[i])) {
       if (video_stream_index > 0) {
         video_stream_index--;
         continue;
@@ -349,13 +349,13 @@ static AVFormatContext *init_format_context_vpx_workarounds(const char *filepath
    * the previously initialized format context must be closed and a fresh one
    * with explicitly requested codec must be created. */
   r_codec = nullptr;
-  const AVStream *video_stream = format_ctx->streams[r_stream_index];
-  if (ELEM(video_stream->codecpar->codec_id, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9)) {
-    AVDictionaryEntry *tag = nullptr;
-    tag = av_dict_get(video_stream->metadata, "alpha_mode", tag, AV_DICT_IGNORE_SUFFIX);
+  const AVStream &video_stream = *format_ctx->streams[r_stream_index];
+  if (ELEM(video_stream.codecpar->codec_id, AV_CODEC_ID_VP8, AV_CODEC_ID_VP9)) {
+    const AVDictionaryEntry *tag = nullptr;
+    tag = av_dict_get(video_stream.metadata, "alpha_mode", tag, AV_DICT_IGNORE_SUFFIX);
     if (tag && STREQ(tag->value, "1")) {
       r_codec = avcodec_find_decoder_by_name(
-          video_stream->codecpar->codec_id == AV_CODEC_ID_VP8 ? "libvpx" : "libvpx-vp9");
+          video_stream.codecpar->codec_id == AV_CODEC_ID_VP8 ? "libvpx" : "libvpx-vp9");
       if (r_codec != nullptr) {
         avformat_close_input(&format_ctx);
         format_ctx = avformat_alloc_context();
@@ -369,7 +369,7 @@ static AVFormatContext *init_format_context_vpx_workarounds(const char *filepath
 
   if (r_codec == nullptr) {
     /* Use default decoder. */
-    r_codec = avcodec_find_decoder(video_stream->codecpar->codec_id);
+    r_codec = avcodec_find_decoder(video_stream.codecpar->codec_id);
   }
 
   return format_ctx;
@@ -418,16 +418,16 @@ static AVHWDeviceType ffmpeg_hw_device_type_forced()
   return AV_HWDEVICE_TYPE_NONE;
 }
 
-static void ffmpeg_hw_setup_decode(const MovieReader *anim,
-                                   AVCodecContext *codec_ctx,
+static void ffmpeg_hw_setup_decode(const MovieReader &anim,
+                                   AVCodecContext &codec_ctx,
                                    const AVCodec *codec)
 {
   if ((U.gpu_flag & USER_GPU_FLAG_VIDEO_DECODING) == 0 ||
-      flag_is_set(anim->ib_flags, ImBufFlags::Deinterlace))
+      flag_is_set(anim.ib_flags, ImBufFlags::Deinterlace))
   {
     return;
   }
-  const char *pix_fmt_name = av_get_pix_fmt_name(codec_ctx->pix_fmt);
+  const char *pix_fmt_name = av_get_pix_fmt_name(codec_ctx.pix_fmt);
   if (pix_fmt_name == nullptr) {
     pix_fmt_name = "unknown";
   }
@@ -440,16 +440,16 @@ static void ffmpeg_hw_setup_decode(const MovieReader *anim,
     if (!ffmpeg_hw_codec_supports_device(codec, device_type)) {
       continue;
     }
-    if (AVBufferRef *hw_device_ctx = ffmpeg_hw_device_get(device_type)) {
-      codec_ctx->hw_device_ctx = av_buffer_ref(hw_device_ctx);
+    if (const AVBufferRef *hw_device_ctx = ffmpeg_hw_device_get(device_type)) {
+      codec_ctx.hw_device_ctx = av_buffer_ref(hw_device_ctx);
       CLOG_INFO(&LOG,
                 "Using %s hardware decoding for %s %s %dx%d (%s)",
                 av_hwdevice_get_type_name(device_type),
                 codec->name,
                 pix_fmt_name,
-                codec_ctx->width,
-                codec_ctx->height,
-                anim->filepath);
+                codec_ctx.width,
+                codec_ctx.height,
+                anim.filepath);
       return;
     }
   }
@@ -457,37 +457,37 @@ static void ffmpeg_hw_setup_decode(const MovieReader *anim,
             "Using software decoding for %s %s %dx%d (%s)",
             codec->name,
             pix_fmt_name,
-            codec_ctx->width,
-            codec_ctx->height,
-            anim->filepath);
+            codec_ctx.width,
+            codec_ctx.height,
+            anim.filepath);
 }
 
-static AVPixelFormat ffmpeg_codec_pix_fmt_get(const AVCodecContext *codec_ctx)
+static AVPixelFormat ffmpeg_codec_pix_fmt_get(const AVCodecContext &codec_ctx)
 {
   /* If using hardware-accelerated, #pix_fmt does not have the nominal codec format and only refers
    * to the hardware frame format. However, we can't just always choose #sw_pix_fmt, as it's not
    * set until the first frame is decoded. */
-  const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(codec_ctx->pix_fmt);
-  return (desc->flags & AV_PIX_FMT_FLAG_HWACCEL) ? codec_ctx->sw_pix_fmt : codec_ctx->pix_fmt;
+  const AVPixFmtDescriptor &desc = *av_pix_fmt_desc_get(codec_ctx.pix_fmt);
+  return (desc.flags & AV_PIX_FMT_FLAG_HWACCEL) ? codec_ctx.sw_pix_fmt : codec_ctx.pix_fmt;
 }
 
-static void ffmpeg_free_decoder(MovieReader *anim)
+static void ffmpeg_free_decoder(MovieReader &anim)
 {
-  avcodec_free_context(&anim->codec_ctx);
-  avformat_close_input(&anim->format_ctx);
-  av_packet_free(&anim->cur_packet);
+  avcodec_free_context(&anim.codec_ctx);
+  avformat_close_input(&anim.format_ctx);
+  av_packet_free(&anim.cur_packet);
 
-  av_frame_free(&anim->frame);
-  av_frame_free(&anim->frame_sw);
-  av_frame_free(&anim->frame_backup);
-  av_frame_free(&anim->frame_rgb);
-  if (anim->frame_deinterlaced->data[0] != nullptr) {
-    MEM_delete(anim->frame_deinterlaced->data[0]);
+  av_frame_free(&anim.frame);
+  av_frame_free(&anim.frame_sw);
+  av_frame_free(&anim.frame_backup);
+  av_frame_free(&anim.frame_rgb);
+  if (anim.frame_deinterlaced->data[0] != nullptr) {
+    MEM_delete(anim.frame_deinterlaced->data[0]);
   }
-  av_frame_free(&anim->frame_deinterlaced);
-  if (anim->sws_ctx != nullptr) {
-    ffmpeg_sws_release_context(anim->sws_ctx);
-    anim->sws_ctx = nullptr;
+  av_frame_free(&anim.frame_deinterlaced);
+  if (anim.sws_ctx != nullptr) {
+    ffmpeg_sws_release_context(anim.sws_ctx);
+    anim.sws_ctx = nullptr;
   }
 }
 
@@ -507,8 +507,8 @@ static int startffmpeg(MovieReader *anim)
   }
 
   AVCodecContext *codec_ctx = avcodec_alloc_context3(nullptr);
-  AVStream *video_stream = format_ctx->streams[video_stream_index];
-  avcodec_parameters_to_context(codec_ctx, video_stream->codecpar);
+  AVStream &video_stream = *format_ctx->streams[video_stream_index];
+  avcodec_parameters_to_context(codec_ctx, video_stream.codecpar);
   codec_ctx->workaround_bugs = FF_BUG_AUTODETECT;
 
   if (codec->capabilities & AV_CODEC_CAP_OTHER_THREADS) {
@@ -525,7 +525,7 @@ static int startffmpeg(MovieReader *anim)
     codec_ctx->thread_type = FF_THREAD_SLICE;
   }
 
-  ffmpeg_hw_setup_decode(anim, codec_ctx, codec);
+  ffmpeg_hw_setup_decode(*anim, *codec_ctx, codec);
 
   if (avcodec_open2(codec_ctx, codec, nullptr) < 0) {
     avcodec_free_context(&codec_ctx);
@@ -540,11 +540,11 @@ static int startffmpeg(MovieReader *anim)
 
   /* Check if we need the "never seek, only decode one frame" ffmpeg bug workaround. */
   const bool is_ogg_container = STREQ(format_ctx->iformat->name, "ogg");
-  const bool is_non_ogg_video = video_stream->codecpar->codec_id != AV_CODEC_ID_THEORA;
-  const bool is_video_thumbnail = (video_stream->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
+  const bool is_non_ogg_video = video_stream.codecpar->codec_id != AV_CODEC_ID_THEORA;
+  const bool is_video_thumbnail = (video_stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
   anim->never_seek_decode_one_frame = is_ogg_container && is_non_ogg_video && is_video_thumbnail;
 
-  anim->frame_rate = av_guess_frame_rate(format_ctx, video_stream, nullptr);
+  anim->frame_rate = av_guess_frame_rate(format_ctx, &video_stream, nullptr);
   if (anim->never_seek_decode_one_frame) {
     /* Files that need this workaround have nonsensical frame rates too, resulting
      * in "millions of frames" if done through regular math. Treat frame-rate as 24/1 instead. */
@@ -573,7 +573,7 @@ static int startffmpeg(MovieReader *anim)
   anim->video_rotation = ffmpeg_get_video_rotation(video_stream);
 
   /* Decode >8bit videos into floating point image. */
-  anim->is_float = calc_pix_fmt_max_component_bits(ffmpeg_codec_pix_fmt_get(codec_ctx)) > 8;
+  anim->is_float = calc_pix_fmt_max_component_bits(ffmpeg_codec_pix_fmt_get(*codec_ctx)) > 8;
 
   anim->format_ctx = format_ctx;
   anim->codec_ctx = codec_ctx;
@@ -603,7 +603,7 @@ static int startffmpeg(MovieReader *anim)
   const size_t align = ffmpeg_get_buffer_alignment();
   if (av_frame_get_buffer(anim->frame_rgb, align) < 0) {
     CLOG_ERROR(&LOG, "Could not allocate frame data.");
-    ffmpeg_free_decoder(anim);
+    ffmpeg_free_decoder(*anim);
     return -1;
   }
 
@@ -624,7 +624,7 @@ static int startffmpeg(MovieReader *anim)
         1);
   }
 
-  anim->src_pix_fmt = ffmpeg_codec_pix_fmt_get(anim->codec_ctx);
+  anim->src_pix_fmt = ffmpeg_codec_pix_fmt_get(*anim->codec_ctx);
 
   /* Use full_chroma_int + accurate_rnd YUV->RGB conversion flags. Otherwise
    * the conversion is not fully accurate and introduces some banding and color
@@ -648,18 +648,18 @@ static int startffmpeg(MovieReader *anim)
                av_get_pix_fmt_name(anim->src_pix_fmt),
                av_get_pix_fmt_name((AVPixelFormat)anim->frame_rgb->format),
                anim->filepath);
-    ffmpeg_free_decoder(anim);
+    ffmpeg_free_decoder(*anim);
     return -1;
   }
 
   return 0;
 }
 
-static double ffmpeg_pts_per_frame_get(const MovieReader *anim)
+static double ffmpeg_pts_per_frame_get(const MovieReader &anim)
 {
-  const AVStream *v_st = anim->format_ctx->streams[anim->video_stream_index];
-  const AVRational time_base = v_st->time_base;
-  return av_q2d(av_inv_q(av_mul_q(anim->frame_rate, time_base)));
+  const AVStream &v_st = *anim.format_ctx->streams[anim.video_stream_index];
+  const AVRational time_base = v_st.time_base;
+  return av_q2d(av_inv_q(av_mul_q(anim.frame_rate, time_base)));
 }
 
 /* Store backup frame.
@@ -667,67 +667,67 @@ static double ffmpeg_pts_per_frame_get(const MovieReader *anim)
  * It is likely to overshoot and scanning stops. Having previous frame backed up, it is possible
  * to use it when overshoot happens.
  */
-static void ffmpeg_double_buffer_backup_frame_store(MovieReader *anim, int64_t target_pts)
+static void ffmpeg_double_buffer_backup_frame_store(MovieReader &anim, int64_t target_pts)
 {
   /* `anim->frame` is beyond `target_pts`. Don't store it. */
-  if (anim->frame_backup_complete && anim->cur_pts >= target_pts) {
+  if (anim.frame_backup_complete && anim.cur_pts >= target_pts) {
     return;
   }
-  if (!anim->frame_complete) {
+  if (!anim.frame_complete) {
     return;
   }
 
-  if (anim->frame_backup_complete) {
-    av_frame_unref(anim->frame_backup);
+  if (anim.frame_backup_complete) {
+    av_frame_unref(anim.frame_backup);
   }
 
-  av_frame_move_ref(anim->frame_backup, anim->frame);
-  anim->frame_backup_complete = true;
+  av_frame_move_ref(anim.frame_backup, anim.frame);
+  anim.frame_backup_complete = true;
 }
 
 /* Free stored backup frame. */
-static void ffmpeg_double_buffer_backup_frame_clear(MovieReader *anim)
+static void ffmpeg_double_buffer_backup_frame_clear(MovieReader &anim)
 {
-  if (anim->frame_backup_complete) {
-    av_frame_unref(anim->frame_backup);
+  if (anim.frame_backup_complete) {
+    av_frame_unref(anim.frame_backup);
   }
-  anim->frame_backup_complete = false;
+  anim.frame_backup_complete = false;
 }
 
 /* Return recently decoded frame. If it does not exist, return frame from backup buffer. */
-static AVFrame *ffmpeg_double_buffer_frame_fallback_get(MovieReader *anim)
+static AVFrame *ffmpeg_double_buffer_frame_fallback_get(MovieReader &anim)
 {
-  av_log(anim->format_ctx, AV_LOG_ERROR, "DECODE UNHAPPY: PTS not matched!\n");
+  av_log(anim.format_ctx, AV_LOG_ERROR, "DECODE UNHAPPY: PTS not matched!\n");
 
-  if (anim->frame_complete) {
-    return anim->frame;
+  if (anim.frame_complete) {
+    return anim.frame;
   }
-  if (anim->frame_backup_complete) {
-    return anim->frame_backup;
+  if (anim.frame_backup_complete) {
+    return anim.frame_backup;
   }
   return nullptr;
 }
 
 /* Convert from ffmpeg planar GBRA layout to ImBuf interleaved RGBA, applying
  * video rotation in the same go if needed. */
-static void float_planar_to_interleaved(const AVFrame *frame, const int rotation, ImBuf *ibuf)
+static void float_planar_to_interleaved(const AVFrame &frame, const int rotation, ImBuf &ibuf)
 {
-  const size_t src_linesize = frame->linesize[0];
-  BLI_assert_msg(frame->linesize[1] == src_linesize && frame->linesize[2] == src_linesize &&
-                     frame->linesize[3] == src_linesize,
+  const size_t src_linesize = frame.linesize[0];
+  BLI_assert_msg(frame.linesize[1] == src_linesize && frame.linesize[2] == src_linesize &&
+                     frame.linesize[3] == src_linesize,
                  "ffmpeg frame should be 4 same size planes for a floating point image case");
-  float *float_data = ibuf->float_data_for_write();
-  threading::parallel_for(IndexRange(ibuf->y), 256, [&](const IndexRange y_range) {
-    const int size_x = ibuf->x;
-    const int size_y = ibuf->y;
+  float *float_data = ibuf.float_data_for_write();
+  threading::parallel_for(IndexRange(ibuf.y), 256, [&](const IndexRange y_range) {
+    const int size_x = ibuf.x;
+    const int size_y = ibuf.y;
     if (rotation == 90) {
       /* 90 degree rotation. */
       for (const int64_t y : y_range) {
         int64_t src_offset = src_linesize * (size_y - y - 1);
-        const float *src_g = reinterpret_cast<const float *>(frame->data[0] + src_offset);
-        const float *src_b = reinterpret_cast<const float *>(frame->data[1] + src_offset);
-        const float *src_r = reinterpret_cast<const float *>(frame->data[2] + src_offset);
-        const float *src_a = reinterpret_cast<const float *>(frame->data[3] + src_offset);
+        const float *src_g = reinterpret_cast<const float *>(frame.data[0] + src_offset);
+        const float *src_b = reinterpret_cast<const float *>(frame.data[1] + src_offset);
+        const float *src_r = reinterpret_cast<const float *>(frame.data[2] + src_offset);
+        const float *src_a = reinterpret_cast<const float *>(frame.data[3] + src_offset);
         float *dst = float_data + (y + (size_x - 1) * size_y) * 4;
         for (int x = 0; x < size_x; x++) {
           dst[0] = *src_r++;
@@ -742,10 +742,10 @@ static void float_planar_to_interleaved(const AVFrame *frame, const int rotation
       /* 180 degree rotation. */
       for (const int64_t y : y_range) {
         int64_t src_offset = src_linesize * (size_y - y - 1);
-        const float *src_g = reinterpret_cast<const float *>(frame->data[0] + src_offset);
-        const float *src_b = reinterpret_cast<const float *>(frame->data[1] + src_offset);
-        const float *src_r = reinterpret_cast<const float *>(frame->data[2] + src_offset);
-        const float *src_a = reinterpret_cast<const float *>(frame->data[3] + src_offset);
+        const float *src_g = reinterpret_cast<const float *>(frame.data[0] + src_offset);
+        const float *src_b = reinterpret_cast<const float *>(frame.data[1] + src_offset);
+        const float *src_r = reinterpret_cast<const float *>(frame.data[2] + src_offset);
+        const float *src_a = reinterpret_cast<const float *>(frame.data[3] + src_offset);
         float *dst = float_data + ((size_y - y - 1) * size_x + size_x - 1) * 4;
         for (int x = 0; x < size_x; x++) {
           dst[0] = *src_r++;
@@ -760,10 +760,10 @@ static void float_planar_to_interleaved(const AVFrame *frame, const int rotation
       /* 270 degree rotation. */
       for (const int64_t y : y_range) {
         int64_t src_offset = src_linesize * (size_y - y - 1);
-        const float *src_g = reinterpret_cast<const float *>(frame->data[0] + src_offset);
-        const float *src_b = reinterpret_cast<const float *>(frame->data[1] + src_offset);
-        const float *src_r = reinterpret_cast<const float *>(frame->data[2] + src_offset);
-        const float *src_a = reinterpret_cast<const float *>(frame->data[3] + src_offset);
+        const float *src_g = reinterpret_cast<const float *>(frame.data[0] + src_offset);
+        const float *src_b = reinterpret_cast<const float *>(frame.data[1] + src_offset);
+        const float *src_r = reinterpret_cast<const float *>(frame.data[2] + src_offset);
+        const float *src_a = reinterpret_cast<const float *>(frame.data[3] + src_offset);
         float *dst = float_data + (size_y - y - 1) * 4;
         for (int x = 0; x < size_x; x++) {
           dst[0] = *src_r++;
@@ -778,10 +778,10 @@ static void float_planar_to_interleaved(const AVFrame *frame, const int rotation
       /* No rotation. */
       for (const int64_t y : y_range) {
         int64_t src_offset = src_linesize * (size_y - y - 1);
-        const float *src_g = reinterpret_cast<const float *>(frame->data[0] + src_offset);
-        const float *src_b = reinterpret_cast<const float *>(frame->data[1] + src_offset);
-        const float *src_r = reinterpret_cast<const float *>(frame->data[2] + src_offset);
-        const float *src_a = reinterpret_cast<const float *>(frame->data[3] + src_offset);
+        const float *src_g = reinterpret_cast<const float *>(frame.data[0] + src_offset);
+        const float *src_b = reinterpret_cast<const float *>(frame.data[1] + src_offset);
+        const float *src_r = reinterpret_cast<const float *>(frame.data[2] + src_offset);
+        const float *src_a = reinterpret_cast<const float *>(frame.data[3] + src_offset);
         float *dst = float_data + size_x * y * 4;
         for (int x = 0; x < size_x; x++) {
           *dst++ = *src_r++;
@@ -794,7 +794,7 @@ static void float_planar_to_interleaved(const AVFrame *frame, const int rotation
   });
 
   if (ELEM(rotation, 90, 270)) {
-    std::swap(ibuf->x, ibuf->y);
+    std::swap(ibuf.x, ibuf.y);
   }
 }
 
@@ -803,7 +803,7 @@ static void float_planar_to_interleaved(const AVFrame *frame, const int rotation
  *
  * \param ibuf: The frame just read by `ffmpeg_fetchibuf`, processed in-place.
  */
-static void ffmpeg_postprocess(MovieReader *anim, AVFrame *input, ImBuf *ibuf)
+static void ffmpeg_postprocess(MovieReader &anim, const AVFrame *input, ImBuf &ibuf)
 {
   int filter_y = 0;
 
@@ -818,7 +818,7 @@ static void ffmpeg_postprocess(MovieReader *anim, AVFrame *input, ImBuf *ibuf)
     return;
   }
 
-  av_log(anim->format_ctx,
+  av_log(anim.format_ctx,
          AV_LOG_DEBUG,
          "  POSTPROC: AVFrame planes: %p %p %p %p\n",
          input->data[0],
@@ -826,57 +826,57 @@ static void ffmpeg_postprocess(MovieReader *anim, AVFrame *input, ImBuf *ibuf)
          input->data[2],
          input->data[3]);
 
-  if (flag_is_set(anim->ib_flags, ImBufFlags::Deinterlace)) {
-    if (ffmpeg_deinterlace(anim->frame_deinterlaced,
-                           anim->frame,
-                           anim->codec_ctx->pix_fmt,
-                           anim->codec_ctx->width,
-                           anim->codec_ctx->height) < 0)
+  if (flag_is_set(anim.ib_flags, ImBufFlags::Deinterlace)) {
+    if (ffmpeg_deinterlace(anim.frame_deinterlaced,
+                           anim.frame,
+                           anim.codec_ctx->pix_fmt,
+                           anim.codec_ctx->width,
+                           anim.codec_ctx->height) < 0)
     {
       filter_y = true;
     }
     else {
-      input = anim->frame_deinterlaced;
+      input = anim.frame_deinterlaced;
     }
   }
 
   /* Hardware-decoded frames from the GPU might be in a different format than the video's original
    * format, e.g. we might get NV12 from a YUV420P video. Even with software decoding, the format
    * can change mid-stream, e.g. 8-bit to 10-bit, so try to resync the swscale context. */
-  if (input->format != anim->src_pix_fmt && anim->sws_ctx != nullptr) {
-    ffmpeg_sws_release_context(anim->sws_ctx);
-    anim->src_pix_fmt = AVPixelFormat(input->format);
-    anim->sws_ctx = ffmpeg_sws_get_context(anim->x,
-                                           anim->y,
-                                           anim->src_pix_fmt,
-                                           anim->codec_ctx->color_range == AVCOL_RANGE_JPEG,
-                                           anim->codec_ctx->colorspace,
-                                           anim->x,
-                                           anim->y,
-                                           anim->frame_rgb->format,
-                                           false,
-                                           -1,
-                                           SWS_POINT | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND);
+  if (input->format != anim.src_pix_fmt && anim.sws_ctx != nullptr) {
+    ffmpeg_sws_release_context(anim.sws_ctx);
+    anim.src_pix_fmt = AVPixelFormat(input->format);
+    anim.sws_ctx = ffmpeg_sws_get_context(anim.x,
+                                          anim.y,
+                                          anim.src_pix_fmt,
+                                          anim.codec_ctx->color_range == AVCOL_RANGE_JPEG,
+                                          anim.codec_ctx->colorspace,
+                                          anim.x,
+                                          anim.y,
+                                          anim.frame_rgb->format,
+                                          false,
+                                          -1,
+                                          SWS_POINT | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND);
   }
 
-  if (anim->sws_ctx == nullptr) {
+  if (anim.sws_ctx == nullptr) {
     CLOG_ERROR(&LOG,
                "ffmpeg: swscale can't transform from pixel format %s to %s (%s)",
-               av_get_pix_fmt_name(anim->src_pix_fmt),
-               av_get_pix_fmt_name(AVPixelFormat(anim->frame_rgb->format)),
-               anim->filepath);
+               av_get_pix_fmt_name(anim.src_pix_fmt),
+               av_get_pix_fmt_name(AVPixelFormat(anim.frame_rgb->format)),
+               anim.filepath);
     return;
   }
 
   bool already_rotated = false;
-  if (anim->is_float) {
+  if (anim.is_float) {
     /* Float images are converted into planar GBRA layout by swscale (since
      * it does not support direct YUV->RGBA float interleaved conversion).
      * Do vertical flip and interleave into RGBA manually. */
     /* Decode, then do vertical flip into destination. */
-    sws_scale_frame(anim->sws_ctx, anim->frame_rgb, input);
+    sws_scale_frame(anim.sws_ctx, anim.frame_rgb, input);
 
-    float_planar_to_interleaved(anim->frame_rgb, anim->video_rotation, ibuf);
+    float_planar_to_interleaved(*anim.frame_rgb, anim.video_rotation, ibuf);
     already_rotated = true;
   }
   else {
@@ -884,41 +884,39 @@ static void ffmpeg_postprocess(MovieReader *anim, AVFrame *input, ImBuf *ibuf)
      * any line padding done by ffmpeg for SIMD alignment), we can directly
      * decode into that, doing the vertical flip in the same step. Otherwise have
      * to do a separate flip. */
-    const int ibuf_linesize = ibuf->x * 4;
-    const int rgb_linesize = anim->frame_rgb->linesize[0];
+    const int ibuf_linesize = ibuf.x * 4;
+    const int rgb_linesize = anim.frame_rgb->linesize[0];
     const bool scale_to_ibuf = (rgb_linesize == ibuf_linesize);
-    uint8_t *rgb_data = anim->frame_rgb->data[0];
+    uint8_t *rgb_data = anim.frame_rgb->data[0];
 
     if (scale_to_ibuf) {
       /* Decode RGB and do vertical flip directly into destination image, by using negative
        * line size. */
-      anim->frame_rgb->linesize[0] = -ibuf_linesize;
-      anim->frame_rgb->data[0] = ibuf->byte_data_for_write() + (ibuf->y - 1) * ibuf_linesize;
+      anim.frame_rgb->linesize[0] = -ibuf_linesize;
+      anim.frame_rgb->data[0] = ibuf.byte_data_for_write() + (ibuf.y - 1) * ibuf_linesize;
 
-      sws_scale_frame(anim->sws_ctx, anim->frame_rgb, input);
+      sws_scale_frame(anim.sws_ctx, anim.frame_rgb, input);
 
-      anim->frame_rgb->linesize[0] = rgb_linesize;
-      anim->frame_rgb->data[0] = rgb_data;
+      anim.frame_rgb->linesize[0] = rgb_linesize;
+      anim.frame_rgb->data[0] = rgb_data;
     }
     else {
       /* Decode, then do vertical flip into destination. */
-      sws_scale_frame(anim->sws_ctx, anim->frame_rgb, input);
+      sws_scale_frame(anim.sws_ctx, anim.frame_rgb, input);
 
       /* Use negative line size to do vertical image flip. */
       const int src_linesize[4] = {-rgb_linesize, 0, 0, 0};
       const uint8_t *const src[4] = {
-          rgb_data + (anim->y - 1) * rgb_linesize, nullptr, nullptr, nullptr};
-      int dst_size = av_image_get_buffer_size(AVPixelFormat(anim->frame_rgb->format),
-                                              anim->frame_rgb->width,
-                                              anim->frame_rgb->height,
-                                              1);
-      av_image_copy_to_buffer(ibuf->byte_data_for_write(),
+          rgb_data + (anim.y - 1) * rgb_linesize, nullptr, nullptr, nullptr};
+      int dst_size = av_image_get_buffer_size(
+          AVPixelFormat(anim.frame_rgb->format), anim.frame_rgb->width, anim.frame_rgb->height, 1);
+      av_image_copy_to_buffer(ibuf.byte_data_for_write(),
                               dst_size,
                               src,
                               src_linesize,
-                              AVPixelFormat(anim->frame_rgb->format),
-                              anim->x,
-                              anim->y,
+                              AVPixelFormat(anim.frame_rgb->format),
+                              anim.x,
+                              anim.y,
                               1);
     }
   }
@@ -928,17 +926,17 @@ static void ffmpeg_postprocess(MovieReader *anim, AVFrame *input, ImBuf *ibuf)
   }
 
   /* Rotate video if display matrix is multiple of 90 degrees. */
-  if (!already_rotated && ELEM(anim->video_rotation, 90, 180, 270)) {
-    IMB_rotate_orthogonal(ibuf, anim->video_rotation);
+  if (!already_rotated && ELEM(anim.video_rotation, 90, 180, 270)) {
+    IMB_rotate_orthogonal(ibuf, anim.video_rotation);
   }
 }
 
-static void final_frame_log(MovieReader *anim,
+static void final_frame_log(MovieReader &anim,
                             int64_t frame_pts_start,
                             int64_t frame_pts_end,
                             const char *str)
 {
-  av_log(anim->format_ctx,
+  av_log(anim.format_ctx,
          AV_LOG_INFO,
          "DECODE HAPPY: %s frame PTS range %" PRId64 " - %" PRId64 ".\n",
          str,
@@ -952,58 +950,58 @@ static bool ffmpeg_pts_isect(int64_t pts_start, int64_t pts_end, int64_t target_
 }
 
 /* Return frame that matches `target_pts`, nullptr if matching frame does not exist. */
-static AVFrame *ffmpeg_frame_by_pts_get(MovieReader *anim, int64_t target_pts)
+static AVFrame *ffmpeg_frame_by_pts_get(MovieReader &anim, int64_t target_pts)
 {
   /* NOTE: `frame->pts + frame->pkt_duration` does not always match pts of next frame.
    * See footage from #86361. Here it is OK to use, because PTS must match current or backup frame.
    * If there is no current frame, return nullptr.
    */
-  if (!anim->frame_complete) {
+  if (!anim.frame_complete) {
     return nullptr;
   }
 
-  if (anim->never_seek_decode_one_frame) {
+  if (anim.never_seek_decode_one_frame) {
     /* If we only decode one frame, return it. */
-    return anim->frame;
+    return anim.frame;
   }
 
-  const bool backup_frame_ready = anim->frame_backup_complete;
-  const int64_t recent_start = av_get_pts_from_frame(anim->frame);
-  const int64_t recent_end = recent_start + anim->frame->duration;
-  const int64_t backup_start = backup_frame_ready ? av_get_pts_from_frame(anim->frame_backup) : 0;
+  const bool backup_frame_ready = anim.frame_backup_complete;
+  const int64_t recent_start = av_get_pts_from_frame(*anim.frame);
+  const int64_t recent_end = recent_start + anim.frame->duration;
+  const int64_t backup_start = backup_frame_ready ? av_get_pts_from_frame(*anim.frame_backup) : 0;
 
   AVFrame *best_frame = nullptr;
   if (ffmpeg_pts_isect(recent_start, recent_end, target_pts)) {
     final_frame_log(anim, recent_start, recent_end, "Recent");
-    best_frame = anim->frame;
+    best_frame = anim.frame;
   }
   else if (backup_frame_ready && ffmpeg_pts_isect(backup_start, recent_start, target_pts)) {
     final_frame_log(anim, backup_start, recent_start, "Backup");
-    best_frame = anim->frame_backup;
+    best_frame = anim.frame_backup;
   }
   return best_frame;
 }
 
-static void ffmpeg_decode_store_frame_pts(MovieReader *anim)
+static void ffmpeg_decode_store_frame_pts(MovieReader &anim)
 {
-  anim->cur_pts = av_get_pts_from_frame(anim->frame);
+  anim.cur_pts = av_get_pts_from_frame(*anim.frame);
 
-  if (anim->frame->flags & AV_FRAME_FLAG_KEY) {
-    anim->cur_key_frame_pts = anim->cur_pts;
+  if (anim.frame->flags & AV_FRAME_FLAG_KEY) {
+    anim.cur_key_frame_pts = anim.cur_pts;
   }
 
-  av_log(anim->format_ctx,
+  av_log(anim.format_ctx,
          AV_LOG_DEBUG,
          "  FRAME DONE: cur_pts=%" PRId64 ", guessed_pts=%" PRId64 "\n",
-         av_get_pts_from_frame(anim->frame),
-         int64_t(anim->cur_pts));
+         av_get_pts_from_frame(*anim.frame),
+         int64_t(anim.cur_pts));
 }
 
-static int ffmpeg_read_video_frame(MovieReader *anim, AVPacket *packet)
+static int ffmpeg_read_video_frame(MovieReader &anim, AVPacket *packet)
 {
   int ret = 0;
-  while ((ret = av_read_frame(anim->format_ctx, packet)) >= 0) {
-    if (packet->stream_index == anim->video_stream_index) {
+  while ((ret = av_read_frame(anim.format_ctx, packet)) >= 0) {
+    if (packet->stream_index == anim.video_stream_index) {
       break;
     }
     av_packet_unref(packet);
@@ -1013,22 +1011,22 @@ static int ffmpeg_read_video_frame(MovieReader *anim, AVPacket *packet)
   return ret;
 }
 
-static void ffmpeg_cur_packet_clear(MovieReader *anim)
+static void ffmpeg_cur_packet_clear(MovieReader &anim)
 {
-  av_packet_unref(anim->cur_packet);
-  anim->cur_packet->stream_index = -1;
+  av_packet_unref(anim.cur_packet);
+  anim.cur_packet->stream_index = -1;
 }
 
 /* decode one video frame also considering the packet read into cur_packet */
-static bool ffmpeg_decode_video_frame(MovieReader *anim)
+static bool ffmpeg_decode_video_frame(MovieReader &anim)
 {
-  av_log(anim->format_ctx, AV_LOG_DEBUG, "  DECODE VIDEO FRAME\n");
+  av_log(anim.format_ctx, AV_LOG_DEBUG, "  DECODE VIDEO FRAME\n");
 
   /* Sometimes, decoder returns more than one frame per sent packet. Check if frames are available.
    * This frames must be read, otherwise decoding will fail. See #91405. */
-  anim->frame_complete = avcodec_receive_frame(anim->codec_ctx, anim->frame) == 0;
-  if (anim->frame_complete) {
-    av_log(anim->format_ctx, AV_LOG_DEBUG, "  DECODE FROM CODEC BUFFER\n");
+  anim.frame_complete = avcodec_receive_frame(anim.codec_ctx, anim.frame) == 0;
+  if (anim.frame_complete) {
+    av_log(anim.format_ctx, AV_LOG_DEBUG, "  DECODE FROM CODEC BUFFER\n");
     ffmpeg_decode_store_frame_pts(anim);
     return true;
   }
@@ -1036,18 +1034,18 @@ static bool ffmpeg_decode_video_frame(MovieReader *anim)
   ffmpeg_cur_packet_clear(anim);
 
   int ret;
-  while ((ret = ffmpeg_read_video_frame(anim, anim->cur_packet)) >= 0) {
-    av_log(anim->format_ctx,
+  while ((ret = ffmpeg_read_video_frame(anim, anim.cur_packet)) >= 0) {
+    av_log(anim.format_ctx,
            AV_LOG_DEBUG,
            "READ: strID=%d dts=%" PRId64 " pts=%" PRId64 " %s\n",
-           anim->cur_packet->stream_index,
-           (anim->cur_packet->dts == AV_NOPTS_VALUE) ? -1 : int64_t(anim->cur_packet->dts),
-           (anim->cur_packet->pts == AV_NOPTS_VALUE) ? -1 : int64_t(anim->cur_packet->pts),
-           (anim->cur_packet->flags & AV_PKT_FLAG_KEY) ? " KEY" : "");
+           anim.cur_packet->stream_index,
+           (anim.cur_packet->dts == AV_NOPTS_VALUE) ? -1 : int64_t(anim.cur_packet->dts),
+           (anim.cur_packet->pts == AV_NOPTS_VALUE) ? -1 : int64_t(anim.cur_packet->pts),
+           (anim.cur_packet->flags & AV_PKT_FLAG_KEY) ? " KEY" : "");
 
-    avcodec_send_packet(anim->codec_ctx, anim->cur_packet);
-    anim->frame_complete = avcodec_receive_frame(anim->codec_ctx, anim->frame) == 0;
-    if (anim->frame_complete) {
+    avcodec_send_packet(anim.codec_ctx, anim.cur_packet);
+    anim.frame_complete = avcodec_receive_frame(anim.codec_ctx, anim.frame) == 0;
+    if (anim.frame_complete) {
       ffmpeg_decode_store_frame_pts(anim);
       return true;
     }
@@ -1056,9 +1054,9 @@ static bool ffmpeg_decode_video_frame(MovieReader *anim)
 
   if (ret == AVERROR_EOF) {
     /* Flush any remaining frames out of the decoder. */
-    avcodec_send_packet(anim->codec_ctx, nullptr);
-    anim->frame_complete = avcodec_receive_frame(anim->codec_ctx, anim->frame) == 0;
-    if (anim->frame_complete) {
+    avcodec_send_packet(anim.codec_ctx, nullptr);
+    anim.frame_complete = avcodec_receive_frame(anim.codec_ctx, anim.frame) == 0;
+    if (anim.frame_complete) {
       ffmpeg_decode_store_frame_pts(anim);
       return true;
     }
@@ -1068,7 +1066,7 @@ static bool ffmpeg_decode_video_frame(MovieReader *anim)
 
   char error_str[AV_ERROR_MAX_STRING_SIZE];
   av_make_error_string(error_str, AV_ERROR_MAX_STRING_SIZE, ret);
-  av_log(anim->format_ctx,
+  av_log(anim.format_ctx,
          AV_LOG_ERROR,
          "  DECODE READ FAILED: av_read_frame() "
          "returned error: %s\n",
@@ -1076,7 +1074,7 @@ static bool ffmpeg_decode_video_frame(MovieReader *anim)
   return false;
 }
 
-static int64_t ffmpeg_seek_pts_get(const MovieReader *anim, int64_t target_pts)
+static int64_t ffmpeg_seek_pts_get(const MovieReader &anim, int64_t target_pts)
 {
   /* FFMPEG seeks internally using DTS values instead of PTS. In some files DTS and PTS values are
    * offset and sometimes FFMPEG fails to take this into account when seeking.
@@ -1094,10 +1092,10 @@ static int64_t ffmpeg_seek_pts_get(const MovieReader *anim, int64_t target_pts)
 /* This gives us an estimate of which pts our requested frame will have.
  * Note that this might be off a bit in certain video files, but it should still be close enough.
  */
-static int64_t ffmpeg_frame_index_to_pts(MovieReader *anim, int frame_index)
+static int64_t ffmpeg_frame_index_to_pts(const MovieReader &anim, int frame_index)
 {
-  AVStream *v_st = anim->format_ctx->streams[anim->video_stream_index];
-  int64_t start_pts = v_st->start_time;
+  const AVStream &v_st = *anim.format_ctx->streams[anim.video_stream_index];
+  int64_t start_pts = v_st.start_time;
 
   int64_t target_pts = round(frame_index * ffmpeg_pts_per_frame_get(anim));
 
@@ -1107,11 +1105,11 @@ static int64_t ffmpeg_frame_index_to_pts(MovieReader *anim, int frame_index)
   return target_pts;
 }
 
-static void ffmpeg_scan_log(MovieReader *anim, int64_t target_pts)
+static void ffmpeg_scan_log(MovieReader &anim, int64_t target_pts)
 {
-  int64_t frame_pts_start = av_get_pts_from_frame(anim->frame);
-  int64_t frame_pts_end = frame_pts_start + anim->frame->duration;
-  av_log(anim->format_ctx,
+  int64_t frame_pts_start = av_get_pts_from_frame(*anim.frame);
+  int64_t frame_pts_end = frame_pts_start + anim.frame->duration;
+  av_log(anim.format_ctx,
          AV_LOG_DEBUG,
          "  SCAN WHILE: PTS range %" PRId64 " - %" PRId64 " in search of %" PRId64 "\n",
          frame_pts_start,
@@ -1120,12 +1118,12 @@ static void ffmpeg_scan_log(MovieReader *anim, int64_t target_pts)
 }
 
 /* Decode frames one by one until its PTS matches target_pts. */
-static void ffmpeg_decode_until_pts(MovieReader *anim, int64_t target_pts, const bool did_seek)
+static void ffmpeg_decode_until_pts(MovieReader &anim, int64_t target_pts, const bool did_seek)
 {
-  const int64_t start_key_frame_pts = anim->cur_key_frame_pts;
+  const int64_t start_key_frame_pts = anim.cur_key_frame_pts;
   bool decode_error = false;
 
-  while (!decode_error && anim->cur_pts < target_pts) {
+  while (!decode_error && anim.cur_pts < target_pts) {
     ffmpeg_scan_log(anim, target_pts);
     ffmpeg_double_buffer_backup_frame_store(anim, target_pts);
     decode_error = !ffmpeg_decode_video_frame(anim);
@@ -1134,8 +1132,8 @@ static void ffmpeg_decode_until_pts(MovieReader *anim, int64_t target_pts, const
      * If this condition triggers, there may be and error in our seeking code.
      * NOTE: This seems to happen if DTS value is used for seeking in ffmpeg internally. There
      * seems to be no good way to handle such case. */
-    if (did_seek && start_key_frame_pts != anim->cur_key_frame_pts) {
-      av_log(anim->format_ctx, AV_LOG_ERROR, "SCAN: Frame belongs to an unexpected GOP!\n");
+    if (did_seek && start_key_frame_pts != anim.cur_key_frame_pts) {
+      av_log(anim.format_ctx, AV_LOG_ERROR, "SCAN: Frame belongs to an unexpected GOP!\n");
     }
   }
 }
@@ -1144,22 +1142,22 @@ static void ffmpeg_decode_until_pts(MovieReader *anim, int64_t target_pts, const
  * read_seek2() functions defined. When seeking in these formats, rule to seek to last
  * necessary I-frame is not honored. It is not even guaranteed that I-frame, that must be
  * decoded will be read. See https://trac.ffmpeg.org/ticket/1607 & #86944. */
-static int ffmpeg_generic_seek_workaround(MovieReader *anim, int64_t *seek_pts, int64_t target_pts)
+static int ffmpeg_generic_seek_workaround(MovieReader &anim, int64_t &seek_pts, int64_t target_pts)
 {
-  AVStream *v_st = anim->format_ctx->streams[anim->video_stream_index];
-  int64_t start_pts = v_st->start_time;
-  int64_t current_pts = *seek_pts;
+  const AVStream &v_st = *anim.format_ctx->streams[anim.video_stream_index];
+  int64_t start_pts = v_st.start_time;
+  int64_t current_pts = seek_pts;
   int64_t offset = 0;
   AVPacket *packet = av_packet_alloc();
 
   /* Step backward frame by frame until we find the key frame we are looking for. */
   while (current_pts != 0) {
-    current_pts = *seek_pts - int64_t(round(offset * ffmpeg_pts_per_frame_get(anim)));
+    current_pts = seek_pts - int64_t(round(offset * ffmpeg_pts_per_frame_get(anim)));
     current_pts = std::max(current_pts, int64_t(0));
 
     /* Seek to timestamp. */
     if (av_seek_frame(
-            anim->format_ctx, anim->video_stream_index, current_pts, AVSEEK_FLAG_BACKWARD) < 0)
+            anim.format_ctx, anim.video_stream_index, current_pts, AVSEEK_FLAG_BACKWARD) < 0)
     {
       break;
     }
@@ -1191,20 +1189,20 @@ static int ffmpeg_generic_seek_workaround(MovieReader *anim, int64_t *seek_pts, 
   }
   av_packet_free(&packet);
 
-  *seek_pts = current_pts;
+  seek_pts = current_pts;
 
   /* Re-seek to timestamp that gave I-frame, so it can be read by decode function. */
   return av_seek_frame(
-      anim->format_ctx, anim->video_stream_index, current_pts, AVSEEK_FLAG_BACKWARD);
+      anim.format_ctx, anim.video_stream_index, current_pts, AVSEEK_FLAG_BACKWARD);
 }
 
 /* Read packet until timestamp matches `anim->cur_packet`, thus recovering internal `anim` stream
  * position state. */
-static void ffmpeg_seek_recover_stream_position(MovieReader *anim)
+static void ffmpeg_seek_recover_stream_position(MovieReader &anim)
 {
   AVPacket *temp_packet = av_packet_alloc();
   while (ffmpeg_read_video_frame(anim, temp_packet) >= 0) {
-    int64_t current_pts = timestamp_from_pts_or_dts(anim->cur_packet->pts, anim->cur_packet->dts);
+    int64_t current_pts = timestamp_from_pts_or_dts(anim.cur_packet->pts, anim.cur_packet->dts);
     int64_t temp_pts = timestamp_from_pts_or_dts(temp_packet->pts, temp_packet->dts);
     av_packet_unref(temp_packet);
 
@@ -1216,7 +1214,7 @@ static void ffmpeg_seek_recover_stream_position(MovieReader *anim)
 }
 
 /* Check if seeking and mainly flushing codec buffers is needed. */
-static bool ffmpeg_seek_needs_flush(MovieReader *anim, int frame_index, int64_t seek_pts)
+static bool ffmpeg_seek_needs_flush(MovieReader &anim, int frame_index, int64_t seek_pts)
 {
   /* Get timestamp of packet read after seeking. */
   AVPacket *packet = av_packet_alloc();
@@ -1226,43 +1224,41 @@ static bool ffmpeg_seek_needs_flush(MovieReader *anim, int frame_index, int64_t 
 
   /* Seeking gives packet, that is currently read. No seeking was necessary, so buffers don't have
    * to be flushed. */
-  if (seek_key_frame_pts ==
-      timestamp_from_pts_or_dts(anim->cur_packet->pts, anim->cur_packet->dts))
+  if (seek_key_frame_pts == timestamp_from_pts_or_dts(anim.cur_packet->pts, anim.cur_packet->dts))
   {
     return false;
   }
 
   /* Packet after seeking is same key frame as current, and further in time. No seeking was
    * necessary, so buffers don't have to be flushed. But stream position has to be recovered. */
-  if (seek_key_frame_pts == anim->cur_key_frame_pts && frame_index > anim->cur_frame_index) {
+  if (seek_key_frame_pts == anim.cur_key_frame_pts && frame_index > anim.cur_frame_index) {
     ffmpeg_seek_recover_stream_position(anim);
     return false;
   }
 
   /* Seeking was necessary, but we have read packets. Therefore we must seek again. */
-  av_seek_frame(anim->format_ctx, anim->video_stream_index, seek_pts, AVSEEK_FLAG_BACKWARD);
-  anim->cur_key_frame_pts = seek_key_frame_pts;
+  av_seek_frame(anim.format_ctx, anim.video_stream_index, seek_pts, AVSEEK_FLAG_BACKWARD);
+  anim.cur_key_frame_pts = seek_key_frame_pts;
   return true;
 }
 
 /* Seek to last necessary key frame. */
-static void ffmpeg_seek_to_key_frame(MovieReader *anim, int frame_index, int64_t target_pts)
+static void ffmpeg_seek_to_key_frame(MovieReader &anim, int frame_index, int64_t target_pts)
 {
   int64_t seek_pts = ffmpeg_seek_pts_get(anim, target_pts);
-  av_log(anim->format_ctx, AV_LOG_DEBUG, "Final seek seek_pts = %" PRId64 "\n", seek_pts);
+  av_log(anim.format_ctx, AV_LOG_DEBUG, "Final seek seek_pts = %" PRId64 "\n", seek_pts);
 
   int ret;
   /* This used to check if the codec implemented "read_seek" or "read_seek2". However this is
    * now hidden from us in FFMPEG 7.0. While not as accurate, usually the AVFMT_TS_DISCONT is
    * set for formats where we need to apply the seek workaround to (like in MPEGTS). */
-  if (!(anim->format_ctx->iformat->flags & AVFMT_TS_DISCONT)) {
-    ret = av_seek_frame(
-        anim->format_ctx, anim->video_stream_index, seek_pts, AVSEEK_FLAG_BACKWARD);
+  if (!(anim.format_ctx->iformat->flags & AVFMT_TS_DISCONT)) {
+    ret = av_seek_frame(anim.format_ctx, anim.video_stream_index, seek_pts, AVSEEK_FLAG_BACKWARD);
   }
   else {
-    ret = ffmpeg_generic_seek_workaround(anim, &seek_pts, target_pts);
+    ret = ffmpeg_generic_seek_workaround(anim, seek_pts, target_pts);
     av_log(
-        anim->format_ctx, AV_LOG_DEBUG, "Adjusted final seek seek_pts = %" PRId64 "\n", seek_pts);
+        anim.format_ctx, AV_LOG_DEBUG, "Adjusted final seek seek_pts = %" PRId64 "\n", seek_pts);
   }
 
   if (ret <= 0 && !ffmpeg_seek_needs_flush(anim, frame_index, seek_pts)) {
@@ -1270,7 +1266,7 @@ static void ffmpeg_seek_to_key_frame(MovieReader *anim, int frame_index, int64_t
   }
 
   if (ret < 0) {
-    av_log(anim->format_ctx,
+    av_log(anim.format_ctx,
            AV_LOG_ERROR,
            "FETCH: "
            "error while seeking to DTS = %" PRId64 " (frameno = %d, PTS = %" PRId64
@@ -1282,22 +1278,22 @@ static void ffmpeg_seek_to_key_frame(MovieReader *anim, int frame_index, int64_t
   }
   /* Flush the internal buffers of ffmpeg. This needs to be done after seeking to avoid decoding
    * errors. */
-  avcodec_flush_buffers(anim->codec_ctx);
+  avcodec_flush_buffers(anim.codec_ctx);
   ffmpeg_double_buffer_backup_frame_clear(anim);
-  anim->cur_pts = -1;
+  anim.cur_pts = -1;
   ffmpeg_cur_packet_clear(anim);
 }
 
-static bool ffmpeg_must_seek(const MovieReader *anim, int frame_index, int64_t target_pts)
+static bool ffmpeg_must_seek(const MovieReader &anim, int frame_index, int64_t target_pts)
 {
-  if (!anim->frame_complete || frame_index < anim->cur_frame_index) {
+  if (!anim.frame_complete || frame_index < anim.cur_frame_index) {
     return true;
   }
-  if (frame_index == anim->cur_frame_index + 1) {
+  if (frame_index == anim.cur_frame_index + 1) {
     return false;
   }
 
-  AVStream *stream = anim->format_ctx->streams[anim->video_stream_index];
+  AVStream *stream = anim.format_ctx->streams[anim.video_stream_index];
   const int64_t seek_pts = ffmpeg_seek_pts_get(anim, target_pts);
 
   /* Get the index (not timestamp) of the closest keyframe before the #seek_pts to seek to. */
@@ -1318,34 +1314,34 @@ static bool ffmpeg_must_seek(const MovieReader *anim, int frame_index, int64_t t
    * it is already being decoded, so only seek if the key frame is more than N frames ahead.
    */
   const double flush_cost_pts = ffmpeg_pts_per_frame_get(anim) * MOV_thread_count();
-  return key_frame->timestamp > anim->cur_pts + flush_cost_pts;
+  return key_frame->timestamp > anim.cur_pts + flush_cost_pts;
 }
 
-static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
+static ImBuf *ffmpeg_fetchibuf(MovieReader &anim, int frame_index)
 {
-  av_log(anim->format_ctx, AV_LOG_DEBUG, "FETCH: frame_index=%d\n", frame_index);
+  av_log(anim.format_ctx, AV_LOG_DEBUG, "FETCH: frame_index=%d\n", frame_index);
 
   const int64_t target_pts = ffmpeg_frame_index_to_pts(anim, frame_index);
 
-  if (anim->never_seek_decode_one_frame) {
+  if (anim.never_seek_decode_one_frame) {
     /* If we must only ever decode one frame, and never seek, do so here. */
-    if (!anim->frame_complete) {
+    if (!anim.frame_complete) {
       ffmpeg_decode_video_frame(anim);
     }
   }
   else {
     /* For all regular video files, do the seek/decode as needed. */
-    const AVStream *v_st = anim->format_ctx->streams[anim->video_stream_index];
-    av_log(anim->format_ctx,
+    const AVStream &v_st = *anim.format_ctx->streams[anim.video_stream_index];
+    av_log(anim.format_ctx,
            AV_LOG_DEBUG,
            "FETCH: looking for PTS=%" PRId64 " (pts_timebase=%g, frame_rate=%g, start_pts=%" PRId64
            ")\n",
            target_pts,
-           av_q2d(v_st->time_base),
-           av_q2d(v_st->r_frame_rate),
-           v_st->start_time);
+           av_q2d(v_st.time_base),
+           av_q2d(v_st.r_frame_rate),
+           v_st.start_time);
 
-    if (!anim->frame_complete || anim->cur_frame_index != frame_index) {
+    if (!anim.frame_complete || anim.cur_frame_index != frame_index) {
       const bool must_seek = ffmpeg_must_seek(anim, frame_index, target_pts);
       if (must_seek) {
         ffmpeg_seek_to_key_frame(anim, frame_index, target_pts);
@@ -1355,33 +1351,32 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
   }
 
   /* Update resolution as it can change per-frame with WebM. See #100741 & #100081. */
-  anim->x = anim->codec_ctx->width;
-  anim->y = anim->codec_ctx->height;
+  anim.x = anim.codec_ctx->width;
+  anim.y = anim.codec_ctx->height;
 
-  const AVPixFmtDescriptor *pix_fmt_descriptor = av_pix_fmt_desc_get(
-      ffmpeg_codec_pix_fmt_get(anim->codec_ctx));
+  const AVPixFmtDescriptor &pix_fmt_descriptor = *av_pix_fmt_desc_get(
+      ffmpeg_codec_pix_fmt_get(*anim.codec_ctx));
 
   ImColorMode color_mode = ImColorMode::RGBA;
-  if ((pix_fmt_descriptor->flags & AV_PIX_FMT_FLAG_ALPHA) == 0) {
+  if ((pix_fmt_descriptor.flags & AV_PIX_FMT_FLAG_ALPHA) == 0) {
     color_mode = ImColorMode::RGB;
   }
 
-  ImBuf *cur_frame_final = IMB_allocImBuf(
-      anim->x, anim->y, anim->ib_flags & ImBufFlags::PoolPixels);
-  cur_frame_final->color_mode = color_mode;
+  ImBuf &cur_frame_final = *IMB_allocImBuf(anim.x, anim.y, anim.ib_flags & ImBufFlags::PoolPixels);
+  cur_frame_final.color_mode = color_mode;
 
   /* Allocate the storage explicitly to ensure the memory is aligned. */
   const size_t align = ffmpeg_get_buffer_alignment();
-  const size_t pixel_size = anim->is_float ? 16 : 4;
-  const bool allocated = anim->is_float ?
-                             IMB_alloc_float_pixels(cur_frame_final, 4, false, align) :
-                             IMB_alloc_byte_pixels(cur_frame_final, false, align);
+  const size_t pixel_size = anim.is_float ? 16 : 4;
+  const bool allocated = anim.is_float ?
+                             IMB_alloc_float_pixels(&cur_frame_final, 4, false, align) :
+                             IMB_alloc_byte_pixels(&cur_frame_final, false, align);
   if (!allocated) {
-    IMB_freeImBuf(cur_frame_final);
+    IMB_freeImBuf(&cur_frame_final);
     return nullptr;
   }
 
-  AVFrame *final_frame = ffmpeg_frame_by_pts_get(anim, target_pts);
+  const AVFrame *final_frame = ffmpeg_frame_by_pts_get(anim, target_pts);
   if (final_frame == nullptr) {
     /* No valid frame was decoded for requested PTS, fall back on most recent decoded frame, even
      * if it is incorrect. */
@@ -1390,8 +1385,8 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
 
   /* If the final frame is a GPU surface, transfer only this frame to system RAM */
   if (final_frame != nullptr && final_frame->hw_frames_ctx != nullptr) {
-    av_frame_unref(anim->frame_sw);
-    const int ret = av_hwframe_transfer_data(anim->frame_sw, final_frame, 0);
+    av_frame_unref(anim.frame_sw);
+    const int ret = av_hwframe_transfer_data(anim.frame_sw, final_frame, 0);
     if (ret < 0) {
       char error_str[AV_ERROR_MAX_STRING_SIZE];
       av_make_error_string(error_str, AV_ERROR_MAX_STRING_SIZE, ret);
@@ -1399,8 +1394,8 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
       final_frame = nullptr;
     }
     else {
-      av_frame_copy_props(anim->frame_sw, final_frame);
-      final_frame = anim->frame_sw;
+      av_frame_copy_props(anim.frame_sw, final_frame);
+      final_frame = anim.frame_sw;
     }
   }
 
@@ -1410,18 +1405,17 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
     ffmpeg_postprocess(anim, final_frame, cur_frame_final);
   }
   else {
-    void *buffer_data = anim->is_float ?
-                            static_cast<void *>(cur_frame_final->float_data_for_write()) :
-                            cur_frame_final->byte_data_for_write();
-    memset(buffer_data, 0, pixel_size * anim->x * anim->y);
+    void *buffer_data = anim.is_float ?
+                            static_cast<void *>(cur_frame_final.float_data_for_write()) :
+                            cur_frame_final.byte_data_for_write();
+    memset(buffer_data, 0, pixel_size * anim.x * anim.y);
   }
 
-  if (anim->is_float) {
-    if (anim->keep_original_colorspace) {
+  if (anim.is_float) {
+    if (anim.keep_original_colorspace) {
       /* Movie has been explicitly requested to keep original colorspace, regardless of the nature
        * of the buffer. */
-      cur_frame_final->float_buffer.colorspace = colormanage_colorspace_get_named(
-          anim->colorspace);
+      cur_frame_final.float_buffer.colorspace = colormanage_colorspace_get_named(anim.colorspace);
     }
     else {
       /* Float buffers are expected to be in the scene linear color space.
@@ -1431,19 +1425,19 @@ static ImBuf *ffmpeg_fetchibuf(MovieReader *anim, int frame_index)
        * sequencer perspective, but it ensures that other areas in Blender do not run into obscure
        * color space mismatches. */
       colormanage_imbuf_make_linear(
-          cur_frame_final, anim->colorspace, ColorManagedFileOutput::Video);
+          &cur_frame_final, anim.colorspace, ColorManagedFileOutput::Video);
     }
   }
   else {
     /* Color-space conversion is lossy for byte buffers, so only assign the color-space.
      * It is up to artists to ensure operations on byte buffers do not involve mixing different
      * color-spaces. */
-    cur_frame_final->byte_buffer.colorspace = colormanage_colorspace_get_named(anim->colorspace);
+    cur_frame_final.byte_buffer.colorspace = colormanage_colorspace_get_named(anim.colorspace);
   }
 
-  anim->cur_frame_index = frame_index;
+  anim.cur_frame_index = frame_index;
 
-  return cur_frame_final;
+  return &cur_frame_final;
 }
 
 static void free_anim_ffmpeg(MovieReader *anim)
@@ -1453,7 +1447,7 @@ static void free_anim_ffmpeg(MovieReader *anim)
   }
 
   if (anim->codec_ctx) {
-    ffmpeg_free_decoder(anim);
+    ffmpeg_free_decoder(*anim);
   }
   anim->duration_in_frames = 0;
 }
@@ -1544,7 +1538,7 @@ ImBuf *MOV_decode_frame(MovieReader *anim, int frame_index, IMB_Proxy_Size previ
     }
   }
   else {
-    MovieReader *proxy = movie_open_proxy(anim, preview_size);
+    MovieReader *proxy = movie_open_proxy(*anim, preview_size);
     if (proxy) {
       return MOV_decode_frame(proxy, frame_index, IMB_PROXY_NONE);
     }
@@ -1552,7 +1546,7 @@ ImBuf *MOV_decode_frame(MovieReader *anim, int frame_index, IMB_Proxy_Size previ
 
 #ifdef WITH_FFMPEG
   if (anim->state == MovieReader::State::Valid) {
-    ibuf = ffmpeg_fetchibuf(anim, frame_index);
+    ibuf = ffmpeg_fetchibuf(*anim, frame_index);
   }
 #endif
 
@@ -1577,7 +1571,7 @@ int MOV_get_video_stream_count(MovieReader *anim)
   }
   int count = 0;
   for (int i = 0; i < anim->format_ctx->nb_streams; i++) {
-    if (ffmpeg_stream_counts_as_video(anim->format_ctx, anim->format_ctx->streams[i])) {
+    if (ffmpeg_stream_counts_as_video(anim->format_ctx, *anim->format_ctx->streams[i])) {
       count++;
     }
   }
@@ -1588,49 +1582,49 @@ int MOV_get_video_stream_count(MovieReader *anim)
 #endif
 }
 
-int MOV_get_duration_frames(const MovieReader *anim)
+int MOV_get_duration_frames(const MovieReader &anim)
 {
-  return anim->duration_in_frames;
+  return anim.duration_in_frames;
 }
 
-double MOV_get_start_offset_seconds(const MovieReader *anim)
+double MOV_get_start_offset_seconds(const MovieReader &anim)
 {
-  return anim->start_offset;
+  return anim.start_offset;
 }
 
-float MOV_get_fps(const MovieReader *anim)
+float MOV_get_fps(const MovieReader &anim)
 {
-  if (anim->frs_sec > 0 && anim->frs_sec_base > 0) {
-    return float(double(anim->frs_sec) / anim->frs_sec_base);
+  if (anim.frs_sec > 0 && anim.frs_sec_base > 0) {
+    return float(double(anim.frs_sec) / anim.frs_sec_base);
   }
   return 0.0f;
 }
 
-bool MOV_get_fps_num_denom(const MovieReader *anim, short &r_fps_num, float &r_fps_denom)
+bool MOV_get_fps_num_denom(const MovieReader &anim, short &r_fps_num, float &r_fps_denom)
 {
-  if (anim->frs_sec > 0 && anim->frs_sec_base > 0) {
-    if (anim->frs_sec > SHRT_MAX) {
+  if (anim.frs_sec > 0 && anim.frs_sec_base > 0) {
+    if (anim.frs_sec > SHRT_MAX) {
       /* If numerator is larger than the max short, we need to approximate. */
       r_fps_num = SHRT_MAX;
-      r_fps_denom = float(anim->frs_sec_base * double(SHRT_MAX) / double(anim->frs_sec));
+      r_fps_denom = float(anim.frs_sec_base * double(SHRT_MAX) / double(anim.frs_sec));
     }
     else {
-      r_fps_num = anim->frs_sec;
-      r_fps_denom = float(anim->frs_sec_base);
+      r_fps_num = anim.frs_sec;
+      r_fps_denom = float(anim.frs_sec_base);
     }
     return true;
   }
   return false;
 }
 
-int MOV_get_image_width(const MovieReader *anim)
+int MOV_get_image_width(const MovieReader &anim)
 {
-  return ELEM(anim->video_rotation, 90, 270) ? anim->y : anim->x;
+  return ELEM(anim.video_rotation, 90, 270) ? anim.y : anim.x;
 }
 
-int MOV_get_image_height(const MovieReader *anim)
+int MOV_get_image_height(const MovieReader &anim)
 {
-  return ELEM(anim->video_rotation, 90, 270) ? anim->x : anim->y;
+  return ELEM(anim.video_rotation, 90, 270) ? anim.x : anim.y;
 }
 
 }  // namespace blender

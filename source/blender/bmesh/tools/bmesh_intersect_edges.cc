@@ -51,30 +51,30 @@ struct EDBMSplitBestFaceData {
   BMFace *r_best_face;
 };
 
-static bool bm_vert_pair_share_best_splittable_face_cb(BMFace *f,
-                                                       BMLoop *l_a,
-                                                       BMLoop *l_b,
+static bool bm_vert_pair_share_best_splittable_face_cb(BMFace &f,
+                                                       const BMLoop &l_a,
+                                                       const BMLoop *l_b,
                                                        void *userdata)
 {
-  EDBMSplitBestFaceData *data = static_cast<EDBMSplitBestFaceData *>(userdata);
+  EDBMSplitBestFaceData &data = *static_cast<EDBMSplitBestFaceData *>(userdata);
   float no[3];
-  copy_v3_v3(no, f->no);
+  copy_v3_v3(no, f.no);
 
-  float min = dot_v3v3(l_a->v->co, no);
+  float min = dot_v3v3(l_a.v->co, no);
   float max = dot_v3v3(l_b->v->co, no);
   if (min > max) {
     std::swap(min, max);
   }
 
-  BMEdge **e_iter = &data->edgenet[0];
-  BMEdge *e_next = data->edgenet[1];
-  BMVert *v_test = ELEM((*e_iter)->v1, e_next->v1, e_next->v2) ? (*e_iter)->v2 : (*e_iter)->v1;
+  BMEdge **e_iter = &data.edgenet[0];
+  const BMEdge &e_next = *data.edgenet[1];
+  BMVert *v_test = ELEM((*e_iter)->v1, e_next.v1, e_next.v2) ? (*e_iter)->v2 : (*e_iter)->v1;
 
-  int verts_len = data->edgenet_len - 1;
+  int verts_len = data.edgenet_len - 1;
   for (int i = verts_len; i--; e_iter++) {
     v_test = BM_edge_other_vert(*e_iter, v_test);
     BLI_assert(v_test != nullptr);
-    if (!BM_face_point_inside_test(f, v_test->co)) {
+    if (!BM_face_point_inside_test(&f, v_test->co)) {
       return false;
     }
     float dot = dot_v3v3(v_test->co, no);
@@ -83,23 +83,23 @@ static bool bm_vert_pair_share_best_splittable_face_cb(BMFace *f,
   }
 
   const float test_edgenet_range_on_face_normal = max - min;
-  if (test_edgenet_range_on_face_normal < data->best_edgenet_range_on_face_normal) {
-    data->best_edgenet_range_on_face_normal = test_edgenet_range_on_face_normal;
-    data->r_best_face = f;
+  if (test_edgenet_range_on_face_normal < data.best_edgenet_range_on_face_normal) {
+    data.best_edgenet_range_on_face_normal = test_edgenet_range_on_face_normal;
+    data.r_best_face = &f;
   }
 
   return false;
 }
 
 /* find the best splittable face between the two vertices. */
-static bool bm_vert_pair_share_splittable_face_cb(BMFace * /*f*/,
-                                                  BMLoop *l_a,
-                                                  BMLoop *l_b,
+static bool bm_vert_pair_share_splittable_face_cb(BMFace & /*f*/,
+                                                  const BMLoop &l_a,
+                                                  const BMLoop *l_b,
                                                   void *userdata)
 {
   float (*data)[3] = static_cast<float (*)[3]>(userdata);
-  float *v_a_co = data[0];
-  float *v_a_b_dir = data[1];
+  const float *v_a_co = data[0];
+  const float *v_a_b_dir = data[1];
   const float range_min = -FLT_EPSILON;
   const float range_max = 1.0f + FLT_EPSILON;
 
@@ -107,8 +107,8 @@ static bool bm_vert_pair_share_splittable_face_cb(BMFace * /*f*/,
   float dir[3];
   float lambda_b;
 
-  copy_v3_v3(co, l_a->prev->v->co);
-  sub_v3_v3v3(dir, l_a->next->v->co, co);
+  copy_v3_v3(co, l_a.prev->v->co);
+  sub_v3_v3v3(dir, l_a.next->v->co, co);
   if (isect_ray_ray_v3(v_a_co, v_a_b_dir, co, dir, nullptr, &lambda_b)) {
     if (IN_RANGE(lambda_b, range_min, range_max)) {
       return true;
@@ -202,40 +202,40 @@ struct EDBMSplitData {
 
 /* Utils */
 
-static void bm_vert_pair_elem_setup_ex(BMVert *v, EDBMSplitElem *r_pair_elem)
+static void bm_vert_pair_elem_setup_ex(BMVert *v, EDBMSplitElem &r_pair_elem)
 {
-  r_pair_elem->vert = v;
+  r_pair_elem.vert = v;
 }
 
-static void bm_edge_pair_elem_setup(BMEdge *e,
+static void bm_edge_pair_elem_setup(BMEdge &e,
                                     float lambda,
-                                    int *r_data_cut_edges_len,
-                                    EDBMSplitElem *r_pair_elem)
+                                    int &r_data_cut_edges_len,
+                                    EDBMSplitElem &r_pair_elem)
 {
-  r_pair_elem->edge = e;
-  r_pair_elem->lambda = lambda;
+  r_pair_elem.edge = &e;
+  r_pair_elem.lambda = lambda;
 
   /* Even though we have multiple atomic operations, this is fine here, since
    * there is no dependency on order.
    * The `e->head.index` check + atomic increment will ever be true once, as
    * expected. We don't care which instance of the code actually ends up
    * incrementing `r_data_cut_edge_len`, so there is no race condition here. */
-  if (std::atomic_ref(e->head.index).fetch_add(1) == 0) {
-    std::atomic_ref(*r_data_cut_edges_len).fetch_add(1);
+  if (std::atomic_ref(e.head.index).fetch_add(1) == 0) {
+    std::atomic_ref(r_data_cut_edges_len).fetch_add(1);
   }
 }
 
 /* Util for Vert x Edge and Edge x Edge callbacks */
-static bool bm_edgexvert_isect_impl(BMVert *v,
-                                    BMEdge *e,
+static bool bm_edgexvert_isect_impl(BMVert &v,
+                                    BMEdge &e,
                                     const float co[3],
                                     const float dir[3],
                                     float lambda,
                                     float data_dist_sq,
-                                    int *data_cut_edges_len,
+                                    int &data_cut_edges_len,
                                     EDBMSplitElem r_pair[2])
 {
-  BMVert *e_v;
+  const BMVert *e_v;
   float dist_sq_vert_factor;
 
   if (!IN_RANGE_INCL(lambda, 0.0f, 1.0f)) {
@@ -244,15 +244,15 @@ static bool bm_edgexvert_isect_impl(BMVert *v,
   }
 
   if (lambda < 0.5f) {
-    e_v = e->v1;
+    e_v = e.v1;
     dist_sq_vert_factor = lambda;
   }
   else {
-    e_v = e->v2;
+    e_v = e.v2;
     dist_sq_vert_factor = 1.0f - lambda;
   }
 
-  if (v != e_v) {
+  if (&v != e_v) {
     float dist_sq_vert = square_f(dist_sq_vert_factor) * len_squared_v3(dir);
     if (dist_sq_vert < data_dist_sq) {
       /* Vert x Vert is already handled elsewhere. */
@@ -262,10 +262,10 @@ static bool bm_edgexvert_isect_impl(BMVert *v,
     float closest[3];
     madd_v3_v3v3fl(closest, co, dir, lambda);
 
-    float dist_sq = len_squared_v3v3(v->co, closest);
+    float dist_sq = len_squared_v3v3(v.co, closest);
     if (dist_sq < data_dist_sq) {
-      bm_edge_pair_elem_setup(e, lambda, data_cut_edges_len, &r_pair[0]);
-      bm_vert_pair_elem_setup_ex(v, &r_pair[1]);
+      bm_edge_pair_elem_setup(e, lambda, data_cut_edges_len, r_pair[0]);
+      bm_vert_pair_elem_setup_ex(&v, r_pair[1]);
       return true;
     }
   }
@@ -277,14 +277,14 @@ static bool bm_edgexvert_isect_impl(BMVert *v,
 
 static bool bm_vertxvert_isect_cb(void *userdata, int index_a, int index_b, int thread)
 {
-  EDBMSplitData *data = static_cast<EDBMSplitData *>(userdata);
-  BMVert *v_a = BM_vert_at_index(data->bm, index_a);
-  BMVert *v_b = BM_vert_at_index(data->bm, index_b);
+  EDBMSplitData &data = *static_cast<EDBMSplitData *>(userdata);
+  BMVert *v_a = BM_vert_at_index(*data.bm, index_a);
+  BMVert *v_b = BM_vert_at_index(*data.bm, index_b);
 
-  EDBMSplitElem *pair = static_cast<EDBMSplitElem *>(BLI_stack_push_r(data->pair_stack[thread]));
+  EDBMSplitElem *pair = static_cast<EDBMSplitElem *>(BLI_stack_push_r(data.pair_stack[thread]));
 
-  bm_vert_pair_elem_setup_ex(v_a, &pair[0]);
-  bm_vert_pair_elem_setup_ex(v_b, &pair[1]);
+  bm_vert_pair_elem_setup_ex(v_a, pair[0]);
+  bm_vert_pair_elem_setup_ex(v_b, pair[1]);
 
   return true;
 }
@@ -301,20 +301,18 @@ static bool bm_vertxvert_self_isect_cb(void *userdata, int index_a, int index_b,
 
 static bool bm_edgexvert_isect_cb(void *userdata, int index_a, int index_b, int thread)
 {
-  EDBMSplitData *data = static_cast<EDBMSplitData *>(userdata);
-  BMEdge *e = BM_edge_at_index(data->bm, index_a);
-  BMVert *v = BM_vert_at_index(data->bm, index_b);
+  EDBMSplitData &data = *static_cast<EDBMSplitData *>(userdata);
+  BMEdge &e = *BM_edge_at_index(*data.bm, index_a);
+  BMVert &v = *BM_vert_at_index(*data.bm, index_b);
 
   float co[3], dir[3], lambda;
-  copy_v3_v3(co, e->v1->co);
-  sub_v3_v3v3(dir, e->v2->co, co);
-  lambda = ray_point_factor_v3_ex(v->co, co, dir, 0.0f, -1.0f);
+  copy_v3_v3(co, e.v1->co);
+  sub_v3_v3v3(dir, e.v2->co, co);
+  lambda = ray_point_factor_v3_ex(v.co, co, dir, 0.0f, -1.0f);
 
   EDBMSplitElem pair_tmp[2];
-  if (bm_edgexvert_isect_impl(
-          v, e, co, dir, lambda, data->dist_sq, &data->cut_edges_len, pair_tmp))
-  {
-    EDBMSplitElem *pair = static_cast<EDBMSplitElem *>(BLI_stack_push_r(data->pair_stack[thread]));
+  if (bm_edgexvert_isect_impl(v, e, co, dir, lambda, data.dist_sq, data.cut_edges_len, pair_tmp)) {
+    EDBMSplitElem *pair = static_cast<EDBMSplitElem *>(BLI_stack_push_r(data.pair_stack[thread]));
     pair[0] = pair_tmp[0];
     pair[1] = pair_tmp[1];
   }
@@ -325,9 +323,9 @@ static bool bm_edgexvert_isect_cb(void *userdata, int index_a, int index_b, int 
 
 /* Edge x Edge Callbacks */
 
-static bool bm_edgexedge_isect_impl(EDBMSplitData *data,
-                                    BMEdge *e_a,
-                                    BMEdge *e_b,
+static bool bm_edgexedge_isect_impl(EDBMSplitData &data,
+                                    BMEdge &e_a,
+                                    BMEdge &e_b,
                                     const float co_a[3],
                                     const float dir_a[3],
                                     const float co_b[3],
@@ -339,20 +337,20 @@ static bool bm_edgexedge_isect_impl(EDBMSplitData *data,
   float dist_sq_va_factor, dist_sq_vb_factor;
   BMVert *e_a_v, *e_b_v;
   if (lambda_a < 0.5f) {
-    e_a_v = e_a->v1;
+    e_a_v = e_a.v1;
     dist_sq_va_factor = lambda_a;
   }
   else {
-    e_a_v = e_a->v2;
+    e_a_v = e_a.v2;
     dist_sq_va_factor = 1.0f - lambda_a;
   }
 
   if (lambda_b < 0.5f) {
-    e_b_v = e_b->v1;
+    e_b_v = e_b.v1;
     dist_sq_vb_factor = lambda_b;
   }
   else {
-    e_b_v = e_b->v2;
+    e_b_v = e_b.v2;
     dist_sq_vb_factor = 1.0f - lambda_b;
   }
 
@@ -365,7 +363,7 @@ static bool bm_edgexedge_isect_impl(EDBMSplitData *data,
     float dist_sq_va = square_f(dist_sq_va_factor) * len_squared_v3(dir_a);
     float dist_sq_vb = square_f(dist_sq_vb_factor) * len_squared_v3(dir_b);
 
-    if (dist_sq_va < data->dist_sq || dist_sq_vb < data->dist_sq) {
+    if (dist_sq_va < data.dist_sq || dist_sq_vb < data.dist_sq) {
       /* Vert x Edge is already handled elsewhere. */
       return false;
     }
@@ -375,9 +373,9 @@ static bool bm_edgexedge_isect_impl(EDBMSplitData *data,
     madd_v3_v3v3fl(near_b, co_b, dir_b, lambda_b);
 
     float dist_sq = len_squared_v3v3(near_a, near_b);
-    if (dist_sq < data->dist_sq) {
-      bm_edge_pair_elem_setup(e_a, lambda_a, &data->cut_edges_len, &r_pair[0]);
-      bm_edge_pair_elem_setup(e_b, lambda_b, &data->cut_edges_len, &r_pair[1]);
+    if (dist_sq < data.dist_sq) {
+      bm_edge_pair_elem_setup(e_a, lambda_a, data.cut_edges_len, r_pair[0]);
+      bm_edge_pair_elem_setup(e_b, lambda_b, data.cut_edges_len, r_pair[1]);
       return true;
     }
   }
@@ -386,31 +384,31 @@ static bool bm_edgexedge_isect_impl(EDBMSplitData *data,
 
 static bool bm_edgexedge_isect_cb(void *userdata, int index_a, int index_b, int thread)
 {
-  EDBMSplitData *data = static_cast<EDBMSplitData *>(userdata);
-  BMEdge *e_a = BM_edge_at_index(data->bm, index_a);
-  BMEdge *e_b = BM_edge_at_index(data->bm, index_b);
+  EDBMSplitData &data = *static_cast<EDBMSplitData *>(userdata);
+  BMEdge &e_a = *BM_edge_at_index(*data.bm, index_a);
+  BMEdge &e_b = *BM_edge_at_index(*data.bm, index_b);
 
-  if (BM_edge_share_vert_check(e_a, e_b)) {
+  if (BM_edge_share_vert_check(&e_a, &e_b)) {
     /* The other vertices may intersect but Vert x Edge is already handled elsewhere. */
     return false;
   }
 
   float co_a[3], dir_a[3], co_b[3], dir_b[3];
-  copy_v3_v3(co_a, e_a->v1->co);
-  sub_v3_v3v3(dir_a, e_a->v2->co, co_a);
+  copy_v3_v3(co_a, e_a.v1->co);
+  sub_v3_v3v3(dir_a, e_a.v2->co, co_a);
 
-  copy_v3_v3(co_b, e_b->v1->co);
-  sub_v3_v3v3(dir_b, e_b->v2->co, co_b);
+  copy_v3_v3(co_b, e_b.v1->co);
+  sub_v3_v3v3(dir_b, e_b.v2->co, co_b);
 
   float lambda_a, lambda_b;
   /* Using with dist^4 as `epsilon` is not the best solution, but it fits in most cases. */
-  if (isect_ray_ray_epsilon_v3(co_a, dir_a, co_b, dir_b, data->dist_sq_sq, &lambda_a, &lambda_b)) {
+  if (isect_ray_ray_epsilon_v3(co_a, dir_a, co_b, dir_b, data.dist_sq_sq, &lambda_a, &lambda_b)) {
     EDBMSplitElem pair_tmp[2];
     if (bm_edgexedge_isect_impl(
             data, e_a, e_b, co_a, dir_a, co_b, dir_b, lambda_a, lambda_b, pair_tmp))
     {
       EDBMSplitElem *pair = static_cast<EDBMSplitElem *>(
-          BLI_stack_push_r(data->pair_stack[thread]));
+          BLI_stack_push_r(data.pair_stack[thread]));
       pair[0] = pair_tmp[0];
       pair[1] = pair_tmp[1];
     }
@@ -431,20 +429,20 @@ static bool bm_edgexedge_self_isect_cb(void *userdata, int index_a, int index_b,
 /* -------------------------------------------------------------------- */
 /* BVHTree Overlap Function */
 
-static void bm_elemxelem_bvhtree_overlap(const BVHTree *tree1,
+static void bm_elemxelem_bvhtree_overlap(const BVHTree &tree1,
                                          const BVHTree *tree2,
                                          BVHTree_OverlapCallback callback,
-                                         EDBMSplitData *data,
+                                         EDBMSplitData &data,
                                          BLI_Stack **pair_stack)
 {
   int parallel_tasks_num = BLI_bvhtree_overlap_thread_num(tree1);
   for (int i = 0; i < parallel_tasks_num; i++) {
     if (pair_stack[i] == nullptr) {
-      pair_stack[i] = BLI_stack_new(sizeof(const EDBMSplitElem[2]), __func__);
+      pair_stack[i] = &BLI_stack_new(sizeof(const EDBMSplitElem[2]), __func__);
     }
   }
-  data->pair_stack = pair_stack;
-  BLI_bvhtree_overlap_ex(tree1, tree2, nullptr, callback, data, 1, BVH_OVERLAP_USE_THREADING);
+  data.pair_stack = pair_stack;
+  BLI_bvhtree_overlap_ex(tree1, tree2, nullptr, callback, &data, 1, BVH_OVERLAP_USE_THREADING);
 }
 
 /* -------------------------------------------------------------------- */
@@ -468,7 +466,7 @@ static int sort_cmp_by_lambda_cb(const void *index1_v, const void *index2_v, voi
 #define INTERSECT_EDGES
 
 bool BM_mesh_intersect_edges(
-    BMesh *bm, const char hflag, const float dist, const bool split_faces, GHash *r_targetmap)
+    BMesh &bm, const char hflag, const float dist, const bool split_faces, GHash *r_targetmap)
 {
   bool ok = false;
 
@@ -489,7 +487,7 @@ bool BM_mesh_intersect_edges(
   const float dist_half = dist / 2;
 
   EDBMSplitData data{};
-  data.bm = bm;
+  data.bm = &bm;
   data.pair_stack = pair_stack;
   data.cut_edges_len = 0;
   data.dist_sq = dist_sq;
@@ -499,7 +497,7 @@ bool BM_mesh_intersect_edges(
 
   /* tag and count the verts to be tested. */
   int verts_act_len = 0, verts_remain_len = 0;
-  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(v, hflag)) {
       BM_elem_flag_enable(v, BM_ELEM_TAG);
       verts_act_len++;
@@ -514,7 +512,7 @@ bool BM_mesh_intersect_edges(
     /* The index will indicate which cut in pair_array this vertex belongs to. */
     BM_elem_index_set(v, -1);
   }
-  bm->elem_index_dirty |= BM_VERT;
+  bm.elem_index_dirty |= BM_VERT;
 
   /* Start the creation of BVHTrees. */
   BVHTree *tree_verts_act = nullptr, *tree_verts_remain = nullptr;
@@ -527,31 +525,31 @@ bool BM_mesh_intersect_edges(
   }
 
   if (tree_verts_act || tree_verts_remain) {
-    BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (v, &iter, &bm, BM_VERTS_OF_MESH, i) {
       if (BM_elem_flag_test(v, BM_ELEM_TAG)) {
         if (tree_verts_act) {
-          BLI_bvhtree_insert(tree_verts_act, i, v->co, 1);
+          BLI_bvhtree_insert(*tree_verts_act, i, v->co, 1);
         }
       }
       else if (tree_verts_remain && !BM_elem_flag_test(v, BM_ELEM_HIDDEN)) {
-        BLI_bvhtree_insert(tree_verts_remain, i, v->co, 1);
+        BLI_bvhtree_insert(*tree_verts_remain, i, v->co, 1);
       }
     }
 
     if (tree_verts_act) {
-      BLI_bvhtree_balance(tree_verts_act);
+      BLI_bvhtree_balance(*tree_verts_act);
       /* First pair search. */
       bm_elemxelem_bvhtree_overlap(
-          tree_verts_act, tree_verts_act, bm_vertxvert_self_isect_cb, &data, pair_stack_vertxvert);
+          *tree_verts_act, tree_verts_act, bm_vertxvert_self_isect_cb, data, pair_stack_vertxvert);
     }
 
     if (tree_verts_remain) {
-      BLI_bvhtree_balance(tree_verts_remain);
+      BLI_bvhtree_balance(*tree_verts_remain);
     }
 
     if (tree_verts_act && tree_verts_remain) {
       bm_elemxelem_bvhtree_overlap(
-          tree_verts_remain, tree_verts_act, bm_vertxvert_isect_cb, &data, pair_stack_vertxvert);
+          *tree_verts_remain, tree_verts_act, bm_vertxvert_isect_cb, data, pair_stack_vertxvert);
     }
   }
 
@@ -568,7 +566,7 @@ bool BM_mesh_intersect_edges(
 #  define EDGE_REMAIN_TO_TEST 2
   /* Tag and count the edges. */
   int edges_act_len = 0, edges_remain_len = 0;
-  BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
     if (BM_elem_flag_test(e, BM_ELEM_HIDDEN) || (len_squared_v3v3(e->v1->co, e->v2->co) < dist_sq))
     {
       /* Don't test hidden edges or smaller than the minimum distance.
@@ -606,7 +604,7 @@ bool BM_mesh_intersect_edges(
   }
 
   if (tree_edges_act || tree_edges_remain) {
-    BM_ITER_MESH_INDEX (e, &iter, bm, BM_EDGES_OF_MESH, i) {
+    BM_ITER_MESH_INDEX (e, &iter, &bm, BM_EDGES_OF_MESH, i) {
       int edge_test = BM_elem_index_get(e);
       float co[2][3];
       if (edge_test == EDGE_ACT_TO_TEST) {
@@ -614,14 +612,14 @@ bool BM_mesh_intersect_edges(
         e->head.index = 0;
         copy_v3_v3(co[0], e->v1->co);
         copy_v3_v3(co[1], e->v2->co);
-        BLI_bvhtree_insert(tree_edges_act, i, co[0], 2);
+        BLI_bvhtree_insert(*tree_edges_act, i, co[0], 2);
       }
       else if (edge_test == EDGE_REMAIN_TO_TEST) {
         BLI_assert(tree_edges_remain);
         e->head.index = 0;
         copy_v3_v3(co[0], e->v1->co);
         copy_v3_v3(co[1], e->v2->co);
-        BLI_bvhtree_insert(tree_edges_remain, i, co[0], 2);
+        BLI_bvhtree_insert(*tree_edges_remain, i, co[0], 2);
       }
 #  ifdef INTERSECT_EDGES_DEBUG
       else {
@@ -635,25 +633,25 @@ bool BM_mesh_intersect_edges(
 #  undef EDGE_REMAIN_TO_TEST
 
     /* Use `e->head.index` to count intersections. */
-    bm->elem_index_dirty |= BM_EDGE;
+    bm.elem_index_dirty |= BM_EDGE;
 
     if (tree_edges_act) {
-      BLI_bvhtree_balance(tree_edges_act);
+      BLI_bvhtree_balance(*tree_edges_act);
     }
 
     if (tree_edges_remain) {
-      BLI_bvhtree_balance(tree_edges_remain);
+      BLI_bvhtree_balance(*tree_edges_remain);
     }
 
     int edgexedge_pair_len = 0;
     if (tree_edges_act) {
       /* Edge x Edge */
       bm_elemxelem_bvhtree_overlap(
-          tree_edges_act, tree_edges_act, bm_edgexedge_self_isect_cb, &data, pair_stack_edgexelem);
+          *tree_edges_act, tree_edges_act, bm_edgexedge_self_isect_cb, data, pair_stack_edgexelem);
 
       if (tree_edges_remain) {
         bm_elemxelem_bvhtree_overlap(
-            tree_edges_remain, tree_edges_act, bm_edgexedge_isect_cb, &data, pair_stack_edgexelem);
+            *tree_edges_remain, tree_edges_act, bm_edgexedge_isect_cb, data, pair_stack_edgexelem);
       }
 
       for (i = KDOP_TREE_TYPE; i--;) {
@@ -665,13 +663,13 @@ bool BM_mesh_intersect_edges(
       if (tree_verts_act) {
         /* Edge v Vert */
         bm_elemxelem_bvhtree_overlap(
-            tree_edges_act, tree_verts_act, bm_edgexvert_isect_cb, &data, pair_stack_edgexelem);
+            *tree_edges_act, tree_verts_act, bm_edgexvert_isect_cb, data, pair_stack_edgexelem);
       }
 
       if (tree_verts_remain) {
         /* Edge v Vert */
         bm_elemxelem_bvhtree_overlap(
-            tree_edges_act, tree_verts_remain, bm_edgexvert_isect_cb, &data, pair_stack_edgexelem);
+            *tree_edges_act, tree_verts_remain, bm_edgexvert_isect_cb, data, pair_stack_edgexelem);
       }
 
       BLI_bvhtree_free(tree_edges_act);
@@ -680,7 +678,7 @@ bool BM_mesh_intersect_edges(
     if (tree_verts_act && tree_edges_remain) {
       /* Edge v Vert */
       bm_elemxelem_bvhtree_overlap(
-          tree_edges_remain, tree_verts_act, bm_edgexvert_isect_cb, &data, pair_stack_edgexelem);
+          *tree_edges_remain, tree_verts_act, bm_edgexvert_isect_cb, data, pair_stack_edgexelem);
     }
 
     BLI_bvhtree_free(tree_edges_remain);
@@ -718,7 +716,7 @@ bool BM_mesh_intersect_edges(
 
 #  ifdef INTERSECT_EDGES_DEBUG
       int cut_edges_len = 0;
-      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+      BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
         if (e->head.index != 0) {
           cut_edges_len++;
         }
@@ -782,18 +780,18 @@ bool BM_mesh_intersect_edges(
         for (int j = 0; j < e_map_iter->cuts_len; j++) {
           uint index = e_map_iter->cuts_index[j];
 
-          EDBMSplitElem *pair_elem = &pair_flat[index];
-          lambda = (pair_elem->lambda - lambda_prev) / (1.0f - lambda_prev);
-          lambda_prev = pair_elem->lambda;
-          e = pair_elem->edge;
+          EDBMSplitElem &pair_elem = pair_flat[index];
+          lambda = (pair_elem.lambda - lambda_prev) / (1.0f - lambda_prev);
+          lambda_prev = pair_elem.lambda;
+          e = pair_elem.edge;
           if (split_faces) {
             /* Tagged edges are ignored when split faces.
              * Un-tag these. */
             BM_elem_flag_disable(e, BM_ELEM_TAG);
           }
 
-          BMVert *v_new = BM_edge_split(bm, e, e->v1, nullptr, lambda);
-          pair_elem->vert = v_new;
+          BMVert &v_new = *BM_edge_split(bm, e, e->v1, nullptr, lambda);
+          pair_elem.vert = &v_new;
         }
 
         /* As this function uses face-normals to check if a point is "within" a face,
@@ -836,7 +834,7 @@ bool BM_mesh_intersect_edges(
         BLI_assert((*pair_iter)[0].elem != (*pair_iter)[1].elem);
         v_key = (*pair_iter)[0].vert;
         v_val = (*pair_iter)[1].vert;
-        BLI_ghash_insert(r_targetmap, v_key, v_val);
+        BLI_ghash_insert(*r_targetmap, v_key, v_val);
       }
 
       /**
@@ -852,11 +850,11 @@ bool BM_mesh_intersect_edges(
         v_key = (*pair_iter)[0].vert;
         v_val = (*pair_iter)[1].vert;
         BMVert *v_target;
-        while ((v_target = static_cast<BMVert *>(BLI_ghash_lookup(r_targetmap, v_val)))) {
+        while ((v_target = static_cast<BMVert *>(BLI_ghash_lookup(*r_targetmap, v_val)))) {
           v_val = v_target;
         }
         if (v_val != (*pair_iter)[1].vert) {
-          BMVert **v_val_p = reinterpret_cast<BMVert **>(BLI_ghash_lookup_p(r_targetmap, v_key));
+          BMVert **v_val_p = reinterpret_cast<BMVert **>(BLI_ghash_lookup_p(*r_targetmap, v_key));
           *v_val_p = (*pair_iter)[1].vert = v_val;
         }
         if (split_faces) {
@@ -870,7 +868,7 @@ bool BM_mesh_intersect_edges(
         Vector<BMEdge *> edgenet;
 
         EDBMSplitElem *pair_flat = reinterpret_cast<EDBMSplitElem *>(&pair_array[0]);
-        BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+        BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
           if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
             /* Edge out of context or already tested. */
             continue;
@@ -961,7 +959,7 @@ bool BM_mesh_intersect_edges(
                 else {
                   vb = v_other_dest;
                 }
-                edgenet[0] = BM_edge_create(bm, va_dest, vb, e_net, BM_CREATE_NOP);
+                edgenet[0] = BM_edge_create(&bm, *va_dest, vb, e_net, BM_CREATE_NOP);
               }
               if ((edgenet.size() > 1) && (v_other_dest != v_other) &&
                   !BM_edge_exists(v_other_dest, v_other))
@@ -975,7 +973,7 @@ bool BM_mesh_intersect_edges(
                  */
                 e_net = edgenet.last();
                 edgenet.last() = BM_edge_create(
-                    bm, v_other_dest, BM_edge_other_vert(e_net, v_other), e_net, BM_CREATE_NOP);
+                    &bm, *v_other_dest, BM_edge_other_vert(e_net, v_other), e_net, BM_CREATE_NOP);
               }
               break;
             }
@@ -1016,7 +1014,7 @@ bool BM_mesh_intersect_edges(
 
           if (best_face) {
             Vector<BMFace *> face_arr;
-            BM_face_split_edgenet(bm, best_face, edgenet.data(), int(edgenet.size()), &face_arr);
+            BM_face_split_edgenet(&bm, best_face, edgenet.data(), int(edgenet.size()), &face_arr);
             /* Update the new faces normal.
              * Normal is necessary to obtain the best face for edgenet */
             for (BMFace *face : face_arr) {

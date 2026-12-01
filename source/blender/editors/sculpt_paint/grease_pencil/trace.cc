@@ -133,7 +133,7 @@ void TraceJob::ensure_output_object()
   this->layer = grease_pencil.get_active_layer();
   if (this->layer == nullptr) {
     Layer &new_layer = grease_pencil.add_layer(DATA_("Trace"));
-    grease_pencil.set_active_layer(&new_layer);
+    grease_pencil.set_active_layer(new_layer);
     this->layer = &new_layer;
   }
 }
@@ -156,11 +156,11 @@ static float4x4 pixel_to_object_transform(const Object &image_object,
   return to_normalized;
 }
 
-static int ensure_material(Main *bmain, Object *ob, const StringRefNull name)
+static int ensure_material(Main *bmain, Object &ob, const StringRefNull name)
 {
   int index = BKE_grease_pencil_object_material_index_get_by_name(ob, name.c_str());
   if (index == -1) {
-    Material &ma = *BKE_grease_pencil_object_material_new(bmain, ob, name.c_str(), &index);
+    Material &ma = BKE_grease_pencil_object_material_new(bmain, ob, name.c_str(), &index);
     copy_v4_v4(ma.gp_style->stroke_rgba, float4(0, 0, 0, 1));
     copy_v4_v4(ma.gp_style->fill_rgba, float4(0, 0, 0, 1));
   }
@@ -172,20 +172,21 @@ static bke::CurvesGeometry grease_pencil_trace_image(TraceJob &trace_job, const 
   /* Trace the image.
    * Note: Colors above threshold are interpreted as "background". This works well for images with
    * black-on-white drawings, but is quite arbitrary. */
-  potrace_bitmap_t *bm = image_trace::image_to_bitmap(ibuf, [&](const ColorGeometry4f &color) {
-    return math::average(float3(color.r, color.g, color.b)) * color.a <= trace_job.threshold;
-  });
+  const potrace_bitmap_t &bm = *image_trace::image_to_bitmap(
+      ibuf, [&](const ColorGeometry4f &color) {
+        return math::average(float3(color.r, color.g, color.b)) * color.a <= trace_job.threshold;
+      });
 
   image_trace::TraceParams params;
   params.size_threshold = 0;
   params.turn_policy = trace_job.turnpolicy;
-  image_trace::Trace *trace = image_trace::trace_bitmap(params, *bm);
-  image_trace::free_bitmap(bm);
+  image_trace::Trace &trace = *image_trace::trace_bitmap(params, bm);
+  image_trace::free_bitmap(&bm);
 
   /* Transform from bitmap index space to local image object space. */
   const float4x4 transform = pixel_to_object_transform(*trace_job.ob_active, ibuf);
-  bke::CurvesGeometry trace_curves = image_trace::trace_to_curves(*trace, transform);
-  image_trace::free_trace(trace);
+  bke::CurvesGeometry trace_curves = image_trace::trace_to_curves(trace, transform);
+  image_trace::free_trace(&trace);
 
   /* Assign different materials to foreground curves and hole curves. */
   bke::MutableAttributeAccessor attributes = trace_curves.attributes_for_write();
@@ -206,13 +207,13 @@ static bke::CurvesGeometry grease_pencil_trace_image(TraceJob &trace_job, const 
   return trace_curves;
 }
 
-static void trace_start_job(void *customdata, wmJobWorkerStatus *worker_status)
+static void trace_start_job(void *customdata, wmJobWorkerStatus &worker_status)
 {
   TraceJob &trace_job = *static_cast<TraceJob *>(customdata);
 
-  trace_job.stop = &worker_status->stop;
-  trace_job.do_update = &worker_status->do_update;
-  trace_job.progress = &worker_status->progress;
+  trace_job.stop = &worker_status.stop;
+  trace_job.do_update = &worker_status.do_update;
+  trace_job.progress = &worker_status.progress;
   trace_job.was_canceled = false;
   const int init_frame = std::max((trace_job.use_current_frame) ? trace_job.frame_target : 0, 0);
 
@@ -250,7 +251,7 @@ static void trace_start_job(void *customdata, wmJobWorkerStatus *worker_status)
 
       const int frame_number = init_frame + i;
       *(trace_job.progress) = float(frame_number) / float(iuser.frames);
-      worker_status->do_update = true;
+      worker_status.do_update = true;
 
       iuser.framenr = frame_number;
 
@@ -264,8 +265,8 @@ static void trace_start_job(void *customdata, wmJobWorkerStatus *worker_status)
   }
 
   trace_job.success = !trace_job.was_canceled;
-  worker_status->do_update = true;
-  worker_status->stop = false;
+  worker_status.do_update = true;
+  worker_status.stop = false;
 }
 
 static void trace_end_job(void *customdata)
@@ -286,10 +287,9 @@ static void trace_end_job(void *customdata)
   switch (trace_job.mode) {
     case TraceMode::Single: {
       BLI_assert(trace_job.traced_curves.size() == 1);
-      bke::greasepencil::Drawing *drawing = ensure_drawing_at_frame(trace_job.frame_target);
-      BLI_assert(drawing != nullptr);
-      drawing->strokes_for_write() = trace_job.traced_curves.first();
-      drawing->tag_topology_changed();
+      bke::greasepencil::Drawing &drawing = *ensure_drawing_at_frame(trace_job.frame_target);
+      drawing.strokes_for_write() = trace_job.traced_curves.first();
+      drawing.tag_topology_changed();
       break;
     }
     case TraceMode::Sequence: {
@@ -300,10 +300,9 @@ static void trace_end_job(void *customdata)
       BLI_assert(trace_job.traced_curves.size() == num_frames);
       for (const int i : IndexRange(num_frames)) {
         const int frame_number = init_frame + i;
-        bke::greasepencil::Drawing *drawing = ensure_drawing_at_frame(frame_number);
-        BLI_assert(drawing != nullptr);
-        drawing->strokes_for_write() = trace_job.traced_curves[i];
-        drawing->tag_topology_changed();
+        bke::greasepencil::Drawing &drawing = *ensure_drawing_at_frame(frame_number);
+        drawing.strokes_for_write() = trace_job.traced_curves[i];
+        drawing.tag_topology_changed();
       }
       break;
     }
@@ -328,7 +327,7 @@ static void trace_end_job(void *customdata)
 
 static void trace_free_job(void *customdata)
 {
-  TraceJob *tj = static_cast<TraceJob *>(customdata);
+  const TraceJob *tj = static_cast<TraceJob *>(customdata);
   MEM_delete(tj);
 }
 
@@ -337,13 +336,13 @@ static bool grease_pencil_trace_image_poll(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
   if ((ob == nullptr) || (ob->type != OB_EMPTY) || (ob->data == nullptr)) {
-    CTX_wm_operator_poll_msg_set(C, "No image empty selected");
+    CTX_wm_operator_poll_msg_set(*C, "No image empty selected");
     return false;
   }
 
-  Image *image = id_cast<Image *>(ob->data);
-  if (!ELEM(image->source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_MOVIE)) {
-    CTX_wm_operator_poll_msg_set(C, "No valid image format selected");
+  const Image &image = *id_cast<Image *>(ob->data);
+  if (!ELEM(image.source, IMA_SRC_FILE, IMA_SRC_SEQUENCE, IMA_SRC_MOVIE)) {
+    CTX_wm_operator_poll_msg_set(*C, "No valid image format selected");
     return false;
   }
 
@@ -352,72 +351,72 @@ static bool grease_pencil_trace_image_poll(bContext *C)
 
 static wmOperatorStatus grease_pencil_trace_image_exec(bContext *C, wmOperator *op)
 {
-  TraceJob *job = MEM_new<TraceJob>("TraceJob");
-  job->C = C;
-  job->owner = CTX_data_active_object(C);
-  job->wm = CTX_wm_manager(C);
-  job->bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  job->scene = scene;
-  job->v3d = CTX_wm_view3d(C);
-  job->base_active = CTX_data_active_base(C);
-  job->ob_active = job->base_active->object;
-  job->image = id_cast<Image *>(job->ob_active->data);
-  job->frame_target = scene->r.cfra;
-  job->use_current_frame = RNA_boolean_get(op->ptr, "use_current_frame");
+  TraceJob &job = *MEM_new<TraceJob>("TraceJob");
+  job.C = C;
+  job.owner = CTX_data_active_object(C);
+  job.wm = CTX_wm_manager(*C);
+  job.bmain = CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  job.scene = &scene;
+  job.v3d = CTX_wm_view3d(*C);
+  job.base_active = CTX_data_active_base(C);
+  job.ob_active = job.base_active->object;
+  job.image = id_cast<Image *>(job.ob_active->data);
+  job.frame_target = scene.r.cfra;
+  job.use_current_frame = RNA_boolean_get(op->ptr, "use_current_frame");
 
   /* Create a new grease pencil object or reuse selected. */
   const TargetObjectMode target = RNA_enum_get<TargetObjectMode>(op->ptr, "target");
-  job->ob_grease_pencil = (target == TargetObjectMode::Selected) ?
-                              BKE_view_layer_non_active_selected_object(
-                                  *job->bmain, scene, CTX_data_view_layer(C), job->v3d) :
-                              nullptr;
+  job.ob_grease_pencil = (target == TargetObjectMode::Selected) ?
+                             BKE_view_layer_non_active_selected_object(
+                                 *job.bmain, &scene, *CTX_data_view_layer(C), job.v3d) :
+                             nullptr;
 
-  if (job->ob_grease_pencil != nullptr) {
-    if (job->ob_grease_pencil->type != OB_GREASE_PENCIL) {
+  if (job.ob_grease_pencil != nullptr) {
+    if (job.ob_grease_pencil->type != OB_GREASE_PENCIL) {
       BKE_report(op->reports, RPT_WARNING, "Target object not a Grease Pencil, ignoring!");
-      job->ob_grease_pencil = nullptr;
+      job.ob_grease_pencil = nullptr;
     }
-    else if (BKE_object_obdata_is_libdata(job->ob_grease_pencil)) {
+    else if (BKE_object_obdata_is_libdata(job.ob_grease_pencil)) {
       BKE_report(op->reports, RPT_WARNING, "Target object library-data, ignoring!");
-      job->ob_grease_pencil = nullptr;
+      job.ob_grease_pencil = nullptr;
     }
   }
 
-  job->was_ob_created = false;
+  job.was_ob_created = false;
 
-  job->threshold = RNA_float_get(op->ptr, "threshold");
-  job->turnpolicy = RNA_enum_get<TurnPolicy>(op->ptr, "turnpolicy");
-  job->mode = RNA_enum_get<TraceMode>(op->ptr, "mode");
-  job->frame_number = RNA_int_get(op->ptr, "frame_number");
+  job.threshold = RNA_float_get(op->ptr, "threshold");
+  job.turnpolicy = RNA_enum_get<TurnPolicy>(op->ptr, "turnpolicy");
+  job.mode = RNA_enum_get<TraceMode>(op->ptr, "mode");
+  job.frame_number = RNA_int_get(op->ptr, "frame_number");
 
-  job->ensure_output_object();
+  job.ensure_output_object();
 
   /* Back to active base. */
-  ed::object::base_activate(job->C, job->base_active);
+  ed::object::base_activate(job.C, job.base_active);
 
   /* Create material on the main thread before starting the job. */
-  job->material_index = ensure_material(job->bmain, job->ob_grease_pencil, "Material");
+  job.material_index = ensure_material(job.bmain, *job.ob_grease_pencil, "Material");
 
-  if ((job->image->source == IMA_SRC_FILE) || (job->frame_number > 0)) {
+  if ((job.image->source == IMA_SRC_FILE) || (job.frame_number > 0)) {
     wmJobWorkerStatus worker_status = {};
-    trace_start_job(job, &worker_status);
-    trace_end_job(job);
-    trace_free_job(job);
+    trace_start_job(&job, worker_status);
+    trace_end_job(&job);
+    trace_free_job(&job);
   }
   else {
-    wmJob *wm_job = WM_jobs_get(job->wm,
-                                CTX_wm_window(C),
-                                job->scene,
+    wmJob &wm_job = WM_jobs_get(job.wm,
+                                CTX_wm_window(*C),
+                                job.scene,
                                 "Tracing image...",
                                 WM_JOB_PROGRESS,
                                 WM_JOB_TYPE_TRACE_IMAGE);
 
-    WM_jobs_customdata_set(wm_job, job, trace_free_job);
+    WM_jobs_customdata_set(wm_job, &job, trace_free_job);
     WM_jobs_timer(wm_job, 0.1, NC_GEOM | ND_DATA, NC_GEOM | ND_DATA);
     WM_jobs_callbacks(wm_job, trace_start_job, nullptr, nullptr, trace_end_job);
 
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(*C), wm_job);
   }
 
   return OPERATOR_FINISHED;
@@ -429,7 +428,7 @@ static wmOperatorStatus grease_pencil_trace_image_invoke(bContext *C,
 {
   /* Show popup dialog to allow editing. */
   /* FIXME: hard-coded dimensions here are just arbitrary. */
-  return WM_operator_props_dialog_popup(C, op, 250);
+  return WM_operator_props_dialog_popup(*C, op, 250);
 }
 
 static void GREASE_PENCIL_OT_trace_image(wmOperatorType *ot)

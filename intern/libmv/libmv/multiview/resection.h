@@ -36,7 +36,7 @@ namespace resection {
 template <typename T>
 void Resection(const Matrix<T, 2, Dynamic>& x,
                const Matrix<T, 4, Dynamic>& X,
-               Matrix<T, 3, 4>* P) {
+               Matrix<T, 3, 4>& P) {
   int N = x.cols();
   assert(X.cols() == N);
 
@@ -52,7 +52,7 @@ void Resection(const Matrix<T, 2, Dynamic>& x,
     design.template block<1, 4>(2 * i + 1, 8) = -xi * X.col(i).transpose();
   }
   Matrix<T, 12, 1> p;
-  Nullspace(&design, &p);
+  Nullspace(design, p);
   reshape(p, 3, 4, P);
 }
 

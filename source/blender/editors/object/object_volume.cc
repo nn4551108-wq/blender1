@@ -38,7 +38,7 @@ namespace blender::ed::object {
 
 /* Volume Add */
 
-static Object *object_volume_add(bContext *C, wmOperator *op, const char *name)
+static Object *object_volume_add(const bContext *C, wmOperator &op, const char *name)
 {
   ushort local_view_bits;
   float loc[3], rot[3];
@@ -50,7 +50,7 @@ static Object *object_volume_add(bContext *C, wmOperator *op, const char *name)
 
 static wmOperatorStatus object_volume_add_exec(bContext *C, wmOperator *op)
 {
-  return (object_volume_add(C, op, nullptr) != nullptr) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
+  return (object_volume_add(C, *op, nullptr) != nullptr) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
 void OBJECT_OT_volume_add(wmOperatorType *ot)
@@ -67,7 +67,7 @@ void OBJECT_OT_volume_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  add_generic_props(ot, false);
+  add_generic_props(*ot, false);
 }
 
 /* Volume Import */
@@ -79,16 +79,16 @@ static wmOperatorStatus volume_import_exec(bContext *C, wmOperator *op)
 
   const char *blendfile_path = BKE_main_blendfile_path(bmain);
   ListBaseT<ImageFrameRange> ranges = ED_image_filesel_detect_sequences(
-      blendfile_path, blendfile_path, op, false);
+      blendfile_path, blendfile_path, *op, false);
   for (ImageFrameRange &range : ranges) {
     char filename[FILE_MAX];
     BLI_path_split_file_part(range.filepath, filename);
     BLI_path_extension_strip(filename);
 
-    Object *object = object_volume_add(C, op, filename);
-    Volume *volume = id_cast<Volume *>(object->data);
+    Object &object = *object_volume_add(C, *op, filename);
+    Volume &volume = *id_cast<Volume *>(object.data);
 
-    STRNCPY(volume->filepath, range.filepath);
+    STRNCPY(volume.filepath, range.filepath);
 
     if (!BKE_volume_load(volume, bmain)) {
       BKE_reportf(op->reports,
@@ -96,8 +96,8 @@ static wmOperatorStatus volume_import_exec(bContext *C, wmOperator *op)
                   "Volume \"%s\" failed to load: %s",
                   filename,
                   BKE_volume_grids_error_msg(volume));
-      BKE_id_delete(bmain, &object->id);
-      BKE_id_delete(bmain, &volume->id);
+      BKE_id_delete(bmain, &object.id);
+      BKE_id_delete(bmain, &volume.id);
       continue;
     }
     if (BKE_volume_is_points_only(volume)) {
@@ -105,23 +105,23 @@ static wmOperatorStatus volume_import_exec(bContext *C, wmOperator *op)
                   RPT_WARNING,
                   "Volume \"%s\" contains points, only voxel grids are supported",
                   filename);
-      BKE_id_delete(bmain, &object->id);
-      BKE_id_delete(bmain, &volume->id);
+      BKE_id_delete(bmain, &object.id);
+      BKE_id_delete(bmain, &volume.id);
       continue;
     }
 
     /* Set sequence parameters after trying to load the first frame, for file validation we want
      * to use a consistent frame rather than whatever corresponds to the current scene frame. */
-    volume->is_sequence = (range.length > 1);
-    volume->frame_duration = (volume->is_sequence) ? range.length : 0;
-    volume->frame_start = 1;
-    volume->frame_offset = (volume->is_sequence) ? range.offset - 1 : 0;
+    volume.is_sequence = (range.length > 1);
+    volume.frame_duration = (volume.is_sequence) ? range.length : 0;
+    volume.frame_start = 1;
+    volume.frame_offset = (volume.is_sequence) ? range.offset - 1 : 0;
 
     if (BKE_volume_is_y_up(volume)) {
-      object->rot[0] += M_PI_2;
+      object.rot[0] += M_PI_2;
     }
 
-    BKE_volume_unload(volume);
+    BKE_volume_unload(&volume);
 
     imported = true;
 
@@ -161,7 +161,7 @@ void OBJECT_OT_volume_import(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_VOLUME,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -177,7 +177,7 @@ void OBJECT_OT_volume_import(wmOperatorType *ot)
       "Detect Sequences",
       "Automatically detect animated sequences in selected volume files (based on file names)");
 
-  add_generic_props(ot, false);
+  add_generic_props(*ot, false);
 }
 
 }  // namespace blender::ed::object

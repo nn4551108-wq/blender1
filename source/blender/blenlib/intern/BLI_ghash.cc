@@ -103,24 +103,24 @@ struct GHash {
 /** \name Internal Utility API
  * \{ */
 
-BLI_INLINE void ghash_entry_copy(GHash *gh_dst,
-                                 Entry *dst,
-                                 const GHash *gh_src,
+BLI_INLINE void ghash_entry_copy(const GHash &gh_dst,
+                                 Entry &dst,
+                                 const GHash &gh_src,
                                  const Entry *src,
                                  GHashKeyCopyFP keycopyfp,
                                  GHashValCopyFP valcopyfp)
 {
-  dst->key = (keycopyfp) ? keycopyfp(src->key) : src->key;
+  dst.key = (keycopyfp) ? keycopyfp(src->key) : src->key;
 
-  if ((gh_dst->flag & GHASH_FLAG_IS_GSET) == 0) {
-    if ((gh_src->flag & GHASH_FLAG_IS_GSET) == 0) {
-      (reinterpret_cast<GHashEntry *>(dst))->val =
+  if ((gh_dst.flag & GHASH_FLAG_IS_GSET) == 0) {
+    if ((gh_src.flag & GHASH_FLAG_IS_GSET) == 0) {
+      (reinterpret_cast<GHashEntry *>(&dst))->val =
           (valcopyfp) ?
               valcopyfp((reinterpret_cast<GHashEntry *>(const_cast<Entry *>(src)))->val) :
               (reinterpret_cast<GHashEntry *>(const_cast<Entry *>(src)))->val;
     }
     else {
-      (reinterpret_cast<GHashEntry *>(dst))->val = nullptr;
+      (reinterpret_cast<GHashEntry *>(&dst))->val = nullptr;
     }
   }
 }
@@ -128,49 +128,49 @@ BLI_INLINE void ghash_entry_copy(GHash *gh_dst,
 /**
  * Get the full hash for a key.
  */
-BLI_INLINE uint ghash_keyhash(const GHash *gh, const void *key)
+BLI_INLINE uint ghash_keyhash(const GHash &gh, const void *key)
 {
-  return gh->hashfp(key);
+  return gh.hashfp(key);
 }
 
 /**
  * Get the full hash for an entry.
  */
-BLI_INLINE uint ghash_entryhash(const GHash *gh, const Entry *e)
+BLI_INLINE uint ghash_entryhash(const GHash &gh, const Entry &e)
 {
-  return gh->hashfp(e->key);
+  return gh.hashfp(e.key);
 }
 
 /**
  * Get the bucket-index for an already-computed full hash.
  */
-BLI_INLINE uint ghash_bucket_index(const GHash *gh, const uint hash)
+BLI_INLINE uint ghash_bucket_index(const GHash &gh, const uint hash)
 {
 #ifdef GHASH_USE_MODULO_BUCKETS
-  return hash % gh->nbuckets;
+  return hash % gh.nbuckets;
 #else
-  return hash & gh->bucket_mask;
+  return hash & gh.bucket_mask;
 #endif
 }
 
 /**
  * Find the index of next used bucket, starting from \a curr_bucket (\a gh is assumed non-empty).
  */
-BLI_INLINE uint ghash_find_next_bucket_index(const GHash *gh, uint curr_bucket)
+BLI_INLINE uint ghash_find_next_bucket_index(const GHash &gh, uint curr_bucket)
 {
-  if (curr_bucket >= gh->nbuckets) {
+  if (curr_bucket >= gh.nbuckets) {
     curr_bucket = 0;
   }
-  if (gh->buckets[curr_bucket]) {
+  if (gh.buckets[curr_bucket]) {
     return curr_bucket;
   }
-  for (; curr_bucket < gh->nbuckets; curr_bucket++) {
-    if (gh->buckets[curr_bucket]) {
+  for (; curr_bucket < gh.nbuckets; curr_bucket++) {
+    if (gh.buckets[curr_bucket]) {
       return curr_bucket;
     }
   }
-  for (curr_bucket = 0; curr_bucket < gh->nbuckets; curr_bucket++) {
-    if (gh->buckets[curr_bucket]) {
+  for (curr_bucket = 0; curr_bucket < gh.nbuckets; curr_bucket++) {
+    if (gh.buckets[curr_bucket]) {
       return curr_bucket;
     }
   }
@@ -181,29 +181,29 @@ BLI_INLINE uint ghash_find_next_bucket_index(const GHash *gh, uint curr_bucket)
 /**
  * Expand buckets to the next size up or down.
  */
-static void ghash_buckets_resize(GHash *gh, const uint nbuckets)
+static void ghash_buckets_resize(GHash &gh, const uint nbuckets)
 {
-  Entry **buckets_old = gh->buckets;
+  Entry **buckets_old = gh.buckets;
   Entry **buckets_new;
-  const uint nbuckets_old = gh->nbuckets;
+  const uint nbuckets_old = gh.nbuckets;
   uint i;
 
-  BLI_assert((gh->nbuckets != nbuckets) || !gh->buckets);
+  BLI_assert((gh.nbuckets != nbuckets) || !gh.buckets);
   //  printf("%s: %d -> %d\n", __func__, nbuckets_old, nbuckets);
 
-  gh->nbuckets = nbuckets;
+  gh.nbuckets = nbuckets;
 #ifdef GHASH_USE_MODULO_BUCKETS
 #else
-  gh->bucket_mask = nbuckets - 1;
+  gh.bucket_mask = nbuckets - 1;
 #endif
 
-  buckets_new = MEM_new_array_zeroed<Entry *>(gh->nbuckets, __func__);
+  buckets_new = MEM_new_array_zeroed<Entry *>(gh.nbuckets, __func__);
 
   if (buckets_old) {
     if (nbuckets > nbuckets_old) {
       for (i = 0; i < nbuckets_old; i++) {
         for (Entry *e = buckets_old[i], *e_next; e; e = e_next) {
-          const uint hash = ghash_entryhash(gh, e);
+          const uint hash = ghash_entryhash(gh, *e);
           const uint bucket_index = ghash_bucket_index(gh, hash);
           e_next = e->next;
           e->next = buckets_new[bucket_index];
@@ -215,7 +215,7 @@ static void ghash_buckets_resize(GHash *gh, const uint nbuckets)
       for (i = 0; i < nbuckets_old; i++) {
 #ifdef GHASH_USE_MODULO_BUCKETS
         for (Entry *e = buckets_old[i], *e_next; e; e = e_next) {
-          const uint hash = ghash_entryhash(gh, e);
+          const uint hash = ghash_entryhash(gh, *e);
           const uint bucket_index = ghash_bucket_index(gh, hash);
           e_next = e->next;
           e->next = buckets_new[bucket_index];
@@ -226,7 +226,7 @@ static void ghash_buckets_resize(GHash *gh, const uint nbuckets)
          * all items in old bucket 'i' will go in same new bucket (i & new_mask)! */
         const uint bucket_index = ghash_bucket_index(gh, i);
         BLI_assert(!buckets_old[i] ||
-                   (bucket_index == ghash_bucket_index(gh, ghash_entryhash(gh, buckets_old[i]))));
+                   (bucket_index == ghash_bucket_index(gh, ghash_entryhash(gh, *buckets_old[i]))));
         Entry *e;
         for (e = buckets_old[i]; e && e->next; e = e->next) {
           /* pass */
@@ -240,7 +240,7 @@ static void ghash_buckets_resize(GHash *gh, const uint nbuckets)
     }
   }
 
-  gh->buckets = buckets_new;
+  gh.buckets = buckets_new;
   if (buckets_old) {
     MEM_delete(buckets_old);
   }
@@ -250,113 +250,113 @@ static void ghash_buckets_resize(GHash *gh, const uint nbuckets)
  * Check if the number of items in the GHash is large enough to require more buckets,
  * or small enough to require less buckets, and resize \a gh accordingly.
  */
-static void ghash_buckets_expand(GHash *gh, const uint nentries, const bool user_defined)
+static void ghash_buckets_expand(GHash &gh, const uint nentries, const bool user_defined)
 {
   uint new_nbuckets;
 
-  if (gh->buckets && (nentries < gh->limit_grow)) [[likely]] {
+  if (gh.buckets && (nentries < gh.limit_grow)) [[likely]] {
     return;
   }
 
-  new_nbuckets = gh->nbuckets;
+  new_nbuckets = gh.nbuckets;
 
 #ifdef GHASH_USE_MODULO_BUCKETS
-  while ((nentries > gh->limit_grow) && (gh->cursize < GHASH_MAX_SIZE - 1)) {
-    new_nbuckets = hashsizes[++gh->cursize];
-    gh->limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
+  while ((nentries > gh.limit_grow) && (gh.cursize < GHASH_MAX_SIZE - 1)) {
+    new_nbuckets = hashsizes[++gh.cursize];
+    gh.limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
   }
 #else
-  while ((nentries > gh->limit_grow) && (gh->bucket_bit < GHASH_BUCKET_BIT_MAX)) {
-    new_nbuckets = 1u << ++gh->bucket_bit;
-    gh->limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
+  while ((nentries > gh.limit_grow) && (gh.bucket_bit < GHASH_BUCKET_BIT_MAX)) {
+    new_nbuckets = 1u << ++gh.bucket_bit;
+    gh.limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
   }
 #endif
 
   if (user_defined) {
 #ifdef GHASH_USE_MODULO_BUCKETS
-    gh->size_min = gh->cursize;
+    gh.size_min = gh.cursize;
 #else
-    gh->bucket_bit_min = gh->bucket_bit;
+    gh.bucket_bit_min = gh.bucket_bit;
 #endif
   }
 
-  if ((new_nbuckets == gh->nbuckets) && gh->buckets) {
+  if ((new_nbuckets == gh.nbuckets) && gh.buckets) {
     return;
   }
 
-  gh->limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
-  gh->limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
+  gh.limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
+  gh.limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
   ghash_buckets_resize(gh, new_nbuckets);
 }
 
-static void ghash_buckets_contract(GHash *gh,
+static void ghash_buckets_contract(GHash &gh,
                                    const uint nentries,
                                    const bool user_defined,
                                    const bool force_shrink)
 {
   uint new_nbuckets;
 
-  if (!(force_shrink || (gh->flag & GHASH_FLAG_ALLOW_SHRINK))) {
+  if (!(force_shrink || (gh.flag & GHASH_FLAG_ALLOW_SHRINK))) {
     return;
   }
 
-  if (gh->buckets && (nentries > gh->limit_shrink)) [[likely]] {
+  if (gh.buckets && (nentries > gh.limit_shrink)) [[likely]] {
     return;
   }
 
-  new_nbuckets = gh->nbuckets;
+  new_nbuckets = gh.nbuckets;
 
 #ifdef GHASH_USE_MODULO_BUCKETS
-  while ((nentries < gh->limit_shrink) && (gh->cursize > gh->size_min)) {
-    new_nbuckets = hashsizes[--gh->cursize];
-    gh->limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
+  while ((nentries < gh.limit_shrink) && (gh.cursize > gh.size_min)) {
+    new_nbuckets = hashsizes[--gh.cursize];
+    gh.limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
   }
 #else
-  while ((nentries < gh->limit_shrink) && (gh->bucket_bit > gh->bucket_bit_min)) {
-    new_nbuckets = 1u << --gh->bucket_bit;
-    gh->limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
+  while ((nentries < gh.limit_shrink) && (gh.bucket_bit > gh.bucket_bit_min)) {
+    new_nbuckets = 1u << --gh.bucket_bit;
+    gh.limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
   }
 #endif
 
   if (user_defined) {
 #ifdef GHASH_USE_MODULO_BUCKETS
-    gh->size_min = gh->cursize;
+    gh.size_min = gh.cursize;
 #else
-    gh->bucket_bit_min = gh->bucket_bit;
+    gh.bucket_bit_min = gh.bucket_bit;
 #endif
   }
 
-  if ((new_nbuckets == gh->nbuckets) && gh->buckets) {
+  if ((new_nbuckets == gh.nbuckets) && gh.buckets) {
     return;
   }
 
-  gh->limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
-  gh->limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
+  gh.limit_grow = GHASH_LIMIT_GROW(new_nbuckets);
+  gh.limit_shrink = GHASH_LIMIT_SHRINK(new_nbuckets);
   ghash_buckets_resize(gh, new_nbuckets);
 }
 
 /**
  * Clear and reset \a gh buckets, reserve again buckets for given number of entries.
  */
-BLI_INLINE void ghash_buckets_reset(GHash *gh, const uint nentries)
+BLI_INLINE void ghash_buckets_reset(GHash &gh, const uint nentries)
 {
-  MEM_SAFE_DELETE(gh->buckets);
+  MEM_SAFE_DELETE(gh.buckets);
 
 #ifdef GHASH_USE_MODULO_BUCKETS
-  gh->cursize = 0;
-  gh->size_min = 0;
-  gh->nbuckets = hashsizes[gh->cursize];
+  gh.cursize = 0;
+  gh.size_min = 0;
+  gh.nbuckets = hashsizes[gh.cursize];
 #else
-  gh->bucket_bit = GHASH_BUCKET_BIT_MIN;
-  gh->bucket_bit_min = GHASH_BUCKET_BIT_MIN;
-  gh->nbuckets = 1u << gh->bucket_bit;
-  gh->bucket_mask = gh->nbuckets - 1;
+  gh.bucket_bit = GHASH_BUCKET_BIT_MIN;
+  gh.bucket_bit_min = GHASH_BUCKET_BIT_MIN;
+  gh.nbuckets = 1u << gh.bucket_bit;
+  gh.bucket_mask = gh.nbuckets - 1;
 #endif
 
-  gh->limit_grow = GHASH_LIMIT_GROW(gh->nbuckets);
-  gh->limit_shrink = GHASH_LIMIT_SHRINK(gh->nbuckets);
+  gh.limit_grow = GHASH_LIMIT_GROW(gh.nbuckets);
+  gh.limit_shrink = GHASH_LIMIT_SHRINK(gh.nbuckets);
 
-  gh->nentries = 0;
+  gh.nentries = 0;
 
   ghash_buckets_expand(gh, nentries, (nentries != 0));
 }
@@ -366,13 +366,13 @@ BLI_INLINE void ghash_buckets_reset(GHash *gh, const uint nentries)
  * Takes hash and bucket_index arguments to avoid calling #ghash_keyhash and #ghash_bucket_index
  * multiple times.
  */
-BLI_INLINE Entry *ghash_lookup_entry_ex(const GHash *gh, const void *key, const uint bucket_index)
+BLI_INLINE Entry *ghash_lookup_entry_ex(const GHash &gh, const void *key, const uint bucket_index)
 {
   Entry *e;
   /* If we do not store GHash, not worth computing it for each entry here!
    * Typically, comparison function will be quicker, and since it's needed in the end anyway... */
-  for (e = gh->buckets[bucket_index]; e; e = e->next) {
-    if (gh->cmpfp(key, e->key) == false) [[unlikely]] {
+  for (e = gh.buckets[bucket_index]; e; e = e->next) {
+    if (gh.cmpfp(key, e->key) == false) [[unlikely]] {
       return e;
     }
   }
@@ -386,15 +386,15 @@ BLI_INLINE Entry *ghash_lookup_entry_ex(const GHash *gh, const void *key, const 
  * multiple times.
  * Useful when modifying buckets somehow (like removing an entry...).
  */
-BLI_INLINE Entry *ghash_lookup_entry_prev_ex(GHash *gh,
+BLI_INLINE Entry *ghash_lookup_entry_prev_ex(GHash &gh,
                                              const void *key,
                                              Entry **r_e_prev,
                                              const uint bucket_index)
 {
   /* If we do not store GHash, not worth computing it for each entry here!
    * Typically, comparison function will be quicker, and since it's needed in the end anyway... */
-  for (Entry *e_prev = nullptr, *e = gh->buckets[bucket_index]; e; e_prev = e, e = e->next) {
-    if (gh->cmpfp(key, e->key) == false) [[unlikely]] {
+  for (Entry *e_prev = nullptr, *e = gh.buckets[bucket_index]; e; e_prev = e, e = e->next) {
+    if (gh.cmpfp(key, e->key) == false) [[unlikely]] {
       *r_e_prev = e_prev;
       return e;
     }
@@ -407,29 +407,29 @@ BLI_INLINE Entry *ghash_lookup_entry_prev_ex(GHash *gh,
 /**
  * Internal lookup function. Only wraps #ghash_lookup_entry_ex
  */
-BLI_INLINE Entry *ghash_lookup_entry(const GHash *gh, const void *key)
+BLI_INLINE Entry *ghash_lookup_entry(const GHash &gh, const void *key)
 {
   const uint hash = ghash_keyhash(gh, key);
   const uint bucket_index = ghash_bucket_index(gh, hash);
   return ghash_lookup_entry_ex(gh, key, bucket_index);
 }
 
-static GHash *ghash_new(GHashHashFP hashfp,
+static GHash &ghash_new(GHashHashFP hashfp,
                         GHashCmpFP cmpfp,
                         const char *info,
                         const uint nentries_reserve,
                         const uint flag)
 {
-  GHash *gh = MEM_new_zeroed<GHash>(info);
+  GHash &gh = *MEM_new_zeroed<GHash>(info);
 
-  gh->hashfp = hashfp;
-  gh->cmpfp = cmpfp;
+  gh.hashfp = hashfp;
+  gh.cmpfp = cmpfp;
 
-  gh->buckets = nullptr;
-  gh->flag = flag;
+  gh.buckets = nullptr;
+  gh.flag = flag;
 
   ghash_buckets_reset(gh, nentries_reserve);
-  gh->entrypool = BLI_mempool_create(
+  gh.entrypool = BLI_mempool_create(
       GHASH_ENTRY_SIZE(flag & GHASH_FLAG_IS_GSET), 64, 64, BLI_MEMPOOL_NOP);
 
   return gh;
@@ -440,56 +440,56 @@ static GHash *ghash_new(GHashHashFP hashfp,
  * Takes hash and bucket_index arguments to avoid calling #ghash_keyhash and #ghash_bucket_index
  * multiple times.
  */
-BLI_INLINE void ghash_insert_ex(GHash *gh, void *key, void *val, const uint bucket_index)
+BLI_INLINE void ghash_insert_ex(GHash &gh, void *key, void *val, const uint bucket_index)
 {
-  GHashEntry *e = BLI_mempool_alloc<GHashEntry>(gh->entrypool);
+  GHashEntry &e = *BLI_mempool_alloc<GHashEntry>(gh.entrypool);
 
-  BLI_assert((gh->flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert((gh.flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
 
-  e->e.next = gh->buckets[bucket_index];
-  e->e.key = key;
-  e->val = val;
-  gh->buckets[bucket_index] = reinterpret_cast<Entry *>(e);
+  e.e.next = gh.buckets[bucket_index];
+  e.e.key = key;
+  e.val = val;
+  gh.buckets[bucket_index] = reinterpret_cast<Entry *>(&e);
 
-  ghash_buckets_expand(gh, ++gh->nentries, false);
+  ghash_buckets_expand(gh, ++gh.nentries, false);
 }
 
 /**
  * Insert function that takes a pre-allocated entry.
  */
-BLI_INLINE void ghash_insert_ex_keyonly_entry(GHash *gh,
+BLI_INLINE void ghash_insert_ex_keyonly_entry(GHash &gh,
                                               void *key,
                                               const uint bucket_index,
-                                              Entry *e)
+                                              Entry &e)
 {
-  BLI_assert((gh->flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
+  BLI_assert((gh.flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
 
-  e->next = gh->buckets[bucket_index];
-  e->key = key;
-  gh->buckets[bucket_index] = e;
+  e.next = gh.buckets[bucket_index];
+  e.key = key;
+  gh.buckets[bucket_index] = &e;
 
-  ghash_buckets_expand(gh, ++gh->nentries, false);
+  ghash_buckets_expand(gh, ++gh.nentries, false);
 }
 
 /**
  * Insert function that doesn't set the value (use for GSet)
  */
-BLI_INLINE void ghash_insert_ex_keyonly(GHash *gh, void *key, const uint bucket_index)
+BLI_INLINE void ghash_insert_ex_keyonly(GHash &gh, void *key, const uint bucket_index)
 {
-  Entry *e = BLI_mempool_alloc<Entry>(gh->entrypool);
+  Entry &e = *BLI_mempool_alloc<Entry>(gh.entrypool);
 
-  BLI_assert((gh->flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
-  BLI_assert((gh->flag & GHASH_FLAG_IS_GSET) != 0);
+  BLI_assert((gh.flag & GHASH_FLAG_ALLOW_DUPES) || (BLI_ghash_haskey(gh, key) == 0));
+  BLI_assert((gh.flag & GHASH_FLAG_IS_GSET) != 0);
 
-  e->next = gh->buckets[bucket_index];
-  e->key = key;
-  gh->buckets[bucket_index] = e;
+  e.next = gh.buckets[bucket_index];
+  e.key = key;
+  gh.buckets[bucket_index] = &e;
 
-  ghash_buckets_expand(gh, ++gh->nentries, false);
+  ghash_buckets_expand(gh, ++gh.nentries, false);
 }
 
-BLI_INLINE void ghash_insert(GHash *gh, void *key, void *val)
+BLI_INLINE void ghash_insert(GHash &gh, void *key, void *val)
 {
   const uint hash = ghash_keyhash(gh, key);
   const uint bucket_index = ghash_bucket_index(gh, hash);
@@ -497,7 +497,7 @@ BLI_INLINE void ghash_insert(GHash *gh, void *key, void *val)
   ghash_insert_ex(gh, key, val, bucket_index);
 }
 
-BLI_INLINE bool ghash_insert_safe(GHash *gh,
+BLI_INLINE bool ghash_insert_safe(GHash &gh,
                                   void *key,
                                   void *val,
                                   const bool override,
@@ -508,7 +508,7 @@ BLI_INLINE bool ghash_insert_safe(GHash *gh,
   const uint bucket_index = ghash_bucket_index(gh, hash);
   GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_lookup_entry_ex(gh, key, bucket_index));
 
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
 
   if (e) {
     if (override) {
@@ -527,7 +527,7 @@ BLI_INLINE bool ghash_insert_safe(GHash *gh,
   return true;
 }
 
-BLI_INLINE bool ghash_insert_safe_keyonly(GHash *gh,
+BLI_INLINE bool ghash_insert_safe_keyonly(GHash &gh,
                                           void *key,
                                           const bool override,
                                           GHashKeyFreeFP keyfreefp)
@@ -536,7 +536,7 @@ BLI_INLINE bool ghash_insert_safe_keyonly(GHash *gh,
   const uint bucket_index = ghash_bucket_index(gh, hash);
   Entry *e = ghash_lookup_entry_ex(gh, key, bucket_index);
 
-  BLI_assert((gh->flag & GHASH_FLAG_IS_GSET) != 0);
+  BLI_assert((gh.flag & GHASH_FLAG_IS_GSET) != 0);
 
   if (e) {
     if (override) {
@@ -554,7 +554,7 @@ BLI_INLINE bool ghash_insert_safe_keyonly(GHash *gh,
 /**
  * Remove the entry and return it, caller must free from gh->entrypool.
  */
-static Entry *ghash_remove_ex(GHash *gh,
+static Entry *ghash_remove_ex(GHash &gh,
                               const void *key,
                               GHashKeyFreeFP keyfreefp,
                               GHashValFreeFP valfreefp,
@@ -563,7 +563,7 @@ static Entry *ghash_remove_ex(GHash *gh,
   Entry *e_prev;
   Entry *e = ghash_lookup_entry_prev_ex(gh, key, &e_prev, bucket_index);
 
-  BLI_assert(!valfreefp || !(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!valfreefp || !(gh.flag & GHASH_FLAG_IS_GSET));
 
   if (e) {
     if (keyfreefp) {
@@ -577,10 +577,10 @@ static Entry *ghash_remove_ex(GHash *gh,
       e_prev->next = e->next;
     }
     else {
-      gh->buckets[bucket_index] = e->next;
+      gh.buckets[bucket_index] = e->next;
     }
 
-    ghash_buckets_contract(gh, --gh->nentries, false, false);
+    ghash_buckets_contract(gh, --gh.nentries, false, false);
   }
 
   return e;
@@ -589,10 +589,10 @@ static Entry *ghash_remove_ex(GHash *gh,
 /**
  * Remove a random entry and return it (or nullptr if empty), caller must free from gh->entrypool.
  */
-static Entry *ghash_pop(GHash *gh, GHashIterState *state)
+static Entry *ghash_pop(GHash &gh, GHashIterState &state)
 {
-  uint curr_bucket = state->curr_bucket;
-  if (gh->nentries == 0) {
+  uint curr_bucket = state.curr_bucket;
+  if (gh.nentries == 0) {
     return nullptr;
   }
 
@@ -601,29 +601,29 @@ static Entry *ghash_pop(GHash *gh, GHashIterState *state)
    * in case we are popping from a large ghash with few items in it... */
   curr_bucket = ghash_find_next_bucket_index(gh, curr_bucket);
 
-  Entry *e = gh->buckets[curr_bucket];
+  Entry *e = gh.buckets[curr_bucket];
   BLI_assert(e);
 
   ghash_remove_ex(gh, e->key, nullptr, nullptr, curr_bucket);
 
-  state->curr_bucket = curr_bucket;
+  state.curr_bucket = curr_bucket;
   return e;
 }
 
 /**
  * Run free callbacks for freeing entries.
  */
-static void ghash_free_cb(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
+static void ghash_free_cb(GHash &gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
 {
   uint i;
 
   BLI_assert(keyfreefp || valfreefp);
-  BLI_assert(!valfreefp || !(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!valfreefp || !(gh.flag & GHASH_FLAG_IS_GSET));
 
-  for (i = 0; i < gh->nbuckets; i++) {
+  for (i = 0; i < gh.nbuckets; i++) {
     Entry *e;
 
-    for (e = gh->buckets[i]; e; e = e->next) {
+    for (e = gh.buckets[i]; e; e = e->next) {
       if (keyfreefp) {
         keyfreefp(e->key);
       }
@@ -637,26 +637,26 @@ static void ghash_free_cb(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP va
 /**
  * Copy the GHash.
  */
-static GHash *ghash_copy(const GHash *gh, GHashKeyCopyFP keycopyfp, GHashValCopyFP valcopyfp)
+static GHash &ghash_copy(const GHash &gh, GHashKeyCopyFP keycopyfp, GHashValCopyFP valcopyfp)
 {
   GHash *gh_new;
   uint i;
   /* This allows us to be sure to get the same number of buckets in gh_new as in ghash. */
-  const uint reserve_nentries_new = std::max(GHASH_LIMIT_GROW(gh->nbuckets) - 1, gh->nentries);
+  const uint reserve_nentries_new = std::max(GHASH_LIMIT_GROW(gh.nbuckets) - 1, gh.nentries);
 
-  BLI_assert(!valcopyfp || !(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!valcopyfp || !(gh.flag & GHASH_FLAG_IS_GSET));
 
-  gh_new = ghash_new(gh->hashfp, gh->cmpfp, __func__, 0, gh->flag);
-  ghash_buckets_expand(gh_new, reserve_nentries_new, false);
+  gh_new = &ghash_new(gh.hashfp, gh.cmpfp, __func__, 0, gh.flag);
+  ghash_buckets_expand(*gh_new, reserve_nentries_new, false);
 
-  BLI_assert(gh_new->nbuckets == gh->nbuckets);
+  BLI_assert(gh_new->nbuckets == gh.nbuckets);
 
-  for (i = 0; i < gh->nbuckets; i++) {
-    Entry *e;
+  for (i = 0; i < gh.nbuckets; i++) {
+    const Entry *e;
 
-    for (e = gh->buckets[i]; e; e = e->next) {
-      Entry *e_new = BLI_mempool_alloc<Entry>(gh_new->entrypool);
-      ghash_entry_copy(gh_new, e_new, gh, e, keycopyfp, valcopyfp);
+    for (e = gh.buckets[i]; e; e = e->next) {
+      Entry &e_new = *BLI_mempool_alloc<Entry>(gh_new->entrypool);
+      ghash_entry_copy(*gh_new, e_new, gh, e, keycopyfp, valcopyfp);
 
       /* Warning!
        * This means entries in buckets in new copy will be in reversed order!
@@ -664,13 +664,13 @@ static GHash *ghash_copy(const GHash *gh, GHashKeyCopyFP keycopyfp, GHashValCopy
 
       /* NOTE: We can use 'i' here, since we are sure that
        * 'gh' and 'gh_new' have the same number of buckets! */
-      e_new->next = gh_new->buckets[i];
-      gh_new->buckets[i] = e_new;
+      e_new.next = gh_new->buckets[i];
+      gh_new->buckets[i] = &e_new;
     }
   }
-  gh_new->nentries = gh->nentries;
+  gh_new->nentries = gh.nentries;
 
-  return gh_new;
+  return *gh_new;
 }
 
 /** \} */
@@ -679,7 +679,7 @@ static GHash *ghash_copy(const GHash *gh, GHashKeyCopyFP keycopyfp, GHashValCopy
 /** \name GHash Public API
  * \{ */
 
-GHash *BLI_ghash_new_ex(GHashHashFP hashfp,
+GHash &BLI_ghash_new_ex(GHashHashFP hashfp,
                         GHashCmpFP cmpfp,
                         const char *info,
                         const uint nentries_reserve)
@@ -687,39 +687,39 @@ GHash *BLI_ghash_new_ex(GHashHashFP hashfp,
   return ghash_new(hashfp, cmpfp, info, nentries_reserve, 0);
 }
 
-GHash *BLI_ghash_new(GHashHashFP hashfp, GHashCmpFP cmpfp, const char *info)
+GHash &BLI_ghash_new(GHashHashFP hashfp, GHashCmpFP cmpfp, const char *info)
 {
   return BLI_ghash_new_ex(hashfp, cmpfp, info, 0);
 }
 
-GHash *BLI_ghash_copy(const GHash *gh, GHashKeyCopyFP keycopyfp, GHashValCopyFP valcopyfp)
+GHash &BLI_ghash_copy(const GHash &gh, GHashKeyCopyFP keycopyfp, GHashValCopyFP valcopyfp)
 {
   return ghash_copy(gh, keycopyfp, valcopyfp);
 }
 
-void BLI_ghash_reserve(GHash *gh, const uint nentries_reserve)
+void BLI_ghash_reserve(GHash &gh, const uint nentries_reserve)
 {
   ghash_buckets_expand(gh, nentries_reserve, true);
   ghash_buckets_contract(gh, nentries_reserve, true, false);
 }
 
-uint BLI_ghash_len(const GHash *gh)
+uint BLI_ghash_len(const GHash &gh)
 {
-  return gh->nentries;
+  return gh.nentries;
 }
 
-void BLI_ghash_insert(GHash *gh, void *key, void *val)
+void BLI_ghash_insert(GHash &gh, void *key, void *val)
 {
   ghash_insert(gh, key, val);
 }
 
 bool BLI_ghash_reinsert(
-    GHash *gh, void *key, void *val, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
+    GHash &gh, void *key, void *val, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
 {
   return ghash_insert_safe(gh, key, val, true, keyfreefp, valfreefp);
 }
 
-void *BLI_ghash_replace_key(GHash *gh, void *key)
+void *BLI_ghash_replace_key(const GHash &gh, void *key)
 {
   const uint hash = ghash_keyhash(gh, key);
   const uint bucket_index = ghash_bucket_index(gh, hash);
@@ -732,28 +732,28 @@ void *BLI_ghash_replace_key(GHash *gh, void *key)
   return nullptr;
 }
 
-void *BLI_ghash_lookup(const GHash *gh, const void *key)
+void *BLI_ghash_lookup(const GHash &gh, const void *key)
 {
   GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_lookup_entry(gh, key));
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
   return e ? e->val : nullptr;
 }
 
-void *BLI_ghash_lookup_default(const GHash *gh, const void *key, void *val_default)
+void *BLI_ghash_lookup_default(const GHash &gh, const void *key, void *val_default)
 {
   GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_lookup_entry(gh, key));
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
   return e ? e->val : val_default;
 }
 
-void **BLI_ghash_lookup_p(GHash *gh, const void *key)
+void **BLI_ghash_lookup_p(GHash &gh, const void *key)
 {
   GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_lookup_entry(gh, key));
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
   return e ? &e->val : nullptr;
 }
 
-bool BLI_ghash_ensure_p(GHash *gh, void *key, void ***r_val)
+bool BLI_ghash_ensure_p(GHash &gh, void *key, void ***r_val)
 {
   const uint hash = ghash_keyhash(gh, key);
   const uint bucket_index = ghash_bucket_index(gh, hash);
@@ -761,15 +761,15 @@ bool BLI_ghash_ensure_p(GHash *gh, void *key, void ***r_val)
   const bool haskey = (e != nullptr);
 
   if (!haskey) {
-    e = BLI_mempool_alloc<GHashEntry>(gh->entrypool);
-    ghash_insert_ex_keyonly_entry(gh, key, bucket_index, reinterpret_cast<Entry *>(e));
+    e = BLI_mempool_alloc<GHashEntry>(gh.entrypool);
+    ghash_insert_ex_keyonly_entry(gh, key, bucket_index, *reinterpret_cast<Entry *>(e));
   }
 
   *r_val = &e->val;
   return haskey;
 }
 
-bool BLI_ghash_ensure_p_ex(GHash *gh, const void *key, void ***r_key, void ***r_val)
+bool BLI_ghash_ensure_p_ex(GHash &gh, const void *key, void ***r_key, void ***r_val)
 {
   const uint hash = ghash_keyhash(gh, key);
   const uint bucket_index = ghash_bucket_index(gh, hash);
@@ -778,9 +778,9 @@ bool BLI_ghash_ensure_p_ex(GHash *gh, const void *key, void ***r_key, void ***r_
 
   if (!haskey) {
     /* Pass 'key' in case we resize. */
-    e = BLI_mempool_alloc<GHashEntry>(gh->entrypool);
+    e = BLI_mempool_alloc<GHashEntry>(gh.entrypool);
     ghash_insert_ex_keyonly_entry(
-        gh, const_cast<void *>(key), bucket_index, reinterpret_cast<Entry *>(e));
+        gh, const_cast<void *>(key), bucket_index, *reinterpret_cast<Entry *>(e));
     e->e.key = nullptr; /* caller must re-assign */
   }
 
@@ -789,7 +789,7 @@ bool BLI_ghash_ensure_p_ex(GHash *gh, const void *key, void ***r_key, void ***r_
   return haskey;
 }
 
-bool BLI_ghash_remove(GHash *gh,
+bool BLI_ghash_remove(GHash &gh,
                       const void *key,
                       GHashKeyFreeFP keyfreefp,
                       GHashValFreeFP valfreefp)
@@ -798,13 +798,13 @@ bool BLI_ghash_remove(GHash *gh,
   const uint bucket_index = ghash_bucket_index(gh, hash);
   Entry *e = ghash_remove_ex(gh, key, keyfreefp, valfreefp, bucket_index);
   if (e) {
-    BLI_mempool_free(gh->entrypool, e);
+    BLI_mempool_free(gh.entrypool, e);
     return true;
   }
   return false;
 }
 
-void *BLI_ghash_popkey(GHash *gh, const void *key, GHashKeyFreeFP keyfreefp)
+void *BLI_ghash_popkey(GHash &gh, const void *key, GHashKeyFreeFP keyfreefp)
 {
   /* Same as #BLI_ghash_remove but return the value,
    * no free value argument since it will be returned. */
@@ -813,23 +813,23 @@ void *BLI_ghash_popkey(GHash *gh, const void *key, GHashKeyFreeFP keyfreefp)
   const uint bucket_index = ghash_bucket_index(gh, hash);
   GHashEntry *e = reinterpret_cast<GHashEntry *>(
       ghash_remove_ex(gh, key, keyfreefp, nullptr, bucket_index));
-  BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
+  BLI_assert(!(gh.flag & GHASH_FLAG_IS_GSET));
   if (e) {
     void *val = e->val;
-    BLI_mempool_free(gh->entrypool, e);
+    BLI_mempool_free(gh.entrypool, e);
     return val;
   }
   return nullptr;
 }
 
-bool BLI_ghash_haskey(const GHash *gh, const void *key)
+bool BLI_ghash_haskey(const GHash &gh, const void *key)
 {
   return (ghash_lookup_entry(gh, key) != nullptr);
 }
 
 bool BLI_ghash_pop(GHash *gh, GHashIterState *state, void **r_key, void **r_val)
 {
-  GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_pop(gh, state));
+  GHashEntry *e = reinterpret_cast<GHashEntry *>(ghash_pop(*gh, *state));
 
   BLI_assert(!(gh->flag & GHASH_FLAG_IS_GSET));
 
@@ -845,7 +845,7 @@ bool BLI_ghash_pop(GHash *gh, GHashIterState *state, void **r_key, void **r_val)
   return false;
 }
 
-void BLI_ghash_clear_ex(GHash *gh,
+void BLI_ghash_clear_ex(GHash &gh,
                         GHashKeyFreeFP keyfreefp,
                         GHashValFreeFP valfreefp,
                         const uint nentries_reserve)
@@ -855,34 +855,34 @@ void BLI_ghash_clear_ex(GHash *gh,
   }
 
   ghash_buckets_reset(gh, nentries_reserve);
-  BLI_mempool_clear_ex(gh->entrypool, nentries_reserve ? int(nentries_reserve) : -1);
+  BLI_mempool_clear_ex(gh.entrypool, nentries_reserve ? int(nentries_reserve) : -1);
 }
 
-void BLI_ghash_clear(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
+void BLI_ghash_clear(GHash &gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
 {
   BLI_ghash_clear_ex(gh, keyfreefp, valfreefp, 0);
 }
 
-void BLI_ghash_free(GHash *gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
+void BLI_ghash_free(GHash &gh, GHashKeyFreeFP keyfreefp, GHashValFreeFP valfreefp)
 {
-  BLI_assert(int(gh->nentries) == BLI_mempool_len(gh->entrypool));
+  BLI_assert(int(gh.nentries) == BLI_mempool_len(gh.entrypool));
   if (keyfreefp || valfreefp) {
     ghash_free_cb(gh, keyfreefp, valfreefp);
   }
 
-  MEM_delete(gh->buckets);
-  BLI_mempool_destroy(gh->entrypool);
-  MEM_delete(gh);
+  MEM_delete(gh.buckets);
+  BLI_mempool_destroy(gh.entrypool);
+  MEM_delete(&gh);
 }
 
-void BLI_ghash_flag_set(GHash *gh, uint flag)
+void BLI_ghash_flag_set(GHash &gh, uint flag)
 {
-  gh->flag |= flag;
+  gh.flag |= flag;
 }
 
-void BLI_ghash_flag_clear(GHash *gh, uint flag)
+void BLI_ghash_flag_clear(GHash &gh, uint flag)
 {
-  gh->flag &= ~flag;
+  gh.flag &= ~flag;
 }
 
 /** \} */
@@ -891,19 +891,19 @@ void BLI_ghash_flag_clear(GHash *gh, uint flag)
 /** \name GHash Iterator API
  * \{ */
 
-GHashIterator *BLI_ghashIterator_new(GHash *gh)
+GHashIterator &BLI_ghashIterator_new(GHash &gh)
 {
-  GHashIterator *ghi = MEM_new_zeroed<GHashIterator>("ghash iterator");
-  BLI_ghashIterator_init(ghi, gh);
+  GHashIterator &ghi = *MEM_new_zeroed<GHashIterator>("ghash iterator");
+  BLI_ghashIterator_init(&ghi, gh);
   return ghi;
 }
 
-void BLI_ghashIterator_init(GHashIterator *ghi, GHash *gh)
+void BLI_ghashIterator_init(GHashIterator *ghi, GHash &gh)
 {
-  ghi->gh = gh;
+  ghi->gh = &gh;
   ghi->curEntry = nullptr;
   ghi->curBucket = UINT_MAX; /* wraps to zero */
-  if (gh->nentries) {
+  if (gh.nentries) {
     do {
       ghi->curBucket++;
       if (ghi->curBucket == ghi->gh->nbuckets) [[unlikely]] {
@@ -928,7 +928,7 @@ void BLI_ghashIterator_step(GHashIterator *ghi)
   }
 }
 
-void BLI_ghashIterator_free(GHashIterator *ghi)
+void BLI_ghashIterator_free(const GHashIterator *ghi)
 {
   MEM_delete(ghi);
 }
@@ -939,24 +939,24 @@ void BLI_ghashIterator_free(GHashIterator *ghi)
 /** \name GSet Public API
  * \{ */
 
-GSet *BLI_gset_new_ex(GSetHashFP hashfp,
+GSet &BLI_gset_new_ex(GSetHashFP hashfp,
                       GSetCmpFP cmpfp,
                       const char *info,
                       const uint nentries_reserve)
 {
-  return reinterpret_cast<GSet *>(
+  return reinterpret_cast<GSet &>(
       ghash_new(hashfp, cmpfp, info, nentries_reserve, GHASH_FLAG_IS_GSET));
 }
 
-GSet *BLI_gset_new(GSetHashFP hashfp, GSetCmpFP cmpfp, const char *info)
+GSet &BLI_gset_new(GSetHashFP hashfp, GSetCmpFP cmpfp, const char *info)
 {
   return BLI_gset_new_ex(hashfp, cmpfp, info, 0);
 }
 
-GSet *BLI_gset_copy(const GSet *gs, GHashKeyCopyFP keycopyfp)
+GSet &BLI_gset_copy(const GSet *gs, GHashKeyCopyFP keycopyfp)
 {
-  return reinterpret_cast<GSet *>(
-      ghash_copy(reinterpret_cast<const GHash *>(gs), keycopyfp, nullptr));
+  return reinterpret_cast<GSet &>(
+      ghash_copy(*reinterpret_cast<const GHash *>(gs), keycopyfp, nullptr));
 }
 
 uint BLI_gset_len(const GSet *gs)
@@ -966,31 +966,31 @@ uint BLI_gset_len(const GSet *gs)
 
 void BLI_gset_insert(GSet *gs, void *key)
 {
-  const uint hash = ghash_keyhash(reinterpret_cast<GHash *>(gs), key);
-  const uint bucket_index = ghash_bucket_index(reinterpret_cast<GHash *>(gs), hash);
-  ghash_insert_ex_keyonly(reinterpret_cast<GHash *>(gs), key, bucket_index);
+  const uint hash = ghash_keyhash(*reinterpret_cast<GHash *>(gs), key);
+  const uint bucket_index = ghash_bucket_index(*reinterpret_cast<GHash *>(gs), hash);
+  ghash_insert_ex_keyonly(*reinterpret_cast<GHash *>(gs), key, bucket_index);
 }
 
 bool BLI_gset_add(GSet *gs, void *key)
 {
-  return ghash_insert_safe_keyonly(reinterpret_cast<GHash *>(gs), key, false, nullptr);
+  return ghash_insert_safe_keyonly(*reinterpret_cast<GHash *>(gs), key, false, nullptr);
 }
 
 bool BLI_gset_ensure_p_ex(GSet *gs, const void *key, void ***r_key)
 {
-  const uint hash = ghash_keyhash(reinterpret_cast<GHash *>(gs), key);
-  const uint bucket_index = ghash_bucket_index(reinterpret_cast<GHash *>(gs), hash);
+  const uint hash = ghash_keyhash(*reinterpret_cast<GHash *>(gs), key);
+  const uint bucket_index = ghash_bucket_index(*reinterpret_cast<GHash *>(gs), hash);
   GSetEntry *e = static_cast<GSetEntry *>(
-      ghash_lookup_entry_ex(reinterpret_cast<const GHash *>(gs), key, bucket_index));
+      ghash_lookup_entry_ex(*reinterpret_cast<const GHash *>(gs), key, bucket_index));
   const bool haskey = (e != nullptr);
 
   if (!haskey) {
     /* Pass 'key' in case we resize */
     e = BLI_mempool_alloc<GSetEntry>((reinterpret_cast<GHash *>(gs))->entrypool);
-    ghash_insert_ex_keyonly_entry(reinterpret_cast<GHash *>(gs),
+    ghash_insert_ex_keyonly_entry(*reinterpret_cast<GHash *>(gs),
                                   const_cast<void *>(key),
                                   bucket_index,
-                                  static_cast<Entry *>(e));
+                                  *static_cast<Entry *>(e));
     e->key = nullptr; /* caller must re-assign */
   }
 
@@ -1000,28 +1000,28 @@ bool BLI_gset_ensure_p_ex(GSet *gs, const void *key, void ***r_key)
 
 bool BLI_gset_reinsert(GSet *gs, void *key, GSetKeyFreeFP keyfreefp)
 {
-  return ghash_insert_safe_keyonly(reinterpret_cast<GHash *>(gs), key, true, keyfreefp);
+  return ghash_insert_safe_keyonly(*reinterpret_cast<GHash *>(gs), key, true, keyfreefp);
 }
 
 void *BLI_gset_replace_key(GSet *gs, void *key)
 {
-  return BLI_ghash_replace_key(reinterpret_cast<GHash *>(gs), key);
+  return BLI_ghash_replace_key(*reinterpret_cast<GHash *>(gs), key);
 }
 
 bool BLI_gset_remove(GSet *gs, const void *key, GSetKeyFreeFP keyfreefp)
 {
-  return BLI_ghash_remove(reinterpret_cast<GHash *>(gs), key, keyfreefp, nullptr);
+  return BLI_ghash_remove(*reinterpret_cast<GHash *>(gs), key, keyfreefp, nullptr);
 }
 
 bool BLI_gset_haskey(const GSet *gs, const void *key)
 {
-  return (ghash_lookup_entry(reinterpret_cast<const GHash *>(gs), key) != nullptr);
+  return (ghash_lookup_entry(*reinterpret_cast<const GHash *>(gs), key) != nullptr);
 }
 
 bool BLI_gset_pop(GSet *gs, GSetIterState *state, void **r_key)
 {
   GSetEntry *e = static_cast<GSetEntry *>(
-      ghash_pop(reinterpret_cast<GHash *>(gs), static_cast<GHashIterState *>(state)));
+      ghash_pop(*reinterpret_cast<GHash *>(gs), *static_cast<GHashIterState *>(state)));
 
   if (e) {
     *r_key = e->key;
@@ -1036,17 +1036,17 @@ bool BLI_gset_pop(GSet *gs, GSetIterState *state, void **r_key)
 
 void BLI_gset_clear_ex(GSet *gs, GSetKeyFreeFP keyfreefp, const uint nentries_reserve)
 {
-  BLI_ghash_clear_ex(reinterpret_cast<GHash *>(gs), keyfreefp, nullptr, nentries_reserve);
+  BLI_ghash_clear_ex(*reinterpret_cast<GHash *>(gs), keyfreefp, nullptr, nentries_reserve);
 }
 
 void BLI_gset_clear(GSet *gs, GSetKeyFreeFP keyfreefp)
 {
-  BLI_ghash_clear(reinterpret_cast<GHash *>(gs), keyfreefp, nullptr);
+  BLI_ghash_clear(*reinterpret_cast<GHash *>(gs), keyfreefp, nullptr);
 }
 
 void BLI_gset_free(GSet *gs, GSetKeyFreeFP keyfreefp)
 {
-  BLI_ghash_free(reinterpret_cast<GHash *>(gs), keyfreefp, nullptr);
+  BLI_ghash_free(*reinterpret_cast<GHash *>(gs), keyfreefp, nullptr);
 }
 
 void BLI_gset_flag_set(GSet *gs, uint flag)
@@ -1070,15 +1070,15 @@ void BLI_gset_flag_clear(GSet *gs, uint flag)
 
 void *BLI_gset_lookup(const GSet *gs, const void *key)
 {
-  Entry *e = ghash_lookup_entry(reinterpret_cast<const GHash *>(gs), key);
+  Entry *e = ghash_lookup_entry(*reinterpret_cast<const GHash *>(gs), key);
   return e ? e->key : nullptr;
 }
 
 void *BLI_gset_pop_key(GSet *gs, const void *key)
 {
-  const uint hash = ghash_keyhash(reinterpret_cast<GHash *>(gs), key);
-  const uint bucket_index = ghash_bucket_index(reinterpret_cast<GHash *>(gs), hash);
-  Entry *e = ghash_remove_ex(reinterpret_cast<GHash *>(gs), key, nullptr, nullptr, bucket_index);
+  const uint hash = ghash_keyhash(*reinterpret_cast<GHash *>(gs), key);
+  const uint bucket_index = ghash_bucket_index(*reinterpret_cast<GHash *>(gs), hash);
+  Entry *e = ghash_remove_ex(*reinterpret_cast<GHash *>(gs), key, nullptr, nullptr, bucket_index);
   if (e) {
     void *key_ret = e->key;
     BLI_mempool_free((reinterpret_cast<GHash *>(gs))->entrypool, e);
@@ -1093,16 +1093,16 @@ void *BLI_gset_pop_key(GSet *gs, const void *key)
 /** \name Debugging & Introspection
  * \{ */
 
-int BLI_ghash_buckets_len(const GHash *gh)
+int BLI_ghash_buckets_len(const GHash &gh)
 {
-  return int(gh->nbuckets);
+  return int(gh.nbuckets);
 }
 int BLI_gset_buckets_len(const GSet *gs)
 {
-  return BLI_ghash_buckets_len(reinterpret_cast<const GHash *>(gs));
+  return BLI_ghash_buckets_len(*reinterpret_cast<const GHash *>(gs));
 }
 
-double BLI_ghash_calc_quality_ex(const GHash *gh,
+double BLI_ghash_calc_quality_ex(const GHash &gh,
                                  double *r_load,
                                  double *r_variance,
                                  double *r_prop_empty_buckets,
@@ -1112,7 +1112,7 @@ double BLI_ghash_calc_quality_ex(const GHash *gh,
   double mean;
   uint i;
 
-  if (gh->nentries == 0) {
+  if (gh.nentries == 0) {
     if (r_load) {
       *r_load = 0.0;
     }
@@ -1132,7 +1132,7 @@ double BLI_ghash_calc_quality_ex(const GHash *gh,
     return 0.0;
   }
 
-  mean = double(gh->nentries) / double(gh->nbuckets);
+  mean = double(gh.nentries) / double(gh.nbuckets);
   if (r_load) {
     *r_load = mean;
   }
@@ -1145,15 +1145,15 @@ double BLI_ghash_calc_quality_ex(const GHash *gh,
      * See https://en.wikipedia.org/wiki/Algorithms_for_calculating_variance#Two-pass_algorithm
      */
     double sum = 0.0;
-    for (i = 0; i < gh->nbuckets; i++) {
+    for (i = 0; i < gh.nbuckets; i++) {
       int count = 0;
-      Entry *e;
-      for (e = gh->buckets[i]; e; e = e->next) {
+      const Entry *e;
+      for (e = gh.buckets[i]; e; e = e->next) {
         count++;
       }
       sum += (double(count) - mean) * (double(count) - mean);
     }
-    *r_variance = sum / double(gh->nbuckets - 1);
+    *r_variance = sum / double(gh.nbuckets - 1);
   }
 
   {
@@ -1162,10 +1162,10 @@ double BLI_ghash_calc_quality_ex(const GHash *gh,
     uint64_t sum_overloaded = 0;
     uint64_t sum_empty = 0;
 
-    for (i = 0; i < gh->nbuckets; i++) {
+    for (i = 0; i < gh.nbuckets; i++) {
       uint64_t count = 0;
-      Entry *e;
-      for (e = gh->buckets[i]; e; e = e->next) {
+      const Entry *e;
+      for (e = gh.buckets[i]; e; e = e->next) {
         count++;
       }
       if (r_biggest_bucket) {
@@ -1180,13 +1180,13 @@ double BLI_ghash_calc_quality_ex(const GHash *gh,
       sum += count * (count + 1);
     }
     if (r_prop_overloaded_buckets) {
-      *r_prop_overloaded_buckets = double(sum_overloaded) / double(gh->nbuckets);
+      *r_prop_overloaded_buckets = double(sum_overloaded) / double(gh.nbuckets);
     }
     if (r_prop_empty_buckets) {
-      *r_prop_empty_buckets = double(sum_empty) / double(gh->nbuckets);
+      *r_prop_empty_buckets = double(sum_empty) / double(gh.nbuckets);
     }
-    return (double(sum) * double(gh->nbuckets) /
-            (double(gh->nentries) * (gh->nentries + 2 * gh->nbuckets - 1)));
+    return (double(sum) * double(gh.nbuckets) /
+            (double(gh.nentries) * (gh.nentries + 2 * gh.nbuckets - 1)));
   }
 }
 double BLI_gset_calc_quality_ex(const GSet *gs,
@@ -1196,7 +1196,7 @@ double BLI_gset_calc_quality_ex(const GSet *gs,
                                 double *r_prop_overloaded_buckets,
                                 int *r_biggest_bucket)
 {
-  return BLI_ghash_calc_quality_ex(reinterpret_cast<const GHash *>(gs),
+  return BLI_ghash_calc_quality_ex(*reinterpret_cast<const GHash *>(gs),
                                    r_load,
                                    r_variance,
                                    r_prop_empty_buckets,
@@ -1204,13 +1204,13 @@ double BLI_gset_calc_quality_ex(const GSet *gs,
                                    r_biggest_bucket);
 }
 
-double BLI_ghash_calc_quality(const GHash *gh)
+double BLI_ghash_calc_quality(const GHash &gh)
 {
   return BLI_ghash_calc_quality_ex(gh, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 double BLI_gset_calc_quality(const GSet *gs)
 {
-  return BLI_ghash_calc_quality_ex(reinterpret_cast<GHash *>(const_cast<GSet *>(gs)),
+  return BLI_ghash_calc_quality_ex(*reinterpret_cast<GHash *>(const_cast<GSet *>(gs)),
                                    nullptr,
                                    nullptr,
                                    nullptr,

@@ -68,30 +68,30 @@ struct WPaintPrev {
   int tot;
 };
 
-static void wpaint_prev_init(WPaintPrev *wpp)
+static void wpaint_prev_init(WPaintPrev &wpp)
 {
-  wpp->wpaint_prev = nullptr;
-  wpp->tot = 0;
+  wpp.wpaint_prev = nullptr;
+  wpp.tot = 0;
 }
 
-static void wpaint_prev_create(WPaintPrev *wpp, MDeformVert *dverts, int dcount)
+static void wpaint_prev_create(WPaintPrev &wpp, const MDeformVert *dverts, int dcount)
 {
   wpaint_prev_init(wpp);
 
   if (dverts && dcount) {
-    wpp->wpaint_prev = MEM_new_array_uninitialized<MDeformVert>(dcount, __func__);
-    wpp->tot = dcount;
-    BKE_defvert_array_copy(wpp->wpaint_prev, dverts, dcount);
+    wpp.wpaint_prev = MEM_new_array_uninitialized<MDeformVert>(dcount, __func__);
+    wpp.tot = dcount;
+    BKE_defvert_array_copy(wpp.wpaint_prev, dverts, dcount);
   }
 }
 
-static void wpaint_prev_destroy(WPaintPrev *wpp)
+static void wpaint_prev_destroy(WPaintPrev &wpp)
 {
-  if (wpp->wpaint_prev) {
-    BKE_defvert_array_free(wpp->wpaint_prev, wpp->tot);
+  if (wpp.wpaint_prev) {
+    BKE_defvert_array_free(wpp.wpaint_prev, wpp.tot);
   }
-  wpp->wpaint_prev = nullptr;
-  wpp->tot = 0;
+  wpp.wpaint_prev = nullptr;
+  wpp.tot = 0;
 }
 
 /** \} */
@@ -109,19 +109,19 @@ static bool weight_from_bones_poll(bContext *C)
 
 static wmOperatorStatus weight_from_bones_exec(bContext *C, wmOperator *op)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *ob = CTX_data_active_object(C);
-  Object *armob = BKE_modifiers_is_deformed_by_armature(ob);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Scene *scene = CTX_data_scene(C);
+  Object &ob = *CTX_data_active_object(C);
+  Object &armob = *BKE_modifiers_is_deformed_by_armature(&ob);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
   int type = RNA_enum_get(op->ptr, "type");
 
   ED_object_vgroup_calc_from_armature(
-      op->reports, depsgraph, scene, ob, armob, type, (mesh->symmetry & ME_SYMMETRY_X));
+      op->reports, depsgraph, scene, &ob, armob, type, (mesh.symmetry & ME_SYMMETRY_X));
 
-  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh);
 
   return OPERATOR_FINISHED;
 }
@@ -172,10 +172,10 @@ void PAINT_OT_weight_from_bones(wmOperatorType *ot)
 static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Mesh *mesh;
+  const Mesh *mesh;
   bool changed = false;
 
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
   mesh = BKE_mesh_from_object(vc.obact);
   const MDeformVert *dvert = mesh->deform_verts().data();
 
@@ -184,22 +184,22 @@ static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const 
     int v_idx_best = -1;
     uint index;
 
-    view3d_operator_needs_gpu(C);
-    ED_view3d_init_mats_rv3d(vc.obact, vc.rv3d);
+    view3d_operator_needs_gpu(*C);
+    ED_view3d_init_mats_rv3d(*vc.obact, *vc.rv3d);
 
     if (use_vert_sel) {
       if (ED_mesh_pick_vert(
-              C, vc.obact, event->mval, ED_MESH_PICK_DEFAULT_VERT_DIST, true, &index))
+              C, *vc.obact, event->mval, ED_MESH_PICK_DEFAULT_VERT_DIST, true, index))
       {
         v_idx_best = index;
       }
     }
     else {
-      if (ED_mesh_pick_face_vert(C, vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, &index))
+      if (ED_mesh_pick_face_vert(C, *vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, index))
       {
         v_idx_best = index;
       }
-      else if (ED_mesh_pick_face(C, vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, &index))
+      else if (ED_mesh_pick_face(C, *vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, index))
       {
         /* This relies on knowing the internal workings of #ED_mesh_pick_face_vert() */
         BKE_report(
@@ -208,20 +208,20 @@ static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const 
     }
 
     if (v_idx_best != -1) { /* should always be valid */
-      ToolSettings *ts = vc.scene->toolsettings;
-      Brush *brush = BKE_paint_brush(&ts->wpaint->paint);
+      ToolSettings &ts = *vc.scene->toolsettings;
+      Brush *brush = BKE_paint_brush(&ts.wpaint->paint);
       if (brush == nullptr) {
         return OPERATOR_CANCELLED;
       }
       const int vgroup_active = mesh->vertex_group_active_index - 1;
       float vgroup_weight = BKE_defvert_find_weight(&dvert[v_idx_best], vgroup_active);
       const int defbase_tot = mesh->vertex_group_names.count();
-      bool use_lock_relative = ts->wpaint_lock_relative;
+      bool use_lock_relative = ts.wpaint_lock_relative;
       bool *defbase_locked = nullptr, *defbase_unlocked = nullptr;
 
       if (use_lock_relative) {
-        defbase_locked = BKE_object_defgroup_lock_flags_get(vc.obact, defbase_tot);
-        defbase_unlocked = BKE_object_defgroup_validmap_get(vc.obact, defbase_tot);
+        defbase_locked = BKE_object_defgroup_lock_flags_get(*vc.obact, defbase_tot);
+        defbase_unlocked = BKE_object_defgroup_validmap_get(*vc.obact, defbase_tot);
 
         use_lock_relative = BKE_object_defgroup_check_lock_relative(
             defbase_locked, defbase_unlocked, vgroup_active);
@@ -229,24 +229,24 @@ static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const 
 
       /* use combined weight in multipaint mode,
        * since that's what is displayed to the user in the colors */
-      if (ts->multipaint) {
+      if (ts.multipaint) {
         int defbase_tot_sel;
         bool *defbase_sel = BKE_object_defgroup_selected_get(
-            vc.obact, defbase_tot, &defbase_tot_sel);
+            *vc.obact, defbase_tot, defbase_tot_sel);
 
         if (defbase_tot_sel > 1) {
           if (ME_USING_MIRROR_X_VERTEX_GROUPS(mesh)) {
             BKE_object_defgroup_mirror_selection(
-                vc.obact, defbase_tot, defbase_sel, defbase_sel, &defbase_tot_sel);
+                *vc.obact, defbase_tot, defbase_sel, defbase_sel, defbase_tot_sel);
           }
 
           use_lock_relative = use_lock_relative &&
                               BKE_object_defgroup_check_lock_relative_multi(
                                   defbase_tot, defbase_locked, defbase_sel, defbase_tot_sel);
 
-          bool is_normalized = ts->auto_normalize || use_lock_relative;
+          bool is_normalized = ts.auto_normalize || use_lock_relative;
           vgroup_weight = BKE_defvert_multipaint_collective_weight(
-              &dvert[v_idx_best], defbase_tot, defbase_sel, defbase_tot_sel, is_normalized);
+              dvert[v_idx_best], defbase_tot, defbase_sel, defbase_tot_sel, is_normalized);
         }
 
         MEM_delete(defbase_sel);
@@ -257,14 +257,14 @@ static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const 
             defbase_tot, defbase_locked, defbase_unlocked, defbase_locked, defbase_unlocked);
 
         vgroup_weight = BKE_defvert_lock_relative_weight(
-            vgroup_weight, &dvert[v_idx_best], defbase_tot, defbase_locked, defbase_unlocked);
+            vgroup_weight, dvert[v_idx_best], defbase_tot, defbase_locked, defbase_unlocked);
       }
 
       MEM_SAFE_DELETE(defbase_locked);
       MEM_SAFE_DELETE(defbase_unlocked);
 
       CLAMP(vgroup_weight, 0.0f, 1.0f);
-      BKE_brush_weight_set(&ts->wpaint->paint, brush, vgroup_weight);
+      BKE_brush_weight_set(ts.wpaint->paint, *brush, vgroup_weight);
       changed = true;
     }
   }
@@ -303,12 +303,12 @@ void PAINT_OT_weight_sample(wmOperatorType *ot)
  * Samples cursor location, and gives menu with vertex groups to activate.
  * This function fills in used vertex-groups.
  */
-static bool weight_paint_sample_mark_groups(const MDeformVert *dvert, MutableSpan<bool> groups)
+static bool weight_paint_sample_mark_groups(const MDeformVert &dvert, MutableSpan<bool> groups)
 {
   bool found = false;
-  int i = dvert->totweight;
-  MDeformWeight *dw;
-  for (dw = dvert->dw; i > 0; dw++, i--) {
+  int i = dvert.totweight;
+  const MDeformWeight *dw;
+  for (dw = dvert.dw; i > 0; dw++, i--) {
     if (dw->def_nr >= groups.size()) [[unlikely]] {
       continue;
     }
@@ -323,41 +323,41 @@ static wmOperatorStatus weight_sample_group_invoke(bContext *C,
                                                    const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
   BLI_assert(vc.v3d && vc.rv3d); /* Ensured by poll. */
 
-  Mesh *mesh = BKE_mesh_from_object(vc.obact);
-  const MDeformVert *dverts = mesh->deform_verts().data();
-  if (mesh->vertex_group_names.is_empty() || (dverts == nullptr)) {
+  Mesh &mesh = *BKE_mesh_from_object(vc.obact);
+  const MDeformVert *dverts = mesh.deform_verts().data();
+  if (mesh.vertex_group_names.is_empty() || (dverts == nullptr)) {
     BKE_report(op->reports, RPT_WARNING, "No vertex group data");
     return OPERATOR_CANCELLED;
   }
 
-  const bool use_vert_sel = (mesh->editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
-  Array<bool> groups(mesh->vertex_group_names.count(), false);
+  const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
+  Array<bool> groups(mesh.vertex_group_names.count(), false);
 
   bool found = false;
 
-  view3d_operator_needs_gpu(C);
-  ED_view3d_init_mats_rv3d(vc.obact, vc.rv3d);
+  view3d_operator_needs_gpu(*C);
+  ED_view3d_init_mats_rv3d(*vc.obact, *vc.rv3d);
 
   if (use_vert_sel) {
     /* Extract from the vertex. */
     uint index;
-    if (ED_mesh_pick_vert(C, vc.obact, event->mval, ED_MESH_PICK_DEFAULT_VERT_DIST, true, &index))
+    if (ED_mesh_pick_vert(C, *vc.obact, event->mval, ED_MESH_PICK_DEFAULT_VERT_DIST, true, index))
     {
-      const MDeformVert *dvert = &dverts[index];
+      const MDeformVert &dvert = dverts[index];
       found |= weight_paint_sample_mark_groups(dvert, groups);
     }
   }
   else {
     /* Extract from the face. */
-    const OffsetIndices faces = mesh->faces();
-    const Span<int> corner_verts = mesh->corner_verts();
+    const OffsetIndices faces = mesh.faces();
+    const Span<int> corner_verts = mesh.corner_verts();
     uint index;
-    if (ED_mesh_pick_face(C, vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, &index)) {
+    if (ED_mesh_pick_face(C, *vc.obact, event->mval, ED_MESH_PICK_DEFAULT_FACE_DIST, index)) {
       for (const int vert : corner_verts.slice(faces[index])) {
-        found |= weight_paint_sample_mark_groups(&dverts[vert], groups);
+        found |= weight_paint_sample_mark_groups(dverts[vert], groups);
       }
     }
   }
@@ -367,14 +367,14 @@ static wmOperatorStatus weight_sample_group_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  ui::PopupMenu *pup = ui::popup_menu_begin(
-      C, WM_operatortype_name(op->type, op->ptr).c_str(), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(
+      C, WM_operatortype_name(*op->type, op->ptr).c_str(), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
   wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_vertex_group_set_active", false);
   wm::OpCallContext opcontext = wm::OpCallContext::ExecDefault;
   layout.operator_context_set(opcontext);
 
-  for (const auto [i, dg] : mesh->vertex_group_names.enumerate()) {
+  for (const auto [i, dg] : mesh.vertex_group_names.enumerate()) {
     if (groups[i] == false) {
       continue;
     }
@@ -382,7 +382,7 @@ static wmOperatorStatus weight_sample_group_invoke(bContext *C,
         ot, dg.name, ICON_NONE, wm::OpCallContext::ExecDefault, UI_ITEM_NONE);
     RNA_property_enum_set(&op_ptr, ot->prop, i);
   }
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -409,9 +409,9 @@ void PAINT_OT_weight_sample_group(wmOperatorType *ot)
  * \{ */
 
 /* fills in the selected faces with the current weight and vertex group */
-static bool weight_paint_set(Object *ob, float paintweight)
+static bool weight_paint_set(Object &ob, float paintweight)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
   MDeformWeight *dw, *dw_prev;
   int vgroup_active, vgroup_mirror = -1;
   const bool topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
@@ -435,7 +435,7 @@ static bool weight_paint_set(Object *ob, float paintweight)
   }
 
   WPaintPrev wpp;
-  wpaint_prev_create(&wpp, dvert, mesh->verts_num);
+  wpaint_prev_create(wpp, dvert, mesh->verts_num);
 
   const bke::AttributeAccessor attributes = mesh->attributes();
   const VArraySpan select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
@@ -490,7 +490,7 @@ static bool weight_paint_set(Object *ob, float paintweight)
     }
   }
 
-  wpaint_prev_destroy(&wpp);
+  wpaint_prev_destroy(wpp);
 
   DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
 
@@ -500,19 +500,19 @@ static bool weight_paint_set(Object *ob, float paintweight)
 static wmOperatorStatus weight_paint_set_exec(bContext *C, wmOperator *op)
 {
   Object *obact = CTX_data_active_object(C);
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  Brush *brush = BKE_paint_brush(&ts->wpaint->paint);
+  ToolSettings &ts = *CTX_data_tool_settings(C);
+  const Brush *brush = BKE_paint_brush(&ts.wpaint->paint);
   if (brush == nullptr) {
     return OPERATOR_CANCELLED;
   }
-  float vgroup_weight = BKE_brush_weight_get(&ts->wpaint->paint, brush);
+  float vgroup_weight = BKE_brush_weight_get(ts.wpaint->paint, *brush);
 
   if (ED_wpaint_ensure_data(C, op->reports, WPAINT_ENSURE_MIRROR, nullptr) == false) {
     return OPERATOR_CANCELLED;
   }
 
-  if (weight_paint_set(obact, vgroup_weight)) {
-    ED_region_tag_redraw(CTX_wm_region(C)); /* XXX: should redraw all 3D views. */
+  if (weight_paint_set(*obact, vgroup_weight)) {
+    ED_region_tag_redraw(CTX_wm_region(*C)); /* XXX: should redraw all 3D views. */
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -586,60 +586,60 @@ struct WPGradient_userData {
   float weightpaint;
 };
 
-static void gradientVert_update(WPGradient_userData *grad_data, int index)
+static void gradientVert_update(WPGradient_userData &grad_data, int index)
 {
-  WPGradient_vertStore *vs = &grad_data->vert_cache->elem[index];
+  WPGradient_vertStore &vs = grad_data.vert_cache->elem[index];
 
   /* Optionally restrict to assigned vertices only. */
-  if (grad_data->use_vgroup_restrict &&
-      ((vs->flag & WPGradient_vertStore::VGRAD_STORE_DW_EXIST) == 0))
+  if (grad_data.use_vgroup_restrict &&
+      ((vs.flag & WPGradient_vertStore::VGRAD_STORE_DW_EXIST) == 0))
   {
     /* In this case the vertex will never have been touched. */
-    BLI_assert((vs->flag & WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED) == 0);
+    BLI_assert((vs.flag & WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED) == 0);
     return;
   }
 
   float alpha;
-  if (grad_data->type == WPAINT_GRADIENT_TYPE_LINEAR) {
-    alpha = line_point_factor_v2(vs->sco, grad_data->sco_start, grad_data->sco_end);
+  if (grad_data.type == WPAINT_GRADIENT_TYPE_LINEAR) {
+    alpha = line_point_factor_v2(vs.sco, grad_data.sco_start, grad_data.sco_end);
   }
   else {
-    BLI_assert(grad_data->type == WPAINT_GRADIENT_TYPE_RADIAL);
-    alpha = len_v2v2(grad_data->sco_start, vs->sco) * grad_data->sco_line_div;
+    BLI_assert(grad_data.type == WPAINT_GRADIENT_TYPE_RADIAL);
+    alpha = len_v2v2(grad_data.sco_start, vs.sco) * grad_data.sco_line_div;
   }
 
   /* adjust weight */
-  alpha = BKE_brush_curve_strength_clamped(grad_data->brush, std::max(0.0f, alpha), 1.0f);
+  alpha = BKE_brush_curve_strength_clamped(*grad_data.brush, std::max(0.0f, alpha), 1.0f);
 
   if (alpha != 0.0f) {
-    MDeformVert *dv = &grad_data->dvert[index];
-    MDeformWeight *dw = BKE_defvert_ensure_index(dv, grad_data->def_nr);
+    MDeformVert *dv = &grad_data.dvert[index];
+    MDeformWeight &dw = *BKE_defvert_ensure_index(dv, grad_data.def_nr);
     // dw->weight = alpha; // testing
-    int tool = grad_data->brush->blend;
+    int tool = grad_data.brush->blend;
     float testw;
 
     /* init if we just added */
     testw = ED_wpaint_blend_tool(
-        tool, vs->weight_orig, grad_data->weightpaint, alpha * grad_data->brush->alpha);
+        tool, vs.weight_orig, grad_data.weightpaint, alpha * grad_data.brush->alpha);
     CLAMP(testw, 0.0f, 1.0f);
-    dw->weight = testw;
-    vs->flag |= WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED;
+    dw.weight = testw;
+    vs.flag |= WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED;
   }
   else {
-    MDeformVert *dv = &grad_data->dvert[index];
-    if (vs->flag & WPGradient_vertStore::VGRAD_STORE_DW_EXIST) {
+    MDeformVert *dv = &grad_data.dvert[index];
+    if (vs.flag & WPGradient_vertStore::VGRAD_STORE_DW_EXIST) {
       /* normally we nullptr check, but in this case we know it exists */
-      MDeformWeight *dw = BKE_defvert_find_index(dv, grad_data->def_nr);
-      dw->weight = vs->weight_orig;
+      MDeformWeight &dw = *BKE_defvert_find_index(dv, grad_data.def_nr);
+      dw.weight = vs.weight_orig;
     }
     else {
       /* wasn't originally existing, remove */
-      MDeformWeight *dw = BKE_defvert_find_index(dv, grad_data->def_nr);
+      const MDeformWeight *dw = BKE_defvert_find_index(dv, grad_data.def_nr);
       if (dw) {
         BKE_defvert_remove_group(dv, dw);
       }
     }
-    vs->flag &= ~WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED;
+    vs.flag &= ~WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED;
   }
 }
 
@@ -648,10 +648,10 @@ static void gradientVertUpdate__mapFunc(void *user_data,
                                         const float /*co*/[3],
                                         const float /*no*/[3])
 {
-  WPGradient_userData *grad_data = static_cast<WPGradient_userData *>(user_data);
-  WPGradient_vertStore *vs = &grad_data->vert_cache->elem[index];
+  WPGradient_userData &grad_data = *static_cast<WPGradient_userData *>(user_data);
+  const WPGradient_vertStore &vs = grad_data.vert_cache->elem[index];
 
-  if (vs->sco[0] == FLT_MAX) {
+  if (vs.sco[0] == FLT_MAX) {
     return;
   }
 
@@ -663,45 +663,44 @@ static void gradientVertInit__mapFunc(void *user_data,
                                       const float co[3],
                                       const float /*no*/[3])
 {
-  WPGradient_userData *grad_data = static_cast<WPGradient_userData *>(user_data);
-  WPGradient_vertStore *vs = &grad_data->vert_cache->elem[index];
+  WPGradient_userData &grad_data = *static_cast<WPGradient_userData *>(user_data);
+  WPGradient_vertStore &vs = grad_data.vert_cache->elem[index];
 
-  if (grad_data->hide_vert[index] ||
-      (grad_data->use_select &&
-       (!grad_data->select_vert.is_empty() && !grad_data->select_vert[index])))
+  if (grad_data.hide_vert[index] || (grad_data.use_select && (!grad_data.select_vert.is_empty() &&
+                                                              !grad_data.select_vert[index])))
   {
-    copy_v2_fl(vs->sco, FLT_MAX);
+    copy_v2_fl(vs.sco, FLT_MAX);
     return;
   }
 
   /* run first pass only,
    * the screen coords of the verts need to be cached because
    * updating the mesh may move them about (entering feedback loop) */
-  if (BLI_BITMAP_TEST(grad_data->vert_visit, index)) {
+  if (BLI_BITMAP_TEST(grad_data.vert_visit, index)) {
     /* Do not copy FLT_MAX here, for generative modifiers we are getting here
      * multiple times with the same orig index. */
     return;
   }
 
   if (ED_view3d_project_float_object(
-          grad_data->region, co, vs->sco, V3D_PROJ_TEST_CLIP_BB | V3D_PROJ_TEST_CLIP_NEAR) !=
+          *grad_data.region, co, vs.sco, V3D_PROJ_TEST_CLIP_BB | V3D_PROJ_TEST_CLIP_NEAR) !=
       V3D_PROJ_RET_OK)
   {
-    copy_v2_fl(vs->sco, FLT_MAX);
+    copy_v2_fl(vs.sco, FLT_MAX);
     return;
   }
 
-  MDeformVert *dv = &grad_data->dvert[index];
-  const MDeformWeight *dw = BKE_defvert_find_index(dv, grad_data->def_nr);
+  const MDeformVert *dv = &grad_data.dvert[index];
+  const MDeformWeight *dw = BKE_defvert_find_index(dv, grad_data.def_nr);
   if (dw) {
-    vs->weight_orig = dw->weight;
-    vs->flag = WPGradient_vertStore::VGRAD_STORE_DW_EXIST;
+    vs.weight_orig = dw->weight;
+    vs.flag = WPGradient_vertStore::VGRAD_STORE_DW_EXIST;
   }
   else {
-    vs->weight_orig = 0.0f;
-    vs->flag = WPGradient_vertStore::VGRAD_STORE_NOP;
+    vs.weight_orig = 0.0f;
+    vs.flag = WPGradient_vertStore::VGRAD_STORE_NOP;
   }
-  BLI_BITMAP_ENABLE(grad_data->vert_visit, index);
+  BLI_BITMAP_ENABLE(grad_data.vert_visit, index);
   gradientVert_update(grad_data, index);
 }
 
@@ -709,10 +708,10 @@ static wmOperatorStatus paint_weight_gradient_modal(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent *event)
 {
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
   WPGradient_vertStoreBase *vert_cache = static_cast<WPGradient_vertStoreBase *>(
-      gesture->user_data.data);
-  Object *ob = CTX_data_active_object(C);
+      gesture.user_data.data);
+  Object &ob = *CTX_data_active_object(C);
   wmOperatorStatus ret;
 
   if (BKE_object_defgroup_active_is_locked(ob)) {
@@ -734,21 +733,21 @@ static wmOperatorStatus paint_weight_gradient_modal(bContext *C,
 
   if (ret & OPERATOR_CANCELLED) {
     if (vert_cache != nullptr) {
-      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      Mesh *mesh = id_cast<Mesh *>(ob.data);
       if (vert_cache->wpp.wpaint_prev) {
         MDeformVert *dvert = mesh->deform_verts_for_write().data();
         BKE_defvert_array_free_elems(dvert, mesh->verts_num);
         BKE_defvert_array_copy(dvert, vert_cache->wpp.wpaint_prev, mesh->verts_num);
-        wpaint_prev_destroy(&vert_cache->wpp);
+        wpaint_prev_destroy(vert_cache->wpp);
       }
       MEM_delete(vert_cache);
     }
 
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
   }
   else if (ret & OPERATOR_FINISHED) {
-    wpaint_prev_destroy(&vert_cache->wpp);
+    wpaint_prev_destroy(vert_cache->wpp);
     MEM_delete(vert_cache);
   }
 
@@ -759,11 +758,11 @@ static wmOperatorStatus paint_weight_gradient_exec(bContext *C, wmOperator *op)
 {
   wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
   WPGradient_vertStoreBase *vert_cache;
-  ARegion *region = CTX_wm_region(C);
+  ARegion *region = CTX_wm_region(*C);
   Scene *scene = CTX_data_scene(C);
-  Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  MDeformVert *dverts = mesh->deform_verts_for_write().data();
+  Object &ob = *CTX_data_active_object(C);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  MDeformVert *dverts = mesh.deform_verts_for_write().data();
   int x_start = RNA_int_get(op->ptr, "xstart");
   int y_start = RNA_int_get(op->ptr, "ystart");
   int x_end = RNA_int_get(op->ptr, "xend");
@@ -772,25 +771,25 @@ static wmOperatorStatus paint_weight_gradient_exec(bContext *C, wmOperator *op)
   const float sco_end[2] = {float(x_end), float(y_end)};
   const bool is_interactive = (gesture != nullptr);
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   WPGradient_userData data = {nullptr};
 
   if (is_interactive) {
     if (gesture->user_data.data == nullptr) {
       gesture->user_data.data = MEM_new_uninitialized(
-          sizeof(WPGradient_vertStoreBase) + (sizeof(WPGradient_vertStore) * mesh->verts_num),
+          sizeof(WPGradient_vertStoreBase) + (sizeof(WPGradient_vertStore) * mesh.verts_num),
           __func__);
       gesture->user_data.use_free = false;
       data.is_init = true;
 
-      wpaint_prev_create(&(static_cast<WPGradient_vertStoreBase *>(gesture->user_data.data))->wpp,
+      wpaint_prev_create((static_cast<WPGradient_vertStoreBase *>(gesture->user_data.data))->wpp,
                          dverts,
-                         mesh->verts_num);
+                         mesh.verts_num);
 
       /* On initialization only, convert face -> vert sel. */
-      if (mesh->editflag & ME_EDIT_PAINT_FACE_SEL) {
-        bke::mesh_select_face_flush(*mesh);
+      if (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) {
+        bke::mesh_select_face_flush(mesh);
       }
     }
 
@@ -803,15 +802,15 @@ static wmOperatorStatus paint_weight_gradient_exec(bContext *C, wmOperator *op)
 
     data.is_init = true;
     vert_cache = static_cast<WPGradient_vertStoreBase *>(MEM_new_uninitialized(
-        sizeof(WPGradient_vertStoreBase) + (sizeof(WPGradient_vertStore) * mesh->verts_num),
+        sizeof(WPGradient_vertStoreBase) + (sizeof(WPGradient_vertStore) * mesh.verts_num),
         __func__));
   }
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
   data.region = region;
   data.scene = scene;
-  data.mesh = mesh;
+  data.mesh = &mesh;
   data.dvert = dverts;
   data.select_vert = *attributes.lookup<bool>(".select_vert", bke::AttrDomain::Point);
   data.hide_vert = *attributes.lookup_or_default<bool>(
@@ -820,61 +819,61 @@ static wmOperatorStatus paint_weight_gradient_exec(bContext *C, wmOperator *op)
   data.sco_end = sco_end;
   data.sco_line_div = 1.0f / len_v2v2(sco_start, sco_end);
   data.def_nr = BKE_object_defgroup_active_index_get(ob) - 1;
-  data.use_select = (mesh->editflag & (ME_EDIT_PAINT_FACE_SEL | ME_EDIT_PAINT_VERT_SEL)) != 0;
+  data.use_select = (mesh.editflag & (ME_EDIT_PAINT_FACE_SEL | ME_EDIT_PAINT_VERT_SEL)) != 0;
   data.vert_cache = vert_cache;
   data.vert_visit = nullptr;
   data.type = RNA_enum_get(op->ptr, "type");
 
   {
-    ToolSettings *ts = CTX_data_tool_settings(C);
-    VPaint *wp = ts->wpaint;
-    Brush *brush = BKE_paint_brush(&wp->paint);
+    ToolSettings &ts = *CTX_data_tool_settings(C);
+    VPaint &wp = *ts.wpaint;
+    Brush &brush = *BKE_paint_brush(&wp.paint);
 
-    BKE_curvemapping_init(brush->curve_distance_falloff);
+    BKE_curvemapping_init(brush.curve_distance_falloff);
 
-    data.brush = brush;
-    data.weightpaint = BKE_brush_weight_get(&wp->paint, brush);
-    data.use_vgroup_restrict = (ts->wpaint->flag & VP_FLAG_VGROUP_RESTRICT) != 0;
+    data.brush = &brush;
+    data.weightpaint = BKE_brush_weight_get(wp.paint, brush);
+    data.use_vgroup_restrict = (ts.wpaint->flag & VP_FLAG_VGROUP_RESTRICT) != 0;
   }
 
-  ED_view3d_init_mats_rv3d(ob, static_cast<RegionView3D *>(region->regiondata));
+  ED_view3d_init_mats_rv3d(ob, *static_cast<RegionView3D *>(region->regiondata));
 
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+  const Object &ob_eval = *DEG_get_evaluated(depsgraph, &ob);
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
   if (data.is_init) {
-    data.vert_visit = BLI_BITMAP_NEW(mesh->verts_num, __func__);
+    data.vert_visit = BLI_BITMAP_NEW(mesh.verts_num, __func__);
 
-    BKE_mesh_foreach_mapped_vert(mesh_eval, gradientVertInit__mapFunc, &data, MESH_FOREACH_NOP);
+    BKE_mesh_foreach_mapped_vert(*mesh_eval, gradientVertInit__mapFunc, &data, MESH_FOREACH_NOP);
 
     MEM_delete(data.vert_visit);
     data.vert_visit = nullptr;
   }
   else {
-    BKE_mesh_foreach_mapped_vert(mesh_eval, gradientVertUpdate__mapFunc, &data, MESH_FOREACH_NOP);
+    BKE_mesh_foreach_mapped_vert(*mesh_eval, gradientVertUpdate__mapFunc, &data, MESH_FOREACH_NOP);
   }
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &ob);
 
   if (is_interactive == false) {
     MEM_delete(vert_cache);
   }
 
   if (scene->toolsettings->auto_normalize) {
-    const int vgroup_num = mesh->vertex_group_names.count();
+    const int vgroup_num = mesh.vertex_group_names.count();
     bool *lock_flags = BKE_object_defgroup_lock_flags_get(ob, vgroup_num);
     if (!lock_flags) {
       lock_flags = MEM_new_array_uninitialized<bool>(vgroup_num, "lock_flags");
       std::memset(lock_flags, 0, vgroup_num); /* Clear to false. */
       lock_flags[data.def_nr] = true;
     }
-    bool *vgroup_validmap = BKE_object_defgroup_validmap_get(ob, vgroup_num);
+    const bool *vgroup_validmap = BKE_object_defgroup_validmap_get(ob, vgroup_num);
     if (vgroup_validmap != nullptr) {
       MDeformVert *dvert = dverts;
       Span<bool> subset_flags_span = Span(vgroup_validmap, vgroup_num);
       Span<bool> lock_flags_span = Span(lock_flags, vgroup_num);
 
-      for (int i = 0; i < mesh->verts_num; i++) {
+      for (int i = 0; i < mesh.verts_num; i++) {
         if ((data.vert_cache->elem[i].flag & WPGradient_vertStore::VGRAD_STORE_IS_MODIFIED) != 0) {
           BKE_defvert_normalize_lock_map(dvert[i], subset_flags_span, lock_flags_span);
         }
@@ -899,12 +898,12 @@ static wmOperatorStatus paint_weight_gradient_invoke(bContext *C,
 
   ret = WM_gesture_straightline_invoke(C, op, event);
   if (ret & OPERATOR_RUNNING_MODAL) {
-    ARegion *region = CTX_wm_region(C);
-    if (region->regiontype == RGN_TYPE_WINDOW) {
+    const ARegion &region = *CTX_wm_region(*C);
+    if (region.regiontype == RGN_TYPE_WINDOW) {
       /* TODO: hard-coded, extend `WM_gesture_straightline_*`. */
       if (event->type == LEFTMOUSE && event->val == KM_PRESS) {
-        wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-        gesture->is_active = true;
+        wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+        gesture.is_active = true;
       }
     }
   }
@@ -940,7 +939,7 @@ void PAINT_OT_weight_gradient(wmOperatorType *ot)
   prop = RNA_def_enum(ot->srna, "type", gradient_types, 0, "Type", "");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
 }
 
 /** \} */

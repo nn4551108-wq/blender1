@@ -136,7 +136,7 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
       mp_pin[i] = false;
       mp_select[i] = false;
     }
-    geometry::uv_parametrizer_face_add(handle,
+    geometry::uv_parametrizer_face_add(*handle,
                                        face_index,
                                        face.size(),
                                        mp_vkeys.data(),
@@ -146,7 +146,7 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
                                        mp_pin.data(),
                                        mp_select.data());
   });
-  geometry::uv_parametrizer_construct_end(handle, true, true, nullptr);
+  geometry::uv_parametrizer_construct_end(*handle, true, true, nullptr);
 
   geometry::UVPackIsland_Params params;
   params.shape_method = shape_method;
@@ -158,8 +158,8 @@ static VArray<float3> construct_uv_gvarray(const Mesh &mesh,
     params.target_extent = top.y - bottom.y;
     params.target_aspect_y = (top.x - bottom.x) / (top.y - bottom.y);
   }
-  geometry::uv_parametrizer_pack(handle, params);
-  geometry::uv_parametrizer_flush(handle);
+  geometry::uv_parametrizer_pack(*handle, params);
+  geometry::uv_parametrizer_flush(*handle);
   delete (handle);
 
   return mesh.attributes().adapt_domain<float3>(
@@ -235,7 +235,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeUVPackIslands"_ustr, GEO_NODE_UV_PACK_ISLANDS);
+  geo_node_type_base(ntype, "GeometryNodeUVPackIslands"_ustr, GEO_NODE_UV_PACK_ISLANDS);
   ntype.ui_name = "Pack UV Islands";
   ntype.ui_description =
       "Scale islands of a UV map and move them so they fill the UV space as much as possible";

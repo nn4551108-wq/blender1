@@ -132,19 +132,19 @@ void BLI_threadpool_init(ListBaseT<ThreadSlot> *threadbase, void *(*do_thread)(v
     }
 
     for (a = 0; a < tot; a++) {
-      ThreadSlot *tslot = MEM_new_zeroed<ThreadSlot>("threadslot");
-      BLI_addtail(threadbase, tslot);
-      tslot->do_thread = do_thread;
-      tslot->avail = 1;
+      ThreadSlot &tslot = *MEM_new_zeroed<ThreadSlot>("threadslot");
+      BLI_addtail(threadbase, &tslot);
+      tslot.do_thread = do_thread;
+      tslot.avail = 1;
     }
   }
 }
 
-int BLI_available_threads(ListBaseT<ThreadSlot> *threadbase)
+int BLI_available_threads(const ListBaseT<ThreadSlot> &threadbase)
 {
   int counter = 0;
 
-  for (ThreadSlot &tslot : *threadbase) {
+  for (const ThreadSlot &tslot : threadbase) {
     if (tslot.avail) {
       counter++;
     }
@@ -153,11 +153,11 @@ int BLI_available_threads(ListBaseT<ThreadSlot> *threadbase)
   return counter;
 }
 
-int BLI_threadpool_available_thread_index(ListBaseT<ThreadSlot> *threadbase)
+int BLI_threadpool_available_thread_index(const ListBaseT<ThreadSlot> &threadbase)
 {
   int counter = 0;
 
-  for (ThreadSlot &tslot : *threadbase) {
+  for (const ThreadSlot &tslot : threadbase) {
     if (tslot.avail) {
       return counter;
     }
@@ -172,8 +172,8 @@ static void *tslot_thread_start(void *tslot_p)
   /* Match the denormal handling of the task scheduler threads, see #BLI_task_scheduler_init. */
   SIMD_SET_FLUSH_TO_ZERO;
 
-  ThreadSlot *tslot = static_cast<ThreadSlot *>(tslot_p);
-  return tslot->do_thread(tslot->callerdata);
+  ThreadSlot &tslot = *static_cast<ThreadSlot *>(tslot_p);
+  return tslot.do_thread(tslot.callerdata);
 }
 
 int BLI_thread_is_main()
@@ -181,9 +181,9 @@ int BLI_thread_is_main()
   return pthread_equal(pthread_self(), mainid);
 }
 
-void BLI_threadpool_insert(ListBaseT<ThreadSlot> *threadbase, void *callerdata)
+void BLI_threadpool_insert(ListBaseT<ThreadSlot> &threadbase, void *callerdata)
 {
-  for (ThreadSlot &tslot : *threadbase) {
+  for (ThreadSlot &tslot : threadbase) {
     if (tslot.avail) {
       tslot.avail = 0;
       tslot.callerdata = callerdata;
@@ -194,9 +194,9 @@ void BLI_threadpool_insert(ListBaseT<ThreadSlot> *threadbase, void *callerdata)
   printf("ERROR: could not insert thread slot\n");
 }
 
-void BLI_threadpool_remove(ListBaseT<ThreadSlot> *threadbase, void *callerdata)
+void BLI_threadpool_remove(ListBaseT<ThreadSlot> &threadbase, const void *callerdata)
 {
-  for (ThreadSlot &tslot : *threadbase) {
+  for (ThreadSlot &tslot : threadbase) {
     if (tslot.callerdata == callerdata) {
       pthread_join(tslot.pthread, nullptr);
       tslot.callerdata = nullptr;
@@ -205,11 +205,11 @@ void BLI_threadpool_remove(ListBaseT<ThreadSlot> *threadbase, void *callerdata)
   }
 }
 
-void BLI_threadpool_remove_index(ListBaseT<ThreadSlot> *threadbase, int index)
+void BLI_threadpool_remove_index(ListBaseT<ThreadSlot> &threadbase, int index)
 {
   int counter = 0;
 
-  for (ThreadSlot &tslot : *threadbase) {
+  for (ThreadSlot &tslot : threadbase) {
     if (counter == index && tslot.avail == 0) {
       pthread_join(tslot.pthread, nullptr);
       tslot.callerdata = nullptr;
@@ -220,9 +220,9 @@ void BLI_threadpool_remove_index(ListBaseT<ThreadSlot> *threadbase, int index)
   }
 }
 
-void BLI_threadpool_clear(ListBaseT<ThreadSlot> *threadbase)
+void BLI_threadpool_clear(ListBaseT<ThreadSlot> &threadbase)
 {
-  for (ThreadSlot &tslot : *threadbase) {
+  for (ThreadSlot &tslot : threadbase) {
     if (tslot.avail == 0) {
       pthread_join(tslot.pthread, nullptr);
       tslot.callerdata = nullptr;
@@ -239,7 +239,7 @@ void BLI_threadpool_end(ListBaseT<ThreadSlot> *threadbase)
     return;
   }
 
-  for (ThreadSlot &tslot : *threadbase) {
+  for (const ThreadSlot &tslot : *threadbase) {
     if (tslot.avail == 0) {
       pthread_join(tslot.pthread, nullptr);
     }
@@ -402,8 +402,8 @@ void BLI_spin_init(SpinLock *spin)
 void BLI_spin_lock(SpinLock *spin)
 {
 #ifdef WITH_TBB
-  tbb::spin_mutex *spin_mutex = tbb_spin_mutex_cast(spin);
-  spin_mutex->lock();
+  tbb::spin_mutex &spin_mutex = *tbb_spin_mutex_cast(spin);
+  spin_mutex.lock();
 #elif defined(__APPLE__)
   BLI_mutex_lock(spin);
 #elif defined(_MSC_VER)
@@ -427,8 +427,8 @@ void BLI_spin_lock(SpinLock *spin)
 void BLI_spin_unlock(SpinLock *spin)
 {
 #ifdef WITH_TBB
-  tbb::spin_mutex *spin_mutex = tbb_spin_mutex_cast(spin);
-  spin_mutex->unlock();
+  tbb::spin_mutex &spin_mutex = *tbb_spin_mutex_cast(spin);
+  spin_mutex.unlock();
 #elif defined(__APPLE__)
   BLI_mutex_unlock(spin);
 #elif defined(_MSC_VER)
@@ -442,8 +442,8 @@ void BLI_spin_unlock(SpinLock *spin)
 void BLI_spin_end(SpinLock *spin)
 {
 #ifdef WITH_TBB
-  tbb::spin_mutex *spin_mutex = tbb_spin_mutex_cast(spin);
-  spin_mutex->~spin_mutex();
+  const tbb::spin_mutex &spin_mutex = *tbb_spin_mutex_cast(spin);
+  spin_mutex.~spin_mutex();
 #elif defined(__APPLE__)
   BLI_mutex_end(spin);
 #elif defined(_MSC_VER)
@@ -504,65 +504,65 @@ struct TicketMutex {
   bool has_owner;
 };
 
-TicketMutex *BLI_ticket_mutex_alloc()
+TicketMutex &BLI_ticket_mutex_alloc()
 {
-  TicketMutex *ticket = MEM_new_zeroed<TicketMutex>("TicketMutex");
+  TicketMutex &ticket = *MEM_new_zeroed<TicketMutex>("TicketMutex");
 
-  pthread_cond_init(&ticket->cond, nullptr);
-  pthread_mutex_init(&ticket->mutex, nullptr);
+  pthread_cond_init(&ticket.cond, nullptr);
+  pthread_mutex_init(&ticket.mutex, nullptr);
 
   return ticket;
 }
 
-void BLI_ticket_mutex_free(TicketMutex *ticket)
+void BLI_ticket_mutex_free(TicketMutex &ticket)
 {
-  pthread_mutex_destroy(&ticket->mutex);
-  pthread_cond_destroy(&ticket->cond);
-  MEM_delete(ticket);
+  pthread_mutex_destroy(&ticket.mutex);
+  pthread_cond_destroy(&ticket.cond);
+  MEM_delete(&ticket);
 }
 
-static bool ticket_mutex_lock(TicketMutex *ticket, const bool check_recursive)
+static bool ticket_mutex_lock(TicketMutex &ticket, const bool check_recursive)
 {
   uint queue_me;
 
-  pthread_mutex_lock(&ticket->mutex);
+  pthread_mutex_lock(&ticket.mutex);
 
   /* Check for recursive locks, for debugging only. */
-  if (check_recursive && ticket->has_owner && pthread_equal(pthread_self(), ticket->owner)) {
-    pthread_mutex_unlock(&ticket->mutex);
+  if (check_recursive && ticket.has_owner && pthread_equal(pthread_self(), ticket.owner)) {
+    pthread_mutex_unlock(&ticket.mutex);
     return false;
   }
 
-  queue_me = ticket->queue_tail++;
+  queue_me = ticket.queue_tail++;
 
-  while (queue_me != ticket->queue_head) {
-    pthread_cond_wait(&ticket->cond, &ticket->mutex);
+  while (queue_me != ticket.queue_head) {
+    pthread_cond_wait(&ticket.cond, &ticket.mutex);
   }
 
-  ticket->owner = pthread_self();
-  ticket->has_owner = true;
+  ticket.owner = pthread_self();
+  ticket.has_owner = true;
 
-  pthread_mutex_unlock(&ticket->mutex);
+  pthread_mutex_unlock(&ticket.mutex);
   return true;
 }
 
-void BLI_ticket_mutex_lock(TicketMutex *ticket)
+void BLI_ticket_mutex_lock(TicketMutex &ticket)
 {
   ticket_mutex_lock(ticket, false);
 }
 
-bool BLI_ticket_mutex_lock_check_recursive(TicketMutex *ticket)
+bool BLI_ticket_mutex_lock_check_recursive(TicketMutex &ticket)
 {
   return ticket_mutex_lock(ticket, true);
 }
 
-void BLI_ticket_mutex_unlock(TicketMutex *ticket)
+void BLI_ticket_mutex_unlock(TicketMutex &ticket)
 {
-  pthread_mutex_lock(&ticket->mutex);
-  ticket->queue_head++;
-  ticket->has_owner = false;
-  pthread_cond_broadcast(&ticket->cond);
-  pthread_mutex_unlock(&ticket->mutex);
+  pthread_mutex_lock(&ticket.mutex);
+  ticket.queue_head++;
+  ticket.has_owner = false;
+  pthread_cond_broadcast(&ticket.cond);
+  pthread_mutex_unlock(&ticket.mutex);
 }
 
 /* ************************************************ */
@@ -618,69 +618,69 @@ struct ThreadQueue {
   volatile int canceled = 0;
 };
 
-ThreadQueue *BLI_thread_queue_init()
+ThreadQueue &BLI_thread_queue_init()
 {
-  ThreadQueue *queue = MEM_new<ThreadQueue>(__func__);
+  ThreadQueue &queue = *MEM_new<ThreadQueue>(__func__);
 
-  pthread_mutex_init(&queue->mutex, nullptr);
-  pthread_cond_init(&queue->push_cond, nullptr);
-  pthread_cond_init(&queue->finish_cond, nullptr);
+  pthread_mutex_init(&queue.mutex, nullptr);
+  pthread_cond_init(&queue.push_cond, nullptr);
+  pthread_cond_init(&queue.finish_cond, nullptr);
 
   return queue;
 }
 
-void BLI_thread_queue_free(ThreadQueue *queue)
+void BLI_thread_queue_free(ThreadQueue &queue)
 {
   /* destroy everything, assumes no one is using queue anymore */
-  pthread_cond_destroy(&queue->finish_cond);
-  pthread_cond_destroy(&queue->push_cond);
-  pthread_mutex_destroy(&queue->mutex);
+  pthread_cond_destroy(&queue.finish_cond);
+  pthread_cond_destroy(&queue.push_cond);
+  pthread_mutex_destroy(&queue.mutex);
 
-  MEM_delete(queue);
+  MEM_delete(&queue);
 }
 
-uint64_t BLI_thread_queue_push(ThreadQueue *queue, void *work, ThreadQueueWorkPriority priority)
+uint64_t BLI_thread_queue_push(ThreadQueue &queue, void *work, ThreadQueueWorkPriority priority)
 {
   BLI_assert(work);
 
-  pthread_mutex_lock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
 
   ThreadQueueWork work_reference;
   work_reference.work = work;
-  work_reference.id = ++queue->current_id;
+  work_reference.id = ++queue.current_id;
 
   switch (priority) {
     case BLI_THREAD_QUEUE_WORK_PRIORITY_LOW:
-      queue->queue_low_priority.push_back(work_reference);
+      queue.queue_low_priority.push_back(work_reference);
       break;
     case BLI_THREAD_QUEUE_WORK_PRIORITY_NORMAL:
-      queue->queue_normal_priority.push_back(work_reference);
+      queue.queue_normal_priority.push_back(work_reference);
       break;
     case BLI_THREAD_QUEUE_WORK_PRIORITY_HIGH:
-      queue->queue_high_priority.push_back(work_reference);
+      queue.queue_high_priority.push_back(work_reference);
       break;
   }
 
   /* signal threads waiting to pop */
-  pthread_cond_signal(&queue->push_cond);
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_cond_signal(&queue.push_cond);
+  pthread_mutex_unlock(&queue.mutex);
 
   return work_reference.id;
 }
 
 /** WARNING: Assumes the queue is already locked. */
-static void check_finalization(ThreadQueue *queue)
+static void check_finalization(ThreadQueue &queue)
 {
-  if (queue->queue_low_priority.empty() && queue->queue_normal_priority.empty() &&
-      queue->queue_high_priority.empty())
+  if (queue.queue_low_priority.empty() && queue.queue_normal_priority.empty() &&
+      queue.queue_high_priority.empty())
   {
-    pthread_cond_signal(&queue->finish_cond);
+    pthread_cond_signal(&queue.finish_cond);
   }
 }
 
-bool BLI_thread_queue_cancel_work(ThreadQueue *queue, uint64_t work_id)
+bool BLI_thread_queue_cancel_work(ThreadQueue &queue, uint64_t work_id)
 {
-  pthread_mutex_lock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
 
   bool found = false;
   auto check = [&](const ThreadQueueWork &work) {
@@ -695,34 +695,34 @@ bool BLI_thread_queue_cancel_work(ThreadQueue *queue, uint64_t work_id)
     sub_queue.erase(std::remove_if(sub_queue.begin(), sub_queue.end(), check), sub_queue.end());
   };
 
-  cancel(queue->queue_low_priority);
-  cancel(queue->queue_normal_priority);
-  cancel(queue->queue_high_priority);
+  cancel(queue.queue_low_priority);
+  cancel(queue.queue_normal_priority);
+  cancel(queue.queue_high_priority);
 
   if (found) {
     check_finalization(queue);
   }
 
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_unlock(&queue.mutex);
 
   return found;
 }
 
-void *BLI_thread_queue_pop(ThreadQueue *queue)
+void *BLI_thread_queue_pop(ThreadQueue &queue)
 {
   ThreadQueueWork work_reference = {nullptr};
 
   /* wait until there is work */
-  pthread_mutex_lock(&queue->mutex);
-  while (!queue->nowait && queue->queue_low_priority.empty() &&
-         queue->queue_normal_priority.empty() && queue->queue_high_priority.empty())
+  pthread_mutex_lock(&queue.mutex);
+  while (!queue.nowait && queue.queue_low_priority.empty() &&
+         queue.queue_normal_priority.empty() && queue.queue_high_priority.empty())
   {
-    pthread_cond_wait(&queue->push_cond, &queue->mutex);
+    pthread_cond_wait(&queue.push_cond, &queue.mutex);
   }
 
   /* if we have something, pop it */
   for (std::deque<ThreadQueueWork> *sub_queue :
-       {&queue->queue_high_priority, &queue->queue_normal_priority, &queue->queue_low_priority})
+       {&queue.queue_high_priority, &queue.queue_normal_priority, &queue.queue_low_priority})
   {
     if (sub_queue->empty()) {
       continue;
@@ -738,12 +738,12 @@ void *BLI_thread_queue_pop(ThreadQueue *queue)
     check_finalization(queue);
   }
 
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_unlock(&queue.mutex);
 
   return work_reference.work;
 }
 
-static void wait_timeout(timespec *timeout, int ms)
+static void wait_timeout(timespec &timeout, int ms)
 {
   ldiv_t div_result;
   long sec, usec, x;
@@ -766,33 +766,33 @@ static void wait_timeout(timespec *timeout, int ms)
 
   /* add current time + millisecond offset */
   div_result = ldiv(ms, 1000);
-  timeout->tv_sec = sec + div_result.quot;
+  timeout.tv_sec = sec + div_result.quot;
 
   x = usec + (div_result.rem * 1000);
 
   if (x >= 1000000) {
-    timeout->tv_sec++;
+    timeout.tv_sec++;
     x -= 1000000;
   }
 
-  timeout->tv_nsec = x * 1000;
+  timeout.tv_nsec = x * 1000;
 }
 
-void *BLI_thread_queue_pop_timeout(ThreadQueue *queue, int ms)
+void *BLI_thread_queue_pop_timeout(ThreadQueue &queue, int ms)
 {
   double t;
   ThreadQueueWork work_reference = {nullptr};
   timespec timeout;
 
   t = BLI_time_now_seconds();
-  wait_timeout(&timeout, ms);
+  wait_timeout(timeout, ms);
 
   /* wait until there is work */
-  pthread_mutex_lock(&queue->mutex);
-  while (!queue->nowait && queue->queue_low_priority.empty() &&
-         queue->queue_normal_priority.empty() && queue->queue_high_priority.empty())
+  pthread_mutex_lock(&queue.mutex);
+  while (!queue.nowait && queue.queue_low_priority.empty() &&
+         queue.queue_normal_priority.empty() && queue.queue_high_priority.empty())
   {
-    if (pthread_cond_timedwait(&queue->push_cond, &queue->mutex, &timeout) == ETIMEDOUT) {
+    if (pthread_cond_timedwait(&queue.push_cond, &queue.mutex, &timeout) == ETIMEDOUT) {
       break;
     }
     if (BLI_time_now_seconds() - t >= ms * 0.001) {
@@ -802,7 +802,7 @@ void *BLI_thread_queue_pop_timeout(ThreadQueue *queue, int ms)
 
   /* if we have something, pop it */
   for (std::deque<ThreadQueueWork> *sub_queue :
-       {&queue->queue_high_priority, &queue->queue_normal_priority, &queue->queue_low_priority})
+       {&queue.queue_high_priority, &queue.queue_normal_priority, &queue.queue_low_priority})
   {
     if (sub_queue->empty()) {
       continue;
@@ -818,58 +818,58 @@ void *BLI_thread_queue_pop_timeout(ThreadQueue *queue, int ms)
     check_finalization(queue);
   }
 
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_unlock(&queue.mutex);
 
   return work_reference.work;
 }
 
-int BLI_thread_queue_len(ThreadQueue *queue)
+int BLI_thread_queue_len(ThreadQueue &queue)
 {
   int size;
 
-  pthread_mutex_lock(&queue->mutex);
-  size = queue->queue_low_priority.size() + queue->queue_normal_priority.size() +
-         queue->queue_high_priority.size();
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
+  size = queue.queue_low_priority.size() + queue.queue_normal_priority.size() +
+         queue.queue_high_priority.size();
+  pthread_mutex_unlock(&queue.mutex);
 
   return size;
 }
 
-bool BLI_thread_queue_is_empty(ThreadQueue *queue)
+bool BLI_thread_queue_is_empty(ThreadQueue &queue)
 {
   bool is_empty;
 
-  pthread_mutex_lock(&queue->mutex);
-  is_empty = queue->queue_low_priority.empty() && queue->queue_normal_priority.empty() &&
-             queue->queue_high_priority.empty();
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
+  is_empty = queue.queue_low_priority.empty() && queue.queue_normal_priority.empty() &&
+             queue.queue_high_priority.empty();
+  pthread_mutex_unlock(&queue.mutex);
 
   return is_empty;
 }
 
-void BLI_thread_queue_nowait(ThreadQueue *queue)
+void BLI_thread_queue_nowait(ThreadQueue &queue)
 {
-  pthread_mutex_lock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
 
-  queue->nowait = 1;
+  queue.nowait = 1;
 
   /* signal threads waiting to pop */
-  pthread_cond_broadcast(&queue->push_cond);
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_cond_broadcast(&queue.push_cond);
+  pthread_mutex_unlock(&queue.mutex);
 }
 
-void BLI_thread_queue_wait_finish(ThreadQueue *queue)
+void BLI_thread_queue_wait_finish(ThreadQueue &queue)
 {
   /* wait for finish condition */
-  pthread_mutex_lock(&queue->mutex);
+  pthread_mutex_lock(&queue.mutex);
 
-  while (!queue->queue_low_priority.empty() || !queue->queue_normal_priority.empty() ||
-         !queue->queue_high_priority.empty())
+  while (!queue.queue_low_priority.empty() || !queue.queue_normal_priority.empty() ||
+         !queue.queue_high_priority.empty())
   {
-    pthread_cond_wait(&queue->finish_cond, &queue->mutex);
+    pthread_cond_wait(&queue.finish_cond, &queue.mutex);
   }
 
-  pthread_mutex_unlock(&queue->mutex);
+  pthread_mutex_unlock(&queue.mutex);
 }
 
 }  // namespace blender

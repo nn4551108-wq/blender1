@@ -34,7 +34,7 @@ class DualConInputReader : public ModelReader {
   float scale;
 
  public:
-  DualConInputReader(const DualConInput *mesh, float _scale) : input_mesh(mesh), scale(_scale)
+  DualConInputReader(const DualConInput &mesh, float _scale) : input_mesh(&mesh), scale(_scale)
   {
     reset();
   }
@@ -109,31 +109,31 @@ class DualConInputReader : public ModelReader {
     return 1;
   }
 
-  int getNumTriangles() override
+  int getNumTriangles() const override
   {
     return tottri;
   }
 
-  int getNumVertices() override
+  int getNumVertices() const override
   {
     return input_mesh->totco;
   }
 
-  float getBoundingBox(float origin[3]) override
+  float getBoundingBox(float origin[3]) const override
   {
     veccopy(origin, min);
     return maxsize;
   }
 
   /* output */
-  void getNextVertex(float /*v*/[3]) override
+  void getNextVertex(const float /*v*/[3]) const override
   {
     /* not used */
   }
 
   /* stubs */
-  void printInfo() override {}
-  int getMemory() override
+  void printInfo() const override {}
+  int getMemory() const override
   {
     return sizeof(DualConInputReader);
   }
@@ -154,8 +154,8 @@ void *dualcon(const DualConInput *input_mesh,
               float scale,
               int depth)
 {
-  DualConInputReader r(input_mesh, scale);
-  Octree o(&r, alloc_output, add_vert, add_quad, flags, mode, depth, threshold, hermite_num);
+  DualConInputReader r(*input_mesh, scale);
+  Octree o(r, alloc_output, add_vert, add_quad, flags, mode, depth, threshold, hermite_num);
   o.scanConvert();
   return o.getOutputMesh();
 }

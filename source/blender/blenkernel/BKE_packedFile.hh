@@ -47,11 +47,11 @@ constexpr int64_t PACKED_FILE_MAX_SIZE = INT32_MAX;
 
 /* Pack. */
 
-PackedFile *BKE_packedfile_duplicate(const PackedFile *pf_src);
+PackedFile *BKE_packedfile_duplicate(const PackedFile &pf_src);
 PackedFile *BKE_packedfile_new(ReportList *reports,
                                const char *filepath_rel,
                                const char *basepath);
-PackedFile *BKE_packedfile_new_from_memory(const void *mem,
+PackedFile &BKE_packedfile_new_from_memory(const void *mem,
                                            int memlen,
                                            const ImplicitSharingInfo *sharing_info = nullptr);
 
@@ -59,7 +59,7 @@ PackedFile *BKE_packedfile_new_from_memory(const void *mem,
  * No libraries for now.
  */
 void BKE_packedfile_pack_all(Main *bmain, ReportList *reports, bool verbose);
-void BKE_packedfile_pack_all_libraries(Main *bmain, ReportList *reports);
+void BKE_packedfile_pack_all_libraries(Main &bmain, ReportList *reports);
 
 /* Unpack. */
 
@@ -77,19 +77,19 @@ void BKE_packedfile_pack_all_libraries(Main *bmain, ReportList *reports);
                                                   const char *ref_file_name,
                                                   const char *abs_name,
                                                   const char *local_name,
-                                                  PackedFile *pf,
+                                                  const PackedFile *pf,
                                                   enum ePF_FileStatus how) ATTR_MALLOC;
-[[nodiscard]] char *BKE_packedfile_unpack(Main *bmain,
+[[nodiscard]] char *BKE_packedfile_unpack(const Main *bmain,
                                           ReportList *reports,
                                           ID *id,
                                           const char *orig_file_path,
-                                          PackedFile *pf,
+                                          const PackedFile *pf,
                                           enum ePF_FileStatus how) ATTR_MALLOC;
-int BKE_packedfile_unpack_vfont(Main *bmain,
+int BKE_packedfile_unpack_vfont(const Main *bmain,
                                 ReportList *reports,
                                 VFont *vfont,
                                 enum ePF_FileStatus how);
-int BKE_packedfile_unpack_sound(Main *bmain,
+int BKE_packedfile_unpack_sound(const Main *bmain,
                                 ReportList *reports,
                                 bSound *sound,
                                 enum ePF_FileStatus how);
@@ -97,17 +97,17 @@ int BKE_packedfile_unpack_image(Main *bmain,
                                 ReportList *reports,
                                 Image *ima,
                                 enum ePF_FileStatus how);
-int BKE_packedfile_unpack_volume(Main *bmain,
+int BKE_packedfile_unpack_volume(const Main *bmain,
                                  ReportList *reports,
                                  Volume *volume,
                                  enum ePF_FileStatus how);
-void BKE_packedfile_unpack_all(Main *bmain, ReportList *reports, enum ePF_FileStatus how);
-int BKE_packedfile_unpack_all_libraries(Main *bmain, ReportList *reports);
+void BKE_packedfile_unpack_all(Main &bmain, ReportList *reports, enum ePF_FileStatus how);
+int BKE_packedfile_unpack_all_libraries(Main &bmain, ReportList *reports);
 
 int BKE_packedfile_write_to_file(ReportList *reports,
                                  const char *ref_file_name,
                                  const char *filepath_rel,
-                                 PackedFile *pf);
+                                 const PackedFile *pf);
 
 /* Free. */
 
@@ -127,7 +127,7 @@ struct PackedFileCount {
   }
 };
 
-PackedFileCount BKE_packedfile_count_all(Main *bmain);
+PackedFileCount BKE_packedfile_count_all(Main &bmain);
 
 /**
  * This function compares a packed file to a 'real' file.
@@ -156,7 +156,7 @@ bool BKE_packedfile_id_check(const ID *id);
  */
 void BKE_packedfile_id_unpack(Main *bmain, ID *id, ReportList *reports, enum ePF_FileStatus how);
 
-void BKE_packedfile_blend_write(BlendWriter *writer, const PackedFile *pf);
-void BKE_packedfile_blend_read(BlendDataReader *reader, PackedFile **pf_p, StringRefNull filepath);
+void BKE_packedfile_blend_write(BlendWriter &writer, const PackedFile *pf);
+void BKE_packedfile_blend_read(BlendDataReader &reader, PackedFile **pf_p, StringRefNull filepath);
 
 }  // namespace blender

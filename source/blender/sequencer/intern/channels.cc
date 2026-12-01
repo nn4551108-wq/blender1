@@ -32,26 +32,26 @@ void channels_ensure(ListBaseT<SeqTimelineChannel> *channels)
 {
   /* Allocate channels. Channel 0 is never used, but allocated to prevent off by 1 issues. */
   for (int i = 0; i < MAX_CHANNELS + 1; i++) {
-    SeqTimelineChannel *channel = MEM_new<SeqTimelineChannel>("seq timeline channel");
-    SNPRINTF_UTF8(channel->name, DATA_("Channel %d"), i);
-    channel->index = i;
-    BLI_addtail(channels, channel);
+    SeqTimelineChannel &channel = *MEM_new<SeqTimelineChannel>("seq timeline channel");
+    SNPRINTF_UTF8(channel.name, DATA_("Channel %d"), i);
+    channel.index = i;
+    BLI_addtail(channels, &channel);
   }
 }
 
 void channels_duplicate(ListBaseT<SeqTimelineChannel> *channels_dst,
-                        ListBaseT<SeqTimelineChannel> *channels_src)
+                        const ListBaseT<SeqTimelineChannel> &channels_src)
 {
-  for (SeqTimelineChannel &channel : *channels_src) {
+  for (const SeqTimelineChannel &channel : channels_src) {
     SeqTimelineChannel *channel_duplicate = static_cast<SeqTimelineChannel *>(
         MEM_dupalloc(&channel));
     BLI_addtail(channels_dst, channel_duplicate);
   }
 }
 
-void channels_free(ListBaseT<SeqTimelineChannel> *channels)
+void channels_free(ListBaseT<SeqTimelineChannel> &channels)
 {
-  for (SeqTimelineChannel &channel : channels->items_mutable()) {
+  for (const SeqTimelineChannel &channel : channels.items_mutable()) {
     MEM_delete(&channel);
   }
 }
@@ -62,14 +62,14 @@ SeqTimelineChannel *channel_get_by_index(const ListBaseT<SeqTimelineChannel> *ch
   return static_cast<SeqTimelineChannel *>(BLI_findlink(channels, channel_index));
 }
 
-ListBaseT<SeqTimelineChannel> *get_channels_by_strip(Editing *ed, const Strip *strip)
+ListBaseT<SeqTimelineChannel> &get_channels_by_strip(Editing &ed, const Strip *strip)
 {
   Strip *strip_owner = lookup_meta_by_strip(ed, strip);
   if (strip_owner != nullptr) {
-    return &strip_owner->channels;
+    return strip_owner->channels;
   }
 
-  return &ed->channels;
+  return ed.channels;
 }
 
 }  // namespace blender::seq

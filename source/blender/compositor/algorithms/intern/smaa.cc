@@ -1207,7 +1207,7 @@ static void SMAADetectVerticalCornerPattern(SMAATexture2D(edgesTex),
 
 static float4 SMAABlendingWeightCalculationPS(float2 texcoord,
                                               float2 pixcoord,
-                                              float4 offset[3],
+                                              const float4 offset[3],
                                               SMAATexture2D(edgesTex),
                                               SMAATexture2D(areaTex),
                                               SMAATexture2D(searchTex),

@@ -56,7 +56,7 @@ static void draw_item_in_list(uiList * /*ui_list*/,
  */
 template<typename Accessor>
 static void draw_items_list_with_operators(const bContext *C,
-                                           blender::ui::Layout *layout,
+                                           blender::ui::Layout &layout,
                                            const bNodeTree &tree,
                                            const bNode &node)
 {
@@ -72,8 +72,8 @@ static void draw_items_list_with_operators(const bContext *C,
     return list;
   }();
 
-  blender::ui::Layout *row = &layout->row(false);
-  template_uilist(row,
+  blender::ui::Layout &row = layout.row(false);
+  template_uilist(&row,
                   C,
                   items_list->idname,
                   "",
@@ -87,17 +87,17 @@ static void draw_items_list_with_operators(const bContext *C,
                   UILST_LAYOUT_DEFAULT,
                   blender::ui::TEMPLATE_LIST_FLAG_NONE);
 
-  blender::ui::Layout *ops_col = &row->column(false);
+  blender::ui::Layout &ops_col = row.column(false);
   {
-    blender::ui::Layout *add_remove_col = &ops_col->column(true);
-    add_remove_col->op(Accessor::operator_idnames::add_item, "", ICON_ADD);
-    add_remove_col->op(Accessor::operator_idnames::remove_item, "", ICON_REMOVE);
+    blender::ui::Layout &add_remove_col = ops_col.column(true);
+    add_remove_col.op(Accessor::operator_idnames::add_item, "", ICON_ADD);
+    add_remove_col.op(Accessor::operator_idnames::remove_item, "", ICON_REMOVE);
   }
   {
-    blender::ui::Layout *up_down_col = &ops_col->column(true);
-    PointerRNA op_ptr = up_down_col->op(Accessor::operator_idnames::move_item, "", ICON_TRIA_UP);
+    blender::ui::Layout &up_down_col = ops_col.column(true);
+    PointerRNA op_ptr = up_down_col.op(Accessor::operator_idnames::move_item, "", ICON_TRIA_UP);
     RNA_enum_set(&op_ptr, "direction", 0);
-    op_ptr = up_down_col->op(Accessor::operator_idnames::move_item, "", ICON_TRIA_DOWN);
+    op_ptr = up_down_col.op(Accessor::operator_idnames::move_item, "", ICON_TRIA_DOWN);
     RNA_enum_set(&op_ptr, "direction", 1);
   }
 }

@@ -29,7 +29,7 @@ namespace libmv {
 // Compute a Gaussian kernel and derivative, such that you can take the
 // derivative of an image by convolving with the kernel horizontally then the
 // derivative vertically to get (eg) the y derivative.
-void ComputeGaussianKernel(double sigma, Vec* kernel, Vec* derivative) {
+void ComputeGaussianKernel(double sigma, Vec& kernel, Vec& derivative) {
   assert(sigma >= 0.0);
 
   // 0.004 implies a 3 pixel kernel with 1 pixel sigma.
@@ -42,14 +42,14 @@ void ComputeGaussianKernel(double sigma, Vec* kernel, Vec* derivative) {
     width++;
   }
   // Calculate the gaussian kernel and its derivative.
-  kernel->resize(width);
-  derivative->resize(width);
-  kernel->setZero();
-  derivative->setZero();
+  kernel.resize(width);
+  derivative.resize(width);
+  kernel.setZero();
+  derivative.setZero();
   int halfwidth = width / 2;
   for (int i = -halfwidth; i <= halfwidth; ++i) {
-    (*kernel)(i + halfwidth) = Gaussian(i, sigma);
-    (*derivative)(i + halfwidth) = GaussianDerivative(i, sigma);
+    (kernel)(i + halfwidth) = Gaussian(i, sigma);
+    (derivative)(i + halfwidth) = GaussianDerivative(i, sigma);
   }
   // Since images should not get brighter or darker, normalize.
   NormalizeL1(kernel);
@@ -58,9 +58,9 @@ void ComputeGaussianKernel(double sigma, Vec* kernel, Vec* derivative) {
   // www.cs.duke.edu/courses/spring03/cps296.1/handouts/Image%20Processing.pdf
   double factor = 0.;
   for (int i = -halfwidth; i <= halfwidth; ++i) {
-    factor -= i * (*derivative)(i + halfwidth);
+    factor -= i * (derivative)(i + halfwidth);
   }
-  *derivative /= factor;
+  derivative /= factor;
 }
 
 template <int size, bool vertical>
@@ -181,7 +181,7 @@ void ConvolveVertical(const Array3Df& in,
 
 void ConvolveGaussian(const Array3Df& in, double sigma, Array3Df* out_pointer) {
   Vec kernel, derivative;
-  ComputeGaussianKernel(sigma, &kernel, &derivative);
+  ComputeGaussianKernel(sigma, kernel, derivative);
 
   Array3Df tmp;
   ConvolveVertical(in, kernel, &tmp);
@@ -193,7 +193,7 @@ void ImageDerivatives(const Array3Df& in,
                       Array3Df* gradient_x,
                       Array3Df* gradient_y) {
   Vec kernel, derivative;
-  ComputeGaussianKernel(sigma, &kernel, &derivative);
+  ComputeGaussianKernel(sigma, kernel, derivative);
   Array3Df tmp;
 
   // Compute first derivative in x.
@@ -211,7 +211,7 @@ void BlurredImageAndDerivatives(const Array3Df& in,
                                 Array3Df* gradient_x,
                                 Array3Df* gradient_y) {
   Vec kernel, derivative;
-  ComputeGaussianKernel(sigma, &kernel, &derivative);
+  ComputeGaussianKernel(sigma, kernel, derivative);
   Array3Df tmp;
 
   // Compute convolved image.
@@ -232,30 +232,30 @@ void BlurredImageAndDerivatives(const Array3Df& in,
 // three values are needed at the same time.
 void BlurredImageAndDerivativesChannels(const Array3Df& in,
                                         double sigma,
-                                        Array3Df* blurred_and_gradxy) {
+                                        Array3Df& blurred_and_gradxy) {
   assert(in.Depth() == 1);
 
   Vec kernel, derivative;
-  ComputeGaussianKernel(sigma, &kernel, &derivative);
+  ComputeGaussianKernel(sigma, kernel, derivative);
 
   // Compute convolved image.
   Array3Df tmp;
   ConvolveVertical(in, kernel, &tmp);
-  blurred_and_gradxy->Resize(in.Height(), in.Width(), 3);
-  ConvolveHorizontal(tmp, kernel, blurred_and_gradxy, 0);
+  blurred_and_gradxy.Resize(in.Height(), in.Width(), 3);
+  ConvolveHorizontal(tmp, kernel, &blurred_and_gradxy, 0);
 
   // Compute first derivative in x.
-  ConvolveHorizontal(tmp, derivative, blurred_and_gradxy, 1);
+  ConvolveHorizontal(tmp, derivative, &blurred_and_gradxy, 1);
 
   // Compute first derivative in y.
   ConvolveHorizontal(in, kernel, &tmp);
-  ConvolveVertical(tmp, derivative, blurred_and_gradxy, 2);
+  ConvolveVertical(tmp, derivative, &blurred_and_gradxy, 2);
 }
 
 void BoxFilterHorizontal(const Array3Df& in,
                          int window_size,
-                         Array3Df* out_pointer) {
-  Array3Df& out = *out_pointer;
+                         Array3Df& out_pointer) {
+  Array3Df& out = out_pointer;
   out.ResizeLike(in);
   int half_width = (window_size - 1) / 2;
 
@@ -288,8 +288,8 @@ void BoxFilterHorizontal(const Array3Df& in,
 
 void BoxFilterVertical(const Array3Df& in,
                        int window_size,
-                       Array3Df* out_pointer) {
-  Array3Df& out = *out_pointer;
+                       Array3Df& out_pointer) {
+  Array3Df& out = out_pointer;
   out.ResizeLike(in);
   int half_width = (window_size - 1) / 2;
 
@@ -320,13 +320,13 @@ void BoxFilterVertical(const Array3Df& in,
   }
 }
 
-void BoxFilter(const Array3Df& in, int box_width, Array3Df* out) {
+void BoxFilter(const Array3Df& in, int box_width, Array3Df& out) {
   Array3Df tmp;
-  BoxFilterHorizontal(in, box_width, &tmp);
+  BoxFilterHorizontal(in, box_width, tmp);
   BoxFilterVertical(tmp, box_width, out);
 }
 
-void LaplaceFilter(unsigned char* src,
+void LaplaceFilter(const unsigned char* src,
                    unsigned char* dst,
                    int width,
                    int height,

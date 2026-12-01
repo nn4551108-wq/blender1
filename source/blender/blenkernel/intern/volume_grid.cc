@@ -134,7 +134,7 @@ const openvdb::math::Transform &VolumeGridData::transform() const
   return grid_->transform();
 }
 
-openvdb::math::Transform &VolumeGridData::transform_for_write()
+openvdb::math::Transform &VolumeGridData::transform_for_write() const
 {
   BLI_assert(this->is_mutable());
   std::lock_guard lock{mutex_};
@@ -153,7 +153,7 @@ std::string VolumeGridData::name() const
   return grid_->getName();
 }
 
-void VolumeGridData::set_name(const StringRef name)
+void VolumeGridData::set_name(const StringRef name) const
 {
   BLI_assert(this->is_mutable());
   std::lock_guard lock{mutex_};
@@ -316,14 +316,14 @@ GVolumeGrid VolumeGridData::copy() const
 {
   std::lock_guard lock{mutex_};
   this->ensure_grid_loaded();
-  VolumeGridData *new_copy = MEM_new<VolumeGridData>(__func__, PrivateTag());
+  const VolumeGridData &new_copy = *MEM_new<VolumeGridData>(__func__, PrivateTag());
   /* Makes a deep copy of the meta-data but shares the tree. */
-  new_copy->grid_ = grid_->copyGrid();
-  new_copy->tree_sharing_info_ = tree_sharing_info_;
-  new_copy->tree_loaded_ = tree_loaded_;
-  new_copy->transform_loaded_ = transform_loaded_;
-  new_copy->meta_data_loaded_ = meta_data_loaded_;
-  return GVolumeGrid(new_copy);
+  new_copy.grid_ = grid_->copyGrid();
+  new_copy.tree_sharing_info_ = tree_sharing_info_;
+  new_copy.tree_loaded_ = tree_loaded_;
+  new_copy.transform_loaded_ = transform_loaded_;
+  new_copy.meta_data_loaded_ = meta_data_loaded_;
+  return GVolumeGrid(&new_copy);
 }
 
 void VolumeGridData::ensure_grid_loaded() const
@@ -1056,7 +1056,7 @@ BLI_NOINLINE static void process_leaf_node(const Span<fn::GField> fields,
   get_voxels_fn(voxels);
 
   bke::VoxelFieldContext field_context{transform, voxels};
-  fn::FieldEvaluator evaluator{field_context, &index_mask};
+  fn::FieldEvaluator evaluator{field_context, index_mask};
 
   Array<MutableSpan<bool>> boolean_outputs(fields.size());
   for (const int i : fields.index_range()) {

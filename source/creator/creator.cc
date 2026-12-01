@@ -235,27 +235,27 @@ struct CreatorAtExitData {
 
 static void callback_main_atexit(void *user_data)
 {
-  CreatorAtExitData *app_init_data = static_cast<CreatorAtExitData *>(user_data);
+  CreatorAtExitData &app_init_data = *static_cast<CreatorAtExitData *>(user_data);
 
 #ifndef WITH_PYTHON_MODULE
-  if (app_init_data->ba) {
-    BLI_args_destroy(app_init_data->ba);
-    app_init_data->ba = nullptr;
+  if (app_init_data.ba) {
+    BLI_args_destroy(*app_init_data.ba);
+    app_init_data.ba = nullptr;
   }
 #endif
 
 #ifdef USE_WIN32_UNICODE_ARGS
-  if (app_init_data->argv) {
-    while (app_init_data->argv_num) {
-      free((void *)app_init_data->argv[--app_init_data->argv_num]);
+  if (app_init_data.argv) {
+    while (app_init_data.argv_num) {
+      free((void *)app_init_data.argv[--app_init_data.argv_num]);
     }
-    free((void *)app_init_data->argv);
-    app_init_data->argv = nullptr;
+    free((void *)app_init_data.argv);
+    app_init_data.argv = nullptr;
   }
 #endif
 
-  if (CreatorAtExitData_EarlyExit *early_exit = app_init_data->early_exit) {
-    CTX_free(early_exit->C);
+  if (CreatorAtExitData_EarlyExit *early_exit = app_init_data.early_exit) {
+    CTX_free(*early_exit->C);
 
     DEG_free_node_types();
 
@@ -445,7 +445,7 @@ int main(int argc,
   CLG_output_use_basename_set(false);
   CLG_fatal_fn_set(callback_clg_fatal);
 
-  C = CTX_create();
+  C = &CTX_create();
 
   app_init_data_early_exit.C = C;
 
@@ -512,7 +512,7 @@ int main(int argc,
 
 /* First test for background-mode (#Global.background). */
 #ifndef WITH_PYTHON_MODULE
-  ba = BLI_args_create(argc, argv); /* Skip binary path. */
+  ba = &BLI_args_create(argc, argv); /* Skip binary path. */
 
   /* Ensure we free on early exit. */
   app_init_data.ba = ba;
@@ -520,7 +520,7 @@ int main(int argc,
   main_args_setup(C, ba, false);
 
   /* Parse environment handling arguments. */
-  BLI_args_parse(ba, ARG_PASS_ENVIRONMENT, nullptr, nullptr);
+  BLI_args_parse(*ba, ARG_PASS_ENVIRONMENT, nullptr, nullptr);
 
 #else
   /* Using preferences or user startup makes no sense for #WITH_PYTHON_MODULE. */
@@ -555,7 +555,7 @@ int main(int argc,
    *   never runs when it's invoked.
    * - All the `--debug-*` flags.
    */
-  BLI_args_parse(ba, ARG_PASS_SETTINGS, nullptr, nullptr);
+  BLI_args_parse(*ba, ARG_PASS_SETTINGS, nullptr, nullptr);
 
   main_signal_setup();
 #endif
@@ -610,12 +610,12 @@ int main(int argc,
 
 #ifndef WITH_PYTHON_MODULE
   if (G.background == 0) {
-    BLI_args_parse(ba, ARG_PASS_SETTINGS_GUI, nullptr, nullptr);
+    BLI_args_parse(*ba, ARG_PASS_SETTINGS_GUI, nullptr, nullptr);
   }
-  BLI_args_parse(ba, ARG_PASS_SETTINGS_FORCE, nullptr, nullptr);
+  BLI_args_parse(*ba, ARG_PASS_SETTINGS_FORCE, nullptr, nullptr);
 #endif
 
-  WM_init(C, argc, argv);
+  WM_init(*C, argc, argv);
 
 #ifndef WITH_PYTHON
   fprintf(stderr,
@@ -628,13 +628,13 @@ int main(int argc,
 #ifdef WITH_FREESTYLE
   /* Initialize Freestyle. */
   FRS_init();
-  FRS_set_context(C);
+  FRS_set_context(*C);
 #endif
 
 /* OK we are ready for it. */
 #ifndef WITH_PYTHON_MODULE
   /* Handles #ARG_PASS_FINAL. */
-  BLI_args_parse(ba, ARG_PASS_FINAL, main_args_handle_load_file, C);
+  BLI_args_parse(*ba, ARG_PASS_FINAL, main_args_handle_load_file, C);
 #endif
 
   /* Explicitly free data allocated for argument parsing:
@@ -673,9 +673,9 @@ int main(int argc,
     BLI_assert(app_state.main_arg_deferred == nullptr);
 
     /* Shows the splash as needed. */
-    WM_init_splash_on_startup(C);
+    WM_init_splash_on_startup(*C);
 
-    WM_main(C);
+    WM_main(*C);
   }
   /* Neither #WM_exit, #WM_main return, this quiets CLANG's `unreachable-code-return` warning. */
   BLI_assert_unreachable();

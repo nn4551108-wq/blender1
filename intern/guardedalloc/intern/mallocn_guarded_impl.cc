@@ -401,41 +401,40 @@ static void print_memhead_backtrace(MemHead *memh)
 }
 #endif /* DEBUG_BACKTRACE_EXECINFO */
 
-static void make_memhead_header(MemHead *memh,
+static void make_memhead_header(MemHead &memh,
                                 size_t len,
                                 const char *str,
                                 const DestructorType destructor_type)
 {
   MemTail *memt;
 
-  memh->tag1 = MEMTAG1;
-  memh->name = str;
-  memh->nextname = nullptr;
-  memh->len = len;
-  memh->flag = (destructor_type == DestructorType::NonTrivial ?
-                    MEMHEAD_FLAG_NONTRIVIAL_DESTRUCTOR :
-                    0);
-  memh->alignment = 0;
-  memh->tag2 = MEMTAG2;
+  memh.tag1 = MEMTAG1;
+  memh.name = str;
+  memh.nextname = nullptr;
+  memh.len = len;
+  memh.flag = (destructor_type == DestructorType::NonTrivial ? MEMHEAD_FLAG_NONTRIVIAL_DESTRUCTOR :
+                                                               0);
+  memh.alignment = 0;
+  memh.tag2 = MEMTAG2;
 
 #ifdef DEBUG_MEMDUPLINAME
-  memh->need_free_name = 0;
+  memh.need_free_name = 0;
 #endif
 
 #ifdef DEBUG_BACKTRACE_EXECINFO
-  make_memhead_backtrace(memh);
+  make_memhead_backtrace(&memh);
 #endif
 
-  memt = (MemTail *)(((char *)memh) + sizeof(MemHead) + len);
+  memt = (MemTail *)(((char *)&memh) + sizeof(MemHead) + len);
   memt->tag3 = MEMTAG3;
 
   std::atomic_ref<uint>(totblock).fetch_add(1);
   std::atomic_ref<size_t>(mem_in_use).fetch_add(len);
 
   mem_lock_thread();
-  addtail(membase, &memh->next);
-  if (memh->next) {
-    memh->nextname = MEMNEXT(memh->next)->name;
+  addtail(membase, &memh.next);
+  if (memh.next) {
+    memh.nextname = MEMNEXT(memh.next)->name;
   }
   peak_mem = mem_in_use > peak_mem ? mem_in_use : peak_mem;
   mem_unlock_thread();
@@ -455,7 +454,7 @@ void *MEM_guarded_mallocN(size_t len, const char *str)
   PRF_memory_alloc(memh, len + sizeof(MemHead) + sizeof(MemTail));
 
   if (memh) [[likely]] {
-    make_memhead_header(memh, len, str, DestructorType::Trivial);
+    make_memhead_header(*memh, len, str, DestructorType::Trivial);
 
     if (len) [[likely]] {
       if (malloc_debug_memset) [[unlikely]] {
@@ -490,7 +489,7 @@ void *MEM_guarded_malloc_arrayN(size_t len, size_t size, const char *str)
 {
   PRF_scope(blender::ProfileCategory::Core);
   size_t total_size;
-  if (!MEM_size_safe_multiply(len, size, &total_size)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, total_size)) [[unlikely]] {
     print_error(
         "Malloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",
@@ -549,7 +548,7 @@ void *MEM_guarded_mallocN_aligned(size_t len,
      */
     memh = (MemHead *)((char *)memh + extra_padding);
 
-    make_memhead_header(memh, len, str, destructor_type);
+    make_memhead_header(*memh, len, str, destructor_type);
     memh->alignment = short(alignment);
     if (len) [[likely]] {
       if (malloc_debug_memset) [[unlikely]] {
@@ -591,7 +590,7 @@ void *MEM_guarded_callocN(size_t len, const char *str)
   PRF_memory_alloc(memh, len + sizeof(MemHead) + sizeof(MemTail));
 
   if (memh) {
-    make_memhead_header(memh, len, str, DestructorType::Trivial);
+    make_memhead_header(*memh, len, str, DestructorType::Trivial);
 #ifdef DEBUG_MEMCOUNTER
     if (_mallocn_count == DEBUG_MEMCOUNTER_ERROR_VAL) {
       memcount_raise(__func__);
@@ -611,7 +610,7 @@ void *MEM_guarded_calloc_arrayN(size_t len, size_t size, const char *str)
 {
   PRF_scope(blender::ProfileCategory::Core);
   size_t total_size;
-  if (!MEM_size_safe_multiply(len, size, &total_size)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, total_size)) [[unlikely]] {
     print_error(
         "Calloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",
@@ -632,7 +631,7 @@ static void *mem_guarded_malloc_arrayN_aligned(const size_t len,
                                                const char *str,
                                                size_t &r_bytes_num)
 {
-  if (!MEM_size_safe_multiply(len, size, &r_bytes_num)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, r_bytes_num)) [[unlikely]] {
     print_error(
         "Calloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",
@@ -685,21 +684,21 @@ typedef struct MemPrintBlock {
 
 static int compare_name(const void *p1, const void *p2)
 {
-  const MemPrintBlock *pb1 = (const MemPrintBlock *)p1;
-  const MemPrintBlock *pb2 = (const MemPrintBlock *)p2;
+  const MemPrintBlock &pb1 = *(const MemPrintBlock *)p1;
+  const MemPrintBlock &pb2 = *(const MemPrintBlock *)p2;
 
-  return strcmp(pb1->name, pb2->name);
+  return strcmp(pb1.name, pb2.name);
 }
 
 static int compare_len(const void *p1, const void *p2)
 {
-  const MemPrintBlock *pb1 = (const MemPrintBlock *)p1;
-  const MemPrintBlock *pb2 = (const MemPrintBlock *)p2;
+  const MemPrintBlock &pb1 = *(const MemPrintBlock *)p1;
+  const MemPrintBlock &pb2 = *(const MemPrintBlock *)p2;
 
-  if (pb1->len < pb2->len) {
+  if (pb1.len < pb2.len) {
     return 1;
   }
-  if (pb1->len == pb2->len) {
+  if (pb1.len == pb2.len) {
     return 0;
   }
 
@@ -1321,7 +1320,7 @@ uint MEM_guarded_get_memory_blocks_in_use()
 const char *MEM_guarded_name_ptr(void *vmemh)
 {
   if (vmemh) {
-    MemHead *memh = static_cast<MemHead *>(vmemh);
+    const MemHead *memh = static_cast<MemHead *>(vmemh);
     memh--;
     return memh->name;
   }

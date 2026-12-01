@@ -62,12 +62,12 @@ static void node_geo_exec(GeoNodeExecParams params)
         BLI_SCOPED_DEFER([&]() { BKE_reports_free(&reports); })
         import_params.reports = &reports;
 
-        Mesh *mesh = STL_import_mesh(&import_params);
+        Mesh *mesh = STL_import_mesh(import_params);
 
         auto cached_value = std::make_unique<LoadStlCache>();
         cached_value->geometry = GeometrySet::from_mesh(mesh);
 
-        for (Report &report : (import_params.reports)->list) {
+        for (const Report &report : (import_params.reports)->list) {
           cached_value->warnings.append_as(report);
         }
 
@@ -91,7 +91,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImportSTL"_ustr, GEO_NODE_IMPORT_STL);
+  geo_node_type_base(ntype, "GeometryNodeImportSTL"_ustr, GEO_NODE_IMPORT_STL);
   ntype.ui_name = "Import STL";
   ntype.ui_description = "Import a mesh from an STL file";
   ntype.enum_name_legacy = "IMPORT_STL";

@@ -477,10 +477,10 @@ void GHOST_NDOFManager::sendButtonEvent(GHOST_NDOF_ButtonT button,
                "rogue button trying to escape GHOST_NDOF manager");
 
   auto event = std::make_unique<GHOST_EventNDOFButton>(time, window);
-  GHOST_TEventNDOFButtonData *data = (GHOST_TEventNDOFButtonData *)event->getData();
+  GHOST_TEventNDOFButtonData &data = *(GHOST_TEventNDOFButtonData *)event->getData();
 
-  data->action = press ? GHOST_kPress : GHOST_kRelease;
-  data->button = button;
+  data.action = press ? GHOST_kPress : GHOST_kRelease;
+  data.button = button;
 
   system_.pushEvent(std::move(event));
 }
@@ -690,24 +690,24 @@ bool GHOST_NDOFManager::sendMotionEvent()
   }
 
   auto event = std::make_unique<GHOST_EventNDOFMotion>(motion_time_, window);
-  GHOST_TEventNDOFMotionData *data = (GHOST_TEventNDOFMotionData *)event->getData();
+  GHOST_TEventNDOFMotionData &data = *(GHOST_TEventNDOFMotionData *)event->getData();
 
   /* Scale axis values here to normalize them to around +/- 1
    * they are scaled again for overall sensitivity in the WM based on user preferences. */
 
   const float scale = 1.0f / 350.0f; /* 3Dconnexion devices send +/- 350 usually */
 
-  data->tx = scale * translation_[0];
-  data->ty = scale * translation_[1];
-  data->tz = scale * translation_[2];
+  data.tx = scale * translation_[0];
+  data.ty = scale * translation_[1];
+  data.tz = scale * translation_[2];
 
-  data->rx = scale * rotation_[0];
-  data->ry = scale * rotation_[1];
-  data->rz = scale * rotation_[2];
-  data->dt = 0.001f * (motion_time_ - motion_time_prev_); /* In seconds. */
+  data.rx = scale * rotation_[0];
+  data.ry = scale * rotation_[1];
+  data.rz = scale * rotation_[2];
+  data.dt = 0.001f * (motion_time_ - motion_time_prev_); /* In seconds. */
   motion_time_prev_ = motion_time_;
 
-  bool weHaveMotion = !nearHomePosition(data, motion_dead_zone_);
+  bool weHaveMotion = !nearHomePosition(&data, motion_dead_zone_);
 
   /* Determine what kind of motion event to send `(Starting, InProgress, Finishing)`
    * and where that leaves this NDOF manager `(NotStarted, InProgress, Finished)`. */
@@ -715,10 +715,10 @@ bool GHOST_NDOFManager::sendMotionEvent()
     case GHOST_kNotStarted:
     case GHOST_kFinished: {
       if (weHaveMotion) {
-        data->progress = GHOST_kStarting;
+        data.progress = GHOST_kStarting;
         motion_state_ = GHOST_kInProgress;
         /* Previous motion time will be ancient, so just make up a reasonable time delta. */
-        data->dt = NDOF_TIME_DELTA_STARTING;
+        data.dt = NDOF_TIME_DELTA_STARTING;
       }
       else {
         /* Send no event and keep current state. */
@@ -729,11 +729,11 @@ bool GHOST_NDOFManager::sendMotionEvent()
     }
     case GHOST_kInProgress: {
       if (weHaveMotion) {
-        data->progress = GHOST_kInProgress;
+        data.progress = GHOST_kInProgress;
         /* Remain 'InProgress'. */
       }
       else {
-        data->progress = GHOST_kFinishing;
+        data.progress = GHOST_kFinishing;
         motion_state_ = GHOST_kFinished;
       }
       break;
@@ -747,14 +747,14 @@ bool GHOST_NDOFManager::sendMotionEvent()
 #if 1
   CLOG_DEBUG(&LOG,
              "Motion sent, T=(%.2f,%.2f,%.2f), R=(%.2f,%.2f,%.2f) dt=%.3f, status=%s",
-             data->tx,
-             data->ty,
-             data->tz,
-             data->rx,
-             data->ry,
-             data->rz,
-             data->dt,
-             ndof_progress_string[data->progress]);
+             data.tx,
+             data.ty,
+             data.tz,
+             data.rx,
+             data.ry,
+             data.rz,
+             data.dt,
+             ndof_progress_string[data.progress]);
 #else
   /* Raw values, may be useful for debugging. */
   CLOG_DEBUG(&LOG,
@@ -765,7 +765,7 @@ bool GHOST_NDOFManager::sendMotionEvent()
              rotation_[0],
              rotation_[1],
              rotation_[2],
-             ndof_progress_string[data->progress]);
+             ndof_progress_string[data.progress]);
 #endif
   system_.pushEvent(std::move(event));
 

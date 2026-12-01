@@ -304,7 +304,7 @@ void VKCommandBuilder::groups_extract_barriers(VKRenderGraph &render_graph,
 
       else if (!rendering_active && node_type_is_within_rendering(node.type)) {
         /* Resume rendering scope. */
-        VKRenderGraphNode &rendering_node = render_graph.nodes_[rendering_scope];
+        const VKRenderGraphNode &rendering_node = render_graph.nodes_[rendering_scope];
         Barrier barrier = {};
         Barrier within_rendering_barrier = {};
         build_pipeline_barriers(render_graph,
@@ -365,7 +365,7 @@ void VKCommandBuilder::groups_extract_barriers(VKRenderGraph &render_graph,
      * acquire barrier when LOAD_OP_LOAD is used to ensure memory visibility. */
     {
       NodeHandle first_handle = node_handles[node_group.first()];
-      VKRenderGraphNode &first_node = render_graph.nodes_[first_handle];
+      const VKRenderGraphNode &first_node = render_graph.nodes_[first_handle];
       if (first_node.type == VKNodeType::BEGIN_RENDERING) {
         VKBeginRenderingData &begin_data =
             render_graph.storage_.begin_rendering[first_node.storage_index];
@@ -541,10 +541,10 @@ void VKCommandBuilder::groups_build_commands(VKRenderGraph &render_graph,
   finish_debug_groups(command_buffer, debug_groups);
 }
 
-void VKCommandBuilder::activate_debug_group(VKRenderGraph &render_graph,
+void VKCommandBuilder::activate_debug_group(const VKRenderGraph &render_graph,
                                             VKCommandBufferInterface &command_buffer,
                                             DebugGroups &debug_groups,
-                                            NodeHandle node_handle)
+                                            NodeHandle node_handle) const
 {
   VKRenderGraph::DebugGroupID debug_group = render_graph.debug_.node_group_map[node_handle];
   if (debug_group == debug_groups.active_debug_group_id) {
@@ -559,10 +559,10 @@ void VKCommandBuilder::activate_debug_group(VKRenderGraph &render_graph,
     num_ends = debug_groups.debug_level;
   }
   else {
-    Vector<VKRenderGraph::DebugGroupNameID> &to_group =
+    const Vector<VKRenderGraph::DebugGroupNameID> &to_group =
         render_graph.debug_.used_groups[debug_group];
     if (debug_groups.active_debug_group_id != -1) {
-      Vector<VKRenderGraph::DebugGroupNameID> &from_group =
+      const Vector<VKRenderGraph::DebugGroupNameID> &from_group =
           render_graph.debug_.used_groups[debug_groups.active_debug_group_id];
 
       num_ends = max_ii(from_group.size() - to_group.size(), 0);
@@ -586,7 +586,7 @@ void VKCommandBuilder::activate_debug_group(VKRenderGraph &render_graph,
 
   /* Perform the pushes to the debug stack. */
   if (num_begins > 0) {
-    Vector<VKRenderGraph::DebugGroupNameID> &to_group =
+    const Vector<VKRenderGraph::DebugGroupNameID> &to_group =
         render_graph.debug_.used_groups[debug_group];
     VkDebugUtilsLabelEXT debug_utils_label = {};
     debug_utils_label.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT;
@@ -594,7 +594,7 @@ void VKCommandBuilder::activate_debug_group(VKRenderGraph &render_graph,
       const VKRenderGraph::DebugGroup &debug_group = render_graph.debug_.groups[to_group[index]];
       debug_utils_label.pLabelName = debug_group.name.c_str();
       copy_v4_v4(debug_utils_label.color, debug_group.color);
-      command_buffer.begin_debug_utils_label(&debug_utils_label);
+      command_buffer.begin_debug_utils_label(debug_utils_label);
     }
   }
 
@@ -603,7 +603,7 @@ void VKCommandBuilder::activate_debug_group(VKRenderGraph &render_graph,
 }
 
 void VKCommandBuilder::finish_debug_groups(VKCommandBufferInterface &command_buffer,
-                                           DebugGroups &debug_groups)
+                                           DebugGroups &debug_groups) const
 {
   for (int i = 0; i < debug_groups.debug_level; i++) {
     command_buffer.end_debug_utils_label();
@@ -637,13 +637,13 @@ void VKCommandBuilder::build_pipeline_barriers(VKRenderGraph &render_graph,
 /** \name Pipeline barriers
  * \{ */
 
-void VKCommandBuilder::reset_barriers(Barrier &r_barrier)
+void VKCommandBuilder::reset_barriers(Barrier &r_barrier) const
 {
   r_barrier.dst_stage_mask = r_barrier.src_stage_mask = VK_PIPELINE_STAGE_NONE;
 }
 
 void VKCommandBuilder::send_pipeline_barriers(VKCommandBufferInterface &command_buffer,
-                                              const Barrier &barrier)
+                                              const Barrier &barrier) const
 {
   if (barrier.is_empty()) {
     return;
@@ -769,7 +769,7 @@ void VKCommandBuilder::add_buffer_write_barriers(VKRenderGraph &render_graph,
 }
 
 void VKCommandBuilder::add_buffer_barrier(VkBuffer vk_buffer,
-                                          Barrier &r_barrier,
+                                          const Barrier &r_barrier,
                                           VkAccessFlags src_access_mask,
                                           VkAccessFlags dst_access_mask)
 {
@@ -1056,7 +1056,7 @@ void VKCommandBuilder::add_image_write_barriers(VKRenderGraph &render_graph,
 }
 
 void VKCommandBuilder::add_image_barrier(VkImage vk_image,
-                                         Barrier &r_barrier,
+                                         const Barrier &r_barrier,
                                          VkAccessFlags src_access_mask,
                                          VkAccessFlags dst_access_mask,
                                          VkImageLayout old_image_layout,
@@ -1147,7 +1147,7 @@ void VKCommandBuilder::ImageTracker::prepare(const VKRenderGraph &render_graph,
   base_layouts.clear();
 
   for (const VKRenderGraphImage &link : render_graph.linked_images(node_handle)) {
-    VKResourceStateTracker::Resource &resource = render_graph.resources_.get_image_resource(
+    const VKResourceStateTracker::Resource &resource = render_graph.resources_.get_image_resource(
         link.resource.handle);
     if (resource.use_subresource_tracking() && !base_layouts.contains(resource.image.vk_image)) {
       base_layouts.add(resource.image.vk_image, resource.barrier_state.image_layout);
@@ -1339,7 +1339,7 @@ void VKCommandBuilder::ImageTracker::resume(Barrier &r_barrier)
 /** \name Debugging tools
  * \{ */
 
-std::string VKCommandBuilder::to_string_barrier(const Barrier &barrier)
+std::string VKCommandBuilder::to_string_barrier(const Barrier &barrier) const
 {
   std::stringstream ss;
   ss << "src_stage_mask=" << to_string_vk_pipeline_stage_flags(barrier.src_stage_mask)

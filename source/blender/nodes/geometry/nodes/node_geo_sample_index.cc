@@ -31,9 +31,9 @@ static void node_declare(NodeDeclarationBuilder &b)
     const eCustomDataType data_type = eCustomDataType(node_storage(*node).data_type);
     b.add_input(data_type, "Value"_ustr).hide_value().evaluated_geometry_field();
   }
-  auto &index = b.add_input<decl::Int>("Index"_ustr)
-                    .description("Which element to retrieve a value from on the geometry")
-                    .structure_type(StructureType::Dynamic);
+  const auto &index = b.add_input<decl::Int>("Index"_ustr)
+                          .description("Which element to retrieve a value from on the geometry")
+                          .structure_type(StructureType::Dynamic);
 
   if (node != nullptr) {
     const eCustomDataType data_type = eCustomDataType(node_storage(*node).data_type);
@@ -53,11 +53,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometrySampleIndex *data = MEM_new<NodeGeometrySampleIndex>(__func__);
-  data->data_type = CD_PROP_FLOAT;
-  data->domain = int8_t(AttrDomain::Point);
-  data->clamp = 0;
-  node->storage = data;
+  NodeGeometrySampleIndex &data = *MEM_new<NodeGeometrySampleIndex>(__func__);
+  data.data_type = CD_PROP_FLOAT;
+  data.domain = int8_t(AttrDomain::Point);
+  data.clamp = 0;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -109,7 +109,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     if (index >= 0 && index < domain_size) {
       const IndexMask mask = IndexRange(index, 1);
       const bke::GeometryFieldContext geometry_context(*component, domain);
-      FieldEvaluator evaluator(geometry_context, &mask);
+      FieldEvaluator evaluator(geometry_context, mask);
       evaluator.add(value_field);
       evaluator.evaluate();
       const GVArray &data = evaluator.get_evaluated(0);
@@ -167,7 +167,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleIndex"_ustr, GEO_NODE_SAMPLE_INDEX);
+  geo_node_type_base(ntype, "GeometryNodeSampleIndex"_ustr, GEO_NODE_SAMPLE_INDEX);
   ntype.ui_name = "Sample Index";
   ntype.ui_description = "Retrieve values from specific geometry elements";
   ntype.enum_name_legacy = "SAMPLE_INDEX";

@@ -25,13 +25,13 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(&fn);
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_get_vector_component", in, out);
+  return GPU_stack_link(mat, &node, "node_get_vector_component", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -57,7 +57,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeGetVectorComponent"_ustr);
+  common_node_type_base(ntype, "FunctionNodeGetVectorComponent"_ustr);
   ntype.ui_name = "Get Vector Component";
   ntype.ui_description = "Get the X, Y or Z component of a vector by index";
   ntype.nclass = NODE_CLASS_CONVERTER;

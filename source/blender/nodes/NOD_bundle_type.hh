@@ -29,7 +29,7 @@ class FlatBundleType {
 
  private:
   struct ItemNameGetter {
-    UString operator()(const Item &item)
+    UString operator()(const Item &item) const
     {
       return item.decl->name;
     }
@@ -52,7 +52,7 @@ class FlatBundleType {
 class NestedBundleType {
  private:
   struct ItemNameGetter {
-    std::string operator()(const FlatBundleTypePtr &item)
+    std::string operator()(const FlatBundleTypePtr &item) const
     {
       return item->name();
     }

@@ -43,7 +43,7 @@ enum {
  * \param create_valid_ids_set: If \a true, generate a reference to prevent freed memory accesses.
  * \param old_bmain: If not NULL, its IDs will be added the valid references set.
  */
-IDNameLib_Map *BKE_main_idmap_create(Main *bmain,
+IDNameLib_Map &BKE_main_idmap_create(Main *bmain,
                                      bool create_valid_ids_set,
                                      Main *old_bmain,
                                      int idmap_types) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
@@ -62,7 +62,7 @@ ID *BKE_main_idmap_lookup_name(IDNameLib_Map *id_map,
 ID *BKE_main_idmap_lookup_id(IDNameLib_Map *id_map, const ID *id) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2);
 
-ID *BKE_main_idmap_lookup_uid(IDNameLib_Map *id_map, uint session_uid) ATTR_WARN_UNUSED_RESULT
-    ATTR_NONNULL(1);
+ID *BKE_main_idmap_lookup_uid(const IDNameLib_Map *id_map,
+                              uint session_uid) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
 
 }  // namespace blender

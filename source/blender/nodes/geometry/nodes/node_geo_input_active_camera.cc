@@ -18,8 +18,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_exec(GeoNodeExecParams params)
 {
-  const Scene *scene = DEG_get_evaluated_scene(params.depsgraph());
-  Object *camera = DEG_get_evaluated(params.depsgraph(), scene->camera);
+  const Scene &scene = *DEG_get_evaluated_scene(params.depsgraph());
+  Object *camera = DEG_get_evaluated(params.depsgraph(), scene.camera);
   params.set_output("Active Camera"_ustr, camera);
 }
 
@@ -51,7 +51,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_cmp_node_type_base(
-      &ntype, "GeometryNodeInputActiveCamera"_ustr, GEO_NODE_INPUT_ACTIVE_CAMERA);
+      ntype, "GeometryNodeInputActiveCamera"_ustr, GEO_NODE_INPUT_ACTIVE_CAMERA);
   ntype.ui_name = "Active Camera";
   ntype.ui_description = "Retrieve the scene's active camera";
   ntype.enum_name_legacy = "INPUT_ACTIVE_CAMERA";

@@ -29,15 +29,15 @@ static void add_final_mesh_as_geometry_component(const Object &object,
 {
   if (apply_subdiv) {
     Mesh *mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(
-        &const_cast<Object &>(object));
+        const_cast<Object &>(object));
 
     if (mesh != nullptr) {
-      BKE_mesh_wrapper_ensure_mdata(mesh);
+      BKE_mesh_wrapper_ensure_mdata(*mesh);
       geometry_set.replace_mesh(mesh, GeometryOwnershipType::ReadOnly);
     }
     return;
   }
-  Mesh *mesh = BKE_object_get_evaluated_mesh_no_subsurf(&object);
+  Mesh *mesh = BKE_object_get_evaluated_mesh_no_subsurf(object);
   if (mesh != nullptr) {
     geometry_set.replace_mesh(mesh, GeometryOwnershipType::ReadOnly);
   }
@@ -89,7 +89,7 @@ void Instances::foreach_referenced_geometry(
       }
       case InstanceReference::Type::Collection: {
         Collection &collection = reference.collection();
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (&collection, object) {
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, object) {
           const GeometrySet object_geometry_set = object_get_evaluated_geometry_set(*object);
           callback(object_geometry_set);
         }
@@ -145,7 +145,7 @@ void Instances::ensure_geometry_instances()
         Collection &collection = reference.collection();
 
         Vector<Object *, 8> objects;
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (&collection, object) {
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, object) {
           objects.append(object);
         }
         FOREACH_COLLECTION_OBJECT_RECURSIVE_END;

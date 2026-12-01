@@ -114,7 +114,7 @@ class HydraSceneIndex {
 
   /* Walks the depsgraph and publishes the scene to Hydra as a tree of
    * #HdSceneIndexPrim with typed data sources. */
-  void populate(Depsgraph *depsgraph, View3D *view3d);
+  void populate(Depsgraph *depsgraph, const View3D *view3d);
   void clear();
 
  private:
@@ -144,10 +144,10 @@ class HydraSceneIndex {
 
   EmittedWorld emitted_world_;
 
-  bool object_is_supported(const Object *object) const;
-  bool object_is_visible(Depsgraph *depsgraph,
+  bool object_is_supported(const Object &object) const;
+  bool object_is_visible(const Depsgraph *depsgraph,
                          const View3D *view3d,
-                         const Object *object,
+                         const Object &object,
                          int mode) const;
 };
 

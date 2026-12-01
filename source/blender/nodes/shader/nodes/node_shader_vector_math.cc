@@ -100,13 +100,11 @@ static void node_shader_buts_vect_math(ui::Layout &layout, bContext * /*C*/, Poi
 
 static void vector_math_input_defaults(bNode &node, const NodeVectorMathOperation mode)
 {
-  bNodeSocket *socket_2 = bke::node_find_socket(node, SOCK_IN, "Vector_001"_ustr);
-  BLI_assert(socket_2 != nullptr);
-  bNodeSocketValueVector *in_vector_2 = socket_2->default_value_typed<bNodeSocketValueVector>();
+  bNodeSocket &socket_2 = *bke::node_find_socket(node, SOCK_IN, "Vector_001"_ustr);
+  bNodeSocketValueVector *in_vector_2 = socket_2.default_value_typed<bNodeSocketValueVector>();
 
-  bNodeSocket *socket_3 = bke::node_find_socket(node, SOCK_IN, "Vector_002"_ustr);
-  BLI_assert(socket_3 != nullptr);
-  bNodeSocketValueVector *in_vector_3 = socket_3->default_value_typed<bNodeSocketValueVector>();
+  bNodeSocket &socket_3 = *bke::node_find_socket(node, SOCK_IN, "Vector_002"_ustr);
+  bNodeSocketValueVector *in_vector_3 = socket_3.default_value_typed<bNodeSocketValueVector>();
 
   switch (mode) {
     case NODE_VECTOR_MATH_MULTIPLY:
@@ -137,7 +135,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   NodeVectorMathOperation mode = NODE_VECTOR_MATH_ADD;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("ShaderNodeVectorMath"_ustr);
     node.custom1 = mode;
@@ -247,27 +245,27 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_vector_math(GPUMaterial *mat,
-                                  bNode *node,
+static int gpu_shader_vector_math(GPUMaterial &mat,
+                                  bNode &node,
                                   bNodeExecData * /*execdata*/,
                                   GPUNodeStack *in,
                                   GPUNodeStack *out)
 {
   /* Can't emit 'a / a' (see #162948). So we have to fold it. */
   if (in[0].link != nullptr && in[0].link == in[1].link) {
-    switch (node->custom1) {
+    switch (node.custom1) {
       case NODE_VECTOR_MATH_DIVIDE:
-        return GPU_stack_link(mat, node, "vector_math_divide_self", in, out);
+        return GPU_stack_link(mat, &node, "vector_math_divide_self", in, out);
       case NODE_VECTOR_MATH_SNAP:
-        return GPU_stack_link(mat, node, "vector_math_snap_self", in, out);
+        return GPU_stack_link(mat, &node, "vector_math_snap_self", in, out);
       default:
         break;
     }
   }
 
-  const char *name = gpu_shader_get_name(node->custom1);
+  const char *name = gpu_shader_get_name(node.custom1);
   if (name != nullptr) {
-    return GPU_stack_link(mat, node, name, in, out);
+    return GPU_stack_link(mat, &node, name, in, out);
   }
 
   return 0;
@@ -275,15 +273,15 @@ static int gpu_shader_vector_math(GPUMaterial *mat,
 
 static void node_shader_update_vector_math(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *sockB = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
-  bNodeSocket *sockC = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
-  bNodeSocket *sockScale = bke::node_find_socket(*node, SOCK_IN, "Scale"_ustr);
+  bNodeSocket &sockB = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 1));
+  bNodeSocket &sockC = *static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
+  bNodeSocket &sockScale = *bke::node_find_socket(*node, SOCK_IN, "Scale"_ustr);
 
-  bNodeSocket *sockVector = bke::node_find_socket(*node, SOCK_OUT, "Vector"_ustr);
-  bNodeSocket *sockValue = bke::node_find_socket(*node, SOCK_OUT, "Value"_ustr);
+  bNodeSocket &sockVector = *bke::node_find_socket(*node, SOCK_OUT, "Vector"_ustr);
+  bNodeSocket &sockValue = *bke::node_find_socket(*node, SOCK_OUT, "Value"_ustr);
 
   bke::node_set_socket_availability(*ntree,
-                                    *sockB,
+                                    sockB,
                                     !ELEM(node->custom1,
                                           NODE_VECTOR_MATH_SINE,
                                           NODE_VECTOR_MATH_COSINE,
@@ -298,21 +296,21 @@ static void node_shader_update_vector_math(bNodeTree *ntree, bNode *node)
                                           NODE_VECTOR_MATH_SIGN,
                                           NODE_VECTOR_MATH_ROUND));
   bke::node_set_socket_availability(*ntree,
-                                    *sockC,
+                                    sockC,
                                     ELEM(node->custom1,
                                          NODE_VECTOR_MATH_WRAP,
                                          NODE_VECTOR_MATH_FACEFORWARD,
                                          NODE_VECTOR_MATH_MULTIPLY_ADD));
   bke::node_set_socket_availability(
-      *ntree, *sockScale, ELEM(node->custom1, NODE_VECTOR_MATH_SCALE, NODE_VECTOR_MATH_REFRACT));
+      *ntree, sockScale, ELEM(node->custom1, NODE_VECTOR_MATH_SCALE, NODE_VECTOR_MATH_REFRACT));
   bke::node_set_socket_availability(*ntree,
-                                    *sockVector,
+                                    sockVector,
                                     !ELEM(node->custom1,
                                           NODE_VECTOR_MATH_LENGTH,
                                           NODE_VECTOR_MATH_DISTANCE,
                                           NODE_VECTOR_MATH_DOT_PRODUCT));
   bke::node_set_socket_availability(*ntree,
-                                    *sockValue,
+                                    sockValue,
                                     ELEM(node->custom1,
                                          NODE_VECTOR_MATH_LENGTH,
                                          NODE_VECTOR_MATH_DISTANCE,
@@ -577,7 +575,7 @@ void register_node_type_sh_vect_math()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeVectorMath"_ustr, SH_NODE_VECTOR_MATH);
+  common_node_type_base(ntype, "ShaderNodeVectorMath"_ustr, SH_NODE_VECTOR_MATH);
   ntype.ui_name = "Vector Math";
   ntype.ui_description = "Perform vector math operation";
   ntype.enum_name_legacy = "VECT_MATH";

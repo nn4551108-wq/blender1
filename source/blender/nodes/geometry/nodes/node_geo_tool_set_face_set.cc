@@ -44,7 +44,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   GeometrySet geometry = params.extract_input<GeometrySet>("Mesh"_ustr);
   geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
-    if (Mesh *mesh = geometry.get_mesh_for_write()) {
+    if (const Mesh *mesh = geometry.get_mesh_for_write()) {
       if (is_zero) {
         mesh->attributes_for_write().remove(".sculpt_face_set");
       }
@@ -63,7 +63,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeToolSetFaceSet"_ustr, GEO_NODE_TOOL_SET_FACE_SET);
+  geo_node_type_base(ntype, "GeometryNodeToolSetFaceSet"_ustr, GEO_NODE_TOOL_SET_FACE_SET);
   ntype.ui_name = "Set Face Set";
   ntype.ui_description = "Set sculpt face set values for faces";
   ntype.enum_name_legacy = "TOOL_SET_FACE_SET";

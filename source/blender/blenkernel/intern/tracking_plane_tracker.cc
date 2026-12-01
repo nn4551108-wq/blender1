@@ -24,16 +24,16 @@ namespace blender {
 typedef double Vec2[2];
 
 static int point_markers_correspondences_on_both_image(
-    MovieTrackingPlaneTrack *plane_track, int frame1, int frame2, Vec2 **r_x1, Vec2 **r_x2)
+    MovieTrackingPlaneTrack &plane_track, int frame1, int frame2, Vec2 **r_x1, Vec2 **r_x2)
 {
   Vec2 *x1, *x2;
 
-  *r_x1 = x1 = MEM_new_array_zeroed<Vec2>(plane_track->point_tracksnr, "point correspondences x1");
-  *r_x2 = x2 = MEM_new_array_zeroed<Vec2>(plane_track->point_tracksnr, "point correspondences x2");
+  *r_x1 = x1 = MEM_new_array_zeroed<Vec2>(plane_track.point_tracksnr, "point correspondences x1");
+  *r_x2 = x2 = MEM_new_array_zeroed<Vec2>(plane_track.point_tracksnr, "point correspondences x2");
 
   int correspondence_index = 0;
-  for (int i = 0; i < plane_track->point_tracksnr; i++) {
-    MovieTrackingTrack *point_track = plane_track->point_tracks[i];
+  for (int i = 0; i < plane_track.point_tracksnr; i++) {
+    MovieTrackingTrack &point_track = *plane_track.point_tracks[i];
     MovieTrackingMarker *point_marker1, *point_marker2;
 
     point_marker1 = BKE_tracking_marker_get_exact(point_track, frame1);
@@ -55,21 +55,21 @@ static int point_markers_correspondences_on_both_image(
 }
 
 /* NOTE: frame number should be in clip space, not scene space */
-static void track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_track,
+static void track_plane_from_existing_motion(MovieTrackingPlaneTrack &plane_track,
                                              int start_frame,
                                              int direction,
                                              bool retrack)
 {
-  MovieTrackingPlaneMarker *start_plane_marker = BKE_tracking_plane_marker_get(plane_track,
-                                                                               start_frame);
-  MovieTrackingPlaneMarker *keyframe_plane_marker = nullptr;
+  MovieTrackingPlaneMarker &start_plane_marker = *BKE_tracking_plane_marker_get(plane_track,
+                                                                                start_frame);
+  const MovieTrackingPlaneMarker *keyframe_plane_marker = nullptr;
   MovieTrackingPlaneMarker new_plane_marker;
   int frame_delta = direction > 0 ? 1 : -1;
 
-  if (plane_track->flag & PLANE_TRACK_AUTOKEY) {
+  if (plane_track.flag & PLANE_TRACK_AUTOKEY) {
     /* Find a keyframe in given direction. */
     for (int current_frame = start_frame;; current_frame += frame_delta) {
-      MovieTrackingPlaneMarker *next_plane_marker = BKE_tracking_plane_marker_get_exact(
+      const MovieTrackingPlaneMarker *next_plane_marker = BKE_tracking_plane_marker_get_exact(
           plane_track, current_frame + frame_delta);
 
       if (next_plane_marker == nullptr) {
@@ -83,14 +83,14 @@ static void track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_trac
     }
   }
   else {
-    start_plane_marker->flag |= PLANE_MARKER_TRACKED;
+    start_plane_marker.flag |= PLANE_MARKER_TRACKED;
   }
 
-  new_plane_marker = *start_plane_marker;
+  new_plane_marker = start_plane_marker;
   new_plane_marker.flag |= PLANE_MARKER_TRACKED;
 
   for (int current_frame = start_frame;; current_frame += frame_delta) {
-    MovieTrackingPlaneMarker *next_plane_marker = BKE_tracking_plane_marker_get_exact(
+    const MovieTrackingPlaneMarker *next_plane_marker = BKE_tracking_plane_marker_get_exact(
         plane_track, current_frame + frame_delta);
     Vec2 *x1, *x2;
     double H_double[3][3];
@@ -99,7 +99,7 @@ static void track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_trac
     /* As soon as we meet keyframed plane, we stop updating the sequence. */
     if (next_plane_marker && (next_plane_marker->flag & PLANE_MARKER_TRACKED) == 0) {
       /* Don't override keyframes if track is in auto-keyframe mode */
-      if (plane_track->flag & PLANE_TRACK_AUTOKEY) {
+      if (plane_track.flag & PLANE_TRACK_AUTOKEY) {
         break;
       }
     }
@@ -133,10 +133,10 @@ static void track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_trac
     new_plane_marker.framenr = current_frame + frame_delta;
 
     if (!retrack && keyframe_plane_marker && next_plane_marker &&
-        (plane_track->flag & PLANE_TRACK_AUTOKEY))
+        (plane_track.flag & PLANE_TRACK_AUTOKEY))
     {
-      float fac = (float(next_plane_marker->framenr) - start_plane_marker->framenr) /
-                  (float(keyframe_plane_marker->framenr) - start_plane_marker->framenr);
+      float fac = (float(next_plane_marker->framenr) - start_plane_marker.framenr) /
+                  (float(keyframe_plane_marker->framenr) - start_plane_marker.framenr);
 
       fac = 3 * fac * fac - 2 * fac * fac * fac;
 
@@ -148,29 +148,29 @@ static void track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_trac
       }
     }
 
-    BKE_tracking_plane_marker_insert(plane_track, &new_plane_marker);
+    BKE_tracking_plane_marker_insert(plane_track, new_plane_marker);
 
     MEM_delete(x1);
     MEM_delete(x2);
   }
 }
 
-void BKE_tracking_track_plane_from_existing_motion(MovieTrackingPlaneTrack *plane_track,
+void BKE_tracking_track_plane_from_existing_motion(MovieTrackingPlaneTrack &plane_track,
                                                    int start_frame)
 {
   track_plane_from_existing_motion(plane_track, start_frame, 1, false);
   track_plane_from_existing_motion(plane_track, start_frame, -1, false);
 }
 
-static MovieTrackingPlaneMarker *find_plane_keyframe(MovieTrackingPlaneTrack *plane_track,
+static MovieTrackingPlaneMarker *find_plane_keyframe(MovieTrackingPlaneTrack &plane_track,
                                                      int start_frame,
                                                      int direction)
 {
   MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track, start_frame);
-  int index = plane_marker - plane_track->markers;
+  int index = plane_marker - plane_track.markers;
   int frame_delta = direction > 0 ? 1 : -1;
 
-  while (index >= 0 && index < plane_track->markersnr) {
+  while (index >= 0 && index < plane_track.markersnr) {
     if ((plane_marker->flag & PLANE_MARKER_TRACKED) == 0) {
       return plane_marker;
     }
@@ -181,7 +181,7 @@ static MovieTrackingPlaneMarker *find_plane_keyframe(MovieTrackingPlaneTrack *pl
 }
 
 void BKE_tracking_retrack_plane_from_existing_motion_at_segment(
-    MovieTrackingPlaneTrack *plane_track, int start_frame)
+    MovieTrackingPlaneTrack &plane_track, int start_frame)
 {
   MovieTrackingPlaneMarker *prev_plane_keyframe, *next_plane_keyframe;
 

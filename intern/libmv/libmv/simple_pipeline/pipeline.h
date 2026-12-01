@@ -90,7 +90,7 @@ double ProjectiveReprojectionError(
 
 void InvertIntrinsicsForTracks(const Tracks& raw_tracks,
                                const CameraIntrinsics& camera_intrinsics,
-                               Tracks* calibrated_tracks);
+                               Tracks& calibrated_tracks);
 
 }  // namespace libmv
 

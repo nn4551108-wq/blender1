@@ -24,7 +24,7 @@ TreeElementIDScene::TreeElementIDScene(TreeElement &legacy_te, Scene &scene)
 {
 }
 
-void TreeElementIDScene::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDScene::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_view_layers();
   expand_world();

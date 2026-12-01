@@ -30,7 +30,7 @@ void DEG_debug_flags_set(Depsgraph *depsgraph, int flags);
 int DEG_debug_flags_get(const Depsgraph *depsgraph);
 
 void DEG_debug_name_set(Depsgraph *depsgraph, const char *name);
-const char *DEG_debug_name_get(Depsgraph *depsgraph);
+const char *DEG_debug_name_get(const Depsgraph *depsgraph);
 
 /* ------------------------------------------------ */
 
@@ -51,23 +51,23 @@ void DEG_stats_simple(const Depsgraph *graph,
 std::string DEG_debug_graph_to_dot(const Depsgraph &graph, StringRef label);
 
 void DEG_debug_stats_gnuplot(const Depsgraph *graph,
-                             FILE *fp,
+                             FILE &fp,
                              const char *label,
                              const char *output_filename);
 
 /* ************************************************ */
 
 /** Compare two dependency graphs. */
-bool DEG_debug_compare(const Depsgraph *graph1, const Depsgraph *graph2);
+bool DEG_debug_compare(const Depsgraph &graph1, const Depsgraph *graph2);
 
 /** Check that dependencies in the graph are really up to date. */
-bool DEG_debug_graph_relations_validate(Depsgraph *graph,
+bool DEG_debug_graph_relations_validate(const Depsgraph *graph,
                                         Main *bmain,
                                         Scene *scene,
                                         ViewLayer *view_layer);
 
 /** Perform consistency check on the graph. */
-bool DEG_debug_consistency_check(Depsgraph *graph);
+bool DEG_debug_consistency_check(const Depsgraph *graph);
 
 /**
  * Convert bit-flag representation of recalculation flags to string

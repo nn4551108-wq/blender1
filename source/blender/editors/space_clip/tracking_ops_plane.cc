@@ -35,34 +35,34 @@ namespace blender {
 
 static wmOperatorStatus create_plane_track_tracks_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTracking &tracking = clip.tracking;
   MovieTrackingPlaneTrack *plane_track;
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
   int framenr = ED_space_clip_get_clip_frame_number(sc);
 
   plane_track = BKE_tracking_plane_track_add(
-      tracking, &tracking_object->plane_tracks, &tracking_object->tracks, framenr);
+      &tracking, &tracking_object.plane_tracks, tracking_object.tracks, framenr);
 
   if (plane_track == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Need at least 4 selected point tracks to create a plane");
     return OPERATOR_CANCELLED;
   }
 
-  BKE_tracking_tracks_deselect_all(&tracking_object->tracks);
+  BKE_tracking_tracks_deselect_all(tracking_object.tracks);
 
   plane_track->flag |= PLANE_TRACK_SELECT;
-  tracking_object->active_track = nullptr;
-  tracking_object->active_plane_track = plane_track;
+  tracking_object.active_track = nullptr;
+  tracking_object.active_plane_track = plane_track;
 
   /* Compute homographies and apply them on marker's corner, so we've got
    * quite nice motion from the very beginning.
    */
-  BKE_tracking_track_plane_from_existing_motion(plane_track, framenr);
+  BKE_tracking_track_plane_from_existing_motion(*plane_track, framenr);
 
-  DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, &clip);
 
   return OPERATOR_FINISHED;
 }
@@ -97,24 +97,24 @@ struct SlidePlaneMarkerData {
   bool accurate;
 };
 
-static MovieTrackingPlaneTrack *tracking_plane_marker_check_slide(bContext *C,
-                                                                  const wmEvent *event,
+static MovieTrackingPlaneTrack *tracking_plane_marker_check_slide(const bContext &C,
+                                                                  const wmEvent &event,
                                                                   int *r_corner)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &space_clip = *CTX_wm_space_clip(C);
+  const ARegion &region = *CTX_wm_region(C);
 
   float co[2];
-  ED_clip_mouse_pos(space_clip, region, event->mval, co);
+  ED_clip_mouse_pos(space_clip, region, event.mval, co);
 
   TrackPickOptions options = ed_tracking_pick_options_defaults();
   options.selected_only = true;
   options.unlocked_only = true;
   options.enabled_only = true;
-  const PlaneTrackPick track_pick = ed_tracking_pick_plane_track(&options, C, co);
+  const PlaneTrackPick track_pick = ed_tracking_pick_plane_track(options, C, co);
 
-  if (ed_tracking_plane_track_pick_empty(&track_pick) ||
-      !ed_tracking_plane_track_pick_can_slide(&track_pick))
+  if (ed_tracking_plane_track_pick_empty(track_pick) ||
+      !ed_tracking_plane_track_pick_can_slide(track_pick))
   {
     return nullptr;
   }
@@ -126,10 +126,10 @@ static MovieTrackingPlaneTrack *tracking_plane_marker_check_slide(bContext *C,
   return track_pick.plane_track;
 }
 
-static SlidePlaneMarkerData *slide_plane_marker_customdata(bContext *C, const wmEvent *event)
+static SlidePlaneMarkerData *slide_plane_marker_customdata(const bContext &C, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const ARegion *region = CTX_wm_region(C);
   MovieTrackingPlaneTrack *plane_track;
   int width, height;
   float co[2];
@@ -137,14 +137,14 @@ static SlidePlaneMarkerData *slide_plane_marker_customdata(bContext *C, const wm
   int framenr = ED_space_clip_get_clip_frame_number(sc);
   int corner;
 
-  ED_space_clip_get_size(sc, &width, &height);
+  ED_space_clip_get_size(sc, width, height);
   if (width == 0 || height == 0) {
     return nullptr;
   }
 
-  ED_clip_mouse_pos(sc, region, event->mval, co);
+  ED_clip_mouse_pos(sc, *region, event->mval, co);
 
-  plane_track = tracking_plane_marker_check_slide(C, event, &corner);
+  plane_track = tracking_plane_marker_check_slide(C, *event, &corner);
   if (plane_track) {
     MovieTrackingPlaneMarker *plane_marker;
 
@@ -152,7 +152,7 @@ static SlidePlaneMarkerData *slide_plane_marker_customdata(bContext *C, const wm
 
     customdata->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
 
-    plane_marker = BKE_tracking_plane_marker_ensure(plane_track, framenr);
+    plane_marker = &BKE_tracking_plane_marker_ensure(*plane_track, framenr);
 
     customdata->plane_track = plane_track;
     customdata->plane_marker = plane_marker;
@@ -176,23 +176,23 @@ static wmOperatorStatus slide_plane_marker_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  SlidePlaneMarkerData *slidedata = slide_plane_marker_customdata(C, event);
+  SlidePlaneMarkerData *slidedata = slide_plane_marker_customdata(*C, event);
 
   if (slidedata) {
-    SpaceClip *sc = CTX_wm_space_clip(C);
-    MovieClip *clip = ED_space_clip_get_clip(sc);
-    MovieTracking *tracking = &clip->tracking;
-    MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
+    const SpaceClip &sc = *CTX_wm_space_clip(*C);
+    const MovieClip &clip = *ED_space_clip_get_clip(sc);
+    const MovieTracking &tracking = clip.tracking;
+    MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
 
-    tracking_object->active_plane_track = slidedata->plane_track;
-    tracking_object->active_track = nullptr;
+    tracking_object.active_plane_track = slidedata->plane_track;
+    tracking_object.active_track = nullptr;
 
     op->customdata = slidedata;
 
-    clip_tracking_hide_cursor(C);
+    clip_tracking_hide_cursor(*C);
     WM_event_add_modal_handler(C, op);
 
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
 
     return OPERATOR_RUNNING_MODAL;
   }
@@ -200,26 +200,26 @@ static wmOperatorStatus slide_plane_marker_invoke(bContext *C,
   return OPERATOR_PASS_THROUGH;
 }
 
-static void cancel_mouse_slide_plane_marker(SlidePlaneMarkerData *data)
+static void cancel_mouse_slide_plane_marker(SlidePlaneMarkerData &data)
 {
-  copy_v2_v2(data->corner, data->old_corner);
+  copy_v2_v2(data.corner, data.old_corner);
 }
 
-static void free_slide_plane_marker_data(SlidePlaneMarkerData *data)
+static void free_slide_plane_marker_data(const SlidePlaneMarkerData *data)
 {
   MEM_delete(data);
 }
 
-static void slide_plane_marker_update_homographies(SpaceClip *sc, SlidePlaneMarkerData *data)
+static void slide_plane_marker_update_homographies(const SpaceClip &sc, SlidePlaneMarkerData &data)
 {
   int framenr = ED_space_clip_get_clip_frame_number(sc);
 
-  BKE_tracking_track_plane_from_existing_motion(data->plane_track, framenr);
+  BKE_tracking_track_plane_from_existing_motion(*data.plane_track, framenr);
 }
 
 static wmOperatorStatus slide_plane_marker_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
   MovieClip *clip = ED_space_clip_get_clip(sc);
   SlidePlaneMarkerData *data = static_cast<SlidePlaneMarkerData *>(op->customdata);
   float dx, dy, mdelta[2];
@@ -240,8 +240,8 @@ static wmOperatorStatus slide_plane_marker_modal(bContext *C, wmOperator *op, co
       mdelta[0] = event->mval[0] - data->previous_mval[0];
       mdelta[1] = event->mval[1] - data->previous_mval[1];
 
-      dx = mdelta[0] / data->width / sc->zoom;
-      dy = mdelta[1] / data->height / sc->zoom;
+      dx = mdelta[0] / data->width / sc.zoom;
+      dy = mdelta[1] / data->height / sc.zoom;
 
       if (data->accurate) {
         dx /= 5.0f;
@@ -297,7 +297,7 @@ static wmOperatorStatus slide_plane_marker_modal(bContext *C, wmOperator *op, co
       copy_v2_v2(data->previous_corner, data->corner);
 
       DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
-      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, nullptr);
 
       break;
 
@@ -307,14 +307,14 @@ static wmOperatorStatus slide_plane_marker_modal(bContext *C, wmOperator *op, co
         /* Marker is now keyframed. */
         data->plane_marker->flag &= ~PLANE_MARKER_TRACKED;
 
-        slide_plane_marker_update_homographies(sc, data);
+        slide_plane_marker_update_homographies(sc, *data);
 
         free_slide_plane_marker_data(data);
 
-        clip_tracking_show_cursor(C);
+        clip_tracking_show_cursor(*C);
 
         DEG_id_tag_update(&clip->id, ID_RECALC_SYNC_TO_EVAL);
-        WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
+        WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, clip);
 
         return OPERATOR_FINISHED;
       }
@@ -322,13 +322,13 @@ static wmOperatorStatus slide_plane_marker_modal(bContext *C, wmOperator *op, co
       break;
 
     case EVT_ESCKEY:
-      cancel_mouse_slide_plane_marker(data);
+      cancel_mouse_slide_plane_marker(*data);
 
       free_slide_plane_marker_data(data);
 
-      clip_tracking_show_cursor(C);
+      clip_tracking_show_cursor(*C);
 
-      WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, clip);
+      WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, clip);
 
       return OPERATOR_CANCELLED;
     default: {

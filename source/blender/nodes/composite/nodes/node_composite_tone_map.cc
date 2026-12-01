@@ -110,8 +110,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, but still allocated for forward compatibility. */
-  NodeTonemap *ntm = MEM_new<NodeTonemap>(__func__);
-  node->storage = ntm;
+  NodeTonemap &ntm = *MEM_new<NodeTonemap>(__func__);
+  node->storage = &ntm;
 }
 
 using namespace blender::compositor;
@@ -216,7 +216,7 @@ class ToneMapOperation : public NodeOperation {
   }
 
   /* Computes the scaling factor in equation (2) from Reinhard's 2002 paper. */
-  float compute_luminance_scale()
+  float compute_luminance_scale() const
   {
     const float geometric_mean = compute_geometric_mean_of_luminance();
     return geometric_mean != 0.0 ? this->get_key() / geometric_mean : 0.0f;
@@ -227,12 +227,12 @@ class ToneMapOperation : public NodeOperation {
    * logscale arithmetic mean, that is, the division should happen inside the exponential function,
    * not outside of it. That's because the sum of the log luminance will be a very large negative
    * number, whose exponential will almost always be zero, which is unexpected and useless. */
-  float compute_geometric_mean_of_luminance()
+  float compute_geometric_mean_of_luminance() const
   {
     return std::exp(compute_average_log_luminance());
   }
 
-  float get_key()
+  float get_key() const
   {
     return math::max(0.0f, this->get_input("Key").get_single_value_default<float>());
   }
@@ -243,12 +243,12 @@ class ToneMapOperation : public NodeOperation {
    * high luminance values, the 1 in the denominator will be relatively insignificant. But the
    * response of such function is not always ideal, so in this implementation, the 1 was exposed as
    * a parameter to the user for more flexibility. */
-  float compute_luminance_scale_blend_factor()
+  float compute_luminance_scale_blend_factor() const
   {
     return math::max(0.0f, this->get_input("Balance").get_single_value_default<float>());
   }
 
-  float get_gamma()
+  float get_gamma() const
   {
     return math::max(0.0f, this->get_input("Gamma").get_single_value_default<float>());
   }
@@ -339,7 +339,7 @@ class ToneMapOperation : public NodeOperation {
 
   /* Computes the global adaptation level from the trilinear interpolation equations constructed
    * from equations (6) and (7) in Reinhard's 2005 paper. */
-  float4 compute_global_adaptation_level()
+  float4 compute_global_adaptation_level() const
   {
     const Result &input = this->get_input("Image");
     const float4 mean_color = sum_color(context(), input) /
@@ -354,14 +354,14 @@ class ToneMapOperation : public NodeOperation {
   }
 
   /* Computes equation (5) from Reinhard's 2005 paper. */
-  float compute_intensity()
+  float compute_intensity() const
   {
     return std::exp(-this->get_intensity());
   }
 
   /* If the contrast is not zero, return it, otherwise, a zero contrast denote automatic derivation
    * of the contrast value based on equations (2) and (4) from Reinhard's 2005 paper. */
-  float compute_contrast()
+  float compute_contrast() const
   {
     if (this->get_contrast() != 0.0f) {
       return this->get_contrast();
@@ -382,7 +382,7 @@ class ToneMapOperation : public NodeOperation {
     return 0.3f + 0.7f * std::pow(luminance_key, 1.4f);
   }
 
-  float compute_average_log_luminance()
+  float compute_average_log_luminance() const
   {
     const Result &input_image = get_input("Image");
 
@@ -395,7 +395,7 @@ class ToneMapOperation : public NodeOperation {
            (input_image.domain().data_size.x * input_image.domain().data_size.y);
   }
 
-  float compute_log_maximum_luminance()
+  float compute_log_maximum_luminance() const
   {
     float luminance_coefficients[3];
     IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
@@ -403,7 +403,7 @@ class ToneMapOperation : public NodeOperation {
     return std::log(math::max(maximum, 1e-5f));
   }
 
-  float compute_log_minimum_luminance()
+  float compute_log_minimum_luminance() const
   {
     float luminance_coefficients[3];
     IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
@@ -411,29 +411,29 @@ class ToneMapOperation : public NodeOperation {
     return std::log(math::max(minimum, 1e-5f));
   }
 
-  float get_intensity()
+  float get_intensity() const
   {
     return this->get_input("Intensity").get_single_value_default<float>();
   }
 
-  float get_contrast()
+  float get_contrast() const
   {
     return math::max(0.0f, this->get_input("Contrast").get_single_value_default<float>());
   }
 
-  float get_chromatic_adaptation()
+  float get_chromatic_adaptation() const
   {
     return math::clamp(
         this->get_input("Chromatic Adaptation").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  float get_light_adaptation()
+  float get_light_adaptation() const
   {
     return math::clamp(
         this->get_input("Light Adaptation").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  CMPNodeToneMapType get_type()
+  CMPNodeToneMapType get_type() const
   {
     return CMPNodeToneMapType(this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
@@ -448,7 +448,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeTonemap"_ustr, CMP_NODE_TONEMAP);
+  cmp_node_type_base(ntype, "CompositorNodeTonemap"_ustr, CMP_NODE_TONEMAP);
   ntype.ui_name = "Tonemap";
   ntype.ui_description =
       "Map one set of colors to another in order to approximate the appearance of high dynamic "

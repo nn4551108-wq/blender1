@@ -67,7 +67,7 @@ struct BLI_AStarGraph {
  * \param custom_data: an opaque pointer attached to this link,
  * available e.g. to cost callback function.
  */
-void BLI_astar_node_init(BLI_AStarGraph *as_graph, int node_index, void *custom_data);
+void BLI_astar_node_init(BLI_AStarGraph &as_graph, int node_index, void *custom_data);
 /**
  * Add a link between two nodes of our A* graph.
  *
@@ -77,11 +77,11 @@ void BLI_astar_node_init(BLI_AStarGraph *as_graph, int node_index, void *custom_
  * available e.g. to cost callback function.
  */
 void BLI_astar_node_link_add(
-    BLI_AStarGraph *as_graph, int node1_index, int node2_index, float cost, void *custom_data);
+    BLI_AStarGraph &as_graph, int node1_index, int node2_index, float cost, void *custom_data);
 /**
  * \return The index of the other node of given link.
  */
-int BLI_astar_node_link_other_node(BLI_AStarGNLink *lnk, int idx);
+int BLI_astar_node_link_other_node(const BLI_AStarGNLink &lnk, int idx);
 
 /**
  * Initialize a solution data for given A* graph. Does not compute anything!
@@ -91,8 +91,8 @@ int BLI_astar_node_link_other_node(BLI_AStarGNLink *lnk, int idx);
  *
  * \note BLI_AStarSolution stores nearly all data needed during solution compute.
  */
-void BLI_astar_solution_init(BLI_AStarGraph *as_graph,
-                             BLI_AStarSolution *as_solution,
+void BLI_astar_solution_init(const BLI_AStarGraph &as_graph,
+                             BLI_AStarSolution &as_solution,
                              void *custom_data);
 /**
  * Clear given solution's data, but does not release its memory.
@@ -100,11 +100,11 @@ void BLI_astar_solution_init(BLI_AStarGraph *as_graph,
  *
  * \note This *has to be called* between each path solving.
  */
-void BLI_astar_solution_clear(BLI_AStarSolution *as_solution);
+void BLI_astar_solution_clear(BLI_AStarSolution &as_solution);
 /**
  * Release the memory allocated for this solution.
  */
-void BLI_astar_solution_free(BLI_AStarSolution *as_solution);
+void BLI_astar_solution_free(BLI_AStarSolution &as_solution);
 
 /**
  * Callback computing the current cost (distance) to next node,
@@ -117,9 +117,9 @@ void BLI_astar_solution_free(BLI_AStarSolution *as_solution);
  * \param node_idx_next: next node index.
  * \param node_idx_dst: destination node index.
  */
-using astar_f_cost = float (*)(BLI_AStarGraph *as_graph,
-                               BLI_AStarSolution *as_solution,
-                               BLI_AStarGNLink *link,
+using astar_f_cost = float (*)(BLI_AStarGraph &as_graph,
+                               BLI_AStarSolution &as_solution,
+                               const BLI_AStarGNLink *link,
                                int node_idx_curr,
                                int node_idx_next,
                                int node_idx_dst);
@@ -132,8 +132,8 @@ using astar_f_cost = float (*)(BLI_AStarGraph *as_graph,
  * \param custom_data: an opaque pointer attached to this link,
  * available e.g. to cost callback function.
  */
-void BLI_astar_graph_init(BLI_AStarGraph *as_graph, int node_num, void *custom_data);
-void BLI_astar_graph_free(BLI_AStarGraph *as_graph);
+void BLI_astar_graph_init(BLI_AStarGraph &as_graph, int node_num, void *custom_data);
+void BLI_astar_graph_free(BLI_AStarGraph &as_graph);
 /**
  * Solve a path in given graph, using given 'cost' callback function.
  *
@@ -142,11 +142,11 @@ void BLI_astar_graph_free(BLI_AStarGraph *as_graph);
  * If no path is found within given steps, returns false too.
  * \return true if a path was found, false otherwise.
  */
-bool BLI_astar_graph_solve(BLI_AStarGraph *as_graph,
+bool BLI_astar_graph_solve(BLI_AStarGraph &as_graph,
                            int node_index_src,
                            int node_index_dst,
                            astar_f_cost f_cost_cb,
-                           BLI_AStarSolution *r_solution,
+                           BLI_AStarSolution &r_solution,
                            int max_steps);
 
 }  // namespace blender

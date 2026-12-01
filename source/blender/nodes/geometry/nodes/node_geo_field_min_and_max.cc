@@ -305,7 +305,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeFieldMinAndMax"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeFieldMinAndMax"_ustr);
   ntype.ui_name = "Field Min & Max";
   ntype.ui_description = "Calculate the minimum and maximum of a given field";
   ntype.nclass = NODE_CLASS_CONVERTER;

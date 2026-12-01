@@ -78,8 +78,8 @@ static void test_string_to_value(const StringRefNull prop_name, const StringRefN
   std::unique_ptr<ArrayValue> value = convert_to_serialize_values(property.get());
   check_container_value(value.get());
   const std::shared_ptr<Value> &item = value->elements()[0];
-  const DictionaryValue *object = item->as_dictionary_value();
-  const DictionaryValue::Lookup lookup = object->create_lookup();
+  const DictionaryValue &object = *item->as_dictionary_value();
+  const DictionaryValue::Lookup lookup = object.create_lookup();
 
   EXPECT_EQ(lookup.size(), 3);
   check_object_attribute(lookup, "name", prop_name);
@@ -99,8 +99,8 @@ static void test_int_to_value(const StringRefNull prop_name, int32_t prop_conten
   std::unique_ptr<ArrayValue> value = convert_to_serialize_values(property.get());
   check_container_value(value.get());
   const std::shared_ptr<Value> &item = value->elements()[0];
-  const DictionaryValue *object = item->as_dictionary_value();
-  const DictionaryValue::Lookup lookup = object->create_lookup();
+  const DictionaryValue &object = *item->as_dictionary_value();
+  const DictionaryValue::Lookup lookup = object.create_lookup();
 
   EXPECT_EQ(lookup.size(), 3);
   check_object_attribute(lookup, "name", prop_name);
@@ -120,8 +120,8 @@ static void test_float_to_value(const StringRefNull prop_name, float prop_conten
   std::unique_ptr<ArrayValue> value = convert_to_serialize_values(property.get());
   check_container_value(value.get());
   const std::shared_ptr<Value> &item = value->elements()[0];
-  const DictionaryValue *object = item->as_dictionary_value();
-  const DictionaryValue::Lookup lookup = object->create_lookup();
+  const DictionaryValue &object = *item->as_dictionary_value();
+  const DictionaryValue::Lookup lookup = object.create_lookup();
 
   EXPECT_EQ(lookup.size(), 3);
   check_object_attribute(lookup, "name", prop_name);
@@ -141,8 +141,8 @@ static void test_double_to_value(const StringRefNull prop_name, double prop_cont
   std::unique_ptr<ArrayValue> value = convert_to_serialize_values(property.get());
   check_container_value(value.get());
   const std::shared_ptr<Value> &item = value->elements()[0];
-  const DictionaryValue *object = item->as_dictionary_value();
-  const DictionaryValue::Lookup lookup = object->create_lookup();
+  const DictionaryValue &object = *item->as_dictionary_value();
+  const DictionaryValue::Lookup lookup = object.create_lookup();
 
   EXPECT_EQ(lookup.size(), 3);
   check_object_attribute(lookup, "name", prop_name);

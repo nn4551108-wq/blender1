@@ -41,14 +41,14 @@ static AreaInfo compute_area_ratio(const MeshRenderData &mr, MutableSpan<float> 
   if (mr.extract_type == MeshExtractType::BMesh) {
     const BMesh &bm = *mr.bm;
     const StringRef active_name = mr.mesh->active_uv_map_name();
-    const int uv_offset = CustomData_get_offset_named(&bm.ldata, CD_PROP_FLOAT2, active_name);
+    const int uv_offset = CustomData_get_offset_named(bm.ldata, CD_PROP_FLOAT2, active_name);
     return threading::parallel_reduce(
         IndexRange(bm.totface),
         1024,
         AreaInfo{},
         [&](const IndexRange range, AreaInfo info) {
           for (const int face_index : range) {
-            const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+            const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
             const float area = BM_face_calc_area(&face);
             const float uvarea = BM_face_calc_area_uv(&face, uv_offset);
             info.tot_area += area;
@@ -102,7 +102,7 @@ gpu::VertBufPtr extract_edituv_stretch_area(const MeshRenderData &mr,
 
   static const GPUVertFormat format = GPU_vertformat_from_attribute("ratio",
                                                                     gpu::VertAttrType::SFLOAT_32);
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.corners_num);
   MutableSpan<float> vbo_data = vbo->data<float>();
 
@@ -112,7 +112,7 @@ gpu::VertBufPtr extract_edituv_stretch_area(const MeshRenderData &mr,
       const BMesh &bm = *mr.bm;
       threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
         for (const int face_index : range) {
-          const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+          const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
           const IndexRange face_range(BM_elem_index_get(BM_FACE_FIRST_LOOP(&face)), face.len);
           vbo_data.slice(face_range).fill(area_ratio[face_index]);
         }
@@ -139,19 +139,19 @@ gpu::VertBufPtr extract_edituv_stretch_area_subdiv(const MeshRenderData &mr,
   static const GPUVertFormat format = GPU_vertformat_from_attribute("ratio",
                                                                     gpu::VertAttrType::SFLOAT_32);
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_loops));
+      &GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_loops));
 
-  gpu::VertBuf *coarse_vbo = GPU_vertbuf_calloc();
-  GPU_vertbuf_init_with_format(*coarse_vbo, format);
-  GPU_vertbuf_data_alloc(*coarse_vbo, mr.faces_num);
-  MutableSpan coarse_vbo_data = coarse_vbo->data<float>();
+  gpu::VertBuf &coarse_vbo = GPU_vertbuf_calloc();
+  GPU_vertbuf_init_with_format(coarse_vbo, format);
+  GPU_vertbuf_data_alloc(coarse_vbo, mr.faces_num);
+  MutableSpan coarse_vbo_data = coarse_vbo.data<float>();
   const AreaInfo info = compute_area_ratio(mr, coarse_vbo_data);
   tot_area = info.tot_area;
   tot_uv_area = info.tot_uv_area;
 
-  draw_subdiv_build_edituv_stretch_area_buffer(subdiv_cache, coarse_vbo, vbo.get());
+  draw_subdiv_build_edituv_stretch_area_buffer(subdiv_cache, coarse_vbo, *vbo.get());
 
-  GPU_vertbuf_discard(coarse_vbo);
+  GPU_vertbuf_discard(&coarse_vbo);
   return vbo;
 }
 

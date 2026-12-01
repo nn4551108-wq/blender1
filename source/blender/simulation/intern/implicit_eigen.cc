@@ -459,18 +459,27 @@ int SIM_mass_spring_solver_numvert(Implicit_Data *id)
 
 /* ==== Transformation from/to root reference frames ==== */
 
-BLI_INLINE void world_to_root_v3(Implicit_Data *data, int index, float r[3], const float v[3])
+BLI_INLINE void world_to_root_v3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3],
+                                 const float v[3])
 {
   copy_v3_v3(r, v);
   mul_transposed_m3_v3(data->tfm[index], r);
 }
 
-BLI_INLINE void root_to_world_v3(Implicit_Data *data, int index, float r[3], const float v[3])
+BLI_INLINE void root_to_world_v3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3],
+                                 const float v[3])
 {
   mul_v3_m3v3(r, data->tfm[index], v);
 }
 
-BLI_INLINE void world_to_root_m3(Implicit_Data *data, int index, float r[3][3], float m[3][3])
+BLI_INLINE void world_to_root_m3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3][3],
+                                 float m[3][3])
 {
   float trot[3][3];
   copy_m3_m3(trot, data->tfm[index]);
@@ -478,7 +487,10 @@ BLI_INLINE void world_to_root_m3(Implicit_Data *data, int index, float r[3][3], 
   mul_m3_m3m3(r, trot, m);
 }
 
-BLI_INLINE void root_to_world_m3(Implicit_Data *data, int index, float r[3][3], float m[3][3])
+BLI_INLINE void root_to_world_m3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3][3],
+                                 float m[3][3])
 {
   mul_m3_m3m3(r, data->tfm[index], m);
 }
@@ -610,7 +622,7 @@ void SIM_mass_spring_set_velocity(Implicit_Data *data, int index, const float v[
   world_to_root_v3(data, index, data->V.v3(index), v);
 }
 
-void SIM_mass_spring_get_motion_state(struct Implicit_Data *data,
+void SIM_mass_spring_get_motion_state(const struct Implicit_Data *data,
                                       int index,
                                       float x[3],
                                       float v[3])
@@ -623,12 +635,12 @@ void SIM_mass_spring_get_motion_state(struct Implicit_Data *data,
   }
 }
 
-void SIM_mass_spring_get_position(struct Implicit_Data *data, int index, float x[3])
+void SIM_mass_spring_get_position(const struct Implicit_Data *data, int index, float x[3])
 {
   root_to_world_v3(data, index, x, data->X.v3(index));
 }
 
-void SIM_mass_spring_get_new_velocity(Implicit_Data *data, int index, float v[3])
+void SIM_mass_spring_get_new_velocity(const Implicit_Data *data, int index, float v[3])
 {
   root_to_world_v3(data, index, v, data->V.v3(index));
 }
@@ -925,7 +937,7 @@ BLI_INLINE float fbstar_jacobi(float length, float L, float kb, float cb)
 }
 
 /* calculate elongation */
-BLI_INLINE bool spring_length(Implicit_Data *data,
+BLI_INLINE bool spring_length(const Implicit_Data *data,
                               int i,
                               int j,
                               float r_extent[3],
@@ -1100,7 +1112,7 @@ bool SIM_mass_spring_force_spring_bending(Implicit_Data *data,
  * dD_ij/dx_i = -dD_ij/dx_j = (D_ij * D_ij^T - I) / len_ij
  */
 BLI_INLINE void spring_grad_dir(
-    Implicit_Data *data, int i, int j, float edge[3], float dir[3], float grad_dir[3][3])
+    const Implicit_Data *data, int i, int j, float edge[3], float dir[3], float grad_dir[3][3])
 {
   float length;
 

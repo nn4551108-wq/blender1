@@ -140,8 +140,8 @@ static PyObject *Interface0DIterator_iternext(BPy_Interface0DIterator *self)
       self->if0D_it->increment();
     }
   }
-  Interface0D *if0D = self->if0D_it->operator->();
-  return Any_BPy_Interface0D_from_Interface0D(*if0D);
+  Interface0D &if0D = *self->if0D_it->operator->();
+  return Any_BPy_Interface0D_from_Interface0D(if0D);
 }
 
 /*----------------------Interface0DIterator get/setters ----------------------------*/

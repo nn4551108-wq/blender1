@@ -39,7 +39,7 @@ class AbstractSpaceAccessor {
    *
    * The return value is optional.
    */
-  virtual blender::Image *get_image(Main *bmain) = 0;
+  virtual blender::Image *get_image(Main *bmain) const = 0;
 
   /**
    * Return the #ImageUser of the space.
@@ -70,7 +70,7 @@ class AbstractSpaceAccessor {
    * are updated inside the image engine.
    */
   virtual void get_shader_parameters(ShaderParameters &r_shader_parameters,
-                                     ImBuf *image_buffer) = 0;
+                                     const ImBuf *image_buffer) const = 0;
 
   /** \brief Is (wrap) repeat option enabled in the space. */
   virtual bool use_tile_drawing() const = 0;

@@ -46,40 +46,40 @@ static void init_data(ModifierData *md)
 {
   auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(mmd, modifier);
-  modifier::greasepencil::init_influence_data(&mmd->influence, false);
+  modifier::greasepencil::init_influence_data(mmd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilArrayModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilArrayModifierData *>(target);
+  const auto &mmd = *reinterpret_cast<const GreasePencilArrayModifierData *>(md);
+  auto &tmmd = reinterpret_cast<GreasePencilArrayModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tmmd->influence);
+  modifier::greasepencil::free_influence_data(tmmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&mmd->influence, &tmmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(mmd.influence, tmmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  auto &mmd = *reinterpret_cast<GreasePencilArrayModifierData *>(md);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  auto &mmd = reinterpret_cast<GreasePencilArrayModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
-  if (mmd->object != nullptr) {
+  const auto &mmd = reinterpret_cast<GreasePencilArrayModifierData &>(md);
+  if (mmd.object != nullptr) {
     DEG_add_object_relation(
-        ctx->node, mmd->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Array Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "Grease Pencil Array Modifier");
+        ctx.node, *mmd.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Array Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Grease Pencil Array Modifier");
   }
 }
 
@@ -159,8 +159,8 @@ static bke::CurvesGeometry create_array_copies(const Object &ob,
     stroke_materials.finish();
   }
 
-  Curves *base_curves_id = bke::curves_new_nomain(base_curves);
-  Curves *filtered_curves_id = bke::curves_new_nomain(filtered_curves);
+  Curves *base_curves_id = &bke::curves_new_nomain(base_curves);
+  Curves *filtered_curves_id = &bke::curves_new_nomain(filtered_curves);
   bke::GeometrySet base_geo = bke::GeometrySet::from_curves(base_curves_id);
   bke::GeometrySet filtered_geo = bke::GeometrySet::from_curves(filtered_curves_id);
 
@@ -255,16 +255,16 @@ static void modify_drawing(const GreasePencilArrayModifierData &mmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
 
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
+  const auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -282,45 +282,55 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "count", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "replace_material", UI_ITEM_NONE, IFACE_("Material Override"), ICON_NONE);
+  layout.prop(&ptr, "count", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "replace_material", UI_ITEM_NONE, IFACE_("Material Override"), ICON_NONE);
   ui::PanelLayout relative_offset_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_relative_offset_panel", ptr, "use_relative_offset", IFACE_("Relative Offset"));
+      C,
+      &ptr,
+      "open_relative_offset_panel",
+      &ptr,
+      "use_relative_offset",
+      IFACE_("Relative Offset"));
   if (ui::Layout *sub = relative_offset_layout.body) {
     ui::Layout &col = sub->column(false);
-    col.active_set(RNA_boolean_get(ptr, "use_relative_offset"));
-    col.prop(ptr, "relative_offset", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
+    col.active_set(RNA_boolean_get(&ptr, "use_relative_offset"));
+    col.prop(&ptr, "relative_offset", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
   }
   ui::PanelLayout constant_offset_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_constant_offset_panel", ptr, "use_constant_offset", IFACE_("Constant Offset"));
+      C,
+      &ptr,
+      "open_constant_offset_panel",
+      &ptr,
+      "use_constant_offset",
+      IFACE_("Constant Offset"));
   if (ui::Layout *sub = constant_offset_layout.body) {
     ui::Layout &col = sub->column(false);
-    col.active_set(RNA_boolean_get(ptr, "use_constant_offset"));
-    col.prop(ptr, "constant_offset", UI_ITEM_NONE, IFACE_("Distance"), ICON_NONE);
+    col.active_set(RNA_boolean_get(&ptr, "use_constant_offset"));
+    col.prop(&ptr, "constant_offset", UI_ITEM_NONE, IFACE_("Distance"), ICON_NONE);
   }
   ui::PanelLayout object_offset_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_object_offset_panel", ptr, "use_object_offset", IFACE_("Object Offset"));
+      C, &ptr, "open_object_offset_panel", &ptr, "use_object_offset", IFACE_("Object Offset"));
   if (ui::Layout *sub = object_offset_layout.body) {
     ui::Layout &col = sub->column(false);
-    col.active_set(RNA_boolean_get(ptr, "use_object_offset"));
-    col.prop(ptr, "offset_object", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
+    col.active_set(RNA_boolean_get(&ptr, "use_object_offset"));
+    col.prop(&ptr, "offset_object", UI_ITEM_NONE, IFACE_("Object"), ICON_NONE);
   }
 
-  if (ui::Layout *sub = layout.panel_prop(C, ptr, "open_randomize_panel", IFACE_("Randomize"))) {
+  if (ui::Layout *sub = layout.panel_prop(C, &ptr, "open_randomize_panel", IFACE_("Randomize"))) {
     sub->use_property_split_set(true);
-    sub->prop(ptr, "random_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
-    sub->prop(ptr, "random_rotation", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
-    sub->prop(ptr, "random_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
-    sub->prop(ptr, "use_uniform_random_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    sub->prop(ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    sub->prop(&ptr, "random_offset", UI_ITEM_NONE, IFACE_("Offset"), ICON_NONE);
+    sub->prop(&ptr, "random_rotation", UI_ITEM_NONE, IFACE_("Rotation"), ICON_NONE);
+    sub->prop(&ptr, "random_scale", UI_ITEM_NONE, IFACE_("Scale"), ICON_NONE);
+    sub->prop(&ptr, "use_uniform_random_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    sub->prop(&ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -329,24 +339,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilArray, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilArrayModifierData *>(md);
+  const auto &mmd = reinterpret_cast<const GreasePencilArrayModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
+  auto &mmd = reinterpret_cast<GreasePencilArrayModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilArray = {

@@ -40,8 +40,8 @@ void bmo_create_vert_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_vec_get(op->slots_in, "co", vec);
 
-  BMO_vert_flag_enable(bm, BM_vert_create(bm, vec, nullptr, BM_CREATE_NOP), ELE_NEW);
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "vert.out", BM_VERT, ELE_NEW);
+  BMO_vert_flag_enable(bm, &BM_vert_create(*bm, vec, nullptr, BM_CREATE_NOP), ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "vert.out", BM_VERT, ELE_NEW);
 }
 
 /** \} */
@@ -57,9 +57,9 @@ void bmo_transform_exec(BMesh *bm, BMOperator *op)
   float mat[4][4], mat_space[4][4], imat_space[4][4];
 
   const uint shape_keys_len = BMO_slot_bool_get(op->slots_in, "use_shapekey") ?
-                                  CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY) :
+                                  CustomData_number_of_layers(bm->vdata, CD_SHAPEKEY) :
                                   0;
-  const uint cd_shape_key_offset = CustomData_get_offset(&bm->vdata, CD_SHAPEKEY);
+  const uint cd_shape_key_offset = CustomData_get_offset(bm->vdata, CD_SHAPEKEY);
 
   BMO_slot_mat4_get(op->slots_in, "matrix", mat);
   BMO_slot_mat4_get(op->slots_in, "space", mat_space);
@@ -155,7 +155,7 @@ void bmo_rotate_exec(BMesh *bm, BMOperator *op)
 
 void bmo_reverse_faces_exec(BMesh *bm, BMOperator *op)
 {
-  const int cd_loop_mdisp_offset = CustomData_get_offset(&bm->ldata, CD_MDISPS);
+  const int cd_loop_mdisp_offset = CustomData_get_offset(bm->ldata, CD_MDISPS);
   const bool use_loop_mdisp_flip = BMO_slot_bool_get(op->slots_in, "flip_multires");
   BMOIter siter;
   BMFace *f;
@@ -210,7 +210,7 @@ static void bmo_face_flag_set_flush(BMesh *bm, BMFace *f, const short oflag, con
 }
 
 static void bmo_region_extend_expand(BMesh *bm,
-                                     BMOperator *op,
+                                     BMOperator &op,
                                      const bool use_faces,
                                      const bool use_faces_step)
 {
@@ -219,7 +219,7 @@ static void bmo_region_extend_expand(BMesh *bm,
   if (!use_faces) {
     BMVert *v;
 
-    BMO_ITER (v, &siter, op->slots_in, "geom", BM_VERT) {
+    BMO_ITER (v, &siter, op.slots_in, "geom", BM_VERT) {
       bool found = false;
 
       {
@@ -277,7 +277,7 @@ static void bmo_region_extend_expand(BMesh *bm,
   else {
     BMFace *f;
 
-    BMO_ITER (f, &siter, op->slots_in, "geom", BM_FACE) {
+    BMO_ITER (f, &siter, op.slots_in, "geom", BM_FACE) {
       BMIter liter;
       BMLoop *l;
 
@@ -312,7 +312,7 @@ static void bmo_region_extend_expand(BMesh *bm,
 }
 
 static void bmo_region_extend_contract(BMesh *bm,
-                                       BMOperator *op,
+                                       BMOperator &op,
                                        const bool use_faces,
                                        const bool use_faces_step)
 {
@@ -321,7 +321,7 @@ static void bmo_region_extend_contract(BMesh *bm,
   if (!use_faces) {
     BMVert *v;
 
-    BMO_ITER (v, &siter, op->slots_in, "geom", BM_VERT) {
+    BMO_ITER (v, &siter, op.slots_in, "geom", BM_VERT) {
       bool found = false;
 
       if (!use_faces_step) {
@@ -377,7 +377,7 @@ static void bmo_region_extend_contract(BMesh *bm,
   else {
     BMFace *f;
 
-    BMO_ITER (f, &siter, op->slots_in, "geom", BM_FACE) {
+    BMO_ITER (f, &siter, op.slots_in, "geom", BM_FACE) {
       BMIter liter;
       BMLoop *l;
 
@@ -419,13 +419,13 @@ void bmo_region_extend_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "geom", BM_ALL_NOLOOP, SEL_ORIG);
 
   if (constrict) {
-    bmo_region_extend_contract(bm, op, use_faces, use_face_step);
+    bmo_region_extend_contract(bm, *op, use_faces, use_face_step);
   }
   else {
-    bmo_region_extend_expand(bm, op, use_faces, use_face_step);
+    bmo_region_extend_expand(bm, *op, use_faces, use_face_step);
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, SEL_FLAG);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, SEL_FLAG);
 }
 
 /** \} */
@@ -521,7 +521,7 @@ void bmo_rotate_uvs_exec(BMesh *bm, BMOperator *op)
   BMIter l_iter;   /* iteration loop */
 
   const bool use_ccw = BMO_slot_bool_get(op->slots_in, "use_ccw");
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
 
   if (cd_loop_uv_offset != -1) {
     BMO_ITER (fs, &fs_iter, op->slots_in, "faces", BM_FACE) {
@@ -582,35 +582,35 @@ void bmo_rotate_uvs_exec(BMesh *bm, BMOperator *op)
 /** \name Reverse UVs for a Face
  * \{ */
 
-static void bm_face_reverse_uvs(BMFace *f, const int cd_loop_uv_offset)
+static void bm_face_reverse_uvs(BMFace &f, const int cd_loop_uv_offset)
 {
   BMIter iter;
   BMLoop *l;
   int i;
 
-  Array<float2, BM_DEFAULT_NGON_STACK_SIZE> uvs(f->len);
+  Array<float2, BM_DEFAULT_NGON_STACK_SIZE> uvs(f.len);
 
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, i) {
-    float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, i) {
+    const float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
     copy_v2_v2(uvs[i], luv);
   }
 
   /* now that we have the uvs in the array, reverse! */
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, i) {
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, i) {
     /* current loop uv is the previous loop uv */
     float *luv = BM_ELEM_CD_GET_FLOAT_P(l, cd_loop_uv_offset);
-    copy_v2_v2(luv, uvs[(f->len - i - 1)]);
+    copy_v2_v2(luv, uvs[(f.len - i - 1)]);
   }
 }
 void bmo_reverse_uvs_exec(BMesh *bm, BMOperator *op)
 {
   BMOIter iter;
   BMFace *f;
-  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(bm->ldata, CD_PROP_FLOAT2);
 
   if (cd_loop_uv_offset != -1) {
     BMO_ITER (f, &iter, op->slots_in, "faces", BM_FACE) {
-      bm_face_reverse_uvs(f, cd_loop_uv_offset);
+      bm_face_reverse_uvs(*f, cd_loop_uv_offset);
     }
   }
 }
@@ -621,23 +621,23 @@ void bmo_reverse_uvs_exec(BMesh *bm, BMOperator *op)
 /** \name Cycle Colors for a Face
  * \{ */
 
-static void bmo_get_loop_color_ref(BMesh *bm,
+static void bmo_get_loop_color_ref(const BMesh &bm,
                                    int index,
-                                   int *r_cd_color_offset,
-                                   std::optional<eCustomDataType> *r_cd_color_type)
+                                   int &r_cd_color_offset,
+                                   std::optional<eCustomDataType> &r_cd_color_type)
 {
   int color_index = 0;
-  for (const CustomDataLayer &layer : Span(bm->ldata.layers, bm->ldata.totlayer)) {
+  for (const CustomDataLayer &layer : Span(bm.ldata.layers, bm.ldata.totlayer)) {
     if (CD_TYPE_AS_MASK(eCustomDataType(layer.type)) & CD_MASK_COLOR_ALL) {
       if (color_index == index) {
-        *r_cd_color_offset = layer.offset;
-        *r_cd_color_type = eCustomDataType(layer.type);
+        r_cd_color_offset = layer.offset;
+        r_cd_color_type = eCustomDataType(layer.type);
         return;
       }
       color_index++;
     }
   }
-  *r_cd_color_offset = -1;
+  r_cd_color_offset = -1;
 }
 
 void bmo_rotate_colors_exec(BMesh *bm, BMOperator *op)
@@ -652,7 +652,7 @@ void bmo_rotate_colors_exec(BMesh *bm, BMOperator *op)
 
   int cd_loop_color_offset;
   std::optional<eCustomDataType> cd_loop_color_type;
-  bmo_get_loop_color_ref(bm, color_index, &cd_loop_color_offset, &cd_loop_color_type);
+  bmo_get_loop_color_ref(*bm, color_index, cd_loop_color_offset, cd_loop_color_type);
 
   if (cd_loop_color_offset == -1) {
     BMO_error_raise(bm, op, BMO_ERROR_CANCEL, "color_index is invalid");
@@ -717,7 +717,7 @@ void bmo_rotate_colors_exec(BMesh *bm, BMOperator *op)
 /** \name Reverse Colors for a Face
  * \{ */
 
-static void bm_face_reverse_colors(BMFace *f,
+static void bm_face_reverse_colors(BMFace &f,
                                    const int cd_loop_color_offset,
                                    const eCustomDataType cd_loop_color_type)
 {
@@ -727,21 +727,21 @@ static void bm_face_reverse_colors(BMFace *f,
 
   const size_t size = cd_loop_color_type == CD_PROP_COLOR ? sizeof(MPropCol) : sizeof(MLoopCol);
 
-  char *cols = static_cast<char *>(alloca(size * f->len));
+  char *cols = static_cast<char *>(alloca(size * f.len));
 
   char *col = cols;
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, i) {
-    void *lcol = BM_ELEM_CD_GET_VOID_P(l, cd_loop_color_offset);
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, i) {
+    const void *lcol = BM_ELEM_CD_GET_VOID_P(l, cd_loop_color_offset);
     memcpy(static_cast<void *>(col), lcol, size);
     col += size;
   }
 
   /* now that we have the uvs in the array, reverse! */
-  BM_ITER_ELEM_INDEX (l, &iter, f, BM_LOOPS_OF_FACE, i) {
+  BM_ITER_ELEM_INDEX (l, &iter, &f, BM_LOOPS_OF_FACE, i) {
     /* current loop uv is the previous loop color */
     void *lcol = BM_ELEM_CD_GET_VOID_P(l, cd_loop_color_offset);
 
-    col = cols + (f->len - i - 1) * size;
+    col = cols + (f.len - i - 1) * size;
     memcpy(lcol, static_cast<void *>(col), size);
   }
 }
@@ -755,7 +755,7 @@ void bmo_reverse_colors_exec(BMesh *bm, BMOperator *op)
 
   int cd_loop_color_offset;
   std::optional<eCustomDataType> cd_loop_color_type;
-  bmo_get_loop_color_ref(bm, color_index, &cd_loop_color_offset, &cd_loop_color_type);
+  bmo_get_loop_color_ref(*bm, color_index, cd_loop_color_offset, cd_loop_color_type);
 
   if (cd_loop_color_offset == -1) {
     BMO_error_raise(bm, op, BMO_ERROR_CANCEL, "color_index is invalid");
@@ -763,7 +763,7 @@ void bmo_reverse_colors_exec(BMesh *bm, BMOperator *op)
   }
 
   BMO_ITER (f, &iter, op->slots_in, "faces", BM_FACE) {
-    bm_face_reverse_colors(f, cd_loop_color_offset, *cd_loop_color_type);
+    bm_face_reverse_colors(*f, cd_loop_color_offset, *cd_loop_color_type);
   }
 }
 

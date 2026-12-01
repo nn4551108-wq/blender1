@@ -64,7 +64,7 @@ float4 color_vert_get(OffsetIndices<int> faces,
 float4 color_corner_get(const GSpan color_attribute, int corner_index);
 
 bke::GAttributeReader active_color_attribute(const Mesh &mesh);
-bke::GSpanAttributeWriter active_color_attribute_for_write(Mesh &mesh);
+bke::GSpanAttributeWriter active_color_attribute_for_write(const Mesh &mesh);
 
 void do_paint_brush(const Depsgraph &depsgraph,
                     const Sculpt &sd,

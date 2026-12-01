@@ -37,7 +37,7 @@ void VertexBlurOperation::on_stroke_extended(const bContext &C,
   const float radius_squared = radius * radius;
 
   const bool use_selection_masking = ED_grease_pencil_any_vertex_mask_selection(
-      scene.toolsettings);
+      *scene.toolsettings);
 
   this->foreach_editable_drawing(
       C,

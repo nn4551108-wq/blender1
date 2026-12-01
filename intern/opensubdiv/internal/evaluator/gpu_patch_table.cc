@@ -11,7 +11,8 @@ using namespace OpenSubdiv::Osd;
 
 namespace blender::opensubdiv {
 
-GPUPatchTable *GPUPatchTable::Create(PatchTable const *far_patch_table, void * /*deviceContext*/)
+GPUPatchTable *GPUPatchTable::Create(PatchTable const *far_patch_table,
+                                     const void * /*deviceContext*/)
 {
   GPUPatchTable *instance = new GPUPatchTable();
   if (instance->allocate(far_patch_table)) {

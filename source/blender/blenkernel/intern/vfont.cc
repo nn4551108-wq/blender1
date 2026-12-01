@@ -70,7 +70,7 @@ static void vfont_init_data(ID *id)
   if (pf) {
     VFontData *vfd;
 
-    vfd = BKE_vfontdata_from_freetypefont(pf);
+    vfd = BKE_vfontdata_from_freetypefont(*pf);
     if (vfd) {
       vfont->data = vfd;
 
@@ -88,40 +88,40 @@ static void vfont_copy_data(Main * /*bmain*/,
                             const ID * /*id_src*/,
                             const int flag)
 {
-  VFont *vfont_dst = id_cast<VFont *>(id_dst);
+  VFont &vfont_dst = *id_cast<VFont *>(id_dst);
 
   /* We never handle user-count here for own data. */
   const int flag_subdata = flag | LIB_ID_CREATE_NO_USER_REFCOUNT;
 
   /* Just to be sure, should not have any value actually after reading time. */
-  vfont_dst->temp_pf = nullptr;
+  vfont_dst.temp_pf = nullptr;
 
-  if (vfont_dst->packedfile) {
-    vfont_dst->packedfile = BKE_packedfile_duplicate(vfont_dst->packedfile);
+  if (vfont_dst.packedfile) {
+    vfont_dst.packedfile = BKE_packedfile_duplicate(*vfont_dst.packedfile);
   }
 
-  if (vfont_dst->data) {
-    vfont_dst->data = BKE_vfontdata_copy(vfont_dst->data, flag_subdata);
+  if (vfont_dst.data) {
+    vfont_dst.data = BKE_vfontdata_copy(*vfont_dst.data, flag_subdata);
   }
 }
 
 /** Free (or release) any data used by this font (does not free the font itself). */
 static void vfont_free_data(ID *id)
 {
-  VFont *vfont = id_cast<VFont *>(id);
+  VFont &vfont = *id_cast<VFont *>(id);
   BKE_vfont_data_free(vfont);
 
-  if (vfont->packedfile) {
-    BKE_packedfile_free(vfont->packedfile);
-    vfont->packedfile = nullptr;
+  if (vfont.packedfile) {
+    BKE_packedfile_free(vfont.packedfile);
+    vfont.packedfile = nullptr;
   }
 }
 
 static void vfont_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  VFont *vfont = id_cast<VFont *>(id);
+  VFont &vfont = *id_cast<VFont *>(id);
 
-  if ((vfont->packedfile != nullptr) &&
+  if ((vfont.packedfile != nullptr) &&
       (bpath_data->flag & BKE_BPATH_FOREACH_PATH_SKIP_PACKED) != 0)
   {
     return;
@@ -131,7 +131,7 @@ static void vfont_foreach_path(ID *id, BPathForeachPathData *bpath_data)
     return;
   }
 
-  BKE_bpath_foreach_path_fixed_process(bpath_data, vfont->filepath);
+  BKE_bpath_foreach_path_fixed_process(*bpath_data, vfont.filepath);
 }
 
 static void vfont_blend_write(BlendWriter *writer, ID *id, const void *id_address)
@@ -150,18 +150,18 @@ static void vfont_blend_write(BlendWriter *writer, ID *id, const void *id_addres
 
   /* write LibData */
   writer->write_id_struct(id_address, vf);
-  BKE_id_blend_write(writer, &vf->id);
+  BKE_id_blend_write(*writer, vf->id);
 
   /* direct data */
-  BKE_packedfile_blend_write(writer, vf->packedfile);
+  BKE_packedfile_blend_write(*writer, vf->packedfile);
 }
 
 static void vfont_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  VFont *vf = id_cast<VFont *>(id);
-  vf->data = nullptr;
-  vf->temp_pf = nullptr;
-  BKE_packedfile_blend_read(reader, &vf->packedfile, vf->filepath);
+  VFont &vf = *id_cast<VFont *>(id);
+  vf.data = nullptr;
+  vf.temp_pf = nullptr;
+  BKE_packedfile_blend_read(*reader, &vf.packedfile, vf.filepath);
 }
 
 IDTypeInfo IDType_ID_VF = {
@@ -203,31 +203,31 @@ IDTypeInfo IDType_ID_VF = {
 /** \name VFont
  * \{ */
 
-void BKE_vfont_data_ensure(VFont *vfont)
+void BKE_vfont_data_ensure(VFont &vfont)
 {
   PackedFile *pf;
   if (BKE_vfont_is_builtin(vfont)) {
     pf = packedfile_new_from_builtin();
   }
   else {
-    if (vfont->packedfile) {
-      pf = vfont->packedfile;
+    if (vfont.packedfile) {
+      pf = vfont.packedfile;
 
       /* We need to copy a temporary font to memory unless it is already there. */
-      if (vfont->temp_pf == nullptr) {
-        vfont->temp_pf = BKE_packedfile_duplicate(pf);
+      if (vfont.temp_pf == nullptr) {
+        vfont.temp_pf = BKE_packedfile_duplicate(*pf);
       }
     }
     else {
-      pf = BKE_packedfile_new(nullptr, vfont->filepath, ID_BLEND_PATH_FROM_GLOBAL(&vfont->id));
+      pf = BKE_packedfile_new(nullptr, vfont.filepath, ID_BLEND_PATH_FROM_GLOBAL(&vfont.id));
 
-      if (vfont->temp_pf == nullptr) {
-        vfont->temp_pf = BKE_packedfile_new(
-            nullptr, vfont->filepath, ID_BLEND_PATH_FROM_GLOBAL(&vfont->id));
+      if (vfont.temp_pf == nullptr) {
+        vfont.temp_pf = BKE_packedfile_new(
+            nullptr, vfont.filepath, ID_BLEND_PATH_FROM_GLOBAL(&vfont.id));
       }
     }
     if (!pf) {
-      CLOG_WARN(&LOG, "Font file doesn't exist: %s", vfont->filepath);
+      CLOG_WARN(&LOG, "Font file doesn't exist: %s", vfont.filepath);
 
       /* NOTE(@ideasman42): Don't attempt to find a fallback.
        * If the font requested by the user doesn't load, font rendering will display
@@ -236,49 +236,49 @@ void BKE_vfont_data_ensure(VFont *vfont)
   }
 
   if (pf) {
-    vfont->data = BKE_vfontdata_from_freetypefont(pf);
-    if (pf != vfont->packedfile) {
+    vfont.data = BKE_vfontdata_from_freetypefont(*pf);
+    if (pf != vfont.packedfile) {
       BKE_packedfile_free(pf);
     }
   }
 }
 
-void BKE_vfont_data_free(VFont *vfont)
+void BKE_vfont_data_free(VFont &vfont)
 {
-  if (vfont->data) {
-    if (vfont->data->characters) {
-      for (VChar *che : vfont->data->characters->values()) {
+  if (vfont.data) {
+    if (vfont.data->characters) {
+      for (VChar *che : vfont.data->characters->values()) {
         if (che == nullptr) {
           continue;
         }
 
         while (che->nurbsbase.first()) {
-          Nurb *nu = che->nurbsbase.first();
-          if (nu->bezt) {
-            MEM_delete(nu->bezt);
+          Nurb &nu = *che->nurbsbase.first();
+          if (nu.bezt) {
+            MEM_delete(nu.bezt);
           }
-          BLI_freelinkN(&che->nurbsbase, nu);
+          BLI_freelinkN(&che->nurbsbase, &nu);
         }
 
         MEM_delete(che);
       }
 
-      MEM_delete(vfont->data->characters);
+      MEM_delete(vfont.data->characters);
     }
 
-    MEM_delete(vfont->data);
-    vfont->data = nullptr;
+    MEM_delete(vfont.data);
+    vfont.data = nullptr;
   }
 
-  if (vfont->temp_pf) {
-    BKE_packedfile_free(vfont->temp_pf); /* Null when the font file can't be found on disk. */
-    vfont->temp_pf = nullptr;
+  if (vfont.temp_pf) {
+    BKE_packedfile_free(vfont.temp_pf); /* Null when the font file can't be found on disk. */
+    vfont.temp_pf = nullptr;
   }
 }
 
-bool BKE_vfont_is_builtin(const VFont *vfont)
+bool BKE_vfont_is_builtin(const VFont &vfont)
 {
-  return STREQ(vfont->filepath, FO_BUILTIN_NAME);
+  return STREQ(vfont.filepath, FO_BUILTIN_NAME);
 }
 
 void BKE_vfont_builtin_register(const void *mem, int size)
@@ -299,7 +299,7 @@ static PackedFile *packedfile_new_from_builtin()
 
   memcpy(mem, builtin_font_data, builtin_font_size);
 
-  return BKE_packedfile_new_from_memory(mem, builtin_font_size);
+  return &BKE_packedfile_new_from_memory(mem, builtin_font_size);
 }
 
 VFont *BKE_vfont_load(Main *bmain, const char *filepath)
@@ -325,7 +325,7 @@ VFont *BKE_vfont_load(Main *bmain, const char *filepath)
   if (pf) {
     VFontData *vfd;
 
-    vfd = BKE_vfontdata_from_freetypefont(pf);
+    vfd = BKE_vfontdata_from_freetypefont(*pf);
     if (vfd) {
       /* If there's a font name, use it for the ID name. */
       vfont = static_cast<VFont *>(
@@ -385,25 +385,25 @@ VFont *BKE_vfont_load_exists(Main *bmain, const char *filepath)
   return BKE_vfont_load_exists_ex(bmain, filepath, nullptr);
 }
 
-VFont *BKE_vfont_builtin_ensure()
+VFont &BKE_vfont_builtin_ensure()
 {
   for (VFont &vfont : G_MAIN->fonts) {
-    if (BKE_vfont_is_builtin(&vfont)) {
-      return &vfont;
+    if (BKE_vfont_is_builtin(vfont)) {
+      return vfont;
     }
   }
 
   /* Newly loaded ID's have a user by default, in this case the caller is responsible
    * for assigning a user, otherwise an additional user would be added, see: #100819. */
-  VFont *vfont = BKE_vfont_load(G_MAIN, FO_BUILTIN_NAME);
-  id_us_min(&vfont->id);
-  BLI_assert(vfont->id.us == 0);
+  VFont &vfont = *BKE_vfont_load(G_MAIN, FO_BUILTIN_NAME);
+  id_us_min(&vfont.id);
+  BLI_assert(vfont.id.us == 0);
   return vfont;
 }
 
-void BKE_vfont_packfile_ensure(Main *bmain, VFont *vfont, ReportList *reports)
+void BKE_vfont_packfile_ensure(const Main *bmain, VFont &vfont, ReportList *reports)
 {
-  if (vfont->packedfile != nullptr) {
+  if (vfont.packedfile != nullptr) {
     /* Font is already packed and considered unmodified, do not attempt to repack it, since its
      * original file may not be available anymore on the current FS.
      *
@@ -412,8 +412,7 @@ void BKE_vfont_packfile_ensure(Main *bmain, VFont *vfont, ReportList *reports)
     return;
   }
 
-  vfont->packedfile = BKE_packedfile_new(
-      reports, vfont->filepath, ID_BLEND_PATH(bmain, &vfont->id));
+  vfont.packedfile = BKE_packedfile_new(reports, vfont.filepath, ID_BLEND_PATH(bmain, &vfont.id));
 }
 
 /** \} */
@@ -422,12 +421,12 @@ void BKE_vfont_packfile_ensure(Main *bmain, VFont *vfont, ReportList *reports)
 /** \name VFont Selection
  * \{ */
 
-int BKE_vfont_select_get(const Curve *cu, int *r_start, int *r_end)
+int BKE_vfont_select_get(const Curve &cu, int &r_start, int &r_end)
 {
-  EditFont *ef = cu->editfont;
+  EditFont *ef = cu.editfont;
   int start, end, direction;
 
-  if (ef == nullptr || (cu->ob_type != OB_FONT)) {
+  if (ef == nullptr || (cu.ob_type != OB_FONT)) {
     return 0;
   }
 
@@ -456,16 +455,16 @@ int BKE_vfont_select_get(const Curve *cu, int *r_start, int *r_end)
   }
 
   BLI_assert(start < end + 1);
-  *r_start = start;
-  *r_end = end;
+  r_start = start;
+  r_end = end;
   return direction;
 }
 
-void BKE_vfont_select_clamp(Curve *cu)
+void BKE_vfont_select_clamp(Curve &cu)
 {
-  EditFont *ef = cu->editfont;
+  EditFont *ef = cu.editfont;
 
-  BLI_assert((cu->ob_type == OB_FONT) && ef);
+  BLI_assert((cu.ob_type == OB_FONT) && ef);
 
   CLAMP_MAX(ef->pos, ef->len);
   CLAMP_MAX(ef->selstart, ef->len + 1);

@@ -47,7 +47,7 @@ uint WXFaceLayer::GetSmoothEdgeIndex() const
   return -1;
 }
 
-void WXFaceLayer::RetrieveCuspEdgesIndices(vector<int> &oCuspEdges)
+void WXFaceLayer::RetrieveCuspEdgesIndices(vector<int> &oCuspEdges) const
 {
   int i = 0;
   int nEdges = _pWXFace->numberOfEdges();
@@ -285,8 +285,8 @@ WFace *WXShape::MakeFace(vector<WVertex *> &iVertexList,
 }
 
 WFace *WXShape::MakeFace(vector<WVertex *> &iVertexList,
-                         vector<Vec3f> &iNormalsList,
-                         vector<Vec2f> &iTexCoordsList,
+                         const vector<Vec3f> &iNormalsList,
+                         const vector<Vec2f> &iTexCoordsList,
                          vector<bool> &iFaceEdgeMarksList,
                          uint iMaterialIndex)
 {

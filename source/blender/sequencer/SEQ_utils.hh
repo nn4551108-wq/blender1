@@ -24,34 +24,34 @@ struct StripElem;
 
 namespace seq {
 
-void strip_unique_name_set(Scene *scene, ListBaseT<Strip> *seqbasep, Strip *strip);
+void strip_unique_name_set(const Scene &scene, ListBaseT<Strip> &seqbasep, Strip &strip);
 const char *get_default_stripname_by_type(int type);
-const char *strip_give_name(const Strip *strip);
-ListBaseT<Strip> *get_seqbase_from_strip(Strip *strip,
+const char *strip_give_name(const Strip &strip);
+ListBaseT<Strip> *get_seqbase_from_strip(Strip &strip,
                                          ListBaseT<SeqTimelineChannel> **r_channels,
-                                         int *r_offset);
-const Strip *strip_topmost_get(const Scene *scene, int frame);
+                                         int &r_offset);
+const Strip *strip_topmost_get(const Scene &scene, int frame);
 /**
  * In cases where we don't know the strip's listbase.
  */
-ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, Strip *strip);
+ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, const Strip *strip);
 /**
  * Only use as last resort when the StripElem is available but not the Strip.
  * (needed for RNA)
  */
-Strip *strip_from_strip_elem(ListBaseT<Strip> *seqbase, StripElem *se);
-Strip *get_strip_by_name(ListBaseT<Strip> *seqbase, const char *name, bool recursive);
-Mask *active_mask_get(Scene *scene);
-void alpha_mode_from_file_extension(Strip *strip);
+Strip *strip_from_strip_elem(ListBaseT<Strip> &seqbase, StripElem *se);
+Strip *get_strip_by_name(ListBaseT<Strip> &seqbase, const char *name, bool recursive);
+Mask *active_mask_get(const Scene *scene);
+void alpha_mode_from_file_extension(Strip &strip);
 
 /**
  * Check if an input referenced by this strip is valid (e.g. scene for a scene strip).
  * Note that this only checks data block references, for missing media referenced
  * by paths use #media_presence_is_missing.
  */
-bool strip_has_valid_data(const Strip *strip);
+bool strip_has_valid_data(const Strip &strip);
 
-void set_scale_to_fit(const Strip *strip,
+void set_scale_to_fit(const Strip &strip,
                       int image_width,
                       int image_height,
                       int preview_width,
@@ -65,7 +65,7 @@ void set_scale_to_fit(const Strip *strip,
  * is a copy and the original still carries the old name.
  * See `BKE_animdata_build_driver_target_map`.
  */
-void ensure_unique_name(Strip *strip, Scene *scene, const DriverMap &driver_map);
+void ensure_unique_name(Strip &strip, Scene &scene, const DriverMap &driver_map);
 
 void fontmap_clear();
 

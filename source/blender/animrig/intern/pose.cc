@@ -58,13 +58,13 @@ Vector<FCurve *> pose_apply_disable_fcurves_for_unselected_bones(
   return modified_fcurves;
 }
 
-void pose_apply(Object *ob,
+void pose_apply(Object &ob,
                 bAction *action,
                 const slot_handle_t slot_handle,
                 const AnimationEvalContext *anim_eval_context,
                 ActionApplier applier)
 {
-  bPose *pose = ob->pose;
+  const bPose *pose = ob.pose;
   if (pose == nullptr) {
     return;
   }
@@ -81,7 +81,7 @@ void pose_apply(Object *ob,
       action, slot_handle, selected_bone_names);
 
   /* Apply the Action. */
-  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob->id);
+  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob.id);
 
   applier(&pose_owner_ptr, action, slot_handle, anim_eval_context);
 
@@ -98,7 +98,7 @@ static bool is_fcurve_evaluatable(const FCurve &fcu)
   if (fcu.grp != nullptr && (fcu.grp->flag & AGRP_MUTED)) {
     return false;
   }
-  if (BKE_fcurve_is_empty(&fcu)) {
+  if (BKE_fcurve_is_empty(fcu)) {
     return false;
   }
   return true;
@@ -112,18 +112,18 @@ static float get_fcurve_blend_value(FCurve &fcu,
                                     const AnimationEvalContext *anim_eval_context,
                                     const float blend_factor)
 {
-  const float fcurve_value = calculate_fcurve(&anim_rna, &fcu, anim_eval_context);
+  const float fcurve_value = calculate_fcurve(anim_rna, fcu, anim_eval_context);
 
   float current_value;
   float value_to_write;
-  if (!BKE_animsys_read_from_rna_path(&anim_rna, &current_value)) {
+  if (!BKE_animsys_read_from_rna_path(anim_rna, &current_value)) {
     /* Unable to read the current value for blending, so just apply the FCurve value instead. */
     return fcurve_value;
   }
 
   value_to_write = (1 - blend_factor) * current_value + blend_factor * fcurve_value;
 
-  switch (RNA_property_type(anim_rna.prop)) {
+  switch (RNA_property_type(*anim_rna.prop)) {
     case PROP_BOOLEAN: /* Without this, anything less than 1.0 is converted to 'False' by
                         * ANIMSYS_FLOAT_AS_BOOL(). This is probably not desirable for blends,
                         * where anything above a 50% blend should act more like the FCurve than
@@ -149,8 +149,8 @@ static bool rotation_mode_is_euler(const eRotationModes rotation_mode)
  * have to be in array_index order. If the quaternion is only partially keyed,
  * the result is normalized. If it is fully keyed, the result is returned as-is.
  */
-static void animsys_quaternion_evaluate_fcurves(PointerRNA &ptr,
-                                                PropertyRNA *prop,
+static void animsys_quaternion_evaluate_fcurves(const PointerRNA &ptr,
+                                                PropertyRNA &prop,
                                                 const Span<FCurve *> quat_fcurves,
                                                 const AnimationEvalContext *anim_eval_context,
                                                 float r_quaternion[4])
@@ -165,11 +165,11 @@ static void animsys_quaternion_evaluate_fcurves(PointerRNA &ptr,
   r_quaternion[3] = 0.0f;
   PathResolvedRNA quat_rna;
   quat_rna.ptr = ptr;
-  quat_rna.prop = prop;
+  quat_rna.prop = &prop;
   for (FCurve *quat_curve_fcu : quat_fcurves) {
     const int array_index = quat_curve_fcu->array_index;
     quat_rna.prop_index = array_index;
-    r_quaternion[array_index] = calculate_fcurve(&quat_rna, quat_curve_fcu, anim_eval_context);
+    r_quaternion[array_index] = calculate_fcurve(quat_rna, *quat_curve_fcu, anim_eval_context);
   }
 
   if (quat_fcurves.size() < 4) {
@@ -184,7 +184,7 @@ static void animsys_quaternion_evaluate_fcurves(PointerRNA &ptr,
  * have to be in array_index order.
  */
 static void animsys_blend_fcurves_quaternion(PointerRNA &ptr,
-                                             PropertyRNA *prop,
+                                             PropertyRNA &prop,
                                              const Span<FCurve *> quaternion_fcurves,
                                              const AnimationEvalContext *anim_eval_context,
                                              const float blend_factor)
@@ -192,7 +192,7 @@ static void animsys_blend_fcurves_quaternion(PointerRNA &ptr,
   BLI_assert(quaternion_fcurves.size() <= 4);
 
   float current_quat[4];
-  RNA_property_float_get_array(&ptr, prop, current_quat);
+  RNA_property_float_get_array(ptr, &prop, current_quat);
 
   float target_quat[4];
   animsys_quaternion_evaluate_fcurves(
@@ -201,7 +201,7 @@ static void animsys_blend_fcurves_quaternion(PointerRNA &ptr,
   float blended_quat[4];
   interp_qt_qtqt(blended_quat, current_quat, target_quat, blend_factor);
 
-  RNA_property_float_set_array(&ptr, prop, blended_quat);
+  RNA_property_float_set_array(&ptr, &prop, blended_quat);
 }
 
 static void blend_rotation(PointerRNA &ptr,
@@ -212,7 +212,8 @@ static void blend_rotation(PointerRNA &ptr,
                            const float blend_factor)
 {
   if (fcurve_rotation_mode == ROT_MODE_QUAT) {
-    animsys_blend_fcurves_quaternion(ptr, prop, rotation_fcurves, anim_eval_context, blend_factor);
+    animsys_blend_fcurves_quaternion(
+        ptr, *prop, rotation_fcurves, anim_eval_context, blend_factor);
     return;
   }
 
@@ -223,7 +224,7 @@ static void blend_rotation(PointerRNA &ptr,
     anim_rna.prop_index = fcurve->array_index;
     const float value_to_write = get_fcurve_blend_value(
         *fcurve, anim_rna, anim_eval_context, blend_factor);
-    BKE_animsys_write_to_rna_path(&anim_rna, value_to_write);
+    BKE_animsys_write_to_rna_path(anim_rna, value_to_write);
   }
 }
 
@@ -278,16 +279,16 @@ static void blend_rotation_with_conversion(PointerRNA &ptr,
 
   float4 interp_quat;
   if (ptr.type == RNA_PoseBone) {
-    bPoseChannel *pose_bone = static_cast<bPoseChannel *>(ptr.data);
-    const float4 quat = BKE_pchan_rot_to_quat(*pose_bone);
+    bPoseChannel &pose_bone = *static_cast<bPoseChannel *>(ptr.data);
+    const float4 quat = BKE_pchan_rot_to_quat(pose_bone);
     interp_qt_qtqt(interp_quat, quat, fcurve_quat, blend_factor);
-    BKE_pchan_quat_to_rot(*pose_bone, interp_quat);
+    BKE_pchan_quat_to_rot(pose_bone, interp_quat);
   }
   else if (ptr.type == RNA_Object) {
-    Object *object = static_cast<Object *>(ptr.data);
-    const float4 quat = BKE_object_rot_to_quat(*object);
+    Object &object = *static_cast<Object *>(ptr.data);
+    const float4 quat = BKE_object_rot_to_quat(object);
     interp_qt_qtqt(interp_quat, quat, fcurve_quat, blend_factor);
-    BKE_object_quat_to_rot(*object, interp_quat);
+    BKE_object_quat_to_rot(object, interp_quat);
   }
   else {
     BLI_assert_unreachable();
@@ -296,7 +297,7 @@ static void blend_rotation_with_conversion(PointerRNA &ptr,
 
 /* LERP between current value (blend_factor=0.0) and the value from the FCurve (blend_factor=1.0)
  */
-static void animsys_blend_in_fcurves(PointerRNA &ptr,
+static void animsys_blend_in_fcurves(const PointerRNA &ptr,
                                      const Span<FCurve *> fcurves,
                                      const AnimationEvalContext *anim_eval_context,
                                      const float blend_factor)
@@ -322,7 +323,7 @@ static void animsys_blend_in_fcurves(PointerRNA &ptr,
   for (const auto &[rna_path, rotation_fcurves] : rotation_fcurve_map.items()) {
     PointerRNA resolved_ptr;
     PropertyRNA *resolved_prop;
-    if (!RNA_path_resolve_property(&ptr, rna_path, &resolved_ptr, &resolved_prop)) {
+    if (!RNA_path_resolve_property(&ptr, rna_path, resolved_ptr, &resolved_prop)) {
       continue;
     }
 
@@ -376,17 +377,17 @@ static void animsys_blend_in_fcurves(PointerRNA &ptr,
     }
 
     PathResolvedRNA anim_rna;
-    if (!BKE_animsys_rna_path_resolve(&ptr, rna_path, fcu->array_index, &anim_rna)) {
+    if (!BKE_animsys_rna_path_resolve(ptr, rna_path, fcu->array_index, anim_rna)) {
       continue;
     }
 
     const float value_to_write = get_fcurve_blend_value(
         *fcu, anim_rna, anim_eval_context, blend_factor);
-    BKE_animsys_write_to_rna_path(&anim_rna, value_to_write);
+    BKE_animsys_write_to_rna_path(anim_rna, value_to_write);
   }
 }
 
-static void blend_in_action(PointerRNA &ptr,
+static void blend_in_action(const PointerRNA &ptr,
                             Action &act,
                             const int32_t action_slot_handle,
                             const AnimationEvalContext *anim_eval_context,
@@ -396,22 +397,22 @@ static void blend_in_action(PointerRNA &ptr,
   animsys_blend_in_fcurves(ptr, fcurves, anim_eval_context, blend_factor);
 }
 
-void pose_apply_action_all_bones(Object *ob,
+void pose_apply_action_all_bones(Object &ob,
                                  bAction *action,
                                  const int32_t slot_handle,
                                  const AnimationEvalContext *anim_eval_context)
 {
-  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob->id);
-  animsys_evaluate_action(&pose_owner_ptr, action, slot_handle, anim_eval_context, false);
+  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob.id);
+  animsys_evaluate_action(pose_owner_ptr, action, slot_handle, anim_eval_context, false);
 }
 
-void pose_apply_action_blend(Object *ob,
+void pose_apply_action_blend(Object &ob,
                              bAction *action,
                              const int32_t slot_handle,
                              const AnimationEvalContext *anim_eval_context,
                              const float blend_factor)
 {
-  auto evaluate_and_blend = [blend_factor](PointerRNA *ptr,
+  auto evaluate_and_blend = [blend_factor](const PointerRNA *ptr,
                                            bAction *act,
                                            const int32_t slot_handle,
                                            const AnimationEvalContext *anim_eval_context) {
@@ -421,14 +422,14 @@ void pose_apply_action_blend(Object *ob,
   pose_apply(ob, action, slot_handle, anim_eval_context, evaluate_and_blend);
 }
 
-void pose_apply_action_blend_all_bones(Object *ob,
-                                       bAction *action,
+void pose_apply_action_blend_all_bones(Object &ob,
+                                       bAction &action,
                                        slot_handle_t slot_handle,
                                        const AnimationEvalContext *anim_eval_context,
                                        const float blend_factor)
 {
-  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob->id);
-  blend_in_action(pose_owner_ptr, action->wrap(), slot_handle, anim_eval_context, blend_factor);
+  PointerRNA pose_owner_ptr = RNA_id_pointer_create(&ob.id);
+  blend_in_action(pose_owner_ptr, action.wrap(), slot_handle, anim_eval_context, blend_factor);
 }
 
 bool any_bone_selected(const Span<const Object *> objects)
@@ -437,7 +438,7 @@ bool any_bone_selected(const Span<const Object *> objects)
     if (!obj->pose) {
       continue;
     }
-    for (bPoseChannel &pose_bone : obj->pose->chanbase) {
+    for (const bPoseChannel &pose_bone : obj->pose->chanbase) {
       if (pose_bone.flag & POSE_SELECTED) {
         return true;
       }
@@ -453,17 +454,17 @@ void pose_apply_action(const Span<Object *> objects,
 {
   if (any_bone_selected(objects)) {
     for (Object *object : objects) {
-      Slot &slot = get_best_pose_slot_for_id(object->id, pose_action);
-      pose_apply_action_blend(object, &pose_action, slot.handle, anim_eval_context, blend_factor);
+      const Slot &slot = get_best_pose_slot_for_id(object->id, pose_action);
+      pose_apply_action_blend(*object, &pose_action, slot.handle, anim_eval_context, blend_factor);
     }
   }
   else {
     /* In the case of nothing selected, act as if all is selected. This is a convenience feature
      * for the artists so they don't have to be specific in their selection all the time. */
     for (Object *object : objects) {
-      Slot &slot = get_best_pose_slot_for_id(object->id, pose_action);
+      const Slot &slot = get_best_pose_slot_for_id(object->id, pose_action);
       pose_apply_action_blend_all_bones(
-          object, &pose_action, slot.handle, anim_eval_context, blend_factor);
+          *object, pose_action, slot.handle, anim_eval_context, blend_factor);
     }
   }
 }
@@ -475,7 +476,7 @@ Slot &get_best_pose_slot_for_id(const ID &id, Action &pose_data)
 
   Slot *slot = generic_slot_for_autoassign(id, pose_data, "");
   if (slot == nullptr) {
-    slot = pose_data.slot(0);
+    slot = &pose_data.slot(0);
   }
 
   return *slot;

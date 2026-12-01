@@ -81,7 +81,7 @@ extern FontBLF *global_font[BLF_MAX_FONT];
  */
 extern std::recursive_mutex ft_lib_mutex;
 
-void blf_batch_draw_begin(FontBLF *font);
+void blf_batch_draw_begin(FontBLF &font);
 void blf_batch_draw();
 
 /**
@@ -101,28 +101,28 @@ uint blf_get_char_index(FontBLF *font, uint charcode);
 /**
  * Create an FT_Face for this font if not already existing.
  */
-bool blf_ensure_face(FontBLF *font);
-void blf_ensure_size(FontBLF *font);
+bool blf_ensure_face(FontBLF &font);
+void blf_ensure_size(FontBLF &font);
 
-void blf_draw_buffer__start(FontBLF *font);
+void blf_draw_buffer__start(FontBLF &font);
 void blf_draw_buffer__end();
 
 FontBLF *blf_font_new_from_filepath(const char *filepath);
 FontBLF *blf_font_new_from_mem(const char *mem_name, const unsigned char *mem, size_t mem_size);
-void blf_font_attach_from_mem(FontBLF *font, const unsigned char *mem, size_t mem_size);
+void blf_font_attach_from_mem(FontBLF &font, const unsigned char *mem, size_t mem_size);
 
 /**
  * Change font's output size. Returns true if successful in changing the size.
  */
-bool blf_font_size(FontBLF *font, float size);
+bool blf_font_size(FontBLF &font, float size);
 
-void blf_font_draw(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
-void blf_font_draw__wrap(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
+void blf_font_draw(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
+void blf_font_draw__wrap(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
 
 /**
  * \param outline_alpha: Alpha value between 0 and 1.
  */
-void blf_draw_svg_icon(FontBLF *font,
+void blf_draw_svg_icon(FontBLF &font,
                        uint icon_id,
                        float size,
                        const float color[4] = nullptr,
@@ -130,15 +130,15 @@ void blf_draw_svg_icon(FontBLF *font,
                        bool multicolor = false,
                        FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
-Array<uchar> blf_svg_icon_bitmap(FontBLF *font,
+Array<uchar> blf_svg_icon_bitmap(FontBLF &font,
                                  uint icon_id,
                                  float size,
-                                 int *r_width,
-                                 int *r_height,
+                                 int &r_width,
+                                 int &r_height,
                                  bool multicolor = false,
                                  FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
-Vector<StringRef> blf_font_string_wrap(FontBLF *font,
+Vector<StringRef> blf_font_string_wrap(FontBLF &font,
                                        StringRef str,
                                        int max_pixel_width,
                                        BLFWrapMode mode);
@@ -147,91 +147,91 @@ Vector<StringRef> blf_font_string_wrap(FontBLF *font,
  * Use fixed column width, but an UTF8 character may occupy multiple columns.
  */
 int blf_font_draw_mono(
-    FontBLF *font, const char *str, size_t str_len, int char_width, int tab_columns);
-void blf_font_draw_buffer(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
-void blf_font_draw_buffer__wrap(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
+    FontBLF &font, const char *str, size_t str_len, int char_width, int tab_columns);
+void blf_font_draw_buffer(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
+void blf_font_draw_buffer__wrap(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
 size_t blf_font_width_to_strlen(
-    FontBLF *font, const char *str, size_t str_len, int width, int *r_width);
+    FontBLF &font, const char *str, size_t str_len, int width, int *r_width);
 size_t blf_font_width_to_rstrlen(
-    FontBLF *font, const char *str, size_t str_len, int width, int *r_width);
+    FontBLF &font, const char *str, size_t str_len, int width, int *r_width);
 void blf_font_boundbox(
-    FontBLF *font, const char *str, size_t str_len, rcti *r_box, ResultBLF *r_info);
+    FontBLF &font, const char *str, size_t str_len, rcti &r_box, ResultBLF *r_info);
 void blf_font_boundbox__wrap(
-    FontBLF *font, const char *str, size_t str_len, rcti *r_box, ResultBLF *r_info);
-void blf_font_width_and_height(FontBLF *font,
+    FontBLF &font, const char *str, size_t str_len, rcti &r_box, ResultBLF *r_info);
+void blf_font_width_and_height(FontBLF &font,
                                const char *str,
                                size_t str_len,
-                               float *r_width,
-                               float *r_height,
+                               float &r_width,
+                               float &r_height,
                                ResultBLF *r_info);
-float blf_font_width(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
-float blf_font_height(FontBLF *font, const char *str, size_t str_len, ResultBLF *r_info);
-float blf_font_fixed_width(FontBLF *font);
-int blf_font_glyph_advance(FontBLF *font, const char *str);
-int blf_font_height_max(FontBLF *font);
-int blf_font_width_max(FontBLF *font);
-int blf_font_descender(FontBLF *font);
-int blf_font_ascender(FontBLF *font);
-bool blf_font_bounds_max(FontBLF *font, rctf *r_bounds);
+float blf_font_width(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
+float blf_font_height(FontBLF &font, const char *str, size_t str_len, ResultBLF *r_info);
+float blf_font_fixed_width(FontBLF &font);
+int blf_font_glyph_advance(FontBLF &font, const char *str);
+int blf_font_height_max(FontBLF &font);
+int blf_font_width_max(FontBLF &font);
+int blf_font_descender(FontBLF &font);
+int blf_font_ascender(FontBLF &font);
+bool blf_font_bounds_max(FontBLF &font, rctf &r_bounds);
 
-[[nodiscard]] char *blf_display_name(FontBLF *font) ATTR_MALLOC;
+[[nodiscard]] char *blf_display_name(FontBLF &font) ATTR_MALLOC;
 
 void blf_font_boundbox_foreach_glyph(
-    FontBLF *font,
+    FontBLF &font,
     const char *str,
     size_t str_len,
-    bool (*user_fn)(const char *str, size_t str_step_ofs, const rcti *bounds, void *user_data),
+    bool (*user_fn)(const char *str, size_t str_step_ofs, const rcti &bounds, void *user_data),
     void *user_data);
 
 void blf_font_info_foreach_glyph(
-    FontBLF *font,
+    FontBLF &font,
     const char *str,
     size_t str_len,
     FunctionRef<void(int index, size_t byte_offset, int byte_len, int advance_x)> callback);
 
-size_t blf_str_offset_from_cursor_position(FontBLF *font,
+size_t blf_str_offset_from_cursor_position(FontBLF &font,
                                            const char *str,
                                            size_t str_len,
                                            int location_x);
 
-void blf_str_offset_to_glyph_bounds(FontBLF *font,
+void blf_str_offset_to_glyph_bounds(FontBLF &font,
                                     const char *str,
                                     size_t str_offset,
-                                    rcti *r_glyph_bounds);
+                                    rcti &r_glyph_bounds);
 
 Vector<Bounds<int>> blf_str_selection_boxes(
-    FontBLF *font, const char *str, size_t str_len, size_t sel_start, size_t sel_length);
+    FontBLF &font, const char *str, size_t str_len, size_t sel_start, size_t sel_length);
 
 int blf_str_offset_to_cursor(
-    FontBLF *font, const char *str, size_t str_len, size_t str_offset, int cursor_width);
+    FontBLF &font, const char *str, size_t str_len, size_t str_offset, int cursor_width);
 
-void blf_font_free(FontBLF *font);
+void blf_font_free(FontBLF &font);
 
-GlyphCacheBLF *blf_glyph_cache_acquire(FontBLF *font);
-void blf_glyph_cache_release(FontBLF *font);
-void blf_glyph_cache_clear(FontBLF *font);
+GlyphCacheBLF *blf_glyph_cache_acquire(FontBLF &font);
+void blf_glyph_cache_release(FontBLF &font);
+void blf_glyph_cache_clear(FontBLF &font);
 
 /**
  * Create (or load from cache) a fully-rendered bitmap glyph.
  */
-GlyphBLF *blf_glyph_ensure(FontBLF *font, GlyphCacheBLF *gc, uint charcode, uint8_t subpixel = 0);
+GlyphBLF *blf_glyph_ensure(FontBLF &font, GlyphCacheBLF *gc, uint charcode, uint8_t subpixel = 0);
 
 #ifdef BLF_SUBPIXEL_AA
-GlyphBLF *blf_glyph_ensure_subpixel(FontBLF *font, GlyphCacheBLF *gc, GlyphBLF *g, int32_t pen_x);
+GlyphBLF *blf_glyph_ensure_subpixel(FontBLF &font, GlyphCacheBLF *gc, GlyphBLF *g, int32_t pen_x);
 #endif
 
-GlyphBLF *blf_glyph_ensure_icon(GlyphCacheBLF *gc,
+GlyphBLF *blf_glyph_ensure_icon(GlyphCacheBLF &gc,
                                 uint icon_id,
                                 bool color = false,
                                 FunctionRef<void(std::string &)> edit_source_cb = nullptr);
 
 /* blf_glyph.cc */
-void blf_glyph_draw(FontBLF *font, GlyphCacheBLF *gc, GlyphBLF *g, int x, int y);
+void blf_glyph_draw(FontBLF &font, GlyphCacheBLF *gc, GlyphBLF &g, int x, int y);
 
 #ifdef FT_FREETYPE_H
 FT_UInt blf_glyph_index_from_charcode(FontBLF **font, const uint charcode);
-FT_GlyphSlot blf_glyph_render_outline(FontBLF *settings_font,
-                                      FontBLF *glyph_font,
+FT_GlyphSlot blf_glyph_render_outline(const FontBLF &settings_font,
+                                      FontBLF &glyph_font,
                                       FT_UInt glyph_index,
                                       uint charcode,
                                       int fixed_width);
@@ -243,13 +243,13 @@ FT_GlyphSlot blf_glyph_render_outline(FontBLF *settings_font,
  * Convert a character's outlines into curves.
  * \return success if the character was found and converted.
  */
-bool blf_character_to_curves(FontBLF *font,
+bool blf_character_to_curves(FontBLF &font,
                              unsigned int unicode,
                              ListBaseT<Nurb> *nurbsbase,
                              const float scale,
                              bool use_fallback,
-                             float *r_advance,
-                             rctf *r_bounds);
+                             float &r_advance,
+                             rctf &r_bounds);
 
 }  // namespace blender
 

@@ -225,15 +225,15 @@ static void node_geo_exec(GeoNodeExecParams params)
     params.error_message_add(NodeWarningType::Error, TIP_("Node only works for curves objects"));
     return;
   }
-  const Curves *self_curves_eval = id_cast<const Curves *>(self_ob_eval->data);
-  if (self_curves_eval->surface_uv_map == nullptr || self_curves_eval->surface_uv_map[0] == '\0') {
+  const Curves &self_curves_eval = *id_cast<const Curves *>(self_ob_eval->data);
+  if (self_curves_eval.surface_uv_map == nullptr || self_curves_eval.surface_uv_map[0] == '\0') {
     pass_through_input();
     params.error_message_add(NodeWarningType::Error, TIP_("Surface UV map not defined"));
     return;
   }
   /* Take surface information from self-object. */
-  Object *surface_ob_eval = self_curves_eval->surface;
-  const StringRefNull uv_map_name = self_curves_eval->surface_uv_map;
+  Object *surface_ob_eval = self_curves_eval.surface;
+  const StringRefNull uv_map_name = self_curves_eval.surface_uv_map;
   const StringRefNull rest_position_name = "rest_position";
 
   if (!curves_geometry.has_curves()) {
@@ -245,24 +245,25 @@ static void node_geo_exec(GeoNodeExecParams params)
     params.error_message_add(NodeWarningType::Error, TIP_("Curves not attached to a surface"));
     return;
   }
-  Object *surface_ob_orig = DEG_get_original(surface_ob_eval);
-  Mesh &surface_object_data = *id_cast<Mesh *>(surface_ob_orig->data);
+  Object &surface_ob_orig = *DEG_get_original(surface_ob_eval);
+  Mesh &surface_object_data = *id_cast<Mesh *>(surface_ob_orig.data);
 
-  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(&surface_object_data)) {
-    surface_mesh_orig = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, &surface_object_data);
+  if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(surface_object_data)) {
+    surface_mesh_orig = &BKE_mesh_from_bmesh_for_eval_nomain(*bm, nullptr, surface_object_data);
     free_suface_mesh_orig = true;
   }
   else {
     surface_mesh_orig = &surface_object_data;
   }
-  Mesh *surface_mesh_eval = BKE_modifier_get_evaluated_mesh_from_evaluated_object(surface_ob_eval);
+  Mesh *surface_mesh_eval = BKE_modifier_get_evaluated_mesh_from_evaluated_object(
+      *surface_ob_eval);
   if (surface_mesh_eval == nullptr) {
     pass_through_input();
     params.error_message_add(NodeWarningType::Error, TIP_("Surface has no mesh"));
     return;
   }
 
-  BKE_mesh_wrapper_ensure_mdata(surface_mesh_eval);
+  BKE_mesh_wrapper_ensure_mdata(*surface_mesh_eval);
 
   const AttributeAccessor mesh_attributes_eval = surface_mesh_eval->attributes();
   const AttributeAccessor mesh_attributes_orig = surface_mesh_orig->attributes();
@@ -407,7 +408,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeDeformCurvesOnSurface"_ustr, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
+      ntype, "GeometryNodeDeformCurvesOnSurface"_ustr, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
   ntype.ui_name = "Deform Curves on Surface";
   ntype.ui_description =
       "Translate and rotate curves based on changes between the object's original and evaluated "

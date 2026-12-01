@@ -84,7 +84,7 @@ static void do_version_merge_layers_options_to_inputs(bNodeTree &ntree, bNode &n
     return;
   }
 
-  auto &storage = *reinterpret_cast<NodeGeometryMergeLayers *>(node.storage);
+  const auto &storage = *reinterpret_cast<NodeGeometryMergeLayers *>(node.storage);
 
   if (blender::bke::node_find_socket(node, SOCK_IN, "Mode"_ustr)) {
     return;
@@ -105,7 +105,7 @@ static float version_503_camera_view_viewfac(const int sensor_fit,
              frame_size.y;
 }
 
-static void version_503_camera_view_fit(RegionView3D *rv3d,
+static void version_503_camera_view_fit(RegionView3D &rv3d,
                                         const int sensor_fit,
                                         const int winx,
                                         const int winy,
@@ -113,8 +113,8 @@ static void version_503_camera_view_fit(RegionView3D *rv3d,
 {
   /* The camera frame is now automatically fitted to the viewport, taking into count
    * the render aspect ratio. Here we version existing camera views to match. */
-  if ((rv3d->persp != RV3D_CAMOB) && (rv3d->camzoom == 0.0f) && (rv3d->camdx == 0.0f) &&
-      (rv3d->camdy == 0.0f))
+  if ((rv3d.persp != RV3D_CAMOB) && (rv3d.camzoom == 0.0f) && (rv3d.camdx == 0.0f) &&
+      (rv3d.camdy == 0.0f))
   {
     return;
   }
@@ -124,24 +124,24 @@ static void version_503_camera_view_fit(RegionView3D *rv3d,
   const float viewfac_new = version_503_camera_view_viewfac(sensor_fit, winx, winy, render_aspect);
 
   /* Adjust zoom factor. */
-  const float zoomfac_old = BKE_screen_view3d_zoom_to_fac(rv3d->camzoom);
-  rv3d->camzoom = math::clamp(
+  const float zoomfac_old = BKE_screen_view3d_zoom_to_fac(rv3d.camzoom);
+  rv3d.camzoom = math::clamp(
       BKE_screen_view3d_zoom_from_fac(zoomfac_old * viewfac_old / viewfac_new),
       float(RV3D_CAMZOOM_MIN),
       float(RV3D_CAMZOOM_MAX));
 
   /* Adjust panning. */
-  const float zoomfac_new = BKE_screen_view3d_zoom_to_fac(rv3d->camzoom);
-  rv3d->camdx = math::clamp(rv3d->camdx * zoomfac_old / zoomfac_new, -1.0f, 1.0f);
-  rv3d->camdy = math::clamp(rv3d->camdy * zoomfac_old / zoomfac_new, -1.0f, 1.0f);
+  const float zoomfac_new = BKE_screen_view3d_zoom_to_fac(rv3d.camzoom);
+  rv3d.camdx = math::clamp(rv3d.camdx * zoomfac_old / zoomfac_new, -1.0f, 1.0f);
+  rv3d.camdy = math::clamp(rv3d.camdy * zoomfac_old / zoomfac_new, -1.0f, 1.0f);
 }
 
-static void do_versioning_camera_view_zoom(Main *bmain)
+static void do_versioning_camera_view_zoom(Main &bmain)
 {
-  for (bScreen &screen : bmain->screens) {
-    Scene *scene = bmain->scenes.first_as<Scene>();
-    for (wmWindowManager &wm : bmain->wm) {
-      for (wmWindow &win : wm.windows) {
+  for (bScreen &screen : bmain.screens) {
+    const Scene *scene = bmain.scenes.first_as<Scene>();
+    for (const wmWindowManager &wm : bmain.wm) {
+      for (const wmWindow &win : wm.windows) {
         if (win.winid == screen.winid) {
           scene = win.scene;
         }
@@ -158,17 +158,17 @@ static void do_versioning_camera_view_zoom(Main *bmain)
         if (space.spacetype != SPACE_VIEW3D) {
           continue;
         }
-        View3D *v3d = reinterpret_cast<View3D *>(&space);
+        const View3D &v3d = reinterpret_cast<View3D &>(space);
 
-        const Object *camera = (v3d->camera != nullptr) ? v3d->camera : scene->camera;
+        const Object *camera = (v3d.camera != nullptr) ? v3d.camera : scene->camera;
         const int sensor_fit = (camera != nullptr && camera->type == OB_CAMERA &&
                                 camera->data != nullptr) ?
                                    id_cast<const Camera *>(camera->data)->sensor_fit :
                                    CAMERA_SENSOR_FIT_AUTO;
 
-        ListBaseT<ARegion> *regions = (area.spacedata.first() == &space) ? &area.regionbase :
-                                                                           &space.regionbase;
-        for (ARegion &region : *regions) {
+        ListBaseT<ARegion> &regions = *((area.spacedata.first() == &space) ? &area.regionbase :
+                                                                             &space.regionbase);
+        for (ARegion &region : regions) {
           if (region.regiontype != RGN_TYPE_WINDOW) {
             continue;
           }
@@ -180,10 +180,10 @@ static void do_versioning_camera_view_zoom(Main *bmain)
             continue;
           }
 
-          version_503_camera_view_fit(rv3d, sensor_fit, region.winx, region.winy, render_aspect);
+          version_503_camera_view_fit(*rv3d, sensor_fit, region.winx, region.winy, render_aspect);
           if (rv3d->localvd != nullptr) {
             version_503_camera_view_fit(
-                rv3d->localvd, sensor_fit, region.winx, region.winy, render_aspect);
+                *rv3d->localvd, sensor_fit, region.winx, region.winy, render_aspect);
           }
         }
       }
@@ -206,12 +206,12 @@ static void clear_deprecated_brush_flags(Brush &brush)
  * Modifier inputs created for Layer Selection sockets used to get the Value type, even though the
  * modifier only displayed the layer name.
  */
-static void version_layer_selection_modifier_inputs(NodesModifierData &nmd)
+static void version_layer_selection_modifier_inputs(const NodesModifierData &nmd)
 {
   if (!nmd.node_group || !nmd.modifier.system_properties) {
     return;
   }
-  IDProperty *inputs = IDP_GetPropertyTypeFromGroup(
+  const IDProperty *inputs = IDP_GetPropertyTypeFromGroup(
       nmd.modifier.system_properties, "inputs", IDP_GROUP);
   if (!inputs) {
     return;
@@ -224,7 +224,7 @@ static void version_layer_selection_modifier_inputs(NodesModifierData &nmd)
     {
       continue;
     }
-    IDProperty *group = IDP_GetPropertyTypeFromGroup(inputs, input->identifier, IDP_GROUP);
+    const IDProperty *group = IDP_GetPropertyTypeFromGroup(inputs, input->identifier, IDP_GROUP);
     if (!group) {
       continue;
     }
@@ -235,7 +235,7 @@ static void version_layer_selection_modifier_inputs(NodesModifierData &nmd)
   }
 }
 
-void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
+void do_versions_after_linking_503(const FileData * /*fd*/, Main *bmain)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 15)) {
     for (Scene &scene : bmain->scenes) {
@@ -258,19 +258,20 @@ void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 16)) {
     /* Shift animation data to accommodate the new dispersion inputs. */
-    version_node_socket_index_animdata(bmain, NTREE_SHADER, "ShaderNodeBsdfPrincipled", 20, 2, 33);
+    version_node_socket_index_animdata(
+        *bmain, NTREE_SHADER, "ShaderNodeBsdfPrincipled", 20, 2, 33);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 19)) {
     /* Runs here instead of `blo_do_versions_503`, since screen datablocks are not fully linked
      * (e.g. `#View3D.camera`) until after linking. */
-    do_versioning_camera_view_zoom(bmain);
+    do_versioning_camera_view_zoom(*bmain);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 20)) {
     /* Shift animation data to accommodate the new anisotropic inputs. */
-    version_node_socket_index_animdata(bmain, NTREE_SHADER, "ShaderNodeBsdfGlass", 5, 3, 7);
-    version_node_socket_index_animdata(bmain, NTREE_SHADER, "ShaderNodeBsdfGlass", 2, 2, 4);
+    version_node_socket_index_animdata(*bmain, NTREE_SHADER, "ShaderNodeBsdfGlass", 5, 3, 7);
+    version_node_socket_index_animdata(*bmain, NTREE_SHADER, "ShaderNodeBsdfGlass", 2, 2, 4);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 23)) {
@@ -279,8 +280,8 @@ void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            if (space_outliner->flag & SO_FLAG_UNUSED_4) {
+            const SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            if (space_outliner.flag & SO_FLAG_UNUSED_4) {
               has_skip_alphabet_sort_method = true;
             }
           }
@@ -316,14 +317,14 @@ void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            if (has_skip_alphabet_sort_method && !(space_outliner->flag & SO_FLAG_UNUSED_4)) {
-              space_outliner->sort_method = SO_SORT_ALPHA;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            if (has_skip_alphabet_sort_method && !(space_outliner.flag & SO_FLAG_UNUSED_4)) {
+              space_outliner.sort_method = SO_SORT_ALPHA;
             }
             else {
-              space_outliner->sort_method = SO_SORT_CUSTOM;
+              space_outliner.sort_method = SO_SORT_CUSTOM;
             }
-            space_outliner->flag &= ~SO_FLAG_UNUSED_4;
+            space_outliner.flag &= ~SO_FLAG_UNUSED_4;
           }
         }
       }
@@ -348,7 +349,7 @@ void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
    */
 }
 
-void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
+void blo_do_versions_503(const FileData * /*fd*/, const Library * /*lib*/, Main *bmain)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 1)) {
     for (Scene &scene : bmain->scenes) {
@@ -363,7 +364,7 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
                   BKE_paint_brush_type_default_reference(bke::paint::AssetCategory::MeshWeight,
                                                          WPAINT_BRUSH_TYPE_DRAW))
           {
-            BKE_paint_brush_set(bmain, &wpaint->paint, *paint_brush_asset_reference);
+            BKE_paint_brush_set(*bmain, &wpaint->paint, *paint_brush_asset_reference);
           }
         }
       }
@@ -376,7 +377,7 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
    * though position field were not supported in the compositor, so it would assert. To fix this,
    * we reset any position field default input to the default value. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 3)) {
-    FOREACH_NODETREE_BEGIN (bmain, node_tree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, node_tree, id) {
       if (node_tree->type == NTREE_COMPOSIT) {
         node_tree->ensure_interface_cache();
         for (bNodeTreeInterfaceSocket *input : node_tree->interface_inputs()) {
@@ -394,8 +395,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_ACTION) {
-            SpaceAction *saction = reinterpret_cast<SpaceAction *>(&sl);
-            saction->cache_display |= TIME_CACHE_COMPOSITOR;
+            SpaceAction &saction = reinterpret_cast<SpaceAction &>(sl);
+            saction.cache_display |= TIME_CACHE_COMPOSITOR;
           }
         }
       }
@@ -407,7 +408,7 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       if (brush.ob_mode & (OB_MODE_WEIGHT_PAINT | OB_MODE_VERTEX_PAINT)) {
         if (brush.mesh_automasking_settings == nullptr) {
           brush.mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(__func__);
-          brush.mesh_automasking_settings->cavity_curve = BKE_sculpt_default_cavity_curve();
+          brush.mesh_automasking_settings->cavity_curve = &BKE_sculpt_default_cavity_curve();
         }
       }
     }
@@ -419,8 +420,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
       if (paint->mesh_automasking_settings == nullptr) {
         paint->mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>("blo_do_versions_520");
-        paint->mesh_automasking_settings->cavity_curve = BKE_sculpt_default_cavity_curve();
-        paint->mesh_automasking_settings->cavity_curve_op = BKE_sculpt_default_cavity_curve();
+        paint->mesh_automasking_settings->cavity_curve = &BKE_sculpt_default_cavity_curve();
+        paint->mesh_automasking_settings->cavity_curve_op = &BKE_sculpt_default_cavity_curve();
       }
     };
 
@@ -440,7 +441,7 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 8)) {
-    FOREACH_NODETREE_BEGIN (bmain, node_tree, id_owner) {
+    FOREACH_NODETREE_BEGIN (*bmain, node_tree, id_owner) {
       for (bNode &node : node_tree->nodes) {
         if (STREQ(node.idname, "GeometryNodeSetGreasePencilColor")) {
           do_version_set_grease_pencil_colors_options_to_inputs(*node_tree, node);
@@ -460,14 +461,14 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     for (Brush &brush : bmain->brushes) {
       if (brush.curve_hardness == nullptr) {
         brush.curve_hardness = brush.paint_flags & BRUSH_PAINT_UNUSED_2 ?
-                                   BKE_paint_default_curve_inverted() :
-                                   BKE_paint_default_curve();
+                                   &BKE_paint_default_curve_inverted() :
+                                   &BKE_paint_default_curve();
       }
       if (brush.curve_auto_smooth == nullptr) {
-        brush.curve_auto_smooth = BKE_paint_default_curve_inverted();
+        brush.curve_auto_smooth = &BKE_paint_default_curve_inverted();
       }
       if (brush.curve_spacing == nullptr) {
-        brush.curve_spacing = BKE_paint_default_curve();
+        brush.curve_spacing = &BKE_paint_default_curve();
       }
     }
   }
@@ -550,10 +551,10 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       /* Also check the attributes_active_index in the individual drawings */
       for (GreasePencilDrawingBase *drawing_base : grease_pencil.drawings()) {
         if (drawing_base->type == GP_DRAWING) {
-          GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
+          GreasePencilDrawing &drawing = *reinterpret_cast<GreasePencilDrawing *>(drawing_base);
           validate_active_index_fn(
-              AttributeOwner(AttributeOwnerType::GreasePencilDrawing, drawing),
-              drawing->geometry.attributes_active_index);
+              AttributeOwner(AttributeOwnerType::GreasePencilDrawing, &drawing),
+              drawing.geometry.attributes_active_index);
         }
       }
     }
@@ -568,8 +569,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            space_outliner->flag |= SO_EXPAND_ON_FOCUS;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            space_outliner.flag |= SO_EXPAND_ON_FOCUS;
           }
         }
       }
@@ -598,9 +599,9 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 17)) {
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       if (Editing *ed = seq::editing_get(&scene)) {
-        seq::foreach_strip(&ed->seqbase, [&](Strip *strip) {
+        seq::foreach_strip(ed->seqbase, [&](Strip *strip) {
           switch (strip->type) {
             case STRIP_TYPE_IMAGE:
               /* Every image in the sequence has its own #StripElem. Content trimming
@@ -628,8 +629,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_SEQ) {
-            SpaceSeq *space_sequencer = reinterpret_cast<SpaceSeq *>(&space);
-            SequencerTimelineOverlay &timeline_overlay = space_sequencer->timeline_overlay;
+            SpaceSeq &space_sequencer = reinterpret_cast<SpaceSeq &>(space);
+            SequencerTimelineOverlay &timeline_overlay = space_sequencer.timeline_overlay;
             const bool show_thumbnails =
                 (timeline_overlay.flag & SEQ_TIMELINE_MIDDLE_THUMBNAILS) ||
                 (timeline_overlay.flag & SEQ_TIMELINE_STRIP_END_THUMBNAILS) ||
@@ -662,8 +663,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &space : area.spacedata) {
           if (space.spacetype == SPACE_OUTLINER) {
-            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space);
-            space_outliner->flag &= ~SO_EXPAND_ON_FOCUS;
+            SpaceOutliner &space_outliner = reinterpret_cast<SpaceOutliner &>(space);
+            space_outliner.flag &= ~SO_EXPAND_ON_FOCUS;
           }
         }
       }
@@ -680,7 +681,7 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
         continue;
       }
 
-      materials.gp_style->gradient = BKE_colorband_add(true);
+      materials.gp_style->gradient = &BKE_colorband_add(true);
 
       if (materials.gp_style->flag & GP_MATERIAL_FLIP_FILL) {
         copy_v4_v4(&materials.gp_style->gradient->data[0].r, materials.gp_style->mix_rgba);
@@ -698,9 +699,9 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 503, 26)) {
     for (Scene &scene : bmain->scenes) {
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->ripple_flag = SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS |
-                                             SEQ_RIPPLE_CLEAR_RANGES;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.ripple_flag = SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS |
+                                            SEQ_RIPPLE_CLEAR_RANGES;
     }
   }
 
@@ -712,8 +713,8 @@ void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
           if (space.spacetype != SPACE_NODE) {
             continue;
           }
-          ListBaseT<ARegion> *regionbase = (&space == area.spacedata.first_) ? &area.regionbase :
-                                                                               &space.regionbase;
+          ListBaseT<ARegion> &regionbase = *(
+              (&space == area.spacedata.first_) ? &area.regionbase : &space.regionbase);
           if (ARegion *new_sidebar = do_versions_add_region_if_not_found(
                   regionbase, RGN_TYPE_UI, "node editor sidebar", RGN_TYPE_HEADER))
           {

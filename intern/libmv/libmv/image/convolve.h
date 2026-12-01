@@ -46,7 +46,7 @@ inline double GaussianInversePositive(double y, double sigma) {
   return sqrt(-2 * sigma * sigma * log(y * sigma * sqrt(2 * M_PI)));
 }
 
-void ComputeGaussianKernel(double sigma, Vec* kernel, Vec* derivative);
+void ComputeGaussianKernel(double sigma, Vec& kernel, Vec& derivative);
 void ConvolveHorizontal(const FloatImage& in,
                         const Vec& kernel,
                         FloatImage* out_pointer,
@@ -74,17 +74,17 @@ void BlurredImageAndDerivatives(const FloatImage& in,
 // three channels of blurred_and_gradxy.
 void BlurredImageAndDerivativesChannels(const FloatImage& in,
                                         double sigma,
-                                        FloatImage* blurred_and_gradxy);
+                                        FloatImage& blurred_and_gradxy);
 
 void BoxFilterHorizontal(const FloatImage& in,
                          int window_size,
-                         FloatImage* out_pointer);
+                         FloatImage& out_pointer);
 
 void BoxFilterVertical(const FloatImage& in,
                        int window_size,
-                       FloatImage* out_pointer);
+                       FloatImage& out_pointer);
 
-void BoxFilter(const FloatImage& in, int box_width, FloatImage* out);
+void BoxFilter(const FloatImage& in, int box_width, FloatImage& out);
 
 /*!
     Convolve \a src into \a dst with the discrete laplacian operator.
@@ -96,7 +96,7 @@ void BoxFilter(const FloatImage& in, int box_width, FloatImage* out);
     \note Make sure the search region is filtered with the same strength as the
    pattern.
 */
-void LaplaceFilter(unsigned char* src,
+void LaplaceFilter(const unsigned char* src,
                    unsigned char* dst,
                    int width,
                    int height,

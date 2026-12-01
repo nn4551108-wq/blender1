@@ -222,13 +222,13 @@ void vk_pipeline_data_build_commands(VKCommandBufferInterface &command_buffer,
                                      VkPipelineBindPoint vk_pipeline_bind_point,
                                      VkShaderStageFlags vk_shader_stage_flags);
 
-void vk_index_buffer_binding_build_links(VKResourceStateTracker &resources,
+void vk_index_buffer_binding_build_links(const VKResourceStateTracker &resources,
                                          VKRenderGraphLinks &links,
                                          const VKIndexBufferBinding &index_buffer_binding);
 void vk_index_buffer_binding_build_commands(VKCommandBufferInterface &command_buffer,
                                             const VKIndexBufferBinding &index_buffer_binding,
                                             VKIndexBufferBinding &r_bound_index_buffer);
-void vk_vertex_buffer_bindings_build_links(VKResourceStateTracker &resources,
+void vk_vertex_buffer_bindings_build_links(const VKResourceStateTracker &resources,
                                            VKRenderGraphLinks &links,
                                            const VKVertexBufferBindings &vertex_buffers);
 void vk_vertex_buffer_bindings_build_commands(VKCommandBufferInterface &command_buffer,

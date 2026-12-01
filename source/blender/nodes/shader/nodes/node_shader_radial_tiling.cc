@@ -73,10 +73,10 @@ static void node_shader_buts_radial_tiling(ui::Layout &layout, bContext * /*C*/,
 
 static void node_shader_init_radial_tiling(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeRadialTiling *storage = MEM_new<NodeRadialTiling>(__func__);
-  storage->normalize = false;
+  NodeRadialTiling &storage = *MEM_new<NodeRadialTiling>(__func__);
+  storage.normalize = false;
 
-  node->storage = storage;
+  node->storage = &storage;
 }
 
 static const char *gpu_shader_get_name()
@@ -84,13 +84,13 @@ static const char *gpu_shader_get_name()
   return "node_radial_tiling";
 }
 
-static int node_shader_gpu_radial_tiling(GPUMaterial *mat,
-                                         bNode *node,
+static int node_shader_gpu_radial_tiling(GPUMaterial &mat,
+                                         bNode &node,
                                          bNodeExecData * /*execdata*/,
                                          GPUNodeStack *in,
                                          GPUNodeStack *out)
 {
-  const NodeRadialTiling &storage = node_storage(*node);
+  const NodeRadialTiling &storage = node_storage(node);
   float normalize_r_gon_parameter = storage.normalize;
   float calculate_r_gon_parameter_field = out[0].hasoutput;
   float calculate_segment_id = out[1].hasoutput;
@@ -100,7 +100,7 @@ static int node_shader_gpu_radial_tiling(GPUMaterial *mat,
   const char *name = gpu_shader_get_name();
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         name,
                         in,
                         out,
@@ -122,7 +122,7 @@ class RoundedPolygonFunction : public mf::MultiFunction {
       : normalize_r_gon_parameter_(normalize_r_gon_parameter)
   {
     signature_ = create_signature();
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   static mf::Signature create_signature()
@@ -226,7 +226,7 @@ void register_node_type_sh_radial_tiling()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeRadialTiling"_ustr);
+  common_node_type_base(ntype, "ShaderNodeRadialTiling"_ustr);
   ntype.ui_name = "Radial Tiling";
   ntype.ui_description = "Transform Coordinate System for Radial Tiling";
   ntype.nclass = NODE_CLASS_OP_VECTOR;

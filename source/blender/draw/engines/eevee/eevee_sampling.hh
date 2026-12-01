@@ -247,7 +247,7 @@ class Sampling {
    * Special RNG for depth of field.
    * Returns \a radius and \a theta angle offset to apply to the web sampling pattern.
    */
-  void dof_disk_sample_get(float *r_radius, float *r_theta) const;
+  void dof_disk_sample_get(float &r_radius, float &r_theta) const;
 
   /**
    * Returns sample count inside the jittered depth of field web pattern.

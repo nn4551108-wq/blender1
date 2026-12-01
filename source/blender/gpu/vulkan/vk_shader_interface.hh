@@ -125,7 +125,7 @@ class VKShaderInterface : public ShaderInterface {
   /**
    * Initialize the descriptor set layout and update resource binding information.
    */
-  void populate_resource_bindings(InitContext &ctx);
+  void populate_resource_bindings(const InitContext &ctx);
 
   void init_descriptor_set_layout_info(const shader::ShaderCreateInfo &info,
                                        int64_t resources_len,
@@ -143,7 +143,7 @@ class VKShaderInterface : public ShaderInterface {
   const VKResourceBinding &resource_binding_info(const ShaderInput *shader_input) const;
 
   void descriptor_set_location_update(
-      const ShaderInput *shader_input,
+      const ShaderInput &shader_input,
       const VKDescriptorSet::Location location,
       const VKBindType bind_type,
       std::optional<const shader::ShaderCreateInfo::Resource> resource,

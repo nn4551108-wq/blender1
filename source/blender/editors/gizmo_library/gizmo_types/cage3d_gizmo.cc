@@ -44,7 +44,7 @@ namespace blender {
 
 #define GIZMO_MARGIN_OFFSET_SCALE 1.5f
 
-static void gizmo_calc_matrix_final_no_offset(const wmGizmo *gz,
+static void gizmo_calc_matrix_final_no_offset(const wmGizmo &gz,
                                               float orig_matrix_final_no_offset[4][4],
                                               bool use_space)
 {
@@ -55,10 +55,10 @@ static void gizmo_calc_matrix_final_no_offset(const wmGizmo *gz,
     params.matrix_basis = mat_identity;
   }
   params.matrix_offset = mat_identity;
-  WM_gizmo_calc_matrix_final_params(gz, &params, orig_matrix_final_no_offset);
+  WM_gizmo_calc_matrix_final_params(gz, params, orig_matrix_final_no_offset);
 }
 
-static void gizmo_calc_rect_view_scale(const wmGizmo *gz, const float dims[3], float scale[3])
+static void gizmo_calc_rect_view_scale(const wmGizmo &gz, const float dims[3], float scale[3])
 {
   UNUSED_VARS(dims);
 
@@ -67,16 +67,16 @@ static void gizmo_calc_rect_view_scale(const wmGizmo *gz, const float dims[3], f
 
   float x_axis[3], y_axis[3], z_axis[3];
   gizmo_calc_matrix_final_no_offset(gz, matrix_final_no_offset, false);
-  mul_v3_mat3_m4v3(x_axis, matrix_final_no_offset, gz->matrix_offset[0]);
-  mul_v3_mat3_m4v3(y_axis, matrix_final_no_offset, gz->matrix_offset[1]);
-  mul_v3_mat3_m4v3(z_axis, matrix_final_no_offset, gz->matrix_offset[2]);
+  mul_v3_mat3_m4v3(x_axis, matrix_final_no_offset, gz.matrix_offset[0]);
+  mul_v3_mat3_m4v3(y_axis, matrix_final_no_offset, gz.matrix_offset[1]);
+  mul_v3_mat3_m4v3(z_axis, matrix_final_no_offset, gz.matrix_offset[2]);
 
   scale[0] = 1.0f / len_v3(x_axis);
   scale[1] = 1.0f / len_v3(y_axis);
   scale[2] = 1.0f / len_v3(z_axis);
 }
 
-static void gizmo_calc_rect_view_margin(const wmGizmo *gz, const float dims[3], float margin[3])
+static void gizmo_calc_rect_view_margin(const wmGizmo &gz, const float dims[3], float margin[3])
 {
   const float handle_size = 9.0f;
   /* XXX, the scale isn't taking offset into account, we need to calculate scale per handle! */
@@ -170,7 +170,7 @@ static void cage3d_draw_box_interaction(const RegionView3D *rv3d,
     float co_test[3];
     mul_v3_m4v3(co_test, matrix_final, co);
     float rad_scale[3];
-    mul_v3_v3fl(rad_scale, rad, ED_view3d_pixel_size(rv3d, co_test));
+    mul_v3_v3fl(rad_scale, rad, ED_view3d_pixel_size(*rv3d, co_test));
 
     {
       uint pos = GPU_vertformat_attr_add(
@@ -266,7 +266,7 @@ static void cage3d_draw_circle_handles(const RegionView3D *rv3d,
         float co_test[3];
         mul_v3_m4v3(co_test, matrix_final, co);
         float rad_scale[3];
-        mul_v3_v3fl(rad_scale, rad, ED_view3d_pixel_size(rv3d, co_test) * handle_scale);
+        mul_v3_v3fl(rad_scale, rad, ED_view3d_pixel_size(*rv3d, co_test) * handle_scale);
         imm_draw_point_aspect_3d(pos, co, rad_scale, solid);
       }
     }
@@ -277,17 +277,20 @@ static void cage3d_draw_circle_handles(const RegionView3D *rv3d,
 
 /** \} */
 
-static void gizmo_cage3d_draw_intern(
-    RegionView3D *rv3d, wmGizmo *gz, const bool select, const bool highlight, const int select_id)
+static void gizmo_cage3d_draw_intern(const RegionView3D *rv3d,
+                                     wmGizmo &gz,
+                                     const bool select,
+                                     const bool highlight,
+                                     const int select_id)
 {
   // const bool use_clamp = (gz->parent_gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) == 0;
   float dims[3];
-  RNA_float_get_array(gz->ptr, "dimensions", dims);
+  RNA_float_get_array(gz.ptr, "dimensions", dims);
   float matrix_final[4][4];
 
-  const int transform_flag = RNA_enum_get(gz->ptr, "transform");
-  const int draw_style = RNA_enum_get(gz->ptr, "draw_style");
-  const int draw_options = RNA_enum_get(gz->ptr, "draw_options");
+  const int transform_flag = RNA_enum_get(gz.ptr, "transform");
+  const int draw_style = RNA_enum_get(gz.ptr, "draw_style");
+  const int draw_options = RNA_enum_get(gz.ptr, "draw_options");
 
   const float size_real[3] = {dims[0] / 2.0f, dims[1] / 2.0f, dims[2] / 2.0f};
 
@@ -334,13 +337,13 @@ static void gizmo_cage3d_draw_intern(
           continue;
         }
         GPU_select_load_id(select_id | i);
-        cage3d_draw_box_interaction(rv3d, matrix_final, gz->color, i, size, margin);
+        cage3d_draw_box_interaction(rv3d, matrix_final, gz.color, i, size, margin);
       }
     }
     if (transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_TRANSLATE) {
       const int transform_part = ED_GIZMO_CAGE3D_PART_TRANSLATE;
       GPU_select_load_id(select_id | transform_part);
-      cage3d_draw_box_interaction(rv3d, matrix_final, gz->color, transform_part, size, margin);
+      cage3d_draw_box_interaction(rv3d, matrix_final, gz.color, transform_part, size, margin);
     }
   }
   else {
@@ -353,16 +356,16 @@ static void gizmo_cage3d_draw_intern(
 #endif
     if (draw_style == ED_GIZMO_CAGE3D_STYLE_BOX) {
       float color[4], black[3] = {0, 0, 0};
-      gizmo_color_get(gz, highlight, color);
+      gizmo_color_get(&gz, highlight, color);
 
       /* corner gizmos */
-      cage3d_draw_box_corners(size_real, margin, black, gz->line_width + 3.0f);
+      cage3d_draw_box_corners(size_real, margin, black, gz.line_width + 3.0f);
 
       /* corner gizmos */
-      cage3d_draw_box_corners(size_real, margin, color, gz->line_width);
+      cage3d_draw_box_corners(size_real, margin, color, gz.line_width);
 
       bool show = false;
-      if (gz->highlight_part == ED_GIZMO_CAGE3D_PART_TRANSLATE) {
+      if (gz.highlight_part == ED_GIZMO_CAGE3D_PART_TRANSLATE) {
         /* Only show if we're drawing the center handle
          * otherwise the entire rectangle is the hot-spot. */
         if (draw_options & ED_GIZMO_CAGE_DRAW_FLAG_XFORM_CENTER_HANDLE) {
@@ -375,19 +378,19 @@ static void gizmo_cage3d_draw_intern(
 
       if (show) {
         cage3d_draw_box_interaction(
-            rv3d, matrix_final, gz->color, gz->highlight_part, size_real, margin);
+            rv3d, matrix_final, gz.color, gz.highlight_part, size_real, margin);
       }
     }
     else if (draw_style == ED_GIZMO_CAGE3D_STYLE_CIRCLE) {
       float color[4], black[3] = {0, 0, 0};
-      gizmo_color_get(gz, highlight, color);
+      gizmo_color_get(&gz, highlight, color);
 
       GPU_blend(GPU_BLEND_ALPHA);
 
       cage3d_draw_circle_wire(
-          size_real, margin, black, transform_flag, draw_options, gz->line_width + 3.0f);
+          size_real, margin, black, transform_flag, draw_options, gz.line_width + 3.0f);
       cage3d_draw_circle_wire(
-          size_real, margin, color, transform_flag, draw_options, gz->line_width);
+          size_real, margin, color, transform_flag, draw_options, gz.line_width);
 
       /* Corner gizmos (draw the outer & inner so there is a visible outline). */
       GPU_polygon_smooth(true);
@@ -408,24 +411,24 @@ static void gizmo_cage3d_draw_intern(
 /**
  * For when we want to draw 3d cage in 3d views.
  */
-static void gizmo_cage3d_draw_select(const bContext *C, wmGizmo *gz, int select_id)
+static void gizmo_cage3d_draw_select(const bContext *C, wmGizmo &gz, int select_id)
 {
-  ARegion *region = CTX_wm_region(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  ARegion &region = *CTX_wm_region(*C);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
   gizmo_cage3d_draw_intern(rv3d, gz, true, false, select_id);
 }
 
-static void gizmo_cage3d_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_cage3d_draw(const bContext *C, wmGizmo &gz)
 {
-  ARegion *region = CTX_wm_region(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const bool is_highlight = (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
+  ARegion &region = *CTX_wm_region(*C);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
+  const bool is_highlight = (gz.state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
   gizmo_cage3d_draw_intern(rv3d, gz, false, is_highlight, -1);
 }
 
-static int gizmo_cage3d_get_cursor(wmGizmo *gz)
+static int gizmo_cage3d_get_cursor(wmGizmo &gz)
 {
-  if (gz->parent_gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) {
+  if (gz.parent_gzgroup->type->flag & WM_GIZMOGROUPTYPE_3D) {
     return WM_CURSOR_NSEW_SCROLL;
   }
 
@@ -442,24 +445,24 @@ struct RectTransformInteraction {
 
 }  // namespace
 
-static void gizmo_cage3d_setup(wmGizmo *gz)
+static void gizmo_cage3d_setup(wmGizmo &gz)
 {
-  gz->flag |= /* WM_GIZMO_DRAW_MODAL | */ /* TODO */
+  gz.flag |= /* WM_GIZMO_DRAW_MODAL | */ /* TODO */
       WM_GIZMO_DRAW_NO_SCALE;
 }
 
-static wmOperatorStatus gizmo_cage3d_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
+static wmOperatorStatus gizmo_cage3d_invoke(bContext *C, wmGizmo &gz, const wmEvent *event)
 {
-  RectTransformInteraction *data = MEM_new_zeroed<RectTransformInteraction>("cage_interaction");
+  RectTransformInteraction &data = *MEM_new_zeroed<RectTransformInteraction>("cage_interaction");
 
-  copy_m4_m4(data->orig_matrix_offset, gz->matrix_offset);
-  gizmo_calc_matrix_final_no_offset(gz, data->orig_matrix_final_no_offset, true);
+  copy_m4_m4(data.orig_matrix_offset, gz.matrix_offset);
+  gizmo_calc_matrix_final_no_offset(gz, data.orig_matrix_final_no_offset, true);
 
-  if (gizmo_window_project_3d(C, gz, float2(int2(event->mval)), false, data->orig_mouse) == 0) {
-    zero_v3(data->orig_mouse);
+  if (gizmo_window_project_3d(C, gz, float2(int2(event->mval)), false, data.orig_mouse) == 0) {
+    zero_v3(data.orig_mouse);
   }
 
-  gz->interaction_data = data;
+  gz.interaction_data = &data;
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -480,7 +483,8 @@ static wmOperatorStatus gizmo_cage3d_modal(bContext *C,
    * - The cursor offset are multiplied by 'dims'.
    * - Matrix translation is also multiplied by 'dims'.
    */
-  RectTransformInteraction *data = static_cast<RectTransformInteraction *>(gz->interaction_data);
+  const RectTransformInteraction &data = *static_cast<RectTransformInteraction *>(
+      gz->interaction_data);
   float point_local[3];
 
   float dims[3];
@@ -489,9 +493,9 @@ static wmOperatorStatus gizmo_cage3d_modal(bContext *C,
   {
     float matrix_back[4][4];
     copy_m4_m4(matrix_back, gz->matrix_offset);
-    copy_m4_m4(gz->matrix_offset, data->orig_matrix_offset);
+    copy_m4_m4(gz->matrix_offset, data.orig_matrix_offset);
 
-    bool ok = gizmo_window_project_3d(C, gz, float2(int2(event->mval)), false, point_local);
+    bool ok = gizmo_window_project_3d(C, *gz, float2(int2(event->mval)), false, point_local);
     copy_m4_m4(gz->matrix_offset, matrix_back);
     if (!ok) {
       return OPERATOR_RUNNING_MODAL;
@@ -501,27 +505,27 @@ static wmOperatorStatus gizmo_cage3d_modal(bContext *C,
   const int transform_flag = RNA_enum_get(gz->ptr, "transform");
   wmGizmoProperty *gz_prop;
 
-  gz_prop = WM_gizmo_target_property_find(gz, "matrix");
+  gz_prop = WM_gizmo_target_property_find(*gz, "matrix");
   if (gz_prop->type != nullptr) {
-    WM_gizmo_target_property_float_get_array(gz, gz_prop, &gz->matrix_offset[0][0]);
+    WM_gizmo_target_property_float_get_array(gz, *gz_prop, &gz->matrix_offset[0][0]);
   }
 
   if (gz->highlight_part == ED_GIZMO_CAGE3D_PART_TRANSLATE) {
     /* do this to prevent clamping from changing size */
-    copy_m4_m4(gz->matrix_offset, data->orig_matrix_offset);
-    gz->matrix_offset[3][0] = data->orig_matrix_offset[3][0] +
-                              (point_local[0] - data->orig_mouse[0]);
-    gz->matrix_offset[3][1] = data->orig_matrix_offset[3][1] +
-                              (point_local[1] - data->orig_mouse[1]);
-    gz->matrix_offset[3][2] = data->orig_matrix_offset[3][2] +
-                              (point_local[2] - data->orig_mouse[2]);
+    copy_m4_m4(gz->matrix_offset, data.orig_matrix_offset);
+    gz->matrix_offset[3][0] = data.orig_matrix_offset[3][0] +
+                              (point_local[0] - data.orig_mouse[0]);
+    gz->matrix_offset[3][1] = data.orig_matrix_offset[3][1] +
+                              (point_local[1] - data.orig_mouse[1]);
+    gz->matrix_offset[3][2] = data.orig_matrix_offset[3][2] +
+                              (point_local[2] - data.orig_mouse[2]);
   }
   else if (gz->highlight_part == ED_GIZMO_CAGE3D_PART_ROTATE) {
     /* Add this (if we need it). */
   }
   else {
     /* scale */
-    copy_m4_m4(gz->matrix_offset, data->orig_matrix_offset);
+    copy_m4_m4(gz->matrix_offset, data.orig_matrix_offset);
 
     float pivot[3];
     bool constrain_axis[3] = {false};
@@ -532,11 +536,11 @@ static wmOperatorStatus gizmo_cage3d_modal(bContext *C,
     for (int i = 0; i < 3; i++) {
       if (constrain_axis[i] == false) {
         /* Original cursor position relative to pivot, remapped to [-1, 1] */
-        const float delta_orig = (data->orig_mouse[i] - data->orig_matrix_offset[3][i]) /
-                                     (dims[i] * len_v3(data->orig_matrix_offset[i])) -
+        const float delta_orig = (data.orig_mouse[i] - data.orig_matrix_offset[3][i]) /
+                                     (dims[i] * len_v3(data.orig_matrix_offset[i])) -
                                  pivot[i];
-        const float delta_curr = (point_local[i] - data->orig_matrix_offset[3][i]) /
-                                     (dims[i] * len_v3(data->orig_matrix_offset[i])) -
+        const float delta_curr = (point_local[i] - data.orig_matrix_offset[3][i]) /
+                                     (dims[i] * len_v3(data.orig_matrix_offset[i])) -
                                  pivot[i];
 
         if ((transform_flag & ED_GIZMO_CAGE_XFORM_FLAG_SCALE_SIGNED) == 0) {
@@ -577,24 +581,24 @@ static wmOperatorStatus gizmo_cage3d_modal(bContext *C,
 
     transform_pivot_set_m4(matrix_scale,
                            float3(pivot[0] * dims[0], pivot[1] * dims[1], pivot[2] * dims[2]));
-    mul_m4_m4m4(gz->matrix_offset, data->orig_matrix_offset, matrix_scale);
+    mul_m4_m4m4(gz->matrix_offset, data.orig_matrix_offset, matrix_scale);
   }
 
   if (gz_prop->type != nullptr) {
-    WM_gizmo_target_property_float_set_array(C, gz, gz_prop, &gz->matrix_offset[0][0]);
+    WM_gizmo_target_property_float_set_array(C, gz, *gz_prop, &gz->matrix_offset[0][0]);
   }
 
   /* tag the region for redraw */
-  ED_region_tag_redraw_editor_overlays(CTX_wm_region(C));
+  ED_region_tag_redraw_editor_overlays(CTX_wm_region(*C));
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_cage3d_property_update(wmGizmo *gz, wmGizmoProperty *gz_prop)
+static void gizmo_cage3d_property_update(wmGizmo &gz, wmGizmoProperty &gz_prop)
 {
-  if (STREQ(gz_prop->type->idname, "matrix")) {
-    if (WM_gizmo_target_property_array_length(gz, gz_prop) == 16) {
-      WM_gizmo_target_property_float_get_array(gz, gz_prop, &gz->matrix_offset[0][0]);
+  if (STREQ(gz_prop.type->idname, "matrix")) {
+    if (WM_gizmo_target_property_array_length(&gz, gz_prop) == 16) {
+      WM_gizmo_target_property_float_get_array(&gz, gz_prop, &gz.matrix_offset[0][0]);
     }
     else {
       BLI_assert(0);
@@ -605,9 +609,10 @@ static void gizmo_cage3d_property_update(wmGizmo *gz, wmGizmoProperty *gz_prop)
   }
 }
 
-static void gizmo_cage3d_exit(bContext *C, wmGizmo *gz, const bool cancel)
+static void gizmo_cage3d_exit(bContext *C, wmGizmo &gz, const bool cancel)
 {
-  RectTransformInteraction *data = static_cast<RectTransformInteraction *>(gz->interaction_data);
+  const RectTransformInteraction *data = static_cast<RectTransformInteraction *>(
+      gz.interaction_data);
 
   if (!cancel) {
     return;
@@ -618,32 +623,32 @@ static void gizmo_cage3d_exit(bContext *C, wmGizmo *gz, const bool cancel)
   /* reset properties */
   gz_prop = WM_gizmo_target_property_find(gz, "matrix");
   if (gz_prop->type != nullptr) {
-    WM_gizmo_target_property_float_set_array(C, gz, gz_prop, &data->orig_matrix_offset[0][0]);
+    WM_gizmo_target_property_float_set_array(C, &gz, *gz_prop, &data->orig_matrix_offset[0][0]);
   }
 
-  copy_m4_m4(gz->matrix_offset, data->orig_matrix_offset);
+  copy_m4_m4(gz.matrix_offset, data->orig_matrix_offset);
 }
 
 /* -------------------------------------------------------------------- */
 /** \name Cage Gizmo API
  * \{ */
 
-static void GIZMO_GT_cage_3d(wmGizmoType *gzt)
+static void GIZMO_GT_cage_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_cage_3d";
+  gzt.idname = "GIZMO_GT_cage_3d";
 
   /* API callbacks. */
-  gzt->draw = gizmo_cage3d_draw;
-  gzt->draw_select = gizmo_cage3d_draw_select;
-  gzt->setup = gizmo_cage3d_setup;
-  gzt->invoke = gizmo_cage3d_invoke;
-  gzt->property_update = gizmo_cage3d_property_update;
-  gzt->modal = gizmo_cage3d_modal;
-  gzt->exit = gizmo_cage3d_exit;
-  gzt->cursor_get = gizmo_cage3d_get_cursor;
+  gzt.draw = gizmo_cage3d_draw;
+  gzt.draw_select = gizmo_cage3d_draw_select;
+  gzt.setup = gizmo_cage3d_setup;
+  gzt.invoke = gizmo_cage3d_invoke;
+  gzt.property_update = gizmo_cage3d_property_update;
+  gzt.modal = gizmo_cage3d_modal;
+  gzt.exit = gizmo_cage3d_exit;
+  gzt.cursor_get = gizmo_cage3d_get_cursor;
 
-  gzt->struct_size = sizeof(wmGizmo);
+  gzt.struct_size = sizeof(wmGizmo);
 
   /* rna */
   static const EnumPropertyItem rna_enum_draw_style[] = {
@@ -663,15 +668,11 @@ static void GIZMO_GT_cage_3d(wmGizmoType *gzt)
   };
   static const float unit_v3[3] = {1.0f, 1.0f, 1.0f};
   RNA_def_float_vector(
-      gzt->srna, "dimensions", 3, unit_v3, 0, FLT_MAX, "Dimensions", "", 0.0f, FLT_MAX);
-  RNA_def_enum_flag(gzt->srna, "transform", rna_enum_transform, 0, "Transform Options", "");
-  RNA_def_enum(gzt->srna,
-               "draw_style",
-               rna_enum_draw_style,
-               ED_GIZMO_CAGE3D_STYLE_CIRCLE,
-               "Draw Style",
-               "");
-  RNA_def_enum_flag(gzt->srna,
+      gzt.srna, "dimensions", 3, unit_v3, 0, FLT_MAX, "Dimensions", "", 0.0f, FLT_MAX);
+  RNA_def_enum_flag(gzt.srna, "transform", rna_enum_transform, 0, "Transform Options", "");
+  RNA_def_enum(
+      gzt.srna, "draw_style", rna_enum_draw_style, ED_GIZMO_CAGE3D_STYLE_CIRCLE, "Draw Style", "");
+  RNA_def_enum_flag(gzt.srna,
                     "draw_options",
                     rna_enum_draw_options,
                     ED_GIZMO_CAGE_DRAW_FLAG_XFORM_CENTER_HANDLE,

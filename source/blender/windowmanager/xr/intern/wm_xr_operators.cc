@@ -64,22 +64,22 @@ namespace blender {
 /* `op->poll`. */
 static bool wm_xr_operator_sessionactive(bContext *C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  return WM_xr_session_is_ready(&wm->xr);
+  const wmWindowManager &wm = *CTX_wm_manager(*C);
+  return WM_xr_session_is_ready(wm.xr);
 }
 
-static bool wm_xr_operator_test_event(const wmOperator *op, const wmEvent *event)
+static bool wm_xr_operator_test_event(const wmOperator *op, const wmEvent &event)
 {
-  if (event->type != EVT_XR_ACTION) {
+  if (event.type != EVT_XR_ACTION) {
     return false;
   }
 
-  BLI_assert(event->custom == EVT_DATA_XR);
-  BLI_assert(event->customdata);
+  BLI_assert(event.custom == EVT_DATA_XR);
+  BLI_assert(event.customdata);
 
-  wmXrActionData *actiondata = static_cast<wmXrActionData *>(event->customdata);
-  return (actiondata->ot == op->type &&
-          IDP_EqualsProperties(actiondata->op_properties, op->properties));
+  const wmXrActionData &actiondata = *static_cast<wmXrActionData *>(event.customdata);
+  return (actiondata.ot == op->type &&
+          IDP_EqualsProperties(actiondata.op_properties, op->properties));
 }
 
 /** \} */
@@ -90,31 +90,31 @@ static bool wm_xr_operator_test_event(const wmOperator *op, const wmEvent *event
  * Toggles an XR session, creating an XR context if necessary.
  * \{ */
 
-static void wm_xr_session_update_screen(Main *bmain, const wmXrData *xr_data)
+static void wm_xr_session_update_screen(Main &bmain, const wmXrData &xr_data)
 {
   const bool session_exists = WM_xr_session_exists(xr_data);
 
-  for (bScreen *screen = bmain->screens.first(); screen;
+  for (bScreen *screen = bmain.screens.first(); screen;
        screen = static_cast<bScreen *>(screen->id.next))
   {
     for (ScrArea &area : screen->areabase) {
       for (SpaceLink &slink : area.spacedata) {
         if (slink.spacetype == SPACE_VIEW3D) {
-          View3D *v3d = (View3D *)&slink;
+          View3D &v3d = (View3D &)slink;
 
-          if (v3d->flag & V3D_XR_SESSION_MIRROR) {
-            ED_view3d_xr_mirror_update(&area, v3d, session_exists);
+          if (v3d.flag & V3D_XR_SESSION_MIRROR) {
+            ED_view3d_xr_mirror_update(area, v3d, session_exists);
           }
 
           if (session_exists) {
-            wmWindowManager *wm = bmain->wm.first();
+            wmWindowManager *wm = bmain.wm.first();
             const Scene *scene = WM_windows_scene_get_from_screen(wm, screen);
 
             ED_view3d_xr_shading_update(wm, v3d, scene);
           }
           /* Ensure no 3D View is tagged as session root. */
           else {
-            v3d->runtime.flag &= ~V3D_RUNTIME_XR_SESSION_ROOT;
+            v3d.runtime.flag &= ~V3D_RUNTIME_XR_SESSION_ROOT;
           }
         }
       }
@@ -124,29 +124,29 @@ static void wm_xr_session_update_screen(Main *bmain, const wmXrData *xr_data)
   WM_main_add_notifier(NC_WM | ND_XR_DATA_CHANGED, nullptr);
 }
 
-static void wm_xr_session_update_screen_on_exit_cb(const wmXrData *xr_data)
+static void wm_xr_session_update_screen_on_exit_cb(const wmXrData &xr_data)
 {
   /* Just use G_MAIN here, storing main isn't reliable enough on file read or exit. */
-  wm_xr_session_update_screen(G_MAIN, xr_data);
+  wm_xr_session_update_screen(*G_MAIN, xr_data);
 }
 
 static wmOperatorStatus wm_xr_session_toggle_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  View3D *v3d = CTX_wm_view3d(*C);
 
   /* Lazily-create XR context - tries to dynamic-link to the runtime,
    * reading `active_runtime.json`. */
-  if (wm_xr_init(C) == false) {
+  if (wm_xr_init(*C) == false) {
     return OPERATOR_CANCELLED;
   }
 
   v3d->runtime.flag |= V3D_RUNTIME_XR_SESSION_ROOT;
-  wm_xr_session_toggle(wm, wm_xr_session_update_screen_on_exit_cb);
-  wm_xr_session_update_screen(bmain, &wm->xr);
+  wm_xr_session_toggle(*wm, wm_xr_session_update_screen_on_exit_cb);
+  wm_xr_session_update_screen(*bmain, wm->xr);
 
-  WM_event_add_notifier(C, NC_WM | ND_XR_DATA_CHANGED, nullptr);
+  WM_event_add_notifier(*C, NC_WM | ND_XR_DATA_CHANGED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -182,34 +182,34 @@ struct XrGrabData {
   bool loc_lock, locz_lock, rot_lock, rotz_lock, scale_lock;
 };
 
-static void wm_xr_grab_init(wmOperator *op)
+static void wm_xr_grab_init(wmOperator &op)
 {
-  BLI_assert(op->customdata == nullptr);
+  BLI_assert(op.customdata == nullptr);
 
-  op->customdata = MEM_new_zeroed<XrGrabData>(__func__);
+  op.customdata = MEM_new_zeroed<XrGrabData>(__func__);
 }
 
-static void wm_xr_grab_uninit(wmOperator *op)
+static void wm_xr_grab_uninit(wmOperator &op)
 {
-  XrGrabData *data = static_cast<XrGrabData *>(op->customdata);
+  const XrGrabData *data = static_cast<XrGrabData *>(op.customdata);
   MEM_SAFE_DELETE(data);
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
-static void wm_xr_grab_update(wmOperator *op, const wmXrActionData *actiondata)
+static void wm_xr_grab_update(wmOperator &op, const wmXrActionData &actiondata)
 {
-  XrGrabData *data = static_cast<XrGrabData *>(op->customdata);
+  XrGrabData &data = *static_cast<XrGrabData *>(op.customdata);
 
-  quat_to_mat4(data->mat_prev, actiondata->controller_rot);
-  copy_v3_v3(data->mat_prev[3], actiondata->controller_loc);
+  quat_to_mat4(data.mat_prev, actiondata.controller_rot);
+  copy_v3_v3(data.mat_prev[3], actiondata.controller_loc);
 
-  if (actiondata->bimanual) {
-    quat_to_mat4(data->mat_other_prev, actiondata->controller_rot_other);
-    copy_v3_v3(data->mat_other_prev[3], actiondata->controller_loc_other);
-    data->bimanual_prev = true;
+  if (actiondata.bimanual) {
+    quat_to_mat4(data.mat_other_prev, actiondata.controller_rot_other);
+    copy_v3_v3(data.mat_other_prev[3], actiondata.controller_loc_other);
+    data.bimanual_prev = true;
   }
   else {
-    data->bimanual_prev = false;
+    data.bimanual_prev = false;
   }
 }
 
@@ -269,8 +269,8 @@ static void wm_xr_navlocks_apply(const float nav_mat[4][4],
  * The delta is computed as the difference between the current and previous
  * controller poses i.e. delta = curr * prev^-1.
  */
-static void wm_xr_grab_compute(const wmXrActionData *actiondata,
-                               const XrGrabData *data,
+static void wm_xr_grab_compute(const wmXrActionData &actiondata,
+                               const XrGrabData &data,
                                const float nav_mat[4][4],
                                const float nav_inv[4][4],
                                bool reverse,
@@ -279,24 +279,24 @@ static void wm_xr_grab_compute(const wmXrActionData *actiondata,
   const bool nav_lock = (nav_mat && nav_inv);
   float prev[4][4], curr[4][4];
 
-  if (!data->rot_lock) {
-    copy_m4_m4(prev, data->mat_prev);
+  if (!data.rot_lock) {
+    copy_m4_m4(prev, data.mat_prev);
     zero_v3(prev[3]);
-    quat_to_mat4(curr, actiondata->controller_rot);
+    quat_to_mat4(curr, actiondata.controller_rot);
   }
   else {
     unit_m4(prev);
     unit_m4(curr);
   }
 
-  if (!data->loc_lock || nav_lock) {
-    copy_v3_v3(prev[3], data->mat_prev[3]);
-    copy_v3_v3(curr[3], actiondata->controller_loc);
+  if (!data.loc_lock || nav_lock) {
+    copy_v3_v3(prev[3], data.mat_prev[3]);
+    copy_v3_v3(curr[3], actiondata.controller_loc);
   }
 
   if (nav_lock) {
     wm_xr_navlocks_apply(
-        nav_mat, nav_inv, data->loc_lock, data->locz_lock, data->rotz_lock, prev, curr);
+        nav_mat, nav_inv, data.loc_lock, data.locz_lock, data.rotz_lock, prev, curr);
   }
 
   if (reverse) {
@@ -321,8 +321,8 @@ static void wm_xr_grab_compute(const wmXrActionData *actiondata,
  * - Rotation: Rotation of axis line between controllers.
  * - Scale: Distance between controllers.
  */
-static void wm_xr_grab_compute_bimanual(const wmXrActionData *actiondata,
-                                        const XrGrabData *data,
+static void wm_xr_grab_compute_bimanual(const wmXrActionData &actiondata,
+                                        const XrGrabData &data,
                                         const float nav_mat[4][4],
                                         const float nav_inv[4][4],
                                         bool reverse,
@@ -333,19 +333,19 @@ static void wm_xr_grab_compute_bimanual(const wmXrActionData *actiondata,
   unit_m4(prev);
   unit_m4(curr);
 
-  if (!data->rot_lock) {
+  if (!data.rot_lock) {
     /* Rotation. */
     float x_axis_prev[3], x_axis_curr[3], y_axis_prev[3], y_axis_curr[3], z_axis_prev[3],
         z_axis_curr[3];
     float m0[3][3], m1[3][3];
-    quat_to_mat3(m0, actiondata->controller_rot);
-    quat_to_mat3(m1, actiondata->controller_rot_other);
+    quat_to_mat3(m0, actiondata.controller_rot);
+    quat_to_mat3(m1, actiondata.controller_rot_other);
 
     /* X-axis is the base line between the two controllers. */
-    sub_v3_v3v3(x_axis_prev, data->mat_prev[3], data->mat_other_prev[3]);
-    sub_v3_v3v3(x_axis_curr, actiondata->controller_loc, actiondata->controller_loc_other);
+    sub_v3_v3v3(x_axis_prev, data.mat_prev[3], data.mat_other_prev[3]);
+    sub_v3_v3v3(x_axis_curr, actiondata.controller_loc, actiondata.controller_loc_other);
     /* Y-axis is the average of the controllers' y-axes. */
-    add_v3_v3v3(y_axis_prev, data->mat_prev[1], data->mat_other_prev[1]);
+    add_v3_v3v3(y_axis_prev, data.mat_prev[1], data.mat_other_prev[1]);
     mul_v3_fl(y_axis_prev, 0.5f);
     add_v3_v3v3(y_axis_curr, m0[1], m1[1]);
     mul_v3_fl(y_axis_curr, 0.5f);
@@ -364,25 +364,25 @@ static void wm_xr_grab_compute_bimanual(const wmXrActionData *actiondata,
     normalize_v3_v3(curr[2], z_axis_curr);
   }
 
-  if (!data->loc_lock || nav_lock) {
+  if (!data.loc_lock || nav_lock) {
     /* Translation: translation of the averaged controller locations. */
-    add_v3_v3v3(prev[3], data->mat_prev[3], data->mat_other_prev[3]);
+    add_v3_v3v3(prev[3], data.mat_prev[3], data.mat_other_prev[3]);
     mul_v3_fl(prev[3], 0.5f);
-    add_v3_v3v3(curr[3], actiondata->controller_loc, actiondata->controller_loc_other);
+    add_v3_v3v3(curr[3], actiondata.controller_loc, actiondata.controller_loc_other);
     mul_v3_fl(curr[3], 0.5f);
   }
 
-  if (!data->scale_lock) {
+  if (!data.scale_lock) {
     /* Scaling: distance between controllers. */
     float scale, v[3];
 
-    sub_v3_v3v3(v, data->mat_prev[3], data->mat_other_prev[3]);
+    sub_v3_v3v3(v, data.mat_prev[3], data.mat_other_prev[3]);
     scale = len_v3(v);
     mul_v3_fl(prev[0], scale);
     mul_v3_fl(prev[1], scale);
     mul_v3_fl(prev[2], scale);
 
-    sub_v3_v3v3(v, actiondata->controller_loc, actiondata->controller_loc_other);
+    sub_v3_v3v3(v, actiondata.controller_loc, actiondata.controller_loc_other);
     scale = len_v3(v);
     mul_v3_fl(curr[0], scale);
     mul_v3_fl(curr[1], scale);
@@ -391,7 +391,7 @@ static void wm_xr_grab_compute_bimanual(const wmXrActionData *actiondata,
 
   if (nav_lock) {
     wm_xr_navlocks_apply(
-        nav_mat, nav_inv, data->loc_lock, data->locz_lock, data->rotz_lock, prev, curr);
+        nav_mat, nav_inv, data.loc_lock, data.locz_lock, data.rotz_lock, prev, curr);
   }
 
   if (reverse) {
@@ -416,18 +416,18 @@ static wmOperatorStatus wm_xr_navigation_grab_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  if (wm_xr_viewfinder_operator_event_match_hand(C, event)) {
+  if (wm_xr_viewfinder_operator_event_match_hand(*C, event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  const wmXrActionData *actiondata = static_cast<const wmXrActionData *>(event->customdata);
+  const wmXrActionData &actiondata = *static_cast<const wmXrActionData *>(event->customdata);
 
-  wm_xr_grab_init(op);
-  wm_xr_grab_update(op, actiondata);
+  wm_xr_grab_init(*op);
+  wm_xr_grab_update(*op, actiondata);
 
   WM_event_add_modal_handler(C, op);
 
@@ -439,50 +439,50 @@ static wmOperatorStatus wm_xr_navigation_grab_exec(bContext * /*C*/, wmOperator 
   return OPERATOR_CANCELLED;
 }
 
-static bool wm_xr_navigation_grab_can_do_bimanual(const wmXrActionData *actiondata,
-                                                  const XrGrabData *data)
+static bool wm_xr_navigation_grab_can_do_bimanual(const wmXrActionData &actiondata,
+                                                  const XrGrabData &data)
 {
   /* Returns true if: 1) Bimanual interaction is currently occurring (i.e. inputs on both
    * controllers are pressed) and 2) bimanual interaction occurred on the last update. This second
    * part is needed to avoid "jumpy" navigation changes when transitioning from one-handed to
    * two-handed interaction (see #wm_xr_grab_compute/compute_bimanual() for how navigation deltas
    * are calculated). */
-  return (actiondata->bimanual && data->bimanual_prev);
+  return (actiondata.bimanual && data.bimanual_prev);
 }
 
-static bool wm_xr_navigation_grab_is_bimanual_ending(const wmXrActionData *actiondata,
-                                                     const XrGrabData *data)
+static bool wm_xr_navigation_grab_is_bimanual_ending(const wmXrActionData &actiondata,
+                                                     const XrGrabData &data)
 {
-  return (!actiondata->bimanual && data->bimanual_prev);
+  return (!actiondata.bimanual && data.bimanual_prev);
 }
 
-static bool wm_xr_navigation_grab_is_locked(const XrGrabData *data, const bool bimanual)
+static bool wm_xr_navigation_grab_is_locked(const XrGrabData &data, const bool bimanual)
 {
   if (bimanual) {
-    return data->loc_lock && data->rot_lock && data->scale_lock;
+    return data.loc_lock && data.rot_lock && data.scale_lock;
   }
   /* Ignore scale lock, as one-handed interaction cannot change navigation scale. */
-  return data->loc_lock && data->rot_lock;
+  return data.loc_lock && data.rot_lock;
 }
 
-static void wm_xr_navigation_grab_apply(wmXrData *xr,
-                                        const wmXrActionData *actiondata,
-                                        const XrGrabData *data,
+static void wm_xr_navigation_grab_apply(wmXrData &xr,
+                                        const wmXrActionData &actiondata,
+                                        const XrGrabData &data,
                                         bool bimanual)
 {
   GHOST_XrPose nav_pose;
   float nav_scale;
   float nav_mat[4][4], nav_inv[4][4], delta[4][4], out[4][4];
 
-  const bool need_navinv = (data->loc_lock || data->locz_lock || data->rotz_lock);
+  const bool need_navinv = (data.loc_lock || data.locz_lock || data.rotz_lock);
 
   WM_xr_session_state_nav_location_get(xr, nav_pose.position);
   WM_xr_session_state_nav_rotation_get(xr, nav_pose.orientation_quat);
-  WM_xr_session_state_nav_scale_get(xr, &nav_scale);
+  WM_xr_session_state_nav_scale_get(xr, nav_scale);
 
-  wm_xr_pose_scale_to_mat(&nav_pose, nav_scale, nav_mat);
+  wm_xr_pose_scale_to_mat(nav_pose, nav_scale, nav_mat);
   if (need_navinv) {
-    wm_xr_pose_scale_to_imat(&nav_pose, nav_scale, nav_inv);
+    wm_xr_pose_scale_to_imat(nav_pose, nav_scale, nav_inv);
   }
 
   if (bimanual) {
@@ -507,68 +507,67 @@ static void wm_xr_navigation_grab_apply(wmXrData *xr,
   /* Limit scale to reasonable values. */
   nav_scale = len_v3(out[0]);
 
-  if (!(nav_scale < xr->session_settings.clip_start || nav_scale > xr->session_settings.clip_end))
-  {
+  if (!(nav_scale < xr.session_settings.clip_start || nav_scale > xr.session_settings.clip_end)) {
     WM_xr_session_state_nav_location_set(xr, out[3]);
-    if (!data->rot_lock) {
+    if (!data.rot_lock) {
       mat4_to_quat(nav_pose.orientation_quat, out);
       normalize_qt(nav_pose.orientation_quat);
       WM_xr_session_state_nav_rotation_set(xr, nav_pose.orientation_quat);
     }
-    if (!data->scale_lock && bimanual) {
+    if (!data.scale_lock && bimanual) {
       WM_xr_session_state_nav_scale_set(xr, nav_scale);
     }
   }
 }
 
-static void wm_xr_navigation_grab_bimanual_state_update(const wmXrActionData *actiondata,
-                                                        XrGrabData *data)
+static void wm_xr_navigation_grab_bimanual_state_update(const wmXrActionData &actiondata,
+                                                        XrGrabData &data)
 {
-  if (actiondata->bimanual) {
-    if (!data->bimanual_prev) {
-      quat_to_mat4(data->mat_prev, actiondata->controller_rot);
-      copy_v3_v3(data->mat_prev[3], actiondata->controller_loc);
-      quat_to_mat4(data->mat_other_prev, actiondata->controller_rot_other);
-      copy_v3_v3(data->mat_other_prev[3], actiondata->controller_loc_other);
+  if (actiondata.bimanual) {
+    if (!data.bimanual_prev) {
+      quat_to_mat4(data.mat_prev, actiondata.controller_rot);
+      copy_v3_v3(data.mat_prev[3], actiondata.controller_loc);
+      quat_to_mat4(data.mat_other_prev, actiondata.controller_rot_other);
+      copy_v3_v3(data.mat_other_prev[3], actiondata.controller_loc_other);
     }
-    data->bimanual_prev = true;
+    data.bimanual_prev = true;
   }
   else {
-    if (data->bimanual_prev) {
-      quat_to_mat4(data->mat_prev, actiondata->controller_rot);
-      copy_v3_v3(data->mat_prev[3], actiondata->controller_loc);
+    if (data.bimanual_prev) {
+      quat_to_mat4(data.mat_prev, actiondata.controller_rot);
+      copy_v3_v3(data.mat_prev[3], actiondata.controller_loc);
     }
-    data->bimanual_prev = false;
+    data.bimanual_prev = false;
   }
 }
 
 static void wm_xr_navigation_grab_cancel(bContext * /*C*/, wmOperator *op)
 {
-  wm_xr_grab_uninit(op);
+  wm_xr_grab_uninit(*op);
 }
 
 static wmOperatorStatus wm_xr_navigation_grab_modal(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  const wmXrActionData *actiondata = static_cast<const wmXrActionData *>(event->customdata);
-  XrGrabData *data = static_cast<XrGrabData *>(op->customdata);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  const wmXrActionData &actiondata = *static_cast<const wmXrActionData *>(event->customdata);
+  XrGrabData &data = *static_cast<XrGrabData *>(op->customdata);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmXrData &xr = wm.xr;
 
   WM_xr_session_state_vignette_activate(xr);
 
   const bool do_bimanual = wm_xr_navigation_grab_can_do_bimanual(actiondata, data);
 
-  data->loc_lock = RNA_boolean_get(op->ptr, "lock_location");
-  data->locz_lock = RNA_boolean_get(op->ptr, "lock_location_z");
-  data->rot_lock = RNA_boolean_get(op->ptr, "lock_rotation");
-  data->rotz_lock = RNA_boolean_get(op->ptr, "lock_rotation_z");
-  data->scale_lock = RNA_boolean_get(op->ptr, "lock_scale");
+  data.loc_lock = RNA_boolean_get(op->ptr, "lock_location");
+  data.locz_lock = RNA_boolean_get(op->ptr, "lock_location_z");
+  data.rot_lock = RNA_boolean_get(op->ptr, "lock_rotation");
+  data.rotz_lock = RNA_boolean_get(op->ptr, "lock_rotation_z");
+  data.scale_lock = RNA_boolean_get(op->ptr, "lock_scale");
 
   /* Check if navigation is locked. */
   if (!wm_xr_navigation_grab_is_locked(data, do_bimanual)) {
@@ -589,11 +588,11 @@ static wmOperatorStatus wm_xr_navigation_grab_modal(bContext *C,
     case KM_PRESS:
       return OPERATOR_RUNNING_MODAL;
     case KM_RELEASE:
-      wm_xr_grab_uninit(op);
+      wm_xr_grab_uninit(*op);
       return OPERATOR_FINISHED;
     default:
       BLI_assert_unreachable();
-      wm_xr_grab_uninit(op);
+      wm_xr_grab_uninit(*op);
       return OPERATOR_CANCELLED;
   }
 }
@@ -660,22 +659,22 @@ struct XrFlyData {
   bool is_finished;
 };
 
-static void wm_xr_fly_init(wmOperator *op, const wmXrData *xr)
+static void wm_xr_fly_init(wmOperator &op, const wmXrData &xr)
 {
-  BLI_assert(op->customdata == nullptr);
+  BLI_assert(op.customdata == nullptr);
 
-  XrFlyData *data = MEM_new_zeroed<XrFlyData>(__func__);
-  op->customdata = data;
+  XrFlyData &data = *MEM_new_zeroed<XrFlyData>(__func__);
+  op.customdata = &data;
 
-  WM_xr_session_state_viewer_pose_rotation_get(xr, data->viewer_rot);
-  data->time_prev = BLI_time_now_seconds();
+  WM_xr_session_state_viewer_pose_rotation_get(xr, data.viewer_rot);
+  data.time_prev = BLI_time_now_seconds();
 }
 
-static void wm_xr_fly_uninit(wmOperator *op)
+static void wm_xr_fly_uninit(wmOperator &op)
 {
-  XrFlyData *data = static_cast<XrFlyData *>(op->customdata);
+  const XrFlyData *data = static_cast<XrFlyData *>(op.customdata);
   MEM_SAFE_DELETE(data);
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
 static void wm_xr_fly_compute_move(eXrFlyMode mode,
@@ -771,13 +770,13 @@ static void wm_xr_fly_compute_turn(eXrFlyMode mode,
   mul_m4_m4m4(r_delta, curr, prev);
 }
 
-static void wm_xr_basenav_rotation_calc(const wmXrData *xr,
+static void wm_xr_basenav_rotation_calc(const wmXrData &xr,
                                         const float nav_rotation[4],
                                         float r_rotation[4])
 {
   /* Apply nav rotation to base pose Z-rotation. */
   float base_eul[3], base_quatz[4];
-  quat_to_eul(base_eul, xr->runtime->session_state.prev_base_pose.orientation_quat);
+  quat_to_eul(base_eul, xr.runtime->session_state.prev_base_pose.orientation_quat);
   axis_angle_to_quat_single(base_quatz, 'Z', base_eul[2]);
   mul_qt_qtqt(r_rotation, nav_rotation, base_quatz);
 }
@@ -786,18 +785,18 @@ static wmOperatorStatus wm_xr_navigation_fly_invoke(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  const wmWindowManager &wm = *CTX_wm_manager(*C);
+  const wmXrData &xr = wm.xr;
 
-  if (wm_xr_viewfinder_operator_event_match_hand(C, event)) {
-    const bool swap_hands = xr->runtime->session_state.swap_hands;
+  if (wm_xr_viewfinder_operator_event_match_hand(*C, event)) {
+    const bool swap_hands = xr.runtime->session_state.swap_hands;
     const eXrFlyMode mode = RNA_enum_get<eXrFlyMode>(op->ptr, swap_hands ? "alt_mode" : "mode");
     const eXrViewfinderHand viewfinder_hand = eXrViewfinderHand(
-        xr->session_settings.viewfinder_hand);
+        xr.session_settings.viewfinder_hand);
 
     const bool clashes_with_viewfinder = (ELEM(mode, XR_FLY_VIEWER_LEFT, XR_FLY_VIEWER_RIGHT) &&
                                           viewfinder_hand == XR_VIEWFINDER_HAND_LEFT) ||
@@ -809,7 +808,7 @@ static wmOperatorStatus wm_xr_navigation_fly_invoke(bContext *C,
     }
   }
 
-  wm_xr_fly_init(op, xr);
+  wm_xr_fly_init(*op, xr);
 
   WM_event_add_modal_handler(C, op);
 
@@ -823,26 +822,26 @@ static wmOperatorStatus wm_xr_navigation_fly_exec(bContext * /*C*/, wmOperator *
 
 static void wm_xr_navigation_fly_cancel(bContext * /*C*/, wmOperator *op)
 {
-  wm_xr_fly_uninit(op);
+  wm_xr_fly_uninit(*op);
 }
 
 static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
   if (event->val == KM_RELEASE) {
-    wm_xr_fly_uninit(op);
+    wm_xr_fly_uninit(*op);
     return OPERATOR_FINISHED;
   }
 
-  const wmXrActionData *actiondata = static_cast<const wmXrActionData *>(event->customdata);
-  XrFlyData *data = static_cast<XrFlyData *>(op->customdata);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  const wmXrActionData &actiondata = *static_cast<const wmXrActionData *>(event->customdata);
+  XrFlyData &data = *static_cast<XrFlyData *>(op->customdata);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmXrData &xr = wm.xr;
   eXrFlyMode mode;
   bool turn, snap_turn, invert_rotation, swap_hands, locz_lock, dir_lock, speed_frame_based;
   bool speed_interp_cubic = false;
@@ -850,10 +849,10 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
   GHOST_XrPose nav_pose;
   float nav_mat[4][4], delta[4][4], out[4][4];
 
-  const double time_now = BLI_time_now_seconds(), delta_time = time_now - data->time_prev;
-  data->time_prev = time_now;
+  const double time_now = BLI_time_now_seconds(), delta_time = time_now - data.time_prev;
+  data.time_prev = time_now;
 
-  swap_hands = xr->runtime->session_state.swap_hands;
+  swap_hands = xr.runtime->session_state.swap_hands;
   mode = RNA_enum_get<eXrFlyMode>(op->ptr, swap_hands ? "alt_mode" : "mode");
   turn = ELEM(mode, XR_FLY_TURNLEFT, XR_FLY_TURNRIGHT);
   snap_turn = U.xr_navigation.flag & USER_XR_NAV_SNAP_TURN;
@@ -876,13 +875,13 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
   }
   else {
     speed_frame_based = RNA_boolean_get(op->ptr, "speed_frame_based");
-    speed_max = xr->session_settings.fly_speed;
+    speed_max = xr.session_settings.fly_speed;
     speed = speed_max * RNA_float_get(op->ptr, "fly_speed_factor");
   }
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "speed_interpolation0");
   if (prop && RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_float_get_array(op->ptr, prop, speed_p0);
+    RNA_property_float_get_array(*op->ptr, prop, speed_p0);
     speed_interp_cubic = true;
   }
   else {
@@ -891,7 +890,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
 
   prop = RNA_struct_find_property(op->ptr, "speed_interpolation1");
   if (prop && RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_float_get_array(op->ptr, prop, speed_p1);
+    RNA_property_float_get_array(*op->ptr, prop, speed_p1);
     speed_interp_cubic = true;
   }
   else {
@@ -904,18 +903,18 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
   }
 
   /* Interpolate between min/max speeds based on button state. */
-  switch (actiondata->type) {
+  switch (actiondata.type) {
     case XR_BOOLEAN_INPUT:
       button_state = 1.0f;
       speed = speed_max;
       break;
     case XR_FLOAT_INPUT:
     case XR_VECTOR2F_INPUT: {
-      button_state = (actiondata->type == XR_FLOAT_INPUT) ? fabsf(actiondata->state[0]) :
-                                                            len_v2(actiondata->state);
-      float speed_t = (actiondata->float_threshold < 1.0f) ?
-                          (button_state - actiondata->float_threshold) /
-                              (1.0f - actiondata->float_threshold) :
+      button_state = (actiondata.type == XR_FLOAT_INPUT) ? fabsf(actiondata.state[0]) :
+                                                           len_v2(actiondata.state);
+      float speed_t = (actiondata.float_threshold < 1.0f) ?
+                          (button_state - actiondata.float_threshold) /
+                              (1.0f - actiondata.float_threshold) :
                           1.0f;
       if (speed_interp_cubic) {
         float start[2], end[2], p[2];
@@ -943,10 +942,10 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
 
   WM_xr_session_state_nav_location_get(xr, nav_pose.position);
   WM_xr_session_state_nav_rotation_get(xr, nav_pose.orientation_quat);
-  wm_xr_pose_to_mat(&nav_pose, nav_mat);
+  wm_xr_pose_to_mat(nav_pose, nav_mat);
 
   if (turn) {
-    if (dir_lock || (snap_turn && data->is_finished) ||
+    if (dir_lock || (snap_turn && data.is_finished) ||
         (snap_turn && button_state < RNA_float_get(op->ptr, "snap_turn_threshold")))
     {
       unit_m4(delta);
@@ -957,7 +956,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
         speed *= delta_time;
       }
       else {
-        data->is_finished = true;
+        data.is_finished = true;
       }
 
       if (invert_rotation) {
@@ -969,8 +968,8 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
 
       WM_xr_session_state_viewer_pose_location_get(xr, viewer_pose.position);
       WM_xr_session_state_viewer_pose_rotation_get(xr, viewer_pose.orientation_quat);
-      wm_xr_pose_to_mat(&viewer_pose, viewer_mat);
-      wm_xr_pose_to_imat(&nav_pose, nav_inv);
+      wm_xr_pose_to_mat(viewer_pose, viewer_mat);
+      wm_xr_pose_to_imat(nav_pose, nav_inv);
 
       wm_xr_fly_compute_turn(mode, speed, viewer_mat, nav_mat, nav_inv, delta);
     }
@@ -981,8 +980,8 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
     WM_xr_session_state_vignette_activate(xr);
 
     /* Adjust speed for base and navigation scale. */
-    WM_xr_session_state_viewer_scale_get(xr, &viewer_scale);
-    speed *= xr->session_settings.base_scale * viewer_scale;
+    WM_xr_session_state_viewer_scale_get(xr, viewer_scale);
+    speed *= xr.session_settings.base_scale * viewer_scale;
 
     if (!speed_frame_based) {
       speed *= delta_time;
@@ -1004,7 +1003,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
       case XR_FLY_VIEWER_LEFT:
       case XR_FLY_VIEWER_RIGHT:
         if (dir_lock) {
-          copy_qt_qt(ref_quat, data->viewer_rot);
+          copy_qt_qt(ref_quat, data.viewer_rot);
         }
         else {
           WM_xr_session_state_viewer_pose_rotation_get(xr, ref_quat);
@@ -1012,7 +1011,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
         break;
       /* Move relative to controller. */
       case XR_FLY_CONTROLLER_FORWARD:
-        copy_qt_qt(ref_quat, actiondata->controller_rot);
+        copy_qt_qt(ref_quat, actiondata.controller_rot);
         break;
       /* Unused. */
       case XR_FLY_TURNLEFT:
@@ -1038,7 +1037,7 @@ static wmOperatorStatus wm_xr_navigation_fly_modal(bContext *C,
 
   /* XR events currently only support press and release. */
   BLI_assert_unreachable();
-  wm_xr_fly_uninit(op);
+  wm_xr_fly_uninit(*op);
   return OPERATOR_CANCELLED;
 }
 
@@ -1092,7 +1091,7 @@ static void WM_OT_xr_navigation_fly(wmOperatorType *ot)
   static const float default_speed_p1[2] = {1.0f, 1.0f};
 
   prop = RNA_def_enum(ot->srna, "mode", fly_modes, XR_FLY_VIEWER_FORWARD, "Mode", "Fly mode");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_NAVIGATION);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_NAVIGATION);
 
   RNA_def_float(ot->srna,
                 "snap_turn_threshold",
@@ -1204,23 +1203,23 @@ struct XrTeleportData {
   void *draw_handle;
 };
 
-static void wm_xr_navigation_teleport_draw_destination(const XrTeleportData *data)
+static void wm_xr_navigation_teleport_draw_destination(const XrTeleportData &data)
 {
   GPU_matrix_push();
-  GPU_matrix_translate_3fv(data->arc_points[data->endpoint_idx]);
-  GPU_matrix_scale_1f(data->teleportation_scale);
+  GPU_matrix_translate_3fv(data.arc_points[data.endpoint_idx]);
+  GPU_matrix_scale_1f(data.teleportation_scale);
 
-  const float dest_width = data->destination_indicator_width;
+  const float dest_width = data.destination_indicator_width;
 
-  if (data->ray_result == XR_TELEPORT_RAY_MISS) {
+  if (data.ray_result == XR_TELEPORT_RAY_MISS) {
     /* Draw a simple sphere. */
     gpu::Batch *sphere_batch = GPU_batch_preset_sphere(2);
     GPU_batch_program_set_builtin(sphere_batch, GPU_SHADER_3D_UNIFORM_COLOR);
-    GPU_batch_uniform_4fv(sphere_batch, "color", data->ray_color);
+    GPU_batch_uniform_4fv(sphere_batch, "color", data.ray_color);
 
     const float sphere_width = dest_width * 0.4f;
     GPU_matrix_scale_1f(sphere_width);
-    GPU_batch_draw(sphere_batch);
+    GPU_batch_draw(*sphere_batch);
   }
   else {
     /* Draw a destination ring. */
@@ -1228,7 +1227,7 @@ static void wm_xr_navigation_teleport_draw_destination(const XrTeleportData *dat
         immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-    immUniformColor4fv(data->ray_color);
+    immUniformColor4fv(data.ray_color);
 
     const float ring_rad_exter = dest_width;
     const float ring_rad_inner = dest_width * 0.85f;
@@ -1253,12 +1252,11 @@ static void wm_xr_navigation_teleport_draw_destination(const XrTeleportData *dat
   GPU_matrix_pop();
 }
 
-static void wm_xr_navigation_teleport_draw_ray(const XrTeleportData *data)
+static void wm_xr_navigation_teleport_draw_ray(const XrTeleportData &data)
 {
   /* Compute the Catmull-Rom spline, first get a span of the used arc control points. */
-  const int num_control_points = data->endpoint_idx + 1;
-  const Span<float3> arc_control_points = data->arc_points.as_span().take_front(
-      num_control_points);
+  const int num_control_points = data.endpoint_idx + 1;
+  const Span<float3> arc_control_points = data.arc_points.as_span().take_front(num_control_points);
 
   /* Calculate the number of evaluated points that interpolation is expected to produce. */
   constexpr int segment_samples = 8;
@@ -1277,9 +1275,9 @@ static void wm_xr_navigation_teleport_draw_ray(const XrTeleportData *data)
   /* Draw the evaluated points. */
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
-  immUniformColor4fv(data->ray_color);
+  immUniformColor4fv(data.ray_color);
   immUniform2fv("viewportSize", &viewport[2]);
-  immUniform1f("lineWidth", data->ray_line_width);
+  immUniform1f("lineWidth", data.ray_line_width);
   immUniform1i("lineSmooth", true);
 
   immBegin(GPU_PRIM_LINE_STRIP, spline_points.size());
@@ -1299,7 +1297,7 @@ static void wm_xr_navigation_teleport_draw(const bContext * /*C*/,
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* Draw the destination ring and computed arc spline. */
-  const XrTeleportData *data = static_cast<const XrTeleportData *>(customdata);
+  const XrTeleportData &data = *static_cast<const XrTeleportData *>(customdata);
   wm_xr_navigation_teleport_draw_destination(data);
   wm_xr_navigation_teleport_draw_ray(data);
 
@@ -1307,65 +1305,65 @@ static void wm_xr_navigation_teleport_draw(const bContext * /*C*/,
   GPU_depth_test(GPU_DEPTH_NONE);
 }
 
-static void wm_xr_navigation_teleport_init(wmOperator *op)
+static void wm_xr_navigation_teleport_init(wmOperator &op)
 {
-  BLI_assert(op->customdata == nullptr);
+  BLI_assert(op.customdata == nullptr);
 
-  op->customdata = MEM_new<XrTeleportData>(__func__);
+  op.customdata = MEM_new<XrTeleportData>(__func__);
 
-  SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
+  const SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
   if (!st) {
     return;
   }
 
-  ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
+  ARegionType *art = BKE_regiontype_from_id(*st, RGN_TYPE_XR);
   if (!art) {
     return;
   }
 
-  XrTeleportData *data = static_cast<XrTeleportData *>(op->customdata);
-  data->draw_handle = ED_region_draw_cb_activate(
-      art, wm_xr_navigation_teleport_draw, op->customdata, REGION_DRAW_POST_VIEW);
+  XrTeleportData &data = *static_cast<XrTeleportData *>(op.customdata);
+  data.draw_handle = ED_region_draw_cb_activate(
+      *art, wm_xr_navigation_teleport_draw, op.customdata, REGION_DRAW_POST_VIEW);
 }
 
-static void wm_xr_navigation_teleport_uninit(wmOperator *op)
+static void wm_xr_navigation_teleport_uninit(wmOperator &op)
 {
-  if (!op->customdata) {
+  if (!op.customdata) {
     return;
   }
 
-  XrTeleportData *data = static_cast<XrTeleportData *>(op->customdata);
+  XrTeleportData *data = static_cast<XrTeleportData *>(op.customdata);
 
-  SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
+  const SpaceType *st = BKE_spacetype_from_id(SPACE_VIEW3D);
   if (st) {
-    ARegionType *art = BKE_regiontype_from_id(st, RGN_TYPE_XR);
+    ARegionType *art = BKE_regiontype_from_id(*st, RGN_TYPE_XR);
     if (art) {
-      ED_region_draw_cb_exit(art, data->draw_handle);
+      ED_region_draw_cb_exit(*art, data->draw_handle);
     }
   }
 
   MEM_SAFE_DELETE(data);
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
-static void wm_xr_navigation_teleport_data_update(wmOperator *op,
-                                                  const wmXrData *xr,
-                                                  XrTeleportData *data,
-                                                  const wmXrActionData *actiondata)
+static void wm_xr_navigation_teleport_data_update(wmOperator &op,
+                                                  const wmXrData &xr,
+                                                  XrTeleportData &data,
+                                                  const wmXrActionData &actiondata)
 {
-  data->arc_points = Array<float3>(g_xr_teleportation_arc_num_control_points);
-  data->endpoint_idx = g_xr_teleportation_arc_num_control_points - 1;
+  data.arc_points = Array<float3>(g_xr_teleportation_arc_num_control_points);
+  data.endpoint_idx = g_xr_teleportation_arc_num_control_points - 1;
 
-  const math::Quaternion controller_quat(actiondata->controller_rot);
-  data->init_direction = transform_point(controller_quat, {0.0f, 0.0f, -1.0f});
-  data->init_location = actiondata->controller_loc;
+  const math::Quaternion controller_quat(actiondata.controller_rot);
+  data.init_direction = transform_point(controller_quat, {0.0f, 0.0f, -1.0f});
+  data.init_location = actiondata.controller_loc;
 
-  data->ray_line_width = RNA_float_get(op->ptr, "ray_line_width");
-  data->destination_indicator_width = RNA_float_get(op->ptr, "destination_indicator_width");
+  data.ray_line_width = RNA_float_get(op.ptr, "ray_line_width");
+  data.destination_indicator_width = RNA_float_get(op.ptr, "destination_indicator_width");
 
   float viewer_scale;
-  WM_xr_session_state_viewer_scale_get(xr, &viewer_scale);
-  data->teleportation_scale = viewer_scale;
+  WM_xr_session_state_viewer_scale_get(xr, viewer_scale);
+  data.teleportation_scale = viewer_scale;
 }
 
 static void wm_xr_navigation_teleport_raycast(Depsgraph *depsgraph,
@@ -1380,7 +1378,7 @@ static void wm_xr_navigation_teleport_raycast(Depsgraph *depsgraph,
                                               float r_obmat[4][4])
 {
   /* Uses same raycast method as Scene.ray_cast(). */
-  ed::transform::SnapObjectContext *sctx = ed::transform::snap_object_context_create();
+  ed::transform::SnapObjectContext *sctx = &ed::transform::snap_object_context_create();
 
   ed::transform::SnapObjectParams params{};
   params.snap_target_select = (selectable_only ? SCE_SNAP_TARGET_ONLY_SELECTABLE :
@@ -1388,7 +1386,7 @@ static void wm_xr_navigation_teleport_raycast(Depsgraph *depsgraph,
   ed::transform::snap_object_project_ray_ex(sctx,
                                             depsgraph,
                                             nullptr,
-                                            &params,
+                                            params,
                                             origin,
                                             direction,
                                             ray_dist,
@@ -1401,14 +1399,14 @@ static void wm_xr_navigation_teleport_raycast(Depsgraph *depsgraph,
   ed::transform::snap_object_context_destroy(sctx);
 }
 
-static void wm_xr_navigation_teleport_generate_arc(wmOperator *op, XrTeleportData *data)
+static void wm_xr_navigation_teleport_generate_arc(wmOperator &op, XrTeleportData &data)
 {
   const float gravity = 9.81f;
-  const float time_step = RNA_float_get(op->ptr, "range");
-  const float velocity = RNA_float_get(op->ptr, "force");
+  const float time_step = RNA_float_get(op.ptr, "range");
+  const float velocity = RNA_float_get(op.ptr, "force");
 
-  data->arc_points[0] = data->init_location;
-  const float3 direction = data->init_direction;
+  data.arc_points[0] = data.init_location;
+  const float3 direction = data.init_direction;
 
   for (int i = 1; i < g_xr_teleportation_arc_num_control_points; ++i) {
     const float t = i * time_step;
@@ -1416,13 +1414,13 @@ static void wm_xr_navigation_teleport_generate_arc(wmOperator *op, XrTeleportDat
     const float3 velocity_offset = direction * (velocity * t);
     const float3 gravity_offset = float3(0, 0, -0.5f * gravity * t * t);
 
-    const float3 offset = (velocity_offset + gravity_offset) * data->teleportation_scale;
+    const float3 offset = (velocity_offset + gravity_offset) * data.teleportation_scale;
 
-    data->arc_points[i] = data->init_location + offset;
+    data.arc_points[i] = data.init_location + offset;
   }
 }
 
-static bool wm_xr_navigation_teleport_is_wall_hit(float3 &hit_normal)
+static bool wm_xr_navigation_teleport_is_wall_hit(const float3 &hit_normal)
 {
   /* Check if the hit surface is a wall. */
   const float3 up_vector = {0.0f, 0.0f, 1.0f};
@@ -1460,16 +1458,16 @@ static bool wm_xr_navigation_teleport_arc_clip_to_ground(Array<float3> &points, 
   return false;
 }
 
-static XrTeleportRayResult wm_xr_navigation_teleport_arc_scene_intersect(bContext *C,
-                                                                         wmOperator *op,
-                                                                         XrTeleportData *data)
+static XrTeleportRayResult wm_xr_navigation_teleport_arc_scene_intersect(const bContext *C,
+                                                                         wmOperator &op,
+                                                                         XrTeleportData &data)
 {
-  const bool selectable_only = RNA_boolean_get(op->ptr, "selectable_only");
+  const bool selectable_only = RNA_boolean_get(op.ptr, "selectable_only");
 
   /* Ray-cast along the pre-computed arc to find the first collision point with a scene object. */
   for (int i = 1; i < g_xr_teleportation_arc_num_control_points; ++i) {
-    const float3 segment_start = data->arc_points[i - 1];
-    const float3 segment_end = data->arc_points[i];
+    const float3 segment_start = data.arc_points[i - 1];
+    const float3 segment_end = data.arc_points[i];
 
     const float3 segment_direction = math::normalize(segment_end - segment_start);
     const float segment_length = math::distance(segment_start, segment_end);
@@ -1500,8 +1498,8 @@ static XrTeleportRayResult wm_xr_navigation_teleport_arc_scene_intersect(bContex
 
     if (ob) {
       /* Object hit, truncate the arc at this point. */
-      data->arc_points[i] = hit_location;
-      data->endpoint_idx = i;
+      data.arc_points[i] = hit_location;
+      data.endpoint_idx = i;
 
       /* Ensure normal face the correct direction. */
       if (math::dot(segment_direction, hit_normal) > 0) {
@@ -1518,25 +1516,25 @@ static XrTeleportRayResult wm_xr_navigation_teleport_arc_scene_intersect(bContex
   }
 
   /* Fallback to world ground intersection if no objects were hit. */
-  if (wm_xr_navigation_teleport_arc_clip_to_ground(data->arc_points, data->endpoint_idx)) {
+  if (wm_xr_navigation_teleport_arc_clip_to_ground(data.arc_points, data.endpoint_idx)) {
     return XR_TELEPORT_RAY_FALLBACK;
   }
 
   /* Complete miss. */
-  data->endpoint_idx = g_xr_teleportation_arc_num_control_points - 1;
+  data.endpoint_idx = g_xr_teleportation_arc_num_control_points - 1;
   return XR_TELEPORT_RAY_MISS;
 }
 
-static float3 wm_xr_navigation_teleport_get_nav_destination(const wmXrData *xr,
-                                                            XrTeleportData *data)
+static float3 wm_xr_navigation_teleport_get_nav_destination(const wmXrData &xr,
+                                                            const XrTeleportData &data)
 {
   float viewer_scale;
-  WM_xr_session_state_viewer_scale_get(xr, &viewer_scale);
+  WM_xr_session_state_viewer_scale_get(xr, viewer_scale);
 
-  const float xr_head_height = xr->runtime->session_state.prev_local_pose.position[1];
+  const float xr_head_height = xr.runtime->session_state.prev_local_pose.position[1];
   const float view_height_offset = xr_head_height * viewer_scale;
 
-  const float3 ray_destination = data->arc_points[data->endpoint_idx];
+  const float3 ray_destination = data.arc_points[data.endpoint_idx];
   const float3 view_destination = ray_destination + float3(0.0f, 0.0f, view_height_offset);
 
   float3 nav_location, viewer_location;
@@ -1548,10 +1546,10 @@ static float3 wm_xr_navigation_teleport_get_nav_destination(const wmXrData *xr,
   return nav_destination;
 }
 
-static XrTeleportRayResult wm_xr_navigation_teleport_main(bContext *C,
-                                                          wmOperator *op,
-                                                          const wmXrData *xr,
-                                                          XrTeleportData *data,
+static XrTeleportRayResult wm_xr_navigation_teleport_main(const bContext *C,
+                                                          wmOperator &op,
+                                                          const wmXrData &xr,
+                                                          XrTeleportData &data,
                                                           float3 &r_nav_destination)
 {
   /* Generate the initial parabolic arc. */
@@ -1570,15 +1568,15 @@ static wmOperatorStatus wm_xr_navigation_teleport_invoke(bContext *C,
                                                          wmOperator *op,
                                                          const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  if (wm_xr_viewfinder_operator_event_match_hand(C, event)) {
+  if (wm_xr_viewfinder_operator_event_match_hand(*C, event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  wm_xr_navigation_teleport_init(op);
+  wm_xr_navigation_teleport_init(*op);
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
@@ -1597,38 +1595,38 @@ static wmOperatorStatus wm_xr_navigation_teleport_exec(bContext * /*C*/, wmOpera
 
 static void wm_xr_navigation_teleport_cancel(bContext * /*C*/, wmOperator *op)
 {
-  wm_xr_navigation_teleport_uninit(op);
+  wm_xr_navigation_teleport_uninit(*op);
 }
 
 static wmOperatorStatus wm_xr_navigation_teleport_modal(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  const wmXrActionData *actiondata = static_cast<const wmXrActionData *>(event->customdata);
+  const wmXrActionData &actiondata = *static_cast<const wmXrActionData *>(event->customdata);
 
-  wmXrData *xr = &CTX_wm_manager(C)->xr;
-  XrTeleportData *data = static_cast<XrTeleportData *>(op->customdata);
+  wmXrData &xr = CTX_wm_manager(*C)->xr;
+  XrTeleportData &data = *static_cast<XrTeleportData *>(op->customdata);
 
-  wm_xr_navigation_teleport_data_update(op, xr, data, actiondata);
+  wm_xr_navigation_teleport_data_update(*op, xr, data, actiondata);
 
   /* Teleport using an arc, computing both the final destination and the visual curve. */
   float3 nav_destination = {};
-  data->ray_result = wm_xr_navigation_teleport_main(C, op, xr, data, nav_destination);
+  data.ray_result = wm_xr_navigation_teleport_main(C, *op, xr, data, nav_destination);
 
   /* Update ray color. */
-  switch (data->ray_result) {
+  switch (data.ray_result) {
     case XR_TELEPORT_RAY_MISS:
-      RNA_float_get_array(op->ptr, "miss_color", data->ray_color);
+      RNA_float_get_array(op->ptr, "miss_color", data.ray_color);
       break;
     case XR_TELEPORT_RAY_HIT:
-      RNA_float_get_array(op->ptr, "hit_color", data->ray_color);
+      RNA_float_get_array(op->ptr, "hit_color", data.ray_color);
       break;
     case XR_TELEPORT_RAY_FALLBACK:
-      RNA_float_get_array(op->ptr, "fallback_color", data->ray_color);
+      RNA_float_get_array(op->ptr, "fallback_color", data.ray_color);
       break;
     default:
       BLI_assert_unreachable();
@@ -1640,17 +1638,17 @@ static wmOperatorStatus wm_xr_navigation_teleport_modal(bContext *C,
     case KM_PRESS:
       return OPERATOR_RUNNING_MODAL;
     case KM_RELEASE: {
-      if (data->ray_result != XR_TELEPORT_RAY_MISS) {
+      if (data.ray_result != XR_TELEPORT_RAY_MISS) {
         WM_xr_session_state_nav_location_set(xr, nav_destination);
       }
 
-      wm_xr_navigation_teleport_uninit(op);
+      wm_xr_navigation_teleport_uninit(*op);
       return OPERATOR_FINISHED;
     }
     default:
       /* XR events currently only support press and release. */
       BLI_assert_unreachable();
-      wm_xr_navigation_teleport_uninit(op);
+      wm_xr_navigation_teleport_uninit(*op);
       return OPERATOR_CANCELLED;
   }
 }
@@ -1762,8 +1760,8 @@ static void WM_OT_xr_navigation_teleport(wmOperatorType *ot)
 
 static wmOperatorStatus wm_xr_navigation_reset_exec(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmXrData &xr = wm.xr;
   bool reset_loc, reset_rot, reset_scale;
 
   reset_loc = RNA_boolean_get(op->ptr, "location");
@@ -1776,11 +1774,11 @@ static wmOperatorStatus wm_xr_navigation_reset_exec(bContext *C, wmOperator *op)
       float nav_rotation[4], viewer_scale;
 
       WM_xr_session_state_nav_rotation_get(xr, nav_rotation);
-      WM_xr_session_state_viewer_scale_get(xr, &viewer_scale);
+      WM_xr_session_state_viewer_scale_get(xr, viewer_scale);
 
       /* Adjust location based on scale. */
-      mul_v3_v3fl(loc, xr->runtime->session_state.prev_base_pose.position, viewer_scale);
-      sub_v3_v3(loc, xr->runtime->session_state.prev_base_pose.position);
+      mul_v3_v3fl(loc, xr.runtime->session_state.prev_base_pose.position, viewer_scale);
+      sub_v3_v3(loc, xr.runtime->session_state.prev_base_pose.position);
       mul_qt_v3(nav_rotation, loc);
       negate_v3(loc);
     }
@@ -1803,11 +1801,11 @@ static wmOperatorStatus wm_xr_navigation_reset_exec(bContext *C, wmOperator *op)
 
       WM_xr_session_state_nav_location_get(xr, nav_location);
       WM_xr_session_state_nav_rotation_get(xr, nav_rotation);
-      WM_xr_session_state_viewer_scale_get(xr, &viewer_scale);
+      WM_xr_session_state_viewer_scale_get(xr, viewer_scale);
 
       /* Offset any location changes when changing scale. */
-      mul_v3_v3fl(v, xr->runtime->session_state.prev_base_pose.position, viewer_scale);
-      sub_v3_v3(v, xr->runtime->session_state.prev_base_pose.position);
+      mul_v3_v3fl(v, xr.runtime->session_state.prev_base_pose.position, viewer_scale);
+      sub_v3_v3(v, xr.runtime->session_state.prev_base_pose.position);
       mul_qt_v3(nav_rotation, v);
       add_v3_v3(nav_location, v);
 
@@ -1828,7 +1826,7 @@ static wmOperatorStatus wm_xr_navigation_reset_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent *event)
 {
-  if (wm_xr_viewfinder_operator_event_match_hand(C, event)) {
+  if (wm_xr_viewfinder_operator_event_match_hand(*C, event)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1865,16 +1863,16 @@ static wmOperatorStatus wm_xr_navigation_swap_hands_invoke(bContext *C,
                                                            wmOperator *op,
                                                            const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
   WM_event_add_modal_handler(C, op);
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmXrData &xr = wm.xr;
 
-  xr->runtime->session_state.swap_hands = true;
+  xr.runtime->session_state.swap_hands = true;
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1888,18 +1886,18 @@ static wmOperatorStatus wm_xr_navigation_swap_hands_modal(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent *event)
 {
-  if (!wm_xr_operator_test_event(op, event)) {
+  if (!wm_xr_operator_test_event(op, *event)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmXrData *xr = &wm->xr;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmXrData &xr = wm.xr;
 
   switch (event->val) {
     case KM_PRESS:
       return OPERATOR_RUNNING_MODAL;
     case KM_RELEASE:
-      xr->runtime->session_state.swap_hands = false;
+      xr.runtime->session_state.swap_hands = false;
       return OPERATOR_FINISHED;
     default:
       BLI_assert_unreachable();

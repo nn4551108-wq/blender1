@@ -123,7 +123,7 @@ static bool propagate_socket_elem(const SocketInContext &ctx_from,
 
 static void get_input_elems_to_propagate(const NodeInContext &ctx_node,
                                          Vector<const bNodeSocket *> &r_sockets,
-                                         Map<SocketInContext, ElemVariant> &elem_by_socket)
+                                         const Map<SocketInContext, ElemVariant> &elem_by_socket)
 {
   for (const bNodeSocket *socket : ctx_node.node->input_sockets()) {
     if (elem_by_socket.contains({ctx_node.context, socket})) {
@@ -379,37 +379,37 @@ static bool set_rna_property(bContext &C,
   PointerRNA value_ptr;
   PropertyRNA *prop;
   int index;
-  if (!RNA_path_resolve_property_full(&id_ptr, rna_path.c_str(), &value_ptr, &prop, &index)) {
+  if (!RNA_path_resolve_property_full(id_ptr, rna_path.c_str(), value_ptr, &prop, &index)) {
     return false;
   }
 
   /* In the future, we could check if there is a driver on the property and propagate the change
    * backwards through the driver. */
 
-  const PropertyType dst_type = RNA_property_type(prop);
-  const int array_len = RNA_property_array_length(&value_ptr, prop);
+  const PropertyType dst_type = RNA_property_type(*prop);
+  const int array_len = RNA_property_array_length(&value_ptr, *prop);
 
-  Scene *scene = CTX_data_scene(&C);
+  const Scene *scene = CTX_data_scene(&C);
   const bool only_when_keyed = animrig::is_keying_flag(scene, AUTOKEY_FLAG_INSERTAVAILABLE);
 
   switch (dst_type) {
     case PROP_FLOAT: {
       float value = std::visit([](auto v) { return float(v); }, value_variant);
       float soft_min, soft_max, step, precision;
-      RNA_property_float_ui_range(&value_ptr, prop, &soft_min, &soft_max, &step, &precision);
+      RNA_property_float_ui_range(&value_ptr, *prop, soft_min, soft_max, step, precision);
       value = std::clamp(value, soft_min, soft_max);
       if (array_len == 0) {
         RNA_property_float_set(&value_ptr, prop, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
         return true;
       }
       if (index >= 0 && index < array_len) {
         RNA_property_float_set_index(&value_ptr, prop, index, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, index, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, index, scene->r.cfra, only_when_keyed);
         return true;
       }
       break;
@@ -417,20 +417,20 @@ static bool set_rna_property(bContext &C,
     case PROP_INT: {
       int value = std::visit([](auto v) { return int(v); }, value_variant);
       int soft_min, soft_max, step;
-      RNA_property_int_ui_range(&value_ptr, prop, &soft_min, &soft_max, &step);
+      RNA_property_int_ui_range(&value_ptr, *prop, soft_min, soft_max, step);
       value = std::clamp(value, soft_min, soft_max);
       if (array_len == 0) {
         RNA_property_int_set(&value_ptr, prop, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
         return true;
       }
       if (index >= 0 && index < array_len) {
         RNA_property_int_set_index(&value_ptr, prop, index, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, index, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, index, scene->r.cfra, only_when_keyed);
         return true;
       }
       break;
@@ -441,14 +441,14 @@ static bool set_rna_property(bContext &C,
         RNA_property_boolean_set(&value_ptr, prop, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, 0, scene->r.cfra, only_when_keyed);
         return true;
       }
       if (index >= 0 && index < array_len) {
         RNA_property_boolean_set_index(&value_ptr, prop, index, value);
         RNA_property_update(&C, &value_ptr, prop);
         animrig::autokeyframe_property(
-            &C, scene, &value_ptr, prop, index, scene->r.cfra, only_when_keyed);
+            &C, scene, value_ptr, prop, index, scene->r.cfra, only_when_keyed);
         return true;
       }
       break;
@@ -477,7 +477,7 @@ static bool set_socket_value(bContext &C,
                              bNodeSocket &socket,
                              const SocketValueVariant &value_variant)
 {
-  bNode &node = socket.owner_node();
+  const bNode &node = socket.owner_node();
   bNodeTree &tree = socket.owner_tree();
 
   const std::string default_value_rna_path = fmt::format(
@@ -550,7 +550,7 @@ static bool set_value_node_value(bContext &C, bNode &node, const SocketValueVari
 
 static bool set_modifier_value(bContext &C,
                                Object &object,
-                               NodesModifierData &nmd,
+                               const NodesModifierData &nmd,
                                const bNodeTreeInterfaceSocket &interface_socket,
                                const SocketValueVariant &value_variant)
 {

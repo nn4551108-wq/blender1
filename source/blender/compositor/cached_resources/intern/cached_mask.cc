@@ -71,29 +71,29 @@ static Vector<MaskRasterHandle *> get_mask_raster_handles(Mask *mask,
   /* If motion blur samples are 1 (no motion blur) and frame is current, we can just use currently
    * evaluated mask. */
   if (motion_blur_samples == 1 && frame_is_current) {
-    MaskRasterHandle *handle = BKE_maskrasterize_handle_new();
-    BKE_maskrasterize_handle_init(handle, mask, size.x, size.y, true, true, use_feather);
+    MaskRasterHandle *handle = &BKE_maskrasterize_handle_new();
+    BKE_maskrasterize_handle_init(*handle, *mask, size.x, size.y, true, true, use_feather);
     handles.append(handle);
     return handles;
   }
 
   /* Otherwise, we have a number of motion blur samples or non-current frame, so make a copy of the
    * Mask ID and evaluate it at the needed frames to get the needed raster handles. */
-  Mask *evaluation_mask = reinterpret_cast<Mask *>(
+  Mask &evaluation_mask = *reinterpret_cast<Mask *>(
       BKE_id_copy_ex(nullptr, &mask->id, nullptr, LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_NO_ANIMDATA));
 
   /* We evaluate at the frames in the range [current_frame - shutter, current_frame + shutter]. */
   const float start_frame = frame - motion_blur_shutter;
   const float frame_step = (motion_blur_shutter * 2.0f) / motion_blur_samples;
   for (int i = 0; i < motion_blur_samples; i++) {
-    MaskRasterHandle *handle = BKE_maskrasterize_handle_new();
+    MaskRasterHandle *handle = &BKE_maskrasterize_handle_new();
     BKE_mask_evaluate(evaluation_mask, start_frame + frame_step * i, true);
     BKE_maskrasterize_handle_init(
-        handle, evaluation_mask, size.x, size.y, true, true, use_feather);
+        *handle, evaluation_mask, size.x, size.y, true, true, use_feather);
     handles.append(handle);
   }
 
-  BKE_id_free(nullptr, &evaluation_mask->id);
+  BKE_id_free(nullptr, &evaluation_mask.id);
 
   return handles;
 }
@@ -130,7 +130,7 @@ CachedMask::CachedMask(Context &context,
 
     float mask_value = 0.0f;
     for (MaskRasterHandle *handle : handles) {
-      mask_value += BKE_maskrasterize_handle_sample(handle, coordinates);
+      mask_value += BKE_maskrasterize_handle_sample(*handle, coordinates);
     }
     mask_value /= handles.size();
     if (srgb_to_linear) {
@@ -139,8 +139,8 @@ CachedMask::CachedMask(Context &context,
     result_cpu.store_pixel(texel, mask_value);
   });
 
-  for (MaskRasterHandle *handle : handles) {
-    BKE_maskrasterize_handle_free(handle);
+  for (const MaskRasterHandle *handle : handles) {
+    BKE_maskrasterize_handle_free(*handle);
   }
 
   if (context.use_gpu()) {

@@ -17,7 +17,7 @@ class GHOST_IXrContext {
  public:
   virtual ~GHOST_IXrContext() = default;
 
-  virtual void startSession(const GHOST_XrSessionBeginInfo *begin_info) = 0;
+  virtual void startSession(const GHOST_XrSessionBeginInfo &begin_info) = 0;
   virtual void endSession() = 0;
   virtual bool isSessionRunning() const = 0;
   virtual void drawSessionViews(void *draw_customdata) = 0;

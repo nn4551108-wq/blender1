@@ -89,7 +89,7 @@ void vk_pipeline_data_build_commands(VKCommandBufferInterface &command_buffer,
   }
 }
 
-void vk_index_buffer_binding_build_links(VKResourceStateTracker &resources,
+void vk_index_buffer_binding_build_links(const VKResourceStateTracker &resources,
                                          VKRenderGraphLinks &links,
                                          const VKIndexBufferBinding &index_buffer_binding)
 {
@@ -107,7 +107,7 @@ void vk_index_buffer_binding_build_commands(VKCommandBufferInterface &command_bu
   }
 }
 
-void vk_vertex_buffer_bindings_build_links(VKResourceStateTracker &resources,
+void vk_vertex_buffer_bindings_build_links(const VKResourceStateTracker &resources,
                                            VKRenderGraphLinks &links,
                                            const VKVertexBufferBindings &vertex_buffers)
 {

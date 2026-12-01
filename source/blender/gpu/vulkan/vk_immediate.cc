@@ -27,7 +27,7 @@ static CLG_LogRef LOG = {"gpu.vulkan"};
 uchar *VKImmediate::begin()
 {
   uint add_vertex = prim_type == GPU_PRIM_LINE_LOOP ? 1 : 0;
-  const size_t bytes_needed = vertex_buffer_size(&vertex_format, vertex_len + add_vertex);
+  const size_t bytes_needed = vertex_buffer_size(vertex_format, vertex_len + add_vertex);
   size_t offset_alignment = GPU_storage_buffer_alignment();
   VKBuffer &buffer = ensure_space(bytes_needed, offset_alignment);
   buffer_offset_ = ceil_to_multiple_ul(buffer_offset_, offset_alignment);
@@ -57,7 +57,7 @@ void VKImmediate::end()
 
   VKContext &context = *VKContext::get();
   BLI_assert(context.shader == shader);
-  Shader &shader = *this->shader;
+  const Shader &shader = *this->shader;
   if (shader.is_polyline) {
     VKBuffer &buffer = active_buffer_.value();
     VKStateManager &state_manager = context.state_manager_get();
@@ -75,9 +75,10 @@ void VKImmediate::end()
     this->polyline_draw_workaround(0);
   }
   else {
-    GPU_matrix_bind(context.shader);
+    GPU_matrix_bind(*context.shader);
     render_graph::VKRenderGraph &graph = context.render_graph();
-    render_graph::VKResourceAccessInfo &resource_access_info = context.reset_and_get_access_info();
+    const render_graph::VKResourceAccessInfo &resource_access_info =
+        context.reset_and_get_access_info();
     VKDevice &device = VKBackend::get().device;
     vertex_attributes_.update_bindings(*this);
     vertex_attributes_.update_vertex_input_key(device.vertex_input_descriptions);
@@ -109,7 +110,7 @@ VKBufferWithOffset VKImmediate::active_buffer() const
   return result;
 }
 
-VkDeviceSize VKImmediate::buffer_bytes_free()
+VkDeviceSize VKImmediate::buffer_bytes_free() const
 {
   return active_buffer_->size_in_bytes() - buffer_offset_;
 }

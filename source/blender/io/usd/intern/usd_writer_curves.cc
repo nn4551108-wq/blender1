@@ -548,15 +548,15 @@ void USDCurvesWriter::write_custom_data(const bke::CurvesGeometry &curves,
 
 void USDCurvesWriter::do_write(HierarchyContext &context)
 {
-  Curves *curves_id;
+  const Curves *curves_id;
   std::unique_ptr<Curves, std::function<void(Curves *)>> converted_curves;
   int8_t curve_type_default = CURVE_TYPE_CATMULL_ROM;
 
   switch (context.object->type) {
     case OB_CURVES_LEGACY: {
-      const Curve *legacy_curve = id_cast<Curve *>(context.object->data);
+      const Curve &legacy_curve = *id_cast<Curve *>(context.object->data);
       converted_curves = std::unique_ptr<Curves, std::function<void(Curves *)>>(
-          bke::curve_legacy_to_curves(*legacy_curve), [](Curves *c) { BKE_id_free(nullptr, c); });
+          bke::curve_legacy_to_curves(legacy_curve), [](Curves *c) { BKE_id_free(nullptr, c); });
       curves_id = converted_curves.get();
       curve_type_default = CURVE_TYPE_BEZIER;
       break;
@@ -700,27 +700,27 @@ void USDCurvesWriter::do_write(HierarchyContext &context)
 }
 
 void USDCurvesWriter::assign_materials(const HierarchyContext &context,
-                                       const pxr::UsdGeomCurves &usd_curves)
+                                       const pxr::UsdGeomCurves &usd_curves) const
 {
   if (!usd_export_context_.export_params.export_materials) {
     return;
   }
 
-  const int totcol = BKE_object_material_count_eval(context.object);
+  const int totcol = BKE_object_material_count_eval(*context.object);
   if (totcol == 0) {
     return;
   }
 
   bool curve_material_bound = false;
   for (int mat_num = 0; mat_num < totcol; mat_num++) {
-    Material *material = BKE_object_material_get_eval(context.object, mat_num + 1);
+    const Material *material = BKE_object_material_get_eval(*context.object, mat_num + 1);
     if (material == nullptr) {
       continue;
     }
 
     pxr::UsdPrim curve_prim = usd_curves.GetPrim();
     pxr::UsdShadeMaterialBindingAPI api = pxr::UsdShadeMaterialBindingAPI(curve_prim);
-    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, material);
+    pxr::UsdShadeMaterial usd_material = ensure_usd_material(context, *material);
     api.Bind(usd_material);
     pxr::UsdShadeMaterialBindingAPI::Apply(curve_prim);
 

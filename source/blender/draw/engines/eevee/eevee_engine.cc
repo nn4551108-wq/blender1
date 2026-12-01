@@ -27,9 +27,9 @@ namespace blender {
 
 namespace eevee {
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 void Engine::free_static()
@@ -41,14 +41,14 @@ void Engine::free_static()
 
 using namespace blender::eevee;
 
-static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
+static void eevee_render(RenderEngine &engine, Depsgraph *depsgraph)
 {
   Instance *instance = nullptr;
 
   auto eevee_render_to_image = [&](RenderEngine *engine, RenderLayer *layer, const rcti /*rect*/) {
-    Render *render = engine->re;
-    Object *camera_original_ob = RE_GetCamera(engine->re);
-    const char *viewname = RE_GetActiveRenderView(engine->re);
+    const Render *render = engine->re;
+    Object *camera_original_ob = RE_GetCamera(*engine->re);
+    const char *viewname = RE_GetActiveRenderView(*engine->re);
     int size[2] = {engine->resolution_x, engine->resolution_y};
 
     /* Avoid leaking in the case of multiview. (see #145743) */
@@ -59,7 +59,7 @@ static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
 
     rctf view_rect;
     rcti rect;
-    RE_GetViewPlane(render, &view_rect, &rect);
+    RE_GetViewPlane(*render, view_rect, rect);
     rcti visible_rect = rect;
 
     instance->init(size, &rect, &visible_rect, engine, depsgraph, camera_original_ob, layer);
@@ -75,9 +75,9 @@ static void eevee_render(RenderEngine *engine, Depsgraph *depsgraph)
   delete instance;
 }
 
-static void eevee_render_update_passes(RenderEngine *engine, Scene *scene, ViewLayer *view_layer)
+static void eevee_render_update_passes(RenderEngine &engine, Scene *scene, ViewLayer *view_layer)
 {
-  Instance::update_passes(engine, scene, view_layer);
+  Instance::update_passes(&engine, scene, view_layer);
 }
 
 RenderEngineType DRW_engine_viewport_eevee_type = {

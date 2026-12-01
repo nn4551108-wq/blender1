@@ -85,32 +85,32 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_storage_buffer(
   VKResourceWithHandle<VkBuffer> resource = {0};
   switch (elem.resource_type) {
     case BindSpaceStorageBuffers::Type::IndexBuffer: {
-      VKIndexBuffer *index_buffer = static_cast<VKIndexBuffer *>(elem.resource);
-      index_buffer->ensure_updated();
-      resource = index_buffer->resource();
+      VKIndexBuffer &index_buffer = *static_cast<VKIndexBuffer *>(elem.resource);
+      index_buffer.ensure_updated();
+      resource = index_buffer.resource();
       break;
     }
     case BindSpaceStorageBuffers::Type::VertexBuffer: {
-      VKVertexBuffer *vertex_buffer = static_cast<VKVertexBuffer *>(elem.resource);
-      vertex_buffer->ensure_updated();
-      resource = vertex_buffer->resource();
+      VKVertexBuffer &vertex_buffer = *static_cast<VKVertexBuffer *>(elem.resource);
+      vertex_buffer.ensure_updated();
+      resource = vertex_buffer.resource();
       break;
     }
     case BindSpaceStorageBuffers::Type::UniformBuffer: {
-      VKUniformBuffer *uniform_buffer = static_cast<VKUniformBuffer *>(elem.resource);
-      uniform_buffer->ensure_updated();
-      resource = uniform_buffer->resource();
+      VKUniformBuffer &uniform_buffer = *static_cast<VKUniformBuffer *>(elem.resource);
+      uniform_buffer.ensure_updated();
+      resource = uniform_buffer.resource();
       break;
     }
     case BindSpaceStorageBuffers::Type::StorageBuffer: {
-      VKStorageBuffer *storage_buffer = static_cast<VKStorageBuffer *>(elem.resource);
-      storage_buffer->ensure_allocated();
-      resource = storage_buffer->resource();
+      VKStorageBuffer &storage_buffer = *static_cast<VKStorageBuffer *>(elem.resource);
+      storage_buffer.ensure_allocated();
+      resource = storage_buffer.resource();
       break;
     }
     case BindSpaceStorageBuffers::Type::Buffer: {
-      VKBuffer *buffer = static_cast<VKBuffer *>(elem.resource);
-      resource = buffer->resource();
+      const VKBuffer &buffer = *static_cast<VKBuffer *>(elem.resource);
+      resource = buffer.resource();
       break;
     }
     case BindSpaceStorageBuffers::Type::Unused: {
@@ -131,7 +131,7 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_sampler(
   if (!elem_ptr || elem_ptr->resource == nullptr) {
     /* Unbound resource. */
     if (bool(G.debug & G_DEBUG_GPU)) {
-      VKContext &context = *VKContext::get();
+      const VKContext &context = *VKContext::get();
       const VKShader &shader = *static_cast<const VKShader *>(context.shader);
       const VKShaderInterface &interface = shader.interface_get();
       const ShaderInput &shader_input = *interface.texture_get(resource_binding.binding);
@@ -139,7 +139,7 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_sampler(
                  "Missing Texture bind at slot %d : %s > %s",
                  shader_input.binding,
                  shader.name_get().c_str(),
-                 interface.input_name_get(&shader_input));
+                 interface.input_name_get(shader_input));
     }
     return;
   }
@@ -152,25 +152,25 @@ void VKDescriptorSetTracker::update_resource_access_info_binding_sampler(
       break;
     }
     case BindSpaceTextures::Type::Texture: {
-      VKTexture *texture = static_cast<VKTexture *>(elem.resource);
-      if (texture->type_ == GPU_TEXTURE_BUFFER) {
-        VKVertexBuffer &vertex_buffer = *texture->source_buffer_;
+      VKTexture &texture = *static_cast<VKTexture *>(elem.resource);
+      if (texture.type_ == GPU_TEXTURE_BUFFER) {
+        VKVertexBuffer &vertex_buffer = *texture.source_buffer_;
         vertex_buffer.ensure_updated();
         access_info.buffers.append({vertex_buffer.resource(), resource_binding.access_mask});
       }
       else {
         VKSubImageRange subimage = {};
-        if (texture->is_texture_view()) {
-          IndexRange layer_range = texture->layer_range();
-          IndexRange mipmap_range = texture->mip_map_range();
+        if (texture.is_texture_view()) {
+          IndexRange layer_range = texture.layer_range();
+          IndexRange mipmap_range = texture.mip_map_range();
           subimage = {uint32_t(mipmap_range.start()),
                       uint32_t(mipmap_range.size()),
                       uint32_t(layer_range.start()),
                       uint32_t(layer_range.size())};
         }
-        access_info.images.append({texture->vk_image_handle(),
+        access_info.images.append({texture.vk_image_handle(),
                                    resource_binding.access_mask,
-                                   to_vk_image_aspect_flag_bits(texture->device_format_get()),
+                                   to_vk_image_aspect_flag_bits(texture.device_format_get()),
                                    subimage});
       }
       break;
@@ -296,8 +296,8 @@ void VKDescriptorSetTracker::update_resource_access_info(
     render_graph::VKResourceAccessInfo &access_info,
     const VKBufferWithOffset &push_constants_buffer)
 {
-  VKShader &shader = *unwrap(context.shader);
-  VKStateManager &state_manager = context.state_manager_get();
+  const VKShader &shader = *unwrap(context.shader);
+  const VKStateManager &state_manager = context.state_manager_get();
   const VKShaderInterface &shader_interface = shader.interface_get();
 
   for (const VKResourceBinding &resource_binding : shader_interface.resource_bindings_get()) {
@@ -359,19 +359,19 @@ void VKDescriptorSetUpdator::bind_texture_resource(const VKDevice &device,
       break;
     }
     case BindSpaceTextures::Type::Texture: {
-      VKTexture *texture = static_cast<VKTexture *>(elem.resource);
-      if (texture->type_ == GPU_TEXTURE_BUFFER) {
+      VKTexture &texture = *static_cast<VKTexture *>(elem.resource);
+      if (texture.type_ == GPU_TEXTURE_BUFFER) {
         /* Texture buffers are no textures, but wrap around vertex buffers and need to be
          * bound as texel buffers. */
         /* TODO: Investigate if this can be improved in the API. */
-        VKVertexBuffer &vertex_buffer = *texture->source_buffer_;
+        VKVertexBuffer &vertex_buffer = *texture.source_buffer_;
         bind_texel_buffer(vertex_buffer, resource_binding.location);
       }
       else {
         const VKSampler &sampler = device.samplers().get(elem.sampler);
         bind_image(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                    sampler.vk_handle(),
-                   texture->image_view_get(resource_binding.arrayed, VKImageViewFlags::DEFAULT)
+                   texture.image_view_get(resource_binding.arrayed, VKImageViewFlags::DEFAULT)
                        .vk_handle(),
                    VK_IMAGE_LAYOUT_GENERAL,
                    resource_binding.location);
@@ -432,35 +432,35 @@ void VKDescriptorSetUpdator::bind_storage_buffer_resource(
   VkDeviceSize vk_device_size = 0;
   switch (elem.resource_type) {
     case BindSpaceStorageBuffers::Type::IndexBuffer: {
-      VKIndexBuffer *index_buffer = static_cast<VKIndexBuffer *>(elem.resource);
-      vk_buffer = index_buffer->vk_handle();
+      const VKIndexBuffer &index_buffer = *static_cast<VKIndexBuffer *>(elem.resource);
+      vk_buffer = index_buffer.vk_handle();
       /* Using the allocated size of the buffer as conservative depth shader can read additional
        * bytes when there are an uneven number of indices. */
-      vk_device_size = index_buffer->allocated_size_get() - elem.offset;
+      vk_device_size = index_buffer.allocated_size_get() - elem.offset;
       break;
     }
     case BindSpaceStorageBuffers::Type::VertexBuffer: {
-      VKVertexBuffer *vertex_buffer = static_cast<VKVertexBuffer *>(elem.resource);
-      vk_buffer = vertex_buffer->vk_handle();
-      vk_device_size = vertex_buffer->size_used_get() - elem.offset;
+      const VKVertexBuffer &vertex_buffer = *static_cast<VKVertexBuffer *>(elem.resource);
+      vk_buffer = vertex_buffer.vk_handle();
+      vk_device_size = vertex_buffer.size_used_get() - elem.offset;
       break;
     }
     case BindSpaceStorageBuffers::Type::UniformBuffer: {
-      VKUniformBuffer *uniform_buffer = static_cast<VKUniformBuffer *>(elem.resource);
-      vk_buffer = uniform_buffer->vk_handle();
-      vk_device_size = uniform_buffer->size_in_bytes() - elem.offset;
+      const VKUniformBuffer &uniform_buffer = *static_cast<VKUniformBuffer *>(elem.resource);
+      vk_buffer = uniform_buffer.vk_handle();
+      vk_device_size = uniform_buffer.size_in_bytes() - elem.offset;
       break;
     }
     case BindSpaceStorageBuffers::Type::StorageBuffer: {
-      VKStorageBuffer *storage_buffer = static_cast<VKStorageBuffer *>(elem.resource);
-      vk_buffer = storage_buffer->vk_handle();
-      vk_device_size = storage_buffer->usage_size_get();
+      const VKStorageBuffer &storage_buffer = *static_cast<VKStorageBuffer *>(elem.resource);
+      vk_buffer = storage_buffer.vk_handle();
+      vk_device_size = storage_buffer.usage_size_get();
       break;
     }
     case BindSpaceStorageBuffers::Type::Buffer: {
-      VKBuffer *buffer = static_cast<VKBuffer *>(elem.resource);
-      vk_buffer = buffer->vk_handle();
-      vk_device_size = buffer->size_in_bytes() - elem.offset;
+      const VKBuffer &buffer = *static_cast<VKBuffer *>(elem.resource);
+      vk_buffer = buffer.vk_handle();
+      vk_device_size = buffer.size_in_bytes() - elem.offset;
       break;
     }
     case BindSpaceStorageBuffers::Type::Unused: {
@@ -495,7 +495,7 @@ void VKDescriptorSetUpdator::bind_uniform_buffer_resource(
               resource_binding.location);
 }
 
-void VKDescriptorSetUpdator::bind_push_constants(VKPushConstants &push_constants,
+void VKDescriptorSetUpdator::bind_push_constants(const VKPushConstants &push_constants,
                                                  const VKBufferWithOffset &push_constants_buffer)
 {
   const VKPushConstants::Layout &push_constants_layout = push_constants.layout_get();
@@ -511,7 +511,7 @@ void VKDescriptorSetUpdator::bind_push_constants(VKPushConstants &push_constants
 
 void VKDescriptorSetUpdator::bind_shader_resources(const VKDevice &device,
                                                    const VKStateManager &state_manager,
-                                                   VKShader &shader,
+                                                   const VKShader &shader,
                                                    const VKBufferWithOffset &push_constants_buffer)
 {
   const VKShaderInterface &shader_interface = shader.interface_get();
@@ -560,7 +560,7 @@ void VKDescriptorSetUpdator::bind_shader_resources(const VKDevice &device,
 void VKDescriptorSetPoolUpdator::allocate_new_descriptor_set(
     VKDevice &device,
     VKContext &context,
-    VKShader &shader,
+    const VKShader &shader,
     VkDescriptorSetLayout vk_descriptor_set_layout,
     render_graph::VKPipelineData &r_pipeline_data)
 {

@@ -85,7 +85,7 @@ class ShadingView {
 
   ~ShadingView() {};
 
-  void init();
+  void init() const;
 
   void sync();
 
@@ -133,7 +133,7 @@ class MainView {
   {
   }
 
-  void init()
+  void init() const
   {
     for (auto i : IndexRange(6)) {
       shading_views_[i].init();

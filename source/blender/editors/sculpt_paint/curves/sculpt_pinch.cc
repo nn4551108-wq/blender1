@@ -95,9 +95,9 @@ struct PinchOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
-    brush_strength_ = BKE_brush_alpha_get(&curves_sculpt_->paint, brush_);
+    brush_strength_ = BKE_brush_alpha_get(curves_sculpt_->paint, brush_);
 
     invert_factor_ = self_->invert_pinch_ ? -1.0f : 1.0f;
 
@@ -171,7 +171,7 @@ struct PinchOperationExecutor {
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
     const OffsetIndices points_by_curve = curves_->points_by_curve();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
     MutableSpan<float3> positions_cu = curves_->positions_for_write();
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -195,7 +195,7 @@ struct PinchOperationExecutor {
 
               const float dist_to_brush_re = std::sqrt(dist_to_brush_sq_re);
               const float t = math::safe_divide(dist_to_brush_re, brush_radius_base_re_);
-              const float radius_falloff = t * BKE_brush_curve_strength(brush_, t, 1.0f);
+              const float radius_falloff = t * BKE_brush_curve_strength(*brush_, t, 1.0f);
               const float weight = invert_factor_ * 0.1f * brush_strength_ * radius_falloff *
                                    point_factors_[point_i];
 
@@ -205,7 +205,7 @@ struct PinchOperationExecutor {
               float3 new_symm_pos_wo;
               ED_view3d_win_to_3d(
                   ctx_.v3d,
-                  ctx_.region,
+                  *ctx_.region,
                   math::transform_point(transforms_.curves_to_world, old_symm_pos_cu),
                   new_symm_pos_re,
                   new_symm_pos_wo);
@@ -229,7 +229,7 @@ struct PinchOperationExecutor {
     float3 brush_pos_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_pos_wo);
@@ -269,7 +269,7 @@ struct PinchOperationExecutor {
 
               const float dist_to_brush_cu = std::sqrt(dist_to_brush_sq_cu);
               const float t = math::safe_divide(dist_to_brush_cu, brush_radius_cu);
-              const float radius_falloff = t * BKE_brush_curve_strength(brush_, t, 1.0f);
+              const float radius_falloff = t * BKE_brush_curve_strength(*brush_, t, 1.0f);
               const float weight = invert_factor_ * 0.1f * brush_strength_ * radius_falloff *
                                    point_factors_[point_i];
 

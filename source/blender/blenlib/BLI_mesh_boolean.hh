@@ -50,7 +50,7 @@ IMesh boolean_mesh(IMesh &imesh,
                    bool use_self,
                    bool hole_tolerant,
                    IMesh *imesh_triangulated,
-                   IMeshArena *arena);
+                   IMeshArena &arena);
 
 /**
  * This is like boolean, but operates on #IMesh's whose faces are all triangles.
@@ -68,7 +68,7 @@ IMesh boolean_trimesh(IMesh &tm_in,
                       FunctionRef<int(int)> shape_fn,
                       bool use_self,
                       bool hole_tolerant,
-                      IMeshArena *arena);
+                      IMeshArena &arena);
 
 }  // namespace blender::meshintersect
 

@@ -82,31 +82,31 @@ namespace blender::ed::outliner {
  *
  * \note Handles its own undo push.
  */
-static void do_outliner_item_editmode_toggle(bContext *C, Scene *scene, Base *base)
+static void do_outliner_item_editmode_toggle(bContext *C, Scene *scene, Base &base)
 {
   Main *bmain = CTX_data_main(C);
-  Object *ob = base->object;
+  Object &ob = *base.object;
 
   bool changed = false;
   if (BKE_object_is_in_editmode(ob)) {
-    changed = object::editmode_exit_ex(bmain, scene, ob, object::EM_FREEDATA);
+    changed = object::editmode_exit_ex(bmain, scene, &ob, object::EM_FREEDATA);
     if (changed) {
-      object::base_select(base, object::BA_DESELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
+      object::base_select(&base, object::BA_DESELECT);
+      WM_event_add_notifier(*C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
     }
   }
   else {
-    changed = object::editmode_enter_ex(CTX_data_main(C), scene, ob, object::EM_NO_CONTEXT);
+    changed = object::editmode_enter_ex(CTX_data_main(C), scene, &ob, object::EM_NO_CONTEXT);
     if (changed) {
-      object::base_select(base, object::BA_SELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_MODE, nullptr);
+      object::base_select(&base, object::BA_SELECT);
+      WM_event_add_notifier(*C, NC_SCENE | ND_MODE, nullptr);
     }
   }
 
   if (changed) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-    ED_outliner_select_sync_from_object_tag(C);
-    ED_undo_push(C, "Outliner Edit Mode Toggle");
+    ED_outliner_select_sync_from_object_tag(*C);
+    ED_undo_push(*C, "Outliner Edit Mode Toggle");
   }
 }
 
@@ -115,36 +115,36 @@ static void do_outliner_item_editmode_toggle(bContext *C, Scene *scene, Base *ba
  *
  * \note Handles its own undo push.
  */
-static void do_outliner_item_posemode_toggle(bContext *C, Scene *scene, Base *base)
+static void do_outliner_item_posemode_toggle(bContext *C, Scene *scene, Base &base)
 {
   Main *bmain = CTX_data_main(C);
-  Object *ob = base->object;
+  Object &ob = *base.object;
 
-  if (!BKE_id_is_editable(CTX_data_main(C), &ob->id)) {
-    BKE_report(CTX_wm_reports(C), RPT_WARNING, "Cannot pose non-editable data");
+  if (!BKE_id_is_editable(CTX_data_main(C), &ob.id)) {
+    BKE_report(CTX_wm_reports(*C), RPT_WARNING, "Cannot pose non-editable data");
     return;
   }
 
   bool changed = false;
-  if (ob->mode & OB_MODE_POSE) {
-    changed = ED_object_posemode_exit_ex(bmain, ob);
+  if (ob.mode & OB_MODE_POSE) {
+    changed = ED_object_posemode_exit_ex(bmain, &ob);
     if (changed) {
-      object::base_select(base, object::BA_DESELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
+      object::base_select(&base, object::BA_DESELECT);
+      WM_event_add_notifier(*C, NC_SCENE | ND_MODE | NS_MODE_OBJECT, nullptr);
     }
   }
   else {
     changed = ED_object_posemode_enter_ex(bmain, ob);
     if (changed) {
-      object::base_select(base, object::BA_SELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_MODE | NS_MODE_POSE, nullptr);
+      object::base_select(&base, object::BA_SELECT);
+      WM_event_add_notifier(*C, NC_SCENE | ND_MODE | NS_MODE_POSE, nullptr);
     }
   }
 
   if (changed) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-    ED_outliner_select_sync_from_object_tag(C);
-    ED_undo_push(C, "Outliner Pose Mode Toggle");
+    ED_outliner_select_sync_from_object_tag(*C);
+    ED_undo_push(*C, "Outliner Pose Mode Toggle");
   }
 }
 
@@ -159,25 +159,25 @@ static void do_outliner_item_posemode_toggle(bContext *C, Scene *scene, Base *ba
  *
  * \note Handles its own undo push.
  */
-static void do_outliner_item_mode_toggle_generic(bContext *C,
+static void do_outliner_item_mode_toggle_generic(bContext &C,
                                                  const TreeViewContext &tvc,
-                                                 Base *base)
+                                                 Base &base)
 {
   const eObjectMode active_mode = tvc.obact->mode;
   ED_undo_group_begin(C);
 
-  if (object::mode_set(C, OB_MODE_OBJECT)) {
-    const Main *bmain = CTX_data_main(C);
-    BKE_view_layer_synced_ensure(*bmain, tvc.scene, tvc.view_layer);
-    Base *base_active = BKE_view_layer_base_find(tvc.view_layer, tvc.obact);
-    if (base_active != base) {
-      BKE_view_layer_base_deselect_all(*bmain, tvc.scene, tvc.view_layer);
-      BKE_view_layer_base_select_and_set_active(tvc.view_layer, base);
+  if (object::mode_set(&C, OB_MODE_OBJECT)) {
+    const Main &bmain = *CTX_data_main(&C);
+    BKE_view_layer_synced_ensure(bmain, tvc.scene, tvc.view_layer);
+    const Base *base_active = BKE_view_layer_base_find(*tvc.view_layer, tvc.obact);
+    if (base_active != &base) {
+      BKE_view_layer_base_deselect_all(bmain, tvc.scene, tvc.view_layer);
+      BKE_view_layer_base_select_and_set_active(*tvc.view_layer, base);
       DEG_id_tag_update(&tvc.scene->id, ID_RECALC_SELECT);
       ED_undo_push(C, "Change Active");
 
       /* Operator call does undo push. */
-      object::mode_set(C, active_mode);
+      object::mode_set(&C, active_mode);
       ED_outliner_select_sync_from_object_tag(C);
     }
   }
@@ -189,12 +189,12 @@ void outliner_item_mode_toggle(bContext *C,
                                TreeElement *te,
                                const bool do_extend)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  TreeStoreElem &tselem = *TREESTORE(te);
 
-  if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
-    Object *ob = id_cast<Object *>(tselem->id);
+  if ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
+    const Object *ob = id_cast<Object *>(tselem.id);
     BKE_view_layer_synced_ensure(*tvc.bmain, tvc.scene, tvc.view_layer);
-    Base *base = BKE_view_layer_base_find(tvc.view_layer, ob);
+    Base *base = BKE_view_layer_base_find(*tvc.view_layer, ob);
 
     /* Hidden objects can be removed from the mode. */
     if (!base || (!(base->flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) &&
@@ -204,16 +204,16 @@ void outliner_item_mode_toggle(bContext *C,
     }
 
     if (!do_extend) {
-      do_outliner_item_mode_toggle_generic(C, tvc, base);
+      do_outliner_item_mode_toggle_generic(*C, tvc, *base);
     }
     else if (tvc.ob_edit && OB_TYPE_SUPPORT_EDITMODE(ob->type)) {
       /* Grease Pencil does not support multi-object editing yet. */
       if (ob->type != OB_GREASE_PENCIL) {
-        do_outliner_item_editmode_toggle(C, tvc.scene, base);
+        do_outliner_item_editmode_toggle(C, tvc.scene, *base);
       }
     }
     else if (tvc.ob_pose && ob->type == OB_ARMATURE) {
-      do_outliner_item_posemode_toggle(C, tvc.scene, base);
+      do_outliner_item_posemode_toggle(C, tvc.scene, *base);
     }
   }
 }
@@ -224,32 +224,35 @@ void outliner_item_mode_toggle(bContext *C,
 /** \name Element Activation
  * \{ */
 
-static void tree_element_viewlayer_activate(bContext *C, TreeElement *te)
+static void tree_element_viewlayer_activate(const bContext *C, TreeElement &te)
 {
   /* paranoia check */
-  if (te->store_elem->type != TSE_R_LAYER) {
+  if (te.store_elem->type != TSE_R_LAYER) {
     return;
   }
 
-  ViewLayer *view_layer = static_cast<ViewLayer *>(te->directdata);
-  wmWindow *win = CTX_wm_window(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  ViewLayer *view_layer = static_cast<ViewLayer *>(te.directdata);
+  wmWindow *win = CTX_wm_window(*C);
+  const Scene &scene = *WM_window_get_active_scene(win);
 
-  if (BLI_findindex(&scene->view_layers, view_layer) != -1) {
-    WM_window_set_active_view_layer(win, view_layer);
-    WM_event_add_notifier(C, NC_SCREEN | ND_LAYER, nullptr);
+  if (BLI_findindex(&scene.view_layers, view_layer) != -1) {
+    WM_window_set_active_view_layer(win, *view_layer);
+    WM_event_add_notifier(*C, NC_SCREEN | ND_LAYER, nullptr);
   }
 }
 
 /**
  * Select object tree
  */
-static void do_outliner_object_select_recursive(
-    const Main &bmain, const Scene *scene, ViewLayer *view_layer, Object *ob_parent, bool select)
+static void do_outliner_object_select_recursive(const Main &bmain,
+                                                const Scene *scene,
+                                                ViewLayer *view_layer,
+                                                const Object *ob_parent,
+                                                bool select)
 {
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
-    Object *ob = base.object;
+    const Object *ob = base.object;
     if (((base.flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0) &&
         BKE_object_is_child_recursive(ob_parent, ob))
     {
@@ -258,24 +261,26 @@ static void do_outliner_object_select_recursive(
   }
 }
 
-static void do_outliner_bone_select_recursive(bArmature *arm, Bone *bone_parent, bool select)
+static void do_outliner_bone_select_recursive(const bArmature *arm, Bone &bone_parent, bool select)
 {
-  for (Bone &bone : bone_parent->childbase) {
-    if (select && animrig::bone_is_selectable(arm, &bone)) {
+  for (Bone &bone : bone_parent.childbase) {
+    if (select && animrig::bone_is_selectable(arm, bone)) {
       bone.flag |= BONE_SELECTED;
     }
     else {
       bone.flag &= ~(BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL);
     }
-    do_outliner_bone_select_recursive(arm, &bone, select);
+    do_outliner_bone_select_recursive(arm, bone, select);
   }
 }
 
-static void do_outliner_ebone_select_recursive(bArmature *arm, EditBone *ebone_parent, bool select)
+static void do_outliner_ebone_select_recursive(const bArmature *arm,
+                                               EditBone &ebone_parent,
+                                               bool select)
 {
   EditBone *ebone;
-  for (ebone = ebone_parent->next; ebone; ebone = ebone->next) {
-    if (ED_armature_ebone_is_child_recursive(ebone_parent, ebone)) {
+  for (ebone = ebone_parent.next; ebone; ebone = ebone->next) {
+    if (ED_armature_ebone_is_child_recursive(&ebone_parent, ebone)) {
       if (select && EBONE_SELECTABLE(arm, ebone)) {
         ebone->flag |= BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL;
       }
@@ -294,16 +299,16 @@ static void tree_element_object_activate(bContext *C,
                                          const eOLSetState set,
                                          bool recursive)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  TreeStoreElem &tselem = *TREESTORE(te);
   TreeStoreElem *parent_tselem = nullptr;
   TreeElement *parent_te = nullptr;
   Scene *sce;
   Base *base;
-  Object *ob = nullptr;
+  const Object *ob = nullptr;
 
   /* if id is not object, we search back */
-  if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
-    ob = id_cast<Object *>(tselem->id);
+  if ((tselem.type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
+    ob = id_cast<Object *>(tselem.id);
   }
   else {
     parent_te = outliner_search_back_te(te, ID_OB);
@@ -324,25 +329,25 @@ static void tree_element_object_activate(bContext *C,
 
   sce = id_cast<Scene *>(outliner_search_back(te, ID_SCE));
   if (sce && scene != sce) {
-    WM_window_set_active_scene(&bmain, C, CTX_wm_window(C), sce);
-    view_layer = WM_window_get_active_view_layer(CTX_wm_window(C));
+    WM_window_set_active_scene(&bmain, C, CTX_wm_window(*C), sce);
+    view_layer = WM_window_get_active_view_layer(CTX_wm_window(*C));
     scene = sce;
   }
 
   /* find associated base in current scene */
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  base = BKE_view_layer_base_find(view_layer, ob);
+  base = BKE_view_layer_base_find(*view_layer, ob);
 
   if (scene->toolsettings->object_flag & SCE_OBJECT_MODE_LOCK) {
     if (base != nullptr) {
-      Object *obact = BKE_view_layer_active_object_get(view_layer);
+      const Object *obact = BKE_view_layer_active_object_get(view_layer);
       const eObjectMode object_mode = obact ? obact->mode : OB_MODE_OBJECT;
-      if (base && !BKE_object_is_mode_compat(base->object, object_mode)) {
+      if (base && !BKE_object_is_mode_compat(*base->object, object_mode)) {
         if (object_mode == OB_MODE_OBJECT) {
           Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-          object::mode_generic_exit(&bmain, depsgraph, scene, base->object);
+          object::mode_generic_exit(&bmain, depsgraph, scene, *base->object);
         }
-        if (!BKE_object_is_mode_compat(base->object, object_mode)) {
+        if (!BKE_object_is_mode_compat(*base->object, object_mode)) {
           base = nullptr;
         }
       }
@@ -398,16 +403,19 @@ static void tree_element_object_activate(bContext *C,
         object::base_activate_with_mode_exit_if_needed(C, base); /* adds notifier */
       }
       DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
+      WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
     }
   }
 }
 
-static void tree_element_material_activate(
-    bContext *C, const Main &bmain, const Scene *scene, ViewLayer *view_layer, TreeElement *te)
+static void tree_element_material_activate(const bContext *C,
+                                           const Main &bmain,
+                                           const Scene *scene,
+                                           ViewLayer *view_layer,
+                                           TreeElement &te)
 {
   /* we search for the object parent */
-  Object *ob = id_cast<Object *>(outliner_search_back(te, ID_OB));
+  Object *ob = id_cast<Object *>(outliner_search_back(&te, ID_OB));
   /* NOTE: `ob->matbits` can be nullptr when a local object points to a library mesh. */
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   if (ob == nullptr || ob != BKE_view_layer_active_object_get(view_layer) ||
@@ -417,25 +425,25 @@ static void tree_element_material_activate(
   }
 
   /* In ob mat array? */
-  TreeElement *tes = te->parent;
-  if (tes->idcode == ID_OB) {
-    ob->actcol = te->index + 1;
-    ob->matbits[te->index] = 1; /* Make ob material active too. */
+  const TreeElement &tes = *te.parent;
+  if (tes.idcode == ID_OB) {
+    ob->actcol = te.index + 1;
+    ob->matbits[te.index] = 1; /* Make ob material active too. */
   }
   else {
     /* or in obdata material */
-    ob->actcol = te->index + 1;
-    ob->matbits[te->index] = 0; /* Make obdata material active too. */
+    ob->actcol = te.index + 1;
+    ob->matbits[te.index] = 0; /* Make obdata material active too. */
   }
 
   /* Tagging object for update seems a bit stupid here, but looks like we have to do it
    * for render views to update. See #42973.
    * Note that RNA material update does it too, see e.g. rna_MaterialSlot_update(). */
   DEG_id_tag_update(id_cast<ID *>(ob), ID_RECALC_TRANSFORM);
-  WM_event_add_notifier(C, NC_MATERIAL | ND_SHADING_LINKS, nullptr);
+  WM_event_add_notifier(*C, NC_MATERIAL | ND_SHADING_LINKS, nullptr);
 }
 
-static void tree_element_camera_activate(bContext *C, Scene *scene, TreeElement *te)
+static void tree_element_camera_activate(const bContext *C, Scene *scene, TreeElement *te)
 {
   Object *ob = id_cast<Object *>(outliner_search_back(te, ID_OB));
 
@@ -447,82 +455,86 @@ static void tree_element_camera_activate(bContext *C, Scene *scene, TreeElement 
 
   scene->camera = ob;
 
-  Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = bmain->wm.first();
+  Main &bmain = *CTX_data_main(C);
+  const wmWindowManager &wm = *bmain.wm.first();
 
-  WM_windows_scene_data_sync(&wm->windows, scene);
+  WM_windows_scene_data_sync(&wm.windows, scene);
   DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_SCENE | NA_EDITED, nullptr);
+  DEG_relations_tag_update(&bmain);
+  WM_event_add_notifier(*C, NC_SCENE | NA_EDITED, nullptr);
 }
 
-static void tree_element_world_activate(bContext *C, Scene *scene, TreeElement *te)
+static void tree_element_world_activate(bContext *C, const Scene *scene, TreeElement &te)
 {
   Scene *sce = nullptr;
 
-  TreeElement *tep = te->parent;
+  TreeElement *tep = te.parent;
   if (tep) {
-    TreeStoreElem *tselem = TREESTORE(tep);
-    if (tselem->type == TSE_SOME_ID) {
-      sce = id_cast<Scene *>(tselem->id);
+    TreeStoreElem &tselem = *TREESTORE(tep);
+    if (tselem.type == TSE_SOME_ID) {
+      sce = id_cast<Scene *>(tselem.id);
     }
   }
 
   /* make new scene active */
   if (sce && scene != sce) {
-    WM_window_set_active_scene(CTX_data_main(C), C, CTX_wm_window(C), sce);
+    WM_window_set_active_scene(CTX_data_main(C), C, CTX_wm_window(*C), sce);
   }
 }
 
-static void tree_element_defgroup_activate(bContext *C, TreeElement *te, TreeStoreElem *tselem)
+static void tree_element_defgroup_activate(const bContext &C,
+                                           TreeElement &te,
+                                           TreeStoreElem &tselem)
 {
   /* id in tselem is object */
-  Object *ob = id_cast<Object *>(tselem->id);
-  BLI_assert(te->index + 1 >= 0);
-  BKE_object_defgroup_active_index_set(ob, te->index + 1);
+  Object &ob = *id_cast<Object *>(tselem.id);
+  BLI_assert(te.index + 1 >= 0);
+  BKE_object_defgroup_active_index_set(ob, te.index + 1);
 
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, &ob);
 }
 
-static void tree_element_gplayer_activate(bContext *C, TreeElement *te, TreeStoreElem *tselem)
+static void tree_element_gplayer_activate(const bContext *C,
+                                          TreeElement &te,
+                                          TreeStoreElem &tselem)
 {
-  bGPdata *gpd = id_cast<bGPdata *>(tselem->id);
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(te->directdata);
+  bGPdata *gpd = id_cast<bGPdata *>(tselem.id);
+  bGPDlayer *gpl = static_cast<bGPDlayer *>(te.directdata);
 
   /* We can only have a single "active" layer at a time
    * and there must always be an active layer... */
   if (gpl) {
     BKE_annotations_layer_active_set(gpd, gpl);
     DEG_id_tag_update(&gpd->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, gpd);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, gpd);
   }
 }
 
-static void tree_element_grease_pencil_node_activate(bContext *C,
-                                                     TreeElement *te,
-                                                     TreeStoreElem *tselem)
+static void tree_element_grease_pencil_node_activate(const bContext &C,
+                                                     const TreeElement *te,
+                                                     TreeStoreElem &tselem)
 {
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(tselem->id);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(tselem.id);
   bke::greasepencil::TreeNode &node = tree_element_cast<TreeElementGreasePencilNode>(te)->node();
 
   if (node.is_layer()) {
     if (grease_pencil.has_active_group()) {
-      WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+      WM_msg_publish_rna_prop(*CTX_wm_message_bus(C),
                               &grease_pencil.id,
                               &grease_pencil,
                               GreasePencilv3LayerGroup,
                               active);
     }
     WM_msg_publish_rna_prop(
-        CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+        *CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
   }
   if (node.is_group()) {
     if (grease_pencil.has_active_layer()) {
       WM_msg_publish_rna_prop(
-          CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+          *CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
     }
-    WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+    WM_msg_publish_rna_prop(*CTX_wm_message_bus(C),
                             &grease_pencil.id,
                             &grease_pencil,
                             GreasePencilv3LayerGroup,
@@ -535,28 +547,28 @@ static void tree_element_grease_pencil_node_activate(bContext *C,
   WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 }
 
-static void tree_element_bonecollection_activate(bContext *C,
-                                                 TreeElement *te,
-                                                 TreeStoreElem *tselem)
+static void tree_element_bonecollection_activate(const bContext &C,
+                                                 TreeElement &te,
+                                                 TreeStoreElem &tselem)
 {
-  bArmature *arm = reinterpret_cast<bArmature *>(tselem->id);
-  BoneCollection *bcoll = reinterpret_cast<BoneCollection *>(te->directdata);
+  bArmature *arm = reinterpret_cast<bArmature *>(tselem.id);
+  BoneCollection *bcoll = reinterpret_cast<BoneCollection *>(te.directdata);
   ANIM_armature_bonecoll_active_set(arm, bcoll);
   WM_event_add_notifier(C, NC_OBJECT | ND_BONE_COLLECTION, arm);
 }
 
-static void tree_element_posechannel_activate(bContext *C,
+static void tree_element_posechannel_activate(const bContext &C,
                                               const Scene *scene,
                                               ViewLayer *view_layer,
-                                              TreeElement *te,
-                                              TreeStoreElem *tselem,
+                                              TreeElement &te,
+                                              TreeStoreElem &tselem,
                                               const eOLSetState set,
                                               bool recursive)
 {
-  const Main *bmain = CTX_data_main(C);
-  Object *ob = id_cast<Object *>(tselem->id);
-  bArmature *arm = id_cast<bArmature *>(ob->data);
-  bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
+  const Main *bmain = CTX_data_main(&C);
+  Object &ob = *id_cast<Object *>(tselem.id);
+  bArmature &arm = *id_cast<bArmature *>(ob.data);
+  bPoseChannel &pchan = *static_cast<bPoseChannel *>(te.directdata);
 
   if (set != OL_SETSEL_EXTEND) {
     /* Single select forces all other bones to get unselected. */
@@ -572,7 +584,7 @@ static void tree_element_posechannel_activate(bContext *C,
       }
 
       for (bPoseChannel &pchannel : ob_iter->pose->chanbase) {
-        animrig::bone_deselect(&pchannel);
+        animrig::bone_deselect(pchannel);
       }
 
       if (ob != ob_iter) {
@@ -581,37 +593,37 @@ static void tree_element_posechannel_activate(bContext *C,
     }
   }
 
-  Bone *bone = pchan->bone_get(*ob);
-  if ((set == OL_SETSEL_EXTEND) && (pchan->flag & POSE_SELECTED)) {
+  Bone *bone = pchan.bone_get(ob);
+  if ((set == OL_SETSEL_EXTEND) && (pchan.flag & POSE_SELECTED)) {
     animrig::bone_deselect(pchan);
   }
   else {
-    if (animrig::bone_is_visible(arm, {pchan, bone})) {
+    if (animrig::bone_is_visible(&arm, {&pchan, bone})) {
       animrig::bone_select(pchan);
     }
-    arm->act_bone = bone;
+    arm.act_bone = bone;
   }
 
   if (recursive) {
     /* Recursive select/deselect */
-    do_outliner_bone_select_recursive(arm, bone, (pchan->flag & POSE_SELECTED) != 0);
+    do_outliner_bone_select_recursive(&arm, *bone, (pchan.flag & POSE_SELECTED) != 0);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, ob);
-  DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, &ob);
+  DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
 }
 
-static void tree_element_bone_activate(bContext *C,
+static void tree_element_bone_activate(const bContext &C,
                                        const Main &bmain,
                                        const Scene *scene,
                                        ViewLayer *view_layer,
-                                       TreeElement *te,
-                                       TreeStoreElem *tselem,
+                                       TreeElement &te,
+                                       TreeStoreElem &tselem,
                                        const eOLSetState set,
                                        bool recursive)
 {
-  bArmature *arm = id_cast<bArmature *>(tselem->id);
-  Bone *bone = static_cast<Bone *>(te->directdata);
+  bArmature *arm = id_cast<bArmature *>(tselem.id);
+  Bone *bone = static_cast<Bone *>(te.directdata);
 
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
@@ -622,7 +634,7 @@ static void tree_element_bone_activate(bContext *C,
            bone_iter = bone_iter->next)
       {
         bone_iter->flag &= ~(BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL);
-        do_outliner_bone_select_recursive(arm, bone_iter, false);
+        do_outliner_bone_select_recursive(arm, *bone_iter, false);
       }
     }
   }
@@ -631,7 +643,7 @@ static void tree_element_bone_activate(bContext *C,
     bone->flag &= ~BONE_SELECTED;
   }
   else {
-    if (animrig::bone_is_visible(arm, bone) && ((bone->flag & BONE_UNSELECTABLE) == 0)) {
+    if (animrig::bone_is_visible(arm, *bone) && ((bone->flag & BONE_UNSELECTABLE) == 0)) {
       bone->flag |= BONE_SELECTED;
     }
     arm->act_bone = bone;
@@ -639,85 +651,88 @@ static void tree_element_bone_activate(bContext *C,
 
   if (recursive) {
     /* Recursive select/deselect */
-    do_outliner_bone_select_recursive(arm, bone, (bone->flag & BONE_SELECTED) != 0);
+    do_outliner_bone_select_recursive(arm, *bone, (bone->flag & BONE_SELECTED) != 0);
   }
 
   WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, ob);
 }
 
 /** Edit-bones only draw in edit-mode armature. */
-static void tree_element_active_ebone__sel(bContext *C, bArmature *arm, EditBone *ebone, short sel)
+static void tree_element_active_ebone__sel(const bContext &C,
+                                           bArmature *arm,
+                                           EditBone *ebone,
+                                           short sel)
 {
   if (sel) {
     arm->act_edbone = ebone;
   }
   if (EBONE_SELECTABLE(arm, ebone)) {
-    ED_armature_ebone_select_set(ebone, sel);
+    ED_armature_ebone_select_set(*ebone, sel);
   }
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, CTX_data_edit_object(C));
+  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, CTX_data_edit_object(&C));
 }
 
-static void tree_element_ebone_activate(bContext *C,
+static void tree_element_ebone_activate(const bContext *C,
                                         const Scene *scene,
                                         ViewLayer *view_layer,
-                                        TreeElement *te,
-                                        TreeStoreElem *tselem,
+                                        TreeElement &te,
+                                        TreeStoreElem &tselem,
                                         const eOLSetState set,
                                         bool recursive)
 {
-  bArmature *arm = id_cast<bArmature *>(tselem->id);
-  EditBone *ebone = static_cast<EditBone *>(te->directdata);
+  bArmature *arm = id_cast<bArmature *>(tselem.id);
+  EditBone *ebone = static_cast<EditBone *>(te.directdata);
 
   if (set == OL_SETSEL_NORMAL) {
     ObjectsInModeParams ob_params{};
     ob_params.object_mode = OB_MODE_EDIT;
     ob_params.no_dup_data = true;
 
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     Vector<Base *> bases = BKE_view_layer_array_from_bases_in_mode_params(
-        *bmain, scene, view_layer, nullptr, &ob_params);
+        bmain, scene, view_layer, nullptr, ob_params);
     ED_armature_edit_deselect_all_multi_ex(bases);
 
-    tree_element_active_ebone__sel(C, arm, ebone, true);
+    tree_element_active_ebone__sel(*C, arm, ebone, true);
   }
   else if (set == OL_SETSEL_EXTEND) {
     if (!(ebone->flag & BONE_SELECTED)) {
-      tree_element_active_ebone__sel(C, arm, ebone, true);
+      tree_element_active_ebone__sel(*C, arm, ebone, true);
     }
     else {
       /* entirely selected, so de-select */
-      tree_element_active_ebone__sel(C, arm, ebone, false);
+      tree_element_active_ebone__sel(*C, arm, ebone, false);
     }
   }
 
   if (recursive) {
     /* Recursive select/deselect */
-    do_outliner_ebone_select_recursive(arm, ebone, (ebone->flag & BONE_SELECTED) != 0);
+    do_outliner_ebone_select_recursive(arm, *ebone, (ebone->flag & BONE_SELECTED) != 0);
   }
 }
 
-static void tree_element_modifier_activate(bContext *C,
-                                           TreeElement *te,
-                                           TreeStoreElem *tselem,
+static void tree_element_modifier_activate(const bContext *C,
+                                           TreeElement &te,
+                                           TreeStoreElem &tselem,
                                            const eOLSetState set)
 {
-  Object *ob = id_cast<Object *>(tselem->id);
-  ModifierData *md = static_cast<ModifierData *>(te->directdata);
+  Object *ob = id_cast<Object *>(tselem.id);
+  ModifierData *md = static_cast<ModifierData *>(te.directdata);
 
   if (set == OL_SETSEL_NORMAL) {
-    BKE_object_modifier_set_active(ob, md);
-    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, ob);
+    BKE_object_modifier_set_active(*ob, md);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_MODIFIER, ob);
   }
 }
 
-static void tree_element_psys_activate(bContext *C, TreeStoreElem *tselem)
+static void tree_element_psys_activate(const bContext &C, TreeStoreElem &tselem)
 {
-  Object *ob = id_cast<Object *>(tselem->id);
+  Object *ob = id_cast<Object *>(tselem.id);
 
   WM_event_add_notifier(C, NC_OBJECT | ND_PARTICLE | NA_EDITED, ob);
 }
 
-static void tree_element_constraint_activate(bContext *C,
+static void tree_element_constraint_activate(const bContext *C,
                                              const Scene *scene,
                                              ViewLayer *view_layer,
                                              TreeElement *te,
@@ -731,58 +746,58 @@ static void tree_element_constraint_activate(bContext *C,
   while (te) {
     tselem = TREESTORE(te);
     if (tselem->type == TSE_POSE_CHANNEL) {
-      tree_element_posechannel_activate(C, scene, view_layer, te, tselem, set, false);
+      tree_element_posechannel_activate(*C, scene, view_layer, *te, *tselem, set, false);
       return;
     }
     te = te->parent;
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_CONSTRAINT, ob);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_CONSTRAINT, ob);
 }
 
-static void tree_element_strip_activate(bContext *C,
-                                        WorkSpace *workspace,
-                                        TreeElement *te,
+static void tree_element_strip_activate(const bContext *C,
+                                        WorkSpace &workspace,
+                                        const TreeElement *te,
                                         const eOLSetState set)
 {
-  Scene *sequencer_scene = workspace->sequencer_scene;
+  Scene *sequencer_scene = workspace.sequencer_scene;
   if (!sequencer_scene) {
     return;
   }
-  const TreeElementStrip *te_strip = tree_element_cast<TreeElementStrip>(te);
-  Strip *strip = &te_strip->get_strip();
-  Editing *ed = seq::editing_get(sequencer_scene);
+  const TreeElementStrip &te_strip = *tree_element_cast<TreeElementStrip>(te);
+  Strip &strip = te_strip.get_strip();
+  Editing &ed = *seq::editing_get(sequencer_scene);
 
-  if (BLI_findindex(ed->current_strips(), strip) != -1) {
+  if (BLI_findindex(ed.current_strips(), &strip) != -1) {
     if (set == OL_SETSEL_EXTEND) {
       seq::select_active_set(sequencer_scene, nullptr);
     }
     vse::deselect_all_strips(sequencer_scene);
 
-    if ((set == OL_SETSEL_EXTEND) && strip->flag & SEQ_SELECT) {
-      strip->flag &= ~SEQ_SELECT;
+    if ((set == OL_SETSEL_EXTEND) && strip.flag & SEQ_SELECT) {
+      strip.flag &= ~SEQ_SELECT;
     }
     else {
-      strip->flag |= SEQ_SELECT;
-      seq::select_active_set(sequencer_scene, strip);
+      strip.flag |= SEQ_SELECT;
+      seq::select_active_set(sequencer_scene, &strip);
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, sequencer_scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER | NA_SELECTED, sequencer_scene);
 }
 
-static void tree_element_strip_dup_activate(WorkSpace *workspace, TreeElement * /*te*/)
+static void tree_element_strip_dup_activate(const WorkSpace &workspace, const TreeElement & /*te*/)
 {
-  Scene *sequencer_scene = workspace->sequencer_scene;
+  const Scene *sequencer_scene = workspace.sequencer_scene;
   if (!sequencer_scene) {
     return;
   }
-  Editing *ed = seq::editing_get(sequencer_scene);
+  Editing &ed = *seq::editing_get(sequencer_scene);
 
 #if 0
   select_single_seq(strip, 1);
 #endif
-  Strip *p = ed->current_strips()->first();
+  Strip *p = ed.current_strips()->first();
   while (p) {
     if ((!p->data) || (!p->data->stripdata) || (p->data->stripdata->filename[0] == '\0')) {
       p = p->next;
@@ -800,45 +815,45 @@ static void tree_element_strip_dup_activate(WorkSpace *workspace, TreeElement * 
 
 static void tree_element_master_collection_activate(const bContext *C)
 {
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  LayerCollection *layer_collection = static_cast<LayerCollection *>(
-      view_layer->layer_collections.first_);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  LayerCollection &layer_collection = *static_cast<LayerCollection *>(
+      view_layer.layer_collections.first_);
+  BKE_layer_collection_activate(&view_layer, layer_collection);
+  /* A very precise notifier - ND_LAYER alone is quite vague, we want to avoid unnecessary work
+   * when only the active collection changes. */
+  WM_main_add_notifier(NC_SCENE | ND_LAYER | NS_LAYER_COLLECTION | NA_ACTIVATED, nullptr);
+}
+
+static void tree_element_layer_collection_activate(const bContext *C, TreeElement &te)
+{
+  const Scene &scene = *CTX_data_scene(C);
+  LayerCollection &layer_collection = *static_cast<LayerCollection *>(te.directdata);
+  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, &layer_collection);
   BKE_layer_collection_activate(view_layer, layer_collection);
   /* A very precise notifier - ND_LAYER alone is quite vague, we want to avoid unnecessary work
    * when only the active collection changes. */
   WM_main_add_notifier(NC_SCENE | ND_LAYER | NS_LAYER_COLLECTION | NA_ACTIVATED, nullptr);
 }
 
-static void tree_element_layer_collection_activate(bContext *C, TreeElement *te)
+static void tree_element_text_activate(const bContext &C, TreeElement &te)
 {
-  Scene *scene = CTX_data_scene(C);
-  LayerCollection *layer_collection = static_cast<LayerCollection *>(te->directdata);
-  ViewLayer *view_layer = BKE_view_layer_find_from_collection(scene, layer_collection);
-  BKE_layer_collection_activate(view_layer, layer_collection);
-  /* A very precise notifier - ND_LAYER alone is quite vague, we want to avoid unnecessary work
-   * when only the active collection changes. */
-  WM_main_add_notifier(NC_SCENE | ND_LAYER | NS_LAYER_COLLECTION | NA_ACTIVATED, nullptr);
-}
-
-static void tree_element_text_activate(bContext *C, TreeElement *te)
-{
-  Text *text = reinterpret_cast<Text *>(te->store_elem->id);
+  Text *text = reinterpret_cast<Text *>(te.store_elem->id);
   ED_text_activate_in_screen(C, text);
 }
 
 void tree_element_activate(bContext *C,
                            const TreeViewContext &tvc,
-                           TreeElement *te,
+                           TreeElement &te,
                            const eOLSetState set,
                            const bool handle_all_types)
 {
-  switch (te->idcode) {
+  switch (te.idcode) {
     /** \note #ID_OB only if handle_all_type is true,
      * else objects are handled specially to allow multiple selection.
      * See #do_outliner_item_activate. */
     case ID_OB:
       if (handle_all_types) {
-        tree_element_object_activate(C, *tvc.bmain, tvc.scene, tvc.view_layer, te, set, false);
+        tree_element_object_activate(C, *tvc.bmain, tvc.scene, tvc.view_layer, &te, set, false);
       }
       break;
     case ID_MA:
@@ -848,24 +863,24 @@ void tree_element_activate(bContext *C,
       tree_element_world_activate(C, tvc.scene, te);
       break;
     case ID_CA:
-      tree_element_camera_activate(C, tvc.scene, te);
+      tree_element_camera_activate(C, tvc.scene, &te);
       break;
     case ID_TXT:
-      tree_element_text_activate(C, te);
+      tree_element_text_activate(*C, te);
       break;
   }
 }
 
-static void tree_elemment_shapekey_active_set(bContext *C, TreeElement *te)
+static void tree_elemment_shapekey_active_set(bContext *C, TreeElement &te)
 {
-  if (TreeElement *parent_te = outliner_search_back_te(te, ID_OB)) {
-    TreeStoreElem *parent_tselem = TREESTORE(parent_te);
-    Object *ob = id_cast<Object *>(parent_tselem->id);
+  if (TreeElement *parent_te = outliner_search_back_te(&te, ID_OB)) {
+    TreeStoreElem &parent_tselem = *TREESTORE(parent_te);
+    Object *ob = id_cast<Object *>(parent_tselem.id);
 
     if (ob) {
       PointerRNA object_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
       PropertyRNA *prop = RNA_struct_find_property(&object_ptr, "active_shape_key_index");
-      RNA_property_int_set(&object_ptr, prop, te->index);
+      RNA_property_int_set(&object_ptr, prop, te.index);
       RNA_property_update(C, &object_ptr, prop);
     }
   }
@@ -873,19 +888,19 @@ static void tree_elemment_shapekey_active_set(bContext *C, TreeElement *te)
 
 void tree_element_type_active_set(bContext *C,
                                   const TreeViewContext &tvc,
-                                  TreeElement *te,
-                                  TreeStoreElem *tselem,
+                                  TreeElement &te,
+                                  TreeStoreElem &tselem,
                                   const eOLSetState set,
                                   bool recursive)
 {
   BLI_assert(set != OL_SETSEL_NONE);
-  switch (tselem->type) {
+  switch (tselem.type) {
     case TSE_DEFGROUP:
-      tree_element_defgroup_activate(C, te, tselem);
+      tree_element_defgroup_activate(*C, te, tselem);
       break;
     case TSE_BONE:
       tree_element_bone_activate(
-          C, *tvc.bmain, tvc.scene, tvc.view_layer, te, tselem, set, recursive);
+          *C, *tvc.bmain, tvc.scene, tvc.view_layer, te, tselem, set, recursive);
       break;
     case TSE_EBONE:
       tree_element_ebone_activate(C, tvc.scene, tvc.view_layer, te, tselem, set, recursive);
@@ -894,37 +909,37 @@ void tree_element_type_active_set(bContext *C,
       tree_element_modifier_activate(C, te, tselem, set);
       break;
     case TSE_LINKED_OB:
-      tree_element_object_activate(C, *tvc.bmain, tvc.scene, tvc.view_layer, te, set, false);
+      tree_element_object_activate(C, *tvc.bmain, tvc.scene, tvc.view_layer, &te, set, false);
       break;
     case TSE_LINKED_PSYS:
-      tree_element_psys_activate(C, tselem);
+      tree_element_psys_activate(*C, tselem);
       break;
     case TSE_POSE_BASE:
       return;
     case TSE_POSE_CHANNEL:
-      tree_element_posechannel_activate(C, tvc.scene, tvc.view_layer, te, tselem, set, recursive);
+      tree_element_posechannel_activate(*C, tvc.scene, tvc.view_layer, te, tselem, set, recursive);
       break;
     case TSE_CONSTRAINT_BASE:
     case TSE_CONSTRAINT:
-      tree_element_constraint_activate(C, tvc.scene, tvc.view_layer, te, tselem, set);
+      tree_element_constraint_activate(C, tvc.scene, tvc.view_layer, &te, &tselem, set);
       break;
     case TSE_R_LAYER:
       tree_element_viewlayer_activate(C, te);
       break;
     case TSE_BONE_COLLECTION:
-      tree_element_bonecollection_activate(C, te, tselem);
+      tree_element_bonecollection_activate(*C, te, tselem);
       break;
     case TSE_STRIP:
-      tree_element_strip_activate(C, tvc.workspace, te, set);
+      tree_element_strip_activate(C, *tvc.workspace, &te, set);
       break;
     case TSE_STRIP_DUP:
-      tree_element_strip_dup_activate(tvc.workspace, te);
+      tree_element_strip_dup_activate(*tvc.workspace, te);
       break;
     case TSE_GP_LAYER:
       tree_element_gplayer_activate(C, te, tselem);
       break;
     case TSE_GREASE_PENCIL_NODE:
-      tree_element_grease_pencil_node_activate(C, te, tselem);
+      tree_element_grease_pencil_node_activate(*C, &te, tselem);
       break;
     case TSE_VIEW_COLLECTION_BASE:
       tree_element_master_collection_activate(C);
@@ -949,13 +964,13 @@ void tree_element_type_active_set(bContext *C,
 static eOLDrawState tree_element_defgroup_state_get(const Main &bmain,
                                                     const Scene *scene,
                                                     ViewLayer *view_layer,
-                                                    const TreeElement *te,
-                                                    const TreeStoreElem *tselem)
+                                                    const TreeElement &te,
+                                                    const TreeStoreElem &tselem)
 {
-  const Object *ob = id_cast<const Object *>(tselem->id);
+  const Object *ob = id_cast<const Object *>(tselem.id);
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   if (ob == BKE_view_layer_active_object_get(view_layer)) {
-    if (BKE_object_defgroup_active_index_get(ob) == te->index + 1) {
+    if (BKE_object_defgroup_active_index_get(*ob) == te.index + 1) {
       return OL_DRAWSEL_NORMAL;
     }
   }
@@ -965,11 +980,11 @@ static eOLDrawState tree_element_defgroup_state_get(const Main &bmain,
 static eOLDrawState tree_element_bone_state_get(const Main &bmain,
                                                 const Scene *scene,
                                                 ViewLayer *view_layer,
-                                                const TreeElement *te,
-                                                const TreeStoreElem *tselem)
+                                                const TreeElement &te,
+                                                const TreeStoreElem &tselem)
 {
-  const bArmature *arm = id_cast<const bArmature *>(tselem->id);
-  const Bone *bone = static_cast<Bone *>(te->directdata);
+  const bArmature *arm = id_cast<const bArmature *>(tselem.id);
+  const Bone *bone = static_cast<Bone *>(te.directdata);
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   const Object *ob = BKE_view_layer_active_object_get(view_layer);
   if (ob && ob->data == id_cast<const ID *>(arm)) {
@@ -980,39 +995,39 @@ static eOLDrawState tree_element_bone_state_get(const Main &bmain,
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_ebone_state_get(const TreeElement *te)
+static eOLDrawState tree_element_ebone_state_get(const TreeElement &te)
 {
-  const EditBone *ebone = static_cast<EditBone *>(te->directdata);
-  if (ebone->flag & BONE_SELECTED) {
+  const EditBone &ebone = *static_cast<EditBone *>(te.directdata);
+  if (ebone.flag & BONE_SELECTED) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_modifier_state_get(const TreeElement *te,
-                                                    const TreeStoreElem *tselem)
+static eOLDrawState tree_element_modifier_state_get(const TreeElement &te,
+                                                    const TreeStoreElem &tselem)
 {
-  const Object *ob = id_cast<const Object *>(tselem->id);
-  const ModifierData *md = static_cast<const ModifierData *>(te->directdata);
+  const Object &ob = *id_cast<const Object *>(tselem.id);
+  const ModifierData *md = static_cast<const ModifierData *>(te.directdata);
 
   return (BKE_object_active_modifier(ob) == md) ? OL_DRAWSEL_NORMAL : OL_DRAWSEL_NONE;
 }
 
 static eOLDrawState tree_element_object_state_get(const TreeViewContext &tvc,
-                                                  const TreeStoreElem *tselem)
+                                                  const TreeStoreElem &tselem)
 {
-  return (tselem->id == id_cast<const ID *>(tvc.obact)) ? OL_DRAWSEL_NORMAL : OL_DRAWSEL_NONE;
+  return (tselem.id == id_cast<const ID *>(tvc.obact)) ? OL_DRAWSEL_NORMAL : OL_DRAWSEL_NONE;
 }
 
 static eOLDrawState tree_element_pose_state_get(const Main &bmain,
                                                 const Scene *scene,
                                                 const ViewLayer *view_layer,
-                                                const TreeStoreElem *tselem)
+                                                const TreeStoreElem &tselem)
 {
-  const Object *ob = id_cast<const Object *>(tselem->id);
+  const Object *ob = id_cast<const Object *>(tselem.id);
   /* This will just lookup in a cache, it will not change the arguments. */
   BKE_view_layer_synced_ensure(bmain, scene, const_cast<ViewLayer *>(view_layer));
-  const Base *base = BKE_view_layer_base_find(const_cast<ViewLayer *>(view_layer),
+  const Base *base = BKE_view_layer_base_find(*const_cast<ViewLayer *>(view_layer),
                                               const_cast<Object *>(ob));
   if (base == nullptr) {
     /* Armature not instantiated in current scene (e.g. inside an appended group). */
@@ -1026,11 +1041,11 @@ static eOLDrawState tree_element_pose_state_get(const Main &bmain,
 }
 
 static eOLDrawState tree_element_posechannel_state_get(const Object *ob_pose,
-                                                       const TreeElement *te,
-                                                       const TreeStoreElem *tselem)
+                                                       const TreeElement &te,
+                                                       const TreeStoreElem &tselem)
 {
-  const Object *ob = id_cast<const Object *>(tselem->id);
-  const bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
+  const Object *ob = id_cast<const Object *>(tselem.id);
+  const bPoseChannel *pchan = static_cast<bPoseChannel *>(te.directdata);
   if (ob == ob_pose && ob->pose) {
     if (pchan->flag & POSE_SELECTED) {
       return OL_DRAWSEL_NORMAL;
@@ -1040,9 +1055,9 @@ static eOLDrawState tree_element_posechannel_state_get(const Object *ob_pose,
 }
 
 static eOLDrawState tree_element_viewlayer_state_get(const ViewLayer *view_layer,
-                                                     const TreeElement *te)
+                                                     const TreeElement &te)
 {
-  const ViewLayer *te_view_layer = static_cast<ViewLayer *>(te->directdata);
+  const ViewLayer *te_view_layer = static_cast<ViewLayer *>(te.directdata);
 
   if (view_layer == te_view_layer) {
     return OL_DRAWSEL_NORMAL;
@@ -1050,29 +1065,29 @@ static eOLDrawState tree_element_viewlayer_state_get(const ViewLayer *view_layer
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_bone_collection_state_get(const TreeElement *te,
-                                                           const TreeStoreElem *tselem)
+static eOLDrawState tree_element_bone_collection_state_get(const TreeElement &te,
+                                                           const TreeStoreElem &tselem)
 {
-  const bArmature *arm = reinterpret_cast<const bArmature *>(tselem->id);
-  const BoneCollection *bcoll = reinterpret_cast<const BoneCollection *>(te->directdata);
+  const bArmature &arm = *reinterpret_cast<const bArmature *>(tselem.id);
+  const BoneCollection *bcoll = reinterpret_cast<const BoneCollection *>(te.directdata);
 
-  if (arm->runtime->active_collection == bcoll) {
+  if (arm.runtime->active_collection == bcoll) {
     return OL_DRAWSEL_ACTIVE;
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_strip_state_get(const WorkSpace *workspace, const TreeElement *te)
+static eOLDrawState tree_element_strip_state_get(const WorkSpace &workspace, const TreeElement *te)
 {
-  const Scene *sequencer_scene = workspace->sequencer_scene;
+  const Scene *sequencer_scene = workspace.sequencer_scene;
   if (!sequencer_scene) {
     return OL_DRAWSEL_NONE;
   }
-  const TreeElementStrip *te_strip = tree_element_cast<TreeElementStrip>(te);
-  const Strip *strip = &te_strip->get_strip();
+  const TreeElementStrip &te_strip = *tree_element_cast<TreeElementStrip>(te);
+  const Strip &strip = te_strip.get_strip();
   const Editing *ed = seq::editing_get(sequencer_scene);
 
-  if (ed && ed->act_strip == strip && strip->flag & SEQ_SELECT) {
+  if (ed && ed->act_strip == &strip && strip.flag & SEQ_SELECT) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
@@ -1080,26 +1095,27 @@ static eOLDrawState tree_element_strip_state_get(const WorkSpace *workspace, con
 
 static eOLDrawState tree_element_strip_dup_state_get(const TreeElement *te)
 {
-  const TreeElementStripDuplicate *te_dup = tree_element_cast<TreeElementStripDuplicate>(te);
-  const Strip *strip = &te_dup->get_strip();
-  if (strip->flag & SEQ_SELECT) {
+  const TreeElementStripDuplicate &te_dup = *tree_element_cast<TreeElementStripDuplicate>(te);
+  const Strip &strip = te_dup.get_strip();
+  if (strip.flag & SEQ_SELECT) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_gplayer_state_get(const TreeElement *te)
+static eOLDrawState tree_element_gplayer_state_get(const TreeElement &te)
 {
-  if ((static_cast<const bGPDlayer *>(te->directdata))->flag & GP_LAYER_ACTIVE) {
+  if ((static_cast<const bGPDlayer *>(te.directdata))->flag & GP_LAYER_ACTIVE) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_grease_pencil_node_state_get(const TreeElement *te)
+static eOLDrawState tree_element_grease_pencil_node_state_get(const TreeElement &te)
 {
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(te->store_elem->id);
-  bke::greasepencil::TreeNode &node = tree_element_cast<TreeElementGreasePencilNode>(te)->node();
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(te.store_elem->id);
+  const bke::greasepencil::TreeNode &node =
+      tree_element_cast<TreeElementGreasePencilNode>(&te)->node();
   if (node.is_layer() && grease_pencil.is_layer_active(&node.as_layer())) {
     return OL_DRAWSEL_NORMAL;
   }
@@ -1107,18 +1123,18 @@ static eOLDrawState tree_element_grease_pencil_node_state_get(const TreeElement 
 }
 
 static eOLDrawState tree_element_master_collection_state_get(
-    const ViewLayer *view_layer, const LayerCollection *layer_collection)
+    const ViewLayer &view_layer, const LayerCollection *layer_collection)
 {
-  if (layer_collection == view_layer->layer_collections.first_) {
+  if (layer_collection == view_layer.layer_collections.first_) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
 }
 
 static eOLDrawState tree_element_layer_collection_state_get(
-    const LayerCollection *layer_collection, const TreeElement *te)
+    const LayerCollection *layer_collection, const TreeElement &te)
 {
-  if (layer_collection == te->directdata) {
+  if (layer_collection == te.directdata) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
@@ -1127,11 +1143,11 @@ static eOLDrawState tree_element_layer_collection_state_get(
 static eOLDrawState tree_element_active_material_get(const Main &bmain,
                                                      const Scene *scene,
                                                      ViewLayer *view_layer,
-                                                     const TreeElement *te)
+                                                     const TreeElement &te)
 {
   /* we search for the object parent */
   const Object *ob = id_cast<const Object *>(
-      outliner_search_back(const_cast<TreeElement *>(te), ID_OB));
+      outliner_search_back(const_cast<TreeElement *>(&te), ID_OB));
   /* NOTE: `ob->matbits` can be nullptr when a local object points to a library mesh. */
   BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   if (ob == nullptr || ob != BKE_view_layer_active_object_get(view_layer) ||
@@ -1141,18 +1157,18 @@ static eOLDrawState tree_element_active_material_get(const Main &bmain,
   }
 
   /* searching in ob mat array? */
-  const TreeElement *tes = te->parent;
-  if (tes->idcode == ID_OB) {
-    if (ob->actcol == te->index + 1) {
-      if (ob->matbits[te->index]) {
+  const TreeElement &tes = *te.parent;
+  if (tes.idcode == ID_OB) {
+    if (ob->actcol == te.index + 1) {
+      if (ob->matbits[te.index]) {
         return OL_DRAWSEL_NORMAL;
       }
     }
   }
   /* or we search for obdata material */
   else {
-    if (ob->actcol == te->index + 1) {
-      if (ob->matbits[te->index] == 0) {
+    if (ob->actcol == te.index + 1) {
+      if (ob->matbits[te.index] == 0) {
         return OL_DRAWSEL_NORMAL;
       }
     }
@@ -1161,44 +1177,44 @@ static eOLDrawState tree_element_active_material_get(const Main &bmain,
 }
 
 static eOLDrawState tree_element_active_scene_get(const TreeViewContext &tvc,
-                                                  const TreeElement *te,
-                                                  const TreeStoreElem *tselem)
+                                                  const TreeElement &te,
+                                                  const TreeStoreElem &tselem)
 {
-  if (te->idcode == ID_SCE) {
-    if (tselem->id == id_cast<ID *>(tvc.scene)) {
+  if (te.idcode == ID_SCE) {
+    if (tselem.id == id_cast<ID *>(tvc.scene)) {
       return OL_DRAWSEL_NORMAL;
     }
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_active_world_get(const Scene *scene, const TreeElement *te)
+static eOLDrawState tree_element_active_world_get(const Scene *scene, const TreeElement &te)
 {
-  const TreeElement *tep = te->parent;
+  const TreeElement *tep = te.parent;
   if (tep == nullptr) {
     return OL_DRAWSEL_NORMAL;
   }
 
-  const TreeStoreElem *tselem = TREESTORE(tep);
-  if (tselem->id == id_cast<const ID *>(scene)) {
+  const TreeStoreElem &tselem = *TREESTORE(tep);
+  if (tselem.id == id_cast<const ID *>(scene)) {
     return OL_DRAWSEL_NORMAL;
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_active_camera_get(const Scene *scene, const TreeElement *te)
+static eOLDrawState tree_element_active_camera_get(const Scene &scene, const TreeElement *te)
 {
   const Object *ob = id_cast<const Object *>(
       outliner_search_back(const_cast<TreeElement *>(te), ID_OB));
 
-  return (scene->camera == ob) ? OL_DRAWSEL_NORMAL : OL_DRAWSEL_NONE;
+  return (scene.camera == ob) ? OL_DRAWSEL_NORMAL : OL_DRAWSEL_NONE;
 }
 
 eOLDrawState tree_element_active_state_get(const TreeViewContext &tvc,
-                                           const TreeElement *te,
-                                           const TreeStoreElem *tselem)
+                                           const TreeElement &te,
+                                           const TreeStoreElem &tselem)
 {
-  switch (te->idcode) {
+  switch (te.idcode) {
     case ID_SCE:
       return tree_element_active_scene_get(tvc, te, tselem);
     case ID_OB:
@@ -1210,17 +1226,17 @@ eOLDrawState tree_element_active_state_get(const TreeViewContext &tvc,
     case ID_WO:
       return tree_element_active_world_get(tvc.scene, te);
     case ID_CA:
-      return tree_element_active_camera_get(tvc.scene, te);
+      return tree_element_active_camera_get(*tvc.scene, &te);
   }
   return OL_DRAWSEL_NONE;
 }
 
-static eOLDrawState tree_element_shapekey_state_get(const TreeElement *te)
+static eOLDrawState tree_element_shapekey_state_get(const TreeElement &te)
 {
   if (const Object *ob = id_cast<Object *>(
-          outliner_search_back(const_cast<TreeElement *>(te), ID_OB)))
+          outliner_search_back(const_cast<TreeElement *>(&te), ID_OB)))
   {
-    if (ob->shapenr == te->index + 1) {
+    if (ob->shapenr == te.index + 1) {
       return OL_DRAWSEL_NORMAL;
     }
   }
@@ -1228,10 +1244,10 @@ static eOLDrawState tree_element_shapekey_state_get(const TreeElement *te)
 }
 
 eOLDrawState tree_element_type_active_state_get(const TreeViewContext &tvc,
-                                                const TreeElement *te,
-                                                const TreeStoreElem *tselem)
+                                                const TreeElement &te,
+                                                const TreeStoreElem &tselem)
 {
-  switch (tselem->type) {
+  switch (tselem.type) {
     case TSE_DEFGROUP:
       return tree_element_defgroup_state_get(*tvc.bmain, tvc.scene, tvc.view_layer, te, tselem);
     case TSE_BONE:
@@ -1256,15 +1272,15 @@ eOLDrawState tree_element_type_active_state_get(const TreeViewContext &tvc,
     case TSE_R_LAYER:
       return tree_element_viewlayer_state_get(tvc.view_layer, te);
     case TSE_STRIP:
-      return tree_element_strip_state_get(tvc.workspace, te);
+      return tree_element_strip_state_get(*tvc.workspace, &te);
     case TSE_STRIP_DUP:
-      return tree_element_strip_dup_state_get(te);
+      return tree_element_strip_dup_state_get(&te);
     case TSE_GP_LAYER:
       return tree_element_gplayer_state_get(te);
     case TSE_GREASE_PENCIL_NODE:
       return tree_element_grease_pencil_node_state_get(te);
     case TSE_VIEW_COLLECTION_BASE:
-      return tree_element_master_collection_state_get(tvc.view_layer, tvc.layer_collection);
+      return tree_element_master_collection_state_get(*tvc.view_layer, tvc.layer_collection);
     case TSE_LAYER_COLLECTION:
       return tree_element_layer_collection_state_get(tvc.layer_collection, te);
     case TSE_BONE_COLLECTION:
@@ -1279,7 +1295,7 @@ eOLDrawState tree_element_type_active_state_get(const TreeViewContext &tvc,
 
 bPoseChannel *outliner_find_parent_bone(TreeElement *te, TreeElement **r_bone_te)
 {
-  TreeStoreElem *tselem;
+  const TreeStoreElem *tselem;
 
   te = te->parent;
   while (te) {
@@ -1300,32 +1316,32 @@ bPoseChannel *outliner_find_parent_bone(TreeElement *te, TreeElement **r_bone_te
 /** \name Properties Editor Sync
  * \{ */
 
-static void outliner_sync_to_properties_editors(const bContext *C,
-                                                PointerRNA *ptr,
+static void outliner_sync_to_properties_editors(const bContext &C,
+                                                const PointerRNA &ptr,
                                                 const eSpaceButtons_Context context)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  bScreen &screen = *CTX_wm_screen(C);
 
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     if (area.spacetype != SPACE_PROPERTIES) {
       continue;
     }
 
     SpaceProperties *sbuts = area.spacedata.first_as<SpaceProperties>();
     if (ED_buttons_should_sync_with_outliner(C, sbuts, &area)) {
-      ED_buttons_set_context(C, sbuts, ptr, context);
+      ED_buttons_set_context(C, *sbuts, ptr, context);
     }
   }
 }
 
-static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreElem *tselem)
+static void outliner_set_properties_tab(const bContext &C, TreeElement *te, TreeStoreElem &tselem)
 {
   PointerRNA ptr = {};
   eSpaceButtons_Context context = eSpaceButtons_Context(0);
 
   /* ID Types */
-  if (tselem->type == TSE_SOME_ID) {
-    ptr = RNA_id_pointer_create(tselem->id);
+  if (tselem.type == TSE_SOME_ID) {
+    ptr = RNA_id_pointer_create(tselem.id);
 
     switch (te->idcode) {
       case ID_SCE:
@@ -1360,19 +1376,19 @@ static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreE
     }
   }
   else {
-    switch (tselem->type) {
+    switch (tselem.type) {
       case TSE_SHAPE_KEY_BASE:
       case TSE_SHAPE_KEY_BLOCK:
         if (TreeElement *parent_te = outliner_search_back_te(te, ID_OB)) {
-          TreeStoreElem *parent_tselem = TREESTORE(parent_te);
-          Object *ob = id_cast<Object *>(parent_tselem->id);
-          ptr = RNA_id_pointer_create(static_cast<ID *>(ob->data));
+          TreeStoreElem &parent_tselem = *TREESTORE(parent_te);
+          Object &ob = *id_cast<Object *>(parent_tselem.id);
+          ptr = RNA_id_pointer_create(static_cast<ID *>(ob.data));
           context = BCONTEXT_DATA;
         }
         break;
       case TSE_DEFGROUP_BASE:
       case TSE_DEFGROUP:
-        ptr = RNA_id_pointer_create(tselem->id);
+        ptr = RNA_id_pointer_create(tselem.id);
         context = BCONTEXT_DATA;
         break;
       case TSE_CONSTRAINT_BASE:
@@ -1385,25 +1401,25 @@ static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreE
           context = BCONTEXT_BONE_CONSTRAINT;
         }
         else {
-          ptr = RNA_id_pointer_create(tselem->id);
+          ptr = RNA_id_pointer_create(tselem.id);
           context = BCONTEXT_CONSTRAINT;
         }
 
         /* Expand the selected constraint in the properties editor. */
-        if (tselem->type != TSE_CONSTRAINT_BASE) {
-          BKE_constraint_panel_expand(static_cast<bConstraint *>(te->directdata));
+        if (tselem.type != TSE_CONSTRAINT_BASE) {
+          BKE_constraint_panel_expand(*static_cast<bConstraint *>(te->directdata));
         }
         break;
       }
       case TSE_MODIFIER_BASE:
       case TSE_MODIFIER:
-        ptr = RNA_id_pointer_create(tselem->id);
+        ptr = RNA_id_pointer_create(tselem.id);
         context = BCONTEXT_MODIFIER;
 
-        if (tselem->type != TSE_MODIFIER_BASE) {
-          ModifierData *md = static_cast<ModifierData *>(te->directdata);
+        if (tselem.type != TSE_MODIFIER_BASE) {
+          ModifierData &md = *static_cast<ModifierData *>(te->directdata);
 
-          switch (md->type) {
+          switch (md.type) {
             case eModifierType_ParticleSystem:
               context = BCONTEXT_PARTICLE;
               break;
@@ -1428,76 +1444,76 @@ static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreE
         break;
       case TSE_GPENCIL_EFFECT_BASE:
       case TSE_GPENCIL_EFFECT:
-        ptr = RNA_id_pointer_create(tselem->id);
+        ptr = RNA_id_pointer_create(tselem.id);
         context = BCONTEXT_SHADERFX;
 
-        if (tselem->type != TSE_GPENCIL_EFFECT_BASE) {
-          BKE_shaderfx_panel_expand(static_cast<ShaderFxData *>(te->directdata));
+        if (tselem.type != TSE_GPENCIL_EFFECT_BASE) {
+          BKE_shaderfx_panel_expand(*static_cast<ShaderFxData *>(te->directdata));
         }
         break;
       case TSE_BONE: {
-        bArmature *arm = id_cast<bArmature *>(tselem->id);
+        bArmature &arm = *id_cast<bArmature *>(tselem.id);
         Bone *bone = static_cast<Bone *>(te->directdata);
 
-        ptr = RNA_pointer_create_discrete(&arm->id, RNA_Bone, bone);
+        ptr = RNA_pointer_create_discrete(&arm.id, RNA_Bone, bone);
         context = BCONTEXT_BONE;
         break;
       }
       case TSE_EBONE: {
-        bArmature *arm = id_cast<bArmature *>(tselem->id);
+        bArmature &arm = *id_cast<bArmature *>(tselem.id);
         EditBone *ebone = static_cast<EditBone *>(te->directdata);
 
-        ptr = RNA_pointer_create_discrete(&arm->id, RNA_EditBone, ebone);
+        ptr = RNA_pointer_create_discrete(&arm.id, RNA_EditBone, ebone);
         context = BCONTEXT_BONE;
         break;
       }
       case TSE_POSE_CHANNEL: {
-        Object *ob = id_cast<Object *>(tselem->id);
-        bArmature *arm = id_cast<bArmature *>(ob->data);
+        Object &ob = *id_cast<Object *>(tselem.id);
+        bArmature &arm = *id_cast<bArmature *>(ob.data);
         bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
 
-        ptr = RNA_pointer_create_discrete(&arm->id, RNA_PoseBone, pchan);
+        ptr = RNA_pointer_create_discrete(&arm.id, RNA_PoseBone, pchan);
         context = BCONTEXT_BONE;
         break;
       }
       case TSE_POSE_BASE: {
-        Object *ob = id_cast<Object *>(tselem->id);
-        bArmature *arm = id_cast<bArmature *>(ob->data);
+        Object &ob = *id_cast<Object *>(tselem.id);
+        bArmature &arm = *id_cast<bArmature *>(ob.data);
 
-        ptr = RNA_pointer_create_discrete(&arm->id, RNA_Armature, arm);
+        ptr = RNA_pointer_create_discrete(&arm.id, RNA_Armature, &arm);
         context = BCONTEXT_DATA;
         break;
       }
       case TSE_R_LAYER: {
         ViewLayer *view_layer = static_cast<ViewLayer *>(te->directdata);
 
-        ptr = RNA_pointer_create_discrete(tselem->id, RNA_ViewLayer, view_layer);
+        ptr = RNA_pointer_create_discrete(tselem.id, RNA_ViewLayer, view_layer);
         context = BCONTEXT_VIEW_LAYER;
         break;
       }
       case TSE_LINKED_PSYS: {
-        Object *ob = id_cast<Object *>(tselem->id);
-        ParticleSystem *psys = psys_get_current(ob);
+        Object &ob = *id_cast<Object *>(tselem.id);
+        ParticleSystem *psys = psys_get_current(&ob);
 
-        ptr = RNA_pointer_create_discrete(&ob->id, RNA_ParticleSystem, psys);
+        ptr = RNA_pointer_create_discrete(&ob.id, RNA_ParticleSystem, psys);
         context = BCONTEXT_PARTICLE;
         break;
       }
       case TSE_GP_LAYER:
       case TSE_GREASE_PENCIL_NODE:
-        ptr = RNA_id_pointer_create(tselem->id);
+        ptr = RNA_id_pointer_create(tselem.id);
         context = BCONTEXT_DATA;
         break;
       case TSE_BONE_COLLECTION_BASE:
-        ptr = RNA_pointer_create_discrete(tselem->id, RNA_Armature, tselem->id);
+        ptr = RNA_pointer_create_discrete(tselem.id, RNA_Armature, tselem.id);
         context = BCONTEXT_DATA;
         break;
       case TSE_BONE_COLLECTION:
-        ptr = RNA_pointer_create_discrete(tselem->id, RNA_BoneCollection, te->directdata);
+        ptr = RNA_pointer_create_discrete(tselem.id, RNA_BoneCollection, te->directdata);
         context = BCONTEXT_DATA;
         break;
       case TSE_LAYER_COLLECTION:
-        ptr = RNA_pointer_create_discrete(tselem->id, RNA_Collection, te->directdata);
+        ptr = RNA_pointer_create_discrete(tselem.id, RNA_Collection, te->directdata);
         context = BCONTEXT_COLLECTION;
         break;
       default:
@@ -1506,7 +1522,7 @@ static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreE
   }
 
   if (ptr) {
-    outliner_sync_to_properties_editors(C, &ptr, context);
+    outliner_sync_to_properties_editors(C, ptr, context);
   }
 }
 
@@ -1524,16 +1540,16 @@ static void outliner_set_properties_tab(bContext *C, TreeElement *te, TreeStoreE
  */
 static void do_outliner_item_activate_tree_element(bContext *C,
                                                    const TreeViewContext &tvc,
-                                                   SpaceOutliner *space_outliner,
-                                                   TreeElement *te,
-                                                   TreeStoreElem *tselem,
+                                                   const SpaceOutliner *space_outliner,
+                                                   TreeElement &te,
+                                                   TreeStoreElem &tselem,
                                                    const bool extend,
                                                    const bool recursive,
                                                    const bool do_activate_data)
 {
   Main *bmain = CTX_data_main(C);
   /* Always makes active object, except for some specific types. */
-  if (ELEM(tselem->type,
+  if (ELEM(tselem.type,
            TSE_STRIP,
            TSE_STRIP_DATA,
            TSE_STRIP_DUP,
@@ -1549,14 +1565,14 @@ static void do_outliner_item_activate_tree_element(bContext *C,
                                  *tvc.bmain,
                                  tvc.scene,
                                  tvc.view_layer,
-                                 te,
-                                 (extend && tselem->type == TSE_SOME_ID) ? OL_SETSEL_EXTEND :
-                                                                           OL_SETSEL_NORMAL,
-                                 recursive && tselem->type == TSE_SOME_ID);
+                                 &te,
+                                 (extend && tselem.type == TSE_SOME_ID) ? OL_SETSEL_EXTEND :
+                                                                          OL_SETSEL_NORMAL,
+                                 recursive && tselem.type == TSE_SOME_ID);
   }
   else if (recursive && !(space_outliner->flag & SO_SYNC_SELECT)) {
     /* Selection of child objects in hierarchy when sync-selection is OFF. */
-    tree_iterator::all(te->subtree, [&](TreeElement *te) {
+    tree_iterator::all(te.subtree, [&](TreeElement *te) {
       TreeStoreElem *tselem = TREESTORE(te);
       if ((tselem->type == TSE_SOME_ID) && (te->idcode == ID_OB)) {
         tselem->flag |= TSE_SELECTED;
@@ -1564,23 +1580,23 @@ static void do_outliner_item_activate_tree_element(bContext *C,
     });
   }
 
-  if (tselem->type == TSE_SOME_ID) { /* The lib blocks. */
+  if (tselem.type == TSE_SOME_ID) { /* The lib blocks. */
     if (do_activate_data == false) {
       /* Only select in outliner. */
     }
-    else if (te->idcode == ID_SCE) {
-      if (tvc.scene != id_cast<Scene *>(tselem->id)) {
-        WM_window_set_active_scene(bmain, C, CTX_wm_window(C), id_cast<Scene *>(tselem->id));
+    else if (te.idcode == ID_SCE) {
+      if (tvc.scene != id_cast<Scene *>(tselem.id)) {
+        WM_window_set_active_scene(bmain, C, CTX_wm_window(*C), id_cast<Scene *>(tselem.id));
       }
     }
-    else if ((te->idcode == ID_GR) && (space_outliner->outlinevis != SO_VIEW_LAYER)) {
-      Collection *gr = id_cast<Collection *>(tselem->id);
+    else if ((te.idcode == ID_GR) && (space_outliner->outlinevis != SO_VIEW_LAYER)) {
+      Collection *gr = id_cast<Collection *>(tselem.id);
       BKE_view_layer_synced_ensure(*bmain, tvc.scene, tvc.view_layer);
 
       if (extend) {
         object::eObjectSelect_Mode sel = object::BA_SELECT;
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (gr, object) {
-          Base *base = BKE_view_layer_base_find(tvc.view_layer, object);
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*gr, object) {
+          const Base *base = BKE_view_layer_base_find(*tvc.view_layer, object);
           if (base && (base->flag & BASE_SELECTED)) {
             sel = object::BA_DESELECT;
             break;
@@ -1588,8 +1604,8 @@ static void do_outliner_item_activate_tree_element(bContext *C,
         }
         FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
 
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (gr, object) {
-          Base *base = BKE_view_layer_base_find(tvc.view_layer, object);
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*gr, object) {
+          Base *base = BKE_view_layer_base_find(*tvc.view_layer, object);
           if (base) {
             object::base_select(base, sel);
           }
@@ -1599,8 +1615,8 @@ static void do_outliner_item_activate_tree_element(bContext *C,
       else {
         BKE_view_layer_base_deselect_all(*bmain, tvc.scene, tvc.view_layer);
 
-        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (gr, object) {
-          Base *base = BKE_view_layer_base_find(tvc.view_layer, object);
+        FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*gr, object) {
+          Base *base = BKE_view_layer_base_find(*tvc.view_layer, object);
           /* Object may not be in this scene */
           if (base != nullptr) {
             if ((base->flag & BASE_SELECTED) == 0) {
@@ -1612,7 +1628,7 @@ static void do_outliner_item_activate_tree_element(bContext *C,
       }
 
       DEG_id_tag_update(&tvc.scene->id, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, tvc.scene);
+      WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, tvc.scene);
     }
     else { /* Rest of types. */
       tree_element_activate(C, tvc, te, OL_SETSEL_NORMAL, false);
@@ -1653,7 +1669,7 @@ void outliner_item_select(bContext *C,
 
   if (activate) {
     TreeViewContext tvc;
-    outliner_viewcontext_init(C, &tvc);
+    outliner_viewcontext_init(*C, tvc);
 
     if (!recursive) {
       tselem->flag |= TSE_ACTIVE;
@@ -1662,45 +1678,45 @@ void outliner_item_select(bContext *C,
     do_outliner_item_activate_tree_element(C,
                                            tvc,
                                            space_outliner,
-                                           te,
-                                           tselem,
+                                           *te,
+                                           *tselem,
                                            extend,
                                            select_flag & OL_ITEM_RECURSIVE,
                                            activate_data || space_outliner->flag & SO_SYNC_SELECT);
   }
 }
 
-static Collection *outliner_collection_get_for_recursive(bContext *C, TreeElement *te)
+static Collection *outliner_collection_get_for_recursive(const bContext *C, TreeElement &te)
 {
   /* If we're recursing, we need to know the collection of the selected item in order
    * to prevent selecting across collection boundaries. (Object hierarchies might cross
    * collection boundaries, i.e., children may be in different collections from their
    * parents.) */
   Collection *parent_collection = nullptr;
-  if (te->store_elem->type == TSE_LAYER_COLLECTION) {
-    parent_collection = static_cast<LayerCollection *>(te->directdata)->collection;
+  if (te.store_elem->type == TSE_LAYER_COLLECTION) {
+    parent_collection = static_cast<LayerCollection *>(te.directdata)->collection;
   }
-  else if (te->store_elem->type == TSE_SOME_ID && te->idcode == ID_OB) {
+  else if (te.store_elem->type == TSE_SOME_ID && te.idcode == ID_OB) {
     parent_collection = BKE_collection_object_find(CTX_data_main(C),
                                                    CTX_data_scene(C),
                                                    nullptr,
-                                                   reinterpret_cast<Object *>(te->store_elem->id));
+                                                   reinterpret_cast<Object *>(te.store_elem->id));
   }
   return parent_collection;
 }
 
-static bool can_select_recursive(TreeElement *te, Collection *in_collection)
+static bool can_select_recursive(TreeElement &te, Collection *in_collection)
 {
-  if (te->store_elem->type == TSE_LAYER_COLLECTION) {
+  if (te.store_elem->type == TSE_LAYER_COLLECTION) {
     return true;
   }
 
-  if (te->store_elem->type == TSE_SOME_ID && te->idcode == ID_OB) {
+  if (te.store_elem->type == TSE_SOME_ID && te.idcode == ID_OB) {
     /* Only actually select the object if
      * 1. We are not restricted to any collection, or
      * 2. The object is in fact in the given collection. */
     if (!in_collection || BKE_collection_has_object_recursive(
-                              in_collection, reinterpret_cast<Object *>(te->store_elem->id)))
+                              in_collection, reinterpret_cast<Object *>(te.store_elem->id)))
     {
       return true;
     }
@@ -1709,24 +1725,24 @@ static bool can_select_recursive(TreeElement *te, Collection *in_collection)
   return false;
 }
 
-static void do_outliner_select_recursive(ListBaseT<TreeElement> *lb,
+static void do_outliner_select_recursive(ListBaseT<TreeElement> &lb,
                                          bool selecting,
                                          Collection *in_collection)
 {
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     TreeStoreElem *tselem = TREESTORE(&te);
     /* Recursive selection only on collections or objects. */
-    if (can_select_recursive(&te, in_collection)) {
+    if (can_select_recursive(te, in_collection)) {
       tselem->flag = selecting ? (tselem->flag | TSE_SELECTED) : (tselem->flag & ~TSE_SELECTED);
       if (tselem->type == TSE_LAYER_COLLECTION) {
         /* Restrict sub-tree selections to this collection. This prevents undesirable behavior in
          * the edge-case where there is an object which is part of this collection, but which has
          * children that are part of another collection. */
         do_outliner_select_recursive(
-            &te.subtree, selecting, static_cast<LayerCollection *>(te.directdata)->collection);
+            te.subtree, selecting, static_cast<LayerCollection *>(te.directdata)->collection);
       }
       else {
-        do_outliner_select_recursive(&te.subtree, selecting, in_collection);
+        do_outliner_select_recursive(te.subtree, selecting, in_collection);
       }
     }
     else {
@@ -1735,17 +1751,17 @@ static void do_outliner_select_recursive(ListBaseT<TreeElement> *lb,
   }
 }
 
-static bool do_outliner_range_select_recursive(ListBaseT<TreeElement> *lb,
-                                               TreeElement *active,
-                                               TreeElement *cursor,
+static bool do_outliner_range_select_recursive(ListBaseT<TreeElement> &lb,
+                                               const TreeElement *active,
+                                               const TreeElement *cursor,
                                                bool selecting,
                                                const bool recurse,
                                                Collection *in_collection)
 {
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
+  for (TreeElement &te : lb) {
+    TreeStoreElem &tselem = *TREESTORE(&te);
 
-    bool can_select = !recurse || can_select_recursive(&te, in_collection);
+    bool can_select = !recurse || can_select_recursive(te, in_collection);
 
     /* Remember if we are selecting before we potentially change the selecting state. */
     bool selecting_before = selecting;
@@ -1756,19 +1772,19 @@ static bool do_outliner_range_select_recursive(ListBaseT<TreeElement> *lb,
     }
 
     if (can_select && (selecting_before || selecting)) {
-      tselem->flag |= TSE_SELECTED;
+      tselem.flag |= TSE_SELECTED;
     }
 
     /* Don't look inside closed elements, unless we're forcing the recursion all the way down. */
-    if (!(tselem->flag & TSE_CLOSED) || recurse) {
+    if (!(tselem.flag & TSE_CLOSED) || recurse) {
       /* If this tree element is a collection, then it sets
        * the precedent for inclusion of its sub-objects. */
       Collection *child_collection = in_collection;
-      if (tselem->type == TSE_LAYER_COLLECTION) {
+      if (tselem.type == TSE_LAYER_COLLECTION) {
         child_collection = static_cast<LayerCollection *>(te.directdata)->collection;
       }
       selecting = do_outliner_range_select_recursive(
-          &te.subtree, active, cursor, selecting, recurse, child_collection);
+          te.subtree, active, cursor, selecting, recurse, child_collection);
     }
   }
 
@@ -1777,80 +1793,80 @@ static bool do_outliner_range_select_recursive(ListBaseT<TreeElement> *lb,
 
 /* Select a range of items between cursor and active element */
 static void do_outliner_range_select(bContext *C,
-                                     SpaceOutliner *space_outliner,
+                                     SpaceOutliner &space_outliner,
                                      TreeElement *cursor,
                                      const bool extend,
                                      const bool recurse,
                                      Collection *in_collection)
 {
-  TreeElement *active = outliner_find_element_with_flag(&space_outliner->runtime->tree,
-                                                        TSE_ACTIVE);
+  TreeElement *active = outliner_find_element_with_flag(space_outliner.runtime->tree, TSE_ACTIVE);
 
   /* If no active element exists, activate the element under the cursor */
   if (!active) {
-    outliner_item_select(C, space_outliner, cursor, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
+    outliner_item_select(C, &space_outliner, cursor, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
     return;
   }
 
-  TreeStoreElem *tselem = TREESTORE(active);
-  const bool active_selected = (tselem->flag & TSE_SELECTED);
+  const TreeStoreElem &tselem = *TREESTORE(active);
+  const bool active_selected = (tselem.flag & TSE_SELECTED);
 
   if (!extend) {
-    outliner_flag_set(*space_outliner, TSE_SELECTED, false);
+    outliner_flag_set(space_outliner, TSE_SELECTED, false);
   }
 
   /* Select active if under cursor */
   if (active == cursor) {
-    outliner_item_select(C, space_outliner, cursor, OL_ITEM_SELECT);
+    outliner_item_select(C, &space_outliner, cursor, OL_ITEM_SELECT);
     if (recurse) {
-      do_outliner_select_recursive(&cursor->subtree, true, in_collection);
+      do_outliner_select_recursive(cursor->subtree, true, in_collection);
     }
     return;
   }
 
   /* If active is not selected or visible, select and activate the element under the cursor */
   if (!active_selected || !outliner_is_element_visible(active)) {
-    outliner_item_select(C, space_outliner, cursor, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
+    outliner_item_select(C, &space_outliner, cursor, OL_ITEM_SELECT | OL_ITEM_ACTIVATE);
     return;
   }
 
   do_outliner_range_select_recursive(
-      &space_outliner->runtime->tree, active, cursor, false, recurse, in_collection);
+      space_outliner.runtime->tree, active, cursor, false, recurse, in_collection);
 
   if (recurse) {
-    do_outliner_select_recursive(&cursor->subtree, true, in_collection);
+    do_outliner_select_recursive(cursor->subtree, true, in_collection);
     /* Select children of active tree element. This is required when
      * range selecting from bottom to top, see #117224. */
-    in_collection = outliner_collection_get_for_recursive(C, active);
-    do_outliner_select_recursive(&active->subtree, true, in_collection);
+    in_collection = outliner_collection_get_for_recursive(C, *active);
+    do_outliner_select_recursive(active->subtree, true, in_collection);
   }
 }
 
-static bool outliner_is_co_within_restrict_columns(const SpaceOutliner *space_outliner,
-                                                   const ARegion *region,
+static bool outliner_is_co_within_restrict_columns(const SpaceOutliner &space_outliner,
+                                                   const ARegion &region,
                                                    float view_co_x)
 {
-  return (view_co_x > region->v2d.cur.xmax - outliner_right_columns_width(space_outliner));
+  return (view_co_x > region.v2d.cur.xmax - outliner_right_columns_width(space_outliner));
 }
 
-bool outliner_is_co_within_mode_column(SpaceOutliner *space_outliner, const float view_mval[2])
+bool outliner_is_co_within_mode_column(const SpaceOutliner &space_outliner,
+                                       const float view_mval[2])
 {
-  if (!outliner_shows_mode_column(*space_outliner)) {
+  if (!outliner_shows_mode_column(space_outliner)) {
     return false;
   }
 
   return view_mval[0] < UI_UNIT_X;
 }
 
-static bool outliner_is_co_within_active_mode_column(bContext *C,
-                                                     SpaceOutliner *space_outliner,
+static bool outliner_is_co_within_active_mode_column(const bContext *C,
+                                                     const SpaceOutliner &space_outliner,
                                                      const float view_mval[2])
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *obact = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  const Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   return outliner_is_co_within_mode_column(space_outliner, view_mval) && obact &&
          obact->mode != OB_MODE_OBJECT;
@@ -1861,38 +1877,37 @@ static bool outliner_is_co_within_active_mode_column(bContext *C,
  *
  * May expend/collapse branches or activate items.
  */
-static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
+static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext &C,
                                                               const int mval[2],
                                                               const bool extend,
                                                               const bool use_range,
                                                               const bool deselect_all,
                                                               const bool recurse)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  ARegion &region = *CTX_wm_region(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
   TreeElement *te;
   float view_mval[2];
   bool changed = false, rebuild_tree = false;
 
-  ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
+  ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
 
   if (outliner_is_co_within_restrict_columns(space_outliner, region, view_mval[0])) {
     return OPERATOR_CANCELLED;
   }
-  if (outliner_is_co_within_active_mode_column(C, space_outliner, view_mval)) {
+  if (outliner_is_co_within_active_mode_column(&C, space_outliner, view_mval)) {
     return OPERATOR_CANCELLED;
   }
 
-  if (!(te = outliner_find_item_at_y(
-            space_outliner, &space_outliner->runtime->tree, view_mval[1])))
+  if (!(te = outliner_find_item_at_y(&space_outliner, space_outliner.runtime->tree, view_mval[1])))
   {
     if (deselect_all) {
-      changed |= outliner_flag_set(*space_outliner, TSE_SELECTED, false);
+      changed |= outliner_flag_set(space_outliner, TSE_SELECTED, false);
     }
   }
   /* Don't allow toggle on scene collection */
   else if ((TREESTORE(te)->type != TSE_VIEW_COLLECTION_BASE) &&
-           outliner_item_is_co_within_close_toggle(te, view_mval[0]))
+           outliner_item_is_co_within_close_toggle(*te, view_mval[0]))
   {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
@@ -1901,7 +1916,7 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
     bool merged_elements = false;
     bool is_over_icon = false;
     TreeElement *activate_te = outliner_find_item_at_x_in_row(
-        space_outliner, te, view_mval[0], &merged_elements, &is_over_icon);
+        &space_outliner, te, view_mval[0], &merged_elements, is_over_icon);
 
     /* If the selected icon was an aggregate of multiple elements, run the search popup */
     if (merged_elements) {
@@ -1913,7 +1928,7 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
 
     Collection *parent_collection = nullptr;
     if (recurse) {
-      parent_collection = outliner_collection_get_for_recursive(C, activate_te);
+      parent_collection = outliner_collection_get_for_recursive(&C, *activate_te);
     }
 
     /* If we're not recursing (not double clicking), and we are extending or range selecting by
@@ -1926,7 +1941,7 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
 
     if (use_range) {
       do_outliner_range_select(
-          C, space_outliner, activate_te, extend, (recurse && is_over_icon), parent_collection);
+          &C, space_outliner, activate_te, extend, (recurse && is_over_icon), parent_collection);
     }
     else {
       const bool is_over_name_icons = outliner_item_is_co_over_name_icons(activate_te,
@@ -1950,8 +1965,8 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
       if (recurse) {
         if (is_over_icon) {
           /* Select or deselect object hierarchy recursively. */
-          outliner_item_select(C, space_outliner, activate_te, select_flag);
-          do_outliner_select_recursive(&activate_te->subtree, select, parent_collection);
+          outliner_item_select(&C, &space_outliner, activate_te, select_flag);
+          do_outliner_select_recursive(activate_te->subtree, select, parent_collection);
         }
         else {
           /* Double-clicked, but it wasn't on the icon. */
@@ -1959,12 +1974,12 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
         }
       }
       else {
-        outliner_item_select(C, space_outliner, activate_te, select_flag);
+        outliner_item_select(&C, &space_outliner, activate_te, select_flag);
       }
 
       /* Only switch properties editor tabs when icons are selected. */
       if (is_over_icon) {
-        outliner_set_properties_tab(C, activate_te, activate_tselem);
+        outliner_set_properties_tab(C, activate_te, *activate_tselem);
       }
     }
 
@@ -1976,13 +1991,13 @@ static wmOperatorStatus outliner_item_do_activate_from_cursor(bContext *C,
   }
 
   if (rebuild_tree) {
-    ED_region_tag_redraw(region);
+    ED_region_tag_redraw(&region);
   }
   else {
-    ED_region_tag_redraw_no_rebuild(region);
+    ED_region_tag_redraw_no_rebuild(&region);
   }
 
-  ED_outliner_select_sync_from_outliner(C, space_outliner);
+  ED_outliner_select_sync_from_outliner(&C, space_outliner);
 
   return OPERATOR_FINISHED;
 }
@@ -1992,7 +2007,7 @@ static wmOperatorStatus outliner_item_activate_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool use_range = RNA_boolean_get(op->ptr, "extend_range");
@@ -2000,8 +2015,8 @@ static wmOperatorStatus outliner_item_activate_invoke(bContext *C,
   const bool recurse = RNA_boolean_get(op->ptr, "recurse");
 
   int mval[2];
-  WM_event_drag_start_mval(event, region, mval);
-  return outliner_item_do_activate_from_cursor(C, mval, extend, use_range, deselect_all, recurse);
+  WM_event_drag_start_mval(*event, region, mval);
+  return outliner_item_do_activate_from_cursor(*C, mval, extend, use_range, deselect_all, recurse);
 }
 
 void OUTLINER_OT_item_activate(wmOperatorType *ot)
@@ -2042,39 +2057,39 @@ void OUTLINER_OT_item_activate(wmOperatorType *ot)
  * \{ */
 
 static void outliner_box_select(bContext *C,
-                                SpaceOutliner *space_outliner,
-                                const rctf *rectf,
+                                SpaceOutliner &space_outliner,
+                                const rctf &rectf,
                                 const bool select)
 {
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
-    if (te->ys <= rectf->ymax && te->ys + UI_UNIT_Y >= rectf->ymin) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
+    if (te->ys <= rectf.ymax && te->ys + UI_UNIT_Y >= rectf.ymin) {
       outliner_item_select(
-          C, space_outliner, te, (select ? OL_ITEM_SELECT : OL_ITEM_DESELECT) | OL_ITEM_EXTEND);
+          C, &space_outliner, te, (select ? OL_ITEM_SELECT : OL_ITEM_DESELECT) | OL_ITEM_EXTEND);
     }
   });
 }
 
 static wmOperatorStatus outliner_box_select_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ARegion *region = CTX_wm_region(C);
+  Scene &scene = *CTX_data_scene(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  ARegion &region = *CTX_wm_region(*C);
   rctf rectf;
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    outliner_flag_set(*space_outliner, TSE_SELECTED, 0);
+    outliner_flag_set(space_outliner, TSE_SELECTED, 0);
   }
 
-  WM_operator_properties_border_to_rctf(op, &rectf);
-  ui::view2d_region_to_view_rctf(&region->v2d, &rectf, &rectf);
+  WM_operator_properties_border_to_rctf(*op, rectf);
+  ui::view2d_region_to_view_rctf(&region.v2d, &rectf, &rectf);
 
-  outliner_box_select(C, space_outliner, &rectf, select);
+  outliner_box_select(C, space_outliner, rectf, select);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
-  ED_region_tag_redraw_no_rebuild(region);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, &scene);
+  ED_region_tag_redraw_no_rebuild(&region);
 
   ED_outliner_select_sync_from_outliner(C, space_outliner);
 
@@ -2085,18 +2100,18 @@ static wmOperatorStatus outliner_box_select_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  const ARegion &region = *CTX_wm_region(*C);
   float view_mval[2];
   const bool tweak = RNA_boolean_get(op->ptr, "tweak");
 
   int mval[2];
-  WM_event_drag_start_mval(event, region, mval);
-  ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
+  WM_event_drag_start_mval(*event, region, mval);
+  ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &view_mval[0], &view_mval[1]);
 
   /* Find element clicked on */
-  TreeElement *te = outliner_find_item_at_y(
-      space_outliner, &space_outliner->runtime->tree, view_mval[1]);
+  const TreeElement *te = outliner_find_item_at_y(
+      &space_outliner, space_outliner.runtime->tree, view_mval[1]);
 
   /* Pass through if click is over name or icons, or not tweak event */
   if (te && tweak && outliner_item_is_co_over_name_icons(te, view_mval[0])) {
@@ -2135,8 +2150,8 @@ void OUTLINER_OT_select_box(wmOperatorType *ot)
       ot->srna, "tweak", false, "Tweak", "Tweak gesture from empty space for box selection");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -2146,7 +2161,7 @@ void OUTLINER_OT_select_box(wmOperatorType *ot)
  * \{ */
 
 /* Given a tree element return the rightmost child that is visible in the outliner */
-static TreeElement *outliner_find_rightmost_visible_child(SpaceOutliner *space_outliner,
+static TreeElement &outliner_find_rightmost_visible_child(const SpaceOutliner *space_outliner,
                                                           TreeElement *te)
 {
   while (te->subtree.last()) {
@@ -2157,21 +2172,22 @@ static TreeElement *outliner_find_rightmost_visible_child(SpaceOutliner *space_o
       break;
     }
   }
-  return te;
+  return *te;
 }
 
 /* Find previous visible element in the tree. */
-static TreeElement *outliner_find_previous_element(SpaceOutliner *space_outliner, TreeElement *te)
+static TreeElement &outliner_find_previous_element(const SpaceOutliner *space_outliner,
+                                                   TreeElement *te)
 {
   if (te->prev) {
-    te = outliner_find_rightmost_visible_child(space_outliner, te->prev);
+    te = &outliner_find_rightmost_visible_child(space_outliner, te->prev);
   }
   else if (te->parent) {
     /* Use parent if at beginning of list */
     te = te->parent;
   }
 
-  return te;
+  return *te;
 }
 
 /* Recursively search up the tree until a successor to a given element is found */
@@ -2190,9 +2206,10 @@ static TreeElement *outliner_element_find_successor_in_parents(TreeElement *te)
 }
 
 /* Find next visible element in the tree */
-static TreeElement *outliner_find_next_element(SpaceOutliner *space_outliner, TreeElement *te)
+static TreeElement &outliner_find_next_element(const SpaceOutliner *space_outliner,
+                                               TreeElement *te)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (TSELEM_OPEN(tselem, space_outliner) && te->subtree.first()) {
     te = te->subtree.first();
@@ -2204,14 +2221,14 @@ static TreeElement *outliner_find_next_element(SpaceOutliner *space_outliner, Tr
     te = outliner_element_find_successor_in_parents(te);
   }
 
-  return te;
+  return *te;
 }
 
-static TreeElement *outliner_walk_left(SpaceOutliner *space_outliner,
+static TreeElement &outliner_walk_left(const SpaceOutliner *space_outliner,
                                        TreeElement *te,
                                        bool toggle_all)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   if (TSELEM_OPEN(tselem, space_outliner)) {
     outliner_item_openclose(te, false, toggle_all);
@@ -2221,14 +2238,14 @@ static TreeElement *outliner_walk_left(SpaceOutliner *space_outliner,
     te = te->parent;
   }
 
-  return te;
+  return *te;
 }
 
-static TreeElement *outliner_walk_right(SpaceOutliner *space_outliner,
+static TreeElement &outliner_walk_right(const SpaceOutliner *space_outliner,
                                         TreeElement *te,
                                         bool toggle_all)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  const TreeStoreElem *tselem = TREESTORE(te);
 
   /* Only walk down a level if the element is open and not toggling expand */
   if (!toggle_all && TSELEM_OPEN(tselem, space_outliner) && !te->subtree.is_empty()) {
@@ -2238,10 +2255,10 @@ static TreeElement *outliner_walk_right(SpaceOutliner *space_outliner,
     outliner_item_openclose(te, true, toggle_all);
   }
 
-  return te;
+  return *te;
 }
 
-static TreeElement *do_outliner_select_walk(SpaceOutliner *space_outliner,
+static TreeElement &do_outliner_select_walk(const SpaceOutliner *space_outliner,
                                             TreeElement *te,
                                             const int direction,
                                             const bool extend,
@@ -2251,41 +2268,41 @@ static TreeElement *do_outliner_select_walk(SpaceOutliner *space_outliner,
 
   switch (direction) {
     case UI_SELECT_WALK_UP:
-      te = outliner_find_previous_element(space_outliner, te);
+      te = &outliner_find_previous_element(space_outliner, te);
       break;
     case UI_SELECT_WALK_DOWN:
-      te = outliner_find_next_element(space_outliner, te);
+      te = &outliner_find_next_element(space_outliner, te);
       break;
     case UI_SELECT_WALK_LEFT:
-      te = outliner_walk_left(space_outliner, te, toggle_all);
+      te = &outliner_walk_left(space_outliner, te, toggle_all);
       break;
     case UI_SELECT_WALK_RIGHT:
-      te = outliner_walk_right(space_outliner, te, toggle_all);
+      te = &outliner_walk_right(space_outliner, te, toggle_all);
       break;
   }
 
   /* If new element is already selected, deselect the previous element */
-  TreeStoreElem *tselem_new = TREESTORE(te);
+  const TreeStoreElem *tselem_new = TREESTORE(te);
   if (extend) {
     tselem->flag = (tselem_new->flag & TSE_SELECTED) ? (tselem->flag & ~TSE_SELECTED) :
                                                        (tselem->flag | TSE_SELECTED);
   }
 
-  return te;
+  return *te;
 }
 
 /* Find the active element to walk from, or set one if none exists.
  * Changed is set to true if the active element is found, or false if it was set */
-static TreeElement *find_walk_select_start_element(SpaceOutliner *space_outliner, bool *r_changed)
+static TreeElement &find_walk_select_start_element(SpaceOutliner &space_outliner, bool &r_changed)
 {
-  TreeElement *active_te = outliner_find_element_with_flag(&space_outliner->runtime->tree,
+  TreeElement *active_te = outliner_find_element_with_flag(space_outliner.runtime->tree,
                                                            TSE_ACTIVE);
-  *r_changed = false;
+  r_changed = false;
 
   /* If no active element exists, use the first element in the tree */
   if (!active_te) {
-    active_te = space_outliner->runtime->tree.first();
-    *r_changed = true;
+    active_te = space_outliner.runtime->tree.first();
+    r_changed = true;
   }
 
   /* If the active element is not visible, activate the first visible parent element */
@@ -2293,25 +2310,27 @@ static TreeElement *find_walk_select_start_element(SpaceOutliner *space_outliner
     while (!outliner_is_element_visible(active_te)) {
       active_te = active_te->parent;
     }
-    *r_changed = true;
+    r_changed = true;
   }
 
-  return active_te;
+  return *active_te;
 }
 
 /* Scroll the outliner when the walk element reaches the top or bottom boundary */
-static void outliner_walk_scroll(SpaceOutliner *space_outliner, ARegion *region, TreeElement *te)
+static void outliner_walk_scroll(const SpaceOutliner &space_outliner,
+                                 ARegion &region,
+                                 const TreeElement &te)
 {
   /* Account for the header height */
-  int y_max = region->v2d.cur.ymax - UI_UNIT_Y;
-  int y_min = region->v2d.cur.ymin;
+  int y_max = region.v2d.cur.ymax - UI_UNIT_Y;
+  int y_min = region.v2d.cur.ymin;
 
   /* Scroll if walked position is beyond the border */
-  if (te->ys > y_max) {
-    outliner_scroll_view(space_outliner, region, te->ys - y_max);
+  if (te.ys > y_max) {
+    outliner_scroll_view(space_outliner, region, te.ys - y_max);
   }
-  else if (te->ys < y_min) {
-    outliner_scroll_view(space_outliner, region, -(y_min - te->ys));
+  else if (te.ys < y_min) {
+    outliner_scroll_view(space_outliner, region, -(y_min - te.ys));
   }
 }
 
@@ -2319,31 +2338,32 @@ static wmOperatorStatus outliner_walk_select_invoke(bContext *C,
                                                     wmOperator *op,
                                                     const wmEvent * /*event*/)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
   const short direction = RNA_enum_get(op->ptr, "direction");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool toggle_all = RNA_boolean_get(op->ptr, "toggle_all");
 
   bool changed;
-  TreeElement *active_te = find_walk_select_start_element(space_outliner, &changed);
+  TreeElement *active_te = &find_walk_select_start_element(space_outliner, changed);
 
   /* If finding the active element did not modify the selection, proceed to walk */
   if (!changed) {
-    active_te = do_outliner_select_walk(space_outliner, active_te, direction, extend, toggle_all);
+    active_te = &do_outliner_select_walk(
+        &space_outliner, active_te, direction, extend, toggle_all);
   }
 
   outliner_item_select(C,
-                       space_outliner,
+                       &space_outliner,
                        active_te,
                        OL_ITEM_SELECT | OL_ITEM_ACTIVATE | (extend ? OL_ITEM_EXTEND : 0));
 
   /* Scroll outliner to focus on walk element */
-  outliner_walk_scroll(space_outliner, region, active_te);
+  outliner_walk_scroll(space_outliner, region, *active_te);
 
   ED_outliner_select_sync_from_outliner(C, space_outliner);
-  outliner_tag_redraw_avoid_rebuild_on_open_change(space_outliner, region);
+  outliner_tag_redraw_avoid_rebuild_on_open_change(space_outliner, &region);
 
   return OPERATOR_FINISHED;
 }
@@ -2363,7 +2383,7 @@ void OUTLINER_OT_select_walk(wmOperatorType *ot)
 
   /* properties */
   PropertyRNA *prop;
-  WM_operator_properties_select_walk_direction(ot);
+  WM_operator_properties_select_walk_direction(*ot);
   prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend selection on walk");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(

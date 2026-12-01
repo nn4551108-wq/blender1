@@ -111,42 +111,42 @@ class GLBackend : public GPUBackend {
     return valid_contexts_.contains(context_id);
   }
 
-  Batch *batch_alloc() override
+  Batch *batch_alloc() const override
   {
     return new GLBatch();
   };
 
-  Fence *fence_alloc() override
+  Fence *fence_alloc() const override
   {
     return new GLFence();
   };
 
-  WorkInFlight *work_in_flight_alloc(unsigned int max_in_flight) override
+  WorkInFlight *work_in_flight_alloc(unsigned int max_in_flight) const override
   {
     return new GLWorkInFlight(max_in_flight);
   };
 
-  FrameBuffer *framebuffer_alloc(const char *name) override
+  FrameBuffer *framebuffer_alloc(const char *name) const override
   {
     return new GLFrameBuffer(name);
   };
 
-  IndexBuf *indexbuf_alloc() override
+  IndexBuf *indexbuf_alloc() const override
   {
     return new GLIndexBuf();
   };
 
-  PixelBuffer *pixelbuf_alloc(size_t size) override
+  PixelBuffer *pixelbuf_alloc(size_t size) const override
   {
     return new GLPixelBuffer(size);
   };
 
-  QueryPool *querypool_alloc() override
+  QueryPool *querypool_alloc() const override
   {
     return new GLQueryPool();
   };
 
-  Shader *shader_alloc(const char *name) override
+  Shader *shader_alloc(const char *name) const override
   {
     return new GLShader(name);
   };
@@ -156,30 +156,30 @@ class GLBackend : public GPUBackend {
     return new GLTexture(name);
   };
 
-  TexturePool *texturepool_alloc() override;
+  TexturePool *texturepool_alloc() const override;
 
-  UniformBuf *uniformbuf_alloc(size_t size, const char *name) override
+  UniformBuf *uniformbuf_alloc(size_t size, const char *name) const override
   {
     return new GLUniformBuf(size, name);
   };
 
-  StorageBuf *storagebuf_alloc(size_t size, GPUUsageType usage, const char *name) override
+  StorageBuf *storagebuf_alloc(size_t size, GPUUsageType usage, const char *name) const override
   {
     return new GLStorageBuf(size, usage, name);
   };
 
-  VertBuf *vertbuf_alloc() override
+  VertBuf *vertbuf_alloc() const override
   {
     return new GLVertBuf();
   };
 
-  TopLevelAS *tlas_alloc(const char * /*name*/) override
+  TopLevelAS *tlas_alloc(const char * /*name*/) const override
   {
     /* OpenGL doesn't support Ray Queries. */
     BLI_assert_unreachable();
     return nullptr;
   }
-  BottomLevelAS *blas_alloc(const char * /*name*/) override
+  BottomLevelAS *blas_alloc(const char * /*name*/) const override
   {
     /* OpenGL doesn't support Ray Queries. */
     BLI_assert_unreachable();

@@ -29,7 +29,7 @@ static void bmo_remove_tagged_faces(BMesh *bm, const short oflag)
 
   BM_ITER_MESH_MUTABLE (f, f_next, &iter, bm, BM_FACES_OF_MESH) {
     if (BMO_face_flag_test(bm, f, oflag)) {
-      BM_face_kill(bm, f);
+      BM_face_kill(*bm, *f);
     }
   }
 }
@@ -41,7 +41,7 @@ static void bmo_remove_tagged_edges(BMesh *bm, const short oflag)
 
   BM_ITER_MESH_MUTABLE (e, e_next, &iter, bm, BM_EDGES_OF_MESH) {
     if (BMO_edge_flag_test(bm, e, oflag)) {
-      BM_edge_kill(bm, e);
+      BM_edge_kill(*bm, *e);
     }
   }
 }
@@ -53,7 +53,7 @@ static void bmo_remove_tagged_verts(BMesh *bm, const short oflag)
 
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if (BMO_vert_flag_test(bm, v, oflag)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 }
@@ -65,7 +65,7 @@ static void bmo_remove_tagged_verts_loose(BMesh *bm, const short oflag)
 
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if (BMO_vert_flag_test(bm, v, oflag) && (v->e == nullptr)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 }
@@ -217,7 +217,7 @@ static void bm_remove_tagged_faces(BMesh *bm, const char hflag)
 
   BM_ITER_MESH_MUTABLE (f, f_next, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, hflag)) {
-      BM_face_kill(bm, f);
+      BM_face_kill(*bm, *f);
     }
   }
 }
@@ -229,7 +229,7 @@ static void bm_remove_tagged_edges(BMesh *bm, const char hflag)
 
   BM_ITER_MESH_MUTABLE (e, e_next, &iter, bm, BM_EDGES_OF_MESH) {
     if (BM_elem_flag_test(e, hflag)) {
-      BM_edge_kill(bm, e);
+      BM_edge_kill(*bm, *e);
     }
   }
 }
@@ -241,7 +241,7 @@ static void bm_remove_tagged_verts(BMesh *bm, const char hflag)
 
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(v, hflag)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 }
@@ -253,7 +253,7 @@ static void bm_remove_tagged_verts_loose(BMesh *bm, const char hflag)
 
   BM_ITER_MESH_MUTABLE (v, v_next, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(v, hflag) && (v->e == nullptr)) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 }

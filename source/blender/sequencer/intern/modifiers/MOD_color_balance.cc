@@ -89,7 +89,7 @@ struct ColorBalanceApplyOp {
 
   /* Apply on a byte image via a table lookup. */
   template<typename MaskSampler>
-  void apply(uchar *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(uchar *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -115,7 +115,7 @@ struct ColorBalanceApplyOp {
 
   /* Apply on a float image by doing full math. */
   template<typename MaskSampler>
-  void apply(float *image, MaskSampler &mask, int image_x, IndexRange y_range)
+  void apply(float *image, MaskSampler &mask, int image_x, IndexRange y_range) const
   {
     image += y_range.first() * image_x * 4;
     for (int64_t y : y_range) {
@@ -246,16 +246,16 @@ static void colorBalance_init_data(StripModifierData *smd)
   INIT_DEFAULT_STRUCT_AFTER(cbmd, modifier);
 }
 
-static void colorBalance_apply(ModifierApplyContext &context, StripModifierData *smd)
+static void colorBalance_apply(ModifierApplyContext &context, StripModifierData &smd)
 {
   PRF_scope_with_name("SeqModColorBalance", ProfileCategory::Draw);
-  ensure_ibuf_is_sequencer_space(context.render_data.scene, context.result.image, false);
-  ImBuf *mask = modifier_render_mask_input(context, *smd);
+  ensure_ibuf_is_sequencer_space(*context.render_data.scene, *context.result.image, false);
+  ImBuf *mask = modifier_render_mask_input(context, smd);
 
-  const ColorBalanceModifierData *cbmd = reinterpret_cast<const ColorBalanceModifierData *>(smd);
+  const ColorBalanceModifierData &cbmd = reinterpret_cast<const ColorBalanceModifierData &>(smd);
 
   ColorBalanceApplyOp op;
-  op.init(*cbmd, context.result.image->byte_data() != nullptr);
+  op.init(cbmd, context.result.image->byte_data() != nullptr);
   apply_modifier_op(op, context.result.image, mask, context.transform);
   if (mask != nullptr) {
     IMB_freeImBuf(mask);
@@ -265,7 +265,7 @@ static void colorBalance_apply(ModifierApplyContext &context, StripModifierData 
 static void colorBalance_panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
+  PointerRNA *ptr = ui::panel_custom_data_get(*panel);
 
   PointerRNA color_balance = RNA_pointer_get(ptr, "color_balance");
   const int correction_method = RNA_enum_get(&color_balance, "correction_method");
@@ -363,7 +363,7 @@ static void colorBalance_panel_draw(const bContext *C, Panel *panel)
   }
 }
 
-static void colorBalance_register(ARegionType *region_type)
+static void colorBalance_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eSeqModifierType_ColorBalance, colorBalance_panel_draw);
 }

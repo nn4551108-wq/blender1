@@ -30,7 +30,7 @@ int libmv_trackRegion(const libmv_TrackRegionOptions* /*options*/,
                       int /*image2_height*/,
                       const double* x1,
                       const double* y1,
-                      libmv_TrackRegionResult* result,
+                      const libmv_TrackRegionResult* result,
                       double* x2,
                       double* y2) {
   /* Convert to doubles for the libmv API. The four corners and the center. */
@@ -117,7 +117,7 @@ libmv_Reconstruction* libmv_solveModal(
 }
 
 int libmv_reconstructionIsValid(
-    libmv_Reconstruction* /*libmv_reconstruction*/) {
+    const libmv_Reconstruction* /*libmv_reconstruction*/) {
   return 0;
 }
 
@@ -266,7 +266,7 @@ void libmv_cameraIntrinsicsDistortByte(
 
 void libmv_cameraIntrinsicsDistortFloat(
     const libmv_CameraIntrinsics* /*libmv_intrinsics*/,
-    float* source_image,
+    const float* source_image,
     int width,
     int height,
     float /*overscan*/,

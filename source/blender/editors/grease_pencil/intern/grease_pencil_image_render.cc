@@ -50,10 +50,10 @@ constexpr const bool enable_debug_gpu_capture = true;
 
 RegionViewData region_init(ARegion &region, const int2 &win_size)
 {
-  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
   const RegionViewData data = {
-      int2{region.winx, region.winy}, region.winrct, ED_view3d_mats_rv3d_backup(&rv3d)};
+      int2{region.winx, region.winy}, region.winrct, &ED_view3d_mats_rv3d_backup(rv3d)};
 
   /* Resize region. */
   region.winrct.xmin = 0;
@@ -74,7 +74,7 @@ void region_reset(ARegion &region, const RegionViewData &data)
   region.winy = data.winsize.y;
   region.winrct = data.winrct;
 
-  ED_view3d_mats_rv3d_restore(&rv3d, data.rv3d_store);
+  ED_view3d_mats_rv3d_restore(rv3d, data.rv3d_store);
   ED_view3D_mats_rv3d_free(data.rv3d_store);
 }
 
@@ -96,7 +96,7 @@ GPUOffScreen *image_render_begin(const int2 &win_size)
     return nullptr;
   }
 
-  GPU_offscreen_bind(offscreen, true);
+  GPU_offscreen_bind(*offscreen, true);
 
   GPU_matrix_push_projection();
   GPU_matrix_identity_projection_set();
@@ -109,22 +109,22 @@ GPUOffScreen *image_render_begin(const int2 &win_size)
   return offscreen;
 }
 
-Image *image_render_end(Main &bmain, GPUOffScreen *buffer)
+Image &image_render_end(Main &bmain, GPUOffScreen &buffer)
 {
   GPU_matrix_pop_projection();
   GPU_matrix_pop();
 
   const int2 win_size = {GPU_offscreen_width(buffer), GPU_offscreen_height(buffer)};
-  ImBuf *ibuf = IMB_allocImBuf(win_size.x, win_size.y, ImBufFlags::ByteData);
-  GPU_offscreen_read_color(buffer, GPU_DATA_UBYTE, ibuf->byte_data_for_write());
+  ImBuf &ibuf = *IMB_allocImBuf(win_size.x, win_size.y, ImBufFlags::ByteData);
+  GPU_offscreen_read_color(buffer, GPU_DATA_UBYTE, ibuf.byte_data_for_write());
 
-  Image *ima = BKE_image_add_from_imbuf(&bmain, ibuf, "Grease Pencil Fill");
-  ima->id.tag |= ID_TAG_DOIT;
+  Image &ima = *BKE_image_add_from_imbuf(&bmain, ibuf, "Grease Pencil Fill");
+  ima.id.tag |= ID_TAG_DOIT;
 
-  BKE_image_release_ibuf(ima, ibuf, nullptr);
+  BKE_image_release_ibuf(&ima, &ibuf, nullptr);
 
   /* Switch back to regular frame-buffer. */
-  GPU_offscreen_unbind(buffer, true);
+  GPU_offscreen_unbind(&buffer, true);
   GPU_offscreen_free(buffer);
 
   if (enable_debug_gpu_capture) {
@@ -143,8 +143,8 @@ void compute_view_matrices(const ViewContext &view_context,
   rctf viewplane;
   float clip_start, clip_end;
   const bool is_ortho = ED_view3d_viewplane_get(view_context.depsgraph,
-                                                view_context.v3d,
-                                                view_context.rv3d,
+                                                *view_context.v3d,
+                                                *view_context.rv3d,
                                                 win_size.x,
                                                 win_size.y,
                                                 &viewplane,
@@ -188,7 +188,7 @@ void compute_view_matrices(const ViewContext &view_context,
   ED_view3d_update_viewmat(view_context.depsgraph,
                            &scene,
                            view_context.v3d,
-                           view_context.region,
+                           *view_context.region,
                            nullptr,
                            winmat.ptr(),
                            nullptr,
@@ -220,7 +220,7 @@ void draw_dot(const float4x4 &transform,
               const float point_size,
               const ColorGeometry4f &color)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint attr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   uint attr_size = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
   uint attr_color = GPU_vertformat_attr_add(
@@ -244,7 +244,7 @@ void draw_polyline(const float4x4 &transform,
                    const bool cyclic,
                    const float line_width)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint attr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint attr_color = GPU_vertformat_attr_add(
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -306,7 +306,7 @@ static void draw_grease_pencil_stroke(const float4x4 &transform,
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   /* Format is matching shader manual load. Keep in sync with #GreasePencilStrokeData.
    * Only the name of the first attribute is important. */
   const uint attr_pos = GPU_vertformat_attr_add(
@@ -317,15 +317,15 @@ static void draw_grease_pencil_stroke(const float4x4 &transform,
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_GPENCIL_STROKE);
-  gpu::UniformBuf *ubo = create_shader_ubo(
+  gpu::UniformBuf &ubo = *create_shader_ubo(
       rv3d, win_size, object, cap_start, cap_end, fill_stroke);
   immBindUniformBuf("gpencil_stroke_data", ubo);
 
   /* If cyclic the curve needs one more vertex. */
   const int cyclic_add = (cyclic && indices.size() > 2) ? 1 : 0;
 
-  gpu::Batch *batch = immBeginBatchAtMost(GPU_PRIM_LINE_STRIP_ADJ,
-                                          indices.size() + cyclic_add + 2);
+  gpu::Batch &batch = *immBeginBatchAtMost(GPU_PRIM_LINE_STRIP_ADJ,
+                                           indices.size() + cyclic_add + 2);
 
   auto draw_point = [&](const int point_i) {
     const float thickness = 2.0f * radii[point_i] * radius_scale;
@@ -363,30 +363,30 @@ static void draw_grease_pencil_stroke(const float4x4 &transform,
   /* Hard-coded in shader. */
   const uint expand_prim_len = 12;
   /* Do not count adjacency info for start and end primitives. */
-  const uint final_vert_len = ((batch->vertex_count_get() - 2) * expand_prim_len) * 3;
+  const uint final_vert_len = ((batch.vertex_count_get() - 2) * expand_prim_len) * 3;
 
   if (final_vert_len > 0) {
-    GPU_batch_bind_as_resources(batch, batch->shader);
+    GPU_batch_bind_as_resources(&batch, *batch.shader);
 
     /* TODO(fclem): get rid of this dummy VBO. */
     GPUVertFormat format = {0};
-    GPU_vertformat_attr_add(&format, "dummy", gpu::VertAttrType::SFLOAT_32);
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-    GPU_vertbuf_data_alloc(*vbo, 1);
+    GPU_vertformat_attr_add(format, "dummy", gpu::VertAttrType::SFLOAT_32);
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+    GPU_vertbuf_data_alloc(vbo, 1);
 
-    gpu::Batch *gpu_batch = GPU_batch_create_ex(
-        expand_prim_type, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+    gpu::Batch *gpu_batch = &GPU_batch_create_ex(
+        expand_prim_type, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 
-    GPU_batch_set_shader(gpu_batch, batch->shader);
+    GPU_batch_set_shader(gpu_batch, batch.shader);
     GPU_batch_draw_advanced(gpu_batch, 0, final_vert_len, 0, 1);
 
     GPU_batch_discard(gpu_batch);
   }
-  GPU_batch_discard(batch);
+  GPU_batch_discard(&batch);
 
   immUnbindProgram();
 
-  GPU_uniformbuf_free(ubo);
+  GPU_uniformbuf_free(&ubo);
 }
 
 static void draw_dots(const float4x4 &transform,
@@ -402,7 +402,7 @@ static void draw_dots(const float4x4 &transform,
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint attr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint attr_size = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
   const uint attr_color = GPU_vertformat_attr_add(
@@ -461,7 +461,7 @@ void draw_circles(const float4x4 &transform,
       {0.7071f, -0.7071f},  {0.8315f, -0.5556f},  {0.9239f, -0.3827f},  {0.9808f, -0.1951f},
   };
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint attr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint attr_color = GPU_vertformat_attr_add(
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -527,7 +527,7 @@ void draw_lines(const float4x4 &transform,
                 const VArray<ColorGeometry4f> &colors,
                 float line_width)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint attr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint attr_color = GPU_vertformat_attr_add(
       format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);

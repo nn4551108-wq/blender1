@@ -149,7 +149,7 @@ class GHOST_XrGraphicsBindingVulkan : public GHOST_IXrGraphicsBinding {
   void submitToSwapchainImageGpu(XrSwapchainImageVulkan2KHR &swapchain_image,
                                  const GHOST_XrDrawViewInfo &draw_info);
   void submitToSwapchainImageRenderGraph(XrSwapchainImageVulkan2KHR &swapchain_image,
-                                         const GHOST_XrDrawViewInfo &draw_info);
+                                         const GHOST_XrDrawViewInfo &draw_info) const;
 
   /**
    * Single VkCommandBuffer that is used for all views/swap-chains.
@@ -163,7 +163,9 @@ class GHOST_XrGraphicsBindingVulkan : public GHOST_IXrGraphicsBinding {
    *
    * \returns true when blenders' Vulkan instance will be reused, false when not.
    */
-  bool tryReuseVulkanInstance(GHOST_ContextVK &ghost_ctx, XrInstance instance, XrSystemId system);
+  bool tryReuseVulkanInstance(const GHOST_ContextVK &ghost_ctx,
+                              XrInstance instance,
+                              XrSystemId system);
   bool areRequiredInstanceExtensionsEnabled(XrInstance instance, XrSystemId system_id) const;
   bool areRequiredDeviceExtensionsEnabled(XrInstance instance, XrSystemId system_id) const;
   bool isSamePhysicalDeviceSelected(XrInstance instance,

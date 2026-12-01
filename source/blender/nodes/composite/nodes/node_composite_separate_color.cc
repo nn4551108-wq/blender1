@@ -20,10 +20,10 @@ NODE_STORAGE_FUNCS(NodeCMPCombSepColor)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeCMPCombSepColor *data = MEM_new<NodeCMPCombSepColor>(__func__);
-  data->mode = CMP_NODE_COMBSEP_COLOR_RGB;
-  data->ycc_mode = BLI_YCC_ITU_BT709;
-  node->storage = data;
+  NodeCMPCombSepColor &data = *MEM_new<NodeCMPCombSepColor>(__func__);
+  data.mode = CMP_NODE_COMBSEP_COLOR_RGB;
+  data.ycc_mode = BLI_YCC_ITU_BT709;
+  node->storage = &data;
 }
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -75,33 +75,33 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Alpha"_ustr);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  switch (node_storage(*node).mode) {
+  switch (node_storage(node).mode) {
     case CMP_NODE_COMBSEP_COLOR_RGB:
-      return GPU_stack_link(material, node, "node_composite_separate_rgba", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_separate_rgba", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_HSV:
-      return GPU_stack_link(material, node, "node_composite_separate_hsva", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_separate_hsva", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_HSL:
-      return GPU_stack_link(material, node, "node_composite_separate_hsla", inputs, outputs);
+      return GPU_stack_link(material, &node, "node_composite_separate_hsla", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_YUV:
       return GPU_stack_link(
-          material, node, "node_composite_separate_yuva_itu_709", inputs, outputs);
+          material, &node, "node_composite_separate_yuva_itu_709", inputs, outputs);
     case CMP_NODE_COMBSEP_COLOR_YCC:
-      switch (node_storage(*node).ycc_mode) {
+      switch (node_storage(node).ycc_mode) {
         case BLI_YCC_ITU_BT601:
           return GPU_stack_link(
-              material, node, "node_composite_separate_ycca_itu_601", inputs, outputs);
+              material, &node, "node_composite_separate_ycca_itu_601", inputs, outputs);
         case BLI_YCC_ITU_BT709:
           return GPU_stack_link(
-              material, node, "node_composite_separate_ycca_itu_709", inputs, outputs);
+              material, &node, "node_composite_separate_ycca_itu_709", inputs, outputs);
         case BLI_YCC_JFIF_0_255:
           return GPU_stack_link(
-              material, node, "node_composite_separate_ycca_jpeg", inputs, outputs);
+              material, &node, "node_composite_separate_ycca_jpeg", inputs, outputs);
       }
   }
 
@@ -141,7 +141,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
   static auto yuva_function = mf::build::SI1_SO4<Color, float, float, float, float>(
       "Separate Color YUVA",
       [](const Color &color, float &y, float &u, float &v, float &a) -> void {
-        rgb_to_yuv(color.r, color.g, color.b, &y, &u, &v, BLI_YUV_ITU_BT709);
+        rgb_to_yuv(color.r, color.g, color.b, y, u, v, BLI_YUV_ITU_BT709);
         a = color.a;
       },
       mf::build::exec_presets::AllSpanOrSingle());
@@ -149,7 +149,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
   static auto ycca_itu_601_function = mf::build::SI1_SO4<Color, float, float, float, float>(
       "Separate Color YCCA ITU 601",
       [](const Color &color, float &y, float &cb, float &cr, float &a) -> void {
-        rgb_to_ycc(color.r, color.g, color.b, &y, &cb, &cr, BLI_YCC_ITU_BT601);
+        rgb_to_ycc(color.r, color.g, color.b, y, cb, cr, BLI_YCC_ITU_BT601);
         y /= 255.0f;
         cb /= 255.0f;
         cr /= 255.0f;
@@ -160,7 +160,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
   static auto ycca_itu_709_function = mf::build::SI1_SO4<Color, float, float, float, float>(
       "Separate Color YCCA ITU 709",
       [](const Color &color, float &y, float &cb, float &cr, float &a) -> void {
-        rgb_to_ycc(color.r, color.g, color.b, &y, &cb, &cr, BLI_YCC_ITU_BT709);
+        rgb_to_ycc(color.r, color.g, color.b, y, cb, cr, BLI_YCC_ITU_BT709);
         y /= 255.0f;
         cb /= 255.0f;
         cr /= 255.0f;
@@ -171,7 +171,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
   static auto ycca_jpeg_function = mf::build::SI1_SO4<Color, float, float, float, float>(
       "Separate Color YCCA JPEG",
       [](const Color &color, float &y, float &cb, float &cr, float &a) -> void {
-        rgb_to_ycc(color.r, color.g, color.b, &y, &cb, &cr, BLI_YCC_JFIF_0_255);
+        rgb_to_ycc(color.r, color.g, color.b, y, cb, cr, BLI_YCC_JFIF_0_255);
         y /= 255.0f;
         cb /= 255.0f;
         cr /= 255.0f;
@@ -211,7 +211,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeSeparateColor"_ustr, CMP_NODE_SEPARATE_COLOR);
+  cmp_node_type_base(ntype, "CompositorNodeSeparateColor"_ustr, CMP_NODE_SEPARATE_COLOR);
   ntype.ui_name = "Separate Color";
   ntype.ui_description = "Split an image into its composite color channels";
   ntype.enum_name_legacy = "SEPARATE_COLOR";

@@ -304,7 +304,7 @@ class Result {
   /* Bind the GPU texture of the result to the image unit with the given name in the currently
    * bound given shader. If read is true, a memory barrier will be inserted for image reads to
    * ensure any prior writes to the images are reflected before reading from it. */
-  void bind_as_image(gpu::Shader *shader, const char *image_name, bool read = false) const;
+  void bind_as_image(const gpu::Shader *shader, const char *image_name, bool read = false) const;
 
   /* Unbind the GPU texture which was previously bound using bind_as_texture. */
   void unbind_as_texture() const;
@@ -327,7 +327,7 @@ class Result {
    * covers the entire evaluation of the compositor, and will thus not be freed. The domain will be
    * set to have the data and display size as the texture size. The given texture should have a
    * format that is compatible with the result. */
-  void share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info = nullptr);
+  void share_data(gpu::Texture &texture, ImplicitSharingPtr<> sharing_info = nullptr);
 
   /* Share the data of a GPU buffer that is managed by the given implicit sharing info. If no
    * implicit sharing info is provided, the buffer is assumed to be external, has a lifetime that
@@ -402,7 +402,7 @@ class Result {
   gpu::Texture *gpu_texture() const;
 
   GSpan cpu_data() const;
-  GMutableSpan cpu_data_for_write();
+  GMutableSpan cpu_data_for_write() const;
 
   const ImplicitSharingPtr<> &sharing_info() const;
 
@@ -520,7 +520,7 @@ BLI_INLINE_METHOD bool Result::is_single_value() const
   return storage_type_ == ResultStorageType::SingleValue;
 }
 
-BLI_INLINE_METHOD GMutableSpan Result::cpu_data_for_write()
+BLI_INLINE_METHOD GMutableSpan Result::cpu_data_for_write() const
 {
   BLI_assert(storage_type_ == ResultStorageType::CPUImage);
   BLI_assert(sharing_info_ && sharing_info_->is_mutable());
@@ -664,9 +664,9 @@ struct EWASamplingData {
  * to the result argument. */
 static inline void sample_ewa_read_callback(void *userdata, int x, int y, float result[4])
 {
-  const EWASamplingData *sampling_data = static_cast<const EWASamplingData *>(userdata);
-  const Color sampled_result = sampling_data->result.load_pixel<Color>(
-      int2(x, y), sampling_data->extension_mode_x, sampling_data->extension_mode_y);
+  const EWASamplingData &sampling_data = *static_cast<const EWASamplingData *>(userdata);
+  const Color sampled_result = sampling_data.result.load_pixel<Color>(
+      int2(x, y), sampling_data.extension_mode_x, sampling_data.extension_mode_y);
   copy_v4_v4(result, sampled_result);
 }
 

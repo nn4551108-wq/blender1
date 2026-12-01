@@ -30,7 +30,7 @@ class TreeElementID : public AbstractTreeElement {
 
   bool expand_poll(const SpaceOutliner & /*soops*/) const override;
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   ID &get_ID()
   {

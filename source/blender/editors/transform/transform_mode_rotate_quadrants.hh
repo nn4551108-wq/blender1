@@ -34,7 +34,7 @@ void axis_angle_normalized_to_mat3_with_quadrant(float mat[3][3],
  * \param is_large_rotation_limited: When true, the radian angle was clamped to avoid
  * excessively large values, breaking the correspondence between the input and actual angle.
  */
-std::optional<int> transform_angle_to_quadrant_or_null(const TransInfo *t,
+std::optional<int> transform_angle_to_quadrant_or_null(const TransInfo &t,
                                                        const bool is_large_rotation_limited);
 
 }  // namespace blender::ed::transform

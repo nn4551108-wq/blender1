@@ -28,8 +28,8 @@ struct Subdiv;
  *
  * vertex_cos are supposed to hold coordinates of the coarse mesh.
  */
-void deform_coarse_vertices(Subdiv *subdiv,
-                            const Mesh *coarse_mesh,
+void deform_coarse_vertices(Subdiv &subdiv,
+                            const Mesh &coarse_mesh,
                             MutableSpan<float3> vert_positions);
 
 }  // namespace bke::subdiv

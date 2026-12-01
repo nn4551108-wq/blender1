@@ -41,13 +41,13 @@ namespace blender {
  * \{ */
 
 /** Mark a subset of the image CPU buffer as modified. */
-void IMB_partial_update_mark_region(ImBuf *ibuf, const rcti &region);
+void IMB_partial_update_mark_region(ImBuf &ibuf, const rcti &region);
 
 /** Mark the full image CPU buffer as modified. */
-void IMB_partial_update_mark_full(ImBuf *ibuf);
+void IMB_partial_update_mark_full(ImBuf &ibuf);
 
 /** Mark image buffer as having unsaved changes. */
-void IMB_mark_dirty(ImBuf *ibuf);
+void IMB_mark_dirty(ImBuf &ibuf);
 
 /** \} */
 
@@ -96,7 +96,7 @@ struct Changes {
 }  // namespace imbuf::partial_update
 
 /** Flush updates in an image buffer, must be called before #IMB_partial_update_collect. */
-void IMB_partial_update_flush(ImBuf *ibuf);
+void IMB_partial_update_flush(ImBuf &ibuf);
 
 /** Current global changeset ID. */
 imbuf::ChangesetID IMB_partial_update_changeset_id_current();
@@ -105,12 +105,12 @@ imbuf::ChangesetID IMB_partial_update_changeset_id_current();
 imbuf::ChangesetID IMB_partial_update_changeset_id_next();
 
 /** Collect the changes to an image buffer since #last_changeset_id. */
-imbuf::partial_update::Changes IMB_partial_update_collect(ImBuf *ibuf,
+imbuf::partial_update::Changes IMB_partial_update_collect(ImBuf &ibuf,
                                                           imbuf::ChangesetID last_changeset_id);
 
 /** \} */
 
 /** Free the partial update storage. */
-void IMB_partial_update_free(ImBuf *ibuf);
+void IMB_partial_update_free(ImBuf &ibuf);
 
 }  // namespace blender

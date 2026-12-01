@@ -327,7 +327,7 @@ static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGridAdvect"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridAdvect"_ustr);
   ntype.ui_name = "Advect Grid";
   ntype.ui_description =
       "Move grid values through a velocity field using numerical integration. Supports multiple "

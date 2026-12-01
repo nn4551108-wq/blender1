@@ -175,10 +175,10 @@ BLI_INLINE uint mempool_maxchunks(const uint elem_num, const uint pchunk)
   return (elem_num <= pchunk) ? 1 : ((elem_num / pchunk) + 1);
 }
 
-static BLI_mempool_chunk *mempool_chunk_alloc(const BLI_mempool *pool)
+static BLI_mempool_chunk *mempool_chunk_alloc(const BLI_mempool &pool)
 {
   return static_cast<BLI_mempool_chunk *>(
-      MEM_new_uninitialized(sizeof(BLI_mempool_chunk) + size_t(pool->csize), "mempool chunk"));
+      MEM_new_uninitialized(sizeof(BLI_mempool_chunk) + size_t(pool.csize), "mempool chunk"));
 }
 
 /**
@@ -190,46 +190,46 @@ static BLI_mempool_chunk *mempool_chunk_alloc(const BLI_mempool *pool)
  * (used when building free chunks initially)
  * \return The last chunk,
  */
-static BLI_freenode *mempool_chunk_add(BLI_mempool *pool,
+static BLI_freenode &mempool_chunk_add(BLI_mempool &pool,
                                        BLI_mempool_chunk *mpchunk,
                                        BLI_freenode *last_tail)
 {
-  const uint esize = pool->esize;
+  const uint esize = pool.esize;
   BLI_freenode *curnode = CHUNK_DATA(mpchunk);
   uint j;
 
   /* append */
-  if (pool->chunk_tail) {
-    pool->chunk_tail->next = mpchunk;
+  if (pool.chunk_tail) {
+    pool.chunk_tail->next = mpchunk;
   }
   else {
-    BLI_assert(pool->chunks == nullptr);
-    pool->chunks = mpchunk;
+    BLI_assert(pool.chunks == nullptr);
+    pool.chunks = mpchunk;
   }
 
   mpchunk->next = nullptr;
-  pool->chunk_tail = mpchunk;
+  pool.chunk_tail = mpchunk;
 
-  if (pool->free == nullptr) [[unlikely]] {
-    pool->free = curnode;
+  if (pool.free == nullptr) [[unlikely]] {
+    pool.free = curnode;
   }
 
   /* loop through the allocated data, building the pointer structures */
-  j = pool->pchunk;
-  if (pool->flag & BLI_MEMPOOL_ALLOW_ITER) {
+  j = pool.pchunk;
+  if (pool.flag & BLI_MEMPOOL_ALLOW_ITER) {
     while (j--) {
       BLI_freenode *next;
 
-      BLI_asan_unpoison(curnode, pool->esize - POISON_REDZONE_SIZE);
+      BLI_asan_unpoison(curnode, pool.esize - POISON_REDZONE_SIZE);
 #ifdef WITH_MEM_VALGRIND
-      VALGRIND_MAKE_MEM_DEFINED(curnode, pool->esize - POISON_REDZONE_SIZE);
+      VALGRIND_MAKE_MEM_DEFINED(curnode, pool.esize - POISON_REDZONE_SIZE);
 #endif
       curnode->next = next = NODE_STEP_NEXT(curnode);
       curnode->freeword = FREEWORD;
 
-      BLI_asan_poison(curnode, pool->esize);
+      BLI_asan_poison(curnode, pool.esize);
 #ifdef WITH_MEM_VALGRIND
-      VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool->esize);
+      VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool.esize);
 #endif
       curnode = next;
     }
@@ -238,14 +238,14 @@ static BLI_freenode *mempool_chunk_add(BLI_mempool *pool,
     while (j--) {
       BLI_freenode *next;
 
-      BLI_asan_unpoison(curnode, pool->esize - POISON_REDZONE_SIZE);
+      BLI_asan_unpoison(curnode, pool.esize - POISON_REDZONE_SIZE);
 #ifdef WITH_MEM_VALGRIND
-      VALGRIND_MAKE_MEM_DEFINED(curnode, pool->esize - POISON_REDZONE_SIZE);
+      VALGRIND_MAKE_MEM_DEFINED(curnode, pool.esize - POISON_REDZONE_SIZE);
 #endif
       curnode->next = next = NODE_STEP_NEXT(curnode);
-      BLI_asan_poison(curnode, pool->esize);
+      BLI_asan_poison(curnode, pool.esize);
 #ifdef WITH_MEM_VALGRIND
-      VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool->esize);
+      VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool.esize);
 #endif
 
       curnode = next;
@@ -256,41 +256,41 @@ static BLI_freenode *mempool_chunk_add(BLI_mempool *pool,
    * will be overwritten if 'curnode' gets passed in again as 'last_tail' */
 
   if (POISON_REDZONE_SIZE > 0) {
-    BLI_asan_unpoison(curnode, pool->esize - POISON_REDZONE_SIZE);
-    BLI_asan_poison(curnode, pool->esize);
+    BLI_asan_unpoison(curnode, pool.esize - POISON_REDZONE_SIZE);
+    BLI_asan_poison(curnode, pool.esize);
 #ifdef WITH_MEM_VALGRIND
-    VALGRIND_MAKE_MEM_DEFINED(curnode, pool->esize - POISON_REDZONE_SIZE);
-    VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool->esize);
+    VALGRIND_MAKE_MEM_DEFINED(curnode, pool.esize - POISON_REDZONE_SIZE);
+    VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool.esize);
 #endif
   }
 
   curnode = NODE_STEP_PREV(curnode);
 
-  BLI_asan_unpoison(curnode, pool->esize - POISON_REDZONE_SIZE);
+  BLI_asan_unpoison(curnode, pool.esize - POISON_REDZONE_SIZE);
 #ifdef WITH_MEM_VALGRIND
-  VALGRIND_MAKE_MEM_DEFINED(curnode, pool->esize - POISON_REDZONE_SIZE);
+  VALGRIND_MAKE_MEM_DEFINED(curnode, pool.esize - POISON_REDZONE_SIZE);
 #endif
 
   curnode->next = nullptr;
-  BLI_asan_poison(curnode, pool->esize);
+  BLI_asan_poison(curnode, pool.esize);
 #ifdef WITH_MEM_VALGRIND
-  VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool->esize);
+  VALGRIND_MAKE_MEM_UNDEFINED(curnode, pool.esize);
 #endif
 
   /* final pointer in the previously allocated chunk is wrong */
   if (last_tail) {
-    BLI_asan_unpoison(last_tail, pool->esize - POISON_REDZONE_SIZE);
+    BLI_asan_unpoison(last_tail, pool.esize - POISON_REDZONE_SIZE);
 #ifdef WITH_MEM_VALGRIND
-    VALGRIND_MAKE_MEM_DEFINED(last_tail, pool->esize - POISON_REDZONE_SIZE);
+    VALGRIND_MAKE_MEM_DEFINED(last_tail, pool.esize - POISON_REDZONE_SIZE);
 #endif
     last_tail->next = CHUNK_DATA(mpchunk);
-    BLI_asan_poison(last_tail, pool->esize);
+    BLI_asan_poison(last_tail, pool.esize);
 #ifdef WITH_MEM_VALGRIND
-    VALGRIND_MAKE_MEM_UNDEFINED(last_tail, pool->esize);
+    VALGRIND_MAKE_MEM_UNDEFINED(last_tail, pool.esize);
 #endif
   }
 
-  return curnode;
+  return *curnode;
 }
 
 static void mempool_chunk_free(BLI_mempool_chunk *mpchunk, BLI_mempool *pool)
@@ -371,8 +371,8 @@ BLI_mempool *BLI_mempool_create(uint esize, uint elem_num, uint pchunk, uint fla
   if (elem_num) {
     /* Allocate the actual chunks. */
     for (i = 0; i < maxchunks; i++) {
-      BLI_mempool_chunk *mpchunk = mempool_chunk_alloc(pool);
-      last_tail = mempool_chunk_add(pool, mpchunk, last_tail);
+      BLI_mempool_chunk *mpchunk = mempool_chunk_alloc(*pool);
+      last_tail = &mempool_chunk_add(*pool, mpchunk, last_tail);
     }
   }
 
@@ -389,8 +389,8 @@ void *BLI_mempool_alloc(BLI_mempool *pool)
 
   if (pool->free == nullptr) [[unlikely]] {
     /* Need to allocate a new chunk. */
-    BLI_mempool_chunk *mpchunk = mempool_chunk_alloc(pool);
-    mempool_chunk_add(pool, mpchunk, nullptr);
+    BLI_mempool_chunk *mpchunk = mempool_chunk_alloc(*pool);
+    mempool_chunk_add(*pool, mpchunk, nullptr);
   }
 
   free_pop = pool->free;
@@ -586,13 +586,13 @@ void BLI_mempool_iternew(BLI_mempool *pool, BLI_mempool_iter *iter)
   iter->curindex = 0;
 }
 
-static void mempool_threadsafe_iternew(BLI_mempool *pool, BLI_mempool_threadsafe_iter *ts_iter)
+static void mempool_threadsafe_iternew(BLI_mempool *pool, BLI_mempool_threadsafe_iter &ts_iter)
 {
-  BLI_mempool_iternew(pool, &ts_iter->iter);
-  ts_iter->curchunk_threaded_shared = nullptr;
+  BLI_mempool_iternew(pool, &ts_iter.iter);
+  ts_iter.curchunk_threaded_shared = nullptr;
 }
 
-ParallelMempoolTaskData *mempool_iter_threadsafe_create(BLI_mempool *pool, const size_t iter_num)
+ParallelMempoolTaskData &mempool_iter_threadsafe_create(BLI_mempool *pool, const size_t iter_num)
 {
   BLI_assert(pool->flag & BLI_MEMPOOL_ALLOW_ITER);
 
@@ -600,7 +600,7 @@ ParallelMempoolTaskData *mempool_iter_threadsafe_create(BLI_mempool *pool, const
                                                                                     __func__);
   BLI_mempool_chunk **curchunk_threaded_shared = MEM_new_zeroed<BLI_mempool_chunk *>(__func__);
 
-  mempool_threadsafe_iternew(pool, &iter_arr->ts_iter);
+  mempool_threadsafe_iternew(pool, iter_arr->ts_iter);
 
   *curchunk_threaded_shared = iter_arr->ts_iter.iter.curchunk;
   iter_arr->ts_iter.curchunk_threaded_shared = curchunk_threaded_shared;
@@ -610,7 +610,7 @@ ParallelMempoolTaskData *mempool_iter_threadsafe_create(BLI_mempool *pool, const
         ((*curchunk_threaded_shared) ? (*curchunk_threaded_shared)->next : nullptr);
   }
 
-  return iter_arr;
+  return *iter_arr;
 }
 
 void mempool_iter_threadsafe_destroy(ParallelMempoolTaskData *iter_arr)
@@ -703,76 +703,76 @@ void *BLI_mempool_iterstep(BLI_mempool_iter *iter)
   return ret;
 }
 
-void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter *ts_iter)
+void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter &ts_iter)
 {
-  BLI_mempool_iter *iter = &ts_iter->iter;
-  if (iter->curchunk == nullptr) [[unlikely]] {
+  BLI_mempool_iter &iter = ts_iter.iter;
+  if (iter.curchunk == nullptr) [[unlikely]] {
     return nullptr;
   }
 
-  mempool_asan_lock(iter->pool);
+  mempool_asan_lock(iter.pool);
 
-  const uint esize = iter->pool->esize;
-  BLI_freenode *curnode = POINTER_OFFSET(CHUNK_DATA(iter->curchunk), (esize * iter->curindex));
+  const uint esize = iter.pool->esize;
+  BLI_freenode *curnode = POINTER_OFFSET(CHUNK_DATA(iter.curchunk), (esize * iter.curindex));
   BLI_freenode *ret;
   do {
     ret = curnode;
 
     BLI_asan_unpoison(ret, esize - POISON_REDZONE_SIZE);
 #  ifdef WITH_MEM_VALGRIND
-    VALGRIND_MAKE_MEM_DEFINED(ret, iter->pool->esize);
+    VALGRIND_MAKE_MEM_DEFINED(ret, iter.pool->esize);
 #  endif
 
-    if (++iter->curindex != iter->pool->pchunk) {
+    if (++iter.curindex != iter.pool->pchunk) {
       curnode = POINTER_OFFSET(curnode, esize);
     }
     else {
-      iter->curindex = 0;
+      iter.curindex = 0;
 
       /* Begin unique to the `threadsafe` version of this function. */
-      for (iter->curchunk = *ts_iter->curchunk_threaded_shared;
-           (iter->curchunk != nullptr) &&
-           !std::atomic_ref(*ts_iter->curchunk_threaded_shared)
-                .compare_exchange_strong(iter->curchunk, iter->curchunk->next);
-           iter->curchunk = *ts_iter->curchunk_threaded_shared)
+      for (iter.curchunk = *ts_iter.curchunk_threaded_shared;
+           (iter.curchunk != nullptr) &&
+           !std::atomic_ref(*ts_iter.curchunk_threaded_shared)
+                .compare_exchange_strong(iter.curchunk, iter.curchunk->next);
+           iter.curchunk = *ts_iter.curchunk_threaded_shared)
       {
         /* pass. */
       }
-      if (iter->curchunk == nullptr) [[unlikely]] {
+      if (iter.curchunk == nullptr) [[unlikely]] {
         if (ret->freeword == FREEWORD) {
           BLI_asan_poison(ret, esize);
 #  ifdef WITH_MEM_VALGRIND
-          VALGRIND_MAKE_MEM_UNDEFINED(ret, iter->pool->esize);
+          VALGRIND_MAKE_MEM_UNDEFINED(ret, iter.pool->esize);
 #  endif
-          mempool_asan_unlock(iter->pool);
+          mempool_asan_unlock(iter.pool);
           return nullptr;
         }
-        mempool_asan_unlock(iter->pool);
+        mempool_asan_unlock(iter.pool);
         return ret;
       }
       /* End `threadsafe` exception. */
 
-      iter->curchunk = iter->curchunk->next;
-      if (iter->curchunk == nullptr) [[unlikely]] {
+      iter.curchunk = iter.curchunk->next;
+      if (iter.curchunk == nullptr) [[unlikely]] {
         if (ret->freeword == FREEWORD) {
-          BLI_asan_poison(ret, iter->pool->esize);
+          BLI_asan_poison(ret, iter.pool->esize);
 #  ifdef WITH_MEM_VALGRIND
-          VALGRIND_MAKE_MEM_UNDEFINED(ret, iter->pool->esize);
+          VALGRIND_MAKE_MEM_UNDEFINED(ret, iter.pool->esize);
 #  endif
-          mempool_asan_unlock(iter->pool);
+          mempool_asan_unlock(iter.pool);
           return nullptr;
         }
-        mempool_asan_unlock(iter->pool);
+        mempool_asan_unlock(iter.pool);
         return ret;
       }
 
-      curnode = CHUNK_DATA(iter->curchunk);
+      curnode = CHUNK_DATA(iter.curchunk);
     }
 
     if (ret->freeword == FREEWORD) {
-      BLI_asan_poison(ret, iter->pool->esize);
+      BLI_asan_poison(ret, iter.pool->esize);
 #  ifdef WITH_MEM_VALGRIND
-      VALGRIND_MAKE_MEM_UNDEFINED(ret, iter->pool->esize);
+      VALGRIND_MAKE_MEM_UNDEFINED(ret, iter.pool->esize);
 #  endif
     }
     else {
@@ -780,7 +780,7 @@ void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter *ts_iter)
     }
   } while (true);
 
-  mempool_asan_unlock(iter->pool);
+  mempool_asan_unlock(iter.pool);
   return ret;
 }
 
@@ -830,7 +830,7 @@ void BLI_mempool_clear_ex(BLI_mempool *pool, const int elem_num_reserve)
 
   while ((mpchunk = chunks_temp)) {
     chunks_temp = mpchunk->next;
-    last_tail = mempool_chunk_add(pool, mpchunk, last_tail);
+    last_tail = &mempool_chunk_add(*pool, mpchunk, last_tail);
   }
 }
 

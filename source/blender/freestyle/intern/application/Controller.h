@@ -44,15 +44,15 @@ class Controller {
   ~Controller();
 
   void setView(AppView *iView);
-  void setRenderMonitor(RenderMonitor *iRenderMonitor);
+  void setRenderMonitor(RenderMonitor &iRenderMonitor);
   void setPassDiffuse(float *buf, int width, int height);
   void setPassZ(float *buf, int width, int height);
-  void setContext(blender::bContext *C);
+  void setContext(blender::bContext &C);
 
   // soc
   void init_options();
 
-  int LoadMesh(blender::Render *re, blender::ViewLayer *view_layer, blender::Depsgraph *depsgraph);
+  int LoadMesh(blender::Render &re, blender::ViewLayer &view_layer, blender::Depsgraph &depsgraph);
   int Load3DSFile(const char *iFileName);
   void CloseFile();
   void ComputeViewMap();
@@ -61,12 +61,12 @@ class Controller {
   void toggleEdgeTesselationNature(Nature::EdgeNature iNature);
   int DrawStrokes();
   void ResetRenderCount();
-  blender::Render *RenderStrokes(blender::Render *re, bool render);
+  blender::Render &RenderStrokes(blender::Render &re, bool render);
   void SwapStyleModules(uint i1, uint i2);
   void InsertStyleModule(uint index, const char *iFileName);
   void InsertStyleModule(uint index, const char *iName, const char *iBuffer);
   void InsertStyleModule(uint index, const char *iName, struct blender::Text *iText);
-  void AddStyleModule(const char *iFileName);
+  void AddStyleModule(const char *iFileName) const;
   void RemoveStyleModule(uint index);
   void ReloadStyleModule(uint index, const char *iFileName);
   void Clear();
@@ -81,8 +81,8 @@ class Controller {
 
   ViewEdge *SelectViewEdge(real x, real y);
   FEdge *SelectFEdge(real x, real y);
-  NodeGroup *BuildRep(vector<ViewEdge *>::iterator vedges_begin,
-                      vector<ViewEdge *>::iterator vedges_end);
+  NodeGroup &BuildRep(vector<ViewEdge *>::iterator vedges_begin,
+                      vector<ViewEdge *>::iterator vedges_end) const;
 
 #if 0
   NodeGroup *debugNode()
@@ -105,7 +105,7 @@ class Controller {
 
   void toggleVisibilityAlgo();
   void setVisibilityAlgo(int algo);
-  int getVisibilityAlgo();
+  int getVisibilityAlgo() const;
 
   void setViewMapCache(bool iBool);
   bool getViewMapCache() const;
@@ -148,14 +148,14 @@ class Controller {
     return _suggestiveContourKrDerivativeEpsilon;
   }
 
-  void setModelsDir(const string &dir);
+  void setModelsDir(const string &dir) const;
   string getModelsDir() const;
-  void setModulesDir(const string &dir);
+  void setModulesDir(const string &dir) const;
   string getModulesDir() const;
 
   bool hitViewMapCache();
 
-  void resetInterpreter();
+  void resetInterpreter() const;
 
  public:
   // Viewmap data structure

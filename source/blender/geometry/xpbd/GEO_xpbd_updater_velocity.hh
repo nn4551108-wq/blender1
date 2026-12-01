@@ -18,12 +18,12 @@ class VelocityUpdater {
  public:
   VelocityUpdater(const Span<GeometryRef> geometry_refs) : geometry_refs_(geometry_refs) {}
 
-  void update_velocity(const int geo_i, const int point_i, const float3 &offset)
+  void update_velocity(const int geo_i, const int point_i, const float3 &offset) const
   {
     geometry_refs_[geo_i].velocities[point_i] += offset;
   }
 
-  void update_angular_velocity(const int geo_i, const int point_i, const float3 &offset)
+  void update_angular_velocity(const int geo_i, const int point_i, const float3 &offset) const
   {
     geometry_refs_[geo_i].angular_velocities[point_i] += offset;
   }

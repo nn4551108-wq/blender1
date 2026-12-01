@@ -64,7 +64,7 @@ static Mesh *curve_to_mesh(const bke::CurvesGeometry &curves,
 {
   Mesh *mesh;
   if (profile_set.has_curves()) {
-    const Curves *profile_curves = profile_set.get_curves();
+    const Curves &profile_curves = *profile_set.get_curves();
 
     FieldEvaluator evaluator{context, curves.points_num()};
     evaluator.add(scale_field);
@@ -72,7 +72,7 @@ static Mesh *curve_to_mesh(const bke::CurvesGeometry &curves,
 
     const VArray<float> profile_scales = evaluator.get_evaluated<float>(0);
     mesh = bke::curve_to_mesh_sweep(curves,
-                                    profile_curves->geometry.wrap(),
+                                    profile_curves.geometry.wrap(),
                                     profile_scales,
                                     fill_caps,
                                     miter_limit_angle,
@@ -193,7 +193,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeCurveToMesh"_ustr, GEO_NODE_CURVE_TO_MESH);
+  geo_node_type_base(ntype, "GeometryNodeCurveToMesh"_ustr, GEO_NODE_CURVE_TO_MESH);
   ntype.ui_name = "Curve to Mesh";
   ntype.ui_description =
       "Convert curves into a mesh, optionally with a custom profile shape defined by curves";

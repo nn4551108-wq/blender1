@@ -33,24 +33,24 @@ struct MDDHead {
 
 static bool meshcache_read_mdd_head(FILE *fp,
                                     const int verts_tot,
-                                    MDDHead *mdd_head,
+                                    MDDHead &mdd_head,
                                     const char **r_err_str)
 {
-  if (!fread(mdd_head, sizeof(*mdd_head), 1, fp)) {
+  if (!fread(&mdd_head, sizeof(mdd_head), 1, fp)) {
     *r_err_str = RPT_("Missing header");
     return false;
   }
 
   /* NOTE: this is endianness-sensitive. */
   /* MDD is big-endian, its values need to be switched on little-endian systems. */
-  BLI_endian_switch_int32_array(reinterpret_cast<int *>(mdd_head), 2);
+  BLI_endian_switch_int32_array(reinterpret_cast<int *>(&mdd_head), 2);
 
-  if (mdd_head->verts_tot != verts_tot) {
+  if (mdd_head.verts_tot != verts_tot) {
     *r_err_str = RPT_("Vertex count mismatch");
     return false;
   }
 
-  if (mdd_head->frame_tot <= 0) {
+  if (mdd_head.frame_tot <= 0) {
     *r_err_str = RPT_("Invalid frame total");
     return false;
   }
@@ -67,14 +67,14 @@ static bool meshcache_read_mdd_range(FILE *fp,
                                      const float frame,
                                      const char interp,
                                      int r_index_range[2],
-                                     float *r_factor,
+                                     float &r_factor,
                                      const char **r_err_str)
 {
   MDDHead mdd_head;
 
   /* first check interpolation and get the vert locations */
 
-  if (meshcache_read_mdd_head(fp, verts_tot, &mdd_head, r_err_str) == false) {
+  if (meshcache_read_mdd_head(fp, verts_tot, mdd_head, r_err_str) == false) {
     return false;
   }
 
@@ -87,7 +87,7 @@ static bool meshcache_read_mdd_range_from_time(FILE *fp,
                                                const int verts_tot,
                                                const float time,
                                                const float /*fps*/,
-                                               float *r_frame,
+                                               float &r_frame,
                                                const char **r_err_str)
 {
   MDDHead mdd_head;
@@ -95,7 +95,7 @@ static bool meshcache_read_mdd_range_from_time(FILE *fp,
   float f_time, f_time_prev = FLT_MAX;
   float frame;
 
-  if (meshcache_read_mdd_head(fp, verts_tot, &mdd_head, r_err_str) == false) {
+  if (meshcache_read_mdd_head(fp, verts_tot, mdd_head, r_err_str) == false) {
     return false;
   }
 
@@ -134,7 +134,7 @@ static bool meshcache_read_mdd_range_from_time(FILE *fp,
     }
   }
 
-  *r_frame = frame;
+  r_frame = frame;
   return true;
 }
 
@@ -147,7 +147,7 @@ bool MOD_meshcache_read_mdd_index(FILE *fp,
 {
   MDDHead mdd_head;
 
-  if (meshcache_read_mdd_head(fp, verts_tot, &mdd_head, r_err_str) == false) {
+  if (meshcache_read_mdd_head(fp, verts_tot, mdd_head, r_err_str) == false) {
     return false;
   }
 
@@ -230,7 +230,7 @@ bool MOD_meshcache_read_mdd_frame(FILE *fp,
                                frame,
                                interp,
                                index_range,
-                               &factor, /* read into these values */
+                               factor, /* read into these values */
                                r_err_str) == false)
   {
     return false;
@@ -285,7 +285,7 @@ bool MOD_meshcache_read_mdd_times(const char *filepath,
     }
     case MOD_MESHCACHE_TIME_SECONDS: {
       /* we need to find the closest time */
-      if (meshcache_read_mdd_range_from_time(fp, verts_tot, time, fps, &frame, r_err_str) == false)
+      if (meshcache_read_mdd_range_from_time(fp, verts_tot, time, fps, frame, r_err_str) == false)
       {
         fclose(fp);
         return false;
@@ -296,7 +296,7 @@ bool MOD_meshcache_read_mdd_times(const char *filepath,
     case MOD_MESHCACHE_TIME_FACTOR:
     default: {
       MDDHead mdd_head;
-      if (meshcache_read_mdd_head(fp, verts_tot, &mdd_head, r_err_str) == false) {
+      if (meshcache_read_mdd_head(fp, verts_tot, mdd_head, r_err_str) == false) {
         fclose(fp);
         return false;
       }

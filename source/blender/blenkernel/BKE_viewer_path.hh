@@ -43,17 +43,17 @@ enum ViewerPathEqualFlag {
   VIEWER_PATH_EQUAL_FLAG_CONSIDER_UI_NAME = (1 << 1),
 };
 
-void BKE_viewer_path_init(ViewerPath *viewer_path);
-void BKE_viewer_path_clear(ViewerPath *viewer_path);
-void BKE_viewer_path_copy(ViewerPath *dst, const ViewerPath *src);
-bool BKE_viewer_path_equal(const ViewerPath *a,
-                           const ViewerPath *b,
+void BKE_viewer_path_init(ViewerPath &viewer_path);
+void BKE_viewer_path_clear(ViewerPath &viewer_path);
+void BKE_viewer_path_copy(ViewerPath &dst, const ViewerPath &src);
+bool BKE_viewer_path_equal(const ViewerPath &a,
+                           const ViewerPath &b,
                            ViewerPathEqualFlag flag = ViewerPathEqualFlag(0));
 uint64_t BKE_viewer_path_hash(const ViewerPath &viewer_path);
-void BKE_viewer_path_blend_write(BlendWriter *writer, const ViewerPath *viewer_path);
-void BKE_viewer_path_blend_read_data(BlendDataReader *reader, ViewerPath *viewer_path);
-void BKE_viewer_path_foreach_id(LibraryForeachIDData *data, ViewerPath *viewer_path);
-void BKE_viewer_path_id_remap(ViewerPath *viewer_path, const bke::id::IDRemapper &mappings);
+void BKE_viewer_path_blend_write(BlendWriter &writer, const ViewerPath &viewer_path);
+void BKE_viewer_path_blend_read_data(BlendDataReader *reader, ViewerPath &viewer_path);
+void BKE_viewer_path_foreach_id(LibraryForeachIDData *data, ViewerPath &viewer_path);
+void BKE_viewer_path_id_remap(ViewerPath &viewer_path, const bke::id::IDRemapper &mappings);
 
 ViewerPathElem *BKE_viewer_path_elem_new(ViewerPathElemType type);
 IDViewerPathElem *BKE_viewer_path_elem_new_id();
@@ -65,11 +65,11 @@ RepeatZoneViewerPathElem *BKE_viewer_path_elem_new_repeat_zone();
 ForeachGeometryElementZoneViewerPathElem *BKE_viewer_path_elem_new_foreach_geometry_element_zone();
 EvaluateClosureNodeViewerPathElem *BKE_viewer_path_elem_new_evaluate_closure();
 
-ViewerPathElem *BKE_viewer_path_elem_copy(const ViewerPathElem *src);
-bool BKE_viewer_path_elem_equal(const ViewerPathElem *a,
-                                const ViewerPathElem *b,
+ViewerPathElem *BKE_viewer_path_elem_copy(const ViewerPathElem &src);
+bool BKE_viewer_path_elem_equal(const ViewerPathElem &a,
+                                const ViewerPathElem &b,
                                 ViewerPathEqualFlag flag = ViewerPathEqualFlag(0));
 uint64_t BKE_viewer_path_elem_hash(const ViewerPathElem &elem);
-void BKE_viewer_path_elem_free(ViewerPathElem *elem);
+void BKE_viewer_path_elem_free(const ViewerPathElem &elem);
 
 }  // namespace blender

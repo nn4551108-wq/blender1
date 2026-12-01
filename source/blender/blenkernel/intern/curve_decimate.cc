@@ -77,39 +77,39 @@ static float knot_remove_error_value(const float tan_l[3],
 }
 
 static void knot_remove_error_recalculate(
-    Heap *heap, const float (*points)[3], const uint points_len, Knot *k, const float error_sq_max)
+    Heap *heap, const float (*points)[3], const uint points_len, Knot &k, const float error_sq_max)
 {
-  BLI_assert(k->can_remove);
+  BLI_assert(k.can_remove);
   float handles[2];
 
 #ifndef NDEBUG
-  BLI_assert(equals_v3v3(points[k->prev->point_index], k->prev->co));
-  BLI_assert(equals_v3v3(points[k->next->point_index], k->next->co));
+  BLI_assert(equals_v3v3(points[k.prev->point_index], k.prev->co));
+  BLI_assert(equals_v3v3(points[k.next->point_index], k.next->co));
 #endif
 
   const float (*points_offset)[3];
   uint points_offset_len;
 
-  if (k->prev->point_index < k->next->point_index) {
-    points_offset = &points[k->prev->point_index];
-    points_offset_len = (k->next->point_index - k->prev->point_index) + 1;
+  if (k.prev->point_index < k.next->point_index) {
+    points_offset = &points[k.prev->point_index];
+    points_offset_len = (k.next->point_index - k.prev->point_index) + 1;
   }
   else {
-    points_offset = &points[k->prev->point_index];
-    points_offset_len = ((k->next->point_index + points_len) - k->prev->point_index) + 1;
+    points_offset = &points[k.prev->point_index];
+    points_offset_len = ((k.next->point_index + points_len) - k.prev->point_index) + 1;
   }
 
   const float cost_sq = knot_remove_error_value(
-      k->prev->tan[1], k->next->tan[0], points_offset, points_offset_len, handles);
+      k.prev->tan[1], k.next->tan[0], points_offset, points_offset_len, handles);
 
   if (cost_sq < error_sq_max) {
-    copy_v2_v2(k->removal_handles, handles);
-    BLI_heap_insert_or_update(heap, &k->heap_node, cost_sq, k);
+    copy_v2_v2(k.removal_handles, handles);
+    BLI_heap_insert_or_update(heap, &k.heap_node, cost_sq, &k);
   }
   else {
-    if (k->heap_node) {
-      BLI_heap_remove(heap, k->heap_node);
-      k->heap_node = nullptr;
+    if (k.heap_node) {
+      BLI_heap_remove(heap, k.heap_node);
+      k.heap_node = nullptr;
     }
   }
 }
@@ -121,10 +121,10 @@ static void curve_decimate(const float (*points)[3],
                            float error_sq_max,
                            const uint error_target_len)
 {
-  Heap *heap = BLI_heap_new_ex(knots_len);
+  Heap *heap = &BLI_heap_new_ex(knots_len);
   for (uint i = 0; i < knots_len; i++) {
-    Knot *k = &knots[i];
-    if (k->can_remove) {
+    Knot &k = knots[i];
+    if (k.can_remove) {
       knot_remove_error_recalculate(heap, points, points_len, k, error_sq_max);
     }
   }
@@ -132,27 +132,27 @@ static void curve_decimate(const float (*points)[3],
   uint knots_len_remaining = knots_len;
 
   while ((knots_len_remaining > error_target_len) && (BLI_heap_is_empty(heap) == false)) {
-    Knot *k = static_cast<Knot *>(BLI_heap_pop_min(heap));
-    k->heap_node = nullptr;
-    k->prev->handles[1] = k->removal_handles[0];
-    k->next->handles[0] = k->removal_handles[1];
+    Knot &k = *static_cast<Knot *>(BLI_heap_pop_min(heap));
+    k.heap_node = nullptr;
+    k.prev->handles[1] = k.removal_handles[0];
+    k.next->handles[0] = k.removal_handles[1];
 
-    Knot *k_prev = k->prev;
-    Knot *k_next = k->next;
+    Knot &k_prev = *k.prev;
+    Knot &k_next = *k.next;
 
     /* remove ourselves */
-    k_next->prev = k_prev;
-    k_prev->next = k_next;
+    k_next.prev = &k_prev;
+    k_prev.next = &k_next;
 
-    k->next = nullptr;
-    k->prev = nullptr;
-    k->is_removed = true;
+    k.next = nullptr;
+    k.prev = nullptr;
+    k.is_removed = true;
 
-    if (k_prev->can_remove) {
+    if (k_prev.can_remove) {
       knot_remove_error_recalculate(heap, points, points_len, k_prev, error_sq_max);
     }
 
-    if (k_next->can_remove) {
+    if (k_next.can_remove) {
       knot_remove_error_recalculate(heap, points, points_len, k_next, error_sq_max);
     }
 
@@ -282,32 +282,32 @@ uint BKE_curve_decimate_bezt_array(BezTriple *bezt_array,
 }
 #define SELECT 1
 
-void BKE_curve_decimate_nurb(Nurb *nu,
+void BKE_curve_decimate_nurb(Nurb &nu,
                              const uint resolu,
                              const float error_sq_max,
                              const uint error_target_len)
 {
   constexpr eBezTriple_Flag flag_test = BEZT_FLAG_TEMP_TAG;
 
-  const uint pntsu_dst = BKE_curve_decimate_bezt_array(nu->bezt,
-                                                       uint(nu->pntsu),
+  const uint pntsu_dst = BKE_curve_decimate_bezt_array(nu.bezt,
+                                                       uint(nu.pntsu),
                                                        resolu,
-                                                       (nu->flagu & CU_NURB_CYCLIC) != 0,
+                                                       (nu.flagu & CU_NURB_CYCLIC) != 0,
                                                        BEZT_FLAG_SELECT,
                                                        flag_test,
                                                        error_sq_max,
                                                        error_target_len);
 
-  if (pntsu_dst == uint(nu->pntsu)) {
+  if (pntsu_dst == uint(nu.pntsu)) {
     return;
   }
 
-  BezTriple *bezt_src = nu->bezt;
+  const BezTriple *bezt_src = nu.bezt;
   BezTriple *bezt_dst = MEM_new_array_uninitialized<BezTriple>(pntsu_dst, __func__);
 
   int i_src = 0, i_dst = 0;
 
-  while (i_src < nu->pntsu) {
+  while (i_src < nu.pntsu) {
     if ((bezt_src[i_src].f2 & flag_test) == 0) {
       bezt_dst[i_dst] = bezt_src[i_src];
       i_dst++;
@@ -317,8 +317,8 @@ void BKE_curve_decimate_nurb(Nurb *nu,
 
   MEM_delete(bezt_src);
 
-  nu->bezt = bezt_dst;
-  nu->pntsu = i_dst;
+  nu.bezt = bezt_dst;
+  nu.pntsu = i_dst;
 }
 
 }  // namespace blender

@@ -37,12 +37,14 @@ namespace blender {
 /** \name Private Utility Functions
  * \{ */
 
-static void bpy_rna_context_temp_set_screen_for_window(bContext *C, wmWindow *win, bScreen *screen)
+static void bpy_rna_context_temp_set_screen_for_window(bContext *C,
+                                                       wmWindow &win,
+                                                       const bScreen *screen)
 {
   if (screen == nullptr) {
     return;
   }
-  if (screen == WM_window_get_active_screen(win)) {
+  if (screen == WM_window_get_active_screen(&win)) {
     return;
   }
 
@@ -50,26 +52,26 @@ static void bpy_rna_context_temp_set_screen_for_window(bContext *C, wmWindow *wi
   BKE_workspace_layout_find_global(CTX_data_main(C), screen, &workspace);
   /* Changing workspace instead of just screen as they are tied. */
   WM_window_set_active_workspace(C, win, workspace);
-  WM_window_set_active_screen(win, workspace, screen);
+  WM_window_set_active_screen(&win, *workspace, screen);
 }
 
 /**
  * Switching to or away from this screen is not supported.
  */
-static bool wm_check_screen_switch_supported(const bScreen *screen)
+static bool wm_check_screen_switch_supported(const bScreen &screen)
 {
-  if (screen->temp != 0) {
+  if (screen.temp != 0) {
     return false;
   }
-  if (BKE_screen_is_fullscreen_area(screen)) {
+  if (BKE_screen_is_fullscreen_area(&screen)) {
     return false;
   }
   return true;
 }
 
-static bool wm_check_window_exists(const Main *bmain, const wmWindow *win)
+static bool wm_check_window_exists(const Main &bmain, const wmWindow *win)
 {
-  for (wmWindowManager &wm : bmain->wm) {
+  for (const wmWindowManager &wm : bmain.wm) {
     if (BLI_findindex(&wm.windows, win) != -1) {
       return true;
     }
@@ -77,9 +79,9 @@ static bool wm_check_window_exists(const Main *bmain, const wmWindow *win)
   return false;
 }
 
-static bool wm_check_screen_exists(const Main *bmain, const bScreen *screen)
+static bool wm_check_screen_exists(const Main &bmain, const bScreen *screen)
 {
-  if (BLI_findindex(&bmain->screens, screen) != -1) {
+  if (BLI_findindex(&bmain.screens, screen) != -1) {
     return true;
   }
   return false;
@@ -177,7 +179,7 @@ static int bpy_rna_context_temp_override_clear(BPyContextTempOverride *self)
   return 0;
 }
 
-static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTempOverride *self,
+static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTempOverride &self,
                                                             const Main *bmain,
                                                             const wmWindow *win,
                                                             const bScreen *screen,
@@ -213,7 +215,7 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
    *   the checks is harmless and alerts developers early on that something is wrong.
    */
 
-  if (self->ctx_temp.region_is_set && (region != nullptr)) {
+  if (self.ctx_temp.region_is_set && (region != nullptr)) {
     if (screen == nullptr && area == nullptr) {
       PyErr_SetString(PyExc_TypeError, "Region set with screen & area set to None");
       return false;
@@ -224,7 +226,7 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
     }
   }
 
-  if (self->ctx_temp.area_is_set && (area != nullptr)) {
+  if (self.ctx_temp.area_is_set && (area != nullptr)) {
     if (win == nullptr && screen == nullptr) {
       PyErr_SetString(PyExc_TypeError, "Area set with window & screen set to None");
       return false;
@@ -235,27 +237,27 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
     }
   }
 
-  if (self->ctx_temp.screen_is_set && (screen != nullptr)) {
+  if (self.ctx_temp.screen_is_set && (screen != nullptr)) {
     if (win == nullptr) {
       PyErr_SetString(PyExc_TypeError, "Screen set with null window");
       return false;
     }
-    if (!wm_check_screen_exists(bmain, screen)) {
+    if (!wm_check_screen_exists(*bmain, screen)) {
       PyErr_SetString(PyExc_TypeError, "Screen not found");
       return false;
     }
 
     /* Skip some checks when the screen is unchanged. */
-    if (self->ctx_init.screen_is_set) {
+    if (self.ctx_init.screen_is_set) {
       /* Switching away from a temporary screen isn't supported. */
-      if ((self->ctx_init.screen != nullptr) &&
-          !wm_check_screen_switch_supported(self->ctx_init.screen))
+      if ((self.ctx_init.screen != nullptr) &&
+          !wm_check_screen_switch_supported(*self.ctx_init.screen))
       {
         PyErr_SetString(PyExc_TypeError,
                         "Overriding context with an active temporary screen isn't supported");
         return false;
       }
-      if (!wm_check_screen_switch_supported(screen)) {
+      if (!wm_check_screen_switch_supported(*screen)) {
         PyErr_SetString(PyExc_TypeError,
                         "Overriding context with temporary screen isn't supported");
         return false;
@@ -265,8 +267,8 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
         return false;
       }
 
-      for (wmWindowManager &wm : bmain->wm) {
-        for (wmWindow &win_iter : wm.windows) {
+      for (const wmWindowManager &wm : bmain->wm) {
+        for (const wmWindow &win_iter : wm.windows) {
           if (&win_iter == win) {
             continue;
           }
@@ -279,8 +281,8 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
     }
   }
 
-  if (self->ctx_temp.win_is_set && (win != nullptr)) {
-    if (!wm_check_window_exists(bmain, win)) {
+  if (self.ctx_temp.win_is_set && (win != nullptr)) {
+    if (!wm_check_window_exists(*bmain, win)) {
       PyErr_SetString(PyExc_TypeError, "Window not found");
       return false;
     }
@@ -291,11 +293,11 @@ static bool bpy_rna_context_temp_override_enter_ok_or_error(const BPyContextTemp
 
 static PyObject *bpy_rna_context_temp_override_enter(BPyContextTempOverride *self)
 {
-  bContext *C = self->context;
-  Main *bmain = CTX_data_main(C);
+  bContext &C = *self->context;
+  const Main *bmain = CTX_data_main(&C);
 
   /* It's crucial to call #CTX_py_state_pop if this function fails with an error. */
-  CTX_py_state_push(C, &self->py_state, self->py_state_context_dict);
+  CTX_py_state_push(C, self->py_state, self->py_state_context_dict);
 
   self->ctx_init.win = CTX_wm_window(C);
   self->ctx_init.screen = self->ctx_init.win ? WM_window_get_active_screen(self->ctx_init.win) :
@@ -304,9 +306,11 @@ static PyObject *bpy_rna_context_temp_override_enter(BPyContextTempOverride *sel
   self->ctx_init.region = CTX_wm_region(C);
 
   wmWindow *win = self->ctx_temp.win_is_set ? self->ctx_temp.win : self->ctx_init.win;
-  bScreen *screen = self->ctx_temp.screen_is_set ? self->ctx_temp.screen : self->ctx_init.screen;
-  ScrArea *area = self->ctx_temp.area_is_set ? self->ctx_temp.area : self->ctx_init.area;
-  ARegion *region = self->ctx_temp.region_is_set ? self->ctx_temp.region : self->ctx_init.region;
+  const bScreen *screen = self->ctx_temp.screen_is_set ? self->ctx_temp.screen :
+                                                         self->ctx_init.screen;
+  const ScrArea *area = self->ctx_temp.area_is_set ? self->ctx_temp.area : self->ctx_init.area;
+  const ARegion *region = self->ctx_temp.region_is_set ? self->ctx_temp.region :
+                                                         self->ctx_init.region;
 
   self->ctx_init.win_is_set = (self->ctx_init.win != win);
   self->ctx_init.screen_is_set = (self->ctx_init.screen != screen);
@@ -320,8 +324,8 @@ static PyObject *bpy_rna_context_temp_override_enter(BPyContextTempOverride *sel
     screen = win ? WM_window_get_active_screen(win) : nullptr;
   }
 
-  if (!bpy_rna_context_temp_override_enter_ok_or_error(self, bmain, win, screen, area, region)) {
-    CTX_py_state_pop(C, &self->py_state);
+  if (!bpy_rna_context_temp_override_enter_ok_or_error(*self, bmain, win, screen, area, region)) {
+    CTX_py_state_pop(C, self->py_state);
     return nullptr;
   }
 
@@ -331,7 +335,7 @@ static PyObject *bpy_rna_context_temp_override_enter(BPyContextTempOverride *sel
      * there is nothing to do here. */
     if (win != nullptr) {
       self->ctx_temp_orig.screen = WM_window_get_active_screen(win);
-      bpy_rna_context_temp_set_screen_for_window(C, win, self->ctx_temp.screen);
+      bpy_rna_context_temp_set_screen_for_window(&C, *win, self->ctx_temp.screen);
     }
   }
 
@@ -364,20 +368,20 @@ static PyObject *bpy_rna_context_temp_override_enter(BPyContextTempOverride *sel
 static PyObject *bpy_rna_context_temp_override_exit(BPyContextTempOverride *self,
                                                     PyObject * /*args*/)
 {
-  bContext *C = self->context;
+  bContext &C = *self->context;
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(&C);
 
   /* Manipulate the context (restore). */
   if (self->ctx_temp.screen_is_set) {
-    if (self->ctx_temp_orig.screen && wm_check_screen_exists(bmain, self->ctx_temp_orig.screen)) {
+    if (self->ctx_temp_orig.screen && wm_check_screen_exists(*bmain, self->ctx_temp_orig.screen)) {
       wmWindow *win = self->ctx_temp.win_is_set ? self->ctx_temp.win : self->ctx_init.win;
-      if (win && wm_check_window_exists(bmain, win)) {
+      if (win && wm_check_window_exists(*bmain, win)) {
         /* Disallow switching away from temporary-screens & full-screen areas, while it could be
          * useful to support this, closing screens uses different and more involved logic
          * compared with switching between user managed screens, see: #117188. */
-        if (wm_check_screen_switch_supported(WM_window_get_active_screen(win))) {
-          bpy_rna_context_temp_set_screen_for_window(C, win, self->ctx_temp_orig.screen);
+        if (wm_check_screen_switch_supported(*WM_window_get_active_screen(win))) {
+          bpy_rna_context_temp_set_screen_for_window(&C, *win, self->ctx_temp_orig.screen);
         }
       }
     }
@@ -406,7 +410,7 @@ static PyObject *bpy_rna_context_temp_override_exit(BPyContextTempOverride *self
 
   /* Handle Window. */
   if (do_restore) {
-    if (self->ctx_init.win && !wm_check_window_exists(bmain, self->ctx_init.win)) {
+    if (self->ctx_init.win && !wm_check_window_exists(*bmain, self->ctx_init.win)) {
       CTX_wm_window_set(C, nullptr);
       do_restore = false;
     }
@@ -431,7 +435,7 @@ static PyObject *bpy_rna_context_temp_override_exit(BPyContextTempOverride *self
 
   /* Handle Screen. */
   if (do_restore) {
-    if (self->ctx_init.screen && !wm_check_screen_exists(bmain, self->ctx_init.screen)) {
+    if (self->ctx_init.screen && !wm_check_screen_exists(*bmain, self->ctx_init.screen)) {
       CTX_wm_screen_set(C, nullptr);
       do_restore = false;
     }
@@ -515,7 +519,7 @@ static PyObject *bpy_rna_context_temp_override_exit(BPyContextTempOverride *self
   /* Restore the original logging flags. */
   CTX_member_logging_flag_set(C, self->ctx_temp_orig.log_flag);
 
-  CTX_py_state_pop(C, &self->py_state);
+  CTX_py_state_pop(C, self->py_state);
 
   Py_RETURN_NONE;
 }
@@ -565,7 +569,7 @@ static PyObject *bpy_rna_context_temp_override_logging_set(BPyContextTempOverrid
   if (hide_missing) {
     flag |= CTX_LogFlag::HideMissing;
   }
-  CTX_member_logging_flag_set(self->context, flag);
+  CTX_member_logging_flag_set(*self->context, flag);
 
   Py_RETURN_NONE;
 }
@@ -781,7 +785,7 @@ static PyObject *bpy_context_temp_override(PyObject *self, PyObject *args, PyObj
     }
   }
 
-  bContext *C = static_cast<bContext *>(context_ptr->data);
+  bContext &C = *static_cast<bContext *>(context_ptr->data);
   {
     /* Merge existing keys that don't exist in the keywords passed in.
      * This makes it possible to nest context overrides. */
@@ -812,21 +816,21 @@ static PyObject *bpy_context_temp_override(PyObject *self, PyObject *args, PyObj
     ctx_temp.region_is_set = true;
   }
 
-  BPyContextTempOverride *ret = PyObject_GC_New(BPyContextTempOverride,
-                                                &BPyContextTempOverride_Type);
-  ret->context = C;
-  ret->ctx_temp = ctx_temp;
-  memset(&ret->ctx_init, 0, sizeof(ret->ctx_init));
+  BPyContextTempOverride &ret = *PyObject_GC_New(BPyContextTempOverride,
+                                                 &BPyContextTempOverride_Type);
+  ret.context = &C;
+  ret.ctx_temp = ctx_temp;
+  memset(&ret.ctx_init, 0, sizeof(ret.ctx_init));
 
-  ret->ctx_temp_orig.screen = nullptr;
+  ret.ctx_temp_orig.screen = nullptr;
   /* Store original logging flags now, before any logging_set() calls can modify them. */
-  ret->ctx_temp_orig.log_flag = CTX_member_logging_flag_get(C);
+  ret.ctx_temp_orig.log_flag = CTX_member_logging_flag_get(C);
 
-  ret->py_state_context_dict = kwds;
+  ret.py_state_context_dict = kwds;
 
-  PyObject_GC_Track(ret);
+  PyObject_GC_Track(&ret);
 
-  return reinterpret_cast<PyObject *>(ret);
+  return reinterpret_cast<PyObject *>(&ret);
 }
 
 /** \} */

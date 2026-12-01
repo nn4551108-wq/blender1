@@ -28,7 +28,7 @@ namespace blender {
  *   although they won't necessarily match the final recalculated normals.
  * - Face normals are not maintained at all.
  */
-void BM_mesh_decimate_collapse(BMesh *bm,
+void BM_mesh_decimate_collapse(BMesh &bm,
                                float factor,
                                float *vweights,
                                float vweight_factor,
@@ -42,7 +42,7 @@ void BM_mesh_decimate_collapse(BMesh *bm,
 void BM_mesh_decimate_unsubdivide_ex(BMesh *bm, int iterations, bool tag_only);
 void BM_mesh_decimate_unsubdivide(BMesh *bm, int iterations);
 
-void BM_mesh_decimate_dissolve_ex(BMesh *bm,
+void BM_mesh_decimate_dissolve_ex(BMesh &bm,
                                   float angle_limit,
                                   bool do_dissolve_boundaries,
                                   BMO_Delimit delimit,
@@ -51,7 +51,7 @@ void BM_mesh_decimate_dissolve_ex(BMesh *bm,
                                   BMEdge **einput_arr,
                                   int einput_len,
                                   short oflag_out);
-void BM_mesh_decimate_dissolve(BMesh *bm,
+void BM_mesh_decimate_dissolve(BMesh &bm,
                                float angle_limit,
                                bool do_dissolve_boundaries,
                                const BMO_Delimit delimit);

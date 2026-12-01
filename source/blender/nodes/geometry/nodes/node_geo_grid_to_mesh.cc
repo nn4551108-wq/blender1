@@ -33,12 +33,12 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
   bke::VolumeTreeAccessToken tree_token;
-  Mesh *mesh = bke::volume_grid_to_mesh(grid.get().grid(tree_token),
-                                        params.extract_input<float>("Threshold"_ustr),
-                                        params.extract_input<float>("Adaptivity"_ustr));
-  BKE_id_material_eval_ensure_default_slot(&mesh->id);
-  geometry::debug_randomize_mesh_order(mesh);
-  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
+  Mesh &mesh = *bke::volume_grid_to_mesh(grid.get().grid(tree_token),
+                                         params.extract_input<float>("Threshold"_ustr),
+                                         params.extract_input<float>("Adaptivity"_ustr));
+  BKE_id_material_eval_ensure_default_slot(&mesh.id);
+  geometry::debug_randomize_mesh_order(&mesh);
+  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(&mesh));
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
@@ -48,7 +48,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGridToMesh"_ustr, GEO_NODE_GRID_TO_MESH);
+  geo_node_type_base(ntype, "GeometryNodeGridToMesh"_ustr, GEO_NODE_GRID_TO_MESH);
   ntype.ui_name = "Grid to Mesh";
   ntype.ui_description = "Generate a mesh on the \"surface\" of a volume grid";
   ntype.enum_name_legacy = "GRID_TO_MESH";

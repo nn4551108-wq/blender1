@@ -43,12 +43,12 @@ void *BMW_begin(BMWalker *walker, void *start)
 {
   BLI_assert(((BMHeader *)start)->htype & walker->begin_htype);
 
-  walker->begin(walker, start);
+  walker->begin(*walker, start);
 
   return BMW_current_state(walker) ? walker->step(walker) : nullptr;
 }
 
-void BMW_init(BMWalker *walker,
+void BMW_init(BMWalker &walker,
               BMesh *bm,
               int type,
               short mask_vert,
@@ -58,19 +58,19 @@ void BMW_init(BMWalker *walker,
               int layer,
               BMWDelimitFlag delimit)
 {
-  memset(walker, 0, sizeof(BMWalker));
+  memset(&walker, 0, sizeof(BMWalker));
 
-  walker->layer = layer;
-  walker->flag = flag;
-  walker->delimit = delimit;
-  walker->bm = bm;
+  walker.layer = layer;
+  walker.flag = flag;
+  walker.delimit = delimit;
+  walker.bm = bm;
 
-  walker->mask_vert = mask_vert;
-  walker->mask_edge = mask_edge;
-  walker->mask_face = mask_face;
+  walker.mask_vert = mask_vert;
+  walker.mask_edge = mask_edge;
+  walker.mask_face = mask_face;
 
-  walker->visit_set = MEM_new<Set<const void *>>("bmesh walkers");
-  walker->visit_set_alt = MEM_new<Set<const void *>>("bmesh walkers sec");
+  walker.visit_set = MEM_new<Set<const void *>>("bmesh walkers");
+  walker.visit_set_alt = MEM_new<Set<const void *>>("bmesh walkers sec");
 
   if (type >= BMW_MAXWALKERS || type < 0) [[unlikely]] {
     fprintf(stderr,
@@ -88,55 +88,55 @@ void BMW_init(BMWalker *walker,
   }
 
   if (type != BMW_CUSTOM) {
-    walker->begin_htype = bm_walker_types[type]->begin_htype;
-    walker->begin = bm_walker_types[type]->begin;
-    walker->yield = bm_walker_types[type]->yield;
-    walker->step = bm_walker_types[type]->step;
-    walker->structsize = bm_walker_types[type]->structsize;
-    walker->order = bm_walker_types[type]->order;
-    walker->valid_mask = bm_walker_types[type]->valid_mask;
-    walker->delimit_supported = bm_walker_types[type]->delimit_supported;
+    walker.begin_htype = bm_walker_types[type]->begin_htype;
+    walker.begin = bm_walker_types[type]->begin;
+    walker.yield = bm_walker_types[type]->yield;
+    walker.step = bm_walker_types[type]->step;
+    walker.structsize = bm_walker_types[type]->structsize;
+    walker.order = bm_walker_types[type]->order;
+    walker.valid_mask = bm_walker_types[type]->valid_mask;
+    walker.delimit_supported = bm_walker_types[type]->delimit_supported;
 
     /* safety checks */
     /* if this raises an error either the caller is wrong or
      * 'bm_walker_types' needs updating */
-    BLI_assert(mask_vert == 0 || (walker->valid_mask & BM_VERT));
-    BLI_assert(mask_edge == 0 || (walker->valid_mask & BM_EDGE));
-    BLI_assert(mask_face == 0 || (walker->valid_mask & BM_FACE));
-    BLI_assert((delimit & ~walker->delimit_supported) == 0);
+    BLI_assert(mask_vert == 0 || (walker.valid_mask & BM_VERT));
+    BLI_assert(mask_edge == 0 || (walker.valid_mask & BM_EDGE));
+    BLI_assert(mask_face == 0 || (walker.valid_mask & BM_FACE));
+    BLI_assert((delimit & ~walker.delimit_supported) == 0);
   }
 
-  walker->worklist = BLI_mempool_create(walker->structsize, 0, 128, BLI_MEMPOOL_NOP);
-  walker->states.clear_no_delete();
+  walker.worklist = BLI_mempool_create(walker.structsize, 0, 128, BLI_MEMPOOL_NOP);
+  walker.states.clear_no_delete();
 }
 
-void BMW_end(BMWalker *walker)
+void BMW_end(BMWalker &walker)
 {
-  BLI_mempool_destroy(walker->worklist);
-  MEM_delete(walker->visit_set);
-  MEM_delete(walker->visit_set_alt);
+  BLI_mempool_destroy(walker.worklist);
+  MEM_delete(walker.visit_set);
+  MEM_delete(walker.visit_set_alt);
 }
 
 void *BMW_step(BMWalker *walker)
 {
   BMHeader *head;
 
-  head = static_cast<BMHeader *>(BMW_walk(walker));
+  head = static_cast<BMHeader *>(BMW_walk(*walker));
 
   return head;
 }
 
-int BMW_current_depth(BMWalker *walker)
+int BMW_current_depth(const BMWalker &walker)
 {
-  return walker->depth;
+  return walker.depth;
 }
 
-void *BMW_walk(BMWalker *walker)
+void *BMW_walk(BMWalker &walker)
 {
   void *current = nullptr;
 
-  while (BMW_current_state(walker)) {
-    current = walker->step(walker);
+  while (BMW_current_state(&walker)) {
+    current = walker.step(&walker);
     if (current) {
       return current;
     }
@@ -171,17 +171,17 @@ void BMW_state_remove(BMWalker *walker)
   BLI_mempool_free(walker->worklist, oldstate);
 }
 
-void *BMW_state_add(BMWalker *walker)
+void *BMW_state_add(BMWalker &walker)
 {
   BMwGenericWalker *newstate;
-  newstate = static_cast<BMwGenericWalker *>(BLI_mempool_alloc(walker->worklist));
-  newstate->depth = walker->depth;
-  switch (walker->order) {
+  newstate = static_cast<BMwGenericWalker *>(BLI_mempool_alloc(walker.worklist));
+  newstate->depth = walker.depth;
+  switch (walker.order) {
     case BMW_DEPTH_FIRST:
-      BLI_addhead(&walker->states, newstate);
+      BLI_addhead(&walker.states, newstate);
       break;
     case BMW_BREADTH_FIRST:
-      BLI_addtail(&walker->states, newstate);
+      BLI_addtail(&walker.states, newstate);
       break;
     default:
       BLI_assert(0);
@@ -190,14 +190,14 @@ void *BMW_state_add(BMWalker *walker)
   return newstate;
 }
 
-void BMW_reset(BMWalker *walker)
+void BMW_reset(BMWalker &walker)
 {
-  while (BMW_current_state(walker)) {
-    BMW_state_remove(walker);
+  while (BMW_current_state(&walker)) {
+    BMW_state_remove(&walker);
   }
-  walker->depth = 0;
-  walker->visit_set->clear();
-  walker->visit_set_alt->clear();
+  walker.depth = 0;
+  walker.visit_set->clear();
+  walker.visit_set_alt->clear();
 }
 
 }  // namespace blender

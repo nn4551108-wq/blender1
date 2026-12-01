@@ -35,7 +35,7 @@ void GHOST_XrErrorHandler(GHOST_XrErrorHandlerFn handler_fn, void *customdata);
  * \param create_info: Options for creating the XR-context, e.g. debug-flags and ordered array of
  *                     graphics bindings to try enabling.
  */
-GHOST_IXrContext *GHOST_XrContextCreate(const GHOST_XrContextCreateInfo *create_info);
+GHOST_IXrContext *GHOST_XrContextCreate(const GHOST_XrContextCreateInfo &create_info);
 /**
  * Free a XR-context involving OpenXR runtime link destruction and freeing of all internal data.
  */
@@ -92,7 +92,7 @@ void GHOST_XrDisablePassthroughFunc(GHOST_IXrContext *xr_context,
  * \param begin_info: Options for the session creation.
  */
 void GHOST_XrSessionStart(GHOST_IXrContext *xr_context,
-                          const GHOST_XrSessionBeginInfo *begin_info);
+                          const GHOST_XrSessionBeginInfo &begin_info);
 /**
  * Destruct internal session data for \a xr_context and ask the OpenXR runtime to stop a session.
  */
@@ -113,7 +113,7 @@ int GHOST_XrSessionIsRunning(const GHOST_IXrContext *xr_context);
 /**
  * Get the OpenXR runtime name for the session in \p xr_context.
  */
-void GHOST_XrSessionGetRuntimeName(GHOST_IXrContext *xr_context, char *r_runtime_name);
+void GHOST_XrSessionGetRuntimeName(const GHOST_IXrContext *xr_context, char *r_runtime_name);
 
 /**
  * Check if \a xr_context has a session that requires an upside-down frame-buffer (compared to
@@ -145,7 +145,7 @@ GHOST_TSuccess GHOST_XrEventsHandle(GHOST_IXrContext *xr_context);
 /**
  * Create an OpenXR action set for input/output.
  */
-int GHOST_XrCreateActionSet(GHOST_IXrContext *xr_context, const GHOST_XrActionSetInfo *info);
+int GHOST_XrCreateActionSet(GHOST_IXrContext *xr_context, const GHOST_XrActionSetInfo &info);
 
 /**
  * Destroy a previously created OpenXR action set.
@@ -205,9 +205,9 @@ int GHOST_XrApplyHapticAction(GHOST_IXrContext *xr_context_handle,
                               const char *action_set_name,
                               const char *action_name,
                               const char *subaction_path,
-                              const int64_t *duration,
-                              const float *frequency,
-                              const float *amplitude);
+                              const int64_t &duration,
+                              const float &frequency,
+                              const float &amplitude);
 
 /**
  * Stop a previously applied OpenXR haptic output action.
@@ -268,6 +268,6 @@ int GHOST_XrUpdateControllerModelComponents(GHOST_IXrContext *xr_context,
  */
 int GHOST_XrGetControllerModelData(GHOST_IXrContext *xr_context,
                                    const char *subaction_path,
-                                   GHOST_XrControllerModelData *r_data);
+                                   GHOST_XrControllerModelData &r_data);
 
 /** \} */

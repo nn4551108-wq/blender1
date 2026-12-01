@@ -70,25 +70,25 @@ static void node_shader_buts_tex_sky(ui::Layout &layout, bContext * /*C*/, Point
 
 static void node_shader_init_tex_sky(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexSky *tex = MEM_new<NodeTexSky>("NodeTexSky");
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->sun_direction[0] = 0.0f;
-  tex->sun_direction[1] = 0.0f;
-  tex->sun_direction[2] = 1.0f;
-  tex->turbidity = 2.2f;
-  tex->ground_albedo = 0.3f;
-  tex->sun_disc = true;
-  tex->sun_size = DEG2RADF(0.545f);
-  tex->sun_intensity = 1.0f;
-  tex->sun_elevation = DEG2RADF(15.0f);
-  tex->sun_rotation = 0.0f;
-  tex->altitude = 100.0f;
-  tex->air_density = 1.0f;
-  tex->aerosol_density = 1.0f;
-  tex->ozone_density = 1.0f;
-  tex->sky_model = SHD_SKY_MULTIPLE_SCATTERING;
-  node->storage = tex;
+  NodeTexSky &tex = *MEM_new<NodeTexSky>("NodeTexSky");
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.sun_direction[0] = 0.0f;
+  tex.sun_direction[1] = 0.0f;
+  tex.sun_direction[2] = 1.0f;
+  tex.turbidity = 2.2f;
+  tex.ground_albedo = 0.3f;
+  tex.sun_disc = true;
+  tex.sun_size = DEG2RADF(0.545f);
+  tex.sun_intensity = 1.0f;
+  tex.sun_elevation = DEG2RADF(15.0f);
+  tex.sun_rotation = 0.0f;
+  tex.altitude = 100.0f;
+  tex.air_density = 1.0f;
+  tex.aerosol_density = 1.0f;
+  tex.ozone_density = 1.0f;
+  tex.sky_model = SHD_SKY_MULTIPLE_SCATTERING;
+  node->storage = &tex;
 }
 
 struct SkyModelPreetham {
@@ -105,7 +105,7 @@ static float sky_perez_function(const float *lam, float theta, float gamma)
          (1.0 + lam[2] * expf(lam[3] * gamma) + lam[4] * cgamma * cgamma);
 }
 
-static void sky_precompute_old(SkyModelPreetham *sunsky, const float sun_angles[], float turbidity)
+static void sky_precompute_old(SkyModelPreetham &sunsky, const float sun_angles[], float turbidity)
 {
   float theta = sun_angles[0];
   float theta2 = theta * theta;
@@ -114,40 +114,38 @@ static void sky_precompute_old(SkyModelPreetham *sunsky, const float sun_angles[
   float T2 = T * T;
   float chi = (4.0f / 9.0f - T / 120.0f) * (M_PI - 2.0f * theta);
 
-  sunsky->radiance[0] = (4.0453f * T - 4.9710f) * tanf(chi) - 0.2155f * T + 2.4192f;
-  sunsky->radiance[0] *= 0.06f;
+  sunsky.radiance[0] = (4.0453f * T - 4.9710f) * tanf(chi) - 0.2155f * T + 2.4192f;
+  sunsky.radiance[0] *= 0.06f;
 
-  sunsky->radiance[1] = (0.00166f * theta3 - 0.00375f * theta2 + 0.00209f * theta) * T2 +
-                        (-0.02903f * theta3 + 0.06377f * theta2 - 0.03202f * theta + 0.00394f) *
-                            T +
-                        (0.11693f * theta3 - 0.21196f * theta2 + 0.06052f * theta + 0.25886f);
+  sunsky.radiance[1] = (0.00166f * theta3 - 0.00375f * theta2 + 0.00209f * theta) * T2 +
+                       (-0.02903f * theta3 + 0.06377f * theta2 - 0.03202f * theta + 0.00394f) * T +
+                       (0.11693f * theta3 - 0.21196f * theta2 + 0.06052f * theta + 0.25886f);
 
-  sunsky->radiance[2] = (0.00275f * theta3 - 0.00610f * theta2 + 0.00317f * theta) * T2 +
-                        (-0.04214f * theta3 + 0.08970f * theta2 - 0.04153f * theta + 0.00516f) *
-                            T +
-                        (0.15346f * theta3 - 0.26756f * theta2 + 0.06670f * theta + 0.26688f);
+  sunsky.radiance[2] = (0.00275f * theta3 - 0.00610f * theta2 + 0.00317f * theta) * T2 +
+                       (-0.04214f * theta3 + 0.08970f * theta2 - 0.04153f * theta + 0.00516f) * T +
+                       (0.15346f * theta3 - 0.26756f * theta2 + 0.06670f * theta + 0.26688f);
 
-  sunsky->config_Y[0] = (0.1787f * T - 1.4630f);
-  sunsky->config_Y[1] = (-0.3554f * T + 0.4275f);
-  sunsky->config_Y[2] = (-0.0227f * T + 5.3251f);
-  sunsky->config_Y[3] = (0.1206f * T - 2.5771f);
-  sunsky->config_Y[4] = (-0.0670f * T + 0.3703f);
+  sunsky.config_Y[0] = (0.1787f * T - 1.4630f);
+  sunsky.config_Y[1] = (-0.3554f * T + 0.4275f);
+  sunsky.config_Y[2] = (-0.0227f * T + 5.3251f);
+  sunsky.config_Y[3] = (0.1206f * T - 2.5771f);
+  sunsky.config_Y[4] = (-0.0670f * T + 0.3703f);
 
-  sunsky->config_x[0] = (-0.0193f * T - 0.2592f);
-  sunsky->config_x[1] = (-0.0665f * T + 0.0008f);
-  sunsky->config_x[2] = (-0.0004f * T + 0.2125f);
-  sunsky->config_x[3] = (-0.0641f * T - 0.8989f);
-  sunsky->config_x[4] = (-0.0033f * T + 0.0452f);
+  sunsky.config_x[0] = (-0.0193f * T - 0.2592f);
+  sunsky.config_x[1] = (-0.0665f * T + 0.0008f);
+  sunsky.config_x[2] = (-0.0004f * T + 0.2125f);
+  sunsky.config_x[3] = (-0.0641f * T - 0.8989f);
+  sunsky.config_x[4] = (-0.0033f * T + 0.0452f);
 
-  sunsky->config_y[0] = (-0.0167f * T - 0.2608f);
-  sunsky->config_y[1] = (-0.0950f * T + 0.0092f);
-  sunsky->config_y[2] = (-0.0079f * T + 0.2102f);
-  sunsky->config_y[3] = (-0.0441f * T - 1.6537f);
-  sunsky->config_y[4] = (-0.0109f * T + 0.0529f);
+  sunsky.config_y[0] = (-0.0167f * T - 0.2608f);
+  sunsky.config_y[1] = (-0.0950f * T + 0.0092f);
+  sunsky.config_y[2] = (-0.0079f * T + 0.2102f);
+  sunsky.config_y[3] = (-0.0441f * T - 1.6537f);
+  sunsky.config_y[4] = (-0.0109f * T + 0.0529f);
 
-  sunsky->radiance[0] /= sky_perez_function(sunsky->config_Y, 0, theta);
-  sunsky->radiance[1] /= sky_perez_function(sunsky->config_x, 0, theta);
-  sunsky->radiance[2] /= sky_perez_function(sunsky->config_y, 0, theta);
+  sunsky.radiance[0] /= sky_perez_function(sunsky.config_Y, 0, theta);
+  sunsky.radiance[1] /= sky_perez_function(sunsky.config_x, 0, theta);
+  sunsky.radiance[2] /= sky_perez_function(sunsky.config_y, 0, theta);
 }
 
 static void sky_simplify_elevation_rotation(float &sun_elevation, float &sun_rotation)
@@ -182,27 +180,27 @@ static void sky_simplify_elevation_rotation(float &sun_elevation, float &sun_rot
   sun_rotation = new_sun_rotation;
 }
 
-static int node_shader_gpu_tex_sky(GPUMaterial *mat,
-                                   bNode *node,
+static int node_shader_gpu_tex_sky(GPUMaterial &mat,
+                                   bNode &node,
                                    bNodeExecData * /*execdata*/,
                                    GPUNodeStack *in,
                                    GPUNodeStack *out)
 {
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
-  NodeTexSky *tex = static_cast<NodeTexSky *>(node->storage);
+  NodeTexSky &tex = *static_cast<NodeTexSky *>(node.storage);
   float sun_angles[2]; /* [0]=theta=zenith angle  [1]=phi=azimuth */
-  sun_angles[0] = acosf(tex->sun_direction[2]);
-  sun_angles[1] = atan2f(tex->sun_direction[0], tex->sun_direction[1]);
+  sun_angles[0] = acosf(tex.sun_direction[2]);
+  sun_angles[1] = atan2f(tex.sun_direction[0], tex.sun_direction[1]);
 
-  if (tex->sky_model == SHD_SKY_PREETHAM) {
+  if (tex.sky_model == SHD_SKY_PREETHAM) {
     /* Preetham */
     SkyModelPreetham sunsky;
-    sky_precompute_old(&sunsky, sun_angles, tex->turbidity);
+    sky_precompute_old(sunsky, sun_angles, tex.turbidity);
     XYZ_to_RGB xyz_to_rgb;
-    get_XYZ_to_RGB_for_gpu(&xyz_to_rgb);
+    get_XYZ_to_RGB_for_gpu(xyz_to_rgb);
     return GPU_stack_link(mat,
-                          node,
+                          &node,
                           "node_tex_sky_preetham",
                           in,
                           out,
@@ -219,30 +217,30 @@ static int node_shader_gpu_tex_sky(GPUMaterial *mat,
                           GPU_uniform(xyz_to_rgb.g),
                           GPU_uniform(xyz_to_rgb.b));
   }
-  if (tex->sky_model == SHD_SKY_HOSEK) {
+  if (tex.sky_model == SHD_SKY_HOSEK) {
     /* Hosek / Wilkie */
     sun_angles[0] = fmin(M_PI_2, sun_angles[0]); /* clamp to horizon */
-    SKY_ArHosekSkyModelState *sky_state = SKY_arhosek_xyz_skymodelstate_alloc_init(
-        tex->turbidity, tex->ground_albedo, fmax(0.0, M_PI_2 - sun_angles[0]));
+    SKY_ArHosekSkyModelState &sky_state = SKY_arhosek_xyz_skymodelstate_alloc_init(
+        tex.turbidity, tex.ground_albedo, fmax(0.0, M_PI_2 - sun_angles[0]));
     /* Pass sky_state->configs[3][9] as 3*(vec4+vec4)+vec3 */
     float config_x07[8], config_y07[8], config_z07[8], config_xyz8[3];
     for (int i = 0; i < 8; ++i) {
-      config_x07[i] = float(sky_state->configs[0][i]);
-      config_y07[i] = float(sky_state->configs[1][i]);
-      config_z07[i] = float(sky_state->configs[2][i]);
+      config_x07[i] = float(sky_state.configs[0][i]);
+      config_y07[i] = float(sky_state.configs[1][i]);
+      config_z07[i] = float(sky_state.configs[2][i]);
     }
     for (int i = 0; i < 3; ++i) {
-      config_xyz8[i] = float(sky_state->configs[i][8]);
+      config_xyz8[i] = float(sky_state.configs[i][8]);
     }
     float radiance[3];
     for (int i = 0; i < 3; i++) {
-      radiance[i] = sky_state->radiances[i] * (2 * M_PI / 683);
+      radiance[i] = sky_state.radiances[i] * (2 * M_PI / 683);
     }
-    SKY_arhosekskymodelstate_free(sky_state);
+    SKY_arhosekskymodelstate_free(&sky_state);
     XYZ_to_RGB xyz_to_rgb;
-    get_XYZ_to_RGB_for_gpu(&xyz_to_rgb);
+    get_XYZ_to_RGB_for_gpu(xyz_to_rgb);
     return GPU_stack_link(mat,
-                          node,
+                          &node,
                           "node_tex_sky_hosekwilkie",
                           in,
                           out,
@@ -263,29 +261,29 @@ static int node_shader_gpu_tex_sky(GPUMaterial *mat,
   /* Nishita */
   Array<float> pixels(4 * GPU_SKY_WIDTH * GPU_SKY_HEIGHT);
 
-  float sun_rotation = tex->sun_rotation;
-  float sun_elevation = tex->sun_elevation;
+  float sun_rotation = tex.sun_rotation;
+  float sun_elevation = tex.sun_elevation;
   /* Clamped for numerical precision, as Cycles' get_sun_size() does. The disc's radiance is
    * divided by its solid angle, which is zero at a size of zero. */
-  const float sun_size = fmaxf(tex->sun_size, 0.0005f);
+  const float sun_size = fmaxf(tex.sun_size, 0.0005f);
   float pixel_bottom[3];
   float pixel_top[3];
   sky_simplify_elevation_rotation(sun_elevation, sun_rotation);
-  if (tex->sky_model == SHD_SKY_SINGLE_SCATTERING) {
+  if (tex.sky_model == SHD_SKY_SINGLE_SCATTERING) {
     SKY_single_scattering_precompute_texture(pixels.data(),
                                              4,
                                              GPU_SKY_WIDTH,
                                              GPU_SKY_HEIGHT,
                                              sun_elevation,
-                                             tex->altitude,
-                                             tex->air_density,
-                                             tex->aerosol_density,
-                                             tex->ozone_density);
+                                             tex.altitude,
+                                             tex.air_density,
+                                             tex.aerosol_density,
+                                             tex.ozone_density);
     SKY_single_scattering_precompute_sun(sun_elevation,
                                          sun_size,
-                                         tex->altitude,
-                                         tex->air_density,
-                                         tex->aerosol_density,
+                                         tex.altitude,
+                                         tex.air_density,
+                                         tex.aerosol_density,
                                          pixel_bottom,
                                          pixel_top);
   }
@@ -295,40 +293,40 @@ static int node_shader_gpu_tex_sky(GPUMaterial *mat,
                                                GPU_SKY_WIDTH,
                                                GPU_SKY_HEIGHT,
                                                sun_elevation,
-                                               tex->altitude,
-                                               tex->air_density,
-                                               tex->aerosol_density,
-                                               tex->ozone_density);
+                                               tex.altitude,
+                                               tex.air_density,
+                                               tex.aerosol_density,
+                                               tex.ozone_density);
     SKY_multiple_scattering_precompute_sun(sun_elevation,
                                            sun_size,
-                                           tex->altitude,
-                                           tex->air_density,
-                                           tex->aerosol_density,
-                                           tex->ozone_density,
+                                           tex.altitude,
+                                           tex.air_density,
+                                           tex.aerosol_density,
+                                           tex.ozone_density,
                                            pixel_bottom,
                                            pixel_top);
   }
 
   XYZ_to_RGB xyz_to_rgb;
-  get_XYZ_to_RGB_for_gpu(&xyz_to_rgb);
+  get_XYZ_to_RGB_for_gpu(xyz_to_rgb);
 
   /* To fix pole issue we clamp the v coordinate. */
   GPUSamplerState sampler = {GPU_SAMPLER_FILTERING_LINEAR,
                              GPU_SAMPLER_EXTEND_MODE_REPEAT,
                              GPU_SAMPLER_EXTEND_MODE_EXTEND};
   float layer;
-  float sky_type = (tex->sky_model == SHD_SKY_SINGLE_SCATTERING) ? 0.0f : 1.0f;
+  float sky_type = (tex.sky_model == SHD_SKY_SINGLE_SCATTERING) ? 0.0f : 1.0f;
   /* A negative angular diameter tells the shader the disc is off.
    * SKY_earth_intersection_angle() returns how far the true horizon dips below the local
    * horizontal at altitude, so the visible sky reaches that negative elevation. */
   const float sun_params[4] = {sun_elevation,
-                               tex->sun_disc ? sun_size : -1.0f,
-                               tex->sun_intensity,
-                               -SKY_earth_intersection_angle(tex->altitude)};
-  GPUNodeLink *sky_texture = GPU_image_sky(
-      mat, GPU_SKY_WIDTH, GPU_SKY_HEIGHT, pixels.data(), &layer, sampler);
+                               tex.sun_disc ? sun_size : -1.0f,
+                               tex.sun_intensity,
+                               -SKY_earth_intersection_angle(tex.altitude)};
+  GPUNodeLink *sky_texture = &GPU_image_sky(
+      mat, GPU_SKY_WIDTH, GPU_SKY_HEIGHT, pixels.data(), layer, sampler);
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_tex_sky_nishita",
                         in,
                         out,
@@ -346,14 +344,14 @@ static int node_shader_gpu_tex_sky(GPUMaterial *mat,
 
 static void node_shader_update_sky(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *sockVector = bke::node_find_socket(*node, SOCK_IN, "Vector"_ustr);
+  bNodeSocket &sockVector = *bke::node_find_socket(*node, SOCK_IN, "Vector"_ustr);
 
-  NodeTexSky *tex = static_cast<NodeTexSky *>(node->storage);
+  const NodeTexSky &tex = *static_cast<NodeTexSky *>(node->storage);
   bke::node_set_socket_availability(
       *ntree,
-      *sockVector,
-      !(ELEM(tex->sky_model, SHD_SKY_SINGLE_SCATTERING, SHD_SKY_MULTIPLE_SCATTERING) &&
-        tex->sun_disc == 1));
+      sockVector,
+      !(ELEM(tex.sky_model, SHD_SKY_SINGLE_SCATTERING, SHD_SKY_MULTIPLE_SCATTERING) &&
+        tex.sun_disc == 1));
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -382,7 +380,7 @@ void register_node_type_sh_tex_sky()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeTexSky"_ustr, SH_NODE_TEX_SKY);
+  sh_node_type_base(ntype, "ShaderNodeTexSky"_ustr, SH_NODE_TEX_SKY);
   ntype.ui_name = "Sky Texture";
   ntype.ui_description = "Generate a procedural sky texture";
   ntype.enum_name_legacy = "TEX_SKY";

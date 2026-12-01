@@ -287,42 +287,42 @@ static bool find_attr_with_pointer(const bke::AttributeStorage &storage,
   });
 }
 
-static AttributeOwner owner_from_attribute_pointer_rna(PointerRNA *ptr)
+static AttributeOwner owner_from_attribute_pointer_rna(PointerRNA &ptr)
 {
-  ID *owner_id = ptr->owner_id;
+  ID &owner_id = *ptr.owner_id;
   /* TODO: Because we don't know the path to the `ptr`, we need to look though all possible
    * candidates and search for the `layer` currently. This should be just a simple lookup. */
-  if (GS(owner_id->name) == ID_GP) {
-    bke::Attribute *attr = static_cast<bke::Attribute *>(ptr->data);
-    GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(owner_id);
+  if (GS(owner_id.name) == ID_GP) {
+    const bke::Attribute &attr = *static_cast<bke::Attribute *>(ptr.data);
+    GreasePencil &grease_pencil = reinterpret_cast<GreasePencil &>(owner_id);
 
     /* First check the layer attributes. */
-    if (find_attr_with_pointer(grease_pencil->attribute_storage.wrap(), *attr)) {
-      return AttributeOwner(AttributeOwnerType::GreasePencil, grease_pencil);
+    if (find_attr_with_pointer(grease_pencil.attribute_storage.wrap(), attr)) {
+      return AttributeOwner(AttributeOwnerType::GreasePencil, &grease_pencil);
     }
 
     /* Now check all the drawings. */
-    for (GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+    for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
       if (base->type == GP_DRAWING) {
-        GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(base);
-        const bke::CurvesGeometry &curves = drawing->geometry.wrap();
-        if (find_attr_with_pointer(curves.attribute_storage.wrap(), *attr)) {
-          return AttributeOwner(AttributeOwnerType::GreasePencilDrawing, drawing);
+        GreasePencilDrawing &drawing = *reinterpret_cast<GreasePencilDrawing *>(base);
+        const bke::CurvesGeometry &curves = drawing.geometry.wrap();
+        if (find_attr_with_pointer(curves.attribute_storage.wrap(), attr)) {
+          return AttributeOwner(AttributeOwnerType::GreasePencilDrawing, &drawing);
         }
       }
     }
   }
-  return AttributeOwner::from_id(owner_id);
+  return AttributeOwner::from_id(&owner_id);
 }
 
-static AttributeOwner owner_from_pointer_rna(const PointerRNA *ptr)
+static AttributeOwner owner_from_pointer_rna(const PointerRNA &ptr)
 {
   /* For non-ID attribute owners, check the `ptr->type` to derive the `AttributeOwnerType`
    * and construct an `AttributeOwner` from that type and `ptr->data`. */
-  if (ptr->type == RNA_GreasePencilDrawing) {
-    return AttributeOwner(AttributeOwnerType::GreasePencilDrawing, ptr->data);
+  if (ptr.type == RNA_GreasePencilDrawing) {
+    return AttributeOwner(AttributeOwnerType::GreasePencilDrawing, ptr.data);
   }
-  return AttributeOwner::from_id(ptr->owner_id);
+  return AttributeOwner::from_id(ptr.owner_id);
 }
 
 static std::optional<std::string> rna_Attribute_path(const PointerRNA *ptr)
@@ -405,14 +405,14 @@ static StructRNA *srna_value_by_custom_data_layer_type(const eCustomDataType typ
 static StructRNA *rna_Attribute_refine(PointerRNA *ptr)
 {
   if (GS(ptr->owner_id->name) == ID_ME) {
-    const Mesh *mesh = blender::id_cast<const Mesh *>(ptr->owner_id);
+    const Mesh &mesh = *blender::id_cast<const Mesh *>(ptr->owner_id);
     if (BKE_editmesh_bmesh_get(mesh)) {
-      CustomDataLayer *layer = static_cast<CustomDataLayer *>(ptr->data);
-      return srna_by_custom_data_layer_type(eCustomDataType(layer->type));
+      const CustomDataLayer &layer = *static_cast<CustomDataLayer *>(ptr->data);
+      return srna_by_custom_data_layer_type(eCustomDataType(layer.type));
     }
   }
-  bke::Attribute *attr = ptr->data_as<bke::Attribute>();
-  const eCustomDataType data_type = *bke::attr_type_to_custom_data_type(attr->data_type());
+  const bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
+  const eCustomDataType data_type = *bke::attr_type_to_custom_data_type(attr.data_type());
   return srna_by_custom_data_layer_type(data_type);
 }
 
@@ -424,14 +424,14 @@ StringRefNull rna_Attribute_name_get(const PointerRNA &ptr)
   ID *owner_id = ptr.owner_id;
   const AttributeOwner owner = AttributeOwner::from_id(owner_id);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      const CustomDataLayer *layer = ptr.data_as<CustomDataLayer>();
-      return layer->name;
+      const CustomDataLayer &layer = *ptr.data_as<CustomDataLayer>();
+      return layer.name;
     }
   }
-  const bke::Attribute *attr = ptr.data_as<bke::Attribute>();
-  return attr->name();
+  const bke::Attribute &attr = *ptr.data_as<bke::Attribute>();
+  return attr.name();
 }
 
 void rna_Attribute_name_get(PointerRNA *ptr, char *value)
@@ -446,28 +446,28 @@ int rna_Attribute_name_length(PointerRNA *ptr)
 
 void rna_Attribute_name_set(PointerRNA *ptr, const char *value)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      const CustomDataLayer *layer = static_cast<const CustomDataLayer *>(ptr->data);
-      BKE_attribute_rename(owner, layer->name, value, nullptr);
+      const CustomDataLayer &layer = *static_cast<const CustomDataLayer *>(ptr->data);
+      BKE_attribute_rename(owner, layer.name, value, nullptr);
       return;
     }
   }
 
-  const bke::Attribute *attr = ptr->data_as<bke::Attribute>();
-  BKE_attribute_rename(owner, attr->name(), value, nullptr);
+  const bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
+  BKE_attribute_rename(owner, attr.name(), value, nullptr);
 }
 
 static int rna_Attribute_name_editable(const PointerRNA *ptr, const char **r_info)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(const_cast<PointerRNA *>(ptr));
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*const_cast<PointerRNA *>(ptr));
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      CustomDataLayer *layer = static_cast<CustomDataLayer *>(ptr->data);
-      if (BKE_attribute_required(owner, layer->name)) {
+      const CustomDataLayer &layer = *static_cast<CustomDataLayer *>(ptr->data);
+      if (BKE_attribute_required(owner, layer.name)) {
         *r_info = N_("Cannot modify name of required geometry attribute");
         return false;
       }
@@ -475,8 +475,8 @@ static int rna_Attribute_name_editable(const PointerRNA *ptr, const char **r_inf
     }
   }
 
-  bke::Attribute *attr = ptr->data_as<bke::Attribute>();
-  if (BKE_attribute_required(owner, attr->name())) {
+  const bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
+  if (BKE_attribute_required(owner, attr.name())) {
     *r_info = N_("Cannot modify name of required geometry attribute");
     return false;
   }
@@ -485,29 +485,29 @@ static int rna_Attribute_name_editable(const PointerRNA *ptr, const char **r_inf
 
 static int rna_Attribute_type_get(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      CustomDataLayer *layer = static_cast<CustomDataLayer *>(ptr->data);
-      return layer->type;
+      const CustomDataLayer &layer = *static_cast<CustomDataLayer *>(ptr->data);
+      return layer.type;
     }
   }
-  const bke::Attribute *attr = static_cast<const bke::Attribute *>(ptr->data);
-  return *bke::attr_type_to_custom_data_type(attr->data_type());
+  const bke::Attribute &attr = *static_cast<const bke::Attribute *>(ptr->data);
+  return *bke::attr_type_to_custom_data_type(attr.data_type());
 }
 
 static int rna_Attribute_storage_type_get(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
       return int(bke::AttrStorageType::Array);
     }
   }
-  const bke::Attribute *attr = static_cast<const bke::Attribute *>(ptr->data);
-  switch (attr->storage_type()) {
+  const bke::Attribute &attr = *static_cast<const bke::Attribute *>(ptr->data);
+  switch (attr.storage_type()) {
     case bke::GList::StorageType::Array:
       return int(bke::AttrStorageType::Array);
     case bke::GList::StorageType::Single:
@@ -519,7 +519,7 @@ static int rna_Attribute_storage_type_get(PointerRNA *ptr)
 
 const EnumPropertyItem *rna_enum_attribute_domain_itemf(const AttributeOwner &owner,
                                                         bool include_instances,
-                                                        bool *r_free)
+                                                        bool &r_free)
 {
   EnumPropertyItem *item = nullptr;
   const EnumPropertyItem *domain_item = nullptr;
@@ -562,15 +562,15 @@ const EnumPropertyItem *rna_enum_attribute_domain_itemf(const AttributeOwner &ow
     }
 
     if (domain_item->value == int(AttrDomain::Point) && owner.type() == AttributeOwnerType::Mesh) {
-      RNA_enum_item_add(&item, &totitem, &mesh_vertex_domain_item);
+      RNA_enum_item_add(&item, totitem, mesh_vertex_domain_item);
     }
     else {
-      RNA_enum_item_add(&item, &totitem, domain_item);
+      RNA_enum_item_add(&item, totitem, *domain_item);
     }
   }
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
 
-  *r_free = true;
+  r_free = true;
   return item;
 }
 
@@ -579,22 +579,21 @@ static const EnumPropertyItem *rna_Attribute_domain_itemf(bContext * /*C*/,
                                                           PropertyRNA * /*prop*/,
                                                           bool *r_free)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
-  return rna_enum_attribute_domain_itemf(owner, true, r_free);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
+  return rna_enum_attribute_domain_itemf(owner, true, *r_free);
 }
 
 static int rna_Attribute_domain_get(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
-      return int(
-          BKE_attribute_domain(*mesh, *bm, static_cast<const CustomDataLayer *>(ptr->data)));
+      return int(BKE_attribute_domain(mesh, *bm, static_cast<const CustomDataLayer *>(ptr->data)));
     }
   }
-  const bke::Attribute *attr = static_cast<const bke::Attribute *>(ptr->data);
-  return int(attr->domain());
+  const bke::Attribute &attr = *static_cast<const bke::Attribute *>(ptr->data);
+  return int(attr.domain());
 }
 
 static bool rna_Attribute_is_internal_get(PointerRNA *ptr)
@@ -604,15 +603,15 @@ static bool rna_Attribute_is_internal_get(PointerRNA *ptr)
 
 static bool rna_Attribute_is_required_get(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   return BKE_attribute_required(owner, rna_Attribute_name_get(*ptr));
 }
 
 void rna_Attribute_data_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
       iter->valid = false;
       return;
@@ -621,9 +620,9 @@ void rna_Attribute_data_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 
   bke::MutableAttributeAccessor accessor = *owner.get_accessor();
 
-  bke::Attribute *attr = ptr->data_as<bke::Attribute>();
-  const int domain_size = accessor.domain_size(attr->domain());
-  bke::GList &data = attr->data();
+  bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
+  const int domain_size = accessor.domain_size(attr.domain());
+  bke::GList &data = attr.data();
   BLI_assert(data.size() == domain_size);
 
   /* Convert storage to array data until single-value access API is developed. */
@@ -637,17 +636,17 @@ int rna_Attribute_data_length(PointerRNA *ptr)
   if (!*ptr) {
     return 0;
   }
-  AttributeOwner owner = owner_from_attribute_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
       return 0;
     }
   }
 
-  const bke::Attribute *attr = ptr->data_as<bke::Attribute>();
+  const bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
   const bke::AttributeAccessor accessor = *owner.get_accessor();
-  return accessor.domain_size(attr->domain());
+  return accessor.domain_size(attr.domain());
 }
 
 bool rna_Attribute_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr)
@@ -659,13 +658,13 @@ bool rna_Attribute_data_lookup_int(PointerRNA *ptr, int index, PointerRNA *r_ptr
     return false;
   }
 
-  ArrayIterator *internal = &iter.internal.array;
-  if (index < 0 || index >= internal->length) {
+  ArrayIterator &internal = iter.internal.array;
+  if (index < 0 || index >= internal.length) {
     *r_ptr = {};
     return false;
   }
 
-  internal->ptr += internal->itemsize * index;
+  internal.ptr += internal.itemsize * index;
 
   const bke::Attribute &attr = *ptr->data_as<bke::Attribute>();
   const eCustomDataType data_type = *bke::attr_type_to_custom_data_type(attr.data_type());
@@ -683,24 +682,24 @@ static void tag_any_attribute_changed(ID *id)
 {
   switch (GS(id->name)) {
     case ID_CV: {
-      Curves *curves = id_cast<Curves *>(id);
-      curves->geometry.wrap().tag_topology_changed();
+      Curves &curves = *id_cast<Curves *>(id);
+      curves.geometry.wrap().tag_topology_changed();
       break;
     }
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(id);
-      mesh->tag_topology_changed();
+      Mesh &mesh = *id_cast<Mesh *>(id);
+      mesh.tag_topology_changed();
       break;
     }
     case ID_PT: {
-      PointCloud *pointcloud = id_cast<PointCloud *>(id);
-      pointcloud->tag_positions_changed();
-      pointcloud->tag_radii_changed();
+      PointCloud &pointcloud = *id_cast<PointCloud *>(id);
+      pointcloud.tag_positions_changed();
+      pointcloud.tag_radii_changed();
       break;
     }
     case ID_GP: {
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id);
-      for (GreasePencilDrawingBase *drawing_base : grease_pencil->drawings()) {
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(id);
+      for (GreasePencilDrawingBase *drawing_base : grease_pencil.drawings()) {
         if (drawing_base->type == GP_DRAWING) {
           bke::greasepencil::Drawing &drawing =
               reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
@@ -717,13 +716,13 @@ static void tag_any_attribute_changed(ID *id)
 
 static void rna_Attribute_update_data(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  ID &id = *ptr->owner_id;
 
   /* cheating way for importers to avoid slow updates */
-  if (id->us > 0) {
-    tag_any_attribute_changed(id);
-    DEG_id_tag_update(id, 0);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  if (id.us > 0) {
+    tag_any_attribute_changed(&id);
+    DEG_id_tag_update(&id, 0);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
   }
 }
 
@@ -731,67 +730,67 @@ static void rna_Attribute_update_data(Main * /*bmain*/, Scene * /*scene*/, Point
 
 static void rna_ByteColorAttributeValue_color_get(PointerRNA *ptr, float *values)
 {
-  MLoopCol *mlcol = static_cast<MLoopCol *>(ptr->data);
-  srgb_to_linearrgb_uchar4(values, &mlcol->r);
+  const MLoopCol &mlcol = *static_cast<MLoopCol *>(ptr->data);
+  srgb_to_linearrgb_uchar4(values, &mlcol.r);
   IMB_colormanagement_rec709_to_scene_linear(values, values);
 }
 
 static void rna_ByteColorAttributeValue_color_set(PointerRNA *ptr, const float *values)
 {
-  MLoopCol *mlcol = static_cast<MLoopCol *>(ptr->data);
+  MLoopCol &mlcol = *static_cast<MLoopCol *>(ptr->data);
   float rec709[4];
   IMB_colormanagement_scene_linear_to_rec709(rec709, values);
   rec709[3] = values[3];
-  linearrgb_to_srgb_uchar4(&mlcol->r, values);
+  linearrgb_to_srgb_uchar4(&mlcol.r, values);
 }
 
 static void rna_ByteColorAttributeValue_color_srgb_get(PointerRNA *ptr, float *values)
 {
-  MLoopCol *col = static_cast<MLoopCol *>(ptr->data);
-  values[0] = col->r / 255.0f;
-  values[1] = col->g / 255.0f;
-  values[2] = col->b / 255.0f;
-  values[3] = col->a / 255.0f;
+  const MLoopCol &col = *static_cast<MLoopCol *>(ptr->data);
+  values[0] = col.r / 255.0f;
+  values[1] = col.g / 255.0f;
+  values[2] = col.b / 255.0f;
+  values[3] = col.a / 255.0f;
 }
 
 static void rna_ByteColorAttributeValue_color_srgb_set(PointerRNA *ptr, const float *values)
 {
-  MLoopCol *col = static_cast<MLoopCol *>(ptr->data);
-  col->r = round_fl_to_uchar_clamp(values[0] * 255.0f);
-  col->g = round_fl_to_uchar_clamp(values[1] * 255.0f);
-  col->b = round_fl_to_uchar_clamp(values[2] * 255.0f);
-  col->a = round_fl_to_uchar_clamp(values[3] * 255.0f);
+  MLoopCol &col = *static_cast<MLoopCol *>(ptr->data);
+  col.r = round_fl_to_uchar_clamp(values[0] * 255.0f);
+  col.g = round_fl_to_uchar_clamp(values[1] * 255.0f);
+  col.b = round_fl_to_uchar_clamp(values[2] * 255.0f);
+  col.a = round_fl_to_uchar_clamp(values[3] * 255.0f);
 }
 
 static void rna_FloatColorAttributeValue_color_srgb_get(PointerRNA *ptr, float *values)
 {
-  MPropCol *col = static_cast<MPropCol *>(ptr->data);
-  IMB_colormanagement_scene_linear_to_srgb_v3(values, col->color);
-  values[3] = col->color[3];
+  const MPropCol &col = *static_cast<MPropCol *>(ptr->data);
+  IMB_colormanagement_scene_linear_to_srgb_v3(values, col.color);
+  values[3] = col.color[3];
 }
 
 static void rna_FloatColorAttributeValue_color_srgb_set(PointerRNA *ptr, const float *values)
 {
-  MPropCol *col = static_cast<MPropCol *>(ptr->data);
-  IMB_colormanagement_srgb_to_scene_linear_v3(col->color, values);
-  col->color[3] = values[3];
+  MPropCol &col = *static_cast<MPropCol *>(ptr->data);
+  IMB_colormanagement_srgb_to_scene_linear_v3(col.color, values);
+  col.color[3] = values[3];
 }
 
 /* String Attribute */
 
 static void rna_StringAttributeValue_s_get(PointerRNA *ptr, char *value)
 {
-  const MStringProperty *mstring = static_cast<const MStringProperty *>(ptr->data);
-  const int len = std::min<int>(mstring->s_len, sizeof(mstring->s) - 1);
-  memcpy(value, mstring->s, len);
+  const MStringProperty &mstring = *static_cast<const MStringProperty *>(ptr->data);
+  const int len = std::min<int>(mstring.s_len, sizeof(mstring.s) - 1);
+  memcpy(value, mstring.s, len);
   /* RNA accessors require this. */
   value[len] = '\0';
 }
 
 static int rna_StringAttributeValue_s_length(PointerRNA *ptr)
 {
-  const MStringProperty *mstring = static_cast<const MStringProperty *>(ptr->data);
-  const int len = std::min<int>(mstring->s_len, sizeof(mstring->s) - 1);
+  const MStringProperty &mstring = *static_cast<const MStringProperty *>(ptr->data);
+  const int len = std::min<int>(mstring.s_len, sizeof(mstring.s) - 1);
   return len;
 }
 
@@ -800,9 +799,9 @@ static void rna_StringAttributeValue_s_set(PointerRNA *ptr, const char *value)
   /* NOTE: RNA does not support byte-strings which contain null bytes.
    * If `PROP_BYTESTRING` supported this then a value & length could be passed in
    * and `MStringProperty` could be set with values to include null bytes. */
-  MStringProperty *mstring = static_cast<MStringProperty *>(ptr->data);
-  mstring->s_len = BLI_strnlen(value, sizeof(MStringProperty::s));
-  memcpy(mstring->s, value, mstring->s_len);
+  MStringProperty &mstring = *static_cast<MStringProperty *>(ptr->data);
+  mstring.s_len = BLI_strnlen(value, sizeof(MStringProperty::s));
+  memcpy(mstring.s, value, mstring.s_len);
 }
 
 /* Attribute Group */
@@ -812,10 +811,10 @@ static PointerRNA rna_AttributeGroupID_new(
 {
   AttributeOwner owner = AttributeOwner::from_id(id);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    Mesh *mesh = owner.get_mesh();
+    Mesh &mesh = *owner.get_mesh();
     if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
       CustomDataLayer *layer = BKE_attribute_new(
-          *mesh, *bm, name, eCustomDataType(type), AttrDomain(domain), reports);
+          mesh, *bm, name, eCustomDataType(type), AttrDomain(domain), reports);
       if (!layer) {
         return {};
       }
@@ -865,10 +864,10 @@ static PointerRNA rna_AttributeGroupID_new(
     Mesh *mesh = owner.get_mesh();
     if (ELEM(attr.data_type(), bke::AttrType::ColorFloat, bke::AttrType::ColorByte)) {
       if (!mesh->active_color_attribute) {
-        BKE_id_attributes_active_color_set(id, attr.name());
+        BKE_id_attributes_active_color_set(*id, attr.name());
       }
       if (!mesh->default_color_attribute) {
-        BKE_id_attributes_default_color_set(id, attr.name());
+        BKE_id_attributes_default_color_set(*id, attr.name());
       }
     }
     if (ELEM(attr.data_type(), bke::AttrType::Float2)) {
@@ -891,10 +890,10 @@ static void rna_AttributeGroupID_remove(ID *id, ReportList *reports, PointerRNA 
 {
   AttributeOwner owner = AttributeOwner::from_id(id);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      const CustomDataLayer *layer = static_cast<const CustomDataLayer *>(attribute_ptr->data);
-      BKE_attribute_remove(owner, layer->name, reports);
+      const CustomDataLayer &layer = *static_cast<const CustomDataLayer *>(attribute_ptr->data);
+      BKE_attribute_remove(owner, layer.name, reports);
       attribute_ptr->invalidate();
 
       DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
@@ -903,30 +902,30 @@ static void rna_AttributeGroupID_remove(ID *id, ReportList *reports, PointerRNA 
     }
   }
 
-  const bke::Attribute *attr = static_cast<const bke::Attribute *>(attribute_ptr->data);
-  if (BKE_attribute_required(owner, attr->name())) {
+  const bke::Attribute &attr = *static_cast<const bke::Attribute *>(attribute_ptr->data);
+  if (BKE_attribute_required(owner, attr.name())) {
     BKE_report(reports, RPT_ERROR, "Attribute is required and cannot be removed");
     return;
   }
 
   bke::MutableAttributeAccessor accessor = *owner.get_accessor();
-  accessor.remove(attr->name());
+  accessor.remove(attr.name());
   attribute_ptr->invalidate();
 
   DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, id);
 }
 
-void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator *iter,
-                                       PointerRNA *ptr,
+void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator &iter,
+                                       const PointerRNA &ptr,
                                        const AttrDomainMask domain_mask,
                                        const eCustomDataMask cd_type_mask,
                                        const bool include_anonymous)
 {
-  memset(&iter->internal.array, 0, sizeof(iter->internal.array));
+  memset(&iter.internal.array, 0, sizeof(iter.internal.array));
   AttributeOwner owner = owner_from_pointer_rna(ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh))) {
       Vector<CustomDataLayer *, 16> layers;
       const auto add_layers = [&](CustomData &data) {
@@ -954,7 +953,7 @@ void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator *iter,
       }
       VectorData data = layers.release();
       rna_iterator_array_begin(
-          iter, ptr, data.data, sizeof(CustomDataLayer *), data.size, true, nullptr);
+          &iter, &ptr, data.data, sizeof(CustomDataLayer *), data.size, true, nullptr);
       return;
     }
   }
@@ -975,49 +974,49 @@ void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator *iter,
   }
   VectorData data = attributes.release();
   rna_iterator_array_begin(
-      iter, ptr, data.data, sizeof(bke::Attribute *), data.size, true, nullptr);
+      &iter, &ptr, data.data, sizeof(bke::Attribute *), data.size, true, nullptr);
 }
 
 void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  rna_AttributeGroup_iterator_begin(iter, ptr, ATTR_DOMAIN_MASK_ALL, CD_MASK_PROP_ALL, true);
+  rna_AttributeGroup_iterator_begin(*iter, *ptr, ATTR_DOMAIN_MASK_ALL, CD_MASK_PROP_ALL, true);
 }
 
 PointerRNA rna_AttributeGroup_iterator_get(CollectionPropertyIterator *iter)
 {
-  AttributeOwner owner = owner_from_pointer_rna(&iter->parent);
+  AttributeOwner owner = owner_from_pointer_rna(iter->parent);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      CustomDataLayer *layer = *static_cast<CustomDataLayer **>(rna_iterator_array_get(iter));
-      StructRNA *type = srna_by_custom_data_layer_type(eCustomDataType(layer->type));
+      CustomDataLayer &layer = **static_cast<CustomDataLayer **>(rna_iterator_array_get(iter));
+      StructRNA *type = srna_by_custom_data_layer_type(eCustomDataType(layer.type));
       if (type == nullptr) {
         return {};
       }
-      return RNA_pointer_create_with_parent(iter->parent, type, layer);
+      return RNA_pointer_create_with_parent(iter->parent, type, &layer);
     }
   }
 
-  bke::Attribute *attr = *static_cast<bke::Attribute **>(rna_iterator_array_get(iter));
-  const eCustomDataType data_type = *bke::attr_type_to_custom_data_type(attr->data_type());
+  bke::Attribute &attr = **static_cast<bke::Attribute **>(rna_iterator_array_get(iter));
+  const eCustomDataType data_type = *bke::attr_type_to_custom_data_type(attr.data_type());
   StructRNA *type = srna_by_custom_data_layer_type(data_type);
-  return RNA_pointer_create_with_parent(iter->parent, type, attr);
+  return RNA_pointer_create_with_parent(iter->parent, type, &attr);
 }
 
 void rna_AttributeGroup_color_iterator_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  rna_AttributeGroup_iterator_begin(iter, ptr, ATTR_DOMAIN_MASK_COLOR, CD_MASK_COLOR_ALL, true);
+  rna_AttributeGroup_iterator_begin(*iter, *ptr, ATTR_DOMAIN_MASK_COLOR, CD_MASK_COLOR_ALL, true);
 }
 
 int rna_AttributeGroup_color_length(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_pointer_rna(*ptr);
   return BKE_attributes_length(owner, ATTR_DOMAIN_MASK_COLOR, CD_MASK_COLOR_ALL);
 }
 
 int rna_AttributeGroup_length(PointerRNA *ptr)
 {
-  AttributeOwner owner = owner_from_pointer_rna(ptr);
+  AttributeOwner owner = owner_from_pointer_rna(*ptr);
   return BKE_attributes_length(owner, ATTR_DOMAIN_MASK_ALL, CD_MASK_PROP_ALL);
 }
 
@@ -1026,9 +1025,9 @@ PointerRNA rna_AttributeGroup_lookup_string(const PointerRNA &ptr,
                                             AttrDomainMask domain_mask,
                                             eCustomDataMask cd_type_mask)
 {
-  AttributeOwner owner = owner_from_pointer_rna(&ptr);
+  AttributeOwner owner = owner_from_pointer_rna(ptr);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
       const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, key);
       if (!attr) {
@@ -1091,9 +1090,9 @@ static void rna_AttributeGroupID_active_set(PointerRNA *ptr,
 {
   AttributeOwner owner = AttributeOwner::from_id(ptr->owner_id);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
-      CustomDataLayer *layer = static_cast<CustomDataLayer *>(attribute_ptr.data);
+      const CustomDataLayer *layer = static_cast<CustomDataLayer *>(attribute_ptr.data);
       if (layer) {
         BKE_attributes_active_set(owner, layer->name);
       }
@@ -1104,7 +1103,7 @@ static void rna_AttributeGroupID_active_set(PointerRNA *ptr,
     }
   }
 
-  bke::Attribute *attr = attribute_ptr.data_as<bke::Attribute>();
+  const bke::Attribute *attr = attribute_ptr.data_as<bke::Attribute>();
   if (!attr) {
     BKE_attributes_active_clear(owner);
     return;
@@ -1138,12 +1137,12 @@ static void rna_AttributeGroup_update_active_color(Main * /*bmain*/,
                                                    Scene * /*scene*/,
                                                    PointerRNA *ptr)
 {
-  ID *id = ptr->owner_id;
+  ID &id = *ptr->owner_id;
 
   /* Cheating way for importers to avoid slow updates. */
-  if (id->us > 0) {
-    DEG_id_tag_update(id, 0);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  if (id.us > 0) {
+    DEG_id_tag_update(&id, 0);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &id);
   }
 }
 
@@ -1151,7 +1150,7 @@ static int rna_AttributeGroupID_domain_size(ID *id, const int domain)
 {
   AttributeOwner owner = AttributeOwner::from_id(id);
   if (owner.type() == AttributeOwnerType::Mesh) {
-    const Mesh *mesh = owner.get_mesh();
+    const Mesh &mesh = *owner.get_mesh();
     if (BKE_editmesh_bmesh_get(mesh)) {
       return BKE_attribute_domain_size(owner, domain);
     }
@@ -1165,7 +1164,7 @@ static PointerRNA rna_AttributeGroupMesh_active_color_get(PointerRNA *ptr)
 {
   return rna_AttributeGroup_lookup_string(
       *ptr,
-      BKE_id_attributes_active_color_name(ptr->owner_id).value_or(""),
+      BKE_id_attributes_active_color_name(*ptr->owner_id).value_or(""),
       ATTR_DOMAIN_MASK_COLOR,
       CD_MASK_COLOR_ALL);
 }
@@ -1175,17 +1174,17 @@ static void rna_AttributeGroupMesh_active_color_set(PointerRNA *ptr,
                                                     ReportList * /*reports*/)
 {
   if (!attribute_ptr) {
-    BKE_id_attributes_active_color_clear(ptr->owner_id);
+    BKE_id_attributes_active_color_clear(*ptr->owner_id);
     return;
   }
-  BKE_id_attributes_active_color_set(ptr->owner_id, rna_Attribute_name_get(attribute_ptr));
+  BKE_id_attributes_active_color_set(*ptr->owner_id, rna_Attribute_name_get(attribute_ptr));
 }
 
 static int rna_AttributeGroupMesh_active_color_index_get(PointerRNA *ptr)
 {
   AttributeOwner owner = AttributeOwner::from_id(ptr->owner_id);
   return BKE_attribute_to_index(owner,
-                                BKE_id_attributes_active_color_name(ptr->owner_id).value_or(""),
+                                BKE_id_attributes_active_color_name(*ptr->owner_id).value_or(""),
                                 ATTR_DOMAIN_MASK_COLOR,
                                 CD_MASK_COLOR_ALL);
 }
@@ -1199,7 +1198,7 @@ static void rna_AttributeGroupMesh_active_color_index_set(PointerRNA *ptr, int v
     fprintf(stderr, "%s: error setting active color index to %d\n", __func__, value);
     return;
   }
-  BKE_id_attributes_active_color_set(ptr->owner_id, name);
+  BKE_id_attributes_active_color_set(*ptr->owner_id, name);
 }
 
 static void rna_AttributeGroupMesh_active_color_index_range(
@@ -1217,7 +1216,7 @@ static int rna_AttributeGroupMesh_render_color_index_get(PointerRNA *ptr)
 {
   AttributeOwner owner = AttributeOwner::from_id(ptr->owner_id);
   return BKE_attribute_to_index(owner,
-                                BKE_id_attributes_default_color_name(ptr->owner_id).value_or(""),
+                                BKE_id_attributes_default_color_name(*ptr->owner_id).value_or(""),
                                 ATTR_DOMAIN_MASK_COLOR,
                                 CD_MASK_COLOR_ALL);
 }
@@ -1231,7 +1230,7 @@ static void rna_AttributeGroupMesh_render_color_index_set(PointerRNA *ptr, int v
     fprintf(stderr, "%s: error setting render color index to %d\n", __func__, value);
     return;
   }
-  BKE_id_attributes_default_color_set(ptr->owner_id, name);
+  BKE_id_attributes_default_color_set(*ptr->owner_id, name);
 }
 
 static void rna_AttributeGroupMesh_render_color_index_range(
@@ -1247,14 +1246,14 @@ static void rna_AttributeGroupMesh_render_color_index_range(
 
 static void rna_AttributeGroupMesh_default_color_name_get(PointerRNA *ptr, char *value)
 {
-  const ID *id = ptr->owner_id;
+  const ID &id = *ptr->owner_id;
   const StringRef name = BKE_id_attributes_default_color_name(id).value_or("");
   name.copy_unsafe(value);
 }
 
 static int rna_AttributeGroupMesh_default_color_name_length(PointerRNA *ptr)
 {
-  const ID *id = ptr->owner_id;
+  const ID &id = *ptr->owner_id;
   const StringRef name = BKE_id_attributes_default_color_name(id).value_or("");
   return name.size();
 }
@@ -1263,24 +1262,24 @@ static void rna_AttributeGroupMesh_default_color_name_set(PointerRNA *ptr, const
 {
   ID *id = ptr->owner_id;
   if (GS(id->name) == ID_ME) {
-    Mesh *mesh = id_cast<Mesh *>(id);
-    MEM_SAFE_DELETE(mesh->default_color_attribute);
+    Mesh &mesh = *id_cast<Mesh *>(id);
+    MEM_SAFE_DELETE(mesh.default_color_attribute);
     if (value[0]) {
-      mesh->default_color_attribute = BLI_strdup(value);
+      mesh.default_color_attribute = BLI_strdup(value);
     }
   }
 }
 
 static void rna_AttributeGroupMesh_active_color_name_get(PointerRNA *ptr, char *value)
 {
-  const ID *id = ptr->owner_id;
+  const ID &id = *ptr->owner_id;
   const StringRef name = BKE_id_attributes_active_color_name(id).value_or("");
   name.copy_unsafe(value);
 }
 
 static int rna_AttributeGroupMesh_active_color_name_length(PointerRNA *ptr)
 {
-  const ID *id = ptr->owner_id;
+  const ID &id = *ptr->owner_id;
   const StringRef name = BKE_id_attributes_active_color_name(id).value_or("");
   return name.size();
 }
@@ -1289,10 +1288,10 @@ static void rna_AttributeGroupMesh_active_color_name_set(PointerRNA *ptr, const 
 {
   ID *id = ptr->owner_id;
   if (GS(id->name) == ID_ME) {
-    Mesh *mesh = id_cast<Mesh *>(id);
-    MEM_SAFE_DELETE(mesh->active_color_attribute);
+    Mesh &mesh = *id_cast<Mesh *>(id);
+    MEM_SAFE_DELETE(mesh.active_color_attribute);
     if (value[0]) {
-      mesh->active_color_attribute = BLI_strdup(value);
+      mesh.active_color_attribute = BLI_strdup(value);
     }
   }
 }
@@ -1330,14 +1329,14 @@ static void rna_AttributeGroupGreasePencilDrawing_remove(ID *grease_pencil_id,
                                                          PointerRNA *attribute_ptr)
 {
   AttributeOwner owner = AttributeOwner(AttributeOwnerType::GreasePencilDrawing, drawing);
-  const bke::Attribute *attr = static_cast<const bke::Attribute *>(attribute_ptr->data);
-  if (BKE_attribute_required(owner, attr->name())) {
+  const bke::Attribute &attr = *static_cast<const bke::Attribute *>(attribute_ptr->data);
+  if (BKE_attribute_required(owner, attr.name())) {
     BKE_report(reports, RPT_ERROR, "Attribute is required and cannot be removed");
     return;
   }
 
   bke::MutableAttributeAccessor accessor = *owner.get_accessor();
-  accessor.remove(attr->name());
+  accessor.remove(attr.name());
   attribute_ptr->invalidate();
 
   DEG_id_tag_update(grease_pencil_id, ID_RECALC_GEOMETRY);
@@ -1373,7 +1372,7 @@ static void rna_AttributeGroupGreasePencilDrawing_active_set(PointerRNA *ptr,
 static bool rna_AttributeGroupGreasePencilDrawing_active_poll(PointerRNA *ptr,
                                                               const PointerRNA value)
 {
-  AttributeOwner owner = owner_from_attribute_pointer_rna(const_cast<PointerRNA *>(&value));
+  AttributeOwner owner = owner_from_attribute_pointer_rna(*const_cast<PointerRNA *>(&value));
   return owner.is_valid() && owner.type() == AttributeOwnerType::GreasePencilDrawing &&
          owner.get_grease_pencil_drawing() == static_cast<GreasePencilDrawing *>(ptr->data);
 }
@@ -1424,11 +1423,11 @@ static void rna_def_attribute_float(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "FloatAttribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "Float Attribute", "Geometry attribute that stores floating-point values");
+      *srna, "Float Attribute", "Geometry attribute that stores floating-point values");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "FloatAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1443,7 +1442,7 @@ static void rna_def_attribute_float(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "FloatAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MFloatProperty");
   RNA_def_struct_ui_text(
-      srna, "Float Attribute Value", "Floating-point value in geometry attribute");
+      *srna, "Float Attribute Value", "Floating-point value in geometry attribute");
   prop = RNA_def_property(srna, "value", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "f");
   RNA_def_property_update(prop, 0, "rna_Attribute_update_data");
@@ -1457,11 +1456,11 @@ static void rna_def_attribute_float_vector(BlenderRNA *brna)
   /* Float Vector Attribute */
   srna = RNA_def_struct(brna, "FloatVectorAttribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "Float Vector Attribute", "Geometry attribute that stores floating-point 3D vectors");
+      *srna, "Float Vector Attribute", "Geometry attribute that stores floating-point 3D vectors");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "FloatVectorAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1477,7 +1476,7 @@ static void rna_def_attribute_float_vector(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "FloatVectorAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec3f");
   RNA_def_struct_ui_text(
-      srna, "Float Vector Attribute Value", "Vector value in geometry attribute");
+      *srna, "Float Vector Attribute Value", "Vector value in geometry attribute");
 
   prop = RNA_def_property(srna, "vector", PROP_FLOAT, PROP_DIRECTION);
   RNA_def_property_ui_text(prop, "Vector", "3D vector");
@@ -1493,14 +1492,14 @@ static void rna_def_attribute_float_color(BlenderRNA *brna)
 
   /* Float Color Attribute */
   srna = RNA_def_struct(brna, "FloatColorAttribute", "Attribute");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Float Color Attribute",
                          "Geometry attribute that stores RGBA colors as floating-point values "
                          "using 32-bits per channel");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "FloatColorAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1515,7 +1514,8 @@ static void rna_def_attribute_float_color(BlenderRNA *brna)
   /* Float Color Attribute Value */
   srna = RNA_def_struct(brna, "FloatColorAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MPropCol");
-  RNA_def_struct_ui_text(srna, "Float Color Attribute Value", "Color value in geometry attribute");
+  RNA_def_struct_ui_text(
+      *srna, "Float Color Attribute Value", "Color value in geometry attribute");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_ui_text(prop, "Color", "RGBA color in scene linear color space");
@@ -1541,14 +1541,14 @@ static void rna_def_attribute_byte_color(BlenderRNA *brna)
 
   /* Byte Color Attribute */
   srna = RNA_def_struct(brna, "ByteColorAttribute", "Attribute");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Byte Color Attribute",
                          "Geometry attribute that stores RGBA colors as positive integer values "
                          "using 8-bits per channel");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "ByteColorAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1563,11 +1563,11 @@ static void rna_def_attribute_byte_color(BlenderRNA *brna)
   /* Byte Color Attribute Value */
   srna = RNA_def_struct(brna, "ByteColorAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MLoopCol");
-  RNA_def_struct_ui_text(srna, "Byte Color Attribute Value", "Color value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Byte Color Attribute Value", "Color value in geometry attribute");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_array(prop, 4);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_float_funcs(prop,
                                "rna_ByteColorAttributeValue_color_get",
                                "rna_ByteColorAttributeValue_color_set",
@@ -1577,7 +1577,7 @@ static void rna_def_attribute_byte_color(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "color_srgb", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_array(prop, 4);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_float_funcs(prop,
                                "rna_ByteColorAttributeValue_color_srgb_get",
                                "rna_ByteColorAttributeValue_color_srgb_set",
@@ -1593,11 +1593,11 @@ static void rna_def_attribute_int(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "IntAttribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "Integer Attribute", "Geometry attribute that stores integer values");
+      *srna, "Integer Attribute", "Geometry attribute that stores integer values");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "IntAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1611,7 +1611,7 @@ static void rna_def_attribute_int(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "IntAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MIntProperty");
-  RNA_def_struct_ui_text(srna, "Integer Attribute Value", "Integer value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Integer Attribute Value", "Integer value in geometry attribute");
   prop = RNA_def_property(srna, "value", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "i");
   RNA_def_property_update(prop, 0, "rna_Attribute_update_data");
@@ -1623,11 +1623,11 @@ static void rna_def_attribute_string(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "StringAttribute", "Attribute");
-  RNA_def_struct_ui_text(srna, "String Attribute", "Geometry attribute that stores strings");
+  RNA_def_struct_ui_text(*srna, "String Attribute", "Geometry attribute that stores strings");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "StringAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1641,7 +1641,7 @@ static void rna_def_attribute_string(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StringAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MStringProperty");
-  RNA_def_struct_ui_text(srna, "String Attribute Value", "String value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "String Attribute Value", "String value in geometry attribute");
   prop = RNA_def_property(srna, "value", PROP_STRING, PROP_BYTESTRING);
   RNA_def_property_string_sdna(prop, nullptr, "s");
   RNA_def_property_string_funcs(prop,
@@ -1657,11 +1657,11 @@ static void rna_def_attribute_bool(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "BoolAttribute", "Attribute");
-  RNA_def_struct_ui_text(srna, "Bool Attribute", "Geometry attribute that stores booleans");
+  RNA_def_struct_ui_text(*srna, "Bool Attribute", "Geometry attribute that stores booleans");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "BoolAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1675,7 +1675,7 @@ static void rna_def_attribute_bool(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "BoolAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MBoolProperty");
-  RNA_def_struct_ui_text(srna, "Bool Attribute Value", "Bool value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Bool Attribute Value", "Bool value in geometry attribute");
   prop = RNA_def_property(srna, "value", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "b", 0);
   RNA_def_property_update(prop, 0, "rna_Attribute_update_data");
@@ -1688,11 +1688,11 @@ static void rna_def_attribute_int8(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "ByteIntAttribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "8-bit Integer Attribute", "Geometry attribute that stores 8-bit integers");
+      *srna, "8-bit Integer Attribute", "Geometry attribute that stores 8-bit integers");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "ByteIntAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1707,7 +1707,7 @@ static void rna_def_attribute_int8(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ByteIntAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "MInt8Property");
   RNA_def_struct_ui_text(
-      srna, "8-bit Integer Attribute Value", "8-bit value in geometry attribute");
+      *srna, "8-bit Integer Attribute Value", "8-bit value in geometry attribute");
   prop = RNA_def_property(srna, "value", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "i");
   RNA_def_property_update(prop, 0, "rna_Attribute_update_data");
@@ -1719,13 +1719,13 @@ static void rna_def_attribute_short2(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Short2Attribute", "Attribute");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "2D 16-Bit Integer Vector Attribute",
                          "Geometry attribute that stores 2D integer vectors");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Short2AttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1740,7 +1740,7 @@ static void rna_def_attribute_short2(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "Short2AttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec2s");
   RNA_def_struct_ui_text(
-      srna, "2D 16-Bit Integer Vector Attribute Value", "2D value in geometry attribute");
+      *srna, "2D 16-Bit Integer Vector Attribute Value", "2D value in geometry attribute");
 
   prop = RNA_def_property(srna, "value", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(prop, "Vector", "2D vector");
@@ -1756,11 +1756,11 @@ static void rna_def_attribute_int2(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Int2Attribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "2D Integer Vector Attribute", "Geometry attribute that stores 2D integer vectors");
+      *srna, "2D Integer Vector Attribute", "Geometry attribute that stores 2D integer vectors");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Int2AttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1775,7 +1775,7 @@ static void rna_def_attribute_int2(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "Int2AttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec2i");
   RNA_def_struct_ui_text(
-      srna, "2D Integer Vector Attribute Value", "2D value in geometry attribute");
+      *srna, "2D Integer Vector Attribute Value", "2D value in geometry attribute");
 
   prop = RNA_def_property(srna, "value", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(prop, "Vector", "2D vector");
@@ -1790,11 +1790,11 @@ static void rna_def_attribute_quaternion(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "QuaternionAttribute", "Attribute");
-  RNA_def_struct_ui_text(srna, "Quaternion Attribute", "Geometry attribute that stores rotation");
+  RNA_def_struct_ui_text(*srna, "Quaternion Attribute", "Geometry attribute that stores rotation");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "QuaternionAttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1809,7 +1809,7 @@ static void rna_def_attribute_quaternion(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "QuaternionAttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec4f");
   RNA_def_struct_ui_text(
-      srna, "Quaternion Attribute Value", "Rotation value in geometry attribute");
+      *srna, "Quaternion Attribute Value", "Rotation value in geometry attribute");
 
   prop = RNA_def_property(srna, "value", PROP_FLOAT, PROP_NONE);
   RNA_def_property_ui_text(prop, "Value", "Quaternion");
@@ -1825,11 +1825,11 @@ static void rna_def_attribute_float4x4(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Float4x4Attribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "4x4 Matrix Attribute", "Geometry attribute that stores a 4 by 4 float matrix");
+      *srna, "4x4 Matrix Attribute", "Geometry attribute that stores a 4 by 4 float matrix");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Float4x4AttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1843,7 +1843,7 @@ static void rna_def_attribute_float4x4(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Float4x4AttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "mat4x4f");
-  RNA_def_struct_ui_text(srna, "Matrix Attribute Value", "Matrix value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Matrix Attribute Value", "Matrix value in geometry attribute");
 
   prop = RNA_def_property(srna, "value", PROP_FLOAT, PROP_MATRIX);
   RNA_def_property_ui_text(prop, "Value", "Matrix");
@@ -1860,11 +1860,11 @@ static void rna_def_attribute_float2(BlenderRNA *brna)
   /* Float2 Attribute */
   srna = RNA_def_struct(brna, "Float2Attribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "Float2 Attribute", "Geometry attribute that stores floating-point 2D vectors");
+      *srna, "Float2 Attribute", "Geometry attribute that stores floating-point 2D vectors");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Float2AttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1879,7 +1879,7 @@ static void rna_def_attribute_float2(BlenderRNA *brna)
   /* Float2 Attribute Value */
   srna = RNA_def_struct(brna, "Float2AttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec2f");
-  RNA_def_struct_ui_text(srna, "Float2 Attribute Value", "2D Vector value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Float2 Attribute Value", "2D Vector value in geometry attribute");
 
   prop = RNA_def_property(srna, "vector", PROP_FLOAT, PROP_DIRECTION);
   RNA_def_property_ui_text(prop, "Vector", "2D vector");
@@ -1896,11 +1896,11 @@ static void rna_def_attribute_float4(BlenderRNA *brna)
   /* Float4 Attribute */
   srna = RNA_def_struct(brna, "Float4Attribute", "Attribute");
   RNA_def_struct_ui_text(
-      srna, "Float4 Attribute", "Geometry attribute that stores floating-point 4D vectors");
+      *srna, "Float4 Attribute", "Geometry attribute that stores floating-point 4D vectors");
 
   prop = RNA_def_property(srna, "data", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Float4AttributeValue");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_IGNORE);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_IGNORE);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Attribute_data_begin",
                                     "rna_iterator_array_next",
@@ -1915,7 +1915,7 @@ static void rna_def_attribute_float4(BlenderRNA *brna)
   /* Float4 Attribute Value */
   srna = RNA_def_struct(brna, "Float4AttributeValue", nullptr);
   RNA_def_struct_sdna(srna, "vec4f");
-  RNA_def_struct_ui_text(srna, "Float4 Attribute Value", "4D Vector value in geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Float4 Attribute Value", "4D Vector value in geometry attribute");
 
   prop = RNA_def_property(srna, "vector", PROP_FLOAT, PROP_DIRECTION);
   RNA_def_property_ui_text(prop, "Vector", "4D vector");
@@ -1930,7 +1930,7 @@ static void rna_def_attribute(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "Attribute", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute", "Geometry attribute");
+  RNA_def_struct_ui_text(*srna, "Attribute", "Geometry attribute");
   RNA_def_struct_path_func(srna, "rna_Attribute_path");
   RNA_def_struct_refine_func(srna, "rna_Attribute_refine");
 
@@ -1942,20 +1942,20 @@ static void rna_def_attribute(BlenderRNA *brna)
   RNA_def_struct_name_property(srna, prop);
 
   prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_attribute_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_attribute_type_items);
   RNA_def_property_enum_funcs(prop, "rna_Attribute_type_get", nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Data Type", "Type of data stored in attribute");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   prop = RNA_def_property(srna, "storage_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_attr_storage_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_attr_storage_type_items);
   RNA_def_property_enum_funcs(prop, "rna_Attribute_storage_type_get", nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Storage Type", "Method used to store the data");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   prop = RNA_def_property(srna, "domain", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_attribute_domain_items);
+  RNA_def_property_enum_items(*prop, rna_enum_attribute_domain_items);
   RNA_def_property_enum_funcs(
       prop, "rna_Attribute_domain_get", nullptr, "rna_Attribute_domain_itemf");
   RNA_def_property_ui_text(prop, "Domain", "Domain of the Attribute");
@@ -1989,7 +1989,7 @@ static void rna_def_attribute(BlenderRNA *brna)
   rna_def_attribute_int8(brna);
 }
 
-static void rna_def_attribute_group_id_common(StructRNA *srna)
+static void rna_def_attribute_group_id_common(StructRNA &srna)
 {
   PropertyRNA *prop;
   FunctionRNA *func;
@@ -1997,14 +1997,14 @@ static void rna_def_attribute_group_id_common(StructRNA *srna)
 
   /* API */
   func = RNA_def_function(srna, "new", "rna_AttributeGroupID_new");
-  RNA_def_function_ui_description(func, "Add attribute to geometry");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add attribute to geometry");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_string(func, "name", "Attribute", 0, "Name", "Name of geometry attribute");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_enum(
       func, "type", rna_enum_attribute_type_items, CD_PROP_FLOAT, "Type", "Attribute type");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_enum(func,
                       "domain",
@@ -2012,21 +2012,21 @@ static void rna_def_attribute_group_id_common(StructRNA *srna)
                       int(AttrDomain::Point),
                       "Domain",
                       "Type of element that attribute is stored on");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_pointer(func, "attribute", "Attribute", "", "New geometry attribute");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(srna, "remove", "rna_AttributeGroupID_remove");
-  RNA_def_function_ui_description(func, "Remove attribute from geometry");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove attribute from geometry");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "attribute", "Attribute", "", "Geometry Attribute");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   /* Active */
-  prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
+  prop = RNA_def_property(&srna, "active", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Attribute");
   RNA_def_property_ui_text(prop, "Active Attribute", "Active attribute");
   RNA_def_property_pointer_funcs(prop,
@@ -2037,10 +2037,10 @@ static void rna_def_attribute_group_id_common(StructRNA *srna)
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_NEVER_UNLINK);
   RNA_def_property_update(prop, 0, "rna_AttributeGroup_update_active");
 
-  prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_NONE);
+  prop = RNA_def_property(&srna, "active_index", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(
       prop, "Active Attribute Index", "Active attribute index or -1 when none are active");
-  RNA_def_property_range(prop, -1, INT_MAX);
+  RNA_def_property_range(*prop, -1, INT_MAX);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_int_funcs(prop,
                              "rna_AttributeGroupID_active_index_get",
@@ -2050,16 +2050,16 @@ static void rna_def_attribute_group_id_common(StructRNA *srna)
 
   /* Domain Size */
   func = RNA_def_function(srna, "domain_size", "rna_AttributeGroupID_domain_size");
-  RNA_def_function_ui_description(func, "Get the size of a given domain");
+  RNA_def_function_ui_description(*func, "Get the size of a given domain");
   parm = RNA_def_enum(func,
                       "domain",
                       rna_enum_attribute_domain_items,
                       int(AttrDomain::Point),
                       "Domain",
                       "Type of element that attribute is stored on");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "size", 0, 0, INT_MAX, "Size", "Size of the domain", 0, INT_MAX);
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 static void rna_def_attribute_group_mesh(BlenderRNA *brna)
@@ -2068,12 +2068,12 @@ static void rna_def_attribute_group_mesh(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "AttributeGroupMesh", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute Group", "Group of geometry attributes");
+  RNA_def_struct_ui_text(*srna, "Attribute Group", "Group of geometry attributes");
   /* Define `AttributeGroupMesh` to be of type `ID` so we can reuse the generic ID `AttributeGroup`
    * functions. */
   RNA_def_struct_sdna(srna, "ID");
 
-  rna_def_attribute_group_id_common(srna);
+  rna_def_attribute_group_id_common(*srna);
 
   prop = RNA_def_property(srna, "active_color", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Attribute");
@@ -2107,7 +2107,7 @@ static void rna_def_attribute_group_mesh(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_AttributeGroup_update_active_color");
 
   prop = RNA_def_property(srna, "default_color_name", PROP_STRING, PROP_NONE);
-  RNA_def_property_string_maxlength(prop, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX);
+  RNA_def_property_string_maxlength(*prop, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX);
   RNA_def_property_string_funcs(prop,
                                 "rna_AttributeGroupMesh_default_color_name_get",
                                 "rna_AttributeGroupMesh_default_color_name_length",
@@ -2118,7 +2118,7 @@ static void rna_def_attribute_group_mesh(BlenderRNA *brna)
       "The name of the default color attribute used as a fallback for rendering");
 
   prop = RNA_def_property(srna, "active_color_name", PROP_STRING, PROP_NONE);
-  RNA_def_property_string_maxlength(prop, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX);
+  RNA_def_property_string_maxlength(*prop, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX);
   RNA_def_property_string_funcs(prop,
                                 "rna_AttributeGroupMesh_active_color_name_get",
                                 "rna_AttributeGroupMesh_active_color_name_length",
@@ -2133,10 +2133,10 @@ static void rna_def_attribute_group_pointcloud(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "AttributeGroupPointCloud", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute Group", "Group of geometry attributes");
+  RNA_def_struct_ui_text(*srna, "Attribute Group", "Group of geometry attributes");
   RNA_def_struct_sdna(srna, "ID");
 
-  rna_def_attribute_group_id_common(srna);
+  rna_def_attribute_group_id_common(*srna);
 }
 
 static void rna_def_attribute_group_curves(BlenderRNA *brna)
@@ -2144,10 +2144,10 @@ static void rna_def_attribute_group_curves(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "AttributeGroupCurves", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute Group", "Group of geometry attributes");
+  RNA_def_struct_ui_text(*srna, "Attribute Group", "Group of geometry attributes");
   RNA_def_struct_sdna(srna, "ID");
 
-  rna_def_attribute_group_id_common(srna);
+  rna_def_attribute_group_id_common(*srna);
 }
 
 static void rna_def_attribute_group_grease_pencil(BlenderRNA *brna)
@@ -2155,10 +2155,10 @@ static void rna_def_attribute_group_grease_pencil(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "AttributeGroupGreasePencil", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute Group", "Group of geometry attributes");
+  RNA_def_struct_ui_text(*srna, "Attribute Group", "Group of geometry attributes");
   RNA_def_struct_sdna(srna, "ID");
 
-  rna_def_attribute_group_id_common(srna);
+  rna_def_attribute_group_id_common(*srna);
 }
 
 static void rna_def_attribute_group_grease_pencil_drawing(BlenderRNA *brna)
@@ -2169,19 +2169,19 @@ static void rna_def_attribute_group_grease_pencil_drawing(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "AttributeGroupGreasePencilDrawing", nullptr);
-  RNA_def_struct_ui_text(srna, "Attribute Group", "Group of geometry attributes");
+  RNA_def_struct_ui_text(*srna, "Attribute Group", "Group of geometry attributes");
   RNA_def_struct_sdna(srna, "GreasePencilDrawing");
 
   /* API */
-  func = RNA_def_function(srna, "new", "rna_AttributeGroupGreasePencilDrawing_new");
-  RNA_def_function_ui_description(func, "Add attribute to geometry");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "new", "rna_AttributeGroupGreasePencilDrawing_new");
+  RNA_def_function_ui_description(*func, "Add attribute to geometry");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_string(func, "name", "Attribute", 0, "Name", "Name of geometry attribute");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_enum(
       func, "type", rna_enum_attribute_type_items, CD_PROP_FLOAT, "Type", "Attribute type");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_enum(func,
                       "domain",
@@ -2189,18 +2189,18 @@ static void rna_def_attribute_group_grease_pencil_drawing(BlenderRNA *brna)
                       int(AttrDomain::Point),
                       "Domain",
                       "Type of element that attribute is stored on");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   parm = RNA_def_pointer(func, "attribute", "Attribute", "", "New geometry attribute");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_AttributeGroupGreasePencilDrawing_remove");
-  RNA_def_function_ui_description(func, "Remove attribute from geometry");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_AttributeGroupGreasePencilDrawing_remove");
+  RNA_def_function_ui_description(*func, "Remove attribute from geometry");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "attribute", "Attribute", "", "Geometry Attribute");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   /* Active */
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
@@ -2217,7 +2217,7 @@ static void rna_def_attribute_group_grease_pencil_drawing(BlenderRNA *brna)
   prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_NONE);
   RNA_def_property_ui_text(
       prop, "Active Attribute Index", "Active attribute index or -1 when none are active");
-  RNA_def_property_range(prop, -1, INT_MAX);
+  RNA_def_property_range(*prop, -1, INT_MAX);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_int_funcs(prop,
                              "rna_AttributeGroupGreasePencilDrawing_active_index_get",
@@ -2227,17 +2227,17 @@ static void rna_def_attribute_group_grease_pencil_drawing(BlenderRNA *brna)
 
   /* Domain Size */
   func = RNA_def_function(
-      srna, "domain_size", "rna_AttributeGroupGreasePencilDrawing_domain_size");
-  RNA_def_function_ui_description(func, "Get the size of a given domain");
+      *srna, "domain_size", "rna_AttributeGroupGreasePencilDrawing_domain_size");
+  RNA_def_function_ui_description(*func, "Get the size of a given domain");
   parm = RNA_def_enum(func,
                       "domain",
                       rna_enum_attribute_domain_items,
                       int(AttrDomain::Point),
                       "Domain",
                       "Type of element that attribute is stored on");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_int(func, "size", 0, 0, INT_MAX, "Size", "Size of the domain", 0, INT_MAX);
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 void rna_def_attributes_common(StructRNA *srna, const AttributeOwnerType type)

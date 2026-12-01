@@ -30,7 +30,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 #ifdef WITH_BULLET
 
-static Mesh *hull_from_bullet(const Mesh *mesh, Span<float3> coords)
+static Mesh &hull_from_bullet(const Mesh *mesh, Span<float3> coords)
 {
   plConvexHull hull = plConvexHullCompute((float (*)[3])coords.data(), coords.size());
 
@@ -43,10 +43,10 @@ static Mesh *hull_from_bullet(const Mesh *mesh, Span<float3> coords)
   /* Create Mesh *result with proper capacity. */
   Mesh *result;
   if (mesh) {
-    result = BKE_mesh_new_nomain_from_template(mesh, verts_num, edges_num, faces_num, loops_num);
+    result = &BKE_mesh_new_nomain_from_template(*mesh, verts_num, edges_num, faces_num, loops_num);
   }
   else {
-    result = BKE_mesh_new_nomain(verts_num, edges_num, faces_num, loops_num);
+    result = &BKE_mesh_new_nomain(verts_num, edges_num, faces_num, loops_num);
     BKE_id_material_eval_ensure_default_slot(&result->id);
   }
   bke::mesh_smooth_set(*result, false);
@@ -126,7 +126,7 @@ static Mesh *hull_from_bullet(const Mesh *mesh, Span<float3> coords)
   }
 
   plConvexHullDelete(hull);
-  return result;
+  return *result;
 }
 
 static Mesh *compute_hull(const GeometrySet &geometry_set)
@@ -174,7 +174,7 @@ static Mesh *compute_hull(const GeometrySet &geometry_set)
   /* If there is only one positions virtual array and it is already contiguous, avoid copying
    * all of the positions and instead pass the span directly to the convex hull function. */
   if (span_count == 1 && count == 1) {
-    return hull_from_bullet(geometry_set.get_mesh(), positions_span);
+    return &hull_from_bullet(geometry_set.get_mesh(), positions_span);
   }
 
   Array<float3> positions(total_num);
@@ -201,7 +201,7 @@ static Mesh *compute_hull(const GeometrySet &geometry_set)
     offset += array.size();
   }
 
-  return hull_from_bullet(geometry_set.get_mesh(), positions);
+  return &hull_from_bullet(geometry_set.get_mesh(), positions);
 }
 
 static void convex_hull_grease_pencil(GeometrySet &geometry_set)
@@ -221,7 +221,7 @@ static void convex_hull_grease_pencil(GeometrySet &geometry_set)
     if (positions_span.is_empty()) {
       continue;
     }
-    mesh_by_layer[layer_index] = hull_from_bullet(nullptr, positions_span);
+    mesh_by_layer[layer_index] = &hull_from_bullet(nullptr, positions_span);
   }
 
   if (mesh_by_layer.is_empty()) {
@@ -285,7 +285,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeConvexHull"_ustr, GEO_NODE_CONVEX_HULL);
+  geo_node_type_base(ntype, "GeometryNodeConvexHull"_ustr, GEO_NODE_CONVEX_HULL);
   ntype.ui_name = "Convex Hull";
   ntype.ui_description =
       "Create a mesh that encloses all points in the input geometry with the smallest number of "

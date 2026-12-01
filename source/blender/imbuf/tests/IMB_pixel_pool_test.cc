@@ -188,26 +188,26 @@ TEST_F(PixelPoolTest, TrimPreservesCapAndLiveOwners)
 TEST_F(PixelPoolTest, ImBufCopyOnWrite)
 {
   /* Duplicating an ImBuf initially shares its pixel storage. */
-  ImBuf *first = IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
-  first->byte_data_for_write()[0] = 42;
-  ImBuf *copy = IMB_dupImBuf(first);
-  EXPECT_EQ(first->byte_data(), copy->byte_data());
+  ImBuf &first = *IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
+  first.byte_data_for_write()[0] = 42;
+  ImBuf &copy = *IMB_dupImBuf(&first);
+  EXPECT_EQ(first.byte_data(), copy.byte_data());
 
   /* Writing to the copy separates its pixels and preserves the original image. */
-  copy->byte_data_for_write()[0] = 99;
-  EXPECT_NE(first->byte_data(), copy->byte_data());
-  EXPECT_EQ(first->byte_data()[0], 42);
-  EXPECT_EQ(copy->byte_data()[0], 99);
+  copy.byte_data_for_write()[0] = 99;
+  EXPECT_NE(first.byte_data(), copy.byte_data());
+  EXPECT_EQ(first.byte_data()[0], 42);
+  EXPECT_EQ(copy.byte_data()[0], 99);
 
   /* Both allocations return to the pool when their images are freed. */
-  IMB_freeImBuf(first);
-  IMB_freeImBuf(copy);
+  IMB_freeImBuf(&first);
+  IMB_freeImBuf(&copy);
   EXPECT_EQ(IMB_pixel_pool_unused_bytes_get(), 2 * buffer_size);
 
   /* A new ImBuf clears the reused storage as usual. */
-  ImBuf *initialized = IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
-  EXPECT_EQ(initialized->byte_data()[0], 0);
-  IMB_freeImBuf(initialized);
+  ImBuf &initialized = *IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData | ImBufFlags::PoolPixels);
+  EXPECT_EQ(initialized.byte_data()[0], 0);
+  IMB_freeImBuf(&initialized);
 }
 
 TEST_F(PixelPoolTest, CrossThreadRelease)
@@ -249,31 +249,31 @@ TEST_F(PixelPoolTest, ConcurrentCheckoutAndReturn)
 TEST_F(PixelPoolTest, FloatStorageAndRotation)
 {
   /* Allocate initialized float pixels and mark one pixel for tracking through rotation. */
-  ImBuf *image = IMB_allocImBuf(1024, 512, ImBufFlags::FloatData | ImBufFlags::PoolPixels);
-  float *pixels = image->float_data_for_write();
+  ImBuf &image = *IMB_allocImBuf(1024, 512, ImBufFlags::FloatData | ImBufFlags::PoolPixels);
+  float *pixels = image.float_data_for_write();
   pixels[0] = 2.0f;
   EXPECT_EQ(pixels[1], 0.0f);
 
   /* Rotation preserves pixel values and returns the old storage to the pool. */
   EXPECT_TRUE(IMB_rotate_orthogonal(image, 90));
-  EXPECT_EQ(image->x, 512);
-  EXPECT_EQ(image->y, 1024);
-  EXPECT_EQ(image->float_data()[size_t(1023) * 512 * 4], 2.0f);
+  EXPECT_EQ(image.x, 512);
+  EXPECT_EQ(image.y, 1024);
+  EXPECT_EQ(image.float_data()[size_t(1023) * 512 * 4], 2.0f);
   EXPECT_EQ(IMB_pixel_pool_unused_bytes_get(), buffer_size);
 
   /* Freeing the image also caches the rotated storage. */
-  IMB_freeImBuf(image);
+  IMB_freeImBuf(&image);
   EXPECT_EQ(IMB_pixel_pool_unused_bytes_get(), 2 * buffer_size);
 }
 
 TEST_F(PixelPoolTest, ImageLoadingOptIn)
 {
   /* Encode an image with a known pixel value for both loading paths. */
-  ImBuf *source = IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData);
-  source->byte_data_for_write()[0] = 42;
-  source->byte_data_for_write()[3] = 255;
-  const Vector<uint8_t> encoded = IMB_save_image_to_buffer(source, ImBufFlags::Zero);
-  IMB_freeImBuf(source);
+  ImBuf &source = *IMB_allocImBuf(2048, 1024, ImBufFlags::ByteData);
+  source.byte_data_for_write()[0] = 42;
+  source.byte_data_for_write()[3] = 255;
+  const Vector<uint8_t> encoded = IMB_save_image_to_buffer(&source, ImBufFlags::Zero);
+  IMB_freeImBuf(&source);
   ASSERT_FALSE(encoded.is_empty());
 
   /* Ordinary image loading does not return pixel storage to the pool. */

@@ -25,9 +25,9 @@ void USDPointsWriter::do_write(HierarchyContext &context)
   const pxr::SdfPath &usd_path = usd_export_context_.usd_path;
   const pxr::UsdTimeCode time = get_export_time_code();
 
-  const PointCloud *points = id_cast<const PointCloud *>(context.object->data);
-  Span<pxr::GfVec3f> positions = points->positions().cast<pxr::GfVec3f>();
-  VArray<float> radii = points->radius();
+  const PointCloud &points = *id_cast<const PointCloud *>(context.object->data);
+  Span<pxr::GfVec3f> positions = points.positions().cast<pxr::GfVec3f>();
+  VArray<float> radii = points.radius();
 
   const pxr::UsdGeomPoints usd_points = pxr::UsdGeomPoints::Define(stage, usd_path);
 
@@ -58,7 +58,7 @@ void USDPointsWriter::do_write(HierarchyContext &context)
   this->write_velocities(points, usd_points, time);
   this->write_custom_data(points, usd_points, time);
 
-  this->author_extent(usd_points, points->bounds_min_max(), time);
+  this->author_extent(usd_points, points.bounds_min_max(), time);
 }
 
 static std::optional<pxr::TfToken> convert_blender_domain_to_usd(
@@ -104,11 +104,11 @@ void USDPointsWriter::write_generic_data(const bke::AttributeIter &attr,
   copy_blender_attribute_to_primvar(attribute, attr.data_type, time, pv_attr, usd_value_writer_);
 }
 
-void USDPointsWriter::write_custom_data(const PointCloud *points,
+void USDPointsWriter::write_custom_data(const PointCloud &points,
                                         const pxr::UsdGeomPoints &usd_points,
                                         const pxr::UsdTimeCode time)
 {
-  const bke::AttributeAccessor attributes = points->attributes();
+  const bke::AttributeAccessor attributes = points.attributes();
 
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     /* Skip "internal" Blender properties and attributes dealt with elsewhere. */
@@ -122,11 +122,11 @@ void USDPointsWriter::write_custom_data(const PointCloud *points,
   });
 }
 
-void USDPointsWriter::write_ids(const PointCloud *points,
+void USDPointsWriter::write_ids(const PointCloud &points,
                                 const pxr::UsdGeomPoints &usd_points,
                                 const pxr::UsdTimeCode time)
 {
-  const VArraySpan ids = *points->attributes().lookup<int>("id", bke::AttrDomain::Point);
+  const VArraySpan ids = *points.attributes().lookup<int>("id", bke::AttrDomain::Point);
   if (ids.is_empty()) {
     return;
   }
@@ -136,12 +136,12 @@ void USDPointsWriter::write_ids(const PointCloud *points,
   set_attribute(attr_ids, usd_ids, time, usd_value_writer_);
 }
 
-void USDPointsWriter::write_velocities(const PointCloud *points,
+void USDPointsWriter::write_velocities(const PointCloud &points,
                                        const pxr::UsdGeomPoints &usd_points,
                                        const pxr::UsdTimeCode time)
 {
-  const VArraySpan velocity = *points->attributes().lookup<float3>("velocity",
-                                                                   bke::AttrDomain::Point);
+  const VArraySpan velocity = *points.attributes().lookup<float3>("velocity",
+                                                                  bke::AttrDomain::Point);
   if (velocity.is_empty()) {
     return;
   }

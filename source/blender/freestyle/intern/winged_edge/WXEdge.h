@@ -44,9 +44,9 @@ class WXVertex : public WVertex {
     _curvatures = new CurvatureInfo(*iBrother._curvatures);
   }
 
-  virtual WVertex *duplicate()
+  virtual WVertex &duplicate()
   {
-    WXVertex *clone = new WXVertex(*this);
+    WXVertex &clone = *new WXVertex(*this);
     return clone;
   }
 
@@ -127,9 +127,9 @@ class WXEdge : public WEdge {
     _order = iBrother._order;
   }
 
-  virtual WEdge *duplicate()
+  virtual WEdge &duplicate()
   {
-    WXEdge *clone = new WXEdge(*this);
+    WXEdge &clone = *new WXEdge(*this);
     return clone;
   }
 
@@ -142,12 +142,12 @@ class WXEdge : public WEdge {
   }
 
   /** accessors */
-  inline WXNature nature()
+  inline WXNature nature() const
   {
     return _nature;
   }
 
-  inline bool front()
+  inline bool front() const
   {
     return _front;
   }
@@ -314,9 +314,9 @@ class WXFaceLayer {
   uint _ClosestPointIndex;
   bool _viewDependant;
 
-  WXFaceLayer(WXFace *iFace, WXNature iNature, bool viewDependant)
+  WXFaceLayer(WXFace &iFace, WXNature iNature, bool viewDependant)
   {
-    _pWXFace = iFace;
+    _pWXFace = &iFace;
     _pSmoothEdge = nullptr;
     _nPosDotP = 0;
     _nNullDotP = 0;
@@ -426,7 +426,7 @@ class WXFaceLayer {
   /** retrieves the edges of the triangle for which the signs are different (a null value is not
    * considered) for the dotp values at each edge extremity
    */
-  void RetrieveCuspEdgesIndices(vector<int> &oCuspEdges);
+  void RetrieveCuspEdgesIndices(vector<int> &oCuspEdges) const;
 
   WXSmoothEdge *BuildSmoothEdge();
 
@@ -501,9 +501,9 @@ class WXFace : public WFace {
     }
   }
 
-  virtual WFace *duplicate()
+  virtual WFace &duplicate()
   {
-    WXFace *clone = new WXFace(*this);
+    WXFace &clone = *new WXFace(*this);
     return clone;
   }
 
@@ -522,9 +522,9 @@ class WXFace : public WFace {
   }
 
   /** designed to build a specialized WEdge for use in MakeEdge */
-  virtual WEdge *instanciateEdge() const
+  virtual WEdge &instanciateEdge() const
   {
-    return new WXEdge;
+    return *new WXEdge;
   }
 
   /** accessors */
@@ -533,17 +533,17 @@ class WXFace : public WFace {
     return _center;
   }
 
-  inline float Z()
+  inline float Z() const
   {
     return _Z;
   }
 
-  inline bool front()
+  inline bool front() const
   {
     return _front;
   }
 
-  inline float dotp()
+  inline float dotp() const
   {
     return _dotp;
   }
@@ -711,9 +711,9 @@ class WXShape : public WShape {
     _computeViewIndependent = iBrother._computeViewIndependent;
   }
 
-  virtual WShape *duplicate()
+  virtual WShape &duplicate()
   {
-    WXShape *clone = new WXShape(*this);
+    WXShape &clone = *new WXShape(*this);
     return clone;
   }
 
@@ -730,9 +730,9 @@ class WXShape : public WShape {
   }
 
   /** designed to build a specialized WFace for use in MakeFace */
-  virtual WFace *instanciateFace() const
+  virtual WFace &instanciateFace() const
   {
-    return new WXFace;
+    return *new WXFace;
   }
 
   /**
@@ -766,8 +766,8 @@ class WXShape : public WShape {
    *   corresponding to the normal of the vertex iVertexList[i] for that face.
    */
   virtual WFace *MakeFace(vector<WVertex *> &iVertexList,
-                          vector<Vec3f> &iNormalsList,
-                          vector<Vec2f> &iTexCoordsList,
+                          const vector<Vec3f> &iNormalsList,
+                          const vector<Vec2f> &iTexCoordsList,
                           vector<bool> &iFaceEdgeMarksList,
                           uint iMaterialIndex);
 

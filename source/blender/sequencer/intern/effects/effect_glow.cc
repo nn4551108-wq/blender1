@@ -123,21 +123,21 @@ static void blur_isolate_highlights(const float4 *in,
   });
 }
 
-static void init_glow_effect(Strip *strip)
+static void init_glow_effect(Strip &strip)
 {
-  strip->effectdata = MEM_new<GlowVars>("glowvars");
+  strip.effectdata = MEM_new<GlowVars>("glowvars");
 }
 
-static void free_glow_effect(Strip *strip, const bool /*do_id_user*/)
+static void free_glow_effect(Strip &strip, const bool /*do_id_user*/)
 {
-  if (strip->effectdata) {
-    GlowVars *data = static_cast<GlowVars *>(strip->effectdata);
+  if (strip.effectdata) {
+    const GlowVars *data = static_cast<GlowVars *>(strip.effectdata);
     MEM_delete(data);
-    strip->effectdata = nullptr;
+    strip.effectdata = nullptr;
   }
 }
 
-static void do_glow_effect_byte(Strip *strip,
+static void do_glow_effect_byte(Strip &strip,
                                 int render_size,
                                 float fac,
                                 int x,
@@ -146,7 +146,7 @@ static void do_glow_effect_byte(Strip *strip,
                                 const uchar * /*rect2*/,
                                 uchar *out)
 {
-  GlowVars *glow = static_cast<GlowVars *>(strip->effectdata);
+  const GlowVars &glow = *static_cast<GlowVars *>(strip.effectdata);
 
   Array<float4> inbuf(x * y);
   Array<float4> outbuf(x * y);
@@ -154,13 +154,13 @@ static void do_glow_effect_byte(Strip *strip,
   IMB_colormanagement_transform_byte_to_float(*inbuf.data(), rect1, x, y, 4, "sRGB", "sRGB");
 
   blur_isolate_highlights(
-      inbuf.data(), outbuf.data(), x, y, glow->fMini * 3.0f, glow->fBoost * fac, glow->fClamp);
-  glow_blur_bitmap(glow->bNoComp ? nullptr : inbuf.data(),
+      inbuf.data(), outbuf.data(), x, y, glow.fMini * 3.0f, glow.fBoost * fac, glow.fClamp);
+  glow_blur_bitmap(glow.bNoComp ? nullptr : inbuf.data(),
                    outbuf.data(),
                    x,
                    y,
-                   glow->dDist * (render_size / 100.0f),
-                   glow->dQuality);
+                   glow.dDist * (render_size / 100.0f),
+                   glow.dQuality);
 
   threading::parallel_for(IndexRange(y), 64, [&](const IndexRange y_range) {
     size_t offset = y_range.first() * x;
@@ -169,7 +169,7 @@ static void do_glow_effect_byte(Strip *strip,
   });
 }
 
-static void do_glow_effect_float(Strip *strip,
+static void do_glow_effect_float(Strip &strip,
                                  int render_size,
                                  float fac,
                                  int x,
@@ -180,20 +180,19 @@ static void do_glow_effect_float(Strip *strip,
 {
   float4 *outbuf = reinterpret_cast<float4 *>(out);
   const float4 *inbuf = reinterpret_cast<const float4 *>(rect1);
-  GlowVars *glow = static_cast<GlowVars *>(strip->effectdata);
+  const GlowVars &glow = *static_cast<GlowVars *>(strip.effectdata);
 
-  blur_isolate_highlights(
-      inbuf, outbuf, x, y, glow->fMini * 3.0f, glow->fBoost * fac, glow->fClamp);
-  glow_blur_bitmap(glow->bNoComp ? nullptr : inbuf,
+  blur_isolate_highlights(inbuf, outbuf, x, y, glow.fMini * 3.0f, glow.fBoost * fac, glow.fClamp);
+  glow_blur_bitmap(glow.bNoComp ? nullptr : inbuf,
                    outbuf,
                    x,
                    y,
-                   glow->dDist * (render_size / 100.0f),
-                   glow->dQuality);
+                   glow.dDist * (render_size / 100.0f),
+                   glow.dQuality);
 }
 
-static SeqResult do_glow_effect(const RenderData *context,
-                                SeqRenderState * /*state*/,
+static SeqResult do_glow_effect(const RenderData &context,
+                                SeqRenderState & /*state*/,
                                 Strip *strip,
                                 float /*timeline_frame*/,
                                 float fac,
@@ -203,24 +202,24 @@ static SeqResult do_glow_effect(const RenderData *context,
   PRF_scope_with_name("SeqFxGlow", ProfileCategory::Draw);
   SeqResult out = prepare_effect_imbufs(context, ibuf1, {});
 
-  int render_size = 100 * context->rectx / context->scene->r.xsch;
+  int render_size = 100 * context.rectx / context.scene->r.xsch;
 
   if (out.image->float_data()) {
-    do_glow_effect_float(strip,
+    do_glow_effect_float(*strip,
                          render_size,
                          fac,
-                         context->rectx,
-                         context->recty,
+                         context.rectx,
+                         context.recty,
                          ibuf1.image->float_data(),
                          nullptr,
                          out.image->float_data_for_write());
   }
   else {
-    do_glow_effect_byte(strip,
+    do_glow_effect_byte(*strip,
                         render_size,
                         fac,
-                        context->rectx,
-                        context->recty,
+                        context.rectx,
+                        context.recty,
                         ibuf1.image->byte_data(),
                         nullptr,
                         out.image->byte_data_for_write());

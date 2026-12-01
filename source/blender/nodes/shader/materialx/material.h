@@ -28,7 +28,7 @@ struct ExportParams {
 };
 
 MaterialX::DocumentPtr export_to_materialx(const Depsgraph *depsgraph,
-                                           const Material *material,
+                                           const Material &material,
                                            const ExportParams &export_params);
 
 }  // namespace nodes::materialx

@@ -23,18 +23,18 @@ namespace blender {
 
 /**** GROUP ****/
 
-static void group_gpu_copy_inputs(bNode *gnode, GPUNodeStack *in, bNodeStack *gstack)
+static void group_gpu_copy_inputs(bNode &gnode, GPUNodeStack *in, bNodeStack *gstack)
 {
-  bNodeTree *ngroup = id_cast<bNodeTree *>(gnode->id);
+  bNodeTree &ngroup = *id_cast<bNodeTree *>(gnode.id);
 
-  for (bNode *node : ngroup->all_nodes()) {
+  for (bNode *node : ngroup.all_nodes()) {
     if (node->is_group_input()) {
 
       for (const auto [a, sock] : node->outputs.enumerate()) {
         bNodeStack *ns = node_get_socket_stack(gstack, &sock);
         if (ns) {
           /* convert the external gpu stack back to internal node stack data */
-          node_data_from_gpu_stack(ns, &in[a]);
+          node_data_from_gpu_stack(*ns, in[a]);
         }
       }
     }
@@ -43,9 +43,9 @@ static void group_gpu_copy_inputs(bNode *gnode, GPUNodeStack *in, bNodeStack *gs
 
 /* Copy internal results to the external outputs.
  */
-static void group_gpu_move_outputs(bNode *gnode, GPUNodeStack *out, bNodeStack *gstack)
+static void group_gpu_move_outputs(bNode &gnode, GPUNodeStack *out, bNodeStack *gstack)
 {
-  bNodeTree &ngroup = *reinterpret_cast<bNodeTree *>(gnode->id);
+  bNodeTree &ngroup = *reinterpret_cast<bNodeTree *>(gnode.id);
 
   ngroup.ensure_topology_cache();
   bNode *group_output_node = ngroup.group_output_node();
@@ -57,22 +57,22 @@ static void group_gpu_move_outputs(bNode *gnode, GPUNodeStack *out, bNodeStack *
     bNodeStack *ns = node_get_socket_stack(gstack, &sock);
     if (ns) {
       /* convert the node stack data result back to gpu stack */
-      node_gpu_stack_from_data(&out[a], &sock, ns);
+      node_gpu_stack_from_data(out[a], sock, ns);
     }
   }
 }
 
 static int gpu_group_execute(
-    GPUMaterial *mat, bNode *node, bNodeExecData *execdata, GPUNodeStack *in, GPUNodeStack *out)
+    GPUMaterial &mat, bNode &node, bNodeExecData *execdata, GPUNodeStack *in, GPUNodeStack *out)
 {
   bNodeTreeExec *exec = static_cast<bNodeTreeExec *>(execdata->data);
 
-  if (!node->id) {
+  if (!node.id) {
     return 0;
   }
 
   group_gpu_copy_inputs(node, in, exec->stack);
-  ntreeExecGPUNodes(exec, mat, nullptr);
+  ntreeExecGPUNodes(*exec, mat, nullptr);
   group_gpu_move_outputs(node, out, exec->stack);
 
   return 1;
@@ -95,7 +95,7 @@ void register_node_type_sh_group()
   ntype.ui_description_fn = node_group_ui_description;
   ntype.rna_ext.srna = RNA_struct_find("ShaderNodeGroup");
   BLI_assert(ntype.rna_ext.srna != nullptr);
-  RNA_struct_blender_type_set(ntype.rna_ext.srna, &ntype);
+  RNA_struct_blender_type_set(*ntype.rna_ext.srna, &ntype);
 
   ntype.minwidth = bke::NodeWidth::GroupMin;
   ntype.labelfunc = node_group_label;
@@ -105,17 +105,17 @@ void register_node_type_sh_group()
   bke::node_register_type(ntype);
 }
 
-void register_node_type_sh_custom_group(bke::bNodeType *ntype)
+void register_node_type_sh_custom_group(bke::bNodeType &ntype)
 {
   /* These methods can be overridden but need a default implementation otherwise. */
-  if (ntype->poll == nullptr) {
-    ntype->poll = sh_node_poll_default;
+  if (ntype.poll == nullptr) {
+    ntype.poll = sh_node_poll_default;
   }
-  if (ntype->insert_link == nullptr) {
-    ntype->insert_link = node_insert_link_default;
+  if (ntype.insert_link == nullptr) {
+    ntype.insert_link = node_insert_link_default;
   }
-  ntype->declare = nodes::node_group_declare;
-  ntype->gpu_fn = gpu_group_execute;
+  ntype.declare = nodes::node_group_declare;
+  ntype.gpu_fn = gpu_group_execute;
 }
 
 }  // namespace blender

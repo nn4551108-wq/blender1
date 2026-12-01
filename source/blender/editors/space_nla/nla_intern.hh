@@ -35,15 +35,15 @@ bool nla_panel_context(const bContext *C,
                        PointerRNA *nlt_ptr,
                        PointerRNA *strip_ptr);
 
-void nla_buttons_register(ARegionType *art);
+void nla_buttons_register(ARegionType &art);
 
 /* **************************************** */
 /* `nla_draw.cc` */
 
-void draw_nla_main_data(bAnimContext *ac, SpaceNla *snla, ARegion *region);
-void draw_nla_track_list(const bContext *C,
+void draw_nla_main_data(bAnimContext *ac, const SpaceNla *snla, ARegion &region);
+void draw_nla_track_list(const bContext &C,
                          bAnimContext *ac,
-                         ARegion *region,
+                         ARegion &region,
                          const ListBaseT<bAnimListElem> &anim_data);
 
 /* **************************************** */
@@ -80,7 +80,7 @@ enum eNlaEdit_Snap_Mode {
 /**
  * NLA Editor internal API function for exiting tweak-mode.
  */
-bool nlaedit_disable_tweakmode(bAnimContext *ac, bool do_solo);
+bool nlaedit_disable_tweakmode(bAnimContext &ac, bool do_solo);
 
 void NLA_OT_tweakmode_enter(wmOperatorType *ot);
 void NLA_OT_tweakmode_exit(wmOperatorType *ot);
@@ -129,11 +129,11 @@ void NLA_OT_fmodifier_paste(wmOperatorType *ot);
 /**
  * Helper - add NLA Tracks alongside existing ones.
  */
-bool nlaedit_add_tracks_existing(bAnimContext *ac, bool above_sel);
+bool nlaedit_add_tracks_existing(bAnimContext &ac, bool above_sel);
 /**
  * helper - add NLA Tracks to empty (and selected) AnimData blocks.
  */
-bool nlaedit_add_tracks_empty(bAnimContext *ac);
+bool nlaedit_add_tracks_empty(bAnimContext &ac);
 
 /* --- */
 
@@ -163,11 +163,11 @@ bool nlaop_poll_tweakmode_on(bContext *C);
 /**
  * Is tweak-mode enabled - for use in NLA operator code.
  */
-bool nlaedit_is_tweakmode_on(bAnimContext *ac);
+bool nlaedit_is_tweakmode_on(const bAnimContext *ac);
 
 /* --- */
 
 void nla_operatortypes();
-void nla_keymap(wmKeyConfig *keyconf);
+void nla_keymap(wmKeyConfig &keyconf);
 
 }  // namespace blender

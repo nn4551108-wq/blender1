@@ -40,7 +40,7 @@ static SpaceLink *statusbar_create(const ScrArea * /*area*/, const Scene * /*sce
   sstatusbar->spacetype = SPACE_STATUSBAR;
 
   /* header region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&sstatusbar->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = RGN_ALIGN_NONE;
@@ -52,11 +52,11 @@ static SpaceLink *statusbar_create(const ScrArea * /*area*/, const Scene * /*sce
 static void statusbar_free(SpaceLink * /*sl*/) {}
 
 /* spacetype; init callback */
-static void statusbar_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void statusbar_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *statusbar_duplicate(SpaceLink *sl)
+static SpaceLink *statusbar_duplicate(SpaceLink &sl)
 {
-  SpaceStatusBar *sstatusbarn = MEM_dupalloc(reinterpret_cast<SpaceStatusBar *>(sl));
+  SpaceStatusBar *sstatusbarn = MEM_dupalloc(reinterpret_cast<SpaceStatusBar *>(&sl));
 
   /* clear or remove stuff from old */
 
@@ -64,70 +64,70 @@ static SpaceLink *statusbar_duplicate(SpaceLink *sl)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void statusbar_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void statusbar_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
-  if (ELEM(RGN_ALIGN_ENUM_FROM_MASK(region->alignment), RGN_ALIGN_RIGHT)) {
-    region->flag |= RGN_FLAG_DYNAMIC_SIZE;
+  if (ELEM(RGN_ALIGN_ENUM_FROM_MASK(region.alignment), RGN_ALIGN_RIGHT)) {
+    region.flag |= RGN_FLAG_DYNAMIC_SIZE;
   }
   ED_region_header_init(region);
 }
 
 static void statusbar_operatortypes() {}
 
-static void statusbar_keymap(wmKeyConfig * /*keyconf*/) {}
+static void statusbar_keymap(wmKeyConfig & /*keyconf*/) {}
 
-static void statusbar_header_region_listener(const wmRegionListenerParams *params)
+static void statusbar_header_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER, ND_ANIMPLAY)) {
+      if (ELEM(wmn.data, ND_LAYER, ND_ANIMPLAY)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_WM:
-      if (wmn->data == ND_JOB) {
+      if (wmn.data == ND_JOB) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      if (wmn->data == ND_RENDER_RESULT) {
+      if (wmn.data == ND_RENDER_RESULT) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_INFO) {
+      if (wmn.data == ND_SPACE_INFO) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void statusbar_header_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void statusbar_header_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus &mbus = *params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
   msg_sub_value_region_tag_redraw.user_data = region;
   msg_sub_value_region_tag_redraw.notify = ED_region_do_msg_notify_tag_redraw;
 
-  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, &msg_sub_value_region_tag_redraw);
-  WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, msg_sub_value_region_tag_redraw);
 }
 
-static void statusbar_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void statusbar_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  screen_writer.writer->write_struct_cast<SpaceStatusBar>(sl);
+  screen_writer.writer->write_struct_cast<SpaceStatusBar>(&sl);
 }
 
 void ED_spacetype_statusbar()

@@ -64,7 +64,7 @@ class NodeTransform : public NodeGroup {
    *    M
    *      The matrix to check
    */
-  bool isScaled(const Matrix44r &M);
+  bool isScaled(const Matrix44r &M) const;
 
   /** accessors */
   inline const Matrix44r &matrix() const

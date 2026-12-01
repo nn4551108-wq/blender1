@@ -23,7 +23,7 @@ class BlenderCameraIDPropertiesDataSource;
 
 class CameraDelegate {
  public:
-  CameraDelegate(pxr::HdRenderIndex *render_index, pxr::SdfPath const &camera_id);
+  CameraDelegate(pxr::HdRenderIndex &render_index, pxr::SdfPath const &camera_id);
 
   void sync(const Object *camera_object);
   void SetCamera(pxr::GfCamera const &camera);

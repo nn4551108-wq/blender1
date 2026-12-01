@@ -102,7 +102,7 @@ class CollectionInsertDropTarget : public CollectionDropTarget {
         }
         case ID_GR: {
           const Collection *drag_collection = id_cast<const Collection *>(id);
-          if (!BKE_collection_has_collection(&get_collection(), drag_collection)) {
+          if (!BKE_collection_has_collection(get_collection(), drag_collection)) {
             have_ids_outside_collection = true;
           }
           break;
@@ -117,7 +117,7 @@ class CollectionInsertDropTarget : public CollectionDropTarget {
     }
 
     if (have_ids_outside_collection) {
-      if (BKE_scene_find_from_collection(&bmain_, &get_collection()) != nullptr) {
+      if (BKE_scene_find_from_collection(bmain_, &get_collection()) != nullptr) {
         *r_disabled_hint = "Can not modify collection that is used by a scene";
         return false;
       }
@@ -154,15 +154,15 @@ class InsertCollectionDropTarget : public DropTargetInterface {
     return TIP_("Add to linking collection");
   }
 
-  bool on_drop(bContext *C, const DragInfo &drag) const override
+  bool on_drop(bContext &C, const DragInfo &drag) const override
   {
-    Main *bmain = CTX_data_main(C);
-    Scene *scene = CTX_data_scene(C);
+    Main *bmain = CTX_data_main(&C);
+    Scene *scene = CTX_data_scene(&C);
 
     for (wmDragID &drag_id : drag.drag_data.ids) {
       BKE_light_linking_add_receiver_to_collection(bmain,
                                                    &collection_target_.get_collection(),
-                                                   drag_id.id,
+                                                   *drag_id.id,
                                                    COLLECTION_LIGHT_LINKING_STATE_INCLUDE);
     }
 
@@ -212,10 +212,10 @@ class ReorderCollectionDropTarget : public TreeViewItemDropTarget {
     return "";
   }
 
-  bool on_drop(bContext *C, const DragInfo &drag) const override
+  bool on_drop(bContext &C, const DragInfo &drag) const override
   {
-    Main *bmain = CTX_data_main(C);
-    Scene *scene = CTX_data_scene(C);
+    Main *bmain = CTX_data_main(&C);
+    Scene *scene = CTX_data_scene(&C);
 
     Collection &collection = collection_target_.get_collection();
     const eCollectionLightLinkingState link_state = COLLECTION_LIGHT_LINKING_STATE_INCLUDE;
@@ -225,19 +225,20 @@ class ReorderCollectionDropTarget : public TreeViewItemDropTarget {
         continue;
       }
 
-      BKE_light_linking_unlink_id_from_collection(bmain, &collection, drag_id.id, nullptr);
+      BKE_light_linking_unlink_id_from_collection(bmain, &collection, *drag_id.id, nullptr);
 
       switch (drag.drop_location) {
         case DropLocation::Into:
-          BKE_light_linking_add_receiver_to_collection(bmain, &collection, drag_id.id, link_state);
+          BKE_light_linking_add_receiver_to_collection(
+              bmain, &collection, *drag_id.id, link_state);
           break;
         case DropLocation::Before:
           BKE_light_linking_add_receiver_to_collection_before(
-              bmain, &collection, drag_id.id, &drop_id_, link_state);
+              bmain, collection, *drag_id.id, &drop_id_, link_state);
           break;
         case DropLocation::After:
           BKE_light_linking_add_receiver_to_collection_after(
-              bmain, &collection, drag_id.id, &drop_id_, link_state);
+              bmain, collection, *drag_id.id, &drop_id_, link_state);
           break;
       }
     }
@@ -297,8 +298,8 @@ class CollectionViewItem : public BasicTreeViewItem {
       PointerRNA id_ptr = RNA_id_pointer_create(&id_);
       PointerRNA collection_ptr = RNA_id_pointer_create(&collection_.id);
 
-      context_layout_.context_ptr_set("id", &id_ptr);
-      context_layout_.context_ptr_set("collection", &collection_ptr);
+      context_layout_.context_ptr_set("id", id_ptr);
+      context_layout_.context_ptr_set("collection", collection_ptr);
     }
 
     add_label(row);
@@ -354,7 +355,7 @@ class CollectionViewItem : public BasicTreeViewItem {
     PointerRNA collection_light_linking_ptr = RNA_pointer_create_discrete(
         &collection_.id, RNA_CollectionLightLinking, &collection_light_linking_);
 
-    Button *button = uiDefIconButR(block,
+    Button &button = uiDefIconButR(block,
                                    ButtonType::But,
                                    icon,
                                    0,
@@ -368,9 +369,10 @@ class CollectionViewItem : public BasicTreeViewItem {
                                    0.0f,
                                    std::nullopt);
 
-    button_func_set(button, [&collection_light_linking = collection_light_linking_](bContext &) {
-      link_state_toggle(collection_light_linking);
-    });
+    button_func_set(button,
+                    [&collection_light_linking = collection_light_linking_](const bContext &) {
+                      link_state_toggle(collection_light_linking);
+                    });
   }
 };
 
@@ -388,19 +390,19 @@ class CollectionView : public AbstractTreeView {
   void build_tree() override
   {
     for (CollectionChild &collection_child : collection_.children) {
-      Collection *child_collection = collection_child.collection;
+      Collection &child_collection = *collection_child.collection;
       add_tree_item<CollectionViewItem>(context_layout_,
                                         collection_,
-                                        child_collection->id,
+                                        child_collection.id,
                                         collection_child.light_linking,
                                         ICON_OUTLINER_COLLECTION);
     }
 
     for (CollectionObject &collection_object : collection_.gobject) {
-      Object *child_object = collection_object.ob;
+      Object &child_object = *collection_object.ob;
       add_tree_item<CollectionViewItem>(context_layout_,
                                         collection_,
-                                        child_object->id,
+                                        child_object.id,
                                         collection_object.light_linking,
                                         ICON_OBJECT_DATA);
     }
@@ -416,7 +418,7 @@ class CollectionView : public AbstractTreeView {
 }  // namespace light_linking
 
 void template_light_linking_collection(Layout *layout,
-                                       bContext *C,
+                                       const bContext *C,
                                        Layout *context_layout,
                                        PointerRNA *ptr,
                                        const StringRefNull propname)
@@ -434,7 +436,7 @@ void template_light_linking_collection(Layout *layout,
     return;
   }
 
-  if (RNA_property_type(prop) != PROP_POINTER) {
+  if (RNA_property_type(*prop) != PROP_POINTER) {
     printf("%s: expected pointer property for %s.%s\n",
            __func__,
            RNA_struct_identifier(ptr->type),
@@ -454,19 +456,19 @@ void template_light_linking_collection(Layout *layout,
     return;
   }
 
-  Collection *collection = static_cast<Collection *>(collection_ptr.data);
+  Collection &collection = *static_cast<Collection *>(collection_ptr.data);
 
-  Block *block = layout->block();
+  Block &block = *layout->block();
 
-  AbstractTreeView *tree_view = block_add_view(
-      *block,
+  AbstractTreeView &tree_view = *block_add_view(
+      block,
       "Light Linking Collection Tree View",
       std::make_unique<light_linking::CollectionView>(
-          *context_layout, *CTX_data_main(C), *collection));
-  tree_view->set_context_menu_title("Light Linking");
-  tree_view->set_default_rows(5);
+          *context_layout, *CTX_data_main(C), collection));
+  tree_view.set_context_menu_title("Light Linking");
+  tree_view.set_default_rows(5);
 
-  TreeViewBuilder::build_tree_view(*C, *tree_view, *layout);
+  TreeViewBuilder::build_tree_view(*C, tree_view, *layout);
 }
 
 }  // namespace blender::ui

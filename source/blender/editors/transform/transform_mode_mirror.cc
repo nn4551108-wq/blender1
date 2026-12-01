@@ -39,15 +39,16 @@ namespace blender::ed::transform {
  * \param flip: If true, a mirror on all axis will be performed additionally (point
  * reflection).
  */
-static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, int axis, bool flip)
+static void ElementMirror(
+    const TransInfo &t, TransDataContainer &tc, int td_index, int axis, bool flip)
 {
-  TransData *td = &tc->data[td_index];
+  TransData &td = tc.data[td_index];
 
-  if ((t->flag & T_V3D_ALIGN) == 0 && tc->data_ext) {
-    TransDataExtension *td_ext = &tc->data_ext[td_index];
+  if ((t.flag & T_V3D_ALIGN) == 0 && tc.data_ext) {
+    TransDataExtension &td_ext = tc.data_ext[td_index];
 
     /* Size checked needed since the 3D cursor only uses rotation fields. */
-    if (td_ext->scale) {
+    if (td_ext.scale) {
       float fscale[] = {1.0, 1.0, 1.0};
 
       if (axis >= 0) {
@@ -57,9 +58,9 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
         negate_v3(fscale);
       }
 
-      protectedScaleBits(td->protectflag, fscale);
+      protectedScaleBits(td.protectflag, fscale);
 
-      mul_v3_v3v3(td_ext->scale, td_ext->iscale, fscale);
+      mul_v3_v3v3(td_ext.scale, td_ext.iscale, fscale);
 
       constraintScaleLim(t, tc, td_index);
     }
@@ -67,68 +68,68 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
     float rmat[3][3];
     if (axis >= 0) {
       float imat[3][3];
-      mul_m3_m3m3(rmat, t->spacemtx_inv, td->axismtx);
+      mul_m3_m3m3(rmat, t.spacemtx_inv, td.axismtx);
       rmat[axis][0] = -rmat[axis][0];
       rmat[axis][1] = -rmat[axis][1];
       rmat[axis][2] = -rmat[axis][2];
       rmat[0][axis] = -rmat[0][axis];
       rmat[1][axis] = -rmat[1][axis];
       rmat[2][axis] = -rmat[2][axis];
-      invert_m3_m3(imat, td->axismtx);
+      invert_m3_m3(imat, td.axismtx);
       mul_m3_m3m3(rmat, rmat, imat);
-      mul_m3_m3m3(rmat, t->spacemtx, rmat);
+      mul_m3_m3m3(rmat, t.spacemtx, rmat);
 
-      ElementRotation_ex(t, tc, td, td_ext, rmat, td->center);
+      ElementRotation_ex(t, &tc, &td, &td_ext, rmat, td.center);
 
-      if (td_ext->rotAngle) {
-        *td_ext->rotAngle = -td_ext->irotAngle;
+      if (td_ext.rotAngle) {
+        *td_ext.rotAngle = -td_ext.irotAngle;
       }
     }
     else {
       unit_m3(rmat);
-      ElementRotation_ex(t, tc, td, td_ext, rmat, td->center);
+      ElementRotation_ex(t, &tc, &td, &td_ext, rmat, td.center);
 
-      if (td_ext->rotAngle) {
-        *td_ext->rotAngle = td_ext->irotAngle;
+      if (td_ext.rotAngle) {
+        *td_ext.rotAngle = td_ext.irotAngle;
       }
     }
   }
 
-  if ((td->flag & TD_NO_LOC) == 0) {
+  if ((td.flag & TD_NO_LOC) == 0) {
     float center[3], vec[3];
 
     /* Local constraint shouldn't alter center. */
-    if (transdata_check_local_center(t, t->around)) {
-      copy_v3_v3(center, td->center);
+    if (transdata_check_local_center(t, t.around)) {
+      copy_v3_v3(center, td.center);
     }
-    else if (t->options & CTX_MOVIECLIP) {
-      if (td->flag & TD_INDIVIDUAL_SCALE) {
-        copy_v3_v3(center, td->center);
+    else if (t.options & CTX_MOVIECLIP) {
+      if (td.flag & TD_INDIVIDUAL_SCALE) {
+        copy_v3_v3(center, td.center);
       }
       else {
-        copy_v3_v3(center, tc->center_local);
+        copy_v3_v3(center, tc.center_local);
       }
     }
     else {
-      copy_v3_v3(center, tc->center_local);
+      copy_v3_v3(center, tc.center_local);
     }
 
     /* For individual element center, Editmode need to use iloc. */
-    if (t->flag & T_POINTS) {
-      sub_v3_v3v3(vec, td->iloc, center);
+    if (t.flag & T_POINTS) {
+      sub_v3_v3v3(vec, td.iloc, center);
     }
     else {
-      sub_v3_v3v3(vec, td->center, center);
+      sub_v3_v3v3(vec, td.center, center);
     }
 
     if (axis >= 0) {
       /* Always do the mirror in global space. */
-      if (t->flag & T_EDIT) {
-        mul_m3_v3(td->mtx, vec);
+      if (t.flag & T_EDIT) {
+        mul_m3_v3(td.mtx, vec);
       }
-      reflect_v3_v3v3(vec, vec, t->spacemtx[axis]);
-      if (t->flag & T_EDIT) {
-        mul_m3_v3(td->smtx, vec);
+      reflect_v3_v3v3(vec, vec, t.spacemtx[axis]);
+      if (t.flag & T_EDIT) {
+        mul_m3_v3(td.smtx, vec);
       }
     }
     if (flip) {
@@ -136,23 +137,23 @@ static void ElementMirror(TransInfo *t, TransDataContainer *tc, int td_index, in
     }
 
     add_v3_v3(vec, center);
-    if (t->flag & T_POINTS) {
-      sub_v3_v3(vec, td->iloc);
+    if (t.flag & T_POINTS) {
+      sub_v3_v3(vec, td.iloc);
     }
     else {
-      sub_v3_v3(vec, td->center);
+      sub_v3_v3(vec, td.center);
     }
 
-    if (t->options & (CTX_OBJECT | CTX_POSE_BONE)) {
-      mul_m3_v3(td->smtx, vec);
+    if (t.options & (CTX_OBJECT | CTX_POSE_BONE)) {
+      mul_m3_v3(td.smtx, vec);
     }
 
-    protectedTransBits(td->protectflag, vec);
-    if (td->loc) {
-      add_v3_v3v3(td->loc, td->iloc, vec);
+    protectedTransBits(td.protectflag, vec);
+    if (td.loc) {
+      add_v3_v3v3(td.loc, td.iloc, vec);
     }
 
-    constraintTransLim(t, tc, td);
+    constraintTransLim(&t, &tc, &td);
   }
 }
 
@@ -194,17 +195,17 @@ static void applyMirror(TransInfo *t)
     }
 
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-      TransData *td = tc->data;
+      const TransData *td = tc->data;
       for (i = 0; i < tc->data_len; i++, td++) {
         if (td->flag & TD_SKIP) {
           continue;
         }
 
-        ElementMirror(t, tc, i, special_axis, bitmap_len >= 2);
+        ElementMirror(*t, *tc, i, special_axis, bitmap_len >= 2);
       }
     }
 
-    recalc_data(t);
+    recalc_data(*t);
 
     ED_area_status_text(t->area, str);
   }
@@ -214,17 +215,17 @@ static void applyMirror(TransInfo *t)
       t->values_final[1] = 1.0f;
     }
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-      TransData *td = tc->data;
+      const TransData *td = tc->data;
       for (i = 0; i < tc->data_len; i++, td++) {
         if (td->flag & TD_SKIP) {
           continue;
         }
 
-        ElementMirror(t, tc, i, -1, false);
+        ElementMirror(*t, *tc, i, -1, false);
       }
     }
 
-    recalc_data(t);
+    recalc_data(*t);
 
     if (t->flag & T_2D_EDIT) {
       ED_area_status_text(t->area, IFACE_("Select a mirror axis (X, Y)"));
@@ -237,7 +238,7 @@ static void applyMirror(TransInfo *t)
 
 static void initMirror(TransInfo *t, wmOperator * /*op*/)
 {
-  initMouseInputMode(t, &t->mouse, INPUT_NONE);
+  initMouseInputMode(*t, t->mouse, INPUT_NONE);
 }
 
 /** \} */

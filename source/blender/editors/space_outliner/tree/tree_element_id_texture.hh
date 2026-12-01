@@ -22,7 +22,7 @@ class TreeElementIDTexture final : public TreeElementID {
  public:
   TreeElementIDTexture(TreeElement &legacy_te, Tex &texture);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_image() const;

@@ -60,7 +60,7 @@ bool GLTexture::init_internal()
   target_ = to_gl_target(type_);
 
   /* We need to bind once to define the texture type. */
-  GLContext::state_manager_active_get()->texture_bind_temp(this);
+  GLContext::state_manager_active_get()->texture_bind_temp(*this);
 
   if (!this->proxy_check(0)) {
     return false;
@@ -98,19 +98,19 @@ bool GLTexture::init_internal()
 
 bool GLTexture::init_internal(VertBuf *vbo)
 {
-  GLVertBuf *gl_vbo = static_cast<GLVertBuf *>(vbo);
+  const GLVertBuf &gl_vbo = *static_cast<GLVertBuf *>(vbo);
   target_ = to_gl_target(type_);
 
   /* We need to bind once to define the texture type. */
-  GLContext::state_manager_active_get()->texture_bind_temp(this);
+  GLContext::state_manager_active_get()->texture_bind_temp(*this);
 
   GLenum internal_format = to_gl_internal_format(format_);
 
   if (GLContext::direct_state_access_support) {
-    glTextureBuffer(tex_id_, internal_format, gl_vbo->vbo_id_);
+    glTextureBuffer(tex_id_, internal_format, gl_vbo.vbo_id_);
   }
   else {
-    glTexBuffer(target_, internal_format, gl_vbo->vbo_id_);
+    glTexBuffer(target_, internal_format, gl_vbo.vbo_id_);
   }
 
   debug::object_label(GL_TEXTURE, tex_id_, name_.c_str());
@@ -120,13 +120,13 @@ bool GLTexture::init_internal(VertBuf *vbo)
 
 bool GLTexture::init_internal(gpu::Texture *src, bool use_stencil)
 {
-  const GLTexture *gl_src = static_cast<const GLTexture *>(src);
+  const GLTexture &gl_src = *static_cast<const GLTexture *>(src);
   GLenum internal_format = to_gl_internal_format(format_);
   target_ = to_gl_target(type_);
 
   glTextureView(tex_id_,
                 target_,
-                gl_src->tex_id_,
+                gl_src.tex_id_,
                 internal_format,
                 mip_min_,
                 mipmaps_,
@@ -313,7 +313,7 @@ void GLTexture::update_sub(int mip,
     return;
   }
 
-  GLContext::state_manager_active_get()->texture_bind_temp(this);
+  GLContext::state_manager_active_get()->texture_bind_temp(*this);
   if (type_ == GPU_TEXTURE_CUBE) {
     for (int i = 0; i < extent[2]; i++) {
       GLenum target = GL_TEXTURE_CUBE_MAP_POSITIVE_X + offset[2] + i;
@@ -369,7 +369,7 @@ void GLTexture::update_sub(int offset[3],
   GLenum gl_type = to_gl(format);
 
   /* Temporarily Bind texture. */
-  GLContext::state_manager_active_get()->texture_bind_temp(this);
+  GLContext::state_manager_active_get()->texture_bind_temp(*this);
 
   /* Bind pixel buffer for source data. */
   GLint pix_buf_handle = GLint(GPU_pixel_buffer_get_native_handle(pixbuf).handle);
@@ -411,7 +411,7 @@ void GLTexture::generate_mipmap()
     glGenerateTextureMipmap(tex_id_);
   }
   else {
-    GLContext::state_manager_active_get()->texture_bind_temp(this);
+    GLContext::state_manager_active_get()->texture_bind_temp(*this);
     glGenerateMipmap(target_);
   }
 }
@@ -425,14 +425,14 @@ void GLTexture::clear(const double4 data)
    * "pixel data" to exist which is then uploaded CPU -> GPU at bind
    * time. */
 
-  gpu::FrameBuffer *prev_fb = GPU_framebuffer_active_get();
+  gpu::FrameBuffer &prev_fb = *GPU_framebuffer_active_get();
 
   /* fb->clear_attachment only affects one mip level. Iterate in reverse order so at the end, mip
    * level 0 is bound to the framebuffer. */
   for (int mip = mipmaps_ - 1; mip >= 0; mip--) {
-    FrameBuffer *fb = this->framebuffer_get(mip);
-    fb->bind(true);
-    fb->clear_attachment(this->attachment_type(0), data);
+    FrameBuffer &fb = *this->framebuffer_get(mip);
+    fb.bind(true);
+    fb.clear_attachment(this->attachment_type(0), data);
   }
 
   GPU_framebuffer_bind(prev_fb);
@@ -440,23 +440,25 @@ void GLTexture::clear(const double4 data)
 
 void GLTexture::copy_to(Texture *dst_, IndexRange mip_levels)
 {
-  GLTexture *dst = static_cast<GLTexture *>(dst_);
-  GLTexture *src = this;
+  GLTexture &dst = *static_cast<GLTexture *>(dst_);
+  GLTexture &src = *this;
 
-  BLI_assert(src->w_ == dst->w_ && std::max(src->h_, 1) == std::max(dst->h_, 1) &&
-             std::max(src->d_, 1) == std::max(dst->d_, 1));
-  BLI_assert((src->format_ == dst->format_) ||
-             (src->format_ == TextureFormat::SRGBA_8_8_8_8 &&
-              dst->format_ == TextureFormat::UNORM_8_8_8_8) ||
-             (src->format_ == TextureFormat::UNORM_8_8_8_8 &&
-              dst->format_ == TextureFormat::SRGBA_8_8_8_8));
-  BLI_assert((dst->type_ & ~GPU_TEXTURE_ARRAY) & (src->type_ & ~GPU_TEXTURE_ARRAY));
+  BLI_assert(src.w_ == dst.w_ && std::max(src.h_, 1) == std::max(dst.h_, 1) &&
+             std::max(src.d_, 1) == std::max(dst.d_, 1));
+  BLI_assert((src.format_ == dst.format_) ||
+             (src.format_ == TextureFormat::SRGBA_8_8_8_8 &&
+              dst.format_ == TextureFormat::UNORM_8_8_8_8) ||
+             (src.format_ == TextureFormat::UNORM_8_8_8_8 &&
+              dst.format_ == TextureFormat::SRGBA_8_8_8_8));
+  BLI_assert((dst.type_ & ~GPU_TEXTURE_ARRAY) & (src.type_ & ~GPU_TEXTURE_ARRAY));
 
   /* Some drivers have issues with texture views, always make the copy using parent textures. */
-  GLTexture *dst_parent = dst->source_texture_ ? static_cast<GLTexture *>(dst->source_texture_) :
-                                                 dst;
-  GLTexture *src_parent = src->source_texture_ ? static_cast<GLTexture *>(src->source_texture_) :
-                                                 src;
+  const GLTexture *dst_parent = dst.source_texture_ ?
+                                    static_cast<GLTexture *>(dst.source_texture_) :
+                                    &dst;
+  const GLTexture *src_parent = src.source_texture_ ?
+                                    static_cast<GLTexture *>(src.source_texture_) :
+                                    &src;
 
   for (int mip : mip_levels) {
     /* NOTE: mip_size_get() won't override any dimension that is equal to 0. */
@@ -464,16 +466,16 @@ void GLTexture::copy_to(Texture *dst_, IndexRange mip_levels)
     this->mip_size_get(mip, extent);
     glCopyImageSubData(src_parent->tex_id_,
                        src_parent->target_,
-                       mip + src->mip_min_,
+                       mip + src.mip_min_,
                        0,
-                       (src->type_ & GPU_TEXTURE_1D) ? src->view_layer_start_ : 0,
-                       (src->type_ & GPU_TEXTURE_1D) ? 0 : src->view_layer_start_,
+                       (src.type_ & GPU_TEXTURE_1D) ? src.view_layer_start_ : 0,
+                       (src.type_ & GPU_TEXTURE_1D) ? 0 : src.view_layer_start_,
                        dst_parent->tex_id_,
                        dst_parent->target_,
-                       mip + dst->mip_min_,
+                       mip + dst.mip_min_,
                        0,
-                       (dst->type_ & GPU_TEXTURE_1D) ? dst->view_layer_start_ : 0,
-                       (dst->type_ & GPU_TEXTURE_1D) ? 0 : dst->view_layer_start_,
+                       (dst.type_ & GPU_TEXTURE_1D) ? dst.view_layer_start_ : 0,
+                       (dst.type_ & GPU_TEXTURE_1D) ? 0 : dst.view_layer_start_,
                        UNPACK3(extent));
   }
 
@@ -541,12 +543,12 @@ void GLTexture::swizzle_set(const char swizzle[4])
     glTextureParameteriv(tex_id_, GL_TEXTURE_SWIZZLE_RGBA, gl_swizzle);
   }
   else {
-    GLContext::state_manager_active_get()->texture_bind_temp(this);
+    GLContext::state_manager_active_get()->texture_bind_temp(*this);
     glTexParameteriv(target_, GL_TEXTURE_SWIZZLE_RGBA, gl_swizzle);
   }
 }
 
-void GLTexture::stencil_texture_mode_set(bool use_stencil)
+void GLTexture::stencil_texture_mode_set(bool use_stencil) const
 {
   BLI_assert(GLContext::stencil_texturing_support);
   GLint value = use_stencil ? GL_STENCIL_INDEX : GL_DEPTH_COMPONENT;
@@ -554,7 +556,7 @@ void GLTexture::stencil_texture_mode_set(bool use_stencil)
     glTextureParameteri(tex_id_, GL_DEPTH_STENCIL_TEXTURE_MODE, value);
   }
   else {
-    GLContext::state_manager_active_get()->texture_bind_temp(this);
+    GLContext::state_manager_active_get()->texture_bind_temp(*this);
     glTexParameteri(target_, GL_DEPTH_STENCIL_TEXTURE_MODE, value);
   }
 }
@@ -569,7 +571,7 @@ void GLTexture::mip_range_set(int min, int max)
     glTextureParameteri(tex_id_, GL_TEXTURE_MAX_LEVEL, max);
   }
   else {
-    GLContext::state_manager_active_get()->texture_bind_temp(this);
+    GLContext::state_manager_active_get()->texture_bind_temp(*this);
     glTexParameteri(target_, GL_TEXTURE_BASE_LEVEL, min);
     glTexParameteri(target_, GL_TEXTURE_MAX_LEVEL, max);
   }
@@ -578,8 +580,8 @@ void GLTexture::mip_range_set(int min, int max)
 FrameBuffer *GLTexture::framebuffer_get(int mip)
 {
   if (framebuffer_) {
-    GLFrameBuffer *gl_framebuffer = static_cast<GLFrameBuffer *>(framebuffer_);
-    if (gl_framebuffer->context_get() == GLContext::get()) {
+    const GLFrameBuffer &gl_framebuffer = *static_cast<GLFrameBuffer *>(framebuffer_);
+    if (gl_framebuffer.context_get() == GLContext::get()) {
       if (framebuffer_mip_ != mip) {
         framebuffer_->attachment_set(this->attachment_type(0),
                                      GPU_ATTACHMENT_TEXTURE_MIP(this, mip));
@@ -741,7 +743,7 @@ GLuint GLTexture::get_sampler(const GPUSamplerState &sampler_state)
  * Dummy texture to see if the implementation supports the requested size.
  * \{ */
 
-bool GLTexture::proxy_check(int mip)
+bool GLTexture::proxy_check(int mip) const
 {
   /* NOTE: This only checks if this mipmap is valid / supported.
    * TODO(fclem): make the check cover the whole mipmap chain. */
@@ -838,10 +840,10 @@ bool GLTexture::proxy_check(int mip)
 
 /** \} */
 
-void GLTexture::check_feedback_loop()
+void GLTexture::check_feedback_loop() const
 {
   /* Do not check if using compute shader. */
-  GLShader *sh = dynamic_cast<GLShader *>(Context::get()->shader);
+  const GLShader *sh = dynamic_cast<GLShader *>(Context::get()->shader);
   if (sh && sh->is_compute()) {
     return;
   }

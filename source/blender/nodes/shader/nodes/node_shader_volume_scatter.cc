@@ -97,8 +97,8 @@ static void node_shader_update_scatter(bNodeTree *ntree, bNode *node)
   }
 }
 
-static int node_shader_gpu_volume_scatter(GPUMaterial *mat,
-                                          bNode *node,
+static int node_shader_gpu_volume_scatter(GPUMaterial &mat,
+                                          bNode &node,
                                           bNodeExecData * /*execdata*/,
                                           GPUNodeStack *in,
                                           GPUNodeStack *out)
@@ -109,7 +109,7 @@ static int node_shader_gpu_volume_scatter(GPUMaterial *mat,
     GPU_material_flag_set(mat, GPU_MATFLAG_VOLUME_SCATTER | GPU_MATFLAG_VOLUME_ABSORPTION);
   }
   return GPU_stack_link(
-      mat, node, "node_volume_scatter", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_volume_scatter", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 #undef SOCK_COLOR_ID
@@ -124,7 +124,7 @@ void register_node_type_sh_volume_scatter()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVolumeScatter"_ustr, SH_NODE_VOLUME_SCATTER);
+  sh_node_type_base(ntype, "ShaderNodeVolumeScatter"_ustr, SH_NODE_VOLUME_SCATTER);
   ntype.ui_name = "Volume Scatter";
   ntype.ui_description =
       "Scatter light as it passes through the volume, often used to add fog to a scene";

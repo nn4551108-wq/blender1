@@ -70,7 +70,7 @@ struct BundleEvaluation {
     \sa EuclideanResect, EuclideanIntersect, EuclideanReconstructTwoFrames
 */
 void EuclideanBundle(const Tracks& tracks,
-                     EuclideanReconstruction* reconstruction);
+                     EuclideanReconstruction& reconstruction);
 
 /*!
     Refine camera poses and 3D coordinates using bundle adjustment.
@@ -120,8 +120,8 @@ enum BundleConstraints {
 void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
                                      const int bundle_intrinsics,
                                      const int bundle_constraints,
-                                     EuclideanReconstruction* reconstruction,
-                                     CameraIntrinsics* intrinsics,
+                                     EuclideanReconstruction& reconstruction,
+                                     CameraIntrinsics& intrinsics,
                                      BundleEvaluation* evaluation = NULL);
 
 /*!
@@ -142,7 +142,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
     \sa ProjectiveResect, ProjectiveIntersect, ProjectiveReconstructTwoFrames
 */
 void ProjectiveBundle(const Tracks& tracks,
-                      ProjectiveReconstruction* reconstruction);
+                      const ProjectiveReconstruction* reconstruction);
 
 }  // namespace libmv
 

@@ -13,13 +13,13 @@
 class Cubes {
  public:
   /// Get number of triangles
-  int getNumTriangle(int mask)
+  int getNumTriangle(int mask) const
   {
     return marching_cubes_numtri[mask];
   }
 
   /// Get a triangle
-  void getTriangle(int mask, int index, int indices[3])
+  void getTriangle(int mask, int index, int indices[3]) const
   {
     for (int i = 0; i < 3; i++) {
       indices[i] = marching_cubes_tris[mask][index][i];

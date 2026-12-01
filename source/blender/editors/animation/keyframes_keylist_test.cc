@@ -49,14 +49,14 @@ static void build_fcurve(FCurve &fcurve)
   fcurve.bezt[2].vec[1][1] = 1.0f;
 }
 
-static AnimKeylist *create_test_keylist()
+static AnimKeylist &create_test_keylist()
 {
-  FCurve *fcurve = BKE_fcurve_create();
-  build_fcurve(*fcurve);
+  FCurve &fcurve = BKE_fcurve_create();
+  build_fcurve(fcurve);
 
-  AnimKeylist *keylist = ED_keylist_create();
-  fcurve_to_keylist(nullptr, fcurve, keylist, 0, {-FLT_MAX, FLT_MAX}, false);
-  BKE_fcurve_free(fcurve);
+  AnimKeylist &keylist = ED_keylist_create();
+  fcurve_to_keylist(nullptr, &fcurve, &keylist, 0, {-FLT_MAX, FLT_MAX}, false);
+  BKE_fcurve_free(&fcurve);
 
   ED_keylist_prepare_for_direct_access(keylist);
   return keylist;
@@ -101,7 +101,7 @@ class KeyListTest : public bke::BlenderGTestBase {};
 
 TEST_F(KeyListTest, find_next)
 {
-  AnimKeylist *keylist = create_test_keylist();
+  AnimKeylist *keylist = &create_test_keylist();
 
   check_keylist_find_next_range(keylist, 0.0f, 9.99f, 10.0f);
   check_keylist_find_next_range(keylist, 10.0f, 19.99f, 20.0f);
@@ -121,7 +121,7 @@ static void check_keylist_find_prev_range(const AnimKeylist *keylist,
 
 TEST_F(KeyListTest, find_prev)
 {
-  AnimKeylist *keylist = create_test_keylist();
+  AnimKeylist *keylist = &create_test_keylist();
 
   check_keylist_find_prev_range(keylist, 0.0f, 10.00f, std::nullopt);
   check_keylist_find_prev_range(keylist, 10.01f, 20.00f, 10.0f);
@@ -141,7 +141,7 @@ static void check_keylist_find_exact_range(const AnimKeylist *keylist,
 
 TEST_F(KeyListTest, find_exact)
 {
-  AnimKeylist *keylist = create_test_keylist();
+  AnimKeylist *keylist = &create_test_keylist();
 
   check_keylist_find_exact_range(keylist, 0.0f, 9.99f, std::nullopt);
   check_keylist_find_exact_range(keylist, 9.9901f, 10.01f, 10.0f);
@@ -156,36 +156,36 @@ TEST_F(KeyListTest, find_exact)
 
 TEST_F(KeyListTest, find_closest)
 {
-  AnimKeylist *keylist = create_test_keylist();
+  AnimKeylist &keylist = create_test_keylist();
 
   {
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, -1);
-    EXPECT_EQ(closest->cfra, 10.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, -1);
+    EXPECT_EQ(closest.cfra, 10.0);
   }
 
   {
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, 10);
-    EXPECT_EQ(closest->cfra, 10.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, 10);
+    EXPECT_EQ(closest.cfra, 10.0);
   }
 
   {
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, 14.999);
-    EXPECT_EQ(closest->cfra, 10.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, 14.999);
+    EXPECT_EQ(closest.cfra, 10.0);
   }
   {
     /* When the distance between key columns is equal, the previous column is chosen */
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, 15);
-    EXPECT_EQ(closest->cfra, 10.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, 15);
+    EXPECT_EQ(closest.cfra, 10.0);
   }
   {
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, 15.001);
-    EXPECT_EQ(closest->cfra, 20.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, 15.001);
+    EXPECT_EQ(closest.cfra, 20.0);
   }
   {
-    const ActKeyColumn *closest = ED_keylist_find_closest(keylist, 30.001);
-    EXPECT_EQ(closest->cfra, 30.0);
+    const ActKeyColumn &closest = *ED_keylist_find_closest(keylist, 30.001);
+    EXPECT_EQ(closest.cfra, 30.0);
   }
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
 class KeylistSummaryTest : public bke::BlenderGTestBase {
@@ -203,7 +203,7 @@ class KeylistSummaryTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     G_MAIN = bmain; /* For BKE_animdata_free(). */
 
     action = &BKE_id_new<bAction>(bmain, "ACÄnimåtië")->wrap();
@@ -216,7 +216,7 @@ class KeylistSummaryTest : public bke::BlenderGTestBase {
     STRNCPY_UTF8(bone2->name, "Bone.002");
     BLI_addtail(&armature_data->bonebase, bone1);
     BLI_addtail(&armature_data->bonebase, bone2);
-    BKE_armature_bone_hash_make(armature_data);
+    BKE_armature_bone_hash_make(*armature_data);
 
     armature = BKE_object_add_only_object(bmain, OB_ARMATURE, "OBArmature");
     armature->data = id_cast<ID *>(armature_data);
@@ -273,20 +273,20 @@ TEST_F(KeylistSummaryTest, slot_summary_simple)
   ASSERT_EQ(SingleKeyingResult::SUCCESS, insert_vert_fcurve(&loc_z, {5.0, 5.0}, {}, {}));
 
   /* Generate slot summary keylist. */
-  AnimKeylist *keylist = ED_keylist_create();
+  AnimKeylist &keylist = ED_keylist_create();
   ac.obact = cube;
   ac.active_action_user = &cube->id;
   action_slot_summary_to_keylist(
-      &ac, &cube->id, *action, slot_cube.handle, keylist, 0, {0.0, 6.0});
+      &ac, &cube->id, *action, slot_cube.handle, &keylist, 0, {0.0, 6.0});
   ED_keylist_prepare_for_direct_access(keylist);
 
-  const ActKeyColumn *col_0 = ED_keylist_find_exact(keylist, 0.0);
-  const ActKeyColumn *col_1 = ED_keylist_find_exact(keylist, 1.0);
-  const ActKeyColumn *col_2 = ED_keylist_find_exact(keylist, 2.0);
-  const ActKeyColumn *col_3 = ED_keylist_find_exact(keylist, 3.0);
-  const ActKeyColumn *col_4 = ED_keylist_find_exact(keylist, 4.0);
-  const ActKeyColumn *col_5 = ED_keylist_find_exact(keylist, 5.0);
-  const ActKeyColumn *col_6 = ED_keylist_find_exact(keylist, 6.0);
+  const ActKeyColumn *col_0 = ED_keylist_find_exact(&keylist, 0.0);
+  const ActKeyColumn *col_1 = ED_keylist_find_exact(&keylist, 1.0);
+  const ActKeyColumn *col_2 = ED_keylist_find_exact(&keylist, 2.0);
+  const ActKeyColumn *col_3 = ED_keylist_find_exact(&keylist, 3.0);
+  const ActKeyColumn *col_4 = ED_keylist_find_exact(&keylist, 4.0);
+  const ActKeyColumn *col_5 = ED_keylist_find_exact(&keylist, 5.0);
+  const ActKeyColumn *col_6 = ED_keylist_find_exact(&keylist, 6.0);
 
   /* Check that we only have columns at the frames with keys. */
   EXPECT_EQ(nullptr, col_0);
@@ -303,7 +303,7 @@ TEST_F(KeylistSummaryTest, slot_summary_simple)
   EXPECT_EQ(1, col_3->totkey);
   EXPECT_EQ(1, col_5->totkey);
 
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
 TEST_F(KeylistSummaryTest, slot_summary_bone_selection)
@@ -332,22 +332,22 @@ TEST_F(KeylistSummaryTest, slot_summary_bone_selection)
   bPoseChannel *pose_bone1 = BKE_pose_channel_find_name(armature->pose, bone1->name);
   ASSERT_NE(pose_bone1, nullptr);
   pose_bone1->flag |= POSE_SELECTED;
-  bPoseChannel *pose_bone2 = BKE_pose_channel_find_name(armature->pose, bone2->name);
-  pose_bone2->flag &= ~POSE_SELECTED;
+  bPoseChannel &pose_bone2 = *BKE_pose_channel_find_name(armature->pose, bone2->name);
+  pose_bone2.flag &= ~POSE_SELECTED;
 
   /* Generate slot summary keylist. */
-  AnimKeylist *keylist = ED_keylist_create();
+  AnimKeylist &keylist = ED_keylist_create();
   saction.ads.filterflag = ADS_FILTER_ONLYSEL; /* Filter by selection. */
   ac.obact = armature;
   ac.active_action_user = &armature->id;
   ac.filters.flag = eDopeSheet_FilterFlag(saction.ads.filterflag);
   action_slot_summary_to_keylist(
-      &ac, &armature->id, *action, slot_armature.handle, keylist, 0, {0.0, 6.0});
+      &ac, &armature->id, *action, slot_armature.handle, &keylist, 0, {0.0, 6.0});
   ED_keylist_prepare_for_direct_access(keylist);
 
-  const ActKeyColumn *col_1 = ED_keylist_find_exact(keylist, 1.0);
-  const ActKeyColumn *col_2 = ED_keylist_find_exact(keylist, 2.0);
-  const ActKeyColumn *col_3 = ED_keylist_find_exact(keylist, 3.0);
+  const ActKeyColumn *col_1 = ED_keylist_find_exact(&keylist, 1.0);
+  const ActKeyColumn *col_2 = ED_keylist_find_exact(&keylist, 2.0);
+  const ActKeyColumn *col_3 = ED_keylist_find_exact(&keylist, 3.0);
 
   /* Check that we only have columns at the frames with keys for Bone.001. */
   EXPECT_NE(nullptr, col_1);
@@ -358,7 +358,7 @@ TEST_F(KeylistSummaryTest, slot_summary_bone_selection)
   EXPECT_EQ(1, col_1->totkey);
   EXPECT_EQ(1, col_2->totkey);
 
-  ED_keylist_free(keylist);
+  ED_keylist_free(&keylist);
 }
 
 }  // namespace blender::editor::animation::tests

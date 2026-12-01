@@ -73,8 +73,8 @@ struct VolumeModule {
     const eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ;
     dummy_zero.ensure_3d(gpu::TextureFormat::SFLOAT_32_32_32_32, int3(1), usage, zero);
     dummy_one.ensure_3d(gpu::TextureFormat::SFLOAT_32_32_32_32, int3(1), usage, one);
-    GPU_texture_extend_mode(dummy_zero, GPU_SAMPLER_EXTEND_MODE_REPEAT);
-    GPU_texture_extend_mode(dummy_one, GPU_SAMPLER_EXTEND_MODE_REPEAT);
+    GPU_texture_extend_mode(*dummy_zero, GPU_SAMPLER_EXTEND_MODE_REPEAT);
+    GPU_texture_extend_mode(*dummy_one, GPU_SAMPLER_EXTEND_MODE_REPEAT);
   }
 
   gpu::Texture *grid_default_texture(GPUDefaultValue default_value)
@@ -100,7 +100,7 @@ void DRW_volume_init(DRWData *drw_data)
   drw_data->volume_module->ubo_pool.reset();
 }
 
-void DRW_volume_module_free(draw::VolumeModule *module)
+void DRW_volume_module_free(const draw::VolumeModule *module)
 {
   MEM_delete(module);
 }
@@ -110,7 +110,7 @@ void DRW_volume_module_free(draw::VolumeModule *module)
  * \{ */
 
 template<typename PassType>
-PassType *volume_world_grids_init(PassType &ps, ListBaseWrapper<GPUMaterialAttribute> &attrs)
+PassType *volume_world_grids_init(PassType &ps, const ListBaseWrapper<GPUMaterialAttribute> &attrs)
 {
   VolumeModule &module = *drw_get().data->volume_module;
   VolumeInfosBuf &volume_infos = *module.ubo_pool.alloc();
@@ -134,21 +134,21 @@ PassType *volume_world_grids_init(PassType &ps, ListBaseWrapper<GPUMaterialAttri
 
 template<typename PassType>
 PassType *volume_object_grids_init(PassType &ps,
-                                   Object *ob,
-                                   ListBaseWrapper<GPUMaterialAttribute> &attrs)
+                                   const Object *ob,
+                                   const ListBaseWrapper<GPUMaterialAttribute> &attrs)
 {
   Volume &volume = DRW_object_get_data_for_drawing<Volume>(*ob);
-  BKE_volume_load(&volume, G.main);
+  BKE_volume_load(volume, G.main);
 
   /* Render nothing if there is no attribute. */
-  if (BKE_volume_num_grids(&volume) == 0) {
+  if (BKE_volume_num_grids(volume) == 0) {
     return nullptr;
   }
 
   VolumeModule &module = *drw_get().data->volume_module;
   VolumeInfosBuf &volume_infos = *module.ubo_pool.alloc();
 
-  volume_infos.density_scale = BKE_volume_density_scale(&volume, ob->object_to_world().ptr());
+  volume_infos.density_scale = BKE_volume_density_scale(volume, ob->object_to_world().ptr());
   volume_infos.color_mul = float4(1.0f);
   volume_infos.temperature_mul = 1.0f;
   volume_infos.temperature_bias = 0.0f;
@@ -158,9 +158,9 @@ PassType *volume_object_grids_init(PassType &ps,
   /* Bind volume grid textures. */
   int grid_id = 0;
   for (const GPUMaterialAttribute *attr : attrs) {
-    const bke::VolumeGridData *volume_grid = BKE_volume_grid_find(&volume, attr->name);
+    const bke::VolumeGridData *volume_grid = BKE_volume_grid_find(volume, attr->name);
     const DRWVolumeGrid *drw_grid = (volume_grid) ?
-                                        DRW_volume_batch_cache_get_grid(&volume, volume_grid) :
+                                        DRW_volume_batch_cache_get_grid(volume, *volume_grid) :
                                         nullptr;
     /* Handle 3 cases here:
      * - Grid exists and texture was loaded -> use texture.
@@ -186,9 +186,9 @@ PassType *volume_object_grids_init(PassType &ps,
 
 template<typename PassType>
 PassType *drw_volume_object_mesh_init(PassType &ps,
-                                      Scene *scene,
-                                      Object *ob,
-                                      ListBaseWrapper<GPUMaterialAttribute> &attrs)
+                                      const Scene *scene,
+                                      const Object *ob,
+                                      const ListBaseWrapper<GPUMaterialAttribute> &attrs)
 {
   VolumeModule &module = *drw_get().data->volume_module;
   VolumeInfosBuf &volume_infos = *module.ubo_pool.alloc();
@@ -200,8 +200,8 @@ PassType *drw_volume_object_mesh_init(PassType &ps,
   volume_infos.temperature_mul = 1.0f;
   volume_infos.temperature_bias = 0.0f;
 
-  bool has_fluid_modifier = (md = BKE_modifiers_findby_type(ob, eModifierType_Fluid)) &&
-                            BKE_modifier_is_enabled(scene, md, eModifierMode_Realtime) &&
+  bool has_fluid_modifier = (md = BKE_modifiers_findby_type(*ob, eModifierType_Fluid)) &&
+                            BKE_modifier_is_enabled(scene, *md, eModifierMode_Realtime) &&
                             (reinterpret_cast<FluidModifierData *>(md))->domain != nullptr;
   FluidModifierData *fmd = has_fluid_modifier ? reinterpret_cast<FluidModifierData *>(md) :
                                                 nullptr;
@@ -220,12 +220,12 @@ PassType *drw_volume_object_mesh_init(PassType &ps,
   }
   else if (fds->fluid) {
     /* Smoke Simulation. */
-    DRW_smoke_ensure(fmd, fds->flags & FLUID_DOMAIN_USE_NOISE);
+    DRW_smoke_ensure(*fmd, fds->flags & FLUID_DOMAIN_USE_NOISE);
 
     sub = &ps.sub("Volume Modifier SubPass");
 
     float3 location, scale;
-    BKE_mesh_texspace_get(&DRW_object_get_data_for_drawing<Mesh>(*ob), location, scale);
+    BKE_mesh_texspace_get(DRW_object_get_data_for_drawing<Mesh>(*ob), location, scale);
     float3 orco_mul = math::safe_rcp(scale * 2.0);
     float3 orco_add = (location - scale) * -orco_mul;
     /* Replace OrcoTexCoFactors with a matrix multiplication. */
@@ -271,11 +271,11 @@ PassType *drw_volume_object_mesh_init(PassType &ps,
 
 template<typename PassType>
 PassType *volume_sub_pass_implementation(PassType &ps,
-                                         Scene *scene,
-                                         Object *ob,
-                                         GPUMaterial *gpu_material)
+                                         const Scene *scene,
+                                         const Object *ob,
+                                         const GPUMaterial *gpu_material)
 {
-  ListBaseT<GPUMaterialAttribute> attr_list = GPU_material_attributes(gpu_material);
+  ListBaseT<GPUMaterialAttribute> attr_list = GPU_material_attributes(*gpu_material);
   ListBaseWrapper<GPUMaterialAttribute> attrs(attr_list);
   if (ob == nullptr) {
     return volume_world_grids_init(ps, attrs);
@@ -287,17 +287,17 @@ PassType *volume_sub_pass_implementation(PassType &ps,
 }
 
 PassMain::Sub *volume_sub_pass(PassMain::Sub &ps,
-                               Scene *scene,
-                               Object *ob,
-                               GPUMaterial *gpu_material)
+                               const Scene *scene,
+                               const Object *ob,
+                               const GPUMaterial *gpu_material)
 {
   return volume_sub_pass_implementation(ps, scene, ob, gpu_material);
 }
 
 PassSimple::Sub *volume_sub_pass(PassSimple::Sub &ps,
-                                 Scene *scene,
-                                 Object *ob,
-                                 GPUMaterial *gpu_material)
+                                 const Scene *scene,
+                                 const Object *ob,
+                                 const GPUMaterial *gpu_material)
 {
   return volume_sub_pass_implementation(ps, scene, ob, gpu_material);
 }

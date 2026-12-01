@@ -37,45 +37,45 @@ static void init_data(ModifierData *md)
 {
   GreasePencilNoiseModifierData *gpmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, true);
+  modifier::greasepencil::init_influence_data(gpmd->influence, true);
 }
 
 static void free_data(ModifierData *md)
 {
-  GreasePencilNoiseModifierData *mmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
+  GreasePencilNoiseModifierData &mmd = *reinterpret_cast<GreasePencilNoiseModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, int flag)
 {
-  const GreasePencilNoiseModifierData *gmd =
-      reinterpret_cast<const GreasePencilNoiseModifierData *>(md);
-  GreasePencilNoiseModifierData *tgmd = reinterpret_cast<GreasePencilNoiseModifierData *>(target);
+  const GreasePencilNoiseModifierData &gmd =
+      *reinterpret_cast<const GreasePencilNoiseModifierData *>(md);
+  GreasePencilNoiseModifierData &tgmd = reinterpret_cast<GreasePencilNoiseModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const GreasePencilNoiseModifierData *mmd =
-      reinterpret_cast<const GreasePencilNoiseModifierData *>(md);
+  const GreasePencilNoiseModifierData &mmd =
+      reinterpret_cast<const GreasePencilNoiseModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  GreasePencilNoiseModifierData *mmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  GreasePencilNoiseModifierData &mmd = reinterpret_cast<GreasePencilNoiseModifierData &>(md);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData &md)
 {
-  GreasePencilNoiseModifierData *mmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
-  return (mmd->flag & GP_NOISE_USE_RANDOM) != 0;
+  const GreasePencilNoiseModifierData &mmd = reinterpret_cast<GreasePencilNoiseModifierData &>(md);
+  return (mmd.flag & GP_NOISE_USE_RANDOM) != 0;
 }
 
 static Array<float> noise_table(const int len, const int offset, const int seed)
@@ -141,7 +141,7 @@ static void deform_drawing(const GreasePencilNoiseModifierData &mmd,
       return vertex_weight;
     }
     const float value = float(point_i) / float(points.size() - 1);
-    return vertex_weight * BKE_curvemapping_evaluateF(mmd.influence.custom_curve, 0, value);
+    return vertex_weight * BKE_curvemapping_evaluateF(*mmd.influence.custom_curve, 0, value);
   };
 
   auto get_noise = [](const Span<float> noise_table, const float value) {
@@ -242,11 +242,11 @@ static void deform_drawing(const GreasePencilNoiseModifierData &mmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   const auto *mmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
 
@@ -254,7 +254,7 @@ static void modify_geometry_set(ModifierData *md,
     return;
   }
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int current_frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -269,59 +269,59 @@ static void modify_geometry_set(ModifierData *md,
       });
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilNoiseModifierData *mmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
+  GreasePencilNoiseModifierData &mmd = reinterpret_cast<GreasePencilNoiseModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(false);
-  col.prop(ptr, "factor", UI_ITEM_NONE, IFACE_("Position"), ICON_NONE);
-  col.prop(ptr,
+  col.prop(&ptr, "factor", UI_ITEM_NONE, IFACE_("Position"), ICON_NONE);
+  col.prop(&ptr,
            "factor_strength",
            UI_ITEM_NONE,
            CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, "Strength"),
            ICON_NONE);
-  col.prop(ptr, "factor_thickness", UI_ITEM_NONE, IFACE_("Thickness"), ICON_NONE);
-  col.prop(ptr, "factor_uvs", UI_ITEM_NONE, IFACE_("UV"), ICON_NONE);
-  col.prop(ptr, "noise_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "noise_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "factor_thickness", UI_ITEM_NONE, IFACE_("Thickness"), ICON_NONE);
+  col.prop(&ptr, "factor_uvs", UI_ITEM_NONE, IFACE_("UV"), ICON_NONE);
+  col.prop(&ptr, "noise_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "noise_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   ui::PanelLayout random_panel_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_random_panel", ptr, "use_random", IFACE_("Random"));
+      C, &ptr, "open_random_panel", &ptr, "use_random", IFACE_("Random"));
   if (ui::Layout *random_layout = random_panel_layout.body) {
     ui::Layout &random_col = random_layout->column(false);
-    random_col.active_set(RNA_boolean_get(ptr, "use_random"));
+    random_col.active_set(RNA_boolean_get(&ptr, "use_random"));
 
-    random_col.prop(ptr, "random_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    const int mode = RNA_enum_get(ptr, "random_mode");
+    random_col.prop(&ptr, "random_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    const int mode = RNA_enum_get(&ptr, "random_mode");
     if (mode != GP_NOISE_RANDOM_KEYFRAME) {
-      random_col.prop(ptr, "step", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      random_col.prop(&ptr, "step", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_vertex_group_settings(C, *influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, &ptr);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilNoise, panel_draw);
 }

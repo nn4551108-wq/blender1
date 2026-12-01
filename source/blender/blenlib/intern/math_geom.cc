@@ -320,8 +320,8 @@ float dist_to_line_segment_v2(const float p[2], const float l1[2], const float l
 
 float closest_seg_seg_v2(float r_closest_a[2],
                          float r_closest_b[2],
-                         float *r_lambda_a,
-                         float *r_lambda_b,
+                         float &r_lambda_a,
+                         float &r_lambda_b,
                          const float a1[2],
                          const float a2[2],
                          const float b1[2],
@@ -333,8 +333,8 @@ float closest_seg_seg_v2(float r_closest_a[2],
     copy_v2_v2(r_closest_a, intersection);
     copy_v2_v2(r_closest_b, intersection);
     float tmp[2];
-    *r_lambda_a = closest_to_line_v2(tmp, intersection, a1, a2);
-    *r_lambda_b = closest_to_line_v2(tmp, intersection, b1, b2);
+    r_lambda_a = closest_to_line_v2(tmp, intersection, a1, a2);
+    r_lambda_b = closest_to_line_v2(tmp, intersection, b1, b2);
     const float min_dist_sq = len_squared_v2v2(r_closest_a, r_closest_b);
     return min_dist_sq;
   }
@@ -353,27 +353,27 @@ float closest_seg_seg_v2(float r_closest_a[2],
   if (min_dist_sq == dist_sq1) {
     copy_v2_v2(r_closest_a, a1);
     copy_v2_v2(r_closest_b, p1);
-    *r_lambda_a = 0.0f;
-    *r_lambda_b = lambda1;
+    r_lambda_a = 0.0f;
+    r_lambda_b = lambda1;
   }
   else if (min_dist_sq == dist_sq2) {
     copy_v2_v2(r_closest_a, a2);
     copy_v2_v2(r_closest_b, p2);
-    *r_lambda_a = 1.0f;
-    *r_lambda_b = lambda2;
+    r_lambda_a = 1.0f;
+    r_lambda_b = lambda2;
   }
   else if (min_dist_sq == dist_sq3) {
     copy_v2_v2(r_closest_a, p3);
     copy_v2_v2(r_closest_b, b1);
-    *r_lambda_a = lambda3;
-    *r_lambda_b = 0.0f;
+    r_lambda_a = lambda3;
+    r_lambda_b = 0.0f;
   }
   else {
     BLI_assert(min_dist_sq == dist_sq4);
     copy_v2_v2(r_closest_a, p4);
     copy_v2_v2(r_closest_b, b2);
-    *r_lambda_a = lambda4;
-    *r_lambda_b = 1.0f;
+    r_lambda_a = lambda4;
+    r_lambda_b = 1.0f;
   }
   return min_dist_sq;
 }
@@ -429,7 +429,7 @@ float closest_ray_to_segment_v3(const float ray_origin[3],
                                 float r_close[3])
 {
   float lambda;
-  if (!isect_ray_line_v3(ray_origin, ray_direction, v0, v1, &lambda)) {
+  if (!isect_ray_line_v3(ray_origin, ray_direction, v0, v1, lambda)) {
     copy_v3_v3(r_close, v0);
     return 0.0f;
   }
@@ -634,7 +634,7 @@ float dist_squared_ray_to_seg_v3(const float ray_origin[3],
                                  float *r_depth)
 {
   float lambda, depth;
-  if (isect_ray_line_v3(ray_origin, ray_direction, v0, v1, &lambda)) {
+  if (isect_ray_line_v3(ray_origin, ray_direction, v0, v1, lambda)) {
     if (lambda <= 0.0f) {
       copy_v3_v3(r_point, v0);
     }
@@ -715,7 +715,7 @@ DistRayAABB_Precalc dist_squared_ray_to_aabb_v3_precalc(const float ray_origin[3
   return nearest_precalc;
 }
 
-float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
+float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc &data,
                                   const float bb_min[3],
                                   const float bb_max[3],
                                   float r_point[3],
@@ -723,19 +723,19 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
 {
   // bool r_axis_closest[3];
   float local_bvmin[3], local_bvmax[3];
-  aabb_get_near_far_from_plane(data->ray_direction, bb_min, bb_max, local_bvmin, local_bvmax);
+  aabb_get_near_far_from_plane(data.ray_direction, bb_min, bb_max, local_bvmin, local_bvmax);
 
   /* Distance along the ray where the ray crosses the near-plane (tmin) and far-plane (tmax) of the
    * AABB on each axis. */
   const float tmin[3] = {
-      (local_bvmin[0] - data->ray_origin[0]) * data->ray_inv_dir[0],
-      (local_bvmin[1] - data->ray_origin[1]) * data->ray_inv_dir[1],
-      (local_bvmin[2] - data->ray_origin[2]) * data->ray_inv_dir[2],
+      (local_bvmin[0] - data.ray_origin[0]) * data.ray_inv_dir[0],
+      (local_bvmin[1] - data.ray_origin[1]) * data.ray_inv_dir[1],
+      (local_bvmin[2] - data.ray_origin[2]) * data.ray_inv_dir[2],
   };
   const float tmax[3] = {
-      (local_bvmax[0] - data->ray_origin[0]) * data->ray_inv_dir[0],
-      (local_bvmax[1] - data->ray_origin[1]) * data->ray_inv_dir[1],
-      (local_bvmax[2] - data->ray_origin[2]) * data->ray_inv_dir[2],
+      (local_bvmax[0] - data.ray_origin[0]) * data.ray_inv_dir[0],
+      (local_bvmax[1] - data.ray_origin[1]) * data.ray_inv_dir[1],
+      (local_bvmax[2] - data.ray_origin[2]) * data.ray_inv_dir[2],
   };
   /* `va` and `vb` are the coordinates of the AABB edge closest to the ray */
   float va[3], vb[3];
@@ -792,14 +792,14 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
   if (rtmin <= rtmax) {
     float dvec[3];
     copy_v3_v3(r_point, local_bvmax);
-    sub_v3_v3v3(dvec, local_bvmax, data->ray_origin);
-    *r_depth = dot_v3v3(dvec, data->ray_direction);
+    sub_v3_v3v3(dvec, local_bvmax, data.ray_origin);
+    *r_depth = dot_v3v3(dvec, data.ray_direction);
     return 0.0f;
   }
 
   /* The main_axis is the intersection of the first far plane and the last near plane, which must
    * be the third axis that is orthogonal to the normals of both planes. */
-  if (data->ray_direction[main_axis] >= 0.0f) {
+  if (data.ray_direction[main_axis] >= 0.0f) {
     va[main_axis] = local_bvmin[main_axis];
     vb[main_axis] = local_bvmax[main_axis];
   }
@@ -808,8 +808,7 @@ float dist_squared_ray_to_aabb_v3(const DistRayAABB_Precalc *data,
     vb[main_axis] = local_bvmin[main_axis];
   }
 
-  return dist_squared_ray_to_seg_v3(
-      data->ray_origin, data->ray_direction, va, vb, r_point, r_depth);
+  return dist_squared_ray_to_seg_v3(data.ray_origin, data.ray_direction, va, vb, r_point, r_depth);
 }
 
 float dist_squared_ray_to_aabb_v3_simple(const float ray_origin[3],
@@ -820,7 +819,7 @@ float dist_squared_ray_to_aabb_v3_simple(const float ray_origin[3],
                                          float *r_depth)
 {
   const DistRayAABB_Precalc data = dist_squared_ray_to_aabb_v3_precalc(ray_origin, ray_direction);
-  return dist_squared_ray_to_aabb_v3(&data, bb_min, bb_max, r_point, r_depth);
+  return dist_squared_ray_to_aabb_v3(data, bb_min, bb_max, r_point, r_depth);
 }
 
 /** \} */
@@ -829,7 +828,7 @@ float dist_squared_ray_to_aabb_v3_simple(const float ray_origin[3],
 /** \name dist_squared_to_projected_aabb and helpers
  * \{ */
 
-void dist_squared_to_projected_aabb_precalc(DistProjectedAABBPrecalc *precalc,
+void dist_squared_to_projected_aabb_precalc(DistProjectedAABBPrecalc &precalc,
                                             const float projmat[4][4],
                                             const float winsize[2],
                                             const float mval[2])
@@ -837,67 +836,67 @@ void dist_squared_to_projected_aabb_precalc(DistProjectedAABBPrecalc *precalc,
   float win_half[2], relative_mval[2], px[4], py[4];
 
   mul_v2_v2fl(win_half, winsize, 0.5f);
-  sub_v2_v2v2(precalc->mval, mval, win_half);
+  sub_v2_v2v2(precalc.mval, mval, win_half);
 
-  relative_mval[0] = precalc->mval[0] / win_half[0];
-  relative_mval[1] = precalc->mval[1] / win_half[1];
+  relative_mval[0] = precalc.mval[0] / win_half[0];
+  relative_mval[1] = precalc.mval[1] / win_half[1];
 
-  copy_m4_m4(precalc->pmat, projmat);
+  copy_m4_m4(precalc.pmat, projmat);
   for (int i = 0; i < 4; i++) {
-    px[i] = precalc->pmat[i][0] - precalc->pmat[i][3] * relative_mval[0];
-    py[i] = precalc->pmat[i][1] - precalc->pmat[i][3] * relative_mval[1];
+    px[i] = precalc.pmat[i][0] - precalc.pmat[i][3] * relative_mval[0];
+    py[i] = precalc.pmat[i][1] - precalc.pmat[i][3] * relative_mval[1];
 
-    precalc->pmat[i][0] *= win_half[0];
-    precalc->pmat[i][1] *= win_half[1];
+    precalc.pmat[i][0] *= win_half[0];
+    precalc.pmat[i][1] *= win_half[1];
   }
 #if 0
   float projmat_trans[4][4];
   transpose_m4_m4(projmat_trans, projmat);
   if (!isect_plane_plane_plane_v3(
-          projmat_trans[0], projmat_trans[1], projmat_trans[3], precalc->ray_origin))
+          projmat_trans[0], projmat_trans[1], projmat_trans[3], precalc.ray_origin))
   {
     /* Orthographic projection. */
-    isect_plane_plane_v3(px, py, precalc->ray_origin, precalc->ray_direction);
+    isect_plane_plane_v3(px, py, precalc.ray_origin, precalc.ray_direction);
   }
   else {
     /* Perspective projection. */
-    cross_v3_v3v3(precalc->ray_direction, py, px);
+    cross_v3_v3v3(precalc.ray_direction, py, px);
     // normalize_v3(precalc->ray_direction);
   }
 #else
-  if (!isect_plane_plane_v3(px, py, precalc->ray_origin, precalc->ray_direction)) {
+  if (!isect_plane_plane_v3(px, py, precalc.ray_origin, precalc.ray_direction)) {
     /* Matrix with weird co-planar planes. Undetermined origin. */
-    zero_v3(precalc->ray_origin);
-    precalc->ray_direction[0] = precalc->pmat[0][3];
-    precalc->ray_direction[1] = precalc->pmat[1][3];
-    precalc->ray_direction[2] = precalc->pmat[2][3];
+    zero_v3(precalc.ray_origin);
+    precalc.ray_direction[0] = precalc.pmat[0][3];
+    precalc.ray_direction[1] = precalc.pmat[1][3];
+    precalc.ray_direction[2] = precalc.pmat[2][3];
   }
 #endif
 
   for (int i = 0; i < 3; i++) {
-    precalc->ray_inv_dir[i] = (precalc->ray_direction[i] != 0.0f) ?
-                                  (1.0f / precalc->ray_direction[i]) :
-                                  FLT_MAX;
+    precalc.ray_inv_dir[i] = (precalc.ray_direction[i] != 0.0f) ?
+                                 (1.0f / precalc.ray_direction[i]) :
+                                 FLT_MAX;
   }
 }
 
-float dist_squared_to_projected_aabb(DistProjectedAABBPrecalc *data,
+float dist_squared_to_projected_aabb(const DistProjectedAABBPrecalc &data,
                                      const float bbmin[3],
                                      const float bbmax[3],
                                      bool r_axis_closest[3])
 {
   float local_bvmin[3], local_bvmax[3];
-  aabb_get_near_far_from_plane(data->ray_direction, bbmin, bbmax, local_bvmin, local_bvmax);
+  aabb_get_near_far_from_plane(data.ray_direction, bbmin, bbmax, local_bvmin, local_bvmax);
 
   const float tmin[3] = {
-      (local_bvmin[0] - data->ray_origin[0]) * data->ray_inv_dir[0],
-      (local_bvmin[1] - data->ray_origin[1]) * data->ray_inv_dir[1],
-      (local_bvmin[2] - data->ray_origin[2]) * data->ray_inv_dir[2],
+      (local_bvmin[0] - data.ray_origin[0]) * data.ray_inv_dir[0],
+      (local_bvmin[1] - data.ray_origin[1]) * data.ray_inv_dir[1],
+      (local_bvmin[2] - data.ray_origin[2]) * data.ray_inv_dir[2],
   };
   const float tmax[3] = {
-      (local_bvmax[0] - data->ray_origin[0]) * data->ray_inv_dir[0],
-      (local_bvmax[1] - data->ray_origin[1]) * data->ray_inv_dir[1],
-      (local_bvmax[2] - data->ray_origin[2]) * data->ray_inv_dir[2],
+      (local_bvmax[0] - data.ray_origin[0]) * data.ray_inv_dir[0],
+      (local_bvmax[1] - data.ray_origin[1]) * data.ray_inv_dir[1],
+      (local_bvmax[2] - data.ray_origin[2]) * data.ray_inv_dir[2],
   };
   /* `va` and `vb` are the coordinates of the AABB edge closest to the ray */
   float va[3], vb[3];
@@ -913,38 +912,38 @@ float dist_squared_to_projected_aabb(DistProjectedAABBPrecalc *data,
     rtmax = tmax[0];
     va[0] = vb[0] = local_bvmax[0];
     main_axis = 3;
-    r_axis_closest[0] = data->ray_direction[0] < 0.0f;
+    r_axis_closest[0] = data.ray_direction[0] < 0.0f;
   }
   else if ((tmax[1] <= tmax[0]) && (tmax[1] <= tmax[2])) {
     rtmax = tmax[1];
     va[1] = vb[1] = local_bvmax[1];
     main_axis = 2;
-    r_axis_closest[1] = data->ray_direction[1] < 0.0f;
+    r_axis_closest[1] = data.ray_direction[1] < 0.0f;
   }
   else {
     rtmax = tmax[2];
     va[2] = vb[2] = local_bvmax[2];
     main_axis = 1;
-    r_axis_closest[2] = data->ray_direction[2] < 0.0f;
+    r_axis_closest[2] = data.ray_direction[2] < 0.0f;
   }
 
   if ((tmin[0] >= tmin[1]) && (tmin[0] >= tmin[2])) {
     rtmin = tmin[0];
     va[0] = vb[0] = local_bvmin[0];
     main_axis -= 3;
-    r_axis_closest[0] = data->ray_direction[0] >= 0.0f;
+    r_axis_closest[0] = data.ray_direction[0] >= 0.0f;
   }
   else if ((tmin[1] >= tmin[0]) && (tmin[1] >= tmin[2])) {
     rtmin = tmin[1];
     va[1] = vb[1] = local_bvmin[1];
     main_axis -= 1;
-    r_axis_closest[1] = data->ray_direction[1] >= 0.0f;
+    r_axis_closest[1] = data.ray_direction[1] >= 0.0f;
   }
   else {
     rtmin = tmin[2];
     va[2] = vb[2] = local_bvmin[2];
     main_axis -= 2;
-    r_axis_closest[2] = data->ray_direction[2] >= 0.0f;
+    r_axis_closest[2] = data.ray_direction[2] >= 0.0f;
   }
   if (main_axis < 0) {
     main_axis += 3;
@@ -955,7 +954,7 @@ float dist_squared_to_projected_aabb(DistProjectedAABBPrecalc *data,
     return 0;
   }
 
-  if (data->ray_direction[main_axis] >= 0.0f) {
+  if (data.ray_direction[main_axis] >= 0.0f) {
     va[main_axis] = local_bvmin[main_axis];
     vb[main_axis] = local_bvmax[main_axis];
   }
@@ -966,18 +965,18 @@ float dist_squared_to_projected_aabb(DistProjectedAABBPrecalc *data,
   float scale = fabsf(local_bvmax[main_axis] - local_bvmin[main_axis]);
 
   float va2d[2] = {
-      (dot_m4_v3_row_x(data->pmat, va) + data->pmat[3][0]),
-      (dot_m4_v3_row_y(data->pmat, va) + data->pmat[3][1]),
+      (dot_m4_v3_row_x(data.pmat, va) + data.pmat[3][0]),
+      (dot_m4_v3_row_y(data.pmat, va) + data.pmat[3][1]),
   };
   float vb2d[2] = {
-      (va2d[0] + data->pmat[main_axis][0] * scale),
-      (va2d[1] + data->pmat[main_axis][1] * scale),
+      (va2d[0] + data.pmat[main_axis][0] * scale),
+      (va2d[1] + data.pmat[main_axis][1] * scale),
   };
 
-  float w_a = mul_project_m4_v3_zfac(data->pmat, va);
+  float w_a = mul_project_m4_v3_zfac(data.pmat, va);
   if (w_a != 1.0f) {
     /* Perspective Projection. */
-    float w_b = w_a + data->pmat[main_axis][3] * scale;
+    float w_b = w_a + data.pmat[main_axis][3] * scale;
     va2d[0] /= w_a;
     va2d[1] /= w_a;
     vb2d[0] /= w_b;
@@ -985,27 +984,27 @@ float dist_squared_to_projected_aabb(DistProjectedAABBPrecalc *data,
   }
 
   float dvec[2], edge[2], lambda, rdist_sq;
-  sub_v2_v2v2(dvec, data->mval, va2d);
+  sub_v2_v2v2(dvec, data.mval, va2d);
   sub_v2_v2v2(edge, vb2d, va2d);
   lambda = dot_v2v2(dvec, edge);
   if (lambda != 0.0f) {
     lambda /= len_squared_v2(edge);
     if (lambda <= 0.0f) {
-      rdist_sq = len_squared_v2v2(data->mval, va2d);
+      rdist_sq = len_squared_v2v2(data.mval, va2d);
       r_axis_closest[main_axis] = true;
     }
     else if (lambda >= 1.0f) {
-      rdist_sq = len_squared_v2v2(data->mval, vb2d);
+      rdist_sq = len_squared_v2v2(data.mval, vb2d);
       r_axis_closest[main_axis] = false;
     }
     else {
       madd_v2_v2fl(va2d, edge, lambda);
-      rdist_sq = len_squared_v2v2(data->mval, va2d);
+      rdist_sq = len_squared_v2v2(data.mval, va2d);
       r_axis_closest[main_axis] = lambda < 0.5f;
     }
   }
   else {
-    rdist_sq = len_squared_v2v2(data->mval, va2d);
+    rdist_sq = len_squared_v2v2(data.mval, va2d);
   }
 
   return rdist_sq;
@@ -1018,10 +1017,10 @@ float dist_squared_to_projected_aabb_simple(const float projmat[4][4],
                                             const float bbmax[3])
 {
   DistProjectedAABBPrecalc data;
-  dist_squared_to_projected_aabb_precalc(&data, projmat, winsize, mval);
+  dist_squared_to_projected_aabb_precalc(data, projmat, winsize, mval);
 
   bool dummy[3] = {true, true, true};
-  return dist_squared_to_projected_aabb(&data, bbmin, bbmax, dummy);
+  return dist_squared_to_projected_aabb(data, bbmin, bbmax, dummy);
 }
 
 /** \} */
@@ -1667,7 +1666,7 @@ bool isect_line_segment_tri_v3(const float p1[3],
                                const float v0[3],
                                const float v1[3],
                                const float v2[3],
-                               float *r_lambda,
+                               float &r_lambda,
                                float r_uv[2])
 {
 
@@ -1699,8 +1698,8 @@ bool isect_line_segment_tri_v3(const float p1[3],
     return false;
   }
 
-  *r_lambda = f * dot_v3v3(e2, q);
-  if ((*r_lambda < 0.0f) || (*r_lambda > 1.0f)) {
+  r_lambda = f * dot_v3v3(e2, q);
+  if ((r_lambda < 0.0f) || (r_lambda > 1.0f)) {
     return false;
   }
 
@@ -1717,7 +1716,7 @@ bool isect_line_tri_v3(const float p1[3],
                        const float v0[3],
                        const float v1[3],
                        const float v2[3],
-                       float *r_lambda,
+                       float &r_lambda,
                        float r_uv[2])
 {
   float p[3], s[3], d[3], e1[3], e2[3], q[3];
@@ -1748,7 +1747,7 @@ bool isect_line_tri_v3(const float p1[3],
     return false;
   }
 
-  *r_lambda = f * dot_v3v3(e2, q);
+  r_lambda = f * dot_v3v3(e2, q);
 
   if (r_uv) {
     r_uv[0] = u;
@@ -1763,7 +1762,7 @@ bool isect_line_segment_tri_epsilon_v3(const float p1[3],
                                        const float v0[3],
                                        const float v1[3],
                                        const float v2[3],
-                                       float *r_lambda,
+                                       float &r_lambda,
                                        float r_uv[2],
                                        const float epsilon)
 {
@@ -1796,8 +1795,8 @@ bool isect_line_segment_tri_epsilon_v3(const float p1[3],
     return false;
   }
 
-  *r_lambda = f * dot_v3v3(e2, q);
-  if ((*r_lambda < 0.0f) || (*r_lambda > 1.0f)) {
+  r_lambda = f * dot_v3v3(e2, q);
+  if ((r_lambda < 0.0f) || (r_lambda > 1.0f)) {
     return false;
   }
 
@@ -1864,7 +1863,7 @@ bool isect_ray_plane_v3_factor(const float ray_origin[3],
                                const float ray_direction[3],
                                const float plane_co[3],
                                const float plane_no[3],
-                               float *r_lambda)
+                               float &r_lambda)
 {
   float h[3];
   float dot = dot_v3v3(plane_no, ray_direction);
@@ -1872,14 +1871,14 @@ bool isect_ray_plane_v3_factor(const float ray_origin[3],
     return false;
   }
   sub_v3_v3v3(h, ray_origin, plane_co);
-  *r_lambda = -dot_v3v3(plane_no, h) / dot;
+  r_lambda = -dot_v3v3(plane_no, h) / dot;
   return true;
 }
 
 bool isect_ray_plane_v3(const float ray_origin[3],
                         const float ray_direction[3],
                         const float plane[4],
-                        float *r_lambda,
+                        float &r_lambda,
                         const bool clip)
 {
   float plane_co[3], plane_no[3];
@@ -1887,7 +1886,7 @@ bool isect_ray_plane_v3(const float ray_origin[3],
   if (!isect_ray_plane_v3_factor(ray_origin, ray_direction, plane_co, plane_no, r_lambda)) {
     return false;
   }
-  if (clip && (*r_lambda < 0.0f)) {
+  if (clip && (r_lambda < 0.0f)) {
     return false;
   }
   return true;
@@ -1898,7 +1897,7 @@ bool isect_ray_tri_epsilon_v3(const float ray_origin[3],
                               const float v0[3],
                               const float v1[3],
                               const float v2[3],
-                              float *r_lambda,
+                              float &r_lambda,
                               float r_uv[2],
                               const float epsilon)
 {
@@ -1929,8 +1928,8 @@ bool isect_ray_tri_epsilon_v3(const float ray_origin[3],
     return false;
   }
 
-  *r_lambda = f * dot_v3v3(e2, q);
-  if (*r_lambda < 0.0f) {
+  r_lambda = f * dot_v3v3(e2, q);
+  if (r_lambda < 0.0f) {
     return false;
   }
 
@@ -1942,7 +1941,7 @@ bool isect_ray_tri_epsilon_v3(const float ray_origin[3],
   return true;
 }
 
-void isect_ray_tri_watertight_v3_precalc(IsectRayPrecalc *isect_precalc,
+void isect_ray_tri_watertight_v3_precalc(IsectRayPrecalc &isect_precalc,
                                          const float ray_direction[3])
 {
   float inv_dir_z;
@@ -1959,30 +1958,30 @@ void isect_ray_tri_watertight_v3_precalc(IsectRayPrecalc *isect_precalc,
 
   /* Calculate the shear constants. */
   inv_dir_z = 1.0f / ray_direction[kz];
-  isect_precalc->sx = ray_direction[kx] * inv_dir_z;
-  isect_precalc->sy = ray_direction[ky] * inv_dir_z;
-  isect_precalc->sz = inv_dir_z;
+  isect_precalc.sx = ray_direction[kx] * inv_dir_z;
+  isect_precalc.sy = ray_direction[ky] * inv_dir_z;
+  isect_precalc.sz = inv_dir_z;
 
   /* Store the dimensions. */
-  isect_precalc->kx = kx;
-  isect_precalc->ky = ky;
-  isect_precalc->kz = kz;
+  isect_precalc.kx = kx;
+  isect_precalc.ky = ky;
+  isect_precalc.kz = kz;
 }
 
 bool isect_ray_tri_watertight_v3(const float ray_origin[3],
-                                 const IsectRayPrecalc *isect_precalc,
+                                 const IsectRayPrecalc &isect_precalc,
                                  const float v0[3],
                                  const float v1[3],
                                  const float v2[3],
                                  float *r_lambda,
                                  float r_uv[2])
 {
-  const int kx = isect_precalc->kx;
-  const int ky = isect_precalc->ky;
-  const int kz = isect_precalc->kz;
-  const float sx = isect_precalc->sx;
-  const float sy = isect_precalc->sy;
-  const float sz = isect_precalc->sz;
+  const int kx = isect_precalc.kx;
+  const int ky = isect_precalc.ky;
+  const int kz = isect_precalc.kz;
+  const float sx = isect_precalc.sx;
+  const float sy = isect_precalc.sy;
+  const float sz = isect_precalc.sz;
 
   /* Calculate vertices relative to ray origin. */
   const float a[3] = {v0[0] - ray_origin[0], v0[1] - ray_origin[1], v0[2] - ray_origin[2]};
@@ -2054,8 +2053,8 @@ bool isect_ray_tri_watertight_v3_simple(const float ray_origin[3],
                                         float r_uv[2])
 {
   IsectRayPrecalc isect_precalc;
-  isect_ray_tri_watertight_v3_precalc(&isect_precalc, ray_direction);
-  return isect_ray_tri_watertight_v3(ray_origin, &isect_precalc, v0, v1, v2, r_lambda, r_uv);
+  isect_ray_tri_watertight_v3_precalc(isect_precalc, ray_direction);
+  return isect_ray_tri_watertight_v3(ray_origin, isect_precalc, v0, v1, v2, r_lambda, r_uv);
 }
 
 #if 0 /* UNUSED */
@@ -2191,7 +2190,7 @@ bool isect_ray_line_v3(const float ray_origin[3],
                        const float ray_direction[3],
                        const float v0[3],
                        const float v1[3],
-                       float *r_lambda)
+                       float &r_lambda)
 {
   float a[3], t[3], n[3];
   sub_v3_v3v3(a, v1, v0);
@@ -2216,7 +2215,7 @@ bool isect_ray_line_v3(const float ray_origin[3],
   sub_v3_v3v3(c, n, t);
   cross_v3_v3v3(cray, c, ray_direction);
 
-  *r_lambda = dot_v3v3(cray, n) / nlen;
+  r_lambda = dot_v3v3(cray, n) / nlen;
 
   return true;
 }
@@ -2401,7 +2400,7 @@ bool isect_tri_tri_v3_ex(const float tri_a[3][3],
                          const float tri_b[3][3],
                          float r_i1[3],
                          float r_i2[3],
-                         int *r_tri_a_edge_isect_count)
+                         int &r_tri_a_edge_isect_count)
 {
   struct {
     /* Factor that indicates the position of the intersection point on the line
@@ -2413,7 +2412,7 @@ bool isect_tri_tri_v3_ex(const float tri_a[3][3],
 
   float side[2][3];
   double ba[3], bc[3], plane_a[4], plane_b[4];
-  *r_tri_a_edge_isect_count = 0;
+  r_tri_a_edge_isect_count = 0;
 
   sub_v3db_v3fl_v3fl(ba, tri_a[0], tri_a[1]);
   sub_v3db_v3fl_v3fl(bc, tri_a[2], tri_a[1]);
@@ -2512,18 +2511,18 @@ bool isect_tri_tri_v3_ex(const float tri_a[3][3],
       copy_v3_v3(r_i1, range[0].loc[0]);
       if (range[0].max <= range[1].max) {
         copy_v3_v3(r_i2, range[0].loc[1]);
-        *r_tri_a_edge_isect_count = 2;
+        r_tri_a_edge_isect_count = 2;
       }
       else {
         copy_v3_v3(r_i2, range[1].loc[1]);
-        *r_tri_a_edge_isect_count = 1;
+        r_tri_a_edge_isect_count = 1;
       }
     }
     else {
       if (range[0].max <= range[1].max) {
         copy_v3_v3(r_i1, range[0].loc[1]);
         copy_v3_v3(r_i2, range[1].loc[0]);
-        *r_tri_a_edge_isect_count = 1;
+        r_tri_a_edge_isect_count = 1;
       }
       else {
         copy_v3_v3(r_i1, range[1].loc[0]);
@@ -2553,7 +2552,7 @@ bool isect_tri_tri_v3(const float t_a0[3],
   copy_v3_v3(tri_b[0], t_b0);
   copy_v3_v3(tri_b[1], t_b1);
   copy_v3_v3(tri_b[2], t_b2);
-  return isect_tri_tri_v3_ex(tri_a, tri_b, r_i1, r_i2, &dummy);
+  return isect_tri_tri_v3_ex(tri_a, tri_b, r_i1, r_i2, dummy);
 }
 
 /** \} */
@@ -2744,7 +2743,7 @@ bool isect_tri_tri_v2(const float t_a0[2],
 
 /* "Improved Collision detection and Response" */
 static bool getLowestRoot(
-    const float a, const float b, const float c, const float maxR, float *root)
+    const float a, const float b, const float c, const float maxR, float &root)
 {
   /* Check if a solution exists */
   const float determinant = b * b - 4.0f * a * c;
@@ -2764,14 +2763,14 @@ static bool getLowestRoot(
 
     /* Get lowest root: */
     if (r1 > 0.0f && r1 < maxR) {
-      *root = r1;
+      root = r1;
       return true;
     }
 
     /* It is possible that we want x2 - this can happen */
     /* if x1 < 0 */
     if (r2 > 0.0f && r2 < maxR) {
-      *root = r2;
+      root = r2;
       return true;
     }
   }
@@ -2807,7 +2806,7 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
                                   const float v0[3],
                                   const float v1[3],
                                   const float v2[3],
-                                  float *r_lambda,
+                                  float &r_lambda,
                                   float ipoint[3])
 {
   float e1[3], e2[3], e3[3], point[3], vel[3], /*dist[3],*/ nor[3], temp[3], bv[3];
@@ -2875,13 +2874,13 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
 
     if (z <= 0.0f && (x >= 0.0f && y >= 0.0f)) {
       // ((uint32_t(z) & ~(uint32_t(x) | uint32_t(y))) & 0x80000000)
-      *r_lambda = t0;
+      r_lambda = t0;
       copy_v3_v3(ipoint, point);
       return true;
     }
   }
 
-  *r_lambda = 1.0f;
+  r_lambda = 1.0f;
 
   /*---test points---*/
   a = dot_v3v3(vel, vel);
@@ -2891,7 +2890,7 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * dot_v3v3(vel, temp);
   c = dot_v3v3(temp, temp) - radius2;
 
-  if (getLowestRoot(a, b, c, *r_lambda, r_lambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, r_lambda)) {
     copy_v3_v3(ipoint, v0);
     found_by_sweep = true;
   }
@@ -2901,7 +2900,7 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * dot_v3v3(vel, temp);
   c = dot_v3v3(temp, temp) - radius2;
 
-  if (getLowestRoot(a, b, c, *r_lambda, r_lambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, r_lambda)) {
     copy_v3_v3(ipoint, v1);
     found_by_sweep = true;
   }
@@ -2911,7 +2910,7 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * dot_v3v3(vel, temp);
   c = dot_v3v3(temp, temp) - radius2;
 
-  if (getLowestRoot(a, b, c, *r_lambda, r_lambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, r_lambda)) {
     copy_v3_v3(ipoint, v2);
     found_by_sweep = true;
   }
@@ -2930,11 +2929,11 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * (elen2 * dot_v3v3(vel, bv) - edotv * edotbv);
   c = elen2 * (radius2 - dot_v3v3(bv, bv)) + edotbv * edotbv;
 
-  if (getLowestRoot(a, b, c, *r_lambda, &newLambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, newLambda)) {
     e = (edotv * newLambda - edotbv) / elen2;
 
     if (e >= 0.0f && e <= 1.0f) {
-      *r_lambda = newLambda;
+      r_lambda = newLambda;
       copy_v3_v3(ipoint, e1);
       mul_v3_fl(ipoint, e);
       add_v3_v3(ipoint, v0);
@@ -2952,11 +2951,11 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * (elen2 * dot_v3v3(vel, bv) - edotv * edotbv);
   c = elen2 * (radius2 - dot_v3v3(bv, bv)) + edotbv * edotbv;
 
-  if (getLowestRoot(a, b, c, *r_lambda, &newLambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, newLambda)) {
     e = (edotv * newLambda - edotbv) / elen2;
 
     if (e >= 0.0f && e <= 1.0f) {
-      *r_lambda = newLambda;
+      r_lambda = newLambda;
       copy_v3_v3(ipoint, e2);
       mul_v3_fl(ipoint, e);
       add_v3_v3(ipoint, v0);
@@ -2979,11 +2978,11 @@ bool isect_sweeping_sphere_tri_v3(const float p1[3],
   b = 2.0f * (elen2 * dot_v3v3(vel, bv) - edotv * edotbv);
   c = elen2 * (radius2 - dot_v3v3(bv, bv)) + edotbv * edotbv;
 
-  if (getLowestRoot(a, b, c, *r_lambda, &newLambda)) {
+  if (getLowestRoot(a, b, c, r_lambda, newLambda)) {
     e = (edotv * newLambda - edotbv) / elen2;
 
     if (e >= 0.0f && e <= 1.0f) {
-      *r_lambda = newLambda;
+      r_lambda = newLambda;
       copy_v3_v3(ipoint, e3);
       mul_v3_fl(ipoint, e);
       add_v3_v3(ipoint, v1);
@@ -3232,22 +3231,22 @@ bool isect_aabb_aabb_v3(const float min1[3],
           min2[1] < max1[1] && min2[2] < max1[2]);
 }
 
-void isect_ray_aabb_v3_precalc(IsectRayAABB_Precalc *data,
+void isect_ray_aabb_v3_precalc(IsectRayAABB_Precalc &data,
                                const float ray_origin[3],
                                const float ray_direction[3])
 {
-  copy_v3_v3(data->ray_origin, ray_origin);
+  copy_v3_v3(data.ray_origin, ray_origin);
 
-  data->ray_inv_dir[0] = 1.0f / ray_direction[0];
-  data->ray_inv_dir[1] = 1.0f / ray_direction[1];
-  data->ray_inv_dir[2] = 1.0f / ray_direction[2];
+  data.ray_inv_dir[0] = 1.0f / ray_direction[0];
+  data.ray_inv_dir[1] = 1.0f / ray_direction[1];
+  data.ray_inv_dir[2] = 1.0f / ray_direction[2];
 
-  data->sign[0] = data->ray_inv_dir[0] < 0.0f;
-  data->sign[1] = data->ray_inv_dir[1] < 0.0f;
-  data->sign[2] = data->ray_inv_dir[2] < 0.0f;
+  data.sign[0] = data.ray_inv_dir[0] < 0.0f;
+  data.sign[1] = data.ray_inv_dir[1] < 0.0f;
+  data.sign[2] = data.ray_inv_dir[2] < 0.0f;
 }
 
-bool isect_ray_aabb_v3(const IsectRayAABB_Precalc *data,
+bool isect_ray_aabb_v3(const IsectRayAABB_Precalc &data,
                        const float bb_min[3],
                        const float bb_max[3],
                        float *r_tmin)
@@ -3259,11 +3258,11 @@ bool isect_ray_aabb_v3(const IsectRayAABB_Precalc *data,
   copy_v3_v3(bbox[0], bb_min);
   copy_v3_v3(bbox[1], bb_max);
 
-  float tmin = (bbox[data->sign[0]][0] - data->ray_origin[0]) * data->ray_inv_dir[0];
-  float tmax = (bbox[1 - data->sign[0]][0] - data->ray_origin[0]) * data->ray_inv_dir[0];
+  float tmin = (bbox[data.sign[0]][0] - data.ray_origin[0]) * data.ray_inv_dir[0];
+  float tmax = (bbox[1 - data.sign[0]][0] - data.ray_origin[0]) * data.ray_inv_dir[0];
 
-  const float tymin = (bbox[data->sign[1]][1] - data->ray_origin[1]) * data->ray_inv_dir[1];
-  const float tymax = (bbox[1 - data->sign[1]][1] - data->ray_origin[1]) * data->ray_inv_dir[1];
+  const float tymin = (bbox[data.sign[1]][1] - data.ray_origin[1]) * data.ray_inv_dir[1];
+  const float tymax = (bbox[1 - data.sign[1]][1] - data.ray_origin[1]) * data.ray_inv_dir[1];
 
   if ((tmin > tymax) || (tymin > tmax)) {
     return false;
@@ -3272,8 +3271,8 @@ bool isect_ray_aabb_v3(const IsectRayAABB_Precalc *data,
   tmin = std::max(tymin, tmin);
   tmax = std::min(tymax, tmax);
 
-  const float tzmin = (bbox[data->sign[2]][2] - data->ray_origin[2]) * data->ray_inv_dir[2];
-  const float tzmax = (bbox[1 - data->sign[2]][2] - data->ray_origin[2]) * data->ray_inv_dir[2];
+  const float tzmin = (bbox[data.sign[2]][2] - data.ray_origin[2]) * data.ray_inv_dir[2];
+  const float tzmax = (bbox[1 - data.sign[2]][2] - data.ray_origin[2]) * data.ray_inv_dir[2];
 
   if ((tmin > tzmax) || (tzmin > tmax)) {
     return false;
@@ -3539,7 +3538,7 @@ static bool point_in_slice_as(const float p[3], const float origin[3], const flo
   return true;
 }
 
-bool point_in_slice_seg(float p[3], float l1[3], float l2[3])
+bool point_in_slice_seg(const float p[3], const float l1[3], const float l2[3])
 {
   float normal[3];
 
@@ -3757,7 +3756,7 @@ static bool barycentric_weights(const float v1[3],
   float wtot;
   int i, j;
 
-  axis_dominant_v3(&i, &j, n);
+  axis_dominant_v3(i, j, n);
 
   w[0] = tri_signed_area(v2, v3, co, i, j);
   w[1] = tri_signed_area(v3, v1, co, i, j);
@@ -4220,15 +4219,15 @@ struct Double2_Len {
 
 /* Mean value weights - smooth interpolation weights for polygons with
  * more than 3 vertices */
-static float mean_value_half_tan_v3(const Float3_Len *d_curr, const Float3_Len *d_next)
+static float mean_value_half_tan_v3(const Float3_Len &d_curr, const Float3_Len &d_next)
 {
   float cross[3];
-  cross_v3_v3v3(cross, d_curr->dir, d_next->dir);
+  cross_v3_v3v3(cross, d_curr.dir, d_next.dir);
   const float area = len_v3(cross);
   /* Compare against zero since 'FLT_EPSILON' can be too large, see: #73348. */
   if (area != 0.0f) [[likely]] {
-    const float dot = dot_v3v3(d_curr->dir, d_next->dir);
-    const float len = d_curr->len * d_next->len;
+    const float dot = dot_v3v3(d_curr.dir, d_next.dir);
+    const float len = d_curr.len * d_next.len;
     const float result = (len - dot) / area;
     if (isfinite(result)) {
       return result;
@@ -4246,14 +4245,14 @@ static float mean_value_half_tan_v3(const Float3_Len *d_curr, const Float3_Len *
  * do not indicate a point "inside" the polygon.
  * To resolve this, doubles are used.
  */
-static double mean_value_half_tan_v2_db(const Double2_Len *d_curr, const Double2_Len *d_next)
+static double mean_value_half_tan_v2_db(const Double2_Len &d_curr, const Double2_Len &d_next)
 {
   /* Different from the 3d version but still correct. */
-  const double area = cross_v2v2_db(d_curr->dir, d_next->dir);
+  const double area = cross_v2v2_db(d_curr.dir, d_next.dir);
   /* Compare against zero since 'FLT_EPSILON' can be too large, see: #73348. */
   if (area != 0.0) [[likely]] {
-    const double dot = dot_v2v2_db(d_curr->dir, d_next->dir);
-    const double len = d_curr->len * d_next->len;
+    const double dot = dot_v2v2_db(d_curr.dir, d_next.dir);
+    const double len = d_curr.len * d_next.len;
     const double result = (len - dot) / area;
     if (isfinite(result)) {
       return result;
@@ -4294,7 +4293,7 @@ void interp_weights_poly_v3(float *w, float v[][3], const int n, const float co[
 
   DIR_V3_SET(&d_curr, v_curr - 3 /* v[n - 2] */, co);
   DIR_V3_SET(&d_next, v_curr /* v[n - 1] */, co);
-  ht_prev = mean_value_half_tan_v3(&d_curr, &d_next);
+  ht_prev = mean_value_half_tan_v3(d_curr, d_next);
 
   while (i_next < n) {
     /* Mark Mayer et al algorithm that is used here does not operate well if vertex is close
@@ -4313,7 +4312,7 @@ void interp_weights_poly_v3(float *w, float v[][3], const int n, const float co[
 
     d_curr = d_next;
     DIR_V3_SET(&d_next, v_next, co);
-    ht = mean_value_half_tan_v3(&d_curr, &d_next);
+    ht = mean_value_half_tan_v3(d_curr, d_next);
     w[i_curr] = (ht_prev + ht) / d_curr.len;
     totweight += w[i_curr];
 
@@ -4379,7 +4378,7 @@ void interp_weights_poly_v2(float *w, float v[][2], const int n, const float co[
 
   DIR_V2_SET(&d_curr, v_curr - 2 /* v[n - 2] */, co);
   DIR_V2_SET(&d_next, v_curr /* v[n - 1] */, co);
-  ht_prev = mean_value_half_tan_v2_db(&d_curr, &d_next);
+  ht_prev = mean_value_half_tan_v2_db(d_curr, d_next);
 
   while (i_next < n) {
     /* Mark Mayer et al algorithm that is used here does not operate well if vertex is close
@@ -4398,7 +4397,7 @@ void interp_weights_poly_v2(float *w, float v[][2], const int n, const float co[
 
     d_curr = d_next;
     DIR_V2_SET(&d_next, v_next, co);
-    ht = mean_value_half_tan_v2_db(&d_curr, &d_next);
+    ht = mean_value_half_tan_v2_db(d_curr, d_next);
     w[i_curr] = (d_curr.len == 0.0) ? 0.0f : float((ht_prev + ht) / d_curr.len);
     totweight += w[i_curr];
 
@@ -5143,22 +5142,22 @@ static float snap_coordinate(float u)
   return u;
 }
 
-bool map_to_tube(float *r_u, float *r_v, const float x, const float y, const float z)
+bool map_to_tube(float &r_u, float &r_v, const float x, const float y, const float z)
 {
   bool regular = true;
   if (x * x + y * y < 1e-6f * 1e-6f) {
     regular = false; /* We're too close to the cylinder's axis. */
-    *r_u = 0.5f;
+    r_u = 0.5f;
   }
   else {
     /* The "Regular" case, just compute the coordinate. */
-    *r_u = snap_coordinate(atan2f(x, -y) / float(2.0f * M_PI));
+    r_u = snap_coordinate(atan2f(x, -y) / float(2.0f * M_PI));
   }
-  *r_v = (z + 1.0f) / 2.0f;
+  r_v = (z + 1.0f) / 2.0f;
   return regular;
 }
 
-bool map_to_sphere(float *r_u, float *r_v, const float x, const float y, const float z)
+bool map_to_sphere(float *r_u, float &r_v, const float x, const float y, const float z)
 {
   bool regular = true;
   const float epsilon = 0.25f / 65536.0f; /* i.e. Quarter of a texel on a 65536 x 65536 texture. */
@@ -5171,7 +5170,7 @@ bool map_to_sphere(float *r_u, float *r_v, const float x, const float y, const f
     /* The "Regular" case, just compute the coordinate. */
     *r_u = snap_coordinate(atan2f(x, -y) / float(2.0f * M_PI));
   }
-  *r_v = snap_coordinate(atan2f(len_xy, -z) / float(M_PI));
+  r_v = snap_coordinate(atan2f(len_xy, -z) / float(M_PI));
   return regular;
 }
 

@@ -235,7 +235,8 @@ class AnimDataConvertor {
   }
 
   /* Basic common check to decide whether a legacy fcurve should be processed or not. */
-  bool legacy_fcurves_is_valid_for_root_path(FCurve &fcurve, StringRefNull legacy_root_path) const
+  bool legacy_fcurves_is_valid_for_root_path(const FCurve &fcurve,
+                                             StringRefNull legacy_root_path) const
   {
     const StringRefNull rna_path = fcurve.rna_path();
     if (!rna_path.startswith(legacy_root_path)) {
@@ -248,7 +249,7 @@ class AnimDataConvertor {
    * Common filtering of FCurve RNA path to decide whether they can/need to be processed here or
    * not.
    */
-  bool animation_fcurve_is_valid(bAction *owner_action, FCurve &fcurve) const
+  bool animation_fcurve_is_valid(const bAction *owner_action, const FCurve &fcurve) const
   {
     if (!this->is_valid()) {
       return false;
@@ -268,11 +269,11 @@ class AnimDataConvertor {
 
   /* Iterator over all FCurves in a given animation data. */
 
-  bool fcurve_foreach_in_action(bAction *owner_action, FunctionRef<FCurveCallback> callback) const
+  bool fcurve_foreach_in_action(bAction &owner_action, FunctionRef<FCurveCallback> callback) const
   {
     bool is_changed = false;
-    animrig::foreach_fcurve_in_action(owner_action->wrap(), [&](FCurve &fcurve) {
-      const bool local_is_changed = callback(owner_action, fcurve);
+    animrig::foreach_fcurve_in_action(owner_action.wrap(), [&](FCurve &fcurve) {
+      const bool local_is_changed = callback(&owner_action, fcurve);
       is_changed = is_changed || local_is_changed;
     });
 
@@ -294,7 +295,7 @@ class AnimDataConvertor {
   {
     bool is_changed = false;
     if (nla_strip.act) {
-      if (this->fcurve_foreach_in_action(nla_strip.act, callback)) {
+      if (this->fcurve_foreach_in_action(*nla_strip.act, callback)) {
         DEG_id_tag_update(&nla_strip.act->id, ID_RECALC_ANIMATION);
         is_changed = true;
       }
@@ -310,13 +311,13 @@ class AnimDataConvertor {
   {
     bool is_changed = false;
     if (anim_data.action) {
-      if (this->fcurve_foreach_in_action(anim_data.action, callback)) {
+      if (this->fcurve_foreach_in_action(*anim_data.action, callback)) {
         DEG_id_tag_update(&anim_data.action->id, ID_RECALC_ANIMATION);
         is_changed = true;
       }
     }
     if (anim_data.tmpact) {
-      if (this->fcurve_foreach_in_action(anim_data.tmpact, callback)) {
+      if (this->fcurve_foreach_in_action(*anim_data.tmpact, callback)) {
         DEG_id_tag_update(&anim_data.tmpact->id, ID_RECALC_ANIMATION);
         is_changed = true;
       }
@@ -406,7 +407,7 @@ class AnimDataConvertor {
     }
 
     bool has_animation = false;
-    auto animation_detection_cb = [&](bAction *owner_action, FCurve &fcurve) -> bool {
+    auto animation_detection_cb = [&](const bAction *owner_action, const FCurve &fcurve) -> bool {
       /* Early out if we already know that the target data is animated. */
       if (has_animation) {
         return false;
@@ -447,7 +448,7 @@ class AnimDataConvertor {
     }
 
     auto fcurve_convert_cb = [&](const AnimDataFCurveConvertor *fcurve_convertor,
-                                 bAction *owner_action,
+                                 const bAction *owner_action,
                                  FCurve &fcurve,
                                  const std::string &rna_path_dst) {
       fcurve.rna_path_set(rna_path_dst);
@@ -474,7 +475,7 @@ class AnimDataConvertor {
 
     /* Update all FCurves which RNA path starts with the #root_path_src. */
     if (this->fcurve_convertors.is_empty()) {
-      auto fcurve_root_path_convert_cb = [&](bAction *owner_action, FCurve &fcurve) -> bool {
+      auto fcurve_root_path_convert_cb = [&](const bAction *owner_action, FCurve &fcurve) -> bool {
         if (!legacy_fcurves_is_valid_for_root_path(fcurve, this->root_path_src)) {
           return false;
         }
@@ -491,7 +492,7 @@ class AnimDataConvertor {
 
     /* Update all FCurves which RNA path starts with the #root_path_src, and remains of the path
      * matches one of the entries in #fcurve_convertors. */
-    auto fcurve_full_path_convert_cb = [&](bAction *owner_action, FCurve &fcurve) -> bool {
+    auto fcurve_full_path_convert_cb = [&](const bAction *owner_action, FCurve &fcurve) -> bool {
       if (!animation_fcurve_is_valid(owner_action, fcurve)) {
         return false;
       }
@@ -629,7 +630,7 @@ static void find_used_vertex_groups(const bGPDframe &gpf,
                                     Array<int> &r_indices)
 {
   Array<int> is_group_used(num_vertex_groups, false);
-  for (bGPDstroke &gps : gpf.strokes) {
+  for (const bGPDstroke &gps : gpf.strokes) {
     if (!gps.dvert) {
       continue;
     }
@@ -703,24 +704,24 @@ static float3x2 get_legacy_stroke_to_texture_matrix(const float2 uv_translation,
 /*
  * This gets the legacy layer-space to stroke-space matrix.
  */
-static float4x2 get_legacy_layer_to_stroke_matrix(bGPDstroke *gps)
+static float4x2 get_legacy_layer_to_stroke_matrix(const bGPDstroke &gps)
 {
   using namespace blender::math;
 
-  const bGPDspoint *points = gps->points;
-  const int totpoints = gps->totpoints;
+  const bGPDspoint *points = gps.points;
+  const int totpoints = gps.totpoints;
 
   if (totpoints < 2) {
     return float4x2::identity();
   }
 
-  const bGPDspoint *point0 = &points[0];
-  const bGPDspoint *point1 = &points[1];
-  const bGPDspoint *point3 = &points[int(totpoints * 0.75f)];
+  const bGPDspoint &point0 = points[0];
+  const bGPDspoint &point1 = points[1];
+  const bGPDspoint &point3 = points[int(totpoints * 0.75f)];
 
-  const float3 pt0 = float3(point0->x, point0->y, point0->z);
-  const float3 pt1 = float3(point1->x, point1->y, point1->z);
-  const float3 pt3 = float3(point3->x, point3->y, point3->z);
+  const float3 pt0 = float3(point0.x, point0.y, point0.z);
+  const float3 pt1 = float3(point1.x, point1.y, point1.z);
+  const float3 pt3 = float3(point3.x, point3.y, point3.z);
 
   /* Local X axis (p0 -> p1) */
   const float3 local_x = normalize(pt1 - pt0);
@@ -741,10 +742,10 @@ static float4x2 get_legacy_layer_to_stroke_matrix(bGPDstroke *gps)
   return mat;
 }
 
-static float4x2 get_legacy_texture_matrix(bGPDstroke *gps)
+static float4x2 get_legacy_texture_matrix(const bGPDstroke &gps)
 {
   const float3x2 texture_matrix = get_legacy_stroke_to_texture_matrix(
-      float2(gps->uv_translation), gps->uv_rotation, float2(gps->uv_scale));
+      float2(gps.uv_translation), gps.uv_rotation, float2(gps.uv_scale));
 
   const float4x2 strokemat = get_legacy_layer_to_stroke_matrix(gps);
   float4x3 strokemat4x3 = float4x3(strokemat);
@@ -777,7 +778,7 @@ static Drawing legacy_gpencil_frame_to_grease_pencil_drawing(
   int num_strokes = 0;
   int num_points = 0;
   bool has_bezier_stroke = false;
-  for (bGPDstroke &gps : gpf.strokes) {
+  for (const bGPDstroke &gps : gpf.strokes) {
     /* Check for a valid edit curve. This is only the case when the `editcurve` exists and wasn't
      * tagged for a stroke update. This tag indicates that the stroke points have changed,
      * invalidating the edit curve. */
@@ -975,7 +976,7 @@ static Drawing legacy_gpencil_frame_to_grease_pencil_drawing(
       BLI_assert_unreachable();
     }
 
-    const float4x2 legacy_texture_matrix = get_legacy_texture_matrix(&gps);
+    const float4x2 legacy_texture_matrix = get_legacy_texture_matrix(gps);
     legacy_texture_matrices[stroke_i] = legacy_texture_matrix;
 
     stroke_i++;
@@ -1012,8 +1013,8 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
 
   BLI_assert(!grease_pencil.id.properties);
   if (gpd.id.properties) {
-    grease_pencil.id.properties = IDP_CopyProperty(gpd.id.properties);
-    grease_pencil.id.system_properties = IDP_CopyProperty(gpd.id.properties);
+    grease_pencil.id.properties = &IDP_CopyProperty(gpd.id.properties);
+    grease_pencil.id.system_properties = &IDP_CopyProperty(gpd.id.properties);
   }
 
   /** Convert Grease Pencil data flag. */
@@ -1064,14 +1065,14 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
                        GP_LAYER_TREE_NODE_DISABLE_MASKS_IN_VIEWLAYER);
 
     /* Convert the layer masks. */
-    for (bGPDlayer_Mask &mask : gpl.mask_layers) {
-      LayerMask *new_mask = MEM_new<LayerMask>(__func__, mask.name);
-      new_mask->flag = GreasePencilLayerMaskFlag(mask.flag);
-      BLI_addtail(&new_layer.masks, new_mask);
+    for (const bGPDlayer_Mask &mask : gpl.mask_layers) {
+      LayerMask &new_mask = *MEM_new<LayerMask>(__func__, mask.name);
+      new_mask.flag = GreasePencilLayerMaskFlag(mask.flag);
+      BLI_addtail(&new_layer.masks, &new_mask);
     }
     new_layer.opacity = gpl.opacity;
 
-    for (bGPDframe &gpf : gpl.frames) {
+    for (const bGPDframe &gpf : gpl.frames) {
       Drawing *dst_drawing = grease_pencil.insert_frame(
           new_layer, gpf.framenum, 0, eBezTriple_KeyframeType(gpf.key_type));
       if (dst_drawing == nullptr) {
@@ -1089,7 +1090,7 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
     }
 
     if ((gpl.flag & GP_LAYER_ACTIVE) != 0) {
-      grease_pencil.set_active_layer(&new_layer);
+      grease_pencil.set_active_layer(new_layer);
     }
   }
 
@@ -1108,7 +1109,7 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
   layer_passes.finish();
 
   /* Copy vertex group names and settings. */
-  BKE_defgroup_copy_list(&grease_pencil.vertex_group_names, &gpd.vertex_group_names);
+  BKE_defgroup_copy_list(grease_pencil.vertex_group_names, gpd.vertex_group_names);
   grease_pencil.vertex_group_active_index = gpd.vertex_group_active_index;
 
   /* Convert the onion skinning settings. */
@@ -1141,7 +1142,7 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
    *
    * Note that currently, Actions IDs are not duplicated. They may be needed ultimately, but for
    * the time being, assuming invalid fcurves/drivers are fine here. */
-  if (AnimData *gpd_animdata = BKE_animdata_from_id(&gpd.id)) {
+  if (const AnimData *gpd_animdata = BKE_animdata_from_id(&gpd.id)) {
     grease_pencil.adt = BKE_animdata_copy_in_lib(
         &conversion_data.bmain, gpd.id.lib, gpd_animdata, LIB_ID_COPY_DEFAULT);
 
@@ -1162,106 +1163,106 @@ static void legacy_gpencil_to_grease_pencil(ConversionData &conversion_data,
 }
 
 constexpr const char *OFFSET_RADIUS_NODETREE_NAME = "Offset Radius GPv3 Conversion";
-static bNodeTree *offset_radius_node_tree_add(ConversionData &conversion_data, Library *library)
+static bNodeTree &offset_radius_node_tree_add(ConversionData &conversion_data, Library *library)
 {
   /* NOTE: DO NOT translate this ID name, it is used to find a potentially already existing
    * node-tree. */
-  bNodeTree *group = bke::node_tree_add_in_lib(
+  bNodeTree &group = bke::node_tree_add_in_lib(
       &conversion_data.bmain, library, OFFSET_RADIUS_NODETREE_NAME, "GeometryNodeTree");
 
-  if (!group->geometry_node_asset_traits) {
-    group->geometry_node_asset_traits = MEM_new<GeometryNodeAssetTraits>(__func__);
+  if (!group.geometry_node_asset_traits) {
+    group.geometry_node_asset_traits = MEM_new<GeometryNodeAssetTraits>(__func__);
   }
-  group->geometry_node_asset_traits->flag |= GEO_NODE_ASSET_MODIFIER;
+  group.geometry_node_asset_traits->flag |= GEO_NODE_ASSET_MODIFIER;
 
-  group->tree_interface.add_socket(
+  group.tree_interface.add_socket(
       DATA_("Geometry"), "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_INPUT, nullptr);
-  group->tree_interface.add_socket(
+  group.tree_interface.add_socket(
       DATA_("Geometry"), "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_OUTPUT, nullptr);
 
-  bNodeTreeInterfaceSocket *radius_offset = group->tree_interface.add_socket(
+  bNodeTreeInterfaceSocket &radius_offset = *group.tree_interface.add_socket(
       DATA_("Offset"), "", "NodeSocketFloat", NODE_INTERFACE_SOCKET_INPUT, nullptr);
-  auto &radius_offset_data = *static_cast<bNodeSocketValueFloat *>(radius_offset->socket_data);
+  auto &radius_offset_data = *static_cast<bNodeSocketValueFloat *>(radius_offset.socket_data);
   radius_offset_data.subtype = PROP_DISTANCE;
   radius_offset_data.min = -FLT_MAX;
   radius_offset_data.max = FLT_MAX;
 
-  group->tree_interface.add_socket(
+  group.tree_interface.add_socket(
       DATA_("Layer"), "", "NodeSocketString", NODE_INTERFACE_SOCKET_INPUT, nullptr);
 
-  bNode *group_output = bke::node_add_node(nullptr, *group, "NodeGroupOutput"_ustr);
-  group_output->location[0] = 800;
-  group_output->location[1] = 160;
-  bNode *group_input = bke::node_add_node(nullptr, *group, "NodeGroupInput"_ustr);
-  group_input->location[0] = 0;
-  group_input->location[1] = 160;
+  bNode &group_output = bke::node_add_node(nullptr, group, "NodeGroupOutput"_ustr);
+  group_output.location[0] = 800;
+  group_output.location[1] = 160;
+  bNode &group_input = bke::node_add_node(nullptr, group, "NodeGroupInput"_ustr);
+  group_input.location[0] = 0;
+  group_input.location[1] = 160;
 
-  bNode *set_curve_radius = bke::node_add_node(nullptr, *group, "GeometryNodeSetCurveRadius"_ustr);
-  set_curve_radius->location[0] = 600;
-  set_curve_radius->location[1] = 160;
-  bNode *named_layer_selection = bke::node_add_node(
-      nullptr, *group, "GeometryNodeInputNamedLayerSelection"_ustr);
-  named_layer_selection->location[0] = 200;
-  named_layer_selection->location[1] = 100;
-  bNode *input_radius = bke::node_add_node(nullptr, *group, "GeometryNodeInputRadius"_ustr);
-  input_radius->location[0] = 0;
-  input_radius->location[1] = 0;
+  bNode &set_curve_radius = bke::node_add_node(nullptr, group, "GeometryNodeSetCurveRadius"_ustr);
+  set_curve_radius.location[0] = 600;
+  set_curve_radius.location[1] = 160;
+  bNode &named_layer_selection = bke::node_add_node(
+      nullptr, group, "GeometryNodeInputNamedLayerSelection"_ustr);
+  named_layer_selection.location[0] = 200;
+  named_layer_selection.location[1] = 100;
+  bNode &input_radius = bke::node_add_node(nullptr, group, "GeometryNodeInputRadius"_ustr);
+  input_radius.location[0] = 0;
+  input_radius.location[1] = 0;
 
-  bNode *add = bke::node_add_node(nullptr, *group, "ShaderNodeMath"_ustr);
-  add->custom1 = NODE_MATH_ADD;
-  add->location[0] = 200;
-  add->location[1] = 0;
+  bNode &add = bke::node_add_node(nullptr, group, "ShaderNodeMath"_ustr);
+  add.custom1 = NODE_MATH_ADD;
+  add.location[0] = 200;
+  add.location[1] = 0;
 
-  bNode *clamp_radius = bke::node_add_node(nullptr, *group, "ShaderNodeClamp"_ustr);
-  clamp_radius->location[0] = 400;
-  clamp_radius->location[1] = 0;
-  bNodeSocket *sock_max = bke::node_find_socket(*clamp_radius, SOCK_IN, "Max"_ustr);
-  static_cast<bNodeSocketValueFloat *>(sock_max->default_value)->value = FLT_MAX;
+  bNode &clamp_radius = bke::node_add_node(nullptr, group, "ShaderNodeClamp"_ustr);
+  clamp_radius.location[0] = 400;
+  clamp_radius.location[1] = 0;
+  bNodeSocket &sock_max = *bke::node_find_socket(clamp_radius, SOCK_IN, "Max"_ustr);
+  static_cast<bNodeSocketValueFloat *>(sock_max.default_value)->value = FLT_MAX;
 
-  bke::node_add_link(*group,
-                     *group_input,
-                     *bke::node_find_socket(*group_input, SOCK_OUT, "Socket_0"_ustr),
-                     *set_curve_radius,
-                     *bke::node_find_socket(*set_curve_radius, SOCK_IN, "Curve"_ustr));
-  bke::node_add_link(*group,
-                     *set_curve_radius,
-                     *bke::node_find_socket(*set_curve_radius, SOCK_OUT, "Curve"_ustr),
-                     *group_output,
-                     *bke::node_find_socket(*group_output, SOCK_IN, "Socket_1"_ustr));
+  bke::node_add_link(group,
+                     group_input,
+                     *bke::node_find_socket(group_input, SOCK_OUT, "Socket_0"_ustr),
+                     set_curve_radius,
+                     *bke::node_find_socket(set_curve_radius, SOCK_IN, "Curve"_ustr));
+  bke::node_add_link(group,
+                     set_curve_radius,
+                     *bke::node_find_socket(set_curve_radius, SOCK_OUT, "Curve"_ustr),
+                     group_output,
+                     *bke::node_find_socket(group_output, SOCK_IN, "Socket_1"_ustr));
 
-  bke::node_add_link(*group,
-                     *group_input,
-                     *bke::node_find_socket(*group_input, SOCK_OUT, "Socket_3"_ustr),
-                     *named_layer_selection,
-                     *bke::node_find_socket(*named_layer_selection, SOCK_IN, "Name"_ustr));
-  bke::node_add_link(*group,
-                     *named_layer_selection,
-                     *bke::node_find_socket(*named_layer_selection, SOCK_OUT, "Selection"_ustr),
-                     *set_curve_radius,
-                     *bke::node_find_socket(*set_curve_radius, SOCK_IN, "Selection"_ustr));
+  bke::node_add_link(group,
+                     group_input,
+                     *bke::node_find_socket(group_input, SOCK_OUT, "Socket_3"_ustr),
+                     named_layer_selection,
+                     *bke::node_find_socket(named_layer_selection, SOCK_IN, "Name"_ustr));
+  bke::node_add_link(group,
+                     named_layer_selection,
+                     *bke::node_find_socket(named_layer_selection, SOCK_OUT, "Selection"_ustr),
+                     set_curve_radius,
+                     *bke::node_find_socket(set_curve_radius, SOCK_IN, "Selection"_ustr));
 
-  bke::node_add_link(*group,
-                     *group_input,
-                     *bke::node_find_socket(*group_input, SOCK_OUT, "Socket_2"_ustr),
-                     *add,
-                     *bke::node_find_socket(*add, SOCK_IN, "Value"_ustr));
-  bke::node_add_link(*group,
-                     *input_radius,
-                     *bke::node_find_socket(*input_radius, SOCK_OUT, "Radius"_ustr),
-                     *add,
-                     *bke::node_find_socket(*add, SOCK_IN, "Value_001"_ustr));
-  bke::node_add_link(*group,
-                     *add,
-                     *bke::node_find_socket(*add, SOCK_OUT, "Value"_ustr),
-                     *clamp_radius,
-                     *bke::node_find_socket(*clamp_radius, SOCK_IN, "Value"_ustr));
-  bke::node_add_link(*group,
-                     *clamp_radius,
-                     *bke::node_find_socket(*clamp_radius, SOCK_OUT, "Result"_ustr),
-                     *set_curve_radius,
-                     *bke::node_find_socket(*set_curve_radius, SOCK_IN, "Radius"_ustr));
+  bke::node_add_link(group,
+                     group_input,
+                     *bke::node_find_socket(group_input, SOCK_OUT, "Socket_2"_ustr),
+                     add,
+                     *bke::node_find_socket(add, SOCK_IN, "Value"_ustr));
+  bke::node_add_link(group,
+                     input_radius,
+                     *bke::node_find_socket(input_radius, SOCK_OUT, "Radius"_ustr),
+                     add,
+                     *bke::node_find_socket(add, SOCK_IN, "Value_001"_ustr));
+  bke::node_add_link(group,
+                     add,
+                     *bke::node_find_socket(add, SOCK_OUT, "Value"_ustr),
+                     clamp_radius,
+                     *bke::node_find_socket(clamp_radius, SOCK_IN, "Value"_ustr));
+  bke::node_add_link(group,
+                     clamp_radius,
+                     *bke::node_find_socket(clamp_radius, SOCK_OUT, "Result"_ustr),
+                     set_curve_radius,
+                     *bke::node_find_socket(set_curve_radius, SOCK_IN, "Radius"_ustr));
 
-  for (bNode &node : group->nodes) {
+  for (bNode &node : group.nodes) {
     bke::node_set_selected(node, false);
   }
 
@@ -1285,20 +1286,20 @@ static void thickness_factor_to_modifier(ConversionData &conversion_data,
     return;
   }
 
-  ModifierData *md = BKE_modifier_new(eModifierType_GreasePencilThickness);
-  GreasePencilThickModifierData *tmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
+  ModifierData &md = BKE_modifier_new(eModifierType_GreasePencilThickness);
+  GreasePencilThickModifierData &tmd = reinterpret_cast<GreasePencilThickModifierData &>(md);
 
-  tmd->thickness_fac = thickness_factor;
+  tmd.thickness_fac = thickness_factor;
 
-  STRNCPY_UTF8(md->name, DATA_("Thickness"));
-  BKE_modifier_unique_name(&dst_object.modifiers, md);
+  STRNCPY_UTF8(md.name, DATA_("Thickness"));
+  BKE_modifier_unique_name(&dst_object.modifiers, &md);
 
-  BLI_addtail(&dst_object.modifiers, md);
-  BKE_modifiers_persistent_uid_init(dst_object, *md);
+  BLI_addtail(&dst_object.modifiers, &md);
+  BKE_modifiers_persistent_uid_init(dst_object, md);
 
   if (has_thickness_factor_animation) {
     char modifier_name_esc[MAX_NAME * 2];
-    BLI_str_escape(modifier_name_esc, md->name);
+    BLI_str_escape(modifier_name_esc, md.name);
     animdata_thickness_transfer.root_path_dst = fmt::format("modifiers[\"{}\"]",
                                                             modifier_name_esc);
 
@@ -1343,7 +1344,7 @@ static void legacy_object_thickness_modifier_thickness_anim(ConversionData &conv
       object.id,
       {{".thickness", ".thickness", fcurve_convert_thickness_cb}});
 
-  for (ModifierData &tmd : object.modifiers) {
+  for (const ModifierData &tmd : object.modifiers) {
     if (ModifierType(tmd.type) != eModifierType_GreasePencilThickness) {
       continue;
     }
@@ -1382,7 +1383,7 @@ static void layer_adjustments_to_modifiers(ConversionData &conversion_data,
       {{".line_change", "[\"Socket_2\"]", fcurve_convert_thickness_cb}});
 
   /* Replace layer adjustments with modifiers. */
-  for (bGPDlayer &gpl : src_object_data.layers) {
+  for (const bGPDlayer &gpl : src_object_data.layers) {
     const float3 tint_color = float3(gpl.tintcolor);
     const float tint_factor = gpl.tintcolor[3];
     const int thickness_px = gpl.line_change;
@@ -1403,24 +1404,24 @@ static void layer_adjustments_to_modifiers(ConversionData &conversion_data,
 
     /* Tint adjustment. */
     if (has_tint_adjustment) {
-      ModifierData *md = BKE_modifier_new(eModifierType_GreasePencilTint);
-      GreasePencilTintModifierData *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
+      ModifierData &md = BKE_modifier_new(eModifierType_GreasePencilTint);
+      GreasePencilTintModifierData &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
 
-      copy_v3_v3(tmd->color, tint_color);
-      tmd->factor = tint_factor;
-      STRNCPY_UTF8(tmd->influence.layer_name, gpl.info);
+      copy_v3_v3(tmd.color, tint_color);
+      tmd.factor = tint_factor;
+      STRNCPY_UTF8(tmd.influence.layer_name, gpl.info);
 
       char modifier_name[MAX_NAME];
       SNPRINTF_UTF8(modifier_name, "Tint %s", gpl.info);
-      STRNCPY_UTF8(md->name, modifier_name);
-      BKE_modifier_unique_name(&dst_object.modifiers, md);
+      STRNCPY_UTF8(md.name, modifier_name);
+      BKE_modifier_unique_name(&dst_object.modifiers, &md);
 
-      BLI_addtail(&dst_object.modifiers, md);
-      BKE_modifiers_persistent_uid_init(dst_object, *md);
+      BLI_addtail(&dst_object.modifiers, &md);
+      BKE_modifiers_persistent_uid_init(dst_object, md);
 
       if (has_tint_adjustment_animation) {
         char modifier_name_esc[MAX_NAME * 2];
-        BLI_str_escape(modifier_name_esc, md->name);
+        BLI_str_escape(modifier_name_esc, md.name);
         animdata_tint_transfer.root_path_dst = fmt::format("modifiers[\"{}\"]", modifier_name_esc);
 
         animdata_tint_transfer.fcurves_convert();
@@ -1453,7 +1454,7 @@ static void layer_adjustments_to_modifiers(ConversionData &conversion_data,
             return &ntree_iter;
           }
         }
-        bNodeTree *new_ntree = offset_radius_node_tree_add(conversion_data, owner_library);
+        bNodeTree *new_ntree = &offset_radius_node_tree_add(conversion_data, owner_library);
         /* Remove the default user. The count is tracked manually when assigning to modifiers. */
         id_us_min(&new_ntree->id);
         conversion_data.offset_radius_ntree_by_library.add_new(owner_library, new_ntree);
@@ -1462,32 +1463,32 @@ static void layer_adjustments_to_modifiers(ConversionData &conversion_data,
       };
       bNodeTree *offset_radius_node_tree = offset_radius_ntree_ensure(dst_object.id.lib);
 
-      auto *md = reinterpret_cast<NodesModifierData *>(BKE_modifier_new(eModifierType_Nodes));
+      auto &md = reinterpret_cast<NodesModifierData &>(BKE_modifier_new(eModifierType_Nodes));
 
       char modifier_name[MAX_NAME];
       SNPRINTF_UTF8(modifier_name, "Thickness %s", gpl.info);
-      STRNCPY_UTF8(md->modifier.name, modifier_name);
-      BKE_modifier_unique_name(&dst_object.modifiers, &md->modifier);
-      md->node_group = offset_radius_node_tree;
+      STRNCPY_UTF8(md.modifier.name, modifier_name);
+      BKE_modifier_unique_name(&dst_object.modifiers, &md.modifier);
+      md.node_group = offset_radius_node_tree;
 
-      BLI_addtail(&dst_object.modifiers, md);
-      BKE_modifiers_persistent_uid_init(dst_object, md->modifier);
+      BLI_addtail(&dst_object.modifiers, &md);
+      BKE_modifiers_persistent_uid_init(dst_object, md.modifier);
 
-      md->settings_legacy.properties =
+      md.settings_legacy.properties =
           bke::idprop::create_group("Nodes Modifier Settings").release();
-      IDProperty *radius_offset_prop =
-          bke::idprop::create(DATA_("Socket_2"), radius_offset).release();
-      auto *ui_data = reinterpret_cast<IDPropertyUIDataFloat *>(
+      IDProperty &radius_offset_prop =
+          *bke::idprop::create(DATA_("Socket_2"), radius_offset).release();
+      auto &ui_data = *reinterpret_cast<IDPropertyUIDataFloat *>(
           IDP_ui_data_ensure(radius_offset_prop));
-      ui_data->soft_min = 0.0;
-      ui_data->base.rna_subtype = PROP_TRANSLATION;
-      IDP_AddToGroup(md->settings_legacy.properties, radius_offset_prop);
-      IDP_AddToGroup(md->settings_legacy.properties,
+      ui_data.soft_min = 0.0;
+      ui_data.base.rna_subtype = PROP_TRANSLATION;
+      IDP_AddToGroup(md.settings_legacy.properties, &radius_offset_prop);
+      IDP_AddToGroup(md.settings_legacy.properties,
                      bke::idprop::create(DATA_("Socket_3"), gpl.info).release());
 
       if (has_thickness_adjustment_animation) {
         char modifier_name_esc[MAX_NAME * 2];
-        BLI_str_escape(modifier_name_esc, md->modifier.name);
+        BLI_str_escape(modifier_name_esc, md.modifier.name);
         animdata_thickness_transfer.root_path_dst = fmt::format("modifiers[\"{}\"]",
                                                                 modifier_name_esc);
 
@@ -1505,15 +1506,15 @@ static void layer_adjustments_to_modifiers(ConversionData &conversion_data,
 static ModifierData &legacy_object_modifier_common(ConversionData &conversion_data,
                                                    Object &object,
                                                    const ModifierType type,
-                                                   GpencilModifierData &legacy_md)
+                                                   const GpencilModifierData &legacy_md)
 {
   /* TODO: Copy of most of #ed::object::modifier_add, this should be a BKE_modifiers function
    * actually. */
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(type);
+  const ModifierTypeInfo &mti = *BKE_modifier_get_info(type);
 
-  ModifierData &new_md = *BKE_modifier_new(type);
+  ModifierData &new_md = BKE_modifier_new(type);
 
-  if (mti->flags & eModifierTypeFlag_RequiresOriginalData) {
+  if (mti.flags & eModifierTypeFlag_RequiresOriginalData) {
     ModifierData *md;
     for (md = object.modifiers.first();
          md && BKE_modifier_get_info(md->type)->type == ModifierTypeType::OnlyDeform;
@@ -2429,7 +2430,7 @@ static void legacy_object_modifier_time(ConversionData &conversion_data,
   ModifierData &md = legacy_object_modifier_common(
       conversion_data, object, eModifierType_GreasePencilTime, legacy_md);
   auto &md_time = reinterpret_cast<GreasePencilTimeModifierData &>(md);
-  auto &legacy_md_time = reinterpret_cast<TimeGpencilModifierData &>(legacy_md);
+  const auto &legacy_md_time = reinterpret_cast<TimeGpencilModifierData &>(legacy_md);
 
   md_time.flag = GreasePencilTimeModifierFlag{};
   if (legacy_md_time.flag & GP_TIME_CUSTOM_RANGE) {
@@ -2645,9 +2646,9 @@ static void legacy_object_modifier_lineart(ConversionData &conversion_data,
   ModifierData &md = legacy_object_modifier_common(
       conversion_data, object, eModifierType_GreasePencilLineart, legacy_md);
   auto &md_lineart = reinterpret_cast<GreasePencilLineartModifierData &>(md);
-  auto &legacy_md_lineart = reinterpret_cast<LineartGpencilModifierData &>(legacy_md);
+  const auto &legacy_md_lineart = reinterpret_cast<LineartGpencilModifierData &>(legacy_md);
 
-  greasepencil::convert::lineart_wrap_v3(&legacy_md_lineart, &md_lineart);
+  greasepencil::convert::lineart_wrap_v3(legacy_md_lineart, md_lineart);
 }
 
 static void legacy_object_modifier_build(ConversionData &conversion_data,
@@ -2881,7 +2882,7 @@ static void legacy_object_modifiers(ConversionData &conversion_data, Object &obj
         break;
     }
 
-    BKE_grease_pencil_modifier_free_ex(gpd_md, 0);
+    BKE_grease_pencil_modifier_free_ex(*gpd_md, 0);
   }
 }
 
@@ -2974,7 +2975,7 @@ static void legacy_gpencil_sanitize_annotations(Main &bmain)
 
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (&bmain, id_iter) {
-    if (bNodeTree *node_tree = bke::node_tree_from_id(id_iter)) {
+    if (bNodeTree *node_tree = bke::node_tree_from_id(*id_iter)) {
       sanitize_gpv2_annotation(&node_tree->gpd);
     }
   }
@@ -3003,18 +3004,18 @@ static void legacy_gpencil_sanitize_annotations(Main &bmain)
       for (SpaceLink &space_link : area.spacedata) {
         switch (eSpace_Type(space_link.spacetype)) {
           case SPACE_SEQ: {
-            SpaceSeq *space_sequencer = reinterpret_cast<SpaceSeq *>(&space_link);
-            sanitize_gpv2_annotation(&space_sequencer->gpd);
+            SpaceSeq &space_sequencer = reinterpret_cast<SpaceSeq &>(space_link);
+            sanitize_gpv2_annotation(&space_sequencer.gpd);
             break;
           }
           case SPACE_IMAGE: {
-            SpaceImage *space_image = reinterpret_cast<SpaceImage *>(&space_link);
-            sanitize_gpv2_annotation(&space_image->gpd);
+            SpaceImage &space_image = reinterpret_cast<SpaceImage &>(space_link);
+            sanitize_gpv2_annotation(&space_image.gpd);
             break;
           }
           case SPACE_NODE: {
-            SpaceNode *space_node = reinterpret_cast<SpaceNode *>(&space_link);
-            sanitize_gpv2_annotation(&space_node->gpd);
+            SpaceNode &space_node = reinterpret_cast<SpaceNode &>(space_link);
+            sanitize_gpv2_annotation(&space_node.gpd);
             break;
           }
           case SPACE_EMPTY:
@@ -3080,7 +3081,7 @@ static void legacy_gpencil_object(ConversionData &conversion_data, Object &objec
   /* Thickness factor is applied after all other changes to the radii. */
   thickness_factor_to_modifier(conversion_data, *gpd, object);
 
-  BKE_object_free_derived_caches(&object);
+  BKE_object_free_derived_caches(object);
 }
 
 void legacy_main(Main &bmain,
@@ -3126,7 +3127,7 @@ void legacy_main(Main &bmain,
     gpd_remapper.add(&legacy_gpd.id, &new_grease_pencil->id);
   }
 
-  BKE_libblock_remap_multiple(&bmain, gpd_remapper, ID_REMAP_ALLOW_IDTYPE_MISMATCH);
+  BKE_libblock_remap_multiple(bmain, gpd_remapper, ID_REMAP_ALLOW_IDTYPE_MISMATCH);
 
   /* !MAIN_VERSION_FILE_ATLEAST(new_bmain, 501, 24) */
   /* Convert all the material stroke/fill settings to geometry attributes. */
@@ -3135,10 +3136,10 @@ void legacy_main(Main &bmain,
 
   if (conversion_data.lapp_context) {
     BKE_blendfile_link_append_context_item_foreach(
-        conversion_data.lapp_context,
+        *conversion_data.lapp_context,
         [&conversion_data](BlendfileLinkAppendContext *lapp_context,
                            BlendfileLinkAppendContextItem *item) -> bool {
-          ID *item_new_id = BKE_blendfile_link_append_context_item_newid_get(lapp_context, item);
+          ID *item_new_id = BKE_blendfile_link_append_context_item_newid_get(*lapp_context, *item);
           if (!item_new_id || item_new_id->id_type() != ID_GD_LEGACY) {
             return true;
           }
@@ -3147,7 +3148,7 @@ void legacy_main(Main &bmain,
                   reinterpret_cast<bGPdata *>(item_new_id));
           if (item_grease_pencil && *item_grease_pencil) {
             BKE_blendfile_link_append_context_item_newid_set(
-                lapp_context, item, &(*item_grease_pencil)->id);
+                *lapp_context, item, &(*item_grease_pencil)->id);
           }
           return true;
         },
@@ -3159,13 +3160,13 @@ void legacy_main(Main &bmain,
 
 static void convert_grease_pencil_drawing_material_stroke_fill_toggle_to_attributes(
     BlendFileReadReport &reports,
-    Object *object,
+    Object &object,
     const StringRef layer_name,
     const int frame_number,
     greasepencil::Drawing &drawing)
 {
   using namespace blender;
-  CurvesGeometry &curves = drawing.strokes_for_write();
+  const CurvesGeometry &curves = drawing.strokes_for_write();
   if (curves.is_empty()) {
     return;
   }
@@ -3176,7 +3177,7 @@ static void convert_grease_pencil_drawing_material_stroke_fill_toggle_to_attribu
       "material_index", AttrDomain::Curve, 0);
   threading::parallel_for(curves.curves_range(), 1024, [&](const IndexRange range) {
     for (const int curve_i : range) {
-      const Material *material = BKE_object_material_get(object, materials[curve_i] + 1);
+      const Material *material = BKE_object_material_get(&object, materials[curve_i] + 1);
       if (!material) {
         continue;
       }
@@ -3204,12 +3205,12 @@ static void convert_grease_pencil_drawing_material_stroke_fill_toggle_to_attribu
           hide_stroke_name);
       attributes.rename(hide_stroke_name, unique_name);
       BLO_reportf_wrap(
-          &reports,
+          reports,
           RPT_WARNING,
           RPT_("Renamed attribute '%s' to '%s' in object '%s' on layer '%s' on frame %d!"),
           hide_stroke_name.c_str(),
           unique_name.c_str(),
-          object->id.name + 2,
+          object.id.name + 2,
           layer_name_string.c_str(),
           frame_number);
     }
@@ -3233,12 +3234,12 @@ static void convert_grease_pencil_drawing_material_stroke_fill_toggle_to_attribu
           [&](StringRef name) { return names.contains(StringRefNull(name)); }, '.', fill_id_name);
       attributes.rename(fill_id_name, unique_name);
       BLO_reportf_wrap(
-          &reports,
+          reports,
           RPT_WARNING,
           RPT_("Renamed attribute '%s' to '%s' in object '%s' on layer '%s' on frame %d!"),
           fill_id_name.c_str(),
           unique_name.c_str(),
-          object->id.name + 2,
+          object.id.name + 2,
           layer_name_string.c_str(),
           frame_number);
     }
@@ -3281,16 +3282,16 @@ void material_stroke_fill_toggles_to_attributes(Main &bmain,
       continue;
     }
     if (grease_pencils.add(grease_pencil)) {
-      for (Layer *layer : grease_pencil->layers_for_write()) {
+      for (const Layer *layer : grease_pencil->layers_for_write()) {
         for (auto [frame_number, frame] : layer->frames().items()) {
           Drawing &drawing = *grease_pencil->get_drawing_at(*layer, frame_number);
           convert_grease_pencil_drawing_material_stroke_fill_toggle_to_attributes(
-              reports, &object, layer->name(), frame_number, drawing);
+              reports, object, layer->name(), frame_number, drawing);
         }
       }
     }
     else {
-      BLO_reportf_wrap(&reports,
+      BLO_reportf_wrap(reports,
                        RPT_WARNING,
                        RPT_("Skipped versioning materials of object '%s' because '%s' was already "
                             "converted. Manual intervention might be required!"),
@@ -3300,91 +3301,91 @@ void material_stroke_fill_toggles_to_attributes(Main &bmain,
   }
 }
 
-void lineart_wrap_v3(const LineartGpencilModifierData *lmd_legacy,
-                     GreasePencilLineartModifierData *lmd)
+void lineart_wrap_v3(const LineartGpencilModifierData &lmd_legacy,
+                     GreasePencilLineartModifierData &lmd)
 {
-  lmd->edge_types = lmd_legacy->edge_types;
-  lmd->source_type = GreasePencilLineartModifierSource(lmd_legacy->source_type);
-  lmd->use_multiple_levels = lmd_legacy->use_multiple_levels;
-  lmd->level_start = lmd_legacy->level_start;
-  lmd->level_end = lmd_legacy->level_end;
-  lmd->source_camera = lmd_legacy->source_camera;
-  lmd->light_contour_object = lmd_legacy->light_contour_object;
-  lmd->source_object = lmd_legacy->source_object;
-  lmd->source_collection = lmd_legacy->source_collection;
-  lmd->target_material = lmd_legacy->target_material;
-  STRNCPY(lmd->target_layer, lmd_legacy->target_layer);
-  STRNCPY(lmd->source_vertex_group, lmd_legacy->source_vertex_group);
-  STRNCPY(lmd->vgname, lmd_legacy->vgname);
-  lmd->overscan = lmd_legacy->overscan;
-  lmd->shadow_camera_fov = lmd_legacy->shadow_camera_fov;
-  lmd->shadow_camera_size = lmd_legacy->shadow_camera_size;
-  lmd->shadow_camera_near = lmd_legacy->shadow_camera_near;
-  lmd->shadow_camera_far = lmd_legacy->shadow_camera_far;
-  lmd->opacity = lmd_legacy->opacity;
-  lmd->radius = float(lmd_legacy->thickness) * LEGACY_RADIUS_CONVERSION_FACTOR;
-  lmd->mask_switches = eGreasePencilLineartMaskSwitches(lmd_legacy->mask_switches);
-  lmd->material_mask_bits = lmd_legacy->material_mask_bits;
-  lmd->intersection_mask = lmd_legacy->intersection_mask;
-  lmd->shadow_selection = lmd_legacy->shadow_selection;
-  lmd->silhouette_selection = lmd_legacy->silhouette_selection;
-  lmd->crease_threshold = lmd_legacy->crease_threshold;
-  lmd->angle_splitting_threshold = lmd_legacy->angle_splitting_threshold;
-  lmd->chain_smooth_tolerance = lmd_legacy->chain_smooth_tolerance;
-  lmd->chaining_image_threshold = lmd_legacy->chaining_image_threshold;
-  lmd->calculation_flags = lmd_legacy->calculation_flags;
-  lmd->flags = eGreasePencilLineartFlags(lmd_legacy->flags);
-  lmd->stroke_depth_offset = lmd_legacy->stroke_depth_offset;
-  lmd->level_start_override = lmd_legacy->level_start_override;
-  lmd->level_end_override = lmd_legacy->level_end_override;
-  lmd->edge_types_override = lmd_legacy->edge_types_override;
-  lmd->shadow_selection_override = lmd_legacy->shadow_selection_override;
-  lmd->shadow_use_silhouette_override = lmd_legacy->shadow_use_silhouette_override;
-  lmd->cache = lmd_legacy->cache;
-  lmd->la_data_ptr = lmd_legacy->la_data_ptr;
+  lmd.edge_types = lmd_legacy.edge_types;
+  lmd.source_type = GreasePencilLineartModifierSource(lmd_legacy.source_type);
+  lmd.use_multiple_levels = lmd_legacy.use_multiple_levels;
+  lmd.level_start = lmd_legacy.level_start;
+  lmd.level_end = lmd_legacy.level_end;
+  lmd.source_camera = lmd_legacy.source_camera;
+  lmd.light_contour_object = lmd_legacy.light_contour_object;
+  lmd.source_object = lmd_legacy.source_object;
+  lmd.source_collection = lmd_legacy.source_collection;
+  lmd.target_material = lmd_legacy.target_material;
+  STRNCPY(lmd.target_layer, lmd_legacy.target_layer);
+  STRNCPY(lmd.source_vertex_group, lmd_legacy.source_vertex_group);
+  STRNCPY(lmd.vgname, lmd_legacy.vgname);
+  lmd.overscan = lmd_legacy.overscan;
+  lmd.shadow_camera_fov = lmd_legacy.shadow_camera_fov;
+  lmd.shadow_camera_size = lmd_legacy.shadow_camera_size;
+  lmd.shadow_camera_near = lmd_legacy.shadow_camera_near;
+  lmd.shadow_camera_far = lmd_legacy.shadow_camera_far;
+  lmd.opacity = lmd_legacy.opacity;
+  lmd.radius = float(lmd_legacy.thickness) * LEGACY_RADIUS_CONVERSION_FACTOR;
+  lmd.mask_switches = eGreasePencilLineartMaskSwitches(lmd_legacy.mask_switches);
+  lmd.material_mask_bits = lmd_legacy.material_mask_bits;
+  lmd.intersection_mask = lmd_legacy.intersection_mask;
+  lmd.shadow_selection = lmd_legacy.shadow_selection;
+  lmd.silhouette_selection = lmd_legacy.silhouette_selection;
+  lmd.crease_threshold = lmd_legacy.crease_threshold;
+  lmd.angle_splitting_threshold = lmd_legacy.angle_splitting_threshold;
+  lmd.chain_smooth_tolerance = lmd_legacy.chain_smooth_tolerance;
+  lmd.chaining_image_threshold = lmd_legacy.chaining_image_threshold;
+  lmd.calculation_flags = lmd_legacy.calculation_flags;
+  lmd.flags = eGreasePencilLineartFlags(lmd_legacy.flags);
+  lmd.stroke_depth_offset = lmd_legacy.stroke_depth_offset;
+  lmd.level_start_override = lmd_legacy.level_start_override;
+  lmd.level_end_override = lmd_legacy.level_end_override;
+  lmd.edge_types_override = lmd_legacy.edge_types_override;
+  lmd.shadow_selection_override = lmd_legacy.shadow_selection_override;
+  lmd.shadow_use_silhouette_override = lmd_legacy.shadow_use_silhouette_override;
+  lmd.cache = lmd_legacy.cache;
+  lmd.la_data_ptr = lmd_legacy.la_data_ptr;
 }
 
-void lineart_unwrap_v3(LineartGpencilModifierData *lmd_legacy,
-                       const GreasePencilLineartModifierData *lmd)
+void lineart_unwrap_v3(LineartGpencilModifierData &lmd_legacy,
+                       const GreasePencilLineartModifierData &lmd)
 {
-  lmd_legacy->edge_types = lmd->edge_types;
-  lmd_legacy->source_type = lmd->source_type;
-  lmd_legacy->use_multiple_levels = lmd->use_multiple_levels;
-  lmd_legacy->level_start = lmd->level_start;
-  lmd_legacy->level_end = lmd->level_end;
-  lmd_legacy->source_camera = lmd->source_camera;
-  lmd_legacy->light_contour_object = lmd->light_contour_object;
-  lmd_legacy->source_object = lmd->source_object;
-  lmd_legacy->source_collection = lmd->source_collection;
-  lmd_legacy->target_material = lmd->target_material;
-  STRNCPY(lmd_legacy->source_vertex_group, lmd->source_vertex_group);
-  STRNCPY(lmd_legacy->vgname, lmd->vgname);
-  lmd_legacy->overscan = lmd->overscan;
-  lmd_legacy->shadow_camera_fov = lmd->shadow_camera_fov;
-  lmd_legacy->shadow_camera_size = lmd->shadow_camera_size;
-  lmd_legacy->shadow_camera_near = lmd->shadow_camera_near;
-  lmd_legacy->shadow_camera_far = lmd->shadow_camera_far;
-  lmd_legacy->opacity = lmd->opacity;
-  lmd_legacy->thickness = lmd->radius / LEGACY_RADIUS_CONVERSION_FACTOR;
-  lmd_legacy->mask_switches = lmd->mask_switches;
-  lmd_legacy->material_mask_bits = lmd->material_mask_bits;
-  lmd_legacy->intersection_mask = lmd->intersection_mask;
-  lmd_legacy->shadow_selection = lmd->shadow_selection;
-  lmd_legacy->silhouette_selection = lmd->silhouette_selection;
-  lmd_legacy->crease_threshold = lmd->crease_threshold;
-  lmd_legacy->angle_splitting_threshold = lmd->angle_splitting_threshold;
-  lmd_legacy->chain_smooth_tolerance = lmd->chain_smooth_tolerance;
-  lmd_legacy->chaining_image_threshold = lmd->chaining_image_threshold;
-  lmd_legacy->calculation_flags = eLineartMainFlags(lmd->calculation_flags);
-  lmd_legacy->flags = eLineArtGPencilModifierFlags(lmd->flags);
-  lmd_legacy->stroke_depth_offset = lmd->stroke_depth_offset;
-  lmd_legacy->level_start_override = lmd->level_start_override;
-  lmd_legacy->level_end_override = lmd->level_end_override;
-  lmd_legacy->edge_types_override = lmd->edge_types_override;
-  lmd_legacy->shadow_selection_override = lmd->shadow_selection_override;
-  lmd_legacy->shadow_use_silhouette_override = lmd->shadow_use_silhouette_override;
-  lmd_legacy->cache = lmd->cache;
-  lmd_legacy->la_data_ptr = lmd->la_data_ptr;
+  lmd_legacy.edge_types = lmd.edge_types;
+  lmd_legacy.source_type = lmd.source_type;
+  lmd_legacy.use_multiple_levels = lmd.use_multiple_levels;
+  lmd_legacy.level_start = lmd.level_start;
+  lmd_legacy.level_end = lmd.level_end;
+  lmd_legacy.source_camera = lmd.source_camera;
+  lmd_legacy.light_contour_object = lmd.light_contour_object;
+  lmd_legacy.source_object = lmd.source_object;
+  lmd_legacy.source_collection = lmd.source_collection;
+  lmd_legacy.target_material = lmd.target_material;
+  STRNCPY(lmd_legacy.source_vertex_group, lmd.source_vertex_group);
+  STRNCPY(lmd_legacy.vgname, lmd.vgname);
+  lmd_legacy.overscan = lmd.overscan;
+  lmd_legacy.shadow_camera_fov = lmd.shadow_camera_fov;
+  lmd_legacy.shadow_camera_size = lmd.shadow_camera_size;
+  lmd_legacy.shadow_camera_near = lmd.shadow_camera_near;
+  lmd_legacy.shadow_camera_far = lmd.shadow_camera_far;
+  lmd_legacy.opacity = lmd.opacity;
+  lmd_legacy.thickness = lmd.radius / LEGACY_RADIUS_CONVERSION_FACTOR;
+  lmd_legacy.mask_switches = lmd.mask_switches;
+  lmd_legacy.material_mask_bits = lmd.material_mask_bits;
+  lmd_legacy.intersection_mask = lmd.intersection_mask;
+  lmd_legacy.shadow_selection = lmd.shadow_selection;
+  lmd_legacy.silhouette_selection = lmd.silhouette_selection;
+  lmd_legacy.crease_threshold = lmd.crease_threshold;
+  lmd_legacy.angle_splitting_threshold = lmd.angle_splitting_threshold;
+  lmd_legacy.chain_smooth_tolerance = lmd.chain_smooth_tolerance;
+  lmd_legacy.chaining_image_threshold = lmd.chaining_image_threshold;
+  lmd_legacy.calculation_flags = eLineartMainFlags(lmd.calculation_flags);
+  lmd_legacy.flags = eLineArtGPencilModifierFlags(lmd.flags);
+  lmd_legacy.stroke_depth_offset = lmd.stroke_depth_offset;
+  lmd_legacy.level_start_override = lmd.level_start_override;
+  lmd_legacy.level_end_override = lmd.level_end_override;
+  lmd_legacy.edge_types_override = lmd.edge_types_override;
+  lmd_legacy.shadow_selection_override = lmd.shadow_selection_override;
+  lmd_legacy.shadow_use_silhouette_override = lmd.shadow_use_silhouette_override;
+  lmd_legacy.cache = lmd.cache;
+  lmd_legacy.la_data_ptr = lmd.la_data_ptr;
 }
 
 }  // namespace blender::bke::greasepencil::convert

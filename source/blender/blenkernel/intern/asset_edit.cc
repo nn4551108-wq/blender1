@@ -64,7 +64,7 @@ static void asset_name_in_library_set(ID &id, const char *name)
   STRNCPY(id_name, id.name);
   STRNCPY(MutableCStr(id_name).drop_front(2), name);
 
-  BKE_main_library_weak_reference_add(&id, id.lib->filepath, id_name);
+  BKE_main_library_weak_reference_add(id, id.lib->filepath, id_name);
 }
 
 static ID *asset_link_id(Main &global_main,
@@ -76,12 +76,12 @@ static ID *asset_link_id(Main &global_main,
   /* Load asset from asset library. */
   LibraryLink_Params lapp_params{};
   lapp_params.bmain = &global_main;
-  BlendfileLinkAppendContext *lapp_context = BKE_blendfile_link_append_context_new(&lapp_params);
+  BlendfileLinkAppendContext &lapp_context = BKE_blendfile_link_append_context_new(lapp_params);
   BKE_blendfile_link_append_context_flag_set(lapp_context, BLO_LIBLINK_FORCE_INDIRECT, true);
 
   BKE_blendfile_link_append_context_library_add(lapp_context, filepath, nullptr);
 
-  BlendfileLinkAppendContextItem *lapp_item = BKE_blendfile_link_append_context_item_add(
+  BlendfileLinkAppendContextItem &lapp_item = BKE_blendfile_link_append_context_item_add(
       lapp_context, asset_name, id_type, nullptr);
   BKE_blendfile_link_append_context_item_library_index_enable(lapp_context, lapp_item, 0);
 
@@ -130,8 +130,8 @@ static std::string asset_root_path_for_save(const bUserAssetLibrary &user_librar
 
   /* Capitalize folder name. Ideally this would already available in
    * the type info to work correctly with multiple words. */
-  const IDTypeInfo *id_type_info = BKE_idtype_get_info_from_idcode(id_type);
-  std::string name = id_type_info->name_plural;
+  const IDTypeInfo &id_type_info = *BKE_idtype_get_info_from_idcode(id_type);
+  std::string name = id_type_info.name_plural;
   name[0] = BLI_toupper_ascii(name[0]);
 
   return std::string(libpath) + SEP + "Saved" + SEP + name;
@@ -181,7 +181,7 @@ static std::string asset_blendfile_path_for_save(const bUserAssetLibrary &user_l
   return "";
 }
 
-static bool asset_write_in_library(Main &bmain,
+static bool asset_write_in_library(const Main &bmain,
                                    const ID &id_const,
                                    const StringRef name,
                                    const StringRefNull filepath,
@@ -190,7 +190,7 @@ static bool asset_write_in_library(Main &bmain,
 {
   using namespace blender::bke::blendfile;
 
-  ID &id = const_cast<ID &>(id_const);
+  const ID &id = const_cast<ID &>(id_const);
 
   /* This is not expected to ever happen currently from this code-path. */
   BLI_assert(!ID_IS_PACKED(&id));
@@ -219,8 +219,8 @@ static bool asset_write_in_library(Main &bmain,
   const bool success = lib_write_ctx.write(filepath.c_str(), write_flags, remap_mode, reports);
 
   if (success) {
-    const IDTypeInfo *idtype = BKE_idtype_get_info_from_id(&id);
-    final_full_file_path = std::string(filepath) + SEP + std::string(idtype->name) + SEP + name;
+    const IDTypeInfo &idtype = *BKE_idtype_get_info_from_id(&id);
+    final_full_file_path = std::string(filepath) + SEP + std::string(idtype.name) + SEP + name;
   }
 
   return success;
@@ -316,7 +316,7 @@ static AssetWeakReference asset_weak_reference_for_essentials(const short idcode
   return weak_ref;
 }
 
-std::optional<std::string> asset_edit_id_save_as(Main &global_main,
+std::optional<std::string> asset_edit_id_save_as(const Main &global_main,
                                                  const ID &id,
                                                  const StringRefNull name,
                                                  const bUserAssetLibrary &user_library,
@@ -491,7 +491,7 @@ ID *asset_edit_id_from_weak_reference(Main &global_main,
   char *asset_lib_path, *asset_group, *asset_name;
 
   AS_asset_full_path_explode_from_weak_ref(
-      &weak_ref, asset_full_path_buffer, &asset_lib_path, &asset_group, &asset_name);
+      weak_ref, asset_full_path_buffer, &asset_lib_path, &asset_group, &asset_name);
   if (asset_lib_path == nullptr && asset_group == nullptr && asset_name == nullptr) {
     return nullptr;
   }
@@ -509,7 +509,7 @@ ID *asset_edit_id_from_weak_reference(Main &global_main,
   }
 
   /* Find already loaded asset in a library. */
-  if (Library *lib = library::search_filepath_abs(&global_main.libraries, asset_lib_path)) {
+  if (const Library *lib = library::search_filepath_abs(global_main.libraries, asset_lib_path)) {
     for (ID &local_asset : *which_libbase(&global_main, id_type)) {
       if (local_asset.lib == lib && STREQ(asset_name_in_library(local_asset), asset_name)) {
         return &local_asset;
@@ -597,7 +597,7 @@ ID *asset_edit_id_ensure_local(Main &global_main, ID &id)
 
     /* #BKE_library_make_local() only processes IDs not tagged with #ID_TAG_PRE_EXISTING (for
      * historic reasons). */
-    BKE_main_id_tag_all(&global_main, ID_TAG_PRE_EXISTING, true);
+    BKE_main_id_tag_all(global_main, ID_TAG_PRE_EXISTING, true);
 
     /* Mark this ID for processing. */
     id.tag &= ~ID_TAG_PRE_EXISTING;
@@ -618,13 +618,13 @@ ID *asset_edit_id_ensure_local(Main &global_main, ID &id)
         IDWALK_RECURSE);
   }
 
-  GHash *old_to_new_id = BLI_ghash_ptr_new_ex(__func__, 4);
+  GHash &old_to_new_id = BLI_ghash_ptr_new_ex(__func__, 4);
   BLI_SCOPED_DEFER([&] { BLI_ghash_free(old_to_new_id, nullptr, nullptr); });
 
-  BKE_library_make_local(&global_main, nullptr, old_to_new_id, true, false, true);
+  BKE_library_make_local(global_main, nullptr, &old_to_new_id, true, false, true);
 
   /* #ID_TAG_PRE_EXISTING should be reset after use. */
-  BKE_main_id_tag_all(&global_main, ID_TAG_PRE_EXISTING, false);
+  BKE_main_id_tag_all(global_main, ID_TAG_PRE_EXISTING, false);
 
   /* #BKE_library_foreach_ID_link() may modify IDs in-place and doesn't add it to the hash
    * table then. Can be recognized by the fact that the library pointer is null now. */
@@ -638,7 +638,7 @@ ID *asset_edit_id_ensure_local(Main &global_main, ID &id)
   {
     GHashIterator gh_iter;
     GHASH_ITER (gh_iter, old_to_new_id) {
-      ID *now_local_id = static_cast<ID *>(BLI_ghashIterator_getValue(&gh_iter));
+      ID *now_local_id = static_cast<ID *>(BLI_ghashIterator_getValue(gh_iter));
       BKE_library_foreach_ID_link(
           &global_main,
           now_local_id,
@@ -659,7 +659,7 @@ ID *asset_edit_id_ensure_local(Main &global_main, ID &id)
     return nullptr;
   }
 
-  BKE_main_library_weak_reference_add(newid, filepath.c_str(), id.name);
+  BKE_main_library_weak_reference_add(*newid, filepath.c_str(), id.name);
 
   return newid;
 }

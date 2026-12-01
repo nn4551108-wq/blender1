@@ -56,12 +56,12 @@ void subdiv_ccg_average_faces_boundaries_and_corners(SubdivCCG &subdiv_ccg,
 
 /* TODO(sergey): Make it more accessible function. */
 static int topology_refiner_count_face_corners(
-    const opensubdiv::TopologyRefinerImpl *topology_refiner)
+    const opensubdiv::TopologyRefinerImpl &topology_refiner)
 {
-  const int num_faces = topology_refiner->base_level().GetNumFaces();
+  const int num_faces = topology_refiner.base_level().GetNumFaces();
   int num_corners = 0;
   for (int face_index = 0; face_index < num_faces; face_index++) {
-    num_corners += topology_refiner->base_level().GetFaceVertices(face_index).size();
+    num_corners += topology_refiner.base_level().GetFaceVertices(face_index).size();
   }
   return num_corners;
 }
@@ -69,10 +69,10 @@ static int topology_refiner_count_face_corners(
 /* NOTE: Grid size and layer flags are to be filled in before calling this
  * function. */
 static void subdiv_ccg_alloc_elements(SubdivCCG &subdiv_ccg,
-                                      Subdiv &subdiv,
+                                      const Subdiv &subdiv,
                                       const SubdivToCCGSettings &settings)
 {
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv.topology_refiner;
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
   /* Allocate memory for surface grids. */
   const int64_t num_grids = topology_refiner_count_face_corners(topology_refiner);
   const int64_t grid_size = grid_size_from_level(subdiv_ccg.level);
@@ -101,18 +101,14 @@ static void subdiv_ccg_eval_grid_element_limit(Subdiv &subdiv,
                                                const int element)
 {
   if (subdiv.displacement_evaluator != nullptr) {
-    subdiv_ccg.positions[element] = eval_final_point(&subdiv, ptex_face_index, u, v);
+    subdiv_ccg.positions[element] = eval_final_point(subdiv, ptex_face_index, u, v);
   }
   else if (!subdiv_ccg.normals.is_empty()) {
-    eval_limit_point_and_normal(&subdiv,
-                                ptex_face_index,
-                                u,
-                                v,
-                                subdiv_ccg.positions[element],
-                                subdiv_ccg.normals[element]);
+    eval_limit_point_and_normal(
+        subdiv, ptex_face_index, u, v, subdiv_ccg.positions[element], subdiv_ccg.normals[element]);
   }
   else {
-    subdiv_ccg.positions[element] = eval_limit_point(&subdiv, ptex_face_index, u, v);
+    subdiv_ccg.positions[element] = eval_limit_point(subdiv, ptex_face_index, u, v);
   }
 }
 
@@ -127,7 +123,7 @@ static void subdiv_ccg_eval_grid_element_mask(SubdivCCG &subdiv_ccg,
     return;
   }
   if (mask_evaluator != nullptr) {
-    subdiv_ccg.masks[element] = mask_evaluator->eval_mask(mask_evaluator, ptex_face_index, u, v);
+    subdiv_ccg.masks[element] = mask_evaluator->eval_mask(*mask_evaluator, ptex_face_index, u, v);
   }
   else {
     subdiv_ccg.masks[element] = 0.0f;
@@ -165,7 +161,7 @@ static void subdiv_ccg_eval_regular_grid(Subdiv &subdiv,
       for (int x = 0; x < grid_size; x++) {
         const float grid_u = x * grid_size_1_inv;
         float u, v;
-        rotate_grid_to_quad(corner, grid_u, grid_v, &u, &v);
+        rotate_grid_to_quad(corner, grid_u, grid_v, u, v);
         const int element = range[CCG_grid_xy_to_index(grid_size, x, y)];
         subdiv_ccg_eval_grid_element(
             subdiv, subdiv_ccg, mask_evaluator, ptex_face_index, u, v, element);
@@ -204,9 +200,9 @@ static bool subdiv_ccg_evaluate_grids(SubdivCCG &subdiv_ccg,
                                       Subdiv &subdiv,
                                       SubdivCCGMaskEvaluator *mask_evaluator)
 {
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv.topology_refiner;
-  const int num_faces = topology_refiner->base_level().GetNumFaces();
-  const Span<int> face_ptex_offset = face_ptex_offset_get(&subdiv);
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
+  const int num_faces = topology_refiner.base_level().GetNumFaces();
+  const Span<int> face_ptex_offset = face_ptex_offset_get(subdiv);
   BLI_assert(face_ptex_offset.size() == subdiv_ccg.faces.size() + 1);
   threading::parallel_for(IndexRange(num_faces), 1024, [&](const IndexRange range) {
     for (const int face_index : range) {
@@ -253,9 +249,9 @@ static MutableSpan<SubdivCCGCoord> subdiv_ccg_adjacent_edge_add_face(
 
 static void subdiv_ccg_init_faces_edge_neighborhood(SubdivCCG &subdiv_ccg)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
   const OffsetIndices<int> faces = subdiv_ccg.faces;
-  const OpenSubdiv::Far::TopologyLevel &base_level = subdiv->topology_refiner->base_level();
+  const OpenSubdiv::Far::TopologyLevel &base_level = subdiv.topology_refiner->base_level();
   const int num_edges = base_level.GetNumEdges();
   const int grid_size = subdiv_ccg.grid_size;
   if (num_edges == 0) {
@@ -331,10 +327,10 @@ static void subdiv_ccg_adjacent_vertex_add_face(SubdivCCGAdjacentVertex &adjacen
 
 static void subdiv_ccg_init_faces_vertex_neighborhood(SubdivCCG &subdiv_ccg)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
   const OffsetIndices<int> faces = subdiv_ccg.faces;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
-  const int num_vertices = topology_refiner->base_level().GetNumVertices();
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
+  const int num_vertices = topology_refiner.base_level().GetNumVertices();
   const int grid_size = subdiv_ccg.grid_size;
   if (num_vertices == 0) {
     /* Early output, nothing to do in this case. */
@@ -346,7 +342,7 @@ static void subdiv_ccg_init_faces_vertex_neighborhood(SubdivCCG &subdiv_ccg)
     const IndexRange face = faces[face_index];
     const int num_face_grids = face.size();
     const OpenSubdiv::Far::ConstIndexArray face_vertices =
-        topology_refiner->base_level().GetFaceVertices(face_index);
+        topology_refiner.base_level().GetFaceVertices(face_index);
     for (int corner = 0; corner < num_face_grids; corner++) {
       const int vertex_index = face_vertices[corner];
       /* Grid which is adjacent to the current corner. */
@@ -379,7 +375,7 @@ std::unique_ptr<SubdivCCG> BKE_subdiv_to_ccg(Subdiv &subdiv,
                                              SubdivCCGMaskEvaluator *mask_evaluator)
 {
 #ifdef WITH_OPENSUBDIV
-  stats_begin(&subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
+  stats_begin(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
   std::unique_ptr<SubdivCCG> subdiv_ccg = std::make_unique<SubdivCCG>();
   subdiv_ccg->subdiv = &subdiv;
   subdiv_ccg->level = bitscan_forward_i(settings.resolution - 1);
@@ -393,11 +389,11 @@ std::unique_ptr<SubdivCCG> BKE_subdiv_to_ccg(Subdiv &subdiv,
     subdiv_ccg_alloc_elements(*subdiv_ccg, subdiv, settings);
     subdiv_ccg_init_faces_neighborhood(*subdiv_ccg);
     if (!subdiv_ccg_evaluate_grids(*subdiv_ccg, subdiv, mask_evaluator)) {
-      stats_end(&subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
+      stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
       return nullptr;
     }
   }
-  stats_end(&subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
+  stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
   return subdiv_ccg;
 #else
   UNUSED_VARS(subdiv, settings, coarse_mesh, mask_evaluator);
@@ -410,26 +406,26 @@ Mesh *BKE_subdiv_to_ccg_mesh(Subdiv &subdiv,
                              const Mesh &coarse_mesh)
 {
   /* Make sure evaluator is ready. */
-  stats_begin(&subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
-  if (!eval_begin_from_mesh(&subdiv, &coarse_mesh, SUBDIV_EVALUATOR_TYPE_CPU)) {
+  stats_begin(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
+  if (!eval_begin_from_mesh(subdiv, coarse_mesh, SUBDIV_EVALUATOR_TYPE_CPU)) {
     if (coarse_mesh.faces_num) {
       return nullptr;
     }
   }
-  stats_end(&subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
+  stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_CCG);
   SubdivCCGMaskEvaluator mask_evaluator;
-  bool has_mask = BKE_subdiv_ccg_mask_init_from_paint(&mask_evaluator, &coarse_mesh);
+  bool has_mask = BKE_subdiv_ccg_mask_init_from_paint(mask_evaluator, coarse_mesh);
   std::unique_ptr<SubdivCCG> subdiv_ccg = BKE_subdiv_to_ccg(
       subdiv, settings, coarse_mesh, has_mask ? &mask_evaluator : nullptr);
   if (has_mask) {
-    mask_evaluator.free(&mask_evaluator);
+    mask_evaluator.free(mask_evaluator);
   }
   if (!subdiv_ccg) {
     return nullptr;
   }
-  Mesh *result = BKE_mesh_copy_for_eval(coarse_mesh);
-  result->runtime->subdiv_ccg = std::move(subdiv_ccg);
-  return result;
+  Mesh &result = *BKE_mesh_copy_for_eval(coarse_mesh);
+  result.runtime->subdiv_ccg = std::move(subdiv_ccg);
+  return &result;
 }
 
 SubdivCCG::~SubdivCCG()
@@ -826,13 +822,13 @@ void BKE_subdiv_ccg_average_grids(SubdivCCG &subdiv_ccg)
 
 #ifdef WITH_OPENSUBDIV
 
-static void subdiv_ccg_affected_face_adjacency(SubdivCCG &subdiv_ccg,
+static void subdiv_ccg_affected_face_adjacency(const SubdivCCG &subdiv_ccg,
                                                const IndexMask &face_mask,
                                                Set<int> &adjacent_verts,
                                                Set<int> &adjacent_edges)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
+  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv.topology_refiner;
 
   face_mask.foreach_index([&](const int face_index) {
     const OpenSubdiv::Far::ConstIndexArray face_vertices =
@@ -1085,15 +1081,15 @@ static void neighbor_coords_corner_center_get(const SubdivCCG &subdiv_ccg,
 static int adjacent_vertex_index_from_coord(const SubdivCCG &subdiv_ccg,
                                             const SubdivCCGCoord &coord)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
 
   const int face_index = subdiv_ccg.grid_to_face_map[coord.grid_index];
   const IndexRange face = subdiv_ccg.faces[face_index];
   const int face_grid_index = coord.grid_index - face.start();
 
   const OpenSubdiv::Far::ConstIndexArray face_vertices =
-      topology_refiner->base_level().GetFaceVertices(face_index);
+      topology_refiner.base_level().GetFaceVertices(face_index);
 
   const int adjacent_vertex_index = face_vertices[face_grid_index];
   return adjacent_vertex_index;
@@ -1105,12 +1101,12 @@ static void neighbor_coords_corner_vertex_get(const SubdivCCG &subdiv_ccg,
                                               const bool include_duplicates,
                                               SubdivCCGNeighbors &r_neighbors)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
 
   const int adjacent_vertex_index = adjacent_vertex_index_from_coord(subdiv_ccg, coord);
   const OpenSubdiv::Far::ConstIndexArray vertex_edges =
-      topology_refiner->base_level().GetVertexEdges(adjacent_vertex_index);
+      topology_refiner.base_level().GetVertexEdges(adjacent_vertex_index);
 
   const SubdivCCGAdjacentVertex &adjacent_vert = subdiv_ccg.adjacent_verts[adjacent_vertex_index];
   const int num_adjacent_faces = adjacent_vert.corner_coords.size();
@@ -1126,7 +1122,7 @@ static void neighbor_coords_corner_vertex_get(const SubdivCCG &subdiv_ccg,
 
     /* Depending edge orientation we use first (zero-based) or previous-to-last point. */
     const OpenSubdiv::Far::ConstIndexArray edge_vertices_indices =
-        topology_refiner->base_level().GetEdgeVertices(edge_index);
+        topology_refiner.base_level().GetEdgeVertices(edge_index);
     int edge_point_index, duplicate_edge_point_index;
     if (edge_vertices_indices[0] == adjacent_vertex_index) {
       duplicate_edge_point_index = 0;
@@ -1157,14 +1153,14 @@ static void neighbor_coords_corner_vertex_get(const SubdivCCG &subdiv_ccg,
 
 static int adjacent_edge_index_from_coord(const SubdivCCG &subdiv_ccg, const SubdivCCGCoord &coord)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
 
   const int face_index = subdiv_ccg.grid_to_face_map[coord.grid_index];
   const IndexRange face = subdiv_ccg.faces[face_index];
   const int face_grid_index = coord.grid_index - face.start();
 
-  const OpenSubdiv::Far::ConstIndexArray face_edges = topology_refiner->base_level().GetFaceEdges(
+  const OpenSubdiv::Far::ConstIndexArray face_edges = topology_refiner.base_level().GetFaceEdges(
       face_index);
 
   const int grid_size_1 = subdiv_ccg.grid_size - 1;
@@ -1184,12 +1180,12 @@ static int adjacent_edge_point_index_from_coord(const SubdivCCG &subdiv_ccg,
                                                 const SubdivCCGCoord &coord,
                                                 const int adjacent_edge_index)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
-  const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
+  const Subdiv &subdiv = *subdiv_ccg.subdiv;
+  const opensubdiv::TopologyRefinerImpl &topology_refiner = *subdiv.topology_refiner;
 
   const int adjacent_vertex_index = adjacent_vertex_index_from_coord(subdiv_ccg, coord);
   const OpenSubdiv::Far::ConstIndexArray edge_vertices_indices =
-      topology_refiner->base_level().GetEdgeVertices(adjacent_edge_index);
+      topology_refiner.base_level().GetEdgeVertices(adjacent_edge_index);
 
   /* Vertex index of an edge which is used to see whether edge points in the right direction.
    * Tricky part here is that depending whether input coordinate is a maximum X or Y coordinate
@@ -1259,10 +1255,10 @@ static void neighbor_coords_edge_get(const SubdivCCG &subdiv_ccg,
 {
   const bool is_corner = is_corner_grid_coord(subdiv_ccg, coord);
   const int adjacent_edge_index = adjacent_edge_index_from_coord(subdiv_ccg, coord);
-  const SubdivCCGAdjacentEdge *adjacent_edge = &subdiv_ccg.adjacent_edges[adjacent_edge_index];
+  const SubdivCCGAdjacentEdge &adjacent_edge = subdiv_ccg.adjacent_edges[adjacent_edge_index];
 
   /* 2 neighbor points along the edge, plus one inner point per every adjacent grid. */
-  const int num_adjacent_faces = adjacent_edge->boundary_coords.size();
+  const int num_adjacent_faces = adjacent_edge.boundary_coords.size();
   int num_duplicates = 0;
   if (include_duplicates) {
     num_duplicates += num_adjacent_faces - 1;
@@ -1284,7 +1280,7 @@ static void neighbor_coords_edge_get(const SubdivCCG &subdiv_ccg,
 
   int duplicate_i = num_adjacent_faces;
   for (int i = 0; i < num_adjacent_faces; ++i) {
-    const Span<SubdivCCGCoord> boundary_coords = adjacent_edge->boundary_coords[i];
+    const Span<SubdivCCGCoord> boundary_coords = adjacent_edge.boundary_coords[i];
     /* One step into the grid from the edge for each adjacent face. */
     SubdivCCGCoord grid_coord = boundary_coords[point_index];
     r_neighbors.coords[i + 2] = coord_step_inside_from_boundary(subdiv_ccg, grid_coord);
@@ -1553,7 +1549,7 @@ static void subdiv_ccg_coord_to_ptex_coord(const SubdivCCG &subdiv_ccg,
                                            float &r_u,
                                            float &r_v)
 {
-  Subdiv *subdiv = subdiv_ccg.subdiv;
+  Subdiv &subdiv = *subdiv_ccg.subdiv;
 
   const float grid_size = subdiv_ccg.grid_size;
   const float grid_size_1_inv = 1.0f / (grid_size - 1);
@@ -1570,7 +1566,7 @@ static void subdiv_ccg_coord_to_ptex_coord(const SubdivCCG &subdiv_ccg,
   const float corner = coord.grid_index - face.start();
 
   if (face.size() == 4) {
-    rotate_grid_to_quad(corner, grid_u, grid_v, &r_u, &r_v);
+    rotate_grid_to_quad(corner, grid_u, grid_v, r_u, r_v);
   }
   else {
     r_ptex_face_index += corner;
@@ -1596,7 +1592,7 @@ void BKE_subdiv_ccg_eval_limit_positions(const SubdivCCG &subdiv_ccg,
       float u, v;
       subdiv_ccg_coord_to_ptex_coord(subdiv_ccg, coord, ptex_face_index, u, v);
 
-      r_limit_positions[i] = eval_limit_point(subdiv_ccg.subdiv, ptex_face_index, u, v);
+      r_limit_positions[i] = eval_limit_point(*subdiv_ccg.subdiv, ptex_face_index, u, v);
     }
   }
 }

@@ -75,7 +75,7 @@ static MovieReader *movie_reader_open(Strip &strip, const char *filepath, const 
   if (open_file) {
     return openanim(filepath, flags, strip.streamindex, true, &strip.data->colorspace_settings);
   }
-  return openanim_noload(
+  return &openanim_noload(
       filepath, flags, strip.streamindex, true, &strip.data->colorspace_settings);
 }
 
@@ -87,15 +87,17 @@ static void movie_reader_proxy_dir_set(const Editing &ed, const Strip &strip, Mo
 
   char proxy_dirpath[FILE_MAX];
   if (seq_proxy_get_custom_dir(ed, strip, proxy_dirpath)) {
-    seq_proxy_index_dir_set(reader, proxy_dirpath);
+    seq_proxy_index_dir_set(*reader, proxy_dirpath);
   }
 }
 
 /** Open temporary readers for proxy building, falling back to the base filepath. */
-static Vector<MovieReaderPtr> movie_readers_open(Scene &scene, Strip &strip, const bool open_file)
+static Vector<MovieReaderPtr> movie_readers_open(const Scene &scene,
+                                                 Strip &strip,
+                                                 const bool open_file)
 {
   Vector<MovieReaderPtr> readers;
-  Editing &ed = *scene.ed;
+  const Editing &ed = *scene.ed;
   char filepath[FILE_MAX];
   BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
   BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene.id));
@@ -120,7 +122,7 @@ static Vector<MovieReaderPtr> movie_readers_open(Scene &scene, Strip &strip, con
       }
 
       movie_reader_proxy_dir_set(ed, strip, reader.get());
-      MOV_set_multiview_suffix(reader.get(), suffix);
+      MOV_set_multiview_suffix(*reader.get(), suffix);
       readers.append(std::move(reader));
     }
   }
@@ -163,12 +165,12 @@ float rendersize_to_scale_factor(eSpaceSeq_Proxy_RenderSize render_size)
   }
 }
 
-bool seq_proxy_get_custom_file_filepath(const Strip *strip, char *filepath, const int view_id)
+bool seq_proxy_get_custom_file_filepath(const Strip &strip, char *filepath, const int view_id)
 {
   /* Ideally this would be #PROXY_MAXFILE however BLI_path_abs clamps to #FILE_MAX. */
   char filepath_temp[FILE_MAX];
   char suffix[24];
-  StripProxy *proxy = strip->data->proxy;
+  const StripProxy *proxy = strip.data->proxy;
 
   if (proxy == nullptr) {
     return false;
@@ -218,8 +220,8 @@ static bool seq_proxy_get_filepath_for_elem(const Scene *scene,
 {
   char dirpath[PROXY_MAXFILE];
   char suffix[24] = {'\0'};
-  Editing *ed = editing_get(scene);
-  StripProxy *proxy = strip.data->proxy;
+  const Editing *ed = editing_get(scene);
+  const StripProxy *proxy = strip.data->proxy;
 
   if (proxy == nullptr) {
     return false;
@@ -234,7 +236,7 @@ static bool seq_proxy_get_filepath_for_elem(const Scene *scene,
   if (proxy->storage & SEQ_STORAGE_PROXY_CUSTOM_FILE &&
       ed->proxy_storage != SEQ_EDIT_PROXY_DIR_STORAGE)
   {
-    if (seq_proxy_get_custom_file_filepath(&strip, filepath, view_id)) {
+    if (seq_proxy_get_custom_file_filepath(strip, filepath, view_id)) {
       return true;
     }
   }
@@ -258,41 +260,39 @@ static bool seq_proxy_get_filepath_for_elem(const Scene *scene,
   return true;
 }
 
-static bool seq_proxy_get_filepath(Scene *scene,
-                                   Strip *strip,
+static bool seq_proxy_get_filepath(const Scene *scene,
+                                   const Strip &strip,
                                    int timeline_frame,
                                    eSpaceSeq_Proxy_RenderSize render_size,
                                    char *filepath,
                                    const int view_id)
 {
-  if (strip->data->proxy == nullptr) {
+  if (strip.data->proxy == nullptr) {
     return false;
   }
   return seq_proxy_get_filepath_for_elem(scene,
-                                         *strip,
+                                         strip,
                                          *render_give_stripelem(scene, strip, timeline_frame),
                                          render_size,
                                          filepath,
                                          view_id);
 }
 
-bool can_use_proxy(const RenderData *context, const Strip *strip, IMB_Proxy_Size psize)
+bool can_use_proxy(const RenderData &context, const Strip &strip, IMB_Proxy_Size psize)
 {
-  if (strip->data->proxy == nullptr || !context->use_proxies) {
+  if (strip.data->proxy == nullptr || !context.use_proxies) {
     return false;
   }
 
-  short size_flags = strip->data->proxy->build_size_flags;
-  return (strip->flag & SEQ_USE_PROXY) != 0 && psize != IMB_PROXY_NONE &&
-         (size_flags & psize) != 0;
+  short size_flags = strip.data->proxy->build_size_flags;
+  return (strip.flag & SEQ_USE_PROXY) != 0 && psize != IMB_PROXY_NONE && (size_flags & psize) != 0;
 }
 
-ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_frame)
+ImBuf *seq_proxy_fetch(const RenderData &context, Strip &strip, int timeline_frame)
 {
   char filepath[PROXY_MAXFILE];
-  StripProxy *proxy = strip->data->proxy;
-  const eSpaceSeq_Proxy_RenderSize psize = eSpaceSeq_Proxy_RenderSize(
-      context->preview_render_size);
+  StripProxy *proxy = strip.data->proxy;
+  const eSpaceSeq_Proxy_RenderSize psize = eSpaceSeq_Proxy_RenderSize(context.preview_render_size);
 
   /* only use proxies, if they are enabled (even if present!) */
   if (!can_use_proxy(context, strip, rendersize_to_proxysize(psize))) {
@@ -300,11 +300,11 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
   }
 
   if (proxy->storage & SEQ_STORAGE_PROXY_CUSTOM_FILE) {
-    int frameno = round_fl_to_int(give_frame_index(context->scene, strip, timeline_frame)) +
-                  strip->anim_startofs;
+    int frameno = round_fl_to_int(give_frame_index(context.scene, strip, timeline_frame)) +
+                  strip.anim_startofs;
     if (proxy->anim == nullptr) {
       if (seq_proxy_get_filepath(
-              context->scene, strip, timeline_frame, psize, filepath, context->view_id) == 0)
+              context.scene, strip, timeline_frame, psize, filepath, context.view_id) == 0)
       {
         return nullptr;
       }
@@ -312,7 +312,7 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
       /* Sequencer takes care of colorspace conversion of the result. The input is the best to be
        * kept unchanged for the performance reasons. */
       proxy->anim = openanim(
-          filepath, ImBufFlags::PoolPixels, 0, true, &strip->data->colorspace_settings);
+          filepath, ImBufFlags::PoolPixels, 0, true, &strip.data->colorspace_settings);
     }
     if (proxy->anim == nullptr) {
       return nullptr;
@@ -322,7 +322,7 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
   }
 
   if (seq_proxy_get_filepath(
-          context->scene, strip, timeline_frame, psize, filepath, context->view_id) == 0)
+          context.scene, strip, timeline_frame, psize, filepath, context.view_id) == 0)
   {
     return nullptr;
   }
@@ -331,7 +331,7 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
     /* Proxies are already be in the sequencer colorspace for fast loading, don't perform
      * conversion of float to scene linear that would usually be done. */
     ColorManagedColorspaceSettings colorspace_settings =
-        context->scene->sequencer_colorspace_settings;
+        context.scene->sequencer_colorspace_settings;
     return IMB_load_image_from_filepath(filepath,
                                         ImBufFlags::ByteData | ImBufFlags::Metadata |
                                             ImBufFlags::NoColorspaceConvert |
@@ -360,37 +360,37 @@ struct MultiViewPrefixVars {
  * \note This function must first be called with a `view_id` of zero, to initialize
  * `prefix_vars` for use with other views.
  */
-static bool seq_proxy_multiview_context_invalid(Strip *strip,
-                                                Scene *scene,
+static bool seq_proxy_multiview_context_invalid(const Strip &strip,
+                                                const Scene &scene,
                                                 const int view_id,
-                                                MultiViewPrefixVars *prefix_vars)
+                                                MultiViewPrefixVars &prefix_vars)
 {
-  if ((scene->r.scemode & R_MULTIVIEW) == 0) {
+  if ((scene.r.scemode & R_MULTIVIEW) == 0) {
     return false;
   }
 
-  if ((strip->type == STRIP_TYPE_IMAGE) && (strip->views_format == R_IMF_VIEWS_INDIVIDUAL)) {
+  if ((strip.type == STRIP_TYPE_IMAGE) && (strip.views_format == R_IMF_VIEWS_INDIVIDUAL)) {
     if (view_id == 0) {
       /* Clear on first use. */
-      prefix_vars->prefix[0] = '\0';
-      prefix_vars->ext[0] = '\0';
+      prefix_vars.prefix[0] = '\0';
+      prefix_vars.ext[0] = '\0';
 
       char filepath[FILE_MAX];
-      BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
-      BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene->id));
+      BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
+      BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene.id));
       const char *ext_ptr = nullptr;
-      BKE_scene_multiview_view_prefix_get(scene, filepath, prefix_vars->prefix, &ext_ptr);
+      BKE_scene_multiview_view_prefix_get(&scene, filepath, prefix_vars.prefix, &ext_ptr);
       if (ext_ptr != nullptr) {
-        STRNCPY(prefix_vars->ext, ext_ptr);
+        STRNCPY(prefix_vars.ext, ext_ptr);
       }
     }
 
-    if (prefix_vars->prefix[0] == '\0') {
+    if (prefix_vars.prefix[0] == '\0') {
       return view_id != 0;
     }
 
     char filepath[FILE_MAX];
-    seq_multiview_name(scene, view_id, prefix_vars->prefix, prefix_vars->ext, filepath);
+    seq_multiview_name(scene, view_id, prefix_vars.prefix, prefix_vars.ext, filepath);
     if (BLI_access(filepath, R_OK) == 0) {
       return false;
     }
@@ -403,24 +403,24 @@ static bool seq_proxy_multiview_context_invalid(Strip *strip,
 /**
  * This returns the maximum possible number of required contexts
  */
-static int seq_proxy_context_count(Strip *strip, Scene *scene)
+static int seq_proxy_context_count(const Strip &strip, const Scene &scene)
 {
   int num_views = 1;
 
-  if ((scene->r.scemode & R_MULTIVIEW) == 0) {
+  if ((scene.r.scemode & R_MULTIVIEW) == 0) {
     return 1;
   }
 
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_MOVIE: {
-      const bool use_multiview = (strip->flag & SEQ_USE_VIEWS) != 0;
-      num_views = use_multiview ? seq_multiview_num_files_get(scene, strip->views_format) : 1;
+      const bool use_multiview = (strip.flag & SEQ_USE_VIEWS) != 0;
+      num_views = use_multiview ? seq_multiview_num_files_get(&scene, strip.views_format) : 1;
       break;
     }
     case STRIP_TYPE_IMAGE: {
-      switch (strip->views_format) {
+      switch (strip.views_format) {
         case R_IMF_VIEWS_INDIVIDUAL:
-          num_views = BKE_scene_multiview_num_views_get(&scene->r);
+          num_views = BKE_scene_multiview_num_views_get(scene.r);
           break;
         case R_IMF_VIEWS_STEREO_3D:
           num_views = 2;
@@ -440,44 +440,44 @@ static int seq_proxy_context_count(Strip *strip, Scene *scene)
   return num_views;
 }
 
-static bool seq_proxy_need_rebuild(Strip *strip, MovieReader *anim)
+static bool seq_proxy_need_rebuild(const Strip &strip, const MovieReader *anim)
 {
-  if ((strip->data->proxy->build_flags & SEQ_PROXY_SKIP_EXISTING) == 0) {
+  if ((strip.data->proxy->build_flags & SEQ_PROXY_SKIP_EXISTING) == 0) {
     return true;
   }
 
-  IMB_Proxy_Size required_proxies = IMB_Proxy_Size(strip->data->proxy->build_size_flags);
+  IMB_Proxy_Size required_proxies = IMB_Proxy_Size(strip.data->proxy->build_size_flags);
   int built_proxies = MOV_get_existing_proxies(anim);
   return (required_proxies & built_proxies) != required_proxies;
 }
 
 bool proxy_build_start(Main *bmain,
                        Scene *scene,
-                       Strip *strip,
+                       Strip &strip,
                        Set<std::string> *processed_paths,
                        bool build_only_on_bad_performance,
                        Vector<ProxyBuildContext *> &r_queue)
 {
-  if (!strip->data || !strip->data->proxy) {
+  if (!strip.data || !strip.data->proxy) {
     return true;
   }
 
-  if (!(strip->flag & SEQ_USE_PROXY)) {
+  if (!(strip.flag & SEQ_USE_PROXY)) {
     return true;
   }
 
-  int num_files = seq_proxy_context_count(strip, scene);
+  int num_files = seq_proxy_context_count(strip, *scene);
   Vector<MovieReaderPtr> probe_readers;
   Vector<MovieReaderPtr> build_readers;
   bool build_readers_opened = false;
-  if (strip->type == STRIP_TYPE_MOVIE) {
-    probe_readers = movie_readers_open(*scene, *strip, false);
+  if (strip.type == STRIP_TYPE_MOVIE) {
+    probe_readers = movie_readers_open(*scene, strip, false);
     num_files = std::min(num_files, int(probe_readers.size()));
   }
 
   MultiViewPrefixVars prefix_vars; /* Initialized by #seq_proxy_multiview_context_invalid. */
   for (int i = 0; i < num_files; i++) {
-    if (seq_proxy_multiview_context_invalid(strip, scene, i, &prefix_vars)) {
+    if (seq_proxy_multiview_context_invalid(strip, *scene, i, prefix_vars)) {
       continue;
     }
 
@@ -490,21 +490,21 @@ bool proxy_build_start(Main *bmain,
 
     ProxyBuildContext *context = MEM_new<ProxyBuildContext>("strip proxy rebuild context");
 
-    Strip *strip_new = strip_duplicate_recursive(
+    Strip &strip_new = strip_duplicate_recursive(
         bmain, scene, scene, nullptr, strip, StripDuplicate::Selected);
 
-    context->size_flags = strip_new->data->proxy->build_size_flags;
-    context->quality = strip_new->data->proxy->quality;
-    context->overwrite = (strip_new->data->proxy->build_flags & SEQ_PROXY_SKIP_EXISTING) == 0;
+    context->size_flags = strip_new.data->proxy->build_size_flags;
+    context->quality = strip_new.data->proxy->quality;
+    context->overwrite = (strip_new.data->proxy->build_flags & SEQ_PROXY_SKIP_EXISTING) == 0;
 
     context->scene = scene;
-    context->strip = strip_new;
+    context->strip = &strip_new;
 
     context->view_id = i; /* only for images */
 
-    if (strip_new->type == STRIP_TYPE_MOVIE) {
+    if (strip_new.type == STRIP_TYPE_MOVIE) {
       if (!build_readers_opened) {
-        build_readers = movie_readers_open(*scene, *strip_new, true);
+        build_readers = movie_readers_open(*scene, strip_new, true);
         build_readers_opened = true;
       }
       if (build_readers.index_range().contains(i)) {
@@ -520,7 +520,7 @@ bool proxy_build_start(Main *bmain,
                                                                build_only_on_bad_performance);
       }
       if (!context->movie_proxy_builder) {
-        seq_free_strip_recurse(nullptr, context->strip, true);
+        seq_free_strip_recurse(nullptr, *context->strip, true);
         MEM_delete(context);
         return false;
       }
@@ -625,13 +625,13 @@ static ImBuf *render_image_strip_frame(const ProxyBuildContext &context,
   if (ibuf->float_data() != nullptr && ibuf->byte_data() != nullptr) {
     IMB_free_byte_pixels(ibuf); /* If both float & byte exist, free byte buffer. */
   }
-  ensure_ibuf_is_sequencer_space(context.scene, ibuf, false);
+  ensure_ibuf_is_sequencer_space(*context.scene, *ibuf, false);
   return ibuf;
 }
 
-static void image_proxy_builder_process(ProxyBuildContext &context,
-                                        const bool *job_stop,
-                                        bool *job_update_ui,
+static void image_proxy_builder_process(const ProxyBuildContext &context,
+                                        const bool &job_stop,
+                                        bool &job_update_ui,
                                         const FunctionRef<void(float progress)> set_progress_fn)
 {
   if (!context.strip || !context.strip->data) {
@@ -649,7 +649,7 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
   }
 
   const char *base_path = ID_BLEND_PATH_FROM_GLOBAL(&context.scene->id);
-  const int tot_views = BKE_scene_multiview_num_views_get(&context.scene->r);
+  const int tot_views = BKE_scene_multiview_num_views_get(context.scene->r);
 
   for (int elem_index = 0; elem_index < strip.source_duration(); elem_index++) {
     const StripElem &s_elem = strip.data->stripdata[elem_index];
@@ -663,7 +663,7 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
     BLI_path_abs(filepath, base_path);
 
     const bool do_multiview_render = seq_strip_do_multiview_render(
-        context.scene, &strip, filepath, prefix);
+        context.scene, strip, filepath, prefix);
 
     if (do_multiview_render) {
       const int totfiles = seq_multiview_num_files_get(context.scene, strip.views_format);
@@ -675,8 +675,8 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
 
       if (ibufs_arr[0] != nullptr) {
         if (strip.views_format == R_IMF_VIEWS_STEREO_3D) {
-          IMB_ImBufFromStereo3d(strip.stereo3d_format,
-                                ibufs_arr[0],
+          IMB_ImBufFromStereo3d(*strip.stereo3d_format,
+                                *ibufs_arr[0],
                                 &ibufs_arr[0],  // NOLINT(readability-container-data-pointer)
                                 &ibufs_arr[1]);
         }
@@ -717,54 +717,54 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
         set_progress_fn(progress);
       }
 
-      *job_update_ui = true;
+      job_update_ui = true;
 
       IMB_freeImBuf(ibuf);
     }
 
-    if (*job_stop || G.is_break) {
+    if (job_stop || G.is_break) {
       break;
     }
   }
 }
 
-static void close_movie_proxy_builder(ProxyBuildContext *context, bool stop)
+static void close_movie_proxy_builder(ProxyBuildContext &context, bool stop)
 {
-  if (context->movie_proxy_builder == nullptr) {
+  if (context.movie_proxy_builder == nullptr) {
     return;
   }
-  MOV_close_proxies(context->movie_reader.get());
-  MOV_proxy_builder_finish(context->movie_proxy_builder, stop);
-  context->movie_proxy_builder = nullptr;
-  context->movie_reader.reset();
+  MOV_close_proxies(context.movie_reader.get());
+  MOV_proxy_builder_finish(context.movie_proxy_builder, stop);
+  context.movie_proxy_builder = nullptr;
+  context.movie_reader.reset();
 }
 
-void proxy_build_process(ProxyBuildContext *context,
-                         const bool *should_stop,
-                         bool *has_updated,
+void proxy_build_process(ProxyBuildContext &context,
+                         const bool &should_stop,
+                         bool &has_updated,
                          const FunctionRef<void(float progress)> set_progress_fn)
 {
-  if (context->strip->type == STRIP_TYPE_MOVIE) {
-    if (context->movie_proxy_builder) {
+  if (context.strip->type == STRIP_TYPE_MOVIE) {
+    if (context.movie_proxy_builder) {
       MOV_proxy_builder_process(
-          context->movie_proxy_builder, should_stop, has_updated, set_progress_fn);
-      close_movie_proxy_builder(context, *should_stop);
+          context.movie_proxy_builder, &should_stop, &has_updated, set_progress_fn);
+      close_movie_proxy_builder(context, should_stop);
     }
     return;
   }
 
-  if (context->strip->type == STRIP_TYPE_IMAGE) {
-    image_proxy_builder_process(*context, should_stop, has_updated, set_progress_fn);
+  if (context.strip->type == STRIP_TYPE_IMAGE) {
+    image_proxy_builder_process(context, should_stop, has_updated, set_progress_fn);
     return;
   }
 }
 
-void proxy_build_finish(ProxyBuildContext *context)
+void proxy_build_finish(ProxyBuildContext &context)
 {
   close_movie_proxy_builder(context, false);
-  seq_free_strip_recurse(nullptr, context->strip, true);
+  seq_free_strip_recurse(nullptr, *context.strip, true);
 
-  MEM_delete(context);
+  MEM_delete(&context);
 }
 
 void proxy_set(Strip *strip, bool value)
@@ -772,7 +772,7 @@ void proxy_set(Strip *strip, bool value)
   if (value) {
     strip->flag |= SEQ_USE_PROXY;
     if (strip->data->proxy == nullptr) {
-      strip->data->proxy = seq_strip_proxy_alloc();
+      strip->data->proxy = &seq_strip_proxy_alloc();
     }
   }
   else {
@@ -780,7 +780,7 @@ void proxy_set(Strip *strip, bool value)
   }
 }
 
-void seq_proxy_index_dir_set(MovieReader *anim, const char *base_dir)
+void seq_proxy_index_dir_set(MovieReader &anim, const char *base_dir)
 {
   char dirname[FILE_MAX];
   char filename[FILE_MAXFILE];
@@ -790,11 +790,11 @@ void seq_proxy_index_dir_set(MovieReader *anim, const char *base_dir)
   MOV_set_custom_proxy_dir(anim, dirname);
 }
 
-void free_strip_proxy(Strip *strip)
+void free_strip_proxy(Strip &strip)
 {
-  if (strip->data && strip->data->proxy && strip->data->proxy->anim) {
-    MOV_close(strip->data->proxy->anim);
-    strip->data->proxy->anim = nullptr;
+  if (strip.data && strip.data->proxy && strip.data->proxy->anim) {
+    MOV_close(strip.data->proxy->anim);
+    strip.data->proxy->anim = nullptr;
   }
 }
 

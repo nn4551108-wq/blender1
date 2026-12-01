@@ -59,16 +59,16 @@ class NodeMultiFunctionBuilder : NonCopyable, NonMovable {
    */
   template<typename Fn> void construct_and_set_matching_fn_cb(Fn &&create_multi_function);
 
-  const bNode &node();
-  const bNodeTree &tree();
-  const mf::MultiFunction &function();
+  const bNode &node() const;
+  const bNodeTree &tree() const;
+  const mf::MultiFunction &function() const;
 
   /**
    * If the created multi-function references data from the node it was created for, it should also
    * take shared ownership of the tree if provided. This makes sure that the tree is not freed
    * while multi-functions referencing it are still in use.
    */
-  const std::shared_ptr<const bNodeTree> &shared_tree();
+  const std::shared_ptr<const bNodeTree> &shared_tree() const;
 };
 
 /**
@@ -101,22 +101,22 @@ inline NodeMultiFunctionBuilder::NodeMultiFunctionBuilder(
 {
 }
 
-inline const bNode &NodeMultiFunctionBuilder::node()
+inline const bNode &NodeMultiFunctionBuilder::node() const
 {
   return node_;
 }
 
-inline const bNodeTree &NodeMultiFunctionBuilder::tree()
+inline const bNodeTree &NodeMultiFunctionBuilder::tree() const
 {
   return tree_;
 }
 
-inline const std::shared_ptr<const bNodeTree> &NodeMultiFunctionBuilder::shared_tree()
+inline const std::shared_ptr<const bNodeTree> &NodeMultiFunctionBuilder::shared_tree() const
 {
   return shared_tree_;
 }
 
-inline const mf::MultiFunction &NodeMultiFunctionBuilder::function()
+inline const mf::MultiFunction &NodeMultiFunctionBuilder::function() const
 {
   return *built_fn_;
 }

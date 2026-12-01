@@ -42,8 +42,8 @@ class RGBOperation : public NodeOperation {
     Result &result = get_result("Color");
     result.allocate_single_value();
 
-    const bNodeSocket *socket = node().outputs.first();
-    Color color = Color(static_cast<const bNodeSocketValueRGBA *>(socket->default_value)->value);
+    const bNodeSocket &socket = *node().outputs.first();
+    Color color = Color(static_cast<const bNodeSocketValueRGBA *>(socket.default_value)->value);
 
     result.set_single_value(color);
   }
@@ -63,7 +63,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRGB"_ustr, CMP_NODE_RGB);
+  cmp_node_type_base(ntype, "CompositorNodeRGB"_ustr, CMP_NODE_RGB);
   ntype.ui_name = "Color";
   ntype.ui_description = "A color picker";
   ntype.enum_name_legacy = "RGB";

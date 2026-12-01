@@ -123,7 +123,7 @@ void HiZBuffer::debug_draw(View &view, gpu::FrameBuffer *view_fb)
         " - Red: pixel in front of HiZ tile value.\n"
         " - Blue: No error.");
     inst_.hiz_buffer.update();
-    GPU_framebuffer_bind(view_fb);
+    GPU_framebuffer_bind(*view_fb);
     inst_.manager->submit(debug_draw_ps_, view);
   }
 }

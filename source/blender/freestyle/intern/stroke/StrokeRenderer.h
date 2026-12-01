@@ -65,8 +65,8 @@ class TextureManager {
   };
 
  protected:
-  virtual void loadStandardBrushes() = 0;
-  virtual uint loadBrush(string fileName, Stroke::MediumType = Stroke::OPAQUE_MEDIUM) = 0;
+  virtual void loadStandardBrushes() const = 0;
+  virtual uint loadBrush(string fileName, Stroke::MediumType = Stroke::OPAQUE_MEDIUM) const = 0;
 
   typedef std::pair<string, Stroke::MediumType> BrushTexture;
   struct cmpBrushTexture {
@@ -108,7 +108,7 @@ class StrokeRenderer {
   virtual ~StrokeRenderer();
 
   /** Renders a stroke rep */
-  virtual void RenderStrokeRep(StrokeRep *iStrokeRep) const = 0;
+  virtual void RenderStrokeRep(StrokeRep &iStrokeRep) const = 0;
   virtual void RenderStrokeRepBasic(StrokeRep *iStrokeRep) const = 0;
 
   // initializes the texture manager

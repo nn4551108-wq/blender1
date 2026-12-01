@@ -22,7 +22,7 @@ namespace nodes {
  * Assumes nothing being done in ntree yet, sets the default in/out node.
  * Called from shading buttons or header.
  */
-void node_tree_shader_default(const bContext *C, Main *bmain, ID *id);
+void node_tree_shader_default(const bContext *C, Main *bmain, ID &id);
 
 /**
  * Initializes an empty compositing node tree with default nodes.

@@ -24,15 +24,15 @@
 namespace blender {
 
 static void deform_verts(ModifierData * /*md*/,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh * /*mesh*/,
                          MutableSpan<float3> positions)
 {
-  Key *key = BKE_key_from_object(ctx->object);
+  const Key *key = BKE_key_from_object(ctx.object);
 
   if (key && key->block.first_) {
     int deformedVerts_tot;
-    BKE_key_evaluate_object_ex(ctx->object,
+    BKE_key_evaluate_object_ex(*ctx.object,
                                &deformedVerts_tot,
                                reinterpret_cast<float *>(positions.data()),
                                sizeof(float3) * positions.size(),
@@ -42,19 +42,19 @@ static void deform_verts(ModifierData * /*md*/,
 }
 
 static void deform_matrices(ModifierData *md,
-                            const ModifierEvalContext *ctx,
+                            const ModifierEvalContext &ctx,
                             Mesh *mesh,
                             MutableSpan<float3> positions,
                             MutableSpan<float3x3> matrices)
 {
-  Key *key = BKE_key_from_object(ctx->object);
-  KeyBlock *kb = BKE_keyblock_from_object(ctx->object);
+  const Key *key = BKE_key_from_object(ctx.object);
+  const KeyBlock *kb = BKE_keyblock_from_object(*ctx.object);
 
   if (kb && kb->totelem == positions.size() && kb != key->refkey) {
     float scale[3][3];
     int a;
 
-    if (ctx->object->shapeflag & OB_SHAPE_LOCK) {
+    if (ctx.object->shapeflag & OB_SHAPE_LOCK) {
       scale_m3_fl(scale, 1);
     }
     else {
@@ -70,11 +70,11 @@ static void deform_matrices(ModifierData *md,
 }
 
 static void deform_verts_EM(ModifierData *md,
-                            const ModifierEvalContext *ctx,
+                            const ModifierEvalContext &ctx,
                             Mesh *mesh,
                             MutableSpan<float3> positions)
 {
-  Key *key = BKE_key_from_object(ctx->object);
+  const Key *key = BKE_key_from_object(ctx.object);
 
   if (key && key->type == KEY_RELATIVE) {
     deform_verts(md, ctx, mesh, positions);
@@ -82,13 +82,13 @@ static void deform_verts_EM(ModifierData *md,
 }
 
 static void deform_matrices_EM(ModifierData * /*md*/,
-                               const ModifierEvalContext *ctx,
+                               const ModifierEvalContext &ctx,
                                Mesh * /*mesh*/,
                                MutableSpan<float3> /*positions*/,
                                MutableSpan<float3x3> matrices)
 {
-  Key *key = BKE_key_from_object(ctx->object);
-  KeyBlock *kb = BKE_keyblock_from_object(ctx->object);
+  const Key *key = BKE_key_from_object(ctx.object);
+  const KeyBlock *kb = BKE_keyblock_from_object(*ctx.object);
 
   if (kb && kb->totelem == matrices.size() && kb != key->refkey) {
     float scale[3][3];

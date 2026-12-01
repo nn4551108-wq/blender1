@@ -21,7 +21,7 @@ TreeElementIDMetaBall::TreeElementIDMetaBall(TreeElement &legacy_te, MetaBall &m
 {
 }
 
-void TreeElementIDMetaBall::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDMetaBall::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(metaball_.adt);
 

@@ -36,20 +36,20 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 
-  CurveMapping *cumapping = static_cast<CurveMapping *>(node->storage);
+  CurveMapping &cumapping = *static_cast<CurveMapping *>(node->storage);
 
-  cumapping->preset = CURVE_PRESET_MID8;
+  cumapping.preset = CURVE_PRESET_MID8;
 
   for (int c = 0; c < 3; c++) {
-    CurveMap *cuma = &cumapping->cm[c];
-    BKE_curvemap_reset(cuma, &cumapping->clipr, cumapping->preset, CurveMapSlopeType::Positive);
+    CurveMap *cuma = &cumapping.cm[c];
+    BKE_curvemap_reset(cuma, cumapping.clipr, cumapping.preset, CurveMapSlopeType::Positive);
   }
   /* use wrapping for all hue correct nodes */
-  cumapping->flag |= CUMA_USE_WRAPPING;
+  cumapping.flag |= CUMA_USE_WRAPPING;
   /* default to showing Saturation */
-  cumapping->cur = 1;
+  cumapping.cur = 1;
 }
 
 using namespace blender::compositor;
@@ -59,20 +59,20 @@ static CurveMapping *get_curve_mapping(const bNode &node)
   return static_cast<CurveMapping *>(node.storage);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  CurveMapping *curve_mapping = get_curve_mapping(*node);
+  CurveMapping *curve_mapping = get_curve_mapping(node);
 
   BKE_curvemapping_init(curve_mapping);
   float *band_values;
   int band_size;
-  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, &band_size);
+  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, band_size);
   float band_layer;
-  GPUNodeLink *band_texture = GPU_color_band(material, band_size, band_values, &band_layer);
+  GPUNodeLink *band_texture = &GPU_color_band(material, band_size, band_values, band_layer);
 
   float range_minimums[CM_TOT];
   BKE_curvemapping_get_range_minimums(curve_mapping, range_minimums);
@@ -80,7 +80,7 @@ static int node_gpu_material(GPUMaterial *material,
   BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
 
   return GPU_stack_link(material,
-                        node,
+                        &node,
                         "node_composite_hue_correct",
                         inputs,
                         outputs,
@@ -90,7 +90,7 @@ static int node_gpu_material(GPUMaterial *material,
                         GPU_uniform(range_dividers));
 }
 
-static float4 hue_correct(const float4 &color, const float factor, const CurveMapping *curve_map)
+static float4 hue_correct(const float4 &color, const float factor, const CurveMapping &curve_map)
 {
   float3 hsv;
   rgb_to_hsv_v(color, hsv);
@@ -130,7 +130,7 @@ static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
         "Hue Correct",
         /* Take ownership of the tree because it contains the curve mapping. */
         [curve_mapping, tree = builder.shared_tree()](const Color &color, const float factor)
-            -> Color { return Color(hue_correct(float4(color), factor, curve_mapping)); },
+            -> Color { return Color(hue_correct(float4(color), factor, *curve_mapping)); },
         mf::build::exec_presets::SomeSpanOrSingle<0>());
   });
 }
@@ -139,7 +139,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeHueCorrect"_ustr, CMP_NODE_HUECORRECT);
+  cmp_node_type_base(ntype, "CompositorNodeHueCorrect"_ustr, CMP_NODE_HUECORRECT);
   ntype.ui_name = "Hue Correct";
   ntype.ui_description = "Adjust hue, saturation, and value with a curve";
   ntype.enum_name_legacy = "HUECORRECT";

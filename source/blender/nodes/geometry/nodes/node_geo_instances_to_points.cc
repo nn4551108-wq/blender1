@@ -54,11 +54,11 @@ static void convert_instances_to_points(GeometrySet &geometry_set,
   const VArray<float3> positions = evaluator.get_evaluated<float3>(0);
   const VArray<float> radii = evaluator.get_evaluated<float>(1);
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, selection.size());
-  geometry_set.replace_pointcloud(pointcloud);
-  array_utils::gather(positions, selection, pointcloud->positions_for_write());
+  PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, selection.size());
+  geometry_set.replace_pointcloud(&pointcloud);
+  array_utils::gather(positions, selection, pointcloud.positions_for_write());
 
-  bke::MutableAttributeAccessor dst_attributes = pointcloud->attributes_for_write();
+  bke::MutableAttributeAccessor dst_attributes = pointcloud.attributes_for_write();
   if (const std::optional<float> radius_single = radii.get_if_single()) {
     dst_attributes.add<float>(
         "radius", bke::AttrDomain::Point, bke::AttributeInitValue{*radius_single});
@@ -133,7 +133,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeInstancesToPoints"_ustr, GEO_NODE_INSTANCES_TO_POINTS);
+  geo_node_type_base(ntype, "GeometryNodeInstancesToPoints"_ustr, GEO_NODE_INSTANCES_TO_POINTS);
   ntype.ui_name = "Instances to Points";
   ntype.ui_description =
       "Generate points at the origins of instances.\nNote: Nested instances are not affected by "

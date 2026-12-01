@@ -324,21 +324,21 @@ static DBusHandlerResult filter_func(DBusConnection * /*connection*/,
  * Callbacks intentionally run here instead of from #filter_func, so that no DBUS lock is held
  * while calling code that knows nothing about this connection and takes locks of its own.
  */
-static void settings_changed_flush(WatcherData *data)
+static void settings_changed_flush(WatcherData &data)
 {
-  if (data->pending.empty()) {
+  if (data.pending.empty()) {
     return;
   }
   {
-    std::lock_guard lock{data->mutex};
+    std::lock_guard lock{data.mutex};
     /* Skipped once the destructor has run: `on_change` may reference the watcher's owner. */
-    if (!data->stop) {
-      for (const std::pair<size_t, GHOST_DBusValue> &item : data->pending) {
-        data->settings[item.first].on_change(item.second);
+    if (!data.stop) {
+      for (const std::pair<size_t, GHOST_DBusValue> &item : data.pending) {
+        data.settings[item.first].on_change(item.second);
       }
     }
   }
-  data->pending.clear();
+  data.pending.clear();
 }
 
 /** Open a private connection to the session bus, null when it can't be reached. */
@@ -360,9 +360,9 @@ static DBusConnection *bus_connect()
   return connection;
 }
 
-static bool settings_subscribe(WatcherData *data, DBusConnection *connection)
+static bool settings_subscribe(WatcherData &data, DBusConnection *connection)
 {
-  for (const WatcherData::Setting &setting : data->settings) {
+  for (const WatcherData::Setting &setting : data.settings) {
     const std::string match_rule = std::string("type='signal',interface='") +
                                    PORTAL_SETTINGS_IFACE + "',member='" + PORTAL_SETTINGS_CHANGED +
                                    "',arg0='" + setting.name_space + "',arg1='" + setting.key +
@@ -382,7 +382,7 @@ static bool settings_subscribe(WatcherData *data, DBusConnection *connection)
     CLOG_DEBUG(&LOG, "subscribed to %s/%s", setting.name_space.c_str(), setting.key.c_str());
   }
 
-  if (!dbus_connection_add_filter(connection, filter_func, data, nullptr)) {
+  if (!dbus_connection_add_filter(connection, filter_func, &data, nullptr)) {
     CLOG_WARN(&LOG, "unable to add the signal filter");
     return false;
   }
@@ -391,22 +391,22 @@ static bool settings_subscribe(WatcherData *data, DBusConnection *connection)
 }
 
 /** Release anyone waiting in #GHOST_SystemDBusUnix::wait_initial. */
-static void initial_done_set(WatcherData *data)
+static void initial_done_set(WatcherData &data)
 {
   {
-    std::lock_guard lock{data->mutex};
-    if (data->initial_done) {
+    std::lock_guard lock{data.mutex};
+    if (data.initial_done) {
       return;
     }
-    data->initial_done = true;
+    data.initial_done = true;
   }
-  data->initial_cond.notify_all();
+  data.initial_cond.notify_all();
 }
 
-static bool thread_should_stop(WatcherData *data)
+static bool thread_should_stop(WatcherData &data)
 {
-  std::lock_guard lock{data->mutex};
-  return data->stop;
+  std::lock_guard lock{data.mutex};
+  return data.stop;
 }
 
 /**
@@ -416,7 +416,7 @@ static bool thread_should_stop(WatcherData *data)
  * it can then watch #Data::stop_pipe alongside the bus, which is the only way to wake this
  * thread promptly.
  */
-static void thread_dispatch_loop(WatcherData *data, DBusConnection *connection)
+static void thread_dispatch_loop(WatcherData &data, DBusConnection *connection)
 {
   int connection_fd = -1;
   if (!dbus_connection_get_unix_fd(connection, &connection_fd)) {
@@ -448,7 +448,7 @@ static void thread_dispatch_loop(WatcherData *data, DBusConnection *connection)
      * The -1 timeout blocks indefinitely. */
     std::array<pollfd, 2> fds = {{
         {connection_fd, POLLIN | POLLPRI, 0},
-        {data->stop_pipe.read_fd(), POLLIN, 0},
+        {data.stop_pipe.read_fd(), POLLIN, 0},
     }};
     if (poll(fds.data(), fds.size(), -1) == -1) {
       /* Interrupted by a signal before anything was ready, simply wait again. */
@@ -472,20 +472,20 @@ static void thread_dispatch_loop(WatcherData *data, DBusConnection *connection)
  * Read each setting's current value once, then watch for changes until asked to stop.
  * The caller owns `connection`, see #thread_run.
  */
-static void thread_watch(WatcherData *data, DBusConnection *connection)
+static void thread_watch(WatcherData &data, DBusConnection *connection)
 {
   /* Subscribe before reading, otherwise a change made in between would be missed. */
   if (!settings_subscribe(data, connection)) {
     return;
   }
 
-  for (size_t i = 0; i < data->settings.size(); i++) {
+  for (size_t i = 0; i < data.settings.size(); i++) {
     if (thread_should_stop(data)) {
       return;
     }
     GHOST_DBusValue value;
-    if (setting_read(connection, data->settings[i], value)) {
-      data->pending.emplace_back(i, std::move(value));
+    if (setting_read(connection, data.settings[i], value)) {
+      data.pending.emplace_back(i, std::move(value));
     }
   }
   settings_changed_flush(data);
@@ -500,17 +500,17 @@ static void thread_run(std::shared_ptr<GHOST_SystemDBusUnix::Data> data_ptr)
 
   DBusConnection *connection = bus_connect();
   if (!connection) {
-    initial_done_set(data);
+    initial_done_set(*data);
     return;
   }
 
-  thread_watch(data, connection);
+  thread_watch(*data, connection);
 
   /* A private connection must be closed before its last reference is dropped. */
   dbus_connection_close(connection);
   dbus_connection_unref(connection);
 
-  initial_done_set(data);
+  initial_done_set(*data);
 }
 
 GHOST_SystemDBusUnix::GHOST_SystemDBusUnix() : data_(std::make_shared<Data>()) {}

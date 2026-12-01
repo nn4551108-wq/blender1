@@ -15,7 +15,7 @@ struct RenderData;
 struct RenderLayer;
 struct RenderResult;
 
-RenderLayer *render_get_single_layer(Render *re, RenderResult *rr);
-void render_copy_renderdata(RenderData *to, const RenderData *from);
+RenderLayer *render_get_single_layer(const Render &re, RenderResult *rr);
+void render_copy_renderdata(RenderData &to, const RenderData &from);
 
 }  // namespace blender

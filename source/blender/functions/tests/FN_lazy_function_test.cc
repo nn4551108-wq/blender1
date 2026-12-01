@@ -40,7 +40,7 @@ class StoreValueFunction : public LazyFunction {
   int *dst2_;
 
  public:
-  StoreValueFunction(int *dst1, int *dst2) : dst1_(dst1), dst2_(dst2)
+  StoreValueFunction(int &dst1, int &dst2) : dst1_(&dst1), dst2_(&dst2)
   {
     debug_name_ = "Store Value";
     inputs_.append({"A", CPPType::get<int>()});
@@ -50,7 +50,7 @@ class StoreValueFunction : public LazyFunction {
   void execute_impl(Params &params, const Context & /*context*/) const override
   {
     *dst1_ = params.get_input<int>(0);
-    if (int *value = params.try_get_input_data_ptr_or_request<int>(1)) {
+    if (const int *value = params.try_get_input_data_ptr_or_request<int>(1)) {
       *dst2_ = *value;
     }
   }
@@ -89,7 +89,7 @@ TEST_F(LazyFunctionTest, SideEffects)
   int dst2 = 0;
 
   const AddLazyFunction add_fn;
-  const StoreValueFunction store_fn{&dst1, &dst2};
+  const StoreValueFunction store_fn{dst1, dst2};
 
   Graph graph;
   FunctionNode &add_node_1 = graph.add_function(add_fn);
@@ -136,12 +136,12 @@ class PartialEvaluationTestFunction : public LazyFunction {
   void execute_impl(Params &params, const Context & /*context*/) const override
   {
     if (!params.output_was_set(0)) {
-      if (int *a = params.try_get_input_data_ptr<int>(0)) {
+      if (const int *a = params.try_get_input_data_ptr<int>(0)) {
         params.set_output(0, *a * 2);
       }
     }
     if (!params.output_was_set(1)) {
-      if (int *b = params.try_get_input_data_ptr<int>(1)) {
+      if (const int *b = params.try_get_input_data_ptr<int>(1)) {
         params.set_output(1, *b * 5);
       }
     }

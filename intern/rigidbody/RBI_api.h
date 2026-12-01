@@ -58,7 +58,7 @@ void RB_dworld_delete(rbDynamicsWorld *world);
 /* Settings ------------------------- */
 
 /* Gravity */
-void RB_dworld_get_gravity(rbDynamicsWorld *world, float g_out[3]);
+void RB_dworld_get_gravity(const rbDynamicsWorld *world, float g_out[3]);
 void RB_dworld_set_gravity(rbDynamicsWorld *world, const float g_in[3]);
 
 /* Constraint Solver */
@@ -99,7 +99,7 @@ void RB_dworld_remove_body(rbDynamicsWorld *world, rbRigidBody *object);
 
 /* Collision detection */
 
-void RB_world_convex_sweep_test(rbDynamicsWorld *world,
+void RB_world_convex_sweep_test(const rbDynamicsWorld *world,
                                 rbRigidBody *object,
                                 const float loc_start[3],
                                 const float loc_end[3],
@@ -129,41 +129,41 @@ void RB_body_set_collision_shape(rbRigidBody *object, rbCollisionShape *shape);
 /* ............ */
 
 /* Mass */
-float RB_body_get_mass(rbRigidBody *object);
+float RB_body_get_mass(const rbRigidBody *object);
 void RB_body_set_mass(rbRigidBody *object, float value);
 
 /* Friction */
-float RB_body_get_friction(rbRigidBody *object);
+float RB_body_get_friction(const rbRigidBody *object);
 void RB_body_set_friction(rbRigidBody *object, float value);
 
 /* Restitution */
-float RB_body_get_restitution(rbRigidBody *object);
+float RB_body_get_restitution(const rbRigidBody *object);
 void RB_body_set_restitution(rbRigidBody *object, float value);
 
 /* Damping */
-float RB_body_get_linear_damping(rbRigidBody *object);
+float RB_body_get_linear_damping(const rbRigidBody *object);
 void RB_body_set_linear_damping(rbRigidBody *object, float value);
 
-float RB_body_get_angular_damping(rbRigidBody *object);
+float RB_body_get_angular_damping(const rbRigidBody *object);
 void RB_body_set_angular_damping(rbRigidBody *object, float value);
 
 void RB_body_set_damping(rbRigidBody *object, float linear, float angular);
 
 /* Sleeping Thresholds */
-float RB_body_get_linear_sleep_thresh(rbRigidBody *object);
+float RB_body_get_linear_sleep_thresh(const rbRigidBody *object);
 void RB_body_set_linear_sleep_thresh(rbRigidBody *object, float value);
 
-float RB_body_get_angular_sleep_thresh(rbRigidBody *object);
+float RB_body_get_angular_sleep_thresh(const rbRigidBody *object);
 void RB_body_set_angular_sleep_thresh(rbRigidBody *object, float value);
 
 void RB_body_set_sleep_thresh(rbRigidBody *object, float linear, float angular);
 
 /* Linear Velocity */
-void RB_body_get_linear_velocity(rbRigidBody *object, float v_out[3]);
+void RB_body_get_linear_velocity(const rbRigidBody *object, float v_out[3]);
 void RB_body_set_linear_velocity(rbRigidBody *object, const float v_in[3]);
 
 /* Angular Velocity */
-void RB_body_get_angular_velocity(rbRigidBody *object, float v_out[3]);
+void RB_body_get_angular_velocity(const rbRigidBody *object, float v_out[3]);
 void RB_body_set_angular_velocity(rbRigidBody *object, const float v_in[3]);
 
 /* Linear/Angular Factor, used to lock translation/rotation axes */
@@ -175,14 +175,14 @@ void RB_body_set_kinematic_state(rbRigidBody *object, int kinematic);
 
 /* RigidBody Interface - Rigid Body Activation States */
 int RB_body_get_activation_state(rbRigidBody *object);
-void RB_body_set_activation_state(rbRigidBody *object, int use_deactivation);
-void RB_body_activate(rbRigidBody *object);
-void RB_body_deactivate(rbRigidBody *object);
+void RB_body_set_activation_state(const rbRigidBody *object, int use_deactivation);
+void RB_body_activate(const rbRigidBody *object);
+void RB_body_deactivate(const rbRigidBody *object);
 
 /* Simulation ----------------------- */
 
 /* Get current transform matrix of RigidBody to use in Blender (OpenGL format) */
-void RB_body_get_transform_matrix(rbRigidBody *object, float m_out[4][4]);
+void RB_body_get_transform_matrix(const rbRigidBody *object, float m_out[4][4]);
 
 /* Set RigidBody's location and rotation */
 void RB_body_set_loc_rot(rbRigidBody *object, const float loc[3], const float rot[4]);
@@ -192,11 +192,11 @@ void RB_body_set_scale(rbRigidBody *object, const float scale[3]);
 /* ............ */
 
 /* Get RigidBody's position as a vector */
-void RB_body_get_position(rbRigidBody *object, float v_out[3]);
+void RB_body_get_position(const rbRigidBody *object, float v_out[3]);
 /* Get RigidBody's orientation as a quaternion */
-void RB_body_get_orientation(rbRigidBody *object, float v_out[4]);
+void RB_body_get_orientation(const rbRigidBody *object, float v_out[4]);
 /* Get RigidBody's local scale as a vector */
-void RB_body_get_scale(rbRigidBody *object, float v_out[3]);
+void RB_body_get_scale(const rbRigidBody *object, float v_out[3]);
 
 /* ............ */
 
@@ -246,7 +246,7 @@ void RB_shape_delete(rbCollisionShape *shape);
 /* Settings --------------------------- */
 
 /* Collision Margin */
-float RB_shape_get_margin(rbCollisionShape *shape);
+float RB_shape_get_margin(const rbCollisionShape *shape);
 void RB_shape_set_margin(rbCollisionShape *shape, float value);
 
 void RB_shape_trimesh_update(rbCollisionShape *shape,
@@ -268,36 +268,36 @@ void RB_dworld_add_constraint(rbDynamicsWorld *world, rbConstraint *con, int dis
 void RB_dworld_remove_constraint(rbDynamicsWorld *world, rbConstraint *con);
 
 rbConstraint *RB_constraint_new_point(const float pivot[3], rbRigidBody *rb1, rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_fixed(float pivot[3],
-                                      float orn[4],
+rbConstraint *RB_constraint_new_fixed(const float pivot[3],
+                                      const float orn[4],
                                       rbRigidBody *rb1,
                                       rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_hinge(float pivot[3],
-                                      float orn[4],
+rbConstraint *RB_constraint_new_hinge(const float pivot[3],
+                                      const float orn[4],
                                       rbRigidBody *rb1,
                                       rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_slider(float pivot[3],
-                                       float orn[4],
+rbConstraint *RB_constraint_new_slider(const float pivot[3],
+                                       const float orn[4],
                                        rbRigidBody *rb1,
                                        rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_piston(float pivot[3],
-                                       float orn[4],
+rbConstraint *RB_constraint_new_piston(const float pivot[3],
+                                       const float orn[4],
                                        rbRigidBody *rb1,
                                        rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_6dof(float pivot[3],
-                                     float orn[4],
+rbConstraint *RB_constraint_new_6dof(const float pivot[3],
+                                     const float orn[4],
                                      rbRigidBody *rb1,
                                      rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_6dof_spring(float pivot[3],
-                                            float orn[4],
+rbConstraint *RB_constraint_new_6dof_spring(const float pivot[3],
+                                            const float orn[4],
                                             rbRigidBody *rb1,
                                             rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_6dof_spring2(float pivot[3],
-                                             float orn[4],
+rbConstraint *RB_constraint_new_6dof_spring2(const float pivot[3],
+                                             const float orn[4],
                                              rbRigidBody *rb1,
                                              rbRigidBody *rb2);
-rbConstraint *RB_constraint_new_motor(float pivot[3],
-                                      float orn[4],
+rbConstraint *RB_constraint_new_motor(const float pivot[3],
+                                      const float orn[4],
                                       rbRigidBody *rb1,
                                       rbRigidBody *rb2);
 

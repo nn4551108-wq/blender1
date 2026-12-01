@@ -162,7 +162,7 @@ bool OrderByFrameLessThan(const Marker* a, const Marker* b) {
 
 // Predicted must be after the previous markers (in the frame numbering sense).
 void RunPrediction(const vector<Marker*> previous_markers,
-                   Marker* predicted_marker) {
+                   Marker& predicted_marker) {
   TrackerKalman::State state;
   state.mean << previous_markers[0]->center.x(), 0, 0,
       previous_markers[0]->center.y(), 0, 0;
@@ -170,7 +170,7 @@ void RunPrediction(const vector<Marker*> previous_markers,
       Eigen::Matrix<double, 6, 6, Eigen::RowMajor>(initial_covariance_data);
 
   int current_frame = previous_markers[0]->frame;
-  int target_frame = predicted_marker->frame;
+  int target_frame = predicted_marker.frame;
 
   bool predict_forward = current_frame < target_frame;
   int frame_delta = predict_forward ? 1 : -1;
@@ -180,7 +180,7 @@ void RunPrediction(const vector<Marker*> previous_markers,
     int predictions = 0;
     for (; current_frame != previous_markers[i]->frame;
          current_frame += frame_delta) {
-      filter.Step(&state);
+      filter.Step(state);
       predictions++;
       LG << "Predicted point (frame " << current_frame << "): " << state.mean(0)
          << ", " << state.mean(3);
@@ -201,39 +201,39 @@ void RunPrediction(const vector<Marker*> previous_markers,
   // At this point as all the prediction that's possible is done. Finally
   // predict until the target frame.
   for (; current_frame != target_frame; current_frame += frame_delta) {
-    filter.Step(&state);
+    filter.Step(state);
     LG << "Final predicted point (frame " << current_frame
        << "): " << state.mean(0) << ", " << state.mean(3);
   }
 
   // The x and y positions are at 0 and 3; ignore acceleration and velocity.
-  predicted_marker->center.x() = state.mean(0);
-  predicted_marker->center.y() = state.mean(3);
+  predicted_marker.center.x() = state.mean(0);
+  predicted_marker.center.y() = state.mean(3);
 
   // Take the patch from the last marker then shift it to match the prediction.
   const Marker& last_marker = *previous_markers[previous_markers.size() - 1];
-  predicted_marker->patch = last_marker.patch;
-  Vec2f delta = predicted_marker->center - last_marker.center;
+  predicted_marker.patch = last_marker.patch;
+  Vec2f delta = predicted_marker.center - last_marker.center;
   for (int i = 0; i < 4; ++i) {
-    predicted_marker->patch.coordinates.row(i) += delta;
+    predicted_marker.patch.coordinates.row(i) += delta;
   }
 
   // Alter the search area as well so it always corresponds to the center.
-  predicted_marker->search_region = last_marker.search_region;
-  predicted_marker->search_region.Offset(delta);
+  predicted_marker.search_region = last_marker.search_region;
+  predicted_marker.search_region.Offset(delta);
 }
 
 }  // namespace
 
 bool PredictMarkerPosition(const Tracks& tracks,
                            const PredictDirection direction,
-                           Marker* marker) {
+                           Marker& marker) {
   // Get all markers for this clip and track.
   vector<Marker> markers;
-  tracks.GetMarkersForTrackInClip(marker->clip, marker->track, &markers);
+  tracks.GetMarkersForTrackInClip(marker.clip, marker.track, markers);
 
   if (markers.empty()) {
-    LG << "No markers to predict from for " << *marker;
+    LG << "No markers to predict from for " << marker;
     return false;
   }
 
@@ -248,11 +248,11 @@ bool PredictMarkerPosition(const Tracks& tracks,
   int insert_at = -1;      // If we find the exact frame
   int insert_before = -1;  // Otherwise...
   for (int i = 0; i < boxed_markers.size(); ++i) {
-    if (boxed_markers[i]->frame == marker->frame) {
+    if (boxed_markers[i]->frame == marker.frame) {
       insert_at = i;
       break;
     }
-    if (boxed_markers[i]->frame > marker->frame) {
+    if (boxed_markers[i]->frame > marker.frame) {
       insert_before = i;
       break;
     }

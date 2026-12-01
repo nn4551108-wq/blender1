@@ -59,19 +59,19 @@ PyObject *PyBool_from_bool(bool b)
   return PyBool_FromLong(b ? 1 : 0);
 }
 
-PyObject *PyLong_subtype_new(PyTypeObject *ty, long value)
+PyObject &PyLong_subtype_new(PyTypeObject &ty, long value)
 {
-  BLI_assert(ty->tp_basicsize == sizeof(PyLongObject));
-  PyLongObject *result = PyObject_NewVar(PyLongObject, ty, 1);
-  PyLongObject *value_py = (PyLongObject *)PyLong_FromLong(value);
-  memcpy(&result->long_value, &value_py->long_value, sizeof(result->long_value));
-  Py_DECREF(value_py);
-  return (PyObject *)result;
+  BLI_assert(ty.tp_basicsize == sizeof(PyLongObject));
+  PyLongObject &result = *PyObject_NewVar(PyLongObject, &ty, 1);
+  PyLongObject &value_py = *(PyLongObject *)PyLong_FromLong(value);
+  memcpy(&result.long_value, &value_py.long_value, sizeof(result.long_value));
+  Py_DECREF(&value_py);
+  return (PyObject &)result;
 }
 
 void PyLong_subtype_add_to_dict(PyObject *dict, PyTypeObject *ty, const char *attr, long value)
 {
-  PyObject *result = PyLong_subtype_new(ty, value);
+  PyObject *result = &PyLong_subtype_new(*ty, value);
   PyDict_SetItemString(dict, attr, result);
   /* Owned by the dictionary. */
   Py_DECREF(result);
@@ -103,7 +103,7 @@ PyObject *Vector_from_Vec3r(Vec3r &vec)
   return blender::Vector_CreatePyObject(vec_data, 3, nullptr);
 }
 
-PyObject *BPy_Id_from_Id(Id &id)
+PyObject *BPy_Id_from_Id(const Id &id)
 {
   PyObject *py_id = Id_Type.tp_new(&Id_Type, nullptr, nullptr);
   ((BPy_Id *)py_id)->id = new Id(id.getFirst(), id.getSecond());
@@ -385,7 +385,7 @@ PyObject *BPy_IntegrationType_from_IntegrationType(IntegrationType i)
   return py_it;
 }
 
-PyObject *BPy_CurvePoint_from_CurvePoint(CurvePoint &cp)
+PyObject *BPy_CurvePoint_from_CurvePoint(const CurvePoint &cp)
 {
   PyObject *py_cp = CurvePoint_Type.tp_new(&CurvePoint_Type, nullptr, nullptr);
   // CurvePointIterator::operator*() returns a reference of a class data
@@ -411,7 +411,7 @@ PyObject *BPy_directedViewEdge_from_directedViewEdge(ViewVertex::directedViewEdg
 // Iterators
 //==============================
 
-PyObject *BPy_AdjacencyIterator_from_AdjacencyIterator(AdjacencyIterator &a_it)
+PyObject *BPy_AdjacencyIterator_from_AdjacencyIterator(const AdjacencyIterator &a_it)
 {
   PyObject *py_a_it = AdjacencyIterator_Type.tp_new(&AdjacencyIterator_Type, nullptr, nullptr);
   ((BPy_AdjacencyIterator *)py_a_it)->a_it = new AdjacencyIterator(a_it);
@@ -420,7 +420,7 @@ PyObject *BPy_AdjacencyIterator_from_AdjacencyIterator(AdjacencyIterator &a_it)
   return py_a_it;
 }
 
-PyObject *BPy_Interface0DIterator_from_Interface0DIterator(Interface0DIterator &if0D_it,
+PyObject *BPy_Interface0DIterator_from_Interface0DIterator(const Interface0DIterator &if0D_it,
                                                            bool reversed)
 {
   PyObject *py_if0D_it = Interface0DIterator_Type.tp_new(
@@ -433,7 +433,8 @@ PyObject *BPy_Interface0DIterator_from_Interface0DIterator(Interface0DIterator &
   return py_if0D_it;
 }
 
-PyObject *BPy_CurvePointIterator_from_CurvePointIterator(CurveInternal::CurvePointIterator &cp_it)
+PyObject *BPy_CurvePointIterator_from_CurvePointIterator(
+    const CurveInternal::CurvePointIterator &cp_it)
 {
   PyObject *py_cp_it = CurvePointIterator_Type.tp_new(&CurvePointIterator_Type, nullptr, nullptr);
   ((BPy_CurvePointIterator *)py_cp_it)->cp_it = new CurveInternal::CurvePointIterator(cp_it);
@@ -442,7 +443,7 @@ PyObject *BPy_CurvePointIterator_from_CurvePointIterator(CurveInternal::CurvePoi
 }
 
 PyObject *BPy_StrokeVertexIterator_from_StrokeVertexIterator(
-    StrokeInternal::StrokeVertexIterator &sv_it, bool reversed)
+    const StrokeInternal::StrokeVertexIterator &sv_it, bool reversed)
 {
   PyObject *py_sv_it = StrokeVertexIterator_Type.tp_new(
       &StrokeVertexIterator_Type, nullptr, nullptr);
@@ -453,7 +454,7 @@ PyObject *BPy_StrokeVertexIterator_from_StrokeVertexIterator(
   return py_sv_it;
 }
 
-PyObject *BPy_SVertexIterator_from_SVertexIterator(ViewEdgeInternal::SVertexIterator &sv_it)
+PyObject *BPy_SVertexIterator_from_SVertexIterator(const ViewEdgeInternal::SVertexIterator &sv_it)
 {
   PyObject *py_sv_it = SVertexIterator_Type.tp_new(&SVertexIterator_Type, nullptr, nullptr);
   ((BPy_SVertexIterator *)py_sv_it)->sv_it = new ViewEdgeInternal::SVertexIterator(sv_it);
@@ -462,7 +463,7 @@ PyObject *BPy_SVertexIterator_from_SVertexIterator(ViewEdgeInternal::SVertexIter
 }
 
 PyObject *BPy_orientedViewEdgeIterator_from_orientedViewEdgeIterator(
-    ViewVertexInternal::orientedViewEdgeIterator &ove_it, bool reversed)
+    const ViewVertexInternal::orientedViewEdgeIterator &ove_it, bool reversed)
 {
   PyObject *py_ove_it = orientedViewEdgeIterator_Type.tp_new(
       &orientedViewEdgeIterator_Type, nullptr, nullptr);
@@ -475,7 +476,8 @@ PyObject *BPy_orientedViewEdgeIterator_from_orientedViewEdgeIterator(
   return py_ove_it;
 }
 
-PyObject *BPy_ViewEdgeIterator_from_ViewEdgeIterator(ViewEdgeInternal::ViewEdgeIterator &ve_it)
+PyObject *BPy_ViewEdgeIterator_from_ViewEdgeIterator(
+    const ViewEdgeInternal::ViewEdgeIterator &ve_it)
 {
   PyObject *py_ve_it = ViewEdgeIterator_Type.tp_new(&ViewEdgeIterator_Type, nullptr, nullptr);
   ((BPy_ViewEdgeIterator *)py_ve_it)->ve_it = new ViewEdgeInternal::ViewEdgeIterator(ve_it);
@@ -483,7 +485,7 @@ PyObject *BPy_ViewEdgeIterator_from_ViewEdgeIterator(ViewEdgeInternal::ViewEdgeI
   return py_ve_it;
 }
 
-PyObject *BPy_ChainingIterator_from_ChainingIterator(ChainingIterator &c_it)
+PyObject *BPy_ChainingIterator_from_ChainingIterator(const ChainingIterator &c_it)
 {
   PyObject *py_c_it = ChainingIterator_Type.tp_new(&ChainingIterator_Type, nullptr, nullptr);
   ((BPy_ChainingIterator *)py_c_it)->c_it = new ChainingIterator(c_it);
@@ -491,7 +493,8 @@ PyObject *BPy_ChainingIterator_from_ChainingIterator(ChainingIterator &c_it)
   return py_c_it;
 }
 
-PyObject *BPy_ChainPredicateIterator_from_ChainPredicateIterator(ChainPredicateIterator &cp_it)
+PyObject *BPy_ChainPredicateIterator_from_ChainPredicateIterator(
+    const ChainPredicateIterator &cp_it)
 {
   PyObject *py_cp_it = ChainPredicateIterator_Type.tp_new(
       &ChainPredicateIterator_Type, nullptr, nullptr);
@@ -501,7 +504,8 @@ PyObject *BPy_ChainPredicateIterator_from_ChainPredicateIterator(ChainPredicateI
   return py_cp_it;
 }
 
-PyObject *BPy_ChainSilhouetteIterator_from_ChainSilhouetteIterator(ChainSilhouetteIterator &cs_it)
+PyObject *BPy_ChainSilhouetteIterator_from_ChainSilhouetteIterator(
+    const ChainSilhouetteIterator &cs_it)
 {
   PyObject *py_cs_it = ChainSilhouetteIterator_Type.tp_new(
       &ChainSilhouetteIterator_Type, nullptr, nullptr);

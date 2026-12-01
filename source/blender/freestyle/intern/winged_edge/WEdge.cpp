@@ -58,9 +58,9 @@ WVertex::WVertex(WVertex &iBrother)
   ((vertexdata *)(iBrother.userdata))->_copy = this;
 }
 
-WVertex *WVertex::duplicate()
+WVertex &WVertex::duplicate()
 {
-  WVertex *clone = new WVertex(*this);
+  WVertex &clone = *new WVertex(*this);
   return clone;
 }
 
@@ -132,28 +132,28 @@ void WVertex::AddEdge(WEdge *iEdge)
 WVertex::incoming_edge_iterator WVertex::incoming_edges_begin()
 {
   WOEdge *begin;
-  WEdge *wedge = _EdgeList.front();
-  WOEdge *aOEdge = wedge->GetaOEdge();
-  if (aOEdge->GetbVertex() == this) {
-    begin = aOEdge;
+  WEdge &wedge = *_EdgeList.front();
+  WOEdge &aOEdge = *wedge.GetaOEdge();
+  if (aOEdge.GetbVertex() == this) {
+    begin = &aOEdge;
   }
   else {
     begin = _EdgeList.front()->GetbOEdge();
   }
-  return incoming_edge_iterator(this, begin, begin);
+  return incoming_edge_iterator(*this, begin, begin);
 }
 
 WVertex::incoming_edge_iterator WVertex::incoming_edges_end()
 {
   WOEdge *begin;
-  WOEdge *aOEdge = _EdgeList.front()->GetaOEdge();
-  if (aOEdge->GetbVertex() == this) {
-    begin = aOEdge;
+  WOEdge &aOEdge = *_EdgeList.front()->GetaOEdge();
+  if (aOEdge.GetbVertex() == this) {
+    begin = &aOEdge;
   }
   else {
     begin = _EdgeList.front()->GetbOEdge();
   }
-  return incoming_edge_iterator(this, begin, nullptr);
+  return incoming_edge_iterator(*this, begin, nullptr);
 }
 #if 0
 WOEdge **WVertex::incoming_edge_iterator::operator->()
@@ -192,9 +192,9 @@ WOEdge::WOEdge(WOEdge &iBrother)
   _angle = iBrother._angle;
 }
 
-WOEdge *WOEdge::duplicate()
+WOEdge &WOEdge::duplicate()
 {
-  WOEdge *clone = new WOEdge(*this);
+  WOEdge &clone = *new WOEdge(*this);
   return clone;
 }
 
@@ -226,11 +226,11 @@ WEdge::WEdge(WEdge &iBrother)
 
   if (aoedge) {
     //_paOEdge = new WOEdge(*aoedge);
-    _paOEdge = aoedge->duplicate();
+    _paOEdge = &aoedge->duplicate();
   }
   if (boedge) {
     //_pbOEdge = new WOEdge(*boedge);
-    _pbOEdge = boedge->duplicate();
+    _pbOEdge = &boedge->duplicate();
   }
 
   _nOEdges = iBrother.GetNumberOfOEdges();
@@ -239,9 +239,9 @@ WEdge::WEdge(WEdge &iBrother)
   ((edgedata *)(iBrother.userdata))->_copy = this;
 }
 
-WEdge *WEdge::duplicate()
+WEdge &WEdge::duplicate()
 {
-  WEdge *clone = new WEdge(*this);
+  WEdge &clone = *new WEdge(*this);
   return clone;
 }
 
@@ -267,9 +267,9 @@ WFace::WFace(WFace &iBrother)
   ((facedata *)(iBrother.userdata))->_copy = this;
 }
 
-WFace *WFace::duplicate()
+WFace &WFace::duplicate()
 {
-  WFace *clone = new WFace(*this);
+  WFace &clone = *new WFace(*this);
   return clone;
 }
 
@@ -278,44 +278,44 @@ const FrsMaterial &WFace::frs_material()
   return getShape()->frs_material(_FrsMaterialIndex);
 }
 
-WOEdge *WFace::MakeEdge(WVertex *v1, WVertex *v2)
+WOEdge &WFace::MakeEdge(WVertex &v1, WVertex *v2)
 {
   // First check whether the same oriented edge already exists or not:
-  vector<WEdge *> &v1Edges = v1->GetEdges();
+  vector<WEdge *> &v1Edges = v1.GetEdges();
   for (vector<WEdge *>::iterator it1 = v1Edges.begin(), end = v1Edges.end(); it1 != end; it1++) {
-    WEdge *we = (*it1);
-    WOEdge *woea = we->GetaOEdge();
+    WEdge &we = *(*it1);
+    WOEdge &woea = *we.GetaOEdge();
 
-    if ((woea->GetaVertex() == v1) && (woea->GetbVertex() == v2)) {
+    if ((woea.GetaVertex() == &v1) && (woea.GetbVertex() == v2)) {
       // The oriented edge already exists
-      cerr << "Warning: edge " << v1->GetId() << " - " << v2->GetId()
+      cerr << "Warning: edge " << v1.GetId() << " - " << v2->GetId()
            << " appears twice, correcting" << endl;
       // Adds the edge to the face
-      AddEdge(woea);
+      AddEdge(&woea);
       (*it1)->setNumberOfOEdges((*it1)->GetNumberOfOEdges() + 1);
       // sets these vertices as border:
-      v1->setBorder(true);
+      v1.setBorder(true);
       v2->setBorder(true);
       return woea;
     }
 
-    WOEdge *woeb = we->GetbOEdge();
-    if (woeb && (woeb->GetaVertex() == v1) && (woeb->GetbVertex() == v2)) {
+    WOEdge *woeb = we.GetbOEdge();
+    if (woeb && (woeb->GetaVertex() == &v1) && (woeb->GetbVertex() == v2)) {
       // The oriented edge already exists
-      cerr << "Warning: edge " << v1->GetId() << " - " << v2->GetId()
+      cerr << "Warning: edge " << v1.GetId() << " - " << v2->GetId()
            << " appears twice, correcting" << endl;
       // Adds the edge to the face
       AddEdge(woeb);
       (*it1)->setNumberOfOEdges((*it1)->GetNumberOfOEdges() + 1);
       // sets these vertices as border:
-      v1->setBorder(true);
+      v1.setBorder(true);
       v2->setBorder(true);
-      return woeb;
+      return *woeb;
     }
   }
 
   // the oriented edge we're about to build
-  WOEdge *pOEdge = new WOEdge;
+  WOEdge &pOEdge = *new WOEdge;
   // The edge containing the oriented edge.
   WEdge *edge;
 
@@ -326,7 +326,7 @@ WOEdge *WFace::MakeEdge(WVertex *v1, WVertex *v2)
   vector<WEdge *> &v2Edges = v2->GetEdges();
   vector<WEdge *>::iterator it;
   for (it = v2Edges.begin(); it != v2Edges.end(); it++) {
-    if ((*it)->GetbVertex() == v1) {
+    if ((*it)->GetbVertex() == &v1) {
       // The invert edge already exists
       exist = true;
       pInvertEdge = (*it)->GetaOEdge();
@@ -340,7 +340,7 @@ WOEdge *WFace::MakeEdge(WVertex *v1, WVertex *v2)
     edge = pInvertEdge->GetOwner();
 
     // Sets the a Face (retrieved from pInvertEdge
-    pOEdge->setaFace(pInvertEdge->GetbFace());
+    pOEdge.setaFace(pInvertEdge->GetbFace());
 
     // Updates the invert edge:
     pInvertEdge->setaFace(this);
@@ -348,31 +348,31 @@ WOEdge *WFace::MakeEdge(WVertex *v1, WVertex *v2)
   else {  // The invert edge does not exist yet
     // we must create a new edge
     // edge = new WEdge;
-    edge = instanciateEdge();
+    edge = &instanciateEdge();
 
     // updates the a,b vertex edges list:
-    v1->AddEdge(edge);
+    v1.AddEdge(edge);
     v2->AddEdge(edge);
   }
 
-  pOEdge->setOwner(edge);
+  pOEdge.setOwner(edge);
   // Add the vertices:
-  pOEdge->setaVertex(v1);
-  pOEdge->setbVertex(v2);
+  pOEdge.setaVertex(&v1);
+  pOEdge.setbVertex(v2);
 
   // Debug:
-  if (v1->GetId() == v2->GetId()) {
-    cerr << "Warning: edge " << this << " null with vertex " << v1->GetId() << endl;
+  if (v1.GetId() == v2->GetId()) {
+    cerr << "Warning: edge " << this << " null with vertex " << v1.GetId() << endl;
   }
 
   edge->AddOEdge(pOEdge);
   // edge->setNumberOfOEdges(edge->GetNumberOfOEdges() + 1);
 
   // Add this face (the b face)
-  pOEdge->setbFace(this);
+  pOEdge.setbFace(this);
 
   // Adds the edge to the face
-  AddEdge(pOEdge);
+  AddEdge(&pOEdge);
 
   return pOEdge;
 }
@@ -420,7 +420,7 @@ float WFace::getArea()
   return a;
 }
 
-WOEdge *WFace::GetPrevOEdge(WOEdge *iOEdge)
+WOEdge *WFace::GetPrevOEdge(const WOEdge *iOEdge)
 {
   vector<WOEdge *>::iterator woe, woend, woefirst;
   woefirst = _OEdgeList.begin();
@@ -457,9 +457,9 @@ WShape *WFace::getShape()
 
 uint WShape::_SceneCurrentId = 0;
 
-WShape *WShape::duplicate()
+WShape &WShape::duplicate()
 {
-  WShape *clone = new WShape(*this);
+  WShape &clone = *new WShape(*this);
   return clone;
 }
 
@@ -477,17 +477,17 @@ WShape::WShape(WShape &iBrother)
   vector<WVertex *>::iterator v = vertexList.begin(), vend = vertexList.end();
   for (; v != vend; ++v) {
     // WVertex *newVertex = new WVertex(*(*v));
-    WVertex *newVertex = (*v)->duplicate();
+    WVertex &newVertex = (*v)->duplicate();
 
-    newVertex->setShape(this);
-    AddVertex(newVertex);
+    newVertex.setShape(*this);
+    AddVertex(&newVertex);
   }
 
   vector<WEdge *> &edgeList = iBrother.getEdgeList();
   vector<WEdge *>::iterator e = edgeList.begin(), eend = edgeList.end();
   for (; e != eend; ++e) {
     // WEdge *newEdge = new WEdge(*(*e));
-    WEdge *newEdge = (*e)->duplicate();
+    WEdge *newEdge = &(*e)->duplicate();
     AddEdge(newEdge);
   }
 
@@ -495,7 +495,7 @@ WShape::WShape(WShape &iBrother)
   vector<WFace *>::iterator f = faceList.begin(), fend = faceList.end();
   for (; f != fend; ++f) {
     // WFace *newFace = new WFace(*(*f));
-    WFace *newFace = (*f)->duplicate();
+    WFace *newFace = &(*f)->duplicate();
     AddFace(newFace);
   }
 
@@ -506,9 +506,9 @@ WShape::WShape(WShape &iBrother)
     vector<WEdge *> newvedgelist;
     uint i;
     for (i = 0; i < vedgeList.size(); i++) {
-      WEdge *current = vedgeList[i];
-      edgedata *currentvedata = (edgedata *)current->userdata;
-      newvedgelist.push_back(currentvedata->_copy);
+      WEdge &current = *vedgeList[i];
+      const edgedata &currentvedata = *(edgedata *)current.userdata;
+      newvedgelist.push_back(currentvedata._copy);
     }
     (*v)->setEdges(newvedgelist);
   }
@@ -516,14 +516,14 @@ WShape::WShape(WShape &iBrother)
   eend = _EdgeList.end();
   for (e = _EdgeList.begin(); e != eend; ++e) {
     // update aOedge:
-    WOEdge *aoEdge = (*e)->GetaOEdge();
-    aoEdge->setaVertex(((vertexdata *)(aoEdge->GetaVertex()->userdata))->_copy);
-    aoEdge->setbVertex(((vertexdata *)(aoEdge->GetbVertex()->userdata))->_copy);
-    if (aoEdge->GetaFace()) {
-      aoEdge->setaFace(((facedata *)(aoEdge->GetaFace()->userdata))->_copy);
+    WOEdge &aoEdge = *(*e)->GetaOEdge();
+    aoEdge.setaVertex(((vertexdata *)(aoEdge.GetaVertex()->userdata))->_copy);
+    aoEdge.setbVertex(((vertexdata *)(aoEdge.GetbVertex()->userdata))->_copy);
+    if (aoEdge.GetaFace()) {
+      aoEdge.setaFace(((facedata *)(aoEdge.GetaFace()->userdata))->_copy);
     }
-    aoEdge->setbFace(((facedata *)(aoEdge->GetbFace()->userdata))->_copy);
-    aoEdge->setOwner(((edgedata *)(aoEdge->GetOwner()->userdata))->_copy);
+    aoEdge.setbFace(((facedata *)(aoEdge.GetbFace()->userdata))->_copy);
+    aoEdge.setOwner(((edgedata *)(aoEdge.GetOwner()->userdata))->_copy);
 
     // update bOedge:
     WOEdge *boEdge = (*e)->GetbOEdge();
@@ -546,9 +546,9 @@ WShape::WShape(WShape &iBrother)
 
     uint n = oedgeList.size();
     for (i = 0; i < n; i++) {
-      WOEdge *current = oedgeList[i];
-      oedgedata *currentoedata = (oedgedata *)current->userdata;
-      newoedgelist.push_back(currentoedata->_copy);
+      WOEdge &current = *oedgeList[i];
+      const oedgedata &currentoedata = *(oedgedata *)current.userdata;
+      newoedgelist.push_back(currentoedata._copy);
       // oedgeList[i] = currentoedata->_copy;
       // oedgeList[i] = ((oedgedata *)(oedgeList[i]->userdata))->_copy;
     }
@@ -592,9 +592,9 @@ WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
                         uint iMaterial)
 {
   // allocate the new face
-  WFace *face = instanciateFace();
+  WFace *face = &instanciateFace();
 
-  WFace *result = MakeFace(iVertexList, iFaceEdgeMarksList, iMaterial, face);
+  WFace *result = MakeFace(iVertexList, iFaceEdgeMarksList, iMaterial, *face);
   if (!result) {
     delete face;
   }
@@ -602,8 +602,8 @@ WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
 }
 
 WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
-                        vector<Vec3f> &iNormalsList,
-                        vector<Vec2f> &iTexCoordsList,
+                        const vector<Vec3f> &iNormalsList,
+                        const vector<Vec2f> &iTexCoordsList,
                         vector<bool> &iFaceEdgeMarksList,
                         uint iMaterial)
 {
@@ -625,11 +625,11 @@ WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
 WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
                         vector<bool> &iFaceEdgeMarksList,
                         uint iMaterial,
-                        WFace *face)
+                        WFace &face)
 {
   int id = _FaceList.size();
 
-  face->setFrsMaterialIndex(iMaterial);
+  face.setFrsMaterialIndex(iMaterial);
 
   // Check whether we have a degenerated face:
 
@@ -661,10 +661,10 @@ WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
 
   Vec3r normal(vector1 ^ vector2);
   normal.normalize();
-  face->setNormal(normal);
+  face.setNormal(normal);
 
   vector<bool>::iterator mit = iFaceEdgeMarksList.begin();
-  face->setMark(*mit);
+  face.setMark(*mit);
   mit++;
 
   // vertex pointers used to build each edge
@@ -679,36 +679,36 @@ WFace *WShape::MakeFace(vector<WVertex *> &iVertexList,
 
     WOEdge *oedge;
     if (*va == iVertexList.back()) {
-      oedge = face->MakeEdge(*va, iVertexList.front());  // for the last (closing) edge
+      oedge = &face.MakeEdge(**va, iVertexList.front());  // for the last (closing) edge
     }
     else {
-      oedge = face->MakeEdge(*va, *vb);
+      oedge = &face.MakeEdge(**va, *vb);
     }
 
     if (!oedge) {
       return nullptr;
     }
 
-    WEdge *edge = oedge->GetOwner();
-    if (1 == edge->GetNumberOfOEdges()) {
+    WEdge &edge = *oedge->GetOwner();
+    if (1 == edge.GetNumberOfOEdges()) {
       // means that we just created a new edge and that we must add it to the shape's edges list
-      edge->setId(_EdgeList.size());
-      AddEdge(edge);
+      edge.setId(_EdgeList.size());
+      AddEdge(&edge);
 #if 0
       // compute the mean edge value:
-      _meanEdgeSize += edge->GetaOEdge()->GetVec().norm();
+      _meanEdgeSize += edge.GetaOEdge()->GetVec().norm();
 #endif
     }
 
-    edge->setMark(*mit);
+    edge.setMark(*mit);
     ++mit;
   }
 
   // Add the face to the shape's faces list:
-  face->setId(id);
-  AddFace(face);
+  face.setId(id);
+  AddFace(&face);
 
-  return face;
+  return &face;
 }
 
 real WShape::ComputeMeanEdgeSize() const

@@ -56,9 +56,9 @@ static const PyC_StringEnumItems pygpu_framebuffer_color_texture_formats[] = {
     {0, nullptr},
 };
 
-static int pygpu_offscreen_valid_check(BPyGPUOffScreen *py_ofs)
+static int pygpu_offscreen_valid_check(const BPyGPUOffScreen &py_ofs)
 {
-  if (py_ofs->ofs == nullptr) [[unlikely]] {
+  if (py_ofs.ofs == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_ReferenceError,
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD
                     "GPU offscreen was freed, no further access is valid"
@@ -105,7 +105,7 @@ static PyObject *pygpu_offscreen_stack_context_enter(OffScreenStackContext *self
 {
   BPYGPU_IS_INIT_OR_ERROR_OBJ;
 
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self->py_offscreen);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self->py_offscreen);
 
   if (!self->is_explicitly_bound) {
     if (self->level != -1) {
@@ -113,7 +113,7 @@ static PyObject *pygpu_offscreen_stack_context_enter(OffScreenStackContext *self
       return nullptr;
     }
 
-    GPU_offscreen_bind(self->py_offscreen->ofs, true);
+    GPU_offscreen_bind(*self->py_offscreen->ofs, true);
     self->level = GPU_framebuffer_stack_level_get();
   }
 
@@ -125,7 +125,7 @@ static PyObject *pygpu_offscreen_stack_context_exit(OffScreenStackContext *self,
 {
   BPYGPU_IS_INIT_OR_ERROR_OBJ;
 
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self->py_offscreen);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self->py_offscreen);
 
   if (self->level == -1) {
     PyErr_SetString(PyExc_RuntimeError, "Not yet in use\n");
@@ -233,22 +233,22 @@ PyDoc_STRVAR(
     "   :rtype: :class:`gpu.types.OffScreenStackContext`\n");
 static PyObject *pygpu_offscreen_bind(BPyGPUOffScreen *self)
 {
-  OffScreenStackContext *ret = PyObject_New(OffScreenStackContext,
-                                            &PyGPUOffscreenStackContext_Type);
-  ret->py_offscreen = self;
-  ret->level = -1;
-  ret->is_explicitly_bound = false;
+  OffScreenStackContext &ret = *PyObject_New(OffScreenStackContext,
+                                             &PyGPUOffscreenStackContext_Type);
+  ret.py_offscreen = self;
+  ret.level = -1;
+  ret.is_explicitly_bound = false;
   Py_INCREF(self);
 
-  PyObject *enter_ret = pygpu_offscreen_stack_context_enter(ret);
+  PyObject *enter_ret = pygpu_offscreen_stack_context_enter(&ret);
   if (enter_ret == nullptr) [[unlikely]] {
-    Py_DECREF(ret);
+    Py_DECREF(&ret);
     return nullptr;
   }
   Py_DECREF(enter_ret);
-  ret->is_explicitly_bound = true;
+  ret.is_explicitly_bound = true;
 
-  return reinterpret_cast<PyObject *>(ret);
+  return reinterpret_cast<PyObject *>(&ret);
 }
 
 PyDoc_STRVAR(
@@ -265,7 +265,7 @@ static PyObject *pygpu_offscreen_unbind(BPyGPUOffScreen *self, PyObject *args, P
 {
   bool restore = true;
 
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
 
   static const char *_keywords[] = {"restore", nullptr};
   static _PyArg_Parser _parser = {
@@ -347,8 +347,8 @@ PyDoc_STRVAR(
     ":type: int\n");
 static PyObject *pygpu_offscreen_width_get(BPyGPUOffScreen *self, void * /*type*/)
 {
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
-  return PyLong_FromLong(GPU_offscreen_width(self->ofs));
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
+  return PyLong_FromLong(GPU_offscreen_width(*self->ofs));
 }
 
 PyDoc_STRVAR(
@@ -359,8 +359,8 @@ PyDoc_STRVAR(
     ":type: int\n");
 static PyObject *pygpu_offscreen_height_get(BPyGPUOffScreen *self, void * /*type*/)
 {
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
-  return PyLong_FromLong(GPU_offscreen_height(self->ofs));
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
+  return PyLong_FromLong(GPU_offscreen_height(*self->ofs));
 }
 
 PyDoc_STRVAR(
@@ -371,8 +371,8 @@ PyDoc_STRVAR(
     ":type: :class:`gpu.types.GPUTexture`\n");
 static PyObject *pygpu_offscreen_texture_color_get(BPyGPUOffScreen *self, void * /*type*/)
 {
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
-  gpu::Texture *texture = GPU_offscreen_color_texture(self->ofs);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
+  gpu::Texture *texture = GPU_offscreen_color_texture(*self->ofs);
   return BPyGPUTexture_CreatePyObject(texture, true);
 }
 
@@ -414,7 +414,7 @@ static PyObject *pygpu_offscreen_draw_view3d(BPyGPUOffScreen *self, PyObject *ar
   bool do_color_management = false;
   bool draw_background = true;
 
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
 
   static const char *_keywords[] = {
       "scene",
@@ -476,27 +476,27 @@ static PyObject *pygpu_offscreen_draw_view3d(BPyGPUOffScreen *self, PyObject *ar
     PyErr_SetString(PyExc_RuntimeError, "Cannot draw off-screen with an evaluated scene");
     return nullptr;
   }
-  depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
+  depsgraph = BKE_scene_ensure_depsgraph(bmain, *scene, view_layer);
 
-  GPU_offscreen_bind(self->ofs, true);
+  GPU_offscreen_bind(*self->ofs, true);
 
   /* Cache the #GPUViewport so the frame-buffers and associated textures are
    * not reallocated each time, see: #89204 */
   if (!self->viewport) {
-    self->viewport = GPU_viewport_create();
+    self->viewport = &GPU_viewport_create();
   }
   else {
-    GPU_viewport_tag_update(self->viewport);
+    GPU_viewport_tag_update(*self->viewport);
   }
 
   ED_view3d_draw_offscreen(depsgraph,
-                           scene,
+                           *scene,
                            eDrawType(v3d->shading.type),
-                           v3d,
-                           region,
+                           *v3d,
+                           *region,
                            nullptr,
-                           GPU_offscreen_width(self->ofs),
-                           GPU_offscreen_height(self->ofs),
+                           GPU_offscreen_width(*self->ofs),
+                           GPU_offscreen_height(*self->ofs),
                            reinterpret_cast<const float (*)[4]>(py_mat_view->matrix),
                            reinterpret_cast<const float (*)[4]>(py_mat_projection->matrix),
                            true,
@@ -504,7 +504,7 @@ static PyObject *pygpu_offscreen_draw_view3d(BPyGPUOffScreen *self, PyObject *ar
                            "",
                            do_color_management,
                            true,
-                           self->ofs,
+                           *self->ofs,
                            self->viewport);
 
   GPU_offscreen_unbind(self->ofs, true);
@@ -522,14 +522,14 @@ PyDoc_STRVAR(
     "   The framebuffer, texture and render objects will no longer be accessible.\n");
 static PyObject *pygpu_offscreen_free(BPyGPUOffScreen *self)
 {
-  BPY_GPU_OFFSCREEN_CHECK_OBJ(self);
+  BPY_GPU_OFFSCREEN_CHECK_OBJ(*self);
 
   if (self->viewport) {
-    GPU_viewport_free(self->viewport);
+    GPU_viewport_free(*self->viewport);
     self->viewport = nullptr;
   }
 
-  GPU_offscreen_free(self->ofs);
+  GPU_offscreen_free(*self->ofs);
   self->ofs = nullptr;
   Py_RETURN_NONE;
 }
@@ -538,10 +538,10 @@ static PyObject *pygpu_offscreen_free(BPyGPUOffScreen *self)
 static void BPyGPUOffScreen__tp_dealloc(BPyGPUOffScreen *self)
 {
   if (self->viewport) {
-    GPU_viewport_free(self->viewport);
+    GPU_viewport_free(*self->viewport);
   }
   if (self->ofs) {
-    GPU_offscreen_free(self->ofs);
+    GPU_offscreen_free(*self->ofs);
   }
   Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
 }

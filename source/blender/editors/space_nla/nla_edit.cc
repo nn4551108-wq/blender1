@@ -63,14 +63,14 @@ namespace blender {
 /** \name Public Utilities
  * \{ */
 
-void ED_nla_postop_refresh(bAnimContext *ac)
+void ED_nla_postop_refresh(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ANIMDATA | ANIMFILTER_FOREDIT |
                               ANIMFILTER_FCURVESONLY);
 
   /* get blocks to work on */
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     if (!ale.adt) {
@@ -86,8 +86,8 @@ void ED_nla_postop_refresh(bAnimContext *ac)
   }
 
   /* free temp memory */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /** \} */
@@ -113,14 +113,14 @@ static wmOperatorStatus nlaedit_enable_tweakmode_exec(bContext *C, wmOperator *o
   bool ok = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the AnimData blocks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ANIMDATA |
                               ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* if no blocks, popup error? */
   if (anim_data.is_empty()) {
@@ -159,8 +159,8 @@ static wmOperatorStatus nlaedit_enable_tweakmode_exec(bContext *C, wmOperator *o
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* If we managed to enter tweak-mode on at least one AnimData block,
    * set the flag for this in the active scene and send notifiers. */
@@ -169,7 +169,7 @@ static wmOperatorStatus nlaedit_enable_tweakmode_exec(bContext *C, wmOperator *o
     ac.scene->flag |= SCE_NLA_EDIT_ON;
 
     /* set notifier that things have changed */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
   }
   else {
     BKE_report(op->reports, RPT_ERROR, "No active strip(s) to enter tweak mode on");
@@ -220,44 +220,44 @@ void NLA_OT_tweakmode_enter(wmOperatorType *ot)
 /** \name Disable Tweak-Mode Operator
  * \{ */
 
-bool nlaedit_disable_tweakmode(bAnimContext *ac, bool do_solo)
+bool nlaedit_disable_tweakmode(bAnimContext &ac, bool do_solo)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get a list of the AnimData blocks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ANIMDATA |
                               ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* if no blocks, popup error? */
   if (anim_data.is_empty()) {
-    BKE_report(ac->reports, RPT_ERROR, "No AnimData blocks in tweak mode to exit from");
+    BKE_report(ac.reports, RPT_ERROR, "No AnimData blocks in tweak mode to exit from");
     return false;
   }
 
   /* For each AnimData block with NLA-data, try exiting tweak-mode. */
   for (bAnimListElem &ale : anim_data) {
-    AnimData *adt = static_cast<AnimData *>(ale.data);
+    AnimData &adt = *static_cast<AnimData *>(ale.data);
 
     /* clear solo flags */
-    if (do_solo && (adt->flag & ADT_NLA_SOLO_TRACK) && (adt->flag & ADT_NLA_EDIT_ON)) {
-      BKE_nlatrack_solo_toggle(adt, nullptr);
+    if (do_solo && (adt.flag & ADT_NLA_SOLO_TRACK) && (adt.flag & ADT_NLA_EDIT_ON)) {
+      BKE_nlatrack_solo_toggle(&adt, nullptr);
     }
 
     /* To be sure that we're doing everything right, just exit tweak-mode. */
-    BKE_nla_tweakmode_exit({*ale.id, *adt});
+    BKE_nla_tweakmode_exit({*ale.id, adt});
 
     ale.update |= ANIM_UPDATE_DEPS;
   }
 
   /* free temp data */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* Clear the tweak-mode flag in the active scene and send notifiers. */
-  if (ac->scene) {
+  if (ac.scene) {
     /* clear editing flag */
-    ac->scene->flag &= ~SCE_NLA_EDIT_ON;
+    ac.scene->flag &= ~SCE_NLA_EDIT_ON;
 
     /* set notifier that things have changed */
     WM_main_add_notifier(NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
@@ -276,12 +276,12 @@ static wmOperatorStatus nlaedit_disable_tweakmode_exec(bContext *C, wmOperator *
   bool ok = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* perform operation */
-  ok = nlaedit_disable_tweakmode(&ac, do_solo);
+  ok = nlaedit_disable_tweakmode(ac, do_solo);
 
   /* success? */
   if (ok) {
@@ -325,7 +325,7 @@ void NLA_OT_tweakmode_exit(wmOperatorType *ot)
  * \{ */
 
 /* Get the min/max strip extents */
-static void get_nlastrip_extents(bAnimContext *ac, float *min, float *max, const bool only_sel)
+static void get_nlastrip_extents(bAnimContext &ac, float &min, float &max, const bool only_sel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   bool found_bounds = false;
@@ -333,24 +333,24 @@ static void get_nlastrip_extents(bAnimContext *ac, float *min, float *max, const
   /* get data to filter */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* set large values to try to override */
-  *min = 999999999.0f;
-  *max = -999999999.0f;
+  min = 999999999.0f;
+  max = -999999999.0f;
 
   /* check if any tracks to set range with */
   if (anim_data.first_) {
     /* go through tracks, finding max extents */
     for (bAnimListElem &ale : anim_data) {
-      NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+      const NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-      for (NlaStrip &strip : nlt->strips) {
+      for (const NlaStrip &strip : nlt.strips) {
         /* only consider selected strips? */
         if ((only_sel == false) || (strip.flag & NLASTRIP_FLAG_SELECT)) {
           /* extend range if appropriate */
-          *min = std::min(*min, strip.start);
-          *max = std::max(*max, strip.end);
+          min = std::min(min, strip.start);
+          max = std::max(max, strip.end);
 
           found_bounds = true;
         }
@@ -358,18 +358,18 @@ static void get_nlastrip_extents(bAnimContext *ac, float *min, float *max, const
     }
 
     /* free memory */
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 
   /* set default range if nothing happened */
   if (found_bounds == false) {
-    if (ac->scene) {
-      *min = float(ac->scene->r.sfra);
-      *max = float(ac->scene->r.efra);
+    if (ac.scene) {
+      min = float(ac.scene->r.sfra);
+      max = float(ac.scene->r.efra);
     }
     else {
-      *min = -5;
-      *max = 100;
+      min = -5;
+      max = 100;
     }
   }
 }
@@ -387,7 +387,7 @@ static wmOperatorStatus nlaedit_previewrange_exec(bContext *C, wmOperator * /*op
   float min, max;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -398,14 +398,14 @@ static wmOperatorStatus nlaedit_previewrange_exec(bContext *C, wmOperator * /*op
   scene = ac.scene;
 
   /* set the range directly */
-  get_nlastrip_extents(&ac, &min, &max, true);
+  get_nlastrip_extents(ac, min, max, true);
   scene->r.flag |= SCER_PRV_RANGE;
   scene->r.psfra = round_fl_to_int(min);
   scene->r.pefra = round_fl_to_int(max);
 
   /* set notifier that things have changed */
   /* XXX err... there's nothing for frame ranges yet, but this should do fine too */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, ac.scene);
 
   return OPERATOR_FINISHED;
 }
@@ -438,18 +438,18 @@ void NLA_OT_previewrange_set(wmOperatorType *ot)
  * \param r_max: Top y-extent of track.
  * \return Success of finding a selected track.
  */
-static bool nla_tracks_get_selected_extents(bAnimContext *ac, float *r_min, float *r_max)
+static bool nla_tracks_get_selected_extents(bAnimContext *ac, float &r_min, float &r_max)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac->sl);
+  const SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac->sl);
   /* NOTE: not bool, since we want prioritize individual tracks over expanders. */
   short found = 0;
 
   /* get all items - we need to do it this way */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  ANIM_animdata_filter(*ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
 
   /* loop through all tracks, finding the first one that's selected */
   float ymax = NLATRACK_FIRST_TOP(ac);
@@ -462,8 +462,8 @@ static bool nla_tracks_get_selected_extents(bAnimContext *ac, float *r_min, floa
         ANIM_channel_setting_get(ac, ale, ACHANNEL_SETTING_SELECT))
     {
       /* update best estimate */
-      *r_min = ymax - NLATRACK_HEIGHT(snla);
-      *r_max = ymax;
+      r_min = ymax - NLATRACK_HEIGHT(snla);
+      r_max = ymax;
 
       /* is this high enough priority yet? */
       found = acf->channel_role;
@@ -478,12 +478,12 @@ static bool nla_tracks_get_selected_extents(bAnimContext *ac, float *r_min, floa
   }
 
   /* free all temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return (found != 0);
 }
 
-static wmOperatorStatus nlaedit_viewall(bContext *C, const bool only_sel)
+static wmOperatorStatus nlaedit_viewall(const bContext &C, const bool only_sel)
 {
   bAnimContext ac;
   View2D *v2d;
@@ -496,9 +496,9 @@ static wmOperatorStatus nlaedit_viewall(bContext *C, const bool only_sel)
   v2d = &ac.region->v2d;
 
   /* set the horizontal range, with an extra offset so that the extreme keys will be in view */
-  get_nlastrip_extents(&ac, &v2d->cur.xmin, &v2d->cur.xmax, only_sel);
+  get_nlastrip_extents(ac, v2d->cur.xmin, v2d->cur.xmax, only_sel);
 
-  extra = 0.1f * BLI_rctf_size_x(&v2d->cur);
+  extra = 0.1f * BLI_rctf_size_x(v2d->cur);
   v2d->cur.xmin -= extra;
   v2d->cur.xmax += extra;
 
@@ -507,25 +507,25 @@ static wmOperatorStatus nlaedit_viewall(bContext *C, const bool only_sel)
     /* view all -> the summary track is usually the shows everything,
      * and resides right at the top... */
     v2d->cur.ymax = 0.0f;
-    v2d->cur.ymin = float(-BLI_rcti_size_y(&v2d->mask));
+    v2d->cur.ymin = float(-BLI_rcti_size_y(v2d->mask));
   }
   else {
     /* locate first selected track (or the active one), and frame those */
     float ymin = v2d->cur.ymin;
     float ymax = v2d->cur.ymax;
 
-    if (nla_tracks_get_selected_extents(&ac, &ymin, &ymax)) {
+    if (nla_tracks_get_selected_extents(&ac, ymin, ymax)) {
       /* recenter the view so that this range is in the middle */
       float ymid = (ymax - ymin) / 2.0f + ymin;
       float x_center;
 
-      ui::view2d_center_get(v2d, &x_center, nullptr);
-      ui::view2d_center_set(v2d, x_center, ymid);
+      ui::view2d_center_get(*v2d, &x_center, nullptr);
+      ui::view2d_center_set(*v2d, x_center, ymid);
     }
   }
 
   /* do View2D syncing */
-  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), v2d, V2D_LOCK_COPY);
+  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), *v2d, V2D_LOCK_COPY);
 
   /* just redraw this view */
   ED_area_tag_redraw(CTX_wm_area(C));
@@ -538,13 +538,13 @@ static wmOperatorStatus nlaedit_viewall(bContext *C, const bool only_sel)
 static wmOperatorStatus nlaedit_viewall_exec(bContext *C, wmOperator * /*op*/)
 {
   /* whole range */
-  return nlaedit_viewall(C, false);
+  return nlaedit_viewall(*C, false);
 }
 
 static wmOperatorStatus nlaedit_viewsel_exec(bContext *C, wmOperator * /*op*/)
 {
   /* only selected */
-  return nlaedit_viewall(C, true);
+  return nlaedit_viewall(*C, true);
 }
 
 void NLA_OT_view_all(wmOperatorType *ot)
@@ -585,8 +585,8 @@ void NLA_OT_view_selected(wmOperatorType *ot)
 
 static wmOperatorStatus nlaedit_viewframe_exec(bContext *C, wmOperator *op)
 {
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
-  ANIM_center_frame(C, smooth_viewtx);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
+  ANIM_center_frame(*C, smooth_viewtx);
   return OPERATOR_FINISHED;
 }
 
@@ -617,11 +617,11 @@ void NLA_OT_view_frame(wmOperatorType *ot)
  * \{ */
 
 /* Get a list of the editable tracks being shown in the NLA. */
-static int nlaedit_get_editable_tracks(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
+static int nlaedit_get_editable_tracks(bAnimContext &ac, ListBaseT<bAnimListElem> *anim_data)
 {
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ACTIVE |
                                     ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  return ANIM_animdata_filter(ac, anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
+  return ANIM_animdata_filter(ac, anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 }
 
 static wmOperatorStatus nlaedit_add_actionclip_invoke(bContext *C,
@@ -630,12 +630,12 @@ static wmOperatorStatus nlaedit_add_actionclip_invoke(bContext *C,
 {
   /* Get editor data. */
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  const size_t items = nlaedit_get_editable_tracks(&ac, &anim_data);
+  const size_t items = nlaedit_get_editable_tracks(ac, &anim_data);
 
   if (items == 0) {
     BKE_report(op->reports,
@@ -651,18 +651,18 @@ static wmOperatorStatus nlaedit_add_actionclip_invoke(bContext *C,
 /* add the specified action as new strip */
 static wmOperatorStatus nlaedit_add_actionclip_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   bAnimContext ac;
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  Scene *scene = ac.scene;
-  float cfra = float(scene->r.cfra);
+  const Scene &scene = *ac.scene;
+  float cfra = float(scene.r.cfra);
 
   /* get action to use */
   bAction *act = static_cast<bAction *>(
@@ -677,9 +677,9 @@ static wmOperatorStatus nlaedit_add_actionclip_exec(bContext *C, wmOperator *op)
   /* add tracks to empty but selected animdata blocks so that strips can be added to those directly
    * without having to manually add tracks first
    */
-  nlaedit_add_tracks_empty(&ac);
+  nlaedit_add_tracks_empty(ac);
 
-  nlaedit_get_editable_tracks(&ac, &anim_data);
+  nlaedit_get_editable_tracks(ac, &anim_data);
 
   /* for every active track,
    * try to add strip to free space in track or to the top of the stack if no space */
@@ -719,7 +719,7 @@ static wmOperatorStatus nlaedit_add_actionclip_exec(bContext *C, wmOperator *op)
       /* trying to add to the current failed (no space),
        * so add a new track to the stack, and add to that...
        */
-      nlt = BKE_nlatrack_new_tail(&adt->nla_tracks, is_liboverride);
+      nlt = &BKE_nlatrack_new_tail(adt->nla_tracks, is_liboverride);
       BKE_nlatrack_set_active(&adt->nla_tracks, nlt);
       BKE_nlatrack_add_strip(nlt, strip, is_liboverride);
     }
@@ -729,15 +729,15 @@ static wmOperatorStatus nlaedit_add_actionclip_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   DEG_relations_tag_update(ac.bmain);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -786,26 +786,26 @@ static wmOperatorStatus nlaedit_add_transition_exec(bContext *C, wmOperator *op)
   bool done = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each track, find pairs of strips to add transitions to */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
     AnimData *adt = ale.adt;
     NlaStrip *s1, *s2;
 
     /* get initial pair of strips */
-    if (ELEM(nlt->strips.first(), nullptr, nlt->strips.last())) {
+    if (ELEM(nlt.strips.first(), nullptr, nlt.strips.last())) {
       continue;
     }
-    s1 = nlt->strips.first();
+    s1 = nlt.strips.first();
     s2 = s1->next;
 
     /* loop over strips */
@@ -834,7 +834,7 @@ static wmOperatorStatus nlaedit_add_transition_exec(bContext *C, wmOperator *op)
 
       /* allocate new strip */
       strip = MEM_new<NlaStrip>("NlaStrip");
-      BLI_insertlinkafter(&nlt->strips, s1, strip);
+      BLI_insertlinkafter(&nlt.strips, s1, strip);
 
       /* set the type */
       strip->type = NLASTRIP_TYPE_TRANSITION;
@@ -863,15 +863,15 @@ static wmOperatorStatus nlaedit_add_transition_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* was anything added? */
   if (done) {
     /* refresh auto strip properties */
-    ED_nla_postop_refresh(&ac);
+    ED_nla_postop_refresh(ac);
 
     /* set notifier that things have changed */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -912,17 +912,17 @@ static wmOperatorStatus nlaedit_add_sound_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  Scene *scene = ac.scene;
-  int cfra = scene->r.cfra;
+  const Scene &scene = *ac.scene;
+  int cfra = scene.r.cfra;
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_SEL |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each track, add sound clips if it belongs to a speaker */
   /* TODO: what happens if there aren't any tracks,
@@ -941,33 +941,33 @@ static wmOperatorStatus nlaedit_add_sound_exec(bContext *C, wmOperator * /*op*/)
     }
 
     /* create a new strip, and offset it to start on the current frame */
-    NlaStrip *strip = BKE_nla_add_soundstrip(bmain, ac.scene, id_cast<Speaker *>(ob->data));
+    NlaStrip &strip = BKE_nla_add_soundstrip(bmain, ac.scene, id_cast<Speaker *>(ob->data));
 
-    strip->start += cfra;
-    strip->end += cfra;
+    strip.start += cfra;
+    strip.end += cfra;
 
     /* firstly try adding strip to our current track, but if that fails, add to a new track */
-    if (BKE_nlatrack_add_strip(nlt, strip, is_liboverride) == 0) {
+    if (BKE_nlatrack_add_strip(nlt, &strip, is_liboverride) == 0) {
       /* trying to add to the current failed (no space),
        * so add a new track to the stack, and add to that...
        */
-      nlt = BKE_nlatrack_new_tail(&adt->nla_tracks, is_liboverride);
+      nlt = &BKE_nlatrack_new_tail(adt->nla_tracks, is_liboverride);
       BKE_nlatrack_set_active(&adt->nla_tracks, nlt);
-      BKE_nlatrack_add_strip(nlt, strip, is_liboverride);
+      BKE_nlatrack_add_strip(nlt, &strip, is_liboverride);
     }
 
     /* auto-name it */
-    BKE_nlastrip_validate_name(adt, strip);
+    BKE_nlastrip_validate_name(adt, &strip);
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1004,14 +1004,14 @@ static wmOperatorStatus nlaedit_add_meta_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each track, find pairs of strips to add transitions to */
   for (bAnimListElem &ale : anim_data) {
@@ -1038,11 +1038,11 @@ static wmOperatorStatus nlaedit_add_meta_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1078,14 +1078,14 @@ static wmOperatorStatus nlaedit_remove_meta_exec(bContext *C, wmOperator * /*op*
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each track, find pairs of strips to add transitions to */
   for (bAnimListElem &ale : anim_data) {
@@ -1103,11 +1103,11 @@ static wmOperatorStatus nlaedit_remove_meta_exec(bContext *C, wmOperator * /*op*
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1147,20 +1147,20 @@ static wmOperatorStatus nlaedit_duplicate_exec(bContext *C, wmOperator *op)
   bool done = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* duplicate strips in tracks starting from the last one so that we're
    * less likely to duplicate strips we just duplicated...
    */
   for (bAnimListElem &ale : anim_data.items_reversed()) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
     AnimData *adt = ale.adt;
     NlaStrip *strip, *nstrip, *next;
     NlaTrack *track;
@@ -1170,7 +1170,7 @@ static wmOperatorStatus nlaedit_duplicate_exec(bContext *C, wmOperator *op)
      * strip ends up in a valid (local) track. */
 
     const bool is_liboverride = ID_IS_OVERRIDE_LIBRARY(ale.id);
-    for (strip = nlt->strips.first(); strip; strip = next) {
+    for (strip = nlt.strips.first(); strip; strip = next) {
       next = strip->next;
 
       /* if selected, split the strip at its midpoint */
@@ -1180,8 +1180,8 @@ static wmOperatorStatus nlaedit_duplicate_exec(bContext *C, wmOperator *op)
 
         /* in case there's no space in the track above,
          * or we haven't got a reference to it yet, try adding */
-        if (BKE_nlatrack_add_strip(nlt->next, nstrip, is_liboverride) == 0) {
-          track = BKE_nlatrack_new_after(&adt->nla_tracks, nlt->next, is_liboverride);
+        if (BKE_nlatrack_add_strip(nlt.next, nstrip, is_liboverride) == 0) {
+          track = &BKE_nlatrack_new_after(&adt->nla_tracks, nlt.next, is_liboverride);
           BKE_nlatrack_set_active(&adt->nla_tracks, track);
           BKE_nlatrack_add_strip(track, nstrip, is_liboverride);
         }
@@ -1198,18 +1198,18 @@ static wmOperatorStatus nlaedit_duplicate_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   if (done) {
     /* refresh auto strip properties */
-    ED_nla_postop_refresh(&ac);
+    ED_nla_postop_refresh(ac);
 
     if (!linked) {
       DEG_relations_tag_update(ac.bmain);
     }
 
     /* set notifier that things have changed */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -1265,14 +1265,14 @@ static wmOperatorStatus nlaedit_delete_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, delete all selected strips */
   for (bAnimListElem &ale : anim_data) {
@@ -1311,15 +1311,15 @@ static wmOperatorStatus nlaedit_delete_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   DEG_relations_tag_update(ac.bmain);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_REMOVED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1354,7 +1354,7 @@ void NLA_OT_delete(wmOperatorType *ot)
 
 /* split a given Action-Clip strip */
 static void nlaedit_split_strip_actclip(
-    Main *bmain, AnimData *adt, NlaTrack *nlt, NlaStrip *strip, float cfra)
+    Main *bmain, AnimData *adt, NlaTrack *nlt, NlaStrip &strip, float cfra)
 {
   NlaStrip *nstrip;
   float splitframe, splitaframe;
@@ -1362,7 +1362,7 @@ static void nlaedit_split_strip_actclip(
   /* calculate the frames to do the splitting at
    * - use current frame if within extents of strip
    */
-  if ((cfra > strip->start) && (cfra < strip->end)) {
+  if ((cfra > strip.start) && (cfra < strip.end)) {
     /* use the current frame */
     splitframe = cfra;
     splitaframe = nlastrip_get_frame(strip, cfra, NLATIME_CONVERT_UNMAP);
@@ -1372,45 +1372,45 @@ static void nlaedit_split_strip_actclip(
     float len;
 
     /* strip extents */
-    len = strip->end - strip->start;
+    len = strip.end - strip.start;
     if (IS_EQF(len, 0.0f)) {
       return;
     }
 
-    splitframe = strip->start + (len / 2.0f);
+    splitframe = strip.start + (len / 2.0f);
 
     /* action range */
-    len = strip->actend - strip->actstart;
+    len = strip.actend - strip.actstart;
     if (IS_EQF(len, 0.0f)) {
-      splitaframe = strip->actend;
+      splitaframe = strip.actend;
     }
     else {
-      splitaframe = strip->actstart + (len / 2.0f);
+      splitaframe = strip.actstart + (len / 2.0f);
     }
   }
 
   /* make a copy (assume that this is possible) and append
    * it immediately after the current strip
    */
-  nstrip = BKE_nlastrip_copy(bmain, strip, true, 0);
-  BLI_insertlinkafter(&nlt->strips, strip, nstrip);
+  nstrip = BKE_nlastrip_copy(bmain, &strip, true, 0);
+  BLI_insertlinkafter(&nlt->strips, &strip, nstrip);
 
   /* Set the endpoint of the first strip and the start of the new strip
    * to the split-frame values calculated above.
    */
-  strip->end = splitframe;
+  strip.end = splitframe;
   nstrip->start = splitframe;
 
-  if ((splitaframe > strip->actstart) && (splitaframe < strip->actend)) {
+  if ((splitaframe > strip.actstart) && (splitaframe < strip.actend)) {
     /* only do this if we're splitting down the middle... */
-    strip->actend = splitaframe;
+    strip.actend = splitaframe;
     nstrip->actstart = splitaframe;
   }
 
   /* Make sure Sync Length is off. With that setting on, entering and exiting tweak mode would
    * effectively undo the split, because both the old and the new strip will be at the length of
    * the Action again. */
-  strip->flag &= ~NLASTRIP_FLAG_SYNC_LENGTH;
+  strip.flag &= ~NLASTRIP_FLAG_SYNC_LENGTH;
   nstrip->flag &= ~(NLASTRIP_FLAG_SYNC_LENGTH | NLASTRIP_FLAG_ACTIVE);
 
   /* auto-name the new strip */
@@ -1418,10 +1418,10 @@ static void nlaedit_split_strip_actclip(
 }
 
 /* split a given Meta strip */
-static void nlaedit_split_strip_meta(NlaTrack *nlt, NlaStrip *strip)
+static void nlaedit_split_strip_meta(NlaTrack &nlt, NlaStrip *strip)
 {
   /* simply ungroup it for now... */
-  BKE_nlastrips_clear_metastrip(&nlt->strips, strip);
+  BKE_nlastrips_clear_metastrip(&nlt.strips, strip);
 }
 
 /* ----- */
@@ -1433,14 +1433,14 @@ static wmOperatorStatus nlaedit_split_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, split all selected strips into two strips */
   for (bAnimListElem &ale : anim_data) {
@@ -1461,11 +1461,11 @@ static wmOperatorStatus nlaedit_split_exec(bContext *C, wmOperator * /*op*/)
         /* splitting method depends on the type of strip */
         switch (strip->type) {
           case NLASTRIP_TYPE_CLIP: /* action-clip */
-            nlaedit_split_strip_actclip(ac.bmain, adt, nlt, strip, float(ac.scene->r.cfra));
+            nlaedit_split_strip_actclip(ac.bmain, adt, nlt, *strip, float(ac.scene->r.cfra));
             break;
 
           case NLASTRIP_TYPE_META: /* meta-strips need special handling */
-            nlaedit_split_strip_meta(nlt, strip);
+            nlaedit_split_strip_meta(*nlt, strip);
             break;
 
           default: /* for things like Transitions, do not split! */
@@ -1476,13 +1476,13 @@ static wmOperatorStatus nlaedit_split_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1520,21 +1520,21 @@ static wmOperatorStatus nlaedit_toggle_mute_exec(bContext *C, wmOperator * /*op*
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* go over all selected strips */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
     /* For every selected strip, toggle muting. */
-    for (NlaStrip &strip : nlt->strips) {
+    for (NlaStrip &strip : nlt.strips) {
       if (strip.flag & NLASTRIP_FLAG_SELECT) {
         /* just flip the mute flag for now */
         /* TODO: have a pre-pass to check if mute all or unmute all? */
@@ -1547,11 +1547,11 @@ static wmOperatorStatus nlaedit_toggle_mute_exec(bContext *C, wmOperator * /*op*
   }
 
   /* cleanup */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1587,14 +1587,14 @@ static wmOperatorStatus nlaedit_swap_exec(bContext *C, wmOperator *op)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* consider each track in turn */
   for (bAnimListElem &ale : anim_data) {
@@ -1617,10 +1617,10 @@ static wmOperatorStatus nlaedit_swap_exec(bContext *C, wmOperator *op)
      * and this island has two strips inside it, then we should be able to just swap these still...
      */
     if (nlt->strips.is_empty() == false) {
-      NlaStrip *mstrip = nlt->strips.first();
+      const NlaStrip &mstrip = *nlt->strips.first();
 
-      if ((mstrip->flag & NLASTRIP_FLAG_TEMP_META) &&
-          BLI_listbase_count_is_equal_to(&mstrip->strips, 2))
+      if ((mstrip.flag & NLASTRIP_FLAG_TEMP_META) &&
+          BLI_listbase_count_is_equal_to(&mstrip.strips, 2))
       {
         /* remove this temp meta, so that we can see the strips inside */
         BKE_nlastrips_clear_metas(&nlt->strips, false, true);
@@ -1733,14 +1733,14 @@ static wmOperatorStatus nlaedit_swap_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1776,21 +1776,21 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* since we're potentially moving strips from lower tracks to higher tracks, we should
    * loop over the tracks in reverse order to avoid moving earlier strips up multiple tracks
    */
   for (bAnimListElem &ale : anim_data.items_reversed()) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
-    NlaTrack *nltn = nlt->next;
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
+    NlaTrack *nltn = nlt.next;
     NlaStrip *stripn;
 
     const bool is_liboverride = ID_IS_OVERRIDE_LIBRARY(ale.id);
@@ -1800,7 +1800,7 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    if (BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, nlt) ||
+    if (BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, &nlt) ||
         BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, nltn))
     {
       /* No moving of strips in non-local tracks of override data. */
@@ -1808,7 +1808,7 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
     }
 
     /* for every selected strip, try to move */
-    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt.strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_SELECT) {
@@ -1816,7 +1816,7 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
         if (BKE_nlatrack_has_space(nltn, strip->start, strip->end)) {
           /* remove from its current track, and add to the one above
            * (it 'should' work, so no need to worry) */
-          BKE_nlatrack_remove_strip(nlt, strip);
+          BKE_nlatrack_remove_strip(&nlt, strip);
           BKE_nlatrack_add_strip(nltn, strip, is_liboverride);
         }
       }
@@ -1824,14 +1824,14 @@ static wmOperatorStatus nlaedit_move_up_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1867,21 +1867,21 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* loop through the tracks in normal order, since we're pushing strips down,
    * strips won't get operated on twice
    */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
-    NlaTrack *nltp = nlt->prev;
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
+    NlaTrack *nltp = nlt.prev;
     NlaStrip *stripn;
 
     const bool is_liboverride = ID_IS_OVERRIDE_LIBRARY(ale.id);
@@ -1891,7 +1891,7 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
       continue;
     }
 
-    if (BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, nlt) ||
+    if (BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, &nlt) ||
         BKE_nlatrack_is_nonlocal_in_liboverride(ale.id, nltp))
     {
       /* No moving of strips in non-local tracks of override data. */
@@ -1899,7 +1899,7 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
     }
 
     /* for every selected strip, try to move */
-    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt.strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_SELECT) {
@@ -1907,7 +1907,7 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
         if (BKE_nlatrack_has_space(nltp, strip->start, strip->end)) {
           /* remove from its current track, and add to the one above
            * (it 'should' work, so no need to worry) */
-          BKE_nlatrack_remove_strip(nlt, strip);
+          BKE_nlatrack_remove_strip(&nlt, strip);
           BKE_nlatrack_add_strip(nltp, strip, is_liboverride);
         }
       }
@@ -1915,14 +1915,14 @@ static wmOperatorStatus nlaedit_move_down_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ORDER, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -1959,7 +1959,7 @@ static wmOperatorStatus nlaedit_sync_actlen_exec(bContext *C, wmOperator *op)
   const bool active_only = RNA_boolean_get(op->ptr, "active");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1969,13 +1969,13 @@ static wmOperatorStatus nlaedit_sync_actlen_exec(bContext *C, wmOperator *op)
   if (active_only) {
     filter |= ANIMFILTER_ACTIVE;
   }
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, apply scale of all selected strips */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-    for (NlaStrip &strip : nlt->strips) {
+    for (NlaStrip &strip : nlt.strips) {
       /* strip selection/active status check */
       if (active_only) {
         if ((strip.flag & NLASTRIP_FLAG_ACTIVE) == 0) {
@@ -2002,11 +2002,11 @@ static wmOperatorStatus nlaedit_sync_actlen_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2052,23 +2052,23 @@ static wmOperatorStatus nlaedit_make_single_user_exec(bContext *C, wmOperator * 
   bool copied = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Ensure that each action used only has a single user
    *   - This is done in reverse order so that the original strips are
    *     likely to still get to keep their action
    */
   for (bAnimListElem &ale : anim_data.items_reversed()) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-    for (NlaStrip &strip : nlt->strips.items_reversed()) {
+    for (NlaStrip &strip : nlt.strips.items_reversed()) {
       /* must be action-clip only (as only these have actions) */
       if ((strip.flag & NLASTRIP_FLAG_SELECT) && (strip.type == NLASTRIP_TYPE_CLIP)) {
         if (strip.act == nullptr) {
@@ -2094,15 +2094,15 @@ static wmOperatorStatus nlaedit_make_single_user_exec(bContext *C, wmOperator * 
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   if (copied) {
     DEG_relations_tag_update(ac.bmain);
   }
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2114,7 +2114,7 @@ static wmOperatorStatus nlaedit_make_single_user_invoke(bContext *C,
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
     return WM_operator_confirm_ex(
-        C,
+        *C,
         op,
         IFACE_("Make Selected Strips Single-User"),
         IFACE_("Linked actions will be duplicated for each selected strip."),
@@ -2139,7 +2139,7 @@ void NLA_OT_make_single_user(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 /** \} */
@@ -2154,7 +2154,7 @@ void NLA_OT_make_single_user(wmOperatorType *ot)
 static short bezt_apply_nlamapping(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* NLA-strip which has this scaling is stored in ked->data */
-  NlaStrip *strip = static_cast<NlaStrip *>(ked->data);
+  NlaStrip &strip = *static_cast<NlaStrip *>(ked->data);
 
   /* adjust all the times */
   bezt->vec[0][0] = nlastrip_get_frame(strip, bezt->vec[0][0], NLATIME_CONVERT_MAP);
@@ -2176,20 +2176,20 @@ static wmOperatorStatus nlaedit_apply_scale_exec(bContext *C, wmOperator * /*op*
   KeyframeEditData ked{};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, apply scale of all selected strips */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-    for (NlaStrip &strip : nlt->strips) {
+    for (NlaStrip &strip : nlt.strips) {
       /* strip must be selected, and must be action-clip only
        * (transitions don't have scale) */
       if ((strip.flag & NLASTRIP_FLAG_SELECT) && (strip.type == NLASTRIP_TYPE_CLIP)) {
@@ -2227,14 +2227,14 @@ static wmOperatorStatus nlaedit_apply_scale_exec(bContext *C, wmOperator * /*op*
          * and recalculate the extents of the action now that it has been scaled
          * but leave everything else alone
          */
-        const float start = nlastrip_get_frame(&strip, strip.actstart, NLATIME_CONVERT_MAP);
-        const float end = nlastrip_get_frame(&strip, strip.actend, NLATIME_CONVERT_MAP);
+        const float start = nlastrip_get_frame(strip, strip.actstart, NLATIME_CONVERT_MAP);
+        const float end = nlastrip_get_frame(strip, strip.actend, NLATIME_CONVERT_MAP);
 
         if (strip.act->flag & ACT_FRAME_RANGE) {
           strip.act->frame_start = nlastrip_get_frame(
-              &strip, strip.act->frame_start, NLATIME_CONVERT_MAP);
+              strip, strip.act->frame_start, NLATIME_CONVERT_MAP);
           strip.act->frame_end = nlastrip_get_frame(
-              &strip, strip.act->frame_end, NLATIME_CONVERT_MAP);
+              strip, strip.act->frame_end, NLATIME_CONVERT_MAP);
         }
 
         strip.scale = 1.0f;
@@ -2252,15 +2252,15 @@ static wmOperatorStatus nlaedit_apply_scale_exec(bContext *C, wmOperator * /*op*
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   if (copied) {
     DEG_relations_tag_update(ac.bmain);
   }
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2296,20 +2296,20 @@ static wmOperatorStatus nlaedit_clear_scale_exec(bContext *C, wmOperator * /*op*
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, reset scale of all selected strips */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-    for (NlaStrip &strip : nlt->strips) {
+    for (NlaStrip &strip : nlt.strips) {
       /* strip must be selected, and must be action-clip only
        * (transitions don't have scale) */
       if ((strip.flag & NLASTRIP_FLAG_SELECT) && (strip.type == NLASTRIP_TYPE_CLIP)) {
@@ -2320,13 +2320,13 @@ static wmOperatorStatus nlaedit_clear_scale_exec(bContext *C, wmOperator * /*op*
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2372,19 +2372,19 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
-  Scene *scene;
+  const Scene *scene;
   int mode = RNA_enum_get(op->ptr, "type");
   float secf;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* get some necessary vars */
   scene = ac.scene;
@@ -2396,19 +2396,19 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
   for (bAnimListElem &ale : anim_data.items_reversed()) {
     ListBaseT<NlaStrip> tmp_strips = {nullptr, nullptr};
     AnimData *adt = ale.adt;
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
     NlaStrip *stripn;
     NlaTrack *track;
 
     const bool is_liboverride = ID_IS_OVERRIDE_LIBRARY(ale.id);
 
     /* create meta-strips from the continuous chains of selected strips */
-    BKE_nlastrips_make_metas(&nlt->strips, true);
+    BKE_nlastrips_make_metas(&nlt.strips, true);
 
     /* apply the snapping to all the temp meta-strips, then put them in a separate list to be added
      * back to the original only if they still fit
      */
-    for (NlaStrip *strip = nlt->strips.first(); strip; strip = stripn) {
+    for (NlaStrip *strip = nlt.strips.first(); strip; strip = stripn) {
       stripn = strip->next;
 
       if (strip->flag & NLASTRIP_FLAG_TEMP_META) {
@@ -2444,7 +2444,7 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
         BKE_nlameta_flush_transforms(strip);
 
         /* remove strip from track, and add to the temp buffer */
-        BLI_remlink(&nlt->strips, strip);
+        BLI_remlink(&nlt.strips, strip);
         BLI_addtail(&tmp_strips, strip);
       }
     }
@@ -2457,9 +2457,9 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
       BLI_remlink(&tmp_strips, strip);
 
       /* in case there's no space in the current track, try adding */
-      if (BKE_nlatrack_add_strip(nlt, strip, is_liboverride) == 0) {
+      if (BKE_nlatrack_add_strip(&nlt, strip, is_liboverride) == 0) {
         /* need to add a new track above the current one */
-        track = BKE_nlatrack_new_after(&adt->nla_tracks, nlt, is_liboverride);
+        track = &BKE_nlatrack_new_after(&adt->nla_tracks, &nlt, is_liboverride);
         BKE_nlatrack_set_active(&adt->nla_tracks, track);
         BKE_nlatrack_add_strip(track, strip, is_liboverride);
 
@@ -2472,23 +2472,23 @@ static wmOperatorStatus nlaedit_snap_exec(bContext *C, wmOperator *op)
     }
 
     /* remove the meta-strips now that we're done */
-    BKE_nlastrips_clear_metas(&nlt->strips, false, true);
+    BKE_nlastrips_clear_metas(&nlt.strips, false, true);
 
     /* tag for recalculating the animation */
     ale.update |= ANIM_UPDATE_DEPS;
   }
 
   /* cleanup */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* refresh auto strip properties */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
   if (any_added) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
   }
 
   /* done */
@@ -2550,11 +2550,11 @@ static const EnumPropertyItem *nla_fmodifier_itemf(bContext *C,
 
     index = RNA_enum_from_value(rna_enum_fmodifier_type_items, fmi->type);
     if (index != -1) { /* Not all types are implemented yet... */
-      RNA_enum_item_add(&item, &totitem, &rna_enum_fmodifier_type_items[index]);
+      RNA_enum_item_add(&item, totitem, rna_enum_fmodifier_type_items[index]);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -2571,14 +2571,14 @@ static wmOperatorStatus nla_fmodifier_add_exec(bContext *C, wmOperator *op)
   const bool active_only = RNA_boolean_get(op->ptr, "only_active");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, add the specified modifier to all selected strips */
   for (bAnimListElem &ale : anim_data) {
@@ -2627,11 +2627,11 @@ static wmOperatorStatus nla_fmodifier_add_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* set notifier that things have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2656,7 +2656,7 @@ void NLA_OT_fmodifier_add(wmOperatorType *ot)
 
   /* id-props */
   ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_fmodifier_type_items, 0, "Type", "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_ACTION);
   RNA_def_enum_funcs(ot->prop, nla_fmodifier_itemf);
 
   prop = RNA_def_boolean(ot->srna,
@@ -2664,7 +2664,7 @@ void NLA_OT_fmodifier_add(wmOperatorType *ot)
                          true,
                          "Only Active",
                          "Only add a F-Modifier of the specified type to the active strip");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ACTION);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ACTION);
 }
 
 /** \} */
@@ -2680,7 +2680,7 @@ static wmOperatorStatus nla_fmodifier_copy_exec(bContext *C, wmOperator *op)
   bool ok = false;
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2690,13 +2690,13 @@ static wmOperatorStatus nla_fmodifier_copy_exec(bContext *C, wmOperator *op)
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, add the specified modifier to all selected strips */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
-    for (NlaStrip &strip : nlt->strips) {
+    for (NlaStrip &strip : nlt.strips) {
       /* only add F-Modifier if on active strip? */
       if ((strip.flag & NLASTRIP_FLAG_ACTIVE) == 0) {
         continue;
@@ -2708,7 +2708,7 @@ static wmOperatorStatus nla_fmodifier_copy_exec(bContext *C, wmOperator *op)
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* successful or not? */
   if (ok == 0) {
@@ -2760,14 +2760,14 @@ static wmOperatorStatus nla_fmodifier_paste_exec(bContext *C, wmOperator *op)
   const bool replace = RNA_boolean_get(op->ptr, "replace");
 
   /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* get a list of the editable tracks being shown in the NLA */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each NLA-Track, add the specified modifier to all selected strips */
   for (bAnimListElem &ale : anim_data) {
@@ -2800,12 +2800,12 @@ static wmOperatorStatus nla_fmodifier_paste_exec(bContext *C, wmOperator *op)
   }
 
   /* clean up */
-  ANIM_animdata_update(&ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* successful or not? */
   if (ok) {
-    WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_EDITED, nullptr);
     return OPERATOR_FINISHED;
   }
 
@@ -2830,7 +2830,7 @@ void NLA_OT_fmodifier_paste(wmOperatorType *ot)
   /* properties */
   ot->prop = RNA_def_boolean(
       ot->srna, "only_active", true, "Only Active", "Only paste F-Modifiers on active strip");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_ACTION);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_ACTION);
 
   RNA_def_boolean(
       ot->srna,

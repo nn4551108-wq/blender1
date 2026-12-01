@@ -44,8 +44,8 @@ class DoubleEdgeMaskOperation : public NodeOperation {
 
   void execute() override
   {
-    Result &inner_mask = get_input("Inner Mask");
-    Result &outer_mask = get_input("Outer Mask");
+    const Result &inner_mask = get_input("Inner Mask");
+    const Result &outer_mask = get_input("Outer Mask");
     if (inner_mask.is_single_value() || outer_mask.is_single_value()) {
       this->allocate_default_remaining_outputs();
       return;
@@ -279,12 +279,12 @@ class DoubleEdgeMaskOperation : public NodeOperation {
     });
   }
 
-  bool include_all_inner_edges()
+  bool include_all_inner_edges() const
   {
     return !this->get_input("Only Inside Outer").get_single_value_default<bool>();
   }
 
-  bool include_edges_of_image()
+  bool include_edges_of_image() const
   {
     return this->get_input("Image Edges").get_single_value_default<bool>();
   }
@@ -299,7 +299,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDoubleEdgeMask"_ustr, CMP_NODE_DOUBLEEDGEMASK);
+  cmp_node_type_base(ntype, "CompositorNodeDoubleEdgeMask"_ustr, CMP_NODE_DOUBLEEDGEMASK);
   ntype.ui_name = "Double Edge Mask";
   ntype.ui_description = "Create a gradient between two masks";
   ntype.enum_name_legacy = "DOUBLEEDGEMASK";

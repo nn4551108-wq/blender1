@@ -25,10 +25,10 @@ static void node_geo_exec(GeoNodeExecParams params)
   const GeometrySet geometry_set = params.extract_input<GeometrySet>("Volume"_ustr);
   Vector<std::string> names;
   if (const Volume *volume = geometry_set.get_volume()) {
-    const int grids_num = BKE_volume_num_grids(volume);
+    const int grids_num = BKE_volume_num_grids(*volume);
     names.reserve(grids_num);
     for (const int i : IndexRange(grids_num)) {
-      if (const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, i)) {
+      if (const bke::VolumeGridData *grid = BKE_volume_grid_get(*volume, i)) {
         names.append(grid->name());
       }
     }
@@ -44,7 +44,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGetGridNames"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGetGridNames"_ustr);
   ntype.ui_name = "Get Grid Names";
   ntype.ui_description =
       "Retrieves the names of all grids stored in a volume as a list of strings";

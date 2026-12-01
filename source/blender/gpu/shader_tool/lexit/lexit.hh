@@ -55,7 +55,7 @@ struct Token {
   Token(const TokenBuffer *buf, int32_t index);
 
   /* Invalid token that can still be compared with other tokens. */
-  static Token invalid(const TokenBuffer *buf);
+  static Token invalid(const TokenBuffer &buf);
 
   explicit operator int32_t() const
   {
@@ -105,10 +105,10 @@ struct Token {
 
 /* Same as Token but allow type assignment. */
 struct TokenMut : public Token {
-  TokenMut(TokenBuffer *buf, int32_t index) : Token(buf, index) {}
+  TokenMut(const TokenBuffer *buf, int32_t index) : Token(buf, index) {}
 
-  TokenType &type();
-  TokenAtom &atom();
+  TokenType &type() const;
+  TokenAtom &atom() const;
 };
 
 template<typename T> struct AlignedDeleter {
@@ -263,7 +263,7 @@ struct TokenBuffer {
     int32_t index_;
 
    public:
-    TokenIt(TokenBuffer *buf, const int index) : buf_(buf), index_(index) {}
+    TokenIt(TokenBuffer &buf, const int index) : buf_(&buf), index_(index) {}
 
     TokenMut operator*() const
     {
@@ -297,11 +297,11 @@ struct TokenBuffer {
 
   TokenIt begin()
   {
-    return TokenIt(this, 0);
+    return TokenIt(*this, 0);
   }
   TokenIt end()
   {
-    return TokenIt(this, size_);
+    return TokenIt(*this, size_);
   }
 
   Token front()
@@ -346,16 +346,16 @@ inline Token::Token(const TokenBuffer *buf, int32_t index) : buf_(buf)
 #endif
 }
 
-inline Token Token::invalid(const TokenBuffer *buf)
+inline Token Token::invalid(const TokenBuffer &buf)
 {
-  return Token(buf, buf->size_);
+  return Token(&buf, buf.size_);
 }
 
 inline const TokenType &Token::type() const
 {
   return buf_->types_[index_];
 }
-inline TokenType &TokenMut::type()
+inline TokenType &TokenMut::type() const
 {
   return const_cast<TokenBuffer *>(buf_)->types_[index_];
 }
@@ -364,7 +364,7 @@ inline const TokenAtom &Token::atom() const
 {
   return buf_->atoms_[index_];
 }
-inline TokenAtom &TokenMut::atom()
+inline TokenAtom &TokenMut::atom() const
 {
   return const_cast<TokenBuffer *>(buf_)->atoms_[index_];
 }

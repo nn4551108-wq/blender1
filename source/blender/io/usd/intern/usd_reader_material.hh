@@ -133,11 +133,11 @@ class USDMaterialReader {
                                 const pxr::UsdShadeMaterial &usd_material,
                                 const pxr::UsdShadeShader &usd_shader) const;
 
-  void set_principled_node_inputs(bNode *principled_node,
+  void set_principled_node_inputs(bNode &principled_node,
                                   bNodeTree *ntree,
                                   const pxr::UsdShadeShader &usd_shader) const;
 
-  bool set_displacement_node_inputs(bNodeTree *ntree,
+  bool set_displacement_node_inputs(bNodeTree &ntree,
                                     bNode *output,
                                     const pxr::UsdShadeShader &usd_shader) const;
 
@@ -214,7 +214,7 @@ class USDMaterialReader {
  * might be modified to be a valid USD identifier, to match material
  * names in the imported USD.
  */
-void build_material_map(const Main *bmain, Map<std::string, Material *> &r_mat_map);
+void build_material_map(const Main &bmain, Map<std::string, Material *> &r_mat_map);
 
 /**
  * Returns an existing Blender material that corresponds to the USD material with the given path.

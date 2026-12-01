@@ -103,7 +103,7 @@ Mesh *mesh_boolean(Span<const Mesh *> meshes,
                    BooleanOpParameters op_params,
                    Solver solver,
                    Vector<int> *r_intersecting_edges,
-                   BooleanError *r_error);
+                   BooleanError &r_error);
 
 }  // namespace geometry::boolean
 }  // namespace blender

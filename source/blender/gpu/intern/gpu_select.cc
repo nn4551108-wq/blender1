@@ -117,16 +117,16 @@ static void gpu_select_begin_ex(GPUSelectBuffer *buffer,
 
   switch (g_select_state.algorithm) {
     case ALGO_SELECT_NEXT: {
-      gpu_select_next_begin(buffer, input, radius, mode);
+      gpu_select_next_begin(buffer, *input, radius, mode);
       break;
     }
     case ALGO_SAMPLE_QUERY: {
-      gpu_select_query_begin(buffer, input, mode, oldhits);
+      gpu_select_query_begin(buffer, *input, mode, oldhits);
       break;
     }
     default: /* ALGO_DEPTH_PICK */
     {
-      gpu_select_pick_begin(buffer, input, mode);
+      gpu_select_pick_begin(buffer, *input, mode);
       break;
     }
   }
@@ -242,21 +242,21 @@ bool GPU_select_is_cached()
  * \{ */
 int gpu_select_buffer_depth_id_cmp(const void *sel_a_p, const void *sel_b_p)
 {
-  GPUSelectResult *a = static_cast<GPUSelectResult *>(const_cast<void *>(sel_a_p));
-  GPUSelectResult *b = static_cast<GPUSelectResult *>(const_cast<void *>(sel_b_p));
+  const GPUSelectResult &a = *static_cast<GPUSelectResult *>(const_cast<void *>(sel_a_p));
+  const GPUSelectResult &b = *static_cast<GPUSelectResult *>(const_cast<void *>(sel_b_p));
 
-  if (a->depth < b->depth) {
+  if (a.depth < b.depth) {
     return -1;
   }
-  if (a->depth > b->depth) {
+  if (a.depth > b.depth) {
     return 1;
   }
 
   /* Depths match, sort by id. */
   /* NOTE: this is endianness-sensitive.
    * GPUSelectResult values are always expected to be little-endian. */
-  uint sel_a = a->id;
-  uint sel_b = b->id;
+  uint sel_a = a.id;
+  uint sel_b = b.id;
 
   if (sel_a < sel_b) {
     return -1;
@@ -299,18 +299,18 @@ uint GPU_select_buffer_remove_by_id(MutableSpan<GPUSelectResult> hit_results, ui
   return hits_final;
 }
 
-void GPU_select_buffer_stride_realign(const rcti *src, const rcti *dst, uint *r_buf)
+void GPU_select_buffer_stride_realign(const rcti &src, const rcti &dst, uint *r_buf)
 {
-  const int x = dst->xmin - src->xmin;
-  const int y = dst->ymin - src->ymin;
+  const int x = dst.xmin - src.xmin;
+  const int y = dst.ymin - src.ymin;
 
-  BLI_assert(src->xmin <= dst->xmin && src->ymin <= dst->ymin && src->xmax >= dst->xmax &&
-             src->ymax >= dst->ymax);
+  BLI_assert(src.xmin <= dst.xmin && src.ymin <= dst.ymin && src.xmax >= dst.xmax &&
+             src.ymax >= dst.ymax);
   BLI_assert(x >= 0 && y >= 0);
 
-  const int src_x = BLI_rcti_size_x(src);
+  const int src_x = BLI_rcti_size_x(&src);
   const int src_y = BLI_rcti_size_y(src);
-  const int dst_x = BLI_rcti_size_x(dst);
+  const int dst_x = BLI_rcti_size_x(&dst);
   const int dst_y = BLI_rcti_size_y(dst);
 
   BLI_assert(dst_x > 0 && dst_y > 0);

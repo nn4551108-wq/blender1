@@ -31,12 +31,12 @@ GLFrameBuffer::GLFrameBuffer(const char *name) : FrameBuffer(name)
 }
 
 GLFrameBuffer::GLFrameBuffer(
-    const char *name, GLContext *ctx, GLenum target, GLuint fbo, int w, int h)
+    const char *name, GLContext &ctx, GLenum target, GLuint fbo, int w, int h)
     : FrameBuffer(name)
 {
-  context_ = ctx;
+  context_ = &ctx;
   context_id_ = context_->context_id;
-  state_manager_ = static_cast<GLStateManager *>(ctx->state_manager);
+  state_manager_ = static_cast<GLStateManager *>(ctx.state_manager);
   immutable_ = true;
   fbo_id_ = fbo;
   gl_attachments_[0] = target;
@@ -173,7 +173,8 @@ void GLFrameBuffer::update_attachments()
       continue;
     }
     GLuint gl_tex = static_cast<GLTexture *>(attach.tex)->tex_id_;
-    if (attach.layer > -1 && GPU_texture_is_cube(attach.tex) && !GPU_texture_is_array(attach.tex))
+    if (attach.layer > -1 && GPU_texture_is_cube(*attach.tex) &&
+        !GPU_texture_is_array(*attach.tex))
     {
       /* Could be avoided if ARB_direct_state_access is required. In this case
        * #glFramebufferTextureLayer would bind the correct face. */
@@ -213,11 +214,11 @@ void GLFrameBuffer::update_attachments()
   }
 
   if (first_attachment != GPU_FB_MAX_ATTACHMENT) {
-    GPUAttachment &attach = attachments_[first_attachment];
+    const GPUAttachment &attach = attachments_[first_attachment];
     int size[3];
-    GPU_texture_get_mipmap_size(attach.tex, attach.mip, size);
+    GPU_texture_get_mipmap_size(*attach.tex, attach.mip, size);
     this->size_set(size[0], size[1]);
-    srgb_ = (GPU_texture_format(attach.tex) == TextureFormat::SRGBA_8_8_8_8);
+    srgb_ = (GPU_texture_format(*attach.tex) == TextureFormat::SRGBA_8_8_8_8);
   }
   else {
     /* Empty frame-buffer. */
@@ -594,42 +595,42 @@ void GLFrameBuffer::read(GPUFrameBufferBits plane,
 void GLFrameBuffer::blit_to(
     GPUFrameBufferBits planes, int src_slot, FrameBuffer *dst_, int dst_slot, int x, int y)
 {
-  GLFrameBuffer *src = this;
-  GLFrameBuffer *dst = static_cast<GLFrameBuffer *>(dst_);
+  GLFrameBuffer &src = *this;
+  GLFrameBuffer &dst = *static_cast<GLFrameBuffer *>(dst_);
 
   /* Frame-buffers must be up to date. This simplify this function. */
-  if (src->dirty_attachments_) {
-    src->bind(true);
+  if (src.dirty_attachments_) {
+    src.bind(true);
   }
-  if (dst->dirty_attachments_) {
-    dst->bind(true);
+  if (dst.dirty_attachments_) {
+    dst.bind(true);
   }
 
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, src->fbo_id_);
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst->fbo_id_);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, src.fbo_id_);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.fbo_id_);
 
   if (planes & GPU_COLOR_BIT) {
-    BLI_assert(src->immutable_ == false || src_slot == 0);
-    BLI_assert(dst->immutable_ == false || dst_slot == 0);
-    BLI_assert(src->gl_attachments_[src_slot] != GL_NONE);
-    BLI_assert(dst->gl_attachments_[dst_slot] != GL_NONE);
-    glReadBuffer(src->gl_attachments_[src_slot]);
-    glDrawBuffer(dst->gl_attachments_[dst_slot]);
+    BLI_assert(src.immutable_ == false || src_slot == 0);
+    BLI_assert(dst.immutable_ == false || dst_slot == 0);
+    BLI_assert(src.gl_attachments_[src_slot] != GL_NONE);
+    BLI_assert(dst.gl_attachments_[dst_slot] != GL_NONE);
+    glReadBuffer(src.gl_attachments_[src_slot]);
+    glDrawBuffer(dst.gl_attachments_[dst_slot]);
   }
 
   context_->state_manager->apply_state();
 
-  int w = src->width_;
-  int h = src->height_;
+  int w = src.width_;
+  int h = src.height_;
   GLbitfield mask = to_gl(planes);
   glBlitFramebuffer(0, 0, w, h, x, y, x + w, y + h, mask, GL_NEAREST);
 
-  if (!dst->immutable_) {
+  if (!dst.immutable_) {
     /* Restore the draw buffers. */
-    glDrawBuffers(ARRAY_SIZE(dst->gl_attachments_), dst->gl_attachments_);
+    glDrawBuffers(ARRAY_SIZE(dst.gl_attachments_), dst.gl_attachments_);
   }
   /* Ensure previous buffer is restored. */
-  context_->active_fb = dst;
+  context_->active_fb = &dst;
 }
 
 /** \} */

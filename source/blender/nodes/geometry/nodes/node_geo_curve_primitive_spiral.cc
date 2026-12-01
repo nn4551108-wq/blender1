@@ -38,7 +38,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Geometry>("Curve"_ustr);
 }
 
-static Curves *create_spiral_curve(const float rotations,
+static Curves &create_spiral_curve(const float rotations,
                                    const int resolution,
                                    const float start_radius,
                                    const float end_radius,
@@ -51,8 +51,8 @@ static Curves *create_spiral_curve(const float rotations,
   const float delta_theta = (M_PI * 2 * rotations) / float(totalpoints) *
                             (direction ? 1.0f : -1.0f);
 
-  Curves *curves_id = bke::curves_new_nomain_single(totalpoints + 1, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(totalpoints + 1, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   MutableSpan<float3> positions = curves.positions_for_write();
 
@@ -77,19 +77,19 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  Curves *curves = create_spiral_curve(rotations,
-                                       std::max(params.extract_input<int>("Resolution"_ustr), 1),
-                                       params.extract_input<float>("Start Radius"_ustr),
-                                       params.extract_input<float>("End Radius"_ustr),
-                                       params.extract_input<float>("Height"_ustr),
-                                       params.extract_input<bool>("Reverse"_ustr));
+  Curves *curves = &create_spiral_curve(rotations,
+                                        std::max(params.extract_input<int>("Resolution"_ustr), 1),
+                                        params.extract_input<float>("Start Radius"_ustr),
+                                        params.extract_input<float>("End Radius"_ustr),
+                                        params.extract_input<float>("Height"_ustr),
+                                        params.extract_input<bool>("Reverse"_ustr));
   params.set_output("Curve"_ustr, GeometrySet::from_curves(curves));
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCurveSpiral"_ustr, GEO_NODE_CURVE_PRIMITIVE_SPIRAL);
+  geo_node_type_base(ntype, "GeometryNodeCurveSpiral"_ustr, GEO_NODE_CURVE_PRIMITIVE_SPIRAL);
   ntype.ui_name = "Spiral";
   ntype.ui_description = "Generate a poly spline in a spiral shape";
   ntype.enum_name_legacy = "CURVE_PRIMITIVE_SPIRAL";

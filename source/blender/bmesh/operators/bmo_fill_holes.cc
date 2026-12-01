@@ -23,7 +23,7 @@ void bmo_holes_fill_exec(BMesh *bm, BMOperator *op)
   BM_mesh_elem_hflag_disable_all(bm, BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   BMO_slot_buffer_hflag_enable(bm, op->slots_in, "edges", BM_EDGE, BM_ELEM_TAG, false);
 
-  BM_mesh_edgenet(bm, true, true); /* TODO: sides. */
+  BM_mesh_edgenet(*bm, true, true); /* TODO: sides. */
 
   /* bad - remove faces after as a workaround */
   if (sides != 0) {
@@ -33,7 +33,7 @@ void bmo_holes_fill_exec(BMesh *bm, BMOperator *op)
     BMO_slot_buffer_from_enabled_hflag(bm, op, op->slots_out, "faces.out", BM_FACE, BM_ELEM_TAG);
     BMO_ITER (f, &siter, op->slots_out, "faces.out", BM_FACE) {
       if (f->len > sides) {
-        BM_face_kill(bm, f);
+        BM_face_kill(*bm, *f);
       }
     }
   }
@@ -51,7 +51,7 @@ void bmo_holes_fill_exec(BMesh *bm, BMOperator *op)
                true,
                true);
 
-  BMO_op_exec(bm, &op_attr);
+  BMO_op_exec(*bm, op_attr);
 
   /* check if some faces couldn't be touched */
   if (BMO_slot_buffer_len(op_attr.slots_out, "faces_fail.out")) {
@@ -64,7 +64,7 @@ void bmo_holes_fill_exec(BMesh *bm, BMOperator *op)
 
     BMO_op_callf(bm, op->flag, "recalc_face_normals faces=%S", &op_attr, "faces_fail.out");
   }
-  BMO_op_finish(bm, &op_attr);
+  BMO_op_finish(bm, op_attr);
 }
 
 }  // namespace blender

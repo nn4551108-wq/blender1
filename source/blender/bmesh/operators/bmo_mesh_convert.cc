@@ -23,27 +23,27 @@ namespace blender {
 
 void bmo_mesh_to_bmesh_exec(BMesh *bm, BMOperator *op)
 {
-  Object *ob = static_cast<Object *>(BMO_slot_ptr_get(op->slots_in, "object"));
-  Mesh *mesh = static_cast<Mesh *>(BMO_slot_ptr_get(op->slots_in, "mesh"));
+  Object &ob = *static_cast<Object *>(BMO_slot_ptr_get(op->slots_in, "object"));
+  const Mesh &mesh = *static_cast<Mesh *>(BMO_slot_ptr_get(op->slots_in, "mesh"));
   bool set_key = BMO_slot_bool_get(op->slots_in, "use_shapekey");
 
   BMeshFromMeshParams params{};
   params.use_shapekey = set_key;
-  params.active_shapekey = ob->shapenr;
-  BM_mesh_bm_from_me(bm, mesh, &params);
+  params.active_shapekey = ob.shapenr;
+  BM_mesh_bm_from_me(bm, &mesh, &params);
 
-  if (mesh->key && ob->shapenr > mesh->key->totkey) {
-    ob->shapenr = mesh->key->totkey - 1;
+  if (mesh.key && ob.shapenr > mesh.key->totkey) {
+    ob.shapenr = mesh.key->totkey - 1;
   }
 }
 
 void bmo_object_load_bmesh_exec(BMesh *bm, BMOperator *op)
 {
-  Object *ob = static_cast<Object *>(BMO_slot_ptr_get(op->slots_in, "object"));
+  Object &ob = *static_cast<Object *>(BMO_slot_ptr_get(op->slots_in, "object"));
   // Scene *scene = BMO_slot_ptr_get(op, "scene");
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob.data);
 
-  BMO_op_callf(bm, op->flag, "bmesh_to_mesh mesh=%p object=%p", mesh, ob);
+  BMO_op_callf(bm, op->flag, "bmesh_to_mesh mesh=%p object=%p", mesh, &ob);
 }
 
 void bmo_bmesh_to_mesh_exec(BMesh *bm, BMOperator *op)

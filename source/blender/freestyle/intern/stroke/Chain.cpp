@@ -40,16 +40,16 @@ void Chain::push_viewedge_back(ViewEdge *iViewEdge, bool orientation)
       --v;
     }
     // Ensure the continuity of underlying FEdges
-    CurvePoint *cp =
-        _Vertices.back();  // assumed to be instantiated as new CurvePoint(iSVertex, 0, 0.0f);
+    CurvePoint &cp =
+        *_Vertices.back();  // assumed to be instantiated as new CurvePoint(iSVertex, 0, 0.0f);
     SVertex *sv_first = (*vfirst);
-    FEdge *fe = _fedgeB->duplicate();
-    fe->setTemporary(true);
-    fe->setVertexB(sv_first);
-    fe->vertexA()->shape()->AddEdge(fe);
-    fe->vertexA()->AddFEdge(fe);
-    fe->vertexB()->AddFEdge(fe);
-    cp->setA(sv_first);
+    FEdge &fe = _fedgeB->duplicate();
+    fe.setTemporary(true);
+    fe.setVertexB(sv_first);
+    fe.vertexA()->shape()->AddEdge(&fe);
+    fe.vertexA()->AddFEdge(&fe);
+    fe.vertexB()->AddFEdge(&fe);
+    cp.setA(sv_first);
   }
   else {
     previous = (*v)->point2d();
@@ -104,18 +104,18 @@ void Chain::push_viewedge_front(ViewEdge *iViewEdge, bool orientation)
       --v;
     }
     // Ensure the continuity of underlying FEdges
-    CurvePoint *cp =
-        _Vertices.front();  // assumed to be instantiated as new CurvePoint(iSVertex, 0, 0.0f);
-    SVertex *sv_last = cp->A();
-    SVertex *sv_curr = (*v);
-    FEdge *fe = (orientation) ? iViewEdge->fedgeA() : iViewEdge->fedgeB();
-    FEdge *fe2 = fe->duplicate();
-    fe2->setTemporary(true);
-    fe2->setVertexA(sv_curr);
-    fe2->setVertexB(sv_last);
-    sv_last->AddFEdge(fe2);
-    sv_curr->AddFEdge(fe2);
-    sv_curr->shape()->AddEdge(fe2);
+    CurvePoint &cp =
+        *_Vertices.front();  // assumed to be instantiated as new CurvePoint(iSVertex, 0, 0.0f);
+    SVertex &sv_last = *cp.A();
+    SVertex &sv_curr = *(*v);
+    FEdge &fe = *((orientation) ? iViewEdge->fedgeA() : iViewEdge->fedgeB());
+    FEdge &fe2 = fe.duplicate();
+    fe2.setTemporary(true);
+    fe2.setVertexA(&sv_curr);
+    fe2.setVertexB(&sv_last);
+    sv_last.AddFEdge(&fe2);
+    sv_curr.AddFEdge(&fe2);
+    sv_curr.shape()->AddEdge(&fe2);
   }
   else {
     previous = (*v)->point2d();

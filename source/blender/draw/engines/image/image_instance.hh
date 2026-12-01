@@ -32,15 +32,15 @@
 namespace blender::image_engine {
 
 static inline std::unique_ptr<AbstractSpaceAccessor> space_accessor_from_space(
-    SpaceLink *space_link)
+    SpaceLink &space_link)
 {
-  if (space_link->spacetype == SPACE_IMAGE) {
+  if (space_link.spacetype == SPACE_IMAGE) {
     return std::make_unique<SpaceImageAccessor>(
-        static_cast<SpaceImage *>(static_cast<void *>(space_link)));
+        static_cast<SpaceImage *>(static_cast<void *>(&space_link)));
   }
-  if (space_link->spacetype == SPACE_NODE) {
+  if (space_link.spacetype == SPACE_NODE) {
     return std::make_unique<SpaceNodeAccessor>(
-        static_cast<SpaceNode *>(static_cast<void *>(space_link)));
+        static_cast<SpaceNode *>(static_cast<void *>(&space_link)));
   }
   BLI_assert_unreachable();
   return nullptr;
@@ -65,10 +65,10 @@ class Instance : public DrawEngine {
 
   void init() final
   {
-    const DRWContext *ctx_state = DRW_context_get();
-    main_ = CTX_data_main(ctx_state->evil_C);
-    region = ctx_state->region;
-    space_ = space_accessor_from_space(ctx_state->space_data);
+    const DRWContext &ctx_state = *DRW_context_get();
+    main_ = CTX_data_main(ctx_state.evil_C);
+    region = ctx_state.region;
+    space_ = space_accessor_from_space(*ctx_state.space_data);
     manager = DRW_manager_get();
   }
 
@@ -92,7 +92,7 @@ class Instance : public DrawEngine {
     }
 
     for (ImageTile &tile : this->state.image->tiles) {
-      ImageTileWrapper image_tile(&tile);
+      ImageTileWrapper image_tile(tile);
       ImageUser tile_user = space_->get_image_user() ? *space_->get_image_user() :
                                                        ImageUser{.scene = nullptr};
       tile_user.tile = image_tile.get_tile_number();
@@ -223,8 +223,8 @@ class Instance : public DrawEngine {
         space_->get_zoom(),
         space_->get_aspect_ratio());
 
-    const Scene *scene = DRW_context_get()->scene;
-    state.sh_params.update(space_.get(), scene, state.image, image_buffer);
+    const Scene &scene = *DRW_context_get()->scene;
+    state.sh_params.update(*space_.get(), scene, state.image, image_buffer);
     space_->release_buffer(state.image, image_buffer, lock);
 
     ImageUser *iuser = space_->get_image_user();
@@ -248,7 +248,7 @@ class Instance : public DrawEngine {
     }
     else {
       GPU_framebuffer_clear_color_depth(
-          DRW_context_get()->viewport_framebuffer_list_get()->default_fb, double4(0.0), 1.0f);
+          *DRW_context_get()->viewport_framebuffer_list_get()->default_fb, double4(0.0), 1.0f);
     }
     this->state.float_buffers.remove_unused_buffers();
     state.image = nullptr;

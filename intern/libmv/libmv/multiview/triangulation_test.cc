@@ -35,11 +35,11 @@ TEST(Triangulation, TriangulateDLT) {
 
   for (int i = 0; i < d.X.cols(); ++i) {
     Vec2 x1, x2;
-    MatrixColumn(d.x1, i, &x1);
-    MatrixColumn(d.x2, i, &x2);
+    MatrixColumn(d.x1, i, x1);
+    MatrixColumn(d.x2, i, x2);
     Vec3 X_estimated, X_gt;
-    MatrixColumn(d.X, i, &X_gt);
-    TriangulateDLT(d.P1, x1, d.P2, x2, &X_estimated);
+    MatrixColumn(d.X, i, X_gt);
+    TriangulateDLT(d.P1, x1, d.P2, x2, X_estimated);
     EXPECT_NEAR(0, DistanceLInfinity(X_estimated, X_gt), 1e-8);
   }
 }

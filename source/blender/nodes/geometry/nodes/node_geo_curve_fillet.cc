@@ -156,9 +156,9 @@ static void node_geo_exec(GeoNodeExecParams params)
                                                     radius_field,
                                                     limit_radius,
                                                     attribute_filter);
-      Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-      bke::curves_copy_parameters(curves_id, *dst_curves_id);
-      geometry_set.replace_curves(dst_curves_id);
+      Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+      bke::curves_copy_parameters(curves_id, dst_curves_id);
+      geometry_set.replace_curves(&dst_curves_id);
     }
     if (geometry_set.has_grease_pencil()) {
       GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
@@ -174,7 +174,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeFilletCurve"_ustr, GEO_NODE_FILLET_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeFilletCurve"_ustr, GEO_NODE_FILLET_CURVE);
   ntype.ui_name = "Fillet Curve";
   ntype.ui_description = "Round corners by generating circular arcs on each control point";
   ntype.enum_name_legacy = "FILLET_CURVE";

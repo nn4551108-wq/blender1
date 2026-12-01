@@ -28,7 +28,7 @@
 
 namespace blender::ed::pointcloud {
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -66,7 +66,8 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     transforms[i] = world_to_active * objects[i]->object_to_world();
     const PointCloud *orig_points = id_cast<const PointCloud *>(objects[i]->data);
     references[i] = reference_by_orig_points.lookup_or_add_cb(orig_points, [&]() {
-      auto geometry = bke::GeometrySet::from_pointcloud(BKE_pointcloud_copy_for_eval(orig_points));
+      auto geometry = bke::GeometrySet::from_pointcloud(
+          BKE_pointcloud_copy_for_eval(*orig_points));
       return instances.add_new_reference(std::move(geometry));
     });
   }
@@ -82,9 +83,9 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  PointCloud *realized_points =
-      realized_geometry.get_component_for_write<bke::PointCloudComponent>().release();
-  BKE_pointcloud_nomain_to_pointcloud(realized_points, &active_pointcloud);
+  PointCloud &realized_points =
+      *realized_geometry.get_component_for_write<bke::PointCloudComponent>().release();
+  BKE_pointcloud_nomain_to_pointcloud(realized_points, active_pointcloud);
 
   for (Object *object : objects.as_span().drop_front(1)) {
     object::base_free_and_unlink(bmain, scene, object);
@@ -93,8 +94,8 @@ wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op)
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&active_object->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }

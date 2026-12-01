@@ -38,10 +38,10 @@ struct RaycastSampleAttributeItemsAccessor : public socket_items::SocketItemsAcc
   static socket_items::SocketItemsRef<NodeRaycastSampleAttributeItem> get_items_from_node(
       bNode &node)
   {
-    auto *storage = static_cast<NodeShaderRaycast *>(node.storage);
-    return {&storage->sample_attribute_items,
-            &storage->sample_attribute_items_num,
-            &storage->active_index};
+    auto &storage = *static_cast<NodeShaderRaycast *>(node.storage);
+    return {&storage.sample_attribute_items,
+            &storage.sample_attribute_items_num,
+            &storage.active_index};
   }
 
   static void copy_item(const NodeRaycastSampleAttributeItem &src,
@@ -79,9 +79,9 @@ struct RaycastSampleAttributeItemsAccessor : public socket_items::SocketItemsAcc
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeShaderRaycast *>(node.storage);
+    auto &storage = *static_cast<NodeShaderRaycast *>(node.storage);
     item.data_type = *bke::socket_type_to_custom_data_type(socket_type);
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<RaycastSampleAttributeItemsAccessor>(
         node, item, name);
   }

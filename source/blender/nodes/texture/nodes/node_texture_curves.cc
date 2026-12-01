@@ -29,8 +29,8 @@ static void time_colorfn(
     fac = (p->cfra - node->custom1) / float(node->custom2 - node->custom1);
   }
 
-  CurveMapping *mapping = static_cast<CurveMapping *>(node->storage);
-  BKE_curvemapping_init(mapping);
+  CurveMapping &mapping = *static_cast<CurveMapping *>(node->storage);
+  BKE_curvemapping_init(&mapping);
   fac = BKE_curvemapping_evaluateF(mapping, 0, fac);
   out[0] = std::clamp(fac, 0.0f, 1.0f);
 }
@@ -49,7 +49,7 @@ static void time_init(bNodeTree * /*ntree*/, bNode *node)
 {
   node->custom1 = 1;
   node->custom2 = 250;
-  node->storage = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void register_node_type_tex_curve_time()
@@ -84,9 +84,9 @@ static bke::bNodeSocketTemplate rgb_outputs[] = {
 static void rgb_colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, short thread)
 {
   float cin[4];
-  tex_input_rgba(cin, in[0], p, thread);
+  tex_input_rgba(cin, *in[0], p, thread);
 
-  BKE_curvemapping_evaluateRGBF(static_cast<CurveMapping *>(node->storage), out, cin);
+  BKE_curvemapping_evaluateRGBF(*static_cast<CurveMapping *>(node->storage), out, cin);
   out[3] = cin[3];
 }
 
@@ -102,7 +102,7 @@ static void rgb_exec(void *data,
 
 static void rgb_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void register_node_type_tex_curve_rgb()

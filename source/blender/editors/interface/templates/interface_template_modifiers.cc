@@ -26,24 +26,24 @@ namespace blender::ui {
 
 static void modifier_panel_id(void *md_link, char *r_name)
 {
-  ModifierData *md = static_cast<ModifierData *>(md_link);
-  BKE_modifier_type_panel_id(md->type, r_name);
+  const ModifierData &md = *static_cast<ModifierData *>(md_link);
+  BKE_modifier_type_panel_id(md.type, r_name);
 }
 
-void template_modifiers(Layout * /*layout*/, bContext *C)
+void template_modifiers(const Layout * /*layout*/, const bContext *C)
 {
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
 
-  Object *ob = ed::object::context_active_object(C);
-  ListBaseT<ModifierData> *modifiers = &ob->modifiers;
+  Object &ob = *ed::object::context_active_object(C);
+  ListBaseT<ModifierData> &modifiers = ob.modifiers;
 
-  const bool panels_match = panel_list_matches_data(region, modifiers, modifier_panel_id);
+  const bool panels_match = panel_list_matches_data(region, &modifiers, modifier_panel_id);
 
   if (!panels_match) {
     panels_free_instanced(C, region);
-    for (ModifierData &md : *modifiers) {
-      const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
-      if (mti->panel_register == nullptr) {
+    for (ModifierData &md : modifiers) {
+      const ModifierTypeInfo &mti = *BKE_modifier_get_info(md.type);
+      if (mti.panel_register == nullptr) {
         continue;
       }
 
@@ -51,18 +51,18 @@ void template_modifiers(Layout * /*layout*/, bContext *C)
       modifier_panel_id(&md, panel_idname);
 
       /* Create custom data RNA pointer. */
-      PointerRNA *md_ptr = MEM_new<PointerRNA>(__func__);
-      *md_ptr = RNA_pointer_create_id_subdata(ob->id, RNA_Modifier, &md);
+      PointerRNA &md_ptr = *MEM_new<PointerRNA>(__func__);
+      md_ptr = RNA_pointer_create_id_subdata(ob.id, RNA_Modifier, &md);
 
-      panel_add_instanced(C, region, &region->panels, panel_idname, md_ptr);
+      panel_add_instanced(C, region, region.panels, panel_idname, md_ptr);
     }
   }
   else {
     /* Assuming there's only one group of instanced panels, update the custom data pointers. */
-    Panel *panel = region->panels.first();
-    for (ModifierData &md : *modifiers) {
-      const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
-      if (mti->panel_register == nullptr) {
+    Panel *panel = region.panels.first();
+    for (ModifierData &md : modifiers) {
+      const ModifierTypeInfo &mti = *BKE_modifier_get_info(md.type);
+      if (mti.panel_register == nullptr) {
         continue;
       }
 
@@ -73,9 +73,9 @@ void template_modifiers(Layout * /*layout*/, bContext *C)
                    nullptr); /* There shouldn't be fewer panels than modifiers with UIs. */
       }
 
-      PointerRNA *md_ptr = MEM_new<PointerRNA>(__func__);
-      *md_ptr = RNA_pointer_create_id_subdata(ob->id, RNA_Modifier, &md);
-      panel_custom_data_set(panel, md_ptr);
+      PointerRNA &md_ptr = *MEM_new<PointerRNA>(__func__);
+      md_ptr = RNA_pointer_create_id_subdata(ob.id, RNA_Modifier, &md);
+      panel_custom_data_set(*panel, md_ptr);
 
       panel = panel->next;
     }

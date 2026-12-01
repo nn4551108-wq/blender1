@@ -77,7 +77,8 @@ ImageData::~ImageData()
   UNUSED_VARS_NDEBUG(non_null_buffers);
   image_buffers.clear();
 }
-std::unique_ptr<ImageData> ImageData::init_active_image(Object &ob, ImagePaintSettings &settings)
+std::unique_ptr<ImageData> ImageData::init_active_image(Object &ob,
+                                                        const ImagePaintSettings &settings)
 {
   std::optional<CanvasImageData> canvas_image_data = BKE_paint_canvas_image_get(settings, ob);
   if (!canvas_image_data) {
@@ -110,8 +111,8 @@ std::unique_ptr<ImageData> ImageData::init_mask_image(ImagePaintSettings &settin
 
 static void fetch_image_buffers(ImageData &image_data,
                                 ImageData *mask_data,
-                                bke::pbvh::Node & /*node*/,
-                                PixelNode &pixel_node)
+                                const bke::pbvh::Node & /*node*/,
+                                const PixelNode &pixel_node)
 {
   PRF_scope(ProfileCategory::Editor);
   for (const UDIMTilePixels &tile : pixel_node.tiles) {
@@ -172,37 +173,38 @@ static void fetch_image_buffers(ImageData &image_data,
         image_data.data_buffers.add_overwrite(
             tile.tile_number,
             MutableSpan(reinterpret_cast<float4 *>(buffer->float_data_for_write()),
-                        IMB_get_pixel_count(buffer)));
+                        IMB_get_pixel_count(*buffer)));
       }
       else {
         image_data.data_buffers.add_overwrite(
             tile.tile_number,
             MutableSpan(reinterpret_cast<uchar4 *>(buffer->byte_data_for_write()),
-                        IMB_get_pixel_count(buffer)));
+                        IMB_get_pixel_count(*buffer)));
       }
     }
 
     if (mask_data) {
-      ImBuf *mask_buffer = mask_data->image_buffers.lookup_or_add_cb(tile.tile_number, [&]() {
-        ImageUser tile_user = mask_data->image_user_get();
-        tile_user.tile = tile.tile_number;
+      const ImBuf *mask_buffer = mask_data->image_buffers.lookup_or_add_cb(
+          tile.tile_number, [&]() {
+            ImageUser tile_user = mask_data->image_user_get();
+            tile_user.tile = tile.tile_number;
 
-        ImBuf *ibuf = BKE_image_acquire_ibuf(mask_data->image, &tile_user, nullptr);
-        return ibuf;
-      });
+            ImBuf *ibuf = BKE_image_acquire_ibuf(mask_data->image, &tile_user, nullptr);
+            return ibuf;
+          });
       if (mask_buffer) {
         if (mask_buffer->float_data()) {
           BLI_assert(ELEM(mask_buffer->channels, 0, 4));
           mask_data->mask_buffers.add_overwrite(
               tile.tile_number,
               Span(reinterpret_cast<const float4 *>(mask_buffer->float_data()),
-                   IMB_get_pixel_count(mask_buffer)));
+                   IMB_get_pixel_count(*mask_buffer)));
         }
         else {
           mask_data->mask_buffers.add_overwrite(
               tile.tile_number,
               Span(reinterpret_cast<const uchar4 *>(mask_buffer->byte_data()),
-                   IMB_get_pixel_count(mask_buffer)));
+                   IMB_get_pixel_count(*mask_buffer)));
         }
       }
     }
@@ -713,9 +715,9 @@ static void push_undo_tiles(ImageData &image_data,
     }
     ImageUser tile_user = image_data.image_user_get();
     tile_user.tile = tile_number;
-    PaintTileMap *undo_tiles = ED_image_paint_tile_map_get();
+    PaintTileMap &undo_tiles = *ED_image_paint_tile_map_get();
     ED_image_paint_tile_push(
-        undo_tiles, image_data.image, &image_buffer, &tile_user, tile_x, tile_y, nullptr, nullptr);
+        undo_tiles, image_data.image, image_buffer, tile_user, tile_x, tile_y, nullptr, nullptr);
     pushed.store(1, std::memory_order_release);
   }
 }
@@ -1022,8 +1024,8 @@ static void foreach_run(const PaintStepContext &ctx,
   const StrokeCache &cache = ctx.cache;
   const ImageData *mask_data = ctx.mask_data;
   const bool is_mask_inverted = ctx.is_mask_inverted;
-  const MTex *mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Texture3D);
-  const bool use_mask_texture = mask_tex->tex != nullptr;
+  const MTex &mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Texture3D);
+  const bool use_mask_texture = mask_tex.tex != nullptr;
 
   const eBrushFalloffShape falloff_shape = eBrushFalloffShape(brush.falloff_shape);
   const BrushBounds brush_bounds(
@@ -1264,7 +1266,7 @@ static void foreach_run(const PaintStepContext &ctx,
     const int seam_tiles_x = (image_buffer->x + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
     const int seam_tiles_y = (image_buffer->y + SEAM_TILE_SIZE - 1) >> SEAM_TILE_BITS;
     Bounds<int2> dirty_bounds = negative_bounds();
-    for (PaintLocalData &tls : all_factor_tls) {
+    for (const PaintLocalData &tls : all_factor_tls) {
       for (const PaintLocalData::ModifiedSpan span : tls.modified_spans) {
         mark_seam_tiles_modified(seam_tile_modified,
                                  seam_tiles_x,
@@ -1282,7 +1284,7 @@ static void foreach_run(const PaintStepContext &ctx,
     }
 
     if (tile_data.flags.dirty) {
-      IMB_mark_dirty(image_buffer);
+      IMB_mark_dirty(*image_buffer);
     }
     pixels_updated |= tile_data.flags.dirty;
   }
@@ -1310,7 +1312,7 @@ static void calc_brush_texture_colors(const SculptSession &ss,
     float texture_value;
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
-    apply_brush_texture(ss, brush, mtex, positions[i], thread_id, &texture_value, texture_rgba);
+    apply_brush_texture(ss, brush, mtex, positions[i], thread_id, texture_value, texture_rgba);
     /* NOTE: Use the same logic as in vertex paint. The RGB channels are the brush
      * color multiplied by the texture color and pre-multiplied with the texture alpha channel. */
     r_colors[i] = float4(brush_color.xyz() * texture_rgba.xyz() * texture_rgba.w, texture_rgba.w);
@@ -1322,7 +1324,7 @@ static void do_paint_pixels_from_source_texture(const PaintStepContext &ctx,
                                                 const float4 &brush_color,
                                                 const MTex &color_mtex,
                                                 ImageData &image_data,
-                                                bke::pbvh::MeshNode &node,
+                                                const bke::pbvh::MeshNode &node,
                                                 PixelNode &pixel_node)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -1428,7 +1430,7 @@ static void calc_pixel_factors(const PaintStepContext &ctx,
       image_data,
       node,
       pixel_node,
-      [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData & /*tls*/) {
+      [&](const PaintTileData &tile, const PixelRun &run, const PaintLocalData & /*tls*/) {
         PRF_scope_with_name("calc_pixel_factors_run", ProfileCategory::Editor);
         const int img_x_start = run.x;
         const int img_x_end = run.x + run.size - 1;
@@ -1554,7 +1556,7 @@ static std::unique_ptr<SearchData> build_node_search_data(const ImageData &image
 }
 
 static IndexMask calculate_search_nodes(const ImageData &image_data,
-                                        bke::pbvh::Tree &pbvh,
+                                        const bke::pbvh::Tree &pbvh,
                                         MutableSpan<PixelNode> pixel_nodes,
                                         IndexMaskMemory &memory,
                                         const BrushBounds &brush_bounds)
@@ -1592,7 +1594,7 @@ static void find_nearest_colors(ImageData &image_data,
 {
   PRF_scope(ProfileCategory::Editor);
 
-  ImBuf *image_buffer = image_data.image_buffers.lookup_default(tile_number, nullptr);
+  const ImBuf *image_buffer = image_data.image_buffers.lookup_default(tile_number, nullptr);
   if (image_buffer == nullptr) {
     return;
   }
@@ -1726,11 +1728,11 @@ template<typename Fn> static void foreach_non_zero_span(const Span<float> factor
 }
 
 static void do_apply_tile(const PaintBlendSettings &blend_settings,
-                          ImageData &image_data,
+                          const ImageData &image_data,
                           const image::TileNumber tile_number)
 {
   PRF_scope(ProfileCategory::Editor);
-  ImBuf *image_buffer = image_data.image_buffers.lookup_default(tile_number, nullptr);
+  const ImBuf *image_buffer = image_data.image_buffers.lookup_default(tile_number, nullptr);
   if (image_buffer == nullptr) {
     return;
   }
@@ -1940,7 +1942,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
 {
   const float4 brush_color = brush_paint_color_get(
       paint_settings.paint, brush, *ob.runtime->sculpt_session->cache);
-  const MTex *color_mtex = BKE_brush_color_texture_get(&brush, PaintMode::Texture3D);
+  const MTex *color_mtex = &BKE_brush_color_texture_get(&brush, PaintMode::Texture3D);
   if (color_mtex && color_mtex->tex) {
     paint_source_texture_color(depsgraph,
                                paint_settings,

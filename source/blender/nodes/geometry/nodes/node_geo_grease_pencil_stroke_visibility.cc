@@ -23,7 +23,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilStrokeVisibility"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilStrokeVisibility"_ustr);
   ntype.ui_name = "Grease Pencil Stroke Visibility";
   ntype.ui_description = "Retrieve the visibility of Grease Pencil strokes";
   ntype.nclass = NODE_CLASS_INPUT;

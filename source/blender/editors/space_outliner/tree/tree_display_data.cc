@@ -35,8 +35,8 @@ ListBaseT<TreeElement> TreeDisplayDataAPI::build_tree(const TreeSourceData &sour
   const int show_opened = !space_outliner_.treestore ||
                           !BLI_mempool_len(space_outliner_.treestore);
   if (show_opened) {
-    TreeStoreElem *tselem = TREESTORE(te);
-    tselem->flag &= ~TSE_CLOSED;
+    TreeStoreElem &tselem = *TREESTORE(te);
+    tselem.flag &= ~TSE_CLOSED;
   }
   return tree;
 }

@@ -102,11 +102,11 @@ struct ViewOpsType {
   const char *idname;
   bool (*poll_fn)(bContext *C);
   wmOperatorStatus (*init_fn)(bContext *C,
-                              ViewOpsData *vod,
+                              ViewOpsData &vod,
                               const wmEvent *event,
                               PointerRNA *ptr);
   wmOperatorStatus (*apply_fn)(bContext *C,
-                               ViewOpsData *vod,
+                               ViewOpsData &vod,
                                const eV3D_OpEvent event_code,
                                const int xy[2]);
 };
@@ -203,15 +203,15 @@ struct ViewOpsData {
    */
   bool use_dyn_ofs_ortho_correction;
 
-  void init_context(bContext *C);
+  void init_context(const bContext &C);
   void state_backup();
   void state_restore();
-  void init_navigation(bContext *C,
+  void init_navigation(const bContext *C,
                        const wmEvent *event,
-                       const ViewOpsType *nav_type,
+                       const ViewOpsType &nav_type,
                        const float dyn_ofs_override[3] = nullptr,
                        const bool use_cursor_init = false);
-  void end_navigation(bContext *C);
+  void end_navigation(const bContext *C);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("ViewOpsData")
 };
@@ -223,22 +223,22 @@ bool view3d_rotation_poll(bContext *C);
 bool view3d_zoom_or_dolly_poll(bContext *C);
 bool view3d_zoom_or_dolly_or_rotation_poll(bContext *C);
 
-wmOperatorStatus view3d_navigate_invoke_impl(bContext *C,
-                                             wmOperator *op,
+wmOperatorStatus view3d_navigate_invoke_impl(bContext &C,
+                                             wmOperator &op,
                                              const wmEvent *event,
-                                             const ViewOpsType *nav_type);
+                                             const ViewOpsType &nav_type);
 wmOperatorStatus view3d_navigate_modal_fn(bContext *C, wmOperator *op, const wmEvent *event);
 void view3d_navigate_cancel_fn(bContext *C, wmOperator *op);
 
-void calctrackballvec(const rcti *rect, const int event_xy[2], float r_dir[3]);
-void viewmove_apply(ViewOpsData *vod, int x, int y);
+void calctrackballvec(const rcti &rect, const int event_xy[2], float r_dir[3]);
+void viewmove_apply(ViewOpsData &vod, int x, int y);
 void view3d_orbit_apply_dyn_ofs(float r_ofs[3],
                                 const float ofs_old[3],
                                 const float viewquat_old[4],
                                 const float viewquat_new[4],
                                 const float dyn_ofs[3]);
-void viewrotate_apply_dyn_ofs(ViewOpsData *vod, const float viewquat_new[4]);
-bool view3d_orbit_calc_center(bContext *C, float r_dyn_ofs[3]);
+void viewrotate_apply_dyn_ofs(ViewOpsData &vod, const float viewquat_new[4]);
+bool view3d_orbit_calc_center(const bContext &C, float r_dyn_ofs[3]);
 
 /**
  * Roll `quat` about the view Z axis, aligning the views X axis to the horizon.
@@ -278,26 +278,26 @@ float view3d_horizon_correct_quat_ease_out(float quat[4],
                                            bool horizon_plane_no_flip,
                                            float factor);
 
-void view3d_operator_properties_common(wmOperatorType *ot, const eV3D_OpPropFlag flag);
+void view3d_operator_properties_common(wmOperatorType &ot, const eV3D_OpPropFlag flag);
 
 /**
  * Allocate and fill in context pointers for #ViewOpsData
  */
-void viewops_data_free(bContext *C, ViewOpsData *vod);
+void viewops_data_free(const bContext *C, ViewOpsData *vod);
 
 /**
  * Allocate, fill in context pointers and calculate the values for #ViewOpsData
  */
-ViewOpsData *viewops_data_create(bContext *C,
+ViewOpsData &viewops_data_create(const bContext &C,
                                  const wmEvent *event,
-                                 const ViewOpsType *nav_type,
+                                 const ViewOpsType &nav_type,
                                  const bool use_cursor_init);
 /**
  * \param align_to_quat: When not nullptr, set the axis relative to this rotation.
  */
 void axis_set_view(bContext *C,
                    View3D *v3d,
-                   ARegion *region,
+                   ARegion &region,
                    const float quat_[4],
                    eRegionView3D_View view,
                    eRegionView3D_ViewAxisRoll view_axis_roll,
@@ -307,20 +307,20 @@ void axis_set_view(bContext *C,
 
 /* view3d_navigate_dolly.cc */
 
-void viewdolly_modal_keymap(wmKeyConfig *keyconf);
+void viewdolly_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_dolly(wmOperatorType *ot);
 
 extern ViewOpsType ViewOpsType_dolly;
 
 /* view3d_navigate_fly.cc */
 
-void fly_modal_keymap(wmKeyConfig *keyconf);
-void view3d_keymap(wmKeyConfig *keyconf);
+void fly_modal_keymap(wmKeyConfig &keyconf);
+void view3d_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_fly(wmOperatorType *ot);
 
 /* view3d_navigate_move.cc */
 
-void viewmove_modal_keymap(wmKeyConfig *keyconf);
+void viewmove_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_move(wmOperatorType *ot);
 
 extern const ViewOpsType ViewOpsType_move;
@@ -333,12 +333,12 @@ struct wmNDOFMotionData;
  * Called from both fly mode and walk mode,
  */
 void view3d_ndof_fly(const wmNDOFMotionData &ndof,
-                     View3D *v3d,
-                     RegionView3D *rv3d,
+                     const View3D *v3d,
+                     RegionView3D &rv3d,
                      bool use_precision,
                      short protectflag,
-                     bool *r_has_translate,
-                     bool *r_has_rotate);
+                     bool &r_has_translate,
+                     bool &r_has_rotate);
 void VIEW3D_OT_ndof_orbit(wmOperatorType *ot);
 void VIEW3D_OT_ndof_orbit_zoom(wmOperatorType *ot);
 void VIEW3D_OT_ndof_pan(wmOperatorType *ot);
@@ -358,7 +358,7 @@ extern const ViewOpsType ViewOpsType_roll;
 
 /* view3d_navigate_rotate.cc */
 
-void viewrotate_modal_keymap(wmKeyConfig *keyconf);
+void viewrotate_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_rotate(wmOperatorType *ot);
 
 extern const ViewOpsType ViewOpsType_rotate;
@@ -393,13 +393,13 @@ void ED_view3d_smooth_view_ex(const Depsgraph *depsgraph,
                               wmWindowManager *wm,
                               wmWindow *win,
                               ScrArea *area,
-                              View3D *v3d,
-                              ARegion *region,
+                              View3D &v3d,
+                              ARegion &region,
                               int smooth_viewtx,
-                              const V3D_SmoothParams *sview);
+                              const V3D_SmoothParams &sview);
 
 void ED_view3d_smooth_view(
-    bContext *C, View3D *v3d, ARegion *region, int smooth_viewtx, const V3D_SmoothParams *sview);
+    bContext &C, View3D &v3d, ARegion &region, int smooth_viewtx, const V3D_SmoothParams &sview);
 
 /**
  * Call before multiple smooth-view operations begin to properly handle undo.
@@ -408,12 +408,12 @@ void ED_view3d_smooth_view(
  * or when calling #ED_view3d_smooth_view_ex.
  * Otherwise pass in #V3D_SmoothParams.undo_str so an undo step is pushed as needed.
  */
-void ED_view3d_smooth_view_undo_begin(bContext *C, const ScrArea *area);
+void ED_view3d_smooth_view_undo_begin(const bContext *C, const ScrArea &area);
 /**
  * Run after multiple smooth-view operations have run to push undo as needed.
  */
 void ED_view3d_smooth_view_undo_end(bContext *C,
-                                    const ScrArea *area,
+                                    const ScrArea &area,
                                     const char *undo_str,
                                     bool undo_grouped);
 
@@ -421,7 +421,7 @@ void ED_view3d_smooth_view_undo_end(bContext *C,
  * Apply the smooth-view immediately, use when we need to start a new view operation.
  * (so we don't end up half-applying a view operation when pressing keys quickly).
  */
-void ED_view3d_smooth_view_force_finish(bContext *C, View3D *v3d, ARegion *region);
+void ED_view3d_smooth_view_force_finish(bContext *C, View3D *v3d, ARegion &region);
 
 /**
  * A version of #ED_view3d_smooth_view_force_finish
@@ -434,7 +434,7 @@ void ED_view3d_smooth_view_force_finish_no_camera_lock(const Depsgraph *depsgrap
                                                        wmWindow *win,
                                                        const Scene *scene,
                                                        View3D *v3d,
-                                                       ARegion *region);
+                                                       ARegion &region);
 
 void VIEW3D_OT_smoothview(wmOperatorType *ot);
 
@@ -447,7 +447,7 @@ void VIEW3D_OT_smoothview(wmOperatorType *ot);
  * \param clip_bounds: Clip the bounds by the viewport clipping.
  */
 std::optional<Bounds<float3>> view3d_calc_minmax_visible(
-    Depsgraph *depsgraph, ScrArea *area, ARegion *region, bool use_all_regions, bool clip_bounds);
+    Depsgraph *depsgraph, ScrArea &area, ARegion &region, bool use_all_regions, bool clip_bounds);
 /**
  * Return the bounds of selected contents of the 3D viewport.
  * \param depsgraph: The evaluated depsgraph.
@@ -456,11 +456,11 @@ std::optional<Bounds<float3>> view3d_calc_minmax_visible(
  * (don't zoom to view the point).
  */
 std::optional<Bounds<float3>> view3d_calc_minmax_selected(Depsgraph *depsgraph,
-                                                          ScrArea *area,
-                                                          ARegion *region,
+                                                          ScrArea &area,
+                                                          ARegion &region,
                                                           bool use_all_regions,
                                                           bool clip_bounds,
-                                                          bool *r_do_zoom);
+                                                          bool &r_do_zoom);
 
 /**
  * Iterate over objects and check if `point` might is inside any of them.
@@ -504,12 +504,12 @@ extern const ViewOpsType ViewOpsType_pan;
 
 /* view3d_navigate_walk.cc */
 
-void walk_modal_keymap(wmKeyConfig *keyconf);
+void walk_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_walk(wmOperatorType *ot);
 
 /* view3d_navigate_zoom.cc */
 
-void viewzoom_modal_keymap(wmKeyConfig *keyconf);
+void viewzoom_modal_keymap(wmKeyConfig &keyconf);
 void VIEW3D_OT_zoom(wmOperatorType *ot);
 
 extern const ViewOpsType ViewOpsType_zoom;

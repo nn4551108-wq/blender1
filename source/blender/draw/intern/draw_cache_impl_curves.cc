@@ -120,24 +120,24 @@ static void init_batch_cache(Curves &curves)
   cache->is_dirty = false;
 }
 
-static void clear_edit_data(CurvesBatchCache *cache)
+static void clear_edit_data(CurvesBatchCache &cache)
 {
   /* TODO: more granular update tagging. */
-  GPU_VERTBUF_DISCARD_SAFE(cache->edit_points_pos);
-  GPU_VERTBUF_DISCARD_SAFE(cache->edit_points_rad);
-  GPU_VERTBUF_DISCARD_SAFE(cache->edit_points_data);
-  GPU_VERTBUF_DISCARD_SAFE(cache->edit_points_selection);
-  GPU_INDEXBUF_DISCARD_SAFE(cache->edit_handles_ibo);
+  GPU_VERTBUF_DISCARD_SAFE(cache.edit_points_pos);
+  GPU_VERTBUF_DISCARD_SAFE(cache.edit_points_rad);
+  GPU_VERTBUF_DISCARD_SAFE(cache.edit_points_data);
+  GPU_VERTBUF_DISCARD_SAFE(cache.edit_points_selection);
+  GPU_INDEXBUF_DISCARD_SAFE(cache.edit_handles_ibo);
 
-  MEM_SAFE_DELETE(cache->edit_points);
-  MEM_SAFE_DELETE(cache->edit_handles);
+  MEM_SAFE_DELETE(cache.edit_points);
+  MEM_SAFE_DELETE(cache.edit_handles);
 
-  GPU_INDEXBUF_DISCARD_SAFE(cache->sculpt_cage_ibo);
-  MEM_SAFE_DELETE(cache->sculpt_cage);
+  GPU_INDEXBUF_DISCARD_SAFE(cache.sculpt_cage_ibo);
+  MEM_SAFE_DELETE(cache.sculpt_cage);
 
-  GPU_VERTBUF_DISCARD_SAFE(cache->edit_curves_lines_pos);
-  GPU_INDEXBUF_DISCARD_SAFE(cache->edit_curves_lines_ibo);
-  MEM_SAFE_DELETE(cache->edit_curves_lines);
+  GPU_VERTBUF_DISCARD_SAFE(cache.edit_curves_lines_pos);
+  GPU_INDEXBUF_DISCARD_SAFE(cache.edit_curves_lines_ibo);
+  MEM_SAFE_DELETE(cache.edit_curves_lines);
 }
 
 void CurvesEvalCache::discard_attributes()
@@ -191,12 +191,12 @@ static void clear_batch_cache(Curves &curves)
   }
 
   cache->eval_cache.clear();
-  clear_edit_data(cache);
+  clear_edit_data(*cache);
 }
 
 static CurvesBatchCache &get_batch_cache(Curves &curves)
 {
-  DRW_curves_batch_cache_validate(&curves);
+  DRW_curves_batch_cache_validate(curves);
   return *curves.batch_cache;
 }
 
@@ -419,8 +419,8 @@ static void create_lines_ibo_no_cyclic(const OffsetIndices<int> points_by_curve,
   const int curves_num = points_by_curve.size();
   const int indices_num = points_num + curves_num;
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINE_STRIP, indices_num, points_num);
-  MutableSpan<uint> ibo_data = GPU_indexbuf_get_data(&builder);
+  GPU_indexbuf_init(builder, GPU_PRIM_LINE_STRIP, indices_num, points_num);
+  MutableSpan<uint> ibo_data = GPU_indexbuf_get_data(builder);
   threading::parallel_for(IndexRange(curves_num), 1024, [&](const IndexRange range) {
     for (const int curve : range) {
       const IndexRange points = points_by_curve[curve];
@@ -431,7 +431,7 @@ static void create_lines_ibo_no_cyclic(const OffsetIndices<int> points_by_curve,
       ibo_data[ibo_range.last()] = gpu::RESTART_INDEX;
     }
   });
-  GPU_indexbuf_build_in_place_ex(&builder, 0, points_num, true, &ibo);
+  GPU_indexbuf_build_in_place_ex(builder, 0, points_num, true, ibo);
 }
 
 static void create_lines_ibo_with_cyclic(const OffsetIndices<int> points_by_curve,
@@ -442,8 +442,8 @@ static void create_lines_ibo_with_cyclic(const OffsetIndices<int> points_by_curv
   const int curves_num = points_by_curve.size();
   const int indices_num = points_num + curves_num * 2;
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINE_STRIP, indices_num, points_num);
-  MutableSpan<uint> ibo_data = GPU_indexbuf_get_data(&builder);
+  GPU_indexbuf_init(builder, GPU_PRIM_LINE_STRIP, indices_num, points_num);
+  MutableSpan<uint> ibo_data = GPU_indexbuf_get_data(builder);
   threading::parallel_for(IndexRange(curves_num), 1024, [&](const IndexRange range) {
     for (const int curve : range) {
       const IndexRange points = points_by_curve[curve];
@@ -455,7 +455,7 @@ static void create_lines_ibo_with_cyclic(const OffsetIndices<int> points_by_curv
       ibo_data[ibo_range.last()] = gpu::RESTART_INDEX;
     }
   });
-  GPU_indexbuf_build_in_place_ex(&builder, 0, points_num, true, &ibo);
+  GPU_indexbuf_build_in_place_ex(builder, 0, points_num, true, ibo);
 }
 
 static void create_lines_ibo_with_cyclic(const OffsetIndices<int> points_by_curve,
@@ -513,11 +513,11 @@ static void calc_edit_handles_ibo(const OffsetIndices<int> points_by_curve,
 
   /* TODO: Use linestrip if there is no bezier curves. */
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder,
+  GPU_indexbuf_init(builder,
                     GPU_PRIM_LINES,
                     points_num + extra_bezier_segments,
                     handles_and_points_num(points_num, bezier_offsets));
-  MutableSpan<uint2> lines = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  MutableSpan<uint2> lines = GPU_indexbuf_get_data(builder).cast<uint2>();
   BLI_assert(lines.size() == points_num + extra_bezier_segments);
   MutableSpan<uint2> curve_or_handle_segments = lines.take_front(points_num);
 
@@ -561,14 +561,14 @@ static void calc_edit_handles_ibo(const OffsetIndices<int> points_by_curve,
   BLI_assert(!lines.contains(uint2(std::numeric_limits<uint32_t>::max())));
 
   GPU_indexbuf_build_in_place_ex(
-      &builder, 0, handles_and_points_num(points_num, bezier_offsets), false, &ibo);
+      builder, 0, handles_and_points_num(points_num, bezier_offsets), false, ibo);
 }
 
 static gpu::VertBufPtr alloc_evaluated_point_attribute_vbo(const GPUVertFormat &format,
                                                            const StringRef /*name*/,
                                                            int64_t size)
 {
-  gpu::VertBufPtr buf = gpu::VertBufPtr(GPU_vertbuf_create_with_format_ex(
+  gpu::VertBufPtr buf = gpu::VertBufPtr(&GPU_vertbuf_create_with_format_ex(
       format, GPU_USAGE_DEVICE_ONLY | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY));
   /* Create a destination buffer for the evaluation. Sized appropriately */
   GPU_vertbuf_data_alloc(*buf, size);
@@ -580,7 +580,7 @@ static gpu::VertBufPtr ensure_control_point_attribute(const bke::CurvesGeometry 
                                                       const GPUVertFormat &format,
                                                       bool &r_is_point_domain)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format_ex(
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format_ex(
       format, GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY));
 
   const bke::AttributeAccessor attributes = curves.wrap().attributes();
@@ -627,13 +627,13 @@ static void request_attribute(Curves &curves, const StringRef name)
 
   VectorSet<std::string> attributes{};
 
-  bke::CurvesGeometry &curves_geometry = curves.geometry.wrap();
+  const bke::CurvesGeometry &curves_geometry = curves.geometry.wrap();
   if (!curves_geometry.attributes().contains(name)) {
     return;
   }
-  drw_attributes_add_request(&attributes, name);
+  drw_attributes_add_request(attributes, name);
 
-  drw_attributes_merge(&cache.attr_used, &attributes);
+  drw_attributes_merge(cache.attr_used, attributes);
 }
 
 void drw_curves_get_attribute_sampler_name(const StringRef layer_name, char r_sampler_name[32])
@@ -655,7 +655,7 @@ void CurvesEvalCache::ensure_attribute(CurvesModule &module,
   GPUVertFormat format = {0};
   /* All attributes use float4, see comment below. */
   /* TODO(fclem): Other types. */
-  GPU_vertformat_attr_add(&format, sampler_name, gpu::VertAttrType::SFLOAT_32_32_32_32);
+  GPU_vertformat_attr_add(format, sampler_name, gpu::VertAttrType::SFLOAT_32_32_32_32);
 
   gpu::VertBufPtr attr_buf = ensure_control_point_attribute(
       curves, name, format, attributes_point_domain[index]);
@@ -701,29 +701,29 @@ void CurvesEvalCache::ensure_attributes(CurvesModule &module,
 
   if (gpu_material) {
     VectorSet<std::string> attrs_needed;
-    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpu_material);
-    for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(*gpu_material);
+    for (const GPUMaterialAttribute &gpu_attr : gpu_attrs) {
       StringRef name = gpu_attr.name;
       if (name.is_empty()) {
         if (std::optional<StringRef> uv_name = get_first_uv_name(attributes)) {
-          drw_attributes_add_request(&attrs_needed, *uv_name);
+          drw_attributes_add_request(attrs_needed, *uv_name);
         }
       }
       if (!attributes.contains(name)) {
         continue;
       }
-      drw_attributes_add_request(&attrs_needed, name);
+      drw_attributes_add_request(attrs_needed, name);
     }
 
-    if (!drw_attributes_overlap(&attr_used, &attrs_needed)) {
+    if (!drw_attributes_overlap(attr_used, attrs_needed)) {
       /* Some new attributes have been added, free all and start over. */
       for (const int i : IndexRange(GPU_MAX_ATTR)) {
         this->curve_attributes_buf[i].reset();
         this->evaluated_attributes_buf[i].reset();
       }
-      drw_attributes_merge(&attr_used, &attrs_needed);
+      drw_attributes_merge(attr_used, attrs_needed);
     }
-    drw_attributes_merge(&attr_used_over_time, &attrs_needed);
+    drw_attributes_merge(attr_used_over_time, attrs_needed);
   }
 
   for (const int i : attr_used.index_range()) {
@@ -799,7 +799,7 @@ void CurvesEvalCache::ensure_nurbs(const bke::CurvesGeometry &curves)
   this->basis_cache_buf = gpu::VertBuf::from_span(basis_cache_packed.as_span());
 }
 
-int CurvesEvalCache::evaluated_point_count_with_cyclic(const bke::CurvesGeometry &curves)
+int CurvesEvalCache::evaluated_point_count_with_cyclic(const bke::CurvesGeometry &curves) const
 {
   if (curves.has_cyclic_curve()) {
     return curves.evaluated_points_num() + curves.curves_num();
@@ -938,7 +938,7 @@ Batch *CurvesEvalCache::batch_get(const int evaluated_point_count,
   r_over_limit = false;
 
   uint32_t vertex_count = segment_count * vert_per_segment;
-  mesh = make_batch(GPU_batch_create_procedural(prim_type, vertex_count));
+  mesh = make_batch(&GPU_batch_create_procedural(prim_type, vertex_count));
   return mesh.get();
 }
 
@@ -947,9 +947,9 @@ CurvesEvalCache &curves_get_eval_cache(Curves &curves_id)
   return get_batch_cache(curves_id).eval_cache;
 }
 
-void DRW_curves_batch_cache_dirty_tag(Curves *curves, int mode)
+void DRW_curves_batch_cache_dirty_tag(Curves &curves, int mode)
 {
-  CurvesBatchCache *cache = curves->batch_cache;
+  CurvesBatchCache *cache = curves.batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -962,25 +962,25 @@ void DRW_curves_batch_cache_dirty_tag(Curves *curves, int mode)
   }
 }
 
-void DRW_curves_batch_cache_validate(Curves *curves)
+void DRW_curves_batch_cache_validate(Curves &curves)
 {
-  if (!batch_cache_is_dirty(*curves)) {
-    clear_batch_cache(*curves);
-    init_batch_cache(*curves);
+  if (!batch_cache_is_dirty(curves)) {
+    clear_batch_cache(curves);
+    init_batch_cache(curves);
   }
 }
 
 void DRW_curves_batch_cache_free(Curves *curves)
 {
   clear_batch_cache(*curves);
-  CurvesBatchCache *batch_cache = curves->batch_cache;
+  const CurvesBatchCache *batch_cache = curves->batch_cache;
   MEM_delete(batch_cache);
   curves->batch_cache = nullptr;
 }
 
-void DRW_curves_batch_cache_free_old(Curves *curves, int ctime)
+void DRW_curves_batch_cache_free_old(Curves &curves, int ctime)
 {
-  CurvesBatchCache *cache = curves->batch_cache;
+  CurvesBatchCache *cache = curves.batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -989,7 +989,7 @@ void DRW_curves_batch_cache_free_old(Curves *curves, int ctime)
 
   CurvesEvalCache &eval_cache = cache->eval_cache;
 
-  if (drw_attributes_overlap(&eval_cache.attr_used_over_time, &eval_cache.attr_used)) {
+  if (drw_attributes_overlap(eval_cache.attr_used_over_time, eval_cache.attr_used)) {
     eval_cache.last_attr_matching_time = ctime;
   }
 
@@ -1004,48 +1004,48 @@ void DRW_curves_batch_cache_free_old(Curves *curves, int ctime)
   }
 }
 
-Batch *DRW_curves_batch_cache_get_edit_points(Curves *curves)
+Batch *DRW_curves_batch_cache_get_edit_points(Curves &curves)
 {
-  CurvesBatchCache &cache = get_batch_cache(*curves);
+  CurvesBatchCache &cache = get_batch_cache(curves);
   return DRW_batch_request(&cache.edit_points);
 }
 
-Batch *DRW_curves_batch_cache_get_sculpt_curves_cage(Curves *curves)
+Batch *DRW_curves_batch_cache_get_sculpt_curves_cage(Curves &curves)
 {
-  CurvesBatchCache &cache = get_batch_cache(*curves);
+  CurvesBatchCache &cache = get_batch_cache(curves);
   return DRW_batch_request(&cache.sculpt_cage);
 }
 
-Batch *DRW_curves_batch_cache_get_edit_curves_handles(Curves *curves)
+Batch *DRW_curves_batch_cache_get_edit_curves_handles(Curves &curves)
 {
-  CurvesBatchCache &cache = get_batch_cache(*curves);
+  CurvesBatchCache &cache = get_batch_cache(curves);
   return DRW_batch_request(&cache.edit_handles);
 }
 
-Batch *DRW_curves_batch_cache_get_edit_curves_lines(Curves *curves)
+Batch *DRW_curves_batch_cache_get_edit_curves_lines(Curves &curves)
 {
-  CurvesBatchCache &cache = get_batch_cache(*curves);
+  CurvesBatchCache &cache = get_batch_cache(curves);
   return DRW_batch_request(&cache.edit_curves_lines);
 }
 
-gpu::VertBufPtr &DRW_curves_texture_for_evaluated_attribute(Curves *curves,
+gpu::VertBufPtr &DRW_curves_texture_for_evaluated_attribute(Curves &curves,
                                                             const StringRef name,
                                                             bool &r_is_point_domain,
                                                             bool &r_valid_attribute)
 {
-  CurvesEvalCache &cache = get_batch_cache(*curves).eval_cache;
+  CurvesEvalCache &cache = get_batch_cache(curves).eval_cache;
 
-  if (curves->geometry.wrap().is_empty()) {
+  if (curves.geometry.wrap().is_empty()) {
     r_valid_attribute = false;
     r_is_point_domain = false;
     return cache.evaluated_attributes_buf[0];
   }
 
-  request_attribute(*curves, name);
+  request_attribute(curves, name);
 
   /* TODO(fclem): Remove Global access. */
   CurvesModule &module = *drw_get().data->curves_module;
-  cache.ensure_attributes(module, curves->geometry.wrap(), nullptr);
+  cache.ensure_attributes(module, curves.geometry.wrap(), nullptr);
 
   for (const int i : cache.attr_used.index_range()) {
     if (cache.attr_used[i] == name) {
@@ -1078,10 +1078,10 @@ static void create_edit_points_position_vbo(
   cache.edit_curves_lines_pos->data<float3>().copy_from(positions);
 }
 
-void DRW_curves_batch_cache_create_requested(Object *ob)
+void DRW_curves_batch_cache_create_requested(Object &ob)
 {
-  Curves &curves_id = DRW_object_get_data_for_drawing<Curves>(*ob);
-  Object *ob_orig = DEG_get_original(ob);
+  Curves &curves_id = DRW_object_get_data_for_drawing<Curves>(ob);
+  const Object *ob_orig = DEG_get_original(&ob);
   if (ob_orig == nullptr) {
     return;
   }
@@ -1128,7 +1128,7 @@ void DRW_curves_batch_cache_create_requested(Object *ob)
 
   const bke::crazyspace::GeometryDeformation deformation =
       is_edit_data_needed || DRW_vbo_requested(cache.edit_curves_lines_pos) ?
-          bke::crazyspace::get_evaluated_curves_deformation(ob, *ob_orig) :
+          bke::crazyspace::get_evaluated_curves_deformation(&ob, *ob_orig) :
           bke::crazyspace::GeometryDeformation();
 
   if (DRW_ibo_requested(cache.sculpt_cage_ibo)) {

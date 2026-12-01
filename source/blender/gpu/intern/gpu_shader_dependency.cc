@@ -146,7 +146,7 @@ struct GPUSource {
    * Eventually, this should be revisited and the preprocessor should output
    * GPU structures. */
 
-  GPUFunctionQual convert_qualifier(shader::metadata::Qualifier qualifier)
+  GPUFunctionQual convert_qualifier(shader::metadata::Qualifier qualifier) const
   {
     using namespace blender::gpu::shader;
     switch (qualifier) {
@@ -161,7 +161,7 @@ struct GPUSource {
     return FUNCTION_QUAL_IN;
   }
 
-  GPUType convert_type(shader::metadata::Type type)
+  GPUType convert_type(shader::metadata::Type type) const
   {
     using namespace blender::gpu::shader;
     switch (type) {
@@ -236,11 +236,13 @@ struct GPUSource {
     shared_variables.append({type, name});
   }
 
-  void add_printf_format(uint32_t format_hash, std::string format, GPUPrintFormatMap *format_map)
+  void add_printf_format(uint32_t format_hash,
+                         std::string format,
+                         GPUPrintFormatMap &format_map) const
   {
     /* TODO(fclem): Move this to gpu log. */
-    if (format_map->contains(format_hash)) {
-      if (format_map->lookup(format_hash).format_str != format) {
+    if (format_map.contains(format_hash)) {
+      if (format_map.lookup(format_hash).format_str != format) {
         print_error(format, 0, "printf format hash collision.");
       }
       else {
@@ -346,7 +348,7 @@ struct GPUSource {
         }
       }
 
-      format_map->add(format_hash, fmt);
+      format_map.add(format_hash, fmt);
     }
   }
 
@@ -372,7 +374,8 @@ struct GPUSource {
     /* NOTE: We allow overloading non void function, but only if the function comes from the
      * same file. Otherwise the dependency system breaks. */
     if (!insert) {
-      GPUSource *other_source = reinterpret_cast<GPUSource *>(g_functions->lookup(name)->source);
+      const GPUSource *other_source = reinterpret_cast<GPUSource *>(
+          g_functions->lookup(name)->source);
       if (other_source != this) {
         const char *msg = "Function redefinition or overload in two different files ...";
         print_error(source, source.find(name), msg);
@@ -387,7 +390,7 @@ struct GPUSource {
     }
   }
 
-  void print_error(const StringRef &input, int64_t offset, const StringRef message)
+  void print_error(const StringRef &input, int64_t offset, const StringRef message) const
   {
     StringRef sub = input.substr(0, offset);
     int64_t line_number = std::count(sub.begin(), sub.end(), '\n') + 1;
@@ -512,7 +515,7 @@ struct GPUSource {
       for (const auto &dependency_name : gen_src->dependencies) {
         BLI_assert_msg(dependency_name != this->filename, "Recursive include");
 
-        GPUSource *dependency_source = dict.lookup_default(dependency_name, nullptr);
+        const GPUSource *dependency_source = dict.lookup_default(dependency_name, nullptr);
         if (dependency_source == nullptr) {
           /* Will certainly fail compilation. But avoid crashing the application. */
           std::cerr << "Generated dependency not found : " + dependency_name << std::endl;
@@ -552,7 +555,7 @@ struct GPUSource {
   shader::BuiltinBits builtins_get() const
   {
     shader::BuiltinBits out_builtins = builtins;
-    for (auto *dep : dependencies) {
+    for (const auto *dep : dependencies) {
       out_builtins |= dep->builtins_get();
     }
     return out_builtins;
@@ -640,12 +643,13 @@ void gpu_shader_dependency_init()
   }
   g_sources->add_new(
       "osd_patch_basis.glsl",
-      new GPUSource("osd_patch_basis.glsl",
-                    "osd_patch_basis.glsl",
-                    (osd_patch_basis).c_str(),
-                    g_functions,
-                    g_formats,
-                    [](GPUSource &, GPUFunctionDictionary *, GPUPrintFormatMap *) {}));
+      new GPUSource(
+          "osd_patch_basis.glsl",
+          "osd_patch_basis.glsl",
+          (osd_patch_basis).c_str(),
+          g_functions,
+          g_formats,
+          [](const GPUSource &, const GPUFunctionDictionary *, const GPUPrintFormatMap *) {}));
 #endif
 
   int errors = 0;
@@ -659,7 +663,7 @@ void gpu_shader_dependency_init()
   if (!g_formats->is_empty()) {
     /* Detect if there is any printf in node lib files.
      * See gpu_shader_dependency_force_gpu_print_injection(). */
-    for (auto *value : g_sources->values()) {
+    for (const auto *value : g_sources->values()) {
       if (flag_is_set(value->builtins, shader::BuiltinBits::USE_PRINTF)) {
         if (value->filename.startswith("gpu_shader_material_")) {
           force_printf_injection = true;
@@ -676,7 +680,7 @@ void gpu_shader_dependency_exit()
   for (auto *value : g_sources->values()) {
     delete value;
   }
-  for (auto *value : g_functions->values()) {
+  for (const auto *value : g_functions->values()) {
     MEM_delete(value);
   }
   delete g_formats;
@@ -698,8 +702,8 @@ void gpu_material_library_use_function(Set<StringRefNull> &used_libraries, const
 {
   GPUFunction *function = g_functions->lookup_default(name, nullptr);
   BLI_assert_msg(function != nullptr, "Requested function not in the function library");
-  GPUSource *source = reinterpret_cast<GPUSource *>(function->source);
-  used_libraries.add(source->filename.c_str());
+  const GPUSource &source = *reinterpret_cast<GPUSource *>(function->source);
+  used_libraries.add(source.filename.c_str());
 }
 
 namespace gpu::shader {
@@ -732,8 +736,8 @@ BuiltinBits gpu_shader_dependency_get_builtins(const StringRefNull shader_source
     BLI_assert(0);
     return shader::BuiltinBits::NONE;
   }
-  GPUSource *source = g_sources->lookup(shader_source_name);
-  return source->builtins_get();
+  const GPUSource &source = *g_sources->lookup(shader_source_name);
+  return source.builtins_get();
 }
 
 Span<ShaderCreateInfo::SharedVariable> gpu_shader_dependency_get_shared_variables(
@@ -748,8 +752,8 @@ Span<ShaderCreateInfo::SharedVariable> gpu_shader_dependency_get_shared_variable
     BLI_assert(0);
     return {};
   }
-  GPUSource *source = g_sources->lookup(shader_source_name);
-  return source->shared_variables;
+  const GPUSource &source = *g_sources->lookup(shader_source_name);
+  return source.shared_variables;
 }
 
 Vector<StringRefNull> gpu_shader_dependency_get_resolved_source(
@@ -758,7 +762,7 @@ Vector<StringRefNull> gpu_shader_dependency_get_resolved_source(
     const StringRefNull shader_name)
 {
   Vector<StringRefNull> result;
-  GPUSource *src = g_sources->lookup_default(shader_source_name, nullptr);
+  const GPUSource *src = g_sources->lookup_default(shader_source_name, nullptr);
   if (src == nullptr) {
     std::cerr << "Error source not found : " << shader_source_name << std::endl;
   }
@@ -775,7 +779,7 @@ Vector<StringRefNull> gpu_shader_dependency_get_resolved_source(
 
 StringRefNull gpu_shader_dependency_get_source(const StringRefNull shader_source_name)
 {
-  GPUSource *src = g_sources->lookup_default(shader_source_name, nullptr);
+  const GPUSource *src = g_sources->lookup_default(shader_source_name, nullptr);
   if (src == nullptr) {
     std::cerr << "Error source not found : " << shader_source_name << std::endl;
   }

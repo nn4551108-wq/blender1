@@ -339,21 +339,21 @@ class ShaderNodesInliner {
     Map<NodeInContext, bNode *> final_output_nodes;
     for (const SocketInContext &socket : final_output_sockets) {
       const NodeInContext src_node = socket.owner_node();
-      bNode *copied_node = final_output_nodes.lookup_or_add_cb(src_node, [&]() {
+      bNode &copied_node = *final_output_nodes.lookup_or_add_cb(src_node, [&]() {
         Map<const bNodeSocket *, bNodeSocket *> socket_map;
-        bNode *copied_node = bke::node_copy_with_mapping(&dst_tree_,
+        bNode &copied_node = bke::node_copy_with_mapping(&dst_tree_,
                                                          *src_node.node,
                                                          this->node_copy_flag(),
                                                          std::nullopt,
                                                          this->get_next_node_identifier(),
                                                          socket_map);
-        copied_node->parent = nullptr;
-        return copied_node;
+        copied_node.parent = nullptr;
+        return &copied_node;
       });
-      bNodeSocket *copied_socket = static_cast<bNodeSocket *>(
-          BLI_findlink(&copied_node->inputs, socket.socket->index()));
+      bNodeSocket &copied_socket = *static_cast<bNodeSocket *>(
+          BLI_findlink(&copied_node.inputs, socket.socket->index()));
       this->set_input_socket_value(
-          src_node, *copied_node, *copied_socket, value_by_socket_.lookup(socket));
+          src_node, copied_node, copied_socket, value_by_socket_.lookup(socket));
     }
 
     this->restore_zones_in_output_tree();
@@ -563,7 +563,7 @@ class ShaderNodesInliner {
    * evaluated. However, if a node is never evaluated anyway, then its inputs can be dangling. This
    * allows the dangling-state to be properly forwarded through the node.
    */
-  bool input_socket_may_have_dangling_value(const SocketInContext &socket)
+  bool input_socket_may_have_dangling_value(const SocketInContext &socket) const
   {
     BLI_assert(socket->is_input());
     const NodeInContext node = socket.owner_node();
@@ -571,7 +571,7 @@ class ShaderNodesInliner {
   }
 
   const ComputeContext *get_link_source_context(const bNodeLink &link,
-                                                const SocketInContext &to_socket)
+                                                const SocketInContext &to_socket) const
   {
     const bNodeTree &tree = to_socket->owner_tree();
     const bke::bNodeTreeZones *zones = tree.zones();
@@ -1043,12 +1043,12 @@ class ShaderNodesInliner {
       return;
     }
 
-    const auto *evaluate_closure_storage = static_cast<const NodeEvaluateClosure *>(
+    const auto &evaluate_closure_storage = *static_cast<const NodeEvaluateClosure *>(
         evaluate_closure_node->storage);
     const bNode &closure_output_node = *closure_zone_value->zone->output_node();
     const auto &closure_storage = *static_cast<const NodeClosureOutput *>(
         closure_output_node.storage);
-    const StringRef key = evaluate_closure_storage->output_items.items[socket->index()].name;
+    const StringRef key = evaluate_closure_storage.output_items.items[socket->index()].name;
 
     const bNodeTree &closure_tree = closure_output_node.owner_tree();
     const ClosureSourceLocation closure_source_location{
@@ -1981,7 +1981,7 @@ class ShaderNodesInliner {
   }
 
   template<typename T>
-  std::optional<T> try_get_input(const NodeInContext &node, const bNodeSocket &socket)
+  std::optional<T> try_get_input(const NodeInContext &node, const bNodeSocket &socket) const
   {
     const SocketValue &value = this->get_input_value(node, socket);
     if (const std::optional<PrimitiveSocketValue> primitive = value.to_primitive(*socket.typeinfo))
@@ -1997,12 +1997,12 @@ class ShaderNodesInliner {
     return this->try_get_input<T>(node, *node->input_by_identifier(identifier));
   }
 
-  SocketValue get_input_value(const NodeInContext &node, const bNodeSocket &socket)
+  SocketValue get_input_value(const NodeInContext &node, const bNodeSocket &socket) const
   {
     return value_by_socket_.lookup({node.context, &socket});
   }
 
-  SocketValue get_input_value(const NodeInContext &node, const UString identifier)
+  SocketValue get_input_value(const NodeInContext &node, const UString identifier) const
   {
     return this->get_input_value(node, *node->input_by_identifier(identifier));
   }
@@ -2122,7 +2122,7 @@ class ShaderNodesInliner {
      * already existing nodes. */
     const int identifier = this->get_next_node_identifier();
     const std::string unique_name = fmt::format("{}_{}", identifier, node.name);
-    bNode &copied_node = *bke::node_copy_with_mapping(
+    bNode &copied_node = bke::node_copy_with_mapping(
         &dst_tree_,
         node,
         this->node_copy_flag(),
@@ -2208,9 +2208,9 @@ class ShaderNodesInliner {
         data_type_conversions_.convert_to_uninitialized(
             from_cpp_type, to_cpp_type, src_buffer, &color);
         bNodeSocket *output_socket = color_node->outputs.first();
-        auto *socket_storage = static_cast<bNodeSocketValueRGBA *>(output_socket->default_value);
-        copy_v3_v3(socket_storage->value, color);
-        socket_storage->value[3] = 1.0f;
+        auto &socket_storage = *static_cast<bNodeSocketValueRGBA *>(output_socket->default_value);
+        copy_v3_v3(socket_storage.value, color);
+        socket_storage.value[3] = 1.0f;
         return {LinkedSocketValue{color_node, output_socket}};
       }
     }
@@ -2368,9 +2368,9 @@ class ShaderNodesInliner {
     if (const ColorGeometry4f *value_color = std::get_if<ColorGeometry4f>(&value.value)) {
       bNode *node = this->add_node("ShaderNodeRGB"_ustr);
       bNodeSocket *output_socket = node->outputs.first();
-      auto *socket_storage = static_cast<bNodeSocketValueRGBA *>(output_socket->default_value);
-      copy_v3_v3(socket_storage->value, *value_color);
-      socket_storage->value[3] = 1.0f;
+      auto &socket_storage = *static_cast<bNodeSocketValueRGBA *>(output_socket->default_value);
+      copy_v3_v3(socket_storage.value, *value_color);
+      socket_storage.value[3] = 1.0f;
       return {node, output_socket};
     }
     if (std::get_if<std::string>(&value.value) || std::get_if<MenuValue>(&value.value)) {
@@ -2383,7 +2383,7 @@ class ShaderNodesInliner {
 
   bNode *add_node(const UString idname)
   {
-    return bke::node_add_node(nullptr, dst_tree_, idname, this->get_next_node_identifier());
+    return &bke::node_add_node(nullptr, dst_tree_, idname, this->get_next_node_identifier());
   }
 
   int get_next_node_identifier()
@@ -2391,7 +2391,7 @@ class ShaderNodesInliner {
     return ++dst_node_counter_;
   }
 
-  void set_primitive_value_on_socket(bNodeSocket &socket, const PrimitiveSocketValue &value)
+  void set_primitive_value_on_socket(bNodeSocket &socket, const PrimitiveSocketValue &value) const
   {
     switch (socket.type) {
       case SOCK_FLOAT: {

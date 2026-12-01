@@ -31,7 +31,7 @@ int ffmpeg_deinterlace(
  * (cover art / embedded thumbnails) if there are no other "real" video streams in the container as
  * a fallback.
  */
-bool ffmpeg_stream_counts_as_video(const AVFormatContext *format_ctx, const AVStream *stream);
+bool ffmpeg_stream_counts_as_video(const AVFormatContext *format_ctx, const AVStream &stream);
 
 const char *ffmpeg_last_error();
 AVCodecID mov_av_codec_id_get(IMB_Ffmpeg_Codec_ID id);

@@ -93,7 +93,7 @@ static bool remove_oldest_swscale_context()
   int64_t oldest_index = -1;
   int64_t oldest_time = 0;
   for (int64_t index = 0; index < swscale_cache->size(); index++) {
-    SwscaleContext &ctx = (*swscale_cache)[index];
+    const SwscaleContext &ctx = (*swscale_cache)[index];
     if (ctx.is_used) {
       continue;
     }
@@ -213,7 +213,7 @@ SwsContext *ffmpeg_sws_get_context(int src_width,
   return ctx;
 }
 
-void ffmpeg_sws_release_context(SwsContext *ctx)
+void ffmpeg_sws_release_context(const SwsContext *ctx)
 {
   std::lock_guard lock(swscale_cache_lock);
   init_swscale_cache_if_needed();

@@ -34,7 +34,7 @@ class SmearWeightPaintOperation : public WeightPaintOperation {
   /** Apply the Smear tool to a point under the brush. */
   void apply_smear_tool(const BrushPoint &point,
                         DrawingWeightData &drawing_weight,
-                        PointsTouchedByBrush &touched_points)
+                        const PointsTouchedByBrush &touched_points) const
   {
     /* Find the nearest neighbors of the to-be-smeared point. */
     std::array<KDTree<float2>::Nearest, SMEAR_NEIGHBOUR_NUM> nearest_points;
@@ -112,9 +112,9 @@ class SmearWeightPaintOperation : public WeightPaintOperation {
      * is just one group for the current frame. When multi-frame editing is enabled, the selected
      * keyframes are grouped per frame number. This way we can use Smear on multiple layers
      * together instead of on every layer individually. */
-    const Scene *scene = CTX_data_scene(&C);
+    const Scene &scene = *CTX_data_scene(&C);
     Array<Vector<MutableDrawingInfo>> drawings_per_frame =
-        retrieve_editable_drawings_grouped_per_frame(*scene, *this->grease_pencil);
+        retrieve_editable_drawings_grouped_per_frame(scene, *this->grease_pencil);
 
     this->drawing_weight_data = Array<Array<DrawingWeightData>>(drawings_per_frame.size());
 
@@ -190,7 +190,7 @@ class SmearWeightPaintOperation : public WeightPaintOperation {
 
     if (drawing_changed) {
       DEG_id_tag_update(&this->grease_pencil->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+      WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
     }
   }
 

@@ -39,21 +39,21 @@ namespace blender {
 
 static void init_data(ModifierData *md)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+  FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
 
-  fmd->domain = nullptr;
-  fmd->flow = nullptr;
-  fmd->effector = nullptr;
-  fmd->type = FluidModifierType{};
-  fmd->time = -1;
+  fmd.domain = nullptr;
+  fmd.flow = nullptr;
+  fmd.effector = nullptr;
+  fmd.type = FluidModifierType{};
+  fmd.time = -1;
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const FluidModifierData *fmd = reinterpret_cast<const FluidModifierData *>(md);
-  FluidModifierData *tfmd = reinterpret_cast<FluidModifierData *>(target);
+  const FluidModifierData &fmd = *reinterpret_cast<const FluidModifierData *>(md);
+  FluidModifierData &tfmd = reinterpret_cast<FluidModifierData &>(target);
 
-  BKE_fluid_modifier_free(tfmd);
+  BKE_fluid_modifier_free(&tfmd);
   BKE_fluid_modifier_copy(fmd, tfmd, flag);
 }
 
@@ -64,19 +64,19 @@ static void free_data(ModifierData *md)
   BKE_fluid_modifier_free(fmd);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+  const FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
 
   if (fmd && (fmd->type & MOD_FLUID_TYPE_FLOW) && fmd->flow) {
     if (fmd->flow->source == FLUID_FLOW_SOURCE_MESH) {
       /* vertex groups */
       if (fmd->flow->vgroup_density) {
-        r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+        r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
       }
       /* uv layer */
       if (fmd->flow->texture_type == FLUID_FLOW_TEXTURE_MAP_UV) {
-        r_cddata_masks->fmask |= CD_MASK_MTFACE;
+        r_cddata_masks.fmask |= CD_MASK_MTFACE;
       }
     }
   }
@@ -94,16 +94,16 @@ struct FluidIsolationData {
 #ifdef WITH_FLUID
 static void fluid_modifier_do_isolated(void *userdata)
 {
-  FluidIsolationData *isolation_data = (FluidIsolationData *)userdata;
+  FluidIsolationData &isolation_data = *(FluidIsolationData *)userdata;
 
-  Scene *scene = DEG_get_evaluated_scene(isolation_data->depsgraph);
+  Scene *scene = DEG_get_evaluated_scene(isolation_data.depsgraph);
 
-  Mesh *result = BKE_fluid_modifier_do(isolation_data->fmd,
-                                       isolation_data->depsgraph,
-                                       scene,
-                                       isolation_data->object,
-                                       isolation_data->mesh);
-  isolation_data->result = result ? result : isolation_data->mesh;
+  Mesh *result = &BKE_fluid_modifier_do(*isolation_data.fmd,
+                                        isolation_data.depsgraph,
+                                        scene,
+                                        isolation_data.object,
+                                        isolation_data.mesh);
+  isolation_data.result = result ? result : isolation_data.mesh;
 }
 #endif /* WITH_FLUID */
 
@@ -135,91 +135,91 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 #endif /* WITH_FLUID */
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData * /*md*/)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData & /*md*/)
 {
   return true;
 }
 
-static bool is_flow_cb(Object * /*ob*/, ModifierData *md)
+static bool is_flow_cb(const Object * /*ob*/, ModifierData *md)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
-  return (fmd->type & MOD_FLUID_TYPE_FLOW) && fmd->flow;
+  const FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
+  return (fmd.type & MOD_FLUID_TYPE_FLOW) && fmd.flow;
 }
 
-static bool is_coll_cb(Object * /*ob*/, ModifierData *md)
+static bool is_coll_cb(const Object * /*ob*/, ModifierData *md)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
-  return (fmd->type & MOD_FLUID_TYPE_EFFEC) && fmd->effector;
+  const FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
+  return (fmd.type & MOD_FLUID_TYPE_EFFEC) && fmd.effector;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
 
   if (fmd && (fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain) {
-    DEG_add_collision_relations(ctx->node,
-                                ctx->object,
+    DEG_add_collision_relations(ctx.node,
+                                ctx.object,
                                 fmd->domain->fluid_group,
                                 eModifierType_Fluid,
                                 is_flow_cb,
                                 "Fluid Flow");
-    DEG_add_collision_relations(ctx->node,
-                                ctx->object,
+    DEG_add_collision_relations(ctx.node,
+                                ctx.object,
                                 fmd->domain->effector_group,
                                 eModifierType_Fluid,
                                 is_coll_cb,
                                 "Fluid Effector");
-    DEG_add_forcefield_relations(ctx->node,
-                                 ctx->object,
-                                 fmd->domain->effector_weights,
+    DEG_add_forcefield_relations(ctx.node,
+                                 ctx.object,
+                                 *fmd->domain->effector_weights,
                                  true,
                                  PFIELD_FLUIDFLOW,
                                  "Fluid Force Field");
 
     if (fmd->domain->guide_parent != nullptr) {
       DEG_add_object_relation(
-          ctx->node, fmd->domain->guide_parent, DEG_OB_COMP_TRANSFORM, "Fluid Guiding Object");
+          ctx.node, *fmd->domain->guide_parent, DEG_OB_COMP_TRANSFORM, "Fluid Guiding Object");
       DEG_add_object_relation(
-          ctx->node, fmd->domain->guide_parent, DEG_OB_COMP_GEOMETRY, "Fluid Guiding Object");
+          ctx.node, *fmd->domain->guide_parent, DEG_OB_COMP_GEOMETRY, "Fluid Guiding Object");
     }
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+  FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
 
-  if (fmd->type == MOD_FLUID_TYPE_DOMAIN && fmd->domain) {
-    walk(user_data, ob, reinterpret_cast<ID **>(&fmd->domain->effector_group), IDWALK_CB_NOP);
-    walk(user_data, ob, reinterpret_cast<ID **>(&fmd->domain->fluid_group), IDWALK_CB_NOP);
-    walk(user_data, ob, reinterpret_cast<ID **>(&fmd->domain->force_group), IDWALK_CB_NOP);
+  if (fmd.type == MOD_FLUID_TYPE_DOMAIN && fmd.domain) {
+    walk(user_data, ob, reinterpret_cast<ID **>(&fmd.domain->effector_group), IDWALK_CB_NOP);
+    walk(user_data, ob, reinterpret_cast<ID **>(&fmd.domain->fluid_group), IDWALK_CB_NOP);
+    walk(user_data, ob, reinterpret_cast<ID **>(&fmd.domain->force_group), IDWALK_CB_NOP);
 
-    if (fmd->domain->guide_parent) {
-      walk(user_data, ob, reinterpret_cast<ID **>(&fmd->domain->guide_parent), IDWALK_CB_NOP);
+    if (fmd.domain->guide_parent) {
+      walk(user_data, ob, reinterpret_cast<ID **>(&fmd.domain->guide_parent), IDWALK_CB_NOP);
     }
 
-    if (fmd->domain->effector_weights) {
+    if (fmd.domain->effector_weights) {
       walk(user_data,
            ob,
-           reinterpret_cast<ID **>(&fmd->domain->effector_weights->group),
+           reinterpret_cast<ID **>(&fmd.domain->effector_weights->group),
            IDWALK_CB_USER);
     }
   }
 
-  if (fmd->type == MOD_FLUID_TYPE_FLOW && fmd->flow) {
-    walk(user_data, ob, reinterpret_cast<ID **>(&fmd->flow->noise_texture), IDWALK_CB_USER);
+  if (fmd.type == MOD_FLUID_TYPE_FLOW && fmd.flow) {
+    walk(user_data, ob, reinterpret_cast<ID **>(&fmd.flow->noise_texture), IDWALK_CB_USER);
   }
 }
 
-static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
+static void foreach_tex_link(ModifierData &md, Object &ob, TexWalkFunc walk, void *user_data)
 {
-  FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
+  FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
 
-  if (fmd->type == MOD_FLUID_TYPE_FLOW && fmd->flow) {
-    PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_FluidFlowSettings, fmd->flow);
+  if (fmd.type == MOD_FLUID_TYPE_FLOW && fmd.flow) {
+    PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_FluidFlowSettings, fmd.flow);
     PropertyRNA *prop = RNA_struct_find_property(&ptr, "noise_texture");
 
-    walk(user_data, ob, md, &ptr, prop);
+    walk(user_data, ob, md, ptr, prop);
   }
 }
 
@@ -227,14 +227,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.label(RPT_("Settings are inside the Physics tab"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Fluid, panel_draw);
 }

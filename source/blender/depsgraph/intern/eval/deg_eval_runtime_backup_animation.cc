@@ -26,13 +26,13 @@ AnimationValueBackup::AnimationValueBackup(ParsedRNAPath<> rna_path, int array_i
 {
 }
 
-AnimationBackup::AnimationBackup(const Depsgraph *depsgraph)
+AnimationBackup::AnimationBackup(const Depsgraph &depsgraph)
 {
-  meed_value_backup = !depsgraph->is_active;
+  meed_value_backup = !depsgraph.is_active;
   reset();
 }
 
-void AnimationBackup::reset() {}
+void AnimationBackup::reset() const {}
 
 void AnimationBackup::init_from_id(ID *id)
 {
@@ -45,7 +45,7 @@ void AnimationBackup::init_from_id(ID *id)
   return;
 
   PointerRNA id_pointer_rna = RNA_id_pointer_create(id);
-  BKE_fcurves_id_cb(id, [&](ID *cb_id, FCurve *fcurve) {
+  BKE_fcurves_id_cb(id, [&](const ID *cb_id, const FCurve *fcurve) {
     const ParsedRNAPathRef rna_path = fcurve->rna_path_parsed();
     if (rna_path.is_empty()) {
       return;
@@ -56,15 +56,14 @@ void AnimationBackup::init_from_id(ID *id)
 
     /* Resolve path to the property. */
     PathResolvedRNA resolved_rna;
-    if (!BKE_animsys_rna_path_resolve(
-            &id_pointer_rna, rna_path, fcurve->array_index, &resolved_rna))
+    if (!BKE_animsys_rna_path_resolve(id_pointer_rna, rna_path, fcurve->array_index, resolved_rna))
     {
       return;
     }
 
     /* Read property value. */
     float value;
-    if (!BKE_animsys_read_from_rna_path(&resolved_rna, &value)) {
+    if (!BKE_animsys_read_from_rna_path(resolved_rna, &value)) {
       return;
     }
 
@@ -72,7 +71,7 @@ void AnimationBackup::init_from_id(ID *id)
   });
 }
 
-void AnimationBackup::restore_to_id(ID *id)
+void AnimationBackup::restore_to_id(ID *id) const
 {
   return;
 
@@ -84,13 +83,13 @@ void AnimationBackup::restore_to_id(ID *id)
      * changed after copy-on-evaluation. */
     PathResolvedRNA resolved_rna;
     if (!BKE_animsys_rna_path_resolve(
-            &id_pointer_rna, value_backup.rna_path, value_backup.array_index, &resolved_rna))
+            id_pointer_rna, value_backup.rna_path, value_backup.array_index, resolved_rna))
     {
       return;
     }
 
     /* Write property value. */
-    if (!BKE_animsys_write_to_rna_path(&resolved_rna, value_backup.value)) {
+    if (!BKE_animsys_write_to_rna_path(resolved_rna, value_backup.value)) {
       return;
     }
   }

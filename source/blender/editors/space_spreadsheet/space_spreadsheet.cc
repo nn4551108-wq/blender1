@@ -53,192 +53,192 @@ namespace blender::ed::spreadsheet {
 
 static SpaceLink *spreadsheet_create(const ScrArea * /*area*/, const Scene * /*scene*/)
 {
-  SpaceSpreadsheet *spreadsheet_space = MEM_new<SpaceSpreadsheet>("spreadsheet space");
-  spreadsheet_space->runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__);
-  spreadsheet_space->spacetype = SPACE_SPREADSHEET;
+  SpaceSpreadsheet &spreadsheet_space = *MEM_new<SpaceSpreadsheet>("spreadsheet space");
+  spreadsheet_space.runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__);
+  spreadsheet_space.spacetype = SPACE_SPREADSHEET;
 
-  spreadsheet_space->geometry_id.base.type = SPREADSHEET_TABLE_ID_TYPE_GEOMETRY;
-  spreadsheet_space->filter_flag = SPREADSHEET_FILTER_ENABLE;
+  spreadsheet_space.geometry_id.base.type = SPREADSHEET_TABLE_ID_TYPE_GEOMETRY;
+  spreadsheet_space.filter_flag = SPREADSHEET_FILTER_ENABLE;
 
   {
     /* Header. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&spreadsheet_space->regionbase, region);
-    region->regiontype = RGN_TYPE_HEADER;
-    region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&spreadsheet_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_HEADER;
+    region.alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
   }
 
   {
     /* Footer. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&spreadsheet_space->regionbase, region);
-    region->regiontype = RGN_TYPE_FOOTER;
-    region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&spreadsheet_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_FOOTER;
+    region.alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
   }
 
   {
     /* Dataset Region */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&spreadsheet_space->regionbase, region);
-    region->regiontype = RGN_TYPE_TOOLS;
-    region->alignment = RGN_ALIGN_LEFT;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&spreadsheet_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_TOOLS;
+    region.alignment = RGN_ALIGN_LEFT;
   }
 
   {
     /* Properties region. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&spreadsheet_space->regionbase, region);
-    region->regiontype = RGN_TYPE_UI;
-    region->alignment = RGN_ALIGN_RIGHT;
-    region->flag = RGN_FLAG_HIDDEN;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&spreadsheet_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_UI;
+    region.alignment = RGN_ALIGN_RIGHT;
+    region.flag = RGN_FLAG_HIDDEN;
   }
 
   {
     /* Main window. */
-    ARegion *region = BKE_area_region_new();
-    BLI_addtail(&spreadsheet_space->regionbase, region);
-    region->regiontype = RGN_TYPE_WINDOW;
+    ARegion &region = BKE_area_region_new();
+    BLI_addtail(&spreadsheet_space.regionbase, &region);
+    region.regiontype = RGN_TYPE_WINDOW;
   }
 
-  return reinterpret_cast<SpaceLink *>(spreadsheet_space);
+  return reinterpret_cast<SpaceLink *>(&spreadsheet_space);
 }
 
 static void spreadsheet_free(SpaceLink *sl)
 {
-  SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(sl);
+  SpaceSpreadsheet &sspreadsheet = *reinterpret_cast<SpaceSpreadsheet *>(sl);
 
-  MEM_delete(sspreadsheet->runtime);
+  MEM_delete(sspreadsheet.runtime);
 
-  for (SpreadsheetRowFilter &row_filter : sspreadsheet->row_filters.items_mutable()) {
-    spreadsheet_row_filter_free(&row_filter);
+  for (SpreadsheetRowFilter &row_filter : sspreadsheet.row_filters.items_mutable()) {
+    spreadsheet_row_filter_free(row_filter);
   }
-  for (const int i : IndexRange(sspreadsheet->num_tables)) {
-    spreadsheet_table_free(sspreadsheet->tables[i]);
+  for (const int i : IndexRange(sspreadsheet.num_tables)) {
+    spreadsheet_table_free(*sspreadsheet.tables[i]);
   }
-  MEM_SAFE_DELETE(sspreadsheet->tables);
-  spreadsheet_table_id_free_content(&sspreadsheet->geometry_id.base);
+  MEM_SAFE_DELETE(sspreadsheet.tables);
+  spreadsheet_table_id_free_content(sspreadsheet.geometry_id.base);
 }
 
-static void spreadsheet_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void spreadsheet_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *spreadsheet_duplicate(SpaceLink *sl)
+static SpaceLink *spreadsheet_duplicate(SpaceLink &sl)
 {
-  const SpaceSpreadsheet *sspreadsheet_old = reinterpret_cast<SpaceSpreadsheet *>(sl);
-  SpaceSpreadsheet *sspreadsheet_new = static_cast<SpaceSpreadsheet *>(
-      MEM_dupalloc(sspreadsheet_old));
-  sspreadsheet_new->runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__,
-                                                                *sspreadsheet_old->runtime);
+  const SpaceSpreadsheet &sspreadsheet_old = reinterpret_cast<SpaceSpreadsheet &>(sl);
+  SpaceSpreadsheet &sspreadsheet_new = *static_cast<SpaceSpreadsheet *>(
+      MEM_dupalloc(&sspreadsheet_old));
+  sspreadsheet_new.runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__,
+                                                               *sspreadsheet_old.runtime);
 
-  sspreadsheet_new->row_filters.clear_no_delete();
-  for (const SpreadsheetRowFilter &src_filter : sspreadsheet_old->row_filters) {
-    SpreadsheetRowFilter *new_filter = spreadsheet_row_filter_copy(&src_filter);
-    BLI_addtail(&sspreadsheet_new->row_filters, new_filter);
+  sspreadsheet_new.row_filters.clear_no_delete();
+  for (const SpreadsheetRowFilter &src_filter : sspreadsheet_old.row_filters) {
+    SpreadsheetRowFilter *new_filter = &spreadsheet_row_filter_copy(&src_filter);
+    BLI_addtail(&sspreadsheet_new.row_filters, new_filter);
   }
-  sspreadsheet_new->num_tables = sspreadsheet_old->num_tables;
-  sspreadsheet_new->tables = MEM_new_array_zeroed<SpreadsheetTable *>(sspreadsheet_old->num_tables,
-                                                                      __func__);
-  for (const int i : IndexRange(sspreadsheet_old->num_tables)) {
-    sspreadsheet_new->tables[i] = spreadsheet_table_copy(*sspreadsheet_old->tables[i]);
+  sspreadsheet_new.num_tables = sspreadsheet_old.num_tables;
+  sspreadsheet_new.tables = MEM_new_array_zeroed<SpreadsheetTable *>(sspreadsheet_old.num_tables,
+                                                                     __func__);
+  for (const int i : IndexRange(sspreadsheet_old.num_tables)) {
+    sspreadsheet_new.tables[i] = &spreadsheet_table_copy(*sspreadsheet_old.tables[i]);
   }
 
-  spreadsheet_table_id_copy_content_geometry(sspreadsheet_new->geometry_id,
-                                             sspreadsheet_old->geometry_id);
-  return reinterpret_cast<SpaceLink *>(sspreadsheet_new);
+  spreadsheet_table_id_copy_content_geometry(sspreadsheet_new.geometry_id,
+                                             sspreadsheet_old.geometry_id);
+  return reinterpret_cast<SpaceLink *>(&sspreadsheet_new);
 }
 
-static void spreadsheet_keymap(wmKeyConfig *keyconf)
+static void spreadsheet_keymap(wmKeyConfig &keyconf)
 {
   /* Entire editor only. */
   WM_keymap_ensure(keyconf, "Spreadsheet Generic", SPACE_SPREADSHEET, RGN_TYPE_WINDOW);
 }
 
 static void spreadsheet_id_remap(ScrArea * /*area*/,
-                                 SpaceLink *slink,
+                                 SpaceLink &slink,
                                  const bke::id::IDRemapper &mappings)
 {
-  SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(slink);
-  spreadsheet_table_id_remap_id(sspreadsheet->geometry_id.base, mappings);
-  for (const int i : IndexRange(sspreadsheet->num_tables)) {
-    spreadsheet_table_remap_id(*sspreadsheet->tables[i], mappings);
+  SpaceSpreadsheet &sspreadsheet = reinterpret_cast<SpaceSpreadsheet &>(slink);
+  spreadsheet_table_id_remap_id(sspreadsheet.geometry_id.base, mappings);
+  for (const int i : IndexRange(sspreadsheet.num_tables)) {
+    spreadsheet_table_remap_id(*sspreadsheet.tables[i], mappings);
   }
 }
 
-static void spreadsheet_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void spreadsheet_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(space_link);
-  spreadsheet_table_id_foreach_id(sspreadsheet->geometry_id.base, data);
-  for (const int i : IndexRange(sspreadsheet->num_tables)) {
-    spreadsheet_table_foreach_id(*sspreadsheet->tables[i], data);
+  SpaceSpreadsheet &sspreadsheet = reinterpret_cast<SpaceSpreadsheet &>(space_link);
+  spreadsheet_table_id_foreach_id(sspreadsheet.geometry_id.base, data);
+  for (const int i : IndexRange(sspreadsheet.num_tables)) {
+    spreadsheet_table_foreach_id(*sspreadsheet.tables[i], data);
   }
 }
 
-static void spreadsheet_main_region_init(wmWindowManager *wm, ARegion *region)
+static void spreadsheet_main_region_init(wmWindowManager *wm, ARegion &region)
 {
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM | V2D_SCROLL_VERTICAL_HIDE |
-                       V2D_SCROLL_HORIZONTAL_HIDE;
-  region->v2d.align = V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y;
-  region->v2d.keepzoom = V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT;
-  region->v2d.keeptot = V2D_KEEPTOT_STRICT;
-  region->v2d.minzoom = region->v2d.maxzoom = 1.0f;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM | V2D_SCROLL_VERTICAL_HIDE |
+                      V2D_SCROLL_HORIZONTAL_HIDE;
+  region.v2d.align = V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y;
+  region.v2d.keepzoom = V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT;
+  region.v2d.keeptot = V2D_KEEPTOT_STRICT;
+  region.v2d.minzoom = region.v2d.maxzoom = 1.0f;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_LIST, region.winx, region.winy);
 
-  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
+  region.flag |= RGN_FLAG_INDICATE_OVERFLOW;
 
   {
     wmKeyMap *keymap = WM_keymap_ensure(
-        wm->runtime->defaultconf, "View2D Buttons List", SPACE_EMPTY, RGN_TYPE_WINDOW);
-    WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+        *wm->runtime->defaultconf, "View2D Buttons List", SPACE_EMPTY, RGN_TYPE_WINDOW);
+    WM_event_add_keymap_handler(region.runtime->handlers, keymap);
   }
   {
     wmKeyMap *keymap = WM_keymap_ensure(
-        wm->runtime->defaultconf, "Spreadsheet Generic", SPACE_SPREADSHEET, RGN_TYPE_WINDOW);
-    WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+        *wm->runtime->defaultconf, "Spreadsheet Generic", SPACE_SPREADSHEET, RGN_TYPE_WINDOW);
+    WM_event_add_keymap_handler(region.runtime->handlers, keymap);
   }
 }
 
-ID *get_current_id(const SpaceSpreadsheet *sspreadsheet)
+ID *get_current_id(const SpaceSpreadsheet &sspreadsheet)
 {
-  if (sspreadsheet->geometry_id.viewer_path.path.is_empty()) {
+  if (sspreadsheet.geometry_id.viewer_path.path.is_empty()) {
     return nullptr;
   }
-  ViewerPathElem *root_context = static_cast<ViewerPathElem *>(
-      sspreadsheet->geometry_id.viewer_path.path.first_);
-  if (root_context->type != VIEWER_PATH_ELEM_TYPE_ID) {
+  ViewerPathElem &root_context = *static_cast<ViewerPathElem *>(
+      sspreadsheet.geometry_id.viewer_path.path.first_);
+  if (root_context.type != VIEWER_PATH_ELEM_TYPE_ID) {
     return nullptr;
   }
-  IDViewerPathElem *id_elem = reinterpret_cast<IDViewerPathElem *>(root_context);
-  return id_elem->id;
+  IDViewerPathElem &id_elem = reinterpret_cast<IDViewerPathElem &>(root_context);
+  return id_elem.id;
 }
 
-static void view_active_object(const bContext *C, SpaceSpreadsheet *sspreadsheet)
+static void view_active_object(const bContext &C, SpaceSpreadsheet &sspreadsheet)
 {
-  BKE_viewer_path_clear(&sspreadsheet->geometry_id.viewer_path);
-  Object *ob = CTX_data_active_object(C);
+  BKE_viewer_path_clear(sspreadsheet.geometry_id.viewer_path);
+  Object *ob = CTX_data_active_object(&C);
   if (ob == nullptr) {
     return;
   }
-  IDViewerPathElem *id_elem = BKE_viewer_path_elem_new_id();
-  id_elem->id = &ob->id;
-  BLI_addtail(&sspreadsheet->geometry_id.viewer_path.path, id_elem);
+  IDViewerPathElem &id_elem = *BKE_viewer_path_elem_new_id();
+  id_elem.id = &ob->id;
+  BLI_addtail(&sspreadsheet.geometry_id.viewer_path.path, &id_elem);
   ED_area_tag_redraw(CTX_wm_area(C));
 }
 
-static void spreadsheet_update_context(const bContext *C)
+static void spreadsheet_update_context(const bContext &C)
 {
   using ed::viewer_path::ViewerPathForGeometryNodesViewer;
 
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  Object *active_object = CTX_data_active_object(C);
-  Object *context_object = ed::viewer_path::parse_object_only(
-      sspreadsheet->geometry_id.viewer_path);
-  switch (eSpaceSpreadsheet_ObjectEvalState(sspreadsheet->geometry_id.object_eval_state)) {
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
+  const Object *active_object = CTX_data_active_object(&C);
+  const Object *context_object = ed::viewer_path::parse_object_only(
+      sspreadsheet.geometry_id.viewer_path);
+  switch (eSpaceSpreadsheet_ObjectEvalState(sspreadsheet.geometry_id.object_eval_state)) {
     case SPREADSHEET_OBJECT_EVAL_STATE_ORIGINAL:
     case SPREADSHEET_OBJECT_EVAL_STATE_EVALUATED: {
-      if (sspreadsheet->flag & SPREADSHEET_FLAG_PINNED) {
+      if (sspreadsheet.flag & SPREADSHEET_FLAG_PINNED) {
         if (context_object == nullptr) {
           /* Object is not available anymore, so clear the pinning. */
-          sspreadsheet->flag &= ~SPREADSHEET_FLAG_PINNED;
+          sspreadsheet.flag &= ~SPREADSHEET_FLAG_PINNED;
         }
         else {
           /* The object is still pinned, do nothing. */
@@ -258,41 +258,41 @@ static void spreadsheet_update_context(const bContext *C)
       break;
     }
     case SPREADSHEET_OBJECT_EVAL_STATE_VIEWER_NODE: {
-      WorkSpace *workspace = CTX_wm_workspace(C);
-      if (sspreadsheet->flag & SPREADSHEET_FLAG_PINNED) {
+      const WorkSpace *workspace = CTX_wm_workspace(C);
+      if (sspreadsheet.flag & SPREADSHEET_FLAG_PINNED) {
         const std::optional<ViewerPathForGeometryNodesViewer> parsed_path =
-            ed::viewer_path::parse_geometry_nodes_viewer(sspreadsheet->geometry_id.viewer_path);
+            ed::viewer_path::parse_geometry_nodes_viewer(sspreadsheet.geometry_id.viewer_path);
         if (parsed_path.has_value()) {
           if (ed::viewer_path::exists_geometry_nodes_viewer(*parsed_path)) {
             /* The pinned path is still valid, do nothing. */
             break;
           }
           /* The pinned path does not exist anymore, clear pinning. */
-          sspreadsheet->flag &= ~SPREADSHEET_FLAG_PINNED;
+          sspreadsheet.flag &= ~SPREADSHEET_FLAG_PINNED;
         }
         else {
           /* Unknown pinned path, clear pinning. */
-          sspreadsheet->flag &= ~SPREADSHEET_FLAG_PINNED;
+          sspreadsheet.flag &= ~SPREADSHEET_FLAG_PINNED;
         }
       }
       /* Now try to update the viewer path from the workspace. */
       const std::optional<ViewerPathForGeometryNodesViewer> workspace_parsed_path =
           ed::viewer_path::parse_geometry_nodes_viewer(workspace->viewer_path);
       if (workspace_parsed_path.has_value()) {
-        if (BKE_viewer_path_equal(&sspreadsheet->geometry_id.viewer_path,
-                                  &workspace->viewer_path,
+        if (BKE_viewer_path_equal(sspreadsheet.geometry_id.viewer_path,
+                                  workspace->viewer_path,
                                   VIEWER_PATH_EQUAL_FLAG_CONSIDER_UI_NAME))
         {
           /* Nothing changed. */
           break;
         }
         /* Update the viewer path from the workspace. */
-        BKE_viewer_path_clear(&sspreadsheet->geometry_id.viewer_path);
-        BKE_viewer_path_copy(&sspreadsheet->geometry_id.viewer_path, &workspace->viewer_path);
+        BKE_viewer_path_clear(sspreadsheet.geometry_id.viewer_path);
+        BKE_viewer_path_copy(sspreadsheet.geometry_id.viewer_path, workspace->viewer_path);
       }
       else {
         /* No active viewer node, change back to showing evaluated active object. */
-        sspreadsheet->geometry_id.object_eval_state = SPREADSHEET_OBJECT_EVAL_STATE_EVALUATED;
+        sspreadsheet.geometry_id.object_eval_state = SPREADSHEET_OBJECT_EVAL_STATE_EVALUATED;
         view_active_object(C, sspreadsheet);
       }
 
@@ -301,7 +301,7 @@ static void spreadsheet_update_context(const bContext *C)
   }
 }
 
-Object *spreadsheet_get_object_eval(const SpaceSpreadsheet *sspreadsheet,
+Object *spreadsheet_get_object_eval(const SpaceSpreadsheet &sspreadsheet,
                                     const Depsgraph *depsgraph)
 {
   ID *used_id = get_current_id(sspreadsheet);
@@ -312,8 +312,8 @@ Object *spreadsheet_get_object_eval(const SpaceSpreadsheet *sspreadsheet,
   if (id_type != ID_OB) {
     return nullptr;
   }
-  Object *object_orig = id_cast<Object *>(used_id);
-  if (!ELEM(object_orig->type,
+  Object &object_orig = *id_cast<Object *>(used_id);
+  if (!ELEM(object_orig.type,
             OB_EMPTY,
             OB_MESH,
             OB_POINTCLOUD,
@@ -326,7 +326,7 @@ Object *spreadsheet_get_object_eval(const SpaceSpreadsheet *sspreadsheet,
     return nullptr;
   }
 
-  Object *object_eval = DEG_get_evaluated(depsgraph, object_orig);
+  Object *object_eval = DEG_get_evaluated(depsgraph, &object_orig);
   if (object_eval == nullptr) {
     return nullptr;
   }
@@ -336,19 +336,19 @@ Object *spreadsheet_get_object_eval(const SpaceSpreadsheet *sspreadsheet,
 
 std::unique_ptr<DataSource> get_data_source(const bContext &C)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(&C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
 
   Object *object_eval = spreadsheet_get_object_eval(sspreadsheet, depsgraph);
   if (object_eval) {
-    return data_source_from_geometry(&C, object_eval);
+    return data_source_from_geometry(C, *object_eval);
   }
   return {};
 }
 
-const SpreadsheetTableID *get_active_table_id(const SpaceSpreadsheet &sspreadsheet)
+const SpreadsheetTableID &get_active_table_id(const SpaceSpreadsheet &sspreadsheet)
 {
-  return &sspreadsheet.geometry_id.base;
+  return sspreadsheet.geometry_id.base;
 }
 
 SpreadsheetTable *get_active_table(SpaceSpreadsheet &sspreadsheet)
@@ -359,7 +359,7 @@ SpreadsheetTable *get_active_table(SpaceSpreadsheet &sspreadsheet)
 
 const SpreadsheetTable *get_active_table(const SpaceSpreadsheet &sspreadsheet)
 {
-  const SpreadsheetTableID *active_table_id = get_active_table_id(sspreadsheet);
+  const SpreadsheetTableID *active_table_id = &get_active_table_id(sspreadsheet);
   if (!active_table_id) {
     return nullptr;
   }
@@ -374,7 +374,7 @@ static int get_index_column_width(const int tot_rows)
          UI_UNIT_X * 0.75;
 }
 
-static void update_visible_columns(SpreadsheetTable &table, DataSource &data_source)
+static void update_visible_columns(SpreadsheetTable &table, const DataSource &data_source)
 {
   Set<std::reference_wrapper<const SpreadsheetColumnID>> handled_columns;
   Vector<SpreadsheetColumn *, 32> new_columns;
@@ -396,7 +396,7 @@ static void update_visible_columns(SpreadsheetTable &table, DataSource &data_sou
           return;
         }
         table.column_use_clock++;
-        SpreadsheetColumn *column = spreadsheet_column_new(spreadsheet_column_id_copy(&column_id));
+        SpreadsheetColumn *column = &spreadsheet_column_new(spreadsheet_column_id_copy(column_id));
         if (is_extra) {
           new_columns.insert(0, column);
         }
@@ -431,36 +431,36 @@ static void update_visible_columns(SpreadsheetTable &table, DataSource &data_sou
 
 static void spreadsheet_main_region_draw(const bContext *C, ARegion *region)
 {
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  spreadsheet_update_context(C);
+  SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
+  spreadsheet_update_context(*C);
 
   std::unique_ptr<DataSource> data_source = get_data_source(*C);
   if (!data_source) {
     data_source = std::make_unique<DataSource>();
   }
 
-  const SpreadsheetTableID *active_table_id = get_active_table_id(*sspreadsheet);
-  SpreadsheetTable *table = spreadsheet_table_find(*sspreadsheet, *active_table_id);
+  const SpreadsheetTableID &active_table_id = get_active_table_id(sspreadsheet);
+  SpreadsheetTable *table = spreadsheet_table_find(sspreadsheet, active_table_id);
   if (!table) {
-    spreadsheet_table_remove_unused(*sspreadsheet);
-    table = spreadsheet_table_new(spreadsheet_table_id_copy(*active_table_id));
-    spreadsheet_table_add(*sspreadsheet, table);
+    spreadsheet_table_remove_unused(sspreadsheet);
+    table = &spreadsheet_table_new(spreadsheet_table_id_copy(active_table_id));
+    spreadsheet_table_add(sspreadsheet, table);
   }
   if (table) {
     /* Move to the front of the tables list to make it cheaper to find the table in future. */
-    spreadsheet_table_move_to_front(*sspreadsheet, *table);
+    spreadsheet_table_move_to_front(sspreadsheet, *table);
   }
 
   /* Update the last used time on the table. */
-  if (table->last_used < sspreadsheet->table_use_clock || sspreadsheet->table_use_clock == 0) {
-    sspreadsheet->table_use_clock++;
+  if (table->last_used < sspreadsheet.table_use_clock || sspreadsheet.table_use_clock == 0) {
+    sspreadsheet.table_use_clock++;
     /* Handle clock overflow by just resetting all clocks. */
-    if (sspreadsheet->table_use_clock == 0) {
-      for (SpreadsheetTable *table : Span(sspreadsheet->tables, sspreadsheet->num_tables)) {
-        table->last_used = sspreadsheet->table_use_clock;
+    if (sspreadsheet.table_use_clock == 0) {
+      for (SpreadsheetTable *table : Span(sspreadsheet.tables, sspreadsheet.num_tables)) {
+        table->last_used = sspreadsheet.table_use_clock;
       }
     }
-    table->last_used = sspreadsheet->table_use_clock;
+    table->last_used = sspreadsheet.table_use_clock;
   }
 
   update_visible_columns(*table, *data_source);
@@ -493,44 +493,44 @@ static void spreadsheet_main_region_draw(const bContext *C, ARegion *region)
     x += width_in_pixels;
     column->runtime->right_x = x;
 
-    spreadsheet_column_assign_runtime_data(column, column_type, values->name());
+    spreadsheet_column_assign_runtime_data(*column, column_type, values->name());
   }
 
   spreadsheet_layout.row_indices = spreadsheet_filter_rows(
-      *sspreadsheet, spreadsheet_layout, *data_source, scope);
+      sspreadsheet, spreadsheet_layout, *data_source, scope);
 
-  sspreadsheet->runtime->tot_columns = spreadsheet_layout.columns.size();
-  sspreadsheet->runtime->tot_rows = tot_rows;
-  sspreadsheet->runtime->visible_rows = spreadsheet_layout.row_indices.size();
+  sspreadsheet.runtime->tot_columns = spreadsheet_layout.columns.size();
+  sspreadsheet.runtime->tot_rows = tot_rows;
+  sspreadsheet.runtime->visible_rows = spreadsheet_layout.row_indices.size();
 
   std::unique_ptr<SpreadsheetDrawer> drawer = spreadsheet_drawer_from_layout(spreadsheet_layout);
-  draw_spreadsheet_in_region(C, region, *drawer);
+  draw_spreadsheet_in_region(*C, *region, *drawer);
 
-  sspreadsheet->runtime->top_row_height = drawer->top_row_height;
-  sspreadsheet->runtime->left_column_width = drawer->left_column_width;
+  sspreadsheet.runtime->top_row_height = drawer->top_row_height;
+  sspreadsheet.runtime->left_column_width = drawer->left_column_width;
 
   rcti mask;
-  ui::view2d_mask_from_win(&region->v2d, &mask);
-  mask.xmin += sspreadsheet->runtime->left_column_width;
-  mask.ymax -= sspreadsheet->runtime->top_row_height;
-  ED_region_draw_overflow_indication(CTX_wm_area(C), region, &mask);
+  ui::view2d_mask_from_win(region->v2d, mask);
+  mask.xmin += sspreadsheet.runtime->left_column_width;
+  mask.ymax -= sspreadsheet.runtime->top_row_height;
+  ED_region_draw_overflow_indication(CTX_wm_area(*C), *region, &mask);
 
   /* Tag other regions for redraw, because the main region updates data for them. */
-  ARegion *footer = BKE_area_find_region_type(CTX_wm_area(C), RGN_TYPE_FOOTER);
+  ARegion *footer = BKE_area_find_region_type(CTX_wm_area(*C), RGN_TYPE_FOOTER);
   ED_region_tag_redraw(footer);
-  ARegion *sidebar = BKE_area_find_region_type(CTX_wm_area(C), RGN_TYPE_UI);
+  ARegion *sidebar = BKE_area_find_region_type(CTX_wm_area(*C), RGN_TYPE_UI);
   ED_region_tag_redraw(sidebar);
 }
 
-static void spreadsheet_main_region_listener(const wmRegionListenerParams *params)
+static void spreadsheet_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
-  SpaceSpreadsheet *sspreadsheet = params->area->spacedata.first_as<SpaceSpreadsheet>();
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
+  const SpaceSpreadsheet *sspreadsheet = params.area->spacedata.first_as<SpaceSpreadsheet>();
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE: {
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_MODE:
         case ND_FRAME:
         case ND_OB_ACTIVE: {
@@ -541,7 +541,7 @@ static void spreadsheet_main_region_listener(const wmRegionListenerParams *param
       break;
     }
     case NC_ID: {
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -551,7 +551,7 @@ static void spreadsheet_main_region_listener(const wmRegionListenerParams *param
       break;
     }
     case NC_SPACE: {
-      if (wmn->data == ND_SPACE_SPREADSHEET) {
+      if (wmn.data == ND_SPACE_SPREADSHEET) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -575,28 +575,28 @@ static void spreadsheet_main_region_listener(const wmRegionListenerParams *param
   }
 }
 
-static void spreadsheet_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void spreadsheet_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
 
 static void spreadsheet_header_region_draw(const bContext *C, ARegion *region)
 {
-  spreadsheet_update_context(C);
+  spreadsheet_update_context(*C);
   ED_region_header(C, region);
 }
 
-static void spreadsheet_header_region_free(ARegion * /*region*/) {}
+static void spreadsheet_header_region_free(ARegion & /*region*/) {}
 
-static void spreadsheet_header_region_listener(const wmRegionListenerParams *params)
+static void spreadsheet_header_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
-  SpaceSpreadsheet *sspreadsheet = params->area->spacedata.first_as<SpaceSpreadsheet>();
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
+  const SpaceSpreadsheet *sspreadsheet = params.area->spacedata.first_as<SpaceSpreadsheet>();
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE: {
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_MODE:
         case ND_OB_ACTIVE: {
           ED_region_tag_redraw(region);
@@ -610,7 +610,7 @@ static void spreadsheet_header_region_listener(const wmRegionListenerParams *par
       break;
     }
     case NC_SPACE: {
-      if (wmn->data == ND_SPACE_SPREADSHEET) {
+      if (wmn.data == ND_SPACE_SPREADSHEET) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -633,31 +633,31 @@ static void spreadsheet_header_region_listener(const wmRegionListenerParams *par
   }
 }
 
-static void spreadsheet_footer_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void spreadsheet_footer_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
 
 static void spreadsheet_footer_region_draw(const bContext *C, ARegion *region)
 {
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
-  SpaceSpreadsheet_Runtime *runtime = sspreadsheet->runtime;
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(*C);
+  const SpaceSpreadsheet_Runtime &runtime = *sspreadsheet.runtime;
   std::stringstream ss;
   ss << IFACE_("Rows:") << " ";
-  if (runtime->visible_rows != runtime->tot_rows) {
+  if (runtime.visible_rows != runtime.tot_rows) {
     char visible_rows_str[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
-    BLI_str_format_int_grouped(visible_rows_str, runtime->visible_rows);
+    BLI_str_format_int_grouped(visible_rows_str, runtime.visible_rows);
     ss << visible_rows_str << " / ";
   }
   char tot_rows_str[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
-  BLI_str_format_int_grouped(tot_rows_str, runtime->tot_rows);
-  ss << tot_rows_str << "   |   " << IFACE_("Columns:") << " " << runtime->tot_columns;
+  BLI_str_format_int_grouped(tot_rows_str, runtime.tot_rows);
+  ss << tot_rows_str << "   |   " << IFACE_("Columns:") << " " << runtime.tot_columns;
   std::string stats_str = ss.str();
 
   ui::theme::frame_buffer_clear(TH_BACK);
 
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
-  const uiStyle *style = ui::style_get_dpi();
+  ui::Block &block = *block_begin(*C, region, __func__, ui::EmbossType::Emboss);
+  const uiStyle &style = *ui::style_get_dpi();
   ui::Layout &layout = ui::block_layout(block,
                                         ui::LayoutDirection::Horizontal,
                                         ui::LayoutType::Header,
@@ -672,22 +672,22 @@ static void spreadsheet_footer_region_draw(const bContext *C, ARegion *region)
   layout.label(stats_str, ICON_NONE);
   ui::block_layout_resolve(block);
   block_align_end(block);
-  block_end(C, block);
-  block_draw(C, block);
+  block_end(*C, block);
+  block_draw(*C, block);
 }
 
-static void spreadsheet_footer_region_free(ARegion * /*region*/) {}
+static void spreadsheet_footer_region_free(ARegion & /*region*/) {}
 
-static void spreadsheet_footer_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void spreadsheet_footer_region_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void spreadsheet_dataset_region_listener(const wmRegionListenerParams *params)
+static void spreadsheet_dataset_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE: {
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
           ED_region_tag_redraw(region);
           break;
@@ -698,7 +698,7 @@ static void spreadsheet_dataset_region_listener(const wmRegionListenerParams *pa
       ED_region_tag_redraw(region);
       break;
     case NC_ID: {
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -710,81 +710,81 @@ static void spreadsheet_dataset_region_listener(const wmRegionListenerParams *pa
 
 static void spreadsheet_dataset_region_draw(const bContext *C, ARegion *region)
 {
-  spreadsheet_update_context(C);
+  spreadsheet_update_context(*C);
   ED_region_panels(C, region);
 }
 
-static void spreadsheet_sidebar_init(wmWindowManager *wm, ARegion *region)
+static void spreadsheet_sidebar_init(wmWindowManager *wm, ARegion &region)
 {
   ui::panel_category_active_set_default(region, "Filters");
   ED_region_panels_init(wm, region);
 
   wmKeyMap *keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Spreadsheet Generic", SPACE_SPREADSHEET, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Spreadsheet Generic", SPACE_SPREADSHEET, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
-static void spreadsheet_right_region_free(ARegion * /*region*/) {}
+static void spreadsheet_right_region_free(ARegion & /*region*/) {}
 
-static void spreadsheet_right_region_listener(const wmRegionListenerParams * /*params*/) {}
+static void spreadsheet_right_region_listener(const wmRegionListenerParams & /*params*/) {}
 
-static void spreadsheet_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
+static void spreadsheet_blend_read_data(BlendDataReader &reader, SpaceLink &sl)
 {
-  SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(sl);
+  SpaceSpreadsheet &sspreadsheet = reinterpret_cast<SpaceSpreadsheet &>(sl);
 
-  sspreadsheet->runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__);
-  BLO_read_struct_list(reader, SpreadsheetRowFilter, &sspreadsheet->row_filters);
-  for (SpreadsheetRowFilter &row_filter : sspreadsheet->row_filters) {
-    BLO_read_string(reader, &row_filter.value_string);
+  sspreadsheet.runtime = MEM_new<SpaceSpreadsheet_Runtime>(__func__);
+  BLO_read_struct_list(&reader, SpreadsheetRowFilter, sspreadsheet.row_filters);
+  for (SpreadsheetRowFilter &row_filter : sspreadsheet.row_filters) {
+    BLO_read_string(&reader, &row_filter.value_string);
   }
 
   BLO_read_pointer_array_and_validate_size(
-      reader, &sspreadsheet->tables, &sspreadsheet->num_tables);
-  for (const int i : IndexRange(sspreadsheet->num_tables)) {
-    BLO_read_struct(reader, SpreadsheetTable, &sspreadsheet->tables[i]);
-    spreadsheet_table_blend_read(reader, sspreadsheet->tables[i]);
+      &reader, &sspreadsheet.tables, &sspreadsheet.num_tables);
+  for (const int i : IndexRange(sspreadsheet.num_tables)) {
+    BLO_read_struct(reader, SpreadsheetTable, &sspreadsheet.tables[i]);
+    spreadsheet_table_blend_read(reader, *sspreadsheet.tables[i]);
   }
 
-  spreadsheet_table_id_blend_read(reader, &sspreadsheet->geometry_id.base);
+  spreadsheet_table_id_blend_read(&reader, sspreadsheet.geometry_id.base);
 }
 
-static void spreadsheet_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void spreadsheet_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  BlendWriter *writer = screen_writer.writer;
-  writer->write_struct_cast<SpaceSpreadsheet>(
-      sl, [](BlendStructWriter<SpaceSpreadsheet> &struct_writer) {
+  BlendWriter &writer = *screen_writer.writer;
+  writer.write_struct_cast<SpaceSpreadsheet>(
+      &sl, [](BlendStructWriter<SpaceSpreadsheet> &struct_writer) {
         struct_writer.shallow_data.runtime = nullptr;
       });
-  SpaceSpreadsheet *sspreadsheet = reinterpret_cast<SpaceSpreadsheet *>(sl);
+  const SpaceSpreadsheet &sspreadsheet = reinterpret_cast<SpaceSpreadsheet &>(sl);
 
-  for (SpreadsheetRowFilter &row_filter : sspreadsheet->row_filters) {
-    writer->write_struct(&row_filter);
-    writer->write_string(row_filter.value_string);
+  for (const SpreadsheetRowFilter &row_filter : sspreadsheet.row_filters) {
+    writer.write_struct(&row_filter);
+    writer.write_string(row_filter.value_string);
   }
 
-  writer->write_pointer_array(sspreadsheet->num_tables, sspreadsheet->tables);
-  for (const int i : IndexRange(sspreadsheet->num_tables)) {
-    spreadsheet_table_blend_write(writer, sspreadsheet->tables[i]);
+  writer.write_pointer_array(sspreadsheet.num_tables, sspreadsheet.tables);
+  for (const int i : IndexRange(sspreadsheet.num_tables)) {
+    spreadsheet_table_blend_write(writer, *sspreadsheet.tables[i]);
   }
 
-  spreadsheet_table_id_blend_write_content_geometry(writer, &sspreadsheet->geometry_id);
+  spreadsheet_table_id_blend_write_content_geometry(writer, sspreadsheet.geometry_id);
 }
 
-static void spreadsheet_cursor(wmWindow *win, ScrArea *area, ARegion *region)
+static void spreadsheet_cursor(wmWindow &win, ScrArea &area, const ARegion &region)
 {
-  SpaceSpreadsheet &sspreadsheet = *area->spacedata.first_as<SpaceSpreadsheet>();
+  SpaceSpreadsheet &sspreadsheet = *area.spacedata.first_as<SpaceSpreadsheet>();
 
-  const int2 cursor_re{win->runtime->eventstate->xy[0] - region->winrct.xmin,
-                       win->runtime->eventstate->xy[1] - region->winrct.ymin};
-  if (find_hovered_column_header_edge(sspreadsheet, *region, cursor_re)) {
-    WM_cursor_set(win, WM_CURSOR_X_MOVE);
+  const int2 cursor_re{win.runtime->eventstate->xy[0] - region.winrct.xmin,
+                       win.runtime->eventstate->xy[1] - region.winrct.ymin};
+  if (find_hovered_column_header_edge(sspreadsheet, region, cursor_re)) {
+    WM_cursor_set(&win, WM_CURSOR_X_MOVE);
     return;
   }
-  if (find_hovered_column_header(sspreadsheet, *region, cursor_re)) {
-    WM_cursor_set(win, WM_CURSOR_HAND);
+  if (find_hovered_column_header(sspreadsheet, region, cursor_re)) {
+    WM_cursor_set(&win, WM_CURSOR_HAND);
     return;
   }
-  WM_cursor_set(win, WM_CURSOR_DEFAULT);
+  WM_cursor_set(&win, WM_CURSOR_DEFAULT);
 }
 
 void register_spacetype()

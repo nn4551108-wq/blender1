@@ -157,7 +157,7 @@ struct Displacement {
    * Averaging of displacement for vertices created for over coarse vertices
    * and edges is done by subdiv code.
    */
-  void (*eval_displacement)(Displacement *displacement,
+  void (*eval_displacement)(Displacement &displacement,
                             int ptex_face_index,
                             float u,
                             float v,
@@ -242,12 +242,12 @@ VtxBoundaryInterpolation vtx_boundary_interpolation_from_subsurf(int boundary_sm
 /** \name Statistics
  * \{ */
 
-void stats_init(SubdivStats *stats);
+void stats_init(SubdivStats &stats);
 
-void stats_begin(SubdivStats *stats, StatsValue value);
-void stats_end(SubdivStats *stats, StatsValue value);
+void stats_begin(SubdivStats &stats, StatsValue value);
+void stats_end(SubdivStats &stats, StatsValue value);
 
-void stats_reset(SubdivStats *stats, StatsValue value);
+void stats_reset(SubdivStats &stats, StatsValue value);
 
 void stats_print(const SubdivStats *stats);
 
@@ -257,7 +257,7 @@ void stats_print(const SubdivStats *stats);
 /** \name Settings
  * \{ */
 
-bool settings_equal(const Settings *settings_a, const Settings *settings_b);
+bool settings_equal(const Settings &settings_a, const Settings &settings_b);
 
 /** \} */
 
@@ -269,8 +269,8 @@ bool settings_equal(const Settings *settings_a, const Settings *settings_b);
  * Construct new subdivision surface descriptor, from scratch, using given
  * settings and topology.
  */
-Subdiv *new_from_converter(const Settings *settings, OpenSubdiv_Converter *converter);
-Subdiv *new_from_mesh(const Settings *settings, const Mesh *mesh);
+Subdiv &new_from_converter(const Settings &settings, OpenSubdiv_Converter &converter);
+Subdiv *new_from_mesh(const Settings &settings, const Mesh &mesh);
 
 /**
  * Similar to above, but will not re-create descriptor if it was created for the
@@ -282,9 +282,9 @@ Subdiv *new_from_mesh(const Settings *settings, const Mesh *mesh);
  * descriptor. This will create a new descriptor without any extra checks.
  */
 Subdiv *update_from_converter(Subdiv *subdiv,
-                              const Settings *settings,
-                              OpenSubdiv_Converter *converter);
-Subdiv *update_from_mesh(Subdiv *subdiv, const Settings *settings, const Mesh *mesh);
+                              const Settings &settings,
+                              OpenSubdiv_Converter &converter);
+Subdiv *update_from_mesh(Subdiv *subdiv, const Settings &settings, const Mesh &mesh);
 
 void free(Subdiv *subdiv);
 
@@ -294,11 +294,11 @@ void free(Subdiv *subdiv);
 /** \name Displacement API
  * \{ */
 
-void displacement_attach_from_multires(Subdiv *subdiv,
-                                       const Mesh *mesh,
-                                       const MultiresModifierData *mmd);
+void displacement_attach_from_multires(Subdiv &subdiv,
+                                       const Mesh &mesh,
+                                       const MultiresModifierData &mmd);
 
-void displacement_detach(Subdiv *subdiv);
+void displacement_detach(Subdiv &subdiv);
 
 /** \} */
 
@@ -311,7 +311,7 @@ void displacement_detach(Subdiv *subdiv);
  * with the total number of ptex faces being the last element in the array. The array is of length
  * `base face count + 1`.
  */
-Span<int> face_ptex_offset_get(Subdiv *subdiv);
+Span<int> face_ptex_offset_get(Subdiv &subdiv);
 
 /** \} */
 
@@ -325,15 +325,15 @@ Span<int> face_ptex_offset_get(Subdiv *subdiv);
  */
 BLI_INLINE void ptex_face_uv_to_grid_uv(float ptex_u,
                                         float ptex_v,
-                                        float *r_grid_u,
-                                        float *r_grid_v);
+                                        float &r_grid_u,
+                                        float &r_grid_v);
 BLI_INLINE float2 ptex_face_uv_to_grid_uv(const float2 &ptex_uv);
 
 /** Inverse of above. */
 BLI_INLINE void grid_uv_to_ptex_face_uv(float grid_u,
                                         float grid_v,
-                                        float *r_ptex_u,
-                                        float *r_ptex_v);
+                                        float &r_ptex_u,
+                                        float &r_ptex_v);
 
 /**
  * For a given subdivision level (which is NOT refinement level) get size of
@@ -349,8 +349,8 @@ BLI_INLINE int grid_size_from_level(int level);
  */
 BLI_INLINE int rotate_quad_to_corner(float quad_u,
                                      float quad_v,
-                                     float *r_corner_u,
-                                     float *r_corner_v);
+                                     float &r_corner_u,
+                                     float &r_corner_v);
 BLI_INLINE float2 rotate_quad_to_corner(int corner, const float2 &quad);
 
 /**
@@ -358,7 +358,7 @@ BLI_INLINE float2 rotate_quad_to_corner(int corner, const float2 &quad);
  * normalized ptex coordinates.
  */
 BLI_INLINE void rotate_grid_to_quad(
-    int corner, float grid_u, float grid_v, float *r_quad_u, float *r_quad_v);
+    int corner, float grid_u, float grid_v, float &r_quad_u, float &r_quad_v);
 
 /** Convert Blender edge crease value to OpenSubdiv sharpness. */
 BLI_INLINE float crease_to_sharpness(float crease);

@@ -38,10 +38,10 @@ SeqResult source_image_cache_get(const RenderData *context,
                                  const Strip *strip,
                                  float timeline_frame);
 
-void source_image_cache_invalidate_strip(Scene *scene, const Strip *strip);
+void source_image_cache_invalidate_strip(const Scene *scene, const Strip *strip);
 
 void source_image_cache_clear(Scene *scene);
-void source_image_cache_destroy(Scene *scene);
+void source_image_cache_destroy(Scene &scene);
 
 bool source_image_cache_evict(Scene *scene);
 

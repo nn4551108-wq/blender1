@@ -46,52 +46,52 @@ static void init_data(ModifierData *md)
 {
   auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(amd, modifier);
-  modifier::greasepencil::init_influence_data(&amd->influence, false);
+  modifier::greasepencil::init_influence_data(amd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *amd = reinterpret_cast<const GreasePencilArmatureModifierData *>(md);
-  auto *tamd = reinterpret_cast<GreasePencilArmatureModifierData *>(target);
+  const auto &amd = *reinterpret_cast<const GreasePencilArmatureModifierData *>(md);
+  auto &tamd = reinterpret_cast<GreasePencilArmatureModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tamd->influence);
+  modifier::greasepencil::free_influence_data(tamd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&amd->influence, &tamd->influence, flag);
+  modifier::greasepencil::copy_influence_data(amd.influence, tamd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&amd->influence);
+  auto &amd = *reinterpret_cast<GreasePencilArmatureModifierData *>(md);
+  modifier::greasepencil::free_influence_data(amd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&amd->influence, ob, walk, user_data);
-  walk(user_data, ob, reinterpret_cast<ID **>(&amd->object), IDWALK_CB_NOP);
+  auto &amd = reinterpret_cast<GreasePencilArmatureModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(amd.influence, ob, walk, user_data);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd.object), IDWALK_CB_NOP);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
+  const auto &amd = *reinterpret_cast<GreasePencilArmatureModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the armature is missing).
    *
    * In other cases it should be impossible to have a type mismatch. */
-  return !amd->object || amd->object->type != OB_ARMATURE;
+  return !amd.object || amd.object->type != OB_ARMATURE;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
-  if (amd->object != nullptr) {
-    DEG_add_object_relation(ctx->node, amd->object, DEG_OB_COMP_EVAL_POSE, "Armature Modifier");
-    DEG_add_object_relation(ctx->node, amd->object, DEG_OB_COMP_TRANSFORM, "Armature Modifier");
+  const auto &amd = reinterpret_cast<GreasePencilArmatureModifierData &>(md);
+  if (amd.object != nullptr) {
+    DEG_add_object_relation(ctx.node, *amd.object, DEG_OB_COMP_EVAL_POSE, "Armature Modifier");
+    DEG_add_object_relation(ctx.node, *amd.object, DEG_OB_COMP_TRANSFORM, "Armature Modifier");
   }
-  DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Armature Modifier");
+  DEG_add_object_relation(ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Armature Modifier");
 }
 
 static ImplicitSharingPtrAndData save_shared_attribute(const bke::GAttributeReader &attribute)
@@ -104,9 +104,10 @@ static ImplicitSharingPtrAndData save_shared_attribute(const bke::GAttributeRead
     attribute.sharing_info->add_user();
     return {ImplicitSharingPtr(attribute.sharing_info), data};
   }
-  auto *data = new ImplicitSharedValue<GArray<>>(attribute.varray.type(), attribute.varray.size());
-  attribute.varray.materialize(data->data.data());
-  return {ImplicitSharingPtr<>(data), data->data.data()};
+  auto &data = *new ImplicitSharedValue<GArray<>>(attribute.varray.type(),
+                                                  attribute.varray.size());
+  attribute.varray.materialize(data.data.data());
+  return {ImplicitSharingPtr<>(&data), data.data.data()};
 }
 
 static void modify_curves(ModifierData &md,
@@ -260,24 +261,24 @@ static void modify_curves(ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using namespace modifier::greasepencil;
 
   const auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  bke::GeometryComponentEditData::remember_deformed_positions_if_necessary(*geometry_set);
+  bke::GeometryComponentEditData::remember_deformed_positions_if_necessary(geometry_set);
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   MutableSpan<bke::GreasePencilDrawingEditHints> edit_hints = {};
-  if (geometry_set->has_component<bke::GeometryComponentEditData>()) {
+  if (geometry_set.has_component<bke::GeometryComponentEditData>()) {
     bke::GeometryComponentEditData &edit_component =
-        geometry_set->get_component_for_write<bke::GeometryComponentEditData>();
+        geometry_set.get_component_for_write<bke::GeometryComponentEditData>();
     if (auto &hints = edit_component.grease_pencil_edit_hints_) {
       if (!hints->drawing_hints) {
         hints->drawing_hints.emplace(hints->grease_pencil_id_orig.layers().size());
@@ -305,38 +306,38 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   modifier::greasepencil::draw_vertex_group_settings(C, layout, ptr);
 
   ui::Layout &col = layout.column(true, IFACE_("Bind To"));
-  col.prop(ptr, "use_vertex_groups", UI_ITEM_NONE, IFACE_("Vertex Groups"), ICON_NONE);
-  col.prop(ptr, "use_bone_envelopes", UI_ITEM_NONE, IFACE_("Bone Envelopes"), ICON_NONE);
+  col.prop(&ptr, "use_vertex_groups", UI_ITEM_NONE, IFACE_("Vertex Groups"), ICON_NONE);
+  col.prop(&ptr, "use_bone_envelopes", UI_ITEM_NONE, IFACE_("Bone Envelopes"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilArmature, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *amd = reinterpret_cast<const GreasePencilArmatureModifierData *>(md);
+  const auto &amd = reinterpret_cast<const GreasePencilArmatureModifierData &>(md);
 
-  writer->write_struct(amd);
-  modifier::greasepencil::write_influence_data(writer, &amd->influence);
+  writer.write_struct(&amd);
+  modifier::greasepencil::write_influence_data(writer, amd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
+  auto &amd = reinterpret_cast<GreasePencilArmatureModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &amd->influence);
+  modifier::greasepencil::read_influence_data(reader, amd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilArmature = {

@@ -35,21 +35,21 @@ struct BoidBrainData {
   struct RNG *rng;
 };
 
-void boids_precalc_rules(struct ParticleSettings *part, float cfra);
+void boids_precalc_rules(struct ParticleSettings &part, float cfra);
 /**
  * Determines the velocity the boid wants to have.
  */
-void boid_brain(BoidBrainData *bbd, int p, struct ParticleData *pa);
+void boid_brain(BoidBrainData &bbd, int p, struct ParticleData &pa);
 /**
  * Tries to realize the wanted velocity taking all constraints into account.
  */
-void boid_body(BoidBrainData *bbd, struct ParticleData *pa);
-void boid_default_settings(struct BoidSettings *boids);
+void boid_body(BoidBrainData &bbd, struct ParticleData &pa);
+void boid_default_settings(struct BoidSettings &boids);
 struct BoidRule *boid_new_rule(eBoidRuleType type);
-struct BoidState *boid_new_state(struct BoidSettings *boids);
-struct BoidState *boid_duplicate_state(struct BoidSettings *boids, struct BoidState *state);
+struct BoidState &boid_new_state(struct BoidSettings &boids);
+struct BoidState &boid_duplicate_state(struct BoidSettings &boids, const struct BoidState &state);
 void boid_free_settings(struct BoidSettings *boids);
 struct BoidSettings *boid_copy_settings(const struct BoidSettings *boids);
-struct BoidState *boid_get_current_state(struct BoidSettings *boids);
+struct BoidState *boid_get_current_state(struct BoidSettings &boids);
 
 }  // namespace blender

@@ -80,7 +80,7 @@ class LightProbes : Overlay {
       return;
     }
 
-    const Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     const LightProbe &prb = DRW_object_get_data_for_drawing<LightProbe>(*ob_ref.object);
     const bool show_clipping = (prb.flag & LIGHTPROBE_FLAG_SHOW_CLIP_DIST) != 0;
     const bool show_parallax = (prb.flag & LIGHTPROBE_FLAG_SHOW_PARALLAX) != 0;
@@ -89,7 +89,7 @@ class LightProbes : Overlay {
 
     const select::ID select_id = res.select_id(ob_ref);
     const float4 color = res.object_wire_color(ob_ref, state);
-    ExtraInstanceData data(ob->object_to_world(), color, 1.0f);
+    ExtraInstanceData data(ob.object_to_world(), color, 1.0f);
     float4x4 &matrix = data.object_to_world;
     float &clip_start = matrix[2].w;
     float &clip_end = matrix[3].w;
@@ -108,7 +108,7 @@ class LightProbes : Overlay {
                                                    call_buffers_.cube_buf :
                                                    call_buffers_.sphere_buf;
           const float f = 1.0f - prb.falloff;
-          ExtraInstanceData data(ob->object_to_world(), color, prb.distinf);
+          ExtraInstanceData data(ob.object_to_world(), color, prb.distinf);
           attenuation.append(data, select_id);
           data.object_to_world[3].w = prb.distinf * f;
           attenuation.append(data, select_id);
@@ -120,7 +120,7 @@ class LightProbes : Overlay {
                                                 call_buffers_.sphere_buf;
           const float dist = ((prb.flag & LIGHTPROBE_FLAG_CUSTOM_PARALLAX) != 0) ? prb.distpar :
                                                                                    prb.distinf;
-          parallax.append(ExtraInstanceData(ob->object_to_world(), color, dist), select_id);
+          parallax.append(ExtraInstanceData(ob.object_to_world(), color, dist), select_id);
         }
         break;
       case LIGHTPROBE_TYPE_VOLUME: {
@@ -129,7 +129,7 @@ class LightProbes : Overlay {
         call_buffers_.probe_grid_buf.append(data, select_id);
         {
           /* Display surfel density as a cube. */
-          float3 axes_len = math::to_scale(ob->object_to_world());
+          float3 axes_len = math::to_scale(ob.object_to_world());
           float max_axis_len = math::reduce_max(axes_len);
           float3 local_surfel_size = (0.5f / prb.grid_surfel_density) * (max_axis_len / axes_len);
 
@@ -137,13 +137,13 @@ class LightProbes : Overlay {
               float3(-1.0f + local_surfel_size),
               math::Quaternion::identity(),
               float3(local_surfel_size));
-          surfel_density_mat = ob->object_to_world() * surfel_density_mat;
+          surfel_density_mat = ob.object_to_world() * surfel_density_mat;
           call_buffers_.cube_buf.append(ExtraInstanceData(surfel_density_mat, color, 1.0f),
                                         select_id);
         }
 
         if (show_influence) {
-          call_buffers_.cube_buf.append(ExtraInstanceData(ob->object_to_world(), color, 1.0f),
+          call_buffers_.cube_buf.append(ExtraInstanceData(ob.object_to_world(), color, 1.0f),
                                         select_id);
         }
 
@@ -179,8 +179,8 @@ class LightProbes : Overlay {
         matrix.z_axis() = float3(0);
         call_buffers_.cube_buf.append(data, select_id);
 
-        matrix.view<3, 3>() = math::normalize(float3x3(ob->object_to_world().view<3, 3>()));
-        draw_size = ob->empty_drawsize;
+        matrix.view<3, 3>() = math::normalize(float3x3(ob.object_to_world().view<3, 3>()));
+        draw_size = ob.empty_drawsize;
         call_buffers_.single_arrow_buf.append(data, select_id);
         break;
     }
@@ -234,7 +234,7 @@ class LightProbes : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 
@@ -244,7 +244,7 @@ class LightProbes : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(ps_dots_, view);
   }
 };

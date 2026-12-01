@@ -14,21 +14,21 @@
 
 namespace blender {
 
-void STL_import(bContext *C, const STLImportParams *import_params)
+void STL_import(const bContext *C, const STLImportParams &import_params)
 {
   SCOPED_TIMER("STL Import");
-  io::stl::importer_main(C, *import_params);
+  io::stl::importer_main(C, import_params);
 }
 
-void STL_export(bContext *C, const STLExportParams *export_params)
+void STL_export(const bContext *C, const STLExportParams &export_params)
 {
   SCOPED_TIMER("STL Export");
-  io::stl::exporter_main(C, *export_params);
+  io::stl::exporter_main(C, export_params);
 }
 
-Mesh *STL_import_mesh(const STLImportParams *import_params)
+Mesh *STL_import_mesh(const STLImportParams &import_params)
 {
-  return io::stl::read_stl_file(*import_params);
+  return io::stl::read_stl_file(import_params);
 }
 
 }  // namespace blender

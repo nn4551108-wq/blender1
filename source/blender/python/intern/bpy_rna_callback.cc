@@ -81,13 +81,13 @@ static PyObject *PyC_Tuple_CopySized(PyObject *src, int len_dst)
   return dst;
 }
 
-static void cb_wm_cursor_draw(bContext *C,
+static void cb_wm_cursor_draw(bContext &C,
                               const int2 &xy,
                               const float2 & /*tilt*/,
                               void *customdata)
 {
   PyGILState_STATE gilstate;
-  bpy_context_set(C, &gilstate);
+  bpy_context_set(&C, &gilstate);
 
   PyObject *cb_func, *cb_args, *result;
   cb_func = PyTuple_GET_ITEM((PyObject *)customdata, 1);
@@ -112,7 +112,7 @@ static void cb_wm_cursor_draw(bContext *C,
     PyErr_Print();
   }
 
-  bpy_context_clear(C, &gilstate);
+  bpy_context_clear(&C, &gilstate);
 }
 
 #if 0
@@ -146,7 +146,7 @@ PyObject *pyrna_callback_add(BPy_StructRNA *self, PyObject *args)
   if (RNA_struct_is_a(self->ptr.type, RNA_Region)) {
     if (cb_event_str) {
       if (pyrna_enum_value_from_id(
-              region_draw_mode_items, cb_event_str, &cb_event, "bpy_struct.callback_add()") == -1)
+              region_draw_mode_items, cb_event_str, cb_event, "bpy_struct.callback_add()") == -1)
       {
         return nullptr;
       }
@@ -156,7 +156,7 @@ PyObject *pyrna_callback_add(BPy_StructRNA *self, PyObject *args)
     }
 
     handle = ED_region_draw_cb_activate(
-        ((ARegion *)self->ptr.data)->type, cb_region_draw, (void *)args, cb_event);
+        *(((ARegion *)self->ptr.data)->type), cb_region_draw, (void *)args, cb_event);
     Py_INCREF(args);
   }
   else {
@@ -194,7 +194,7 @@ PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
     customdata = ED_region_draw_cb_customdata(handle);
     Py_DECREF((PyObject *)customdata);
 
-    ED_region_draw_cb_exit(((ARegion *)self->ptr.data)->type, handle);
+    ED_region_draw_cb_exit(*(((ARegion *)self->ptr.data)->type), handle);
   }
   else {
     PyErr_SetString(PyExc_TypeError, "callback_remove(): type does not support callbacks");
@@ -209,7 +209,7 @@ PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
 #endif
 
 /* reverse of rna_Space_refine() */
-static eSpace_Type rna_Space_refine_reverse(StructRNA *srna)
+static eSpace_Type rna_Space_refine_reverse(const StructRNA *srna)
 {
   if (srna == RNA_SpaceView3D) {
     return SPACE_VIEW3D;
@@ -276,7 +276,7 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
   void *handle;
   PyObject *cls;
   PyObject *cb_func, *cb_args;
-  StructRNA *srna;
+  const StructRNA *srna;
 
   if (PyTuple_GET_SIZE(args) < 2) {
     PyErr_SetString(PyExc_ValueError, "handler_add(handler): expected at least 2 args");
@@ -325,11 +325,11 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
 
-    handle = WM_cursor_overlay_activate(params.space_type_enum.value,
-                                        params.region_type_enum.value,
-                                        nullptr,
-                                        cb_wm_cursor_draw,
-                                        static_cast<void *>(args));
+    handle = &WM_cursor_overlay_activate(params.space_type_enum.value,
+                                         params.region_type_enum.value,
+                                         nullptr,
+                                         cb_wm_cursor_draw,
+                                         static_cast<void *>(args));
   }
   else if (RNA_struct_is_a(srna, RNA_Space)) {
     struct {
@@ -364,7 +364,7 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
 
-    SpaceType *st = BKE_spacetype_from_id(spaceid);
+    const SpaceType &st = *BKE_spacetype_from_id(spaceid);
     ARegionType *art = BKE_regiontype_from_id(st, params.region_type_enum.value);
     if (art == nullptr) {
       PyErr_Format(
@@ -372,7 +372,7 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
     handle = ED_region_draw_cb_activate(
-        art, cb_region_draw, static_cast<void *>(args), params.event_enum.value);
+        *art, cb_region_draw, static_cast<void *>(args), params.event_enum.value);
   }
   else {
     PyErr_SetString(PyExc_TypeError, "callback_add(): type does not support callbacks");
@@ -400,7 +400,7 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
   PyObject *cls;
   PyObject *py_handle;
   void *handle;
-  StructRNA *srna;
+  const StructRNA *srna;
   bool capsule_clear = false;
   bool handle_removed = false;
 
@@ -465,7 +465,7 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
 
-    SpaceType *st = BKE_spacetype_from_id(spaceid);
+    const SpaceType &st = *BKE_spacetype_from_id(spaceid);
     ARegionType *art = BKE_regiontype_from_id(st, params.region_type_enum.value);
     if (art == nullptr) {
       PyErr_Format(PyExc_TypeError,
@@ -474,7 +474,7 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
                    params.region_type_enum.value_orig);
       return nullptr;
     }
-    handle_removed = ED_region_draw_cb_exit(art, handle);
+    handle_removed = ED_region_draw_cb_exit(*art, handle);
     capsule_clear = true;
   }
   else {
@@ -518,13 +518,13 @@ static void cb_customdata_free(void *customdata)
   PyGILState_Release(gilstate);
 }
 
-void BPY_callback_screen_free(ARegionType *art)
+void BPY_callback_screen_free(ARegionType &art)
 {
   ED_region_draw_cb_remove_by_type(
       art, reinterpret_cast<void *>(cb_region_draw), cb_customdata_free);
 }
 
-void BPY_callback_wm_free(wmWindowManager *wm)
+void BPY_callback_wm_free(wmWindowManager &wm)
 {
   WM_cursor_overlay_remove_by_type(wm, cb_wm_cursor_draw, cb_customdata_free);
 }

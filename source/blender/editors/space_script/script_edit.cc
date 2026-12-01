@@ -38,7 +38,7 @@ static wmOperatorStatus run_pyfile_exec(bContext *C, wmOperator *op)
   RNA_string_get(op->ptr, "filepath", filepath);
 #ifdef WITH_PYTHON
   if (BPY_run_filepath(C, filepath, op->reports)) {
-    ARegion *region = CTX_wm_region(C);
+    ARegion *region = CTX_wm_region(*C);
     if (region != nullptr) {
       ED_region_tag_redraw(region);
     }
@@ -66,20 +66,20 @@ void SCRIPT_OT_python_file_run(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
   prop = RNA_def_string_file_path(ot->srna, "filepath", nullptr, FILE_MAX, "Path", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
 }
 
 #ifdef WITH_PYTHON
-static bool script_test_modal_operators(bContext *C)
+static bool script_test_modal_operators(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  for (wmWindow &win : wm->windows) {
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  for (wmWindow &win : wm.windows) {
     for (wmEventHandler &handler_base : win.runtime->modalhandlers) {
       if (handler_base.type == WM_HANDLER_TYPE_OP) {
-        wmEventHandler_Op *handler = reinterpret_cast<wmEventHandler_Op *>(&handler_base);
-        if (handler->op != nullptr) {
-          wmOperatorType *ot = handler->op->type;
-          if (ot->rna_ext.srna) {
+        const wmEventHandler_Op &handler = reinterpret_cast<wmEventHandler_Op &>(handler_base);
+        if (handler.op != nullptr) {
+          const wmOperatorType &ot = *handler.op->type;
+          if (ot.rna_ext.srna) {
             return true;
           }
         }
@@ -97,7 +97,7 @@ static wmOperatorStatus script_reload_exec(bContext *C, wmOperator *op)
 #ifdef WITH_PYTHON
 
   /* clear running operators */
-  if (script_test_modal_operators(C)) {
+  if (script_test_modal_operators(*C)) {
     BKE_report(op->reports, RPT_ERROR, "Cannot reload with running modal operators");
     return OPERATOR_CANCELLED;
   }

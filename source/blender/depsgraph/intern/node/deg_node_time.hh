@@ -20,7 +20,7 @@ struct TimeSourceNode : public Node {
 
   void tag_update(Depsgraph *graph, eUpdateSource source) override;
 
-  void flush_update_tag(Depsgraph *graph);
+  void flush_update_tag(Depsgraph *graph) const;
 
   DEG_DEPSNODE_DECLARE;
 };

@@ -65,14 +65,14 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   snla->flag = SNLA_SHOW_MARKERS;
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&snla->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* footer */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&snla->regionbase, region);
   region->regiontype = RGN_TYPE_FOOTER;
@@ -80,7 +80,7 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   region->flag = RGN_FLAG_HIDDEN;
 
   /* track list region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&snla->regionbase, region);
   region->regiontype = RGN_TYPE_CHANNELS;
   region->alignment = RGN_ALIGN_LEFT;
@@ -90,14 +90,14 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
   region->v2d.flag = V2D_VIEWSYNC_AREA_VERTICAL;
 
   /* ui buttons */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&snla->regionbase, region);
   region->regiontype = RGN_TYPE_UI;
   region->alignment = RGN_ALIGN_RIGHT;
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&snla->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -130,68 +130,68 @@ static SpaceLink *nla_create(const ScrArea *area, const Scene *scene)
 /* Doesn't free the space-link itself. */
 static void nla_free(SpaceLink *sl)
 {
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
+  SpaceNla &snla = *reinterpret_cast<SpaceNla *>(sl);
 
-  if (snla->ads) {
-    BLI_freelistN(&snla->ads->chanbase);
-    MEM_delete(snla->ads);
+  if (snla.ads) {
+    BLI_freelistN(&snla.ads->chanbase);
+    MEM_delete(snla.ads);
   }
 }
 
 /* spacetype; init callback */
-static void nla_init(wmWindowManager *wm, ScrArea *area)
+static void nla_init(wmWindowManager *wm, ScrArea &area)
 {
-  SpaceNla *snla = area->spacedata.first_as<SpaceNla>();
+  SpaceNla &snla = *area.spacedata.first_as<SpaceNla>();
 
   /* init dope-sheet data if non-existent (i.e. for old files). */
-  if (snla->ads == nullptr) {
-    snla->ads = MEM_new<bDopeSheet>("NlaEdit DopeSheet");
-    wmWindow *win = WM_window_find_by_area(wm, area);
-    snla->ads->source = win ? reinterpret_cast<ID *>(WM_window_get_active_scene(win)) : nullptr;
+  if (snla.ads == nullptr) {
+    snla.ads = MEM_new<bDopeSheet>("NlaEdit DopeSheet");
+    const wmWindow *win = WM_window_find_by_area(*wm, &area);
+    snla.ads->source = win ? reinterpret_cast<ID *>(WM_window_get_active_scene(win)) : nullptr;
   }
 
-  ED_area_tag_refresh(area);
+  ED_area_tag_refresh(&area);
 }
 
-static SpaceLink *nla_duplicate(SpaceLink *sl)
+static SpaceLink *nla_duplicate(SpaceLink &sl)
 {
-  SpaceNla *snlan = MEM_dupalloc(reinterpret_cast<SpaceNla *>(sl));
+  SpaceNla &snlan = *MEM_dupalloc(reinterpret_cast<SpaceNla *>(&sl));
 
   /* clear or remove stuff from old */
-  snlan->ads = MEM_dupalloc(snlan->ads);
+  snlan.ads = MEM_dupalloc(snlan.ads);
 
-  return reinterpret_cast<SpaceLink *>(snlan);
+  return reinterpret_cast<SpaceLink *>(&snlan);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void nla_track_region_init(wmWindowManager *wm, ARegion *region)
+static void nla_track_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   /* ensure the 2d view sync works - main region has bottom scroller */
-  region->v2d.scroll = V2D_SCROLL_BOTTOM;
+  region.v2d.scroll = V2D_SCROLL_BOTTOM;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_LIST, region.winx, region.winy);
 
   /* own keymap */
   /* own tracks map first to override some track keymaps */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Tracks", SPACE_NLA, RGN_TYPE_WINDOW);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "NLA Tracks", SPACE_NLA, RGN_TYPE_WINDOW);
   WM_event_add_keymap_handler_poll(
-      &region->runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
+      region.runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
   /* now generic channels map for everything else that can apply */
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Animation Channels", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Animation Channels", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 /* draw entirely, view changes should be handled here */
 static void nla_track_region_draw(const bContext *C, ARegion *region)
 {
   bAnimContext ac;
-  if (!ANIM_animdata_get_context(C, &ac)) {
+  if (!ANIM_animdata_get_context(*C, &ac)) {
     return;
   }
 
@@ -200,64 +200,64 @@ static void nla_track_region_draw(const bContext *C, ARegion *region)
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac.sl);
-  View2D *v2d = &region->v2d;
+  const SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac.sl);
+  View2D &v2d = region->v2d;
 
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                     ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
   const size_t item_count = ANIM_animdata_filter(
-      &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   /* Recalculate the height of the track list.
    * Needs to be done before the call to #view2d_view_ortho. */
   int height = NLATRACK_TOT_HEIGHT(&ac, item_count);
   /* Add padding for the collapsed redo panel. */
   height += HEADERY;
-  if (!BLI_listbase_is_empty(ED_context_get_markers(C))) {
+  if (!BLI_listbase_is_empty(*ED_context_get_markers(C))) {
     height += (UI_MARKER_MARGIN_Y - NLATRACK_STEP(snla));
   }
-  v2d->tot.ymin = -height;
+  v2d.tot.ymin = -height;
   ui::view2d_curRect_clamp_y(v2d);
 
   ui::view2d_view_ortho(v2d);
 
-  draw_nla_track_list(C, &ac, region, anim_data);
+  draw_nla_track_list(*C, &ac, *region, anim_data);
 
   /* track filter next to scrubbing area */
-  ED_time_scrub_channel_search_draw(C, region, ac.ads);
+  ED_time_scrub_channel_search_draw(*C, *region, ac.ads);
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   /* scrollers */
   if (region->winy > UI_ANIM_MINY) {
     ui::view2d_scrollers_draw(v2d, nullptr);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void nla_main_region_init(wmWindowManager *wm, ARegion *region)
+static void nla_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_CUSTOM, region.winx, region.winy);
 
   /* own keymap */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Editor", SPACE_NLA, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "NLA Editor", SPACE_NLA, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 static void nla_main_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceNla *snla = CTX_wm_space_nla(C);
-  Scene *scene = CTX_data_scene(C);
+  const SpaceNla &snla = *CTX_wm_space_nla(*C);
+  const Scene &scene = *CTX_data_scene(C);
   bAnimContext ac;
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region->v2d;
 
   const int min_height = UI_ANIM_MINY;
 
@@ -268,10 +268,10 @@ static void nla_main_region_draw(const bContext *C, ARegion *region)
 
   /* time grid */
   if (region->winy > min_height) {
-    ui::view2d_draw_lines_x_frames(v2d, scene, snla->flag & SNLA_DRAWTIME, false, true);
+    ui::view2d_draw_lines_x_frames(v2d, scene, snla.flag & SNLA_DRAWTIME, false, true);
   }
 
-  ED_region_draw_cb_draw(C, region, REGION_DRAW_PRE_VIEW);
+  ED_region_draw_cb_draw(C, *region, REGION_DRAW_PRE_VIEW);
 
   /* start and end frame */
   if (region->winy > min_height) {
@@ -279,46 +279,46 @@ static void nla_main_region_draw(const bContext *C, ARegion *region)
   }
 
   /* data */
-  if (ANIM_animdata_get_context(C, &ac)) {
+  if (ANIM_animdata_get_context(*C, &ac)) {
     /* strips and backdrops */
-    draw_nla_main_data(&ac, snla, region);
+    draw_nla_main_data(&ac, &snla, *region);
 
     /* Text draw cached, in pixel-space now. */
-    ui::view2d_text_cache_draw(region);
+    ui::view2d_text_cache_draw(*region);
   }
 
   /* markers */
   ui::view2d_view_orthoSpecial(region, v2d, true);
   int marker_draw_flag = DRAW_MARKERS_MARGIN;
-  if (ED_markers_region_visible(CTX_wm_area(C), region)) {
-    ED_markers_draw(C, marker_draw_flag);
+  if (ED_markers_region_visible(CTX_wm_area(*C), *region)) {
+    ED_markers_draw(*C, marker_draw_flag);
   }
 
   /* preview range */
   ui::view2d_view_ortho(v2d);
-  ANIM_draw_previewrange(scene, v2d, 0);
+  ANIM_draw_previewrange(&scene, &v2d, 0);
 
   /* callback */
   ui::view2d_view_ortho(v2d);
-  ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_VIEW);
+  ED_region_draw_cb_draw(C, *region, REGION_DRAW_POST_VIEW);
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
-  const int fps = round_db_to_int(scene->frames_per_second());
-  ED_time_scrub_draw(region, scene, snla->flag & SNLA_DRAWTIME, true, fps);
+  const int fps = round_db_to_int(scene.frames_per_second());
+  ED_time_scrub_draw(*region, &scene, snla.flag & SNLA_DRAWTIME, true, fps);
 }
 
 static void nla_main_region_draw_overlay(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  const SpaceNla *snla = CTX_wm_space_nla(C);
-  const Scene *scene = CTX_data_scene(C);
-  View2D *v2d = &region->v2d;
+  const SpaceNla &snla = *CTX_wm_space_nla(*C);
+  const Scene &scene = *CTX_data_scene(C);
+  View2D &v2d = region->v2d;
 
   /* scrubbing region */
   ED_time_scrub_draw_current_frame(
-      region, scene, snla->flag & SNLA_DRAWTIME, region->winy >= UI_ANIM_MINY);
+      *region, scene, snla.flag & SNLA_DRAWTIME, region->winy >= UI_ANIM_MINY);
 
   /* scrollers */
   if (region->winy >= UI_ANIM_MINY) {
@@ -327,7 +327,7 @@ static void nla_main_region_draw_overlay(const bContext *C, ARegion *region)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void nla_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void nla_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -337,20 +337,20 @@ static void nla_header_region_draw(const bContext *C, ARegion *region)
   ED_region_header(C, region);
 }
 
-static void nla_footer_region_listener(const wmRegionListenerParams *params)
+static void nla_footer_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (wmn->data == ND_ANIMPLAY) {
+      if (wmn.data == ND_ANIMPLAY) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
           ED_region_tag_redraw(region);
           break;
@@ -360,14 +360,14 @@ static void nla_footer_region_listener(const wmRegionListenerParams *params)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void nla_buttons_region_init(wmWindowManager *wm, ARegion *region)
+static void nla_buttons_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   ED_region_panels_init(wm, region);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "NLA Generic", SPACE_NLA, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 static void nla_buttons_region_draw(const bContext *C, ARegion *region)
@@ -375,18 +375,18 @@ static void nla_buttons_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void nla_region_listener(const wmRegionListenerParams *params)
+static void nla_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
         case ND_FRAME:
         case ND_MARKERS:
@@ -398,7 +398,7 @@ static void nla_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_KEYS:
@@ -408,25 +408,25 @@ static void nla_region_listener(const wmRegionListenerParams *params)
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void nla_main_region_listener(const wmRegionListenerParams *params)
+static void nla_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_RENDER_OPTIONS:
         case ND_OB_ACTIVE:
         case ND_FRAME:
@@ -440,7 +440,7 @@ static void nla_main_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_KEYS:
@@ -450,35 +450,35 @@ static void nla_main_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_NODE:
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_EDITED:
           ED_region_tag_redraw(region);
           break;
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER)) {
+      if (ELEM(wmn.data, ND_LAYER)) {
         ED_region_tag_redraw(region);
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void nla_main_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void nla_main_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  Scene *scene = params->scene;
-  ARegion *region = params->region;
+  wmMsgBus *mbus = params.message_bus;
+  Scene &scene = *params.scene;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw = {};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -487,7 +487,7 @@ static void nla_main_region_message_subscribe(const wmRegionMessageSubscribePara
 
   /* Timeline depends on scene properties. */
   {
-    bool use_preview = (scene->r.flag & SCER_PRV_RANGE);
+    bool use_preview = (scene.r.flag & SCER_PRV_RANGE);
     const PropertyRNA *props[] = {
         use_preview ? &rna_Scene_frame_preview_start : &rna_Scene_frame_start,
         use_preview ? &rna_Scene_frame_preview_end : &rna_Scene_frame_end,
@@ -495,26 +495,26 @@ static void nla_main_region_message_subscribe(const wmRegionMessageSubscribePara
         &rna_Scene_frame_current,
     };
 
-    PointerRNA idptr = RNA_id_pointer_create(&scene->id);
+    PointerRNA idptr = RNA_id_pointer_create(&scene.id);
 
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
-      WM_msg_subscribe_rna(mbus, &idptr, props[i], &msg_sub_value_region_tag_redraw, __func__);
+      WM_msg_subscribe_rna(*mbus, idptr, props[i], msg_sub_value_region_tag_redraw, __func__);
     }
   }
 }
 
-static void nla_track_region_listener(const wmRegionListenerParams *params)
+static void nla_track_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       ED_region_tag_redraw(region);
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
         case ND_LAYER_CONTENT:
         case ND_FRAME:
@@ -525,7 +525,7 @@ static void nla_track_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_KEYS:
@@ -535,22 +535,22 @@ static void nla_track_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     default:
-      if (wmn->data == ND_KEYS) {
+      if (wmn.data == ND_KEYS) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void nla_track_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void nla_track_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus *mbus = params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw = {};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -568,26 +568,26 @@ static void nla_track_region_message_subscribe(const wmRegionMessageSubscribePar
     for (int i = 0; i < ARRAY_SIZE(type_array); i++) {
       msg_key_params.ptr.type = type_array[i];
       WM_msg_subscribe_rna_params(
-          mbus, &msg_key_params, &msg_sub_value_region_tag_redraw, __func__);
+          *mbus, &msg_key_params, msg_sub_value_region_tag_redraw, __func__);
     }
   }
 }
 
 /* editor level listener */
-static void nla_listener(const wmSpaceTypeListenerParams *params)
+static void nla_listener(const wmSpaceTypeListenerParams &params)
 {
-  ScrArea *area = params->area;
-  const wmNotifier *wmn = params->notifier;
+  ScrArea *area = params.area;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ANIMATION:
       /* TODO: filter specific types of changes? */
       ED_area_tag_refresh(area);
       break;
     case NC_SCENE:
 #if 0
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_OB_ACTIVE:
         case ND_OB_SELECT:
           ED_area_tag_refresh(area);
@@ -597,7 +597,7 @@ static void nla_listener(const wmSpaceTypeListenerParams *params)
       ED_area_tag_refresh(area);
       break;
     case NC_OBJECT:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_TRANSFORM:
           /* do nothing */
           break;
@@ -607,52 +607,52 @@ static void nla_listener(const wmSpaceTypeListenerParams *params)
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_NLA) {
+      if (wmn.data == ND_SPACE_NLA) {
         ED_area_tag_redraw(area);
       }
       break;
   }
 }
 
-static void nla_id_remap(ScrArea * /*area*/, SpaceLink *slink, const bke::id::IDRemapper &mappings)
+static void nla_id_remap(ScrArea * /*area*/, SpaceLink &slink, const bke::id::IDRemapper &mappings)
 {
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(slink);
+  SpaceNla &snla = reinterpret_cast<SpaceNla &>(slink);
 
-  if (snla->ads == nullptr) {
+  if (snla.ads == nullptr) {
     return;
   }
 
-  mappings.apply(reinterpret_cast<ID **>(&snla->ads->filter_grp), ID_REMAP_APPLY_DEFAULT);
-  mappings.apply((&snla->ads->source), ID_REMAP_APPLY_DEFAULT);
+  mappings.apply(reinterpret_cast<ID **>(&snla.ads->filter_grp), ID_REMAP_APPLY_DEFAULT);
+  mappings.apply((&snla.ads->source), ID_REMAP_APPLY_DEFAULT);
 }
 
-static void nla_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void nla_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(space_link);
+  SpaceNla &snla = reinterpret_cast<SpaceNla &>(space_link);
 
   /* NOTE: Could be deduplicated with the #bDopeSheet handling of #SpaceAction and #SpaceGraph. */
-  if (snla->ads == nullptr) {
+  if (snla.ads == nullptr) {
     return;
   }
 
-  BKE_LIB_FOREACHID_PROCESS_ID(data, snla->ads->source, IDWALK_CB_DIRECT_WEAK_LINK);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, snla->ads->filter_grp, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_ID(data, snla.ads->source, IDWALK_CB_DIRECT_WEAK_LINK);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, snla.ads->filter_grp, IDWALK_CB_DIRECT_WEAK_LINK);
 }
 
-static void nla_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
+static void nla_space_blend_read_data(BlendDataReader &reader, SpaceLink &sl)
 {
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
-  BLO_read_struct(reader, bDopeSheet, &snla->ads);
+  SpaceNla &snla = reinterpret_cast<SpaceNla &>(sl);
+  BLO_read_struct(reader, bDopeSheet, &snla.ads);
 }
 
-static void nla_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void nla_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  BlendWriter *writer = screen_writer.writer;
-  SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
+  BlendWriter &writer = *screen_writer.writer;
+  const SpaceNla &snla = reinterpret_cast<SpaceNla &>(sl);
 
-  writer->write_struct_cast<SpaceNla>(snla);
-  if (snla->ads) {
-    writer->write_struct(snla->ads);
+  writer.write_struct_cast<SpaceNla>(&snla);
+  if (snla.ads) {
+    writer.write_struct(snla.ads);
   }
 }
 
@@ -738,9 +738,9 @@ void ED_spacetype_nla()
 
   BLI_addhead(&st->regiontypes, art);
 
-  nla_buttons_register(art);
+  nla_buttons_register(*art);
 
-  art = ui::ED_area_type_hud(st->spaceid);
+  art = &ui::ED_area_type_hud(st->spaceid);
   BLI_addhead(&st->regiontypes, art);
 
   BKE_spacetype_register(std::move(st));

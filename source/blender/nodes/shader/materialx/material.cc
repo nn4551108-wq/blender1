@@ -25,22 +25,22 @@ class DefaultMaterialNodeParser : public NodeParser {
 
   NodeItem compute() override
   {
-    const Material *material = graph_.material;
+    const Material &material = *graph_.material;
     NodeItem surface = create_node(
         "open_pbr_surface",
         NodeItem::Type::SurfaceShader,
         {{"base_weight", val(1.0f)},
-         {"base_color", val(MaterialX::Color3(material->r, material->g, material->b))},
-         {"base_diffuse_roughness", val(material->roughness)},
-         {"specular_weight", val(material->spec)},
-         {"base_metalness", val(material->metallic)}});
+         {"base_color", val(MaterialX::Color3(material.r, material.g, material.b))},
+         {"base_diffuse_roughness", val(material.roughness)},
+         {"specular_weight", val(material.spec)},
+         {"base_metalness", val(material.metallic)}});
 
     NodeItem res = create_node(
         "surfacematerial", NodeItem::Type::Material, {{"surfaceshader", surface}});
     return res;
   }
 
-  NodeItem compute_error()
+  NodeItem compute_error() const
   {
     NodeItem surface = create_node("open_pbr_surface",
                                    NodeItem::Type::SurfaceShader,
@@ -52,25 +52,25 @@ class DefaultMaterialNodeParser : public NodeParser {
 };
 
 MaterialX::DocumentPtr export_to_materialx(const Depsgraph *depsgraph,
-                                           const Material *material,
+                                           const Material &material,
                                            const ExportParams &export_params)
 {
-  CLOG_DEBUG(LOG_IO_MATERIALX, "Material: %s", material->id.name);
+  CLOG_DEBUG(LOG_IO_MATERIALX, "Material: %s", material.id.name);
 
   MaterialX::DocumentPtr doc = MaterialX::createDocument();
   NodeItem output_item;
 
-  NodeGraph graph(depsgraph, material, export_params, doc);
+  NodeGraph graph(depsgraph, &material, export_params, doc);
 
-  bNodeTree *local_tree = bke::node_tree_add_tree(
-      nullptr, "Inlined Tree", material->nodetree->idname);
-  BLI_SCOPED_DEFER([&]() { BKE_id_free(nullptr, &local_tree->id); });
+  bNodeTree &local_tree = bke::node_tree_add_tree(
+      nullptr, "Inlined Tree", material.nodetree->idname);
+  BLI_SCOPED_DEFER([&]() { BKE_id_free(nullptr, &local_tree.id); });
 
   InlineShaderNodeTreeParams params;
-  inline_shader_node_tree(*material->nodetree, *local_tree, params);
+  inline_shader_node_tree(*material.nodetree, local_tree, params);
 
-  local_tree->ensure_topology_cache();
-  bNode *output_node = ntreeShaderOutputNode(local_tree, SHD_OUTPUT_ALL);
+  local_tree.ensure_topology_cache();
+  bNode *output_node = ntreeShaderOutputNode(&local_tree, SHD_OUTPUT_ALL);
   if (output_node && output_node->typeinfo->materialx_fn) {
     NodeParserData data = {graph, NodeItem::Type::Material, nullptr, graph.empty_node()};
     output_node->typeinfo->materialx_fn(&data, output_node, nullptr);
@@ -87,7 +87,7 @@ MaterialX::DocumentPtr export_to_materialx(const Depsgraph *depsgraph,
 
   CLOG_DEBUG(LOG_IO_MATERIALX,
              "Material: %s\n%s",
-             material->id.name,
+             material.id.name,
              MaterialX::writeToXmlString(doc).c_str());
   return doc;
 }

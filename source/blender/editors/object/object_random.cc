@@ -78,11 +78,11 @@ static bool object_rand_transverts(TransVertStore *tvs,
 
 static wmOperatorStatus object_rand_verts_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob_active = CTX_data_edit_object(C);
-  const int ob_mode = ob_active->mode;
+  const Object &ob_active = *CTX_data_edit_object(C);
+  const int ob_mode = ob_active.mode;
 
   const float offset = RNA_float_get(op->ptr, "offset");
   const float uniform = RNA_float_get(op->ptr, "uniform");
@@ -90,9 +90,9 @@ static wmOperatorStatus object_rand_verts_exec(bContext *C, wmOperator *op)
   const uint seed = RNA_int_get(op->ptr, "seed");
 
   bool changed_multi = false;
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C), eObjectMode(ob_mode));
+      bmain, scene, view_layer, CTX_wm_view3d(*C), eObjectMode(ob_mode));
   for (const int ob_index : objects.index_range()) {
     Object *ob_iter = objects[ob_index];
 
@@ -105,12 +105,12 @@ static wmOperatorStatus object_rand_verts_exec(bContext *C, wmOperator *op)
         mode |= TX_VERT_USE_NORMAL;
       }
 
-      if (shape_key_report_if_locked(ob_iter, op->reports)) {
+      if (shape_key_report_if_locked(*ob_iter, op->reports)) {
         continue;
       }
 
-      const Object *ob_iter_eval = DEG_get_evaluated(depsgraph, ob_iter);
-      ED_transverts_create_from_obedit(&tvs, ob_iter_eval, mode);
+      const Object &ob_iter_eval = *DEG_get_evaluated(depsgraph, ob_iter);
+      ED_transverts_create_from_obedit(tvs, ob_iter_eval, mode);
       if (tvs.transverts_tot == 0) {
         continue;
       }
@@ -123,10 +123,10 @@ static wmOperatorStatus object_rand_verts_exec(bContext *C, wmOperator *op)
 
       object_rand_transverts(&tvs, offset, uniform, normal_factor, seed_iter);
 
-      ED_transverts_update_obedit(&tvs, ob_iter);
-      ED_transverts_free(&tvs);
+      ED_transverts_update_obedit(tvs, *ob_iter);
+      ED_transverts_free(tvs);
 
-      WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob_iter);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, ob_iter);
       changed_multi = true;
     }
   }
@@ -149,7 +149,7 @@ void TRANSFORM_OT_vertex_random(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  ot->prop = RNA_def_float_distance(
+  ot->prop = &RNA_def_float_distance(
       ot->srna, "offset", 0.0f, -FLT_MAX, FLT_MAX, "Amount", "Distance to offset", -10.0f, 10.0f);
   RNA_def_float_factor(ot->srna,
                        "uniform",
@@ -173,7 +173,7 @@ void TRANSFORM_OT_vertex_random(wmOperatorType *ot)
       ot->srna, "seed", 0, 0, 10000, "Random Seed", "Seed for the random number generator", 0, 50);
 
   /* Set generic modal callbacks. */
-  WM_operator_type_modal_from_exec_for_object_edit_coords(ot);
+  WM_operator_type_modal_from_exec_for_object_edit_coords(*ot);
 }
 
 }  // namespace blender::ed::object

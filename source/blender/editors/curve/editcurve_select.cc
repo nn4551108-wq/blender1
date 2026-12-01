@@ -50,50 +50,50 @@ namespace blender {
 /** \name Utilities
  * \{ */
 
-bool select_beztriple(BezTriple *bezt, bool selstatus, eBezTriple_Flag flag, eVisible_Types hidden)
+bool select_beztriple(BezTriple &bezt, bool selstatus, eBezTriple_Flag flag, eVisible_Types hidden)
 {
-  if ((bezt->hide == 0) || (hidden == HIDDEN)) {
+  if ((bezt.hide == 0) || (hidden == HIDDEN)) {
     if (selstatus) { /* selects */
-      bezt->f1 |= flag;
-      bezt->f2 |= flag;
-      bezt->f3 |= flag;
+      bezt.f1 |= flag;
+      bezt.f2 |= flag;
+      bezt.f3 |= flag;
       return true;
     }
     /* deselects */
-    bezt->f1 &= ~flag;
-    bezt->f2 &= ~flag;
-    bezt->f3 &= ~flag;
+    bezt.f1 &= ~flag;
+    bezt.f2 &= ~flag;
+    bezt.f3 &= ~flag;
     return true;
   }
 
   return false;
 }
 
-bool select_bpoint(BPoint *bp, bool selstatus, eBezTriple_Flag flag, bool hidden)
+bool select_bpoint(BPoint &bp, bool selstatus, eBezTriple_Flag flag, bool hidden)
 {
-  if ((bp->hide == 0) || (hidden == 1)) {
+  if ((bp.hide == 0) || (hidden == 1)) {
     if (selstatus) {
-      bp->f1 |= flag;
+      bp.f1 |= flag;
       return true;
     }
-    bp->f1 &= ~flag;
+    bp.f1 &= ~flag;
     return true;
   }
 
   return false;
 }
 
-static bool swap_selection_beztriple(BezTriple *bezt)
+static bool swap_selection_beztriple(BezTriple &bezt)
 {
-  if (bezt->f2 & SELECT) {
+  if (bezt.f2 & SELECT) {
     return select_beztriple(bezt, false, BEZT_FLAG_SELECT, VISIBLE);
   }
   return select_beztriple(bezt, true, BEZT_FLAG_SELECT, VISIBLE);
 }
 
-static bool swap_selection_bpoint(BPoint *bp)
+static bool swap_selection_bpoint(BPoint &bp)
 {
-  if (bp->f1 & SELECT) {
+  if (bp.f1 & SELECT) {
     return select_bpoint(bp, false, BEZT_FLAG_SELECT, VISIBLE);
   }
   return select_bpoint(bp, true, BEZT_FLAG_SELECT, VISIBLE);
@@ -124,15 +124,15 @@ bool ED_curve_nurb_select_check(const View3D *v3d, const Nurb *nu)
   return false;
 }
 
-int ED_curve_nurb_select_count(const View3D *v3d, const Nurb *nu)
+int ED_curve_nurb_select_count(const View3D *v3d, const Nurb &nu)
 {
   int sel = 0;
 
-  if (nu->type == CU_BEZIER) {
+  if (nu.type == CU_BEZIER) {
     const BezTriple *bezt;
     int i;
 
-    for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+    for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
       if (BEZT_ISSEL_ANY_HIDDENHANDLES(v3d, bezt)) {
         sel++;
       }
@@ -142,7 +142,7 @@ int ED_curve_nurb_select_count(const View3D *v3d, const Nurb *nu)
     const BPoint *bp;
     int i;
 
-    for (i = nu->pntsu * nu->pntsv, bp = nu->bp; i--; bp++) {
+    for (i = nu.pntsu * nu.pntsv, bp = nu.bp; i--; bp++) {
       if (bp->f1 & SELECT) {
         sel++;
       }
@@ -152,13 +152,13 @@ int ED_curve_nurb_select_count(const View3D *v3d, const Nurb *nu)
   return sel;
 }
 
-bool ED_curve_nurb_select_all(const Nurb *nu)
+bool ED_curve_nurb_select_all(const Nurb &nu)
 {
   bool changed = false;
   int i;
-  if (nu->bezt) {
+  if (nu.bezt) {
     BezTriple *bezt;
-    for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+    for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
       if (bezt->hide == 0) {
         if (BEZT_ISSEL_ALL(bezt) == false) {
           BEZT_SEL_ALL(bezt);
@@ -167,9 +167,9 @@ bool ED_curve_nurb_select_all(const Nurb *nu)
       }
     }
   }
-  else if (nu->bp) {
+  else if (nu.bp) {
     BPoint *bp;
-    for (i = nu->pntsu * nu->pntsv, bp = nu->bp; i--; bp++) {
+    for (i = nu.pntsu * nu.pntsv, bp = nu.bp; i--; bp++) {
       if (bp->hide == 0) {
         if ((bp->f1 & SELECT) == 0) {
           bp->f1 |= SELECT;
@@ -181,31 +181,31 @@ bool ED_curve_nurb_select_all(const Nurb *nu)
   return changed;
 }
 
-bool ED_curve_select_all(EditNurb *editnurb)
+bool ED_curve_select_all(const EditNurb &editnurb)
 {
   bool changed = false;
-  for (Nurb &nu : editnurb->nurbs) {
-    changed |= ED_curve_nurb_select_all(&nu);
+  for (const Nurb &nu : editnurb.nurbs) {
+    changed |= ED_curve_nurb_select_all(nu);
   }
   return changed;
 }
 
-bool ED_curve_nurb_deselect_all(const Nurb *nu)
+bool ED_curve_nurb_deselect_all(const Nurb &nu)
 {
   bool changed = false;
   int i;
-  if (nu->bezt) {
+  if (nu.bezt) {
     BezTriple *bezt;
-    for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+    for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
       if (BEZT_ISSEL_ANY(bezt)) {
         BEZT_DESEL_ALL(bezt);
         changed = true;
       }
     }
   }
-  else if (nu->bp) {
+  else if (nu.bp) {
     BPoint *bp;
-    for (i = nu->pntsu * nu->pntsv, bp = nu->bp; i--; bp++) {
+    for (i = nu.pntsu * nu.pntsv, bp = nu.bp; i--; bp++) {
       if (bp->f1 & SELECT) {
         bp->f1 &= ~SELECT;
         changed = true;
@@ -215,20 +215,20 @@ bool ED_curve_nurb_deselect_all(const Nurb *nu)
   return changed;
 }
 
-int ED_curve_select_count(const View3D *v3d, const EditNurb *editnurb)
+int ED_curve_select_count(const View3D *v3d, const EditNurb &editnurb)
 {
   int sel = 0;
 
-  for (Nurb &nu : editnurb->nurbs) {
-    sel += ED_curve_nurb_select_count(v3d, &nu);
+  for (const Nurb &nu : editnurb.nurbs) {
+    sel += ED_curve_nurb_select_count(v3d, nu);
   }
 
   return sel;
 }
 
-bool ED_curve_select_check(const View3D *v3d, const EditNurb *editnurb)
+bool ED_curve_select_check(const View3D *v3d, const EditNurb &editnurb)
 {
-  for (const Nurb &nu : editnurb->nurbs) {
+  for (const Nurb &nu : editnurb.nurbs) {
     if (ED_curve_nurb_select_check(v3d, &nu)) {
       return true;
     }
@@ -237,11 +237,11 @@ bool ED_curve_select_check(const View3D *v3d, const EditNurb *editnurb)
   return false;
 }
 
-bool ED_curve_deselect_all(EditNurb *editnurb)
+bool ED_curve_deselect_all(const EditNurb &editnurb)
 {
   bool changed = false;
-  for (Nurb &nu : editnurb->nurbs) {
-    changed |= ED_curve_nurb_deselect_all(&nu);
+  for (const Nurb &nu : editnurb.nurbs) {
+    changed |= ED_curve_nurb_deselect_all(nu);
   }
   return changed;
 }
@@ -250,24 +250,24 @@ bool ED_curve_deselect_all_multi_ex(Span<Base *> bases)
 {
   bool changed_multi = false;
   for (Base *base : bases) {
-    Object *obedit = base->object;
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    changed_multi |= ED_curve_deselect_all(cu->editnurb);
-    DEG_id_tag_update(&cu->id, ID_RECALC_SELECT);
+    Object &obedit = *base->object;
+    Curve &cu = *id_cast<Curve *>(obedit.data);
+    changed_multi |= ED_curve_deselect_all(*cu.editnurb);
+    DEG_id_tag_update(&cu.id, ID_RECALC_SELECT);
   }
   return changed_multi;
 }
 
-bool ED_curve_deselect_all_multi(bContext *C)
+bool ED_curve_deselect_all_multi(const bContext &C)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
   return ED_curve_deselect_all_multi_ex(bases);
 }
 
-bool ED_curve_select_swap(EditNurb *editnurb, bool hide_handles)
+bool ED_curve_select_swap(EditNurb &editnurb, bool hide_handles)
 {
   BPoint *bp;
   BezTriple *bezt;
@@ -283,7 +283,7 @@ bool ED_curve_select_swap(EditNurb *editnurb, bool hide_handles)
     swap_handles = true;
   }
 
-  for (Nurb &nu : editnurb->nurbs) {
+  for (Nurb &nu : editnurb.nurbs) {
     if (nu.type == CU_BEZIER) {
       bezt = nu.bezt;
       a = nu.pntsu;
@@ -315,7 +315,7 @@ bool ED_curve_select_swap(EditNurb *editnurb, bool hide_handles)
       a = nu.pntsu * nu.pntsv;
       while (a--) {
         if (bp->hide == 0) {
-          swap_selection_bpoint(bp);
+          swap_selection_bpoint(*bp);
           changed = true;
         }
         bp++;
@@ -361,7 +361,7 @@ static void select_adjacent_cp(ListBaseT<Nurb> *editnurb,
         {
           bezt += next;
           if (!(bezt->f2 & SELECT) || (selstatus == false)) {
-            bool sel = select_beztriple(bezt, selstatus, BEZT_FLAG_SELECT, VISIBLE);
+            bool sel = select_beztriple(*bezt, selstatus, BEZT_FLAG_SELECT, VISIBLE);
             if (sel && !cont) {
               lastsel = true;
             }
@@ -388,7 +388,7 @@ static void select_adjacent_cp(ListBaseT<Nurb> *editnurb,
         if ((lastsel == false) && (bp->hide == 0) && ((bp->f1 & SELECT) || (selstatus == false))) {
           bp += next;
           if (!(bp->f1 & SELECT) || (selstatus == false)) {
-            bool sel = select_bpoint(bp, selstatus, BEZT_FLAG_SELECT, VISIBLE);
+            bool sel = select_bpoint(*bp, selstatus, BEZT_FLAG_SELECT, VISIBLE);
             if (sel && !cont) {
               lastsel = true;
             }
@@ -448,10 +448,10 @@ static void selectend_nurb(Object *obedit, eEndPoint_Types selfirst, bool doswap
       while (a--) {
         bool sel;
         if (doswap) {
-          sel = swap_selection_beztriple(bezt);
+          sel = swap_selection_beztriple(*bezt);
         }
         else {
-          sel = select_beztriple(bezt, selstatus, BEZT_FLAG_SELECT, VISIBLE);
+          sel = select_beztriple(*bezt, selstatus, BEZT_FLAG_SELECT, VISIBLE);
         }
 
         if (sel == true) {
@@ -474,10 +474,10 @@ static void selectend_nurb(Object *obedit, eEndPoint_Types selfirst, bool doswap
         if (bp->hide == 0) {
           bool sel;
           if (doswap) {
-            sel = swap_selection_bpoint(bp);
+            sel = swap_selection_bpoint(*bp);
           }
           else {
-            sel = select_bpoint(bp, selstatus, BEZT_FLAG_SELECT, VISIBLE);
+            sel = select_bpoint(*bp, selstatus, BEZT_FLAG_SELECT, VISIBLE);
           }
 
           if (sel == true) {
@@ -491,17 +491,17 @@ static void selectend_nurb(Object *obedit, eEndPoint_Types selfirst, bool doswap
 
 static wmOperatorStatus de_select_first_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
     selectend_nurb(obedit, FIRST, true, false);
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
-    BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(obedit->data));
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
+    BKE_curve_nurb_vert_active_validate(*id_cast<Curve *>(obedit->data));
   }
   return OPERATOR_FINISHED;
 }
@@ -523,17 +523,17 @@ void CURVE_OT_de_select_first(wmOperatorType *ot)
 
 static wmOperatorStatus de_select_last_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
     selectend_nurb(obedit, LAST, true, false);
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
-    BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(obedit->data));
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
+    BKE_curve_nurb_vert_active_validate(*id_cast<Curve *>(obedit->data));
   }
 
   return OPERATOR_FINISHED;
@@ -564,18 +564,18 @@ static wmOperatorStatus de_select_all_exec(bContext *C, wmOperator *op)
 {
   int action = RNA_enum_get(op->ptr, "action");
 
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   if (action == SEL_TOGGLE) {
     action = SEL_SELECT;
     for (Object *obedit : objects) {
-      Curve *cu = id_cast<Curve *>(obedit->data);
+      const Curve &cu = *id_cast<Curve *>(obedit->data);
 
-      if (ED_curve_select_check(v3d, cu->editnurb)) {
+      if (ED_curve_select_check(v3d, *cu.editnurb)) {
         action = SEL_DESELECT;
         break;
       }
@@ -588,21 +588,21 @@ static wmOperatorStatus de_select_all_exec(bContext *C, wmOperator *op)
 
     switch (action) {
       case SEL_SELECT:
-        changed = ED_curve_select_all(cu->editnurb);
+        changed = ED_curve_select_all(*cu->editnurb);
         break;
       case SEL_DESELECT:
-        changed = ED_curve_deselect_all(cu->editnurb);
+        changed = ED_curve_deselect_all(*cu->editnurb);
         break;
       case SEL_INVERT:
         changed = ED_curve_select_swap(
-            cu->editnurb, (v3d && (v3d->overlay.handle_display == CURVE_HANDLE_NONE)));
+            *cu->editnurb, (v3d && (v3d->overlay.handle_display == CURVE_HANDLE_NONE)));
         break;
     }
 
     if (changed) {
       DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
-      BKE_curve_nurb_vert_active_validate(cu);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
+      BKE_curve_nurb_vert_active_validate(*cu);
     }
   }
 
@@ -624,7 +624,7 @@ void CURVE_OT_select_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -635,28 +635,28 @@ void CURVE_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus select_linked_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    EditNurb *editnurb = cu->editnurb;
-    ListBaseT<Nurb> *nurbs = &editnurb->nurbs;
+    const Curve &cu = *id_cast<Curve *>(obedit->data);
+    const EditNurb &editnurb = *cu.editnurb;
+    const ListBaseT<Nurb> &nurbs = editnurb.nurbs;
     bool changed = false;
 
-    for (Nurb &nu : *nurbs) {
+    for (const Nurb &nu : nurbs) {
       if (ED_curve_nurb_select_check(v3d, &nu)) {
-        changed |= ED_curve_nurb_select_all(&nu);
+        changed |= ED_curve_nurb_select_all(nu);
       }
     }
 
     if (changed) {
       DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
     }
   }
 
@@ -706,11 +706,11 @@ static wmOperatorStatus select_linked_pick_invoke(bContext *C,
   const bool select = !RNA_boolean_get(op->ptr, "deselect");
   Base *basact = nullptr;
 
-  view3d_operator_needs_gpu(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  view3d_operator_needs_gpu(*C);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
   copy_v2_v2_int(vc.mval, event->mval);
 
-  if (!ED_curve_pick_vert(&vc, 1, &nu, &bezt, &bp, nullptr, &basact)) {
+  if (!ED_curve_pick_vert(vc, 1, &nu, &bezt, &bp, nullptr, &basact)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -718,7 +718,7 @@ static wmOperatorStatus select_linked_pick_invoke(bContext *C,
     a = nu->pntsu;
     bezt = nu->bezt;
     while (a--) {
-      select_beztriple(bezt, select, BEZT_FLAG_SELECT, VISIBLE);
+      select_beztriple(*bezt, select, BEZT_FLAG_SELECT, VISIBLE);
       bezt++;
     }
   }
@@ -726,18 +726,18 @@ static wmOperatorStatus select_linked_pick_invoke(bContext *C,
     a = nu->pntsu * nu->pntsv;
     bp = nu->bp;
     while (a--) {
-      select_bpoint(bp, select, BEZT_FLAG_SELECT, VISIBLE);
+      select_bpoint(*bp, select, BEZT_FLAG_SELECT, VISIBLE);
       bp++;
     }
   }
 
-  Object *obedit = basact->object;
+  Object &obedit = *basact->object;
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
 
   if (!select) {
-    BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(obedit->data));
+    BKE_curve_nurb_vert_active_validate(*id_cast<Curve *>(obedit.data));
   }
 
   return OPERATOR_FINISHED;
@@ -773,9 +773,9 @@ void CURVE_OT_select_linked_pick(wmOperatorType *ot)
 
 static wmOperatorStatus select_row_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  ListBaseT<Nurb> *editnurb = object_editcurve_get(&obedit);
   static BPoint *last = nullptr;
   static int direction = 0;
   Nurb *nu = nullptr;
@@ -788,30 +788,30 @@ static wmOperatorStatus select_row_exec(bContext *C, wmOperator * /*op*/)
 
   if (last == bp) {
     direction = 1 - direction;
-    BKE_nurbList_flag_set(editnurb, BEZT_FLAG_SELECT, false);
+    BKE_nurbList_flag_set(*editnurb, BEZT_FLAG_SELECT, false);
   }
   last = bp;
 
-  u = cu->actvert % nu->pntsu;
-  v = cu->actvert / nu->pntsu;
+  u = cu.actvert % nu->pntsu;
+  v = cu.actvert / nu->pntsu;
   bp = nu->bp;
   for (a = 0; a < nu->pntsv; a++) {
     for (b = 0; b < nu->pntsu; b++, bp++) {
       if (direction) {
         if (a == v) {
-          select_bpoint(bp, true, BEZT_FLAG_SELECT, VISIBLE);
+          select_bpoint(*bp, true, BEZT_FLAG_SELECT, VISIBLE);
         }
       }
       else {
         if (b == u) {
-          select_bpoint(bp, true, BEZT_FLAG_SELECT, VISIBLE);
+          select_bpoint(*bp, true, BEZT_FLAG_SELECT, VISIBLE);
         }
       }
     }
   }
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
 
   return OPERATOR_FINISHED;
 }
@@ -841,11 +841,11 @@ void CURVE_OT_select_row(wmOperatorType *ot)
 
 static wmOperatorStatus select_next_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
 
@@ -853,7 +853,7 @@ static wmOperatorStatus select_next_exec(bContext *C, wmOperator * /*op*/)
     select_adjacent_cp(editnurb, 1, false, SELECT);
 
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
   return OPERATOR_FINISHED;
 }
@@ -881,11 +881,11 @@ void CURVE_OT_select_next(wmOperatorType *ot)
 
 static wmOperatorStatus select_previous_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
 
@@ -893,7 +893,7 @@ static wmOperatorStatus select_previous_exec(bContext *C, wmOperator * /*op*/)
     select_adjacent_cp(editnurb, -1, false, SELECT);
 
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
   return OPERATOR_FINISHED;
 }
@@ -919,9 +919,9 @@ void CURVE_OT_select_previous(wmOperatorType *ot)
 /** \name Select More Operator
  * \{ */
 
-static void curve_select_more(Object *obedit)
+static void curve_select_more(Object &obedit)
 {
-  ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
+  ListBaseT<Nurb> *editnurb = object_editcurve_get(&obedit);
   BPoint *bp, *tempbp;
   int a;
   short sel = 0;
@@ -930,7 +930,7 @@ static void curve_select_more(Object *obedit)
    * the behavior of "select more" of mesh tools.
    * The algorithm is designed to work in planar cases so it
    * may not be optimal always (example: end of NURBS sphere). */
-  if (obedit->type == OB_SURF) {
+  if (obedit.type == OB_SURF) {
     for (Nurb &nu : *editnurb) {
       BLI_bitmap *selbpoints;
       a = nu.pntsu * nu.pntsv;
@@ -942,7 +942,7 @@ static void curve_select_more(Object *obedit)
           if (a % nu.pntsu != 0) {
             tempbp = bp - 1;
             if (!(tempbp->f1 & SELECT)) {
-              select_bpoint(tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
+              select_bpoint(*tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
             }
           }
 
@@ -951,7 +951,7 @@ static void curve_select_more(Object *obedit)
             sel = 0;
             tempbp = bp + nu.pntsu;
             if (!(tempbp->f1 & SELECT)) {
-              sel = select_bpoint(tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
+              sel = select_bpoint(*tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
             }
             /* make sure selected bpoint is discarded */
             if (sel == 1) {
@@ -963,7 +963,7 @@ static void curve_select_more(Object *obedit)
           if (a + nu.pntsu <= nu.pntsu * nu.pntsv) {
             tempbp = bp - nu.pntsu;
             if (!(tempbp->f1 & SELECT)) {
-              select_bpoint(tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
+              select_bpoint(*tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
             }
           }
 
@@ -972,7 +972,7 @@ static void curve_select_more(Object *obedit)
             sel = 0;
             tempbp = bp + 1;
             if (!(tempbp->f1 & SELECT)) {
-              sel = select_bpoint(tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
+              sel = select_bpoint(*tempbp, true, BEZT_FLAG_SELECT, VISIBLE);
             }
             if (sel) {
               bp++;
@@ -996,15 +996,15 @@ static void curve_select_more(Object *obedit)
 
 static wmOperatorStatus curve_select_more_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    curve_select_more(obedit);
+    curve_select_more(*obedit);
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
   return OPERATOR_FINISHED;
 }
@@ -1031,16 +1031,16 @@ void CURVE_OT_select_more(wmOperatorType *ot)
  * \{ */
 
 /* basic method: deselect if control point doesn't have all neighbors selected */
-static void curve_select_less(Object *obedit)
+static void curve_select_less(Object &obedit)
 {
-  ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
+  ListBaseT<Nurb> *editnurb = object_editcurve_get(&obedit);
   BPoint *bp;
   BezTriple *bezt;
   int a;
   int sel = 0;
   bool lastsel = false;
 
-  if (obedit->type == OB_SURF) {
+  if (obedit.type == OB_SURF) {
     for (Nurb &nu : *editnurb) {
       BLI_bitmap *selbpoints;
       a = nu.pntsu * nu.pntsv;
@@ -1099,7 +1099,7 @@ static void curve_select_less(Object *obedit)
           }
 
           if (sel != 4) {
-            select_bpoint(bp, false, BEZT_FLAG_SELECT, VISIBLE);
+            select_bpoint(*bp, false, BEZT_FLAG_SELECT, VISIBLE);
             BLI_BITMAP_ENABLE(selbpoints, a);
           }
         }
@@ -1149,7 +1149,7 @@ static void curve_select_less(Object *obedit)
             }
 
             if (sel != 2) {
-              select_beztriple(bezt, false, BEZT_FLAG_SELECT, VISIBLE);
+              select_beztriple(*bezt, false, BEZT_FLAG_SELECT, VISIBLE);
               lastsel = true;
             }
             else {
@@ -1194,7 +1194,7 @@ static void curve_select_less(Object *obedit)
             }
 
             if (sel != 2) {
-              select_bpoint(bp, false, BEZT_FLAG_SELECT, VISIBLE);
+              select_bpoint(*bp, false, BEZT_FLAG_SELECT, VISIBLE);
               lastsel = true;
             }
             else {
@@ -1214,15 +1214,15 @@ static void curve_select_less(Object *obedit)
 
 static wmOperatorStatus curve_select_less_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    curve_select_less(obedit);
+    curve_select_less(*obedit);
     DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
   return OPERATOR_FINISHED;
 }
@@ -1252,29 +1252,29 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
 {
   const bool select = (RNA_enum_get(op->ptr, "action") == SEL_SELECT);
   const float randfac = RNA_float_get(op->ptr, "ratio");
-  const int seed = WM_operator_properties_select_random_seed_increment_get(op);
+  const int seed = WM_operator_properties_select_random_seed_increment_get(*op);
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (const int ob_index : objects.index_range()) {
-    Object *obedit = objects[ob_index];
-    ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
+    Object &obedit = *objects[ob_index];
+    ListBaseT<Nurb> &editnurb = *object_editcurve_get(&obedit);
     int seed_iter = seed;
 
     /* This gives a consistent result regardless of object order. */
     if (ob_index) {
-      seed_iter += BLI_ghashutil_strhash_p(obedit->id.name);
+      seed_iter += BLI_ghashutil_strhash_p(obedit.id.name);
     }
 
     int totvert = 0;
-    for (Nurb &nu : *editnurb) {
+    for (const Nurb &nu : editnurb) {
       if (nu.type == CU_BEZIER) {
         int a = nu.pntsu;
-        BezTriple *bezt = nu.bezt;
+        const BezTriple *bezt = nu.bezt;
         while (a--) {
           if (!bezt->hide) {
             totvert++;
@@ -1284,7 +1284,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
       }
       else {
         int a = nu.pntsu * nu.pntsv;
-        BPoint *bp = nu.bp;
+        const BPoint *bp = nu.bp;
         while (a--) {
           if (!bp->hide) {
             totvert++;
@@ -1302,7 +1302,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
     BLI_bitmap_randomize(verts_selection_mask, totvert, seed_iter);
 
     int bit_index = 0;
-    for (Nurb &nu : *editnurb) {
+    for (Nurb &nu : editnurb) {
       if (nu.type == CU_BEZIER) {
         int a = nu.pntsu;
         BezTriple *bezt = nu.bezt;
@@ -1310,7 +1310,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
         while (a--) {
           if (!bezt->hide) {
             if (BLI_BITMAP_TEST(verts_selection_mask, bit_index)) {
-              select_beztriple(bezt, select, BEZT_FLAG_SELECT, VISIBLE);
+              select_beztriple(*bezt, select, BEZT_FLAG_SELECT, VISIBLE);
             }
             bit_index++;
           }
@@ -1324,7 +1324,7 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
         while (a--) {
           if (!bp->hide) {
             if (BLI_BITMAP_TEST(verts_selection_mask, bit_index)) {
-              select_bpoint(bp, select, BEZT_FLAG_SELECT, VISIBLE);
+              select_bpoint(*bp, select, BEZT_FLAG_SELECT, VISIBLE);
             }
             bit_index++;
           }
@@ -1334,9 +1334,9 @@ static wmOperatorStatus curve_select_random_exec(bContext *C, wmOperator *op)
     }
 
     MEM_delete(verts_selection_mask);
-    BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(obedit->data));
-    DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    BKE_curve_nurb_vert_active_validate(*id_cast<Curve *>(obedit.data));
+    DEG_id_tag_update(obedit.data, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
   }
 
   return OPERATOR_FINISHED;
@@ -1357,7 +1357,7 @@ void CURVE_OT_select_random(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_select_random(ot);
+  WM_operator_properties_select_random(*ot);
 }
 
 /** \} */
@@ -1366,46 +1366,46 @@ void CURVE_OT_select_random(wmOperatorType *ot)
 /** \name Select Every Nth Number of Point Operator
  * \{ */
 
-static void select_nth_bezt(Nurb *nu, BezTriple *bezt, const CheckerIntervalParams *params)
+static void select_nth_bezt(Nurb &nu, BezTriple *bezt, const CheckerIntervalParams &params)
 {
   int a, start;
 
-  start = bezt - nu->bezt;
-  a = nu->pntsu;
-  bezt = &nu->bezt[a - 1];
+  start = bezt - nu.bezt;
+  a = nu.pntsu;
+  bezt = &nu.bezt[a - 1];
 
   while (a--) {
     const int depth = abs(start - a);
     if (!WM_operator_properties_checker_interval_test(params, depth)) {
-      select_beztriple(bezt, false, BEZT_FLAG_SELECT, HIDDEN);
+      select_beztriple(*bezt, false, BEZT_FLAG_SELECT, HIDDEN);
     }
 
     bezt--;
   }
 }
 
-static void select_nth_bp(Nurb *nu, BPoint *bp, const CheckerIntervalParams *params)
+static void select_nth_bp(Nurb &nu, BPoint *bp, const CheckerIntervalParams &params)
 {
   int a, startrow, startpnt;
   int row, pnt;
 
-  startrow = (bp - nu->bp) / nu->pntsu;
-  startpnt = (bp - nu->bp) % nu->pntsu;
+  startrow = (bp - nu.bp) / nu.pntsu;
+  startpnt = (bp - nu.bp) % nu.pntsu;
 
-  a = nu->pntsu * nu->pntsv;
-  bp = &nu->bp[a - 1];
-  row = nu->pntsv - 1;
-  pnt = nu->pntsu - 1;
+  a = nu.pntsu * nu.pntsv;
+  bp = &nu.bp[a - 1];
+  row = nu.pntsv - 1;
+  pnt = nu.pntsu - 1;
 
   while (a--) {
     const int depth = abs(pnt - startpnt) + abs(row - startrow);
     if (!WM_operator_properties_checker_interval_test(params, depth)) {
-      select_bpoint(bp, false, BEZT_FLAG_SELECT, HIDDEN);
+      select_bpoint(*bp, false, BEZT_FLAG_SELECT, HIDDEN);
     }
 
     pnt--;
     if (pnt < 0) {
-      pnt = nu->pntsu - 1;
+      pnt = nu.pntsu - 1;
       row--;
     }
 
@@ -1413,7 +1413,7 @@ static void select_nth_bp(Nurb *nu, BPoint *bp, const CheckerIntervalParams *par
   }
 }
 
-static bool ed_curve_select_nth(Curve *cu, const CheckerIntervalParams *params)
+static bool ed_curve_select_nth(Curve &cu, const CheckerIntervalParams &params)
 {
   Nurb *nu = nullptr;
   void *vert = nullptr;
@@ -1423,10 +1423,10 @@ static bool ed_curve_select_nth(Curve *cu, const CheckerIntervalParams *params)
   }
 
   if (nu->bezt) {
-    select_nth_bezt(nu, static_cast<BezTriple *>(vert), params);
+    select_nth_bezt(*nu, static_cast<BezTriple *>(vert), params);
   }
   else {
-    select_nth_bp(nu, static_cast<BPoint *>(vert), params);
+    select_nth_bp(*nu, static_cast<BPoint *>(vert), params);
   }
 
   return true;
@@ -1434,30 +1434,30 @@ static bool ed_curve_select_nth(Curve *cu, const CheckerIntervalParams *params)
 
 static wmOperatorStatus select_nth_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *obact = CTX_data_edit_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Object *obact = CTX_data_edit_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   bool changed = false;
 
   CheckerIntervalParams op_params;
-  WM_operator_properties_checker_interval_from_op(op, &op_params);
+  WM_operator_properties_checker_interval_from_op(*op, op_params);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *obedit : objects) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
+    const Curve &cu = *id_cast<Curve *>(obedit->data);
 
-    if (!ED_curve_select_check(v3d, cu->editnurb)) {
+    if (!ED_curve_select_check(v3d, *cu.editnurb)) {
       continue;
     }
 
-    if (ed_curve_select_nth(id_cast<Curve *>(obedit->data), &op_params) == true) {
+    if (ed_curve_select_nth(*id_cast<Curve *>(obedit->data), op_params) == true) {
       changed = true;
 
       DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
     }
   }
 
@@ -1487,7 +1487,7 @@ void CURVE_OT_select_nth(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_checker_interval(ot, false);
+  WM_operator_properties_checker_interval(*ot, false);
 }
 
 /** \} */
@@ -1519,38 +1519,44 @@ static const EnumPropertyItem curve_prop_similar_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void nurb_bezt_direction_worldspace_get(Object *ob,
-                                               Nurb *nu,
-                                               BezTriple *bezt,
+static void nurb_bezt_direction_worldspace_get(const Object &ob,
+                                               const Nurb *nu,
+                                               const BezTriple &bezt,
                                                float r_dir[3])
 {
   float rsmat[3][3];
   BKE_nurb_bezt_calc_normal(nu, bezt, r_dir);
-  copy_m3_m4(rsmat, ob->object_to_world().ptr());
+  copy_m3_m4(rsmat, ob.object_to_world().ptr());
   mul_m3_v3(rsmat, r_dir);
   normalize_v3(r_dir);
 }
 
-static void nurb_bpoint_direction_worldspace_get(Object *ob, Nurb *nu, BPoint *bp, float r_dir[3])
+static void nurb_bpoint_direction_worldspace_get(const Object &ob,
+                                                 Nurb &nu,
+                                                 BPoint *bp,
+                                                 float r_dir[3])
 {
   float rsmat[3][3];
   BKE_nurb_bpoint_calc_normal(nu, bp, r_dir);
-  copy_m3_m4(rsmat, ob->object_to_world().ptr());
+  copy_m3_m4(rsmat, ob.object_to_world().ptr());
   mul_m3_v3(rsmat, r_dir);
   normalize_v3(r_dir);
 }
 
-static void curve_nurb_selected_type_get(
-    Object *ob, Nurb *nu, const int type, Map<float, int> &points_1d, Map<float3, int> &points_3d)
+static void curve_nurb_selected_type_get(const Object *ob,
+                                         Nurb &nu,
+                                         const int type,
+                                         Map<float, int> &points_1d,
+                                         Map<float3, int> &points_3d)
 {
   float tree_entry[3] = {0.0f, 0.0f, 0.0f};
 
-  if (nu->type == CU_BEZIER) {
-    BezTriple *bezt;
+  if (nu.type == CU_BEZIER) {
+    const BezTriple *bezt;
     int i;
     int tree_index = 0;
 
-    for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+    for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
       if ((!bezt->hide) && (bezt->f1 & SELECT)) {
 
         switch (type) {
@@ -1565,7 +1571,7 @@ static void curve_nurb_selected_type_get(
             break;
           }
           case SIMCURHAND_DIRECTION: {
-            nurb_bezt_direction_worldspace_get(ob, nu, bezt, tree_entry);
+            nurb_bezt_direction_worldspace_get(*ob, &nu, *bezt, tree_entry);
             break;
           }
         }
@@ -1587,7 +1593,7 @@ static void curve_nurb_selected_type_get(
     int i;
     int tree_index = 0;
 
-    for (i = nu->pntsu * nu->pntsv, bp = nu->bp; i--; bp++) {
+    for (i = nu.pntsu * nu.pntsv, bp = nu.bp; i--; bp++) {
       if (!bp->hide && bp->f1 & SELECT) {
         switch (type) {
           case SIMCURHAND_RADIUS: {
@@ -1601,7 +1607,7 @@ static void curve_nurb_selected_type_get(
             break;
           }
           case SIMCURHAND_DIRECTION: {
-            nurb_bpoint_direction_worldspace_get(ob, nu, bp, tree_entry);
+            nurb_bpoint_direction_worldspace_get(*ob, nu, bp, tree_entry);
             break;
           }
         }
@@ -1620,8 +1626,8 @@ static void curve_nurb_selected_type_get(
   }
 }
 
-static bool curve_nurb_select_similar_type(Object *ob,
-                                           Nurb *nu,
+static bool curve_nurb_select_similar_type(const Object *ob,
+                                           Nurb &nu,
                                            const int type,
                                            const KDTree<float> *tree_1d,
                                            const KDTree<float3> *tree_3d,
@@ -1631,11 +1637,11 @@ static bool curve_nurb_select_similar_type(Object *ob,
   const float thresh_cos = cosf(thresh * float(M_PI_2));
   bool changed = false;
 
-  if (nu->type == CU_BEZIER) {
+  if (nu.type == CU_BEZIER) {
     BezTriple *bezt;
     int i;
 
-    for (i = nu->pntsu, bezt = nu->bezt; i--; bezt++) {
+    for (i = nu.pntsu, bezt = nu.bezt; i--; bezt++) {
       if (!bezt->hide) {
         bool select = false;
 
@@ -1660,7 +1666,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           }
           case SIMCURHAND_DIRECTION: {
             float dir[3];
-            nurb_bezt_direction_worldspace_get(ob, nu, bezt, dir);
+            nurb_bezt_direction_worldspace_get(*ob, &nu, *bezt, dir);
             const int nearest = tree_3d->find_nearest(dir);
             if (nearest != -1) {
               float orient = angle_normalized_v3v3(dir, tree_3d->points()[nearest]);
@@ -1674,7 +1680,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
         }
 
         if (select) {
-          select_beztriple(bezt, true, BEZT_FLAG_SELECT, VISIBLE);
+          select_beztriple(*bezt, true, BEZT_FLAG_SELECT, VISIBLE);
           changed = true;
         }
       }
@@ -1684,7 +1690,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
     BPoint *bp;
     int i;
 
-    for (i = nu->pntsu * nu->pntsv, bp = nu->bp; i--; bp++) {
+    for (i = nu.pntsu * nu.pntsv, bp = nu.bp; i--; bp++) {
       if (!bp->hide) {
         bool select = false;
 
@@ -1709,7 +1715,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
           }
           case SIMCURHAND_DIRECTION: {
             float dir[3];
-            nurb_bpoint_direction_worldspace_get(ob, nu, bp, dir);
+            nurb_bpoint_direction_worldspace_get(*ob, nu, bp, dir);
             const int nearest = tree_3d->find_nearest(dir);
             if (nearest != -1) {
               float orient = angle_normalized_v3v3(dir, tree_3d->points()[nearest]);
@@ -1723,7 +1729,7 @@ static bool curve_nurb_select_similar_type(Object *ob,
         }
 
         if (select) {
-          select_bpoint(bp, true, BEZT_FLAG_SELECT, VISIBLE);
+          select_bpoint(*bp, true, BEZT_FLAG_SELECT, VISIBLE);
           changed = true;
         }
       }
@@ -1739,17 +1745,17 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
   const float thresh = RNA_float_get(op->ptr, "threshold");
   const int compare = RNA_enum_get(op->ptr, "compare");
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   bool anything_selected = false;
   for (Object *obedit : objects) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    if (!ED_curve_select_count(v3d, cu->editnurb)) {
+    const Curve &cu = *id_cast<Curve *>(obedit->data);
+    if (!ED_curve_select_count(v3d, *cu.editnurb)) {
       continue;
     }
     anything_selected = true;
@@ -1768,10 +1774,10 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
 
   /* Get type of selected control points. */
   for (Object *obedit : objects) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    EditNurb *editnurb = cu->editnurb;
+    Curve &cu = *id_cast<Curve *>(obedit->data);
+    EditNurb &editnurb = *cu.editnurb;
 
-    for (Nurb &nu : editnurb->nurbs) {
+    for (Nurb &nu : editnurb.nurbs) {
       if (!ED_curve_nurb_select_check(v3d, &nu)) {
         continue;
       }
@@ -1783,7 +1789,7 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
         case SIMCURHAND_RADIUS:
         case SIMCURHAND_WEIGHT:
         case SIMCURHAND_DIRECTION:
-          curve_nurb_selected_type_get(obedit, &nu, optype, points_1d, points_3d);
+          curve_nurb_selected_type_get(obedit, nu, optype, points_1d, points_3d);
           break;
       }
     }
@@ -1810,15 +1816,15 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
 
   /* Select control points with desired type. */
   for (Object *obedit : objects) {
-    Curve *cu = id_cast<Curve *>(obedit->data);
-    EditNurb *editnurb = cu->editnurb;
+    Curve &cu = *id_cast<Curve *>(obedit->data);
+    EditNurb &editnurb = *cu.editnurb;
     bool changed = false;
 
-    for (Nurb &nu : editnurb->nurbs) {
+    for (Nurb &nu : editnurb.nurbs) {
       switch (optype) {
         case SIMCURHAND_TYPE: {
           if (nu.type & type_ref) {
-            changed |= ED_curve_nurb_select_all(&nu);
+            changed |= ED_curve_nurb_select_all(nu);
           }
           break;
         }
@@ -1826,7 +1832,7 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
         case SIMCURHAND_WEIGHT:
         case SIMCURHAND_DIRECTION:
           changed = curve_nurb_select_similar_type(obedit,
-                                                   &nu,
+                                                   nu,
                                                    optype,
                                                    tree_1d ? &*tree_1d : nullptr,
                                                    tree_3d ? &*tree_3d : nullptr,
@@ -1838,7 +1844,7 @@ static wmOperatorStatus curve_select_similar_exec(bContext *C, wmOperator *op)
 
     if (changed) {
       DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+      WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
     }
   }
 
@@ -1873,29 +1879,29 @@ void CURVE_OT_select_similar(wmOperatorType *ot)
 /** \name Select Shortest Path Operator
  * \{ */
 
-static float curve_calc_dist_pair(const Nurb *nu, int a, int b)
+static float curve_calc_dist_pair(const Nurb &nu, int a, int b)
 {
   const float *a_fl, *b_fl;
 
-  if (nu->type == CU_BEZIER) {
-    a_fl = nu->bezt[a].vec[1];
-    b_fl = nu->bezt[b].vec[1];
+  if (nu.type == CU_BEZIER) {
+    a_fl = nu.bezt[a].vec[1];
+    b_fl = nu.bezt[b].vec[1];
   }
   else {
-    a_fl = nu->bp[a].vec;
-    b_fl = nu->bp[b].vec;
+    a_fl = nu.bp[a].vec;
+    b_fl = nu.bp[b].vec;
   }
 
   return len_v3v3(a_fl, b_fl);
 }
 
-static float curve_calc_dist_span(Nurb *nu, int vert_src, int vert_dst)
+static float curve_calc_dist_span(Nurb &nu, int vert_src, int vert_dst)
 {
-  const int u = nu->pntsu;
+  const int u = nu.pntsu;
   int i_prev, i;
   float dist = 0.0f;
 
-  BLI_assert(nu->pntsv <= 1);
+  BLI_assert(nu.pntsv <= 1);
 
   i_prev = vert_src;
   i = (i_prev + 1) % u;
@@ -1911,16 +1917,16 @@ static float curve_calc_dist_span(Nurb *nu, int vert_src, int vert_dst)
   return dist;
 }
 
-static void curve_select_shortest_path_curve(Nurb *nu, int vert_src, int vert_dst)
+static void curve_select_shortest_path_curve(Nurb &nu, int vert_src, int vert_dst)
 {
-  const int u = nu->pntsu;
+  const int u = nu.pntsu;
   int i;
 
   if (vert_src > vert_dst) {
     std::swap(vert_src, vert_dst);
   }
 
-  if (nu->flagu & CU_NURB_CYCLIC) {
+  if (nu.flagu & CU_NURB_CYCLIC) {
     if (curve_calc_dist_span(nu, vert_src, vert_dst) >
         curve_calc_dist_span(nu, vert_dst, vert_src))
     {
@@ -1930,11 +1936,11 @@ static void curve_select_shortest_path_curve(Nurb *nu, int vert_src, int vert_ds
 
   i = vert_src;
   while (true) {
-    if (nu->type & CU_BEZIER) {
-      select_beztriple(&nu->bezt[i], true, BEZT_FLAG_SELECT, HIDDEN);
+    if (nu.type & CU_BEZIER) {
+      select_beztriple(nu.bezt[i], true, BEZT_FLAG_SELECT, HIDDEN);
     }
     else {
-      select_bpoint(&nu->bp[i], true, BEZT_FLAG_SELECT, HIDDEN);
+      select_bpoint(nu.bp[i], true, BEZT_FLAG_SELECT, HIDDEN);
     }
 
     if (i == vert_dst) {
@@ -1944,10 +1950,10 @@ static void curve_select_shortest_path_curve(Nurb *nu, int vert_src, int vert_ds
   }
 }
 
-static void curve_select_shortest_path_surf(Nurb *nu, int vert_src, int vert_dst)
+static void curve_select_shortest_path_surf(Nurb &nu, int vert_src, int vert_dst)
 {
-  int totu = nu->pntsu;
-  int totv = nu->pntsv;
+  int totu = nu.pntsu;
+  int totv = nu.pntsv;
   int vert_num = totu * totv;
 
   /* custom data */
@@ -1965,7 +1971,7 @@ static void curve_select_shortest_path_surf(Nurb *nu, int vert_src, int vert_dst
   }
 
   /* init heap */
-  HeapSimple *heap = BLI_heapsimple_new();
+  HeapSimple *heap = &BLI_heapsimple_new();
 
   int vert_curr = data[vert_src].vert;
   BLI_heapsimple_insert(heap, 0.0f, &data[vert_src].vert);
@@ -1979,7 +1985,7 @@ static void curve_select_shortest_path_surf(Nurb *nu, int vert_src, int vert_dst
     }
 
     int u, v;
-    BKE_nurb_index_to_uv(nu, vert_curr, &u, &v);
+    BKE_nurb_index_to_uv(nu, vert_curr, u, v);
 
     /* loop over 4 adjacent verts */
     for (int sign = -1; sign != 3; sign += 2) {
@@ -2011,11 +2017,11 @@ static void curve_select_shortest_path_surf(Nurb *nu, int vert_src, int vert_dst
   if (vert_curr == vert_dst) {
     int i = 0;
     while (vert_curr != vert_src && i++ < vert_num) {
-      if (nu->type == CU_BEZIER) {
-        select_beztriple(&nu->bezt[vert_curr], true, BEZT_FLAG_SELECT, HIDDEN);
+      if (nu.type == CU_BEZIER) {
+        select_beztriple(nu.bezt[vert_curr], true, BEZT_FLAG_SELECT, HIDDEN);
       }
       else {
-        select_bpoint(&nu->bp[vert_curr], true, BEZT_FLAG_SELECT, HIDDEN);
+        select_bpoint(nu.bp[vert_curr], true, BEZT_FLAG_SELECT, HIDDEN);
       }
       vert_curr = data[vert_curr].vert_prev;
     }
@@ -2033,22 +2039,22 @@ static wmOperatorStatus edcu_shortest_path_pick_invoke(bContext *C,
   BezTriple *bezt_dst;
   BPoint *bp_dst;
   int vert_dst;
-  void *vert_dst_p;
+  const void *vert_dst_p;
   Base *basact = nullptr;
 
-  view3d_operator_needs_gpu(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  view3d_operator_needs_gpu(*C);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
   copy_v2_v2_int(vc.mval, event->mval);
 
-  if (!ED_curve_pick_vert(&vc, 1, &nu_dst, &bezt_dst, &bp_dst, nullptr, &basact)) {
+  if (!ED_curve_pick_vert(vc, 1, &nu_dst, &bezt_dst, &bp_dst, nullptr, &basact)) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  ED_view3d_viewcontext_init_object(&vc, basact->object);
-  Object *obedit = basact->object;
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  ED_view3d_viewcontext_init_object(vc, basact->object);
+  Object &obedit = *basact->object;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   Nurb *nu_src = BKE_curve_nurb_active_get(cu);
-  int vert_src = cu->actvert;
+  int vert_src = cu.actvert;
 
   if (vert_src == CU_ACT_NONE) {
     return OPERATOR_PASS_THROUGH;
@@ -2060,16 +2066,16 @@ static wmOperatorStatus edcu_shortest_path_pick_invoke(bContext *C,
   }
 
   vert_dst_p = bezt_dst ? static_cast<void *>(bezt_dst) : static_cast<void *>(bp_dst);
-  vert_dst = BKE_curve_nurb_vert_index_get(nu_dst, vert_dst_p);
+  vert_dst = BKE_curve_nurb_vert_index_get(*nu_dst, vert_dst_p);
   if (vert_src == vert_dst) {
     return OPERATOR_CANCELLED;
   }
 
-  if ((obedit->type == OB_SURF) && (nu_src->pntsv > 1)) {
-    curve_select_shortest_path_surf(nu_src, vert_src, vert_dst);
+  if ((obedit.type == OB_SURF) && (nu_src->pntsv > 1)) {
+    curve_select_shortest_path_surf(*nu_src, vert_src, vert_dst);
   }
   else {
-    curve_select_shortest_path_curve(nu_src, vert_src, vert_dst);
+    curve_select_shortest_path_curve(*nu_src, vert_src, vert_dst);
   }
 
   BKE_curve_nurb_vert_active_set(cu, nu_dst, vert_dst_p);
@@ -2079,8 +2085,8 @@ static wmOperatorStatus edcu_shortest_path_pick_invoke(bContext *C,
     ed::object::base_activate(C, basact);
   }
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_SELECT | ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_SELECT | ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit.data);
   return OPERATOR_FINISHED;
 }
 

@@ -66,10 +66,10 @@ namespace blender {
  * Longer term it may be better to use #wmCursorOverlay instead of gizmos (as snapping preview
  * does).
  */
-static bool gizmo_preselect_poll_for_draw(const bContext *C, wmGizmo *gz)
+static bool gizmo_preselect_poll_for_draw(const bContext *C, wmGizmo &gz)
 {
   if (G.moving == false) {
-    RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
     if (!(rv3d && (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING))) {
       return true;
     }
@@ -94,33 +94,33 @@ struct MeshElemGizmo3D {
   EditMesh_PreSelElem *psel;
 };
 
-static void gizmo_preselect_elem_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_preselect_elem_draw(const bContext *C, wmGizmo &gz)
 {
   if (!gizmo_preselect_poll_for_draw(C, gz)) {
     return;
   }
 
-  MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
-  if (gz_ele->base_index != -1) {
-    Object *ob = gz_ele->bases[gz_ele->base_index]->object;
-    EDBM_preselect_elem_draw(gz_ele->psel, ob->object_to_world().ptr());
+  const MeshElemGizmo3D &gz_ele = reinterpret_cast<MeshElemGizmo3D &>(gz);
+  if (gz_ele.base_index != -1) {
+    const Object &ob = *gz_ele.bases[gz_ele.base_index]->object;
+    EDBM_preselect_elem_draw(*gz_ele.psel, ob.object_to_world().ptr());
   }
 }
 
-static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int mval[2])
+static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo &gz, const int mval[2])
 {
-  wmEvent *event = CTX_wm_window(C)->runtime->eventstate;
-  MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
+  const wmEvent &event = *CTX_wm_window(*C)->runtime->eventstate;
+  MeshElemGizmo3D &gz_ele = reinterpret_cast<MeshElemGizmo3D &>(gz);
 
   /* Hack: Switch action mode based on key input */
-  const bool is_ctrl_pressed = (event->modifier & KM_CTRL) != 0;
-  const bool is_shift_pressed = (event->modifier & KM_SHIFT) != 0;
-  EDBM_preselect_action_set(gz_ele->psel, PRESELECT_ACTION_TRANSFORM);
+  const bool is_ctrl_pressed = (event.modifier & KM_CTRL) != 0;
+  const bool is_shift_pressed = (event.modifier & KM_SHIFT) != 0;
+  EDBM_preselect_action_set(*gz_ele.psel, PRESELECT_ACTION_TRANSFORM);
   if (is_ctrl_pressed && !is_shift_pressed) {
-    EDBM_preselect_action_set(gz_ele->psel, PRESELECT_ACTION_CREATE);
+    EDBM_preselect_action_set(*gz_ele.psel, PRESELECT_ACTION_CREATE);
   }
   if (!is_ctrl_pressed && is_shift_pressed) {
-    EDBM_preselect_action_set(gz_ele->psel, PRESELECT_ACTION_DELETE);
+    EDBM_preselect_action_set(*gz_ele.psel, PRESELECT_ACTION_DELETE);
   }
 
   struct Best {
@@ -132,19 +132,18 @@ static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int 
   best.dist = ED_view3d_select_dist_px();
 
   {
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    View3D *v3d = CTX_wm_view3d(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    if (gz_ele->bases.is_empty() ||
-        (gz_ele->bases[0] != BKE_view_layer_active_base_get(view_layer)))
+    const View3D *v3d = CTX_wm_view3d(*C);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+    if (gz_ele.bases.is_empty() || (gz_ele.bases[0] != BKE_view_layer_active_base_get(view_layer)))
     {
-      gz_ele->bases = BKE_view_layer_array_from_bases_in_edit_mode(*bmain, scene, view_layer, v3d);
+      gz_ele.bases = BKE_view_layer_array_from_bases_in_edit_mode(bmain, scene, view_layer, v3d);
     }
   }
 
-  ViewContext vc = em_setup_viewcontext(C);
+  ViewContext vc = em_setup_viewcontext(*C);
   copy_v2_v2_int(vc.mval, mval);
 
   {
@@ -156,18 +155,18 @@ static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int 
     BMEdge *eed_test;
     BMFace *efa_test;
 
-    if (EDBM_unified_findnearest_from_raycast(&vc,
-                                              gz_ele->bases,
+    if (EDBM_unified_findnearest_from_raycast(vc,
+                                              gz_ele.bases,
                                               false,
                                               true,
-                                              &base_index_vert,
-                                              &base_index_edge,
-                                              &base_index_face,
+                                              base_index_vert,
+                                              base_index_edge,
+                                              base_index_face,
                                               &eve_test,
                                               &eed_test,
                                               &efa_test))
     {
-      if (EDBM_preselect_action_get(gz_ele->psel) == PRESELECT_ACTION_DELETE) {
+      if (EDBM_preselect_action_get(*gz_ele.psel) == PRESELECT_ACTION_DELETE) {
         /* Delete action */
         if (efa_test) {
           best.ele = reinterpret_cast<BMElem *>(efa_test);
@@ -187,19 +186,19 @@ static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int 
       /* Re-topology should always prioritize edge pre-selection.
        * Only pre-select a vertex when the cursor is really close to it. */
       if (eve_test) {
-        BMVert *vert = eve_test;
+        const BMVert &vert = *eve_test;
         float vert_p_co[2], vert_co[3];
         const float mval_f[2] = {float(vc.mval[0]), float(vc.mval[1])};
         mul_v3_m4v3(
-            vert_co, gz_ele->bases[base_index_vert]->object->object_to_world().ptr(), vert->co);
-        ED_view3d_project_v2(vc.region, vert_co, vert_p_co);
+            vert_co, gz_ele.bases[base_index_vert]->object->object_to_world().ptr(), vert.co);
+        ED_view3d_project_v2(*vc.region, vert_co, vert_p_co);
         float len = len_v2v2(vert_p_co, mval_f);
         if (len < 35) {
           best.ele = reinterpret_cast<BMElem *>(eve_test);
           best.base_index = base_index_vert;
         }
-        if (!BM_vert_is_boundary(vert) &&
-            EDBM_preselect_action_get(gz_ele->psel) != PRESELECT_ACTION_DELETE)
+        if (!BM_vert_is_boundary(&vert) &&
+            EDBM_preselect_action_get(*gz_ele.psel) != PRESELECT_ACTION_DELETE)
         {
           best.ele = reinterpret_cast<BMElem *>(eve_test);
           best.base_index = base_index_vert;
@@ -209,113 +208,113 @@ static int gizmo_preselect_elem_test_select(bContext *C, wmGizmo *gz, const int 
       /* Check above should never fail, if it does it's an internal error. */
       BLI_assert(best.base_index != -1);
 
-      Base *base = gz_ele->bases[best.base_index];
-      best.ob = base->object;
+      Base &base = *gz_ele.bases[best.base_index];
+      best.ob = base.object;
     }
   }
 
   BMesh *bm = nullptr;
 
-  gz_ele->base_index = -1;
-  gz_ele->vert_index = -1;
-  gz_ele->edge_index = -1;
-  gz_ele->face_index = -1;
+  gz_ele.base_index = -1;
+  gz_ele.vert_index = -1;
+  gz_ele.edge_index = -1;
+  gz_ele.face_index = -1;
 
   if (best.ele) {
-    gz_ele->base_index = best.base_index;
-    bm = BKE_editmesh_bmesh_ensure(gz_ele->bases[gz_ele->base_index]->object);
-    BM_mesh_elem_index_ensure(bm, best.ele->head.htype);
+    gz_ele.base_index = best.base_index;
+    bm = BKE_editmesh_bmesh_ensure(gz_ele.bases[gz_ele.base_index]->object);
+    BM_mesh_elem_index_ensure(*bm, best.ele->head.htype);
 
     if (best.ele->head.htype == BM_VERT) {
-      gz_ele->vert_index = BM_elem_index_get(best.ele);
+      gz_ele.vert_index = BM_elem_index_get(best.ele);
     }
     else if (best.ele->head.htype == BM_EDGE) {
-      gz_ele->edge_index = BM_elem_index_get(best.ele);
+      gz_ele.edge_index = BM_elem_index_get(best.ele);
     }
     else if (best.ele->head.htype == BM_FACE) {
-      gz_ele->face_index = BM_elem_index_get(best.ele);
+      gz_ele.face_index = BM_elem_index_get(best.ele);
     }
   }
 
   if (best.ele) {
     Span<float3> vert_positions;
     {
-      Object *ob = gz_ele->bases[gz_ele->base_index]->object;
+      Object *ob = gz_ele.bases[gz_ele.base_index]->object;
       const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-      const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-      const Mesh *mesh_eval = BKE_object_get_editmesh_eval_cage(ob_eval);
+      const Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+      const Mesh &mesh_eval = *BKE_object_get_editmesh_eval_cage(ob_eval);
       if (BKE_mesh_wrapper_vert_len(mesh_eval) == bm->totvert) {
         vert_positions = BKE_mesh_wrapper_vert_coords(mesh_eval);
       }
     }
-    EDBM_preselect_elem_update_from_single(gz_ele->psel, bm, best.ele, vert_positions);
-    EDBM_preselect_elem_update_preview(gz_ele->psel, &vc, bm, best.ele, mval);
+    EDBM_preselect_elem_update_from_single(*gz_ele.psel, bm, *best.ele, vert_positions);
+    EDBM_preselect_elem_update_preview(*gz_ele.psel, vc, bm, *best.ele, mval);
   }
   else {
-    EDBM_preselect_elem_clear(gz_ele->psel);
-    EDBM_preselect_preview_clear(gz_ele->psel);
+    EDBM_preselect_elem_clear(*gz_ele.psel);
+    EDBM_preselect_preview_clear(*gz_ele.psel);
   }
 
-  RNA_int_set(gz->ptr, "object_index", gz_ele->base_index);
-  RNA_int_set(gz->ptr, "vert_index", gz_ele->vert_index);
-  RNA_int_set(gz->ptr, "edge_index", gz_ele->edge_index);
-  RNA_int_set(gz->ptr, "face_index", gz_ele->face_index);
+  RNA_int_set(gz.ptr, "object_index", gz_ele.base_index);
+  RNA_int_set(gz.ptr, "vert_index", gz_ele.vert_index);
+  RNA_int_set(gz.ptr, "edge_index", gz_ele.edge_index);
+  RNA_int_set(gz.ptr, "face_index", gz_ele.face_index);
 
   if (best.ele) {
-    ARegion *region = CTX_wm_region(C);
+    ARegion *region = CTX_wm_region(*C);
     ED_region_tag_redraw_editor_overlays(region);
   }
 
   return best.ele ? 0 : -1;
 }
 
-static void gizmo_preselect_elem_setup(wmGizmo *gz)
+static void gizmo_preselect_elem_setup(wmGizmo &gz)
 {
   /* Needed so it's possible to "highlight" the gizmo without having the
    * tweak operator attempting to handle it's input. */
-  gz->flag |= WM_GIZMO_HIDDEN_KEYMAP;
+  gz.flag |= WM_GIZMO_HIDDEN_KEYMAP;
 
-  MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
-  if (gz_ele->psel == nullptr) {
-    gz_ele->psel = EDBM_preselect_elem_create();
+  MeshElemGizmo3D &gz_ele = reinterpret_cast<MeshElemGizmo3D &>(gz);
+  if (gz_ele.psel == nullptr) {
+    gz_ele.psel = &EDBM_preselect_elem_create();
   }
-  gz_ele->base_index = -1;
-  new (&gz_ele->bases) Vector<Base *>();
+  gz_ele.base_index = -1;
+  new (&gz_ele.bases) Vector<Base *>();
 }
 
-static void gizmo_preselect_elem_free(wmGizmo *gz)
+static void gizmo_preselect_elem_free(wmGizmo &gz)
 {
-  MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
-  EDBM_preselect_elem_destroy(gz_ele->psel);
-  gz_ele->psel = nullptr;
-  gz_ele->bases.~Vector();
+  MeshElemGizmo3D &gz_ele = reinterpret_cast<MeshElemGizmo3D &>(gz);
+  EDBM_preselect_elem_destroy(*gz_ele.psel);
+  gz_ele.psel = nullptr;
+  gz_ele.bases.~Vector();
 }
 
 static wmOperatorStatus gizmo_preselect_elem_invoke(bContext * /*C*/,
-                                                    wmGizmo * /*gz*/,
+                                                    wmGizmo & /*gz*/,
                                                     const wmEvent * /*event*/)
 {
   return OPERATOR_PASS_THROUGH;
 }
 
-static void GIZMO_GT_mesh_preselect_elem_3d(wmGizmoType *gzt)
+static void GIZMO_GT_mesh_preselect_elem_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_mesh_preselect_elem_3d";
+  gzt.idname = "GIZMO_GT_mesh_preselect_elem_3d";
 
   /* API callbacks. */
-  gzt->invoke = gizmo_preselect_elem_invoke;
-  gzt->draw = gizmo_preselect_elem_draw;
-  gzt->test_select = gizmo_preselect_elem_test_select;
-  gzt->setup = gizmo_preselect_elem_setup;
-  gzt->free = gizmo_preselect_elem_free;
+  gzt.invoke = gizmo_preselect_elem_invoke;
+  gzt.draw = gizmo_preselect_elem_draw;
+  gzt.test_select = gizmo_preselect_elem_test_select;
+  gzt.setup = gizmo_preselect_elem_setup;
+  gzt.free = gizmo_preselect_elem_free;
 
-  gzt->struct_size = sizeof(MeshElemGizmo3D);
+  gzt.struct_size = sizeof(MeshElemGizmo3D);
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "vert_index", -1, -1, INT_MAX, "Vert Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "face_index", -1, -1, INT_MAX, "Face Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "vert_index", -1, -1, INT_MAX, "Vert Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "face_index", -1, -1, INT_MAX, "Face Index", "", -1, INT_MAX);
 }
 
 /** \} */
@@ -332,24 +331,24 @@ struct MeshEdgeRingGizmo3D {
   EditMesh_PreSelEdgeRing *psel;
 };
 
-static void gizmo_preselect_edgering_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_preselect_edgering_draw(const bContext *C, wmGizmo &gz)
 {
   if (!gizmo_preselect_poll_for_draw(C, gz)) {
     return;
   }
 
-  MeshEdgeRingGizmo3D *gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
-  if (gz_ring->base_index != -1) {
-    Object *ob = gz_ring->bases[gz_ring->base_index]->object;
-    EDBM_preselect_edgering_draw(gz_ring->psel, ob->object_to_world().ptr());
+  const MeshEdgeRingGizmo3D &gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D &>(gz);
+  if (gz_ring.base_index != -1) {
+    const Object &ob = *gz_ring.bases[gz_ring.base_index]->object;
+    EDBM_preselect_edgering_draw(*gz_ring.psel, ob.object_to_world().ptr());
   }
 }
 
-static int loopcut_tool_preview_cuts_from_toolsettings(const bContext *C)
+static int loopcut_tool_preview_cuts_from_toolsettings(const bContext &C)
 {
   const int default_cuts = 1;
 
-  bToolRef *tref = WM_toolsystem_ref_from_context(C);
+  const bToolRef *tref = WM_toolsystem_ref_from_context(C);
   if (tref == nullptr) {
     return default_cuts;
   }
@@ -360,7 +359,7 @@ static int loopcut_tool_preview_cuts_from_toolsettings(const bContext *C)
   }
 
   PointerRNA tool_props;
-  if (!WM_toolsystem_ref_properties_get_from_operator(tref, ot_slide, &tool_props)) {
+  if (!WM_toolsystem_ref_properties_get_from_operator(*tref, ot_slide, tool_props)) {
     return default_cuts;
   }
 
@@ -372,9 +371,9 @@ static int loopcut_tool_preview_cuts_from_toolsettings(const bContext *C)
   return RNA_int_get(&loopcut_ptr, "number_cuts");
 }
 
-static int gizmo_preselect_edgering_test_select(bContext *C, wmGizmo *gz, const int mval[2])
+static int gizmo_preselect_edgering_test_select(bContext *C, wmGizmo &gz, const int mval[2])
 {
-  MeshEdgeRingGizmo3D *gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
+  MeshEdgeRingGizmo3D &gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D &>(gz);
   struct Best {
     Object *ob;
     BMEdge *eed;
@@ -387,124 +386,123 @@ static int gizmo_preselect_edgering_test_select(bContext *C, wmGizmo *gz, const 
     int base_index;
     int edge_index;
   } prev{};
-  prev.base_index = gz_ring->base_index;
-  prev.edge_index = gz_ring->edge_index;
+  prev.base_index = gz_ring.base_index;
+  prev.edge_index = gz_ring.edge_index;
 
   {
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    View3D *v3d = CTX_wm_view3d(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    if (gz_ring->bases.is_empty() ||
-        (gz_ring->bases[0] != BKE_view_layer_active_base_get(view_layer)))
+    const View3D *v3d = CTX_wm_view3d(*C);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+    if (gz_ring.bases.is_empty() ||
+        (gz_ring.bases[0] != BKE_view_layer_active_base_get(view_layer)))
     {
-      gz_ring->bases = BKE_view_layer_array_from_bases_in_edit_mode(
-          *bmain, scene, view_layer, v3d);
+      gz_ring.bases = BKE_view_layer_array_from_bases_in_edit_mode(bmain, scene, view_layer, v3d);
     }
   }
 
-  ViewContext vc = em_setup_viewcontext(C);
+  ViewContext vc = em_setup_viewcontext(*C);
   copy_v2_v2_int(vc.mval, mval);
 
   uint base_index;
   BMEdge *eed_test = EDBM_edge_find_nearest_ex(
-      &vc, &best.dist, nullptr, false, false, nullptr, gz_ring->bases, &base_index);
+      vc, best.dist, nullptr, false, false, nullptr, gz_ring.bases, &base_index);
 
   if (eed_test) {
-    best.ob = gz_ring->bases[base_index]->object;
+    best.ob = gz_ring.bases[base_index]->object;
     best.eed = eed_test;
     best.base_index = base_index;
   }
 
   BMesh *bm = nullptr;
   if (best.eed) {
-    gz_ring->base_index = best.base_index;
-    bm = BKE_editmesh_bmesh_ensure(gz_ring->bases[gz_ring->base_index]->object);
-    BM_mesh_elem_index_ensure(bm, BM_EDGE);
-    gz_ring->edge_index = BM_elem_index_get(best.eed);
+    gz_ring.base_index = best.base_index;
+    bm = BKE_editmesh_bmesh_ensure(gz_ring.bases[gz_ring.base_index]->object);
+    BM_mesh_elem_index_ensure(*bm, BM_EDGE);
+    gz_ring.edge_index = BM_elem_index_get(best.eed);
   }
   else {
-    gz_ring->base_index = -1;
-    gz_ring->edge_index = -1;
+    gz_ring.base_index = -1;
+    gz_ring.edge_index = -1;
   }
 
-  if ((prev.base_index == gz_ring->base_index) && (prev.edge_index == gz_ring->edge_index)) {
+  if ((prev.base_index == gz_ring.base_index) && (prev.edge_index == gz_ring.edge_index)) {
     /* pass (only recalculate on change) */
   }
   else {
     if (best.eed) {
-      Object *ob = gz_ring->bases[gz_ring->base_index]->object;
-      Scene *scene_eval = DEG_get_evaluated(vc.depsgraph, vc.scene);
-      Object *ob_eval = DEG_get_evaluated(vc.depsgraph, ob);
+      Object *ob = gz_ring.bases[gz_ring.base_index]->object;
+      const Scene *scene_eval = DEG_get_evaluated(vc.depsgraph, vc.scene);
+      Object &ob_eval = *DEG_get_evaluated(vc.depsgraph, ob);
       /* Re-allocate coords each update isn't ideal, however we can't be sure
        * the mesh hasn't been edited since last update. */
       Array<float3> storage;
       const Span<float3> vert_positions = BKE_editmesh_vert_coords_when_deformed(
           vc.depsgraph, scene_eval, ob_eval, storage);
-      const int preview_cuts = loopcut_tool_preview_cuts_from_toolsettings(C);
+      const int preview_cuts = loopcut_tool_preview_cuts_from_toolsettings(*C);
       EDBM_preselect_edgering_update_from_edge(
-          gz_ring->psel, bm, best.eed, preview_cuts, vert_positions);
+          *gz_ring.psel, bm, *best.eed, preview_cuts, vert_positions);
     }
     else {
-      EDBM_preselect_edgering_clear(gz_ring->psel);
+      EDBM_preselect_edgering_clear(*gz_ring.psel);
     }
 
-    RNA_int_set(gz->ptr, "object_index", gz_ring->base_index);
-    RNA_int_set(gz->ptr, "edge_index", gz_ring->edge_index);
+    RNA_int_set(gz.ptr, "object_index", gz_ring.base_index);
+    RNA_int_set(gz.ptr, "edge_index", gz_ring.edge_index);
 
-    ARegion *region = CTX_wm_region(C);
+    ARegion *region = CTX_wm_region(*C);
     ED_region_tag_redraw_editor_overlays(region);
   }
 
   return best.eed ? 0 : -1;
 }
 
-static void gizmo_preselect_edgering_setup(wmGizmo *gz)
+static void gizmo_preselect_edgering_setup(wmGizmo &gz)
 {
   /* Needed so it's possible to "highlight" the gizmo without having the
    * tweak operator attempting to handle it's input. */
-  gz->flag |= WM_GIZMO_HIDDEN_KEYMAP;
+  gz.flag |= WM_GIZMO_HIDDEN_KEYMAP;
 
-  MeshEdgeRingGizmo3D *gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
-  if (gz_ring->psel == nullptr) {
-    gz_ring->psel = EDBM_preselect_edgering_create();
+  MeshEdgeRingGizmo3D &gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D &>(gz);
+  if (gz_ring.psel == nullptr) {
+    gz_ring.psel = EDBM_preselect_edgering_create();
   }
-  gz_ring->base_index = -1;
-  new (&gz_ring->bases) Vector<Base *>();
+  gz_ring.base_index = -1;
+  new (&gz_ring.bases) Vector<Base *>();
 }
 
-static void gizmo_preselect_edgering_free(wmGizmo *gz)
+static void gizmo_preselect_edgering_free(wmGizmo &gz)
 {
-  MeshEdgeRingGizmo3D *gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
-  EDBM_preselect_edgering_destroy(gz_ring->psel);
-  gz_ring->psel = nullptr;
-  gz_ring->bases.~Vector();
+  MeshEdgeRingGizmo3D &gz_ring = reinterpret_cast<MeshEdgeRingGizmo3D &>(gz);
+  EDBM_preselect_edgering_destroy(*gz_ring.psel);
+  gz_ring.psel = nullptr;
+  gz_ring.bases.~Vector();
 }
 
 static wmOperatorStatus gizmo_preselect_edgering_invoke(bContext * /*C*/,
-                                                        wmGizmo * /*gz*/,
+                                                        wmGizmo & /*gz*/,
                                                         const wmEvent * /*event*/)
 {
   return OPERATOR_PASS_THROUGH;
 }
 
-static void GIZMO_GT_mesh_preselect_edgering_3d(wmGizmoType *gzt)
+static void GIZMO_GT_mesh_preselect_edgering_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_mesh_preselect_edgering_3d";
+  gzt.idname = "GIZMO_GT_mesh_preselect_edgering_3d";
 
   /* API callbacks. */
-  gzt->invoke = gizmo_preselect_edgering_invoke;
-  gzt->draw = gizmo_preselect_edgering_draw;
-  gzt->test_select = gizmo_preselect_edgering_test_select;
-  gzt->setup = gizmo_preselect_edgering_setup;
-  gzt->free = gizmo_preselect_edgering_free;
+  gzt.invoke = gizmo_preselect_edgering_invoke;
+  gzt.draw = gizmo_preselect_edgering_draw;
+  gzt.test_select = gizmo_preselect_edgering_test_select;
+  gzt.setup = gizmo_preselect_edgering_setup;
+  gzt.free = gizmo_preselect_edgering_free;
 
-  gzt->struct_size = sizeof(MeshEdgeRingGizmo3D);
+  gzt.struct_size = sizeof(MeshEdgeRingGizmo3D);
 
-  RNA_def_int(gzt->srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
-  RNA_def_int(gzt->srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "object_index", -1, -1, INT_MAX, "Object Index", "", -1, INT_MAX);
+  RNA_def_int(gzt.srna, "edge_index", -1, -1, INT_MAX, "Edge Index", "", -1, INT_MAX);
 }
 
 /** \} */
@@ -528,16 +526,16 @@ void ED_gizmotypes_preselect_3d()
  * the information from this gizmo.
  * \{ */
 
-void ED_view3d_gizmo_mesh_preselect_get_active(const bContext *C,
-                                               const wmGizmo *gz,
+void ED_view3d_gizmo_mesh_preselect_get_active(const bContext &C,
+                                               const wmGizmo &gz,
                                                Base **r_base,
                                                BMElem **r_ele)
 {
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main *bmain = CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  const int object_index = RNA_int_get(gz->ptr, "object_index");
+  const int object_index = RNA_int_get(gz.ptr, "object_index");
 
   /* weak, allocate an array just to access the index. */
   Base *base = nullptr;
@@ -559,38 +557,38 @@ void ED_view3d_gizmo_mesh_preselect_get_active(const bContext *C,
     PropertyRNA *prop;
 
     /* Ring select only defines edge, check properties exist first. */
-    prop = RNA_struct_find_property(gz->ptr, "vert_index");
-    const int vert_index = prop ? RNA_property_int_get(gz->ptr, prop) : -1;
-    prop = RNA_struct_find_property(gz->ptr, "edge_index");
-    const int edge_index = prop ? RNA_property_int_get(gz->ptr, prop) : -1;
-    prop = RNA_struct_find_property(gz->ptr, "face_index");
-    const int face_index = prop ? RNA_property_int_get(gz->ptr, prop) : -1;
+    prop = RNA_struct_find_property(gz.ptr, "vert_index");
+    const int vert_index = prop ? RNA_property_int_get(gz.ptr, prop) : -1;
+    prop = RNA_struct_find_property(gz.ptr, "edge_index");
+    const int edge_index = prop ? RNA_property_int_get(gz.ptr, prop) : -1;
+    prop = RNA_struct_find_property(gz.ptr, "face_index");
+    const int face_index = prop ? RNA_property_int_get(gz.ptr, prop) : -1;
 
     if (vert_index != -1) {
-      *r_ele = reinterpret_cast<BMElem *>(BM_vert_at_index_find(bm, vert_index));
+      *r_ele = reinterpret_cast<BMElem *>(BM_vert_at_index_find(*bm, vert_index));
     }
     else if (edge_index != -1) {
-      *r_ele = reinterpret_cast<BMElem *>(BM_edge_at_index_find(bm, edge_index));
+      *r_ele = reinterpret_cast<BMElem *>(BM_edge_at_index_find(*bm, edge_index));
     }
     else if (face_index != -1) {
-      *r_ele = reinterpret_cast<BMElem *>(BM_face_at_index_find(bm, face_index));
+      *r_ele = reinterpret_cast<BMElem *>(BM_face_at_index_find(*bm, face_index));
     }
   }
 }
 
-void ED_view3d_gizmo_mesh_preselect_clear(wmGizmo *gz)
+void ED_view3d_gizmo_mesh_preselect_clear(wmGizmo &gz)
 {
-  if (STREQ(gz->type->idname, "GIZMO_GT_mesh_preselect_elem_3d")) {
-    MeshElemGizmo3D *gz_ele = reinterpret_cast<MeshElemGizmo3D *>(gz);
-    gz_ele->base_index = -1;
-    gz_ele->vert_index = -1;
-    gz_ele->edge_index = -1;
-    gz_ele->face_index = -1;
+  if (STREQ(gz.type->idname, "GIZMO_GT_mesh_preselect_elem_3d")) {
+    MeshElemGizmo3D &gz_ele = reinterpret_cast<MeshElemGizmo3D &>(gz);
+    gz_ele.base_index = -1;
+    gz_ele.vert_index = -1;
+    gz_ele.edge_index = -1;
+    gz_ele.face_index = -1;
   }
-  else if (STREQ(gz->type->idname, "GIZMO_GT_mesh_preselect_edgering_3d")) {
-    MeshEdgeRingGizmo3D *gz_ele = reinterpret_cast<MeshEdgeRingGizmo3D *>(gz);
-    gz_ele->base_index = -1;
-    gz_ele->edge_index = -1;
+  else if (STREQ(gz.type->idname, "GIZMO_GT_mesh_preselect_edgering_3d")) {
+    MeshEdgeRingGizmo3D &gz_ele = reinterpret_cast<MeshEdgeRingGizmo3D &>(gz);
+    gz_ele.base_index = -1;
+    gz_ele.edge_index = -1;
   }
   else {
     BLI_assert_unreachable();
@@ -598,11 +596,11 @@ void ED_view3d_gizmo_mesh_preselect_clear(wmGizmo *gz)
 
   const char *prop_ids[] = {"object_index", "vert_index", "edge_index", "face_index"};
   for (int i = 0; i < ARRAY_SIZE(prop_ids); i++) {
-    PropertyRNA *prop = RNA_struct_find_property(gz->ptr, prop_ids[i]);
+    PropertyRNA *prop = RNA_struct_find_property(gz.ptr, prop_ids[i]);
     if (prop == nullptr) {
       continue;
     }
-    RNA_property_int_set(gz->ptr, prop, -1);
+    RNA_property_int_set(gz.ptr, prop, -1);
   }
 }
 

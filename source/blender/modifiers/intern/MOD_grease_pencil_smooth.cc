@@ -38,47 +38,47 @@ static void init_data(ModifierData *md)
 {
   GreasePencilSmoothModifierData *gpmd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, false);
+  modifier::greasepencil::init_influence_data(gpmd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const GreasePencilSmoothModifierData *gmd =
-      reinterpret_cast<const GreasePencilSmoothModifierData *>(md);
-  GreasePencilSmoothModifierData *tgmd = reinterpret_cast<GreasePencilSmoothModifierData *>(
+  const GreasePencilSmoothModifierData &gmd =
+      *reinterpret_cast<const GreasePencilSmoothModifierData *>(md);
+  GreasePencilSmoothModifierData &tgmd = reinterpret_cast<GreasePencilSmoothModifierData &>(
       target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  GreasePencilSmoothModifierData *mmd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
+  GreasePencilSmoothModifierData &mmd = *reinterpret_cast<GreasePencilSmoothModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilSmoothModifierData *mmd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
+  GreasePencilSmoothModifierData &mmd = reinterpret_cast<GreasePencilSmoothModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const GreasePencilSmoothModifierData *mmd =
-      reinterpret_cast<const GreasePencilSmoothModifierData *>(md);
+  const GreasePencilSmoothModifierData &mmd =
+      reinterpret_cast<const GreasePencilSmoothModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  GreasePencilSmoothModifierData *mmd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  GreasePencilSmoothModifierData &mmd = reinterpret_cast<GreasePencilSmoothModifierData &>(md);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 static void deform_drawing(const ModifierData &md,
@@ -106,7 +106,7 @@ static void deform_drawing(const ModifierData &md,
   }
 
   modifier::greasepencil::ensure_no_bezier_curves(drawing);
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   if (curves.is_empty()) {
     return;
   }
@@ -201,14 +201,15 @@ static void deform_drawing(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  GreasePencilSmoothModifierData *mmd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
+  const GreasePencilSmoothModifierData *mmd = reinterpret_cast<GreasePencilSmoothModifierData *>(
+      md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int current_frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -226,31 +227,31 @@ static void panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   ui::Layout &row = layout.row(true);
-  row.prop(ptr, "use_edit_position", ui::ITEM_R_TOGGLE, IFACE_("Position"), ICON_NONE);
-  row.prop(ptr,
+  row.prop(&ptr, "use_edit_position", ui::ITEM_R_TOGGLE, IFACE_("Position"), ICON_NONE);
+  row.prop(&ptr,
            "use_edit_strength",
            ui::ITEM_R_TOGGLE,
            CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, "Strength"),
            ICON_NONE);
-  row.prop(ptr, "use_edit_thickness", ui::ITEM_R_TOGGLE, IFACE_("Thickness"), ICON_NONE);
+  row.prop(&ptr, "use_edit_thickness", ui::ITEM_R_TOGGLE, IFACE_("Thickness"), ICON_NONE);
 
-  row.prop(ptr, "use_edit_uv", ui::ITEM_R_TOGGLE, IFACE_("UV"), ICON_NONE);
+  row.prop(&ptr, "use_edit_uv", ui::ITEM_R_TOGGLE, IFACE_("UV"), ICON_NONE);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "step", UI_ITEM_NONE, IFACE_("Repeat"), ICON_NONE);
+  layout.prop(&ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "step", UI_ITEM_NONE, IFACE_("Repeat"), ICON_NONE);
 
   ui::Layout &col = layout.column(false);
-  col.active_set(RNA_boolean_get(ptr, "use_edit_position"));
-  col.prop(ptr, "use_keep_shape", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_smooth_ends", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.active_set(RNA_boolean_get(&ptr, "use_edit_position"));
+  col.prop(&ptr, "use_keep_shape", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_smooth_ends", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -260,7 +261,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilSmooth, panel_draw);
 }

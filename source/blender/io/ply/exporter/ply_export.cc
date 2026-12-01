@@ -33,11 +33,11 @@ static CLG_LogRef LOG = {"io.ply"};
 
 namespace io::ply {
 
-void exporter_main(bContext *C, const PLYExportParams &export_params)
+void exporter_main(const bContext *C, const PLYExportParams &export_params)
 {
   std::unique_ptr<io::ply::PlyData> plyData = std::make_unique<PlyData>();
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
@@ -48,7 +48,7 @@ void exporter_main(bContext *C, const PLYExportParams &export_params)
 
   if (export_params.collection[0]) {
     Collection *collection = reinterpret_cast<Collection *>(
-        BKE_libblock_find_name(bmain, ID_GR, export_params.collection));
+        BKE_libblock_find_name(&bmain, ID_GR, export_params.collection));
     if (!collection) {
       BKE_reportf(export_params.reports,
                   RPT_ERROR,
@@ -57,12 +57,12 @@ void exporter_main(bContext *C, const PLYExportParams &export_params)
       return;
     }
 
-    depsgraph = DEG_graph_new(bmain, scene, view_layer, export_params.evaluation_mode);
+    depsgraph = &DEG_graph_new(&bmain, scene, view_layer, export_params.evaluation_mode);
     depsgraph_needs_free = true;
     DEG_graph_build_from_collection(depsgraph, collection);
   }
   else if (export_params.evaluation_mode == DAG_EVAL_RENDER) {
-    depsgraph = DEG_graph_new(bmain, scene, view_layer, export_params.evaluation_mode);
+    depsgraph = &DEG_graph_new(&bmain, scene, view_layer, export_params.evaluation_mode);
     depsgraph_needs_free = true;
     DEG_graph_build_from_view_layer(depsgraph);
   }
@@ -70,7 +70,7 @@ void exporter_main(bContext *C, const PLYExportParams &export_params)
     depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   }
 
-  BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
+  BKE_scene_graph_evaluated_ensure(depsgraph, &bmain);
 
   load_plydata(*plyData, depsgraph, export_params);
 

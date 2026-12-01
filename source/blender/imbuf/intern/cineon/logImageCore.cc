@@ -30,41 +30,41 @@ namespace blender {
  * Declaration of static functions
  */
 
-static int logImageSetData10(LogImageFile *logImage,
+static int logImageSetData10(LogImageFile &logImage,
                              const LogImageElement &logElement,
                              const float *data);
-static int logImageElementGetData(LogImageFile *logImage,
+static int logImageElementGetData(LogImageFile &logImage,
                                   const LogImageElement &logElement,
                                   float *data);
-static int logImageElementGetData1(LogImageFile *logImage,
+static int logImageElementGetData1(LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    float *data);
-static int logImageElementGetData8(LogImageFile *logImage,
+static int logImageElementGetData8(LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    float *data);
-static int logImageElementGetData10(LogImageFile *logImage,
+static int logImageElementGetData10(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data);
-static int logImageElementGetData10Packed(LogImageFile *logImage,
+static int logImageElementGetData10Packed(LogImageFile &logImage,
                                           const LogImageElement &logElement,
                                           float *data);
-static int logImageElementGetData12(LogImageFile *logImage,
+static int logImageElementGetData12(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data);
-static int logImageElementGetData12Packed(LogImageFile *logImage,
+static int logImageElementGetData12Packed(LogImageFile &logImage,
                                           const LogImageElement &logElement,
                                           float *data);
-static int logImageElementGetData16(LogImageFile *logImage,
+static int logImageElementGetData16(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data);
 static int convertLogElementToRGBA(const float *src,
                                    float *dst,
-                                   const LogImageFile *logImage,
+                                   const LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    int dstIsLinearRGB);
 static int convertRGBAToLogElement(const float *src,
                                    float *dst,
-                                   const LogImageFile *logImage,
+                                   const LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    int srcIsLinearRGB);
 
@@ -119,11 +119,11 @@ void logImageClose(LogImageFile *logImage)
   }
 }
 
-void logImageGetSize(const LogImageFile *logImage, int *width, int *height, int *depth)
+void logImageGetSize(const LogImageFile &logImage, int &width, int &height, int &depth)
 {
-  *width = logImage->width;
-  *height = logImage->height;
-  *depth = logImage->depth;
+  width = logImage.width;
+  height = logImage.height;
+  depth = logImage.depth;
 }
 
 /*
@@ -173,36 +173,36 @@ size_t getRowLength(size_t width, const LogImageElement *logElement)
  * Data writing
  */
 
-int logImageSetDataRGBA(LogImageFile *logImage, const float *data, int dataIsLinearRGB)
+int logImageSetDataRGBA(LogImageFile &logImage, const float *data, int dataIsLinearRGB)
 {
   float *elementData;
   int returnValue;
 
   elementData = static_cast<float *>(imb_alloc_pixels(
-      logImage->width, logImage->height, logImage->depth, sizeof(float), true, __func__));
+      logImage.width, logImage.height, logImage.depth, sizeof(float), true, __func__));
   if (elementData == nullptr) {
     return 1;
   }
 
-  if (convertRGBAToLogElement(
-          data, elementData, logImage, logImage->element[0], dataIsLinearRGB) != 0)
+  if (convertRGBAToLogElement(data, elementData, logImage, logImage.element[0], dataIsLinearRGB) !=
+      0)
   {
     MEM_delete(elementData);
     return 1;
   }
 
   /* Writing only supports 10 bits. */
-  returnValue = logImageSetData10(logImage, logImage->element[0], elementData);
+  returnValue = logImageSetData10(logImage, logImage.element[0], elementData);
 
   MEM_delete(elementData);
   return returnValue;
 }
 
-static int logImageSetData10(LogImageFile *logImage,
+static int logImageSetData10(LogImageFile &logImage,
                              const LogImageElement &logElement,
                              const float *data)
 {
-  size_t rowLength = getRowLength(logImage->width, logElement);
+  size_t rowLength = getRowLength(logImage.width, logElement);
   uint pixel, index;
   uint *row;
 
@@ -214,23 +214,23 @@ static int logImageSetData10(LogImageFile *logImage,
     return 1;
   }
 
-  for (size_t y = 0; y < logImage->height; y++) {
+  for (size_t y = 0; y < logImage.height; y++) {
     int offset = 22;
     index = 0;
     pixel = 0;
 
-    for (size_t x = 0; x < logImage->width * logImage->depth; x++) {
-      pixel |= uint(float_uint(data[y * logImage->width * logImage->depth + x], 1023)) << offset;
+    for (size_t x = 0; x < logImage.width * logImage.depth; x++) {
+      pixel |= uint(float_uint(data[y * logImage.width * logImage.depth + x], 1023)) << offset;
       offset -= 10;
       if (offset < 0) {
-        row[index] = swap_uint(pixel, logImage->isMSB);
+        row[index] = swap_uint(pixel, logImage.isMSB);
         index++;
         pixel = 0;
         offset = 22;
       }
     }
     if (pixel != 0) {
-      row[index] = swap_uint(pixel, logImage->isMSB);
+      row[index] = swap_uint(pixel, logImage.isMSB);
     }
 
     if (logimage_fwrite(row, rowLength, 1, logImage) == 0) {
@@ -249,23 +249,23 @@ static int logImageSetData10(LogImageFile *logImage,
  * Data reading
  */
 
-int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB)
+int logImageGetDataRGBA(LogImageFile &logImage, float *data, int dataIsLinearRGB)
 {
   /* Fills data with 32 bits float RGBA values. The image is either a single RGB or
    * luminance element, or separate R, G and B elements. */
-  BLI_assert(ELEM(logImage->numElements, 1, 3));
+  BLI_assert(ELEM(logImage.numElements, 1, 3));
 
   float *elementData[3] = {};
   BLI_SCOPED_DEFER([&]() {
-    for (float *element_data : elementData) {
+    for (const float *element_data : elementData) {
       MEM_delete(element_data);
     }
   });
 
-  for (int i = 0; i < logImage->numElements; i++) {
-    elementData[i] = static_cast<float *>(imb_alloc_pixels(logImage->width,
-                                                           logImage->height,
-                                                           logImage->element[i].depth,
+  for (int i = 0; i < logImage.numElements; i++) {
+    elementData[i] = static_cast<float *>(imb_alloc_pixels(logImage.width,
+                                                           logImage.height,
+                                                           logImage.element[i].depth,
                                                            sizeof(float),
                                                            true,
                                                            __func__));
@@ -276,7 +276,7 @@ int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB
       return 1;
     }
 
-    if (logImageElementGetData(logImage, logImage->element[i], elementData[i]) != 0) {
+    if (logImageElementGetData(logImage, logImage.element[i], elementData[i]) != 0) {
       if (verbose) {
         printf("Cineon: Cannot read elementData[%d]\n.", i);
       }
@@ -284,18 +284,18 @@ int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB
     }
   }
 
-  if (logImage->numElements == 1) {
+  if (logImage.numElements == 1) {
     return convertLogElementToRGBA(
-        elementData[0], data, logImage, logImage->element[0], dataIsLinearRGB);
+        elementData[0], data, logImage, logImage.element[0], dataIsLinearRGB);
   }
 
   /* Interleave separate R, G and B elements into a single RGB element. */
-  LogImageElement mergedElement = logImage->element[0];
+  LogImageElement mergedElement = logImage.element[0];
   mergedElement.descriptor = descriptor_RGB;
   mergedElement.depth = 3;
 
   float *mergedData = static_cast<float *>(
-      imb_alloc_pixels(logImage->width, logImage->height, 3, sizeof(float), true, __func__));
+      imb_alloc_pixels(logImage.width, logImage.height, 3, sizeof(float), true, __func__));
   if (mergedData == nullptr) {
     if (verbose) {
       printf("Cineon: Cannot allocate mergedData.\n");
@@ -303,7 +303,7 @@ int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB
     return 1;
   }
 
-  const size_t numPixels = size_t(logImage->width) * size_t(logImage->height);
+  const size_t numPixels = size_t(logImage.width) * size_t(logImage.height);
   for (size_t i = 0; i < numPixels; i++) {
     for (int c = 0; c < 3; c++) {
       mergedData[i * 3 + c] = elementData[c][i];
@@ -316,7 +316,7 @@ int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB
   return returnValue;
 }
 
-static int logImageElementGetData(LogImageFile *logImage,
+static int logImageElementGetData(LogImageFile &logImage,
                                   const LogImageElement &logElement,
                                   float *data)
 {
@@ -352,7 +352,7 @@ static int logImageElementGetData(LogImageFile *logImage,
   return 1;
 }
 
-static int logImageElementGetData1(LogImageFile *logImage,
+static int logImageElementGetData1(LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    float *data)
 {
@@ -367,33 +367,32 @@ static int logImageElementGetData1(LogImageFile *logImage,
   }
 
   /* read 1 bit data padded to 32 bits */
-  for (size_t y = 0; y < logImage->height; y++) {
-    for (size_t x = 0; x < logImage->width * logElement.depth; x += 32) {
-      if (logimage_read_uint(&pixel, logImage) != 0) {
+  for (size_t y = 0; y < logImage.height; y++) {
+    for (size_t x = 0; x < logImage.width * logElement.depth; x += 32) {
+      if (logimage_read_uint(pixel, logImage) != 0) {
         if (verbose) {
           printf("Cineon: EOF reached\n");
         }
         return 1;
       }
-      pixel = swap_uint(pixel, logImage->isMSB);
-      for (int offset = 0; offset < 32 && x + offset < logImage->width; offset++) {
-        data[y * logImage->width * logElement.depth + x + offset] = float((pixel >> offset) &
-                                                                          0x01);
+      pixel = swap_uint(pixel, logImage.isMSB);
+      for (int offset = 0; offset < 32 && x + offset < logImage.width; offset++) {
+        data[y * logImage.width * logElement.depth + x + offset] = float((pixel >> offset) & 0x01);
       }
     }
   }
   return 0;
 }
 
-static int logImageElementGetData8(LogImageFile *logImage,
+static int logImageElementGetData8(LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    float *data)
 {
-  size_t rowLength = getRowLength(logImage->width, logElement);
+  size_t rowLength = getRowLength(logImage.width, logElement);
   uchar pixel;
 
   /* extract required pixels */
-  for (size_t y = 0; y < logImage->height; y++) {
+  for (size_t y = 0; y < logImage.height; y++) {
     /* 8 bits are 32-bits padded so we need to seek at each row */
     if (logimage_fseek(logImage, logElement.dataOffset + y * rowLength) != 0) {
       if (verbose) {
@@ -402,20 +401,20 @@ static int logImageElementGetData8(LogImageFile *logImage,
       return 1;
     }
 
-    for (size_t x = 0; x < logImage->width * logElement.depth; x++) {
+    for (size_t x = 0; x < logImage.width * logElement.depth; x++) {
       if (logimage_read_uchar(&pixel, logImage) != 0) {
         if (verbose) {
           printf("Cineon: EOF reached\n");
         }
         return 1;
       }
-      data[y * logImage->width * logElement.depth + x] = float(pixel) / 255.0f;
+      data[y * logImage.width * logElement.depth + x] = float(pixel) / 255.0f;
     }
   }
   return 0;
 }
 
-static int logImageElementGetData10(LogImageFile *logImage,
+static int logImageElementGetData10(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data)
 {
@@ -429,9 +428,9 @@ static int logImageElementGetData10(LogImageFile *logImage,
     return 1;
   }
 
-  for (size_t y = 0; y < logImage->height; y++) {
+  for (size_t y = 0; y < logImage.height; y++) {
     int offset = -1;
-    for (size_t x = 0; x < logImage->width * logElement.depth; x++) {
+    for (size_t x = 0; x < logImage.width * logElement.depth; x++) {
       /* we need to read the next long */
       if (offset < 0) {
         if (logElement.packing == 1) {
@@ -441,16 +440,15 @@ static int logImageElementGetData10(LogImageFile *logImage,
           offset = 20;
         }
 
-        if (logimage_read_uint(&pixel, logImage) != 0) {
+        if (logimage_read_uint(pixel, logImage) != 0) {
           if (verbose) {
             printf("Cineon: EOF reached\n");
           }
           return 1;
         }
-        pixel = swap_uint(pixel, logImage->isMSB);
+        pixel = swap_uint(pixel, logImage.isMSB);
       }
-      data[y * logImage->width * logElement.depth + x] = float((pixel >> offset) & 0x3ff) /
-                                                         1023.0f;
+      data[y * logImage.width * logElement.depth + x] = float((pixel >> offset) & 0x3ff) / 1023.0f;
       offset -= 10;
     }
   }
@@ -458,15 +456,15 @@ static int logImageElementGetData10(LogImageFile *logImage,
   return 0;
 }
 
-static int logImageElementGetData10Packed(LogImageFile *logImage,
+static int logImageElementGetData10Packed(LogImageFile &logImage,
                                           const LogImageElement &logElement,
                                           float *data)
 {
-  size_t rowLength = getRowLength(logImage->width, logElement);
+  size_t rowLength = getRowLength(logImage.width, logElement);
   uint pixel, oldPixel;
 
   /* converting bytes to pixels */
-  for (size_t y = 0; y < logImage->height; y++) {
+  for (size_t y = 0; y < logImage.height; y++) {
     /* seek to data */
     if (logimage_fseek(logImage, y * rowLength + logElement.dataOffset) != 0) {
       if (verbose) {
@@ -479,7 +477,7 @@ static int logImageElementGetData10Packed(LogImageFile *logImage,
     int offset = 0;
     int offset2 = 0;
 
-    for (size_t x = 0; x < logImage->width * logElement.depth; x++) {
+    for (size_t x = 0; x < logImage.width * logElement.depth; x++) {
       if (offset2 != 0) {
         offset = 10 - offset2;
         offset2 = 0;
@@ -497,15 +495,15 @@ static int logImageElementGetData10Packed(LogImageFile *logImage,
 
       if (offset == 0) {
         /* we need to read the next long */
-        if (logimage_read_uint(&pixel, logImage) != 0) {
+        if (logimage_read_uint(pixel, logImage) != 0) {
           if (verbose) {
             printf("Cineon: EOF reached\n");
           }
           return 1;
         }
-        pixel = swap_uint(pixel, logImage->isMSB);
+        pixel = swap_uint(pixel, logImage.isMSB);
       }
-      data[y * logImage->width * logElement.depth + x] =
+      data[y * logImage.width * logElement.depth + x] =
           float((((pixel << offset2) >> offset) & 0x3ff) | oldPixel) / 1023.0f;
       offset += 10;
     }
@@ -513,12 +511,12 @@ static int logImageElementGetData10Packed(LogImageFile *logImage,
   return 0;
 }
 
-static int logImageElementGetData12(LogImageFile *logImage,
+static int logImageElementGetData12(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data)
 {
   uint sampleIndex;
-  uint numSamples = logImage->width * logImage->height * logElement.depth;
+  uint numSamples = logImage.width * logImage.height * logElement.depth;
   ushort pixel;
 
   /* seek to data */
@@ -533,13 +531,13 @@ static int logImageElementGetData12(LogImageFile *logImage,
   sampleIndex = 0;
 
   for (sampleIndex = 0; sampleIndex < numSamples; sampleIndex++) {
-    if (logimage_read_ushort(&pixel, logImage) != 0) {
+    if (logimage_read_ushort(pixel, logImage) != 0) {
       if (verbose) {
         printf("Cineon: EOF reached\n");
       }
       return 1;
     }
-    pixel = swap_ushort(pixel, logImage->isMSB);
+    pixel = swap_ushort(pixel, logImage.isMSB);
 
     if (logElement.packing == 1) { /* padded to the right */
       data[sampleIndex] = float(pixel >> 4) / 4095.0f;
@@ -551,15 +549,15 @@ static int logImageElementGetData12(LogImageFile *logImage,
   return 0;
 }
 
-static int logImageElementGetData12Packed(LogImageFile *logImage,
+static int logImageElementGetData12Packed(LogImageFile &logImage,
                                           const LogImageElement &logElement,
                                           float *data)
 {
-  size_t rowLength = getRowLength(logImage->width, logElement);
+  size_t rowLength = getRowLength(logImage.width, logElement);
   uint pixel, oldPixel;
 
   /* converting bytes to pixels */
-  for (size_t y = 0; y < logImage->height; y++) {
+  for (size_t y = 0; y < logImage.height; y++) {
     /* seek to data */
     if (logimage_fseek(logImage, y * rowLength + logElement.dataOffset) != 0) {
       if (verbose) {
@@ -572,7 +570,7 @@ static int logImageElementGetData12Packed(LogImageFile *logImage,
     int offset = 0;
     int offset2 = 0;
 
-    for (size_t x = 0; x < logImage->width * logElement.depth; x++) {
+    for (size_t x = 0; x < logImage.width * logElement.depth; x++) {
       if (offset2 != 0) {
         offset = 12 - offset2;
         offset2 = 0;
@@ -590,15 +588,15 @@ static int logImageElementGetData12Packed(LogImageFile *logImage,
 
       if (offset == 0) {
         /* we need to read the next long */
-        if (logimage_read_uint(&pixel, logImage) != 0) {
+        if (logimage_read_uint(pixel, logImage) != 0) {
           if (verbose) {
             printf("Cineon: EOF reached\n");
           }
           return 1;
         }
-        pixel = swap_uint(pixel, logImage->isMSB);
+        pixel = swap_uint(pixel, logImage.isMSB);
       }
-      data[y * logImage->width * logElement.depth + x] =
+      data[y * logImage.width * logElement.depth + x] =
           float((((pixel << offset2) >> offset) & 0xfff) | oldPixel) / 4095.0f;
       offset += 12;
     }
@@ -606,11 +604,11 @@ static int logImageElementGetData12Packed(LogImageFile *logImage,
   return 0;
 }
 
-static int logImageElementGetData16(LogImageFile *logImage,
+static int logImageElementGetData16(LogImageFile &logImage,
                                     const LogImageElement &logElement,
                                     float *data)
 {
-  uint numSamples = logImage->width * logImage->height * logElement.depth;
+  uint numSamples = logImage.width * logImage.height * logElement.depth;
   uint sampleIndex;
   ushort pixel;
 
@@ -623,13 +621,13 @@ static int logImageElementGetData16(LogImageFile *logImage,
   }
 
   for (sampleIndex = 0; sampleIndex < numSamples; sampleIndex++) {
-    if (logimage_read_ushort(&pixel, logImage) != 0) {
+    if (logimage_read_ushort(pixel, logImage) != 0) {
       if (verbose) {
         printf("Cineon: EOF reached\n");
       }
       return 1;
     }
-    pixel = swap_ushort(pixel, logImage->isMSB);
+    pixel = swap_ushort(pixel, logImage.isMSB);
     data[sampleIndex] = float(pixel) / 65535.0f;
   }
 
@@ -640,7 +638,7 @@ static int logImageElementGetData16(LogImageFile *logImage,
  * Color conversion
  */
 
-static float *getLinToLogLut(const LogImageFile *logImage, const LogImageElement &logElement)
+static float *getLinToLogLut(const LogImageFile &logImage, const LogImageElement &logElement)
 {
   float *lut;
   float gain, negativeFilmGamma, offset, step;
@@ -651,23 +649,21 @@ static float *getLinToLogLut(const LogImageFile *logImage, const LogImageElement
 
   negativeFilmGamma = 0.6;
   step = logElement.refHighQuantity / logElement.maxValue;
-  gain = logElement.maxValue /
-         (1.0f - powf(10,
-                      (logImage->referenceBlack - logImage->referenceWhite) * step /
-                          negativeFilmGamma * logImage->gamma / 1.7f));
+  gain = logElement.maxValue / (1.0f - powf(10,
+                                            (logImage.referenceBlack - logImage.referenceWhite) *
+                                                step / negativeFilmGamma * logImage.gamma / 1.7f));
   offset = gain - logElement.maxValue;
 
   for (i = 0; i < lutsize; i++) {
-    lut[i] = (logImage->referenceWhite +
-              log10f(powf((i + offset) / gain, 1.7f / logImage->gamma)) /
-                  (step / negativeFilmGamma)) /
+    lut[i] = (logImage.referenceWhite + log10f(powf((i + offset) / gain, 1.7f / logImage.gamma)) /
+                                            (step / negativeFilmGamma)) /
              logElement.maxValue;
   }
 
   return lut;
 }
 
-static float *getLogToLinLut(const LogImageFile *logImage, const LogImageElement &logElement)
+static float *getLogToLinLut(const LogImageFile &logImage, const LogImageElement &logElement)
 {
   float *lut;
   float breakPoint, gain, kneeGain, kneeOffset, negativeFilmGamma, offset, step, softClip;
@@ -685,21 +681,20 @@ static float *getLogToLinLut(const LogImageFile *logImage, const LogImageElement
   /* filmGamma = 2.2f;  unused */
   softClip = 0;
 
-  breakPoint = logImage->referenceWhite - softClip;
-  gain = logElement.maxValue /
-         (1.0f - powf(10,
-                      (logImage->referenceBlack - logImage->referenceWhite) * step /
-                          negativeFilmGamma * logImage->gamma / 1.7f));
+  breakPoint = logImage.referenceWhite - softClip;
+  gain = logElement.maxValue / (1.0f - powf(10,
+                                            (logImage.referenceBlack - logImage.referenceWhite) *
+                                                step / negativeFilmGamma * logImage.gamma / 1.7f));
   offset = gain - logElement.maxValue;
   kneeOffset = powf(10,
-                    (breakPoint - logImage->referenceWhite) * step / negativeFilmGamma *
-                        logImage->gamma / 1.7f) *
+                    (breakPoint - logImage.referenceWhite) * step / negativeFilmGamma *
+                        logImage.gamma / 1.7f) *
                    gain -
                offset;
   kneeGain = (logElement.maxValue - kneeOffset) / powf(5 * softClip, softClip / 100);
 
   for (i = 0; i < lutsize; i++) {
-    if (i < logImage->referenceBlack) {
+    if (i < logImage.referenceBlack) {
       lut[i] = 0.0f;
     }
     else if (i > breakPoint) {
@@ -708,8 +703,8 @@ static float *getLogToLinLut(const LogImageFile *logImage, const LogImageElement
     }
     else {
       lut[i] = (powf(10,
-                     (float(i) - logImage->referenceWhite) * step / negativeFilmGamma *
-                         logImage->gamma / 1.7f) *
+                     (float(i) - logImage.referenceWhite) * step / negativeFilmGamma *
+                         logImage.gamma / 1.7f) *
                     gain -
                 offset) /
                logElement.maxValue;
@@ -764,15 +759,15 @@ static float *getSrgbToLinLut(const LogImageElement &logElement)
 /* RGB elements always use the printing density transfer. */
 static void convertRGBA_RGB(const float *src,
                             float *dst,
-                            const LogImageFile *logImage,
+                            const LogImageFile &logImage,
                             const LogImageElement &logElement)
 {
   uint i;
   const float *src_ptr = src;
   float *dst_ptr = dst;
-  float *lut = getLinToLogLut(logImage, logElement);
+  const float *lut = getLinToLogLut(logImage, logElement);
 
-  for (i = 0; i < logImage->width * logImage->height; i++) {
+  for (i = 0; i < logImage.width * logImage.height; i++) {
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
@@ -784,15 +779,15 @@ static void convertRGBA_RGB(const float *src,
 
 static void convertRGB_RGBA(const float *src,
                             float *dst,
-                            const LogImageFile *logImage,
+                            const LogImageFile &logImage,
                             const LogImageElement &logElement)
 {
   uint i;
   const float *src_ptr = src;
   float *dst_ptr = dst;
-  float *lut = getLogToLinLut(logImage, logElement);
+  const float *lut = getLogToLinLut(logImage, logElement);
 
-  for (i = 0; i < logImage->width * logImage->height; i++) {
+  for (i = 0; i < logImage.width * logImage.height; i++) {
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
     *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
@@ -805,7 +800,7 @@ static void convertRGB_RGBA(const float *src,
 /* Luminance elements always use the linear transfer. */
 static void convertLuminance_RGBA(const float *src,
                                   float *dst,
-                                  const LogImageFile *logImage,
+                                  const LogImageFile &logImage,
                                   const LogImageElement &logElement)
 {
   uint i;
@@ -817,7 +812,7 @@ static void convertLuminance_RGBA(const float *src,
   const float refLowData = float(logElement.refLowData) / logElement.maxValue;
   const float scale = 1.0f / (refHighData - refLowData);
 
-  for (i = 0; i < logImage->width * logImage->height; i++) {
+  for (i = 0; i < logImage.width * logImage.height; i++) {
     value = clamp_float((*(src_ptr++) - refLowData) * scale, 0.0f, 1.0f);
     *(dst_ptr++) = value;
     *(dst_ptr++) = value;
@@ -828,12 +823,12 @@ static void convertLuminance_RGBA(const float *src,
 
 static int convertLogElementToRGBA(const float *src,
                                    float *dst,
-                                   const LogImageFile *logImage,
+                                   const LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    int dstIsLinearRGB)
 {
   uint i;
-  float *src_ptr;
+  const float *src_ptr;
   float *dst_ptr;
 
   /* Convert data in src to linear RGBA in dst */
@@ -852,10 +847,10 @@ static int convertLogElementToRGBA(const float *src,
 
   if (dstIsLinearRGB) {
     /* convert data from sRGB to Linear RGB via lut */
-    float *lut = getSrgbToLinLut(logElement);
+    const float *lut = getSrgbToLinLut(logElement);
     src_ptr = dst; /* no error here */
     dst_ptr = dst;
-    for (i = 0; i < logImage->width * logImage->height; i++) {
+    for (i = 0; i < logImage.width * logImage.height; i++) {
       *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
       *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
       *(dst_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
@@ -869,7 +864,7 @@ static int convertLogElementToRGBA(const float *src,
 
 static int convertRGBAToLogElement(const float *src,
                                    float *dst,
-                                   const LogImageFile *logImage,
+                                   const LogImageFile &logImage,
                                    const LogImageElement &logElement,
                                    int srcIsLinearRGB)
 {
@@ -878,24 +873,23 @@ static int convertRGBAToLogElement(const float *src,
   float *srgbSrc_alloc;
   float *srgbSrc_ptr;
   const float *src_ptr = src;
-  float *lut;
+  const float *lut;
 
   if (srcIsLinearRGB != 0) {
     /* we need to convert src to sRGB */
     srgbSrc_alloc = static_cast<float *>(
-        imb_alloc_pixels(logImage->width, logImage->height, 4, sizeof(float), false, __func__));
+        imb_alloc_pixels(logImage.width, logImage.height, 4, sizeof(float), false, __func__));
     if (srgbSrc_alloc == nullptr) {
       return 1;
     }
 
-    memcpy(srgbSrc_alloc,
-           src,
-           4 * size_t(logImage->width) * size_t(logImage->height) * sizeof(float));
+    memcpy(
+        srgbSrc_alloc, src, 4 * size_t(logImage.width) * size_t(logImage.height) * sizeof(float));
     srgbSrc_ptr = srgbSrc_alloc;
 
     /* convert data from Linear RGB to sRGB via lut */
     lut = getLinToSrgbLut(logElement);
-    for (i = 0; i < logImage->width * logImage->height; i++) {
+    for (i = 0; i < logImage.width * logImage.height; i++) {
       *(srgbSrc_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
       *(srgbSrc_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];
       *(srgbSrc_ptr++) = lut[float_uint(*(src_ptr++), logElement.maxValue)];

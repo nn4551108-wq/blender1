@@ -70,23 +70,23 @@ struct ArrowGizmoInteraction {
 
 /* -------------------------------------------------------------------- */
 
-static void gizmo_arrow_matrix_basis_get(const wmGizmo *gz, float r_matrix[4][4])
+static void gizmo_arrow_matrix_basis_get(const wmGizmo &gz, float r_matrix[4][4])
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(const_cast<wmGizmo *>(gz));
+  const ArrowGizmo3D &arrow = *reinterpret_cast<ArrowGizmo3D *>(const_cast<wmGizmo *>(&gz));
 
-  copy_m4_m4(r_matrix, arrow->gizmo.matrix_basis);
-  madd_v3_v3fl(r_matrix[3], arrow->gizmo.matrix_basis[2], arrow->data.offset);
+  copy_m4_m4(r_matrix, arrow.gizmo.matrix_basis);
+  madd_v3_v3fl(r_matrix[3], arrow.gizmo.matrix_basis[2], arrow.data.offset);
 }
 
-static void arrow_draw_geom(const ArrowGizmo3D *arrow,
+static void arrow_draw_geom(const ArrowGizmo3D &arrow,
                             const bool select,
                             const float color[4],
                             const float arrow_length)
 {
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   bool unbind_shader = true;
-  const int draw_style = RNA_enum_get(arrow->gizmo.ptr, "draw_style");
-  const int draw_options = RNA_enum_get(arrow->gizmo.ptr, "draw_options");
+  const int draw_style = RNA_enum_get(arrow.gizmo.ptr, "draw_style");
+  const int draw_options = RNA_enum_get(arrow.gizmo.ptr, "draw_options");
 
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
@@ -107,7 +107,7 @@ static void arrow_draw_geom(const ArrowGizmo3D *arrow,
   }
   else if (draw_style == ED_GIZMO_ARROW_STYLE_CONE) {
     float aspect[2];
-    RNA_float_get_array(arrow->gizmo.ptr, "aspect", aspect);
+    RNA_float_get_array(arrow.gizmo.ptr, "aspect", aspect);
     const float unitx = aspect[0];
     const float unity = aspect[1];
     const float vec[4][3] = {
@@ -118,7 +118,7 @@ static void arrow_draw_geom(const ArrowGizmo3D *arrow,
     };
 
     immUniform1f("lineWidth",
-                 (arrow->gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
+                 (arrow.gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
     wm_gizmo_vec_draw(color, vec, ARRAY_SIZE(vec), pos, GPU_PRIM_LINE_LOOP);
   }
   else if (draw_style == ED_GIZMO_ARROW_STYLE_PLANE) {
@@ -138,7 +138,7 @@ static void arrow_draw_geom(const ArrowGizmo3D *arrow,
     GPU_matrix_translate_3f(0.0f, 0.0f, arrow_length);
 
     immUniform1f("lineWidth",
-                 (arrow->gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
+                 (arrow.gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
     wm_gizmo_vec_draw(color, verts, ARRAY_SIZE(verts), pos, GPU_PRIM_LINE_LOOP);
 
     immUnbindProgram();
@@ -157,7 +157,7 @@ static void arrow_draw_geom(const ArrowGizmo3D *arrow,
 
     if (draw_options & ED_GIZMO_ARROW_DRAW_FLAG_STEM) {
       immUniform1f("lineWidth",
-                   (arrow->gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
+                   (arrow.gizmo.line_width * U.pixelsize) + WM_gizmo_select_bias(select));
       wm_gizmo_vec_draw(color, vec, ARRAY_SIZE(vec), pos, GPU_PRIM_LINE_STRIP);
     }
     else {
@@ -224,14 +224,14 @@ static void arrow_draw_geom(const ArrowGizmo3D *arrow,
   }
 }
 
-static void arrow_draw_intern(ArrowGizmo3D *arrow, const bool select, const bool highlight)
+static void arrow_draw_intern(ArrowGizmo3D &arrow, const bool select, const bool highlight)
 {
-  wmGizmo *gz = &arrow->gizmo;
-  const float arrow_length = RNA_float_get(gz->ptr, "length");
+  wmGizmo &gz = arrow.gizmo;
+  const float arrow_length = RNA_float_get(gz.ptr, "length");
   float color[4];
   float matrix_final[4][4];
 
-  gizmo_color_get(gz, highlight, color);
+  gizmo_color_get(&gz, highlight, color);
 
   WM_gizmo_calc_matrix_final(gz, matrix_final);
 
@@ -243,37 +243,37 @@ static void arrow_draw_intern(ArrowGizmo3D *arrow, const bool select, const bool
 
   GPU_matrix_pop();
 
-  if (gz->interaction_data) {
-    ArrowGizmoInteraction *arrow_inter = static_cast<ArrowGizmoInteraction *>(
-        gz->interaction_data);
+  if (gz.interaction_data) {
+    const ArrowGizmoInteraction &arrow_inter = *static_cast<ArrowGizmoInteraction *>(
+        gz.interaction_data);
 
     GPU_matrix_push();
-    GPU_matrix_mul(arrow_inter->inter.init_matrix_final);
+    GPU_matrix_mul(arrow_inter.inter.init_matrix_final);
 
     GPU_blend(GPU_BLEND_ALPHA);
-    arrow_draw_geom(arrow, select, float4{0.5f, 0.5f, 0.5f, 0.5f}, arrow_inter->init_arrow_length);
+    arrow_draw_geom(arrow, select, float4{0.5f, 0.5f, 0.5f, 0.5f}, arrow_inter.init_arrow_length);
     GPU_blend(GPU_BLEND_NONE);
 
     GPU_matrix_pop();
   }
 }
 
-static void gizmo_arrow_draw_select(const bContext * /*C*/, wmGizmo *gz, int select_id)
+static void gizmo_arrow_draw_select(const bContext * /*C*/, wmGizmo &gz, int select_id)
 {
   GPU_select_load_id(select_id);
-  arrow_draw_intern(reinterpret_cast<ArrowGizmo3D *>(gz), true, false);
+  arrow_draw_intern(reinterpret_cast<ArrowGizmo3D &>(gz), true, false);
 }
 
-static void gizmo_arrow_draw(const bContext * /*C*/, wmGizmo *gz)
+static void gizmo_arrow_draw(const bContext * /*C*/, wmGizmo &gz)
 {
   arrow_draw_intern(
-      reinterpret_cast<ArrowGizmo3D *>(gz), false, (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0);
+      reinterpret_cast<ArrowGizmo3D &>(gz), false, (gz.state & WM_GIZMO_STATE_HIGHLIGHT) != 0);
 }
 
 /**
  * Selection for 2D views.
  */
-static int gizmo_arrow_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[2])
+static int gizmo_arrow_test_select(bContext * /*C*/, wmGizmo &gz, const int mval[2])
 {
   /* This following values are based on manual inspection of `verts[]` defined in
    * `geom_arrow_gizmo.cc`. */
@@ -282,8 +282,8 @@ static int gizmo_arrow_test_select(bContext * /*C*/, wmGizmo *gz, const int mval
   const float stem_geo_x = 0.012320f;
 
   /* Project into 2D space since it simplifies pixel threshold tests. */
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  const float arrow_length = RNA_float_get(arrow->gizmo.ptr, "length") * head_center_z;
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
+  const float arrow_length = RNA_float_get(arrow.gizmo.ptr, "length") * head_center_z;
 
   float matrix_final[4][4];
   WM_gizmo_calc_matrix_final(gz, matrix_final);
@@ -300,7 +300,7 @@ static int gizmo_arrow_test_select(bContext * /*C*/, wmGizmo *gz, const int mval
   const float scale_final = mat4_to_scale(matrix_final);
   const float head_width = ARROW_SELECT_THRESHOLD_PX * scale_final * head_geo_x;
   const float stem_width = ARROW_SELECT_THRESHOLD_PX * scale_final * stem_geo_x;
-  float select_threshold_base = gz->line_width * U.pixelsize;
+  float select_threshold_base = gz.line_width * U.pixelsize;
 
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
 
@@ -342,9 +342,9 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
   if (event->type != MOUSEMOVE) {
     return OPERATOR_RUNNING_MODAL;
   }
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  ARegion *region = CTX_wm_region(C);
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  ArrowGizmo3D &arrow = *reinterpret_cast<ArrowGizmo3D *>(gz);
+  ARegion &region = *CTX_wm_region(*C);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
   float offset[3];
   float facdir = 1.0f;
@@ -362,7 +362,7 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
   float arrow_co[3];
   float arrow_no[3];
   copy_v3_v3(arrow_co, inter->init_matrix_basis[3]);
-  normalize_v3_v3(arrow_no, arrow->gizmo.matrix_basis[2]);
+  normalize_v3_v3(arrow_no, arrow.gizmo.matrix_basis[2]);
 
   int ok = 0;
 
@@ -370,7 +370,7 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
     ED_view3d_win_to_ray(region, proj[j].mval, proj[j].ray_origin, proj[j].ray_direction);
     /* Force Y axis if we're view aligned */
     if (j == 0) {
-      if (RAD2DEGF(acosf(dot_v3v3(proj[j].ray_direction, arrow->gizmo.matrix_basis[2]))) < 5.0f) {
+      if (RAD2DEGF(acosf(dot_v3v3(proj[j].ray_direction, arrow.gizmo.matrix_basis[2]))) < 5.0f) {
         normalize_v3_v3(arrow_no, rv3d->viewinv[1]);
       }
     }
@@ -380,8 +380,7 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
     normalize_v3(arrow_no_proj);
 
     float lambda;
-    if (isect_ray_plane_v3_factor(arrow_co, arrow_no, proj[j].ray_origin, arrow_no_proj, &lambda))
-    {
+    if (isect_ray_plane_v3_factor(arrow_co, arrow_no, proj[j].ray_origin, arrow_no_proj, lambda)) {
       madd_v3_v3v3fl(proj[j].location, arrow_co, arrow_no, lambda);
       ok++;
     }
@@ -394,19 +393,19 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
   sub_v3_v3v3(offset, proj[1].location, proj[0].location);
   facdir = dot_v3v3(arrow_no, offset) < 0.0f ? -1 : 1;
 
-  GizmoCommonData *data = &arrow->data;
+  GizmoCommonData &data = arrow.data;
   const float ofs_new = facdir * len_v3(offset);
 
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+  wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(*gz, "offset");
 
   /* set the property for the operator and call its modal function */
   if (WM_gizmo_target_property_is_valid(gz_prop)) {
-    const int transform_flag = RNA_enum_get(arrow->gizmo.ptr, "transform");
+    const int transform_flag = RNA_enum_get(arrow.gizmo.ptr, "transform");
     const bool constrained = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_CONSTRAINED) != 0;
     const bool inverted = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_INVERTED) != 0;
     const bool use_precision = (tweak_flag & WM_GIZMO_TWEAK_PRECISE) != 0;
     float value = gizmo_value_from_offset(
-        data, inter, ofs_new, constrained, inverted, use_precision);
+        data, *inter, ofs_new, constrained, inverted, use_precision);
 
     if (tweak_flag & WM_GIZMO_TWEAK_SNAP) {
       const float incremental_snap_step = RNA_float_get(gz->ptr, "incremental_snap_step");
@@ -416,90 +415,90 @@ static wmOperatorStatus gizmo_arrow_modal(bContext *C,
     /* get clamped value */
     value = WM_gizmo_target_property_float_get(gz, gz_prop);
 
-    data->offset = gizmo_offset_from_value(data, value, constrained, inverted);
+    data.offset = gizmo_offset_from_value(data, value, constrained, inverted);
   }
   else {
-    data->offset = ofs_new;
+    data.offset = ofs_new;
   }
 
   /* tag the region for redraw */
-  ED_region_tag_redraw_editor_overlays(region);
+  ED_region_tag_redraw_editor_overlays(&region);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_arrow_setup(wmGizmo *gz)
+static void gizmo_arrow_setup(wmGizmo &gz)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
 
-  arrow->gizmo.flag |= WM_GIZMO_DRAW_MODAL;
+  arrow.gizmo.flag |= WM_GIZMO_DRAW_MODAL;
 
-  arrow->data.range_fac = 1.0f;
+  arrow.data.range_fac = 1.0f;
 }
 
-static wmOperatorStatus gizmo_arrow_invoke(bContext * /*C*/, wmGizmo *gz, const wmEvent *event)
+static wmOperatorStatus gizmo_arrow_invoke(bContext * /*C*/, wmGizmo &gz, const wmEvent *event)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  ArrowGizmoInteraction *arrow_inter = MEM_new_zeroed<ArrowGizmoInteraction>(__func__);
-  GizmoInteraction *inter = &arrow_inter->inter;
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+  const ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
+  ArrowGizmoInteraction &arrow_inter = *MEM_new_zeroed<ArrowGizmoInteraction>(__func__);
+  GizmoInteraction &inter = arrow_inter.inter;
+  wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
 
   /* Some gizmos don't use properties. */
   if (WM_gizmo_target_property_is_valid(gz_prop)) {
-    inter->init_value = WM_gizmo_target_property_float_get(gz, gz_prop);
+    inter.init_value = WM_gizmo_target_property_float_get(&gz, gz_prop);
   }
 
-  inter->init_offset = arrow->data.offset;
+  inter.init_offset = arrow.data.offset;
 
-  inter->init_mval[0] = event->mval[0];
-  inter->init_mval[1] = event->mval[1];
+  inter.init_mval[0] = event->mval[0];
+  inter.init_mval[1] = event->mval[1];
 
-  gizmo_arrow_matrix_basis_get(gz, inter->init_matrix_basis);
-  WM_gizmo_calc_matrix_final(gz, inter->init_matrix_final);
+  gizmo_arrow_matrix_basis_get(gz, inter.init_matrix_basis);
+  WM_gizmo_calc_matrix_final(gz, inter.init_matrix_final);
 
-  arrow_inter->init_arrow_length = RNA_float_get(gz->ptr, "length");
+  arrow_inter.init_arrow_length = RNA_float_get(gz.ptr, "length");
 
-  gz->interaction_data = arrow_inter;
+  gz.interaction_data = &arrow_inter;
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_arrow_property_update(wmGizmo *gz, wmGizmoProperty *gz_prop)
+static void gizmo_arrow_property_update(wmGizmo &gz, wmGizmoProperty &gz_prop)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  const int transform_flag = RNA_enum_get(arrow->gizmo.ptr, "transform");
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
+  const int transform_flag = RNA_enum_get(arrow.gizmo.ptr, "transform");
   const bool constrained = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_CONSTRAINED) != 0;
   const bool inverted = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_INVERTED) != 0;
-  gizmo_property_data_update(gz, &arrow->data, gz_prop, constrained, inverted);
+  gizmo_property_data_update(&gz, arrow.data, gz_prop, constrained, inverted);
 }
 
-static void gizmo_arrow_exit(bContext *C, wmGizmo *gz, const bool cancel)
+static void gizmo_arrow_exit(bContext *C, wmGizmo &gz, const bool cancel)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  GizmoCommonData *data = &arrow->data;
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
+  GizmoCommonData &data = arrow.data;
+  wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
   const bool is_prop_valid = WM_gizmo_target_property_is_valid(gz_prop);
 
   if (cancel) {
-    GizmoInteraction *inter = static_cast<GizmoInteraction *>(gz->interaction_data);
+    const GizmoInteraction *inter = static_cast<GizmoInteraction *>(gz.interaction_data);
     /* Can happen if another (e.g. Python-based) modal operator finishes, see #151241. */
     if (inter == nullptr) {
       return;
     }
     if (is_prop_valid) {
-      gizmo_property_value_reset(C, gz, inter, gz_prop);
+      gizmo_property_value_reset(C, &gz, *inter, gz_prop);
     }
-    data->offset = inter->init_offset;
+    data.offset = inter->init_offset;
   }
   else {
     /* Assign in case applying the operation needs an updated offset
      * edit-mesh bisect needs this. */
     if (is_prop_valid) {
-      const int transform_flag = RNA_enum_get(arrow->gizmo.ptr, "transform");
+      const int transform_flag = RNA_enum_get(arrow.gizmo.ptr, "transform");
       const bool constrained = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_CONSTRAINED) != 0;
       const bool inverted = (transform_flag & ED_GIZMO_ARROW_XFORM_FLAG_INVERTED) != 0;
-      const float value = WM_gizmo_target_property_float_get(gz, gz_prop);
-      data->offset = gizmo_offset_from_value(data, value, constrained, inverted);
+      const float value = WM_gizmo_target_property_float_get(&gz, gz_prop);
+      data.offset = gizmo_offset_from_value(data, value, constrained, inverted);
     }
   }
 
@@ -514,52 +513,52 @@ static void gizmo_arrow_exit(bContext *C, wmGizmo *gz, const bool cancel)
 /** \name Arrow Gizmo API
  * \{ */
 
-void ED_gizmo_arrow3d_set_ui_range(wmGizmo *gz, const float min, const float max)
+void ED_gizmo_arrow3d_set_ui_range(wmGizmo &gz, const float min, const float max)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
 
   BLI_assert(min < max);
-  BLI_assert_msg(!WM_gizmo_target_property_is_valid(WM_gizmo_target_property_find(gz, "offset")),
+  BLI_assert_msg(!WM_gizmo_target_property_is_valid(*WM_gizmo_target_property_find(gz, "offset")),
                  "Make sure this function is called before WM_gizmo_target_property_def_rna");
 
-  arrow->data.range = max - min;
-  arrow->data.min = min;
-  arrow->data.max = max;
-  arrow->data.is_custom_range_set = true;
+  arrow.data.range = max - min;
+  arrow.data.min = min;
+  arrow.data.max = max;
+  arrow.data.is_custom_range_set = true;
 }
 
-void ED_gizmo_arrow3d_set_range_fac(wmGizmo *gz, const float range_fac)
+void ED_gizmo_arrow3d_set_range_fac(wmGizmo &gz, const float range_fac)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  BLI_assert_msg(!WM_gizmo_target_property_is_valid(WM_gizmo_target_property_find(gz, "offset")),
+  ArrowGizmo3D &arrow = reinterpret_cast<ArrowGizmo3D &>(gz);
+  BLI_assert_msg(!WM_gizmo_target_property_is_valid(*WM_gizmo_target_property_find(gz, "offset")),
                  "Make sure this function is called before WM_gizmo_target_property_def_rna");
 
-  arrow->data.range_fac = range_fac;
+  arrow.data.range_fac = range_fac;
 }
 
 void ED_gizmo_arrow3d_reset_offset(wmGizmo *gz)
 {
-  ArrowGizmo3D *arrow = reinterpret_cast<ArrowGizmo3D *>(gz);
-  arrow->data.offset = 0.0f;
+  ArrowGizmo3D &arrow = *reinterpret_cast<ArrowGizmo3D *>(gz);
+  arrow.data.offset = 0.0f;
 }
 
-static void GIZMO_GT_arrow_3d(wmGizmoType *gzt)
+static void GIZMO_GT_arrow_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_arrow_3d";
+  gzt.idname = "GIZMO_GT_arrow_3d";
 
   /* API callbacks. */
-  gzt->draw = gizmo_arrow_draw;
-  gzt->draw_select = gizmo_arrow_draw_select;
-  gzt->test_select = gizmo_arrow_test_select;
-  gzt->matrix_basis_get = gizmo_arrow_matrix_basis_get;
-  gzt->modal = gizmo_arrow_modal;
-  gzt->setup = gizmo_arrow_setup;
-  gzt->invoke = gizmo_arrow_invoke;
-  gzt->property_update = gizmo_arrow_property_update;
-  gzt->exit = gizmo_arrow_exit;
+  gzt.draw = gizmo_arrow_draw;
+  gzt.draw_select = gizmo_arrow_draw_select;
+  gzt.test_select = gizmo_arrow_test_select;
+  gzt.matrix_basis_get = gizmo_arrow_matrix_basis_get;
+  gzt.modal = gizmo_arrow_modal;
+  gzt.setup = gizmo_arrow_setup;
+  gzt.invoke = gizmo_arrow_invoke;
+  gzt.property_update = gizmo_arrow_property_update;
+  gzt.exit = gizmo_arrow_exit;
 
-  gzt->struct_size = sizeof(ArrowGizmo3D);
+  gzt.struct_size = sizeof(ArrowGizmo3D);
 
   /* rna */
   static const EnumPropertyItem rna_enum_draw_style_items[] = {
@@ -581,25 +580,25 @@ static void GIZMO_GT_arrow_3d(wmGizmoType *gzt)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(gzt->srna,
+  RNA_def_enum(gzt.srna,
                "draw_style",
                rna_enum_draw_style_items,
                ED_GIZMO_ARROW_STYLE_NORMAL,
                "Draw Style",
                "");
-  RNA_def_enum_flag(gzt->srna,
+  RNA_def_enum_flag(gzt.srna,
                     "draw_options",
                     rna_enum_draw_options_items,
                     ED_GIZMO_ARROW_DRAW_FLAG_STEM,
                     "Draw Options",
                     "");
-  RNA_def_enum_flag(gzt->srna, "transform", rna_enum_transform_items, 0, "Transform", "");
+  RNA_def_enum_flag(gzt.srna, "transform", rna_enum_transform_items, 0, "Transform", "");
 
   RNA_def_float(
-      gzt->srna, "length", 1.0f, -FLT_MAX, FLT_MAX, "Arrow Line Length", "", -FLT_MAX, FLT_MAX);
+      gzt.srna, "length", 1.0f, -FLT_MAX, FLT_MAX, "Arrow Line Length", "", -FLT_MAX, FLT_MAX);
   RNA_def_float_vector(
-      gzt->srna, "aspect", 2, nullptr, 0, FLT_MAX, "Aspect", "Cone/box style only", 0.0f, FLT_MAX);
-  RNA_def_float(gzt->srna,
+      gzt.srna, "aspect", 2, nullptr, 0, FLT_MAX, "Aspect", "Cone/box style only", 0.0f, FLT_MAX);
+  RNA_def_float(gzt.srna,
                 "incremental_snap_step",
                 SNAP_INCREMENTAL_SNAP_STEP,
                 0.0f,

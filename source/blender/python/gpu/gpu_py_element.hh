@@ -25,6 +25,6 @@ struct BPyGPUIndexBuf {
   gpu::IndexBuf *elem;
 };
 
-[[nodiscard]] PyObject *BPyGPUIndexBuf_CreatePyObject(gpu::IndexBuf *elem);
+[[nodiscard]] PyObject *BPyGPUIndexBuf_CreatePyObject(gpu::IndexBuf &elem);
 
 }  // namespace blender

@@ -68,7 +68,7 @@ void hsl_to_rgb_v(const float hsl[3], float r_rgb[3])
   hsl_to_rgb(hsl[0], hsl[1], hsl[2], &r_rgb[0], &r_rgb[1], &r_rgb[2]);
 }
 
-void rgb_to_yuv(float r, float g, float b, float *r_y, float *r_u, float *r_v, int colorspace)
+void rgb_to_yuv(float r, float g, float b, float &r_y, float &r_u, float &r_v, int colorspace)
 {
   float y, u, v;
 
@@ -87,12 +87,12 @@ void rgb_to_yuv(float r, float g, float b, float *r_y, float *r_u, float *r_v, i
       break;
   }
 
-  *r_y = y;
-  *r_u = u;
-  *r_v = v;
+  r_y = y;
+  r_u = u;
+  r_v = v;
 }
 
-void yuv_to_rgb(float y, float u, float v, float *r_r, float *r_g, float *r_b, int colorspace)
+void yuv_to_rgb(float y, float u, float v, float &r_r, float &r_g, float &r_b, int colorspace)
 {
   float r, g, b;
 
@@ -111,12 +111,12 @@ void yuv_to_rgb(float y, float u, float v, float *r_r, float *r_g, float *r_b, i
       break;
   }
 
-  *r_r = r;
-  *r_g = g;
-  *r_b = b;
+  r_r = r;
+  r_g = g;
+  r_b = b;
 }
 
-void rgb_to_ycc(float r, float g, float b, float *r_y, float *r_cb, float *r_cr, int colorspace)
+void rgb_to_ycc(float r, float g, float b, float &r_y, float &r_cb, float &r_cr, int colorspace)
 {
   float sr, sg, sb;
   float y = 128.0f, cr = 128.0f, cb = 128.0f;
@@ -146,12 +146,12 @@ void rgb_to_ycc(float r, float g, float b, float *r_y, float *r_cb, float *r_cr,
       break;
   }
 
-  *r_y = y;
-  *r_cb = cb;
-  *r_cr = cr;
+  r_y = y;
+  r_cb = cb;
+  r_cr = cr;
 }
 
-void ycc_to_rgb(float y, float cb, float cr, float *r_r, float *r_g, float *r_b, int colorspace)
+void ycc_to_rgb(float y, float cb, float cr, float &r_r, float &r_g, float &r_b, int colorspace)
 {
   /* FIXME the following comment must be wrong because:
    * BLI_YCC_ITU_BT601 y 16.0 cr 16.0 -> r -0.7009. */
@@ -181,9 +181,9 @@ void ycc_to_rgb(float y, float cb, float cr, float *r_r, float *r_g, float *r_b,
       BLI_assert_unreachable();
       break;
   }
-  *r_r = r / 255.0f;
-  *r_g = g / 255.0f;
-  *r_b = b / 255.0f;
+  r_r = r / 255.0f;
+  r_g = g / 255.0f;
+  r_b = b / 255.0f;
 }
 
 void hex_to_rgb(const char *hexcol, float *r_r, float *r_g, float *r_b)
@@ -353,40 +353,40 @@ void rgb_to_hsl(float r, float g, float b, float *r_h, float *r_s, float *r_l)
   *r_l = l;
 }
 
-void rgb_to_hsl_compat(float r, float g, float b, float *r_h, float *r_s, float *r_l)
+void rgb_to_hsl_compat(float r, float g, float b, float &r_h, float &r_s, float &r_l)
 {
   /* Convert RGB to HSL, while staying as close as possible to existing HSL values.
    * Uses a threshold as there can be small errors introduced by color space conversions
    * or other operations. */
-  const float orig_s = *r_s;
-  const float orig_h = *r_h;
+  const float orig_s = r_s;
+  const float orig_h = r_h;
   const float threshold = 1e-5f;
 
-  rgb_to_hsl(r, g, b, r_h, r_s, r_l);
+  rgb_to_hsl(r, g, b, &r_h, &r_s, &r_l);
 
   /* For (near) zero lightness or saturation, keep the other values unchanged,
    * as they are either undefined or very sensitive to small lightness changes. */
-  if (*r_l <= threshold) {
-    *r_h = orig_h;
-    *r_s = orig_s;
+  if (r_l <= threshold) {
+    r_h = orig_h;
+    r_s = orig_s;
   }
-  else if (*r_s <= threshold) {
-    *r_h = orig_h;
-    *r_s = orig_s;
+  else if (r_s <= threshold) {
+    r_h = orig_h;
+    r_s = orig_s;
   }
 
   /* Hue wraps around, keep it on the same side. */
-  if (fabsf(*r_h) <= threshold && fabsf(orig_h - 1.0f) <= threshold) {
-    *r_h = 1.0f;
+  if (fabsf(r_h) <= threshold && fabsf(orig_h - 1.0f) <= threshold) {
+    r_h = 1.0f;
   }
-  else if (fabsf(*r_h - 1.0f) <= threshold && fabsf(orig_h) <= threshold) {
-    *r_h = 0.0f;
+  else if (fabsf(r_h - 1.0f) <= threshold && fabsf(orig_h) <= threshold) {
+    r_h = 0.0f;
   }
 }
 
 void rgb_to_hsl_compat_v(const float rgb[3], float r_hsl[3])
 {
-  rgb_to_hsl_compat(rgb[0], rgb[1], rgb[2], &r_hsl[0], &r_hsl[1], &r_hsl[2]);
+  rgb_to_hsl_compat(rgb[0], rgb[1], rgb[2], r_hsl[0], r_hsl[1], r_hsl[2]);
 }
 
 void rgb_to_hsl_v(const float rgb[3], float r_hsl[3])
@@ -394,39 +394,39 @@ void rgb_to_hsl_v(const float rgb[3], float r_hsl[3])
   rgb_to_hsl(rgb[0], rgb[1], rgb[2], &r_hsl[0], &r_hsl[1], &r_hsl[2]);
 }
 
-void rgb_to_hsv_compat(float r, float g, float b, float *r_h, float *r_s, float *r_v)
+void rgb_to_hsv_compat(float r, float g, float b, float &r_h, float &r_s, float &r_v)
 {
   /* Convert RGB to HSV, while staying as close as possible to existing HSV values.
    * Uses a threshold as there can be small errors introduced by color space conversions
    * or other operations. */
-  const float orig_h = *r_h;
-  const float orig_s = *r_s;
+  const float orig_h = r_h;
+  const float orig_s = r_s;
   const float threshold = 1e-5f;
 
-  rgb_to_hsv(r, g, b, r_h, r_s, r_v);
+  rgb_to_hsv(r, g, b, &r_h, &r_s, &r_v);
 
   /* For (near) zero values or saturation, keep the other values unchanged,
    * as they are either undefined or very sensitive to small value changes. */
-  if (*r_v <= threshold) {
-    *r_h = orig_h;
-    *r_s = orig_s;
+  if (r_v <= threshold) {
+    r_h = orig_h;
+    r_s = orig_s;
   }
-  else if (*r_s <= threshold) {
-    *r_h = orig_h;
+  else if (r_s <= threshold) {
+    r_h = orig_h;
   }
 
   /* Hue wraps around, keep it on the same side. */
-  if (fabsf(*r_h) <= threshold && fabsf(orig_h - 1.0f) <= threshold) {
-    *r_h = 1.0f;
+  if (fabsf(r_h) <= threshold && fabsf(orig_h - 1.0f) <= threshold) {
+    r_h = 1.0f;
   }
-  else if (fabsf(*r_h - 1.0f) <= threshold && fabsf(orig_h) <= threshold) {
-    *r_h = 0.0f;
+  else if (fabsf(r_h - 1.0f) <= threshold && fabsf(orig_h) <= threshold) {
+    r_h = 0.0f;
   }
 }
 
 void rgb_to_hsv_compat_v(const float rgb[3], float r_hsv[3])
 {
-  rgb_to_hsv_compat(rgb[0], rgb[1], rgb[2], &r_hsv[0], &r_hsv[1], &r_hsv[2]);
+  rgb_to_hsv_compat(rgb[0], rgb[1], rgb[2], r_hsv[0], r_hsv[1], r_hsv[2]);
 }
 
 void hsv_clamp_v(float hsv[3], float v_max)
@@ -469,11 +469,11 @@ uint rgb_to_cpack(float r, float g, float b)
   return (ir + (ig * 256) + (ib * 256 * 256));
 }
 
-void cpack_to_rgb(uint col, float *r_r, float *r_g, float *r_b)
+void cpack_to_rgb(uint col, float &r_r, float &r_g, float &r_b)
 {
-  *r_r = float(col & 0xFF) * (1.0f / 255.0f);
-  *r_g = float((col >> 8) & 0xFF) * (1.0f / 255.0f);
-  *r_b = float((col >> 16) & 0xFF) * (1.0f / 255.0f);
+  r_r = float(col & 0xFF) * (1.0f / 255.0f);
+  r_g = float((col >> 8) & 0xFF) * (1.0f / 255.0f);
+  r_b = float((col >> 16) & 0xFF) * (1.0f / 255.0f);
 }
 
 /* -------------------------------------------------------------------- */
@@ -634,8 +634,8 @@ MALWAYS_INLINE __m128 linearrgb_to_srgb_v4_simd(const __m128 c)
 void srgb_to_linearrgb_v3_v3(float linear[3], const float srgb[3])
 {
   float r[4] = {srgb[0], srgb[1], srgb[2], 1.0f};
-  __m128 *rv = reinterpret_cast<__m128 *>(&r);
-  *rv = srgb_to_linearrgb_v4_simd(*rv);
+  __m128 &rv = reinterpret_cast<__m128 &>(r);
+  rv = srgb_to_linearrgb_v4_simd(rv);
   linear[0] = r[0];
   linear[1] = r[1];
   linear[2] = r[2];
@@ -644,8 +644,8 @@ void srgb_to_linearrgb_v3_v3(float linear[3], const float srgb[3])
 void linearrgb_to_srgb_v3_v3(float srgb[3], const float linear[3])
 {
   float r[4] = {linear[0], linear[1], linear[2], 1.0f};
-  __m128 *rv = reinterpret_cast<__m128 *>(&r);
-  *rv = linearrgb_to_srgb_v4_simd(*rv);
+  __m128 &rv = reinterpret_cast<__m128 &>(r);
+  rv = linearrgb_to_srgb_v4_simd(rv);
   srgb[0] = r[0];
   srgb[1] = r[1];
   srgb[2] = r[2];

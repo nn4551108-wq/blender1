@@ -86,7 +86,7 @@ class USDMeshReader : public USDGeomReader {
                      USDMeshReadParams params,
                      const char **r_err_str) override;
 
-  bool topology_changed(const Mesh *existing_mesh, pxr::UsdTimeCode time) override;
+  bool topology_changed(const Mesh *existing_mesh, pxr::UsdTimeCode time) const override;
 
   /**
    * If the USD mesh prim has a valid `UsdSkel` schema defined, return the USD path
@@ -99,22 +99,22 @@ class USDMeshReader : public USDGeomReader {
   pxr::SdfPath get_skeleton_path() const;
 
  private:
-  void process_normals_vertex_varying(Mesh *mesh, MutableSpan<float3> usd_normals) const;
-  void process_normals_face_varying(Mesh *mesh, Span<float3> usd_normals) const;
+  void process_normals_vertex_varying(const Mesh *mesh, MutableSpan<float3> usd_normals) const;
+  void process_normals_face_varying(const Mesh *mesh, Span<float3> usd_normals) const;
   /** Set USD uniform (per-face) normals as Blender loop normals. */
-  void process_normals_uniform(Mesh *mesh, Span<float3> usd_normals) const;
-  void readFaceSetsSample(Main *bmain, Mesh *mesh, pxr::UsdTimeCode time);
+  void process_normals_uniform(const Mesh *mesh, Span<float3> usd_normals) const;
+  void readFaceSetsSample(Main *bmain, const Mesh *mesh, pxr::UsdTimeCode time);
   void assign_facesets_to_material_indices(pxr::UsdTimeCode time,
                                            MutableSpan<int> material_indices,
-                                           Map<pxr::SdfPath, int> *r_mat_map);
+                                           Map<pxr::SdfPath, int> *r_mat_map) const;
 
-  bool read_faces(Mesh *mesh, const USDMeshReadData &usd_data) const;
+  bool read_faces(Mesh &mesh, const USDMeshReadData &usd_data) const;
   void read_subdiv();
-  void read_vertex_creases(Mesh *mesh, pxr::UsdTimeCode time);
-  void read_edge_creases(Mesh *mesh, pxr::UsdTimeCode time);
-  void read_velocities(Mesh *mesh, pxr::UsdTimeCode time);
+  void read_vertex_creases(const Mesh *mesh, pxr::UsdTimeCode time) const;
+  void read_edge_creases(const Mesh *mesh, pxr::UsdTimeCode time) const;
+  void read_velocities(const Mesh *mesh, pxr::UsdTimeCode time) const;
 
-  void read_mesh_sample(ImportSettings *settings,
+  void read_mesh_sample(const ImportSettings &settings,
                         Mesh *mesh,
                         USDMeshReadData &usd_data,
                         pxr::UsdTimeCode time,
@@ -124,14 +124,14 @@ class USDMeshReader : public USDGeomReader {
                   const USDMeshReadParams params,
                   const char **r_err_str);
 
-  void read_custom_data(const ImportSettings *settings,
+  void read_custom_data(const ImportSettings &settings,
                         Mesh *mesh,
                         pxr::UsdTimeCode time,
                         bool new_mesh);
 
   void read_uv_data_primvar(Mesh *mesh,
                             const pxr::UsdGeomPrimvar &primvar,
-                            const pxr::UsdTimeCode time);
+                            const pxr::UsdTimeCode time) const;
 
   bool topology_changed(const Mesh *existing_mesh, const USDMeshReadData &usd_data) const;
 

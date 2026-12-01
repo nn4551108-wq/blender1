@@ -58,13 +58,13 @@ class SteerableViewMap {
   double *AddFEdge(FEdge *iFEdge);
 
   /** Compute the weight of direction dir for orientation iNOrientation */
-  double ComputeWeight(const Vec2d &dir, uint iNOrientation);
+  double ComputeWeight(const Vec2d &dir, uint iNOrientation) const;
 
   /** Returns the number of the SVM to which a direction belongs to.
    *  \param dir:
    *    The direction
    */
-  uint getSVMNumber(Vec2f dir);
+  uint getSVMNumber(Vec2f dir) const;
 
   /** Returns the number of the SVM to which a FEdge belongs most.
    *  \param id:
@@ -110,14 +110,14 @@ class SteerableViewMap {
    *    The ordinate of the desired pixel specified in level0 coordinate system.
    *    The origin is the lower left corner.
    */
-  float readSteerableViewMapPixel(uint iOrientation, int iLevel, int x, int y);
+  float readSteerableViewMapPixel(uint iOrientation, int iLevel, int x, int y) const;
 
   /** Reads a pixel in the one of the level of the pyramid containing the images
    *  of the complete ViewMap.
    *  Returns a value between 0 and 1.
    *  Equivalent to : readSteerableViewMapPixel(nbOrientations, x, y)
    */
-  float readCompleteViewMapPixel(int iLevel, int x, int y);
+  float readCompleteViewMapPixel(int iLevel, int x, int y) const;
 
   /** Returns the number of levels in the pyramids */
   uint getNumberOfPyramidLevels() const;

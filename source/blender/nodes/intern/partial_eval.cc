@@ -37,9 +37,8 @@ static Vector<int> get_global_node_sort_vector_right_to_left(const ComputeContex
   vec.append(initial_node.runtime->toposort_right_to_left_index);
   for (const ComputeContext *context = initial_context; context; context = context->parent()) {
     if (const auto *group_context = dynamic_cast<const bke::GroupNodeComputeContext *>(context)) {
-      const bNode *caller_group_node = group_context->node();
-      BLI_assert(caller_group_node != nullptr);
-      vec.append(caller_group_node->runtime->toposort_right_to_left_index);
+      const bNode &caller_group_node = *group_context->node();
+      vec.append(caller_group_node.runtime->toposort_right_to_left_index);
     }
   }
   std::reverse(vec.begin(), vec.end());
@@ -54,9 +53,8 @@ static Vector<int> get_global_node_sort_vector_left_to_right(const ComputeContex
   vec.append(initial_node.runtime->toposort_left_to_right_index);
   for (const ComputeContext *context = initial_context; context; context = context->parent()) {
     if (const auto *group_context = dynamic_cast<const bke::GroupNodeComputeContext *>(context)) {
-      const bNode *caller_group_node = group_context->node();
-      BLI_assert(caller_group_node != nullptr);
-      vec.append(caller_group_node->runtime->toposort_left_to_right_index);
+      const bNode &caller_group_node = *group_context->node();
+      vec.append(caller_group_node.runtime->toposort_left_to_right_index);
     }
   }
   std::reverse(vec.begin(), vec.end());

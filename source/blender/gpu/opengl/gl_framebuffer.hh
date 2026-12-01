@@ -66,7 +66,7 @@ class GLFrameBuffer : public FrameBuffer {
    * \param w: Buffer width.
    * \param h: Buffer height.
    */
-  GLFrameBuffer(const char *name, GLContext *ctx, GLenum target, GLuint fbo, int w, int h);
+  GLFrameBuffer(const char *name, GLContext &ctx, GLenum target, GLuint fbo, int w, int h);
 
   ~GLFrameBuffer();
 

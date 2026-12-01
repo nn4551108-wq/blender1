@@ -127,128 +127,128 @@ const char *screen_context_dir[] = {
 
 static eContextResult screen_ctx_scene(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  Scene *scene = WM_window_get_active_scene(win);
-  CTX_data_id_pointer_set(result, &scene->id);
+  const wmWindow *win = CTX_wm_window(*C);
+  Scene &scene = *WM_window_get_active_scene(win);
+  CTX_data_id_pointer_set(*result, &scene.id);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_visible_objects(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
 
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
     if (BASE_VISIBLE(v3d, &base)) {
-      CTX_data_id_list_add(result, &base.object->id);
+      CTX_data_id_list_add(*result, &base.object->id);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_selectable_objects(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
 
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
     if (BASE_SELECTABLE(v3d, &base)) {
-      CTX_data_id_list_add(result, &base.object->id);
+      CTX_data_id_list_add(*result, &base.object->id);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_selected_objects(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
 
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
     if (BASE_SELECTED(v3d, &base)) {
-      CTX_data_id_list_add(result, &base.object->id);
+      CTX_data_id_list_add(*result, &base.object->id);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_selected_editable_objects(const bContext *C,
                                                            bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
 
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
     if (BASE_SELECTED_EDITABLE(v3d, &base)) {
-      CTX_data_id_list_add(result, &base.object->id);
+      CTX_data_id_list_add(*result, &base.object->id);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_editable_objects(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
 
   /* Visible + Editable, but not necessarily selected */
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
     if (BASE_EDITABLE(v3d, &base)) {
-      CTX_data_id_list_add(result, &base.object->id);
+      CTX_data_id_list_add(*result, &base.object->id);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_objects_in_mode(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *obact = BKE_view_layer_active_object_get(view_layer);
+  const Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   if (obact && (obact->mode != OB_MODE_OBJECT)) {
     FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, obact->type, obact->mode, ob_iter)
     {
-      CTX_data_id_list_add(result, &ob_iter->id);
+      CTX_data_id_list_add(*result, &ob_iter->id);
     }
     FOREACH_OBJECT_IN_MODE_END;
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_objects_in_mode_unique_data(const bContext *C,
                                                              bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *obact = BKE_view_layer_active_object_get(view_layer);
+  const Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   if (obact && (obact->mode != OB_MODE_OBJECT)) {
     FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, obact->type, obact->mode, ob_iter)
@@ -260,23 +260,23 @@ static eContextResult screen_ctx_objects_in_mode_unique_data(const bContext *C,
     {
       if (ob_iter->id.tag & ID_TAG_DOIT) {
         ob_iter->id.tag &= ~ID_TAG_DOIT;
-        CTX_data_id_list_add(result, &ob_iter->id);
+        CTX_data_id_list_add(*result, &ob_iter->id);
       }
     }
     FOREACH_OBJECT_IN_MODE_END;
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
-static eContextResult screen_ctx_visible_or_editable_bones_(const bContext *C,
+static eContextResult screen_ctx_visible_or_editable_bones_(const bContext &C,
                                                             bContextDataResult *result,
                                                             const bool editable_bones)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(C);
+  const Main &bmain = *CTX_data_main(&C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
 
   bArmature *arm = id_cast<bArmature *>((obedit && obedit->type == OB_ARMATURE) ? obedit->data :
@@ -285,7 +285,7 @@ static eContextResult screen_ctx_visible_or_editable_bones_(const bContext *C,
 
   if (arm && arm->edbo) {
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, CTX_wm_view3d(C));
+        bmain, scene, view_layer, CTX_wm_view3d(C));
     for (Object *ob : objects) {
       arm = id_cast<bArmature *>(ob->data);
 
@@ -308,47 +308,47 @@ static eContextResult screen_ctx_visible_or_editable_bones_(const bContext *C,
           if (editable_bones) {
             /* only selected + editable */
             if (EBONE_EDITABLE(&ebone)) {
-              CTX_data_list_add(result, &arm->id, RNA_EditBone, &ebone);
+              CTX_data_list_add(*result, &arm->id, RNA_EditBone, &ebone);
 
               if ((flipbone) && !(flipbone->flag & BONE_SELECTED)) {
-                CTX_data_list_add(result, &arm->id, RNA_EditBone, flipbone);
+                CTX_data_list_add(*result, &arm->id, RNA_EditBone, flipbone);
               }
             }
           }
           else {
             /* only include bones if visible */
-            CTX_data_list_add(result, &arm->id, RNA_EditBone, &ebone);
+            CTX_data_list_add(*result, &arm->id, RNA_EditBone, &ebone);
 
             if ((flipbone) && animrig::bone_is_visible(arm, flipbone) == 0) {
-              CTX_data_list_add(result, &arm->id, RNA_EditBone, flipbone);
+              CTX_data_list_add(*result, &arm->id, RNA_EditBone, flipbone);
             }
           }
         }
       }
     }
 
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_visible_bones(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_visible_or_editable_bones_(C, result, false);
+  return screen_ctx_visible_or_editable_bones_(*C, result, false);
 }
 static eContextResult screen_ctx_editable_bones(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_visible_or_editable_bones_(C, result, true);
+  return screen_ctx_visible_or_editable_bones_(*C, result, true);
 }
-static eContextResult screen_ctx_selected_bones_(const bContext *C,
+static eContextResult screen_ctx_selected_bones_(const bContext &C,
                                                  bContextDataResult *result,
                                                  const bool selected_editable_bones)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(C);
+  const Main &bmain = *CTX_data_main(&C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   bArmature *arm = id_cast<bArmature *>((obedit && obedit->type == OB_ARMATURE) ? obedit->data :
                                                                                   nullptr);
@@ -356,7 +356,7 @@ static eContextResult screen_ctx_selected_bones_(const bContext *C,
 
   if (arm && arm->edbo) {
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, CTX_wm_view3d(C));
+        bmain, scene, view_layer, CTX_wm_view3d(C));
     for (Object *ob : objects) {
       arm = id_cast<bArmature *>(ob->data);
 
@@ -379,43 +379,43 @@ static eContextResult screen_ctx_selected_bones_(const bContext *C,
           if (selected_editable_bones) {
             /* only selected + editable */
             if (EBONE_EDITABLE(&ebone)) {
-              CTX_data_list_add(result, &arm->id, RNA_EditBone, &ebone);
+              CTX_data_list_add(*result, &arm->id, RNA_EditBone, &ebone);
 
               if ((flipbone) && !(flipbone->flag & BONE_SELECTED)) {
-                CTX_data_list_add(result, &arm->id, RNA_EditBone, flipbone);
+                CTX_data_list_add(*result, &arm->id, RNA_EditBone, flipbone);
               }
             }
           }
           else {
             /* only include bones if selected */
-            CTX_data_list_add(result, &arm->id, RNA_EditBone, &ebone);
+            CTX_data_list_add(*result, &arm->id, RNA_EditBone, &ebone);
 
             if ((flipbone) && !(flipbone->flag & BONE_SELECTED)) {
-              CTX_data_list_add(result, &arm->id, RNA_EditBone, flipbone);
+              CTX_data_list_add(*result, &arm->id, RNA_EditBone, flipbone);
             }
           }
         }
       }
     }
 
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_selected_bones(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_selected_bones_(C, result, false);
+  return screen_ctx_selected_bones_(*C, result, false);
 }
 static eContextResult screen_ctx_selected_editable_bones(const bContext *C,
                                                          bContextDataResult *result)
 {
-  return screen_ctx_selected_bones_(C, result, true);
+  return screen_ctx_selected_bones_(*C, result, true);
 }
 static eContextResult screen_ctx_visible_pose_bones(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
@@ -425,7 +425,7 @@ static eContextResult screen_ctx_visible_pose_bones(const bContext *C, bContextD
   if (obpose && obpose->pose && obpose->data) {
     if (obpose != obact) {
       FOREACH_PCHAN_VISIBLE_IN_OBJECT_BEGIN (obpose, pchan) {
-        CTX_data_list_add(result, &obpose->id, RNA_PoseBone, pchan);
+        CTX_data_list_add(*result, &obpose->id, RNA_PoseBone, pchan);
       }
       FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
     }
@@ -434,21 +434,21 @@ static eContextResult screen_ctx_visible_pose_bones(const bContext *C, bContextD
           bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
       {
         FOREACH_PCHAN_VISIBLE_IN_OBJECT_BEGIN (ob_iter, pchan) {
-          CTX_data_list_add(result, &ob_iter->id, RNA_PoseBone, pchan);
+          CTX_data_list_add(*result, &ob_iter->id, RNA_PoseBone, pchan);
         }
         FOREACH_PCHAN_VISIBLE_IN_OBJECT_END;
       }
       FOREACH_OBJECT_IN_MODE_END;
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_selected_pose_bones(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  View3D *v3d = CTX_wm_view3d(C); /* This may be nullptr in a lot of cases. */
+  const wmWindow *win = CTX_wm_window(*C);
+  const View3D *v3d = CTX_wm_view3d(*C); /* This may be nullptr in a lot of cases. */
   const Main *bmain = CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
@@ -457,11 +457,11 @@ static eContextResult screen_ctx_selected_pose_bones(const bContext *C, bContext
   if (obpose && obpose->pose && obpose->data) {
     if (obpose->pose->flag & POSE_RECALC) {
       /* Can happen with undo-redo, see #150451. */
-      BKE_pose_rebuild(CTX_data_main(C), obpose, id_cast<bArmature *>(obpose->data), false);
+      BKE_pose_rebuild(CTX_data_main(C), *obpose, *id_cast<bArmature *>(obpose->data), false);
     }
     if (obpose != obact) {
       FOREACH_PCHAN_SELECTED_IN_OBJECT_BEGIN (obpose, pchan) {
-        CTX_data_list_add(result, &obpose->id, RNA_PoseBone, pchan);
+        CTX_data_list_add(*result, &obpose->id, RNA_PoseBone, pchan);
       }
       FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
     }
@@ -470,13 +470,13 @@ static eContextResult screen_ctx_selected_pose_bones(const bContext *C, bContext
           bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
       {
         FOREACH_PCHAN_SELECTED_IN_OBJECT_BEGIN (ob_iter, pchan) {
-          CTX_data_list_add(result, &ob_iter->id, RNA_PoseBone, pchan);
+          CTX_data_list_add(*result, &ob_iter->id, RNA_PoseBone, pchan);
         }
         FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
       }
       FOREACH_OBJECT_IN_MODE_END;
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -484,50 +484,50 @@ static eContextResult screen_ctx_selected_pose_bones(const bContext *C, bContext
 static eContextResult screen_ctx_selected_pose_bones_from_active_object(const bContext *C,
                                                                         bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   Object *obpose = BKE_object_pose_armature_get(obact);
   if (obpose && obpose->pose && obpose->data) {
     if (obpose != obact) {
       FOREACH_PCHAN_SELECTED_IN_OBJECT_BEGIN (obpose, pchan) {
-        CTX_data_list_add(result, &obpose->id, RNA_PoseBone, pchan);
+        CTX_data_list_add(*result, &obpose->id, RNA_PoseBone, pchan);
       }
       FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
     }
     else if (obact->mode & OB_MODE_POSE) {
       FOREACH_PCHAN_SELECTED_IN_OBJECT_BEGIN (obact, pchan) {
-        CTX_data_list_add(result, &obact->id, RNA_PoseBone, pchan);
+        CTX_data_list_add(*result, &obact->id, RNA_PoseBone, pchan);
       }
       FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_active_bone(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && obact->type == OB_ARMATURE) {
-    bArmature *arm = id_cast<bArmature *>(obact->data);
-    if (arm->edbo) {
-      if (arm->act_edbone) {
-        CTX_data_pointer_set(result, &arm->id, RNA_EditBone, arm->act_edbone);
+    bArmature &arm = *id_cast<bArmature *>(obact->data);
+    if (arm.edbo) {
+      if (arm.act_edbone) {
+        CTX_data_pointer_set(*result, &arm.id, RNA_EditBone, arm.act_edbone);
         return CTX_RESULT_OK;
       }
     }
     else {
-      if (arm->act_bone) {
-        CTX_data_pointer_set(result, &arm->id, RNA_Bone, arm->act_bone);
+      if (arm.act_bone) {
+        CTX_data_pointer_set(*result, &arm.id, RNA_Bone, arm.act_bone);
         return CTX_RESULT_OK;
       }
     }
@@ -536,32 +536,32 @@ static eContextResult screen_ctx_active_bone(const bContext *C, bContextDataResu
 }
 static eContextResult screen_ctx_active_pose_bone(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   Object *obpose = BKE_object_pose_armature_get(obact);
 
   bPoseChannel *pchan = BKE_pose_channel_active_if_bonecoll_visible(obpose);
   if (pchan) {
-    CTX_data_pointer_set(result, &obpose->id, RNA_PoseBone, pchan);
+    CTX_data_pointer_set(*result, &obpose->id, RNA_PoseBone, pchan);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_active_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   if (obact) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
@@ -573,17 +573,17 @@ static eContextResult screen_ctx_property(const bContext *C, bContextDataResult 
   PropertyRNA *prop;
   int index;
 
-  ui::context_active_but_prop_get(C, &ptr, &prop, &index);
+  ui::context_active_but_prop_get(*C, ptr, &prop, index);
   if (ptr && prop) {
     /* context_active_but_prop_get returns an index of 0 if the property is not
      * an array, but other functions expect -1 for non-arrays. */
-    if (!RNA_property_array_check(prop)) {
+    if (!RNA_property_array_check(*prop)) {
       index = -1;
     }
 
-    CTX_data_type_set(result, ContextDataType::Property);
-    CTX_data_pointer_set_ptr(result, &ptr);
-    CTX_data_prop_set(result, prop, index);
+    CTX_data_type_set(*result, ContextDataType::Property);
+    CTX_data_pointer_set_ptr(*result, ptr);
+    CTX_data_prop_set(*result, prop, index);
   }
 
   return CTX_RESULT_OK;
@@ -591,87 +591,87 @@ static eContextResult screen_ctx_property(const bContext *C, bContextDataResult 
 
 static eContextResult screen_ctx_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   if (obact) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_edit_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   /* convenience for now, 1 object per scene in editmode */
   if (obedit) {
-    CTX_data_id_pointer_set(result, &obedit->id);
+    CTX_data_id_pointer_set(*result, &obedit->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_sculpt_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
 
   if (obact && (obact->mode & OB_MODE_SCULPT)) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_vertex_paint_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && (obact->mode & OB_MODE_VERTEX_PAINT)) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_weight_paint_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && (obact->mode & OB_MODE_ALL_WEIGHT_PAINT)) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_image_paint_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && (obact->mode & OB_MODE_TEXTURE_PAINT)) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
@@ -679,29 +679,29 @@ static eContextResult screen_ctx_image_paint_object(const bContext *C, bContextD
 static eContextResult screen_ctx_particle_edit_object(const bContext *C,
                                                       bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && (obact->mode & OB_MODE_PARTICLE_EDIT)) {
-    CTX_data_id_pointer_set(result, &obact->id);
+    CTX_data_id_pointer_set(*result, &obact->id);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_pose_object(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   Object *obpose = BKE_object_pose_armature_get(obact);
   if (obpose) {
-    CTX_data_id_pointer_set(result, &obpose->id);
+    CTX_data_id_pointer_set(*result, &obpose->id);
   }
   return CTX_RESULT_OK;
 }
@@ -710,7 +710,7 @@ static eContextResult screen_ctx_active_nla_track(const bContext *C, bContextDat
 {
   PointerRNA ptr;
   if (ANIM_nla_context_track_ptr(C, &ptr)) {
-    CTX_data_pointer_set_ptr(result, &ptr);
+    CTX_data_pointer_set_ptr(*result, ptr);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -719,7 +719,7 @@ static eContextResult screen_ctx_active_nla_strip(const bContext *C, bContextDat
 {
   PointerRNA ptr;
   if (ANIM_nla_context_strip_ptr(C, &ptr)) {
-    CTX_data_pointer_set_ptr(result, &ptr);
+    CTX_data_pointer_set_ptr(*result, ptr);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -727,25 +727,25 @@ static eContextResult screen_ctx_active_nla_strip(const bContext *C, bContextDat
 static eContextResult screen_ctx_selected_nla_strips(const bContext *C, bContextDataResult *result)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) != 0) {
+  if (ANIM_animdata_get_context(*C, &ac) != 0) {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
     ANIM_animdata_filter(
-        &ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, ANIMFILTER_DATA_VISIBLE, ac.data, eAnimCont_Types(ac.datatype));
     for (bAnimListElem &ale : anim_data) {
       if (ale.datatype != ALE_NLASTRIP) {
         continue;
       }
-      NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
-      for (NlaStrip &strip : nlt->strips) {
+      NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
+      for (NlaStrip &strip : nlt.strips) {
         if (strip.flag & NLASTRIP_FLAG_SELECT) {
-          CTX_data_list_add(result, ale.id, RNA_NlaStrip, &strip);
+          CTX_data_list_add(*result, ale.id, RNA_NlaStrip, &strip);
         }
       }
     }
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
 
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -753,37 +753,37 @@ static eContextResult screen_ctx_selected_nla_strips(const bContext *C, bContext
 static eContextResult screen_ctx_selected_movieclip_tracks(const bContext *C,
                                                            bContextDataResult *result)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(*C);
   if (space_clip == nullptr) {
     return CTX_RESULT_NO_DATA;
   }
-  MovieClip *clip = ED_space_clip_get_clip(space_clip);
+  MovieClip *clip = ED_space_clip_get_clip(*space_clip);
   if (clip == nullptr) {
     return CTX_RESULT_NO_DATA;
   }
 
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip->tracking);
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (!TRACK_SELECTED(&track)) {
       continue;
     }
-    CTX_data_list_add(result, &clip->id, RNA_MovieTrackingTrack, &track);
+    CTX_data_list_add(*result, &clip->id, RNA_MovieTrackingTrack, &track);
   }
 
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 
 static eContextResult screen_ctx_annotation_data(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  bScreen *screen = CTX_wm_screen(*C);
+  ScrArea *area = CTX_wm_area(*C);
   Scene *scene = WM_window_get_active_scene(win);
   bGPdata *gpd = ED_annotation_data_get_active_direct(id_cast<ID *>(screen), area, scene);
 
   if (gpd) {
-    CTX_data_id_pointer_set(result, &gpd->id);
+    CTX_data_id_pointer_set(*result, &gpd->id);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -791,9 +791,9 @@ static eContextResult screen_ctx_annotation_data(const bContext *C, bContextData
 static eContextResult screen_ctx_annotation_data_owner(const bContext *C,
                                                        bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  bScreen *screen = CTX_wm_screen(*C);
+  ScrArea *area = CTX_wm_area(*C);
   Scene *scene = WM_window_get_active_scene(win);
 
   /* Pointer to which data/datablock owns the reference to the Grease Pencil data being used. */
@@ -802,7 +802,7 @@ static eContextResult screen_ctx_annotation_data_owner(const bContext *C,
       id_cast<ID *>(screen), area, scene, &ptr);
 
   if (gpd_ptr) {
-    CTX_data_pointer_set_ptr(result, &ptr);
+    CTX_data_pointer_set_ptr(*result, ptr);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -810,9 +810,9 @@ static eContextResult screen_ctx_annotation_data_owner(const bContext *C,
 static eContextResult screen_ctx_active_annotation_layer(const bContext *C,
                                                          bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = CTX_wm_area(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  bScreen *screen = CTX_wm_screen(*C);
+  ScrArea *area = CTX_wm_area(*C);
   Scene *scene = WM_window_get_active_scene(win);
   bGPdata *gpd = ED_annotation_data_get_active_direct(id_cast<ID *>(screen), area, scene);
 
@@ -820,7 +820,7 @@ static eContextResult screen_ctx_active_annotation_layer(const bContext *C,
     bGPDlayer *gpl = BKE_annotations_layer_active_get(gpd);
 
     if (gpl) {
-      CTX_data_pointer_set(result, &gpd->id, RNA_AnnotationLayer, gpl);
+      CTX_data_pointer_set(*result, &gpd->id, RNA_AnnotationLayer, gpl);
       return CTX_RESULT_OK;
     }
   }
@@ -828,15 +828,15 @@ static eContextResult screen_ctx_active_annotation_layer(const bContext *C,
 }
 static eContextResult screen_ctx_grease_pencil_data(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  const Main *bmain = CTX_data_main(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
   if (obact && obact->type == OB_GREASE_PENCIL) {
-    GreasePencil *grease_pencil = id_cast<GreasePencil *>(obact->data);
-    CTX_data_id_pointer_set(result, &grease_pencil->id);
+    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact->data);
+    CTX_data_id_pointer_set(*result, &grease_pencil.id);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -845,27 +845,27 @@ static eContextResult screen_ctx_active_operator(const bContext *C, bContextData
 {
   wmOperator *op = nullptr;
 
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   if (sfile) {
     op = sfile->op;
   }
-  else if ((op = ui::context_active_operator_get(C))) {
+  else if ((op = ui::context_active_operator_get(*C))) {
     /* do nothing */
   }
   else {
     /* NOTE: this checks poll, could be a problem, but this also
      * happens for the toolbar */
-    op = WM_operator_last_redo(C);
+    op = WM_operator_last_redo(*C);
   }
   /* TODO: get the operator from popup's. */
 
   if (op && op->ptr) {
-    CTX_data_pointer_set(result, nullptr, RNA_Operator, op);
+    CTX_data_pointer_set(*result, nullptr, RNA_Operator, op);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
-static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
+static eContextResult screen_ctx_sel_actions_impl(const bContext &C,
                                                   bContextDataResult *result,
                                                   bool active_only,
                                                   bool editable)
@@ -877,20 +877,20 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
 
   /* In the Action and Shape Key editor always use the action field at the top. */
   if (ac.spacetype == SPACE_ACTION) {
-    SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac.sl);
+    const SpaceAction &saction = *reinterpret_cast<SpaceAction *>(ac.sl);
 
-    if (ELEM(saction->mode, SACTCONT_ACTION, SACTCONT_SHAPEKEY)) {
+    if (ELEM(saction.mode, SACTCONT_ACTION, SACTCONT_SHAPEKEY)) {
       ID *active_action_id = ac.active_action ? &ac.active_action->id : nullptr;
 
       if (active_only) {
-        CTX_data_id_pointer_set(result, active_action_id);
+        CTX_data_id_pointer_set(*result, active_action_id);
       }
       else {
         if (active_action_id && !(editable && !ID_IS_EDITABLE(active_action_id))) {
-          CTX_data_id_list_add(result, active_action_id);
+          CTX_data_id_list_add(*result, active_action_id);
         }
 
-        CTX_data_type_set(result, ContextDataType::Collection);
+        CTX_data_type_set(*result, ContextDataType::Collection);
       }
 
       return CTX_RESULT_OK;
@@ -918,7 +918,7 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
   }
 
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   Set<bAction *> seen_set;
 
@@ -930,13 +930,13 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
       continue;
     }
 
-    bAction *action = ANIM_channel_action_get(&ale);
+    bAction *action = ANIM_channel_action_get(ale);
     if (!action) {
       continue;
     }
 
     if (active_only) {
-      CTX_data_id_pointer_set(result, id_cast<ID *>(action));
+      CTX_data_id_pointer_set(*result, id_cast<ID *>(action));
       break;
     }
     if (editable && !ID_IS_EDITABLE(action)) {
@@ -945,33 +945,33 @@ static eContextResult screen_ctx_sel_actions_impl(const bContext *C,
 
     /* Add the action to the output list if not already added. */
     if (seen_set.add(action)) {
-      CTX_data_id_list_add(result, &action->id);
+      CTX_data_id_list_add(*result, &action->id);
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   if (!active_only) {
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
   }
 
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_active_action(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_sel_actions_impl(C, result, true, false);
+  return screen_ctx_sel_actions_impl(*C, result, true, false);
 }
 static eContextResult screen_ctx_selected_visible_actions(const bContext *C,
                                                           bContextDataResult *result)
 {
-  return screen_ctx_sel_actions_impl(C, result, false, false);
+  return screen_ctx_sel_actions_impl(*C, result, false, false);
 }
 static eContextResult screen_ctx_selected_editable_actions(const bContext *C,
                                                            bContextDataResult *result)
 {
-  return screen_ctx_sel_actions_impl(C, result, false, true);
+  return screen_ctx_sel_actions_impl(*C, result, false, true);
 }
-static eContextResult screen_ctx_sel_edit_fcurves_(const bContext *C,
+static eContextResult screen_ctx_sel_edit_fcurves_(const bContext &C,
                                                    bContextDataResult *result,
                                                    const int extra_filter)
 {
@@ -986,60 +986,60 @@ static eContextResult screen_ctx_sel_edit_fcurves_(const bContext *C,
                  extra_filter;
 
     ANIM_animdata_filter(
-        &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
     for (bAnimListElem &ale : anim_data) {
       if (ELEM(ale.type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
-        CTX_data_list_add(result, ale.fcurve_owner_id, RNA_FCurve, ale.data);
+        CTX_data_list_add(*result, ale.fcurve_owner_id, RNA_FCurve, ale.data);
       }
     }
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
 
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
 }
 static eContextResult screen_ctx_editable_fcurves(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_sel_edit_fcurves_(C, result, ANIMFILTER_FOREDIT);
+  return screen_ctx_sel_edit_fcurves_(*C, result, ANIMFILTER_FOREDIT);
 }
 static eContextResult screen_ctx_visible_fcurves(const bContext *C, bContextDataResult *result)
 {
-  return screen_ctx_sel_edit_fcurves_(C, result, 0);
+  return screen_ctx_sel_edit_fcurves_(*C, result, 0);
 }
 static eContextResult screen_ctx_selected_editable_fcurves(const bContext *C,
                                                            bContextDataResult *result)
 {
-  return screen_ctx_sel_edit_fcurves_(C, result, ANIMFILTER_SEL | ANIMFILTER_FOREDIT);
+  return screen_ctx_sel_edit_fcurves_(*C, result, ANIMFILTER_SEL | ANIMFILTER_FOREDIT);
 }
 static eContextResult screen_ctx_selected_visible_fcurves(const bContext *C,
                                                           bContextDataResult *result)
 {
-  return screen_ctx_sel_edit_fcurves_(C, result, ANIMFILTER_SEL);
+  return screen_ctx_sel_edit_fcurves_(*C, result, ANIMFILTER_SEL);
 }
 static eContextResult screen_ctx_active_editable_fcurve(const bContext *C,
                                                         bContextDataResult *result)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) && ELEM(ac.spacetype, SPACE_GRAPH)) {
+  if (ANIM_animdata_get_context(*C, &ac) && ELEM(ac.spacetype, SPACE_GRAPH)) {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
     int filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ACTIVE | ANIMFILTER_FOREDIT |
                   ANIMFILTER_FCURVESONLY | ANIMFILTER_CURVE_VISIBLE);
 
     ANIM_animdata_filter(
-        &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
     for (bAnimListElem &ale : anim_data) {
       if (ELEM(ale.type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE)) {
-        CTX_data_pointer_set(result, ale.fcurve_owner_id, RNA_FCurve, ale.data);
+        CTX_data_pointer_set(*result, ale.fcurve_owner_id, RNA_FCurve, ale.data);
         break;
       }
     }
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1048,7 +1048,7 @@ static eContextResult screen_ctx_selected_editable_keyframes(const bContext *C,
                                                              bContextDataResult *result)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) && ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH)) {
+  if (ANIM_animdata_get_context(*C, &ac) && ELEM(ac.spacetype, SPACE_ACTION, SPACE_GRAPH)) {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
     /* Use keyframes from editable selected FCurves. */
@@ -1059,7 +1059,7 @@ static eContextResult screen_ctx_selected_editable_keyframes(const bContext *C,
                       ANIMFILTER_LIST_VISIBLE);
 
     ANIM_animdata_filter(
-        &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
     int i;
     FCurve *fcurve;
@@ -1080,13 +1080,13 @@ static eContextResult screen_ctx_selected_editable_keyframes(const bContext *C,
           continue;
         }
 
-        CTX_data_list_add(result, ale.fcurve_owner_id, RNA_Keyframe, bezt);
+        CTX_data_list_add(*result, ale.fcurve_owner_id, RNA_Keyframe, bezt);
       }
     }
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
 
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1094,20 +1094,20 @@ static eContextResult screen_ctx_selected_editable_keyframes(const bContext *C,
 
 static eContextResult screen_ctx_asset_library(const bContext *C, bContextDataResult *result)
 {
-  WorkSpace *workspace = CTX_wm_workspace(C);
+  WorkSpace &workspace = *CTX_wm_workspace(*C);
   CTX_data_pointer_set(
-      result, &workspace->id, RNA_AssetLibraryReference, &workspace->asset_library_ref);
+      *result, &workspace.id, RNA_AssetLibraryReference, &workspace.asset_library_ref);
   return CTX_RESULT_OK;
 }
 
 static eContextResult screen_ctx_ui_list(const bContext *C, bContextDataResult *result)
 {
-  wmWindow *win = CTX_wm_window(C);
-  ARegion *region = CTX_wm_region(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const ARegion *region = CTX_wm_region(*C);
   if (region) {
     uiList *list = ui::uilist_find_mouse_over(region, win->runtime->eventstate);
     if (list) {
-      CTX_data_pointer_set(result, nullptr, RNA_UIList, list);
+      CTX_data_pointer_set(*result, nullptr, RNA_UIList, list);
       return CTX_RESULT_OK;
     }
   }
@@ -1122,7 +1122,7 @@ static eContextResult screen_ctx_active_strip(const bContext *C, bContextDataRes
   }
   Strip *strip = seq::select_active_get(scene);
   if (strip) {
-    CTX_data_pointer_set(result, &scene->id, RNA_Strip, strip);
+    CTX_data_pointer_set(*result, &scene->id, RNA_Strip, strip);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1136,9 +1136,9 @@ static eContextResult screen_ctx_strips(const bContext *C, bContextDataResult *r
   Editing *ed = seq::editing_get(scene);
   if (ed) {
     for (Strip &strip : *ed->current_strips()) {
-      CTX_data_list_add(result, &scene->id, RNA_Strip, &strip);
+      CTX_data_list_add(*result, &scene->id, RNA_Strip, &strip);
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1153,10 +1153,10 @@ static eContextResult screen_ctx_selected_strips(const bContext *C, bContextData
   if (ed) {
     for (Strip &strip : *ed->current_strips()) {
       if (strip.flag & SEQ_SELECT) {
-        CTX_data_list_add(result, &scene->id, RNA_Strip, &strip);
+        CTX_data_list_add(*result, &scene->id, RNA_Strip, &strip);
       }
     }
-    CTX_data_type_set(result, ContextDataType::Collection);
+    CTX_data_type_set(*result, ContextDataType::Collection);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1175,18 +1175,18 @@ static eContextResult screen_ctx_selected_editable_strips(const bContext *C,
 
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
   for (Strip &strip : *ed->current_strips()) {
-    if (strip.flag & SEQ_SELECT && !seq::transform_is_locked(channels, &strip)) {
-      CTX_data_list_add(result, &scene->id, RNA_Strip, &strip);
+    if (strip.flag & SEQ_SELECT && !seq::transform_is_locked(channels, strip)) {
+      CTX_data_list_add(*result, &scene->id, RNA_Strip, &strip);
     }
   }
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_sequencer_scene(const bContext *C, bContextDataResult *result)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   if (scene) {
-    CTX_data_id_pointer_set(result, &scene->id);
+    CTX_data_id_pointer_set(*result, &scene->id);
     return CTX_RESULT_OK;
   }
   return CTX_RESULT_NO_DATA;
@@ -1205,11 +1205,11 @@ static eContextResult screen_ctx_markers_ex(const bContext *C,
   for (TimeMarker &marker : *markers) {
     if (!selected_only || (marker.flag & SELECT)) {
       /* Scene's markers and action's markers are both of type RNA_TimelineMarker. */
-      CTX_data_list_add(result, owner_id, RNA_TimelineMarker, &marker);
+      CTX_data_list_add(*result, owner_id, RNA_TimelineMarker, &marker);
     }
   }
 
-  CTX_data_type_set(result, ContextDataType::Collection);
+  CTX_data_type_set(*result, ContextDataType::Collection);
   return CTX_RESULT_OK;
 }
 static eContextResult screen_ctx_markers(const bContext *C, bContextDataResult *result)
@@ -1292,7 +1292,7 @@ static const Map<StringRef, context_callback> &ensure_ed_screen_context_function
 int ed_screen_context(const bContext *C, const char *member, bContextDataResult *result)
 {
   if (CTX_data_dir(member)) {
-    CTX_data_dir_set(result, screen_context_dir);
+    CTX_data_dir_set(*result, screen_context_dir);
     return CTX_RESULT_OK;
   }
 

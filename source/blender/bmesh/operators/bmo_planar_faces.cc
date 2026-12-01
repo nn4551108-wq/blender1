@@ -102,18 +102,18 @@ void bmo_planar_faces_exec(BMesh *bm, BMOperator *op)
     }
 
     for (const auto &item : vaccum_map.items()) {
-      BMVert *v = item.key;
+      BMVert &v = *item.key;
       const VertAccum &va = item.value;
       BMIter iter;
 
-      if (len_squared_v3v3(v->co, va.co) > eps_sq) {
-        BMO_vert_flag_enable(bm, v, ELE_VERT_ADJUST);
-        interp_v3_v3v3(v->co, v->co, va.co, fac);
+      if (len_squared_v3v3(v.co, va.co) > eps_sq) {
+        BMO_vert_flag_enable(bm, &v, ELE_VERT_ADJUST);
+        interp_v3_v3v3(v.co, v.co, va.co, fac);
         changed = true;
       }
 
       /* tag for re-calculation */
-      BM_ITER_ELEM (f, &iter, v, BM_FACES_OF_VERT) {
+      BM_ITER_ELEM (f, &iter, &v, BM_FACES_OF_VERT) {
         if (f->len != 3) {
           BMO_face_flag_enable(bm, f, ELE_FACE_ADJUST);
         }

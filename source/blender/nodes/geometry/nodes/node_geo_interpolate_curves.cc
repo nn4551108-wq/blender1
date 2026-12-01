@@ -427,7 +427,7 @@ static void interpolate_curve_shapes(bke::CurvesGeometry &child_curves,
 /**
  * Propagate attributes from the guides and source points to the child curves.
  */
-static void interpolate_curve_attributes(bke::CurvesGeometry &child_curves,
+static void interpolate_curve_attributes(const bke::CurvesGeometry &child_curves,
                                          const bke::CurvesGeometry &guide_curves,
                                          const AttributeAccessor &point_attributes,
                                          const AttributeFilter &attribute_filter,
@@ -607,7 +607,7 @@ static void interpolate_curve_attributes(bke::CurvesGeometry &child_curves,
   });
 }
 
-static void store_output_attributes(bke::CurvesGeometry &child_curves,
+static void store_output_attributes(const bke::CurvesGeometry &child_curves,
                                     const std::optional<StringRef> &weight_attribute_id,
                                     const std::optional<StringRef> &index_attribute_id,
                                     const int max_neighbors,
@@ -733,8 +733,8 @@ static GeometrySet generate_interpolated_curves(
                        all_neighbor_weights,
                        all_neighbor_counts);
 
-  Curves *child_curves_id = bke::curves_new_nomain(0, num_child_curves);
-  bke::CurvesGeometry &child_curves = child_curves_id->geometry.wrap();
+  Curves &child_curves_id = bke::curves_new_nomain(0, num_child_curves);
+  bke::CurvesGeometry &child_curves = child_curves_id.geometry.wrap();
   MutableSpan<int> children_curve_offsets = child_curves.offsets_for_write();
 
   Array<bool> use_direct_interpolation_per_child(num_child_curves);
@@ -790,13 +790,13 @@ static GeometrySet generate_interpolated_curves(
                           all_neighbor_weights);
 
   if (guide_curves_id.mat != nullptr) {
-    child_curves_id->mat = MEM_dupalloc(guide_curves_id.mat);
-    child_curves_id->totcol = guide_curves_id.totcol;
+    child_curves_id.mat = MEM_dupalloc(guide_curves_id.mat);
+    child_curves_id.totcol = guide_curves_id.totcol;
   }
 
   geometry::debug_randomize_curve_order(&child_curves);
 
-  return GeometrySet::from_curves(child_curves_id);
+  return GeometrySet::from_curves(&child_curves_id);
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -886,7 +886,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeInterpolateCurves"_ustr, GEO_NODE_INTERPOLATE_CURVES);
+  geo_node_type_base(ntype, "GeometryNodeInterpolateCurves"_ustr, GEO_NODE_INTERPOLATE_CURVES);
   ntype.ui_name = "Interpolate Curves";
   ntype.ui_description = "Generate new curves on points by interpolating between existing curves";
   ntype.enum_name_legacy = "INTERPOLATE_CURVES";

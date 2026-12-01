@@ -41,18 +41,18 @@ namespace blender {
 
 static wmOperatorStatus toggle_matcap_flip_exec(bContext *C, wmOperator * /*op*/)
 {
-  View3D *v3d = CTX_wm_view3d(C);
+  View3D *v3d = CTX_wm_view3d(*C);
 
   if (v3d) {
     v3d->shading.flag ^= V3D_SHADING_MATCAP_FLIP_X;
-    ED_view3d_shade_update(CTX_data_main(C), v3d, CTX_wm_area(C));
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, v3d);
+    ED_view3d_shade_update(*CTX_data_main(C), *v3d, CTX_wm_area(*C));
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, v3d);
   }
   else {
-    Scene *scene = CTX_data_scene(C);
-    scene->display.shading.flag ^= V3D_SHADING_MATCAP_FLIP_X;
-    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-    WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+    Scene &scene = *CTX_data_scene(C);
+    scene.display.shading.flag ^= V3D_SHADING_MATCAP_FLIP_X;
+    DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+    WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, &scene);
   }
 
   return OPERATOR_FINISHED;
@@ -82,7 +82,7 @@ void uiTemplateEditModeSelection(ui::Layout *layout, bContext *C)
     return;
   }
 
-  EditMesh *em = BKE_editmesh_from_object(obedit);
+  const EditMesh &em = *BKE_editmesh_from_object(*obedit);
   ui::Layout &row = layout->row(true);
 
   wmOperatorType *ot = WM_operatortype_find("MESH_OT_select_mode", true);
@@ -90,36 +90,36 @@ void uiTemplateEditModeSelection(ui::Layout *layout, bContext *C)
                              "",
                              ICON_VERTEXSEL,
                              wm::OpCallContext::InvokeDefault,
-                             (em->selectmode & SCE_SELECT_VERTEX) ? ui::ITEM_O_DEPRESS :
-                                                                    UI_ITEM_NONE);
+                             (em.selectmode & SCE_SELECT_VERTEX) ? ui::ITEM_O_DEPRESS :
+                                                                   UI_ITEM_NONE);
   RNA_enum_set(&op_ptr, "type", SCE_SELECT_VERTEX);
   op_ptr = row.op(ot,
                   "",
                   ICON_EDGESEL,
                   wm::OpCallContext::InvokeDefault,
-                  (em->selectmode & SCE_SELECT_EDGE) ? ui::ITEM_O_DEPRESS : UI_ITEM_NONE);
+                  (em.selectmode & SCE_SELECT_EDGE) ? ui::ITEM_O_DEPRESS : UI_ITEM_NONE);
   RNA_enum_set(&op_ptr, "type", SCE_SELECT_EDGE);
   op_ptr = row.op(ot,
                   "",
                   ICON_FACESEL,
                   wm::OpCallContext::InvokeDefault,
-                  (em->selectmode & SCE_SELECT_FACE) ? ui::ITEM_O_DEPRESS : UI_ITEM_NONE);
+                  (em.selectmode & SCE_SELECT_FACE) ? ui::ITEM_O_DEPRESS : UI_ITEM_NONE);
   RNA_enum_set(&op_ptr, "type", SCE_SELECT_FACE);
 }
 
-static void uiTemplatePaintModeSelection(ui::Layout *layout, bContext *C)
+static void uiTemplatePaintModeSelection(ui::Layout *layout, const bContext *C)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
 
   /* Gizmos aren't used in paint modes */
-  if (!ELEM(ob->mode, OB_MODE_SCULPT, OB_MODE_PARTICLE_EDIT)) {
+  if (!ELEM(ob.mode, OB_MODE_SCULPT, OB_MODE_PARTICLE_EDIT)) {
     /* masks aren't used for sculpt and particle painting */
-    PointerRNA meshptr = RNA_pointer_create_discrete(ob->data, RNA_Mesh, ob->data);
-    if (ob->mode & OB_MODE_TEXTURE_PAINT) {
+    PointerRNA meshptr = RNA_pointer_create_discrete(ob.data, RNA_Mesh, ob.data);
+    if (ob.mode & OB_MODE_TEXTURE_PAINT) {
       layout->prop(&meshptr, "use_paint_mask", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
     }
     else {
@@ -128,7 +128,7 @@ static void uiTemplatePaintModeSelection(ui::Layout *layout, bContext *C)
       row.prop(&meshptr, "use_paint_mask_vertex", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
 
       /* Show the bone selection mode icon only if there is a pose mode armature */
-      Object *ob_armature = BKE_object_pose_armature_get(ob);
+      const Object *ob_armature = BKE_object_pose_armature_get(&ob);
       if (ob_armature) {
         row.prop(&meshptr, "use_paint_bone_selection", ui::ITEM_R_ICON_ONLY, "", ICON_NONE);
       }
@@ -138,12 +138,12 @@ static void uiTemplatePaintModeSelection(ui::Layout *layout, bContext *C)
 
 void template_header3D_mode(ui::Layout *layout, bContext *C)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
-  Object *obedit = CTX_data_edit_object(C);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  const Object *ob = BKE_view_layer_active_object_get(view_layer);
+  const Object *obedit = CTX_data_edit_object(C);
 
   bool is_paint = (ob && ELEM(ob->mode,
                               OB_MODE_SCULPT,

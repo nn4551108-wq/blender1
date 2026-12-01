@@ -16,7 +16,7 @@ namespace blender::gpu {
 
 static CLG_LogRef LOG = {"gpu.vulkan"};
 
-VKStreamingBuffer::VKStreamingBuffer(VKBuffer &buffer, VkDeviceSize min_offset_alignment)
+VKStreamingBuffer::VKStreamingBuffer(const VKBuffer &buffer, VkDeviceSize min_offset_alignment)
     : min_offset_alignment_(min_offset_alignment),
       vk_buffer_dst_(buffer.resource()),
       vk_buffer_size_(buffer.size_in_bytes())

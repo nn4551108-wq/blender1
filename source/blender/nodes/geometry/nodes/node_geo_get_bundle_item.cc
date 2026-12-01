@@ -67,9 +67,9 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  auto *storage = MEM_new<NodeGetBundleItem>(__func__);
-  storage->socket_type = SOCK_FLOAT;
-  node->storage = storage;
+  auto &storage = *MEM_new<NodeGetBundleItem>(__func__);
+  storage.socket_type = SOCK_FLOAT;
+  node->storage = &storage;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -114,11 +114,11 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  const bke::bNodeSocketType *stype = bke::node_socket_type_find_static(storage.socket_type, 0);
+  const bke::bNodeSocketType &stype = *bke::node_socket_type_find_static(storage.socket_type, 0);
   SocketValueVariant output_value = socket_value->value;
-  if (socket_value->type->type != stype->type) {
+  if (socket_value->type->type != stype.type) {
     if (std::optional<SocketValueVariant> converted_value = implicitly_convert_socket_value(
-            *socket_value->type, output_value, *stype))
+            *socket_value->type, output_value, stype))
     {
       output_value = std::move(*converted_value);
     }
@@ -268,7 +268,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "NodeGetBundleItem"_ustr);
+  geo_cmp_node_type_base(ntype, "NodeGetBundleItem"_ustr);
   ntype.ui_name = "Get Bundle Item";
   ntype.ui_description = "Retrieve a bundle item by path.";
   ntype.nclass = NODE_CLASS_CONVERTER;

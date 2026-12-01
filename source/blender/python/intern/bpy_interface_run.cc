@@ -48,7 +48,7 @@ static void python_script_error_jump_text(Text *text, const char *filepath)
 {
   int lineno, lineno_end;
   int offset, offset_end;
-  if (python_script_error_jump(filepath, &lineno, &offset, &lineno_end, &offset_end)) {
+  if (python_script_error_jump(filepath, lineno, offset, lineno_end, offset_end)) {
     /* Start at the end so cursor motion that looses the selection,
      * leaves the cursor from the most useful place.
      * Also, the end can't always be set, so don't give it priority. */
@@ -60,9 +60,9 @@ static void python_script_error_jump_text(Text *text, const char *filepath)
 /**
  * Generate a `filepath` from a text-block so we can tell what file a text block comes from.
  */
-static void bpy_text_filepath_get(MutableCStr filepath, const Main *bmain, const Text *text)
+static void bpy_text_filepath_get(MutableCStr filepath, const Main *bmain, const Text &text)
 {
-  BLI_string_join_by_sep_char(filepath, SEP, ID_BLEND_PATH(bmain, &text->id), text->id.name + 2);
+  BLI_string_join_by_sep_char(filepath, SEP, ID_BLEND_PATH(bmain, &text.id), text.id.name + 2);
 }
 
 /**
@@ -138,7 +138,7 @@ static bool python_script_exec(
   PyGILState_STATE gilstate;
   bpy_context_set(C, &gilstate);
 
-  Main *bmain_old = CTX_data_main(C);
+  const Main *bmain_old = CTX_data_main(C);
   PyObject *py_dict = nullptr, *py_result = nullptr;
 
   char filepath_dummy[FILE_MAX];
@@ -148,13 +148,13 @@ static bool python_script_exec(
   PyObject *main_mod = PyC_MainModule_Backup();
 
   if (text) {
-    bpy_text_filepath_get(filepath_dummy, bmain_old, text);
+    bpy_text_filepath_get(filepath_dummy, bmain_old, *text);
     filepath_namespace = filepath_dummy;
 
     if (text->compiled == nullptr) { /* if it wasn't already compiled, do it now */
       PyObject *filepath_dummy_py = PyC_UnicodeFromBytes(filepath_dummy);
       size_t buf_len_dummy;
-      char *buf = txt_to_buf(text, &buf_len_dummy);
+      const char *buf = txt_to_buf(text, &buf_len_dummy);
       text->compiled = Py_CompileStringObject(buf, filepath_dummy_py, Py_file_input, nullptr, -1);
       MEM_delete(buf);
       Py_DECREF(filepath_dummy_py);
@@ -203,7 +203,7 @@ static bool python_script_exec(
     if (text) {
       if (do_jump) {
         /* ensure text is valid before use, the script may have freed itself */
-        Main *bmain_new = CTX_data_main(C);
+        const Main *bmain_new = CTX_data_main(C);
         if ((bmain_old == bmain_new) && (BLI_findindex(&bmain_new->texts, text) != -1)) {
           python_script_error_jump_text(text, filepath_namespace);
         }
@@ -316,7 +316,7 @@ static bool bpy_run_string_impl(bContext *C,
 
     if (retval == nullptr) {
       ok = false;
-      if (ReportList *wm_reports = C ? CTX_wm_reports(C) : nullptr) {
+      if (ReportList *wm_reports = C ? CTX_wm_reports(*C) : nullptr) {
         BPy_errors_to_report(wm_reports);
       }
       else {
@@ -375,7 +375,7 @@ static bool bpy_run_string_exec_with_locals_assume_gil(
 {
   /* Set up locals & globals. */
   BLI_assert(locals.type == IDP_GROUP);
-  PyObject *py_locals = BPy_IDGroup_MapDataToPy(&locals);
+  PyObject *py_locals = BPy_IDGroup_MapDataToPy(locals);
   if (!py_locals) {
     /* Leave the printing of the exception to the caller. */
     return false;
@@ -415,7 +415,7 @@ static bool bpy_run_string_exec_with_locals_acquire_gil(
 
     ok = bpy_run_string_exec_with_locals_assume_gil(script, locals, on_exec_ok);
     if (!ok) {
-      if (ReportList *wm_reports = C ? CTX_wm_reports(C) : nullptr) {
+      if (ReportList *wm_reports = C ? CTX_wm_reports(*C) : nullptr) {
         BPy_errors_to_report(wm_reports);
       }
       else {
@@ -598,7 +598,7 @@ bool BPY_run_string_as_string_and_len_or_none(bContext *C,
 
   bpy_run_with_context_or_null(C, [&]() {
     ok = PyC_RunString_AsStringAndSizeOrNone(
-        imports, expr, "<expr as str or none>", r_value, r_value_len);
+        imports, expr, "<expr as str or none>", r_value, *r_value_len);
 
     if (ok == false) {
       run_string_handle_error(err_info);

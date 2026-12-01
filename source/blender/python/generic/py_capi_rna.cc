@@ -56,7 +56,7 @@ char *pyrna_enum_repr(const EnumPropertyItem *item)
 
 int pyrna_enum_value_from_id(const EnumPropertyItem *item,
                              const char *identifier,
-                             int *r_value,
+                             int &r_value,
                              const char *error_prefix)
 {
   if (RNA_enum_value_from_id(item, identifier, r_value) == 0) {
@@ -98,7 +98,7 @@ BLI_bitmap *pyrna_enum_bitmap_from_set(const EnumPropertyItem *items,
       }
 
       int ret;
-      if (pyrna_enum_value_from_id(items, param, &ret, error_prefix) == -1) {
+      if (pyrna_enum_value_from_id(items, param, ret, error_prefix) == -1) {
         break;
       }
 
@@ -141,14 +141,14 @@ BLI_bitmap *pyrna_enum_bitmap_from_set(const EnumPropertyItem *items,
 
 int pyrna_enum_bitfield_from_set(const EnumPropertyItem *items,
                                  PyObject *value,
-                                 int *r_value,
+                                 int &r_value,
                                  const char *error_prefix)
 {
   BLI_assert(PySet_Check(value));
   /* Set of enum items, concatenate all values with OR. */
   int flag = 0;
 
-  *r_value = 0;
+  r_value = 0;
 
   PyObject *key = nullptr;
   if (PySet_GET_SIZE(value) > 0) {
@@ -168,7 +168,7 @@ int pyrna_enum_bitfield_from_set(const EnumPropertyItem *items,
       }
 
       int ret;
-      if (pyrna_enum_value_from_id(items, param, &ret, error_prefix) == -1) {
+      if (pyrna_enum_value_from_id(items, param, ret, error_prefix) == -1) {
         break;
       }
 
@@ -180,7 +180,7 @@ int pyrna_enum_bitfield_from_set(const EnumPropertyItem *items,
     }
   }
 
-  *r_value = flag;
+  r_value = flag;
   return 0;
 }
 
@@ -215,15 +215,15 @@ int pyrna_enum_value_parse_string(PyObject *o, void *p)
     PyErr_Format(PyExc_TypeError, "expected a string enum, not %.200s", Py_TYPE(o)->tp_name);
     return 0;
   }
-  BPy_EnumProperty_Parse *parse_data = static_cast<BPy_EnumProperty_Parse *>(p);
+  BPy_EnumProperty_Parse &parse_data = *static_cast<BPy_EnumProperty_Parse *>(p);
   if (pyrna_enum_value_from_id(
-          parse_data->items, identifier, &parse_data->value, "enum identifier") == -1)
+          parse_data.items, identifier, parse_data.value, "enum identifier") == -1)
   {
     return 0;
   }
 
-  parse_data->value_orig = o;
-  parse_data->is_set = true;
+  parse_data.value_orig = o;
+  parse_data.is_set = true;
   return 1;
 }
 
@@ -234,14 +234,14 @@ int pyrna_enum_bitfield_parse_set(PyObject *o, void *p)
     return 0;
   }
 
-  BPy_EnumProperty_Parse *parse_data = static_cast<BPy_EnumProperty_Parse *>(p);
-  if (pyrna_enum_bitfield_from_set(
-          parse_data->items, o, &parse_data->value, "enum identifier set") == -1)
+  BPy_EnumProperty_Parse &parse_data = *static_cast<BPy_EnumProperty_Parse *>(p);
+  if (pyrna_enum_bitfield_from_set(parse_data.items, o, parse_data.value, "enum identifier set") ==
+      -1)
   {
     return 0;
   }
-  parse_data->value_orig = o;
-  parse_data->is_set = true;
+  parse_data.value_orig = o;
+  parse_data.is_set = true;
   return 1;
 }
 

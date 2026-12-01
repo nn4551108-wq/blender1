@@ -38,8 +38,8 @@ struct BPy_BMEditSelIter {
 
 void BPy_BM_init_types_select();
 
-[[nodiscard]] PyObject *BPy_BMEditSel_CreatePyObject(BMesh *bm);
-[[nodiscard]] PyObject *BPy_BMEditSelIter_CreatePyObject(BMesh *bm);
+[[nodiscard]] PyObject &BPy_BMEditSel_CreatePyObject(BMesh *bm);
+[[nodiscard]] PyObject &BPy_BMEditSelIter_CreatePyObject(BMesh *bm);
 /**
  * \note doesn't actually check selection.
  */

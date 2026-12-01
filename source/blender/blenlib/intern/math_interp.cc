@@ -586,44 +586,44 @@ const float EWA_WTS[EWA_MAXIDX + 1] = {
     0.00372644f, 0.00247454f, 0.00123242f, 0.0f,
 };
 
-static void radangle2imp(float a2, float b2, float th, float *A, float *B, float *C, float *F)
+static void radangle2imp(float a2, float b2, float th, float &A, float &B, float &C, float &F)
 {
   float ct2 = cosf(th);
   const float st2 = 1.0f - ct2 * ct2; /* <- sin(th)^2 */
   ct2 *= ct2;
-  *A = a2 * st2 + b2 * ct2;
-  *B = (b2 - a2) * sinf(2.0f * th);
-  *C = a2 * ct2 + b2 * st2;
-  *F = a2 * b2;
+  A = a2 * st2 + b2 * ct2;
+  B = (b2 - a2) * sinf(2.0f * th);
+  C = a2 * ct2 + b2 * st2;
+  F = a2 * b2;
 }
 
 void BLI_ewa_imp2radangle(
-    float A, float B, float C, float F, float *a, float *b, float *th, float *ecc)
+    float A, float B, float C, float F, float &a, float &b, float &th, float &ecc)
 {
   /* NOTE: all tests here are done to make sure possible overflows are hopefully minimized. */
 
   if (F <= 1e-5f) { /* use arbitrary major radius, zero minor, infinite eccentricity */
-    *a = sqrtf(A > C ? A : C);
-    *b = 0.0f;
-    *ecc = 1e10f;
-    *th = 0.5f * (atan2f(B, A - C) + float(M_PI));
+    a = sqrtf(A > C ? A : C);
+    b = 0.0f;
+    ecc = 1e10f;
+    th = 0.5f * (atan2f(B, A - C) + float(M_PI));
   }
   else {
     const float AmC = A - C, ApC = A + C, F2 = F * 2.0f;
     const float r = sqrtf(AmC * AmC + B * B);
     float d = ApC - r;
-    *a = (d <= 0.0f) ? sqrtf(A > C ? A : C) : sqrtf(F2 / d);
+    a = (d <= 0.0f) ? sqrtf(A > C ? A : C) : sqrtf(F2 / d);
     d = ApC + r;
     if (d <= 0.0f) {
-      *b = 0.0f;
-      *ecc = 1e10f;
+      b = 0.0f;
+      ecc = 1e10f;
     }
     else {
-      *b = sqrtf(F2 / d);
-      *ecc = *a / *b;
+      b = sqrtf(F2 / d);
+      ecc = a / b;
     }
     /* Increase theta by `0.5 * pi` (angle of major axis). */
-    *th = 0.5f * (atan2f(B, AmC) + float(M_PI));
+    th = 0.5f * (atan2f(B, AmC) + float(M_PI));
   }
 }
 
@@ -660,7 +660,7 @@ void BLI_ewa_filter(const int width,
    * and slightly larger to make result a bit smoother than bilinear interpolation when
    * interpolation is on (minimum values: `const float rmin = intpol ? 1.0f : 0.5f;`) */
   const float rmin = (intpol ? 1.5625f : 0.765625f) / ff2;
-  BLI_ewa_imp2radangle(A, B, C, F, &a, &b, &th, &ecc);
+  BLI_ewa_imp2radangle(A, B, C, F, a, b, th, ecc);
   if ((b2 = b * b) < rmin) {
     if ((a2 = a * a) < rmin) {
       UNUSED_VARS(a2, b2);
@@ -670,7 +670,7 @@ void BLI_ewa_filter(const int width,
     }
     else {
       b2 = rmin;
-      radangle2imp(a2, b2, th, &A, &B, &C, &F);
+      radangle2imp(a2, b2, th, A, B, C, F);
     }
   }
 

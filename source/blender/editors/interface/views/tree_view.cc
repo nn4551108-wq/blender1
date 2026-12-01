@@ -36,8 +36,8 @@ static int unpadded_item_height()
 }
 static int padded_item_height()
 {
-  const uiStyle *style = style_get_dpi();
-  return unpadded_item_height() + style->buttonspacey;
+  const uiStyle &style = *style_get_dpi();
+  return unpadded_item_height() + style.buttonspacey;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -159,27 +159,27 @@ AbstractViewItem *AbstractTreeView::find_active_or_visible_item() const
   return active_item ? active_item : first_visible_item;
 }
 
-AbstractViewItem *AbstractTreeView::navigate_left(AbstractViewItem *from)
+AbstractViewItem *AbstractTreeView::navigate_left(AbstractViewItem *from) const
 {
-  AbstractTreeViewItem *tree_item = dynamic_cast<AbstractTreeViewItem *>(from);
-  if (!tree_item->is_collapsible() || tree_item->is_collapsed()) {
-    return tree_item->get_parent();
+  AbstractTreeViewItem &tree_item = *dynamic_cast<AbstractTreeViewItem *>(from);
+  if (!tree_item.is_collapsible() || tree_item.is_collapsed()) {
+    return tree_item.get_parent();
   }
-  tree_item->set_collapsed(true);
+  tree_item.set_collapsed(true);
   return from;
 }
 
-AbstractViewItem *AbstractTreeView::navigate_right(AbstractViewItem *from)
+AbstractViewItem *AbstractTreeView::navigate_right(AbstractViewItem *from) const
 {
-  AbstractTreeViewItem *active_item = dynamic_cast<AbstractTreeViewItem *>(from);
-  if (!active_item->is_collapsible() || active_item->is_collapsed()) {
-    active_item->set_collapsed(false);
-    return active_item;
+  AbstractTreeViewItem &active_item = *dynamic_cast<AbstractTreeViewItem *>(from);
+  if (!active_item.is_collapsible() || active_item.is_collapsed()) {
+    active_item.set_collapsed(false);
+    return &active_item;
   }
-  return active_item->get_child();
+  return active_item.get_child();
 }
 
-AbstractViewItem *AbstractTreeView::navigate_up(AbstractViewItem *from)
+AbstractViewItem *AbstractTreeView::navigate_up(AbstractViewItem *from) const
 {
   AbstractViewItem *next_item = nullptr;
   bool found_active = false;
@@ -195,7 +195,7 @@ AbstractViewItem *AbstractTreeView::navigate_up(AbstractViewItem *from)
   return found_active ? next_item : from;
 }
 
-AbstractViewItem *AbstractTreeView::navigate_down(AbstractViewItem *from)
+AbstractViewItem *AbstractTreeView::navigate_down(AbstractViewItem *from) const
 {
   AbstractViewItem *next_item = nullptr;
   bool found_active = false;
@@ -212,7 +212,7 @@ AbstractViewItem *AbstractTreeView::navigate_down(AbstractViewItem *from)
   return next_item ? next_item : from;
 }
 
-void AbstractTreeView::page_scroll(bContext * /*C*/, PageScrollDirection direction)
+void AbstractTreeView::page_scroll(const bContext * /*C*/, PageScrollDirection direction)
 {
   if (this->is_fully_visible() || !this->supports_scrolling()) {
     return;
@@ -382,9 +382,9 @@ static ButtonViewItem *find_first_view_item_but(const Block &block, const Abstra
     if (but.type != ButtonType::ViewItem) {
       continue;
     }
-    auto *view_item_but = static_cast<ButtonViewItem *>(&but);
-    if (&view_item_but->view_item->get_view() == &view) {
-      return view_item_but;
+    auto &view_item_but = static_cast<ButtonViewItem &>(but);
+    if (&view_item_but.view_item->get_view() == &view) {
+      return &view_item_but;
     }
   }
   return nullptr;
@@ -393,11 +393,11 @@ static ButtonViewItem *find_first_view_item_but(const Block &block, const Abstra
 void AbstractTreeView::draw_hierarchy_lines(const ARegion &region, const Block &block) const
 {
   const float aspect = (region.v2d.flag & V2D_IS_INIT) ?
-                           BLI_rctf_size_y(&region.v2d.cur) /
-                               (BLI_rcti_size_y(&region.v2d.mask) + 1) :
+                           BLI_rctf_size_y(region.v2d.cur) /
+                               (BLI_rcti_size_y(region.v2d.mask) + 1) :
                            1.0f;
 
-  ButtonViewItem *first_item_but = find_first_view_item_but(block, *this);
+  const ButtonViewItem *first_item_but = find_first_view_item_but(block, *this);
   if (!first_item_but) {
     return;
   }
@@ -409,7 +409,7 @@ void AbstractTreeView::draw_hierarchy_lines(const ARegion &region, const Block &
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformThemeColorAlpha(TH_TEXT, 0.2f);
@@ -418,7 +418,7 @@ void AbstractTreeView::draw_hierarchy_lines(const ARegion &region, const Block &
   GPU_blend(GPU_BLEND_ALPHA);
 
   rcti first_item_but_pixel_rect;
-  button_to_pixelrect(&first_item_but_pixel_rect, &region, &block, first_item_but);
+  button_to_pixelrect(first_item_but_pixel_rect, region, block, first_item_but);
   int2 top_left{first_item_but_pixel_rect.xmin, first_item_but_pixel_rect.ymax};
 
   for (const auto &line : lines) {
@@ -464,8 +464,8 @@ void AbstractTreeView::update_children_from_old_recursive(const TreeViewOrItem &
   for (const auto &new_item : new_items.children_) {
     const Span<AbstractTreeViewItem *> possible_old_children = old_children_by_label.lookup(
         new_item->label_);
-    AbstractTreeViewItem *matching_old_item = find_matching_child(*new_item,
-                                                                  possible_old_children);
+    const AbstractTreeViewItem *matching_old_item = find_matching_child(*new_item,
+                                                                        possible_old_children);
     if (!matching_old_item) {
       continue;
     }
@@ -519,7 +519,8 @@ void AbstractTreeView::scroll(ViewScrollDirection direction)
   *scroll_value_ += ((direction == ViewScrollDirection::UP) ? -1 : 1);
 }
 
-void AbstractTreeView::scroll_active_into_view(bContext * /*C*/, bool scroll_active_to_center)
+void AbstractTreeView::scroll_active_into_view(const bContext * /*C*/,
+                                               bool scroll_active_to_center)
 {
   int index = 0;
   const std::optional<int> visible_row_count = tot_visible_row_count();
@@ -536,7 +537,7 @@ void AbstractTreeView::scroll_active_into_view(bContext * /*C*/, bool scroll_act
     scroll_value_ = std::make_unique<int>(0);
   }
   foreach_item(
-      [&, this](AbstractTreeViewItem &item) {
+      [&, this](const AbstractTreeViewItem &item) {
         if (item.is_active_) {
           if (scroll_active_to_center) {
             *scroll_value_ = std::clamp(
@@ -577,7 +578,7 @@ std::optional<DropLocation> TreeViewItemDropTarget::choose_drop_location(
     BLI_assert_unreachable();
     return std::nullopt;
   }
-  const float item_height = BLI_rctf_size_y(&*win_rect);
+  const float item_height = BLI_rctf_size_y(*win_rect);
 
   BLI_assert(ELEM(behavior_, DropBehavior::Reorder, DropBehavior::ReorderAndInsert));
 
@@ -620,17 +621,17 @@ AbstractTreeViewItem::AbstractTreeViewItem()
 void AbstractTreeViewItem::add_treerow_button(Block &block)
 {
   /* For some reason a width > (UI_UNIT_X * 2) make the layout system use all available width. */
-  view_item_but_ = reinterpret_cast<ButtonViewItem *>(uiDefBut(&block,
-                                                               ButtonType::ViewItem,
-                                                               "",
-                                                               0,
-                                                               0,
-                                                               UI_UNIT_X * 10,
-                                                               padded_item_height(),
-                                                               nullptr,
-                                                               0,
-                                                               0,
-                                                               ""));
+  view_item_but_ = reinterpret_cast<ButtonViewItem *>(&uiDefBut(&block,
+                                                                ButtonType::ViewItem,
+                                                                "",
+                                                                0,
+                                                                0,
+                                                                UI_UNIT_X * 10,
+                                                                padded_item_height(),
+                                                                nullptr,
+                                                                0,
+                                                                0,
+                                                                ""));
 
   view_item_but_->view_item = this;
 }
@@ -642,17 +643,17 @@ int AbstractTreeViewItem::indent_width() const
 
 void AbstractTreeViewItem::add_indent(Layout &row) const
 {
-  Block *block = row.block();
+  Block &block = *row.block();
   Layout &subrow = row.row(true);
   subrow.fixed_size_set(true);
 
-  uiDefBut(block, ButtonType::Sepr, "", 0, 0, this->indent_width(), 0, nullptr, 0.0, 0.0, "");
+  uiDefBut(&block, ButtonType::Sepr, "", 0, 0, this->indent_width(), 0, nullptr, 0.0, 0.0, "");
 
   const bool is_flat_list = root_ && root_->is_flat_;
   if (!is_flat_list && !this->is_collapsible()) {
     /* Indent items without collapsing icon some more within their parent. Makes it clear that they
      * are actually nested and not just a row at the same level without a chevron. */
-    uiDefBut(block, ButtonType::Sepr, "", 0, 0, UI_TREEVIEW_INDENT, 0, nullptr, 0.0, 0.0, "");
+    uiDefBut(&block, ButtonType::Sepr, "", 0, 0, UI_TREEVIEW_INDENT, 0, nullptr, 0.0, 0.0, "");
   }
 
   /* Restore. */
@@ -667,21 +668,21 @@ void AbstractTreeViewItem::collapse_chevron_click_fn(bContext *C,
    * consistent address to match buttons over redraws. So instead of passing it somehow, just
    * lookup the hovered item via context here. */
 
-  const wmWindow *win = CTX_wm_window(C);
-  const ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
-  AbstractViewItem *hovered_abstract_item = region_views_find_item_at(
-      *region, win->runtime->eventstate->xy);
+  const wmWindow &win = *CTX_wm_window(*C);
+  const ARegion &region = *(CTX_wm_region_popup(*C) ? CTX_wm_region_popup(*C) : CTX_wm_region(*C));
+  AbstractViewItem *hovered_abstract_item = region_views_find_item_at(region,
+                                                                      win.runtime->eventstate->xy);
 
   if (!hovered_abstract_item) {
     return;
   }
 
-  auto *hovered_item = reinterpret_cast<AbstractTreeViewItem *>(hovered_abstract_item);
-  hovered_item->toggle_collapsed_from_view(*C);
+  auto &hovered_item = *reinterpret_cast<AbstractTreeViewItem *>(hovered_abstract_item);
+  hovered_item.toggle_collapsed_from_view(*C);
   /* When collapsing an item with an active child, make this collapsed item active instead so the
    * active item stays visible. */
-  if (hovered_item->has_active_child()) {
-    hovered_item->activate(*C);
+  if (hovered_item.has_active_child()) {
+    hovered_item.activate(*C);
   }
 }
 
@@ -692,7 +693,7 @@ void AbstractTreeViewItem::add_collapse_chevron(Block &block) const
   }
 
   const BIFIconID icon = this->is_collapsed() ? ICON_RIGHTARROW : ICON_DOWNARROW_HLT;
-  Button *but = uiDefIconBut(
+  Button &but = uiDefIconBut(
       &block, ButtonType::ButToggle, icon, 0, 0, UI_TREEVIEW_INDENT, UI_UNIT_Y, nullptr, 0, 0, "");
   button_func_set(but, collapse_chevron_click_fn, nullptr, nullptr);
   /* To make drag toggle work. */
@@ -702,14 +703,14 @@ void AbstractTreeViewItem::add_collapse_chevron(Block &block) const
 
 void AbstractTreeViewItem::add_rename_button(Layout &row)
 {
-  Block *block = row.block();
+  Block &block = *row.block();
   EmbossType previous_emboss = block_emboss_get(block);
 
   row.row(false);
   /* Enable emboss for the text button. */
   block_emboss_set(block, EmbossType::Emboss);
 
-  AbstractViewItem::add_rename_button(*block);
+  AbstractViewItem::add_rename_button(block);
 
   block_emboss_set(block, previous_emboss);
   block_layout_set_current(block, &row);
@@ -786,13 +787,13 @@ AbstractTreeView &AbstractTreeViewItem::get_tree_view() const
 
 std::optional<rctf> AbstractTreeViewItem::get_win_rect(const ARegion &region) const
 {
-  ButtonViewItem *item_but = view_item_button();
+  const ButtonViewItem *item_but = view_item_button();
   if (!item_but) {
     return std::nullopt;
   }
 
   rctf win_rect;
-  block_to_window_rctf(&region, item_but->block, &win_rect, &item_but->rect);
+  block_to_window_rctf(region, *item_but->block, win_rect, item_but->rect);
 
   return win_rect;
 }
@@ -800,7 +801,7 @@ std::optional<rctf> AbstractTreeViewItem::get_win_rect(const ARegion &region) co
 int AbstractTreeViewItem::count_parents() const
 {
   int i = 0;
-  for (AbstractTreeViewItem *parent = parent_; parent; parent = parent->parent_) {
+  for (const AbstractTreeViewItem *parent = parent_; parent; parent = parent->parent_) {
     i++;
   }
   return i;
@@ -811,7 +812,7 @@ AbstractTreeViewItem *AbstractTreeViewItem::get_parent()
   return parent_;
 }
 
-AbstractTreeViewItem *AbstractTreeViewItem::get_child()
+AbstractTreeViewItem *AbstractTreeViewItem::get_child() const
 {
   for (const auto &child : children_) {
     if (child->is_filtered_visible()) {
@@ -943,7 +944,7 @@ bool AbstractTreeViewItem::matches(const AbstractViewItem &other) const
   return true;
 }
 
-void AbstractTreeViewItem::on_filter()
+void AbstractTreeViewItem::on_filter() const
 {
   BLI_assert(this->get_tree_view().search_string_ && this->get_tree_view().search_string_[0]);
 
@@ -969,7 +970,7 @@ class TreeViewLayoutBuilder {
   friend TreeViewBuilder;
 
  public:
-  void build_from_tree(AbstractTreeView &tree_view);
+  void build_from_tree(AbstractTreeView &tree_view) const;
   void build_row(AbstractTreeViewItem &item) const;
 
   Block &block() const;
@@ -982,10 +983,10 @@ class TreeViewLayoutBuilder {
 
 TreeViewLayoutBuilder::TreeViewLayoutBuilder(Layout &layout) : block_(*layout.block()) {}
 
-static int count_visible_items(AbstractTreeView &tree_view)
+static int count_visible_items(const AbstractTreeView &tree_view)
 {
   int item_count = 0;
-  tree_view.foreach_item([&](AbstractTreeViewItem &) { item_count++; },
+  tree_view.foreach_item([&](const AbstractTreeViewItem &) { item_count++; },
                          AbstractTreeView::IterOptions::SkipCollapsed |
                              AbstractTreeView::IterOptions::SkipFiltered);
   return item_count;
@@ -997,10 +998,10 @@ static void set_sort_order_fn(bContext * /*C*/, void * /*but_arg1*/, void *arg2)
   order = TreeViewSortOrder((uint8_t(order) + 1) % 3);
 }
 
-void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
+void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view) const
 {
   Layout &parent_layout = this->current_layout();
-  Block *block = parent_layout.block();
+  Block &block = *parent_layout.block();
 
   Layout &col = (add_box_ ? parent_layout.box() : parent_layout).column(true);
 
@@ -1049,19 +1050,19 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
     Button *but = nullptr;
     if (visible_row_count && (tot_items > *visible_row_count)) {
       row.column(false);
-      but = uiDefButV(block,
-                      ButtonType::Scroll,
-                      "",
-                      0,
-                      0,
-                      V2D_SCROLL_WIDTH,
-                      *tree_view.custom_height_,
-                      tree_view.scroll_value_.get(),
-                      0,
-                      tot_items - *visible_row_count,
-                      "");
-      auto *but_scroll = reinterpret_cast<ButtonScrollBar *>(but);
-      but_scroll->visual_height = *visible_row_count;
+      but = &uiDefButV(&block,
+                       ButtonType::Scroll,
+                       "",
+                       0,
+                       0,
+                       V2D_SCROLL_WIDTH,
+                       *tree_view.custom_height_,
+                       tree_view.scroll_value_.get(),
+                       0,
+                       tot_items - *visible_row_count,
+                       "");
+      auto &but_scroll = *reinterpret_cast<ButtonScrollBar *>(but);
+      but_scroll.visual_height = *visible_row_count;
     }
 
     block_layout_set_current(block, &col);
@@ -1069,7 +1070,7 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
     /* Bottom */
     Layout &bottom = col.row(false);
     block_emboss_set(block, EmbossType::None);
-    but = uiDefIconButBit(block,
+    but = uiDefIconButBit(&block,
                           ButtonType::IconToggleN,
                           1,
                           ICON_DISCLOSURE_TRI_DOWN,
@@ -1081,11 +1082,11 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
                           0,
                           0,
                           TIP_(""));
-    button_flag_disable(but, BUT_UNDO);
+    button_flag_disable(*but, BUT_UNDO);
     block_emboss_set(block, EmbossType::Emboss);
     bottom.column(false);
 
-    uiDefIconButV(block,
+    uiDefIconButV(&block,
                   ButtonType::Grip,
                   ICON_GRIP,
                   0,
@@ -1100,24 +1101,24 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
     if (*tree_view.show_display_options_) {
       Layout &filter_layout = col.row(true);
       block_emboss_set(block, EmbossType::Emboss);
-      but = uiDefBut(block,
-                     ButtonType::Text,
-                     "",
-                     0,
-                     0,
-                     UI_UNIT_X * 10,
-                     UI_UNIT_Y,
-                     tree_view.search_string_.get(),
-                     0,
-                     UI_MAX_NAME_STR,
-                     "");
-      button_flag_enable(but, BUT_TEXTEDIT_UPDATE | BUT_VALUE_CLEAR);
-      button_flag_disable(but, BUT_UNDO);
-      def_but_icon(but, ICON_VIEWZOOM, UI_HAS_ICON);
-      button_placeholder_set(but, IFACE_("Search"));
+      but = &uiDefBut(&block,
+                      ButtonType::Text,
+                      "",
+                      0,
+                      0,
+                      UI_UNIT_X * 10,
+                      UI_UNIT_Y,
+                      tree_view.search_string_.get(),
+                      0,
+                      UI_MAX_NAME_STR,
+                      "");
+      button_flag_enable(*but, BUT_TEXTEDIT_UPDATE | BUT_VALUE_CLEAR);
+      button_flag_disable(*but, BUT_UNDO);
+      def_but_icon(*but, ICON_VIEWZOOM, UI_HAS_ICON);
+      button_placeholder_set(*but, IFACE_("Search"));
 
       but = uiDefIconButBit(
-          block,
+          &block,
           ButtonType::Toggle,
           1,
           ICON_ARROW_LEFTRIGHT,
@@ -1129,10 +1130,10 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
           0,
           0,
           TIP_("Invert search results (Show items that don't match the search string)"));
-      button_flag_disable(but, BUT_UNDO);
+      button_flag_disable(*but, BUT_UNDO);
 
       filter_layout.separator();
-      but = uiDefIconButBit(block,
+      but = uiDefIconButBit(&block,
                             ButtonType::Toggle,
                             1,
                             ICON_SORTALPHA,
@@ -1144,7 +1145,7 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
                             0,
                             0,
                             TIP_("Sort items alphabetically"));
-      button_flag_disable(but, BUT_UNDO);
+      button_flag_disable(*but, BUT_UNDO);
 
       int icon = ICON_SORT_DESC;
       switch (*tree_view.invert_sort_type_) {
@@ -1158,22 +1159,22 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
           break;
       }
 
-      but = uiDefIconBut(block,
-                         ButtonType::Toggle,
-                         icon,
-                         0,
-                         0,
-                         UI_UNIT_X,
-                         UI_UNIT_Y,
-                         nullptr,
-                         0,
-                         0,
-                         TIP_("Reverse the order of items"));
-      button_func_set(but, set_sort_order_fn, nullptr, tree_view.invert_sort_type_.get());
-      button_func_pushed_state_set(but, [&](const ui::Button & /*button*/) {
+      but = &uiDefIconBut(&block,
+                          ButtonType::Toggle,
+                          icon,
+                          0,
+                          0,
+                          UI_UNIT_X,
+                          UI_UNIT_Y,
+                          nullptr,
+                          0,
+                          0,
+                          TIP_("Reverse the order of items"));
+      button_func_set(*but, set_sort_order_fn, nullptr, tree_view.invert_sort_type_.get());
+      button_func_pushed_state_set(*but, [&](const ui::Button & /*button*/) {
         return *tree_view.invert_sort_type_ != TreeViewSortOrder::None;
       });
-      button_flag_disable(but, BUT_UNDO);
+      button_flag_disable(*but, BUT_UNDO);
     }
   }
 
@@ -1191,7 +1192,7 @@ void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
     return;
   }
 
-  EmbossType previous_emboss = block_emboss_get(&block_);
+  EmbossType previous_emboss = block_emboss_get(block_);
 
   Layout &overlap = prev_layout.overlap();
 
@@ -1208,7 +1209,7 @@ void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
   item.add_treerow_button(block_);
 
   /* After adding tree-row button (would disable hover highlighting). */
-  block_emboss_set(&block_, EmbossType::NoneOrStatus);
+  block_emboss_set(block_, EmbossType::NoneOrStatus);
 
   /* Add little margin to align actual contents vertically. */
   Layout &content_col = overlap.column(true);
@@ -1218,7 +1219,7 @@ void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
   }
   row = &content_col.row(true);
 
-  uiLayoutListItemAddPadding(row);
+  uiLayoutListItemAddPadding(*row);
   item.add_indent(*row);
   item.add_collapse_chevron(block_);
 
@@ -1228,14 +1229,14 @@ void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
   else {
     item.build_row(*row);
     if (item.is_active_) {
-      layout_list_set_labels_active(row);
+      layout_list_set_labels_active(*row);
     }
   }
 
-  uiLayoutListItemAddPadding(row);
+  uiLayoutListItemAddPadding(*row);
 
-  block_emboss_set(&block_, previous_emboss);
-  block_layout_set_current(&block_, &prev_layout);
+  block_emboss_set(block_, previous_emboss);
+  block_layout_set_current(block_, &prev_layout);
 }
 
 Block &TreeViewLayoutBuilder::block() const
@@ -1259,7 +1260,7 @@ void TreeViewBuilder::ensure_min_rows_items(AbstractTreeView &tree_view)
 
   int tot_visible_items = 0;
   tree_view.foreach_item(
-      [&tot_visible_items](AbstractTreeViewItem & /*item*/) { tot_visible_items++; },
+      [&tot_visible_items](const AbstractTreeViewItem & /*item*/) { tot_visible_items++; },
       AbstractTreeView::IterOptions::SkipCollapsed | AbstractTreeView::IterOptions::SkipFiltered);
 
   if (tot_visible_items >= *visible_rows) {
@@ -1279,7 +1280,7 @@ void TreeViewBuilder::build_tree_view(const bContext &C,
 {
   Block &block = *layout.block();
 
-  const ARegion *region = CTX_wm_region_popup(&C) ? CTX_wm_region_popup(&C) : CTX_wm_region(&C);
+  const ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
   if (region) {
     block_view_persistent_state_restore(*region, block, tree_view);
   }
@@ -1289,8 +1290,8 @@ void TreeViewBuilder::build_tree_view(const bContext &C,
   if (tree_view.use_persistent_active_item()) {
     /* The active item is stored by its index, which nested items would shift. */
     int tot_items = 0, tot_root_items = 0;
-    tree_view.foreach_item([&](AbstractTreeViewItem & /*item*/) { tot_items++; });
-    tree_view.foreach_root_item([&](AbstractTreeViewItem & /*item*/) { tot_root_items++; });
+    tree_view.foreach_item([&](const AbstractTreeViewItem & /*item*/) { tot_items++; });
+    tree_view.foreach_root_item([&](const AbstractTreeViewItem & /*item*/) { tot_root_items++; });
     BLI_assert_msg(tot_items == tot_root_items,
                    "Tree views that persist their active item must not have nested items");
   }
@@ -1325,13 +1326,13 @@ void TreeViewBuilder::build_tree_view(const bContext &C,
   ensure_min_rows_items(tree_view);
 
   /* Ensure the given layout is actually active. */
-  block_layout_set_current(&block, &layout);
+  block_layout_set_current(block, &layout);
 
   TreeViewLayoutBuilder builder(layout);
   builder.add_box_ = add_box;
-  block_flag_enable(&block, BLOCK_LIST_ITEM);
+  block_flag_enable(block, BLOCK_LIST_ITEM);
   builder.build_from_tree(tree_view);
-  block_flag_disable(&block, BLOCK_LIST_ITEM);
+  block_flag_disable(block, BLOCK_LIST_ITEM);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1346,7 +1347,7 @@ void BasicTreeViewItem::build_row(Layout &row)
   this->add_label(row);
 }
 
-void BasicTreeViewItem::add_label(Layout &layout, StringRefNull label_override)
+void BasicTreeViewItem::add_label(Layout &layout, StringRefNull label_override) const
 {
   const StringRefNull label = label_override.is_empty() ? StringRefNull(label_) : label_override;
   layout.label(label, icon);

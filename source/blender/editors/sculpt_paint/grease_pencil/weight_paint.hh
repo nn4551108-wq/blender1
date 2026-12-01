@@ -113,7 +113,7 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
   /* Apply a weight to a point under the brush. */
   void apply_weight_to_point(const BrushPoint &point,
                              const float target_weight,
-                             DrawingWeightData &drawing_weight)
+                             DrawingWeightData &drawing_weight) const
   {
     /* Blend the current point weight with the target weight. */
     const float old_weight = drawing_weight.deform_weights[point.drawing_point_index];
@@ -133,30 +133,30 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
 
     this->object = CTX_data_active_object(&C);
     this->grease_pencil = id_cast<GreasePencil *>(this->object->data);
-    Paint *paint = BKE_paint_get_active_from_context(&C);
-    Brush *brush = BKE_paint_brush(paint);
+    Paint &paint = *BKE_paint_get_active_from_context(&C);
+    Brush &brush = *BKE_paint_brush(&paint);
 
-    this->brush = brush;
-    this->initial_brush_radius = BKE_brush_radius_get(paint, brush);
-    this->initial_brush_strength = BKE_brush_alpha_get(paint, brush);
+    this->brush = &brush;
+    this->initial_brush_radius = BKE_brush_radius_get(paint, &brush);
+    this->initial_brush_strength = BKE_brush_alpha_get(paint, &brush);
     this->brush_weight = BKE_brush_weight_get(paint, brush);
     this->mouse_position_previous = start_sample.mouse_position;
     this->invert_brush_weight = false;
 
-    BKE_curvemapping_init(brush->curve_distance_falloff);
+    BKE_curvemapping_init(brush.curve_distance_falloff);
 
     /* Auto-normalize weights is only applied when the object is deformed by an armature. */
-    const ToolSettings *ts = CTX_data_tool_settings(&C);
-    this->auto_normalize = ts->auto_normalize &&
+    const ToolSettings &ts = *CTX_data_tool_settings(&C);
+    this->auto_normalize = ts.auto_normalize &&
                            (BKE_modifiers_is_deformed_by_armature(this->object) != nullptr);
   }
 
   /* Get or create active vertex group in GP object. */
   void ensure_active_vertex_group_in_object()
   {
-    int object_defgroup_nr = BKE_object_defgroup_active_index_get(this->object) - 1;
+    int object_defgroup_nr = BKE_object_defgroup_active_index_get(*this->object) - 1;
     if (object_defgroup_nr == -1) {
-      const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(this->object);
+      const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(*this->object);
       if (const Object *modob = BKE_modifiers_is_deformed_by_armature(this->object)) {
         /* This happens on a Bone select, when no vgroup existed yet. */
         const Bone *actbone = id_cast<bArmature *>(modob->data)->act_bone;
@@ -164,13 +164,13 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
           const bPoseChannel *pchan = BKE_pose_channel_find_name(modob->pose, actbone->name);
 
           if (pchan) {
-            bDeformGroup *dg = BKE_object_defgroup_find_name(this->object, pchan->name);
+            const bDeformGroup *dg = BKE_object_defgroup_find_name(this->object, pchan->name);
             if (dg == nullptr) {
               dg = BKE_object_defgroup_add_name(this->object, pchan->name);
-              object_defgroup_nr = BLI_findindex(defbase, dg);
+              object_defgroup_nr = BLI_findindex(&defbase, dg);
             }
             else {
-              const int actdef = BLI_findindex(defbase, dg);
+              const int actdef = BLI_findindex(&defbase, dg);
               BLI_assert(actdef >= 0);
               this->grease_pencil->vertex_group_active_index = actdef + 1;
               object_defgroup_nr = actdef;
@@ -178,19 +178,19 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
           }
         }
       }
-      if (defbase->is_empty()) {
+      if (defbase.is_empty()) {
         BKE_object_defgroup_add(this->object);
         object_defgroup_nr = 0;
       }
     }
     this->object_defgroup = static_cast<bDeformGroup *>(
-        BLI_findlink(BKE_object_defgroup_list(this->object), object_defgroup_nr));
+        BLI_findlink(BKE_object_defgroup_list(*this->object), object_defgroup_nr));
   }
 
   /* Get locked and bone-deformed vertex groups in GP object. */
   void get_locked_and_bone_deformed_vertex_groups()
   {
-    const ListBaseT<bDeformGroup> &defgroups = *BKE_object_defgroup_list(this->object);
+    const ListBaseT<bDeformGroup> &defgroups = *BKE_object_defgroup_list(*this->object);
     for (const bDeformGroup &dg : defgroups) {
       if ((dg.flag & DG_LOCK_WEIGHT) != 0) {
         this->object_locked_defgroups.add(dg.name);
@@ -209,8 +209,8 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
   {
     const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
     const Object *ob_eval = DEG_get_evaluated(depsgraph, this->object);
-    const RegionView3D *rv3d = CTX_wm_region_view3d(&C);
-    const ARegion *region = CTX_wm_region(&C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const ARegion *region = CTX_wm_region(C);
 
     this->drawing_weight_data[frame_group].reinitialize(drawings.size());
 
@@ -245,7 +245,7 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
         const bke::greasepencil::Layer &layer = this->grease_pencil->layer(
             drawing_info.layer_index);
         const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-        const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(rv3d, layer_to_world);
+        const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*rv3d, layer_to_world);
 
         bke::crazyspace::GeometryDeformation deformation =
             bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
@@ -281,16 +281,16 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
   {
     this->mouse_position = input_sample.mouse_position;
     this->brush_radius = this->initial_brush_radius;
-    if (BKE_brush_use_size_pressure(this->brush)) {
+    if (BKE_brush_use_size_pressure(*this->brush)) {
       this->brush_radius *= input_sample.pressure;
     }
     this->brush_strength = this->initial_brush_strength;
-    if (BKE_brush_use_alpha_pressure(this->brush)) {
+    if (BKE_brush_use_alpha_pressure(*this->brush)) {
       this->brush_strength *= input_sample.pressure;
     }
     this->brush_radius_wide = this->brush_radius * brush_widen_factor;
 
-    BLI_rctf_init(&this->brush_bbox,
+    BLI_rctf_init(this->brush_bbox,
                   this->mouse_position.x - this->brush_radius_wide,
                   this->mouse_position.x + this->brush_radius_wide,
                   this->mouse_position.y - this->brush_radius_wide,
@@ -300,9 +300,9 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
   /* Add a point to the brush buffer when it is within the brush radius. */
   void add_point_under_brush_to_brush_buffer(const float2 point_position,
                                              DrawingWeightData &drawing_weight,
-                                             const int point_index)
+                                             const int point_index) const
   {
-    if (!BLI_rctf_isect_pt_v(&this->brush_bbox, point_position)) {
+    if (!BLI_rctf_isect_pt_v(this->brush_bbox, point_position)) {
       return;
     }
     const float dist_point_to_brush_center = math::distance(point_position, this->mouse_position);
@@ -323,14 +323,15 @@ class WeightPaintOperation : public GreasePencilStrokeOperation {
     /* When the point is under the brush, add it to the brush buffer. */
     const float influence = drawing_weight.multi_frame_falloff * this->brush_strength *
                             BKE_brush_curve_strength(
-                                this->brush, dist_point_to_brush_center, this->brush_radius);
+                                *this->brush, dist_point_to_brush_center, this->brush_radius);
     if (influence != 0.0f) {
       drawing_weight.points_in_brush.append({influence, point_index});
     }
   }
 
   /* Create KDTree for all stroke points touched by the brush during a weight paint operation. */
-  PointsTouchedByBrush create_affected_points_kdtree(const Span<DrawingWeightData> drawing_weights)
+  PointsTouchedByBrush create_affected_points_kdtree(
+      const Span<DrawingWeightData> drawing_weights) const
   {
     /* Get number of stroke points touched by the brush. */
     int point_num = 0;

@@ -38,12 +38,12 @@ enum eThumbStatus {
   BT_ERROR = 9
 };
 
-std::optional<Vector<uint8_t>> blendthumb_create_png_data_from_thumb(const Thumbnail *thumb);
+std::optional<Vector<uint8_t>> blendthumb_create_png_data_from_thumb(const Thumbnail &thumb);
 /**
  * This function extracts the thumbnail from the .blend file into thumb.
  * Returns #BT_OK for success and the relevant error code otherwise.
  */
-eThumbStatus blendthumb_create_thumb_from_file(FileReader *rawfile, Thumbnail *thumb);
+eThumbStatus blendthumb_create_thumb_from_file(FileReader *rawfile, Thumbnail &thumb);
 
 /* INTEGER CODES */
 /* NOTE: this is endianness-sensitive. */

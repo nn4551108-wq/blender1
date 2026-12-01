@@ -381,8 +381,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 #define OPENPBR_SOCK_GEOMETRY_COAT_TANGENT_ID 41
 }
 
-static int node_shader_gpu_bsdf_open_pbr(GPUMaterial *mat,
-                                         bNode *node,
+static int node_shader_gpu_bsdf_open_pbr(GPUMaterial &mat,
+                                         bNode &node,
                                          bNodeExecData * /*execdata*/,
                                          GPUNodeStack *in,
                                          GPUNodeStack *out)
@@ -390,14 +390,14 @@ static int node_shader_gpu_bsdf_open_pbr(GPUMaterial *mat,
   /* Normals */
   if (!in[OPENPBR_SOCK_GEOMETRY_NORMAL_ID].link) {
     GPU_link(
-        mat, "world_normals_get", GPU_shading_data(), &in[OPENPBR_SOCK_GEOMETRY_NORMAL_ID].link);
+        mat, "world_normals_get", &GPU_shading_data(), &in[OPENPBR_SOCK_GEOMETRY_NORMAL_ID].link);
   }
 
   /* Coat Normals */
   if (!in[OPENPBR_SOCK_GEOMETRY_COAT_NORMAL_ID].link) {
     GPU_link(mat,
              "world_normals_get",
-             GPU_shading_data(),
+             &GPU_shading_data(),
              &in[OPENPBR_SOCK_GEOMETRY_COAT_NORMAL_ID].link);
   }
 
@@ -483,7 +483,7 @@ static int node_shader_gpu_bsdf_open_pbr(GPUMaterial *mat,
   }
 
   return GPU_stack_link(
-      mat, node, "node_bsdf_open_pbr", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_bsdf_open_pbr", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -660,7 +660,7 @@ void register_node_type_sh_bsdf_open_pbr()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfOpenPBR"_ustr, SH_NODE_BSDF_OPEN_PBR);
+  sh_node_type_base(ntype, "ShaderNodeBsdfOpenPBR"_ustr, SH_NODE_BSDF_OPEN_PBR);
   ntype.ui_name = "OpenPBR";
   ntype.ui_description = "OpenPBR Ueber-Shader material model (based on rev. 1.1.2).";
   ntype.enum_name_legacy = "BSDF_OPEN_PBR";

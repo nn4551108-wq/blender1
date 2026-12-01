@@ -145,9 +145,9 @@ const PyC_StringEnumItems pygpu_textureextendmode_items[] = {
     {0, nullptr},
 };
 
-static int pygpu_texture_valid_check(BPyGPUTexture *bpygpu_tex)
+static int pygpu_texture_valid_check(const BPyGPUTexture &bpygpu_tex)
 {
-  if (bpygpu_tex->tex == nullptr) [[unlikely]] {
+  if (bpygpu_tex.tex == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_ReferenceError,
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD
                     "GPU texture was freed, no further access is valid"
@@ -169,8 +169,8 @@ static int pygpu_texture_valid_check(BPyGPUTexture *bpygpu_tex)
   } \
   ((void)0)
 
-static bool pygpu_texture_update_data_check(BPyGPUTexture *self,
-                                            BPyGPUBuffer *pybuffer_obj,
+static bool pygpu_texture_update_data_check(const BPyGPUTexture &self,
+                                            const BPyGPUBuffer *pybuffer_obj,
                                             const eGPUDataFormat data_format,
                                             const size_t data_space_expected)
 {
@@ -190,21 +190,21 @@ static bool pygpu_texture_update_data_check(BPyGPUTexture *self,
     return false;
   }
 
-  if (GPU_texture_format(self->tex) != gpu::TextureFormat::UNORM_8_8_8_8) {
+  if (GPU_texture_format(*self.tex) != gpu::TextureFormat::UNORM_8_8_8_8) {
     PyErr_SetString(PyExc_ValueError,
                     "GPUTexture.update: Only RGBA8 textures are currently supported");
     return false;
   }
 
-  if (GPU_texture_dimensions(self->tex) != 2 || GPU_texture_is_array(self->tex) ||
-      GPU_texture_is_cube(self->tex))
+  if (GPU_texture_dimensions(*self.tex) != 2 || GPU_texture_is_array(*self.tex) ||
+      GPU_texture_is_cube(*self.tex))
   {
     PyErr_SetString(PyExc_ValueError,
                     "GPUTexture.update: Only 2D non-array textures are currently supported");
     return false;
   }
 
-  const size_t data_space_found = bpygpu_Buffer_size(pybuffer_obj);
+  const size_t data_space_found = bpygpu_Buffer_size(*pybuffer_obj);
   if (data_space_found != data_space_expected) {
     PyErr_Format(PyExc_ValueError,
                  "GPUTexture.update: Buffer size does not match texture size "
@@ -355,7 +355,7 @@ static PyObject *pygpu_texture__tp_new(PyTypeObject * /*self*/, PyObject *args, 
     return nullptr;
   }
 
-  void *data = nullptr;
+  const void *data = nullptr;
   if (pybuffer_obj) {
     if (pybuffer_obj->format != GPU_DATA_FLOAT) {
       PyErr_SetString(PyExc_ValueError,
@@ -372,7 +372,7 @@ static PyObject *pygpu_texture__tp_new(PyTypeObject * /*self*/, PyObject *args, 
       data_space_expected *= 6 * size[0];
     }
 
-    if (bpygpu_Buffer_size(pybuffer_obj) < data_space_expected) {
+    if (bpygpu_Buffer_size(*pybuffer_obj) < data_space_expected) {
       PyErr_SetString(PyExc_ValueError, "GPUTexture.__new__: Buffer size smaller than requested");
       return nullptr;
     }
@@ -483,8 +483,8 @@ PyDoc_STRVAR(
     ":type: int\n");
 static PyObject *pygpu_texture_width_get(BPyGPUTexture *self, void * /*type*/)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
-  return PyLong_FromLong(GPU_texture_width(self->tex));
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
+  return PyLong_FromLong(GPU_texture_width(*self->tex));
 }
 
 PyDoc_STRVAR(
@@ -495,8 +495,8 @@ PyDoc_STRVAR(
     ":type: int\n");
 static PyObject *pygpu_texture_height_get(BPyGPUTexture *self, void * /*type*/)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
-  return PyLong_FromLong(GPU_texture_height(self->tex));
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
+  return PyLong_FromLong(GPU_texture_height(*self->tex));
 }
 
 PyDoc_STRVAR(
@@ -507,8 +507,8 @@ PyDoc_STRVAR(
     ":type: str\n");
 static PyObject *pygpu_texture_format_get(BPyGPUTexture *self, void * /*type*/)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
-  gpu::TextureFormat format = GPU_texture_format(self->tex);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
+  gpu::TextureFormat format = GPU_texture_format(*self->tex);
   return PyUnicode_FromString(
       PyC_StringEnum_FindIDFromValue(pygpu_textureformat_items, int(format)));
 }
@@ -523,14 +523,14 @@ PyDoc_STRVAR(
     "\n" BPYGPU_TEXTURE_EXTEND_MODE_ARG_DOC);
 static PyObject *pygpu_texture_extend_mode_x(BPyGPUTexture *self, PyObject *value)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   PyC_StringEnum extend_mode = {pygpu_textureextendmode_items};
   if (!PyC_ParseStringEnum(value, &extend_mode)) {
     return nullptr;
   }
 
-  GPU_texture_extend_mode_x(self->tex, GPUSamplerExtendMode(extend_mode.value_found));
+  GPU_texture_extend_mode_x(*self->tex, GPUSamplerExtendMode(extend_mode.value_found));
   Py_RETURN_NONE;
 }
 
@@ -544,14 +544,14 @@ PyDoc_STRVAR(
     "\n" BPYGPU_TEXTURE_EXTEND_MODE_ARG_DOC);
 static PyObject *pygpu_texture_extend_mode_y(BPyGPUTexture *self, PyObject *value)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   PyC_StringEnum extend_mode = {pygpu_textureextendmode_items};
   if (!PyC_ParseStringEnum(value, &extend_mode)) {
     return nullptr;
   }
 
-  GPU_texture_extend_mode_y(self->tex, GPUSamplerExtendMode(extend_mode.value_found));
+  GPU_texture_extend_mode_y(*self->tex, GPUSamplerExtendMode(extend_mode.value_found));
   Py_RETURN_NONE;
 }
 
@@ -565,14 +565,14 @@ PyDoc_STRVAR(
     "\n" BPYGPU_TEXTURE_EXTEND_MODE_ARG_DOC);
 static PyObject *pygpu_texture_extend_mode(BPyGPUTexture *self, PyObject *value)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   PyC_StringEnum extend_mode = {pygpu_textureextendmode_items};
   if (!PyC_ParseStringEnum(value, &extend_mode)) {
     return nullptr;
   }
 
-  GPU_texture_extend_mode(self->tex, GPUSamplerExtendMode(extend_mode.value_found));
+  GPU_texture_extend_mode(*self->tex, GPUSamplerExtendMode(extend_mode.value_found));
   Py_RETURN_NONE;
 }
 
@@ -588,7 +588,7 @@ PyDoc_STRVAR(
     "   :type use_filter: bool\n");
 static PyObject *pygpu_texture_filter_mode(BPyGPUTexture *self, PyObject *value)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   bool use_filter;
   if (!PyC_ParseBool(value, &use_filter)) {
@@ -614,7 +614,7 @@ PyDoc_STRVAR(
     "   :type use_filter: bool\n");
 static PyObject *pygpu_texture_mipmap_mode(BPyGPUTexture *self, PyObject *args, PyObject *kwds)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   bool use_mipmap = true;
   bool use_filter = true;
@@ -647,7 +647,7 @@ PyDoc_STRVAR(
     "   :type use_anisotropic: bool\n");
 static PyObject *pygpu_texture_anisotropic_filter(BPyGPUTexture *self, PyObject *value)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   bool use_anisotropic;
   if (!PyC_ParseBool(value, &use_anisotropic)) {
@@ -673,7 +673,7 @@ PyDoc_STRVAR(
     "   :type value: Sequence[float] | Sequence[int]\n");
 static PyObject *pygpu_texture_clear(BPyGPUTexture *self, PyObject *args, PyObject *kwds)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
   PyC_StringEnum pygpu_dataformat = {bpygpu_dataformat_items};
   union {
     int i[4];
@@ -739,7 +739,7 @@ static PyObject *pygpu_texture_clear(BPyGPUTexture *self, PyObject *args, PyObje
     values.c[3] = values.i[3];
   }
 
-  GPU_texture_clear(self->tex, eGPUDataFormat(pygpu_dataformat.value_found), &values);
+  GPU_texture_clear(*self->tex, eGPUDataFormat(pygpu_dataformat.value_found), &values);
   Py_RETURN_NONE;
 }
 
@@ -759,7 +759,7 @@ PyDoc_STRVAR(
     "   :type format: " PYDOC_DATAFORMAT_LITERAL "\n");
 static PyObject *pygpu_texture_update(BPyGPUTexture *self, PyObject *args, PyObject *kwds)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
 
   PyObject *py_data;
   PyC_StringEnum pygpu_dataformat = {bpygpu_dataformat_items, int(GPU_DATA_UBYTE)};
@@ -786,18 +786,18 @@ static PyObject *pygpu_texture_update(BPyGPUTexture *self, PyObject *args, PyObj
     return nullptr;
   }
 
-  BPyGPUBuffer *pybuffer_obj = reinterpret_cast<BPyGPUBuffer *>(py_data);
+  const BPyGPUBuffer *pybuffer_obj = reinterpret_cast<BPyGPUBuffer *>(py_data);
   const eGPUDataFormat data_format = eGPUDataFormat(pygpu_dataformat.value_found);
-  const size_t data_space_expected = size_t(GPU_texture_width(self->tex)) *
-                                     size_t(GPU_texture_height(self->tex)) *
-                                     GPU_texture_component_len(GPU_texture_format(self->tex)) *
+  const size_t data_space_expected = size_t(GPU_texture_width(*self->tex)) *
+                                     size_t(GPU_texture_height(*self->tex)) *
+                                     GPU_texture_component_len(GPU_texture_format(*self->tex)) *
                                      GPU_texture_dataformat_size(data_format);
 
-  if (!pygpu_texture_update_data_check(self, pybuffer_obj, data_format, data_space_expected)) {
+  if (!pygpu_texture_update_data_check(*self, pybuffer_obj, data_format, data_space_expected)) {
     return nullptr;
   }
 
-  GPU_texture_update(self->tex, data_format, pybuffer_obj->buf.as_void);
+  GPU_texture_update(*self->tex, data_format, pybuffer_obj->buf.as_void);
   Py_RETURN_NONE;
 }
 
@@ -812,8 +812,8 @@ PyDoc_STRVAR(
     "   :rtype: :class:`gpu.types.Buffer`\n");
 static PyObject *pygpu_texture_read(BPyGPUTexture *self)
 {
-  BPYGPU_TEXTURE_CHECK_OBJ(self);
-  gpu::TextureFormat tex_format = GPU_texture_format(self->tex);
+  BPYGPU_TEXTURE_CHECK_OBJ(*self);
+  gpu::TextureFormat tex_format = GPU_texture_format(*self->tex);
 
   /* #GPU_texture_read is restricted in combining 'data_format' with 'tex_format'.
    * So choose data_format here. */
@@ -853,21 +853,21 @@ static PyObject *pygpu_texture_read(BPyGPUTexture *self)
   const Py_ssize_t component_len = GPU_texture_component_len(tex_format);
   Py_ssize_t shape[4];
   int shape_len;
-  if (GPU_texture_dimensions(self->tex) == 3) {
-    shape[0] = GPU_texture_depth(self->tex);
-    shape[1] = GPU_texture_height(self->tex);
-    shape[2] = GPU_texture_width(self->tex);
+  if (GPU_texture_dimensions(*self->tex) == 3) {
+    shape[0] = GPU_texture_depth(*self->tex);
+    shape[1] = GPU_texture_height(*self->tex);
+    shape[2] = GPU_texture_width(*self->tex);
     shape[3] = component_len;
     shape_len = (component_len == 1) ? 3 : 4;
   }
   else {
-    shape[0] = GPU_texture_height(self->tex);
-    shape[1] = GPU_texture_width(self->tex);
+    shape[0] = GPU_texture_height(*self->tex);
+    shape[1] = GPU_texture_width(*self->tex);
     shape[2] = component_len;
     shape_len = (component_len == 1) ? 2 : 3;
   }
   return reinterpret_cast<PyObject *>(
-      BPyGPU_Buffer_CreatePyObject(best_data_format, shape, shape_len, buf));
+      &BPyGPU_Buffer_CreatePyObject(best_data_format, shape, shape_len, buf));
 }
 
 #ifdef BPYGPU_USE_GPUOBJ_FREE_METHOD
@@ -892,7 +892,7 @@ static void BPyGPUTexture__tp_dealloc(BPyGPUTexture *self)
 {
   if (self->tex) {
 #ifndef GPU_NO_USE_PY_REFERENCES
-    GPU_texture_py_reference_set(self->tex, nullptr);
+    GPU_texture_py_reference_set(*self->tex, nullptr);
 #endif
     GPU_texture_free(self->tex);
   }
@@ -1083,7 +1083,7 @@ static PyObject *pygpu_texture_from_image(PyObject * /*self*/, PyObject *arg)
   }
 
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_imageuser_default(iuser);
 
   /* Use the last loaded frame for API backwards compatibility, ideally it would
    * also possible to specify all the image user parameters explicitly. */
@@ -1141,7 +1141,7 @@ int bpygpu_ParseTexture(PyObject *o, void *p)
     return 0;
   }
 
-  if (pygpu_texture_valid_check((BPyGPUTexture *)o) == -1) [[unlikely]] {
+  if (pygpu_texture_valid_check(*(BPyGPUTexture *)o) == -1) [[unlikely]] {
     return 0;
   }
 
@@ -1169,7 +1169,7 @@ PyObject *BPyGPUTexture_CreatePyObject(gpu::Texture *tex, bool shared_reference)
 
   if (shared_reference) {
 #ifndef GPU_NO_USE_PY_REFERENCES
-    void **ref = GPU_texture_py_reference_get(tex);
+    void **ref = GPU_texture_py_reference_get(*tex);
     if (ref) {
       /* Retrieve BPyGPUTexture reference. */
       self = reinterpret_cast<BPyGPUTexture *> POINTER_OFFSET(ref, -offsetof(BPyGPUTexture, tex));
@@ -1179,15 +1179,15 @@ PyObject *BPyGPUTexture_CreatePyObject(gpu::Texture *tex, bool shared_reference)
     }
 #endif
 
-    GPU_texture_ref(tex);
+    GPU_texture_ref(*tex);
   }
 
   self = PyObject_New(BPyGPUTexture, &BPyGPUTexture_Type);
   self->tex = tex;
 
 #ifndef GPU_NO_USE_PY_REFERENCES
-  BLI_assert(GPU_texture_py_reference_get(tex) == nullptr);
-  GPU_texture_py_reference_set(tex, reinterpret_cast<void **>(&self->tex));
+  BLI_assert(GPU_texture_py_reference_get(*tex) == nullptr);
+  GPU_texture_py_reference_set(*tex, reinterpret_cast<void **>(&self->tex));
 #endif
 
   return reinterpret_cast<PyObject *>(self);

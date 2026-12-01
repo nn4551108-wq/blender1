@@ -26,7 +26,7 @@ class TreeElementGPencilEffectBase final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_GPENCIL_EFFECT_BASE;
 
   TreeElementGPencilEffectBase(TreeElement &legacy_te, Object &object);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -46,12 +46,12 @@ class TreeElementGPencilEffect final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_GPENCIL_EFFECT;
 
-  TreeElementGPencilEffect(TreeElement &legacy_te, Object &object, ShaderFxData &fx);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  TreeElementGPencilEffect(TreeElement &legacy_te, const Object &object, ShaderFxData &fx);
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Object &object, ShaderFxData &fx);
+  static ID *owner_id(Object &object, const ShaderFxData &fx);
 
   std::optional<BIFIconID> get_icon() const override
   {

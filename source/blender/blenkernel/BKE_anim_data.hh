@@ -77,7 +77,7 @@ AnimData *BKE_animdata_ensure_id(ID *id);
  */
 bool BKE_animdata_set_action(ReportList *reports, ID *id, bAction *act);
 
-bool BKE_animdata_action_editable(const AnimData *adt);
+bool BKE_animdata_action_editable(const AnimData &adt);
 
 /**
  * Free AnimData used by the nominated ID-block, and clear ID-block's AnimData pointer.
@@ -95,7 +95,7 @@ bool BKE_animdata_id_is_animated(const ID *id);
  * Callback used by lib_query to walk over all ID usages
  * (mimics `foreach_id` callback of #IDTypeInfo structure).
  */
-void BKE_animdata_foreach_id(AnimData *adt, LibraryForeachIDData *data);
+void BKE_animdata_foreach_id(AnimData &adt, LibraryForeachIDData *data);
 
 /**
  * Make a copy of the given AnimData - to be used when copying data-blocks.
@@ -108,7 +108,7 @@ void BKE_animdata_foreach_id(AnimData *adt, LibraryForeachIDData *data);
  *
  * \return The copied animdata.
  */
-AnimData *BKE_animdata_copy(Main *bmain, AnimData *adt, int flag);
+AnimData *BKE_animdata_copy(Main *bmain, const AnimData *adt, int flag);
 
 /**
  * Same as #BKE_animdata_copy, but allows to duplicate Action IDs into a library.
@@ -119,7 +119,7 @@ AnimData *BKE_animdata_copy(Main *bmain, AnimData *adt, int flag);
  */
 AnimData *BKE_animdata_copy_in_lib(Main *bmain,
                                    std::optional<Library *> owner_library,
-                                   AnimData *adt,
+                                   const AnimData *adt,
                                    int flag);
 
 /**
@@ -127,7 +127,7 @@ AnimData *BKE_animdata_copy_in_lib(Main *bmain,
  * see LIB_ID_CREATE_.../LIB_ID_COPY_... flags in BKE_lib_id.hh
  * \return true is successfully copied.
  */
-bool BKE_animdata_copy_id(Main *bmain, ID *id_to, ID *id_from, int flag);
+bool BKE_animdata_copy_id(Main *bmain, ID *id_to, const ID *id_from, int flag);
 
 /**
  * Copy AnimData Actions.
@@ -151,11 +151,14 @@ enum eAnimData_MergeCopy_Modes {
 /**
  * Merge copies of the data from the src AnimData into the destination AnimData.
  */
-void BKE_animdata_merge_copy(
-    Main *bmain, ID *dst_id, ID *src_id, eAnimData_MergeCopy_Modes action_mode, bool fix_drivers);
+void BKE_animdata_merge_copy(Main *bmain,
+                             ID &dst_id,
+                             const ID *src_id,
+                             eAnimData_MergeCopy_Modes action_mode,
+                             bool fix_drivers);
 
-void BKE_animdata_blend_write(BlendWriter *writer, ID *id);
-void BKE_animdata_blend_read_data(BlendDataReader *reader, ID *id);
+void BKE_animdata_blend_write(BlendWriter &writer, const ID *id);
+void BKE_animdata_blend_read_data(BlendDataReader &reader, ID *id);
 
 /**
  * Process the AnimData struct after all library overrides have been applied.
@@ -169,10 +172,10 @@ void BKE_animdata_liboverride_post_process(ID *id);
 /* ************************************* */
 /* Batch AnimData API */
 /* Loop over all datablocks applying callback */
-void BKE_animdata_main_cb(struct Main *bmain, FunctionRef<void(ID *, AnimData *)> func);
+void BKE_animdata_main_cb(struct Main &bmain, FunctionRef<void(ID *, AnimData *)> func);
 
 /** Apply the given callback function on all F-Curves attached to data in `main` database. */
-void BKE_fcurves_main_cb(struct Main *bmain, FunctionRef<void(ID *, FCurve *)> func);
+void BKE_fcurves_main_cb(struct Main &bmain, FunctionRef<void(ID *, FCurve *)> func);
 
 /**
  * Loop over all f-curves of a given ID.

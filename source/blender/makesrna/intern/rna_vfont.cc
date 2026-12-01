@@ -31,7 +31,7 @@ namespace blender {
 /* Matching function in rna_ID.cc */
 static int rna_VectorFont_filepath_editable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  VFont *vfont = id_cast<VFont *>(ptr->owner_id);
+  const VFont &vfont = *id_cast<VFont *>(ptr->owner_id);
   if (BKE_vfont_is_builtin(vfont)) {
     return 0;
   }
@@ -40,12 +40,12 @@ static int rna_VectorFont_filepath_editable(const PointerRNA *ptr, const char **
 
 static void rna_VectorFont_reload_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  VFont *vf = id_cast<VFont *>(ptr->owner_id);
+  VFont &vf = *id_cast<VFont *>(ptr->owner_id);
   BKE_vfont_data_free(vf);
 
   /* update */
   WM_main_add_notifier(NC_GEOM | ND_DATA, nullptr);
-  DEG_id_tag_update(&vf->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&vf.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 }
 
 }  // namespace blender
@@ -60,9 +60,9 @@ void RNA_def_vfont(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "VectorFont", "ID");
-  RNA_def_struct_ui_text(srna, "Vector Font", "Vector font for Text objects");
+  RNA_def_struct_ui_text(*srna, "Vector Font", "Vector font for Text objects");
   RNA_def_struct_sdna(srna, "VFont");
-  RNA_def_struct_ui_icon(srna, ICON_FILE_FONT);
+  RNA_def_struct_ui_icon(*srna, ICON_FILE_FONT);
 
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
   RNA_def_property_string_sdna(prop, nullptr, "filepath");
@@ -75,7 +75,7 @@ void RNA_def_vfont(BlenderRNA *brna)
   RNA_def_property_pointer_sdna(prop, nullptr, "packedfile");
   RNA_def_property_ui_text(prop, "Packed File", "");
 
-  RNA_api_vfont(srna);
+  RNA_api_vfont(*srna);
 }
 
 }  // namespace blender

@@ -43,40 +43,40 @@ namespace blender {
 
 static int rna_Meta_texspace_editable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ptr->data);
-  return (mb->texspace_flag & MB_TEXSPACE_FLAG_AUTO) ? 0 : int(PROP_EDITABLE);
+  const MetaBall &mb = *static_cast<MetaBall *>(ptr->data);
+  return (mb.texspace_flag & MB_TEXSPACE_FLAG_AUTO) ? 0 : int(PROP_EDITABLE);
 }
 
 static void rna_Meta_texspace_location_get(PointerRNA *ptr, float *values)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ptr->data);
+  const MetaBall &mb = *static_cast<MetaBall *>(ptr->data);
 
   /* tex_space_mball() needs object.. ugh */
 
-  copy_v3_v3(values, mb->texspace_location);
+  copy_v3_v3(values, mb.texspace_location);
 }
 
 static void rna_Meta_texspace_location_set(PointerRNA *ptr, const float *values)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ptr->data);
+  MetaBall &mb = *static_cast<MetaBall *>(ptr->data);
 
-  copy_v3_v3(mb->texspace_location, values);
+  copy_v3_v3(mb.texspace_location, values);
 }
 
 static void rna_Meta_texspace_size_get(PointerRNA *ptr, float *values)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ptr->data);
+  const MetaBall &mb = *static_cast<MetaBall *>(ptr->data);
 
   /* tex_space_mball() needs object.. ugh */
 
-  copy_v3_v3(values, mb->texspace_size);
+  copy_v3_v3(values, mb.texspace_size);
 }
 
 static void rna_Meta_texspace_size_set(PointerRNA *ptr, const float *values)
 {
-  MetaBall *mb = static_cast<MetaBall *>(ptr->data);
+  MetaBall &mb = *static_cast<MetaBall *>(ptr->data);
 
-  copy_v3_v3(mb->texspace_size, values);
+  copy_v3_v3(mb.texspace_size, values);
 }
 
 static void rna_MetaBall_redraw_data(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
@@ -89,30 +89,30 @@ static void rna_MetaBall_redraw_data(Main * /*bmain*/, Scene * /*scene*/, Pointe
 
 static void rna_MetaBall_update_data(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  MetaBall *mb = id_cast<MetaBall *>(ptr->owner_id);
+  MetaBall &mb = *id_cast<MetaBall *>(ptr->owner_id);
 
   /* NOTE: The check on the number of users allows to avoid many repetitive (slow) updates in some
    * cases, like e.g. importers. Calling `BKE_mball_properties_copy` on an obdata with no users
    * would be meaningless anyway, as by definition it would not be used by any object, so not part
    * of any meta-ball group. */
-  if (mb->id.us > 0) {
-    BKE_mball_properties_copy(bmain, mb);
+  if (mb.id.us > 0) {
+    BKE_mball_properties_copy(*bmain, &mb);
 
-    DEG_id_tag_update(&mb->id, 0);
-    WM_main_add_notifier(NC_GEOM | ND_DATA, mb);
+    DEG_id_tag_update(&mb.id, 0);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, &mb);
   }
 }
 
 static void rna_MetaBall_update_rotation(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  MetaElem *ml = static_cast<MetaElem *>(ptr->data);
-  normalize_qt(ml->quat);
+  MetaElem &ml = *static_cast<MetaElem *>(ptr->data);
+  normalize_qt(ml.quat);
   rna_MetaBall_update_data(bmain, scene, ptr);
 }
 
 static MetaElem *rna_MetaBall_elements_new(MetaBall *mb, int type)
 {
-  MetaElem *ml = BKE_mball_element_add(mb, type);
+  MetaElem *ml = &BKE_mball_element_add(*mb, type);
 
   /* cheating way for importers to avoid slow updates */
   if (mb->id.us > 0) {
@@ -156,21 +156,21 @@ static void rna_MetaBall_elements_clear(MetaBall *mb)
 
 static bool rna_Meta_is_editmode_get(PointerRNA *ptr)
 {
-  MetaBall *mb = id_cast<MetaBall *>(ptr->owner_id);
-  return (mb->editelems != nullptr);
+  const MetaBall &mb = *id_cast<MetaBall *>(ptr->owner_id);
+  return (mb.editelems != nullptr);
 }
 
 static std::optional<std::string> rna_MetaElement_path(const PointerRNA *ptr)
 {
-  const MetaBall *mb = id_cast<MetaBall *>(ptr->owner_id);
+  const MetaBall &mb = *id_cast<MetaBall *>(ptr->owner_id);
   const MetaElem *ml = static_cast<MetaElem *>(ptr->data);
   int index = -1;
 
-  if (mb->editelems) {
-    index = BLI_findindex(mb->editelems, ml);
+  if (mb.editelems) {
+    index = BLI_findindex(mb.editelems, ml);
   }
   if (index == -1) {
-    index = BLI_findindex(&mb->elems, ml);
+    index = BLI_findindex(&mb.elems, ml);
   }
   if (index == -1) {
     return std::nullopt;
@@ -192,13 +192,13 @@ static void rna_def_metaelement(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MetaElement", nullptr);
   RNA_def_struct_sdna(srna, "MetaElem");
-  RNA_def_struct_ui_text(srna, "Metaball Element", "Blobby element in a metaball data-block");
+  RNA_def_struct_ui_text(*srna, "Metaball Element", "Blobby element in a metaball data-block");
   RNA_def_struct_path_func(srna, "rna_MetaElement_path");
-  RNA_def_struct_ui_icon(srna, ICON_OUTLINER_DATA_META);
+  RNA_def_struct_ui_icon(*srna, ICON_OUTLINER_DATA_META);
 
   /* enums */
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_metaelem_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_metaelem_type_items);
   RNA_def_property_ui_text(prop, "Type", "Metaball type");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
@@ -217,13 +217,13 @@ static void rna_def_metaelement(BlenderRNA *brna)
   prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_UNSIGNED | PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "rad");
   RNA_def_property_ui_text(prop, "Radius", "");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   prop = RNA_def_property(srna, "size_x", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "expx");
   RNA_def_property_flag(prop, PROP_PROPORTIONAL);
-  RNA_def_property_range(prop, 0.0f, 20.0f);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
   RNA_def_property_ui_text(
       prop, "Size X", "Size of element, use of components depends on element type");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
@@ -231,7 +231,7 @@ static void rna_def_metaelement(BlenderRNA *brna)
   prop = RNA_def_property(srna, "size_y", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "expy");
   RNA_def_property_flag(prop, PROP_PROPORTIONAL);
-  RNA_def_property_range(prop, 0.0f, 20.0f);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
   RNA_def_property_ui_text(
       prop, "Size Y", "Size of element, use of components depends on element type");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
@@ -239,16 +239,16 @@ static void rna_def_metaelement(BlenderRNA *brna)
   prop = RNA_def_property(srna, "size_z", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "expz");
   RNA_def_property_flag(prop, PROP_PROPORTIONAL);
-  RNA_def_property_range(prop, 0.0f, 20.0f);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
   RNA_def_property_ui_text(
       prop, "Size Z", "Size of element, use of components depends on element type");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   prop = RNA_def_property(srna, "stiffness", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "s");
-  RNA_def_property_range(prop, 0.0f, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
   RNA_def_property_ui_text(prop, "Stiffness", "Stiffness defines how much of the element to fill");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_METABALL);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_METABALL);
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   /* flags */
@@ -285,10 +285,10 @@ static void rna_def_metaball_elements(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "MetaBallElements");
   srna = RNA_def_struct(brna, "MetaBallElements", nullptr);
   RNA_def_struct_sdna(srna, "MetaBall");
-  RNA_def_struct_ui_text(srna, "Metaball Elements", "Collection of metaball elements");
+  RNA_def_struct_ui_text(*srna, "Metaball Elements", "Collection of metaball elements");
 
-  func = RNA_def_function(srna, "new", "rna_MetaBall_elements_new");
-  RNA_def_function_ui_description(func, "Add a new element to the metaball");
+  func = RNA_def_function(*srna, "new", "rna_MetaBall_elements_new");
+  RNA_def_function_ui_description(*func, "Add a new element to the metaball");
   RNA_def_enum(func,
                "type",
                rna_enum_metaelem_type_items,
@@ -296,18 +296,18 @@ static void rna_def_metaball_elements(BlenderRNA *brna, PropertyRNA *cprop)
                "",
                "Type for the new metaball element");
   parm = RNA_def_pointer(func, "element", "MetaElement", "", "The newly created metaball element");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_MetaBall_elements_remove");
-  RNA_def_function_ui_description(func, "Remove an element from the metaball");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_MetaBall_elements_remove");
+  RNA_def_function_ui_description(*func, "Remove an element from the metaball");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "element", "MetaElement", "", "The element to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
-  func = RNA_def_function(srna, "clear", "rna_MetaBall_elements_clear");
-  RNA_def_function_ui_description(func, "Remove all elements from the metaball");
+  func = RNA_def_function(*srna, "clear", "rna_MetaBall_elements_clear");
+  RNA_def_function_ui_description(*func, "Remove all elements from the metaball");
 
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "lastelem");
@@ -331,8 +331,8 @@ static void rna_def_metaball(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "MetaBall", "ID");
-  RNA_def_struct_ui_text(srna, "MetaBall", "Metaball data-block to define blobby surfaces");
-  RNA_def_struct_ui_icon(srna, ICON_META_DATA);
+  RNA_def_struct_ui_text(*srna, "MetaBall", "Metaball data-block to define blobby surfaces");
+  RNA_def_struct_ui_icon(*srna, ICON_META_DATA);
 
   prop = RNA_def_property(srna, "elements", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "elems", nullptr);
@@ -343,28 +343,28 @@ static void rna_def_metaball(BlenderRNA *brna)
   /* enums */
   prop = RNA_def_property(srna, "update_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, prop_update_items);
+  RNA_def_property_enum_items(*prop, prop_update_items);
   RNA_def_property_ui_text(prop, "Update", "Metaball edit update behavior");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   /* number values */
   prop = RNA_def_property(srna, "resolution", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "wiresize");
-  RNA_def_property_range(prop, 0.005f, 10000.0f);
-  RNA_def_property_ui_range(prop, 0.05f, 1000.0f, 2.5f, 3);
+  RNA_def_property_range(*prop, 0.005f, 10000.0f);
+  RNA_def_property_ui_range(*prop, 0.05f, 1000.0f, 2.5f, 3);
   RNA_def_property_ui_text(prop, "Viewport Size", "Polygonization resolution in the 3D viewport");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   prop = RNA_def_property(srna, "render_resolution", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "rendersize");
-  RNA_def_property_range(prop, 0.005f, 10000.0f);
-  RNA_def_property_ui_range(prop, 0.025f, 1000.0f, 2.5f, 3);
+  RNA_def_property_range(*prop, 0.005f, 10000.0f);
+  RNA_def_property_ui_range(*prop, 0.025f, 1000.0f, 2.5f, 3);
   RNA_def_property_ui_text(prop, "Render Size", "Polygonization resolution in rendering");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
   prop = RNA_def_property(srna, "threshold", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "thresh");
-  RNA_def_property_range(prop, 0.0f, 5.0f);
+  RNA_def_property_range(*prop, 0.0f, 5.0f);
   RNA_def_property_ui_text(prop, "Threshold", "Influence of metaball elements");
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 
@@ -399,7 +399,7 @@ static void rna_def_metaball(BlenderRNA *brna)
   RNA_def_property_float(prop, nullptr, "rot");
   RNA_def_property_ui_text(prop, "Texture Space Rotation", "Texture space rotation");
   RNA_def_property_editable_func(prop, "rna_Meta_texspace_editable");
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, RNA_TRANSLATION_PREC_DEFAULT);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 100, RNA_TRANSLATION_PREC_DEFAULT);
   RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
 #  endif
 
@@ -427,7 +427,7 @@ static void rna_def_metaball(BlenderRNA *brna)
   /* anim */
   rna_def_animdata_common(srna);
 
-  RNA_api_meta(srna);
+  RNA_api_meta(*srna);
 }
 
 void RNA_def_meta(BlenderRNA *brna)

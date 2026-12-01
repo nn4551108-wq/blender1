@@ -146,11 +146,11 @@ static TraversalContext context_from_mesh(const Mesh &coarse_mesh, const MeshLay
 
 /* Traversal of inner vertices, they are coming from ptex patches. */
 
-static void subdiv_foreach_inner_vertices_regular(const TraversalContext *ctx,
+static void subdiv_foreach_inner_vertices_regular(const TraversalContext &ctx,
                                                   const int ptex_face_index,
                                                   MutableSpan<PtexCoord> ptex_coords)
 {
-  const int resolution = ctx->layout->resolution;
+  const int resolution = ctx.layout->resolution;
   const float inv_resolution_1 = 1.0f / float(resolution - 1);
   int subdiv_vert_index = 0;
   for (int y = 1; y < resolution - 1; y++) {
@@ -162,13 +162,13 @@ static void subdiv_foreach_inner_vertices_regular(const TraversalContext *ctx,
   }
 }
 
-static void subdiv_foreach_inner_vertices_special(const TraversalContext *ctx,
+static void subdiv_foreach_inner_vertices_special(const TraversalContext &ctx,
                                                   const int coarse_face_index,
                                                   int ptex_face_index,
                                                   MutableSpan<PtexCoord> ptex_coords)
 {
-  const int resolution = ctx->layout->resolution;
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
+  const int resolution = ctx.layout->resolution;
+  const IndexRange coarse_face = ctx.coarse_faces[coarse_face_index];
   const int ptex_face_resolution = ptex_face_resolution_get(coarse_face, resolution);
   const float inv_ptex_face_resolution_1 = 1.0f / float(ptex_face_resolution - 1);
   int subdiv_vert_index = 0;
@@ -275,10 +275,10 @@ void fill_inner_vert_ptex_coords(const MeshLayout &layout,
       MutableSpan<PtexCoord> face_coords = vert_ptex_coords.slice(
           inner_verts_by_face[face].shift(-chunk_verts.start()));
       if (ctx.coarse_faces[face].size() == 4) {
-        subdiv_foreach_inner_vertices_regular(&ctx, face_ptex_offset[face], face_coords);
+        subdiv_foreach_inner_vertices_regular(ctx, face_ptex_offset[face], face_coords);
       }
       else {
-        subdiv_foreach_inner_vertices_special(&ctx, face, face_ptex_offset[face], face_coords);
+        subdiv_foreach_inner_vertices_special(ctx, face, face_ptex_offset[face], face_coords);
       }
     }
   });
@@ -340,14 +340,14 @@ static int subdiv_foreach_edges_column(MutableSpan<int2> edges,
  * This is illustrate which parts of geometry is created by code below.
  */
 
-static void subdiv_foreach_edges_all_patches_regular(const TraversalContext *ctx,
+static void subdiv_foreach_edges_all_patches_regular(const TraversalContext &ctx,
                                                      const int coarse_face_index,
                                                      MutableSpan<int2> edges)
 {
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
-  const int resolution = ctx->layout->resolution;
-  const int start_vert_index = ctx->layout->inner_verts_start +
-                               ctx->layout->inner_vert_offsets[coarse_face_index];
+  const IndexRange coarse_face = ctx.coarse_faces[coarse_face_index];
+  const int resolution = ctx.layout->resolution;
+  const int start_vert_index = ctx.layout->inner_verts_start +
+                               ctx.layout->inner_vert_offsets[coarse_face_index];
   const int num_subdiv_vertices_per_coarse_edge = resolution - 2;
   int subdiv_edge_index = 0;
   /* Traverse bottom row of edges (0-1, 1-2). */
@@ -373,10 +373,10 @@ static void subdiv_foreach_edges_all_patches_regular(const TraversalContext *ctx
   }
   /* Connect inner part of patch to boundary. */
   for (int corner = 0; corner < coarse_face.size(); corner++) {
-    const int coarse_vert_index = ctx->coarse_corner_verts[coarse_face[corner]];
-    const int coarse_edge_index = ctx->coarse_corner_edges[coarse_face[corner]];
-    const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_index];
-    const int start_edge_vert = ctx->layout->edge_verts_start +
+    const int coarse_vert_index = ctx.coarse_corner_verts[coarse_face[corner]];
+    const int coarse_edge_index = ctx.coarse_corner_edges[coarse_face[corner]];
+    const int2 &coarse_edge = ctx.coarse_edges[coarse_edge_index];
+    const int start_edge_vert = ctx.layout->edge_verts_start +
                                 coarse_edge_index * num_subdiv_vertices_per_coarse_edge;
     const bool flip = (coarse_edge[1] == coarse_vert_index);
     int side_start_index = start_vert_index;
@@ -408,18 +408,18 @@ static void subdiv_foreach_edges_all_patches_regular(const TraversalContext *ctx
   }
 }
 
-static void subdiv_foreach_edges_all_patches_special(const TraversalContext *ctx,
+static void subdiv_foreach_edges_all_patches_special(const TraversalContext &ctx,
                                                      const int coarse_face_index,
                                                      MutableSpan<int2> edges)
 {
-  const int resolution = ctx->layout->resolution;
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
+  const int resolution = ctx.layout->resolution;
+  const IndexRange coarse_face = ctx.coarse_faces[coarse_face_index];
   const int ptex_face_resolution = ptex_face_resolution_get(coarse_face, resolution);
   const int ptex_face_inner_resolution = ptex_face_resolution - 2;
   const int num_inner_vertices_per_ptex = (ptex_face_resolution - 1) * (ptex_face_resolution - 2);
   const int num_subdiv_vertices_per_coarse_edge = resolution - 2;
-  const int center_vert_index = ctx->layout->inner_verts_start +
-                                ctx->layout->inner_vert_offsets[coarse_face_index];
+  const int center_vert_index = ctx.layout->inner_verts_start +
+                                ctx.layout->inner_vert_offsets[coarse_face_index];
   const int start_vert_index = center_vert_index + 1;
   int subdiv_edge_index = 0;
   /* Traverse inner ptex edges. */
@@ -469,12 +469,12 @@ static void subdiv_foreach_edges_all_patches_special(const TraversalContext *ctx
   /* Connect inner path of patch to boundary. */
   int prev_corner = coarse_face.size() - 1;
   for (int corner = 0; corner < coarse_face.size(); corner++) {
-    const int coarse_vert = ctx->coarse_corner_verts[coarse_face[corner]];
-    const int coarse_edge_i = ctx->coarse_corner_edges[coarse_face[corner]];
-    const int coarse_prev_edge = ctx->coarse_corner_edges[coarse_face[prev_corner]];
+    const int coarse_vert = ctx.coarse_corner_verts[coarse_face[corner]];
+    const int coarse_edge_i = ctx.coarse_corner_edges[coarse_face[corner]];
+    const int coarse_prev_edge = ctx.coarse_corner_edges[coarse_face[prev_corner]];
     {
-      const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_i];
-      const int start_edge_vert = ctx->layout->edge_verts_start +
+      const int2 &coarse_edge = ctx.coarse_edges[coarse_edge_i];
+      const int start_edge_vert = ctx.layout->edge_verts_start +
                                   coarse_edge_i * num_subdiv_vertices_per_coarse_edge;
       const bool flip = (coarse_edge[1] == coarse_vert);
       int side_start_index;
@@ -491,8 +491,8 @@ static void subdiv_foreach_edges_all_patches_special(const TraversalContext *ctx
       }
     }
     if (ptex_face_resolution >= 3) {
-      const int2 &coarse_edge = ctx->coarse_edges[coarse_prev_edge];
-      const int start_edge_vert = ctx->layout->edge_verts_start +
+      const int2 &coarse_edge = ctx.coarse_edges[coarse_prev_edge];
+      const int start_edge_vert = ctx.layout->edge_verts_start +
                                   coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
       const bool flip = (coarse_edge[1] == coarse_vert);
       int side_start_index = start_vert_index + num_inner_vertices_per_ptex * corner;
@@ -548,10 +548,10 @@ void fill_inner_edges(const MeshLayout &layout, const Mesh &base_mesh, MutableSp
         for (const int face : range) {
           const IndexRange face_edges = inner_edges_by_face[face];
           if (ctx.coarse_faces[face].size() == 4) {
-            subdiv_foreach_edges_all_patches_regular(&ctx, face, edges.slice(face_edges));
+            subdiv_foreach_edges_all_patches_regular(ctx, face, edges.slice(face_edges));
           }
           else {
-            subdiv_foreach_edges_all_patches_special(&ctx, face, edges.slice(face_edges));
+            subdiv_foreach_edges_all_patches_special(ctx, face, edges.slice(face_edges));
           }
         }
       });
@@ -563,13 +563,13 @@ void fill_inner_edges(const MeshLayout &layout, const Mesh &base_mesh, MutableSp
 /** \name Loops traversal
  * \{ */
 
-static void rotate_indices(const int rot, int *a, int *b, int *c, int *d)
+static void rotate_indices(const int rot, int &a, int &b, int &c, int &d)
 {
-  const int values[4] = {*a, *b, *c, *d};
-  *a = values[(0 - rot + 4) % 4];
-  *b = values[(1 - rot + 4) % 4];
-  *c = values[(2 - rot + 4) % 4];
-  *d = values[(3 - rot + 4) % 4];
+  const int values[4] = {a, b, c, d};
+  a = values[(0 - rot + 4) % 4];
+  b = values[(1 - rot + 4) % 4];
+  c = values[(2 - rot + 4) % 4];
+  d = values[(3 - rot + 4) % 4];
 }
 
 /**
@@ -602,8 +602,8 @@ static void subdiv_foreach_loops_of_face(const FaceCornerOutputs &out,
                                          const float du,
                                          const float dv)
 {
-  rotate_indices(rotation, &v0, &v1, &v2, &v3);
-  rotate_indices(rotation, &e0, &e1, &e2, &e3);
+  rotate_indices(rotation, v0, v1, v2, v3);
+  rotate_indices(rotation, e0, e1, e2, e3);
   if (!out.corner_verts.is_empty()) {
     out.corner_verts[subdiv_loop_start_index + 0] = v0;
     out.corner_verts[subdiv_loop_start_index + 1] = v1;
@@ -645,23 +645,23 @@ static int subdiv_foreach_loops_corner_index(const float u,
   return 3;
 }
 
-static void subdiv_foreach_loops_regular(const TraversalContext *ctx,
+static void subdiv_foreach_loops_regular(const TraversalContext &ctx,
                                          const int coarse_face_index,
                                          const int ptex_face_index,
                                          const FaceCornerOutputs &out)
 {
-  const int resolution = ctx->layout->resolution;
+  const int resolution = ctx.layout->resolution;
   /* Base/coarse mesh information. */
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
+  const IndexRange coarse_face = ctx.coarse_faces[coarse_face_index];
   const int ptex_resolution = ptex_face_resolution_get(coarse_face, resolution);
   const int ptex_inner_resolution = ptex_resolution - 2;
   const int num_subdiv_edges_per_coarse_edge = resolution - 1;
   const int num_subdiv_vertices_per_coarse_edge = resolution - 2;
   const float inv_ptex_resolution_1 = 1.0f / float(ptex_resolution - 1);
-  const int start_vert_index = ctx->layout->inner_verts_start +
-                               ctx->layout->inner_vert_offsets[coarse_face_index];
-  const int start_edge_index = ctx->layout->inner_edges_start +
-                               ctx->layout->inner_edge_offsets[coarse_face_index];
+  const int start_vert_index = ctx.layout->inner_verts_start +
+                               ctx.layout->inner_vert_offsets[coarse_face_index];
+  const int start_edge_index = ctx.layout->inner_edges_start +
+                               ctx.layout->inner_edge_offsets[coarse_face_index];
   const float du = inv_ptex_resolution_1;
   const float dv = inv_ptex_resolution_1;
   /* Hi-poly subdivided mesh. */
@@ -706,14 +706,14 @@ static void subdiv_foreach_loops_regular(const TraversalContext *ctx,
   /* Loops for faces connecting inner ptex part with boundary. */
   int prev_corner_index = coarse_face.size() - 1;
   for (int corner = 0; corner < coarse_face.size(); corner++) {
-    const int coarse_vert = ctx->coarse_corner_verts[coarse_face[corner]];
-    const int coarse_edge_i = ctx->coarse_corner_edges[coarse_face[corner]];
-    const int coarse_prev_vert = ctx->coarse_corner_verts[coarse_face[prev_corner_index]];
-    const int coarse_prev_edge = ctx->coarse_corner_edges[coarse_face[prev_corner_index]];
+    const int coarse_vert = ctx.coarse_corner_verts[coarse_face[corner]];
+    const int coarse_edge_i = ctx.coarse_corner_edges[coarse_face[corner]];
+    const int coarse_prev_vert = ctx.coarse_corner_verts[coarse_face[prev_corner_index]];
+    const int coarse_prev_edge = ctx.coarse_corner_edges[coarse_face[prev_corner_index]];
 
-    const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_i];
-    const int2 &prev_coarse_edge = ctx->coarse_edges[coarse_prev_edge];
-    const int start_edge_vert = ctx->layout->edge_verts_start +
+    const int2 &coarse_edge = ctx.coarse_edges[coarse_edge_i];
+    const int2 &prev_coarse_edge = ctx.coarse_edges[coarse_prev_edge];
+    const int start_edge_vert = ctx.layout->edge_verts_start +
                                 coarse_edge_i * num_subdiv_vertices_per_coarse_edge;
     const bool flip = (coarse_edge[1] == coarse_vert);
     int side_start_index = start_vert_index;
@@ -723,12 +723,12 @@ static void subdiv_foreach_loops_regular(const TraversalContext *ctx,
     int e2_offset, e2_stride;
     float u, v, delta_u, delta_v;
     if (coarse_prev_vert == prev_coarse_edge[0]) {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
            num_subdiv_vertices_per_coarse_edge - 1;
       e3 = (coarse_prev_edge + 1) * num_subdiv_edges_per_coarse_edge - 1;
     }
     else {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
       e3 = coarse_prev_edge * num_subdiv_edges_per_coarse_edge;
     }
     /* Calculate starting vertex of corresponding inner part of ptex. */
@@ -832,14 +832,14 @@ static void subdiv_foreach_loops_regular(const TraversalContext *ctx,
   }
 }
 
-static void subdiv_foreach_loops_special(const TraversalContext *ctx,
+static void subdiv_foreach_loops_special(const TraversalContext &ctx,
                                          const int coarse_face_index,
                                          const int ptex_face_index,
                                          const FaceCornerOutputs &out)
 {
-  const int resolution = ctx->layout->resolution;
+  const int resolution = ctx.layout->resolution;
   /* Base/coarse mesh information. */
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
+  const IndexRange coarse_face = ctx.coarse_faces[coarse_face_index];
   const int ptex_face_resolution = ptex_face_resolution_get(coarse_face, resolution);
   const int ptex_face_inner_resolution = ptex_face_resolution - 2;
   const float inv_ptex_resolution_1 = 1.0f / float(ptex_face_resolution - 1);
@@ -848,12 +848,12 @@ static void subdiv_foreach_loops_special(const TraversalContext *ctx,
       ptex_face_inner_resolution + 1);
   const int num_subdiv_vertices_per_coarse_edge = resolution - 2;
   const int num_subdiv_edges_per_coarse_edge = resolution - 1;
-  const int center_vert_index = ctx->layout->inner_verts_start +
-                                ctx->layout->inner_vert_offsets[coarse_face_index];
+  const int center_vert_index = ctx.layout->inner_verts_start +
+                                ctx.layout->inner_vert_offsets[coarse_face_index];
   const int start_vert_index = center_vert_index + 1;
   const int start_inner_vert_index = center_vert_index + 1;
-  const int start_edge_index = ctx->layout->inner_edges_start +
-                               ctx->layout->inner_edge_offsets[coarse_face_index];
+  const int start_edge_index = ctx.layout->inner_edges_start +
+                               ctx.layout->inner_edge_offsets[coarse_face_index];
   const float du = inv_ptex_resolution_1;
   const float dv = inv_ptex_resolution_1;
   /* Hi-poly subdivided mesh. */
@@ -999,15 +999,15 @@ static void subdiv_foreach_loops_special(const TraversalContext *ctx,
   for (int prev_corner = coarse_face.size() - 1, corner = 0; corner < coarse_face.size();
        prev_corner = corner, corner++)
   {
-    const int coarse_vert = ctx->coarse_corner_verts[coarse_face[corner]];
-    const int coarse_edge_i = ctx->coarse_corner_edges[coarse_face[corner]];
-    const int coarse_prev_vert = ctx->coarse_corner_verts[coarse_face[prev_corner]];
-    const int coarse_prev_edge = ctx->coarse_corner_edges[coarse_face[prev_corner]];
+    const int coarse_vert = ctx.coarse_corner_verts[coarse_face[corner]];
+    const int coarse_edge_i = ctx.coarse_corner_edges[coarse_face[corner]];
+    const int coarse_prev_vert = ctx.coarse_corner_verts[coarse_face[prev_corner]];
+    const int coarse_prev_edge = ctx.coarse_corner_edges[coarse_face[prev_corner]];
 
-    const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_i];
-    const int2 &prev_coarse_edge = ctx->coarse_edges[coarse_prev_edge];
+    const int2 &coarse_edge = ctx.coarse_edges[coarse_edge_i];
+    const int2 &prev_coarse_edge = ctx.coarse_edges[coarse_prev_edge];
     const bool flip = (coarse_edge[1] == coarse_vert);
-    const int start_edge_vert = ctx->layout->edge_verts_start +
+    const int start_edge_vert = ctx.layout->edge_verts_start +
                                 coarse_edge_i * num_subdiv_vertices_per_coarse_edge;
     const int corner_vert_index = start_vert_index + corner * num_inner_vertices_per_ptex;
     const int corner_edge_index = start_edge_index + corner * num_inner_edges_per_ptex_face;
@@ -1015,12 +1015,12 @@ static void subdiv_foreach_loops_special(const TraversalContext *ctx,
     int v0 = coarse_vert;
     int v3, e3;
     if (coarse_prev_vert == prev_coarse_edge[0]) {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
            num_subdiv_vertices_per_coarse_edge - 1;
       e3 = (coarse_prev_edge + 1) * num_subdiv_edges_per_coarse_edge - 1;
     }
     else {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
       e3 = coarse_prev_edge * num_subdiv_edges_per_coarse_edge;
     }
     for (int i = 0; i <= ptex_face_inner_resolution; i++, subdiv_loop_index += 4) {
@@ -1091,11 +1091,11 @@ static void subdiv_foreach_loops_special(const TraversalContext *ctx,
     const bool flip_prev = (prev_coarse_edge[1] == coarse_vert);
     v0 = corner_vert_index;
     if (coarse_prev_vert == prev_coarse_edge[0]) {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge +
            num_subdiv_vertices_per_coarse_edge - 1;
     }
     else {
-      v3 = ctx->layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
+      v3 = ctx.layout->edge_verts_start + coarse_prev_edge * num_subdiv_vertices_per_coarse_edge;
     }
     e3 = start_edge_index +
          coarse_face.size() * (num_inner_edges_per_ptex_face + ptex_face_inner_resolution + 1) +
@@ -1154,12 +1154,12 @@ static void subdiv_foreach_loops_special(const TraversalContext *ctx,
   }
 }
 
-static void subdiv_foreach_loops(const TraversalContext *ctx,
+static void subdiv_foreach_loops(const TraversalContext &ctx,
                                  const int face_index,
                                  const int ptex_face_index,
                                  const FaceCornerOutputs &out)
 {
-  if (ctx->coarse_faces[face_index].size() == 4) {
+  if (ctx.coarse_faces[face_index].size() == 4) {
     subdiv_foreach_loops_regular(ctx, face_index, ptex_face_index, out);
   }
   else {
@@ -1188,7 +1188,7 @@ void fill_corner_verts_and_edges(const MeshLayout &layout,
         out.corner_edges = corner_edges.slice(face_corners);
       }
       /* The ptex face index is only used for the ptex coordinates. */
-      subdiv_foreach_loops(&ctx, face, 0, out);
+      subdiv_foreach_loops(ctx, face, 0, out);
     }
   });
 }
@@ -1217,7 +1217,7 @@ void fill_corner_ptex_coords(const MeshLayout &layout,
         out.face_base_corners = face_base_corners.slice(
             faces_by_base_face[face].shift(-chunk_faces.start()));
       }
-      subdiv_foreach_loops(&ctx, face, face_ptex_offset[face], out);
+      subdiv_foreach_loops(ctx, face, face_ptex_offset[face], out);
     }
   });
 }

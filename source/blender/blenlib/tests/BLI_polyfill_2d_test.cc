@@ -221,7 +221,7 @@ static void test_polyfill_template(const char *id,
   /* check beautify gives good results too */
   {
     MemArena *pf_arena = BLI_memarena_new(BLI_POLYFILL_ARENA_SIZE, __func__);
-    Heap *pf_heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
+    Heap *pf_heap = &BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
 
     BLI_polyfill_beautify(poly, poly_num, tris, pf_arena, pf_heap);
 

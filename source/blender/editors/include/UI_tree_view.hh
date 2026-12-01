@@ -197,7 +197,7 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
   /**
    * Scroll the view so the active item is visible.
    */
-  void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) override;
+  void scroll_active_into_view(const bContext *C, bool scroll_active_to_center = false) override;
 
  protected:
   virtual void build_tree() = 0;
@@ -225,12 +225,12 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
   int count_visible_descendants(const AbstractTreeViewItem &parent) const;
   void sort_inverted();
   AbstractViewItem *find_active_or_visible_item() const override;
-  AbstractViewItem *navigate_left(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_right(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_up(AbstractViewItem *from) override;
-  AbstractViewItem *navigate_down(AbstractViewItem *from) override;
+  AbstractViewItem *navigate_left(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_right(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_up(AbstractViewItem *from) const override;
+  AbstractViewItem *navigate_down(AbstractViewItem *from) const override;
 
-  void page_scroll(bContext *C, PageScrollDirection direction) override;
+  void page_scroll(const bContext *C, PageScrollDirection direction) override;
 };
 
 /** \} */
@@ -324,9 +324,9 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
   int count_parents() const;
   AbstractTreeViewItem *get_parent();
   /* Return first child view item. */
-  AbstractTreeViewItem *get_child();
+  AbstractTreeViewItem *get_child() const;
 
-  void on_filter() override;
+  void on_filter() const override;
   StringRefNull label() const;
 
  protected:
@@ -407,7 +407,7 @@ class BasicTreeViewItem : public AbstractTreeViewItem {
   explicit BasicTreeViewItem(StringRef label, BIFIconID icon = ICON_NONE);
 
   void build_row(Layout &row) override;
-  void add_label(Layout &layout, StringRefNull label_override = "");
+  void add_label(Layout &layout, StringRefNull label_override = "") const;
   void set_on_activate_fn(ActivateFn fn);
   /**
    * Set a custom callback to check if this item should be active.

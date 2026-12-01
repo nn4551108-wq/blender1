@@ -78,7 +78,7 @@ class GeomCleaner {
                                          const uint *iIndices,
                                          uint iISize,
                                          float **oVertices,
-                                         uint *oVSize,
+                                         uint &oVSize,
                                          uint **oIndices);
 
   /** Sorts and compress an array of indexed vertices.
@@ -106,7 +106,7 @@ class GeomCleaner {
                                                 const uint *iIndices,
                                                 uint iISize,
                                                 float **oVertices,
-                                                uint *oVSize,
+                                                uint &oVSize,
                                                 uint **oIndices);
 
   /** Cleans an indexed vertex array.
@@ -135,7 +135,7 @@ class GeomCleaner {
                                       const uint *iIndices,
                                       uint iISize,
                                       float **oVertices,
-                                      uint *oVSize,
+                                      uint &oVSize,
                                       uint **oIndices);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:GeomCleaner")
@@ -166,7 +166,7 @@ class IndexedVertex {
     return _Vector;
   }
 
-  inline uint index()
+  inline uint index() const
   {
     return _index;
   }
@@ -216,7 +216,7 @@ class IndexedVertex {
     return (_Vector < v._Vector);
   }
 
-  inline bool operator==(const IndexedVertex &v)
+  inline bool operator==(const IndexedVertex &v) const
   {
     return (_Vector == v._Vector);
   }

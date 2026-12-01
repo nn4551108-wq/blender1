@@ -354,43 +354,43 @@ void GPU_vertformat_copy(GPUVertFormat *dest, const GPUVertFormat &src)
 void GPUVertFormat::pack()
 {
   BLI_assert(!this->packed);
-  VertexFormat_pack(this);
+  VertexFormat_pack(*this);
 }
 
-uint vertex_buffer_size(const GPUVertFormat *format, uint vertex_len)
+uint vertex_buffer_size(const GPUVertFormat &format, uint vertex_len)
 {
-  BLI_assert(format->packed && format->stride > 0);
-  return format->stride * vertex_len;
+  BLI_assert(format.packed && format.stride > 0);
+  return format.stride * vertex_len;
 }
 
-static uchar copy_attr_name(GPUVertFormat *format, const StringRef name)
+static uchar copy_attr_name(GPUVertFormat &format, const StringRef name)
 {
-  const uchar name_offset = format->name_offset;
+  const uchar name_offset = format.name_offset;
   /* Subtract one to make sure there's enough space for the last null terminator. */
   const int64_t available = GPU_VERT_ATTR_NAMES_BUF_LEN - name_offset - 1;
   const int64_t chars_to_copy = std::min(name.size(), available);
 
-  name.substr(0, available).copy_unsafe(format->names + name_offset);
-  BLI_assert((format->name_offset + chars_to_copy + 1) <= GPU_VERT_ATTR_NAMES_BUF_LEN);
-  format->name_offset += chars_to_copy + 1;
+  name.substr(0, available).copy_unsafe(format.names + name_offset);
+  BLI_assert((format.name_offset + chars_to_copy + 1) <= GPU_VERT_ATTR_NAMES_BUF_LEN);
+  format.name_offset += chars_to_copy + 1;
 
   return name_offset;
 }
 
-uint GPU_vertformat_attr_add_legacy(GPUVertFormat *format,
+uint GPU_vertformat_attr_add_legacy(GPUVertFormat &format,
                                     const StringRef name,
                                     GPUVertCompType comp_type,
                                     uint comp_len,
                                     GPUVertFetchMode fetch_mode)
 {
-  return format->attribute_add(name, vertex_format_combine(comp_type, fetch_mode, comp_len));
+  return format.attribute_add(name, vertex_format_combine(comp_type, fetch_mode, comp_len));
 }
 
-uint GPU_vertformat_attr_add(GPUVertFormat *format,
+uint GPU_vertformat_attr_add(GPUVertFormat &format,
                              const StringRef name,
                              const gpu::VertAttrType type)
 {
-  return format->attribute_add(name, type);
+  return format.attribute_add(name, type);
 }
 
 uint GPUVertFormat::attribute_add(StringRef name, gpu::VertAttrType type, size_t offset)
@@ -403,25 +403,25 @@ uint GPUVertFormat::attribute_add(StringRef name, gpu::VertAttrType type, size_t
   this->name_len++; /* Multi-name support. */
 
   const uint attr_id = this->attr_len++;
-  GPUVertAttr *attr = &this->attrs[attr_id];
-  attr->names[attr->name_len++] = copy_attr_name(this, name);
+  GPUVertAttr &attr = this->attrs[attr_id];
+  attr.names[attr.name_len++] = copy_attr_name(*this, name);
   if (offset != -1) {
-    attr->offset = offset; /* Offset computed externally. */
+    attr.offset = offset; /* Offset computed externally. */
   }
   else {
-    attr->offset = 0; /* offsets & stride are calculated later (during pack) */
+    attr.offset = 0; /* offsets & stride are calculated later (during pack) */
   }
-  attr->type.format = type;
+  attr.type.format = type;
   return attr_id;
 }
 
-void GPU_vertformat_alias_add(GPUVertFormat *format, const StringRef alias)
+void GPU_vertformat_alias_add(GPUVertFormat &format, const StringRef alias)
 {
-  GPUVertAttr *attr = &format->attrs[format->attr_len - 1];
-  BLI_assert(format->name_len < GPU_VERT_FORMAT_MAX_NAMES); /* there's room for more */
-  BLI_assert(attr->name_len < GPU_VERT_ATTR_MAX_NAMES);
-  format->name_len++; /* Multi-name support. */
-  attr->names[attr->name_len++] = copy_attr_name(format, alias);
+  GPUVertAttr &attr = format.attrs[format.attr_len - 1];
+  BLI_assert(format.name_len < GPU_VERT_FORMAT_MAX_NAMES); /* there's room for more */
+  BLI_assert(attr.name_len < GPU_VERT_ATTR_MAX_NAMES);
+  format.name_len++; /* Multi-name support. */
+  attr.names[attr.name_len++] = copy_attr_name(format, alias);
 }
 
 GPUVertFormat GPU_vertformat_from_attribute(const StringRef name, const gpu::VertAttrType type)
@@ -431,41 +431,41 @@ GPUVertFormat GPU_vertformat_from_attribute(const StringRef name, const gpu::Ver
   return format;
 }
 
-void GPU_vertformat_multiload_enable(GPUVertFormat *format, int load_count)
+void GPU_vertformat_multiload_enable(GPUVertFormat &format, int load_count)
 {
   /* Sanity check. Maximum can be upgraded if needed. */
   BLI_assert(load_count > 1 && load_count < 5);
   /* We need a packed format because of format->stride. */
-  if (!format->packed) {
+  if (!format.packed) {
     VertexFormat_pack(format);
   }
 
-  BLI_assert((format->name_len + 1) * load_count < GPU_VERT_FORMAT_MAX_NAMES);
-  BLI_assert(format->attr_len * load_count <= GPU_VERT_ATTR_MAX_LEN);
-  BLI_assert(format->name_offset * load_count < GPU_VERT_ATTR_NAMES_BUF_LEN);
+  BLI_assert((format.name_len + 1) * load_count < GPU_VERT_FORMAT_MAX_NAMES);
+  BLI_assert(format.attr_len * load_count <= GPU_VERT_ATTR_MAX_LEN);
+  BLI_assert(format.name_offset * load_count < GPU_VERT_ATTR_NAMES_BUF_LEN);
 
-  const GPUVertAttr *attr = format->attrs;
-  int attr_len = format->attr_len;
+  const GPUVertAttr *attr = format.attrs;
+  int attr_len = format.attr_len;
   for (int i = 0; i < attr_len; i++, attr++) {
-    const char *attr_name = GPU_vertformat_attr_name_get(format, attr, 0);
+    const char *attr_name = GPU_vertformat_attr_name_get(format, *attr, 0);
     for (int j = 1; j < load_count; j++) {
       char load_name[/*MAX_CUSTOMDATA_LAYER_NAME*/ 68];
       SNPRINTF(load_name, "%s%d", attr_name, j);
-      GPUVertAttr *dst_attr = &format->attrs[format->attr_len++];
-      *dst_attr = *attr;
+      GPUVertAttr &dst_attr = format.attrs[format.attr_len++];
+      dst_attr = *attr;
 
-      dst_attr->names[0] = copy_attr_name(format, load_name);
-      dst_attr->name_len = 1;
-      dst_attr->offset += format->stride * j;
+      dst_attr.names[0] = copy_attr_name(format, load_name);
+      dst_attr.name_len = 1;
+      dst_attr.offset += format.stride * j;
     }
   }
 }
 
-int GPU_vertformat_attr_id_get(const GPUVertFormat *format, const StringRef name)
+int GPU_vertformat_attr_id_get(const GPUVertFormat &format, const StringRef name)
 {
-  for (int i = 0; i < format->attr_len; i++) {
-    const GPUVertAttr *attr = &format->attrs[i];
-    for (int j = 0; j < attr->name_len; j++) {
+  for (int i = 0; i < format.attr_len; i++) {
+    const GPUVertAttr &attr = format.attrs[i];
+    for (int j = 0; j < attr.name_len; j++) {
       const char *attr_name = GPU_vertformat_attr_name_get(format, attr, j);
       if (name == attr_name) {
         return i;
@@ -475,10 +475,10 @@ int GPU_vertformat_attr_id_get(const GPUVertFormat *format, const StringRef name
   return -1;
 }
 
-void GPU_vertformat_attr_rename(GPUVertFormat *format, int attr_id, const char *new_name)
+void GPU_vertformat_attr_rename(GPUVertFormat &format, int attr_id, const char *new_name)
 {
-  BLI_assert(attr_id > -1 && attr_id < format->attr_len);
-  GPUVertAttr *attr = &format->attrs[attr_id];
+  BLI_assert(attr_id > -1 && attr_id < format.attr_len);
+  GPUVertAttr &attr = format.attrs[attr_id];
   char *attr_name = const_cast<char *>(GPU_vertformat_attr_name_get(format, attr, 0));
   BLI_assert(strlen(attr_name) == strlen(new_name));
   int i = 0;
@@ -486,7 +486,7 @@ void GPU_vertformat_attr_rename(GPUVertFormat *format, int attr_id, const char *
     attr_name[i] = new_name[i];
     i++;
   }
-  attr->name_len = 1;
+  attr.name_len = 1;
 }
 
 /* Encode 8 original bytes into 11 safe bytes. */
@@ -532,14 +532,14 @@ void GPU_vertformat_safe_attr_name(const StringRef attr_name, MutableCStr r_safe
 #endif
 }
 
-void GPU_vertformat_deinterleave(GPUVertFormat *format)
+void GPU_vertformat_deinterleave(GPUVertFormat &format)
 {
   /* Ideally we should change the stride and offset here. This would allow
    * us to use GPU_vertbuf_attr_set / GPU_vertbuf_attr_fill. But since
    * we use only 11 bits for attr->offset this limits the size of the
    * buffer considerably. So instead we do the conversion when creating
    * bindings in create_bindings(). */
-  format->deinterleaved = true;
+  format.deinterleaved = true;
 }
 
 uint padding(uint offset, uint alignment)
@@ -561,16 +561,16 @@ static void show_pack(uint a_idx, uint size, uint pad)
 }
 #endif
 
-void VertexFormat_pack(GPUVertFormat *format)
+void VertexFormat_pack(GPUVertFormat &format)
 {
   uint offset = 0;
-  for (uint a_idx = 0; a_idx < format->attr_len; a_idx++) {
-    GPUVertAttr *a = &format->attrs[a_idx];
-    a->offset = offset;
-    offset += a->type.size();
+  for (uint a_idx = 0; a_idx < format.attr_len; a_idx++) {
+    GPUVertAttr &a = format.attrs[a_idx];
+    a.offset = offset;
+    offset += a.type.size();
   }
-  format->stride = offset;
-  format->packed = true;
+  format.stride = offset;
+  format.packed = true;
 }
 
 static uint component_size_get(const Type gpu_type)
@@ -598,8 +598,8 @@ static uint component_size_get(const Type gpu_type)
 }
 
 static void recommended_fetch_mode_and_comp_type(Type gpu_type,
-                                                 GPUVertCompType *r_comp_type,
-                                                 GPUVertFetchMode *r_fetch_mode)
+                                                 GPUVertCompType &r_comp_type,
+                                                 GPUVertFetchMode &r_fetch_mode)
 {
   switch (gpu_type) {
     case Type::float_t:
@@ -608,31 +608,31 @@ static void recommended_fetch_mode_and_comp_type(Type gpu_type,
     case Type::float4_t:
     case Type::float3x3_t:
     case Type::float4x4_t:
-      *r_comp_type = GPU_COMP_F32;
-      *r_fetch_mode = GPU_FETCH_FLOAT;
+      r_comp_type = GPU_COMP_F32;
+      r_fetch_mode = GPU_FETCH_FLOAT;
       break;
     case Type::int_t:
     case Type::int2_t:
     case Type::int3_t:
     case Type::int4_t:
-      *r_comp_type = GPU_COMP_I32;
-      *r_fetch_mode = GPU_FETCH_INT;
+      r_comp_type = GPU_COMP_I32;
+      r_fetch_mode = GPU_FETCH_INT;
       break;
     case Type::uint_t:
     case Type::uint2_t:
     case Type::uint3_t:
     case Type::uint4_t:
-      *r_comp_type = GPU_COMP_U32;
-      *r_fetch_mode = GPU_FETCH_INT;
+      r_comp_type = GPU_COMP_U32;
+      r_fetch_mode = GPU_FETCH_INT;
       break;
     default:
       BLI_assert(0);
   }
 }
 
-void GPU_vertformat_from_shader(GPUVertFormat *format, const gpu::Shader *shader)
+void GPU_vertformat_from_shader(GPUVertFormat &format, const gpu::Shader &shader)
 {
-  GPU_vertformat_clear(format);
+  GPU_vertformat_clear(&format);
 
   uint attr_len = GPU_shader_get_attribute_len(shader);
   int location_test = 0, attrs_added = 0;
@@ -640,14 +640,14 @@ void GPU_vertformat_from_shader(GPUVertFormat *format, const gpu::Shader *shader
     char name[256];
     Type gpu_type;
     if (!GPU_shader_get_attribute_info(
-            shader, location_test++, name, reinterpret_cast<int *>(&gpu_type)))
+            shader, location_test++, name, reinterpret_cast<int &>(gpu_type)))
     {
       continue;
     }
 
     GPUVertCompType comp_type;
     GPUVertFetchMode fetch_mode;
-    recommended_fetch_mode_and_comp_type(gpu_type, &comp_type, &fetch_mode);
+    recommended_fetch_mode_and_comp_type(gpu_type, comp_type, fetch_mode);
 
     int comp_len = component_size_get(gpu_type);
 

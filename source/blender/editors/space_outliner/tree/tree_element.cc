@@ -33,11 +33,11 @@ std::optional<BIFIconID> AbstractTreeElement::get_icon() const
   return {};
 }
 
-void AbstractTreeElement::print_path()
+void AbstractTreeElement::print_path() const
 {
   std::string path = legacy_te_.name;
 
-  for (TreeElement *parent = legacy_te_.parent; parent; parent = parent->parent) {
+  for (const TreeElement *parent = legacy_te_.parent; parent; parent = parent->parent) {
     path = parent->name + std::string_view("/") + path;
   }
 
@@ -77,7 +77,8 @@ TreeElement *AbstractTreeElement::add_id_element(const TreeElementAddParams &par
   return display ? display->add_id_element(resolved_params, id) : nullptr;
 }
 
-void tree_element_expand(const AbstractTreeElement &tree_element, SpaceOutliner &space_outliner)
+void tree_element_expand(const AbstractTreeElement &tree_element,
+                         const SpaceOutliner &space_outliner)
 {
   /* Most types can just expand. IDs optionally expand (hence the poll) and do additional, common
    * expanding. Could be done nicer, we could request a small "expander" helper object from the

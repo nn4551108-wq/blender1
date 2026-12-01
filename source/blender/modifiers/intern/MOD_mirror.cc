@@ -40,24 +40,24 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(mmd, modifier);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(md);
+  MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->mirror_ob), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.mirror_ob), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(md);
-  if (mmd->mirror_ob != nullptr) {
-    DEG_add_object_relation(ctx->node, mmd->mirror_ob, DEG_OB_COMP_TRANSFORM, "Mirror Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "Mirror Modifier");
+  const MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
+  if (mmd.mirror_ob != nullptr) {
+    DEG_add_object_relation(ctx.node, *mmd.mirror_ob, DEG_OB_COMP_TRANSFORM, "Mirror Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Mirror Modifier");
   }
 }
 
-static Mesh *mirror_apply_on_axis(MirrorModifierData *mmd,
-                                  Object *ob,
+static Mesh &mirror_apply_on_axis(const MirrorModifierData &mmd,
+                                  const Object &ob,
                                   Mesh *mesh,
                                   const int axis,
                                   const bool use_correct_order_on_merge)
@@ -65,7 +65,7 @@ static Mesh *mirror_apply_on_axis(MirrorModifierData *mmd,
   int *vert_merge_map = nullptr;
   int vert_merge_map_len;
   Mesh *result = mesh;
-  result = BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(
+  result = &BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(
       mmd, ob, result, axis, use_correct_order_on_merge, &vert_merge_map, &vert_merge_map_len);
 
   if (vert_merge_map) {
@@ -75,37 +75,37 @@ static Mesh *mirror_apply_on_axis(MirrorModifierData *mmd,
     /* TODO(mano-wii): Polygons with all vertices merged are the ones that form duplicates.
      * Therefore the duplicate face test can be skipped. */
     if (vert_merge_map_len) {
-      Mesh *tmp = result;
-      result = geometry::mesh_merge_verts(
-          *tmp, Span<int>{vert_merge_map, result->verts_num}, vert_merge_map_len, false);
-      BKE_id_free(nullptr, tmp);
+      Mesh &tmp = *result;
+      result = &geometry::mesh_merge_verts(
+          tmp, Span<int>{vert_merge_map, result->verts_num}, vert_merge_map_len, false);
+      BKE_id_free(nullptr, &tmp);
     }
     MEM_delete(vert_merge_map);
   }
 
-  return result;
+  return *result;
 }
 
-static Mesh *mirrorModifier__doMirror(MirrorModifierData *mmd, Object *ob, Mesh *mesh)
+static Mesh *mirrorModifier__doMirror(const MirrorModifierData &mmd, const Object *ob, Mesh *mesh)
 {
   Mesh *result = mesh;
-  const bool use_correct_order_on_merge = mmd->use_correct_order_on_merge;
+  const bool use_correct_order_on_merge = mmd.use_correct_order_on_merge;
 
   /* check which axes have been toggled and mirror accordingly */
-  if (mmd->flag & MOD_MIR_AXIS_X) {
-    result = mirror_apply_on_axis(mmd, ob, result, 0, use_correct_order_on_merge);
+  if (mmd.flag & MOD_MIR_AXIS_X) {
+    result = &mirror_apply_on_axis(mmd, *ob, result, 0, use_correct_order_on_merge);
   }
-  if (mmd->flag & MOD_MIR_AXIS_Y) {
+  if (mmd.flag & MOD_MIR_AXIS_Y) {
     Mesh *tmp = result;
-    result = mirror_apply_on_axis(mmd, ob, result, 1, use_correct_order_on_merge);
+    result = &mirror_apply_on_axis(mmd, *ob, result, 1, use_correct_order_on_merge);
     if (tmp != mesh) {
       /* free intermediate results */
       BKE_id_free(nullptr, tmp);
     }
   }
-  if (mmd->flag & MOD_MIR_AXIS_Z) {
+  if (mmd.flag & MOD_MIR_AXIS_Z) {
     Mesh *tmp = result;
-    result = mirror_apply_on_axis(mmd, ob, result, 2, use_correct_order_on_merge);
+    result = &mirror_apply_on_axis(mmd, *ob, result, 2, use_correct_order_on_merge);
     if (tmp != mesh) {
       /* free intermediate results */
       BKE_id_free(nullptr, tmp);
@@ -118,7 +118,7 @@ static Mesh *mirrorModifier__doMirror(MirrorModifierData *mmd, Object *ob, Mesh 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   Mesh *result;
-  MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(md);
+  const MirrorModifierData &mmd = *reinterpret_cast<MirrorModifierData *>(md);
 
   result = mirrorModifier__doMirror(mmd, ctx->object, mesh);
 
@@ -133,49 +133,49 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
   PropertyRNA *prop;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  MirrorModifierData *mmd = static_cast<MirrorModifierData *>(ptr->data);
-  bool has_bisect = (mmd->flag &
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  const MirrorModifierData &mmd = *static_cast<MirrorModifierData *>(ptr.data);
+  bool has_bisect = (mmd.flag &
                      (MOD_MIR_BISECT_AXIS_X | MOD_MIR_BISECT_AXIS_Y | MOD_MIR_BISECT_AXIS_Z));
 
   ui::Layout &col = layout.column(false);
   col.use_property_split_set(true);
 
-  prop = RNA_struct_find_property(ptr, "use_axis");
+  prop = RNA_struct_find_property(&ptr, "use_axis");
   row = &col.row(true, IFACE_("Axis"));
-  row->prop(ptr, prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
-  row->prop(ptr, prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
-  row->prop(ptr, prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
+  row->prop(ptr, *prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
+  row->prop(ptr, *prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
+  row->prop(ptr, *prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
 
-  prop = RNA_struct_find_property(ptr, "use_bisect_axis");
+  prop = RNA_struct_find_property(&ptr, "use_bisect_axis");
   row = &col.row(true, IFACE_("Bisect"));
-  row->prop(ptr, prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
-  row->prop(ptr, prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
-  row->prop(ptr, prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
+  row->prop(ptr, *prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
+  row->prop(ptr, *prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
+  row->prop(ptr, *prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
 
-  prop = RNA_struct_find_property(ptr, "use_bisect_flip_axis");
+  prop = RNA_struct_find_property(&ptr, "use_bisect_flip_axis");
   row = &col.row(true, IFACE_("Flip"));
   row->active_set(has_bisect);
-  row->prop(ptr, prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
-  row->prop(ptr, prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
-  row->prop(ptr, prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
+  row->prop(ptr, *prop, 0, 0, toggles_flag, IFACE_("X"), ICON_NONE);
+  row->prop(ptr, *prop, 1, 0, toggles_flag, IFACE_("Y"), ICON_NONE);
+  row->prop(ptr, *prop, 2, 0, toggles_flag, IFACE_("Z"), ICON_NONE);
 
   col.separator();
 
-  col.prop(ptr, "mirror_object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "mirror_object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   col.prop(
-      ptr, "use_clip", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Clipping"), ICON_NONE);
+      &ptr, "use_clip", UI_ITEM_NONE, CTX_IFACE_(BLT_I18NCONTEXT_ID_MESH, "Clipping"), ICON_NONE);
 
   row = &col.row(true, IFACE_("Merge"));
-  row->prop(ptr, "use_mirror_merge", UI_ITEM_NONE, "", ICON_NONE);
+  row->prop(&ptr, "use_mirror_merge", UI_ITEM_NONE, "", ICON_NONE);
   sub = &row->row(true);
-  sub->active_set(RNA_boolean_get(ptr, "use_mirror_merge"));
-  sub->prop(ptr, "merge_threshold", UI_ITEM_NONE, "", ICON_NONE);
+  sub->active_set(RNA_boolean_get(&ptr, "use_mirror_merge"));
+  sub->prop(&ptr, "merge_threshold", UI_ITEM_NONE, "", ICON_NONE);
 
   sub = &col.row(true);
   sub->active_set(has_bisect);
-  sub->prop(ptr, "bisect_threshold", UI_ITEM_NONE, IFACE_("Bisect Distance"), ICON_NONE);
+  sub->prop(&ptr, "bisect_threshold", UI_ITEM_NONE, IFACE_("Bisect Distance"), ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -185,7 +185,7 @@ static void data_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout *col, *row, *sub;
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
@@ -216,9 +216,9 @@ static void data_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "use_mirror_udim", UI_ITEM_NONE, IFACE_("Flip UDIM"), ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Mirror, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Mirror, panel_draw);
   modifier_subpanel_register(region_type, "data", "Data", nullptr, data_panel_draw, panel_type);
 }
 

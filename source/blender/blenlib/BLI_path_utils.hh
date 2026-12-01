@@ -509,7 +509,7 @@ bool BLI_path_extension_replace(MutableCStr path, const char *ext) ATTR_NONNULL(
  * Remove the file extension.
  * \return true if a change was made to `path`.
  */
-bool BLI_path_extension_strip(char *path) ATTR_NONNULL(1);
+bool BLI_path_extension_strip(const char *path) ATTR_NONNULL(1);
 /**
  * Strip's trailing '.'s and adds the extension only when needed
  */
@@ -639,7 +639,7 @@ bool BLI_path_frame_get(const char *path, int *r_frame, int *r_digits_len) ATTR_
  * Becomes: `/some/path_###` with `r_ext` set to `.jpeg`.
  * \note Only frames that can be represented in the integer range are considered.
  */
-void BLI_path_frame_strip(char *path, MutableCStr r_ext) ATTR_NONNULL(1);
+void BLI_path_frame_strip(const char *path, MutableCStr r_ext) ATTR_NONNULL(1);
 /**
  * Check if we have '#' chars, usable for #BLI_path_frame, #BLI_path_frame_range
  */

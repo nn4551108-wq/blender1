@@ -69,12 +69,12 @@ bAction *BKE_action_add(Main *bmain, const char name[]);
  *
  * \note Only meaningful on objects since for bones the group color is defined by the bone color.
  */
-void action_group_colors_sync(bActionGroup *grp);
+void action_group_colors_sync(bActionGroup &grp);
 
 /**
  * Set colors used on this action group.
  */
-void action_group_colors_set(bActionGroup *grp, const BoneColor *color);
+void action_group_colors_set(bActionGroup &grp, const BoneColor &color);
 
 /**
  * Set colors used on this action group, using the color of the pose bone.
@@ -84,7 +84,7 @@ void action_group_colors_set(bActionGroup *grp, const BoneColor *color);
  *
  * Note that if the posechan's armature bone is nullptr, this function silently does nothing.
  */
-void action_group_colors_set_from_posebone(bActionGroup *grp, bke::PChanBoneConst pchanbone);
+void action_group_colors_set_from_posebone(bActionGroup &grp, bke::PChanBoneConst pchanbone);
 
 /* Pose API ----------------- */
 
@@ -156,8 +156,8 @@ void BKE_pose_copy_data(bPose **dst, const bPose *src, bool copy_constraints);
  *
  * \note use when copying bones in edit-mode (on returned value from #BKE_pose_channel_ensure)
  */
-void BKE_pose_channel_copy_data(bPoseChannel *pchan, const bPoseChannel *pchan_from);
-void BKE_pose_channel_session_uid_generate(bPoseChannel *pchan);
+void BKE_pose_channel_copy_data(bPoseChannel &pchan, const bPoseChannel &pchan_from);
+void BKE_pose_channel_session_uid_generate(bPoseChannel &pchan);
 /**
  * Return a pointer to the pose channel of the given name
  * from this pose.
@@ -168,8 +168,8 @@ bPoseChannel *BKE_pose_channel_find_name(const bPose *pose, const char *name);
  *
  * \return true if on a visible layer, false otherwise.
  */
-bool BKE_pose_is_bonecoll_visible(const bArmature *arm,
-                                  const bPoseChannel *pchan) ATTR_WARN_UNUSED_RESULT;
+bool BKE_pose_is_bonecoll_visible(const bArmature &arm,
+                                  const bPoseChannel &pchan) ATTR_WARN_UNUSED_RESULT;
 /**
  * Find the active pose-channel for an object
  *
@@ -214,7 +214,7 @@ bPoseChannel *BKE_pose_channel_get_mirrored(const bPose *pose,
 void BKE_pose_check_uids_unique_and_report(const bPose *pose);
 
 #ifndef NDEBUG
-bool BKE_pose_channels_is_valid(const bPose *pose) ATTR_WARN_UNUSED_RESULT;
+bool BKE_pose_channels_is_valid(const bPose &pose) ATTR_WARN_UNUSED_RESULT;
 #endif
 
 /**
@@ -231,7 +231,7 @@ void BKE_pose_tag_update_constraint_flags(bPose *pose) ATTR_NONNULL(1);
 /**
  * Return the name of structure pointed by `pose->ikparam`.
  */
-const char *BKE_pose_ikparam_get_name(bPose *pose) ATTR_WARN_UNUSED_RESULT;
+const char *BKE_pose_ikparam_get_name(const bPose *pose) ATTR_WARN_UNUSED_RESULT;
 
 /**
  * Allocate and initialize `pose->ikparam` according to `pose->iksolver`.
@@ -251,15 +251,15 @@ bool BKE_pose_channel_in_IK_chain(Object *ob, bPoseChannel *pchan);
 /**
  * Get the transform location, accounting for POSE_TRANSFORM_AT_CUSTOM_TX.
  */
-void BKE_pose_channel_transform_location(const bArmature *arm,
-                                         const bPoseChannel *pose_bone,
+void BKE_pose_channel_transform_location(const bArmature &arm,
+                                         const bPoseChannel &pose_bone,
                                          float r_pose_space_pivot[3]);
 
 /**
  * Get the transform pose orientation, accounting for
  * POSE_TRANSFORM_AT_CUSTOM_TX.
  */
-void BKE_pose_channel_transform_orientation(const bArmature *arm,
+void BKE_pose_channel_transform_orientation(const bArmature &arm,
                                             const bPoseChannel *pose_bone,
                                             float r_pose_orientation[3][3]);
 
@@ -268,7 +268,7 @@ void BKE_pose_channel_transform_orientation(const bArmature *arm,
 /**
  * Adds a new bone-group (name may be NULL).
  */
-bActionGroup *BKE_pose_add_group(bPose *pose, const char *name) ATTR_NONNULL(1);
+bActionGroup &BKE_pose_add_group(bPose *pose, const char *name) ATTR_NONNULL(1);
 
 /**
  * Remove the given bone-group (expects 'virtual' index (+1 one, used by active_group etc.))
@@ -292,7 +292,7 @@ void what_does_obaction(Object *ob,
                         bAction *act,
                         int32_t action_slot_handle,
                         const char groupname[],
-                        const AnimationEvalContext *anim_eval_context) ATTR_NONNULL(1, 2);
+                        const AnimationEvalContext &anim_eval_context) ATTR_NONNULL(1, 2);
 
 void BKE_pose_copy_pchan_result(bPoseChannel *pchanto, const bPoseChannel *pchanfrom)
     ATTR_NONNULL(1, 2);
@@ -311,7 +311,7 @@ void BKE_pose_rest(Object &pose_ob, bool selected_bones_only);
 void BKE_pose_tag_recalc(Main *bmain, bPose *pose) ATTR_NONNULL(1, 2);
 
 void BKE_pose_blend_write(BlendWriter *writer, bPose *pose) ATTR_NONNULL(1, 2);
-void BKE_pose_blend_read_data(BlendDataReader *reader, ID *id_owner, bPose *pose)
+void BKE_pose_blend_read_data(BlendDataReader *reader, const ID *id_owner, bPose *pose)
     ATTR_NONNULL(1, 2);
 void BKE_pose_blend_read_after_liblink(BlendLibReader *reader, Object *ob, bPose *pose)
     ATTR_NONNULL(1, 2);

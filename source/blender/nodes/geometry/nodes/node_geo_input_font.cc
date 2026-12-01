@@ -19,7 +19,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_output<decl::Font>("Font"_ustr).custom_draw([](CustomSocketDrawParams &params) {
     params.layout.alignment_set(ui::LayoutAlign::Expand);
-    ui::template_id(&params.layout,
+    ui::template_id(params.layout,
                     &params.C,
                     &params.node_ptr,
                     "font",
@@ -31,7 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->id = id_cast<ID *>(BKE_vfont_builtin_ensure());
+  node->id = id_cast<ID *>(&BKE_vfont_builtin_ensure());
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -69,7 +69,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "GeometryNodeInputFont"_ustr);
+  geo_cmp_node_type_base(ntype, "GeometryNodeInputFont"_ustr);
   ntype.ui_name = "Font";
   ntype.ui_description = "Output a font";
   ntype.nclass = NODE_CLASS_INPUT;

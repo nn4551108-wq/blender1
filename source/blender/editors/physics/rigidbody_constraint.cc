@@ -45,7 +45,7 @@ namespace blender {
 /* ********************************************** */
 /* Helper API's for RigidBody Constraint Editing */
 
-static bool operator_rigidbody_constraints_editable_poll(Scene *scene)
+static bool operator_rigidbody_constraints_editable_poll(const Scene *scene)
 {
   if (scene == nullptr || !ID_IS_EDITABLE(scene) || ID_IS_OVERRIDE_LIBRARY(scene) ||
       (scene->rigidbody_world != nullptr && scene->rigidbody_world->constraints != nullptr &&
@@ -59,18 +59,18 @@ static bool operator_rigidbody_constraints_editable_poll(Scene *scene)
 
 static bool operator_rigidbody_con_active_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   if (!operator_rigidbody_constraints_editable_poll(scene)) {
     return false;
   }
 
-  Object *ob = ed::object::context_active_object(C);
+  const Object *ob = ed::object::context_active_object(C);
   return (ob && ob->rigidbody_constraint && ED_operator_object_active_editable_ex(C, ob));
 }
 
 static bool operator_rigidbody_con_add_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   if (!operator_rigidbody_constraints_editable_poll(scene)) {
     return false;
   }
@@ -78,40 +78,40 @@ static bool operator_rigidbody_con_add_poll(bContext *C)
 }
 
 bool ED_rigidbody_constraint_add(
-    Main *bmain, Scene *scene, Object *ob, eRigidBodyCon_Type type, ReportList *reports)
+    Main *bmain, Scene *scene, Object &ob, eRigidBodyCon_Type type, ReportList *reports)
 {
   RigidBodyWorld *rbw = BKE_rigidbody_get_world(scene);
 
   /* check that object doesn't already have a constraint */
-  if (ob->rigidbody_constraint) {
+  if (ob.rigidbody_constraint) {
     BKE_reportf(
-        reports, RPT_INFO, "Object '%s' already has a Rigid Body Constraint", ob->id.name + 2);
+        reports, RPT_INFO, "Object '%s' already has a Rigid Body Constraint", ob.id.name + 2);
     return false;
   }
   /* create constraint group if it doesn't already exits */
   if (rbw->constraints == nullptr) {
-    rbw->constraints = BKE_collection_add(bmain, nullptr, "RigidBodyConstraints");
+    rbw->constraints = &BKE_collection_add(*bmain, nullptr, "RigidBodyConstraints");
     id_us_plus(&rbw->constraints->id);
   }
   /* make rigidbody constraint settings */
-  ob->rigidbody_constraint = BKE_rigidbody_create_constraint(scene, ob, type);
+  ob.rigidbody_constraint = BKE_rigidbody_create_constraint(*scene, &ob, type);
 
   /* add constraint to rigid body constraint group */
-  BKE_collection_object_add(bmain, rbw->constraints, ob);
+  BKE_collection_object_add(bmain, rbw->constraints, &ob);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+  DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
   DEG_id_tag_update(&rbw->constraints->id, ID_RECALC_SYNC_TO_EVAL);
 
   return true;
 }
 
-void ED_rigidbody_constraint_remove(Main *bmain, Scene *scene, Object *ob)
+void ED_rigidbody_constraint_remove(Main *bmain, Scene &scene, Object &ob)
 {
   BKE_rigidbody_remove_constraint(bmain, scene, ob, false);
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+  DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
 }
 
 /* ********************************************** */
@@ -123,7 +123,7 @@ static wmOperatorStatus rigidbody_con_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  RigidBodyWorld *rbw = BKE_rigidbody_get_world(scene);
+  const RigidBodyWorld *rbw = BKE_rigidbody_get_world(scene);
   Object *ob = ed::object::context_active_object(C);
   eRigidBodyCon_Type type = RNA_enum_get<eRigidBodyCon_Type>(op->ptr, "type");
   bool changed;
@@ -136,16 +136,16 @@ static wmOperatorStatus rigidbody_con_add_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   /* Pinned objects could be from another scene. */
-  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+  if (!BKE_scene_object_find(*bmain, *scene, ob)) {
     BKE_report(op->reports, RPT_ERROR, "No object in the scene to add Rigid Body Constraint to");
     return OPERATOR_CANCELLED;
   }
   /* apply to active object */
-  changed = ED_rigidbody_constraint_add(bmain, scene, ob, type, op->reports);
+  changed = ED_rigidbody_constraint_add(bmain, scene, *ob, type, op->reports);
 
   if (changed) {
     /* send updates */
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
     /* done */
     return OPERATOR_FINISHED;
@@ -180,22 +180,22 @@ void RIGIDBODY_OT_constraint_add(wmOperatorType *ot)
 
 static wmOperatorStatus rigidbody_con_remove_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   Object *ob = ed::object::context_active_object(C);
   /* Poll ensures. */
   BLI_assert(scene && ob && ob->rigidbody_constraint);
 
   /* Pinned objects could be from another scene. */
-  if (!BKE_scene_object_find(*bmain, scene, ob)) {
+  if (!BKE_scene_object_find(bmain, *scene, ob)) {
     BKE_report(
         op->reports, RPT_ERROR, "No object in the scene to remove Rigid Body Constraint from");
     return OPERATOR_CANCELLED;
   }
-  ED_rigidbody_constraint_remove(bmain, scene, ob);
+  ED_rigidbody_constraint_remove(&bmain, *scene, *ob);
 
   /* send updates */
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;

@@ -45,37 +45,37 @@ namespace blender {
 /**
  * Move an effect to the index it's moved to after a drag and drop.
  */
-static void shaderfx_reorder(bContext *C, Panel *panel, int new_index)
+static void shaderfx_reorder(bContext &C, const Panel &panel, int new_index)
 {
-  PointerRNA *fx_ptr = ui::panel_custom_data_get(panel);
-  ShaderFxData *fx = static_cast<ShaderFxData *>(fx_ptr->data);
+  PointerRNA &fx_ptr = *ui::panel_custom_data_get(panel);
+  const ShaderFxData &fx = *static_cast<ShaderFxData *>(fx_ptr.data);
 
-  wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_shaderfx_move_to_index", false);
+  wmOperatorType &ot = *WM_operatortype_find("OBJECT_OT_shaderfx_move_to_index", false);
   PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
-  RNA_string_set(&props_ptr, "shaderfx", fx->name);
+  RNA_string_set(&props_ptr, "shaderfx", fx.name);
   RNA_int_set(&props_ptr, "index", new_index);
   WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &props_ptr, nullptr);
-  WM_operator_properties_free(&props_ptr);
+  WM_operator_properties_free(props_ptr);
 }
 
 /**
  * Get the expand flag from the active effect to use for the panel.
  */
-static short get_shaderfx_expand_flag(const bContext * /*C*/, Panel *panel)
+static short get_shaderfx_expand_flag(const bContext * /*C*/, const Panel &panel)
 {
-  PointerRNA *fx_ptr = ui::panel_custom_data_get(panel);
-  ShaderFxData *fx = static_cast<ShaderFxData *>(fx_ptr->data);
-  return fx->ui_expand_flag;
+  PointerRNA &fx_ptr = *ui::panel_custom_data_get(panel);
+  const ShaderFxData &fx = *static_cast<ShaderFxData *>(fx_ptr.data);
+  return fx.ui_expand_flag;
 }
 
 /**
  * Save the expand flag for the panel and sub-panels to the effect.
  */
-static void set_shaderfx_expand_flag(const bContext * /*C*/, Panel *panel, short expand_flag)
+static void set_shaderfx_expand_flag(const bContext & /*C*/, const Panel &panel, short expand_flag)
 {
-  PointerRNA *fx_ptr = ui::panel_custom_data_get(panel);
-  ShaderFxData *fx = static_cast<ShaderFxData *>(fx_ptr->data);
-  fx->ui_expand_flag = expand_flag;
+  PointerRNA &fx_ptr = *ui::panel_custom_data_get(panel);
+  ShaderFxData &fx = *static_cast<ShaderFxData *>(fx_ptr.data);
+  fx.ui_expand_flag = expand_flag;
 }
 
 /** \} */
@@ -84,22 +84,22 @@ static void set_shaderfx_expand_flag(const bContext * /*C*/, Panel *panel, short
 /** \name ShaderFx Panel Layouts
  * \{ */
 
-void shaderfx_panel_end(ui::Layout &layout, PointerRNA *ptr)
+void shaderfx_panel_end(ui::Layout &layout, PointerRNA &ptr)
 {
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ptr->data);
-  if (fx->error) {
+  const ShaderFxData &fx = *static_cast<ShaderFxData *>(ptr.data);
+  if (fx.error) {
     ui::Layout &row = layout.row(false);
-    row.label(RPT_(fx->error), ICON_STATUS_ERROR);
+    row.label(RPT_(fx.error), ICON_STATUS_ERROR);
   }
 }
 
-PointerRNA *shaderfx_panel_get_property_pointers(Panel *panel, PointerRNA *r_ob_ptr)
+PointerRNA &shaderfx_panel_get_property_pointers(Panel &panel, PointerRNA *r_ob_ptr)
 {
-  PointerRNA *ptr = ui::panel_custom_data_get(panel);
-  BLI_assert(RNA_struct_is_a(ptr->type, RNA_ShaderFx));
+  PointerRNA &ptr = *ui::panel_custom_data_get(panel);
+  BLI_assert(RNA_struct_is_a(ptr.type, RNA_ShaderFx));
 
   if (r_ob_ptr != nullptr) {
-    *r_ob_ptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_Object, ptr->owner_id);
+    *r_ob_ptr = RNA_pointer_create_discrete(ptr.owner_id, RNA_Object, ptr.owner_id);
   }
 
   ui::panel_context_pointer_set(panel, "shaderfx", ptr);
@@ -111,11 +111,11 @@ PointerRNA *shaderfx_panel_get_property_pointers(Panel *panel, PointerRNA *r_ob_
 
 static void gpencil_shaderfx_ops_extra_draw(bContext *C, ui::Layout *layout, void *fx_v)
 {
-  ShaderFxData *fx = static_cast<ShaderFxData *>(fx_v);
+  ShaderFxData &fx = *static_cast<ShaderFxData *>(fx_v);
 
-  Object *ob = ed::object::context_active_object(C);
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_ShaderFx, fx);
-  layout->context_ptr_set("shaderfx", &ptr);
+  Object &ob = *ed::object::context_active_object(C);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_ShaderFx, &fx);
+  layout->context_ptr_set("shaderfx", ptr);
   layout->operator_context_set(wm::OpCallContext::InvokeDefault);
 
   layout->ui_units_x_set(4.0f);
@@ -135,7 +135,7 @@ static void gpencil_shaderfx_ops_extra_draw(bContext *C, ui::Layout *layout, voi
                               wm::OpCallContext::InvokeDefault,
                               UI_ITEM_NONE);
   RNA_int_set(&op_ptr, "index", 0);
-  if (!fx->prev) {
+  if (!fx.prev) {
     col->enabled_set(false);
   }
 
@@ -146,8 +146,8 @@ static void gpencil_shaderfx_ops_extra_draw(bContext *C, ui::Layout *layout, voi
                    ICON_TRIA_DOWN,
                    wm::OpCallContext::InvokeDefault,
                    UI_ITEM_NONE);
-  RNA_int_set(&op_ptr, "index", ob->shader_fx.count() - 1);
-  if (!fx->next) {
+  RNA_int_set(&op_ptr, "index", ob.shader_fx.count() - 1);
+  if (!fx.next) {
     col->enabled_set(false);
   }
 }
@@ -157,38 +157,38 @@ static void shaderfx_panel_header(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
   bool narrow_panel = (panel->sizex < UI_UNIT_X * 7 && panel->sizex != 0);
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
-  Object *ob = id_cast<Object *>(ptr->owner_id);
-  ShaderFxData *fx = static_cast<ShaderFxData *>(ptr->data);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
+  const Object *ob = id_cast<Object *>(ptr.owner_id);
+  ShaderFxData &fx = *static_cast<ShaderFxData *>(ptr.data);
 
-  const ShaderFxTypeInfo *fxti = BKE_shaderfx_get_info(ShaderFxType(fx->type));
+  const ShaderFxTypeInfo &fxti = *BKE_shaderfx_get_info(ShaderFxType(fx.type));
 
   block_lock_set(layout.block(), (ob && !ID_IS_EDITABLE(ob)), ERROR_LIBDATA_MESSAGE);
 
   /* Effect type icon. */
   ui::Layout *row = &layout.row(false);
-  if (fxti->is_disabled && fxti->is_disabled(fx, false)) {
+  if (fxti.is_disabled && fxti.is_disabled(&fx, false)) {
     row->red_alert_set(true);
   }
-  row->label("", RNA_struct_ui_icon(ptr->type));
+  row->label("", RNA_struct_ui_icon(ptr.type));
 
   /* Effect name. */
   row = &layout.row(true);
   if (!narrow_panel) {
-    row->prop(ptr, "name", UI_ITEM_NONE, "", ICON_NONE);
+    row->prop(&ptr, "name", UI_ITEM_NONE, "", ICON_NONE);
   }
 
   /* Mode enabling buttons. */
-  if (fxti->flags & eShaderFxTypeFlag_SupportsEditmode) {
+  if (fxti.flags & eShaderFxTypeFlag_SupportsEditmode) {
     ui::Layout &sub = row->row(true);
     sub.active_set(false);
-    sub.prop(ptr, "show_in_editmode", UI_ITEM_NONE, "", ICON_NONE);
+    sub.prop(&ptr, "show_in_editmode", UI_ITEM_NONE, "", ICON_NONE);
   }
-  row->prop(ptr, "show_viewport", UI_ITEM_NONE, "", ICON_NONE);
-  row->prop(ptr, "show_render", UI_ITEM_NONE, "", ICON_NONE);
+  row->prop(&ptr, "show_viewport", UI_ITEM_NONE, "", ICON_NONE);
+  row->prop(&ptr, "show_render", UI_ITEM_NONE, "", ICON_NONE);
 
   /* Extra operators. */
-  row->menu_fn("", ICON_DOWNARROW_HLT, gpencil_shaderfx_ops_extra_draw, fx);
+  row->menu_fn("", ICON_DOWNARROW_HLT, gpencil_shaderfx_ops_extra_draw, &fx);
 
   ui::Layout &sub = row->row(false);
   sub.emboss_set(ui::EmbossType::None);
@@ -206,60 +206,59 @@ static void shaderfx_panel_header(const bContext * /*C*/, Panel *panel)
 
 static bool shaderfx_ui_poll(const bContext *C, PanelType * /*pt*/)
 {
-  Object *ob = ed::object::context_active_object(C);
+  const Object *ob = ed::object::context_active_object(C);
 
   return (ob != nullptr) && ob->type == OB_GREASE_PENCIL;
 }
 
-PanelType *shaderfx_panel_register(ARegionType *region_type, ShaderFxType type, PanelDrawFn draw)
+PanelType &shaderfx_panel_register(ARegionType &region_type, ShaderFxType type, PanelDrawFn draw)
 {
-  PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
+  PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
 
-  BKE_shaderfxType_panel_id(type, panel_type->idname);
-  STRNCPY_UTF8(panel_type->label, "");
-  STRNCPY_UTF8(panel_type->context, "shaderfx");
-  STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  BKE_shaderfxType_panel_id(type, panel_type.idname);
+  STRNCPY_UTF8(panel_type.label, "");
+  STRNCPY_UTF8(panel_type.context, "shaderfx");
+  STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
 
-  panel_type->draw_header = shaderfx_panel_header;
-  panel_type->draw = draw;
-  panel_type->poll = shaderfx_ui_poll;
+  panel_type.draw_header = shaderfx_panel_header;
+  panel_type.draw = draw;
+  panel_type.poll = shaderfx_ui_poll;
 
   /* Give the panel the special flag that says it was built here and corresponds to a
    * shader effect rather than a PanelType. */
-  panel_type->flag = PANEL_TYPE_HEADER_EXPAND | PANEL_TYPE_INSTANCED;
-  panel_type->reorder = shaderfx_reorder;
-  panel_type->get_list_data_expand_flag = get_shaderfx_expand_flag;
-  panel_type->set_list_data_expand_flag = set_shaderfx_expand_flag;
+  panel_type.flag = PANEL_TYPE_HEADER_EXPAND | PANEL_TYPE_INSTANCED;
+  panel_type.reorder = shaderfx_reorder;
+  panel_type.get_list_data_expand_flag = get_shaderfx_expand_flag;
+  panel_type.set_list_data_expand_flag = set_shaderfx_expand_flag;
 
-  BLI_addtail(&region_type->paneltypes, panel_type);
+  BLI_addtail(&region_type.paneltypes, &panel_type);
 
   return panel_type;
 }
 
-PanelType *shaderfx_subpanel_register(ARegionType *region_type,
+PanelType &shaderfx_subpanel_register(ARegionType &region_type,
                                       const char *name,
                                       const char *label,
                                       PanelDrawFn draw_header,
                                       PanelDrawFn draw,
-                                      PanelType *parent)
+                                      PanelType &parent)
 {
-  PanelType *panel_type = MEM_new_zeroed<PanelType>(__func__);
+  PanelType &panel_type = *MEM_new_zeroed<PanelType>(__func__);
 
-  BLI_assert(parent != nullptr);
-  SNPRINTF_UTF8(panel_type->idname, "%s_%s", parent->idname, name);
-  STRNCPY_UTF8(panel_type->label, label);
-  STRNCPY_UTF8(panel_type->context, "shaderfx");
-  STRNCPY_UTF8(panel_type->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  SNPRINTF_UTF8(panel_type.idname, "%s_%s", parent.idname, name);
+  STRNCPY_UTF8(panel_type.label, label);
+  STRNCPY_UTF8(panel_type.context, "shaderfx");
+  STRNCPY_UTF8(panel_type.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
 
-  panel_type->draw_header = draw_header;
-  panel_type->draw = draw;
-  panel_type->poll = shaderfx_ui_poll;
-  panel_type->flag = PANEL_TYPE_DEFAULT_CLOSED;
+  panel_type.draw_header = draw_header;
+  panel_type.draw = draw;
+  panel_type.poll = shaderfx_ui_poll;
+  panel_type.flag = PANEL_TYPE_DEFAULT_CLOSED;
 
-  STRNCPY_UTF8(panel_type->parent_id, parent->idname);
-  panel_type->parent = parent;
-  BLI_addtail(&parent->children, BLI_genericNodeN(panel_type));
-  BLI_addtail(&region_type->paneltypes, panel_type);
+  STRNCPY_UTF8(panel_type.parent_id, parent.idname);
+  panel_type.parent = &parent;
+  BLI_addtail(&parent.children, BLI_genericNodeN(&panel_type));
+  BLI_addtail(&region_type.paneltypes, &panel_type);
 
   return panel_type;
 }

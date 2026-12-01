@@ -75,15 +75,15 @@ static bool is_overlap(const float left_bound_a,
   return (left_bound_a < right_bound_b) && (right_bound_a > left_bound_b);
 }
 
-static bool nlastrip_is_overlap(const NlaStrip *strip_a,
+static bool nlastrip_is_overlap(const NlaStrip &strip_a,
                                 const float offset_a,
-                                const NlaStrip *strip_b,
+                                const NlaStrip &strip_b,
                                 const float offset_b)
 {
-  return is_overlap(strip_a->start + offset_a,
-                    strip_a->end + offset_a,
-                    strip_b->start + offset_b,
-                    strip_b->end + offset_b);
+  return is_overlap(strip_a.start + offset_a,
+                    strip_a.end + offset_a,
+                    strip_b.start + offset_b,
+                    strip_b.end + offset_b);
 }
 
 /**
@@ -93,7 +93,7 @@ static bool nlastrip_is_overlap(const NlaStrip *strip_a,
  * \returns The total sided offset that results in no overlaps between tagged strips and non-tagged
  * strips.
  */
-static float transdata_get_time_shuffle_offset_side(ListBaseT<LinkData> *trans_datas,
+static float transdata_get_time_shuffle_offset_side(ListBaseT<LinkData> &trans_datas,
                                                     const bool shuffle_left)
 {
   float total_offset = 0;
@@ -102,11 +102,11 @@ static float transdata_get_time_shuffle_offset_side(ListBaseT<LinkData> *trans_d
   do {
     offset = 0;
 
-    for (LinkData &link : *trans_datas) {
-      TransDataNla *trans_data = static_cast<TransDataNla *>(link.data);
-      NlaStrip *xformed_strip = trans_data->strip;
+    for (LinkData &link : trans_datas) {
+      const TransDataNla &trans_data = *static_cast<TransDataNla *>(link.data);
+      const NlaStrip *xformed_strip = trans_data.strip;
 
-      for (NlaStrip &non_xformed_strip : trans_data->nlt->strips) {
+      for (const NlaStrip &non_xformed_strip : trans_data.nlt->strips) {
 
         if (non_xformed_strip.flag & NLASTRIP_FLAG_INVALID_LOCATION) {
           continue;
@@ -117,7 +117,7 @@ static float transdata_get_time_shuffle_offset_side(ListBaseT<LinkData> *trans_d
           continue;
         }
 
-        if (!nlastrip_is_overlap(&non_xformed_strip, 0, xformed_strip, total_offset)) {
+        if (!nlastrip_is_overlap(non_xformed_strip, 0, *xformed_strip, total_offset)) {
           continue;
         }
 
@@ -142,7 +142,7 @@ static float transdata_get_time_shuffle_offset_side(ListBaseT<LinkData> *trans_d
  * \returns The minimal total signed offset that results in no overlaps between tagged strips and
  * non-tagged strips.
  */
-static float transdata_get_time_shuffle_offset(ListBaseT<LinkData> *trans_datas)
+static float transdata_get_time_shuffle_offset(ListBaseT<LinkData> &trans_datas)
 {
   const float offset_left = transdata_get_time_shuffle_offset_side(trans_datas, true);
   const float offset_right = transdata_get_time_shuffle_offset_side(trans_datas, false);
@@ -164,29 +164,29 @@ static float transdata_get_time_shuffle_offset(ListBaseT<LinkData> *trans_datas)
  * \returns true if \a r_total_offset results in a valid offset, false if no solution exists in the
  * desired direction.
  */
-static bool transdata_get_track_shuffle_offset_side(ListBaseT<LinkData> *trans_datas,
+static bool transdata_get_track_shuffle_offset_side(ListBaseT<LinkData> &trans_datas,
                                                     const int shuffle_direction,
-                                                    int *r_total_offset)
+                                                    int &r_total_offset)
 {
-  *r_total_offset = 0;
-  if (trans_datas->is_empty()) {
+  r_total_offset = 0;
+  if (trans_datas.is_empty()) {
     return false;
   }
 
-  LinkData *first_link = trans_datas->first();
-  TransDataNla *first_transdata = static_cast<TransDataNla *>(first_link->data);
-  AnimData *adt = BKE_animdata_from_id(first_transdata->id);
-  ListBaseT<NlaTrack> *tracks = &adt->nla_tracks;
+  LinkData &first_link = *trans_datas.first();
+  const TransDataNla &first_transdata = *static_cast<TransDataNla *>(first_link.data);
+  const AnimData &adt = *BKE_animdata_from_id(first_transdata.id);
+  const ListBaseT<NlaTrack> *tracks = &adt.nla_tracks;
 
   int offset;
   do {
     offset = 0;
 
-    for (LinkData &link : *trans_datas) {
-      TransDataNla *trans_data = static_cast<TransDataNla *>(link.data);
+    for (LinkData &link : trans_datas) {
+      const TransDataNla &trans_data = *static_cast<TransDataNla *>(link.data);
 
-      NlaTrack *dst_track = static_cast<NlaTrack *>(
-          BLI_findlink(tracks, trans_data->trackIndex + *r_total_offset));
+      const NlaTrack *dst_track = static_cast<NlaTrack *>(
+          BLI_findlink(tracks, trans_data.trackIndex + r_total_offset));
 
       /* Cannot keep moving strip in given track direction. No solution. */
       if (dst_track == nullptr) {
@@ -195,7 +195,7 @@ static bool transdata_get_track_shuffle_offset_side(ListBaseT<LinkData> *trans_d
 
       /* Shuffle only if track is locked or library override. */
       if (((dst_track->flag & NLATRACK_PROTECTED) == 0) &&
-          !BKE_nlatrack_is_nonlocal_in_liboverride(trans_data->id, dst_track))
+          !BKE_nlatrack_is_nonlocal_in_liboverride(trans_data.id, dst_track))
       {
         continue;
       }
@@ -204,7 +204,7 @@ static bool transdata_get_track_shuffle_offset_side(ListBaseT<LinkData> *trans_d
       break;
     }
 
-    *r_total_offset += offset;
+    r_total_offset += offset;
   } while (offset != 0);
 
   return true;
@@ -219,28 +219,28 @@ static bool transdata_get_track_shuffle_offset_side(ListBaseT<LinkData> *trans_d
  * \returns true if \a r_track_offset results in a valid offset, false if no solution exists in
  * either direction.
  */
-static bool transdata_get_track_shuffle_offset(ListBaseT<LinkData> *trans_datas,
-                                               int *r_track_offset)
+static bool transdata_get_track_shuffle_offset(ListBaseT<LinkData> &trans_datas,
+                                               int &r_track_offset)
 {
   int offset_down = 0;
-  const bool down_valid = transdata_get_track_shuffle_offset_side(trans_datas, 1, &offset_down);
+  const bool down_valid = transdata_get_track_shuffle_offset_side(trans_datas, 1, offset_down);
 
   int offset_up = 0;
-  const bool up_valid = transdata_get_track_shuffle_offset_side(trans_datas, -1, &offset_up);
+  const bool up_valid = transdata_get_track_shuffle_offset_side(trans_datas, -1, offset_up);
 
   if (down_valid && up_valid) {
     if (offset_down < abs(offset_up)) {
-      *r_track_offset = offset_down;
+      r_track_offset = offset_down;
     }
     else {
-      *r_track_offset = offset_up;
+      r_track_offset = offset_up;
     }
   }
   else if (down_valid) {
-    *r_track_offset = offset_down;
+    r_track_offset = offset_down;
   }
   else if (up_valid) {
-    *r_track_offset = offset_up;
+    r_track_offset = offset_up;
   }
 
   return down_valid || up_valid;
@@ -250,32 +250,32 @@ static bool transdata_get_track_shuffle_offset(ListBaseT<LinkData> *trans_datas,
 /** \name Transform application to NLA strips
  * \{ */
 
-static void nlatrack_truncate_temporary_tracks(bAnimContext *ac)
+static void nlatrack_truncate_temporary_tracks(bAnimContext &ac)
 {
   short filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_ANIMDATA | ANIMFILTER_FCURVESONLY);
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     if (!ale.adt) {
       continue;
     }
-    ListBaseT<NlaTrack> *nla_tracks = &ale.adt->nla_tracks;
+    ListBaseT<NlaTrack> &nla_tracks = ale.adt->nla_tracks;
 
     /** Remove top tracks that weren't necessary. */
-    for (NlaTrack &track : nla_tracks->items_reversed_mutable()) {
+    for (NlaTrack &track : nla_tracks.items_reversed_mutable()) {
       if (!(track.flag & NLATRACK_TEMPORARILY_ADDED)) {
         break;
       }
       if (track.strips.first() != nullptr) {
         break;
       }
-      BKE_nlatrack_remove_and_free(nla_tracks, &track, true);
+      BKE_nlatrack_remove_and_free(&nla_tracks, &track, true);
     }
 
     /** Remove bottom tracks that weren't necessary. */
-    for (NlaTrack &track : nla_tracks->items_mutable()) {
+    for (NlaTrack &track : nla_tracks.items_mutable()) {
       /* Library override tracks are the first N tracks. They're never temporary and determine
        * where we start removing temporaries. */
       if ((track.flag & NLATRACK_OVERRIDELIBRARY_LOCAL) == 0) {
@@ -287,16 +287,16 @@ static void nlatrack_truncate_temporary_tracks(bAnimContext *ac)
       if (track.strips.first() != nullptr) {
         break;
       }
-      BKE_nlatrack_remove_and_free(nla_tracks, &track, true);
+      BKE_nlatrack_remove_and_free(&nla_tracks, &track, true);
     }
 
     /** Clear temporary flag. */
-    for (NlaTrack &track : nla_tracks->items_mutable()) {
+    for (NlaTrack &track : nla_tracks.items_mutable()) {
       track.flag &= ~NLATRACK_TEMPORARILY_ADDED;
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /** \} */
@@ -310,16 +310,16 @@ static void nlatrack_truncate_temporary_tracks(bAnimContext *ac)
  * \param strip_rna_ptr: The RNA pointer of the NLA strip to modify.
  * \param transdata: The transformation info structure.
  */
-static void applyTransformNLA_translation(PointerRNA *strip_rna_ptr, const TransDataNla *transdata)
+static void applyTransformNLA_translation(PointerRNA *strip_rna_ptr, const TransDataNla &transdata)
 {
   /* NOTE: we write these twice to avoid truncation errors which can arise when
    * moving the strips a large distance using numeric input #33852.
    */
-  RNA_float_set(strip_rna_ptr, "frame_start", transdata->h1[0]);
-  RNA_float_set(strip_rna_ptr, "frame_end", transdata->h2[0]);
+  RNA_float_set(strip_rna_ptr, "frame_start", transdata.h1[0]);
+  RNA_float_set(strip_rna_ptr, "frame_end", transdata.h2[0]);
 
-  RNA_float_set(strip_rna_ptr, "frame_start", transdata->h1[0]);
-  RNA_float_set(strip_rna_ptr, "frame_end", transdata->h2[0]);
+  RNA_float_set(strip_rna_ptr, "frame_start", transdata.h1[0]);
+  RNA_float_set(strip_rna_ptr, "frame_end", transdata.h2[0]);
 }
 
 static void applyTransformNLA_timeScale(PointerRNA *strip_rna_ptr, const float value)
@@ -328,13 +328,13 @@ static void applyTransformNLA_timeScale(PointerRNA *strip_rna_ptr, const float v
 }
 
 /** Reorder strips for proper nla stack evaluation while dragging. */
-static void nlastrip_overlap_reorder(TransDataNla *tdn, NlaStrip *strip)
+static void nlastrip_overlap_reorder(TransDataNla *tdn, NlaStrip &strip)
 {
-  while (strip->prev != nullptr && tdn->h1[0] < strip->prev->start) {
-    BLI_listbase_swaplinks(&tdn->nlt->strips, strip, strip->prev);
+  while (strip.prev != nullptr && tdn->h1[0] < strip.prev->start) {
+    BLI_listbase_swaplinks(&tdn->nlt->strips, &strip, strip.prev);
   }
-  while (strip->next != nullptr && tdn->h1[0] > strip->next->start) {
-    BLI_listbase_swaplinks(&tdn->nlt->strips, strip, strip->next);
+  while (strip.next != nullptr && tdn->h1[0] > strip.next->start) {
+    BLI_listbase_swaplinks(&tdn->nlt->strips, &strip, strip.next);
   }
 }
 
@@ -344,20 +344,20 @@ static void nlastrip_overlap_reorder(TransDataNla *tdn, NlaStrip *strip)
  * Since the strips are re-ordered as they're transformed, we only have to check adjacent
  * strips for overlap instead of all of them.
  */
-static void nlastrip_flag_overlaps(NlaStrip *strip)
+static void nlastrip_flag_overlaps(NlaStrip &strip)
 {
 
-  NlaStrip *adj_strip = strip->prev;
+  const NlaStrip *adj_strip = strip.prev;
   if (adj_strip != nullptr && !(adj_strip->flag & NLASTRIP_FLAG_SELECT) &&
-      nlastrip_is_overlap(strip, 0, adj_strip, 0))
+      nlastrip_is_overlap(strip, 0, *adj_strip, 0))
   {
-    strip->flag |= NLASTRIP_FLAG_INVALID_LOCATION;
+    strip.flag |= NLASTRIP_FLAG_INVALID_LOCATION;
   }
-  adj_strip = strip->next;
+  adj_strip = strip.next;
   if (adj_strip != nullptr && !(adj_strip->flag & NLASTRIP_FLAG_SELECT) &&
-      nlastrip_is_overlap(strip, 0, adj_strip, 0))
+      nlastrip_is_overlap(strip, 0, *adj_strip, 0))
   {
-    strip->flag |= NLASTRIP_FLAG_INVALID_LOCATION;
+    strip.flag |= NLASTRIP_FLAG_INVALID_LOCATION;
   }
 }
 
@@ -365,15 +365,15 @@ static void nlastrip_flag_overlaps(NlaStrip *strip)
  * Check the Transformation data for the given Strip, and fix any overlap. Then
  * apply the Transformation.
  */
-static void nlastrip_fix_overlapping(TransInfo *t, TransDataNla *tdn, NlaStrip *strip)
+static void nlastrip_fix_overlapping(const TransInfo &t, TransDataNla *tdn, NlaStrip &strip)
 {
   /* Firstly, check if the proposed transform locations would overlap with any neighboring
    * strips (barring transitions) which are absolute barriers since they are not being moved.
    *
    * This is done as a iterative procedure (done 5 times max for now). */
   short iter_max = 4;
-  NlaStrip *prev = BKE_nlastrip_prev_in_track(strip, true);
-  NlaStrip *next = BKE_nlastrip_next_in_track(strip, true);
+  const NlaStrip *prev = BKE_nlastrip_prev_in_track(strip, true);
+  const NlaStrip *next = BKE_nlastrip_next_in_track(strip, true);
 
   for (short iter = 0; iter <= iter_max; iter++) {
     const bool p_exceeded = (prev != nullptr) && (tdn->h1[0] < prev->end);
@@ -390,8 +390,8 @@ static void nlastrip_fix_overlapping(TransInfo *t, TransDataNla *tdn, NlaStrip *
         tdn->h2[0] = next->start;
       }
       else {
-        tdn->h1[0] = strip->start;
-        tdn->h2[0] = strip->end;
+        tdn->h1[0] = strip.start;
+        tdn->h2[0] = strip.end;
       }
     }
     else if (n_exceeded) {
@@ -415,24 +415,24 @@ static void nlastrip_fix_overlapping(TransInfo *t, TransDataNla *tdn, NlaStrip *
 
   /* Use RNA to write the values to ensure that constraints on these are obeyed
    * (e.g. for transition strips, the values are taken from the neighbors). */
-  PointerRNA strip_ptr = RNA_pointer_create_discrete(nullptr, RNA_NlaStrip, strip);
+  PointerRNA strip_ptr = RNA_pointer_create_discrete(nullptr, RNA_NlaStrip, &strip);
 
-  switch (t->mode) {
+  switch (t.mode) {
     case TFM_TIME_EXTEND:
     case TFM_TIME_SCALE: {
       /* The final scale is the product of the original strip scale (from before the
        * transform operation started) and the current scale value of this transform operation. */
       const float originalStripScale = tdn->h1[2];
-      const float newStripScale = originalStripScale * t->values_final[0];
+      const float newStripScale = originalStripScale * t.values_final[0];
       applyTransformNLA_timeScale(&strip_ptr, newStripScale);
-      applyTransformNLA_translation(&strip_ptr, tdn);
+      applyTransformNLA_translation(&strip_ptr, *tdn);
       break;
     }
     case TFM_TRANSLATION:
-      applyTransformNLA_translation(&strip_ptr, tdn);
+      applyTransformNLA_translation(&strip_ptr, *tdn);
       break;
     default:
-      printf("recalcData_nla: unsupported NLA transformation mode %d\n", t->mode);
+      printf("recalcData_nla: unsupported NLA transformation mode %d\n", t.mode);
       break;
   }
 }
@@ -445,8 +445,8 @@ static void nlastrip_fix_overlapping(TransInfo *t, TransDataNla *tdn, NlaStrip *
 
 static void createTransNlaData(bContext *C, TransInfo *t)
 {
-  Scene *scene = t->scene;
-  SpaceNla *snla = nullptr;
+  const Scene *scene = t->scene;
+  const SpaceNla *snla = nullptr;
   TransData *td = nullptr;
   TransDataNla *tdn = nullptr;
 
@@ -456,10 +456,10 @@ static void createTransNlaData(bContext *C, TransInfo *t)
 
   int count = 0;
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* Determine what type of data we are operating on. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return;
   }
   snla = reinterpret_cast<SpaceNla *>(ac.sl);
@@ -468,11 +468,11 @@ static void createTransNlaData(bContext *C, TransInfo *t)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
             ANIMFILTER_FCURVESONLY);
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* Which side of the current frame should be allowed. */
   if (t->mode == TFM_TIME_EXTEND) {
-    t->frame_side = transform_convert_frame_side_dir_get(t, float(scene->r.cfra));
+    t->frame_side = transform_convert_frame_side_dir_get(*t, float(scene->r.cfra));
   }
   else {
     /* Normal transform - both sides of current frame are considered. */
@@ -481,13 +481,13 @@ static void createTransNlaData(bContext *C, TransInfo *t)
 
   /* Loop 1: count how many strips are selected (consider each strip as 2 points). */
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
     /* Make some meta-strips for chains of selected strips. */
-    BKE_nlastrips_make_metas(&nlt->strips, true);
+    BKE_nlastrips_make_metas(&nlt.strips, true);
 
     /* Only consider selected strips. */
-    for (NlaStrip &strip : nlt->strips) {
+    for (const NlaStrip &strip : nlt.strips) {
       /* TODO: we can make strips have handles later on. */
       /* Transition strips can't get directly transformed. */
       if (strip.type == NLASTRIP_TYPE_TRANSITION) {
@@ -510,33 +510,33 @@ static void createTransNlaData(bContext *C, TransInfo *t)
     /* Clear temp metas that may have been created but aren't needed now
      * because they fell on the wrong side of `scene->r.cfra`. */
     for (bAnimListElem &ale : anim_data) {
-      NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
-      BKE_nlastrips_clear_metas(&nlt->strips, false, true);
+      NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
+      BKE_nlastrips_clear_metas(&nlt.strips, false, true);
     }
 
     /* Cleanup temp list. */
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
     return;
   }
 
   /* Allocate memory for data. */
-  tc->data_len = count;
+  tc.data_len = count;
 
-  tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransData(NLA Editor)");
-  td = tc->data;
-  tc->custom.type.data = tdn = MEM_new_array_zeroed<TransDataNla>(tc->data_len,
-                                                                  "TransDataNla (NLA Editor)");
-  tc->custom.type.use_free = true;
+  tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, "TransData(NLA Editor)");
+  td = tc.data;
+  tc.custom.type.data = tdn = MEM_new_array_zeroed<TransDataNla>(tc.data_len,
+                                                                 "TransDataNla (NLA Editor)");
+  tc.custom.type.use_free = true;
 
   /* Loop 2: build transdata array. */
   for (bAnimListElem &ale : anim_data) {
     /* Only if a real NLA-track. */
     if (ale.type == ANIMTYPE_NLATRACK) {
-      AnimData *adt = ale.adt;
-      NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+      const AnimData *adt = ale.adt;
+      NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
       /* Only consider selected strips. */
-      for (NlaStrip &strip : nlt->strips) {
+      for (NlaStrip &strip : nlt.strips) {
         /* TODO: we can make strips have handles later on. */
         /* Transition strips can't get directly transformed. */
         if (strip.type == NLASTRIP_TYPE_TRANSITION) {
@@ -559,9 +559,9 @@ static void createTransNlaData(bContext *C, TransInfo *t)
 
         /* Firstly, initialize `tdn` settings. */
         tdn->id = ale.id;
-        tdn->oldTrack = tdn->nlt = nlt;
+        tdn->oldTrack = tdn->nlt = &nlt;
         tdn->strip = &strip;
-        tdn->trackIndex = BLI_findindex(&adt->nla_tracks, nlt);
+        tdn->trackIndex = BLI_findindex(&adt->nla_tracks, &nlt);
         tdn->signed_track_index = tdn->trackIndex;
 
         yval = float(tdn->trackIndex * NLATRACK_STEP(snla));
@@ -633,24 +633,24 @@ static void createTransNlaData(bContext *C, TransInfo *t)
     }
   }
 
-  BLI_assert(tdn <= (((TransDataNla *)tc->custom.type.data) + tc->data_len));
+  BLI_assert(tdn <= (((TransDataNla *)tc.custom.type.data) + tc.data_len));
 
   /* Cleanup temp list. */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 static void recalcData_nla(TransInfo *t)
 {
-  SpaceNla *snla = t->area->spacedata.first_as<SpaceNla>();
+  const SpaceNla *snla = t->area->spacedata.first_as<SpaceNla>();
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* For each strip we've got, perform some additional validation of the values
    * that got set before using RNA to set the value (which does some special
    * operations when setting these values to make sure that everything works ok).
    */
-  TransDataNla *tdn = static_cast<TransDataNla *>(tc->custom.type.data);
-  for (int i = 0; i < tc->data_len; i++, tdn++) {
+  TransDataNla *tdn = static_cast<TransDataNla *>(tc.custom.type.data);
+  for (int i = 0; i < tc.data_len; i++, tdn++) {
     NlaStrip *strip = tdn->strip;
     int delta_y1, delta_y2;
 
@@ -706,14 +706,14 @@ static void recalcData_nla(TransInfo *t)
     const bool allow_overlap = !nlatrack_isliboverride && ELEM(t->mode, TFM_TRANSLATION);
 
     if (allow_overlap) {
-      nlastrip_overlap_reorder(tdn, strip);
+      nlastrip_overlap_reorder(tdn, *strip);
 
       /* Directly flush. */
       strip->start = tdn->h1[0];
       strip->end = tdn->h2[0];
     }
     else {
-      nlastrip_fix_overlapping(t, tdn, strip);
+      nlastrip_fix_overlapping(*t, tdn, *strip);
     }
 
     /* Flush transforms to child strips (since this should be a meta). */
@@ -740,8 +740,8 @@ static void recalcData_nla(TransInfo *t)
     if ((delta_y1 || delta_y2) && BLI_findindex(&tdn->nlt->strips, strip) != -1) {
       int delta = (delta_y2) ? delta_y2 : delta_y1;
 
-      AnimData *anim_data = BKE_animdata_from_id(tdn->id);
-      ListBaseT<NlaTrack> *nla_tracks = &anim_data->nla_tracks;
+      AnimData &anim_data = *BKE_animdata_from_id(tdn->id);
+      ListBaseT<NlaTrack> &nla_tracks = anim_data.nla_tracks;
 
       NlaTrack *old_track = tdn->nlt;
       NlaTrack *dst_track = nullptr;
@@ -772,18 +772,18 @@ static void recalcData_nla(TransInfo *t)
       }
 
       for (int j = 0; j < -delta_new_tracks; j++) {
-        NlaTrack *new_track = BKE_nlatrack_new();
-        new_track->flag |= NLATRACK_TEMPORARILY_ADDED;
-        BKE_nlatrack_insert_before(nla_tracks, nla_tracks->first(), new_track, is_liboverride);
-        dst_track = new_track;
+        NlaTrack &new_track = BKE_nlatrack_new();
+        new_track.flag |= NLATRACK_TEMPORARILY_ADDED;
+        BKE_nlatrack_insert_before(&nla_tracks, nla_tracks.first(), new_track, is_liboverride);
+        dst_track = &new_track;
       }
 
       for (int j = 0; j < delta_new_tracks; j++) {
-        NlaTrack *new_track = BKE_nlatrack_new();
-        new_track->flag |= NLATRACK_TEMPORARILY_ADDED;
+        NlaTrack &new_track = BKE_nlatrack_new();
+        new_track.flag |= NLATRACK_TEMPORARILY_ADDED;
 
-        BKE_nlatrack_insert_after(nla_tracks, nla_tracks->last(), new_track, is_liboverride);
-        dst_track = new_track;
+        BKE_nlatrack_insert_after(&nla_tracks, nla_tracks.last(), &new_track, is_liboverride);
+        dst_track = &new_track;
       }
 
       /* If the destination track is null, then we need to go to the last track. */
@@ -798,18 +798,18 @@ static void recalcData_nla(TransInfo *t)
 
         tdn->nlt = dst_track;
         tdn->signed_track_index += delta;
-        tdn->trackIndex = BLI_findindex(nla_tracks, dst_track);
+        tdn->trackIndex = BLI_findindex(&nla_tracks, dst_track);
       }
 
       /* Ensure we set the target track as active. */
-      BKE_nlatrack_set_active(nla_tracks, dst_track);
+      BKE_nlatrack_set_active(&nla_tracks, dst_track);
 
       if (tdn->nlt->flag & NLATRACK_PROTECTED) {
         strip->flag |= NLASTRIP_FLAG_INVALID_LOCATION;
       }
     }
 
-    nlastrip_flag_overlaps(strip);
+    nlastrip_flag_overlaps(*strip);
   }
 }
 
@@ -827,7 +827,8 @@ struct IDGroupedTransData {
 };
 
 /** Horizontally translate (shuffle) the transformed strip to a non-overlapping state. */
-static void nlastrip_shuffle_transformed(TransDataContainer *tc, TransDataNla *first_trans_data)
+static void nlastrip_shuffle_transformed(const TransDataContainer &tc,
+                                         TransDataNla *first_trans_data)
 {
   /* Element: #IDGroupedTransData. */
   ListBaseT<IDGroupedTransData> grouped_trans_datas = {nullptr, nullptr};
@@ -837,7 +838,7 @@ static void nlastrip_shuffle_transformed(TransDataContainer *tc, TransDataNla *f
    * Group trans_datas by ID so shuffling is unique per ID. */
   {
     TransDataNla *tdn = first_trans_data;
-    for (int i = 0; i < tc->data_len; i++, tdn++) {
+    for (int i = 0; i < tc.data_len; i++, tdn++) {
 
       /* Skip dummy handles. */
       if (tdn->handle == 0) {
@@ -872,50 +873,50 @@ static void nlastrip_shuffle_transformed(TransDataContainer *tc, TransDataNla *f
 
   /* Apply shuffling. */
   for (IDGroupedTransData &group : grouped_trans_datas) {
-    ListBaseT<LinkData> *trans_datas = &group.trans_datas;
+    ListBaseT<LinkData> &trans_datas = group.trans_datas;
 
     /* Apply vertical shuffle. */
     int minimum_track_offset = 0;
-    transdata_get_track_shuffle_offset(trans_datas, &minimum_track_offset);
+    transdata_get_track_shuffle_offset(trans_datas, minimum_track_offset);
     if (minimum_track_offset != 0) {
-      ListBaseT<NlaTrack> *tracks = &BKE_animdata_from_id(group.id)->nla_tracks;
+      const ListBaseT<NlaTrack> *tracks = &BKE_animdata_from_id(group.id)->nla_tracks;
 
-      for (LinkData &link : *trans_datas) {
-        TransDataNla *trans_data = static_cast<TransDataNla *>(link.data);
-        NlaTrack *dst_track = static_cast<NlaTrack *>(
-            BLI_findlink(tracks, trans_data->trackIndex + minimum_track_offset));
+      for (LinkData &link : trans_datas) {
+        TransDataNla &trans_data = *static_cast<TransDataNla *>(link.data);
+        NlaTrack &dst_track = *static_cast<NlaTrack *>(
+            BLI_findlink(tracks, trans_data.trackIndex + minimum_track_offset));
 
-        NlaStrip *strip = trans_data->strip;
-        if ((dst_track->flag & NLATRACK_PROTECTED) != 0) {
+        NlaStrip *strip = trans_data.strip;
+        if ((dst_track.flag & NLATRACK_PROTECTED) != 0) {
 
-          BKE_nlatrack_remove_strip(trans_data->nlt, strip);
-          BKE_nlatrack_add_strip(dst_track, strip, false);
+          BKE_nlatrack_remove_strip(trans_data.nlt, strip);
+          BKE_nlatrack_add_strip(&dst_track, strip, false);
 
-          trans_data->nlt = dst_track;
+          trans_data.nlt = &dst_track;
         }
         else {
           /* If destination track is locked, we need revert strip to source track. */
-          printf("Cannot moved. Target track '%s' is locked. \n", trans_data->nlt->name);
-          int old_track_index = BLI_findindex(tracks, trans_data->oldTrack);
-          NlaTrack *old_track = static_cast<NlaTrack *>(BLI_findlink(tracks, old_track_index));
+          printf("Cannot moved. Target track '%s' is locked. \n", trans_data.nlt->name);
+          int old_track_index = BLI_findindex(tracks, trans_data.oldTrack);
+          NlaTrack &old_track = *static_cast<NlaTrack *>(BLI_findlink(tracks, old_track_index));
 
-          BKE_nlatrack_remove_strip(trans_data->nlt, strip);
-          BKE_nlastrips_add_strip_unsafe(&old_track->strips, strip);
+          BKE_nlatrack_remove_strip(trans_data.nlt, strip);
+          BKE_nlastrips_add_strip_unsafe(&old_track.strips, strip);
 
-          trans_data->nlt = old_track;
+          trans_data.nlt = &old_track;
         }
       }
     }
 
     /* Apply horizontal shuffle. */
     const float minimum_time_offset = transdata_get_time_shuffle_offset(trans_datas);
-    for (LinkData &link : *trans_datas) {
-      TransDataNla *trans_data = static_cast<TransDataNla *>(link.data);
-      NlaStrip *strip = trans_data->strip;
+    for (LinkData &link : trans_datas) {
+      TransDataNla &trans_data = *static_cast<TransDataNla *>(link.data);
+      NlaStrip &strip = *trans_data.strip;
 
-      strip->start += minimum_time_offset;
-      strip->end += minimum_time_offset;
-      BKE_nlameta_flush_transforms(strip);
+      strip.start += minimum_time_offset;
+      strip.end += minimum_time_offset;
+      BKE_nlameta_flush_transforms(&strip);
     }
   }
 
@@ -931,7 +932,7 @@ static void special_aftertrans_update__nla(bContext *C, TransInfo *t)
   bAnimContext ac;
 
   /* Initialize relevant anim-context 'context' data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return;
   }
 
@@ -939,8 +940,8 @@ static void special_aftertrans_update__nla(bContext *C, TransInfo *t)
     return;
   }
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  TransDataNla *first_trans_data = static_cast<TransDataNla *>(tc->custom.type.data);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataNla *first_trans_data = static_cast<TransDataNla *>(tc.custom.type.data);
 
   /* Shuffle transformed strips. */
   if (ELEM(t->mode, TFM_TRANSLATION) && t->state != TRANS_CANCEL) {
@@ -949,7 +950,7 @@ static void special_aftertrans_update__nla(bContext *C, TransInfo *t)
 
   /* Clear NLASTRIP_FLAG_INVALID_LOCATION flag. */
   TransDataNla *tdn = first_trans_data;
-  for (int i = 0; i < tc->data_len; i++, tdn++) {
+  for (int i = 0; i < tc.data_len; i++, tdn++) {
     if (tdn->strip == nullptr) {
       continue;
     }
@@ -962,32 +963,32 @@ static void special_aftertrans_update__nla(bContext *C, TransInfo *t)
 
   /* Get tracks to work on. */
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
+    NlaTrack &nlt = *static_cast<NlaTrack *>(ale.data);
 
     /* Make sure strips are in order again. */
-    BKE_nlatrack_sort_strips(nlt);
+    BKE_nlatrack_sort_strips(&nlt);
 
     /* Remove the temp metas. */
-    BKE_nlastrips_clear_metas(&nlt->strips, false, true);
+    BKE_nlastrips_clear_metas(&nlt.strips, false, true);
   }
 
   /* General refresh for the outliner because the following might have happened:
    * - strips moved between tracks
    * - strips swapped order
    * - duplicate-move moves to different track. */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA | NA_ADDED, nullptr);
 
   /* Free temp memory. */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* Truncate temporarily added tracks. */
-  nlatrack_truncate_temporary_tracks(&ac);
+  nlatrack_truncate_temporary_tracks(ac);
 
   /* Perform after-transform validation. */
-  ED_nla_postop_refresh(&ac);
+  ED_nla_postop_refresh(ac);
 }
 
 /** \} */

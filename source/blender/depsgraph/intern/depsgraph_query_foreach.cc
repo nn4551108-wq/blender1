@@ -34,7 +34,7 @@ using TraversalQueue = std::deque<OperationNode *>;
 /* Returns true to continue iterating or false to stop. The `void *` is the `user_data` passed into
  * the iterator. For example `ForeachNamedComponentData`. See deg_foreach_dependent_component.
  */
-using DEGForeachOperation = bool (*)(OperationNode *, void *);
+using DEGForeachOperation = bool (*)(OperationNode &, void *);
 
 bool deg_foreach_needs_visit(const OperationNode *op_node, const int flags)
 {
@@ -46,7 +46,7 @@ bool deg_foreach_needs_visit(const OperationNode *op_node, const int flags)
   return true;
 }
 
-void deg_foreach_dependent_operation(const Depsgraph * /*graph*/,
+void deg_foreach_dependent_operation(const Depsgraph & /*graph*/,
                                      const IDNode *target_id_node,
                                      eDepsObjectComponentType source_component_type,
                                      int flags,
@@ -61,7 +61,7 @@ void deg_foreach_dependent_operation(const Depsgraph * /*graph*/,
   /* Start with scheduling all operations from ID node. */
   TraversalQueue queue;
   Set<OperationNode *> scheduled;
-  for (ComponentNode *comp_node : target_id_node->components.values()) {
+  for (const ComponentNode *comp_node : target_id_node->components.values()) {
     if (comp_node->type == NodeType::VISIBILITY) {
       /* Visibility component is only used internally. It is not to be reporting dependencies to
        * the outer world. */
@@ -87,7 +87,7 @@ void deg_foreach_dependent_operation(const Depsgraph * /*graph*/,
     OperationNode *op_node = queue.front();
     queue.pop_front();
     for (;;) {
-      callback(op_node, user_data);
+      callback(*op_node, user_data);
       /* Schedule outgoing operation nodes. */
       if (op_node->outlinks.size() == 1) {
         OperationNode *to_node = static_cast<OperationNode *>(op_node->outlinks[0]->to);
@@ -132,7 +132,7 @@ void deg_foreach_dependent_operation(const ComponentNode &start_component,
   while (!queue.empty()) {
     OperationNode *op_node = queue.front();
     queue.pop_front();
-    if (!callback(op_node, user_data)) {
+    if (!callback(*op_node, user_data)) {
       /* Don't visit outgoing links when the callback returns false. */
       continue;
     }
@@ -156,34 +156,34 @@ struct ForeachNamedComponentData {
   DEGForeachNamedIDComponentCallback callback;
 };
 
-bool deg_foreach_dependent_component_callback(OperationNode *op_node, void *user_data_v)
+bool deg_foreach_dependent_component_callback(OperationNode &op_node, void *user_data_v)
 {
-  ForeachIDComponentData *user_data = reinterpret_cast<ForeachIDComponentData *>(user_data_v);
-  ComponentNode *comp_node = op_node->owner;
+  ForeachIDComponentData &user_data = *reinterpret_cast<ForeachIDComponentData *>(user_data_v);
+  ComponentNode *comp_node = op_node.owner;
   IDNode *id_node = comp_node->owner;
-  if (id_node != user_data->target_id_node && !user_data->visited.contains(comp_node)) {
-    user_data->callback(id_node->id_orig, nodeTypeToObjectComponent(comp_node->type));
-    user_data->visited.add_new(comp_node);
+  if (id_node != user_data.target_id_node && !user_data.visited.contains(comp_node)) {
+    user_data.callback(id_node->id_orig, nodeTypeToObjectComponent(comp_node->type));
+    user_data.visited.add_new(comp_node);
   }
   return true;
 }
 
-bool deg_foreach_named_dependent_component_callback(OperationNode *op_node, void *user_data_v)
+bool deg_foreach_named_dependent_component_callback(OperationNode &op_node, void *user_data_v)
 {
-  ForeachNamedComponentData *user_data = reinterpret_cast<ForeachNamedComponentData *>(
+  const ForeachNamedComponentData *user_data = reinterpret_cast<ForeachNamedComponentData *>(
       user_data_v);
-  ComponentNode *comp_node = op_node->owner;
-  if (comp_node->type == NodeType::VISIBILITY) {
+  ComponentNode &comp_node = *op_node.owner;
+  if (comp_node.type == NodeType::VISIBILITY) {
     /* Visibility component is only used internally, it should not be handed to the callback. See
      * the assert in `nodeTypeToObjectComponent`.*/
     return true;
   }
-  IDNode *id_node = comp_node->owner;
+  IDNode &id_node = *comp_node.owner;
   return user_data->callback(
-      id_node->id_orig, nodeTypeToObjectComponent(comp_node->type), comp_node->name);
+      id_node.id_orig, nodeTypeToObjectComponent(comp_node.type), comp_node.name);
 }
 
-void deg_foreach_dependent_ID_component(const Depsgraph *graph,
+void deg_foreach_dependent_ID_component(const Depsgraph &graph,
                                         const ID *id,
                                         eDepsObjectComponentType source_component_type,
                                         int flags,
@@ -191,7 +191,7 @@ void deg_foreach_dependent_ID_component(const Depsgraph *graph,
 {
   ForeachIDComponentData data;
   data.callback = callback;
-  data.target_id_node = graph->find_id_node(id);
+  data.target_id_node = graph.find_id_node(id);
   deg_foreach_dependent_operation(graph,
                                   data.target_id_node,
                                   source_component_type,
@@ -200,7 +200,7 @@ void deg_foreach_dependent_ID_component(const Depsgraph *graph,
                                   &data);
 }
 
-void deg_foreach_dependent_component(const Depsgraph *graph,
+void deg_foreach_dependent_component(const Depsgraph &graph,
                                      const ID *start_id,
                                      const eDepsObjectComponentType start_component_type,
                                      const StringRef component_name,
@@ -208,7 +208,7 @@ void deg_foreach_dependent_component(const Depsgraph *graph,
 {
   ForeachNamedComponentData data;
   data.callback = callback;
-  IDNode *id_node = graph->find_id_node(start_id);
+  const IDNode *id_node = graph.find_id_node(start_id);
   if (!id_node) {
     return;
   }
@@ -230,31 +230,31 @@ struct ForeachIDData {
   Set<IDNode *> visited;
 };
 
-bool deg_foreach_dependent_ID_callback(OperationNode *op_node, void *user_data_v)
+bool deg_foreach_dependent_ID_callback(OperationNode &op_node, void *user_data_v)
 {
-  ForeachIDData *user_data = reinterpret_cast<ForeachIDData *>(user_data_v);
-  ComponentNode *comp_node = op_node->owner;
-  IDNode *id_node = comp_node->owner;
-  if (id_node != user_data->target_id_node && !user_data->visited.contains(id_node)) {
-    user_data->callback(id_node->id_orig);
-    user_data->visited.add_new(id_node);
+  ForeachIDData &user_data = *reinterpret_cast<ForeachIDData *>(user_data_v);
+  ComponentNode &comp_node = *op_node.owner;
+  IDNode *id_node = comp_node.owner;
+  if (id_node != user_data.target_id_node && !user_data.visited.contains(id_node)) {
+    user_data.callback(id_node->id_orig);
+    user_data.visited.add_new(id_node);
   }
   return true;
 }
 
-void deg_foreach_dependent_ID(const Depsgraph *graph, const ID *id, DEGForeachIDCallback callback)
+void deg_foreach_dependent_ID(const Depsgraph &graph, const ID *id, DEGForeachIDCallback callback)
 {
   ForeachIDData data;
   data.callback = callback;
-  data.target_id_node = graph->find_id_node(id);
+  data.target_id_node = graph.find_id_node(id);
   deg_foreach_dependent_operation(
       graph, data.target_id_node, DEG_OB_COMP_ANY, 0, deg_foreach_dependent_ID_callback, &data);
 }
 
-void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDCallback callback)
+void deg_foreach_ancestor_ID(const Depsgraph &graph, const ID *id, DEGForeachIDCallback callback)
 {
   /* Start with getting ID node from the graph. */
-  IDNode *target_id_node = graph->find_id_node(id);
+  IDNode *target_id_node = graph.find_id_node(id);
   if (target_id_node == nullptr) {
     /* TODO(sergey): Shall we inform or assert here about attempt to start
      * iterating over non-existing ID? */
@@ -263,7 +263,7 @@ void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDC
   /* Start with scheduling all operations from ID node. */
   TraversalQueue queue;
   Set<OperationNode *> scheduled;
-  for (ComponentNode *comp_node : target_id_node->components.values()) {
+  for (const ComponentNode *comp_node : target_id_node->components.values()) {
     for (OperationNode *op_node : comp_node->operations) {
       queue.push_back(op_node);
       scheduled.add(op_node);
@@ -278,8 +278,8 @@ void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDC
     queue.pop_front();
     for (;;) {
       /* Check whether we need to inform callee about corresponding ID node. */
-      ComponentNode *comp_node = op_node->owner;
-      IDNode *id_node = comp_node->owner;
+      ComponentNode &comp_node = *op_node->owner;
+      IDNode *id_node = comp_node.owner;
       if (!visited.contains(id_node)) {
         /* TODO(sergey): Is it orig or evaluated? */
         callback(id_node->id_orig);
@@ -287,9 +287,9 @@ void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDC
       }
       /* Schedule incoming operation nodes. */
       if (op_node->inlinks.size() == 1) {
-        Node *from = op_node->inlinks[0]->from;
-        if (from->get_class() == NodeClass::OPERATION) {
-          OperationNode *from_node = static_cast<OperationNode *>(from);
+        Node &from = *op_node->inlinks[0]->from;
+        if (from.get_class() == NodeClass::OPERATION) {
+          OperationNode *from_node = static_cast<OperationNode *>(&from);
           if (scheduled.add(from_node)) {
             op_node = from_node;
           }
@@ -300,9 +300,9 @@ void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDC
       }
       else {
         for (Relation *rel : op_node->inlinks) {
-          Node *from = rel->from;
-          if (from->get_class() == NodeClass::OPERATION) {
-            OperationNode *from_node = static_cast<OperationNode *>(from);
+          Node &from = *rel->from;
+          if (from.get_class() == NodeClass::OPERATION) {
+            OperationNode *from_node = static_cast<OperationNode *>(&from);
             if (scheduled.add(from_node)) {
               queue.push_front(from_node);
             }
@@ -314,9 +314,9 @@ void deg_foreach_ancestor_ID(const Depsgraph *graph, const ID *id, DEGForeachIDC
   }
 }
 
-void deg_foreach_id(const Depsgraph *depsgraph, DEGForeachIDCallback callback)
+void deg_foreach_id(const Depsgraph &depsgraph, DEGForeachIDCallback callback)
 {
-  for (const IDNode *id_node : depsgraph->id_nodes) {
+  for (const IDNode *id_node : depsgraph.id_nodes) {
     callback(id_node->id_orig);
   }
 }
@@ -346,7 +346,7 @@ bool deg_scene_component_depends_on_time(const Depsgraph &depsgraph,
     return false;
   }
 
-  IDNode *scene_id_node = depsgraph.find_id_node(reinterpret_cast<const ID *>(&scene));
+  const IDNode *scene_id_node = depsgraph.find_id_node(reinterpret_cast<const ID *>(&scene));
   if (!scene_id_node) {
     BLI_assert_unreachable();
     return false;
@@ -370,10 +370,10 @@ bool deg_scene_component_depends_on_time(const Depsgraph &depsgraph,
   }
 
   while (!queue.empty()) {
-    const Node *current_node = queue.front();
+    const Node &current_node = *queue.front();
     queue.pop();
 
-    for (const Relation *relation : current_node->inlinks) {
+    for (const Relation *relation : current_node.inlinks) {
       const Node *from_node = relation->from;
       if (from_node == time_source_node) {
         return true;
@@ -396,7 +396,8 @@ void DEG_foreach_dependent_ID(const Depsgraph *depsgraph,
                               const ID *id,
                               DEGForeachIDCallback callback)
 {
-  deg::deg_foreach_dependent_ID(reinterpret_cast<const deg::Depsgraph *>(depsgraph), id, callback);
+  deg::deg_foreach_dependent_ID(
+      *reinterpret_cast<const deg::Depsgraph *>(depsgraph), id, callback);
 }
 
 void DEG_foreach_dependent_ID_component(const Depsgraph *depsgraph,
@@ -405,7 +406,7 @@ void DEG_foreach_dependent_ID_component(const Depsgraph *depsgraph,
                                         int flags,
                                         DEGForeachIDComponentCallback callback)
 {
-  deg::deg_foreach_dependent_ID_component(reinterpret_cast<const deg::Depsgraph *>(depsgraph),
+  deg::deg_foreach_dependent_ID_component(*reinterpret_cast<const deg::Depsgraph *>(depsgraph),
                                           id,
                                           source_component_type,
                                           flags,
@@ -416,23 +417,23 @@ void DEG_foreach_ancestor_ID(const Depsgraph *depsgraph,
                              const ID *id,
                              DEGForeachIDCallback callback)
 {
-  deg::deg_foreach_ancestor_ID(reinterpret_cast<const deg::Depsgraph *>(depsgraph), id, callback);
+  deg::deg_foreach_ancestor_ID(*reinterpret_cast<const deg::Depsgraph *>(depsgraph), id, callback);
 }
 
-void DEG_foreach_dependent_component(const Depsgraph *depsgraph,
+void DEG_foreach_dependent_component(const Depsgraph &depsgraph,
                                      const ID *start_id,
                                      const eDepsObjectComponentType start_component_type,
                                      const StringRef start_component_name,
                                      DEGForeachNamedIDComponentCallback callback)
 {
-  const deg::Depsgraph *deg = reinterpret_cast<const deg::Depsgraph *>(depsgraph);
+  const deg::Depsgraph &deg = reinterpret_cast<const deg::Depsgraph &>(depsgraph);
   deg::deg_foreach_dependent_component(
       deg, start_id, start_component_type, start_component_name, callback);
 }
 
 void DEG_foreach_ID(const Depsgraph *depsgraph, DEGForeachIDCallback callback)
 {
-  deg::deg_foreach_id(reinterpret_cast<const deg::Depsgraph *>(depsgraph), callback);
+  deg::deg_foreach_id(*reinterpret_cast<const deg::Depsgraph *>(depsgraph), callback);
 }
 
 bool DEG_scene_component_depends_on_time(const Depsgraph &depsgraph,

@@ -90,7 +90,7 @@ struct Light : public LightData, NonCopyable {
   void sync(ShadowModule &shadows,
             float4x4 object_to_world,
             char visibility_flag,
-            const blender::Light *la,
+            const blender::Light &la,
             uint64_t light_set_membership,
             uint64_t shadow_set_membership,
             float threshold);
@@ -98,19 +98,21 @@ struct Light : public LightData, NonCopyable {
   void shadow_ensure(ShadowModule &shadows);
   void shadow_discard_safe(ShadowModule &shadows);
 
-  void debug_draw();
+  void debug_draw() const;
 
  private:
-  float shadow_lod_min_get(const blender::Light *la);
+  float shadow_lod_min_get(const blender::Light &la) const;
   float shadow_shape_size_get(const blender::Light *la);
-  float attenuation_radius_get(const blender::Light *la, float light_threshold, float light_power);
-  void shape_parameters_set(const blender::Light *la,
+  float attenuation_radius_get(const blender::Light &la,
+                               float light_threshold,
+                               float light_power) const;
+  void shape_parameters_set(const blender::Light &la,
                             const float3 &scale,
                             const float3 &z_axis,
                             float threshold,
                             bool use_jitter);
-  float shape_radiance_get();
-  float point_radiance_get();
+  float shape_radiance_get() const;
+  float point_radiance_get() const;
 };
 
 /** \} */
@@ -199,7 +201,7 @@ class LightModule {
    */
   void set_view(View &view, const int2 extent);
 
-  void shape_display_draw(View &view, gpu::FrameBuffer *view_fb);
+  void shape_display_draw(View &view, gpu::FrameBuffer &view_fb);
   void debug_draw(View &view, gpu::FrameBuffer *view_fb);
 
   template<typename PassType> void bind_resources(PassType &pass)

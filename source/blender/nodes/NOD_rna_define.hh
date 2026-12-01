@@ -23,7 +23,7 @@ namespace blender {
 void rna_Node_update(Main *bmain, Scene *scene, PointerRNA *ptr);
 void rna_Node_socket_update(Main *bmain, Scene *scene, PointerRNA *ptr);
 void rna_Node_update_relations(Main *bmain, Scene *scne, PointerRNA *ptr);
-void rna_Node_Viewer_shortcut_node_set(PointerRNA *ptr, PropertyRNA *prop, int value);
+void rna_Node_Viewer_shortcut_node_set(const PointerRNA &ptr, const PropertyRNA *prop, int value);
 const EnumPropertyItem *rna_NodeSocket_structure_type_item_filter(
     const bNodeTree *ntree, const eNodeSocketDatatype socket_type, bool *r_free);
 
@@ -113,7 +113,7 @@ struct BooleanRNAAccessors {
 const EnumPropertyItem *enum_items_filter(const EnumPropertyItem *original_item_array,
                                           FunctionRef<bool(const EnumPropertyItem &item)> fn);
 
-PropertyRNA *RNA_def_node_enum(StructRNA *srna,
+PropertyRNA &RNA_def_node_enum(StructRNA *srna,
                                const char *identifier,
                                const char *ui_name,
                                const char *ui_description,
@@ -123,7 +123,7 @@ PropertyRNA *RNA_def_node_enum(StructRNA *srna,
                                const EnumPropertyItemFunc item_func = nullptr,
                                bool allow_animation = false);
 
-PropertyRNA *RNA_def_node_boolean(StructRNA *srna,
+PropertyRNA &RNA_def_node_boolean(StructRNA *srna,
                                   const char *identifier,
                                   const char *ui_name,
                                   const char *ui_description,

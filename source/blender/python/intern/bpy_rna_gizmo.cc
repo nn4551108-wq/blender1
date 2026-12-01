@@ -60,9 +60,9 @@ static int py_rna_gizmo_parse(PyObject *o, void *p)
 
 static int py_rna_gizmo_target_id_parse(PyObject *o, void *p)
 {
-  BPyGizmoWithTarget *gizmo_with_target = static_cast<BPyGizmoWithTarget *>(p);
+  BPyGizmoWithTarget &gizmo_with_target = *static_cast<BPyGizmoWithTarget *>(p);
   /* Must be set by `py_rna_gizmo_parse`. */
-  wmGizmo *gz = gizmo_with_target->gz;
+  wmGizmo *gz = gizmo_with_target.gz;
   BLI_assert(gz != nullptr);
 
   if (!PyUnicode_Check(o)) {
@@ -70,7 +70,7 @@ static int py_rna_gizmo_target_id_parse(PyObject *o, void *p)
     return 0;
   }
   const char *gz_prop_id = PyUnicode_AsUTF8(o);
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, gz_prop_id);
+  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(*gz, gz_prop_id);
   if (gz_prop == nullptr) {
     PyErr_Format(PyExc_ValueError,
                  "Gizmo target property '%s.%s' not found!",
@@ -78,7 +78,7 @@ static int py_rna_gizmo_target_id_parse(PyObject *o, void *p)
                  gz_prop_id);
     return 0;
   }
-  gizmo_with_target->gz_prop = gz_prop;
+  gizmo_with_target.gz_prop = gz_prop;
   return 1;
 }
 
@@ -87,9 +87,9 @@ static int py_rna_gizmo_target_id_parse_and_ensure_is_valid(PyObject *o, void *p
   if (py_rna_gizmo_target_id_parse(o, p) == 0) {
     return 0;
   }
-  BPyGizmoWithTarget *gizmo_with_target = static_cast<BPyGizmoWithTarget *>(p);
-  wmGizmo *gz = gizmo_with_target->gz;
-  wmGizmoProperty *gz_prop = gizmo_with_target->gz_prop;
+  const BPyGizmoWithTarget &gizmo_with_target = *static_cast<BPyGizmoWithTarget *>(p);
+  const wmGizmo *gz = gizmo_with_target.gz;
+  const wmGizmoProperty &gz_prop = *gizmo_with_target.gz_prop;
   if (!WM_gizmo_target_property_is_valid(gz_prop)) {
     const char *gz_prop_id = PyUnicode_AsUTF8(o);
     PyErr_Format(PyExc_ValueError,
@@ -104,9 +104,9 @@ static int py_rna_gizmo_target_id_parse_and_ensure_is_valid(PyObject *o, void *p
 
 static int py_rna_gizmo_target_type_id_parse(PyObject *o, void *p)
 {
-  BPyGizmoWithTargetType *gizmo_with_target = static_cast<BPyGizmoWithTargetType *>(p);
+  BPyGizmoWithTargetType &gizmo_with_target = *static_cast<BPyGizmoWithTargetType *>(p);
   /* Must be set first. */
-  wmGizmo *gz = gizmo_with_target->gz;
+  wmGizmo *gz = gizmo_with_target.gz;
   BLI_assert(gz != nullptr);
 
   if (!PyUnicode_Check(o)) {
@@ -114,7 +114,7 @@ static int py_rna_gizmo_target_type_id_parse(PyObject *o, void *p)
     return 0;
   }
   const char *gz_prop_id = PyUnicode_AsUTF8(o);
-  const wmGizmoPropertyType *gz_prop_type = WM_gizmotype_target_property_find(gz->type,
+  const wmGizmoPropertyType *gz_prop_type = WM_gizmotype_target_property_find(*gz->type,
                                                                               gz_prop_id);
   if (gz_prop_type == nullptr) {
     PyErr_Format(PyExc_ValueError,
@@ -123,7 +123,7 @@ static int py_rna_gizmo_target_type_id_parse(PyObject *o, void *p)
                  gz_prop_id);
     return 0;
   }
-  gizmo_with_target->gz_prop_type = gz_prop_type;
+  gizmo_with_target.gz_prop_type = gz_prop_type;
   return 1;
 }
 
@@ -151,9 +151,9 @@ static void py_rna_gizmo_handler_get_cb(const wmGizmo * /*gz*/,
 {
   const PyGILState_STATE gilstate = PyGILState_Ensure();
 
-  BPyGizmoHandlerUserData *data = static_cast<BPyGizmoHandlerUserData *>(
+  BPyGizmoHandlerUserData &data = *static_cast<BPyGizmoHandlerUserData *>(
       gz_prop->custom_func.user_data);
-  PyObject *ret = PyObject_CallObject(data->fn_slots[BPY_GIZMO_FN_SLOT_GET], nullptr);
+  PyObject *ret = PyObject_CallObject(data.fn_slots[BPY_GIZMO_FN_SLOT_GET], nullptr);
   if (ret == nullptr) {
     goto fail;
   }
@@ -250,10 +250,10 @@ static void py_rna_gizmo_handler_range_get_cb(const wmGizmo * /*gz*/,
 {
   const PyGILState_STATE gilstate = PyGILState_Ensure();
 
-  BPyGizmoHandlerUserData *data = static_cast<BPyGizmoHandlerUserData *>(
+  BPyGizmoHandlerUserData &data = *static_cast<BPyGizmoHandlerUserData *>(
       gz_prop->custom_func.user_data);
 
-  PyObject *ret = PyObject_CallObject(data->fn_slots[BPY_GIZMO_FN_SLOT_RANGE_GET], nullptr);
+  PyObject *ret = PyObject_CallObject(data.fn_slots[BPY_GIZMO_FN_SLOT_RANGE_GET], nullptr);
   if (ret == nullptr) {
     goto fail;
   }
@@ -299,12 +299,12 @@ fail:
   PyGILState_Release(gilstate);
 }
 
-static void py_rna_gizmo_handler_free_cb(const wmGizmo * /*gz*/, wmGizmoProperty *gz_prop)
+static void py_rna_gizmo_handler_free_cb(const wmGizmo & /*gz*/, wmGizmoProperty &gz_prop)
 {
   const PyGILState_STATE gilstate = PyGILState_Ensure();
 
   BPyGizmoHandlerUserData *data = static_cast<BPyGizmoHandlerUserData *>(
-      gz_prop->custom_func.user_data);
+      gz_prop.custom_func.user_data);
 
   for (int i = 0; i < BPY_GIZMO_FN_SLOT_LEN; i++) {
     Py_XDECREF(data->fn_slots[i]);
@@ -416,7 +416,7 @@ static PyObject *bpy_gizmo_target_set_handler(PyObject * /*self*/, PyObject *arg
     fn_params.range_get_fn = py_rna_gizmo_handler_range_get_cb;
     fn_params.free_fn = py_rna_gizmo_handler_free_cb;
     fn_params.user_data = data;
-    WM_gizmo_target_property_def_func_ptr(gz, gz_prop_type, &fn_params);
+    WM_gizmo_target_property_def_func_ptr(*gz, *gz_prop_type, fn_params);
   }
 
   Py_RETURN_NONE;
@@ -460,7 +460,7 @@ static PyObject *bpy_gizmo_target_get_value(PyObject * /*self*/, PyObject *args,
   };
 
   int array_len;
-  wmGizmo *gz;
+  const wmGizmo *gz;
   wmGizmoProperty *gz_prop;
 
   if (!_PyArg_ParseTupleAndKeywordsFast(args,
@@ -479,16 +479,16 @@ static PyObject *bpy_gizmo_target_get_value(PyObject * /*self*/, PyObject *args,
   gz = params.gz_with_target.gz;
   gz_prop = params.gz_with_target.gz_prop;
 
-  array_len = WM_gizmo_target_property_array_length(gz, gz_prop);
+  array_len = WM_gizmo_target_property_array_length(gz, *gz_prop);
   switch (gz_prop->type->data_type) {
     case PROP_FLOAT: {
       if (array_len != 0) {
         float *value = static_cast<float *>(BLI_array_alloca(value, array_len));
-        WM_gizmo_target_property_float_get_array(gz, gz_prop, value);
+        WM_gizmo_target_property_float_get_array(gz, *gz_prop, value);
         return PyC_Tuple_PackArray_F32(value, array_len);
       }
 
-      const float value = WM_gizmo_target_property_float_get(gz, gz_prop);
+      const float value = WM_gizmo_target_property_float_get(gz, *gz_prop);
       return PyFloat_FromDouble(value);
     }
     default: {
@@ -530,7 +530,7 @@ static PyObject *bpy_gizmo_target_set_value(PyObject * /*self*/, PyObject *args,
       nullptr,
   };
 
-  wmGizmo *gz;
+  const wmGizmo *gz;
   wmGizmoProperty *gz_prop;
   int array_len;
 
@@ -552,7 +552,7 @@ static PyObject *bpy_gizmo_target_set_value(PyObject * /*self*/, PyObject *args,
   gz = params.gz_with_target.gz;
   gz_prop = params.gz_with_target.gz_prop;
 
-  array_len = WM_gizmo_target_property_array_length(gz, gz_prop);
+  array_len = WM_gizmo_target_property_array_length(gz, *gz_prop);
   switch (gz_prop->type->data_type) {
     case PROP_FLOAT: {
       if (array_len != 0) {
@@ -566,14 +566,14 @@ static PyObject *bpy_gizmo_target_set_value(PyObject * /*self*/, PyObject *args,
         {
           goto fail;
         }
-        WM_gizmo_target_property_float_set_array(BPY_context_get(), gz, gz_prop, value);
+        WM_gizmo_target_property_float_set_array(BPY_context_get(), gz, *gz_prop, value);
       }
       else {
         float value;
         if ((value = PyFloat_AsDouble(params.value)) == -1.0f && PyErr_Occurred()) {
           goto fail;
         }
-        WM_gizmo_target_property_float_set(BPY_context_get(), gz, gz_prop, value);
+        WM_gizmo_target_property_float_set(BPY_context_get(), gz, *gz_prop, value);
       }
       Py_RETURN_NONE;
     }
@@ -615,7 +615,7 @@ static PyObject *bpy_gizmo_target_get_range(PyObject * /*self*/, PyObject *args,
       nullptr,
   };
 
-  wmGizmo *gz;
+  const wmGizmo *gz;
   wmGizmoProperty *gz_prop;
 
   if (!_PyArg_ParseTupleAndKeywordsFast(args,
@@ -637,7 +637,7 @@ static PyObject *bpy_gizmo_target_get_range(PyObject * /*self*/, PyObject *args,
   switch (gz_prop->type->data_type) {
     case PROP_FLOAT: {
       float range[2];
-      WM_gizmo_target_property_float_range_get(gz, gz_prop, range);
+      WM_gizmo_target_property_float_range_get(gz, *gz_prop, range);
       return PyC_Tuple_PackArray_F32(range, 2);
     }
     default: {
@@ -700,12 +700,12 @@ bool BPY_rna_gizmo_module(PyObject *mod_par)
 #endif
 
   for (int i = 0; i < ARRAY_SIZE(method_def_array); i++) {
-    PyMethodDef *m = &method_def_array[i];
-    PyObject *func = PyCFunction_New(m, nullptr);
+    PyMethodDef &m = method_def_array[i];
+    PyObject *func = PyCFunction_New(&m, nullptr);
     PyObject *func_inst = PyInstanceMethod_New(func);
     Py_DECREF(func);
     char name_prefix[128];
-    PyOS_snprintf(name_prefix, sizeof(name_prefix), "_rna_gizmo_%s", m->ml_name);
+    PyOS_snprintf(name_prefix, sizeof(name_prefix), "_rna_gizmo_%s", m.ml_name);
     /* TODO: return a type that binds nearly to a method. */
     PyModule_AddObject(mod_par, name_prefix, func_inst);
   }

@@ -34,7 +34,7 @@ ID *TreeElementGPencilEffectBase::owner_id(Object &object)
   return &object.id;
 }
 
-void TreeElementGPencilEffectBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementGPencilEffectBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
 
   for (const auto [index, fx] : object_.shader_fx.enumerate()) {
@@ -43,7 +43,7 @@ void TreeElementGPencilEffectBase::expand(SpaceOutliner & /*space_outliner*/) co
 }
 
 TreeElementGPencilEffect::TreeElementGPencilEffect(TreeElement &legacy_te,
-                                                   Object & /*object*/,
+                                                   const Object & /*object*/,
                                                    ShaderFxData &fx)
     : AbstractTreeElement(legacy_te), /* object_(object), */ fx_(fx)
 {
@@ -52,12 +52,12 @@ TreeElementGPencilEffect::TreeElementGPencilEffect(TreeElement &legacy_te,
   legacy_te.directdata = &fx_;
 }
 
-ID *TreeElementGPencilEffect::owner_id(Object &object, ShaderFxData & /*fx*/)
+ID *TreeElementGPencilEffect::owner_id(Object &object, const ShaderFxData & /*fx*/)
 {
   return &object.id;
 }
 
-void TreeElementGPencilEffect::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementGPencilEffect::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   if (fx_.type == eShaderFxType_Swirl) {
     /* The effect may reference no object, in which case there is nothing to show. */

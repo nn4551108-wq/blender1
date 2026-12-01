@@ -42,79 +42,79 @@ namespace blender {
 
 static void init_data(ModifierData *md)
 {
-  VolumeToMeshModifierData *vmmd = reinterpret_cast<VolumeToMeshModifierData *>(md);
-  vmmd->object = nullptr;
-  vmmd->threshold = 0.1f;
-  STRNCPY(vmmd->grid_name, "density");
-  vmmd->adaptivity = 0.0f;
-  vmmd->resolution_mode = VOLUME_TO_MESH_RESOLUTION_MODE_GRID;
-  vmmd->voxel_amount = 32;
-  vmmd->voxel_size = 0.1f;
-  vmmd->flag = VolumeToMeshFlag{};
+  VolumeToMeshModifierData &vmmd = *reinterpret_cast<VolumeToMeshModifierData *>(md);
+  vmmd.object = nullptr;
+  vmmd.threshold = 0.1f;
+  STRNCPY(vmmd.grid_name, "density");
+  vmmd.adaptivity = 0.0f;
+  vmmd.resolution_mode = VOLUME_TO_MESH_RESOLUTION_MODE_GRID;
+  vmmd.voxel_amount = 32;
+  vmmd.voxel_size = 0.1f;
+  vmmd.flag = VolumeToMeshFlag{};
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  VolumeToMeshModifierData *vmmd = reinterpret_cast<VolumeToMeshModifierData *>(md);
-  DEG_add_depends_on_transform_relation(ctx->node, "Volume to Mesh Modifier");
-  if (vmmd->object) {
+  const VolumeToMeshModifierData &vmmd = reinterpret_cast<VolumeToMeshModifierData &>(md);
+  DEG_add_depends_on_transform_relation(ctx.node, "Volume to Mesh Modifier");
+  if (vmmd.object) {
     DEG_add_object_relation(
-        ctx->node, vmmd->object, DEG_OB_COMP_GEOMETRY, "Volume to Mesh Modifier");
+        ctx.node, *vmmd.object, DEG_OB_COMP_GEOMETRY, "Volume to Mesh Modifier");
     DEG_add_object_relation(
-        ctx->node, vmmd->object, DEG_OB_COMP_TRANSFORM, "Volume to Mesh Modifier");
+        ctx.node, *vmmd.object, DEG_OB_COMP_TRANSFORM, "Volume to Mesh Modifier");
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  VolumeToMeshModifierData *vmmd = reinterpret_cast<VolumeToMeshModifierData *>(md);
-  walk(user_data, ob, reinterpret_cast<ID **>(&vmmd->object), IDWALK_CB_NOP);
+  VolumeToMeshModifierData &vmmd = reinterpret_cast<VolumeToMeshModifierData &>(md);
+  walk(user_data, ob, reinterpret_cast<ID **>(&vmmd.object), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
-  VolumeToMeshModifierData *vmmd = static_cast<VolumeToMeshModifierData *>(ptr->data);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
+  const VolumeToMeshModifierData &vmmd = *static_cast<VolumeToMeshModifierData *>(ptr.data);
 
   layout.use_property_split_set(true);
 
   {
     ui::Layout &col = layout.column(false);
-    col.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col.prop(ptr, "grid_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "grid_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   {
     ui::Layout &col = layout.column(false);
-    col.prop(ptr, "resolution_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    if (vmmd->resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT) {
-      col.prop(ptr, "voxel_amount", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "resolution_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (vmmd.resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT) {
+      col.prop(&ptr, "voxel_amount", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
-    else if (vmmd->resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_SIZE) {
-      col.prop(ptr, "voxel_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    else if (vmmd.resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_SIZE) {
+      col.prop(&ptr, "voxel_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
   }
 
   {
     ui::Layout &col = layout.column(false);
-    col.prop(ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col.prop(ptr, "adaptivity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col.prop(ptr, "use_smooth_shade", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "threshold", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "adaptivity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(&ptr, "use_smooth_shade", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_VolumeToMesh, panel_draw);
 }
 
-static Mesh *create_empty_mesh(const Mesh *input_mesh)
+static Mesh &create_empty_mesh(const Mesh &input_mesh)
 {
-  Mesh *new_mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+  Mesh &new_mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
   BKE_mesh_copy_parameters_for_eval(new_mesh, input_mesh);
   return new_mesh;
 }
@@ -122,38 +122,37 @@ static Mesh *create_empty_mesh(const Mesh *input_mesh)
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *input_mesh)
 {
 #ifdef WITH_OPENVDB
-  VolumeToMeshModifierData *vmmd = reinterpret_cast<VolumeToMeshModifierData *>(md);
-  if (vmmd->object == nullptr) {
-    return create_empty_mesh(input_mesh);
+  VolumeToMeshModifierData &vmmd = *reinterpret_cast<VolumeToMeshModifierData *>(md);
+  if (vmmd.object == nullptr) {
+    return &create_empty_mesh(*input_mesh);
   }
-  if (vmmd->object->type != OB_VOLUME) {
-    return create_empty_mesh(input_mesh);
+  if (vmmd.object->type != OB_VOLUME) {
+    return &create_empty_mesh(*input_mesh);
   }
-  if (vmmd->resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_SIZE &&
-      vmmd->voxel_size == 0.0f)
+  if (vmmd.resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_SIZE && vmmd.voxel_size == 0.0f)
   {
-    return create_empty_mesh(input_mesh);
+    return &create_empty_mesh(*input_mesh);
   }
-  if (vmmd->resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT &&
-      vmmd->voxel_amount == 0)
+  if (vmmd.resolution_mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT &&
+      vmmd.voxel_amount == 0)
   {
-    return create_empty_mesh(input_mesh);
+    return &create_empty_mesh(*input_mesh);
   }
 
-  const Volume *volume = id_cast<Volume *>(vmmd->object->data);
+  const Volume &volume = *id_cast<Volume *>(vmmd.object->data);
 
   BKE_volume_load(volume, DEG_get_bmain(ctx->depsgraph));
-  const bke::VolumeGridData *volume_grid = BKE_volume_grid_find(volume, vmmd->grid_name);
+  const bke::VolumeGridData *volume_grid = BKE_volume_grid_find(volume, vmmd.grid_name);
   if (volume_grid == nullptr) {
-    BKE_modifier_set_error(ctx->object, md, "Cannot find '%s' grid", vmmd->grid_name);
-    return create_empty_mesh(input_mesh);
+    BKE_modifier_set_error(ctx->object, *md, "Cannot find '%s' grid", vmmd.grid_name);
+    return &create_empty_mesh(*input_mesh);
   }
 
   bke::VolumeTreeAccessToken tree_token;
   const openvdb::GridBase &local_grid = volume_grid->grid(tree_token);
 
   openvdb::math::Transform::Ptr transform = local_grid.transform().copy();
-  transform->postMult(openvdb::Mat4d(vmmd->object->object_to_world().base_ptr()));
+  transform->postMult(openvdb::Mat4d(vmmd.object->object_to_world().base_ptr()));
   openvdb::Mat4d imat = openvdb::Mat4d(ctx->object->world_to_object().base_ptr());
   /* `imat` had floating point issues and wasn't affine. */
   imat.setCol(3, openvdb::Vec4d(0, 0, 0, 1));
@@ -163,28 +162,28 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   openvdb::GridBase::ConstPtr transformed_grid = local_grid.copyGridReplacingTransform(transform);
 
   bke::VolumeToMeshResolution resolution;
-  resolution.mode = (VolumeToMeshResolutionMode)vmmd->resolution_mode;
+  resolution.mode = (VolumeToMeshResolutionMode)vmmd.resolution_mode;
   if (resolution.mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT) {
-    resolution.settings.voxel_amount = vmmd->voxel_amount;
+    resolution.settings.voxel_amount = vmmd.voxel_amount;
   }
   if (resolution.mode == VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_SIZE) {
-    resolution.settings.voxel_size = vmmd->voxel_size;
+    resolution.settings.voxel_size = vmmd.voxel_size;
   }
 
-  Mesh *mesh = bke::volume_to_mesh(
-      *transformed_grid, resolution, vmmd->threshold, vmmd->adaptivity);
+  Mesh *mesh = &bke::volume_to_mesh(
+      *transformed_grid, resolution, vmmd.threshold, vmmd.adaptivity);
   if (mesh == nullptr) {
-    BKE_modifier_set_error(ctx->object, md, "Could not generate mesh from grid");
-    return create_empty_mesh(input_mesh);
+    BKE_modifier_set_error(ctx->object, *md, "Could not generate mesh from grid");
+    return &create_empty_mesh(*input_mesh);
   }
 
-  BKE_mesh_copy_parameters_for_eval(mesh, input_mesh);
-  bke::mesh_smooth_set(*mesh, vmmd->flag & VOLUME_TO_MESH_USE_SMOOTH_SHADE);
+  BKE_mesh_copy_parameters_for_eval(*mesh, *input_mesh);
+  bke::mesh_smooth_set(*mesh, vmmd.flag & VOLUME_TO_MESH_USE_SMOOTH_SHADE);
   return mesh;
 #else
   UNUSED_VARS(md);
-  BKE_modifier_set_error(ctx->object, md, "Compiled without OpenVDB");
-  return create_empty_mesh(input_mesh);
+  BKE_modifier_set_error(ctx->object, *md, "Compiled without OpenVDB");
+  return create_empty_mesh(*input_mesh);
 #endif
 }
 

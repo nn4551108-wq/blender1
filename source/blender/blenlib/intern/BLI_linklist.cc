@@ -241,18 +241,18 @@ void *BLI_linklist_pop_pool(LinkNode **listp, BLI_mempool *mempool)
 
 void BLI_linklist_insert_after(LinkNode **listp, void *ptr)
 {
-  LinkNode *nlink = MEM_new_zeroed<LinkNode>(__func__);
+  LinkNode &nlink = *MEM_new_zeroed<LinkNode>(__func__);
   LinkNode *node = *listp;
 
-  nlink->link = ptr;
+  nlink.link = ptr;
 
   if (node) {
-    nlink->next = node->next;
-    node->next = nlink;
+    nlink.next = node->next;
+    node->next = &nlink;
   }
   else {
-    nlink->next = nullptr;
-    *listp = nlink;
+    nlink.next = nullptr;
+    *listp = &nlink;
   }
 }
 

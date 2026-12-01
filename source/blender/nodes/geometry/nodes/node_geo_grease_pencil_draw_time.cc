@@ -27,7 +27,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilDrawTime"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilDrawTime"_ustr);
   ntype.ui_name = "Grease Pencil Draw Time";
   ntype.ui_description = "Retrieve information as to when a Grease Pencil curve was drawn";
   ntype.nclass = NODE_CLASS_INPUT;

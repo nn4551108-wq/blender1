@@ -103,7 +103,7 @@ class DebugDraw {
    * Draw all debug shapes to the given current view / frame-buffer.
    * Draw buffers will be emptied and ready for new debug data.
    */
-  void display_to_view(View &view);
+  void display_to_view(const View &view);
 
   /** Get GPU debug draw buffer. Can, return nullptr if WITH_DRAW_DEBUG is not enabled. */
   gpu::StorageBuf *gpu_draw_buf_get();
@@ -137,7 +137,7 @@ class DebugDraw {
   static uint color_pack(float4 color);
 
  private:
-  void display_lines(View &view);
+  void display_lines(const View &view);
 
   void clear_gpu_data();
 };

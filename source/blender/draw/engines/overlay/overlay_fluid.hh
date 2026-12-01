@@ -83,7 +83,7 @@ class Fluids : Overlay {
                    Resources &res,
                    const State &state) final
   {
-    Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
 
     /* Do not show for dupli objects as the fluid is baked for the original object. */
     if (is_from_dupli_or_set(ob)) {
@@ -97,8 +97,8 @@ class Fluids : Overlay {
       return;
     }
 
-    FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
-    FluidDomainSettings *fds = fmd->domain;
+    FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
+    FluidDomainSettings *fds = fmd.domain;
 
     if (fds == nullptr) {
       return;
@@ -121,7 +121,7 @@ class Fluids : Overlay {
       float4x4 voxel_cube_mat = math::from_loc_scale<float4x4>(min, float3(fds->cell_size) / 2.0f);
       /* Move small cube into the domain, otherwise its centered on corner of domain object. */
       voxel_cube_mat = math::translate(voxel_cube_mat, float3(1.0f));
-      voxel_cube_mat = ob->object_to_world() * voxel_cube_mat;
+      voxel_cube_mat = ob.object_to_world() * voxel_cube_mat;
 
       const float4 &color = res.object_wire_color(ob_ref, state);
       cube_buf_.append({voxel_cube_mat, color, 1.0f}, sel_id);
@@ -246,13 +246,13 @@ class Fluids : Overlay {
 
   void draw_line(Framebuffer &framebuffer, Manager &manager, View &view) final
   {
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(fluid_ps_, view);
   }
 
  private:
   /* Return axis index or -1 if no slice. */
-  int slide_axis_get(FluidDomainSettings &fluid_domain_settings) const
+  int slide_axis_get(const FluidDomainSettings &fluid_domain_settings) const
   {
     if (fluid_domain_settings.axis_slice_method != AXIS_SLICE_SINGLE) {
       return -1;

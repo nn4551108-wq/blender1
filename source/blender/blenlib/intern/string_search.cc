@@ -318,7 +318,7 @@ static int get_best_word_index_that_startswith(StringRef query,
 static int get_word_index_that_fuzzy_matches(StringRef query,
                                              Span<StringRef> words,
                                              Span<int> word_match_map,
-                                             int *r_error_count)
+                                             int &r_error_count)
 {
   for (const int i : words.index_range()) {
     if (word_match_map[i] != unused_word) {
@@ -327,7 +327,7 @@ static int get_word_index_that_fuzzy_matches(StringRef query,
     StringRef word = words[i];
     const int error_count = get_fuzzy_match_errors(query, word);
     if (error_count >= 0) {
-      *r_error_count = error_count;
+      r_error_count = error_count;
       return i;
     }
   }
@@ -381,7 +381,7 @@ static std::optional<float> score_query_against_words(Span<StringRef> query_word
       /* Fuzzy match against words. */
       int error_count = 0;
       const int word_index = get_word_index_that_fuzzy_matches(
-          query_word, item.normalized_words, word_match_map, &error_count);
+          query_word, item.normalized_words, word_match_map, error_count);
       if (word_index >= 0) {
         total_match_score += 3 - error_count;
         word_match_map[word_index] = query_word_index;

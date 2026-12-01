@@ -23,16 +23,16 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *fx)
+static void init_data(ShaderFxData &fx)
 {
-  WaveShaderFxData *gpfx = reinterpret_cast<WaveShaderFxData *>(fx);
-  gpfx->amplitude = 10.0f;
-  gpfx->period = 20.0f;
-  gpfx->phase = 0.0f;
-  gpfx->orientation = 1;
+  WaveShaderFxData &gpfx = reinterpret_cast<WaveShaderFxData &>(fx);
+  gpfx.amplitude = 10.0f;
+  gpfx.period = 20.0f;
+  gpfx.phase = 0.0f;
+  gpfx.orientation = 1;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
@@ -41,19 +41,19 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "orientation", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "amplitude", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "period", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "phase", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "orientation", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "amplitude", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "period", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "phase", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   shaderfx_panel_register(region_type, eShaderFxType_Wave, panel_draw);
 }

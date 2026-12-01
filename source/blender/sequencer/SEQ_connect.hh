@@ -19,7 +19,7 @@ struct StripConnection;
 namespace seq {
 
 void connections_duplicate(ListBaseT<StripConnection> *connections_dst,
-                           ListBaseT<StripConnection> *connections_src);
+                           const ListBaseT<StripConnection> &connections_src);
 
 /**
  * Completely disconnect the strip(s) from any connections with other strips. This function also
@@ -27,7 +27,7 @@ void connections_duplicate(ListBaseT<StripConnection> *connections_dst,
  * connected.
  */
 bool disconnect(Strip *strip);
-bool disconnect(VectorSet<Strip *> &strip_list);
+bool disconnect(const VectorSet<Strip *> &strip_list);
 
 /**
  * Ensure that the \a strip has only bidirectional connections (expected behavior).
@@ -62,7 +62,7 @@ bool is_strip_connected(const Strip *strip);
  * Check whether the \a strip_list are a single connection "group", that is, they are all
  * connected to each other and there are no outside connections.
  */
-bool are_strips_connected_together(VectorSet<Strip *> &strip_list);
+bool are_strips_connected_together(const VectorSet<Strip *> &strip_list);
 
 }  // namespace seq
 }  // namespace blender

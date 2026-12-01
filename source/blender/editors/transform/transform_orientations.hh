@@ -22,20 +22,20 @@ struct ViewLayer;
 
 namespace ed::transform {
 
-bool gimbal_axis_pose(Object *ob, const bPoseChannel *pchan, float gmat[3][3]);
-bool gimbal_axis_object(Object *ob, float gmat[3][3]);
+bool gimbal_axis_pose(const Object &ob, const bPoseChannel &pchan, float gmat[3][3]);
+bool gimbal_axis_object(const Object &ob, float gmat[3][3]);
 
 /**
  * Sets the matrix of the specified space orientation.
  * If the matrix cannot be obtained, an orientation different from the one informed is returned.
  */
-short transform_orientation_matrix_get(bContext *C,
-                                       TransInfo *t,
+short transform_orientation_matrix_get(const bContext *C,
+                                       TransInfo &t,
                                        short orient_index,
                                        const float custom[3][3],
                                        float r_spacemtx[3][3]);
-const char *transform_orientations_spacename_get(TransInfo *t, short orient_type);
-void transform_orientations_current_set(TransInfo *t, short orient_index);
+const char *transform_orientations_spacename_get(const TransInfo &t, short orient_type);
+void transform_orientations_current_set(TransInfo &t, short orient_index);
 
 /**
  * Those two fill in mat and return non-zero on success.
@@ -61,11 +61,11 @@ void createSpaceNormalTangent_or_fallback(float mat[3][3],
                                           const float normal[3],
                                           const float tangent[3]);
 
-TransformOrientation *addMatrixSpace(bContext *C,
+TransformOrientation &addMatrixSpace(const bContext *C,
                                      float mat[3][3],
                                      const char *name,
                                      bool overwrite);
-void applyTransformOrientation(const TransformOrientation *ts, float r_mat[3][3], char r_name[64]);
+void applyTransformOrientation(const TransformOrientation &ts, float r_mat[3][3], char r_name[64]);
 
 enum {
   ORIENTATION_NONE = 0,
@@ -91,7 +91,7 @@ int getTransformOrientation_ex(const Main &bmain,
                                short around,
                                float r_normal[3],
                                float r_plane[3]);
-int getTransformOrientation(const bContext *C, float r_normal[3], float r_plane[3]);
+int getTransformOrientation(const bContext &C, float r_normal[3], float r_plane[3]);
 
 }  // namespace ed::transform
 }  // namespace blender

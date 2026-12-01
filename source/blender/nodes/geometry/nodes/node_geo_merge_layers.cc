@@ -65,7 +65,7 @@ static GreasePencil *merge_by_name(const GreasePencil &src_grease_pencil,
   FieldEvaluator field_evaluator{field_context, src_grease_pencil.layers().size()};
   field_evaluator.add(selection_field);
   field_evaluator.evaluate();
-  return geometry::merge_layers_by_name(
+  return &geometry::merge_layers_by_name(
       src_grease_pencil, field_evaluator.get_evaluated<bool>(0), attribute_filter);
 }
 
@@ -132,7 +132,8 @@ static void merge_layers(GeometrySet &geometry,
       if (old_layers_num == new_layers_num) {
         return;
       }
-      new_grease_pencil = geometry::merge_layers(*src_grease_pencil, layers_map, attribute_filter);
+      new_grease_pencil = &geometry::merge_layers(
+          *src_grease_pencil, layers_map, attribute_filter);
       break;
     }
   }
@@ -156,7 +157,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMergeLayers"_ustr, GEO_NODE_MERGE_LAYERS);
+  geo_node_type_base(ntype, "GeometryNodeMergeLayers"_ustr, GEO_NODE_MERGE_LAYERS);
   ntype.ui_name = "Merge Layers";
   ntype.ui_description = "Join groups of Grease Pencil layers into one";
   ntype.enum_name_legacy = "MERGE_LAYERS";

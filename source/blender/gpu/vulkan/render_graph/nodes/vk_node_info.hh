@@ -207,7 +207,7 @@ class VKNodeInfo : public NonCopyable {
    */
   virtual void build_links(VKResourceStateTracker &resources,
                            VKRenderGraphLinks &links,
-                           const CreateInfo &create_info) = 0;
+                           const CreateInfo &create_info) const = 0;
 
   /**
    * Build the commands and add them to the command_buffer.
@@ -218,7 +218,7 @@ class VKNodeInfo : public NonCopyable {
   virtual void build_commands(VKCommandBufferInterface &command_buffer,
                               Data &data,
                               Span<uint8_t> storage_push_constants,
-                              VKBoundPipelines &r_bound_pipelines) = 0;
+                              VKBoundPipelines &r_bound_pipelines) const = 0;
 };
 /**
  * Info class for a draw node type using the new allocation model.
@@ -268,7 +268,7 @@ class VKDrawNodeInfo : public NonCopyable {
   virtual void build_links(VKResourceStateTracker &resources,
                            VKRenderGraphLinks &links,
                            const CreateInfo &create_info,
-                           Data &data) = 0;
+                           Data &data) const = 0;
 
   /**
    * Build the commands and add them to the command_buffer.
@@ -276,6 +276,6 @@ class VKDrawNodeInfo : public NonCopyable {
   virtual void build_commands(VKCommandBufferInterface &command_buffer,
                               Data &data,
                               Span<uint8_t> storage_push_constants,
-                              VKBoundPipelines &r_bound_pipelines) = 0;
+                              VKBoundPipelines &r_bound_pipelines) const = 0;
 };
 }  // namespace blender::gpu::render_graph

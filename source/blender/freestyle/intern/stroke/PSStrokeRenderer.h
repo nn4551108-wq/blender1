@@ -30,7 +30,7 @@ class PSStrokeRenderer : public StrokeRenderer {
   PSStrokeRenderer(const char *iFileName = nullptr);
 
   /** Renders a stroke rep */
-  virtual void RenderStrokeRep(StrokeRep *iStrokeRep) const;
+  virtual void RenderStrokeRep(StrokeRep &iStrokeRep) const;
   virtual void RenderStrokeRepBasic(StrokeRep *iStrokeRep) const;
 
  protected:

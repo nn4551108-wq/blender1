@@ -27,7 +27,7 @@ class AnimrigAnimDataTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     material = BKE_id_new<Material>(bmain, "MAMaterial");
 
     world = BKE_id_new<World>(bmain, "WOWorld");

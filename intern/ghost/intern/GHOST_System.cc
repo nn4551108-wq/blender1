@@ -76,9 +76,9 @@ void GHOST_System::setWindowCSD_Layout(const GHOST_CSD_Layout &layout)
   window_csd_layout_ = layout;
 }
 
-void GHOST_System::setIconGenerator(const GHOST_IconGenerator *icon_generator)
+void GHOST_System::setIconGenerator(const GHOST_IconGenerator &icon_generator)
 {
-  icon_generator_ = icon_generator;
+  icon_generator_ = &icon_generator;
 }
 
 GHOST_ITimerTask *GHOST_System::installTimer(uint64_t delay,
@@ -130,9 +130,9 @@ GHOST_TSuccess GHOST_System::disposeWindow(GHOST_IWindow *window)
   return success;
 }
 
-bool GHOST_System::validWindow(GHOST_IWindow *window)
+bool GHOST_System::validWindow(const GHOST_IWindow &window) const
 {
-  return window_manager_->getWindowFound(window);
+  return window_manager_->getWindowFound(&window);
 }
 
 GHOST_IWindow *GHOST_System::getWindowUnderCursor(int32_t x, int32_t y)
@@ -149,16 +149,16 @@ GHOST_IWindow *GHOST_System::getWindowUnderCursor(int32_t x, int32_t y)
 
   for (iwindow_iter = windows.rbegin(); iwindow_iter != windows.rend(); ++iwindow_iter) {
 
-    GHOST_IWindow *win = *iwindow_iter;
+    GHOST_IWindow &win = **iwindow_iter;
 
-    if (win->getState() == GHOST_kWindowStateMinimized) {
+    if (win.getState() == GHOST_kWindowStateMinimized) {
       continue;
     }
 
     GHOST_Rect bounds;
-    win->getClientBounds(bounds);
+    win.getClientBounds(bounds);
     if (bounds.isInside(x, y)) {
-      return win;
+      return &win;
     }
   }
 
@@ -364,7 +364,7 @@ void GHOST_System::initDebug(GHOST_Debug debug)
   is_debug_enabled_ = debug.flags & GHOST_kDebugDefault;
 }
 
-bool GHOST_System::isDebugEnabled()
+bool GHOST_System::isDebugEnabled() const
 {
   return is_debug_enabled_;
 }

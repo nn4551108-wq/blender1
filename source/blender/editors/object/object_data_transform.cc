@@ -74,11 +74,11 @@ struct ElemData_Armature {
   float zwidth;
 };
 
-static ElemData_Armature *armature_coords_and_quats_get_recurse(const ListBaseT<Bone> *bone_base,
+static ElemData_Armature *armature_coords_and_quats_get_recurse(const ListBaseT<Bone> &bone_base,
                                                                 ElemData_Armature *elem_array)
 {
   ElemData_Armature *elem = elem_array;
-  for (const Bone &bone : *bone_base) {
+  for (const Bone &bone : bone_base) {
 
 #define COPY_PTR(member) memcpy(elem->member, bone.member, sizeof(bone.member))
 #define COPY_VAL(member) memcpy(&elem->member, &bone.member, sizeof(bone.member))
@@ -96,22 +96,22 @@ static ElemData_Armature *armature_coords_and_quats_get_recurse(const ListBaseT<
 #undef COPY_PTR
 #undef COPY_VAL
 
-    elem = armature_coords_and_quats_get_recurse(&bone.childbase, elem + 1);
+    elem = armature_coords_and_quats_get_recurse(bone.childbase, elem + 1);
   }
   return elem;
 }
 
-static void armature_coords_and_quats_get(const bArmature *arm,
+static void armature_coords_and_quats_get(const bArmature &arm,
                                           MutableSpan<ElemData_Armature> elem_array)
 {
-  armature_coords_and_quats_get_recurse(&arm->bonebase, elem_array.data());
+  armature_coords_and_quats_get_recurse(arm.bonebase, elem_array.data());
 }
 
 static const ElemData_Armature *armature_coords_and_quats_apply_with_mat4_recurse(
-    ListBaseT<Bone> *bone_base, const ElemData_Armature *elem_array, const float4x4 &transform)
+    ListBaseT<Bone> &bone_base, const ElemData_Armature *elem_array, const float4x4 &transform)
 {
   const ElemData_Armature *elem = elem_array;
-  for (Bone &bone : *bone_base) {
+  for (Bone &bone : bone_base) {
 
 #define COPY_PTR(member) memcpy(bone.member, elem->member, sizeof(bone.member))
 #define COPY_VAL(member) memcpy(&bone.member, &elem->member, sizeof(bone.member))
@@ -129,20 +129,20 @@ static const ElemData_Armature *armature_coords_and_quats_apply_with_mat4_recurs
 #undef COPY_PTR
 #undef COPY_VAL
 
-    elem = armature_coords_and_quats_apply_with_mat4_recurse(&bone.childbase, elem + 1, transform);
+    elem = armature_coords_and_quats_apply_with_mat4_recurse(bone.childbase, elem + 1, transform);
   }
   return elem;
 }
 
-static void armature_coords_and_quats_apply_with_mat4(bArmature *arm,
+static void armature_coords_and_quats_apply_with_mat4(bArmature &arm,
                                                       const Span<ElemData_Armature> elem_array,
                                                       const float4x4 &transform)
 {
-  armature_coords_and_quats_apply_with_mat4_recurse(&arm->bonebase, elem_array.data(), transform);
+  armature_coords_and_quats_apply_with_mat4_recurse(arm.bonebase, elem_array.data(), transform);
   BKE_armature_transform(arm, transform.ptr(), true);
 }
 
-static void armature_coords_and_quats_apply(bArmature *arm,
+static void armature_coords_and_quats_apply(bArmature &arm,
                                             const Span<ElemData_Armature> elem_array)
 {
   /* Avoid code duplication by using a unit matrix. */
@@ -150,11 +150,11 @@ static void armature_coords_and_quats_apply(bArmature *arm,
 }
 
 /* Edit Armature */
-static void edit_armature_coords_and_quats_get(const bArmature *arm,
+static void edit_armature_coords_and_quats_get(const bArmature &arm,
                                                MutableSpan<ElemData_Armature> elem_array)
 {
   ElemData_Armature *elem = elem_array.data();
-  for (EditBone *ebone = arm->edbo->first(); ebone; ebone = ebone->next, elem++) {
+  for (const EditBone *ebone = arm.edbo->first(); ebone; ebone = ebone->next, elem++) {
 
 #define COPY_PTR(member) memcpy(elem->member, ebone->member, sizeof(ebone->member))
 #define COPY_VAL(member) memcpy(&elem->member, &ebone->member, sizeof(ebone->member))
@@ -173,10 +173,10 @@ static void edit_armature_coords_and_quats_get(const bArmature *arm,
 }
 
 static void edit_armature_coords_and_quats_apply_with_mat4(
-    bArmature *arm, const Span<ElemData_Armature> elem_array, const float4x4 &transform)
+    bArmature &arm, const Span<ElemData_Armature> elem_array, const float4x4 &transform)
 {
   const ElemData_Armature *elem = elem_array.data();
-  for (EditBone *ebone = arm->edbo->first(); ebone; ebone = ebone->next, elem++) {
+  for (EditBone *ebone = arm.edbo->first(); ebone; ebone = ebone->next, elem++) {
 
 #define COPY_PTR(member) memcpy(ebone->member, elem->member, sizeof(ebone->member))
 #define COPY_VAL(member) memcpy(&ebone->member, &elem->member, sizeof(ebone->member))
@@ -195,7 +195,7 @@ static void edit_armature_coords_and_quats_apply_with_mat4(
   ED_armature_edit_transform(arm, transform.ptr(), true);
 }
 
-static void edit_armature_coords_and_quats_apply(bArmature *arm,
+static void edit_armature_coords_and_quats_apply(bArmature &arm,
                                                  const Span<ElemData_Armature> elem_array)
 {
   /* Avoid code duplication by using a unit matrix. */
@@ -211,11 +211,11 @@ struct ElemData_MetaBall {
   float rad;
 };
 
-static void metaball_coords_and_quats_get(const MetaBall *mb,
+static void metaball_coords_and_quats_get(const MetaBall &mb,
                                           MutableSpan<ElemData_MetaBall> elem_array)
 {
   ElemData_MetaBall *elem = elem_array.data();
-  for (const MetaElem *ml = mb->elems.first(); ml; ml = ml->next, elem++) {
+  for (const MetaElem *ml = mb.elems.first(); ml; ml = ml->next, elem++) {
     copy_v3_v3(elem->co, &ml->x);
     copy_qt_qt(elem->quat, ml->quat);
     copy_v3_v3(elem->exp, &ml->expx);
@@ -223,12 +223,12 @@ static void metaball_coords_and_quats_get(const MetaBall *mb,
   }
 }
 
-static void metaball_coords_and_quats_apply_with_mat4(MetaBall *mb,
+static void metaball_coords_and_quats_apply_with_mat4(MetaBall &mb,
                                                       const Span<ElemData_MetaBall> elem_array,
                                                       const float4x4 &transform)
 {
   const ElemData_MetaBall *elem = elem_array.data();
-  for (MetaElem *ml = mb->elems.first(); ml; ml = ml->next, elem++) {
+  for (MetaElem *ml = mb.elems.first(); ml; ml = ml->next, elem++) {
     copy_v3_v3(&ml->x, elem->co);
     copy_qt_qt(ml->quat, elem->quat);
     copy_v3_v3(&ml->expx, elem->exp);
@@ -237,7 +237,7 @@ static void metaball_coords_and_quats_apply_with_mat4(MetaBall *mb,
   BKE_mball_transform(mb, transform.ptr(), true);
 }
 
-static void metaball_coords_and_quats_apply(MetaBall *mb, const Span<ElemData_MetaBall> elem_array)
+static void metaball_coords_and_quats_apply(MetaBall &mb, const Span<ElemData_MetaBall> elem_array)
 {
   /* Avoid code duplication by using a unit matrix. */
   metaball_coords_and_quats_apply_with_mat4(mb, elem_array, float4x4::identity());
@@ -315,26 +315,26 @@ static std::unique_ptr<XFormObjectData> data_xform_create_ex(ID *id, bool is_edi
 
   switch (GS(id->name)) {
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(id);
-      Key *key = mesh->key;
+      Mesh &mesh = *id_cast<Mesh *>(id);
+      const Key *key = mesh.key;
       const int key_index = -1;
 
       if (is_edit_mode) {
-        const BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+        const BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
         /* Always operate on all keys for the moment. */
         // key_index = bm->shapenr - 1;
         auto xod = std::make_unique<XFormObjectData_Mesh>();
         xod->id = id;
         xod->is_edit_mode = is_edit_mode;
-        xod->positions.reinitialize(bm->totvert);
+        xod->positions.reinitialize(bm.totvert);
 
-        BM_mesh_vert_coords_get(bm, xod->positions.as_mutable_span());
+        BM_mesh_vert_coords_get(&bm, xod->positions.as_mutable_span());
 
         if (key != nullptr) {
-          const size_t key_size = BKE_keyblock_element_calc_size_from_shape(key, key_index);
+          const size_t key_size = BKE_keyblock_element_calc_size_from_shape(*key, key_index);
           if (key_size) {
             xod->key_data.reinitialize(key_size);
-            BKE_keyblock_data_get_from_shape(key, xod->key_data, key_index);
+            BKE_keyblock_data_get_from_shape(*key, xod->key_data, key_index);
           }
         }
         return xod;
@@ -343,21 +343,21 @@ static std::unique_ptr<XFormObjectData> data_xform_create_ex(ID *id, bool is_edi
       auto xod = std::make_unique<XFormObjectData_Mesh>();
       xod->id = id;
       xod->is_edit_mode = is_edit_mode;
-      xod->positions = mesh->vert_positions();
+      xod->positions = mesh.vert_positions();
 
       if (key != nullptr) {
-        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(key, key_index);
+        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(*key, key_index);
         if (key_size) {
           xod->key_data.reinitialize(key_size);
-          BKE_keyblock_data_get_from_shape(key, xod->key_data, key_index);
+          BKE_keyblock_data_get_from_shape(*key, xod->key_data, key_index);
         }
       }
       return xod;
     }
     case ID_LT: {
-      Lattice *lt_orig = id_cast<Lattice *>(id);
-      Lattice *lt = is_edit_mode ? lt_orig->editlatt->latt : lt_orig;
-      Key *key = lt->key;
+      const Lattice *lt_orig = id_cast<Lattice *>(id);
+      const Lattice &lt = *(is_edit_mode ? lt_orig->editlatt->latt : lt_orig);
+      const Key *key = lt.key;
       const int key_index = -1;
 
       if (is_edit_mode) {
@@ -371,96 +371,96 @@ static std::unique_ptr<XFormObjectData> data_xform_create_ex(ID *id, bool is_edi
       xod->positions = BKE_lattice_vert_coords_alloc(lt);
 
       if (key != nullptr) {
-        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(key, key_index);
+        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(*key, key_index);
         if (key_size) {
           xod->key_data.reinitialize(key_size);
-          BKE_keyblock_data_get_from_shape(key, xod->key_data, key_index);
+          BKE_keyblock_data_get_from_shape(*key, xod->key_data, key_index);
         }
       }
 
       return xod;
     }
     case ID_CU_LEGACY: {
-      Curve *cu = id_cast<Curve *>(id);
-      Key *key = cu->key;
+      const Curve &cu = *id_cast<Curve *>(id);
+      const Key *key = cu.key;
 
-      if (cu->ob_type == OB_FONT) {
+      if (cu.ob_type == OB_FONT) {
         /* We could support translation. */
         break;
       }
 
       const int key_index = -1;
-      ListBaseT<Nurb> *nurbs;
+      const ListBaseT<Nurb> *nurbs;
       if (is_edit_mode) {
-        EditNurb *editnurb = cu->editnurb;
-        nurbs = &editnurb->nurbs;
+        const EditNurb &editnurb = *cu.editnurb;
+        nurbs = &editnurb.nurbs;
         /* Always operate on all keys for the moment. */
         // key_index = editnurb->shapenr - 1;
       }
       else {
-        nurbs = &cu->nurb;
+        nurbs = &cu.nurb;
       }
 
       auto xod = std::make_unique<XFormObjectData_Curve>();
       xod->id = id;
       xod->is_edit_mode = is_edit_mode;
-      xod->positions = BKE_curve_nurbs_vert_coords_alloc(nurbs);
+      xod->positions = BKE_curve_nurbs_vert_coords_alloc(*nurbs);
 
       if (key != nullptr) {
-        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(key, key_index);
+        const size_t key_size = BKE_keyblock_element_calc_size_from_shape(*key, key_index);
         if (key_size) {
           xod->key_data.reinitialize(key_size);
-          BKE_keyblock_data_get_from_shape(key, xod->key_data, key_index);
+          BKE_keyblock_data_get_from_shape(*key, xod->key_data, key_index);
         }
       }
 
       return xod;
     }
     case ID_AR: {
-      bArmature *arm = id_cast<bArmature *>(id);
+      const bArmature *arm = id_cast<bArmature *>(id);
       if (is_edit_mode) {
         auto xod = std::make_unique<XFormObjectData_Armature>();
         xod->id = id;
         xod->is_edit_mode = is_edit_mode;
         xod->elems.reinitialize(arm->edbo->count());
-        edit_armature_coords_and_quats_get(arm, xod->elems);
+        edit_armature_coords_and_quats_get(*arm, xod->elems);
         return xod;
       }
       auto xod = std::make_unique<XFormObjectData_Armature>();
       xod->id = id;
       xod->is_edit_mode = is_edit_mode;
-      xod->elems.reinitialize(BKE_armature_bonelist_count(&arm->bonebase));
-      armature_coords_and_quats_get(arm, xod->elems);
+      xod->elems.reinitialize(BKE_armature_bonelist_count(arm->bonebase));
+      armature_coords_and_quats_get(*arm, xod->elems);
       return xod;
     }
     case ID_MB: {
       /* Edit mode and object mode are shared. */
-      MetaBall *mb = id_cast<MetaBall *>(id);
+      const MetaBall &mb = *id_cast<MetaBall *>(id);
       auto xod = std::make_unique<XFormObjectData_MetaBall>();
       xod->id = id;
       xod->is_edit_mode = is_edit_mode;
-      xod->elems.reinitialize(mb->elems.count());
+      xod->elems.reinitialize(mb.elems.count());
       metaball_coords_and_quats_get(mb, xod->elems);
       return xod;
     }
     case ID_GP: {
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id);
-      const int elem_array_len = BKE_grease_pencil_stroke_point_count(*grease_pencil);
+      const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(id);
+      const int elem_array_len = BKE_grease_pencil_stroke_point_count(grease_pencil);
       auto xod = std::make_unique<XFormObjectData_GreasePencil>();
       xod->id = id;
-      if (!BKE_grease_pencil_has_curve_with_type(*grease_pencil, CURVE_TYPE_BEZIER)) {
+      if (!BKE_grease_pencil_has_curve_with_type(grease_pencil, CURVE_TYPE_BEZIER)) {
         xod->positions.reinitialize(elem_array_len);
       }
       else {
         xod->positions.reinitialize(elem_array_len * 3);
       }
       xod->radii.reinitialize(elem_array_len);
-      BKE_grease_pencil_point_coords_get(*grease_pencil, xod->positions, xod->radii);
+      BKE_grease_pencil_point_coords_get(grease_pencil, xod->positions, xod->radii);
       return xod;
     }
     case ID_CV: {
-      Curves *curves_id = reinterpret_cast<Curves *>(id);
-      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      const Curves &curves_id = *reinterpret_cast<Curves *>(id);
+      const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       auto xod = std::make_unique<XFormObjectData_Curves>();
       xod->id = id;
 
@@ -477,12 +477,12 @@ static std::unique_ptr<XFormObjectData> data_xform_create_ex(ID *id, bool is_edi
       return xod;
     }
     case ID_PT: {
-      PointCloud *pointcloud = reinterpret_cast<PointCloud *>(id);
+      const PointCloud &pointcloud = *reinterpret_cast<PointCloud *>(id);
       auto xod = std::make_unique<XFormObjectData_PointCloud>();
       xod->id = id;
-      xod->positions = pointcloud->positions();
-      xod->radii.reinitialize(pointcloud->totpoint);
-      pointcloud->radius().materialize(xod->radii);
+      xod->positions = pointcloud.positions();
+      xod->radii.reinitialize(pointcloud.totpoint);
+      pointcloud.radius().materialize(xod->radii);
       return xod;
     }
     default: {
@@ -518,25 +518,25 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
 {
   switch (GS(xod_base.id->name)) {
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(xod_base.id);
+      Mesh &mesh = *id_cast<Mesh *>(xod_base.id);
 
-      Key *key = mesh->key;
+      Key *key = mesh.key;
       const int key_index = -1;
 
       const auto &xod = reinterpret_cast<XFormObjectData_Mesh &>(xod_base);
       if (xod.is_edit_mode) {
-        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
         BM_mesh_vert_coords_apply_with_mat4(bm, xod.positions, transform);
         /* Always operate on all keys for the moment. */
         // key_index = bm->shapenr - 1;
       }
       else {
-        math::transform_points(xod.positions, transform, mesh->vert_positions_for_write());
-        mesh->tag_positions_changed();
+        math::transform_points(xod.positions, transform, mesh.vert_positions_for_write());
+        mesh.tag_positions_changed();
       }
 
       if (key != nullptr) {
-        BKE_keyblock_data_set_with_mat4(key, key_index, xod.key_data, transform);
+        BKE_keyblock_data_set_with_mat4(*key, key_index, xod.key_data, transform);
       }
 
       break;
@@ -544,9 +544,9 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
     case ID_LT: {
       const auto &xod = reinterpret_cast<XFormObjectData_Lattice &>(xod_base);
       Lattice *lt_orig = id_cast<Lattice *>(xod_base.id);
-      Lattice *lt = xod.is_edit_mode ? lt_orig->editlatt->latt : lt_orig;
+      Lattice &lt = *(xod.is_edit_mode ? lt_orig->editlatt->latt : lt_orig);
 
-      Key *key = lt->key;
+      Key *key = lt.key;
       const int key_index = -1;
 
       BKE_lattice_vert_coords_apply_with_mat4(lt, xod.positions, transform);
@@ -556,7 +556,7 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
       }
 
       if ((key != nullptr) && !xod.key_data.is_empty()) {
-        BKE_keyblock_data_set_with_mat4(key, key_index, xod.key_data, transform);
+        BKE_keyblock_data_set_with_mat4(*key, key_index, xod.key_data, transform);
       }
 
       break;
@@ -571,22 +571,22 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
       const ListBaseT<Nurb> *nurb = nullptr;
 
       if (xod.is_edit_mode) {
-        EditNurb *editnurb = cu->editnurb;
-        nurb = &editnurb->nurbs;
+        EditNurb &editnurb = *cu->editnurb;
+        nurb = &editnurb.nurbs;
         BKE_curve_nurbs_vert_coords_apply_with_mat4(
-            &editnurb->nurbs, xod.positions, transform, CU_IS_2D(cu));
+            editnurb.nurbs, xod.positions, transform, CU_IS_2D(cu));
         /* Always operate on all keys for the moment. */
         // key_index = editnurb->shapenr - 1;
       }
       else {
         nurb = &cu->nurb;
         BKE_curve_nurbs_vert_coords_apply_with_mat4(
-            &cu->nurb, xod.positions, transform, CU_IS_2D(cu));
+            cu->nurb, xod.positions, transform, CU_IS_2D(cu));
       }
 
       if ((key != nullptr) && !xod.key_data.is_empty()) {
         BKE_keyblock_curve_data_set_with_mat4(
-            key, nurb, key_index, xod.key_data.data(), transform);
+            *key, nurb, key_index, xod.key_data.data(), transform);
       }
 
       break;
@@ -596,30 +596,30 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
       BLI_assert(xod.is_edit_mode == false); /* Not used currently. */
       bArmature *arm = id_cast<bArmature *>(xod_base.id);
       if (xod.is_edit_mode) {
-        edit_armature_coords_and_quats_apply_with_mat4(arm, xod.elems, transform);
+        edit_armature_coords_and_quats_apply_with_mat4(*arm, xod.elems, transform);
       }
       else {
-        armature_coords_and_quats_apply_with_mat4(arm, xod.elems, transform);
+        armature_coords_and_quats_apply_with_mat4(*arm, xod.elems, transform);
       }
       break;
     }
     case ID_MB: {
       /* Meta-balls are a special case, edit-mode and object mode data is shared. */
-      MetaBall *mb = id_cast<MetaBall *>(xod_base.id);
+      MetaBall &mb = *id_cast<MetaBall *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_MetaBall &>(xod_base);
       metaball_coords_and_quats_apply_with_mat4(mb, xod.elems, transform);
       break;
     }
     case ID_GP: {
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(xod_base.id);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_GreasePencil &>(xod_base);
       BKE_grease_pencil_point_coords_apply_with_mat4(
-          *grease_pencil, xod.positions, xod.radii, transform);
+          grease_pencil, xod.positions, xod.radii, transform);
       break;
     }
     case ID_CV: {
-      Curves *curves_id = reinterpret_cast<Curves *>(xod_base.id);
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      Curves &curves_id = *reinterpret_cast<Curves *>(xod_base.id);
+      bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       const auto &xod = reinterpret_cast<const XFormObjectData_Curves &>(xod_base);
       if (!curves.has_curve_with_type(CURVE_TYPE_BEZIER)) {
         math::transform_points(xod.positions, transform, curves.positions_for_write());
@@ -634,10 +634,10 @@ void data_xform_by_mat4(XFormObjectData &xod_base, const float4x4 &transform)
       break;
     }
     case ID_PT: {
-      PointCloud *pointcloud = reinterpret_cast<PointCloud *>(xod_base.id);
+      PointCloud &pointcloud = *reinterpret_cast<PointCloud *>(xod_base.id);
       const auto &xod = reinterpret_cast<const XFormObjectData_PointCloud &>(xod_base);
-      math::transform_points(xod.positions, transform, pointcloud->positions_for_write());
-      copy_transformed_radii(xod.radii, transform, pointcloud->radius_for_write());
+      math::transform_points(xod.positions, transform, pointcloud.positions_for_write());
+      copy_transformed_radii(xod.radii, transform, pointcloud.radius_for_write());
       break;
     }
     default: {
@@ -650,25 +650,25 @@ void data_xform_restore(XFormObjectData &xod_base)
 {
   switch (GS(xod_base.id->name)) {
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(xod_base.id);
+      Mesh &mesh = *id_cast<Mesh *>(xod_base.id);
 
-      Key *key = mesh->key;
+      Key *key = mesh.key;
       const int key_index = -1;
 
       const auto &xod = reinterpret_cast<XFormObjectData_Mesh &>(xod_base);
       if (xod.is_edit_mode) {
-        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(&mesh);
         BM_mesh_vert_coords_apply(bm, xod.positions);
         /* Always operate on all keys for the moment. */
         // key_index = bm->shapenr - 1;
       }
       else {
-        mesh->vert_positions_for_write().copy_from(xod.positions);
-        mesh->tag_positions_changed();
+        mesh.vert_positions_for_write().copy_from(xod.positions);
+        mesh.tag_positions_changed();
       }
 
       if ((key != nullptr) && !xod.key_data.is_empty()) {
-        BKE_keyblock_data_set(key, key_index, xod.key_data.data());
+        BKE_keyblock_data_set(*key, key_index, xod.key_data.data());
       }
 
       break;
@@ -676,9 +676,9 @@ void data_xform_restore(XFormObjectData &xod_base)
     case ID_LT: {
       const auto &xod = reinterpret_cast<XFormObjectData_Lattice &>(xod_base);
       Lattice *lt_orig = id_cast<Lattice *>(xod_base.id);
-      Lattice *lt = xod.is_edit_mode ? lt_orig->editlatt->latt : lt_orig;
+      Lattice &lt = *(xod.is_edit_mode ? lt_orig->editlatt->latt : lt_orig);
 
-      Key *key = lt->key;
+      Key *key = lt.key;
       const int key_index = -1;
 
       BKE_lattice_vert_coords_apply(lt, xod.positions);
@@ -688,7 +688,7 @@ void data_xform_restore(XFormObjectData &xod_base)
       }
 
       if ((key != nullptr) && !xod.key_data.is_empty()) {
-        BKE_keyblock_data_set(key, key_index, xod.key_data.data());
+        BKE_keyblock_data_set(*key, key_index, xod.key_data.data());
       }
 
       break;
@@ -701,17 +701,17 @@ void data_xform_restore(XFormObjectData &xod_base)
 
       const auto &xod = reinterpret_cast<XFormObjectData_Curve &>(xod_base);
       if (xod.is_edit_mode) {
-        EditNurb *editnurb = cu->editnurb;
-        BKE_curve_nurbs_vert_coords_apply(&editnurb->nurbs, xod.positions, CU_IS_2D(cu));
+        EditNurb &editnurb = *cu->editnurb;
+        BKE_curve_nurbs_vert_coords_apply(editnurb.nurbs, xod.positions, CU_IS_2D(cu));
         /* Always operate on all keys for the moment. */
         // key_index = editnurb->shapenr - 1;
       }
       else {
-        BKE_curve_nurbs_vert_coords_apply(&cu->nurb, xod.positions, CU_IS_2D(cu));
+        BKE_curve_nurbs_vert_coords_apply(cu->nurb, xod.positions, CU_IS_2D(cu));
       }
 
       if ((key != nullptr) && !xod.key_data.is_empty()) {
-        BKE_keyblock_data_set(key, key_index, xod.key_data.data());
+        BKE_keyblock_data_set(*key, key_index, xod.key_data.data());
       }
 
       break;
@@ -720,29 +720,29 @@ void data_xform_restore(XFormObjectData &xod_base)
       bArmature *arm = id_cast<bArmature *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_Armature &>(xod_base);
       if (xod.is_edit_mode) {
-        edit_armature_coords_and_quats_apply(arm, xod.elems);
+        edit_armature_coords_and_quats_apply(*arm, xod.elems);
       }
       else {
-        armature_coords_and_quats_apply(arm, xod.elems);
+        armature_coords_and_quats_apply(*arm, xod.elems);
       }
       break;
     }
     case ID_MB: {
       /* Meta-balls are a special case, edit-mode and object mode data is shared. */
-      MetaBall *mb = id_cast<MetaBall *>(xod_base.id);
+      MetaBall &mb = *id_cast<MetaBall *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_MetaBall &>(xod_base);
       metaball_coords_and_quats_apply(mb, xod.elems);
       break;
     }
     case ID_GP: {
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(xod_base.id);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_GreasePencil &>(xod_base);
-      BKE_grease_pencil_point_coords_apply(*grease_pencil, xod.positions, xod.radii);
+      BKE_grease_pencil_point_coords_apply(grease_pencil, xod.positions, xod.radii);
       break;
     }
     case ID_CV: {
-      Curves *curves_id = reinterpret_cast<Curves *>(xod_base.id);
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      Curves &curves_id = *reinterpret_cast<Curves *>(xod_base.id);
+      bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       const auto &xod = reinterpret_cast<const XFormObjectData_Curves &>(xod_base);
       if (!curves.has_curve_with_type(CURVE_TYPE_BEZIER)) {
         curves.positions_for_write().copy_from(xod.positions);
@@ -754,10 +754,10 @@ void data_xform_restore(XFormObjectData &xod_base)
       break;
     }
     case ID_PT: {
-      PointCloud *pointcloud = reinterpret_cast<PointCloud *>(xod_base.id);
+      PointCloud &pointcloud = *reinterpret_cast<PointCloud *>(xod_base.id);
       const auto &xod = reinterpret_cast<const XFormObjectData_PointCloud &>(xod_base);
-      pointcloud->positions_for_write().copy_from(xod.positions);
-      pointcloud->radius_for_write().copy_from(xod.radii);
+      pointcloud.positions_for_write().copy_from(xod.positions);
+      pointcloud.radius_for_write().copy_from(xod.radii);
       break;
     }
     default: {
@@ -770,68 +770,68 @@ void data_xform_tag_update(XFormObjectData &xod_base)
 {
   switch (GS(xod_base.id->name)) {
     case ID_ME: {
-      Mesh *mesh = id_cast<Mesh *>(xod_base.id);
+      Mesh &mesh = *id_cast<Mesh *>(xod_base.id);
       const auto &xod = reinterpret_cast<XFormObjectData_Mesh &>(xod_base);
       if (xod.is_edit_mode) {
         EDBMUpdate_Params params{};
         params.calc_looptris = true;
         params.calc_normals = true;
         params.is_destructive = false;
-        EDBM_update(mesh, &params);
+        EDBM_update(mesh, params);
       }
-      DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+      DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
       break;
     }
     case ID_LT: {
       /* Generic update. */
-      Lattice *lt = id_cast<Lattice *>(xod_base.id);
-      DEG_id_tag_update(&lt->id, ID_RECALC_GEOMETRY);
+      Lattice &lt = *id_cast<Lattice *>(xod_base.id);
+      DEG_id_tag_update(&lt.id, ID_RECALC_GEOMETRY);
       break;
     }
     case ID_CU_LEGACY: {
       /* Generic update. */
-      Curve *cu = id_cast<Curve *>(xod_base.id);
-      DEG_id_tag_update(&cu->id, ID_RECALC_GEOMETRY);
+      Curve &cu = *id_cast<Curve *>(xod_base.id);
+      DEG_id_tag_update(&cu.id, ID_RECALC_GEOMETRY);
       break;
     }
     case ID_AR: {
       /* Generic update. */
-      bArmature *arm = id_cast<bArmature *>(xod_base.id);
+      bArmature &arm = *id_cast<bArmature *>(xod_base.id);
       /* XXX, zero is needed, no other flags properly update this. */
-      DEG_id_tag_update(&arm->id, 0);
+      DEG_id_tag_update(&arm.id, 0);
       break;
     }
     case ID_MB: {
       /* Generic update. */
-      MetaBall *mb = id_cast<MetaBall *>(xod_base.id);
-      DEG_id_tag_update(&mb->id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
+      MetaBall &mb = *id_cast<MetaBall *>(xod_base.id);
+      DEG_id_tag_update(&mb.id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
       break;
     }
     case ID_GD_LEGACY: {
       /* Generic update. */
-      bGPdata *gpd = id_cast<bGPdata *>(xod_base.id);
-      DEG_id_tag_update(&gpd->id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
+      bGPdata &gpd = *id_cast<bGPdata *>(xod_base.id);
+      DEG_id_tag_update(&gpd.id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
       break;
     }
     case ID_GP: {
       /* Generic update. */
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(xod_base.id);
-      DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(xod_base.id);
+      DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
       break;
     }
     case ID_CV: {
-      Curves *curves_id = reinterpret_cast<Curves *>(xod_base.id);
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+      Curves &curves_id = *reinterpret_cast<Curves *>(xod_base.id);
+      const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
       curves.tag_positions_changed();
       curves.tag_radii_changed();
-      DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
+      DEG_id_tag_update(&curves_id.id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
       break;
     }
     case ID_PT: {
-      PointCloud *pointcloud = reinterpret_cast<PointCloud *>(xod_base.id);
-      pointcloud->tag_positions_changed();
-      pointcloud->tag_radii_changed();
-      DEG_id_tag_update(&pointcloud->id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
+      PointCloud &pointcloud = *reinterpret_cast<PointCloud *>(xod_base.id);
+      pointcloud.tag_positions_changed();
+      pointcloud.tag_radii_changed();
+      DEG_id_tag_update(&pointcloud.id, ID_RECALC_GEOMETRY | ID_RECALC_SYNC_TO_EVAL);
       break;
     }
     default: {

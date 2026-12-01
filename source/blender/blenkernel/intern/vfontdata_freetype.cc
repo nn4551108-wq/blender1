@@ -32,55 +32,55 @@ namespace blender {
 extern const void *builtin_font_data;
 extern int builtin_font_size;
 
-void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics *metrics)
+void BKE_vfontdata_metrics_get_defaults(VFontData_Metrics &metrics)
 {
-  metrics->scale = BLF_VFONT_METRICS_SCALE_DEFAULT;
-  metrics->em_ratio = BLF_VFONT_METRICS_EM_RATIO_DEFAULT;
-  metrics->ascend_ratio = BLF_VFONT_METRICS_ASCEND_RATIO_DEFAULT;
+  metrics.scale = BLF_VFONT_METRICS_SCALE_DEFAULT;
+  metrics.em_ratio = BLF_VFONT_METRICS_EM_RATIO_DEFAULT;
+  metrics.ascend_ratio = BLF_VFONT_METRICS_ASCEND_RATIO_DEFAULT;
 }
 
-VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf)
+VFontData *BKE_vfontdata_from_freetypefont(const PackedFile &pf)
 {
-  int fontid = BLF_load_mem("FTVFont", static_cast<const uchar *>(pf->data), pf->size);
+  int fontid = BLF_load_mem("FTVFont", static_cast<const uchar *>(pf.data), pf.size);
   if (fontid == -1) {
     return nullptr;
   }
 
   /* allocate blender font */
-  VFontData *vfd = MEM_new_zeroed<VFontData>("FTVFontData");
+  VFontData &vfd = *MEM_new_zeroed<VFontData>("FTVFontData");
 
   /* Get the font name. */
-  char *name = BLF_display_name_from_id(fontid);
-  const size_t name_len = STRNCPY_RLEN(vfd->name, name);
+  const char *name = BLF_display_name_from_id(fontid);
+  const size_t name_len = STRNCPY_RLEN(vfd.name, name);
   /* BLF_display_name result must be freed. */
   MEM_delete(name);
 
-  BLI_str_utf8_invalid_strip(vfd->name, name_len);
+  BLI_str_utf8_invalid_strip(vfd.name, name_len);
 
   if (!BLF_get_vfont_metrics(
-          fontid, &vfd->metrics.ascend_ratio, &vfd->metrics.em_ratio, &vfd->metrics.scale))
+          fontid, vfd.metrics.ascend_ratio, vfd.metrics.em_ratio, vfd.metrics.scale))
   {
-    BKE_vfontdata_metrics_get_defaults(&vfd->metrics);
+    BKE_vfontdata_metrics_get_defaults(vfd.metrics);
   }
 
-  vfd->characters = MEM_new<Map<uint, VChar *>>(__func__);
-  vfd->characters->reserve(255);
+  vfd.characters = MEM_new<Map<uint, VChar *>>(__func__);
+  vfd.characters->reserve(255);
 
   BLF_unload_id(fontid);
 
-  return vfd;
+  return &vfd;
 }
 
-VFontData *BKE_vfontdata_copy(const VFontData *vfont_src, const int /*flag*/)
+VFontData *BKE_vfontdata_copy(const VFontData &vfont_src, const int /*flag*/)
 {
-  VFontData *vfont_dst = MEM_dupalloc(vfont_src);
+  VFontData *vfont_dst = MEM_dupalloc(&vfont_src);
 
-  if (vfont_src->characters != nullptr) {
+  if (vfont_src.characters != nullptr) {
     vfont_dst->characters = MEM_new<Map<uint, VChar *>>(__func__);
-    vfont_dst->characters->reserve(vfont_src->characters->size());
-    for (const auto &item : vfont_src->characters->items()) {
-      VChar *vchar_src = item.value;
-      VChar *vchar_dst = vchar_src ? BKE_vfontdata_char_copy(vchar_src) : nullptr;
+    vfont_dst->characters->reserve(vfont_src.characters->size());
+    for (const auto &item : vfont_src.characters->items()) {
+      const VChar *vchar_src = item.value;
+      VChar *vchar_dst = vchar_src ? &BKE_vfontdata_char_copy(*vchar_src) : nullptr;
       vfont_dst->characters->add(item.key, vchar_dst);
     }
   }
@@ -95,7 +95,7 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
   }
 
   int font_id = -1;
-  const bool is_builtin = BKE_vfont_is_builtin(vfont);
+  const bool is_builtin = BKE_vfont_is_builtin(*vfont);
 
   /* If the default font is selected (usually because nothing has been selected)
    * then allow use of the fallback font stack when characters are not found in it.
@@ -129,8 +129,8 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
                                &che->nurbsbase,
                                vfont->data->metrics.scale,
                                use_fallback,
-                               &che->width,
-                               &che->bounds))
+                               che->width,
+                               che->bounds))
   {
     /* Free but add to the character cache to prevent future lookups
      * from attempting to load the font again. */
@@ -143,12 +143,12 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
   return che;
 }
 
-VChar *BKE_vfontdata_char_copy(const VChar *vchar_src)
+VChar &BKE_vfontdata_char_copy(const VChar &vchar_src)
 {
-  VChar *vchar_dst = MEM_dupalloc(vchar_src);
+  VChar &vchar_dst = *MEM_dupalloc(&vchar_src);
 
-  vchar_dst->nurbsbase.clear_no_delete();
-  BKE_nurbList_duplicate(&vchar_dst->nurbsbase, &vchar_src->nurbsbase);
+  vchar_dst.nurbsbase.clear_no_delete();
+  BKE_nurbList_duplicate(&vchar_dst.nurbsbase, vchar_src.nurbsbase);
 
   return vchar_dst;
 }

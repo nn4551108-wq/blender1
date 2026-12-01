@@ -207,14 +207,14 @@ class SVertex : public Interface0D {
   }
 
   /** Cloning method. */
-  virtual SVertex *duplicate()
+  virtual SVertex &duplicate()
   {
-    SVertex *clone = new SVertex(*this);
+    SVertex &clone = *new SVertex(*this);
     return clone;
   }
 
   /** operator == */
-  virtual bool operator==(const SVertex &iBrother)
+  virtual bool operator==(const SVertex &iBrother) const
   {
     return ((_Point2D == iBrother._Point2D) && (_Point3D == iBrother._Point3D));
   }
@@ -234,7 +234,7 @@ class SVertex : public Interface0D {
    *  In a smooth surface, a vertex has exactly one normal.
    *  In a sharp surface, a vertex can have any number of normals.
    */
-  inline set<Vec3r> normals()
+  inline set<Vec3r> normals() const
   {
     return _Normals;
   }
@@ -245,7 +245,7 @@ class SVertex : public Interface0D {
     return _Normals.size();
   }
 
-  inline const vector<FEdge *> &fedges()
+  inline const vector<FEdge *> &fedges() const
   {
     return _FEdges;
   }
@@ -298,12 +298,12 @@ class SVertex : public Interface0D {
     _Normals.insert(iNormal);  // if iNormal in the set already exists, nothing is done
   }
 
-  void setCurvatureInfo(CurvatureInfo *ci)
+  void setCurvatureInfo(CurvatureInfo &ci)
   {
     if (_curvature_info) {  // Q. is this an error condition? (T.K. 02-May-2011)
       delete _curvature_info;
     }
-    _curvature_info = ci;
+    _curvature_info = &ci;
   }
 
   const CurvatureInfo *getCurvatureInfo() const
@@ -345,14 +345,14 @@ class SVertex : public Interface0D {
     _FEdges = iFEdges;
   }
 
-  inline void setShape(SShape *iShape)
+  inline void setShape(SShape &iShape)
   {
-    _Shape = iShape;
+    _Shape = &iShape;
   }
 
-  inline void setViewVertex(ViewVertex *iViewVertex)
+  inline void setViewVertex(ViewVertex &iViewVertex)
   {
-    _pViewVertex = iViewVertex;
+    _pViewVertex = &iViewVertex;
   }
 
   /** Add an FEdge to the list of edges emanating from this SVertex. */
@@ -362,7 +362,7 @@ class SVertex : public Interface0D {
   }
 
   /** Remove an FEdge from the list of edges emanating from this SVertex. */
-  inline void RemoveFEdge(FEdge *iFEdge)
+  inline void RemoveFEdge(const FEdge *iFEdge)
   {
     for (vector<FEdge *>::iterator fe = _FEdges.begin(), fend = _FEdges.end(); fe != fend; fe++) {
       if (iFEdge == (*fe)) {
@@ -373,7 +373,7 @@ class SVertex : public Interface0D {
   }
 
   /* replaces edge 1 by edge 2 in the list of edges */
-  inline void Replace(FEdge *e1, FEdge *e2)
+  inline void Replace(const FEdge *e1, FEdge *e2)
   {
     vector<FEdge *>::iterator insertedfe;
     for (vector<FEdge *>::iterator fe = _FEdges.begin(), fend = _FEdges.end(); fe != fend; fe++) {
@@ -582,9 +582,9 @@ class FEdge : public Interface1D {
   virtual ~FEdge() {}
 
   /** Cloning method. */
-  virtual FEdge *duplicate()
+  virtual FEdge &duplicate()
   {
-    FEdge *clone = new FEdge(*this);
+    FEdge &clone = *new FEdge(*this);
     return clone;
   }
 
@@ -656,12 +656,12 @@ class FEdge : public Interface1D {
     return _ViewEdge;
   }
 
-  inline Vec3r center3d()
+  inline Vec3r center3d() const
   {
     return Vec3r((_VertexA->point3D() + _VertexB->point3D()) / 2.0);
   }
 
-  inline Vec3r center2d()
+  inline Vec3r center2d() const
   {
     return Vec3r((_VertexA->point2D() + _VertexB->point2D()) / 2.0);
   }
@@ -688,12 +688,12 @@ class FEdge : public Interface1D {
     return _aFace;
   }
 
-  inline const Vec3r &getOccludeeIntersection()
+  inline const Vec3r &getOccludeeIntersection() const
   {
     return _occludeeIntersection;
   }
 
-  inline bool getOccludeeEmpty()
+  inline bool getOccludeeEmpty() const
   {
     return _occludeeEmpty;
   }
@@ -781,7 +781,7 @@ class FEdge : public Interface1D {
   }
 #endif
 
-  inline void setaFace(Polygon3r &iFace)
+  inline void setaFace(const Polygon3r &iFace)
   {
     _aFace = iFace;
   }
@@ -825,8 +825,8 @@ class FEdge : public Interface1D {
 
     SVertex *sv1 = iEdge1->vertexA();
     SVertex *sv2 = iEdge1->vertexB();
-    SVertex *sv3 = iEdge2->vertexA();
-    SVertex *sv4 = iEdge2->vertexB();
+    const SVertex *sv3 = iEdge2->vertexA();
+    const SVertex *sv4 = iEdge2->vertexB();
 
     if ((sv1 == sv3) || (sv1 == sv4)) {
       return sv1;
@@ -972,10 +972,10 @@ class SVertexIterator : public Interface0DIteratorNested {
     _edge = vi._edge;
   }
 
-  SVertexIterator(SVertex *v, FEdge *edge)
+  SVertexIterator(SVertex *v, FEdge &edge)
   {
     _vertex = v;
-    _edge = edge;
+    _edge = &edge;
   }
 
   SVertexIterator &operator=(const SVertexIterator &vi)
@@ -1096,13 +1096,13 @@ class SVertexIterator : public Interface0DIteratorNested {
 
 Interface0DIterator FEdge::verticesBegin()
 {
-  Interface0DIterator ret(new FEdgeInternal::SVertexIterator(_VertexA, this));
+  Interface0DIterator ret(new FEdgeInternal::SVertexIterator(_VertexA, *this));
   return ret;
 }
 
 Interface0DIterator FEdge::verticesEnd()
 {
-  Interface0DIterator ret(new FEdgeInternal::SVertexIterator(0, this));
+  Interface0DIterator ret(new FEdgeInternal::SVertexIterator(0, *this));
   return ret;
 }
 
@@ -1166,22 +1166,22 @@ class FEdgeSharp : public FEdge {
   virtual ~FEdgeSharp() {}
 
   /** Cloning method. */
-  virtual FEdge *duplicate()
+  virtual FEdge &duplicate()
   {
-    FEdge *clone = new FEdgeSharp(*this);
+    FEdge &clone = *new FEdgeSharp(*this);
     return clone;
   }
 
   /** Returns the normal to the face lying on the right of the FEdge. If this FEdge is a border,
    *  it has no Face on its right and therefore, no normal.
    */
-  inline const Vec3r &normalA()
+  inline const Vec3r &normalA() const
   {
     return _aNormal;
   }
 
   /** Returns the normal to the face lying on the left of the FEdge. */
-  inline const Vec3r &normalB()
+  inline const Vec3r &normalB() const
   {
     return _bNormal;
   }
@@ -1317,9 +1317,9 @@ class FEdgeSmooth : public FEdge {
   virtual ~FEdgeSmooth() {}
 
   /** Cloning method. */
-  virtual FEdge *duplicate()
+  virtual FEdge &duplicate()
   {
-    FEdge *clone = new FEdgeSmooth(*this);
+    FEdge &clone = *new FEdgeSmooth(*this);
     return clone;
   }
 
@@ -1335,7 +1335,7 @@ class FEdgeSmooth : public FEdge {
   }
 
   /** Returns the normal to the Face it is running across. */
-  inline const Vec3r &normal()
+  inline const Vec3r &normal() const
   {
     return _Normal;
   }
@@ -1433,7 +1433,7 @@ class SShape {
     vector<SVertex *> &verticesList = iBrother.getVertexList();
     for (sv = verticesList.begin(), svend = verticesList.end(); sv != svend; sv++) {
       SVertex *newv = new SVertex(*(*sv));
-      newv->setShape(this);
+      newv->setShape(*this);
       _verticesList.push_back(newv);
     }
 
@@ -1443,7 +1443,7 @@ class SShape {
     vector<FEdge *>::iterator e, eend;
     vector<FEdge *> &edgesList = iBrother.getEdgeList();
     for (e = edgesList.begin(), eend = edgesList.end(); e != eend; e++) {
-      FEdge *newe = (*e)->duplicate();
+      FEdge *newe = &(*e)->duplicate();
       _edgesList.push_back(newe);
     }
 
@@ -1466,8 +1466,8 @@ class SShape {
            fed != fedend;
            fed++)
       {
-        FEdge *current = *fed;
-        newfedgelist.push_back((FEdge *)current->userdata);
+        FEdge &current = **fed;
+        newfedgelist.push_back((FEdge *)current.userdata);
       }
       (*sv)->setFEdges(newfedgelist);
     }
@@ -1500,9 +1500,9 @@ class SShape {
   }
 
   /** Cloning method. */
-  virtual SShape *duplicate()
+  virtual SShape &duplicate()
   {
-    SShape *clone = new SShape(*this);
+    SShape &clone = *new SShape(*this);
     return clone;
   }
 
@@ -1543,7 +1543,7 @@ class SShape {
    */
   inline void AddNewVertex(SVertex *iv)
   {
-    iv->setShape(this);
+    iv->setShape(*this);
     _verticesList.push_back(iv);
   }
 
@@ -1552,11 +1552,11 @@ class SShape {
     _chains.push_back(iEdge);
   }
 
-  inline SVertex *CreateSVertex(const Vec3r &P3D, const Vec3r &P2D, const Id &id)
+  inline SVertex &CreateSVertex(const Vec3r &P3D, const Vec3r &P2D, const Id &id)
   {
-    SVertex *Ia = new SVertex(P3D, id);
-    Ia->setPoint2D(P2D);
-    AddNewVertex(Ia);
+    SVertex &Ia = *new SVertex(P3D, id);
+    Ia.setPoint2D(P2D);
+    AddNewVertex(&Ia);
     return Ia;
   }
 
@@ -1578,14 +1578,14 @@ class SShape {
    * as they give intersections points that lie outside the segment. ioNewEdges The edges that are
    * newly created (the initial edges are not included) are added to this list.
    */
-  inline void SplitEdge(FEdge *fe, const vector<Vec2r> &iParameters, vector<FEdge *> &ioNewEdges)
+  inline void SplitEdge(FEdge &fe, const vector<Vec2r> &iParameters, vector<FEdge *> &ioNewEdges)
   {
-    SVertex *ioA = fe->vertexA();
-    SVertex *ioB = fe->vertexB();
-    Vec3r A = ioA->point3D();
-    Vec3r B = ioB->point3D();
-    Vec3r a = ioA->point2D();
-    Vec3r b = ioB->point2D();
+    const SVertex &ioA = *fe.vertexA();
+    const SVertex &ioB = *fe.vertexB();
+    Vec3r A = ioA.point3D();
+    Vec3r B = ioB.point3D();
+    Vec3r a = ioA.point2D();
+    Vec3r b = ioB.point2D();
 
     Vec3r newpoint3d, newpoint2d;
     vector<SVertex *> intersections;
@@ -1598,8 +1598,8 @@ class SShape {
       t = (*p)[1];
 
       if ((t < 0) || (t > 1)) {
-        cerr << "Warning: Intersection out of range for edge " << ioA->getId() << " - "
-             << ioB->getId() << endl;
+        cerr << "Warning: Intersection out of range for edge " << ioA.getId() << " - "
+             << ioB.getId() << endl;
       }
 
       // compute the 3D and 2D coordinates for the intersections points:
@@ -1608,7 +1608,7 @@ class SShape {
 
       // create new SVertex:
       // (we keep B's id)
-      SVertex *newVertex = new SVertex(newpoint3d, ioB->getId());
+      SVertex *newVertex = new SVertex(newpoint3d, ioB.getId());
       newVertex->setPoint2D(newpoint2d);
 
       // Add this vertex to the intersections list:
@@ -1623,30 +1623,30 @@ class SShape {
          sv++)
     {
       // SVertex *svA = fe->vertexA();
-      SVertex *svB = fe->vertexB();
+      SVertex &svB = *fe.vertexB();
 
       // We split edge AB into AA' and A'B. A' and A'B are created.
       // AB becomes (address speaking) AA'. B is updated.
       //--------------------------------------------------
       // The edge AB becomes edge AA'.
-      (fe)->setVertexB((*sv));
+      (fe).setVertexB((*sv));
       // a new edge, A'B is created.
       FEdge *newEdge;
-      if (fe->isSmooth()) {
-        newEdge = new FEdgeSmooth((*sv), svB);
-        FEdgeSmooth *se = dynamic_cast<FEdgeSmooth *>(newEdge);
-        FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(fe);
-        se->setFrsMaterialIndex(fes->frs_materialIndex());
+      if (fe.isSmooth()) {
+        newEdge = new FEdgeSmooth((*sv), &svB);
+        FEdgeSmooth &se = *dynamic_cast<FEdgeSmooth *>(newEdge);
+        const FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(&fe);
+        se.setFrsMaterialIndex(fes.frs_materialIndex());
       }
       else {
-        newEdge = new FEdgeSharp((*sv), svB);
-        FEdgeSharp *se = dynamic_cast<FEdgeSharp *>(newEdge);
-        FEdgeSharp *fes = dynamic_cast<FEdgeSharp *>(fe);
-        se->setaFrsMaterialIndex(fes->aFrsMaterialIndex());
-        se->setbFrsMaterialIndex(fes->bFrsMaterialIndex());
+        newEdge = new FEdgeSharp((*sv), &svB);
+        FEdgeSharp &se = *dynamic_cast<FEdgeSharp *>(newEdge);
+        const FEdgeSharp &fes = *dynamic_cast<FEdgeSharp *>(&fe);
+        se.setaFrsMaterialIndex(fes.aFrsMaterialIndex());
+        se.setbFrsMaterialIndex(fes.bFrsMaterialIndex());
       }
 
-      newEdge->setNature((fe)->getNature());
+      newEdge->setNature((fe).getNature());
 
       // to build a new chain:
       AddChain(newEdge);
@@ -1656,21 +1656,21 @@ class SShape {
       ioNewEdges.push_back(newEdge);
 
       // update edge A'B for the next pointing edge
-      newEdge->setNextEdge((fe)->nextEdge());
-      fe->nextEdge()->setPreviousEdge(newEdge);
-      Id id(fe->getId().getFirst(), fe->getId().getSecond() + 1);
-      newEdge->setId(fe->getId());
-      fe->setId(id);
+      newEdge->setNextEdge((fe).nextEdge());
+      fe.nextEdge()->setPreviousEdge(newEdge);
+      Id id(fe.getId().getFirst(), fe.getId().getSecond() + 1);
+      newEdge->setId(fe.getId());
+      fe.setId(id);
 
       // update edge AA' for the next pointing edge
       // ioEdge->setNextEdge(newEdge);
-      (fe)->setNextEdge(nullptr);
+      (fe).setNextEdge(nullptr);
 
       // update vertex pointing edges list:
       // -- vertex B --
-      svB->Replace((fe), newEdge);
+      svB.Replace(&(fe), newEdge);
       // -- vertex A' --
-      (*sv)->AddFEdge((fe));
+      (*sv)->AddFEdge(&(fe));
       (*sv)->AddFEdge(newEdge);
     }
   }
@@ -1682,7 +1682,7 @@ class SShape {
   inline FEdge *SplitEdgeIn2(FEdge *ioEdge, SVertex *ioNewVertex)
   {
     // soc unused - SVertex *A = ioEdge->vertexA();
-    SVertex *B = ioEdge->vertexB();
+    SVertex &B = *ioEdge->vertexB();
 
     // We split edge AB into AA' and A'B. A' and A'B are created.
     // AB becomes (address speaking) AA'. B is updated.
@@ -1690,23 +1690,23 @@ class SShape {
     // a new edge, A'B is created.
     FEdge *newEdge;
     if (ioEdge->isSmooth()) {
-      newEdge = new FEdgeSmooth(ioNewVertex, B);
-      FEdgeSmooth *se = dynamic_cast<FEdgeSmooth *>(newEdge);
-      FEdgeSmooth *fes = dynamic_cast<FEdgeSmooth *>(ioEdge);
-      se->setNormal(fes->normal());
-      se->setFrsMaterialIndex(fes->frs_materialIndex());
-      se->setFaceMark(fes->faceMark());
+      newEdge = new FEdgeSmooth(ioNewVertex, &B);
+      FEdgeSmooth &se = *dynamic_cast<FEdgeSmooth *>(newEdge);
+      const FEdgeSmooth &fes = *dynamic_cast<FEdgeSmooth *>(ioEdge);
+      se.setNormal(fes.normal());
+      se.setFrsMaterialIndex(fes.frs_materialIndex());
+      se.setFaceMark(fes.faceMark());
     }
     else {
-      newEdge = new FEdgeSharp(ioNewVertex, B);
-      FEdgeSharp *se = dynamic_cast<FEdgeSharp *>(newEdge);
-      FEdgeSharp *fes = dynamic_cast<FEdgeSharp *>(ioEdge);
-      se->setNormalA(fes->normalA());
-      se->setNormalB(fes->normalB());
-      se->setaFrsMaterialIndex(fes->aFrsMaterialIndex());
-      se->setbFrsMaterialIndex(fes->bFrsMaterialIndex());
-      se->setaFaceMark(fes->aFaceMark());
-      se->setbFaceMark(fes->bFaceMark());
+      newEdge = new FEdgeSharp(ioNewVertex, &B);
+      FEdgeSharp &se = *dynamic_cast<FEdgeSharp *>(newEdge);
+      const FEdgeSharp &fes = *dynamic_cast<FEdgeSharp *>(ioEdge);
+      se.setNormalA(fes.normalA());
+      se.setNormalB(fes.normalB());
+      se.setaFrsMaterialIndex(fes.aFrsMaterialIndex());
+      se.setbFrsMaterialIndex(fes.bFrsMaterialIndex());
+      se.setaFaceMark(fes.aFaceMark());
+      se.setbFaceMark(fes.bFaceMark());
     }
     newEdge->setNature(ioEdge->getNature());
 
@@ -1727,7 +1727,7 @@ class SShape {
 
     // update vertex pointing edges list:
     // -- vertex B --
-    B->Replace(ioEdge, newEdge);
+    B.Replace(ioEdge, newEdge);
     // -- vertex A' --
     ioNewVertex->AddFEdge(ioEdge);
     ioNewVertex->AddFEdge(newEdge);
@@ -1803,7 +1803,7 @@ class SShape {
     setBBox(BBox<Vec3r>(Vec3r(XMin, YMin, ZMin), Vec3r(XMax, YMax, ZMax)));
   }
 
-  inline void RemoveEdgeFromChain(FEdge *iEdge)
+  inline void RemoveEdgeFromChain(const FEdge *iEdge)
   {
     for (vector<FEdge *>::iterator fe = _chains.begin(), feend = _chains.end(); fe != feend; fe++)
     {
@@ -1814,7 +1814,7 @@ class SShape {
     }
   }
 
-  inline void RemoveEdge(FEdge *iEdge)
+  inline void RemoveEdge(const FEdge *iEdge)
   {
     for (vector<FEdge *>::iterator fe = _edgesList.begin(), feend = _edgesList.end(); fe != feend;
          fe++)
@@ -1845,7 +1845,7 @@ class SShape {
   }
 
   /** Returns the bounding box of the shape. */
-  inline const BBox<Vec3r> &bbox()
+  inline const BBox<Vec3r> &bbox() const
   {
     return _BBox;
   }

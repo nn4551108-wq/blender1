@@ -56,13 +56,13 @@ static short v2_to_short_angle(const float v[2])
 
 static void edituv_get_edituv_stretch_angle(float auv[2][2],
                                             const float av[2][3],
-                                            UVStretchAngle *r_stretch)
+                                            UVStretchAngle &r_stretch)
 {
   /* Send UVs to the shader and let it compute the aspect corrected angle. */
-  r_stretch->uv_angles[0] = v2_to_short_angle(auv[0]);
-  r_stretch->uv_angles[1] = v2_to_short_angle(auv[1]);
+  r_stretch.uv_angles[0] = v2_to_short_angle(auv[0]);
+  r_stretch.uv_angles[1] = v2_to_short_angle(auv[1]);
   /* Compute 3D angle here. */
-  r_stretch->angle = angle_normalized_v3v3(av[0], av[1]) * float(M_1_PI);
+  r_stretch.angle = angle_normalized_v3v3(av[0], av[1]) * float(M_1_PI);
 
 #if 0 /* here for reference, this is done in shader now. */
   float uvang = angle_normalized_v2v2(auv0, auv1);
@@ -77,7 +77,7 @@ static void extract_uv_stretch_angle_bmesh(const MeshRenderData &mr,
 {
   const BMesh &bm = *mr.bm;
   const StringRef active_name = mr.mesh->active_uv_map_name();
-  const int uv_offset = CustomData_get_offset_named(&bm.ldata, CD_PROP_FLOAT2, active_name);
+  const int uv_offset = CustomData_get_offset_named(bm.ldata, CD_PROP_FLOAT2, active_name);
 
   float auv[2][2], last_auv[2];
   float av[2][3], last_av[3];
@@ -126,7 +126,7 @@ static void extract_uv_stretch_angle_bmesh(const MeshRenderData &mr,
                                        bm_vert_co_get(mr, l_iter->v),
                                        bm_vert_co_get(mr, l_next->v));
       }
-      edituv_get_edituv_stretch_angle(auv, av, &vbo_data[l_index]);
+      edituv_get_edituv_stretch_angle(auv, av, vbo_data[l_index]);
     } while ((l_iter = l_iter->next) != l_first);
   }
 }
@@ -181,7 +181,7 @@ static void extract_uv_stretch_angle_mesh(const MeshRenderData &mr,
                                        positions[corner_verts[corner]],
                                        positions[corner_verts[l_next]]);
       }
-      edituv_get_edituv_stretch_angle(auv, av, &vbo_data[corner]);
+      edituv_get_edituv_stretch_angle(auv, av, vbo_data[corner]);
     }
   }
 }
@@ -191,12 +191,12 @@ gpu::VertBufPtr extract_edituv_stretch_angle(const MeshRenderData &mr)
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
     /* Waning: adjust #UVStretchAngle struct accordingly. */
-    GPU_vertformat_attr_add(&format, "angle", gpu::VertAttrType::SFLOAT_32);
-    GPU_vertformat_attr_add(&format, "uv_angles", gpu::VertAttrType::SNORM_16_16);
+    GPU_vertformat_attr_add(format, "angle", gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(format, "uv_angles", gpu::VertAttrType::SNORM_16_16);
     return format;
   }();
 
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.corners_num);
   MutableSpan vbo_data = vbo->data<UVStretchAngle>();
 
@@ -214,8 +214,8 @@ static const GPUVertFormat &get_edituv_stretch_angle_format_subdiv()
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
     /* Waning: adjust #UVStretchAngle struct accordingly. */
-    GPU_vertformat_attr_add(&format, "angle", gpu::VertAttrType::SFLOAT_32);
-    GPU_vertformat_attr_add(&format, "uv_angles", gpu::VertAttrType::SFLOAT_32_32);
+    GPU_vertformat_attr_add(format, "angle", gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(format, "uv_angles", gpu::VertAttrType::SFLOAT_32_32);
     return format;
   }();
   return format;
@@ -225,11 +225,11 @@ gpu::VertBufPtr extract_edituv_stretch_angle_subdiv(const MeshRenderData &mr,
                                                     const DRWSubdivCache &subdiv_cache,
                                                     const MeshBatchCache &cache)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_on_device(
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(
       get_edituv_stretch_angle_format_subdiv(), subdiv_cache.num_subdiv_loops));
 
   gpu::VertBuf *pos = cache.final.buff.vbos.lookup(VBOType::Position).get();
-  gpu::VertBuf *uvs = cache.final.buff.vbos.lookup(VBOType::UVs).get();
+  gpu::VertBuf &uvs = *cache.final.buff.vbos.lookup(VBOType::UVs).get();
 
   /* It may happen that the data for the UV editor is requested before (as a separate draw update)
    * the data for the mesh when switching to the `UV Editing` workspace, and therefore the position
@@ -237,7 +237,7 @@ gpu::VertBufPtr extract_edituv_stretch_angle_subdiv(const MeshRenderData &mr,
    * data should already be evaluated if we are here. This can happen if the subsurf modifier is
    * only enabled in edit-mode. See #96338. */
   if (!pos) {
-    pos = GPU_vertbuf_calloc();
+    pos = &GPU_vertbuf_calloc();
     static const GPUVertFormat pos_format = GPU_vertformat_from_attribute(
         "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     GPU_vertbuf_init_build_on_device(*pos, pos_format, subdiv_full_vbo_size(mr, subdiv_cache));
@@ -261,7 +261,7 @@ gpu::VertBufPtr extract_edituv_stretch_angle_subdiv(const MeshRenderData &mr,
   /* The data is at `offset * num loops`, and we have 2 values per index. */
   uvs_offset *= subdiv_cache.num_subdiv_loops * 2;
 
-  draw_subdiv_build_edituv_stretch_angle_buffer(subdiv_cache, pos, uvs, uvs_offset, vbo.get());
+  draw_subdiv_build_edituv_stretch_angle_buffer(subdiv_cache, *pos, uvs, uvs_offset, *vbo.get());
   return vbo;
 }
 

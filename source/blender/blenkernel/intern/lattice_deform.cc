@@ -56,13 +56,13 @@ struct LatticeDeformData {
   float *lattice_weights;
 };
 
-LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Object *ob)
+LatticeDeformData *BKE_lattice_deform_data_create(const Object &oblatt, const Object *ob)
 {
   /* we make an array with all differences */
-  Lattice *lt = BKE_object_get_lattice(oblatt);
-  DispList *dl = oblatt->runtime->curve_cache ?
-                     BKE_displist_find(&oblatt->runtime->curve_cache->disp, DL_VERTS) :
-                     nullptr;
+  const Lattice &lt = *BKE_object_get_lattice(oblatt);
+  const DispList *dl = oblatt.runtime->curve_cache ?
+                           BKE_displist_find(oblatt.runtime->curve_cache->disp, DL_VERTS) :
+                           nullptr;
   const float *co = dl ? dl->verts : nullptr;
   float *fp, imat[4][4];
   float fu, fv, fw;
@@ -72,9 +72,9 @@ LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Ob
   float latmat[4][4];
   LatticeDeformData *lattice_deform_data;
   /* May be null. */
-  BPoint *bp = lt->def;
+  const BPoint *bp = lt.def;
 
-  const int32_t num_points = lt->pntsu * lt->pntsv * lt->pntsw;
+  const int32_t num_points = lt.pntsu * lt.pntsv * lt.pntsw;
   /* We allocate one additional float for SSE2 optimizations. Without this
    * the SSE2 instructions for the last item would read in unallocated memory. */
   fp = latticedata = MEM_new_array_uninitialized<float>(3 * size_t(num_points) + 1, "latticedata");
@@ -82,14 +82,14 @@ LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Ob
   /* for example with a particle system: (ob == nullptr) */
   if (ob == nullptr) {
     /* In deform-space, calc matrix. */
-    invert_m4_m4(latmat, oblatt->object_to_world().ptr());
+    invert_m4_m4(latmat, oblatt.object_to_world().ptr());
 
     /* back: put in deform array */
     invert_m4_m4(imat, latmat);
   }
   else {
     /* In deform-space, calc matrix. */
-    invert_m4_m4(imat, oblatt->object_to_world().ptr());
+    invert_m4_m4(imat, oblatt.object_to_world().ptr());
     mul_m4_m4m4(latmat, imat, ob->object_to_world().ptr());
 
     /* back: put in deform array. */
@@ -99,8 +99,8 @@ LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Ob
   /* Prefetch lattice deform group weights. */
   int defgrp_index = -1;
   const MDeformVert *dvert = BKE_lattice_deform_verts_get(oblatt);
-  if (lt->vgroup[0] && dvert) {
-    defgrp_index = BKE_id_defgroup_name_index(&lt->id, lt->vgroup);
+  if (lt.vgroup[0] && dvert) {
+    defgrp_index = BKE_id_defgroup_name_index(&lt.id, lt.vgroup);
 
     if (defgrp_index != -1) {
       lattice_weights = MEM_new_array_uninitialized<float>(size_t(num_points), "lattice_weights");
@@ -110,9 +110,9 @@ LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Ob
     }
   }
 
-  for (w = 0, fw = lt->fw; w < lt->pntsw; w++, fw += lt->dw) {
-    for (v = 0, fv = lt->fv; v < lt->pntsv; v++, fv += lt->dv) {
-      for (u = 0, fu = lt->fu; u < lt->pntsu; u++, fp += 3, fu += lt->du) {
+  for (w = 0, fw = lt.fw; w < lt.pntsw; w++, fw += lt.dw) {
+    for (v = 0, fv = lt.fv; v < lt.pntsv; v++, fv += lt.dv) {
+      for (u = 0, fu = lt.fu; u < lt.pntsu; u++, fp += 3, fu += lt.du) {
         if (dl) {
           fp[0] = co[0] - fu;
           fp[1] = co[1] - fv;
@@ -134,7 +134,7 @@ LatticeDeformData *BKE_lattice_deform_data_create(const Object *oblatt, const Ob
   lattice_deform_data = MEM_new_uninitialized<LatticeDeformData>("Lattice Deform Data");
   lattice_deform_data->latticedata = latticedata;
   lattice_deform_data->lattice_weights = lattice_weights;
-  lattice_deform_data->lt = lt;
+  lattice_deform_data->lt = &lt;
   copy_m4_m4(lattice_deform_data->latmat, latmat);
 
   return lattice_deform_data;
@@ -164,14 +164,14 @@ static float lattice_deform_axis_clamp(const float value, const int points_num)
   return value;
 }
 
-void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
+void BKE_lattice_deform_data_eval_co(LatticeDeformData &lattice_deform_data,
                                      float co[3],
                                      float weight)
 {
-  float *latticedata = lattice_deform_data->latticedata;
-  float *lattice_weights = lattice_deform_data->lattice_weights;
+  float *latticedata = lattice_deform_data.latticedata;
+  const float *lattice_weights = lattice_deform_data.lattice_weights;
   BLI_assert(latticedata);
-  const Lattice *lt = lattice_deform_data->lt;
+  const Lattice &lt = *lattice_deform_data.lt;
   float u, v, w, tu[4], tv[4], tw[4];
   float vec[3];
   int idx_w, idx_v, idx_u;
@@ -185,15 +185,15 @@ void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
 #endif
 
   /* co is in local coords, treat with latmat */
-  mul_v3_m4v3(vec, lattice_deform_data->latmat, co);
+  mul_v3_m4v3(vec, lattice_deform_data.latmat, co);
 
   /* u v w coords */
 
-  if (lt->pntsu > 1) {
-    u = lattice_deform_axis_clamp((vec[0] - lt->fu) / lt->du, lt->pntsu);
+  if (lt.pntsu > 1) {
+    u = lattice_deform_axis_clamp((vec[0] - lt.fu) / lt.du, lt.pntsu);
     ui = int(floor(u));
     u -= ui;
-    key_curve_position_weights(u, tu, KeyInterpolationType(lt->typeu));
+    key_curve_position_weights(u, tu, KeyInterpolationType(lt.typeu));
   }
   else {
     tu[0] = tu[2] = tu[3] = 0.0;
@@ -201,11 +201,11 @@ void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
     ui = 0;
   }
 
-  if (lt->pntsv > 1) {
-    v = lattice_deform_axis_clamp((vec[1] - lt->fv) / lt->dv, lt->pntsv);
+  if (lt.pntsv > 1) {
+    v = lattice_deform_axis_clamp((vec[1] - lt.fv) / lt.dv, lt.pntsv);
     vi = int(floor(v));
     v -= vi;
-    key_curve_position_weights(v, tv, KeyInterpolationType(lt->typev));
+    key_curve_position_weights(v, tv, KeyInterpolationType(lt.typev));
   }
   else {
     tv[0] = tv[2] = tv[3] = 0.0;
@@ -213,11 +213,11 @@ void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
     vi = 0;
   }
 
-  if (lt->pntsw > 1) {
-    w = lattice_deform_axis_clamp((vec[2] - lt->fw) / lt->dw, lt->pntsw);
+  if (lt.pntsw > 1) {
+    w = lattice_deform_axis_clamp((vec[2] - lt.fw) / lt.dw, lt.pntsw);
     wi = int(floor(w));
     w -= wi;
-    key_curve_position_weights(w, tw, KeyInterpolationType(lt->typew));
+    key_curve_position_weights(w, tw, KeyInterpolationType(lt.typew));
   }
   else {
     tw[0] = tw[2] = tw[3] = 0.0;
@@ -225,11 +225,11 @@ void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
     wi = 0;
   }
 
-  const int w_stride = lt->pntsu * lt->pntsv;
-  const int idx_w_max = (lt->pntsw - 1) * lt->pntsu * lt->pntsv;
-  const int v_stride = lt->pntsu;
-  const int idx_v_max = (lt->pntsv - 1) * lt->pntsu;
-  const int idx_u_max = (lt->pntsu - 1);
+  const int w_stride = lt.pntsu * lt.pntsv;
+  const int idx_w_max = (lt.pntsw - 1) * lt.pntsu * lt.pntsv;
+  const int v_stride = lt.pntsu;
+  const int idx_v_max = (lt.pntsv - 1) * lt.pntsu;
+  const int idx_u_max = (lt.pntsu - 1);
 
   for (ww = wi - 1; ww <= wi + 2; ww++) {
     w = weight * tw[ww - wi + 1];
@@ -276,13 +276,13 @@ void BKE_lattice_deform_data_eval_co(LatticeDeformData *lattice_deform_data,
   }
 }
 
-void BKE_lattice_deform_data_destroy(LatticeDeformData *lattice_deform_data)
+void BKE_lattice_deform_data_destroy(const LatticeDeformData &lattice_deform_data)
 {
-  if (lattice_deform_data->latticedata) {
-    MEM_delete(lattice_deform_data->latticedata);
+  if (lattice_deform_data.latticedata) {
+    MEM_delete(lattice_deform_data.latticedata);
   }
 
-  MEM_delete(lattice_deform_data);
+  MEM_delete(&lattice_deform_data);
 }
 
 /** \} */
@@ -317,44 +317,44 @@ static void lattice_deform_vert_with_dvert(const LatticeDeformUserdata *data,
                              BKE_defvert_find_weight(dvert, data->defgrp_index);
     if (weight > 0.0f) {
       BKE_lattice_deform_data_eval_co(
-          data->lattice_deform_data, data->vert_coords[index], weight * data->fac);
+          *data->lattice_deform_data, data->vert_coords[index], weight * data->fac);
     }
   }
   else {
     BKE_lattice_deform_data_eval_co(
-        data->lattice_deform_data, data->vert_coords[index], data->fac);
+        *data->lattice_deform_data, data->vert_coords[index], data->fac);
   }
 }
 
 static void lattice_deform_vert_task(void *__restrict userdata,
                                      const int index,
-                                     const TaskParallelTLS *__restrict /*tls*/)
+                                     const TaskParallelTLS & /*tls*/)
 {
-  const LatticeDeformUserdata *data = static_cast<const LatticeDeformUserdata *>(userdata);
-  lattice_deform_vert_with_dvert(data, index, data->dvert ? &data->dvert[index] : nullptr);
+  const LatticeDeformUserdata &data = *static_cast<const LatticeDeformUserdata *>(userdata);
+  lattice_deform_vert_with_dvert(&data, index, data.dvert ? &data.dvert[index] : nullptr);
 }
 
 static void lattice_vert_task_editmesh(void *__restrict userdata,
                                        MempoolIterData *iter,
-                                       const TaskParallelTLS *__restrict /*tls*/)
+                                       const TaskParallelTLS & /*tls*/)
 {
-  const LatticeDeformUserdata *data = static_cast<const LatticeDeformUserdata *>(userdata);
+  const LatticeDeformUserdata &data = *static_cast<const LatticeDeformUserdata *>(userdata);
   BMVert *v = reinterpret_cast<BMVert *>(iter);
-  MDeformVert *dvert = static_cast<MDeformVert *>(
-      BM_ELEM_CD_GET_VOID_P(v, data->bmesh.cd_dvert_offset));
-  lattice_deform_vert_with_dvert(data, BM_elem_index_get(v), dvert);
+  const MDeformVert *dvert = static_cast<MDeformVert *>(
+      BM_ELEM_CD_GET_VOID_P(v, data.bmesh.cd_dvert_offset));
+  lattice_deform_vert_with_dvert(&data, BM_elem_index_get(v), dvert);
 }
 
 static void lattice_vert_task_editmesh_no_dvert(void *__restrict userdata,
                                                 MempoolIterData *iter,
-                                                const TaskParallelTLS *__restrict /*tls*/)
+                                                const TaskParallelTLS & /*tls*/)
 {
   const LatticeDeformUserdata *data = static_cast<const LatticeDeformUserdata *>(userdata);
-  BMVert *v = reinterpret_cast<BMVert *>(iter);
+  const BMVert *v = reinterpret_cast<BMVert *>(iter);
   lattice_deform_vert_with_dvert(data, BM_elem_index_get(v), nullptr);
 }
 
-static void lattice_deform_coords_impl(const Object *ob_lattice,
+static void lattice_deform_coords_impl(const Object &ob_lattice,
                                        const Object *ob_target,
                                        float (*vert_coords)[3],
                                        const int vert_coords_len,
@@ -370,7 +370,7 @@ static void lattice_deform_coords_impl(const Object *ob_lattice,
   int cd_dvert_offset = -1;
   BMesh *bm = const_cast<BMesh *>(bm_target);
 
-  if (ob_lattice->type != OB_LATTICE) {
+  if (ob_lattice.type != OB_LATTICE) {
     return;
   }
 
@@ -386,7 +386,7 @@ static void lattice_deform_coords_impl(const Object *ob_lattice,
     if (defgrp_index != -1) {
       /* if there's derived data without deformverts, don't use vgroups */
       if (bm) {
-        cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+        cd_dvert_offset = CustomData_get_offset(bm->vdata, CD_MDEFORMVERT);
       }
       else if (me_target) {
         dvert = me_target->deform_verts().data();
@@ -412,29 +412,29 @@ static void lattice_deform_coords_impl(const Object *ob_lattice,
   if (bm != nullptr) {
     /* While this could cause an extra loop over mesh data, in most cases this will
      * have already been properly set. */
-    BM_mesh_elem_index_ensure(bm, BM_VERT);
+    BM_mesh_elem_index_ensure(*bm, BM_VERT);
 
     TaskParallelSettings settings;
-    BLI_parallel_mempool_settings_defaults(&settings);
+    BLI_parallel_mempool_settings_defaults(settings);
 
     if (cd_dvert_offset != -1) {
-      BLI_task_parallel_mempool(bm->vpool, &data, lattice_vert_task_editmesh, &settings);
+      BLI_task_parallel_mempool(bm->vpool, &data, lattice_vert_task_editmesh, settings);
     }
     else {
-      BLI_task_parallel_mempool(bm->vpool, &data, lattice_vert_task_editmesh_no_dvert, &settings);
+      BLI_task_parallel_mempool(bm->vpool, &data, lattice_vert_task_editmesh_no_dvert, settings);
     }
   }
   else {
     TaskParallelSettings settings;
-    BLI_parallel_range_settings_defaults(&settings);
+    BLI_parallel_range_settings_defaults(settings);
     settings.min_iter_per_thread = 32;
-    BLI_task_parallel_range(0, vert_coords_len, &data, lattice_deform_vert_task, &settings);
+    BLI_task_parallel_range(0, vert_coords_len, &data, lattice_deform_vert_task, settings);
   }
 
-  BKE_lattice_deform_data_destroy(lattice_deform_data);
+  BKE_lattice_deform_data_destroy(*lattice_deform_data);
 }
 
-void BKE_lattice_deform_coords(const Object *ob_lattice,
+void BKE_lattice_deform_coords(const Object &ob_lattice,
                                const Object *ob_target,
                                float (*vert_coords)[3],
                                const int vert_coords_len,
@@ -453,7 +453,7 @@ void BKE_lattice_deform_coords(const Object *ob_lattice,
                              nullptr);
 }
 
-void BKE_lattice_deform_coords_with_mesh(const Object *ob_lattice,
+void BKE_lattice_deform_coords_with_mesh(const Object &ob_lattice,
                                          const Object *ob_target,
                                          float (*vert_coords)[3],
                                          const int vert_coords_len,
@@ -473,7 +473,7 @@ void BKE_lattice_deform_coords_with_mesh(const Object *ob_lattice,
                              nullptr);
 }
 
-void BKE_lattice_deform_coords_with_editmesh(const Object *ob_lattice,
+void BKE_lattice_deform_coords_with_editmesh(const Object &ob_lattice,
                                              const Object *ob_target,
                                              float (*vert_coords)[3],
                                              const int vert_coords_len,

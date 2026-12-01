@@ -108,7 +108,7 @@ static PyObject *UnaryPredicate0D___call__(BPy_UnaryPredicate0D *self,
     return nullptr;
   }
 
-  Interface0DIterator *if0D_it = ((BPy_Interface0DIterator *)py_if0D_it)->if0D_it;
+  const Interface0DIterator *if0D_it = ((BPy_Interface0DIterator *)py_if0D_it)->if0D_it;
 
   if (!if0D_it) {
     string class_name(Py_TYPE(self)->tp_name);

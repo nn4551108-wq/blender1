@@ -46,13 +46,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_difference_matte", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_difference_matte", inputs, outputs);
 }
 
 static void difference_matte(const float4 &color,
@@ -97,7 +97,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDiffMatte"_ustr, CMP_NODE_DIFF_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeDiffMatte"_ustr, CMP_NODE_DIFF_MATTE);
   ntype.ui_name = "Difference Key";
   ntype.ui_description =
       "Produce a matte that isolates foreground content by comparing it with a reference "

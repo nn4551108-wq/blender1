@@ -160,42 +160,42 @@ struct ReshapeConstGridElement {
  * multi-res modifier.
  */
 bke::subdiv::Subdiv *multires_reshape_create_subdiv(Depsgraph *depsgraph,
-                                                    Object *object,
-                                                    const MultiresModifierData *mmd);
+                                                    Object &object,
+                                                    const MultiresModifierData &mmd);
 
 /**
  * \note Initialized base mesh to object's mesh, the Subdivision is created from the deformed
  * mesh prior to the multi-res modifier if depsgraph is not NULL. If the depsgraph is NULL
  * then Subdivision is created from base mesh (without any deformation applied).
  */
-bool multires_reshape_context_create_from_object(MultiresReshapeContext *reshape_context,
+bool multires_reshape_context_create_from_object(MultiresReshapeContext &reshape_context,
                                                  Depsgraph *depsgraph,
-                                                 Object *object,
-                                                 MultiresModifierData *mmd);
+                                                 Object &object,
+                                                 MultiresModifierData &mmd);
 
-bool multires_reshape_context_create_from_base_mesh(MultiresReshapeContext *reshape_context,
+bool multires_reshape_context_create_from_base_mesh(MultiresReshapeContext &reshape_context,
                                                     Depsgraph *depsgraph,
-                                                    Object *object,
-                                                    MultiresModifierData *mmd);
+                                                    Object &object,
+                                                    MultiresModifierData &mmd);
 
-bool multires_reshape_context_create_from_ccg(MultiresReshapeContext *reshape_context,
-                                              SubdivCCG *subdiv_ccg,
-                                              Mesh *base_mesh,
+bool multires_reshape_context_create_from_ccg(MultiresReshapeContext &reshape_context,
+                                              SubdivCCG &subdiv_ccg,
+                                              Mesh &base_mesh,
                                               int top_level);
 
-bool multires_reshape_context_create_from_modifier(MultiresReshapeContext *reshape_context,
-                                                   Object *object,
-                                                   MultiresModifierData *mmd,
+bool multires_reshape_context_create_from_modifier(MultiresReshapeContext &reshape_context,
+                                                   Object &object,
+                                                   MultiresModifierData &mmd,
                                                    int top_level);
 
-bool multires_reshape_context_create_from_subdiv(MultiresReshapeContext *reshape_context,
-                                                 Object *object,
-                                                 MultiresModifierData *mmd,
+bool multires_reshape_context_create_from_subdiv(MultiresReshapeContext &reshape_context,
+                                                 Object &object,
+                                                 MultiresModifierData &mmd,
                                                  bke::subdiv::Subdiv *subdiv,
                                                  int top_level);
 
-void multires_reshape_free_original_grids(MultiresReshapeContext *reshape_context);
-void multires_reshape_context_free(MultiresReshapeContext *reshape_context);
+void multires_reshape_free_original_grids(MultiresReshapeContext &reshape_context);
+void multires_reshape_context_free(MultiresReshapeContext &reshape_context);
 
 /** \} */
 
@@ -206,33 +206,33 @@ void multires_reshape_context_free(MultiresReshapeContext *reshape_context);
 /**
  * For the given grid index get index of face it was created for.
  */
-int multires_reshape_grid_to_face_index(const MultiresReshapeContext *reshape_context,
+int multires_reshape_grid_to_face_index(const MultiresReshapeContext &reshape_context,
                                         int grid_index);
 
 /**
  * For the given grid index get corner of a face it was created for.
  */
-int multires_reshape_grid_to_corner(const MultiresReshapeContext *reshape_context, int grid_index);
+int multires_reshape_grid_to_corner(const MultiresReshapeContext &reshape_context, int grid_index);
 
-bool multires_reshape_is_quad_face(const MultiresReshapeContext *reshape_context, int face_index);
+bool multires_reshape_is_quad_face(const MultiresReshapeContext &reshape_context, int face_index);
 
 /**
  * For the given grid index get index of corresponding PTEX face.
  */
-int multires_reshape_grid_to_ptex_index(const MultiresReshapeContext *reshape_context,
+int multires_reshape_grid_to_ptex_index(const MultiresReshapeContext &reshape_context,
                                         int grid_index);
 
 /**
  * Convert normalized coordinate within a grid to a normalized coordinate within a PTEX face.
  */
-PTexCoord multires_reshape_grid_coord_to_ptex(const MultiresReshapeContext *reshape_context,
-                                              const GridCoord *grid_coord);
+PTexCoord multires_reshape_grid_coord_to_ptex(const MultiresReshapeContext &reshape_context,
+                                              const GridCoord &grid_coord);
 
 /**
  * Convert a normalized coordinate within a PTEX face to a normalized coordinate within a grid.
  */
-GridCoord multires_reshape_ptex_coord_to_grid(const MultiresReshapeContext *reshape_context,
-                                              const PTexCoord *ptex_coord);
+GridCoord multires_reshape_ptex_coord_to_grid(const MultiresReshapeContext &reshape_context,
+                                              const PTexCoord &ptex_coord);
 
 /**
  * Call the function with the ptex face coordinates of the subdivided vertices at the reshape level
@@ -244,7 +244,7 @@ GridCoord multires_reshape_ptex_coord_to_grid(const MultiresReshapeContext *resh
  * inside of base mesh edges), and the subdivided vertex.
  */
 void multires_reshape_foreach_boundary_vert_ptex_coord(
-    const MultiresReshapeContext *reshape_context,
+    const MultiresReshapeContext &reshape_context,
     const bke::subdiv::MeshLayout &layout,
     FunctionRef<void(const bke::subdiv::PtexCoord &coord, int base_vert, int subdiv_vert)> fn);
 
@@ -252,7 +252,7 @@ void multires_reshape_foreach_boundary_vert_ptex_coord(
  * Calculate tangent matrix which converts displacement to an object vector.
  * Is calculated for the given surface derivatives at a given base face corner.
  */
-void multires_reshape_tangent_matrix_for_corner(const MultiresReshapeContext *reshape_context,
+void multires_reshape_tangent_matrix_for_corner(const MultiresReshapeContext &reshape_context,
                                                 int face_index,
                                                 int corner,
                                                 const float3 &dPdu,
@@ -264,15 +264,15 @@ void multires_reshape_tangent_matrix_for_corner(const MultiresReshapeContext *re
  * The data is coming from final custom mdata layers.
  */
 ReshapeGridElement multires_reshape_grid_element_for_grid_coord(
-    const MultiresReshapeContext *reshape_context, const GridCoord *grid_coord);
+    const MultiresReshapeContext &reshape_context, const GridCoord &grid_coord);
 ReshapeGridElement multires_reshape_grid_element_for_ptex_coord(
-    const MultiresReshapeContext *reshape_context, const PTexCoord *ptex_coord);
+    const MultiresReshapeContext &reshape_context, const PTexCoord &ptex_coord);
 
 /**
  * Get original grid element for the given coordinate.
  */
 ReshapeConstGridElement multires_reshape_orig_grid_element_for_grid_coord(
-    const MultiresReshapeContext *reshape_context, const GridCoord *grid_coord);
+    const MultiresReshapeContext &reshape_context, const GridCoord &grid_coord);
 
 /** \} */
 
@@ -285,8 +285,8 @@ ReshapeConstGridElement multires_reshape_orig_grid_element_for_grid_coord(
  * This is the limit surface which defines tangent space for MDisps.
  */
 void multires_reshape_evaluate_base_mesh_limit_at_grid(
-    const MultiresReshapeContext *reshape_context,
-    const GridCoord *grid_coord,
+    const MultiresReshapeContext &reshape_context,
+    const GridCoord &grid_coord,
     float3 &r_P,
     float3x3 &r_tangent_matrix);
 
@@ -299,7 +299,7 @@ void multires_reshape_evaluate_base_mesh_limit_at_grid(
 /**
  * Make sure custom data is allocated for the given level.
  */
-void multires_reshape_ensure_grids(Mesh *mesh, int level);
+void multires_reshape_ensure_grids(Mesh &mesh, int level);
 
 /** \} */
 
@@ -316,7 +316,7 @@ void multires_reshape_ensure_grids(Mesh *mesh, int level);
  * vertices at a reshape level.
  */
 bool multires_reshape_assign_final_coords_from_vertcos(
-    const MultiresReshapeContext *reshape_context, Span<float3> positions);
+    const MultiresReshapeContext &reshape_context, Span<float3> positions);
 
 /** \} */
 
@@ -333,8 +333,8 @@ bool multires_reshape_assign_final_coords_from_vertcos(
  *
  * \return true if all coordinates have been updated.
  */
-bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext *reshape_context,
-                                                   SubdivCCG *subdiv_ccg);
+bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext &reshape_context,
+                                                   const SubdivCCG &subdiv_ccg);
 
 /** \} */
 
@@ -346,13 +346,13 @@ bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext 
  * Reads and writes to the current mesh #CD_MDISPS.
  */
 void multires_reshape_assign_final_coords_from_mdisps(
-    const MultiresReshapeContext *reshape_context);
+    const MultiresReshapeContext &reshape_context);
 
 /**
  * Reads from original #CD_MIDSPS, writes to the current mesh #CD_MDISPS.
  */
 void multires_reshape_assign_final_elements_from_orig_mdisps(
-    const MultiresReshapeContext *reshape_context);
+    const MultiresReshapeContext &reshape_context);
 
 /** \} */
 
@@ -368,7 +368,7 @@ void multires_reshape_assign_final_elements_from_orig_mdisps(
  * reshape level up to top level added back from original displacement grids.
  */
 void multires_reshape_smooth_object_grids_with_details(
-    const MultiresReshapeContext *reshape_context);
+    const MultiresReshapeContext &reshape_context);
 
 /**
  * Operates on a displacement grids (CD_MDISPS) which contains object space-coordinates stored for
@@ -376,7 +376,7 @@ void multires_reshape_smooth_object_grids_with_details(
  *
  * Makes it so surface on top level looks smooth. Details are not preserved
  */
-void multires_reshape_smooth_object_grids(const MultiresReshapeContext *reshape_context,
+void multires_reshape_smooth_object_grids(const MultiresReshapeContext &reshape_context,
                                           MultiresSubdivideModeType mode);
 
 /** \} */
@@ -389,10 +389,10 @@ void multires_reshape_smooth_object_grids(const MultiresReshapeContext *reshape_
  * Store original grid data, so then it's possible to calculate delta from it and add
  * high-frequency content on top of reshaped grids.
  */
-void multires_reshape_store_original_grids(MultiresReshapeContext *reshape_context);
+void multires_reshape_store_original_grids(MultiresReshapeContext &reshape_context);
 
 void multires_reshape_object_grids_to_tangent_displacement(
-    const MultiresReshapeContext *reshape_context);
+    const MultiresReshapeContext &reshape_context);
 
 /** \} */
 
@@ -406,24 +406,24 @@ void multires_reshape_object_grids_to_tangent_displacement(
  *
  * \note Expects that mesh's CD_MDISPS has been set to object space positions.
  */
-void multires_reshape_apply_base_update_mesh_coords(MultiresReshapeContext *reshape_context);
+void multires_reshape_apply_base_update_mesh_coords(MultiresReshapeContext &reshape_context);
 
 /**
  * Perform better fitting of the base mesh so its subdivided version brings vertices to their
  * desired locations.
  */
-void multires_reshape_apply_base_refit_base_mesh(MultiresReshapeContext *reshape_context);
+void multires_reshape_apply_base_refit_base_mesh(MultiresReshapeContext &reshape_context);
 
 /**
  * Updating Shape key coordinates after apply base so as to maintain sync between mesh and
  * shape key.
  */
-void multires_reshape_apply_base_update_shape_key(MultiresReshapeContext *reshape_context);
+void multires_reshape_apply_base_update_shape_key(MultiresReshapeContext &reshape_context);
 
 /**
  * Refine subdivision surface to the new positions of the base mesh.
  */
-void multires_reshape_apply_base_refine_from_base(MultiresReshapeContext *reshape_context);
+void multires_reshape_apply_base_refine_from_base(MultiresReshapeContext &reshape_context);
 
 /**
  * Refine subdivision surface to the new positions of the deformed mesh (base mesh with all
@@ -431,7 +431,7 @@ void multires_reshape_apply_base_refine_from_base(MultiresReshapeContext *reshap
  *
  * \note Will re-evaluate all leading modifiers, so it's not cheap.
  */
-void multires_reshape_apply_base_refine_from_deform(MultiresReshapeContext *reshape_context);
+void multires_reshape_apply_base_refine_from_deform(MultiresReshapeContext &reshape_context);
 
 /** \} */
 

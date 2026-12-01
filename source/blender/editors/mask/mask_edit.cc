@@ -28,15 +28,15 @@ namespace blender {
 
 bool ED_maskedit_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP:
         return ED_space_clip_maskedit_poll(C);
       case SPACE_SEQ:
-        return ed::vse::maskedit_poll(C);
+        return ed::vse::maskedit_poll(*C);
       case SPACE_IMAGE:
-        return ED_space_image_maskedit_poll(C);
+        return ED_space_image_maskedit_poll(*C);
     }
   }
   return false;
@@ -44,15 +44,15 @@ bool ED_maskedit_poll(bContext *C)
 
 bool ED_maskedit_visible_splines_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP:
         return ED_space_clip_maskedit_visible_splines_poll(C);
       case SPACE_SEQ:
-        return ed::vse::maskedit_poll(C);
+        return ed::vse::maskedit_poll(*C);
       case SPACE_IMAGE:
-        return ED_space_image_maskedit_visible_splines_poll(C);
+        return ED_space_image_maskedit_visible_splines_poll(*C);
     }
   }
   return false;
@@ -60,15 +60,15 @@ bool ED_maskedit_visible_splines_poll(bContext *C)
 
 bool ED_maskedit_mask_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP:
         return ED_space_clip_maskedit_mask_poll(C);
       case SPACE_SEQ:
-        return ed::vse::maskedit_mask_poll(C);
+        return ed::vse::maskedit_mask_poll(*C);
       case SPACE_IMAGE:
-        return ED_space_image_maskedit_mask_poll(C);
+        return ED_space_image_maskedit_mask_poll(*C);
     }
   }
   return false;
@@ -76,15 +76,15 @@ bool ED_maskedit_mask_poll(bContext *C)
 
 bool ED_maskedit_mask_visible_splines_poll(bContext *C)
 {
-  const ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (area) {
     switch (area->spacetype) {
       case SPACE_CLIP:
         return ED_space_clip_maskedit_mask_visible_splines_poll(C);
       case SPACE_SEQ:
-        return ed::vse::maskedit_mask_poll(C);
+        return ed::vse::maskedit_mask_poll(*C);
       case SPACE_IMAGE:
-        return ED_space_image_maskedit_mask_visible_splines_poll(C);
+        return ED_space_image_maskedit_mask_visible_splines_poll(*C);
     }
   }
   return false;
@@ -161,10 +161,10 @@ void ED_operatortypes_mask()
   WM_operatortype_append(MASK_OT_paste_splines);
 }
 
-void ED_keymap_mask(wmKeyConfig *keyconf)
+void ED_keymap_mask(wmKeyConfig &keyconf)
 {
-  wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = ED_maskedit_poll;
+  wmKeyMap &keymap = *WM_keymap_ensure(keyconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  keymap.poll = ED_maskedit_poll;
 }
 
 void ED_operatormacros_mask()
@@ -177,8 +177,8 @@ void ED_operatormacros_mask()
                                     "Add new vertex and slide it",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
   ot->description = "Add new vertex and slide it";
-  WM_operatortype_macro_define(ot, "MASK_OT_add_vertex");
-  otmacro = WM_operatortype_macro_define(ot, "MASK_OT_slide_point");
+  WM_operatortype_macro_define(*ot, "MASK_OT_add_vertex");
+  otmacro = &WM_operatortype_macro_define(*ot, "MASK_OT_slide_point");
   RNA_boolean_set(otmacro->ptr, "is_new_point", true);
 
   ot = WM_operatortype_append_macro("MASK_OT_add_feather_vertex_slide",
@@ -186,16 +186,16 @@ void ED_operatormacros_mask()
                                     "Add new vertex to feather and slide it",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
   ot->description = "Add new feather vertex and slide it";
-  WM_operatortype_macro_define(ot, "MASK_OT_add_feather_vertex");
-  otmacro = WM_operatortype_macro_define(ot, "MASK_OT_slide_point");
+  WM_operatortype_macro_define(*ot, "MASK_OT_add_feather_vertex");
+  otmacro = &WM_operatortype_macro_define(*ot, "MASK_OT_slide_point");
   RNA_boolean_set(otmacro->ptr, "slide_feather", true);
 
   ot = WM_operatortype_append_macro("MASK_OT_duplicate_move",
                                     "Add Duplicate",
                                     "Duplicate mask and move",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "MASK_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "MASK_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 }
@@ -206,17 +206,17 @@ void ED_operatormacros_mask()
 /** \name Lock-to-selection viewport preservation
  * \{ */
 
-void ED_mask_view_lock_state_store(const bContext *C, MaskViewLockState *state)
+void ED_mask_view_lock_state_store(const bContext &C, MaskViewLockState &state)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(C);
   if (space_clip != nullptr) {
-    ED_clip_view_lock_state_store(C, &state->space_clip_state);
+    ED_clip_view_lock_state_store(C, state.space_clip_state);
   }
 }
 
-void ED_mask_view_lock_state_restore_no_jump(const bContext *C, const MaskViewLockState *state)
+void ED_mask_view_lock_state_restore_no_jump(const bContext &C, const MaskViewLockState &state)
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(C);
   if (space_clip != nullptr) {
     if ((space_clip->flag & SC_LOCK_SELECTION) == 0) {
       /* Early output if the editor is not locked to selection.
@@ -229,10 +229,10 @@ void ED_mask_view_lock_state_restore_no_jump(const bContext *C, const MaskViewLo
      * calculation of new offset for the view for an updated state of mask to cancel the offset out
      * by modifying locked offset. In order to do such calculation mask needs to be evaluated after
      * modification by an operator. */
-    Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+    const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
     (void)depsgraph;
 
-    ED_clip_view_lock_state_restore_no_jump(C, &state->space_clip_state);
+    ED_clip_view_lock_state_restore_no_jump(C, state.space_clip_state);
   }
 }
 

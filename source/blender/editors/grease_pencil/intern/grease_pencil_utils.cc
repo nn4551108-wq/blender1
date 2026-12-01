@@ -274,7 +274,7 @@ DrawingPlacement &DrawingPlacement::operator=(DrawingPlacement &&other)
 DrawingPlacement::~DrawingPlacement()
 {
   if (depth_cache_ != nullptr) {
-    ED_view3d_depths_free(depth_cache_);
+    ED_view3d_depths_free(*depth_cache_);
   }
 }
 
@@ -288,9 +288,9 @@ bool DrawingPlacement::use_project_to_stroke() const
   return depth_ == DrawingPlacementDepth::Stroke;
 }
 
-void DrawingPlacement::cache_viewport_depths(Depsgraph *depsgraph, ARegion *region, View3D *view3d)
+void DrawingPlacement::cache_viewport_depths(Depsgraph *depsgraph, ARegion *region, View3D &view3d)
 {
-  const eView3D_GPFlag previous_gp_flag = view3d->gp_flag;
+  const eView3D_GPFlag previous_gp_flag = view3d.gp_flag;
   eV3DDepthOverrideMode mode = V3D_DEPTH_GPENCIL_ONLY;
 
   if (use_project_to_surface()) {
@@ -304,12 +304,12 @@ void DrawingPlacement::cache_viewport_depths(Depsgraph *depsgraph, ARegion *regi
   if (use_project_to_stroke()) {
     /* Enforce render engine to use 3D stroke order, otherwise depth buffer values are not in 3D
      * space. */
-    view3d->gp_flag |= V3D_GP_FORCE_STROKE_ORDER_3D;
+    view3d.gp_flag |= V3D_GP_FORCE_STROKE_ORDER_3D;
   }
 
   ED_view3d_depth_override(depsgraph, region, view3d, nullptr, mode, false, &this->depth_cache_);
 
-  view3d->gp_flag = previous_gp_flag;
+  view3d.gp_flag = previous_gp_flag;
 }
 
 std::optional<float3> DrawingPlacement::project_depth(const float2 co) const
@@ -320,9 +320,9 @@ std::optional<float3> DrawingPlacement::project_depth(const float2 co) const
   }
 
   float3 proj_point;
-  if (ED_view3d_depth_unproject_v3(region_, int2(co), *depth, proj_point)) {
+  if (ED_view3d_depth_unproject_v3(*region_, int2(co), *depth, proj_point)) {
     float3 view_normal;
-    ED_view3d_win_to_vector(region_, co, view_normal);
+    ED_view3d_win_to_vector(*region_, co, view_normal);
     proj_point -= view_normal * surface_offset_;
     return proj_point;
   }
@@ -332,7 +332,7 @@ std::optional<float3> DrawingPlacement::project_depth(const float2 co) const
 std::optional<float> DrawingPlacement::get_depth(float2 co) const
 {
   float depth;
-  if (depth_cache_ != nullptr && ED_view3d_depth_read_cached(depth_cache_, int2(co), 4, &depth)) {
+  if (depth_cache_ != nullptr && ED_view3d_depth_read_cached(depth_cache_, int2(co), 4, depth)) {
     return depth;
   }
   return std::nullopt;
@@ -346,7 +346,7 @@ float3 DrawingPlacement::try_project_depth(const float2 co) const
 
   float3 proj_point;
   /* Fall back to `View` placement. */
-  ED_view3d_win_to_3d(view3d_, region_, placement_loc_, co, proj_point);
+  ED_view3d_win_to_3d(view3d_, *region_, placement_loc_, co, proj_point);
   return proj_point;
 }
 
@@ -360,10 +360,10 @@ float3 DrawingPlacement::project(const float2 co, bool &r_clipped) const
   }
   else {
     if (placement_plane_) {
-      r_clipped = !ED_view3d_win_to_3d_on_plane(region_, *placement_plane_, co, true, proj_point);
+      r_clipped = !ED_view3d_win_to_3d_on_plane(*region_, *placement_plane_, co, true, proj_point);
     }
     else {
-      ED_view3d_win_to_3d(view3d_, region_, placement_loc_, co, proj_point);
+      ED_view3d_win_to_3d(view3d_, *region_, placement_loc_, co, proj_point);
       r_clipped = false;
     }
   }
@@ -384,10 +384,10 @@ float3 DrawingPlacement::project_with_shift(const float2 co) const
   }
   else {
     if (placement_plane_) {
-      ED_view3d_win_to_3d_on_plane(region_, *placement_plane_, co, false, proj_point);
+      ED_view3d_win_to_3d_on_plane(*region_, *placement_plane_, co, false, proj_point);
     }
     else {
-      ED_view3d_win_to_3d_with_shift(view3d_, region_, placement_loc_, co, proj_point);
+      ED_view3d_win_to_3d_with_shift(view3d_, *region_, placement_loc_, co, proj_point);
     }
   }
   return math::transform_point(world_space_to_layer_space_, proj_point);
@@ -405,11 +405,11 @@ void DrawingPlacement::project(const Span<float2> src, MutableSpan<float3> dst) 
 float3 DrawingPlacement::place(const float2 co, const float depth) const
 {
   float3 loc;
-  ED_view3d_unproject_v3(region_, co.x, co.y, depth, loc);
+  ED_view3d_unproject_v3(*region_, co.x, co.y, depth, loc);
 
   if (depth_ == DrawingPlacementDepth::Surface) {
     float3 view_normal;
-    ED_view3d_win_to_vector(region_, co, view_normal);
+    ED_view3d_win_to_vector(*region_, co, view_normal);
     loc -= view_normal * surface_offset_;
   }
 
@@ -423,7 +423,7 @@ float3 DrawingPlacement::reproject(const float3 pos) const
   if (depth_ == DrawingPlacementDepth::Surface) {
     /* First project the position into view space. */
     float2 co;
-    if (ED_view3d_project_float_global(region_, world_pos, co, V3D_PROJ_TEST_NOP)) {
+    if (ED_view3d_project_float_global(*region_, world_pos, co, V3D_PROJ_TEST_NOP)) {
       /* Can't reproject the point. */
       return pos;
     }
@@ -432,25 +432,25 @@ float3 DrawingPlacement::reproject(const float3 pos) const
   }
   else {
     /* Reproject the point onto the `placement_plane_` from the current view. */
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region_->regiondata);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region_->regiondata);
 
     float3 ray_no;
-    if (rv3d->is_persp) {
-      ray_no = math::normalize(world_pos - float3(rv3d->viewinv[3]));
+    if (rv3d.is_persp) {
+      ray_no = math::normalize(world_pos - float3(rv3d.viewinv[3]));
     }
     else {
-      ray_no = -float3(rv3d->viewinv[2]);
+      ray_no = -float3(rv3d.viewinv[2]);
     }
     float4 plane;
     if (placement_plane_) {
       plane = *placement_plane_;
     }
     else {
-      plane_from_point_normal_v3(plane, placement_loc_, rv3d->viewinv[2]);
+      plane_from_point_normal_v3(plane, placement_loc_, rv3d.viewinv[2]);
     }
 
     float lambda;
-    if (isect_ray_plane_v3(world_pos, ray_no, plane, &lambda, false)) {
+    if (isect_ray_plane_v3(world_pos, ray_no, plane, lambda, false)) {
       proj_point = world_pos + ray_no * lambda;
     }
     else {
@@ -490,16 +490,16 @@ static float get_frame_falloff(const bool use_multi_frame_falloff,
   /* Frame right of the center frame. */
   if (frame_number < active_frame) {
     const float frame_factor = 0.5f * float(frame_number - min_frame) / (active_frame - min_frame);
-    return BKE_curvemapping_evaluateF(falloff_curve, 0, frame_factor);
+    return BKE_curvemapping_evaluateF(*falloff_curve, 0, frame_factor);
   }
   /* Frame left of the center frame. */
   if (frame_number > active_frame) {
     const float frame_factor = 0.5f * float(frame_number - active_frame) /
                                (max_frame - active_frame);
-    return BKE_curvemapping_evaluateF(falloff_curve, 0, frame_factor + 0.5f);
+    return BKE_curvemapping_evaluateF(*falloff_curve, 0, frame_factor + 0.5f);
   }
   /* Frame at center. */
-  return BKE_curvemapping_evaluateF(falloff_curve, 0, 0.5f);
+  return BKE_curvemapping_evaluateF(*falloff_curve, 0, 0.5f);
 }
 
 static std::optional<Bounds<int>> get_selected_frame_number_bounds(
@@ -684,9 +684,9 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings(const Scene &scene,
 {
   using namespace blender::bke::greasepencil;
   const int current_frame = scene.r.cfra;
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
 
   Vector<MutableDrawingInfo> editable_drawings;
   Span<const Layer *> layers = grease_pencil.layers();
@@ -712,14 +712,14 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings_with_falloff(const Scene &
 {
   using namespace blender::bke::greasepencil;
   const int current_frame = scene.r.cfra;
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
   const bool use_multi_frame_falloff = use_multi_frame_editing &&
-                                       (toolsettings->gp_sculpt.flag &
+                                       (toolsettings.gp_sculpt.flag &
                                         GP_SCULPT_SETT_FLAG_FRAME_FALLOFF) != 0;
   if (use_multi_frame_falloff) {
-    BKE_curvemapping_init(toolsettings->gp_sculpt.cur_falloff);
+    BKE_curvemapping_init(toolsettings.gp_sculpt.cur_falloff);
   }
 
   Vector<MutableDrawingInfo> editable_drawings;
@@ -739,7 +739,7 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings_with_falloff(const Scene &
                                                 frame_number,
                                                 active_frame,
                                                 frame_bounds,
-                                                toolsettings->gp_sculpt.cur_falloff);
+                                                toolsettings.gp_sculpt.cur_falloff);
         editable_drawings.append({*drawing, layer_i, frame_number, falloff});
       }
     }
@@ -753,14 +753,14 @@ Array<Vector<MutableDrawingInfo>> retrieve_editable_drawings_grouped_per_frame(
 {
   using namespace blender::bke::greasepencil;
   int current_frame = scene.r.cfra;
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
   const bool use_multi_frame_falloff = use_multi_frame_editing &&
-                                       (toolsettings->gp_sculpt.flag &
+                                       (toolsettings.gp_sculpt.flag &
                                         GP_SCULPT_SETT_FLAG_FRAME_FALLOFF) != 0;
   if (use_multi_frame_falloff) {
-    BKE_curvemapping_init(toolsettings->gp_sculpt.cur_falloff);
+    BKE_curvemapping_init(toolsettings.gp_sculpt.cur_falloff);
   }
 
   /* Get a set of unique frame numbers with editable drawings on them. */
@@ -803,7 +803,7 @@ Array<Vector<MutableDrawingInfo>> retrieve_editable_drawings_grouped_per_frame(
                                                 frame_number,
                                                 active_frame,
                                                 frame_bounds,
-                                                toolsettings->gp_sculpt.cur_falloff);
+                                                toolsettings.gp_sculpt.cur_falloff);
         const int frame_group = selected_frames.index_of(frame_number);
         drawings_grouped_per_frame[frame_group].append({*drawing, layer_i, frame_number, falloff});
         added_drawings.add_new(drawing);
@@ -817,7 +817,7 @@ Array<Vector<MutableDrawingInfo>> retrieve_editable_drawings_grouped_per_frame(
                                               current_frame,
                                               active_frame,
                                               frame_bounds,
-                                              toolsettings->gp_sculpt.cur_falloff);
+                                              toolsettings.gp_sculpt.cur_falloff);
       const int frame_group = selected_frames.index_of(current_frame);
       drawings_grouped_per_frame[frame_group].append(
           {*current_drawing, layer_i, current_frame, falloff});
@@ -833,9 +833,9 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings_from_layer(
 {
   using namespace blender::bke::greasepencil;
   const int current_frame = scene.r.cfra;
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
   const int layer_index = *grease_pencil.get_layer_index(layer);
 
   Vector<MutableDrawingInfo> editable_drawings;
@@ -855,16 +855,16 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings_from_layer_with_falloff(
 {
   using namespace blender::bke::greasepencil;
   const int current_frame = scene.r.cfra;
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
   const bool use_multi_frame_falloff = use_multi_frame_editing &&
-                                       (toolsettings->gp_sculpt.flag &
+                                       (toolsettings.gp_sculpt.flag &
                                         GP_SCULPT_SETT_FLAG_FRAME_FALLOFF) != 0;
   const int layer_index = *grease_pencil.get_layer_index(layer);
   std::optional<Bounds<int>> frame_bounds;
   if (use_multi_frame_falloff) {
-    BKE_curvemapping_init(toolsettings->gp_sculpt.cur_falloff);
+    BKE_curvemapping_init(toolsettings.gp_sculpt.cur_falloff);
     frame_bounds = get_selected_frame_number_bounds(layer);
   }
 
@@ -879,7 +879,7 @@ Vector<MutableDrawingInfo> retrieve_editable_drawings_from_layer_with_falloff(
                                               frame_number,
                                               active_frame,
                                               frame_bounds,
-                                              toolsettings->gp_sculpt.cur_falloff);
+                                              toolsettings.gp_sculpt.cur_falloff);
       editable_drawings.append({*drawing, layer_index, frame_number, falloff});
     }
   }
@@ -892,10 +892,10 @@ Vector<DrawingInfo> retrieve_visible_drawings(const Scene &scene,
                                               const bool do_onion_skinning)
 {
   using namespace blender::bke::greasepencil;
-  const int current_frame = BKE_scene_ctime_get(&scene);
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const int current_frame = BKE_scene_ctime_get(scene);
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
 
   Vector<DrawingInfo> visible_drawings;
   Span<const Layer *> layers = grease_pencil.layers();
@@ -921,7 +921,7 @@ static VectorSet<int> get_locked_material_indices(Object &object)
   BLI_assert(object.type == OB_GREASE_PENCIL);
   VectorSet<int> locked_material_indices;
   for (const int mat_i : IndexRange(object.totcol)) {
-    Material *material = BKE_object_material_get(&object, mat_i + 1);
+    const Material *material = BKE_object_material_get(&object, mat_i + 1);
     /* The editable materials are unlocked and not hidden. */
     if (material != nullptr && material->gp_style != nullptr &&
         ((material->gp_style->flag & GP_MATERIAL_LOCKED) != 0 ||
@@ -938,7 +938,7 @@ static VectorSet<int> get_hidden_material_indices(Object &object)
   BLI_assert(object.type == OB_GREASE_PENCIL);
   VectorSet<int> hidden_material_indices;
   for (const int mat_i : IndexRange(object.totcol)) {
-    Material *material = BKE_object_material_get(&object, mat_i + 1);
+    const Material *material = BKE_object_material_get(&object, mat_i + 1);
     if (material != nullptr && material->gp_style != nullptr &&
         (material->gp_style->flag & GP_MATERIAL_HIDE) != 0)
     {
@@ -960,7 +960,7 @@ IndexMask retrieve_editable_strokes(Object &object,
     return IndexMask(curves_range);
   }
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const bke::greasepencil::Layer &layer = *grease_pencil.layers()[layer_index];
 
   /* If we're not using material locking, the entire curves range is editable. */
@@ -1059,7 +1059,7 @@ IndexMask retrieve_editable_points(Object &object,
     return IndexMask(points_range);
   }
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const bke::greasepencil::Layer &layer = *grease_pencil.layers()[layer_index];
 
   /* If we're not using material locking, the entire points range is editable. */
@@ -1531,7 +1531,7 @@ Array<PointTransferData> compute_topology_change(
 
   /* Vertex group names. */
   BLI_assert(dst.vertex_group_names.count() == 0);
-  BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+  BKE_defgroup_copy_list(dst.vertex_group_names, src.vertex_group_names);
 
   /* Attributes. */
   const bke::AttributeAccessor src_attributes = src.attributes();
@@ -1612,7 +1612,7 @@ Array<PointTransferData> compute_topology_change(
   return dst_transfer_data;
 }
 
-static float pixel_radius_to_world_space_radius(const RegionView3D *rv3d,
+static float pixel_radius_to_world_space_radius(const RegionView3D &rv3d,
                                                 const ARegion *region,
                                                 const float3 center,
                                                 const float4x4 to_world,
@@ -1633,42 +1633,42 @@ static float pixel_radius_to_world_space_radius(const RegionView3D *rv3d,
 
 static float brush_radius_at_location(const RegionView3D *rv3d,
                                       const ARegion *region,
-                                      const Paint *paint,
-                                      const Brush *brush,
+                                      const Paint &paint,
+                                      const Brush &brush,
                                       const float3 location,
                                       const float4x4 to_world)
 {
-  if ((brush->flag & BRUSH_LOCK_SIZE) == 0) {
+  if ((brush.flag & BRUSH_LOCK_SIZE) == 0) {
     return pixel_radius_to_world_space_radius(
-        rv3d, region, location, to_world, BKE_brush_radius_get(paint, brush));
+        *rv3d, region, location, to_world, BKE_brush_radius_get(paint, &brush));
   }
-  return BKE_brush_unprojected_radius_get(paint, brush);
+  return BKE_brush_unprojected_radius_get(paint, &brush);
 }
 
 float radius_from_input_sample(const RegionView3D *rv3d,
                                const ARegion *region,
                                const Paint &paint,
-                               const Brush *brush,
+                               const Brush &brush,
                                const float pressure,
                                const float3 &location,
                                const float4x4 &to_world,
                                const BrushGpencilSettings *settings)
 {
-  float radius = brush_radius_at_location(rv3d, region, &paint, brush, location, to_world);
+  float radius = brush_radius_at_location(rv3d, region, paint, brush, location, to_world);
   if (BKE_brush_use_size_pressure(brush)) {
-    radius *= BKE_curvemapping_evaluateF(settings->curve_sensitivity, 0, pressure);
+    radius *= BKE_curvemapping_evaluateF(*settings->curve_sensitivity, 0, pressure);
   }
   return radius;
 }
 
 float opacity_from_input_sample(const float pressure,
                                 const Paint &paint,
-                                const Brush *brush,
+                                const Brush &brush,
                                 const BrushGpencilSettings *settings)
 {
-  float opacity = BKE_brush_alpha_get(&paint, brush);
+  float opacity = BKE_brush_alpha_get(paint, &brush);
   if (BKE_brush_use_alpha_pressure(brush)) {
-    opacity *= BKE_curvemapping_evaluateF(settings->curve_strength, 0, pressure);
+    opacity *= BKE_curvemapping_evaluateF(*settings->curve_strength, 0, pressure);
   }
   return opacity;
 }
@@ -1680,7 +1680,7 @@ enum class StrokeVisibilityStatus {
   BothInvisible,
 };
 
-static StrokeVisibilityStatus get_visibility_status_for_draw_operator(Object *object,
+static StrokeVisibilityStatus get_visibility_status_for_draw_operator(Object &object,
                                                                       const Brush &brush)
 {
   const Material *material = BKE_grease_pencil_object_material_from_brush_get(object, &brush);
@@ -1706,7 +1706,7 @@ static StrokeVisibilityStatus get_visibility_status_for_draw_operator(Object *ob
   return StrokeVisibilityStatus::Visible;
 }
 
-bool grease_pencil_draw_operator_begin(bContext *C,
+bool grease_pencil_draw_operator_begin(const bContext *C,
                                        wmOperator *op,
                                        const bool use_duplicate_previous_key)
 {
@@ -1735,7 +1735,7 @@ bool grease_pencil_draw_operator_begin(bContext *C,
     return false;
   }
 
-  if (ed::greasepencil::check_brush_needs_new_material(object, brush) &&
+  if (ed::greasepencil::check_brush_needs_new_material(*object, brush) &&
       (!ID_IS_EDITABLE(&object->id) || ID_IS_OVERRIDE_LIBRARY(&object->id)))
   {
     BKE_report(op->reports, RPT_ERROR, "Cannot create new material on linked object");
@@ -1758,10 +1758,10 @@ bool grease_pencil_draw_operator_begin(bContext *C,
         SET_FLAG_FROM_TEST(frame.flag, select_keyframe, GP_FRAME_SELECTED);
       }
     }
-    WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
   }
 
-  const StrokeVisibilityStatus visibility_status = get_visibility_status_for_draw_operator(object,
+  const StrokeVisibilityStatus visibility_status = get_visibility_status_for_draw_operator(*object,
                                                                                            *brush);
   if (visibility_status != StrokeVisibilityStatus::Visible) {
     switch (visibility_status) {
@@ -1781,7 +1781,7 @@ bool grease_pencil_draw_operator_begin(bContext *C,
   return true;
 }
 
-float4x2 calculate_texture_space(const Scene *scene,
+float4x2 calculate_texture_space(const Scene &scene,
                                  const ARegion *region,
                                  const float2 &mouse,
                                  const DrawingPlacement &placement)
@@ -1791,7 +1791,7 @@ float4x2 calculate_texture_space(const Scene *scene,
   /* Set the texture space origin to be the first point. */
   float3 origin = placement.project(mouse);
   /* Align texture with the drawing plane. */
-  switch (scene->toolsettings->gp_sculpt.lock_axis) {
+  switch (scene.toolsettings->gp_sculpt.lock_axis) {
     case GP_LOCKAXIS_VIEW:
       u_dir = math::normalize(placement.project(float2(region->winx, 0.0f) + mouse) - origin);
       v_dir = math::normalize(placement.project(float2(0.0f, region->winy) + mouse) - origin);
@@ -1809,10 +1809,10 @@ float4x2 calculate_texture_space(const Scene *scene,
       v_dir = float3(0.0f, 1.0f, 0.0f);
       break;
     case GP_LOCKAXIS_CURSOR: {
-      const float3x3 mat = scene->cursor.matrix<float3x3>();
+      const float3x3 mat = scene.cursor.matrix<float3x3>();
       u_dir = mat * float3(1.0f, 0.0f, 0.0f);
       v_dir = mat * float3(0.0f, 1.0f, 0.0f);
-      origin = float3(scene->cursor.location);
+      origin = float3(scene.cursor.location);
       break;
     }
   }
@@ -1821,7 +1821,7 @@ float4x2 calculate_texture_space(const Scene *scene,
                                   float4(v_dir, -math::dot(v_dir, origin))));
 }
 
-GreasePencil *from_context(bContext &C)
+GreasePencil *from_context(const bContext &C)
 {
   GreasePencil *grease_pencil = static_cast<GreasePencil *>(
       CTX_data_pointer_get_type(&C, "grease_pencil", RNA_GreasePencil).data);
@@ -1972,7 +1972,7 @@ void apply_eval_grease_pencil_data(const GreasePencil &eval_grease_pencil,
 
   /* Ensure that the layer names are unique by merging layers with the same name. */
   const int old_layers_num = eval_grease_pencil.layers().size();
-  GreasePencil &merged_layers_grease_pencil = *geometry::merge_layers_by_name(
+  GreasePencil &merged_layers_grease_pencil = geometry::merge_layers_by_name(
       eval_grease_pencil, VArray<bool>::from_single(true, old_layers_num), {});
 
   Map<const Layer *, const Layer *> eval_to_orig_layer_map;
@@ -2037,7 +2037,7 @@ void apply_eval_grease_pencil_data(const GreasePencil &eval_grease_pencil,
 
   /* Gather the original vertex group names. */
   Set<StringRef> orig_vgroup_names;
-  for (bDeformGroup &dg : orig_grease_pencil.vertex_group_names) {
+  for (const bDeformGroup &dg : orig_grease_pencil.vertex_group_names) {
     orig_vgroup_names.add(dg.name);
   }
 
@@ -2053,7 +2053,7 @@ void apply_eval_grease_pencil_data(const GreasePencil &eval_grease_pencil,
       bke::CurvesGeometry &eval_strokes = drawing_eval->strokes_for_write();
 
       /* Check for new vertex groups in CurvesGeometry. */
-      for (bDeformGroup &dg : eval_strokes.vertex_group_names) {
+      for (const bDeformGroup &dg : eval_strokes.vertex_group_names) {
         if (!orig_vgroup_names.contains(dg.name)) {
           new_vgroup_names.add(dg.name);
         }
@@ -2070,9 +2070,9 @@ void apply_eval_grease_pencil_data(const GreasePencil &eval_grease_pencil,
 
   /* Add new vertex groups to GreasePencil object. */
   for (StringRef new_vgroup_name : new_vgroup_names) {
-    bDeformGroup *dst = MEM_new<bDeformGroup>(__func__);
-    new_vgroup_name.copy_utf8_truncated(dst->name);
-    BLI_addtail(&orig_grease_pencil.vertex_group_names, dst);
+    bDeformGroup &dst = *MEM_new<bDeformGroup>(__func__);
+    new_vgroup_name.copy_utf8_truncated(dst.name);
+    BLI_addtail(&orig_grease_pencil.vertex_group_names, &dst);
   }
 
   /* Get the original material pointers from the result geometry. */
@@ -2134,8 +2134,8 @@ void apply_eval_grease_pencil_data(const GreasePencil &eval_grease_pencil,
   for (const int layer_eval_i : merged_layers_grease_pencil.layers().index_range()) {
     const Layer *layer_eval = &merged_layers_grease_pencil.layer(layer_eval_i);
     if (eval_to_orig_layer_map.contains(layer_eval)) {
-      const Layer *layer_orig = eval_to_orig_layer_map.lookup(layer_eval);
-      const int layer_orig_index = *orig_grease_pencil.get_layer_index(*layer_orig);
+      const Layer &layer_orig = *eval_to_orig_layer_map.lookup(layer_eval);
+      const int layer_orig_index = *orig_grease_pencil.get_layer_index(layer_orig);
       if (eval_to_orig_layer_indices_map[layer_orig_index] == -1) {
         /* Multiple evaluated layers can map to the same original layer. */
         eval_to_orig_layer_indices_map[layer_orig_index] = layer_eval_i;
@@ -2190,15 +2190,15 @@ bool remove_fill_guides(bke::CurvesGeometry &curves)
  * drawing having that vertex group active. */
 const ClosestGreasePencilDrawing find_closest_greasepencil_drawing_screen_space(
     const ViewContext &vc,
-    Object *obj,
+    Object &obj,
     int2 screen_pos,
     std::optional<StringRefNull> vertex_group_name,
     bke::AttrDomain domain)
 {
 
   /* Collect visible drawings. */
-  const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, obj);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obj->data);
+  const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, &obj);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obj.data);
   const Vector<DrawingInfo> drawings = retrieve_visible_drawings(*vc.scene, grease_pencil, false);
 
   /* Find stroke points closest to mouse cursor position. */
@@ -2236,7 +2236,7 @@ const ClosestGreasePencilDrawing find_closest_greasepencil_drawing_screen_space(
             continue;
           }
           const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-          const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc.rv3d,
+          const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*vc.rv3d,
                                                                               layer_to_world);
           const bke::CurvesGeometry &curves = info.drawing.strokes();
           std::optional<ed::curves::FindClosestData> new_closest_elem =
@@ -2268,15 +2268,15 @@ const ClosestGreasePencilDrawing find_closest_greasepencil_drawing_screen_space(
  * drawing having that vertex group active */
 ClosestGreasePencilDrawing find_closest_editable_greasepencil_drawing_screen_space(
     const ViewContext &vc,
-    Object *obj,
+    Object &obj,
     int2 screen_pos,
     const std::optional<StringRefNull> vertex_group_name,
     bke::AttrDomain domain)
 {
 
   /* Collect visible drawings. */
-  const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, obj);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obj->data);
+  const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, &obj);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obj.data);
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*vc.scene, grease_pencil);
 
   /* Find stroke points closest to mouse cursor position. */
@@ -2315,7 +2315,7 @@ ClosestGreasePencilDrawing find_closest_editable_greasepencil_drawing_screen_spa
             continue;
           }
           const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-          const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc.rv3d,
+          const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*vc.rv3d,
                                                                               layer_to_world);
           const bke::CurvesGeometry &curves = info.drawing.strokes();
           std::optional<ed::curves::FindClosestData> new_closest_elem =

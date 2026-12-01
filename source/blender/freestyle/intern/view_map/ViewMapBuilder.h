@@ -100,7 +100,7 @@ class ViewMapBuilder {
   void computeInitialViewEdges(WingedEdge &);
 
   /** Compute Cusps */
-  void computeCusps(ViewMap *ioViewMap);
+  void computeCusps(ViewMap &ioViewMap);
 
   /** Detects cusps (for a single ViewEdge) among SVertices and builds a ViewVertex on top of each
    * cusp SVertex We use a hysteresis approach to avoid noise.
@@ -134,7 +134,7 @@ class ViewMapBuilder {
         iModelViewMatrix, iProjectionMatrix, iViewport, iFocalLength);
   }
 
-  inline void setFrustum(real iZnear, real iZfar)
+  inline void setFrustum(real iZnear, real iZfar) const
   {
     SilhouetteGeomEngine::setFrustum(iZnear, iZfar);
   }
@@ -150,10 +150,10 @@ class ViewMapBuilder {
                         const BBox<Vec3r> &bbox,
                         uint sceneNumFaces);
 
-  void CullViewEdges(ViewMap *ioViewMap,
+  void CullViewEdges(ViewMap &ioViewMap,
                      real viewProscenium[4],
                      real occluderProscenium[4],
-                     bool extensiveFEdgeSearch = true);
+                     bool extensiveFEdgeSearch = true) const;
 
   /** computes the intersection between all 2D feature edges of the scene.
    *    ioViewMap
@@ -163,7 +163,7 @@ class ViewMapBuilder {
    * vertices) At the end, this list is updated with the adding of all new created edges (resulting
    * from splitting). iAlgo The algo to use for computing the intersections
    */
-  void ComputeIntersections(ViewMap *ioViewMap,
+  void ComputeIntersections(ViewMap &ioViewMap,
                             intersection_algo iAlgo = sweep_line,
                             real epsilon = 1.0e-06);
 
@@ -178,9 +178,9 @@ class ViewMapBuilder {
                               visibility_algo iAlgo = ray_casting,
                               real epsilon = 1.0e-6);
 
-  void setGrid(Grid *iGrid)
+  void setGrid(Grid &iGrid)
   {
-    _Grid = iGrid;
+    _Grid = &iGrid;
   }
 
   /** accessors */
@@ -203,7 +203,7 @@ class ViewMapBuilder {
 
  protected:
   /** Computes intersections on all edges of the scene using a sweep line algorithm */
-  void ComputeSweepLineIntersections(ViewMap *ioViewMap, real epsilon = 1.0e-6);
+  void ComputeSweepLineIntersections(ViewMap &ioViewMap, real epsilon = 1.0e-6);
 
   /** Computes the 2D scene silhouette edges visibility using a ray casting. On each edge, a ray is
    * cast to check its quantitative invisibility. The list of occluders are each time stored in the
@@ -211,22 +211,22 @@ class ViewMapBuilder {
    * already been split at their intersections points. Thus, these edges do not intersect anymore.
    * The visibility corresponding to each edge of ioScene is set is this edge.
    */
-  void ComputeRayCastingVisibility(ViewMap *ioViewMap, real epsilon = 1.0e-6);
-  void ComputeFastRayCastingVisibility(ViewMap *ioViewMap, real epsilon = 1.0e-6);
-  void ComputeVeryFastRayCastingVisibility(ViewMap *ioViewMap, real epsilon = 1.0e-6);
+  void ComputeRayCastingVisibility(ViewMap &ioViewMap, real epsilon = 1.0e-6);
+  void ComputeFastRayCastingVisibility(ViewMap &ioViewMap, real epsilon = 1.0e-6);
+  void ComputeVeryFastRayCastingVisibility(ViewMap &ioViewMap, real epsilon = 1.0e-6);
 
   void ComputeCumulativeVisibility(ViewMap *ioViewMap,
                                    WingedEdge &we,
                                    const BBox<Vec3r> &bbox,
                                    real epsilon,
                                    bool cull,
-                                   GridDensityProviderFactory &factory);
+                                   const GridDensityProviderFactory &factory);
   void ComputeDetailedVisibility(ViewMap *ioViewMap,
                                  WingedEdge &we,
                                  const BBox<Vec3r> &bbox,
                                  real epsilon,
                                  bool cull,
-                                 GridDensityProviderFactory &factory);
+                                 const GridDensityProviderFactory &factory);
 
   /** Compute the visibility for the FEdge fe.
    *  The occluders are added to fe occluders list.
@@ -243,24 +243,24 @@ class ViewMapBuilder {
    * occupied by the same shape. We use this ray casting operation to determine which shape lies on
    * fe's right. The result is the shape id stored in oShapeId
    */
-  int ComputeRayCastingVisibility(FEdge *fe,
-                                  Grid *iGrid,
+  int ComputeRayCastingVisibility(FEdge &fe,
+                                  Grid &iGrid,
                                   real epsilon,
                                   set<ViewShape *> &oOccluders,
                                   Polygon3r **oaPolygon,
                                   uint timestamp);
   // FIXME
-  void FindOccludee(FEdge *fe, Grid *iGrid, real epsilon, Polygon3r **oaPolygon, uint timestamp);
-  void FindOccludee(FEdge *fe,
-                    Grid *iGrid,
+  void FindOccludee(FEdge &fe, Grid &iGrid, real epsilon, Polygon3r **oaPolygon, uint timestamp);
+  void FindOccludee(FEdge &fe,
+                    Grid &iGrid,
                     real epsilon,
                     Polygon3r **oaPolygon,
                     uint timestamp,
                     Vec3r &u,
-                    Vec3r &A,
-                    Vec3r &origin,
-                    Vec3r &edgeDir,
-                    vector<WVertex *> &faceVertices);
+                    const Vec3r &A,
+                    const Vec3r &origin,
+                    const Vec3r &edgeDir,
+                    vector<WVertex *> &faceVertices) const;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:ViewMapBuilder")
 };

@@ -30,14 +30,14 @@ namespace blender::ed::transform::greasepencil {
 
 static void createTransGreasePencilVerts(bContext *C, TransInfo *t)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Scene *scene = CTX_data_scene(C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+  const Scene &scene = *CTX_data_scene(C);
   Object *object = CTX_data_active_object(C);
   MutableSpan<TransDataContainer> trans_data_contrainers(t->data_container, t->data_container_len);
   const bool use_proportional_edit = (t->flag & T_PROP_EDIT_ALL) != 0;
   const bool use_connected_only = (t->flag & T_PROP_CONNECTED) != 0;
   const bool use_individual_origins = (t->around == V3D_AROUND_LOCAL_ORIGINS);
-  ToolSettings *ts = scene->toolsettings;
+  const ToolSettings *ts = scene.toolsettings;
   const bool is_scale_thickness = ((t->mode == TFM_CURVE_SHRINKFATTEN) ||
                                    (ts->gp_sculpt.flag & GP_SCULPT_SETT_FLAG_SCALE_THICKNESS));
 
@@ -48,17 +48,17 @@ static void createTransGreasePencilVerts(bContext *C, TransInfo *t)
     TransDataContainer &tc = trans_data_contrainers[i];
     GreasePencil &grease_pencil = *id_cast<GreasePencil *>(tc.obedit->data);
 
-    CurvesTransformData *curves_transform_data = curves::create_curves_transform_custom_data(
+    CurvesTransformData *curves_transform_data = &curves::create_curves_transform_custom_data(
         tc.custom.type);
 
     curves_transform_data->drawings = ed::greasepencil::retrieve_editable_drawings_with_falloff(
-        *scene, grease_pencil);
+        scene, grease_pencil);
 
-    if (animrig::is_autokey_on(scene)) {
+    if (animrig::is_autokey_on(&scene)) {
       for (const int info_i : curves_transform_data->drawings.index_range()) {
         bke::greasepencil::Layer &target_layer = grease_pencil.layer(
             curves_transform_data->drawings[info_i].layer_index);
-        const int current_frame = scene->r.cfra;
+        const int current_frame = scene.r.cfra;
         std::optional<int> start_frame = target_layer.start_frame_at(current_frame);
         if (start_frame.has_value() && (start_frame.value() != current_frame)) {
           if (grease_pencil.insert_duplicate_frame(
@@ -70,7 +70,7 @@ static void createTransGreasePencilVerts(bContext *C, TransInfo *t)
         }
       }
       curves_transform_data->drawings = ed::greasepencil::retrieve_editable_drawings_with_falloff(
-          *scene, grease_pencil);
+          scene, grease_pencil);
     }
 
     all_curves_transform_data.append(curves_transform_data);
@@ -184,8 +184,8 @@ static void createTransGreasePencilVerts(bContext *C, TransInfo *t)
     if (tc.data_len == 0) {
       continue;
     }
-    Object *object_eval = DEG_get_evaluated(depsgraph, tc.obedit);
-    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(tc.obedit->data);
+    const Object *object_eval = DEG_get_evaluated(depsgraph, tc.obedit);
+    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(tc.obedit->data);
     Span<const bke::greasepencil::Layer *> layers = grease_pencil.layers();
 
     CurvesTransformData &transform_data = *static_cast<CurvesTransformData *>(tc.custom.type.data);
@@ -198,7 +198,7 @@ static void createTransGreasePencilVerts(bContext *C, TransInfo *t)
       ed::greasepencil::MutableDrawingInfo info = drawings[drawing];
       const bke::greasepencil::Layer &layer = *layers[info.layer_index];
       const float4x4 layer_space_to_world_space = layer.to_world_space(*object_eval);
-      bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+      const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
       const bke::crazyspace::GeometryDeformation deformation =
           bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
               *CTX_data_depsgraph_pointer(C), *object, info.drawing);

@@ -23,38 +23,38 @@
 namespace blender::io::hydra {
 
 static std::string cache_image_file(
-    Main *bmain, Scene *scene, Image *image, ImageUser *iuser, bool check_exist)
+    Main *bmain, Scene *scene, Image &image, ImageUser *iuser, bool check_exist)
 {
   std::string file_path;
   ImageSaveOptions opts;
-  if (BKE_image_save_options_init(&opts, bmain, scene, image, iuser, false, false)) {
+  if (BKE_image_save_options_init(opts, bmain, scene, image, iuser, false, false)) {
     const char *file_ext[BKE_IMAGE_PATH_EXT_MAX];
-    file_ext[0] = BLI_path_extension_or_end(image->id.name);
-    if (!pxr::HioImageRegistry::GetInstance().IsSupportedImageFile(image->id.name)) {
-      BKE_image_format_set(&opts.im_format, nullptr, R_IMF_IMTYPE_PNG);
-      BKE_image_path_ext_from_imformat(&opts.im_format, file_ext);
+    file_ext[0] = BLI_path_extension_or_end(image.id.name);
+    if (!pxr::HioImageRegistry::GetInstance().IsSupportedImageFile(image.id.name)) {
+      BKE_image_format_set(opts.im_format, nullptr, R_IMF_IMTYPE_PNG);
+      BKE_image_path_ext_from_imformat(opts.im_format, file_ext);
     }
 
     char file_name[FILE_MAX];
-    SNPRINTF(file_name, "img_%p%s", image, file_ext[0]);
+    SNPRINTF(file_name, "img_%p%s", &image, file_ext[0]);
 
     file_path = io::usd::get_image_cache_file(file_name);
     if (check_exist && BLI_exists(file_path.c_str())) {
-      BKE_image_save_options_free(&opts);
+      BKE_image_save_options_free(opts);
       return file_path;
     }
 
     opts.save_copy = true;
     STRNCPY(opts.filepath, file_path.c_str());
-    if (BKE_image_save(nullptr, bmain, image, iuser, &opts)) {
-      CLOG_DEBUG(LOG_HYDRA_SCENE_INDEX, "%s -> %s", image->id.name, file_path.c_str());
+    if (BKE_image_save(nullptr, bmain, image, iuser, opts)) {
+      CLOG_DEBUG(LOG_HYDRA_SCENE_INDEX, "%s -> %s", image.id.name, file_path.c_str());
     }
     else {
       CLOG_ERROR(LOG_HYDRA_SCENE_INDEX, "Can't save %s", file_path.c_str());
       file_path = "";
     }
   }
-  BKE_image_save_options_free(&opts);
+  BKE_image_save_options_free(opts);
   return file_path;
 }
 
@@ -64,15 +64,15 @@ std::string cache_or_get_image_file(Main *bmain, Scene *scene, Image *image, Ima
   std::string file_path;
   bool do_check_extension = false;
   if (image->source == IMA_SRC_GENERATED) {
-    file_path = cache_image_file(bmain, scene, image, iuser, false);
+    file_path = cache_image_file(bmain, scene, *image, iuser, false);
   }
-  else if (BKE_image_has_packedfile(image)) {
+  else if (BKE_image_has_packedfile(*image)) {
     do_check_extension = true;
     std::string dir_path = io::usd::image_cache_file_path();
-    char *cached_path;
+    const char *cached_path;
     char subfolder[FILE_MAXDIR];
     SNPRINTF(subfolder, "unpack_%p", image);
-    for (ImagePackedFile &ipf : image->packedfiles) {
+    for (const ImagePackedFile &ipf : image->packedfiles) {
       char path[FILE_MAX];
       BLI_path_join(path, dir_path.c_str(), subfolder, BLI_path_basename(ipf.filepath));
       cached_path = BKE_packedfile_unpack_to_file(nullptr,
@@ -93,13 +93,13 @@ std::string cache_or_get_image_file(Main *bmain, Scene *scene, Image *image, Ima
   }
   else {
     do_check_extension = true;
-    BKE_image_user_file_path_ex(bmain, iuser, image, str, false, true);
+    BKE_image_user_file_path_ex(bmain, iuser, *image, str, false, true);
     file_path = str;
   }
 
   if (do_check_extension && !pxr::HioImageRegistry::GetInstance().IsSupportedImageFile(file_path))
   {
-    file_path = cache_image_file(bmain, scene, image, iuser, true);
+    file_path = cache_image_file(bmain, scene, *image, iuser, true);
   }
 
   CLOG_DEBUG(LOG_HYDRA_SCENE_INDEX, "%s -> %s", image->id.name, file_path.c_str());

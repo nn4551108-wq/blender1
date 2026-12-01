@@ -67,7 +67,7 @@ class NodeSocketDropTarget : public TreeViewItemDropTarget {
 
   bool can_drop(const wmDrag &drag, const char **r_disabled_hint) const override;
   std::string drop_tooltip(const DragInfo &drag_info) const override;
-  bool on_drop(bContext * /*C*/, const DragInfo &drag_info) const override;
+  bool on_drop(bContext & /*C*/, const DragInfo &drag_info) const override;
 };
 
 class NodePanelDropTarget : public TreeViewItemDropTarget {
@@ -79,7 +79,7 @@ class NodePanelDropTarget : public TreeViewItemDropTarget {
 
   bool can_drop(const wmDrag &drag, const char **r_disabled_hint) const override;
   std::string drop_tooltip(const DragInfo &drag_info) const override;
-  bool on_drop(bContext *C, const DragInfo &drag_info) const override;
+  bool on_drop(bContext &C, const DragInfo &drag_info) const override;
 };
 
 class NodeSocketViewItem : public BasicTreeViewItem {
@@ -94,7 +94,7 @@ class NodeSocketViewItem : public BasicTreeViewItem {
       : BasicTreeViewItem(socket.name(), ICON_NONE), nodetree_(nodetree), socket_(socket)
   {
     set_is_active_fn([interface, &socket]() { return interface.active_item() == &socket.item; });
-    set_on_activate_fn([&interface](bContext & /*C*/, BasicTreeViewItem &new_active) {
+    set_on_activate_fn([&interface](const bContext & /*C*/, BasicTreeViewItem &new_active) {
       NodeSocketViewItem &self = static_cast<NodeSocketViewItem &>(new_active);
       interface.active_item_set(&self.socket_.item, false);
     });
@@ -164,7 +164,7 @@ class NodeSocketViewItem : public BasicTreeViewItem {
     socket_.name_ = BLI_strdup(new_name.c_str());
     nodetree_.tree_interface.tag_item_property_changed();
     BKE_main_ensure_invariants(*CTX_data_main(&C), nodetree_.id);
-    ED_undo_push(&const_cast<bContext &>(C), new_name.c_str());
+    ED_undo_push(const_cast<bContext &>(C), new_name.c_str());
     return true;
   }
   StringRef get_rename_string() const override
@@ -174,11 +174,11 @@ class NodeSocketViewItem : public BasicTreeViewItem {
 
   void delete_item(bContext *C) override
   {
-    Main *bmain = CTX_data_main(C);
+    Main &bmain = *CTX_data_main(C);
     nodetree_.tree_interface.remove_item(socket_.item);
-    BKE_main_ensure_invariants(*bmain, nodetree_.id);
+    BKE_main_ensure_invariants(bmain, nodetree_.id);
     WM_main_add_notifier(NC_NODE | NA_EDITED, &nodetree_);
-    ED_undo_grouped_push(C, "Delete Node Interface Item");
+    ED_undo_grouped_push(*C, "Delete Node Interface Item");
   }
 
   std::unique_ptr<AbstractViewItemDragController> create_drag_controller() const override;
@@ -198,7 +198,7 @@ class NodePanelViewItem : public BasicTreeViewItem {
       : BasicTreeViewItem(panel.name(), ICON_NONE), nodetree_(nodetree), panel_(panel)
   {
     set_is_active_fn([interface, &panel]() { return interface.active_item() == &panel.item; });
-    set_on_activate_fn([&interface](bContext & /*C*/, BasicTreeViewItem &new_active) {
+    set_on_activate_fn([&interface](const bContext & /*C*/, BasicTreeViewItem &new_active) {
       NodePanelViewItem &self = static_cast<NodePanelViewItem &>(new_active);
       interface.active_item_set(&self.panel_.item, false);
     });
@@ -213,7 +213,7 @@ class NodePanelViewItem : public BasicTreeViewItem {
     }
     /* Add boolean socket if panel has a toggle. */
     if (toggle_ != nullptr) {
-      Layout &toggle_layout = row.row(true);
+      const Layout &toggle_layout = row.row(true);
       /* Context is not used by the template function. */
       template_node_socket(&toggle_layout, /*C*/ nullptr, toggle_->socket_color());
     }
@@ -273,7 +273,7 @@ class NodePanelViewItem : public BasicTreeViewItem {
     PointerRNA panel_ptr = RNA_pointer_create_discrete(
         &nodetree_.id, RNA_NodeTreeInterfacePanel, &panel_);
     PropertyRNA *name_prop = RNA_struct_find_property(&panel_ptr, "name");
-    RNA_property_string_set(&panel_ptr, name_prop, new_name.c_str());
+    RNA_property_string_set(panel_ptr, name_prop, new_name.c_str());
     RNA_property_update(const_cast<bContext *>(&C), &panel_ptr, name_prop);
     return true;
   }
@@ -284,11 +284,11 @@ class NodePanelViewItem : public BasicTreeViewItem {
 
   void delete_item(bContext *C) override
   {
-    Main *bmain = CTX_data_main(C);
+    Main &bmain = *CTX_data_main(C);
     nodetree_.tree_interface.remove_item(panel_.item);
-    BKE_main_ensure_invariants(*bmain, nodetree_.id);
+    BKE_main_ensure_invariants(bmain, nodetree_.id);
     WM_main_add_notifier(NC_NODE | NA_EDITED, &nodetree_);
-    ED_undo_grouped_push(C, "Delete Node Interface Item");
+    ED_undo_grouped_push(*C, "Delete Node Interface Item");
   }
 
   std::unique_ptr<AbstractViewItemDragController> create_drag_controller() const override;
@@ -333,23 +333,23 @@ class NodeTreeInterfaceView : public AbstractTreeView {
       }
       switch (item->item_type) {
         case NodeTreeInterfaceItemType::Socket: {
-          bNodeTreeInterfaceSocket *socket = node_interface::get_item_as<bNodeTreeInterfaceSocket>(
-              item);
+          bNodeTreeInterfaceSocket &socket =
+              *node_interface::get_item_as<bNodeTreeInterfaceSocket>(item);
           NodeSocketViewItem &socket_item = parent_item.add_tree_item<NodeSocketViewItem>(
-              nodetree_, interface_, *socket);
+              nodetree_, interface_, socket);
           socket_item.uncollapse_by_default();
           break;
         }
         case NodeTreeInterfaceItemType::Panel: {
-          bNodeTreeInterfacePanel *panel = node_interface::get_item_as<bNodeTreeInterfacePanel>(
+          bNodeTreeInterfacePanel &panel = *node_interface::get_item_as<bNodeTreeInterfacePanel>(
               item);
           NodePanelViewItem &panel_item = parent_item.add_tree_item<NodePanelViewItem>(
-              nodetree_, interface_, *panel);
+              nodetree_, interface_, panel);
           panel_item.uncollapse_by_default();
           /* Skip over sockets which are a panel toggle. */
-          const bNodeTreeInterfaceSocket *skip_item = panel->header_toggle_socket();
+          const bNodeTreeInterfaceSocket *skip_item = panel.header_toggle_socket();
           add_items_for_panel_recursive(
-              *panel, panel_item, reinterpret_cast<const bNodeTreeInterfaceItem *>(skip_item));
+              panel, panel_item, reinterpret_cast<const bNodeTreeInterfaceItem *>(skip_item));
           break;
         }
       }
@@ -409,16 +409,16 @@ void gather_drag_items_recursive(bNodeTreeInterfacePanel &panel,
     bool is_selected = false;
     switch (item->item_type) {
       case NodeTreeInterfaceItemType::Panel: {
-        bNodeTreeInterfacePanel *panel = node_interface::get_item_as<bNodeTreeInterfacePanel>(
+        bNodeTreeInterfacePanel &panel = *node_interface::get_item_as<bNodeTreeInterfacePanel>(
             item);
-        is_selected = (panel->flag & NODE_INTERFACE_PANEL_SELECT);
-        gather_drag_items_recursive(*panel, r_items, is_selected);
+        is_selected = (panel.flag & NODE_INTERFACE_PANEL_SELECT);
+        gather_drag_items_recursive(panel, r_items, is_selected);
         break;
       }
       case NodeTreeInterfaceItemType::Socket: {
-        bNodeTreeInterfaceSocket *socket = node_interface::get_item_as<bNodeTreeInterfaceSocket>(
-            item);
-        is_selected = (socket->flag & NODE_INTERFACE_SOCKET_SELECT);
+        const bNodeTreeInterfaceSocket &socket =
+            *node_interface::get_item_as<bNodeTreeInterfaceSocket>(item);
+        is_selected = (socket.flag & NODE_INTERFACE_SOCKET_SELECT);
         break;
       }
     }
@@ -434,14 +434,14 @@ void *NodeTreeInterfaceDragController::create_drag_data() const
   Vector<bNodeTreeInterfaceItem *> drag_items;
   gather_drag_items_recursive(tree_.tree_interface.root_panel, drag_items, false);
 
-  bNodeTreeInterfaceItemReference *drag_data = MEM_new_zeroed<bNodeTreeInterfaceItemReference>(
+  bNodeTreeInterfaceItemReference &drag_data = *MEM_new_zeroed<bNodeTreeInterfaceItemReference>(
       __func__);
-  drag_data->tree = &tree_;
-  drag_data->items_count = drag_items.size();
-  drag_data->items = MEM_new_array_zeroed<bNodeTreeInterfaceItem *>(drag_data->items_count,
-                                                                    "drag items");
-  std::copy(drag_items.begin(), drag_items.end(), drag_data->items);
-  return drag_data;
+  drag_data.tree = &tree_;
+  drag_data.items_count = drag_items.size();
+  drag_data.items = MEM_new_array_zeroed<bNodeTreeInterfaceItem *>(drag_data.items_count,
+                                                                   "drag items");
+  std::copy(drag_items.begin(), drag_items.end(), drag_data.items);
+  return &drag_data;
 }
 
 bNodeTreeInterfaceItemReference *get_drag_node_tree_declaration(const wmDrag &drag)
@@ -502,7 +502,7 @@ std::string NodeSocketDropTarget::drop_tooltip(const DragInfo &drag_info) const
   return "";
 }
 
-bool on_drop_interface_items(bContext *C,
+bool on_drop_interface_items(bContext &C,
                              const DragInfo &drag_info,
                              bNodeTree &ntree,
                              bNodeTreeInterfaceItem &drop_target_item)
@@ -541,22 +541,22 @@ bool on_drop_interface_items(bContext *C,
   }
 
   for (int i = 0; i < drag_data->items_count; i++) {
-    bNodeTreeInterfaceItem *drag_item = drag_data->items[i];
-    interface.move_item_to_parent(*drag_item, parent, position);
+    bNodeTreeInterfaceItem &drag_item = *drag_data->items[i];
+    interface.move_item_to_parent(drag_item, parent, position);
     /* Update position as it may shift after move. */
-    position = parent->item_position(*drag_item) + 1;
+    position = parent->item_position(drag_item) + 1;
   }
 
   /* Selection follows the moved sockets. The old active index may point to a selected socket. */
   interface.active_item_set(original_active, false);
 
   /* General update */
-  BKE_main_ensure_invariants(*CTX_data_main(C), ntree.id);
+  BKE_main_ensure_invariants(*CTX_data_main(&C), ntree.id);
   ED_undo_push(C, "Insert node group item");
   return true;
 }
 
-bool NodeSocketDropTarget::on_drop(bContext *C, const DragInfo &drag_info) const
+bool NodeSocketDropTarget::on_drop(bContext &C, const DragInfo &drag_info) const
 {
   bNodeTree &nodetree = this->get_view<NodeTreeInterfaceView>().nodetree();
   return on_drop_interface_items(C, drag_info, nodetree, socket_.item);
@@ -591,7 +591,7 @@ std::string NodePanelDropTarget::drop_tooltip(const DragInfo &drag_info) const
   return "";
 }
 
-bool NodePanelDropTarget::on_drop(bContext *C, const DragInfo &drag_info) const
+bool NodePanelDropTarget::on_drop(bContext &C, const DragInfo &drag_info) const
 {
   bNodeTree &nodetree = get_view<NodeTreeInterfaceView>().nodetree();
   return on_drop_interface_items(C, drag_info, nodetree, panel_.item);
@@ -610,17 +610,17 @@ void template_tree_interface(Layout *layout, const bContext *C, PointerRNA *ptr)
   bNodeTree &nodetree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
   bNodeTreeInterface &interface = *static_cast<bNodeTreeInterface *>(ptr->data);
 
-  Block *block = layout->block();
+  Block &block = *layout->block();
 
-  AbstractTreeView *tree_view = block_add_view(
-      *block,
+  AbstractTreeView &tree_view = *block_add_view(
+      block,
       "Node Tree Declaration Tree View",
       std::make_unique<nodes::NodeTreeInterfaceView>(nodetree, interface));
-  tree_view->set_context_menu_title("Node Tree Interface");
-  tree_view->set_default_rows(5);
-  tree_view->allow_multiselect_items();
+  tree_view.set_context_menu_title("Node Tree Interface");
+  tree_view.set_default_rows(5);
+  tree_view.allow_multiselect_items();
 
-  TreeViewBuilder::build_tree_view(*C, *tree_view, *layout);
+  TreeViewBuilder::build_tree_view(*C, tree_view, *layout);
 }
 
 }  // namespace ui

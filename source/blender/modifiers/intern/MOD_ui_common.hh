@@ -41,20 +41,20 @@ void modifier_vgroup_ui(ui::Layout &layout,
                         std::optional<StringRefNull> invert_vgroup_prop,
                         std::optional<StringRefNull> text);
 
-void modifier_grease_pencil_curve_header_draw(const bContext * /*C*/, Panel *panel);
-void modifier_grease_pencil_curve_panel_draw(const bContext * /*C*/, Panel *panel);
+void modifier_grease_pencil_curve_header_draw(const bContext * /*C*/, Panel &panel);
+void modifier_grease_pencil_curve_panel_draw(const bContext * /*C*/, Panel &panel);
 
 /**
  * Draw modifier error message.
  */
-void modifier_error_message_draw(ui::Layout &layout, PointerRNA *ptr);
+void modifier_error_message_draw(ui::Layout &layout, PointerRNA &ptr);
 
-PointerRNA *modifier_panel_get_property_pointers(Panel *panel, PointerRNA *r_ob_ptr);
+PointerRNA &modifier_panel_get_property_pointers(Panel &panel, PointerRNA *r_ob_ptr);
 
 /**
  * Create a panel in the context's region
  */
-PanelType *modifier_panel_register(ARegionType *region_type, ModifierType type, PanelDrawFn draw);
+PanelType &modifier_panel_register(ARegionType &region_type, ModifierType type, PanelDrawFn draw);
 
 /**
  * Add a child panel to the parent.
@@ -62,11 +62,11 @@ PanelType *modifier_panel_register(ARegionType *region_type, ModifierType type, 
  * \note To create the panel type's #PanelType.idname,
  * it appends the \a name argument to the \a parent's `idname`.
  */
-PanelType *modifier_subpanel_register(ARegionType *region_type,
+PanelType &modifier_subpanel_register(ARegionType &region_type,
                                       const char *name,
                                       const char *label,
                                       PanelDrawFn draw_header,
                                       PanelDrawFn draw,
-                                      PanelType *parent);
+                                      PanelType &parent);
 
 }  // namespace blender

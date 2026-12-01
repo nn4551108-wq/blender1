@@ -88,10 +88,10 @@ Mat3 CrossProductMatrix(const Vec3& x) {
 }
 
 void MeanAndVarianceAlongRows(const Mat& A,
-                              Vec* mean_pointer,
-                              Vec* variance_pointer) {
-  Vec& mean = *mean_pointer;
-  Vec& variance = *variance_pointer;
+                              Vec& mean_pointer,
+                              Vec& variance_pointer) {
+  Vec& mean = mean_pointer;
+  Vec& variance = variance_pointer;
   int n = A.rows();
   int m = A.cols();
   mean.resize(n);
@@ -113,28 +113,28 @@ void MeanAndVarianceAlongRows(const Mat& A,
   }
 }
 
-void HorizontalStack(const Mat& left, const Mat& right, Mat* stacked) {
+void HorizontalStack(const Mat& left, const Mat& right, Mat& stacked) {
   assert(left.rows() == right.rows());
   int n = left.rows();
   int m1 = left.cols();
   int m2 = right.cols();
 
-  stacked->resize(n, m1 + m2);
-  stacked->block(0, 0, n, m1) = left;
-  stacked->block(0, m1, n, m2) = right;
+  stacked.resize(n, m1 + m2);
+  stacked.block(0, 0, n, m1) = left;
+  stacked.block(0, m1, n, m2) = right;
 }
 
-void MatrixColumn(const Mat& A, int i, Vec2* v) {
+void MatrixColumn(const Mat& A, int i, Vec2& v) {
   assert(A.rows() == 2);
-  *v << A(0, i), A(1, i);
+  v << A(0, i), A(1, i);
 }
-void MatrixColumn(const Mat& A, int i, Vec3* v) {
+void MatrixColumn(const Mat& A, int i, Vec3& v) {
   assert(A.rows() == 3);
-  *v << A(0, i), A(1, i), A(2, i);
+  v << A(0, i), A(1, i), A(2, i);
 }
-void MatrixColumn(const Mat& A, int i, Vec4* v) {
+void MatrixColumn(const Mat& A, int i, Vec4& v) {
   assert(A.rows() == 4);
-  *v << A(0, i), A(1, i), A(2, i), A(3, i);
+  v << A(0, i), A(1, i), A(2, i), A(3, i);
 }
 
 }  // namespace libmv

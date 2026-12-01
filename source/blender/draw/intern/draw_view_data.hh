@@ -141,8 +141,8 @@ struct DRWViewData {
   void clear(bool free_instance_data);
 };
 
-void DRW_view_data_default_lists_from_viewport(DRWViewData *view_data, GPUViewport *viewport);
-void DRW_view_data_reset(DRWViewData *view_data);
-void DRW_view_data_free_unused(DRWViewData *view_data);
+void DRW_view_data_default_lists_from_viewport(DRWViewData &view_data, GPUViewport &viewport);
+void DRW_view_data_reset(DRWViewData &view_data);
+void DRW_view_data_free_unused(DRWViewData &view_data);
 
 }  // namespace blender

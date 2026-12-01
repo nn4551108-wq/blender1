@@ -29,7 +29,7 @@ BlenderImageLoader::BlenderImageLoader(blender::Image &b_image,
       b_iuser(*b_iuser),
       /* Don't free cache for preview render to avoid race condition from #93560, to be fixed
        * properly later as we are close to release. */
-      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(&b_image)),
+      free_cache(!is_preview_render && !BKE_image_has_loaded_ibuf(b_image)),
       cached_update_count(b_image.runtime->update_count)
 {
   this->b_iuser.framenr = frame;
@@ -216,7 +216,7 @@ bool BlenderImageLoader::load_pixels(const ImageMetaData &metadata, void *out_pi
 
   /* Free image buffers to save memory during render. */
   if (free_cache) {
-    BKE_image_free_buffers_ex(b_image, true);
+    BKE_image_free_buffers_ex(*b_image, true);
   }
 
   if (!mismatch) {

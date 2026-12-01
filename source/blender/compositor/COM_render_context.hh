@@ -84,7 +84,7 @@ class FileOutput {
 
   /* Save the file to the path along with its meta data, reporting any reports to the standard
    * output. */
-  void save(Scene *scene);
+  void save(const Scene &scene);
 };
 
 /* ------------------------------------------------------------------------------------------------
@@ -126,7 +126,7 @@ class RenderContext {
   /* Write the file outputs that were added to the context. The render pipeline code should call
    * this method after all views were evaluated to write the file outputs. See the get_file_output
    * method for more information. */
-  void save_file_outputs(Scene *scene);
+  void save_file_outputs(const Scene *scene);
 };
 
 }  // namespace compositor

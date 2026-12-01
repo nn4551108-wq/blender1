@@ -136,8 +136,8 @@ void cache_init(bContext *C,
                 float start_strength)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
+  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
 
   ss.filter_cache = MEM_new<filter::Cache>(__func__);
   ss.filter_cache->start_filter_strength = start_strength;
@@ -149,13 +149,13 @@ void cache_init(bContext *C,
         return !node_fully_masked_or_hidden(node);
       });
 
-  undo::push_nodes(*depsgraph, ob, ss.filter_cache->node_mask, undo_type);
+  undo::push_nodes(depsgraph, ob, ss.filter_cache->node_mask, undo_type);
 
   /* Setup orientation matrices. */
   copy_m4_m4(ss.filter_cache->obmat.ptr(), ob.object_to_world().ptr());
   invert_m4_m4(ss.filter_cache->obmat_inv.ptr(), ob.object_to_world().ptr());
 
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, &depsgraph);
 
   ss.filter_cache->vc = vc;
   if (vc.rv3d) {
@@ -163,11 +163,11 @@ void cache_init(bContext *C,
     copy_m4_m4(ss.filter_cache->viewmat_inv.ptr(), vc.rv3d->viewinv);
   }
 
-  const UnifiedPaintSettings *ups = &sd.paint.unified_paint_settings;
+  const UnifiedPaintSettings &ups = sd.paint.unified_paint_settings;
 
   std::optional<float3> hit_location;
   if (vc.rv3d) {
-    hit_location = stroke_get_location_bvh(C, mval_fl, false);
+    hit_location = stroke_get_location_bvh(*C, mval_fl, false);
   }
   if (hit_location) {
     /* Get radius from brush. */
@@ -179,7 +179,7 @@ void cache_init(bContext *C,
     }
     else {
       radius = paint_calc_object_space_radius(
-          vc, *hit_location, float(ups->size / 2.0f) * area_normal_radius);
+          vc, *hit_location, float(ups.size / 2.0f) * area_normal_radius);
     }
 
     IndexMaskMemory memory;
@@ -190,7 +190,7 @@ void cache_init(bContext *C,
         });
 
     const std::optional<float3> area_normal = sample_plane_normal(
-        *depsgraph, *brush, ob, node_mask);
+        depsgraph, *brush, ob, node_mask);
     if (BKE_paint_brush_for_read(&sd.paint) && area_normal) {
       ss.filter_cache->initial_normal = *area_normal;
       ss.last_normal = ss.filter_cache->initial_normal;
@@ -348,7 +348,7 @@ static void calc_smooth_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       const OffsetIndices faces = mesh.faces();
@@ -461,13 +461,13 @@ static void calc_smooth_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
             Array<float3> orig_positions(verts.size());
             orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, {});
@@ -522,7 +522,7 @@ static void calc_inflate_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::AttributeAccessor attributes = mesh.attributes();
       const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
       const VArraySpan mask = *attributes.lookup<float>(".sculpt_mask", bke::AttrDomain::Point);
@@ -586,13 +586,13 @@ static void calc_inflate_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
             Array<float3> orig_positions(verts.size());
             Array<float3> orig_normals(verts.size());
@@ -635,7 +635,7 @@ static void calc_scale_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       threading::EnumerableThreadSpecific<LocalData> all_tls;
@@ -698,13 +698,13 @@ static void calc_scale_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
             Array<float3> orig_positions(verts.size());
             orig_position_data_gather_bmesh(*ss.bm_log, verts, orig_positions, {});
@@ -756,7 +756,7 @@ static void calc_sphere_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const MeshAttributeData attribute_data(mesh);
       threading::EnumerableThreadSpecific<LocalData> all_tls;
@@ -817,13 +817,13 @@ static void calc_sphere_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -874,7 +874,7 @@ static void calc_random_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       threading::EnumerableThreadSpecific<LocalData> all_tls;
@@ -941,13 +941,13 @@ static void calc_random_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
             Array<float3> orig_positions(verts.size());
             Array<float3> orig_normals(verts.size());
@@ -991,7 +991,7 @@ static void calc_relax_filter(const Depsgraph &depsgraph,
       Vector<float3> translations;
     };
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, object);
       const OffsetIndices faces = mesh.faces();
@@ -1095,16 +1095,16 @@ static void calc_relax_filter(const Depsgraph &depsgraph,
         Vector<float3> positions;
         Vector<float3> translations;
       };
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       const int face_set_offset = CustomData_get_offset_named(
-          &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+          bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
 
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -1152,7 +1152,7 @@ static void calc_relax_face_sets_filter(const Depsgraph &depsgraph,
         Vector<float3> positions;
         Vector<float3> translations;
       };
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const Span<float3> vert_normals = bke::pbvh::vert_normals_eval(depsgraph, object);
       const OffsetIndices faces = mesh.faces();
@@ -1269,15 +1269,15 @@ static void calc_relax_face_sets_filter(const Depsgraph &depsgraph,
         Vector<float3> positions;
         Vector<float3> translations;
       };
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       const int face_set_offset = CustomData_get_offset_named(
-          &bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+          bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -1328,7 +1328,7 @@ static void calc_surface_smooth_filter(const Depsgraph &depsgraph,
   const MutableSpan<float3> all_laplacian_disp = ss.filter_cache->surface_smooth_laplacian_disp;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       const OffsetIndices faces = mesh.faces();
@@ -1509,13 +1509,13 @@ static void calc_surface_smooth_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
             Array<float3> orig_positions(verts.size());
             Array<float3> orig_normals(verts.size());
@@ -1551,7 +1551,7 @@ static void calc_surface_smooth_filter(const Depsgraph &depsgraph,
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -1626,7 +1626,7 @@ static void calc_sharpen_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
 
@@ -1796,14 +1796,14 @@ static void calc_sharpen_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       vert_random_access_ensure(object);
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int node_index) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[node_index]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[node_index]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -1886,7 +1886,7 @@ static void calc_enhance_details_filter(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       threading::EnumerableThreadSpecific<LocalData> all_tls;
@@ -1945,13 +1945,13 @@ static void calc_enhance_details_filter(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::BMesh: {
-      BMesh &bm = *ss.bm;
+      const BMesh &bm = *ss.bm;
       threading::EnumerableThreadSpecific<LocalData> all_tls;
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
             LocalData &tls = all_tls.local();
-            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&nodes[i]);
+            const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(nodes[i]);
             const Span<float3> positions = gather_bmesh_positions(verts, tls.positions);
 
             tls.factors.resize(verts.size());
@@ -2026,12 +2026,12 @@ static void mesh_filter_surface_smooth_init(Object &object,
 {
   SculptSession &ss = *object.runtime->sculpt_session;
   const int totvert = vertex_count_get(object);
-  filter::Cache *filter_cache = ss.filter_cache;
+  filter::Cache &filter_cache = *ss.filter_cache;
 
-  filter_cache->surface_smooth_laplacian_disp.reinitialize(totvert);
-  filter_cache->surface_smooth_laplacian_disp.fill(float3(0.0f));
-  filter_cache->surface_smooth_shape_preservation = shape_preservation;
-  filter_cache->surface_smooth_current_vertex = current_vertex_displacement;
+  filter_cache.surface_smooth_laplacian_disp.reinitialize(totvert);
+  filter_cache.surface_smooth_laplacian_disp.fill(float3(0.0f));
+  filter_cache.surface_smooth_shape_preservation = shape_preservation;
+  filter_cache.surface_smooth_current_vertex = current_vertex_displacement;
 }
 
 static void calc_limit_surface_positions(const Object &object, MutableSpan<float3> limit_positions)
@@ -2097,7 +2097,7 @@ static void mesh_filter_sharpen_init(const Depsgraph &depsgraph,
   {
     switch (pbvh.type()) {
       case bke::pbvh::Type::Mesh: {
-        Mesh &mesh = *id_cast<Mesh *>(object.data);
+        const Mesh &mesh = *id_cast<Mesh *>(object.data);
         const OffsetIndices faces = mesh.faces();
         const Span<int> corner_verts = mesh.corner_verts();
         const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -2135,7 +2135,7 @@ static void mesh_filter_sharpen_init(const Depsgraph &depsgraph,
         break;
       }
       case bke::pbvh::Type::Grids: {
-        SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+        const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
         const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
         const Span<bke::pbvh::GridsNode> nodes = pbvh.nodes<bke::pbvh::GridsNode>();
         node_mask.foreach_index(
@@ -2168,7 +2168,7 @@ static void mesh_filter_sharpen_init(const Depsgraph &depsgraph,
             [&](const int i) {
               LocalData &tls = all_tls.local();
               const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-                  &const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
+                  const_cast<bke::pbvh::BMeshNode &>(nodes[i]));
 
               tls.smooth_directions.resize(verts.size());
               smooth::average_data_bmesh(
@@ -2191,7 +2191,7 @@ enum {
   FILTER_MESH_MODAL_CONFIRM,
 };
 
-wmKeyMap *modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {FILTER_MESH_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -2206,28 +2206,28 @@ wmKeyMap *modal_keymap(wmKeyConfig *keyconf)
     return nullptr;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Mesh Filter Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Mesh Filter Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "SCULPT_OT_mesh_filter");
 
   return keymap;
 }
 
-static void sculpt_mesh_update_status_bar(bContext *C, wmOperator * /*op*/)
+static void sculpt_mesh_update_status_bar(const bContext &C, const wmOperator * /*op*/)
 {
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_EVENT_RETURN);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC, ICON_MOUSE_RMB);
 }
 
-static void sculpt_mesh_filter_apply(bContext *C, wmOperator *op, bool is_replay = false)
+static void sculpt_mesh_filter_apply(const bContext &C, wmOperator &op, bool is_replay = false)
 {
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
-  Object &ob = *CTX_data_active_object(C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  Object &ob = *CTX_data_active_object(&C);
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op->ptr, "type");
-  const float strength = RNA_float_get(op->ptr, "strength");
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op.ptr, "type");
+  const float strength = RNA_float_get(op.ptr, "strength");
 
   vert_random_access_ensure(ob);
 
@@ -2287,31 +2287,31 @@ static void sculpt_mesh_filter_apply(bContext *C, wmOperator *op, bool is_replay
   flush_update_step(C, UpdateType::Position);
 }
 
-static void sculpt_mesh_update_strength(wmOperator *op,
-                                        SculptSession &ss,
+static void sculpt_mesh_update_strength(wmOperator &op,
+                                        const SculptSession &ss,
                                         float2 prev_press_mouse,
                                         float2 mouse)
 {
   const float len = prev_press_mouse[0] - mouse[0];
 
   float filter_strength = ss.filter_cache->start_filter_strength * -len * 0.001f * UI_SCALE_FAC;
-  RNA_float_set(op->ptr, "strength", filter_strength);
+  RNA_float_set(op.ptr, "strength", filter_strength);
 }
-static void sculpt_mesh_filter_apply_with_history(bContext *C, wmOperator *op)
+static void sculpt_mesh_filter_apply_with_history(const bContext *C, wmOperator &op)
 {
   /* Event history is only stored for smooth and relax filters. */
-  if (!RNA_collection_length(op->ptr, "event_history")) {
-    sculpt_mesh_filter_apply(C, op);
+  if (!RNA_collection_length(op.ptr, "event_history")) {
+    sculpt_mesh_filter_apply(*C, op);
     return;
   }
 
-  Object &ob = *CTX_data_active_object(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const Object &ob = *CTX_data_active_object(C);
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   float2 start_mouse;
   bool first = true;
   float initial_strength = ss.filter_cache->start_filter_strength;
 
-  RNA_BEGIN (op->ptr, item, "event_history") {
+  RNA_BEGIN (op.ptr, item, "event_history") {
     float2 mouse;
     RNA_float_get_array(&item, "mouse_event", mouse);
 
@@ -2322,16 +2322,16 @@ static void sculpt_mesh_filter_apply_with_history(bContext *C, wmOperator *op)
     }
 
     sculpt_mesh_update_strength(op, ss, start_mouse, mouse);
-    sculpt_mesh_filter_apply(C, op, true);
+    sculpt_mesh_filter_apply(*C, op, true);
   }
   RNA_END;
 
-  RNA_float_set(op->ptr, "strength", initial_strength);
+  RNA_float_set(op.ptr, "strength", initial_strength);
 }
 
-static void sculpt_mesh_filter_end(bContext *C)
+static void sculpt_mesh_filter_end(const bContext &C)
 {
-  Object &ob = *CTX_data_active_object(C);
+  Object &ob = *CTX_data_active_object(&C);
   SculptSession &ss = *ob.runtime->sculpt_session;
 
   MEM_delete(ss.filter_cache);
@@ -2339,7 +2339,7 @@ static void sculpt_mesh_filter_end(bContext *C)
   flush_update_done(C, ob, UpdateType::Position);
 }
 
-static wmOperatorStatus sculpt_mesh_filter_confirm(SculptSession &ss,
+static wmOperatorStatus sculpt_mesh_filter_confirm(const SculptSession &ss,
                                                    wmOperator *op,
                                                    const MeshFilterType filter_type)
 {
@@ -2356,7 +2356,7 @@ static void sculpt_mesh_filter_cancel(bContext *C, wmOperator * /*op*/)
 {
   const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
   Object &ob = *CTX_data_active_object(C);
-  SculptSession *ss = ob.runtime->sculpt_session;
+  const SculptSession *ss = ob.runtime->sculpt_session;
   bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
 
   if (!ss || !pbvh) {
@@ -2372,11 +2372,11 @@ static wmOperatorStatus sculpt_mesh_filter_modal(bContext *C, wmOperator *op, co
 {
   Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const MeshFilterType filter_type = RNA_enum_get<MeshFilterType>(op->ptr, "type");
 
-  WM_cursor_modal_set(CTX_wm_window(C), WM_CURSOR_EW_SCROLL);
-  sculpt_mesh_update_status_bar(C, op);
+  WM_cursor_modal_set(CTX_wm_window(*C), WM_CURSOR_EW_SCROLL);
+  sculpt_mesh_update_status_bar(*C, op);
 
   if (event->type == EVT_MODAL_MAP) {
     wmOperatorStatus ret = OPERATOR_FINISHED;
@@ -2393,9 +2393,9 @@ static wmOperatorStatus sculpt_mesh_filter_modal(bContext *C, wmOperator *op, co
         break;
     }
 
-    sculpt_mesh_filter_end(C);
+    sculpt_mesh_filter_end(*C);
     ED_workspace_status_text(C, nullptr); /* Clear status bar */
-    WM_cursor_modal_restore(CTX_wm_window(C));
+    WM_cursor_modal_restore(CTX_wm_window(*C));
 
     return ret;
   }
@@ -2423,7 +2423,7 @@ static wmOperatorStatus sculpt_mesh_filter_modal(bContext *C, wmOperator *op, co
 
     float2 mouse(float(event->xy[0]), float(event->xy[1]));
     RNA_float_set_array(&itemptr, "mouse_event", mouse);
-    RNA_float_set(&itemptr, "pressure", WM_event_tablet_data(event, nullptr, nullptr));
+    RNA_float_set(&itemptr, "pressure", WM_event_tablet_data(*event, nullptr, nullptr));
   }
   else {
     undo::restore_position_from_undo_step(*depsgraph, ob);
@@ -2432,11 +2432,11 @@ static wmOperatorStatus sculpt_mesh_filter_modal(bContext *C, wmOperator *op, co
   float2 prev_mval(float(event->prev_press_xy[0]), float(event->prev_press_xy[1]));
   float2 mval(float(event->xy[0]), float(event->xy[1]));
 
-  sculpt_mesh_update_strength(op, ss, prev_mval, mval);
+  sculpt_mesh_update_strength(*op, ss, prev_mval, mval);
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
-  sculpt_mesh_filter_apply(C, op);
+  sculpt_mesh_filter_apply(*C, *op);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -2480,15 +2480,15 @@ static void sculpt_filter_specific_init(const Depsgraph &depsgraph,
 }
 
 /* Returns OPERATOR_PASS_THROUGH on success. */
-static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
+static wmOperatorStatus sculpt_mesh_filter_start(bContext &C, wmOperator *op)
 {
-  const Scene &scene = *CTX_data_scene(C);
-  Object &ob = *CTX_data_active_object(C);
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
+  const Scene &scene = *CTX_data_scene(&C);
+  Object &ob = *CTX_data_active_object(&C);
+  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
 
   const View3D *v3d = CTX_wm_view3d(C);
-  const Base *base = CTX_data_active_base(C);
+  const Base *base = CTX_data_active_base(&C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
   }
@@ -2500,7 +2500,7 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
   const bool use_automasking = auto_mask::is_enabled(sd.paint, ob, nullptr);
   const bool needs_topology_info = sculpt_mesh_filter_needs_pmap(filter_type) || use_automasking;
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   if (!shape_key_check(ob, op->reports)) {
     return OPERATOR_CANCELLED;
@@ -2533,9 +2533,9 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
     boundary::ensure_boundary_info(ob);
   }
 
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
 
-  cache_init(C,
+  cache_init(&C,
              ob,
              sd,
              undo::Type::Position,
@@ -2543,8 +2543,8 @@ static wmOperatorStatus sculpt_mesh_filter_start(bContext *C, wmOperator *op)
              RNA_float_get(op->ptr, "area_normal_radius"),
              RNA_float_get(op->ptr, "strength"));
 
-  filter::Cache *filter_cache = ss.filter_cache;
-  filter_cache->active_face_set = face_set_none_id;
+  filter::Cache &filter_cache = *ss.filter_cache;
+  filter_cache.active_face_set = face_set_none_id;
   if (auto_mask::is_enabled(sd.paint, ob, nullptr)) {
     auto_mask::filter_cache_ensure(*depsgraph, sd.paint, ob);
   }
@@ -2565,7 +2565,7 @@ static wmOperatorStatus sculpt_mesh_filter_invoke(bContext *C,
                                                   const wmEvent *event)
 {
   RNA_int_set_array(op->ptr, "start_mouse", event->mval);
-  wmOperatorStatus ret = sculpt_mesh_filter_start(C, op);
+  wmOperatorStatus ret = sculpt_mesh_filter_start(*C, op);
 
   if (ret == OPERATOR_PASS_THROUGH) {
     WM_event_add_modal_handler(C, op);
@@ -2577,16 +2577,16 @@ static wmOperatorStatus sculpt_mesh_filter_invoke(bContext *C,
 
 static wmOperatorStatus sculpt_mesh_filter_exec(bContext *C, wmOperator *op)
 {
-  wmOperatorStatus ret = sculpt_mesh_filter_start(C, op);
+  wmOperatorStatus ret = sculpt_mesh_filter_start(*C, op);
 
   if (ret == OPERATOR_PASS_THROUGH) {
     int iterations = RNA_int_get(op->ptr, "iteration_count");
 
     for (int i = 0; i < iterations; i++) {
-      sculpt_mesh_filter_apply_with_history(C, op);
+      sculpt_mesh_filter_apply_with_history(C, *op);
     }
 
-    sculpt_mesh_filter_end(C);
+    sculpt_mesh_filter_end(*C);
     undo::push_end(*CTX_data_active_object(C));
 
     return OPERATOR_FINISHED;
@@ -2595,12 +2595,12 @@ static wmOperatorStatus sculpt_mesh_filter_exec(bContext *C, wmOperator *op)
   return ret;
 }
 
-void register_operator_props(wmOperatorType *ot)
+void register_operator_props(wmOperatorType &ot)
 {
   RNA_def_int_array(
-      ot->srna, "start_mouse", 2, nullptr, 0, 1 << 14, "Starting Mouse", "", 0, 1 << 14);
+      ot.srna, "start_mouse", 2, nullptr, 0, 1 << 14, "Starting Mouse", "", 0, 1 << 14);
 
-  RNA_def_float(ot->srna,
+  RNA_def_float(ot.srna,
                 "area_normal_radius",
                 0.25,
                 0.001,
@@ -2611,9 +2611,9 @@ void register_operator_props(wmOperatorType *ot)
                 0.01,
                 1.0);
   PropertyRNA *prop = RNA_def_float(
-      ot->srna, "strength", 1.0f, -10.0f, 10.0f, "Strength", "Filter strength", -10.0f, 10.0f);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
-  RNA_def_int(ot->srna,
+      ot.srna, "strength", 1.0f, -10.0f, 10.0f, "Strength", "Filter strength", -10.0f, 10.0f);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_int(ot.srna,
               "iteration_count",
               1,
               1,
@@ -2624,7 +2624,7 @@ void register_operator_props(wmOperatorType *ot)
               100);
 
   /* Smooth filter requires entire event history. */
-  prop = RNA_def_collection_runtime(ot->srna, "event_history", RNA_OperatorStrokeElement, "", "");
+  prop = RNA_def_collection_runtime(ot.srna, "event_history", RNA_OperatorStrokeElement, "", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
@@ -2658,7 +2658,7 @@ void SCULPT_OT_mesh_filter(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_GRAB_CURSOR_X | OPTYPE_BLOCKING |
              OPTYPE_DEPENDS_ON_CURSOR;
 
-  register_operator_props(ot);
+  register_operator_props(*ot);
 
   ot->prop = RNA_def_enum(ot->srna,
                           "type",
@@ -2666,7 +2666,7 @@ void SCULPT_OT_mesh_filter(wmOperatorType *ot)
                           int(MeshFilterType::Inflate),
                           "Filter Type",
                           "Operation that is going to be applied to the mesh");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_enum_flag(ot->srna,
                     "deform_axis",
                     prop_mesh_filter_deform_axis_items,

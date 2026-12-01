@@ -86,20 +86,20 @@ namespace blender {
 /* Make preferences read-only, use `versioning_userdef.cc`. */
 #define U (*((const UserDef *)&U))
 
-static void vcol_to_fcol(Mesh *mesh)
+static void vcol_to_fcol(Mesh &mesh)
 {
-  MFace *mface;
+  const MFace *mface;
   uint *mcol, *mcoln, *mcolmain;
   int a;
 
-  if (mesh->totface_legacy == 0 || mesh->mcol == nullptr) {
+  if (mesh.totface_legacy == 0 || mesh.mcol == nullptr) {
     return;
   }
 
-  mcoln = mcolmain = MEM_new_array_uninitialized<uint>(4 * mesh->totface_legacy, "mcoln");
-  mcol = reinterpret_cast<uint *>(mesh->mcol);
-  mface = mesh->mface;
-  for (a = mesh->totface_legacy; a > 0; a--, mface++) {
+  mcoln = mcolmain = MEM_new_array_uninitialized<uint>(4 * mesh.totface_legacy, "mcoln");
+  mcol = reinterpret_cast<uint *>(mesh.mcol);
+  mface = mesh.mface;
+  for (a = mesh.totface_legacy; a > 0; a--, mface++) {
     mcoln[0] = mcol[mface->v1];
     mcoln[1] = mcol[mface->v2];
     mcoln[2] = mcol[mface->v3];
@@ -107,30 +107,30 @@ static void vcol_to_fcol(Mesh *mesh)
     mcoln += 4;
   }
 
-  MEM_delete(mesh->mcol);
-  mesh->mcol = reinterpret_cast<MCol *>(mcolmain);
+  MEM_delete(mesh.mcol);
+  mesh.mcol = reinterpret_cast<MCol *>(mcolmain);
 }
 
-static void do_version_bone_head_tail_237(Bone *bone)
+static void do_version_bone_head_tail_237(Bone &bone)
 {
   float vec[3];
 
   /* head */
-  copy_v3_v3(bone->arm_head, bone->arm_mat[3]);
+  copy_v3_v3(bone.arm_head, bone.arm_mat[3]);
 
   /* tail is in current local coord system */
-  copy_v3_v3(vec, bone->arm_mat[1]);
-  mul_v3_fl(vec, bone->length);
-  add_v3_v3v3(bone->arm_tail, bone->arm_head, vec);
+  copy_v3_v3(vec, bone.arm_mat[1]);
+  mul_v3_fl(vec, bone.length);
+  add_v3_v3v3(bone.arm_tail, bone.arm_head, vec);
 
-  for (Bone &child : bone->childbase) {
-    do_version_bone_head_tail_237(&child);
+  for (Bone &child : bone.childbase) {
+    do_version_bone_head_tail_237(child);
   }
 }
 
-static void bone_version_238(ListBaseT<Bone> *lb)
+static void bone_version_238(ListBaseT<Bone> &lb)
 {
-  for (Bone &bone : *lb) {
+  for (Bone &bone : lb) {
     if (bone.rad_tail == 0.0f && bone.rad_head == 0.0f) {
       bone.rad_head = 0.25f * bone.length;
       bone.rad_tail = 0.1f * bone.length;
@@ -138,55 +138,55 @@ static void bone_version_238(ListBaseT<Bone> *lb)
       bone.dist -= bone.rad_head;
       bone.dist = std::max(bone.dist, 0.0f);
     }
-    bone_version_238(&bone.childbase);
+    bone_version_238(bone.childbase);
   }
 }
 
-static void bone_version_239(ListBaseT<Bone> *lb)
+static void bone_version_239(ListBaseT<Bone> &lb)
 {
-  for (Bone &bone : *lb) {
+  for (Bone &bone : lb) {
     if (bone.layer == 0) {
       bone.layer = 1;
     }
-    bone_version_239(&bone.childbase);
+    bone_version_239(bone.childbase);
   }
 }
 
-static void ntree_version_241(bNodeTree *ntree)
+static void ntree_version_241(bNodeTree &ntree)
 {
-  if (ntree->type == NTREE_COMPOSIT) {
-    for (bNode &node : ntree->nodes) {
+  if (ntree.type == NTREE_COMPOSIT) {
+    for (bNode &node : ntree.nodes) {
       if (node.type_legacy == CMP_NODE_BLUR) {
         if (node.storage == nullptr) {
-          NodeBlurData *nbd = MEM_new<NodeBlurData>("node blur patch");
-          nbd->sizex = node.custom1;
-          nbd->sizey = node.custom2;
-          nbd->filtertype = CMP_NODE_BLUR_TYPE_QUAD;
-          node.storage = nbd;
+          NodeBlurData &nbd = *MEM_new<NodeBlurData>("node blur patch");
+          nbd.sizex = node.custom1;
+          nbd.sizey = node.custom2;
+          nbd.filtertype = CMP_NODE_BLUR_TYPE_QUAD;
+          node.storage = &nbd;
         }
       }
       else if (node.type_legacy == CMP_NODE_VECBLUR) {
         if (node.storage == nullptr) {
-          NodeBlurData *nbd = MEM_new<NodeBlurData>("node blur patch");
-          nbd->samples = node.custom1;
-          nbd->maxspeed = node.custom2;
-          nbd->fac = 1.0f;
-          node.storage = nbd;
+          NodeBlurData &nbd = *MEM_new<NodeBlurData>("node blur patch");
+          nbd.samples = node.custom1;
+          nbd.maxspeed = node.custom2;
+          nbd.fac = 1.0f;
+          node.storage = &nbd;
         }
       }
     }
   }
 }
 
-static void ntree_version_242(bNodeTree *ntree)
+static void ntree_version_242(bNodeTree &ntree)
 {
-  if (ntree->type == NTREE_COMPOSIT) {
-    for (bNode &node : ntree->nodes) {
+  if (ntree.type == NTREE_COMPOSIT) {
+    for (bNode &node : ntree.nodes) {
       if (node.type_legacy == CMP_NODE_HUE_SAT) {
         if (node.storage) {
-          NodeHueSat *nhs = static_cast<NodeHueSat *>(node.storage);
-          if (nhs->val == 0.0f) {
-            nhs->val = 1.0f;
+          NodeHueSat &nhs = *static_cast<NodeHueSat *>(node.storage);
+          if (nhs.val == 0.0f) {
+            nhs.val = 1.0f;
           }
         }
       }
@@ -194,7 +194,7 @@ static void ntree_version_242(bNodeTree *ntree)
   }
 }
 
-static void ntree_version_245(FileData *fd, Library * /*lib*/, bNodeTree *ntree)
+static void ntree_version_245(FileData *fd, const Library * /*lib*/, bNodeTree *ntree)
 {
   NodeTwoFloats *ntf;
   ID *nodeid;
@@ -215,7 +215,7 @@ static void ntree_version_245(FileData *fd, Library * /*lib*/, bNodeTree *ntree)
 
       /* fix for temporary flag changes during 245 cycle */
       nodeid = static_cast<ID *>(
-          blo_do_versions_newlibadr(fd, &ntree->id, ID_IS_LINKED(ntree), node.id));
+          blo_do_versions_newlibadr(*fd, &ntree->id, ID_IS_LINKED(ntree), node.id));
       if (node.storage && nodeid && GS(nodeid->name) == ID_IM) {
         image = id_cast<Image *>(nodeid);
         iuser = static_cast<ImageUser *>(node.storage);
@@ -231,20 +231,20 @@ static void ntree_version_245(FileData *fd, Library * /*lib*/, bNodeTree *ntree)
   }
 }
 
-static void idproperties_fix_groups_lengths_recurse(IDProperty *prop)
+static void idproperties_fix_groups_lengths_recurse(IDProperty &prop)
 {
   IDProperty *loop;
   int i;
 
-  for (loop = prop->data.group.first(), i = 0; loop; loop = loop->next, i++) {
+  for (loop = prop.data.group.first(), i = 0; loop; loop = loop->next, i++) {
     if (loop->type == IDP_GROUP) {
-      idproperties_fix_groups_lengths_recurse(loop);
+      idproperties_fix_groups_lengths_recurse(*loop);
     }
   }
 
-  if (prop->len != i) {
+  if (prop.len != i) {
     printf("Found and fixed bad id property group length.\n");
-    prop->len = i;
+    prop.len = i;
   }
 }
 
@@ -252,73 +252,71 @@ template<typename T> static void idproperties_fix_group_lengths(const ListBaseT<
 {
   for (ID &id : idlist.template cast<ID>()) {
     if (id.properties) {
-      idproperties_fix_groups_lengths_recurse(id.properties);
+      idproperties_fix_groups_lengths_recurse(*id.properties);
     }
   }
 }
 
-static void customdata_version_242(Mesh *mesh)
+static void customdata_version_242(Mesh &mesh)
 {
   CustomDataLayer *layer;
   MTFace *mtf;
   MCol *mcol;
-  TFace *tf;
+  const TFace *tf;
   int a, mtfacen, mcoln;
 
-  if (!mesh->vert_data.totlayer) {
-    CustomData_add_layer_with_data(
-        &mesh->vert_data, CD_MVERT, mesh->mvert, mesh->verts_num, nullptr);
+  if (!mesh.vert_data.totlayer) {
+    CustomData_add_layer_with_data(mesh.vert_data, CD_MVERT, mesh.mvert, mesh.verts_num, nullptr);
 
-    if (mesh->dvert) {
+    if (mesh.dvert) {
       CustomData_add_layer_with_data(
-          &mesh->vert_data, CD_MDEFORMVERT, mesh->dvert, mesh->verts_num, nullptr);
+          mesh.vert_data, CD_MDEFORMVERT, mesh.dvert, mesh.verts_num, nullptr);
     }
   }
 
-  if (!mesh->edge_data.totlayer) {
-    CustomData_add_layer_with_data(
-        &mesh->edge_data, CD_MEDGE, mesh->medge, mesh->edges_num, nullptr);
+  if (!mesh.edge_data.totlayer) {
+    CustomData_add_layer_with_data(mesh.edge_data, CD_MEDGE, mesh.medge, mesh.edges_num, nullptr);
   }
 
-  if (!mesh->fdata_legacy.totlayer) {
+  if (!mesh.fdata_legacy.totlayer) {
     CustomData_add_layer_with_data(
-        &mesh->fdata_legacy, CD_MFACE, mesh->mface, mesh->totface_legacy, nullptr);
+        mesh.fdata_legacy, CD_MFACE, mesh.mface, mesh.totface_legacy, nullptr);
 
-    if (mesh->tface) {
-      if (mesh->mcol) {
-        MEM_delete(mesh->mcol);
+    if (mesh.tface) {
+      if (mesh.mcol) {
+        MEM_delete(mesh.mcol);
       }
 
-      mesh->mcol = static_cast<MCol *>(CustomData_add_layer(
-          &mesh->fdata_legacy, CD_MCOL, CD_SET_DEFAULT, mesh->totface_legacy));
-      mesh->mtface = static_cast<MTFace *>(CustomData_add_layer(
-          &mesh->fdata_legacy, CD_MTFACE, CD_SET_DEFAULT, mesh->totface_legacy));
+      mesh.mcol = static_cast<MCol *>(
+          CustomData_add_layer(mesh.fdata_legacy, CD_MCOL, CD_SET_DEFAULT, mesh.totface_legacy));
+      mesh.mtface = static_cast<MTFace *>(
+          CustomData_add_layer(mesh.fdata_legacy, CD_MTFACE, CD_SET_DEFAULT, mesh.totface_legacy));
 
-      mtf = mesh->mtface;
-      mcol = mesh->mcol;
-      tf = mesh->tface;
+      mtf = mesh.mtface;
+      mcol = mesh.mcol;
+      tf = mesh.tface;
 
-      for (a = 0; a < mesh->totface_legacy; a++, mtf++, tf++, mcol += 4) {
+      for (a = 0; a < mesh.totface_legacy; a++, mtf++, tf++, mcol += 4) {
         memcpy(mcol, tf->col, sizeof(tf->col));
         memcpy(mtf->uv, tf->uv, sizeof(tf->uv));
       }
 
-      MEM_delete(mesh->tface);
-      mesh->tface = nullptr;
+      MEM_delete(mesh.tface);
+      mesh.tface = nullptr;
     }
-    else if (mesh->mcol) {
+    else if (mesh.mcol) {
       CustomData_add_layer_with_data(
-          &mesh->fdata_legacy, CD_MCOL, mesh->mcol, mesh->totface_legacy, nullptr);
+          mesh.fdata_legacy, CD_MCOL, mesh.mcol, mesh.totface_legacy, nullptr);
     }
   }
 
-  if (mesh->tface) {
-    MEM_delete(mesh->tface);
-    mesh->tface = nullptr;
+  if (mesh.tface) {
+    MEM_delete(mesh.tface);
+    mesh.tface = nullptr;
   }
 
-  for (a = 0, mtfacen = 0, mcoln = 0; a < mesh->fdata_legacy.totlayer; a++) {
-    layer = &mesh->fdata_legacy.layers[a];
+  for (a = 0, mtfacen = 0, mcoln = 0; a < mesh.fdata_legacy.totlayer; a++) {
+    layer = &mesh.fdata_legacy.layers[a];
 
     if (layer->type == CD_MTFACE) {
       if (layer->name[0] == 0) {
@@ -346,95 +344,95 @@ static void customdata_version_242(Mesh *mesh)
 }
 
 /* Only copy render texface layer from active. */
-static void customdata_version_243(Mesh *mesh)
+static void customdata_version_243(Mesh &mesh)
 {
   CustomDataLayer *layer;
   int a;
 
-  for (a = 0; a < mesh->fdata_legacy.totlayer; a++) {
-    layer = &mesh->fdata_legacy.layers[a];
+  for (a = 0; a < mesh.fdata_legacy.totlayer; a++) {
+    layer = &mesh.fdata_legacy.layers[a];
     layer->active_rnd = layer->active;
   }
 }
 
 /* struct NodeImageAnim moved to ImageUser, and we make it default available */
-static void do_version_ntree_242_2(bNodeTree *ntree)
+static void do_version_ntree_242_2(bNodeTree &ntree)
 {
-  if (ntree->type == NTREE_COMPOSIT) {
-    for (bNode &node : ntree->nodes) {
+  if (ntree.type == NTREE_COMPOSIT) {
+    for (bNode &node : ntree.nodes) {
       if (ELEM(node.type_legacy, CMP_NODE_IMAGE, CMP_NODE_VIEWER)) {
         /* only image had storage */
         if (node.storage) {
-          NodeImageAnim *nia = static_cast<NodeImageAnim *>(node.storage);
-          ImageUser *iuser = MEM_new<ImageUser>("ima user node");
+          const NodeImageAnim &nia = *static_cast<NodeImageAnim *>(node.storage);
+          ImageUser &iuser = *MEM_new<ImageUser>("ima user node");
 
-          iuser->frames = nia->frames;
-          iuser->sfra = nia->sfra;
-          iuser->offset = nia->nr - 1;
-          iuser->cycl = nia->cyclic;
+          iuser.frames = nia.frames;
+          iuser.sfra = nia.sfra;
+          iuser.offset = nia.nr - 1;
+          iuser.cycl = nia.cyclic;
 
-          node.storage = iuser;
-          MEM_delete(nia);
+          node.storage = &iuser;
+          MEM_delete(&nia);
         }
         else {
-          ImageUser *iuser = MEM_new<ImageUser>("node image user");
-          iuser->sfra = 1;
-          node.storage = iuser;
+          ImageUser &iuser = *MEM_new<ImageUser>("node image user");
+          iuser.sfra = 1;
+          node.storage = &iuser;
         }
       }
     }
   }
 }
 
-static void do_version_free_effect_245(Effect *eff)
+static void do_version_free_effect_245(Effect &eff)
 {
-  PartEff *paf;
+  const PartEff *paf;
 
-  if (eff->type == EFF_PARTICLE) {
-    paf = reinterpret_cast<PartEff *>(eff);
+  if (eff.type == EFF_PARTICLE) {
+    paf = reinterpret_cast<PartEff *>(&eff);
     if (paf->keys) {
       MEM_delete(paf->keys);
     }
   }
-  MEM_delete(eff);
+  MEM_delete(&eff);
 }
 
 static void do_version_free_effects_245(ListBaseT<Effect> *lb)
 {
   while (Effect *eff = static_cast<Effect *>(BLI_pophead(lb))) {
-    do_version_free_effect_245(eff);
+    do_version_free_effect_245(*eff);
   }
 }
 
-static void do_version_constraints_245(ListBaseT<bConstraint> *lb)
+static void do_version_constraints_245(ListBaseT<bConstraint> &lb)
 {
-  for (bConstraint &con : *lb) {
+  for (bConstraint &con : lb) {
     if (con.type == CONSTRAINT_TYPE_LOCLIKE) {
-      bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(con.data);
+      const bLocateLikeConstraint &data = *static_cast<bLocateLikeConstraint *>(con.data);
 
       /* new headtail functionality makes Bone-Tip function obsolete */
-      if (data->flag & LOCLIKE_TIP) {
+      if (data.flag & LOCLIKE_TIP) {
         con.headtail = 1.0f;
       }
     }
   }
 }
 
-void blo_do_version_old_trackto_to_constraints(Object *ob)
+void blo_do_version_old_trackto_to_constraints(Object &ob)
 {
   /* create new trackto constraint from the relationship */
-  if (ob->track) {
-    bConstraint *con = BKE_constraint_add_for_object(ob, "AutoTrack", CONSTRAINT_TYPE_TRACKTO);
-    bTrackToConstraint *data = static_cast<bTrackToConstraint *>(con->data);
+  if (ob.track) {
+    bConstraint &con = BKE_constraint_add_for_object(&ob, "AutoTrack", CONSTRAINT_TYPE_TRACKTO);
+    bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(con.data);
 
     /* copy tracking settings from the object */
-    data->tar = ob->track;
-    data->reserved1 = eTrackToAxis_Modes(ob->trackflag);
-    data->reserved2 = eUpAxis_Modes(ob->upflag);
+    data.tar = ob.track;
+    data.reserved1 = eTrackToAxis_Modes(ob.trackflag);
+    data.reserved2 = eUpAxis_Modes(ob.upflag);
   }
 
   /* clear old track setting */
-  ob->track = nullptr;
+  ob.track = nullptr;
 }
 
 static bool strip_set_alpha_mode_cb(Strip *strip, void * /*user_data*/)
@@ -454,7 +452,7 @@ static bool strip_set_blend_mode_cb(Strip *strip, void * /*user_data*/)
 }
 
 /* NOLINTNEXTLINE: readability-function-size */
-void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
+void blo_do_versions_pre250(FileData *fd, const Library *lib, Main *bmain)
 {
   /* WATCH IT!!!: pointers from libdata have not been converted */
 
@@ -521,7 +519,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     Mesh *mesh = bmain->meshes.first();
     while (mesh) {
       if (mesh->mcol) {
-        vcol_to_fcol(mesh);
+        vcol_to_fcol(*mesh);
       }
       mesh = static_cast<Mesh *>(mesh->id.next);
     }
@@ -547,10 +545,10 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         SpaceLink *sl = area->spacedata.first_as<SpaceLink>();
         while (sl) {
           if (sl->spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(sl);
+            View3D &v3d = *reinterpret_cast<View3D *>(sl);
 
-            if (v3d->gridlines == 0) {
-              v3d->gridlines = 20;
+            if (v3d.gridlines == 0) {
+              v3d.gridlines = 20;
             }
           }
           sl = sl->next;
@@ -661,8 +659,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         SpaceLink *sl = area->spacedata.first_as<SpaceLink>();
         while (sl) {
           if (sl->spacetype == SPACE_GRAPH) {
-            SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(sl);
-            sipo->v2d.max[0] = 15000.0;
+            SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(sl);
+            sipo.v2d.max[0] = 15000.0;
           }
           sl = sl->next;
         }
@@ -676,7 +674,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     Object *ob = bmain->objects.first();
     PartEff *paf;
     while (ob) {
-      paf = BKE_object_do_version_give_parteff_245(ob);
+      paf = BKE_object_do_version_give_parteff_245(*ob);
       if (paf) {
         if (paf->staticstep == 0) {
           paf->staticstep = 5;
@@ -694,8 +692,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         SpaceLink *sl = area->spacedata.first_as<SpaceLink>();
         while (sl) {
           if (sl->spacetype == SPACE_TEXT) {
-            SpaceText *st = reinterpret_cast<SpaceText *>(sl);
-            st->line_height = 12;
+            SpaceText &st = *reinterpret_cast<SpaceText *>(sl);
+            st.line_height = 12;
           }
           sl = sl->next;
         }
@@ -790,18 +788,18 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         int i;
 
         for (i = 0; i < mesh->totface_legacy * 4; i++) {
-          MCol *mcol = &mesh->mcol[i];
-          mcol->a = 255;
+          MCol &mcol = mesh->mcol[i];
+          mcol.a = 255;
         }
       }
       if (mesh->tface) {
         int i, j;
 
         for (i = 0; i < mesh->totface_legacy; i++) {
-          TFace *tf = &(static_cast<TFace *>(mesh->tface))[i];
+          TFace &tf = (static_cast<TFace *>(mesh->tface))[i];
 
           for (j = 0; j < 4; j++) {
-            char *col = reinterpret_cast<char *>(&tf->col[j]);
+            char *col = reinterpret_cast<char *>(&tf.col[j]);
 
             col[0] = 255;
           }
@@ -846,8 +844,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (ScrArea &area : screen->areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_GRAPH) {
-            SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-            sseq->v2d.keeptot = {};
+            SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+            sseq.v2d.keeptot = {};
           }
         }
       }
@@ -872,9 +870,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
       for (bConstraint &curcon : list) {
         if (curcon.type == CONSTRAINT_TYPE_TRACKTO) {
-          bTrackToConstraint *data = static_cast<bTrackToConstraint *>(curcon.data);
-          data->reserved1 = eTrackToAxis_Modes(ob->trackflag);
-          data->reserved2 = eUpAxis_Modes(ob->upflag);
+          bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(curcon.data);
+          data.reserved1 = eTrackToAxis_Modes(ob->trackflag);
+          data.reserved2 = eUpAxis_Modes(ob->upflag);
         }
       }
 
@@ -883,9 +881,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
           for (bPoseChannel &pchan : ob->pose->chanbase) {
             for (bConstraint &curcon : pchan.constraints) {
               if (curcon.type == CONSTRAINT_TYPE_TRACKTO) {
-                bTrackToConstraint *data = static_cast<bTrackToConstraint *>(curcon.data);
-                data->reserved1 = eTrackToAxis_Modes(ob->trackflag);
-                data->reserved2 = eUpAxis_Modes(ob->upflag);
+                bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(curcon.data);
+                data.reserved1 = eTrackToAxis_Modes(ob->trackflag);
+                data.reserved2 = eUpAxis_Modes(ob->upflag);
               }
             }
           }
@@ -893,7 +891,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       }
 
       /* Change Ob->Track in real TrackTo constraint */
-      blo_do_version_old_trackto_to_constraints(ob);
+      blo_do_version_old_trackto_to_constraints(*ob);
 
       ob = static_cast<Object *>(ob->id.next);
     }
@@ -909,12 +907,12 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (ScrArea &area : screen->areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_ACTION) {
-            SpaceAction *sac = reinterpret_cast<SpaceAction *>(&sl);
-            sac->v2d.max[0] = 32000;
+            SpaceAction &sac = reinterpret_cast<SpaceAction &>(sl);
+            sac.v2d.max[0] = 32000;
           }
           else if (sl.spacetype == SPACE_NLA) {
-            SpaceNla *sla = reinterpret_cast<SpaceNla *>(&sl);
-            sla->v2d.max[0] = 32000;
+            SpaceNla &sla = reinterpret_cast<SpaceNla &>(sl);
+            sla.v2d.max[0] = 32000;
           }
         }
       }
@@ -938,9 +936,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
       for (bConstraint &curcon : list) {
         if (curcon.type == CONSTRAINT_TYPE_TRACKTO) {
-          bTrackToConstraint *data = static_cast<bTrackToConstraint *>(curcon.data);
-          data->reserved1 = eTrackToAxis_Modes(ob->trackflag);
-          data->reserved2 = eUpAxis_Modes(ob->upflag);
+          bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(curcon.data);
+          data.reserved1 = eTrackToAxis_Modes(ob->trackflag);
+          data.reserved2 = eUpAxis_Modes(ob->upflag);
         }
       }
 
@@ -949,9 +947,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
           for (bPoseChannel &pchan : ob->pose->chanbase) {
             for (bConstraint &curcon : pchan.constraints) {
               if (curcon.type == CONSTRAINT_TYPE_TRACKTO) {
-                bTrackToConstraint *data = static_cast<bTrackToConstraint *>(curcon.data);
-                data->reserved1 = eTrackToAxis_Modes(ob->trackflag);
-                data->reserved2 = eUpAxis_Modes(ob->upflag);
+                bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(curcon.data);
+                data.reserved1 = eTrackToAxis_Modes(ob->trackflag);
+                data.reserved2 = eUpAxis_Modes(ob->upflag);
               }
             }
           }
@@ -967,51 +965,51 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (ScrArea &area : screen->areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_PROPERTIES) {
-            SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(&sl);
+            SpaceProperties &sbuts = reinterpret_cast<SpaceProperties &>(sl);
 
-            sbuts->v2d.maxzoom = 1.2f;
+            sbuts.v2d.maxzoom = 1.2f;
 
-            if (sbuts->mainb == eSpaceButtons_Context(BUTS_LAMP)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SHADING);
+            if (sbuts.mainb == eSpaceButtons_Context(BUTS_LAMP)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SHADING);
               // sbuts->tab[CONTEXT_SHADING] = TAB_SHADING_LAMP;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_MAT)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SHADING);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_MAT)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SHADING);
               // sbuts->tab[CONTEXT_SHADING] = TAB_SHADING_MAT;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_TEX)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SHADING);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_TEX)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SHADING);
               // sbuts->tab[CONTEXT_SHADING] = TAB_SHADING_TEX;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_ANIM)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_ANIM)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_WORLD)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SCENE);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_WORLD)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SCENE);
               // sbuts->tab[CONTEXT_SCENE] = TAB_SCENE_WORLD;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_RENDER)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SCENE);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_RENDER)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SCENE);
               // sbuts->tab[CONTEXT_SCENE] = TAB_SCENE_RENDER;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_FPAINT)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_EDITING);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_FPAINT)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_EDITING);
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_RADIO)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SHADING);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_RADIO)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SHADING);
               // sbuts->tab[CONTEXT_SHADING] = TAB_SHADING_RAD;
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_CONSTRAINT)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_CONSTRAINT)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_SCRIPT)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_SCRIPT)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_OBJECT);
             }
-            else if (sbuts->mainb == eSpaceButtons_Context(BUTS_EDIT)) {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_EDITING);
+            else if (sbuts.mainb == eSpaceButtons_Context(BUTS_EDIT)) {
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_EDITING);
             }
             else {
-              sbuts->mainb = eSpaceButtons_Context(CONTEXT_SCENE);
+              sbuts.mainb = eSpaceButtons_Context(CONTEXT_SCENE);
             }
           }
         }
@@ -1034,8 +1032,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           /* added: 5x better zoom in for action */
           if (sl.spacetype == SPACE_ACTION) {
-            SpaceAction *sac = reinterpret_cast<SpaceAction *>(&sl);
-            sac->v2d.maxzoom = 50;
+            SpaceAction &sac = reinterpret_cast<SpaceAction &>(sl);
+            sac.v2d.maxzoom = 50;
           }
         }
       }
@@ -1053,13 +1051,13 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         SpaceLink *sl = area->spacedata.first_as<SpaceLink>();
         while (sl) {
           if (sl->spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(sl);
+            View3D &v3d = *reinterpret_cast<View3D *>(sl);
 
-            if (v3d->gridflag == 0) {
-              v3d->gridflag |= V3D_SHOW_X;
-              v3d->gridflag |= V3D_SHOW_Y;
-              v3d->gridflag |= V3D_SHOW_FLOOR;
-              v3d->gridflag &= ~V3D_SHOW_Z;
+            if (v3d.gridflag == 0) {
+              v3d.gridflag |= V3D_SHOW_X;
+              v3d.gridflag |= V3D_SHOW_Y;
+              v3d.gridflag |= V3D_SHOW_FLOOR;
+              v3d.gridflag &= ~V3D_SHOW_Z;
             }
           }
           sl = sl->next;
@@ -1115,8 +1113,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           /* added: 5x better zoom in for nla */
           if (sl.spacetype == SPACE_NLA) {
-            SpaceNla *snla = reinterpret_cast<SpaceNla *>(&sl);
-            snla->v2d.maxzoom = 50;
+            SpaceNla &snla = reinterpret_cast<SpaceNla &>(sl);
+            snla.v2d.maxzoom = 50;
           }
         }
       }
@@ -1131,8 +1129,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (ScrArea &area : screen->areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->flag |= V3D_SELECT_OUTLINE;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.flag |= V3D_SELECT_OUTLINE;
           }
         }
       }
@@ -1147,9 +1145,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (ScrArea &area : screen->areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_TEXT) {
-            SpaceText *st = reinterpret_cast<SpaceText *>(&sl);
-            if (st->tabnumber == 0) {
-              st->tabnumber = 2;
+            SpaceText &st = reinterpret_cast<SpaceText &>(sl);
+            if (st.tabnumber == 0) {
+              st.tabnumber = 2;
             }
           }
         }
@@ -1160,7 +1158,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
   if (bmain->versionfile <= 235) {
     Tex *tex = bmain->textures.first();
     Scene *sce = bmain->scenes.first();
-    Editing *ed;
+    const Editing *ed;
 
     while (tex) {
       if (tex->nabla == 0.0f) {
@@ -1171,7 +1169,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     while (sce) {
       ed = sce->ed;
       if (ed) {
-        seq::foreach_strip(&sce->ed->seqbase, strip_set_alpha_mode_cb, nullptr);
+        seq::foreach_strip(sce->ed->seqbase, strip_set_alpha_mode_cb, nullptr);
       }
 
       sce = static_cast<Scene *>(sce->id.next);
@@ -1205,7 +1203,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         }
       }
       if (ob->soft && ob->soft->vertgroup == 0) {
-        bDeformGroup *locGroup = BKE_object_defgroup_find_name(ob, "SOFTGOAL");
+        const bDeformGroup *locGroup = BKE_object_defgroup_find_name(ob, "SOFTGOAL");
         if (locGroup) {
           /* retrieve index for that group */
           ob->soft->vertgroup = 1 + BLI_findindex(&ob->defbase, locGroup);
@@ -1220,16 +1218,16 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     /* armature recode checks */
     for (arm = bmain->armatures.first(); arm; arm = static_cast<bArmature *>(arm->id.next)) {
-      BKE_armature_where_is(arm);
+      BKE_armature_where_is(*arm);
 
       for (Bone &bone : arm->bonebase) {
-        do_version_bone_head_tail_237(&bone);
+        do_version_bone_head_tail_237(bone);
       }
     }
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       if (ob->parent) {
-        Object *parent = static_cast<Object *>(
-            blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), ob->parent));
+        const Object *parent = static_cast<Object *>(
+            blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), ob->parent));
         if (parent && parent->type == OB_LATTICE) {
           ob->partype = PARSKEL;
         }
@@ -1246,55 +1244,55 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
         /* New generic X-ray option. */
         arm = static_cast<bArmature *>(
-            blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), ob->data));
+            blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), ob->data));
         enum { ARM_DRAWXRAY = (1 << 1) };
         if (arm->flag & eArmature_Flag(ARM_DRAWXRAY)) {
           ob->dtx |= OB_DRAW_IN_FRONT;
         }
       }
       else if (ob->type == OB_MESH) {
-        Mesh *mesh = static_cast<Mesh *>(
-            blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), ob->data));
+        const Mesh &mesh = *static_cast<Mesh *>(
+            blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), ob->data));
 
         constexpr eMesh_Flag ME_SUBSURF = eMesh_Flag(1 << 7);
         constexpr eMesh_Flag ME_OPT_EDGES = eMesh_Flag(1 << 8);
 
-        if (mesh->flag & ME_SUBSURF) {
-          SubsurfModifierData *smd = reinterpret_cast<SubsurfModifierData *>(
+        if (mesh.flag & ME_SUBSURF) {
+          SubsurfModifierData &smd = reinterpret_cast<SubsurfModifierData &>(
               BKE_modifier_new(eModifierType_Subsurf));
 
-          smd->levels = std::max<short>(1, mesh->subdiv);
-          smd->renderLevels = std::max<short>(1, mesh->subdivr);
-          smd->subdivType = mesh->subsurftype;
+          smd.levels = std::max<short>(1, mesh.subdiv);
+          smd.renderLevels = std::max<short>(1, mesh.subdivr);
+          smd.subdivType = mesh.subsurftype;
 
-          smd->modifier.mode = ModifierMode{};
-          if (mesh->subdiv != 0) {
-            smd->modifier.mode |= ModifierMode(1);
+          smd.modifier.mode = ModifierMode{};
+          if (mesh.subdiv != 0) {
+            smd.modifier.mode |= ModifierMode(1);
           }
-          if (mesh->subdivr != 0) {
-            smd->modifier.mode |= ModifierMode(2);
-          }
-
-          if (mesh->flag & ME_OPT_EDGES) {
-            smd->flags |= eSubsurfModifierFlag_ControlEdges;
+          if (mesh.subdivr != 0) {
+            smd.modifier.mode |= ModifierMode(2);
           }
 
-          BLI_addtail(&ob->modifiers, smd);
+          if (mesh.flag & ME_OPT_EDGES) {
+            smd.flags |= eSubsurfModifierFlag_ControlEdges;
+          }
 
-          BKE_modifier_unique_name(&ob->modifiers, reinterpret_cast<ModifierData *>(smd));
+          BLI_addtail(&ob->modifiers, &smd);
+
+          BKE_modifier_unique_name(&ob->modifiers, reinterpret_cast<ModifierData *>(&smd));
         }
       }
 
       /* follow path constraint needs to set the 'path' option in curves... */
       for (bConstraint &con : ob->constraints) {
         if (con.type == CONSTRAINT_TYPE_FOLLOWPATH) {
-          bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con.data);
-          Object *obc = static_cast<Object *>(
-              blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), data->tar));
+          const bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(con.data);
+          const Object *obc = static_cast<Object *>(
+              blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), data.tar));
 
           if (obc && obc->type == OB_CURVES_LEGACY) {
             Curve *cu = static_cast<Curve *>(
-                blo_do_versions_newlibadr(fd, &obc->id, ID_IS_LINKED(obc), obc->data));
+                blo_do_versions_newlibadr(*fd, &obc->id, ID_IS_LINKED(obc), obc->data));
             if (cu) {
               cu->flag |= CU_PATH;
             }
@@ -1322,9 +1320,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (lt = bmain->lattices.first(); lt; lt = static_cast<Lattice *>(lt->id.next)) {
       if (lt->fu == 0.0f && lt->fv == 0.0f && lt->fw == 0.0f) {
-        calc_lat_fudu(lt->flag, lt->pntsu, &lt->fu, &lt->du);
-        calc_lat_fudu(lt->flag, lt->pntsv, &lt->fv, &lt->dv);
-        calc_lat_fudu(lt->flag, lt->pntsw, &lt->fw, &lt->dw);
+        calc_lat_fudu(lt->flag, lt->pntsu, lt->fu, lt->du);
+        calc_lat_fudu(lt->flag, lt->pntsv, lt->fv, lt->dv);
+        calc_lat_fudu(lt->flag, lt->pntsw, lt->fw, lt->dw);
       }
     }
 
@@ -1333,13 +1331,13 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
       for (ModifierData &md : ob->modifiers) {
         if (md.type == eModifierType_Subsurf) {
-          SubsurfModifierData *smd = reinterpret_cast<SubsurfModifierData *>(&md);
+          SubsurfModifierData &smd = reinterpret_cast<SubsurfModifierData &>(md);
 
-          smd->flags &= ~(eSubsurfModifierFlag_Incremental | eSubsurfModifierFlag_DebugIncr);
+          smd.flags &= ~(eSubsurfModifierFlag_Incremental | eSubsurfModifierFlag_DebugIncr);
         }
       }
 
-      if ((ob->softflag & OB_SB_ENABLE) && !BKE_modifiers_findby_type(ob, eModifierType_Softbody))
+      if ((ob->softflag & OB_SB_ENABLE) && !BKE_modifiers_findby_type(*ob, eModifierType_Softbody))
       {
         if (ob->softflag & OB_SB_POSTDEF) {
           ModifierData *md = ob->modifiers.first();
@@ -1348,10 +1346,10 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
             md = md->next;
           }
 
-          BLI_insertlinkbefore(&ob->modifiers, md, BKE_modifier_new(eModifierType_Softbody));
+          BLI_insertlinkbefore(&ob->modifiers, md, &BKE_modifier_new(eModifierType_Softbody));
         }
         else {
-          BLI_addhead(&ob->modifiers, BKE_modifier_new(eModifierType_Softbody));
+          BLI_addhead(&ob->modifiers, &BKE_modifier_new(eModifierType_Softbody));
         }
 
         ob->softflag &= ~OB_SB_ENABLE;
@@ -1365,13 +1363,13 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
             for (bConstraint &con : pchan.constraints) {
               if (con.type == CONSTRAINT_TYPE_KINEMATIC) {
-                bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
-                data->weight = 1.0f;
-                data->orientweight = 1.0f;
-                data->flag &= ~CONSTRAINT_IK_ROT;
+                bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
+                data.weight = 1.0f;
+                data.orientweight = 1.0f;
+                data.flag &= ~CONSTRAINT_IK_ROT;
 
                 /* enforce conversion from old IK_TOPARENT to rootbone index */
-                data->rootbone = -1;
+                data.rootbone = -1;
 
                 /* update_pose_etc handles rootbone == -1 */
                 BKE_pose_tag_recalc(bmain, ob->pose);
@@ -1381,7 +1379,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         }
       }
 
-      paf = BKE_object_do_version_give_parteff_245(ob);
+      paf = BKE_object_do_version_give_parteff_245(*ob);
       if (paf) {
         if (paf->disp == 0) {
           paf->disp = 100;
@@ -1396,16 +1394,16 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     }
 
     for (arm = bmain->armatures.first(); arm; arm = static_cast<bArmature *>(arm->id.next)) {
-      bone_version_238(&arm->bonebase);
+      bone_version_238(arm->bonebase);
       arm->deformflag |= ARM_DEF_VGROUP;
     }
 
     for (mesh = bmain->meshes.first(); mesh; mesh = static_cast<Mesh *>(mesh->id.next)) {
       if (!mesh->medge) {
-        BKE_mesh_calc_edges_legacy(mesh);
+        BKE_mesh_calc_edges_legacy(*mesh);
       }
       else {
-        BKE_mesh_strip_loose_faces(mesh);
+        BKE_mesh_strip_loose_faces(*mesh);
       }
     }
 
@@ -1439,20 +1437,20 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       for (ModifierData &md : ob->modifiers) {
         if (md.type == eModifierType_Armature) {
-          ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(&md);
-          if (amd->object && amd->deformflag == 0) {
-            Object *oba = static_cast<Object *>(
-                blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), amd->object));
+          ArmatureModifierData &amd = reinterpret_cast<ArmatureModifierData &>(md);
+          if (amd.object && amd.deformflag == 0) {
+            const Object *oba = static_cast<Object *>(
+                blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), amd.object));
             arm = static_cast<bArmature *>(
-                blo_do_versions_newlibadr(fd, &oba->id, ID_IS_LINKED(oba), oba->data));
-            amd->deformflag = arm->deformflag;
+                blo_do_versions_newlibadr(*fd, &oba->id, ID_IS_LINKED(oba), oba->data));
+            amd.deformflag = arm->deformflag;
           }
         }
       }
     }
 
     for (arm = bmain->armatures.first(); arm; arm = static_cast<bArmature *>(arm->id.next)) {
-      bone_version_239(&arm->bonebase);
+      bone_version_239(arm->bonebase);
       if (arm->layer == 0) {
         arm->layer = 1;
       }
@@ -1490,7 +1488,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     /* updating layers still */
     for (arm = bmain->armatures.first(); arm; arm = static_cast<bArmature *>(arm->id.next)) {
-      bone_version_239(&arm->bonebase);
+      bone_version_239(arm->bonebase);
       if (arm->layer == 0) {
         arm->layer = 1;
       }
@@ -1514,7 +1512,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
       /* node version changes */
       if (sce->nodetree) {
-        ntree_version_241(sce->nodetree);
+        ntree_version_241(*sce->nodetree);
       }
 
       /* uv calculation options moved to toolsettings */
@@ -1526,7 +1524,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (ntree = bmain->nodetrees.first(); ntree; ntree = static_cast<bNodeTree *>(ntree->id.next))
     {
-      ntree_version_241(ntree);
+      ntree_version_241(*ntree);
     }
 
     /* for empty drawsize and drawtype */
@@ -1569,9 +1567,9 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       while (area) {
         for (SpaceLink &sl : area->spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            if (v3d->gridsubdiv == 0) {
-              v3d->gridsubdiv = 10;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            if (v3d.gridsubdiv == 0) {
+              v3d.gridsubdiv = 10;
             }
           }
         }
@@ -1595,13 +1593,13 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         }
       }
       if (sce->nodetree) {
-        ntree_version_242(sce->nodetree);
+        ntree_version_242(*sce->nodetree);
       }
     }
 
     for (ntree = bmain->nodetrees.first(); ntree; ntree = static_cast<bNodeTree *>(ntree->id.next))
     {
-      ntree_version_242(ntree);
+      ntree_version_242(*ntree);
     }
 
     /* add default radius values to old curve points */
@@ -1633,11 +1631,11 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (bConstraint &curcon : list) {
         switch (curcon.type) {
           case CONSTRAINT_TYPE_ROTLIKE: {
-            bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(curcon.data);
+            bRotateLikeConstraint &data = *static_cast<bRotateLikeConstraint *>(curcon.data);
 
             /* version patch from buttons_object.c */
-            if (data->flag == 0) {
-              data->flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
+            if (data.flag == 0) {
+              data.flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
             }
 
             break;
@@ -1653,19 +1651,19 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
             for (bConstraint &curcon : pchan.constraints) {
               switch (curcon.type) {
                 case CONSTRAINT_TYPE_KINEMATIC: {
-                  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(curcon.data);
-                  if (!(data->flag & CONSTRAINT_IK_POS)) {
-                    data->flag |= CONSTRAINT_IK_POS;
-                    data->flag |= CONSTRAINT_IK_STRETCH;
+                  bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(curcon.data);
+                  if (!(data.flag & CONSTRAINT_IK_POS)) {
+                    data.flag |= CONSTRAINT_IK_POS;
+                    data.flag |= CONSTRAINT_IK_STRETCH;
                   }
                   break;
                 }
                 case CONSTRAINT_TYPE_ROTLIKE: {
-                  bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(curcon.data);
+                  bRotateLikeConstraint &data = *static_cast<bRotateLikeConstraint *>(curcon.data);
 
                   /* version patch from buttons_object.c */
-                  if (data->flag == 0) {
-                    data->flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
+                  if (data.flag == 0) {
+                    data.flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
                   }
                   break;
                 }
@@ -1680,10 +1678,10 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       /* copy old object level track settings to curve modifiers */
       for (ModifierData &md : ob->modifiers) {
         if (md.type == eModifierType_Curve) {
-          CurveModifierData *cmd = reinterpret_cast<CurveModifierData *>(&md);
+          CurveModifierData &cmd = reinterpret_cast<CurveModifierData &>(md);
 
-          if (cmd->defaxis == 0) {
-            cmd->defaxis = CurveModifierDefaultAxis(ob->trackflag + 1);
+          if (cmd.defaxis == 0) {
+            cmd.defaxis = CurveModifierDefaultAxis(ob->trackflag + 1);
           }
         }
       }
@@ -1691,12 +1689,12 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (ma = bmain->materials.first(); ma; ma = static_cast<Material *>(ma->id.next)) {
       if (ma->nodetree) {
-        ntree_version_242(ma->nodetree);
+        ntree_version_242(*ma->nodetree);
       }
     }
 
     for (mesh = bmain->meshes.first(); mesh; mesh = static_cast<Mesh *>(mesh->id.next)) {
-      customdata_version_242(mesh);
+      customdata_version_242(*mesh);
     }
 
     for (collection = bmain->collections.first(); collection;
@@ -1738,7 +1736,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
         if (tex->type == TEX_IMAGE && tex->ima) {
           ima = static_cast<Image *>(
-              blo_do_versions_newlibadr(fd, &tex->id, ID_IS_LINKED(tex), tex->ima));
+              blo_do_versions_newlibadr(*fd, &tex->id, ID_IS_LINKED(tex), tex->ima));
           if (tex->imaflag & eTex_ImaFlag(TEX_ANIM5)) {
             ima->source = IMA_SRC_MOVIE;
           }
@@ -1750,17 +1748,17 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       }
       for (sce = bmain->scenes.first(); sce; sce = static_cast<Scene *>(sce->id.next)) {
         if (sce->nodetree) {
-          do_version_ntree_242_2(sce->nodetree);
+          do_version_ntree_242_2(*sce->nodetree);
         }
       }
       for (ntree = bmain->nodetrees.first(); ntree;
            ntree = static_cast<bNodeTree *>(ntree->id.next))
       {
-        do_version_ntree_242_2(ntree);
+        do_version_ntree_242_2(*ntree);
       }
       for (ma = bmain->materials.first(); ma; ma = static_cast<Material *>(ma->id.next)) {
         if (ma->nodetree) {
-          do_version_ntree_242_2(ma->nodetree);
+          do_version_ntree_242_2(*ma->nodetree);
         }
       }
     }
@@ -1773,7 +1771,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       for (bDeformGroup &curdef : ob->defbase) {
         /* replace an empty-string name with unique name */
         if (curdef.name[0] == '\0') {
-          BKE_object_defgroup_unique_name(&curdef, ob);
+          BKE_object_defgroup_unique_name(curdef, ob);
         }
       }
 
@@ -1781,21 +1779,21 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         /* translate old mirror modifier axis values to new flags */
         for (ModifierData &md : ob->modifiers) {
           if (md.type == eModifierType_Mirror) {
-            MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(&md);
+            MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
 
-            switch (mmd->axis) {
+            switch (mmd.axis) {
               case 0:
-                mmd->flag |= MOD_MIR_AXIS_X;
+                mmd.flag |= MOD_MIR_AXIS_X;
                 break;
               case 1:
-                mmd->flag |= MOD_MIR_AXIS_Y;
+                mmd.flag |= MOD_MIR_AXIS_Y;
                 break;
               case 2:
-                mmd->flag |= MOD_MIR_AXIS_Z;
+                mmd.flag |= MOD_MIR_AXIS_Z;
                 break;
             }
 
-            mmd->axis = 0;
+            mmd.axis = 0;
           }
         }
       }
@@ -1805,7 +1803,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     if (bmain->versionfile <= 243 || bmain->subversionfile < 2) {
       Mesh *mesh;
       for (mesh = bmain->meshes.first(); mesh; mesh = static_cast<Mesh *>(mesh->id.next)) {
-        customdata_version_243(mesh);
+        customdata_version_243(*mesh);
       }
     }
   }
@@ -1823,13 +1821,13 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         while (area) {
           for (SpaceLink &sl : area->spacedata) {
             if (sl.spacetype == SPACE_ACTION) {
-              SpaceAction *saction = reinterpret_cast<SpaceAction *>(&sl);
+              SpaceAction &saction = reinterpret_cast<SpaceAction &>(sl);
 
-              saction->v2d.tot.ymin = -1000.0;
-              saction->v2d.tot.ymax = 0.0;
+              saction.v2d.tot.ymin = -1000.0;
+              saction.v2d.tot.ymax = 0.0;
 
-              saction->v2d.cur.ymin = -75.0;
-              saction->v2d.cur.ymax = 5.0;
+              saction.v2d.cur.ymin = -75.0;
+              saction.v2d.cur.ymax = 5.0;
             }
           }
           area = area->next;
@@ -1864,10 +1862,10 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
           switch (curcon.type) {
             case CONSTRAINT_TYPE_LOCLIMIT: {
-              bLocLimitConstraint *data = static_cast<bLocLimitConstraint *>(curcon.data);
+              const bLocLimitConstraint &data = *static_cast<bLocLimitConstraint *>(curcon.data);
 
               /* old limit without parent option for objects */
-              if (int(data->flag2)) {
+              if (int(data.flag2)) {
                 curcon.ownspace = CONSTRAINT_SPACE_LOCAL;
               }
               break;
@@ -1893,10 +1891,10 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
                 switch (curcon.type) {
                   case CONSTRAINT_TYPE_ACTION: {
-                    bActionConstraint *data = static_cast<bActionConstraint *>(curcon.data);
+                    const bActionConstraint &data = *static_cast<bActionConstraint *>(curcon.data);
 
                     /* 'data->local' used to mean that target was in local-space */
-                    if (data->local) {
+                    if (data.local) {
                       curcon.tarspace = CONSTRAINT_SPACE_LOCAL;
                     }
                     break;
@@ -1926,7 +1924,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     /* add point caches */
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       if (ob->soft && !ob->soft->pointcache) {
-        ob->soft->pointcache = BKE_ptcache_add(&ob->soft->ptcaches);
+        ob->soft->pointcache = &BKE_ptcache_add(&ob->soft->ptcaches);
       }
 
       for (ParticleSystem &psys : ob->particlesystem) {
@@ -1939,16 +1937,16 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
           }
         }
         else {
-          psys.pointcache = BKE_ptcache_add(&psys.ptcaches);
+          psys.pointcache = &BKE_ptcache_add(&psys.ptcaches);
         }
       }
 
       for (ModifierData &md : ob->modifiers) {
         if (md.type == eModifierType_Cloth) {
-          ClothModifierData *clmd = reinterpret_cast<ClothModifierData *>(&md);
-          if (!clmd->point_cache) {
-            clmd->point_cache = BKE_ptcache_add(&clmd->ptcaches);
-            clmd->point_cache->step = 1;
+          ClothModifierData &clmd = reinterpret_cast<ClothModifierData &>(md);
+          if (!clmd.point_cache) {
+            clmd.point_cache = &BKE_ptcache_add(&clmd.ptcaches);
+            clmd.point_cache->step = 1;
           }
         }
       }
@@ -1998,7 +1996,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
       }
 
       ima = static_cast<Image *>(
-          blo_do_versions_newlibadr(fd, &tex->id, ID_IS_LINKED(tex), tex->ima));
+          blo_do_versions_newlibadr(*fd, &tex->id, ID_IS_LINKED(tex), tex->ima));
       if (ima && (int(tex->iuser.flag) & int(IMA_DO_PREMUL))) {
         ima->flag &= ~IMA_OLD_PREMUL;
         ima->alpha_mode = IMA_ALPHA_STRAIGHT;
@@ -2058,25 +2056,25 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       if (ob->pose) {
         for (bPoseChannel &pchan : ob->pose->chanbase) {
-          do_version_constraints_245(&pchan.constraints);
+          do_version_constraints_245(pchan.constraints);
         }
       }
-      do_version_constraints_245(&ob->constraints);
+      do_version_constraints_245(ob->constraints);
 
       if (ob->soft && ob->soft->keys) {
-        SoftBody *sb = ob->soft;
+        SoftBody &sb = *ob->soft;
         int k;
 
-        for (k = 0; k < sb->totkey; k++) {
-          if (sb->keys[k]) {
-            MEM_delete(sb->keys[k]);
+        for (k = 0; k < sb.totkey; k++) {
+          if (sb.keys[k]) {
+            MEM_delete(sb.keys[k]);
           }
         }
 
-        MEM_delete(sb->keys);
+        MEM_delete(sb.keys);
 
-        sb->keys = nullptr;
-        sb->totkey = 0;
+        sb.keys = nullptr;
+        sb.totkey = 0;
       }
     }
   }
@@ -2087,23 +2085,23 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       if (ob->soft && ob->soft->keys) {
-        SoftBody *sb = ob->soft;
+        SoftBody &sb = *ob->soft;
         int k;
 
-        for (k = 0; k < sb->totkey; k++) {
-          if (sb->keys[k]) {
-            MEM_delete(sb->keys[k]);
+        for (k = 0; k < sb.totkey; k++) {
+          if (sb.keys[k]) {
+            MEM_delete(sb.keys[k]);
           }
         }
 
-        MEM_delete(sb->keys);
+        MEM_delete(sb.keys);
 
-        sb->keys = nullptr;
-        sb->totkey = 0;
+        sb.keys = nullptr;
+        sb.totkey = 0;
       }
 
       /* convert old particles to new system */
-      PartEff *paf = BKE_object_do_version_give_parteff_245(ob);
+      PartEff *paf = BKE_object_do_version_give_parteff_245(*ob);
       if (paf) {
         ParticleSystem *psys;
         ModifierData *md;
@@ -2112,7 +2110,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
         /* create new particle system */
         psys = MEM_new<ParticleSystem>("particle_system");
-        psys->pointcache = BKE_ptcache_add(&psys->ptcaches);
+        psys->pointcache = &BKE_ptcache_add(&psys->ptcaches);
 
         /* Bad, but better not try to change this prehistorical code nowadays. */
         bmain->is_locked_for_linking = false;
@@ -2132,7 +2130,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
         BLI_addtail(&ob->particlesystem, psys);
 
-        md = BKE_modifier_new(eModifierType_ParticleSystem);
+        md = &BKE_modifier_new(eModifierType_ParticleSystem);
         SNPRINTF_UTF8(md->name, "ParticleSystem %i", ob->particlesystem.count());
         psmd = reinterpret_cast<ParticleSystemModifierData *>(md);
         psmd->psys = psys;
@@ -2202,7 +2200,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
           Object *dup = bmain->objects.first();
 
           for (; dup; dup = static_cast<Object *>(dup->id.next)) {
-            if (ob == blo_do_versions_newlibadr(fd, &dup->id, ID_IS_LINKED(dup), dup->parent)) {
+            if (ob == blo_do_versions_newlibadr(*fd, &dup->id, ID_IS_LINKED(dup), dup->parent)) {
               part->instance_object = dup;
               ob->transflag |= OB_DUPLIPARTS;
               ob->transflag &= ~OB_DUPLIVERTS;
@@ -2216,8 +2214,8 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         }
 
         {
-          FluidsimModifierData *fluidmd = reinterpret_cast<FluidsimModifierData *>(
-              BKE_modifiers_findby_type(ob, eModifierType_Fluidsim));
+          const FluidsimModifierData *fluidmd = reinterpret_cast<FluidsimModifierData *>(
+              BKE_modifiers_findby_type(*ob, eModifierType_Fluidsim));
           if (fluidmd && fluidmd->fss && fluidmd->fss->type == OB_FLUIDSIM_PARTICLE) {
             part->type = PART_FLUID;
           }
@@ -2230,22 +2228,22 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
     }
 
     for (sce = bmain->scenes.first(); sce; sce = static_cast<Scene *>(sce->id.next)) {
-      ParticleEditSettings *pset = &sce->toolsettings->particle;
+      ParticleEditSettings &pset = sce->toolsettings->particle;
       int a;
 
-      if (pset->brush[0].size == 0) {
-        pset->flag = PE_KEEP_LENGTHS | PE_LOCK_FIRST | PE_DEFLECT_EMITTER;
-        pset->emitterdist = 0.25f;
-        pset->totrekey = 5;
-        pset->totaddkey = 5;
+      if (pset.brush[0].size == 0) {
+        pset.flag = PE_KEEP_LENGTHS | PE_LOCK_FIRST | PE_DEFLECT_EMITTER;
+        pset.emitterdist = 0.25f;
+        pset.totrekey = 5;
+        pset.totaddkey = 5;
 
-        for (a = 0; a < ARRAY_SIZE(pset->brush); a++) {
-          pset->brush[a].strength = 50;
-          pset->brush[a].size = 50;
-          pset->brush[a].step = 10;
+        for (a = 0; a < ARRAY_SIZE(pset.brush); a++) {
+          pset.brush[a].strength = 50;
+          pset.brush[a].size = 50;
+          pset.brush[a].step = 10;
         }
 
-        pset->brush[PE_BRUSH_CUT].strength = 100;
+        pset.brush[PE_BRUSH_CUT].strength = 100;
       }
     }
   }
@@ -2264,7 +2262,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (sce = bmain->scenes.first(); sce; sce = static_cast<Scene *>(sce->id.next)) {
       if (sce->ed) {
-        seq::foreach_strip(&sce->ed->seqbase, strip_set_blend_mode_cb, nullptr);
+        seq::foreach_strip(sce->ed->seqbase, strip_set_blend_mode_cb, nullptr);
       }
     }
   }
@@ -2303,17 +2301,17 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
     for (ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       if (ob->fluidsimSettings) {
-        FluidsimModifierData *fluidmd = reinterpret_cast<FluidsimModifierData *>(
+        FluidsimModifierData &fluidmd = reinterpret_cast<FluidsimModifierData &>(
             BKE_modifier_new(eModifierType_Fluidsim));
-        BLI_addhead(&ob->modifiers, reinterpret_cast<ModifierData *>(fluidmd));
+        BLI_addhead(&ob->modifiers, reinterpret_cast<ModifierData *>(&fluidmd));
 
-        MEM_delete(fluidmd->fss);
-        fluidmd->fss = MEM_dupalloc(ob->fluidsimSettings);
+        MEM_delete(fluidmd.fss);
+        fluidmd.fss = MEM_dupalloc(ob->fluidsimSettings);
         MEM_delete(ob->fluidsimSettings);
 
-        fluidmd->fss->lastgoodframe = INT_MAX;
-        fluidmd->fss->flag = eFluidsim_Flag{};
-        fluidmd->fss->meshVelocities = nullptr;
+        fluidmd.fss->lastgoodframe = INT_MAX;
+        fluidmd.fss->flag = eFluidsim_Flag{};
+        fluidmd.fss->meshVelocities = nullptr;
       }
     }
   }
@@ -2367,20 +2365,20 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
         for (SpaceLink &sl : area.spacedata) {
           switch (sl.spacetype) {
             case SPACE_ACTION: {
-              SpaceAction *sact = reinterpret_cast<SpaceAction *>(&sl);
+              SpaceAction &sact = reinterpret_cast<SpaceAction &>(sl);
 
-              sact->mode = SACTCONT_DOPESHEET;
-              sact->autosnap = SACTSNAP_FRAME;
+              sact.mode = SACTCONT_DOPESHEET;
+              sact.autosnap = SACTSNAP_FRAME;
               break;
             }
             case SPACE_GRAPH: {
-              SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(&sl);
-              sipo->autosnap = SACTSNAP_FRAME;
+              SpaceGraph &sipo = reinterpret_cast<SpaceGraph &>(sl);
+              sipo.autosnap = SACTSNAP_FRAME;
               break;
             }
             case SPACE_NLA: {
-              SpaceNla *snla = reinterpret_cast<SpaceNla *>(&sl);
-              snla->autosnap = SACTSNAP_FRAME;
+              SpaceNla &snla = reinterpret_cast<SpaceNla &>(sl);
+              snla.autosnap = SACTSNAP_FRAME;
               break;
             }
           }
@@ -2401,7 +2399,7 @@ void blo_do_versions_pre250(FileData *fd, Library *lib, Main *bmain)
 
   if (bmain->versionfile < 249 && bmain->subversionfile < 2) {
     Scene *sce = bmain->scenes.first();
-    Editing *ed;
+    const Editing *ed;
 
     while (sce) {
       ed = sce->ed;

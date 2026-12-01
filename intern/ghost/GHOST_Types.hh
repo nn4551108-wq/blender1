@@ -92,8 +92,8 @@ struct GHOST_IconGenerator {
    * \param pixels: Pre-allocated RGBA buffer (`icon_size * icon_size * 4` bytes).
    * \param icon_size: The width and height of the square icon in pixels.
    */
-  void (*generate_fn)(const struct GHOST_IconGenerator *icon_generator,
-                      GHOST_IWindow *window,
+  void (*generate_fn)(const struct GHOST_IconGenerator &icon_generator,
+                      const GHOST_IWindow *window,
                       uint8_t *pixels,
                       int icon_size);
   /** Implementation specific data. */
@@ -1079,7 +1079,7 @@ using GHOST_TEmbedderWindowID = int;
  * \param time: Time since this timer started (in milliseconds).
  */
 class GHOST_ITimerTask;
-using GHOST_TimerProcPtr = void (*)(GHOST_ITimerTask *task, uint64_t time);
+using GHOST_TimerProcPtr = void (*)(const GHOST_ITimerTask &task, uint64_t time);
 
 /* Window client-side-decorations (CSD). */
 enum GHOST_TCSD_Type {
@@ -1135,7 +1135,7 @@ struct GHOST_CSD_Params {
   int32_t (*layout_callback)(const int32_t window_size[2],
                              const int32_t fractional_scale[2],
                              GHOST_TWindowState windowstate,
-                             const struct GHOST_CSD_Layout *csd_layout,
+                             const struct GHOST_CSD_Layout &csd_layout,
                              GHOST_CSD_Elem *csd_elems);
   /** Used for window interactions. */
   int cursor_drag_threshold;
@@ -1180,7 +1180,7 @@ enum GHOST_TXrGraphicsBinding {
   //  GHOST_kXrGraphicsVulkan,
 };
 
-using GHOST_XrErrorHandlerFn = void (*)(const struct GHOST_XrError *);
+using GHOST_XrErrorHandlerFn = void (*)(const struct GHOST_XrError &);
 
 using GHOST_XrSessionCreateFn = void (*)();
 using GHOST_XrSessionExitFn = void (*)(void *customdata);
@@ -1188,8 +1188,8 @@ using GHOST_XrCustomdataFreeFn = void (*)(void *customdata);
 
 class GHOST_IContext;
 using GHOST_XrGraphicsContextBindFn = GHOST_IContext *(*)();
-using GHOST_XrGraphicsContextUnbindFn = void (*)(GHOST_IContext *graphics_context);
-using GHOST_XrDrawViewFn = void (*)(const struct GHOST_XrDrawViewInfo *draw_view,
+using GHOST_XrGraphicsContextUnbindFn = void (*)(const GHOST_IContext *graphics_context);
+using GHOST_XrDrawViewFn = void (*)(const struct GHOST_XrDrawViewInfo &draw_view,
                                     void *customdata);
 using GHOST_XrPassthroughEnabledFn = bool (*)(void *customdata);
 using GHOST_XrDisablePassthroughFn = void (*)(void *customdata);

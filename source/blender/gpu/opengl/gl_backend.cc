@@ -390,7 +390,7 @@ void GLBackend::platform_exit()
   GPG.clear();
 }
 
-TexturePool *GLBackend::texturepool_alloc()
+TexturePool *GLBackend::texturepool_alloc() const
 {
   if (GCaps.texture_pool_workaround) {
     CLOG_TRACE(&LOG, "Using texture pool \"TexturePoolImpl\".");

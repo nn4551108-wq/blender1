@@ -117,12 +117,12 @@ void GPU_backbuffer_bind(GPUBackBuffer back_buffer_type);
 /**
  * Binds a #FrameBuffer making it the active framebuffer for all geometry rendering.
  */
-void GPU_framebuffer_bind(gpu::FrameBuffer *fb);
+void GPU_framebuffer_bind(gpu::FrameBuffer &fb);
 
 /**
  * Same as `GPU_framebuffer_bind` but do not enable the SRGB transform.
  */
-void GPU_framebuffer_bind_no_srgb(gpu::FrameBuffer *fb);
+void GPU_framebuffer_bind_no_srgb(gpu::FrameBuffer &fb);
 
 /**
  * Binds back the active context's default frame-buffer.
@@ -174,7 +174,7 @@ struct GPULoadStore {
  * }, 4)
  * \endcode
  */
-void GPU_framebuffer_bind_loadstore(gpu::FrameBuffer *fb,
+void GPU_framebuffer_bind_loadstore(gpu::FrameBuffer &fb,
                                     const GPULoadStore *load_store_actions,
                                     uint load_store_actions_len);
 #define GPU_framebuffer_bind_ex(_fb, ...) \
@@ -204,7 +204,7 @@ void GPU_framebuffer_bind_loadstore(gpu::FrameBuffer *fb,
  *
  * \note Excess attachments will have no effect as long as they are GPU_ATTACHMENT_IGNORE.
  */
-void GPU_framebuffer_subpass_transition_array(gpu::FrameBuffer *fb,
+void GPU_framebuffer_subpass_transition_array(gpu::FrameBuffer &fb,
                                               const GPUAttachmentState *attachment_states,
                                               uint attachment_len);
 
@@ -319,7 +319,7 @@ void GPU_framebuffer_config_array(gpu::FrameBuffer *fb,
  * DEPRECATED: Prefer using multiple #FrameBuffer with different configurations with
  * `GPU_framebuffer_config_array()`.
  */
-void GPU_framebuffer_texture_attach(gpu::FrameBuffer *fb,
+void GPU_framebuffer_texture_attach(gpu::FrameBuffer &fb,
                                     gpu::Texture *texture,
                                     int slot,
                                     int mip);
@@ -334,7 +334,7 @@ void GPU_framebuffer_texture_attach(gpu::FrameBuffer *fb,
  * `GPU_framebuffer_config_array()`.
  */
 void GPU_framebuffer_texture_layer_attach(
-    gpu::FrameBuffer *fb, gpu::Texture *texture, int slot, int layer, int mip);
+    gpu::FrameBuffer &fb, gpu::Texture *texture, int slot, int layer, int mip);
 
 /**
  * Attach a single cube-face of an cube-map texture mip level to a #FrameBuffer.
@@ -346,7 +346,7 @@ void GPU_framebuffer_texture_layer_attach(
  * `GPU_framebuffer_config_array()`.
  */
 void GPU_framebuffer_texture_cubeface_attach(
-    gpu::FrameBuffer *fb, gpu::Texture *texture, int slot, int face, int mip);
+    gpu::FrameBuffer &fb, gpu::Texture *texture, int slot, int face, int mip);
 
 /**
  * Detach a texture from a #FrameBuffer. The texture must be attached.
@@ -354,7 +354,7 @@ void GPU_framebuffer_texture_cubeface_attach(
  * DEPRECATED: Prefer using multiple #FrameBuffer with different configurations with
  * `GPU_framebuffer_config_array()`.
  */
-void GPU_framebuffer_texture_detach(gpu::FrameBuffer *fb, gpu::Texture *texture);
+void GPU_framebuffer_texture_detach(gpu::FrameBuffer *fb, gpu::Texture &texture);
 
 /**
  * Checks a framebuffer current configuration for errors.
@@ -363,7 +363,7 @@ void GPU_framebuffer_texture_detach(gpu::FrameBuffer *fb, gpu::Texture *texture)
  * \a err_out is an error output buffer.
  * \return false if the framebuffer is invalid.
  */
-bool GPU_framebuffer_check_valid(gpu::FrameBuffer *fb, char err_out[256]);
+bool GPU_framebuffer_check_valid(gpu::FrameBuffer &fb, char err_out[256]);
 
 /** \} */
 
@@ -379,7 +379,7 @@ bool GPU_framebuffer_check_valid(gpu::FrameBuffer *fb, char err_out[256]);
  * Default size is used if the frame-buffer contains no attachments.
  * It needs to be re-specified each time an attachment is added.
  */
-void GPU_framebuffer_default_size(gpu::FrameBuffer *fb, int width, int height);
+void GPU_framebuffer_default_size(gpu::FrameBuffer &fb, int width, int height);
 
 /** \} */
 
@@ -390,7 +390,7 @@ void GPU_framebuffer_default_size(gpu::FrameBuffer *fb, int width, int height);
 /**
  * \brief Get the extent of the framebuffer
  */
-int2 GPU_framebuffer_extent_get(gpu::FrameBuffer *fb);
+int2 GPU_framebuffer_extent_get(const gpu::FrameBuffer &fb);
 
 /**
  * Set the viewport offset and size.
@@ -401,7 +401,7 @@ int2 GPU_framebuffer_extent_get(gpu::FrameBuffer *fb);
  * \note Setting a singular viewport will only change the state of the first viewport.
  * \note Must be called after first bind.
  */
-void GPU_framebuffer_viewport_set(gpu::FrameBuffer *fb, int x, int y, int width, int height);
+void GPU_framebuffer_viewport_set(gpu::FrameBuffer &fb, int x, int y, int width, int height);
 
 /**
  * Similar to `GPU_framebuffer_viewport_set()` but specify the bounds of all 16 viewports.
@@ -411,20 +411,20 @@ void GPU_framebuffer_viewport_set(gpu::FrameBuffer *fb, int x, int y, int width,
  * \note Viewport and scissor size is stored per frame-buffer.
  * \note Must be called after first bind.
  */
-void GPU_framebuffer_multi_viewports_set(gpu::FrameBuffer *gpu_fb,
+void GPU_framebuffer_multi_viewports_set(gpu::FrameBuffer &gpu_fb,
                                          const int viewport_rects[GPU_MAX_VIEWPORTS][4]);
 
 /**
  * Return the viewport offset and size in a int quadruple: (x, y, width, height).
  * \note Viewport and scissor size is stored per frame-buffer.
  */
-void GPU_framebuffer_viewport_get(gpu::FrameBuffer *fb, int r_viewport[4]);
+void GPU_framebuffer_viewport_get(const gpu::FrameBuffer &fb, int r_viewport[4]);
 
 /**
  * Reset a frame-buffer viewport bounds to its attachment(s) size.
  * \note Viewport and scissor size is stored per frame-buffer.
  */
-void GPU_framebuffer_viewport_reset(gpu::FrameBuffer *fb);
+void GPU_framebuffer_viewport_reset(gpu::FrameBuffer &fb);
 
 /** \} */
 
@@ -444,7 +444,7 @@ void GPU_framebuffer_viewport_reset(gpu::FrameBuffer *fb);
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear(gpu::FrameBuffer *fb,
+void GPU_framebuffer_clear(gpu::FrameBuffer &fb,
                            GPUFrameBufferBits buffers,
                            const double4 clear_col,
                            float clear_depth,
@@ -455,21 +455,21 @@ void GPU_framebuffer_clear(gpu::FrameBuffer *fb,
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_color(gpu::FrameBuffer *fb, const double4 clear_col);
+void GPU_framebuffer_clear_color(gpu::FrameBuffer &fb, const double4 clear_col);
 
 /**
  * Clear the depth attachment texture with the value \a clear_depth .
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_depth(gpu::FrameBuffer *fb, float clear_depth);
+void GPU_framebuffer_clear_depth(gpu::FrameBuffer &fb, float clear_depth);
 
 /**
  * Clear the stencil attachment with the value \a clear_stencil .
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_stencil(gpu::FrameBuffer *fb, uint clear_stencil);
+void GPU_framebuffer_clear_stencil(gpu::FrameBuffer &fb, uint clear_stencil);
 
 /**
  * Clear all color attachment textures with the value \a clear_col and the depth attachment texture
@@ -477,7 +477,7 @@ void GPU_framebuffer_clear_stencil(gpu::FrameBuffer *fb, uint clear_stencil);
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_color_depth(gpu::FrameBuffer *fb,
+void GPU_framebuffer_clear_color_depth(gpu::FrameBuffer &fb,
                                        const double4 clear_col,
                                        float clear_depth);
 
@@ -487,7 +487,7 @@ void GPU_framebuffer_clear_color_depth(gpu::FrameBuffer *fb,
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_depth_stencil(gpu::FrameBuffer *fb,
+void GPU_framebuffer_clear_depth_stencil(gpu::FrameBuffer &fb,
                                          float clear_depth,
                                          uint clear_stencil);
 /**
@@ -496,7 +496,7 @@ void GPU_framebuffer_clear_depth_stencil(gpu::FrameBuffer *fb,
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_clear_color_depth_stencil(gpu::FrameBuffer *fb,
+void GPU_framebuffer_clear_color_depth_stencil(gpu::FrameBuffer &fb,
                                                const double4 clear_col,
                                                float clear_depth,
                                                uint clear_stencil);
@@ -507,7 +507,7 @@ void GPU_framebuffer_clear_color_depth_stencil(gpu::FrameBuffer *fb,
  * \note `GPU_write_mask`, and stencil test do not affect this command.
  * \note Viewport and scissor regions affect this command but are not efficient nor recommended.
  */
-void GPU_framebuffer_multi_clear(gpu::FrameBuffer *fb, Span<double4> clear_colors);
+void GPU_framebuffer_multi_clear(gpu::FrameBuffer &fb, Span<double4> clear_colors);
 
 /**
  * Clear all color attachment textures of the active frame-buffer with the given red, green, blue,
@@ -532,7 +532,7 @@ void GPU_clear_depth(float depth);
 /** \name Debugging introspection API.
  * \{ */
 
-const char *GPU_framebuffer_get_name(gpu::FrameBuffer *fb);
+const char *GPU_framebuffer_get_name(const gpu::FrameBuffer &fb);
 
 /** \} */
 
@@ -548,8 +548,8 @@ const char *GPU_framebuffer_get_name(gpu::FrameBuffer *fb);
  * Points to #BPyGPUFrameBuffer.fb
  */
 #ifndef GPU_NO_USE_PY_REFERENCES
-void **GPU_framebuffer_py_reference_get(gpu::FrameBuffer *fb);
-void GPU_framebuffer_py_reference_set(gpu::FrameBuffer *fb, void **py_ref);
+void **GPU_framebuffer_py_reference_get(gpu::FrameBuffer &fb);
+void GPU_framebuffer_py_reference_set(gpu::FrameBuffer &fb, void **py_ref);
 #endif
 
 /**
@@ -575,14 +575,14 @@ uint GPU_framebuffer_stack_level_get();
  * \note this is undefined behavior if \a framebuffer is `nullptr`.
  * DEPRECATED: Kept only because of Python GPU API.
  */
-bool GPU_framebuffer_bound(gpu::FrameBuffer *fb);
+bool GPU_framebuffer_bound(const gpu::FrameBuffer *fb);
 
 /**
  * Read a region of the framebuffer depth attachment and copy it to \a r_data .
  * The pixel data will be converted to \a data_format but it needs to be compatible with the
  * attachment type. DEPRECATED: Prefer using `GPU_texture_read()`.
  */
-void GPU_framebuffer_read_depth(gpu::FrameBuffer *fb,
+void GPU_framebuffer_read_depth(gpu::FrameBuffer &fb,
                                 int x,
                                 int y,
                                 int width,
@@ -595,7 +595,7 @@ void GPU_framebuffer_read_depth(gpu::FrameBuffer *fb,
  * The pixel data will be converted to \a data_format but it needs to be compatible with the
  * attachment type. DEPRECATED: Prefer using `GPU_texture_read()`.
  */
-void GPU_framebuffer_read_color(gpu::FrameBuffer *fb,
+void GPU_framebuffer_read_color(gpu::FrameBuffer &fb,
                                 int x,
                                 int y,
                                 int width,
@@ -623,7 +623,7 @@ void GPU_frontbuffer_read_color(
  * The source and destination frame-buffers dimensions have to match.
  * DEPRECATED: Prefer using `GPU_texture_copy()`.
  */
-void GPU_framebuffer_blit(gpu::FrameBuffer *fb_read,
+void GPU_framebuffer_blit(gpu::FrameBuffer &fb_read,
                           int read_slot,
                           gpu::FrameBuffer *fb_write,
                           int write_slot,
@@ -661,14 +661,14 @@ GPUOffScreen *GPU_offscreen_create(int width,
 /**
  * Free a #GPUOffScreen.
  */
-void GPU_offscreen_free(GPUOffScreen *offscreen);
+void GPU_offscreen_free(GPUOffScreen &offscreen);
 
 /**
  * Unbind a #GPUOffScreen from a #GPUContext.
  * If \a save is true, it will save the currently bound framebuffer into a stack.
  */
 /* TODO(fclem): Remove the `save` parameter and always save/restore. */
-void GPU_offscreen_bind(GPUOffScreen *offscreen, bool save);
+void GPU_offscreen_bind(GPUOffScreen &offscreen, bool save);
 
 /**
  * Unbind a #GPUOffScreen from a #GPUContext.
@@ -676,7 +676,7 @@ void GPU_offscreen_bind(GPUOffScreen *offscreen, bool save);
  * the window back-buffer.
  */
 /* TODO(fclem): Remove the `save` parameter and always save/restore. */
-void GPU_offscreen_unbind(GPUOffScreen *offscreen, bool restore);
+void GPU_offscreen_unbind(const GPUOffScreen *offscreen, bool restore);
 
 /**
  * Read the whole color texture of the #GPUOffScreen.
@@ -684,44 +684,44 @@ void GPU_offscreen_unbind(GPUOffScreen *offscreen, bool restore);
  * attachment type.
  * IMPORTANT: \a r_data must be big enough for all pixels in \a data_format.
  */
-void GPU_offscreen_read_color(GPUOffScreen *offscreen, eGPUDataFormat data_format, void *r_data);
+void GPU_offscreen_read_color(GPUOffScreen &offscreen, eGPUDataFormat data_format, void *r_data);
 /**
  * A version of #GPU_offscreen_read_color that reads into a region.
  */
 void GPU_offscreen_read_color_region(
-    GPUOffScreen *offscreen, eGPUDataFormat data_format, int x, int y, int w, int h, void *r_data);
+    GPUOffScreen &offscreen, eGPUDataFormat data_format, int x, int y, int w, int h, void *r_data);
 
 /**
  * Blit the offscreen color texture to the active framebuffer at the `(x, y)` location.
  */
-void GPU_offscreen_draw_to_screen(GPUOffScreen *offscreen, int x, int y);
+void GPU_offscreen_draw_to_screen(GPUOffScreen &offscreen, int x, int y);
 
 /**
  * Return the width of a #GPUOffScreen.
  */
-int GPU_offscreen_width(const GPUOffScreen *offscreen);
+int GPU_offscreen_width(const GPUOffScreen &offscreen);
 
 /**
  * Return the height of a #GPUOffScreen.
  */
-int GPU_offscreen_height(const GPUOffScreen *offscreen);
+int GPU_offscreen_height(const GPUOffScreen &offscreen);
 
 /**
  * Return the color texture of a #GPUOffScreen. Does not give ownership.
  * \note only to be used by viewport code!
  */
-gpu::Texture *GPU_offscreen_color_texture(const GPUOffScreen *offscreen);
+gpu::Texture *GPU_offscreen_color_texture(const GPUOffScreen &offscreen);
 
 /**
  * Return the texture format of a #GPUOffScreen.
  */
-gpu::TextureFormat GPU_offscreen_format(const GPUOffScreen *offscreen);
+gpu::TextureFormat GPU_offscreen_format(const GPUOffScreen &offscreen);
 
 /**
  * Return the internals of a #GPUOffScreen. Does not give ownership.
  * \note only to be used by viewport code!
  */
-void GPU_offscreen_viewport_data_get(GPUOffScreen *offscreen,
+void GPU_offscreen_viewport_data_get(GPUOffScreen &offscreen,
                                      gpu::FrameBuffer **r_fb,
                                      gpu::Texture **r_color,
                                      gpu::Texture **r_depth);

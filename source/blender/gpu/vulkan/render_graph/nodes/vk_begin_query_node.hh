@@ -42,7 +42,9 @@ class VKBeginQueryNode : public VKNodeInfo<VKNodeType::BEGIN_QUERY,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  void set_node_data(Node &node,
+                     const Storage & /* storage */,
+                     const CreateInfo &create_info) const
   {
     node.begin_query = create_info;
   }
@@ -52,7 +54,7 @@ class VKBeginQueryNode : public VKNodeInfo<VKNodeType::BEGIN_QUERY,
    */
   void build_links(VKResourceStateTracker & /*resources*/,
                    VKRenderGraphLinks & /*links*/,
-                   const CreateInfo & /*create_info*/) override
+                   const CreateInfo & /*create_info*/) const override
   {
   }
 
@@ -62,7 +64,7 @@ class VKBeginQueryNode : public VKNodeInfo<VKNodeType::BEGIN_QUERY,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.begin_query(data.vk_query_pool, data.query_index, data.vk_query_control_flags);
   }

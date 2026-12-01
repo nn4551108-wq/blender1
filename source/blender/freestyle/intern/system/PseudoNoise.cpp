@@ -37,7 +37,7 @@ void PseudoNoise::init(long seed)
   }
 }
 
-real PseudoNoise::linearNoise(real x)
+real PseudoNoise::linearNoise(real x) const
 {
   real tmp;
   int i = modf_to_index(x, NB_VALUE_NOISE);
@@ -92,7 +92,7 @@ real PseudoNoise::turbulenceSmooth(real x, uint nbOctave)
   return y;
 }
 
-real PseudoNoise::turbulenceLinear(real x, uint nbOctave)
+real PseudoNoise::turbulenceLinear(real x, uint nbOctave) const
 {
   real y = 0;
   real k = 1.0;

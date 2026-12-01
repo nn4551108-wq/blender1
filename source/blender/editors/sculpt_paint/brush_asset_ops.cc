@@ -112,19 +112,19 @@ static wmOperatorStatus brush_asset_activate_exec(bContext *C, wmOperator *op)
   /* Activate brush through tool system rather than calling #BKE_paint_brush_set() directly, to let
    * the tool system switch tools if necessary, and update which brush was the last recently used
    * one for the current tool. */
-  if (!WM_toolsystem_activate_brush_and_tool(C, paint, brush)) {
+  if (!WM_toolsystem_activate_brush_and_tool(*C, paint, brush)) {
     /* Note brush datablock was still added, so was not a no-op. */
     BKE_report(op->reports, RPT_WARNING, "Unable to activate brush, wrong object mode");
     return OPERATOR_FINISHED;
   }
 
   if (asset_to_save) {
-    BKE_paint_previous_asset_reference_set(paint, std::move(*asset_to_save));
+    BKE_paint_previous_asset_reference_set(*paint, std::move(*asset_to_save));
   }
   else if (!use_toggle) {
     /* If we aren't toggling, clear the previous reference so that we don't swap back to an
      * incorrect "previous" asset */
-    BKE_paint_previous_asset_reference_clear(paint);
+    BKE_paint_previous_asset_reference_clear(*paint);
   }
 
   WM_main_add_notifier(NC_ASSET | NA_ACTIVATED, nullptr);
@@ -154,7 +154,7 @@ void BRUSH_OT_asset_activate(wmOperatorType *ot)
 static bool brush_asset_save_as_poll(bContext *C)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
   if (paint == nullptr || brush == nullptr) {
     return false;
   }
@@ -183,7 +183,7 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
    * between ID names and file names (FILE_MAXFILE). */
   char name[MAX_NAME] = "";
   if (RNA_property_is_set(op->ptr, name_prop)) {
-    RNA_property_string_get(op->ptr, name_prop, name);
+    RNA_property_string_get(*op->ptr, name_prop, name);
   }
   if (name[0] == '\0') {
     STRNCPY_UTF8(name, brush->id.name + 2);
@@ -215,22 +215,22 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
 
   /* Turn brush into asset if it isn't yet. */
   if (!ID_IS_ASSET(&brush->id)) {
-    asset::mark_id(&brush->id);
+    asset::mark_id(brush->id);
     asset::generate_preview(C, &brush->id);
   }
   BLI_assert(ID_IS_ASSET(&brush->id));
 
   if (is_local_library) {
-    const Brush *original_brush = brush;
-    brush = BKE_brush_duplicate(
-        bmain, brush, USER_DUP_OBDATA | USER_DUP_LINKED_ID, LIB_ID_DUPLICATE_IS_ROOT_ID);
+    const Brush &original_brush = *brush;
+    brush = &BKE_brush_duplicate(
+        bmain, *brush, USER_DUP_OBDATA | USER_DUP_LINKED_ID, LIB_ID_DUPLICATE_IS_ROOT_ID);
 
     BKE_libblock_rename(*bmain, brush->id, name);
-    asset::mark_id(&brush->id);
+    asset::mark_id(brush->id);
     BLI_assert(brush->id.us == 1);
 
     BKE_asset_metadata_free(&brush->id.asset_data);
-    brush->id.asset_data = BKE_asset_metadata_copy(original_brush->id.asset_data);
+    brush->id.asset_data = &BKE_asset_metadata_copy(*original_brush.id.asset_data);
     BLI_assert(brush->id.asset_data != nullptr);
   }
 
@@ -246,7 +246,7 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
         asset_system::AssetCatalogPath::from_user_input(catalog_path_c);
     const asset_system::AssetCatalog &catalog = asset::library_ensure_catalogs_in_path(
         *library, catalog_path);
-    BKE_asset_metadata_catalog_id_set(&meta_data, catalog.catalog_id, catalog.simple_name.c_str());
+    BKE_asset_metadata_catalog_id_set(meta_data, catalog.catalog_id, catalog.simple_name.c_str());
   }
 
   if (!is_local_library) {
@@ -271,7 +271,7 @@ static wmOperatorStatus brush_asset_save_as_exec(bContext *C, wmOperator *op)
 
   asset::shelf::show_catalog_in_visible_shelves(*C, catalog_path_c);
 
-  if (!WM_toolsystem_activate_brush_and_tool(C, paint, brush)) {
+  if (!WM_toolsystem_activate_brush_and_tool(*C, paint, brush)) {
     /* Note brush asset was still saved in editable asset library, so was not a no-op. */
     BKE_report(op->reports, RPT_WARNING, "Unable to activate just-saved brush asset");
   }
@@ -293,8 +293,8 @@ static wmOperatorStatus brush_asset_save_as_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  const AssetWeakReference &brush_weak_ref = *paint->brush_asset_reference;
+  const Paint &paint = *BKE_paint_get_active_from_context(C);
+  const AssetWeakReference &brush_weak_ref = *paint.brush_asset_reference;
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
       *C, brush_weak_ref, op->reports);
   if (!asset) {
@@ -316,7 +316,7 @@ static wmOperatorStatus brush_asset_save_as_invoke(bContext *C,
     }
     RNA_enum_set(op->ptr,
                  "asset_library_reference",
-                 asset::library_reference_to_enum_value(&*dest_library_ref));
+                 asset::library_reference_to_enum_value(*dest_library_ref));
   }
 
   /* By default, put the new asset in the same catalog as the existing asset. */
@@ -327,7 +327,7 @@ static wmOperatorStatus brush_asset_save_as_invoke(bContext *C,
     }
   }
 
-  return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Save"));
+  return WM_operator_props_dialog_popup(*C, op, 400, std::nullopt, IFACE_("Save"));
 }
 
 static const EnumPropertyItem *rna_asset_library_reference_itemf(bContext * /*C*/,
@@ -390,10 +390,10 @@ void BRUSH_OT_asset_save_as(wmOperatorType *ot)
 static wmOperatorStatus brush_asset_edit_metadata_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  BLI_assert(ID_IS_ASSET(&brush->id));
-  const AssetWeakReference &brush_weak_ref = *paint->brush_asset_reference;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Brush &brush = *BKE_paint_brush(&paint);
+  BLI_assert(ID_IS_ASSET(&brush.id));
+  const AssetWeakReference &brush_weak_ref = *paint.brush_asset_reference;
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
       *C, brush_weak_ref, op->reports);
   if (!asset) {
@@ -404,7 +404,7 @@ static wmOperatorStatus brush_asset_edit_metadata_exec(bContext *C, wmOperator *
   char catalog_path_c[MAX_NAME];
   RNA_string_get(op->ptr, "catalog_path", catalog_path_c);
 
-  AssetMetaData &meta_data = *brush->id.asset_data;
+  AssetMetaData &meta_data = *brush.id.asset_data;
   MEM_SAFE_DELETE(meta_data.author);
   meta_data.author = RNA_string_get_alloc(op->ptr, "author", std::nullopt, nullptr);
   MEM_SAFE_DELETE(meta_data.description);
@@ -415,10 +415,10 @@ static wmOperatorStatus brush_asset_edit_metadata_exec(bContext *C, wmOperator *
         asset_system::AssetCatalogPath::from_user_input(catalog_path_c);
     const asset_system::AssetCatalog &catalog = asset::library_ensure_catalogs_in_path(
         library, catalog_path);
-    BKE_asset_metadata_catalog_id_set(&meta_data, catalog.catalog_id, catalog.simple_name.c_str());
+    BKE_asset_metadata_catalog_id_set(meta_data, catalog.catalog_id, catalog.simple_name.c_str());
   }
 
-  if (!bke::asset_edit_id_save(*bmain, brush->id, *op->reports)) {
+  if (!bke::asset_edit_id_save(*bmain, brush.id, *op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -434,8 +434,8 @@ static wmOperatorStatus brush_asset_edit_metadata_invoke(bContext *C,
                                                          wmOperator *op,
                                                          const wmEvent * /*event*/)
 {
-  const Paint *paint = BKE_paint_get_active_from_context(C);
-  const AssetWeakReference &brush_weak_ref = *paint->brush_asset_reference;
+  const Paint &paint = *BKE_paint_get_active_from_context(C);
+  const AssetWeakReference &brush_weak_ref = *paint.brush_asset_reference;
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
       *C, brush_weak_ref, op->reports);
   if (!asset) {
@@ -457,7 +457,7 @@ static wmOperatorStatus brush_asset_edit_metadata_invoke(bContext *C,
     RNA_string_set(op->ptr, "description", meta_data.description ? meta_data.description : "");
   }
 
-  return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Edit Metadata"));
+  return WM_operator_props_dialog_popup(*C, op, 400, std::nullopt, IFACE_("Edit Metadata"));
 }
 
 static void visit_active_library_catalogs_catalog_for_search_fn(
@@ -467,8 +467,8 @@ static void visit_active_library_catalogs_catalog_for_search_fn(
     const char *edit_text,
     FunctionRef<void(StringPropertySearchVisitParams)> visit_fn)
 {
-  const Paint *paint = BKE_paint_get_active_from_context(C);
-  const AssetWeakReference &brush_weak_ref = *paint->brush_asset_reference;
+  const Paint &paint = *BKE_paint_get_active_from_context(C);
+  const AssetWeakReference &brush_weak_ref = *paint.brush_asset_reference;
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
       *C, brush_weak_ref, nullptr);
   if (!asset) {
@@ -485,7 +485,7 @@ static void visit_active_library_catalogs_catalog_for_search_fn(
 static bool brush_asset_edit_metadata_poll(bContext *C)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
   if (paint == nullptr || brush == nullptr) {
     return false;
   }
@@ -499,7 +499,7 @@ static bool brush_asset_edit_metadata_poll(bContext *C)
     return false;
   }
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
-      *C, *brush_weak_ref, CTX_wm_reports(C));
+      *C, *brush_weak_ref, CTX_wm_reports(*C));
   if (!asset) {
     /* May happen if library loading hasn't finished. */
     return false;
@@ -511,11 +511,11 @@ static bool brush_asset_edit_metadata_poll(bContext *C)
     return false;
   }
   if (asset->owner_asset_library().is_read_only()) {
-    CTX_wm_operator_poll_msg_set(C, "Asset library is not editable");
+    CTX_wm_operator_poll_msg_set(*C, "Asset library is not editable");
     return false;
   }
   if (!(library_ref->type & ASSET_LIBRARY_LOCAL) && !bke::asset_edit_id_is_writable(brush->id)) {
-    CTX_wm_operator_poll_msg_set(C, "Asset file is not editable");
+    CTX_wm_operator_poll_msg_set(*C, "Asset file is not editable");
     return false;
   }
   return true;
@@ -542,10 +542,10 @@ void BRUSH_OT_asset_edit_metadata(wmOperatorType *ot)
 static wmOperatorStatus brush_asset_load_preview_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  BLI_assert(ID_IS_ASSET(&brush->id));
-  const AssetWeakReference &brush_weak_ref = *paint->brush_asset_reference;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Brush &brush = *BKE_paint_brush(&paint);
+  BLI_assert(ID_IS_ASSET(&brush.id));
+  const AssetWeakReference &brush_weak_ref = *paint.brush_asset_reference;
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
       *C, brush_weak_ref, op->reports);
   if (!asset) {
@@ -559,9 +559,9 @@ static wmOperatorStatus brush_asset_load_preview_exec(bContext *C, wmOperator *o
     return OPERATOR_CANCELLED;
   }
 
-  BKE_previewimg_id_custom_set(&brush->id, filepath);
+  BKE_previewimg_id_custom_set(&brush.id, filepath);
 
-  if (!bke::asset_edit_id_save(*bmain, brush->id, *op->reports)) {
+  if (!bke::asset_edit_id_save(*bmain, brush.id, *op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -578,7 +578,7 @@ static wmOperatorStatus brush_asset_load_preview_invoke(bContext *C,
   if (RNA_struct_property_is_set(op->ptr, "filepath")) {
     return brush_asset_load_preview_exec(C, op);
   }
-  return WM_operator_filesel(C, op, event);
+  return WM_operator_filesel(C, *op, event);
 }
 
 void BRUSH_OT_asset_load_preview(wmOperatorType *ot)
@@ -591,7 +591,7 @@ void BRUSH_OT_asset_load_preview(wmOperatorType *ot)
   ot->invoke = brush_asset_load_preview_invoke;
   ot->poll = brush_asset_edit_metadata_poll;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -603,7 +603,7 @@ void BRUSH_OT_asset_load_preview(wmOperatorType *ot)
 static bool brush_asset_delete_poll(bContext *C)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
   if (paint == nullptr || brush == nullptr) {
     return false;
   }
@@ -611,7 +611,7 @@ static bool brush_asset_delete_poll(bContext *C)
   /* Linked brush, check if belongs to an editable blend file. */
   if (ID_IS_LINKED(brush)) {
     if (!bke::asset_edit_id_is_writable(brush->id)) {
-      CTX_wm_operator_poll_msg_set(C, "Asset blend file is not editable");
+      CTX_wm_operator_poll_msg_set(*C, "Asset blend file is not editable");
       return false;
     }
   }
@@ -621,16 +621,16 @@ static bool brush_asset_delete_poll(bContext *C)
 
 static wmOperatorStatus brush_asset_delete_exec(bContext *C, wmOperator *op)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  Main *bmain = CTX_data_main(C);
-  bUserAssetLibrary *library = (paint->brush_asset_reference) ?
-                                   BKE_preferences_asset_library_find_by_name(
-                                       &U,
-                                       paint->brush_asset_reference->asset_library_identifier) :
-                                   nullptr;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Brush &brush = *BKE_paint_brush(&paint);
+  Main &bmain = *CTX_data_main(C);
+  const bUserAssetLibrary *library =
+      (paint.brush_asset_reference) ?
+          BKE_preferences_asset_library_find_by_name(
+              &U, paint.brush_asset_reference->asset_library_identifier) :
+          nullptr;
 
-  bke::asset_edit_id_delete(*bmain, brush->id, *op->reports);
+  bke::asset_edit_id_delete(bmain, brush.id, *op->reports);
 
   BKE_paint_brush_set_default(bmain, paint);
 
@@ -649,10 +649,10 @@ static wmOperatorStatus brush_asset_delete_invoke(bContext *C,
                                                   const wmEvent * /*event*/)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
+  const Brush *brush = BKE_paint_brush(paint);
 
   return WM_operator_confirm_ex(
-      C,
+      *C,
       op,
       IFACE_("Delete Brush Asset"),
       ID_IS_LINKED(brush) ?
@@ -688,7 +688,7 @@ static std::optional<AssetLibraryReference> get_asset_library_reference(const bC
     return std::nullopt;
   }
   const asset_system::AssetRepresentation *asset = asset::find_asset_from_weak_ref(
-      C, *brush_weak_ref, CTX_wm_reports(&C));
+      C, *brush_weak_ref, CTX_wm_reports(C));
   if (!asset) {
     /* May happen if library loading hasn't finished. */
     return std::nullopt;
@@ -699,7 +699,7 @@ static std::optional<AssetLibraryReference> get_asset_library_reference(const bC
 static bool brush_asset_save_poll(bContext *C)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
   if (paint == nullptr || brush == nullptr) {
     return false;
   }
@@ -711,12 +711,12 @@ static bool brush_asset_save_poll(bContext *C)
   }
 
   if (library_ref->type == ASSET_LIBRARY_LOCAL) {
-    CTX_wm_operator_poll_msg_set(C, "Assets in the current file cannot be individually saved");
+    CTX_wm_operator_poll_msg_set(*C, "Assets in the current file cannot be individually saved");
     return false;
   }
 
   if (!bke::asset_edit_id_is_writable(brush->id)) {
-    CTX_wm_operator_poll_msg_set(C, "Asset blend file is not editable");
+    CTX_wm_operator_poll_msg_set(*C, "Asset blend file is not editable");
     return false;
   }
 
@@ -726,12 +726,12 @@ static bool brush_asset_save_poll(bContext *C)
 static wmOperatorStatus brush_asset_save_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  const AssetWeakReference *asset_weak_ref = paint->brush_asset_reference;
+  Paint &paint = *BKE_paint_get_active_from_context(C);
+  Brush *brush = BKE_paint_brush(&paint);
+  const AssetWeakReference &asset_weak_ref = *paint.brush_asset_reference;
 
   const bUserAssetLibrary *user_library = BKE_preferences_asset_library_find_by_name(
-      &U, asset_weak_ref->asset_library_identifier);
+      &U, asset_weak_ref.asset_library_identifier);
   if (!user_library) {
     return OPERATOR_CANCELLED;
   }
@@ -761,7 +761,7 @@ void BRUSH_OT_asset_save(wmOperatorType *ot)
 static bool brush_asset_revert_poll(bContext *C)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
   if (paint == nullptr || brush == nullptr) {
     return false;
   }
@@ -772,7 +772,7 @@ static bool brush_asset_revert_poll(bContext *C)
     return false;
   }
   if (library_ref->type == ASSET_LIBRARY_LOCAL) {
-    CTX_wm_operator_poll_msg_set(C, "Assets in the current file cannot be reverted");
+    CTX_wm_operator_poll_msg_set(*C, "Assets in the current file cannot be reverted");
     return false;
   }
 
@@ -781,18 +781,18 @@ static bool brush_asset_revert_poll(bContext *C)
 
 static wmOperatorStatus brush_asset_revert_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
+  Brush &brush = *BKE_paint_brush(paint);
 
-  if (ID *reverted_id = bke::asset_edit_id_revert(*bmain, brush->id, *op->reports)) {
+  if (ID *reverted_id = bke::asset_edit_id_revert(bmain, brush.id, *op->reports)) {
     BLI_assert(GS(reverted_id->name) == ID_BR);
     BKE_paint_brush_set(paint, reinterpret_cast<Brush *>(reverted_id));
   }
   else {
     /* bke::asset_edit_id_revert() deleted the brush for sure, even on failure. Fall back to the
      * default. */
-    BKE_paint_brush_set_default(bmain, paint);
+    BKE_paint_brush_set_default(bmain, *paint);
   }
 
   WM_main_add_notifier(NC_BRUSH | NA_EDITED, nullptr);

@@ -53,7 +53,7 @@ TEST(Image, DownsampleBy2) {
   image(1, 0) = 2;
   image(1, 1) = 3;
   Array3Df resampled_image;
-  DownsampleChannelsBy2(image, &resampled_image);
+  DownsampleChannelsBy2(image, resampled_image);
   ASSERT_EQ(1, resampled_image.Height());
   ASSERT_EQ(1, resampled_image.Width());
   ASSERT_EQ(1, resampled_image.Depth());
@@ -78,7 +78,7 @@ TEST(Image, DownsampleBy2MultiChannel) {
   image(1, 1, 2) = 12;
 
   Array3Df resampled_image;
-  DownsampleChannelsBy2(image, &resampled_image);
+  DownsampleChannelsBy2(image, resampled_image);
   ASSERT_EQ(1, resampled_image.Height());
   ASSERT_EQ(1, resampled_image.Width());
   ASSERT_EQ(3, resampled_image.Depth());

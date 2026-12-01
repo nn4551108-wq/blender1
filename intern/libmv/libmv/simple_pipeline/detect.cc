@@ -65,7 +65,7 @@ class FeatureComparison {
 // This is a naive implementation with O(n^2) asymptotic.
 void FilterFeaturesByDistance(const vector<Feature>& all_features,
                               int min_distance,
-                              vector<Feature>* detected_features) {
+                              vector<Feature>& detected_features) {
   const int min_distance_squared = min_distance * min_distance;
 
   // Use priority queue to sort the features by their score.
@@ -83,8 +83,8 @@ void FilterFeaturesByDistance(const vector<Feature>& all_features,
     bool ok = true;
     Feature a = priority_features.top();
 
-    for (int i = 0; i < detected_features->size(); i++) {
-      Feature& b = detected_features->at(i);
+    for (int i = 0; i < detected_features.size(); i++) {
+      const Feature& b = detected_features.at(i);
       if (Square(a.x - b.x) + Square(a.y - b.y) < min_distance_squared) {
         ok = false;
         break;
@@ -92,7 +92,7 @@ void FilterFeaturesByDistance(const vector<Feature>& all_features,
     }
 
     if (ok) {
-      detected_features->push_back(a);
+      detected_features.push_back(a);
     }
 
     priority_features.pop();
@@ -148,7 +148,7 @@ void DetectFAST(const FloatImage& grayscale_image,
                                      (float)scores[i],
                                      9.0));
     }
-    FilterFeaturesByDistance(all_features, min_distance, detected_features);
+    FilterFeaturesByDistance(all_features, min_distance, *detected_features);
   }
   free(scores);
   free(nonmax);
@@ -191,7 +191,7 @@ static unsigned int SAD(const ubyte* imageA,
 
 void DetectMORAVEC(const FloatImage& grayscale_image,
                    const DetectOptions& options,
-                   vector<Feature>* detected_features) {
+                   vector<Feature>& detected_features) {
   const int distance = options.min_distance;
   const int margin = options.margin;
   const unsigned char* pattern = options.moravec_pattern;
@@ -277,7 +277,7 @@ void DetectMORAVEC(const FloatImage& grayscale_image,
         // Score calculation above uses top left corner of the
         // patch as the origin, here we need to convert this value
         // to a pattern center by adding 8 pixels.
-        detected_features->push_back(
+        detected_features.push_back(
             Feature((float)x + 8.0f, (float)y + 8.0f, (float)s, 16.0f));
       }
     }
@@ -286,7 +286,7 @@ void DetectMORAVEC(const FloatImage& grayscale_image,
 
 void DetectHarris(const FloatImage& grayscale_image,
                   const DetectOptions& options,
-                  vector<Feature>* detected_features) {
+                  vector<Feature>& detected_features) {
   const double alpha = 0.06;
   const double sigma = 0.9;
 
@@ -298,9 +298,9 @@ void DetectHarris(const FloatImage& grayscale_image,
   ImageDerivatives(grayscale_image, sigma, &gradient_x, &gradient_y);
 
   FloatImage gradient_xx, gradient_yy, gradient_xy;
-  MultiplyElements(gradient_x, gradient_x, &gradient_xx);
-  MultiplyElements(gradient_y, gradient_y, &gradient_yy);
-  MultiplyElements(gradient_x, gradient_y, &gradient_xy);
+  MultiplyElements(gradient_x, gradient_x, gradient_xx);
+  MultiplyElements(gradient_y, gradient_y, gradient_yy);
+  MultiplyElements(gradient_x, gradient_y, gradient_xy);
 
   FloatImage gradient_xx_blurred, gradient_yy_blurred, gradient_xy_blurred;
   ConvolveGaussian(gradient_xx, sigma, &gradient_xx_blurred);
@@ -351,7 +351,7 @@ void Detect(const FloatImage& image,
   // Do it here to avoid code duplication.
   FloatImage grayscale_image;
   if (image.Depth() != 1) {
-    Rgb2Gray(image, &grayscale_image);
+    Rgb2Gray(image, grayscale_image);
   } else {
     // TODO(sergey): Find a way to avoid such image duplication/
     grayscale_image = image;
@@ -360,9 +360,9 @@ void Detect(const FloatImage& image,
   if (options.type == DetectOptions::FAST) {
     DetectFAST(grayscale_image, options, detected_features);
   } else if (options.type == DetectOptions::MORAVEC) {
-    DetectMORAVEC(grayscale_image, options, detected_features);
+    DetectMORAVEC(grayscale_image, options, *detected_features);
   } else if (options.type == DetectOptions::HARRIS) {
-    DetectHarris(grayscale_image, options, detected_features);
+    DetectHarris(grayscale_image, options, *detected_features);
   } else {
     LOG(FATAL) << "Unknown detector has been passed to featur detection";
   }

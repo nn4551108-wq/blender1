@@ -111,7 +111,7 @@ LookdevWorld::LookdevWorld()
 
   bNode &environment = *node_add_static_node(nullptr, ntree, SH_NODE_TEX_ENVIRONMENT);
   environment_node_ = &environment;
-  NodeTexImage *environment_storage = static_cast<NodeTexImage *>(environment.storage);
+  NodeTexImage &environment_storage = *static_cast<NodeTexImage *>(environment.storage);
   auto &environment_vector_in = *node_find_socket(environment, SOCK_IN, "Vector"_ustr);
   auto &environment_out = *node_find_socket(environment, SOCK_OUT, "Color"_ustr);
 
@@ -136,15 +136,15 @@ LookdevWorld::LookdevWorld()
   image = BKE_id_new_nomain<blender::Image>("Lookdev");
   image->type = IMA_TYPE_IMAGE;
   image->source = IMA_SRC_GENERATED;
-  ImageTile *base_tile = BKE_image_get_tile(image, 0);
-  base_tile->gen_x = 1;
-  base_tile->gen_y = 1;
-  base_tile->gen_type = IMA_GENTYPE_BLANK;
-  copy_v4_fl(base_tile->gen_color, 0.0f);
+  ImageTile &base_tile = *BKE_image_get_tile(image, 0);
+  base_tile.gen_x = 1;
+  base_tile.gen_y = 1;
+  base_tile.gen_type = IMA_GENTYPE_BLANK;
+  copy_v4_fl(base_tile.gen_color, 0.0f);
   /* TODO: This works around the issue that the first time the texture is accessed the image would
    * overwrite the set GPU texture. A better solution would be to use image data-blocks as part of
    * the studio-lights, but that requires a larger refactoring. */
-  if (gpu::Texture *tex = BKE_image_acquire_gpu_texture(image, &environment_storage->iuser)) {
+  if (gpu::Texture *tex = BKE_image_acquire_gpu_texture(image, &environment_storage.iuser)) {
     GPU_texture_free(tex);
   }
 }
@@ -168,10 +168,10 @@ bool LookdevWorld::sync(const LookdevParameters &new_parameters)
     StudioLight *sl = BKE_studiolight_find(parameters_.hdri.c_str(),
                                            STUDIOLIGHT_ORIENTATIONS_MATERIAL_MODE);
     if (sl) {
-      BKE_studiolight_ensure_flag(sl, STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE);
+      BKE_studiolight_ensure_flag(*sl, STUDIOLIGHT_EQUIRECT_RADIANCE_GPUTEXTURE);
       gpu::Texture *texture = sl->equirect_radiance_gputexture;
       if (texture != nullptr) {
-        GPU_texture_ref(texture);
+        GPU_texture_ref(*texture);
         BKE_image_assign_gpu_texture(image, texture);
         environment_node_->id = &image->id;
       }
@@ -199,7 +199,7 @@ bool LookdevWorld::sync(const LookdevParameters &new_parameters)
 
   if (rotation_changed || parameters_changed) {
     /* Propagate changes to nodetree. */
-    GPU_material_free(&world->gpumaterial);
+    GPU_material_free(world->gpumaterial);
   }
   return parameters_changed;
 }
@@ -245,16 +245,16 @@ draw::Batch *LookdevModule::sphere_get(const SphereLOD level_of_detail)
   }
 
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-  GPU_vertformat_attr_add(&format, "nor", gpu::VertAttrType::SFLOAT_32_32_32);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+  GPU_vertformat_attr_add(format, "nor", gpu::VertAttrType::SFLOAT_32_32_32);
   struct Vert {
     float x, y, z;
     float nor_x, nor_y, nor_z;
   };
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
   int v_len = (lat_res - 1) * lon_res * 6;
-  GPU_vertbuf_data_alloc(*vbo, v_len);
+  GPU_vertbuf_data_alloc(vbo, v_len);
 
   const float lon_inc = 2 * M_PI / lon_res;
   const float lat_inc = M_PI / lat_res;
@@ -289,13 +289,13 @@ draw::Batch *LookdevModule::sphere_get(const SphereLOD level_of_detail)
   }
 
   sphere_lod_[level_of_detail] = make_batch(
-      GPU_batch_create_ex(GPU_PRIM_TRIS, vbo, nullptr, GPU_BATCH_OWNS_VBO));
+      &GPU_batch_create_ex(GPU_PRIM_TRIS, &vbo, nullptr, GPU_BATCH_OWNS_VBO));
   return sphere_lod_[level_of_detail].get();
 }
 
-void LookdevModule::init(const rcti *visible_rect)
+void LookdevModule::init(const rcti &visible_rect)
 {
-  visible_rect_ = *visible_rect;
+  visible_rect_ = visible_rect;
   is_camera_view_ = inst_.is_viewport() && inst_.rv3d && (inst_.rv3d->persp == RV3D_CAMOB);
   use_reference_spheres_ = inst_.is_viewport() && inst_.overlays_enabled() &&
                            inst_.use_lookdev_overlay();
@@ -322,14 +322,14 @@ void LookdevModule::init(const rcti *visible_rect)
   }
 }
 
-float LookdevModule::calc_viewport_scale()
+float LookdevModule::calc_viewport_scale() const
 {
   const float scale = BLI_rcti_size_x(&visible_rect_) / (2000.0f * UI_SCALE_FAC);
   const float min_scale = is_camera_view_ ? 0.0f : 0.5f;
   return clamp_f(scale, min_scale, 1.0f);
 }
 
-LookdevModule::SphereLOD LookdevModule::calc_level_of_detail(const float viewport_scale)
+LookdevModule::SphereLOD LookdevModule::calc_level_of_detail(const float viewport_scale) const
 {
   float res_scale = clamp_f(
       (U.lookdev_sphere_size / 400.0f) * viewport_scale * UI_SCALE_FAC, 0.1f, 1.0f);
@@ -392,14 +392,14 @@ void LookdevModule::sync()
   ResourceHandleRange handle = inst_.manager->resource_handle(model_m4);
   draw::Batch *geom = sphere_get(calc_level_of_detail(viewport_scale));
 
-  sync_pass(spheres_[0].pass, geom, inst_.materials.metallic_mat, handle);
-  sync_pass(spheres_[1].pass, geom, inst_.materials.diffuse_mat, handle);
+  sync_pass(spheres_[0].pass, geom, *inst_.materials.metallic_mat, handle);
+  sync_pass(spheres_[1].pass, geom, *inst_.materials.diffuse_mat, handle);
   sync_display();
 }
 
 void LookdevModule::sync_pass(PassSimple &pass,
                               draw::Batch *geom,
-                              blender::Material *mat,
+                              blender::Material &mat,
                               ResourceHandleRange res_handle)
 {
   pass.init();
@@ -408,7 +408,7 @@ void LookdevModule::sync_pass(PassSimple &pass,
   const DRWState state = DRW_STATE_WRITE_COLOR | DRW_STATE_CULL_BACK;
 
   GPUMaterial *gpumat = inst_.shaders.material_shader_get(
-      mat, mat->nodetree, MAT_PIPE_FORWARD, MAT_GEOM_MESH, false, inst_.materials.default_surface);
+      mat, mat.nodetree, MAT_PIPE_FORWARD, MAT_GEOM_MESH, false, inst_.materials.default_surface);
   pass.state_set(state);
   pass.material_set(*inst_.manager, gpumat, false, inst_.anisotropic_filtering);
   pass.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
@@ -492,10 +492,10 @@ void LookdevModule::display()
 
   BLI_assert(inst_.is_viewport());
 
-  DefaultFramebufferList *dfbl = inst_.draw_ctx->viewport_framebuffer_list_get();
+  DefaultFramebufferList &dfbl = *inst_.draw_ctx->viewport_framebuffer_list_get();
   /* The viewport of the framebuffer can be modified when border rendering is enabled. */
-  GPU_framebuffer_viewport_reset(dfbl->default_fb);
-  GPU_framebuffer_bind(dfbl->default_fb);
+  GPU_framebuffer_viewport_reset(*dfbl.default_fb);
+  GPU_framebuffer_bind(*dfbl.default_fb);
   inst_.manager->submit(display_ps_);
 }
 
@@ -561,7 +561,7 @@ void LookdevModule::rotate_world_probe_data(
     const SphereProbeAtlasCoord &atlas_coord,
     StorageBuffer<SphereProbeHarmonic, true> &dst_volume_probe,
     UniformArrayBuffer<LightData, 2> &dst_sunlight,
-    float4x4 &rotation)
+    const float4x4 &rotation)
 {
   SphereProbeUvArea read_coord = atlas_coord.as_sampling_coord();
   SphereProbePixelArea write_coord_mip0 = atlas_coord.as_write_coord(0);

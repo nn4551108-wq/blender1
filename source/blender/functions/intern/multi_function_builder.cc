@@ -24,7 +24,7 @@ CustomMF_GenericConstant::CustomMF_GenericConstant(const CPPType &type,
 
   SignatureBuilder builder{"Constant", signature_};
   builder.single_output("Value", type);
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 CustomMF_GenericConstant::~CustomMF_GenericConstant()
@@ -67,7 +67,7 @@ CustomMF_GenericConstantArray::CustomMF_GenericConstantArray(GSpan array) : arra
   const CPPType &type = array.type();
   SignatureBuilder builder{"Constant Vector", signature_};
   builder.vector_output("Value", type);
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 void CustomMF_GenericConstantArray::call(const IndexMask &mask,
@@ -89,7 +89,7 @@ CustomMF_DefaultOutput::CustomMF_DefaultOutput(Span<DataType> input_types,
   for (DataType data_type : output_types) {
     builder.output("Output", data_type);
   }
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 void CustomMF_DefaultOutput::call(const IndexMask &mask, Params params, Context /*context*/) const
 {
@@ -112,7 +112,7 @@ CustomMF_GenericCopy::CustomMF_GenericCopy(DataType data_type)
   SignatureBuilder builder{"Copy", signature_};
   builder.input("Input", data_type);
   builder.output("Output", data_type);
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 void CustomMF_GenericCopy::call(const IndexMask &mask, Params params, Context /*context*/) const

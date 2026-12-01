@@ -51,8 +51,8 @@ bool operator==(const DenoisedAuxiliaryPassKey &a, const DenoisedAuxiliaryPassKe
  * for more information. */
 static bool oidn_progress_monitor_function(void *user_ptr, double /*n*/)
 {
-  const Context *context = static_cast<const Context *>(user_ptr);
-  return !context->is_canceled();
+  const Context &context = *static_cast<const Context *>(user_ptr);
+  return !context.is_canceled();
 }
 
 static const char *get_pass_name(const DenoisedAuxiliaryPassType type)
@@ -75,7 +75,7 @@ DenoisedAuxiliaryPass::DenoisedAuxiliaryPass(Context &context,
     : result(context.create_result(pass.type()))
 {
   Result denoise_input = context.create_result(pass.type());
-  Result *denoise_output = nullptr;
+  const Result *denoise_output = nullptr;
   bool is_denoising_in_place = false;
   if (context.use_gpu()) {
     Result input_pass_cpu = pass.download_to_cpu();

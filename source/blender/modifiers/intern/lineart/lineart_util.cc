@@ -50,7 +50,7 @@ void *lineart_list_append_pointer_pool_sized(ListBase *h,
   BLI_addtail(h, lip);
   return lip;
 }
-void *lineart_list_append_pointer_pool_thread(ListBase *h, LineartStaticMemPool *smp, void *data)
+void *lineart_list_append_pointer_pool_thread(ListBase *h, LineartStaticMemPool &smp, void *data)
 {
   LinkData *lip;
   if (h == nullptr) {
@@ -70,7 +70,7 @@ void *lineart_list_append_pointer_pool_sized_thread(ListBase *h,
   if (h == nullptr) {
     return nullptr;
   }
-  lip = static_cast<LinkData *>(lineart_mem_acquire_thread(smp, size));
+  lip = static_cast<LinkData *>(lineart_mem_acquire_thread(*smp, size));
   lip->data = data;
   BLI_addtail(h, lip);
   return lip;
@@ -92,18 +92,18 @@ void lineart_list_remove_pointer_item_no_free(ListBase *h, LinkData *lip)
   BLI_remlink(h, static_cast<void *>(lip));
 }
 
-LineartStaticMemPoolNode *lineart_mem_new_static_pool(LineartStaticMemPool *smp, size_t size)
+LineartStaticMemPoolNode &lineart_mem_new_static_pool(LineartStaticMemPool &smp, size_t size)
 {
   size_t set_size = size;
   if (set_size < LRT_MEMORY_POOL_1MB) {
     set_size = LRT_MEMORY_POOL_1MB; /* Prevent too many small allocations. */
   }
   size_t total_size = set_size + sizeof(LineartStaticMemPoolNode);
-  LineartStaticMemPoolNode *smpn = static_cast<LineartStaticMemPoolNode *>(
+  LineartStaticMemPoolNode &smpn = *static_cast<LineartStaticMemPoolNode *>(
       MEM_new_zeroed(total_size, "mempool"));
-  smpn->size = total_size;
-  smpn->used_byte = sizeof(LineartStaticMemPoolNode);
-  BLI_addhead(&smp->pools, smpn);
+  smpn.size = total_size;
+  smpn.used_byte = sizeof(LineartStaticMemPoolNode);
+  BLI_addhead(&smp.pools, &smpn);
   return smpn;
 }
 void *lineart_mem_acquire(LineartStaticMemPool *smp, size_t size)
@@ -112,7 +112,7 @@ void *lineart_mem_acquire(LineartStaticMemPool *smp, size_t size)
   void *ret;
 
   if (!smpn || (smpn->used_byte + size) > smpn->size) {
-    smpn = lineart_mem_new_static_pool(smp, size);
+    smpn = &lineart_mem_new_static_pool(*smp, size);
   }
 
   ret = (reinterpret_cast<uchar *>(smpn)) + smpn->used_byte;
@@ -121,41 +121,41 @@ void *lineart_mem_acquire(LineartStaticMemPool *smp, size_t size)
 
   return ret;
 }
-void *lineart_mem_acquire_thread(LineartStaticMemPool *smp, size_t size)
+void *lineart_mem_acquire_thread(LineartStaticMemPool &smp, size_t size)
 {
   void *ret;
 
-  BLI_spin_lock(&smp->lock_mem);
+  BLI_spin_lock(&smp.lock_mem);
 
-  LineartStaticMemPoolNode *smpn = smp->pools.first();
+  LineartStaticMemPoolNode *smpn = smp.pools.first();
 
   if (!smpn || (smpn->used_byte + size) > smpn->size) {
-    smpn = lineart_mem_new_static_pool(smp, size);
+    smpn = &lineart_mem_new_static_pool(smp, size);
   }
 
   ret = (reinterpret_cast<uchar *>(smpn)) + smpn->used_byte;
 
   smpn->used_byte += size;
 
-  BLI_spin_unlock(&smp->lock_mem);
+  BLI_spin_unlock(&smp.lock_mem);
 
   return ret;
 }
-void lineart_mem_destroy(LineartStaticMemPool *smp)
+void lineart_mem_destroy(LineartStaticMemPool &smp)
 {
-  while (LineartStaticMemPoolNode *smpn = static_cast<LineartStaticMemPoolNode *>(
-             BLI_pophead(&smp->pools)))
+  while (const LineartStaticMemPoolNode *smpn = static_cast<LineartStaticMemPoolNode *>(
+             BLI_pophead(&smp.pools)))
   {
     MEM_delete(smpn);
   }
 }
 
-void lineart_prepend_pool(LinkNode **first, LineartStaticMemPool *smp, void *link)
+void lineart_prepend_pool(LinkNode **first, LineartStaticMemPool &smp, void *link)
 {
-  LinkNode *ln = static_cast<LinkNode *>(lineart_mem_acquire_thread(smp, sizeof(LinkNode)));
-  ln->next = (*first);
-  ln->link = link;
-  (*first) = ln;
+  LinkNode &ln = *static_cast<LinkNode *>(lineart_mem_acquire_thread(smp, sizeof(LinkNode)));
+  ln.next = (*first);
+  ln.link = link;
+  (*first) = &ln;
 }
 
 /* =======================================================================[str] */
@@ -211,10 +211,10 @@ void lineart_matrix_ortho_44d(double (*mProjection)[4],
   mProjection[3][3] = 1.0f;
 }
 
-void lineart_count_and_print_render_buffer_memory(LineartData *ld)
+void lineart_count_and_print_render_buffer_memory(const LineartData &ld)
 {
   size_t total = 0;
-  size_t count_this = ld->render_data_pool.pools.count();
+  size_t count_this = ld.render_data_pool.pools.count();
   size_t sum_this = LRT_MEMORY_POOL_1MB * count_this;
 
   printf("LANPR Memory allocated %zu Standalone nodes, total %zu Bytes.\n", count_this, sum_this);
@@ -222,7 +222,7 @@ void lineart_count_and_print_render_buffer_memory(LineartData *ld)
   sum_this = 0;
   count_this = 0;
 
-  for (LineartElementLinkNode &reln : ld->geom.line_buffer_pointers) {
+  for (const LineartElementLinkNode &reln : ld.geom.line_buffer_pointers) {
     count_this++;
     sum_this += reln.element_count * sizeof(LineartEdge);
   }
@@ -231,9 +231,9 @@ void lineart_count_and_print_render_buffer_memory(LineartData *ld)
   sum_this = 0;
   count_this = 0;
 
-  for (LineartElementLinkNode &reln : ld->geom.triangle_buffer_pointers) {
+  for (const LineartElementLinkNode &reln : ld.geom.triangle_buffer_pointers) {
     count_this++;
-    sum_this += reln.element_count * ld->sizeof_triangle;
+    sum_this += reln.element_count * ld.sizeof_triangle;
   }
   printf("             allocated %zu triangle blocks, total %zu Bytes.\n", count_this, sum_this);
   total += sum_this;

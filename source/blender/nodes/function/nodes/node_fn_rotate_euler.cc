@@ -123,7 +123,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeRotateEuler"_ustr, FN_NODE_ROTATE_EULER);
+  fn_node_type_base(ntype, "FunctionNodeRotateEuler"_ustr, FN_NODE_ROTATE_EULER);
   ntype.ui_name = "Rotate Euler";
   ntype.ui_description = "Apply a secondary Euler rotation to a given Euler rotation";
   ntype.enum_name_legacy = "ROTATE_EULER";

@@ -79,7 +79,7 @@ static void quat__axis_angle_sanitize(float axis[3], float *angle)
 /**
  * \note #BaseMath_ReadCallback must be called beforehand.
  */
-static PyObject *Quaternion_to_tuple_ext(QuaternionObject *self, int ndigits)
+static PyObject *Quaternion_to_tuple_ext(const QuaternionObject &self, int ndigits)
 {
   PyObject *ret;
   int i;
@@ -88,12 +88,12 @@ static PyObject *Quaternion_to_tuple_ext(QuaternionObject *self, int ndigits)
 
   if (ndigits >= 0) {
     for (i = 0; i < QUAT_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self->quat[i]), ndigits)));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self.quat[i]), ndigits)));
     }
   }
   else {
     for (i = 0; i < QUAT_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self->quat[i]));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self.quat[i]));
     }
   }
 
@@ -328,7 +328,7 @@ static PyObject *Quaternion_to_axis_angle(QuaternionObject *self)
   }
 
   normalize_qt_qt(tquat, self->quat);
-  quat_to_axis_angle(axis, &angle, tquat);
+  quat_to_axis_angle(axis, angle, tquat);
 
   quat__axis_angle_sanitize(axis, &angle);
 
@@ -879,7 +879,7 @@ static PyObject *Quaternion_repr(QuaternionObject *self)
     return nullptr;
   }
 
-  tuple = Quaternion_to_tuple_ext(self, -1);
+  tuple = Quaternion_to_tuple_ext(*self, -1);
 
   ret = PyUnicode_FromFormat("Quaternion(%R)", tuple);
 
@@ -1268,12 +1268,12 @@ static PyObject *Quaternion_sub(PyObject *q1, PyObject *q2)
   return Quaternion_CreatePyObject(quat, Py_TYPE(q1));
 }
 
-static PyObject *quat_mul_float(QuaternionObject *quat, const float scalar)
+static PyObject *quat_mul_float(QuaternionObject &quat, const float scalar)
 {
   float tquat[4];
-  copy_qt_qt(tquat, quat->quat);
+  copy_qt_qt(tquat, quat.quat);
   mul_qt_fl(tquat, scalar);
-  return Quaternion_CreatePyObject(tquat, Py_TYPE(quat));
+  return Quaternion_CreatePyObject(tquat, Py_TYPE(&quat));
 }
 
 /** Multiplication (element-wise or scalar): `object * object`. */
@@ -1303,12 +1303,12 @@ static PyObject *Quaternion_mul(PyObject *q1, PyObject *q2)
   /* the only case this can happen (for a supported type is "FLOAT * QUAT") */
   if (quat2) { /* FLOAT * QUAT */
     if (((scalar = PyFloat_AsDouble(q1)) == -1.0f && PyErr_Occurred()) == 0) {
-      return quat_mul_float(quat2, scalar);
+      return quat_mul_float(*quat2, scalar);
     }
   }
   else if (quat1) { /* QUAT * FLOAT */
     if (((scalar = PyFloat_AsDouble(q2)) == -1.0f && PyErr_Occurred()) == 0) {
-      return quat_mul_float(quat1, scalar);
+      return quat_mul_float(*quat1, scalar);
     }
   }
 
@@ -1603,7 +1603,7 @@ static int Quaternion_angle_set(QuaternionObject *self, PyObject *value, void * 
   }
 
   len = normalize_qt_qt(tquat, self->quat);
-  quat_to_axis_angle(axis, &angle_dummy, tquat);
+  quat_to_axis_angle(axis, angle_dummy, tquat);
 
   angle = PyFloat_AsDouble(value);
 
@@ -1644,7 +1644,7 @@ static PyObject *Quaternion_axis_vector_get(QuaternionObject *self, void * /*clo
   }
 
   normalize_qt_qt(tquat, self->quat);
-  quat_to_axis_angle(axis, &angle_dummy, tquat);
+  quat_to_axis_angle(axis, angle_dummy, tquat);
 
   quat__axis_angle_sanitize(axis, nullptr);
 
@@ -1664,7 +1664,7 @@ static int Quaternion_axis_vector_set(QuaternionObject *self, PyObject *value, v
   }
 
   len = normalize_qt_qt(tquat, self->quat);
-  quat_to_axis_angle(axis, &angle, tquat); /* axis value is unused */
+  quat_to_axis_angle(axis, angle, tquat); /* axis value is unused */
 
   if (mathutils_array_parse(axis, 3, 3, value, "quat.axis = other") == -1) {
     return -1;

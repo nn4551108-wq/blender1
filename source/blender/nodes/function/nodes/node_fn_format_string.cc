@@ -69,23 +69,23 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeFunctionFormatString *data = MEM_new<NodeFunctionFormatString>(__func__);
-  node->storage = data;
+  NodeFunctionFormatString &data = *MEM_new<NodeFunctionFormatString>(__func__);
+  node->storage = &data;
 }
 
 static void node_copy_storage(bNodeTree * /*tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeFunctionFormatString &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeFunctionFormatString>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeFunctionFormatString>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<FormatStringItemsAccessor>(*src_node, *dst_node);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<FormatStringItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeFunctionFormatString *>(node->storage));
+  socket_items::destruct_array<FormatStringItemsAccessor>(node);
+  MEM_delete(static_cast<NodeFunctionFormatString *>(node.storage));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -101,11 +101,11 @@ static void node_operators()
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode &node = *ptr->data_as<bNode>();
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *ptr->data_as<bNode>();
   if (ui::Layout *panel = layout.panel(C, "format_string_items", false, IFACE_("Format Items"))) {
     socket_items::ui::draw_items_list_with_operators<FormatStringItemsAccessor>(
-        C, panel, tree, node);
+        C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<FormatStringItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -117,10 +117,10 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<FormatStringItemsAccessor>(&writer, node);
+  socket_items::blend_write<FormatStringItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<FormatStringItemsAccessor>(&reader, node);
 }
@@ -757,7 +757,7 @@ class FormatStringMultiFunction : public mf::MultiFunction {
 
     builder.single_output<std::string>("String");
 
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context context) const override
@@ -825,7 +825,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeFormatString"_ustr);
+  common_node_type_base(ntype, "FunctionNodeFormatString"_ustr);
   ntype.ui_name = "Format String";
   ntype.ui_description =
       "Insert values into a string using a Python and path template compatible formatting syntax";

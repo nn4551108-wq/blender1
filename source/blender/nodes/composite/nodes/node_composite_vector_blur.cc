@@ -526,17 +526,17 @@ class VectorBlurOperation : public NodeOperation {
   void execute_gpu()
   {
     Result max_tile_velocity = this->compute_max_tile_velocity_gpu();
-    gpu::StorageBuf *tile_indirection_buffer = this->dilate_max_velocity_gpu(max_tile_velocity);
+    gpu::StorageBuf &tile_indirection_buffer = this->dilate_max_velocity_gpu(max_tile_velocity);
     this->compute_motion_blur(max_tile_velocity, tile_indirection_buffer);
     max_tile_velocity.release();
-    GPU_storagebuf_free(tile_indirection_buffer);
+    GPU_storagebuf_free(&tile_indirection_buffer);
   }
 
   /* Reduces each 32x32 block of velocity pixels into a single velocity whose magnitude is largest.
    * Each of the previous and next velocities are reduces independently. */
-  Result compute_max_tile_velocity_gpu()
+  Result compute_max_tile_velocity_gpu() const
   {
-    Result &velocity = get_input("Speed");
+    const Result &velocity = get_input("Speed");
     if (velocity.is_single_value()) {
       Result output = this->context().create_result(ResultType::Float4);
       output.allocate_single_value();
@@ -571,27 +571,27 @@ class VectorBlurOperation : public NodeOperation {
    * the output will be an indirection buffer that points to a particular tile in the original max
    * tile velocity image. This is done as a form of performance optimization, see the shader for
    * more information. */
-  gpu::StorageBuf *dilate_max_velocity_gpu(Result &max_tile_velocity)
+  gpu::StorageBuf &dilate_max_velocity_gpu(Result &max_tile_velocity) const
   {
-    gpu::Shader *shader = context().get_shader("compositor_motion_blur_max_velocity_dilate");
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *context().get_shader("compositor_motion_blur_max_velocity_dilate");
+    GPU_shader_bind(&shader);
 
-    GPU_shader_uniform_1f(shader, "shutter_speed", this->get_shutter());
+    GPU_shader_uniform_1f(&shader, "shutter_speed", this->get_shutter());
 
     gpu::Texture *max_tile_veloicty_texture = max_tile_velocity.bind_as_texture_or_single_value(
-        shader, "input_tx");
+        &shader, "input_tx");
 
     /* The shader assumes a maximum input size of 16k, and since the max tile velocity image is
      * composed of blocks of 32, we get 16k / 32 = 512. So the table is 512x512, but we store two
      * tables for the previous and next velocities, so we double that. */
     const int size = sizeof(uint32_t) * 512 * 512 * 2;
-    gpu::StorageBuf *tile_indirection_buffer = GPU_storagebuf_create_ex(
+    gpu::StorageBuf &tile_indirection_buffer = *GPU_storagebuf_create_ex(
         size, nullptr, GPU_USAGE_DEVICE_ONLY, __func__);
     GPU_storagebuf_clear_to_zero(tile_indirection_buffer);
     const int slot = GPU_shader_get_ssbo_binding(shader, "tile_indirection_buf");
     GPU_storagebuf_bind(tile_indirection_buffer, slot);
 
-    compute_dispatch_threads_at_least(shader, max_tile_velocity.domain().data_size);
+    compute_dispatch_threads_at_least(&shader, max_tile_velocity.domain().data_size);
 
     GPU_shader_unbind();
     max_tile_velocity.unbind_as_texture_or_single_value(max_tile_veloicty_texture);
@@ -600,26 +600,26 @@ class VectorBlurOperation : public NodeOperation {
     return tile_indirection_buffer;
   }
 
-  void compute_motion_blur(Result &max_tile_velocity, gpu::StorageBuf *tile_indirection_buffer)
+  void compute_motion_blur(Result &max_tile_velocity, gpu::StorageBuf &tile_indirection_buffer)
   {
-    gpu::Shader *shader = context().get_shader("compositor_motion_blur");
-    GPU_shader_bind(shader);
+    gpu::Shader &shader = *context().get_shader("compositor_motion_blur");
+    GPU_shader_bind(&shader);
 
-    GPU_shader_uniform_1i(shader, "samples_count", this->get_samples_count());
-    GPU_shader_uniform_1f(shader, "shutter_speed", this->get_shutter());
+    GPU_shader_uniform_1i(&shader, "samples_count", this->get_samples_count());
+    GPU_shader_uniform_1f(&shader, "shutter_speed", this->get_shutter());
 
-    Result &input = get_input("Image");
-    input.bind_as_texture(shader, "input_tx");
+    const Result &input = get_input("Image");
+    input.bind_as_texture(&shader, "input_tx");
 
     Result &depth = get_input("Z");
-    gpu::Texture *depth_texture = depth.bind_as_texture_or_single_value(shader, "depth_tx");
+    gpu::Texture *depth_texture = depth.bind_as_texture_or_single_value(&shader, "depth_tx");
 
     Result &velocity = get_input("Speed");
-    gpu::Texture *velocity_texture = velocity.bind_as_texture_or_single_value(shader,
+    gpu::Texture *velocity_texture = velocity.bind_as_texture_or_single_value(&shader,
                                                                               "velocity_tx");
 
     gpu::Texture *max_tile_velocity_texture = max_tile_velocity.bind_as_texture_or_single_value(
-        shader, "max_velocity_tx");
+        &shader, "max_velocity_tx");
 
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
     const int slot = GPU_shader_get_ssbo_binding(shader, "tile_indirection_buf");
@@ -628,9 +628,9 @@ class VectorBlurOperation : public NodeOperation {
     Result &output = get_result("Image");
     const Domain domain = compute_domain();
     output.allocate_texture(domain);
-    output.bind_as_image(shader, "output_img");
+    output.bind_as_image(&shader, "output_img");
 
-    compute_dispatch_threads_at_least(shader, output.domain().data_size);
+    compute_dispatch_threads_at_least(&shader, output.domain().data_size);
 
     GPU_shader_unbind();
     input.unbind_as_texture();
@@ -667,12 +667,12 @@ class VectorBlurOperation : public NodeOperation {
     max_velocity.release();
   }
 
-  int get_samples_count()
+  int get_samples_count() const
   {
     return math::clamp(this->get_input("Samples").get_single_value_default<int>(), 1, 256);
   }
 
-  float get_shutter()
+  float get_shutter() const
   {
     /* Divide by two since the motion blur algorithm expects shutter per motion step and has two
      * motion steps, while the user inputs the entire shutter across all steps. */
@@ -689,7 +689,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeVecBlur"_ustr, CMP_NODE_VECBLUR);
+  cmp_node_type_base(ntype, "CompositorNodeVecBlur"_ustr, CMP_NODE_VECBLUR);
   ntype.ui_name = "Vector Blur";
   ntype.ui_description = "Uses the vector speed render pass to blur the image pixels in 2D";
   ntype.enum_name_legacy = "VECBLUR";

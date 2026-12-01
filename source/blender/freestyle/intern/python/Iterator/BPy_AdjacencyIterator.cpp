@@ -93,7 +93,7 @@ static int AdjacencyIterator_init(BPy_AdjacencyIterator *self, PyObject *args, P
     bool restrictToSelection = (!obj2) ? true : bool_from_PyBool(obj2);
     bool restrictToUnvisited = (!obj3) ? true : bool_from_PyBool(obj3);
     self->a_it = new AdjacencyIterator(
-        ((BPy_ViewVertex *)obj1)->vv, restrictToSelection, restrictToUnvisited);
+        *((BPy_ViewVertex *)obj1)->vv, restrictToSelection, restrictToUnvisited);
     self->at_start = ((BPy_AdjacencyIterator *)obj1)->at_start;
   }
   else {
@@ -127,8 +127,8 @@ static PyObject *AdjacencyIterator_iternext(BPy_AdjacencyIterator *self)
       return nullptr;
     }
   }
-  ViewEdge *ve = self->a_it->operator->();
-  return BPy_ViewEdge_from_ViewEdge(*ve);
+  ViewEdge &ve = *self->a_it->operator->();
+  return BPy_ViewEdge_from_ViewEdge(ve);
 }
 
 /*----------------------AdjacencyIterator get/setters ----------------------------*/

@@ -28,24 +28,24 @@ static void report_duration(const char *job, const TimePoint &start_time, const 
   fmt::print("\n");
 }
 
-void OBJ_export(bContext *C, const OBJExportParams *export_params)
+void OBJ_export(bContext *C, const OBJExportParams &export_params)
 {
   TimePoint start_time = Clock::now();
-  io::obj::exporter_main(C, *export_params);
-  report_duration("export", start_time, export_params->filepath);
+  io::obj::exporter_main(C, export_params);
+  report_duration("export", start_time, export_params.filepath);
 }
 
-void OBJ_import(bContext *C, const OBJImportParams *import_params)
+void OBJ_import(const bContext *C, const OBJImportParams &import_params)
 {
   TimePoint start_time = Clock::now();
-  io::obj::importer_main(C, *import_params);
-  report_duration("import", start_time, import_params->filepath);
+  io::obj::importer_main(C, import_params);
+  report_duration("import", start_time, import_params.filepath);
 }
 
-void OBJ_import_geometries(const OBJImportParams *import_params,
+void OBJ_import_geometries(const OBJImportParams &import_params,
                            Vector<bke::GeometrySet> &geometries)
 {
-  io::obj::importer_geometry(*import_params, geometries);
+  io::obj::importer_geometry(import_params, geometries);
 }
 
 }  // namespace blender

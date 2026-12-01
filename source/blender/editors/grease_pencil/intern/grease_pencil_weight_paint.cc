@@ -43,31 +43,31 @@ namespace ed::greasepencil {
 Set<std::string> get_bone_deformed_vertex_group_names(const Object &object)
 {
   /* Get all vertex group names in the object. */
-  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(&object);
+  const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(object);
   Set<std::string> defgroups;
-  for (bDeformGroup &dg : *defbase) {
+  for (const bDeformGroup &dg : defbase) {
     defgroups.add(dg.name);
   }
 
   /* Inspect all armature modifiers in the object. */
   Set<std::string> bone_deformed_vgroups;
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(&object, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(object, virtual_modifier_data);
   for (; md; md = md->next) {
     if (!(md->mode & (eModifierMode_Realtime | eModifierMode_Virtual)) ||
         md->type != eModifierType_GreasePencilArmature)
     {
       continue;
     }
-    GreasePencilArmatureModifierData *gamd = reinterpret_cast<GreasePencilArmatureModifierData *>(
+    GreasePencilArmatureModifierData &gamd = *reinterpret_cast<GreasePencilArmatureModifierData *>(
         md);
-    if (!gamd->object || !gamd->object->pose) {
+    if (!gamd.object || !gamd.object->pose) {
       continue;
     }
 
-    bPose *pose = gamd->object->pose;
-    for (bPoseChannel &channel : pose->chanbase) {
-      if (channel.bone_get(*gamd->object)->flag & BONE_NO_DEFORM) {
+    bPose &pose = *gamd.object->pose;
+    for (bPoseChannel &channel : pose.chanbase) {
+      if (channel.bone_get(*gamd.object)->flag & BONE_NO_DEFORM) {
         continue;
       }
       /* When a vertex group name matches the bone name, it is bone-deformed. */
@@ -101,7 +101,7 @@ static bool normalize_vertex_weights_try(MDeformVert &dvert,
   int locked_num = 0;
   int unlocked_num = 0;
   for (const int i : IndexRange(dvert.totweight)) {
-    MDeformWeight &dw = dvert.dw[i];
+    const MDeformWeight &dw = dvert.dw[i];
 
     /* Auto-normalize is only applied on bone-deformed vertex groups that have weight already. */
     if (dw.def_nr >= vertex_groups_num || !vertex_group_is_bone_deformed[dw.def_nr] ||
@@ -264,7 +264,7 @@ static bool get_skinnable_bones_and_deform_group_names(const bArmature &armature
       object, armature, [&](Object &object, const Bone *bone) {
         if ((bone->flag & BONE_NO_DEFORM) == 0) {
           /* Check if the name of the bone matches a vertex group name. */
-          bDeformGroup *dg = BKE_object_defgroup_find_name(&object, bone->name);
+          const bDeformGroup *dg = BKE_object_defgroup_find_name(&object, bone->name);
           if (dg == nullptr) {
             /* Add a new vertex group with the name of the bone. */
             dg = BKE_object_defgroup_add_name(&object, bone->name);
@@ -302,9 +302,9 @@ static int lookup_or_add_deform_group_index(CurvesGeometry &curves, const String
 
   /* Lazily add the vertex group. */
   if (def_nr == -1) {
-    bDeformGroup *defgroup = MEM_new<bDeformGroup>(__func__);
-    name.copy_utf8_truncated(defgroup->name);
-    BLI_addtail(&curves.vertex_group_names, defgroup);
+    bDeformGroup &defgroup = *MEM_new<bDeformGroup>(__func__);
+    name.copy_utf8_truncated(defgroup.name);
+    BLI_addtail(&curves.vertex_group_names, &defgroup);
     def_nr = curves.vertex_group_names.count() - 1;
     BLI_assert(def_nr >= 0);
   }
@@ -312,7 +312,7 @@ static int lookup_or_add_deform_group_index(CurvesGeometry &curves, const String
   return def_nr;
 }
 
-void add_armature_envelope_weights(Scene &scene, Object &object, const Object &ob_armature)
+void add_armature_envelope_weights(const Scene &scene, Object &object, const Object &ob_armature)
 {
   using namespace bke;
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
@@ -371,7 +371,7 @@ void add_armature_envelope_weights(Scene &scene, Object &object, const Object &o
   });
 }
 
-void add_armature_automatic_weights(Scene &scene, Object &object, const Object &ob_armature)
+void add_armature_automatic_weights(const Scene &scene, Object &object, const Object &ob_armature)
 {
   using namespace bke;
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
@@ -445,19 +445,19 @@ static wmOperatorStatus weight_sample_invoke(bContext *C,
                                              const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
 
   /* Get the active vertex group. */
-  const int object_defgroup_nr = BKE_object_defgroup_active_index_get(vc.obact) - 1;
+  const int object_defgroup_nr = BKE_object_defgroup_active_index_get(*vc.obact) - 1;
   if (object_defgroup_nr == -1) {
     return OPERATOR_CANCELLED;
   }
-  const bDeformGroup *object_defgroup = static_cast<const bDeformGroup *>(
-      BLI_findlink(BKE_object_defgroup_list(vc.obact), object_defgroup_nr));
+  const bDeformGroup &object_defgroup = *static_cast<const bDeformGroup *>(
+      BLI_findlink(BKE_object_defgroup_list(*vc.obact), object_defgroup_nr));
 
   /* Find stroke points closest to mouse cursor position. */
   const ClosestGreasePencilDrawing closest = find_closest_greasepencil_drawing_screen_space(
-      vc, vc.obact, event->mval, object_defgroup->name, bke::AttrDomain::Point);
+      vc, *vc.obact, event->mval, object_defgroup.name, bke::AttrDomain::Point);
   if (!closest.drawing) {
     return OPERATOR_CANCELLED;
   }
@@ -468,9 +468,9 @@ static wmOperatorStatus weight_sample_invoke(bContext *C,
   const float new_weight = math::clamp(point_weights[closest.stroke_index], 0.0f, 1.0f);
 
   /* Set the new brush weight. */
-  const ToolSettings *ts = vc.scene->toolsettings;
-  Brush *brush = BKE_paint_brush(&ts->gp_weightpaint->paint);
-  BKE_brush_weight_set(&ts->gp_weightpaint->paint, brush, new_weight);
+  const ToolSettings &ts = *vc.scene->toolsettings;
+  Brush &brush = *BKE_paint_brush(&ts.gp_weightpaint->paint);
+  BKE_brush_weight_set(ts.gp_weightpaint->paint, brush, new_weight);
 
   /* Update brush settings in UI. */
   WM_main_add_notifier(NC_BRUSH | NA_EDITED, nullptr);
@@ -497,12 +497,12 @@ static void GREASE_PENCIL_OT_weight_sample(wmOperatorType *ot)
 static wmOperatorStatus toggle_weight_tool_direction_exec(bContext *C, wmOperator * /*op*/)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
+  Brush &brush = *BKE_paint_brush(paint);
 
   /* Toggle direction flag. */
-  brush->flag ^= BRUSH_DIR_IN;
+  brush.flag ^= BRUSH_DIR_IN;
 
-  BKE_brush_tag_unsaved_changes(brush);
+  BKE_brush_tag_unsaved_changes(&brush);
   /* Update brush settings in UI. */
   WM_main_add_notifier(NC_BRUSH | NA_EDITED, nullptr);
 
@@ -519,7 +519,7 @@ static bool toggle_weight_tool_direction_poll(bContext *C)
   if (paint == nullptr) {
     return false;
   }
-  Brush *brush = BKE_paint_brush(paint);
+  const Brush *brush = BKE_paint_brush(paint);
   if (brush == nullptr) {
     return false;
   }
@@ -544,8 +544,8 @@ static void GREASE_PENCIL_OT_weight_toggle_direction(wmOperatorType *ot)
 static wmOperatorStatus grease_pencil_weight_invert_exec(bContext *C, wmOperator *op)
 {
   const Scene &scene = *CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   /* Object vgroup index. */
   const int active_index = BKE_object_defgroup_active_index_get(object) - 1;
@@ -553,10 +553,10 @@ static wmOperatorStatus grease_pencil_weight_invert_exec(bContext *C, wmOperator
     return OPERATOR_CANCELLED;
   }
 
-  const bDeformGroup *active_defgroup = static_cast<const bDeformGroup *>(
+  const bDeformGroup &active_defgroup = *static_cast<const bDeformGroup *>(
       BLI_findlink(BKE_object_defgroup_list(object), active_index));
 
-  if (active_defgroup->flag & DG_LOCK_WEIGHT) {
+  if (active_defgroup.flag & DG_LOCK_WEIGHT) {
     BKE_report(op->reports, RPT_WARNING, "Active Vertex Group is locked");
     return OPERATOR_CANCELLED;
   }
@@ -567,7 +567,7 @@ static wmOperatorStatus grease_pencil_weight_invert_exec(bContext *C, wmOperator
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     /* Active vgroup index of drawing. */
     const int drawing_vgroup_index = BKE_defgroup_name_index(&curves.vertex_group_names,
-                                                             active_defgroup->name);
+                                                             active_defgroup.name);
     if (drawing_vgroup_index == -1) {
       return;
     }
@@ -585,7 +585,7 @@ static wmOperatorStatus grease_pencil_weight_invert_exec(bContext *C, wmOperator
   });
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   return OPERATOR_FINISHED;
 }
 
@@ -596,7 +596,7 @@ static bool grease_pencil_vertex_group_weight_poll(bContext *C)
   }
 
   const Object *ob = CTX_data_active_object(C);
-  if (ob == nullptr || BLI_listbase_is_empty(BKE_object_defgroup_list(ob))) {
+  if (ob == nullptr || BLI_listbase_is_empty(*BKE_object_defgroup_list(*ob))) {
     return false;
   }
 
@@ -621,14 +621,14 @@ static void GREASE_PENCIL_OT_weight_invert(wmOperatorType *ot)
 static wmOperatorStatus vertex_group_smooth_exec(bContext *C, wmOperator *op)
 {
   /* Get the active vertex group in the Grease Pencil object. */
-  Object *object = CTX_data_active_object(C);
+  Object &object = *CTX_data_active_object(C);
   const int object_defgroup_nr = BKE_object_defgroup_active_index_get(object) - 1;
   if (object_defgroup_nr == -1) {
     return OPERATOR_CANCELLED;
   }
-  const bDeformGroup *object_defgroup = static_cast<const bDeformGroup *>(
+  const bDeformGroup &object_defgroup = *static_cast<const bDeformGroup *>(
       BLI_findlink(BKE_object_defgroup_list(object), object_defgroup_nr));
-  if (object_defgroup->flag & DG_LOCK_WEIGHT) {
+  if (object_defgroup.flag & DG_LOCK_WEIGHT) {
     BKE_report(op->reports, RPT_WARNING, "Active vertex group is locked");
     return OPERATOR_CANCELLED;
   }
@@ -636,23 +636,23 @@ static wmOperatorStatus vertex_group_smooth_exec(bContext *C, wmOperator *op)
   const float smooth_factor = RNA_float_get(op->ptr, "factor");
   const int repeat = RNA_int_get(op->ptr, "repeat");
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const Scene &scene = *CTX_data_scene(C);
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
   /* Smooth weights in all editable drawings. */
   threading::parallel_for(drawings.index_range(), 1, [&](const IndexRange drawing_range) {
     for (const int drawing : drawing_range) {
-      bke::CurvesGeometry &curves = drawings[drawing].drawing.strokes_for_write();
+      const bke::CurvesGeometry &curves = drawings[drawing].drawing.strokes_for_write();
       bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
       /* Skip the drawing when it doesn't use the active vertex group. */
-      if (!attributes.contains(object_defgroup->name)) {
+      if (!attributes.contains(object_defgroup.name)) {
         continue;
       }
 
       bke::SpanAttributeWriter<float> weights = attributes.lookup_for_write_span<float>(
-          object_defgroup->name);
+          object_defgroup.name);
       geometry::smooth_curve_attribute(curves.curves_range(),
                                        curves.points_by_curve(),
                                        VArray<bool>::from_single(true, curves.points_num()),
@@ -667,7 +667,7 @@ static wmOperatorStatus vertex_group_smooth_exec(bContext *C, wmOperator *op)
   });
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -694,20 +694,20 @@ static void GREASE_PENCIL_OT_vertex_group_smooth(wmOperatorType *ot)
 static wmOperatorStatus vertex_group_normalize_exec(bContext *C, wmOperator *op)
 {
   /* Get the active vertex group in the Grease Pencil object. */
-  Object *object = CTX_data_active_object(C);
+  Object &object = *CTX_data_active_object(C);
   const int object_defgroup_nr = BKE_object_defgroup_active_index_get(object) - 1;
   if (object_defgroup_nr == -1) {
     return OPERATOR_CANCELLED;
   }
-  const bDeformGroup *object_defgroup = static_cast<const bDeformGroup *>(
+  const bDeformGroup &object_defgroup = *static_cast<const bDeformGroup *>(
       BLI_findlink(BKE_object_defgroup_list(object), object_defgroup_nr));
-  if (object_defgroup->flag & DG_LOCK_WEIGHT) {
+  if (object_defgroup.flag & DG_LOCK_WEIGHT) {
     BKE_report(op->reports, RPT_WARNING, "Active vertex group is locked");
     return OPERATOR_CANCELLED;
   }
 
   /* Get all editable drawings, grouped per frame. */
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const Scene &scene = *CTX_data_scene(C);
   Array<Vector<MutableDrawingInfo>> drawings_per_frame =
       retrieve_editable_drawings_grouped_per_frame(scene, grease_pencil);
@@ -728,13 +728,13 @@ static wmOperatorStatus vertex_group_normalize_exec(bContext *C, wmOperator *op)
             const bke::AttributeAccessor attributes = curves.attributes();
 
             /* Skip the drawing when it doesn't use the active vertex group. */
-            if (!attributes.contains(object_defgroup->name)) {
+            if (!attributes.contains(object_defgroup.name)) {
               continue;
             }
 
             /* Get the maximum weight in this drawing. */
             const VArray<float> weights = *curves.attributes().lookup_or_default<float>(
-                object_defgroup->name, bke::AttrDomain::Point, 0.0f);
+                object_defgroup.name, bke::AttrDomain::Point, 0.0f);
             const float max_weight_in_points = threading::parallel_reduce(
                 weights.index_range(),
                 1024,
@@ -762,16 +762,16 @@ static wmOperatorStatus vertex_group_normalize_exec(bContext *C, wmOperator *op)
     changed = true;
     threading::parallel_for(drawings.index_range(), 1, [&](const IndexRange drawing_range) {
       for (const int drawing_i : drawing_range) {
-        bke::CurvesGeometry &curves = drawings[drawing_i].drawing.strokes_for_write();
+        const bke::CurvesGeometry &curves = drawings[drawing_i].drawing.strokes_for_write();
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
         /* Skip the drawing when it doesn't use the active vertex group. */
-        if (!attributes.contains(object_defgroup->name)) {
+        if (!attributes.contains(object_defgroup.name)) {
           continue;
         }
 
         bke::SpanAttributeWriter<float> weights = attributes.lookup_for_write_span<float>(
-            object_defgroup->name);
+            object_defgroup.name);
         threading::parallel_for(
             weights.span.index_range(), 1024, [&](const IndexRange point_range) {
               for (const int point_i : point_range) {
@@ -785,7 +785,7 @@ static wmOperatorStatus vertex_group_normalize_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -809,15 +809,15 @@ static void GREASE_PENCIL_OT_vertex_group_normalize(wmOperatorType *ot)
 static wmOperatorStatus vertex_group_normalize_all_exec(bContext *C, wmOperator *op)
 {
   /* Get the active vertex group in the Grease Pencil object. */
-  Object *object = CTX_data_active_object(C);
+  Object &object = *CTX_data_active_object(C);
   const int object_defgroup_nr = BKE_object_defgroup_active_index_get(object) - 1;
   const bDeformGroup *object_defgroup = static_cast<const bDeformGroup *>(
       BLI_findlink(BKE_object_defgroup_list(object), object_defgroup_nr));
 
   /* Get the locked vertex groups in the object. */
   Set<std::string> object_locked_defgroups;
-  const ListBaseT<bDeformGroup> *defgroups = BKE_object_defgroup_list(object);
-  for (bDeformGroup &dg : *defgroups) {
+  const ListBaseT<bDeformGroup> &defgroups = *BKE_object_defgroup_list(object);
+  for (const bDeformGroup &dg : defgroups) {
     if ((dg.flag & DG_LOCK_WEIGHT) != 0) {
       object_locked_defgroups.add(dg.name);
     }
@@ -825,7 +825,7 @@ static wmOperatorStatus vertex_group_normalize_all_exec(bContext *C, wmOperator 
   const bool lock_active_group = RNA_boolean_get(op->ptr, "lock_active");
 
   /* Get all editable drawings. */
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const Scene &scene = *CTX_data_scene(C);
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
@@ -844,7 +844,7 @@ static wmOperatorStatus vertex_group_normalize_all_exec(bContext *C, wmOperator 
       /* Put the lock state of every vertex group in a boolean array. */
       Vector<bool> vertex_group_is_locked;
       Vector<bool> vertex_group_is_included;
-      for (bDeformGroup &dg : curves.vertex_group_names) {
+      for (const bDeformGroup &dg : curves.vertex_group_names) {
         vertex_group_is_locked.append(object_locked_defgroups.contains(dg.name));
         /* Dummy, needed for the #normalize_vertex_weights() call. */
         vertex_group_is_included.append(true);
@@ -865,7 +865,7 @@ static wmOperatorStatus vertex_group_normalize_all_exec(bContext *C, wmOperator 
   });
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }

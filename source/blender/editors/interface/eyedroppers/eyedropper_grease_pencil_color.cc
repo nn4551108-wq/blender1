@@ -75,18 +75,18 @@ struct EyedropperGreasePencil {
 
 /* Helper: Draw status message while the user is running the operator */
 static void eyedropper_grease_pencil_status_indicators(bContext *C,
-                                                       wmOperator *op,
-                                                       const wmEvent *event)
+                                                       wmOperator &op,
+                                                       const wmEvent &event)
 {
   std::string header;
   header += IFACE_("Current: ");
 
-  const bool is_ctrl = (event->modifier & KM_CTRL) != 0;
-  const bool is_shift = (event->modifier & KM_SHIFT) != 0;
+  const bool is_ctrl = (event.modifier & KM_CTRL) != 0;
+  const bool is_shift = (event.modifier & KM_SHIFT) != 0;
 
-  EyedropperGreasePencil *eye = static_cast<EyedropperGreasePencil *>(op->customdata);
+  const EyedropperGreasePencil &eye = *static_cast<EyedropperGreasePencil *>(op.customdata);
 
-  MaterialMode mat_mode = eye->mat_mode;
+  MaterialMode mat_mode = eye.mat_mode;
   if (is_ctrl && !is_shift) {
     mat_mode = MaterialMode::Stroke;
   }
@@ -117,52 +117,52 @@ static void eyedropper_grease_pencil_status_indicators(bContext *C,
   ED_workspace_status_text(C, header.c_str());
 }
 
-static bool eyedropper_grease_pencil_init(bContext *C, wmOperator *op)
+static bool eyedropper_grease_pencil_init(const bContext *C, wmOperator &op)
 {
-  EyedropperGreasePencil *eye = MEM_new<EyedropperGreasePencil>(__func__);
+  EyedropperGreasePencil &eye = *MEM_new<EyedropperGreasePencil>(__func__);
 
-  op->customdata = eye;
-  Scene *scene = CTX_data_scene(C);
+  op.customdata = &eye;
+  const Scene &scene = *CTX_data_scene(C);
 
   const char *display_device;
-  display_device = scene->display_settings.display_device;
-  eye->display = IMB_colormanagement_display_get_named(display_device);
+  display_device = scene.display_settings.display_device;
+  eye.display = IMB_colormanagement_display_get_named(display_device);
 
-  eye->accum_start = true;
-  eye->mode = RNA_enum_get<EyeMode>(op->ptr, "mode");
-  eye->mat_mode = RNA_enum_get<MaterialMode>(op->ptr, "material_mode");
+  eye.accum_start = true;
+  eye.mode = RNA_enum_get<EyeMode>(op.ptr, "mode");
+  eye.mat_mode = RNA_enum_get<MaterialMode>(op.ptr, "material_mode");
   return true;
 }
 
-static void eyedropper_grease_pencil_exit(bContext *C, wmOperator *op)
+static void eyedropper_grease_pencil_exit(bContext *C, wmOperator &op)
 {
   /* Clear status message area. */
   ED_workspace_status_text(C, nullptr);
 
-  EyedropperGreasePencil *eye = static_cast<EyedropperGreasePencil *>(op->customdata);
+  const EyedropperGreasePencil *eye = static_cast<EyedropperGreasePencil *>(op.customdata);
 
   MEM_delete<EyedropperGreasePencil>(eye);
   /* Clear pointer. */
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
 static void eyedropper_add_material(bContext *C, const float3 color, const MaterialMode mat_mode)
 {
   Main *bmain = CTX_data_main(C);
-  Object *ob = CTX_data_active_object(C);
-  Material *ma = nullptr;
+  Object &ob = *CTX_data_active_object(C);
+  const Material *ma = nullptr;
 
   bool found = false;
 
   /* Look for a similar material in grease pencil slots. */
-  short *totcol = BKE_object_material_len_p(ob);
-  for (short i = 0; i < *totcol; i++) {
-    ma = BKE_object_material_get(ob, i + 1);
+  const short &totcol = *BKE_object_material_len_p(ob);
+  for (short i = 0; i < totcol; i++) {
+    ma = BKE_object_material_get(&ob, i + 1);
     if (ma == nullptr) {
       continue;
     }
 
-    MaterialGPencilStyle *gp_style = ma->gp_style;
+    const MaterialGPencilStyle *gp_style = ma->gp_style;
     if (gp_style != nullptr) {
       /* Check stroke color. */
       bool found_stroke = compare_v3v3(gp_style->stroke_rgba, color, 0.01f);
@@ -181,7 +181,7 @@ static void eyedropper_add_material(bContext *C, const float3 color, const Mater
 
       /* Found existing material. */
       if (found) {
-        ob->actcol = i + 1;
+        ob.actcol = i + 1;
         WM_main_add_notifier(NC_MATERIAL | ND_SHADING_LINKS, nullptr);
         WM_main_add_notifier(NC_SPACE | ND_SPACE_VIEW3D, nullptr);
         return;
@@ -193,14 +193,12 @@ static void eyedropper_add_material(bContext *C, const float3 color, const Mater
    * depending of the secondary key (LMB: Stroke, Shift: Fill, Shift+Ctrl: Stroke/Fill)
    */
   int idx;
-  Material *ma_new = BKE_grease_pencil_object_material_new(bmain, ob, "Material", &idx);
-  WM_main_add_notifier(NC_OBJECT | ND_OB_SHADING, &ob->id);
+  Material &ma_new = BKE_grease_pencil_object_material_new(bmain, ob, "Material", &idx);
+  WM_main_add_notifier(NC_OBJECT | ND_OB_SHADING, &ob.id);
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING_LINKS, nullptr);
   DEG_relations_tag_update(bmain);
 
-  BLI_assert(ma_new != nullptr);
-
-  MaterialGPencilStyle *gp_style_new = ma_new->gp_style;
+  MaterialGPencilStyle *gp_style_new = ma_new.gp_style;
   BLI_assert(gp_style_new != nullptr);
 
   /* Only create Stroke (default option). */
@@ -221,75 +219,75 @@ static void eyedropper_add_material(bContext *C, const float3 color, const Mater
     copy_v3_v3(gp_style_new->fill_rgba, color);
   }
   /* Push undo for new created material. */
-  ED_undo_push(C, "Add Grease Pencil Material");
+  ED_undo_push(*C, "Add Grease Pencil Material");
 }
 
 /* Create a new palette color and palette if needed. */
-static void eyedropper_add_palette_color(bContext *C, const float3 color)
+static void eyedropper_add_palette_color(const bContext *C, const float3 color)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *ts = scene->toolsettings;
-  GpPaint *gp_paint = ts->gp_paint;
-  GpVertexPaint *gp_vertexpaint = ts->gp_vertexpaint;
-  Paint *paint = &gp_paint->paint;
-  Paint *vertexpaint = &gp_vertexpaint->paint;
+  Scene &scene = *CTX_data_scene(C);
+  ToolSettings &ts = *scene.toolsettings;
+  GpPaint &gp_paint = *ts.gp_paint;
+  GpVertexPaint &gp_vertexpaint = *ts.gp_vertexpaint;
+  Paint &paint = gp_paint.paint;
+  Paint &vertexpaint = gp_vertexpaint.paint;
 
   /* Check for Palette in Draw and Vertex Paint Mode. */
-  if (paint->palette == nullptr) {
-    Palette *palette = BKE_palette_add(bmain, "Grease Pencil");
-    id_us_min(&palette->id);
+  if (paint.palette == nullptr) {
+    Palette &palette = *BKE_palette_add(bmain, "Grease Pencil");
+    id_us_min(&palette.id);
 
-    BKE_paint_palette_set(paint, palette);
+    BKE_paint_palette_set(&paint, &palette);
 
-    if (vertexpaint->palette == nullptr) {
-      BKE_paint_palette_set(vertexpaint, palette);
+    if (vertexpaint.palette == nullptr) {
+      BKE_paint_palette_set(&vertexpaint, &palette);
     }
   }
 
   /* Check if the color exist already. */
-  Palette *palette = paint->palette;
+  Palette &palette = *paint.palette;
 
-  for (const auto [i, palcolor] : palette->colors.enumerate()) {
+  for (const auto [i, palcolor] : palette.colors.enumerate()) {
     if (compare_v3v3(palcolor.color, color, 0.01f)) {
-      palette->active_color = i;
+      palette.active_color = i;
       return;
     }
   }
 
   /* Create Colors. */
-  PaletteColor *palcol = BKE_palette_color_add(palette);
+  PaletteColor *palcol = &BKE_palette_color_add(palette);
   if (palcol) {
-    palette->active_color = palette->colors.count() - 1;
-    BKE_palette_color_set(palcol, color);
+    palette.active_color = palette.colors.count() - 1;
+    BKE_palette_color_set(*palcol, color);
   }
 }
 
 /* Set the active brush's color. */
-static void eyedropper_set_brush_color(bContext *C, const float3 &color)
+static void eyedropper_set_brush_color(const bContext *C, const float3 &color)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *ts = scene->toolsettings;
-  Paint *paint = &ts->gp_paint->paint;
+  Scene &scene = *CTX_data_scene(C);
+  ToolSettings &ts = *scene.toolsettings;
+  Paint *paint = &ts.gp_paint->paint;
   Brush *brush = BKE_paint_brush(paint);
   if (brush == nullptr) {
     return;
   }
 
   BKE_brush_color_set(paint, brush, color);
-  BKE_brush_color_sync_legacy(brush);
+  BKE_brush_color_sync_legacy(*brush);
   BKE_brush_tag_unsaved_changes(brush);
 }
 
 /* Set the material or the palette color. */
 static void eyedropper_grease_pencil_color_set(bContext *C,
-                                               const wmEvent *event,
-                                               EyedropperGreasePencil *eye)
+                                               const wmEvent &event,
+                                               const EyedropperGreasePencil &eye)
 {
-  const bool is_ctrl = (event->modifier & KM_CTRL) != 0;
-  const bool is_shift = (event->modifier & KM_SHIFT) != 0;
+  const bool is_ctrl = (event.modifier & KM_CTRL) != 0;
+  const bool is_shift = (event.modifier & KM_SHIFT) != 0;
 
-  MaterialMode mat_mode = eye->mat_mode;
+  MaterialMode mat_mode = eye.mat_mode;
   if (is_ctrl && !is_shift) {
     mat_mode = MaterialMode::Stroke;
   }
@@ -300,40 +298,40 @@ static void eyedropper_grease_pencil_color_set(bContext *C,
     mat_mode = MaterialMode::Both;
   }
 
-  switch (eye->mode) {
+  switch (eye.mode) {
     case EyeMode::Material:
-      eyedropper_add_material(C, eye->color, mat_mode);
+      eyedropper_add_material(C, eye.color, mat_mode);
       break;
     case EyeMode::Palette:
-      eyedropper_add_palette_color(C, eye->color);
+      eyedropper_add_palette_color(C, eye.color);
       break;
     case EyeMode::Brush:
-      eyedropper_set_brush_color(C, eye->color);
+      eyedropper_set_brush_color(C, eye.color);
       break;
   }
 }
 
 /* Sample the color below cursor. */
-static void eyedropper_grease_pencil_color_sample(bContext *C,
-                                                  EyedropperGreasePencil *eye,
+static void eyedropper_grease_pencil_color_sample(bContext &C,
+                                                  EyedropperGreasePencil &eye,
                                                   const int m_xy[2])
 {
   /* Accumulate color. */
   float3 col;
   eyedropper_color_sample_fl(C, nullptr, m_xy, col);
 
-  eye->accum_col += col;
-  eye->accum_tot++;
+  eye.accum_col += col;
+  eye.accum_tot++;
 
-  eye->color = eye->accum_col;
-  if (eye->accum_tot > 1) {
-    eye->color = eye->accum_col / float(eye->accum_tot);
+  eye.color = eye.accum_col;
+  if (eye.accum_tot > 1) {
+    eye.color = eye.accum_col / float(eye.accum_tot);
   }
 }
 
 static void eyedropper_grease_pencil_cancel(bContext *C, wmOperator *op)
 {
-  eyedropper_grease_pencil_exit(C, op);
+  eyedropper_grease_pencil_exit(C, *op);
 }
 
 /* Main modal status check. */
@@ -341,7 +339,7 @@ static wmOperatorStatus eyedropper_grease_pencil_modal(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  eyedropper_grease_pencil_status_indicators(C, op, event);
+  eyedropper_grease_pencil_status_indicators(C, *op, *event);
   EyedropperGreasePencil *eye = static_cast<EyedropperGreasePencil *>(op->customdata);
 
   /* Handle modal keymap */
@@ -351,25 +349,25 @@ static wmOperatorStatus eyedropper_grease_pencil_modal(bContext *C,
         case EYE_MODAL_SAMPLE_BEGIN:
           /* enable accum and make first sample */
           eye->accum_start = true;
-          eyedropper_grease_pencil_color_sample(C, eye, event->xy);
+          eyedropper_grease_pencil_color_sample(*C, *eye, event->xy);
           break;
         case EYE_MODAL_SAMPLE_RESET:
           eye->accum_tot = 0;
           eye->accum_col = float3(0.0f, 0.0f, 0.0f);
-          eyedropper_grease_pencil_color_sample(C, eye, event->xy);
+          eyedropper_grease_pencil_color_sample(*C, *eye, event->xy);
           break;
         case EYE_MODAL_CANCEL: {
           eyedropper_grease_pencil_cancel(C, op);
           return OPERATOR_CANCELLED;
         }
         case EYE_MODAL_SAMPLE_CONFIRM: {
-          eyedropper_grease_pencil_color_sample(C, eye, event->xy);
+          eyedropper_grease_pencil_color_sample(*C, *eye, event->xy);
 
           /* Create material. */
-          eyedropper_grease_pencil_color_set(C, event, eye);
+          eyedropper_grease_pencil_color_set(C, *event, *eye);
           WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
-          eyedropper_grease_pencil_exit(C, op);
+          eyedropper_grease_pencil_exit(C, *op);
           return OPERATOR_FINISHED;
         }
         default: {
@@ -382,7 +380,7 @@ static wmOperatorStatus eyedropper_grease_pencil_modal(bContext *C,
     case INBETWEEN_MOUSEMOVE: {
       if (eye->accum_start) {
         /* button is pressed so keep sampling */
-        eyedropper_grease_pencil_color_sample(C, eye, event->xy);
+        eyedropper_grease_pencil_color_sample(*C, *eye, event->xy);
       }
       break;
     }
@@ -398,11 +396,11 @@ static wmOperatorStatus eyedropper_grease_pencil_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent *event)
 {
-  if (eyedropper_grease_pencil_init(C, op)) {
+  if (eyedropper_grease_pencil_init(C, *op)) {
     /* Add modal temp handler. */
     WM_event_add_modal_handler(C, op);
     /* Status message. */
-    eyedropper_grease_pencil_status_indicators(C, op, event);
+    eyedropper_grease_pencil_status_indicators(C, *op, *event);
 
     return OPERATOR_RUNNING_MODAL;
   }
@@ -412,10 +410,10 @@ static wmOperatorStatus eyedropper_grease_pencil_invoke(bContext *C,
 /* Repeat operator */
 static wmOperatorStatus eyedropper_grease_pencil_exec(bContext *C, wmOperator *op)
 {
-  if (eyedropper_grease_pencil_init(C, op)) {
+  if (eyedropper_grease_pencil_init(C, *op)) {
 
     /* cleanup */
-    eyedropper_grease_pencil_exit(C, op);
+    eyedropper_grease_pencil_exit(C, *op);
 
     return OPERATOR_FINISHED;
   }
@@ -425,13 +423,13 @@ static wmOperatorStatus eyedropper_grease_pencil_exec(bContext *C, wmOperator *o
 static bool eyedropper_grease_pencil_poll(bContext *C)
 {
   /* Only valid if the current active object is grease pencil. */
-  Object *obact = CTX_data_active_object(C);
+  const Object *obact = CTX_data_active_object(C);
   if ((obact == nullptr) || (obact->type != OB_GREASE_PENCIL)) {
     return false;
   }
 
   /* Test we have a window below. */
-  return (CTX_wm_window(C) != nullptr);
+  return (CTX_wm_window(*C) != nullptr);
 }
 }  // namespace greasepencil
 
@@ -475,7 +473,7 @@ void UI_OT_eyedropper_grease_pencil_color(wmOperatorType *ot)
                           int(greasepencil::MaterialMode::Stroke),
                           "Material Mode",
                           "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_GPENCIL);
 }
 
 }  // namespace blender::ui

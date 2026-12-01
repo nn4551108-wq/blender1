@@ -54,10 +54,10 @@ MaterialTexture::MaterialTexture(Manager &manager, Object *ob, int material_inde
 
   switch (node->type_legacy) {
     case SH_NODE_TEX_IMAGE: {
-      const NodeTexImage *storage = static_cast<NodeTexImage *>(node->storage);
-      const bool use_filter = (storage->interpolation != SHD_INTERP_CLOSEST);
+      const NodeTexImage &storage = *static_cast<NodeTexImage *>(node->storage);
+      const bool use_filter = (storage.interpolation != SHD_INTERP_CLOSEST);
       sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
-      switch (storage->extension) {
+      switch (storage.extension) {
         case SHD_IMAGE_EXTENSION_EXTEND:
         default:
           sampler_state.extend_x = GPU_SAMPLER_EXTEND_MODE_EXTEND;
@@ -79,8 +79,8 @@ MaterialTexture::MaterialTexture(Manager &manager, Object *ob, int material_inde
       break;
     }
     case SH_NODE_TEX_ENVIRONMENT: {
-      const NodeTexEnvironment *storage = static_cast<NodeTexEnvironment *>(node->storage);
-      const bool use_filter = (storage->interpolation != SHD_INTERP_CLOSEST);
+      const NodeTexEnvironment &storage = *static_cast<NodeTexEnvironment *>(node->storage);
+      const bool use_filter = (storage.interpolation != SHD_INTERP_CLOSEST);
       sampler_state.set_filtering_flag_from_test(GPU_SAMPLER_FILTERING_LINEAR, use_filter);
       break;
     }
@@ -97,15 +97,15 @@ MaterialTexture::MaterialTexture(Manager &manager, Object *ob, int material_inde
 }
 
 MaterialTexture::MaterialTexture(Manager &manager,
-                                 blender::Image *image,
+                                 blender::Image &image,
                                  ImageUser *user /* = nullptr */)
 {
-  gpu = BKE_image_acquire_gpu_material_texture(image, user, true, false);
+  gpu = BKE_image_acquire_gpu_material_texture(&image, user, true, false);
   manager.hold_texture(gpu.texture);
   manager.hold_texture(gpu.tile_mapping);
-  premultiplied = image->alpha_mode == IMA_ALPHA_PREMUL;
-  alpha_cutoff = !ELEM(image->alpha_mode, IMA_ALPHA_IGNORE, IMA_ALPHA_CHANNEL_PACKED);
-  name = image->id.name;
+  premultiplied = image.alpha_mode == IMA_ALPHA_PREMUL;
+  alpha_cutoff = !ELEM(image.alpha_mode, IMA_ALPHA_IGNORE, IMA_ALPHA_CHANNEL_PACKED);
+  name = image.id.name;
 }
 
 }  // namespace blender::workbench

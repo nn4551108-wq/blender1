@@ -97,7 +97,7 @@ Vector<uint8_t> imb_oiio_write_buffer(const WriteContext &ctx, const OIIO::Image
  * be used.
  */
 WriteContext imb_create_write_context(const char *file_format,
-                                      const ImBuf *ibuf,
+                                      const ImBuf &ibuf,
                                       ImBufFlags flags,
                                       bool prefer_float = true);
 

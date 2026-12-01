@@ -21,9 +21,9 @@ struct Scene;
 
 namespace seq {
 
-void seq_anim_add_suffix(Scene *scene, MovieReader *anim, int view_id);
+void seq_anim_add_suffix(const Scene &scene, MovieReader &anim, int view_id);
 void seq_multiview_name(
-    const Scene *scene, int view_id, const char *prefix, const char *ext, MutableCStr r_path);
+    const Scene &scene, int view_id, const char *prefix, const char *ext, MutableCStr r_path);
 
 /** Resolve one individual-view filepath. The returned suffix is optional. */
 bool seq_multiview_view_filepath_get(const Scene &scene,

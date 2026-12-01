@@ -73,7 +73,7 @@ bool HierarchyContext::is_object_visible(const enum eEvaluationMode evaluation_m
     object->base_flag = duplicator->base_flag | BASE_FROM_DUPLI;
   }
 
-  const int visibility = BKE_object_visibility(object, evaluation_mode);
+  const int visibility = BKE_object_visibility(*object, evaluation_mode);
 
   if (is_dupli) {
     object->base_flag = base_flag;
@@ -119,12 +119,12 @@ AbstractHierarchyWriter *EnsuredWriter::operator->()
 
 bool AbstractHierarchyWriter::check_is_animated(const HierarchyContext &context) const
 {
-  Object *object = context.object;
+  Object &object = *context.object;
 
-  if (BKE_animdata_id_is_animated(object->data)) {
+  if (BKE_animdata_id_is_animated(object.data)) {
     return true;
   }
-  if (BKE_key_from_object(object) != nullptr) {
+  if (BKE_key_from_object(&object) != nullptr) {
     return true;
   }
   if (check_has_deforming_physics(context)) {
@@ -134,7 +134,7 @@ bool AbstractHierarchyWriter::check_is_animated(const HierarchyContext &context)
   /* Test modifiers. */
   /* TODO(Sybren): replace this with a check on the depsgraph to properly check for dependency on
    * time. */
-  ModifierData *md = object->modifiers.first();
+  const ModifierData *md = object.modifiers.first();
   while (md) {
     if (md->type != eModifierType_Subsurf) {
       return true;
@@ -226,7 +226,7 @@ std::string AbstractHierarchyIterator::get_id_name(const ID *id) const
 }
 
 std::string AbstractHierarchyIterator::make_unique_name(const std::string &original_name,
-                                                        Set<std::string> &used_names)
+                                                        Set<std::string> &used_names) const
 {
   if (original_name.empty()) {
     return "";
@@ -241,12 +241,12 @@ std::string AbstractHierarchyIterator::make_unique_name(const std::string &origi
   return name;
 }
 
-std::string AbstractHierarchyIterator::get_object_data_path(const HierarchyContext *context) const
+std::string AbstractHierarchyIterator::get_object_data_path(const HierarchyContext &context) const
 {
-  BLI_assert(!context->export_path.empty());
-  BLI_assert(context->object->data);
+  BLI_assert(!context.export_path.empty());
+  BLI_assert(context.object->data);
 
-  return path_concatenate(context->export_path, get_object_data_name(context->object));
+  return path_concatenate(context.export_path, get_object_data_name(*context.object));
 }
 
 void AbstractHierarchyIterator::debug_print_export_graph(const ExportGraph &graph) const
@@ -306,7 +306,7 @@ void AbstractHierarchyIterator::export_graph_construct()
   DEG_OBJECT_ITER_BEGIN (&deg_iter_settings, object) {
     /* Non-instanced objects always have their object-parent as export-parent. */
     const bool weak_export = mark_as_weak_export(object);
-    visit_object(object, object->parent, weak_export);
+    visit_object(*object, object->parent, weak_export);
 
     if (weak_export) {
       /* If a duplicator shouldn't be exported, its duplilist also shouldn't be. */
@@ -319,17 +319,17 @@ void AbstractHierarchyIterator::export_graph_construct()
       DupliParentFinder dupli_parent_finder;
 
       for (const DupliObject &dupli_object : duplilist) {
-        if (!should_visit_dupli_object(&dupli_object, object)) {
+        if (!should_visit_dupli_object(dupli_object, object)) {
           continue;
         }
         dupli_parent_finder.insert(&dupli_object);
       }
 
       for (const DupliObject &dupli_object : duplilist) {
-        if (!should_visit_dupli_object(&dupli_object, object)) {
+        if (!should_visit_dupli_object(dupli_object, object)) {
           continue;
         }
-        visit_dupli_object(&dupli_object, object, dupli_parent_finder);
+        visit_dupli_object(dupli_object, *object, dupli_parent_finder);
       }
     }
 
@@ -364,7 +364,7 @@ void AbstractHierarchyIterator::connect_loose_objects()
        * their duplicator or other exported duplicated object as ancestor. */
 
       const bool found = export_graph_.contains(ObjectIdentifier::for_real_object(object->parent));
-      visit_object(object, object->parent, true);
+      visit_object(*object, object->parent, true);
       if (found) {
         break;
       }
@@ -424,12 +424,12 @@ void AbstractHierarchyIterator::export_graph_clear()
   used_names_.clear_and_keep_capacity();
 }
 
-void AbstractHierarchyIterator::visit_object(Object *object,
+void AbstractHierarchyIterator::visit_object(Object &object,
                                              Object *export_parent,
                                              bool weak_export)
 {
   HierarchyContext *context = new HierarchyContext();
-  context->object = object;
+  context->object = &object;
   context->is_object_data_context = false;
   context->export_name = get_object_name(object, export_parent);
   context->export_parent = export_parent;
@@ -440,10 +440,10 @@ void AbstractHierarchyIterator::visit_object(Object *object,
   context->original_export_path = "";
   context->higher_up_export_path = "";
   context->is_duplisource = false;
-  context->matrix_world = object->object_to_world();
+  context->matrix_world = object.object_to_world();
 
-  ObjectIdentifier graph_index = determine_graph_index_object(context);
-  context_update_for_graph_index(context, graph_index);
+  ObjectIdentifier graph_index = determine_graph_index_object(*context);
+  context_update_for_graph_index(*context, graph_index);
 
   /* Store this HierarchyContext as child of the export parent. */
   export_graph_.lookup_or_add(graph_index, {}).add_new(context);
@@ -453,79 +453,79 @@ void AbstractHierarchyIterator::visit_object(Object *object,
    * check on whether an object is part of the export, rather than having to check all objects in
    * the map. Note that it's not possible to simply search for (object->parent, nullptr), as the
    * object's parent in Blender may not be the same as its export-parent. */
-  ObjectIdentifier object_key = ObjectIdentifier::for_real_object(object);
+  ObjectIdentifier object_key = ObjectIdentifier::for_real_object(&object);
   export_graph_.add(object_key, {});
 }
 
 ObjectIdentifier AbstractHierarchyIterator::determine_graph_index_object(
-    const HierarchyContext *context)
+    const HierarchyContext &context) const
 {
-  return ObjectIdentifier::for_real_object(context->export_parent);
+  return ObjectIdentifier::for_real_object(context.export_parent);
 }
 
-void AbstractHierarchyIterator::visit_dupli_object(const DupliObject *dupli_object,
-                                                   Object *duplicator,
+void AbstractHierarchyIterator::visit_dupli_object(const DupliObject &dupli_object,
+                                                   Object &duplicator,
                                                    const DupliParentFinder &dupli_parent_finder)
 {
   HierarchyContext *context = new HierarchyContext();
-  context->object = dupli_object->ob;
+  context->object = dupli_object.ob;
   context->is_object_data_context = false;
-  context->duplicator = duplicator;
-  context->persistent_id = PersistentID(dupli_object);
+  context->duplicator = &duplicator;
+  context->persistent_id = PersistentID(&dupli_object);
   context->weak_export = false;
   context->export_path = "";
   context->original_export_path = "";
   context->animation_check_include_parent = false;
   context->is_duplisource = false;
-  context->matrix_world = float4x4(dupli_object->mat);
+  context->matrix_world = float4x4(dupli_object.mat);
 
   /* Construct export name for the dupli-instance. */
-  std::string export_name = get_object_name(context->object) + "-" +
+  std::string export_name = get_object_name(*context->object) + "-" +
                             context->persistent_id.as_object_name_suffix();
 
-  Set<std::string> &used_names = used_names_.lookup_or_add(duplicator->id.name, {});
+  Set<std::string> &used_names = used_names_.lookup_or_add(duplicator.id.name, {});
   context->export_name = make_unique_name(make_valid_name(export_name), used_names);
 
   ObjectIdentifier graph_index = determine_graph_index_dupli(
-      context, dupli_object, dupli_parent_finder);
-  context_update_for_graph_index(context, graph_index);
+      *context, dupli_object, dupli_parent_finder);
+  context_update_for_graph_index(*context, graph_index);
 
   export_graph_.lookup_or_add(graph_index, {}).add_new(context);
 
-  if (dupli_object->ob) {
-    this->duplisources_.add(&dupli_object->ob->id);
+  if (dupli_object.ob) {
+    this->duplisources_.add(&dupli_object.ob->id);
   }
 }
 
 ObjectIdentifier AbstractHierarchyIterator::determine_graph_index_dupli(
-    const HierarchyContext *context,
-    const DupliObject *dupli_object,
-    const DupliParentFinder &dupli_parent_finder)
+    const HierarchyContext &context,
+    const DupliObject &dupli_object,
+    const DupliParentFinder &dupli_parent_finder) const
 {
   const DupliObject *dupli_parent = dupli_parent_finder.find_suitable_export_parent(dupli_object);
 
   if (dupli_parent != nullptr) {
-    return ObjectIdentifier::for_duplicated_object(dupli_parent, context->duplicator);
+    return ObjectIdentifier::for_duplicated_object(*dupli_parent, context.duplicator);
   }
-  return ObjectIdentifier::for_real_object(context->duplicator);
+  return ObjectIdentifier::for_real_object(context.duplicator);
 }
 
 void AbstractHierarchyIterator::context_update_for_graph_index(
-    HierarchyContext *context, const ObjectIdentifier &graph_index) const
+    HierarchyContext &context, const ObjectIdentifier &graph_index) const
 {
   /* Update the HierarchyContext so that it is consistent with the graph index. */
-  context->export_parent = graph_index.object;
+  context.export_parent = graph_index.object;
 
   /* If the parent type is such that it cannot be exported (at least not currently to USD or
    * Alembic), always check the parent for animation. */
-  const eObject_Partype partype = context->object->partype & PARTYPE;
-  context->animation_check_include_parent |= ELEM(partype, PARBONE, PARVERT1, PARVERT3, PARSKEL);
+  const eObject_Partype partype = context.object->partype & PARTYPE;
+  context.animation_check_include_parent |= ELEM(partype, PARBONE, PARVERT1, PARVERT3, PARSKEL);
 
-  if (context->export_parent != context->object->parent) {
+  if (context.export_parent != context.object->parent) {
     /* The parent object in Blender is NOT used as the export parent. This means
      * that the world transform of this object can be influenced by objects that
      * are not part of its export graph. */
-    context->animation_check_include_parent = true;
+    context.animation_check_include_parent = true;
   }
 }
 
@@ -558,7 +558,7 @@ void AbstractHierarchyIterator::determine_export_paths(const HierarchyContext *p
 
       if (context->object->data != nullptr) {
         ID *source_data = context->object->data;
-        duplisource_export_path_.add(source_data, get_object_data_path(context));
+        duplisource_export_path_.add(source_data, get_object_data_path(*context));
       }
     }
 
@@ -596,7 +596,7 @@ bool AbstractHierarchyIterator::determine_duplication_references(
         ID *source_data_id = context->object->data;
         if (!duplisource_export_path_.contains(source_data_id)) {
           /* The original was not found, so mark this instance as "original". */
-          std::string data_path = get_object_data_path(context);
+          std::string data_path = get_object_data_path(*context);
           context->mark_as_not_instanced();
           duplisource_export_path_.add_overwrite(source_id, context->export_path);
           duplisource_export_path_.add_new(source_data_id, data_path);
@@ -659,7 +659,7 @@ void AbstractHierarchyIterator::make_writers(const HierarchyContext *parent_cont
 
     /* Get or create the transform writer. */
     EnsuredWriter transform_writer = ensure_writer(
-        context, &AbstractHierarchyIterator::create_transform_writer);
+        *context, &AbstractHierarchyIterator::create_transform_writer);
 
     if (!transform_writer) {
       /* Unable to export, so there is nothing to attach any children to; just abort this entire
@@ -670,7 +670,7 @@ void AbstractHierarchyIterator::make_writers(const HierarchyContext *parent_cont
     const bool need_writers = context->is_point_proto || (!context->is_point_instance &&
                                                           !context->has_point_instance_ancestor);
 
-    BLI_assert(DEG_is_evaluated_id(&context->object->id));
+    BLI_assert(DEG_is_evaluated_id(context->object->id));
     if ((transform_writer.is_newly_created() || export_subset_.transforms) && need_writers) {
       /* XXX This can lead to too many XForms being written. For example, a camera writer can
        * refuse to write an orthographic camera. By the time that this is known, the XForm has
@@ -679,8 +679,8 @@ void AbstractHierarchyIterator::make_writers(const HierarchyContext *parent_cont
     }
 
     if (!context->weak_export && include_data_writers(context) && need_writers) {
-      make_writers_particle_systems(context);
-      make_writer_object_data(context);
+      make_writers_particle_systems(*context);
+      make_writer_object_data(*context);
     }
 
     if (include_child_writers(context)) {
@@ -694,12 +694,12 @@ void AbstractHierarchyIterator::make_writers(const HierarchyContext *parent_cont
 }
 
 HierarchyContext AbstractHierarchyIterator::context_for_object_data(
-    const HierarchyContext *object_context) const
+    const HierarchyContext &object_context) const
 {
-  HierarchyContext data_context = *object_context;
+  HierarchyContext data_context = object_context;
   data_context.is_object_data_context = true;
-  data_context.higher_up_export_path = object_context->export_path;
-  data_context.export_name = get_object_data_name(data_context.object);
+  data_context.higher_up_export_path = object_context.export_path;
+  data_context.export_name = get_object_data_name(*data_context.object);
   data_context.export_path = path_concatenate(data_context.higher_up_export_path,
                                               data_context.export_name);
 
@@ -710,15 +710,15 @@ HierarchyContext AbstractHierarchyIterator::context_for_object_data(
   return data_context;
 }
 
-void AbstractHierarchyIterator::make_writer_object_data(const HierarchyContext *context)
+void AbstractHierarchyIterator::make_writer_object_data(const HierarchyContext &context)
 {
-  if (context->object->data == nullptr) {
+  if (context.object->data == nullptr) {
     return;
   }
 
   HierarchyContext data_context = context_for_object_data(context);
   if (data_context.is_instance()) {
-    ID *object_data = context->object->data;
+    ID *object_data = context.object->data;
     data_context.original_export_path = duplisource_export_path_.lookup(object_data);
 
     /* If the object is marked as an instance, so should the object data. */
@@ -726,7 +726,7 @@ void AbstractHierarchyIterator::make_writer_object_data(const HierarchyContext *
   }
 
   /* Always write upon creation, otherwise depend on which subset is active. */
-  EnsuredWriter data_writer = ensure_writer(&data_context,
+  EnsuredWriter data_writer = ensure_writer(data_context,
                                             &AbstractHierarchyIterator::create_data_writer);
   if (!data_writer) {
     return;
@@ -738,26 +738,26 @@ void AbstractHierarchyIterator::make_writer_object_data(const HierarchyContext *
 }
 
 void AbstractHierarchyIterator::make_writers_particle_systems(
-    const HierarchyContext *transform_context)
+    const HierarchyContext &transform_context)
 {
-  Object *object = transform_context->object;
-  ParticleSystem *psys = object->particlesystem.first();
+  Object &object = *transform_context.object;
+  ParticleSystem *psys = object.particlesystem.first();
   for (; psys; psys = psys->next) {
-    if (!psys_check_enabled(object, psys, true)) {
+    if (!psys_check_enabled(&object, *psys, true)) {
       continue;
     }
 
-    HierarchyContext hair_context = *transform_context;
+    HierarchyContext hair_context = transform_context;
     hair_context.export_name = make_valid_name(psys->name);
-    hair_context.export_path = path_concatenate(transform_context->export_path,
+    hair_context.export_path = path_concatenate(transform_context.export_path,
                                                 hair_context.export_name);
-    hair_context.higher_up_export_path = transform_context->export_path;
+    hair_context.higher_up_export_path = transform_context.export_path;
     hair_context.particle_system = psys;
 
     EnsuredWriter writer;
     switch (psys->part->type) {
       case PART_HAIR:
-        writer = ensure_writer(&hair_context, &AbstractHierarchyIterator::create_hair_writer);
+        writer = ensure_writer(hair_context, &AbstractHierarchyIterator::create_hair_writer);
         break;
       case PART_EMITTER:
       case PART_FLUID_FLIP:
@@ -769,7 +769,7 @@ void AbstractHierarchyIterator::make_writers_particle_systems(
       case PART_FLUID_SPRAYBUBBLE:
       case PART_FLUID_FOAMBUBBLE:
       case PART_FLUID_SPRAYFOAMBUBBLE:
-        writer = ensure_writer(&hair_context, &AbstractHierarchyIterator::create_particle_writer);
+        writer = ensure_writer(hair_context, &AbstractHierarchyIterator::create_particle_writer);
         break;
       default:
         break;
@@ -785,20 +785,20 @@ void AbstractHierarchyIterator::make_writers_particle_systems(
   }
 }
 
-std::string AbstractHierarchyIterator::get_object_name(const Object *object) const
+std::string AbstractHierarchyIterator::get_object_name(const Object &object) const
 {
-  return get_id_name(&object->id);
+  return get_id_name(&object.id);
 }
 
-std::string AbstractHierarchyIterator::get_object_name(const Object *object, const Object *parent)
+std::string AbstractHierarchyIterator::get_object_name(const Object &object, const Object *parent)
 {
   Set<std::string> &used_names = used_names_.lookup_or_add(parent ? parent->id.name : "", {});
-  return make_unique_name(object->id.name + 2, used_names);
+  return make_unique_name(object.id.name + 2, used_names);
 }
 
-std::string AbstractHierarchyIterator::get_object_data_name(const Object *object) const
+std::string AbstractHierarchyIterator::get_object_data_name(const Object &object) const
 {
-  const ID *object_data = object->data;
+  const ID *object_data = object.data;
   return get_id_name(object_data);
 }
 
@@ -809,19 +809,19 @@ AbstractHierarchyWriter *AbstractHierarchyIterator::get_writer(
 }
 
 EnsuredWriter AbstractHierarchyIterator::ensure_writer(
-    const HierarchyContext *context, AbstractHierarchyIterator::create_writer_func create_func)
+    const HierarchyContext &context, AbstractHierarchyIterator::create_writer_func create_func)
 {
-  AbstractHierarchyWriter *writer = get_writer(context->export_path);
+  AbstractHierarchyWriter *writer = get_writer(context.export_path);
   if (writer != nullptr) {
     return EnsuredWriter::existing(writer);
   }
 
-  writer = (this->*create_func)(context);
+  writer = (this->*create_func)(&context);
   if (writer == nullptr) {
     return EnsuredWriter::empty();
   }
 
-  writers_.add_new(context->export_path, writer);
+  writers_.add_new(context.export_path, writer);
   return EnsuredWriter::newly_created(writer);
 }
 
@@ -835,7 +835,7 @@ bool AbstractHierarchyIterator::mark_as_weak_export(const Object * /*object*/) c
 {
   return false;
 }
-bool AbstractHierarchyIterator::should_visit_dupli_object(const DupliObject *dupli_object,
+bool AbstractHierarchyIterator::should_visit_dupli_object(const DupliObject &dupli_object,
                                                           const Object *duplicator) const
 {
   /* Do not visit dupli objects that the depsgraph iterator would hide for this evaluation mode
@@ -852,7 +852,7 @@ bool AbstractHierarchyIterator::should_visit_dupli_object(const DupliObject *dup
    * generated by a genuine instance elsewhere (e.g. a collection instance or a Geometry Nodes
    * "Instance on Points") is the only representation of that instance and must still be
    * exported. */
-  if (ELEM(dupli_object->ob->type, OB_MBALL, OB_FONT, OB_SURF) && dupli_object->ob == duplicator) {
+  if (ELEM(dupli_object.ob->type, OB_MBALL, OB_FONT, OB_SURF) && dupli_object.ob == duplicator) {
     return false;
   }
 

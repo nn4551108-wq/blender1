@@ -26,18 +26,18 @@ struct EditMesh;
 struct LaplacianSystem;
 struct LaplacianSystem;
 
-void laplacian_add_vertex(LaplacianSystem *sys, float *co, int pinned);
-void laplacian_add_triangle(LaplacianSystem *sys, int v1, int v2, int v3);
+void laplacian_add_vertex(LaplacianSystem &sys, float *co, int pinned);
+void laplacian_add_triangle(LaplacianSystem &sys, int v1, int v2, int v3);
 
-void laplacian_begin_solve(LaplacianSystem *sys, int index);
-void laplacian_add_right_hand_side(LaplacianSystem *sys, int v, float value);
-int laplacian_system_solve(LaplacianSystem *sys);
-float laplacian_system_get_solution(LaplacianSystem *sys, int v);
+void laplacian_begin_solve(LaplacianSystem &sys, int index);
+void laplacian_add_right_hand_side(LaplacianSystem &sys, int v, float value);
+int laplacian_system_solve(LaplacianSystem &sys);
+float laplacian_system_get_solution(const LaplacianSystem &sys, int v);
 
 /* Heat Weighting */
 
-void heat_bone_weighting(struct Object *ob,
-                         struct Mesh *mesh,
+void heat_bone_weighting(struct Object &ob,
+                         const struct Mesh &mesh,
                          float (*verts)[3],
                          int numbones,
                          struct bDeformGroup **dgrouplist,

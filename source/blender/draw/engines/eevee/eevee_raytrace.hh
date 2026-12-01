@@ -270,15 +270,15 @@ class RayTraceModule {
   /**
    * Only allocate the RayTraceResult results buffers to be used by other passes.
    */
-  RayTraceResult alloc_only(RayTraceBuffer &rt_buffer);
+  RayTraceResult alloc_only(RayTraceBuffer &rt_buffer) const;
 
   /**
    * Only allocate the RayTraceResult results buffers as dummy texture to ensure correct bindings.
    */
-  RayTraceResult alloc_dummy(RayTraceBuffer &rt_buffer);
+  RayTraceResult alloc_dummy(RayTraceBuffer &rt_buffer) const;
 
-  void debug_pass_sync();
-  void debug_draw(View &view, gpu::FrameBuffer *view_fb);
+  void debug_pass_sync() const;
+  void debug_draw(const View &view, const gpu::FrameBuffer *view_fb) const;
 
   bool use_raytracing() const
   {

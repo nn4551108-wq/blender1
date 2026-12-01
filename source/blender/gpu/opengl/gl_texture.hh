@@ -85,7 +85,7 @@ class GLTexture : public Texture {
   void swizzle_set(const char swizzle_mask[4]) override;
   void read(int mip, eGPUDataFormat type, void *data) override;
 
-  void check_feedback_loop();
+  void check_feedback_loop() const;
 
   /**
    * Pre-generate, setup all possible samplers and cache them in the samplers_state_cache_ and
@@ -114,9 +114,9 @@ class GLTexture : public Texture {
   bool init_internal(gpu::Texture *src, bool use_stencil) override;
 
  private:
-  bool proxy_check(int mip);
+  bool proxy_check(int mip) const;
   void mip_range_set(int min, int max);
-  void stencil_texture_mode_set(bool use_stencil);
+  void stencil_texture_mode_set(bool use_stencil) const;
   void update_sub_direct_state_access(
       int mip, int offset[3], int extent[3], GLenum gl_format, GLenum gl_type, const void *data);
   FrameBuffer *framebuffer_get(int mip);

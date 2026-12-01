@@ -21,5 +21,5 @@ GHOST_CallbackEventConsumer::GHOST_CallbackEventConsumer(GHOST_EventCallbackProc
 
 bool GHOST_CallbackEventConsumer::processEvent(const GHOST_IEvent *event)
 {
-  return event_callback_(event, user_data_);
+  return event_callback_(*event, user_data_);
 }

@@ -193,8 +193,8 @@ void AssetCatalogService::delete_catalog_by_id_soft(const CatalogID catalog_id)
   }
 
   /* Mark the catalog as deleted. */
-  AssetCatalog *catalog = catalog_uptr_ptr->get();
-  catalog->flags.is_deleted = true;
+  AssetCatalog &catalog = *catalog_uptr_ptr->get();
+  catalog.flags.is_deleted = true;
 
   /* Move ownership from catalog_collection_->catalogs_ to catalog_collection_->deleted_catalogs_.
    */
@@ -218,9 +218,9 @@ void AssetCatalogService::prune_catalogs_by_path(const AssetCatalogPath &path)
   /* Build a collection of catalog IDs to delete. */
   Set<CatalogID> catalogs_to_delete;
   for (const auto &catalog_uptr : catalog_collection_->catalogs_.values()) {
-    const AssetCatalog *cat = catalog_uptr.get();
-    if (cat->path.is_contained_in(path)) {
-      catalogs_to_delete.add(cat->catalog_id);
+    const AssetCatalog &cat = *catalog_uptr.get();
+    if (cat.path.is_contained_in(path)) {
+      catalogs_to_delete.add(cat.catalog_id);
     }
   }
 
@@ -246,19 +246,19 @@ void AssetCatalogService::prune_catalogs_by_id(const CatalogID catalog_id)
 void AssetCatalogService::update_catalog_path(const CatalogID catalog_id,
                                               const AssetCatalogPath &new_catalog_path)
 {
-  AssetCatalog *renamed_cat = this->find_catalog(catalog_id);
-  const AssetCatalogPath old_cat_path = renamed_cat->path;
+  const AssetCatalog &renamed_cat = *this->find_catalog(catalog_id);
+  const AssetCatalogPath old_cat_path = renamed_cat.path;
 
   for (auto &catalog_uptr : catalog_collection_->catalogs_.values()) {
-    AssetCatalog *cat = catalog_uptr.get();
+    AssetCatalog &cat = *catalog_uptr.get();
 
-    const AssetCatalogPath new_path = cat->path.rebase(old_cat_path, new_catalog_path);
+    const AssetCatalogPath new_path = cat.path.rebase(old_cat_path, new_catalog_path);
     if (!new_path) {
       continue;
     }
-    cat->path = new_path;
-    cat->simple_name_refresh();
-    this->tag_has_unsaved_changes(cat);
+    cat.path = new_path;
+    cat.simple_name_refresh();
+    this->tag_has_unsaved_changes(&cat);
 
     /* TODO(Sybren): go over all assets that are assigned to this catalog, defined in the current
      * blend file, and update the catalog simple name stored there. */
@@ -587,7 +587,7 @@ std::unique_ptr<AssetCatalogTree> AssetCatalogService::read_into_tree() const
   auto tree = std::make_unique<AssetCatalogTree>();
 
   /* Go through the catalogs, insert each path component into the tree where needed. */
-  for (auto &catalog : catalog_collection_->catalogs_.values()) {
+  for (const auto &catalog : catalog_collection_->catalogs_.values()) {
     tree->insert_item(*catalog);
   }
 
@@ -617,7 +617,7 @@ void AssetCatalogService::create_missing_catalogs()
 {
   /* Construct an ordered set of paths to check, so that parents are ordered before children. */
   std::set<AssetCatalogPath> paths_to_check;
-  for (auto &catalog : catalog_collection_->catalogs_.values()) {
+  for (const auto &catalog : catalog_collection_->catalogs_.values()) {
     paths_to_check.insert(catalog->path);
   }
 
@@ -644,8 +644,8 @@ void AssetCatalogService::create_missing_catalogs()
     }
 
     /* The parent doesn't exist, so create it and queue it up for checking its parent. */
-    AssetCatalog *parent_catalog = this->create_catalog(parent_path);
-    parent_catalog->flags.has_unsaved_changes = true;
+    AssetCatalog &parent_catalog = *this->create_catalog(parent_path);
+    parent_catalog.flags.has_unsaved_changes = true;
 
     paths_to_check.insert(parent_path);
   }

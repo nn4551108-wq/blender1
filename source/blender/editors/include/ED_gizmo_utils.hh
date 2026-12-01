@@ -16,15 +16,15 @@ struct bContext;
 struct wmGizmoGroupType;
 
 /** Wrapper function (operator name can't be guessed). */
-bool ED_gizmo_poll_or_unlink_delayed_from_operator(const bContext *C,
-                                                   wmGizmoGroupType *gzgt,
+bool ED_gizmo_poll_or_unlink_delayed_from_operator(const bContext &C,
+                                                   wmGizmoGroupType &gzgt,
                                                    const char *idname);
 
 bool ED_gizmo_poll_or_unlink_delayed_from_tool_ex(const bContext *C,
-                                                  wmGizmoGroupType *gzgt,
+                                                  wmGizmoGroupType &gzgt,
                                                   const char *gzgt_idname);
 
 /** Use this as poll function directly for: #wmGizmoGroupType.poll */
-bool ED_gizmo_poll_or_unlink_delayed_from_tool(const bContext *C, wmGizmoGroupType *gzgt);
+bool ED_gizmo_poll_or_unlink_delayed_from_tool(const bContext *C, wmGizmoGroupType &gzgt);
 
 }  // namespace blender

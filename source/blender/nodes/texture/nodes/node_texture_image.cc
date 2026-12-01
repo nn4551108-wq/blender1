@@ -53,7 +53,7 @@ static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack ** /*in*/,
       if (!ibuf->float_data()) {
         BLI_thread_lock(LOCK_IMAGE);
         if (!ibuf->float_data()) {
-          IMB_float_from_byte(ibuf);
+          IMB_float_from_byte(*ibuf);
         }
         BLI_thread_unlock(LOCK_IMAGE);
       }
@@ -91,10 +91,10 @@ static void exec(void *data,
 
 static void init(bNodeTree * /*ntree*/, bNode *node)
 {
-  ImageUser *iuser = MEM_new<ImageUser>("node image user");
-  node->storage = iuser;
-  iuser->sfra = 1;
-  iuser->flag |= IMA_ANIM_ALWAYS;
+  ImageUser &iuser = *MEM_new<ImageUser>("node image user");
+  node->storage = &iuser;
+  iuser.sfra = 1;
+  iuser.flag |= IMA_ANIM_ALWAYS;
 }
 
 void register_node_type_tex_image()

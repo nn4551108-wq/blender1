@@ -19,13 +19,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Vector>("Euler"_ustr).subtype(PROP_EULER);
 };
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "rotation_to_euler", in, out);
+  return GPU_stack_link(mat, &node, "rotation_to_euler", in, out);
 }
 
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -64,7 +64,7 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeRotationToEuler"_ustr, FN_NODE_ROTATION_TO_EULER);
+  fn_cmp_node_type_base(ntype, "FunctionNodeRotationToEuler"_ustr, FN_NODE_ROTATION_TO_EULER);
   ntype.ui_name = "Rotation to Euler";
   ntype.ui_description = "Convert a standard rotation value to an Euler rotation";
   ntype.enum_name_legacy = "ROTATION_TO_EULER";

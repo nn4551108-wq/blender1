@@ -79,7 +79,7 @@ namespace io::usd {
 
 pxr::TfToken TempBlendShapeWeightsPrimvarName("temp:weights", pxr::TfToken::Immortal);
 
-void ensure_blend_shape_skeleton(pxr::UsdStageRefPtr stage, pxr::UsdPrim &mesh_prim)
+void ensure_blend_shape_skeleton(pxr::UsdStageRefPtr stage, const pxr::UsdPrim &mesh_prim)
 {
   if (!stage || !mesh_prim) {
     return;
@@ -178,8 +178,8 @@ const Key *get_mesh_shape_key(const Object &obj)
     return nullptr;
   }
 
-  const Mesh *mesh = id_cast<const Mesh *>(obj.data);
-  return mesh->key;
+  const Mesh &mesh = *id_cast<const Mesh *>(obj.data);
+  return mesh.key;
 }
 
 bool is_mesh_with_shape_keys(const Object &obj)
@@ -282,7 +282,7 @@ pxr::VtFloatArray get_blendshape_weights(const Key &key)
 {
   pxr::VtFloatArray weights;
 
-  for (KeyBlock &kb : key.block) {
+  for (const KeyBlock &kb : key.block) {
     if (&kb == key.block.first()) {
       /* Skip the first key, which is the basis. */
       continue;
@@ -435,26 +435,26 @@ Mesh *get_shape_key_basis_mesh(const Object &obj)
 
   /* If we're exporting blend shapes, we export the unmodified mesh with
    * the verts in the basis key positions. */
-  const Mesh *mesh = BKE_object_get_pre_modified_mesh(&obj);
+  const Mesh *mesh = BKE_object_get_pre_modified_mesh(obj);
 
   if (!mesh || !mesh->key || mesh->key->block.is_empty()) {
     return nullptr;
   }
 
-  const KeyBlock *basis = mesh->key->block.first();
+  const KeyBlock &basis = *mesh->key->block.first();
 
-  if (mesh->verts_num != basis->totelem) {
+  if (mesh->verts_num != basis.totelem) {
     CLOG_WARN(&LOG, "Vertex and shape key element count mismatch for mesh %s", obj.id.name + 2);
     return nullptr;
   }
 
   /* Make a copy of the mesh so we can update the verts to the basis shape. */
-  Mesh *temp_mesh = BKE_mesh_copy_for_eval(*mesh);
+  Mesh &temp_mesh = *BKE_mesh_copy_for_eval(*mesh);
 
   /* Update the verts. */
-  BKE_keyblock_convert_to_mesh(basis, temp_mesh->vert_positions_for_write());
+  BKE_keyblock_convert_to_mesh(basis, temp_mesh.vert_positions_for_write());
 
-  return temp_mesh;
+  return &temp_mesh;
 }
 
 }  // namespace io::usd

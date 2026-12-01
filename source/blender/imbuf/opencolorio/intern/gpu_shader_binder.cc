@@ -86,7 +86,7 @@ void GPUCurveMapping::rasterize(CurveMapping &curve_mapping)
 
   BKE_curvemapping_init(&curve_mapping);
   BKE_curvemapping_premultiply(&curve_mapping, false);
-  BKE_curvemapping_table_RGBA(&curve_mapping, &lut, &lut_size);
+  BKE_curvemapping_table_RGBA(&curve_mapping, &lut, lut_size);
 }
 
 bool GPUCurveMapping::initialize_common(const bool use_curve_mapping)
@@ -102,7 +102,7 @@ bool GPUCurveMapping::initialize_common(const bool use_curve_mapping)
                                   GPU_TEXTURE_USAGE_SHADER_READ,
                                   nullptr);
   GPU_texture_filter_mode(texture, false);
-  GPU_texture_extend_mode(texture, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*texture, GPU_SAMPLER_EXTEND_MODE_EXTEND);
 
   buffer = GPU_uniformbuf_create(sizeof(OCIO_GPUCurveMappingParameters));
 
@@ -248,7 +248,7 @@ static std::string process_source(std::string source, gpu::shader::ShaderCreateI
 }
 
 static void gpu_curve_mapping_update(internal::GPUCurveMapping &gpu_curve_mapping,
-                                     CurveMapping &curve_mapping)
+                                     const CurveMapping &curve_mapping)
 {
   /* Test if we need to update. */
   /* TODO(sergey): Use more reliable cache identifier.
@@ -290,7 +290,7 @@ static void gpu_curve_mapping_update(internal::GPUCurveMapping &gpu_curve_mappin
   data.lut_size = gpu_curve_mapping.lut_size;
   data.use_extend_extrapolate = (curve_mapping.flag & CUMA_EXTEND_EXTRAPOLATE) != 0;
 
-  GPU_uniformbuf_update(gpu_curve_mapping.buffer, &data);
+  GPU_uniformbuf_update(*gpu_curve_mapping.buffer, &data);
 }
 
 static void gpu_display_shader_parameters_update(internal::GPUDisplayShader &display_shader,
@@ -334,7 +334,7 @@ static void gpu_display_shader_parameters_update(internal::GPUDisplayShader &dis
   }
 
   if (do_update) {
-    GPU_uniformbuf_update(display_shader.parameters_buffer, &data);
+    GPU_uniformbuf_update(*display_shader.parameters_buffer, &data);
   }
 }
 
@@ -354,7 +354,7 @@ static bool gpu_shader_bind(const Config &config,
   /* Update and bind curve mapping data. */
   if (display_parameters.curve_mapping) {
     gpu_curve_mapping_update(display_shader.curve_mapping, *display_parameters.curve_mapping);
-    GPU_uniformbuf_bind(display_shader.curve_mapping.buffer, UniformBufferSlot::CURVE_MAPPING);
+    GPU_uniformbuf_bind(*display_shader.curve_mapping.buffer, UniformBufferSlot::CURVE_MAPPING);
     GPU_texture_bind(display_shader.curve_mapping.texture, TextureSlot::CURVE_MAPPING);
     /* TODO(sergey): Can free the curve mapping's lookup table.
      * Seems minor, maybe not that important. */
@@ -371,7 +371,7 @@ static bool gpu_shader_bind(const Config &config,
   }
 
   if (display_shader.textures.uniforms_buffer) {
-    GPU_uniformbuf_bind(display_shader.textures.uniforms_buffer, UniformBufferSlot::LUTS);
+    GPU_uniformbuf_bind(*display_shader.textures.uniforms_buffer, UniformBufferSlot::LUTS);
   }
 
   float3x3 matrix = float3x3::identity() * display_parameters.scale;
@@ -381,10 +381,10 @@ static bool gpu_shader_bind(const Config &config,
   }
 
   gpu_display_shader_parameters_update(display_shader, display_parameters, float4x4(matrix));
-  GPU_uniformbuf_bind(display_shader.parameters_buffer, UniformBufferSlot::DISPLAY);
+  GPU_uniformbuf_bind(*display_shader.parameters_buffer, UniformBufferSlot::DISPLAY);
 
   /* TODO(fclem): remove remains of IMM. */
-  immBindShader(display_shader.shader);
+  immBindShader(*display_shader.shader);
 
   return true;
 }
@@ -537,7 +537,7 @@ bool GPUShaderBinder::create_gpu_shader(
   /* Set LUT textures. */
   int slot = internal::TextureSlot::LUTS_OFFSET;
   for (const internal::GPULutTexture &texture : display_shader.textures.luts) {
-    const int dimensions = GPU_texture_dimensions(texture.texture);
+    const int dimensions = GPU_texture_dimensions(*texture.texture);
     const ImageType type = (dimensions == 1) ? ImageType::Float1D :
                            (dimensions == 2) ? ImageType::Float2D :
                                                ImageType::Float3D;
@@ -557,7 +557,7 @@ bool GPUShaderBinder::create_gpu_shader(
     ss << "struct OCIO_GPULutParameters {\n";
 
     int index = 0;
-    for (internal::GPUUniform &uniform : display_shader.textures.uniforms) {
+    for (const internal::GPUUniform &uniform : display_shader.textures.uniforms) {
       index += 1;
       const OCIO_NAMESPACE::GpuShaderDesc::UniformData &data = uniform.data;
       const char *name = uniform.name.c_str();

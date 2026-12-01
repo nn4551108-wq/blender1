@@ -85,109 +85,108 @@ struct Eyedropper {
   ViewportColorSampleSession *viewport_session = nullptr;
 };
 
-static void eyedropper_draw_cb(const wmWindow * /*window*/, void *arg)
+static void eyedropper_draw_cb(const wmWindow & /*window*/, void *arg)
 {
-  Eyedropper *eye = static_cast<Eyedropper *>(arg);
-  eyedropper_draw_cursor_text_region(eye->cb_win_event_xy, eye->sample_text);
+  const Eyedropper &eye = *static_cast<Eyedropper *>(arg);
+  eyedropper_draw_cursor_text_region(eye.cb_win_event_xy, eye.sample_text);
 }
 
-static bool eyedropper_init(bContext *C, wmOperator *op)
+static bool eyedropper_init(bContext *C, wmOperator &op)
 {
-  Eyedropper *eye = MEM_new<Eyedropper>(__func__);
+  Eyedropper &eye = *MEM_new<Eyedropper>(__func__);
 
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "prop_data_path");
-  if (prop && RNA_property_is_set(op->ptr, prop)) {
-    std::string prop_data_path = RNA_string_get(op->ptr, "prop_data_path");
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "prop_data_path");
+  if (prop && RNA_property_is_set(op.ptr, prop)) {
+    std::string prop_data_path = RNA_string_get(op.ptr, "prop_data_path");
     if (prop_data_path.empty()) {
-      MEM_delete(eye);
+      MEM_delete(&eye);
       return false;
     }
     PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
-    if (!RNA_path_resolve(&ctx_ptr, prop_data_path.c_str(), &eye->ptr, &eye->prop)) {
-      BKE_reportf(op->reports, RPT_ERROR, "Could not resolve path '%s'", prop_data_path.c_str());
-      MEM_delete(eye);
+    if (!RNA_path_resolve(ctx_ptr, prop_data_path.c_str(), &eye.ptr, &eye.prop)) {
+      BKE_reportf(op.reports, RPT_ERROR, "Could not resolve path '%s'", prop_data_path.c_str());
+      MEM_delete(&eye);
       return false;
     }
-    eye->is_undo = true;
+    eye.is_undo = true;
   }
   else {
-    Button *but = context_active_but_prop_get(C, &eye->ptr, &eye->prop, &eye->index);
+    const Button *but = context_active_but_prop_get(*C, eye.ptr, &eye.prop, eye.index);
     if (but != nullptr) {
-      eye->is_undo = button_flag_is_set(but, BUT_UNDO);
+      eye.is_undo = button_flag_is_set(*but, BUT_UNDO);
     }
   }
 
-  const enum PropertySubType prop_subtype = eye->prop ? RNA_property_subtype(eye->prop) :
-                                                        PropertySubType(0);
+  const enum PropertySubType prop_subtype = eye.prop ? RNA_property_subtype(*eye.prop) :
+                                                       PropertySubType(0);
 
-  if (!eye->ptr || (eye->prop == nullptr) ||
-      (RNA_property_editable(&eye->ptr, eye->prop) == false) ||
-      (RNA_property_array_length(&eye->ptr, eye->prop) < 3) ||
-      (RNA_property_type(eye->prop) != PROP_FLOAT) ||
+  if (!eye.ptr || (eye.prop == nullptr) || (RNA_property_editable(eye.ptr, *eye.prop) == false) ||
+      (RNA_property_array_length(&eye.ptr, *eye.prop) < 3) ||
+      (RNA_property_type(*eye.prop) != PROP_FLOAT) ||
       (ELEM(prop_subtype, PROP_COLOR, PROP_COLOR_GAMMA) == 0))
   {
-    MEM_delete(eye);
+    MEM_delete(&eye);
     return false;
   }
-  op->customdata = eye;
+  op.customdata = &eye;
 
   float col[4];
-  RNA_property_float_get_array_at_most(&eye->ptr, eye->prop, col, ARRAY_SIZE(col));
-  if (eye->ptr.type == RNA_CompositorNodeCryptomatteV2) {
-    BKE_main_view_layers_synced_ensure(CTX_data_main(C));
-    eye->crypto_node = static_cast<bNode *>(eye->ptr.data);
-    eye->cryptomatte_session = ntreeCompositCryptomatteSession(eye->crypto_node);
-    eye->cb_win = CTX_wm_window(C);
-    eye->draw_handle_sample_text = WM_draw_cb_activate(eye->cb_win, eyedropper_draw_cb, eye);
+  RNA_property_float_get_array_at_most(eye.ptr, *eye.prop, col, ARRAY_SIZE(col));
+  if (eye.ptr.type == RNA_CompositorNodeCryptomatteV2) {
+    BKE_main_view_layers_synced_ensure(*CTX_data_main(C));
+    eye.crypto_node = static_cast<bNode *>(eye.ptr.data);
+    eye.cryptomatte_session = ntreeCompositCryptomatteSession(*eye.crypto_node);
+    eye.cb_win = CTX_wm_window(*C);
+    eye.draw_handle_sample_text = WM_draw_cb_activate(*eye.cb_win, eyedropper_draw_cb, &eye);
   }
 
   if (prop_subtype != PROP_COLOR) {
-    Scene *scene = CTX_data_scene(C);
+    const Scene &scene = *CTX_data_scene(C);
     const char *display_device;
 
-    display_device = scene->display_settings.display_device;
-    eye->display = IMB_colormanagement_display_get_named(display_device);
+    display_device = scene.display_settings.display_device;
+    eye.display = IMB_colormanagement_display_get_named(display_device);
 
     /* store initial color */
-    if (eye->display) {
-      IMB_colormanagement_display_to_scene_linear_v3(col, eye->display);
+    if (eye.display) {
+      IMB_colormanagement_display_to_scene_linear_v3(col, *eye.display);
     }
   }
-  copy_v3_v3(eye->init_col, col);
+  copy_v3_v3(eye.init_col, col);
 
   return true;
 }
 
-static void eyedropper_exit(bContext *C, wmOperator *op)
+static void eyedropper_exit(bContext &C, wmOperator &op)
 {
-  Eyedropper *eye = static_cast<Eyedropper *>(op->customdata);
+  Eyedropper &eye = *static_cast<Eyedropper *>(op.customdata);
   wmWindow *window = CTX_wm_window(C);
   WM_cursor_modal_restore(window);
 
-  ED_workspace_status_text(C, nullptr);
+  ED_workspace_status_text(&C, nullptr);
 
-  if (eye->draw_handle_sample_text) {
-    WM_draw_cb_exit(eye->cb_win, eye->draw_handle_sample_text);
-    eye->draw_handle_sample_text = nullptr;
+  if (eye.draw_handle_sample_text) {
+    WM_draw_cb_exit(*eye.cb_win, eye.draw_handle_sample_text);
+    eye.draw_handle_sample_text = nullptr;
   }
 
-  if (eye->cryptomatte_session) {
-    BKE_cryptomatte_free(eye->cryptomatte_session);
-    eye->cryptomatte_session = nullptr;
+  if (eye.cryptomatte_session) {
+    BKE_cryptomatte_free(eye.cryptomatte_session);
+    eye.cryptomatte_session = nullptr;
   }
 
-  if (eye->viewport_session) {
-    MEM_delete(eye->viewport_session);
-    eye->viewport_session = nullptr;
+  if (eye.viewport_session) {
+    MEM_delete(eye.viewport_session);
+    eye.viewport_session = nullptr;
   }
 
-  op->customdata = nullptr;
-  MEM_delete(eye);
+  op.customdata = nullptr;
+  MEM_delete(&eye);
 }
 
 /* *** eyedropper_color_ helper functions *** */
 
-static bool eyedropper_cryptomatte_sample_view3d_fl(bContext *C,
+static bool eyedropper_cryptomatte_sample_view3d_fl(const bContext &C,
                                                     const char *type_name,
                                                     const int mval[2],
                                                     float r_col[3])
@@ -203,7 +202,7 @@ static bool eyedropper_cryptomatte_sample_view3d_fl(bContext *C,
     id = &object->id;
   }
   else if (StringRef(type_name).endswith(RE_PASSNAME_CRYPTOMATTE_MATERIAL)) {
-    Material *material = BKE_object_material_get(object, material_slot);
+    const Material *material = BKE_object_material_get(object, material_slot);
     if (!material) {
       return false;
     }
@@ -268,20 +267,20 @@ static bool eyedropper_cryptomatte_sample_renderlayer_fl(RenderLayer *render_lay
   return false;
 }
 
-static bool eyedropper_cryptomatte_sample_render_fl(const bNode *node,
+static bool eyedropper_cryptomatte_sample_render_fl(const bNode &node,
                                                     const char *prefix,
                                                     const float fpos[2],
                                                     float r_col[3])
 {
   bool success = false;
-  Scene *scene = id_cast<Scene *>(node->id);
-  BLI_assert(GS(scene->id.name) == ID_SCE);
+  Scene &scene = *id_cast<Scene *>(node.id);
+  BLI_assert(GS(scene.id.name) == ID_SCE);
   Render *re = RE_GetSceneRender(scene);
 
   if (re) {
-    RenderResult *rr = RE_AcquireResultRead(re);
+    const RenderResult *rr = RE_AcquireResultRead(re);
     if (rr) {
-      for (ViewLayer &view_layer : scene->view_layers) {
+      for (const ViewLayer &view_layer : scene.view_layers) {
         RenderLayer *render_layer = RE_GetRenderLayer(rr, view_layer.name);
         success = eyedropper_cryptomatte_sample_renderlayer_fl(render_layer, prefix, fpos, r_col);
         if (success) {
@@ -294,21 +293,21 @@ static bool eyedropper_cryptomatte_sample_render_fl(const bNode *node,
   return success;
 }
 
-static bool eyedropper_cryptomatte_sample_image_fl(bContext *C,
-                                                   const bNode *node,
-                                                   NodeCryptomatte *crypto,
+static bool eyedropper_cryptomatte_sample_image_fl(const bContext *C,
+                                                   const bNode &node,
+                                                   const NodeCryptomatte &crypto,
                                                    const char *prefix,
                                                    const float fpos[2],
                                                    float r_col[3])
 {
   bool success = false;
-  Image *image = id_cast<Image *>(node->id);
+  Image *image = id_cast<Image *>(node.id);
   BLI_assert((image == nullptr) || (GS(image->id.name) == ID_IM));
 
   /* Compute the effective frame number of the image if it was animated. */
-  Scene *scene = CTX_data_scene(C);
-  ImageUser image_user_for_frame = crypto->iuser;
-  BKE_image_user_frame_calc(image, &image_user_for_frame, scene->r.cfra);
+  const Scene &scene = *CTX_data_scene(C);
+  ImageUser image_user_for_frame = crypto.iuser;
+  BKE_image_user_frame_calc(image, &image_user_for_frame, scene.r.cfra);
 
   if (image && image->type == IMA_TYPE_MULTILAYER) {
     ImBuf *ibuf = BKE_image_acquire_ibuf(image, &image_user_for_frame, nullptr);
@@ -326,12 +325,12 @@ static bool eyedropper_cryptomatte_sample_image_fl(bContext *C,
 }
 
 static bool eyedropper_cryptomatte_sample_fl(bContext *C,
-                                             Eyedropper *eye,
+                                             Eyedropper &eye,
                                              const int event_xy[2],
                                              float r_col[3])
 {
-  bNode *node = eye->crypto_node;
-  NodeCryptomatte *crypto = node ? (static_cast<NodeCryptomatte *>(node->storage)) : nullptr;
+  bNode *node = eye.crypto_node;
+  const NodeCryptomatte *crypto = node ? (static_cast<NodeCryptomatte *>(node->storage)) : nullptr;
 
   if (!crypto) {
     return false;
@@ -340,20 +339,20 @@ static bool eyedropper_cryptomatte_sample_fl(bContext *C,
   ScrArea *area = nullptr;
 
   int event_xy_win[2];
-  wmWindow *win = WM_window_find_under_cursor(CTX_wm_window(C), event_xy, event_xy_win);
+  wmWindow *win = WM_window_find_under_cursor(CTX_wm_window(*C), event_xy, event_xy_win);
   if (win) {
-    bScreen *screen = WM_window_get_active_screen(win);
+    const bScreen *screen = WM_window_get_active_screen(win);
     area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event_xy_win);
   }
 
-  eye->cb_win_event_xy[0] = event_xy_win[0];
-  eye->cb_win_event_xy[1] = event_xy_win[1];
+  eye.cb_win_event_xy[0] = event_xy_win[0];
+  eye.cb_win_event_xy[1] = event_xy_win[1];
 
-  if (win && win != eye->cb_win && eye->draw_handle_sample_text) {
-    WM_draw_cb_exit(eye->cb_win, eye->draw_handle_sample_text);
-    eye->cb_win = win;
-    eye->draw_handle_sample_text = WM_draw_cb_activate(eye->cb_win, eyedropper_draw_cb, eye);
-    ED_region_tag_redraw(CTX_wm_region(C));
+  if (win && win != eye.cb_win && eye.draw_handle_sample_text) {
+    WM_draw_cb_exit(*eye.cb_win, eye.draw_handle_sample_text);
+    eye.cb_win = win;
+    eye.draw_handle_sample_text = WM_draw_cb_activate(*eye.cb_win, eyedropper_draw_cb, &eye);
+    ED_region_tag_redraw(CTX_wm_region(*C));
   }
 
   if (!area || !ELEM(area->spacetype, SPACE_IMAGE, SPACE_NODE, SPACE_CLIP, SPACE_VIEW3D)) {
@@ -374,18 +373,18 @@ static bool eyedropper_cryptomatte_sample_fl(bContext *C,
   switch (area->spacetype) {
     case SPACE_IMAGE: {
       SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-      ED_space_image_get_position(sima, region, mval, fpos);
+      ED_space_image_get_position(sima, *region, mval, fpos);
       break;
     }
     case SPACE_NODE: {
       Main *bmain = CTX_data_main(C);
-      SpaceNode *snode = area->spacedata.first_as<SpaceNode>();
-      ED_space_node_get_position(bmain, snode, region, mval, fpos);
+      const SpaceNode &snode = *area->spacedata.first_as<SpaceNode>();
+      ED_space_node_get_position(bmain, snode, *region, mval, fpos);
       break;
     }
     case SPACE_CLIP: {
-      SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-      ED_space_clip_get_position(sc, region, mval, fpos);
+      const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+      ED_space_clip_get_position(sc, *region, mval, fpos);
       break;
     }
     default: {
@@ -409,36 +408,36 @@ static bool eyedropper_cryptomatte_sample_fl(bContext *C,
 
   /* TODO(jbakker): Migrate this file to cc and use std::string as return param. */
   char prefix[MAX_NAME + 1];
-  ntreeCompositCryptomatteLayerPrefix(node, MutableCStr(prefix, sizeof(prefix) - 1));
+  ntreeCompositCryptomatteLayerPrefix(*node, MutableCStr(prefix, sizeof(prefix) - 1));
   prefix[MAX_NAME] = '\0';
 
   if (area->spacetype == SPACE_VIEW3D) {
-    wmWindow *win_prev = CTX_wm_window(C);
-    ScrArea *area_prev = CTX_wm_area(C);
-    ARegion *region_prev = CTX_wm_region(C);
+    wmWindow *win_prev = CTX_wm_window(*C);
+    ScrArea *area_prev = CTX_wm_area(*C);
+    ARegion *region_prev = CTX_wm_region(*C);
 
-    CTX_wm_window_set(C, win);
-    CTX_wm_area_set(C, area);
-    CTX_wm_region_set(C, region);
+    CTX_wm_window_set(*C, win);
+    CTX_wm_area_set(*C, area);
+    CTX_wm_region_set(*C, region);
 
-    const bool success = eyedropper_cryptomatte_sample_view3d_fl(C, prefix, mval, r_col);
+    const bool success = eyedropper_cryptomatte_sample_view3d_fl(*C, prefix, mval, r_col);
 
-    CTX_wm_window_set(C, win_prev);
-    CTX_wm_area_set(C, area_prev);
-    CTX_wm_region_set(C, region_prev);
+    CTX_wm_window_set(*C, win_prev);
+    CTX_wm_area_set(*C, area_prev);
+    CTX_wm_region_set(*C, region_prev);
 
     return success;
   }
   if (node->custom1 == CMP_NODE_CRYPTOMATTE_SOURCE_RENDER) {
-    return eyedropper_cryptomatte_sample_render_fl(node, prefix, fpos, r_col);
+    return eyedropper_cryptomatte_sample_render_fl(*node, prefix, fpos, r_col);
   }
   if (node->custom1 == CMP_NODE_CRYPTOMATTE_SOURCE_IMAGE) {
-    return eyedropper_cryptomatte_sample_image_fl(C, node, crypto, prefix, fpos, r_col);
+    return eyedropper_cryptomatte_sample_image_fl(C, *node, *crypto, prefix, fpos, r_col);
   }
   return false;
 }
 
-bool eyedropper_color_sample_fl(bContext *C,
+bool eyedropper_color_sample_fl(bContext &C,
                                 Eyedropper *eye,
                                 const int event_xy[2],
                                 float r_col[3])
@@ -448,7 +447,7 @@ bool eyedropper_color_sample_fl(bContext *C,
   int event_xy_win[2];
   wmWindow *win = WM_window_find_under_cursor(CTX_wm_window(C), event_xy, event_xy_win);
   if (win) {
-    bScreen *screen = WM_window_get_active_screen(win);
+    const bScreen *screen = WM_window_get_active_screen(win);
     area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event_xy_win);
   }
 
@@ -460,21 +459,21 @@ bool eyedropper_color_sample_fl(bContext *C,
           event_xy_win[1] - region->winrct.ymin,
       };
       if (area->spacetype == SPACE_IMAGE) {
-        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+        SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
         if (ED_space_image_color_sample(sima, region, mval, r_col, nullptr)) {
           return true;
         }
       }
       else if (area->spacetype == SPACE_NODE) {
-        SpaceNode *snode = area->spacedata.first_as<SpaceNode>();
-        Main *bmain = CTX_data_main(C);
-        if (ED_space_node_color_sample(bmain, snode, region, mval, r_col)) {
+        const SpaceNode &snode = *area->spacedata.first_as<SpaceNode>();
+        Main *bmain = CTX_data_main(&C);
+        if (ED_space_node_color_sample(bmain, snode, *region, mval, r_col)) {
           return true;
         }
       }
       else if (area->spacetype == SPACE_CLIP) {
-        SpaceClip *sc = area->spacedata.first_as<SpaceClip>();
-        if (ED_space_clip_color_sample(sc, region, mval, r_col)) {
+        const SpaceClip &sc = *area->spacedata.first_as<SpaceClip>();
+        if (ED_space_clip_color_sample(sc, *region, mval, r_col)) {
           return true;
         }
       }
@@ -484,7 +483,7 @@ bool eyedropper_color_sample_fl(bContext *C,
          * around for the entire operation. */
         if (eye->viewport_session == nullptr) {
           eye->viewport_session = MEM_new<ViewportColorSampleSession>("viewport_session");
-          eye->viewport_session->init(region);
+          eye->viewport_session->init(*region);
         }
         if (eye->viewport_session->sample(mval, r_col)) {
           return true;
@@ -496,10 +495,10 @@ bool eyedropper_color_sample_fl(bContext *C,
   /* Other areas within a Blender window. */
   if (win) {
     if (!WM_window_pixels_read_sample(C, win, event_xy_win, r_col)) {
-      WM_window_pixels_read_sample_from_offscreen(C, win, event_xy_win, r_col);
+      WM_window_pixels_read_sample_from_offscreen(C, *win, event_xy_win, r_col);
     }
-    const char *display_device = CTX_data_scene(C)->display_settings.display_device;
-    const ColorManagedDisplay *display = IMB_colormanagement_display_get_named(display_device);
+    const char *display_device = CTX_data_scene(&C)->display_settings.display_device;
+    const ColorManagedDisplay &display = *IMB_colormanagement_display_get_named(display_device);
     IMB_colormanagement_display_to_scene_linear_v3(r_col, display);
     return true;
   }
@@ -517,85 +516,85 @@ bool eyedropper_color_sample_fl(bContext *C,
 }
 
 /* sets the sample color RGB, maintaining A */
-static void eyedropper_color_set(bContext *C, Eyedropper *eye, const float col[3])
+static void eyedropper_color_set(bContext *C, Eyedropper &eye, const float col[3])
 {
   float col_conv[4];
 
   /* to maintain alpha */
-  RNA_property_float_get_array_at_most(&eye->ptr, eye->prop, col_conv, ARRAY_SIZE(col_conv));
+  RNA_property_float_get_array_at_most(eye.ptr, *eye.prop, col_conv, ARRAY_SIZE(col_conv));
 
   /* convert from linear rgb space to display space */
-  if (eye->display) {
+  if (eye.display) {
     copy_v3_v3(col_conv, col);
-    IMB_colormanagement_scene_linear_to_display_v3(col_conv, eye->display);
+    IMB_colormanagement_scene_linear_to_display_v3(col_conv, *eye.display);
   }
   else {
     copy_v3_v3(col_conv, col);
   }
 
-  RNA_property_float_set_array_at_most(&eye->ptr, eye->prop, col_conv, ARRAY_SIZE(col_conv));
-  eye->is_set = true;
+  RNA_property_float_set_array_at_most(eye.ptr, *eye.prop, col_conv, ARRAY_SIZE(col_conv));
+  eye.is_set = true;
 
-  RNA_property_update(C, &eye->ptr, eye->prop);
+  RNA_property_update(C, &eye.ptr, eye.prop);
 }
 
-static void eyedropper_color_sample(bContext *C, Eyedropper *eye, const int event_xy[2])
+static void eyedropper_color_sample(bContext *C, Eyedropper &eye, const int event_xy[2])
 {
   /* Accumulate color. */
   float col[3];
-  if (eye->crypto_node) {
+  if (eye.crypto_node) {
     if (!eyedropper_cryptomatte_sample_fl(C, eye, event_xy, col)) {
       return;
     }
   }
   else {
-    if (!eyedropper_color_sample_fl(C, eye, event_xy, col)) {
+    if (!eyedropper_color_sample_fl(*C, &eye, event_xy, col)) {
       return;
     }
   }
 
-  if (!eye->crypto_node) {
-    add_v3_v3(eye->accum_col, col);
-    eye->accum_tot++;
+  if (!eye.crypto_node) {
+    add_v3_v3(eye.accum_col, col);
+    eye.accum_tot++;
   }
   else {
-    copy_v3_v3(eye->accum_col, col);
-    eye->accum_tot = 1;
+    copy_v3_v3(eye.accum_col, col);
+    eye.accum_tot = 1;
   }
 
   /* Apply to property. */
   float accum_col[3];
-  if (eye->accum_tot > 1) {
-    mul_v3_v3fl(accum_col, eye->accum_col, 1.0f / float(eye->accum_tot));
+  if (eye.accum_tot > 1) {
+    mul_v3_v3fl(accum_col, eye.accum_col, 1.0f / float(eye.accum_tot));
   }
   else {
-    copy_v3_v3(accum_col, eye->accum_col);
+    copy_v3_v3(accum_col, eye.accum_col);
   }
   eyedropper_color_set(C, eye, accum_col);
 }
 
 static void eyedropper_color_sample_text_update(bContext *C,
-                                                Eyedropper *eye,
+                                                Eyedropper &eye,
                                                 const int event_xy[2])
 {
   float col[3];
-  eye->sample_text[0] = '\0';
+  eye.sample_text[0] = '\0';
 
-  if (eye->cryptomatte_session) {
+  if (eye.cryptomatte_session) {
     if (eyedropper_cryptomatte_sample_fl(C, eye, event_xy, col)) {
-      BKE_cryptomatte_find_name(eye->cryptomatte_session, col[0], eye->sample_text);
-      eye->sample_text[sizeof(eye->sample_text) - 1] = '\0';
+      BKE_cryptomatte_find_name(*eye.cryptomatte_session, col[0], eye.sample_text);
+      eye.sample_text[sizeof(eye.sample_text) - 1] = '\0';
     }
   }
 }
 
 static void eyedropper_cancel(bContext *C, wmOperator *op)
 {
-  Eyedropper *eye = static_cast<Eyedropper *>(op->customdata);
-  if (eye->is_set) {
-    eyedropper_color_set(C, eye, eye->init_col);
+  Eyedropper &eye = *static_cast<Eyedropper *>(op->customdata);
+  if (eye.is_set) {
+    eyedropper_color_set(C, eye, eye.init_col);
   }
-  eyedropper_exit(C, op);
+  eyedropper_exit(*C, *op);
 }
 
 /* main modal status check */
@@ -612,42 +611,42 @@ static wmOperatorStatus eyedropper_modal(bContext *C, wmOperator *op, const wmEv
       case EYE_MODAL_SAMPLE_CONFIRM: {
         const bool is_undo = eye->is_undo;
         if (eye->accum_tot == 0) {
-          eyedropper_color_sample(C, eye, event->xy);
+          eyedropper_color_sample(C, *eye, event->xy);
         }
-        eyedropper_exit(C, op);
+        eyedropper_exit(*C, *op);
         /* Could support finished & undo-skip. */
         return is_undo ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
       }
       case EYE_MODAL_SAMPLE_BEGIN:
         /* enable accum and make first sample */
         eye->accum_start = true;
-        eyedropper_color_sample(C, eye, event->xy);
+        eyedropper_color_sample(C, *eye, event->xy);
         break;
       case EYE_MODAL_SAMPLE_RESET:
         eye->accum_tot = 0;
         zero_v3(eye->accum_col);
-        eyedropper_color_sample(C, eye, event->xy);
+        eyedropper_color_sample(C, *eye, event->xy);
         break;
     }
   }
   else if (ISMOUSE_MOTION(event->type)) {
     if (eye->accum_start) {
       /* button is pressed so keep sampling */
-      eyedropper_color_sample(C, eye, event->xy);
-      WorkspaceStatus status(C);
+      eyedropper_color_sample(C, *eye, event->xy);
+      WorkspaceStatus status(*C);
       status.item(TIP_("Drag to continue sampling, release when done"), ICON_MOUSE_MOVE);
     }
     else {
-      WorkspaceStatus status(C);
-      status.opmodal(IFACE_("Confirm"), op->type, EYE_MODAL_SAMPLE_CONFIRM);
-      status.opmodal(IFACE_("Cancel"), op->type, EYE_MODAL_CANCEL);
+      WorkspaceStatus status(*C);
+      status.opmodal(IFACE_("Confirm"), *op->type, EYE_MODAL_SAMPLE_CONFIRM);
+      status.opmodal(IFACE_("Cancel"), *op->type, EYE_MODAL_CANCEL);
 #ifdef __APPLE__
       status.item(TIP_("Press 'Enter' to sample outside of a Blender window"), ICON_STATUS_INFO);
 #endif
     }
 
     if (eye->draw_handle_sample_text) {
-      eyedropper_color_sample_text_update(C, eye, event->xy);
+      eyedropper_color_sample_text_update(C, *eye, event->xy);
     }
   }
 
@@ -658,10 +657,10 @@ static wmOperatorStatus eyedropper_modal(bContext *C, wmOperator *op, const wmEv
 static wmOperatorStatus eyedropper_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   /* init */
-  if (eyedropper_init(C, op)) {
-    wmWindow *win = CTX_wm_window(C);
+  if (eyedropper_init(C, *op)) {
+    wmWindow *win = CTX_wm_window(*C);
     /* Workaround for de-activating the button clearing the cursor, see #76794 */
-    context_active_but_clear(C, win, CTX_wm_region(C));
+    context_active_but_clear(C, win, CTX_wm_region(*C));
     WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
     /* add temp handler */
@@ -676,12 +675,12 @@ static wmOperatorStatus eyedropper_invoke(bContext *C, wmOperator *op, const wmE
 static wmOperatorStatus eyedropper_exec(bContext *C, wmOperator *op)
 {
   /* init */
-  if (eyedropper_init(C, op)) {
+  if (eyedropper_init(C, *op)) {
 
     /* do something */
 
     /* cleanup */
-    eyedropper_exit(C, op);
+    eyedropper_exit(*C, *op);
 
     return OPERATOR_FINISHED;
   }
@@ -692,7 +691,7 @@ static bool eyedropper_poll(bContext *C)
 {
   /* Actual test for active button happens later, since we don't
    * know which one is active until mouse over. */
-  return (CTX_wm_window(C) != nullptr);
+  return (CTX_wm_window(*C) != nullptr);
 }
 
 void UI_OT_eyedropper_color(wmOperatorType *ot)

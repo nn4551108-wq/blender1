@@ -231,24 +231,24 @@ static void write_root_accessibility_information(pxr::UsdStageRefPtr stage,
   }
 }
 
-static void report_job_duration(const ExportJobData *data)
+static void report_job_duration(const ExportJobData &data)
 {
-  timeit::Nanoseconds duration = timeit::Clock::now() - data->start_time;
-  const char *export_filepath = data->export_filepath();
+  timeit::Nanoseconds duration = timeit::Clock::now() - data.start_time;
+  const char *export_filepath = data.export_filepath();
   fmt::print("USD export of '{}' took ", export_filepath);
   timeit::print_duration(duration);
   fmt::print("\n");
 }
 
-static void process_usdz_textures(const ExportJobData *data, const char *path)
+static void process_usdz_textures(const ExportJobData &data, const char *path)
 {
-  const TextureDownscaleSize enum_value = data->params.usdz_downscale_size;
+  const TextureDownscaleSize enum_value = data.params.usdz_downscale_size;
   if (enum_value == TextureDownscaleSize::Keep) {
     return;
   }
 
   const int image_size = (enum_value == TextureDownscaleSize::Custom) ?
-                             data->params.usdz_downscale_custom_size :
+                             data.params.usdz_downscale_custom_size :
                              int(enum_value);
 
   char texture_path[FILE_MAX];
@@ -263,14 +263,14 @@ static void process_usdz_textures(const ExportJobData *data, const char *path)
     /* We can skip checking extensions as this folder is only created
      * when we're doing a USDZ export. */
     if (!BLI_is_dir(entries[index].path)) {
-      Image *im = BKE_image_load(data->bmain, entries[index].path);
+      Image *im = BKE_image_load(*data.bmain, entries[index].path);
       if (!im) {
         CLOG_WARN(&LOG, "Unable to open file for downscaling: %s", entries[index].path);
         continue;
       }
 
       int width, height;
-      BKE_image_get_size(im, nullptr, &width, &height);
+      BKE_image_get_size(im, nullptr, width, height);
       const int longest = width >= height ? width : height;
       const float scale = 1.0 / (float(longest) / float(image_size));
 
@@ -281,14 +281,13 @@ static void process_usdz_textures(const ExportJobData *data, const char *path)
 
         ImageSaveOptions opts;
 
-        if (BKE_image_save_options_init(
-                &opts, data->bmain, data->scene, im, nullptr, false, false))
+        if (BKE_image_save_options_init(opts, data.bmain, data.scene, *im, nullptr, false, false))
         {
-          bool result = BKE_image_save(nullptr, data->bmain, im, nullptr, &opts);
+          bool result = BKE_image_save(nullptr, data.bmain, *im, nullptr, opts);
           if (!result) {
             CLOG_ERROR(&LOG,
                        "Unable to resave '%s' (new size: %dx%d)",
-                       data->usdz_filepath,
+                       data.usdz_filepath,
                        width_adjusted,
                        height_adjusted);
           }
@@ -301,12 +300,12 @@ static void process_usdz_textures(const ExportJobData *data, const char *path)
           }
         }
 
-        BKE_image_save_options_free(&opts);
+        BKE_image_save_options_free(opts);
       }
 
       /* Make sure to free the image so it doesn't stick
        * around in the library of the open file. */
-      BKE_id_free(data->bmain, static_cast<void *>(im));
+      BKE_id_free(data.bmain, static_cast<void *>(im));
     }
   }
 
@@ -321,13 +320,13 @@ static void process_usdz_textures(const ExportJobData *data, const char *path)
  *
  * \return true when the conversion from usdc to usdz is successful.
  */
-static bool perform_usdz_conversion(const ExportJobData *data)
+static bool perform_usdz_conversion(const ExportJobData &data)
 {
   char usdc_temp_dir[FILE_MAX], usdc_file[FILE_MAX];
-  BLI_path_split_dir_file(data->unarchived_filepath, usdc_temp_dir, usdc_file);
+  BLI_path_split_dir_file(data.unarchived_filepath, usdc_temp_dir, usdc_file);
 
   char usdz_file[FILE_MAX];
-  BLI_path_split_file_part(data->usdz_filepath, usdz_file);
+  BLI_path_split_file_part(data.usdz_filepath, usdz_file);
 
   char original_working_dir_buff[FILE_MAX];
   const char *original_working_dir = BLI_current_working_dir(original_working_dir_buff);
@@ -346,23 +345,23 @@ static bool perform_usdz_conversion(const ExportJobData *data)
   BLI_path_join(usdz_temp_full_path, usdc_temp_dir, usdz_file);
 
   int result = 0;
-  if (BLI_exists(data->usdz_filepath)) {
-    result = BLI_delete(data->usdz_filepath, false, false);
+  if (BLI_exists(data.usdz_filepath)) {
+    result = BLI_delete(data.usdz_filepath, false, false);
     if (result != 0) {
-      BKE_reportf(data->params.worker_status->reports,
+      BKE_reportf(data.params.worker_status->reports,
                   RPT_ERROR,
                   "USD Export: Unable to delete existing usdz file %s",
-                  data->usdz_filepath);
+                  data.usdz_filepath);
       return false;
     }
   }
-  result = BLI_path_move(usdz_temp_full_path, data->usdz_filepath);
+  result = BLI_path_move(usdz_temp_full_path, data.usdz_filepath);
   if (result != 0) {
-    BKE_reportf(data->params.worker_status->reports,
+    BKE_reportf(data.params.worker_status->reports,
                 RPT_ERROR,
                 "USD Export: Couldn't move new usdz file from temporary location %s to %s",
                 usdz_temp_full_path,
-                data->usdz_filepath);
+                data.usdz_filepath);
     return false;
   }
 
@@ -399,19 +398,19 @@ std::string cache_image_color(const float color[4])
     return file_path;
   }
 
-  ImBuf *ibuf = IMB_allocImBuf(1, 1, ImBufFlags::FloatData);
+  ImBuf &ibuf = *IMB_allocImBuf(1, 1, ImBufFlags::FloatData);
   IMB_rectfill(ibuf, color);
-  ibuf->ftype = IMB_FTYPE_OPENEXR;
-  ibuf->foptions.flag = R_IMF_EXR_CODEC_RLE;
+  ibuf.ftype = IMB_FTYPE_OPENEXR;
+  ibuf.foptions.flag = R_IMF_EXR_CODEC_RLE;
 
-  if (IMB_save_image(ibuf, file_path.c_str(), ImBufFlags::FloatData)) {
+  if (IMB_save_image(&ibuf, file_path.c_str(), ImBufFlags::FloatData)) {
     CLOG_INFO(&LOG, "%s", file_path.c_str());
   }
   else {
     CLOG_ERROR(&LOG, "Can't save %s", file_path.c_str());
     file_path = "";
   }
-  IMB_freeImBuf(ibuf);
+  IMB_freeImBuf(&ibuf);
 
   return file_path;
 }
@@ -509,8 +508,8 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
     return usd_stage;
   }
 
-  wmJobWorkerStatus *worker_status = params.worker_status;
-  Scene *scene = DEG_get_input_scene(depsgraph);
+  wmJobWorkerStatus &worker_status = *params.worker_status;
+  Scene &scene = *DEG_get_input_scene(depsgraph);
   Main *bmain = DEG_get_bmain(depsgraph);
 
   SubdivModifierDisabler mod_disabler(depsgraph);
@@ -524,23 +523,23 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
 
   /* This whole `export_to_stage` function is assumed to cover about 80% of the whole export
    * process, from 0.1f to 0.9f. */
-  worker_status->progress = 0.10f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.10f;
+  worker_status.do_update = true;
 
-  usd_stage->SetMetadata(pxr::UsdGeomTokens->metersPerUnit, double(scene->unit.scale_length));
+  usd_stage->SetMetadata(pxr::UsdGeomTokens->metersPerUnit, double(scene.unit.scale_length));
   usd_stage->GetRootLayer()->SetDocumentation(std::string("Blender v") +
                                               BKE_blender_version_string());
 
   /* Set up the stage for animated data. */
   if (params.export_animation) {
-    usd_stage->SetTimeCodesPerSecond(scene->frames_per_second());
-    usd_stage->SetFramesPerSecond(scene->frames_per_second());
-    usd_stage->SetStartTimeCode(scene->r.sfra);
-    usd_stage->SetEndTimeCode(scene->r.efra);
+    usd_stage->SetTimeCodesPerSecond(scene.frames_per_second());
+    usd_stage->SetFramesPerSecond(scene.frames_per_second());
+    usd_stage->SetStartTimeCode(scene.r.sfra);
+    usd_stage->SetEndTimeCode(scene.r.efra);
   }
 
   /* For restoring the current frame after exporting animation is done. */
-  const int orig_frame = scene->r.cfra;
+  const int orig_frame = scene.r.cfra;
 
   /* Ensure Python types for invoking hooks are registered. */
   register_hook_converters();
@@ -564,22 +563,22 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
 
   USDHierarchyIterator iter(bmain, depsgraph, usd_stage, params);
 
-  worker_status->progress = 0.11f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.11f;
+  worker_status.do_update = true;
 
   if (params.export_animation) {
     /* Writing the animated frames is not 100% of the work, here it's assumed to be 75% of it. */
-    float progress_per_frame = 0.75f / std::max(1, (scene->r.efra - scene->r.sfra + 1));
+    float progress_per_frame = 0.75f / std::max(1, (scene.r.efra - scene.r.sfra + 1));
     int exported_frame_count = 0;
 
-    for (float frame = scene->r.sfra; frame <= scene->r.efra; frame++) {
-      if (G.is_break || worker_status->stop) {
+    for (float frame = scene.r.sfra; frame <= scene.r.efra; frame++) {
+      if (G.is_break || worker_status.stop) {
         break;
       }
 
       /* Update the scene for the next frame to render. */
-      scene->r.cfra = int(frame);
-      scene->r.subframe = frame - scene->r.cfra;
+      scene.r.cfra = int(frame);
+      scene.r.subframe = frame - scene.r.cfra;
       BKE_scene_graph_update_for_newframe(depsgraph);
 
       iter.set_export_frame(frame);
@@ -592,8 +591,8 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
         exported_frame_count = 0;
       }
 
-      worker_status->progress += progress_per_frame;
-      worker_status->do_update = true;
+      worker_status.progress += progress_per_frame;
+      worker_status.do_update = true;
     }
   }
   else {
@@ -601,8 +600,8 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
     iter.iterate_and_write();
   }
 
-  worker_status->progress = 0.86f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.86f;
+  worker_status.do_update = true;
 
   iter.release_writers();
 
@@ -614,7 +613,7 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
    * completed, to avoid a name collision when creating the light
    * prim. */
   if (params.convert_world_material) {
-    world_material_to_dome_light(params, scene, usd_stage);
+    world_material_to_dome_light(params, &scene, usd_stage);
   }
 
   /* Set the default prim if it doesn't exist */
@@ -634,37 +633,37 @@ pxr::UsdStageRefPtr export_to_stage(const USDExportParams &params,
     process_scene_graph_instances(params, usd_stage);
   }
 
-  call_export_hooks(depsgraph, &iter, params.worker_status->reports);
+  call_export_hooks(depsgraph, iter, params.worker_status->reports);
 
-  worker_status->progress = 0.88f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.88f;
+  worker_status.do_update = true;
 
   /* Finish up by going back to the keyframe that was current before we started. */
-  if (scene->r.cfra != orig_frame) {
-    scene->r.cfra = orig_frame;
+  if (scene.r.cfra != orig_frame) {
+    scene.r.cfra = orig_frame;
     BKE_scene_graph_update_for_newframe(depsgraph);
   }
 
-  worker_status->progress = 0.9f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.9f;
+  worker_status.do_update = true;
 
   return usd_stage;
 }
 
-static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void export_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  ExportJobData *data = static_cast<ExportJobData *>(customdata);
-  data->export_ok = false;
-  data->start_time = timeit::Clock::now();
+  ExportJobData &data = *static_cast<ExportJobData *>(customdata);
+  data.export_ok = false;
+  data.start_time = timeit::Clock::now();
 
   G.is_rendering = true;
-  if (data->wm) {
-    WM_locked_interface_set(data->wm, true);
+  if (data.wm) {
+    WM_locked_interface_set(*data.wm, true);
   }
   G.is_break = false;
 
-  worker_status->progress = 0.01f;
-  worker_status->do_update = true;
+  worker_status.progress = 0.01f;
+  worker_status.do_update = true;
 
   /* Evaluate the depsgraph for exporting.
    *
@@ -673,22 +672,22 @@ static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
    * original data concurrently done from the main thread at this point. All necessary (deferred)
    * changes are expected to have been triggered and processed during depsgraph building in
    * #USD_export. */
-  BKE_scene_graph_update_tagged(data->depsgraph, data->bmain);
+  BKE_scene_graph_update_tagged(data.depsgraph, data.bmain);
 
-  worker_status->progress = 0.1f;
-  worker_status->do_update = true;
-  data->params.worker_status = worker_status;
+  worker_status.progress = 0.1f;
+  worker_status.do_update = true;
+  data.params.worker_status = &worker_status;
 
   pxr::UsdStageRefPtr usd_stage = export_to_stage(
-      data->params, data->depsgraph, data->unarchived_filepath);
+      data.params, data.depsgraph, data.unarchived_filepath);
   if (!usd_stage) {
     /* This happens when the USD JSON files cannot be found. When that happens,
      * the USD library doesn't know it has the functionality to write USDA and
      * USDC files, and creating a new UsdStage fails. */
-    BKE_reportf(worker_status->reports,
+    BKE_reportf(worker_status.reports,
                 RPT_ERROR,
                 "USD Export: unable to find suitable USD plugin to write %s",
-                data->unarchived_filepath);
+                data.unarchived_filepath);
     return;
   }
 
@@ -712,25 +711,25 @@ static void export_startjob(void *customdata, wmJobWorkerStatus *worker_status)
   /* The standard way is to mark the point instancer's prototypes as over. Reference in OpenUSD:
    * https://openusd.org/docs/api/class_usd_geom_point_instancer.html#:~:text=place%20them%20under%20a%20prim%20that%20is%20just%20an%20%22over%22
    */
-  for (pxr::UsdPrim &proto : proto_list) {
+  for (const pxr::UsdPrim &proto : proto_list) {
     proto.SetSpecifier(pxr::SdfSpecifierOver);
   }
 
   usd_stage->GetRootLayer()->Save();
 
-  data->export_ok = true;
-  worker_status->progress = 1.0f;
-  worker_status->do_update = true;
+  data.export_ok = true;
+  worker_status.progress = 1.0f;
+  worker_status.do_update = true;
 }
 
-static void export_endjob_usdz_cleanup(const ExportJobData *data)
+static void export_endjob_usdz_cleanup(const ExportJobData &data)
 {
-  if (!BLI_exists(data->unarchived_filepath)) {
+  if (!BLI_exists(data.unarchived_filepath)) {
     return;
   }
 
   char dir[FILE_MAX];
-  BLI_path_split_dir_part(data->unarchived_filepath, dir);
+  BLI_path_split_dir_part(data.unarchived_filepath, dir);
 
   char usdc_temp_dir[FILE_MAX];
   BLI_path_join(usdc_temp_dir, BKE_tempdir_session(), "USDZ", SEP_STR);
@@ -743,11 +742,11 @@ static void export_endjob_usdz_cleanup(const ExportJobData *data)
 
 static void export_endjob(void *customdata)
 {
-  ExportJobData *data = static_cast<ExportJobData *>(customdata);
+  ExportJobData &data = *static_cast<ExportJobData *>(customdata);
 
-  DEG_graph_free(data->depsgraph);
+  DEG_graph_free(data.depsgraph);
 
-  if (data->targets_usdz()) {
+  if (data.targets_usdz()) {
     /* NOTE: call to #perform_usdz_conversion has to be done here instead of the main threaded
      * worker callback (#export_startjob) because USDZ conversion requires changing the current
      * working directory. This is not safe to do from a non-main thread. Once the USD library fix
@@ -755,19 +754,19 @@ static void export_endjob(void *customdata)
      * block the main user interface anymore. */
     bool usd_conversion_success = perform_usdz_conversion(data);
     if (!usd_conversion_success) {
-      data->export_ok = false;
+      data.export_ok = false;
     }
 
     export_endjob_usdz_cleanup(data);
   }
 
-  if (!data->export_ok && BLI_exists(data->unarchived_filepath)) {
-    BLI_delete(data->unarchived_filepath, false, false);
+  if (!data.export_ok && BLI_exists(data.unarchived_filepath)) {
+    BLI_delete(data.unarchived_filepath, false, false);
   }
 
   G.is_rendering = false;
-  if (data->wm) {
-    WM_locked_interface_set(data->wm, false);
+  if (data.wm) {
+    WM_locked_interface_set(*data.wm, false);
   }
   report_job_duration(data);
 }
@@ -777,7 +776,7 @@ static void export_endjob(void *customdata)
  * The temporary files will be created in Blender's temporary session storage.
  * The `.usdz` file will then be moved to `job->usdz_filepath`.
  */
-static void create_temp_path_for_usdz_export(const char *filepath, io::usd::ExportJobData *job)
+static void create_temp_path_for_usdz_export(const char *filepath, io::usd::ExportJobData &job)
 {
   char usdc_file[FILE_MAX];
   STRNCPY(usdc_file, BLI_path_basename(filepath));
@@ -789,72 +788,70 @@ static void create_temp_path_for_usdz_export(const char *filepath, io::usd::Expo
   char usdc_temp_filepath[FILE_MAX];
   BLI_path_join(usdc_temp_filepath, BKE_tempdir_session(), "USDZ", usdc_file);
 
-  STRNCPY(job->unarchived_filepath, usdc_temp_filepath);
-  STRNCPY(job->usdz_filepath, filepath);
+  STRNCPY(job.unarchived_filepath, usdc_temp_filepath);
+  STRNCPY(job.usdz_filepath, filepath);
 }
 
-static void set_job_filepath(io::usd::ExportJobData *job, const char *filepath)
+static void set_job_filepath(io::usd::ExportJobData &job, const char *filepath)
 {
   if (BLI_path_extension_check_n(filepath, ".usdz", nullptr)) {
     create_temp_path_for_usdz_export(filepath, job);
     return;
   }
 
-  STRNCPY(job->unarchived_filepath, filepath);
-  job->usdz_filepath[0] = '\0';
+  STRNCPY(job.unarchived_filepath, filepath);
+  job.usdz_filepath[0] = '\0';
 }
 
 bool USD_export(const bContext *C,
                 const char *filepath,
-                const USDExportParams *params,
+                const USDExportParams &params,
                 bool as_background_job,
                 ReportList *reports)
 {
-  if (!io::usd::export_params_valid(*params)) {
+  if (!io::usd::export_params_valid(params)) {
     return false;
   }
 
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Scene *scene = CTX_data_scene(C);
 
-  io::usd::ExportJobData *job = MEM_new<io::usd::ExportJobData>("ExportJobData");
+  io::usd::ExportJobData &job = *MEM_new<io::usd::ExportJobData>("ExportJobData");
 
-  job->bmain = CTX_data_main(C);
-  job->wm = CTX_wm_manager(C);
-  job->scene = scene;
-  job->export_ok = false;
+  job.bmain = CTX_data_main(C);
+  job.wm = CTX_wm_manager(*C);
+  job.scene = scene;
+  job.export_ok = false;
   set_job_filepath(job, filepath);
 
-  ED_editors_flush_edits(job->bmain);
+  ED_editors_flush_edits(*job.bmain);
 
-  job->depsgraph = DEG_graph_new(job->bmain, scene, view_layer, params->evaluation_mode);
-  job->params = *params;
+  job.depsgraph = &DEG_graph_new(job.bmain, scene, view_layer, params.evaluation_mode);
+  job.params = params;
 
   /* Construct the depsgraph for exporting.
    *
    * Has to be done from main thread currently, as it may affect Main original data (e.g. when
    * doing deferred update of the view-layers, see #112534 for details). */
-  if (job->params.collection[0]) {
+  if (job.params.collection[0]) {
     Collection *collection = reinterpret_cast<Collection *>(
-        BKE_libblock_find_name(job->bmain, ID_GR, job->params.collection));
+        BKE_libblock_find_name(job.bmain, ID_GR, job.params.collection));
     if (!collection) {
-      BKE_reportf(reports,
-                  RPT_ERROR,
-                  "USD Export: Unable to find collection '%s'",
-                  job->params.collection);
+      BKE_reportf(
+          reports, RPT_ERROR, "USD Export: Unable to find collection '%s'", job.params.collection);
       return false;
     }
 
-    DEG_graph_build_from_collection(job->depsgraph, collection);
+    DEG_graph_build_from_collection(job.depsgraph, collection);
   }
   else {
-    DEG_graph_build_from_view_layer(job->depsgraph);
+    DEG_graph_build_from_view_layer(job.depsgraph);
   }
 
   bool export_ok = false;
   if (as_background_job) {
-    wmJob *wm_job = WM_jobs_get(job->wm,
-                                CTX_wm_window(C),
+    wmJob &wm_job = WM_jobs_get(job.wm,
+                                CTX_wm_window(*C),
                                 scene,
                                 "Exporting USD...",
                                 WM_JOB_PROGRESS,
@@ -862,22 +859,22 @@ bool USD_export(const bContext *C,
 
     /* setup job */
     WM_jobs_customdata_set(
-        wm_job, job, [](void *j) { MEM_delete(static_cast<io::usd::ExportJobData *>(j)); });
+        wm_job, &job, [](void *j) { MEM_delete(static_cast<io::usd::ExportJobData *>(j)); });
     WM_jobs_timer(wm_job, 0.1, NC_SCENE | ND_FRAME, NC_SCENE | ND_FRAME);
     WM_jobs_callbacks(wm_job, io::usd::export_startjob, nullptr, nullptr, io::usd::export_endjob);
 
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(*C), wm_job);
   }
   else {
     wmJobWorkerStatus worker_status = {};
     /* Use the operator's reports in non-background case. */
     worker_status.reports = reports;
 
-    io::usd::export_startjob(job, &worker_status);
-    io::usd::export_endjob(job);
-    export_ok = job->export_ok;
+    io::usd::export_startjob(&job, worker_status);
+    io::usd::export_endjob(&job);
+    export_ok = job.export_ok;
 
-    MEM_delete(job);
+    MEM_delete(&job);
   }
 
   return export_ok;

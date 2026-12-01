@@ -182,22 +182,22 @@ static void dump_meshgl(const MeshGL &mgl, const std::string &name)
 static const char *domain_names[] = {
     "point", "edge", "face", "corner", "curve", "instance", "layer"};
 
-static void dump_mesh(const Mesh *mesh, const std::string &name)
+static void dump_mesh(const Mesh &mesh, const std::string &name)
 {
   std::cout << "\nMesh " << name << ":\n"
-            << "verts_num = " << mesh->verts_num << "\nfaces_num = " << mesh->faces_num
-            << "\nedges_num = " << mesh->edges_num << "\ncorners_num = " << mesh->corners_num
+            << "verts_num = " << mesh.verts_num << "\nfaces_num = " << mesh.faces_num
+            << "\nedges_num = " << mesh.edges_num << "\ncorners_num = " << mesh.corners_num
             << "\n";
-  dump_span(mesh->vert_positions(), "verts");
-  dump_span(mesh->edges(), "edges");
-  dump_span(mesh->corner_verts(), "corner_verts");
-  dump_span(mesh->corner_edges(), "corner_edges");
-  dump_span(mesh->face_offsets(), "face_offsets");
+  dump_span(mesh.vert_positions(), "verts");
+  dump_span(mesh.edges(), "edges");
+  dump_span(mesh.corner_verts(), "corner_verts");
+  dump_span(mesh.corner_edges(), "corner_edges");
+  dump_span(mesh.face_offsets(), "face_offsets");
   std::cout << "triangulation:\n";
-  dump_span(mesh->corner_tris(), "corner_tris");
-  dump_span(mesh->corner_tri_faces(), "corner_tri_faces");
+  dump_span(mesh.corner_tris(), "corner_tris");
+  dump_span(mesh.corner_tri_faces(), "corner_tri_faces");
   std::cout << "attributes:\n";
-  bke::AttributeAccessor attrs = mesh->attributes();
+  bke::AttributeAccessor attrs = mesh.attributes();
   attrs.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (ELEM(iter.name, "position", ".edge_verts", ".corner_vert", ".corner_edge")) {
       return;
@@ -229,8 +229,8 @@ static void dump_mesh(const Mesh *mesh, const std::string &name)
     }
   });
   std::cout << "materials:\n";
-  for (int i = 0; i < mesh->totcol; i++) {
-    std::cout << "[" << i << "]: " << (mesh->mat[i] ? mesh->mat[i]->id.name + 2 : "none") << "\n";
+  for (int i = 0; i < mesh.totcol; i++) {
+    std::cout << "[" << i << "]: " << (mesh.mat[i] ? mesh.mat[i]->id.name + 2 : "none") << "\n";
   }
 }
 
@@ -355,9 +355,9 @@ static void get_manifolds(MutableSpan<Manifold> manifolds,
       transformed_meshes[i] = meshes[i];
     }
     else {
-      Mesh *transformed_mesh = BKE_mesh_copy_for_eval(*meshes[i]);
-      bke::mesh_transform(*transformed_mesh, transforms[i], false);
-      transformed_meshes[i] = transformed_mesh;
+      Mesh &transformed_mesh = *BKE_mesh_copy_for_eval(*meshes[i]);
+      bke::mesh_transform(transformed_mesh, transforms[i], false);
+      transformed_meshes[i] = &transformed_mesh;
     }
   }
 
@@ -512,14 +512,14 @@ class OutToInMaps {
   const MeshOffsets *mesh_offsets_;
 
  public:
-  OutToInMaps(const MeshAssembly *mesh_assembly,
-              const Mesh *joined_mesh,
-              const Mesh *output_mesh,
-              const MeshOffsets *mesh_offsets)
-      : mesh_assembly_(mesh_assembly),
-        joined_mesh_(joined_mesh),
-        output_mesh_(output_mesh),
-        mesh_offsets_(mesh_offsets)
+  OutToInMaps(const MeshAssembly &mesh_assembly,
+              const Mesh &joined_mesh,
+              const Mesh &output_mesh,
+              const MeshOffsets &mesh_offsets)
+      : mesh_assembly_(&mesh_assembly),
+        joined_mesh_(&joined_mesh),
+        output_mesh_(&output_mesh),
+        mesh_offsets_(&mesh_offsets)
   {
   }
 
@@ -661,8 +661,8 @@ Span<int> OutToInMaps::ensure_edge_map()
   if (dbg_level > 0) {
     std::cout << "\nensure_edge_map\n";
     if (dbg_level > 1) {
-      dump_mesh(joined_mesh_, "joined_mesh");
-      dump_mesh(output_mesh_, "output_mesh");
+      dump_mesh(*joined_mesh_, "joined_mesh");
+      dump_mesh(*output_mesh_, "output_mesh");
     }
   }
   /* There may be better ways to get the edge map, but for now
@@ -1506,8 +1506,8 @@ static MeshAssembly assemble_mesh_from_meshgl(MeshGL &mgl, const MeshOffsets &me
  * Find the edges that are the result of intersecting one mesh with another,
  * and add their indices to \a r_intersecting_edges.
  */
-static void get_intersecting_edges(Vector<int> *r_intersecting_edges,
-                                   const Mesh *mesh,
+static void get_intersecting_edges(Vector<int> &r_intersecting_edges,
+                                   const Mesh &mesh,
                                    OutToInMaps &out_to_in,
                                    const MeshOffsets &mesh_offsets)
 {
@@ -1517,10 +1517,10 @@ static void get_intersecting_edges(Vector<int> *r_intersecting_edges,
 #  ifdef DEBUG_TIME
   timeit::ScopedTimer timer("get_intersecting_edges");
 #  endif
-  const OffsetIndices<int> faces = mesh->faces();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_edges = mesh.corner_edges();
   const Span<int> face_map = out_to_in.ensure_face_map();
-  Array<int> edge_first_face(mesh->edges_num, -1);
+  Array<int> edge_first_face(mesh.edges_num, -1);
   for (int face_i : faces.index_range()) {
     for (const int edge_i : corner_edges.slice(faces[face_i])) {
       int face2_i = edge_first_face[edge_i];
@@ -1534,7 +1534,7 @@ static void get_intersecting_edges(Vector<int> *r_intersecting_edges,
         int m2 = mesh_id_for_face(in_face2_i, mesh_offsets);
         BLI_assert(m1 != -1 && m2 != -1);
         if (m1 != m2) {
-          r_intersecting_edges->append(edge_i);
+          r_intersecting_edges.append(edge_i);
         }
       }
     }
@@ -1546,25 +1546,25 @@ static void get_intersecting_edges(Vector<int> *r_intersecting_edges,
  * the plane's normal, and *r_origin_offset to be the vector that goes
  * from the origin to the plane in the normal direction.
  */
-static bool is_plane(const Mesh *mesh,
+static bool is_plane(const Mesh &mesh,
                      const float4x4 &transform,
-                     float3 *r_normal,
-                     float *r_origin_offset)
+                     float3 &r_normal,
+                     float &r_origin_offset)
 {
-  if (mesh->faces_num != 1 || mesh->verts_num != 4) {
+  if (mesh.faces_num != 1 || mesh.verts_num != 4) {
     return false;
   }
   float3 vpos[4];
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<int> f_corners = mesh->corner_verts().slice(mesh->faces()[0]);
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int> f_corners = mesh.corner_verts().slice(mesh.faces()[0]);
   for (int i = 0; i < 4; i++) {
     mul_v3_m4v3(vpos[i], transform.ptr(), positions[f_corners[i]]);
   }
   float3 norm1 = math::normal_tri(vpos[0], vpos[1], vpos[2]);
   float3 norm2 = math::normal_tri(vpos[0], vpos[2], vpos[3]);
   if (math::almost_equal_relative(norm1, norm2, 1e-5f)) {
-    *r_normal = norm1;
-    *r_origin_offset = math::dot(norm1, vpos[0]);
+    r_normal = norm1;
+    r_origin_offset = math::dot(norm1, vpos[0]);
     return true;
   }
   return false;
@@ -1576,24 +1576,24 @@ static bool is_plane(const Mesh *mesh,
  * and distance from origin \a origin_offset.
  * If there is an error, set *r_error appropriately.
  */
-static MeshGL mesh_trim_manifold(Manifold &manifold0,
+static MeshGL mesh_trim_manifold(const Manifold &manifold0,
                                  float3 normal,
                                  float origin_offset,
                                  const MeshOffsets &mesh_offsets,
-                                 BooleanError *r_error)
+                                 BooleanError &r_error)
 {
   Manifold man_result = manifold0.TrimByPlane(manifold::vec3(normal[0], normal[1], normal[2]),
                                               double(origin_offset));
   MeshGL meshgl = man_result.GetMeshGL();
   if (man_result.Status() != Manifold::Error::NoError) {
     if (man_result.Status() == Manifold::Error::ResultTooLarge) {
-      r_error->type = BooleanErrorType::ResultTooBig;
+      r_error.type = BooleanErrorType::ResultTooBig;
     }
     else if (man_result.Status() == Manifold::Error::NotManifold) {
-      r_error->type = BooleanErrorType::NonManifold;
+      r_error.type = BooleanErrorType::NonManifold;
     }
     else {
-      r_error->type = BooleanErrorType::UnknownError;
+      r_error.type = BooleanErrorType::UnknownError;
     }
     return meshgl;
   }
@@ -1619,8 +1619,8 @@ static MeshGL mesh_trim_manifold(Manifold &manifold0,
  * If \a r_intersecting_edges is not null, fill it with the edge indices
  * of edges that separate two different meshes of the input.
  */
-static Mesh *meshgl_to_mesh(MeshGL &mgl,
-                            const Mesh *joined_mesh,
+static Mesh &meshgl_to_mesh(MeshGL &mgl,
+                            const Mesh &joined_mesh,
                             Span<const Mesh *> meshes,
                             const Span<Array<short>> material_remaps,
                             const MeshOffsets &mesh_offsets,
@@ -1636,7 +1636,7 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
   BLI_assert(mgl.mergeFromVert.empty());
 
   if (mgl.vertProperties.empty() || mgl.triVerts.empty()) {
-    Mesh *mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+    Mesh &mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
     BKE_mesh_copy_parameters_for_eval(mesh, joined_mesh);
     return mesh;
   }
@@ -1648,21 +1648,21 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
   /* Make a new Mesh, now that we know the number of vertices and faces. Corners will be counted
    * using the mesh's face offsets, and we will use Blender's parallelized function to calculate
    * edges later. */
-  Mesh *mesh = bke::mesh_new_no_attributes(verts_num, 0, faces_num, 0);
+  Mesh &mesh = bke::mesh_new_no_attributes(verts_num, 0, faces_num, 0);
   BKE_mesh_copy_parameters_for_eval(mesh, joined_mesh);
 
   /* First the face offsets store the size of each result face, then we accumulate them to form the
    * final offsets. */
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
   threading::parallel_for(IndexRange(faces_num), 10'000, [&](const IndexRange range) {
     for (const int face : range) {
       face_offsets[face] = ma.new_faces[face].verts.size();
     }
   });
   const OffsetIndices<int> faces = offset_indices::accumulate_counts_to_offsets(face_offsets);
-  mesh->corners_num = faces.total_size();
+  mesh.corners_num = faces.total_size();
 
-  bke::MutableAttributeAccessor output_attrs = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor output_attrs = mesh.attributes_for_write();
 
   /* Write corner vertex references. */
   {
@@ -1670,7 +1670,7 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
     timeit::ScopedTimer timer_c("calculate faces");
 #  endif
     output_attrs.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
-    MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
+    MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
     threading::parallel_for(IndexRange(faces_num), 10'000, [&](const IndexRange range) {
       for (const int face : range) {
         corner_verts.slice(faces[face]).copy_from(ma.new_faces[face].verts);
@@ -1685,23 +1685,23 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
 #  endif
     BLI_assert(!output_attrs.contains("position"));
     BLI_assert(mgl.numProp == 3);
-    auto *sharing_info = new ImplicitSharedValue<std::vector<float>>(
+    const auto &sharing_info = *new ImplicitSharedValue<std::vector<float>>(
         std::move(mgl.vertProperties));
-    const bke::AttributeInitShared init(sharing_info->data.data(), *sharing_info);
+    const bke::AttributeInitShared init(sharing_info.data.data(), sharing_info);
     output_attrs.add<float3>("position", bke::AttrDomain::Point, init);
-    sharing_info->remove_user_and_delete_if_last();
+    sharing_info.remove_user_and_delete_if_last();
   }
 
   {
 #  ifdef DEBUG_TIME
     timeit::ScopedTimer timer_e("calculating edges");
 #  endif
-    bke::mesh_calc_edges(*mesh, false, false);
+    bke::mesh_calc_edges(mesh, false, false);
   }
 
-  BLI_assert(bke::mesh_is_valid(*mesh));
+  BLI_assert(bke::mesh_is_valid(mesh));
 
-  OutToInMaps out_to_in(&ma, joined_mesh, mesh, &mesh_offsets);
+  OutToInMaps out_to_in(ma, joined_mesh, mesh, mesh_offsets);
 
   {
 #  ifdef DEBUG_TIME
@@ -1716,7 +1716,7 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
      * We'll do corner interpolation in a separate pass so as to do
      * such attributes at once for a given face.
      */
-    bke::AttributeAccessor join_attrs = joined_mesh->attributes();
+    bke::AttributeAccessor join_attrs = joined_mesh.attributes();
 
     join_attrs.foreach_attribute([&](const bke::AttributeIter &iter) {
       if (iter.domain == bke::AttrDomain::Corner) {
@@ -1786,19 +1786,19 @@ static Mesh *meshgl_to_mesh(MeshGL &mgl,
     interpolate_corner_attributes(output_attrs,
                                   join_attrs,
                                   mesh,
-                                  joined_mesh,
+                                  &joined_mesh,
                                   out_to_in.ensure_corner_map(),
                                   out_to_in.ensure_face_map());
 
     if (r_intersecting_edges != nullptr) {
-      get_intersecting_edges(r_intersecting_edges, mesh, out_to_in, mesh_offsets);
+      get_intersecting_edges(*r_intersecting_edges, mesh, out_to_in, mesh_offsets);
     }
   }
 
-  mesh->tag_loose_verts_none();
-  mesh->tag_overlapping_none();
+  mesh.tag_loose_verts_none();
+  mesh.tag_overlapping_none();
 
-  BLI_assert(bke::mesh_is_valid(*mesh));
+  BLI_assert(bke::mesh_is_valid(mesh));
 
   return mesh;
 }
@@ -1808,13 +1808,13 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
                             const Span<Array<short>> material_remaps,
                             const BooleanOpParameters op_params,
                             Vector<int> *r_intersecting_edges,
-                            BooleanError *r_error)
+                            BooleanError &r_error)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
     std::cout << "\nMESH_BOOLEAN_MANIFOLD with " << meshes.size() << " args\n";
   }
-  r_error->type = BooleanErrorType::NoError;
+  r_error.type = BooleanErrorType::NoError;
   try {
 #  ifdef DEBUG_TIME
     timeit::ScopedTimer timer("MANIFOLD BOOLEAN");
@@ -1843,27 +1843,27 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
       float origin_offset;
       if (meshes_num == 2 && op == Operation::Difference &&
           manifolds[0].Status() == Manifold::Error::NoError &&
-          is_plane(meshes[1], transforms[1], &normal, &origin_offset))
+          is_plane(*meshes[1], transforms[1], normal, origin_offset))
       {
 #  ifdef DEBUG_TIME
         timeit::ScopedTimer timer_trim("DOING BOOLEAN SLICE, GETTING MESH_GL RESULT");
 #  endif
         meshgl_result = mesh_trim_manifold(
             manifolds[0], normal, origin_offset, mesh_offsets, r_error);
-        if (r_error->type != BooleanErrorType::NoError) {
+        if (r_error.type != BooleanErrorType::NoError) {
           return nullptr;
         }
       }
       else {
         for (int i = 0; i < manifolds.size(); i++) {
           if (manifolds[i].Status() == Manifold::Error::NotManifold) {
-            r_error->type = BooleanErrorType::NonManifold;
-            r_error->non_manifold_mesh_indices.append(i);
+            r_error.type = BooleanErrorType::NonManifold;
+            r_error.non_manifold_mesh_indices.append(i);
           }
         }
 
-        if (r_error->non_manifold_mesh_indices.is_empty()) {
-          r_error->type = BooleanErrorType::UnknownError;
+        if (r_error.non_manifold_mesh_indices.is_empty()) {
+          r_error.type = BooleanErrorType::UnknownError;
         }
         return nullptr;
       }
@@ -1881,10 +1881,10 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
       /* Have to wait until after converting to MeshGL to check status. */
       if (man_result.Status() != Manifold::Error::NoError) {
         if (man_result.Status() == Manifold::Error::ResultTooLarge) {
-          r_error->type = BooleanErrorType::ResultTooBig;
+          r_error.type = BooleanErrorType::ResultTooBig;
         }
         else {
-          r_error->type = BooleanErrorType::UnknownError;
+          r_error.type = BooleanErrorType::UnknownError;
         }
         if (dbg_level > 0) {
           std::cout << "manifold boolean returned with error status\n";
@@ -1905,8 +1905,12 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
 #  ifdef DEBUG_TIME
       timeit::ScopedTimer timer_out("MESHGL RESULT TO MESH");
 #  endif
-      mesh_result = meshgl_to_mesh(
-          meshgl_result, joined_mesh, meshes, material_remaps, mesh_offsets, r_intersecting_edges);
+      mesh_result = &meshgl_to_mesh(meshgl_result,
+                                    *joined_mesh,
+                                    meshes,
+                                    material_remaps,
+                                    mesh_offsets,
+                                    r_intersecting_edges);
     }
     return mesh_result;
   }
@@ -1916,7 +1920,7 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
   catch (...) {
     std::cout << "mesh_boolean_manifold: unknown exception\n";
   }
-  r_error->type = BooleanErrorType::UnknownError;
+  r_error.type = BooleanErrorType::UnknownError;
   return nullptr;
 }
 

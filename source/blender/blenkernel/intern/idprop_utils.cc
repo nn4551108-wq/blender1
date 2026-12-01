@@ -84,7 +84,7 @@ static void idp_str_append_escape(ReprState *state,
   }
 }
 
-static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
+static void idp_repr_fn_recursive(ReprState *state, const IDProperty &prop)
 {
 /* NOTE: 'strlen' will be calculated at compile time for literals. */
 #define STR_APPEND_STR(str) state->str_append_fn(state->user_data, str, uint(strlen(str)))
@@ -96,81 +96,80 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
   state->str_append_fn( \
       state->user_data, state->buf, uint(SNPRINTF_RLEN(state->buf, format, __VA_ARGS__)))
 
-  switch (prop->type) {
+  switch (prop.type) {
     case IDP_STRING: {
-      STR_APPEND_STR_LEN_QUOTE(IDP_string_get(prop), uint(std::max(0, prop->len - 1)));
+      STR_APPEND_STR_LEN_QUOTE(IDP_string_get(&prop), uint(std::max(0, prop.len - 1)));
       break;
     }
     case IDP_INT: {
-      if (const IDPropertyUIDataEnumItem *item = prop->ui_data ? IDP_EnumItemFind(prop) : nullptr)
-      {
+      if (const IDPropertyUIDataEnumItem *item = prop.ui_data ? IDP_EnumItemFind(prop) : nullptr) {
         STR_APPEND_STR_QUOTE(item->name);
       }
       else {
-        STR_APPEND_FMT("%d", IDP_int_get(prop));
+        STR_APPEND_FMT("%d", IDP_int_get(&prop));
       }
       break;
     }
     case IDP_FLOAT: {
-      STR_APPEND_FMT("%g", double(IDP_float_get(prop)));
+      STR_APPEND_FMT("%g", double(IDP_float_get(&prop)));
       break;
     }
     case IDP_DOUBLE: {
-      STR_APPEND_FMT("%g", IDP_double_get(prop));
+      STR_APPEND_FMT("%g", IDP_double_get(&prop));
       break;
     }
     case IDP_BOOLEAN: {
-      STR_APPEND_FMT("%s", IDP_bool_get(prop) ? "True" : "False");
+      STR_APPEND_FMT("%s", IDP_bool_get(&prop) ? "True" : "False");
       break;
     }
     case IDP_ARRAY: {
       STR_APPEND_STR("[");
-      switch (prop->subtype) {
+      switch (prop.subtype) {
         case IDP_INT:
-          for (const int *v = static_cast<const int *>(prop->data.pointer), *v_end = v + prop->len;
+          for (const int *v = static_cast<const int *>(prop.data.pointer), *v_end = v + prop.len;
                v != v_end;
                v++)
           {
-            if (v != prop->data.pointer) {
+            if (v != prop.data.pointer) {
               STR_APPEND_STR(", ");
             }
             STR_APPEND_FMT("%d", *v);
           }
           break;
         case IDP_FLOAT:
-          for (const float *v = static_cast<const float *>(prop->data.pointer),
-                           *v_end = v + prop->len;
+          for (const float *v = static_cast<const float *>(prop.data.pointer),
+                           *v_end = v + prop.len;
                v != v_end;
                v++)
           {
-            if (v != prop->data.pointer) {
+            if (v != prop.data.pointer) {
               STR_APPEND_STR(", ");
             }
             STR_APPEND_FMT("%g", double(*v));
           }
           break;
         case IDP_DOUBLE:
-          for (const double *v = static_cast<const double *>(prop->data.pointer),
-                            *v_end = v + prop->len;
+          for (const double *v = static_cast<const double *>(prop.data.pointer),
+                            *v_end = v + prop.len;
                v != v_end;
                v++)
           {
-            if (v != prop->data.pointer) {
+            if (v != prop.data.pointer) {
               STR_APPEND_STR(", ");
             }
             STR_APPEND_FMT("%g", *v);
           }
           break;
         case IDP_BOOLEAN:
-          for (const double *v = static_cast<const double *>(prop->data.pointer),
-                            *v_end = v + prop->len;
+          for (const double *v = static_cast<const double *>(prop.data.pointer),
+                            *v_end = v + prop.len;
                v != v_end;
                v++)
           {
-            if (v != prop->data.pointer) {
+            if (v != prop.data.pointer) {
               STR_APPEND_STR(", ");
             }
-            STR_APPEND_FMT("%s", IDP_bool_get(prop) ? "True" : "False");
+            STR_APPEND_FMT("%s", IDP_bool_get(&prop) ? "True" : "False");
           }
           break;
       }
@@ -179,34 +178,34 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
     }
     case IDP_IDPARRAY: {
       STR_APPEND_STR("[");
-      for (const IDProperty *v = static_cast<const IDProperty *>(prop->data.pointer),
-                            *v_end = v + prop->len;
+      for (const IDProperty *v = static_cast<const IDProperty *>(prop.data.pointer),
+                            *v_end = v + prop.len;
            v != v_end;
            v++)
       {
-        if (v != prop->data.pointer) {
+        if (v != prop.data.pointer) {
           STR_APPEND_STR(", ");
         }
-        idp_repr_fn_recursive(state, v);
+        idp_repr_fn_recursive(state, *v);
       }
       STR_APPEND_STR("]");
       break;
     }
     case IDP_GROUP: {
       STR_APPEND_STR("{");
-      for (const IDProperty &subprop : prop->data.group) {
-        if (&subprop != prop->data.group.first()) {
+      for (const IDProperty &subprop : prop.data.group) {
+        if (&subprop != prop.data.group.first()) {
           STR_APPEND_STR(", ");
         }
         STR_APPEND_STR_QUOTE(subprop.name);
         STR_APPEND_STR(": ");
-        idp_repr_fn_recursive(state, &subprop);
+        idp_repr_fn_recursive(state, subprop);
       }
       STR_APPEND_STR("}");
       break;
     }
     case IDP_ID: {
-      const ID *id = static_cast<const ID *>(prop->data.pointer);
+      const ID *id = static_cast<const ID *>(prop.data.pointer);
       if (id != nullptr) {
         STR_APPEND_STR("bpy.data.");
         STR_APPEND_STR(BKE_idtype_idcode_to_name_plural(GS(id->name)));
@@ -221,7 +220,7 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
     }
     IDP_ANY_STRUCT_TYPE_CASE: {
       STR_APPEND_STR("<");
-      if (const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type)) {
+      if (const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop.type)) {
         STR_APPEND_STR(info->rna_identifier.c_str());
       }
       else {
@@ -242,7 +241,7 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
 #undef STR_APPEND_FMT
 }
 
-void IDP_repr_fn(const IDProperty *prop,
+void IDP_repr_fn(const IDProperty &prop,
                  void (*str_append_fn)(void *user_data, const char *str, uint str_len),
                  void *user_data)
 {
@@ -257,7 +256,7 @@ static void repr_str(void *user_data, const char *str, uint len)
   BLI_dynstr_nappend(static_cast<DynStr *>(user_data), str, int(len));
 }
 
-char *IDP_reprN(const IDProperty *prop, uint *r_len)
+char *IDP_reprN(const IDProperty &prop, uint *r_len)
 {
   DynStr *ds = BLI_dynstr_new();
   IDP_repr_fn(prop, repr_str, ds);
@@ -269,10 +268,10 @@ char *IDP_reprN(const IDProperty *prop, uint *r_len)
   return cstring;
 }
 
-void IDP_print(const IDProperty *prop)
+void IDP_print(const IDProperty &prop)
 {
-  char *repr = IDP_reprN(prop, nullptr);
-  printf("IDProperty(%p): ", prop);
+  const char *repr = IDP_reprN(prop, nullptr);
+  printf("IDProperty(%p): ", &prop);
   puts(repr);
   MEM_delete(repr);
 }
@@ -328,9 +327,9 @@ const char *IDP_type_str(const eIDPropertyType type, const short sub_type)
   return "Unknown";
 }
 
-const char *IDP_type_str(const IDProperty *prop)
+const char *IDP_type_str(const IDProperty &prop)
 {
-  return IDP_type_str(eIDPropertyType(prop->type), prop->subtype);
+  return IDP_type_str(eIDPropertyType(prop.type), prop.subtype);
 }
 
 /** \} */

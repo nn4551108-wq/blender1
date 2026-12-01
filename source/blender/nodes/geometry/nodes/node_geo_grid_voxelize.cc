@@ -105,7 +105,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGridVoxelize"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridVoxelize"_ustr);
   ntype.ui_name = "Voxelize Grid";
   ntype.ui_description =
       "Remove sparseness from a volume grid by making the active tiles into voxels";

@@ -42,7 +42,7 @@ using ItemIterator = Vector<nodes::ItemDeclarationPtr>::const_iterator;
 namespace ui {
 namespace nodes {
 
-static void draw_node_input(bContext *C, Layout &layout, PointerRNA *node_ptr, bNodeSocket &socket)
+static void draw_node_input(bContext *C, Layout &layout, PointerRNA &node_ptr, bNodeSocket &socket)
 {
   BLI_assert(socket.typeinfo != nullptr);
   /* Ignore disabled sockets and linked sockets and sockets without a `draw` callback. */
@@ -61,7 +61,7 @@ static void draw_node_input(bContext *C, Layout &layout, PointerRNA *node_ptr, b
   if (ELEM(socket.type, SOCK_GEOMETRY, SOCK_MATRIX, SOCK_SHADER, SOCK_BUNDLE, SOCK_CLOSURE)) {
     return;
   }
-  const bNode &node = *static_cast<bNode *>(node_ptr->data);
+  const bNode &node = *static_cast<bNode *>(node_ptr.data);
   if (node.is_reroute()) {
     return;
   }
@@ -69,11 +69,11 @@ static void draw_node_input(bContext *C, Layout &layout, PointerRNA *node_ptr, b
     return;
   }
 
-  PointerRNA socket_ptr = RNA_pointer_create_discrete(node_ptr->owner_id, RNA_NodeSocket, &socket);
+  PointerRNA socket_ptr = RNA_pointer_create_discrete(node_ptr.owner_id, RNA_NodeSocket, &socket);
   const StringRef text = CTX_IFACE_(bke::node_socket_translation_context(socket),
                                     bke::node_socket_label(socket));
   Layout &row = layout.row(true);
-  socket.typeinfo->draw(C, &row, &socket_ptr, node_ptr, text);
+  socket.typeinfo->draw(C, &row, socket_ptr, &node_ptr, text);
 }
 
 static bool panel_has_used_inputs(const bNode &node, const PanelDeclaration &panel_decl)
@@ -100,7 +100,7 @@ static bool panel_has_used_inputs(const bNode &node, const PanelDeclaration &pan
 static void draw_node_inputs_recursive(bContext *C,
                                        Layout &layout,
                                        bNode &node,
-                                       PointerRNA *node_ptr,
+                                       PointerRNA &node_ptr,
                                        const PanelDeclaration &panel_decl)
 {
   /* TODO: Use flag on the panel state instead which is better for dynamic panel amounts. */
@@ -128,7 +128,7 @@ static void draw_node_inputs_recursive(bContext *C,
     else if (const auto *layout_decl = dynamic_cast<const LayoutDeclaration *>(item_decl)) {
       if (!layout_decl->is_default) {
         Layout &column = panel.body->column(false);
-        layout_decl->draw(column, C, node_ptr);
+        layout_decl->draw(column, C, &node_ptr);
       }
     }
   }
@@ -157,7 +157,7 @@ void template_node_inputs(Layout *layout, bContext *C, PointerRNA *ptr)
     const NodeDeclaration &node_decl = *node.declaration();
     for (const ItemDeclaration *item_decl : node_decl.root_items) {
       if (const auto *panel_decl = dynamic_cast<const PanelDeclaration *>(item_decl)) {
-        nodes::draw_node_inputs_recursive(C, *layout, node, ptr, *panel_decl);
+        nodes::draw_node_inputs_recursive(C, *layout, node, *ptr, *panel_decl);
       }
       else if (const auto *socket_decl = dynamic_cast<const SocketDeclaration *>(item_decl)) {
         bNodeSocket &socket = node.socket_by_decl(*socket_decl);
@@ -174,7 +174,7 @@ void template_node_inputs(Layout *layout, bContext *C, PointerRNA *ptr)
           (*socket_decl->custom_draw_fn)(params);
         }
         else if (socket_decl->in_out == SOCK_IN) {
-          nodes::draw_node_input(C, *layout, ptr, socket);
+          nodes::draw_node_input(C, *layout, *ptr, socket);
         }
       }
       else if (const auto *layout_decl = dynamic_cast<const LayoutDeclaration *>(item_decl)) {
@@ -188,7 +188,7 @@ void template_node_inputs(Layout *layout, bContext *C, PointerRNA *ptr)
   else {
     /* Draw socket values using the flat inputs list. */
     for (bNodeSocket *input : node.runtime->inputs) {
-      nodes::draw_node_input(C, *layout, ptr, *input);
+      nodes::draw_node_input(C, *layout, *ptr, *input);
     }
   }
 }
@@ -199,9 +199,9 @@ void template_node_inputs(Layout *layout, bContext *C, PointerRNA *ptr)
 /** \name Compositor Effect Strip Inputs Template
  * \{ */
 
-void template_compositor_strip_inputs(Layout *layout, bContext *C, PointerRNA *strip_ptr)
+void template_compositor_strip_inputs(Layout *layout, const bContext *C, PointerRNA *strip_ptr)
 {
-  blender::nodes::draw_compositor_nodes_effect_ui(*C, strip_ptr, *layout);
+  blender::nodes::draw_compositor_nodes_effect_ui(*C, *strip_ptr, *layout);
 }
 
 /** \} */

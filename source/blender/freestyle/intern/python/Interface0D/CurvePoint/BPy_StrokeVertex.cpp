@@ -111,7 +111,7 @@ static int StrokeVertex_init(BPy_StrokeVertex *self, PyObject *args, PyObject *k
       PyErr_SetString(PyExc_TypeError, "argument 2 is an invalid StrokeVertex object");
       return -1;
     }
-    self->sv = new StrokeVertex(sv1, sv2, t3d);
+    self->sv = new StrokeVertex(*sv1, *sv2, t3d);
   }
   else if ((void)PyErr_Clear(),
            PyArg_ParseTupleAndKeywords(args,
@@ -175,17 +175,17 @@ static int StrokeVertex_mathutils_check(blender::BaseMathObject *bmo)
 
 static int StrokeVertex_mathutils_get(blender::BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_StrokeVertex *self = (BPy_StrokeVertex *)bmo->cb_user;
-  bmo->data[0] = float(self->sv->x());
-  bmo->data[1] = float(self->sv->y());
+  const BPy_StrokeVertex &self = *(BPy_StrokeVertex *)bmo->cb_user;
+  bmo->data[0] = float(self.sv->x());
+  bmo->data[1] = float(self.sv->y());
   return 0;
 }
 
 static int StrokeVertex_mathutils_set(blender::BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_StrokeVertex *self = (BPy_StrokeVertex *)bmo->cb_user;
-  self->sv->setX((real)bmo->data[0]);
-  self->sv->setY((real)bmo->data[1]);
+  BPy_StrokeVertex &self = *(BPy_StrokeVertex *)bmo->cb_user;
+  self.sv->setX((real)bmo->data[0]);
+  self.sv->setY((real)bmo->data[1]);
   return 0;
 }
 
@@ -193,7 +193,7 @@ static int StrokeVertex_mathutils_get_index(blender::BaseMathObject *bmo,
                                             int /*subtype*/,
                                             int index)
 {
-  BPy_StrokeVertex *self = (BPy_StrokeVertex *)bmo->cb_user;
+  const BPy_StrokeVertex *self = (BPy_StrokeVertex *)bmo->cb_user;
   switch (index) {
     case 0:
       bmo->data[0] = float(self->sv->x());

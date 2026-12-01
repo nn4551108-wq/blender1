@@ -42,12 +42,12 @@ float calc_strip_round_radius(float pixely)
   return 8.0f;
 }
 
-StripsDrawBatch::StripsDrawBatch(const View2D *v2d) : strips_(GPU_SEQ_STRIP_DRAW_DATA_LEN)
+StripsDrawBatch::StripsDrawBatch(const View2D &v2d) : strips_(GPU_SEQ_STRIP_DRAW_DATA_LEN)
 {
-  view_mask_min_ = float2(v2d->mask.xmin, v2d->mask.ymin);
-  view_mask_size_ = float2(BLI_rcti_size_x(&v2d->mask) + 1, BLI_rcti_size_y(&v2d->mask) + 1);
-  view_cur_min_ = float2(v2d->cur.xmin, v2d->cur.ymin);
-  float2 view_cur_size = float2(BLI_rctf_size_x(&v2d->cur), BLI_rctf_size_y(&v2d->cur));
+  view_mask_min_ = float2(v2d.mask.xmin, v2d.mask.ymin);
+  view_mask_size_ = float2(BLI_rcti_size_x(&v2d.mask) + 1, BLI_rcti_size_y(v2d.mask) + 1);
+  view_cur_min_ = float2(v2d.cur.xmin, v2d.cur.ymin);
+  float2 view_cur_size = float2(BLI_rctf_size_x(v2d.cur), BLI_rctf_size_y(v2d.cur));
   view_cur_inv_size_ = 1.0f / view_cur_size;
 
   float pixely = view_cur_size.y / view_mask_size_.y;
@@ -115,14 +115,14 @@ void StripsDrawBatch::flush_batch()
     return;
   }
 
-  GPU_uniformbuf_update(ubo_strips_, strips_.data());
+  GPU_uniformbuf_update(*ubo_strips_, strips_.data());
 
   GPU_shader_bind(shader_);
-  GPU_uniformbuf_bind(ubo_strips_, binding_strips_);
-  GPU_uniformbuf_bind(ubo_context_, binding_context_);
+  GPU_uniformbuf_bind(*ubo_strips_, binding_strips_);
+  GPU_uniformbuf_bind(*ubo_context_, binding_context_);
 
   GPU_batch_set_shader(batch_, shader_);
-  GPU_batch_draw_instance_range(batch_, 0, strips_count_);
+  GPU_batch_draw_instance_range(*batch_, 0, strips_count_);
   strips_count_ = 0;
 }
 

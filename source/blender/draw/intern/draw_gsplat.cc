@@ -38,7 +38,7 @@ void DRW_gsplat_init(DRWData *drw_data)
   }
 }
 
-void DRW_gsplat_module_free(GSplatModule *gsplat_module)
+void DRW_gsplat_module_free(const GSplatModule *gsplat_module)
 {
   MEM_delete(gsplat_module);
 }
@@ -89,7 +89,7 @@ template<typename PassT>
 Batch *draw_subpass_setup(PassT &sub_ps,
                           const ObjectRef &ob_ref,
                           const ResourceHandleRange &res_handle,
-                          GPUMaterial *gpu_material)
+                          const GPUMaterial *gpu_material)
 {
   const Object *object = ob_ref.object;
   BLI_assert(ob_ref.object->type == OB_POINTCLOUD);
@@ -127,13 +127,13 @@ Batch *draw_subpass_setup(PassT &sub_ps,
                       is_empty ? &module.dummy_vbo : cache.radiance_comp_buf_get());
 
   if (gpu_material != nullptr) {
-    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(gpu_material);
-    for (GPUMaterialAttribute &gpu_attr : gpu_attrs) {
+    ListBaseT<GPUMaterialAttribute> gpu_attrs = GPU_material_attributes(*gpu_material);
+    for (const GPUMaterialAttribute &gpu_attr : gpu_attrs) {
       /** NOTE: Reusing curve attribute function. */
       char sampler_name[32];
       drw_curves_get_attribute_sampler_name(gpu_attr.name, sampler_name);
 
-      gpu::VertBuf **attribute_buf = DRW_gsplat_evaluated_attribute(&pointcloud, gpu_attr.name);
+      gpu::VertBuf **attribute_buf = DRW_gsplat_evaluated_attribute(pointcloud, gpu_attr.name);
       if (STREQ(gpu_attr.name, "radiance")) {
         /* If the "radiance" attribute is provided, we do not use spherical harmonics output,
          * but instead use the provided attribute as a color directly. */
@@ -224,13 +224,13 @@ void DRW_gsplat_ensure_ellipses_radiance(draw::Manager &manager, draw::View &vie
   module.update(manager, view, GSplatEvalShader::EllipsesRadiance);
 }
 
-bool pointcloud_is_gsplat(Object *object)
+bool pointcloud_is_gsplat(const Object &object)
 {
   /* GSplats and point-clouds share the base DNA type. We treat them separately
    * in draw engines as the implementations are quite different. This check is
    * done often, so it is kept as a helper function for now. */
-  if (object->type == OB_POINTCLOUD) {
-    PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*object);
+  if (object.type == OB_POINTCLOUD) {
+    const PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(object);
     return pointcloud.type == PointCloudType::GSplat;
   }
   return false;
@@ -239,7 +239,7 @@ bool pointcloud_is_gsplat(Object *object)
 Batch *gsplat_sub_pass_setup(PassMain::Sub &sub_ps,
                              const ObjectRef &ob_ref,
                              const ResourceHandleRange &res_handle,
-                             GPUMaterial *gpu_material)
+                             const GPUMaterial *gpu_material)
 {
   return detail::draw_subpass_setup(sub_ps, ob_ref, res_handle, gpu_material);
 }
@@ -247,7 +247,7 @@ Batch *gsplat_sub_pass_setup(PassMain::Sub &sub_ps,
 Batch *gsplat_sub_pass_setup(PassSimple::Sub &sub_ps,
                              const ObjectRef &ob_ref,
                              const ResourceHandleRange &res_handle,
-                             GPUMaterial *gpu_material)
+                             const GPUMaterial *gpu_material)
 {
   return detail::draw_subpass_setup(sub_ps, ob_ref, res_handle, gpu_material);
 }

@@ -97,7 +97,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   BitMathOperation operation;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("FunctionNodeBitMath"_ustr);
     node.custom1 = int16_t(operation);
@@ -124,13 +124,13 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   }
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
   const char *operation_name = IFACE_("Unknown");
   /* NOTE: This assumes that the matching RNA enum property also uses the default i18n context, and
    * needs to be kept manually in sync. */
   RNA_enum_name_gettexted(
-      bit_math_operation_items.data(), node->custom1, BLT_I18NCONTEXT_DEFAULT, &operation_name);
+      bit_math_operation_items.data(), node.custom1, BLT_I18NCONTEXT_DEFAULT, &operation_name);
   SNPRINTF_UTF8(label, IFACE_("Bitwise %s"), operation_name);
 }
 
@@ -182,13 +182,13 @@ static const char *gpu_shader_get_name(const BitMathOperation operation)
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const BitMathOperation operation = BitMathOperation(node->custom1);
+  const BitMathOperation operation = BitMathOperation(node.custom1);
   const char *name = gpu_shader_get_name(operation);
 
   if (name == nullptr) {
@@ -202,21 +202,21 @@ static int node_gpu_material(GPUMaterial *mat,
     case BitMathOperation::Xor:
       return GPU_link(mat,
                       name,
-                      GPU_node_get_input_link(*node, in, "A"),
-                      GPU_node_get_input_link(*node, in, "B"),
-                      &GPU_node_get_output(*node, out, "Value").link);
+                      GPU_node_get_input_link(node, in, "A"),
+                      GPU_node_get_input_link(node, in, "B"),
+                      &GPU_node_get_output(node, out, "Value").link);
     case BitMathOperation::Not:
       return GPU_link(mat,
                       name,
-                      GPU_node_get_input_link(*node, in, "A"),
-                      &GPU_node_get_output(*node, out, "Value").link);
+                      GPU_node_get_input_link(node, in, "A"),
+                      &GPU_node_get_output(node, out, "Value").link);
     case BitMathOperation::Shift:
     case BitMathOperation::Rotate:
       return GPU_link(mat,
                       name,
-                      GPU_node_get_input_link(*node, in, "A"),
-                      GPU_node_get_input_link(*node, in, "Shift"),
-                      &GPU_node_get_output(*node, out, "Value").link);
+                      GPU_node_get_input_link(node, in, "A"),
+                      GPU_node_get_input_link(node, in, "Shift"),
+                      &GPU_node_get_output(node, out, "Value").link);
   }
 
   BLI_assert_unreachable();
@@ -225,7 +225,7 @@ static int node_gpu_material(GPUMaterial *mat,
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop = RNA_def_node_enum(srna,
+  PropertyRNA &prop = RNA_def_node_enum(srna,
                                         "operation",
                                         "Operation",
                                         "",
@@ -239,7 +239,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_cmp_node_type_base(&ntype, "FunctionNodeBitMath"_ustr);
+  fn_cmp_node_type_base(ntype, "FunctionNodeBitMath"_ustr);
   ntype.ui_name = "Bit Math";
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.declare = node_declare;

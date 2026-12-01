@@ -88,14 +88,14 @@ void GPU_ray_tracing_blas_discard(blender::gpu::BottomLevelAS *blas);
 namespace blender::gpu {
 class TopLevelASDeleter {
  public:
-  void operator()(TopLevelAS *tlas)
+  void operator()(TopLevelAS *tlas) const
   {
     GPU_ray_tracing_tlas_discard(tlas);
   }
 };
 class BottomLevelASDeleter {
  public:
-  void operator()(BottomLevelAS *tlas)
+  void operator()(BottomLevelAS *tlas) const
   {
     GPU_ray_tracing_blas_discard(tlas);
   }

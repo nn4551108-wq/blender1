@@ -16,7 +16,7 @@ namespace blender::deg {
 
 struct RootPChanMap {
   /** Debug contents of map. */
-  void print_debug();
+  void print_debug() const;
 
   /** Add a mapping. */
   void add_bone(const char *bone, const char *root);

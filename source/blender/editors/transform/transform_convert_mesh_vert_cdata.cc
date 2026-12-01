@@ -25,40 +25,40 @@ namespace blender::ed::transform {
 /** \name Edit Mesh Bevel Weight and Crease Transform Creation
  * \{ */
 
-static const float *mesh_cdata_transdata_center(const TransIslandData *island_data,
+static const float *mesh_cdata_transdata_center(const TransIslandData &island_data,
                                                 const int island_index,
-                                                BMVert *eve)
+                                                const BMVert &eve)
 {
-  if (!island_data->center.is_empty() && island_index != -1) {
-    return island_data->center[island_index];
+  if (!island_data.center.is_empty() && island_index != -1) {
+    return island_data.center[island_index];
   }
-  return eve->co;
+  return eve.co;
 }
 
-static void mesh_cdata_transdata_create(TransDataBasic *td,
+static void mesh_cdata_transdata_create(TransDataBasic &td,
                                         BMVert *eve,
-                                        float *weight,
-                                        const TransIslandData *island_data,
+                                        float &weight,
+                                        const TransIslandData &island_data,
                                         const int island_index)
 {
   BLI_assert(BM_elem_flag_test(eve, BM_ELEM_HIDDEN) == 0);
 
-  td->val = weight;
-  td->ival = *weight;
+  td.val = &weight;
+  td.ival = weight;
 
   if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-    td->flag |= TD_SELECTED;
+    td.flag |= TD_SELECTED;
   }
 
-  copy_v3_v3(td->center, mesh_cdata_transdata_center(island_data, island_index, eve));
-  td->extra = eve;
+  copy_v3_v3(td.center, mesh_cdata_transdata_center(island_data, island_index, *eve));
+  td.extra = eve;
 }
 
 static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 {
   BLI_assert(ELEM(t->mode, TFM_BWEIGHT, TFM_VERT_CREASE));
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
+    const EditMesh *em = BKE_editmesh_from_object(*tc->obedit);
     BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
     BMVert *eve;
     BMIter iter;
@@ -77,16 +77,16 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 
     int cd_offset = -1;
     if (t->mode == TFM_BWEIGHT) {
-      if (!CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert")) {
-        BM_data_layer_add_named(bm, &bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert");
+      if (!CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert")) {
+        BM_data_layer_add_named(*bm, bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert");
       }
-      cd_offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert");
+      cd_offset = CustomData_get_offset_named(bm->vdata, CD_PROP_FLOAT, "bevel_weight_vert");
     }
     else {
-      if (!CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert")) {
-        BM_data_layer_add_named(bm, &bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      if (!CustomData_has_layer_named(bm->vdata, CD_PROP_FLOAT, "crease_vert")) {
+        BM_data_layer_add_named(*bm, bm->vdata, CD_PROP_FLOAT, "crease_vert");
       }
-      cd_offset = CustomData_get_offset_named(&bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      cd_offset = CustomData_get_offset_named(bm->vdata, CD_PROP_FLOAT, "crease_vert");
     }
 
     if (cd_offset == -1) {
@@ -121,7 +121,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
       const bool calc_island_axismtx = false;
 
       transform_convert_mesh_islands_calc(
-          em, bm, calc_single_islands, calc_island_center, calc_island_axismtx, &island_data);
+          em, *bm, calc_single_islands, calc_island_center, calc_island_axismtx, island_data);
     }
 
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
@@ -138,11 +138,11 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
       if (is_island_center) {
         dists_index = MEM_new_array_uninitialized<int>(bm->totvert, __func__);
       }
-      transform_convert_mesh_connectivity_distance(bm, mtx, dists, dists_index);
+      transform_convert_mesh_connectivity_distance(*bm, mtx, dists, dists_index);
     }
 
     /* Detect CrazySpace [tm]. */
-    transform_convert_mesh_crazyspace_detect(t, tc, &crazyspace_data);
+    transform_convert_mesh_crazyspace_detect(*t, *tc, crazyspace_data);
 
     /* Create TransData. */
     BLI_assert(data_len >= 1);
@@ -164,7 +164,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
       float *weight = static_cast<float *>(BM_ELEM_CD_GET_VOID_P(eve, cd_offset));
       if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
         mesh_cdata_transdata_create(
-            static_cast<TransDataBasic *>(td), eve, weight, &island_data, island_index);
+            *static_cast<TransDataBasic *>(td), eve, *weight, island_data, island_index);
 
         if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
           createSpaceNormal(td->axismtx, eve->no);
@@ -199,8 +199,8 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
       }
     }
 
-    transform_convert_mesh_islanddata_free(&island_data);
-    transform_convert_mesh_crazyspace_free(&crazyspace_data);
+    transform_convert_mesh_islanddata_free(island_data);
+    transform_convert_mesh_crazyspace_free(crazyspace_data);
     if (dists) {
       MEM_delete(dists);
     }

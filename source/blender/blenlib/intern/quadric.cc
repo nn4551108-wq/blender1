@@ -30,21 +30,21 @@ namespace blender {
 
 #define QUADRIC_FLT_TOT (sizeof(Quadric) / sizeof(double))
 
-void BLI_quadric_from_plane(Quadric *q, const double v[4])
+void BLI_quadric_from_plane(Quadric &q, const double v[4])
 {
-  q->a2 = v[0] * v[0];
-  q->b2 = v[1] * v[1];
-  q->c2 = v[2] * v[2];
+  q.a2 = v[0] * v[0];
+  q.b2 = v[1] * v[1];
+  q.c2 = v[2] * v[2];
 
-  q->ab = v[0] * v[1];
-  q->ac = v[0] * v[2];
-  q->bc = v[1] * v[2];
+  q.ab = v[0] * v[1];
+  q.ac = v[0] * v[2];
+  q.bc = v[1] * v[2];
 
-  q->ad = v[0] * v[3];
-  q->bd = v[1] * v[3];
-  q->cd = v[2] * v[3];
+  q.ad = v[0] * v[3];
+  q.bd = v[1] * v[3];
+  q.cd = v[2] * v[3];
 
-  q->d2 = v[3] * v[3];
+  q.d2 = v[3] * v[3];
 }
 
 #if 0 /* UNUSED */
@@ -75,26 +75,25 @@ static void quadric_to_tensor_m3(const Quadric *q, double m[3][3])
  * invert_m3_db(m, eps);
  * \endcode
  */
-static bool quadric_to_tensor_m3_inverse(const Quadric *q, double m[3][3], double epsilon)
+static bool quadric_to_tensor_m3_inverse(const Quadric &q, double m[3][3], double epsilon)
 {
-  const double det = (q->a2 * (q->b2 * q->c2 - q->bc * q->bc) -
-                      q->ab * (q->ab * q->c2 - q->ac * q->bc) +
-                      q->ac * (q->ab * q->bc - q->ac * q->b2));
+  const double det = (q.a2 * (q.b2 * q.c2 - q.bc * q.bc) - q.ab * (q.ab * q.c2 - q.ac * q.bc) +
+                      q.ac * (q.ab * q.bc - q.ac * q.b2));
 
   if (fabs(det) > epsilon) {
     const double invdet = 1.0 / det;
 
-    m[0][0] = (q->b2 * q->c2 - q->bc * q->bc) * invdet;
-    m[1][0] = (q->bc * q->ac - q->ab * q->c2) * invdet;
-    m[2][0] = (q->ab * q->bc - q->b2 * q->ac) * invdet;
+    m[0][0] = (q.b2 * q.c2 - q.bc * q.bc) * invdet;
+    m[1][0] = (q.bc * q.ac - q.ab * q.c2) * invdet;
+    m[2][0] = (q.ab * q.bc - q.b2 * q.ac) * invdet;
 
-    m[0][1] = (q->ac * q->bc - q->ab * q->c2) * invdet;
-    m[1][1] = (q->a2 * q->c2 - q->ac * q->ac) * invdet;
-    m[2][1] = (q->ab * q->ac - q->a2 * q->bc) * invdet;
+    m[0][1] = (q.ac * q.bc - q.ab * q.c2) * invdet;
+    m[1][1] = (q.a2 * q.c2 - q.ac * q.ac) * invdet;
+    m[2][1] = (q.ab * q.ac - q.a2 * q.bc) * invdet;
 
-    m[0][2] = (q->ab * q->bc - q->ac * q->b2) * invdet;
-    m[1][2] = (q->ac * q->ab - q->a2 * q->bc) * invdet;
-    m[2][2] = (q->a2 * q->b2 - q->ab * q->ab) * invdet;
+    m[0][2] = (q.ab * q.bc - q.ac * q.b2) * invdet;
+    m[1][2] = (q.ac * q.ab - q.a2 * q.bc) * invdet;
+    m[2][2] = (q.a2 * q.b2 - q.ab * q.ab) * invdet;
 
     return true;
   }
@@ -102,11 +101,11 @@ static bool quadric_to_tensor_m3_inverse(const Quadric *q, double m[3][3], doubl
   return false;
 }
 
-void BLI_quadric_to_vector_v3(const Quadric *q, double v[3])
+void BLI_quadric_to_vector_v3(const Quadric &q, double v[3])
 {
-  v[0] = q->ad;
-  v[1] = q->bd;
-  v[2] = q->cd;
+  v[0] = q.ad;
+  v[1] = q.bd;
+  v[2] = q.cd;
 }
 
 void BLI_quadric_clear(Quadric *q)
@@ -134,19 +133,19 @@ void BLI_quadric_mul(Quadric *a, const double scalar)
   mul_vn_db(reinterpret_cast<double *>(a), QUADRIC_FLT_TOT, scalar);
 }
 
-double BLI_quadric_evaluate(const Quadric *q, const double v[3])
+double BLI_quadric_evaluate(const Quadric &q, const double v[3])
 {
   const double v00 = v[0] * v[0], v01 = v[0] * v[1], v02 = v[0] * v[2];
   const double v11 = v[1] * v[1], v12 = v[1] * v[2];
   const double v22 = v[2] * v[2];
-  return ((q->a2 * v00) + (q->ab * 2 * v01) + (q->ac * 2 * v02) + (q->ad * 2 * v[0]) + /* a */
-          (q->b2 * v11) + (q->bc * 2 * v12) + (q->bd * 2 * v[1]) +                     /* b */
-          (q->c2 * v22) + (q->cd * 2 * v[2]) +                                         /* c */
-          (q->d2)                                                                      /* d */
+  return ((q.a2 * v00) + (q.ab * 2 * v01) + (q.ac * 2 * v02) + (q.ad * 2 * v[0]) + /* a */
+          (q.b2 * v11) + (q.bc * 2 * v12) + (q.bd * 2 * v[1]) +                    /* b */
+          (q.c2 * v22) + (q.cd * 2 * v[2]) +                                       /* c */
+          (q.d2)                                                                   /* d */
   );
 }
 
-bool BLI_quadric_optimize(const Quadric *q, double v[3], const double epsilon)
+bool BLI_quadric_optimize(const Quadric &q, double v[3], const double epsilon)
 {
   double m[3][3];
 

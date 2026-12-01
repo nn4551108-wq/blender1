@@ -17,21 +17,21 @@ GeometryComponentEditData::GeometryComponentEditData() : GeometryComponent(Type:
 
 GeometryComponentPtr GeometryComponentEditData::copy() const
 {
-  GeometryComponentEditData *new_component = new GeometryComponentEditData();
+  GeometryComponentEditData &new_component = *new GeometryComponentEditData();
   if (gizmo_edit_hints_) {
-    new_component->gizmo_edit_hints_ = std::make_unique<GizmoEditHints>(*gizmo_edit_hints_);
+    new_component.gizmo_edit_hints_ = std::make_unique<GizmoEditHints>(*gizmo_edit_hints_);
   }
   if (curves_edit_hints_) {
-    new_component->curves_edit_hints_ = std::make_unique<CurvesEditHints>(*curves_edit_hints_);
+    new_component.curves_edit_hints_ = std::make_unique<CurvesEditHints>(*curves_edit_hints_);
   }
   if (grease_pencil_edit_hints_) {
-    new_component->grease_pencil_edit_hints_ = std::make_unique<GreasePencilEditHints>(
+    new_component.grease_pencil_edit_hints_ = std::make_unique<GreasePencilEditHints>(
         *grease_pencil_edit_hints_);
   }
   if (mesh_edit_hints_) {
-    new_component->mesh_edit_hints_ = std::make_unique<MeshEditHints>(*mesh_edit_hints_);
+    new_component.mesh_edit_hints_ = std::make_unique<MeshEditHints>(*mesh_edit_hints_);
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 bool GeometryComponentEditData::owns_direct_data() const
@@ -63,9 +63,10 @@ static ImplicitSharingPtrAndData save_shared_attribute(const GAttributeReader &a
     attribute.sharing_info->add_user();
     return {ImplicitSharingPtr(attribute.sharing_info), data};
   }
-  auto *data = new ImplicitSharedValue<GArray<>>(attribute.varray.type(), attribute.varray.size());
-  attribute.varray.materialize(data->data.data());
-  return {ImplicitSharingPtr<>(data), data->data.data()};
+  auto &data = *new ImplicitSharedValue<GArray<>>(attribute.varray.type(),
+                                                  attribute.varray.size());
+  attribute.varray.materialize(data.data.data());
+  return {ImplicitSharingPtr<>(&data), data.data.data()};
 }
 
 static void remember_deformed_curve_positions_if_necessary(

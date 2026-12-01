@@ -51,30 +51,30 @@ class Axes : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     if (is_from_dupli_or_set(ob)) {
       return;
     }
 
-    const bool use_display_axis = (ob->dtx & OB_AXIS) != 0;
+    const bool use_display_axis = (ob.dtx & OB_AXIS) != 0;
     const bool use_xform_origins_axis = state.ctx_mode == CTX_MODE_OBJECT &&
                                         (state.scene->toolsettings->transform_flag &
                                          SCE_XFORM_DATA_ORIGIN) &&
-                                        (ob->base_flag & BASE_SELECTED);
+                                        (ob.base_flag & BASE_SELECTED);
     const bool use_xform_sculpt_pivot_axis = state.ctx_mode == CTX_MODE_SCULPT &&
-                                             ob == state.object_active &&
-                                             ob->runtime->sculpt_session != nullptr &&
+                                             &ob == state.object_active &&
+                                             ob.runtime->sculpt_session != nullptr &&
                                              (state.scene->toolsettings->transform_flag &
                                               SCE_XFORM_SCULPT_PIVOT);
     if (!use_display_axis && !use_xform_origins_axis && !use_xform_sculpt_pivot_axis) {
       return;
     }
-    float4x4 target = ob->object_to_world();
+    float4x4 target = ob.object_to_world();
 
     if (use_xform_sculpt_pivot_axis) {
-      const SculptSession *ss = ob->runtime->sculpt_session;
+      const SculptSession &ss = *ob.runtime->sculpt_session;
       const float4x4 local_pivot_orientation = math::from_loc_rot<float4x4>(
-          ss->pivot_pos, math::Quaternion(ss->pivot_rot));
+          ss.pivot_pos, math::Quaternion(ss.pivot_rot));
       target = target * local_pivot_orientation;
     }
 
@@ -114,7 +114,7 @@ class Axes : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 };

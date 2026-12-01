@@ -72,12 +72,12 @@ struct DRWTextStore {
   LinearAllocator<> string_allocator;
 };
 
-DRWTextStore *DRW_text_cache_create()
+DRWTextStore &DRW_text_cache_create()
 {
-  return MEM_new<DRWTextStore>(__func__);
+  return *MEM_new<DRWTextStore>(__func__);
 }
 
-void DRW_text_cache_destroy(DRWTextStore *dt)
+void DRW_text_cache_destroy(const DRWTextStore *dt)
 {
   if (dt == nullptr) {
     return;
@@ -85,7 +85,7 @@ void DRW_text_cache_destroy(DRWTextStore *dt)
   MEM_delete(dt);
 }
 
-void DRW_text_cache_add(DRWTextStore *dt,
+void DRW_text_cache_add(DRWTextStore &dt,
                         const float co[3],
                         const char *str,
                         const int str_len,
@@ -103,7 +103,7 @@ void DRW_text_cache_add(DRWTextStore *dt,
     vos.str = StringRef(str);
   }
   else {
-    vos.str = dt->string_allocator.copy_string(StringRef(str, str_len));
+    vos.str = dt.string_allocator.copy_string(StringRef(str, str_len));
   }
 
   copy_v3_v3(vos.vec, co);
@@ -114,10 +114,10 @@ void DRW_text_cache_add(DRWTextStore *dt,
   vos.shadow = shadow;
   vos.align_center = align_center;
 
-  dt->cache_strings.append(vos);
+  dt.cache_strings.append(vos);
 }
 
-static void drw_text_cache_draw_ex(DRWTextStore *dt, const ARegion *region)
+static void drw_text_cache_draw_ex(DRWTextStore &dt, const ARegion &region)
 {
   int col_pack_prev = 0;
 
@@ -135,7 +135,7 @@ static void drw_text_cache_draw_ex(DRWTextStore *dt, const ARegion *region)
   float outline_light_color[4] = {1, 1, 1, 0.8f};
   bool outline_is_dark = true;
 
-  for (ViewCachedString &vos : dt->cache_strings) {
+  for (ViewCachedString &vos : dt.cache_strings) {
     if (vos.sco[0] != IS_CLIPPED) {
       if (col_pack_prev != vos.col.pack) {
         BLF_color4ubv(font_id, vos.col.ub);
@@ -205,7 +205,7 @@ void DRW_text_cache_draw(DRWTextStore *dt, const ARegion *region, const View3D *
         GPU_clip_distances(0);
       }
 
-      drw_text_cache_draw_ex(dt, region);
+      drw_text_cache_draw_ex(*dt, *region);
 
       if (rv3d_clipping_enabled) {
         GPU_clip_distances(6);
@@ -214,10 +214,10 @@ void DRW_text_cache_draw(DRWTextStore *dt, const ARegion *region, const View3D *
   }
   else {
     /* project first */
-    const View2D *v2d = &region->v2d;
+    const View2D &v2d = region->v2d;
     float viewmat[4][4];
     rctf region_space = {0.0f, float(region->winx), 0.0f, float(region->winy)};
-    BLI_rctf_transform_calc_m4_pivot_min(&v2d->cur, &region_space, viewmat);
+    BLI_rctf_transform_calc_m4_pivot_min(v2d.cur, region_space, viewmat);
 
     for (ViewCachedString &vos : dt->cache_strings) {
       float p[3];
@@ -228,7 +228,7 @@ void DRW_text_cache_draw(DRWTextStore *dt, const ARegion *region, const View3D *
       vos.sco[1] = p[1];
     }
 
-    drw_text_cache_draw_ex(dt, region);
+    drw_text_cache_draw_ex(*dt, *region);
   }
 }
 
@@ -288,7 +288,7 @@ static void edge_length_text_add(const MeasureStatsContext &ctx, float3 v1, floa
                              numstr, len_v3v3(v1, v2), 3, B_UNIT_LENGTH, *ctx.unit, false, true) :
                          SNPRINTF_RLEN(numstr, ctx.conv_float, len_v3v3(v1, v2));
   DRW_text_cache_add(
-      ctx.dt, *co, numstr, numstr_len, 0, ctx.edge_tex_sep, ctx.txt_flag, ctx.edge_len_col);
+      *ctx.dt, *co, numstr, numstr_len, 0, ctx.edge_tex_sep, ctx.txt_flag, ctx.edge_len_col);
 }
 
 static void edge_angle_text_add(
@@ -310,7 +310,7 @@ static void edge_angle_text_add(
                                           (ctx.is_rad) ? angle : RAD2DEGF(angle),
                                           (ctx.is_rad) ? "r" : BLI_STR_UTF8_DEGREE_SIGN);
   DRW_text_cache_add(
-      ctx.dt, *co, numstr, numstr_len, 0, -ctx.edge_tex_sep, ctx.txt_flag, ctx.edge_ang_col);
+      *ctx.dt, *co, numstr, numstr_len, 0, -ctx.edge_tex_sep, ctx.txt_flag, ctx.edge_ang_col);
 }
 
 static float triangle_area(const MeasureStatsContext &ctx, float3 v1, float3 v2, float3 v3)
@@ -333,7 +333,7 @@ static void face_area_text_add(const MeasureStatsContext &ctx,
                                 BKE_unit_value_as_string_scaled(
                                     numstr, area, 3, B_UNIT_AREA, *ctx.unit, false, true) :
                                 SNPRINTF_RLEN(numstr, ctx.conv_float, area);
-  DRW_text_cache_add(ctx.dt, co, numstr, numstr_len, 0, 0, ctx.txt_flag, ctx.face_area_col);
+  DRW_text_cache_add(*ctx.dt, co, numstr, numstr_len, 0, 0, ctx.txt_flag, ctx.face_area_col);
 }
 
 static void face_corner_angle_text_add(const MeasureStatsContext &ctx,
@@ -356,14 +356,14 @@ static void face_corner_angle_text_add(const MeasureStatsContext &ctx,
                                           "%.3f%s",
                                           (ctx.is_rad) ? angle : RAD2DEGF(angle),
                                           (ctx.is_rad) ? "r" : BLI_STR_UTF8_DEGREE_SIGN);
-  DRW_text_cache_add(ctx.dt, co, numstr, numstr_len, 0, 0, ctx.txt_flag, ctx.face_ang_col);
+  DRW_text_cache_add(*ctx.dt, co, numstr, numstr_len, 0, 0, ctx.txt_flag, ctx.face_ang_col);
 }
 
 static void index_text_add(const MeasureStatsContext &ctx, const float3 &co, const int index)
 {
   char numstr[32];
   const size_t numstr_len = SNPRINTF_RLEN(numstr, "%d", index);
-  DRW_text_cache_add(ctx.dt,
+  DRW_text_cache_add(*ctx.dt,
                      math::transform_point(ctx.ob->object_to_world(), co),
                      numstr,
                      numstr_len,
@@ -386,7 +386,7 @@ static void edge_index_text_add(const MeasureStatsContext &ctx,
   }
   char numstr[32];
   const size_t numstr_len = SNPRINTF_RLEN(numstr, "%d", index);
-  DRW_text_cache_add(ctx.dt,
+  DRW_text_cache_add(*ctx.dt,
                      *co,
                      numstr,
                      numstr_len,
@@ -407,13 +407,13 @@ static void edit_mesh_measure_stats_bmesh(const MeasureStatsContext &ctx,
   const bool do_moving = ctx.do_moving;
   /* Allow for displaying shape keys and deform modifiers. The cage is indexed with BMesh indices,
    * so it needs at least as many elements. Modifiers like Mirror append after the originals. */
-  const bool cage_covers_bmesh = BKE_mesh_wrapper_vert_len(&cage) >= bm.totvert &&
-                                 BKE_mesh_wrapper_face_len(&cage) >= bm.totface;
-  const Span<float3> vert_positions = cage_covers_bmesh ? BKE_mesh_wrapper_vert_coords(&cage) :
+  const bool cage_covers_bmesh = BKE_mesh_wrapper_vert_len(cage) >= bm.totvert &&
+                                 BKE_mesh_wrapper_face_len(cage) >= bm.totface;
+  const Span<float3> vert_positions = cage_covers_bmesh ? BKE_mesh_wrapper_vert_coords(cage) :
                                                           Span<float3>();
   const bool use_coords = !vert_positions.is_empty();
   if (use_coords) {
-    BM_mesh_elem_index_ensure(&bm, BM_VERT);
+    BM_mesh_elem_index_ensure(bm, BM_VERT);
   }
   const auto vert_co = [&](const BMVert *v) -> float3 {
     return use_coords ? vert_positions[BM_elem_index_get(v)] : float3(v->co);
@@ -437,10 +437,10 @@ static void edit_mesh_measure_stats_bmesh(const MeasureStatsContext &ctx,
   if (edit_flag & V3D_OVERLAY_EDIT_EDGE_ANG) {
     Span<float3> face_normals;
     if (use_coords) {
-      BM_mesh_elem_index_ensure(&bm, BM_FACE);
+      BM_mesh_elem_index_ensure(bm, BM_FACE);
       /* TODO: This is not const correct for wrapper meshes, but it should be okay because
        * every evaluated object gets its own evaluated cage mesh (they are not shared). */
-      face_normals = BKE_mesh_wrapper_face_normals(const_cast<Mesh *>(&cage));
+      face_normals = BKE_mesh_wrapper_face_normals(*const_cast<Mesh *>(&cage));
     }
     const auto face_no = [&](const BMFace *f) -> float3 {
       return use_coords ? face_normals[BM_elem_index_get(f)] : float3(f->no);
@@ -571,7 +571,7 @@ static void edit_mesh_measure_stats_bmesh(const MeasureStatsContext &ctx,
 
 void DRW_text_edit_mesh_measure_stats(const ARegion *region,
                                       const View3D *v3d,
-                                      const Object *ob,
+                                      const Object &ob,
                                       const UnitSettings &unit,
                                       DRWTextStore *dt)
 {
@@ -588,7 +588,7 @@ void DRW_text_edit_mesh_measure_stats(const ARegion *region,
 
   MeasureStatsContext ctx;
   ctx.v3d = v3d;
-  ctx.ob = ob;
+  ctx.ob = &ob;
   ctx.unit = &unit;
   ctx.dt = dt;
   ctx.selectmode = em->selectmode;
@@ -639,7 +639,7 @@ void DRW_text_edit_mesh_measure_stats(const ARegion *region,
     BoundBox bb;
     const rcti rect = {0, region->winx, 0, region->winy};
 
-    ED_view3d_clipping_calc(&bb, ctx.clip_planes.ptr(), region, ob, &rect);
+    ED_view3d_clipping_calc(bb, ctx.clip_planes.ptr(), region, &ob, rect);
   }
 
   ctx.edge_len_col = uchar4(0, 0, 0, 255);
@@ -653,8 +653,8 @@ void DRW_text_edit_mesh_measure_stats(const ARegion *region,
   ui::theme::get_color_4ubv(TH_TEXT_HI, ctx.index_col);
 
   /* The cage is drawn, but the original elements' state decides how to access it. */
-  BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh_orig));
-  edit_mesh_measure_stats_bmesh(ctx, *mesh, *em, *bm);
+  BMesh &bm = *const_cast<BMesh *>(BKE_editmesh_bmesh_get(*mesh_orig));
+  edit_mesh_measure_stats_bmesh(ctx, *mesh, *em, bm);
 }
 
 }  // namespace blender

@@ -361,7 +361,7 @@ static void get_inside_states_for_segments(const CurveBooleanOpParameters &op_pa
  * Note: Previously unchanged curves may have their fill id changed, if their parent curve id is
  * changed.
  */
-static void separate_fill_islands(bke::CurvesGeometry &dst,
+static void separate_fill_islands(const bke::CurvesGeometry &dst,
                                   const Span<bool> unchanged_curves,
                                   const ProjectionFunc project_fn)
 {
@@ -1263,7 +1263,7 @@ void project_clipping_points_to_curve_planes(boolean::CurveBooleanResult &result
         continue;
       }
       const float2 position_2d = project_fn(positions[point_i]);
-      ED_view3d_win_to_3d_on_plane(&region, plane, position_2d, false, positions[point_i]);
+      ED_view3d_win_to_3d_on_plane(region, plane, position_2d, false, positions[point_i]);
       positions[point_i] = math::transform_point(world_to_layer, positions[point_i]);
     }
   }

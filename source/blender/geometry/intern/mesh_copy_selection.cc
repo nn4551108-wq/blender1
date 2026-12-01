@@ -79,7 +79,7 @@ static void remap_edges(const OffsetIndices<int> src_faces,
       exec_mode::grain_size(512));
 }
 
-static void copy_loose_vert_hint(const Mesh &src, Mesh &dst)
+static void copy_loose_vert_hint(const Mesh &src, const Mesh &dst)
 {
   const auto &src_cache = src.runtime->loose_verts_cache;
   if (src_cache.is_cached() && src_cache.data().mask.is_empty()) {
@@ -87,7 +87,7 @@ static void copy_loose_vert_hint(const Mesh &src, Mesh &dst)
   }
 }
 
-static void copy_loose_edge_hint(const Mesh &src, Mesh &dst)
+static void copy_loose_edge_hint(const Mesh &src, const Mesh &dst)
 {
   const auto &src_cache = src.runtime->loose_edges_cache;
   if (src_cache.is_cached() && src_cache.data().mask.is_empty()) {
@@ -109,7 +109,7 @@ static void gather_vert_attributes(const Mesh &mesh_src,
                                    Mesh &mesh_dst)
 {
   Set<std::string> vertex_group_names;
-  for (bDeformGroup &group : mesh_src.vertex_group_names) {
+  for (const bDeformGroup &group : mesh_src.vertex_group_names) {
     vertex_group_names.add(group.name);
   }
 
@@ -208,20 +208,20 @@ std::optional<Mesh *> mesh_copy_selection(const Mesh &src_mesh,
     return std::nullopt;
   }
 
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+  Mesh &dst_mesh = bke::mesh_new_no_attributes(
       vert_mask.size(), edge_mask.size(), face_mask.size(), 0);
-  BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
-  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, src_mesh);
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
   dst_attributes.add<int2>(".edge_verts", bke::AttrDomain::Edge, bke::AttributeInitConstruct());
-  MutableSpan<int2> dst_edges = dst_mesh->edges_for_write();
+  MutableSpan<int2> dst_edges = dst_mesh.edges_for_write();
 
   const OffsetIndices<int> dst_faces = offset_indices::gather_selected_offsets(
-      src_faces, face_mask, dst_mesh->face_offsets_for_write());
-  dst_mesh->corners_num = dst_faces.total_size();
+      src_faces, face_mask, dst_mesh.face_offsets_for_write());
+  dst_mesh.corners_num = dst_faces.total_size();
   dst_attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
   dst_attributes.add<int>(".corner_edge", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
-  MutableSpan<int> dst_corner_verts = dst_mesh->corner_verts_for_write();
-  MutableSpan<int> dst_corner_edges = dst_mesh->corner_edges_for_write();
+  MutableSpan<int> dst_corner_verts = dst_mesh.corner_verts_for_write();
+  MutableSpan<int> dst_corner_edges = dst_mesh.corner_edges_for_write();
 
   threading::parallel_invoke(
       vert_mask.size() > 1024,
@@ -247,7 +247,7 @@ std::optional<Mesh *> mesh_copy_selection(const Mesh &src_mesh,
                     dst_corner_edges);
       },
       [&]() {
-        gather_vert_attributes(src_mesh, attribute_filter, vert_mask, *dst_mesh);
+        gather_vert_attributes(src_mesh, attribute_filter, vert_mask, dst_mesh);
         bke::gather_attributes(
             src_attributes,
             bke::AttrDomain::Edge,
@@ -274,15 +274,15 @@ std::optional<Mesh *> mesh_copy_selection(const Mesh &src_mesh,
       });
 
   if (selection_domain == bke::AttrDomain::Edge) {
-    copy_loose_vert_hint(src_mesh, *dst_mesh);
+    copy_loose_vert_hint(src_mesh, dst_mesh);
   }
   else if (selection_domain == bke::AttrDomain::Face) {
-    copy_loose_vert_hint(src_mesh, *dst_mesh);
-    copy_loose_edge_hint(src_mesh, *dst_mesh);
+    copy_loose_vert_hint(src_mesh, dst_mesh);
+    copy_loose_edge_hint(src_mesh, dst_mesh);
   }
-  copy_overlapping_hint(src_mesh, *dst_mesh);
+  copy_overlapping_hint(src_mesh, dst_mesh);
 
-  return dst_mesh;
+  return &dst_mesh;
 }
 
 std::optional<Mesh *> mesh_copy_selection_keep_verts(const Mesh &src_mesh,
@@ -344,16 +344,16 @@ std::optional<Mesh *> mesh_copy_selection_keep_verts(const Mesh &src_mesh,
     return std::nullopt;
   }
 
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+  Mesh &dst_mesh = bke::mesh_new_no_attributes(
       src_mesh.verts_num, edge_mask.size(), face_mask.size(), 0);
-  BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
-  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, src_mesh);
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
 
   const OffsetIndices<int> dst_faces = offset_indices::gather_selected_offsets(
-      src_faces, face_mask, dst_mesh->face_offsets_for_write());
-  dst_mesh->corners_num = dst_faces.total_size();
+      src_faces, face_mask, dst_mesh.face_offsets_for_write());
+  dst_mesh.corners_num = dst_faces.total_size();
   dst_attributes.add<int>(".corner_edge", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
-  MutableSpan<int> dst_corner_edges = dst_mesh->corner_edges_for_write();
+  MutableSpan<int> dst_corner_edges = dst_mesh.corner_edges_for_write();
 
   threading::parallel_invoke(
       [&]() {
@@ -395,13 +395,13 @@ std::optional<Mesh *> mesh_copy_selection_keep_verts(const Mesh &src_mesh,
       });
 
   /* Positions are not changed by the operation, so the bounds are the same. */
-  dst_mesh->runtime->bounds_cache = src_mesh.runtime->bounds_cache;
+  dst_mesh.runtime->bounds_cache = src_mesh.runtime->bounds_cache;
   if (selection_domain == bke::AttrDomain::Face) {
-    copy_loose_edge_hint(src_mesh, *dst_mesh);
+    copy_loose_edge_hint(src_mesh, dst_mesh);
   }
-  copy_overlapping_hint(src_mesh, *dst_mesh);
+  copy_overlapping_hint(src_mesh, dst_mesh);
 
-  return dst_mesh;
+  return &dst_mesh;
 }
 
 std::optional<Mesh *> mesh_copy_selection_keep_edges(const Mesh &src_mesh,
@@ -440,14 +440,14 @@ std::optional<Mesh *> mesh_copy_selection_keep_edges(const Mesh &src_mesh,
     return std::nullopt;
   }
 
-  Mesh *dst_mesh = bke::mesh_new_no_attributes(
+  Mesh &dst_mesh = bke::mesh_new_no_attributes(
       src_mesh.verts_num, src_mesh.edges_num, face_mask.size(), 0);
-  BKE_mesh_copy_parameters_for_eval(dst_mesh, &src_mesh);
-  bke::MutableAttributeAccessor dst_attributes = dst_mesh->attributes_for_write();
+  BKE_mesh_copy_parameters_for_eval(dst_mesh, src_mesh);
+  bke::MutableAttributeAccessor dst_attributes = dst_mesh.attributes_for_write();
 
   const OffsetIndices<int> dst_faces = offset_indices::gather_selected_offsets(
-      src_faces, face_mask, dst_mesh->face_offsets_for_write());
-  dst_mesh->corners_num = dst_faces.total_size();
+      src_faces, face_mask, dst_mesh.face_offsets_for_write());
+  dst_mesh.corners_num = dst_faces.total_size();
   dst_attributes.add<int>(".corner_vert", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
   dst_attributes.add<int>(".corner_edge", bke::AttrDomain::Corner, bke::AttributeInitConstruct());
 
@@ -477,10 +477,10 @@ std::optional<Mesh *> mesh_copy_selection_keep_edges(const Mesh &src_mesh,
                                         dst_attributes);
 
   /* Positions are not changed by the operation, so the bounds are the same. */
-  dst_mesh->runtime->bounds_cache = src_mesh.runtime->bounds_cache;
-  copy_loose_vert_hint(src_mesh, *dst_mesh);
-  copy_overlapping_hint(src_mesh, *dst_mesh);
-  return dst_mesh;
+  dst_mesh.runtime->bounds_cache = src_mesh.runtime->bounds_cache;
+  copy_loose_vert_hint(src_mesh, dst_mesh);
+  copy_overlapping_hint(src_mesh, dst_mesh);
+  return &dst_mesh;
 }
 
 }  // namespace blender::geometry

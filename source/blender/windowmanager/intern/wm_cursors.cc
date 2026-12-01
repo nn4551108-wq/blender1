@@ -166,7 +166,7 @@ static GHOST_TStandardCursor convert_to_ghost_standard_cursor(wmCursorType curs)
 /**
  * Calculate the cursor in pixels to use when setting the cursor.
  */
-static int wm_cursor_size(const wmWindow *win)
+static int wm_cursor_size(const wmWindow &win)
 {
   /* Keep for testing. */
   if (false) {
@@ -287,16 +287,16 @@ static void cursor_rgba_to_xbm_32(const uint8_t *rgba,
   }
 }
 
-static bool window_set_custom_cursor_generator(wmWindow *win, const BCursor &cursor)
+static bool window_set_custom_cursor_generator(wmWindow &win, const BCursor &cursor)
 {
-  GHOST_CursorGenerator *cursor_generator = MEM_new_zeroed<GHOST_CursorGenerator>(__func__);
-  cursor_generator->generate_fn = [](const GHOST_CursorGenerator *cursor_generator,
-                                     const int cursor_size,
-                                     const int cursor_size_max,
-                                     uint8_t *(*alloc_fn)(size_t size),
-                                     int r_bitmap_size[2],
-                                     int r_hot_spot[2],
-                                     bool *r_can_invert_color) -> uint8_t * {
+  GHOST_CursorGenerator &cursor_generator = *MEM_new_zeroed<GHOST_CursorGenerator>(__func__);
+  cursor_generator.generate_fn = [](const GHOST_CursorGenerator *cursor_generator,
+                                    const int cursor_size,
+                                    const int cursor_size_max,
+                                    uint8_t *(*alloc_fn)(size_t size),
+                                    int r_bitmap_size[2],
+                                    int r_hot_spot[2],
+                                    bool *r_can_invert_color) -> uint8_t * {
     const BCursor &cursor = *static_cast<const BCursor *>(cursor_generator->user_data);
     /* Currently SVG uses the `cursor_size` as the maximum. */
     UNUSED_VARS(cursor_size_max);
@@ -320,18 +320,18 @@ static bool window_set_custom_cursor_generator(wmWindow *win, const BCursor &cur
     return bitmap_rgba;
   };
 
-  cursor_generator->user_data = const_cast<void *>(static_cast<const void *>(&cursor));
-  cursor_generator->free_fn = [](GHOST_CursorGenerator *cursor_generator) {
+  cursor_generator.user_data = const_cast<void *>(static_cast<const void *>(&cursor));
+  cursor_generator.free_fn = [](GHOST_CursorGenerator *cursor_generator) {
     MEM_delete(cursor_generator);
   };
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  GHOST_TSuccess success = ghost_window->setCustomCursorGenerator(cursor_generator);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  GHOST_TSuccess success = ghost_window.setCustomCursorGenerator(cursor_generator);
 
   return (success == GHOST_kSuccess) ? true : false;
 }
 
-static bool window_set_custom_cursor_pixmap(wmWindow *win, const BCursor &cursor)
+static bool window_set_custom_cursor_pixmap(wmWindow &win, const BCursor &cursor)
 {
   /* Option to force use of 1bpp XBitMap cursors is needed for testing. */
   const bool use_only_1bpp_cursors = false;
@@ -343,7 +343,7 @@ static bool window_set_custom_cursor_pixmap(wmWindow *win, const BCursor &cursor
   const int size = std::min(wm_cursor_size(win), max_size);
 
   int bitmap_size[2] = {0, 0};
-  uint8_t *bitmap_rgba = cursor_bitmap_from_svg(
+  const uint8_t *bitmap_rgba = cursor_bitmap_from_svg(
       cursor.svg_source,
       size,
       [](size_t size) -> uint8_t * {
@@ -361,7 +361,7 @@ static bool window_set_custom_cursor_pixmap(wmWindow *win, const BCursor &cursor
 
   GHOST_TSuccess success;
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   if (use_rgba) {
     success = ghost_window->setCustomCursorShape(
         bitmap_rgba, nullptr, bitmap_size, hot_spot, cursor.can_invert);
@@ -380,7 +380,7 @@ static bool window_set_custom_cursor_pixmap(wmWindow *win, const BCursor &cursor
   return (success == GHOST_kSuccess) ? true : false;
 }
 
-static bool window_set_custom_cursor(wmWindow *win, const BCursor &cursor)
+static bool window_set_custom_cursor(wmWindow &win, const BCursor &cursor)
 {
   if (WM_capabilities_flag() & WM_CAPABILITY_CURSOR_GENERATOR) {
     return window_set_custom_cursor_generator(win, cursor);
@@ -442,33 +442,34 @@ void WM_cursor_set(wmWindow *win, int curs)
   }
   else {
     const BCursor &bcursor = g_cursors[curs];
-    if (!bcursor.svg_source || !window_set_custom_cursor(win, bcursor)) {
+    if (!bcursor.svg_source || !window_set_custom_cursor(*win, bcursor)) {
       /* Fall back to default cursor if no bitmap found. */
       ghost_window->setCursorShape(GHOST_kStandardCursorDefault);
     }
   }
 }
 
-bool WM_cursor_set_from_tool(wmWindow *win, const ScrArea *area, const ARegion *region)
+bool WM_cursor_set_from_tool(wmWindow &win, const ScrArea *area, const ARegion *region)
 {
   if (region && !ELEM(region->regiontype, RGN_TYPE_WINDOW, RGN_TYPE_PREVIEW)) {
     return false;
   }
 
-  bToolRef_Runtime *tref_rt = (area && area->runtime.tool) ? area->runtime.tool->runtime : nullptr;
+  const bToolRef_Runtime *tref_rt = (area && area->runtime.tool) ? area->runtime.tool->runtime :
+                                                                   nullptr;
   if (tref_rt && tref_rt->cursor != WM_CURSOR_DEFAULT) {
-    if (win->modalcursor == 0) {
-      WM_cursor_set(win, tref_rt->cursor);
-      win->cursor = tref_rt->cursor;
+    if (win.modalcursor == 0) {
+      WM_cursor_set(&win, tref_rt->cursor);
+      win.cursor = tref_rt->cursor;
       return true;
     }
   }
   return false;
 }
 
-bool WM_cursor_modal_is_set_ok(const wmWindow *win)
+bool WM_cursor_modal_is_set_ok(const wmWindow &win)
 {
-  return (win->grabcursor == 0 && win->modalcursor == 0);
+  return (win.grabcursor == 0 && win.modalcursor == 0);
 }
 
 void WM_cursor_modal_set(wmWindow *win, int val)
@@ -525,8 +526,8 @@ void WM_cursor_grab_enable(wmWindow *win,
     wrap_region_screen[1] = wrap_region->ymax;
     wrap_region_screen[2] = wrap_region->xmax;
     wrap_region_screen[3] = wrap_region->ymin;
-    wm_cursor_position_to_ghost_screen_coords(win, &wrap_region_screen[0], &wrap_region_screen[1]);
-    wm_cursor_position_to_ghost_screen_coords(win, &wrap_region_screen[2], &wrap_region_screen[3]);
+    wm_cursor_position_to_ghost_screen_coords(*win, wrap_region_screen[0], wrap_region_screen[1]);
+    wm_cursor_position_to_ghost_screen_coords(*win, wrap_region_screen[2], wrap_region_screen[3]);
   }
 
   if (hide) {
@@ -572,7 +573,7 @@ void WM_cursor_grab_disable(wmWindow *win, const int mouse_ungrab_xy[2])
 
       if (mouse_ungrab_xy) {
         int32_t mouse_xy[2] = {mouse_ungrab_xy[0], mouse_ungrab_xy[1]};
-        wm_cursor_position_to_ghost_screen_coords(win, &mouse_xy[0], &mouse_xy[1]);
+        wm_cursor_position_to_ghost_screen_coords(*win, mouse_xy[0], mouse_xy[1]);
         ghost_window->setCursorGrab(GHOST_kGrabDisable, GHOST_kAxisNone, nullptr, mouse_xy);
       }
       else {
@@ -588,7 +589,7 @@ static void wm_cursor_warp_relative(wmWindow *win, int x, int y)
 {
   /* NOTE: don't use #wmEvent coords because of continuous grab, see: #36409. */
   int cx, cy;
-  if (wm_cursor_position_get(win, &cx, &cy)) {
+  if (wm_cursor_position_get(win, cx, cy)) {
     WM_cursor_warp(win, cx + x, cy + y);
   }
 }
@@ -599,8 +600,8 @@ bool wm_cursor_arrow_move(wmWindow *win, const wmEvent *event)
 
   if (win && event->val == KM_PRESS) {
     /* Must move at least this much to avoid rounding in WM_cursor_warp. */
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    const float fac = ghost_window->getNativePixelSize();
+    const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+    const float fac = ghost_window.getNativePixelSize();
 
     if (event->type == EVT_UPARROWKEY) {
       wm_cursor_warp_relative(win, 0, fac);
@@ -622,7 +623,7 @@ bool wm_cursor_arrow_move(wmWindow *win, const wmEvent *event)
   return false;
 }
 
-static bool wm_cursor_time_large(wmWindow *win, uint32_t nr)
+static bool wm_cursor_time_large(wmWindow &win, uint32_t nr)
 {
   /* 10 16x16 digits. */
   const uchar number_bitmaps[][32] = {
@@ -681,12 +682,12 @@ static bool wm_cursor_time_large(wmWindow *win, uint32_t nr)
   const int size[2] = {32, 32};
   const int hot_spot[2] = {15, 15};
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  return ghost_window->setCustomCursorShape(bitmap[0], mask[0], size, hot_spot, false) ==
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  return ghost_window.setCustomCursorShape(bitmap[0], mask[0], size, hot_spot, false) ==
          GHOST_kSuccess;
 }
 
-static void wm_cursor_time_small(wmWindow *win, uint32_t nr)
+static void wm_cursor_time_small(wmWindow &win, uint32_t nr)
 {
   /* 10 8x8 digits. */
   const char number_bitmaps[10][8] = {
@@ -721,12 +722,12 @@ static void wm_cursor_time_small(wmWindow *win, uint32_t nr)
 
   const int size[2] = {16, 16};
   const int hot_spot[2] = {7, 7};
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setCustomCursorShape(reinterpret_cast<uint8_t *>(bitmap),
-                                     reinterpret_cast<uint8_t *>(mask),
-                                     size,
-                                     hot_spot,
-                                     false);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setCustomCursorShape(reinterpret_cast<uint8_t *>(bitmap),
+                                    reinterpret_cast<uint8_t *>(mask),
+                                    size,
+                                    hot_spot,
+                                    false);
 }
 
 /**
@@ -812,21 +813,21 @@ static uint8_t *cursor_bitmap_from_text(const char *text,
   return bitmap_rgba;
 }
 
-static bool wm_cursor_text_generator(wmWindow *win, const char *text, int font_id)
+static bool wm_cursor_text_generator(wmWindow &win, const char *text, int font_id)
 {
   struct wmCursorText {
     char text[CURSOR_TEXT_BUFFER_SIZE];
     int font_id;
   };
 
-  GHOST_CursorGenerator *cursor_generator = MEM_new_zeroed<GHOST_CursorGenerator>(__func__);
-  cursor_generator->generate_fn = [](const GHOST_CursorGenerator *cursor_generator,
-                                     const int cursor_size,
-                                     const int cursor_size_max,
-                                     uint8_t *(*alloc_fn)(size_t size),
-                                     int r_bitmap_size[2],
-                                     int r_hot_spot[2],
-                                     bool *r_can_invert_color) -> uint8_t * {
+  GHOST_CursorGenerator &cursor_generator = *MEM_new_zeroed<GHOST_CursorGenerator>(__func__);
+  cursor_generator.generate_fn = [](const GHOST_CursorGenerator *cursor_generator,
+                                    const int cursor_size,
+                                    const int cursor_size_max,
+                                    uint8_t *(*alloc_fn)(size_t size),
+                                    int r_bitmap_size[2],
+                                    int r_hot_spot[2],
+                                    bool *r_can_invert_color) -> uint8_t * {
     const wmCursorText &cursor_text = *static_cast<const wmCursorText *>(
         cursor_generator->user_data);
 
@@ -854,24 +855,24 @@ static bool wm_cursor_text_generator(wmWindow *win, const char *text, int font_i
     return bitmap_rgba;
   };
 
-  wmCursorText *cursor_text = MEM_new<wmCursorText>(__func__);
-  STRNCPY_UTF8(cursor_text->text, text);
-  cursor_text->font_id = font_id;
+  wmCursorText &cursor_text = *MEM_new<wmCursorText>(__func__);
+  STRNCPY_UTF8(cursor_text.text, text);
+  cursor_text.font_id = font_id;
 
-  cursor_generator->user_data = static_cast<void *>(cursor_text);
-  cursor_generator->free_fn = [](GHOST_CursorGenerator *cursor_generator) {
+  cursor_generator.user_data = static_cast<void *>(&cursor_text);
+  cursor_generator.free_fn = [](GHOST_CursorGenerator *cursor_generator) {
     const wmCursorText *cursor_text = static_cast<wmCursorText *>(cursor_generator->user_data);
     MEM_delete(cursor_text);
     MEM_delete(cursor_generator);
   };
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  GHOST_TSuccess success = ghost_window->setCustomCursorGenerator(cursor_generator);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  GHOST_TSuccess success = ghost_window.setCustomCursorGenerator(cursor_generator);
 
   return (success == GHOST_kSuccess) ? true : false;
 }
 
-static bool wm_cursor_text_pixmap(wmWindow *win, const char *text, int font_id)
+static bool wm_cursor_text_pixmap(wmWindow &win, const char *text, int font_id)
 {
   const int cursor_size = wm_cursor_size(win);
   /* This is arbitrary. Use a larger value than the cursor size since the text is often wider than
@@ -881,7 +882,7 @@ static bool wm_cursor_text_pixmap(wmWindow *win, const char *text, int font_id)
   const int cursor_size_max = std::min(cursor_size * 2, CURSOR_HARDWARE_SIZE_MAX);
 
   int bitmap_size[2];
-  uint8_t *bitmap_rgba = cursor_bitmap_from_text(
+  const uint8_t *bitmap_rgba = cursor_bitmap_from_text(
       text,
       cursor_size,
       cursor_size_max,
@@ -898,19 +899,19 @@ static bool wm_cursor_text_pixmap(wmWindow *win, const char *text, int font_id)
       bitmap_size[0] / 2,
       bitmap_size[1] / 2,
   };
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  GHOST_TSuccess success = ghost_window->setCustomCursorShape(bitmap_rgba,
-                                                              nullptr,
-                                                              bitmap_size,
-                                                              hot_spot,
-                                                              /* Always use a black background. */
-                                                              false);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  GHOST_TSuccess success = ghost_window.setCustomCursorShape(bitmap_rgba,
+                                                             nullptr,
+                                                             bitmap_size,
+                                                             hot_spot,
+                                                             /* Always use a black background. */
+                                                             false);
   MEM_delete(bitmap_rgba);
 
   return (success == GHOST_kSuccess) ? true : false;
 }
 
-static bool wm_cursor_text(wmWindow *win, const char *text, int font_id)
+static bool wm_cursor_text(wmWindow &win, const char *text, int font_id)
 {
   if (WM_capabilities_flag() & WM_CAPABILITY_CURSOR_GENERATOR) {
     return wm_cursor_text_generator(win, text, font_id);
@@ -922,10 +923,10 @@ static bool wm_cursor_text(wmWindow *win, const char *text, int font_id)
  * \param is_percentage: When true, nr represents a percentage multiplied by 100
  * so the percentage with two decimal places can be shown.
  */
-static void wm_cursor_number_impl(wmWindow *win, int nr, bool is_percentage)
+static void wm_cursor_number_impl(wmWindow &win, int nr, bool is_percentage)
 {
-  if (win->lastcursor == 0) {
-    win->lastcursor = win->cursor;
+  if (win.lastcursor == 0) {
+    win.lastcursor = win.cursor;
   }
   /* Negative numbers not supported by #wm_cursor_time_large & #wm_cursor_time_small.
    * Make absolute to show *something* although in typical usage this shouldn't be negative.
@@ -949,15 +950,15 @@ static void wm_cursor_number_impl(wmWindow *win, int nr, bool is_percentage)
   }
 
   /* Unset current cursor value so it's properly reset to #wmWindow::lastcursor. */
-  win->cursor = 0;
+  win.cursor = 0;
 }
 
-void WM_cursor_time(wmWindow *win, int nr)
+void WM_cursor_time(wmWindow &win, int nr)
 {
   wm_cursor_number_impl(win, nr, false);
 }
 
-void WM_cursor_progress(wmWindow *win, float progress_factor)
+void WM_cursor_progress(wmWindow &win, float progress_factor)
 {
   constexpr int nr_max = 10000;
   const int nr = std::clamp(int(std::round(double(progress_factor) * nr_max)), 0, nr_max);

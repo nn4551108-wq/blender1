@@ -63,23 +63,23 @@ static void copy_property_from_node(const eNodeSocketDatatype property_type,
   switch (property_type) {
     case SOCK_FLOAT: {
       BLI_assert(r_property.size() == 1);
-      const bNodeSocketValueFloat *socket_def_value = static_cast<const bNodeSocketValueFloat *>(
+      const bNodeSocketValueFloat &socket_def_value = *static_cast<const bNodeSocketValueFloat *>(
           socket->default_value);
-      r_property[0] = socket_def_value->value;
+      r_property[0] = socket_def_value.value;
       break;
     }
     case SOCK_RGBA: {
       BLI_assert(r_property.size() == 3);
-      const bNodeSocketValueRGBA *socket_def_value = static_cast<const bNodeSocketValueRGBA *>(
+      const bNodeSocketValueRGBA &socket_def_value = *static_cast<const bNodeSocketValueRGBA *>(
           socket->default_value);
-      copy_v3_v3(r_property.data(), socket_def_value->value);
+      copy_v3_v3(r_property.data(), socket_def_value.value);
       break;
     }
     case SOCK_VECTOR: {
       BLI_assert(r_property.size() == 3);
-      const bNodeSocketValueVector *socket_def_value = static_cast<const bNodeSocketValueVector *>(
-          socket->default_value);
-      copy_v3_v3(r_property.data(), socket_def_value->value);
+      const bNodeSocketValueVector &socket_def_value =
+          *static_cast<const bNodeSocketValueVector *>(socket->default_value);
+      copy_v3_v3(r_property.data(), socket_def_value.value);
       break;
     }
     default: {
@@ -139,12 +139,12 @@ static std::string get_image_filepath(const bNode *tex_node)
   if (!tex_node) {
     return "";
   }
-  Image *tex_image = reinterpret_cast<Image *>(tex_node->id);
-  if (!tex_image || !BKE_image_has_filepath(tex_image)) {
+  const Image *tex_image = reinterpret_cast<Image *>(tex_node->id);
+  if (!tex_image || !BKE_image_has_filepath(*tex_image)) {
     return "";
   }
 
-  if (BKE_image_has_packedfile(tex_image)) {
+  if (BKE_image_has_packedfile(*tex_image)) {
     /* Put image in the same directory as the `.MTL` file. */
     const char *filename = BLI_path_basename(tex_image->filepath);
     CLOG_INFO(&LOG,
@@ -209,10 +209,10 @@ static const bNode *find_bsdf_node(const bNodeTree *nodetree)
  * Store properties found either in bNode or material into r_mtl_mat.
  */
 static void store_bsdf_properties(const bNode *bsdf_node,
-                                  const Material *material,
+                                  const Material &material,
                                   MTLMaterial &r_mtl_mat)
 {
-  float roughness = material->roughness;
+  float roughness = material.roughness;
   if (bsdf_node) {
     copy_property_from_node(SOCK_FLOAT, bsdf_node, "Roughness", {&roughness, 1});
   }
@@ -220,12 +220,12 @@ static void store_bsdf_properties(const bNode *bsdf_node,
   float spec_exponent = (1.0f - roughness);
   spec_exponent *= spec_exponent * 1000.0f;
 
-  float specular = material->spec;
+  float specular = material.spec;
   if (bsdf_node) {
     copy_property_from_node(SOCK_FLOAT, bsdf_node, "Specular IOR Level", {&specular, 1});
   }
 
-  float metallic = material->metallic;
+  float metallic = material.metallic;
   if (bsdf_node) {
     copy_property_from_node(SOCK_FLOAT, bsdf_node, "Metallic", {&metallic, 1});
   }
@@ -235,13 +235,13 @@ static void store_bsdf_properties(const bNode *bsdf_node,
     copy_property_from_node(SOCK_FLOAT, bsdf_node, "IOR", {&refraction_index, 1});
   }
 
-  float alpha = material->a;
+  float alpha = material.a;
   if (bsdf_node) {
     copy_property_from_node(SOCK_FLOAT, bsdf_node, "Alpha", {&alpha, 1});
   }
   const bool transparent = alpha != 1.0f;
 
-  float3 diffuse_col = {material->r, material->g, material->b};
+  float3 diffuse_col = {material.r, material.g, material.b};
   if (bsdf_node) {
     copy_property_from_node(SOCK_RGBA, bsdf_node, "Base Color", {diffuse_col, 3});
   }
@@ -494,13 +494,12 @@ static void store_image_textures(const bNode *bsdf_node,
   }
 }
 
-MTLMaterial mtlmaterial_for_material(const Material *material)
+MTLMaterial mtlmaterial_for_material(const Material &material)
 {
-  BLI_assert(material != nullptr);
   MTLMaterial mtlmat;
-  mtlmat.name = std::string(material->id.name + 2);
+  mtlmat.name = std::string(material.id.name + 2);
   std::replace(mtlmat.name.begin(), mtlmat.name.end(), ' ', '_');
-  const bNodeTree *nodetree = material->nodetree;
+  const bNodeTree *nodetree = material.nodetree;
   if (nodetree != nullptr) {
     nodetree->ensure_topology_cache();
   }
@@ -512,7 +511,7 @@ MTLMaterial mtlmaterial_for_material(const Material *material)
   else {
     store_bsdf_properties(bsdf_node, material, mtlmat);
   }
-  store_image_textures(bsdf_node, nodetree, material, mtlmat);
+  store_image_textures(bsdf_node, nodetree, &material, mtlmat);
   return mtlmat;
 }
 

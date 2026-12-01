@@ -70,8 +70,8 @@ void libmv_solveRefineIntrinsics(
     const int bundle_constraints,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata,
-    EuclideanReconstruction* reconstruction,
-    CameraIntrinsics* intrinsics) {
+    EuclideanReconstruction& reconstruction,
+    CameraIntrinsics& intrinsics) {
   /* only a few combinations are supported but trust the caller/ */
   int bundle_intrinsics = 0;
 
@@ -111,23 +111,23 @@ void libmv_solveRefineIntrinsics(
 void finishReconstruction(
     const Tracks& tracks,
     const CameraIntrinsics& camera_intrinsics,
-    libmv_Reconstruction* libmv_reconstruction,
+    libmv_Reconstruction& libmv_reconstruction,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata) {
-  EuclideanReconstruction& reconstruction =
-      libmv_reconstruction->reconstruction;
+  const EuclideanReconstruction& reconstruction =
+      libmv_reconstruction.reconstruction;
 
   /* Reprojection error calculation. */
   progress_update_callback(callback_customdata, 1.0, "Finishing solution");
-  libmv_reconstruction->tracks = tracks;
-  libmv_reconstruction->error =
+  libmv_reconstruction.tracks = tracks;
+  libmv_reconstruction.error =
       EuclideanReprojectionError(tracks, reconstruction, camera_intrinsics);
 }
 
 bool selectTwoKeyframesBasedOnGRICAndVariance(
-    Tracks& tracks,
-    Tracks& normalized_tracks,
-    CameraIntrinsics& camera_intrinsics,
+    const Tracks& tracks,
+    const Tracks& normalized_tracks,
+    const CameraIntrinsics& camera_intrinsics,
     int& keyframe1,
     int& keyframe2) {
   libmv::vector<int> keyframes;
@@ -165,8 +165,8 @@ bool selectTwoKeyframesBasedOnGRICAndVariance(
     Tracks keyframe_tracks(keyframe_markers);
 
     /* get a solution from two keyframes only */
-    EuclideanReconstructTwoFrames(keyframe_markers, &reconstruction);
-    EuclideanBundle(keyframe_tracks, &reconstruction);
+    EuclideanReconstructTwoFrames(keyframe_markers, reconstruction);
+    EuclideanBundle(keyframe_tracks, reconstruction);
     EuclideanCompleteReconstruction(keyframe_tracks, &reconstruction, NULL);
 
     double current_error =
@@ -204,13 +204,12 @@ Marker libmv_projectMarker(const EuclideanPoint& point,
 
 void libmv_getNormalizedTracks(const Tracks& tracks,
                                const CameraIntrinsics& camera_intrinsics,
-                               Tracks* normalized_tracks) {
+                               Tracks& normalized_tracks) {
   libmv::vector<Marker> markers = tracks.AllMarkers();
   for (int i = 0; i < markers.size(); ++i) {
     Marker& marker = markers[i];
-    camera_intrinsics.InvertIntrinsics(
-        marker.x, marker.y, &marker.x, &marker.y);
-    normalized_tracks->Insert(
+    camera_intrinsics.InvertIntrinsics(marker.x, marker.y, marker.x, marker.y);
+    normalized_tracks.Insert(
         marker.image, marker.track, marker.x, marker.y, marker.weight);
   }
 }
@@ -223,24 +222,23 @@ libmv_Reconstruction* libmv_solveReconstruction(
     libmv_ReconstructionOptions* libmv_reconstruction_options,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata) {
-  libmv_Reconstruction* libmv_reconstruction =
-      LIBMV_OBJECT_NEW(libmv_Reconstruction);
+  libmv_Reconstruction& libmv_reconstruction =
+      *LIBMV_OBJECT_NEW(libmv_Reconstruction);
 
-  Tracks& tracks = *((Tracks*)libmv_tracks);
-  EuclideanReconstruction& reconstruction =
-      libmv_reconstruction->reconstruction;
+  const Tracks& tracks = *((Tracks*)libmv_tracks);
+  EuclideanReconstruction& reconstruction = libmv_reconstruction.reconstruction;
 
   ReconstructUpdateCallback update_callback =
       ReconstructUpdateCallback(progress_update_callback, callback_customdata);
 
   /* Retrieve reconstruction options from C-API to libmv API. */
   CameraIntrinsics* camera_intrinsics;
-  camera_intrinsics = libmv_reconstruction->intrinsics =
-      libmv_cameraIntrinsicsCreateFromOptions(libmv_camera_intrinsics_options);
+  camera_intrinsics = libmv_reconstruction.intrinsics =
+      libmv_cameraIntrinsicsCreateFromOptions(*libmv_camera_intrinsics_options);
 
   /* Invert the camera intrinsics/ */
   Tracks normalized_tracks;
-  libmv_getNormalizedTracks(tracks, *camera_intrinsics, &normalized_tracks);
+  libmv_getNormalizedTracks(tracks, *camera_intrinsics, normalized_tracks);
 
   /* keyframe selection. */
   int keyframe1 = libmv_reconstruction_options->keyframe1,
@@ -272,19 +270,19 @@ libmv_Reconstruction* libmv_solveReconstruction(
 
   if (keyframe_markers.size() < 16) {
     LG << "No enough markers to initialize from";
-    libmv_reconstruction->is_valid = false;
-    return libmv_reconstruction;
+    libmv_reconstruction.is_valid = false;
+    return &libmv_reconstruction;
   }
 
   update_callback.invoke(0, "Initial reconstruction");
 
-  if (!EuclideanReconstructTwoFrames(keyframe_markers, &reconstruction)) {
+  if (!EuclideanReconstructTwoFrames(keyframe_markers, reconstruction)) {
     LG << "Failed to initialize reconstruction";
-    libmv_reconstruction->is_valid = false;
-    return libmv_reconstruction;
+    libmv_reconstruction.is_valid = false;
+    return &libmv_reconstruction;
   }
 
-  EuclideanBundle(normalized_tracks, &reconstruction);
+  EuclideanBundle(normalized_tracks, reconstruction);
   EuclideanCompleteReconstruction(
       normalized_tracks, &reconstruction, &update_callback);
 
@@ -295,12 +293,12 @@ libmv_Reconstruction* libmv_solveReconstruction(
                                 libmv::BUNDLE_NO_CONSTRAINTS,
                                 progress_update_callback,
                                 callback_customdata,
-                                &reconstruction,
-                                camera_intrinsics);
+                                reconstruction,
+                                *camera_intrinsics);
   }
 
   /* Set reconstruction scale to unity. */
-  EuclideanScaleToUnity(&reconstruction);
+  EuclideanScaleToUnity(reconstruction);
 
   /* Finish reconstruction. */
   finishReconstruction(tracks,
@@ -309,8 +307,8 @@ libmv_Reconstruction* libmv_solveReconstruction(
                        progress_update_callback,
                        callback_customdata);
 
-  libmv_reconstruction->is_valid = true;
-  return (libmv_Reconstruction*)libmv_reconstruction;
+  libmv_reconstruction.is_valid = true;
+  return (libmv_Reconstruction*)&libmv_reconstruction;
 }
 
 libmv_Reconstruction* libmv_solveModal(
@@ -319,34 +317,33 @@ libmv_Reconstruction* libmv_solveModal(
     const libmv_ReconstructionOptions* libmv_reconstruction_options,
     reconstruct_progress_update_cb progress_update_callback,
     void* callback_customdata) {
-  libmv_Reconstruction* libmv_reconstruction =
-      LIBMV_OBJECT_NEW(libmv_Reconstruction);
+  libmv_Reconstruction& libmv_reconstruction =
+      *LIBMV_OBJECT_NEW(libmv_Reconstruction);
 
-  Tracks& tracks = *((Tracks*)libmv_tracks);
-  EuclideanReconstruction& reconstruction =
-      libmv_reconstruction->reconstruction;
+  const Tracks& tracks = *((Tracks*)libmv_tracks);
+  EuclideanReconstruction& reconstruction = libmv_reconstruction.reconstruction;
 
   ReconstructUpdateCallback update_callback =
       ReconstructUpdateCallback(progress_update_callback, callback_customdata);
 
   /* Retrieve reconstruction options from C-API to libmv API. */
   CameraIntrinsics* camera_intrinsics;
-  camera_intrinsics = libmv_reconstruction->intrinsics =
-      libmv_cameraIntrinsicsCreateFromOptions(libmv_camera_intrinsics_options);
+  camera_intrinsics = libmv_reconstruction.intrinsics =
+      libmv_cameraIntrinsicsCreateFromOptions(*libmv_camera_intrinsics_options);
 
   /* Invert the camera intrinsics. */
   Tracks normalized_tracks;
-  libmv_getNormalizedTracks(tracks, *camera_intrinsics, &normalized_tracks);
+  libmv_getNormalizedTracks(tracks, *camera_intrinsics, normalized_tracks);
 
   /* Actual reconstruction. */
-  ModalSolver(normalized_tracks, &reconstruction, &update_callback);
+  ModalSolver(normalized_tracks, reconstruction, &update_callback);
 
   PolynomialCameraIntrinsics empty_intrinsics;
   EuclideanBundleCommonIntrinsics(normalized_tracks,
                                   libmv::BUNDLE_NO_INTRINSICS,
                                   libmv::BUNDLE_NO_TRANSLATION,
-                                  &reconstruction,
-                                  &empty_intrinsics);
+                                  reconstruction,
+                                  empty_intrinsics);
 
   /* Refinement. */
   if (libmv_reconstruction_options->refine_intrinsics) {
@@ -355,8 +352,8 @@ libmv_Reconstruction* libmv_solveModal(
                                 libmv::BUNDLE_NO_TRANSLATION,
                                 progress_update_callback,
                                 callback_customdata,
-                                &reconstruction,
-                                camera_intrinsics);
+                                reconstruction,
+                                *camera_intrinsics);
   }
 
   /* Finish reconstruction. */
@@ -366,11 +363,12 @@ libmv_Reconstruction* libmv_solveModal(
                        progress_update_callback,
                        callback_customdata);
 
-  libmv_reconstruction->is_valid = true;
-  return (libmv_Reconstruction*)libmv_reconstruction;
+  libmv_reconstruction.is_valid = true;
+  return (libmv_Reconstruction*)&libmv_reconstruction;
 }
 
-int libmv_reconstructionIsValid(libmv_Reconstruction* libmv_reconstruction) {
+int libmv_reconstructionIsValid(
+    const libmv_Reconstruction* libmv_reconstruction) {
   return libmv_reconstruction->is_valid;
 }
 
@@ -383,9 +381,9 @@ int libmv_reprojectionPointForTrack(
     const libmv_Reconstruction* libmv_reconstruction,
     int track,
     double pos[3]) {
-  const EuclideanReconstruction* reconstruction =
-      &libmv_reconstruction->reconstruction;
-  const EuclideanPoint* point = reconstruction->PointForTrack(track);
+  const EuclideanReconstruction& reconstruction =
+      libmv_reconstruction->reconstruction;
+  const EuclideanPoint* point = reconstruction.PointForTrack(track);
   if (point) {
     pos[0] = point->X[0];
     pos[1] = point->X[2];
@@ -397,8 +395,8 @@ int libmv_reprojectionPointForTrack(
 
 double libmv_reprojectionErrorForTrack(
     const libmv_Reconstruction* libmv_reconstruction, int track) {
-  const EuclideanReconstruction* reconstruction =
-      &libmv_reconstruction->reconstruction;
+  const EuclideanReconstruction& reconstruction =
+      libmv_reconstruction->reconstruction;
   const CameraIntrinsics* intrinsics = libmv_reconstruction->intrinsics;
   libmv::vector<Marker> markers =
       libmv_reconstruction->tracks.MarkersForTrack(track);
@@ -409,9 +407,9 @@ double libmv_reprojectionErrorForTrack(
   for (int i = 0; i < markers.size(); ++i) {
     double weight = markers[i].weight;
     const EuclideanCamera* camera =
-        reconstruction->CameraForImage(markers[i].image);
+        reconstruction.CameraForImage(markers[i].image);
     const EuclideanPoint* point =
-        reconstruction->PointForTrack(markers[i].track);
+        reconstruction.PointForTrack(markers[i].track);
 
     if (!camera || !point || weight == 0.0) {
       continue;
@@ -432,12 +430,12 @@ double libmv_reprojectionErrorForTrack(
 
 double libmv_reprojectionErrorForImage(
     const libmv_Reconstruction* libmv_reconstruction, int image) {
-  const EuclideanReconstruction* reconstruction =
-      &libmv_reconstruction->reconstruction;
+  const EuclideanReconstruction& reconstruction =
+      libmv_reconstruction->reconstruction;
   const CameraIntrinsics* intrinsics = libmv_reconstruction->intrinsics;
   libmv::vector<Marker> markers =
       libmv_reconstruction->tracks.MarkersInImage(image);
-  const EuclideanCamera* camera = reconstruction->CameraForImage(image);
+  const EuclideanCamera* camera = reconstruction.CameraForImage(image);
   int num_reprojected = 0;
   double total_error = 0.0;
 
@@ -447,7 +445,7 @@ double libmv_reprojectionErrorForImage(
 
   for (int i = 0; i < markers.size(); ++i) {
     const EuclideanPoint* point =
-        reconstruction->PointForTrack(markers[i].track);
+        reconstruction.PointForTrack(markers[i].track);
 
     if (!point) {
       continue;
@@ -470,9 +468,9 @@ int libmv_reprojectionCameraForImage(
     const libmv_Reconstruction* libmv_reconstruction,
     int image,
     double mat[4][4]) {
-  const EuclideanReconstruction* reconstruction =
-      &libmv_reconstruction->reconstruction;
-  const EuclideanCamera* camera = reconstruction->CameraForImage(image);
+  const EuclideanReconstruction& reconstruction =
+      libmv_reconstruction->reconstruction;
+  const EuclideanCamera* camera = reconstruction.CameraForImage(image);
 
   if (camera) {
     for (int j = 0; j < 3; ++j) {

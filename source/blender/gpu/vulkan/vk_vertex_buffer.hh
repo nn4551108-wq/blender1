@@ -65,9 +65,9 @@ class VKVertexBuffer : public VertBuf {
   void ensure_updated();
   void ensure_buffer_view();
 
-  VkFormat to_vk_format()
+  VkFormat to_vk_format() const
   {
-    return gpu::to_vk_format(to_texture_format(&format));
+    return gpu::to_vk_format(to_texture_format(format));
   }
 
  protected:
@@ -78,8 +78,8 @@ class VKVertexBuffer : public VertBuf {
  private:
   void allocate();
 
-  void upload_data_direct(const VKBuffer &host_buffer);
-  void upload_data_via_staging_buffer(VKContext &context);
+  void upload_data_direct(const VKBuffer &host_buffer) const;
+  void upload_data_via_staging_buffer(VKContext &context) const;
 
   /* VKTexture requires access to `buffer_` to convert a vertex buffer to a texture. */
   friend class VKTexture;

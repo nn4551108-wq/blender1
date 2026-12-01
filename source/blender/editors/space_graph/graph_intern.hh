@@ -27,21 +27,21 @@ struct bContext;
 /**
  * Left hand part.
  */
-void graph_draw_channel_names(bContext *C,
-                              bAnimContext *ac,
-                              ARegion *region,
+void graph_draw_channel_names(const bContext &C,
+                              bAnimContext &ac,
+                              ARegion &region,
                               const ListBaseT<bAnimListElem> &anim_data);
 
 /**
  * This is called twice from `space_graph.cc`, #graph_main_region_draw()
  * Unselected then selected F-Curves are drawn so that they do not occlude each other.
  */
-void graph_draw_curves(bAnimContext *ac, const SpaceGraph *sipo, const View2D &v2d, short sel);
+void graph_draw_curves(bAnimContext &ac, const SpaceGraph &sipo, const View2D &v2d, short sel);
 /**
  * Draw the 'ghost' F-Curves (i.e. snapshots of the curve)
  * \note unit mapping has already been applied to the values, so do not try and apply again.
  */
-void graph_draw_ghost_curves(bAnimContext *ac, const SpaceGraph *sipo, const View2D &v2d);
+void graph_draw_ghost_curves(bAnimContext &ac, const SpaceGraph &sipo, const View2D &v2d);
 
 /* ***************************************** */
 /* `graph_select.cc` */
@@ -57,7 +57,7 @@ void graph_draw_ghost_curves(bAnimContext *ac, const SpaceGraph *sipo, const Vie
  *   2 = invert
  * - do_channels: whether to affect selection status of channels
  */
-void deselect_graph_keys(bAnimContext *ac, bool test, eEditKeyframes_Select sel, bool do_channels);
+void deselect_graph_keys(bAnimContext &ac, bool test, eEditKeyframes_Select sel, bool do_channels);
 
 void GRAPH_OT_select_all(wmOperatorType *ot);
 void GRAPH_OT_select_box(wmOperatorType *ot);
@@ -101,7 +101,7 @@ enum eGraphKeys_ColumnSelect_Mode {
  * Get the keyframe bounds, with added padding, to ensure that the bounds always have a size > 0.
  * \note it should return total bound-box, filter for selection only can be argument.
  */
-void get_graph_keyframe_extents(bAnimContext *ac,
+void get_graph_keyframe_extents(bAnimContext &ac,
                                 float *xmin,
                                 float *xmax,
                                 float *ymin,
@@ -211,7 +211,7 @@ void GRAPH_OT_ghost_curves_clear(wmOperatorType *ot);
 /* ***************************************** */
 /* `graph_buttons.cc` */
 
-void graph_buttons_register(ARegionType *art);
+void graph_buttons_register(ARegionType &art);
 
 /* ***************************************** */
 /* `graph_utils.cc` */
@@ -225,7 +225,7 @@ void graph_buttons_register(ARegionType *art);
  * \note curve-visible flag isn't included,
  * otherwise selecting a curve via list to edit is too cumbersome.
  */
-bAnimListElem *get_active_fcurve_channel(bAnimContext *ac);
+bAnimListElem *get_active_fcurve_channel(bAnimContext &ac);
 
 /**
  * Check if there are any visible keyframes (for selection tools).
@@ -251,7 +251,7 @@ bool graphop_selected_fcurve_poll(bContext *C);
 /* ***************************************** */
 /* `graph_ops.cc` */
 
-void graphedit_keymap(wmKeyConfig *keyconf);
+void graphedit_keymap(wmKeyConfig &keyconf);
 void graphedit_operatortypes();
 
 }  // namespace blender

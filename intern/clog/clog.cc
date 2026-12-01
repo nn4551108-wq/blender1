@@ -138,76 +138,76 @@ struct CLogStringBuf {
   bool is_alloc;
 };
 
-static void clg_str_init(CLogStringBuf *cstr, char *buf_stack, uint buf_stack_len)
+static void clg_str_init(CLogStringBuf &cstr, char *buf_stack, uint buf_stack_len)
 {
-  cstr->data = buf_stack;
-  cstr->len_alloc = buf_stack_len;
-  cstr->len = 0;
-  cstr->is_alloc = false;
+  cstr.data = buf_stack;
+  cstr.len_alloc = buf_stack_len;
+  cstr.len = 0;
+  cstr.is_alloc = false;
 }
 
-static void clg_str_free(CLogStringBuf *cstr)
+static void clg_str_free(const CLogStringBuf &cstr)
 {
-  if (cstr->is_alloc) {
-    MEM_delete(cstr->data);
+  if (cstr.is_alloc) {
+    MEM_delete(cstr.data);
   }
 }
 
-static void clg_str_reserve(CLogStringBuf *cstr, const uint len)
+static void clg_str_reserve(CLogStringBuf &cstr, const uint len)
 {
-  if (len > cstr->len_alloc) {
-    cstr->len_alloc *= 2;
-    cstr->len_alloc = std::max(len, cstr->len_alloc);
+  if (len > cstr.len_alloc) {
+    cstr.len_alloc *= 2;
+    cstr.len_alloc = std::max(len, cstr.len_alloc);
 
-    char *data = MEM_new_array_uninitialized<char>(cstr->len_alloc, __func__);
-    memcpy(data, cstr->data, cstr->len);
-    if (cstr->is_alloc) {
-      MEM_delete(cstr->data);
+    char *data = MEM_new_array_uninitialized<char>(cstr.len_alloc, __func__);
+    memcpy(data, cstr.data, cstr.len);
+    if (cstr.is_alloc) {
+      MEM_delete(cstr.data);
     }
-    cstr->data = data;
-    cstr->is_alloc = true;
+    cstr.data = data;
+    cstr.is_alloc = true;
   }
 }
 
-static void clg_str_append_with_len(CLogStringBuf *cstr, const char *str, const uint len)
+static void clg_str_append_with_len(CLogStringBuf &cstr, const char *str, const uint len)
 {
-  uint len_next = cstr->len + len;
+  uint len_next = cstr.len + len;
   clg_str_reserve(cstr, len_next);
-  char *str_dst = cstr->data + cstr->len;
+  char *str_dst = cstr.data + cstr.len;
   memcpy(str_dst, str, len);
 #if 0 /* no need. */
   str_dst[len] = '\0';
 #endif
-  cstr->len = len_next;
+  cstr.len = len_next;
 }
 
-static void clg_str_append(CLogStringBuf *cstr, const char *str)
+static void clg_str_append(CLogStringBuf &cstr, const char *str)
 {
   clg_str_append_with_len(cstr, str, strlen(str));
 }
 
-static void clg_str_append_char(CLogStringBuf *cstr, const char c, const uint len)
+static void clg_str_append_char(CLogStringBuf &cstr, const char c, const uint len)
 {
-  uint len_next = cstr->len + len;
+  uint len_next = cstr.len + len;
   clg_str_reserve(cstr, len_next);
-  char *str_dst = cstr->data + cstr->len;
+  char *str_dst = cstr.data + cstr.len;
   memset(str_dst, c, len);
 #if 0 /* no need. */
   str_dst[len] = '\0';
 #endif
-  cstr->len = len_next;
+  cstr.len = len_next;
 }
 
 ATTR_PRINTF_FORMAT(2, 0)
-static void clg_str_vappendf(CLogStringBuf *cstr, const char *format, va_list args)
+static void clg_str_vappendf(CLogStringBuf &cstr, const char *format, va_list args)
 {
   /* Use limit because windows may use '-1' for a formatting error. */
   const uint len_max = 65535;
-  uint len_avail = cstr->len_alloc - cstr->len;
+  uint len_avail = cstr.len_alloc - cstr.len;
   while (true) {
     va_list args_cpy;
     va_copy(args_cpy, args);
-    int retval = vsnprintf(cstr->data + cstr->len, len_avail, format, args_cpy);
+    int retval = vsnprintf(cstr.data + cstr.len, len_avail, format, args_cpy);
     va_end(args_cpy);
 
     if (retval < 0) {
@@ -218,25 +218,25 @@ static void clg_str_vappendf(CLogStringBuf *cstr, const char *format, va_list ar
 
     if ((uint)retval < len_avail) {
       /* Copy was successful. */
-      cstr->len += (uint)retval;
+      cstr.len += (uint)retval;
       break;
     }
 
     /* `vsnprintf` was not successful, due to lack of allocated space, `retval` contains expected
      * length of the formatted string, use it to allocate required amount of memory. */
     /* +1 for the null terminator. */
-    uint len_alloc = cstr->len + (uint)retval + 1;
+    uint len_alloc = cstr.len + (uint)retval + 1;
     if (len_alloc >= len_max) {
       /* Safe upper-limit, just in case... */
       break;
     }
 
     clg_str_reserve(cstr, len_alloc);
-    len_avail = cstr->len_alloc - cstr->len;
+    len_avail = cstr.len_alloc - cstr.len;
   }
 }
 
-static void clg_str_indent_multiline(CLogStringBuf *cstr, const uint indent_len)
+static void clg_str_indent_multiline(CLogStringBuf &cstr, const uint indent_len)
 {
   /* If there are multiple lines, indent them the same as the first line for readability. */
   if (indent_len < 2) {
@@ -244,8 +244,8 @@ static void clg_str_indent_multiline(CLogStringBuf *cstr, const uint indent_len)
   }
 
   uint num_newlines = 0;
-  for (uint i = 0; i < cstr->len; i++) {
-    if (cstr->data[i] == '\n') {
+  for (uint i = 0; i < cstr.len; i++) {
+    if (cstr.data[i] == '\n') {
       num_newlines++;
     }
   }
@@ -253,21 +253,21 @@ static void clg_str_indent_multiline(CLogStringBuf *cstr, const uint indent_len)
     return;
   }
 
-  const char *old_data = cstr->data;
-  const uint old_len = cstr->len;
-  const bool old_is_alloc = cstr->is_alloc;
+  const char *old_data = cstr.data;
+  const uint old_len = cstr.len;
+  const bool old_is_alloc = cstr.is_alloc;
 
-  cstr->len_alloc = cstr->len + (num_newlines * indent_len);
-  cstr->len = 0;
-  cstr->data = MEM_new_array_uninitialized<char>(cstr->len_alloc, __func__);
-  cstr->is_alloc = true;
+  cstr.len_alloc = cstr.len + (num_newlines * indent_len);
+  cstr.len = 0;
+  cstr.data = MEM_new_array_uninitialized<char>(cstr.len_alloc, __func__);
+  cstr.is_alloc = true;
 
   for (uint i = 0; i < old_len; i++) {
-    cstr->data[cstr->len++] = old_data[i];
+    cstr.data[cstr.len++] = old_data[i];
     if (old_data[i] == '\n') {
-      memset(cstr->data + cstr->len, ' ', indent_len);
-      cstr->data[cstr->len + indent_len - 2] = '|';
-      cstr->len += indent_len;
+      memset(cstr.data + cstr.len, ' ', indent_len);
+      cstr.data[cstr.len + indent_len - 2] = '|';
+      cstr.len += indent_len;
     }
   }
 
@@ -363,10 +363,10 @@ static enum eCLogColor clg_level_to_color(enum CLG_Level level)
  * - `*bar*` match for `foo.bar` & `baz.bar` & `foo.barbaz`
  * - `*` matches everything.
  */
-static bool clg_ctx_filter_check(CLogContext *ctx, const char *identifier)
+static bool clg_ctx_filter_check(const CLogContext &ctx, const char *identifier)
 {
-  if (ctx->filters[0] == nullptr && ctx->filters[1] == nullptr &&
-      ctx->default_type.level >= CLG_LEVEL_INFO)
+  if (ctx.filters[0] == nullptr && ctx.filters[1] == nullptr &&
+      ctx.default_type.level >= CLG_LEVEL_INFO)
   {
     /* No filters but level specified? Match everything. */
     return true;
@@ -374,7 +374,7 @@ static bool clg_ctx_filter_check(CLogContext *ctx, const char *identifier)
 
   const size_t identifier_len = strlen(identifier);
   for (uint i = 0; i < 2; i++) {
-    const CLG_IDFilter *flt = ctx->filters[i];
+    const CLG_IDFilter *flt = ctx.filters[i];
     while (flt != nullptr) {
       const size_t len = strlen(flt->match);
       if (STREQ(flt->match, "*") ||
@@ -410,9 +410,9 @@ static bool clg_ctx_filter_check(CLogContext *ctx, const char *identifier)
  * \note This should never be called per logging call.
  * Searching is only to get an initial handle.
  */
-static CLG_LogType *clg_ctx_type_find_by_name(CLogContext *ctx, const char *identifier)
+static CLG_LogType *clg_ctx_type_find_by_name(CLogContext &ctx, const char *identifier)
 {
-  for (CLG_LogType *ty = ctx->types; ty; ty = ty->next) {
+  for (CLG_LogType *ty = ctx.types; ty; ty = ty->next) {
     if (STREQ(identifier, ty->identifier)) {
       return ty;
     }
@@ -420,48 +420,48 @@ static CLG_LogType *clg_ctx_type_find_by_name(CLogContext *ctx, const char *iden
   return nullptr;
 }
 
-static CLG_LogType *clg_ctx_type_register(CLogContext *ctx, const char *identifier)
+static CLG_LogType &clg_ctx_type_register(CLogContext &ctx, const char *identifier)
 {
   assert(clg_ctx_type_find_by_name(ctx, identifier) == nullptr);
-  CLG_LogType *ty = MEM_new_zeroed<CLG_LogType>(__func__);
-  ty->next = ctx->types;
-  ctx->types = ty;
-  strncpy(ty->identifier, identifier, sizeof(ty->identifier) - 1);
-  ty->ctx = ctx;
+  CLG_LogType &ty = *MEM_new_zeroed<CLG_LogType>(__func__);
+  ty.next = ctx.types;
+  ctx.types = &ty;
+  strncpy(ty.identifier, identifier, sizeof(ty.identifier) - 1);
+  ty.ctx = &ctx;
 
-  if (clg_ctx_filter_check(ctx, ty->identifier)) {
-    ty->level = ctx->default_type.level;
+  if (clg_ctx_filter_check(ctx, ty.identifier)) {
+    ty.level = ctx.default_type.level;
   }
   else {
-    ty->level = std::min(ctx->default_type.level, CLG_LEVEL_WARN);
+    ty.level = std::min(ctx.default_type.level, CLG_LEVEL_WARN);
   }
 
   return ty;
 }
 
-static void clg_ctx_error_action(CLogContext *ctx)
+static void clg_ctx_error_action(CLogContext &ctx)
 {
-  if (ctx->callbacks.error_fn != nullptr) {
-    ctx->callbacks.error_fn(ctx->output_file);
+  if (ctx.callbacks.error_fn != nullptr) {
+    ctx.callbacks.error_fn(ctx.output_file);
   }
 }
 
-static void clg_ctx_fatal_action(CLogContext *ctx)
+static void clg_ctx_fatal_action(CLogContext &ctx)
 {
-  if (ctx->callbacks.fatal_fn != nullptr) {
-    ctx->callbacks.fatal_fn(ctx->output_file);
+  if (ctx.callbacks.fatal_fn != nullptr) {
+    ctx.callbacks.fatal_fn(ctx.output_file);
   }
-  fflush(ctx->output_file);
+  fflush(ctx.output_file);
   abort();
 }
 
-static void clg_ctx_backtrace(CLogContext *ctx)
+static void clg_ctx_backtrace(CLogContext &ctx)
 {
   /* NOTE: we avoid writing to 'FILE', for back-trace we make an exception,
    * if necessary we could have a version of the callback that writes to file
    * descriptor all at once. */
-  ctx->callbacks.backtrace_fn(ctx->output_file);
-  fflush(ctx->output_file);
+  ctx.callbacks.backtrace_fn(ctx.output_file);
+  fflush(ctx.output_file);
 }
 
 static uint64_t clg_timestamp_ticks_get()
@@ -483,7 +483,7 @@ static uint64_t clg_timestamp_ticks_get()
 /** \name Logging API
  * \{ */
 
-static void write_timestamp(CLogStringBuf *cstr, const uint64_t timestamp_tick_start)
+static void write_timestamp(CLogStringBuf &cstr, const uint64_t timestamp_tick_start)
 {
   char timestamp_str[128];
   const uint64_t timestamp = clg_timestamp_ticks_get() - timestamp_tick_start;
@@ -500,7 +500,7 @@ static void write_timestamp(CLogStringBuf *cstr, const uint64_t timestamp_tick_s
   clg_str_append_with_len(cstr, timestamp_str, timestamp_len);
 }
 
-static void write_memory(CLogStringBuf *cstr)
+static void write_memory(CLogStringBuf &cstr)
 {
   const uint64_t mem_in_use = MEM_get_memory_in_use() / (1024 * 1024);
   char memory_str[128];
@@ -513,7 +513,7 @@ static void write_memory(CLogStringBuf *cstr)
   clg_str_append_char(cstr, ' ', num_spaces + 2);
 }
 
-static void write_level(CLogStringBuf *cstr, enum CLG_Level level, bool use_color)
+static void write_level(CLogStringBuf &cstr, enum CLG_Level level, bool use_color)
 {
   if (level >= CLG_LEVEL_INFO) {
     return;
@@ -532,17 +532,17 @@ static void write_level(CLogStringBuf *cstr, enum CLG_Level level, bool use_colo
   clg_str_append(cstr, " ");
 }
 
-static void write_type(CLogStringBuf *cstr, const CLG_LogType *lg)
+static void write_type(CLogStringBuf &cstr, const CLG_LogType &lg)
 {
-  const uint len = strlen(lg->identifier);
-  clg_str_append_with_len(cstr, lg->identifier, len);
+  const uint len = strlen(lg.identifier);
+  clg_str_append_with_len(cstr, lg.identifier, len);
 
   const uint type_align_width = 16;
   const uint num_spaces = (len < type_align_width) ? type_align_width - len : 0;
   clg_str_append_char(cstr, ' ', num_spaces + 1);
 }
 
-static void write_file_line_fn(CLogStringBuf *cstr,
+static void write_file_line_fn(CLogStringBuf &cstr,
                                const char *file_line,
                                const char *fn,
                                const bool use_basename,
@@ -582,32 +582,32 @@ void CLG_log_str(const CLG_LogType *lg,
 {
   CLogStringBuf cstr;
   char cstr_stack_buf[CLOG_BUF_LEN_INIT];
-  clg_str_init(&cstr, cstr_stack_buf, sizeof(cstr_stack_buf));
+  clg_str_init(cstr, cstr_stack_buf, sizeof(cstr_stack_buf));
 
   if (lg->ctx->use_timestamp) {
-    write_timestamp(&cstr, lg->ctx->timestamp_tick_start);
+    write_timestamp(cstr, lg->ctx->timestamp_tick_start);
   }
   if (lg->ctx->use_memory) {
-    write_memory(&cstr);
+    write_memory(cstr);
   }
-  write_type(&cstr, lg);
+  write_type(cstr, *lg);
 
-  clg_str_append(&cstr, "| ");
+  clg_str_append(cstr, "| ");
 
   const uint64_t multiline_indent_len = cstr.len;
 
-  write_level(&cstr, level, lg->ctx->use_color);
+  write_level(cstr, level, lg->ctx->use_color);
 
-  clg_str_append(&cstr, message);
+  clg_str_append(cstr, message);
 
   if (lg->ctx->use_source) {
-    clg_str_append(&cstr, "\n");
-    write_file_line_fn(&cstr, file_line, fn, lg->ctx->use_basename, lg->ctx->use_color);
+    clg_str_append(cstr, "\n");
+    write_file_line_fn(cstr, file_line, fn, lg->ctx->use_basename, lg->ctx->use_color);
   }
 
-  clg_str_indent_multiline(&cstr, multiline_indent_len);
+  clg_str_indent_multiline(cstr, multiline_indent_len);
 
-  clg_str_append(&cstr, "\n");
+  clg_str_append(cstr, "\n");
 
   /* Output could be optional. */
   {
@@ -617,14 +617,14 @@ void CLG_log_str(const CLG_LogType *lg,
     (void)bytes_written;
   }
 
-  clg_str_free(&cstr);
+  clg_str_free(cstr);
 
   if (lg->ctx->callbacks.backtrace_fn) {
-    clg_ctx_backtrace(lg->ctx);
+    clg_ctx_backtrace(*lg->ctx);
   }
 
   if (level == CLG_LEVEL_FATAL) {
-    clg_ctx_fatal_action(lg->ctx);
+    clg_ctx_fatal_action(*lg->ctx);
   }
 }
 
@@ -637,37 +637,37 @@ void CLG_logf(const CLG_LogType *lg,
 {
   CLogStringBuf cstr;
   char cstr_stack_buf[CLOG_BUF_LEN_INIT];
-  clg_str_init(&cstr, cstr_stack_buf, sizeof(cstr_stack_buf));
+  clg_str_init(cstr, cstr_stack_buf, sizeof(cstr_stack_buf));
 
   if (lg->ctx->use_timestamp) {
-    write_timestamp(&cstr, lg->ctx->timestamp_tick_start);
+    write_timestamp(cstr, lg->ctx->timestamp_tick_start);
   }
   if (lg->ctx->use_memory) {
-    write_memory(&cstr);
+    write_memory(cstr);
   }
-  write_type(&cstr, lg);
+  write_type(cstr, *lg);
 
-  clg_str_append(&cstr, "| ");
+  clg_str_append(cstr, "| ");
 
   const uint64_t multiline_indent_len = cstr.len;
 
-  write_level(&cstr, level, lg->ctx->use_color);
+  write_level(cstr, level, lg->ctx->use_color);
 
   {
     va_list ap;
     va_start(ap, format);
-    clg_str_vappendf(&cstr, format, ap);
+    clg_str_vappendf(cstr, format, ap);
     va_end(ap);
   }
 
   if (lg->ctx->use_source) {
-    clg_str_append(&cstr, "\n");
-    write_file_line_fn(&cstr, file_line, fn, lg->ctx->use_basename, lg->ctx->use_color);
+    clg_str_append(cstr, "\n");
+    write_file_line_fn(cstr, file_line, fn, lg->ctx->use_basename, lg->ctx->use_color);
   }
 
-  clg_str_indent_multiline(&cstr, multiline_indent_len);
+  clg_str_indent_multiline(cstr, multiline_indent_len);
 
-  clg_str_append(&cstr, "\n");
+  clg_str_append(cstr, "\n");
 
   /* Output could be optional. */
   {
@@ -677,18 +677,18 @@ void CLG_logf(const CLG_LogType *lg,
     (void)bytes_written;
   }
 
-  clg_str_free(&cstr);
+  clg_str_free(cstr);
 
   if (lg->ctx->callbacks.backtrace_fn) {
-    clg_ctx_backtrace(lg->ctx);
+    clg_ctx_backtrace(*lg->ctx);
   }
 
   if (level == CLG_LEVEL_ERROR) {
-    clg_ctx_error_action(lg->ctx);
+    clg_ctx_error_action(*lg->ctx);
   }
 
   if (level == CLG_LEVEL_FATAL) {
-    clg_ctx_fatal_action(lg->ctx);
+    clg_ctx_fatal_action(*lg->ctx);
   }
 }
 
@@ -705,12 +705,12 @@ void CLG_log_raw(const CLG_LogType *lg, const char *message)
 /** \name Logging Context API
  * \{ */
 
-static void CLG_ctx_output_set(CLogContext *ctx, void *file_handle)
+static void CLG_ctx_output_set(CLogContext &ctx, void *file_handle)
 {
-  ctx->output_file = static_cast<FILE *>(file_handle);
-  ctx->output = fileno(ctx->output_file);
+  ctx.output_file = static_cast<FILE *>(file_handle);
+  ctx.output = fileno(ctx.output_file);
 #if defined(__unix__) || defined(__APPLE__)
-  ctx->use_color = isatty(ctx->output);
+  ctx.use_color = isatty(ctx.output);
 #elif defined(WIN32)
   /* As of Windows 10 build 18298 all the standard consoles supports color
    * like the Linux Terminal do, but it needs to be turned on.
@@ -721,54 +721,54 @@ static void CLG_ctx_output_set(CLogContext *ctx, void *file_handle)
 
   GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &clg_previous_console_mode);
 
-  ctx->use_color = 0;
-  if (IsWindows10OrGreater() && isatty(ctx->output)) {
+  ctx.use_color = 0;
+  if (IsWindows10OrGreater() && isatty(ctx.output)) {
     DWORD mode = clg_previous_console_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
     if (SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), mode)) {
-      ctx->use_color = 1;
+      ctx.use_color = 1;
     }
   }
 #endif
 }
 
-static void CLG_ctx_output_use_source_set(CLogContext *ctx, int value)
+static void CLG_ctx_output_use_source_set(CLogContext &ctx, int value)
 {
-  ctx->use_source = (bool)value;
+  ctx.use_source = (bool)value;
 }
 
-static void CLG_ctx_output_use_basename_set(CLogContext *ctx, int value)
+static void CLG_ctx_output_use_basename_set(CLogContext &ctx, int value)
 {
-  ctx->use_basename = (bool)value;
+  ctx.use_basename = (bool)value;
 }
 
-static void CLG_ctx_output_use_timestamp_set(CLogContext *ctx, int value)
+static void CLG_ctx_output_use_timestamp_set(CLogContext &ctx, int value)
 {
-  ctx->use_timestamp = (bool)value;
-  if (ctx->use_timestamp) {
-    ctx->timestamp_tick_start = clg_timestamp_ticks_get();
+  ctx.use_timestamp = (bool)value;
+  if (ctx.use_timestamp) {
+    ctx.timestamp_tick_start = clg_timestamp_ticks_get();
   }
 }
 
-static void CLG_ctx_output_use_memory_set(CLogContext *ctx, int value)
+static void CLG_ctx_output_use_memory_set(CLogContext &ctx, int value)
 {
-  ctx->use_memory = (bool)value;
+  ctx.use_memory = (bool)value;
 }
 
 /** Action on error level. */
-static void CLT_ctx_error_fn_set(CLogContext *ctx, void (*error_fn)(void *file_handle))
+static void CLT_ctx_error_fn_set(CLogContext &ctx, void (*error_fn)(void *file_handle))
 {
-  ctx->callbacks.error_fn = error_fn;
+  ctx.callbacks.error_fn = error_fn;
 }
 
 /** Action on fatal level. */
-static void CLG_ctx_fatal_fn_set(CLogContext *ctx, void (*fatal_fn)(void *file_handle))
+static void CLG_ctx_fatal_fn_set(CLogContext &ctx, void (*fatal_fn)(void *file_handle))
 {
-  ctx->callbacks.fatal_fn = fatal_fn;
+  ctx.callbacks.fatal_fn = fatal_fn;
 }
 
-static void CLG_ctx_backtrace_fn_set(CLogContext *ctx, void (*backtrace_fn)(void *file_handle))
+static void CLG_ctx_backtrace_fn_set(CLogContext &ctx, void (*backtrace_fn)(void *file_handle))
 {
-  ctx->callbacks.backtrace_fn = backtrace_fn;
+  ctx.callbacks.backtrace_fn = backtrace_fn;
 }
 
 static void clg_ctx_type_filter_append(CLG_IDFilter **flt_list,
@@ -778,61 +778,61 @@ static void clg_ctx_type_filter_append(CLG_IDFilter **flt_list,
   if (type_match_len == 0) {
     return;
   }
-  CLG_IDFilter *flt = static_cast<CLG_IDFilter *>(
-      MEM_new_zeroed(sizeof(*flt) + type_match_len + 1, __func__));
-  flt->next = *flt_list;
-  *flt_list = flt;
-  memcpy(flt->match, type_match, type_match_len);
+  CLG_IDFilter &flt = *static_cast<CLG_IDFilter *>(
+      MEM_new_zeroed(sizeof(flt) + type_match_len + 1, __func__));
+  flt.next = *flt_list;
+  *flt_list = &flt;
+  memcpy(flt.match, type_match, type_match_len);
   /* no need to null terminate since we calloc'd */
 }
 
-static void CLG_ctx_type_filter_exclude(CLogContext *ctx,
+static void CLG_ctx_type_filter_exclude(CLogContext &ctx,
                                         const char *type_match,
                                         int type_match_len)
 {
-  clg_ctx_type_filter_append(&ctx->filters[0], type_match, type_match_len);
+  clg_ctx_type_filter_append(&ctx.filters[0], type_match, type_match_len);
 }
 
-static void CLG_ctx_type_filter_include(CLogContext *ctx,
+static void CLG_ctx_type_filter_include(CLogContext &ctx,
                                         const char *type_match,
                                         int type_match_len)
 {
-  clg_ctx_type_filter_append(&ctx->filters[1], type_match, type_match_len);
-  if (ctx->default_type.level <= CLG_LEVEL_WARN) {
-    ctx->default_type.level = CLG_LEVEL_INFO;
+  clg_ctx_type_filter_append(&ctx.filters[1], type_match, type_match_len);
+  if (ctx.default_type.level <= CLG_LEVEL_WARN) {
+    ctx.default_type.level = CLG_LEVEL_INFO;
   }
 }
 
-static void CLG_ctx_level_set(CLogContext *ctx, CLG_Level level)
+static void CLG_ctx_level_set(CLogContext &ctx, CLG_Level level)
 {
-  ctx->default_type.level = level;
-  for (CLG_LogType *ty = ctx->types; ty; ty = ty->next) {
+  ctx.default_type.level = level;
+  for (CLG_LogType *ty = ctx.types; ty; ty = ty->next) {
     ty->level = level;
   }
 }
 
-static CLogContext *CLG_ctx_init()
+static CLogContext &CLG_ctx_init()
 {
-  CLogContext *ctx = MEM_new_zeroed<CLogContext>(__func__);
+  CLogContext &ctx = *MEM_new_zeroed<CLogContext>(__func__);
 #ifdef WITH_CLOG_PTHREADS
-  pthread_mutex_init(&ctx->types_lock, nullptr);
+  pthread_mutex_init(&ctx.types_lock, nullptr);
 #endif
-  ctx->default_type.level = CLG_LEVEL_WARN;
-  ctx->use_source = true;
+  ctx.default_type.level = CLG_LEVEL_WARN;
+  ctx.use_source = true;
   CLG_ctx_output_set(ctx, stdout);
 
   return ctx;
 }
 
-static void CLG_ctx_free(CLogContext *ctx)
+static void CLG_ctx_free(CLogContext &ctx)
 {
 #if defined(WIN32)
   SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), clg_previous_console_mode);
 #endif
-  while (ctx->types != nullptr) {
-    CLG_LogType *item = ctx->types;
-    ctx->types = item->next;
-    MEM_delete(item);
+  while (ctx.types != nullptr) {
+    CLG_LogType &item = *ctx.types;
+    ctx.types = item.next;
+    MEM_delete(&item);
   }
 
   for (CLG_LogRef *ref = *clg_all_refs_p(); ref; ref = ref->next) {
@@ -840,16 +840,16 @@ static void CLG_ctx_free(CLogContext *ctx)
   }
 
   for (uint i = 0; i < 2; i++) {
-    while (ctx->filters[i] != nullptr) {
-      CLG_IDFilter *item = ctx->filters[i];
-      ctx->filters[i] = item->next;
-      MEM_delete(item);
+    while (ctx.filters[i] != nullptr) {
+      CLG_IDFilter &item = *ctx.filters[i];
+      ctx.filters[i] = item.next;
+      MEM_delete(&item);
     }
   }
 #ifdef WITH_CLOG_PTHREADS
-  pthread_mutex_destroy(&ctx->types_lock);
+  pthread_mutex_destroy(&ctx.types_lock);
 #endif
-  MEM_delete(ctx);
+  MEM_delete(&ctx);
 }
 
 /** \} */
@@ -867,69 +867,69 @@ static bool g_quiet = false;
 
 void CLG_init()
 {
-  g_ctx = CLG_ctx_init();
+  g_ctx = &CLG_ctx_init();
 
   clg_color_table_init(g_ctx->use_color);
 }
 
 void CLG_exit()
 {
-  CLG_ctx_free(g_ctx);
+  CLG_ctx_free(*g_ctx);
 }
 
 void CLG_output_set(void *file_handle)
 {
-  CLG_ctx_output_set(g_ctx, file_handle);
+  CLG_ctx_output_set(*g_ctx, file_handle);
 }
 
 void CLG_output_use_source_set(int value)
 {
-  CLG_ctx_output_use_source_set(g_ctx, value);
+  CLG_ctx_output_use_source_set(*g_ctx, value);
 }
 
 void CLG_output_use_basename_set(int value)
 {
-  CLG_ctx_output_use_basename_set(g_ctx, value);
+  CLG_ctx_output_use_basename_set(*g_ctx, value);
 }
 
 void CLG_output_use_timestamp_set(int value)
 {
-  CLG_ctx_output_use_timestamp_set(g_ctx, value);
+  CLG_ctx_output_use_timestamp_set(*g_ctx, value);
 }
 
 void CLG_output_use_memory_set(int value)
 {
-  CLG_ctx_output_use_memory_set(g_ctx, value);
+  CLG_ctx_output_use_memory_set(*g_ctx, value);
 }
 
 void CLG_error_fn_set(void (*error_fn)(void *file_handle))
 {
-  CLT_ctx_error_fn_set(g_ctx, error_fn);
+  CLT_ctx_error_fn_set(*g_ctx, error_fn);
 }
 
 void CLG_fatal_fn_set(void (*fatal_fn)(void *file_handle))
 {
-  CLG_ctx_fatal_fn_set(g_ctx, fatal_fn);
+  CLG_ctx_fatal_fn_set(*g_ctx, fatal_fn);
 }
 
 void CLG_backtrace_fn_set(void (*fatal_fn)(void *file_handle))
 {
-  CLG_ctx_backtrace_fn_set(g_ctx, fatal_fn);
+  CLG_ctx_backtrace_fn_set(*g_ctx, fatal_fn);
 }
 
 void CLG_type_filter_exclude(const char *type_match, int type_match_len)
 {
-  CLG_ctx_type_filter_exclude(g_ctx, type_match, type_match_len);
+  CLG_ctx_type_filter_exclude(*g_ctx, type_match, type_match_len);
 }
 
 void CLG_type_filter_include(const char *type_match, int type_match_len)
 {
-  CLG_ctx_type_filter_include(g_ctx, type_match, type_match_len);
+  CLG_ctx_type_filter_include(*g_ctx, type_match, type_match_len);
 }
 
 void CLG_level_set(CLG_Level level)
 {
-  CLG_ctx_level_set(g_ctx, level);
+  CLG_ctx_level_set(*g_ctx, level);
 }
 
 void CLG_quiet_set(bool quiet)
@@ -950,15 +950,15 @@ bool CLG_quiet_get()
  * Use to avoid look-ups each time.
  * \{ */
 
-void CLG_logref_register(CLG_LogRef *clg_ref)
+void CLG_logref_register(CLG_LogRef &clg_ref)
 {
   /* Add to global list of refs, both for setting the type to null on CLG_exit()
    * and so CLG_logref_list_all can be used to print all categories. */
   static std::mutex mutex;
   std::scoped_lock lock(mutex);
   CLG_LogRef **all_refs = clg_all_refs_p();
-  clg_ref->next = *all_refs;
-  *all_refs = clg_ref;
+  clg_ref.next = *all_refs;
+  *all_refs = &clg_ref;
 }
 
 void CLG_logref_list_all(void (*callback)(const char *identifier, void *user_data),
@@ -967,7 +967,7 @@ void CLG_logref_list_all(void (*callback)(const char *identifier, void *user_dat
   /* Generate sorted list of unique identifiers. */
   auto cmp = [](const char *a, const char *b) { return std::strcmp(a, b) < 0; };
   std::set<const char *, decltype(cmp)> identifiers(cmp);
-  for (CLG_LogRef *ref = *clg_all_refs_p(); ref; ref = ref->next) {
+  for (const CLG_LogRef *ref = *clg_all_refs_p(); ref; ref = ref->next) {
     identifiers.insert(ref->identifier);
   }
 
@@ -988,9 +988,9 @@ void CLG_logref_init(CLG_LogRef *clg_ref)
   pthread_mutex_lock(&g_ctx->types_lock);
 #endif
   if (clg_ref->type == nullptr) {
-    CLG_LogType *clg_ty = clg_ctx_type_find_by_name(g_ctx, clg_ref->identifier);
+    CLG_LogType *clg_ty = clg_ctx_type_find_by_name(*g_ctx, clg_ref->identifier);
     if (clg_ty == nullptr) {
-      clg_ty = clg_ctx_type_register(g_ctx, clg_ref->identifier);
+      clg_ty = &clg_ctx_type_register(*g_ctx, clg_ref->identifier);
     }
 #ifdef WITH_CLOG_PTHREADS
     std::atomic_ref<CLG_LogType *>(clg_ref->type).store(clg_ty);
@@ -1003,12 +1003,12 @@ void CLG_logref_init(CLG_LogRef *clg_ref)
 #endif
 }
 
-int CLG_color_support_get(CLG_LogRef *clg_ref)
+int CLG_color_support_get(CLG_LogRef &clg_ref)
 {
-  if (clg_ref->type == nullptr) {
-    CLG_logref_init(clg_ref);
+  if (clg_ref.type == nullptr) {
+    CLG_logref_init(&clg_ref);
   }
-  return clg_ref->type->ctx->use_color;
+  return clg_ref.type->ctx->use_color;
 }
 
 /** \} */

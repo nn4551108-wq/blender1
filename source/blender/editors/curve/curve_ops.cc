@@ -130,8 +130,8 @@ void ED_operatormacros_curve()
                                     "Add Duplicate",
                                     "Duplicate curve and move",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CURVE_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "CURVE_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 
@@ -139,13 +139,13 @@ void ED_operatormacros_curve()
                                     "Extrude Curve and Move",
                                     "Extrude curve and move result",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "CURVE_OT_extrude");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "CURVE_OT_extrude");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
 }
 
-void ED_keymap_curve(wmKeyConfig *keyconf)
+void ED_keymap_curve(wmKeyConfig &keyconf)
 {
   /* only set in editmode font, by space_view3d listener */
   wmKeyMap *keymap = WM_keymap_ensure(keyconf, "Font", SPACE_EMPTY, RGN_TYPE_WINDOW);

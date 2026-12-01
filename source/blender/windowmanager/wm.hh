@@ -31,24 +31,24 @@ struct Main;
  * Cause a delayed #WM_exit()
  * call to avoid leaking memory when trying to exit from within operators.
  */
-void wm_exit_schedule_delayed(const bContext *C);
+void wm_exit_schedule_delayed(const bContext &C);
 
 /**
  * Context is allowed to be NULL, do not free wm itself `lib_id.cc`.
  */
-extern void wm_close_and_free(bContext *C, wmWindowManager *);
+extern void wm_close_and_free(bContext *C, wmWindowManager &);
 
 /**
  * On startup, it adds all data, for matching.
  */
-extern void wm_add_default(Main *bmain, bContext *C);
-extern void wm_clear_default_size(bContext *C);
+extern void wm_add_default(Main &bmain, bContext &C);
+extern void wm_clear_default_size(bContext &C);
 
 /**
  * On startup, open the last project, before reading the startup file.
  * \return true if a project was opened.
  */
-bool wm_init_last_project_on_startup(Main *bmain);
+bool wm_init_last_project_on_startup(const Main *bmain);
 
 /* Register to window-manager for redo or macro. */
 
@@ -57,7 +57,7 @@ bool wm_init_last_project_on_startup(Main *bmain);
  *
  * All operations get registered in the window-manager here.
  */
-void wm_operator_register(bContext *C, wmOperator *op);
+void wm_operator_register(const bContext &C, wmOperator *op);
 
 /* `wm_operator.cc`, for init/exit. */
 
@@ -65,7 +65,7 @@ void wm_operatortype_free();
 /**
  * Default key-map for windows and screens, only call once per WM.
  */
-void wm_window_keymap(wmKeyConfig *keyconf);
+void wm_window_keymap(wmKeyConfig &keyconf);
 void wm_operatortypes_register();
 
 /**
@@ -73,41 +73,41 @@ void wm_operatortypes_register();
  *
  * Checks the file system, so don't call too often.
  */
-std::optional<bool> wm_drag_asset_path_exists(const wmDrag *drag);
+std::optional<bool> wm_drag_asset_path_exists(const wmDrag &drag);
 
 /* `wm_gesture.cc` */
 
 /* Called in `wm_draw.cc`. */
 
-void wm_gesture_draw(wmWindow *win);
+void wm_gesture_draw(wmWindow &win);
 /**
  * Use for line gesture.
  */
-void wm_gesture_tag_redraw(wmWindow *win);
+void wm_gesture_tag_redraw(const wmWindow *win);
 
 /* `wm_jobs.cc` */
 
 /**
  * Hard-coded to event #TIMERJOBS.
  */
-void wm_jobs_timer(wmWindowManager *wm, wmTimer *wt);
+void wm_jobs_timer(wmWindowManager &wm, const wmTimer *wt);
 /**
  * Handle jobs that are ready and finished.
  */
-void wm_jobs_handle_finished(const bContext *C);
+void wm_jobs_handle_finished(const bContext &C);
 /**
  * Kill job entirely, also removes timer itself.
  */
-void wm_jobs_timer_end(wmWindowManager *wm, wmTimer *wt);
+void wm_jobs_timer_end(wmWindowManager &wm, const wmTimer *wt);
 
 /* `wm_files.cc`. */
 
 /**
  * Run the auto-save timer action.
  */
-void wm_autosave_timer(Main *bmain, wmWindowManager *wm, wmTimer *wt);
-void wm_autosave_timer_begin(wmWindowManager *wm);
-void wm_autosave_timer_end(wmWindowManager *wm);
+void wm_autosave_timer(Main *bmain, wmWindowManager &wm, const wmTimer &wt);
+void wm_autosave_timer_begin(wmWindowManager &wm);
+void wm_autosave_timer_end(wmWindowManager &wm);
 void wm_autosave_delete();
 
 /* `wm_splash_screen.cc` */
@@ -117,14 +117,14 @@ void WM_OT_splash_about(wmOperatorType *ot);
 
 /* `wm_stereo.cc` */
 
-void wm_stereo3d_draw_sidebyside(wmWindow *win, int view);
-void wm_stereo3d_draw_topbottom(wmWindow *win, int view);
+void wm_stereo3d_draw_sidebyside(const wmWindow &win, int view);
+void wm_stereo3d_draw_topbottom(const wmWindow &win, int view);
 
 /**
  * If needed, adjust \a r_mouse_xy
  * so that drawn cursor and handled mouse position are matching visually.
  */
-void wm_stereo3d_mouse_offset_apply(wmWindow *win, int r_mouse_xy[2]);
+void wm_stereo3d_mouse_offset_apply(wmWindow &win, int r_mouse_xy[2]);
 wmOperatorStatus wm_stereo3d_set_exec(bContext *C, wmOperator *op);
 wmOperatorStatus wm_stereo3d_set_invoke(bContext *C, wmOperator *op, const wmEvent *event);
 void wm_stereo3d_set_draw(bContext *C, wmOperator *op);
@@ -134,6 +134,6 @@ void wm_stereo3d_set_cancel(bContext *C, wmOperator *op);
 /**
  * Initialize operator properties.
  */
-void wm_open_init_load_ui(wmOperator *op, bool use_prefs);
+void wm_open_init_load_ui(wmOperator &op, bool use_prefs);
 
 }  // namespace blender

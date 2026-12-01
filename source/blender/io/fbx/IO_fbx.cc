@@ -28,7 +28,7 @@ static void report_duration(const char *job, const TimePoint &start_time, const 
   fmt::print("\n");
 }
 
-void FBX_import(bContext *C, const FBXImportParams &params)
+void FBX_import(const bContext *C, const FBXImportParams &params)
 {
   TimePoint start_time = Clock::now();
   Main *bmain = CTX_data_main(C);

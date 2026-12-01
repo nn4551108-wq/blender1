@@ -48,17 +48,17 @@ void invalidate_text_wrap_cache(const ARegion &region)
   }
 }
 
-void textbox_add_scroll(ButtonTextBox *textbox, int step)
+void textbox_add_scroll(ButtonTextBox &textbox, int step)
 {
   textbox_wrap_lines(textbox);
-  textbox->line_scroll_set(textbox->line_scroll() + step);
+  textbox.line_scroll_set(textbox.line_scroll() + step);
 }
 
-void textbox_scroll_to_cursor(ButtonTextBox *textbox)
+void textbox_scroll_to_cursor(ButtonTextBox &textbox)
 {
   const Vector<StringRef> lines = textbox_wrap_lines(textbox);
   int line_cursor = 0;
-  int but_pos = textbox->pos;
+  int but_pos = textbox.pos;
 #ifdef WITH_INPUT_IME
   /* Include the ime composition string when scrolling to the cursor. */
   const wmIMEData *ime_data = button_ime_data_get(textbox);
@@ -74,8 +74,8 @@ void textbox_scroll_to_cursor(ButtonTextBox *textbox)
     }
     line_cursor++;
   }
-  const int visible_bounds[] = {textbox->line_scroll(),
-                                textbox->line_scroll() + textbox->visible_lines()};
+  const int visible_bounds[] = {textbox.line_scroll(),
+                                textbox.line_scroll() + textbox.visible_lines()};
   if (visible_bounds[0] <= line_cursor && line_cursor < visible_bounds[1]) {
     return;
   }
@@ -87,37 +87,37 @@ void textbox_scroll_to_cursor(ButtonTextBox *textbox)
   }
 }
 
-void textbox_textedit_set_cursor_pos(ButtonTextBox *textbox,
-                                     const ARegion *region,
+void textbox_textedit_set_cursor_pos(ButtonTextBox &textbox,
+                                     const ARegion &region,
                                      const float2 xy)
 {
 
   /* Don't include grip bounds when selecting text with the mouse. */
-  float2 start = {textbox->rect.xmin, textbox->rect.ymin};
-  float2 end = {textbox->rect.xmax, textbox->rect.ymax};
+  float2 start = {textbox.rect.xmin, textbox.rect.ymin};
+  float2 end = {textbox.rect.xmax, textbox.rect.ymax};
 
-  block_to_window_fl(region, textbox->block, &start.x, &start.y);
-  block_to_window_fl(region, textbox->block, &end.x, &end.y);
+  block_to_window_fl(region, *textbox.block, start.x, start.y);
+  block_to_window_fl(region, *textbox.block, end.x, end.y);
 
-  start.y += textbox_vertical_padding() / textbox->block->aspect;
-  end.y -= textbox_vertical_padding() / textbox->block->aspect;
+  start.y += textbox_vertical_padding() / textbox.block->aspect;
+  end.y -= textbox_vertical_padding() / textbox.block->aspect;
 
   const Vector<StringRef> lines = textbox_wrap_lines(textbox);
   uiFontStyle fstyle = style_get()->widget;
-  const float aspect = textbox->block->aspect;
-  fontscale(&fstyle.points, aspect);
-  fontstyle_set(&fstyle);
-  int line_under_mouse = textbox->line_scroll() +
-                         (end.y - xy.y) / (end.y - start.y) * (textbox->visible_lines());
+  const float aspect = textbox.block->aspect;
+  fontscale(fstyle.points, aspect);
+  fontstyle_set(fstyle);
+  int line_under_mouse = textbox.line_scroll() +
+                         (end.y - xy.y) / (end.y - start.y) * (textbox.visible_lines());
   line_under_mouse = std::clamp<int>(line_under_mouse,
-                                     textbox->line_scroll(),
-                                     textbox->line_scroll() + textbox->visible_lines() - 1);
+                                     textbox.line_scroll(),
+                                     textbox.line_scroll() + textbox.visible_lines() - 1);
   line_under_mouse = std::clamp<int>(line_under_mouse, 0, lines.size() - 1);
 
   const StringRef line = lines[line_under_mouse];
 
   start.x -= U.pixelsize / aspect;
-  if (!(textbox->drawflag & BUT_NO_TEXT_PADDING)) {
+  if (!(textbox.drawflag & BUT_NO_TEXT_PADDING)) {
     start.x += button_text_padding(textbox);
   }
   const int offset = BLF_str_offset_from_cursor_position(
@@ -127,11 +127,11 @@ void textbox_textedit_set_cursor_pos(ButtonTextBox *textbox,
   /* Text-box text wrap includes the IME composition string, remove the IME string pad from the
    * selection. */
   const wmIMEData *ime_data = button_ime_data_get(textbox);
-  if (ime_data && position > int(textbox->pos)) {
-    position = std::max<int>(int(textbox->pos), position - int(ime_data->composite.size()));
+  if (ime_data && position > int(textbox.pos)) {
+    position = std::max<int>(int(textbox.pos), position - int(ime_data->composite.size()));
   }
 #endif
-  textbox->pos = position;
+  textbox.pos = position;
   /* Do not scroll to cursor now, wait the HandleButtonData::text_select_auto_scroll timer or the
    * #LEFTMOUSE release event for scrolling to the cursor. */
 }
@@ -151,31 +151,31 @@ int textbox_wrapped_line_index_from_char_offset(Span<StringRef> lines, int offse
   return i;
 }
 
-void textbox_jump_line(ButtonTextBox *textbox,
+void textbox_jump_line(ButtonTextBox &textbox,
                        eStrCursorJumpDirection direction,
                        const bool select)
 {
   button_update(textbox);
-  if (textbox->selend == textbox->selsta) {
-    textbox->selsta = textbox->selend = textbox->pos;
+  if (textbox.selend == textbox.selsta) {
+    textbox.selsta = textbox.selend = textbox.pos;
   }
   const Vector<StringRef> lines = textbox_wrap_lines(textbox);
   const char *str = lines.first().begin();
-  const bool append_selection = textbox->selend == textbox->pos;
-  const int line_cursor = textbox_wrapped_line_index_from_char_offset(lines, textbox->pos);
+  const bool append_selection = textbox.selend == textbox.pos;
+  const int line_cursor = textbox_wrapped_line_index_from_char_offset(lines, textbox.pos);
   uiFontStyle fstyle = style_get()->widget;
-  fontscale(&fstyle.points, textbox->block->aspect);
-  fontstyle_set(&fstyle);
+  fontscale(fstyle.points, textbox.block->aspect);
+  fontstyle_set(fstyle);
   const int fontid = fstyle.uifont_id;
   int offset = BLF_str_offset_to_cursor(fontid,
                                         lines[line_cursor].begin(),
                                         lines[line_cursor].size(),
-                                        textbox->pos - (lines[line_cursor].begin() - str),
+                                        textbox.pos - (lines[line_cursor].begin() - str),
                                         0);
   StringRef dest_line = nullptr;
   if (direction == STRCUR_DIR_NEXT) {
     if (line_cursor == lines.size() - 1) {
-      textbox->pos = lines.last().end() - str;
+      textbox.pos = lines.last().end() - str;
     }
     else {
       dest_line = lines[line_cursor + 1];
@@ -183,64 +183,64 @@ void textbox_jump_line(ButtonTextBox *textbox,
   }
   else {
     if (line_cursor == 0) {
-      textbox->pos = 0;
+      textbox.pos = 0;
     }
     else {
       dest_line = lines[line_cursor - 1];
     }
   }
   if (dest_line.data()) {
-    textbox->pos = dest_line.begin() - str +
-                   BLF_str_offset_from_cursor_position(
-                       fontid, dest_line.data(), dest_line.size(), offset);
+    textbox.pos = dest_line.begin() - str +
+                  BLF_str_offset_from_cursor_position(
+                      fontid, dest_line.data(), dest_line.size(), offset);
   }
   if (!select) {
-    textbox->selsta = textbox->selend = textbox->pos;
+    textbox.selsta = textbox.selend = textbox.pos;
     return;
   }
 
   if (append_selection) {
-    textbox->selend = textbox->pos;
+    textbox.selend = textbox.pos;
   }
   else {
-    textbox->selsta = textbox->pos;
+    textbox.selsta = textbox.pos;
   }
-  if (textbox->selend < textbox->selsta) {
-    std::swap(textbox->selend, textbox->selsta);
+  if (textbox.selend < textbox.selsta) {
+    std::swap(textbox.selend, textbox.selsta);
   }
 }
 
-Vector<StringRef> textbox_wrap_lines(ButtonTextBox *textbox)
+Vector<StringRef> textbox_wrap_lines(ButtonTextBox &textbox)
 {
   uiFontStyle fstyle = style_get()->widget;
-  const float aspect = textbox->block->aspect;
-  const int width = std::max<int>(std::ceil(BLI_rctf_size_x(&textbox->rect) -
+  const float aspect = textbox.block->aspect;
+  const int width = std::max<int>(std::ceil(BLI_rctf_size_x(textbox.rect) -
                                             2.0f * UI_TEXT_MARGIN_X * float(U.widget_unit) - 2.0f),
                                   0) /
                     aspect;
-  StringRef text = textbox->drawstr;
+  StringRef text = textbox.drawstr;
 #ifdef WITH_INPUT_IME
   std::string ime_text;
   const wmIMEData *ime_data = button_ime_data_get(textbox);
   if (ime_data && !ime_data->composite.empty()) {
-    StringRef edit_str = textbox->editstr;
-    StringRef l = edit_str.is_empty() ? StringRef("") : edit_str.substr(0, textbox->pos);
-    StringRef r = edit_str.is_empty() ? StringRef("") : edit_str.substr(textbox->pos);
+    StringRef edit_str = textbox.editstr;
+    StringRef l = edit_str.is_empty() ? StringRef("") : edit_str.substr(0, textbox.pos);
+    StringRef r = edit_str.is_empty() ? StringRef("") : edit_str.substr(textbox.pos);
     ime_text = fmt::format("{}{}{}", l, ime_data->composite, r);
     text = ime_text;
   }
   else
 #endif
-      if (textbox->editstr)
+      if (textbox.editstr)
   {
-    text = textbox->editstr;
+    text = textbox.editstr;
   }
-  if (!textbox->wrap_cache) {
-    textbox->wrap_cache = std::make_unique<TextWrapCache>();
+  if (!textbox.wrap_cache) {
+    textbox.wrap_cache = std::make_unique<TextWrapCache>();
   }
-  TextWrapCache &cache = *textbox->wrap_cache;
+  TextWrapCache &cache = *textbox.wrap_cache;
   if (cache.aspect == aspect && cache.wrap_width == width && text == cache.text) {
-    textbox->last_total_lines = cache.wrapped_lines.size();
+    textbox.last_total_lines = cache.wrapped_lines.size();
     return cache.wrapped_lines;
   }
   cache.text = text;
@@ -248,8 +248,8 @@ Vector<StringRef> textbox_wrap_lines(ButtonTextBox *textbox)
   cache.wrap_width = width;
   cache.aspect = aspect;
 
-  fontscale(&fstyle.points, aspect);
-  fontstyle_set(&fstyle);
+  fontscale(fstyle.points, aspect);
+  fontstyle_set(fstyle);
   Vector<StringRef> lines = BLF_string_wrap(
       fstyle.uifont_id, text, width, BLFWrapMode::HardLimit | BLFWrapMode::Typographical);
   if (lines.is_empty()) {
@@ -259,7 +259,7 @@ Vector<StringRef> textbox_wrap_lines(ButtonTextBox *textbox)
   if (text.endswith("\n")) {
     lines.append(StringRef(text.end(), text.end()));
   }
-  textbox->last_total_lines = lines.size();
+  textbox.last_total_lines = lines.size();
 
   /* WORKAROUND: Text-box event handling and drawing requires lines to not include line breaks,
    * but sometimes text wrap adds them and other times not. */
@@ -274,21 +274,21 @@ Vector<StringRef> textbox_wrap_lines(ButtonTextBox *textbox)
   return lines;
 }
 
-Vector<StringRef> textbox_wrap_placeholder(ButtonTextBox *textbox)
+Vector<StringRef> textbox_wrap_placeholder(ButtonTextBox &textbox)
 {
-  BLI_assert(textbox->placeholder);
+  BLI_assert(textbox.placeholder);
   uiFontStyle fstyle = style_get()->widget;
-  const float aspect = textbox->block->aspect;
-  const int width = std::max<int>(std::ceil(BLI_rctf_size_x(&textbox->rect) -
+  const float aspect = textbox.block->aspect;
+  const int width = std::max<int>(std::ceil(BLI_rctf_size_x(textbox.rect) -
                                             2.0f * UI_TEXT_MARGIN_X * float(U.widget_unit) - 2.0f),
                                   0) /
                     aspect;
-  StringRef text = textbox->placeholder;
+  StringRef text = textbox.placeholder;
 
-  if (!textbox->placeholder_wrap_cache) {
-    textbox->placeholder_wrap_cache = std::make_unique<TextWrapCache>();
+  if (!textbox.placeholder_wrap_cache) {
+    textbox.placeholder_wrap_cache = std::make_unique<TextWrapCache>();
   }
-  TextWrapCache &cache = *textbox->placeholder_wrap_cache;
+  TextWrapCache &cache = *textbox.placeholder_wrap_cache;
   if (cache.aspect == aspect && cache.wrap_width == width && text == cache.text) {
     return cache.wrapped_lines;
   }
@@ -296,8 +296,8 @@ Vector<StringRef> textbox_wrap_placeholder(ButtonTextBox *textbox)
   cache.wrap_width = width;
   cache.aspect = aspect;
 
-  fontscale(&fstyle.points, aspect);
-  fontstyle_set(&fstyle);
+  fontscale(fstyle.points, aspect);
+  fontstyle_set(fstyle);
 
   cache.wrapped_lines = BLF_string_wrap(
       fstyle.uifont_id, cache.text, width, BLFWrapMode::HardLimit | BLFWrapMode::Typographical);
@@ -320,23 +320,23 @@ void ButtonTextBox::line_scroll_set(int line_scroll)
 float textbox_vertical_padding()
 {
   /* Allow aligning text buttons with single line text-box buttons. */
-  return float(UI_UNIT_Y - fontstyle_height_max(UI_FSTYLE_WIDGET)) / 2.0f;
+  return float(UI_UNIT_Y - fontstyle_height_max(*UI_FSTYLE_WIDGET)) / 2.0f;
 }
 
-TextboxState *textbox_ensure_state(ARegion *region,
+TextboxState &textbox_ensure_state(ARegion &region,
                                    StringRefNull idname,
                                    const int initial_visible_lines)
 {
-  for (uiTextboxStateLink &link : region->textbox_states) {
+  for (uiTextboxStateLink &link : region.textbox_states) {
     if (link.idname == idname) {
-      return &link.state;
+      return link.state;
     }
   }
-  uiTextboxStateLink *link = MEM_new<uiTextboxStateLink>(__func__);
-  link->idname = BLI_strdupn(idname.data(), idname.size());
-  link->state.visible_lines = std::max(initial_visible_lines, textbox_minimum_visible_lines);
-  BLI_addtail(&region->textbox_states, link);
-  return &link->state;
+  uiTextboxStateLink &link = *MEM_new<uiTextboxStateLink>(__func__);
+  link.idname = BLI_strdupn(idname.data(), idname.size());
+  link.state.visible_lines = std::max(initial_visible_lines, textbox_minimum_visible_lines);
+  BLI_addtail(&region.textbox_states, &link);
+  return link.state;
 }
 
 int ButtonTextBox::line_scroll() const
@@ -353,7 +353,7 @@ int ButtonTextBox::visible_lines() const
 int textbox_but_height(const TextboxState &state)
 {
   const int visible_lines = std::max(state.visible_lines, textbox_minimum_visible_lines);
-  const float line_height = fontstyle_height_max(UI_FSTYLE_WIDGET);
+  const float line_height = fontstyle_height_max(*UI_FSTYLE_WIDGET);
   return std::max<int>(
       UI_UNIT_Y, int(std::round(line_height * visible_lines + textbox_vertical_padding() * 2.0f)));
 }
@@ -377,28 +377,28 @@ Button *uiDefButTextBoxR(Block *block,
 
   state->visible_lines = std::max(state->visible_lines, textbox_minimum_visible_lines);
 
-  Button *but = uiDefButR_prop(block,
+  Button &but = uiDefButR_prop(block,
                                ButtonType::TextBox,
                                RNA_property_ui_name(prop),
                                x,
                                y,
                                width,
                                textbox_but_height(*state),
-                               ptr,
-                               prop,
+                               *ptr,
+                               *prop,
                                0,
                                0,
                                0,
                                std::nullopt);
 
-  ButtonTextBox *textbox = static_cast<ButtonTextBox *>(but);
-  textbox->state = state;
+  ButtonTextBox &textbox = static_cast<ButtonTextBox &>(but);
+  textbox.state = state;
 
-  if (RNA_property_flag(prop) & PROP_TEXTEDIT_UPDATE) {
+  if (RNA_property_flag(*prop) & PROP_TEXTEDIT_UPDATE) {
     button_flag_enable(but, BUT_TEXTEDIT_UPDATE);
   }
 
-  return but;
+  return &but;
 }
 
 }  // namespace blender::ui

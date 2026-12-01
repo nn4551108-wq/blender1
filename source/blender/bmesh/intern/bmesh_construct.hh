@@ -86,7 +86,7 @@ BMFace *BM_face_create_quad_tri(BMesh *bm,
  * this is done since the face may not be completely surrounded by faces,
  * this way: a quad with 2 connected quads on either side will still get all 4 loops updated
  */
-void BM_face_copy_shared(BMesh *bm, BMFace *f, BMLoopFilterFunc filter_fn, void *user_data);
+void BM_face_copy_shared(BMesh &bm, BMFace *f, BMLoopFilterFunc filter_fn, void *user_data);
 
 /**
  * \brief Make NGon
@@ -130,28 +130,28 @@ BMFace *BM_face_create_ngon_verts(BMesh *bm,
  * improves performance when copying, since all the work of finding common layers doesn't have to
  * be done for every element.
  */
-void BM_elem_attrs_copy(BMesh *bm,
+void BM_elem_attrs_copy(BMesh &bm,
                         const BMCustomDataCopyMap &cd_map,
-                        const BMVert *src,
+                        const BMVert &src,
                         BMVert *dst);
-void BM_elem_attrs_copy(BMesh *bm,
+void BM_elem_attrs_copy(BMesh &bm,
                         const BMCustomDataCopyMap &cd_map,
-                        const BMEdge *src,
+                        const BMEdge &src,
                         BMEdge *dst);
-void BM_elem_attrs_copy(BMesh *bm,
+void BM_elem_attrs_copy(BMesh &bm,
                         const BMCustomDataCopyMap &cd_map,
-                        const BMFace *src,
+                        const BMFace &src,
                         BMFace *dst);
-void BM_elem_attrs_copy(BMesh *bm,
+void BM_elem_attrs_copy(BMesh &bm,
                         const BMCustomDataCopyMap &cd_map,
-                        const BMLoop *src,
+                        const BMLoop &src,
                         BMLoop *dst);
 
 /** Copy attributes between elements in the same BMesh. */
-void BM_elem_attrs_copy(BMesh *bm, const BMVert *src, BMVert *dst);
-void BM_elem_attrs_copy(BMesh *bm, const BMEdge *src, BMEdge *dst);
-void BM_elem_attrs_copy(BMesh *bm, const BMFace *src, BMFace *dst);
-void BM_elem_attrs_copy(BMesh *bm, const BMLoop *src, BMLoop *dst);
+void BM_elem_attrs_copy(BMesh &bm, const BMVert &src, BMVert *dst);
+void BM_elem_attrs_copy(BMesh &bm, const BMEdge &src, BMEdge *dst);
+void BM_elem_attrs_copy(BMesh &bm, const BMFace &src, BMFace *dst);
+void BM_elem_attrs_copy(BMesh &bm, const BMLoop &src, BMLoop *dst);
 
 void BM_elem_select_copy(BMesh *bm_dst, void *ele_dst_v, const void *ele_src_v);
 
@@ -164,14 +164,16 @@ void BM_elem_select_copy(BMesh *bm_dst, void *ele_dst_v, const void *ele_src_v);
  * This means the first mesh should always be the main mesh (from the user perspective),
  * as this is the mesh they have control over (active UV layer for rendering for example).
  */
-void BM_mesh_copy_init_customdata_from_mesh_array(BMesh *bm_dst,
+void BM_mesh_copy_init_customdata_from_mesh_array(BMesh &bm_dst,
                                                   const Mesh *me_src_array[],
                                                   int me_src_array_len,
                                                   const BMAllocTemplate *allocsize);
-void BM_mesh_copy_init_customdata_from_mesh(BMesh *bm_dst,
+void BM_mesh_copy_init_customdata_from_mesh(BMesh &bm_dst,
                                             const Mesh *me_src,
                                             const BMAllocTemplate *allocsize);
-void BM_mesh_copy_init_customdata(BMesh *bm_dst, BMesh *bm_src, const BMAllocTemplate *allocsize);
+void BM_mesh_copy_init_customdata(BMesh &bm_dst,
+                                  const BMesh &bm_src,
+                                  const BMAllocTemplate *allocsize);
 /**
  * Similar to #BM_mesh_copy_init_customdata but copies all layers ignoring
  * flags like #CD_FLAG_NOCOPY.
@@ -181,10 +183,10 @@ void BM_mesh_copy_init_customdata(BMesh *bm_dst, BMesh *bm_src, const BMAllocTem
  * \param htype: Specifies which custom-data layers will be initiated.
  * \param allocsize: Initialize the memory-pool before use (may be an estimate).
  */
-void BM_mesh_copy_init_customdata_all_layers(BMesh *bm_dst,
-                                             BMesh *bm_src,
+void BM_mesh_copy_init_customdata_all_layers(BMesh &bm_dst,
+                                             const BMesh &bm_src,
                                              char htype,
                                              const BMAllocTemplate *allocsize);
-BMesh *BM_mesh_copy(BMesh *bm_old);
+BMesh &BM_mesh_copy(BMesh *bm_old);
 
 }  // namespace blender

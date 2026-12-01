@@ -451,19 +451,19 @@ BLI_mmap_file *BLI_mmap_open(int fd)
 #endif /* WIN32 */
 
   /* Now that the mapping was successful, allocate memory and set up the #BLI_mmap_file. */
-  BLI_mmap_file *file = MEM_new_zeroed<BLI_mmap_file>(__func__);
-  file->memory = static_cast<char *>(memory);
-  file->handle = handle;
-  file->length = length;
-  file->id = id_counter++;
+  BLI_mmap_file &file = *MEM_new_zeroed<BLI_mmap_file>(__func__);
+  file.memory = static_cast<char *>(memory);
+  file.handle = handle;
+  file.length = length;
+  file.id = id_counter++;
 
   /* Register the file with the error handler. */
-  error_handler_add(file);
+  error_handler_add(&file);
 
-  return file;
+  return &file;
 }
 
-bool BLI_mmap_read(BLI_mmap_file *file, void *dest, size_t offset, size_t length)
+bool BLI_mmap_read(const BLI_mmap_file *file, void *dest, size_t offset, size_t length)
 {
   /* If a previous read has already failed or we try to read past the end,
    * don't even attempt to read any further. */
@@ -476,19 +476,19 @@ bool BLI_mmap_read(BLI_mmap_file *file, void *dest, size_t offset, size_t length
   return !file->io_error;
 }
 
-void *BLI_mmap_get_pointer(BLI_mmap_file *file)
+void *BLI_mmap_get_pointer(BLI_mmap_file &file)
 {
-  return file->memory;
+  return file.memory;
 }
 
-size_t BLI_mmap_get_length(const BLI_mmap_file *file)
+size_t BLI_mmap_get_length(const BLI_mmap_file &file)
 {
-  return file->length;
+  return file.length;
 }
 
-bool BLI_mmap_any_io_error(const BLI_mmap_file *file)
+bool BLI_mmap_any_io_error(const BLI_mmap_file &file)
 {
-  return file->io_error;
+  return file.io_error;
 }
 
 void BLI_mmap_free(BLI_mmap_file *file)

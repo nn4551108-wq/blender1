@@ -43,13 +43,13 @@ TEST(Fundamental, FundamentalFromProjections) {
            0, 1, 1, 0;
   // clang-format on
   Mat3 F_gt;
-  FundamentalFromProjections(P1_gt, P2_gt, &F_gt);
+  FundamentalFromProjections(P1_gt, P2_gt, F_gt);
 
   Mat34 P1, P2;
-  ProjectionsFromFundamental(F_gt, &P1, &P2);
+  ProjectionsFromFundamental(F_gt, P1, P2);
 
   Mat3 F;
-  FundamentalFromProjections(P1, P2, &F);
+  FundamentalFromProjections(P1, P2, F);
 
   EXPECT_MATRIX_PROP(F_gt, F, 1e-6);
 }
@@ -63,13 +63,13 @@ TEST(Fundamental, PreconditionerFromPoints) {
   // clang-format on
 
   Mat3 T;
-  PreconditionerFromPoints(points, &T);
+  PreconditionerFromPoints(points, T);
 
   Mat normalized_points;
-  ApplyTransformationToPoints(points, T, &normalized_points);
+  ApplyTransformationToPoints(points, T, normalized_points);
 
   Vec mean, variance;
-  MeanAndVarianceAlongRows(normalized_points, &mean, &variance);
+  MeanAndVarianceAlongRows(normalized_points, mean, variance);
 
   EXPECT_NEAR(0, mean(0), 1e-8);
   EXPECT_NEAR(0, mean(1), 1e-8);
@@ -81,10 +81,10 @@ TEST(Fundamental, EssentialFromFundamental) {
   TwoViewDataSet d = TwoRealisticCameras();
 
   Mat3 E_from_Rt;
-  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, &E_from_Rt);
+  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, E_from_Rt);
 
   Mat3 E_from_F;
-  EssentialFromFundamental(d.F, d.K1, d.K2, &E_from_F);
+  EssentialFromFundamental(d.F, d.K1, d.K2, E_from_F);
 
   EXPECT_MATRIX_PROP(E_from_Rt, E_from_F, 1e-6);
 }
@@ -93,16 +93,16 @@ TEST(Fundamental, MotionFromEssential) {
   TwoViewDataSet d = TwoRealisticCameras();
 
   Mat3 E;
-  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, &E);
+  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, E);
 
   Mat3 R;
   Vec3 t;
-  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, &R, &t);
-  NormalizeL2(&t);
+  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, R, t);
+  NormalizeL2(t);
 
   std::vector<Mat3> Rs;
   std::vector<Vec3> ts;
-  MotionFromEssential(E, &Rs, &ts);
+  MotionFromEssential(E, Rs, ts);
   bool one_solution_is_correct = false;
   for (size_t i = 0; i < Rs.size(); ++i) {
     if (FrobeniusDistance(Rs[i], R) < 1e-8 && DistanceL2(ts[i], t) < 1e-8) {
@@ -117,20 +117,20 @@ TEST(Fundamental, MotionFromEssentialChooseSolution) {
   TwoViewDataSet d = TwoRealisticCameras();
 
   Mat3 E;
-  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, &E);
+  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, E);
 
   Mat3 R;
   Vec3 t;
-  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, &R, &t);
-  NormalizeL2(&t);
+  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, R, t);
+  NormalizeL2(t);
 
   std::vector<Mat3> Rs;
   std::vector<Vec3> ts;
-  MotionFromEssential(E, &Rs, &ts);
+  MotionFromEssential(E, Rs, ts);
 
   Vec2 x1, x2;
-  MatrixColumn(d.x1, 0, &x1);
-  MatrixColumn(d.x2, 0, &x2);
+  MatrixColumn(d.x1, 0, x1);
+  MatrixColumn(d.x2, 0, x2);
   int solution = MotionFromEssentialChooseSolution(Rs, ts, d.K1, x1, d.K2, x2);
 
   EXPECT_LE(0, solution);
@@ -143,21 +143,21 @@ TEST(Fundamental, MotionFromEssentialAndCorrespondence) {
   TwoViewDataSet d = TwoRealisticCameras();
 
   Mat3 E;
-  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, &E);
+  EssentialFromRt(d.R1, d.t1, d.R2, d.t2, E);
 
   Mat3 R;
   Vec3 t;
-  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, &R, &t);
-  NormalizeL2(&t);
+  RelativeCameraMotion(d.R1, d.t1, d.R2, d.t2, R, t);
+  NormalizeL2(t);
 
   Vec2 x1, x2;
-  MatrixColumn(d.x1, 0, &x1);
-  MatrixColumn(d.x2, 0, &x2);
+  MatrixColumn(d.x1, 0, x1);
+  MatrixColumn(d.x2, 0, x2);
 
   Mat3 R_estimated;
   Vec3 t_estimated;
   MotionFromEssentialAndCorrespondence(
-      E, d.K1, x1, d.K2, x2, &R_estimated, &t_estimated);
+      E, d.K1, x1, d.K2, x2, R_estimated, t_estimated);
 
   EXPECT_LE(FrobeniusDistance(R_estimated, R), 1e-8);
   EXPECT_LE(DistanceL2(t_estimated, t), 1e-8);

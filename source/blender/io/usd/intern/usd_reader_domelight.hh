@@ -35,7 +35,7 @@ class USDDomeLightReader : public USDPrimReader {
    * allows the caller to pass in the required Scene data. */
 
   void create_object(Main * /*bmain*/) override {};
-  void create_object(Scene *scene, Main *bmain);
+  void create_object(Scene *scene, Main *bmain) const;
 };
 
 }  // namespace io::usd

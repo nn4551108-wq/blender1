@@ -18,18 +18,17 @@ static constexpr int Size = 4;
 
 static void test_immediate_one_plane()
 {
-  GPUOffScreen *offscreen = GPU_offscreen_create(Size,
-                                                 Size,
-                                                 false,
-                                                 TextureFormat::SFLOAT_16_16_16_16,
-                                                 GPU_TEXTURE_USAGE_ATTACHMENT |
-                                                     GPU_TEXTURE_USAGE_HOST_READ,
-                                                 false,
-                                                 nullptr);
-  BLI_assert(offscreen != nullptr);
+  GPUOffScreen &offscreen = *GPU_offscreen_create(Size,
+                                                  Size,
+                                                  false,
+                                                  TextureFormat::SFLOAT_16_16_16_16,
+                                                  GPU_TEXTURE_USAGE_ATTACHMENT |
+                                                      GPU_TEXTURE_USAGE_HOST_READ,
+                                                  false,
+                                                  nullptr);
   GPU_offscreen_bind(offscreen, false);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -43,7 +42,7 @@ static void test_immediate_one_plane()
   immVertex3f(pos, 1.0f, -1.0f, 0.0f);
   immEnd();
 
-  GPU_offscreen_unbind(offscreen, false);
+  GPU_offscreen_unbind(&offscreen, false);
   GPU_flush();
 
   /* Read back data and perform some basic tests. */
@@ -67,18 +66,17 @@ GPU_TEST(immediate_one_plane)
  */
 static void test_immediate_two_planes()
 {
-  GPUOffScreen *offscreen = GPU_offscreen_create(Size,
-                                                 Size,
-                                                 false,
-                                                 TextureFormat::SFLOAT_16_16_16_16,
-                                                 GPU_TEXTURE_USAGE_ATTACHMENT |
-                                                     GPU_TEXTURE_USAGE_HOST_READ,
-                                                 false,
-                                                 nullptr);
-  BLI_assert(offscreen != nullptr);
+  GPUOffScreen &offscreen = *GPU_offscreen_create(Size,
+                                                  Size,
+                                                  false,
+                                                  TextureFormat::SFLOAT_16_16_16_16,
+                                                  GPU_TEXTURE_USAGE_ATTACHMENT |
+                                                      GPU_TEXTURE_USAGE_HOST_READ,
+                                                  false,
+                                                  nullptr);
   GPU_offscreen_bind(offscreen, false);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -101,7 +99,7 @@ static void test_immediate_two_planes()
   immVertex3f(pos, 1.0f, -1.0f, 0.0f);
   immEnd();
 
-  GPU_offscreen_unbind(offscreen, false);
+  GPU_offscreen_unbind(&offscreen, false);
   GPU_flush();
 
   /* Read back data and perform some basic tests.

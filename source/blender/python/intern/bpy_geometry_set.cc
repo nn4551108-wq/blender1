@@ -129,7 +129,7 @@ static BPy_GeometrySet *BPy_GeometrySet_static_from_evaluated_object(PyObject * 
     PyErr_SetString(PyExc_TypeError, "Expected an evaluated object");
     return nullptr;
   }
-  const bool valid_object_type = DEG_object_has_geometry_component(evaluated_object);
+  const bool valid_object_type = DEG_object_has_geometry_component(*evaluated_object);
   if (!valid_object_type) {
     const char *ob_type_name = "<unknown>";
     RNA_enum_name_from_value(rna_enum_object_type_items, evaluated_object->type, &ob_type_name);
@@ -151,12 +151,12 @@ static BPy_GeometrySet *BPy_GeometrySet_static_from_evaluated_object(PyObject * 
                                       evaluated_object->instance_collection;
   GeometrySet geometry;
   if (is_instance_collection) {
-    bke::Instances *instances = new bke::Instances(1);
-    const int handle = instances->add_new_reference(
+    bke::Instances &instances = *new bke::Instances(1);
+    const int handle = instances.add_new_reference(
         bke::InstanceReference{*evaluated_object->instance_collection});
-    instances->reference_handles_for_write().first() = handle;
-    instances->transforms_for_write().first() = float4x4::identity();
-    geometry.replace_instances(instances);
+    instances.reference_handles_for_write().first() = handle;
+    instances.transforms_for_write().first() = float4x4::identity();
+    geometry.replace_instances(&instances);
   }
   else {
     bke::Instances instances = object_duplilist_legacy_instances(*depsgraph, *evaluated_object);
@@ -198,15 +198,15 @@ static PyObject *BPy_GeometrySet_get_instances_pointcloud(BPy_GeometrySet *self)
   }
   if (self->instances_pointcloud == nullptr) {
     const int instances_num = instances->instances_num();
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, instances_num);
-    bke::instance_position_varray(*instances).materialize(pointcloud->positions_for_write());
+    PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, instances_num);
+    bke::instance_position_varray(*instances).materialize(pointcloud.positions_for_write());
     bke::gather_attributes(instances->attributes(),
                            bke::AttrDomain::Instance,
                            bke::AttrDomain::Point,
                            {},
                            IndexMask(instances_num),
-                           pointcloud->attributes_for_write());
-    self->instances_pointcloud = pointcloud;
+                           pointcloud.attributes_for_write());
+    self->instances_pointcloud = &pointcloud;
   }
   return pyrna_id_CreatePyObject(&self->instances_pointcloud->id);
 }

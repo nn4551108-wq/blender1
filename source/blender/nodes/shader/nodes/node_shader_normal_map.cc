@@ -49,14 +49,14 @@ static void node_shader_buts_normal_map(ui::Layout &layout, bContext *C, Pointer
   if (RNA_enum_get(ptr, "space") == SHD_SPACE_TANGENT) {
     layout.prop(ptr, "base", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_NONE);
 
-    Object *object = ed::space_node::get_space_editor_object(C);
+    Object *object = ed::space_node::get_space_editor_object(*C);
 
     if (object && object->type == OB_MESH) {
-      Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+      const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
       if (depsgraph) {
-        Object *object_eval = DEG_get_evaluated(depsgraph, object);
-        PointerRNA dataptr = RNA_id_pointer_create(object_eval->data);
+        Object &object_eval = *DEG_get_evaluated(depsgraph, object);
+        PointerRNA dataptr = RNA_id_pointer_create(object_eval.data);
         layout.prop_search(ptr, "uv_map", &dataptr, "uv_layers", "", ICON_GROUP_UVS);
         return;
       }
@@ -68,17 +68,17 @@ static void node_shader_buts_normal_map(ui::Layout &layout, bContext *C, Pointer
 
 static void node_shader_init_normal_map(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderNormalMap *attr = MEM_new<NodeShaderNormalMap>("NodeShaderNormalMap");
-  node->storage = attr;
+  NodeShaderNormalMap &attr = *MEM_new<NodeShaderNormalMap>("NodeShaderNormalMap");
+  node->storage = &attr;
 }
 
-static int gpu_shader_normal_map(GPUMaterial *mat,
-                                 bNode *node,
+static int gpu_shader_normal_map(GPUMaterial &mat,
+                                 bNode &node,
                                  bNodeExecData * /*execdata*/,
                                  GPUNodeStack *in,
                                  GPUNodeStack *out)
 {
-  NodeShaderNormalMap *nm = static_cast<NodeShaderNormalMap *>(node->storage);
+  const NodeShaderNormalMap &nm = *static_cast<NodeShaderNormalMap *>(node.storage);
 
   GPUNodeLink *strength;
   if (in[0].link) {
@@ -97,36 +97,36 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
   }
 
   const char *color_to_normal_fnc_name = "color_to_normal_new_shading";
-  if (ELEM(nm->space, SHD_SPACE_BLENDER_OBJECT, SHD_SPACE_BLENDER_WORLD)) {
+  if (ELEM(nm.space, SHD_SPACE_BLENDER_OBJECT, SHD_SPACE_BLENDER_WORLD)) {
     color_to_normal_fnc_name = "color_to_blender_normal_new_shading";
   }
 
   GPU_link(mat, color_to_normal_fnc_name, newnormal, &newnormal);
 
-  if (nm->convention == SHD_NORMAL_MAP_CONVENTION_DIRECTX) {
+  if (nm.convention == SHD_NORMAL_MAP_CONVENTION_DIRECTX) {
     GPU_link(mat, "color_invert_green_channel", newnormal, &newnormal);
   }
 
-  const char *input_fn_name = (nm->base == SHD_NORMAL_MAP_BASE_DISPLACED) ?
+  const char *input_fn_name = (nm.base == SHD_NORMAL_MAP_BASE_DISPLACED) ?
                                   "input_normal_displaced" :
                                   "input_normal_original";
 
   GPUNodeLink *input_normal;
-  GPU_link(mat, input_fn_name, GPU_shading_data(), &input_normal);
+  GPU_link(mat, input_fn_name, &GPU_shading_data(), &input_normal);
 
-  switch (nm->space) {
+  switch (nm.space) {
     case SHD_SPACE_TANGENT:
       GPU_material_flag_set(mat, GPU_MATFLAG_OBJECT_INFO);
       /* We return directly from the node_normal_map as strength
        * has already been applied for the tangent case */
       GPU_link(mat,
                "node_normal_map",
-               GPU_attribute(mat, CD_TANGENT, nm->uv_map),
+               GPU_attribute(&mat, CD_TANGENT, nm.uv_map),
                strength,
                newnormal,
                input_normal,
-               GPU_kernel_globals(),
-               GPU_shading_data(),
+               &GPU_kernel_globals(),
+               &GPU_shading_data(),
                &out[0].link);
       return true;
     case SHD_SPACE_OBJECT:
@@ -134,8 +134,8 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
       GPU_link(mat,
                "normal_transform_object_to_world",
                newnormal,
-               GPU_kernel_globals(),
-               GPU_shading_data(),
+               &GPU_kernel_globals(),
+               &GPU_shading_data(),
                &newnormal);
       break;
     case SHD_SPACE_WORLD:
@@ -145,7 +145,7 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
   }
 
   /* Final step - mix and apply strength for all other than tangent space. */
-  GPU_link(mat, "node_normal_map_mix", strength, newnormal, GPU_shading_data(), &out[0].link);
+  GPU_link(mat, "node_normal_map_mix", strength, newnormal, &GPU_shading_data(), &out[0].link);
 
   return true;
 }
@@ -153,18 +153,18 @@ static int gpu_shader_normal_map(GPUMaterial *mat,
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
-  NodeShaderNormalMap *normal_map_node = static_cast<NodeShaderNormalMap *>(node_->storage);
+  NodeShaderNormalMap &normal_map_node = *static_cast<NodeShaderNormalMap *>(node_->storage);
   NodeItem color = get_input_value("Color", NodeItem::Type::Vector3);
   NodeItem strength = get_input_value("Strength", NodeItem::Type::Float);
 
-  if (normal_map_node->convention == SHD_NORMAL_MAP_CONVENTION_DIRECTX) {
+  if (normal_map_node.convention == SHD_NORMAL_MAP_CONVENTION_DIRECTX) {
     NodeItem green_mask = val(MaterialX::Vector3(1.0f, -1.0f, 1.0f));
     color = color * green_mask;
   }
 
 #  if MATERIALX_MAJOR_VERSION <= 1 && MATERIALX_MINOR_VERSION <= 38
   std::string space;
-  switch (normal_map_node->space) {
+  switch (normal_map_node.space) {
     case SHD_SPACE_TANGENT:
       space = "tangent";
       break;
@@ -185,7 +185,7 @@ NODE_SHADER_MATERIALX_BEGIN
                      NodeItem::Type::Vector3,
                      {{"in", color}, {"scale", strength}, {"space", val(space)}});
 #  else
-  if (normal_map_node->space == SHD_SPACE_TANGENT) {
+  if (normal_map_node.space == SHD_SPACE_TANGENT) {
     return create_node("normalmap", NodeItem::Type::Vector3, {{"in", color}, {"scale", strength}});
   }
 
@@ -216,7 +216,7 @@ void register_node_type_sh_normal_map()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeNormalMap"_ustr, SH_NODE_NORMAL_MAP);
+  sh_node_type_base(ntype, "ShaderNodeNormalMap"_ustr, SH_NODE_NORMAL_MAP);
   ntype.ui_name = "Normal Map";
   ntype.ui_description =
       "Generate a perturbed normal from an RGB normal map image. Typically used for faking highly "

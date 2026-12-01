@@ -26,7 +26,7 @@ class TreeElementDeformGroupBase final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_DEFGROUP_BASE;
 
   TreeElementDeformGroupBase(TreeElement &legacy_te, Object &object);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -46,11 +46,11 @@ class TreeElementDeformGroup final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_DEFGROUP;
 
-  TreeElementDeformGroup(TreeElement &legacy_te, Object &object, bDeformGroup &defgroup);
+  TreeElementDeformGroup(TreeElement &legacy_te, const Object &object, bDeformGroup &defgroup);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Object &object, bDeformGroup &defgroup);
+  static ID *owner_id(Object &object, const bDeformGroup &defgroup);
 
   std::optional<BIFIconID> get_icon() const override
   {

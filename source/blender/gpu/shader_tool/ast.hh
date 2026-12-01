@@ -214,7 +214,7 @@ struct Node {
     return this->type() != type;
   }
 
-  std::ostream &operator<<(std::ostream &os)
+  std::ostream &operator<<(std::ostream &os) const
   {
     os << str();
     return os;
@@ -664,7 +664,7 @@ struct Expr : Node {
 struct ExprSub : Node {
   NODE_COMMON(ExprSub);
 
-  Expr expr()
+  Expr expr() const
   {
     return child_first();
   }

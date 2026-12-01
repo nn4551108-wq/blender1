@@ -417,7 +417,7 @@ void SourceProcessor::lower_unions(Parser &parser)
   lower_union_setters(parser);
 }
 
-void SourceProcessor::lower_union_setters(Parser &parser)
+void SourceProcessor::lower_union_setters(Parser &parser) const
 {
   /* Replace assignment pattern.
    * Example: `a.b() = c;` >  `a.b_set_(c);`
@@ -431,7 +431,7 @@ void SourceProcessor::lower_union_setters(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_bitfield_setters(Parser &parser)
+void SourceProcessor::lower_bitfield_setters(Parser &parser) const
 {
   /* Replace assignment pattern.
    * Example: `a.bitfieldExtract(1,2) = c;` >  `a.bitfieldInsert(c,1,2);` */
@@ -489,7 +489,7 @@ void SourceProcessor::lower_union_accessor_templates(Parser &parser)
  *
  * Need to run before lower_unions.
  */
-void SourceProcessor::lower_union_accessor_templates_ast(Parser &parser)
+void SourceProcessor::lower_union_accessor_templates_ast(Parser &parser) const
 {
   for (ClassDecl decl : parser.root().descendants_of_type<ClassDecl>()) {
     if (decl.is_union()) {

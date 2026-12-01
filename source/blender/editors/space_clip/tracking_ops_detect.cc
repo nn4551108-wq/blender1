@@ -34,13 +34,13 @@ namespace blender {
 
 /********************** detect features operator *********************/
 
-static bGPDlayer *detect_get_layer(MovieClip *clip)
+static bGPDlayer *detect_get_layer(MovieClip &clip)
 {
-  if (clip->gpd == nullptr) {
+  if (clip.gpd == nullptr) {
     return nullptr;
   }
 
-  for (bGPDlayer &layer : clip->gpd->layers) {
+  for (bGPDlayer &layer : clip.gpd->layers) {
     if (layer.flag & GP_LAYER_ACTIVE) {
       return &layer;
     }
@@ -50,12 +50,12 @@ static bGPDlayer *detect_get_layer(MovieClip *clip)
 
 static wmOperatorStatus detect_features_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieClipFlag clip_flag = MovieClipFlag(clip->flag & MCLIP_PROXY_FLAGS);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  MovieClipFlag clip_flag = MovieClipFlag(clip.flag & MCLIP_PROXY_FLAGS);
   ImBuf *ibuf = BKE_movieclip_get_ibuf_flag(
-      clip, &sc->user, clip_flag, MovieClipCacheFlag::SkipCache);
-  MovieTracking *tracking = &clip->tracking;
+      &clip, sc.user, clip_flag, MovieClipCacheFlag::SkipCache);
+  MovieTracking &tracking = clip.tracking;
   MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
   const int placement = RNA_enum_get(op->ptr, "placement");
   const int margin = RNA_int_get(op->ptr, "margin");
@@ -76,12 +76,12 @@ static wmOperatorStatus detect_features_exec(bContext *C, wmOperator *op)
   }
 
   /* Deselect existing tracks. */
-  ed_tracking_deselect_all_tracks(&tracking_object->tracks);
+  ed_tracking_deselect_all_tracks(tracking_object->tracks);
 
   /* Run detector. */
-  BKE_tracking_detect_harris(tracking,
+  BKE_tracking_detect_harris(&tracking,
                              &tracking_object->tracks,
-                             ibuf,
+                             *ibuf,
                              framenr,
                              margin,
                              threshold / 100000.0f,
@@ -92,7 +92,7 @@ static wmOperatorStatus detect_features_exec(bContext *C, wmOperator *op)
   IMB_freeImBuf(ibuf);
 
   BKE_tracking_dopesheet_tag_update(tracking);
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }

@@ -23,13 +23,13 @@
 
 namespace blender {
 
-static void init_data(ShaderFxData *fx)
+static void init_data(ShaderFxData &fx)
 {
-  FlipShaderFxData *gpfx = reinterpret_cast<FlipShaderFxData *>(fx);
-  gpfx->flag |= FX_FLIP_HORIZONTAL;
+  FlipShaderFxData &gpfx = reinterpret_cast<FlipShaderFxData &>(fx);
+  gpfx.flag |= FX_FLIP_HORIZONTAL;
 }
 
-static void copy_data(const ShaderFxData *md, ShaderFxData *target)
+static void copy_data(const ShaderFxData &md, ShaderFxData &target)
 {
   BKE_shaderfx_copydata_generic(md, target);
 }
@@ -39,18 +39,18 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
-  PointerRNA *ptr = shaderfx_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = shaderfx_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &row = layout.row(true, IFACE_("Axis"));
-  row.prop(ptr, "use_flip_x", toggles_flag, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_flip_y", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_flip_x", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_flip_y", toggles_flag, std::nullopt, ICON_NONE);
 
   shaderfx_panel_end(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   shaderfx_panel_register(region_type, eShaderFxType_Flip, panel_draw);
 }

@@ -70,13 +70,13 @@ void ED_file_exit();
 #define REGION_DRAW_PRE_VIEW 2
 #define REGION_DRAW_BACKDROP 3
 
-void *ED_region_draw_cb_activate(ARegionType *art,
+void *ED_region_draw_cb_activate(ARegionType &art,
                                  void (*draw)(const bContext *, ARegion *, void *),
                                  void *customdata,
                                  int type);
-void ED_region_draw_cb_draw(const bContext *C, ARegion *region, int type);
-void ED_region_surface_draw_cb_draw(const bContext *C, ARegionType *art, int type);
-bool ED_region_draw_cb_exit(ARegionType *art, void *handle);
-void ED_region_draw_cb_remove_by_type(ARegionType *art, void *draw_fn, void (*free)(void *));
+void ED_region_draw_cb_draw(const bContext *C, ARegion &region, int type);
+void ED_region_surface_draw_cb_draw(const bContext *C, ARegionType &art, int type);
+bool ED_region_draw_cb_exit(ARegionType &art, void *handle);
+void ED_region_draw_cb_remove_by_type(ARegionType &art, const void *draw_fn, void (*free)(void *));
 
 }  // namespace blender

@@ -38,15 +38,15 @@ struct PC2Head {
 
 static bool meshcache_read_pc2_head(FILE *fp,
                                     const int verts_tot,
-                                    PC2Head *pc2_head,
+                                    PC2Head &pc2_head,
                                     const char **r_err_str)
 {
-  if (!fread(pc2_head, sizeof(*pc2_head), 1, fp)) {
+  if (!fread(&pc2_head, sizeof(pc2_head), 1, fp)) {
     *r_err_str = RPT_("Missing header");
     return false;
   }
 
-  if (!STREQ(pc2_head->header, "POINTCACHE2")) {
+  if (!STREQ(pc2_head.header, "POINTCACHE2")) {
     *r_err_str = RPT_("Invalid header");
     return false;
   }
@@ -55,12 +55,12 @@ static bool meshcache_read_pc2_head(FILE *fp,
   /* The pc2_head->file_version and following values would need to be switched on big-endian
    * systems. */
 
-  if (pc2_head->verts_tot != verts_tot) {
+  if (pc2_head.verts_tot != verts_tot) {
     *r_err_str = RPT_("Vertex count mismatch");
     return false;
   }
 
-  if (pc2_head->frame_tot <= 0) {
+  if (pc2_head.frame_tot <= 0) {
     *r_err_str = RPT_("Invalid frame total");
     return false;
   }
@@ -79,14 +79,14 @@ static bool meshcache_read_pc2_range(FILE *fp,
                                      const float frame,
                                      const char interp,
                                      int r_index_range[2],
-                                     float *r_factor,
+                                     float &r_factor,
                                      const char **r_err_str)
 {
   PC2Head pc2_head;
 
   /* first check interpolation and get the vert locations */
 
-  if (meshcache_read_pc2_head(fp, verts_tot, &pc2_head, r_err_str) == false) {
+  if (meshcache_read_pc2_head(fp, verts_tot, pc2_head, r_err_str) == false) {
     return false;
   }
 
@@ -99,13 +99,13 @@ static bool meshcache_read_pc2_range_from_time(FILE *fp,
                                                const int verts_tot,
                                                const float time,
                                                const float fps,
-                                               float *r_frame,
+                                               float &r_frame,
                                                const char **r_err_str)
 {
   PC2Head pc2_head;
   float frame;
 
-  if (meshcache_read_pc2_head(fp, verts_tot, &pc2_head, r_err_str) == false) {
+  if (meshcache_read_pc2_head(fp, verts_tot, pc2_head, r_err_str) == false) {
     return false;
   }
 
@@ -118,7 +118,7 @@ static bool meshcache_read_pc2_range_from_time(FILE *fp,
     frame = 0.0f;
   }
 
-  *r_frame = frame;
+  r_frame = frame;
   return true;
 }
 
@@ -131,7 +131,7 @@ bool MOD_meshcache_read_pc2_index(FILE *fp,
 {
   PC2Head pc2_head;
 
-  if (meshcache_read_pc2_head(fp, verts_tot, &pc2_head, r_err_str) == false) {
+  if (meshcache_read_pc2_head(fp, verts_tot, pc2_head, r_err_str) == false) {
     return false;
   }
 
@@ -192,7 +192,7 @@ bool MOD_meshcache_read_pc2_frame(FILE *fp,
                                frame,
                                interp,
                                index_range,
-                               &factor, /* read into these values */
+                               factor, /* read into these values */
                                r_err_str) == false)
   {
     return false;
@@ -247,7 +247,7 @@ bool MOD_meshcache_read_pc2_times(const char *filepath,
     }
     case MOD_MESHCACHE_TIME_SECONDS: {
       /* we need to find the closest time */
-      if (meshcache_read_pc2_range_from_time(fp, verts_tot, time, fps, &frame, r_err_str) == false)
+      if (meshcache_read_pc2_range_from_time(fp, verts_tot, time, fps, frame, r_err_str) == false)
       {
         fclose(fp);
         return false;
@@ -258,7 +258,7 @@ bool MOD_meshcache_read_pc2_times(const char *filepath,
     case MOD_MESHCACHE_TIME_FACTOR:
     default: {
       PC2Head pc2_head;
-      if (meshcache_read_pc2_head(fp, verts_tot, &pc2_head, r_err_str) == false) {
+      if (meshcache_read_pc2_head(fp, verts_tot, pc2_head, r_err_str) == false) {
         fclose(fp);
         return false;
       }

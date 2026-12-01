@@ -33,7 +33,7 @@ namespace KDL {
 /**
  * checks validity of basic io of is
  */
-void _check_istream(std::istream& is);
+void _check_istream(const std::istream& is);
 
 
 /** 

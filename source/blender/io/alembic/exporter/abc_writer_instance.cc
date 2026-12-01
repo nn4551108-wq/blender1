@@ -42,7 +42,7 @@ void ABCInstanceWriter::ensure_custom_properties_exporter(const HierarchyContext
   /* Intentionally do nothing. Instances should not have their own custom properties. */
 }
 
-Alembic::Abc::OCompoundProperty ABCInstanceWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCInstanceWriter::abc_prop_for_custom_props() const
 {
   return Alembic::Abc::OCompoundProperty();
 }

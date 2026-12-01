@@ -40,13 +40,13 @@ namespace blender {
  */
 class GuardedAllocator {
  public:
-  void *allocate(size_t size, size_t alignment, const char *name)
+  void *allocate(size_t size, size_t alignment, const char *name) const
   {
     /* Should we use MEM_new_uninitialized, when alignment is small? If yes, how small must
      * alignment be? */
     return MEM_new_uninitialized_aligned(size, alignment, name);
   }
-  void *allocate_zero(size_t size, size_t alignment, const char *name)
+  void *allocate_zero(size_t size, size_t alignment, const char *name) const
   {
     if (alignment > MEM_MIN_CPP_ALIGNMENT) {
       /* There is no version of calloc with a specific alignment argument. */
@@ -57,7 +57,7 @@ class GuardedAllocator {
     return MEM_new_zeroed(size, name);
   }
 
-  void deallocate(void *ptr)
+  void deallocate(void *ptr) const
   {
     MEM_delete_void(ptr);
   }
@@ -72,7 +72,7 @@ template<size_t Alignment = 64ul> class GuardedAlignedAllocator {
  public:
   static constexpr size_t min_alignment = Alignment;
 
-  void *allocate(size_t size, size_t alignment, const char *name)
+  void *allocate(size_t size, size_t alignment, const char *name) const
   {
     return MEM_new_uninitialized_aligned(size, std::max(alignment, min_alignment), name);
   }
@@ -87,7 +87,7 @@ template<size_t Alignment = 64ul> class GuardedAlignedAllocator {
     return MEM_new_zeroed(size, name);
   }
 
-  void deallocate(void *ptr)
+  void deallocate(void *ptr) const
   {
     MEM_delete_void(ptr);
   }
@@ -105,7 +105,7 @@ class RawAllocator {
   };
 
  public:
-  void *allocate(size_t size, size_t alignment, const char * /*name*/)
+  void *allocate(size_t size, size_t alignment, const char * /*name*/) const
   {
     BLI_assert(is_power_of_2(int(alignment)));
     void *ptr = malloc(size + alignment + sizeof(MemHead));
@@ -116,17 +116,17 @@ class RawAllocator {
     (static_cast<MemHead *>(used_ptr) - 1)->offset = offset;
     return used_ptr;
   }
-  void *allocate_zero(size_t size, size_t alignment, const char *name)
+  void *allocate_zero(size_t size, size_t alignment, const char *name) const
   {
     void *ptr = this->allocate(size, alignment, name);
     memset(ptr, 0, size);
     return ptr;
   }
 
-  void deallocate(void *ptr)
+  void deallocate(void *ptr) const
   {
-    MemHead *head = static_cast<MemHead *>(ptr) - 1;
-    int offset = -head->offset;
+    const MemHead &head = *(static_cast<MemHead *>(ptr) - 1);
+    int offset = -head.offset;
     void *actual_pointer = POINTER_OFFSET(ptr, offset);
     free(actual_pointer);
   }

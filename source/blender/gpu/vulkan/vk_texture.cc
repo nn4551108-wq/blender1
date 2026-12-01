@@ -88,7 +88,7 @@ void VKTexture::generate_mipmap()
 
 void VKTexture::copy_to(VKTexture &dst_texture,
                         IndexRange mip_levels,
-                        VkImageAspectFlags vk_image_aspect)
+                        VkImageAspectFlags vk_image_aspect) const
 {
   if (mip_levels.is_empty()) {
     return;
@@ -117,19 +117,19 @@ void VKTexture::copy_to(VKTexture &dst_texture,
 
 void VKTexture::copy_to(Texture *texture, IndexRange mip_levels)
 {
-  VKTexture *dst = unwrap(texture);
-  VKTexture *src = this;
+  VKTexture &dst = *unwrap(texture);
+  VKTexture &src = *this;
 
-  BLI_assert(src->w_ == dst->w_ && std::max(src->h_, 1) == std::max(dst->h_, 1) &&
-             std::max(src->d_, 1) == std::max(dst->d_, 1));
-  BLI_assert((src->format_ == dst->format_) ||
-             (src->format_ == TextureFormat::SRGBA_8_8_8_8 &&
-              dst->format_ == TextureFormat::UNORM_8_8_8_8) ||
-             (src->format_ == TextureFormat::UNORM_8_8_8_8 &&
-              dst->format_ == TextureFormat::SRGBA_8_8_8_8));
-  BLI_assert((dst->type_ & ~GPU_TEXTURE_ARRAY) & (src->type_ & ~GPU_TEXTURE_ARRAY));
+  BLI_assert(src.w_ == dst.w_ && std::max(src.h_, 1) == std::max(dst.h_, 1) &&
+             std::max(src.d_, 1) == std::max(dst.d_, 1));
+  BLI_assert((src.format_ == dst.format_) ||
+             (src.format_ == TextureFormat::SRGBA_8_8_8_8 &&
+              dst.format_ == TextureFormat::UNORM_8_8_8_8) ||
+             (src.format_ == TextureFormat::UNORM_8_8_8_8 &&
+              dst.format_ == TextureFormat::SRGBA_8_8_8_8));
+  BLI_assert((dst.type_ & ~GPU_TEXTURE_ARRAY) & (src.type_ & ~GPU_TEXTURE_ARRAY));
 
-  src->copy_to(*dst, mip_levels, to_vk_image_aspect_flag_bits(device_format_));
+  src.copy_to(dst, mip_levels, to_vk_image_aspect_flag_bits(device_format_));
 }
 
 void VKTexture::clear(const double4 data)
@@ -337,7 +337,7 @@ void VKTexture::read_sub(
   /* Convert the data to r_data. */
   for (int index : transfer_regions.index_range()) {
     const TransferRegion &transfer_region = transfer_regions[index];
-    VKBuffer &staging_buffer = staging_buffers[index];
+    const VKBuffer &staging_buffer = staging_buffers[index];
     size_t sample_len = transfer_region.sample_count();
 
     size_t data_offset = full_transfer_region.result_offset(transfer_region.offset,
@@ -385,8 +385,8 @@ void VKTexture::read(int mip, eGPUDataFormat format, void *data)
 }
 
 void VKTexture::update_sub(int mip,
-                           int offset_[3],
-                           int extent_[3],
+                           const int offset_[3],
+                           const int extent_[3],
                            eGPUDataFormat format,
                            const void *data,
                            VKPixelBuffer *pixel_buffer,
@@ -682,8 +682,8 @@ bool VKTexture::init_internal(VertBuf *vbo)
 
 bool VKTexture::init_internal(gpu::Texture *src, bool use_stencil)
 {
-  VKTexture *texture = unwrap(unwrap(src));
-  device_format_ = texture->device_format_;
+  const VKTexture &texture = *unwrap(unwrap(src));
+  device_format_ = texture.device_format_;
   use_stencil_ = use_stencil;
   has_data_ = true;
   allow_host_image_copy_ = false;

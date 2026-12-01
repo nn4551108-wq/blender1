@@ -259,8 +259,8 @@ void rna_Attribute_name_get(PointerRNA *ptr, char *value);
 int rna_Attribute_name_length(PointerRNA *ptr);
 void rna_Attribute_name_set(PointerRNA *ptr, const char *value);
 
-void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator *iter,
-                                       PointerRNA *ptr,
+void rna_AttributeGroup_iterator_begin(CollectionPropertyIterator &iter,
+                                       const PointerRNA &ptr,
                                        AttrDomainMask domain_mask,
                                        eCustomDataMask cd_type_mask,
                                        bool include_anonymous);
@@ -312,7 +312,7 @@ int rna_ID_owner_editable_if_in_bmain(const PointerRNA *ptr, const char **r_info
  * essentials library to the user.
  * \note the UI text and updating has to be set by the caller.
  */
-PropertyRNA *rna_def_asset_library_ui_reference_common(StructRNA *srna,
+PropertyRNA &rna_def_asset_library_ui_reference_common(StructRNA *srna,
                                                        const char *get,
                                                        const char *set);
 const EnumPropertyItem *rna_asset_library_ui_reference_itemf(bContext *C,
@@ -346,12 +346,12 @@ StructRNA *rna_PropertyGroup_register(Main *bmain,
                                       StructFreeFunc free);
 StructRNA *rna_PropertyGroup_refine(PointerRNA *ptr);
 
-void rna_object_vgroup_name_index_get(PointerRNA *ptr, char *value, int index);
-int rna_object_vgroup_name_index_length(PointerRNA *ptr, int index);
-void rna_object_vgroup_name_index_set(PointerRNA *ptr, const char *value, short *index);
+void rna_object_vgroup_name_index_get(PointerRNA &ptr, char *value, int index);
+int rna_object_vgroup_name_index_length(PointerRNA &ptr, int index);
+void rna_object_vgroup_name_index_set(PointerRNA &ptr, const char *value, short &index);
 void rna_object_vgroup_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
 void rna_object_uvlayer_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
-void rna_object_vcollayer_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
+void rna_object_vcollayer_name_set(PointerRNA &ptr, const char *value, MutableCStr result);
 PointerRNA rna_object_shapekey_index_get(ID *id, int value);
 int rna_object_shapekey_index_set(ID *id, PointerRNA value, int current);
 
@@ -362,7 +362,7 @@ int rna_object_type_visibility_icon_get_common(int object_type_exclude_viewport,
                                                const int *object_type_exclude_select);
 
 /* ViewLayer related functions defined in rna_scene.cc but required in rna_layer.cc */
-void rna_def_freestyle_settings(BlenderRNA *brna);
+void rna_def_freestyle_settings(BlenderRNA &brna);
 PointerRNA rna_FreestyleLineSet_linestyle_get(PointerRNA *ptr);
 void rna_FreestyleLineSet_linestyle_set(PointerRNA *ptr, PointerRNA value, ReportList *reports);
 FreestyleLineSet *rna_FreestyleSettings_lineset_add(ID *id,
@@ -403,7 +403,7 @@ void rna_ViewLayer_active_lightgroup_index_set(PointerRNA *ptr, int value);
  * `r_rna_path.size()` should be at least `sizeof(ViewLayer.name) * 3`.
  * \return actual length of the generated RNA path.
  */
-size_t rna_ViewLayer_path_buffer_get(const ViewLayer *view_layer, MutableCStr r_rna_path);
+size_t rna_ViewLayer_path_buffer_get(const ViewLayer &view_layer, MutableCStr r_rna_path);
 
 /* named internal so as not to conflict with obj.update() rna func */
 void rna_Object_internal_update_data(Main *bmain, Scene *scene, PointerRNA *ptr);
@@ -415,7 +415,7 @@ bool rna_Armature_object_poll(PointerRNA *ptr, PointerRNA value);
 bool rna_Camera_object_poll(PointerRNA *ptr, PointerRNA value);
 bool rna_Curve_object_poll(PointerRNA *ptr, PointerRNA value);
 bool rna_GPencil_object_poll(PointerRNA *ptr, PointerRNA value);
-bool rna_Light_object_poll(PointerRNA *ptr, PointerRNA value);
+bool rna_Light_object_poll(const PointerRNA *ptr, PointerRNA value);
 bool rna_Lattice_object_poll(PointerRNA *ptr, PointerRNA value);
 bool rna_Mesh_object_poll(PointerRNA *ptr, PointerRNA value);
 
@@ -434,12 +434,12 @@ bool rna_GPencil_datablocks_obdata_poll(PointerRNA *ptr, const PointerRNA value)
 bool rna_Image_no_renderresult_or_viewer_poll(PointerRNA *ptr, const PointerRNA value);
 
 std::optional<std::string> rna_TextureSlot_path(const PointerRNA *ptr);
-std::optional<std::string> rna_Node_ImageUser_path(const PointerRNA *ptr);
+std::optional<std::string> rna_Node_ImageUser_path(const PointerRNA &ptr);
 std::optional<std::string> rna_CameraBackgroundImage_image_or_movieclip_user_path(
-    const PointerRNA *ptr);
+    const PointerRNA &ptr);
 
 Strip *rna_strip_find_by_colorspace_settings(
-    Editing *ed, const ColorManagedColorspaceSettings *colorspace_settings);
+    Editing &ed, const ColorManagedColorspaceSettings *colorspace_settings);
 std::optional<std::string> rna_ColorManagedDisplaySettings_path(const PointerRNA *ptr);
 std::optional<std::string> rna_ColorManagedViewSettings_path(const PointerRNA *ptr);
 std::optional<std::string> rna_ColorManagedInputColorspaceSettings_path(const PointerRNA *ptr);
@@ -468,66 +468,66 @@ const EnumPropertyItem *rna_WorkSpaceTool_brush_type_itemf(bContext *C,
 
 /* API functions */
 
-void RNA_api_action(StructRNA *srna);
-void RNA_api_animdata(StructRNA *srna);
-void RNA_api_armature_edit_bone(StructRNA *srna);
-void RNA_api_asset_library_loading_status(StructRNA *srna);
-void RNA_api_bone(StructRNA *srna);
-void RNA_api_bonecollection(StructRNA *srna);
-void RNA_api_camera(StructRNA *srna);
-void RNA_api_curve(StructRNA *srna);
-void RNA_api_curves(StructRNA *srna);
-void RNA_api_curve_nurb(StructRNA *srna);
-void RNA_api_fcurves(StructRNA *srna);
-void RNA_api_drivers(StructRNA *srna);
-void RNA_api_image_packed_file(StructRNA *srna);
-void RNA_api_image(StructRNA *srna);
-void RNA_api_lattice(StructRNA *srna);
-void RNA_api_operator(StructRNA *srna);
-void RNA_api_macro(StructRNA *srna);
-void RNA_api_gizmo(StructRNA *srna);
-void RNA_api_gizmogroup(StructRNA *srna);
-void RNA_api_grease_pencil(StructRNA *srna);
-void RNA_api_grease_pencil_drawing(StructRNA *srna);
-void RNA_api_grease_pencil_frames(StructRNA *srna);
-void RNA_api_grease_pencil_layer(StructRNA *srna);
-void RNA_api_grease_pencil_layers(StructRNA *srna);
-void RNA_api_grease_pencil_layer_groups(StructRNA *srna);
-void RNA_api_grease_pencil_layer_masks(StructRNA *srna);
-void RNA_api_keyconfig(StructRNA *srna);
-void RNA_api_keyconfigs(StructRNA *srna);
-void RNA_api_keyingset(StructRNA *srna);
-void RNA_api_keymap(StructRNA *srna);
-void RNA_api_keymaps(StructRNA *srna);
-void RNA_api_keymapitem(StructRNA *srna);
-void RNA_api_keymapitems(StructRNA *srna);
-void RNA_api_main(StructRNA *srna);
-void RNA_api_material(StructRNA *srna);
-void RNA_api_mesh(StructRNA *srna);
-void RNA_api_meta(StructRNA *srna);
-void RNA_api_object(StructRNA *srna);
-void RNA_api_pose(StructRNA *srna);
-void RNA_api_pose_channel(StructRNA *srna);
-void RNA_api_scene(StructRNA *srna);
-void RNA_api_scene_render(StructRNA *srna);
-void RNA_api_strip(StructRNA *srna);
-void RNA_api_text(StructRNA *srna);
-void RNA_api_ui_layout(StructRNA *srna);
-void RNA_api_window(StructRNA *srna);
-void RNA_api_windows(StructRNA *srna);
-void RNA_api_wm(StructRNA *srna);
-void RNA_api_space_node(StructRNA *srna);
-void RNA_api_space_text(StructRNA *srna);
-void RNA_api_space_filebrowser(StructRNA *srna);
-void RNA_api_region_view3d(StructRNA *srna);
-void RNA_api_texture(StructRNA *srna);
-void RNA_api_strips(StructRNA *srna, bool metastrip);
+void RNA_api_action(StructRNA &srna);
+void RNA_api_animdata(StructRNA &srna);
+void RNA_api_armature_edit_bone(StructRNA &srna);
+void RNA_api_asset_library_loading_status(StructRNA &srna);
+void RNA_api_bone(StructRNA &srna);
+void RNA_api_bonecollection(StructRNA &srna);
+void RNA_api_camera(StructRNA &srna);
+void RNA_api_curve(StructRNA &srna);
+void RNA_api_curves(StructRNA &srna);
+void RNA_api_curve_nurb(StructRNA &srna);
+void RNA_api_fcurves(StructRNA &srna);
+void RNA_api_drivers(const StructRNA *srna);
+void RNA_api_image_packed_file(StructRNA &srna);
+void RNA_api_image(StructRNA &srna);
+void RNA_api_lattice(StructRNA &srna);
+void RNA_api_operator(StructRNA &srna);
+void RNA_api_macro(StructRNA &srna);
+void RNA_api_gizmo(StructRNA &srna);
+void RNA_api_gizmogroup(const StructRNA *srna);
+void RNA_api_grease_pencil(StructRNA &srna);
+void RNA_api_grease_pencil_drawing(StructRNA &srna);
+void RNA_api_grease_pencil_frames(StructRNA &srna);
+void RNA_api_grease_pencil_layer(StructRNA &srna);
+void RNA_api_grease_pencil_layers(StructRNA &srna);
+void RNA_api_grease_pencil_layer_groups(StructRNA &srna);
+void RNA_api_grease_pencil_layer_masks(StructRNA &srna);
+void RNA_api_keyconfig(const StructRNA *srna);
+void RNA_api_keyconfigs(StructRNA &srna);
+void RNA_api_keyingset(StructRNA &srna);
+void RNA_api_keymap(StructRNA &srna);
+void RNA_api_keymaps(StructRNA &srna);
+void RNA_api_keymapitem(StructRNA &srna);
+void RNA_api_keymapitems(StructRNA &srna);
+void RNA_api_main(StructRNA &srna);
+void RNA_api_material(const StructRNA *srna);
+void RNA_api_mesh(StructRNA &srna);
+void RNA_api_meta(StructRNA &srna);
+void RNA_api_object(StructRNA &srna);
+void RNA_api_pose(StructRNA &srna);
+void RNA_api_pose_channel(StructRNA &srna);
+void RNA_api_scene(StructRNA &srna);
+void RNA_api_scene_render(StructRNA &srna);
+void RNA_api_strip(StructRNA &srna);
+void RNA_api_text(StructRNA &srna);
+void RNA_api_ui_layout(StructRNA &srna);
+void RNA_api_window(StructRNA &srna);
+void RNA_api_windows(StructRNA &srna);
+void RNA_api_wm(StructRNA &srna);
+void RNA_api_space_node(StructRNA &srna);
+void RNA_api_space_text(StructRNA &srna);
+void RNA_api_space_filebrowser(StructRNA &srna);
+void RNA_api_region_view3d(StructRNA &srna);
+void RNA_api_texture(StructRNA &srna);
+void RNA_api_strips(StructRNA &srna, bool metastrip);
 void RNA_api_strip_elements(BlenderRNA *brna, PropertyRNA *cprop);
 void RNA_api_strip_retiming_keys(BlenderRNA *brna);
-void RNA_api_sound(StructRNA *srna);
-void RNA_api_vfont(StructRNA *srna);
-void RNA_api_workspace(StructRNA *srna);
-void RNA_api_workspace_tool(StructRNA *srna);
+void RNA_api_sound(StructRNA &srna);
+void RNA_api_vfont(StructRNA &srna);
+void RNA_api_workspace(StructRNA &srna);
+void RNA_api_workspace_tool(StructRNA &srna);
 
 /* main collection functions */
 void RNA_def_main_cameras(BlenderRNA *brna, PropertyRNA *cprop);
@@ -580,8 +580,8 @@ extern StructRNA RNA_PropertyGroup;
  * This function only returns an #IDProperty,
  * or NULL (in case IDProp could not be found, or prop is a real RNA property).
  */
-IDProperty *rna_idproperty_check(PropertyRNA **prop, PointerRNA *ptr) ATTR_WARN_UNUSED_RESULT;
-PropertyRNA *rna_ensure_property(PropertyRNA *prop) ATTR_WARN_UNUSED_RESULT;
+IDProperty *rna_idproperty_check(PropertyRNA **prop, PointerRNA &ptr) ATTR_WARN_UNUSED_RESULT;
+PropertyRNA *rna_ensure_property(PropertyRNA &prop) ATTR_WARN_UNUSED_RESULT;
 
 /* Override default callbacks. */
 /**
@@ -623,16 +623,19 @@ bool rna_builtin_properties_lookup_string(PointerRNA *ptr, const char *key, Poin
 /* Iterators */
 
 void rna_iterator_listbase_begin(CollectionPropertyIterator *iter,
-                                 PointerRNA *ptr,
+                                 const PointerRNA *ptr,
                                  ListBase *lb,
                                  IteratorSkipFunc skip);
 void rna_iterator_listbase_next(CollectionPropertyIterator *iter);
 void *rna_iterator_listbase_get(CollectionPropertyIterator *iter);
 void rna_iterator_listbase_end(CollectionPropertyIterator *iter);
-PointerRNA rna_listbase_lookup_int(PointerRNA *ptr, StructRNA *type, ListBase *lb, int index);
+PointerRNA rna_listbase_lookup_int(const PointerRNA &ptr,
+                                   StructRNA *type,
+                                   const ListBase *lb,
+                                   int index);
 
 void rna_iterator_array_begin(CollectionPropertyIterator *iter,
-                              PointerRNA *ptr,
+                              const PointerRNA *ptr,
                               void *data,
                               size_t itemsize,
                               int64_t length,
@@ -642,8 +645,12 @@ void rna_iterator_array_next(CollectionPropertyIterator *iter);
 void *rna_iterator_array_get(CollectionPropertyIterator *iter);
 void *rna_iterator_array_dereference_get(CollectionPropertyIterator *iter);
 void rna_iterator_array_end(CollectionPropertyIterator *iter);
-PointerRNA rna_array_lookup_int(
-    PointerRNA *ptr, StructRNA *type, void *data, size_t itemsize, int64_t length, int64_t index);
+PointerRNA rna_array_lookup_int(const PointerRNA *ptr,
+                                StructRNA *type,
+                                void *data,
+                                size_t itemsize,
+                                int64_t length,
+                                int64_t index);
 
 /* Construct a dynamic list of enum property items using a function
  *   EnumPropertyItem CreateItemFn(const T &list_item, int index) */
@@ -657,11 +664,11 @@ const EnumPropertyItem *rna_enum_property_items_from_listbase(const ListBaseT<T>
   const T *list_item = listbase.first();
   while (list_item) {
     const EnumPropertyItem tmp = create_item_fn(*list_item, i);
-    RNA_enum_item_add(&item, &totitem, &tmp);
+    RNA_enum_item_add(&item, totitem, tmp);
     list_item = list_item->next;
     ++i;
   }
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   return item;
 }
 
@@ -672,9 +679,9 @@ void *rna_alloc_from_buffer(const char *buffer, int buffer_size);
 void *rna_calloc(int buffer_size);
 #endif
 
-void rna_addtail(ListBase *listbase, void *vlink);
-void rna_freelinkN(ListBase *listbase, void *vlink);
-void rna_freelistN(ListBase *listbase);
+void rna_addtail(ListBase &listbase, void *vlink);
+void rna_freelinkN(ListBase &listbase, void *vlink);
+void rna_freelistN(ListBase &listbase);
 
 #ifndef RNA_RUNTIME
 StructDefRNA *rna_find_struct_def(StructRNA *srna);
@@ -698,7 +705,7 @@ void rna_pointer_create_with_ancestors(const PointerRNA &parent,
 
 /* Functions */
 
-int rna_parameter_size(PropertyRNA *parm);
+int rna_parameter_size(PropertyRNA &parm);
 int rna_parameter_size_pad(const int size);
 
 /* XXX, these should not need to be defined here~! */
@@ -708,8 +715,11 @@ void rna_mtex_texture_slots_clear(ID *self, bContext *C, ReportList *reports, in
 
 bool rna_IDMaterials_assign_int(PointerRNA *ptr, int key, const PointerRNA *assign_ptr);
 
-std::optional<StringRefNull> rna_translate_ui_text(
-    const char *text, const char *text_ctxt, StructRNA *type, PropertyRNA *prop, bool translate);
+std::optional<StringRefNull> rna_translate_ui_text(const char *text,
+                                                   const char *text_ctxt,
+                                                   const StructRNA *type,
+                                                   PropertyRNA *prop,
+                                                   bool translate);
 
 /* Internal functions that cycles uses so we need to declare (not ideal!). */
 void rna_RenderPass_rect_set(PointerRNA *ptr, const float *values);

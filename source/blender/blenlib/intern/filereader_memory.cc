@@ -28,13 +28,13 @@ struct MemoryReader {
 
 static int64_t memory_read_raw(FileReader *reader, void *buffer, size_t size)
 {
-  MemoryReader *mem = reinterpret_cast<MemoryReader *>(reader);
+  MemoryReader &mem = *reinterpret_cast<MemoryReader *>(reader);
 
   /* Don't read more bytes than there are available in the buffer. */
-  size_t readsize = std::min(size, size_t(mem->length - mem->reader.offset));
+  size_t readsize = std::min(size, size_t(mem.length - mem.reader.offset));
 
-  memcpy(buffer, mem->data + mem->reader.offset, readsize);
-  mem->reader.offset += readsize;
+  memcpy(buffer, mem.data + mem.reader.offset, readsize);
+  mem.reader.offset += readsize;
 
   return readsize;
 }
@@ -70,18 +70,18 @@ static void memory_close_raw(FileReader *reader)
   MEM_delete(reader);
 }
 
-FileReader *BLI_filereader_new_memory(const void *data, size_t len)
+FileReader &BLI_filereader_new_memory(const void *data, size_t len)
 {
-  MemoryReader *mem = MEM_new_zeroed<MemoryReader>(__func__);
+  MemoryReader &mem = *MEM_new_zeroed<MemoryReader>(__func__);
 
-  mem->data = static_cast<const char *>(data);
-  mem->length = len;
+  mem.data = static_cast<const char *>(data);
+  mem.length = len;
 
-  mem->reader.read = memory_read_raw;
-  mem->reader.seek = memory_seek;
-  mem->reader.close = memory_close_raw;
+  mem.reader.read = memory_read_raw;
+  mem.reader.seek = memory_seek;
+  mem.reader.close = memory_close_raw;
 
-  return reinterpret_cast<FileReader *>(mem);
+  return reinterpret_cast<FileReader &>(mem);
 }
 
 /* Memory-mapped file reading.
@@ -92,25 +92,25 @@ FileReader *BLI_filereader_new_memory(const void *data, size_t len)
 
 static int64_t memory_read_mmap(FileReader *reader, void *buffer, size_t size)
 {
-  MemoryReader *mem = reinterpret_cast<MemoryReader *>(reader);
+  MemoryReader &mem = *reinterpret_cast<MemoryReader *>(reader);
 
   /* Don't read more bytes than there are available in the buffer. */
-  size_t readsize = std::min(size, size_t(mem->length - mem->reader.offset));
+  size_t readsize = std::min(size, size_t(mem.length - mem.reader.offset));
 
-  if (!BLI_mmap_read(mem->mmap, buffer, mem->reader.offset, readsize)) {
+  if (!BLI_mmap_read(mem.mmap, buffer, mem.reader.offset, readsize)) {
     return 0;
   }
 
-  mem->reader.offset += readsize;
+  mem.reader.offset += readsize;
 
   return readsize;
 }
 
 static void memory_close_mmap(FileReader *reader)
 {
-  MemoryReader *mem = reinterpret_cast<MemoryReader *>(reader);
-  BLI_mmap_free(mem->mmap);
-  MEM_delete(mem);
+  MemoryReader &mem = *reinterpret_cast<MemoryReader *>(reader);
+  BLI_mmap_free(mem.mmap);
+  MEM_delete(&mem);
 }
 
 FileReader *BLI_filereader_new_mmap(int filedes)
@@ -120,16 +120,16 @@ FileReader *BLI_filereader_new_mmap(int filedes)
     return nullptr;
   }
 
-  MemoryReader *mem = MEM_new_zeroed<MemoryReader>(__func__);
+  MemoryReader &mem = *MEM_new_zeroed<MemoryReader>(__func__);
 
-  mem->mmap = mmap;
-  mem->length = BLI_mmap_get_length(mmap);
+  mem.mmap = mmap;
+  mem.length = BLI_mmap_get_length(*mmap);
 
-  mem->reader.read = memory_read_mmap;
-  mem->reader.seek = memory_seek;
-  mem->reader.close = memory_close_mmap;
+  mem.reader.read = memory_read_mmap;
+  mem.reader.seek = memory_seek;
+  mem.reader.close = memory_close_mmap;
 
-  return reinterpret_cast<FileReader *>(mem);
+  return reinterpret_cast<FileReader *>(&mem);
 }
 
 }  // namespace blender

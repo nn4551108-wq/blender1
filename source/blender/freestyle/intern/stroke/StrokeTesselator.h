@@ -28,7 +28,7 @@ class StrokeTesselator {
   virtual ~StrokeTesselator() {}
 
   /** Builds a line rep contained from a Stroke */
-  LineRep *Tesselate(Stroke *iStroke);
+  LineRep *Tesselate(Stroke *iStroke) const;
 
   /** Builds a set of lines rep contained under a NodeShape, itself contained under a NodeGroup
    *  from a set of strokes.

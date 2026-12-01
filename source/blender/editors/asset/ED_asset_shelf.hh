@@ -48,28 +48,28 @@ namespace ed::asset::shelf {
  *
  * \{ */
 
-bool regions_poll(const RegionPollParams *params);
+bool regions_poll(const RegionPollParams &params);
 
 /** Only needed for #RGN_TYPE_ASSET_SHELF (not #RGN_TYPE_ASSET_SHELF_HEADER). */
 void *region_duplicate(void *regiondata);
-void region_free(ARegion *region);
-void region_init(wmWindowManager *wm, ARegion *region);
+void region_free(ARegion &region);
+void region_init(wmWindowManager &wm, ARegion &region);
 int region_snap(const ARegion *region, int size, int axis);
-void region_on_user_resize(const ARegion *region);
-void region_listen(const wmRegionListenerParams *params);
-void region_message_subscribe(const wmRegionMessageSubscribeParams *params);
+void region_on_user_resize(const ARegion &region);
+void region_listen(const wmRegionListenerParams &params);
+void region_message_subscribe(const wmRegionMessageSubscribeParams &params);
 void region_layout(const bContext *C, ARegion *region);
 void region_draw(const bContext *C, ARegion *region);
 void region_on_poll_success(const bContext *C, ARegion *region);
-void region_blend_read_data(BlendDataReader *reader, ARegion *region);
-void region_blend_write(BlendWriter *writer, ARegion *region);
+void region_blend_read_data(BlendDataReader &reader, ARegion &region);
+void region_blend_write(BlendWriter &writer, const ARegion &region);
 int region_prefsizey();
 
-void header_region_init(wmWindowManager *wm, ARegion *region);
+void header_region_init(wmWindowManager *wm, ARegion &region);
 void header_region(const bContext *C, ARegion *region);
-void header_region_listen(const wmRegionListenerParams *params);
+void header_region_listen(const wmRegionListenerParams &params);
 int header_region_size();
-void types_register(ARegionType *region_type, const int space_type);
+void types_register(ARegionType &region_type, const int space_type);
 
 /** \} */
 

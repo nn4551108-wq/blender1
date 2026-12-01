@@ -48,7 +48,7 @@ void VKIndexBuffer::ensure_updated()
   else {
     VKContext &context = *VKContext::get();
     VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::HostToDevice);
-    VKBuffer &buffer = staging_buffer.host_buffer_get();
+    const VKBuffer &buffer = staging_buffer.host_buffer_get();
     if (buffer.is_allocated()) {
       staging_buffer.host_buffer_get().update_immediately(data_);
       staging_buffer.copy_to_device(context);
@@ -88,7 +88,7 @@ void VKIndexBuffer::read(uint32_t *data) const
 {
   VKContext &context = *VKContext::get();
   VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::DeviceToHost);
-  VKBuffer &buffer = staging_buffer.host_buffer_get();
+  const VKBuffer &buffer = staging_buffer.host_buffer_get();
   if (buffer.is_mapped()) {
     staging_buffer.copy_from_device(context);
     staging_buffer.host_buffer_get().read(context, data);
@@ -113,7 +113,7 @@ void VKIndexBuffer::update_sub(uint start, uint len, const void *data)
   else {
     VKContext &context = *VKContext::get();
     VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::HostToDevice, start, len);
-    VKBuffer &host_buffer = staging_buffer.host_buffer_get();
+    const VKBuffer &host_buffer = staging_buffer.host_buffer_get();
     if (!host_buffer.is_mapped()) {
       CLOG_ERROR(&LOG,
                  "Unable to update index buffer via a staging buffer as the staging buffer could "

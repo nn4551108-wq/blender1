@@ -101,10 +101,10 @@ class IDPropertySerializer {
    *
    * Only fill the dictionary with common attributes (name, type).
    */
-  std::shared_ptr<DictionaryValue> create_dictionary(const IDProperty *id_property) const
+  std::shared_ptr<DictionaryValue> create_dictionary(const IDProperty &id_property) const
   {
     std::shared_ptr<DictionaryValue> result = std::make_shared<DictionaryValue>();
-    result->append_str(IDP_KEY_NAME, id_property->name);
+    result->append_str(IDP_KEY_NAME, id_property.name);
     result->append_str(IDP_KEY_TYPE, this->type_name());
     return result;
   }
@@ -317,7 +317,7 @@ class IDPStringSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     result->append_str(IDP_KEY_VALUE, IDP_string_get(id_property));
     return result;
   }
@@ -356,7 +356,7 @@ class IDPBoolSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     result->append(IDP_KEY_VALUE, std::make_shared<BooleanValue>(IDP_bool_get(id_property) != 0));
     return result;
   }
@@ -395,7 +395,7 @@ class IDPIntSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     result->append_int(IDP_KEY_VALUE, IDP_int_get(id_property));
     return result;
   }
@@ -434,7 +434,7 @@ class IDPFloatSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     result->append_double(IDP_KEY_VALUE, IDP_float_get(id_property));
     return result;
   }
@@ -473,7 +473,7 @@ class IDPDoubleSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     result->append_double(IDP_KEY_VALUE, IDP_double_get(id_property));
     return result;
   }
@@ -512,7 +512,7 @@ class IDPArraySerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
     const IDPropertySerializer &subtype_serializer = serializer_for(
         static_cast<eIDPropertyType>(id_property->subtype));
     result->append_str(IDP_KEY_SUBTYPE, subtype_serializer.type_name());
@@ -520,22 +520,22 @@ class IDPArraySerializer : public IDPropertySerializer {
     ArrayValue &array = *result->append_array(IDP_KEY_VALUE);
     switch (static_cast<eIDPropertyType>(id_property->subtype)) {
       case IDP_INT: {
-        int32_t *values = IDP_array_int_get(id_property);
+        const int32_t *values = IDP_array_int_get(id_property);
         add_values<int32_t, IntValue>(array, Span<int32_t>(values, id_property->len));
         break;
       }
       case IDP_FLOAT: {
-        float *values = IDP_array_float_get(id_property);
+        const float *values = IDP_array_float_get(id_property);
         add_values<float, DoubleValue>(array, Span<float>(values, id_property->len));
         break;
       }
       case IDP_DOUBLE: {
-        double *values = IDP_array_double_get(id_property);
+        const double *values = IDP_array_double_get(id_property);
         add_values<double, DoubleValue>(array, Span<double>(values, id_property->len));
         break;
       }
       case IDP_GROUP: {
-        IDProperty *values = static_cast<IDProperty *>(IDP_array_voidp_get(id_property));
+        const IDProperty *values = static_cast<IDProperty *>(IDP_array_voidp_get(id_property));
         add_values(array, Span<IDProperty>(values, id_property->len));
         break;
       }
@@ -663,10 +663,10 @@ class IDPGroupSerializer : public IDPropertySerializer {
   std::shared_ptr<DictionaryValue> idprop_to_dictionary(
       const IDProperty *id_property) const override
   {
-    std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
+    std::shared_ptr<DictionaryValue> result = create_dictionary(*id_property);
 
     std::shared_ptr<ArrayValue> array = std::make_shared<ArrayValue>();
-    for (IDProperty &sub_property : id_property->data.group) {
+    for (const IDProperty &sub_property : id_property->data.group) {
       const IDPropertySerializer &sub_property_serializer = serializer_for(
           static_cast<eIDPropertyType>(sub_property.type));
       array->append(sub_property_serializer.idprop_to_dictionary(&sub_property));
@@ -695,8 +695,8 @@ class IDPGroupSerializer : public IDPropertySerializer {
       if (element->type() != eValueType::Dictionary) {
         continue;
       }
-      const DictionaryValue *subobject = element->as_dictionary_value();
-      IDProperty *subproperty = idprop_from_value(*subobject);
+      const DictionaryValue &subobject = *element->as_dictionary_value();
+      IDProperty *subproperty = idprop_from_value(subobject);
       if (subproperty == nullptr) {
         continue;
       }
@@ -862,8 +862,8 @@ static IDProperty *idprop_from_value(const ArrayValue &value)
     if (element->type() != eValueType::Dictionary) {
       continue;
     }
-    const DictionaryValue *object_value = element->as_dictionary_value();
-    IDProperty *last_created = idprop_from_value(*object_value);
+    const DictionaryValue &object_value = *element->as_dictionary_value();
+    IDProperty *last_created = idprop_from_value(object_value);
     if (last_created == nullptr) {
       continue;
     }

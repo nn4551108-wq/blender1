@@ -39,7 +39,7 @@ class SceneCompositorEffectsOperation : public SimpleOperation {
   /* An assessor for has_output_. This is only initialized after the operation was evaluated. Note
    * that the output of the operation still needs to be released if this is false as it is default
    * allocated in those cases. */
-  bool has_output()
+  bool has_output() const
   {
     return has_output_;
   }

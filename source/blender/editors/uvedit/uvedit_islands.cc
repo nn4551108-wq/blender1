@@ -68,18 +68,20 @@ struct SharedUVLoopData {
   bool use_seams;
 };
 
-static bool bm_loop_uv_shared_edge_check(const BMLoop *l_a, const BMLoop *l_b, void *user_data)
+static bool bm_loop_uv_shared_edge_check(const BMLoop *l_a,
+                                         const BMLoop *l_b,
+                                         const void *user_data)
 {
-  const SharedUVLoopData *data = static_cast<const SharedUVLoopData *>(user_data);
+  const SharedUVLoopData &data = *static_cast<const SharedUVLoopData *>(user_data);
 
-  if (data->use_seams) {
+  if (data.use_seams) {
     if (BM_elem_flag_test(l_a->e, BM_ELEM_SEAM)) {
       return false;
     }
   }
 
   return BM_loop_uv_share_edge_check(
-      const_cast<BMLoop *>(l_a), const_cast<BMLoop *>(l_b), data->offsets.uv);
+      const_cast<BMLoop *>(l_a), const_cast<BMLoop *>(l_b), data.offsets.uv);
 }
 
 /**
@@ -93,7 +95,7 @@ static bool bm_loop_uv_shared_edge_check(const BMLoop *l_a, const BMLoop *l_b, v
  */
 static bool uvedit_is_face_affected_for_calc_uv_islands(const Scene *scene,
                                                         const BMesh *bm,
-                                                        BMFace *efa,
+                                                        const BMFace *efa,
                                                         const bool only_selected_faces,
                                                         const bool only_selected_uvs)
 {
@@ -102,7 +104,7 @@ static bool uvedit_is_face_affected_for_calc_uv_islands(const Scene *scene,
   }
   if (only_selected_faces) {
     if (only_selected_uvs) {
-      return BM_elem_flag_test(efa, BM_ELEM_SELECT) && uvedit_face_select_test(scene, bm, efa);
+      return BM_elem_flag_test(efa, BM_ELEM_SELECT) && uvedit_face_select_test(*scene, bm, efa);
     }
     return BM_elem_flag_test(efa, BM_ELEM_SELECT);
   }
@@ -110,7 +112,7 @@ static bool uvedit_is_face_affected_for_calc_uv_islands(const Scene *scene,
 }
 
 int bm_mesh_calc_uv_islands(const Scene *scene,
-                            BMesh *bm,
+                            BMesh &bm,
                             ListBaseT<FaceIsland> *island_list,
                             const bool only_selected_faces,
                             const bool only_selected_uvs,
@@ -122,14 +124,14 @@ int bm_mesh_calc_uv_islands(const Scene *scene,
   int island_added = 0;
   BM_mesh_elem_table_ensure(bm, BM_FACE);
 
-  int *groups_array = MEM_new_array_uninitialized<int>(bm->totface, __func__);
+  int *groups_array = MEM_new_array_uninitialized<int>(bm.totface, __func__);
 
   /* Set the tag for `BM_mesh_calc_face_groups`. */
   BMFace *f;
   BMIter iter;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     const bool face_affected = uvedit_is_face_affected_for_calc_uv_islands(
-        scene, bm, f, only_selected_faces, only_selected_uvs);
+        scene, &bm, f, only_selected_faces, only_selected_uvs);
     BM_elem_flag_set(f, BM_ELEM_TAG, face_affected);
   }
 
@@ -138,7 +140,7 @@ int bm_mesh_calc_uv_islands(const Scene *scene,
   user_data.use_seams = use_seams;
 
   const Vector<int2> group_index = BM_mesh_calc_face_groups(
-      bm, groups_array, nullptr, bm_loop_uv_shared_edge_check, &user_data, BM_ELEM_TAG, BM_EDGE);
+      &bm, groups_array, nullptr, bm_loop_uv_shared_edge_check, &user_data, BM_ELEM_TAG, BM_EDGE);
   const int group_len = int(group_index.size());
 
   for (int i = 0; i < group_len; i++) {
@@ -150,12 +152,12 @@ int bm_mesh_calc_uv_islands(const Scene *scene,
       faces[j] = BM_face_at_index(bm, groups_array[faces_start + j]);
     }
 
-    FaceIsland *island = MEM_new_zeroed<FaceIsland>(__func__);
-    island->faces = faces;
-    island->faces_len = faces_len;
-    island->offsets = uv_offsets;
-    island->aspect_y = aspect_y;
-    BLI_addtail(island_list, island);
+    FaceIsland &island = *MEM_new_zeroed<FaceIsland>(__func__);
+    island.faces = faces;
+    island.faces_len = faces_len;
+    island.offsets = uv_offsets;
+    island.aspect_y = aspect_y;
+    BLI_addtail(island_list, &island);
     island_added += 1;
   }
 

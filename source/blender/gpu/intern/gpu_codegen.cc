@@ -161,11 +161,11 @@ const char *GPUCodegenCreateInfo::NameBuffer::append_sampler_name(const char nam
   return name_buffer;
 }
 
-GPUCodegen::GPUCodegen(GPUMaterial *mat_, GPUNodeGraph *graph_, const char *debug_name)
-    : mat(*mat_), graph(*graph_)
+GPUCodegen::GPUCodegen(GPUMaterial &mat_, GPUNodeGraph &graph_, const char *debug_name)
+    : mat(mat_), graph(graph_)
 {
-  BLI_hash_mm2a_init(&hm2a_, GPU_material_uuid_get(&mat));
-  BLI_hash_mm2a_add_int(&hm2a_, GPU_material_flag(&mat));
+  BLI_hash_mm2a_init(hm2a_, GPU_material_uuid_get(mat));
+  BLI_hash_mm2a_add_int(hm2a_, GPU_material_flag(mat));
   create_info = MEM_new<GPUCodegenCreateInfo>(__func__, debug_name);
   output.create_info = reinterpret_cast<GPUShaderCreateInfo *>(
       static_cast<ShaderCreateInfo *>(create_info));
@@ -207,7 +207,7 @@ void GPUCodegen::generate_attribs()
   /* Index of the attribute as ordered in graph.attributes. */
   int attr_n = 0;
   int slot = 15;
-  for (GPUMaterialAttribute &attr : graph.attributes) {
+  for (const GPUMaterialAttribute &attr : graph.attributes) {
     if (slot == -1) {
       BLI_assert_msg(0, "Too many attributes");
       break;
@@ -265,7 +265,7 @@ void GPUCodegen::generate_resources()
 
   /* Textures. */
   int slot = 0;
-  for (GPUMaterialTexture &tex : graph.textures) {
+  for (const GPUMaterialTexture &tex : graph.textures) {
     if (tex.colorband) {
       const char *name = info.name_buffer.append_sampler_name(tex.sampler_name);
       info.sampler(slot++, ImageType::Float1DArray, name, Frequency::BATCH);
@@ -295,22 +295,22 @@ void GPUCodegen::generate_resources()
     /* NOTE: generate_uniform_buffer() should have sorted the inputs before this. */
     ss << "struct NodeTree {\n";
     for (LinkData &link : ubo_inputs_) {
-      GPUInput *input = static_cast<GPUInput *>(link.data);
-      if (input->source == GPU_SOURCE_THICKNESS_MODE) {
+      const GPUInput &input = *static_cast<GPUInput *>(link.data);
+      if (input.source == GPU_SOURCE_THICKNESS_MODE) {
         ss << "bool32_t thickness_mode;\n";
       }
-      else if (input->source == GPU_SOURCE_CRYPTOMATTE) {
-        ss << input->type << " crypto_hash;\n";
+      else if (input.source == GPU_SOURCE_CRYPTOMATTE) {
+        ss << input.type << " crypto_hash;\n";
       }
       else {
         /* MSL does not pad bool to 4 bytes; use bool32_t so UBO layout matches correctly. */
-        if (input->type == GPU_BOOL) {
+        if (input.type == GPU_BOOL) {
           ss << "bool32_t";
         }
         else {
-          ss << input->type;
+          ss << input.type;
         }
-        ss << " u" << input->id << (input->is_duplicate ? "b" : "") << ";\n";
+        ss << " u" << input.id << (input.is_duplicate ? "b" : "") << ";\n";
       }
     }
     ss << "};\n";
@@ -323,7 +323,7 @@ void GPUCodegen::generate_resources()
 
   if (!graph.uniform_attrs.list.is_empty()) {
     ss << "struct UniformAttrs {\n";
-    for (GPUUniformAttr &attr : graph.uniform_attrs.list) {
+    for (const GPUUniformAttr &attr : graph.uniform_attrs.list) {
       ss << "vec4 attr" << attr.id << ";\n";
     }
     ss << "};\n\n";
@@ -338,11 +338,11 @@ void GPUCodegen::generate_resources()
 
 void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
                                 std::stringstream &eval_ss,
-                                const GPUNode *node)
+                                const GPUNode &node)
 {
-  gpu_material_library_use_function(used_libraries, node->name);
+  gpu_material_library_use_function(used_libraries, node.name);
 
-  auto source_reference = [&](GPUInput *input) {
+  auto source_reference = [&](const GPUInput *input) {
     BLI_assert(ELEM(input->source, GPU_SOURCE_OUTPUT, GPU_SOURCE_ATTR));
     /* These inputs can have non matching types. Do conversion. */
     GPUType to = input->type;
@@ -372,7 +372,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
   };
 
   /* Declare constants. */
-  for (GPUInput &input : node->inputs) {
+  for (GPUInput &input : node.inputs) {
     auto type = [&]() {
       /* Don't declare zone io variables twice. */
       std::stringstream ss;
@@ -414,7 +414,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
     }
   }
   /* Declare temporary variables for node output storage. */
-  for (GPUOutput &output : node->outputs) {
+  for (const GPUOutput &output : node.outputs) {
     if (output.is_zone_io) {
       break;
     }
@@ -430,9 +430,9 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
   }
 
   /* Function call. */
-  eval_ss << node->name << "(";
+  eval_ss << node.name << "(";
   /* Input arguments. */
-  for (GPUInput &input : node->inputs) {
+  for (const GPUInput &input : node.inputs) {
     if (input.is_zone_io) {
       break;
     }
@@ -446,13 +446,13 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
         eval_ss << &input;
         break;
     }
-    GPUOutput *output = node->outputs.first();
+    const GPUOutput *output = node.outputs.first();
     if ((input.next && !input.next->is_zone_io) || (output && !output->is_zone_io)) {
       eval_ss << ", ";
     }
   }
   /* Output arguments. */
-  for (GPUOutput &output : node->outputs) {
+  for (const GPUOutput &output : node.outputs) {
     if (output.is_zone_io) {
       break;
     }
@@ -477,7 +477,7 @@ void GPUCodegen::node_serialize(Set<StringRefNull> &used_libraries,
   nodes_total_++;
 }
 
-static Vector<StringRefNull> set_to_vector_stable(Set<StringRefNull> &set)
+static Vector<StringRefNull> set_to_vector_stable(const Set<StringRefNull> &set)
 {
   Vector<StringRefNull> source_files;
   for (const StringRefNull &str : set) {
@@ -489,7 +489,7 @@ static Vector<StringRefNull> set_to_vector_stable(Set<StringRefNull> &set)
 }
 
 GPUGraphOutput GPUCodegen::graph_serialize(GPUNodeTag tree_tag,
-                                           GPUNodeLink *output_link,
+                                           const GPUNodeLink *output_link,
                                            const char *output_default)
 {
   if (output_link == nullptr && output_default == nullptr) {
@@ -501,11 +501,11 @@ GPUGraphOutput GPUCodegen::graph_serialize(GPUNodeTag tree_tag,
   bool has_nodes = false;
   /* NOTE: The node order is already top to bottom (or left to right in node editor)
    * because of the evaluation order inside ntreeExecGPUNodes(). */
-  for (GPUNode &node : graph.nodes) {
+  for (const GPUNode &node : graph.nodes) {
     if ((node.tag & tree_tag) == 0) {
       continue;
     }
-    node_serialize(used_libraries, eval_ss, &node);
+    node_serialize(used_libraries, eval_ss, node);
     has_nodes = true;
   }
 
@@ -522,7 +522,7 @@ GPUGraphOutput GPUCodegen::graph_serialize(GPUNodeTag tree_tag,
   }
 
   std::string str = eval_ss.str();
-  BLI_hash_mm2a_add(&hm2a_, reinterpret_cast<const uchar *>(str.c_str()), str.size());
+  BLI_hash_mm2a_add(hm2a_, reinterpret_cast<const uchar *>(str.c_str()), str.size());
   return {str, set_to_vector_stable(used_libraries)};
 }
 
@@ -530,13 +530,13 @@ GPUGraphOutput GPUCodegen::graph_serialize(GPUNodeTag tree_tag)
 {
   std::stringstream eval_ss;
   Set<StringRefNull> used_libraries;
-  for (GPUNode &node : graph.nodes) {
+  for (const GPUNode &node : graph.nodes) {
     if (node.tag & tree_tag) {
-      node_serialize(used_libraries, eval_ss, &node);
+      node_serialize(used_libraries, eval_ss, node);
     }
   }
   std::string str = eval_ss.str();
-  BLI_hash_mm2a_add(&hm2a_, reinterpret_cast<const uchar *>(str.c_str()), str.size());
+  BLI_hash_mm2a_add(hm2a_, reinterpret_cast<const uchar *>(str.c_str()), str.size());
   return {str, set_to_vector_stable(used_libraries)};
 }
 
@@ -548,7 +548,7 @@ void GPUCodegen::generate_material_props()
     cryptomatte_input_->source = GPU_SOURCE_CRYPTOMATTE;
 
     float material_hash = 0.0f;
-    Material *material = GPU_material_get_material(&mat);
+    const Material *material = GPU_material_get_material(mat);
     if (material) {
       bke::cryptomatte::CryptomatteHash hash(material->id.name + 2,
                                              BLI_strnlen(material->id.name + 2, MAX_NAME - 2));
@@ -564,7 +564,7 @@ void GPUCodegen::generate_material_props()
     thickness_input_->source = GPU_SOURCE_THICKNESS_MODE;
 
     int thickness_mode = MA_THICKNESS_SPHERE;
-    Material *material = GPU_material_get_material(&mat);
+    const Material *material = GPU_material_get_material(mat);
     if (material) {
       thickness_mode = material->thickness_mode;
     }
@@ -592,7 +592,7 @@ void GPUCodegen::generate_uniform_buffer()
 {
   if (!ubo_inputs_.is_empty()) {
     /* This sorts the inputs based on size. */
-    GPU_material_uniform_buffer_create(&mat, &ubo_inputs_);
+    GPU_material_uniform_buffer_create(mat, ubo_inputs_);
   }
 }
 
@@ -600,7 +600,7 @@ void GPUCodegen::sort_uniform_inputs()
 {
   if (!ubo_inputs_.is_empty()) {
     /* This sorts the inputs based on size. */
-    GPU_uniformbuf_inputs_sort(&ubo_inputs_);
+    GPU_uniformbuf_inputs_sort(ubo_inputs_);
   }
 }
 
@@ -637,10 +637,10 @@ void GPUCodegen::set_unique_ids()
     GPUInput *end_input = find_zone_io(end->inputs.first());
     GPUOutput *end_output = find_zone_io(end->outputs.first());
 
-    GPUNode *start = zone_starts.lookup(end->zone_index);
+    GPUNode &start = *zone_starts.lookup(end->zone_index);
 
-    GPUInput *start_input = find_zone_io(start->inputs.first());
-    GPUOutput *start_output = find_zone_io(start->outputs.first());
+    const GPUInput *start_input = find_zone_io(start.inputs.first());
+    GPUOutput *start_output = find_zone_io(start.outputs.first());
 
     for (; start_input; start_input = start_input->next,
                         start_output = start_output->next,
@@ -669,30 +669,30 @@ void GPUCodegen::generate_graphs()
   }
 
   if (!graph.material_functions.is_empty()) {
-    for (GPUNodeGraphFunctionLink &func_link : graph.material_functions) {
+    for (const GPUNodeGraphFunctionLink &func_link : graph.material_functions) {
       std::stringstream eval_ss;
       /* Untag every node in the graph to avoid serializing nodes from other functions */
       for (GPUNode &node : graph.nodes) {
         node.tag &= ~GPU_NODE_TAG_FUNCTION;
       }
       /* Tag only the nodes needed for the current function */
-      gpu_nodes_tag(&graph, func_link.outlink, GPU_NODE_TAG_FUNCTION);
+      gpu_nodes_tag(graph, func_link.outlink, GPU_NODE_TAG_FUNCTION);
       GPUGraphOutput graph = graph_serialize(GPU_NODE_TAG_FUNCTION, func_link.outlink);
       eval_ss << "float " << func_link.name << "(KernelGlobals kg, ShadingData sd) {\n"
               << graph.serialized << "}\n\n";
       output.material_functions.append({eval_ss.str(), graph.dependencies});
     }
     /* Leave the function tags as they were before serialization */
-    for (GPUNodeGraphFunctionLink &funclink : graph.material_functions) {
-      gpu_nodes_tag(&graph, funclink.outlink, GPU_NODE_TAG_FUNCTION);
+    for (const GPUNodeGraphFunctionLink &funclink : graph.material_functions) {
+      gpu_nodes_tag(graph, funclink.outlink, GPU_NODE_TAG_FUNCTION);
     }
   }
 
   for (GPUMaterialAttribute &attr : graph.attributes) {
-    BLI_hash_mm2a_add(&hm2a_, reinterpret_cast<uchar *>(attr.name), strlen(attr.name));
+    BLI_hash_mm2a_add(hm2a_, reinterpret_cast<uchar *>(attr.name), strlen(attr.name));
   }
 
-  hash_ = BLI_hash_mm2a_end(&hm2a_);
+  hash_ = BLI_hash_mm2a_end(hm2a_);
 }
 
 /** \} */

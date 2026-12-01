@@ -57,32 +57,32 @@ static void rotate_pixels(const int degrees,
   });
 }
 
-bool IMB_rotate_orthogonal(ImBuf *ibuf, int degrees)
+bool IMB_rotate_orthogonal(ImBuf &ibuf, int degrees)
 {
   if (!ELEM(degrees, 90, 180, 270)) {
     return false;
   }
 
-  const int size_x = ibuf->x;
-  const int size_y = ibuf->y;
+  const int size_x = ibuf.x;
+  const int size_y = ibuf.y;
 
   if (ELEM(degrees, 90, 270)) {
-    std::swap(ibuf->x, ibuf->y);
+    std::swap(ibuf.x, ibuf.y);
   }
-  if (ibuf->float_data()) {
-    const int channels = ibuf->channels;
-    const ImBufFloatBuffer source = ibuf->float_buffer;
-    IMB_alloc_float_pixels(ibuf, channels, false);
+  if (ibuf.float_data()) {
+    const int channels = ibuf.channels;
+    const ImBufFloatBuffer source = ibuf.float_buffer;
+    IMB_alloc_float_pixels(&ibuf, channels, false);
     rotate_pixels<float>(
-        degrees, size_x, size_y, source.data, ibuf->float_data_for_write(), channels);
-    if (ibuf->byte_data()) {
+        degrees, size_x, size_y, source.data, ibuf.float_data_for_write(), channels);
+    if (ibuf.byte_data()) {
       IMB_byte_from_float(ibuf);
     }
   }
-  else if (ibuf->byte_data()) {
-    const ImBufByteBuffer source = ibuf->byte_buffer;
-    IMB_alloc_byte_pixels(ibuf, false);
-    rotate_pixels<uchar>(degrees, size_x, size_y, source.data, ibuf->byte_data_for_write(), 4);
+  else if (ibuf.byte_data()) {
+    const ImBufByteBuffer source = ibuf.byte_buffer;
+    IMB_alloc_byte_pixels(&ibuf, false);
+    rotate_pixels<uchar>(degrees, size_x, size_y, source.data, ibuf.byte_data_for_write(), 4);
   }
 
   return true;

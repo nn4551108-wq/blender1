@@ -25,18 +25,17 @@ namespace blender {
 
 uint BKE_idtype_cache_key_hash(const void *key_v)
 {
-  const IDCacheKey *key = static_cast<const IDCacheKey *>(key_v);
-  size_t hash = BLI_ghashutil_uinthash(key->id_session_uid);
-  hash = BLI_ghashutil_combine_hash(hash, BLI_ghashutil_uinthash(uint(key->identifier)));
+  const IDCacheKey &key = *static_cast<const IDCacheKey *>(key_v);
+  size_t hash = BLI_ghashutil_uinthash(key.id_session_uid);
+  hash = BLI_ghashutil_combine_hash(hash, BLI_ghashutil_uinthash(uint(key.identifier)));
   return uint(hash);
 }
 
 bool BKE_idtype_cache_key_cmp(const void *key_a_v, const void *key_b_v)
 {
-  const IDCacheKey *key_a = static_cast<const IDCacheKey *>(key_a_v);
-  const IDCacheKey *key_b = static_cast<const IDCacheKey *>(key_b_v);
-  return (key_a->id_session_uid != key_b->id_session_uid) ||
-         (key_a->identifier != key_b->identifier);
+  const IDCacheKey &key_a = *static_cast<const IDCacheKey *>(key_a_v);
+  const IDCacheKey &key_b = *static_cast<const IDCacheKey *>(key_b_v);
+  return (key_a.id_session_uid != key_b.id_session_uid) || (key_a.identifier != key_b.identifier);
 }
 
 static std::array<IDTypeInfo *, INDEX_ID_MAX> id_types;
@@ -479,19 +478,18 @@ short BKE_idtype_idfilter_to_idcode(const uint64_t idfilter)
   return BKE_idtype_index_to_idcode(BKE_idtype_idfilter_to_index(idfilter));
 }
 
-short BKE_idtype_idcode_iter_step(int *idtype_index)
+short BKE_idtype_idcode_iter_step(int &idtype_index)
 {
-  return (*idtype_index < int(id_types.size())) ? BKE_idtype_index_to_idcode((*idtype_index)++) :
-                                                  0;
+  return (idtype_index < int(id_types.size())) ? BKE_idtype_index_to_idcode((idtype_index)++) : 0;
 }
 
 void BKE_idtype_id_foreach_cache(ID *id,
                                  IDTypeForeachCacheFunctionCallback function_callback,
                                  void *user_data)
 {
-  const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id);
-  if (type_info->foreach_cache != nullptr) {
-    type_info->foreach_cache(id, function_callback, user_data);
+  const IDTypeInfo &type_info = *BKE_idtype_get_info_from_id(id);
+  if (type_info.foreach_cache != nullptr) {
+    type_info.foreach_cache(id, function_callback, user_data);
   }
 
   /* Handle 'private IDs'. Use the expected type, since very old .blend files seem to have empty
@@ -527,20 +525,20 @@ void BKE_idtype_id_foreach_embedded_id(ID *id, FunctionRef<void(ID &embedded_id)
 }
 
 void BKE_idtype_id_foreach_embedded_id_pair(
-    ID *id_a, ID *id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn)
+    ID &id_a, ID &id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn)
 {
-  BLI_assert(GS(id_a->name) == GS(id_b->name));
+  BLI_assert(GS(id_a.name) == GS(id_b.name));
 
   /* Slots are in the same order for IDs of the same type. */
   Vector<ID **> embedded_a_ps;
   BKE_idtype_id_foreach_embedded_id_p(
-      id_a, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
+      &id_a, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
         embedded_a_ps.append(embedded_id_p);
       });
 
   int index = 0;
   BKE_idtype_id_foreach_embedded_id_p(
-      id_b, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
+      &id_b, [&](ID **embedded_id_p, const ID_Type /*id_type*/, StringRefNull /*rna_identifier*/) {
         fn(embedded_a_ps[index++], embedded_id_p);
       });
 }

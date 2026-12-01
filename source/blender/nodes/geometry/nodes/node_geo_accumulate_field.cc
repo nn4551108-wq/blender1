@@ -82,10 +82,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeAccumulateField *data = MEM_new<NodeAccumulateField>(__func__);
-  data->data_type = CD_PROP_FLOAT;
-  data->domain = int16_t(AttrDomain::Point);
-  node->storage = data;
+  NodeAccumulateField &data = *MEM_new<NodeAccumulateField>(__func__);
+  data.data_type = CD_PROP_FLOAT;
+  data.domain = int16_t(AttrDomain::Point);
+  node->storage = &data;
 }
 
 enum class AccumulationMode { Leading = 0, Trailing = 1 };
@@ -429,7 +429,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeAccumulateField"_ustr, GEO_NODE_ACCUMULATE_FIELD);
+  geo_node_type_base(ntype, "GeometryNodeAccumulateField"_ustr, GEO_NODE_ACCUMULATE_FIELD);
   ntype.ui_name = "Accumulate Field";
   ntype.ui_description =
       "Add the values of an evaluated field together and output the running total for each "

@@ -134,9 +134,9 @@ void VKCommandBufferWrapper::update_buffer(VkBuffer dst_buffer,
 void VKCommandBufferWrapper::copy_buffer(VkBuffer src_buffer,
                                          VkBuffer dst_buffer,
                                          uint32_t region_count,
-                                         const VkBufferCopy *p_regions)
+                                         const VkBufferCopy &p_regions)
 {
-  functions->vkCmdCopyBuffer(vk_command_buffer_, src_buffer, dst_buffer, region_count, p_regions);
+  functions->vkCmdCopyBuffer(vk_command_buffer_, src_buffer, dst_buffer, region_count, &p_regions);
 }
 
 void VKCommandBufferWrapper::copy_image(VkImage src_image,
@@ -160,7 +160,7 @@ void VKCommandBufferWrapper::blit_image(VkImage src_image,
                                         VkImage dst_image,
                                         VkImageLayout dst_image_layout,
                                         uint32_t region_count,
-                                        const VkImageBlit *p_regions,
+                                        const VkImageBlit &p_regions,
                                         VkFilter filter)
 {
   functions->vkCmdBlitImage(vk_command_buffer_,
@@ -169,7 +169,7 @@ void VKCommandBufferWrapper::blit_image(VkImage src_image,
                             dst_image,
                             dst_image_layout,
                             region_count,
-                            p_regions,
+                            &p_regions,
                             filter);
 }
 
@@ -177,20 +177,20 @@ void VKCommandBufferWrapper::copy_buffer_to_image(VkBuffer src_buffer,
                                                   VkImage dst_image,
                                                   VkImageLayout dst_image_layout,
                                                   uint32_t region_count,
-                                                  const VkBufferImageCopy *p_regions)
+                                                  const VkBufferImageCopy &p_regions)
 {
   functions->vkCmdCopyBufferToImage(
-      vk_command_buffer_, src_buffer, dst_image, dst_image_layout, region_count, p_regions);
+      vk_command_buffer_, src_buffer, dst_image, dst_image_layout, region_count, &p_regions);
 }
 
 void VKCommandBufferWrapper::copy_image_to_buffer(VkImage src_image,
                                                   VkImageLayout src_image_layout,
                                                   VkBuffer dst_buffer,
                                                   uint32_t region_count,
-                                                  const VkBufferImageCopy *p_regions)
+                                                  const VkBufferImageCopy &p_regions)
 {
   functions->vkCmdCopyImageToBuffer(
-      vk_command_buffer_, src_image, src_image_layout, dst_buffer, region_count, p_regions);
+      vk_command_buffer_, src_image, src_image_layout, dst_buffer, region_count, &p_regions);
 }
 
 void VKCommandBufferWrapper::fill_buffer(VkBuffer dst_buffer,
@@ -315,10 +315,10 @@ void VKCommandBufferWrapper::set_vertex_input(
                                           vertex_attribute_descriptions.data());
 }
 
-void VKCommandBufferWrapper::begin_rendering(const VkRenderingInfo *p_rendering_info)
+void VKCommandBufferWrapper::begin_rendering(const VkRenderingInfo &p_rendering_info)
 {
   BLI_assert(functions->vkCmdBeginRenderingKHR);
-  functions->vkCmdBeginRenderingKHR(vk_command_buffer_, p_rendering_info);
+  functions->vkCmdBeginRenderingKHR(vk_command_buffer_, &p_rendering_info);
 }
 
 void VKCommandBufferWrapper::end_rendering()
@@ -348,10 +348,10 @@ void VKCommandBufferWrapper::reset_query_pool(VkQueryPool vk_query_pool,
 }
 
 void VKCommandBufferWrapper::begin_debug_utils_label(
-    const VkDebugUtilsLabelEXT *vk_debug_utils_label)
+    const VkDebugUtilsLabelEXT &vk_debug_utils_label)
 {
   if (vkCmdBeginDebugUtilsLabelEXT) {
-    vkCmdBeginDebugUtilsLabelEXT(vk_command_buffer_, vk_debug_utils_label);
+    vkCmdBeginDebugUtilsLabelEXT(vk_command_buffer_, &vk_debug_utils_label);
   }
 }
 
@@ -364,12 +364,12 @@ void VKCommandBufferWrapper::end_debug_utils_label()
 
 /* VK_KHR_ray_tracing */
 void VKCommandBufferWrapper::build_acceleration_structure(
-    const VkAccelerationStructureBuildGeometryInfoKHR *p_infos,
+    const VkAccelerationStructureBuildGeometryInfoKHR &p_infos,
     const VkAccelerationStructureBuildRangeInfoKHR *p_build_range_infos)
 {
   const VKDevice &device = VKBackend::get().device;
   device.functions.vkCmdBuildAccelerationStructuresKHR(
-      vk_command_buffer_, 1, p_infos, &p_build_range_infos);
+      vk_command_buffer_, 1, &p_infos, &p_build_range_infos);
 }
 
 }  // namespace blender::gpu::render_graph

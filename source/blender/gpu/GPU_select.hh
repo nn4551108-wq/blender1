@@ -101,6 +101,6 @@ uint GPU_select_buffer_remove_by_id(MutableSpan<GPUSelectResult> hit_results, ui
 /**
  * Part of the solution copied from `rect_subregion_stride_calc`.
  */
-void GPU_select_buffer_stride_realign(const rcti *src, const rcti *dst, uint *r_buf);
+void GPU_select_buffer_stride_realign(const rcti &src, const rcti &dst, uint *r_buf);
 
 }  // namespace blender

@@ -99,7 +99,8 @@ float2 RealizeOnDomainOperation::compute_corrective_translation()
                 ((input_size[1] ^ output_size[1]) & 1) ? -0.5f : 0.0f);
 }
 
-std::optional<float2x2> RealizeOnDomainOperation::compute_jacobian(const float3x3 &transformation)
+std::optional<float2x2> RealizeOnDomainOperation::compute_jacobian(
+    const float3x3 &transformation) const
 {
   /* The Jacobian of a 2D transformation matrix is the matrix itself. */
   const float2x2 jacobian = float2x2(transformation);
@@ -127,15 +128,15 @@ std::optional<float2x2> RealizeOnDomainOperation::compute_jacobian(const float3x
 void RealizeOnDomainOperation::realize_on_domain_gpu(const float3x3 &transformation)
 {
   Result &input = this->get_input();
-  gpu::Shader *shader = this->context().get_shader(
+  gpu::Shader &shader = *this->context().get_shader(
       this->get_realization_shader_name(transformation), input.precision());
-  GPU_shader_bind(shader);
+  GPU_shader_bind(&shader);
 
   GPU_shader_uniform_mat3_as_mat4(shader, "transformation", transformation.ptr());
 
   const RealizationOptions realization_options = input.get_realization_options();
 
-  if (!GPU_texture_has_integer_format(input)) {
+  if (!GPU_texture_has_integer_format(*input)) {
     /* The texture sampler should use bilinear interpolation for both the bilinear and bicubic
      * cases, as the logic used by the bicubic realization shader expects textures to use bilinear
      * interpolation. */
@@ -148,27 +149,28 @@ void RealizeOnDomainOperation::realize_on_domain_gpu(const float3x3 &transformat
     }
   }
 
-  GPU_texture_extend_mode_x(input,
+  GPU_texture_extend_mode_x(*input,
                             map_extension_mode_to_extend_mode(realization_options.extension_x));
-  GPU_texture_extend_mode_y(input,
+  GPU_texture_extend_mode_y(*input,
                             map_extension_mode_to_extend_mode(realization_options.extension_y));
 
-  input.bind_as_texture(shader, "input_tx");
+  input.bind_as_texture(&shader, "input_tx");
 
   const Domain domain = this->compute_domain();
   Result &output = this->get_result();
   output.set_precision(input.precision());
   output.allocate_texture(domain);
-  output.bind_as_image(shader, "domain_img");
+  output.bind_as_image(&shader, "domain_img");
 
-  compute_dispatch_threads_at_least(shader, output.domain().data_size);
+  compute_dispatch_threads_at_least(&shader, output.domain().data_size);
 
   input.unbind_as_texture();
   output.unbind_as_image();
   GPU_shader_unbind();
 }
 
-const char *RealizeOnDomainOperation::get_realization_shader_name(const float3x3 &transformation)
+const char *RealizeOnDomainOperation::get_realization_shader_name(
+    const float3x3 &transformation) const
 {
   const Interpolation interpolation = get_input().get_realization_options().interpolation;
   if (interpolation == Interpolation::Bicubic) {
@@ -289,7 +291,7 @@ static void realize_on_domain(const Result &input,
 
 void RealizeOnDomainOperation::realize_on_domain_cpu(const float3x3 &transformation)
 {
-  Result &input = this->get_input();
+  const Result &input = this->get_input();
   Result &output = this->get_result();
 
   const Domain domain = this->compute_domain();

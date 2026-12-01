@@ -31,7 +31,7 @@ class ABCNurbsWriter : public ABCAbstractWriter {
   bool is_supported(const HierarchyContext *context) const override;
   void do_write(HierarchyContext &context) override;
   bool check_is_animated(const HierarchyContext &context) const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 };
 
 class ABCNurbsMeshWriter : public ABCGenericMeshWriter {

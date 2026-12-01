@@ -17,9 +17,9 @@ namespace blender::draw::overlay {
 class Images {
 
  public:
-  static eStereoViews images_stereo_eye(const Scene *scene, const View3D *v3d)
+  static eStereoViews images_stereo_eye(const Scene &scene, const View3D *v3d)
   {
-    if ((scene->r.scemode & R_MULTIVIEW) == 0) {
+    if ((scene.r.scemode & R_MULTIVIEW) == 0) {
       return STEREO_LEFT_ID;
     }
     if (v3d->stereo3d_camera != STEREO_3D_ID) {
@@ -32,16 +32,16 @@ class Images {
 
   static void stereo_setup(const Scene *scene,
                            const View3D *v3d,
-                           blender::Image *ima,
-                           ImageUser *iuser)
+                           const blender::Image &ima,
+                           ImageUser &iuser)
   {
     if (BKE_image_is_stereo(ima)) {
-      iuser->flag |= IMA_SHOW_STEREO;
-      iuser->multiview_eye = images_stereo_eye(scene, v3d);
-      BKE_image_multiview_index(ima, iuser);
+      iuser.flag |= IMA_SHOW_STEREO;
+      iuser.multiview_eye = images_stereo_eye(*scene, v3d);
+      BKE_image_multiview_index(&ima, &iuser);
     }
     else {
-      iuser->flag &= ~IMA_SHOW_STEREO;
+      iuser.flag &= ~IMA_SHOW_STEREO;
     }
   }
 };

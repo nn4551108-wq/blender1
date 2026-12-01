@@ -518,15 +518,15 @@ struct GreasePencil {
 
   /* Layers, layer groups and nodes read/write access. */
   Span<const bke::greasepencil::Layer *> layers() const;
-  Span<bke::greasepencil::Layer *> layers_for_write();
+  Span<bke::greasepencil::Layer *> layers_for_write() const;
   const bke::greasepencil::Layer &layer(int64_t index) const;
   bke::greasepencil::Layer &layer(int64_t index);
 
   Span<const bke::greasepencil::LayerGroup *> layer_groups() const;
-  Span<bke::greasepencil::LayerGroup *> layer_groups_for_write();
+  Span<bke::greasepencil::LayerGroup *> layer_groups_for_write() const;
 
   Span<const bke::greasepencil::TreeNode *> nodes() const;
-  Span<bke::greasepencil::TreeNode *> nodes_for_write();
+  Span<bke::greasepencil::TreeNode *> nodes_for_write() const;
 
   /* Return the index of the layer if it's found, otherwise `std::nullopt`. */
   std::optional<int> get_layer_index(const bke::greasepencil::Layer &layer) const;
@@ -535,9 +535,9 @@ struct GreasePencil {
   bool has_active_layer() const;
   const bke::greasepencil::Layer *get_active_layer() const;
   bke::greasepencil::Layer *get_active_layer();
-  void set_active_layer(bke::greasepencil::Layer *layer);
+  void set_active_layer(bke::greasepencil::Layer &layer);
   bool is_layer_active(const bke::greasepencil::Layer *layer) const;
-  void autolock_inactive_layers();
+  void autolock_inactive_layers() const;
 
   /* Active group functions. */
   bool has_active_group() const;
@@ -600,7 +600,7 @@ struct GreasePencil {
   void remove_layer(bke::greasepencil::Layer &layer);
   void remove_group(bke::greasepencil::LayerGroup &group, bool keep_children = false);
 
-  std::string unique_layer_name(StringRef name);
+  std::string unique_layer_name(StringRef name) const;
 
   /* Frames API functions. */
 
@@ -721,7 +721,7 @@ struct GreasePencil {
   std::optional<Bounds<float3>> bounds_min_max_eval(bool use_radius = true) const;
 
   bke::AttributeAccessor attributes() const;
-  bke::MutableAttributeAccessor attributes_for_write();
+  bke::MutableAttributeAccessor attributes_for_write() const;
 
   /**
    * Get the largest material index used by all the drawings or `nullopt` if there are no drawings.
@@ -737,7 +737,7 @@ struct GreasePencil {
   Array<int> count_frame_users_for_drawings() const;
 
   /* For debugging purposes. */
-  void print_layer_tree();
+  void print_layer_tree() const;
   void validate_drawing_user_counts();
 #endif
 };

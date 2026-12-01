@@ -36,7 +36,7 @@ static void node_declare(NodeDeclarationBuilder &b)
           "of the curve sizes");
 }
 
-static bool validate_inputs(GeoNodeExecParams &params,
+static bool validate_inputs(const GeoNodeExecParams &params,
                             const List<float3> &positions_list,
                             const List<int> &curve_offsets_list)
 {
@@ -96,14 +96,14 @@ static bool validate_inputs(GeoNodeExecParams &params,
   return false;
 }
 
-static Curves *create_curves_from_topology_info(const List<float3> &positions_list,
+static Curves &create_curves_from_topology_info(const List<float3> &positions_list,
                                                 const List<int> &curve_offsets_list)
 {
   const int points_num = positions_list.size();
   BLI_assert(points_num > 0);
   /* Curve offsets are shared with the list data. So don't create the offsets array here. */
-  Curves *curves_id = bke::curves_new_nomain(bke::curves_new_no_attributes(points_num, 0));
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain(bke::curves_new_no_attributes(points_num, 0));
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   if (const auto *positions_array_data = std::get_if<nodes::GList::ArrayData>(
           &positions_list.data()))
@@ -128,16 +128,16 @@ static Curves *create_curves_from_topology_info(const List<float3> &positions_li
         "position", bke::AttrDomain::Point, bke::AttributeInitVArray(positions_list.varray()));
   }
 
-  const auto *curve_offset_data = std::get_if<nodes::GList::ArrayData>(&curve_offsets_list.data());
-  BLI_assert(curve_offset_data != nullptr);
+  const auto &curve_offset_data = *std::get_if<nodes::GList::ArrayData>(
+      &curve_offsets_list.data());
 
   const int curves_num = curve_offsets_list.size() - 1;
   BLI_assert(curves_num > 0);
   curves.attribute_storage.wrap().resize(AttrDomain::Curve, curves_num);
   /* Share the offset data with the list to avoid copying it. */
   implicit_sharing::copy_shared_pointer(
-      static_cast<int *>(const_cast<void *>(curve_offset_data->data)),
-      &(*curve_offset_data->sharing_info),
+      static_cast<int *>(const_cast<void *>(curve_offset_data.data)),
+      &(*curve_offset_data.sharing_info),
       &curves.curve_offsets,
       &curves.runtime->curve_offsets_sharing_info);
   curves.curve_num = curves_num;
@@ -166,7 +166,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
   if (params.output_is_required("Curves"_ustr)) {
-    Curves *curves = create_curves_from_topology_info(positions_list, curve_offsets_list);
+    Curves *curves = &create_curves_from_topology_info(positions_list, curve_offsets_list);
     params.set_output("Curves"_ustr, GeometrySet::from_curves(curves));
   }
 }
@@ -174,7 +174,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeConstructCurves"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeConstructCurves"_ustr);
   ntype.ui_name = "Construct Curves";
   ntype.ui_description = "Construct curves from raw topology data";
   ntype.nclass = NODE_CLASS_GEOMETRY;

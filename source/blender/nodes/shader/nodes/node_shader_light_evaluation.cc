@@ -68,13 +68,13 @@ static void node_shader_update_light_evaluation(bNodeTree *ntree, bNode *node)
                                     mode == SHD_LIGHT_EVAL_GLOSSY);
 }
 
-static int node_shader_gpu_light_evaluation(GPUMaterial *mat,
-                                            bNode *node,
+static int node_shader_gpu_light_evaluation(GPUMaterial &mat,
+                                            bNode &node,
                                             bNodeExecData * /*execdata*/,
                                             GPUNodeStack *in,
                                             GPUNodeStack *out)
 {
-  const int mode = node->custom1;
+  const int mode = node.custom1;
 
   if (!in[3].link) {
     /* Error: not linked to a light accumulation zone. */
@@ -83,30 +83,30 @@ static int node_shader_gpu_light_evaluation(GPUMaterial *mat,
   }
 
   if (!in[0].link) {
-    GPU_link(mat, "world_position_get", GPU_shading_data(), &in[0].link);
+    GPU_link(mat, "world_position_get", &GPU_shading_data(), &in[0].link);
   }
   if (!in[1].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[1].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[1].link);
   }
 
   if (out[0].hasoutput) {
     if (mode == SHD_LIGHT_EVAL_GLOSSY) {
       GPU_stack_link(mat,
-                     node,
+                     &node,
                      "node_light_evaluation_glossy",
                      in,
                      out,
-                     GPU_kernel_globals(),
-                     GPU_shading_data());
+                     &GPU_kernel_globals(),
+                     &GPU_shading_data());
     }
     else {
       GPU_stack_link(mat,
-                     node,
+                     &node,
                      "node_light_evaluation_diffuse",
                      in,
                      out,
-                     GPU_kernel_globals(),
-                     GPU_shading_data());
+                     &GPU_kernel_globals(),
+                     &GPU_shading_data());
     }
   }
   else {
@@ -115,7 +115,7 @@ static int node_shader_gpu_light_evaluation(GPUMaterial *mat,
              "node_light_evaluation_common",
              in[3].link,
              in[0].link,
-             GPU_kernel_globals(),
+             &GPU_kernel_globals(),
              &out[1].link,
              &out[2].link,
              &out[3].link);
@@ -133,7 +133,7 @@ void register_node_type_sh_light_evaluation()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeLightEvaluation"_ustr, SH_NODE_LIGHT_EVALUATION);
+  sh_node_type_base(ntype, "ShaderNodeLightEvaluation"_ustr, SH_NODE_LIGHT_EVALUATION);
   ntype.ui_name = "Light Evaluation";
   ntype.ui_description = "Light Evaluation";
   ntype.enum_name_legacy = "LIGHT_EVALUATION";

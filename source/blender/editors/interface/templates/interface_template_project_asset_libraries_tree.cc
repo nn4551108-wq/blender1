@@ -108,7 +108,7 @@ struct ProjectAssetLibraryListItem : public AssetLibraryListItemCommon {
   }
 };
 
-void template_project_asset_libraries_tree(Layout *layout, bContext *C)
+void template_project_asset_libraries_tree(Layout *layout, const bContext *C)
 {
   const bke::BlenderProject *project = BKE_blender_project_get(CTX_data_main(C));
   if (!project) {

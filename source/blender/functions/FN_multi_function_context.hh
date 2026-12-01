@@ -34,7 +34,7 @@ class Context {
   Context() = default;
 
  public:
-  Context(ContextBuilder & /*builder*/);
+  Context(const ContextBuilder & /*builder*/);
 };
 
 class ContextBuilder {
@@ -50,7 +50,7 @@ class ContextBuilder {
   }
 };
 
-inline Context::Context(ContextBuilder &builder)
+inline Context::Context(const ContextBuilder &builder)
 {
   *this = builder.context_;
 }

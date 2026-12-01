@@ -16,7 +16,7 @@ struct bContext;
 
 namespace io::otio {
 
-void exporter_main(bContext *C, const OTIOExportParams &params);
+void exporter_main(const bContext *C, const OTIOExportParams &params);
 
 }  // namespace io::otio
 }  // namespace blender

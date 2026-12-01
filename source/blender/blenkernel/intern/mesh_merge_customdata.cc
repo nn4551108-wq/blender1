@@ -97,13 +97,13 @@ static void merge_uvs_for_vertex(const Span<int> loops_for_vert, Span<float2 *> 
   }
 }
 
-void BKE_mesh_merge_customdata_for_apply_modifier(Mesh *mesh)
+void BKE_mesh_merge_customdata_for_apply_modifier(const Mesh &mesh)
 {
   using namespace blender::bke;
-  if (mesh->corners_num == 0) {
+  if (mesh.corners_num == 0) {
     return;
   }
-  MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
   Vector<SpanAttributeWriter<float2>> uv_map_attrs;
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (iter.storage_type == bke::GList::StorageType::Single) {
@@ -122,14 +122,14 @@ void BKE_mesh_merge_customdata_for_apply_modifier(Mesh *mesh)
     return;
   }
 
-  const GroupedSpan<int> vert_to_corner = mesh->vert_to_corner_map();
+  const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
 
   Vector<float2 *> uv_map_layers;
   for (SpanAttributeWriter<float2> &attr : uv_map_attrs) {
     uv_map_layers.append(attr.span.data());
   }
 
-  threading::parallel_for(IndexRange(mesh->verts_num), 1024, [&](IndexRange range) {
+  threading::parallel_for(IndexRange(mesh.verts_num), 1024, [&](IndexRange range) {
     for (const int64_t v_index : range) {
       merge_uvs_for_vertex(vert_to_corner[v_index], uv_map_layers);
     }

@@ -46,7 +46,7 @@ void animdata_fcurve_delete(AnimData *adt, FCurve *fcu);
  * If the action has no F-Curves, unlink it from AnimData if it did not
  * come from a NLA Strip being tweaked.
  */
-bool animdata_remove_empty_action(AnimData *adt);
+bool animdata_remove_empty_action(AnimData &adt);
 
 /**
  * Build a Vector of IDs that are related to the given ID. Related things are e.g. Object<->Data,

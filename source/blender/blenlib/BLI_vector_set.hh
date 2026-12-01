@@ -754,7 +754,7 @@ class VectorSet {
 
     int64_t total_slots, usable_slots;
     max_load_factor_.compute_total_and_usable_slots(
-        SlotArray::inline_buffer_capacity(), min_usable_slots, &total_slots, &usable_slots);
+        SlotArray::inline_buffer_capacity(), min_usable_slots, total_slots, usable_slots);
     BLI_assert(total_slots >= 1);
     const uint64_t new_slot_mask = uint64_t(total_slots) - 1;
 
@@ -840,7 +840,7 @@ class VectorSet {
     slot_mask_ = new_slot_mask;
   }
 
-  void add_after_grow(Slot &old_slot, SlotArray &new_slots, const uint64_t new_slot_mask)
+  void add_after_grow(Slot &old_slot, SlotArray &new_slots, const uint64_t new_slot_mask) const
   {
     const Key &key = keys_[old_slot.index()];
     const uint64_t hash = old_slot.get_hash(key, Hash());

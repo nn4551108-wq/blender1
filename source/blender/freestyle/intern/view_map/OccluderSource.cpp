@@ -76,7 +76,7 @@ bool OccluderSource::next()
   return false;
 }
 
-bool OccluderSource::isValid()
+bool OccluderSource::isValid() const
 {
   // Or:
   // return currentShapes != shapesEnd && currentFace != facesEnd;

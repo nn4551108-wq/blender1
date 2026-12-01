@@ -28,7 +28,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Int>("Resolution"_ustr).min(1).default_value(12).evaluated_geometry_field();
 }
 
-static void set_curve_resolution(bke::CurvesGeometry &curves,
+static void set_curve_resolution(const bke::CurvesGeometry &curves,
                                  const fn::FieldContext &field_context,
                                  const Field<bool> &selection,
                                  const Field<int> &resolution)
@@ -67,8 +67,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<int> resolution = params.extract_input<Field<int>>("Resolution"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       const bke::CurvesFieldContext field_context(*curves_id, AttrDomain::Curve);
       set_curve_resolution(curves, field_context, selection, resolution);
     }
@@ -85,7 +85,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, "GeometryNodeSetSplineResolution"_ustr, GEO_NODE_SET_SPLINE_RESOLUTION);
+      ntype, "GeometryNodeSetSplineResolution"_ustr, GEO_NODE_SET_SPLINE_RESOLUTION);
   ntype.ui_name = "Set Spline Resolution";
   ntype.ui_description =
       "Control how many evaluated points should be generated on every curve segment";

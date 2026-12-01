@@ -35,13 +35,13 @@ namespace blender::compositor {
  * to be derived from the compositor_parallel_reduction.glsl shader, see that file for more
  * information. Also see the compositor_parallel_reduction_info.hh file for example shader
  * definitions. */
-static float *parallel_reduction_dispatch(gpu::Texture *texture,
+static float *parallel_reduction_dispatch(gpu::Texture &texture,
                                           gpu::Shader *shader,
                                           gpu::TextureFormat format)
 {
   GPU_shader_uniform_1b(shader, "is_initial_reduction", true);
 
-  gpu::Texture *texture_to_reduce = texture;
+  gpu::Texture *texture_to_reduce = &texture;
   int2 size_to_reduce = int2(GPU_texture_width(texture), GPU_texture_height(texture));
 
   /* Dispatch the reduction shader until the texture reduces to a single pixel. */
@@ -64,7 +64,7 @@ static float *parallel_reduction_dispatch(gpu::Texture *texture,
 
     /* Release the input texture only if it is not the source texture, since the source texture is
      * not acquired or owned by the function. */
-    if (texture_to_reduce != texture) {
+    if (texture_to_reduce != &texture) {
       gpu::TexturePool::get().release_texture(texture_to_reduce);
     }
 
@@ -79,7 +79,7 @@ static float *parallel_reduction_dispatch(gpu::Texture *texture,
 
   /* Release the final texture only if it is not the source texture, since the source texture is
    * not acquired or owned by the function. */
-  if (texture_to_reduce != texture) {
+  if (texture_to_reduce != &texture) {
     gpu::TexturePool::get().release_texture(texture_to_reduce);
   }
 
@@ -121,8 +121,8 @@ static float4 sum_color_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_sum_color", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
+  const float *reduced_value = parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
   const float4 sum = float4(reduced_value);
   MEM_delete(reduced_value);
   GPU_shader_unbind();
@@ -159,10 +159,10 @@ static float sum_log_luminance_gpu(Context &context,
 
   GPU_shader_uniform_3fv(shader, "luminance_coefficients", luminance_coefficients);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float sum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float sum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return sum;
@@ -206,8 +206,8 @@ static float4 sum_squared_difference_color_gpu(Context &context,
 
   GPU_shader_uniform_4fv(shader, "subtrahend", subtrahend);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
+  const float *reduced_value = parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
   const float4 sum = float4(reduced_value);
   MEM_delete(reduced_value);
   GPU_shader_unbind();
@@ -246,10 +246,10 @@ static float minimum_float_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_minimum_float", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float minimum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float minimum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return minimum;
@@ -291,8 +291,8 @@ static Color minimum_color_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_minimum_float4", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
+  const float *reduced_value = parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
   const Color minimum = reduced_value;
   MEM_delete(reduced_value);
   GPU_shader_unbind();
@@ -318,10 +318,10 @@ static float minimum_luminance_gpu(Context &context,
 
   GPU_shader_uniform_3fv(shader, "luminance_coefficients", luminance_coefficients);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float minimum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float minimum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return minimum;
@@ -363,10 +363,10 @@ static float minimum_float_in_range_gpu(Context &context,
   GPU_shader_uniform_1f(shader, "lower_bound", lower_bound);
   GPU_shader_uniform_1f(shader, "upper_bound", upper_bound);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float minimum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float minimum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return minimum;
@@ -409,10 +409,10 @@ static float maximum_float_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_maximum_float", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float maximum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float maximum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return maximum;
@@ -443,8 +443,8 @@ static float2 maximum_float2_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_maximum_float2", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float2, ResultPrecision::Full));
+  const float *reduced_value = parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float2, ResultPrecision::Full));
   const float2 maximum = reduced_value;
   MEM_delete(reduced_value);
   GPU_shader_unbind();
@@ -477,8 +477,8 @@ static Color maximum_color_gpu(Context &context, const Result &input)
   gpu::Shader *shader = context.get_shader("compositor_maximum_float4", ResultPrecision::Full);
   GPU_shader_bind(shader);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
+  const float *reduced_value = parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Color, ResultPrecision::Full));
   const Color maximum = Color(reduced_value);
   MEM_delete(reduced_value);
   GPU_shader_unbind();
@@ -515,10 +515,10 @@ static float maximum_luminance_gpu(Context &context,
 
   GPU_shader_uniform_3fv(shader, "luminance_coefficients", luminance_coefficients);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float maximum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float maximum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return maximum;
@@ -560,10 +560,10 @@ static float maximum_float_in_range_gpu(Context &context,
   GPU_shader_uniform_1f(shader, "lower_bound", lower_bound);
   GPU_shader_uniform_1f(shader, "upper_bound", upper_bound);
 
-  float *reduced_value = parallel_reduction_dispatch(
-      input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
-  const float maximum = *reduced_value;
-  MEM_delete(reduced_value);
+  const float &reduced_value = *parallel_reduction_dispatch(
+      *input, shader, Result::gpu_texture_format(ResultType::Float, ResultPrecision::Full));
+  const float maximum = reduced_value;
+  MEM_delete(&reduced_value);
   GPU_shader_unbind();
 
   return maximum;

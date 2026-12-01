@@ -31,26 +31,26 @@ namespace blender {
 
 static wmOperatorStatus mask_parent_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Mask *mask = CTX_data_edit_mask(C);
+  Mask &mask = *CTX_data_edit_mask(C);
 
-  for (MaskLayer &mask_layer : mask->masklayers) {
+  for (MaskLayer &mask_layer : mask.masklayers) {
     if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
 
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
         if (BKE_mask_point_selected(point)) {
-          point->parent.id = nullptr;
+          point.parent.id = nullptr;
         }
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_MASK | ND_DATA, mask);
-  DEG_id_tag_update(&mask->id, 0);
+  WM_event_add_notifier(*C, NC_MASK | ND_DATA, &mask);
+  DEG_id_tag_update(&mask.id, 0);
 
   return OPERATOR_FINISHED;
 }
@@ -76,8 +76,8 @@ static wmOperatorStatus mask_parent_set_exec(bContext *C, wmOperator * /*op*/)
   Mask *mask = CTX_data_edit_mask(C);
 
   /* parent info */
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip *clip = ED_space_clip_get_clip(*sc);
   MovieTrackingTrack *track;
   MovieTrackingPlaneTrack *plane_track;
   MovieTrackingObject *tracking_object;
@@ -92,33 +92,34 @@ static wmOperatorStatus mask_parent_set_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  framenr = ED_space_clip_get_clip_frame_number(sc);
+  framenr = ED_space_clip_get_clip_frame_number(*sc);
 
-  tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  tracking_object = BKE_tracking_object_get_active(clip->tracking);
 
   if (tracking_object == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
   if ((track = tracking_object->active_track) != nullptr) {
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    const MovieTrackingMarker &marker = *BKE_tracking_marker_get(*track, framenr);
     float marker_pos_ofs[2];
 
-    add_v2_v2v2(marker_pos_ofs, marker->pos, track->offset);
+    add_v2_v2v2(marker_pos_ofs, marker.pos, track->offset);
 
-    BKE_mask_coord_from_movieclip(clip, &sc->user, parmask_pos, marker_pos_ofs);
+    BKE_mask_coord_from_movieclip(*clip, &sc->user, parmask_pos, marker_pos_ofs);
 
     sub_parent_name = track->name;
     parent_type = MASK_PARENT_POINT_TRACK;
     memset(orig_corners, 0, sizeof(orig_corners));
   }
   else if ((plane_track = tracking_object->active_plane_track) != nullptr) {
-    MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track, framenr);
+    const MovieTrackingPlaneMarker &plane_marker = *BKE_tracking_plane_marker_get(*plane_track,
+                                                                                  framenr);
 
     zero_v2(parmask_pos);
     sub_parent_name = plane_track->name;
     parent_type = MASK_PARENT_PLANE_TRACK;
-    memcpy(orig_corners, plane_marker->corners, sizeof(orig_corners));
+    memcpy(orig_corners, plane_marker.corners, sizeof(orig_corners));
   }
   else {
     return OPERATOR_CANCELLED;
@@ -131,25 +132,25 @@ static wmOperatorStatus mask_parent_set_exec(bContext *C, wmOperator * /*op*/)
 
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
+        MaskSplinePoint &point = spline.points[i];
 
         if (BKE_mask_point_selected(point)) {
-          point->parent.id_type = ID_MC;
-          point->parent.id = &clip->id;
-          point->parent.type = parent_type;
-          STRNCPY_UTF8(point->parent.parent, tracking_object->name);
-          STRNCPY_UTF8(point->parent.sub_parent, sub_parent_name);
+          point.parent.id_type = ID_MC;
+          point.parent.id = &clip->id;
+          point.parent.type = parent_type;
+          STRNCPY_UTF8(point.parent.parent, tracking_object->name);
+          STRNCPY_UTF8(point.parent.sub_parent, sub_parent_name);
 
-          copy_v2_v2(point->parent.parent_orig, parmask_pos);
-          memcpy(point->parent.parent_corners_orig,
+          copy_v2_v2(point.parent.parent_orig, parmask_pos);
+          memcpy(point.parent.parent_corners_orig,
                  orig_corners,
-                 sizeof(point->parent.parent_corners_orig));
+                 sizeof(point.parent.parent_corners_orig));
         }
       }
     }
   }
 
-  WM_event_add_notifier(C, NC_MASK | ND_DATA, mask);
+  WM_event_add_notifier(*C, NC_MASK | ND_DATA, mask);
   DEG_id_tag_update(&mask->id, 0);
 
   return OPERATOR_FINISHED;

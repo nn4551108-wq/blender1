@@ -41,23 +41,23 @@ static void sh_node_curve_vec_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_curve_vec(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(3, -1.0f, -1.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(3, -1.0f, -1.0f, 1.0f, 1.0f);
 }
 
-static int gpu_shader_curve_vec(GPUMaterial *mat,
-                                bNode *node,
+static int gpu_shader_curve_vec(GPUMaterial &mat,
+                                bNode &node,
                                 bNodeExecData * /*execdata*/,
                                 GPUNodeStack *in,
                                 GPUNodeStack *out)
 {
-  CurveMapping *curve_mapping = static_cast<CurveMapping *>(node->storage);
+  CurveMapping *curve_mapping = static_cast<CurveMapping *>(node.storage);
 
   BKE_curvemapping_init(curve_mapping);
   float *band_values;
   int band_size;
-  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, &band_size);
+  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, band_size);
   float band_layer;
-  GPUNodeLink *band_texture = GPU_color_band(mat, band_size, band_values, &band_layer);
+  GPUNodeLink *band_texture = &GPU_color_band(mat, band_size, band_values, band_layer);
 
   float start_slopes[CM_TOT];
   float end_slopes[CM_TOT];
@@ -68,7 +68,7 @@ static int gpu_shader_curve_vec(GPUMaterial *mat,
   BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "curves_vector_mixed",
                         in,
                         out,
@@ -98,7 +98,7 @@ class CurveVecFunction : public mf::MultiFunction {
       builder.single_output<float3>("Vector");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -108,7 +108,7 @@ class CurveVecFunction : public mf::MultiFunction {
     MutableSpan<float3> vec_out = params.uninitialized_single_output<float3>(2, "Vector");
 
     mask.foreach_index([&](const int64_t i) {
-      BKE_curvemapping_evaluate3F(&cumap_, vec_out[i], vec_in[i]);
+      BKE_curvemapping_evaluate3F(cumap_, vec_out[i], vec_in[i]);
       if (fac[i] != 1.0f) {
         interp_v3_v3v3(vec_out[i], vec_in[i], vec_out[i], fac[i]);
       }
@@ -126,9 +126,9 @@ class CurveVecFunction : public mf::MultiFunction {
 static void sh_node_curve_vec_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  CurveMapping *cumap = static_cast<CurveMapping *>(bnode.storage);
-  BKE_curvemapping_init(cumap);
-  builder.construct_and_set_matching_fn<CurveVecFunction>(*cumap, builder.shared_tree());
+  CurveMapping &cumap = *static_cast<CurveMapping *>(bnode.storage);
+  BKE_curvemapping_init(&cumap);
+  builder.construct_and_set_matching_fn<CurveVecFunction>(cumap, builder.shared_tree());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -148,7 +148,7 @@ void register_node_type_sh_curve_vec()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeVectorCurve"_ustr, SH_NODE_CURVE_VEC);
+  common_node_type_base(ntype, "ShaderNodeVectorCurve"_ustr, SH_NODE_CURVE_VEC);
   ntype.ui_name = "Vector Curves";
   ntype.ui_description = "Map input vector components with curves";
   ntype.enum_name_legacy = "CURVE_VEC";
@@ -188,31 +188,31 @@ static void sh_node_curve_rgb_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_curve_rgb(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(4, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
-static int gpu_shader_curve_rgb(GPUMaterial *mat,
-                                bNode *node,
+static int gpu_shader_curve_rgb(GPUMaterial &mat,
+                                bNode &node,
                                 bNodeExecData * /*execdata*/,
                                 GPUNodeStack *in,
                                 GPUNodeStack *out)
 {
-  CurveMapping *curve_mapping = static_cast<CurveMapping *>(node->storage);
+  CurveMapping &curve_mapping = *static_cast<CurveMapping *>(node.storage);
 
-  BKE_curvemapping_init(curve_mapping);
+  BKE_curvemapping_init(&curve_mapping);
   float *band_values;
   int band_size;
-  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, &band_size);
+  BKE_curvemapping_table_RGBA(&curve_mapping, &band_values, band_size);
   float band_layer;
-  GPUNodeLink *band_texture = GPU_color_band(mat, band_size, band_values, &band_layer);
+  GPUNodeLink *band_texture = &GPU_color_band(mat, band_size, band_values, band_layer);
 
   float start_slopes[CM_TOT];
   float end_slopes[CM_TOT];
-  BKE_curvemapping_compute_slopes(curve_mapping, start_slopes, end_slopes);
+  BKE_curvemapping_compute_slopes(&curve_mapping, start_slopes, end_slopes);
   float range_minimums[CM_TOT];
-  BKE_curvemapping_get_range_minimums(curve_mapping, range_minimums);
+  BKE_curvemapping_get_range_minimums(&curve_mapping, range_minimums);
   float range_dividers[CM_TOT];
-  BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
+  BKE_curvemapping_compute_range_dividers(&curve_mapping, range_dividers);
 
   /* Shader nodes don't do white balancing. */
   float black_level[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -224,7 +224,7 @@ static int gpu_shader_curve_rgb(GPUMaterial *mat,
       BKE_curvemapping_is_map_identity(curve_mapping, 2))
   {
     return GPU_stack_link(mat,
-                          node,
+                          &node,
                           "curves_combined_only",
                           in,
                           out,
@@ -239,7 +239,7 @@ static int gpu_shader_curve_rgb(GPUMaterial *mat,
   }
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "curves_combined_rgb",
                         in,
                         out,
@@ -271,7 +271,7 @@ class CurveRGBFunction : public mf::MultiFunction {
       builder.single_output<ColorGeometry4f>("Color");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -283,7 +283,7 @@ class CurveRGBFunction : public mf::MultiFunction {
         2, "Color");
 
     mask.foreach_index([&](const int64_t i) {
-      BKE_curvemapping_evaluateRGBF(&cumap_, col_out[i], col_in[i]);
+      BKE_curvemapping_evaluateRGBF(cumap_, col_out[i], col_in[i]);
       if (fac[i] != 1.0f) {
         interp_v3_v3v3(col_out[i], col_in[i], col_out[i], fac[i]);
       }
@@ -302,9 +302,9 @@ class CurveRGBFunction : public mf::MultiFunction {
 static void sh_node_curve_rgb_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  CurveMapping *cumap = static_cast<CurveMapping *>(bnode.storage);
-  BKE_curvemapping_init(cumap);
-  builder.construct_and_set_matching_fn<CurveRGBFunction>(*cumap, builder.shared_tree());
+  CurveMapping &cumap = *static_cast<CurveMapping *>(bnode.storage);
+  BKE_curvemapping_init(&cumap);
+  builder.construct_and_set_matching_fn<CurveRGBFunction>(cumap, builder.shared_tree());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -324,7 +324,7 @@ void register_node_type_sh_curve_rgb()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeRGBCurve"_ustr, SH_NODE_CURVE_RGB);
+  common_node_type_base(ntype, "ShaderNodeRGBCurve"_ustr, SH_NODE_CURVE_RGB);
   ntype.ui_name = "RGB Curves";
   ntype.ui_description = "Apply color corrections for each color channel";
   ntype.enum_name_legacy = "CURVE_RGB";
@@ -363,23 +363,23 @@ static void sh_node_curve_float_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_curve_float(bNodeTree * /*ntree*/, bNode *node)
 {
-  node->storage = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  node->storage = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
-static int gpu_shader_curve_float(GPUMaterial *mat,
-                                  bNode *node,
+static int gpu_shader_curve_float(GPUMaterial &mat,
+                                  bNode &node,
                                   bNodeExecData * /*execdata*/,
                                   GPUNodeStack *in,
                                   GPUNodeStack *out)
 {
-  CurveMapping *curve_mapping = static_cast<CurveMapping *>(node->storage);
+  CurveMapping *curve_mapping = static_cast<CurveMapping *>(node.storage);
 
   BKE_curvemapping_init(curve_mapping);
   float *band_values;
   int band_size;
-  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, &band_size);
+  BKE_curvemapping_table_RGBA(curve_mapping, &band_values, band_size);
   float band_layer;
-  GPUNodeLink *band_texture = GPU_color_band(mat, band_size, band_values, &band_layer);
+  GPUNodeLink *band_texture = &GPU_color_band(mat, band_size, band_values, band_layer);
 
   float start_slopes[CM_TOT];
   float end_slopes[CM_TOT];
@@ -390,7 +390,7 @@ static int gpu_shader_curve_float(GPUMaterial *mat,
   BKE_curvemapping_compute_range_dividers(curve_mapping, range_dividers);
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "curves_float_mixed",
                         in,
                         out,
@@ -420,7 +420,7 @@ class CurveFloatFunction : public mf::MultiFunction {
       builder.single_output<float>("Value");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -430,7 +430,7 @@ class CurveFloatFunction : public mf::MultiFunction {
     MutableSpan<float> val_out = params.uninitialized_single_output<float>(2, "Value");
 
     mask.foreach_index([&](const int64_t i) {
-      val_out[i] = BKE_curvemapping_evaluateF(&cumap_, 0, val_in[i]);
+      val_out[i] = BKE_curvemapping_evaluateF(cumap_, 0, val_in[i]);
       if (fac[i] != 1.0f) {
         val_out[i] = (1.0f - fac[i]) * val_in[i] + fac[i] * val_out[i];
       }
@@ -448,9 +448,9 @@ class CurveFloatFunction : public mf::MultiFunction {
 static void sh_node_curve_float_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  CurveMapping *cumap = static_cast<CurveMapping *>(bnode.storage);
-  BKE_curvemapping_init(cumap);
-  builder.construct_and_set_matching_fn<CurveFloatFunction>(*cumap, builder.shared_tree());
+  CurveMapping &cumap = *static_cast<CurveMapping *>(bnode.storage);
+  BKE_curvemapping_init(&cumap);
+  builder.construct_and_set_matching_fn<CurveFloatFunction>(cumap, builder.shared_tree());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -470,7 +470,7 @@ void register_node_type_sh_curve_float()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeFloatCurve"_ustr, SH_NODE_CURVE_FLOAT);
+  common_node_type_base(ntype, "ShaderNodeFloatCurve"_ustr, SH_NODE_CURVE_FLOAT);
   ntype.ui_name = "Float Curve";
   ntype.ui_description = "Map an input float to a curve and outputs a float value";
   ntype.enum_name_legacy = "CURVE_FLOAT";
